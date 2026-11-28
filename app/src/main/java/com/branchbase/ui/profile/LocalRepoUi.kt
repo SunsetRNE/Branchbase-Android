@@ -1052,29 +1052,29 @@ internal fun RepoPickerSheet(
                         val selected = f == filter
                         Text(
                             stringResource(f.labelRes),
-                            fontSize = 10.5.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (selected) Primer.Blue500 else Primer.TextSecondary,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(if (selected) Primer.Blue500.copy(alpha = 0.12f) else Color.Transparent)
-                                .border(1.dp, if (selected) Color.Transparent else Primer.Border.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
+                                .border(1.dp, if (selected) Color.Transparent else Primer.Border.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
                                 .clickable { filter = f }
-                                .padding(horizontal = 11.dp, vertical = 5.dp),
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
                         )
                     }
                     // 复刻过滤：私有仓库的他人复刻最容易让人困惑（见 docs 的规则矩阵）
                     Text(
                         stringResource(R.string.action_hide_forks),
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (hideForks) Primer.Orange500 else Primer.TextSecondary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(RoundedCornerShape(6.dp))
                             .background(if (hideForks) Primer.Orange500.copy(alpha = 0.12f) else Color.Transparent)
-                            .border(1.dp, if (hideForks) Color.Transparent else Primer.Border.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
+                            .border(1.dp, if (hideForks) Color.Transparent else Primer.Border.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
                             .clickable { hideForks = !hideForks }
-                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
                     )
                 }
 
