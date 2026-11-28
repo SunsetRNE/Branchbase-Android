@@ -2265,4 +2265,5 @@
     <string name="label_fork">复刻</string>
     <string name="action_hide_forks">不含复刻</string>
     <string name="state_no_repo_filtered">没有符合条件的仓库</string>
+    <string name="state_loading_repos">正在读取你的仓库…</string>
 </resources>

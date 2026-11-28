@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -94,7 +95,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.core.OwnerAvatarCache
-import com.branchbase.ui.theme.SkeletonRows
 import com.branchbase.ui.TintChip
 import com.branchbase.ui.cardSurface
 import com.branchbase.ui.decision.GitStatus
@@ -1005,10 +1005,11 @@ internal fun RepoPickerSheet(
                             color = Primer.TextPrimary,
                         )
                         Text(
-                            if (query.isBlank() && filter == PickerFilter.ALL && !hideForks) {
-                                stringResource(R.string.label_repos_total, repos.size)
-                            } else {
-                                stringResource(R.string.label_repos_match, visible.size)
+                            when {
+                                loading && repos.isEmpty() -> stringResource(R.string.state_loading_repos)
+                                query.isBlank() && filter == PickerFilter.ALL && !hideForks ->
+                                    stringResource(R.string.label_repos_total, repos.size)
+                                else -> stringResource(R.string.label_repos_match, visible.size)
                             },
                             fontSize = 9.5.sp,
                             color = Primer.TextTertiary,
@@ -1100,7 +1101,22 @@ internal fun RepoPickerSheet(
 
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when {
-                        loading && repos.isEmpty() -> SkeletonRows(rows = 4, rowHeight = 44.dp)
+                        loading && repos.isEmpty() -> Column(
+                            Modifier.fillMaxSize().padding(top = 56.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(28.dp),
+                                color = Primer.Blue500,
+                                strokeWidth = 2.5.dp,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                stringResource(R.string.state_loading_repos),
+                                fontSize = 11.sp,
+                                color = Primer.TextTertiary,
+                            )
+                        }
                         entries.isEmpty() -> Column(
                             Modifier.fillMaxSize().padding(top = 40.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,

@@ -350,7 +350,10 @@ class GitWorkbenchWiringTest {
             "三态要分明：加载中 / 无匹配 / 有内容",
             picker.contains("loading && repos.isEmpty()") && picker.contains("entries.isEmpty()"),
         )
-        assertTrue("加载态要用骨架，不许拿列表空不空当加载判据", picker.contains("SkeletonRows("))
+        assertTrue(
+            "加载态要有一个明确的加载动画（圆圈），不许拿列表空不空当加载判据",
+            picker.contains("CircularProgressIndicator("),
+        )
         val repo = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
         assertTrue(
             "分支弹窗的列表区要等高",

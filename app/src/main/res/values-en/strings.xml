@@ -2219,4 +2219,5 @@
     <string name="label_fork">Fork</string>
     <string name="action_hide_forks">Hide forks</string>
     <string name="state_no_repo_filtered">No repositories match these filters</string>
+    <string name="state_loading_repos">Loading your repositories…</string>
 </resources>
