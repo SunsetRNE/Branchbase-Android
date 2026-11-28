@@ -1499,3 +1499,15 @@ GIT 入门 · 8 张卡	GIT BASICS · 8 CARDS	git_basics_eyebrow
 不含复刻	Hide forks	action_hide_forks
 没有符合条件的仓库	No repositories match these filters	state_no_repo_filtered
 正在读取你的仓库…	Loading your repositories…	state_loading_repos
+分支	Branch	label_branch
+落后远端	Behind remote	label_behind_remote
+推送 %1$d 条提交	Push %1$d commits	label_push_preview_title
+推送目标	Push target	label_push_target
+待推送提交	Commits to push	label_commits_to_push
+没有待推送的提交	Nothing to push	state_no_commits_to_push
+只上传提交：工作区未提交的改动不会一起推上去。	Only commits are pushed; uncommitted working-tree changes stay local.	note_push_only_commits
+这个分支还没有上游：先设置上游再推。	This branch has no upstream yet: set one before pushing.	note_push_no_upstream
+远端有新提交：先更新再推，避免被拒。	The remote has new commits: pull first so the push is not rejected.	note_push_behind
+先更新	Pull first	action_update_first
+涉及的文件（%1$d）	Files touched (%1$d)	label_files_affected
+还有 %1$d 个…	and %1$d more…	label_more_files

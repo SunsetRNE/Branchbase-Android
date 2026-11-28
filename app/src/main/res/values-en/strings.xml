@@ -2220,4 +2220,16 @@
     <string name="action_hide_forks">Hide forks</string>
     <string name="state_no_repo_filtered">No repositories match these filters</string>
     <string name="state_loading_repos">Loading your repositories…</string>
+    <string name="label_branch">Branch</string>
+    <string name="label_behind_remote">Behind remote</string>
+    <string name="label_push_preview_title">Push %1$d commits</string>
+    <string name="label_push_target">Push target</string>
+    <string name="label_commits_to_push">Commits to push</string>
+    <string name="state_no_commits_to_push">Nothing to push</string>
+    <string name="note_push_only_commits">Only commits are pushed; uncommitted working-tree changes stay local.</string>
+    <string name="note_push_no_upstream">This branch has no upstream yet: set one before pushing.</string>
+    <string name="note_push_behind">The remote has new commits: pull first so the push is not rejected.</string>
+    <string name="action_update_first">Pull first</string>
+    <string name="label_files_affected">Files touched (%1$d)</string>
+    <string name="label_more_files">and %1$d more…</string>
 </resources>

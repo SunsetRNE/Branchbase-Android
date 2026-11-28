@@ -151,6 +151,7 @@ import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.task.TaskKind
 import com.branchbase.ui.task.TaskStore
 import com.branchbase.ui.decision.GitStatus
+import com.branchbase.ui.decision.LocalPushPreviewScreen
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.ForkDecisionScreen
 import com.branchbase.ui.decision.StageCommitScreen
@@ -1136,6 +1137,9 @@ private sealed interface LocalPage {
     data class MergeConflict(val name: String) : LocalPage
     data class Undo(val name: String) : LocalPage
     data class Upstream(val name: String) : LocalPage
+
+    /** 推送预览：先看清要推哪些提交、和远端差多少，再由用户按推送。 */
+    data class PushPreview(val name: String) : LocalPage
     data class Stage(val name: String) : LocalPage
     data class Identity(val name: String, val message: String) : LocalPage
     /** 本地分支管理（列表 / 切换 / 新建 / 删除） */
@@ -1485,6 +1489,23 @@ fun LocalRepoScreen(
             )
             return
         }
+        is LocalPage.PushPreview -> {
+            LocalPushPreviewScreen(
+                repoName = p.name,
+                repoDir = dirOf(p.name),
+                onBack = { page = LocalPage.List },
+                onPush = {
+                    page = LocalPage.List
+                    doPush(p.name)
+                },
+                onUpdate = {
+                    page = LocalPage.List
+                    doPull(p.name)
+                },
+                onUpstream = { page = LocalPage.Upstream(p.name) },
+            )
+            return
+        }
         is LocalPage.Undo -> {
             UndoCommitScreen(
                 repoName = p.name,
@@ -1819,7 +1840,7 @@ fun LocalRepoScreen(
                 },
                 onPush = {
                     sheetRepo = null
-                    doPush(name)
+                    page = LocalPage.PushPreview(name)
                 },
                 onCommit = {
                     sheetRepo = null

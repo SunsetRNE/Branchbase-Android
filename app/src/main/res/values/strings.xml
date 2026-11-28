@@ -2266,4 +2266,16 @@
     <string name="action_hide_forks">不含复刻</string>
     <string name="state_no_repo_filtered">没有符合条件的仓库</string>
     <string name="state_loading_repos">正在读取你的仓库…</string>
+    <string name="label_branch">分支</string>
+    <string name="label_behind_remote">落后远端</string>
+    <string name="label_push_preview_title">推送 %1$d 条提交</string>
+    <string name="label_push_target">推送目标</string>
+    <string name="label_commits_to_push">待推送提交</string>
+    <string name="state_no_commits_to_push">没有待推送的提交</string>
+    <string name="note_push_only_commits">只上传提交：工作区未提交的改动不会一起推上去。</string>
+    <string name="note_push_no_upstream">这个分支还没有上游：先设置上游再推。</string>
+    <string name="note_push_behind">远端有新提交：先更新再推，避免被拒。</string>
+    <string name="action_update_first">先更新</string>
+    <string name="label_files_affected">涉及的文件（%1$d）</string>
+    <string name="label_more_files">还有 %1$d 个…</string>
 </resources>

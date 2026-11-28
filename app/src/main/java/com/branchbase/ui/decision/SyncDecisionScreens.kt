@@ -635,6 +635,7 @@ fun UndoCommitScreen(
     var revertSha by remember { mutableStateOf("HEAD") }
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
+    var affectedFiles by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val unpushed = status?.unpushed.orEmpty()
     val hasUnpushed = unpushed.isNotEmpty()
@@ -671,6 +672,11 @@ fun UndoCommitScreen(
             )
         } else {
             Logger.warn(LogCategory.LOCAL_TASK, "决策页", "撤销页(${repoName})：读不到仓库状态（${loadError ?: "未知原因"}）")
+        }
+        // 这次撤销会动哪些文件：读 HEAD（未推送时读目标提交）的 unified diff，只取路径
+        affectedFiles = withContext(Dispatchers.IO) {
+            val sha = s?.unpushed?.firstOrNull()?.sha ?: "HEAD"
+            changedPathsOf(RustBridge.gitDiffCommit(repoDir, sha))
         }
     }
 
@@ -760,6 +766,17 @@ fun UndoCommitScreen(
         onBack = onBack,
         content = {
         head?.let { DecisionNote(stringResource(R.string.label_target_commit, it.sha, it.message)) }
+
+        if (affectedFiles.isNotEmpty()) {
+            FactCard(stringResource(R.string.label_files_affected, affectedFiles.size)) {
+                Column {
+                    affectedFiles.take(8).forEach { FactRow(it, mono = true) }
+                    if (affectedFiles.size > 8) {
+                        FactRow(stringResource(R.string.label_more_files, affectedFiles.size - 8))
+                    }
+                }
+            }
+        }
         // 初始提交：先把原因说清楚，而不是等用户点了再报一句归因错误的话
         if (firstCommit) {
             DecisionNote(stringResource(R.string.note_first_commit_no_undo))
@@ -863,6 +880,15 @@ fun UndoCommitScreen(
         }
     })
 }
+
+/** 从 unified diff 里取被改到的文件路径（`diff --git a/x b/x` 的 b 侧）。 */
+internal fun changedPathsOf(diff: String?): List<String> =
+    diff?.lineSequence()
+        ?.filter { it.startsWith("diff --git ") }
+        ?.mapNotNull { line -> line.substringAfter(" b/", "").takeIf { it.isNotBlank() } }
+        ?.distinct()
+        ?.toList()
+        ?: emptyList()
 
 /** 决策页内反馈行。 */
 @Composable
