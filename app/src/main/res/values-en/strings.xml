@@ -2208,4 +2208,5 @@
     <string name="sub_delete">Confirms harder with unpushed commits</string>
     <string name="action_start_clone">Clone one</string>
     <string name="label_avatar_not_cached">Avatar caches after the first fetch</string>
+    <string name="label_avatar_cached_badge">Avatar cached</string>
 </resources>

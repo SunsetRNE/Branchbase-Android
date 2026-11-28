@@ -2254,4 +2254,5 @@
     <string name="sub_delete">未推送时升级确认</string>
     <string name="action_start_clone">去拉一个仓库</string>
     <string name="label_avatar_not_cached">头像将在首次拉取后缓存</string>
+    <string name="label_avatar_cached_badge">头像已缓存</string>
 </resources>

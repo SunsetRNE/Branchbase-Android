@@ -15,6 +15,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -476,44 +477,27 @@ internal fun LocalRepoActionSheet(
                     BranchPill(branch)
                 }
 
-                // 状态标签
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                // 状态 / 头像徽标：与「与远端一致」同一套带底色的徽标，统一平齐
+                var checkingAvatar by remember { mutableStateOf(false) }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
                     val ahead = status?.ahead ?: 0
                     if (ahead > 0) Tag(stringResource(R.string.status_unpushed, ahead), Primer.Orange500)
                     val dirty = status?.dirty?.size ?: 0
                     if (dirty > 0) Tag(stringResource(R.string.label_worktree_dirty, dirty), Primer.Orange500)
-                    if (status != null && ahead == 0 && dirty == 0) Tag(stringResource(R.string.status_up_to_date), Primer.Green500)
-                }
-
-                // 头像缓存 + 手动刷新
-                if (!fullName.isNullOrBlank()) {
-                    var checking by remember { mutableStateOf(false) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(4.dp).clip(CircleShape).background(Primer.Green500))
-                        Spacer(Modifier.width(5.dp))
-                        val checked = avatarCheckedAt(context, owner, fullName)
-                        Text(
-                            if (checked > 0) {
-                                stringResource(R.string.label_avatar_cached, relativeTimeOf(checked))
-                            } else {
-                                stringResource(R.string.label_avatar_not_cached)
-                            },
-                            fontSize = 9.sp,
-                            color = Primer.TextTertiary,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            stringResource(R.string.action_refresh_avatar),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Primer.Blue500,
-                            modifier = Modifier.clickable {
-                                if (checking) return@clickable
-                                checking = true
-                                OwnerAvatarCache.invalidate(context, owner, fullName)
-                                onRefreshAvatar()
-                            },
-                        )
+                    if (status != null && ahead == 0 && dirty == 0) {
+                        Tag(stringResource(R.string.status_up_to_date), Primer.Green500)
+                    }
+                    if (!fullName.isNullOrBlank()) {
+                        Tag(stringResource(R.string.label_avatar_cached_badge), Primer.Green500)
+                        Tag(stringResource(R.string.action_refresh_avatar), Primer.Blue500) {
+                            if (checkingAvatar) return@Tag
+                            checkingAvatar = true
+                            OwnerAvatarCache.invalidate(context, owner, fullName)
+                            onRefreshAvatar()
+                        }
                     }
                 }
 
@@ -584,27 +568,23 @@ internal fun LocalRepoActionSheet(
                     onClick = onUpstream,
                 )
 
-                Text(
-                    stringResource(R.string.note_delete_entry),
-                    fontSize = 9.sp,
-                    lineHeight = 13.sp,
-                    color = Primer.TextTertiary,
-                )
             }
         }
     }
 }
 
 @Composable
-private fun Tag(text: String, color: Color) {
+private fun Tag(text: String, color: Color, onClick: (() -> Unit)? = null) {
+    val shape = RoundedCornerShape(5.dp)
     Text(
         text,
         fontSize = 9.sp,
         fontWeight = FontWeight.Bold,
         color = color,
         modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
+            .clip(shape)
             .background(color.copy(alpha = 0.12f))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 5.dp, vertical = 2.dp),
     )
 }
@@ -650,9 +630,6 @@ private fun SheetScrim(onDismiss: () -> Unit) {
     )
 }
 
-private fun avatarCheckedAt(context: android.content.Context, owner: String, fullName: String): Long {
-    return com.branchbase.core.OwnerAvatarCache.checkedAt(context, owner, fullName)
-}
 
 // ───────────────────────── 曲线知识弹窗 ─────────────────────────
 

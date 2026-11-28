@@ -1487,3 +1487,4 @@ GIT 入门 · 8 张卡	GIT BASICS · 8 CARDS	git_basics_eyebrow
 未推送时升级确认	Confirms harder with unpushed commits	sub_delete
 去拉一个仓库	Clone one	action_start_clone
 头像将在首次拉取后缓存	Avatar caches after the first fetch	label_avatar_not_cached
+头像已缓存	Avatar cached	label_avatar_cached_badge
