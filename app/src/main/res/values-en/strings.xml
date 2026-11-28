@@ -1453,6 +1453,7 @@
     <string name="label_job_number">Job #%1$s</string>
     <string name="state_job_no_output">This job produced no log output</string>
     <string name="label_tag">Tag</string>
+    <string name="label_milestone">Milestone</string>
     <string name="action_remove">Remove</string>
     <string name="label_target_branch_name">Target branch</string>
     <string name="note_target_branch_new_only">The release is cut from this branch\'s commit. GitHub\'s API rejects a new target branch once the release exists, so choose it now.</string>
@@ -1628,6 +1629,7 @@
     <string name="notif_sort_newest">Newest first</string>
     <string name="notif_sort_oldest">Oldest first</string>
     <string name="notif_sort_unread_first">Unread first</string>
+    <string name="notif_sort_review_first">Waiting on me first</string>
     <string name="notif_layout_flat">Flat</string>
     <string name="notif_layout_flat_desc">Each notification gets its own card</string>
     <string name="notif_layout_group_by_repo">Group by repository</string>

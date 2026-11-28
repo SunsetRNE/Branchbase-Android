@@ -1458,6 +1458,7 @@
     <string name="label_job_number">作业 #%1$s</string>
     <string name="state_job_no_output">该作业没有日志输出</string>
     <string name="label_tag">标签</string>
+    <string name="label_milestone">里程碑</string>
     <string name="action_remove">移除</string>
     <string name="label_target_branch_name">目标分支</string>
     <string name="note_target_branch_new_only">发布从这个分支的提交切出。创建后 GitHub 的接口不接受再改目标分支，所以只能在新建时选。</string>
@@ -1633,6 +1634,7 @@
     <string name="notif_sort_newest">最新在前</string>
     <string name="notif_sort_oldest">最早在前</string>
     <string name="notif_sort_unread_first">未读优先</string>
+    <string name="notif_sort_review_first">等我审批优先</string>
     <string name="notif_layout_flat">平铺</string>
     <string name="notif_layout_flat_desc">每条通知独立展示</string>
     <string name="notif_layout_group_by_repo">按仓库分组</string>

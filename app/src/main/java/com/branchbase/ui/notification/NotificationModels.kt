@@ -523,6 +523,14 @@ enum class NotifSort(@StringRes val labelRes: Int) {
     NEWEST(R.string.notif_sort_newest),
     OLDEST(R.string.notif_sort_oldest),
     UNREAD_FIRST(R.string.notif_sort_unread_first),
+
+    /**
+     * 等我审批优先（需要 [NotifPrMeta]）。
+     *
+     * 没有富化结果的行**排在后面**而不是被藏起来：未核对 ≠ 不需要处理。
+     * 组内仍按时间倒序（同一天里先看新的）。
+     */
+    REVIEW_FIRST(R.string.notif_sort_review_first),
 }
 
 /** 类型筛选用到的**短名**（面板芯片与列表胶囊共用，避免同类型两种文案）。 */

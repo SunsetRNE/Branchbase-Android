@@ -250,6 +250,13 @@ fun NotifFilterDrawer(
     onRange: (NotifRange) -> Unit,
     sort: NotifSort,
     onSort: (NotifSort) -> Unit,
+    /** 标签候选（取自当前已富化的 PR）；空列表说明这一屏还没有 PR 富化结果。 */
+    labelOptions: List<String>,
+    selectedLabels: Set<String>,
+    onToggleLabel: (String) -> Unit,
+    milestones: List<String>,
+    selectedMilestone: String?,
+    onMilestone: (String?) -> Unit,
     query: String,
     onQuery: (String) -> Unit,
     history: List<ArchivedThread>,
@@ -502,6 +509,52 @@ fun NotifFilterDrawer(
                                         count = null,
                                         selected = sort == s,
                                     ) { onSort(s) }
+                                }
+                            }
+                            // 标签 / 里程碑的候选来自富化结果：没有 PR 富化到就没有这一段，
+                            // 而不是给一排点了必然空的标签
+                            if (labelOptions.isNotEmpty()) {
+                                DrawerSection(
+                                    title = stringResource(R.string.label_tag),
+                                    action = if (selectedLabels.isNotEmpty()) {
+                                        stringResource(R.string.action_clear_selection) to { selectedLabels.forEach { onToggleLabel(it) } }
+                                    } else {
+                                        null
+                                    },
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    labelOptions.forEach { l ->
+                                        SquareTag(
+                                            text = l,
+                                            count = null,
+                                            selected = l in selectedLabels,
+                                        ) { onToggleLabel(l) }
+                                    }
+                                }
+                            }
+                            if (milestones.isNotEmpty()) {
+                                DrawerSection(
+                                    title = stringResource(R.string.label_milestone),
+                                    action = if (selectedMilestone != null) {
+                                        stringResource(R.string.action_clear_selection) to { onMilestone(null) }
+                                    } else {
+                                        null
+                                    },
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    milestones.forEach { m ->
+                                        SquareTag(
+                                            text = m,
+                                            count = null,
+                                            selected = selectedMilestone == m,
+                                        ) { onMilestone(m) }
+                                    }
                                 }
                             }
                             DrawerSection(

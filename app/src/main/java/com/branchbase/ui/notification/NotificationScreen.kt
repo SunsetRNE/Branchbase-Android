@@ -244,6 +244,14 @@ fun NotificationScreen(
     // 各页各持一份 `remember { readNotifLayout() }` 的话，在设置页改成「平铺」后退回这里
     // 仍是旧布局 —— 用户看到的是「选了平铺，列表还是按仓库分组」。
     val layout = NotifLayoutRuntime.layout.collectAsState()
+    /**
+     * 标签 / 里程碑筛选：**只存在当前会话**，不进 [NotifFilterStore]。
+     *
+     * 候选值来自「当前富化到的 PR」，本身是随页面滚动的动态集合；持久化它会在下次进来时
+     * 指向一个还没核对到的标签 —— 列表空得像坏了，而用户什么都没做。
+     */
+    var labelFilter by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var milestoneFilter by remember { mutableStateOf<String?>(null) }
     var range by remember(accountKey) { mutableStateOf(savedFilters.range) }
     var sort by remember(accountKey) { mutableStateOf(savedFilters.sort) }
 
@@ -342,9 +350,11 @@ fun NotificationScreen(
         // 关注点是**第二条轴**（要我做什么），接在状态基准之后、类型/时间之前；
         // 三者都是「与」关系，顺序不影响结果，按「先在语义上收窄，再按类型/时间收窄」排便于解释
         .filter { matchesAnyFocus(it, focus, prMeta[it.id]) }
+        .filter { labelFilter.isEmpty() || prMeta[it.id]?.labels?.any { l -> l.name in labelFilter } == true }
+        .filter { milestoneFilter == null || prMeta[it.id]?.milestone == milestoneFilter }
         .filter { types.isEmpty() || it.subjectType in types }
         .filter { maxAge == null || now - it.updatedAtMs <= maxAge }
-    val visible = sortedNotifications(dimensioned, sort)
+    val visible = sortedNotifications(dimensioned, sort, prMeta)
 
     /**
      * 渲染用的行：把「同一仓库 + 同一工作流 + 同一分支 + 同一天」的**相邻** CI 通知折成一行
@@ -431,6 +441,8 @@ fun NotificationScreen(
     /** 分类计数：套用**另外几条轴**（关注点 / 类型 / 时间），与列表里看到的条数一致 */
     fun countOf(list: List<Notification>): List<Notification> = list
         .filter { matchesAnyFocus(it, focus, prMeta[it.id]) }
+        .filter { labelFilter.isEmpty() || prMeta[it.id]?.labels?.any { l -> l.name in labelFilter } == true }
+        .filter { milestoneFilter == null || prMeta[it.id]?.milestone == milestoneFilter }
         .filter { types.isEmpty() || it.subjectType in types }
         .filter { maxAge == null || now - it.updatedAtMs <= maxAge }
 
@@ -454,6 +466,17 @@ fun NotificationScreen(
         }
     }
 
+
+    /** 标签候选：取自当前已富化的 PR，按出现次数取前 12 个（再多就不是「筛」而是「翻」了） */
+    val availableLabels = remember(prMeta) {
+        prMeta.values.flatMap { it.labels }.groupingBy { it.name }.eachCount()
+            .entries.sortedByDescending { it.value }.take(12).map { it.key }
+    }
+
+    /** 里程碑候选：同理，取前 8 个 */
+    val availableMilestones = remember(prMeta) {
+        prMeta.values.mapNotNull { it.milestone }.distinct().take(8)
+    }
 
     /** 关注点计数的底：只套用类型 / 时间（见 [focusCountOf]） */
     val focusCountBase = remember(categoryBase, types, range) { focusCountOf(categoryBase) }
@@ -1016,6 +1039,8 @@ fun NotificationScreen(
     /** 生效中的筛选维度数（三语义动作条里「筛选」卡上的计数） */
     val activeDims = (if (category != NotifCategory.UNREAD) 1 else 0) +
         (if (focus.isNotEmpty()) 1 else 0) +
+        (if (labelFilter.isNotEmpty()) 1 else 0) +
+        (if (milestoneFilter != null) 1 else 0) +
         (if (types.isNotEmpty()) 1 else 0) +
         (if (layout.value != NotifLayout.FLAT) 1 else 0) +
         (if (range != NotifRange.ALL) 1 else 0) +
@@ -1147,7 +1172,8 @@ fun NotificationScreen(
                             expandedGroups.value + key
                         }
                     },
-                    typeFiltered = types.isNotEmpty() || range != NotifRange.ALL,
+                    typeFiltered = types.isNotEmpty() || range != NotifRange.ALL ||
+                        labelFilter.isNotEmpty() || milestoneFilter != null,
                     searching = query.isNotBlank(),
                     selectionEnabled = inSelection,
                     forceExpandGroups = inSelection,
@@ -1236,6 +1262,12 @@ fun NotificationScreen(
                 onRange = { range = it },
                 sort = sort,
                 onSort = { sort = it },
+                labelOptions = availableLabels,
+                selectedLabels = labelFilter,
+                onToggleLabel = { l -> labelFilter = if (l in labelFilter) labelFilter - l else labelFilter + l },
+                milestones = availableMilestones,
+                selectedMilestone = milestoneFilter,
+                onMilestone = { m -> milestoneFilter = if (milestoneFilter == m) null else m },
                 query = query,
                 onQuery = { query = it },
                 history = archive.filter { it.isIssueLike && it.id !in discardedIds },
@@ -1248,6 +1280,8 @@ fun NotificationScreen(
                     NotifLayoutRuntime.set(context, NotifLayout.FLAT)
                     range = NotifRange.ALL
                     sort = NotifSort.NEWEST
+                    labelFilter = emptySet()
+                    milestoneFilter = null
                     query = ""
                     expandedGroups.value = emptySet()
                 },
@@ -2235,7 +2269,10 @@ private fun SwipeToReadRow(
 ) {
     val currentOnRead by rememberUpdatedState(onRead)
     val currentOnDiscard by rememberUpdatedState(discard)
-    val dismissState = rememberSwipeToDismissBoxState()
+    // ⚠️ `enabled` 变 false（这一行刚被标成已读 / 进入多选）时必须换一个**新的** state：
+    // 否则内容停在「已滑出」的位置、屏幕上只剩一块没有内容的背景色块
+    // （真机上见过一整块「✓ 已读」假卡片停在原地，列表里那一行其实已经读完了）。
+    val dismissState = key(enabled) { rememberSwipeToDismissBoxState() }
     LaunchedEffect(dismissState.currentValue) {
         dismissState.reset() // 兜底：任何残留在已滑出状态的情况都复位
     }
@@ -2244,32 +2281,36 @@ private fun SwipeToReadRow(
         enableDismissFromStartToEnd = enabled,
         enableDismissFromEndToStart = enabled || discard != null,
         backgroundContent = {
+            // 只有「还在手上 / 正在回弹」时才画背景。已经停在 `EndToStart` 的那一帧不画 ——
+            // 内容此时已经被移出屏幕，再画背景就是一块无内容的色块（上面那条 bug 的兜底）。
             val fromStart = dismissState.dismissDirection != SwipeToDismissBoxValue.EndToStart
             // 左滑且这个分类是「丢弃」语义 → 背景提示也换成丢弃（红色 + 垃圾桶）
             val discarding = !fromStart && currentOnDiscard != null
             val tint = if (discarding) Primer.DangerText else Primer.Blue500
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(tint.copy(alpha = 0.12f))
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = if (fromStart) Arrangement.Start else Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    if (discarding) Icons.Filled.Delete else Icons.Filled.Check,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    stringResource(if (discarding) R.string.action_discard else R.string.state_read),
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = tint,
-                )
+            if (dismissState.currentValue == SwipeToDismissBoxValue.Settled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(tint.copy(alpha = 0.12f))
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = if (fromStart) Arrangement.Start else Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        if (discarding) Icons.Filled.Delete else Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        stringResource(if (discarding) R.string.action_discard else R.string.state_read),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = tint,
+                    )
+                }
             }
         },
         onDismiss = { direction ->
@@ -2713,7 +2754,17 @@ private fun isParticipating(reason: String): Boolean =
     reason in setOf("mention", "team_mention", "review_requested", "assign", "author")
 
 /** 排序（客户端）：分页游标场景下只作用于已加载段。 */
-private fun sortedNotifications(list: List<Notification>, sort: NotifSort): List<Notification> = when (sort) {
+private fun sortedNotifications(
+    list: List<Notification>,
+    sort: NotifSort,
+    prMeta: Map<String, NotifPrMeta> = emptyMap(),
+): List<Notification> = when (sort) {
+    // 「等我审批优先」：先按「是否等我」分组，组内仍按时间倒序。
+    // 用 waitingOnMe 而不是 stage 排序：复审与首次待审是同一类「现在轮到我」。
+    NotifSort.REVIEW_FIRST -> list.sortedWith(
+        compareByDescending<Notification> { stageOf(prMeta[it.id]).waitingOnMe }
+            .thenByDescending { it.updatedAtMs },
+    )
     NotifSort.NEWEST -> list.sortedByDescending { it.updatedAtMs }
     NotifSort.OLDEST -> list.sortedBy { it.updatedAtMs }
     NotifSort.UNREAD_FIRST -> list.sortedWith(

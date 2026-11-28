@@ -1531,3 +1531,5 @@ CI / 构建	CI / builds	notif_focus_ci
 待审批	To review	label_review_waiting
 待复审	Re-review	label_review_recheck
 等作者	With author	label_review_awaiting_author
+等我审批优先	Waiting on me first	notif_sort_review_first
+里程碑	Milestone	label_milestone
