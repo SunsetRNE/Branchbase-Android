@@ -95,6 +95,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.core.OwnerAvatarCache
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import com.branchbase.ui.CardElevation
+import com.branchbase.ui.FloatCardRowHeight
+import com.branchbase.ui.FloatCardShape
 import com.branchbase.ui.TintChip
 import com.branchbase.ui.cardSurface
 import com.branchbase.ui.decision.GitStatus
@@ -1030,40 +1037,12 @@ internal fun RepoPickerSheet(
                     }
                 }
 
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Primer.Gray150)
-                        .padding(horizontal = 10.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Filled.Search, null, tint = Primer.IconSecondary, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(8.dp))
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = TextStyle(fontSize = 12.sp, color = Primer.TextPrimary),
-                        cursorBrush = SolidColor(Primer.Blue500),
-                        modifier = Modifier.weight(1f),
-                        decorationBox = { inner ->
-                            if (query.isEmpty()) {
-                                Text(stringResource(R.string.label_search_repos), fontSize = 12.sp, color = Primer.TextTertiary)
-                            }
-                            inner()
-                        },
-                    )
-                    if (query.isNotEmpty()) {
-                        Icon(
-                            Icons.Filled.Close,
-                            stringResource(R.string.action_clear_search),
-                            tint = Primer.TextTertiary,
-                            modifier = Modifier.size(14.dp).iconTap { query = "" },
-                        )
-                    }
-                }
+                // 与「仓库」Tab / 搜索页同一套搜索卡：浮层卡 + 语义搜索图标牌 + 真输入框
+                PickerSearchCard(
+                    query = query,
+                    onQueryChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                )
 
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1180,6 +1159,68 @@ internal fun RepoPickerSheet(
                 }
             }
         }
+    }
+}
+
+/**
+ * 搜索卡：与仓库 Tab / 搜索页同构（浮层卡 + TintChip(ACCENT) + 输入框 + 清除/搜索）。
+ * 这里的搜索是**本地过滤**，所以右侧放大镜只收键盘，不发请求。
+ */
+@Composable
+private fun PickerSearchCard(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    Row(
+        modifier
+            .cardSurface(shape = FloatCardShape, elevation = CardElevation)
+            .height(FloatCardRowHeight)
+            .padding(horizontal = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TintChip(Icons.Filled.Search, TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
+        Spacer(Modifier.width(7.dp))
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle = TextStyle(fontSize = 13.sp, color = Primer.TextPrimary),
+            cursorBrush = SolidColor(Primer.Blue500),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            stringResource(R.string.label_search_repos),
+                            fontSize = 13.sp,
+                            color = Primer.TextTertiary,
+                            maxLines = 1,
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+        if (query.isNotEmpty()) {
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.Filled.Close,
+                stringResource(R.string.action_clear_search),
+                tint = Primer.IconSecondary,
+                modifier = Modifier.size(15.dp).iconTap { onQueryChange("") },
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            Icons.Filled.Search,
+            stringResource(R.string.action_search),
+            tint = Primer.Blue500,
+            modifier = Modifier.size(18.dp).iconTap { keyboard?.hide() },
+        )
     }
 }
 
