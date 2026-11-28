@@ -1527,3 +1527,7 @@ CI / 构建	CI / builds	notif_focus_ci
 先给这个视图起个名字	Give this view a name first	error_view_name_empty
 加载更早的消息	Load earlier messages	action_load_earlier
 正在加载更早的消息…	Loading earlier messages…	state_loading_earlier
+待我审批	Awaiting my review	notif_focus_review
+待审批	To review	label_review_waiting
+待复审	Re-review	label_review_recheck
+等作者	With author	label_review_awaiting_author

@@ -118,9 +118,11 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorText
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
+import com.branchbase.ui.TintTag
 import com.branchbase.ui.cardSurface
 import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.TintRole
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -261,6 +263,14 @@ fun NotificationScreen(
             ),
         )
     }
+    /**
+     * 「我的评审」富化结果（threadId → meta）。
+     *
+     * 只对**当前可见的 PR 行**按批拉取（[prRefsOf] + [fetchPrMeta]），TTL 90s、失败退避 5 分钟。
+     * 没拿到的 thread 在这里**没有条目**，上层按 `NotifReviewStage.UNKNOWN` 处理 ——
+     * 绝不能用「默认没在等我」去补空，否则「没核对完」会显示成「没有待办」。
+     */
+    var prMeta by remember(accountKey) { mutableStateOf(NotifPrMetaStore.snapshot()) }
     var drawerOpen by remember { mutableStateOf(false) }
     /**
      * 列表内的搜索词（标题 / 仓库名本地过滤）。
@@ -331,7 +341,7 @@ fun NotificationScreen(
     val dimensioned = categoryBase
         // 关注点是**第二条轴**（要我做什么），接在状态基准之后、类型/时间之前；
         // 三者都是「与」关系，顺序不影响结果，按「先在语义上收窄，再按类型/时间收窄」排便于解释
-        .filter { matchesAnyFocus(it, focus) }
+        .filter { matchesAnyFocus(it, focus, prMeta[it.id]) }
         .filter { types.isEmpty() || it.subjectType in types }
         .filter { maxAge == null || now - it.updatedAtMs <= maxAge }
     val visible = sortedNotifications(dimensioned, sort)
@@ -382,6 +392,21 @@ fun NotificationScreen(
      * ⚠️ 这里的口径是**行**：折叠行只贡献一个 id（代表那条），因为用户看到的就是一行。
      * 但「写远端」必须打散成组内全部 id —— 见 [Notification.allIds] 与 [markReadRemote]。
      */
+    // ── 富化：只为「当前可见的 PR 行」补评审状态 ──
+    // 换账号先清缓存：store 是进程内单例，不带账号维度，不清的话会把 A 号的评审状态挂到 B 号。
+    LaunchedEffect(accountKey) {
+        NotifPrMetaStore.clear()
+        prMeta = emptyMap()
+    }
+    // 可见集合变化时补拉：`listRows` 的 id 串作为 key（滚动 / 筛选 / 下拉刷新都会变），
+    // TTL 与失败退避都在 [NotifPrMetaStore] 里，所以这里不必自己做节流。
+    LaunchedEffect(accountKey, listRows.map { it.id }) {
+        val refs = prRefsOf(listRows).filter { NotifPrMetaStore.needsFetch(it.threadId, System.currentTimeMillis()) }
+        if (refs.isEmpty()) return@LaunchedEffect
+        fetchPrMeta(host, token, refs)
+        prMeta = NotifPrMetaStore.snapshot()
+    }
+
     val visibleIds = listRows.map { it.id }.toSet()
     val selected = remember(selectedIds, visibleIds) { effectiveSelection(selectedIds, visibleIds) }
     val allVisibleSelected = isAllVisibleSelected(selectedIds, visibleIds)
@@ -405,7 +430,7 @@ fun NotificationScreen(
 
     /** 分类计数：套用**另外几条轴**（关注点 / 类型 / 时间），与列表里看到的条数一致 */
     fun countOf(list: List<Notification>): List<Notification> = list
-        .filter { matchesAnyFocus(it, focus) }
+        .filter { matchesAnyFocus(it, focus, prMeta[it.id]) }
         .filter { types.isEmpty() || it.subjectType in types }
         .filter { maxAge == null || now - it.updatedAtMs <= maxAge }
 
@@ -421,7 +446,7 @@ fun NotificationScreen(
 
     // 计数与列表走**同一个**纯函数：各写一遍过滤是这个页面出过 bug 的地方
     // （已丢弃的条目若只从列表里滤掉、没从计数里滤掉，面板上就会出现「全部 12」但只有 11 行）
-    val categoryCounts = remember(items, participatingItems, doneItems, doneIds, discardedIds, types, range) {
+    val categoryCounts = remember(items, participatingItems, doneItems, doneIds, discardedIds, types, range, prMeta) {
         NotifCategory.entries.associateWith { c ->
             countOf(
                 notifCategoryBase(c, items, doneItems, participatingItems, doneIds, discardedIds),
@@ -430,10 +455,24 @@ fun NotificationScreen(
     }
 
 
+    /** 关注点计数的底：只套用类型 / 时间（见 [focusCountOf]） */
+    val focusCountBase = remember(categoryBase, types, range) { focusCountOf(categoryBase) }
+
     /** 关注点在**当前分类**下的条数（口径同上面的分类计数说明） */
-    val focusCounts = remember(categoryBase, types, range) {
-        val base = focusCountOf(categoryBase)
-        NotifFocus.entries.associateWith { f -> base.count { matchesFocus(it, f) } }
+    val focusCounts = remember(focusCountBase, prMeta) {
+        NotifFocus.entries.associateWith { f -> focusCountBase.count { matchesFocus(it, f, prMeta[it.id]) } }
+    }
+
+    /**
+     * 「待我审批」的计数是否**已核对完**（该口径下所有 PR 行都拿到了 meta）。
+     *
+     * 没核对完时 chip 不显示数字：富化是异步的，显示 `0` 就等于说「你没有待审的 PR」，
+     * 而这正是这个功能最不该撒的谎。
+     */
+    val reviewCountKnown = remember(focusCountBase, prMeta) {
+        focusCountBase
+            .filter { it.subjectType == "PullRequest" && it.targetNumber != null }
+            .all { prMeta[it.id] != null }
     }
 
     val listState = rememberLazyListState()
@@ -1097,6 +1136,7 @@ fun NotificationScreen(
                 NotificationList(
                     state = loadState,
                     rows = listRows,
+                    prMeta = prMeta,
                     category = category,
                     layout = layout.value,
                     expandedGroups = expandedGroups.value,
@@ -1146,6 +1186,7 @@ fun NotificationScreen(
                 onCategory = { category = it },
                 focus = focus,
                 focusCounts = focusCounts,
+                reviewCountKnown = reviewCountKnown,
                 onToggleFocus = { f -> focus = if (f in focus) focus - f else focus + f },
                 onClearFocus = { focus = emptySet() },
                 views = savedViews,
@@ -1457,6 +1498,8 @@ private fun NotificationList(
     layout: NotifLayout,
     expandedGroups: Set<String>,
     onToggleGroup: (String) -> Unit,
+    /** 评审富化结果（PR 行才有）；没拿到就没有条目，行上不显示评审徽标。 */
+    prMeta: Map<String, NotifPrMeta>,
     typeFiltered: Boolean,
     /** 有搜索词时，空列表要说「没有匹配」而不是「全部读完了」。 */
     searching: Boolean,
@@ -1549,6 +1592,7 @@ private fun NotificationList(
                         NotificationRow(
                             n = n,
                             preview = previews[n.id],
+                            review = prMeta[n.id],
                             selectionEnabled = selectionEnabled,
                             selected = n.id in selectedIds,
                             foldOpen = n.id in foldExpanded,
@@ -1765,6 +1809,8 @@ internal enum class GroupSelectState { NONE, ALL, MIXED }
 private fun NotificationRow(
     n: Notification,
     preview: NotificationPreview? = null,
+    /** 评审富化结果（PR 才有）；null = 没核对到，不显示徽标。 */
+    review: NotifPrMeta? = null,
     selectionEnabled: Boolean,
     selected: Boolean,
     /** 折叠行是否已展开（见 [NotifFold]；普通行恒为 false） */
@@ -1911,6 +1957,22 @@ private fun NotificationRow(
                                         .background(Primer.Blue500.copy(alpha = 0.12f))
                                         .padding(horizontal = 6.dp, vertical = 1.dp),
                                 )
+                            }
+                            // 「我的评审」徽标：只表达**我的**下一步。
+                            // 整体结论（reviewDecision）是别人的结论，塞进同一行会让「已打回」
+                            // 分不清是谁打回的 —— 它放在长按面板里。
+                            val reviewBadge = when (stageOf(review)) {
+                                NotifReviewStage.WAITING_ME ->
+                                    stringResource(R.string.label_review_waiting) to TintRole.ACCENT
+                                NotifReviewStage.WAITING_ME_AGAIN ->
+                                    stringResource(R.string.label_review_recheck) to TintRole.WARNING
+                                NotifReviewStage.AWAITING_AUTHOR ->
+                                    stringResource(R.string.label_review_awaiting_author) to TintRole.NEUTRAL_SUBTLE
+                                else -> null
+                            }
+                            if (reviewBadge != null) {
+                                Spacer(Modifier.width(6.dp))
+                                TintTag(reviewBadge.first, reviewBadge.second)
                             }
                         }
                         Spacer(Modifier.height(4.dp))

@@ -453,7 +453,16 @@ enum class NotifCategory(@StringRes val labelRes: Int) {
  * 想加新的先问「它能不能由现有 6 个的组合表达」——例如「我参与的评论」= 参与 + 有人回复。
  */
 enum class NotifFocus(@StringRes val labelRes: Int) {
-    /** 等我动手：被 @ / 被指派 / 被请求审查。 */
+    /**
+     * **真正等我审批**的 PR（需要富化：`NotifReviewStage.waitingOnMe`）。
+     *
+     * 与 [ACTION] 的区别正是用户指出的那一点：`reason == review_requested` 只证明
+     * 「GitHub 记过一次审查请求」，不代表现在还等我（可能已审 / 已合并 / 已关闭）。
+     * 这一项**必须**有 [NotifPrMeta] 才判定；未核对时计数显示为空，而不是 0。
+     */
+    REVIEW(R.string.notif_focus_review),
+
+    /** 等我动手：被 @ / 被指派 / 被请求审查（**不依赖富化**的近似口径）。 */
     ACTION(R.string.notif_focus_action),
 
     /** 有人在本会话里说话（不含 CI 与状态变更）。 */
@@ -467,9 +476,6 @@ enum class NotifFocus(@StringRes val labelRes: Int) {
 
     /** 安全告警 / 依赖漏洞。 */
     SECURITY(R.string.notif_focus_security),
-
-    /** 我自己创建的（author）。 */
-    AUTHOR(R.string.notif_focus_author),
 }
 
 /** 「待我处理」包含的 reason。与 [REASON_META] 的 `highSignal` 同源，但这里是**可筛**的判据。 */
@@ -482,7 +488,9 @@ private val ACTION_REASONS = setOf("review_requested", "assign", "mention", "tea
  * 不引入新的网络字段，也不依赖解析期派生的图标/颜色，因此后端新增 reason 时
  * 最坏只是「不落进任何关注点」，不会把整条通知判错。
  */
-fun matchesFocus(n: Notification, focus: NotifFocus): Boolean = when (focus) {
+fun matchesFocus(n: Notification, focus: NotifFocus, meta: NotifPrMeta? = null): Boolean = when (focus) {
+    // 唯一需要富化的关注点：判据是「PR 现在还等我吗」，不是「reason 说了什么」
+    NotifFocus.REVIEW -> stageOf(meta).waitingOnMe
     NotifFocus.ACTION -> n.reason in ACTION_REASONS
     NotifFocus.REPLY -> n.reason == "comment"
     NotifFocus.CI -> n.reason == "ci_activity"
@@ -491,12 +499,16 @@ fun matchesFocus(n: Notification, focus: NotifFocus): Boolean = when (focus) {
         n.reason == "security_alert" ||
             n.subjectType == "RepositoryVulnerabilityAlert" ||
             n.subjectType == "RepositoryAdvisory"
-    NotifFocus.AUTHOR -> n.reason == "author"
 }
 
-/** 空集合 = 不筛（沿用「未选即全部」的全局口径）。多选之间是**并集**。 */
-fun matchesAnyFocus(n: Notification, focus: Set<NotifFocus>): Boolean =
-    focus.isEmpty() || focus.any { matchesFocus(n, it) }
+/**
+ * 空集合 = 不筛（沿用「未选即全部」的全局口径）。多选之间是**并集**。
+ *
+ * [meta] 只有 `REVIEW` 用得上：没传 / 没核对完时它不匹配任何行（**不会**退化成
+ * 「reason 里带 review_requested 就算」——那就又变成近似口径，而这一项存在的意义就是不近似）。
+ */
+fun matchesAnyFocus(n: Notification, focus: Set<NotifFocus>, meta: NotifPrMeta? = null): Boolean =
+    focus.isEmpty() || focus.any { matchesFocus(n, it, meta) }
 
 /** 时间范围（客户端过滤，基于 `updated_at`）。 */
 enum class NotifRange(@StringRes val labelRes: Int, val maxAgeMs: Long?) {

@@ -12,7 +12,8 @@ import org.junit.Test
  * 用户会以为自己没有待处理，而这类漏是最难被发现的（列表看起来很正常）。
  *
  * 所以这里钉三件事：
- * 1. 六个关注点各自的**边界**（哪些 reason / subjectType 落进来）；
+ * 1. 各关注点的**边界**（哪些 reason / subjectType 落进来）；「待我审批」另钉一条：
+ *    它只认富化结果，**绝不退回** `reason == review_requested` 这种近似；
  * 2. 多选是**并集**，空集是**不筛**（沿用全局「未选即全部」口径）；
  * 3. 后端新增 reason 时**不误判**：认不出的 reason 不会落进「待我处理」。
  */
@@ -69,10 +70,68 @@ class NotificationFocusTest {
     }
 
     @Test
-    fun `发布看 subjectType，我创建的看 author`() {
+    fun `发布看 subjectType`() {
         assertTrue(matchesFocus(n(type = "Release"), NotifFocus.RELEASE))
         assertFalse(matchesFocus(n(type = "PullRequest"), NotifFocus.RELEASE))
-        assertTrue(matchesFocus(n(reason = "author"), NotifFocus.AUTHOR))
+    }
+
+    // ── 「待我审批」：必须靠富化，不许退回 reason 近似 ──
+
+    private fun meta(
+        myReview: NotifMyReview = NotifMyReview.NONE,
+        requested: Boolean = true,
+        state: String = "OPEN",
+        draft: Boolean = false,
+        lastCommitAt: Long = 0L,
+        myReviewAt: Long = 0L,
+    ) = NotifPrMeta(
+        threadId = "t",
+        state = state,
+        isDraft = draft,
+        ci = NotifCiState.SUCCESS,
+        myReview = myReview,
+        myReviewAtMs = myReviewAt,
+        lastCommitAtMs = lastCommitAt,
+        reviewDecision = "REVIEW_REQUIRED",
+        requestedOfMe = requested,
+        labels = emptyList(),
+        milestone = null,
+        fetchedAtMs = 0L,
+    )
+
+    @Test
+    fun `待我审批：首次待审与复审都命中`() {
+        assertTrue(matchesFocus(n(reason = "review_requested", type = "PullRequest"), NotifFocus.REVIEW, meta()))
+        assertTrue(
+            matchesFocus(
+                n(reason = "review_requested", type = "PullRequest"),
+                NotifFocus.REVIEW,
+                meta(myReview = NotifMyReview.CHANGES_REQUESTED, myReviewAt = 1_000, lastCommitAt = 5_000),
+            ),
+        )
+    }
+
+    @Test
+    fun `待我审批：没有富化结果时不命中（宁可少显示，也不冒充待办）`() {
+        assertFalse(matchesFocus(n(reason = "review_requested", type = "PullRequest"), NotifFocus.REVIEW, null))
+    }
+
+    @Test
+    fun `待我审批：reason 是 review_requested 但我已经批过 → 不命中`() {
+        val approved = meta(myReview = NotifMyReview.APPROVED, myReviewAt = 5_000, lastCommitAt = 1_000)
+        assertFalse(matchesFocus(n(reason = "review_requested", type = "PullRequest"), NotifFocus.REVIEW, approved))
+    }
+
+    @Test
+    fun `待我审批：PR 已合并或草稿时都不命中`() {
+        assertFalse(matchesFocus(n(type = "PullRequest"), NotifFocus.REVIEW, meta(state = "MERGED")))
+        assertFalse(matchesFocus(n(type = "PullRequest"), NotifFocus.REVIEW, meta(draft = true)))
+    }
+
+    @Test
+    fun `待我审批：我打回但作者没改 → 不命中（在等别人）`() {
+        val m = meta(myReview = NotifMyReview.CHANGES_REQUESTED, myReviewAt = 5_000, lastCommitAt = 1_000)
+        assertFalse(matchesFocus(n(type = "PullRequest"), NotifFocus.REVIEW, m))
     }
 
     @Test

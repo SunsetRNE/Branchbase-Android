@@ -787,6 +787,10 @@
     <string name="state_no_message_match">No matching messages</string>
     <string name="note_no_message_match">Try another keyword, or clear the search in the filter drawer</string>
     <string name="notif_focus_action">Needs my action</string>
+    <string name="notif_focus_review">Awaiting my review</string>
+    <string name="label_review_waiting">To review</string>
+    <string name="label_review_recheck">Re-review</string>
+    <string name="label_review_awaiting_author">With author</string>
     <string name="notif_focus_reply">New replies</string>
     <string name="notif_focus_ci">CI / builds</string>
     <string name="notif_focus_release">Releases</string>

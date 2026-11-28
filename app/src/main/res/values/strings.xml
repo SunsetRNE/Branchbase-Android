@@ -794,6 +794,10 @@
     <string name="state_no_messages_in_filter">该筛选下没有消息</string>
     <string name="state_no_message_match">没有匹配的消息</string>
     <string name="notif_focus_action">待我处理</string>
+    <string name="notif_focus_review">待我审批</string>
+    <string name="label_review_waiting">待审批</string>
+    <string name="label_review_recheck">待复审</string>
+    <string name="label_review_awaiting_author">等作者</string>
     <string name="notif_focus_reply">有人回复</string>
     <string name="notif_focus_ci">CI / 构建</string>
     <string name="notif_focus_release">发布</string>

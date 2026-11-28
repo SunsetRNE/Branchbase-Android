@@ -65,10 +65,24 @@
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | **P1** | `NotifReviewStage` 纯函数 + `NotifPrMeta` + 批量查询构造/解析 + 三态计数 + 单测（**不接 UI、不发请求**）| ✅ 已完成 |
-| **P2** | 接线：滚动时为当前屏做富化（批量 + 缓存 + 并发 1~2）、关注点拆成「待我审批 / 等作者改」、行内复合徽标、排序权重 | 待做 |
-| **P3** | label / 里程碑筛选（与 P2 同一条查询，边际成本≈0） | 待做 |
+| **P2** | 接线：可见行富化（批量 + 内存缓存 TTL 90s + 失败退避 5 分钟）、关注点新增「待我审批」、行内评审徽标 | ✅ 已完成 |
+| **P3** | label / 里程碑筛选（与 P2 同一条查询，边际成本≈0）、「等我审批优先」排序权重 | 待做 |
 | **P4** | 「有未解决讨论」（另一条 `reviewThreads` connection，成本是 P2 的 3~5 倍，TTL 5 分钟） | 待做 |
 | 不做 | 按 label / 里程碑的**分组布局** | 要动 `NotifLayout` 体系，收益低 |
+
+## 四·二、P2 落地细节（本版）
+
+- **触发**：`listRows.map { it.id }` 变化即触发（滚动 / 筛选 / 刷新都会变）；换账号先
+  `NotifPrMetaStore.clear()` —— store 是进程内单例、不带账号维度，不清会把 A 号的状态挂到 B 号。
+- **只拉 PR**：`prRefsOf()` 只挑 `subjectType == "PullRequest"` 且拿得到 `targetNumber` 的行
+  （Issue / CI / Release 没有评审轴）。
+- **缓存**：`NotifPrMetaStore` 内存态，TTL 90 秒；**失败退避 5 分钟**（否则一次限流会让整页
+  每帧重打）。解析放 `Dispatchers.Default`，滚动中不在主线程解析 JSON。
+- **关注点**：「待我审批」= `stageOf(meta).waitingOnMe`（首次 + 复审都算），并**不退回**
+  `reason == review_requested` 的近似；原来的「我创建的」下线（它已接近「参与」，是最弱的一项）。
+- **计数三态**：`reviewCountKnown`（该口径下 PR 行全部拿到 meta）为 false 时，chip **不显示数字**。
+- **行内徽标**：只显示「我的下一步」（待审批 / 待复审 / 等作者），整体结论 `reviewDecision`
+  不上行 —— 一行里出现两个审批词会分不清是谁的结论。
 
 ## 五、降级与边界
 

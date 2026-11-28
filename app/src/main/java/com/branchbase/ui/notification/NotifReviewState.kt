@@ -203,7 +203,10 @@ fun prMetaQuery(refs: List<NotifPrRef>): String {
  * 不要补一个「什么都没有」的默认 meta —— 那会把「没拿到」显示成「没有待办」。
  */
 fun parsePrMeta(responseJson: String, refs: List<NotifPrRef>, nowMs: Long = 0L): Map<String, NotifPrMeta> {
-    val data = runCatching { JSONObject(responseJson).optJSONObject("data") }.getOrNull() ?: return emptyMap()
+    val root = runCatching { JSONObject(responseJson) }.getOrNull() ?: return emptyMap()
+    // `RustBridge.graphQL` 返回的已经是 `data` 部分；单测夹具用的是完整响应 —— 两种都认，
+    // 免得「解析器在真机上永远拿不到」这种只有联调才会发现的错。
+    val data = root.optJSONObject("data") ?: root
     val out = LinkedHashMap<String, NotifPrMeta>()
     refs.forEachIndexed { i, ref ->
         val pr = data.optJSONObject("t$i")
