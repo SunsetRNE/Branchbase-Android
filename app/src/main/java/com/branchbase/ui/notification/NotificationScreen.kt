@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VolumeOff
@@ -74,6 +75,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -90,7 +92,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -117,6 +118,7 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorText
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
+import com.branchbase.ui.cardSurface
 import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.Primer
 import java.net.URLEncoder
@@ -130,12 +132,19 @@ import kotlinx.coroutines.withContext
  *
  * ## 这一版改了什么
  *
- * **① 分类设计被舍弃，改为右下角 FAB + 弹窗面板**
- * 原来列表上方常驻一条四等分筛选行（未读 / 全部 / 参与 / 类型，46dp），
- * 一次只能表达「一个维度」，而显示模式（[NotifLayout] 4 种）在手机上根本没有入口。
- * 现在整行删除、列表高度 +46dp，全部维度收进右下角面板（见 [NotifPanel]）：
- * 分类 / 类型（多选芯片）/ 视图模式 / 时间范围 / 排序 / **过往 Issue**。
- * 面板改动**即时生效**，底部只留「重置 / 完成」。
+ * **① 入口收进「三语义图标动作条 + 筛选抽屉」（1.4.99 风格统一）**
+ *
+ * 退回一版：上一版用右下角悬浮球 + 锚定弹窗承载全部筛选维度，球与面板之间靠一枚 45° 小箭头
+ * 互相指认，而列表被它们反复遮挡。现在改用全 App 已经收敛的原语重建：
+ *
+ * - 顶栏下面一行**三张语义图标小卡**（筛选 / 刷新 / 已读，[NotifActionRow]），
+ *   与仓库页「星标 / 复刻 / 关注」同构 → 悬浮球删除；
+ * - 点「筛选」升起 `CardDrawer` 抽屉（[NotifFilterDrawer]），里面是
+ *   `CardSegments` 分段弹簧控件 + 搜索卡 + 方块标签 + 高密度浮层行；
+ * - 搜索（标题 / 仓库名）常驻抽屉顶部，改一个字列表就变（只过滤**渲染**，不过滤操作口径）；
+ * - 列表行从「行 + 分隔线」改成**浮层卡**（`cardSurface`，12dp 圆角 / 3dp 卡距）。
+ *
+ * 保留的设计：每行左侧那条**未读竖条**与右滑「✓ 已读」（用户明确要求，见 [NotificationRow]）。
  *
  * **② 卡片长按补全为完整状态机**
  * | 手势 | 普通态 | 多选态 |
@@ -181,6 +190,21 @@ fun NotificationScreen(
     val token = remember(sessionJson) {
         runCatching { org.json.JSONObject(sessionJson).getJSONObject("token").optString("access_token") }.getOrNull() ?: ""
     }
+    /**
+     * 账号桶键：`host|login`。
+     *
+     * 抽屉里的筛选口径按它分桶（见 [NotifFilterStore]）—— 同一个人可能在同一个 host 上登多个账号，
+     * 也可能一个账号挂在不同 host（github.com / GHE），两者任一不同就是「另一个人在看」，
+     * 沿用上一份筛选会让人以为消息丢了。
+     */
+    val accountKey = remember(sessionJson) {
+        runCatching {
+            val root = org.json.JSONObject(sessionJson)
+            val h = root.optString("host", "github.com").ifBlank { "github.com" }
+            val login = root.optJSONObject("user")?.optString("login").orEmpty()
+            "$h|$login"
+        }.getOrDefault("github.com|")
+    }
 
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -204,17 +228,48 @@ fun NotificationScreen(
     var loadingMore by remember { mutableStateOf(false) }
     var hasMore by remember { mutableStateOf(fromSnapshot && NotifSnapshot.value.size >= 50) }
 
-    // ── 筛选 / 视图维度（全部由右下角面板驱动）──
-    var category by remember { mutableStateOf(NotifCategory.UNREAD) }
-    var types by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // ── 筛选 / 视图维度（全部由「筛选与视图」抽屉驱动）──
+    // 初值取**该账号**上一次的口径（[NotifFilterStore]）：换账号/重启后仍是「我上次怎么看的」，
+    // 不会再出现「切到 B 号结果列表一片空」（A 号的类型筛选被继承过来）。
+    val savedFilters = remember(accountKey) { NotifFilterStore.load(context, accountKey) }
+    var category by remember(accountKey) { mutableStateOf(savedFilters.category) }
+    /** 关注点（与分类正交的多选并集，空集 = 不筛）。 */
+    var focus by remember(accountKey) { mutableStateOf(savedFilters.focus) }
+    var types by remember(accountKey) { mutableStateOf(savedFilters.types) }
+    /** 保存视图（同一账号桶）。 */
+    var savedViews by remember(accountKey) { mutableStateOf(NotifFilterStore.views(context, accountKey)) }
     // 显示模式的**单一真源**（`NotifLayoutRuntime`）：设置 → 通知 那个入口也在写同一份，
     // 各页各持一份 `remember { readNotifLayout() }` 的话，在设置页改成「平铺」后退回这里
     // 仍是旧布局 —— 用户看到的是「选了平铺，列表还是按仓库分组」。
     val layout = NotifLayoutRuntime.layout.collectAsState()
-    var range by remember { mutableStateOf(NotifRange.ALL) }
-    var sort by remember { mutableStateOf(NotifSort.NEWEST) }
-    var panelOpen by remember { mutableStateOf(false) }
-    var historyQuery by remember { mutableStateOf("") }
+    var range by remember(accountKey) { mutableStateOf(savedFilters.range) }
+    var sort by remember(accountKey) { mutableStateOf(savedFilters.sort) }
+
+    // 落盘：任何一维变化都写回**当前账号**那一桶。用 LaunchedEffect 而不是在每个 setter 里写，
+    // 是因为写入点有 6 处（抽屉各段 + 重置），分散写迟早漏一处。
+    // 首次组合也会写一次 —— 等于「第一次进入时把默认值记下来」，无害。
+    LaunchedEffect(accountKey, category, focus, types, range, sort) {
+        NotifFilterStore.save(
+            context,
+            accountKey,
+            NotifFilterStore.State(
+                category = category,
+                focus = focus,
+                types = types,
+                range = range,
+                sort = sort,
+            ),
+        )
+    }
+    var drawerOpen by remember { mutableStateOf(false) }
+    /**
+     * 列表内的搜索词（标题 / 仓库名本地过滤）。
+     *
+     * 只作用在**渲染层**（[listRows]），不进 [rows]：`rows` 还驱动批量动作、区间选择与
+     * 「全部已读」的本地回滚口径 —— 若搜索也把它们筛掉，「已读」会只标中搜索结果，
+     * 而服务端接口是整表清空，两边对不上。搜索是「看得更少」，不是「操作得更少」。
+     */
+    var query by remember { mutableStateOf("") }
     /**
      * 服务端口径的「我参与的」列表（`/notifications?participating=true`）。
      *
@@ -274,6 +329,9 @@ fun NotificationScreen(
     )
     val maxAge = range.maxAgeMs
     val dimensioned = categoryBase
+        // 关注点是**第二条轴**（要我做什么），接在状态基准之后、类型/时间之前；
+        // 三者都是「与」关系，顺序不影响结果，按「先在语义上收窄，再按类型/时间收窄」排便于解释
+        .filter { matchesAnyFocus(it, focus) }
         .filter { types.isEmpty() || it.subjectType in types }
         .filter { maxAge == null || now - it.updatedAtMs <= maxAge }
     val visible = sortedNotifications(dimensioned, sort)
@@ -287,6 +345,22 @@ fun NotificationScreen(
      * 值由排序后的可见列表派生 —— 紧跟在 [visible] 之后。
      */
     val rows = collapseCiRuns(visible)
+
+    /**
+     * 搜索后的**渲染行**：`query` 非空时按「标题 / 仓库名」本地过滤（不区分大小写）。
+     *
+     * 与 [rows] 分开的理由见 `query` 的注释：搜索只改变「看见什么」，不改变
+     * 「操作覆盖哪些行」。区间选择 / 刷选 / 全选都跟着 [listRows] 走（用户看得到的才可选），
+     * 而批量写远端与「全部已读」的本地回滚仍按 [rows]。
+     */
+    val listRows = remember(rows, query) {
+        val q = query.trim()
+        if (q.isEmpty()) rows
+        else rows.filter { n ->
+            n.title.contains(q, ignoreCase = true) ||
+                n.repoFullName.contains(q, ignoreCase = true)
+        }
+    }
 
     /**
      * 已展开的折叠行 key（取 [Notification.allIds] 的首个 id）。
@@ -308,12 +382,12 @@ fun NotificationScreen(
      * ⚠️ 这里的口径是**行**：折叠行只贡献一个 id（代表那条），因为用户看到的就是一行。
      * 但「写远端」必须打散成组内全部 id —— 见 [Notification.allIds] 与 [markReadRemote]。
      */
-    val visibleIds = rows.map { it.id }.toSet()
+    val visibleIds = listRows.map { it.id }.toSet()
     val selected = remember(selectedIds, visibleIds) { effectiveSelection(selectedIds, visibleIds) }
     val allVisibleSelected = isAllVisibleSelected(selectedIds, visibleIds)
 
     // 渲染顺序（区间 / 刷选依赖它）：与 [NotificationList] 的分组顺序保持一致
-    val renderOrder = remember(rows, layout.value) { renderOrderIds(rows, layout.value) }
+    val renderOrder = remember(listRows, layout.value) { renderOrderIds(listRows, layout.value) }
 
     // 未读数上报（驱动底部导航 badge）：始终基于「全部」列表，不受当前筛选与折叠影响。
     // 按**行**数而不是条数：折叠行在屏幕上就是一个未读点，报 8 会让底部徽标与眼睛看到的对不上。
@@ -329,8 +403,19 @@ fun NotificationScreen(
     }
     val typeCounts = remember(dimensioned, types) { dimensioned.groupingBy { it.subjectType }.eachCount() }
 
-    /** 分类计数：套用当前类型/时间维度，与列表里看到的条数一致 */
+    /** 分类计数：套用**另外几条轴**（关注点 / 类型 / 时间），与列表里看到的条数一致 */
     fun countOf(list: List<Notification>): List<Notification> = list
+        .filter { matchesAnyFocus(it, focus) }
+        .filter { types.isEmpty() || it.subjectType in types }
+        .filter { maxAge == null || now - it.updatedAtMs <= maxAge }
+
+    /**
+     * 关注点计数：只套用类型 / 时间，**不套用关注点自己**。
+     *
+     * 套了自己的话，勾上「CI」之后其余五个的计数会全部变成 0（因为并集里只剩 CI 的那些），
+     * 读起来像「别的关注点没有消息」，而用户其实只是还没取消 CI。
+     */
+    fun focusCountOf(list: List<Notification>): List<Notification> = list
         .filter { types.isEmpty() || it.subjectType in types }
         .filter { maxAge == null || now - it.updatedAtMs <= maxAge }
 
@@ -344,6 +429,12 @@ fun NotificationScreen(
         }
     }
 
+
+    /** 关注点在**当前分类**下的条数（口径同上面的分类计数说明） */
+    val focusCounts = remember(categoryBase, types, range) {
+        val base = focusCountOf(categoryBase)
+        NotifFocus.entries.associateWith { f -> base.count { matchesFocus(it, f) } }
+    }
 
     val listState = rememberLazyListState()
 
@@ -517,7 +608,7 @@ fun NotificationScreen(
     }
 
     fun enterSelection(n: Notification) {
-        panelOpen = false
+        drawerOpen = false
         sheetTarget = null
         selectedIds = setOf(n.id)
         anchorId = n.id
@@ -533,7 +624,9 @@ fun NotificationScreen(
 
     /** 本地已读：持久化集合 + 列表状态 + 快照（首页徽标同源）+ issue 留档 */
     fun markReadLocal(list: List<Notification>) {
-        val ids = list.map { it.id }
+        // 折叠行代表组内 N 条：本地集合也要写全，否则只读集合里只留代表那条，
+        // 刷新后组内其余几条仍是未读、又凑出一折（表现成「标了已读没生效」）
+        val ids = list.flatMap { it.allIds }
         NotifReadStore.add(context, ids)
         items = items.map { if (it.id in ids) it.copy(unread = false) else it }
         NotifSnapshot.mutate { snap -> snap.map { if (it.id in ids) it.copy(unread = false) else it } }
@@ -575,7 +668,8 @@ fun NotificationScreen(
      * 归档条目**故意保留**：撤销只需要把 id 从丢弃集合里去掉；删了归档就找不回来了。
      */
     fun discardLocal(list: List<Notification>) {
-        val ids = list.map { it.id }
+        // 折叠行整折丢弃：只丢代表那条的话，刷新后组内剩下的会重新冒出来
+        val ids = list.flatMap { it.allIds }
         if (ids.isEmpty()) return
         NotifDiscard.add(context, ids)
         discardVersion++
@@ -880,21 +974,23 @@ fun NotificationScreen(
 
 
 
-    /** 生效中的筛选维度数（FAB 徽标） */
+    /** 生效中的筛选维度数（三语义动作条里「筛选」卡上的计数） */
     val activeDims = (if (category != NotifCategory.UNREAD) 1 else 0) +
+        (if (focus.isNotEmpty()) 1 else 0) +
         (if (types.isNotEmpty()) 1 else 0) +
         (if (layout.value != NotifLayout.FLAT) 1 else 0) +
         (if (range != NotifRange.ALL) 1 else 0) +
-        (if (sort != NotifSort.NEWEST) 1 else 0)
+        (if (sort != NotifSort.NEWEST) 1 else 0) +
+        (if (query.isNotBlank()) 1 else 0)
 
     // 多选态只看「可见的选中项」：筛选把最后一条也滤掉时自动退出（不会留下一个空的多选条）
     val inSelection = selected.isNotEmpty()
 
     // 多选态下返回键 = 退出多选（而不是退出页面）：多选时不看内容，返回键留给「取消选择」更符合预期。
-    PageBackHandler(enabled = inSelection || panelOpen || sheetTarget != null) {
+    // 抽屉是 Dialog（`CardDrawer`），返回键由它自己收；这里只管「快捷动作面板 / 多选」。
+    PageBackHandler(enabled = inSelection || sheetTarget != null) {
         when {
             sheetTarget != null -> sheetTarget = null
-            panelOpen -> panelOpen = false
             else -> exitSelection()
         }
     }
@@ -930,6 +1026,9 @@ fun NotificationScreen(
             } else {
                 TopBar(
                     unread = unread,
+                    activeDims = activeDims,
+                    filterOpen = drawerOpen,
+                    onFilter = { drawerOpen = true },
                     onRefresh = { load(force = true) },
                     onMarkAllRead = {
                         // 走 mark-all-read 端点（服务端一次清空），因此这里只要能**报准数**即可；
@@ -937,6 +1036,17 @@ fun NotificationScreen(
                         // 否则刷新后剩下那几条会重新组一折冒出来。
                         // markReadLocal 只覆盖代表行，组内其余 id 要在这里补齐。
                         val targets = rows.filter { it.unread }
+                        if (targets.isEmpty()) {
+                            // 按钮不再因「0 未读」而变灰，所以「点了没事」必须解释清楚，
+                            // 否则读起来就是「这颗按钮坏了」。顺带把服务端口径也拉一次，
+                            // 本地已读集合与服务端不同步时（换设备 / 撤销过）能自愈。
+                            scope.launch {
+                                RustBridge.markAllNotificationsRead(host, token)
+                                invalidateOnRead()
+                            }
+                            toast(context, context.getString(R.string.state_no_unread_messages))
+                            return@TopBar
+                        }
                         val ids = targets.flatMap { it.allIds }
                         val extraIds = ids.filterNot { id -> targets.any { it.id == id } }
                         // 这些条目操作前都是未读；回滚要按 id 精确恢复，不能整表替换
@@ -986,7 +1096,7 @@ fun NotificationScreen(
             ) {
                 NotificationList(
                     state = loadState,
-                    rows = rows,
+                    rows = listRows,
                     category = category,
                     layout = layout.value,
                     expandedGroups = expandedGroups.value,
@@ -998,6 +1108,7 @@ fun NotificationScreen(
                         }
                     },
                     typeFiltered = types.isNotEmpty() || range != NotifRange.ALL,
+                    searching = query.isNotBlank(),
                     selectionEnabled = inSelection,
                     forceExpandGroups = inSelection,
                     previews = previews,
@@ -1027,21 +1138,47 @@ fun NotificationScreen(
             }
         }
 
-        // ── 遮罩 + 面板（右下角，锚在 FAB 正上方）──
-        NotifScrim(visible = panelOpen) { panelOpen = false }
-        NotifPanelAnimated(
-            visible = panelOpen,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                // 面板锚在 FAB 正上方 ⇒ 与 FAB 同步抬高，否则球抬起来了、面板还压在栏后面
-                .padding(end = 12.dp, bottom = 78.dp + barReserved)
-                .width(panelWidthFor(LocalConfiguration.current.screenWidthDp)),
-        ) {
-            NotifPanel(
+        // ── 筛选与视图抽屉（`CardDrawer`：贴底滑入 + 遮罩 + 240ms 退场）──
+        if (drawerOpen) {
+            NotifFilterDrawer(
                 category = category,
                 categoryCounts = categoryCounts,
                 onCategory = { category = it },
-                types = allTypes,
+                focus = focus,
+                focusCounts = focusCounts,
+                onToggleFocus = { f -> focus = if (f in focus) focus - f else focus + f },
+                onClearFocus = { focus = emptySet() },
+                views = savedViews,
+                onApplyView = { v ->
+                    // 视图 = 一套口径：6 维一起换（显示模式仍归全局真源，不动）
+                    category = v.category
+                    focus = v.focus
+                    types = v.types
+                    range = v.range
+                    sort = v.sort
+                },
+                onDeleteView = { v ->
+                    val next = savedViews.filterNot { it.name == v.name }
+                    savedViews = next
+                    NotifFilterStore.saveViews(context, accountKey, next)
+                    toast(context, context.getString(R.string.toast_view_deleted, v.name))
+                },
+                onSaveView = { name ->
+                    // 同名覆盖：用户改名重存时不该堆出两条一样的标签
+                    val next = savedViews.filterNot { it.name == name } +
+                        NotifFilterStore.SavedView(
+                            name = name,
+                            category = category,
+                            focus = focus,
+                            types = types,
+                            range = range,
+                            sort = sort,
+                        )
+                    savedViews = next
+                    NotifFilterStore.saveViews(context, accountKey, next)
+                    toast(context, context.getString(R.string.toast_view_saved, name))
+                },
+                allTypes = allTypes,
                 typeCounts = typeCounts,
                 selectedTypes = types,
                 onToggleType = { t -> types = if (t in types) types - t else types + t },
@@ -1052,40 +1189,24 @@ fun NotificationScreen(
                 onRange = { range = it },
                 sort = sort,
                 onSort = { sort = it },
-                history = archive
-                    .filter { it.isIssueLike && it.id !in discardedIds }
-                    .filter { h ->
-                        historyQuery.isBlank() ||
-                            (h.title + h.repoFullName + " #" + (h.number ?: 0))
-                                .contains(historyQuery, ignoreCase = true)
-                    },
-                historyQuery = historyQuery,
-                onHistoryQuery = { historyQuery = it },
+                query = query,
+                onQuery = { query = it },
+                history = archive.filter { it.isIssueLike && it.id !in discardedIds },
                 onOpenHistory = { h -> onOpenTarget(issueTargetOf(h)) },
                 onRestoreHistory = { h -> restoreFromArchive(h) },
                 onReset = {
                     category = NotifCategory.UNREAD
+                    focus = emptySet()
                     types = emptySet()
                     NotifLayoutRuntime.set(context, NotifLayout.FLAT)
                     range = NotifRange.ALL
                     sort = NotifSort.NEWEST
-                    historyQuery = ""
+                    query = ""
                     expandedGroups.value = emptySet()
                 },
-                onDone = { panelOpen = false },
+                onDismiss = { drawerOpen = false },
             )
         }
-
-        // ── FAB ──
-        NotifFilterFab(
-            activeDims = activeDims,
-            open = panelOpen,
-            onClick = { panelOpen = !panelOpen },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                // 抬到悬浮栏之上：栏是覆盖层，18dp 那个位置正好落在栏后面（旧版就是被它挡住的）
-                .padding(end = 14.dp, bottom = 18.dp + barReserved),
-        )
 
         // ── 多选底部操作条（进入/退出多选时列表原地不动）──
         AnimatedVisibility(
@@ -1184,45 +1305,59 @@ fun NotificationScreen(
 
 // ───────────────────────────────── 顶部栏 ─────────────────────────────────
 
+/**
+ * 消息页顶部：**标题行 + 三语义图标动作条**。
+ *
+ * 标题行只留「消息 + 未读胶囊」（与首页「晚上好，xxx」同一条视觉基线）；
+ * 三个动作（筛选 / 刷新 / 已读）下移到一行语义图标小卡里 —— 它们不再是「顶栏右侧的两个
+ * 灰图标」，而是与仓库页「星标 / 复刻 / 关注」同一种可点卡片，点哪里一目了然，也顺手
+ * 顶掉了原先右下角那颗悬浮球。
+ *
+ * 已读卡上带未读数：这是「还剩多少条要清」的即时读数，比顶栏一颗纯文字按钮更有信息量。
+ */
 @Composable
-private fun TopBar(unread: Int, onRefresh: () -> Unit, onMarkAllRead: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(stringResource(R.string.nav_messages), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
-        // 未读胶囊徽标：0 时不显示
-        if (unread > 0) {
-            Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Primer.Blue500)
-                    .padding(horizontal = 7.dp, vertical = 1.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    if (unread > 99) "99+" else "$unread",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
+private fun TopBar(
+    unread: Int,
+    activeDims: Int,
+    filterOpen: Boolean,
+    onFilter: () -> Unit,
+    onRefresh: () -> Unit,
+    onMarkAllRead: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.nav_messages), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
+            // 未读胶囊徽标：0 时不显示
+            if (unread > 0) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Primer.Blue500)
+                        .padding(horizontal = 7.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (unread > 99) "99+" else "$unread",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
-        IconButton(onClick = onRefresh) {
-            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.action_refresh_messages), tint = Primer.IconPrimary)
-        }
-        TextButton(onClick = onMarkAllRead, enabled = unread > 0) {
-            Icon(
-                Icons.Filled.DoneAll,
-                contentDescription = null,
-                tint = if (unread > 0) Primer.Blue500 else Primer.Gray300,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.state_read), color = if (unread > 0) Primer.Blue500 else Primer.Gray300)
-        }
+        NotifActionRow(
+            unread = unread,
+            activeDims = activeDims,
+            filterOpen = filterOpen,
+            onFilter = onFilter,
+            onRefresh = onRefresh,
+            onMarkAllRead = onMarkAllRead,
+        )
+        Spacer(Modifier.height(6.dp))
     }
 }
 
@@ -1317,6 +1452,8 @@ private fun NotificationList(
     expandedGroups: Set<String>,
     onToggleGroup: (String) -> Unit,
     typeFiltered: Boolean,
+    /** 有搜索词时，空列表要说「没有匹配」而不是「全部读完了」。 */
+    searching: Boolean,
     selectionEnabled: Boolean,
     forceExpandGroups: Boolean,
     previews: Map<String, NotificationPreview>,
@@ -1377,9 +1514,9 @@ private fun NotificationList(
             // 多选态把整个列表标记为「可选择集合」：读屏会把每个 selectable 行播报成
             // 「第 x 项，共 y 项」，否则每行都是孤立控件，用户不知道自己在列表里的位置。
             .then(if (selectionEnabled) Modifier.selectableGroup() else Modifier),
-        // 列表用**行 + 分隔线**，不给每行套卡片盒：浅色主题下卡片底与页面底都是纯白，
-        // 卡片其实只靠那圈灰边撑着，一屏十几个盒子就是「空格子」观感的来源。
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 110.dp),
+        // 列表改为**浮层卡**（1.4.99 风格统一）：每行自己带 `padding(horizontal = 12dp)`
+        // 与 `cardSurface()`，容器只管上下 —— 否则会变成「卡里再套一层内边距」，左右各多 24dp。
+        contentPadding = PaddingValues(top = 4.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         when (state) {
@@ -1400,10 +1537,8 @@ private fun NotificationList(
             }
             LoadState.Content -> {
                 if (rows.isEmpty()) {
-                    item(key = "__empty__") { EmptyState(category, typeFiltered) }
+                    item(key = "__empty__") { EmptyState(category, typeFiltered, searching) }
                 } else {
-                    // 末行 id：分隔线只在行与行之间画，列表底不该多一条线
-                    val lastRowId = rows.lastOrNull()?.id
                     val rowContent: @Composable (Notification) -> Unit = { n ->
                         NotificationRow(
                             n = n,
@@ -1425,13 +1560,7 @@ private fun NotificationList(
                         NotifLayout.FLAT -> {
                             items(rows, key = { it.id }) { n ->
                                 // 增删动画：拉到新通知时滑入、已读移除时收起（列表带 key，位置动画才有意义）
-                                Box(Modifier.animateItem()) {
-                                    Column {
-                                        rowContent(n)
-                                        // 末行不画分隔线（下面就是列表底）
-                                        if (n.id != lastRowId) RowDivider()
-                                    }
-                                }
+                                Box(Modifier.animateItem()) { rowContent(n) }
                             }
                         }
                         NotifLayout.GROUP_BY_REPO -> {
@@ -1448,7 +1577,7 @@ private fun NotificationList(
                                         onToggleSelection = { onToggleGroupSelection(list.map { it.id }) },
                                         onToggle = { onToggleGroup(repoName) },
                                     ) {
-                                        for (n in list) rowContent(n)
+                                        for (n in list) key(n.id) { rowContent(n) }
                                     }
                                 }
                             }
@@ -1465,7 +1594,7 @@ private fun NotificationList(
                                         onToggleSelection = { onToggleGroupSelection(list.map { it.id }) },
                                         onToggle = { onToggleGroup(threadKey) },
                                     ) {
-                                        for (n in list) rowContent(n)
+                                        for (n in list) key(n.id) { rowContent(n) }
                                     }
                                 }
                             }
@@ -1493,10 +1622,10 @@ private fun NotificationList(
                                                     onToggleSelection = { onToggleGroupSelection(threadList.map { it.id }) },
                                                     onToggle = { onToggleGroup(tKey) },
                                                 ) {
-                                                    for (n in threadList) rowContent(n)
+                                                    for (n in threadList) key(n.id) { rowContent(n) }
                                                 }
                                             } else {
-                                                rowContent(threadList.first())
+                                                key(threadList.first().id) { rowContent(threadList.first()) }
                                             }
                                         }
                                     }
@@ -1504,17 +1633,16 @@ private fun NotificationList(
                             }
                         }
                     }
-                    // 分页加载 footer（滚动到可见时自动触发 loadMore）
+                    // 分页 footer：进入可视即自动拉下一页（无限滚动），同时它本身也是**一个真的能点的按钮**。
+                    //
+                    // 旧写法只在加载中画转圈、其余时候画一行**不可点**的「加载更多」：
+                    // 自动触发若没生效（结果被当前筛选滤空 / 游标没拿到 / 上页请求被缓存吞掉），
+                    // 这一行就永久停在那里 —— 看起来是「还有更多，点我」，实际点了没有任何反应。
+                    // 现在两种状态都诚实：加载中说明正在加载，非加载中就是可点的「加载更早的消息」。
                     if (hasMore) {
                         item(key = "__load_more__") {
                             LaunchedEffect(Unit) { onLoadMore() }
-                            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                                if (loadingMore) {
-                                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Primer.Blue500, strokeWidth = 2.dp)
-                                } else {
-                                    Text(stringResource(R.string.action_load_more), fontSize = 12.sp, color = Primer.TextTertiary)
-                                }
-                            }
+                            LoadMoreFooter(loading = loadingMore, onLoadMore = onLoadMore)
                         }
                     }
                 }
@@ -1584,19 +1712,6 @@ internal fun groupSelectedState(ids: List<String>, selected: Set<String>): Group
 
 internal enum class GroupSelectState { NONE, ALL, MIXED }
 
-/** 行分隔线：行形态下用它代替「每张卡一圈边框」，只做分组提示，刻意画得极轻。 */
-@Composable
-private fun RowDivider() {
-    // 在组合里取色：drawBehind 的 lambda 不是 @Composable
-    val color = Primer.Gray150
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .drawBehind { drawRect(color = color) },
-    )
-}
-
 /**
  * 单条消息行。
  *
@@ -1661,33 +1776,35 @@ private fun NotificationRow(
     // 按下反馈：缩放值在 graphicsLayer 里读，只在绘制阶段消费（不触发每帧重组）。
     // ⚠️ graphicsLayer 必须排在 clip/background **之前** —— 否则只缩内容不缩底。
     val press = rememberPressFeedback(pressedScale = 0.985f)
-    val rowShape = RoundedCornerShape(8.dp)
-    // 已完成里的行恒为「已读」（归档条目 unread=false），左右滑的「标记已读」在那里没有意义 ——
-    // 那个分类的手势改成**左滑丢弃**（与面板里的「丢弃」同一个动作、同一条撤销）
-    val discardBelow = if (!selectionEnabled && category == NotifCategory.DONE) onDiscard else null
+    // 卡面圆角 12dp（= `CardShape`）：与首页仓库卡、搜索结果的列表卡同一档
+    val rowShape = RoundedCornerShape(12.dp)
+    // 左滑 = 丢弃（带 5 秒撤销），**所有分类都可用**；右滑 = 标记已读（只有未读行才接）。
+    //
+    // 为什么不再只限「已完成」：卡片化之后，用户在任何一个分类里都期望「滑一下就清掉这张卡」，
+    // 而右滑已读在「全部 / 参与」里不会让行消失（行还在，只是去掉未读标记）——
+    // 于是看起来像「滑了没用」。左滑丢弃在本地把 id 写进 `NotifDiscard`（不改远端、不动归档），
+    // 撤销只需把 id 撤掉，是这一屏里唯一「滑完真的少一张卡」的语义。
+    val discardBelow = if (!selectionEnabled) onDiscard else null
     SwipeToReadRow(enabled = !selectionEnabled && n.unread, onRead = onSwipeRead, discard = discardBelow?.let { d -> { d(n) } }) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // 卡距 3dp（相邻两行共 6dp 空白，与首页 / 搜索结果的列表卡同一个数）。
+                // 内边距放在最外层：卡面（阴影 + 圆角 + 底）只包住内容，不包住留白。
+                .padding(horizontal = 12.dp, vertical = 3.dp)
                 .graphicsLayer {
                     scaleX = press.scale.value
                     scaleY = press.scale.value
                 }
-                .clip(rowShape)
-                // ⚠️ **未读不铺底**（真机复看后的修正）。
+                // 卡面：白面 + 4dp 阴影 + 12dp 圆角（同时承担 clip 与不透明底）。
                 //
-                // 原型里给未读行铺了一层 4% 蓝底、推荐给用户时也说了「未读靠竖条+粗标题+圆点」，
-                // 但真机上这一层底是**净负收益**：一屏里未读常常是多数，于是每一行都带底色、
-                // 整片都「被高亮」，读过的和没读过的反而更难分 —— 高亮失去对比对象就不再是高亮。
-                // 现在未读只由三个冗余信号表达（左侧竖条 + 加粗标题 + 尾部圆点），
-                // 已读行保持干净白底，一屏里有没有未读一眼可数。
-                //
-                // ⚠️ 但「不铺底」**不等于背景可以透明**：`SwipeToReadRow` 的滑动提示
-                // （「✓ 已读」）画在内容**之下**，内容背景一透明它就常驻透出来 ——
-                // 看着就像「已读」两个字和标题、图标叠在一起（真机复看发现）。
-                // 所以先铺一层不透明底：与页面同色，视觉上等于没有，
-                // 作用只是把滑动提示挡回内容下面去。选中色再叠在它上面。
-                .background(Primer.BackgroundPrimary)
+                // 「不透明底」是硬要求，不是装饰：`SwipeToReadRow` 的滑动提示（「✓ 已读」）
+                // 画在内容**之下**，内容背景一透明它就常驻透出来 —— 看着就像「已读」两个字
+                // 和标题叠在一起。`cardSurface` 的底是不透明的 `canvasSubtle`，正好挡住。
+                .cardSurface(shape = rowShape)
+                // 未读**不铺底**（真机复看后的修正）：一屏里未读常常是多数，
+                // 每行都带底色会让「高亮」失去对比对象。未读只靠左侧竖条 + 粗标题 + 尾部圆点。
+                // 这里只叠选中色。
                 .background(if (selected) Primer.Blue500.copy(alpha = 0.06f) else Color.Transparent)
                 // 选中态另加一圈描边：多选时底色只差 6%，只有底没有边的话，
                 // 在浅色屏 / 强光下几乎看不出哪几行被选中了
@@ -1729,7 +1846,7 @@ private fun NotificationRow(
             val unreadBar = Primer.AccentText
             Box(Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
                     NotificationLead(
@@ -1769,6 +1886,24 @@ private fun NotificationRow(
                                         .clip(RoundedCornerShape(9.dp))
                                         .background(n.reasonColor.textColor().copy(alpha = 0.12f))
                                         .padding(horizontal = 7.dp, vertical = 1.dp),
+                                )
+                            }
+                            // 折叠行 = 同一条 CI 连挂 N 次：计数从图标位挪到这里，
+                            // 与仓库 / 时间同一条基线（不再压住图标），也顺带解释下面那句
+                            // 「展开其余 N-1 次」是从哪儿来的
+                            val foldMeta = n.fold
+                            if (n.isFolded && foldMeta != null) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "×${foldMeta.count}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Primer.Blue500,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(Primer.Blue500.copy(alpha = 0.12f))
+                                        .padding(horizontal = 6.dp, vertical = 1.dp),
                                 )
                             }
                         }
@@ -1930,9 +2065,11 @@ private fun FoldExpandRow(fold: NotifFold, open: Boolean, onToggle: () -> Unit) 
  * 1. 普通态 ↔ 多选态切换时**标题左边界不动**（旧版 32dp 图标 → 24dp 复选框，标题会左右跳）；
  * 2. 让「方框压到标题」在结构上不可能发生 —— 方框最大 20dp，槽位 32dp，正文从槽位右侧 10dp 才开始。
  *
- * [foldCount] > 1 时（折叠行）图标块右下角挂一个「×N」计数徽标，并补一层错位的圆角描边 ——
- * 一眼看出「这里其实是 N 条」。**不加底色**：图标用文字色后不需要同色底来衬，
- * 而深色主题下那层 12% 同色底几乎看不见，白占一层。
+ * [foldCount] > 1 时（折叠行）在图标块外补一层**错位的圆角描边**：一眼看出「这里是一叠」。
+ *
+ * 计数（×N）**不再压在图标上** —— 0.54 版把它挂在图标右下角，真机上它盖住了图标的
+ * 下半个圆角，读起来像「图标被人贴了张价签」。现在计数挪到标题行句末（见 `NotificationRow`），
+ * 图标位只保留「一叠卡」的轮廓暗示。
  */
 @Composable
 private fun NotificationLead(selectionEnabled: Boolean, selected: Boolean, n: Notification, foldCount: Int) {
@@ -1957,24 +2094,6 @@ private fun NotificationLead(selectionEnabled: Boolean, selected: Boolean, n: No
                     tint = n.tint.textColor(),
                     modifier = Modifier.size(18.dp),
                 )
-                if (foldCount > 1) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomEnd)
-                            .offset(x = 5.dp, y = 4.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(Primer.Blue500)
-                            .padding(horizontal = 4.5.dp, vertical = 2.5.dp),
-                    ) {
-                        Text(
-                            "×$foldCount",
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            lineHeight = 9.5.sp,
-                        )
-                    }
-                }
             }
         }
     }
@@ -2122,12 +2241,15 @@ private fun CollapsibleGroup(
         GroupSelectState.NONE -> ToggleableState.Off
         GroupSelectState.MIXED -> ToggleableState.Indeterminate
     }
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(8.dp)).background(Primer.BackgroundSecondary),
-    ) {
+    Column(Modifier.fillMaxWidth()) {
+        // 分组头 = **一张浮层卡**（与下面的消息卡同宽同圆角同卡距），不再是一块无阴影的色块：
+        // 1.4.99 把行改成浮层卡之后，分组头如果还是「圆角 8dp + 纯底色」，在浅色画布上
+        // 完全没有边界（白压白），整段读起来就是「一列没有容器的文字 + 一个 ›」。
         Row(
             Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 3.dp)
+                .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
                 .then(
                     if (selectionMode) {
                         Modifier.triStateToggleable(
@@ -2139,12 +2261,12 @@ private fun CollapsibleGroup(
                         Modifier.clickable { onToggle() }
                     },
                 )
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 title,
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Primer.TextPrimary,
                 modifier = Modifier.weight(1f),
@@ -2174,22 +2296,84 @@ private fun CollapsibleGroup(
             }
         }
         AnimatedVisibility(visible = expanded, enter = revealEnter(), exit = revealExit()) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) { content() }
+            // 组内行**保持自己的卡**（不再另套一层容器底）：上下叠成「一张组头卡 + N 张消息卡」，
+            // 与平铺布局的卡距（3dp）完全一致；以前这里再套 8dp 内边距 + 2dp 间距，
+            // 组内行会比组头窄一圈、卡距也变，读起来像另一套列表。
+            Column(Modifier.fillMaxWidth()) { content() }
+        }
+    }
+}
+
+/**
+ * 分页 footer：**加载中就说明加载中，没在加载就是个按钮**。
+ *
+ * 之前的版本在非加载态画一行纯文字「加载更多」——那是自动触发用的提示，本身不可点。
+ * 一旦自动触发没生效（新一页全被当前筛选滤掉时最常见），这一行就长时间停在屏幕上，
+ * 读起来是「还有更多，点我」，点下去却毫无反应。footer 是列表里唯一一个「承诺还有内容」的位置，
+ * 它必须要么在干活、要么能点。
+ */
+@Composable
+private fun LoadMoreFooter(loading: Boolean, onLoadMore: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (loading) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(12.dp),
+                    color = Primer.TextTertiary,
+                    strokeWidth = 1.5.dp,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(R.string.state_loading_earlier),
+                    fontSize = 11.5.sp,
+                    color = Primer.TextTertiary,
+                )
+            }
+        } else {
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onLoadMore() }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    tint = Primer.TextTertiary,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    stringResource(R.string.action_load_earlier),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Primer.TextSecondary,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun EmptyState(category: NotifCategory, typeFiltered: Boolean) {
+private fun EmptyState(category: NotifCategory, typeFiltered: Boolean, searching: Boolean) {
     Box(Modifier.fillMaxWidth().padding(vertical = 64.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Primer.Gray300, modifier = Modifier.size(48.dp))
+            Icon(
+                if (searching) Icons.Filled.Search else Icons.Filled.CheckCircle,
+                contentDescription = null,
+                tint = Primer.Gray300,
+                modifier = Modifier.size(48.dp),
+            )
             Spacer(Modifier.height(12.dp))
             Text(
                 when {
+                    // 搜索优先：此时「该筛选下没有消息」与「全部读完了」都会误导，
+                    // 因为用户刚刚明确输入了一个词
+                    searching -> stringResource(R.string.state_no_message_match)
                     typeFiltered && category != NotifCategory.UNREAD -> stringResource(R.string.state_no_messages_in_filter)
                     category == NotifCategory.DONE -> stringResource(R.string.state_no_completed_messages)
                     category == NotifCategory.UNREAD -> stringResource(R.string.state_no_unread_messages)
@@ -2202,6 +2386,7 @@ private fun EmptyState(category: NotifCategory, typeFiltered: Boolean) {
             Spacer(Modifier.height(4.dp))
             Text(
                 when {
+                    searching -> stringResource(R.string.note_no_message_match)
                     category == NotifCategory.DONE -> stringResource(R.string.note_archived_here)
                     category == NotifCategory.UNREAD -> stringResource(R.string.state_all_caught_up)
                     else -> stringResource(R.string.note_when_messages_arrive)
@@ -2242,7 +2427,11 @@ private fun NotificationSkeleton() {
     // 早先的写法是 `background(color.copy(alpha = shimmer))` —— 组合期读状态，
     // 6 行骨架各挂一条无限动画，加载时每帧把整块骨架重组一遍。
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .cardSurface(shape = RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Box(
@@ -2535,16 +2724,6 @@ internal fun renderKeyToIds(list: List<Notification>, layout: NotifLayout): Map<
 private val ArchivedThread.isIssueLike: Boolean
     get() = subjectType == "Issue" || subjectType == "PullRequest"
 
-/**
- * 面板宽度自适应（需求注明「考虑实际分辨率」）：
- * 窄屏（<360dp）用「屏宽 - 24dp」避免贴边，常规屏固定 330dp，
- * 折叠屏/平板不让它无限拉宽（超过 380dp 就失去「固定在右下角」的体量感）。
- */
-private fun panelWidthFor(screenWidthDp: Int): androidx.compose.ui.unit.Dp = when {
-    screenWidthDp < 360 -> (screenWidthDp - 24).coerceAtLeast(280).dp
-    screenWidthDp < 420 -> 330.dp
-    else -> 380.dp
-}
 
 private fun issueTargetOf(entry: ArchivedThread): NotifTarget = when (entry.subjectType) {
     "PullRequest" -> NotifTarget.Pull(entry.owner, entry.repo, entry.number ?: 0)

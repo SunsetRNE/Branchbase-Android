@@ -552,7 +552,18 @@ class GlassBackdropTest {
      * 契约有三段，缺一段就会出现「有的让了、有的还挡着」：
      * 1. 壳子算出「栏占掉多高」并下发（含手势条）；
      * 2. 页面读它，而不是写死 80dp（写死会在换机型/换形态时错）；
-     * 3. 同页**所有**贴底件一起让位（球、面板、多选条、撤销条）—— 只抬球，面板就压在栏后面。
+     * 3. 同页**所有**贴底件一起让位 —— 只抬一个，另一个就压在栏后面。
+     *
+     * ## 1.4.99 之后这条契约变了哪些
+     *
+     * 消息页的「右下角悬浮球 + 锚定面板」已被「顶栏三语义动作条 + `CardDrawer` 抽屉」取代，
+     * 于是当年的两处锚点（`bottom = 18.dp + barReserved` 的球、`bottom = 78.dp + barReserved`
+     * 的面板）**在页面里不再存在**。但这条测试不能跟着删 —— 它现在同时管三件事：
+     *
+     * - 仍然留在页面里的贴底件（多选操作条、撤销条）必须继续让位；
+     * - 球与锚定面板不许**悄悄回来**（回来就得重新接一遍让位，正是这条测试要拦的）；
+     * - 抽屉走的是 Dialog 全屏容器，回避系统导航条靠 `CardDrawer` 自己的
+     *   `navigationBarsPadding()` —— 这也是「贴底件让位」的一部分，换个实现就会漏。
      */
     @Test
     fun `消息页贴底浮动件必须让开悬浮栏`() {
@@ -570,14 +581,18 @@ class GlassBackdropTest {
             notif.contains("LocalFloatingBarReservedHeight.current"),
         )
         assertTrue(
-            "筛选球必须抬到栏之上（`bottom = 18.dp + barReserved`）—— 这就是用户报的那一处",
-            notif.contains("bottom = 18.dp + barReserved"),
+            "多选操作条与撤销条必须让位（壳子是覆盖层，它们还贴在页面上）",
+            notif.contains("padding(bottom = barReserved)") &&
+                notif.contains("barReserved + if (inSelection)"),
         )
         assertTrue(
-            "面板、多选条、撤销条必须一起让位，否则球抬了、它们还压在栏后面",
-            notif.contains("bottom = 78.dp + barReserved") &&
-                notif.contains("padding(bottom = barReserved)") &&
-                notif.contains("barReserved + if (inSelection)"),
+            "右下角悬浮球与锚定面板必须已经移除 —— 它们若回来，就得重新接一遍让位",
+            !notif.contains("NotifFilterFab(") && !notif.contains("NotifPanelAnimated("),
+        )
+        assertTrue(
+            "筛选入口改走抽屉：页面挂 `NotifFilterDrawer`，抽屉自己回避系统导航条",
+            notif.contains("NotifFilterDrawer(") &&
+                code("src/main/java/com/branchbase/ui/CardDrawer.kt").contains("navigationBarsPadding()"),
         )
     }
 }

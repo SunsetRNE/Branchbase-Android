@@ -442,6 +442,62 @@ enum class NotifCategory(@StringRes val labelRes: Int) {
     DONE(R.string.notif_category_done),
 }
 
+/**
+ * 「关注点」轴：这条通知**要我做什么**。
+ *
+ * 与 [NotifCategory]（状态：未读 / 全部 / 参与 / 已完成）**正交**：状态回答「这条还在不在收件箱里」，
+ * 关注点回答「它是不是我现在要处理的那一类」。两者相乘才是「专精查看」——
+ * 例如「未读 × 待我处理」就是真正的待办队列，「全部 × CI」就是构建看板。
+ *
+ * ⚠️ 轴只能到 6 个：抽屉里是一行方块标签，再多就会换行、把「分类」段撑到一屏之外。
+ * 想加新的先问「它能不能由现有 6 个的组合表达」——例如「我参与的评论」= 参与 + 有人回复。
+ */
+enum class NotifFocus(@StringRes val labelRes: Int) {
+    /** 等我动手：被 @ / 被指派 / 被请求审查。 */
+    ACTION(R.string.notif_focus_action),
+
+    /** 有人在本会话里说话（不含 CI 与状态变更）。 */
+    REPLY(R.string.notif_focus_reply),
+
+    /** 工作流 / 检查运行结果（折叠后一折一行）。 */
+    CI(R.string.notif_focus_ci),
+
+    /** 新版本发布。 */
+    RELEASE(R.string.notif_focus_release),
+
+    /** 安全告警 / 依赖漏洞。 */
+    SECURITY(R.string.notif_focus_security),
+
+    /** 我自己创建的（author）。 */
+    AUTHOR(R.string.notif_focus_author),
+}
+
+/** 「待我处理」包含的 reason。与 [REASON_META] 的 `highSignal` 同源，但这里是**可筛**的判据。 */
+private val ACTION_REASONS = setOf("review_requested", "assign", "mention", "team_mention")
+
+/**
+ * 一条通知是否落在某个关注点里（纯函数，钉子见 `NotificationFocusTest`）。
+ *
+ * 判据只读 [Notification.reason] / [Notification.subjectType] 两个原始字段 ——
+ * 不引入新的网络字段，也不依赖解析期派生的图标/颜色，因此后端新增 reason 时
+ * 最坏只是「不落进任何关注点」，不会把整条通知判错。
+ */
+fun matchesFocus(n: Notification, focus: NotifFocus): Boolean = when (focus) {
+    NotifFocus.ACTION -> n.reason in ACTION_REASONS
+    NotifFocus.REPLY -> n.reason == "comment"
+    NotifFocus.CI -> n.reason == "ci_activity"
+    NotifFocus.RELEASE -> n.subjectType == "Release"
+    NotifFocus.SECURITY ->
+        n.reason == "security_alert" ||
+            n.subjectType == "RepositoryVulnerabilityAlert" ||
+            n.subjectType == "RepositoryAdvisory"
+    NotifFocus.AUTHOR -> n.reason == "author"
+}
+
+/** 空集合 = 不筛（沿用「未选即全部」的全局口径）。多选之间是**并集**。 */
+fun matchesAnyFocus(n: Notification, focus: Set<NotifFocus>): Boolean =
+    focus.isEmpty() || focus.any { matchesFocus(n, it) }
+
 /** 时间范围（客户端过滤，基于 `updated_at`）。 */
 enum class NotifRange(@StringRes val labelRes: Int, val maxAgeMs: Long?) {
     TODAY(R.string.notif_range_today, 24 * 60 * 60 * 1000L),

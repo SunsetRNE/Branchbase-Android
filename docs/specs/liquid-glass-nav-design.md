@@ -161,3 +161,11 @@ source tools/env/env.rc
 
 修复版：设备 `Download/DSHA/branchbase-glassfix3.apk`，md5 `8cb0bd3b529481abaf09db33c9f22cf7`
 （`1123 tests / 0 failures`，钉子 13/13）。
+
+> **1.4.99 起（消息页风格统一）这条契约的落点变了**：悬浮球与锚定筛选面板已被
+> 「顶栏三语义动作条 + `CardDrawer` 抽屉」取代，页面里不再有 `18.dp + barReserved` /
+> `78.dp + barReserved` 这两处锚点。仍然留在页面上的贴底件只有**多选操作条**与**撤销条**
+> （继续读 `LocalFloatingBarReservedHeight`）；抽屉改由 `CardDrawer` 自己的
+> `navigationBarsPadding()` 回避系统导航条 —— 它同样是「贴底件让位」的一部分，
+> 只是换成了 Dialog 内的 `navigationBarsPadding` 而不是页面内的 `barReserved`。
+> 钉子第十三条已按新结构改写：除了继续钉多选条/撤销条，现在还会拦住「球与锚定面板悄悄回来」。

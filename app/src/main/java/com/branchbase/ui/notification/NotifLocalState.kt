@@ -320,3 +320,141 @@ object NotifArchive {
         )
     }
 }
+
+/**
+ * 消息页「筛选与视图」抽屉里那几维**筛选口径**的持久化，且**按账号分桶**。
+ *
+ * ## 为什么要分账号
+ *
+ * 同一个 App 可以登录多个 GitHub 账号（host + login 决定一份数据）。筛选是「我在这台设备上
+ * 看这个账号时的习惯」—— 例如 A 号只看 `PullRequest`、B 号只看 `Release`。全局存一份的话，
+ * 切账号会互相污染：A 号设的类型把 B 号的列表也筛空了，而用户在 B 号根本找不到是谁改的。
+ *
+ * ## 为什么只存这几维，不存「显示模式」
+ *
+ * 显示模式有**两个入口**（本页抽屉、设置 → 通知），真源是 `NotifLayoutRuntime`（全局偏好，
+ * 与账号无关）。这里再存一份就会有两个真源 —— 设置页选「平铺」、退回消息页还是分组，
+ * 正是那个「设置不生效」的老 bug。所以本 store 只管抽屉里**只影响这一页**的四维。
+ *
+ * 搜索词（`query`）也不存：它是**临时动作**，下次进来还带上次的关键词会让人以为消息丢了。
+ */
+object NotifFilterStore {
+
+    /** 一屏筛选口径。默认值与 `NotificationScreen` 里的初始值一致。 */
+    data class State(
+        val category: NotifCategory = NotifCategory.UNREAD,
+        /** 关注点（多选并集，空集 = 不筛）。 */
+        val focus: Set<NotifFocus> = emptySet(),
+        val types: Set<String> = emptySet(),
+        val range: NotifRange = NotifRange.ALL,
+        val sort: NotifSort = NotifSort.NEWEST,
+    )
+
+    /**
+     * 一条**保存视图**：把抽屉里那 6 维整套存下来，点一下就换过去。
+     *
+     * 不含显示模式（`NotifLayoutRuntime` 是全局真源，见上）与搜索词（临时动作）。
+     */
+    data class SavedView(
+        val name: String,
+        val category: NotifCategory,
+        val focus: Set<NotifFocus>,
+        val types: Set<String>,
+        val range: NotifRange,
+        val sort: NotifSort,
+    )
+
+    private fun prefs(context: Context) = SettingsKeys.prefs(context)
+
+    /** 桶键带账号：`notif_filters:github.com|octocat`（登录名可能为空，此时就是「匿名桶」）。 */
+    private fun key(account: String) = "notif_filters:$account"
+
+    fun load(context: Context, account: String): State {
+        val raw = prefs(context).getString(key(account), null) ?: return State()
+        return runCatching {
+            val o = JSONObject(raw)
+            val types = o.optJSONArray("types")?.let { arr ->
+                (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }.toSet()
+            } ?: emptySet()
+            val focus = o.optJSONArray("focus")?.let { arr ->
+                (0 until arr.length()).mapNotNull { i ->
+                    arr.optString(i).takeIf(String::isNotBlank)
+                        ?.let { n -> NotifFocus.entries.firstOrNull { it.name == n } }
+                }.toSet()
+            } ?: emptySet()
+            State(
+                // 枚举按 name 存：后端 / 版本增删枚举时，认不出的值回落到默认，而不是整份设置作废
+                category = o.optString("category").takeIf { it.isNotBlank() }
+                    ?.let { n -> NotifCategory.entries.firstOrNull { it.name == n } }
+                    ?: NotifCategory.UNREAD,
+                focus = focus,
+                types = types,
+                range = o.optString("range").takeIf { it.isNotBlank() }
+                    ?.let { n -> NotifRange.entries.firstOrNull { it.name == n } }
+                    ?: NotifRange.ALL,
+                sort = o.optString("sort").takeIf { it.isNotBlank() }
+                    ?.let { n -> NotifSort.entries.firstOrNull { it.name == n } }
+                    ?: NotifSort.NEWEST,
+            )
+        }.getOrDefault(State())
+    }
+
+    fun save(context: Context, account: String, state: State) {
+        val o = JSONObject()
+            .put("category", state.category.name)
+            .put("focus", JSONArray(state.focus.map { it.name }))
+            .put("types", JSONArray(state.types.toList()))
+            .put("range", state.range.name)
+            .put("sort", state.sort.name)
+        prefs(context).edit().putString(key(account), o.toString()).apply()
+    }
+
+    // ── 保存视图（同一账号桶，单独一把键）──
+
+    private fun viewsKey(account: String) = "notif_views:$account"
+
+    fun views(context: Context, account: String): List<SavedView> {
+        val raw = prefs(context).getString(viewsKey(account), null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i -> parseView(arr.optJSONObject(i)) }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveViews(context: Context, account: String, views: List<SavedView>) {
+        val arr = JSONArray()
+        views.forEach { v ->
+            arr.put(
+                JSONObject()
+                    .put("name", v.name)
+                    .put("category", v.category.name)
+                    .put("focus", JSONArray(v.focus.map { it.name }))
+                    .put("types", JSONArray(v.types.toList()))
+                    .put("range", v.range.name)
+                    .put("sort", v.sort.name),
+            )
+        }
+        prefs(context).edit().putString(viewsKey(account), arr.toString()).apply()
+    }
+
+    /** 解析单条视图；名字为空或枚举认不出时**整条丢掉**（宁缺勿错，不做半份还原）。 */
+    private fun parseView(o: JSONObject?): SavedView? {
+        if (o == null) return null
+        val name = o.optString("name").takeIf { it.isNotBlank() } ?: return null
+        fun names(key: String): Set<String> = o.optJSONArray(key)?.let { arr ->
+            (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }.toSet()
+        } ?: emptySet()
+        val category = NotifCategory.entries.firstOrNull { it.name == o.optString("category") } ?: return null
+        val range = NotifRange.entries.firstOrNull { it.name == o.optString("range") } ?: return null
+        val sort = NotifSort.entries.firstOrNull { it.name == o.optString("sort") } ?: return null
+        val focus = names("focus").mapNotNull { n -> NotifFocus.entries.firstOrNull { it.name == n } }.toSet()
+        return SavedView(
+            name = name,
+            category = category,
+            focus = focus,
+            types = names("types"),
+            range = range,
+            sort = sort,
+        )
+    }
+}
