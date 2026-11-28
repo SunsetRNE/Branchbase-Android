@@ -26,6 +26,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -671,6 +675,7 @@ internal fun GitBasicsSheet(
     initialCard: Int? = null,
 ) {
     val density = LocalDensity.current
+    // 曲线贴着屏幕顶（挡住状态栏底色），文字从状态栏下方开始 —— 不再把整块面板往下推
     var shown by remember { mutableStateOf(false) }
     var amplitudeTarget by remember { mutableStateOf(90.dp) }
     LaunchedEffect(Unit) {
@@ -694,13 +699,15 @@ internal fun GitBasicsSheet(
         Column(
             Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
                 .offset(y = offset)
                 .clip(shape)
                 .background(Primer.BackgroundPrimary),
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 18.dp, bottom = 8.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 TintChip(Icons.Filled.AutoAwesome, TintRole.ACCENT, size = 30.dp, corner = 9.dp, iconSize = 16.dp)
@@ -834,12 +841,12 @@ internal fun GitBasicsSheet(
 
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier
-                        .weight(1f)
+                        .width(120.dp)
                         .height(34.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .border(1.dp, Primer.Border.copy(alpha = 0.5f), RoundedCornerShape(9.dp))
@@ -850,7 +857,7 @@ internal fun GitBasicsSheet(
                 }
                 Box(
                     Modifier
-                        .weight(1f)
+                        .width(120.dp)
                         .height(34.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .background(Primer.Blue500)
