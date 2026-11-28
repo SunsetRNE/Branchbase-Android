@@ -1391,3 +1391,99 @@ $count 个只在远端	%1$s remote-only	label_refs_remote_only_count
 工作流页默认打开运行历史	Open run history by default on the Actions page	label_workflow_default_history
 关闭后，进入工作流页会落在「工作流」列表而不是运行记录。	When off, the Actions page opens the workflow list instead of run history.	note_workflow_default_history
 历史	History	label_run_history
+从你的 GitHub 仓库克隆到本机	Clone a repository from your GitHub to this device	local_repo_clone_sub
+本地副本	Local copies	label_local_copies
+按账号隔离	Isolated per account	label_account_isolated
+还没有本地副本	No local copies yet	state_no_local_copies
+点上面的「拉取仓库」，把 GitHub 上的仓库克隆一份到这台设备。	Tap “Clone repository” above to copy one of your GitHub repositories to this device.	note_no_local_copies
+点仓库卡看全部操作 · 右上角 ⓘ 看 Git 怎么用	Tap a repository card for all actions · tap ⓘ for Git basics	note_local_cards_foot
+Git 基础解释	Git basics	action_git_basics
+仓库操作	Repository actions	label_repo_actions
+头像已缓存 · %1$s 校验	Avatar cached · checked %1$s	label_avatar_cached
+刷新头像	Refresh avatar	action_refresh_avatar
+团队开发推荐	Recommended for teams	label_team_dev_recommend
+建分支 → 提交 → 推送 → 合并进 main；直接推 main 会少一次整体回退的机会。	Branch → commit → push → merge into main; pushing directly to main costs you one clean rollback.	note_team_dev_recommend
+① 建分支	① Branch	step_create_branch
+② 推送	② Push	step_push
+③ 合并进 main	③ Merge into main	step_merge_main
+看「分支」这张卡 →	See the Branch card →	action_see_branch_card
+进入 Git 工作台	Open Git workbench	action_open_workbench
+%1$s → %2$s · 已设置	%1$s → %2$s · set	label_upstream_value
+管理	Manage	action_manage
+修改	Change	action_modify
+删除仍走二次确认：会列出未推送提交，并给「先推送」的出口；弹窗只做入口。	Deleting still asks for confirmation with unpushed commits and a “push first” exit.	note_delete_entry
+未推送 %1$d	%1$d unpushed	status_unpushed
+与远端一致	Up to date	status_up_to_date
+落后 %1$d	%1$d behind	status_behind
+更新于 %1$s	Updated %1$s	label_updated_ago
+私有	Private	label_private
+协作	Collaborator	label_collab
+非账号	Not yours	label_not_account
+已在本地	Local	label_in_local
+我的仓库	My repositories	label_my_repos
+协作仓库	Collaborations	label_collab_repos
+他人仓库	Others	label_other_repos
+搜索 owner 或仓库名	Search owner or repository	label_search_repos
+全部	All	action_filter_all
+我的	Mine	action_filter_mine
+协作	Shared	action_filter_collab
+他人	Others	action_filter_others
+共 %1$d 个 · 按最近推送排序	%1$d repositories · most recently pushed first	label_repos_total
+%1$d 个匹配	%1$d matches	label_repos_match
+没有匹配「%1$s」	No match for “%1$s”	state_no_repo_match
+清除搜索	Clear search	action_clear_search
+列表来自你的 GitHub 仓库（含协作与组织）；已在本地置顶标出，不会重复拉取。	List comes from your GitHub repositories (including collaborations and orgs); local copies are pinned and never cloned twice.	note_picker_foot
+删除本地副本	Delete local copy	action_delete_local_copy
+删除后无法恢复：副本在 App 内部存储里，文件管理器也看不到；未提交的改动会一起丢掉。	This cannot be undone: the copy lives in app-private storage, invisible to file managers, and uncommitted changes are lost.	note_delete_local_copy
+工作区 %1$d 个改动	%1$d uncommitted changes	label_worktree_dirty
+未推送 %1$d 个提交	%1$d unpushed commits	label_unpushed_commits_count
+GIT 入门 · 8 张卡	GIT BASICS · 8 CARDS	git_basics_eyebrow
+这一页只做统筹	This page only coordinates	git_basics_title
+真正的版本管理在仓库内的 Git 面板 —— 点仓库卡进入。这里只回答：拉了哪些、各在什么状态，以及这些词是什么意思。	Real version control lives in the Git panel inside a repository — tap a card to enter. Here we only answer: what you have, its state, and what these words mean.	git_basics_intro
+本地仓库	Local repository	topic_local_repo
+提交	Commit	topic_commit
+分支	Branch	topic_branch
+上游	Upstream	topic_upstream
+更新与推送	Pull & push	topic_sync
+撤销 / 删除	Undo / delete	topic_undo
+浅克隆	Shallow clone	topic_shallow
+推荐做法	Recommended	tip_recommended
+安全做法	Safe practice	tip_safe
+本地仓库是什么	What is a local repository	git_basics_card_1_title
+拉取（clone）把远端仓库的提交历史、分支一起拷到本机；之后读历史、提交、切分支都在本机完成，只有更新和推送才联网。本页管的只是这份副本。	Cloning copies the remote commit history and branches to this device; history, commits and branch switches then happen locally, and only pull/push need the network. This page only manages that copy.	git_basics_card_1_body
+平时就用默认的浅克隆；只有要看完整历史、做 blame 时才「加深」。	Use shallow clones by default; only deepen when you need full history or blame.	git_basics_card_1_tip
+提交（commit）	Commit	git_basics_card_2_title
+给当前工作区拍一张快照，得到一条 sha。提交只写在本机，没有上传 —— 所以「提交」之后还要「推送」。	A commit snapshots the working tree into a sha. It stays on this device — that is why commit is followed by push.	git_basics_card_2_body
+工作区 → 提交 → 本地历史 → 推送 → 远端	Working tree → commit → local history → push → remote	git_basics_card_2_ex
+小步提交：一次只做一件事，信息写清「做了什么、为什么」，出问题好精确撤销。	Commit in small steps: one thing at a time, and say what and why, so a bad commit can be reverted precisely.	git_basics_card_2_tip
+分支（branch）	Branch	git_basics_card_3_title
+一条独立的提交线，main 只是当前所在的这一条。切分支不会丢掉未提交改动（脏工作区会先确认再切）；main / master 受保护，页内不提供删除。	An independent line of commits; main is just the one you are on. Switching never silently drops uncommitted changes (dirty trees ask first); main / master are protected and cannot be deleted here.	git_basics_card_3_body
+不要直接往 main 推 —— 建分支、推送、再合并进 main。main 只保留能发布的历史，回退和 review 都有地方落。	Do not push straight to main — branch, push, then merge into main. Keep main releasable so rollback and review have a place to land.	git_basics_card_3_tip
+团队开发推荐	Recommended for teams	git_basics_card_3_tip_label
+上游（upstream）	Upstream	git_basics_card_4_title
+这条本地分支对应哪个远端分支。第一次推送前必须指定；指定之后「领先 N / 落后 N」才有参照。	Which remote branch this local branch tracks. It must be set before the first push; only then do ahead/behind numbers mean anything.	git_basics_card_4_body
+第一次推送前先把上游设好；之后别用强制推送去绕开「落后」。	Set the upstream before the first push, and do not force-push your way around being behind.	git_basics_card_4_tip
+更新（pull）与「分叉」	Pull and divergence	git_basics_card_5_title
+把远端新提交拉下来。两边都改了同一处时不会自动合并，而是停在分叉页，由你选：保留本地 / 合并远端 / 放弃本地。	Pulling brings new remote commits down. If both sides changed the same place it stops at the divergence page: keep local, merge remote, or discard local.	git_basics_card_5_body
+改代码前先「更新」，分叉就少一半；真分叉了选「合并远端」，不要硬推。	Pull before you edit to halve the divergence; when it happens, merge the remote rather than forcing a push.	git_basics_card_5_tip
+推送（push）与拒绝	Push and rejection	git_basics_card_6_title
+把本地提交送上去。远端领先时会拒绝（不是坏了），先更新再推。推上去之后远端历史就有了，撤销也收不回来。	Push sends local commits up. A rejection just means the remote is ahead: pull first, then push. Once pushed, the remote history has it and undo cannot take it back.	git_basics_card_6_body
+推送前扫一眼提交图，别把调试提交带上去；被拒先更新再推。	Glance at the commit graph before pushing so debug commits stay local; when rejected, pull first.	git_basics_card_6_tip
+撤销 ≠ 删除副本	Undo is not delete	git_basics_card_7_title
+撤销只退掉最近一次提交，远端不动，适合「刚提交错内容」；要清掉这份副本用「删除本地副本」—— 删除前会列出未推送提交，可以先推。	Undo only drops the most recent commit and never touches the remote — right for “I just committed the wrong thing”. To remove the copy itself use “Delete local copy”, which lists unpushed commits and lets you push first.	git_basics_card_7_body
+删之前先推：副本在 App 内部存储里，删掉后文件管理器也找不回来。	Push before deleting: the copy lives in app-private storage, and a file manager cannot recover it afterwards.	git_basics_card_7_tip
+浅克隆与「加深」	Shallow clones and deepening	git_basics_card_8_title
+拉取默认只带最近一条历史（省流量）。提交图、文件历史读不全时会退到远端接口；需要完整历史时用「加深」，它在本地补齐、不消耗接口限额。	Cloning keeps only the latest history by default to save data. Graph and file history fall back to the API when incomplete; “deepen” fills history locally without using API quota.	git_basics_card_8_body
+只在需要完整历史时加深；平时浅克隆更省流量，提交图也会自动退到远端接口。	Deepen only when you need full history; shallow clones save data and the graph falls back automatically.	git_basics_card_8_tip
+刚刚	just now	time_just_now
+%1$d 分钟前	%1$d min ago	time_minutes_ago
+%1$d 小时前	%1$d h ago	time_hours_ago
+%1$d 天前	%1$d d ago	time_days_ago
+%1$d 个月前	%1$d mo ago	time_months_ago
+拉取远端提交	Pull remote commits	sub_update
+上传本地提交	Upload local commits	sub_push
+工作区改动	Working tree changes	sub_commit
+撤回最近一次提交	Drop the last commit	sub_undo
+未推送时升级确认	Confirms harder with unpushed commits	sub_delete
+去拉一个仓库	Clone one	action_start_clone
+头像将在首次拉取后缓存	Avatar caches after the first fetch	label_avatar_not_cached

@@ -23,4 +23,5 @@
 | [`home-tint-chips/index.html`](home-tint-chips/index.html) | [`docs/specs/prototypes/home-tint-chips.md`](../docs/specs/prototypes/home-tint-chips.md) | 首页区块图标 → tint 图标牌（22dp / 7dp / 13dp / 同色 12% 底）+ 卡片白面浮起；浅色 / 深色双屏常驻，卡片四档与配色两档两屏同步：**已落地（1.4.62）** |
 | [`projects-tint-cards/index.html`](projects-tint-cards/index.html) | [`docs/specs/prototypes/projects-tint-cards.md`](../docs/specs/prototypes/projects-tint-cards.md) | 项目列表：卡片面 + 图标牌（含空态 / 加载态）：**待确认** |
 | [`branch-pages-redesign/index.html`](branch-pages-redesign/index.html) | [`docs/specs/prototypes/branch-pages-redesign.md`](../docs/specs/prototypes/branch-pages-redesign.md) | 分支管理 / 分支对比：浮层卡 + 压密 + 三语义图标；浅 / 深四屏：**已落地（1.4.97）** |
+| [`local-repo-redesign/index.html`](local-repo-redesign/index.html) | [`docs/specs/prototypes/local-repo-redesign.md`](../docs/specs/prototypes/local-repo-redesign.md) | 本地仓库：拉取仓库浮层卡 + 仓库卡（方块头像，owner 头像按需拉取并落盘）+ 操作弹窗 + 曲线知识弹窗（首次进入自动弹一次，每卡带推荐做法）+ 工作台草稿（推荐下一步 / 反向提交 / 合并远端分支）+ 选择仓库整高抽屉（搜索 / 筛选 / 已拉取标记）+ 删「回退 Git 化」并入删除；六屏：**已拍板（2026-11-28），代码待落地** |
 | （待补） | | 历史原型尚未迁入 |

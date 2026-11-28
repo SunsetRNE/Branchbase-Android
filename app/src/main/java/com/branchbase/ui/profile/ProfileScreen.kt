@@ -2487,6 +2487,9 @@ internal data class RepoItem(
     val forks: Long = 0,
     /** 与当前账号的关系（账号仓库 / 协作仓库 / 非账号仓库 / 非协作仓库）。 */
     val relation: RepoRelation? = null,
+    /** 最近推送时间（ISO-8601）；列表按它排序。 */
+    val pushedAt: String = "",
+    val isPrivate: Boolean = false,
 )
 
 /**
@@ -2508,6 +2511,8 @@ internal fun parseRepos(json: String, me: String = ""): List<RepoItem> {
                 language = it.optString("language").takeIf { l -> l.isNotBlank() && l != "null" },
                 stars = it.optLong("stargazers_count"),
                 forks = it.optLong("forks_count"),
+                pushedAt = it.optString("pushed_at").ifBlank { it.optString("updated_at") },
+                isPrivate = it.optBoolean("private", false),
                 relation = repoRelationOf(
                     ownerLogin = it.optJSONObject("owner")?.optString("login"),
                     me = me,

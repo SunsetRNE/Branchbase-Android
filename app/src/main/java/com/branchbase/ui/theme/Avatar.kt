@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -61,6 +62,8 @@ fun Avatar(
     background: Color = Primer.Blue500,
     /** 递增此值可强制重新读本地缓存（长按头像刷新后使用）。 */
     version: Int = 0,
+    /** 形状：默认圆形；本地仓库卡传 10dp 圆角方块。 */
+    shape: Shape = CircleShape,
 ) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }
@@ -72,7 +75,7 @@ fun Avatar(
     val label = name?.takeIf { it.isNotBlank() } ?: login
 
     Box(
-        modifier = modifier.size(size).clip(CircleShape).background(background),
+        modifier = modifier.size(size).clip(shape).background(background),
         contentAlignment = Alignment.Center,
     ) {
         val bmp = bitmap
@@ -89,7 +92,7 @@ fun Avatar(
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = label,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(size).clip(CircleShape),
+                modifier = Modifier.size(size).clip(shape),
             )
         }
     }

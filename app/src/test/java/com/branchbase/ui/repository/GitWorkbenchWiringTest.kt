@@ -340,11 +340,17 @@ class GitWorkbenchWiringTest {
             )
         }
 
-        val settings = source("src/main/java/com/branchbase/ui/profile/SubPageScreens.kt")
+        // 2026-11-28：选择仓库从 4 行小窗换成整高抽屉 —— 等高约束随之退场，改为「三态分明」。
+        val picker = source("src/main/java/com/branchbase/ui/profile/LocalRepoUi.kt")
         assertTrue(
-            "「＋拉取仓库」弹窗的列表区要等高：加载中/空/有内容一个高度",
-            settings.contains("PICKER_LIST_HEIGHT") && settings.contains("SkeletonRows("),
+            "选择仓库要换成整高抽屉，而不是固定 4 行的小窗",
+            picker.contains("fun RepoPickerSheet(") && picker.contains("fillMaxHeight(0.88f)"),
         )
+        assertTrue(
+            "三态要分明：加载中 / 无匹配 / 有内容",
+            picker.contains("loading && repos.isEmpty()") && picker.contains("entries.isEmpty()"),
+        )
+        assertTrue("加载态要用骨架，不许拿列表空不空当加载判据", picker.contains("SkeletonRows("))
         val repo = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
         assertTrue(
             "分支弹窗的列表区要等高",
@@ -399,13 +405,14 @@ class GitWorkbenchWiringTest {
             "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt" to "代码页",
             "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt" to "文件页",
         )
-        for (outlet in listOf("onCommit =", "onUndo =", "onUpstream =", "onRollback =")) {
+        for (outlet in listOf("onCommit =", "onUndo =", "onUpstream =")) {
             val missing = hosts.filter { (path, _) -> !source(path).contains(outlet) }
             assertEquals("这两个宿主都必须给面板接上 $outlet 出口：$missing", emptyList<Pair<String, String>>(), missing)
         }
-        // 四条路都要真的落到**既有**决策页：少一条的表现是「确认了后果，然后什么都不发生」
+        // 三条路都要真的落到**既有**决策页：少一条的表现是「确认了后果，然后什么都不发生」
+        // 「回退 Git 化」2026-11-28 下线（删除并入「删除本地副本」），不再有第四条。
         val destinations = listOf(
-            "StageCommitScreen(", "UndoCommitScreen(", "UpstreamSetupScreen(", "GitifyRollbackScreen(",
+            "StageCommitScreen(", "UndoCommitScreen(", "UpstreamSetupScreen(",
         )
         for ((path, name) in hosts) {
             val text = source(path)
@@ -421,22 +428,25 @@ class GitWorkbenchWiringTest {
     }
 
     @Test
-    fun `撤销与回退的说明不共用（D-l）`() {
-        // 两枚胶囊近义、后果完全不同：撤销退一笔提交（历史仍然纳管），
-        // 回退是**退出纳管**（可能连 .git 一起删）。文案共用（或只有一个 key）的表现是
-        // 「用户照着撤销的说明点了回退」—— 只有真机上读一遍才发现。
+    fun `三个出口各查各的说明文案，且回退已并入删除（D-l）`() {
+        // 2026-11-28：「回退 Git 化」整页下线，删除与「移出管理」合并进「删除本地副本」。
+        // 仍然要守的是「近义动作不共用文案」：撤销退一笔提交，删除清掉整个副本。
         val flow = source("src/main/java/com/branchbase/ui/repository/GitOutletFlow.kt")
         assertTrue(
-            "四个出口各查各的说明文案",
+            "三个出口各查各的说明文案",
             flow.contains("note_outlet_commit") && flow.contains("note_outlet_undo") &&
-                flow.contains("note_outlet_upstream") && flow.contains("note_outlet_rollback"),
+                flow.contains("note_outlet_upstream"),
+        )
+        assertTrue(
+            "回退 Git 化不许再出现在出口枚举里（已并入删除）",
+            !flow.contains("GitOutlet.Rollback") && !flow.contains("note_outlet_rollback"),
         )
         val strings = source("src/main/res/values/strings.xml")
         val undo = strings.substringAfter("name=\"note_outlet_undo\">").substringBefore("</string>")
-        val rollback = strings.substringAfter("name=\"note_outlet_rollback\">").substringBefore("</string>")
+        val delete = strings.substringAfter("name=\"note_delete_local_copy\">").substringBefore("</string>")
         assertTrue("撤销的说明不能为空", undo.isNotBlank())
-        assertTrue("回退的说明不能为空", rollback.isNotBlank())
-        assertTrue("撤销与回退的说明不能是同一句话（D-l）", undo != rollback)
+        assertTrue("删除的说明不能为空", delete.isNotBlank())
+        assertTrue("撤销与删除的说明不能是同一句话（D-l）", undo != delete)
     }
 
     @Test

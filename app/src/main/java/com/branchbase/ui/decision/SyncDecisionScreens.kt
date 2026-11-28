@@ -57,7 +57,6 @@ import kotlinx.coroutines.withContext
 // ═══════════════════════════════════════════════════════════════════
 // 同步与冲突域决策页（规格见 docs/specs/decision-pages-design.md §4）
 //   · ForkDecisionScreen   P0-1 分叉决策
-//   · GitifyRollbackScreen P1-4 Git 化回退
 //   · UpstreamSetupScreen  P2-2 首次 push upstream
 //   · UndoCommitScreen     P2-3 撤销误提交
 // ═══════════════════════════════════════════════════════════════════
@@ -469,111 +468,6 @@ private fun ForkNode(color: Color, label: String, count: String, modifier: Modif
         Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
         Text(count, fontSize = 11.sp, color = Primer.TextTertiary, textAlign = TextAlign.Center)
     }
-}
-
-/**
- * ② Git 化回退页（P1-4）。反向路径：保留 .git（推荐，无害）/ 移除 .git / 删除整个仓库。
- */
-@Composable
-fun GitifyRollbackScreen(
-    repoName: String,
-    repoDir: String,
-    onBack: () -> Unit,
-    onDeletedRepo: () -> Unit,
-    onResolved: (message: String?) -> Unit,
-) {
-    // 本页的反馈文案走资源，需要 Context（页内没有其他取 Context 的地方）
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf<GitStatus?>(null) }
-    var option by remember { mutableStateOf(0) }
-    var confirmed by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var feedback by remember { mutableStateOf<String?>(null) }
-
-    androidx.compose.runtime.LaunchedEffect(repoDir) {
-        status = withContext(Dispatchers.IO) { RustBridge.gitStatus(repoDir)?.let { parseGitStatus(it) } }
-        Logger.local(
-            "Git 化回退页(${repoName})：status=${if (status == null) "读不到" else "ok"} " +
-                "领先=${status?.ahead ?: 0} 改动=${status?.dirty?.size ?: 0}",
-            "决策页",
-        )
-    }
-
-    fun doResolve() {
-        when (option) {
-            0 -> onResolved(context.getString(R.string.state_kept_git))
-            1 -> {
-                if (!confirmed) { feedback = context.getString(R.string.error_confirm_required); return }
-                scope.launch {
-                    busy = true
-                    val ok = withContext(Dispatchers.IO) {
-                        runCatching { java.io.File(repoDir, ".git").deleteRecursively() }.getOrDefault(false)
-                    }
-                    busy = false
-                    onResolved(if (ok) context.getString(R.string.state_removed_git) else context.getString(R.string.error_remove_failed))
-                }
-            }
-            2 -> onDeletedRepo()
-        }
-    }
-
-    DecisionScreenShell(
-        title = stringResource(R.string.action_turn_off_gitify),
-        subtitle = stringResource(R.string.label_repo_revert, repoName),
-        onBack = onBack,
-        content = {
-        DecisionNote(stringResource(R.string.note_gitify_off))
-
-        FactCard(stringResource(R.string.label_repo_status)) {
-            FactRow(stringResource(R.string.label_ahead_of_remote), stringResource(R.string.label_ahead_commits, status?.ahead ?: 0), rightColor = if ((status?.ahead ?: 0) > 0) Primer.Red500 else Primer.TextTertiary)
-            FactRow(stringResource(R.string.label_worktree_changes), stringResource(R.string.label_dirty_file_count, status?.dirty?.size ?: 0), rightColor = if ((status?.dirty?.size ?: 0) > 0) Primer.Red500 else Primer.TextTertiary)
-        }
-
-        FactCard(stringResource(R.string.label_unpushed_commits)) {
-            val ups = status?.unpushed.orEmpty()
-            if (ups.isEmpty()) {
-                FactRow(stringResource(R.string.label_none), mono = true)
-            } else {
-                ups.forEach { c -> FactRow("${c.sha}  ${c.message}", mono = true) }
-                // 与分叉页同一条口径：`unpushed` 最多 50 条，而下面「移除 .git 会丢 N 个」用的是全量
-                // `ahead` —— 这一页正是「看清会丢什么」的地方，截断了就必须说出来
-                val rest = unlistedUnpushedCount(status?.ahead ?: 0, ups.size)
-                if (rest > 0) FactRow(stringResource(R.string.label_unpushed_rest, rest), mono = true)
-            }
-        }
-
-        FactCard(stringResource(R.string.label_revert_method)) {
-            Column {
-                DecisionOptionRow(stringResource(R.string.label_keep_git), stringResource(R.string.note_keep_git_desc), option == 0, OptionTag.RECOMMENDED) { option = 0 }
-                DecisionOptionRow(stringResource(R.string.label_remove_git_keep_files), stringResource(R.string.note_remove_git_desc, status?.ahead ?: 0), option == 1, OptionTag.DANGER) { option = 1 }
-                DecisionOptionRow(stringResource(R.string.label_delete_whole_repo), stringResource(R.string.note_delete_whole_repo_desc), option == 2, OptionTag.DANGER) { option = 2 }
-            }
-        }
-
-        if (option == 1) {
-            Spacer(Modifier.height(4.dp))
-            DangerConfirmCard(
-                description = stringResource(R.string.warning_remove_git_loss, status?.ahead ?: 0),
-                confirmLabel = stringResource(R.string.confirm_remove_git_checkbox),
-                confirmed = confirmed,
-                onToggle = { confirmed = !confirmed },
-            )
-        }
-        feedback?.let { FeedbackLine(it, error = true) }
-        if (busy) FeedbackLine(stringResource(R.string.state_running))
-    },
-    bottom = {
-        TextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.action_cancel)) }
-        Button(
-            onClick = { doResolve() },
-            enabled = !busy && !(option == 1 && !confirmed),
-            colors = ButtonDefaults.buttonColors(containerColor = if (option == 0) Primer.Green500 else Primer.Red500),
-            modifier = Modifier.weight(1f),
-        ) {
-            Text(stringResource(R.string.action_ok), color = Color.White)
-        }
-    })
 }
 
 /**

@@ -149,10 +149,9 @@ import com.branchbase.ui.theme.AppIcon
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.task.TaskKind
 import com.branchbase.ui.task.TaskStore
+import com.branchbase.ui.decision.GitStatus
 import com.branchbase.ui.decision.AuthorIdentityScreen
-import com.branchbase.ui.decision.DeleteRepoWarningScreen
 import com.branchbase.ui.decision.ForkDecisionScreen
-import com.branchbase.ui.decision.GitifyRollbackScreen
 import com.branchbase.ui.decision.StageCommitScreen
 import com.branchbase.ui.decision.StageFile
 import com.branchbase.ui.decision.UpstreamSetupScreen
@@ -1136,13 +1135,6 @@ private sealed interface LocalPage {
     data class MergeConflict(val name: String) : LocalPage
     data class Undo(val name: String) : LocalPage
     data class Upstream(val name: String) : LocalPage
-    data class Rollback(val name: String) : LocalPage
-    data class DeleteWarn(
-        val name: String,
-        val unpushed: kotlin.collections.List<com.branchbase.ui.decision.UnpushedCommit>,
-        /** 远端仓库统计（取不到就是 null —— 页面据此**不显示**这一行，而不是编数字）。 */
-        val stats: com.branchbase.ui.decision.RepoStats? = null,
-    ) : LocalPage
     data class Stage(val name: String) : LocalPage
     data class Identity(val name: String, val message: String) : LocalPage
     /** 本地分支管理（列表 / 切换 / 新建 / 删除） */
@@ -1158,7 +1150,13 @@ private data class CloneRun(val fullName: String, val name: String)
  * 放在一行里一起读是有意的：`branch` 给分支胶囊，`ownerRepo` 给「进入」的深链接 ——
  * 分两次读会让这一页每进一次列表就白跑 N 次 git（这一轮本来就慢）。
  */
-private data class LocalRepoFacts(val branch: String, val ownerRepo: Pair<String, String>?)
+private data class LocalRepoFacts(
+    val branch: String,
+    val ownerRepo: Pair<String, String>?,
+    val ahead: Int = 0,
+    val behind: Int = 0,
+    val updatedAt: Long = 0L,
+)
 
 /**
  * clone 进度轮询间隔。
@@ -1168,11 +1166,6 @@ private data class LocalRepoFacts(val branch: String, val ownerRepo: Pair<String
  */
 // 「＋拉取仓库」弹窗的列表区：**固定高度**（≈4 行），加载中 / 空 / 有内容都是它 ——
 // 弹窗的高度因此不随取数结果变（`git-mode-design.md` §3.5）。行高 44 = 14sp 文字 + 上下 10dp。
-private val PICKER_LIST_HEIGHT = 176.dp
-private const val PICKER_LIST_HEIGHT_DP = 176
-private val PICKER_ROW_HEIGHT = 44.dp
-private const val PICKER_ROW_HEIGHT_DP = 44
-
 private const val CLONE_POLL_MS = 200L
 
 /**
@@ -1208,10 +1201,18 @@ fun LocalRepoScreen(
     }
 
     var myRepos by remember { mutableStateOf<List<RepoItem>>(emptyList()) }
-    var showPicker by remember { mutableStateOf(false) }
+    var pickerOpen by remember { mutableStateOf(false) }
     var loadingRepos by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
+
+    // 2026-11-28 原型：操作弹窗 / 曲线知识弹窗 / 删除确认 / 头像版本
+    var sheetRepo by remember { mutableStateOf<String?>(null) }
+    var sheetStatus by remember { mutableStateOf<GitStatus?>(null) }
+    var showBasics by remember { mutableStateOf(false) }
+    var basicsCard by remember { mutableStateOf<Int?>(null) }
+    var avatarVersion by remember { mutableIntStateOf(0) }
     var deleteTarget by remember { mutableStateOf<String?>(null) }
+    var deleteStatus by remember { mutableStateOf<GitStatus?>(null) }
 
     // 「拉取仓库」的现场与进度弹窗（口径见 CloneProgressDialog 的说明）：
     // cloneRun = 弹窗显示谁（null = 不显示），cloneActive = 引擎里真的在跑，
@@ -1239,7 +1240,15 @@ fun LocalRepoScreen(
     // 系统返回键必须走同一个目标。否则按返回会直接跳出整个「本地仓库」页，
     // 用户精心进入的决策页连同已填内容一起消失（与外层 ProfileScreen 的返回键相比，
     // 这里后注册、优先级更高，所以能抢到）。
-    PageBackHandler(page != LocalPage.List) { page = LocalPage.List }
+    PageBackHandler(page != LocalPage.List || showBasics || pickerOpen || sheetRepo != null || deleteTarget != null) {
+        when {
+            deleteTarget != null -> deleteTarget = null
+            showBasics -> showBasics = false
+            pickerOpen -> pickerOpen = false
+            sheetRepo != null -> sheetRepo = null
+            else -> page = LocalPage.List
+        }
+    }
 
     // 提示统一走 Snackbar：浮在内容之上，不占用列表布局、不挤动页面
     val snackbarHostState = remember { SnackbarHostState() }
@@ -1277,6 +1286,9 @@ fun LocalRepoScreen(
             m[r] = LocalRepoFacts(
                 branch = st?.branch.orEmpty(),
                 ownerRepo = st?.remoteUrl?.let { ownerRepoOfRemote(it) },
+                ahead = st?.ahead ?: 0,
+                behind = st?.behind ?: 0,
+                updatedAt = File(dirOf(r)).lastModified(),
             )
         }
         repoFacts = m
@@ -1342,15 +1354,23 @@ fun LocalRepoScreen(
         }
     }
 
-    /** 删除请求：ahead>0 时升级为独立确认页（P1-3），否则普通确认框。 */
+    /** 删除请求：统一弹出新确认框（未推送提交 + 工作区改动 + 先推送出口）。 */
     fun doDeleteRequest(name: String) {
+        deleteStatus = null
         scope.launch {
-            val st = withContext(Dispatchers.IO) { RustBridge.gitStatus(dirOf(name))?.let { parseGitStatus(it) } }
-            if (st != null && st.ahead > 0) {
-                page = LocalPage.DeleteWarn(name, st.unpushed)
-            } else {
-                deleteTarget = name
+            deleteStatus = withContext(Dispatchers.IO) {
+                RustBridge.gitStatus(dirOf(name))?.let { parseGitStatus(it) }
             }
+            deleteTarget = name
+        }
+    }
+
+    /** 真删：整个目录（含 .git），随后重读列表。 */
+    fun deleteRepo(name: String) {
+        scope.launch {
+            withContext(Dispatchers.IO) { File(repoRoot, name).deleteRecursively() }
+            repos = listLocalRepos(repoRoot)
+            feedback = context.getString(R.string.toast_deleted, name)
         }
     }
 
@@ -1482,45 +1502,6 @@ fun LocalRepoScreen(
                 onResolved = { msg, fork ->
                     if (fork) page = LocalPage.Fork(p.name)
                     else { feedback = msg; page = LocalPage.List }
-                },
-            )
-            return
-        }
-        is LocalPage.Rollback -> {
-            GitifyRollbackScreen(
-                repoName = p.name,
-                repoDir = dirOf(p.name),
-                onBack = { page = LocalPage.List },
-                onDeletedRepo = {
-                    scope.launch {
-                        val st = withContext(Dispatchers.IO) { RustBridge.gitStatus(dirOf(p.name))?.let { parseGitStatus(it) } }
-                        // 远端统计：从本地记录的 origin URL 反推 owner/repo，取不到就传 null（页面不显示那一行）
-                        val stats = withContext(Dispatchers.IO) { fetchRepoStats(st?.remoteUrl, host, token) }
-                        page = LocalPage.DeleteWarn(p.name, st?.unpushed ?: emptyList(), stats)
-                    }
-                },
-                onResolved = { msg -> feedback = msg; page = LocalPage.List },
-            )
-            return
-        }
-        is LocalPage.DeleteWarn -> {
-            DeleteRepoWarningScreen(
-                repoName = p.name,
-                unpushed = p.unpushed,
-                stats = p.stats,
-                onBack = { page = LocalPage.List },
-                onPushFirst = {
-                    // 先推送再删：直接走 push（无 upstream 引导设置；被拒转分叉）
-                    page = LocalPage.List
-                    doPush(p.name)
-                },
-                onDelete = {
-                    scope.launch {
-                        File(repoRoot, p.name).deleteRecursively()
-                        repos = listLocalRepos(repoRoot)
-                        feedback = context.getString(R.string.toast_deleted, p.name)
-                        page = LocalPage.List
-                    }
                 },
             )
             return
@@ -1658,7 +1639,7 @@ fun LocalRepoScreen(
     // 判据的唯一真源在引擎侧（`core/src/git/mod.rs` 的 `prepare_clone_target`）。
     fun doClone(fullName: String, name: String) {
         if (cloneActive) return // 引擎同一时刻只允许一次拉取：重复点击直接忽略
-        showPicker = false
+        pickerOpen = false
         // repos 根目录必须存在（libgit2 clone 不会自动创建父目录）
         if (!repoRoot.exists() && !repoRoot.mkdirs()) {
             feedback = context.getString(R.string.error_cannot_create_repo_dir)
@@ -1720,118 +1701,199 @@ fun LocalRepoScreen(
         }
     }
 
-    // Box 包裹：Snackbar 浮在内容之上，不占用列表布局、不会挤动页面
+    // 操作弹窗需要最新的仓库状态（未推送 / 工作区改动）
+    LaunchedEffect(sheetRepo) {
+        val n = sheetRepo ?: return@LaunchedEffect
+        sheetStatus = withContext(Dispatchers.IO) {
+            RustBridge.gitStatus(dirOf(n))?.let { parseGitStatus(it) }
+        }
+    }
+
+    // 首次进入自动弹一次 Git 基础（一次安装一次；之后只从右上 ⓘ 打开）
+    val basicsPrefs = remember { context.getSharedPreferences("branchbase", Context.MODE_PRIVATE) }
+    LaunchedEffect(Unit) {
+        if (!basicsPrefs.getBoolean("local_repo_basics_seen", false)) {
+            delay(500)
+            basicsCard = null
+            showBasics = true
+            basicsPrefs.edit().putBoolean("local_repo_basics_seen", true).apply()
+        }
+    }
+
+    // Box 包裹：Snackbar / 弹层浮在内容之上
     Box(Modifier.fillMaxSize()) {
-    Column(
-        modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
-    ) {
-        SubPageHeader(stringResource(R.string.nav_local_repo), onBack) {
-            Text(stringResource(R.string.label_repo_count, repos.size), fontSize = 12.sp, color = Primer.TextTertiary)
-        }
-
-        // ＋拉取仓库
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(Primer.Green500)
-                .clickable { showPicker = true; if (myRepos.isEmpty()) loadMyRepos() }
-                .padding(vertical = 10.dp),
-            contentAlignment = Alignment.Center,
+        Column(
+            modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.action_clone_repository), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White)
-            }
-        }
-
-        // 统筹台的定位说明（§5 过渡期要求「标注真源在 Git 面板」）。
-        // 放在**列表之外**、整页一句：行内动作还没迁完，但每一行都加一句注解会把行撑成两截，
-        // 而「不能硬加边界」是用户明确的要求（行本身的重绘留到阶段 6）
-        SettingsProse(stringResource(R.string.note_local_repo_scope), divider = false)
-
-        if (repos.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Filled.Folder, null, tint = Primer.IconSecondary, modifier = Modifier.size(40.dp))
-                    Spacer(Modifier.height(10.dp))
-                    Text(stringResource(R.string.state_no_local_repos), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-                    Spacer(Modifier.height(4.dp))
-                    Text(stringResource(R.string.note_clone_hint), fontSize = 12.sp, color = Primer.TextTertiary)
-                }
-            }
-        } else {
-            BranchbaseLazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                items(repos) { name ->
-                    LocalRepoRow(
-                        name = name,
-                        branch = branchOf(name),
-                        onOpen = { enterRepo(name) },
-                        // 「同步」这一枚已经下线：面板里的「同步」出口进的是**同一个** LocalBranchSyncScreen，
-                        // 设置里再留一个入口只是同一件事两处摆着（§5 的过渡期下线顺序 ①）。
-                        // 「分支」这一枚**暂时留着**：本地分支的删除（RustBridge.deleteBranchLocal）全仓库
-                        // 只有 BranchesScreen 这一个落点，等它有了新家再跟着删（§5 ① 的例外，已记进文档）。
-                        onBranches = { page = LocalPage.Branches(name) },
-                        onPull = { doPull(name) },
-                        onPush = { doPush(name) },
-                        onCommit = { doStageCommit(name) },
-                        onUndo = { page = LocalPage.Undo(name) },
-                        onUpstream = { page = LocalPage.Upstream(name) },
-                        onRollback = { page = LocalPage.Rollback(name) },
-                        onDelete = { doDeleteRequest(name) },
+            SubPageHeader(stringResource(R.string.nav_local_repo), onBack) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.label_repo_count, repos.size), fontSize = 12.sp, color = Primer.TextTertiary)
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.Filled.Info,
+                        stringResource(R.string.action_git_basics),
+                        tint = Primer.IconSecondary,
+                        modifier = Modifier.size(20.dp).iconTap {
+                            basicsCard = null
+                            showBasics = true
+                        },
                     )
                 }
             }
-        }
-    }
 
-    // 仓库选择对话框
-    if (showPicker) {
-        Dialog(onDismissRequest = { showPicker = false }) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Primer.BackgroundPrimary, RoundedCornerShape(12.dp))
-                    .padding(16.dp),
-            ) {
-                Text(stringResource(R.string.label_choose_repo_to_clone), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
-                Spacer(Modifier.height(10.dp))
-                // 列表区**等高**：加载中 / 空 / 有内容都占同一个高度 ——
-                // 一行「加载中…」变成 400dp 的列表，弹窗会当着用户的面长高（占位的形状要跟内容一致）。
-                // 行高 44 = 14sp 文字 + 上下 10dp 内边距，骨架按它铺
-                Box(Modifier.fillMaxWidth().height(PICKER_LIST_HEIGHT)) {
-                    when (loadStateOf(loadingRepos, myRepos.size)) {
-                        LoadState.Loading -> SkeletonRows(
-                            rows = skeletonRowsFor(areaDp = PICKER_LIST_HEIGHT_DP, rowDp = PICKER_ROW_HEIGHT_DP),
-                            rowHeight = PICKER_ROW_HEIGHT,
+            LocalRepoCloneCard(onClick = {
+                pickerOpen = true
+                if (myRepos.isEmpty()) loadMyRepos()
+            })
+
+            if (repos.isEmpty()) {
+                LocalRepoEmptyState()
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text(
+                        stringResource(R.string.label_local_copies).uppercase(),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Primer.TextTertiary,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(stringResource(R.string.label_account_isolated), fontSize = 10.5.sp, color = Primer.TextTertiary)
+                }
+
+                BranchbaseLazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    items(repos) { name ->
+                        val facts = repoFacts[name]
+                        LocalRepoListCard(
+                            name = name,
+                            owner = facts?.ownerRepo?.first ?: accountLogin,
+                            fullName = facts?.ownerRepo?.let { "${it.first}/${it.second}" },
+                            branch = facts?.branch.orEmpty(),
+                            ahead = facts?.ahead ?: 0,
+                            behind = facts?.behind ?: 0,
+                            updatedAt = facts?.updatedAt ?: 0L,
+                            host = host,
+                            token = token,
+                            onClick = { sheetRepo = name },
                         )
-                        LoadState.Empty -> Text(
-                            stringResource(R.string.state_no_repos),
-                            fontSize = 13.sp,
-                            color = Primer.TextTertiary,
-                        )
-                        LoadState.Ready -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
-                            items(myRepos) { repo ->
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .clickable { doClone(repo.fullName, repo.name) }
-                                        .padding(vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(repo.fullName, fontSize = 14.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
-                                    // 我的 / 协作 / 他人：`/user/repos` 默认就包含协作与组织仓库，
-                                    // 不标出来用户会以为列表里全是自己的
-                                    RepoRelationBadge(repo.relation)
-                                }
-                            }
-                        }
                     }
                 }
+
+                Text(
+                    stringResource(R.string.note_local_cards_foot),
+                    fontSize = 10.5.sp,
+                    color = Primer.TextTertiary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                )
             }
         }
-    }
+
+        // 仓库操作弹窗
+        sheetRepo?.let { name ->
+            val facts = repoFacts[name]
+            val owner = facts?.ownerRepo?.first ?: accountLogin
+            val fullName = facts?.ownerRepo?.let { "${it.first}/${it.second}" }
+            LocalRepoActionSheet(
+                repoName = name,
+                owner = owner,
+                fullName = fullName,
+                branch = facts?.branch.orEmpty().ifBlank { "—" },
+                host = host,
+                token = token,
+                status = sheetStatus,
+                avatarVersion = avatarVersion,
+                onDismiss = { sheetRepo = null },
+                onOpenWorkbench = {
+                    sheetRepo = null
+                    enterRepo(name)
+                },
+                onUpdate = {
+                    sheetRepo = null
+                    doPull(name)
+                },
+                onPush = {
+                    sheetRepo = null
+                    doPush(name)
+                },
+                onCommit = {
+                    sheetRepo = null
+                    doStageCommit(name)
+                },
+                onUndo = {
+                    sheetRepo = null
+                    page = LocalPage.Undo(name)
+                },
+                onBranches = {
+                    sheetRepo = null
+                    page = LocalPage.Branches(name)
+                },
+                onUpstream = {
+                    sheetRepo = null
+                    page = LocalPage.Upstream(name)
+                },
+                onDelete = {
+                    sheetRepo = null
+                    doDeleteRequest(name)
+                },
+                onSeeBranchCard = {
+                    sheetRepo = null
+                    basicsCard = 2
+                    showBasics = true
+                },
+                onRefreshAvatar = { avatarVersion++ },
+            )
+        }
+
+        // 曲线知识弹窗
+        if (showBasics) {
+            GitBasicsSheet(
+                onDismiss = { showBasics = false },
+                onStartClone = {
+                    showBasics = false
+                    pickerOpen = true
+                    if (myRepos.isEmpty()) loadMyRepos()
+                },
+                initialCard = basicsCard,
+            )
+        }
+
+        // 选择仓库（整高抽屉）
+        if (pickerOpen) {
+            RepoPickerSheet(
+                repos = myRepos,
+                localNames = repos.toSet(),
+                loading = loadingRepos,
+                host = host,
+                token = token,
+                onRefresh = { loadMyRepos() },
+                onPick = { repo ->
+                    pickerOpen = false
+                    doClone(repo.fullName, repo.name)
+                },
+                onDismiss = { pickerOpen = false },
+            )
+        }
+
+        // 删除确认
+        deleteTarget?.let { name ->
+            LocalRepoDeleteDialog(
+                repoName = name,
+                status = deleteStatus,
+                onDismiss = { deleteTarget = null },
+                onPushFirst = {
+                    deleteTarget = null
+                    doPush(name)
+                },
+                onDelete = {
+                    deleteTarget = null
+                    deleteRepo(name)
+                },
+            )
+        }
+
         SnackbarHost(
             snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
@@ -1913,65 +1975,6 @@ private fun ownerRepoOfRemote(url: String): Pair<String, String>? {
  * §5 要的行重绘（名称 / 状态 / 动作按语义边界分开、外加一枚显式「进入」）留到阶段 6，
  * 这里只把入口接上，**不硬加边界**（那是用户明确否掉的做法）。
  */
-@Composable
-private fun LocalRepoRow(
-    name: String,
-    branch: String,
-    onOpen: () -> Unit,
-    onBranches: () -> Unit,
-    onPull: () -> Unit,
-    onPush: () -> Unit,
-    onCommit: () -> Unit,
-    onUndo: () -> Unit,
-    onUpstream: () -> Unit,
-    onRollback: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, Primer.Border, RoundedCornerShape(8.dp))
-            .padding(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                name,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Primer.Blue500,
-                modifier = Modifier.clickable { onOpen() },
-            )
-            Spacer(Modifier.weight(1f))
-            // 当前分支胶囊 → 分支管理页
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Primer.Gray150)
-                    .clickable { onBranches() }
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("⑂ ${branch.ifBlank { "—" }}", fontSize = 11.sp, color = Primer.TextSecondary)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(stringResource(R.string.action_update), fontSize = 12.sp, color = Primer.Blue500, modifier = Modifier.clickable { onPull() })
-            Text(stringResource(R.string.action_push), fontSize = 12.sp, color = Primer.Blue500, modifier = Modifier.clickable { onPush() })
-            Text(stringResource(R.string.action_commit), fontSize = 12.sp, color = Primer.Green500, modifier = Modifier.clickable { onCommit() })
-            Text(stringResource(R.string.action_undo), fontSize = 12.sp, color = Primer.TextSecondary, modifier = Modifier.clickable { onUndo() })
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(stringResource(R.string.nav_upstream), fontSize = 12.sp, color = Primer.TextSecondary, modifier = Modifier.clickable { onUpstream() })
-            Text(stringResource(R.string.nav_revert_gitify), fontSize = 12.sp, color = Primer.TextSecondary, modifier = Modifier.clickable { onRollback() })
-            Text(stringResource(R.string.action_delete), fontSize = 12.sp, color = Primer.Red500, modifier = Modifier.clickable { onDelete() })
-        }
-    }
-}
-
 // ───────────────────────── 本地分支管理 ─────────────────────────
 
 /** 本地分支（nativeLocalBranches 的 JSON 解析结果）。 */

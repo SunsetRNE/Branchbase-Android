@@ -56,9 +56,6 @@ internal enum class GitOutlet {
 
     /** 上游：给当前分支设一个上游（远端地址 + 推送）。 */
     Upstream,
-
-    /** 回退 Git 化：把本地仓库退回未纳管（保留 `.git` / 移除 `.git` / 删除整个仓库）。 */
-    Rollback,
 }
 
 /** 与 [GitOutlet] 一一对应的文案（胶囊标签 = 弹窗标题，同一处真源）。 */
@@ -67,7 +64,6 @@ internal fun gitOutletLabelRes(outlet: GitOutlet): Int = when (outlet) {
     GitOutlet.Commit -> R.string.action_commit
     GitOutlet.Undo -> R.string.action_undo
     GitOutlet.Upstream -> R.string.nav_upstream
-    GitOutlet.Rollback -> R.string.nav_revert_gitify
 }
 
 /** 弹窗正文：说清「点下去会让什么变」（两枚近义胶囊各写各的，见类注释）。 */
@@ -76,7 +72,6 @@ internal fun gitOutletNoteRes(outlet: GitOutlet): Int = when (outlet) {
     GitOutlet.Commit -> R.string.note_outlet_commit
     GitOutlet.Undo -> R.string.note_outlet_undo
     GitOutlet.Upstream -> R.string.note_outlet_upstream
-    GitOutlet.Rollback -> R.string.note_outlet_rollback
 }
 
 /**

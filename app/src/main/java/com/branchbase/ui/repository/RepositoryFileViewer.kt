@@ -69,7 +69,6 @@ import com.branchbase.ui.decision.OfflineConflictScreen
 import com.branchbase.ui.decision.SensitiveWarningScreen
 import com.branchbase.ui.decision.StageCommitScreen
 import com.branchbase.ui.decision.StageFile
-import com.branchbase.ui.decision.GitifyRollbackScreen
 import com.branchbase.ui.decision.UndoCommitScreen
 import com.branchbase.ui.decision.UnpushedCommit
 import com.branchbase.ui.decision.UpstreamSetupScreen
@@ -554,7 +553,6 @@ fun FileViewerScreen(
             }
             GitOutlet.Undo -> page = FilePage.OutletUndo
             GitOutlet.Upstream -> page = FilePage.OutletUpstream
-            GitOutlet.Rollback -> page = FilePage.OutletRollback
         }
     }
 
@@ -843,7 +841,6 @@ fun FileViewerScreen(
                         } else {
                             ({ outletFlow.pending = GitOutlet.Upstream })
                         },
-                        onRollback = { outletFlow.pending = GitOutlet.Rollback },
                         // 上游探测结果也管工作区那行「未设置上游」：自持仓库不画那行
                         upstream = upstreamRel,
                     )
@@ -1048,29 +1045,6 @@ fun FileViewerScreen(
             )
             return
         }
-        FilePage.OutletRollback -> {
-            GitifyRollbackScreen(
-                repoName = repo,
-                repoDir = localRepoDir(context, repo),
-                onBack = { page = FilePage.None },
-                onDeletedRepo = {
-                    // 选项 ② 只交接**后果**：先读「还有多少没推送」，再换收尾页确认删除
-                    scope.launch {
-                        val dir = localRepoDir(context, repo)
-                        val st = withContext(Dispatchers.IO) {
-                            RustBridge.gitStatus(dir)?.let { parseGitStatus(it) }
-                        }
-                        page = FilePage.OutletDeleteWarn(st?.unpushed.orEmpty())
-                    }
-                },
-                onResolved = { msg ->
-                    msg?.takeIf { it.isNotBlank() }?.let { feedback = Feedback(it, ok = true) }
-                    gitTick++
-                    page = FilePage.None
-                },
-            )
-            return
-        }
         is FilePage.OutletDeleteWarn -> {
             DeleteRepoWarningScreen(
                 repoName = repo,
@@ -1237,9 +1211,6 @@ private sealed interface FilePage {
 
     /** 上游设置（首次 push）。 */
     data object OutletUpstream : FilePage
-
-    /** 回退 Git 化（保留 `.git` / 移除 `.git` / 删除整个仓库）。 */
-    data object OutletRollback : FilePage
 
     /** 「删除整个仓库」的收尾页（回退的选项 ②）；带上没推送的提交。 */
     data class OutletDeleteWarn(val unpushed: List<UnpushedCommit>) : FilePage

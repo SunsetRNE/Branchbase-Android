@@ -91,7 +91,6 @@ import com.branchbase.core.engineErrorText
 import com.branchbase.ui.auth.keyTokenCreateUrl
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
-import com.branchbase.ui.decision.GitifyRollbackScreen
 import com.branchbase.ui.decision.PatInputScreen
 import com.branchbase.ui.decision.StageCommitScreen
 import com.branchbase.ui.decision.StageFile
@@ -346,7 +345,6 @@ fun RepositoryScreen(
     var showOutletCommit by remember(repo) { mutableStateOf(false) }
     var showOutletUndo by remember(repo) { mutableStateOf(false) }
     var showOutletUpstream by remember(repo) { mutableStateOf(false) }
-    var showOutletRollback by remember(repo) { mutableStateOf(false) }
     // 身份没填过时先停一页补身份：把用户**已经写好的**提交信息带过去（回来时不必重写）
     var outletIdentityMessage by remember(repo) { mutableStateOf<String?>(null) }
     // 「回退 Git 化」选到「删除整个仓库」时的收尾页：null = 这一页没开
@@ -378,7 +376,6 @@ fun RepositoryScreen(
             }
             GitOutlet.Undo -> showOutletUndo = true
             GitOutlet.Upstream -> showOutletUpstream = true
-            GitOutlet.Rollback -> showOutletRollback = true
         }
     }
 
@@ -387,7 +384,6 @@ fun RepositoryScreen(
         showOutletCommit = false
         showOutletUndo = false
         showOutletUpstream = false
-        showOutletRollback = false
         outletIdentityMessage = null
         outletDeleteUnpushed = null
     }
@@ -679,7 +675,6 @@ fun RepositoryScreen(
         showOutletCommit -> RepoRoute.OutletCommit
         showOutletUndo -> RepoRoute.OutletUndo
         showOutletUpstream -> RepoRoute.OutletUpstream
-        showOutletRollback -> RepoRoute.OutletRollback
         peoplePage != null -> RepoRoute.People(peoplePage!!)
         contributorsPage -> RepoRoute.Contributors
         filePage != null -> RepoRoute.File(filePage!!)
@@ -843,7 +838,6 @@ fun RepositoryScreen(
                     RepoRoute.OutletCommit -> showOutletCommit = false
                     RepoRoute.OutletUndo -> showOutletUndo = false
                     RepoRoute.OutletUpstream -> showOutletUpstream = false
-                    RepoRoute.OutletRollback -> showOutletRollback = false
                     is RepoRoute.BranchCompare -> comparePair = null
                     is RepoRoute.LocalDiff -> diffTarget = null
                     is RepoRoute.ReleaseDetail -> releaseDetail = null
@@ -1097,32 +1091,6 @@ fun RepositoryScreen(
                                 // 那就**如实说去哪**，而不是在这里假装设好了上游
                                 if (fork) toast(context.getString(R.string.note_fork_entry_settings))
                                 else msg?.takeIf { it.isNotBlank() }?.let { toast(it) }
-                                refreshTick++
-                                closeOutletPages()
-                            },
-                        )
-                    }
-
-                    // 回退 Git 化：退出纳管（保留 .git / 移除 .git / 删除整个仓库）
-                    RepoRoute.OutletRollback -> {
-                        GitifyRollbackScreen(
-                            repoName = repo,
-                            repoDir = localRepoDir(context, repo),
-                            onBack = { showOutletRollback = false },
-                            onDeletedRepo = {
-                                // 选项 ② 只交接**后果**：先把「还有多少没推送」读出来，
-                                // 换成收尾页（与设置那条路一致：先看清会丢什么，再确认删除）
-                                scope.launch {
-                                    val dir = localRepoDir(context, repo)
-                                    val st = withContext(Dispatchers.IO) {
-                                        RustBridge.gitStatus(dir)?.let { parseGitStatus(it) }
-                                    }
-                                    outletDeleteUnpushed = st?.unpushed.orEmpty()
-                                    showOutletRollback = false
-                                }
-                            },
-                            onResolved = { msg ->
-                                msg?.takeIf { it.isNotBlank() }?.let { toast(it) }
                                 refreshTick++
                                 closeOutletPages()
                             },
@@ -1519,7 +1487,6 @@ fun RepositoryScreen(
                                         } else {
                                             ({ outletFlow.pending = GitOutlet.Upstream })
                                         },
-                                        onRollback = { outletFlow.pending = GitOutlet.Rollback },
                                         // 上游探测结果也管工作区那行「未设置上游」：自持仓库不画那行
                                         upstream = upstreamRel,
                                     )
@@ -1765,10 +1732,6 @@ private sealed interface RepoRoute : PageLevel {
     }
 
     /** 回退 Git 化（保留 `.git` / 移除 `.git` / 删除整个仓库）。 */
-    data object OutletRollback : RepoRoute {
-        override val depth: Int get() = 2
-    }
-
     /**
      * 「删除整个仓库」的收尾页（回退的选项 ②）。
      *
@@ -1867,7 +1830,6 @@ private fun CodePageGitPanel(
     onCommit: (() -> Unit)? = null,
     onUndo: (() -> Unit)? = null,
     onUpstream: (() -> Unit)? = null,
-    onRollback: (() -> Unit)? = null,
     upstream: UpstreamRelation? = null,
 ) {
     val localGit = rememberLocalRepoGitState(repo, refreshTick)
@@ -1991,7 +1953,6 @@ private fun CodePageGitPanel(
                 onCommit = onCommit,
                 onUndo = onUndo,
                 onUpstream = onUpstream,
-                onRollback = onRollback,
                 upstream = upstream,
             )
         },

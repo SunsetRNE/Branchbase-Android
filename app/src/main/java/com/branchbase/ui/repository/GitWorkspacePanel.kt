@@ -77,7 +77,6 @@ private val PANEL_WIDTH = 268.dp
  *   点它只是打开宿主的「后果弹窗」，真正的提交在决策页上
  * @param onUndo 「撤销…」出口（撤销最近一次提交，改动不凭空消失）
  * @param onUpstream 「上游…」出口（给当前分支设上游）
- * @param onRollback 「回退 Git 化…」出口（退回未纳管；与「撤销」是两回事，文案不共用）
  * @param upstream 上游探测结果（1.1.5 起自动探测）：只用来决定工作区那行「未设置上游」画不画 ——
  *   自持仓库没有上游可设，那句话在那里是噪音（同一份判定也管着「上游…」那枚出口要不要出现）
  * @param filePath 「文件历史」档要看哪个文件：文件页传正在看的那个路径，代码页传 null
@@ -105,7 +104,6 @@ fun GitPanelViewHost(
     onCommit: (() -> Unit)? = null,
     onUndo: (() -> Unit)? = null,
     onUpstream: (() -> Unit)? = null,
-    onRollback: (() -> Unit)? = null,
     upstream: UpstreamRelation? = null,
     filePath: String? = null,
     modifier: Modifier = Modifier,
@@ -148,7 +146,6 @@ fun GitPanelViewHost(
                         onCommit = onCommit,
                         onUndo = onUndo,
                         onUpstream = onUpstream,
-                        onRollback = onRollback,
                         upstream = upstream,
                     )
                     GitPanelKind.Graph -> CommitGraphPanel(
@@ -353,7 +350,6 @@ private fun GitPanelTabs(current: GitPanelKind, onSelect: (GitPanelKind) -> Unit
  * @param onCommit 提交出口（null = 不画）。置灰口径见下面的 `FlowRow`
  * @param onUndo 撤销出口（null = 不画）
  * @param onUpstream 上游出口（null = 不画）
- * @param onRollback 回退 Git 化出口（null = 不画）
  */
 @Composable
 fun GitWorkspaceBody(
@@ -368,7 +364,6 @@ fun GitWorkspaceBody(
     onCommit: (() -> Unit)? = null,
     onUndo: (() -> Unit)? = null,
     onUpstream: (() -> Unit)? = null,
-    onRollback: (() -> Unit)? = null,
     upstream: UpstreamRelation? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -526,9 +521,6 @@ fun GitWorkspaceBody(
             }
             onUpstream?.let {
                 PanelChip(stringResource(R.string.nav_upstream), enabled = git.exists, onClick = it)
-            }
-            onRollback?.let {
-                PanelChip(stringResource(R.string.nav_revert_gitify), enabled = git.exists, onClick = it)
             }
             PanelChip(stringResource(R.string.action_refresh), enabled = true, onClick = onRefresh)
             PanelChip(stringResource(R.string.nav_local_branch_sync), enabled = git.exists, onClick = onOpenSync)

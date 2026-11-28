@@ -1,0 +1,2791 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>本地仓库 · 浮层卡 / 操作弹窗 / 曲线知识弹窗 · 原型</title>
+<!--
+  ⚠️ 一次性草图（不是产品 UI），用来对齐 2026-11-28 的四个手写决策：
+
+    ① 「拉取仓库」由绿色整条按钮改为**浮层卡**，复用项目已有的**三语义图标**（TintChip：图标色 × 12% 底）
+    ② 页内那段统筹说明挪到**右上角**（ⓘ），单独开一个**曲线动画弹窗**做全屏解释，并把这个弹窗
+       做成 Git 基础知识的入口（8 张卡）
+    ③ 仓库行改为**浮层卡 + 项目负责人头像**（方块，不是圆）
+    ④ 行内 8 个文字动作 + 分支胶囊的「分支列表」功能**收进一张仓库操作弹窗**
+
+  颜色 / 圆角 / 阴影直接取 ui/theme/ThemePalette.kt 的 PrimerPalette 与全 App 唯一的 cardSurface()
+  （12dp 圆角 + 4dp 阴影）；图标牌取 TintChip 的规则（牌 = 图标色 × 12%，图标 = 语义填充色，
+  一屏彩色牌 ≤3）。状态与动作的落点全部沿用现有代码：LocalPage 路由 / MergeFlow / 二次确认都不变。
+
+  结论与落地清单写在 docs/specs/prototypes/local-repo-redesign.md。
+  本文件只画观感，可点：仓库卡 → 操作弹窗；右上 ⓘ → 曲线知识弹窗；拉取仓库卡 → 选择仓库弹窗。
+-->
+<style>
+  :root {
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+    --page-bg: #E9EBF0;
+    --page-ink: #050505;
+    --page-ink-2: #41434E;
+    --page-ink-3: #6A6D7C;
+    --page-line: #DFE1E7;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    padding: 30px 18px 64px;
+    background: var(--page-bg);
+    color: var(--page-ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; }
+  a { color: inherit; }
+  button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+    outline: 2px solid #0969DA;
+    outline-offset: 2px;
+  }
+
+  /* ───────── 原型页头（不是产品 UI） ───────── */
+  .masthead {
+    max-width: 1160px;
+    margin: 0 auto 16px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 28px;
+    flex-wrap: wrap;
+  }
+  .eyebrow {
+    margin: 0 0 7px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--page-ink-3);
+  }
+  .masthead h1 {
+    margin: 0 0 8px;
+    font-size: 27px;
+    line-height: 1.16;
+    letter-spacing: -.02em;
+  }
+  .lede {
+    margin: 0;
+    max-width: 680px;
+    font-size: 12.5px;
+    line-height: 19px;
+    color: var(--page-ink-2);
+  }
+  .lede code {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, .055);
+  }
+  .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn {
+    appearance: none;
+    border: 1px solid var(--page-line);
+    background: #fff;
+    color: var(--page-ink-2);
+    height: 32px;
+    padding: 0 13px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+  }
+  .btn:hover { color: var(--page-ink); border-color: #C9CCD4; }
+  .btn[aria-pressed="true"] {
+    background: #0969DA;
+    border-color: #0969DA;
+    color: #fff;
+  }
+  .btn .sw {
+    width: 22px;
+    height: 13px;
+    border-radius: 999px;
+    background: #D6D9E0;
+    position: relative;
+    transition: background .15s ease;
+  }
+  .btn .sw::after {
+    content: "";
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform .15s ease;
+  }
+  .btn[aria-pressed="true"] .sw { background: #fff; }
+  .btn[aria-pressed="true"] .sw::after { transform: translateX(9px); background: #0969DA; }
+
+  /* ───────── 四条决策图例 ───────── */
+  .legend {
+    max-width: 1160px;
+    margin: 14px auto 26px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(206px, 1fr));
+    gap: 10px;
+  }
+  .dec {
+    display: flex;
+    gap: 10px;
+    padding: 11px 13px;
+    background: #fff;
+    border: 1px solid var(--page-line);
+    border-radius: 12px;
+  }
+  .dec .n {
+    flex: 0 0 20px;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: #0969DA;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    margin-top: 1px;
+  }
+  .dec b { display: block; font-size: 12px; line-height: 16px; margin-bottom: 2px; }
+  .dec span { display: block; font-size: 10.5px; line-height: 15px; color: var(--page-ink-3); }
+
+  /* ───────── 四屏 ───────── */
+  .stage {
+    max-width: 1160px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 34px 26px;
+  }
+  .col { width: min(390px, 100%); display: flex; flex-direction: column; gap: 10px; }
+  .cap { padding: 0 2px; }
+  .cap h2 {
+    margin: 0 0 4px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: -.01em;
+  }
+  .cap .badge {
+    display: inline-flex;
+    align-items: center;
+    height: 17px;
+    padding: 0 6px;
+    border-radius: 5px;
+    background: #fff;
+    border: 1px solid var(--page-line);
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--page-ink-3);
+    letter-spacing: .02em;
+  }
+  .cap p { margin: 0; font-size: 11px; line-height: 16px; color: var(--page-ink-3); }
+  .cap p b { color: var(--page-ink-2); font-weight: 700; }
+  .cap .mini {
+    appearance: none;
+    margin-top: 5px;
+    border: 1px solid var(--page-line);
+    background: #fff;
+    border-radius: 7px;
+    height: 25px;
+    padding: 0 9px;
+    font-size: 10.5px;
+    font-weight: 650;
+    color: var(--page-ink-2);
+    cursor: pointer;
+  }
+  .cap .mini:hover { border-color: #C9CCD4; color: var(--page-ink); }
+
+  .frame { position: relative; width: 100%; height: 844px; scroll-margin-top: 18px; }
+  .device {
+    position: absolute;
+    top: 0; left: 0;
+    width: 390px;
+    height: 844px;
+    transform: scale(var(--s, 1));
+    transform-origin: top left;
+    border-radius: 32px;
+    overflow: hidden;
+    background: var(--canvas);
+    color: var(--text-1);
+    box-shadow: 0 22px 54px rgba(16, 24, 40, .18);
+    border: 1px solid rgba(0, 0, 0, .10);
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ───────── 主题令牌（与 PrimerPalette 对齐） ───────── */
+  .device[data-theme="light"] {
+    color-scheme: light;
+    --canvas: #FFFFFF;
+    --surface: #FFFFFF;
+    --fill: #F7F7F9;
+    --fill-strong: #EFF0F5;
+    --text-1: #050505;
+    --text-2: #41434E;
+    --text-3: #6A6D7C;
+    --icon-1: #000000;
+    --icon-2: #9194A1;
+    --border: #BFC1C9;
+    --hairline: #E3E4E8;
+    --accent: #0969DA;
+    --link: #0969DA;
+    --success: #28A745;
+    --danger: #D73A49;
+    --warning: #F66A0A;
+    --done: #6F42C1;
+    --accent-text: #0550AE;
+    --success-text: #1A7F37;
+    --danger-text: #9E1C24;
+    --warning-text: #7D4C00;
+    --done-text: #6F42C1;
+    --accent-tint: rgba(9, 105, 218, .12);
+    --success-tint: rgba(40, 167, 69, .12);
+    --danger-tint: rgba(215, 58, 73, .12);
+    --warning-tint: rgba(246, 106, 10, .12);
+    --done-tint: rgba(111, 66, 193, .12);
+    --neutral-tint: rgba(0, 0, 0, .06);
+    --tile-bg: #F7F7F9;
+    --tile-line: #E7E8EC;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 10px 24px rgba(16, 24, 40, .06);
+    --shadow-pop: 0 10px 30px rgba(16, 24, 40, .20);
+    --press: rgba(0, 0, 0, .05);
+    --scrim: rgba(20, 22, 28, .38);
+    --toast-bg: #17181C;
+    --toast-ink: #FFFFFF;
+  }
+  .device[data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #0D1117;
+    --surface: #161B22;
+    --fill: #161B22;
+    --fill-strong: #21262D;
+    --text-1: #E6EDF3;
+    --text-2: #C9D1D9;
+    --text-3: #8B949E;
+    --icon-1: #FFFFFF;
+    --icon-2: #8B949E;
+    --border: #30363D;
+    --hairline: #21262D;
+    --accent: #1F6FEB;
+    --link: #2F81F7;
+    --success: #3FB950;
+    --danger: #F85149;
+    --warning: #D29922;
+    --done: #A371F7;
+    --accent-text: #79C0FF;
+    --success-text: #3FB950;
+    --danger-text: #F85149;
+    --warning-text: #D29922;
+    --done-text: #A371F7;
+    --accent-tint: rgba(31, 111, 235, .16);
+    --success-tint: rgba(63, 185, 80, .14);
+    --danger-tint: rgba(248, 81, 73, .14);
+    --warning-tint: rgba(210, 153, 34, .14);
+    --done-tint: rgba(163, 113, 247, .14);
+    --neutral-tint: rgba(255, 255, 255, .07);
+    --tile-bg: #21262D;
+    --tile-line: #30363D;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .62), 0 10px 24px rgba(0, 0, 0, .38);
+    --shadow-pop: 0 14px 36px rgba(0, 0, 0, .66);
+    --press: rgba(255, 255, 255, .07);
+    --scrim: rgba(0, 0, 0, .58);
+    --toast-bg: #E6EDF3;
+    --toast-ink: #0D1117;
+  }
+
+  /* ───────── 手机壳内部 ───────── */
+  .statusbar {
+    flex: 0 0 44px;
+    height: 44px;
+    padding: 0 22px 0 26px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    font-weight: 650;
+    letter-spacing: .01em;
+  }
+  .statusbar .sb-right { display: flex; align-items: center; gap: 5px; }
+  .sb-ic { width: 13px; height: 13px; fill: var(--icon-1); }
+  .sb-battery { width: 18px; height: 10px; border: 1px solid var(--icon-1); border-radius: 2.5px; padding: 1.5px; }
+  .sb-battery i { display: block; width: 55%; height: 100%; border-radius: 1px; background: var(--icon-1); }
+
+  .appbar {
+    flex: 0 0 48px;
+    height: 48px;
+    padding: 0 8px 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .iconbtn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    color: var(--icon-1);
+    cursor: pointer;
+    flex: 0 0 32px;
+    padding: 0;
+  }
+  .iconbtn:hover { background: var(--press); }
+  .iconbtn .ic { width: 20px; height: 20px; }
+  .iconbtn.sm .ic { width: 17px; height: 17px; }
+  .titles { flex: 1; min-width: 0; padding-left: 4px; }
+  .titles h3 {
+    margin: 0;
+    font-size: 16px;
+    line-height: 20px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .appbar .count { font-size: 12px; color: var(--text-3); padding: 0 2px; }
+
+  .screen {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 2px 16px 30px;
+    scrollbar-width: none;
+  }
+  .screen::-webkit-scrollbar { display: none; }
+
+  .home-indicator {
+    position: absolute;
+    left: 50%;
+    bottom: 6px;
+    width: 118px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--text-1);
+    opacity: .22;
+    transform: translateX(-50%);
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  /* ───────── 基础件 ───────── */
+  .card { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+  .tap { cursor: pointer; transition: transform .12s ease; }
+  .tap:active { transform: scale(.988); }
+  .ic { display: block; width: 1em; height: 1em; flex: 0 0 auto; }
+
+  /* 语义图标牌：牌 = 图标色 12%，图标 = 语义色（TintChip 的规则） */
+  .chip {
+    width: 28px; height: 28px;
+    flex: 0 0 28px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    background: var(--neutral-tint);
+    color: var(--icon-2);
+  }
+  .chip .ic { width: 16px; height: 16px; }
+  .chip.lg { width: 34px; height: 34px; flex-basis: 34px; border-radius: 10px; }
+  .chip.lg .ic { width: 19px; height: 19px; }
+  .t-accent { background: var(--accent-tint); color: var(--accent); }
+  .t-success { background: var(--success-tint); color: var(--success); }
+  .t-danger { background: var(--danger-tint); color: var(--danger); }
+  .t-warning { background: var(--warning-tint); color: var(--warning); }
+  .t-done { background: var(--done-tint); color: var(--done); }
+  .t-neutral { background: var(--neutral-tint); color: var(--icon-2); }
+
+  /* 拉取仓库：浮层卡（决策 ①） */
+  .clone-card {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 12px;
+    border: 0;
+    text-align: left;
+    color: inherit;
+  }
+  .clone-text { flex: 1; min-width: 0; }
+  .clone-text b { display: block; font-size: 14px; line-height: 18px; font-weight: 700; }
+  .clone-text span {
+    display: block;
+    margin-top: 1px;
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .clone-go { color: var(--text-3); display: grid; place-items: center; width: 22px; }
+  .clone-go .ic { width: 16px; height: 16px; }
+
+  /* 分组小标题 */
+  .sec {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 16px 2px 6px;
+  }
+  .sec h4 {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    color: var(--text-3);
+    text-transform: uppercase;
+  }
+  .sec span { font-size: 10.5px; color: var(--text-3); }
+
+  /* 仓库卡（决策 ③） */
+  .repo-card {
+    width: 100%;
+    border: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    text-align: left;
+    color: inherit;
+  }
+  .avatar {
+    width: 38px; height: 38px;
+    flex: 0 0 38px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-size: 15px;
+    font-weight: 800;
+    color: #fff;
+    letter-spacing: -.02em;
+    position: relative;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
+  }
+  .avatar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 62%);
+  }
+  .av-blue { background: linear-gradient(145deg, #2D6FF3, #1747A6 72%); }
+  .av-purple { background: linear-gradient(145deg, #8B5CF6, #4C1D95 72%); }
+  .av-green { background: linear-gradient(145deg, #28A745, #0B6B2C 72%); }
+  .avatar.photo { background-size: cover; background-position: center; }
+  .avatar.photo span { position: relative; z-index: 1; }
+
+  .rc-main { flex: 1; min-width: 0; }
+  .rc-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .rc-name {
+    font-size: 14px;
+    line-height: 18px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rc-sub {
+    margin-top: 2px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10.5px;
+    line-height: 14px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rc-sub b { font-weight: 700; color: var(--warning-text); }
+  .rc-sub b.ok { color: var(--success-text); }
+  .rc-more {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--text-3);
+    width: 28px; height: 28px;
+    flex: 0 0 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .rc-more:hover { background: var(--press); color: var(--text-1); }
+  .rc-more .ic { width: 17px; height: 17px; }
+
+  .branch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: var(--fill-strong);
+    color: var(--text-2);
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .branch-pill .ic { width: 10px; height: 10px; opacity: .8; }
+  .branch-pill.mono { font-family: var(--mono); letter-spacing: -.01em; }
+
+  .foot-note {
+    padding: 14px 6px 0;
+    font-size: 10.5px;
+    line-height: 16px;
+    color: var(--text-3);
+    text-align: center;
+  }
+  .foot-note b { color: var(--text-2); font-weight: 650; }
+
+  /* 空态（切一下看「拉取仓库」是不是唯一出路） */
+  .empty-state { display: none; padding: 62px 12px 0; text-align: center; }
+  .device.empty .repo-list, .device.empty .foot-note { display: none; }
+  .device.empty .empty-state { display: block; }
+  .empty-state .chip { margin: 0 auto 12px; }
+  .empty-state h5 { margin: 0 0 5px; font-size: 14px; font-weight: 700; }
+  .empty-state p { margin: 0; font-size: 11.5px; line-height: 17px; color: var(--text-3); }
+
+  /* ───────── 覆盖层通用 ───────── */
+  .scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--scrim);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .22s ease;
+    z-index: 20;
+  }
+  .sheet-open > .sheet-scrim,
+  .know-open > .know-scrim,
+  .dialog-open > .dlg-scrim { opacity: 1; pointer-events: auto; }
+
+  /* ───────── 仓库操作弹窗（决策 ④） ───────── */
+  .sheet-scrim { z-index: 21; }
+  .sheet-wrap {
+    position: absolute;
+    inset: 0;
+    z-index: 22;
+    display: flex;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+  .sheet {
+    width: 100%;
+    max-height: 88%;
+    background: var(--surface);
+    border-radius: 20px 20px 0 0;
+    box-shadow: var(--shadow-pop);
+    padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transform: translateY(22px);
+    opacity: 0;
+    transition: transform .3s cubic-bezier(.22, 1, .28, 1), opacity .2s ease;
+    pointer-events: none;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .sheet::-webkit-scrollbar { display: none; }
+  .sheet-open .sheet { transform: translateY(0); opacity: 1; pointer-events: auto; }
+  .grab {
+    width: 38px; height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+    opacity: .55;
+    margin: 2px auto 0;
+  }
+  .sheet-head { display: flex; align-items: center; gap: 11px; padding: 2px 0 0; }
+  .sheet-head .avatar { width: 42px; height: 42px; flex-basis: 42px; border-radius: 11px; font-size: 16px; }
+  .sheet-head .sh-main { flex: 1; min-width: 0; }
+  .sheet-head h4 {
+    margin: 0;
+    font-size: 15px;
+    line-height: 19px;
+    font-weight: 750;
+    letter-spacing: -.01em;
+  }
+  .sheet-head .sh-sub {
+    margin-top: 1px;
+    font-size: 10.5px;
+    line-height: 14px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sheet-head .branch-pill { height: 20px; font-size: 10px; }
+
+  .tags { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 5px;
+    font-size: 9.5px;
+    font-weight: 700;
+    background: var(--fill-strong);
+    color: var(--text-2);
+  }
+  .tag.success { background: var(--success-tint); color: var(--success-text); }
+  .tag.warn { background: var(--warning-tint); color: var(--warning-text); }
+
+  .primary {
+    appearance: none;
+    border: 0;
+    width: 100%;
+    height: 42px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    cursor: pointer;
+  }
+  .primary:active { filter: brightness(.94); }
+  .primary .ic { width: 16px; height: 16px; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tile {
+    appearance: none;
+    border: 1px solid var(--tile-line);
+    background: var(--tile-bg);
+    border-radius: 11px;
+    padding: 9px 10px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
+    min-width: 0;
+  }
+  .tile:hover { filter: brightness(.985); }
+  .device[data-theme="dark"] .tile:hover { filter: brightness(1.07); }
+  .tile:active { transform: scale(.985); }
+  .tile .chip { width: 26px; height: 26px; flex-basis: 26px; border-radius: 7px; }
+  .tile .chip .ic { width: 14px; height: 14px; }
+  .tile-text { min-width: 0; }
+  .tile-text b {
+    display: block;
+    font-size: 12px;
+    line-height: 15px;
+    font-weight: 650;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tile-text i {
+    display: block;
+    font-style: normal;
+    font-size: 9.5px;
+    line-height: 12px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tile.wide { grid-column: 1 / -1; }
+  .tile.danger { border-color: rgba(215, 58, 73, .26); }
+  .device[data-theme="dark"] .tile.danger { border-color: rgba(248, 81, 73, .36); }
+  .tile.danger b { color: var(--danger-text); }
+
+  .branch-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    color: inherit;
+  }
+  .branch-row:hover { background: var(--fill); }
+  .branch-row .br-main { flex: 1; min-width: 0; }
+  .branch-row .br-main b { display: block; font-size: 12px; line-height: 15px; font-weight: 650; }
+  .branch-row .br-main i {
+    display: block;
+    font-style: normal;
+    font-size: 9.5px;
+    line-height: 12px;
+    color: var(--text-3);
+  }
+  .branch-row .go { display: inline-flex; align-items: center; gap: 2px; font-size: 10.5px; color: var(--link); font-weight: 650; }
+  .branch-row .go .ic { width: 13px; height: 13px; }
+
+  .sheet-note {
+    margin: 0;
+    padding: 2px 2px 0;
+    font-size: 9.5px;
+    line-height: 14px;
+    color: var(--text-3);
+  }
+
+  /* ───────── 曲线知识弹窗（决策 ②） ───────── */
+  .know-scrim { z-index: 23; }
+  .know {
+    position: absolute;
+    inset: 0;
+    z-index: 24;
+    background:
+      radial-gradient(130% 68px at 50% 0%, var(--accent-tint), transparent 72%),
+      var(--surface);
+    box-shadow: 0 -18px 44px rgba(0, 0, 0, .26);
+    border-top-left-radius: 50% 54px;
+    border-top-right-radius: 50% 54px;
+    transform: translateY(103%);
+    transition:
+      transform .5s cubic-bezier(.2, .95, .24, 1),
+      border-top-left-radius .5s cubic-bezier(.2, .95, .24, 1),
+      border-top-right-radius .5s cubic-bezier(.2, .95, .24, 1);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .know-open .know {
+    transform: translateY(0);
+    border-top-left-radius: 50% 26px;
+    border-top-right-radius: 50% 26px;
+    pointer-events: auto;
+  }
+  /* 曲线本身加一条发丝线，弹出时能看出「这条边在动」 */
+  .know::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 100%;
+    border-top: 1px solid var(--border);
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+    pointer-events: none;
+  }
+  .know-head {
+    flex: 0 0 auto;
+    padding: 34px 20px 12px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .know-head .chip { margin-top: 2px; }
+  .know-head .kh-main { flex: 1; min-width: 0; }
+  .know-eyebrow {
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--text-3);
+    margin-bottom: 4px;
+  }
+  .know-head h3 {
+    margin: 0 0 5px;
+    font-size: 21px;
+    line-height: 25px;
+    letter-spacing: -.02em;
+    font-weight: 800;
+  }
+  .know-head p {
+    margin: 0;
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--text-2);
+  }
+  .know-close {
+    appearance: none;
+    border: 0;
+    background: var(--fill);
+    color: var(--text-2);
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex: 0 0 28px;
+  }
+  .know-close .ic { width: 15px; height: 15px; }
+
+  .know-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 20px 24px;
+    scrollbar-width: none;
+  }
+  .know-body::-webkit-scrollbar { display: none; }
+
+  .topics { display: flex; flex-wrap: wrap; gap: 5px; padding: 2px 0 12px; }
+  .topic {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: var(--fill-strong);
+    color: var(--text-2);
+    font-size: 9.5px;
+    font-weight: 650;
+  }
+
+  .kcard {
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+  .kcard-head {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 12px;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
+  }
+  .kcard-head .num {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--text-3);
+    width: 14px;
+    flex: 0 0 14px;
+  }
+  .kcard-head b { flex: 1; font-size: 12px; line-height: 16px; font-weight: 650; }
+  .kcard-head .cv { color: var(--text-3); display: grid; place-items: center; width: 16px; }
+  .kcard-head .cv .ic { width: 14px; height: 14px; transition: transform .18s ease; }
+  .kcard.open .cv .ic { transform: rotate(180deg); }
+  .kcard-body { display: none; padding: 0 12px 12px 36px; }
+  .kcard.open .kcard-body { display: block; }
+  .kcard-body p {
+    margin: 0;
+    font-size: 10.5px;
+    line-height: 16px;
+    color: var(--text-2);
+  }
+  .kcard-body code {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--accent-text);
+    background: var(--accent-tint);
+    border-radius: 4px;
+    padding: 0 4px;
+  }
+  .kcard-body .ex {
+    display: block;
+    margin-top: 6px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: var(--fill);
+    font-family: var(--mono);
+    font-size: 9.5px;
+    line-height: 15px;
+    color: var(--text-2);
+    white-space: pre-wrap;
+  }
+
+  .know-foot {
+    flex: 0 0 auto;
+    padding: 10px 20px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: linear-gradient(to top, var(--surface) 62%, rgba(0, 0, 0, 0));
+  }
+  .ghost {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--link);
+    font-size: 11.5px;
+    font-weight: 650;
+    padding: 6px;
+    cursor: pointer;
+    border-radius: 8px;
+  }
+  .ghost:hover { background: var(--press); }
+
+  /* ───────── 删除本地副本（含「先推送」出口） ───────── */
+  .del-scrim { z-index: 34; }
+  .delete-open > .del-scrim { opacity: 1; pointer-events: auto; }
+  .del-wrap {
+    position: absolute;
+    inset: 0;
+    z-index: 35;
+    display: grid;
+    place-items: center;
+    padding: 22px;
+    pointer-events: none;
+  }
+  .del-card {
+    width: 100%;
+    max-width: 330px;
+    background: var(--surface);
+    border-radius: 14px;
+    box-shadow: var(--shadow-pop);
+    padding: 16px;
+    opacity: 0;
+    transform: scale(.97);
+    transition: opacity .18s ease, transform .18s ease;
+    pointer-events: none;
+  }
+  .delete-open .del-card { opacity: 1; transform: none; pointer-events: auto; }
+  .del-card h4 { margin: 0 0 3px; font-size: 15px; font-weight: 750; letter-spacing: -.01em; }
+  .del-sub { margin: 0 0 11px; font-size: 10px; line-height: 14px; color: var(--text-3); }
+  .del-warn {
+    display: flex;
+    gap: 7px;
+    align-items: flex-start;
+    padding: 9px 10px;
+    border-radius: 9px;
+    background: var(--danger-tint);
+    color: var(--danger-text);
+    font-size: 9.5px;
+    line-height: 14px;
+    margin-bottom: 12px;
+  }
+  .del-warn .ic { width: 13px; height: 13px; flex: 0 0 13px; margin-top: 1px; }
+  .del-push {
+    appearance: none;
+    border: 1px solid var(--accent-tint);
+    background: var(--accent-tint);
+    color: var(--accent-text);
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: 9px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-bottom: 8px;
+  }
+  .del-push:hover { filter: brightness(.985); }
+  .del-danger {
+    appearance: none;
+    border: 0;
+    background: var(--danger);
+    color: #fff;
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: 9px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-bottom: 4px;
+  }
+  .del-danger:active { filter: brightness(.94); }
+  .device[data-theme="dark"] .del-danger { background: #DA3633; }
+  .del-cancel {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+    width: 100%;
+    padding: 8px;
+    font-size: 11.5px;
+    font-weight: 650;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .del-cancel:hover { background: var(--press); }
+
+  /* ───────── 选择要拉取的仓库（改后：整高抽屉） ───────── */
+  .pk-scrim { z-index: 30; }
+  .picker-open > .pk-scrim { opacity: 1; pointer-events: auto; }
+  .pk-wrap {
+    position: absolute;
+    inset: 0;
+    z-index: 31;
+    display: flex;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+  .picker {
+    width: 100%;
+    height: 88%;
+    background: var(--surface);
+    border-radius: 20px 20px 0 0;
+    box-shadow: var(--shadow-pop);
+    display: flex;
+    flex-direction: column;
+    transform: translateY(26px);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform .3s cubic-bezier(.22, 1, .28, 1), opacity .2s ease;
+  }
+  .picker-open .picker { transform: none; opacity: 1; pointer-events: auto; }
+  .pk-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px 10px;
+  }
+  .pk-title { flex: 1; min-width: 0; }
+  .pk-title h4 {
+    margin: 0;
+    font-size: 15px;
+    line-height: 19px;
+    font-weight: 750;
+    letter-spacing: -.01em;
+  }
+  .pk-sub { margin-top: 1px; font-size: 9.5px; line-height: 13px; color: var(--text-3); }
+  .pk-search {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 16px 8px;
+    padding: 8px 10px;
+    background: var(--fill);
+    border-radius: 10px;
+  }
+  .pk-search .ic { width: 15px; height: 15px; flex: 0 0 15px; color: var(--text-3); }
+  .pk-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-1);
+    font-size: 12px;
+    font-family: inherit;
+    outline: none;
+    padding: 0;
+  }
+  .pk-search input::placeholder { color: var(--text-3); }
+  .pk-chips {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 6px;
+    padding: 0 16px 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pk-chips::-webkit-scrollbar { display: none; }
+  .pk-chip {
+    flex: 0 0 auto;
+    height: 26px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid var(--hairline);
+    background: transparent;
+    color: var(--text-2);
+    font-size: 10.5px;
+    font-weight: 650;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .pk-chip[aria-selected="true"] {
+    background: var(--accent-tint);
+    border-color: transparent;
+    color: var(--accent-text);
+  }
+  .pk-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 10px 10px;
+    scrollbar-width: none;
+  }
+  .pk-list::-webkit-scrollbar { display: none; }
+  .pk-sec {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 10px 8px 4px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    color: var(--text-3);
+  }
+  .pk-sec span { font-weight: 600; letter-spacing: 0; opacity: .85; }
+  .pk-row {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 8px;
+    border-radius: 10px;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
+    transition: transform .1s ease;
+  }
+  .pk-row:hover { background: var(--fill); }
+  .pk-row:active { transform: scale(.99); }
+  .pk-row .avatar { width: 30px; height: 30px; flex-basis: 30px; border-radius: 8px; font-size: 12px; }
+  .pk-main { flex: 1; min-width: 0; }
+  .pk-name {
+    display: block;
+    font-size: 12.5px;
+    line-height: 16px;
+    font-weight: 650;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pk-meta {
+    display: block;
+    margin-top: 1px;
+    font-size: 9.5px;
+    line-height: 13px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pk-tags { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+  .pk-tags .tag { height: 17px; padding: 0 5px; font-size: 8.5px; }
+  .tag.local { background: var(--accent-tint); color: var(--accent-text); }
+  .tag.priv { background: var(--fill-strong); color: var(--text-2); }
+  .tag.collab { background: var(--success-tint); color: var(--success-text); }
+  .pk-chev {
+    flex: 0 0 16px;
+    width: 16px;
+    display: grid;
+    place-items: center;
+    color: var(--text-3);
+  }
+  .pk-chev .ic { width: 14px; height: 14px; }
+  .pk-empty {
+    padding: 42px 12px;
+    text-align: center;
+    font-size: 11px;
+    line-height: 17px;
+    color: var(--text-3);
+  }
+  .pk-empty button {
+    display: block;
+    margin: 8px auto 0;
+    border: 0;
+    background: transparent;
+    color: var(--link);
+    font-size: 11px;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .pk-foot {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 9px 16px 16px;
+    border-top: 1px solid var(--hairline);
+    font-size: 9.5px;
+    line-height: 14px;
+    color: var(--text-3);
+  }
+  .pk-foot .ic { width: 13px; height: 13px; flex: 0 0 13px; margin-top: 1px; }
+
+  /* ───────── 选择要拉取的仓库（现状沿用） ───────── */
+  .dlg-scrim { z-index: 25; }
+  .dlg-wrap {
+    position: absolute;
+    inset: 0;
+    z-index: 26;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    pointer-events: none;
+  }
+  .dlg {
+    width: 100%;
+    max-width: 320px;
+    background: var(--surface);
+    border-radius: 12px;
+    box-shadow: var(--shadow-pop);
+    padding: 16px;
+    opacity: 0;
+    transform: scale(.97);
+    transition: opacity .18s ease, transform .18s ease;
+    pointer-events: none;
+  }
+  .dialog-open .dlg { opacity: 1; transform: none; pointer-events: auto; }
+  .dlg h4 { margin: 0 0 8px; font-size: 15px; font-weight: 750; }
+  .dlg .dlg-list { max-height: 232px; overflow-y: auto; }
+  .dlg .dlg-row {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 2px;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
+    border-radius: 8px;
+  }
+  .dlg .dlg-row:hover { background: var(--fill); }
+  .dlg .dlg-row .nm {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dlg .rbadge {
+    flex: 0 0 auto;
+    font-size: 9px;
+    font-weight: 700;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: var(--fill-strong);
+    color: var(--text-3);
+  }
+
+  /* ───────── Toast ───────── */
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: 26px;
+    z-index: 40;
+    max-width: 86%;
+    padding: 9px 13px;
+    border-radius: 10px;
+    background: var(--toast-bg);
+    color: var(--toast-ink);
+    font-size: 11px;
+    line-height: 16px;
+    box-shadow: var(--shadow-pop);
+    opacity: 0;
+    transform: translate(-50%, 8px);
+    transition: opacity .16s ease, transform .16s ease;
+    pointer-events: none;
+    text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ───────── 决策标注 ───────── */
+  .pins { position: absolute; inset: 0; pointer-events: none; z-index: 12; display: none; }
+  body.annot .pins { display: block; }
+  .pin {
+    position: absolute;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: #0969DA;
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, .92), 0 4px 12px rgba(9, 105, 218, .34);
+    border: 0;
+  }
+  .pin::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    border: 1px dashed rgba(9, 105, 218, .55);
+  }
+
+  /* ───────── 头像校验 / 缓存（回答 ①） ───────── */
+  .avatar.checking::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: rgba(0, 0, 0, .28);
+    z-index: 1;
+  }
+  .avatar .av-spin {
+    position: absolute;
+    right: 1px;
+    bottom: 1px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1.5px solid var(--accent-tint);
+    border-top-color: var(--accent);
+    animation: spin .7s linear infinite;
+    z-index: 3;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .avatar.updated { animation: av-pulse .55s ease; }
+  @keyframes av-pulse {
+    0% { box-shadow: 0 0 0 0 var(--accent-tint); }
+    55% { box-shadow: 0 0 0 6px var(--accent-tint); }
+    100% { box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); }
+  }
+
+  .cache-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: -2px;
+    font-size: 9.5px;
+    line-height: 13px;
+    color: var(--text-3);
+  }
+  .cache-line .dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--success);
+    flex: 0 0 5px;
+  }
+  .cache-refresh {
+    margin-left: auto;
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--link);
+    font-size: 9.5px;
+    font-weight: 650;
+    padding: 2px 4px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .cache-refresh:hover { background: var(--press); }
+
+  /* 说明区里的多枚小按钮 */
+  .cap-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+  .cap-btns .mini { margin-top: 0; }
+
+  /* ───────── Git 工作台草稿（回答 ③ 的延伸） ───────── */
+  .appbar .titles .sub {
+    margin-top: 1px;
+    font-size: 9.5px;
+    line-height: 12px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wb-sync { padding: 11px 12px; display: flex; flex-direction: column; gap: 9px; }
+  .wb-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+  .wb-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .wb-btn {
+    appearance: none;
+    border: 0;
+    background: var(--fill);
+    border-radius: 9px;
+    padding: 7px 9px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.5px;
+    font-weight: 650;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+  .wb-btn .chip { width: 24px; height: 24px; flex-basis: 24px; border-radius: 6px; }
+  .wb-btn .chip .ic { width: 13px; height: 13px; }
+  .wb-btn:active { transform: scale(.985); }
+
+  .dag { padding: 4px 0; }
+  .dag-row { display: flex; align-items: center; gap: 9px; padding: 7px 12px; }
+  .dag-dot {
+    width: 7px; height: 7px;
+    flex: 0 0 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    position: relative;
+  }
+  .dag-row + .dag-row .dag-dot::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: -15px;
+    width: 1.5px;
+    height: 15px;
+    background: var(--hairline);
+    transform: translateX(-50%);
+  }
+  .dag-sha {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--text-3);
+    flex: 0 0 50px;
+  }
+  .dag-sub {
+    flex: 1;
+    min-width: 0;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dag .tag { flex: 0 0 auto; }
+
+  .ws-row { display: flex; align-items: center; gap: 9px; padding: 8px 12px; }
+  .ws-row + .ws-row { border-top: 1px solid var(--hairline); }
+  .ws-state {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--warning-text);
+    flex: 0 0 10px;
+  }
+  .ws-name {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ws-diff { font-size: 9.5px; color: var(--text-3); flex: 0 0 auto; }
+  .wb-submit {
+    appearance: none;
+    border: 0;
+    width: 100%;
+    padding: 9px 12px;
+    background: var(--success-tint);
+    color: var(--success-text);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    border-top: 1px solid var(--hairline);
+  }
+  .wb-submit:hover { filter: brightness(.985); }
+  .card .branch-row { border: 0; }
+
+  /* ───────── 推荐条（跨内容的一套「下一步」） ───────── */
+  .tip {
+    display: flex;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    background: var(--accent-tint);
+    margin-top: 8px;
+    text-align: left;
+  }
+  .tip > .ic {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 14px;
+    color: var(--accent);
+    margin-top: 1px;
+  }
+  .tip .tm {
+    min-width: 0;
+    font-size: 10px;
+    line-height: 15px;
+    color: var(--text-2);
+  }
+  .tip .tm b {
+    display: block;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: .02em;
+    color: var(--accent-text);
+    margin-bottom: 2px;
+  }
+  .tip .tm code {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: var(--accent-text);
+    background: transparent;
+    padding: 0;
+  }
+  .tip .steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 5px;
+  }
+  .tip .step {
+    background: var(--surface);
+    border-radius: 5px;
+    padding: 1px 5px;
+    font-size: 9px;
+    font-weight: 650;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .tip .tip-link {
+    display: inline-block;
+    margin-top: 6px;
+    border: 0;
+    background: transparent;
+    color: var(--link);
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 0;
+    cursor: pointer;
+  }
+  .tip .tip-link:hover { text-decoration: underline; }
+  .sheet .tip { margin-top: 0; }
+  .tip-card { overflow: hidden; }
+  .tip-card .tip { margin: 0; border-radius: 12px 12px 0 0; }
+  .tip-card .wb-submit {
+    background: var(--accent-tint);
+    color: var(--accent-text);
+    border-top: 1px solid var(--hairline);
+  }
+  .dag-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-top: 1px solid var(--hairline);
+    font-size: 9.5px;
+    line-height: 13px;
+    color: var(--text-3);
+  }
+  .dag-hint .tip-link { margin: 0 0 0 auto; }
+  .card .branch-row + .branch-row { border-top: 1px solid var(--hairline); }
+
+  /* ───────── 结论区 ───────── */
+  .notes {
+    max-width: 1160px;
+    margin: 40px auto 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .note {
+    background: #fff;
+    border: 1px solid var(--page-line);
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .note h2 { margin: 0 0 10px; font-size: 14px; letter-spacing: -.01em; }
+  .note p, .note li { font-size: 11.5px; line-height: 18px; color: var(--page-ink-2); }
+  .note p { margin: 0 0 8px; }
+  .note ul { margin: 0; padding-left: 17px; }
+  .note li { margin-bottom: 5px; }
+  .note code {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, .055);
+  }
+  .note table { width: 100%; border-collapse: collapse; margin-top: 2px; }
+  .note th, .note td {
+    text-align: left;
+    vertical-align: top;
+    padding: 7px 8px;
+    font-size: 11px;
+    line-height: 16px;
+    border-bottom: 1px solid var(--page-line);
+  }
+  .note th { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--page-ink-3); }
+  .note td b { font-weight: 700; }
+  .note tr:last-child td { border-bottom: 0; }
+  .note .k { color: var(--page-ink-3); white-space: nowrap; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div>
+    <p class="eyebrow">原型 · 2026-11-28 · 本地仓库改版（浮层卡）</p>
+    <h1>本地仓库：浮层卡 + 操作弹窗 + 曲线知识弹窗</h1>
+    <p class="lede">
+      按截图上的四条手写决策重排设置里的「本地仓库」页：<b>拉取仓库改浮层卡</b>（复用 TintChip 三语义图标）、
+      <b>统筹说明挪到右上角</b>并换成曲线动画的全屏 Git 解释、<b>仓库行改浮层卡 + 负责人头像</b>、
+      <b>行内动作与分支列表收进一张操作弹窗</b>。五屏都可点：仓库卡开操作弹窗，右上 ⓘ 开曲线弹窗，第 5 屏是工作台草稿。
+      四条回答已并入：owner 头像按需拉取并落盘、⋯ 与整卡同目标、主按钮保留（工作台下一步同风格重做）、
+      知识窗首次进入自动弹一次。
+      另加一层<b>推荐条</b>：知识卡给静态建议、操作弹窗按状态给一条、工作台给「下一步」。
+      第六屏把「选择仓库」从 4 行小窗换成<b>可搜索的整高抽屉</b>。
+    </p>
+  </div>
+  <div class="tools">
+    <button class="btn" id="annot-toggle" type="button" aria-pressed="false">
+      <span class="sw" aria-hidden="true"></span> 显示决策标注
+    </button>
+    <button class="btn" id="replay" type="button">重播曲线动画</button>
+  </div>
+</header>
+
+<div class="legend">
+  <div class="dec"><span class="n">1</span><div><b>拉取仓库 → 浮层卡</b><span>绿色整条 → 52–60dp 卡；图标牌走 TintChip（ACCENT + 12% 底），不新造色板</span></div></div>
+  <div class="dec"><span class="n">2</span><div><b>说明 → 右上角 + 曲线弹窗</b><span>页内两行字下线；ⓘ 拉起全屏曲线弹窗，顺带把 Git 基础做成 8 张卡</span></div></div>
+  <div class="dec"><span class="n">3</span><div><b>仓库行 → 卡 + 方块头像</b><span>头像取负责人；卡上只留名字 / 分支 / 同步状态，动作不再占行</span></div></div>
+  <div class="dec"><span class="n">4</span><div><b>动作 → 操作弹窗</b><span>更新 / 推送 / 提交 / 撤销 + 分支 / 上游 + 删除（删掉「回退 Git 化」），全收进一张弹窗</span></div></div>
+  <div class="dec"><span class="n">5</span><div><b>推荐条（跨内容）</b><span>知识卡 / 操作弹窗 / 工作台共用：一屏一条、能解释、不自动执行</span></div></div>
+</div>
+
+<main class="stage">
+  <div class="col">
+    <div class="cap">
+      <h2>01 · 本地仓库（浅色）<span class="badge">决策 ①②③④</span></h2>
+        <p><b>点仓库卡</b>看操作弹窗，<b>点右上 ⓘ</b>看曲线知识弹窗，<b>点拉取仓库卡</b>看选择仓库。<br>首次进入会自动弹一次知识窗（刷新页面可验证；标记存在 localStorage）。</p>
+        <div class="cap-btns">
+          <button class="mini" type="button" data-empty="f1">切换空态 / 有仓库</button>
+          <button class="mini" type="button" data-firstrun>模拟首次进入</button>
+          <button class="mini" type="button" data-avatar="f1">模拟刷新（校验头像）</button>
+          <button class="mini" type="button" data-legacy="f1">看现状弹窗</button>
+        </div>
+    </div>
+    <div class="frame" id="f1"></div>
+  </div>
+<div class="col">
+    <div class="cap">
+      <h2>02 · 本地仓库（深色）<span class="badge">同一套令牌</span></h2>
+        <p>卡面 <code>#161B22</code> + 深色 4dp 阴影；语义牌仍是 12% 叠底，不需要另配一套深色底。</p>
+    </div>
+    <div class="frame" id="f2"></div>
+  </div>
+<div class="col">
+    <div class="cap">
+      <h2>03 · 仓库操作弹窗<span class="badge">决策 ④</span></h2>
+        <p>行内 8 个动作合成 <b>2 列网格 + 一条分支行</b>；危险动作仍走二次确认。可点背景关闭。</p>
+        <button class="mini" type="button" data-reopen="f3">重开弹窗</button>
+    </div>
+    <div class="frame" id="f3"></div>
+  </div>
+<div class="col">
+    <div class="cap">
+      <h2>04 · 曲线知识弹窗（深色）<span class="badge">决策 ②</span></h2>
+        <p>整块从底部<b>沿曲线升起</b>（圆角 54px → 26px 同时收），内容是可展开的 Git 基础 8 张卡。</p>
+        <button class="mini" type="button" data-reopen="f4">重播弹出</button>
+    </div>
+    <div class="frame" id="f4"></div>
+  </div>
+<div class="col">
+    <div class="cap">
+      <h2>05 · Git 工作台（下一步草稿）<span class="badge">回答 ③ 的延伸</span></h2>
+        <p>「进入 Git 工作台」落到的页面：先按同一套浮层卡摆方向（同步 / 提交图 / 工作区 / 分支），正式决策另开一轮。</p>
+    </div>
+    <div class="frame" id="f5"></div>
+  </div>
+<div class="col">
+    <div class="cap">
+      <h2>06 · 选择要拉取的仓库（改后）<span class="badge">弹窗优化</span></h2>
+        <p>整高抽屉：<b>搜索 + 关系筛选 + 分组</b>；已拉取置顶并标出，点击是「进入」而不是重复克隆。</p>
+        <div class="cap-btns">
+          <button class="mini" type="button" data-legacy="f6">看现状弹窗</button>
+          <button class="mini" type="button" data-pk-demo="dsh">试搜「dsh」</button>
+        </div>
+    </div>
+    <div class="frame" id="f6"></div>
+  </div>
+</main>
+
+<section class="notes">
+  <div class="note">
+    <h2>一、四条决策落在什么位置</h2>
+    <table>
+      <thead><tr><th>现状</th><th>改后</th><th>依据 / 复用</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>整条 <code>Primer.Green500</code> 大按钮「＋ 拉取仓库」</td>
+          <td>浮层卡：TintChip（ACCENT）+ 标题 + 一句说明 + 箭头</td>
+          <td>决策 ①；复用仓库概览 / 分支页的「三语义图标 + 浮层卡」（1.4.95 / 1.4.97）</td>
+        </tr>
+        <tr>
+          <td>页内两行「这一页只做统筹…」（占列表首屏）</td>
+          <td>页头右上 ⓘ；曲线动画弹窗全屏解释 + Git 基础 8 卡</td>
+          <td>决策 ②；原文案搬进弹窗，不再占列表</td>
+        </tr>
+        <tr>
+          <td>描边平铺行：仓库名 + 分支胶囊 + 两行 8 个文字动作</td>
+          <td>浮层卡：方块头像（owner）+ 名称 + 分支胶囊 + 状态行 + ⋯</td>
+          <td>决策 ③；正是 <code>git-mode-design.md</code> §5 阶段 6 记的「行本身要重绘」</td>
+        </tr>
+        <tr>
+          <td>行内动作 + 分支胶囊（打开分支管理）</td>
+          <td>一张操作弹窗：2 列动作 + 分支/上游两行 + 删除整行；卡片点击=进工作台</td>
+          <td>决策 ④；<code>LocalPage</code> 的 9 条路由与二次确认全部不变，只换宿主</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="two">
+    <div class="note">
+      <h2>二、刻意不动的地方</h2>
+      <ul>
+        <li><b>点卡片 = 进 Git 工作台</b>：仍是 <code>RepoDeepLink(openGitPanel = true)</code>，与 1.0.95 的「进入」同一条路，不多点一次。</li>
+        <li><b>动作的落点不变</b>：更新 / 推送 / 提交 / 撤销 / 上游 / 回退 / 删除仍走原来的 <code>doPull</code> / <code>doPush</code> / <code>LocalPage.*</code> / <code>MergeFlow</code> / <code>TaskStore</code>。</li>
+        <li><b>危险动作仍两步</b>：删除仍走二次确认（未推送清单 + 「先推送」出口）；「回退 Git 化」整枚下线（见 §八）。</li>
+        <li><b>分支规则不动</b>：main / master 受保护、当前分支不显示删除；只是入口从胶囊搬进弹窗。</li>
+        <li><b>空态仍只有一条路</b>：拉取仓库卡在空态更显眼（切空态可看）。</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h2>三、已拍板（2026-11-28）</h2>
+      <ul>
+        <li><b>① 头像</b>：按 owner 拉一次（网络 + 缓存）并<b>持久化</b>；刷新列表时校验是否仍然匹配，不匹配才更新。</li>
+        <li><b>② ⋯ 与整卡</b>：<b>同一目标</b> —— 都开操作弹窗，⋯ 只是可见的把手（点击区域按 48dp 补足）。</li>
+        <li><b>③ 主按钮</b>：保留「进入 Git 工作台」为唯一实心按钮；<b>它落到的 Git 工作台要按同一套浮层卡重做</b>（本轮先给方向，见第 5 屏）。</li>
+        <li><b>④ 知识窗</b>：<b>首次进入自动弹一次</b>，之后只从 ⓘ 打开；关闭即写标记，换设备才会再弹。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="note">
+    <h2>四、owner 头像：按需拉一次 + 落盘 + 刷新时校验</h2>
+    <p>四条回答里唯一要加新管线的一条。复用现有账号头像那一套（<code>core/AvatarCache</code>、<code>AvatarMemory</code>、<code>ui/theme/Avatar</code>），只把「自己的 login」扩成「任意 owner login」：</p>
+    <ul>
+      <li><b>键与文件</b>：owner login（与 <code>repos/{login}</code> 同一套隔离），落 <code>filesDir/avatars/{owner}.png</code>；原子写（<code>.tmp</code> → rename），渲染不会读到半张图。</li>
+      <li><b>首帧</b>：内存命中就<b>同一帧直出</b>（不闪）；未命中先画首字母方块，后台拉一次。</li>
+      <li><b>校验</b>：列表每次刷新，用 <code>avatar_url</code> + <b>ETag / Last-Modified</b> 发条件请求；<b>304 不重下</b>，200 才重写、bump <code>version</code> 让内存缓存失效。owner 的 <code>avatar_url</code> 与应用侧字段一起存（SharedPreferences / 账号 JSON），不额外请求 API。</li>
+      <li><b>手动</b>：操作弹窗里「刷新头像」强制重取一次；与「长按账号头像刷新」是同一条路。</li>
+      <li><b>离线 / 限流</b>：命中缓存就用；没有缓存且网络失败 → 首字母方块，静默、不阻塞列表。</li>
+      <li><b>淘汰</b>：沿用 <code>AvatarCache.MAX_FILES</code>（200）按最后修改时间淘汰最旧。</li>
+    </ul>
+    <p>原型可点：第 1 屏「模拟刷新（校验头像）」—— 一个命中 304、一个有变更（换色 + 落盘，刷新页面后仍生效）；弹窗里的「刷新头像」走单个仓库的强制校验。</p>
+  </div>
+
+  <div class="note">
+    <h2>五、推荐条：怎么长在别的内容里</h2>
+    <p>推荐不是再加一块内容，而是给已经存在的内容补一句「下一步」。统一下来只有四条规则：
+      <b>一屏只出一条</b>（按状态优先级挑）、<b>必须能解释为什么</b>、<b>不自动执行</b>、<b>彩色只给 ACCENT</b>。</p>
+    <table>
+      <thead><tr><th>长在哪</th><th>什么时候出现</th><th>骨架</th></tr></thead>
+      <tbody>
+        <tr><td>知识卡<br><span class="k">静态</span></td><td>永远（每张卡最多一条）</td><td>概念 → 「推荐做法」；需要步骤时补 3 枚 chip</td></tr>
+        <tr><td>操作弹窗<br><span class="k">状态相关</span></td><td>优先级：分叉 &gt; 未推送 &gt; 首次推送无上游 &gt; 工作区脏 &gt; 干净</td><td>一句结论 + 3 步 + 「看某张卡」</td></tr>
+        <tr><td>工作台<br><span class="k">下一步</span></td><td>领先 / 落后 / 脏 / 合并中</td><td>推荐动作 + 一键执行按钮</td></tr>
+        <tr><td>空态 / 失败<br><span class="k">兜底</span></td><td>刚拉完、clone 失败、分叉刚出现</td><td>下一个动作（设上游 / 重试 / 加深）</td></tr>
+      </tbody>
+    </table>
+    <p><b>只挑一条</b>：「未推送 + 工作区脏」时先推未推送（推完再提交更安全）；「停在分叉」时不推荐任何推送。
+      原型里已落：知识卡 03 的「团队开发推荐」（建分支 → 推送 → 合并进 main）、操作弹窗里的同一条（带「看分支这张卡」跳到 03）、
+      工作台的「推荐下一步」（推到 feat/cards 再开 PR）。</p>
+  </div>
+
+  <div class="note">
+    <h2>六、远端回退 / 远端分支合并，放哪</h2>
+    <p>这类操作<b>不进设置页的操作弹窗</b>：设置页只做统筹，弹窗里已经有 8 个动作，再加就回到「一屏堆动作」的老问题。
+      它们放工作台，并在合适的状态下由推荐条带出来：</p>
+    <ul>
+      <li><b>远端回退</b>（已推送的提交错了）：工作台提交图 → 长按某条提交 → <b>「反向提交（revert）」</b>，生成一条反向提交；<b>不改远端历史、不 force push</b>。团队协作下这是唯一安全解。原型里已在提交图脚注与知识卡 07 标出。</li>
+      <li><b>远端分支合并</b>：工作台分支卡第二行「合并远端分支…」，把 <code>origin/main</code> 合进当前分支，跑的还是 <code>MergeFlow</code>，冲突弹窗 / 冲突详情与现有两条入口共用。</li>
+      <li><b>命名别复用</b>：弹窗里的「撤销」是<b>本地撤回上一条提交</b>；远端那条叫「反向提交（revert）」，两个词不共用，否则用户分不清动的是本机还是远端。</li>
+      <li><b>入口原则</b>：每个新操作先回答「它在什么状态下会被推荐」；答不上来就不进第一屏。</li>
+      <li><b>不做</b>：<code>force push</code>、改远端历史、删除远端分支 —— 与现有「不替用户做危险决定」一致。</li>
+    </ul>
+  </div>
+
+  <div class="note">
+    <h2>七、选择仓库弹窗：从「4 行固定高」到可搜索的整高抽屉</h2>
+    <table>
+      <thead><tr><th>现状</th><th>改后</th><th>为什么</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>居中弹窗，列表固定 176dp（约 4 行）</td>
+          <td>底部整高抽屉（88%），列表自然滚动</td>
+          <td>这是一次「选择」，不是目的地；抽屉保留上下文，长列表不用在小窗口里翻</td>
+        </tr>
+        <tr>
+          <td>只能滚，没有搜索 / 筛选</td>
+          <td>搜索 owner / 仓库名 + 全部 / 我的 / 协作 / 他人</td>
+          <td>仓库一多就找不到；关系筛选替代「每行都挂非账号仓库」的噪音</td>
+        </tr>
+        <tr>
+          <td>平铺，已拉取的没有标记</td>
+          <td>分组：已在本地 / 我的 / 协作 / 他人；已拉取置顶 + 徽章</td>
+          <td>避免重复克隆；先看到「已经有的」，再看「可以拉的」</td>
+        </tr>
+        <tr>
+          <td>每行只有 owner/repo + 固定徽章</td>
+          <td>名称 + owner + 更新时间 + 必要徽章（已拉取 / 私有 / 协作 / 非账号）</td>
+          <td>徽章只在有信息量时出现；更新时间帮助判断「这份是不是新的」</td>
+        </tr>
+        <tr>
+          <td>按接口顺序</td>
+          <td>最近推送优先；标题旁显示「共 N 个 / N 个匹配」</td>
+          <td>常用仓库通常在前；数量让「有没有被截断」可见</td>
+        </tr>
+        <tr>
+          <td>加载 / 空 / 有内容三种高度</td>
+          <td>三态同高（骨架 / 空 / 无匹配 + 清除搜索）</td>
+          <td>弹窗不因数据而长高，输入时不跳</td>
+        </tr>
+        <tr>
+          <td>点即拉取</td>
+          <td>保持；已拉取的一行点击 = 进入该仓库</td>
+          <td>拉取有进度弹窗；已拉取再拉是重复劳动</td>
+        </tr>
+      </tbody>
+    </table>
+    <p><b>数据侧要补的</b>：<code>my_repos</code> 已写死 <code>per_page=100</code> 但没有翻页 —— 第 101 个仓库会静默消失。
+      要么按 <code>Link</code> 头翻页 + 「加载更多」，要么在页脚说明「最多 100 个」。另外 <code>RepoItem</code> 要补
+      <code>pushed_at</code> / <code>updated_at</code> 与 <code>private</code>（排序与徽章都要），「已拉取」直接用现有仓库目录名比对。</p>
+  </div>
+
+  <div class="note">
+    <h2>八、回退 Git 化：建议删掉（并入删除）</h2>
+    <p>翻了一遍代码（<code>GitifyRollbackScreen</code> + 三个宿主），这一页的三个选项里只有一个真的做事：</p>
+    <ul>
+      <li><b>「保留 .git 不变（推荐）」</b>：只回调 <code>onResolved("已保留 .git")</code>，宿主弹一句反馈就回列表 ——
+        全仓没有任何「gitify 偏好」存储，<b>它什么都不改</b>。</li>
+      <li><b>「移除 .git，保留文件」</b>：仓库在 <code>noBackupFilesDir/repos/{login}/</code>（内部存储，文件管理器看不到）。
+        删掉 <code>.git</code> 后目录还在、列表里还会出现、git 也用不了 —— 留下一个用户摸不到也修不好的孤儿。</li>
+      <li><b>「删除整个仓库」</b>：就是「删除本地副本」。</li>
+    </ul>
+    <p>所以这轮：<b>删掉这枚 tile 和这一页</b>，把「删除本地副本」变成唯一的危险出口 —— 保留未推送清单，
+      补一条「工作区未提交改动」，并给「先推送」快捷出口（比「保留文件」实际）。</p>
+    <p>如果以后确实需要「停止管理但保留文件」，正确做法是<b>导出 / 移出</b>：把目录挪到用户能访问的位置（如 Downloads）
+      再移除 <code>.git</code>，而不是原地删 <code>.git</code>。那是一条新功能，不该藏在「回退」的第三个选项里。</p>
+  </div>
+
+  <div class="note">
+    <h2>九、落地清单（确认后动代码）</h2>
+    <ul>
+      <li><code>app/src/main/java/com/branchbase/ui/profile/SubPageScreens.kt</code>：<code>LocalRepoScreen</code>（1191–1883）与 <code>LocalRepoRow</code>（1916–1973）重写；<code>LocalPage</code>（1125–1150）路由保持不变。</li>
+      <li>新增：<code>LocalRepoActionSheet</code>（操作弹窗）、<code>GitBasicsSheet</code>（曲线弹窗，<code>AnimatedVisibility</code> + 圆角动画）、<code>RepoAvatar</code>（复用 <code>Avatar</code> 的位图管线，只把形状从圆改成 10dp 方块）。</li>
+      <li>头像：新增 owner 头像缓存（login → 文件 + <code>avatar_url</code> + ETag + 校验时间）；列表刷新并发校验、失败静默；条件请求 304 不重下；弹窗「刷新头像」强制一次。</li>
+      <li>首次进入：新键 <code>local_repo_basics_seen</code>（SharedPreferences，一次安装一次）；进入本地仓库页时若未读则自动弹，「知道了 / 关闭」即写。</li>
+      <li>字符串：<code>action_open_workbench</code> / <code>label_git_basics</code> / 8 张知识卡标题与正文 / <code>label_repo_actions</code> / <code>action_refresh_avatar</code>，同步 <code>values-en</code> 与 <code>tools/i18n/strings.tsv</code>。</li>
+      <li>图标：只从 <code>TintRole</code> 取色（<code>TintChip</code> 的「一屏彩色牌 ≤3」）；弹窗里 accent / success / danger 各司其职，其余中性。</li>
+      <li>测试钉子：<code>LocalRepoShortcutTest</code> / <code>SettingsSpecTest</code>（本地仓库入口）、<code>BackConsumptionTest</code>（弹窗要消费返回键）、新增 <code>LocalRepoSheetTest</code>（⋯ 与整卡同目标、首次进入只弹一次）、<code>OwnerAvatarCacheTest</code>（304 不写、200 重写、离线兜底）。</li>
+      <li><b>推荐条</b>：<code>RecommendationTip</code>（icon + 一句话 + 可选 3 步 + 可选跳转），知识卡 / 操作弹窗 / 工作台 / 空态共用；
+        状态优先级收成一个纯函数（分叉 &gt; 未推送 &gt; 无上游 &gt; 脏 &gt; 干净），便于单测。</li>
+      <li><b>动作格令牌</b>：格子底色不要复用 <code>--fill</code> —— 深色下 <code>fill</code> 与卡面同为 <code>#161B22</code>，
+        会糊成一片。用独立令牌：浅 <code>#F7F7F9</code> / 深 <code>#21262D</code> + 1px 描边（深 <code>#30363D</code>）；
+        危险格只加红描边，不整块染红。</li>
+      <li><b>删除 / 移出</b>：移除 <code>GitifyRollbackScreen</code> 与三个宿主的 Rollback 路由
+        （<code>LocalPage.Rollback</code> / <code>FilePage.OutletRollback</code> / 代码页），删掉 <code>nav_revert_gitify</code> 等字符串；
+        删除确认页补「工作区改动」与「先推送」出口。若将来要「保留文件」，另做「导出到 Downloads」。</li>
+      <li><b>选择仓库</b>：新增 <code>RepoPickerSheet</code>（整高抽屉 + 搜索 + 关系筛选 + 分组）；
+        <code>RepoItem</code> 补 <code>pushed_at</code> / <code>private</code>，<code>parseRepos</code> 带上；已拉取用 <code>repos</code> 目录名比对；
+        <code>my_repos</code> 加翻页或明确 100 上限。</li>
+      <li><b>远端回退 / 远端分支合并</b>：落工作台（提交行长按「反向提交（revert）」；分支卡「合并远端分支…」复用 <code>MergeFlow</code>），
+        本轮不进设置页弹窗，也不新增 <code>LocalPage</code> 路由；「撤销」这个词只保留给本地撤回。</li>
+      <li><b>Git 工作台</b>：本轮只给草稿方向（第 5 屏），正式设计另开一轮；<code>GitBubblePanel</code> 与工作台现有实现不动。</li>
+    </ul>
+  </div>
+</section>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ───────── 图标（stroke，24 网格） ───────── */
+  var ICONS = {
+    back: '<path d="M15 5l-7 7 7 7"/>',
+    info: '<circle cx="12" cy="12" r="8.6"/><path d="M12 11.2v5.6"/><circle cx="12" cy="8.1" r=".95" fill="currentColor" stroke="none"/>',
+    plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+    chev: '<path d="M9 6l6 6-6 6"/>',
+    down: '<path d="M6 9l6 6 6-6"/>',
+    dots: '<circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
+    branch: '<path d="M6 3.6v11.2"/><circle cx="18" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M18 8.6a8.6 8.6 0 0 1-8.6 8.6"/>',
+    pull: '<path d="M12 4v11"/><path d="M7.6 10.6L12 15l4.4-4.4"/><path d="M4.6 20h14.8"/>',
+    push: '<path d="M12 20V9"/><path d="M7.6 13.4L12 9l4.4 4.4"/><path d="M4.6 4h14.8"/>',
+    commit: '<circle cx="12" cy="12" r="3.6"/><path d="M12 3v5.4M12 15.6V21"/>',
+    undo: '<path d="M4.2 4.2v5.4h5.4"/><path d="M4.6 9.6a8.2 8.2 0 1 1 1.6 8"/>',
+    link: '<path d="M10.3 13.7a4.2 4.2 0 0 0 6 0l2.4-2.4a4.2 4.2 0 0 0-6-6l-1.2 1.2"/><path d="M13.7 10.3a4.2 4.2 0 0 0-6 0l-2.4 2.4a4.2 4.2 0 0 0 6 6l1.2-1.2"/>',
+    rollback: '<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4.2V9h4.8"/><path d="M12 8.4V12l2.6 1.6"/>',
+    trash: '<path d="M4 7h16"/><path d="M9.6 7V5.3A1.3 1.3 0 0 1 10.9 4h2.2a1.3 1.3 0 0 1 1.3 1.3V7"/><path d="M6.6 7l.8 12.1a1.6 1.6 0 0 0 1.6 1.5h6a1.6 1.6 0 0 0 1.6-1.5L17.4 7"/><path d="M10.2 11v5.4M13.8 11v5.4"/>',
+    terminal: '<path d="M4.5 17l6-5.4-6-5.4"/><path d="M12.5 19.4h7.5"/>',
+    spark: '<path d="M12 3.4l1.9 4.9 4.9 1.9-4.9 1.9L12 17l-1.9-4.9L5.2 10.2l4.9-1.9z"/><path d="M18.6 15.6l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+    close: '<path d="M6.4 6.4l11.2 11.2M17.6 6.4L6.4 17.6"/>',
+    book: '<path d="M5.2 4.4h9.4a4.2 4.2 0 0 1 4.2 4.2v11H9.4a4.2 4.2 0 0 1-4.2-4.2z"/><path d="M5.2 15.4h13.6"/>',
+    merge: '<path d="M6 3.5v9a5 5 0 0 0 5 5h6.5"/><path d="M14.5 14.5L17.5 17.5 14.5 20.5"/>',
+    search: '<circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8L20.5 20.5"/>',
+    refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.2V9H15"/>'
+  };
+
+  function icon(name) {
+    return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + "</svg>";
+  }
+
+  /* ───────── 假数据 ───────── */
+  var REPOS = [
+    {
+      name: "DSHA",
+      full: "133563825as-ai/DSHA",
+      owner: "133563825as-ai",
+      branch: "main",
+      ahead: 2,
+      behind: 0,
+      branches: 3,
+      when: "23 分钟前",
+      avatar: "D",
+      cls: "av-blue"
+    },
+    {
+      name: "awesome-dsha-plugins",
+      full: "DSH-APP/awesome-dsha-plugins",
+      owner: "DSH-APP",
+      branch: "main",
+      ahead: 0,
+      behind: 0,
+      branches: 1,
+      when: "昨天",
+      avatar: "A",
+      cls: "av-purple"
+    }
+  ];
+
+  var ACTIONS = [
+    { label: "更新", sub: "拉取远端提交", role: "t-accent", icon: "pull", toast: "更新：仍走既有 pull 三态（成功 / 分叉 → 决策页 / 失败）" },
+    { label: "推送", sub: "上传本地提交", role: "t-accent", icon: "push", toast: "推送：无 upstream 先导去设置，被拒 → 分叉决策页" },
+    { label: "提交", sub: "工作区改动", role: "t-success", icon: "commit", toast: "提交：脏工作区才进暂存页（本页提交不按文件勾选）" },
+    { label: "撤销", sub: "撤回最近一次提交", role: "t-done", icon: "undo", toast: "撤销：进 UndoCommitScreen，不动远端历史" },
+  ];
+
+  var KNOW = [
+    {
+      t: "本地仓库是什么",
+      d: "拉取（clone）把远端仓库的提交历史、分支一起拷到本机；之后读历史、提交、切分支都在本机完成，只有更新和推送才联网。本页管的只是这份副本。",
+      tip: { t: "推荐做法", d: "平时就用默认的浅克隆；只有要看完整历史、做 blame 时才「加深」。" }
+    },
+    {
+      t: "提交（commit）",
+      d: "给当前工作区拍一张快照，得到一条 <code>sha</code>。提交只写在本机，没有上传 —— 所以「提交」之后还要「推送」。",
+      ex: "工作区 → 提交 → 本地历史 → 推送 → 远端",
+      tip: { t: "推荐做法", d: "小步提交：一次只做一件事，信息写清「做了什么、为什么」，出问题好精确撤销。" }
+    },
+    {
+      t: "分支（branch）",
+      d: "一条独立的提交线，<code>main</code> 只是当前所在的这一条。切分支不会丢掉未提交改动（脏工作区会先确认再切）；<code>main</code> / <code>master</code> 受保护，页内不提供删除。",
+      tip: {
+        t: "团队开发推荐",
+        d: "不要直接往 <code>main</code> 推 —— 建分支、推送、再合并进 <code>main</code>。<code>main</code> 只保留能发布的历史，回退和 review 都有地方落。",
+        steps: ["① 建分支", "② 提交并推送", "③ 合并进 main"]
+      }
+    },
+    {
+      t: "上游（upstream）",
+      d: "这条本地分支对应哪个远端分支。第一次推送前必须指定；指定之后「领先 N / 落后 N」才有参照。",
+      tip: { t: "推荐做法", d: "第一次推送前先把上游设好；之后别用强制推送去绕开「落后」。" }
+    },
+    {
+      t: "更新（pull）与「分叉」",
+      d: "把远端新提交拉下来。两边都改了同一处时不会自动合并，而是停在分叉页，由你选：保留本地 / 合并远端 / 放弃本地。",
+      tip: { t: "推荐做法", d: "改代码前先「更新」，分叉就少一半；真分叉了选「合并远端」，不要硬推。" }
+    },
+    {
+      t: "推送（push）与拒绝",
+      d: "把本地提交送上去。远端领先时会拒绝（不是坏了），先更新再推。推上去之后远端历史就有了，撤销也收不回来。",
+      tip: { t: "推荐做法", d: "推送前扫一眼提交图，别把调试提交带上去；被拒先更新再推。" }
+    },
+    {
+      t: "撤销 ≠ 删除副本",
+      d: "撤销只退掉最近一次提交，远端不动，适合「刚提交错内容」；要清掉这份副本用「删除本地副本」—— 删除前会列出未推送提交，可以先推。",
+      tip: { t: "安全做法", d: "删之前先推：副本在 App 内部存储里，删掉后文件管理器也找不回来。" }
+    },
+    {
+      t: "浅克隆与「加深」",
+      d: "拉取默认只带最近一条历史（省流量）。提交图、文件历史读不全时会退到远端接口；需要完整历史时用「加深」，它在本地补齐、不消耗接口限额。",
+      tip: { t: "推荐做法", d: "只在需要完整历史时加深；平时浅克隆更省流量，提交图也会自动退到远端接口。" }
+    }
+  ];
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+
+  function statusText(r) {
+    if (r.ahead > 0 && r.behind > 0) return "<b>领先 " + r.ahead + " / 落后 " + r.behind + "</b>";
+    if (r.ahead > 0) return "<b>未推送 " + r.ahead + "</b>";
+    if (r.behind > 0) return '<b class="ok">落后 ' + r.behind + "</b>";
+    return '<b class="ok">与远端一致</b>';
+  }
+
+  /* ───────── 选择要拉取的仓库（改后：整高抽屉 + 搜索 + 筛选） ───────── */
+  var PICKER_REPOS = [
+    { owner: "133563825as-ai", name: "DSHA", rel: "own", local: true, when: "23 分钟前", priv: false, cls: "av-blue" },
+    { owner: "133563825as-ai", name: "DSHA-god", rel: "own", when: "2 天前", priv: true, cls: "av-blue" },
+    { owner: "133563825as-ai", name: "DSHA-prerelase", rel: "own", when: "5 天前", priv: false, cls: "av-blue" },
+    { owner: "SunsetRNE", name: "dsh-android-toolchain", rel: "collab", when: "3 天前", priv: false, cls: "av-green" },
+    { owner: "DSH-APP", name: "awesome-dsha-plugins", rel: "foreign", when: "昨天", priv: false, cls: "av-purple" },
+    { owner: "DSH-APP", name: "dsha-web", rel: "foreign", when: "上周", priv: false, cls: "av-purple" },
+    { owner: "SunsetRNE", name: "dsh-docs", rel: "foreign", when: "上周", priv: false, cls: "av-green" },
+    { owner: "18980663483", name: "DSHA-prerelase", rel: "foreign", when: "2 周前", priv: false, cls: "av-blue" },
+    { owner: "SunsetRNE", name: "dsh-plugins", rel: "foreign", when: "3 周前", priv: true, cls: "av-green" },
+    { owner: "133563825as-ai", name: "dotfiles", rel: "own", when: "1 个月前", priv: true, cls: "av-blue" }
+  ];
+
+  function pickerState(device) {
+    if (!device._pk) device._pk = { filter: "all", q: "" };
+    return device._pk;
+  }
+
+  function pkBadges(p, inLocalGroup) {
+    var out = "";
+    if (p.local && !inLocalGroup) out += '<span class="tag local">已拉取</span>';
+    if (p.priv) out += '<span class="tag priv">私有</span>';
+    if (p.rel === "collab") out += '<span class="tag collab">协作</span>';
+    if (p.rel === "foreign" && !p.local) out += '<span class="tag">非账号</span>';
+    return out;
+  }
+
+  function pkRowHTML(p) {
+    return '<button class="pk-row" type="button" data-act="pk-pick" data-full="' +
+      esc(p.owner + "/" + p.name) + '" data-local="' + (p.local ? "1" : "0") + '">' +
+      '<span class="avatar ' + p.cls + '" aria-hidden="true"><span>' + esc(p.name.charAt(0).toUpperCase()) + "</span></span>" +
+      '<span class="pk-main">' +
+        '<span class="pk-name">' + esc(p.name) + "</span>" +
+        '<span class="pk-meta">' + esc(p.owner) + " · 更新于 " + esc(p.when) + "</span>" +
+      "</span>" +
+      '<span class="pk-tags">' + pkBadges(p, false) + "</span>" +
+      '<span class="pk-chev">' + icon(p.local ? "chev" : "pull") + "</span>" +
+    "</button>";
+  }
+
+  function renderPicker(device) {
+    if (!device) return;
+    var st = pickerState(device);
+    var q = st.q.trim().toLowerCase();
+    var all = PICKER_REPOS.filter(function (p) {
+      if (st.filter !== "all" && p.rel !== st.filter) return false;
+      if (!q) return true;
+      return (p.owner + "/" + p.name).toLowerCase().indexOf(q) >= 0;
+    });
+
+    var groups = [];
+    if (st.filter === "all") {
+      var locals = all.filter(function (p) { return p.local; });
+      if (locals.length) groups.push({ label: "已在本地", items: locals });
+      groups.push({ label: "我的仓库", items: all.filter(function (p) { return !p.local && p.rel === "own"; }) });
+      groups.push({ label: "协作仓库", items: all.filter(function (p) { return p.rel === "collab"; }) });
+      groups.push({ label: "他人仓库", items: all.filter(function (p) { return p.rel === "foreign"; }) });
+    } else {
+      groups.push({
+        label: st.filter === "own" ? "我的仓库" : st.filter === "collab" ? "协作仓库" : "他人仓库",
+        items: all
+      });
+    }
+
+    var html = "";
+    groups.forEach(function (g) {
+      if (!g.items.length) return;
+      html += '<div class="pk-sec">' + esc(g.label) + "<span>" + g.items.length + "</span></div>";
+      html += g.items.map(function (p) { return pkRowHTML(p); }).join("");
+    });
+    if (!html) {
+      html = '<div class="pk-empty">没有匹配「' + esc(st.q) + "」<button type=\"button\" data-act=\"pk-clear\">清除搜索</button></div>";
+    }
+
+    var list = device.querySelector(".pk-list");
+    if (list) list.innerHTML = html;
+
+    var count = device.querySelector("[data-pk-count]");
+    if (count) {
+      count.textContent = (q || st.filter !== "all")
+        ? all.length + " 个匹配"
+        : "共 " + PICKER_REPOS.length + " 个 · 按最近推送排序";
+    }
+
+    device.querySelectorAll("[data-pk-chips] .pk-chip").forEach(function (chip) {
+      chip.setAttribute("aria-selected", chip.dataset.filter === st.filter ? "true" : "false");
+    });
+  }
+
+  function pickerHTML() {
+    return '' +
+      '<div class="scrim pk-scrim" data-close="picker"></div>' +
+      '<div class="pk-wrap">' +
+        '<div class="picker" role="dialog" aria-modal="true" aria-label="选择要拉取的仓库">' +
+          '<div class="pk-head">' +
+            '<span class="chip t-accent">' + icon("plus") + "</span>" +
+            '<div class="pk-title">' +
+              "<h4>选择要拉取的仓库</h4>" +
+              '<div class="pk-sub" data-pk-count>共 10 个 · 按最近推送排序</div>' +
+            "</div>" +
+            '<button class="iconbtn sm" type="button" data-act="pk-refresh" aria-label="刷新列表">' + icon("refresh") + "</button>" +
+            '<button class="know-close" type="button" data-act="pk-close" aria-label="关闭">' + icon("close") + "</button>" +
+          "</div>" +
+          '<label class="pk-search">' + icon("search") +
+            '<input type="search" placeholder="搜索 owner 或仓库名" data-pk-search autocomplete="off" spellcheck="false">' +
+          "</label>" +
+          '<div class="pk-chips" data-pk-chips role="tablist" aria-label="筛选">' +
+            '<button class="pk-chip" type="button" role="tab" data-act="pk-filter" data-filter="all" aria-selected="true">全部</button>' +
+            '<button class="pk-chip" type="button" role="tab" data-act="pk-filter" data-filter="own" aria-selected="false">我的</button>' +
+            '<button class="pk-chip" type="button" role="tab" data-act="pk-filter" data-filter="collab" aria-selected="false">协作</button>' +
+            '<button class="pk-chip" type="button" role="tab" data-act="pk-filter" data-filter="foreign" aria-selected="false">他人</button>' +
+          "</div>" +
+          '<div class="pk-list"></div>' +
+          '<div class="pk-foot">' + icon("info") +
+            "<span>列表来自你的 GitHub 仓库（含协作与组织）；已在本地置顶标出，不会重复拉取。</span></div>" +
+        "</div>" +
+      "</div>";
+  }
+
+  function tipHTML(tip) {
+    return '<div class="tip">' + icon("spark") +
+      '<div class="tm"><b>' + esc(tip.t) + "</b>" + tip.d +
+      (tip.steps ? '<span class="steps">' + tip.steps.map(function (x) {
+        return '<span class="step">' + esc(x) + "</span>";
+      }).join("") + "</span>" : "") +
+      "</div></div>";
+  }
+
+  /** 曲线知识弹窗：设置页与工作台共用（点 ⓘ、按推荐、看卡片都走它）。 */
+  function basicsSheetHTML() {
+    var topics = ["本地仓库", "提交", "分支", "上游", "更新与推送", "撤销 / 删除"];
+    var topicHTML = topics.map(function (t) { return '<span class="topic">' + esc(t) + "</span>"; }).join("");
+    var cards = KNOW.map(function (k, i) {
+      return '' +
+        '<div class="kcard' + (i === 0 ? " open" : "") + '">' +
+          '<button class="kcard-head" type="button" data-act="kcard">' +
+            '<span class="num">' + String(i + 1).padStart(2, "0") + "</span>" +
+            "<b>" + esc(k.t) + "</b>" +
+            '<span class="cv">' + icon("down") + "</span>" +
+          "</button>" +
+          '<div class="kcard-body"><p>' + k.d + "</p>" +
+          (k.ex ? '<span class="ex">' + esc(k.ex) + "</span>" : "") +
+          (k.tip ? tipHTML(k.tip) : "") +
+          "</div>" +
+        "</div>";
+    }).join("");
+
+    return '' +
+      '<div class="scrim know-scrim" data-close="know"></div>' +
+      '<div class="know" role="dialog" aria-modal="true" aria-label="Git 基础">' +
+        '<div class="know-head">' +
+          '<span class="chip lg t-accent">' + icon("spark") + "</span>" +
+          '<div class="kh-main">' +
+            '<div class="know-eyebrow">GIT 入门 · 8 张卡</div>' +
+            "<h3>这一页只做统筹</h3>" +
+            "<p>真正的版本管理在仓库内的 Git 面板 —— 点仓库卡进入。这里只回答：拉了哪些、各在什么状态，以及这些词是什么意思。</p>" +
+          "</div>" +
+          '<button class="know-close" type="button" data-act="close-know" aria-label="关闭">' + icon("close") + "</button>" +
+        "</div>" +
+        '<div class="know-body">' +
+          '<div class="topics">' + topicHTML + "</div>" +
+          cards +
+        "</div>" +
+        '<div class="know-foot">' +
+          '<button class="primary" type="button" data-act="close-know">知道了</button>' +
+          '<button class="ghost" type="button" data-act="pk-open">去拉一个仓库</button>' +
+        "</div>" +
+      "</div>";
+  }
+
+  /* ───────── 一块屏 ───────── */
+  function deviceHTML() {
+    var list = REPOS.map(function (r) {
+      return '' +
+        '<div class="card repo-card tap" role="button" tabindex="0" data-act="sheet" aria-label="' + esc(r.name) + ' 的全部操作">' +
+          '<span class="avatar ' + r.cls + '" aria-hidden="true"><span>' + esc(r.avatar) + "</span></span>" +
+          '<span class="rc-main">' +
+            '<span class="rc-top">' +
+              '<span class="rc-name">' + esc(r.name) + "</span>" +
+              '<span class="branch-pill mono">' + icon("branch") + esc(r.branch) + "</span>" +
+            "</span>" +
+            '<span class="rc-sub">' + esc(r.owner) + " · " + statusText(r) + " · " + esc(r.when) + "</span>" +
+          "</span>" +
+          '<button class="rc-more" type="button" data-act="sheet" aria-label="更多操作">' + icon("dots") + "</button>" +
+        "</div>";
+    }).join("");
+
+    var tiles = ACTIONS.map(function (a) {
+      return '' +
+        '<button class="tile" type="button" data-act="toast" data-msg="' + esc(a.toast) + '">' +
+          '<span class="chip ' + a.role + '">' + icon(a.icon) + "</span>" +
+          '<span class="tile-text"><b>' + esc(a.label) + "</b><i>" + esc(a.sub) + "</i></span>" +
+        "</button>";
+    }).join("") +
+      '<button class="tile danger wide" type="button" data-act="del-open">' +
+        '<span class="chip t-danger">' + icon("trash") + "</span>" +
+        '<span class="tile-text"><b>删除本地副本</b><i>未推送 2 个 · 删除前可以先推送</i></span>' +
+      "</button>";
+
+    var picker = [
+      ["133563825as-ai/DSHA-god", "非账号仓库"],
+      ["133563825as-ai/DSHA-prerelase", "非账号仓库"],
+      ["18980663483/DSHA-prerelase", "非账号仓库"],
+      ["DSH-APP/awesome-dsha-plugins", "非账号仓库"]
+    ].map(function (p) {
+      return '<button class="dlg-row" type="button" data-act="picker-row" data-msg="选择仓库：' + esc(p[0]) + '（原型）">' +
+        '<span class="nm">' + esc(p[0]) + "</span>" +
+        '<span class="rbadge">' + esc(p[1]) + "</span>" +
+      "</button>";
+    }).join("");
+
+    return '' +
+      '<div class="statusbar">' +
+        "<span>08:19</span>" +
+        '<span class="sb-right">' +
+          '<svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20h3v-7H2zM7.5 20h3V9h-3zM13 20h3V4h-3zM18.5 20h3v-5h-3z"/></svg>' +
+          '<svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l8.5 17h-17z"/></svg>' +
+          '<span class="sb-battery"><i></i></span>' +
+        "</span>" +
+      "</div>" +
+
+      '<div class="appbar">' +
+        '<button class="iconbtn" type="button" aria-label="返回">' + icon("back") + "</button>" +
+        '<div class="titles"><h3>本地仓库</h3></div>' +
+        '<span class="count">1 个</span>' +
+        '<button class="iconbtn sm" type="button" data-act="know" aria-label="Git 基础解释">' + icon("info") + "</button>" +
+      "</div>" +
+
+      '<div class="screen">' +
+        '<button class="card clone-card tap" type="button" data-act="pk-open">' +
+          '<span class="chip lg t-accent">' + icon("plus") + "</span>" +
+          '<span class="clone-text"><b>拉取仓库</b><span>从你的 GitHub 仓库克隆到本机</span></span>' +
+          '<span class="clone-go">' + icon("chev") + "</span>" +
+        "</button>" +
+
+        '<div class="empty-state">' +
+          '<span class="chip lg t-neutral">' + icon("book") + "</span>" +
+          "<h5>还没有本地副本</h5>" +
+          "<p>点上面的「拉取仓库」，<br>把 GitHub 上的仓库克隆一份到这台设备。</p>" +
+        "</div>" +
+
+        '<div class="repo-list">' +
+          '<div class="sec"><h4>本地副本</h4><span>按账号隔离</span></div>' +
+          '<div class="stack">' + list + "</div>" +
+        "</div>" +
+
+        '<p class="foot-note">点仓库卡看<b>全部操作</b> · 右上角 ⓘ 看 <b>Git 怎么用</b></p>' +
+      "</div>" +
+
+      // ── 操作弹窗 ──
+      '<div class="scrim sheet-scrim" data-close="sheet"></div>' +
+      '<div class="sheet-wrap">' +
+        '<div class="sheet" role="dialog" aria-modal="true" aria-label="仓库操作">' +
+          '<div class="grab" aria-hidden="true"></div>' +
+          '<div class="sheet-head">' +
+            '<span class="avatar av-blue" aria-hidden="true"><span>D</span></span>' +
+            '<div class="sh-main">' +
+              "<h4>DSHA</h4>" +
+              '<div class="sh-sub">133563825as-ai/DSHA</div>' +
+            "</div>" +
+            '<span class="branch-pill mono">' + icon("branch") + "main</span>" +
+          "</div>" +
+          '<div class="tags">' +
+            '<span class="tag warn">未推送 2</span>' +
+            '<span class="tag">3 个分支</span>' +
+            '<span class="tag success">工作区干净</span>' +
+          "</div>" +
+          '<div class="cache-line">' +
+            '<span class="dot" aria-hidden="true"></span>' +
+            "<span>头像已缓存 · 23 分钟前校验</span>" +
+            '<button class="cache-refresh" type="button" data-act="reavatar">刷新头像</button>' +
+          "</div>" +
+          '<div class="tip">' + icon("spark") +
+            '<div class="tm"><b>团队开发推荐</b>' +
+            "建分支 → 提交 → 推送 → 合并进 <code>main</code>；直接推 <code>main</code> 会少一次整体回退的机会。" +
+            '<span class="steps"><span class="step">① 建分支</span><span class="step">② 推送</span><span class="step">③ 合并进 main</span></span>' +
+            '<button class="tip-link" type="button" data-act="tip-learn" data-card="2">看「分支」这张卡 →</button>' +
+            "</div></div>" +
+          '<button class="primary" type="button" data-act="toast" data-msg="进入：打开仓库代码页并把 Git 面板展开到工作台（RepoDeepLink.openGitPanel）">' +
+            icon("terminal") + "进入 Git 工作台" +
+          "</button>" +
+          '<div class="grid">' + tiles + "</div>" +
+          '<button class="branch-row" type="button" data-act="toast" data-msg="分支列表：本地分支管理（原分支胶囊的功能，现在收在这里）">' +
+            '<span class="chip t-neutral">' + icon("branch") + "</span>" +
+            '<span class="br-main"><b>本地分支</b><i>main · 还有 2 条：feat/cards、fix/clone</i></span>' +
+            '<span class="go">管理' + icon("chev") + "</span>" +
+          "</button>" +
+          '<button class="branch-row" type="button" data-act="toast" data-msg="上游：当前分支 origin/main（已设置）；push 时缺上游会自动导到这里">' +
+            '<span class="chip t-neutral">' + icon("link") + "</span>" +
+            '<span class="br-main"><b>上游</b><i>main → origin/main · 已设置</i></span>' +
+            '<span class="go">修改' + icon("chev") + "</span>" +
+          "</button>" +
+          '<p class="sheet-note">删除仍走二次确认：会列出未推送提交，并给「先推送」的出口；弹窗只做入口。</p>' +
+        "</div>" +
+      "</div>" +
+
+      basicsSheetHTML() +
+
+      '<div class="scrim del-scrim" data-close="delete"></div>' +
+      '<div class="del-wrap">' +
+        '<div class="del-card" role="dialog" aria-modal="true" aria-label="删除本地副本">' +
+          "<h4>删除本地副本</h4>" +
+          '<p class="del-sub">DSHA · 未推送 2 个提交 · 工作区 2 个改动</p>' +
+          '<div class="del-warn">' + icon("info") +
+            "<span>删除后无法恢复：副本在 App 内部存储里，文件管理器也看不到；未提交的改动会一起丢掉。</span>" +
+          "</div>" +
+          '<button class="del-push" type="button" data-act="del-push">先推送这 2 条提交，再回来删</button>' +
+          '<button class="del-danger" type="button" data-act="del-confirm">仍要删除整个本地副本</button>' +
+          '<button class="del-cancel" type="button" data-act="del-cancel">取消</button>' +
+        "</div>" +
+      "</div>" +
+
+      pickerHTML() +
+
+      // ── 选择要拉取的仓库（现状，保留作对比） ──
+      '<div class="scrim dlg-scrim" data-close="dialog"></div>' +
+      '<div class="dlg-wrap">' +
+        '<div class="dlg" role="dialog" aria-modal="true" aria-label="选择要拉取的仓库">' +
+          "<h4>选择要拉取的仓库</h4>" +
+          '<div class="dlg-list">' + picker + "</div>" +
+        "</div>" +
+      "</div>" +
+
+      '<div class="toast" role="status"></div>' +
+
+      // ── 决策标注（可关） ──
+      '<div class="pins" aria-hidden="true">' +
+        '<span class="pin" style="top:60px;right:10px" title="决策 ②：说明搬去右上角 ⓘ">2</span>' +
+        '<span class="pin" style="top:112px;right:8px" title="决策 ①：拉取仓库改浮层卡">1</span>' +
+        '<span class="pin" style="top:202px;left:14px" title="决策 ③：浮层卡 + 方块头像">3</span>' +
+        '<span class="pin" style="top:202px;right:6px" title="决策 ④：动作全收进弹窗">4</span>' +
+      "</div>" +
+      '<div class="home-indicator" aria-hidden="true"></div>';
+  }
+
+  /* ───────── Git 工作台草稿（回答 ③ 的延伸） ───────── */
+  function workbenchHTML() {
+    var dag = [
+      ["a1b2c3d", "feat(ui): 本地仓库改浮层卡", "未推送"],
+      ["9f8e7d6", "fix(avatar): owner 头像按 login 落盘", ""],
+      ["3c2b1a0", "chore: 文案与注释", ""]
+    ].map(function (c) {
+      return '<div class="dag-row">' +
+        '<span class="dag-dot" aria-hidden="true"></span>' +
+        '<span class="dag-sha">' + c[0] + "</span>" +
+        '<span class="dag-sub">' + esc(c[1]) + "</span>" +
+        (c[2] ? '<span class="tag warn">' + c[2] + "</span>" : "") +
+      "</div>";
+    }).join("");
+
+    return '' +
+      '<div class="statusbar">' +
+        "<span>08:19</span>" +
+        '<span class="sb-right">' +
+          '<svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20h3v-7H2zM7.5 20h3V9h-3zM13 20h3V4h-3zM18.5 20h3v-5h-3z"/></svg>' +
+          '<svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l8.5 17h-17z"/></svg>' +
+          '<span class="sb-battery"><i></i></span>' +
+        "</span>" +
+      "</div>" +
+
+      '<div class="appbar">' +
+        '<button class="iconbtn" type="button" aria-label="返回">' + icon("back") + "</button>" +
+        '<div class="titles"><h3>DSHA</h3><div class="sub">133563825as-ai/DSHA · Git 工作台</div></div>' +
+        '<span class="branch-pill mono">' + icon("branch") + "main</span>" +
+      "</div>" +
+
+      '<div class="screen">' +
+        '<div class="sec" style="padding-top:2px"><h4>同步</h4><span>23 分钟前</span></div>' +
+        '<div class="card wb-sync">' +
+          '<div class="wb-tags">' +
+            '<span class="tag success">领先 2</span>' +
+            '<span class="tag">落后 0</span>' +
+            '<span class="tag warn">工作区 2 个改动</span>' +
+          "</div>" +
+          '<div class="wb-btns">' +
+            '<button class="wb-btn" type="button" data-act="toast" data-msg="更新：仍走 pull 三态（成功 / 分叉 / 失败）">' +
+              '<span class="chip t-accent">' + icon("pull") + "</span>更新" +
+            "</button>" +
+            '<button class="wb-btn" type="button" data-act="toast" data-msg="推送：2 条未推送提交">' +
+              '<span class="chip t-accent">' + icon("push") + "</span>推送 2 条" +
+            "</button>" +
+          "</div>" +
+        "</div>" +
+
+        '<div class="sec"><h4>推荐下一步</h4><span>按当前状态挑一条</span></div>' +
+        '<div class="card tip-card">' +
+          '<div class="tip">' + icon("spark") +
+            '<div class="tm"><b>把这 2 条提交推到特性分支</b>' +
+            "直接推 <code>main</code>，团队就少了一次整体回退的机会；先推到 <code>feat/cards</code>，再开 PR 合并。" +
+            '<span class="steps"><span class="step">① 推送 feat/cards</span><span class="step">② 开 PR</span><span class="step">③ 合并进 main</span></span>' +
+            "</div>" +
+          "</div>" +
+          '<button class="wb-submit" type="button" data-act="toast" data-msg="按推荐做：推送 2 条到 feat/cards（原型）">按推荐做 · 推送到 feat/cards</button>' +
+        "</div>" +
+
+        '<div class="sec"><h4>提交图</h4><span>本地读取 · 离线可用</span></div>' +
+        '<div class="card dag">' + dag +
+          '<div class="dag-hint">' +
+            "点一行看 diff；长按一行 = 反向提交（远端回退）" +
+            '<button class="tip-link" type="button" data-act="tip-learn" data-card="6">看「撤销 ≠ 删除」卡 →</button>' +
+          "</div>" +
+        "</div>" +
+
+        '<div class="sec"><h4>工作区</h4><span>2 个改动</span></div>' +
+        '<div class="card">' +
+          '<div class="ws-row"><span class="ws-state">M</span><span class="ws-name">ui/profile/SubPageScreens.kt</span><span class="ws-diff">+42 −18</span></div>' +
+          '<div class="ws-row"><span class="ws-state">M</span><span class="ws-name">ui/repository/LocalRepoGitState.kt</span><span class="ws-diff">+6 −2</span></div>' +
+          '<button class="wb-submit" type="button" data-act="toast" data-msg="提交：2 个改动 → 暂存提交页">提交这 2 个改动</button>' +
+        "</div>" +
+
+        '<div class="sec"><h4>分支</h4><span>3 个本地分支</span></div>' +
+        '<div class="card">' +
+          '<button class="branch-row" type="button" data-act="toast" data-msg="分支：本地分支管理（切换 / 新建 / 删除）">' +
+            '<span class="chip t-neutral">' + icon("branch") + "</span>" +
+            '<span class="br-main"><b>main · 当前</b><i>还有 2 条：feat/cards、fix/clone</i></span>' +
+            '<span class="go">管理' + icon("chev") + "</span>" +
+          "</button>" +
+          '<button class="branch-row" type="button" data-act="toast" data-msg="远端分支合并：把 origin/main 合进当前分支（跑 MergeFlow，冲突走同一个弹窗）">' +
+            '<span class="chip t-neutral">' + icon("merge") + "</span>" +
+            '<span class="br-main"><b>合并远端分支…</b><i>把 origin/main 合进当前分支 · 冲突走 MergeFlow</i></span>' +
+            '<span class="go">' + icon("chev") + "</span>" +
+          "</button>" +
+        "</div>" +
+      "</div>" +
+
+      basicsSheetHTML() +
+
+      '<div class="toast" role="status"></div>' +
+      '<div class="home-indicator" aria-hidden="true"></div>';
+  }
+
+  /* ───────── 渲染 ───────── */
+  var FRAMES = [
+    { id: "f1", theme: "light" },
+    { id: "f2", theme: "dark" },
+    { id: "f3", theme: "light", open: "sheet" },
+    { id: "f4", theme: "dark", open: "know" },
+    { id: "f5", theme: "light", kind: "wb" },
+    { id: "f6", theme: "light", open: "picker" }
+  ];
+
+  FRAMES.forEach(function (cfg) {
+    var frame = document.getElementById(cfg.id);
+    var device = document.createElement("div");
+    device.className = "device";
+    device.dataset.theme = cfg.theme;
+    device.innerHTML = cfg.kind === "wb" ? workbenchHTML() : deviceHTML();
+    frame.appendChild(device);
+    if (cfg.open) device.dataset.autoOpen = cfg.open;
+  });
+
+  function toast(device, msg) {
+    if (!device) return;
+    var t = device.querySelector(".toast");
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function () { t.classList.remove("show"); }, 2100);
+  }
+
+  function open(device, kind) {
+    if (!device) return;
+    if (kind === "sheet") device.classList.add("sheet-open");
+    if (kind === "know") device.classList.add("know-open");
+    if (kind === "dialog") device.classList.add("dialog-open");
+    if (kind === "picker") {
+      renderPicker(device);
+      device.classList.add("picker-open");
+    }
+    if (kind === "delete") device.classList.add("delete-open");
+  }
+  function close(device, kind) {
+    if (!device) return;
+    if (kind === "sheet") device.classList.remove("sheet-open");
+    if (kind === "know") device.classList.remove("know-open");
+    if (kind === "dialog") device.classList.remove("dialog-open");
+    if (kind === "picker") device.classList.remove("picker-open");
+    if (kind === "delete") device.classList.remove("delete-open");
+  }
+  function closeAll(device) {
+    ["sheet", "know", "dialog", "picker", "delete"].forEach(function (k) { close(device, k); });
+  }
+
+  document.querySelectorAll(".device").forEach(function (device) {
+    device.addEventListener("click", function (e) {
+      var closeBtn = e.target.closest("[data-close]");
+      if (closeBtn) {
+        close(device, closeBtn.dataset.close);
+        return;
+      }
+
+      var act = e.target.closest("[data-act]");
+      if (!act) return;
+
+      var kind = act.dataset.act;
+      if (kind === "sheet") {
+        e.stopPropagation();
+        open(device, "sheet");
+      } else if (kind === "know") {
+        open(device, "know");
+      } else if (kind === "picker") {
+        closeAll(device);
+        open(device, "dialog");
+      } else if (kind === "close-know") {
+        close(device, "know");
+      } else if (kind === "picker-row") {
+        close(device, "dialog");
+        toast(device, act.dataset.msg || "原型动作");
+      } else if (kind === "toast") {
+        toast(device, act.dataset.msg || "原型动作");
+      } else if (kind === "kcard") {
+        act.closest(".kcard").classList.toggle("open");
+      } else if (kind === "reavatar") {
+        simulateAvatarCheck(device, true);
+      } else if (kind === "del-open") {
+        close(device, "sheet");
+        open(device, "delete");
+      } else if (kind === "del-push") {
+        close(device, "delete");
+        toast(device, "先推送：进 push 流程，推完回列表再删");
+      } else if (kind === "del-confirm") {
+        close(device, "delete");
+        toast(device, "已删除整个本地副本（原型）");
+      } else if (kind === "del-cancel") {
+        close(device, "delete");
+      } else if (kind === "pk-open") {
+        closeAll(device);
+        open(device, "picker");
+      } else if (kind === "pk-close") {
+        close(device, "picker");
+      } else if (kind === "pk-filter") {
+        pickerState(device).filter = act.dataset.filter;
+        renderPicker(device);
+      } else if (kind === "pk-clear") {
+        var search = device.querySelector("[data-pk-search]");
+        if (search) search.value = "";
+        pickerState(device).q = "";
+        renderPicker(device);
+      } else if (kind === "pk-pick") {
+        if (act.dataset.local === "1") {
+          toast(device, "已在本地：" + act.dataset.full + " · 点卡片进操作");
+        } else {
+          toast(device, "开始拉取 " + act.dataset.full + "（进度弹窗）");
+        }
+      } else if (kind === "pk-refresh") {
+        toast(device, "刷新列表：重新读取 /user/repos（per_page=100）");
+      } else if (kind === "tip-learn") {
+        close(device, "sheet");
+        open(device, "know");
+        setTimeout(function () {
+          var body = device.querySelector(".know-body");
+          var idx = act.dataset.card ? parseInt(act.dataset.card, 10) : 2;
+          var kc = device.querySelectorAll(".know-body .kcard")[idx];
+          if (!body || !kc) return;
+          kc.classList.add("open");
+          var top = kc.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
+          body.scrollTo({ top: Math.max(0, top - 12), behavior: "smooth" });
+        }, 560);
+      }
+    });
+
+    device.addEventListener("input", function (e) {
+      if (!e.target.matches || !e.target.matches("[data-pk-search]")) return;
+      pickerState(device).q = e.target.value;
+      renderPicker(device);
+    });
+
+    device.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") closeAll(device);
+      if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("repo-card")) {
+        e.preventDefault();
+        open(device, "sheet");
+      }
+    });
+  });
+
+  /* 第 3 / 4 屏首帧就打开（给静态预览看；延迟到布局完成再切，动画才看得到） */
+  window.addEventListener("load", function () {
+    document.querySelectorAll(".device[data-auto-open]").forEach(function (device) {
+      var kind = device.dataset.autoOpen;
+      setTimeout(function () { open(device, kind); }, 420);
+    });
+
+    // 首次进入自动弹一次（只弹一次；ⓘ 仍随时可开）
+    if (!readStore(FIRST_RUN_KEY)) {
+      setTimeout(function () {
+        var d = document.querySelector("#f1 .device");
+        if (!d) return;
+        open(d, "know");
+        writeStore(FIRST_RUN_KEY, "1");
+      }, 980);
+    }
+
+    // 已落盘的新头像：刷新后直接命中（模拟持久化）
+    document.querySelectorAll(".device").forEach(applyAvatarState);
+  });
+
+  document.querySelectorAll("[data-reopen]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var device = document.querySelector("#" + btn.dataset.reopen + " .device");
+      if (!device) return;
+      closeAll(device);
+      void device.offsetWidth;
+      setTimeout(function () {
+        open(device, btn.dataset.reopen === "f4" ? "know" : "sheet");
+      }, 220);
+    });
+  });
+
+  var replayBtn = document.getElementById("replay");
+  if (replayBtn) {
+    replayBtn.addEventListener("click", function () {
+      var device = document.querySelector("#f4 .device");
+      if (!device) return;
+      close(device, "know");
+      void device.offsetWidth;
+      setTimeout(function () { open(device, "know"); }, 160);
+    });
+  }
+
+  document.querySelectorAll("[data-empty]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var device = document.querySelector("#" + btn.dataset.empty + " .device");
+      if (!device) return;
+      device.classList.toggle("empty");
+      var empty = device.classList.contains("empty");
+      var count = device.querySelector(".appbar .count");
+      if (count) count.textContent = empty ? "0 个" : "1 个";
+      btn.textContent = empty
+        ? "空态：只有「拉取仓库」这一条路（点回有仓库）"
+        : "切换空态 / 有仓库";
+    });
+  });
+
+  var annotBtn = document.getElementById("annot-toggle");
+  if (annotBtn) {
+    annotBtn.addEventListener("click", function () {
+      var on = document.body.classList.toggle("annot");
+      annotBtn.setAttribute("aria-pressed", on ? "true" : "false");
+      annotBtn.lastChild.nodeValue = on ? " 隐藏决策标注" : " 显示决策标注";
+    });
+  }
+
+  /* ───────── 头像缓存（回答 ①：按 owner 拉一次 + 落盘 + 列表刷新时校验） ───────── */
+  var AVATAR_KEY = "bb.localRepo.ownerAvatar";   // 原型：模拟「新头像已落盘」
+  var FIRST_RUN_KEY = "bb.localRepo.basicsSeen"; // 原型：模拟「首次进入已弹过」
+
+  function readStore(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function writeStore(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) { /* file:// 下也可能被禁，原型不阻塞 */ }
+  }
+  function dropStore(key) {
+    try { localStorage.removeItem(key); } catch (e) { /* 同上 */ }
+  }
+
+  /** 已落盘的新头像：刷新页面后仍然生效（模拟缓存持久化）。 */
+  function applyAvatarState(device) {
+    if (!device) return;
+    var av = device.querySelector(".stack .repo-card:nth-child(2) .avatar");
+    if (!av) return;
+    if (readStore(AVATAR_KEY) === "updated") {
+      av.classList.remove("av-purple");
+      av.classList.add("av-green");
+    }
+  }
+
+  /**
+   * 模拟「刷新时校验头像」：命中缓存（304）就什么都不做；不匹配才重下并落盘。
+   * 校验中头像外圈转一道，结果用一句 toast 说清——这正是产品里要的可见性。
+   */
+  function simulateAvatarCheck(device, fromSheet) {
+    if (!device || device.dataset.avBusy) return;
+    device.dataset.avBusy = "1";
+    var av = fromSheet
+      ? device.querySelector(".sheet-head .avatar")
+      : device.querySelector(".stack .repo-card:nth-child(2) .avatar");
+    var badge = null;
+    if (av) {
+      av.classList.add("checking");
+      badge = document.createElement("span");
+      badge.className = "av-spin";
+      badge.setAttribute("aria-hidden", "true");
+      av.appendChild(badge);
+    }
+    setTimeout(function () {
+      if (badge && badge.parentNode) badge.parentNode.removeChild(badge);
+      if (av) av.classList.remove("checking");
+      device.dataset.avBusy = "";
+
+      if (fromSheet) {
+        toast(device, "头像校验：DSHA 命中缓存（304），未重新下载");
+        return;
+      }
+      var updated = !!(av && !av.classList.contains("av-green"));
+      if (updated) {
+        av.classList.remove("av-purple");
+        av.classList.add("av-green");
+        av.classList.remove("updated");
+        void av.offsetWidth;
+        av.classList.add("updated");
+        writeStore(AVATAR_KEY, "updated");
+      }
+      toast(device, updated
+        ? "头像校验：DSHA 命中缓存（304）· DSH-APP 有变更，已更新并落盘"
+        : "头像校验：两个 owner 都命中缓存（304），未下载");
+    }, 1050);
+  }
+
+  document.querySelectorAll("[data-avatar]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      simulateAvatarCheck(document.querySelector("#" + btn.dataset.avatar + " .device"), false);
+    });
+  });
+
+  /** 首次进入：把知识窗弹一次（之后只从 ⓘ 打开）。 */
+  function openFirstRun(device) {
+    if (!device) return;
+    closeAll(device);
+    void device.offsetWidth;
+    setTimeout(function () { open(device, "know"); }, 170);
+    writeStore(FIRST_RUN_KEY, "1");
+  }
+
+  document.querySelectorAll("[data-firstrun]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      dropStore(FIRST_RUN_KEY);
+      openFirstRun(document.querySelector("#f1 .device"));
+    });
+  });
+
+  /* 对比旧弹窗 / 试搜 */
+  document.querySelectorAll("[data-legacy]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var device = document.querySelector("#" + btn.dataset.legacy + " .device");
+      if (!device) return;
+      closeAll(device);
+      open(device, "dialog");
+    });
+  });
+
+  document.querySelectorAll("[data-pk-demo]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var device = document.querySelector("#f6 .device");
+      if (!device) return;
+      open(device, "picker");
+      var input = device.querySelector("[data-pk-search]");
+      if (input) input.value = btn.dataset.pkDemo;
+      pickerState(device).q = btn.dataset.pkDemo;
+      renderPicker(device);
+    });
+  });
+
+  /* ───────── 手机框按可用宽等比缩放 ───────── */
+  function fitFrames() {
+    document.querySelectorAll(".frame").forEach(function (frame) {
+      var s = Math.min(1, frame.clientWidth / 390);
+      frame.style.setProperty("--s", String(s));
+      frame.style.height = Math.ceil(844 * s) + "px";
+    });
+  }
+  window.addEventListener("resize", fitFrames);
+  fitFrames();
+})();
+</script>
+</body>
+</html>
