@@ -1511,3 +1511,19 @@ GIT 入门 · 8 张卡	GIT BASICS · 8 CARDS	git_basics_eyebrow
 先更新	Pull first	action_update_first
 涉及的文件（%1$d）	Files touched (%1$d)	label_files_affected
 还有 %1$d 个…	and %1$d more…	label_more_files
+没有匹配的消息	No matching messages	state_no_message_match
+换个关键词，或在筛选抽屉里清空搜索	Try another keyword, or clear the search in the filter drawer	note_no_message_match
+待我处理	Needs my action	notif_focus_action
+有人回复	New replies	notif_focus_reply
+CI / 构建	CI / builds	notif_focus_ci
+安全	Security	notif_focus_security
+我创建的	Created by me	notif_focus_author
+关注点	Focus	label_focus
+已保存的视图	Saved views	label_saved_views
+存为视图	Save as view	action_save_view
+视图名称（如「Review 队列」）	View name (e.g. Review queue)	hint_view_name
+已保存视图「%1$s」	Saved view "%1$s"	toast_view_saved
+已删除视图「%1$s」	Deleted view "%1$s"	toast_view_deleted
+先给这个视图起个名字	Give this view a name first	error_view_name_empty
+加载更早的消息	Load earlier messages	action_load_earlier
+正在加载更早的消息…	Loading earlier messages…	state_loading_earlier

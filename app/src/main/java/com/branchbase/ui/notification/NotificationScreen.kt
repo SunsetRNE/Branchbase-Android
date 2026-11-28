@@ -1164,19 +1164,25 @@ fun NotificationScreen(
                     toast(context, context.getString(R.string.toast_view_deleted, v.name))
                 },
                 onSaveView = { name ->
-                    // 同名覆盖：用户改名重存时不该堆出两条一样的标签
-                    val next = savedViews.filterNot { it.name == name } +
-                        NotifFilterStore.SavedView(
-                            name = name,
-                            category = category,
-                            focus = focus,
-                            types = types,
-                            range = range,
-                            sort = sort,
-                        )
-                    savedViews = next
-                    NotifFilterStore.saveViews(context, accountKey, next)
-                    toast(context, context.getString(R.string.toast_view_saved, name))
+                    val trimmed = name.trim()
+                    if (trimmed.isEmpty()) {
+                        // 空名字在抽屋里长得和「保存成功」一样（按钮只是变灰），必须明说
+                        toast(context, context.getString(R.string.error_view_name_empty))
+                    } else {
+                        // 同名覆盖：用户改名重存时不该堆出两条一样的标签
+                        val next = savedViews.filterNot { it.name == trimmed } +
+                            NotifFilterStore.SavedView(
+                                name = trimmed,
+                                category = category,
+                                focus = focus,
+                                types = types,
+                                range = range,
+                                sort = sort,
+                            )
+                        savedViews = next
+                        NotifFilterStore.saveViews(context, accountKey, next)
+                        toast(context, context.getString(R.string.toast_view_saved, trimmed))
+                    }
                 },
                 allTypes = allTypes,
                 typeCounts = typeCounts,
