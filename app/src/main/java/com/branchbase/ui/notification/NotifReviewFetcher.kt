@@ -36,10 +36,22 @@ object NotifPrMetaStore {
     /** 失败退避：失败后这段时间内不再对这个 thread 发起请求。 */
     const val FAIL_BACKOFF_MS = 5 * 60_000L
 
+    /** 「未解决讨论」的 TTL：比评审状态长得多 —— resolved 状态变化不频繁，而扫描贵 3~5 倍。 */
+    const val THREAD_TTL_MS = 5 * 60_000L
+
+    /** 扫描失败的退避，同样更长：一次限流后不该每屏都重扫。 */
+    const val THREAD_FAIL_BACKOFF_MS = 10 * 60_000L
+
     private val metas = LinkedHashMap<String, NotifPrMeta>()
 
     /** threadId → 上次失败时间（成功后清除）。 */
     private val failedAt = HashMap<String, Long>()
+
+    /** threadId → 未解决讨论扫描结果（**按需**拉取：用户选中「未解决讨论」之后才开始）。 */
+    private val threads = LinkedHashMap<String, NotifThreadScan>()
+
+    /** threadId → 上次扫描失败时间。 */
+    private val threadFailedAt = HashMap<String, Long>()
 
     fun meta(threadId: String): NotifPrMeta? = metas[threadId]
 
@@ -65,10 +77,36 @@ object NotifPrMetaStore {
         failedAt[threadId] = nowMs
     }
 
+    // ── 未解决讨论（reviewThreads）──
+
+    fun threadScan(threadId: String): NotifThreadScan? = threads[threadId]
+
+    fun threadScansSnapshot(): Map<String, NotifThreadScan> = LinkedHashMap(threads)
+
+    fun needsThreadScan(threadId: String, nowMs: Long): Boolean {
+        val failed = threadFailedAt[threadId]
+        if (failed != null && nowMs - failed < THREAD_FAIL_BACKOFF_MS) return false
+        val scan = threads[threadId] ?: return true
+        return nowMs - scan.fetchedAtMs > THREAD_TTL_MS
+    }
+
+    fun putThreadScans(values: Map<String, NotifThreadScan>) {
+        values.forEach { (id, scan) ->
+            threads[id] = scan
+            threadFailedAt.remove(id)
+        }
+    }
+
+    fun markThreadScanFailed(threadId: String, nowMs: Long) {
+        threadFailedAt[threadId] = nowMs
+    }
+
     /** 换账号 / 显式刷新时清空（缓存不带账号维度，必须由调用方保证隔离）。 */
     fun clear() {
         metas.clear()
         failedAt.clear()
+        threads.clear()
+        threadFailedAt.clear()
     }
 }
 
@@ -105,6 +143,40 @@ suspend fun fetchPrMeta(
             chunk.forEach { NotifPrMetaStore.markFailed(it.threadId, nowMs) }
         }
         if (index != chunks.lastIndex) delay(150)
+    }
+    return out
+}
+
+/**
+ * 扫一批 PR 的未解决讨论数。
+ *
+ * **只在用户显式选择「未解决讨论」之后调用**：这条每 PR 是一次 50 节点的 connection，
+ * 成本约为评审富化的 3~5 倍。常驻拉取会让滚动变成配额黑洞，而「未解决」不是每次看消息都需要的维度。
+ *
+ * 与 [fetchPrMeta] 同一套纪律：批间 delay、解析在后台、失败退避。
+ */
+suspend fun fetchThreadScans(
+    host: String,
+    token: String,
+    refs: List<NotifPrRef>,
+    nowMs: Long = System.currentTimeMillis(),
+): Map<String, NotifThreadScan> {
+    if (refs.isEmpty()) return emptyMap()
+    val out = LinkedHashMap<String, NotifThreadScan>()
+    val chunks = chunkThreadRefs(refs)
+    chunks.forEachIndexed { index, chunk ->
+        val response = runCatching { RustBridge.graphQL(host, token, prThreadsQuery(chunk)) }.getOrNull()
+        val ok = response != null && !response.startsWith("ERROR:")
+        if (ok) {
+            val parsed = withContext(Dispatchers.Default) { parseThreadScans(response!!, chunk, nowMs) }
+            out.putAll(parsed)
+            NotifPrMetaStore.putThreadScans(parsed)
+            chunk.map { it.threadId }.filterNot { parsed.containsKey(it) }
+                .forEach { NotifPrMetaStore.markThreadScanFailed(it, nowMs) }
+        } else {
+            chunk.forEach { NotifPrMetaStore.markThreadScanFailed(it.threadId, nowMs) }
+        }
+        if (index != chunks.lastIndex) delay(200)
     }
     return out
 }

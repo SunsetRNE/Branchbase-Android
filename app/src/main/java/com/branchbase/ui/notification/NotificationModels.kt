@@ -476,6 +476,14 @@ enum class NotifFocus(@StringRes val labelRes: Int) {
 
     /** 安全告警 / 依赖漏洞。 */
     SECURITY(R.string.notif_focus_security),
+
+    /**
+     * 有未解决讨论（`reviewThreads` 里存在 `isResolved = false`）。
+     *
+     * 代价最高的一项（每 PR 一次 50 节点的 connection），所以**按需**：只有用户选中它之后才扫，
+     * 且扫描结果 TTL 5 分钟。没扫到的行不匹配（未知 ≠ 没有），计数在扫完前不显示数字。
+     */
+    UNRESOLVED(R.string.notif_focus_unresolved),
 }
 
 /** 「待我处理」包含的 reason。与 [REASON_META] 的 `highSignal` 同源，但这里是**可筛**的判据。 */
@@ -488,9 +496,16 @@ private val ACTION_REASONS = setOf("review_requested", "assign", "mention", "tea
  * 不引入新的网络字段，也不依赖解析期派生的图标/颜色，因此后端新增 reason 时
  * 最坏只是「不落进任何关注点」，不会把整条通知判错。
  */
-fun matchesFocus(n: Notification, focus: NotifFocus, meta: NotifPrMeta? = null): Boolean = when (focus) {
+fun matchesFocus(
+    n: Notification,
+    focus: NotifFocus,
+    meta: NotifPrMeta? = null,
+    /** 未解决讨论数；`null` = 还没扫过（不等于 0）。 */
+    unresolvedThreads: Int? = null,
+): Boolean = when (focus) {
     // 唯一需要富化的关注点：判据是「PR 现在还等我吗」，不是「reason 说了什么」
     NotifFocus.REVIEW -> stageOf(meta).waitingOnMe
+    NotifFocus.UNRESOLVED -> (unresolvedThreads ?: 0) > 0
     NotifFocus.ACTION -> n.reason in ACTION_REASONS
     NotifFocus.REPLY -> n.reason == "comment"
     NotifFocus.CI -> n.reason == "ci_activity"
@@ -507,8 +522,12 @@ fun matchesFocus(n: Notification, focus: NotifFocus, meta: NotifPrMeta? = null):
  * [meta] 只有 `REVIEW` 用得上：没传 / 没核对完时它不匹配任何行（**不会**退化成
  * 「reason 里带 review_requested 就算」——那就又变成近似口径，而这一项存在的意义就是不近似）。
  */
-fun matchesAnyFocus(n: Notification, focus: Set<NotifFocus>, meta: NotifPrMeta? = null): Boolean =
-    focus.isEmpty() || focus.any { matchesFocus(n, it, meta) }
+fun matchesAnyFocus(
+    n: Notification,
+    focus: Set<NotifFocus>,
+    meta: NotifPrMeta? = null,
+    unresolvedThreads: Int? = null,
+): Boolean = focus.isEmpty() || focus.any { matchesFocus(n, it, meta, unresolvedThreads) }
 
 /** 时间范围（客户端过滤，基于 `updated_at`）。 */
 enum class NotifRange(@StringRes val labelRes: Int, val maxAgeMs: Long?) {

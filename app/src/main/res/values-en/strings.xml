@@ -795,6 +795,10 @@
     <string name="notif_focus_ci">CI / builds</string>
     <string name="notif_focus_release">Releases</string>
     <string name="notif_focus_security">Security</string>
+    <string name="notif_focus_unresolved">Unresolved threads</string>
+    <string name="label_unresolved_count">%1$s unresolved</string>
+    <string name="state_scanning_threads">Checking unresolved threads…</string>
+    <string name="note_scanning_threads">Fetched per PR; takes a second or two. We will not claim "none" before it finishes.</string>
     <string name="notif_focus_author">Created by me</string>
     <string name="label_focus">Focus</string>
     <string name="label_saved_views">Saved views</string>

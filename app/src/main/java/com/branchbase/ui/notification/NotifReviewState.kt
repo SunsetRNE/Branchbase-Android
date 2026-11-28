@@ -238,6 +238,78 @@ fun parsePrMeta(responseJson: String, refs: List<NotifPrRef>, nowMs: Long = 0L):
     return out
 }
 
+/**
+ * 一次「未解决讨论」扫描的结果。
+ *
+ * [truncated] = 该 PR 的 reviewThreads 超过一页（`hasNextPage`）：这时 [unresolved] 是**首页内的**
+ * 未解决数，是个下界 —— UI 显示「未解决 3+」而不是「未解决 3」，别把下界说成确数。
+ */
+data class NotifThreadScan(val unresolved: Int, val truncated: Boolean, val fetchedAtMs: Long)
+
+/**
+ * 一页 reviewThreads 的上限。
+ *
+ * 取 50 而不是 100：`reviewThreads` 的每个 thread 节点都算点数，100 × 10 个 PR 在
+ * 大 PR 上会明显吃配额；50 已能覆盖绝大多数 PR（超过的标 `truncated`，不影响「有没有」这个结论）。
+ */
+const val PR_THREAD_PAGE = 50
+
+/** 每批扫几个 PR。比评审那条（20）更小：这里的每条 connection 是 50 个节点。 */
+const val PR_THREAD_BATCH_SIZE = 10
+
+/** 把待扫描列表切成每批 [size] 个。 */
+fun chunkThreadRefs(refs: List<NotifPrRef>, size: Int = PR_THREAD_BATCH_SIZE): List<List<NotifPrRef>> =
+    if (size <= 0) emptyList() else refs.chunked(size)
+
+/** 构造一批「未解决讨论」扫描查询（只取 `isResolved` 与是否有下一页，不取正文）。 */
+fun prThreadsQuery(refs: List<NotifPrRef>): String {
+    val body = refs.mapIndexed { i, r ->
+        """
+        t$i: repository(owner: "${r.owner.gql()}", name: "${r.repo.gql()}") {
+          pullRequest(number: ${r.number}) {
+            reviewThreads(first: $PR_THREAD_PAGE) {
+              pageInfo { hasNextPage }
+              nodes { isResolved }
+            }
+          }
+        }
+        """.trimIndent()
+    }.joinToString("\n")
+    return "query {\n$body\n}"
+}
+
+/**
+ * 解析扫描响应；缺失的 PR 不出现在结果里（= 未知，不是 0 —— 「没扫到」与「没有未解决」不是一回事）。
+ */
+fun parseThreadScans(
+    responseJson: String,
+    refs: List<NotifPrRef>,
+    nowMs: Long = 0L,
+): Map<String, NotifThreadScan> {
+    val root = runCatching { JSONObject(responseJson) }.getOrNull() ?: return emptyMap()
+    val data = root.optJSONObject("data") ?: root
+    val out = LinkedHashMap<String, NotifThreadScan>()
+    refs.forEachIndexed { i, ref ->
+        val conn = data.optJSONObject("t$i")
+            ?.optJSONObject("repository")
+            ?.optJSONObject("pullRequest")
+            ?.optJSONObject("reviewThreads")
+            ?: return@forEachIndexed
+        val nodes = conn.optJSONArray("nodes") ?: return@forEachIndexed
+        var unresolved = 0
+        for (k in 0 until nodes.length()) {
+            val o = nodes.optJSONObject(k) ?: continue
+            if (!o.optBoolean("isResolved", true)) unresolved++
+        }
+        out[ref.threadId] = NotifThreadScan(
+            unresolved = unresolved,
+            truncated = conn.optJSONObject("pageInfo")?.optBoolean("hasNextPage", false) == true,
+            fetchedAtMs = nowMs,
+        )
+    }
+    return out
+}
+
 private fun ciStateOf(raw: String?): NotifCiState = when (raw?.uppercase()) {
     "SUCCESS" -> NotifCiState.SUCCESS
     "FAILURE", "ERROR" -> NotifCiState.FAILURE

@@ -244,6 +244,54 @@ class NotificationReviewStateTest {
         assertEquals(NotifCiState.NONE, ciOf(null))
     }
 
+    // ── 未解决讨论（reviewThreads）──
+
+    @Test
+    fun `chunkThreadRefs 按 10 切分`() {
+        val refs = (1..25).map { NotifPrRef("t$it", "o", "r", it.toLong()) }
+        assertEquals(listOf(10, 10, 5), chunkThreadRefs(refs).map { it.size })
+        assertEquals(emptyList<List<NotifPrRef>>(), chunkThreadRefs(refs, size = 0))
+    }
+
+    @Test
+    fun `prThreadsQuery 只取 isResolved 与 hasNextPage`() {
+        val q = prThreadsQuery(listOf(NotifPrRef("t1", "o", "r", 7)))
+        assertTrue(q.contains("reviewThreads(first: $PR_THREAD_PAGE)"))
+        assertTrue(q.contains("nodes { isResolved }"))
+        assertTrue(q.contains("pageInfo { hasNextPage }"))
+        assertTrue(q.contains("pullRequest(number: 7)"))
+    }
+
+    private fun threadsResponse(json: String): String =
+        """{"data":{"t0":{"repository":{"pullRequest":{"reviewThreads":$json}}}}}"""
+
+    @Test
+    fun `扫描解析：统计未解决数，并区分「超过一页」的下界`() {
+        val ref = NotifPrRef("thread-1", "o", "r", 1)
+        val onePage = threadsResponse(
+            """{"pageInfo":{"hasNextPage":false},"nodes":[
+                 {"isResolved":false},{"isResolved":true},{"isResolved":false}]}""".trimIndent(),
+        )
+        val scan = parseThreadScans(onePage, listOf(ref)).getValue("thread-1")
+        assertEquals(2, scan.unresolved)
+        assertFalse(scan.truncated)
+
+        val truncated = threadsResponse(
+            """{"pageInfo":{"hasNextPage":true},"nodes":[{"isResolved":false}]}""",
+        )
+        val scan2 = parseThreadScans(truncated, listOf(ref)).getValue("thread-1")
+        assertEquals(1, scan2.unresolved)
+        assertTrue(scan2.truncated) // UI 要显示 "1+"
+    }
+
+    @Test
+    fun `扫描解析：缺节点时不出现在结果里（未知，不是 0）`() {
+        val refs = listOf(NotifPrRef("a", "o", "r", 1), NotifPrRef("b", "o", "r", 2))
+        val scans = parseThreadScans(threadsResponse("""{"nodes":[]}"""), refs)
+        assertTrue(scans.containsKey("a"))
+        assertFalse(scans.containsKey("b"))
+    }
+
     // ── 三态计数 ──
 
     @Test

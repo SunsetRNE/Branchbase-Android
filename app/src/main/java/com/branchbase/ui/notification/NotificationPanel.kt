@@ -231,8 +231,8 @@ fun NotifFilterDrawer(
     onCategory: (NotifCategory) -> Unit,
     focus: Set<NotifFocus>,
     focusCounts: Map<NotifFocus, Int>,
-    /** 「待我审批」的计数是否已核对完；false 时该 chip 不显示数字（宁缺勿错）。 */
-    reviewCountKnown: Boolean,
+    /** 哪些关注点的计数已可信（富化 / 扫描完成）；不在集合里的 chip 不显示数字。 */
+    countsKnown: Set<NotifFocus>,
     onToggleFocus: (NotifFocus) -> Unit,
     onClearFocus: () -> Unit,
     views: List<NotifFilterStore.SavedView>,
@@ -439,9 +439,9 @@ fun NotifFilterDrawer(
                                 NotifFocus.entries.forEach { f ->
                                     SquareTag(
                                         text = stringResource(f.labelRes),
-                                        // 「待我审批」要等富化回来才算得准：没核对完就不显示数字，
+                                        // 需要富化 / 扫描的关注点要等核对完才算得准：没核对完不显示数字，
                                         // 否则会读成「你没有待审的 PR」——这个功能最不该撒的谎
-                                        count = if (f == NotifFocus.REVIEW && !reviewCountKnown) null else focusCounts[f],
+                                        count = if (f in countsKnown) focusCounts[f] else null,
                                         selected = f in focus,
                                     ) { onToggleFocus(f) }
                                 }

@@ -1533,3 +1533,7 @@ CI / 构建	CI / builds	notif_focus_ci
 等作者	With author	label_review_awaiting_author
 等我审批优先	Waiting on me first	notif_sort_review_first
 里程碑	Milestone	label_milestone
+未解决讨论	Unresolved threads	notif_focus_unresolved
+未解决 %1$s	%1$s unresolved	label_unresolved_count
+正在核对未解决讨论…	Checking unresolved threads…	state_scanning_threads
+只对 PR 拉取，大约一两秒；没核对完不会显示「没有」	Fetched per PR; takes a second or two. We will not claim "none" before it finishes.	note_scanning_threads

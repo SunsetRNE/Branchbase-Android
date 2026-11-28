@@ -802,6 +802,10 @@
     <string name="notif_focus_ci">CI / 构建</string>
     <string name="notif_focus_release">发布</string>
     <string name="notif_focus_security">安全</string>
+    <string name="notif_focus_unresolved">未解决讨论</string>
+    <string name="label_unresolved_count">未解决 %1$s</string>
+    <string name="state_scanning_threads">正在核对未解决讨论…</string>
+    <string name="note_scanning_threads">只对 PR 拉取，大约一两秒；没核对完不会显示「没有」</string>
     <string name="notif_focus_author">我创建的</string>
     <string name="label_focus">关注点</string>
     <string name="label_saved_views">已保存的视图</string>

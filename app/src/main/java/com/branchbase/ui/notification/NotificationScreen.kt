@@ -279,6 +279,14 @@ fun NotificationScreen(
      * 绝不能用「默认没在等我」去补空，否则「没核对完」会显示成「没有待办」。
      */
     var prMeta by remember(accountKey) { mutableStateOf(NotifPrMetaStore.snapshot()) }
+
+    /**
+     * 「未解决讨论」扫描结果（按需：只有选中该关注点之后才扫，TTL 5 分钟）。
+     *
+     * 与 [prMeta] 分开存：它的成本高一个量级，生命周期也不同（评审状态 90 秒就会变，
+     * resolved 状态几分钟不变），各自一条缓存与退避。
+     */
+    var threadScans by remember(accountKey) { mutableStateOf(NotifPrMetaStore.threadScansSnapshot()) }
     var drawerOpen by remember { mutableStateOf(false) }
     /**
      * 列表内的搜索词（标题 / 仓库名本地过滤）。
@@ -349,7 +357,7 @@ fun NotificationScreen(
     val dimensioned = categoryBase
         // 关注点是**第二条轴**（要我做什么），接在状态基准之后、类型/时间之前；
         // 三者都是「与」关系，顺序不影响结果，按「先在语义上收窄，再按类型/时间收窄」排便于解释
-        .filter { matchesAnyFocus(it, focus, prMeta[it.id]) }
+        .filter { matchesAnyFocus(it, focus, prMeta[it.id], threadScans[it.id]?.unresolved) }
         .filter { labelFilter.isEmpty() || prMeta[it.id]?.labels?.any { l -> l.name in labelFilter } == true }
         .filter { milestoneFilter == null || prMeta[it.id]?.milestone == milestoneFilter }
         .filter { types.isEmpty() || it.subjectType in types }
@@ -417,6 +425,15 @@ fun NotificationScreen(
         prMeta = NotifPrMetaStore.snapshot()
     }
 
+    // ── 未解决讨论：**按需**扫描（只有选中该关注点才发起；TTL 5 分钟、失败退避 10 分钟）──
+    LaunchedEffect(accountKey, focus.contains(NotifFocus.UNRESOLVED), listRows.map { it.id }) {
+        if (!focus.contains(NotifFocus.UNRESOLVED)) return@LaunchedEffect
+        val refs = prRefsOf(listRows).filter { NotifPrMetaStore.needsThreadScan(it.threadId, System.currentTimeMillis()) }
+        if (refs.isEmpty()) return@LaunchedEffect
+        fetchThreadScans(host, token, refs)
+        threadScans = NotifPrMetaStore.threadScansSnapshot()
+    }
+
     val visibleIds = listRows.map { it.id }.toSet()
     val selected = remember(selectedIds, visibleIds) { effectiveSelection(selectedIds, visibleIds) }
     val allVisibleSelected = isAllVisibleSelected(selectedIds, visibleIds)
@@ -440,7 +457,7 @@ fun NotificationScreen(
 
     /** 分类计数：套用**另外几条轴**（关注点 / 类型 / 时间），与列表里看到的条数一致 */
     fun countOf(list: List<Notification>): List<Notification> = list
-        .filter { matchesAnyFocus(it, focus, prMeta[it.id]) }
+        .filter { matchesAnyFocus(it, focus, prMeta[it.id], threadScans[it.id]?.unresolved) }
         .filter { labelFilter.isEmpty() || prMeta[it.id]?.labels?.any { l -> l.name in labelFilter } == true }
         .filter { milestoneFilter == null || prMeta[it.id]?.milestone == milestoneFilter }
         .filter { types.isEmpty() || it.subjectType in types }
@@ -482,8 +499,10 @@ fun NotificationScreen(
     val focusCountBase = remember(categoryBase, types, range) { focusCountOf(categoryBase) }
 
     /** 关注点在**当前分类**下的条数（口径同上面的分类计数说明） */
-    val focusCounts = remember(focusCountBase, prMeta) {
-        NotifFocus.entries.associateWith { f -> focusCountBase.count { matchesFocus(it, f, prMeta[it.id]) } }
+    val focusCounts = remember(focusCountBase, prMeta, threadScans) {
+        NotifFocus.entries.associateWith { f ->
+            focusCountBase.count { matchesFocus(it, f, prMeta[it.id], threadScans[it.id]?.unresolved) }
+        }
     }
 
     /**
@@ -497,6 +516,27 @@ fun NotificationScreen(
             .filter { it.subjectType == "PullRequest" && it.targetNumber != null }
             .all { prMeta[it.id] != null }
     }
+
+    /** 「未解决讨论」：该口径下的 PR 行是否都扫过了 */
+    val unresolvedCountKnown = remember(focusCountBase, threadScans) {
+        focusCountBase
+            .filter { it.subjectType == "PullRequest" && it.targetNumber != null }
+            .all { threadScans[it.id] != null }
+    }
+
+    /**
+     * 计数可信的关注点集合。chip 只有在这里面才显示数字 ——
+     * 富化/扫描都是异步的，`0` 必须能区分「确实没有」与「还没核对完」。
+     */
+    val countsKnown = remember(reviewCountKnown, unresolvedCountKnown) {
+        buildSet {
+            if (reviewCountKnown) add(NotifFocus.REVIEW)
+            if (unresolvedCountKnown) add(NotifFocus.UNRESOLVED)
+        }
+    }
+
+    /** 用户选中了「未解决讨论」，且还有 PR 没扫完 —— 列表要显示「正在核对」而不是「没有」 */
+    val scanningThreads = focus.contains(NotifFocus.UNRESOLVED) && !unresolvedCountKnown
 
     val listState = rememberLazyListState()
 
@@ -1162,6 +1202,8 @@ fun NotificationScreen(
                     state = loadState,
                     rows = listRows,
                     prMeta = prMeta,
+                    threadScans = threadScans,
+                    scanningThreads = scanningThreads,
                     category = category,
                     layout = layout.value,
                     expandedGroups = expandedGroups.value,
@@ -1212,7 +1254,7 @@ fun NotificationScreen(
                 onCategory = { category = it },
                 focus = focus,
                 focusCounts = focusCounts,
-                reviewCountKnown = reviewCountKnown,
+                countsKnown = countsKnown,
                 onToggleFocus = { f -> focus = if (f in focus) focus - f else focus + f },
                 onClearFocus = { focus = emptySet() },
                 views = savedViews,
@@ -1534,6 +1576,10 @@ private fun NotificationList(
     onToggleGroup: (String) -> Unit,
     /** 评审富化结果（PR 行才有）；没拿到就没有条目，行上不显示评审徽标。 */
     prMeta: Map<String, NotifPrMeta>,
+    /** 未解决讨论扫描结果（按需拉取）。 */
+    threadScans: Map<String, NotifThreadScan>,
+    /** 正在扫描 → 空列表要说明「还在核对」，而不是「没有匹配」。 */
+    scanningThreads: Boolean,
     typeFiltered: Boolean,
     /** 有搜索词时，空列表要说「没有匹配」而不是「全部读完了」。 */
     searching: Boolean,
@@ -1620,13 +1666,14 @@ private fun NotificationList(
             }
             LoadState.Content -> {
                 if (rows.isEmpty()) {
-                    item(key = "__empty__") { EmptyState(category, typeFiltered, searching) }
+                    item(key = "__empty__") { EmptyState(category, typeFiltered, searching, scanningThreads) }
                 } else {
                     val rowContent: @Composable (Notification) -> Unit = { n ->
                         NotificationRow(
                             n = n,
                             preview = previews[n.id],
                             review = prMeta[n.id],
+                            unresolved = threadScans[n.id],
                             selectionEnabled = selectionEnabled,
                             selected = n.id in selectedIds,
                             foldOpen = n.id in foldExpanded,
@@ -1845,6 +1892,8 @@ private fun NotificationRow(
     preview: NotificationPreview? = null,
     /** 评审富化结果（PR 才有）；null = 没核对到，不显示徽标。 */
     review: NotifPrMeta? = null,
+    /** 未解决讨论扫描结果；null = 没扫过（不显示徽标，也不当成 0）。 */
+    unresolved: NotifThreadScan? = null,
     selectionEnabled: Boolean,
     selected: Boolean,
     /** 折叠行是否已展开（见 [NotifFold]；普通行恒为 false） */
@@ -2007,6 +2056,18 @@ private fun NotificationRow(
                             if (reviewBadge != null) {
                                 Spacer(Modifier.width(6.dp))
                                 TintTag(reviewBadge.first, reviewBadge.second)
+                            }
+                            // 未解决讨论：只在**扫到且 > 0** 时显示，带下界标记（超过一页时）
+                            val scan = unresolved
+                            if (scan != null && scan.unresolved > 0) {
+                                Spacer(Modifier.width(6.dp))
+                                TintTag(
+                                    stringResource(
+                                        R.string.label_unresolved_count,
+                                        if (scan.truncated) "${scan.unresolved}+" else "${scan.unresolved}",
+                                    ),
+                                    TintRole.DANGER,
+                                )
                             }
                         }
                         Spacer(Modifier.height(4.dp))
@@ -2468,7 +2529,12 @@ private fun LoadMoreFooter(loading: Boolean, onLoadMore: () -> Unit) {
 }
 
 @Composable
-private fun EmptyState(category: NotifCategory, typeFiltered: Boolean, searching: Boolean) {
+private fun EmptyState(
+    category: NotifCategory,
+    typeFiltered: Boolean,
+    searching: Boolean,
+    scanningThreads: Boolean = false,
+) {
     Box(Modifier.fillMaxWidth().padding(vertical = 64.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
@@ -2480,6 +2546,8 @@ private fun EmptyState(category: NotifCategory, typeFiltered: Boolean, searching
             Spacer(Modifier.height(12.dp))
             Text(
                 when {
+                    // 扫描中优先：还没核对完就说「没有」，是这个功能最不该撒的谎
+                    scanningThreads -> stringResource(R.string.state_scanning_threads)
                     // 搜索优先：此时「该筛选下没有消息」与「全部读完了」都会误导，
                     // 因为用户刚刚明确输入了一个词
                     searching -> stringResource(R.string.state_no_message_match)
@@ -2495,6 +2563,7 @@ private fun EmptyState(category: NotifCategory, typeFiltered: Boolean, searching
             Spacer(Modifier.height(4.dp))
             Text(
                 when {
+                    scanningThreads -> stringResource(R.string.note_scanning_threads)
                     searching -> stringResource(R.string.note_no_message_match)
                     category == NotifCategory.DONE -> stringResource(R.string.note_archived_here)
                     category == NotifCategory.UNREAD -> stringResource(R.string.state_all_caught_up)

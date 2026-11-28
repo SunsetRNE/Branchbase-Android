@@ -135,6 +135,14 @@ class NotificationFocusTest {
     }
 
     @Test
+    fun `未解决讨论：只有大于 0 才命中，没扫过不等于 0`() {
+        assertTrue(matchesFocus(n(type = "PullRequest"), NotifFocus.UNRESOLVED, unresolvedThreads = 2))
+        assertFalse(matchesFocus(n(type = "PullRequest"), NotifFocus.UNRESOLVED, unresolvedThreads = 0))
+        // 没扫过（null）→ 不命中；配合空态的「正在核对」提示，绝不冒充「没有」
+        assertFalse(matchesFocus(n(type = "PullRequest"), NotifFocus.UNRESOLVED, unresolvedThreads = null))
+    }
+
+    @Test
     fun `多选是并集，空集不筛`() {
         val reply = n(reason = "comment")
         val ci = n(reason = "ci_activity", type = "CheckSuite")
