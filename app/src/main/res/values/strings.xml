@@ -216,6 +216,10 @@
     <string name="action_retry">重试</string>
     <string name="action_open_in_browser">在浏览器打开</string>
     <string name="nav_security_alerts">安全警报</string>
+    <string name="editor_unsaved_guard_title">保存草稿？</string>
+    <string name="editor_unsaved_single">这次改动还没保存到 GitHub。保存草稿后，下次打开这个文件会提示恢复。</string>
+    <string name="editor_unsaved_multi">这次改动还没放进暂存区。保存草稿后，下次打开这个文件会提示恢复。</string>
+    <string name="editor_unsaved_local">这次改动还没提交到本地仓库。保存草稿后，下次打开这个文件会提示恢复。</string>
     <string name="action_save">保存</string>
     <string name="error_commit_failed_engine">提交失败（引擎不可用）</string>
     <string name="nav_settings">设置</string>
@@ -336,6 +340,7 @@
     <string name="action_edit">编辑</string>
     <string name="nav_downloads">下载</string>
     <string name="label_local_draft">本地草稿</string>
+    <string name="note_local_repo_missing_scope">工作区与引用树要读本地对象库；提交图与文件历史仍可看远端。拉取仓库之后这里就有内容了。</string>
     <string name="state_local_repo_missing">本地仓库未拉取</string>
     <string name="error_commit_failed">提交失败</string>
     <string name="toast_draft_saved">草稿已保存</string>
@@ -2203,6 +2208,7 @@
     <string name="step_push">② 推送</string>
     <string name="step_merge_main">③ 合并进 main</string>
     <string name="action_see_branch_card">看「分支」这张卡 →</string>
+    <string name="git_workbench_title">Git 工作台</string>
     <string name="action_open_workbench">进入 Git 工作台</string>
     <string name="label_upstream_value">%1$s → %2$s · 已设置</string>
     <string name="action_manage">管理</string>

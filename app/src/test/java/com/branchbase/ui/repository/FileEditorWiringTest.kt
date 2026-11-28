@@ -42,11 +42,12 @@ class FileEditorWiringTest {
 
     @Test
     fun `编辑态的正文不得再用带方框的输入框`() {
-        // 只允许一个 OutlinedTextField：提交信息。正文再出现一个就说明回退成了「一圈边框 + 没有行号」。
+        // 2026-11-29（D-v）：编辑态底部整块下线 —— 提交信息搬进提交页，本页**一个都不该有**。
+        // 正文若出现 OutlinedTextField，说明回退成了「一圈边框 + 没有行号」。
         val count = Regex("\\bOutlinedTextField\\s*\\(").findAll(code(viewerPath)).count()
         assertEquals(
-            "文件页只剩「提交信息」一个 OutlinedTextField，正文必须走代码编辑器（当前数量：$count）",
-            1,
+            "文件页不该再有 OutlinedTextField：正文走代码编辑器，提交信息在提交页（当前数量：$count）",
+            0,
             count,
         )
     }

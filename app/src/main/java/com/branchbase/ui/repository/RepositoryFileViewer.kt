@@ -25,8 +25,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -125,13 +127,16 @@ fun FileViewerScreen(
 
     var editing by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
-    var commitMsg by remember { mutableStateOf("") }
     var showModePicker by remember { mutableStateOf(false) }
+    // 返回守卫：编辑态有改动时先问「保存草稿？」（D-v）
+    var showDraftGuard by remember { mutableStateOf(false) }
     // true = 选完模式后继续提交（未配置时）；false = 只切换模式（面板就地改）
     var modePickerForCommit by remember { mutableStateOf(true) }
     // 本次编辑的提交模式覆盖（气泡面板就地切换，不必再进设置）
     var modeOverride by remember { mutableStateOf<CommitMode?>(null) }
     var submitting by remember { mutableStateOf(false) }
+    // 最近一次「保存」用的提交信息：离线冲突绕一圈回来后接着用它
+    var pendingMessage by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf<Feedback?>(null) }
 
     // ── 决策页状态机 ──
@@ -384,8 +389,9 @@ fun FileViewerScreen(
     }
 
     // 提交（①单文件提交 PUT contents）
-    fun doCommitSingle() {
-        if (commitMsg.isBlank()) { feedback = Feedback(context.getString(R.string.error_commit_message_required), ok = false); return }
+    fun doCommitSingle(message: String) {
+        pendingMessage = message
+        if (message.isBlank()) { feedback = Feedback(context.getString(R.string.error_commit_message_required), ok = false); return }
         scope.launch {
             // 离线冲突检测：远端已变 → 冲突决策页（P2-4）
             detectRemoteChange()?.let { remote ->
@@ -395,7 +401,7 @@ fun FileViewerScreen(
             submitting = true
             feedback = null
             val taskId = com.branchbase.ui.task.TaskStore.start(context, com.branchbase.ui.task.TaskKind.COMMIT, context.getString(R.string.label_commit_path, path))
-            val result = RustBridge.putContents(host, token, owner, repo, path, commitMsg, draft, sha, "main")
+            val result = RustBridge.putContents(host, token, owner, repo, path, message, draft, sha, "main")
             if (result != null && !result.startsWith("ERROR:")) {
                 com.branchbase.ui.task.TaskStore.success(context, taskId, context.getString(R.string.state_put_contents_ok))
             } else {
@@ -461,10 +467,11 @@ fun FileViewerScreen(
     }
 
     // 提交（③本地 git：写入工作树 + 身份检查 + commit）
-    fun doLocalCommit() {
+    fun doLocalCommit(message: String) {
+        pendingMessage = message
         // 与单文件/多文件路径保持一致：提交信息必填。
         // （此前缺校验，libgit2 允许空 message，会推出一个 subject 为空的提交）
-        if (commitMsg.isBlank()) { feedback = Feedback(context.getString(R.string.error_commit_message_required), ok = false); return }
+        if (message.isBlank()) { feedback = Feedback(context.getString(R.string.error_commit_message_required), ok = false); return }
         scope.launch {
             // 按账号隔离的目录：repos/{login}/{repo}（此前硬编码 repos/{owner}/{repo}，
             // 只在 owner == login 时恰好成立，换别人的仓库会找不到）
@@ -486,22 +493,42 @@ fun FileViewerScreen(
             if (!wrote) { feedback = Feedback(context.getString(R.string.error_write_worktree_failed), ok = false); return@launch }
             val prefs = context.getSharedPreferences("branchbase", android.content.Context.MODE_PRIVATE)
             if (prefs.getString("commit.author.name", null) == null || prefs.getString("commit.author.email", null) == null) {
-                page = FilePage.Identity(commitMsg)
+                page = FilePage.Identity(message)
             } else {
-                doGitCommit(commitMsg)
+                doGitCommit(message)
             }
         }
     }
 
-    // 提交入口：按提交模式分发（UI 切换）；modeOverride = 本次编辑的就地覆盖
-    fun onCommitClick() {
-        when (modeOverride ?: commitMode(context)) {
-            null -> { modePickerForCommit = true; showModePicker = true }
-            CommitMode.SINGLE_FILE -> proceedWithScan { doCommitSingle() }
-            CommitMode.MULTI_FILE -> proceedWithScan {
-                page = FilePage.Stage(collectStagedFiles())
+    // 「保存」（D-v）：不再就地提交 —— 一律进提交页，提交信息在那一页填。
+    // 敏感扫描仍然先跑（它管的是「这次改动能不能推出去」，与提交页无关）。
+    fun openCommitPage() {
+        fun openStage() {
+            when (modeOverride ?: commitMode(context)) {
+                null -> { modePickerForCommit = true; showModePicker = true }
+                CommitMode.SINGLE_FILE -> page = FilePage.Stage(
+                    files = emptyList(),
+                    mode = CommitMode.SINGLE_FILE,
+                    fromEditor = true,
+                )
+                CommitMode.MULTI_FILE -> page = FilePage.Stage(
+                    files = collectStagedFiles(),
+                    mode = CommitMode.MULTI_FILE,
+                    fromEditor = true,
+                )
+                CommitMode.LOCAL_REPO -> page = FilePage.Stage(
+                    files = collectStagedFiles(),
+                    mode = CommitMode.LOCAL_REPO,
+                    fromEditor = true,
+                )
             }
-            CommitMode.LOCAL_REPO -> proceedWithScan { doLocalCommit() }
+        }
+        // 未设置模式时先问模式，再扫描（扫描要按当前模式判敏感）
+        if ((modeOverride ?: commitMode(context)) == null) {
+            modePickerForCommit = true
+            showModePicker = true
+        } else {
+            proceedWithScan { openStage() }
         }
     }
 
@@ -564,6 +591,11 @@ fun FileViewerScreen(
     // 3. 编辑态 —— 底部有「取消」，返回键同样应该是取消编辑。
     // 以前这一页没有 handler：决策页按系统返回会把**整个文件页**一起关掉，
     // 与页面内的返回箭头不是同一条路径（用户刚做的选择随页面一起消失）。
+    // 退出编辑：有改动才拦一次，没改动直接退（取消 = 返回，D-v）
+    fun requestExitEdit() {
+        if (draft != content) showDraftGuard = true else editing = false
+    }
+
     PageBackHandler(
         page != FilePage.None || gitPanelStage != GitPanelStage.Collapsed || editing,
     ) {
@@ -577,7 +609,7 @@ fun FileViewerScreen(
                 )
                 gitPanelStage = next
             }
-            else -> editing = false
+            else -> requestExitEdit()
         }
     }
 
@@ -598,7 +630,7 @@ fun FileViewerScreen(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { onBack() })
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { if (editing) requestExitEdit() else onBack() })
             Spacer(Modifier.width(8.dp))
             Text(
                 path.substringAfterLast('/'),
@@ -608,7 +640,16 @@ fun FileViewerScreen(
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
-            if (!editing && error == null && !loading) {
+            if (editing) {
+                // D-v：编辑态只有「保存」一个出口（顶栏右上），底部整块下线
+                Text(
+                    stringResource(R.string.action_save),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (submitting) Primer.TextTertiary else Primer.Blue500,
+                    modifier = Modifier.clickable(enabled = !submitting) { openCommitPage() },
+                )
+            } else if (error == null && !loading) {
                 Text(stringResource(R.string.action_edit), fontSize = 14.sp, color = Primer.Blue500, modifier = Modifier.clickable {
                     editing = true
                     draft = content
@@ -636,42 +677,6 @@ fun FileViewerScreen(
                     darkTheme = LocalIsDarkTheme.current,
                     backgroundColor = CodeSyntax.CodeBg.toArgb(),
                 )
-                // 提交区：与页面头部同色，把编辑区上下夹住（反馈文字 / 按钮的底色也就有了着落）
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Primer.BackgroundPrimary)
-                        .padding(12.dp),
-                ) {
-                    OutlinedTextField(
-                        value = commitMsg,
-                        onValueChange = { commitMsg = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text(stringResource(R.string.label_commit_message_required), fontSize = 13.sp, color = Primer.TextTertiary) },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    if (submitting) Text(stringResource(R.string.state_committing), fontSize = 12.sp, color = Primer.TextTertiary)
-                    feedback?.let { fb ->
-                        // 语气来自产生方（见 Feedback）：改前这里比对 `it == "已提交"`，
-                        // 于是「已提交 3 个文件」「已提交（本地 git · abc1234）」这些成功消息全被渲染成红色
-                        Text(fb.text, fontSize = 12.sp, color = if (fb.ok) Primer.Green500 else Primer.Red500)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-                        TextButton(onClick = { editing = false }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.action_cancel)) }
-                        TextButton(
-                            onClick = {
-                                feedback = if (saveDraft()) {
-                                    Feedback(context.getString(R.string.toast_draft_saved), ok = true)
-                                } else {
-                                    Feedback(context.getString(R.string.error_draft_save_failed), ok = false)
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                        ) { Text(stringResource(R.string.action_save_draft)) }
-                        Button(onClick = { onCommitClick() }, enabled = !submitting, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.action_commit)) }
-                    }
-                }
             }
         } else {
             when {
@@ -695,17 +700,21 @@ fun FileViewerScreen(
                                 Text(
                                     lineNo.toString(),
                                     fontSize = 11.sp,
+                                    // 行高与正文同一条：行号列不跟着正文的 16sp 走，数字会浮在半空
+                                    lineHeight = 16.sp,
                                     color = CodeSyntax.LineNo,
                                     textAlign = TextAlign.End,
-                                    modifier = Modifier.width(34.dp).padding(end = 10.dp),
+                                    modifier = Modifier.width(30.dp).padding(end = 8.dp),
                                 )
+                                // 正文色必须跟随主题：此前是硬编码的 `#24292F`（浅色主题的取值），
+                                // 深色下就成了「深灰字压深色底」，几乎读不出来。与搜索页代码块同一约定。
                                 Text(
                                     line.ifEmpty { " " },
-                                    fontSize = 12.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    // 正文色必须跟随主题：此前是硬编码的 `#24292F`（浅色主题的取值），
-                                    // 深色下就成了「深灰字压深色底」，几乎读不出来。与搜索页代码块同一约定。
                                     color = Primer.TextPrimary,
+                                    fontSize = 12.sp,
+                                    // 行高显式写死（2026-11-29 行密度定版：12 / 16，与编辑态一致）
+                                    lineHeight = 16.sp,
+                                    fontFamily = FontFamily.Monospace,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -716,30 +725,23 @@ fun FileViewerScreen(
         }
     }
 
-        // Git 悬浮球：**模式 + 账号关系**双重门控（判定见 showGitBubble）——
-        // 单文件 / 多文件两种模式不显示；非团队、非协同、非仓库管理员的账号也不显示
-        // （2026-09-26 规则）。它管的都是本地仓库的事（工作树 / 提交 / 分支同步），
-        // 模式不对或没有写权限时挂着只会白挡正文（编辑态的提交 / 保存草稿 / 取消在底部本来就有一份）。
-        if (showGitBubble(effectiveMode, gitBallRelation)) {
-            GitBubblePanel(
+        // Git 工作台抽屉：**模式 + 账号关系**双重门控（判定见 showGitBubble）。
+        // **编辑态不出**（D-v）：顶栏已有「保存」、返回即取消，抽屉只会盖住编辑面。
+        if (!editing && showGitBubble(effectiveMode, gitBallRelation)) {
+            GitWorkbenchSheet(
+                stage = gitPanelStage,
+                onStageChange = { gitPanelStage = it },
+                git = localGit,
+                subtitle = "$owner/$repo",
+                modeLabel = effectiveMode?.let { stringResource(it.labelRes) }
+                    ?: stringResource(R.string.state_not_set),
+                onOpenMode = {
+                    modePickerForCommit = false
+                    showModePicker = true
+                },
+                onRefresh = { gitTick++ },
                 actions = buildList {
-                    if (editing) {
-                        add(
-                            GitBubbleAction("commit", stringResource(R.string.action_commit), Icons.Filled.Check, enabled = !submitting) {
-                                onCommitClick()
-                            },
-                        )
-                        add(
-                            GitBubbleAction("draft", stringResource(R.string.action_save_draft), Icons.Filled.Save) {
-                                feedback = if (saveDraft()) {
-                                    Feedback(context.getString(R.string.toast_draft_saved), ok = true)
-                                } else {
-                                    Feedback(context.getString(R.string.error_draft_save_failed), ok = false)
-                                }
-                            },
-                        )
-                        add(GitBubbleAction("cancel", stringResource(R.string.action_cancel_edit), Icons.Filled.Close) { editing = false })
-                    } else if (!loading && error == null) {
+                    if (!loading && error == null) {
                         add(
                             GitBubbleAction("edit", stringResource(R.string.action_edit), Icons.Filled.Edit) {
                                 editing = true
@@ -747,57 +749,50 @@ fun FileViewerScreen(
                                 // 草稿恢复检测（P2-1）：存在未提交草稿且与远端不同 → 决策页
                                 val saved = loadDraft()
                                 if (saved != null && saved != content) {
-                                    page = FilePage.Draft(listOf(DraftInfo(path, context.getString(R.string.label_local_draft), saved.lines().size, draftRemoteChanged())))
+                                    page = FilePage.Draft(
+                                        listOf(
+                                            DraftInfo(
+                                                path,
+                                                context.getString(R.string.label_local_draft),
+                                                saved.lines().size,
+                                                draftRemoteChanged(),
+                                            ),
+                                        ),
+                                    )
                                 }
                             },
                         )
                     }
                     add(
                         GitBubbleAction(
-                            "mode",
-                            stringResource(
-                                R.string.label_commit_mode_value,
-                                effectiveMode?.let { stringResource(it.labelRes) } ?: stringResource(R.string.state_not_set),
-                            ),
-                            Icons.Filled.Settings,
-                        ) {
-                            modePickerForCommit = false
-                            showModePicker = true
-                        },
+                            "branch",
+                            stringResource(R.string.nav_branch_manage),
+                            Icons.Filled.AccountTree,
+                        ) { onOpenBranchManage() },
                     )
-                    add(
-                        GitBubbleAction(
-                            "workspace",
-                            stringResource(R.string.label_git_workspace),
-                            Icons.Filled.Checklist,
-                            badge = localGit.dirtyCount.takeIf { it > 0 }?.toString(),
-                            enabled = localGit.exists,
-                            // 进视图档：面板内换框，不收起面板（keepOpen 的第一个用户）
-                            keepOpen = true,
-                        ) { gitPanelStage = GitPanelStage.View(GitPanelKind.Workspace) },
-                    )
-                    add(GitBubbleAction("branch", stringResource(R.string.nav_branch_manage), Icons.Filled.AccountTree) { onOpenBranchManage() })
                     add(
                         GitBubbleAction(
                             "sync",
-                            if (localGit.exists) stringResource(R.string.nav_local_branch_sync) else stringResource(R.string.state_local_repo_missing),
+                            // 动作条只有一格宽：短标签 + 置灰，长句留给状态卡
+                            stringResource(R.string.nav_local_branch_sync),
                             Icons.Filled.Sync,
-                            badge = when {
-                                localGit.diverged -> stringResource(R.string.state_diverged)
-                                localGit.ahead > 0 -> "↑${localGit.ahead}"
-                                localGit.behind > 0 -> "↓${localGit.behind}"
-                                else -> null
-                            },
                             enabled = localGit.exists,
                         ) { onOpenLocalSync() },
                     )
                 },
-                stage = gitPanelStage,
-                onStageChange = { gitPanelStage = it },
-                view = { kind ->
-                    GitPanelViewHost(
+                more = listOf(
+                    GitBubbleAction(
+                        "refresh",
+                        stringResource(R.string.action_refresh),
+                        Icons.Filled.Refresh,
+                    ) { gitTick++ },
+                ),
+                // 文件页没有底部导航栏：只留手势条
+                bottomInset = 24.dp,
+                content = { kind, height ->
+                    GitPanelContent(
                         kind = kind,
-                        onSelect = { gitPanelStage = GitPanelStage.View(it) },
+                        onSelect = { gitPanelStage = GitPanelStage.Expanded(it) },
                         git = localGit,
                         refreshTick = gitTick + resumeTick,
                         host = host,
@@ -843,17 +838,8 @@ fun FileViewerScreen(
                         },
                         // 上游探测结果也管工作区那行「未设置上游」：自持仓库不画那行
                         upstream = upstreamRel,
+                        height = height,
                     )
-                },
-                title = localGit.summary().resolve(),
-                // 顶部停靠：编辑态的底部是「提交信息 + 按钮」，面板停右上角避免遮挡
-                alignment = Alignment.TopEnd,
-                edgePadding = androidx.compose.foundation.layout.PaddingValues(end = 12.dp, top = 52.dp),
-                handleBadge = when {
-                    localGit.diverged -> "!"
-                    localGit.dirtyCount > 0 -> localGit.dirtyCount.toString()
-                    localGit.ahead > 0 -> localGit.ahead.toString()
-                    else -> null
                 },
             )
         }
@@ -887,6 +873,51 @@ fun FileViewerScreen(
             },
             onDismiss = { outletFlow.settle() },
             upstream = upstreamRel,
+        )
+    }
+
+    // 返回守卫：有改动 → 问「保存草稿？」（文案随提交模式变）
+    if (showDraftGuard) {
+        val body = when (effectiveMode) {
+            CommitMode.LOCAL_REPO -> R.string.editor_unsaved_local
+            CommitMode.MULTI_FILE -> R.string.editor_unsaved_multi
+            else -> R.string.editor_unsaved_single
+        }
+        AlertDialog(
+            onDismissRequest = { showDraftGuard = false },
+            title = {
+                Text(
+                    stringResource(R.string.editor_unsaved_guard_title),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Primer.TextPrimary,
+                )
+            },
+            text = {
+                Text(
+                    stringResource(body),
+                    fontSize = 12.5.sp,
+                    lineHeight = 19.sp,
+                    color = Primer.TextSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    feedback = if (saveDraft()) {
+                        Feedback(context.getString(R.string.toast_draft_saved), ok = true)
+                    } else {
+                        Feedback(context.getString(R.string.error_draft_save_failed), ok = false)
+                    }
+                    showDraftGuard = false
+                    editing = false
+                }) { Text(stringResource(R.string.action_save_draft)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showDraftGuard = false
+                    editing = false
+                }) { Text(stringResource(R.string.action_discard)) }
+            },
         )
     }
 
@@ -937,13 +968,12 @@ fun FileViewerScreen(
                 hits = p.hits,
                 onBack = { page = FilePage.None },
                 onProceed = {
-                    page = FilePage.None
-                    // 已确认内容可公开：跳过扫描直接执行当前模式的提交
-                    when (commitMode(context)) {
-                        CommitMode.SINGLE_FILE -> doCommitSingle()
-                        CommitMode.MULTI_FILE -> doBatchCommit(commitMsg, collectStagedFiles().map { it.path })
-                        CommitMode.LOCAL_REPO -> doLocalCommit()
-                        null -> Unit
+                    // 已确认内容可公开：跳过扫描，直接进提交页（提交信息在那一页填）
+                    page = when (modeOverride ?: commitMode(context)) {
+                        CommitMode.SINGLE_FILE -> FilePage.Stage(emptyList(), CommitMode.SINGLE_FILE, fromEditor = true)
+                        CommitMode.MULTI_FILE -> FilePage.Stage(collectStagedFiles(), CommitMode.MULTI_FILE, fromEditor = true)
+                        CommitMode.LOCAL_REPO -> FilePage.Stage(collectStagedFiles(), CommitMode.LOCAL_REPO, fromEditor = true)
+                        null -> FilePage.None
                     }
                 },
             )
@@ -957,7 +987,15 @@ fun FileViewerScreen(
                 onBack = { page = FilePage.None },
                 onPickMode = { /* 已固化 */ },
                 onCommit = { message, selected ->
-                    if (p.mode == CommitMode.LOCAL_REPO) {
+                    if (p.fromEditor) {
+                        // 编辑 → 保存：三条路各归各的提交器；LOCAL 要先把草稿写进工作树
+                        page = FilePage.None
+                        when (p.mode) {
+                            CommitMode.SINGLE_FILE -> doCommitSingle(message)
+                            CommitMode.MULTI_FILE -> doBatchCommit(message, selected)
+                            CommitMode.LOCAL_REPO -> doLocalCommit(message)
+                        }
+                    } else if (p.mode == CommitMode.LOCAL_REPO) {
                         // 工作台「提交」出口：整个工作区一起提交（引擎 add_all(".")，勾选无意义）
                         if (commitIdentityReady(context)) {
                             page = FilePage.None
@@ -1109,7 +1147,7 @@ fun FileViewerScreen(
                                         ?: "{}",
                                 ).optString("sha")
                             }.getOrDefault(sha)
-                            doCommitSingle()
+                            doCommitSingle(pendingMessage)
                         }
                         // 放弃本地，载入远端
                         "remote" -> {
@@ -1147,7 +1185,7 @@ fun FileViewerScreen(
                 modeOverride = mode
                 showModePicker = false
                 if (modePickerForCommit) {
-                    onCommitClick()
+                    openCommitPage()
                 } else {
                     feedback = Feedback(context.getString(R.string.state_commit_mode_changed, context.getString(mode.labelRes)), ok = true)
                 }
@@ -1170,6 +1208,11 @@ private sealed interface FilePage {
          * 见 `StageCommitScreen` 里的 `localRepo` 分支。
          */
         val mode: CommitMode = CommitMode.MULTI_FILE,
+        /**
+         * 是否来自「编辑 → 保存」（D-v：编辑态底部整块下线，保存进提交页）。
+         * 只有这条路的 LOCAL 档要先**把草稿写进工作树**再提交；工作台「提交」出口的工作树本来就脏。
+         */
+        val fromEditor: Boolean = false,
     ) : FilePage
 
     /**

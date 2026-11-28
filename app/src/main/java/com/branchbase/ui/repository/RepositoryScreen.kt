@@ -1868,18 +1868,13 @@ private fun CodePageGitPanel(
         onStageChange(next)
     }
 
-    val actions = listOf(
-        GitBubbleAction(
-            key = "mode",
-            label = stringResource(R.string.label_commit_mode_value_alt, modeLabel ?: stringResource(R.string.state_not_set)),
-            icon = Icons.Filled.Settings,
-            onClick = onPickMode,
-        ),
+    // 动作条：3 枚宿主动作 + 固定的「更多」（D-u）。提交模式进头部徽标、工作区成默认段、
+    // 刷新进状态卡与「更多」—— 原来那 6 枚一枚不少，只是各归其位。
+    val barActions = listOf(
         GitBubbleAction(
             key = "branch",
             label = stringResource(R.string.nav_branch_manage),
             icon = Icons.Filled.AccountTree,
-            badge = branches.size.takeIf { it > 0 }?.toString(),
             onClick = onOpenBranchManage,
         ),
         GitBubbleAction(
@@ -1891,33 +1886,19 @@ private fun CodePageGitPanel(
         ),
         GitBubbleAction(
             key = "sync",
+            // 动作条只有一格宽：这里永远用短标签，缺副本时靠置灰表达（长句留给状态卡）
             label = when {
-                !localGit.exists -> stringResource(R.string.state_local_repo_missing)
-                localGit.needsPush -> stringResource(R.string.action_push_local_branch)
-                localGit.needsPull -> stringResource(R.string.action_pull_remote_branch)
+                localGit.exists && localGit.needsPush -> stringResource(R.string.action_push_local_branch)
+                localGit.exists && localGit.needsPull -> stringResource(R.string.action_pull_remote_branch)
                 else -> stringResource(R.string.nav_local_branch_sync)
             },
             icon = Icons.Filled.Sync,
-            badge = when {
-                localGit.diverged -> stringResource(R.string.state_diverged)
-                localGit.ahead > 0 -> "↑${localGit.ahead}"
-                localGit.behind > 0 -> "↓${localGit.behind}"
-                else -> null
-            },
             enabled = localGit.exists,
             onClick = onOpenLocalSync,
         ),
-        GitBubbleAction(
-            key = "workspace",
-            label = stringResource(R.string.label_git_workspace),
-            icon = Icons.Filled.Checklist,
-            badge = localGit.dirtyCount.takeIf { it > 0 }?.toString(),
-            enabled = localGit.exists,
-            // 这一条进的是**视图档**（面板内换框，不收起面板）—— keepOpen 的第一个用户
-            keepOpen = true,
-        ) {
-            onStageChange(GitPanelStage.View(GitPanelKind.Workspace))
-        },
+    )
+
+    val moreActions = listOf(
         GitBubbleAction(
             key = "refresh",
             label = stringResource(R.string.action_refresh),
@@ -1926,14 +1907,26 @@ private fun CodePageGitPanel(
         ),
     )
 
-    GitBubblePanel(
-        actions = actions,
+    // 底栏形态决定抽屉要让开多少：悬浮栏盖在页面上，非悬浮栏是占位的
+    val floatingBar by GlassNavigationRuntime.enabled.collectAsState()
+
+    GitWorkbenchSheet(
         stage = stage,
         onStageChange = onStageChange,
-        view = { kind ->
-            GitPanelViewHost(
+        git = localGit,
+        subtitle = "$owner/$repo",
+        modeLabel = modeLabel ?: stringResource(R.string.state_not_set),
+        onOpenMode = onPickMode,
+        onRefresh = onRefresh,
+        actions = barActions,
+        more = moreActions,
+        // 悬浮玻璃栏盖在页面之上（页面延伸到屏幕底）：抽屉底部让 72dp，动作条才不被压住。
+        // 非悬浮栏是占位的（页面本来就止于栏上方）：不需要额外内边距，否则整块会被抬高。
+        bottomInset = if (floatingBar) 72.dp else 8.dp,
+        content = { kind, height ->
+            GitPanelContent(
                 kind = kind,
-                onSelect = { onStageChange(GitPanelStage.View(it)) },
+                onSelect = { onStageChange(GitPanelStage.Expanded(it)) },
                 git = localGit,
                 refreshTick = refreshTick,
                 host = host,
@@ -1949,19 +1942,12 @@ private fun CodePageGitPanel(
                 onMerge = onMerge,
                 onResumeMerge = onResumeMerge,
                 onAbortMerge = onAbortMerge,
-                // 四个写出口（§3.6）：null 时面板不画那枚胶囊 —— 本页四个都接
                 onCommit = onCommit,
                 onUndo = onUndo,
                 onUpstream = onUpstream,
                 upstream = upstream,
+                height = height,
             )
-        },
-        title = localGit.summary().resolve(),
-        handleBadge = when {
-            localGit.diverged -> "!"
-            localGit.dirtyCount > 0 -> localGit.dirtyCount.toString()
-            localGit.ahead > 0 -> localGit.ahead.toString()
-            else -> null
         },
     )
 

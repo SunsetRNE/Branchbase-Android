@@ -136,6 +136,8 @@ private fun CodeEditor.applyEditorAppearance() {
     setTypefaceText(Typeface.MONOSPACE)
     setTypefaceLineNumber(Typeface.MONOSPACE)
     setTextSize(TEXT_SIZE_SP)
+    // 行距：与只读预览的 16sp 行高对齐（预览那边显式写 lineHeight）
+    setLineSpacing(0f, LINE_SPACING_MULTIPLIER)
     setLineNumberMarginLeft(dp(GUTTER_MARGIN_DP))
     setDividerWidth(0f)
     setHighlightCurrentBlock(false)
@@ -144,8 +146,15 @@ private fun CodeEditor.applyEditorAppearance() {
     props.highlightMatchingDelimiters = true
 }
 
-/** 正文字号（sp）。比只读预览（12sp）略大一档：编辑时手指/眼睛的负担更重。 */
-private const val TEXT_SIZE_SP = 13f
+/**
+ * 正文字号（sp）与行距倍数。
+ *
+ * 2026-11-29 定版（行密度：12 / 16）：编辑态与只读预览**用同一个字号与行高**（12sp / ≈16dp）。
+ * 此前编辑 13sp、预览 12sp —— 两态切换时字与行一起跳，而「编辑要更大」并没有实测依据。
+ * 行距用倍数（1.15）而不是固定 dp：不同 ROM 的等宽字体上下行高不同，倍数跟着字体走。
+ */
+private const val TEXT_SIZE_SP = 12f
+private const val LINE_SPACING_MULTIPLIER = 1.15f
 
 /** 行号栏左侧留白（dp）。 */
 private const val GUTTER_MARGIN_DP = 8f

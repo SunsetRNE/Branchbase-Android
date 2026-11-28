@@ -207,6 +207,10 @@
     <string name="action_retry">Retry</string>
     <string name="action_open_in_browser">Open in browser</string>
     <string name="nav_security_alerts">Security alerts</string>
+    <string name="editor_unsaved_guard_title">Save a draft?</string>
+    <string name="editor_unsaved_single">This change has not been saved to GitHub yet. Keep a draft and you will be prompted to restore it next time.</string>
+    <string name="editor_unsaved_multi">This change has not been staged yet. Keep a draft and you will be prompted to restore it next time.</string>
+    <string name="editor_unsaved_local">This change has not been committed to the local repo yet. Keep a draft and you will be prompted to restore it next time.</string>
     <string name="action_save">Save</string>
     <string name="error_commit_failed_engine">Commit failed (engine unavailable)</string>
     <string name="nav_settings">Settings</string>
@@ -326,6 +330,7 @@
     <string name="action_edit">Edit</string>
     <string name="nav_downloads">Downloads</string>
     <string name="label_local_draft">Local draft</string>
+    <string name="note_local_repo_missing_scope">The working tree and refs need a local copy; the commit graph and file history still come from the server.</string>
     <string name="state_local_repo_missing">Local repository not cloned</string>
     <string name="error_commit_failed">Commit failed</string>
     <string name="toast_draft_saved">Draft saved</string>
@@ -2157,6 +2162,7 @@
     <string name="step_push">② Push</string>
     <string name="step_merge_main">③ Merge into main</string>
     <string name="action_see_branch_card">See the Branch card →</string>
+    <string name="git_workbench_title">Git workbench</string>
     <string name="action_open_workbench">Open Git workbench</string>
     <string name="label_upstream_value">%1$s → %2$s · set</string>
     <string name="action_manage">Manage</string>

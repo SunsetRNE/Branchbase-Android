@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -108,8 +110,6 @@ fun GitPanelViewHost(
     filePath: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val repoDir = remember(repo) { localRepoDir(context, repo) }
     Column(
         modifier
             .width(PANEL_WIDTH)
@@ -120,72 +120,138 @@ fun GitPanelViewHost(
     ) {
         GitPanelTabs(current = kind, onSelect = onSelect)
         Spacer(Modifier.height(8.dp))
-        // ── 内容区：**固定高度**（按档取，见 panelViewAreaHeight） ──
-        //
-        // 这是「取数前后面板高度不变」的实现点：骨架 / 空态 / 内容 / 失败**都活在这个盒子里**，
-        // 所以数据到达时变的是盒子里的东西，不是盒子本身。此前骨架只有 120dp 而内容能到 300dp+，
-        // 于是每次取数都会把整个面板撑高一次（`git-mode-design.md` §3.5 的现场）。
-        // clipToBounds：骨架行数按盒子高度算（`skeletonRowsFor`），多出来的也不许画到面板外
-        Box(Modifier.fillMaxWidth().height(panelViewAreaHeight(kind)).clipToBounds()) {
-            // 本地仓库快照还没读到时**先不出内容**：`git.loaded == false` 意味着
-            // 「还不知道有没有本地副本」，拿 `exists = false` 去渲染工作区档会先画一句
-            // 「未拉取到本地」，拿它去择源会让提交图先白取一次 REST（见 `LocalRepoGitState.loaded`）
-            if (!git.loaded) {
-                PanelAreaSkeleton(kind)
-            } else {
-                when (kind) {
-                    GitPanelKind.Workspace -> GitWorkspaceBody(
-                        git = git,
-                        onRefresh = onRefresh,
-                        onOpenSync = onOpenSync,
-                        onOpenBranches = onOpenBranches,
-                        onOpenDiff = onOpenDiff,
-                        onMerge = onMerge,
-                        onResumeMerge = onResumeMerge,
-                        onAbortMerge = onAbortMerge,
-                        onCommit = onCommit,
-                        onUndo = onUndo,
-                        onUpstream = onUpstream,
-                        upstream = upstream,
-                    )
-                    GitPanelKind.Graph -> CommitGraphPanel(
-                        host = host,
-                        token = token,
-                        owner = owner,
-                        repo = repo,
-                        branch = git.branch,
-                        repoDir = repoDir,
-                        localRepoExists = git.exists,
-                        refreshTick = refreshTick,
-                        dirtyCount = git.dirtyCount,
-                        onOpenWorkspace = { onSelect(GitPanelKind.Workspace) },
-                        onOpenSync = onOpenSync,
-                        onDeepen = onDeepen,
-                        onOpenCommitDiff = onOpenCommitDiff,
-                    )
-                    GitPanelKind.FileHistory -> GitFileHistoryPanel(
-                        host = host,
-                        token = token,
-                        owner = owner,
-                        repo = repo,
-                        branch = git.branch,
-                        repoDir = repoDir,
-                        localRepoExists = git.exists,
-                        // 代码页没有「当前文件」：null 时这一档如实说明去哪看（面板里不显示空列表）
-                        filePath = filePath,
-                        refreshTick = refreshTick,
-                        onOpenCommitDiff = onOpenCommitDiff,
-                        onDeepen = onDeepen,
-                    )
-                    GitPanelKind.Refs -> GitRefsPanel(
-                        repoDir = repoDir,
-                        localRepoExists = git.exists,
-                        refreshTick = refreshTick,
-                        onRefresh = onRefresh,
-                        onOpenSync = onOpenSync,
-                        onOpenBranches = onOpenBranches,
-                    )
-                }
+        GitPanelContent(
+            kind = kind,
+            onSelect = onSelect,
+            git = git,
+            refreshTick = refreshTick,
+            host = host,
+            token = token,
+            owner = owner,
+            repo = repo,
+            onRefresh = onRefresh,
+            onOpenSync = onOpenSync,
+            onOpenBranches = onOpenBranches,
+            onDeepen = onDeepen,
+            onOpenDiff = onOpenDiff,
+            onOpenCommitDiff = onOpenCommitDiff,
+            onMerge = onMerge,
+            onResumeMerge = onResumeMerge,
+            onAbortMerge = onAbortMerge,
+            onCommit = onCommit,
+            onUndo = onUndo,
+            onUpstream = onUpstream,
+            upstream = upstream,
+            filePath = filePath,
+            height = panelViewAreaHeight(kind),
+        )
+    }
+}
+
+
+/**
+ * 视图档的**内容**（不含卡片面与标签条）：固定高度盒 + 骨架 / 空态 / 内容 / 失败。
+ *
+ * 从 [GitPanelViewHost] 里抽出来，是为了让「工作台抽屉」复用同一份四段内容：
+ * 抽屉整块就是一个面，自己不画 16dp 卡与标签条，只提供分段控件与内容槽。
+ * 抽的时候**一行逻辑都没动** —— 盒子高度仍由调用方给（卡片形态按档取 [panelViewAreaHeight]，
+ * 抽屉形态按档位取），骨架 / 三态 / `loaded` 闸门都还在原位（`git-mode-design.md` §3.5）。
+ *
+ * @param height 内容区高度：卡片形态按档取；抽屉形态按抽屉档位取（半屏 / 全屏）。
+ */
+@Composable
+internal fun GitPanelContent(
+    kind: GitPanelKind,
+    onSelect: (GitPanelKind) -> Unit,
+    git: LocalRepoGitState,
+    refreshTick: Int,
+    host: String,
+    token: String,
+    owner: String,
+    repo: String,
+    onRefresh: () -> Unit,
+    onOpenSync: () -> Unit,
+    onOpenBranches: (() -> Unit)? = null,
+    onDeepen: (() -> Unit)? = null,
+    onOpenDiff: ((String) -> Unit)? = null,
+    onOpenCommitDiff: ((String) -> Unit)? = null,
+    onMerge: (() -> Unit)? = null,
+    onResumeMerge: (() -> Unit)? = null,
+    onAbortMerge: (() -> Unit)? = null,
+    onCommit: (() -> Unit)? = null,
+    onUndo: (() -> Unit)? = null,
+    onUpstream: (() -> Unit)? = null,
+    upstream: UpstreamRelation? = null,
+    filePath: String? = null,
+    height: Dp = panelViewAreaHeight(kind),
+) {
+    val context = LocalContext.current
+    val repoDir = remember(repo) { localRepoDir(context, repo) }
+    // ── 内容区：**固定高度**（按档取，见 panelViewAreaHeight） ──
+    //
+    // 这是「取数前后面板高度不变」的实现点：骨架 / 空态 / 内容 / 失败**都活在这个盒子里**，
+    // 所以数据到达时变的是盒子里的东西，不是盒子本身。此前骨架只有 120dp 而内容能到 300dp+，
+    // 于是每次取数都会把整个面板撑高一次（`git-mode-design.md` §3.5 的现场）。
+    // clipToBounds：骨架行数按盒子高度算（`skeletonRowsFor`），多出来的也不许画到面板外
+    Box(Modifier.fillMaxWidth().height(height).clipToBounds()) {
+        // 本地仓库快照还没读到时**先不出内容**：`git.loaded == false` 意味着
+        // 「还不知道有没有本地副本」，拿 `exists = false` 去渲染工作区档会先画一句
+        // 「未拉取到本地」，拿它去择源会让提交图先白取一次 REST（见 `LocalRepoGitState.loaded`）
+        if (!git.loaded) {
+            PanelAreaSkeleton(kind)
+        } else {
+            when (kind) {
+                GitPanelKind.Workspace -> GitWorkspaceBody(
+                    git = git,
+                    onRefresh = onRefresh,
+                    onOpenSync = onOpenSync,
+                    onOpenBranches = onOpenBranches,
+                    onOpenDiff = onOpenDiff,
+                    onMerge = onMerge,
+                    onResumeMerge = onResumeMerge,
+                    onAbortMerge = onAbortMerge,
+                    onCommit = onCommit,
+                    onUndo = onUndo,
+                    onUpstream = onUpstream,
+                    upstream = upstream,
+                )
+                GitPanelKind.Graph -> CommitGraphPanel(
+                    host = host,
+                    token = token,
+                    owner = owner,
+                    repo = repo,
+                    branch = git.branch,
+                    repoDir = repoDir,
+                    localRepoExists = git.exists,
+                    refreshTick = refreshTick,
+                    dirtyCount = git.dirtyCount,
+                    onOpenWorkspace = { onSelect(GitPanelKind.Workspace) },
+                    onOpenSync = onOpenSync,
+                    onDeepen = onDeepen,
+                    onOpenCommitDiff = onOpenCommitDiff,
+                )
+                GitPanelKind.FileHistory -> GitFileHistoryPanel(
+                    host = host,
+                    token = token,
+                    owner = owner,
+                    repo = repo,
+                    branch = git.branch,
+                    repoDir = repoDir,
+                    localRepoExists = git.exists,
+                    // 代码页没有「当前文件」：null 时这一档如实说明去哪看（面板里不显示空列表）
+                    filePath = filePath,
+                    refreshTick = refreshTick,
+                    onOpenCommitDiff = onOpenCommitDiff,
+                    onDeepen = onDeepen,
+                )
+                GitPanelKind.Refs -> GitRefsPanel(
+                    repoDir = repoDir,
+                    localRepoExists = git.exists,
+                    refreshTick = refreshTick,
+                    onRefresh = onRefresh,
+                    onOpenSync = onOpenSync,
+                    onOpenBranches = onOpenBranches,
+                )
             }
         }
     }
@@ -368,6 +434,30 @@ fun GitWorkspaceBody(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth()) {
+        // 没有本地副本：这一档**没有内容可说**。原来会先画一行「—」再写「本地仓库未拉取」，
+        // 看起来像加载失败；现在给一个居中的空态（拉取入口是下一步的 onClone 出口）。
+        if (!git.exists) {
+            Box(Modifier.fillMaxWidth().fillMaxHeight(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        stringResource(R.string.state_local_repo_missing),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Primer.TextPrimary,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        stringResource(R.string.note_local_repo_missing_scope),
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        color = Primer.TextTertiary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 28.dp),
+                    )
+                }
+            }
+            return@Column
+        }
         // ── 头：分支 + 领先 / 落后（数字全部来自同一份快照） ──
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -438,14 +528,7 @@ fun GitWorkspaceBody(
         Spacer(Modifier.height(8.dp))
 
         // ── 内容：改动文件清单 / 干净 ──
-        if (!git.exists) {
-            Text(
-                stringResource(R.string.state_local_repo_missing),
-                fontSize = 12.sp,
-                color = Primer.TextTertiary,
-                modifier = Modifier.padding(vertical = 10.dp),
-            )
-        } else if (git.dirty.isEmpty()) {
+        if (git.dirty.isEmpty()) {
             Text(
                 stringResource(R.string.state_workspace_clean),
                 fontSize = 12.sp,

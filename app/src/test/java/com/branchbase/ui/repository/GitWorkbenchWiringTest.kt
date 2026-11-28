@@ -40,6 +40,7 @@ class GitWorkbenchWiringTest {
     /** 面板这一族的源码（含状态模型与两个数据档）。**只给出口、不自己取数**。 */
     private val panelSources = listOf(
         "src/main/java/com/branchbase/ui/repository/GitBubblePanel.kt",
+        "src/main/java/com/branchbase/ui/repository/GitWorkbenchSheet.kt",
         "src/main/java/com/branchbase/ui/repository/GitPanelStage.kt",
         "src/main/java/com/branchbase/ui/repository/GitWorkspacePanel.kt",
         "src/main/java/com/branchbase/ui/repository/GitRefsPanel.kt",
@@ -123,7 +124,7 @@ class GitWorkbenchWiringTest {
         // 这里查的是**常量引用**（各处都该用 GIT_WORKBENCH_LOG_TAG，不写字面量 ——
         // 那样才能保证 tag 只有一处真源）
         val entries = mapOf(
-            "src/main/java/com/branchbase/ui/repository/GitBubblePanel.kt" to "面板动作与档位",
+            "src/main/java/com/branchbase/ui/repository/GitWorkbenchSheet.kt" to "面板动作与档位",
             "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt" to "深链接进入与返回退档",
             "src/main/java/com/branchbase/ui/profile/SubPageScreens.kt" to "设置列表进入",
             "src/main/java/com/branchbase/ui/repository/GitRefsPanel.kt" to "引用树取数",
@@ -459,7 +460,7 @@ class GitWorkbenchWiringTest {
         // 用户以为排除了某个文件，实际没有。所以这一档的清单只作展示。
         val prep = source("src/main/java/com/branchbase/ui/decision/CommitPrepScreens.kt")
         assertTrue("提交页要有本地仓库档的分支", prep.contains("CommitMode.LOCAL_REPO"))
-        assertTrue("本地仓库档不许拿「一个都没勾」拦提交", prep.contains("if (!localRepo && selectedCount == 0)"))
+        assertTrue("本地仓库档不许拿「一个都没勾」拦提交", prep.contains("if (!localRepo && mode != CommitMode.SINGLE_FILE && selectedCount == 0)"))
         assertTrue("本地仓库档的文件行不许可点（勾选无意义）", prep.contains("localRepo"))
         // 反过来：引擎那边确实是整树加入索引 —— 钉子留在改口径的那一天
         val engine = source("../core/src/git/mod.rs")

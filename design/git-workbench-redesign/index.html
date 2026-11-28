@@ -1,0 +1,2783 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Git 工作台 × 提交模式 · 重绘原型 v2</title>
+<!--
+  ⚠️ 一次性草图（不是产品 UI）。v2（2026-11-29）按真机截图重画了背景页：
+
+    v1 的代码页是我照文件页截图臆造的（裸行 + 4 项底栏 + 自造分支横条），与真机不符。
+    v2 逐项对齐源码：
+      · 顶栏 = RepoHeaderRow（返回 / owner/repo 16sp / 28dp 浮层分支卡 / 刷新 22dp）
+      · 路径行 = BreadcrumbBar（卡片面：16dp 外距 + 12dp 内边距 + 12dp 圆角 + 4dp 阴影）
+      · 文件行 = FileTreeRow（卡片 + TintChip：目录 DONE 紫 / 文件 NEUTRAL + 文件大小）
+      · 底栏 = GlassRepoBar（5 项 + ⋮，悬浮玻璃胶囊，选中项是彩色玻璃滑块）
+    动作集合也对齐了：代码页 6 枚（提交模式 / 分支管理·4 / 对比分支 / 本地仓库未拉取 /
+    工作区 / 刷新），文件页 5 枚（编辑 / 提交模式 / 工作区 / 分支管理 / 同步）。
+
+  重绘后的收法（**一枚都不丢**）：
+    提交模式 → 抽屉头部徽标（点开 CommitModeChooser(Sheet)）
+    工作区   → 抽屉默认段（不再是一枚动作）
+    刷新     → 状态条右侧（重读本地 git 状态 + 页面数据）
+    其余三枚 → 常驻动作条：分支管理 / 对比分支 / 本地分支同步（文件页是 编辑 / 分支管理 / 同步）
+    写出口   → 「改动」段底部胶囊：提交… / 撤销提交… / 上游… / 合并分支…（仍是出口，不是执行）
+
+  载体：气泡球 → 贴底抽屉（仍不跳页面，改的是载体不是层级）；收起态是贴底胶囊。
+  结论与落地清单写在 docs/specs/prototypes/git-workbench-redesign.md。
+-->
+<style>
+  :root {
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+    --page-bg: #E9EBF0;
+    --page-ink: #050505;
+    --page-ink-2: #41434E;
+    --page-ink-3: #6A6D7C;
+    --page-line: #DFE1E7;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    padding: 26px 16px 56px;
+    background: var(--page-bg);
+    color: var(--page-ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; }
+  a { color: inherit; }
+  button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+    outline: 2px solid #0969DA;
+    outline-offset: 2px;
+  }
+
+  /* ───────── 原型页头（不是产品 UI） ───────── */
+  .masthead {
+    max-width: 900px;
+    margin: 0 auto 14px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .eyebrow {
+    margin: 0 0 7px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--page-ink-3);
+  }
+  .masthead h1 {
+    margin: 0 0 8px;
+    font-size: 25px;
+    line-height: 1.16;
+    letter-spacing: -.02em;
+  }
+  .lede {
+    margin: 0;
+    max-width: 620px;
+    font-size: 12.5px;
+    line-height: 19px;
+    color: var(--page-ink-2);
+  }
+  .lede code {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, .055);
+  }
+  .jump { display: flex; gap: 6px; flex-wrap: wrap; }
+  .jump a {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 999px;
+    background: #fff;
+    border: 1px solid var(--page-line);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--page-ink-2);
+    text-decoration: none;
+  }
+  .jump a:hover { color: var(--page-ink); border-color: #C9CCD4; }
+
+  .legend {
+    max-width: 900px;
+    margin: 0 auto 18px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: #fff;
+    border: 1px solid var(--page-line);
+    font-size: 10.5px;
+    color: var(--page-ink-3);
+  }
+  .legend .lt { font-weight: 800; letter-spacing: .08em; color: var(--page-ink-2); }
+  .legend .lg { display: inline-flex; align-items: center; gap: 5px; }
+  .legend .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .dot.accent { background: #0969DA; }
+  .dot.warning { background: #F66A0A; }
+  .dot.neutral { background: #9194A1; }
+  .dot.success { background: #28A745; }
+  .dot.danger { background: #D73A49; }
+  .dot.done { background: #6F42C1; }
+
+  /* ───────── 画布与手机框 ───────── */
+  .stage {
+    max-width: 900px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 30px 20px;
+  }
+  .col { margin: 0; min-width: 0; }
+  .cap { margin: 0 0 9px; }
+  .cap h2 {
+    margin: 0 0 4px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: -.01em;
+  }
+  .cap .theme {
+    display: inline-flex;
+    align-items: center;
+    height: 17px;
+    padding: 0 6px;
+    border-radius: 5px;
+    background: #fff;
+    border: 1px solid var(--page-line);
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--page-ink-3);
+    letter-spacing: .02em;
+  }
+  .cap p { margin: 0; font-size: 11px; line-height: 16px; color: var(--page-ink-3); }
+  .cap p b { color: var(--page-ink-2); font-weight: 700; }
+
+  .frame { position: relative; width: 100%; height: 844px; scroll-margin-top: 16px; }
+  .device {
+    position: absolute;
+    top: 0; left: 0;
+    width: 390px;
+    height: 844px;
+    transform: scale(var(--s, 1));
+    transform-origin: top left;
+    border-radius: 32px;
+    overflow: hidden;
+    background: var(--canvas);
+    color: var(--text-1);
+    box-shadow: 0 22px 54px rgba(16, 24, 40, .18);
+    border: 1px solid rgba(0, 0, 0, .10);
+    display: flex;
+    flex-direction: column;
+  }
+  .frame.flash .device { animation: frame-flash 1.1s ease; }
+  @keyframes frame-flash {
+    0%, 100% { box-shadow: 0 22px 54px rgba(16, 24, 40, .18); }
+    30% { box-shadow: 0 0 0 4px rgba(9, 105, 218, .38), 0 22px 54px rgba(16, 24, 40, .18); }
+  }
+
+  /* ───────── 主题令牌（与 PrimerPalette 对齐） ───────── */
+  .device[data-theme="light"] {
+    color-scheme: light;
+    --canvas: #FFFFFF;
+    --surface: #FFFFFF;
+    --fill: #F7F7F9;
+    --fill-strong: #EFF0F5;
+    --text-1: #050505;
+    --text-2: #41434E;
+    --text-3: #6A6D7C;
+    --icon-1: #000000;
+    --icon-2: #9194A1;
+    --border: #BFC1C9;
+    --hairline: #E3E4E8;
+    --control: #000000;
+    --accent: #0969DA;
+    --link: #0969DA;
+    --success: #28A745;
+    --danger: #D73A49;
+    --warning: #F66A0A;
+    --done: #6F42C1;
+    --accent-text: #0550AE;
+    --success-text: #1A7F37;
+    --danger-text: #9E1C24;
+    --warning-text: #7D4C00;
+    --done-text: #6F42C1;
+    --accent-tint: rgba(9, 105, 218, .12);
+    --success-tint: rgba(40, 167, 69, .12);
+    --danger-tint: rgba(215, 58, 73, .12);
+    --warning-tint: rgba(246, 106, 10, .12);
+    --done-tint: rgba(111, 66, 193, .12);
+    --neutral-tint: rgba(0, 0, 0, .06);
+    --code-bg: #F6F8FA;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 10px 24px rgba(16, 24, 40, .06);
+    --shadow-card: 0 1px 2px rgba(16, 24, 40, .05), 0 4px 10px rgba(16, 24, 40, .06);
+    --shadow-pop: 0 10px 30px rgba(16, 24, 40, .20);
+    --shadow-sheet: 0 -10px 40px rgba(16, 24, 40, .18);
+    --scrim: rgba(0, 0, 0, .28);
+    --press: rgba(0, 0, 0, .05);
+    --on-accent: #FFFFFF;
+    --glass: rgba(255, 255, 255, .72);
+    --glass-sel: rgba(9, 105, 218, .13);
+    --toast-bg: #17181C;
+    --toast-ink: #FFFFFF;
+  }
+  .device[data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #0D1117;
+    --surface: #161B22;
+    --fill: #161B22;
+    --fill-strong: #21262D;
+    --text-1: #E6EDF3;
+    --text-2: #C9D1D9;
+    --text-3: #8B949E;
+    --icon-1: #FFFFFF;
+    --icon-2: #8B949E;
+    --border: #30363D;
+    --hairline: #21262D;
+    --control: #6E7681;
+    --accent: #1F6FEB;
+    --link: #2F81F7;
+    --success: #3FB950;
+    --danger: #F85149;
+    --warning: #D29922;
+    --done: #A371F7;
+    --accent-text: #79C0FF;
+    --success-text: #3FB950;
+    --danger-text: #F85149;
+    --warning-text: #D29922;
+    --done-text: #A371F7;
+    --accent-tint: rgba(31, 111, 235, .16);
+    --success-tint: rgba(63, 185, 80, .14);
+    --danger-tint: rgba(248, 81, 73, .14);
+    --warning-tint: rgba(210, 153, 34, .14);
+    --done-tint: rgba(163, 113, 247, .14);
+    --neutral-tint: rgba(255, 255, 255, .07);
+    --code-bg: #161B22;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .62), 0 10px 24px rgba(0, 0, 0, .38);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, .5), 0 4px 10px rgba(0, 0, 0, .3);
+    --shadow-pop: 0 14px 36px rgba(0, 0, 0, .66);
+    --shadow-sheet: 0 -10px 40px rgba(0, 0, 0, .72);
+    --scrim: rgba(0, 0, 0, .56);
+    --press: rgba(255, 255, 255, .07);
+    --on-accent: #FFFFFF;
+    --glass: rgba(22, 27, 34, .74);
+    --glass-sel: rgba(31, 111, 235, .22);
+    --toast-bg: #E6EDF3;
+    --toast-ink: #0D1117;
+  }
+
+  /* ───────── 手机壳内部 ───────── */
+  .statusbar {
+    flex: 0 0 44px;
+    height: 44px;
+    padding: 0 22px 0 26px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    font-weight: 650;
+    letter-spacing: .01em;
+  }
+  .statusbar .sb-right { display: flex; align-items: center; gap: 5px; }
+  .sb-ic { width: 13px; height: 13px; fill: var(--icon-1); }
+  .sb-battery { width: 18px; height: 10px; border: 1px solid var(--icon-1); border-radius: 2.5px; padding: 1.5px; }
+  .sb-battery i { display: block; width: 72%; height: 100%; border-radius: 1px; background: var(--icon-1); }
+
+  /* 顶栏：RepoHeaderRow（12 / 8 边距、16sp 标题、28dp 分支卡、22dp 刷新） */
+  .appbar {
+    flex: 0 0 44px;
+    height: 44px;
+    padding: 0 8px 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .iconbtn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    color: var(--icon-1);
+    cursor: pointer;
+    flex: 0 0 32px;
+    padding: 0;
+  }
+  .iconbtn:hover { background: var(--press); }
+  .iconbtn .ic { width: 22px; height: 22px; }
+  .iconbtn.sm { width: 26px; height: 26px; flex: 0 0 26px; }
+  .iconbtn.sm .ic { width: 16px; height: 16px; }
+
+  .text-act {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--link);
+    font-size: 12.5px;
+    line-height: 16px;
+    padding: 6px 5px;
+    border-radius: 7px;
+    cursor: pointer;
+    flex: 0 0 auto;
+  }
+
+  .titles { flex: 1; min-width: 0; }
+  .titles h3 {
+    margin: 0;
+    font-size: 16px;
+    line-height: 20px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .titles .sub {
+    margin-top: 1px;
+    font-size: 10px;
+    line-height: 12px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 28dp 浮层分支卡（BranchChip） */
+  .branch-chip {
+    appearance: none;
+    border: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 9px;
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+    color: var(--text-1);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    flex: 0 0 auto;
+    max-width: 140px;
+  }
+  .branch-chip .ic { width: 13px; height: 13px; color: var(--icon-2); }
+  .branch-chip .bn {
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .branch-chip .caret { color: var(--text-3); width: 10px; height: 10px; }
+
+  .screen {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0 0 96px;
+    scrollbar-width: none;
+  }
+  .screen::-webkit-scrollbar { display: none; }
+
+  .home-indicator {
+    position: absolute;
+    left: 50%;
+    bottom: 6px;
+    width: 118px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--text-1);
+    opacity: .22;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  .ic { display: block; width: 1em; height: 1em; fill: currentColor; flex: 0 0 auto; }
+
+  /* 语义图标牌：牌 = 图标色 12%，图标 = 语义填充色（TintChip） */
+  .chip {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    display: grid;
+    place-items: center;
+    border-radius: 6px;
+    background: var(--neutral-tint);
+    color: var(--icon-2);
+  }
+  .chip .ic { width: 13px; height: 13px; }
+  .chip.lg { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px; }
+  .chip.lg .ic { width: 17px; height: 17px; }
+  .t-accent { background: var(--accent-tint); color: var(--accent); }
+  .t-success { background: var(--success-tint); color: var(--success); }
+  .t-done { background: var(--done-tint); color: var(--done); }
+  .t-warning { background: var(--warning-tint); color: var(--warning); }
+  .t-danger { background: var(--danger-tint); color: var(--danger); }
+  .t-neutral { background: var(--neutral-tint); color: var(--icon-2); }
+
+  /* 路径行：BreadcrumbBar（卡片同形） */
+  .crumb {
+    margin: 2px 16px;
+    padding: 7px 12px;
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+    font-size: 12.5px;
+    color: var(--text-3);
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+  }
+
+  /* 文件 / 目录行：FileTreeRow（卡片 + 图标牌 + 大小） */
+  .trow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 2px 16px;
+    padding: 5px 12px;
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+    min-height: 32px;
+    cursor: pointer;
+  }
+  .trow:active { background: var(--fill); }
+  .tname { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tsize { font-size: 11px; color: var(--text-3); flex: 0 0 auto; }
+
+  /* 文件页（未拉取那屏的背后）：只读代码 + 顶栏「编辑」 */
+  .codeview { flex: 1; min-height: 0; overflow: hidden; background: var(--code-bg); padding-top: 4px; }
+  .cl { display: flex; align-items: baseline; padding: 1.5px 12px 1.5px 0; }
+  .cl .n {
+    flex: 0 0 34px;
+    text-align: right;
+    padding-right: 10px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-3);
+    opacity: .6;
+  }
+  .cl .t { font-family: var(--mono); font-size: 11px; line-height: 17px; color: var(--text-2); white-space: pre; }
+  .cl .t b { font-weight: 700; color: var(--text-1); }
+  .cl.hl { background: var(--accent-tint); }
+
+  /* ───────── 悬浮玻璃底栏（GlassRepoBar 的静态近似） ───────── */
+  .glass {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 10px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    padding: 0 4px;
+    border-radius: 24px;
+    background: var(--glass);
+    border: 1px solid var(--hairline);
+    box-shadow: 0 8px 22px rgba(16, 24, 40, .16);
+    backdrop-filter: blur(20px) saturate(1.5);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  }
+  .gcell {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    height: 40px;
+    border-radius: 18px;
+    color: var(--icon-2);
+    cursor: pointer;
+  }
+  .gcell .ic { width: 21px; height: 21px; }
+  .gcell.on { background: var(--glass-sel); color: var(--accent); }
+  .gcell.more { flex: 0 0 44px; }
+
+  /* 收起态：贴底胶囊（在玻璃栏之上） */
+  .dock-pill {
+    position: absolute;
+    left: 50%;
+    bottom: 70px;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 13px 0 11px;
+    border-radius: 999px;
+    border: 1px solid var(--hairline);
+    background: var(--surface);
+    box-shadow: var(--shadow-pop);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-1);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .dock-pill:active { transform: translateX(-50%) scale(.97); }
+  .dock-pill .ic { width: 14px; height: 14px; color: var(--text-2); }
+  .dock-pill .dp-branch { font-family: var(--mono); font-size: 11.5px; }
+  .dock-pill .dp-sep { width: 1px; height: 12px; background: var(--hairline); }
+  .dock-pill .dp-dirty { color: var(--text-2); font-weight: 650; }
+  .dock-pill .dp-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--warning); }
+  .dock-pill .dp-chev { color: var(--text-3); }
+
+  /* ───────── 抽屉 ───────── */
+  .scrim { position: absolute; inset: 0; background: var(--scrim); }
+  .sheet {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: var(--sh, 516px);
+    transition: height .26s cubic-bezier(.2, .8, .2, 1);
+    border-radius: 20px 20px 0 0;
+    background: var(--canvas);
+    box-shadow: var(--shadow-sheet);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  /* 抓握条：命中区比 4dp 的视觉条大得多（两档拖动靠它，手指才够得着） */
+  .grabber-hit { padding: 8px 0 6px; cursor: grab; touch-action: none; }
+  .grabber-hit:active { cursor: grabbing; }
+  .grabber { width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto; }
+  .sheet.is-full { --sh: 778px; }
+  .sheet.is-full .pane-wrap { height: 560px; }
+  .sheet.dragging { transition: none; }
+
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px 2px 16px;
+  }
+  .sh-l { flex: 1; min-width: 0; }
+  .sh-title { display: block; font-size: 15px; font-weight: 800; letter-spacing: -.01em; }
+  .sh-sub {
+    display: inline-block;
+    max-width: 100%;
+    margin-top: 3px;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: var(--fill);
+    font-size: 10px;
+    line-height: 14px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 提交模式徽标（v1 里那行「提交模式：本地管理 · git本地」收在这里） */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 8px 0 9px;
+    border-radius: 999px;
+    background: var(--mt, var(--success-tint));
+    color: var(--mx, var(--text-1));
+    font-size: 10.5px;
+    font-weight: 750;
+    cursor: pointer;
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+  .badge .bdot { width: 6px; height: 6px; border-radius: 50%; background: var(--m, var(--success)); }
+  .badge .ic { width: 12px; height: 12px; opacity: .8; }
+
+  /* 状态条 */
+  .gitstate {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 2px 16px 0;
+    padding: 4px 5px 4px 7px;
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+  }
+  /* 状态卡里的刷新：浅灰圆钮（卡上的按钮，不再是一枚裸图标） */
+  .gitstate .iconbtn {
+    width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
+    border-radius: 8px;
+    background: var(--fill-strong);
+    color: var(--text-2);
+  }
+  .gitstate .iconbtn .ic { width: 15px; height: 15px; }
+  /* 胶囊不许被压缩换行：这一行是「读一眼」的状态，折行就变成两块 */
+  .gitstate > * { flex: 0 0 auto; }
+  .gitstate .st-branch, .gitstate .st-dirty, .gitstate .st-num { white-space: nowrap; }
+  .st-branch {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 7px;
+    background: var(--accent-tint);
+    color: var(--accent-text);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .st-branch .ic { width: 12px; height: 12px; color: currentColor; }
+  .st-num {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+  }
+  .st-num .ic { width: 10px; height: 10px; }
+  .st-num.up { background: var(--success-tint); color: var(--success-text); }
+  .st-num.down { background: var(--danger-tint); color: var(--danger-text); }
+  .st-num.zero { background: var(--neutral-tint); color: var(--text-3); }
+  .st-dirty {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 7px;
+    background: var(--warning-tint);
+    color: var(--warning-text);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .st-dirty .d { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  /* 上游：参照物，不是状态 —— 中性底 + 1dp 描边，不再多引一种颜色 */
+  .st-track {
+    display: inline-block;
+    max-width: 110px;
+    height: 24px;
+    line-height: 22px;
+    padding: 0 8px;
+    border-radius: 7px;
+    background: var(--fill);
+    border: 1px solid var(--hairline);
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .gitstate .sp { flex: 1; }
+
+  /* 分段控件 */
+  .seg {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    height: 34px;
+    margin: 0 16px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--fill-strong);
+    flex: 0 0 auto;
+  }
+  .seg-thumb {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    width: calc((100% - 6px) / 4);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .10);
+    transform: translateX(calc(var(--i, 0) * 100%));
+    transition: transform .22s cubic-bezier(.2, .8, .2, 1);
+  }
+  .device[data-theme="dark"] .seg-thumb { box-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+  .seg-i {
+    position: relative;
+    z-index: 1;
+    appearance: none;
+    border: 0;
+    background: transparent;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--text-3);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 0;
+  }
+  .seg-i.is-on { color: var(--text-1); }
+  .seg-i:disabled { color: var(--text-3); opacity: .42; cursor: default; }
+  .seg-i .cnt {
+    font-size: 9.5px;
+    font-weight: 800;
+    color: var(--warning-text);
+    background: var(--warning-tint);
+    border-radius: 5px;
+    padding: 0 4px;
+    line-height: 14px;
+  }
+
+  /* 内容区：固定高（§3.5 的「不许边加载边长高」在原型里也要看得见） */
+  .pane-wrap {
+    flex: 0 0 auto;
+    height: 300px;
+    margin: 10px 16px 0;
+    overflow: hidden;
+  }
+  .pane { display: none; height: 100%; overflow-y: auto; scrollbar-width: none; }
+  .pane::-webkit-scrollbar { display: none; }
+  .pane.is-on { display: block; }
+
+  .scope {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    margin: 1px 0 3px;
+    padding: 0 8px;
+    border-radius: 8px;
+    background: var(--fill);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .scope .d { width: 5px; height: 5px; border-radius: 50%; background: var(--warning); }
+
+  /* 改动行 */
+  .frow2 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 44px;
+    border-bottom: 1px solid var(--hairline);
+    cursor: pointer;
+  }
+  .frow2:last-of-type { border-bottom: 0; }
+  .frow2:active { background: var(--press); }
+  .fst {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    border-radius: 5px;
+    display: grid;
+    place-items: center;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+  }
+  .fst.m { background: var(--warning-tint); color: var(--warning-text); }
+  .fst.a { background: var(--success-tint); color: var(--success-text); }
+  .fst.d { background: var(--danger-tint); color: var(--danger-text); }
+  .fpath {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fpath .dim { color: var(--text-3); }
+  .fnum { font-family: var(--mono); font-size: 10px; color: var(--text-3); white-space: nowrap; }
+  .fnum .add { color: var(--success-text); }
+  .fnum .del { color: var(--danger-text); }
+
+  /* 写出口胶囊（面板只给出口，点下去是后果弹窗） */
+  .outlets { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
+  .ochip {
+    appearance: none;
+    border: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 8px;
+    background: var(--fill-strong);
+    color: var(--text-1);
+    font-size: 11px;
+    font-weight: 650;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .ochip:disabled { color: var(--text-3); opacity: .5; cursor: default; }
+  .ochip.pri { background: var(--accent); color: var(--on-accent); }
+  .ochip.pri:disabled { background: var(--fill-strong); color: var(--text-3); }
+
+  .pane-foot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 0 4px;
+    font-size: 10.5px;
+    color: var(--text-3);
+  }
+
+  /* ───────── 提交模式：与真机同构的单选行（16dp 行内距 / 12dp 竖向 / 18dp 圆点 / 14sp 标题） ───────── */
+  .opt {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 2px 16px 6px;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+    border: 1.5px solid transparent;
+    cursor: pointer;
+    transition: border-color .16s ease;
+  }
+  /* 选中：白面卡 + 该档色 1.5dp 描边（与首页 / 分支页的卡面同一套，不叠底色） */
+  .opt.is-on { border-color: var(--m); }
+  .opt .dot {
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+    border-radius: 50%;
+    border: 2px solid var(--control);
+    background: transparent;
+  }
+  .opt.is-on .dot { border-color: var(--m); background: var(--m); }
+  .opt-txt { flex: 1; min-width: 0; }
+  .opt-name { font-size: 14px; line-height: 19px; font-weight: 600; color: var(--text-1); }
+  .opt-desc { margin-top: 2px; font-size: 12px; line-height: 17px; color: var(--text-3); }
+  .opt.compact {
+    margin: 0 4px 6px;
+    padding: 10px 12px;
+    align-items: center;
+    border-radius: 11px;
+    box-shadow: none;
+    border-color: var(--hairline);
+    background: var(--fill);
+  }
+  .opt.compact.is-on { border-color: var(--m); background: var(--surface); }
+  .opt.compact .dot { flex-basis: 16px; width: 16px; height: 16px; margin-top: 0; }
+  .opt.compact .opt-name { font-size: 13.5px; line-height: 18px; }
+  .opt.compact .opt-desc { margin-top: 1px; font-size: 11px; line-height: 15px; }
+
+  /* 行尾「本地仓库」：真机是 1dp 描边的胶囊（BorderControl） */
+  .repo-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--control);
+    background: transparent;
+    color: var(--text-1);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    flex: 0 0 auto;
+    align-self: center;
+  }
+  .repo-pill .ic { width: 13px; height: 13px; color: var(--text-2); }
+
+  /* ───────── 提交模式说明（真机的 ModalBottomSheet） ───────── */
+  .drawer { --sh: 566px; }
+  .drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 20px 0; scrollbar-width: none; }
+  .drawer-body::-webkit-scrollbar { display: none; }
+  .d-title { margin: 0; font-size: 16px; font-weight: 750; }
+  .d-intro { margin: 6px 0 14px; font-size: 12.5px; line-height: 19px; color: var(--text-2); }
+  .d-mode {
+    margin-bottom: 8px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+    border: 1.5px solid transparent;
+  }
+  .d-mode.is-current { border-color: var(--success); }
+  .d-head { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 650; }
+  .d-head .pd { width: 6px; height: 6px; border-radius: 50%; background: var(--m); }
+  .d-current { font-size: 10.5px; font-weight: 600; color: var(--success-text); }
+  .d-sub { margin-top: 3px; font-size: 12px; color: var(--text-2); }
+  .d-body { margin-top: 3px; font-size: 12px; line-height: 18px; color: var(--text-3); }
+  .d-foot { margin-top: 2px; font-size: 11.5px; line-height: 17px; color: var(--text-3); }
+  .d-group { margin: 16px 0 6px; font-size: 11px; font-weight: 700; color: var(--text-3); }
+
+  /* 提交图行 */
+  .crow { display: flex; align-items: stretch; height: 54px; }
+  .lane { position: relative; width: 22px; flex: 0 0 22px; }
+  .lane::before {
+    content: "";
+    position: absolute;
+    left: 10px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--done-tint);
+  }
+  .crow:first-child .lane::before { top: 50%; }
+  .crow:last-of-type .lane::before { bottom: 50%; }
+  .lane i {
+    position: absolute;
+    left: 6px;
+    top: 50%;
+    margin-top: -5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--done);
+    border: 2px solid var(--canvas);
+  }
+  .crow.plain .lane i { background: var(--border); }
+  .cbody { flex: 1; min-width: 0; padding: 8px 0 0 6px; }
+  .ctitle { font-size: 12px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cmeta { margin-top: 2px; display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 10px; color: var(--text-3); }
+  .cmeta .sha { color: var(--text-2); }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 5px;
+    font-size: 9px;
+    font-weight: 750;
+    letter-spacing: .01em;
+  }
+  .tag.accent { background: var(--accent-tint); color: var(--accent-text); }
+  .tag.success { background: var(--success-tint); color: var(--success-text); }
+
+  /* 引用 */
+  .group-label {
+    margin: 4px 0 2px;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    color: var(--text-3);
+  }
+  .refrow { display: flex; align-items: center; gap: 8px; height: 38px; border-bottom: 1px solid var(--hairline); }
+  .refrow:last-child { border-bottom: 0; }
+  .refrow .rname { flex: 1; min-width: 0; font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .refrow .ic { width: 13px; height: 13px; color: var(--icon-2); }
+  .refrow .rnum { font-family: var(--mono); font-size: 9.5px; color: var(--text-3); }
+
+  /* 空态（未拉取） */
+  .empty {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0 14px;
+  }
+  .empty-ic {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    background: var(--fill-strong);
+    color: var(--text-2);
+  }
+  .empty-ic .ic { width: 22px; height: 22px; }
+  .empty-t { margin: 10px 0 0; font-size: 13.5px; font-weight: 750; }
+  .empty-d { margin: 5px 0 0; font-size: 11px; line-height: 17px; color: var(--text-3); max-width: 268px; }
+  .empty-acts { margin-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 7px; }
+
+  .btn-primary {
+    appearance: none;
+    border: 0;
+    height: 38px;
+    padding: 0 22px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 12.5px;
+    font-weight: 750;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .btn-primary .ic { width: 15px; height: 15px; }
+  .btn-primary:disabled { opacity: .45; cursor: default; }
+  .btn-ghost {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--link);
+    font-size: 12px;
+    font-weight: 650;
+    padding: 7px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  /* 动作条：3 枚宿主动作（与原气泡的动作集合一一对应） */
+  .acts3 {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 16px 0;
+  }
+  .act3 {
+    flex: 1;
+    min-width: 0;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    height: 50px;
+    border-radius: 10px;
+    border: 0;
+    background: var(--fill-strong);
+    color: var(--text-2);
+    font-size: 10px;
+    font-weight: 650;
+    cursor: pointer;
+    white-space: nowrap;
+    padding: 0 4px;
+  }
+  .act3 .ic { width: 17px; height: 17px; color: var(--icon-2); }
+  .act3:active { background: var(--press); }
+  .act3:disabled { color: var(--text-3); opacity: .45; cursor: default; }
+  .act3:disabled .ic { color: var(--text-3); }
+  .sheet-safe { height: 22px; flex: 0 0 22px; }
+
+  /* ───────── 提交模式：三张卡（Full） ───────── */
+  .foot-card {
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    cursor: pointer;
+  }
+  .foot-card .fname { flex: 1; font-size: 12px; font-weight: 650; }
+  .foot-card .fval { font-size: 11px; color: var(--text-3); }
+  .foot-card .ic { width: 15px; height: 15px; color: var(--icon-2); }
+  .foot-note { margin: 12px 2px 0; font-size: 10.5px; line-height: 16px; color: var(--text-3); }
+
+  /* ───────── 提交模式：紧凑卡（Sheet） ───────── */
+  .sheet.tall { height: 340px; }
+
+  .sheet-btns {
+    margin-top: auto;
+    display: flex;
+    gap: 8px;
+    padding: 12px 16px 0;
+  }
+  .sheet-btns .btn-ghost {
+    flex: 1;
+    height: 42px;
+    border-radius: 10px;
+    background: var(--fill-strong);
+    color: var(--text-1);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .sheet-btns .btn-primary { flex: 1.2; justify-content: center; height: 42px; font-size: 13px; }
+
+  /* 编辑态底部（Sheet 背后那屏） */
+  .commit-box { padding: 10px 16px 0; }
+  .field {
+    height: 40px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 11px;
+    font-size: 12px;
+    color: var(--text-3);
+  }
+  .edit-acts { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; }
+  .edit-acts .ea { flex: 1; text-align: center; font-size: 12.5px; font-weight: 700; color: var(--text-2); padding: 9px 0; }
+  .edit-acts .ea.pri { color: var(--on-accent); background: var(--accent); border-radius: 9px; }
+
+  /* ───────── 行密度对照（第 ⑧ ⑨ 屏） ───────── */
+  .density-bar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #fff;
+    border: 1px solid var(--page-line);
+    margin-top: 4px;
+  }
+  .density-bar .dl { font-size: 10px; font-weight: 800; letter-spacing: .1em; color: var(--page-ink-3); }
+  .density-bar .db {
+    appearance: none;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--page-line);
+    background: #fff;
+    color: var(--page-ink-2);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .density-bar .db.is-on { background: #0969DA; border-color: #0969DA; color: #fff; }
+  .density-bar .hint { font-size: 10.5px; color: var(--page-ink-3); }
+
+  /* 正文行密度（同一套 .cl 行，按 data-density 换字号 / 行高） */
+  .device[data-density="now"] .cl .t { font-size: 12px; line-height: 16px; }
+  #file-edit.device[data-density="now"] .cl .t { font-size: 13px; line-height: 17px; }
+  .device[data-density="loose"] .cl .t { font-size: 13px; line-height: 19px; }
+  .device[data-density="tight"] .cl .t { font-size: 12px; line-height: 16px; }
+  .device[data-density="loose"] .cl .n,
+  .device[data-density="tight"] .cl .n,
+  .device[data-density="now"] .cl .n { line-height: inherit; }
+
+  /* 编辑态的光标 */
+  .caret {
+    display: inline-block;
+    width: 1.5px;
+    height: 13px;
+    margin-left: 1px;
+    vertical-align: -2px;
+    background: var(--accent);
+  }
+
+  /* 底部读数条：不是产品 UI，是给这次评审看的尺子 */
+  .density-foot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 0 12px 8px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    background: #17181C;
+    color: #fff;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    line-height: 14px;
+    flex: 0 0 auto;
+  }
+  .device[data-theme="dark"] .density-foot { background: #E6EDF3; color: #0D1117; }
+  .density-foot b { font-weight: 800; }
+
+  /* ───────── 提交页（StageCommitScreen 的静态复刻） ───────── */
+  .decision-sub { padding: 0 16px 6px; font-size: 11px; color: var(--text-3); }
+  .fact-card {
+    margin: 6px 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .fact-head {
+    background: var(--fill-strong);
+    padding: 8px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .fact-body { padding: 12px; }
+  .note-line {
+    margin: 0 16px;
+    padding: 8px 0;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--text-2);
+  }
+  .file-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .file-row:last-child { border-bottom: 0; }
+  .file-row .fname { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .check {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    border-radius: 4px;
+    border: 2px solid var(--border);
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 800;
+    color: #fff;
+  }
+  .check.on { background: var(--success); border-color: var(--success); }
+  .status-chip {
+    flex: 0 0 auto;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  .status-chip.m { color: var(--success-text); background: var(--success-tint); }
+  .status-chip.a { color: var(--accent-text); background: var(--accent-tint); }
+  .status-chip.d { color: var(--danger-text); background: var(--danger-tint); }
+  .field2 {
+    height: 44px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0 11px;
+    display: flex;
+    align-items: center;
+    font-size: 13px;
+    color: var(--text-1);
+  }
+  .field2.ph { color: var(--text-3); }
+  .bottom-row {
+    display: flex;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--canvas);
+  }
+  .bottom-row .b-ghost {
+    flex: 1;
+    height: 44px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-1);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .bottom-row .b-primary {
+    flex: 1;
+    height: 44px;
+    border-radius: 10px;
+    border: 0;
+    background: var(--accent);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  /* 提交页头部：项目 · 模式 = 标题同一行的小徽标（不再占一整行副标题） */
+  .ctx-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    max-width: 216px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: var(--mt, var(--fill));
+    color: var(--mx, var(--text-2));
+    font-size: 10.5px;
+    font-weight: 700;
+    flex: 0 0 auto;
+  }
+  .ctx-badge .d { width: 5px; height: 5px; flex: 0 0 5px; border-radius: 50%; background: var(--m, var(--text-3)); }
+  .ctx-badge .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* 返回守卫对话框 */
+  .dialog {
+    position: absolute;
+    left: 24px;
+    right: 24px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: var(--surface);
+    border-radius: 16px;
+    padding: 18px 18px 10px;
+    box-shadow: var(--shadow-pop);
+  }
+  .dialog-t { margin: 0; font-size: 16px; font-weight: 750; }
+  .dialog-b { margin: 8px 0 10px; font-size: 12.5px; line-height: 19px; color: var(--text-2); }
+  .dialog-acts { display: flex; justify-content: flex-end; gap: 4px; }
+  .dialog-acts button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    padding: 9px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .dialog-acts .d-ghost { color: var(--danger-text); }
+  .dialog-acts .d-primary { color: var(--link); }
+
+  /* ───────── 说明区 ───────── */
+  .notes {
+    max-width: 900px;
+    margin: 40px auto 0;
+    padding: 20px 18px;
+    border-radius: 16px;
+    background: #fff;
+    border: 1px solid var(--page-line);
+  }
+  .notes h2 { margin: 0 0 10px; font-size: 15px; letter-spacing: -.01em; }
+  .notes h3 { margin: 16px 0 6px; font-size: 12.5px; letter-spacing: -.01em; }
+  .notes p, .notes li { font-size: 12px; line-height: 19px; color: var(--page-ink-2); }
+  .notes ol, .notes ul { margin: 0 0 16px; padding-left: 20px; }
+  .notes li { margin-bottom: 7px; }
+  .notes li b { color: var(--page-ink); }
+  .notes code {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, .055);
+  }
+  .notes table { width: 100%; border-collapse: collapse; margin: 4px 0 14px; font-size: 11.5px; }
+  .notes th, .notes td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--page-line); vertical-align: top; }
+  .notes th { font-size: 10px; letter-spacing: .06em; color: var(--page-ink-3); font-weight: 800; }
+  .notes td code { white-space: nowrap; }
+  .notes .ask { margin: 0; padding-left: 20px; }
+  .notes .fix { border-left: 3px solid #F66A0A; padding: 2px 0 2px 10px; margin: 0 0 14px; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translate(-50%, 12px);
+    background: #17181C;
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 650;
+    line-height: 16px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, .28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .18s ease, transform .18s ease;
+    max-width: min(360px, calc(100vw - 40px));
+    z-index: 50;
+  }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 760px) {
+    .stage { grid-template-columns: minmax(0, 1fr); }
+    .masthead { align-items: flex-start; }
+    .notes { padding: 16px 14px; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><path d="M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4h-6zm-4 0H4v6l2.29-2.29 4.71 4.7V20h2v-7.59l-5.29-5.3L10 4z"/></symbol>
+    <symbol id="i-commit" viewBox="0 0 24 24"><path d="M16.9 11a5 5 0 0 0-9.8 0H2v2h5.1a5 5 0 0 0 9.8 0H22v-2h-5.1zM12 15a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.7 6.7a1 1 0 0 0 0 1.4l3.9 3.9-3.9 3.9a1 1 0 1 0 1.4 1.4l4.6-4.6a1 1 0 0 0 0-1.4L11.1 6.7a1 1 0 0 0-1.4 0z"/></symbol>
+    <symbol id="i-chev-up" viewBox="0 0 24 24"><path d="M12 8l-6 6 1.41 1.41L12 10.83l4.59 4.58L18 14z"/></symbol>
+    <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="M12 16l6-6-1.41-1.41L12 13.17 7.41 8.59 6 10z"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 4l-7 7h4v9h6v-9h4l-7-7z"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 20l7-7h-4V4h-6v9H5l7 7z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/></symbol>
+    <symbol id="i-issue" viewBox="0 0 24 24"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M17.63 5.84C17.27 5.33 16.67 5 16 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h11c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16z"/></symbol>
+    <symbol id="i-compare" viewBox="0 0 24 24"><path d="M9.01 14H2v2h7.01v3L13 15l-3.99-4v3zM14.99 10H22V8h-7.01V5L11 9l3.99 4v-3z"/></symbol>
+    <symbol id="i-signal" viewBox="0 0 24 24"><path d="M2 22h4V10H2v12zM8 22h4V6H8v16zM14 22h4V2h-4v20z"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3a4.24 4.24 0 0 0-6 0zm-4-4l2 2a7.07 7.07 0 0 1 10 0l2-2C15.14 8.14 8.87 8.14 5 13z"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4a7.48 7.48 0 0 0-6.64 4.04A6 6 0 0 0 6 20h13a5 5 0 0 0 .35-9.96z"/></symbol>
+  </defs>
+</svg>
+
+<header class="masthead">
+  <div>
+    <p class="eyebrow">GIT WORKBENCH · REDESIGN 02</p>
+    <h1>Git 工作台 × 提交模式</h1>
+    <p class="lede">
+      背景页与提交模式页都按真机重画（卡片文件行 + 玻璃底栏；提交模式是真机那三行 + 真文案）。
+      载体从气泡球换成<code>贴底抽屉</code>（半屏 / 全屏两档，仍不跳页面）。十三屏，可点；行密度三档可切。
+    </p>
+  </div>
+  <nav class="jump" aria-label="跳到">
+    <a href="#wb-collapsed">收起态</a>
+    <a href="#wb-light">工作台</a>
+    <a href="#wb-empty">未拉取</a>
+    <a href="#cm-full">提交模式</a>
+    <a href="#fd-preview">行密度</a>
+    <a href="#cm-single">提交页</a>
+    <a href="#notes">说明 / 源码</a>
+  </nav>
+</header>
+
+<div class="legend" aria-label="语义图例">
+  <span class="lt">语义图例</span>
+  <span class="lg"><i class="dot success"></i>领先 / 新增</span>
+  <span class="lg"><i class="dot danger"></i>落后 / 删除</span>
+  <span class="lg"><i class="dot warning"></i>改动数 · 修改</span>
+  <span class="lg"><i class="dot done"></i>提交图 · 目录牌</span>
+  <span class="lg"><i class="dot accent"></i>主操作 · 单文件模式</span>
+  <span class="lg"><i class="dot neutral"></i>中性 / 不可用</span>
+</div>
+
+<main class="stage">
+
+  <!-- ══════════════ 1 · 收起态（浅色） ══════════════ -->
+  <figure class="col">
+    <figcaption class="cap">
+      <h2>① 收起态 <span class="theme">浅色</span></h2>
+      <p>真机的代码页：卡片路径行 + 卡片文件行 + 悬浮玻璃底栏。底部多一枚<b>贴底胶囊</b>（分支 + 改动数）。</p>
+    </figcaption>
+    <div class="frame" id="wb-collapsed">
+      <div class="device" data-theme="light">
+        <div class="statusbar">
+          <span>04:18</span>
+          <span class="sb-right">
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-signal"/></svg>
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span class="sb-battery"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <button class="iconbtn" type="button" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <div class="titles"><h3>SunsetRNE/Branchbase-Android</h3></div>
+          <button class="branch-chip" type="button" data-toast="原型：分支切换弹窗（BranchSwitchDialog）">
+            <svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>
+            <span class="bn">main</span>
+            <svg class="ic caret" aria-hidden="true"><use href="#i-chev-down"/></svg>
+          </button>
+          <button class="iconbtn" type="button" aria-label="刷新" data-toast="原型：强制刷新（清分支 / README 缓存）"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+        </div>
+
+        <div class="screen">
+          <div class="crumb">/</div>
+          <div data-repo-files></div>
+        </div>
+
+        <button class="dock-pill" type="button" data-goto="wb-light" aria-label="打开 Git 工作台">
+          <svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>
+          <span class="dp-branch">main</span>
+          <span class="dp-sep"></span>
+          <span class="dp-dot"></span>
+          <span class="dp-dirty">3 处改动</span>
+          <svg class="ic dp-chev" aria-hidden="true"><use href="#i-chev-up"/></svg>
+        </button>
+
+        <div class="glass">
+          <div class="gcell"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg></div>
+          <div class="gcell on"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></div>
+          <div class="gcell"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg></div>
+          <div class="gcell"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></div>
+          <div class="gcell"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg></div>
+          <div class="gcell more"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></div>
+        </div>
+
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+  </figure>
+
+  <!-- ══════════════ 2 · 展开（浅色） ══════════════ -->
+  <figure class="col">
+    <figcaption class="cap">
+      <h2>② 展开 · 改动 <span class="theme">浅色</span></h2>
+      <p>打开即落在「改动」。原气泡的 6 枚动作：<b>提交模式→徽标</b>、<b>工作区→默认段</b>、<b>刷新→状态条</b>、剩下 3 枚→动作条。</p>
+    </figcaption>
+    <div class="frame" id="wb-light">
+      <div class="device" data-theme="light">
+        <div class="statusbar">
+          <span>04:18</span>
+          <span class="sb-right">
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-signal"/></svg>
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span class="sb-battery"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <button class="iconbtn" type="button" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <div class="titles"><h3>SunsetRNE/Branchbase-Android</h3></div>
+          <button class="branch-chip" type="button"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><span class="bn">main</span><svg class="ic caret" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
+          <button class="iconbtn" type="button" aria-label="刷新"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+        </div>
+
+        <div class="screen">
+          <div class="crumb">/</div>
+          <div data-repo-files></div>
+        </div>
+
+        <div class="scrim"></div>
+
+        <div class="sheet">
+          <div class="grabber-hit"><div class="grabber"></div></div>
+          <div class="sheet-head">
+            <div class="sh-l">
+              <span class="sh-title">Git 工作台</span>
+              <span class="sh-sub">本地副本 12.4 MB</span>
+            </div>
+            <button class="badge" type="button" data-toast="原型：点徽标 → 提交模式（紧凑形态，见第 ⑥ 屏）" style="--m:var(--success);--mt:var(--success-tint);--mx:var(--success-text)">
+              <span class="bdot"></span>
+              本地管理 · git本地
+              <svg class="ic" aria-hidden="true"><use href="#i-chev-down"/></svg>
+            </button>
+            <button class="iconbtn sm" type="button" aria-label="收起"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+          </div>
+
+          <div class="gitstate">
+            <span class="st-branch"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>main</span>
+            <span class="st-num up"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg>2</span>
+            <span class="st-num zero"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>0</span>
+            <span class="st-dirty"><i class="d"></i>3 处改动</span>
+            <span class="st-track">origin/main</span>
+            <span class="sp"></span>
+            <button class="iconbtn sm" type="button" aria-label="刷新" data-toast="原型：重读本地 git 状态 + 页面数据"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+          </div>
+
+          <div class="seg" style="--i:0" role="tablist" aria-label="工作台内容">
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <button class="seg-i is-on" type="button" role="tab" data-pane="dirty">改动 <b class="cnt">3</b></button>
+            <button class="seg-i" type="button" role="tab" data-pane="graph">提交图</button>
+            <button class="seg-i" type="button" role="tab" data-pane="refs">引用</button>
+            <button class="seg-i" type="button" role="tab" data-pane="history">历史</button>
+          </div>
+
+          <div class="pane-wrap">
+            <div class="pane is-on" data-pane="dirty">
+              <div class="scope"><i class="d"></i>变更文件（勾选本次提交范围）</div>
+              <div class="frow2">
+                <span class="fst m">M</span>
+                <span class="fpath"><span class="dim">app/src/main/java/com/branchbase/ui/repository/</span>GitBubblePanel.kt</span>
+                <span class="fnum"><span class="add">+42</span> <span class="del">−18</span></span>
+              </div>
+              <div class="frow2">
+                <span class="fst m">M</span>
+                <span class="fpath"><span class="dim">app/src/main/java/com/branchbase/ui/profile/</span>CommitModeScreen.kt</span>
+                <span class="fnum"><span class="add">+31</span> <span class="del">−9</span></span>
+              </div>
+              <div class="frow2">
+                <span class="fst a">A</span>
+                <span class="fpath"><span class="dim">app/src/main/java/com/branchbase/ui/repository/</span>GitWorkbenchSheet.kt</span>
+                <span class="fnum"><span class="add">+268</span></span>
+              </div>
+              <div class="frow2">
+                <span class="fst m">M</span>
+                <span class="fpath"><span class="dim">docs/specs/</span>git-mode-design.md</span>
+                <span class="fnum"><span class="add">+24</span> <span class="del">−6</span></span>
+              </div>
+
+              <div class="outlets">
+                <button class="ochip pri" type="button" data-toast="原型：先弹「后果弹窗」，再进提交决策页">提交…</button>
+                <button class="ochip" type="button" data-toast="原型：撤销提交（后果弹窗）">撤销提交…</button>
+                <button class="ochip" type="button" data-toast="原型：上游（探测出来的事实，不是输入框）">上游…</button>
+                <button class="ochip" type="button" data-toast="原型：合并分支…（进合并决策页）">合并分支…</button>
+              </div>
+              <div class="pane-foot">
+                点一行看本地 diff（只读）· 面板里不跑任何写操作
+              </div>
+            </div>
+
+            <div class="pane" data-pane="graph">
+              <div class="crow">
+                <span class="lane"><i></i></span>
+                <div class="cbody"><div class="ctitle">feat(git): 工作台改贴底抽屉</div><div class="cmeta"><span class="sha">a13f9c2</span><span>·</span><span>2 小时前</span><span class="tag accent">main</span></div></div>
+              </div>
+              <div class="crow">
+                <span class="lane"><i></i></span>
+                <div class="cbody"><div class="ctitle">fix(editor): 行号列对齐基线</div><div class="cmeta"><span class="sha">7d0be41</span><span>·</span><span>昨天</span><span class="tag success">未推送</span></div></div>
+              </div>
+              <div class="crow plain">
+                <span class="lane"><i></i></span>
+                <div class="cbody"><div class="ctitle">docs: 第三方声明补 libgit2 例外</div><div class="cmeta"><span class="sha">31ac0f7</span><span>·</span><span>2 天前</span></div></div>
+              </div>
+              <div class="crow plain">
+                <span class="lane"><i></i></span>
+                <div class="cbody"><div class="ctitle">refactor(theme): 色板按角色拆开</div><div class="cmeta"><span class="sha">0e91b3d</span><span>·</span><span>3 天前</span></div></div>
+              </div>
+              <div class="pane-foot">浅克隆：只有 1 条历史 · <b style="color:var(--link)">加深历史</b></div>
+            </div>
+
+            <div class="pane" data-pane="refs">
+              <div class="group-label">本地</div>
+              <div class="refrow"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><span class="rname">main</span><span class="tag accent">当前</span></div>
+              <div class="refrow"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><span class="rname">release</span><span class="rnum">↑2</span></div>
+              <div class="group-label" style="margin-top:8px">远端</div>
+              <div class="refrow"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><span class="rname">origin/main</span><span class="rnum">追踪中</span></div>
+              <div class="refrow"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><span class="rname">origin/beta</span><span class="rnum">↓4</span></div>
+            </div>
+
+            <div class="pane" data-pane="history">
+              <div class="crow"><span class="lane"><i></i></span><div class="cbody"><div class="ctitle">把气泡面板拆成三段</div><div class="cmeta"><span class="sha">a13f9c2</span><span>·</span><span>2 小时前</span></div></div></div>
+              <div class="crow plain"><span class="lane"><i></i></span><div class="cbody"><div class="ctitle">补「未推送」标记</div><div class="cmeta"><span class="sha">c8b1e77</span><span>·</span><span>上周</span></div></div></div>
+              <div class="crow plain"><span class="lane"><i></i></span><div class="cbody"><div class="ctitle">初始提交</div><div class="cmeta"><span class="sha">1f0a9de</span><span>·</span><span>2026-09</span></div></div></div>
+            </div>
+          </div>
+
+          <div class="acts3">
+            <button class="act3" type="button" data-toast="原型：分支管理（切换 / 新建 / 删除都走决策页）">
+              <svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>分支管理
+            </button>
+            <button class="act3" type="button" data-toast="原型：对比分支">
+              <svg class="ic" aria-hidden="true"><use href="#i-compare"/></svg>对比分支
+            </button>
+            <button class="act3" type="button" data-toast="原型：本地分支同步">
+              <svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>本地分支同步
+            </button>
+            <button class="act3" type="button" data-toast="原型：更多（回退 Git 化 / 加深历史 / 切换提交模式）"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg>更多</button>
+          </div>
+          <div class="sheet-safe"></div>
+        </div>
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+  </figure>
+
+  <!-- ══════════════ 3 · 展开（深色 · 提交图） ══════════════ -->
+  <figure class="col">
+    <figcaption class="cap">
+      <h2>③ 展开 · 提交图 <span class="theme">深色</span></h2>
+      <p>四段在同一位置换框（PanelSwitcher 规格照搬）；内容区固定高，换段不跳尺寸。</p>
+    </figcaption>
+    <div class="frame" id="wb-dark">
+      <div class="device" data-theme="dark">
+        <div class="statusbar">
+          <span>04:18</span>
+          <span class="sb-right">
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-signal"/></svg>
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span class="sb-battery"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <button class="iconbtn" type="button" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <div class="titles"><h3>SunsetRNE/Branchbase-Android</h3></div>
+          <button class="branch-chip" type="button"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><span class="bn">main</span><svg class="ic caret" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
+          <button class="iconbtn" type="button" aria-label="刷新"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+        </div>
+
+        <div class="screen">
+          <div class="crumb">/</div>
+          <div data-repo-files></div>
+        </div>
+
+        <div class="scrim"></div>
+
+        <div class="sheet">
+          <div class="grabber-hit"><div class="grabber"></div></div>
+          <div class="sheet-head">
+            <div class="sh-l">
+              <span class="sh-title">Git 工作台</span>
+              <span class="sh-sub">本地副本 12.4 MB</span>
+            </div>
+            <button class="badge" type="button" style="--m:var(--success);--mt:var(--success-tint);--mx:var(--success-text)">
+              <span class="bdot"></span>
+              本地管理 · git本地
+              <svg class="ic" aria-hidden="true"><use href="#i-chev-down"/></svg>
+            </button>
+            <button class="iconbtn sm" type="button" aria-label="收起"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+          </div>
+
+          <div class="gitstate">
+            <span class="st-branch"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>main</span>
+            <span class="st-num up"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg>2</span>
+            <span class="st-num zero"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>0</span>
+            <span class="st-dirty"><i class="d"></i>3 处改动</span>
+            <span class="st-track">origin/main</span>
+            <span class="sp"></span>
+            <button class="iconbtn sm" type="button" aria-label="刷新"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+          </div>
+
+          <div class="seg" style="--i:1" role="tablist" aria-label="工作台内容">
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <button class="seg-i" type="button" role="tab" data-pane="dirty">改动 <b class="cnt">3</b></button>
+            <button class="seg-i is-on" type="button" role="tab" data-pane="graph">提交图</button>
+            <button class="seg-i" type="button" role="tab" data-pane="refs">引用</button>
+            <button class="seg-i" type="button" role="tab" data-pane="history">历史</button>
+          </div>
+
+          <div class="pane-wrap">
+            <div class="pane" data-pane="dirty">
+              <div class="scope"><i class="d"></i>变更文件（勾选本次提交范围）</div>
+              <div class="frow2"><span class="fst m">M</span><span class="fpath">GitBubblePanel.kt</span><span class="fnum"><span class="add">+42</span> <span class="del">−18</span></span></div>
+              <div class="frow2"><span class="fst m">M</span><span class="fpath">CommitModeScreen.kt</span><span class="fnum"><span class="add">+31</span> <span class="del">−9</span></span></div>
+              <div class="frow2"><span class="fst a">A</span><span class="fpath">GitWorkbenchSheet.kt</span><span class="fnum"><span class="add">+268</span></span></div>
+            </div>
+
+            <div class="pane is-on" data-pane="graph">
+              <div class="crow">
+                <span class="lane"><i></i></span>
+                <div class="cbody"><div class="ctitle">feat(git): 工作台改贴底抽屉</div><div class="cmeta"><span class="sha">a13f9c2</span><span>·</span><span>2 小时前</span><span class="tag accent">main</span></div></div>
+              </div>
+              <div class="crow">
+                <span class="lane"><i></i></span>
+                <div class="cbody"><div class="ctitle">fix(editor): 行号列对齐基线</div><div class="cmeta"><span class="sha">7d0be41</span><span>·</span><span>昨天</span><span class="tag success">未推送</span></div></div>
+              </div>
+              <div class="crow plain">
+                <span class="lane"><i></i></span>
+                <div class="cbody"><div class="ctitle">docs: 第三方声明补 libgit2 例外</div><div class="cmeta"><span class="sha">31ac0f7</span><span>·</span><span>2 天前</span></div></div>
+              </div>
+              <div class="crow plain">
+                <span class="lane"><i></i></span>
+                <div class="cbody"><div class="ctitle">refactor(theme): 色板按角色拆开</div><div class="cmeta"><span class="sha">0e91b3d</span><span>·</span><span>3 天前</span></div></div>
+              </div>
+              <div class="pane-foot">浅克隆：只有 1 条历史 · <b style="color:var(--link)">加深历史</b></div>
+            </div>
+
+            <div class="pane" data-pane="refs">
+              <div class="group-label">本地</div>
+              <div class="refrow"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><span class="rname">main</span><span class="tag accent">当前</span></div>
+              <div class="refrow"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><span class="rname">release</span><span class="rnum">↑2</span></div>
+              <div class="group-label" style="margin-top:8px">远端</div>
+              <div class="refrow"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><span class="rname">origin/main</span><span class="rnum">追踪中</span></div>
+            </div>
+
+            <div class="pane" data-pane="history">
+              <div class="crow"><span class="lane"><i></i></span><div class="cbody"><div class="ctitle">把气泡面板拆成三段</div><div class="cmeta"><span class="sha">a13f9c2</span><span>·</span><span>2 小时前</span></div></div></div>
+              <div class="crow plain"><span class="lane"><i></i></span><div class="cbody"><div class="ctitle">补「未推送」标记</div><div class="cmeta"><span class="sha">c8b1e77</span><span>·</span><span>上周</span></div></div></div>
+            </div>
+          </div>
+
+          <div class="acts3">
+            <button class="act3" type="button" data-toast="原型：分支管理"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>分支管理</button>
+            <button class="act3" type="button" data-toast="原型：对比分支"><svg class="ic" aria-hidden="true"><use href="#i-compare"/></svg>对比分支</button>
+            <button class="act3" type="button" data-toast="原型：本地分支同步"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>本地分支同步</button>
+            <button class="act3" type="button" data-toast="原型：更多（回退 Git 化 / 加深历史 / 切换提交模式）"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg>更多</button>
+          </div>
+          <div class="sheet-safe"></div>
+        </div>
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+  </figure>
+
+  <!-- ══════════════ 4 · 未拉取（浅色 · 文件页） ══════════════ -->
+  <figure class="col">
+    <figcaption class="cap">
+      <h2>④ 未拉取到本地 <span class="theme">浅色</span></h2>
+      <p>状态行说清差什么，并<b>自带出路</b>。<b>提交图 / 历史仍可用</b>（走 REST），只有「引用」要本地对象库 → 置灰。</p>
+    </figcaption>
+    <div class="frame" id="wb-empty">
+      <div class="device" data-theme="light">
+        <div class="statusbar">
+          <span>04:18</span>
+          <span class="sb-right">
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-signal"/></svg>
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span class="sb-battery"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <button class="iconbtn" type="button" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <div class="titles"><h3>THIRD-PARTY-NOTICES.md</h3></div>
+          <button class="text-act" type="button" data-toast="原型：进编辑态（底部换成提交信息区）">编辑</button>
+        </div>
+
+        <div class="codeview">
+          <div class="cl"><span class="n">1</span><span class="t"><b># 第三方内容声明 · Third-Party Notices</b></span></div>
+          <div class="cl"><span class="n">2</span><span class="t"></span></div>
+          <div class="cl"><span class="n">3</span><span class="t">本项目（Branchbase Android）自身以 <b>MIT</b> 发布 ——</span></div>
+          <div class="cl"><span class="n">4</span><span class="t">见 [<b>LICENSE</b>](LICENSE)。</span></div>
+          <div class="cl"><span class="n">5</span><span class="t"></span></div>
+          <div class="cl"><span class="n">6</span><span class="t">本文件声明<b>非 MIT</b> 的部分，并写清来源于哪个仓库。</span></div>
+          <div class="cl"><span class="n">7</span><span class="t"></span></div>
+          <div class="cl"><span class="n">8</span><span class="t">&gt; **非 MIT 的内容允许随仓库分发，但必须保留版权</span></div>
+          <div class="cl"><span class="n">9</span><span class="t">声明，并写清来源于哪个仓库。**</span></div>
+        </div>
+
+        <div class="scrim"></div>
+
+        <div class="sheet">
+          <div class="grabber-hit"><div class="grabber"></div></div>
+          <div class="sheet-head">
+            <div class="sh-l">
+              <span class="sh-title">Git 工作台</span>
+              <span class="sh-sub">还没有本地副本</span>
+            </div>
+            <button class="badge" type="button" style="--m:var(--success);--mt:var(--success-tint);--mx:var(--success-text)">
+              <span class="bdot"></span>
+              本地管理 · git本地
+              <svg class="ic" aria-hidden="true"><use href="#i-chev-down"/></svg>
+            </button>
+            <button class="iconbtn sm" type="button" aria-label="收起"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+          </div>
+
+          <div class="gitstate">
+            <span class="st-branch" style="background:var(--neutral-tint);color:var(--text-3)">
+              <svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>main
+            </span>
+            <span class="st-dirty" style="background:var(--neutral-tint);color:var(--text-2)"><i class="d" style="background:var(--text-3)"></i>本地仓库未拉取</span>
+            <span class="sp"></span>
+            <button class="iconbtn sm" type="button" aria-label="刷新"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+          </div>
+
+          <div class="seg" style="--i:0" role="tablist" aria-label="工作台内容">
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <button class="seg-i is-on" type="button" role="tab" data-pane="dirty">改动</button>
+            <button class="seg-i" type="button" role="tab" data-pane="graph">提交图</button>
+            <button class="seg-i" type="button" role="tab" data-pane="refs" disabled>引用</button>
+            <button class="seg-i" type="button" role="tab" data-pane="history">历史</button>
+          </div>
+
+          <div class="pane-wrap">
+            <div class="pane is-on" data-pane="dirty">
+              <div class="empty">
+                <span class="empty-ic"><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg></span>
+                <p class="empty-t">这个仓库还没下载到本机</p>
+                <p class="empty-d">工作区与引用读不到；提交图和历史仍可从远端看。拉一份副本之后，改动、提交、分支都在本地，离线可用。</p>
+                <div class="empty-acts">
+                  <button class="btn-primary" type="button" data-toast="原型：拉取仓库（clone，带进度弹窗；新增出口 onClone）">
+                    <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>
+                    拉取仓库
+                  </button>
+                  <button class="btn-ghost" type="button" data-toast="原型：切到「单文件 / 多文件」模式，直接改远端">只想改远端文件</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="pane" data-pane="graph">
+              <div class="crow">
+                <span class="lane"><i></i></span>
+                <div class="cbody"><div class="ctitle">feat(git): 工作台改贴底抽屉</div><div class="cmeta"><span class="sha">a13f9c2</span><span>·</span><span>2 小时前</span><span class="tag accent">main</span></div></div>
+              </div>
+              <div class="crow plain">
+                <span class="lane"><i></i></span>
+                <div class="cbody"><div class="ctitle">fix(editor): 行号列对齐基线</div><div class="cmeta"><span class="sha">7d0be41</span><span>·</span><span>昨天</span></div></div>
+              </div>
+              <div class="pane-foot">来源：远端 REST（本地没有副本）</div>
+            </div>
+
+            <div class="pane" data-pane="refs">
+              <div class="empty"><p class="empty-d">引用树要读本地对象库 —— 拉取仓库之后才有。</p></div>
+            </div>
+
+            <div class="pane" data-pane="history">
+              <div class="crow"><span class="lane"><i></i></span><div class="cbody"><div class="ctitle">docs: 补 libgit2 例外</div><div class="cmeta"><span class="sha">31ac0f7</span><span>·</span><span>2 天前</span></div></div></div>
+              <div class="pane-foot">来源：远端 REST（本地没有副本）</div>
+            </div>
+          </div>
+
+          <div class="acts3">
+            <button class="act3" type="button" data-toast="原型：分支管理"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>分支管理</button>
+            <button class="act3" type="button" data-toast="原型：对比分支"><svg class="ic" aria-hidden="true"><use href="#i-compare"/></svg>对比分支</button>
+            <button class="act3" type="button" disabled><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>本地分支同步</button>
+            <button class="act3" type="button" data-toast="原型：更多（回退 Git 化 / 加深历史 / 切换提交模式）"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg>更多</button>
+          </div>
+          <div class="sheet-safe"></div>
+        </div>
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+  </figure>
+
+  <!-- ══════════════ 5 · 提交模式 Full（浅色） ══════════════ -->
+  <figure class="col">
+    <figcaption class="cap">
+      <h2>⑤ 提交模式 · 设置页 <span class="theme">浅色</span></h2>
+      <p>照真机的三行（14sp 标题 / 12sp 说明 / 18dp 单选点），只把选中底色改成<b>跟模式色走</b>；行尾「本地仓库」是真机那枚描边胶囊。点徽标 → 第 ⑥ 屏。</p>
+    </figcaption>
+    <div class="frame" id="cm-full">
+      <div class="device" data-theme="light">
+        <div class="statusbar">
+          <span>04:18</span>
+          <span class="sb-right">
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-signal"/></svg>
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span class="sb-battery"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <button class="iconbtn" type="button" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <div class="titles"><h3>提交模式</h3></div>
+          <button class="badge" type="button" data-goto="cm-drawer" style="--m:var(--success);--mt:var(--success-tint);--mx:var(--success-text)">
+            <span class="bdot"></span>
+            <span class="badge-t">本地管理 · git本地</span>
+            <svg class="ic" aria-hidden="true"><use href="#i-chev-down"/></svg>
+          </button>
+        </div>
+
+        <div class="screen" style="padding:4px 0 28px">
+          <div class="opt" data-mode="single" data-label="单次提交" style="--m:var(--accent);--mt:var(--accent-tint);--mx:var(--accent-text)">
+            <span class="dot" aria-hidden="true"></span>
+            <div class="opt-txt">
+              <div class="opt-name">单次提交</div>
+              <div class="opt-desc">编辑即提交</div>
+            </div>
+          </div>
+
+          <div class="opt" data-mode="multi" data-label="缓存提交" style="--m:var(--done);--mt:var(--done-tint);--mx:var(--done-text)">
+            <span class="dot" aria-hidden="true"></span>
+            <div class="opt-txt">
+              <div class="opt-name">缓存提交</div>
+              <div class="opt-desc">暂存区统一提交</div>
+            </div>
+          </div>
+
+          <div class="opt is-on" data-mode="local" data-label="本地管理 · git本地" style="--m:var(--success);--mt:var(--success-tint);--mx:var(--success-text)">
+            <span class="dot" aria-hidden="true"></span>
+            <div class="opt-txt">
+              <div class="opt-name">本地管理 · git本地</div>
+              <div class="opt-desc">git 命令行习惯</div>
+            </div>
+            <button class="repo-pill" type="button" data-toast="原型：本地仓库列表（选档与进仓库是两件事，命中区不共享）">
+              <svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>本地仓库
+            </button>
+          </div>
+        </div>
+
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+  </figure>
+
+  <!-- ══════════════ 6 · 提交模式说明（真机抽屉） ══════════════ -->
+  <figure class="col">
+    <figcaption class="cap">
+      <h2>⑥ 提交模式说明 <span class="theme">浅色</span></h2>
+      <p>点徽标进入的抽屉（真机已有）：逐模式讲「改动去了哪」，底部是<b>网络 / Git 代理</b>。文案照 <code>strings.xml</code>。</p>
+    </figcaption>
+    <div class="frame" id="cm-drawer">
+      <div class="device" data-theme="light">
+        <div class="statusbar">
+          <span>04:18</span>
+          <span class="sb-right">
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-signal"/></svg>
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span class="sb-battery"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <button class="iconbtn" type="button" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <div class="titles"><h3>提交模式</h3></div>
+          <button class="badge" type="button" style="--m:var(--success);--mt:var(--success-tint);--mx:var(--success-text)">
+            <span class="bdot"></span>
+            本地管理 · git本地
+            <svg class="ic" aria-hidden="true"><use href="#i-chev-down"/></svg>
+          </button>
+        </div>
+
+        <div class="screen" style="padding:4px 0 28px">
+          <div class="opt" data-mode="single" style="--m:var(--accent);--mt:var(--accent-tint)">
+            <span class="dot" aria-hidden="true"></span>
+            <div class="opt-txt"><div class="opt-name">单次提交</div><div class="opt-desc">编辑即提交</div></div>
+          </div>
+          <div class="opt" data-mode="multi" style="--m:var(--done);--mt:var(--done-tint)">
+            <span class="dot" aria-hidden="true"></span>
+            <div class="opt-txt"><div class="opt-name">缓存提交</div><div class="opt-desc">暂存区统一提交</div></div>
+          </div>
+          <div class="opt is-on" data-mode="local" style="--m:var(--success);--mt:var(--success-tint)">
+            <span class="dot" aria-hidden="true"></span>
+            <div class="opt-txt"><div class="opt-name">本地管理 · git本地</div><div class="opt-desc">git 命令行习惯</div></div>
+            <button class="repo-pill" type="button"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>本地仓库</button>
+          </div>
+        </div>
+
+        <div class="scrim"></div>
+
+        <div class="sheet drawer">
+          <div class="grabber-hit"><div class="grabber"></div></div>
+          <div class="drawer-body">
+            <p class="d-title">提交模式说明</p>
+            <p class="d-intro">决定你改完代码后，改动以什么方式落到 GitHub。切换后立即生效，已存在的本地仓库不受影响。</p>
+
+            <div class="d-mode" style="--m:var(--accent)">
+              <div class="d-head"><i class="pd"></i>单次提交</div>
+              <div class="d-sub">编辑即提交</div>
+              <div class="d-body">每改完一个文件就提交一次，改动直接进 GitHub，不经过暂存区。</div>
+            </div>
+
+            <div class="d-mode" style="--m:var(--done)">
+              <div class="d-head"><i class="pd"></i>缓存提交</div>
+              <div class="d-sub">暂存区统一提交</div>
+              <div class="d-body">改动先留在本机暂存区，攒成一批再提交，与网页端的「Stage changes」一致。</div>
+            </div>
+
+            <div class="d-mode is-current" style="--m:var(--success)">
+              <div class="d-head"><i class="pd"></i>本地管理 · git本地<span class="d-current">当前使用</span></div>
+              <div class="d-sub">git 命令行习惯</div>
+              <div class="d-body">文件拉到本机（repos/账号/仓库），由本地 git 管理提交与推送。</div>
+            </div>
+
+            <p class="d-foot">切换后立即生效；已存在的本地仓库不会被删除或迁移。</p>
+
+            <div class="d-group">网络</div>
+            <div class="foot-card" data-toast="原型：Git 代理页（只作用于 clone / pull / push）">
+              <span class="chip t-neutral"><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg></span>
+              <span class="fname">Git 代理</span>
+              <span class="fval">未设置</span>
+              <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg>
+            </div>
+            <div class="sheet-safe"></div>
+          </div>
+        </div>
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+  </figure>
+
+  <!-- ══════════════ 7 · 提交模式 Sheet（深色） ══════════════ -->
+  <figure class="col">
+    <figcaption class="cap">
+      <h2>⑦ 提交模式 · 提交时 <span class="theme">深色</span></h2>
+      <p>同一组件的紧凑形态（<b>取代 AlertDialog</b>）：同样的行、同样的三档色，只是密度收一档。可点。</p>
+    </figcaption>
+    <div class="frame" id="cm-sheet">
+      <div class="device" data-theme="dark">
+        <div class="statusbar">
+          <span>04:18</span>
+          <span class="sb-right">
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-signal"/></svg>
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span class="sb-battery"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <button class="iconbtn" type="button" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <div class="titles">
+            <h3>THIRD-PARTY-NOTICES.md</h3>
+            <div class="sub">编辑中 · 未提交</div>
+          </div>
+          <button class="text-act" type="button">取消</button>
+        </div>
+
+        <div class="codeview">
+          <div class="cl"><span class="n">3</span><span class="t">本项目（Branchbase Android）自身以 <b>MIT</b> 发布</span></div>
+          <div class="cl"><span class="n">4</span><span class="t">见 [<b>LICENSE</b>](LICENSE)。</span></div>
+          <div class="cl"><span class="n">5</span><span class="t"></span></div>
+          <div class="cl"><span class="n">6</span><span class="t">本文件声明<b>非 MIT</b> 的部分，并写清来源于哪个仓库。</span></div>
+          <div class="cl hl"><span class="n">7</span><span class="t">+ libgit2 为 GPL-2.0（附链接例外），随 APK 分发</span></div>
+          <div class="cl"><span class="n">8</span><span class="t"></span></div>
+          <div class="cl"><span class="n">9</span><span class="t">&gt; **非 MIT 的内容允许随仓库分发，但必须保留版权</span></div>
+          <div class="cl"><span class="n">10</span><span class="t">声明，并写清来源于哪个仓库。**</span></div>
+        </div>
+
+        <div class="commit-box">
+          <div class="field">docs: 补 libgit2 的 GPL 例外</div>
+          <div class="edit-acts">
+            <span class="ea">取消</span>
+            <span class="ea">保存草稿</span>
+            <span class="ea pri">提交</span>
+          </div>
+        </div>
+
+        <div class="scrim"></div>
+
+        <div class="sheet tall">
+          <div class="grabber-hit"><div class="grabber"></div></div>
+          <div class="sheet-head">
+            <div class="sh-l">
+              <span class="sh-title">选择提交模式</span>
+              <span class="sh-sub">这次提交：THIRD-PARTY-NOTICES.md</span>
+            </div>
+            <button class="iconbtn" type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+          </div>
+
+          <div style="padding:4px 4px 0">
+            <div class="opt compact" data-mode="single" data-label="单次提交" style="--m:var(--accent);--mt:var(--accent-tint);--mx:var(--accent-text)">
+              <span class="dot" aria-hidden="true"></span>
+              <div class="opt-txt"><div class="opt-name">单次提交</div><div class="opt-desc">编辑即提交</div></div>
+            </div>
+            <div class="opt compact" data-mode="multi" data-label="缓存提交" style="--m:var(--done);--mt:var(--done-tint);--mx:var(--done-text)">
+              <span class="dot" aria-hidden="true"></span>
+              <div class="opt-txt"><div class="opt-name">缓存提交</div><div class="opt-desc">暂存区统一提交</div></div>
+            </div>
+            <div class="opt compact" data-mode="local" data-label="本地管理 · git本地" style="--m:var(--success);--mt:var(--success-tint);--mx:var(--success-text)">
+              <span class="dot" aria-hidden="true"></span>
+              <div class="opt-txt"><div class="opt-name">本地管理 · git本地</div><div class="opt-desc">git 命令行习惯</div></div>
+            </div>
+          </div>
+
+          <p class="foot-note" style="margin:12px 16px 0">这次选择只影响当前提交；之后可在 设置 → 提交模式 里改。</p>
+
+          <div class="sheet-btns">
+            <button class="btn-ghost" type="button" data-toast="原型：取消（不改变本次提交）">取消</button>
+            <button class="btn-primary" type="button" disabled data-toast="原型：按所选模式继续提交">确定</button>
+          </div>
+          <div class="sheet-safe"></div>
+        </div>
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+  </figure>
+
+  <div class="density-bar">
+    <span class="dl">行密度</span>
+    <button class="db is-on" type="button" data-density-set="now">现状（预览 12 · 编辑 13）</button>
+    <button class="db" type="button" data-density-set="loose">统一 13 / 19（宽松）</button>
+    <button class="db" type="button" data-density-set="tight">统一 12 / 16（紧凑）</button>
+    <span class="hint">点一下，两屏同时变；数字在底部读数条里。</span>
+  </div>
+
+  <!-- ══════════════ 8 · 预览态行密度 ══════════════ -->
+  <figure class="col">
+    <figcaption class="cap">
+      <h2>⑧ 预览态 · 行密度 <span class="theme">浅色</span></h2>
+      <p>只读预览。底部读数条与上面的开关是<b>评审用的尺子</b>，不是产品 UI；数字随开关变。</p>
+    </figcaption>
+    <div class="frame" id="fd-preview">
+      <div class="device" data-theme="light" data-density="now">
+        <div class="statusbar">
+          <span>04:18</span>
+          <span class="sb-right">
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-signal"/></svg>
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span class="sb-battery"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <button class="iconbtn" type="button" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <div class="titles"><h3>THIRD-PARTY-NOTICES.md</h3></div>
+          <button class="text-act" type="button" data-toast="原型：进编辑态（第 ⑨ 屏）">编辑</button>
+        </div>
+
+        <div class="codeview" data-code data-count="46"></div>
+        <div class="density-foot" data-foot="preview"></div>
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+  </figure>
+
+  <!-- ══════════════ 9 · 编辑态行密度（无工作台入口） ══════════════ -->
+  <figure class="col">
+    <figcaption class="cap">
+      <h2>⑨ 编辑态 · 行密度 <span class="theme">浅色</span></h2>
+      <p>编辑态：底部整块去掉，顶栏右上只有<b>「保存」</b>；返回 = 取消，有改动时走第 ⑩ 屏。工作台入口也不显示（已拍板）。</p>
+    </figcaption>
+    <div class="frame" id="fd-edit">
+      <div class="device" data-theme="light" data-density="now">
+        <div class="statusbar">
+          <span>04:18</span>
+          <span class="sb-right">
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-signal"/></svg>
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span class="sb-battery"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <button class="iconbtn" type="button" aria-label="返回" data-toast="原型：有改动 → 弹「保存草稿？」（第 ⑩ 屏）"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <div class="titles"><h3>THIRD-PARTY-NOTICES.md</h3></div>
+          <button class="text-act" type="button" data-toast="原型：→ 提交页（第 ⑪～⑬ 屏，按模式不同）">保存</button>
+        </div>
+
+        <div class="codeview" data-code data-count="46" data-caret="14"></div>
+
+        <div class="density-foot" data-foot="edit"></div>
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+  </figure>
+
+  <!-- ══════════════ 10 · 返回守卫（有改动） ══════════════ -->
+  <figure class="col">
+    <figcaption class="cap">
+      <h2>⑩ 返回 · 有改动 <span class="theme">浅色</span></h2>
+      <p>取消 = 返回：有改动才拦一次，文案跟着模式变 ——
+        单次「还没保存到 GitHub」/ 缓存「还没放进暂存区」/ 本地「还没提交到本地」。</p>
+    </figcaption>
+    <div class="frame" id="fd-guard">
+      <div class="device" data-theme="light">
+        <div class="statusbar">
+          <span>04:18</span>
+          <span class="sb-right">
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-signal"/></svg>
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span class="sb-battery"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <button class="iconbtn" type="button" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <div class="titles"><h3>THIRD-PARTY-NOTICES.md</h3></div>
+          <span class="text-act" style="opacity:.4">保存</span>
+        </div>
+
+        <div class="codeview" data-code data-count="46" data-caret="14"></div>
+
+        <div class="scrim"></div>
+
+        <div class="dialog" role="dialog" aria-modal="true">
+          <p class="dialog-t">保存草稿？</p>
+          <p class="dialog-b">这次改动还没提交到本地仓库。保存草稿后，下次打开这个文件会提示恢复。</p>
+          <div class="dialog-acts">
+            <button class="d-ghost" type="button" data-toast="原型：丢弃这次改动（不可撤销）">不保存</button>
+            <button class="d-primary" type="button" data-toast="原型：写入草稿并退出编辑">保存草稿</button>
+          </div>
+        </div>
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+  </figure>
+
+  <!-- ══════════════ 11 · 提交页 · 单次提交 ══════════════ -->
+  <figure class="col">
+    <figcaption class="cap">
+      <h2>⑪ 提交页 · 单次提交 <span class="theme">浅色</span></h2>
+      <p>「保存」进这一页（真机 <code>StageCommitScreen</code>）：单文件跳过勾选，只填信息；项目 · 模式收进标题行徽标。</p>
+    </figcaption>
+    <div class="frame" id="cm-single">
+      <div class="device" data-theme="light">
+        <div class="statusbar">
+          <span>04:18</span>
+          <span class="sb-right">
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-signal"/></svg>
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span class="sb-battery"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <button class="iconbtn" type="button" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <div class="titles"><h3>提交更改</h3></div>
+          <span class="ctx-badge" style="--m:var(--accent);--mt:var(--accent-tint);--mx:var(--accent-text)"><i class="d"></i><span class="t">Branchbase-Android · 单次提交</span></span>
+        </div>
+
+        <div class="screen" style="padding:2px 0 8px">
+          <p class="note-line">模式 ① 单文件提交：跳过勾选，直接填写提交信息（PUT contents）。</p>
+          <div class="fact-card">
+            <div class="fact-head">提交信息</div>
+            <div class="fact-body">
+              <div class="field2">docs: 补 libgit2 的 GPL 例外</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bottom-row">
+          <button class="b-ghost" type="button" data-toast="原型：回编辑态">取消</button>
+          <button class="b-primary" type="button" data-toast="原型：直接 PUT contents 到远端（单文件）">提交</button>
+        </div>
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+  </figure>
+
+  <!-- ══════════════ 12 · 提交页 · 缓存提交 ══════════════ -->
+  <figure class="col">
+    <figcaption class="cap">
+      <h2>⑫ 提交页 · 缓存提交 <span class="theme">浅色</span></h2>
+      <p>同一页的第二种：<b>逐文件勾选</b>进暂存区，底部显示「已选 N / M 个文件」。</p>
+    </figcaption>
+    <div class="frame" id="cm-staged">
+      <div class="device" data-theme="light">
+        <div class="statusbar">
+          <span>04:18</span>
+          <span class="sb-right">
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-signal"/></svg>
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span class="sb-battery"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <button class="iconbtn" type="button" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <div class="titles"><h3>提交更改</h3></div>
+          <span class="ctx-badge" style="--m:var(--done);--mt:var(--done-tint);--mx:var(--done-text)"><i class="d"></i><span class="t">Branchbase-Android · 缓存提交</span></span>
+        </div>
+
+        <div class="screen" style="padding:2px 0 8px">
+          <div class="fact-card">
+            <div class="fact-head">变更文件（勾选本次提交范围）</div>
+            <div class="file-row">
+              <span class="check on">✓</span>
+              <span class="fname">app/src/main/java/com/branchbase/ui/repository/GitBubblePanel.kt</span>
+              <span class="status-chip m">M</span>
+            </div>
+            <div class="file-row">
+              <span class="check on">✓</span>
+              <span class="fname">app/src/main/java/com/branchbase/ui/profile/CommitModeScreen.kt</span>
+              <span class="status-chip m">M</span>
+            </div>
+            <div class="file-row">
+              <span class="check"></span>
+              <span class="fname">docs/specs/git-mode-design.md</span>
+              <span class="status-chip a">A</span>
+            </div>
+            <div style="padding:8px 12px;font-size:12px;color:var(--success-text)">已选 2 / 3 个文件</div>
+          </div>
+
+          <div class="fact-card">
+            <div class="fact-head">提交信息</div>
+            <div class="fact-body">
+              <div class="field2 ph">简要描述本次更改…</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bottom-row">
+          <button class="b-ghost" type="button">取消</button>
+          <button class="b-primary" type="button" data-toast="原型：勾选的文件进暂存区，再统一提交">提交</button>
+        </div>
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+  </figure>
+
+  <!-- ══════════════ 13 · 提交页 · 本地管理 ══════════════ -->
+  <figure class="col">
+    <figcaption class="cap">
+      <h2>⑬ 提交页 · 本地管理 <span class="theme">浅色</span></h2>
+      <p>第三种：清单<b>只作信息</b>（工作区整体提交，不勾选），提交只落在本地 git。</p>
+    </figcaption>
+    <div class="frame" id="cm-local">
+      <div class="device" data-theme="light">
+        <div class="statusbar">
+          <span>04:18</span>
+          <span class="sb-right">
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-signal"/></svg>
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span class="sb-battery"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <button class="iconbtn" type="button" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <div class="titles"><h3>提交更改</h3></div>
+          <span class="ctx-badge" style="--m:var(--success);--mt:var(--success-tint);--mx:var(--success-text)"><i class="d"></i><span class="t">Branchbase-Android · 本地管理 · git本地</span></span>
+        </div>
+
+        <div class="screen" style="padding:2px 0 8px">
+          <div class="fact-card">
+            <div class="fact-head">变更文件（本次提交会全部带上）</div>
+            <div class="file-row">
+              <span class="fname">app/src/main/java/com/branchbase/ui/repository/GitBubblePanel.kt</span>
+              <span class="status-chip m">M</span>
+            </div>
+            <div class="file-row">
+              <span class="fname">app/src/main/java/com/branchbase/ui/repository/GitWorkbenchSheet.kt</span>
+              <span class="status-chip a">A</span>
+            </div>
+            <div class="file-row">
+              <span class="fname">docs/specs/git-mode-design.md</span>
+              <span class="status-chip m">M</span>
+            </div>
+            <div style="padding:8px 12px;font-size:12px;line-height:17px;color:var(--text-3)">
+              本地仓库（Git）模式：工作区的全部改动会一起提交（引擎先把整个工作区加入索引），所以这里不按文件勾选。
+            </div>
+          </div>
+
+          <div class="fact-card">
+            <div class="fact-head">提交信息</div>
+            <div class="fact-body">
+              <div class="field2 ph">简要描述本次更改…</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bottom-row">
+          <button class="b-ghost" type="button">取消</button>
+          <button class="b-primary" type="button" data-toast="原型：本地 git commit（首次会先让你确认提交身份）">提交</button>
+        </div>
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+  </figure>
+
+</main>
+
+<section class="notes" id="notes">
+  <h2>修正记录（v1 → v3）</h2>
+  <p class="fix">v1 的代码页是照文件页截图臆造的（裸行 + 4 项底栏）；v2 按 <code>RepoHeaderRow</code> /
+    <code>BreadcrumbBar</code> / <code>FileTreeRow</code> / <code>GlassRepoBar</code> 重画。
+    <b>v3 读了提交模式的源码</b>：真机是三行单选（不是三张卡）、文案是「单次提交 / 缓存提交 / 本地管理 · git本地」、
+    说明在「提交模式说明」抽屉里、行尾还有一枚「本地仓库」描边胶囊 —— v2 这些都没对上，已按源码改回。</p>
+
+  <h2>与真机逐项对照（v3 读代码之后）</h2>
+  <table>
+    <thead><tr><th>项</th><th>真机 / 源码</th><th>v2 原型</th><th>现在</th></tr></thead>
+    <tbody>
+      <tr><td>三档文案</td><td>单次提交 / 缓存提交 / 本地管理 · git本地（<code>strings.xml:1863-1871</code>）</td><td>单文件 / 多文件 / 本地仓库（Git）+ 自造说明</td><td><b>已改回真文案</b></td></tr>
+      <tr><td>提交模式页结构</td><td>三行单选：16dp 行内距 / 12dp 竖向 / 18dp 圆点 / 14sp 标题 + 12sp 说明</td><td>三张卡 + 34dp 图标牌 + 右侧圆点</td><td>三行结构保留，<b>外观 = 浮层卡</b>（有意改）</td></tr>
+      <tr><td>行尾入口</td><td>第三行右侧「本地仓库」描边胶囊（1dp <code>BorderControl</code>）</td><td>没有</td><td><b>已补</b></td></tr>
+      <tr><td>页首说明</td><td>已搬进抽屉（2026-11-24 决策 ②），页面无导语</td><td>加了一段 lead</td><td><b>已删</b></td></tr>
+      <tr><td>说明抽屉</td><td>「提交模式说明」+ 逐模式三段 + 网络 / Git 代理</td><td>完全没画</td><td><b>已补</b>（第 ⑥ 屏），三段也走卡</td></tr>
+      <tr><td>编辑态底部</td><td>提交信息 + 取消 / 保存草稿 / 提交（约 104dp）</td><td>同样一块</td><td><b>去掉</b>，改顶栏「保存」+ 提交页（有意改）</td></tr>
+      <tr><td>提交时选择</td><td>AlertDialog（单选圆点 + 确定 / 取消）</td><td>紧凑卡 + 底部双按钮</td><td>有意改（<b>组件化</b> + 浮层卡）</td></tr>
+      <tr><td>代码页文件行</td><td><code>FileTreeRow</code>：卡片 + 22dp 牌 + 13sp + 文件大小</td><td>已按此重画</td><td>保持一致</td></tr>
+      <tr><td>底栏</td><td><code>GlassRepoBar</code>：5 项 + ⋮ 玻璃胶囊</td><td>CSS 静态近似（折射 / 模糊做不到）</td><td>近似</td></tr>
+    </tbody>
+  </table>
+
+  <h2>已拍板（2026-11-29）</h2>
+  <ol>
+    <li><b>动作条 4 枚</b>：分支管理 / 对比分支 / 本地分支同步 / <b>更多</b>。
+      「更多」装将来的回退 Git 化、加深历史、切换提交模式 —— 新增能力都先落这里，不再长第 5 枚。</li>
+    <li><b>抽屉两档</b>：半屏 516dp（内容 300）/ 全屏 778dp（内容 560），抓握条上下拖，
+      松手按 46dp 的位移吸附。两档各自**固定高**，取数不改变尺寸（§3.5 仍然成立）。</li>
+    <li><b>提交模式 = 一个组件三形态</b>：设置页（comfort 行）/ 提交时（compact 行）/ 抽屉徽标（inline）。
+      真机那三行、真文案一个不改，只把选中态从「统一绿」改成「跟模式色走」（蓝 / 紫 / 绿，与徽标同源）。</li>
+    <li><b>提交模式外观 = 浮层卡</b>：页面三行与说明抽屉的三段都走 <code>cardSurface</code>
+      （12dp 圆角 + 4dp 阴影），选中 = 该档色 1.5dp 描边；卡上不叠底色。</li>
+    <li><b>编辑态不显示工作台入口</b>（原「编辑态三枚动作」那条的结论）。</li>
+    <li><b>编辑态 = 顶栏「保存」+ 返回即取消</b>：底部整块去掉；有改动时返回先弹「保存草稿？」；
+      「保存」进提交页（<code>StageCommitScreen</code>，三模式各一套清单 / 落地）。</li>
+  </ol>
+
+  <h3>编辑态：入口、出口与提交页（两轮结论）</h3>
+  <p>先把事实摆出来：编辑态气泡给的三枚动作是<b>提交 / 保存草稿 / 取消编辑</b>
+    （<code>RepositoryFileViewer.kt:728-743</code>），而文件页底部那三枚是同一组动作、同一套文案
+    （<code>:670-684</code>）—— 它们只重复了底部已有的入口；抽屉还会盖住底部提交区。</p>
+  <p><b>结论一：编辑态不显示工作台胶囊</b>。要看仓库先「保存草稿」再退出编辑（草稿会在下次进入时被检测到）。</p>
+  <p><b>结论二：底部那块（提交信息 + 取消 / 保存草稿 / 提交，约 104dp）整块去掉</b>，改成三件事：</p>
+  <ul>
+    <li><b>顶栏右上「保存」</b> → 提交页（第 ⑪～⑬ 屏）。「保存」的落点跟着模式走：
+      单次 = PUT 到远端、缓存 = 进暂存区、本地 = 本地 commit —— 所以这个按钮叫「保存」是准确的，不是「提交」的委婉说法。</li>
+    <li><b>取消 = 返回</b>：没有改动直接退；有改动才拦一次（第 ⑩ 屏），问「保存草稿？」。
+      文案随模式变：单次「还没保存到 GitHub」/ 缓存「还没放进暂存区」/ 本地「还没提交到本地仓库」。</li>
+    <li><b>提交信息与勾选搬进提交页</b>：那一页本来就有（<code>StageCommitScreen</code>），三模式各一套。</li>
+  </ul>
+  <table>
+    <thead><tr><th>模式</th><th>提交页清单</th><th>提交落到哪</th></tr></thead>
+    <tbody>
+      <tr><td>单次提交</td><td>无（跳过勾选，一句说明）</td><td>直接 PUT contents 到远端</td></tr>
+      <tr><td>缓存提交</td><td>逐文件勾选 + 「已选 N / M 个文件」</td><td>进暂存区，再统一提交</td></tr>
+      <tr><td>本地管理</td><td>整工作区（只读清单 + 口径说明）</td><td>本地 git commit（首次先确认提交身份）</td></tr>
+    </tbody>
+  </table>
+  <p>收益：编辑区多出约 104dp ≈ 6 行，页面上只剩「改」和「保存」两件事。
+    代价：提交多一次跳页 —— 但那一页本来就存在，而且必须存在（三种模式的清单与落地不同）。</p>
+
+  <h3>提交页头部：项目 · 模式收成标题行的徽标</h3>
+  <p>原来「Branchbase-Android · 单次提交」占掉标题下面一整行（11sp 灰字），既与标题抢层级、又白占 19dp。
+    现在收进标题同一行、右对齐，做成 <b>10.5sp / 24dp / 模式色 12% 底 / 6dp 圆点</b> 的徽标：
+    项目名与模式在一枚胶囊里，颜色跟着模式（蓝 / 紫 / 绿，与提交模式页同源），长名字省略。</p>
+  <p>只改这一页：<code>DecisionScreenShell</code> 的 <code>subtitle</code> 在别的决策页是「一句说明」
+    （如「首次公开提交前请确认署名」），不是「当前项目」这类上下文，混用会把两种信息压成同一种样式。
+    落地时给 shell 加一个 <code>badge: (@Composable () -> Unit)? = null</code> 槽，只有提交页传。</p>
+
+  <h2>6 枚动作的落点（一枚都不丢）</h2>
+  <table>
+    <thead><tr><th>原气泡动作（代码页）</th><th>落点</th></tr></thead>
+    <tbody>
+      <tr><td>提交模式：本地管理 · git本地</td><td>抽屉头部徽标（点开 <code>CommitModeChooser(Sheet)</code>）</td></tr>
+      <tr><td>工作区</td><td>抽屉默认段（展开即达，少一跳）</td></tr>
+      <tr><td>刷新</td><td>状态条右侧（重读本地 git 状态 + 页面数据）</td></tr>
+      <tr><td>分支管理（徽标 = 分支数）</td><td>动作条 ①</td></tr>
+      <tr><td>对比分支</td><td>动作条 ②</td></tr>
+      <tr><td>本地仓库未拉取（同步）</td><td>动作条 ③（无本地副本时置灰）</td></tr>
+      <tr><td>—（新增位子）</td><td>动作条 ④ 更多：回退 Git 化 / 加深历史 / 切换提交模式</td></tr>
+    </tbody>
+  </table>
+
+  <h2>颜色分工</h2>
+  <table>
+    <thead><tr><th>元素</th><th>底</th><th>前景</th></tr></thead>
+    <tbody>
+      <tr><td>状态条（整条）</td><td>白面浮层卡（<code>cardSurface</code> 12dp + 4dp 阴影）</td><td>—</td></tr>
+      <tr><td>分支</td><td>accent 12%</td><td>accent 文字档</td></tr>
+      <tr><td>↑ 领先 / ↓ 落后</td><td>success 12% / danger 12%（0 时中性）</td><td>对应文字档 / 三级色</td></tr>
+      <tr><td>改动数</td><td>warning 12%</td><td>warning 文字档</td></tr>
+      <tr><td>上游 <code>origin/main</code></td><td>fill 底 + 1dp 描边（参照物，不是状态）</td><td>二级色 mono，上限 110dp</td></tr>
+      <tr><td>刷新</td><td>fill-strong 圆钮</td><td>二级色</td></tr>
+      <tr><td>段标题 / 副标题</td><td>fill 带（段标题多一枚 5dp 橙点）/ fill 胶囊</td><td>二级色 / 三级色</td></tr>
+      <tr><td>三档模式</td><td>选中行 = 该档色 12% 底；圆点 = 该档色实心</td><td>accent / done / success，与徽标同源</td></tr>
+    </tbody>
+  </table>
+  <p>文字一律用「文字档」（<code>successText</code> / <code>accentText</code> …）：12% 底上的填充绿只有约 2:1。</p>
+
+  <h2>⑧⑨ 行密度对照（本轮新增）</h2>
+  <p>现在两态不是同一个密度：预览 12sp、编辑 13sp（<code>BranchbaseCodeEditor.kt</code> 的
+    <code>TEXT_SIZE_SP = 13f</code>，注释写的是「比只读预览略大一档」），切模式时字与行一起跳。
+    原型把两屏并排，上面那条开关有三档，点了两屏同时变：</p>
+  <table>
+    <thead><tr><th>档</th><th>预览（正文 / 行高）</th><th>编辑（正文 / 行高）</th><th>每屏行数（预览 / 编辑）</th></tr></thead>
+    <tbody>
+      <tr><td>现状</td><td>12sp / 16dp</td><td>13sp / 17dp</td><td>≈47 / ≈44</td></tr>
+      <tr><td>统一 · 宽松</td><td>13sp / 19dp</td><td>13sp / 19dp</td><td>≈39 / ≈39</td></tr>
+      <tr><td>统一 · 紧凑</td><td>12sp / 16dp</td><td>12sp / 16dp</td><td>≈47 / ≈47</td></tr>
+    </tbody>
+  </table>
+  <p>两种方向都成立：<b>宽松</b>（统一 13 / 19）让阅读与编辑都松一档、两态切换不跳；
+    <b>紧凑</b>（统一 12 / 16）保住现在的每屏行数、只把编辑态压回预览的字号。
+    共同点是「两态必须同一个值」——现在 12 vs 13 的差别没有任何收益，只制造跳变。（编辑态去掉底栏后，同一档每屏多 6 行。）
+    行号列建议统一收到 <b>30dp</b>（现在 34dp，正文因此每行少 4dp 宽）。</p>
+
+  <h2>对应源码</h2>
+  <table>
+    <thead><tr><th>文件</th><th>改什么</th></tr></thead>
+    <tbody>
+      <tr><td><code>GitBubblePanel.kt</code></td><td>拆成 <code>GitWorkbenchSheet</code> + <code>GitWorkbenchStateBar</code> + <code>GitWorkbenchActionBar</code>；<code>showGitBubble</code> 门控不动</td></tr>
+      <tr><td><code>GitPanelStage.kt</code></td><td><code>Collapsed / Actions / View</code> → <code>Collapsed / Expanded(tab, full)</code>；<code>panelBack</code>、<code>gitPanelStageLogName</code> 跟着改</td></tr>
+      <tr><td><code>RepositoryScreen.kt</code> / <code>RepositoryFileViewer.kt</code></td><td>宿主接线：15 个出口名字不变；新增 <code>onClone</code>（空态「拉取仓库」）；编辑态不渲染入口</td></tr>
+      <tr><td><code>CommitModeScreen.kt</code> / <code>SubPageScreens.kt</code></td><td>抽 <code>CommitModeChooser(style)</code>，复用 <code>ModeOptionRow</code>（comfort / compact 两档密度）；<code>CommitModePickerDialog</code> 退化成 <code>style = Sheet</code></td></tr>
+      <tr><td>视觉真源（不要重画）</td><td><code>RepoHeaderRow</code> / <code>BranchChip</code> / <code>BreadcrumbBar</code> / <code>FileTreeRow</code> / <code>GlassRepoBar</code> / <code>ModeOptionRow</code></td></tr>
+      <tr><td><code>strings.xml</code></td><td>新文案：状态条 / 分段 / 动作条 / 更多菜单；「未拉取到本地」从动作标签移到状态行</td></tr>
+      <tr><td>测试</td><td><code>GitPanelStageTest</code> / <code>GitWorkbenchWiringTest</code> / <code>LogAnchorsTest</code> / <code>GitBubbleModeTest</code>；<code>I18nUiTextTest</code></td></tr>
+    </tbody>
+  </table>
+
+  <h2>仍需真机核对</h2>
+  <ul>
+    <li>玻璃底栏的折射 / 模糊在原型里只是静态近似；抽屉盖住它时的下拉手势与系统手势条会不会打架，要真机验。</li>
+    <li>两档高度 516 / 778 是按 390×844 推的，字体放大或分屏后要复核（内容区 300 / 560 是跟随的）。</li>
+    <li>「本地仓库」行尾胶囊与整行点击在 Compose 里是嵌套 <code>clickable</code>，需按真机行为验一次命中区。</li>
+    <li>编辑态隐藏入口后，草稿恢复那条路要回归一次（保存草稿 → 退出 → 再进）。</li>
+  </ul>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  "use strict";
+
+  function all(sel, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(sel));
+  }
+
+  /* ───────── 代码页的文件树（真机顺序 + 真实大小） ───────── */
+  var FILES = [
+    { name: ".github", dir: true },
+    { name: "app", dir: true },
+    { name: "core", dir: true },
+    { name: "design", dir: true },
+    { name: "docs", dir: true },
+    { name: "downloader", dir: true },
+    { name: "editor", dir: true },
+    { name: "gradle", dir: true },
+    { name: "imageviewer", dir: true },
+    { name: "joblogs", dir: true },
+    { name: "review", dir: true },
+    { name: "site", dir: true },
+    { name: "tools", dir: true },
+    { name: "translate", dir: true },
+    { name: ".gitignore", dir: false, size: "1.0 KB" },
+    { name: "LICENSE", dir: false, size: "1.0 KB" },
+    { name: "README.zh.md", dir: false, size: "11.6 KB" }
+  ];
+
+  function fileRow(f) {
+    return (
+      '<div class="trow" data-toast="原型：' + (f.dir ? "进入目录 " : "打开文件 ") + f.name + '">' +
+        '<span class="chip ' + (f.dir ? "t-done" : "t-neutral") + '">' +
+          '<svg class="ic" aria-hidden="true"><use href="#i-' + (f.dir ? "folder" : "file") + '"></use></svg>' +
+        "</span>" +
+        '<span class="tname">' + f.name + "</span>" +
+        (f.dir ? "" : '<span class="tsize">' + f.size + "</span>") +
+      "</div>"
+    );
+  }
+
+  all("[data-repo-files]").forEach(function (el) {
+    el.innerHTML = FILES.map(fileRow).join("");
+  });
+
+  /* ───────── 行密度对照：真实文件的前 46 行（过长截断，代码区不折行） ───────── */
+  var CODE = ["# 第三方内容声明 · Third-Party Notices", "", "本项目（Branchbase Android）自身以 **MIT** 发布 —— 见 [`LICENSE`](L…", "", "本文件声明**不是本项目自研**的内容。规矩只有一条：", "", "> **非 MIT 的内容允许随仓库分发，但必须在本文件单独声明，并写清来源于哪个仓库。**", "", "分两类列，因为「许可证义务跟着什么走」不一样：", "", "| | 是什么 | 义务跟着谁走 | 在哪一节 |", "|---|---|---|---|", "| **vendored** | 文件本体就在仓库里（图标、CSS…） | 跟着**仓库**走 | §一 |", "| **依赖** | 走 Gradle / Cargo 解析，源码不在仓库里 | 跟着**打进 APK 的二进制…", "", "> **为什么依赖也要列**：`:editor` 的 Sora Editor 是 **LGPL-2.1**、Ru…", "> libgit2 是 **GPL-2.0（附链接例外）**——两者都会一起进 APK。只声明 vendored…", "> 漏掉这两条，等于声明了一半，而且漏掉的恰好是义务最重的那一半。", "", "---", "", "## 一、随仓库分发的第三方文件（vendored）", "", "| 内容 | 许可证 | 上游仓库 | 在本仓库的位置 |", "|---|---|---|---|", "| `git-branch` 图标（启动图标前景） | MIT | [feathericons/feather]…", "| GitHub Markdown 浅色样式（按 Primer 色板裁剪重写，非逐字拷贝） | MIT | [s…", "| README 深色覆盖 CSS（`.markdown-body` / `.pl-*` 语法令牌等） | MI…", "| Primer 设计令牌（GitHub 的色板与语义角色取值） | MIT | [primer/primer]…", "| 通知小图标（下载箭头；形状对齐 Material 的 `file_download`） | Apache-2…", "| 首屏流体背景脚本（已剥离 demo 外壳：去掉 promo 弹层、`dat.GUI` 控制面板与 GA 埋点…", "| `Outfit` 可变字体（仅 latin 子集，100–900 字重，32 KB） | SIL OFL 1…", "", "> 判断口径：**只放「能指出上游」的文件**。剩下的图标与图形都是本项目自绘", "> （例如 `ic_launcher_background.xml` 就是一个纯色 rect），自绘的不进这张表…", "> 表里每多一条无法核对的来源，这份声明的可信度就低一分。", "", "## 二、构建依赖（会进 APK 的二进制）", "", "### 2.1 非 MIT 的两条（重点）", "", "| 组件 | 版本 | 许可证 | 上游仓库 | 引入位置 |", "|---|---|---|---|---|", "| **Sora Editor**（代码编辑器：TextMate 高亮 / 行号 / 折叠） | `0.23.6…", "| **libgit2**（clone / pull / commit / push 的 C 库，随 `git2…", ""];
+
+  function codeLine(n, text, caret) {
+    var row = document.createElement("div");
+    row.className = "cl";
+    var num = document.createElement("span");
+    num.className = "n";
+    num.textContent = n;
+    var t = document.createElement("span");
+    t.className = "t";
+    t.textContent = text === "" ? " " : text;
+    if (caret) {
+      var c = document.createElement("i");
+      c.className = "caret";
+      t.appendChild(c);
+    }
+    row.appendChild(num);
+    row.appendChild(t);
+    return row;
+  }
+
+  all("[data-code]").forEach(function (el) {
+    var count = parseInt(el.getAttribute("data-count") || "40", 10);
+    var caret = parseInt(el.getAttribute("data-caret") || "0", 10);
+    for (var i = 0; i < count; i++) {
+      el.appendChild(codeLine(i + 1, CODE[i % CODE.length], i + 1 === caret));
+    }
+  });
+
+  /* 每屏行数 = 可视高 / 行高（估算，读数条上写 ≈） */
+  var DENS = {
+    now:   { pv: { fs: 12, lh: 16, per: 47 }, ed: { fs: 13, lh: 17, per: 44 } },
+    loose: { pv: { fs: 13, lh: 19, per: 39 }, ed: { fs: 13, lh: 19, per: 39 } },
+    tight: { pv: { fs: 12, lh: 16, per: 47 }, ed: { fs: 12, lh: 16, per: 47 } }
+  };
+
+  function paintDensity(key) {
+    var d = DENS[key] || DENS.now;
+    all("[data-density]").forEach(function (dev) { dev.setAttribute("data-density", key); });
+    var pv = document.querySelector('[data-foot="preview"]');
+    if (pv) {
+      pv.innerHTML = "预览 · 正文 <b>" + d.pv.fs + "</b>sp · 行高 <b>" + d.pv.lh + "</b>dp · 行号列 <b>34</b>dp · 每屏 <b>≈" + d.pv.per + "</b> 行";
+    }
+    var ed = document.querySelector('[data-foot="edit"]');
+    if (ed) {
+      ed.innerHTML = "编辑 · 正文 <b>" + d.ed.fs + "</b>sp · 行高 <b>" + d.ed.lh + "</b>dp · 行号列 <b>34</b>dp · 每屏 <b>≈" + d.ed.per + "</b> 行";
+    }
+    all("[data-density-set]").forEach(function (b) {
+      b.classList.toggle("is-on", b.getAttribute("data-density-set") === key);
+    });
+  }
+
+  all("[data-density-set]").forEach(function (b) {
+    b.addEventListener("click", function () { paintDensity(b.getAttribute("data-density-set")); });
+  });
+  paintDensity("now");
+
+  /* ───────── 手机框按可用宽等比缩放（与其它原型同一套） ───────── */
+  function fitFrames() {
+    all(".frame").forEach(function (frame) {
+      var s = Math.min(1, frame.clientWidth / 390);
+      frame.style.setProperty("--s", String(s));
+      frame.style.height = Math.ceil(844 * s) + "px";
+    });
+  }
+  window.addEventListener("resize", fitFrames);
+
+  /* ───────── 轻提示 ───────── */
+  var toast = document.getElementById("toast");
+  var toastTimer = 0;
+  function showToast(text) {
+    if (!toast || !text) return;
+    toast.textContent = text;
+    toast.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove("on"); }, 1800);
+  }
+
+  /* ───────── 分段切换（每台 device 各管各的） ───────── */
+  all(".device").forEach(function (dev) {
+    dev.addEventListener("click", function (e) {
+      var segBtn = e.target.closest ? e.target.closest(".seg-i") : null;
+      if (segBtn && !segBtn.disabled) {
+        var seg = segBtn.parentElement;
+        var buttons = all(".seg-i", seg);
+        var idx = buttons.indexOf(segBtn);
+        seg.style.setProperty("--i", String(idx < 0 ? 0 : idx));
+        buttons.forEach(function (b) { b.classList.toggle("is-on", b === segBtn); });
+        var key = segBtn.getAttribute("data-pane");
+        all(".pane", dev).forEach(function (p) {
+          p.classList.toggle("is-on", p.getAttribute("data-pane") === key);
+        });
+        return;
+      }
+
+      /* 「本地仓库」是行尾的另一个命中区：点它不算换档 */
+      if (e.target.closest && e.target.closest(".repo-pill")) return;
+
+      var card = e.target.closest ? e.target.closest(".opt") : null;
+      if (card && card.parentElement) {
+        all(".opt", card.parentElement).forEach(function (c) {
+          c.classList.toggle("is-on", c === card);
+        });
+        var badge = dev.querySelector(".badge");
+        if (badge && card.getAttribute("data-label")) {
+          var t = badge.querySelector(".badge-t");
+          if (t) t.textContent = card.getAttribute("data-label");
+          var m = card.style.getPropertyValue("--m");
+          if (m) badge.style.setProperty("--m", m);
+          badge.style.setProperty("--mt", card.style.getPropertyValue("--mt") || "var(--neutral-tint)");
+          var mx = card.style.getPropertyValue("--mx");
+          if (mx) badge.style.setProperty("--mx", mx);
+        }
+        var confirm = dev.querySelector(".sheet-btns .btn-primary");
+        if (confirm) confirm.disabled = false;
+        return;
+      }
+    });
+  });
+
+  /* ───────── 收起态胶囊 → 跳到展开屏 ───────── */
+  all("[data-goto]").forEach(function (el) {
+    el.addEventListener("click", function () {
+      var target = document.getElementById(el.getAttribute("data-goto"));
+      if (!target) return;
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      target.classList.remove("flash");
+      void target.offsetWidth;
+      target.classList.add("flash");
+      setTimeout(function () { target.classList.remove("flash"); }, 1200);
+    });
+  });
+
+  /* ───────── 未接线的按钮给一句原型说明（不假装能用） ───────── */
+  document.addEventListener("click", function (e) {
+    var el = e.target.closest ? e.target.closest("[data-toast]") : null;
+    if (!el) return;
+    if (el.hasAttribute("data-goto")) return;
+    showToast(el.getAttribute("data-toast"));
+  });
+
+  /* ───────── 抽屉两档：抓握条上下拖（半屏 ⇄ 全屏） ───────── */
+  var HALF = 516, FULL = 778, SNAP = 46;
+
+  all(".sheet").forEach(function (sheet) {
+    if (!sheet.querySelector(".seg")) return;           /* 提交模式那两个抽屉不参与 */
+    var hit = sheet.querySelector(".grabber-hit");
+    if (!hit) return;
+    var startY = 0, dy = 0, dragging = false, scale = 1;
+
+    hit.addEventListener("pointerdown", function (e) {
+      dragging = true;
+      startY = e.clientY;
+      dy = 0;
+      var rect = sheet.getBoundingClientRect();
+      scale = rect.width / sheet.offsetWidth || 1;
+      sheet.classList.add("dragging");
+      if (hit.setPointerCapture) hit.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+
+    hit.addEventListener("pointermove", function (e) {
+      if (!dragging) return;
+      dy = (e.clientY - startY) / scale;
+      var full = sheet.classList.contains("is-full");
+      var base = full ? FULL : HALF;
+      var h = Math.min(FULL, Math.max(HALF, base - dy));
+      sheet.style.setProperty("--sh", h + "px");
+    });
+
+    function settle() {
+      if (!dragging) return;
+      dragging = false;
+      sheet.classList.remove("dragging");
+      sheet.style.removeProperty("--sh");
+      if (dy < -SNAP) sheet.classList.add("is-full");
+      else if (dy > SNAP) sheet.classList.remove("is-full");
+      dy = 0;
+    }
+    hit.addEventListener("pointerup", settle);
+    hit.addEventListener("pointercancel", settle);
+  });
+
+  fitFrames();
+</script>
+</body>
+</html>

@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -240,73 +241,48 @@ private fun CommitModeOptions(
     onPick: (CommitMode) -> Unit,
 ) {
     val modes = CommitMode.entries
-    val selectedIndex = modes.indexOf(mode)
-    val bounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
-    val highlightTop = remember { Animatable(0f) }
-    val highlightHeight = remember { Animatable(0f) }
-    val highlightAlpha = remember { Animatable(1f) }
-    var placed by remember { mutableStateOf(false) }
-
-    // 进场：先落位、高度从 0 展开 + 淡入；之后每次换档用弹簧从旧行滑到新行。
-    LaunchedEffect(selectedIndex, bounds[selectedIndex]) {
-        if (selectedIndex < 0) {
-            placed = false
-            return@LaunchedEffect
-        }
-        val b = bounds[selectedIndex] ?: return@LaunchedEffect
-        val spec = spring<Float>(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
-        if (!placed) {
-            // 首次进场：位置直接对准，高度 0 → 行高、透明度 0 → 1
-            highlightTop.snapTo(b.first)
-            highlightHeight.snapTo(0f)
-            highlightAlpha.snapTo(0f)
-            placed = true
-            coroutineScope {
-                launch { highlightHeight.animateTo(b.second, spec) }
-                launch { highlightAlpha.animateTo(1f, tween(180)) }
+    // 2026-11-29（D-t）：三行改成**浮层卡** —— 与首页 / 分支页同一套 cardSurface
+    // （12dp 圆角 + 2dp 阴影），选中 = 该档色 1.5dp 描边。原来的「一条绿色高亮在行间滑动」
+    // 下线：卡本身已经是一条边界，再叠一层底色会在两行之间闪。
+    Column(Modifier.fillMaxWidth()) {
+        modes.forEach { m ->
+            val selected = mode == m
+            val accent = when (m) {
+                CommitMode.SINGLE_FILE -> Primer.Blue500
+                CommitMode.MULTI_FILE -> Primer.Purple500
+                CommitMode.LOCAL_REPO -> Primer.Green500
             }
-        } else {
-            coroutineScope {
-                launch { highlightTop.animateTo(b.first, spec) }
-                launch { highlightHeight.animateTo(b.second, spec) }
-            }
-        }
-    }
-
-    Box(Modifier.fillMaxWidth()) {
-        if (placed && selectedIndex >= 0) {
-            val density = LocalDensity.current
+            val shape = RoundedCornerShape(12.dp)
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .offset { IntOffset(0, highlightTop.value.roundToInt()) }
-                    .height(with(density) { highlightHeight.value.toDp() })
-                    .alpha(highlightAlpha.value)
-                    .background(Primer.SuccessSurface),
-            )
-        }
-        Column {
-            modes.forEachIndexed { index, m ->
+                    .padding(horizontal = 16.dp, vertical = 3.dp)
+                    .shadow(2.dp, shape)
+                    .clip(shape)
+                    .background(Primer.BackgroundPrimary)
+                    .border(
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) accent else Color.Transparent,
+                        shape = shape,
+                    ),
+            ) {
                 ModeOptionRow(
                     // 卡片是整行，可以承载完整说明；状态位（设置页右侧值等）只用短名 m.labelRes
                     label = stringResource(m.titleRes),
                     desc = stringResource(m.descRes),
-                    selected = mode == m,
+                    selected = selected,
                     bouncySelection = true,
-                    // 底色由上面那块滑动高亮统一画；行里再画就会出现两行同时绿
+                    // 选中态由卡片的描边表达，行里不再画底色
                     drawSelectionBackground = false,
-                    // 滑动高亮本身就是点击反馈，行里不再叠按压色
+                    // 行内不再叠按压色（按压反馈由整卡承担）
                     pressFeedback = false,
-                    // 第三档行尾的「本地仓库」快捷入口（决策一 / 决策二）：条件是
-                    // 「本地管理开着，或盘上还留着仓库」，纯函数在 CommitModeStore.kt
+                    // 单选点跟该档色走（与徽标同源）
+                    selectedDot = accent,
+                    // 第三档行尾的「本地仓库」快捷入口（决策一 / 决策二）
                     trailing = if (m == CommitMode.LOCAL_REPO && showLocalRepo) {
                         { LocalRepoShortcut(onClick = onOpenLocalRepo) }
                     } else {
                         null
-                    },
-                    modifier = Modifier.onGloballyPositioned { c ->
-                        val b = c.positionInParent().y to c.size.height.toFloat()
-                        if (bounds[index] != b) bounds[index] = b
                     },
                     onClick = { if (mode != m) onPick(m) },
                 )

@@ -1038,6 +1038,11 @@ internal fun ModeOptionRow(
     /** 是否画按压反馈（滑动高亮本身就承担了反馈时，行里不必再叠一层）。 */
     pressFeedback: Boolean = true,
     /**
+     * 选中时单选点的颜色。默认是设置页的绿（全 App 的选中色）；
+     * 提交模式页按 D-t 传该档色（蓝 / 紫 / 绿），与徽标同源。
+     */
+    selectedDot: Color = Primer.SuccessTextStrong,
+    /**
      * 行尾的**附加入口**（不是选中态的一部分）。
      *
      * 提交模式页把它用来放「本地仓库」快捷按钮：选档是整行点击，进仓库列表是行尾这一小块，
@@ -1096,10 +1101,10 @@ internal fun ModeOptionRow(
                     .clip(CircleShape)
                     .border(
                         2.dp,
-                        selectionColor(selected, on = Primer.SuccessTextStrong, off = Primer.BorderControl),
+                        selectionColor(selected, on = selectedDot, off = Primer.BorderControl),
                         CircleShape,
                     )
-                    .background(selectionColor(selected, on = Primer.SuccessTextStrong)),
+                    .background(selectionColor(selected, on = selectedDot)),
             )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {

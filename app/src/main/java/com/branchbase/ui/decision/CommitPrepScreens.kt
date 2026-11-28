@@ -90,7 +90,8 @@ internal fun StageCommitScreen(
 
     fun attemptCommit() {
         if (mode == null) { showModePicker = true; return }
-        if (!localRepo && selectedCount == 0) { feedback = context.getString(R.string.error_tick_files_first); return }
+        // 单文件档跳过勾选（files 为空），不该在这里要求「先勾选文件」
+        if (!localRepo && mode != CommitMode.SINGLE_FILE && selectedCount == 0) { feedback = context.getString(R.string.error_tick_files_first); return }
         if (message.isBlank()) { feedback = context.getString(R.string.error_commit_message_required); return }
         val selected = if (localRepo) files.map { it.path } else files.filterIndexed { i, _ -> checks[i] }.map { it.path }
         onCommit(message, selected)

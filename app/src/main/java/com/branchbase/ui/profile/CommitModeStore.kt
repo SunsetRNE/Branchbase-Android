@@ -5,17 +5,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.getValue
@@ -25,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,46 +74,80 @@ internal fun saveCommitMode(context: Context, mode: CommitMode) {
 internal fun showLocalRepoShortcut(mode: CommitMode?, repoCount: Int): Boolean =
     mode == CommitMode.LOCAL_REPO || repoCount > 0
 
-/** 可复用「提交模式」选择弹窗（提交时用，跳过后的延迟决定） */
+/**
+ * 可复用「提交模式」选择面板（提交时用；2026-11-29 起与设置页同一套卡面，D-t）。
+ *
+ * 原来是 `AlertDialog` + 单选圆点 —— 同一个概念在三个地方三张脸。现在换成
+ * `ModalBottomSheet` + 与设置页相同的浮层卡（选中 = 该档色描边、圆点同色），
+ * 调用点一行不用改（签名不变）。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CommitModePickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (CommitMode) -> Unit,
 ) {
     var selected by remember { mutableStateOf<CommitMode?>(null) }
+    val sheetState = rememberModalBottomSheetState()
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.label_choose_commit_mode), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary) },
-        text = {
-            Column {
-                CommitMode.entries.forEach { m ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(if (selected == m) Primer.SuccessSurface else Color.Transparent)
-                            .clickable { selected = m }
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(16.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, if (selected == m) Primer.Green500 else Primer.Border, CircleShape)
-                                .background(if (selected == m) Primer.Green500 else Color.Transparent),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(m.titleRes), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-                    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+            Text(
+                stringResource(R.string.label_choose_commit_mode),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = Primer.TextPrimary,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            Spacer(Modifier.height(10.dp))
+
+            CommitMode.entries.forEach { m ->
+                val accent = when (m) {
+                    CommitMode.SINGLE_FILE -> Primer.Blue500
+                    CommitMode.MULTI_FILE -> Primer.Purple500
+                    CommitMode.LOCAL_REPO -> Primer.Green500
+                }
+                val shape = RoundedCornerShape(12.dp)
+                val isOn = selected == m
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 3.dp)
+                        .shadow(2.dp, shape)
+                        .clip(shape)
+                        .background(Primer.BackgroundPrimary)
+                        .border(
+                            width = if (isOn) 1.5.dp else 1.dp,
+                            color = if (isOn) accent else Color.Transparent,
+                            shape = shape,
+                        ),
+                ) {
+                    ModeOptionRow(
+                        label = stringResource(m.titleRes),
+                        desc = stringResource(m.descRes),
+                        selected = isOn,
+                        drawSelectionBackground = false,
+                        pressFeedback = false,
+                        selectedDot = accent,
+                        onClick = { selected = m },
+                    )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { selected?.let(onConfirm) }, enabled = selected != null) {
-                Text(stringResource(R.string.action_ok))
+
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+                Button(
+                    onClick = { selected?.let(onConfirm) },
+                    enabled = selected != null,
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.action_ok)) }
             }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
+        }
+    }
 }
