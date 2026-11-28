@@ -1927,24 +1927,6 @@ fun LocalRepoScreen(
         )
     }
 
-    // 删除确认
-    deleteTarget?.let { name ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.action_delete_local_repo)) },
-            text = { Text(stringResource(R.string.confirm_delete_local_copy, name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleteTarget = null
-                    scope.launch {
-                        File(repoRoot, name).deleteRecursively()
-                        repos = listLocalRepos(repoRoot)
-                    }
-                }) { Text(stringResource(R.string.action_delete), color = Primer.Red500) }
-            },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.action_cancel)) } },
-        )
-    }
 }
 
 private fun listLocalRepos(root: File): List<String> =
