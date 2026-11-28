@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -693,43 +694,44 @@ internal fun GitBasicsSheet(
         Column(
             Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
                 .offset(y = offset)
                 .clip(shape)
                 .background(Primer.BackgroundPrimary),
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 34.dp, bottom = 10.dp),
+                Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 18.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                TintChip(Icons.Filled.AutoAwesome, TintRole.ACCENT, size = 34.dp, corner = 10.dp, iconSize = 18.dp)
-                Spacer(Modifier.width(12.dp))
+                TintChip(Icons.Filled.AutoAwesome, TintRole.ACCENT, size = 30.dp, corner = 9.dp, iconSize = 16.dp)
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.git_basics_eyebrow),
-                        fontSize = 9.5.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Primer.TextTertiary,
                     )
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         stringResource(R.string.git_basics_title),
-                        fontSize = 21.sp,
+                        fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
                         color = Primer.TextPrimary,
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         stringResource(R.string.git_basics_intro),
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp,
+                        fontSize = 10.5.sp,
+                        lineHeight = 15.sp,
                         color = Primer.TextSecondary,
                     )
                 }
                 Box(
-                    Modifier.size(28.dp).clip(CircleShape).background(Primer.Gray150).clickable(onClick = onDismiss),
+                    Modifier.size(26.dp).clip(CircleShape).background(Primer.Gray150).clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.Close, stringResource(R.string.action_close), tint = Primer.TextSecondary, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Filled.Close, stringResource(R.string.action_close), tint = Primer.TextSecondary, modifier = Modifier.size(14.dp))
                 }
             }
 
@@ -761,8 +763,8 @@ internal fun GitBasicsSheet(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 10.dp),
             ) {
                 itemsIndexed(BASICS_CARDS) { index, card ->
                     val open = openIndex == index
@@ -772,7 +774,7 @@ internal fun GitBasicsSheet(
                             .cardSurface(RoundedCornerShape(12.dp))
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { openIndex = if (open) -1 else index }
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -784,7 +786,7 @@ internal fun GitBasicsSheet(
                             )
                             Text(
                                 stringResource(card.title),
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Primer.TextPrimary,
                                 modifier = Modifier.weight(1f),
@@ -797,11 +799,11 @@ internal fun GitBasicsSheet(
                             )
                         }
                         if (open) {
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(5.dp))
                             Text(
                                 stringResource(card.body),
-                                fontSize = 10.5.sp,
-                                lineHeight = 16.sp,
+                                fontSize = 10.sp,
+                                lineHeight = 15.sp,
                                 color = Primer.TextSecondary,
                             )
                             if (card.code != 0) {
@@ -819,7 +821,7 @@ internal fun GitBasicsSheet(
                                         .padding(horizontal = 9.dp, vertical = 7.dp),
                                 )
                             }
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(6.dp))
                             RecommendationTip(
                                 title = stringResource(card.tipLabel),
                                 body = stringResource(card.tip),
@@ -830,29 +832,32 @@ internal fun GitBasicsSheet(
                 }
             }
 
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Primer.Blue500)
-                        .clickable(onClick = onDismiss)
-                        .padding(vertical = 11.dp),
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .border(1.dp, Primer.Border.copy(alpha = 0.5f), RoundedCornerShape(9.dp))
+                        .clickable(onClick = onStartClone),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(R.string.action_got_it), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(stringResource(R.string.action_start_clone), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
                 }
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        stringResource(R.string.action_start_clone),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Primer.Blue500,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onStartClone).padding(8.dp),
-                    )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Primer.Blue500)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(R.string.action_got_it), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
         }
