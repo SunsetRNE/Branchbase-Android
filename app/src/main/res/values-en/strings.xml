@@ -2209,4 +2209,14 @@
     <string name="action_start_clone">Clone one</string>
     <string name="label_avatar_not_cached">Avatar caches after the first fetch</string>
     <string name="label_avatar_cached_badge">Avatar cached</string>
+    <string name="label_owner_repos">Owned by you</string>
+    <string name="label_collab_repos_v2">As a collaborator</string>
+    <string name="label_team_repos">Through a team</string>
+    <string name="label_readonly_repos">Read-only access</string>
+    <string name="action_filter_owner">Mine</string>
+    <string name="action_filter_team">Teams</string>
+    <string name="action_filter_readonly">Read-only</string>
+    <string name="label_fork">Fork</string>
+    <string name="action_hide_forks">Hide forks</string>
+    <string name="state_no_repo_filtered">No repositories match these filters</string>
 </resources>

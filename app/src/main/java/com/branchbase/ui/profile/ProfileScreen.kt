@@ -2487,6 +2487,12 @@ internal data class RepoItem(
     val forks: Long = 0,
     /** 与当前账号的关系（账号仓库 / 协作仓库 / 非账号仓库 / 非协作仓库）。 */
     val relation: RepoRelation? = null,
+    /** 持有者类型（"User" / "Organization"）—— 区分「协助者」与「团队」。 */
+    val ownerType: String = "",
+    /** 是不是复刻（fork）—— 私有无复刻的来源问题要靠它 + 权限一起解释。 */
+    val isFork: Boolean = false,
+    /** 更细的访问身份（账号持有 / 协助者 / 团队 / 只读）。 */
+    val access: com.branchbase.ui.repository.RepoAccessKind? = null,
     /** 最近推送时间（ISO-8601）；列表按它排序。 */
     val pushedAt: String = "",
     val isPrivate: Boolean = false,
@@ -2519,6 +2525,14 @@ internal fun parseRepos(json: String, me: String = ""): List<RepoItem> {
                     canPush = it.optJSONObject("permissions")?.optBoolean("push", false) ?: false,
                     canPull = it.optJSONObject("permissions")?.optBoolean("pull", true) ?: true,
                     isPrivate = it.optBoolean("private", false),
+                ),
+                ownerType = it.optJSONObject("owner")?.optString("type").orEmpty(),
+                isFork = it.optBoolean("fork", false),
+                access = com.branchbase.ui.repository.repoAccessKindOf(
+                    ownerLogin = it.optJSONObject("owner")?.optString("login"),
+                    ownerType = it.optJSONObject("owner")?.optString("type"),
+                    me = me,
+                    canPush = it.optJSONObject("permissions")?.optBoolean("push", false) ?: false,
                 ),
             )
         }

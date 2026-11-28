@@ -2255,4 +2255,14 @@
     <string name="action_start_clone">去拉一个仓库</string>
     <string name="label_avatar_not_cached">头像将在首次拉取后缓存</string>
     <string name="label_avatar_cached_badge">头像已缓存</string>
+    <string name="label_owner_repos">账号持有仓库</string>
+    <string name="label_collab_repos_v2">协助者身份仓库</string>
+    <string name="label_team_repos">团队身份仓库</string>
+    <string name="label_readonly_repos">只读可访问</string>
+    <string name="action_filter_owner">账号</string>
+    <string name="action_filter_team">团队</string>
+    <string name="action_filter_readonly">只读</string>
+    <string name="label_fork">复刻</string>
+    <string name="action_hide_forks">不含复刻</string>
+    <string name="state_no_repo_filtered">没有符合条件的仓库</string>
 </resources>

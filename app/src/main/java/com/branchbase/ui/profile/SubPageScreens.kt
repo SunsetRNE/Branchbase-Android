@@ -97,6 +97,7 @@ import com.branchbase.ui.repository.CloneProgressDialog
 import com.branchbase.ui.repository.rememberMergeFlowState
 import com.branchbase.ui.repository.runMerge
 import com.branchbase.ui.LoadState
+import com.branchbase.ui.home.MY_REPOS_PATH
 import com.branchbase.ui.loadStateOf
 import com.branchbase.ui.theme.SkeletonRows
 import com.branchbase.ui.theme.skeletonRowsFor
@@ -1626,7 +1627,9 @@ fun LocalRepoScreen(
         if (loadingRepos) return
         loadingRepos = true
         scope.launch {
-            val json = withContext(Dispatchers.IO) { RustBridge.getMyRepos(host, token) }
+            // 走显式 sort=pushed 的路径（与首页「常用仓库」同一个查询串）：默认排序是
+            // full_name 升序，且 Rust 的 Repository 模型不带 pushed_at，客户端排序会退化成不排。
+            val json = withContext(Dispatchers.IO) { RustBridge.getJson(host, token, MY_REPOS_PATH) }
             myRepos = json?.takeIf { !it.startsWith("ERROR:") }?.let { parseRepos(it, me = accountLogin) } ?: emptyList()
             loadingRepos = false
         }

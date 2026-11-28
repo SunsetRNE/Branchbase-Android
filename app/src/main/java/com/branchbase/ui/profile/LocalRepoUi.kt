@@ -98,6 +98,8 @@ import com.branchbase.ui.theme.SkeletonRows
 import com.branchbase.ui.TintChip
 import com.branchbase.ui.cardSurface
 import com.branchbase.ui.decision.GitStatus
+import com.branchbase.ui.repository.RepoAccessKind
+import com.branchbase.ui.repository.RepoRelation
 import com.branchbase.ui.theme.Avatar
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
@@ -889,14 +891,38 @@ private class CurvedTopShape(private val amplitudePx: Float) : Shape {
 
 private enum class PickerFilter(val labelRes: Int) {
     ALL(R.string.action_filter_all),
-    MINE(R.string.action_filter_mine),
-    COLLAB(R.string.action_filter_collab),
-    OTHERS(R.string.action_filter_others),
+    OWNER(R.string.action_filter_owner),
+    COLLABORATOR(R.string.action_filter_collab),
+    TEAM(R.string.action_filter_team),
+    READ_ONLY(R.string.action_filter_readonly),
 }
 
 private sealed interface PickerEntry {
     data class Header(@StringRes val labelRes: Int, val count: Int) : PickerEntry
     data class Row(val repo: RepoItem) : PickerEntry
+}
+
+/** 访问身份的兜底：老缓存里没有 `access` 时按 relation + ownerType 推一次。 */
+private fun RepoItem.accessOrDefault(): RepoAccessKind = access ?: when (relation) {
+    RepoRelation.OWN -> RepoAccessKind.OWNER
+    RepoRelation.COLLABORATOR ->
+        if (ownerType.equals("Organization", ignoreCase = true)) RepoAccessKind.TEAM else RepoAccessKind.COLLABORATOR
+    else -> RepoAccessKind.READ_ONLY
+}
+
+private fun accessGroupLabel(access: RepoAccessKind): Int = when (access) {
+    RepoAccessKind.OWNER -> R.string.label_owner_repos
+    RepoAccessKind.COLLABORATOR -> R.string.label_collab_repos_v2
+    RepoAccessKind.TEAM -> R.string.label_team_repos
+    RepoAccessKind.READ_ONLY -> R.string.label_readonly_repos
+}
+
+private fun RepoItem.matchesFilter(filter: PickerFilter): Boolean = when (filter) {
+    PickerFilter.ALL -> true
+    PickerFilter.OWNER -> accessOrDefault() == RepoAccessKind.OWNER
+    PickerFilter.COLLABORATOR -> accessOrDefault() == RepoAccessKind.COLLABORATOR
+    PickerFilter.TEAM -> accessOrDefault() == RepoAccessKind.TEAM
+    PickerFilter.READ_ONLY -> accessOrDefault() == RepoAccessKind.READ_ONLY
 }
 
 @Composable
@@ -912,19 +938,18 @@ internal fun RepoPickerSheet(
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(PickerFilter.ALL) }
+    var hideForks by remember { mutableStateOf(false) }
 
-    val visible = remember(repos, query, filter) {
+    val visible = remember(repos, query, filter, hideForks) {
         val q = query.trim().lowercase()
         repos
             .filter { p ->
-                (filter == PickerFilter.ALL ||
-                    (filter == PickerFilter.MINE && p.relation == com.branchbase.ui.repository.RepoRelation.OWN) ||
-                    (filter == PickerFilter.COLLAB && p.relation == com.branchbase.ui.repository.RepoRelation.COLLABORATOR) ||
-                    (filter == PickerFilter.OTHERS && (p.relation == com.branchbase.ui.repository.RepoRelation.FOREIGN ||
-                        p.relation == com.branchbase.ui.repository.RepoRelation.NOT_COLLABORATOR))) &&
+                p.matchesFilter(filter) &&
+                    (!hideForks || !p.isFork) &&
                     (q.isBlank() || p.fullName.lowercase().contains(q))
             }
-            .sortedByDescending { it.pushedAt }
+            // 服务端已按 pushed 倒序；这里只做稳定兜底（时间相同的按名字）
+            .sortedWith(compareByDescending<RepoItem> { it.pushedAt }.thenBy { it.fullName.lowercase() })
     }
 
     val entries = remember(visible, filter, localNames) {
@@ -936,21 +961,16 @@ internal fun RepoPickerSheet(
         }
         if (filter == PickerFilter.ALL) {
             add(R.string.label_in_local, visible.filter { localNames.contains(it.name) })
-            add(R.string.label_my_repos, visible.filter {
-                !localNames.contains(it.name) && it.relation == com.branchbase.ui.repository.RepoRelation.OWN
-            })
-            add(R.string.label_collab_repos, visible.filter {
-                it.relation == com.branchbase.ui.repository.RepoRelation.COLLABORATOR
-            })
-            add(R.string.label_other_repos, visible.filter {
-                !localNames.contains(it.name) && (it.relation == com.branchbase.ui.repository.RepoRelation.FOREIGN ||
-                    it.relation == com.branchbase.ui.repository.RepoRelation.NOT_COLLABORATOR)
-            })
+            val rest = visible.filter { !localNames.contains(it.name) }
+            RepoAccessKind.entries.forEach { access ->
+                add(accessGroupLabel(access), rest.filter { it.accessOrDefault() == access })
+            }
         } else {
             val label = when (filter) {
-                PickerFilter.MINE -> R.string.label_my_repos
-                PickerFilter.COLLAB -> R.string.label_collab_repos
-                else -> R.string.label_other_repos
+                PickerFilter.OWNER -> R.string.label_owner_repos
+                PickerFilter.COLLABORATOR -> R.string.label_collab_repos_v2
+                PickerFilter.TEAM -> R.string.label_team_repos
+                else -> R.string.label_readonly_repos
             }
             add(label, visible)
         }
@@ -985,7 +1005,7 @@ internal fun RepoPickerSheet(
                             color = Primer.TextPrimary,
                         )
                         Text(
-                            if (query.isBlank() && filter == PickerFilter.ALL) {
+                            if (query.isBlank() && filter == PickerFilter.ALL && !hideForks) {
                                 stringResource(R.string.label_repos_total, repos.size)
                             } else {
                                 stringResource(R.string.label_repos_match, visible.size)
@@ -1063,6 +1083,19 @@ internal fun RepoPickerSheet(
                                 .padding(horizontal = 11.dp, vertical = 5.dp),
                         )
                     }
+                    // 复刻过滤：私有仓库的他人复刻最容易让人困惑（见 docs 的规则矩阵）
+                    Text(
+                        stringResource(R.string.action_hide_forks),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (hideForks) Primer.Orange500 else Primer.TextSecondary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (hideForks) Primer.Orange500.copy(alpha = 0.12f) else Color.Transparent)
+                            .border(1.dp, if (hideForks) Color.Transparent else Primer.Border.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
+                            .clickable { hideForks = !hideForks }
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                    )
                 }
 
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -1073,7 +1106,11 @@ internal fun RepoPickerSheet(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                stringResource(R.string.state_no_repo_match, query),
+                                if (query.isBlank()) {
+                                    stringResource(R.string.state_no_repo_filtered)
+                                } else {
+                                    stringResource(R.string.state_no_repo_match, query)
+                                },
                                 fontSize = 11.sp,
                                 color = Primer.TextTertiary,
                             )
@@ -1172,13 +1209,13 @@ private fun PickerRepoRow(
             )
         }
         if (isLocal) Tag(stringResource(R.string.label_in_local), Primer.Blue500)
+        if (repo.isFork) {
+            Spacer(Modifier.width(4.dp))
+            Tag(stringResource(R.string.label_fork), Primer.Orange500)
+        }
         if (repo.isPrivate) {
             Spacer(Modifier.width(4.dp))
             Tag(stringResource(R.string.label_private), Primer.TextTertiary)
-        }
-        if (repo.relation == com.branchbase.ui.repository.RepoRelation.COLLABORATOR) {
-            Spacer(Modifier.width(4.dp))
-            Tag(stringResource(R.string.label_collab), Primer.Green500)
         }
         Spacer(Modifier.width(6.dp))
         Icon(

@@ -1488,3 +1488,13 @@ GIT 入门 · 8 张卡	GIT BASICS · 8 CARDS	git_basics_eyebrow
 去拉一个仓库	Clone one	action_start_clone
 头像将在首次拉取后缓存	Avatar caches after the first fetch	label_avatar_not_cached
 头像已缓存	Avatar cached	label_avatar_cached_badge
+账号持有仓库	Owned by you	label_owner_repos
+协助者身份仓库	As a collaborator	label_collab_repos_v2
+团队身份仓库	Through a team	label_team_repos
+只读可访问	Read-only access	label_readonly_repos
+账号	Mine	action_filter_owner
+团队	Teams	action_filter_team
+只读	Read-only	action_filter_readonly
+复刻	Fork	label_fork
+不含复刻	Hide forks	action_hide_forks
+没有符合条件的仓库	No repositories match these filters	state_no_repo_filtered
