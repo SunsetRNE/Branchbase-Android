@@ -159,6 +159,25 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   原型：`design/profile-activity-redesign/`；设计说明与落地清单：
 >   `docs/specs/prototypes/profile-activity-redesign.md`。文案中 / 英同步（`check-i18n.py` 通过）。
 
+> ⑪ **首页 ⇄ 消息改「弹簧覆盖」过渡**（2026-11-29，versionCode 370）：这两枚顶层 Tab 原来走
+>   `TabSwitcher` 的 fade-through —— 旧页 110ms 淡净、中段有一瞬空白，读起来是「内容被换掉了」，
+>   而它们其实是**左右并列的两个世界**。现在换成新抽出的公共动画组件 `SpringCoverSwitcher`
+>   （`ui/navigation/SpringCover.kt`）：新页**整页从侧面盖上来**（弹簧 ζ=0.78 / 刚度 230，
+>   过冲约 2% 屏宽 ≈ 8dp、约 390ms 落定），旧页**零位移、原地不动**，落定后停止绘制；
+>   方向由 `NavDestination` 的声明次序给出（首页左 / 消息右），页面自己不需要判断「我是往前还是往后」。
+>   三条工程取舍写在源文件头：① **覆盖进度对象跟着 `state` 重建**
+>   （`remember(state) { Animatable(...) }`，冷启动例外给 1）—— 直觉写法
+>   （`remember { Animatable(1f) }` + effect 里 `snapTo(0f)`）会让换页第一帧先看到目标页在原位，
+>   因为动画协程要到下一帧才被调度，表现为「闪一下 → 跳回侧边 → 滑进来」；
+>   ② 位移走 `graphicsLayer.translationX`（只改层变换矩阵，不重新布局、不重新记录内容），
+>   且**只有一页在动** —— 两页同时动会让相对速度一直在变，正是「过度抖动感」的来源；
+>   ③ 保活 / `SaveableStateHolder` / `LocalPageActive` 三条契约与 `TabSwitcher` 完全一致，
+>   被盖住的旧页照样放手返回键。已知边界（快速折返时被放弃的那一页当帧归位；
+>   N>3 时过渡期会把多枚保活层都画一次）写在源文件头，是显式取舍不是待修。
+>   新增 `SpringCoverTest` **9 例**（方向纯函数 + 源码级钉子：只有一页位移 / 首帧从侧边外开始 /
+>   覆盖期间继续画、落定后停画 / 必须恰好一处下发 `LocalPageActive` / 主界面不许退回 `TabSwitcher`）。
+>   规格：`docs/specs/ui-design.md` §3（弹簧出现的**第三处**，也是页面级唯一的例外）。
+
 ### 1.4.100
 
 **消息页「专精查看」闭环：PR 评审状态轴（待我审批 / 待复审）、未解决讨论、标签 / 里程碑、等我审批优先。**
@@ -6469,7 +6488,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（369 → 129）
+## 三、`versionCode` 流水（370 → 129）
+
+- **370**：首页 ⇄ 消息改「弹簧覆盖」过渡 + 抽出公共组件 `SpringCoverSwitcher`
+  （2.0.0）—— 上面 ⑪（一次提交，故 +1）。
 
 - **369**：个人页「动态」重绘（范围卡 / 类型筛选 / 半年贡献墙 / 事件与汇总徽标 / 筛选抽屉）
   （2.0.0）—— 上面 ⑩（一次提交，故 +1）。

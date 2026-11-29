@@ -28,7 +28,7 @@ import com.branchbase.ui.navigation.NavigationShell
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.navigation.PageSwitcher
-import com.branchbase.ui.navigation.TabSwitcher
+import com.branchbase.ui.navigation.SpringCoverSwitcher
 import com.branchbase.ui.navigation.rememberTopLevelBackAction
 import com.branchbase.ui.notification.NotificationScreen
 import com.branchbase.ui.notification.NotifSnapshot
@@ -55,7 +55,8 @@ import androidx.compose.ui.platform.LocalContext
  * 原来是 5 个「提前 return」的 if 依次判断（仓库详情 → 安全警报 → 个人页 → 搜索 → Tab 骨架）：
  * 状态一变整棵内容树直接换掉，**没有任何过渡**，观感是硬切。
  * 现在先算出唯一路由 [MainRoute]，交给 [PageSwitcher] 按层级做位移动画：
- * 进子页从右滑入、返回向右滑出、Tab 之间淡入淡出。
+ * 进子页从右滑入、返回向右滑出。Tab 之间不走这一层 —— 它们由 [SpringCoverSwitcher] 做
+ * 「弹簧覆盖」（见 `ui/navigation/SpringCover.kt`），导航栏一动不动。
  *
  * 路由 `when` 的顺序 = 原来的 return 顺序（前者优先），语义完全等价；
  * 返回键也从「每个页面各挂一个 BackHandler」收敛成**按当前路由分派的一个**，
@@ -66,7 +67,7 @@ import androidx.compose.ui.platform.LocalContext
  * 骨架原来是 `PageSwitcher { ... Scaffold(bottomBar = 导航栏) ... }`：栏长在切换器**里面**，
  * 于是切 Tab（`MainRoute.Tabs` 带上 selected 时）会被同级动效连栏一起播位移 + 交叉淡入 ——
  * 用户看到的就是「切页面时导航栏上下跳」。现在栏归 [NavigationShell]（在切换器外面），
- * Tab 也不进外层路由（Tab 是内容区自己的维度，由内层 [TabSwitcher] 渲染）：
+ * Tab 也不进外层路由（Tab 是内容区自己的维度，由内层 [SpringCoverSwitcher] 渲染）：
  * **页面切换只动页面，外壳一动不动**。
  */
 @Composable
@@ -257,7 +258,7 @@ fun MainScreen(
                         onBack = { showFrequent = false },
                     )
 
-                    // Tab 骨架（首页 / 消息：同级切换做淡入淡出）
+                    // Tab 骨架（首页 / 消息：弹簧覆盖切换，见 ui/navigation/SpringCover.kt）
                     //
                     // 顶部内边距原来由 Scaffold 的 innerPadding 给（HomeScreen / NotificationScreen
                     // 自己不带状态栏内边距）；骨架换成 NavigationShell 后，壳子只管底部导航栏那一块，
@@ -272,9 +273,16 @@ fun MainScreen(
                                 ),
                             ),
                     ) {
-                        // Tab 是内容区自己的维度（不进外层路由）：这里淡入淡出，导航栏一动不动
-                        TabSwitcher(
+                        // Tab 是内容区自己的维度（不进外层路由）：这里做弹簧覆盖，导航栏一动不动。
+                        //
+                        // 为什么是覆盖而不是原来的 fade-through（`TabSwitcher` 那套保活淡化）：这两枚 Tab 是
+                        // **左右并列的两个世界**，用户要的是「新的一页从侧面盖上来」，而 fade-through
+                        // 的中段会有一瞬空白 —— 那是「内容被换掉了」，不是「换了个世界」。
+                        // 方向由 [NavDestination] 的声明次序给出（首页在左、消息在右），
+                        // 页面自己不需要写任何「我是往前还是往后」的判断。
+                        SpringCoverSwitcher(
                             state = selected,
+                            order = { it.ordinal },
                             modifier = Modifier.fillMaxSize(),
                             label = "main-tab",
                         ) { dest ->
@@ -322,9 +330,9 @@ private sealed interface MainRoute : PageLevel {
     /**
      * Tab 骨架（首页 / 消息）。
      *
-     * **刻意不带「当前 Tab」**：Tab 是内容区自己的维度（由 [TabSwitcher] 渲染），不是「换页」。
+     * **刻意不带「当前 Tab」**：Tab 是内容区自己的维度（由 [SpringCoverSwitcher] 渲染），不是「换页」。
      * 把 selected 塞进路由的话，切 Tab 就等于换了路由 —— 外层 [PageSwitcher] 会当成同级换页，
-     * 把整块内容连导航栏一起播位移 + 交叉淡入（而且内层 TabSwitcher 还会再播一次），
+     * 把整块内容连导航栏一起播位移 + 交叉淡入（而且内层切换器还会再播一次），
      * 这正是「切页面时导航栏上下跳」的来源。外层路由只描述「在哪一层」。
      */
     data object Tabs : MainRoute {

@@ -1,0 +1,167 @@
+package com.branchbase.ui.navigation
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 「弹簧覆盖」过渡的钉子：方向纯函数 + 几条只有真机反复切 Tab 才看得出来的结构。
+ *
+ * JVM 单测里没有 Compose 运行时，**动效本身测不了**（帧、插值、绘制都跑不起来），
+ * 所以这里和 `NavShellStructureTest` / `BackConsumptionTest` 同一套路：
+ * 把「一旦被改坏只会表现为『感觉不对』」的那几条钉在源码上。
+ *
+ * 钉的四件事：
+ * 1. **方向**：往右边的 Tab 切，新页必须从右边进来（反过来用久了会莫名别扭）；
+ * 2. **只有一页在动**：被覆盖的那一页必须是零位移（两页同时动就是「过抖」的来源）；
+ * 3. **首帧从侧边外开始**：进度对象要跟着 `state` 重建（否则第一帧先看到目标页在原位，闪一下再滑进来）；
+ * 4. **旧页在覆盖期间继续画、落定后停画**：前者防「缝里露出底色」，后者是保活页的绘制代价；
+ * 5. **接线**：首页 ⇄ 消息必须走 [SpringCoverSwitcher]（`NavDestination` 的声明次序 = 左 → 右），
+ *    不许悄悄退回 fade-through —— 那样「覆盖」这个用户可见的契约就没了，而且不红不崩。
+ */
+class SpringCoverTest {
+
+    private fun source(path: String): String {
+        val file = File(path)
+        assertTrue("找不到源文件：${file.absolutePath}（单测工作目录应为 app 模块根）", file.exists())
+        return file.readText()
+    }
+
+    /**
+     * 只留**代码行**（去掉整行注释与 import）再做匹配。
+     *
+     * 这几个文件的 KDoc 里到处是 `translationX` / `LocalPageActive` 这类词（那正是它们存在的价值），
+     * 不滤掉注释的话，「只许有一处」的计数会被文档本身打爆 —— 钉子钉的必须是代码，不是注释。
+     */
+    private fun code(path: String): String = source(path).lines()
+        .filterNot { line ->
+            val t = line.trimStart()
+            t.startsWith("import") || t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")
+        }
+        .joinToString("\n")
+
+    private val coverPath = "src/main/java/com/branchbase/ui/navigation/SpringCover.kt"
+
+    // ── 方向（纯函数） ──
+
+    @Test
+    fun `并列顺序变大是从右侧盖上来`() {
+        assertEquals(1, coverDirection(fromOrder = 0, toOrder = 1))
+        assertEquals(1, coverDirection(fromOrder = 1, toOrder = 3))
+    }
+
+    @Test
+    fun `并列顺序变小是从左侧盖上来`() {
+        assertEquals(-1, coverDirection(fromOrder = 1, toOrder = 0))
+        assertEquals(-1, coverDirection(fromOrder = 3, toOrder = 1))
+    }
+
+    @Test
+    fun `同一顺序没有方向`() {
+        assertEquals(0, coverDirection(fromOrder = 0, toOrder = 0))
+        assertEquals(0, coverDirection(fromOrder = 2, toOrder = 2))
+    }
+
+    @Test
+    fun `首页在左_消息在右_方向与底部导航的左右次序一致`() {
+        // 方向不是页面自己声明的，而是由枚举**声明次序**给出的（MainScreen 传 `order = { it.ordinal }`）。
+        // 这条同时钉住那个隐含前提：NavDestination 的声明次序就是屏幕上的左右次序。
+        // 不成立时只有真机才看得出来 —— 动画照常播，但每次切都跟手指方向相反。
+        assertTrue(
+            "NavDestination 的声明次序必须就是屏幕上的左右次序（首页在左、消息在右）",
+            NavDestination.Home.ordinal < NavDestination.Notifications.ordinal,
+        )
+        assertEquals(
+            "首页 → 消息：新页必须从右边进来",
+            1,
+            coverDirection(NavDestination.Home.ordinal, NavDestination.Notifications.ordinal),
+        )
+        assertEquals(
+            "消息 → 首页：新页必须从左边进来",
+            -1,
+            coverDirection(NavDestination.Notifications.ordinal, NavDestination.Home.ordinal),
+        )
+    }
+
+    // ── 结构钉子（源码级） ──
+
+    @Test
+    fun `只有一页在动_被覆盖的那一页零位移`() {
+        val text = code(coverPath)
+        assertTrue(
+            "位移必须只挂在当前页上（`if (active) translationX = ...`）：两页同时动时相对速度一直在变，" +
+                "眼睛读成「画面在晃」—— 那正是用户说的「过度抖动感」",
+            text.contains("if (active) translationX"),
+        )
+        assertEquals(
+            "translationX 只允许出现一处（当前页那一处）",
+            1,
+            Regex("translationX").findAll(text).count(),
+        )
+    }
+
+    @Test
+    fun `首帧必须从侧边外开始`() {
+        // 直觉写法 `remember { Animatable(1f) }` + effect 里 snapTo(0)：动画协程在下一帧才被调度，
+        // 于是换页的第一帧画的是「目标页已经在原位」，随后跳回侧边再滑进来 —— 一次 16ms 的闪。
+        // 必须跟随 state 重建进度对象，让它的**初始值**就是「在侧边外」。
+        val text = code(coverPath)
+        assertTrue(
+            "覆盖进度必须是 `remember(state) { Animatable(...) }`：跟着目的地重建，" +
+                "初始值取 `if (firstRun) 1f else 0f`（冷启动不播进场）",
+            text.contains("remember(state) { Animatable(if (firstRun) 1f else 0f) }"),
+        )
+        assertTrue(
+            "冷启动例外（firstRun）不能丢：否则冷启动的第一帧会从侧边滑进来",
+            text.contains("firstRun"),
+        )
+    }
+
+    @Test
+    fun `覆盖期间旧页继续画_落定后停画`() {
+        val text = code(coverPath)
+        assertTrue(
+            "被盖住的那一页必须在覆盖期间继续绘制（`enter.isRunning || enter.value < 1f`）：" +
+                "提前停画会让新页左侧那条缝露出底色",
+            text.contains("enter.isRunning || enter.value < 1f"),
+        )
+    }
+
+    @Test
+    fun `SpringCoverSwitcher 必须下发 LocalPageActive`() {
+        // 与 PageTransitionsTest 里那条同一个理由：退场 / 被盖住的旧页若拿到 true，
+        // 它注册的返回键会继续抢事件（连按两次返回只生效一次）。
+        val text = code(coverPath)
+        assertEquals(
+            "SpringCoverSwitcher 必须**恰好一处**下发 LocalPageActive（多一处就有页面漏判或重判）",
+            1,
+            Regex("LocalPageActive provides").findAll(text).count(),
+        )
+        assertTrue(
+            "下发值必须由 pageIsCurrent 判定（`val active = pageIsCurrent(...)`）",
+            text.contains("val active = pageIsCurrent(target, state)"),
+        )
+        assertTrue(
+            "下发的必须是那个 active（同一帧里判一次、用一次）",
+            text.contains("LocalPageActive provides active"),
+        )
+    }
+
+    @Test
+    fun `首页与消息走弹簧覆盖_不许退回 fade-through`() {
+        val main = code("src/main/java/com/branchbase/ui/main/MainScreen.kt")
+        assertTrue(
+            "首页 ⇄ 消息必须由 SpringCoverSwitcher 渲染（用户可见的契约：新页从侧面盖上来）",
+            main.contains("SpringCoverSwitcher("),
+        )
+        assertTrue(
+            "方向必须由 NavDestination 的声明次序给出（order = { it.ordinal }）",
+            main.contains("order = { it.ordinal }"),
+        )
+        assertTrue(
+            "主界面不该再出现 TabSwitcher( —— 那套是「保活 + 淡化」，切 Tab 会退回到 fade-through",
+            !main.contains("TabSwitcher("),
+        )
+    }
+}
