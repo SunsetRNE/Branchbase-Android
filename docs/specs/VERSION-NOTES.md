@@ -395,6 +395,25 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `UiProfileTest` 5 例 + `UiProfileWiringTest` 1 例，默认与 accessible 两种构建都通过。
 >   没进注册表、没发版；`BUILD-NOTES.md` §10.7 记录边界与下一步。
 
+> ㉖ **内置字体：霞鹜文楷屏幕阅读版**（2026-11-30，versionCode 385）：
+>   设置 → 语言 新增**字体浮层卡**（系统默认 / 霞鹜文楷屏幕阅读版 v1.530），卡内带混排预览与
+>   来源·许可行（`lxgw/LxgwWenKai-Screen` · SIL OFL 1.1）。选中文楷后**原生界面与正文 WebView 同时生效**。
+>   原生侧：`BranchbaseTheme` 把 `Typography` 的 15 个角色逐个 `copy(fontFamily=…)` —— M3 会用
+>   `typography.bodyLarge` 覆盖 `LocalTextStyle`，只在根组合换 `LocalTextStyle` 会被盖掉；按钮 / 菜单走
+>   `ProvideTextStyle(labelLarge)` 这类角色样式，也只有逐角色换族才一起生效（全仓 0 处
+>   `MaterialTheme.typography`、1150 处 `fontSize=`，都吃 `LocalTextStyle`）。
+>   正文侧：字体 CSS 排在 GitHub markdown CSS **之后**（否则被 `.markdown-body` 的系统字体栈盖掉），
+>   字体字节由 `shouldInterceptRequest` 从 `https://appassets.androidplatform.net/fonts/…` 直出并带
+>   `Access-Control-Allow-Origin: *` —— 跨源字体是 CORS 模式，缺这条会**静默不生效**；正文页
+>   `allowFileAccess=false`，所以不能用 `file://`。`code/pre/kbd/samp/tt` 仍走系统等宽栈（字形宽度参与对齐）。
+>   资产：`assets/fonts/LXGWWenKaiScreen.ttf`（v1.530，26,095,590 B，sha256 `abd1336…`）+
+>   `assets/fonts/OFL.txt`；`noCompress ttf` 让 `Typeface` 与 WebView mmap 同一份文件页
+>   （压缩后每次都要解出 25MB 临时缓冲区）。代价：APK +24.9MB（40.6 → 约 65MB）。
+>   **默认仍是系统字体**（`font_choice` 缺键 = `SYSTEM`），不改变现有产物的观感。
+>   附带交互变化：设置主页的「语言」行**不再按 LocaleManager 可用性隐藏** —— 旧系统（< API 33）
+>   也要能进字体卡，语言组改为页内条件渲染。
+>   钉子：`FontChoiceTest` 4 + `WenkaiFontAssetTest` 3 + `WenkaiFontCssTest` 3 + `FontWiringTest` 6。
+
 > ㉕ **accessible profile 第二刀：高对比色板 + 关动效**（2026-11-30，versionCode 384，实验）：
 >   `BranchbaseTheme` 按 `UiProfileRuntime.current.tokens.highContrast` 选
 >   `Light/DarkHighContrastPalette` —— 只抬 `textSecondary/textTertiary/iconSecondary/border*`
@@ -6716,7 +6735,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（384 → 129）
+## 三、`versionCode` 流水（385 → 129）
+
+- **385**：内置字体：霞鹜文楷屏幕阅读版 + 语言页字体卡（2.0.0）—— 上面 ㉖（一次提交，故 +1）。
+
 
 - **384**：accessible profile 第二刀：高对比色板 + 关动效（2.0.0）
   —— 上面 ㉕（实验切片，未发版，故 +1）。

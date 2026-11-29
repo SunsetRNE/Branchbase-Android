@@ -74,6 +74,16 @@ object SettingsKeys {
     const val FRAME_WATCH = "frame_watch"
 
     /**
+     * 正文字体档位，值为 [com.branchbase.ui.settings.FontChoice] 的 `name`
+     * （`SYSTEM` / `WENKAI`）；缺失 = 系统默认。
+     *
+     * 只存档位、**不存字体路径**：字体是随 APK 打包的资产（`assets/fonts/`），
+     * 路径由 `ui/theme/BranchbaseFonts.kt` 唯一声明 —— 存路径等于把「资产清单」
+     * 复制一份进用户数据，换资产名就会读到不存在的文件。
+     */
+    const val FONT_CHOICE = "font_choice"
+
+    /**
      * 首页「常用仓库」的**置顶选择**（JSON 对象，见 `FrequentRepoStore`）：
      * `{"<login>": ["owner/repo", …]}`，数组**保序** —— 顺序就是首页显示顺序，
      * 后选的在后面（用户点选先后即排序，见 `FrequentRepoRules`）。

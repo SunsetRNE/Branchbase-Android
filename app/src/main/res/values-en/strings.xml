@@ -23,6 +23,15 @@
     <string name="language_follow_system">Follow system</string>
     <string name="language_follow_system_desc">System language: %1$s</string>
 
+    <!-- Body font (ui/settings/FontChoice.kt) -->
+    <string name="font_section">Font</string>
+    <string name="font_system">System default</string>
+    <string name="font_system_desc">System font for UI and content</string>
+    <string name="font_wenkai">LXGW WenKai (Screen)</string>
+    <string name="font_wenkai_desc">Bundled v1.530 · UI and content</string>
+    <string name="font_preview_caption">Preview</string>
+    <string name="font_source">Source lxgw/LxgwWenKai-Screen · SIL OFL 1.1</string>
+
     <!-- Search types (ui/search/SearchType.kt) -->
     <string name="search_type_code">Code</string>
     <string name="search_type_repos">Repositories</string>

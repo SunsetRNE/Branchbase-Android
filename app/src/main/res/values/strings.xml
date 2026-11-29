@@ -21,6 +21,23 @@
     <string name="language_follow_system_desc">当前系统语言：%1$s</string>
 
     <!--
+        ── 正文字体（`ui/settings/FontChoice.kt`）──────────────────────────────────────
+
+        字体卡在「设置 → 语言」页里（与语言同属「文字呈现」）。`font_preview_text` 标
+        translatable="false"：预览句是**展示样本**（中文 + 拉丁混排各一行），不是界面文案，
+        翻成英文就失去「看中文字形」的作用。
+    -->
+    <string name="font_section">字体</string>
+    <string name="font_system">系统默认</string>
+    <string name="font_system_desc">界面与正文都用系统字体</string>
+    <!-- 内置 v1.530：与 assets/fonts/ 里的文件同版本，改字体时一起改 -->
+    <string name="font_wenkai">霞鹜文楷（屏幕阅读版）</string>
+    <string name="font_wenkai_desc">内置 v1.530 · 界面与正文同时生效</string>
+    <string name="font_preview_caption">预览</string>
+    <string name="font_preview_text" translatable="false">层峦叠嶂，溪水潺潺。The quick brown fox jumps over the lazy dog.</string>
+    <string name="font_source">来源 lxgw/LxgwWenKai-Screen · SIL OFL 1.1</string>
+
+    <!--
         ── 搜索类型（`ui/search/SearchType.kt`）──────────────────────────────────────
 
         这 7 条过去是写死在 `SearchScreen` 里的字符串字面量，同时当 Tab 文案、

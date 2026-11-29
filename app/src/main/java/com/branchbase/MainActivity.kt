@@ -28,6 +28,7 @@ import com.branchbase.ui.log.DeviceProfile
 import com.branchbase.ui.log.FrameWatch
 import com.branchbase.ui.log.HangWatch
 import com.branchbase.ui.log.LogManager
+import com.branchbase.ui.settings.FontRuntime
 import com.branchbase.ui.settings.frameWatchEnabled
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.theme.BranchbaseTheme
@@ -152,6 +153,9 @@ class MainActivity : ComponentActivity() {
         // UI profile 是**构建期**差异（standard / accessible），在 setContent 前同步一次；
         // 后续 `Modifier.iconTap` 等非 @Composable 路径也能读到它。
         UiProfileRuntime.init(BuildConfig.UI_PROFILE)
+        // 字体档位同样在 setContent 前同步：否则首帧会先按系统字体渲染一遍再切成文楷，
+        // 用户看到整屏字体闪一下（与主题、通知布局同一条理由）。
+        FontRuntime.init(applicationContext)
 
         // 阶段标记：从这一行到首帧之间，跑的是「恢复会话 → 登记账号 → 首页首次组合 + 首帧取数」。
         // 真机数据（14 次启动）里，这一段与慢帧「等待」段的相关系数最高（r=0.957），

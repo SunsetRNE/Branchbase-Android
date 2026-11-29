@@ -46,6 +46,7 @@
 | **Write** | Three commit modes, libgit2 clone/pull/commit/push, PR / issue / release flows |
 | **Extras** | Built-in downloader (resumable), image viewer, code editor, immersive translation, job logs |
 | **Polish** | Liquid-glass navigation, element/page motion budget, dark theme |
+| **Type** | Bundled LXGW WenKai Screen (v1.530, OFL 1.1): switchable in Settings → Language, applies to the UI and README/issue bodies; code stays monospace |
 
 ## Roadmap
 

@@ -134,7 +134,6 @@ import com.branchbase.core.AuthKind
 import com.branchbase.core.RepoCredentialStore
 import com.branchbase.ui.settings.currentAppLanguageTag
 import com.branchbase.ui.settings.frameWatchEnabled
-import com.branchbase.ui.settings.languagePickerAvailable
 import com.branchbase.ui.settings.languageRowValue
 import com.branchbase.ui.settings.setFrameWatchEnabled
 import com.branchbase.ui.settings.supportedAppLanguages
@@ -675,11 +674,12 @@ fun SettingsScreen(
     // 错误数只取一次快照：设置页不做高频重组，没必要给「日志」行挂订阅
     val logErrors = remember { LogManager.all().count { it.level == LogLevel.ERROR } }
 
-    // 语言行的可见性与取值。三条都是系统状态（LocaleConfig / LocaleManager），
-    // 同上进 remember —— 设置页组合期读系统服务一律不裸调。
+    // 语言行的取值。两条都是系统状态（LocaleConfig / LocaleManager），同上进 remember ——
+    // 设置页组合期读系统服务一律不裸调。
     // ⚠️ 取键必须是 uiLocale：语言切换后值列要跟着变，用无参 remember 会停在切换前的语言上。
+    // 可见性**不再**依赖 `languagePickerAvailable`：那一页现在还有字体卡（与 LocaleManager 无关），
+    // 旧系统上也必须能进去；语言组在页内自己按可用性收起（见 `LanguageScreen`）。
     val uiLocale = LocalConfiguration.current.locales[0]
-    val languageAvailable = remember(uiLocale) { languagePickerAvailable(context) }
     val languageTag = remember(uiLocale) { currentAppLanguageTag(context) }
     val languageSupported = remember(uiLocale) { supportedAppLanguages(context) }
 
@@ -766,23 +766,21 @@ fun SettingsScreen(
                         onClick = onOpenTheme,
                         divider = false,
                     )
-                    // 语言是**条件行**（同 §3.2.1 的「仓库凭据」）：API 33 以下没有 LocaleManager，
-                    // 清单里只有一种语言时也没有可选项 —— 两种情况下整行不出现，而不是置灰。
-                    // 判定收在 languagePickerAvailable 里（它同时覆盖这两个条件）。
-                    if (languageAvailable) {
-                        NavRow(
-                            icon = Icons.Filled.Language,
-                            tint = TintRole.DONE,
-                            name = stringResource(R.string.settings_language),
-                            // 值列与语言页里的名称同源（都是母语自称），别一处写 English、一处写「英语」
-                            value = languageRowValue(
-                                languageTag,
-                                languageSupported,
-                                stringResource(R.string.language_follow_system),
-                            ),
-                            onClick = onOpenLanguage,
-                        )
-                    }
+                    // 语言行**始终出现**（1.4.x 时代是条件行：API 33 以下 / 单语言构建整行消失）。
+                    // 现在这一页同时承载字体卡，而字体与 LocaleManager 无关 —— 行再按老条件消失，
+                    // 旧系统用户就没有任何入口换字体。进来后语言组自己收起（见 `LanguageScreen`）。
+                    NavRow(
+                        icon = Icons.Filled.Language,
+                        tint = TintRole.DONE,
+                        name = stringResource(R.string.settings_language),
+                        // 值列与语言页里的名称同源（都是母语自称），别一处写 English、一处写「英语」
+                        value = languageRowValue(
+                            languageTag,
+                            languageSupported,
+                            stringResource(R.string.language_follow_system),
+                        ),
+                        onClick = onOpenLanguage,
+                    )
                 }
             }
 

@@ -6,17 +6,23 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.branchbase.R
+import com.branchbase.ui.settings.FontRuntime
 
 /**
  * 主题模式：跟随系统 / 强制浅色 / 强制深色。
@@ -122,6 +128,21 @@ fun BranchbaseTheme(
         }
     }
 
+    // 字体档位：与主题同一层收口。为什么在 `MaterialTheme` 上换 `typography` 而不是
+    // 在根组合里给 `LocalTextStyle` 换个 family —— Material3 会**重新**用
+    // `typography.bodyLarge` 覆盖 `LocalTextStyle`，只改外层会被它盖掉；而按钮 / 菜单
+    // 走的是 `ProvideTextStyle(typography.labelLarge)` 这类角色样式，只有逐个角色换家族
+    // 才能「正文 + 控件」一次生效（见 `BranchbaseFonts.withFamily`）。
+    //
+    // `remember(fontChoice)`：切换档位才重建 `Typography`；主题深浅切换不重建，
+    // 避免一次「字体没变、样式对象变了」的整树重组。
+    val fontChoice by FontRuntime.choice.collectAsState()
+    val fontContext = LocalContext.current
+    val typography = remember(fontChoice) {
+        val family = fontChoice.composeFamily(fontContext)
+        if (family == null) Typography() else Typography().withFamily(family)
+    }
+
     CompositionLocalProvider(
         LocalPrimerPalette provides palette,
         LocalThemeMode provides mode,
@@ -129,6 +150,7 @@ fun BranchbaseTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
+            typography = typography,
             content = content,
         )
     }

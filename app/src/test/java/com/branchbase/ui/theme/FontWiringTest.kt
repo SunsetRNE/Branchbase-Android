@@ -1,0 +1,80 @@
+package com.branchbase.ui.theme
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 字体接线的**源码级钉子**（与 `UiProfileWiringTest` 同一思路）。
+ *
+ * 换字体这件事横跨五个文件，任何一处漏掉都是「一部分字变了、另一部分没变」，
+ * 编译与运行都不会报错：入口不 init → 首帧闪一下系统字体；主题不换 typography →
+ * 只有正文变、按钮不变；WebView 不注入 `@font-face` → 只有界面变、README 不变；
+ * 拦截器不带 CORS → 字体静默丢弃；构建不 `noCompress` → 每次读字体解 25MB 临时内存。
+ *
+ * 所以这里把「五处必须一起在」写成断言。改结构时同步改这里，并说明为什么改。
+ */
+class FontWiringTest {
+
+    private fun source(path: String) = File(path).readText()
+
+    @Test
+    fun `入口在 setContent 前初始化字体档位`() {
+        val main = source("src/main/java/com/branchbase/MainActivity.kt")
+        assertTrue(main.contains("FontRuntime.init(applicationContext)"))
+    }
+
+    @Test
+    fun `主题按档位替换 Typography 的每个角色`() {
+        val theme = source("src/main/java/com/branchbase/ui/theme/Theme.kt")
+        assertTrue(theme.contains("FontRuntime.choice.collectAsState()"))
+        assertTrue(theme.contains("typography = typography"))
+        assertTrue(theme.contains("Typography().withFamily(family)"))
+    }
+
+    @Test
+    fun `正文页注入 font-face 并拦截字体请求`() {
+        val web = source("src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
+        assertTrue(web.contains("wenkaiFontCss()"))
+        assertTrue(web.contains("WENKAI_WEB_PATH"))
+        assertTrue(web.contains("Access-Control-Allow-Origin"))
+        // 拦截必须早于 token 判空：未登录的正文页也要能拿到字体
+        val intercept = web.indexOf("request.url.path == WENKAI_WEB_PATH")
+        val tokenCheck = web.indexOf("if (token.isEmpty()) return null // 未登录")
+        assertTrue("字体拦截必须在 token 判断之前", intercept in 0 until tokenCheck)
+    }
+
+    @Test
+    fun `换字体后复用的 WebView 会重载`() {
+        val web = source("src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
+        // 字体是注入进 HTML 的 CSS：docKey 不变时，靠 loadKey 里的档位让复用的 WebView 重载
+        assertTrue(web.contains("|font="))
+        assertTrue(web.contains("holder.loadedKey == loadKey"))
+        assertTrue(web.contains("holder?.loadedKey = loadKey"))
+    }
+
+    @Test
+    fun `字体卡落在语言页且点击即生效`() {
+        val language = source("src/main/java/com/branchbase/ui/settings/LanguageScreen.kt")
+        assertTrue(language.contains("SettingsSection(stringResource(R.string.font_section))"))
+        assertTrue(language.contains("FontRuntime.set(context, entry)"))
+        // 语言组必须是条件渲染：旧系统上整组不出现，但页面仍可达
+        assertTrue(language.contains("if (languageAvailable) {"))
+    }
+
+    @Test
+    fun `ttf 不压缩`() {
+        val gradle = source("build.gradle.kts")
+        assertTrue(gradle.contains("noCompress += \"ttf\""))
+    }
+
+    @Test
+    fun `默认档不会偷偷改字体`() {
+        // SYSTEM 档必须返回 null（= 不传 fontFamily），而不是「系统字体」的显式家族：
+        // 那样才能在默认档下与加字体之前逐像素一致。
+        val fonts = source("src/main/java/com/branchbase/ui/theme/BranchbaseFonts.kt")
+        assertTrue(fonts.contains("FontChoice.SYSTEM -> null"))
+        assertFalse(fonts.contains("FontFamily.Default"))
+    }
+}

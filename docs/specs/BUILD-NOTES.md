@@ -800,3 +800,77 @@ profile。企业不是必做项：注册表是 allowlist，等有客户再加一
 **默认安全**：不传 `-PuiProfile` 时 `UI_PROFILE=standard`，`fontScaleMultiplier=1f`，
 `LocalDensity` 的取值与改动前一致；`UiProfileWiringTest` 钉住 `MainActivity` 必须在
 `setContent` 前初始化、并在根组合下发。
+
+### 10.8 正文字体：霞鹜文楷屏幕阅读版（2026-11-30）
+
+| 项 | 内容 |
+|---|---|
+| 资产 | `app/src/main/assets/fonts/LXGWWenKaiScreen.ttf`（v1.530，**26,095,590 B**，sha256 `abd13364163e3cd84372b333f2fdcee9efb848634668f1c0ce5788dcd059ee61`）+ `assets/fonts/OFL.txt` |
+| 档位 | `FontChoice.SYSTEM`（默认）/ `WENKAI`；落盘键 `font_choice`，存枚举 `name` |
+| 原生接入 | `BranchbaseTheme` → `Typography.withFamily(font)`：15 个 M3 角色逐个 `copy(fontFamily=…)` |
+| 正文接入 | `wenkaiFontCss()` 注入（排在 GitHub markdown CSS **之后**）+ `shouldInterceptRequest` 直出字体字节 |
+| 入口 | 设置 → 语言 → 字体浮层卡（`LanguageScreen`），含中英混排预览 + 来源·许可行 |
+| 体积 | APK **+24.9MB**（debug 40.6MB → 约 65MB）；`androidResources.noCompress += "ttf"` |
+
+**为什么选屏幕阅读版**：主版是按印刷观感调的（字距偏紧），屏幕阅读版抬高 x-height、放宽字距，
+小字号长文更清楚 —— 这个 App 的正文是 README / Issue / PR / 发布说明的长文阅读。
+用户在本机字体管理里导入的也是同一份（`LXGWWenKaiScreen.ttf` v1.530）。
+
+**为什么打包进 APK，而不是「应用内下载 / 导入」**：
+
+1. 字体要**同时**喂给两个渲染器（Compose 与 WebView）。下载/导入意味着两条路径都要处理
+   「文件没到 / 下到一半 / 被删了」的中间态，而字体的失败面是**整屏方块**，不是一条错误提示；
+2. 正文页是**离线的渲染器**（README 缓存命中时当帧出图），字体若走网络会在首屏后异步换字，
+   带来一次可见的重排；
+3. 这是「一个打包好的档位」，不是字体商店：选项有限、字节可信、失败面为零。
+
+**为什么资产放 `assets/` 而不是 `res/font/`**：`res/font` 只能给 Compose 用；WebView 的
+`@font-face` 需要一个能进 `<style>` 的 URL，`assets/` 两边都能读，且**只有一份 24.9MB 拷贝**。
+`noCompress` 的理由：压缩后 `Typeface.createFromAsset` 与 WebView 每次都要先解出一整个 25MB
+临时缓冲区（本机 1GB 内存，低端真机也紧张）；不压缩则两边都直接 mmap 同一份文件页，
+APK 只大 ~3%。
+
+**正文 WebView 的四个坑**（任何一条错了都**不报错**，字体就是不生效）：
+
+1. **CSS 顺序**：GitHub 的 markdown CSS 给 `.markdown-body` 显式设了系统字体栈；我们的规则
+   必须排在它**之后**（同等特异性下后写者胜），否则只声明 `@font-face` 等于没写。
+2. **CORS**：跨源字体请求是 CORS 模式。`shouldInterceptRequest` 造的 `WebResourceResponse`
+   必须带 `Access-Control-Allow-Origin: *`，否则 Chromium 丢掉已下载的字节，日志里什么都没有。
+3. **URL 形态**：正文页 `settings.allowFileAccess = false`，且文档基准是
+   `raw.githubusercontent.com` —— `file:///android_asset/…` 子资源会被直接拦掉。用
+   `https://appassets.androidplatform.net/fonts/…` + 精确「主机 + 路径」拦截（不引入
+   `androidx.webkit`：为一份字体加一个依赖不划算）。
+4. **等宽排除 + `font-display: swap`**：`code / pre / kbd / samp / tt` 回落到系统等宽栈
+   （字形宽度参与代码块 / diff 的对齐）；`swap` 让正文先用系统字体画出来，换字体重排由
+   `README_ENHANCE_JS` 的 `document.fonts.ready` 触发高度重测兜住。
+
+**为什么是「逐角色换 typography」而不是「根组合换 LocalTextStyle」**：Material3 的
+`MaterialTheme` 会把 `LocalTextStyle` 重新设成 `typography.bodyLarge`，外层换的会被盖掉；
+按钮 / 菜单 / 对话框又走 `ProvideTextStyle(typography.labelLarge)` 这类**角色样式**。
+逐个角色 `copy` 之后「正文 + 控件」一次收口，调用点零改动（全仓 0 处 `MaterialTheme.typography`、
+1150 处 `fontSize=`，都吃 `LocalTextStyle` 的家族）。字号 / 行高 / 字重一概不动 —— 这是换字体，不是换版式。
+
+**覆盖边界（明确不跟字体走的东西）**：
+
+| 不跟 | 为什么 |
+|---|---|
+| 15 处显式 `TextStyle(fontFamily = FontFamily.Monospace, …)`（编辑器 / 差异 / 提交哈希） | 它们是**代码字形**语义，不是阅读文本 |
+| 正文里的 `code / pre / kbd` | 同上，等宽宽度参与对齐 |
+| `:editor`（Sora Editor 自绘文本） | 编辑器有自己的字体表，不在本刀范围 |
+| 图片 / Canvas 绘制 / 图表 | 不经过文本排版 |
+
+**交互变化**：设置主页的「语言」行**不再**按 `languagePickerAvailable` 隐藏（旧系统 / 单语言
+构建曾是整行不出现）。字体卡与 LocaleManager 无关，旧系统用户也必须有入口；语言组改为
+`LanguageScreen` 页内条件渲染。行名仍是「语言」—— 字体是「文字呈现」，与语言同一个对象。
+
+**许可**：SIL OFL 1.1，保留字体名（霞鹜 / 霞鶩 / 落霞孤鹜 / 落霞孤鶩 / LXGW），**原样分发**、
+未子集化，不触发改名义务；许可证原文随 APK（`assets/fonts/OFL.txt`），声明在
+`THIRD-PARTY-NOTICES.md` §一。将来若做子集化，必须按 OFL 的保留字体名条款改名，
+并且 `fonttools` 产物的度量差异要重新验收一遍。
+
+**测试**：`FontChoiceTest`（解析 / 落盘 kebab 键）4 + `WenkaiFontAssetTest`（资产完整 / 许可证 /
+路径同源）3 + `WenkaiFontCssTest`（@font-face / 顺序与等宽）3 + `FontWiringTest`（五处接线）6。
+都是纯 JVM，不需要设备。
+
+**下一步（未做）**：字体导入（要做就得先有容器校验 + 解析失败回退 + 私用区字体排除）、
+字号档（与 accessible profile 的 1.25× 是两个正交维度，别互相乘出不可控倍数）。

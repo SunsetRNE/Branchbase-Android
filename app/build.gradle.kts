@@ -99,6 +99,11 @@ android {
      */
     androidResources {
         generateLocaleConfig = true
+        // 正文字体（霞鹜文楷屏幕版，24.9MB TTF）**不压缩**：两个消费者都要按字节流读它 ——
+        // `Typeface.createFromAsset` 与 WebView 的 `@font-face`。压缩后每次打开都要先解出
+        // 一整个 25MB 的临时缓冲区（本机 1GB 内存，低端真机也紧张）；不压缩则两边都是
+        // 直接 mmap 同一份文件页，APK 体积也只大 ~3%。
+        noCompress += "ttf"
     }
 
     defaultConfig {

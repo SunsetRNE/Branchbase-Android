@@ -3,6 +3,7 @@ package com.branchbase.ui.repository
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.res.AssetManager
 import android.net.Uri
 import android.view.View
 import android.webkit.JavascriptInterface
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,7 +34,14 @@ import com.branchbase.core.RustBridge
 import com.branchbase.imageviewer.ImageViewerDialog
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.LiveBackdropGate
+import com.branchbase.ui.settings.FontChoice
+import com.branchbase.ui.settings.FontRuntime
 import com.branchbase.ui.theme.LocalIsDarkTheme
+import com.branchbase.ui.theme.WENKAI_FONT_ASSET
+import com.branchbase.ui.theme.WENKAI_FONT_FAMILY
+import com.branchbase.ui.theme.WENKAI_WEB_HOST
+import com.branchbase.ui.theme.WENKAI_WEB_PATH
+import com.branchbase.ui.theme.WENKAI_WEB_URL
 import com.branchbase.translate.TranslateBridge
 import com.branchbase.translate.TranslatePage
 import com.branchbase.translate.TranslatePageCommands
@@ -196,6 +205,11 @@ fun ReadmeWebView(
     // 这里只负责把它们内联进 HTML —— 正文渲染器不需要知道翻译是怎么实现的
     // 深色主题：正文页由 WebView 渲染，CSS 必须跟着换（这部分 Compose 管不到）
     val darkTheme = LocalIsDarkTheme.current
+    // 字体档位：原生树的字体由 `BranchbaseTheme` 的 Typography 收口，但正文是 WebView
+    // 渲染的 —— CompositionLocal 到不了页面里，必须显式注入 `@font-face`。
+    // 这里在**组合期订阅**（而不是 remember 读一次）：用户在设置里换字体后返回本页，
+    // 页面还活着时要能重载成新字体。
+    val fontChoice by FontRuntime.choice.collectAsState()
     // 注：正文文档**不在这里**组装。以前这里是
     //   remember(translateConfig, darkTheme) { TranslatePage.load(...) }
     // 也就是在**组合期、主线程**上读 3 个 JS + 1 个 CSS；再加上下面 wrapHtml 里那次
@@ -216,6 +230,11 @@ fun ReadmeWebView(
     val docKey = remember(html, host, owner, repo, branch, login, token, documentUrl) {
         readmeDocKey(html, host, owner, repo, branch, login, token, documentUrl)
     }
+    // 字体档位也算「已加载指纹」的一部分：正文的字体是**注入进 HTML 的 CSS**
+    // （`@font-face` + `.markdown-body` 覆盖），换字体不改 `docKey`（正文本身没变），
+    // 但必须让复用的 WebView 重新 load 一次，否则它挂着上一档的字体，
+    // 用户看到的是「设置里换了、正文没变」。加进指纹后，`loadedKey` 不相等 → 重载。
+    val loadKey = remember(docKey, fontChoice) { "$docKey|font=${fontChoice.name}" }
 
     val webView = remember {
         // 持有者里已经有一个（上一次组合被 LazyColumn 回收时摘下来的那个）→ 接着用：
@@ -374,7 +393,7 @@ fun ReadmeWebView(
         }
     }
 
-    LaunchedEffect(html, host, owner, repo, branch, login, token, documentUrl) {
+    LaunchedEffect(html, host, owner, repo, branch, login, token, documentUrl, fontChoice) {
         // client 每次都换：它带着这一轮的闭包（onLinkClick / viewingImage / imageCache），
         // 换 client 不重新加载文档，代价只有一次赋值。
         webView.webViewClient = ReadmeWebViewClient(
@@ -387,6 +406,8 @@ fun ReadmeWebView(
             baseDir = baseDir,
             documentUrl = documentUrl,
             imageCache = imageCache,
+            // 字体字节：应与 GitHub 的 token 路径完全无关（未登录的正文页也要用文楷）
+            assets = context.applicationContext.assets,
             onLinkClick = { currentOnLinkClick(it) },
             // 链接指向图片本身（README 里点截图很常见）→ 走应用内查看器，不再扔进浏览器
             onImageClick = { url, alt -> viewingImage = url to alt },            onHeightMeasured = { cssHeight ->
@@ -396,20 +417,26 @@ fun ReadmeWebView(
         )
         // 复用的 WebView 上已经是这一篇 → 一个字都不用重来。
         // 这一句就是「往下翻到底、再往回翻，自述文件不会重建」的全部实现。
-        if (holder != null && holder.loadedKey == docKey) return@LaunchedEffect
+        if (holder != null && holder.loadedKey == loadKey) return@LaunchedEffect
         webView.loadDataWithBaseURL(
             documentUrl,
             // 组装放到后台线程：读资产（TranslatePage.load 首次调用 + 正文 CSS）与
             // 「正文 + CSS + 31KB JS + 配置脚本」的大字符串拼接都是纯 CPU/IO，
             // 主线程只需要最后这一步 loadDataWithBaseURL。
             withContext(Dispatchers.IO) {
-                wrapHtml(html, context, TranslatePage.load(context, translateConfig, darkTheme), darkTheme)
+                wrapHtml(
+                    html,
+                    context,
+                    TranslatePage.load(context, translateConfig, darkTheme),
+                    darkTheme,
+                    fontChoice,
+                )
             },
             "text/html",
             "UTF-8",
             null,
         )
-        holder?.loadedKey = docKey
+        holder?.loadedKey = loadKey
     }
 
     // 图片查看器（:imageviewer 模块）：全屏 Dialog，覆盖整窗，不进导航栈
@@ -659,6 +686,44 @@ private fun markdownCss(context: Context): String = cachedMarkdownCss ?: runCatc
 }.getOrDefault("").also { cachedMarkdownCss = it }
 
 /**
+ * 正文的字体覆盖（霞鹜文楷，`FontChoice.WENKAI` 档）。
+ *
+ * ## 为什么是一整段 CSS 而不是只加 `@font-face`
+ *
+ * GitHub 的 markdown CSS 给 `.markdown-body` 显式设了系统字体栈；只声明 `@font-face`
+ * 的话字体根本不会被引用。这里在**它之后**再写一条同特异性的 `.markdown-body` 规则，
+ * 顺序胜出，且不改动 `github-markdown-light.css` 本体（那份 CSS 是对上游的裁剪副本，
+ * 掺进应用策略后就没法再和上游对账）。
+ *
+ * ## 为什么等宽文本要单独排除
+ *
+ * 代码块 / 行内代码 / `kbd` 表达的是「字面内容」，字形宽度参与对齐判断；文楷不是等宽字体，
+ * 换过去会把 `|` 对齐的表格、缩进敏感的 diff 全打散。所以 `code / pre / kbd / samp / tt`
+ * 明确回落到系统等宽栈 —— 这是**换阅读字体**，不是全局替换字体。
+ *
+ * ## `font-display: swap`
+ *
+ * 24.9MB 的字体不会在首屏前就绪；`swap` 让正文先用系统字体画出来，字体就绪后再换。
+ * 正文高度由 `README_ENHANCE_JS` 的 `document.fonts.ready` 触发重测，不会因换字体而裁切。
+ */
+internal fun wenkaiFontCss(): String = """
+@font-face {
+  font-family: "$WENKAI_FONT_FAMILY";
+  src: url("$WENKAI_WEB_URL") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+body, .markdown-body {
+  font-family: "$WENKAI_FONT_FAMILY", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans",
+               Helvetica, Arial, sans-serif;
+}
+code, pre, kbd, samp, tt, .highlight, .highlight pre, .highlight code {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+""".trimIndent()
+
+/**
  * 包裹 GitHub HTML：注入 viewport + Primer markdown CSS + 渲染增强脚本 + 翻译页面资产。
  *
  * 这里只做**拼装**：渲染增强脚本（高度/锚点/宽图）属于正文渲染，留在本文件；
@@ -667,7 +732,13 @@ private fun markdownCss(context: Context): String = cachedMarkdownCss ?: runCatc
  *
  * ⚠️ 纯 CPU + 资产读盘，**调用点不要放主线程**（见 [ReadmeWebView] 里的 LaunchedEffect）。
  */
-private fun wrapHtml(body: String, context: Context, translate: TranslatePage.Assets, dark: Boolean): String {
+private fun wrapHtml(
+    body: String,
+    context: Context,
+    translate: TranslatePage.Assets,
+    dark: Boolean,
+    fontChoice: FontChoice,
+): String {
     val css = markdownCss(context)
     return """
         <!DOCTYPE html><html><head>
@@ -684,6 +755,9 @@ private fun wrapHtml(body: String, context: Context, translate: TranslatePage.As
         body { margin: 0; padding: 16px; -webkit-text-size-adjust: 100%; }
         $css
         ${if (dark) README_DARK_CSS else ""}
+        /* 正文字体：必须排在 GitHub 的 markdown CSS **之后** —— 它给 .markdown-body
+           设了 font-family，同等特异性下后写的规则才生效。 */
+        ${if (fontChoice == FontChoice.WENKAI) wenkaiFontCss() else ""}
         /* GitHub 新自定义元素兜底（github-markdown-css 可能缺失的规则） */
         themed-picture, picture { display: inline-block; }
         .markdown-heading { position: relative; }
@@ -1049,6 +1123,8 @@ private class ReadmeWebViewClient(
     private val baseDir: String,
     private val documentUrl: String,
     private val imageCache: ReadmeImageCache,
+    /** 内置字体字节（`assets/fonts/`）；只在 WebView 请求字体 URL 时读。 */
+    private val assets: AssetManager,
     private val onLinkClick: (Destination) -> Unit,
     private val onImageClick: (String, String) -> Unit,
     private val onHeightMeasured: (Int) -> Unit,
@@ -1128,6 +1204,26 @@ private class ReadmeWebViewClient(
     }
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        // 内置字体：**先于** token 判断 —— 这条请求与 GitHub 无关，未登录的正文页同样要用。
+        // 用 https 伪主机 + 精确路径，而不是 file://：正文页 allowFileAccess=false，
+        // 且文档基准是 raw.githubusercontent.com，file:// 子资源会被 WebView 拦掉。
+        if (request.url.host == WENKAI_WEB_HOST && request.url.path == WENKAI_WEB_PATH) {
+            return runCatching {
+                WebResourceResponse(
+                    "font/ttf",
+                    null,
+                    200,
+                    "OK",
+                    mapOf(
+                        // 跨源字体是 CORS 模式：没有这一条，Chromium 会丢掉已下载的字节，
+                        // 表现是「字体静默不生效」，日志里什么都看不到。
+                        "Access-Control-Allow-Origin" to "*",
+                        "Cache-Control" to "public, max-age=31536000, immutable",
+                    ),
+                    assets.open(WENKAI_FONT_ASSET),
+                )
+            }.getOrNull()
+        }
         if (token.isEmpty()) return null // 未登录：交给 WebView（走其自身 HTTP 缓存）
         val url = request.url.toString()
         if (!isImageRequest(url, request)) return null

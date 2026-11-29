@@ -30,7 +30,13 @@
 | 通知小图标（下载箭头；形状对齐 Material 的 `file_download`） | Apache-2.0 | [google/material-design-icons](https://github.com/google/material-design-icons) | `app/src/main/res/drawable/ic_stat_download.xml` |
 | 首屏流体背景脚本（已剥离 demo 外壳：去掉 promo 弹层、`dat.GUI` 控制面板与 GA 埋点，新增 `pause/resume` 接口） | MIT | [PavelDoGreat/WebGL-Fluid-Simulation](https://github.com/PavelDoGreat/WebGL-Fluid-Simulation) | `site/fluid.js`（文件头保留原始版权段） |
 | `Outfit` 可变字体（仅 latin 子集，100–900 字重，32 KB） | SIL OFL 1.1 | [Outfitio/Outfit-Fonts](https://github.com/Outfitio/Outfit-Fonts) | `site/fonts/outfit-latin.woff2`、`site/fonts/OFL.txt`（随附完整许可证） |
+| `LXGWWenKaiScreen.ttf`（霞鹜文楷屏幕阅读版 v1.530，24.9 MB） | SIL OFL 1.1（含保留字体名与附加许可） | [lxgw/LxgwWenKai-Screen](https://github.com/lxgw/LxgwWenKai-Screen) · 主仓库 [lxgw/LxgwWenKai](https://github.com/lxgw/LxgwWenKai) | `app/src/main/assets/fonts/LXGWWenKaiScreen.ttf`、`app/src/main/assets/fonts/OFL.txt`（随附完整许可证） |
 
+> 字体是**原样分发**（未裁剪、未改字形）：OFL 允许随软件一起再分发，保留字体名
+> 「霞鹜 / 霞鶩 / 落霞孤鹜 / 落霞孤鶩 / LXGW」只约束**修改版**；本仓库不做子集化，
+> 所以不触发改名义务。上游给了一条附加许可（子集/转 WOFF 也可保留字体名），
+> 我们这条路用不到，但许可证原文已随附在 `assets/fonts/OFL.txt`。
+>
 > 判断口径：**只放「能指出上游」的文件**。剩下的图标与图形都是本项目自绘
 > （例如 `ic_launcher_background.xml` 就是一个纯色 rect），自绘的不进这张表 ——
 > 表里每多一条无法核对的来源，这份声明的可信度就低一分。
