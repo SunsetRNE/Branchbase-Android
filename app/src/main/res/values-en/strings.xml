@@ -1245,6 +1245,9 @@
     <string name="label_log_category">Log category</string>
     <string name="state_exporting">Exporting…</string>
     <string name="label_timeline">Timeline</string>
+    <string name="label_clear_log_list">Clear log list</string>
+    <string name="note_clear_log_list">Clears this in-memory list only. branchbase.log on disk and exported bundles are untouched.</string>
+    <string name="toast_log_copied">Log copied</string>
     <string name="label_selected_of_visible">%1$s of %2$s selected</string>
     <string name="state_processing">Processing…</string>
     <string name="action_restore_unread">Restore unread</string>

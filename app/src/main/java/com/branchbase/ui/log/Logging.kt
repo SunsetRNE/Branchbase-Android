@@ -200,6 +200,8 @@ internal val LOG_ANCHORS: List<Pair<String, String>> = listOf(
     HangWatch.MAIN_THREAD_LOG_TAG to "主线程卡住：探针超时的下界时长、当时页面、主线程调用栈；恢复时补一条真实卡顿时长（见 `HangWatch.kt`）",
     CrashCapture.CRASH_LOG_TAG to "本进程闪退：未捕获异常的类型、消息与**本进程现场**的调用栈（在进程死之前同步落盘；见 `CrashCapture.kt`）",
     EXIT_LOG_TAG to "上一程是怎么结束的：原因（自己退出 / 被杀 / LMK / 闪退 / ANR）、时间、进程与内存、系统留下的栈（见 `ExitReport.kt`）",
+    EXIT_END_TAG to "非事故的进程结束（系统回收 / 用户划掉 / 装包更新）：WARN 或 INFO，不算事故",
+    EXIT_RENDER_TAG to "WebView 渲染进程正常回收：与 App 主进程无关，记 INFO（不是 WARN）；渲染进程自己崩溃仍走「异常退出」",
 )
 
 /**

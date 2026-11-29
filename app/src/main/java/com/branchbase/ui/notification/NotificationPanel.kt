@@ -73,6 +73,7 @@ import com.branchbase.R
 import com.branchbase.ui.CardDrawer
 import com.branchbase.ui.CardElevation
 import com.branchbase.ui.CardSegments
+import com.branchbase.ui.DrawerOptionRow
 import com.branchbase.ui.FloatCardShape
 import com.branchbase.ui.FloatingCardButton
 import com.branchbase.ui.TintChip
@@ -685,71 +686,6 @@ private fun DrawerSearchCard(query: String, onQueryChange: (String) -> Unit) {
                     .clip(CircleShape)
                     .clickable { onQueryChange("") }
                     .padding(2.dp),
-            )
-        }
-    }
-}
-
-/**
- * 抽屉里的一行：**高密度浮层卡**（10dp 圆角 / 2dp 阴影 / 3dp 卡距）+ 图标牌 + 名称 + ✓。
- *
- * 尺寸照搜索页的 `OptionRow`（h10·v7、13sp、22dp 牌）：同屏 6~7 行，
- * 旧面板那种「标题 + 说明 + 40dp 单选卡」一屏只放得下 3 行半。
- */
-@Composable
-private fun DrawerOptionRow(
-    label: String,
-    secondary: String?,
-    count: Int?,
-    selected: Boolean,
-    onClick: () -> Unit,
-    leading: @Composable () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp)
-            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        leading()
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                label,
-                fontSize = 13.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) Primer.Blue500 else Primer.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (secondary != null) {
-                Text(
-                    secondary,
-                    fontSize = 11.sp,
-                    color = Primer.TextTertiary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (count != null) {
-            Text(
-                if (count > 99) "99+" else "$count",
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (selected) Primer.Blue500 else Primer.TextTertiary,
-            )
-            Spacer(Modifier.width(6.dp))
-        }
-        if (selected) {
-            Icon(
-                Icons.Filled.Check,
-                contentDescription = null,
-                tint = Primer.Blue500,
-                modifier = Modifier.size(16.dp),
             )
         }
     }

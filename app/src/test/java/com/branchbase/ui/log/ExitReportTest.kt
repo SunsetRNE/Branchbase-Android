@@ -68,6 +68,7 @@ class ExitReportTest {
         description: String? = null,
         processName: String = "com.branchbase",
         importance: Int = 100,
+        isHostProcess: Boolean = true,
     ) = ExitFacts(
         timestampMs = ts,
         reason = reason,
@@ -78,6 +79,7 @@ class ExitReportTest {
         pssKb = 120 * 1024,
         rssKb = 240 * 1024,
         trace = trace,
+        isHostProcess = isHostProcess,
     )
 
     // ── ① 原因码 → 人话 ────────────────────────────────────────────────
@@ -359,6 +361,52 @@ class ExitReportTest {
             assertTrue(s.expectsTrace)
         }
         assertTrue(exitReportMessage(facts(1_000L, reason = 4)).contains("上次异常退出"))
+    }
+
+    @Test
+    fun `WebView 渲染进程正常回收记 INFO 而不是 WARN`() {
+        val renderer = facts(
+            1_000L,
+            reason = 13,
+            importance = 300,
+            description = "[ISOLATED NOT NEEDED] isolated not needed",
+            processName = "com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0",
+            isHostProcess = false,
+        )
+        assertEquals("正常回收不是 WARN", LogLevel.INFO, exitReportLevel(renderer))
+        assertEquals(EXIT_RENDER_TAG, exitReportTag(renderer))
+
+        val message = exitReportMessage(renderer)
+        assertTrue("抬头要写清是 WebView 渲染进程：$message", message.startsWith("上次 WebView 渲染进程结束"))
+        assertFalse("不能再用「上次进程结束」误导成 App 主进程", message.contains("上次进程结束"))
+        assertTrue("没有栈时要说明它不是 App 主进程", message.contains("不是 App 主进程退出"))
+    }
+
+    @Test
+    fun `渲染进程自己崩溃仍是明确的报错`() {
+        val rendererCrash = facts(
+            1_000L,
+            reason = 4,
+            processName = "com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0",
+            isHostProcess = false,
+            trace = "java.lang.RuntimeException: renderer",
+        )
+        assertEquals(LogLevel.ERROR, exitReportLevel(rendererCrash))
+        assertEquals(EXIT_LOG_TAG, exitReportTag(rendererCrash))
+        assertTrue(exitReportMessage(rendererCrash).startsWith("上次渲染进程崩溃"))
+    }
+
+    @Test
+    fun `宿主进程判定_主进程与自定义子进程是本包_WebView不是`() {
+        assertTrue(isHostProcessName("com.branchbase", "com.branchbase"))
+        assertTrue(isHostProcessName("com.branchbase:remote", "com.branchbase"))
+        assertFalse(
+            isHostProcessName(
+                "com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0",
+                "com.branchbase",
+            ),
+        )
+        assertTrue("拿不到进程名按宿主处理，宁可多报不静默丢", isHostProcessName("", "com.branchbase"))
     }
 
     @Test

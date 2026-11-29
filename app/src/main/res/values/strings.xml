@@ -1251,6 +1251,9 @@
     <string name="label_log_category">日志类别</string>
     <string name="state_exporting">导出中…</string>
     <string name="label_timeline">时间流</string>
+    <string name="label_clear_log_list">清空日志列表</string>
+    <string name="note_clear_log_list">只清空本页的内存列表；磁盘上的 branchbase.log 与已导出的包不受影响。</string>
+    <string name="toast_log_copied">日志已复制</string>
     <string name="label_selected_of_visible">已选 %1$s / 共 %2$s</string>
     <string name="state_processing">处理中…</string>
     <string name="action_restore_unread">恢复未读</string>

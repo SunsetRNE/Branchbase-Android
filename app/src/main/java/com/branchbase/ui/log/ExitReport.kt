@@ -28,6 +28,10 @@ import android.os.Build
  *   真正的闪退挤掉。所以按时间**逐个**报「比上次报过的时间戳新」的异常退出（上限 [EXIT_REPORT_LIMIT] 条）。
  * - **跨进程去重**：上报到哪一刻记在 `log_runtime` 这份**独立** prefs 里（不是设置项 —— 它没有
  *   用户可见的语义，塞进 `branchbase` 命名空间会污染「设置键只在 SettingsKeys 里声明」的规矩）。
+ * - **主进程与渲染进程分开**：系统会把自己拉起的 WebView isolated / sandboxed 渲染进程的退出
+ *   记录也一起还给我们（2026-11-29 现场：`[ISOLATED NOT NEEDED] isolated not needed`，
+ *   reason 13 / importance 300）。它不是 App 主进程：正常回收记 **INFO「渲染进程」**；
+ *   只有渲染进程自己的闪退 / ANR 才按 **ERROR「异常退出」** 报（抬头会写清是渲染进程）。
  * - **栈进日志时逐行补表头**（[logFileLines]）：日志格式契约是「一行一条、每行都有表头」，
  *   栈直接写进去会留下没有表头的裸行，`grep` 立刻就错行。
  */
@@ -35,6 +39,16 @@ internal const val EXIT_LOG_TAG = "异常退出"
 
 /** 非事故的进程退出（系统回收 / 用户划掉 / 装包更新…）用的标签 —— 与「异常退出」分开，便于过滤。 */
 internal const val EXIT_END_TAG = "进程结束"
+
+/**
+ * **WebView 渲染进程**（isolated / sandboxed）的退出标签。
+ *
+ * 它不是 App 主进程：宿主 App 还在跑、下一程启动时系统却会把渲染进程的退出记录一起带出来
+ * （2026-11-29 现场：`[ISOLATED NOT NEEDED] isolated not needed`，reason 13、importance 300）。
+ * 这类回收是**正常**的，不能和「上次进程结束」混用，更不能算 WARN —— 否则每次 WebView 回收
+ * 都会在下一次启动刷一条假警报。
+ */
+internal const val EXIT_RENDER_TAG = "渲染进程"
 
 /** 一次最多回溯上报几次异常退出：够覆盖「装新包杀旧进程」这一档，又不至于把陈年旧账全翻出来。 */
 internal const val EXIT_REPORT_LIMIT = 3
@@ -75,6 +89,14 @@ internal data class ExitFacts(
     val pssKb: Long,
     val rssKb: Long,
     val trace: String?,
+    /**
+     * 是否是**宿主进程**（主进程，或本包 manifest 里声明的 `:xxx` 子进程）。
+     *
+     * WebView 的 isolated / sandboxed 渲染进程在这里是 `false`：它由 Chromium 拉起、
+     * 由系统回收，「App 是怎么死的」这件事与它无关。字段带默认值 `true`，老调用点
+     * （含单测）不用改；只在 [ExitWatch.toFacts] 里按真实进程名填。
+     */
+    val isHostProcess: Boolean = true,
 )
 
 /**
@@ -311,8 +333,17 @@ internal fun exitTraceLines(
 internal fun exitReportMessage(f: ExitFacts): String {
     val scenario = classifyExit(f.reason, f.importance, f.description)
     val lines = mutableListOf<String>()
-    // 措辞按场景分档：只有闪退 / ANR 才叫「异常退出」；被系统回收、用户划掉一律叫「进程结束」。
-    val head = if (scenario.isIncident) "上次异常退出" else "上次进程结束"
+    // 措辞按「是否宿主进程 + 是否事故」分档：
+    // - 渲染进程崩溃 = 明确报错，但要说清不是 App 主进程；
+    // - 渲染进程被回收 = 正常情况，单独一种抬头；
+    // - 宿主进程：只有闪退 / ANR 才叫「异常退出」，其余叫「进程结束」。
+    val subProcess = !f.isHostProcess
+    val head = when {
+        scenario.isIncident && subProcess -> "上次渲染进程崩溃"
+        scenario.isIncident -> "上次异常退出"
+        subProcess -> "上次 WebView 渲染进程结束"
+        else -> "上次进程结束"
+    }
     lines += "$head：${logDayStamp(f.timestampMs)} ${formatLogTime(f.timestampMs)}" +
         " · ${scenario.label}（原因码 ${f.reason}）"
     val where = buildString {
@@ -326,16 +357,53 @@ internal fun exitReportMessage(f: ExitFacts): String {
     if (!f.description.isNullOrBlank()) lines += "系统描述 ${f.description}"
     val trace = exitTraceLines(f.trace)
     if (trace.isEmpty()) {
-        lines += if (scenario.expectsTrace) {
-            "（系统没有留下栈：这类退出只有原因，没有调用栈）"
-        } else {
-            "（非崩溃退出，系统本来就不提供调用栈：${scenario.label}）"
+        lines += when {
+            subProcess && !scenario.isIncident ->
+                "（渲染进程正常回收，不是 App 主进程退出：系统不提供调用栈）"
+            scenario.expectsTrace -> "（系统没有留下栈：这类退出只有原因，没有调用栈）"
+            else -> "（非崩溃退出，系统本来就不提供调用栈：${scenario.label}）"
         }
     } else {
         lines += "栈 ${trace.size} 行："
         lines += trace
     }
     return lines.joinToString("\n")
+}
+
+/**
+ * 这次退出该记什么级别（纯函数，单测钉住）。
+ *
+ * - 明确的报错（闪退 / native / ANR）：无论哪个进程都记 `ERROR`；
+ * - **渲染进程**被系统回收：正常情况，记 `INFO`（场景本身可能被归成 WARN 的 `SYSTEM_OTHER`，
+ *   但那是「App 主进程被杀才可疑」的判据，套到 WebView 子进程上就是假警报）；
+ * - 其余宿主进程：沿用 [ExitScenario.level]（LMK / OEM kill = WARN，用户结束 / 更新 = INFO）。
+ */
+internal fun exitReportLevel(f: ExitFacts): LogLevel {
+    val scenario = classifyExit(f.reason, f.importance, f.description)
+    return if (!f.isHostProcess && !scenario.isIncident) LogLevel.INFO else scenario.level
+}
+
+/**
+ * 这次退出该用哪个 tag（纯函数）：
+ * `异常退出`（明确报错）/ `渲染进程`（WebView 回收，正常）/ `进程结束`（宿主进程非事故）。
+ */
+internal fun exitReportTag(f: ExitFacts): String {
+    val scenario = classifyExit(f.reason, f.importance, f.description)
+    return when {
+        scenario.isIncident -> EXIT_LOG_TAG
+        !f.isHostProcess -> EXIT_RENDER_TAG
+        else -> EXIT_END_TAG
+    }
+}
+
+/**
+ * 进程名是不是**宿主进程**（纯函数，`ExitReportTest` 钉住）。
+ *
+ * 拿不到进程名（空白）时按宿主处理：宁可多报一条，也不静默丢掉真正的主进程退出。
+ */
+internal fun isHostProcessName(processName: String, packageName: String): Boolean {
+    if (processName.isBlank()) return true
+    return processName == packageName || processName.startsWith("$packageName:")
 }
 
 /**
@@ -357,18 +425,18 @@ internal object ExitWatch {
         val infos = runCatching {
             manager.getHistoricalProcessExitReasons(context.packageName, 0, EXIT_REPORT_HISTORY)
         }.getOrNull() ?: return
-        val facts = infos.map { it.toFacts() }
+        val facts = infos.map { it.toFacts(context.packageName) }
         val prefs = context.applicationContext.getSharedPreferences(EXIT_PREFS, Context.MODE_PRIVATE)
         val reportedUpto = prefs.getLong(KEY_EXIT_REPORTED_UPTO, 0L)
         pickExitFacts(facts, reportedUpto).forEach { f ->
-            // 级别与标签都跟场景走：闪退 / ANR 才是 ERROR「异常退出」；
-            // 被系统回收 / 用户划掉记 WARN/INFO「进程结束」—— 否则日志里永远分不清
-            // 「真出事了」和「后台被回收」（2026-11-24 的 o-kill 现场）。
-            val scenario = classifyExit(f.reason, f.importance, f.description)
+            // 级别与标签都跟「场景 + 是否宿主进程」走：闪退 / ANR 才是 ERROR「异常退出」；
+            // 宿主进程被回收 / 用户划掉记 WARN/INFO「进程结束」；WebView 渲染进程正常回收
+            // 记 INFO「渲染进程」—— 否则日志里永远分不清「真出事了」「后台被回收」
+            // 与「渲染进程正常回收」（2026-11-24 的 o-kill / 2026-11-29 的 isolated 现场）。
             LogManager.log(
                 LogCategory.LOCAL_TASK,
-                scenario.level,
-                if (scenario.isIncident) EXIT_LOG_TAG else EXIT_END_TAG,
+                exitReportLevel(f),
+                exitReportTag(f),
                 exitReportMessage(f),
             )
         }
@@ -384,17 +452,21 @@ internal object ExitWatch {
      * `pss` / `rss` 的单位是 **kB**（AOSP `ApplicationExitInfo.getPss` 的注释：「in kB」），
      * 所以这里存的已经是 kB，打印时才换算成 MB。
      */
-    private fun ApplicationExitInfo.toFacts(): ExitFacts = ExitFacts(
-        timestampMs = timestamp,
-        reason = reason,
-        importance = importance,
-        pid = pid,
-        processName = processName.orEmpty(),
-        description = description,
-        pssKb = runCatching { pss }.getOrDefault(0L),
-        rssKb = runCatching { rss }.getOrDefault(0L),
-        trace = runCatching { readTraceCapped() }.getOrNull(),
-    )
+    private fun ApplicationExitInfo.toFacts(packageName: String): ExitFacts {
+        val name = processName.orEmpty()
+        return ExitFacts(
+            timestampMs = timestamp,
+            reason = reason,
+            importance = importance,
+            pid = pid,
+            processName = name,
+            description = description,
+            pssKb = runCatching { pss }.getOrDefault(0L),
+            rssKb = runCatching { rss }.getOrDefault(0L),
+            trace = runCatching { readTraceCapped() }.getOrNull(),
+            isHostProcess = isHostProcessName(name, packageName),
+        )
+    }
 
     /** 读系统留的 trace，最多 [EXIT_TRACE_READ_MAX_BYTES] 字节（超出部分本来也会被截掉）。 */
     private fun ApplicationExitInfo.readTraceCapped(): String? {
