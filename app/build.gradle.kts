@@ -58,6 +58,14 @@ val standardVersion = "$engineeringVersion-$buildTime-$gitHash"
 // 用 `-Pbranchbase.libgit2Version=x.y.z`（或 gradle.properties）覆盖，不必再改 UI。
 val libgit2Version: String = providers.gradleProperty("branchbase.libgit2Version").getOrElse("1.7.2")
 
+// UI profile：standard / accessible。默认 standard（不改变现有产物）。
+// 这条只注入 BuildConfig + 根组合的字体缩放；真正的 edition 变体等产品差异定下来再进注册表
+// （见 docs/specs/BUILD-NOTES.md §10.6 / §10.7）。
+val uiProfile: String = providers.gradleProperty("uiProfile").getOrElse("standard")
+require(uiProfile in setOf("standard", "accessible")) {
+    "uiProfile 只支持 standard / accessible，收到：$uiProfile"
+}
+
 // ── Release 签名（从 CI Secrets 环境变量注入） ──
 val releaseKeystoreBase64 = System.getenv("KEYSTORE_BASE64")
 val releaseStorePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
@@ -118,6 +126,7 @@ android {
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         // Git 配置包（libgit2）版本：跟随 core/Cargo.toml 的 git2 依赖，见文件上方注释
         buildConfigField("String", "LIBGIT2_VERSION", "\"$libgit2Version\"")
+        buildConfigField("String", "UI_PROFILE", "\"$uiProfile\"")
     }
 
     signingConfigs {

@@ -57,7 +57,8 @@ Directions, not release commitments. The detailed Chinese spec is in
   It is a separate package/module set, **not** a GitHub Enterprise subscription; it will be built
   when a real customer/environment exists.
 - **Lite** — accessibility-first, with fewer features (no editor/downloader/Git/translation);
-  a separate `:appLite` shell sharing the browse/search/readme modules.
+  a separate `:appLite` shell sharing the browse/search/readme modules. The first slice is an
+  opt-in accessible UI profile (build-time font scaling; the default build is unchanged).
 - **Custom UI profiles** — build-time feature/UI parameters per customer (`-Pcustomer=...`),
   not a flavor per customer.
 - **Themes** — theme modules or resource overlays; runtime switching stays, and separate theme APKs

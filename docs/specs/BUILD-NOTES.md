@@ -775,3 +775,28 @@ custom 按客户数；theme 只有“需要独立 APK”时才加变体。不要
 轻量（无外部账号、可访问性目标明确）或主题资源覆盖（最小验证）；custom 至少需要一个示例
 profile。企业不是必做项：注册表是 allowlist，等有客户再加一条即可，不会因为现在不做而返工。
 每一步只加一条注册表条目，跑一次矩阵 + 一次 CI dry-run。
+
+### 10.7 accessible UI profile（实验，2026-11-30）
+
+这是「以可访问为准」的第一刀，**不改默认产物**：
+
+```bash
+./gradlew assembleDebug -PuiProfile=accessible   # 默认 standard
+```
+
+| 项 | 内容 |
+|---|---|
+| 注入 | `app/build.gradle.kts` 的 `uiProfile` → `BuildConfig.UI_PROFILE`（只认 `standard` / `accessible`） |
+| 令牌 | `UiProfile`：fontScale ×1.25、高对比、减动效、触控目标 48dp |
+| 已接线 | 根组合用 `LocalDensity` 在系统 `fontScale` 之上再乘一档；`LocalUiProfile` 下发 |
+| 只标记未接线 | 高对比色板、动效关闭、`iconTap` 的 48dp 触控目标（需要逐处版式确认） |
+| 钉子 | `UiProfileTest` 5 例 + `UiProfileWiringTest` 1 例；默认与 `-PuiProfile=accessible` 两种构建都通过 |
+| 还不是 variant | 没有进 `variants.json`；这是 `-P` 构建参数，供实验/真机验收，不参与发布矩阵 |
+
+**为什么先做字体缩放**：它是唯一不需要改版式、又能立刻被可访问用户感知的一刀；高对比和减动效会
+横跨主题/动画两条线，触控目标会改大量行高，都要单独切片。等这三项稳定，再决定轻量版是独立
+`:appLite` 还是继续复用标准壳。
+
+**默认安全**：不传 `-PuiProfile` 时 `UI_PROFILE=standard`，`fontScaleMultiplier=1f`，
+`LocalDensity` 的取值与改动前一致；`UiProfileWiringTest` 钉住 `MainActivity` 必须在
+`setContent` 前初始化、并在根组合下发。

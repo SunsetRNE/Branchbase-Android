@@ -11,12 +11,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.branchbase.ui.adaptive.ProvideAdaptiveLayout
 import com.branchbase.ui.translate.LocalTranslateBubbleHost
 import com.branchbase.ui.translate.TranslateBubble
 import com.branchbase.ui.translate.TranslateBubbleHost
 import com.branchbase.ui.notification.NotifLayoutRuntime
+import com.branchbase.ui.theme.LocalUiProfile
 import com.branchbase.ui.theme.ThemeRuntime
+import com.branchbase.ui.theme.UiProfileRuntime
 import com.branchbase.core.RustBridge
 import com.branchbase.core.NetworkWatch
 import com.branchbase.ui.auth.LoginFlow
@@ -145,6 +149,9 @@ class MainActivity : ComponentActivity() {
         // 通知显示模式同理：消息页与「设置 → 通知」是两个入口，靠同一份运行时状态收口。
         // 与主题一样要在 setContent **之前**同步 —— 否则存了「按仓库分组」的用户会先闪一帧平铺
         NotifLayoutRuntime.init(applicationContext)
+        // UI profile 是**构建期**差异（standard / accessible），在 setContent 前同步一次；
+        // 后续 `Modifier.iconTap` 等非 @Composable 路径也能读到它。
+        UiProfileRuntime.init(BuildConfig.UI_PROFILE)
 
         // 阶段标记：从这一行到首帧之间，跑的是「恢复会话 → 登记账号 → 首页首次组合 + 首帧取数」。
         // 真机数据（14 次启动）里，这一段与慢帧「等待」段的相关系数最高（r=0.957），
@@ -153,17 +160,32 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by ThemeRuntime.mode.collectAsState()
             BranchbaseTheme(mode = themeMode) {
-                // 窗口尺寸在这里收敛成一份 LayoutPlan，下面所有页面/导航栏只消费它；
-                // 页面不再各自读 screenWidthDp 写断点（见 ui/adaptive/AdaptiveLayout.kt）。
-                ProvideAdaptiveLayout {
-                    // 沉浸式翻译的悬浮球 / 工具面板是**原生覆盖层**（见 ui/translate/TranslateBubble.kt）：
-                    // 会话在这里建一次，正文页（ReadmeWebView）通过 CompositionLocal 绑上来，
-                    // 控件画在最上层 —— 位置锚定窗口，不受正文 WebView 高度影响。
-                    val translateHost = remember { TranslateBubbleHost() }
-                    CompositionLocalProvider(LocalTranslateBubbleHost provides translateHost) {
-                        Box(Modifier.fillMaxSize()) {
-                            LoginFlow()
-                            TranslateBubble(translateHost)
+                // UI profile 只改字体缩放（在系统 fontScale 之上再乘一档），不改 density；
+                // accessible 的 1.25× 是「大字号」的第一刀，色板/动效/触控目标后续再接。
+                val baseDensity = LocalDensity.current
+                val profile = UiProfileRuntime.current
+                val uiDensity = remember(baseDensity, profile) {
+                    Density(
+                        density = baseDensity.density,
+                        fontScale = baseDensity.fontScale * profile.tokens.fontScaleMultiplier,
+                    )
+                }
+                CompositionLocalProvider(
+                    LocalDensity provides uiDensity,
+                    LocalUiProfile provides profile,
+                ) {
+                    // 窗口尺寸在这里收敛成一份 LayoutPlan，下面所有页面/导航栏只消费它；
+                    // 页面不再各自读 screenWidthDp 写断点（见 ui/adaptive/AdaptiveLayout.kt）。
+                    ProvideAdaptiveLayout {
+                        // 沉浸式翻译的悬浮球 / 工具面板是**原生覆盖层**（见 ui/translate/TranslateBubble.kt）：
+                        // 会话在这里建一次，正文页（ReadmeWebView）通过 CompositionLocal 绑上来，
+                        // 控件画在最上层 —— 位置锚定窗口，不受正文 WebView 高度影响。
+                        val translateHost = remember { TranslateBubbleHost() }
+                        CompositionLocalProvider(LocalTranslateBubbleHost provides translateHost) {
+                            Box(Modifier.fillMaxSize()) {
+                                LoginFlow()
+                                TranslateBubble(translateHost)
+                            }
                         }
                     }
                 }

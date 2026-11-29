@@ -386,6 +386,15 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `ci-timing-report.py` 再加一层兜底：job 名匹配 `compile|package (...)` 时只保留前缀 + 第一个值。
 >   不影响 381 的产物；下次发版生效。
 
+> ㉔ **accessible UI profile 第一刀：构建期字体缩放 + UiProfile 令牌**（2026-11-30，versionCode 383，实验）：
+>   `-PuiProfile=accessible` → `BuildConfig.UI_PROFILE`；`UiProfile` 令牌（字体 ×1.25 / 高对比 /
+>   减动效 / 触控 48dp），`MainActivity` 在 `setContent` 前 `UiProfileRuntime.init`，根组合用
+>   `LocalDensity` 在系统 fontScale 之上再乘一档，并下发 `LocalUiProfile`。
+>   **只接了字体缩放**：高对比色板、动效关闭、`iconTap` 的 48dp 触控目标仍是标记位，后续切片。
+>   不传 `-PuiProfile` 时 `standard`，`fontScaleMultiplier=1f`，根 density 与改动前一致；
+>   `UiProfileTest` 5 例 + `UiProfileWiringTest` 1 例，默认与 accessible 两种构建都通过。
+>   没进注册表、没发版；`BUILD-NOTES.md` §10.7 记录边界与下一步。
+
 ### 1.4.100
 
 **消息页「专精查看」闭环：PR 评审状态轴（待我审批 / 待复审）、未解决讨论、标签 / 里程碑、等我审批优先。**
@@ -6696,7 +6705,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（382 → 129）
+## 三、`versionCode` 流水（383 → 129）
+
+- **383**：accessible UI profile 第一刀：构建期字体缩放 + UiProfile 令牌（2.0.0）
+  —— 上面 ㉔（实验切片，未发版，故 +1）。
+
 
 - **382**：矩阵 job 显示名缩短 + timing 报表兜底（2.0.0）—— 上面 ㉓（发布后修显示，故 +1）。
 
