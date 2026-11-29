@@ -19,4 +19,12 @@ class UiProfileWiringTest {
         assertTrue(main.contains("LocalDensity provides"))
         assertTrue(main.contains("LocalUiProfile provides"))
     }
+
+    @Test
+    fun `主题按 profile 选择高对比板`() {
+        val theme = source("src/main/java/com/branchbase/ui/theme/Theme.kt")
+        assertTrue(theme.contains("UiProfileRuntime.current.tokens.highContrast"))
+        assertTrue(theme.contains("LightHighContrastPalette"))
+        assertTrue(theme.contains("DarkHighContrastPalette"))
+    }
 }

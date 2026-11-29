@@ -723,7 +723,7 @@ private fun lightTransform(): ContentTransform {
  */
 private fun coverForward(): ContentTransform =
     slideInHorizontally(animationSpec = CoverMotion.slideSpec()) { fullWidth -> fullWidth } togetherWith
-        fadeOut(tween(durationMillis = 1, delayMillis = CoverMotion.HOLD_MS))
+        fadeOut(tween(durationMillis = 1, delayMillis = CoverMotion.holdMs()))
 
 /**
  * 返回：**旧页整页向右滑走**（弹簧），新页当帧就在下面就位。

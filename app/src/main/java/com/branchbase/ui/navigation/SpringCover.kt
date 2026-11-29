@@ -2,8 +2,9 @@ package com.branchbase.ui.navigation
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.State
@@ -26,6 +27,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
+import com.branchbase.ui.theme.UiProfileRuntime
 
 /**
  * 「弹簧覆盖」过渡的时间轴规格（页面级，**两个切换器共用**：层级页的 `PageSwitcher` 与两枚顶层
@@ -68,16 +70,32 @@ object CoverMotion {
     /** 刚度（Compose 的 stiffness 单位）。 */
     const val STIFFNESS = 230f
 
-    /** 覆盖进度的弹簧规格（0 = 完全在侧边外，1 = 已落定）。—— 保活的 Tab 档用它。 */
-    fun spec(): SpringSpec<Float> = spring(dampingRatio = DAMPING_RATIO, stiffness = STIFFNESS)
+    /** accessible profile 关动效时走「立即落定」，不再给弹簧/位移。 */
+    fun motionEnabled(): Boolean = UiProfileRuntime.current.tokens.motionEnabled
 
     /**
-     * 位移动画用的弹簧规格（像素 / [IntOffset]）—— 层级页（`PageSwitcher` 的覆盖档）用它。
+     * 覆盖进度的动画规格（0 = 完全在侧边外，1 = 已落定）。—— 保活的 Tab 档用它。
+     * 标准档是弹簧；accessible 档是 0ms tween（不播位移）。
+     */
+    fun spec(): FiniteAnimationSpec<Float> =
+        if (motionEnabled()) {
+            spring(dampingRatio = DAMPING_RATIO, stiffness = STIFFNESS)
+        } else {
+            tween(durationMillis = 0)
+        }
+
+    /**
+     * 位移动画用的动画规格（像素 / [IntOffset]）—— 层级页（`PageSwitcher` 的覆盖档）用它。
      *
      * 与 [spec] 同一组 ζ / 刚度，只是目标类型从「进度 0..1」换成「像素位移」：
      * **调参只改上面两个常数**，两个切换器一起变，不存在第二次调参时漏改一处的事。
      */
-    fun slideSpec(): SpringSpec<IntOffset> = spring(dampingRatio = DAMPING_RATIO, stiffness = STIFFNESS)
+    fun slideSpec(): FiniteAnimationSpec<IntOffset> =
+        if (motionEnabled()) {
+            spring(dampingRatio = DAMPING_RATIO, stiffness = STIFFNESS)
+        } else {
+            tween(durationMillis = 0)
+        }
 
     /**
      * 覆盖时**旧页要保持不动多久**（ms）：≈ 弹簧落定（390ms）+ 一帧余量。
@@ -101,6 +119,12 @@ object CoverMotion {
      * 与 `PageMotion.ENTER_DELAY_MS` 同一个思路，只是这里没有 tween 可以挂 delay，所以显式 `delay`。
      */
     const val GATE_MS = 33
+
+    /** 旧页保持不透明的时间；accessible 关动效时立即消失（0）。 */
+    fun holdMs(): Int = if (motionEnabled()) HOLD_MS else 0
+
+    /** 起播门控；accessible 关动效时不需要等首帧再位移（0）。 */
+    fun gateMs(): Int = if (motionEnabled()) GATE_MS else 0
 }
 
 /**
@@ -250,7 +274,7 @@ fun <S : Any> SpringCoverSwitcher(
         run.dir = coverDirection(order(from), order(state))
         running = from
         // 起播门控：把目标页首帧的组合 / 首次绘制挪到位移开始之前（见 CoverMotion.GATE_MS）
-        delay(CoverMotion.GATE_MS.toLong())
+        delay(CoverMotion.gateMs().toLong())
         // 弹簧从「侧边外」走到「落定」；打断时（快速折返）新的 Animatable 已由 remember(state) 建好
         enter.animateTo(1f, CoverMotion.spec())
         running = null

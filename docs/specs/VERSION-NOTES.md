@@ -395,6 +395,17 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `UiProfileTest` 5 例 + `UiProfileWiringTest` 1 例，默认与 accessible 两种构建都通过。
 >   没进注册表、没发版；`BUILD-NOTES.md` §10.7 记录边界与下一步。
 
+> ㉕ **accessible profile 第二刀：高对比色板 + 关动效**（2026-11-30，versionCode 384，实验）：
+>   `BranchbaseTheme` 按 `UiProfileRuntime.current.tokens.highContrast` 选
+>   `Light/DarkHighContrastPalette` —— 只抬 `textSecondary/textTertiary/iconSecondary/border*`
+>   与 `neutralText*`，**不动**品牌/语义填充；`HighContrastPaletteTest` 用 WCAG 7:1（文字）/
+>   4.5:1（边界）钉住。`CoverMotion` 在 `motionEnabled=false` 时：`spec/slideSpec` 返回 0ms tween、
+>   `holdMs/gateMs` 返回 0，页面切换立即落定（不再有 2% 过冲与 33ms 门控）。
+>   **触控目标仍未接**：`Modifier.size(22.dp)` 在外层，`iconTap` 内追加的 min-size 无法可靠放大，
+>   必须逐处改调用点/版式（下一刀）。
+>   验证：`UiProfileTest` 5 + `UiProfileWiringTest` 2 + `CoverMotionProfileTest` 2 +
+>   `HighContrastPaletteTest` 3 全绿；`-PuiProfile=accessible` 的 `:app:testDebugUnitTest` 通过。
+
 ### 1.4.100
 
 **消息页「专精查看」闭环：PR 评审状态轴（待我审批 / 待复审）、未解决讨论、标签 / 里程碑、等我审批优先。**
@@ -6705,7 +6716,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（383 → 129）
+## 三、`versionCode` 流水（384 → 129）
+
+- **384**：accessible profile 第二刀：高对比色板 + 关动效（2.0.0）
+  —— 上面 ㉕（实验切片，未发版，故 +1）。
+
 
 - **383**：accessible UI profile 第一刀：构建期字体缩放 + UiProfile 令牌（2.0.0）
   —— 上面 ㉔（实验切片，未发版，故 +1）。

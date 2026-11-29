@@ -8,8 +8,9 @@ import java.util.Locale
  * UI profile 的**构建期参数**（不是运行时主题开关）。
  *
  * 当前只有两档，默认 `standard` 与改动前逐像素一致；`accessible` 是「以可访问为准」的第一刀：
- * 字体放大、标记高对比/减动效/大触控意图。**注意**：目前只有字体缩放真正接进了根组合，
- * 高对比色板、动效关闭、触控目标放大还在后续切片里（见 `docs/specs/BUILD-NOTES.md` §10.7）。
+ * 字体放大、高对比色板、减动效、大触控意图。**注意**：字体缩放、色板与动效已接进根组合/
+ * `CoverMotion`；`iconTap` 的 48dp 触控目标仍是标记位，待逐处版式确认（见
+ * `docs/specs/BUILD-NOTES.md` §10.7）。
  *
  * 为什么用 BuildConfig 而不是 Settings 开关：这是**构建期**的 edition 差异（不同 APK），
  * 不是用户可切的主题；运行时开关会与「用户已经调大系统字号」叠加成不可控的倍数。
@@ -18,11 +19,11 @@ import java.util.Locale
 data class UiProfileTokens(
     /** 在系统 fontScale 之上再乘的倍数；standard = 1，accessible = 1.25。 */
     val fontScaleMultiplier: Float,
-    /** 是否走高对比色板（当前只标记，尚未接色板）。 */
+    /** 是否走高对比色板；`BranchbaseTheme` 据此选 `Light/DarkHighContrastPalette`。 */
     val highContrast: Boolean,
-    /** 是否保留弹簧/位移动效（当前只标记，尚未关闭）。 */
+    /** 是否保留弹簧/位移动效；`CoverMotion` 据此返回 0ms tween / 0 门控。 */
     val motionEnabled: Boolean,
-    /** 触控目标下限（当前只标记，尚未全面接管 `iconTap`）。 */
+    /** 触控目标下限（当前只标记，尚未全面接管 `iconTap`；接线时按调用点逐处改）。 */
     val minTouchTargetDp: Int,
 )
 

@@ -91,8 +91,21 @@ fun BranchbaseTheme(
     content: @Composable () -> Unit,
 ) {
     val dark = mode.resolveDark(isSystemInDarkTheme())
-    val palette = if (dark) DarkPrimerPalette else LightPrimerPalette
-    val colorScheme = if (dark) DarkM3Scheme else LightM3Scheme
+    // accessible profile 只换「读」的角色（文字/图标/边界），品牌与语义色不动；
+    // 选择逻辑放在主题层，1254 处 Primer.XXX 调用点一行不改。
+    val highContrast = UiProfileRuntime.current.tokens.highContrast
+    val palette = when {
+        dark && highContrast -> DarkHighContrastPalette
+        dark -> DarkPrimerPalette
+        highContrast -> LightHighContrastPalette
+        else -> LightPrimerPalette
+    }
+    val colorScheme = when {
+        dark && highContrast -> DarkHighContrastM3Scheme
+        dark -> DarkM3Scheme
+        highContrast -> LightHighContrastM3Scheme
+        else -> LightM3Scheme
+    }
 
     // 状态栏 / 导航栏图标与窗口底色（Compose 管不到的部分）
     val view = LocalView.current
@@ -170,6 +183,8 @@ private fun primerScheme(p: PrimerPalette, dark: Boolean): ColorScheme {
 // 色板是常量：M3 映射只算一次，避免每次重组都 copy 一份 ColorScheme
 private val LightM3Scheme: ColorScheme = primerScheme(LightPrimerPalette, dark = false)
 private val DarkM3Scheme: ColorScheme = primerScheme(DarkPrimerPalette, dark = true)
+private val LightHighContrastM3Scheme: ColorScheme = primerScheme(LightHighContrastPalette, dark = false)
+private val DarkHighContrastM3Scheme: ColorScheme = primerScheme(DarkHighContrastPalette, dark = true)
 
 /**
  * 主题模式的读写（与全局其它设置同用 `branchbase` 这份 prefs）。

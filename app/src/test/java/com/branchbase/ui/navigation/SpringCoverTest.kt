@@ -158,7 +158,7 @@ class SpringCoverTest {
         // 重组 50–70ms、首次绘制 20–200ms，叠在位移上就是「卡一下 → 猛地跳过去」。
         // State 版可见性（C）：页面只在 effect 里读，才不会因为「我是不是当前页」翻转而整页重组。
         val text = code(coverPath)
-        assertTrue("必须显式 delay 门控再起播", text.contains("delay(CoverMotion.GATE_MS"))
+        assertTrue("必须显式 delay 门控再起播", text.contains("delay(CoverMotion.gateMs()"))
         assertTrue("必须下发 State 版可见性", text.contains("LocalPageActiveState provides activeState"))
     }
 
