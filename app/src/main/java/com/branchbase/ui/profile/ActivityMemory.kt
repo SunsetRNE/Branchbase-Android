@@ -22,8 +22,12 @@ package com.branchbase.ui.profile
  */
 internal class ActivityMemory(private val clock: () -> Long = System::currentTimeMillis) {
 
-    /** 一次成功的拉取：时间 + **列表本身**。 */
-    private class Entry(val at: Long, val events: List<ActivityEvent>)
+    /** 一次成功的拉取：时间 + **列表本身** + 无筛选时的折叠结果。 */
+    private class Entry(
+        val at: Long,
+        val events: List<ActivityEvent>,
+        val collapsed: List<ActivityEvent>,
+    )
 
     private val byLogin = mutableMapOf<String, Entry>()
 
@@ -37,12 +41,32 @@ internal class ActivityMemory(private val clock: () -> Long = System::currentTim
      */
     fun events(login: String): List<ActivityEvent>? = byLogin[login]?.events
 
+    /**
+     * 上次算好的折叠结果（[collapsePushes] 的产物；没有则 null）。
+     *
+     * **为什么连折叠结果也记**（2026-11-30 的教训）：第二次进动态页时事件从本记忆里同帧直出、
+     * 一次网络都不打，但折叠仍在组合期 `remember` 里跑 —— 真机那一帧是 **535.1 + 537.8ms**。
+     * 折叠本身不贵到 500ms，可它叠在「首帧建 30 张带阴影的卡片」上，主线程就没有余量了。
+     * 记忆里带上折叠结果，重进页面时这一段也变成零成本；只有用户改筛选才需要现算。
+     */
+    fun collapsed(login: String): List<ActivityEvent>? = byLogin[login]?.collapsed
+
     /** 这个账号上一次**成功**拉到事件流的时间；从没成功过返回 0（见 [shouldReloadEvents]）。 */
     fun lastEventsFetchAt(login: String): Long = byLogin[login]?.at ?: 0L
 
-    /** 记一次成功（列表 + 时间）；同账号重复记只保留最近一次。 */
-    fun putEvents(login: String, events: List<ActivityEvent>, now: Long = clock()) {
-        byLogin[login] = Entry(now, events)
+    /**
+     * 记一次成功（列表 + 折叠结果 + 时间）；同账号重复记只保留最近一次。
+     *
+     * [collapsed] 由调用方在后台线程算好再传进来（见 [ProfileActivity]），
+     * 这里只做保存 —— 不要在本方法里现场折叠，否则调用点（主线程）又要付一次 300 条的开销。
+     */
+    fun putEvents(
+        login: String,
+        events: List<ActivityEvent>,
+        collapsed: List<ActivityEvent>,
+        now: Long = clock(),
+    ) {
+        byLogin[login] = Entry(now, events, collapsed)
     }
 
     /** 只给单测用：清空全部记忆。 */

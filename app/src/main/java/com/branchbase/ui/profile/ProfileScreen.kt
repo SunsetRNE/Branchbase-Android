@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.MoreBubbleHandle
 import com.branchbase.ui.navigation.MoreBubbleItem
-import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -117,7 +116,9 @@ import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.navigation.PageSwitcher
 import com.branchbase.ui.navigation.SpringCoverSwitcher
 import com.branchbase.ui.navigation.rememberPageResumeTick
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.branchbase.core.AccountStore
 import com.branchbase.core.RustBridge
 import com.branchbase.ui.log.LogCategory
@@ -127,7 +128,6 @@ import com.branchbase.ui.theme.iconTap
 import com.branchbase.ui.theme.LanguageColors
 import com.branchbase.ui.theme.Avatar
 import com.branchbase.ui.theme.Primer
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
@@ -1480,6 +1480,28 @@ internal fun shouldReloadEvents(now: Long, lastSuccessAt: Long, existing: Int): 
 internal const val EVENTS_TTL_MS = 2 * 60 * 1000L
 
 /**
+ * 「最近活动」最多显示多少条（沿用重绘前 `take(30)` 的口径，不改变用户能看到的信息量）。
+ *
+ * ## 为什么不再手工「首屏 8 条 + 加载更多」（真机 2026-11-30）
+ *
+ * 377 的复测里，300 条事件到达那一帧是 **592.6ms（动画 238.7 / 绘制 321.2）**，下一帧
+ * **610.9ms（等待 594.8）**；第二次进同一页（数据从进程内记忆直出）仍有 **535.1 + 537.8ms**。
+ * 378 第一版把首屏活动行压到 8 条后，同一路径降到 **298.5ms（动画 136.0 / 绘制 149.9）** ——
+ * 降了一半，但**只降了一半**：8 条与 30 条仍是同一量级，说明剩下的成本是
+ * 「屏幕外的分区被一起组合 / 一起绘制」，不是「活动条数」。
+ *
+ * 于是这一版把根容器换成 `BranchbaseLazyColumn`：首屏只组合可见分区（概览卡 + 贡献墙），
+ * 类型分布 / 热力 / 最近活动在屏幕外，数据到达时不再触发首屏组合与绘制；活动行逐行 `items`，
+ * 滚动到才组合 —— 所以不再需要「加载更多」这个手工分页，[ACTIVITY_FEED_MAX] 只负责条数封顶。
+ *
+ * 本机 60Hz debug 包上的稳定态绘制约 20–40ms/帧，说明分区本身不贵，贵的是首屏一次铺开。
+ */
+internal const val ACTIVITY_FEED_MAX = 30
+
+/** 「最近活动」实际参与 lazy items 的条数（总条数与旧口径上限取小）。 */
+internal fun activityFeedRows(total: Int): Int = total.coerceIn(0, ACTIVITY_FEED_MAX)
+
+/**
  * 事件源抓取失败时写进日志的正文（纯函数，便于单测）。
  *
  * 三种失败在日志里必须能分开，否则「这条腿为什么总是不走」还是只能靠猜：
@@ -1531,6 +1553,26 @@ private fun ProfileActivity(
     var events by remember(login) {
         mutableStateOf(activityMemory.events(login) ?: emptyList())
     }
+    /**
+     * **无筛选时**的折叠结果（`collapsePushes` 的产物）。
+     *
+     * 以前它在组合期的 `remember(rangedEvents)` 里算 —— 300 条走一遍 `localDay` 就压在首帧上；
+     * 第二次进动态页（数据从 [activityMemory] 直出、不需要网络）仍出现 535ms 的帧，其中就有它。
+     *
+     * 现在两条路都**不占主线程**：
+     * - 新拉到的数据：在 effect 里的 `withContext(Dispatchers.Default)` 折叠好，与 `events`
+     *   同一次主线程写回；
+     * - 重进页面：跟着 `events` 一起从 [activityMemory] 取（[ActivityMemory.putEvents] 两样都记）。
+     *
+     * 只有用户**改筛选**时才在主线程现算：那是用户动作、一次 300 条，且没有再拆线程的必要。
+     */
+    var collapsedDefault by remember(login) {
+        mutableStateOf(
+            activityMemory.collapsed(login)
+                ?: activityMemory.events(login)?.let { collapsePushes(it) }
+                ?: emptyList(),
+        )
+    }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -1567,9 +1609,14 @@ private fun ProfileActivity(
             }
             if (pageJson == null) {
                 Logger.net("事件源 $path 第 $page 页失败：${eventFetchFailure(raw)}", "GitHubAPI")
-                return EventFetchResult(all.sortedByDescending { it.createdAt }, failed = true)
+                return withContext(Dispatchers.Default) {
+                    EventFetchResult(all.sortedByDescending { it.createdAt }, failed = true)
+                }
             }
-            val batch = parseEvents(pageJson)
+            // 解析下移后台：300 条 JSON（含每条一次 SimpleDateFormat）原先跑在主线程 ——
+            // 真机 00:24:02.845 那一帧「等待 338.4ms」就是它。`parseEvents` 是纯函数，
+            // 放 `Dispatchers.Default` 不影响语义（通知页的 `parseAndApply` 同一套做法）。
+            val batch = withContext(Dispatchers.Default) { parseEvents(pageJson) }
             if (batch.isEmpty()) break
             all += batch
             if (batch.size < 100) break
@@ -1577,7 +1624,10 @@ private fun ProfileActivity(
         // 分页拼接后**整体再排一次**：单页排序盖不住分页边界上的乱序
         // （接口本身不按时间返回，见 [parseEvents] 的说明），
         // 而 [collapsePushes] 的口径是「相邻条目」——顺序错了，折叠就会把同一天切成好几段。
-        return EventFetchResult(all.sortedByDescending { it.createdAt }, failed = false)
+        // 排序同样放在后台（300 条 + 时间戳比较，没必要占主线程）。
+        return withContext(Dispatchers.Default) {
+            EventFetchResult(all.sortedByDescending { it.createdAt }, failed = false)
+        }
     }
 
     // Tab 保活 ⇒ 这两个 effect 不会因为「切回动态页」重跑；挂上「重新可见」的 tick 做重新校验。
@@ -1643,8 +1693,12 @@ private fun ProfileActivity(
         if (parsed.isEmpty()) {
             error = context.getString(R.string.error_activity_unavailable)
         } else {
+            // 折叠也在后台算好，再和 `events` 一起写回：主线程这一步只剩两次赋值。
+            // 两样必须**同一次**写回（中间不重入组合），否则会渲染出「新事件 + 旧折叠」的错位一帧。
+            val folded = withContext(Dispatchers.Default) { collapsePushes(parsed) }
             events = parsed
-            activityMemory.putEvents(login, parsed)
+            collapsedDefault = folded
+            activityMemory.putEvents(login, parsed, folded)
             Logger.net("GET $source → ${events.size} 条", "GitHubAPI")
         }
         loading = false
@@ -1659,7 +1713,9 @@ private fun ProfileActivity(
         // ① 先直出缓存（含过期数据）
         val cachedJson = PageCache.cachedFirst(cacheManager, key, PageCache.TYPE_PROFILE)
         if (cachedJson != null) {
-            parseContributionCalendar(cachedJson)?.let { calendar = it }
+            // 52 周 = 371 天的 JSON，解析原先在主线程 —— 真机 00:55:28.321 那一帧
+            // 「等待 183.1ms」就是它。与事件流同一套做法：纯函数，放 `Dispatchers.Default`。
+            withContext(Dispatchers.Default) { parseContributionCalendar(cachedJson) }?.let { calendar = it }
         }
         // ② 回源：TTL（10 分钟）内 refresh 直接返回缓存、不发请求；GraphQL 失败时 Rust 侧返回 `ERROR:` 串，
         // refresh 会挡掉且不覆盖旧缓存（返回 null）→ 此时回退到刚才直出的内容。
@@ -1671,7 +1727,7 @@ private fun ProfileActivity(
             wentToNetwork = true
             RustBridge.contributionCalendar(host, token, login, range.first, range.second)
         }
-        val parsed = parseContributionCalendar(freshJson ?: cachedJson)
+        val parsed = withContext(Dispatchers.Default) { parseContributionCalendar(freshJson ?: cachedJson) }
         if (parsed != null) {
             calendar = parsed
             if (wentToNetwork) {
@@ -1719,270 +1775,314 @@ private fun ProfileActivity(
     val rangedEvents = remember(filteredEvents, rangeCutoff) {
         if (rangeCutoff == null) filteredEvents else filteredEvents.filter { it.createdAt >= rangeCutoff }
     }
-    val collapsed = remember(rangedEvents) { collapsePushes(rangedEvents) }
+    // 无筛选时 `rangedEvents` 与 `events` 是**同一个列表引用**（两处 `remember` 都走直通分支），
+    // 这时直接用后台算好的 [collapsedDefault]，组合期一次 `collapsePushes` 都不跑。
+    // 用引用比较而不是「筛选条件为空」判断：条件为空但 `collapsedDefault` 还没跟上时（理论上只有
+    // 跨版本残留的记忆会这样），退回现场计算，宁可多算一次也不显示错位的列表。
+    val collapsed = remember(rangedEvents, collapsedDefault) {
+        if (rangedEvents === events && collapsedDefault.isNotEmpty()) collapsedDefault
+        else collapsePushes(rangedEvents)
+    }
     val spark7 = remember(calendar) { contributionSpark(calendar, 7) }
     val spark30 = remember(calendar) { contributionSpark(calendar, 30) }
     val spark365 = remember(calendar) { contributionSpark(calendar, 365) }
 
     ProvideShimmer {
-        val barReserved = LocalFloatingBarReservedHeight.current
         val activeFilterCount = (if (rangeDays != null) 1 else 0) + typeFilter.size
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = barReserved + 16.dp),
+        // 动态页是「内容量随数据增长」的长页：300 条事件到达时，`Column(verticalScroll)`
+        // 会把屏幕外的类型分布 / 热力 / 最近活动**一起组合、一起绘制**。
+        //
+        // 真机 2026-11-30 00:55:31 的这一帧是 298.5ms（动画 136.0 / 绘制 149.9），而首屏只建
+        // 8 条活动行时仍在同一量级 —— 说明成本在「整页铺开」，不在「条数」（详见
+        // `ACTIVITY_FEED_MAX` 的 KDoc）。改 `LazyColumn` 后，首屏只组合**可见**的分区
+        // （概览卡 + 贡献墙），屏幕外的分区在数据到达时不再参与首屏组合/绘制。
+        //
+        // 换来两处行为差异，都是有意的：
+        // ① 活动行逐行 `items`（滚动到才组合），因此不再需要手工「首屏 8 条 + 加载更多」；
+        //    总条数仍由 [ACTIVITY_FEED_MAX] 封顶，与重绘前的可见信息量一致；
+        // ② 「空态 ↔ 有数据」不再整块 `Crossfade`（它会把整块活动区包成一个 item，
+        //    白白把 30 行重新绑回同一帧）；数据到达发生在屏幕外，本来也看不见这次淡入。
+        BranchbaseLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 16.dp),
         ) {
             // ── ① 概览：三张语义图标卡 + 范围开关 ──
-            SectionTitle(
-                stringResource(R.string.label_activity_overview),
-                if (stats != null) stringResource(R.string.label_by_contribution_calendar) else null,
-            )
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                RangeStatCard(
-                    label = stringResource(R.string.label_last_7_days),
-                    value = stats?.week?.toString() ?: "—",
-                    role = TintRole.ACCENT,
-                    icon = Icons.Filled.Timeline,
-                    spark = spark7,
-                    selected = rangeDays == 7,
-                    enabled = stats != null,
-                    onClick = { rangeDays = if (rangeDays == 7) null else 7 },
-                    modifier = Modifier.weight(1f),
-                )
-                RangeStatCard(
-                    label = stringResource(R.string.label_last_30_days),
-                    value = stats?.month?.toString() ?: "—",
-                    role = TintRole.DONE,
-                    icon = Icons.Filled.Dashboard,
-                    spark = spark30,
-                    selected = rangeDays == 30,
-                    enabled = stats != null,
-                    onClick = { rangeDays = if (rangeDays == 30) null else 30 },
-                    modifier = Modifier.weight(1f),
-                )
-                RangeStatCard(
-                    label = stringResource(R.string.label_last_year),
-                    value = stats?.year?.toString() ?: "—",
-                    role = TintRole.SUCCESS,
-                    icon = Icons.Filled.History,
-                    spark = spark365,
-                    selected = rangeDays == 365,
-                    enabled = stats != null,
-                    onClick = { rangeDays = if (rangeDays == 365) null else 365 },
-                    modifier = Modifier.weight(1f),
+            item(key = "overview-title") {
+                SectionTitle(
+                    stringResource(R.string.label_activity_overview),
+                    if (stats != null) stringResource(R.string.label_by_contribution_calendar) else null,
                 )
             }
-            val selectedDays = rangeDays
-            if (selectedDays == null) {
-                RangeHintCard(text = stringResource(R.string.note_activity_range_hint))
-            } else {
-                RangeSummaryTiles(
-                    days = selectedDays,
-                    contributions = when (selectedDays) {
-                        7 -> stats?.week
-                        30 -> stats?.month
-                        else -> stats?.year
-                    }?.toString() ?: "—",
-                    peak = when (selectedDays) {
-                        7 -> stats?.weekPeak
-                        30 -> stats?.monthPeak
-                        else -> stats?.yearPeak
-                    }?.toString() ?: "—",
-                )
+            item(key = "overview-cards") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RangeStatCard(
+                        label = stringResource(R.string.label_last_7_days),
+                        value = stats?.week?.toString() ?: "—",
+                        role = TintRole.ACCENT,
+                        icon = Icons.Filled.Timeline,
+                        spark = spark7,
+                        selected = rangeDays == 7,
+                        enabled = stats != null,
+                        onClick = { rangeDays = if (rangeDays == 7) null else 7 },
+                        modifier = Modifier.weight(1f),
+                    )
+                    RangeStatCard(
+                        label = stringResource(R.string.label_last_30_days),
+                        value = stats?.month?.toString() ?: "—",
+                        role = TintRole.DONE,
+                        icon = Icons.Filled.Dashboard,
+                        spark = spark30,
+                        selected = rangeDays == 30,
+                        enabled = stats != null,
+                        onClick = { rangeDays = if (rangeDays == 30) null else 30 },
+                        modifier = Modifier.weight(1f),
+                    )
+                    RangeStatCard(
+                        label = stringResource(R.string.label_last_year),
+                        value = stats?.year?.toString() ?: "—",
+                        role = TintRole.SUCCESS,
+                        icon = Icons.Filled.History,
+                        spark = spark365,
+                        selected = rangeDays == 365,
+                        enabled = stats != null,
+                        onClick = { rangeDays = if (rangeDays == 365) null else 365 },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                val selectedDays = rangeDays
+                if (selectedDays == null) {
+                    RangeHintCard(text = stringResource(R.string.note_activity_range_hint))
+                } else {
+                    RangeSummaryTiles(
+                        days = selectedDays,
+                        contributions = when (selectedDays) {
+                            7 -> stats?.week
+                            30 -> stats?.month
+                            else -> stats?.year
+                        }?.toString() ?: "—",
+                        peak = when (selectedDays) {
+                            7 -> stats?.weekPeak
+                            30 -> stats?.monthPeak
+                            else -> stats?.yearPeak
+                        }?.toString() ?: "—",
+                    )
+                }
             }
 
             // ── ② 贡献墙：浮层卡 + 一年 / 半年 ──
-            SectionTitle(stringResource(R.string.label_contribution_wall))
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .cardSurface(shape = RoundedCornerShape(12.dp), elevation = CardElevation)
-                    .padding(bottom = 8.dp),
-            ) {
-                ContributionWall(
-                    calendar = calendar,
-                    loading = calLoading,
-                    error = if (calendar == null && !calLoading) stringResource(R.string.error_contributions_unavailable) else null,
-                    degradedNote = calDegraded,
-                    selectedDate = selectedDay?.date,
-                    onDaySelected = { selectedDay = it },
-                    half = wallHalf,
-                    onToggleHalf = { wallHalf = it },
-                    highlightDays = rangeDays,
-                )
+            item(key = "wall-title") {
+                SectionTitle(stringResource(R.string.label_contribution_wall))
             }
-            selectedDay?.let { day -> ContributionDayDetail(day) }
-
-            // ── ③ 类型分布：堆叠条 + 行内条 ──
-            SectionTitle(
-                stringResource(R.string.label_activity_by_type),
-                if (topTypes.isNotEmpty()) stringResource(R.string.label_past_90_days) else null,
-            )
-            if (loading && events.isEmpty()) {
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    repeat(3) { TypeBarSkeleton() }
-                }
-            } else if (topTypes.isNotEmpty()) {
-                ActivityTypeCard(
-                    types = topTypes,
-                    other = otherTypes,
-                    selected = typeFilter,
-                    onToggle = { t ->
-                        typeFilter = if (t in typeFilter) typeFilter - t else typeFilter + t
-                    },
-                    onOpenAll = { filterDrawerOpen = true },
-                )
-            }
-
-            // ── ④ 活动热力：受类型筛选联动 ──
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.label_activity_heatmap),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Primer.TextPrimary,
-                )
-                Spacer(Modifier.weight(1f))
-                if (typeFilter.isEmpty()) {
-                    Text(stringResource(R.string.label_past_90_days), fontSize = 12.sp, color = Primer.Blue500)
-                } else {
-                    val label = if (typeFilter.size == 1) {
-                        typeFilter.first()
-                    } else {
-                        "${typeFilter.first()} +${typeFilter.size - 1}"
-                    }
-                    ActiveFilterChip(label = label, role = TintRole.ACCENT) { typeFilter = emptySet() }
-                }
-            }
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                if (loading && events.isEmpty()) {
-                    HeatmapSkeleton()
-                } else {
-                    ActivityHeatmap(filteredEvents)
-                }
-            }
-
-            // ── ⑤ 最近活动：筛选片 + 可展开行 ──
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.label_recent_activity),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Primer.TextPrimary,
-                )
-                Spacer(Modifier.weight(1f))
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(Primer.Gray150)
-                        .clickable { filterDrawerOpen = true }
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Filled.FilterList,
-                        contentDescription = null,
-                        tint = Primer.TextSecondary,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        stringResource(R.string.label_filter),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Primer.TextSecondary,
-                    )
-                    if (activeFilterCount > 0) {
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            activeFilterCount.toString(),
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Primer.TextSecondary,
-                        )
-                    }
-                }
-            }
-            if (rangeDays != null || typeFilter.isNotEmpty()) {
-                Row(
+            item(key = "wall") {
+                Column(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .cardSurface(shape = RoundedCornerShape(12.dp), elevation = CardElevation)
+                        .padding(bottom = 8.dp),
                 ) {
-                    rangeDays?.let { d ->
-                        ActiveFilterChip(label = rangeLabelFor(d), role = TintRole.ACCENT) { rangeDays = null }
-                    }
-                    typeFilter.forEach { t ->
-                        ActiveFilterChip(label = t, role = roleOfType(t)) { typeFilter = typeFilter - t }
-                    }
-                    Text(
-                        stringResource(R.string.action_clear_filters),
-                        modifier = Modifier
-                            .clickable { rangeDays = null; typeFilter = emptySet() }
-                            .padding(4.dp),
-                        fontSize = 10.sp,
-                        color = Primer.TextTertiary,
+                    ContributionWall(
+                        calendar = calendar,
+                        loading = calLoading,
+                        error = if (calendar == null && !calLoading) stringResource(R.string.error_contributions_unavailable) else null,
+                        degradedNote = calDegraded,
+                        selectedDate = selectedDay?.date,
+                        onDaySelected = { selectedDay = it },
+                        half = wallHalf,
+                        onToggleHalf = { wallHalf = it },
+                        highlightDays = rangeDays,
                     )
                 }
             }
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            selectedDay?.let { day ->
+                item(key = "wall-day-${day.date}") { ContributionDayDetail(day) }
+            }
+
+            // ── ③ 类型分布：堆叠条 + 行内条 ──
+            item(key = "types-title") {
+                SectionTitle(
+                    stringResource(R.string.label_activity_by_type),
+                    if (topTypes.isNotEmpty()) stringResource(R.string.label_past_90_days) else null,
+                )
+            }
+            item(key = "types") {
                 if (loading && events.isEmpty()) {
-                    repeat(4) { EventRowSkeleton() }
-                } else {
-                    Crossfade(
-                        targetState = collapsed.isEmpty(),
-                        animationSpec = tween(ElementMotion.REVEAL_MS),
-                        label = "activity-feed",
-                    ) { empty ->
-                        Column(Modifier.fillMaxWidth()) {
-                            if (empty) {
-                                Column(
-                                    Modifier.fillMaxWidth().padding(vertical = 22.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Text(
-                                        stringResource(R.string.state_no_activity_in_filter),
-                                        fontSize = 12.sp,
-                                        color = Primer.TextTertiary,
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        stringResource(R.string.action_clear_filters),
-                                        modifier = Modifier
-                                            .clickable { rangeDays = null; typeFilter = emptySet() }
-                                            .padding(4.dp),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Primer.Blue500,
-                                    )
-                                }
-                            } else {
-                                collapsed.take(30).forEach { e ->
-                                    EventRow(
-                                        e,
-                                        onClick = { if (e.repo.isNotBlank()) onOpenRepo(e.repo) },
-                                    )
-                                }
-                            }
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        repeat(3) { TypeBarSkeleton() }
+                    }
+                } else if (topTypes.isNotEmpty()) {
+                    ActivityTypeCard(
+                        types = topTypes,
+                        other = otherTypes,
+                        selected = typeFilter,
+                        onToggle = { t ->
+                            typeFilter = if (t in typeFilter) typeFilter - t else typeFilter + t
+                        },
+                        onOpenAll = { filterDrawerOpen = true },
+                    )
+                }
+            }
+
+            // ── ④ 活动热力：受类型筛选联动 ──
+            item(key = "heatmap-title") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.label_activity_heatmap),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Primer.TextPrimary,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (typeFilter.isEmpty()) {
+                        Text(stringResource(R.string.label_past_90_days), fontSize = 12.sp, color = Primer.Blue500)
+                    } else {
+                        val label = if (typeFilter.size == 1) {
+                            typeFilter.first()
+                        } else {
+                            "${typeFilter.first()} +${typeFilter.size - 1}"
+                        }
+                        ActiveFilterChip(label = label, role = TintRole.ACCENT) { typeFilter = emptySet() }
+                    }
+                }
+            }
+            item(key = "heatmap") {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    if (loading && events.isEmpty()) {
+                        HeatmapSkeleton()
+                    } else {
+                        ActivityHeatmap(filteredEvents)
+                    }
+                }
+            }
+
+            // ── ⑤ 最近活动：筛选片 + 可展开行（逐行 lazy）──
+            item(key = "feed-title") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.label_recent_activity),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Primer.TextPrimary,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Primer.Gray150)
+                            .clickable { filterDrawerOpen = true }
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.FilterList,
+                            contentDescription = null,
+                            tint = Primer.TextSecondary,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            stringResource(R.string.label_filter),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Primer.TextSecondary,
+                        )
+                        if (activeFilterCount > 0) {
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                activeFilterCount.toString(),
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Primer.TextSecondary,
+                            )
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            if (rangeDays != null || typeFilter.isNotEmpty()) {
+                item(key = "feed-chips") {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        rangeDays?.let { d ->
+                            ActiveFilterChip(label = rangeLabelFor(d), role = TintRole.ACCENT) { rangeDays = null }
+                        }
+                        typeFilter.forEach { t ->
+                            ActiveFilterChip(label = t, role = roleOfType(t)) { typeFilter = typeFilter - t }
+                        }
+                        Text(
+                            stringResource(R.string.action_clear_filters),
+                            modifier = Modifier
+                                .clickable { rangeDays = null; typeFilter = emptySet() }
+                                .padding(4.dp),
+                            fontSize = 10.sp,
+                            color = Primer.TextTertiary,
+                        )
+                    }
+                }
+            }
+            if (loading && events.isEmpty()) {
+                item(key = "feed-skeleton") {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        repeat(4) { EventRowSkeleton() }
+                    }
+                }
+            } else if (collapsed.isEmpty()) {
+                item(key = "feed-empty") {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(vertical = 22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                stringResource(R.string.state_no_activity_in_filter),
+                                fontSize = 12.sp,
+                                color = Primer.TextTertiary,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                stringResource(R.string.action_clear_filters),
+                                modifier = Modifier
+                                    .clickable { rangeDays = null; typeFilter = emptySet() }
+                                    .padding(4.dp),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Primer.Blue500,
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(
+                    count = activityFeedRows(collapsed.size),
+                    key = { i ->
+                        val e = collapsed[i]
+                        "feed:${e.type}:${e.createdAt}:${e.repo}:$i"
+                    },
+                ) { i ->
+                    val e = collapsed[i]
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        EventRow(
+                            e,
+                            onClick = { if (e.repo.isNotBlank()) onOpenRepo(e.repo) },
+                        )
+                    }
+                }
+            }
+            item(key = "end") { Spacer(Modifier.height(16.dp)) }
         }
     }
 

@@ -46,7 +46,7 @@ class ActivityMemoryTest {
 
     @Test
     fun `按 login 分桶_多账号不串`() {
-        memory.putEvents("A", listOf(activity("a1")), now = 5_000L)
+        memory.putEvents("A", listOf(activity("a1")), listOf(activity("a1")), now = 5_000L)
         assertEquals(5_000L, memory.lastEventsFetchAt("A"))
         assertEquals("B 没拉过，不能被 A 顶替", 0L, memory.lastEventsFetchAt("B"))
         assertNull(memory.events("B"))
@@ -54,8 +54,8 @@ class ActivityMemoryTest {
 
     @Test
     fun `重复记录只保留最近一次`() {
-        memory.putEvents("A", listOf(activity("a1")), now = 5_000L)
-        memory.putEvents("A", listOf(activity("a2")), now = 9_000L)
+        memory.putEvents("A", listOf(activity("a1")), listOf(activity("a1")), now = 5_000L)
+        memory.putEvents("A", listOf(activity("a2")), listOf(activity("a2")), now = 9_000L)
         assertEquals(9_000L, memory.lastEventsFetchAt("A"))
         assertEquals(listOf(activity("a2")), memory.events("A"))
     }
@@ -64,7 +64,7 @@ class ActivityMemoryTest {
     fun `列表也一起记住_重进页面同帧直出`() {
         // 376 的现场：只记时间戳时，重进页面 events 为空 ⇒ existing <= 0 ⇒ TTL 再新也照打。
         val list = listOf(activity("x"), activity("y"))
-        memory.putEvents("A", list, now = 1_000L)
+        memory.putEvents("A", list, list, now = 1_000L)
         assertEquals(list, memory.events("A"))
         assertFalse(
             "列表就在手上 + TTL 内 ⇒ 不该回源",
@@ -77,9 +77,21 @@ class ActivityMemoryTest {
     }
 
     @Test
+    fun `折叠结果也一起记住_重进页面不再主线程折叠`() {
+        // 377 的现场：第二次进动态页时事件从记忆直出、零请求，但折叠仍跑在组合期，
+        // 叠上「首帧建 30 张卡」后是 535.1 + 537.8ms 两帧。
+        val raw = listOf(activity("push-1"), activity("push-2"))
+        val folded = collapsePushes(raw)
+        memory.putEvents("A", raw, folded, now = 1_000L)
+        assertEquals("原始列表用于筛选", raw, memory.events("A"))
+        assertEquals("折叠结果用于首屏直出", folded, memory.collapsed("A"))
+        assertNull(memory.collapsed("B"))
+    }
+
+    @Test
     fun `记忆跨页面销毁仍然有效`() {
         // 模拟：拉过一次 → 离开个人页（页面 remember 没了，但 memory 是进程级的）→ 2 秒后回来
-        memory.putEvents("A", listOf(activity("a")), now = 10_000L)
+        memory.putEvents("A", listOf(activity("a")), listOf(activity("a")), now = 10_000L)
         assertFalse(
             "TTL 内回来不该重拉",
             shouldReloadEvents(now = 12_000L, lastSuccessAt = memory.lastEventsFetchAt("A"), existing = 1),

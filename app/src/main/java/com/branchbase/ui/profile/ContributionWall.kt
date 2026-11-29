@@ -258,7 +258,22 @@ private fun YearWall(
                 val g = GAP.toPx()
                 val radius = CornerRadius(2.dp.toPx())
                 val now = System.currentTimeMillis()
-                weeks.forEachIndexed { wi, week ->
+                val step = c + g
+                // 只画**视口内**的列（+1 列余量）。
+                //
+                // 53 列 × 7 天 = 371 个圆角矩形，而 360dp 宽的卡片一次只看得见约 30 列 ——
+                // 其余 2/3 是画了又被父级裁掉的。真机 2026-11-30 00:24:06 那两帧
+                // （592.6 / 537.8ms）里，动态页首帧把整面墙一次画完；这里按滚动位置裁掉不可见的列，
+                // 首帧绘制量降到约 55%，滚动时也只重画当前可见的 ~30 列。
+                //
+                // 在 draw lambda 里读 `scroll.value` 是**故意的**：它让画布在横向滚动时
+                // 按需重画（否则滚进来的新列会是空白）。代价是滚动帧多 ~210 个 drawRoundRect，
+                // 远小于整页首帧的成本。
+                val lastIndex = (weeks.size - 1).coerceAtLeast(0)
+                val firstCol = (scroll.value / step).toInt().coerceIn(0, lastIndex)
+                val lastCol = ((scroll.value + viewportPx) / step).toInt().coerceIn(firstCol, lastIndex)
+                for (wi in firstCol..lastCol) {
+                    val week = weeks[wi]
                     week.forEachIndexed { di, day ->
                         val topLeft = Offset(wi * (c + g), di * (c + g))
                         val base = levels[levelOf(day.count, max)]

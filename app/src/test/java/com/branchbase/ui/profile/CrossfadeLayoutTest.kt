@@ -83,12 +83,13 @@ class CrossfadeLayoutTest {
     }
 
     @Test
-    fun `钉子确实覆盖到了已知的 Crossfade 调用点`() {
-        // 防止「规则写错了但恰好没匹配到任何调用点」这种假绿。
+    fun `全 App 当前没有 Crossfade 调用点_规则仍然生效`() {
+        // 调用点历史：3 处（1.0.49）→ 1 处（1.0.54，「骨架 → 内容」两处改 `PlaceholderSwap`）
+        // → **0 处（2026-11-30）**：动态页「活动区 ↔ 空/失败说明」的整块换改成逐行 lazy items ——
+        // 整块 Crossfade 会把 30 行活动卡重新绑回同一帧（真机首帧 298.5ms 的来源之一）。
         //
-        // 调用点从 3 处降到 1 处（1.0.54）：「骨架 → 内容」的两处（分区替换、贡献墙）
-        // 改走元素级的 `PlaceholderSwap` —— 它的内容同样落在 Box 里，但**由原语自己套 Column**，
-        // 调用方不必记得；剩下的这一处是动态页「活动区 ↔ 空/失败说明」的整块换。
+        // 规则本身不删：以后谁再用 Crossfade，lambda 体仍必须第一行是 Column。
+        // 这里只钉「调用点数量没有意外长回来」，防止有人没读上面的规则又加回一整块重叠换页。
         val count = File("src/main/java")
             .walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
@@ -98,6 +99,11 @@ class CrossfadeLayoutTest {
                     !t.startsWith("*") && !t.startsWith("//") && t.contains("Crossfade(")
                 }
             }
-        assertTrue("Crossfade 调用点数量意外（当前应有 1 处，实际 $count）—— 规则可能已失效", count >= 1)
+        assertEquals(
+            "Crossfade 调用点数量意外（2026-11-30 起应为 0 处，实际 $count）—— " +
+                "新增调用点必须按本文件的规则把 lambda 体包进 Column，并同步更新这条钉子的预期值。",
+            0,
+            count,
+        )
     }
 }
