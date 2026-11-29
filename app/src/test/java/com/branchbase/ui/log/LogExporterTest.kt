@@ -120,6 +120,56 @@ class LogExporterTest {
     }
 
     @Test
+    fun `设备档案取最近一次启动的整块_不是全文件第一条`() {
+        val entries = listOf(
+            entry(1, 1_700_000_000_000L, tag = DeviceProfile.TAG, message = "机型 旧机型"),
+            entry(2, 1_700_000_001_000L, tag = DeviceProfile.TAG, message = "屏幕 刷新率 60Hz"),
+            entry(3, 1_700_000_002_000L, tag = "启动", message = "App 启动"),
+            entry(4, 1_700_000_003_000L, tag = DeviceProfile.TAG, message = "机型 OnePlus PJD110"),
+            entry(5, 1_700_000_004_000L, tag = DeviceProfile.TAG, message = "屏幕 刷新率 120Hz"),
+            entry(6, 1_700_000_005_000L, tag = "Compose", message = "进入设置页"),
+        )
+        val report = buildLogReport(entries, 1_700_000_010_000L, app)
+        assertTrue("要取最新一次启动的档案：$report", report.contains("OnePlus PJD110") && report.contains("刷新率 120Hz"))
+        assertTrue("不能把旧会话的档案当成这次的状态", !report.contains("旧机型"))
+    }
+
+    @Test
+    fun `设备档案在最新在前的缓冲里也取整块`() {
+        // LogManager.all() 是「最新在前」（addFirst）：同一次启动的 5 行档案在列表里是倒序。
+        // 2026-11-30 的真机导出踩过：只摘到 1 行「机型」，其余 4 行被当成「非设备行」截断。
+        val newestFirst = listOf(
+            entry(10, 1_700_000_004_000L, tag = DeviceProfile.TAG, message = "App v2"),
+            entry(9, 1_700_000_003_000L, tag = DeviceProfile.TAG, message = "系统开关 省电模式 关"),
+            entry(8, 1_700_000_002_000L, tag = DeviceProfile.TAG, message = "性能 内存 22GB"),
+            entry(7, 1_700_000_001_000L, tag = DeviceProfile.TAG, message = "屏幕 刷新率 120Hz"),
+            entry(6, 1_700_000_000_000L, tag = DeviceProfile.TAG, message = "机型 OnePlus PJD110"),
+            entry(5, 1_699_999_999_000L, tag = "启动", message = "App 启动"),
+        )
+        val block = latestDeviceProfile(newestFirst)
+        assertEquals("5 行一行都不能少，且按时间正序（机型在前）", 5, block.size)
+        assertTrue("第一行是机型", block.first().startsWith("机型 "))
+        assertTrue("最后一行是 App", block.last().startsWith("App "))
+    }
+
+    @Test
+    fun `时间范围按时间正序写`() {
+        val report = buildLogReport(sampleEntries().reversed(), 1_700_000_010_000L, app)
+        // reversed() 模拟真实缓冲的「最新在前」；报告里应写 最早 → 最晚
+        assertTrue("时间范围不能倒着写：$report", report.contains("| 时间范围 | 06:13:20 → 06:13:24 |"))
+    }
+
+    @Test
+    fun `导出时的显示配置单独一行`() {
+        val report = buildLogReport(
+            sampleEntries(), 1_700_000_010_000L, app,
+            liveDisplay = "刷新率 120Hz（支持 60/90/120，峰值 120Hz）· ColorOS 刷新率键 3（最高）",
+        )
+        assertTrue("导出时配置要写进索引：$report", report.contains("**导出时（live）**：刷新率 120Hz"))
+        assertTrue("要提醒会话内可能切换过刷新率", report.contains("刷新率变化"))
+    }
+
+    @Test
     fun `索引带锚点词典_每个锚点都有解释`() {
         val report = buildLogReport(sampleEntries(), 1_700_000_010_000L, app)
         assertTrue("要有锚点小节", report.contains("## 6. 关键路径锚点"))

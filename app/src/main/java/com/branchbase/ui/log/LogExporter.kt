@@ -94,7 +94,13 @@ object LogExporter {
         // 一个包两份文件：索引在前（人先看到），原始日志在后
         val bytes = buildLogArchive(
             linkedMapOf(
-                REPORT_ENTRY_NAME to buildLogReport(LogManager.all(), System.currentTimeMillis(), appInfo()),
+                REPORT_ENTRY_NAME to buildLogReport(
+                    LogManager.all(),
+                    System.currentTimeMillis(),
+                    appInfo(),
+                    // 导出这一刻的显示配置：用户可能在会话中途切过刷新率（见 §5 的说明）
+                    liveDisplayLine(context),
+                ),
                 LOG_ENTRY_NAME to text,
             ),
         )
@@ -229,6 +235,34 @@ internal fun buildLogArchive(entries: Map<String, String>): ByteArray {
 
 // ── 索引（report.md） ──
 
+/**
+ * 最近一次启动的**整块**设备档案（`[设备]` 连续行）。
+ *
+ * 一份导出包可能横跨多个会话：取第一条会把「上次启动时的 60Hz」当成这次的状态。
+ * 从最后一条 `机型 …` 往回找、向后收同一 tag 的连续行（最多 6 行，防脏数据把整份日志吞进来）。
+ */
+internal fun latestDeviceProfile(entries: List<LogEntry>): List<String> {
+    if (entries.isEmpty()) return emptyList()
+    // `LogManager.all()` 是「最新在前」（`addFirst`）：同一次启动的 5 行档案在列表里是**倒序**的。
+    // 2026-11-30 的真机导出暴露过这个前提没写对：只摘到 1 行「机型」。
+    // 这里按条目时间判断方向，两种顺序都能取整块（单测覆盖两个方向）。
+    val newestFirst = entries.first().time >= entries.last().time
+    val isHeader = { e: LogEntry -> e.tag == DeviceProfile.TAG && e.message.startsWith("机型 ") }
+    val start = if (newestFirst) entries.indexOfFirst(isHeader) else entries.indexOfLast(isHeader)
+    if (start < 0) return emptyList()
+    val step = if (newestFirst) -1 else 1
+    val out = ArrayList<String>(6)
+    var i = start
+    while (i in entries.indices && entries[i].tag == DeviceProfile.TAG && out.size < 6) {
+        out += entries[i].message
+        i += step
+    }
+    // 两个方向都**不需要**再反转：
+    // - 最新在前时从「机型」往回扫，本身就是 机型→屏幕→…→App 的时间正序；
+    // - 最旧在前时从「机型」往后扫，同样是时间正序。
+    return out
+}
+
 /** 写进索引的 App 版本信息（在 `export()` 里由 `BuildConfig` 填，测试可直接构造）。 */
 internal data class ExportAppInfo(
     val engineeringVersion: String,
@@ -260,6 +294,7 @@ internal fun buildLogReport(
     entries: List<LogEntry>,
     nowMs: Long,
     app: ExportAppInfo,
+    liveDisplay: String? = null,
 ): String {
     val sb = StringBuilder()
     val levels = entries.groupingBy { it.level }.eachCount()
@@ -298,7 +333,8 @@ internal fun buildLogReport(
     val range = if (entries.isEmpty()) {
         "（空）"
     } else {
-        "${reportClockFmt.format(java.util.Date(entries.first().time))} → ${reportClockFmt.format(java.util.Date(entries.last().time))}"
+        // 缓冲是「最新在前」，这里按时间正序写，否则读起来像倒放
+        "${reportClockFmt.format(java.util.Date(entries.minOf { it.time }))} → ${reportClockFmt.format(java.util.Date(entries.maxOf { it.time }))}"
     }
     sb.appendLine("| 时间范围 | $range |")
     sb.appendLine(
@@ -325,12 +361,27 @@ internal fun buildLogReport(
     sb.appendLine("- 崩溃/卡顿类问题先搜 `慢帧`；接口类问题先搜 `[网络]`；本地 git 类问题先搜 `[本地]`。")
     sb.appendLine()
 
-    val device = entries.firstOrNull { it.tag == DeviceProfile.TAG }?.message
+    // 设备档案取**最近一次启动**的整块（5 行），不是只取全文件第一条：
+    // 一份包常常横跨多个会话/多次切换刷新率，拿最早那条会把结论带偏
+    // （2026-11-30 现场：档案还是 60Hz，设备早已切到 120Hz）。
+    val device = latestDeviceProfile(entries)
     sb.appendLine("## 5. 设备档案")
     sb.appendLine()
     sb.appendLine("```")
-    sb.appendLine(device ?: "（这份日志里没有设备档案：启动那条已被轮转覆盖，或本次是异常启动）")
+    if (device.isEmpty()) {
+        sb.appendLine("（这份日志里没有设备档案：启动那条已被轮转覆盖，或本次是异常启动）")
+    } else {
+        device.forEach { sb.appendLine(it) }
+    }
     sb.appendLine("```")
+    sb.appendLine()
+    sb.appendLine("**导出时（live）**：${liveDisplay ?: "（读不到）"}")
+    sb.appendLine()
+    sb.appendLine(
+        "> 档案在每次 `App 启动` 记一次；运行中改「屏幕刷新率」会追加一条 " +
+            "`[设备] 刷新率变化 60.0Hz → 120.0Hz（预算 16.0ms / 慢帧 32.0ms）`。" +
+            "会话中途切换过刷新率时，以**导出时这行**与日志里的**变化行**为准，不要只看启动档案。",
+    )
     sb.appendLine()
 
     sb.appendLine("## 6. 关键路径锚点（直接 grep 这些词）")

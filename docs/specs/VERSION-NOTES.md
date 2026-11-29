@@ -336,6 +336,30 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   刷新行为无回归：切回动态 / 个人页 / 消息页都是 `L1 直出 + TTL 命中`（日志里那行
 >   `GET /user/repos → 200`、`GET /notifications → 200` 是旧文案，实际 L1 命中后未联网，见 review §5）。
 
+> ㉑ **帧口径跟随刷新率 + 设备显示配置进日志与导出包**（2026-11-30，versionCode 380，真机误判驱动）：
+>   这一轮真机一直按 **60Hz** 攒基线（`FrameWatch` 的 16ms 预算 / 32ms 慢帧）。用户指出机器支持 120Hz，
+>   一查：`settings get system peak_refresh_rate` = 60、`settings get secure oplus_customize_screen_refresh_rate`
+>   = 2（ColorOS 的「标准/60Hz」档），`dumpsys display` 的 `primary / appRequest` 都是 60 —— 是**系统设置**
+>   锁的，与 App 无关（代码里没有任何 `setFrameRate`）。切到 120 后再导出，又暴露两个日志层面的问题：
+>   ① 设备档案只在 `App 启动` 记一次，整份包仍写着 60Hz；② 阈值写死 60Hz，120Hz 下 16–32ms 的帧
+>   **一条都不进日志**（看起来「变干净」，实则仪表失灵）。
+>   收法：① 预算 = `floor(1000/Hz)`、慢帧 = 2×预算（60Hz → 16/32，输出与旧口径**逐字一致**；
+>   120Hz → 8/16，小结末尾带「（120Hz）」）；② `FrameWatch` 注册 `DisplayManager.DisplayListener`，
+>   运行中切刷新率记一条 `[设备] 刷新率变化 60.0Hz → 120.0Hz（预算 8.0ms / 慢帧 16.0ms）`；
+>   ③ 设备档案在「面板支持高刷、系统锁在 60」时直接写明，并附 ColorOS 私有键的档位含义；
+>   ④ 导出包 `report.md` 的「设备档案」改为**最近一次启动的整块** + 一行**导出时（live）**的显示配置；
+>   ⑤ `tools/perf/frame-baseline.py` 解析小结里的预算 / Hz，报表不再写死「超 16ms」。
+>   钉子：`FrameWatchFormatTest` +1（120Hz 小结 / 60Hz 逐字不变）、`FrameWatchThrottleTest` +1
+>   （120Hz 下 20ms 的帧必须记）、`DeviceProfileFormatTest` +2（预算与 ColorOS 键）、
+>   `LogExporterTest` +4（最近一块档案 / 最新在前的缓冲 / 时间范围正序 / 导出时配置）。
+>   **真机验证**（`branchbase-logs-20261130-030401.zip`，0256 构建）：启动档案是
+>   `刷新率 60Hz（…面板支持 120Hz，系统当前锁在 60Hz）· ColorOS 刷新率键 2（标准/60Hz）`，
+>   导出时 live 是 `120.0Hz（峰值 120.0Hz）· ColorOS 刷新率键 3（最高）` —— 一眼就能看出
+>   「启动时 60、导出时 120」，不必再猜；期间 `[设备] 刷新率变化 60→120 / 120→60` 各若干条。
+>   120Hz 窗口小结为 `超 8ms 231/1109 帧（120Hz）`，20.2 / 25.4ms 这类帧开始出现（旧 32ms 口径会漏）。
+>   **验证时还抓到并修掉一个 bug**：`LogManager.all()` 是「最新在前」，§5 最初只摘到 1 行「机型」；
+>   现在按条目时间判断方向，两个方向都有钉子。
+
 ### 1.4.100
 
 **消息页「专精查看」闭环：PR 评审状态轴（待我审批 / 待复审）、未解决讨论、标签 / 里程碑、等我审批优先。**
@@ -6646,7 +6670,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（379 → 129）
+## 三、`versionCode` 流水（380 → 129）
+
+- **380**：帧口径跟随刷新率 + 设备显示配置进日志与导出包（2.0.0）
+  —— 上面 ㉑（120Hz 真机误判驱动，故 +1）。
+
 
 - **379**：页面重新可见改 `PageResumeEffect`（不再下发组合期 tick）（2.0.0）
   —— 上面 ⑳（探针读数的最后一笔，故 +1）。

@@ -71,9 +71,10 @@ SLOW_RE = re.compile(r"^慢帧 (?P<total>[\d.]+)ms（(?P<parts>[^）]*)）(?P<re
 # 非贪婪会在内层那个 `」` 上停住，把页面名截成 `切换到「动态`。
 PAGE_RE = re.compile(r"· 页面「(?P<page>.*)」")
 DROPPED_RE = re.compile(r"· 漏采 (?P<n>\d+)")
+# 小结的预算与 Hz 是 2026-11-30 起新增的（FrameWatch 按刷新率算预算）：旧日志没有这两个组。
 SUMMARY_RE = re.compile(
     r"^近 (?P<win>\d+)s 慢帧 (?P<slow>\d+) 次（最慢 (?P<worst>[\d.]+)ms(?:，(?P<page>[^）]*))?）"
-    r"；超 16ms (?P<over>\d+)/(?P<frames>\d+) 帧"
+    r"；超 (?P<budget>[\d.]+)ms (?P<over>\d+)/(?P<frames>\d+) 帧(?:（(?P<hz>[\d.]+)Hz）)?"
 )
 SEG_RE = re.compile(r"^(?P<name>[^\d\s]+) (?P<ms>[\d.]+)(?P<star>\*)?$")
 
@@ -161,6 +162,8 @@ class Summary:
     page: str | None
     over: int
     frames: int
+    budget: float | None = None
+    hz: float | None = None
 
 
 @dataclass
@@ -243,6 +246,8 @@ def parse_log(text: str, since: str | None = None, until: str | None = None) -> 
                         page=(sm.group("page") or "").strip() or None,
                         over=int(sm.group("over")),
                         frames=int(sm.group("frames")),
+                        budget=float(sm.group("budget")) if sm.group("budget") else None,
+                        hz=float(sm.group("hz")) if sm.group("hz") else None,
                     )
                 )
                 continue
@@ -298,6 +303,12 @@ def aggregate(p: Parsed) -> dict:
 
     over_budget = sum(s.over for s in p.summaries)
     frames_total = sum(s.frames for s in p.summaries)
+    budgets = sorted({s.budget for s in p.summaries if s.budget})
+    hzs = sorted({s.hz for s in p.summaries if s.hz})
+    budget_note = (
+        " / ".join(f"{b:g}ms" for b in budgets) if budgets else "16ms（60Hz 旧口径）"
+    )
+    hz_note = " / ".join(f"{h:g}Hz" for h in hzs) if hzs else "60Hz（旧日志未记 Hz）"
 
     return {
         "slow_count": len(slow),
@@ -318,6 +329,8 @@ def aggregate(p: Parsed) -> dict:
              "over16_ratio": round(s.over / s.frames, 4) if s.frames else None}
             for s in p.summaries
         ],
+        "budget_note": budget_note,
+        "hz_note": hz_note,
         "over16_total": over_budget,
         "frames_total": frames_total,
         "over16_ratio": round(over_budget / frames_total, 4) if frames_total else None,
@@ -337,7 +350,7 @@ def render_md(label: str, source: str, agg: dict, p: Parsed, verbose: bool) -> s
     L.append("")
     L.append(f"- 来源：`{source}`")
     L.append(f"- 采集窗口：{w['from']} → {w['to']}（共 {w['lines']} 行）")
-    L.append(f"- 口径：慢帧 ≥32ms 记明细；小结每 60s 一条；阈值按 60Hz（16ms 预算）")
+    L.append(f"- 口径：慢帧 ≥32ms 记明细；小结每 60s 一条；预算 {agg['budget_note']}（{agg['hz_note']}）")
     L.append("")
     L.append("## 一、总览")
     L.append("")
@@ -349,7 +362,7 @@ def render_md(label: str, source: str, agg: dict, p: Parsed, verbose: bool) -> s
     for b, n in agg["buckets"].items():
         L.append(f"| {b} | {n} |")
     if agg["over16_ratio"] is not None:
-        L.append(f"| 超 16ms 帧（小结口径） | {agg['over16_total']}/{agg['frames_total']}"
+        L.append(f"| 超预算帧（小结口径，{agg['budget_note']}） | {agg['over16_total']}/{agg['frames_total']}"
                  f" = **{agg['over16_ratio'] * 100:.1f}%** |")
     L.append("")
     L.append("## 二、主段直方图（这一帧的时间花在哪）")
@@ -377,7 +390,7 @@ def render_md(label: str, source: str, agg: dict, p: Parsed, verbose: bool) -> s
     if agg["summaries"]:
         L.append("## 五、每分钟小结（FrameWatch 自己的窗口）")
         L.append("")
-        L.append("| 时间 | 窗口 | 慢帧 | 最慢 | 页面 | 超 16ms |")
+        L.append("| 时间 | 窗口 | 慢帧 | 最慢 | 页面 | 超预算 |")
         L.append("|---|---|---|---|---|---|")
         for s in agg["summaries"]:
             ratio = f"{s['over16_ratio'] * 100:.1f}%" if s["over16_ratio"] is not None else "-"

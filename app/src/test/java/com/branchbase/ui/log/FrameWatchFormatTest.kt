@@ -66,6 +66,25 @@ class FrameWatchFormatTest {
     }
 
     @Test
+    fun `120Hz 的小结写明 8ms 预算与 Hz_60Hz 保持旧格式`() {
+        // 60Hz：一个字都不变（历史日志、脚本、review 里的引用都还认）
+        val hz60 = FrameWatch.formatSummary(
+            windowMs = 60_000, worstMs = 148.2, worstPage = "进入设置页",
+            slowCount = 3, overBudget = 27, frames = 540,
+            budgetMs = 16.0, hz = 60.0,
+        )
+        assertEquals("近 60s 慢帧 3 次（最慢 148.2ms，进入设置页）；超 16ms 27/540 帧", hz60)
+
+        // 120Hz：预算 8ms，并标出 Hz —— 否则读者会把「超 8ms」当成 60Hz 的口径
+        val hz120 = FrameWatch.formatSummary(
+            windowMs = 60_000, worstMs = 21.4, worstPage = "切换到「动态」",
+            slowCount = 5, overBudget = 120, frames = 720,
+            budgetMs = 8.0, hz = 120.0,
+        )
+        assertEquals("近 60s 慢帧 5 次（最慢 21.4ms，切换到「动态」）；超 8ms 120/720 帧（120Hz）", hz120)
+    }
+
+    @Test
     fun `分段下标与帧明细一一对应`() {
         // 顺序错了会静默串栏（等待当成绘制），所以把下标本身也钉住
         assertEquals(0, FrameWatch.P_WAIT)

@@ -1,10 +1,14 @@
 package com.branchbase.ui.log
 
 import android.app.Activity
+import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
+import android.view.Display
 import android.view.FrameMetrics
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.floor
 
 /**
  * 慢帧守望：把「这一帧画了多久、卡在哪一段、当时在哪个页面」记进日志。
@@ -57,11 +61,41 @@ object FrameWatch {
     /** 页面名最长保留多少字符：套娃 / 超长事件名都不该把一行日志撑成一小段散文。 */
     private const val PAGE_MAX = 60
 
-    /** 一帧的预算（ms）：超过就是丢了 vsync（60Hz 的经典阈值）。 */
+    /**
+     * 兜底刷新率：读不到 Display 时按 60Hz 算（旧口径）。
+     *
+     * ## 阈值为什么不能写死（2026-11-30 的教训）
+     *
+     * 这台机器实际是 **120Hz**（`settings get system peak_refresh_rate` = 120），但我们以前的
+     * 阈值写死 60Hz：预算 16ms、慢帧 32ms —— 120Hz 下「16~32ms」的帧**一帧都不会进日志**，
+     * 而它们已经是掉了 2~4 个 vsync 的帧。日志看起来「变干净了」，其实是仪表失灵。
+     *
+     * 现在预算 = `floor(1000 / 刷新率)`（60Hz → 16、120Hz → 8），慢帧 = 2 × 预算
+     * （60Hz → 32、120Hz → 16）。60Hz 下的数字与旧口径**逐字一致**，历史日志仍可比。
+     */
+    private const val FALLBACK_HZ = 60.0
+
+    /** 60Hz 兜底预算（[FALLBACK_HZ] 下的值，保留给单测与文档引用）。 */
     private const val BUDGET_MS = 16.0
 
-    /** 单帧 ≥ 这个值就立刻记一条：32ms ≈ 90Hz 的三帧，肉眼已经能看出顿。 */
+    /** 60Hz 兜底慢帧阈值（[FALLBACK_HZ] 下的值）。 */
     private const val SLOW_MS = 32.0
+
+    /**
+     * 当前显示刷新率（Hz）。
+     *
+     * 安装时读一次；运行中用户切「屏幕刷新率」时由 [DisplayManager.DisplayListener] 更新，
+     * 并记一条 `[设备] 刷新率变化 60Hz → 120Hz` —— 否则导出的日志里只有**启动那一刻**的档案，
+     * 中途切过的刷新率看不出来（这次真机上就踩了：日志停在 60Hz 档案，而设备已经是 120Hz）。
+     */
+    @Volatile private var displayHz = FALLBACK_HZ
+
+    /** 当前预算（ms）= floor(1000 / Hz)，60Hz → 16、120Hz → 8。 */
+    private fun budgetMs(): Double =
+        floor(1000.0 / displayHz.coerceAtLeast(1.0)).coerceAtLeast(1.0)
+
+    /** 当前慢帧阈值（ms）= 2 × 预算，60Hz → 32、120Hz → 16。 */
+    private fun slowMs(): Double = budgetMs() * 2
 
     /** 同类日志最小间隔（ms）。 */
     private const val MIN_GAP_MS = 400L
@@ -130,10 +164,49 @@ object FrameWatch {
         if (installed) return
         installed = true
         windowStart = System.currentTimeMillis()
+        displayHz = refreshRateOf(activity) ?: FALLBACK_HZ
         activity.window.addOnFrameMetricsAvailableListener({ _, metrics, dropped ->
             onFrame(metrics, dropped)
         }, Handler(Looper.getMainLooper()))
+        // 运行中切刷新率（设置 → 显示 → 屏幕刷新率）不重启进程：不监听的话日志会一直停在旧 Hz
+        runCatching {
+            val dm = activity.getSystemService(DisplayManager::class.java) ?: return@runCatching
+            dm.registerDisplayListener(object : DisplayManager.DisplayListener {
+                override fun onDisplayChanged(displayId: Int) {
+                    val d = displayOf(activity) ?: return
+                    if (d.displayId != displayId) return
+                    onRefreshRateMaybeChanged(d.refreshRate.toDouble())
+                }
+
+                override fun onDisplayAdded(displayId: Int) = Unit
+                override fun onDisplayRemoved(displayId: Int) = Unit
+            }, Handler(Looper.getMainLooper()))
+        }
     }
+
+    /** 刷新率真的变了才更新 + 记一条；同一 Hz 的其它显示变化（亮度等）不记。 */
+    private fun onRefreshRateMaybeChanged(hz: Double) {
+        if (hz <= 1.0) return
+        val old = displayHz
+        if (abs(hz - old) < 0.5) return
+        displayHz = hz
+        Logger.local(
+            "刷新率变化 ${one(old)}Hz → ${one(hz)}Hz（预算 ${one(budgetMs())}ms / 慢帧 ${one(slowMs())}ms）",
+            DeviceProfile.TAG,
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun displayOf(activity: Activity): Display? = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            activity.display
+        } else {
+            activity.windowManager.defaultDisplay
+        }
+    }.getOrNull()
+
+    private fun refreshRateOf(activity: Activity): Double? =
+        displayOf(activity)?.refreshRate?.toDouble()?.takeIf { it > 1.0 }
 
     /**
      * 这一帧该不该**单独**记一条明细（纯函数，便于单测）。
@@ -143,8 +216,13 @@ object FrameWatch {
      * 规则：距上次记录够久就记；否则**只要这一帧比上次记下的还慢**也记 ——
      * 于是明细里的慢帧是单调升级的，最慢的一定留得下，同时天然防刷屏。
      */
-    internal fun shouldLogFrame(totalMs: Double, nowMs: Long, lastAtMs: Long, lastTotalMs: Double): Boolean =
-        totalMs >= SLOW_MS && (nowMs - lastAtMs >= MIN_GAP_MS || totalMs > lastTotalMs)
+    internal fun shouldLogFrame(
+        totalMs: Double,
+        nowMs: Long,
+        lastAtMs: Long,
+        lastTotalMs: Double,
+        slowMs: Double = SLOW_MS,
+    ): Boolean = totalMs >= slowMs && (nowMs - lastAtMs >= MIN_GAP_MS || totalMs > lastTotalMs)
 
     /** 单帧明细与阶段标记共用的 category；tag 见 [TAG] 与 [STARTUP_TAG]。 */
     private const val STARTUP_TAG = "启动"
@@ -168,8 +246,8 @@ object FrameWatch {
         val total = parts[P_TOTAL]
 
         frames++
-        if (total >= BUDGET_MS) overBudget++
-        if (total >= SLOW_MS) {
+        if (total >= budgetMs()) overBudget++
+        if (total >= slowMs()) {
             slowCount++
             if (total > worstMs) {
                 worstMs = total
@@ -178,7 +256,7 @@ object FrameWatch {
         }
 
         val now = System.currentTimeMillis()
-        if (shouldLogFrame(total, now, lastLoggedAt, lastLoggedTotal)) {
+        if (shouldLogFrame(total, now, lastLoggedAt, lastLoggedTotal, slowMs())) {
             lastLoggedAt = now
             lastLoggedTotal = total
             Logger.ui(formatSlowFrame(parts, dropped, LogManager.lastUiMessage(excludeTag = TAG)), TAG)
@@ -186,7 +264,10 @@ object FrameWatch {
         if (now - windowStart >= SUMMARY_MS) {
             if (slowCount > 0) {
                 Logger.ui(
-                    formatSummary(now - windowStart, worstMs, worstPage, slowCount, overBudget, frames),
+                    formatSummary(
+                        now - windowStart, worstMs, worstPage, slowCount, overBudget, frames,
+                        budgetMs(), displayHz,
+                    ),
                     TAG,
                 )
             }
@@ -233,14 +314,26 @@ object FrameWatch {
         slowCount: Int,
         overBudget: Int,
         frames: Int,
+        budgetMs: Double = BUDGET_MS,
+        hz: Double = FALLBACK_HZ,
     ): String {
         val sb = StringBuilder(96)
         sb.append("近 ").append(windowMs / 1000).append("s 慢帧 ")
             .append(slowCount).append(" 次（最慢 ").append(ms(worstMs)).append("ms")
         if (worstPage != null) sb.append("，").append(worstPage)
-        sb.append("）；超 16ms ").append(overBudget).append('/').append(frames).append(" 帧")
+        sb.append("）；超 ").append(num(budgetMs)).append("ms ")
+            .append(overBudget).append('/').append(frames).append(" 帧")
+        // 60Hz 下不加后缀：保持与历史日志逐字一致（脚本与 review 里的旧引用都还认得）
+        if (hz > 61.0) sb.append("（").append(num(hz)).append("Hz）")
         return sb.toString()
     }
 
     private fun ms(v: Double): String = String.format(Locale.US, "%.1f", v)
+
+    private fun one(v: Double): String = String.format(Locale.US, "%.1f", v)
+
+    /** 整数就不带小数点（16 而不是 16.0）：历史日志与脚本都按「超 16ms」认。 */
+    private fun num(v: Double): String =
+        if (abs(v - v.toLong()) < 0.05) v.toLong().toString()
+        else String.format(Locale.US, "%.1f", v)
 }

@@ -1,6 +1,7 @@
 package com.branchbase.ui.log
 
 import android.app.Activity
+import android.hardware.display.DisplayManager
 import android.app.ActivityManager
 import android.content.Context
 import android.content.res.Configuration
@@ -12,6 +13,7 @@ import android.provider.Settings
 import android.view.Display
 import com.branchbase.BuildConfig
 import java.util.Locale
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -99,6 +101,9 @@ internal object DeviceProfile {
             modeHz = modes,
             peakHz = runCatching { Settings.System.getFloat(resolver, "peak_refresh_rate", 0f) }
                 .getOrDefault(0f),
+            colorOsRefreshRate = runCatching {
+                Settings.Secure.getInt(resolver, "oplus_customize_screen_refresh_rate", Int.MIN_VALUE)
+            }.getOrNull()?.takeIf { it != Int.MIN_VALUE },
             memTotalMb = mem.totalMem / (1024 * 1024),
             memAvailMb = mem.availMem / (1024 * 1024),
             lowMemory = mem.lowMemory,
@@ -141,6 +146,29 @@ internal object DeviceProfile {
     }.getOrNull()
 }
 
+/**
+ * **导出时**（live）的显示配置，给 `report.md` 用。
+ *
+ * 与启动档案分开记，因为用户可能在会话中途切刷新率（2026-11-30 的真机现场：日志从头到尾
+ * 都是启动那一刻的 60Hz 档案，而设备早已切到 120Hz）。这行只描述**导出这一刻**，
+ * 会话内的变化以日志里的 `[设备] 刷新率变化` 行为准。
+ */
+internal fun liveDisplayLine(context: Context): String? = runCatching {
+    val dm = context.getSystemService(DisplayManager::class.java) ?: return@runCatching null
+    val display = dm.getDisplay(Display.DEFAULT_DISPLAY) ?: return@runCatching null
+    val hz = display.refreshRate
+    val modes = display.supportedModes.map { it.refreshRate }.distinct().sorted()
+        .joinToString("/") { one(it) }
+    val peak = Settings.System.getFloat(context.contentResolver, "peak_refresh_rate", 0f)
+    val key = runCatching {
+        Settings.Secure.getInt(context.contentResolver, "oplus_customize_screen_refresh_rate", Int.MIN_VALUE)
+    }.getOrNull()?.takeIf { it != Int.MIN_VALUE }
+    buildString {
+        append("刷新率 ${one(hz)}Hz（支持 $modes，峰值 ${if (peak > 0f) one(peak) else "?"}Hz）")
+        if (key != null) append(" · ColorOS 刷新率键 $key（${colorOsKeyLabel(key)}）")
+    }
+}.getOrNull()
+
 /** 采集到的原始值（与格式化分开：格式化是纯函数，能单测）。 */
 internal data class DeviceFields(
     val brand: String,
@@ -181,6 +209,15 @@ internal data class DeviceFields(
     val appVersion: String,
     val appVersionCode: Int,
     val debuggable: Boolean,
+    /**
+     * ColorOS/一加私有的「屏幕刷新率」键（`Settings.Secure.oplus_customize_screen_refresh_rate`）：
+     * 0=自动、1=90Hz、2=标准/60Hz、3=最高。非 OPPO 系机型读不到（null）。
+     *
+     * 为什么值得记：框架侧的 `peak_refresh_rate` 只告诉你「上限是多少」，不告诉你**是谁设的**；
+     * 这个键才解释「设置里选的是哪一档」—— 2026-11-30 排查「为什么锁 60Hz」时，
+     * 日志里的档案只到 `峰值 60`，还得另外查设置才确认是 ColorOS 选了「标准」。
+     */
+    val colorOsRefreshRate: Int? = null,
 )
 
 /**
@@ -193,19 +230,26 @@ internal fun formatDeviceProfile(f: DeviceFields): List<String> {
     val hz = f.refreshHz.takeIf { it > 0f }?.let { "${one(it)}Hz" } ?: "?"
     val modes = f.modeHz.takeIf { it.isNotEmpty() }?.joinToString("/") { one(it) } ?: "?"
     val peak = f.peakHz.takeIf { it > 0f }?.let { one(it) } ?: "?"
-    // 慢帧阈值按 60Hz 写死（见 FrameWatch）：非 60Hz 机器上读数需要换算，这里直接把提示写进档案行
+    // 慢帧阈值现在跟随刷新率（FrameWatch：预算 = floor(1000/Hz)、慢帧 = 2×预算）。
+    // 档案行把**当前口径**直接写出来，读日志的人不必自己换算；另外对「面板支持高刷、
+    // 系统却锁在 60」这种最常见的误判，明确指出是系统设置（ColorOS 私有键）而不是 App。
+    val maxMode = f.modeHz.maxOrNull() ?: 0f
+    val budgetMs = floor(1_000f / f.refreshHz).toInt().coerceAtLeast(1)
     val hzHint = when {
-        f.refreshHz > 61f -> "（>60Hz：慢帧阈值按 60Hz 记，读数需换算）"
+        f.refreshHz > 61f ->
+            "（预算 ${budgetMs}ms / 慢帧 ${budgetMs * 2}ms，已按 ${one(f.refreshHz)}Hz 换算）"
         f.refreshHz in 1f..59f -> "（<60Hz：面板本身跑不满 60）"
+        maxMode > 61f -> "（面板支持 ${one(maxMode)}Hz，系统当前锁在 ${one(f.refreshHz)}Hz）"
         else -> ""
     }
+    val colorOsHint = f.colorOsRefreshRate?.let { " · ColorOS 刷新率键 $it（${colorOsKeyLabel(it)}）" }.orEmpty()
 
     return listOf(
         "机型 ${f.brand} ${f.model}（${f.device}，${f.manufacturer}）· Android ${f.androidRelease}" +
             "（SDK ${f.sdkInt}）· 构建 ${f.buildDisplay} · 指纹 ${f.fingerprint}",
         "屏幕 ${f.widthPx}x${f.heightPx}px @${f.densityDpi}dpi（${f.widthDp}x${f.heightDp}dp，" +
             "字体 ${one(f.fontScale)}x，${if (f.darkMode) "深色" else "浅色"}）· " +
-            "刷新率 $hz（支持 $modes，峰值 $peak）$hzHint",
+            "刷新率 $hz（支持 $modes，峰值 $peak）$hzHint$colorOsHint",
         "性能 内存 ${gb(f.memTotalMb)}GB（可用 ${gb(f.memAvailMb)}GB，" +
             "${if (f.lowMemory) "**低内存**" else "低内存否"}）· 堆上限 ${f.heapMaxMb}MB · " +
             "CPU ${f.cores} 核 ${f.abi}${f.cpuMaxMhz?.let { "（最高 ${it}MHz）" } ?: ""} · " +
@@ -223,6 +267,15 @@ internal fun formatDeviceProfile(f: DeviceFields): List<String> {
         "App ${f.appVersion}（versionCode ${f.appVersionCode}）· " +
             "debuggable=${f.debuggable}${if (f.debuggable) "（**debug 包：性能不代表正式版**）" else ""}",
     )
+}
+
+/** ColorOS 私有键的档位含义（社区从 OPPO/一加系统里挖出的映射：0 自动 / 1 90Hz / 2 标准 60Hz / 3 最高）。 */
+private fun colorOsKeyLabel(value: Int): String = when (value) {
+    0 -> "自动"
+    1 -> "90Hz"
+    2 -> "标准/60Hz"
+    3 -> "最高"
+    else -> "值 $value"
 }
 
 /** 一位小数；整数就不带小数点（`60` 而不是 `60.0`）。 */

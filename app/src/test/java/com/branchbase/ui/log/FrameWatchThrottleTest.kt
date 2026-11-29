@@ -39,6 +39,15 @@ class FrameWatchThrottleTest {
     }
 
     @Test
+    fun `120Hz 下 20ms 的帧也算慢帧`() {
+        // 60Hz 口径 32ms 会把 120Hz 下掉了 2~3 个 vsync 的帧全部漏掉（仪表失灵），
+        // 所以阈值必须由调用方按当前刷新率传进来（FrameWatch：慢帧 = 2 × floor(1000/Hz)）。
+        assertFalse("60Hz 口径下 20ms 不算慢帧", FrameWatch.shouldLogFrame(20.0, t0 + 5_000, t0, 0.0, slowMs = 32.0))
+        assertTrue("120Hz 口径下 20ms 必须记", FrameWatch.shouldLogFrame(20.0, t0 + 5_000, t0, 0.0, slowMs = 16.0))
+        assertFalse("120Hz 口径下 15.9ms 还不到两帧预算", FrameWatch.shouldLogFrame(15.9, t0 + 5_000, t0, 0.0, slowMs = 16.0))
+    }
+
+    @Test
     fun `单调升级保证最慢的那一帧一定在明细里`() {
         // 一串挨得很近的帧：40 → 90 → 120 → 60；限流只该滤掉最后那个 60
         var lastAt = t0

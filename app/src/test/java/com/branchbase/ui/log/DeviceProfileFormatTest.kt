@@ -20,6 +20,7 @@ class DeviceProfileFormatTest {
         alwaysFinish: Boolean = false,
         powerSave: Boolean = false,
         debuggable: Boolean = false,
+        colorOsRefreshRate: Int? = null,
         cpuMaxMhz: Long? = 2841L,
         lowMemory: Boolean = false,
     ) = DeviceFields(
@@ -61,6 +62,7 @@ class DeviceProfileFormatTest {
         appVersion = "1.0.60-20260922-1900-abcdef0-Beta",
         appVersionCode = 162,
         debuggable = debuggable,
+        colorOsRefreshRate = colorOsRefreshRate,
     )
 
     @Test
@@ -85,9 +87,23 @@ class DeviceProfileFormatTest {
     }
 
     @Test
-    fun `高刷机要提示阈值按 60Hz 写死`() {
+    fun `高刷机要写出按刷新率算的预算与慢帧`() {
         val line = formatDeviceProfile(fields(refreshHz = 120f)).joinToString("\n")
-        assertTrue("120Hz 机器上慢帧阈值需要换算，档案里必须提示：$line", line.contains("需换算"))
+        assertTrue("120Hz 下预算 8ms / 慢帧 16ms，档案里必须直接写出来：$line", line.contains("预算 8ms / 慢帧 16ms"))
+        assertTrue("要说明是按 120Hz 换算的：$line", line.contains("已按 120Hz 换算"))
+    }
+
+    @Test
+    fun `面板支持高刷但系统锁在 60_要指出是系统设置`() {
+        // 2026-11-30 的现场：日志档案只写「峰值 60」，看不出是 ColorOS 把屏幕刷新率选成了「标准」。
+        val line = formatDeviceProfile(fields(refreshHz = 60f)).joinToString("\n")
+        assertTrue("要说明面板支持 ${120}Hz、当前是系统锁在 60：$line", line.contains("系统当前锁在 60Hz"))
+    }
+
+    @Test
+    fun `ColorOS 私有刷新率键要带档位含义`() {
+        val line = formatDeviceProfile(fields(colorOsRefreshRate = 2)).joinToString("\n")
+        assertTrue("数值 2 要翻成「标准/60Hz」，否则读者还得去查：$line", line.contains("ColorOS 刷新率键 2（标准/60Hz）"))
     }
 
     @Test
