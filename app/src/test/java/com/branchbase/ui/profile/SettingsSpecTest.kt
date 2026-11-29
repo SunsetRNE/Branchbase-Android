@@ -505,6 +505,7 @@ class SettingsSpecTest {
         val subPages = listOf(
             "LocalRepo", "About", "Log", "NotificationSettings",
             "Translate", "Accounts", "CommitMode", "GitProxy", "Language", "Theme",
+            "DefaultBehavior",
         )
         subPages.forEach { page ->
             val marker = "SubPage.$page -> "
@@ -529,8 +530,35 @@ class SettingsSpecTest {
         listOf(
             "LocalRepo", "About", "Log", "NotificationSettings", "Translate",
             "Accounts", "CommitMode", "GitProxy", "Language", "Theme",
+            "DefaultBehavior",
         )
             .forEach { assertTrue("subPageDepth 漏了 SubPage.$it", depthBlock.contains("SubPage.$it")) }
+    }
+
+    @Test
+    fun `凡是回设置主页的子页_层级都必须登记成 2`() {
+        // 上面那条钉的是**手写清单**，新增二级页时清单不会自己长 —— 2026-11-29 的「默认行为管理」
+        // 就是这么漏的：路由写对了（`onBack = { subPage = SubPage.Settings }`），但 `subPageDepth`
+        // 的 `else -> 1` 把它当成一级页，于是 ① 进出动效退化成淡化（层级差 0）；
+        // ② 系统返回直接跳回个人主页（跳过设置页）。
+        // 这条钉子**从路由反推清单**：谁写了「返回设置主页」，谁的层级就必须是 2。
+        val profile = stripComments(source("src/main/java/com/branchbase/ui/profile/ProfileScreen.kt"))
+        val depthBlock = profile.substring(
+            profile.indexOf("internal fun subPageDepth"),
+            profile.indexOf("internal fun profileBackTarget"),
+        )
+        val secondary = Regex("SubPage\\.(\\w+) -> [^\\n]*onBack = \\{ subPage = SubPage\\.Settings }")
+            .findAll(profile)
+            .map { it.groupValues[1] }
+            .toSet()
+        assertTrue("一条都没解析出来 —— 判据失效了（路由写法变了就得改这条正则）", secondary.size >= 10)
+        secondary.forEach {
+            assertTrue(
+                "SubPage.$it 的返回目标是设置主页，但 subPageDepth 没登记成 2：" +
+                    "动效会退化成淡化、系统返回会跳过设置页",
+                depthBlock.contains("SubPage.$it"),
+            )
+        }
     }
 
     // ── ⑦ 落盘键集中（§8.1） ───────────────────────────────────────────

@@ -20,10 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
 
 /**
- * 「弹簧覆盖」过渡的时间轴规格（页面级，**只给 [SpringCoverSwitcher] 用**）。
+ * 「弹簧覆盖」过渡的时间轴规格（页面级，**两个切换器共用**：层级页的 `PageSwitcher` 与两枚顶层
+ * Tab 的 [SpringCoverSwitcher]）。
  *
  * ## 为什么单独一个 object，而不是塞进 `PageMotion`
  *
@@ -62,8 +64,25 @@ object CoverMotion {
     /** 刚度（Compose 的 stiffness 单位）。 */
     const val STIFFNESS = 230f
 
-    /** 覆盖进度的弹簧规格（0 = 完全在侧边外，1 = 已落定）。 */
+    /** 覆盖进度的弹簧规格（0 = 完全在侧边外，1 = 已落定）。—— 保活的 Tab 档用它。 */
     fun spec(): SpringSpec<Float> = spring(dampingRatio = DAMPING_RATIO, stiffness = STIFFNESS)
+
+    /**
+     * 位移动画用的弹簧规格（像素 / [IntOffset]）—— 层级页（`PageSwitcher` 的覆盖档）用它。
+     *
+     * 与 [spec] 同一组 ζ / 刚度，只是目标类型从「进度 0..1」换成「像素位移」：
+     * **调参只改上面两个常数**，两个切换器一起变，不存在第二次调参时漏改一处的事。
+     */
+    fun slideSpec(): SpringSpec<IntOffset> = spring(dampingRatio = DAMPING_RATIO, stiffness = STIFFNESS)
+
+    /**
+     * 覆盖时**旧页要保持不动多久**（ms）：≈ 弹簧落定（390ms）+ 一帧余量。
+     *
+     * 前进档用它做「延迟淡化」：旧页在这段时间里保持不透明、静止在下面，新页盖满之后它才消失
+     * （那一下看不见，因为已经被完全挡住）。收早了会在过冲那 2% 的缝里露出底色；
+     * 多留十几毫秒完全看不出来 —— 所以取整到 400 而不是卡着 390。
+     */
+    const val HOLD_MS = 400
 }
 
 /**
@@ -88,10 +107,11 @@ internal fun coverDirection(fromOrder: Int, toOrder: Int): Int = when {
  * |--------|------|------|--------|
  * | [PageSwitcher] | 有层级（父 → 子） | 新页滑入 1/10 屏 + 淡入，旧页原地淡出 | 有前后关系，方向感是必须的 |
  * | [TabSwitcher] | 同级（多组 Tab） | fade-through（旧页淡净 → 新页淡进） | 同级没有前后关系，横向滑动会暗示错的层级 |
- * | 本组件 | 同级（**只有两枚顶层 Tab**） | 新页**从侧面整页盖上来**（弹簧，过冲约 2%），旧页**一动不动**在下面 | 两枚 Tab 是左右并列的「两个世界」，覆盖比变淡更像「换了个世界」；旧页不动 = 屏幕上只有一个运动体 |
+ * | 本组件 | 同级（**底部导航的 Tab 组**：主界面 2 枚、个人页 3 枚） | 新页**从侧面整页盖上来**（弹簧，过冲约 2%），旧页**一动不动**在下面 | 底部导航的每一枚都是「左右并列的一个世界」，覆盖比变淡更像「换了个世界」；旧页不动 = 屏幕上只有一个运动体 |
  *
- * 它**不是** [TabSwitcher] 的替代品：`order` 给出的是一维顺序（左 → 右），
- * 适合「两三个并列的顶层 Tab」；仓库页 / 个人页里那种「一排 Tab 但更希望零位移」的场景仍用 [TabSwitcher]。
+ * 它**不是** [TabSwitcher] 的替代品：`order` 给出的是一维顺序（左 → 右），只适合**底部导航**那种
+ * 「一枚 Tab 一个世界」的并列关系（主界面 2 枚、个人页 3 枚）；仓库页里那排 Tab
+ * （代码 / Issues / PR / Actions…）仍是 [TabSwitcher] —— 它们是**同一页内的筛选**，平移会暗示层级。
  *
  * ## 形态：只有一页在动（这条是从抖动里换来的，别加第二页）
  *
@@ -111,12 +131,22 @@ internal fun coverDirection(fromOrder: Int, toOrder: Int): Int = when {
  * 它的初始值就是「还在侧边外」，所以换页那一帧画出来的位置天然正确，与协程什么时候被调度无关。
  * 冷启动例外（`firstRun`）：首帧不该播一次进场，那时进度直接给 1。
  *
- * ## 被盖住的那一页什么时候停止绘制
+ * ## 被盖住的那一页什么时候停止绘制（以及**只有它**继续画）
  *
  * 覆盖期间它必须**继续画**（否则像被撕开一条缝，左侧会露出底色），落定后它完全被挡住，
- * 就要停止绘制（保活页的固有成本已经够高了）。判据是**覆盖进度本身**：
- * `enter.isRunning || enter.value < 1f` —— 弹簧值精确收敛到 1，所以落定后判据自然为假，
- * 不需要「动画结束回调 → 再切一个 boolean」那条更脆的链路。这两个值都在**绘制期**读，不触发重组。
+ * 就要停止绘制（保活页的固有成本已经够高了）。
+ *
+ * 判据**精确到「这一页」而不是「所有没隐藏的层」** —— 后者在 3 枚 Tab（个人页）上会出事：
+ * 不参与本次过渡的第三枚也会被画出来，而且层次由 `visited` 顺序决定，它可能盖住真正被盖住的那页
+ * （表现为「切到动态时，底下闪了一下仓库」）。所以这里维护一个 [underlay]：
+ *
+ * | 来源 | 何时有效 | 为什么需要 |
+ * |------|----------|------------|
+ * | `switchFrom`（组合期：`previous != state`） | **换页那一帧** | 此刻动画协程还没跑，`running` 还是上一轮的 `null` |
+ * | `running`（effect 维护：动画开始→结束） | 覆盖全程 | `previous` 在同一帧末尾就会被推进成新目的地 |
+ *
+ * 两者合起来：换页那一帧认 `switchFrom`，之后认 `running`，动画结束 `running` 归 `null`（停止绘制）。
+ * 这一页是**绘制期判据**（`drawWithContent`），落定后不再付绘制代价。
  *
  * ## 覆盖进度为什么走 `graphicsLayer`
  *
@@ -128,10 +158,8 @@ internal fun coverDirection(fromOrder: Int, toOrder: Int): Int = when {
  * 1. **快速折返**（覆盖还没落定就切回）：新的一次覆盖会从侧边重新开始，被放弃的那一页
  *    当帧归位到 0。观感是「页面弹回去了」，会有一次位置跳变 —— 要消掉它就得让两页同时运动
  *    （旧页滑回去 + 新页滑进来），那正是上面刚否掉的东西。多数用户不会在 300ms 内连点两次；
- * 2. **只用于两页之间**：绘制判据只看进度，**分不清「哪一页在下面」**。两页时未隐藏的
- *    只会有一层，所以恰好正确；三页以上时，另一枚不参与本次过渡的保活层也会被画出来，
- *    而且它可能盖在真正的那一层上面（层次由 `visited` 次序决定）。当前只有首页 / 消息两枚
- *    顶层 Tab，为 N=3 加一层「谁在下面」的共享状态不值得 —— 真要扩，先改判据再改调用点；
+ * 2. **多枚 Tab 时的「谁在下面」**：由 `running` / `switchFrom` 精确到那一页（见「停止绘制」一节），
+ *    不靠「所有未隐藏的层都画」。这条在 3 枚 Tab 上必须成立，否则会看到「第三页闪一下」；
  * 3. **过冲那 2%**：动画末段新页会略微盖过头，右侧露出 8dp 左右的缝。两页的背景都是
  *    `Primer.BackgroundPrimary`、容器底色也是它，缝里是同色，所以看不见内容闪动 ——
  *    但如果将来某一页不再铺满底色，这条缝就会露馅。
@@ -173,18 +201,39 @@ fun <S : Any> SpringCoverSwitcher(
      * 所以这里晚一帧写进去也不会有任何可见像素问题 —— 换页那一帧目标页还在侧边外，看不见。
      */
     var dir by remember { mutableIntStateOf(1) }
+
+    /** 上一格目的地（由下面的 effect 推进，只在 effect 里读：算方向、认被覆盖页）。 */
     var previous by remember { mutableStateOf(state) }
 
+    /** 本次覆盖里**被盖住的那一页**（effect 维护：动画开始置上、结束清空）。 */
+    var running by remember { mutableStateOf<S?>(null) }
+
+    /**
+     * 被盖住的那一页：换页那一帧 `previous` 还没被 effect 推进，所以它天然就是「刚才那页」；
+     * 之后 effect 把 `previous` 推成新目的地，改由 [running] 记着（见类注释「停止绘制」一节）。
+     */
+    val switchFrom: S? = if (previous != state) previous else null
+    val underlay: S? = running ?: switchFrom
+
     LaunchedEffect(state) {
-        val from = previous
-        previous = state
         if (firstRun) {
             firstRun = false
             return@LaunchedEffect
         }
+        val from = previous
+        previous = state
+        // 一轮之内切回原页（A→B→A 打断在 effect 之前）：没有新的一次覆盖，进度直接归位，
+        // 否则 `remember(state)` 新建的 Animatable 会停在 0，当前页被推到屏幕外 —— 整屏空白。
+        if (from == state) {
+            enter.snapTo(1f)
+            running = null
+            return@LaunchedEffect
+        }
         dir = coverDirection(order(from), order(state))
+        running = from
         // 弹簧从「侧边外」走到「落定」；打断时（快速折返）新的 Animatable 已由 remember(state) 建好
         enter.animateTo(1f, CoverMotion.spec())
+        running = null
     }
 
     // 位移会把整页推到容器外：裁掉，免得它画到内容区之外（例如悬浮导航栏那条带子上）
@@ -198,6 +247,8 @@ fun <S : Any> SpringCoverSwitcher(
                         active = active,
                         enter = enter,
                         dir = dir,
+                        // 只有当前页与被它盖住的那一页参与绘制；其余保活层原地不动、也不画
+                        visible = underlay == target,
                     ) {
                         CompositionLocalProvider(LocalPageActive provides active) {
                             content(target)
@@ -216,13 +267,15 @@ fun <S : Any> SpringCoverSwitcher(
  * 1. [zIndex] 让**当前页**压在旧页上面 —— `visited` 的次序是访问次序，
  *    从「消息」切回「首页」时首页在列表前面（先画），没有 zIndex 就会被旧页盖住；
  * 2. [graphicsLayer] 里读进度：只失效**绘制**，不触发每帧重组（`PageTransitions.kt` 的约定）；
- * 3. [drawWithContent] 的判据见 [SpringCoverSwitcher] 的「停止绘制」一节。
+ * 3. [drawWithContent] 的判据见 [SpringCoverSwitcher] 的「停止绘制」一节：
+ *    **只有当前页与 [visible] 那一页**参与绘制。
  */
 @Composable
 private fun CoverLayer(
     active: Boolean,
     enter: Animatable<Float, AnimationVector1D>,
     dir: Int,
+    visible: Boolean,
     content: @Composable () -> Unit,
 ) {
     Box(
@@ -234,7 +287,7 @@ private fun CoverLayer(
                 if (active) translationX = (1f - enter.value) * dir * size.width
             }
             .drawWithContent {
-                if (active || enter.isRunning || enter.value < 1f) drawContent()
+                if (active || visible) drawContent()
             },
     ) {
         content()

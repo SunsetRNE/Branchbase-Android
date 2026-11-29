@@ -119,12 +119,20 @@ class SpringCoverTest {
     }
 
     @Test
-    fun `覆盖期间旧页继续画_落定后停画`() {
+    fun `覆盖期间只画被盖住的那一页_不是所有未隐藏的层`() {
+        // 判据必须**精确到那一页**：个人页有 3 枚 Tab，若按「所有没隐藏的层都画」，
+        // 第三枚也会被画出来，而且层次由 `visited` 顺序决定 —— 表现为「切到动态时底下闪了一下仓库」。
+        // `running`（effect 维护，覆盖全程）+ `switchFrom`（`previous != state`，换页那一帧）缺一不可。
         val text = code(coverPath)
+        assertTrue("被盖住的那一页 = running ?: switchFrom", text.contains("val underlay: S? = running ?: switchFrom"))
+        assertTrue("层次/可见性要下发到那一层", text.contains("visible = underlay == target"))
         assertTrue(
-            "被盖住的那一页必须在覆盖期间继续绘制（`enter.isRunning || enter.value < 1f`）：" +
-                "提前停画会让新页左侧那条缝露出底色",
-            text.contains("enter.isRunning || enter.value < 1f"),
+            "绘制门控必须是 `active || visible`（提前停画会让新页左侧那条缝露出底色）",
+            text.contains("if (active || visible)"),
+        )
+        assertTrue(
+            "一轮内切回原页（A→B→A）必须把进度直接归位，否则当前页停在屏幕外 → 整屏空白",
+            text.contains("enter.snapTo(1f)"),
         )
     }
 
@@ -162,6 +170,19 @@ class SpringCoverTest {
         assertTrue(
             "主界面不该再出现 TabSwitcher( —— 那套是「保活 + 淡化」，切 Tab 会退回到 fade-through",
             !main.contains("TabSwitcher("),
+        )
+    }
+
+    @Test
+    fun `个人主页三枚 Tab 也走弹簧覆盖_且每层自己铺底`() {
+        // 个人页底部三枚 Tab（概览 / 仓库 / 动态）是同一个语义：左右并列的世界。
+        // 它原来是 fade-through，中段空白读作「卡了一下」（用户 2026-11-29 报「比较生硬」）。
+        val profile = code("src/main/java/com/branchbase/ui/profile/ProfileScreen.kt")
+        assertTrue("个人页三枚 Tab 必须走 SpringCoverSwitcher", profile.contains("SpringCoverSwitcher("))
+        assertTrue("方向由 ProfileTab 的声明次序给出", profile.contains("order = { it.ordinal }"))
+        assertTrue(
+            "覆盖层必须自己铺不透明底（这三页原本都没背景，否则下面那页会从卡片空隙里透出来）",
+            profile.contains("Box(Modifier.fillMaxSize().background(Primer.BackgroundPrimary))"),
         )
     }
 }

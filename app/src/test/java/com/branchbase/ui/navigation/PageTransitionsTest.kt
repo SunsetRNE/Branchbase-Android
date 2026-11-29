@@ -132,6 +132,52 @@ class PageTransitionsTest {
         // 默认 false 是台账的闸门：不加 `heavyFirstFrame` 的路由不该被降级（否则全站都没方向感了）
         assertFalse("默认不能是重页", PlainPageLevel(1).heavyFirstFrame)
     }
+
+    // ── 覆盖的「谁在上面」 ──
+
+    @Test
+    fun `覆盖：前进时新页在上_返回时旧页在上`() {
+        // 覆盖是**两层同时在场**，绘制层次不能靠组合顺序（`AnimatedContent` 的内部次序是实现细节，
+        // 升级 Compose 就可能反过来）。前进：新页压住旧页；返回：走掉的旧页压在上面 ——
+        // 否则「滑走、露出下面那页」会变成「被下面那页盖住」，观感是「返回时画面被一张旧图盖掉」。
+        val incomingZ = coverLayerZ(isCurrent = true, kindFromLayer = TransitionKind.Light)
+        assertTrue(
+            "前进：新页必须在旧页之上",
+            incomingZ > coverLayerZ(isCurrent = false, kindFromLayer = TransitionKind.Forward),
+        )
+        assertTrue(
+            "返回：走掉的旧页必须压在新页之上",
+            coverLayerZ(isCurrent = false, kindFromLayer = TransitionKind.Back) > incomingZ,
+        )
+        assertEquals(
+            "淡化档两段不重叠，层次恒 0",
+            0f,
+            coverLayerZ(isCurrent = false, kindFromLayer = TransitionKind.Light),
+            0f,
+        )
+    }
+
+    @Test
+    fun `层级页必须走弹簧覆盖_两页各动一半的老写法不许回来`() {
+        // 回归钉子：`pageTransform` 是「新页滑入 1/10 + 旧页反向淡出」的老实现 —— 新页靠位移、
+        // 旧页靠淡化，两个运动体。层级页现在统一走覆盖（前进盖、返回滑走），它必须消失；
+        // 同时层次必须经 `coverLayerZ` 显式给，不能指望组合顺序。
+        val text = File("src/main/java/com/branchbase/ui/navigation/PageTransitions.kt")
+            .readText()
+            .lines()
+            .filterNot { line ->
+                val t = line.trimStart()
+                t.startsWith("import") || t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")
+            }
+            .joinToString("\n")
+        assertTrue(text.contains("TransitionKind.Forward -> coverForward()"))
+        assertTrue(text.contains("TransitionKind.Back -> coverBack()"))
+        assertTrue("层次必须由 coverLayerZ 显式给（zIndex）", text.contains("coverLayerZ(") && text.contains(".zIndex("))
+        assertFalse(
+            "老的 pageTransform（新页滑入 + 旧页反向淡出，两页各动一半）必须删掉",
+            text.contains("pageTransform("),
+        )
+    }
 }
 
 /**

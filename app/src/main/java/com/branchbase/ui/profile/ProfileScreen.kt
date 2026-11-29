@@ -115,7 +115,7 @@ import com.branchbase.ui.navigation.GlassBarItem
 import com.branchbase.ui.navigation.NavigationShell
 import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.navigation.PageSwitcher
-import com.branchbase.ui.navigation.TabSwitcher
+import com.branchbase.ui.navigation.SpringCoverSwitcher
 import com.branchbase.ui.navigation.rememberPageResumeTick
 import kotlinx.coroutines.launch
 import com.branchbase.core.AccountStore
@@ -411,24 +411,34 @@ fun ProfileScreen(
                         }
 
                         // 内容（随底部气泡导航栏切换，weight 占据剩余空间）。
-                        // 切 Tab 的淡入淡出只作用在这里：顶部导航与底部导航栏都不参与
+                        // 切 Tab 的动效只作用在这里：顶部导航与底部导航栏都不参与（壳子不动）
                         Box(Modifier.fillMaxWidth().weight(1f)) {
-                            TabSwitcher(
+                            // 三枚 Tab 之间也走**弹簧覆盖**（与主界面首页 ⇄ 消息同一套 `CoverMotion`）：
+                            // 底部导航的每一枚都是「左右并列的一个世界」，不是同一页里的筛选。
+                            // 原来是 fade-through，中段那 110ms 空白读作「卡了一下」——
+                            // 用户的原话是「三个页面切换动画比较生硬」。
+                            //
+                            // ⚠️ 覆盖要求**每一层都不透明**：下面那页会从上层卡片之间的空隙里透出来。
+                            // 这三页自己都没铺底色（底一直是外层 Column 画的），所以这一层自己补。
+                            SpringCoverSwitcher(
                                 state = tab,
+                                order = { it.ordinal },
                                 modifier = Modifier.fillMaxSize(),
                                 label = "profile-tab",
                             ) { t ->
-                                when (t) {
-                                    ProfileTab.Overview -> ProfileOverview(
-                                        login, name, avatarUrl, bio, followers, following, publicRepos, repos, reposLoading, onOpenRepo,
-                                        onEdit = { subPage = SubPage.EditProfile },
-                                        onOpenFollowers = { subPage = SubPage.Followers },
-                                        onOpenFollowing = { subPage = SubPage.Following },
-                                        // 仓库卡只切 Tab，不新开页：同一份仓库列表已经在下一页里了
-                                        onOpenRepositories = { tab = ProfileTab.Repositories },
-                                    )
-                                    ProfileTab.Repositories -> ProfileRepositories(repos, reposLoading, onOpenRepo)
-                                    ProfileTab.Activity -> ProfileActivity(host, token, login, onOpenRepo)
+                                Box(Modifier.fillMaxSize().background(Primer.BackgroundPrimary)) {
+                                    when (t) {
+                                        ProfileTab.Overview -> ProfileOverview(
+                                            login, name, avatarUrl, bio, followers, following, publicRepos, repos, reposLoading, onOpenRepo,
+                                            onEdit = { subPage = SubPage.EditProfile },
+                                            onOpenFollowers = { subPage = SubPage.Followers },
+                                            onOpenFollowing = { subPage = SubPage.Following },
+                                            // 仓库卡只切 Tab，不新开页：同一份仓库列表已经在下一页里了
+                                            onOpenRepositories = { tab = ProfileTab.Repositories },
+                                        )
+                                        ProfileTab.Repositories -> ProfileRepositories(repos, reposLoading, onOpenRepo)
+                                        ProfileTab.Activity -> ProfileActivity(host, token, login, onOpenRepo)
+                                    }
                                 }
                             }
                         }
@@ -451,7 +461,7 @@ private sealed interface ProfileRoute : PageLevel {
     /**
      * 个人主页（三 Tab）。
      *
-     * **刻意不带「当前 Tab」**：Tab 是内容区自己的维度（内容区那层 [TabSwitcher] 渲染），
+     * **刻意不带「当前 Tab」**：Tab 是内容区自己的维度（内容区那层 [SpringCoverSwitcher] 渲染），
      * 不是换页。塞进路由的话切 Tab 就等于换路由，外层 [PageSwitcher] 会把整块内容连
      * 导航栏一起播位移 + 交叉淡入（内层还会再播一次）—— 那是「导航栏上下跳」的来源。
      */
@@ -481,9 +491,14 @@ private sealed interface ProfileRoute : PageLevel {
 internal fun subPageDepth(page: SubPage): Int = when (page) {
     SubPage.LocalRepo, SubPage.About, SubPage.Log, SubPage.NotificationSettings,
     SubPage.Translate, SubPage.Accounts, SubPage.CommitMode, SubPage.GitProxy,
-    SubPage.RepoCredentials, SubPage.Language, SubPage.Theme,
+    SubPage.RepoCredentials, SubPage.Language, SubPage.Theme, SubPage.DefaultBehavior,
     -> 2
 
+    // ⚠️ `else -> 1` 是**默认，不是许可证**：任何从「设置」里打开的页都必须显式列在上面，
+    // 否则它会静默地变成「和个人主页同级」—— 表现是两件事同时错：
+    // ① 进出动效退化成淡化（层级差为 0，被当成同级切换）；② 系统返回直接跳回个人主页（跳过设置）。
+    // 「默认行为管理」就这么漏了一版（2026-11-29 用户报「动画没统一 + 返回回资料页」）。
+    // `SettingsSpecTest` 里现在有一条**从路由反推**的钉子盯着它：新增二级页漏登记会直接红。
     else -> 1
 }
 
@@ -761,7 +776,7 @@ private val RepoMiniCardShape: Shape = FloatCardShape
  * [filter] 是 `String?` 而不是哨兵字符串「全部」：展示文案抽成资源并翻译后，
  * `filter == "全部"` 在英文界面下永不成立，筛选会**静默失效**（不崩溃，只是点了没反应）。
  * [query] / [filter] 都用 `rememberSaveable`：Tab 保活之外，进程被杀后重建也能回到原样
- * （[com.branchbase.ui.navigation.TabSwitcher] 的 `rememberSaveableStateHolder`）。
+ * （[com.branchbase.ui.navigation.SpringCoverSwitcher] 的 `rememberSaveableStateHolder`）。
  */
 @Composable
 private fun ProfileRepositories(repos: List<RepoItem>, loading: Boolean, onOpenRepo: (String) -> Unit) {

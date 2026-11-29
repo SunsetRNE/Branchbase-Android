@@ -178,6 +178,50 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   覆盖期间继续画、落定后停画 / 必须恰好一处下发 `LocalPageActive` / 主界面不许退回 `TabSwitcher`）。
 >   规格：`docs/specs/ui-design.md` §3（弹簧出现的**第三处**，也是页面级唯一的例外）。
 
+> ⑫ **层级页跟进弹簧覆盖**（2026-11-29，versionCode 371）：⑪ 落地后把「覆盖」下放到层级页 ——
+>   `PageSwitcher` 内部从「新页滑入 1/10 屏 + 淡入、旧页反向淡出（两页各动一半）」换成
+>   **前进 = 新页整页从右侧盖上来 / 返回 = 旧页整页向右滑走**，与两枚顶层 Tab 共用同一套
+>   `CoverMotion`（ζ=0.78 / 刚度 230）。6 处调用点（主界面 6 条路由、仓库页十几个子页、
+>   个人页子页、登录与提交模式引导、任务页）**一行都没改** —— 这正是把动效收在切换器里的收益。
+>   三个实现要点：① 覆盖是两层同时在场，**谁在上面不能靠组合顺序**（`AnimatedContent` 的内部
+>   次序是实现细节，升级 Compose 就可能反过来），抽成纯函数 `coverLayerZ`：当前页 0.5、旧页在
+>   前进时 0、返回时 1，单测钉住「前进新页在上 / 返回旧页在上」；② 前进档旧页用**延迟 1ms 的
+>   淡化**（`CoverMotion.HOLD_MS` ≈ 落定 400ms）而不是 `ExitTransition.None` —— `None` 会当帧把
+>   旧页移出组合树，新页还没盖满，左边那条缝就露出底色；③ 返回档是 `EnterTransition.None` +
+>   `slideOutHorizontally(spring)`，新页当帧就在下面就位。起播门控（`ENTER_DELAY_MS`）在覆盖档
+>   不再需要：新页第一帧在**侧边外**，首帧重活本来就发生在看不见的地方；真重的页仍有
+>   `heavyFirstFrame` 降级兜底。`pageTransform` 随之删除（`pageEnterTransition` /
+>   `pageExitTransition` 留给浮层面板 `PanelSwitcher`）。`PageTransitionsTest` +2 例
+>   （层次纯函数、层级页必须走覆盖且「两页各动一半」的老写法不许回来）。
+
+> ⑬ **「默认行为管理」修层级漏登记**（2026-11-29，versionCode 372，用户报）：设置 → 默认行为管理，
+>   进出**没有位移动画**，而且**系统返回直接跳回个人主页**（跳过设置）。根因是 `subPageDepth` 的
+>   `else -> 1`：这一页是后来新加的二级页，路由与返回目标都写对了
+>   （`SubPage.DefaultBehavior -> DefaultBehaviorScreen(onBack = { subPage = SubPage.Settings })`），
+>   但**没登记进 depth = 2 那一组** —— 于是 ① 层级差为 0，被当成同级切换（fade-through，没有位移）；
+>   ② `profileBackTarget` 判成一级页（只有 `depth >= 2` 才回设置页）→ 回个人主页。
+>   修法两件：补登记 `SubPage.DefaultBehavior`；把钉子从「手写清单」改成**从路由反推** ——
+>   `SettingsSpecTest` 新增「凡是回设置主页的子页，层级都必须登记成 2」（扫 `ProfileScreen.kt` 里
+>   `SubPage.X -> … onBack = { subPage = SubPage.Settings }` 的行，逐个要求在 `subPageDepth` 里出现），
+>   下次新增二级页漏登记会直接红，报错文案直接写清这两个后果。
+>   **边界（不是 bug）**：设置页自身标着 `heavyFirstFrame`（7 条慢帧 / 最慢 118.2ms，绘制主导），
+>   所以**回到设置页**那一档仍是 fade-through —— 那是重页降级，与本次漏登记无关。
+
+> ⑭ **个人主页三枚 Tab 跟进弹簧覆盖 + 组件支持多枚 Tab**（2026-11-29，versionCode 373，用户报）：
+>   个人主页底部三枚 Tab（概览 / 仓库 / 动态）原来是 `TabSwitcher` 的 fade-through，中段那 110ms
+>   空白读作「卡了一下」，用户的原话是「三个页面切换动画比较生硬」。现在换成与首页 ⇄ 消息同一个
+>   `SpringCoverSwitcher`（`order = { it.ordinal }`，方向 = 底部栏的左右次序）。三处配套：
+>   ① **每一层自己铺不透明底**（`Box(background(Primer.BackgroundPrimary))`）—— 这三页原本都没背景
+>   （底是外层 Column 画的），覆盖时下面那页会从上层卡片之间的空隙里透出来；
+>   ② 组件补上**「谁在下面」的精确判据**：原来只有「进度 < 1 就画」，两枚 Tab 时恰好正确，
+>   三枚时第三页也会被画出来、且层次由 `visited` 顺序决定（观感是「切到动态时底下闪了一下仓库」）。
+>   现在 `underlay = running ?: switchFrom`：`running` 由 effect 在动画开始 / 结束时维护，
+>   `switchFrom`（`previous != state`）负责换页那一帧（此时 effect 还没跑）；
+>   ③ 同一轮里切回原页（A→B→A 打断在 effect 之前）会把进度直接 `snapTo(1)` ——
+>   否则 `remember(state)` 新建的 Animatable 停在 0，当前页被推到屏幕外、整屏空白。
+>   `SpringCoverTest` 由 9 例变 10 例（旧门控那条改成「只画被盖住的那一页」+ 新增个人页接线钉子）。
+>   台账：**底部导航**的 Tab 组走覆盖；**页内 Tab 行**（仓库页）仍 fade-through —— 判据写进 `ui-design.md` §3。
+
 ### 1.4.100
 
 **消息页「专精查看」闭环：PR 评审状态轴（待我审批 / 待复审）、未解决讨论、标签 / 里程碑、等我审批优先。**
@@ -6488,7 +6532,20 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（370 → 129）
+## 三、`versionCode` 流水（373 → 129）
+
+> **371–373 是本轮真机迭代的三档**（同一轮工作，最后合并为**一个提交**）：每个号都对应一个装到
+> 真机上验过的包，所以编号照旧保留、不往回合并；下面三行的「一次提交，故 +1」按**迭代次数**记，
+> 与提交次数不必一一对应。
+
+- **373**：个人主页三枚 Tab 跟进弹簧覆盖；`SpringCoverSwitcher` 支持多枚 Tab（精确 underlay）
+  （2.0.0）—— 上面 ⑭（一次提交，故 +1）。
+
+- **372**：「默认行为管理」补二级页层级登记 + `SettingsSpecTest` 改成从路由反推
+  （2.0.0）—— 上面 ⑬（一次提交，故 +1）。
+
+- **371**：层级页（`PageSwitcher`）跟进弹簧覆盖，与顶层 Tab 共用 `CoverMotion`
+  （2.0.0）—— 上面 ⑫（一次提交，故 +1）。
 
 - **370**：首页 ⇄ 消息改「弹簧覆盖」过渡 + 抽出公共组件 `SpringCoverSwitcher`
   （2.0.0）—— 上面 ⑪（一次提交，故 +1）。
