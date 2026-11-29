@@ -379,6 +379,13 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   验证：`variants-test.sh` / `release-notes-test.sh` / 四个 workflow YAML 解析；本次正式版
 >   流水线作为矩阵接线的首次实跑。
 
+> ㉓ **矩阵 job 名可读性 + timing 报表兜底**（2026-11-30，versionCode 382，发布后发现的显示问题）：
+>   动态矩阵的自动 job 名会把**全部 matrix 值**拼进去（`compile (trial, test, standard, beta,
+>   com.branchbase.test, -test, :app:compileTrialKotlin …)`），Actions 图和 timing 表都读不清。
+>   给 compile / package 加显式 `name: compile · ${{ matrix.id }}` / `package · …`；
+>   `ci-timing-report.py` 再加一层兜底：job 名匹配 `compile|package (...)` 时只保留前缀 + 第一个值。
+>   不影响 381 的产物；下次发版生效。
+
 ### 1.4.100
 
 **消息页「专精查看」闭环：PR 评审状态轴（待我审批 / 待复审）、未解决讨论、标签 / 里程碑、等我审批优先。**
@@ -6689,7 +6696,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（381 → 129）
+## 三、`versionCode` 流水（382 → 129）
+
+- **382**：矩阵 job 显示名缩短 + timing 报表兜底（2.0.0）—— 上面 ㉓（发布后修显示，故 +1）。
+
 
 - **381**：发版工程与规则：双语发布页 / EN 门禁 / 作者与类型 / UTC+8 / 节点耗时 / 变体注册表
   （2.0.0）—— 上面 ㉒（一次提交，故 +1）。

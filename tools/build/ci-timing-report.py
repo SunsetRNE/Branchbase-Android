@@ -22,6 +22,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -77,6 +78,15 @@ def escape_cell(text):
     return str(text or "").replace("|", "/").replace("\n", " ").strip()
 
 
+def shorten_job_name(name):
+    """矩阵 job 的显示名会带一长串 matrix 值；只保留 job 前缀 + 第一个值（变体 id）。"""
+    text = str(name or "")
+    match = re.match(r"^(compile|package)\s+\(([^,]+),.*\)$", text)
+    if match:
+        return f"{match.group(1)} · {match.group(2).strip()}"
+    return text
+
+
 def fetch_jobs(repo, run_id, token):
     api = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
     jobs = []
@@ -118,7 +128,7 @@ def build_report(jobs):
         run = seconds_between(started, completed)
         rows.append(
             {
-                "name": job.get("name") or job.get("id") or "unknown",
+                "name": shorten_job_name(job.get("name") or job.get("id") or "unknown"),
                 "status": job.get("status") or "",
                 "conclusion": job.get("conclusion") or job.get("status") or "unknown",
                 "queue": queue,

@@ -122,6 +122,7 @@ jobs:
   #    每个 job 只做「编译 + 资源合并 + 合并 jniLibs」，不打包、不签名；
   #    产物进 Gradle 构建缓存，供 package 节点复用。
   compile:
+    name: compile · ${{ matrix.id }}
     runs-on: ubuntu-latest
     needs: [prepare, core]
     timeout-minutes: 30
@@ -196,6 +197,7 @@ jobs:
   # ③ package —— 合并打包节点矩阵：dex / 资源链接 / 签名 / 出 APK。
   #    release 的 keystore 只在这一段注入（编译节点不接触签名材料）。
   package:
+    name: package · ${{ matrix.id }}
     runs-on: ubuntu-latest
     needs: [prepare, core, compile]
     timeout-minutes: 30

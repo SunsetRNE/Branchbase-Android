@@ -116,6 +116,7 @@ jobs:
   #    由下一段 package 节点按同一批 task 输入复用 —— 这样「编译」与「打包」可以分别重跑、
   #    分别限时，哪一段慢/挂一眼看得出来（原来是一段 `assemble` 黑盒）。
   compile:
+    name: compile · ${{ matrix.id }}
     runs-on: ubuntu-latest
     needs: [version, core]
     timeout-minutes: 30
@@ -191,6 +192,7 @@ jobs:
   #    「dex + 合并 jniLibs/资源 + 链接 + 签名 + 出 APK」。签名也在这一段完成，
   #    所以 release 的 keystore 只需要在这一段注入。
   package:
+    name: package · ${{ matrix.id }}
     runs-on: ubuntu-latest
     needs: [version, core, compile]
     timeout-minutes: 30
