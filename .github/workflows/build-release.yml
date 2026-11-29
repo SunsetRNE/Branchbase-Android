@@ -5,7 +5,12 @@ name: Build Release (正式版)
 #   ② core    —— Rust 核心 .so（core/** 未改则命中缓存）
 #   ③ compile —— 编译节点矩阵（release + beta 签名的四个渠道），只编译不打包
 #   ④ package —— 合并打包矩阵：dex / 资源链接 / 签名 / 出 APK（release 签名材料只在这一段注入）
-#   ⑤ publish —— 收集产物 / 类型判定发布（正式 Release）/ 代码变更整合（源码包）
+#   ⑤ publish —— 收集产物 / 完整双语发布页 / 类型判定发布（正式 Release）/ 代码变更整合（源码包）
+# 时间基准固定 UTC+8（runner 默认是 UTC）：版本时间戳 / 发布页日期 / 提交日期截止线
+# 一律按 +08:00 计算，不跟随 runner 或提交者本地时区。规则见 docs/specs/BUILD-NOTES.md §八。
+env:
+  TZ: Asia/Shanghai
+
 on:
   workflow_dispatch:
 
@@ -24,6 +29,9 @@ jobs:
       gitHash: ${{ steps.ver.outputs.gitHash }}
       buildTime: ${{ steps.ver.outputs.buildTime }}
       standardVersion: ${{ steps.ver.outputs.standardVersion }}
+      compileMatrix: ${{ steps.matrix.outputs.compile }}
+      packageMatrix: ${{ steps.matrix.outputs.package }}
+      publishMatrix: ${{ steps.matrix.outputs.publish }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -42,7 +50,8 @@ jobs:
           V=$(grep '^versionName=' version.properties | cut -d= -f2 | tr -d '[:space:]')
           C=$(grep '^versionCode=' version.properties | cut -d= -f2 | tr -d '[:space:]')
           H=$(git rev-parse --short=7 HEAD)
-          T=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)
+          # UTC-8 是 POSIX 对 UTC+8 的写法（符号相反），不依赖 runner 是否装了 tzdata
+          T=$(TZ=UTC-8 date +%Y%m%d-%H%M)
           S="${V}-${T}-${H}"
           {
             echo "versionName=$V"
@@ -52,6 +61,21 @@ jobs:
             echo "standardVersion=$S"
           } >> "$GITHUB_OUTPUT"
           echo "[version] $S"
+
+      # 变体矩阵的唯一真源是 tools/build/variants.json；这里只生成，不在 YAML 里手写 include。
+      - name: 生成变体矩阵（注册表）
+        id: matrix
+        run: |
+          set -euo pipefail
+          python3 tools/build/variant-matrix.py --check
+          compile=$(python3 tools/build/variant-matrix.py --target compile --workflow stable)
+          package=$(python3 tools/build/variant-matrix.py --target package --workflow stable)
+          publish=$(python3 tools/build/variant-matrix.py --target publish --release stable)
+          {
+            echo "compile=$compile"
+            echo "package=$package"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
 
       - name: 环境准备 / 检索资产 / 判定命中
         uses: ./.github/actions/setup-branchbase-env
@@ -106,18 +130,7 @@ jobs:
       actions: write
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - channel: release
-            tasks: ":app:compileReleaseKotlin :app:mergeReleaseResources :app:mergeReleaseJniLibFolders"
-          - channel: debug
-            tasks: ":app:compileDebugKotlin :app:mergeDebugResources :app:mergeDebugJniLibFolders"
-          - channel: dev
-            tasks: ":app:compileDevKotlin :app:mergeDevResources :app:mergeDevJniLibFolders"
-          - channel: trial
-            tasks: ":app:compileTrialKotlin :app:mergeTrialResources :app:mergeTrialJniLibFolders"
-          - channel: perfBeta
-            tasks: ":app:compilePerfBetaKotlin :app:mergePerfBetaResources :app:mergePerfBetaJniLibFolders"
+      matrix: ${{ fromJSON(needs.prepare.outputs.compileMatrix) }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -167,15 +180,15 @@ jobs:
           for p in .gradle app/build build downloader/build imageviewer/build editor/build translate/build joblogs/build; do
             [ -e "$p" ] && existing+=("$p")
           done
-          tar -czf /tmp/node/compiled-${{ matrix.channel }}.tgz "${existing[@]}"
-          du -h /tmp/node/compiled-${{ matrix.channel }}.tgz
+          tar -czf /tmp/node/compiled-${{ matrix.id }}.tgz "${existing[@]}"
+          du -h /tmp/node/compiled-${{ matrix.id }}.tgz
 
       - name: Upload compiled outputs（compile → package 的交接）
         uses: actions/upload-artifact@v7
         with:
           # ⚠️ 不写 `name:`：`archive: false` 时 artifact 名直接取文件名，
           # 写了也会被忽略 —— 四条腿都叫 compiled.tgz 就会互相覆盖、按渠道名取不到。
-          path: /tmp/node/compiled-${{ matrix.channel }}.tgz
+          path: /tmp/node/compiled-${{ matrix.id }}.tgz
           retention-days: 2
           archive: false
           if-no-files-found: error
@@ -191,23 +204,7 @@ jobs:
       actions: write
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - channel: release
-            task: assembleRelease
-            outDir: release
-          - channel: debug
-            task: assembleDebug
-            outDir: debug
-          - channel: dev
-            task: assembleDev
-            outDir: dev
-          - channel: trial
-            task: assembleTrial
-            outDir: trial
-          - channel: perfBeta
-            task: assemblePerfBeta
-            outDir: perfBeta
+      matrix: ${{ fromJSON(needs.prepare.outputs.packageMatrix) }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -219,13 +216,13 @@ jobs:
       - name: Download compiled outputs（compile 节点产物）
         uses: actions/download-artifact@v8
         with:
-          name: compiled-${{ matrix.channel }}.tgz
+          name: compiled-${{ matrix.id }}.tgz
           path: /tmp/node
 
       - name: Restore compiled outputs
         run: |
           set -euo pipefail
-          tar -xzf /tmp/node/compiled-${{ matrix.channel }}.tgz -C .
+          tar -xzf /tmp/node/compiled-${{ matrix.id }}.tgz -C .
           echo "已恢复 app/build：$(du -sh app/build 2>/dev/null | cut -f1)"
 
       - uses: ./.github/actions/setup-branchbase-env
@@ -247,10 +244,10 @@ jobs:
           BRANCHBASE_BUILD_TIME: ${{ needs.prepare.outputs.buildTime }}
           BRANCHBASE_STANDARD_VERSION: ${{ needs.prepare.outputs.standardVersion }}
           # release 腿才用得到签名材料；其它腿由入库的固定 beta 钥匙签（不需要 secret）。
-          KEYSTORE_BASE64: ${{ matrix.channel == 'release' && secrets.KEYSTORE_BASE64 || '' }}
-          KEYSTORE_PASSWORD: ${{ matrix.channel == 'release' && secrets.KEYSTORE_PASSWORD || '' }}
-          KEY_ALIAS: ${{ matrix.channel == 'release' && secrets.KEY_ALIAS || '' }}
-          KEY_PASSWORD: ${{ matrix.channel == 'release' && secrets.KEY_PASSWORD || '' }}
+          KEYSTORE_BASE64: ${{ matrix.signing == 'release' && secrets.KEYSTORE_BASE64 || '' }}
+          KEYSTORE_PASSWORD: ${{ matrix.signing == 'release' && secrets.KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ matrix.signing == 'release' && secrets.KEY_ALIAS || '' }}
+          KEY_PASSWORD: ${{ matrix.signing == 'release' && secrets.KEY_PASSWORD || '' }}
         run: |
           set -o pipefail
           if ! bash tools/build/assemble.sh ${{ matrix.task }} 2>&1 | tee /tmp/package.log; then
@@ -274,7 +271,7 @@ jobs:
 
       # 签名指纹必须从**实际产物**现算：写死的常量在换钥 / 配错钥时会继续「证明」旧指纹。
       - name: Generate release signature file（现算指纹，仅 release）
-        if: matrix.channel == 'release'
+        if: matrix.signatureProbe == 'release'
         run: |
           set -uo pipefail
           APKSIGNER=$(command -v apksigner || true)
@@ -301,14 +298,14 @@ jobs:
           cat dist/signature.txt
 
       - name: Generate beta signature file（现算指纹，仅 debug）
-        if: matrix.channel == 'debug'
+        if: matrix.signatureProbe == 'beta'
         run: |
           set -uo pipefail
           APKSIGNER=$(command -v apksigner || true)
           if [ -z "$APKSIGNER" ]; then
             APKSIGNER=$(ls "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"/build-tools/*/apksigner 2>/dev/null | tail -1 || true)
           fi
-          APK=$(ls dist/*-debug.apk | head -1)
+          APK=$(ls dist/*.apk | head -1)
           RAW=$("$APKSIGNER" verify --print-certs "$APK" 2>&1 || true)
           printf '%s\n' "$RAW" | head -8
           FPRINT=$(printf '%s\n' "$RAW" | grep -oE '[0-9a-fA-F]{64}' | head -1 \
@@ -333,7 +330,7 @@ jobs:
           archive: false
 
       - name: Upload artifact（signature.txt，不打包，仅 release）
-        if: matrix.channel == 'release'
+        if: matrix.signatureProbe == 'release'
         uses: actions/upload-artifact@v7
         with:
           path: dist/signature.txt
@@ -342,7 +339,7 @@ jobs:
           archive: false
 
       - name: Upload artifact（signature-beta.txt，不打包，仅 debug）
-        if: matrix.channel == 'debug'
+        if: matrix.signatureProbe == 'beta'
         uses: actions/upload-artifact@v7
         with:
           path: dist/signature-beta.txt
@@ -379,8 +376,15 @@ jobs:
 
       # 改动记录：锚定上一个**正式版**标签（排除 beta），逐条列出提交 + 完整对比链接。
       # 原实现是 `git log -10`：没有链接、固定 10 条、且不知道上次发的是哪个版本。
-      - name: 生成改动记录（锚定上一个正式版标签）
+      #
+      # 2026-11-30 起发布页是**完整双语**（英文区 + 中文区各自含两类引用）：
+      # 英文区的逐条提交描述取自提交正文的 `EN:` 行，不做机器翻译；作者 @ 与贡献者：
+      # release-authors.tsv > noreply 邮箱 > GitHub API（--resolve-authors）。规则生效日之后的
+      # 提交缺这一行会在这里失败（exit 3），见 docs/specs/BUILD-NOTES.md §八。
+      - name: 生成改动记录（完整双语，锚定上一个正式版标签）
         id: notes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           # 正文只含两个引用区；版本信息由最后一步追加到整页末尾
           bash tools/build/release-notes.sh \
@@ -389,6 +393,9 @@ jobs:
             --previous-pattern 'v*' \
             --exclude-substring '-beta' \
             --exclude-author 'github-actions[bot]' \
+            --require-en-since 2026-11-30 \
+            --en-map tools/build/release-en-summaries.tsv \
+            --resolve-authors \
             --previous-out previous-tag.txt >> release-body.md
           echo "previous=$(cat previous-tag.txt)" >> "$GITHUB_OUTPUT"
           cat release-body.md
@@ -408,11 +415,12 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ needs.prepare.outputs.versionName }}
-          name: 正式版 v${{ needs.prepare.outputs.versionName }}
+          name: 正式版 / Stable · v${{ needs.prepare.outputs.versionName }}
           body_path: release-body.md
-          # 官方自动生成说明（合并的 PR + 贡献者 + 完整变更链接），分类见 .github/release.yml
-          generate_release_notes: true
-          previous_tag: ${{ steps.notes.outputs.previous }}
+          # 不再拼接 GitHub 官方自动说明：它只有英文，会破坏「完整双语」。
+          # PR 分组的价值由脚本的提交清单覆盖（本项目多数改动直接推 main，官方那段常为空）。
+          # 分类配置 .github/release.yml 保留但当前不启用。
+          generate_release_notes: false
           # ⚠️ 用**显式路径**而不是 `*.apk`：glob 一个都没匹配到时，action-gh-release
           # **默认仍算成功**（`fail_on_unmatched_files` 默认 false）—— release 建出来了、
           # 附件一个没有、CI 全绿。正式版是用户实际下载的唯一来源，这种静默失败代价最大。
@@ -442,15 +450,15 @@ jobs:
             printf '%s\n\n' "$BODY"
             echo "---"
             echo ""
-            echo "### 版本信息"
+            echo "### Version info / 版本信息"
             echo ""
-            echo "| 项 | 值 |"
+            echo "| Item / 项 | Value / 值 |"
             echo "| --- | --- |"
-            echo "| 版本 | \`$TAG\` |"
-            echo "| 版本码 | \`${{ needs.prepare.outputs.versionCode }}\` |"
-            echo "| 提交 | \`${{ needs.prepare.outputs.gitHash }}\` |"
-            echo "| 构建时间 | ${{ needs.prepare.outputs.buildTime }} |"
-            echo "| 签名 | Release 签名 |"
+            echo "| Version / 版本 | \`$TAG\` |"
+            echo "| Version code / 版本码 | \`${{ needs.prepare.outputs.versionCode }}\` |"
+            echo "| Commit / 提交 | \`${{ needs.prepare.outputs.gitHash }}\` |"
+            echo "| Build time / 构建时间 | ${{ needs.prepare.outputs.buildTime }} |"
+            echo "| Signing / 签名 | Release 签名 / Release key |"
           } > final-body.md
           gh release edit "$TAG" --repo "${{ github.repository }}" --notes-file final-body.md
           echo "✅ 版本信息已追加到发布页末尾"
@@ -471,3 +479,21 @@ jobs:
           else
             echo "✅ 附件齐全（$N 个）"
           fi
+
+  # 构建耗时汇总（节点级）：把本次 run 每个 job 的排队/运行时长写进 run 的 Summary。
+  # 它是**观测**不是门禁：API 抖动只跳过报表，不阻断发布；`always()` 保证失败/跳过的 run 也有表。
+  # 想看 Gradle task 级耗时，另开 `--profile`（见 docs/specs/BUILD-NOTES.md §九）。
+  timing:
+    runs-on: ubuntu-latest
+    needs: [prepare, core, compile, package, publish]
+    if: always()
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: 汇总构建耗时
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/build/ci-timing-report.py

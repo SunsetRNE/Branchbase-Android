@@ -2,6 +2,7 @@ name: CI
 
 # 每次 push / PR 的**快速编译与单测**（不发版、不签名、不打包 APK）：
 #   · i18n            —— 独立门禁：只解析 XML，几毫秒；失败时后面几条腿直接不启动
+#   · commit-msg      —— 独立门禁：2026-11-30 起的提交正文必须有 `EN:` 英文摘要（发布页要用）
 #   · android         —— debug 变体 Kotlin 编译 + JVM 单测（:app 与 :translate）
 #   · android-variants —— 矩阵：release / dev / trial / perfBeta 各自一个 job、只编译
 #   · rust            —— core/ 的 check / test / clippy（原 `build-core.yml` 并入这里）
@@ -9,6 +10,11 @@ name: CI
 # 发版仍然走两条完整矩阵：
 #   · build-beta.yml    —— 渠道矩阵（debug / dev / test / perfBeta），Pre-release
 #   · build-release.yml —— 正式版（release 签名），稳定 Release
+# 时间基准固定 UTC+8（runner 默认是 UTC）：版本时间戳 / 发布页日期 / 提交日期截止线
+# 一律按 +08:00 计算，不跟随 runner 或提交者本地时区。规则见 docs/specs/BUILD-NOTES.md §八。
+env:
+  TZ: Asia/Shanghai
+
 on:
   push:
     branches: [ main ]
@@ -30,6 +36,32 @@ jobs:
       - uses: actions/checkout@v5
       - name: i18n 校验
         run: python3 tools/i18n/check-i18n.py --min-coverage 100
+
+  # 提交说明门禁（2026-11-30 起）：发布页英文区的逐条描述取自提交正文的 `EN:` 行，
+  # 等到发版才发现缺一行就晚了（已推送的提交不能改写）。规则见 docs/specs/BUILD-NOTES.md §八。
+  # fetch-depth: 0 是必须的 —— `--since` 要看见当前 ref 上的全部提交，不能只拿 HEAD。
+  commit-msg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: 校验 EN 摘要
+        run: bash tools/build/check-commit-en.sh --since 2026-11-30
+
+      # 发布页生成器的行为钉子：双区结构 / EN 抽取 / 缺 EN 失败 / 补录表。
+      # 用临时 git 仓库跑，不依赖本仓库历史。
+      - name: 发布页双语脚本自检
+        run: bash tools/build/release-notes-test.sh
+
+      # 变体注册表是发版矩阵的单一真源；先钉住结构，避免加变体时漏字段 / 包名签名冲突。
+      - name: 变体注册表校验
+        run: python3 tools/build/variant-matrix.py --check
+
+      - name: 变体矩阵行为钉子
+        run: bash tools/build/variants-test.sh
 
   android:
     runs-on: ubuntu-latest

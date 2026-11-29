@@ -47,6 +47,26 @@
 | **Extras** | Built-in downloader (resumable), image viewer, code editor, immersive translation, job logs |
 | **Polish** | Liquid-glass navigation, element/page motion budget, dark theme |
 
+## Roadmap
+
+Directions, not release commitments. The detailed Chinese spec is in
+[`docs/specs/BUILD-NOTES.md`](docs/specs/BUILD-NOTES.md) §10.6 (Chinese is authoritative).
+
+- **Standard** — the current app; remains the default.
+- **Enterprise** — the same shell plus enterprise modules (managed config, audit, policy, SSO).
+  It is a separate package/module set, **not** a GitHub Enterprise subscription; it will be built
+  when a real customer/environment exists.
+- **Lite** — accessibility-first, with fewer features (no editor/downloader/Git/translation);
+  a separate `:appLite` shell sharing the browse/search/readme modules.
+- **Custom UI profiles** — build-time feature/UI parameters per customer (`-Pcustomer=...`),
+  not a flavor per customer.
+- **Themes** — theme modules or resource overlays; runtime switching stays, and separate theme APKs
+  exist only when branding requires them.
+
+The variant registry (`tools/build/variants.json`) keeps this from becoming a matrix explosion:
+only real combinations are listed, and adding an edition later does not rewrite the release
+workflow.
+
 ## Build
 
 ```bash

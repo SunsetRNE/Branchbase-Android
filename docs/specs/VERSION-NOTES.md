@@ -360,6 +360,25 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   **验证时还抓到并修掉一个 bug**：`LogManager.all()` 是「最新在前」，§5 最初只摘到 1 行「机型」；
 >   现在按条目时间判断方向，两个方向都有钉子。
 
+> ㉒ **发版工程与规则：双语发布页 + EN 门禁 + 作者/类型/贡献者 + UTC+8 + 节点耗时 + 变体注册表**（2026-11-30，versionCode 381）：
+>   ① **发布页完整双语**：`release-notes.sh` 输出英文区 + 中文区，各自含「代码变更引用」与
+>   「提交描述引用」；英文的逐条描述取自提交正文 `EN:` 行（**不机翻**），规则生效前的历史提交
+>   用 `release-en-summaries.tsv` 按 SHA 补录；作者 `@` 走 `release-authors.tsv` > noreply >
+>   GitHub API；另加 `Changes by type` 与 `Contributors`。官方那段只有英文的自动说明关闭，
+>   避免页尾出现单语英文。
+>   ② **EN 门禁与 UTC+8**：`check-commit-en.sh` 进 CI `commit-msg`，发布脚本
+>   `--require-en-since 2026-11-30`；时间基准固定 +08:00（workflow `TZ`、`assemble.sh`、
+>   脚本 `%cd` + `date=format-local`；容器无 tzdata 时退回 POSIX `UTC-8`）。
+>   ③ **节点耗时**：`ci-timing-report.py` + `timing` job 调 jobs API，把每个节点的排队 / 运行 /
+>   结论 / 占墙钟写进 run Summary；不阻断发布。
+>   ④ **变体注册表**：`variants.json` + `variant-matrix.py`，compile/package 矩阵由
+>   `fromJSON` 生成；`signatureProbe` / `outputSubdir` 为 future edition 铺路；
+>   `variants-test.sh` 钉 5 / 4、签名探针、输出目录。
+>   ⑤ **文档**：README 中英双语加 Roadmap（标准 / 企业 / 轻量 / custom / theme）；
+>   BUILD-NOTES §8–§10 记录规则、复用方向与变体规划。
+>   验证：`variants-test.sh` / `release-notes-test.sh` / 四个 workflow YAML 解析；本次正式版
+>   流水线作为矩阵接线的首次实跑。
+
 ### 1.4.100
 
 **消息页「专精查看」闭环：PR 评审状态轴（待我审批 / 待复审）、未解决讨论、标签 / 里程碑、等我审批优先。**
@@ -6670,7 +6689,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（380 → 129）
+## 三、`versionCode` 流水（381 → 129）
+
+- **381**：发版工程与规则：双语发布页 / EN 门禁 / 作者与类型 / UTC+8 / 节点耗时 / 变体注册表
+  （2.0.0）—— 上面 ㉒（一次提交，故 +1）。
+
 
 - **380**：帧口径跟随刷新率 + 设备显示配置进日志与导出包（2.0.0）
   —— 上面 ㉑（120Hz 真机误判驱动，故 +1）。

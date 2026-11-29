@@ -1,0 +1,16 @@
+# 历史提交的英文摘要补录表（只给规则生效日之前的提交用）
+#
+# 规则（2026-11-30 起，见 docs/specs/BUILD-NOTES.md §八）：
+#   新提交必须在自己正文里写一行 `EN: <English summary>`；
+#   发布页英文区的逐条提交描述就从这里取（不做机器翻译）。
+#
+# 已推送的提交不能改写历史。若某条旧提交需要出现在英文区，把它的**完整 SHA**
+# 和英文摘要按 `SHA<TAB>English summary` 补在下面；release-notes.sh 会自动读取。
+# 没有补录的旧提交在英文区标 `[zh]` 并引用中文标题，不伪造英文。
+#
+# 示例（不要照抄）：
+#   0123456789abcdef0123456789abcdef01234567	Fix the release tag anchor
+
+# 规则生效日（2026-11-30 00:35 +08）之后、规则本身尚未入库时的既存提交（377）。
+# 不能改写已推送历史，按补录表登记；CI 与发布页都会认这条。
+af6e696d23eb1293a947c67fe97c19749d60fc4c	Log-driven perf pass: event-stream TTL, start gating, and State-based visibility（377）

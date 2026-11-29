@@ -266,10 +266,19 @@ JNI 导出函数是**按名字 + 形参个数**硬匹配的：`RustBridge.native
 | `tools/build/build-core.sh` | 编译 Rust `.so`（本地 clang / CI cargo-ndk 自动切换） |
 | `tools/build/assemble.sh` | gradlew assemble，注入关键版本参数 |
 | `tools/build/warmup-aapt2.sh` | ARM64 AAPT2 替换后预热 |
+| `tools/build/release-notes.sh` | 发布页正文（完整双语 + 两类引用；`EN:` 抽取与门禁） |
+| `tools/build/check-commit-en.sh` | 提交说明门禁（`--since` 之后的提交必须有 `EN:`） |
+| `tools/build/release-notes-test.sh` | 上面两支脚本的行为钉子（临时仓库，不碰本仓库历史） |
+| `tools/build/release-en-summaries.tsv` | 旧提交的英文摘要补录表（SHA → English summary） |
+| `tools/build/release-authors.tsv` | 发布页作者署名表（邮箱 → `@login`；noreply 邮箱可省） |
+| `tools/build/ci-timing-report.py` | workflow run 的节点级耗时汇总（写 `GITHUB_STEP_SUMMARY`） |
+| `tools/build/variants.json` | 变体注册表（包名 / 签名 / 后缀 / 发布目标 / 模块清单） |
+| `tools/build/variant-matrix.py` | 从注册表生成 `compile` / `package` / `publish` 矩阵 |
+| `tools/build/variants-test.sh` | 注册表 / 矩阵生成器的行为钉子（5 / 4 / 签名探针 / 输出目录） |
 | `.github/actions/setup-branchbase-env/` | 远程 CI 环境准备 composite action |
 | `.github/workflows/build-beta.yml` | Beta 三步骤流水线（prepare→build→publish） |
 | `.github/workflows/build-release.yml` | 正式版三步骤流水线 |
-| `.github/workflows/ci.yml` | 每次 push/PR 的编译与单测（Android 全渠道编译 + JVM 单测 + Rust check/test/clippy；原 `build-core.yml` 已并入） |
+| `.github/workflows/ci.yml` | 每次 push/PR 的编译与单测（i18n / commit-msg 门禁 + Android 全渠道编译 + JVM 单测 + Rust check/test/clippy；原 `build-core.yml` 已并入） |
 
 ---
 
@@ -366,3 +375,403 @@ ping 通 ≠ HTTP 能下（ICMP 被禁或走 CDN 的镜像上两者没有稳定�
 
 **怎么验证这条流水线**：「测试性发版」—— push 到 `main` 触发 `build-beta.yml`，看五个 job 的
 依赖关系与 annotation 标题是否符合预期；正式版再手动 `workflow_dispatch` 跑一次 `build-release.yml`。
+
+---
+
+## 八、发布页（Release）生成契约：完整双语 + 两类引用（2026-11-30）
+
+发布页正文只由 [`tools/build/release-notes.sh`](../../tools/build/release-notes.sh) 生成；
+`build-beta.yml` 与 `build-release.yml` 调的是同一支脚本。正式版与 Beta 的差别只有
+tag 锚点、附件清单与签名那一行 —— **正文规则完全相同**。
+
+### 8.1 版式：两个区各自完整
+
+| 区 | 顺序 | 内容 |
+|---|---|---|
+| `## English` | ① 渠道表 ② `### Code change references` ③ `### Changes by type` ④ `### Commit description references` ⑤ `### Contributors` | 对比链接 / 变更范围 / 上一发布 / 变更文件（折叠）/ 类型计数 / 逐条提交（sha 链接 + 英文摘要 + 作者）/ 贡献者 |
+| `## 中文（权威）` | ① 渠道表 ② `### 代码变更引用` ③ `### 按类型分组` ④ `### 代码提交描述引用` ⑤ `### 贡献者` | 同上，逐条提交用中文标题 |
+| 页尾 | `### Version info / 版本信息` | 由工作流在发布后用 `gh release edit` 追加，双语表头 |
+
+「各自完整」不是把两段并成一段再各翻一半：**英文读者只看上半页**也能拿到对比链接、文件清单与
+逐条提交；中文读者同理。中文仍是权威正文，两区由同一份数据生成，不会出现「英文说 3 个提交、
+中文说 4 个」。
+
+### 8.2 英文从哪来：提交正文的 `EN:` 行
+
+2026-11-30 起，每个非机器人提交的正文必须有一行：
+
+```
+EN: Add spring cover transitions
+```
+
+- 脚本取**第一行** `EN:`（大小写不敏感），英文区的逐条提交描述直接引用它；
+  中文区仍用提交标题（`%s`），两边不是互译，而是同一件事的两种语言表述。
+- **不做机器翻译**。1.2.11 的结论仍然成立：逐条机翻既不可维护也失真；提交作者最清楚
+  一句话英文该怎么写，成本只有一行。
+- 规则生效日之前的提交无法改写：英文区如实标 `[zh]` 并引用中文标题，**不伪造英文**。
+- 确实要让某条旧提交进英文区：在
+  [`tools/build/release-en-summaries.tsv`](../../tools/build/release-en-summaries.tsv)
+  里按完整 SHA 补一行，脚本会自动读取。**不要为了补一行去 amend / rebase 已推送的历史**
+  （仓库的 D11 边界仍然有效）。
+
+### 8.2.1 作者：每条提交后面的 `@名字` + 贡献者
+
+脚本对区间内每条提交解析作者，输出两处：
+
+- 提交行尾：`` - [`af6e696`](…) perf(...) … — @SunsetRNE ``
+- 各区末尾：`### Contributors` / `### 贡献者`，按人聚合，带提交数
+
+解析优先级（越靠前越可信）：
+
+| 顺序 | 来源 | 说明 |
+|---|---|---|
+| 1 | [`tools/build/release-authors.tsv`](../../tools/build/release-authors.tsv) | 邮箱 → `@login` 的显式映射；普通邮箱在这里登记一次即可，邮箱不区分大小写 |
+| 2 | `*@users.noreply.github.com` | 邮箱自带用户名（`12345+login@...` → `@login`），**自动**，无需登记 |
+| 3 | GitHub API | 发布 workflow 传 `--resolve-authors` + `GITHUB_TOKEN`；只对前两步解析不出来的邮箱调用，按邮箱缓存 |
+| 4 | 提交作者名 | 兜底，不带 `@`（例如 API 也查不到的非 GitHub 邮箱） |
+
+新增作者：用 noreply 邮箱的什么都不用做；用普通邮箱的在映射表补一行。**署名以提交的
+`author` 为准**，不要用 committer 或伪造的 `--author`。
+
+### 8.3 门禁与失败方式
+
+| 位置 | 命令 | 缺 `EN:` 时 |
+|---|---|---|
+| CI（`ci.yml` 的 `commit-msg` job） | `tools/build/check-commit-en.sh --since 2026-11-30` | job 失败（红），在 push / PR 阶段就拦 |
+| 发布（两个 workflow） | `release-notes.sh … --require-en-since 2026-11-30` | `exit 3`，`publish` 不产出 Release |
+
+两条路都只拦「规则生效日之后」的提交；历史提交豁免，避免第一次启用就把整段旧区间判红。
+CI 的 `commit-msg` job 必须 `fetch-depth: 0` —— `--since` 要看见当前 ref 上的全部提交。
+两支脚本读**同一张补录表**（`tools/build/release-en-summaries.tsv`）：补录之后发布页与 CI
+一起放行，不会出现「发布页能过、CI 永久红」。
+
+> 若要把标准提高到「**区间内任何一条提交**没英文摘要就不许发版」，把两个 workflow 的
+> `--require-en-since 2026-11-30` 换成 `--require-en` 即可；代价是下一次发布前必须把
+> 历史区间（当前 beta 约 84 条、正式版约 113 条）全部补进补录表。默认不这么做：
+> 先让结构完整，再逐步补历史。
+
+### 8.4 为什么关掉 GitHub 官方自动说明
+
+`generate_release_notes: true` 生成的那段**只有英文**，`action-gh-release` 会把它追加在
+`body_path` 之后，于是发布页尾部出现一块单语英文，正好破坏「完整双语」。现在两个 workflow
+都显式设 `generate_release_notes: false`；PR 分组的价值由脚本的提交清单覆盖（本项目多数改动
+直接推 `main`，官方那段本来就常常为空）。[`.github/release.yml`](../../.github/release.yml)
+保留但**当前不启用**，恢复步骤写在文件头，避免变成「指向不存在机制」的死配置。
+
+### 8.5 本地验证
+
+```bash
+# ① 提交说明门禁：应输出 ✅（规则生效日之后没有提交时检查 0 个）
+bash tools/build/check-commit-en.sh --since 2026-11-30
+
+# ② 发布页生成器的行为钉子（临时仓库，双区 / EN / 缺 EN / 补录表）
+bash tools/build/release-notes-test.sh
+
+# ③ 正文：应能 grep 到两个区、各三个标题
+bash tools/build/release-notes.sh \
+  --repo SunsetRNE/Branchbase-Android \
+  --tag v9.9.9-test \
+  --previous-pattern 'v*' \
+  --exclude-substring '-beta' \
+  --require-en-since 2026-11-30 \
+  --out /tmp/notes.md
+grep -n '^## \|^### ' /tmp/notes.md
+```
+
+边界：`--max 100` 之后只列前 100 条并在脚注写剩余数量；变更文件只列 25 个最大的（折叠）；
+首次发布没有上一个标签时退回「最近 N 个提交」；fork 使用自己的 `--require-en-since` 起点。
+
+### 8.6 时间基准：UTC+8（2026-11-30）
+
+所有工作流与发布脚本里的「某日」一律按 **UTC+8**，不跟随 runner（默认 UTC）或提交者本地时区：
+
+| 位置 | 做法 |
+|---|---|
+| 四个 workflow（build / beta / ci / pages） | 顶层 `env: TZ: Asia/Shanghai` |
+| 版本时间戳 / 构建时间 | `tools/build/assemble.sh` 的 `TZ=Asia/Shanghai date`；Gradle 侧 `ZoneId.of("Asia/Shanghai")` |
+| 提交日期截止线（`--require-en-since` / `check-commit-en.sh --since`） | `git … --date=format-local:%Y-%m-%d` + `TZ=Asia/Shanghai`，**不用 `%cs`**（`%cs` 是提交者本地时区） |
+| 发布页里的版本信息 | 直接复用上面的 `buildTime`，不另算一次 |
+
+**为什么**：runner 是 UTC，作者可能在任何时区。同一个「+08:00 凌晨」的提交，在 UTC 或提交者本地时区
+可能还是前一天 —— 不统一基准，EN 门禁与发布门禁会对同一条提交给出不同结论。
+
+**复用**：脚本里默认 `TZ=Asia/Shanghai`，其他项目可用 `RELEASE_TZ` 覆盖。`Asia/Shanghai`
+需要 tzdata；精简容器（本项目本地 proot 就没有）里 `date +%z` 不会是 `+0800`，脚本会退回
+POSIX 的 `TZ=UTC-8`（符号相反：UTC-8 就是 UTC+08:00），**不会静默变成 UTC**。workflow 里的
+版本时间戳直接用 `TZ=UTC-8`，不依赖 runner 是否装了 tzdata。
+
+**钉子**：`tools/build/release-notes-test.sh` 第 ⑦ 段用一个
+`2026-11-29T20:00:00-05:00`（= +08:00 的 11-30 09:00）且缺 `EN:` 的提交，验证两支脚本都按
+UTC+8 把它算进 2026-11-30 的截止线。
+
+### 8.7 复用：哪些是机制，哪些是项目策略
+
+这套规则里有一半可以直接搬走，另一半是 Branchbase 自己的产品决定。分清楚再抽：
+
+| 类别 | 内容 | 复用方式 |
+|---|---|---|
+| **机制**（通用） | 双区完整结构；`EN:` 摘要来源与「不机翻」；`--en-map` 补录；作者解析（映射表 > noreply > API > 作者名）；类型分组；贡献者聚合；UTC+8 基准；`commit-msg` 门禁；临时仓库行为钉子 | 原样复用 |
+| **策略**（每个项目不同） | tag 命名与上一个 tag 的匹配规则；渠道表；文档 / 许可证链接；版本号体系与构建时间；发布页标题与签名行；`--max` / 文件清单上限 | 抽成配置或调用参数 |
+
+**当前已经抽出来的接口**：
+
+- `--root <repo-dir>`：脚本默认在自己所在仓库跑；composite action 里传
+  `--root "$GITHUB_WORKSPACE"` 就能对调用方仓库工作。
+- `RELEASE_TZ`：时间基准，默认 `Asia/Shanghai`。
+- tag 规则、`--en-map`、`--author-map`、`--max` 都已是参数。
+- 还没抽的：渠道表、文档 / 许可证链接、发布页标题、签名行、双语小节标题。
+
+**推荐的三种落地形态**：
+
+1. **少量项目（2–3 个）**：直接复制 `tools/build/release-notes*.sh` 与两个 TSV 模板，再加一份
+   `release-kit.conf`（shell 变量：渠道表 / 链接 / 标题 / 时区）；成本最低，但升级要手动同步。
+2. **多项目（推荐）**：独立 `release-kit` 仓库 + **composite GitHub Action**：
+   ```
+   release-kit/
+     action.yml                 # inputs: root / repo / tag / previous-pattern / config / token
+     scripts/release-notes.sh
+     scripts/check-commit-en.sh
+     scripts/release-notes-test.sh
+     templates/release-authors.tsv
+     templates/release-en-summaries.tsv
+     docs/RULES.md
+   ```
+   调用方只写一个 step：
+   ```yaml
+   - uses: SunsetRNE/release-kit@v1
+     with:
+       tag: v${{ needs.prepare.outputs.versionName }}
+       previous-pattern: 'v*'
+       config: .release-kit.yml
+       token: ${{ github.token }}
+   ```
+   脚本统一从 `$GITHUB_WORKSPACE` 读调用方仓库（`--root`），配置只放策略（渠道表 / 链接 / 标题）。
+3. **模板仓库**：`gh repo create --template` 生成一套 `tools/build/` 与 workflow 骨架；适合新项目
+   起步，不适合已有多项目的持续升级。
+
+**不要长期在各项目里各存一份脚本**：`EN:` 门禁、UTC+8、作者解析这些一旦分叉，发布页就会
+出现「这个仓库是双语、那个仓库是半截中文」的漂移。抽成 action 或至少抽成一个共享目录，比复制安全。
+
+---
+
+## 九、构建耗时观测与编译块粒度（2026-11-30）
+
+目标：**一眼看出哪个节点慢**，而不是点开每个节点读日志、手动对时间。
+
+### 9.1 节点级：`timing` job + `$GITHUB_STEP_SUMMARY`
+
+两个发布 workflow 末尾都有 `timing` job（`if: always()`）：
+
+- [`tools/build/ci-timing-report.py`](../../tools/build/ci-timing-report.py) 调
+  `GET /repos/{repo}/actions/runs/{run_id}/jobs`，按**运行时长**排序；
+- 写到 run 首页的 Summary（`$GITHUB_STEP_SUMMARY`），字段：
+  `节点 / 排队 / 运行 / 结论 / 占墙钟`（条形长度相对最慢节点）；
+- 排队 = 创建到开始（runner 调度），运行 = 开始到结束；最慢节点单独点名；
+- 它是**观测不是门禁**：API 抖动或没 token 只打印提示，不让发布变红。
+
+这样不用展开节点：run 首页直接看到「`compile (release)` 6m28s、`package (release)` 20s」，
+以及谁在排队等 runner。
+
+### 9.2 任务级：Gradle `--profile` / build scan
+
+节点级只能回答「哪个 job 慢」；要知道「哪个 Gradle task 慢」，在对应 step 加
+`--profile`（产出 `build/reports/profile/*.html`）并作为 artifact 上传，或接 build scan。
+**不要**为了看 task 耗时把每个 task 拆成一个 CI job —— 那会把 9.3 的固定开销乘上 task 数。
+
+### 9.3 编译块：按 variant × stage 拆，不按 module 拆
+
+当前矩阵已经是「一个 variant 一个 Gradle 进程」：
+
+| 段 | 粒度 | 为什么 |
+|---|---|---|
+| `compile` | 5 个 channel（release / debug / dev / trial / perfBeta） | 每个 job 只编一个变体，峰值内存回到单变体水平（2026-11-24 的 OOM 教训） |
+| `package` | 同上 | dex / 资源链接 / 签名 / 出 APK 各自独立，失败隔离 |
+| `core` | 单独 Rust job | 产出 `.so` artifact，Kotlin 侧不重复编 Rust |
+
+**不建议**再按 module 拆成独立 job（`:app` / `:translate` / `:downloader` / …），原因：
+
+1. **固定开销乘法**：每个 job 都要 checkout + setup JDK/Gradle + 配置；5 个 module × 5 个
+   channel = 25 个 job，配置开销很可能大于并行收益。
+2. **Gradle 的增量状态是项目级的**：execution history / fileHashes 记在项目 `.gradle/`，
+   跨 job 拆 module 后要么丢增量、要么合并多份 `.gradle`（现在的 `compiled-<channel>.tgz`
+   已经必须带 `.gradle` + 各模块 `build/`，再拆会更脆）。
+3. **`:app` 依赖所有 module**：拆了 module job，package 仍要等全部产物，链路没变短，
+   只是多了 artifact 上传/下载。
+4. **调试变难**：跨 module 的编译错误会从「一个 job 的日志」变成「多个 job 的 artifact 对不上」。
+
+**什么时候才值得拆**：某个节点**持续** > 10 分钟且能独立构建/缓存；或内存是硬约束；
+或一个模块的失败/重跑频率远高于其它。拆分顺序是**按依赖层**（叶子库一组、`:app` 一组）
+或**按 stage**（compile / package / sign），不是「一个 module 一个节点」。
+
+**配置维度**（channel / build type）已经是矩阵；不要把「配置」再单独做成一个 job，
+除非它是共享产物（如 `prepare` 的版本参数）。
+
+### 9.4 代价清单
+
+拆得越细，墙钟不一定越短，但以下成本一定上升：
+
+- runner 分钟数（每个 job 的固定开销）；
+- artifact 上传/下载（APK、`compiled-*.tgz`、`.so`）；
+- 缓存碎片化（每个 job 的 Gradle 缓存命中率下降）；
+- 失败定位成本（跨 job 的产物/元数据不一致）。
+
+所以顺序是：**先加 `timing` 报表 → 找到持续最慢的节点 → 只拆那一个**，而不是先拆后量。
+
+---
+
+## 十、变体注册表与未来安装包（2026-11-30，铺路）
+
+目标：以后加一个安装包（新渠道 / 新 edition / 带差异模块）时，**只改变体注册表与 Gradle 配置，
+不改两个发版 workflow 的矩阵**。
+
+### 10.1 单一真源：`tools/build/variants.json`
+
+当前 5 个变体已经收进 [`tools/build/variants.json`](../../tools/build/variants.json)：
+
+```json
+{
+  "id": "release",
+  "channel": "stable",
+  "edition": "standard",
+  "buildType": "release",
+  "outputSubdir": "release",
+  "applicationId": "com.branchbase",
+  "signing": "release",
+  "apkSuffix": "",
+  "publish": { "stable": true, "beta": false },
+  "workflows": ["stable"],
+  "signatureProbe": "release",
+  "modules": [":editor", ":translate", ":downloader", ":imageviewer", ":joblogs"],
+  "engine": "rust-core"
+}
+```
+
+| 字段 | 用途 |
+|---|---|
+| `id` | Gradle 变体名，也是任务词干：`compileReleaseKotlin` / `assembleRelease` |
+| `channel` | 人读渠道（stable / beta / dev / test / perf） |
+| `edition` | 产品版本（standard / lite / enterprise；未来差异模块的维度） |
+| `buildType` | debug / release / dev / trial / perfBeta |
+| `outputSubdir` | APK 输出目录（`app/build/outputs/apk/<outputSubdir>`）；无 flavor 时 = buildType，有 flavor 时形如 `enterprise/release` |
+| `applicationId` | 包名；同包名必须同签名（注册表校验会拦） |
+| `signing` | 签名组：release / beta / enterprise…；workflow 据此注入 secrets |
+| `apkSuffix` | APK 名后缀（`""` / `-debug` / `-dev` / `-test` / `-perfBeta`） |
+| `publish` | 是否进正式版 / Beta 发布页 |
+| `workflows` | 哪些发版 workflow 会编它（`release` 只进正式版；其余进稳定 + Beta） |
+| `signatureProbe` | 哪个变体负责生成签名指纹文件（`release` / `beta` / 空）；避免同签名组多条腿重复上传同名文件 |
+| `modules` | 该变体包含的 Gradle 模块（未来条件依赖的清单） |
+| `engine` | 引擎实现；目前只有 `rust-core` |
+
+`tools/build/variant-matrix.py` 从它生成 GitHub Actions 矩阵：
+
+```bash
+python3 tools/build/variant-matrix.py --check
+python3 tools/build/variant-matrix.py --target compile --workflow stable   # 5 个
+python3 tools/build/variant-matrix.py --target compile --workflow beta     # 4 个
+python3 tools/build/variant-matrix.py --target package --workflow beta
+python3 tools/build/variant-matrix.py --target publish --release beta
+```
+
+输出是标准的 `{"include":[...]}`，可直接喂给 `strategy.matrix: ${{ fromJSON(...) }}`。
+CI 的 `commit-msg` job 已加 `--check`，加变体时字段漏了 / 包名签名冲突会当场红。
+
+### 10.2 workflow 的最终形状
+
+```text
+prepare/version ──┬─► matrix 输出 compileMatrix / packageMatrix / publishMatrix
+                  ├─► core（Rust .so）
+                  └─► compile[fromJSON(compileMatrix)]
+                          └─► package[fromJSON(packageMatrix)]
+                                  └─► publish（当前仍手写附件；Phase 2 接 publishMatrix）
+                                          └─► timing（节点耗时汇总）
+```
+
+**Phase 1（已落地）**：`compile` / `package` 的 `matrix.include` 已换成
+`fromJSON(needs.prepare.outputs.compileMatrix / packageMatrix)`；矩阵由注册表生成，
+`compiled-<id>.tgz` 与 APK 名保持原样。`signatureProbe` 决定哪条腿生成签名指纹文件，
+`outputSubdir` 决定 APK 输出目录（未来 flavor 变体用 `enterprise/release` 这种子目录）。
+**Phase 2（待做）**：`publish` 的附件清单也从 `publishMatrix` 生成（`action-gh-release` 的
+`files:` 用 step output），并把发布页渠道表改成读注册表（见 §8.7 的复用方向）。
+在 Phase 2 落地前，加 edition 仍需手工补 `publish.files` 与发布页渠道表。
+
+### 10.3 Gradle 侧怎么承载“差异模块”
+
+按差异的性质选，不要一律上 flavor：
+
+| 差异 | 推荐做法 | 代价 |
+|---|---|---|
+| 只是包名 / 签名 / 标签 / 版本后缀 | 继续用 **build type**（现状） | 无 |
+| 少量 edition，功能模块不同 | **product flavor**（`edition` 维度）+ flavor 专属依赖：`"enterpriseImplementation"(project(":feature-enterprise"))`；source set 放 manifest / res | 变体数 = edition × buildType，需要矩阵只列有意义的组合 |
+| edition 差异很大（独立入口 / 不同权限 / 不同发布节奏） | **独立 app 模块**（`:app`、`:appEnterprise`）共享 `:feature-*` 与 `:core`，用 convention plugin 复用配置 | 多一个 app 壳；但边界最干净 |
+| 按需下发某个功能（Play 动态交付） | **dynamic feature module** | 只适合 AAB/Play；本项目用 GitHub Releases 直接发 APK，需 bundletool 生成多 APK，不建议 |
+
+**关键**：`modules` 列表是给人看的清单，真正的依赖关系仍写在 Gradle（`enterpriseImplementation` 等）。
+CI 不需要为每个模块单开 job：编 `:app` 的变体时，Gradle 会按依赖把该变体包含的模块一起编。
+只有模块**独立测试**才值得单独跑（并且只跑一次，不按变体重复）。
+
+### 10.4 不要做的事
+
+- **不要一个变体一个 workflow**：矩阵 + 注册表足够；每加一个包复制一份 YAML 必然分叉。
+- **不要按 module 拆 CI job**：见 §9.3（固定开销、`.gradle` 增量、`:app` 依赖所有模块）。
+- **不要用 flavor 把 channel × edition × buildType 全乘开**：只列真实存在的组合；
+  注册表就是“只列有意义组合”的地方。
+- **不要把签名/包名差异散落在 `if:` 里**：用 `signing` / `applicationId` 字段，workflow 只做映射。
+- **不要用 dynamic feature 解决“不同安装包”**：那是 Play 的交付模型，不是 GitHub APK 的。
+
+### 10.5 添加一个变体的检查清单
+
+1. Gradle：加 build type / flavor / 独立 app 模块，确认 `assemble<Id>` 能出 APK；
+2. 注册表：加一条 `variants.json`，填 `id / applicationId / signing / apkSuffix / outputSubdir / publish / workflows / signatureProbe / modules`；
+3. 跑 `python3 tools/build/variant-matrix.py --check`；
+4. 跑 `python3 tools/build/variant-matrix.py --target compile|package|publish`，确认条目数；
+5. 如果签名组是新的：在 workflow 里补该组的 secrets 映射（不要动态拼 secret 名）；
+6. 发布页渠道表 / 附件清单若还没接注册表，先手工补一处，并在 §8.7 的复用清单里记一笔。
+
+### 10.6 已定的 edition 方向（2026-11-30）
+
+先把五件事分到不同维度，避免把它们都做成 flavor 后乘爆：
+
+| 需求 | 维度 | 推荐承载 | 关键点 |
+|---|---|---|---|
+| **标准** | edition | 现有 `:app`（standard） | 不动；作为其它 edition 的基线 |
+| **企业** | edition | `:app` + flavor `enterprise` + `:feature-enterprise` | 同壳、加模块；MDM/AppConfig、审计、策略走能力接口，不在 UI 里散 `if (enterprise)` |
+| **最小轻量** | edition + UI shell | **独立 app 模块 `:appLite`**，共享 `:feature-browse` / `:core` | 以可访问为准：大触控、高对比、TalkBack 语义、减少动效、去掉编辑器/下载/Git/翻译等重功能；UI 差异大到不适合用 flavor 塞回 `:app` |
+| **自定义功能扩展** | customer profile | 一个 `custom` edition + `config/customers/<id>.json` + `-Pcustomer=<id>` | 不是“每个客户一个 flavor”；客户差异是**参数**（功能开关 / UI 参数 / 品牌），由生成代码或资源注入 |
+| **UI 主题更换** | theme module | `:theme-api` + `:theme-*` 或 flavor 资源覆盖 | 主题是“怎么显示”，不是 edition；默认每个 edition 一套主题，只有需要独立 APK 的品牌才拆 theme 维度 |
+
+**三条边界**：
+
+1. **edition 决定“有哪些功能”**（编译期模块集合）；theme 决定“长什么样”；customer 决定“参数值”。
+   三者不要混成一个 flavor 维度。
+2. **lite 不走 `:app` 的 flavor**：它的导航、可访问性、屏幕集合都和标准版不同，塞进 `:app` 会变成
+   满屏 `if (lite)`。独立 `:appLite` + 共享 feature 模块更干净。
+3. **custom 不按客户乘 channel**：一个 `customRelease` 变体，靠 `-Pcustomer` 生成不同 APK；
+   注册表里用 `id` 区分客户（`customReleaseAcme`），`gradleVariant` 仍指向 `customRelease`。
+
+**注册表未来要加的字段**（当前 5 个 standard 变体不需要）：
+
+| 字段 | 用途 |
+|---|---|
+| `theme` | 该变体默认主题（`standard` / `enterprise` / `lite` / 品牌名） |
+| `appModule` | 该变体的 app 模块；默认 `:app`，lite 用 `:appLite`（compile/package 的 `:app:` 前缀与 APK 路径跟着换） |
+| `gradleVariant` | 实际 Gradle 变体名；默认 = `id`，customer 场景下多个 `id` 共用一个（如 lite 的 `:appLite:assembleRelease` 对应 `gradleVariant=release`） |
+| `gradleArgs` | 额外 Gradle 参数（如 `-Pcustomer=acme`），矩阵生成时拼成空格串 |
+| `customer` / `uiProfile` | 自定义客户的标识与 UI 参数档（生成 `UiProfile` 用） |
+
+**矩阵策略**：注册表是**白名单**，只列真实组合——标准 5 个 channel；企业 / 轻量各 stable + Beta；
+custom 按客户数；theme 只有“需要独立 APK”时才加变体。不要用 Cartesian product 自动展开。
+
+**外部环境依赖**（决定现在能不能验收）：
+
+| 能力 | 需要企业账号 / 环境？ |
+|---|---|
+| 企业包名 / 签名 / 独立 APK / 空 `:feature-enterprise` | 不需要；普通 GitHub 账号即可编译 |
+| MDM / AppConfig / 策略下发 | 需要 MDM 测试环境（可先用本地 mock） |
+| 企业 SSO（SAML / OIDC） | 需要 IdP（可本地 Keycloak） |
+| GitHub Enterprise Server（GHES）适配 | 需要一台 GHES 或对应 mock；现有 Rust/JNI 接口已带 `host` |
+| 企业客户验收 | 需要真实客户 |
+
+**建议落地顺序**：有真实企业客户/环境时，企业优先（同壳、风险最低）；**没有就后置**，先做
+轻量（无外部账号、可访问性目标明确）或主题资源覆盖（最小验证）；custom 至少需要一个示例
+profile。企业不是必做项：注册表是 allowlist，等有客户再加一条即可，不会因为现在不做而返工。
+每一步只加一条注册表条目，跑一次矩阵 + 一次 CI dry-run。

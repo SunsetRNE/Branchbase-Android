@@ -5,6 +5,11 @@ name: Pages
 # 与发版流水线完全独立：这里**不编译、不签名、不发布 APK** —— 只托管一个静态页，
 # 页面里的下载链接指向 Releases（永远指向“最新”而不写死版本号）。
 # 触发：`site/` 或本工作流有改动；也可手动。
+# 时间基准固定 UTC+8（runner 默认是 UTC）：版本时间戳 / 发布页日期 / 提交日期截止线
+# 一律按 +08:00 计算，不跟随 runner 或提交者本地时区。规则见 docs/specs/BUILD-NOTES.md §八。
+env:
+  TZ: Asia/Shanghai
+
 on:
   push:
     branches: [ main ]

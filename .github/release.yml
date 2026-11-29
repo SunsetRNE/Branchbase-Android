@@ -1,14 +1,17 @@
 # 自动生成发布说明（Automatically generated release notes）的分类配置
 #
+# ⚠️ **当前未启用**（2026-11-30 起）。发布页正文改由 `tools/build/release-notes.sh` 生成
+# **完整双语**（英文区 + 中文区各自含代码变更引用与提交描述引用），两个 workflow 都显式
+# 设了 `generate_release_notes: false` —— 官方那段只有英文，拼进来会破坏双语。
+# 本文件保留给将来需要 GitHub 官方 PR 分组时手动恢复：把两个 workflow 的
+# `generate_release_notes` 设回 true，并补回 `previous_tag` 输入。
+#
 # 官方机制：创建 Release 时 GitHub 会依据「自上一个 Release 以来合并的 PR」生成说明，
 # 本文件决定这些 PR 如何分组、哪些不出现。
 # 文档：https://docs.github.com/repositories/releasing-projects-on-github/automatically-generated-release-notes
 #
-# ⚠️ 重要边界：官方那段**只统计合并的 PR**。本项目多数改动直接推送到 main（没有 PR），
-# 因此真正兜底的「改动记录」由 `tools/build/release-notes.sh` 生成（逐条列出区间内的提交 + 完整对比链接），
-# 两个工作流把它作为 `body_path` 传给 action-gh-release，并开启 `generate_release_notes: true`；
-# action 内部会把我们的 body **前置**到官方说明之前
-# （源码：`body = body + "\n\n" + generateNotes.body`），两者互补。
+# 官方那段**只统计合并的 PR**。本项目多数改动直接推送到 main（没有 PR），
+# 因此真正兜底的「改动记录」由 `tools/build/release-notes.sh` 生成（逐条列出区间内的提交 + 完整对比链接）。
 #
 # 标签命名约定（与下面的 categories 对应）：feat / fix / perf / build / ci / docs / chore
 changelog:

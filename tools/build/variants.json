@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "variants": [
+    {
+      "id": "release",
+      "channel": "stable",
+      "edition": "standard",
+      "buildType": "release",
+      "outputSubdir": "release",
+      "applicationId": "com.branchbase",
+      "signing": "release",
+      "apkSuffix": "",
+      "publish": {
+        "stable": true,
+        "beta": false
+      },
+      "workflows": [
+        "stable"
+      ],
+      "signatureProbe": "release",
+      "modules": [
+        ":editor",
+        ":translate",
+        ":downloader",
+        ":imageviewer",
+        ":joblogs"
+      ],
+      "engine": "rust-core"
+    },
+    {
+      "id": "debug",
+      "channel": "beta",
+      "edition": "standard",
+      "buildType": "debug",
+      "outputSubdir": "debug",
+      "applicationId": "com.branchbase.beta",
+      "signing": "beta",
+      "apkSuffix": "-debug",
+      "publish": {
+        "stable": true,
+        "beta": true
+      },
+      "workflows": [
+        "stable",
+        "beta"
+      ],
+      "signatureProbe": "beta",
+      "modules": [
+        ":editor",
+        ":translate",
+        ":downloader",
+        ":imageviewer",
+        ":joblogs"
+      ],
+      "engine": "rust-core"
+    },
+    {
+      "id": "dev",
+      "channel": "dev",
+      "edition": "standard",
+      "buildType": "dev",
+      "outputSubdir": "dev",
+      "applicationId": "com.branchbase.dev",
+      "signing": "beta",
+      "apkSuffix": "-dev",
+      "publish": {
+        "stable": true,
+        "beta": true
+      },
+      "workflows": [
+        "stable",
+        "beta"
+      ],
+      "signatureProbe": "",
+      "modules": [
+        ":editor",
+        ":translate",
+        ":downloader",
+        ":imageviewer",
+        ":joblogs"
+      ],
+      "engine": "rust-core"
+    },
+    {
+      "id": "trial",
+      "channel": "test",
+      "edition": "standard",
+      "buildType": "trial",
+      "outputSubdir": "trial",
+      "applicationId": "com.branchbase.test",
+      "signing": "beta",
+      "apkSuffix": "-test",
+      "publish": {
+        "stable": true,
+        "beta": true
+      },
+      "workflows": [
+        "stable",
+        "beta"
+      ],
+      "signatureProbe": "",
+      "modules": [
+        ":editor",
+        ":translate",
+        ":downloader",
+        ":imageviewer",
+        ":joblogs"
+      ],
+      "engine": "rust-core"
+    },
+    {
+      "id": "perfBeta",
+      "channel": "perf",
+      "edition": "standard",
+      "buildType": "perfBeta",
+      "outputSubdir": "perfBeta",
+      "applicationId": "com.branchbase.perf",
+      "signing": "beta",
+      "apkSuffix": "-perfBeta",
+      "publish": {
+        "stable": true,
+        "beta": true
+      },
+      "workflows": [
+        "stable",
+        "beta"
+      ],
+      "signatureProbe": "",
+      "modules": [
+        ":editor",
+        ":translate",
+        ":downloader",
+        ":imageviewer",
+        ":joblogs"
+      ],
+      "engine": "rust-core"
+    }
+  ]
+}

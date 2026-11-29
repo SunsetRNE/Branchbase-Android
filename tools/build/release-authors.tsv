@@ -1,0 +1,10 @@
+# 发布页作者署名表：邮箱 → @GitHub 登录名
+#
+# 用途：发布页每条提交后面的 `@名字` 与「贡献者」统计。解析优先级：
+#   ① 本表（邮箱不区分大小写；显式映射最可靠）
+#   ② `*@users.noreply.github.com` 邮箱里自带的用户名（自动，无需登记）
+#   ③ GitHub API 反查（发布工作流带 `--resolve-authors`，需要 GITHUB_TOKEN）
+#   ④ 提交里的作者名（不带 @，作为兜底）
+#
+# 新增作者时补一行 `email<TAB>@login` 即可；不要写多行重复邮箱。
+z100o190zgxc@163.com	@SunsetRNE

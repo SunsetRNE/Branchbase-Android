@@ -27,12 +27,25 @@ fi
 VERSION_NAME=$(grep '^versionName=' version.properties | cut -d= -f2 | tr -d '[:space:]')
 VERSION_CODE=$(grep '^versionCode=' version.properties | cut -d= -f2 | tr -d '[:space:]')
 
+# 时间基准固定 UTC+8。Asia/Shanghai 需要 tzdata；精简容器没有时退回 POSIX 固定偏移
+# UTC-8（POSIX 符号相反：UTC-8 就是 UTC+08:00）。其他项目可用 BRANCHBASE_TZ 覆盖。
+if [ -n "${BRANCHBASE_TZ:-}" ]; then
+  export TZ="${BRANCHBASE_TZ}"
+else
+  export TZ="Asia/Shanghai"
+  if ! date +%z 2>/dev/null | grep -q '^+0800$'; then
+    export TZ="UTC-8"
+  fi
+fi
+
+# workflow 顶层也设了 TZ；本脚本本地跑时同样固定，避免精简容器没有 tzdata 时静默变 UTC。
+
 # ── 计算关键版本参数（固定 Asia/Shanghai，与 app/build.gradle.kts 对齐）──
 #
 # **允许外部钉住**（2026-11-24：渠道矩阵把四个变体拆成多个 job，各自算一次时间戳就会差一分钟，
 # APK 名字对不上、发布页挂不上）。矩阵流水线因此先算一次，再经环境变量下发给每个 leg。
 GIT_HASH="${BRANCHBASE_GIT_HASH:-$(git rev-parse --short=7 HEAD 2>/dev/null || echo "unknown")}"
-BUILD_TIME="${BRANCHBASE_BUILD_TIME:-$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)}"
+BUILD_TIME="${BRANCHBASE_BUILD_TIME:-$(date +%Y%m%d-%H%M)}"
 STANDARD_VERSION="${BRANCHBASE_STANDARD_VERSION:-${VERSION_NAME}-${BUILD_TIME}-${GIT_HASH}}"
 
 # ── ① 注入环境变量（build.gradle.kts 优先读取）──
