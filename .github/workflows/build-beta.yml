@@ -16,6 +16,12 @@ env:
 
 on:
   workflow_dispatch:
+    inputs:
+      default_font:
+        description: '默认字体：system = 系统字体（默认）；wenkai = 内置霞鹜文楷（验证包用）'
+        type: choice
+        options: [ system, wenkai ]
+        default: system
   push:
     branches: [ main ]
 
@@ -149,6 +155,8 @@ jobs:
           BRANCHBASE_GIT_HASH: ${{ needs.version.outputs.gitHash }}
           BRANCHBASE_BUILD_TIME: ${{ needs.version.outputs.buildTime }}
           BRANCHBASE_STANDARD_VERSION: ${{ needs.version.outputs.standardVersion }}
+          # 默认字体（workflow_dispatch 入参；push 触发时为空 → system）
+          BRANCHBASE_DEFAULT_FONT: ${{ inputs.default_font || 'system' }}
         run: |
           set -o pipefail
           if ! bash tools/build/assemble.sh ${{ matrix.tasks }} 2>&1 | tee /tmp/compile.log; then
@@ -242,6 +250,7 @@ jobs:
           BRANCHBASE_GIT_HASH: ${{ needs.version.outputs.gitHash }}
           BRANCHBASE_BUILD_TIME: ${{ needs.version.outputs.buildTime }}
           BRANCHBASE_STANDARD_VERSION: ${{ needs.version.outputs.standardVersion }}
+          BRANCHBASE_DEFAULT_FONT: ${{ inputs.default_font || 'system' }}
         run: |
           set -o pipefail
           if ! bash tools/build/assemble.sh ${{ matrix.task }} 2>&1 | tee /tmp/package.log; then

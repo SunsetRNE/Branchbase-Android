@@ -2,6 +2,7 @@ package com.branchbase.ui.settings
 
 import android.content.Context
 import androidx.annotation.StringRes
+import com.branchbase.BuildConfig
 import com.branchbase.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,12 +44,39 @@ enum class FontChoice(@StringRes val labelRes: Int) {
         /** 容错解析：缺键 / 老值 / 手改的值一律回落默认，绝不抛异常（§8.2）。 */
         fun fromName(raw: String?): FontChoice =
             entries.firstOrNull { it.name == raw?.trim() } ?: default
+
+        /**
+         * 构建期默认字体的解析（`-PdefaultFont=system|wenkai` → `BuildConfig.DEFAULT_FONT`）。
+         *
+         * 与 [fromName] 分开：那边读的是**用户存过的枚举名**（`SYSTEM` / `WENKAI`），
+         * 这里读的是**Gradle 参数的短名**（`system` / `wenkai`，全小写）。
+         * 混用会让「改构建参数」与「改落盘格式」互相牵连。认不出来一律回落 [SYSTEM]。
+         */
+        fun fromBuildId(raw: String?): FontChoice = when (raw?.trim()?.lowercase()) {
+            "wenkai" -> WENKAI
+            else -> SYSTEM
+        }
     }
 }
 
-/** 读取已保存的字体档位；缺键 = 系统默认。 */
-fun fontChoice(context: Context): FontChoice =
-    FontChoice.fromName(SettingsKeys.prefs(context).getString(SettingsKeys.FONT_CHOICE, null))
+/**
+ * 本 APK 的**构建期默认字体**（`-PdefaultFont=wenkai` 编出来的验证包就是文楷）。
+ *
+ * 只决定「用户从没选过」时的初值：设置页一写 `font_choice`，构建默认就再也不影响他。
+ */
+fun buildDefaultFont(): FontChoice = FontChoice.fromBuildId(BuildConfig.DEFAULT_FONT)
+
+/**
+ * 读取**当前生效**的字体档位。
+ *
+ * 缺键 = 构建期默认（[buildDefaultFont]；普通构建就是系统字体，`-PdefaultFont=wenkai`
+ * 的验证包则是文楷）；有键 = 以用户的选择为准，构建参数不再影响。
+ */
+fun fontChoice(context: Context): FontChoice {
+    val raw = SettingsKeys.prefs(context).getString(SettingsKeys.FONT_CHOICE, null)
+        ?: return buildDefaultFont()
+    return FontChoice.fromName(raw)
+}
 
 /** 写入字体档位（调用方紧接着要同步 [FontRuntime]，否则本进程内的界面不会跟着变）。 */
 fun setFontChoice(context: Context, choice: FontChoice) {

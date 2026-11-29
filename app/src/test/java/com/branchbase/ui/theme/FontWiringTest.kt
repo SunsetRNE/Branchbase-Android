@@ -64,6 +64,22 @@ class FontWiringTest {
     }
 
     @Test
+    fun `构建期默认字体链路完整`() {
+        // -PdefaultFont → BuildConfig.DEFAULT_FONT → FontRuntime 初值，
+        // CI 侧由 workflow_dispatch 的 default_font 经环境变量转发（assemble.sh 统一注入）。
+        assertTrue(source("build.gradle.kts").contains("DEFAULT_FONT"))
+        val assemble = source("../tools/build/assemble.sh")
+        assertTrue(assemble.contains("BRANCHBASE_DEFAULT_FONT"))
+        assertTrue(assemble.contains("-PdefaultFont="))
+        listOf("../.github/workflows/build-beta.yml", "../.github/workflows/build-release.yml")
+            .forEach { wf ->
+                val text = source(wf)
+                assertTrue("$wf 缺少 default_font 入参", text.contains("default_font:"))
+                assertTrue("$wf 未把入参转发给构建", text.contains("BRANCHBASE_DEFAULT_FONT"))
+            }
+    }
+
+    @Test
     fun `ttf 不压缩`() {
         val gradle = source("build.gradle.kts")
         assertTrue(gradle.contains("noCompress += \"ttf\""))

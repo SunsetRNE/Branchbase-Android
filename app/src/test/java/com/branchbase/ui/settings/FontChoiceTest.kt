@@ -1,5 +1,6 @@
 package com.branchbase.ui.settings
 
+import com.branchbase.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,5 +39,25 @@ class FontChoiceTest {
     @Test
     fun `键名被钉住`() {
         assertEquals("font_choice", SettingsKeys.FONT_CHOICE)
+    }
+
+    @Test
+    fun `构建期默认字体按短名解析`() {
+        // Gradle 参数的短名（system / wenkai）与落盘的枚举名（SYSTEM / WENKAI）是两套，
+        // 混用会让「改构建参数」和「改落盘格式」互相牵连 —— 这里把短名解析单钉一条。
+        assertEquals(FontChoice.WENKAI, FontChoice.fromBuildId("wenkai"))
+        assertEquals(FontChoice.WENKAI, FontChoice.fromBuildId(" WENKAI "))
+        assertEquals(FontChoice.SYSTEM, FontChoice.fromBuildId("system"))
+        assertEquals(FontChoice.SYSTEM, FontChoice.fromBuildId(null))
+        assertEquals(FontChoice.SYSTEM, FontChoice.fromBuildId("serif"))
+    }
+
+    @Test
+    fun `构建期默认字体确实接到了 BuildConfig`() {
+        assertTrue(
+            "DEFAULT_FONT 只认 system / wenkai，收到：${BuildConfig.DEFAULT_FONT}",
+            BuildConfig.DEFAULT_FONT.trim().lowercase() in setOf("system", "wenkai"),
+        )
+        assertEquals(FontChoice.fromBuildId(BuildConfig.DEFAULT_FONT), buildDefaultFont())
     }
 }

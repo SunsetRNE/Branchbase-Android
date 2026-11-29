@@ -66,6 +66,15 @@ require(uiProfile in setOf("standard", "accessible")) {
     "uiProfile 只支持 standard / accessible，收到：$uiProfile"
 }
 
+// 默认字体：system / wenkai。只决定「用户从没在设置里选过」时的初值 ——
+// 用户在设置里切过一次之后，一律以 `font_choice` 为准（构建参数不再影响他）。
+// 本地等价 `-PdefaultFont=wenkai`；CI 手动触发工作流时由 `default_font` 入参注入
+// （见 .github/workflows/build-beta.yml 与 docs/specs/BUILD-NOTES.md §10.8）。
+val defaultFont: String = providers.gradleProperty("defaultFont").getOrElse("system")
+require(defaultFont in setOf("system", "wenkai")) {
+    "defaultFont 只支持 system / wenkai，收到：$defaultFont"
+}
+
 // ── Release 签名（从 CI Secrets 环境变量注入） ──
 val releaseKeystoreBase64 = System.getenv("KEYSTORE_BASE64")
 val releaseStorePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
@@ -132,6 +141,7 @@ android {
         // Git 配置包（libgit2）版本：跟随 core/Cargo.toml 的 git2 依赖，见文件上方注释
         buildConfigField("String", "LIBGIT2_VERSION", "\"$libgit2Version\"")
         buildConfigField("String", "UI_PROFILE", "\"$uiProfile\"")
+        buildConfigField("String", "DEFAULT_FONT", "\"$defaultFont\"")
     }
 
     signingConfigs {

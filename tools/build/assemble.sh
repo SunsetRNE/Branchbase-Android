@@ -76,6 +76,10 @@ GRADLE_ARGS=()
 if [[ "${CI:-false}" == "true" || "${GITHUB_ACTIONS:-false}" == "true" ]]; then
   GRADLE_ARGS+=("-Pandroid.aapt2.process.daemon=true")
 fi
+# 默认字体（2026-11-30）：system / wenkai。CI 由 workflow_dispatch 的 `default_font`
+# 入参经环境变量下发；本地不设就是 system，与历史产物一致。
+# 只影响「用户从没在设置里选过」时的初值，不改用户已保存的选择。
+GRADLE_ARGS+=("-PdefaultFont=${BRANCHBASE_DEFAULT_FONT:-system}")
 ./gradlew "${TASKS[@]}" "${GRADLE_ARGS[@]}"
 
 echo "[assemble] 完成 task=${TASKS[*]}"

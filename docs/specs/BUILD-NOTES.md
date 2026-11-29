@@ -872,5 +872,18 @@ APK 只大 ~3%。
 路径同源）3 + `WenkaiFontCssTest`（@font-face / 顺序与等宽）3 + `FontWiringTest`（五处接线）6。
 都是纯 JVM，不需要设备。
 
+**构建期默认（2026-11-30 补）**：字体原本只有运行时档位，没有任何「编出来就是文楷」的包。
+补上这条链：
+
+| 环节 | 落点 |
+|---|---|
+| 参数 | `-PdefaultFont=system|wenkai`（默认 `system`，拼错直接构建失败，见 `app/build.gradle.kts` 的 `require`） |
+| 注入 | `BuildConfig.DEFAULT_FONT` |
+| 生效 | `FontRuntime.init` → `fontChoice(context)`：**只在 `font_choice` 缺键时**用构建默认；用户选过一次就以用户为准 |
+| CI | 两个 workflow 的 `workflow_dispatch` 各加 `default_font` 选择项 → `BRANCHBASE_DEFAULT_FONT` → `assemble.sh` 统一转 `-PdefaultFont=`（compile 与 package 两段都传：只给一段会让 `BuildConfig` 与产物不一致） |
+
+**为什么默认仍是 system**：声明与行为必须一致 —— 「内置但默认关闭，选择权在用户」。
+构建参数只服务于「想验证默认效果」的包，不改变普通用户的产物。
+
 **下一步（未做）**：字体导入（要做就得先有容器校验 + 解析失败回退 + 私用区字体排除）、
 字号档（与 accessible profile 的 1.25× 是两个正交维度，别互相乘出不可控倍数）。

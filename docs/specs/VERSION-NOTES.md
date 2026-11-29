@@ -395,6 +395,19 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `UiProfileTest` 5 例 + `UiProfileWiringTest` 1 例，默认与 accessible 两种构建都通过。
 >   没进注册表、没发版；`BUILD-NOTES.md` §10.7 记录边界与下一步。
 
+> ㉗ **默认字体的构建期开关 + 中英声明**（2026-11-30，versionCode 386）：
+>   字体本来只有运行时档位（`font_choice`），没有任何「编出来就是文楷」的包。这一刀补上构建期默认：
+>   `-PdefaultFont=system|wenkai` → `BuildConfig.DEFAULT_FONT` → `FontRuntime` 初值；
+>   用户在设置里选过一次之后，一律以 `font_choice` 为准，构建参数不再影响他。
+>   CI 侧把 `assemble.sh` 作为唯一注入口：两个 workflow 的 `workflow_dispatch` 各加一个
+>   `default_font` 选择项（system / wenkai），经 `BRANCHBASE_DEFAULT_FONT` 传给
+>   `assemble.sh`，再转成 `-PdefaultFont=`（compile 与 package 两段都传 —— 只给一段会让
+>   `BuildConfig` 与产物不一致）。不传仍是 system，历史产物的观感不变。
+>   同时在**中英两版字体声明**里写明：应用已内置字体，为尊重用户自由选择权默认关闭，
+>   需要以它作为默认字体的验证包时，自行通过工作流把 `default_font` 指定为 `wenkai` 编译即可
+>   （`THIRD-PARTY-NOTICES.md` §一、`README.md` 的 Type 行、`README.zh.md` 的正文字体行）。
+>   钉子：`FontChoiceTest` 6（+2：短名解析、`BuildConfig` 接线）+ `FontWiringTest` 8（+1：链路完整）。
+
 > ㉖ **内置字体：霞鹜文楷屏幕阅读版**（2026-11-30，versionCode 385）：
 >   设置 → 语言 新增**字体浮层卡**（系统默认 / 霞鹜文楷屏幕阅读版 v1.530），卡内带混排预览与
 >   来源·许可行（`lxgw/LxgwWenKai-Screen` · SIL OFL 1.1）。选中文楷后**原生界面与正文 WebView 同时生效**。
@@ -6735,7 +6748,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（385 → 129）
+## 三、`versionCode` 流水（386 → 129）
+
+- **386**：默认字体的构建期开关 + 中英声明（2.0.0）—— 上面 ㉗（一次提交，故 +1）。
+
 
 - **385**：内置字体：霞鹜文楷屏幕阅读版 + 语言页字体卡（2.0.0）—— 上面 ㉖（一次提交，故 +1）。
 
