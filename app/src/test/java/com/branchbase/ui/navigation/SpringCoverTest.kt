@@ -153,6 +153,16 @@ class SpringCoverTest {
     }
 
     @Test
+    fun `换页必须过起播门控_并下发 State 版可见性`() {
+        // 门控（B）：把目标页首帧的组合 / 首次绘制挪到位移开始之前 —— 真机探针量到这一帧是
+        // 重组 50–70ms、首次绘制 20–200ms，叠在位移上就是「卡一下 → 猛地跳过去」。
+        // State 版可见性（C）：页面只在 effect 里读，才不会因为「我是不是当前页」翻转而整页重组。
+        val text = code(coverPath)
+        assertTrue("必须显式 delay 门控再起播", text.contains("delay(CoverMotion.GATE_MS"))
+        assertTrue("必须下发 State 版可见性", text.contains("LocalPageActiveState provides activeState"))
+    }
+
+    @Test
     fun `SpringCoverSwitcher 必须下发 LocalPageActive`() {
         // 与 PageTransitionsTest 里那条同一个理由：退场 / 被盖住的旧页若拿到 true，
         // 它注册的返回键会继续抢事件（连按两次返回只生效一次）。

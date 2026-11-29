@@ -158,6 +158,40 @@ class PageTransitionsTest {
     }
 
     @Test
+    fun `可见性必须以 State 下发_页面体不许在组合期读它`() {
+        // 真机探针（2026-11-29，`[重组] X 第 N 次`）量到：切一次 Tab，进入和离开的两页都会重跑页面体
+        // （合 50–70ms 重组）。唯一原因就是「我是不是当前页」这个布尔值在**组合期**被读了 ——
+        // 页面因此无法被 Compose 跳过。修法是同时下发一个 `State<Boolean>`，
+        // 页面只在 effect / snapshotFlow 里读值。
+        val text = File("src/main/java/com/branchbase/ui/navigation/PageTransitions.kt")
+            .readText()
+            .lines()
+            .filterNot { line ->
+                val t = line.trimStart()
+                t.startsWith("import") || t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")
+            }
+            .joinToString("\n")
+        assertTrue(
+            "必须提供 LocalPageActiveState（State 版）",
+            text.contains("val LocalPageActiveState = staticCompositionLocalOf<State<Boolean>>"),
+        )
+        assertTrue(
+            "rememberPageResumeTick 必须在 effect 里读可见性",
+            text.contains("snapshotFlow { active.value }"),
+        )
+        assertFalse(
+            "`rememberPageResumeTick` 不许再在组合期读可见性（旧写法 `val visible = LocalPageActive.current`）——" +
+                "页面只要在组合期读它，切页时就一定整页重组",
+            text.contains("val visible = LocalPageActive.current"),
+        )
+        assertEquals(
+            "三个切换器（PageSwitcher / TabSwitcher 保活层 / PanelSwitcher）都要下发 State 版",
+            3,
+            Regex("LocalPageActiveState provides").findAll(text).count(),
+        )
+    }
+
+    @Test
     fun `层级页必须走弹簧覆盖_两页各动一半的老写法不许回来`() {
         // 回归钉子：`pageTransform` 是「新页滑入 1/10 + 旧页反向淡出」的老实现 —— 新页靠位移、
         // 旧页靠淡化，两个运动体。层级页现在统一走覆盖（前进盖、返回滑走），它必须消失；

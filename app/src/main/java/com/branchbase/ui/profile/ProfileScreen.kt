@@ -1458,6 +1458,28 @@ private fun parseIsoTime(s: String): Long = runCatching {
 internal data class EventFetchResult(val events: List<ActivityEvent>, val failed: Boolean)
 
 /**
+ * 切回「动态」时**要不要**重新拉事件流（纯函数，便于单测）。
+ *
+ * 三条判据，缺一不可：
+ * - 手里没有数据（`existing == 0`）→ 必须拉（冷启动 / 上次失败）；
+ * - 上一次成功距今不到 [EVENTS_TTL_MS] → **不拉**（切 Tab 零请求、零解析）；
+ * - 超时 / 从没成功过（`lastSuccessAt == 0`）→ 拉。
+ *
+ * 为什么事件流值得一个自己的 TTL，而贡献日历不用：后者走 `PageCache`（10 分钟 TTL + 直出），
+ * 前者是「3 页 REST + 300 条解析」，在真机上每次切回要 296ms 主线程等待（见
+ * `review/log-2026-11-29-perf.md`）。TTL 取 2 分钟：活动流的时效性接近通知（通知页也是 2 分钟），
+ * 而「拉一次的成本」比「晚 2 分钟看到一条活动」贵得多。
+ */
+internal fun shouldReloadEvents(now: Long, lastSuccessAt: Long, existing: Int): Boolean {
+    if (existing <= 0) return true
+    if (lastSuccessAt <= 0L) return true
+    return now - lastSuccessAt >= EVENTS_TTL_MS
+}
+
+/** 事件流的进程内 TTL（2 分钟，理由见 [shouldReloadEvents]）。 */
+internal const val EVENTS_TTL_MS = 2 * 60 * 1000L
+
+/**
  * 事件源抓取失败时写进日志的正文（纯函数，便于单测）。
  *
  * 三种失败在日志里必须能分开，否则「这条腿为什么总是不走」还是只能靠猜：
@@ -1504,7 +1526,11 @@ private fun ProfileActivity(
     val cacheManager = remember(context) {
         SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
     }
-    var events by remember { mutableStateOf<List<ActivityEvent>>(emptyList()) }
+    // 初值从进程内记忆**同帧直出**（重进个人页不再先空一屏、再打 3 次请求）。
+    // 见 ActivityMemory 的「只有时间戳不够」一节。
+    var events by remember(login) {
+        mutableStateOf(activityMemory.events(login) ?: emptyList())
+    }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -1559,7 +1585,26 @@ private fun ProfileActivity(
     // （L1 同帧命中），再示意一次加载会让分区骨架闪一下。
     val resumeTick = rememberPageResumeTick()
 
+    /**
+     * 事件流的「上次成功拉取时间」在**进程内记忆**里（[activityMemory]），不是页面里的 `remember`。
+     *
+     * ## 为什么（真机日志 2026-11-29）
+     *
+     * 「重新可见就重新校验」这条规矩对**渲染**是对的，但事件流这条腿**没有缓存**：
+     * 每次切回「动态」都会重打 `/users/{login}/events`（3 页、300 条）并重新解析 ——
+     * 374 那一程 34 秒里切 3 次动态就打 3 次，对应帧是 **等待 296.4ms** + 动画 148.7ms。
+     * 同页的贡献日历走 `PageCache`（10 分钟 TTL + 直出），只有事件流在空转。
+     *
+     * 375 第一版把时间戳放进页面 `remember`：只在「不离开个人页」时有效 —— 一离开（进设置 /
+     * 项目 / 星标 / 任务），子树被移出组合树，记忆清零，回来又是「从没拉过」。
+     * 所以记到 [activityMemory]（按 login 分桶），跨「离开再回来」仍然生效。
+     * 判据见 [shouldReloadEvents]。
+     */
     LaunchedEffect(login, resumeTick) {
+        // TTL 内 + 已有数据：不重发（切 Tab 零请求、零解析）
+        if (!shouldReloadEvents(System.currentTimeMillis(), activityMemory.lastEventsFetchAt(login), events.size)) {
+            return@LaunchedEffect
+        }
         if (events.isEmpty()) loading = true
         error = null
         if (login.isBlank()) {
@@ -1599,6 +1644,7 @@ private fun ProfileActivity(
             error = context.getString(R.string.error_activity_unavailable)
         } else {
             events = parsed
+            activityMemory.putEvents(login, parsed)
             Logger.net("GET $source → ${events.size} 条", "GitHubAPI")
         }
         loading = false
@@ -1617,13 +1663,22 @@ private fun ProfileActivity(
         }
         // ② 回源：TTL（10 分钟）内 refresh 直接返回缓存、不发请求；GraphQL 失败时 Rust 侧返回 `ERROR:` 串，
         // refresh 会挡掉且不覆盖旧缓存（返回 null）→ 此时回退到刚才直出的内容。
+        //
+        // `wentToNetwork` 只在**真的**进到 fetch lambda 时置位 —— 之前这里的日志不管有没有发请求都写
+        // 「POST /graphql …」，读日志的人（包括 2026-11-29 那次慢帧分析）会以为每次切 Tab 都在打 GraphQL。
+        var wentToNetwork = false
         val freshJson = PageCache.refresh(cacheManager, key, PageCache.TYPE_PROFILE) {
+            wentToNetwork = true
             RustBridge.contributionCalendar(host, token, login, range.first, range.second)
         }
         val parsed = parseContributionCalendar(freshJson ?: cachedJson)
         if (parsed != null) {
             calendar = parsed
-            Logger.net("POST /graphql contributionsCollection($login) → ${parsed.total} 次贡献", "GraphQL")
+            if (wentToNetwork) {
+                Logger.net("POST /graphql contributionsCollection($login) → ${parsed.total} 次贡献", "GraphQL")
+            } else {
+                Logger.debug(LogCategory.NETWORK, "动态", "贡献日历命中缓存（TTL 内不重复请求）")
+            }
         } else {
             Logger.net("POST /graphql 不可用，降级为 received_events 近似", "GraphQL")
         }

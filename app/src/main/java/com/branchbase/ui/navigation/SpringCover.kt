@@ -6,6 +6,8 @@ import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.State
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -85,6 +87,20 @@ object CoverMotion {
      * 多留十几毫秒完全看不出来 —— 所以取整到 400 而不是卡着 390。
      */
     const val HOLD_MS = 400
+
+    /**
+     * **起播门控**（ms）：换页后先等这么久，再让弹簧开始走。
+     *
+     * 真机探针（377 前的那次诊断）量到：一次切 Tab 的第一帧里，重组成 50–70ms、
+     * 目标页首次绘制 20–200ms —— 这段时间如果和位移叠在一起，看到的就是「卡一下 → 猛地跳过去」。
+     * 门控把这一帧挪到**位移开始之前**：那几帧屏幕上只有静止的旧页（新页还在侧边外），
+     * 看不出任何差别；等首帧落地，弹簧从 0 开始走，第一段就是连续帧。
+     *
+     * 取 2 帧（33ms）而不是更长：门控本身是可见延迟（旧页多停一会儿），
+     * 2 帧在观感上仍在「跟手」范围内；超过 3 帧开始有「点了没反应」的味道。
+     * 与 `PageMotion.ENTER_DELAY_MS` 同一个思路，只是这里没有 tween 可以挂 delay，所以显式 `delay`。
+     */
+    const val GATE_MS = 33
 }
 
 /**
@@ -233,6 +249,8 @@ fun <S : Any> SpringCoverSwitcher(
         }
         run.dir = coverDirection(order(from), order(state))
         running = from
+        // 起播门控：把目标页首帧的组合 / 首次绘制挪到位移开始之前（见 CoverMotion.GATE_MS）
+        delay(CoverMotion.GATE_MS.toLong())
         // 弹簧从「侧边外」走到「落定」；打断时（快速折返）新的 Animatable 已由 remember(state) 建好
         enter.animateTo(1f, CoverMotion.spec())
         running = null
@@ -253,15 +271,20 @@ fun <S : Any> SpringCoverSwitcher(
                     // 因此参数全等，Compose 会整层跳过 —— 真机实测这能把切 Tab 的重组从 ~190ms 打下来。
                     val layerContent: @Composable () -> Unit =
                         remember(target) { { latestContent.value(target) } }
+                    val activeState = rememberPageActiveState(active)
                     CoverLayer(
                         active = active,
+                        activeState = activeState,
                         run = run,
                         // 只有当前页需要动画值；其余层恒 null ⇒ 参数不变 ⇒ 可跳过重组
                         enter = if (active) enter else null,
                         // 只有当前页与被它盖住的那一页参与绘制；其余保活层原地不动、也不画
                         visible = underlay == target,
                     ) {
-                        CompositionLocalProvider(LocalPageActive provides active) {
+                        CompositionLocalProvider(
+                            LocalPageActive provides active,
+                            LocalPageActiveState provides activeState,
+                        ) {
                             layerContent()
                         }
                     }
@@ -319,6 +342,7 @@ private class CoverRun {
 @Composable
 private fun CoverLayer(
     active: Boolean,
+    activeState: State<Boolean>,
     run: CoverRun,
     enter: Animatable<Float, AnimationVector1D>?,
     visible: Boolean,

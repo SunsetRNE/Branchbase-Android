@@ -18,6 +18,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -308,7 +311,11 @@ fun <S : PageLevel> PageSwitcher(
                     ),
                 ),
         ) {
-            CompositionLocalProvider(LocalPageActive provides active) {
+            val activeState = rememberPageActiveState(active)
+            CompositionLocalProvider(
+                LocalPageActive provides active,
+                LocalPageActiveState provides activeState,
+            ) {
                 // 注册顺序即优先级：这一句在 `content(target)` **之前** ⇒ 页面自己（或更深一层，
                 // 例如文件页的编辑态、决策页里的对话）注册的处理器后注册、优先命中；
                 // 只有它们都没接（enabled=false 或不存在）时，这里的默认返回才生效。
@@ -382,7 +389,12 @@ fun <S : Any> PanelSwitcher(
         contentKey = { it },
         label = label,
     ) { target ->
-        CompositionLocalProvider(LocalPageActive provides pageIsCurrent(target, state)) {
+        val active = pageIsCurrent(target, state)
+        val activeState = rememberPageActiveState(active)
+        CompositionLocalProvider(
+            LocalPageActive provides active,
+            LocalPageActiveState provides activeState,
+        ) {
             content(target)
         }
     }
@@ -443,6 +455,37 @@ internal fun transitionKindFor(heavy: Boolean, initialDepth: Int, targetDepth: I
 val LocalPageActive = staticCompositionLocalOf { true }
 
 /**
+ * 「这一层是不是可见」的 **State 版**（[LocalPageActive] 的伴生，两者由切换器一起下发）。
+ *
+ * ## 为什么还要一份 State
+ *
+ * [LocalPageActive] 是**组合期**读的：谁在页面体里读它（例如 `rememberPageResumeTick()`），
+ * 谁就会在切页那一帧**整页重组**一次。真机探针（2026-11-29，`[重组] X 第 N 次`）量到：
+ * 个人页切一次 Tab，**进入和离开的两页都会重跑页面体**（合 50–70ms 重组），
+ * 而其中唯一的原因就是这个「我是不是当前页」的翻转 —— 页面因此无法被 Compose 跳过。
+ *
+ * 这里再下发一个 `State<Boolean>`：想要「可见性」的页面**不要读 [LocalPageActive]**，
+ * 读这个对象、并且**只在 effect / `snapshotFlow` 里读 `.value`**（见 [rememberPageResumeTick]）。
+ * 对象本身引用不变 ⇒ 组合期没有任何依赖 ⇒ 切页不会让页面重组。
+ */
+val LocalPageActiveState = staticCompositionLocalOf<State<Boolean>> {
+    mutableStateOf(true)
+}
+
+/**
+ * 给某个保活层准备一个「可见性 State」（引用不变，值由 `SideEffect` 同步）。
+ *
+ * 值在**应用阶段**同步而不是组合期写：组合期写状态会触发额外一轮重组，
+ * 而这里要的只是「下一帧的 effect 读到新值」—— 晚一帧没有影响（消费方本来就要等一帧）。
+ */
+@Composable
+fun rememberPageActiveState(active: Boolean): State<Boolean> {
+    val state = remember { mutableStateOf(active) }
+    SideEffect { state.value = active }
+    return state
+}
+
+/**
  * 「这一页重新可见」的计数：首次组合算 1，之后**每次从隐藏变为可见 +1**。
  *
  * ## 页面为什么要用它
@@ -459,16 +502,17 @@ val LocalPageActive = staticCompositionLocalOf { true }
  */
 @Composable
 fun rememberPageResumeTick(): Int {
-    val visible = LocalPageActive.current
+    // 组合期只读「对象」，值在 effect 里读 —— 这一条决定了切页时页面能不能被 Compose 跳过
+    val active = LocalPageActiveState.current
     var tick by remember { mutableIntStateOf(1) }
-    // 首次组合（effect 的第一次运行）不算「重新可见」，否则会和初始值叠加成两次加载
-    var firstRun by remember { mutableStateOf(true) }
-    LaunchedEffect(visible) {
-        if (firstRun) {
-            firstRun = false
-            return@LaunchedEffect
+    LaunchedEffect(active) {
+        // `snapshotFlow` 会先吐出当前值：用 `last` 吃掉它，语义与旧版一致
+        //（首次组合算 1，之后每次「隐藏 → 可见」+1）
+        var last = active.value
+        snapshotFlow { active.value }.collect { visible ->
+            if (visible && !last) tick++
+            last = visible
         }
-        if (visible) tick++
     }
     return tick
 }
@@ -606,7 +650,11 @@ private fun KeepAliveTab(
             .graphicsLayer { this.alpha = alpha }
             .drawWithContent { if (alpha > ALPHA_EPSILON) drawContent() },
     ) {
-        CompositionLocalProvider(LocalPageActive provides active) { content() }
+        val activeState = rememberPageActiveState(active)
+        CompositionLocalProvider(
+            LocalPageActive provides active,
+            LocalPageActiveState provides activeState,
+        ) { content() }
     }
 }
 
