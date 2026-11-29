@@ -237,7 +237,7 @@
 | P1 | 语言 | `ui/settings/LanguageScreen.kt`（111 行） | 3 | 0 | 三行单选，行高偏松；「跟随系统」副标题有价值 | **B** | 未开始 |
 | P2 | 提交模式 | `ui/profile/CommitModeScreen.kt`（362 行） | 3 | 0 | 抽屉式说明，主页面只有 3 档 | **B** | 未开始 |
 | P2 | 本地仓库 | `SubPageScreens.kt` `LocalRepoScreen()` | 列表 | 决策页多 | 列表 + 决策页，属「操作页」不是「设置页」 | **A/后置** | 未开始 |
-| P2 | 账号管理 | `ui/profile/AccountsScreen.kt`（447 行） | 卡片 | 1 段 | 卡片 + 气泡 + 删除确认；本轮把身份入口指向它 | **B** | 未开始 |
+| P2 | 账号管理 | `ui/profile/AccountsScreen.kt`（约 660 行） | 卡片 | 1 段 | 卡片 + 气泡 + 删除确认；**2026-11-29 已改**（浮层卡 + 三语义底色 + 动作抽屉，见 [`settings-design.md`](settings-design.md) §二十五） | **B** | 已改 |
 | P2 | 仓库凭据 | `ui/settings/RepoCredentialsScreen.kt`（235 行） | 1 | 1 段 | 说明段落长；每条是 `DangerRow` | **A** | 未开始 |
 | 专项 | 日志 | `ui/log/LogScreen.kt`（489 行） | — | — | 已有 [`prototypes/log-redesign.md`](prototypes/log-redesign.md) 专项 | 按其专规 | 未开始 |
 

@@ -3,8 +3,6 @@ package com.branchbase.ui.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,22 +16,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,25 +41,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.branchbase.R
 import com.branchbase.core.Account
 import com.branchbase.core.AccountStatus
 import com.branchbase.core.AccountStore
 import com.branchbase.core.LocalRepos
-import com.branchbase.core.RustBridge
+import com.branchbase.ui.CardDrawer
+import com.branchbase.ui.cardSurface
+import com.branchbase.ui.TintChip
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.theme.Avatar
 import com.branchbase.ui.theme.Primer
-import kotlinx.coroutines.Dispatchers
+import com.branchbase.ui.theme.TintRole
+import com.branchbase.ui.theme.color
+import com.branchbase.ui.theme.textColor
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 账号管理页（属设置页规范里的「账户」组，见 `docs/specs/settings-design.md` §三）。
@@ -70,6 +75,25 @@ import kotlinx.coroutines.withContext
  *
  * 删除语义：只移除账号记录，该账号的本地仓库与任务记录保留 ——
  * 重新添加同 login 的账号后自动重新可见，其他账号始终看不到。
+ *
+ * ## 2026-11-29 改版：表面压密 + 三语义底色 + 动作进抽屉
+ *
+ * 这一轮把「设置二级页」统一到 1.4.99 / 2.0.0 的浮层语言（与消息页、提交模式页同一套）：
+ *
+ * 1. **表面只留身份与结论**：每行一张 `cardSurface(10dp, 2dp)` 浮层卡（卡距 4dp、
+ *    内边距 h10·v7、头像 26dp、单行 13sp（企业域名才多一行 10.5sp）），仓库数 / 检查时间 / 认证方式全部下沉。
+ *    原来那一排四枚徽标在本页是「第二屏才读得到的信息」，却天天占着一行高度。
+ * 2. **三语义底色兜住内容**：卡底色直接取状态语义面（`SuccessSurface` / `WarningSurface` /
+ *    `DangerSurface`），文字用对应的文字角色（`SuccessTextStrong` / `WarningTextStrong` /
+ *    `DangerText` —— 见 `TintRole.textColor` 与 `ThemeContrastTest`）。健康、要留意、已失效
+ *    三种结论扫一眼就分得开，不需要读字。未检查保持中性面：没有结论就不该染色。
+ * 3. **关键设置进抽屉**：卡片不再挂 `⋮` 菜单，点卡片 = 打开该账号的 `CardDrawer`
+ *    （检查 / 切换 / 删除 + 完整信息 + 隔离说明）；页头那枚计数徽标开汇总抽屉
+ *    （全部检查 + 隔离说明）。抽屉是项目里唯一那份自绘浮层（`ui/CardDrawer.kt`），
+ *    与个人页语言筛选、搜索选项抽屉同源。
+ *
+ * 密度口径（411dp 宽）：旧卡片 ≈ 44 头像 + 10 徽标行 + 24 内边距 + 10 卡距 ≈ 88dp/账号；
+ * 现在 26 头像 / 单行文字 ≈ 40dp + 4 卡距 ≈ 44dp/账号，一屏能多看见 2~3 个账号。
  */
 @Composable
 fun AccountsScreen(
@@ -87,10 +111,20 @@ fun AccountsScreen(
     var checking by remember { mutableStateOf<Set<String>>(emptySet()) }
     var deleteTarget by remember { mutableStateOf<Account?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
+    /** 当前打开的账号抽屉（存 id 而不是 [Account]：检查完状态要跟着刷新）。 */
+    var drawerId by remember { mutableStateOf<String?>(null) }
+    /** 页头汇总抽屉（全部检查 + 隔离说明）。 */
+    var summaryOpen by remember { mutableStateOf(false) }
 
     fun reload() {
         accounts = AccountStore.accounts(context)
         currentId = AccountStore.current(context)?.id
+    }
+
+    // 本地仓库数要读目录（[LocalRepos.count] 是 File.listFiles）。放进 remember 按账号列表缓存，
+    // 不要留在每帧的组合里 —— 旧版在卡片参数上裸调，滚动时每帧都在数文件。
+    val repoCounts = remember(accounts) {
+        accounts.associate { it.login to LocalRepos.count(context, it.login) }
     }
 
     /** 检查单个账号（委托给 [com.branchbase.core.AccountChecks]，与启动检查同一套判定）。 */
@@ -141,18 +175,21 @@ fun AccountsScreen(
             .statusBarsPadding().navigationBarsPadding(),
     ) {
         SubPageHeader(stringResource(R.string.nav_account), onBack) {
-            Text(
-                stringResource(R.string.action_check_all),
-                fontSize = 13.sp,
-                color = if (checking.isEmpty()) Primer.Blue500 else Primer.TextTertiary,
-                modifier = Modifier.clickable(enabled = checking.isEmpty()) {
-                    scope.launch { accounts.forEach { check(it) } }
-                },
+            SummaryBadge(
+                count = accounts.size,
+                status = summarize(accounts),
+                checking = checking.isNotEmpty(),
+                onClick = { summaryOpen = true },
             )
         }
 
         feedback?.let {
-            Text(it, fontSize = 12.sp, color = Primer.TextSecondary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            Text(
+                it,
+                fontSize = 11.5.sp,
+                color = Primer.TextSecondary,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
 
         if (accounts.isEmpty()) {
@@ -168,71 +205,109 @@ fun AccountsScreen(
         } else {
             BranchbaseLazyColumn(Modifier.weight(1f)) {
                 items(accounts, key = { it.id }) { a ->
-                    AccountCard(
+                    AccountRow(
                         account = a,
                         isCurrent = a.id == currentId,
                         isChecking = checking.contains(a.id),
-                        repoCount = LocalRepos.count(context, a.login),
-                        onCheck = { scope.launch { check(a) } },
-                        onSwitch = {
-                            if (AccountStore.switchTo(context, a.id)) {
-                                reload()
-                                feedback = context.getString(R.string.state_switched_account, a.login)
-                                // 重建 Activity：登录态从 session 键恢复，全 App 切到新账号
-                                (context as? android.app.Activity)?.recreate()
-                            }
+                        onClick = {
+                            Logger.ui("打开账号抽屉 @${a.login}", "Compose")
+                            drawerId = a.id
                         },
-                        onDelete = { deleteTarget = a },
                     )
                 }
                 item {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(1.dp, Primer.Border, RoundedCornerShape(10.dp))
-                            .clickable {
-                            // 记一行：这个功能出过一次「点了没反应」，当时日志里查不到任何线索
-                            Logger.ui("点「添加账号」→ 进入新增登录流程", "Compose")
-                            // 先寄存「我在哪」：新增登录页会整屏接管，本页与整个主界面子树都会被销毁，
-                            // 返回时靠这份寄存恢复回来（否则落在个人页主页，而不是这里）
-                            com.branchbase.ui.main.MainNavMemory.remember(
-                                com.branchbase.ui.main.MainNavMemory.Route(
-                                    tab = com.branchbase.ui.main.MainNavMemory.MainTab.HOME,
-                                    onProfile = true,
-                                    profileSubPage = SubPage.Accounts.name,
-                                ),
-                            )
-                            // 两条都发：loginViewModel 那条是给根布局的（已验证会重组的通道），
-                            // AddAccountFlow 是真源；onAdd 保留给宿主做别的钩子
-                            loginViewModel.addAccount()
-                            onAdd()
-                            Logger.ui(
-                                "新增流程标记 = ${com.branchbase.ui.auth.AddAccountFlow.active}",
-                                "Compose",
-                            )
-                        }.padding(vertical = 13.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, tint = Primer.Blue500, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        // 「添加账号」= 再登一个号（当前账号保持登录、凭据不动）。
-                        // 它的出口是登录流程里的返回键 → 回到本页，因此这里不再自称「登录」。
-                        Text(stringResource(R.string.action_add_account), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.Blue500)
+                    AddAccountCard {
+                        // 记一行：这个功能出过一次「点了没反应」，当时日志里查不到任何线索
+                        Logger.ui("点「添加账号」→ 进入新增登录流程", "Compose")
+                        // 先寄存「我在哪」：新增登录页会整屏接管，本页与整个主界面子树都会被销毁，
+                        // 返回时靠这份寄存恢复回来（否则落在个人页主页，而不是这里）
+                        com.branchbase.ui.main.MainNavMemory.remember(
+                            com.branchbase.ui.main.MainNavMemory.Route(
+                                tab = com.branchbase.ui.main.MainNavMemory.MainTab.HOME,
+                                onProfile = true,
+                                profileSubPage = SubPage.Accounts.name,
+                            ),
+                        )
+                        // 两条都发：loginViewModel 那条是给根布局的（已验证会重组的通道），
+                        // AddAccountFlow 是真源；onAdd 保留给宿主做别的钩子
+                        loginViewModel.addAccount()
+                        onAdd()
+                        Logger.ui(
+                            "新增流程标记 = ${com.branchbase.ui.auth.AddAccountFlow.active}",
+                            "Compose",
+                        )
                     }
                 }
-                item {
-                    Text(
-                        stringResource(R.string.note_account_isolation),
-                        fontSize = 11.5.sp,
-                        color = Primer.TextTertiary,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                    Spacer(Modifier.height(16.dp))
-                }
+                item { Spacer(Modifier.height(12.dp)) }
             }
         }
+    }
+
+    // ── 汇总抽屉：全部检查 + 隔离说明（原来常驻页尾的那段话） ────────────────
+    if (summaryOpen) {
+        CardDrawer(
+            title = stringResource(R.string.nav_account),
+            onDismiss = { summaryOpen = false },
+            trailing = { close ->
+                TextButton(onClick = close) {
+                    Text(stringResource(R.string.action_done), fontSize = 13.sp, color = Primer.Link)
+                }
+            },
+        ) { close ->
+            DrawerActionRow(
+                icon = Icons.Filled.Refresh,
+                role = TintRole.ACCENT,
+                label = stringResource(R.string.action_check_all),
+                value = if (checking.isEmpty()) {
+                    pluralStringResource(R.plurals.label_account_count, accounts.size, accounts.size)
+                } else {
+                    stringResource(R.string.state_checking_ellipsis)
+                },
+                enabled = checking.isEmpty(),
+                onClick = {
+                    close()
+                    scope.launch { accounts.forEach { check(it) } }
+                },
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                stringResource(R.string.note_account_isolation),
+                fontSize = 11.5.sp,
+                color = Primer.TextTertiary,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+
+    // ── 账号抽屉：检查 / 切换 / 删除 + 完整信息 ────────────────────────────
+    val drawerAccount = accounts.firstOrNull { it.id == drawerId }
+    if (drawerAccount != null) {
+        AccountDrawer(
+            account = drawerAccount,
+            isCurrent = drawerAccount.id == currentId,
+            isChecking = checking.contains(drawerAccount.id),
+            repoCount = repoCounts[drawerAccount.login] ?: 0,
+            onDismiss = { drawerId = null },
+            onCheck = {
+                drawerId = null
+                scope.launch { check(drawerAccount) }
+            },
+            onSwitch = {
+                drawerId = null
+                if (AccountStore.switchTo(context, drawerAccount.id)) {
+                    reload()
+                    feedback = context.getString(R.string.state_switched_account, drawerAccount.login)
+                    // 重建 Activity：登录态从 session 键恢复，全 App 切到新账号
+                    (context as? android.app.Activity)?.recreate()
+                }
+            },
+            onDelete = {
+                drawerId = null
+                deleteTarget = drawerAccount
+            },
+        )
     }
 
     deleteTarget?.let { target ->
@@ -263,7 +338,7 @@ fun AccountsScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        stringResource(R.string.note_delete_account_keeps_data, LocalRepos.count(context, target.login)),
+                        stringResource(R.string.note_delete_account_keeps_data, repoCounts[target.login] ?: 0),
                         fontSize = 12.sp,
                         color = Primer.TextTertiary,
                         lineHeight = 18.sp,
@@ -284,164 +359,467 @@ fun AccountsScreen(
     }
 }
 
+// ───────────────────────────── 表面：高密度浮层卡 ─────────────────────────────
+
+/**
+ * `AccountStore.Account.host` 的默认值（见 `Account` 的构造参数）。
+ *
+ * 只在「要不要多画一行域名」这一处比较用：默认域名不占位，企业版才占。
+ */
+private const val DEFAULT_HOST = "github.com"
+
+/**
+ * 一行账号：**浮层卡 + 三语义底色**（细则见文件头）。
+ *
+ * 卡是**整张点击目标**（无内部 `⋮`）：点开抽屉，动作都在里面 ——
+ * 一行里塞两枚点击目标在触屏上本来就容易点错，而这三个动作（检查 / 切换 / 删除）
+ * 本来也不属于「浏览列表」这件事。
+ */
 @Composable
-private fun AccountCard(
+private fun AccountRow(
+    account: Account,
+    isCurrent: Boolean,
+    isChecking: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    val fill = statusFill(account.status)
+    // 当前账号用主色描边；未检查（没有语义面）用中性描边兜出卡边；有语义面时不需要额外描边
+    val borderColor = when {
+        isCurrent -> Primer.Blue500
+        fill == null -> Primer.Border
+        else -> Color.Transparent
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .shadow(2.dp, shape)
+            .clip(shape)
+            .background(fill ?: Primer.BackgroundSecondary)
+            .border(if (isCurrent) 1.5.dp else 1.dp, borderColor, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Avatar(
+            url = account.avatarUrl,
+            login = account.login,
+            size = 26.dp,
+            // 卡底是语义浅色，头像底下垫一层纸白：首字母占位与浅色头像都还读得清
+            background = Primer.BackgroundPrimary,
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    account.login,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Primer.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (isCurrent) {
+                    Spacer(Modifier.width(5.dp))
+                    CurrentChip()
+                }
+            }
+            // 副行只在**域名不是 github.com** 时才画（企业版 GitHub 才需要这一行）：
+            // 默认域名与登录名都是噪声 —— 上一版是 `@login · github.com`，两段在多数账号上都白占一行。
+            // 仓库数 / 检查时间 / 认证方式都在抽屉里，表面只回答「是谁、什么状态」。
+            if (!account.host.isBlank() && !account.host.equals(DEFAULT_HOST, ignoreCase = true)) {
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    account.host,
+                    fontSize = 10.5.sp,
+                    color = Primer.TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        if (isChecking) {
+            CircularProgressIndicator(modifier = Modifier.size(9.dp), color = statusText(account.status), strokeWidth = 1.5.dp)
+            Spacer(Modifier.width(5.dp))
+        }
+        Text(
+            stringResource(account.status.labelRes),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = statusText(account.status),
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(2.dp))
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = Primer.TextTertiary,
+            modifier = Modifier.size(15.dp),
+        )
+    }
+}
+
+/** 「当前」：主色文字 + 12% 主色底，比旧的白底徽标小一档，不抢登录名的视觉宽度。 */
+@Composable
+private fun CurrentChip() {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(Primer.Blue500.copy(alpha = 0.12f))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    ) {
+        Text(
+            stringResource(R.string.label_current),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Primer.AccentText,
+        )
+    }
+}
+
+/** 「添加账号」：中性浮层卡（它是动作，不是账号，不参与三语义）。 */
+@Composable
+private fun AddAccountCard(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Add, contentDescription = null, tint = Primer.Blue500, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(5.dp))
+        // 「添加账号」= 再登一个号（当前账号保持登录、凭据不动）。
+        // 它的出口是登录流程里的返回键 → 回到本页，因此这里不再自称「登录」。
+        Text(stringResource(R.string.action_add_account), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.Blue500)
+    }
+}
+
+// ───────────────────────────── 页头：计数徽标 = 汇总抽屉入口 ─────────────────────────────
+
+/**
+ * 页头徽标：`N 个账号` + 展开箭头，点开汇总抽屉。
+ *
+ * 颜色同样走三语义（最坏的结论决定整枚徽标的底色）：用户不进抽屉也能看出
+ * 「有没有号出事了」。检查进行中降为中性灰，避免「正在检查」被误读成某个结论。
+ */
+@Composable
+private fun SummaryBadge(
+    count: Int,
+    status: AccountStatus,
+    checking: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg = if (checking) Primer.Gray150 else (statusFill(status) ?: Primer.Gray150)
+    val fg = if (checking) Primer.TextSecondary else statusText(status)
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(start = 10.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            pluralStringResource(R.plurals.label_account_count, count, count),
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+        )
+        Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+    }
+}
+
+// ───────────────────────────── 抽屉 ─────────────────────────────
+
+/**
+ * 单账号抽屉：完整信息 + 三个动作。
+ *
+ * 顺序按「会不会毁东西」排：检查（只读）→ 切换（可逆）→ 删除（不可逆，危险色）。
+ * 删除仍然走 `AlertDialog` 二次确认（规范 §6.4：不可逆动作不在抽屉里一步完成）。
+ */
+@Composable
+private fun AccountDrawer(
     account: Account,
     isCurrent: Boolean,
     isChecking: Boolean,
     repoCount: Int,
+    onDismiss: () -> Unit,
     onCheck: () -> Unit,
     onSwitch: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
-
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (isCurrent) Primer.SelectedRow else Primer.BackgroundPrimary)
-            .border(1.dp, if (isCurrent) Primer.Blue500 else Primer.Border, RoundedCornerShape(10.dp))
-            .padding(12.dp),
-    ) {
+    val checkText = checkTextOf(account.lastCheck)
+    CardDrawer(
+        title = account.login,
+        onDismiss = onDismiss,
+        trailing = { close ->
+            TextButton(onClick = close) {
+                Text(stringResource(R.string.action_done), fontSize = 13.sp, color = Primer.Link)
+            }
+        },
+    ) { close ->
+        // 身份块：头像 + login + host + 状态（这一行是信息，不承载动作）
         Row(verticalAlignment = Alignment.CenterVertically) {
             Avatar(
-                // avatarUrl：快照缺失时回落会话 user.avatar_url（老版本迁移来的账号只有会话）
                 url = account.avatarUrl,
                 login = account.login,
-                size = 44.dp,
-                background = if (isCurrent) Primer.Blue500 else Primer.Gray150,
+                size = 40.dp,
+                background = Primer.BackgroundSecondary,
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(account.login, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
+                    Text(
+                        account.login,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Primer.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     if (isCurrent) {
                         Spacer(Modifier.width(6.dp))
-                        Badge(stringResource(R.string.label_current), Primer.AccentText, Primer.InfoSurfaceSoft, Primer.Border)
+                        CurrentChip()
                     }
                 }
-                Spacer(Modifier.height(2.dp))
-                Text("@${account.login} · ${account.host}", fontSize = 12.sp, color = Primer.TextTertiary)
-            }
-            Box {
-                Icon(
-                    Icons.Filled.MoreVert,
-                    contentDescription = stringResource(R.string.action_more),
-                    tint = Primer.TextSecondary,
-                    modifier = Modifier.size(22.dp).iconTap { menuOpen = true },
-                )
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_check_status), fontSize = 13.sp) },
-                        onClick = { menuOpen = false; onCheck() },
+                // 域名单独成徽章：`@login · host` 那句里只有 host 有信息量（多数账号还是默认域名，
+                // 但抽屉是「完整信息」的地方，默认域名也照样给出，只是不再混在正文里）
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "@${account.login}",
+                        fontSize = 11.5.sp,
+                        color = Primer.TextTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    if (!isCurrent) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_switch_to_account), fontSize = 13.sp) },
-                            onClick = { menuOpen = false; onSwitch() },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_delete_account), fontSize = 13.sp, color = Primer.DangerText) },
-                        onClick = { menuOpen = false; onDelete() },
-                    )
+                    Spacer(Modifier.width(5.dp))
+                    AccountBadge(account.host, TintRole.NEUTRAL_SUBTLE)
                 }
             }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(account.status.labelRes),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = statusText(account.status),
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+        // 明细：认证方式 / 本地仓库数 / 上次检查 —— 三项各用一条语义色的**方角徽章**。
+        // 原来是「OAuth 授权 · 1 个本地仓库 · 7 分钟前检查」一整行了事：三件事挤在同一行灰字里，
+        // 扫不出哪个是哪类信息。分色之后蓝=登录方式、紫=数据量、绿/橙/红=检查结论，
+        // 与卡片的三语义底色同一套口径（[TintRole.color] / [TintRole.textColor]）。
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AccountBadge(stringResource(account.auth.labelRes), TintRole.ACCENT)
+            AccountBadge(stringResource(R.string.label_local_repo_count, repoCount), TintRole.DONE)
+            if (checkText != null) AccountBadge(checkText, statusBadgeRole(account.status))
         }
 
         Spacer(Modifier.height(10.dp))
-        // 徽标**横向可滚**：这几个徽标的宽度取决于 login 长度 / 仓库数 / 时间文案，
-        // 窄屏（360dp）上本来就会挤到行尾之外。溢出会让整行换行、卡片高度跳动 ——
-        // 用户看到的就是「检查时 UI 明显被撑高」。可滚之后宽度变化只影响滚不滚，不影响高度。
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatusBadge(status = account.status, checking = isChecking)
-            Spacer(Modifier.width(6.dp))
-            Badge(stringResource(account.auth.labelRes), Primer.TextTertiary, Primer.Gray150, Primer.Border)
-            Spacer(Modifier.width(6.dp))
-            Badge(stringResource(R.string.label_local_repo_count, repoCount), Primer.TextTertiary, Primer.Gray150, Primer.Border)
-            if (account.lastCheck > 0) {
-                Spacer(Modifier.width(6.dp))
-                Badge(relativeCheck(account.lastCheck), Primer.TextTertiary, Primer.Gray150, Primer.Border)
-            }
+        DrawerActionRow(
+            icon = Icons.Filled.Refresh,
+            role = TintRole.ACCENT,
+            label = stringResource(R.string.action_check_status),
+            value = if (isChecking) stringResource(R.string.state_checking_ellipsis) else null,
+            enabled = !isChecking,
+            onClick = {
+                close()
+                onCheck()
+            },
+        )
+        if (!isCurrent) {
+            DrawerActionRow(
+                icon = Icons.Filled.SwapHoriz,
+                role = TintRole.SUCCESS,
+                label = stringResource(R.string.action_switch_to_account),
+                onClick = {
+                    close()
+                    onSwitch()
+                },
+            )
         }
+        DrawerActionRow(
+            icon = Icons.Filled.Delete,
+            role = TintRole.DANGER,
+            label = stringResource(R.string.action_delete_account),
+            danger = true,
+            onClick = {
+                close()
+                onDelete()
+            },
+        )
+
+        Spacer(Modifier.height(10.dp))
+        Text(
+            stringResource(R.string.note_account_isolation),
+            fontSize = 11.5.sp,
+            color = Primer.TextTertiary,
+            lineHeight = 17.sp,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Spacer(Modifier.height(4.dp))
     }
 }
 
 /**
- * 账号状态徽标。
+ * 语义**方角徽章**：同色 12% 底 + 语义文字色（[TintRole.color] / [TintRole.textColor]）。
  *
- * ## 为什么不再把文案换成「检查中…」
- *
- * 原来检查时整块换成 `检查中…`：文案、底色、前景全变，徽标宽度也跟着变 ——
- * 而这一行还有「登录方式 / N 个本地仓库 / X 分钟前检查」几个徽标，宽度一变整行就重排，
- * 窄屏上直接溢出到行外，卡片高度随之跳动。用户的观感是「一检查 UI 就被撑高一下」。
- *
- * 现在**文案与配色始终是状态本身**，只在前面加一个固定 10dp 的转圈槽位；
- * 不检查时槽位用等宽 Spacer 占着，于是「检查中」这个状态的变化**完全不改变布局**。
- * 顺带一个好处：检查过程中用户仍能看到**上一次的结论**，而不是被一句「检查中」盖掉。
+ * 与 `ui/TintTag` 的分工：那个是 9sp 的「行内状态标签」，只有一枚字高；
+ * 这里是抽屉把「认证方式 / 仓库数 / 检查时间」三件事并排说清，用 6dp 圆角、10.5sp，
+ * 读得成三枚独立的块，而不是一句话被拆开。方块（不是胶囊）是有意的：
+ * 胶囊在本 App 里代表「可点的筛选」，信息牌不该长成能点的样子。
  */
 @Composable
-private fun StatusBadge(status: AccountStatus, checking: Boolean) {
-    val fg = statusFg(status)
-    val bg = statusBg(status)
+private fun AccountBadge(text: String, role: TintRole) {
+    val fill = role.color()
+    val ink = role.textColor()
     Box(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(bg).border(1.dp, Primer.Border, RoundedCornerShape(10.dp))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+        Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(fill.copy(alpha = 0.12f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // 固定槽位：无论检不检查都占同样宽度
-            Box(Modifier.size(10.dp), contentAlignment = Alignment.Center) {
-                if (checking) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(9.dp),
-                        color = fg,
-                        strokeWidth = 1.5.dp,
-                    )
-                }
-            }
+        Text(
+            text,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = ink,
+            maxLines = 1,
+        )
+    }
+}
+
+/** 检查时间徽章的语义色：跟着账号结论走（正常=绿 / 要留意=橙 / 已失效=红 / 未查=灰）。 */
+private fun statusBadgeRole(s: AccountStatus): TintRole = when (s) {
+    AccountStatus.OK -> TintRole.SUCCESS
+    AccountStatus.LIMITED, AccountStatus.UNREACHABLE -> TintRole.WARNING
+    AccountStatus.INVALID, AccountStatus.SUSPENDED -> TintRole.DANGER
+    else -> TintRole.NEUTRAL_SUBTLE
+}
+
+/**
+ * 抽屉里的一行：高密度浮层卡（10dp 圆角 / 2dp 阴影 / 3dp 行距）+ 语义图标牌 + 动作名。
+ *
+ * 尺寸照消息页抽屉的 `DrawerOptionRow`（h10·v7、13sp、24dp 牌）：一屏放得下 6~7 行，
+ * 不需要滚动条就能读完一个账号的全部动作。
+ */
+@Composable
+private fun DrawerActionRow(
+    icon: ImageVector,
+    role: TintRole,
+    label: String,
+    value: String? = null,
+    danger: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TintChip(icon = icon, role = role, size = 24.dp, corner = 7.dp, iconSize = 13.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = when {
+                danger -> Primer.DangerText
+                !enabled -> Primer.TextTertiary
+                else -> Primer.TextPrimary
+            },
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (value != null) {
+            Text(value, fontSize = 11.sp, color = Primer.TextTertiary)
             Spacer(Modifier.width(4.dp))
-            Text("● ${stringResource(status.labelRes)}", fontSize = 10.5.sp, color = fg)
         }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = if (danger) Primer.DangerText else Primer.TextTertiary,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
+// ───────────────────────────── 语义映射 ─────────────────────────────
+
+/**
+ * 状态 → 三语义**底色**（`SuccessSurface` / `WarningSurface` / `DangerSurface`）。
+ *
+ * 三档就够：健康 / 要留意 / 已失效。`UNKNOWN` 返回 `null`（不染色）——
+ * 「还没查过」不是一个结论，给它上色等于替用户下判断。
+ */
 @Composable
-private fun Badge(text: String, fg: Color, bg: Color, border: Color) {
-    Box(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(bg).border(1.dp, border, RoundedCornerShape(10.dp))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-    ) {
-        Text(text, fontSize = 10.5.sp, color = fg)
-    }
+private fun statusFill(s: AccountStatus): Color? = when (s) {
+    AccountStatus.OK -> Primer.SuccessSurface
+    AccountStatus.LIMITED, AccountStatus.UNREACHABLE -> Primer.WarningSurface
+    AccountStatus.INVALID, AccountStatus.SUSPENDED -> Primer.DangerSurface
+    else -> null
 }
 
+/**
+ * 状态 → **文字**角色。
+ *
+ * 必须用文字色而不是填充色（`Green500` / `Red500` / `Orange500`）：填充色压在同色浅底上
+ * 只有 2.6~4.4，见 `TintRole.textColor` 的对照表与 `ThemeContrastTest` 的钉子。
+ */
 @Composable
-private fun statusFg(s: AccountStatus): Color = when (s) {
+private fun statusText(s: AccountStatus): Color = when (s) {
     AccountStatus.OK -> Primer.SuccessTextStrong
+    AccountStatus.LIMITED, AccountStatus.UNREACHABLE -> Primer.WarningTextStrong
     AccountStatus.INVALID, AccountStatus.SUSPENDED -> Primer.DangerText
-    AccountStatus.LIMITED -> Primer.WarningTextStrong
     else -> Primer.TextTertiary
 }
 
-@Composable
-private fun statusBg(s: AccountStatus): Color = when (s) {
-    AccountStatus.OK -> Primer.SuccessSurface
-    AccountStatus.INVALID, AccountStatus.SUSPENDED -> Primer.DangerSurface
-    AccountStatus.LIMITED -> Primer.WarningSurface
-    else -> Primer.Gray150
+/** 多账号时页头徽标的结论：最坏的那个说了算（失效 > 限流/连不上 > 全正常 > 未知）。 */
+private fun summarize(accounts: List<Account>): AccountStatus = when {
+    accounts.any { it.status == AccountStatus.INVALID || it.status == AccountStatus.SUSPENDED } -> AccountStatus.INVALID
+    accounts.any { it.status == AccountStatus.LIMITED } -> AccountStatus.LIMITED
+    accounts.any { it.status == AccountStatus.UNREACHABLE } -> AccountStatus.UNREACHABLE
+    accounts.isNotEmpty() && accounts.all { it.status == AccountStatus.OK } -> AccountStatus.OK
+    else -> AccountStatus.UNKNOWN
 }
 
-/** 「3 分钟前 / 2 小时前 / 5 天前」 */
-private fun relativeCheck(at: Long): String {
-    val diff = System.currentTimeMillis() - at
-    val min = diff / 60000
+/**
+ * 「刚刚检查 / 3 分钟前检查 / 2 小时前检查 / 5 天前检查」。
+ *
+ * 全部走资源：旧版是硬编码中文，英文界面下会突然冒出中文（见 `TintRole` 同类的
+ * 文字色教训 —— 文案也一样，宁可多三条资源也不要漏）。
+ */
+@Composable
+private fun checkTextOf(at: Long): String? {
+    if (at <= 0L) return null
+    val min = ((System.currentTimeMillis() - at).coerceAtLeast(0L)) / 60000
     return when {
-        min < 1 -> "刚刚检查"
-        min < 60 -> "${min} 分钟前检查"
-        min < 60 * 24 -> "${min / 60} 小时前检查"
-        else -> "${min / (60 * 24)} 天前检查"
+        min < 1 -> stringResource(R.string.label_checked_just_now)
+        min < 60 -> pluralStringResource(R.plurals.label_checked_minutes_ago, min.toInt(), min.toInt())
+        min < 60 * 24 -> {
+            val h = (min / 60).toInt()
+            pluralStringResource(R.plurals.label_checked_hours_ago, h, h)
+        }
+        else -> {
+            val d = (min / (60 * 24)).toInt()
+            pluralStringResource(R.plurals.label_checked_days_ago, d, d)
+        }
     }
 }

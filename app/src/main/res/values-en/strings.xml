@@ -1412,6 +1412,11 @@
     <string name="label_local_repo_count">%1$s local repositories</string>
     <string name="action_delete_account">Delete account</string>
     <string name="action_check_all">Check all</string>
+    <string name="label_checked_just_now">Checked just now</string>
+    <plurals name="label_account_count">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d accounts</item>
+    </plurals>
     <string name="note_sign_in_to_manage">Sign in to manage local repositories and tasks</string>
     <string name="label_past_year">Past year</string>
     <string name="state_no_contribution_data">No contribution data yet</string>
@@ -1731,6 +1736,18 @@
     <plurals name="relative_months">
         <item quantity="one">%1$d month ago</item>
         <item quantity="other">%1$d months ago</item>
+    </plurals>
+    <plurals name="label_checked_minutes_ago">
+        <item quantity="one">Checked %1$d minute ago</item>
+        <item quantity="other">Checked %1$d minutes ago</item>
+    </plurals>
+    <plurals name="label_checked_hours_ago">
+        <item quantity="one">Checked %1$d hour ago</item>
+        <item quantity="other">Checked %1$d hours ago</item>
+    </plurals>
+    <plurals name="label_checked_days_ago">
+        <item quantity="one">Checked %1$d day ago</item>
+        <item quantity="other">Checked %1$d days ago</item>
     </plurals>
     <string name="event_action_opened">Opened</string>
     <string name="event_action_closed">Closed</string>

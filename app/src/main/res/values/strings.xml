@@ -1418,6 +1418,10 @@
     <string name="label_local_repo_count">%1$s 个本地仓库</string>
     <string name="action_delete_account">删除账号</string>
     <string name="action_check_all">全部检查</string>
+    <string name="label_checked_just_now">刚刚检查</string>
+    <plurals name="label_account_count">
+        <item quantity="other">%1$d 个账号</item>
+    </plurals>
     <string name="note_sign_in_to_manage">登录后即可管理本地仓库与任务</string>
     <string name="label_past_year">过去一年</string>
     <string name="state_no_contribution_data">暂无贡献数据</string>
@@ -1732,6 +1736,16 @@
     </plurals>
     <plurals name="relative_months">
         <item quantity="other">%1$d 个月前</item>
+    </plurals>
+    <!-- 账号卡片「上次检查」：相对时间 + 「检查」，与上面的 relative_* 分开是因为前缀/后缀不同 -->
+    <plurals name="label_checked_minutes_ago">
+        <item quantity="other">%1$d 分钟前检查</item>
+    </plurals>
+    <plurals name="label_checked_hours_ago">
+        <item quantity="other">%1$d 小时前检查</item>
+    </plurals>
+    <plurals name="label_checked_days_ago">
+        <item quantity="other">%1$d 天前检查</item>
     </plurals>
     <string name="event_action_opened">打开</string>
     <string name="event_action_closed">关闭</string>
