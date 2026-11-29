@@ -395,6 +395,22 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `UiProfileTest` 5 例 + `UiProfileWiringTest` 1 例，默认与 accessible 两种构建都通过。
 >   没进注册表、没发版；`BUILD-NOTES.md` §10.7 记录边界与下一步。
 
+> ㉘ **字体导入：SAF + 结构校验 + 预览确认**（2026-11-30，versionCode 387）：
+>   设置 → 语言 → 字体卡从「系统默认 / 内置文楷」扩成「系统 / 内置 / **导入项**」，
+>   卡底多一行「导入字体…」。流程：系统文件选择器（`OpenDocument`，`*/*`）→ 限量拷贝到 cache
+>   （边读边卡 60MB）→ `FontInspector` 纯 Kotlin 校验（sfnt 容器 / 表目录 / 必需表 / 字形数；
+>   明确拒 WOFF、WOFF2、TTC）→ 预览确认浮层（字体自称的名字 / 体积 / 许可 / 中英样例 /
+>   图标字体警告，判据是 `cmap` 同时覆盖 `A` 与 `a`）→ 落 `filesDir/fonts/<sha256 前 12>.ttf`
+>   并写行式索引 → 同一提交内两处渲染同时生效
+>   （Compose 的 `FontFamily(Font(file))` 与正文 WebView 的 `/userfonts/<id>.ttf` 拦截，
+>   URL 带内容哈希，换字体天然换缓存）。
+>   上限 5 个 / 单文件 60MB / 总量 120MB；重复导入按内容哈希合并；文件缺失时启动/进页自愈回
+>   系统字体并清死引用。云备份排除 `fonts/`（自动备份默认 25MB 额度，一份中文字体就会撑爆），
+>   设备迁移保留。
+>   新增测试：`FontInspectorTest` 11（合成 sfnt：正常/缺表/截断/零字形/WOFF/TTC/非字体/无拉丁/只有大写/CFF）
+>   + `FontIndexTest` 4（转义往返/坏行忽略/无残留）+ `FontPickTest` 7（旧值兼容/IMPORTED 形状/构建默认）；
+>   `FontWiringTest` 扩到 9，钉住 SAF → stage/commit/remove → 两处渲染整条链。
+
 > ㉗ **默认字体的构建期开关 + 中英声明**（2026-11-30，versionCode 386）：
 >   字体本来只有运行时档位（`font_choice`），没有任何「编出来就是文楷」的包。这一刀补上构建期默认：
 >   `-PdefaultFont=system|wenkai` → `BuildConfig.DEFAULT_FONT` → `FontRuntime` 初值；
@@ -6748,7 +6764,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（386 → 129）
+## 三、`versionCode` 流水（387 → 129）
+
+- **387**：字体导入：SAF + 结构校验 + 预览确认（2.0.0）—— 上面 ㉘（一次提交，故 +1）。
+
 
 - **386**：默认字体的构建期开关 + 中英声明（2.0.0）—— 上面 ㉗（一次提交，故 +1）。
 

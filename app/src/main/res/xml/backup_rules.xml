@@ -8,4 +8,6 @@
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="repo_credentials.xml" />
+    <!-- 导入字体同样是「大文件不该进云备份」：25MB 的默认额度会被一份中文字体吃掉 -->
+    <exclude domain="file" path="fonts/" />
 </full-backup-content>

@@ -887,3 +887,47 @@ APK 只大 ~3%。
 
 **下一步（未做）**：字体导入（要做就得先有容器校验 + 解析失败回退 + 私用区字体排除）、
 字号档（与 accessible profile 的 1.25× 是两个正交维度，别互相乘出不可控倍数）。
+
+### 10.9 字体导入（2026-11-30）
+
+| 项 | 内容 |
+|---|---|
+| 入口 | 设置 → 语言 → 字体卡 →「导入字体…」；列表里每项可删（行尾独立命中区） |
+| 选择 | SAF `ActivityResultContracts.OpenDocument()`，MIME 用 `*/*`（各 ROM 对字体的声明五花八门：`font/ttf`、`application/x-font-ttf`、`octet-stream`），**内容校验兜底** |
+| 校验 | `core/fonts/FontInspector`（纯 Kotlin）：sfnt 容器、表目录边界、必需表、字形数、`name`/`cmap` 元数据；明确拒绝 WOFF/WOFF2/TTC |
+| 确认 | 落盘前弹浮层：字体名（`name` 表）/ 体积 / 许可 / 中英混排样例 / 图标字体警告；取消即删临时文件 |
+| 存储 | `filesDir/fonts/<sha256 前 12>.ttf` + `index.json`（行式文本，`\t` 分隔 + 反斜杠转义） |
+| 上限 | 单文件 **60MB**、总量 **120MB**、最多 **5 个**（内置文楷不占额度） |
+| 去重 | 内容哈希：重复导入直接选中已有项，不存第二份 |
+| 生效 | Compose：`FontFamily(Font(file))`（按 id 缓存）；正文：`https://appassets.androidplatform.net/userfonts/<id>.ttf?v=<size>` 拦截直出 |
+| 自愈 | 文件缺失 → 启动 / 进语言页时回落系统字体并清掉死引用（`FontRuntime.init`、`LanguageScreen`） |
+| 备份 | 云备份**排除** `fonts/`（Android 自动备份默认 25MB 额度，一份中文字体就能撑爆、连带其它数据丢失）；设备迁移保留 |
+| 测试 | `FontInspectorTest` 11 + `FontIndexTest` 4 + `FontPickTest` 7 + `FontWiringTest` 9 |
+
+**为什么是「复制导入」而不是长期持有 SAF 的 URI**：字体是设置里**长期引用**的东西，而
+`content://` 的读权限会随授权失效、源文件会被移动或删除。读不到时整屏文字回落系统字体，
+用户只会觉得「我导入的字体自己没了」。复制进私有目录之后，字体与源文件彻底解耦。
+
+**为什么两段式（stage → commit）**：选错文件的代价是**整屏文字变形/变方块**，而用户往往只记得
+文件名是 `font.ttf`。stage 只做「拷到 cache + 校验 + 算哈希」，确认浮层把字体自称的名字、
+体积、许可和真字形样例摆出来之后才 commit 进 `filesDir`。取消 = 删临时文件，磁盘上不留痕迹，
+也不会有「导入了但没选中」的半成品。
+
+**为什么索引不用 JSON**：`org.json` 在 JVM 单测里是桩实现（调用即抛），而索引的读写恰恰是要
+用单测钉住的部分（它决定「用户的字体还在不在列表里」）。行式文本 + 转义足够表达六个字段，
+纯 Kotlin 编解码，`FontIndexTest` 直接跑临时目录。
+
+**安全边界**：字体是 Skia/HarfBuzz 的**原生解析面**，恶意/畸形字体历史上出过渲染进程崩溃。
+所以：只从系统选择器拿（不提供 URL 导入）、边读边卡大小上限、进 Skia 之前先做结构校验
+（`FontInspector`）、导入后再 `Typeface.createFromFile` 真解析一次。`shouldInterceptRequest`
+只认 `/userfonts/<12 位小写十六进制>.ttf` 这一种形状，再校验文件存在 —— 路径穿越在第一道被拒。
+
+**覆盖边界**：变量字体可用，但 v1 只按单字重使用（卡片上不承诺字重跟随）；TTC/WOFF 明确拒绝
+并给出「先转换」的提示；图标字体只**警告**不拒绝（用户可能就是想要装饰性字体，最终由他决定）。
+判据是 `cmap` 里**同时**有 `A` 与 `a`：正文是大小写混排的，缺任一种就会出方块 ——
+用「或」会把 Material Icons 这类只映射小写的图标字体放过去（实测：它 `A` 缺失、`a` 存在）。
+
+**测试**：`FontInspectorTest` 用合成 sfnt 覆盖「正常 / 缺 cmap / 截断 / 零字形 / WOFF / TTC /
+非字体 / 无拉丁 / CFF」九类；`FontIndexTest` 覆盖特殊字符往返、坏行忽略、无临时文件残留；
+`FontPickTest` 覆盖旧值兼容、`IMPORTED:` 形状、构建期默认；`FontWiringTest` 钉住
+SAF → stage/commit/remove → 两处渲染的整条链。

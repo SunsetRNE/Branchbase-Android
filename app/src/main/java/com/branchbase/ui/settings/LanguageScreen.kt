@@ -1,7 +1,13 @@
 package com.branchbase.ui.settings
 
+import android.text.format.Formatter
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,29 +17,42 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.core.fonts.FontInspector
+import com.branchbase.core.fonts.ImportedFont
+import com.branchbase.core.fonts.UserFonts
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.profile.ModeOptionRow
 import com.branchbase.ui.profile.SubPageHeader
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.composeFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * 语言（设置 → 外观 → 语言）—— 二级单选页，**两组**：界面语言 + 正文字体。
+ * 语言（设置 → 外观 → 语言）—— 二级页，**两组**：界面语言 + 正文字体。
  *
  * ## 界面语言这一组存在的条件
  *
@@ -46,24 +65,17 @@ import com.branchbase.ui.theme.composeFamily
  * 进来后旧系统只看到字体卡。行名仍是「语言」—— 字体是**文字呈现**的一种，与语言同属
  * 「文本」这个对象，不另开一行去挤主页。
  *
- * ## 选项从哪来
+ * ## 字体组
  *
- * 不写死任何语言列表：清单来自 `android:localeConfig`（AGP 按 `values-*` 目录生成，
- * 见 `app/build.gradle.kts`），语言名称来自 `Locale.getDisplayName`。
- * 所以**加一种语言 = 加一个 `values-xx/` 目录**，这一页不用改一行代码。
+ * 三档：系统默认 / 内置霞鹜文楷 / 导入项（数量不定）。导入走系统文件选择器（SAF），
+ * 选完先弹**确认浮层**（字体名 / 体积 / 许可 / 图标字体警告 / 用该字体渲染的样例），
+ * 确认后才落盘 —— 选错文件的成本是一次「取消」，而不是把整屏文字变成方块。
  *
  * ## 为什么切换不重建 Activity
  *
  * `MainActivity` 声明了 `configChanges="locale|layoutDirection"`，框架把新 Configuration
  * 应用到 Activity 的 Resources，Compose 的 `LocalConfiguration` 跟着更新 ——
  * 整棵树在同一帧里用新语言重组。不会白闪，也不会丢掉导航记忆、各页取数状态、WebView 滚动位置。
- *
- * ## 字体为什么放在这一页
- *
- * 字体决定「字长什么样」，语言决定「写的是哪国字」，两者是同一件事的两个维度：
- * 用户想到「换字体」时，第一条线索就是这里。字体卡是**独立一张卡片**（不是塞进语言单选组）：
- * 语言是系统 API 的映射，字体是应用内资产，混在一组里会让「跟随系统」这一行的语义变模糊。
- * 卡内还有一条预览与来源行，是这张卡的「管理」信息（版本 / 许可 / 上游仓库）。
  */
 @Composable
 fun LanguageScreen(onBack: () -> Unit) {
@@ -81,7 +93,53 @@ fun LanguageScreen(onBack: () -> Unit) {
     val languageAvailable = remember(uiLocale) { languagePickerAvailable(context) }
 
     // 字体档位走运行时状态：切换后整棵树立刻重组（主题里的 Typography 订阅同一个 StateFlow）
-    val fontChoice by FontRuntime.choice.collectAsState()
+    val fontPick by FontRuntime.pick.collectAsState()
+
+    // 导入列表只在进入 / 增删时读盘；不在组合期裸读（`UserFonts.list` 会做 N 次 stat + 读索引）
+    var imported by remember { mutableStateOf<List<ImportedFont>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    var staged by remember { mutableStateOf<UserFonts.Staged?>(null) }
+    var failure by remember { mutableStateOf<UserFonts.Failure?>(null) }
+    var confirmDelete by remember { mutableStateOf<ImportedFont?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun refresh() {
+        scope.launch {
+            imported = withContext(Dispatchers.IO) { UserFonts.list(context) }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        // 死引用自愈：存的导入项已被删掉 → 回落到系统默认（否则卡片上没有任何一行是选中态）
+        val current = FontRuntime.pick.value
+        if (current is FontPick.Imported && UserFonts.file(context, current.id) == null) {
+            FontRuntime.set(context, FontPick.System)
+        }
+        refresh()
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { UserFonts.stage(context, uri) }
+                busy = false
+                when (result) {
+                    is UserFonts.StageResult.Ready -> staged = result.staged
+                    is UserFonts.StageResult.AlreadyImported -> {
+                        // 同一份字节已经导入过：直接选中它，不再存第二份
+                        FontRuntime.set(context, FontPick.Imported(result.font.id))
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.font_import_exists),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                    is UserFonts.StageResult.Failed -> failure = result.failure
+                }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -130,45 +188,270 @@ fun LanguageScreen(onBack: () -> Unit) {
                 }
             }
 
-            // 字体卡：内置字体档位（系统默认 / 霞鹜文楷屏幕阅读版）。
-            // 两个选项互斥、点击即生效，不需要「应用」按钮 —— 字体切换是纯渲染层的事。
+            // 字体卡：内置两档 + 用户导入项 + 导入入口 + 预览/来源。
             SettingsSection(stringResource(R.string.font_section)) {
-                FontChoice.entries.forEachIndexed { index, entry ->
+                ModeOptionRow(
+                    label = stringResource(R.string.font_system),
+                    desc = stringResource(R.string.font_system_desc),
+                    selected = fontPick == FontPick.System,
+                    divider = false,
+                    onClick = { FontRuntime.set(context, FontPick.System) },
+                )
+                ModeOptionRow(
+                    label = stringResource(R.string.font_wenkai),
+                    desc = stringResource(R.string.font_wenkai_desc),
+                    selected = fontPick == FontPick.Wenkai,
+                    divider = true,
+                    onClick = { FontRuntime.set(context, FontPick.Wenkai) },
+                )
+                imported.forEachIndexed { index, font ->
                     ModeOptionRow(
-                        label = stringResource(entry.labelRes),
-                        // 说明给增量信息（版本 / 作用范围 / 体积），不复述档位名（规范 §6.2）
-                        desc = when (entry) {
-                            FontChoice.SYSTEM -> stringResource(R.string.font_system_desc)
-                            FontChoice.WENKAI -> stringResource(R.string.font_wenkai_desc)
+                        label = font.displayName,
+                        desc = stringResource(
+                            R.string.font_imported_desc,
+                            formatSize(context, font.sizeBytes),
+                            font.license ?: stringResource(R.string.font_license_unknown),
+                        ),
+                        selected = fontPick == FontPick.Imported(font.id),
+                        divider = true,
+                        // 行尾删除是**独立命中区**（不是选中态的一部分）：点行是选字体，点删除才是删
+                        trailing = {
+                            TextButton(onClick = { confirmDelete = font }) {
+                                Text(
+                                    stringResource(R.string.action_delete),
+                                    fontSize = 12.sp,
+                                    color = Primer.DangerText,
+                                )
+                            }
                         },
-                        selected = fontChoice == entry,
-                        divider = index != 0,
-                        onClick = { FontRuntime.set(context, entry) },
+                        onClick = { FontRuntime.set(context, FontPick.Imported(font.id)) },
                     )
                 }
                 SettingsDivider()
-                FontPreviewCard(fontChoice)
+                ImportRow(
+                    busy = busy,
+                    onClick = {
+                        if (!busy) {
+                            // 用 `*/*` 而不是只列 font/*：各家 ROM / 文件提供方对字体的 MIME 报得五花八门
+                            //（application/octet-stream、font/ttf、application/x-font-ttf…）。
+                            // 选错了也有一条校验链兜底（见 `FontInspector`），比「文件被置灰选不中」好。
+                            picker.launch(arrayOf("*/*"))
+                        }
+                    },
+                )
+                SettingsDivider()
+                FontPreviewCard(fontPick)
             }
 
             Spacer(Modifier.height(24.dp))
         }
     }
+
+    staged?.let { pending ->
+        FontImportDialog(
+            staged = pending,
+            onDismiss = {
+                UserFonts.discard(pending)
+                staged = null
+            },
+            onConfirm = {
+                busy = true
+                scope.launch {
+                    val font = withContext(Dispatchers.IO) { UserFonts.commit(context, pending) }
+                    busy = false
+                    staged = null
+                    if (font != null) {
+                        FontRuntime.set(context, FontPick.Imported(font.id))
+                        refresh()
+                    } else {
+                        failure = UserFonts.Failure.StoreError
+                    }
+                }
+            },
+        )
+    }
+
+    failure?.let { failed ->
+        AlertDialog(
+            onDismissRequest = { failure = null },
+            title = {
+                Text(
+                    stringResource(R.string.font_import_failed_title),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Primer.TextPrimary,
+                )
+            },
+            text = {
+                Text(
+                    importFailureText(failed, context),
+                    fontSize = 12.sp,
+                    color = Primer.TextTertiary,
+                    lineHeight = 18.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { failure = null }) {
+                    Text(stringResource(R.string.action_ok), color = Primer.Blue500)
+                }
+            },
+        )
+    }
+
+    confirmDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = {
+                Text(
+                    stringResource(R.string.font_delete_title, target.displayName),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Primer.TextPrimary,
+                )
+            },
+            text = {
+                Text(
+                    stringResource(R.string.font_delete_body),
+                    fontSize = 12.sp,
+                    color = Primer.TextTertiary,
+                    lineHeight = 18.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val removing = target
+                        confirmDelete = null
+                        scope.launch {
+                            withContext(Dispatchers.IO) { UserFonts.remove(context, removing.id) }
+                            if (FontRuntime.pick.value == FontPick.Imported(removing.id)) {
+                                FontRuntime.set(context, FontPick.System)
+                            }
+                            refresh()
+                        }
+                    },
+                ) { Text(stringResource(R.string.action_delete), color = Primer.DangerText) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+}
+
+/** 「导入字体…」行：与单选行同一套内边距，但没有选中圆点（它不是档位，是一个动作）。 */
+@Composable
+private fun ImportRow(busy: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !busy, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(if (busy) R.string.font_import_reading else R.string.font_import_action),
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (busy) Primer.TextTertiary else Primer.Blue500,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            stringResource(R.string.font_import_hint, UserFonts.MAX_FONTS),
+            fontSize = 11.sp,
+            color = Primer.TextTertiary,
+        )
+    }
+}
+
+/**
+ * 导入确认浮层。
+ *
+ * 这一层存在的理由：字体选错的代价是**整屏文字变形/变方块**，而用户往往只记得文件名叫
+ * `font.ttf`。所以在落盘前把「字体里自称的名字 + 体积 + 许可 + 真字形样例」摆出来。
+ * 预览用 `staged` 的临时文件渲染（还没进 `filesDir`），取消时文件会被删掉。
+ */
+@Composable
+private fun FontImportDialog(
+    staged: UserFonts.Staged,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val context = LocalContext.current
+    val previewFamily = remember(staged.id) { FontFamily(Font(staged.tempFile)) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(R.string.font_import_title),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = Primer.TextPrimary,
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    staged.displayName,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Primer.TextPrimary,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(
+                        R.string.font_import_meta,
+                        formatSize(context, staged.sizeBytes),
+                        staged.license ?: stringResource(R.string.font_license_unknown),
+                    ),
+                    fontSize = 11.sp,
+                    color = Primer.TextTertiary,
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    stringResource(R.string.font_preview_text),
+                    fontFamily = previewFamily,
+                    fontSize = 15.sp,
+                    lineHeight = 24.sp,
+                    color = Primer.TextPrimary,
+                )
+                if (staged.hasBasicLatin == false) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        stringResource(R.string.font_import_warn_icon),
+                        fontSize = 11.sp,
+                        color = Primer.DangerText,
+                        lineHeight = 16.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.font_import_confirm), color = Primer.Blue500)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 /**
  * 字体卡的「管理」部分：预览 + 来源行。
  *
- * 预览**用当前档位的字体渲染**（`composeFamily`；SYSTEM 为 null = 跟随主题的默认家族），
- * 所以点选哪一档，这块立刻变成哪一档的字形 —— 比任何名称描述都直接。
- *
- * 预览句同时含中文与拉丁字母：文楷的 CJK 与西文是两套度量，只放中文看不出
- * 「混排会不会挤」；来源行给出**版本 / 许可 / 上游**，是这张卡「可管理」的证据
- * （用户能据此回上游核对版本，而不是只能相信 App 里的一行字）。
+ * 预览**用当前档位的字体渲染**，所以点选哪一档，这块立刻变成哪一档的字形 —— 比任何名称描述
+ * 都直接。预览句同时含中文与拉丁：文楷的 CJK 与西文是两套度量，只放中文看不出混排会不会挤。
  */
 @Composable
-private fun FontPreviewCard(choice: FontChoice) {
+private fun FontPreviewCard(pick: FontPick) {
     val context = LocalContext.current
-    val family = choice.composeFamily(context)
+    val family = pick.composeFamily(context)
     Column(
         Modifier
             .fillMaxWidth()
@@ -193,5 +476,35 @@ private fun FontPreviewCard(choice: FontChoice) {
             fontSize = 11.sp,
             color = Primer.TextTertiary,
         )
+    }
+}
+
+private fun formatSize(context: android.content.Context, bytes: Long): String =
+    Formatter.formatShortFileSize(context, bytes)
+
+/** 失败原因 → 可读文案（每类给一句能指导下一步的话，不写「导入失败」）。 */
+@Composable
+private fun importFailureText(failure: UserFonts.Failure, context: android.content.Context): String = when (failure) {
+    UserFonts.Failure.Unreadable -> stringResource(R.string.font_error_unreadable)
+    is UserFonts.Failure.TooLarge -> stringResource(
+        R.string.font_error_too_large,
+        formatSize(context, failure.limitBytes),
+    )
+    UserFonts.Failure.TotalLimit -> stringResource(
+        R.string.font_error_total,
+        formatSize(context, UserFonts.MAX_TOTAL_BYTES),
+    )
+    is UserFonts.Failure.LimitReached -> stringResource(R.string.font_error_limit, failure.max)
+    UserFonts.Failure.Unsupported -> stringResource(R.string.font_error_unsupported)
+    UserFonts.Failure.StoreError -> stringResource(R.string.font_error_store)
+    is UserFonts.Failure.Rejected -> when (failure.problem) {
+        FontInspector.Problem.WOFF -> stringResource(R.string.font_error_woff)
+        FontInspector.Problem.COLLECTION -> stringResource(R.string.font_error_collection)
+        FontInspector.Problem.TOO_SMALL,
+        FontInspector.Problem.NOT_SFNT,
+        FontInspector.Problem.BAD_TABLE_DIR,
+        FontInspector.Problem.MISSING_TABLE,
+        FontInspector.Problem.NO_GLYPHS,
+        -> stringResource(R.string.font_error_broken, failure.problem.name)
     }
 }

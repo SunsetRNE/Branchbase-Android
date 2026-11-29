@@ -28,7 +28,7 @@ class FontWiringTest {
     @Test
     fun `主题按档位替换 Typography 的每个角色`() {
         val theme = source("src/main/java/com/branchbase/ui/theme/Theme.kt")
-        assertTrue(theme.contains("FontRuntime.choice.collectAsState()"))
+        assertTrue(theme.contains("FontRuntime.pick.collectAsState()"))
         assertTrue(theme.contains("typography = typography"))
         assertTrue(theme.contains("Typography().withFamily(family)"))
     }
@@ -40,7 +40,7 @@ class FontWiringTest {
         assertTrue(web.contains("WENKAI_WEB_PATH"))
         assertTrue(web.contains("Access-Control-Allow-Origin"))
         // 拦截必须早于 token 判空：未登录的正文页也要能拿到字体
-        val intercept = web.indexOf("request.url.path == WENKAI_WEB_PATH")
+        val intercept = web.indexOf("if (path == WENKAI_WEB_PATH)")
         val tokenCheck = web.indexOf("if (token.isEmpty()) return null // 未登录")
         assertTrue("字体拦截必须在 token 判断之前", intercept in 0 until tokenCheck)
     }
@@ -58,7 +58,10 @@ class FontWiringTest {
     fun `字体卡落在语言页且点击即生效`() {
         val language = source("src/main/java/com/branchbase/ui/settings/LanguageScreen.kt")
         assertTrue(language.contains("SettingsSection(stringResource(R.string.font_section))"))
-        assertTrue(language.contains("FontRuntime.set(context, entry)"))
+        // 每一档点击即生效（内置两档 + 导入项都走同一个 set 口）
+        assertTrue(language.contains("FontRuntime.set(context, FontPick.System)"))
+        assertTrue(language.contains("FontRuntime.set(context, FontPick.Wenkai)"))
+        assertTrue(language.contains("FontPick.Imported(font.id)"))
         // 语言组必须是条件渲染：旧系统上整组不出现，但页面仍可达
         assertTrue(language.contains("if (languageAvailable) {"))
     }
@@ -80,6 +83,29 @@ class FontWiringTest {
     }
 
     @Test
+    fun `字体导入的链路完整`() {
+        // SAF → 校验 → 两段式落盘 → 列表/删除 → 两处渲染
+        val language = source("src/main/java/com/branchbase/ui/settings/LanguageScreen.kt")
+        assertTrue(language.contains("ActivityResultContracts.OpenDocument()"))
+        assertTrue(language.contains("UserFonts.stage("))
+        assertTrue(language.contains("UserFonts.commit("))
+        assertTrue(language.contains("UserFonts.remove("))
+        // 拦截器只认 id 形状（12 位小写十六进制），防路径穿越
+        val web = source("src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
+        assertTrue(web.contains("USER_FONT_WEB_PREFIX"))
+        assertTrue(web.contains("USER_FONT_ID.matches(id)"))
+        assertTrue(web.contains("userFontFile"))
+        // 上限写死在存储层，界面只读它
+        val store = source("src/main/java/com/branchbase/core/fonts/FontStore.kt")
+        assertTrue(store.contains("MAX_FONTS"))
+        assertTrue(store.contains("FontIndex.write"))
+        // 校验器是纯 Kotlin，且拒绝 WOFF / TTC
+        val inspector = source("src/main/java/com/branchbase/core/fonts/FontInspector.kt")
+        assertTrue(inspector.contains("Problem.WOFF"))
+        assertTrue(inspector.contains("Problem.COLLECTION"))
+    }
+
+    @Test
     fun `ttf 不压缩`() {
         val gradle = source("build.gradle.kts")
         assertTrue(gradle.contains("noCompress += \"ttf\""))
@@ -90,7 +116,7 @@ class FontWiringTest {
         // SYSTEM 档必须返回 null（= 不传 fontFamily），而不是「系统字体」的显式家族：
         // 那样才能在默认档下与加字体之前逐像素一致。
         val fonts = source("src/main/java/com/branchbase/ui/theme/BranchbaseFonts.kt")
-        assertTrue(fonts.contains("FontChoice.SYSTEM -> null"))
+        assertTrue(fonts.contains("FontPick.System -> null"))
         assertFalse(fonts.contains("FontFamily.Default"))
     }
 }

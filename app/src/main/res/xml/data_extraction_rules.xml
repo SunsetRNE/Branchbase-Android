@@ -5,8 +5,15 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="repo_credentials.xml" />
+        <!--
+          导入字体（filesDir/fonts/，单个最大 60MB、总量 120MB）不参与**云备份**：
+          Android 的自动备份默认只有 25MB 额度，把字体塞进去会让整份备份超限，
+          连带其它数据一起保不住。换机仍可带走（见下面的 device-transfer）。
+        -->
+        <exclude domain="file" path="fonts/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="repo_credentials.xml" />
+        <!-- 设备迁移不带走的话，用户换机后会发现导入的字体全丢了 -->
     </device-transfer>
 </data-extraction-rules>

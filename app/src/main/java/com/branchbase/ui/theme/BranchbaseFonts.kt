@@ -4,7 +4,8 @@ import android.content.Context
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import com.branchbase.ui.settings.FontChoice
+import com.branchbase.core.fonts.UserFonts
+import com.branchbase.ui.settings.FontPick
 
 /**
  * 内置字体的**唯一真源**：资产路径、家族名、Web 侧的 URL 都只在这里声明。
@@ -53,6 +54,21 @@ const val WENKAI_WEB_HOST: String = "appassets.androidplatform.net"
 /** 字体在 Web 侧的路径（与 [WENKAI_FONT_ASSET] 的末段同名，便于对账）。 */
 const val WENKAI_WEB_PATH: String = "/fonts/LXGWWenKaiScreen.ttf"
 
+/**
+ * 用户导入字体在 WebView 里的路由前缀与家族名。
+ *
+ * 走同一个伪主机（[WENKAI_WEB_HOST]）：拦截器按「主机 + 前缀 + id 形状」三重校验，
+ * 只有 `<id>.ttf` 这种形状能落到文件系统，路径穿越在第一道就被挡掉。
+ * 家族名用固定别名而不是字体自带的名字：字体名里可能有引号/换行，直接拼进 CSS 会把样式写坏。
+ */
+const val USER_FONT_WEB_PREFIX: String = "/userfonts/"
+
+/** 导入字体在 CSS 里的家族名（固定别名，与字体自带名字无关）。 */
+const val USER_FONT_FAMILY: String = "Branchbase Imported Font"
+
+/** 导入字体的 Web URL：带 `v=<字节数>` 让「换了同 id 的实现」不可能发生（id 是内容哈希，本来就不会变）。 */
+fun userFontWebUrl(id: String, sizeBytes: Long): String = "https://$WENKAI_WEB_HOST$USER_FONT_WEB_PREFIX$id.ttf?v=$sizeBytes"
+
 /** `@font-face` 里引用的绝对 URL。 */
 val WENKAI_WEB_URL: String = "https://$WENKAI_WEB_HOST$WENKAI_WEB_PATH"
 
@@ -79,12 +95,25 @@ fun wenkaiFamily(context: Context): FontFamily =
     ).also { cachedWenkaiFamily = it }
 
 /**
- * 档位 → 实际字体家族。`SYSTEM` 返回 `null`：调用方据此**不传** `fontFamily`
+ * 档位 → 实际字体家族。`System` 返回 `null`：调用方据此**不传** `fontFamily`
  * （而不是传一个「系统字体」的显式家族），这样默认档与加字体之前的渲染完全一致。
+ *
+ * 导入项的家族按 `id` 缓存：`id` 是内容哈希，同一 id 的字体字节永不改变，缓存不会过期。
+ * 文件被删掉时返回 `null`（渲染回落系统字体），不会抛异常。
  */
-fun FontChoice.composeFamily(context: Context): FontFamily? = when (this) {
-    FontChoice.SYSTEM -> null
-    FontChoice.WENKAI -> wenkaiFamily(context)
+fun FontPick.composeFamily(context: Context): FontFamily? = when (this) {
+    FontPick.System -> null
+    FontPick.Wenkai -> wenkaiFamily(context)
+    is FontPick.Imported -> importedFamily(context, id)
+}
+
+/** 进程级：导入字体 id → FontFamily。只在主线程（组合期）读写。 */
+private val importedFamilies = HashMap<String, FontFamily>()
+
+private fun importedFamily(context: Context, id: String): FontFamily? {
+    importedFamilies[id]?.let { return it }
+    val file = UserFonts.file(context, id) ?: return null
+    return FontFamily(Font(file)).also { importedFamilies[id] = it }
 }
 
 /**

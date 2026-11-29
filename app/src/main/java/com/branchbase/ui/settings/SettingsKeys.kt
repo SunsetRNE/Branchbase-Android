@@ -74,8 +74,8 @@ object SettingsKeys {
     const val FRAME_WATCH = "frame_watch"
 
     /**
-     * 正文字体档位，值为 [com.branchbase.ui.settings.FontChoice] 的 `name`
-     * （`SYSTEM` / `WENKAI`）；缺失 = 系统默认。
+     * 正文字体档位，值为 [com.branchbase.ui.settings.FontPick.storeName]：
+     * `SYSTEM` / `WENKAI` / `IMPORTED:<12 位十六进制 id>`；缺失 = 构建期默认。
      *
      * 只存档位、**不存字体路径**：字体是随 APK 打包的资产（`assets/fonts/`），
      * 路径由 `ui/theme/BranchbaseFonts.kt` 唯一声明 —— 存路径等于把「资产清单」

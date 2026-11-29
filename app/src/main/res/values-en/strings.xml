@@ -23,7 +23,7 @@
     <string name="language_follow_system">Follow system</string>
     <string name="language_follow_system_desc">System language: %1$s</string>
 
-    <!-- Body font (ui/settings/FontChoice.kt) -->
+    <!-- Body font (ui/settings/FontPick.kt) -->
     <string name="font_section">Font</string>
     <string name="font_system">System default</string>
     <string name="font_system_desc">System font for UI and content</string>
@@ -31,6 +31,30 @@
     <string name="font_wenkai_desc">Bundled v1.530 · UI and content</string>
     <string name="font_preview_caption">Preview</string>
     <string name="font_source">Source lxgw/LxgwWenKai-Screen · SIL OFL 1.1</string>
+
+    <!-- Font import (SAF + validation + preview) -->
+    <string name="font_import_action">Import font…</string>
+    <string name="font_import_hint">Up to %1$d</string>
+    <string name="font_import_reading">Reading font…</string>
+    <string name="font_import_title">Import font</string>
+    <string name="font_import_confirm">Import and use</string>
+    <string name="font_import_meta">%1$s · %2$s</string>
+    <string name="font_import_warn_icon">This font has almost no Latin glyphs and may be an icon font; body text would render as boxes.</string>
+    <string name="font_import_exists">This font is already imported</string>
+    <string name="font_import_failed_title">Import failed</string>
+    <string name="font_imported_desc">Imported · %1$s · %2$s</string>
+    <string name="font_license_unknown">license unknown</string>
+    <string name="font_delete_title">Delete font “%1$s”?</string>
+    <string name="font_delete_body">If it is in use, the app falls back to the system font.</string>
+    <string name="font_error_broken">The font file is malformed (%1$s).</string>
+    <string name="font_error_woff">This is WOFF/WOFF2 — convert it to TTF/OTF first.</string>
+    <string name="font_error_collection">TTC font collections are not supported.</string>
+    <string name="font_error_too_large">The font exceeds the %1$s limit.</string>
+    <string name="font_error_total">Imported fonts exceed %1$s; delete one first.</string>
+    <string name="font_error_limit">Up to %1$d imported fonts; delete one first.</string>
+    <string name="font_error_unreadable">Could not read the file; pick it again.</string>
+    <string name="font_error_unsupported">The system could not load this font.</string>
+    <string name="font_error_store">Could not save the font (storage may be full).</string>
 
     <!-- Search types (ui/search/SearchType.kt) -->
     <string name="search_type_code">Code</string>

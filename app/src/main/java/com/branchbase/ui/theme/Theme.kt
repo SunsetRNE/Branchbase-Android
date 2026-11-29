@@ -134,12 +134,12 @@ fun BranchbaseTheme(
     // 走的是 `ProvideTextStyle(typography.labelLarge)` 这类角色样式，只有逐个角色换家族
     // 才能「正文 + 控件」一次生效（见 `BranchbaseFonts.withFamily`）。
     //
-    // `remember(fontChoice)`：切换档位才重建 `Typography`；主题深浅切换不重建，
+    // `remember(fontPick)`：切换档位才重建 `Typography`；主题深浅切换不重建，
     // 避免一次「字体没变、样式对象变了」的整树重组。
-    val fontChoice by FontRuntime.choice.collectAsState()
+    val fontPick by FontRuntime.pick.collectAsState()
     val fontContext = LocalContext.current
-    val typography = remember(fontChoice) {
-        val family = fontChoice.composeFamily(fontContext)
+    val typography = remember(fontPick) {
+        val family = fontPick.composeFamily(fontContext)
         if (family == null) Typography() else Typography().withFamily(family)
     }
 
