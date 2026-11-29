@@ -2,7 +2,12 @@ package com.branchbase.ui.profile
 
 import androidx.annotation.StringRes
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -42,15 +47,29 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Article
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Merge
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -73,16 +92,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -2236,6 +2260,9 @@ fun AboutScreen(onBack: () -> Unit) {
     val localFingerprint = remember { signatureFingerprint(context) }
     var remoteFingerprint by remember { mutableStateOf<String?>(null) }
     var remoteChecking by remember { mutableStateOf(true) }
+    // 校验说明默认收起：结论已由胶囊 + 签名/远程两行给出，这段是依据（指纹对照 / 失败原因），
+    // 展开才铺开。收起态让「校验」这一段只留结论，关于页真正能一屏看完。
+    var noteExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         remoteChecking = true
@@ -2266,6 +2293,14 @@ fun AboutScreen(onBack: () -> Unit) {
         BuildVerifyState.Matched -> Primer.SuccessTextStrong to Primer.SuccessSurface
         BuildVerifyState.Mismatched -> Primer.Red500 to Primer.DangerSurface
     }
+    // 语义图标牌与胶囊同一套判定：绿=通过、琥珀=取不到远端、红=不一致、灰=本地编译。
+    val verifyRole = when (state) {
+        BuildVerifyState.Checking -> TintRole.ACCENT
+        BuildVerifyState.LocalBuild -> TintRole.NEUTRAL
+        BuildVerifyState.RemoteUnavailable -> TintRole.WARNING
+        BuildVerifyState.Matched -> TintRole.SUCCESS
+        BuildVerifyState.Mismatched -> TintRole.DANGER
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
@@ -2278,32 +2313,37 @@ fun AboutScreen(onBack: () -> Unit) {
             // 身份行：图标 + 名称/副标题 + 校验结论胶囊（原来结论在页尾横幅，这里第一眼就能看到）
             AboutIdentityRow(copy.chip.resolve(), fg, bg)
 
-            // 版本信息
-            AboutCard(topGap = 10.dp) {
-                AboutInfoRow(stringResource(R.string.label_engineering_version), BuildConfig.ENGINEERING_VERSION)
-                AboutRowDivider()
-                AboutInfoRow(stringResource(R.string.label_standard_version), BuildConfig.STANDARD_VERSION)
-                AboutRowDivider()
-                AboutInfoRow(stringResource(R.string.label_build_time), BuildConfig.BUILD_TIME)
-                AboutRowDivider()
-                AboutInfoRow(stringResource(R.string.label_short_hash), BuildConfig.GIT_HASH)
-                AboutRowDivider()
-                AboutInfoRow(stringResource(R.string.label_git_bundle), "libgit2 1.7.2")
-                AboutRowDivider()
+            // 版本信息：一行一张浮层小卡（`cardSurface` 10dp 圆角 / 2dp 阴影，卡距 4dp）。
+            // 事实行用中性灰：颜色只留给「有结论」（绿/琥珀/红）与「能点」（蓝）。
+            AboutRowGroup {
+                AboutRow(Icons.Filled.Tag, TintRole.NEUTRAL, stringResource(R.string.label_engineering_version), BuildConfig.ENGINEERING_VERSION)
+                AboutRow(Icons.Filled.ConfirmationNumber, TintRole.NEUTRAL, stringResource(R.string.label_standard_version), BuildConfig.STANDARD_VERSION)
+                AboutRow(Icons.Filled.Schedule, TintRole.NEUTRAL, stringResource(R.string.label_build_time), BuildConfig.BUILD_TIME)
+                AboutRow(Icons.Filled.Fingerprint, TintRole.NEUTRAL, stringResource(R.string.label_short_hash), BuildConfig.GIT_HASH)
+                // Git 配置包版本来自构建期注入（app/build.gradle.kts 的 LIBGIT2_VERSION），不再写死
+                AboutRow(Icons.Filled.Merge, TintRole.NEUTRAL, stringResource(R.string.label_git_bundle), "libgit2 ${BuildConfig.LIBGIT2_VERSION}")
                 // 第三方代码编辑器痕迹：独立模块 :editor 封装，移除时删这行 + 该模块
-                AboutInfoRow(
+                AboutRow(
+                    Icons.Filled.Code,
+                    TintRole.NEUTRAL,
                     stringResource(R.string.label_code_editor),
                     stringResource(R.string.label_editor_module_info, com.branchbase.editor.EditorModuleInfo.NAME, com.branchbase.editor.EditorModuleInfo.VERSION, com.branchbase.editor.EditorModuleInfo.MODULE),
                 )
             }
 
-            // 构建校验：三行原始值 + 一行结论说明（原独立横幅的去重落点）
-            AboutCard(topGap = 10.dp) {
-                AboutInfoRow(stringResource(R.string.label_release_build), stringResource(variant.labelRes))
-                AboutRowDivider()
-                AboutInfoRow(stringResource(R.string.label_signature_check), if (variant != ReleaseVariant.UNKNOWN) stringResource(R.string.label_match) else stringResource(R.string.state_signature_abnormal))
-                AboutRowDivider()
-                AboutInfoRow(
+            // 构建校验：三行原始值 + 一行结论说明（原独立横幅的去重落点）。
+            // 图标取校验态本身（绿 / 琥珀 / 红），与右上角胶囊同一口径。
+            AboutRowGroup {
+                AboutRow(Icons.Filled.NewReleases, TintRole.NEUTRAL, stringResource(R.string.label_release_build), stringResource(variant.labelRes))
+                AboutRow(
+                    Icons.Filled.VerifiedUser,
+                    if (variant != ReleaseVariant.UNKNOWN) TintRole.SUCCESS else TintRole.WARNING,
+                    stringResource(R.string.label_signature_check),
+                    if (variant != ReleaseVariant.UNKNOWN) stringResource(R.string.label_match) else stringResource(R.string.state_signature_abnormal),
+                )
+                AboutRow(
+                    Icons.Filled.CloudDone,
+                    verifyRole,
                     stringResource(R.string.label_remote_check),
                     when {
                         remoteChecking -> stringResource(R.string.state_checking)
@@ -2312,31 +2352,33 @@ fun AboutScreen(onBack: () -> Unit) {
                         else -> stringResource(R.string.state_mismatch)
                     },
                 )
-                AboutRowDivider()
-                AboutVerifyNote(copy.detail.resolve(), fg)
+                AboutVerifyNote(
+                    text = copy.detail.resolve(),
+                    fg = fg,
+                    expanded = noteExpanded,
+                    onToggle = { noteExpanded = !noteExpanded },
+                )
             }
 
             // 开源协议 + 第三方声明：关于页是用户核对「这个包是什么、里面装了什么」的地方，
             // 所以声明也放在这里 —— 而不是只躺在仓库根目录（用户装的是 APK，不是仓库）。
             // 两份文件都是仓库根的真源：LICENSE（MIT）与 THIRD-PARTY-NOTICES.md（非 MIT 内容逐条列来源）
-            AboutCard(topGap = 10.dp) {
-                AboutLinkRow(stringResource(R.string.label_open_source_license), "MIT") {
+            AboutRowGroup {
+                AboutRow(Icons.Filled.Description, TintRole.LINK, stringResource(R.string.label_open_source_license), "MIT") {
                     openExternal(context, LICENSE_URL)
                 }
-                AboutRowDivider()
-                AboutLinkRow(stringResource(R.string.label_third_party_notices), "THIRD-PARTY-NOTICES.md") {
+                AboutRow(Icons.Filled.Article, TintRole.LINK, stringResource(R.string.label_third_party_notices), "THIRD-PARTY-NOTICES.md") {
                     openExternal(context, NOTICES_URL)
                 }
             }
 
             // 项目主页 + 开发交流群：关于页是用户找「去哪儿反馈」的地方，链接统一从这里出去。
             // QQ 群链接里的 authKey 会过期，所以群号也直接写在行里（过期了按号搜索即可）。
-            AboutCard(topGap = 10.dp) {
-                AboutLinkRow(stringResource(R.string.label_project_home), "SunsetRNE/Branchbase-Android") {
+            AboutRowGroup {
+                AboutRow(Icons.Filled.OpenInNew, TintRole.LINK, stringResource(R.string.label_project_home), "SunsetRNE/Branchbase-Android") {
                     openExternal(context, REPO_URL)
                 }
-                AboutRowDivider()
-                AboutLinkRow(stringResource(R.string.label_community_qq), "790735040") {
+                AboutRow(Icons.Filled.Groups, TintRole.LINK, stringResource(R.string.label_community_qq), "790735040") {
                     openExternal(context, QUN_URL)
                 }
             }
@@ -2378,35 +2420,142 @@ private fun AboutIdentityRow(chip: String, fg: Color, bg: Color) {
     }
 }
 
-/** 关于页卡片容器（16dp 页边距 + 8dp 圆角 + 描边；与设置页列表同一套观感）。 */
+/**
+ * 关于页的一组浮层行。
+ *
+ * 为什么不沿用「描边大卡 + 分隔线」：信息行本身只有一行高，大卡片把唯一的分组信号交给外框，
+ * 行与行之间只能靠 1dp 灰线硬分；改成**一行一张浮层小卡**后，间距自己就是节奏 ——
+ * 与账号管理页、消息页抽屉同一套语言（`cardSurface` + `TintChip`）。
+ *
+ * 行内上下各 2dp ⇒ 相邻卡距 4dp；组与组之间补 10dp（视觉 14dp），让「版本 / 校验 / 声明 / 入口」
+ * 四段读得出来 —— 6dp 那版与卡距只差 2dp，肉眼分不出组。
+ */
 @Composable
-private fun AboutCard(topGap: Dp, content: @Composable ColumnScope.() -> Unit) {
+private fun AboutRowGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp), content = content)
+}
+
+/**
+ * 一行浮层卡：语义图标牌 + 标题 + 右对齐值（给了 [onClick] 才画 `›`，值走链接蓝）。
+ *
+ * 图标只用三套语义色（[TintRole]）：**中性灰**=只读事实（版本号 / 构建时间 / libgit2…）、
+ * **绿 / 琥珀 / 红**=校验结论（通过 / 取不到远端 / 不一致，与右上角胶囊同一套判定）、
+ * **蓝**=可点入口。事实不染色，颜色只在「有结论」和「能点」的地方出现 —— 14 枚蓝牌会让
+ * 颜色失去含义，分组也读不出来。
+ *
+ * 图标牌 18dp（默认 22dp 小一档）：本页一行只有 12.5sp 文字，22dp 的牌会把行高顶上去。
+ */
+@Composable
+private fun AboutRow(
+    icon: ImageVector,
+    role: TintRole,
+    title: String,
+    value: String,
+    onClick: (() -> Unit)? = null,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .cardSurface(shape = shape, elevation = 2.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TintChip(icon = icon, role = role, size = 18.dp, corner = 6.dp, iconSize = 11.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(title, fontSize = 12.5.sp, color = Primer.TextSecondary, maxLines = 1)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            value,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (onClick != null) Primer.Blue500 else Primer.TextPrimary,
+            textAlign = TextAlign.End,
+            // 标准版本号（版本-时间-哈希）与仓库全名偏长：允许折成两行，而不是截断或挤掉标题
+            maxLines = 2,
+            modifier = Modifier.weight(1f),
+        )
+        if (onClick != null) {
+            Spacer(Modifier.width(4.dp))
+            Text("›", fontSize = 14.sp, color = Primer.TextTertiary)
+        }
+    }
+}
+
+/**
+ * 校验说明（原横幅的 detail）：**默认收起**，点整行展开（含右侧箭头）。
+ *
+ * 为什么收起：结论已经由右上角胶囊 + 「签名校验 / 远程校验」两行给出，这段只是**依据**
+ * （指纹对照、取不到远端的原因）。一开始就铺开，等于让证据抢在结论前面占掉一行半，
+ * 而且这一页（13 行）本来就以「一屏看完」为目标。
+ *
+ * 动效沿用首页「待处理」那一套：`expandVertically(spring(0.55, 420))` + 120ms 淡入 ——
+ * 弹簧带过冲才读作「弹出来」，等高 tween 是生硬那一版；收起仍走 260ms tween，
+ * 避免回弹把下面两张卡顶得发飘。箭头用同一颗 spring 转 180°，与展开同一拍。
+ *
+ * 读屏：整行是一个按钮（`角色 = Button`），`onClickLabel` 给动作（展开 / 收起），
+ * `stateDescription` 给当前态（已展开 / 已折叠）—— 与首页折叠头同一套语义。
+ */
+@Composable
+private fun AboutVerifyNote(text: String, fg: Color, expanded: Boolean, onToggle: () -> Unit) {
+    // 读屏两段文案：动作（展开 / 收起）与当前态（已展开 / 已折叠），复用全局同一批资源
+    val actionLabel = stringResource(if (expanded) R.string.action_collapse else R.string.action_expand)
+    val stateText = stringResource(if (expanded) R.string.state_expanded else R.string.state_collapsed)
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
+        label = "aboutVerifyNoteChevron",
+    )
+    // 它自己也是一张浮层卡：校验说明不属于「结论」，但**属于这一列的排版**。
+    // 之前做成卡片外的一行小字，左缘比所有卡片内缩 10dp、上下悬在留白里 —— 全页只有它
+    // 不是卡，读起来像一条走丢的链接。现在与其它行同宽同高（28dp），只是没有右值、右侧是箭头。
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = topGap)
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, Primer.Border, RoundedCornerShape(8.dp)),
-        content = content,
-    )
-}
-
-/** 卡片内行间分隔线（紧凑版行距只有 8dp，没有它几行会糊成一块）。 */
-@Composable
-private fun AboutRowDivider() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Primer.Border))
-}
-
-/** 校验说明行（原横幅的 detail）：小字 + 状态色，跟着校验卡片走。 */
-@Composable
-private fun AboutVerifyNote(text: String, fg: Color) {
-    Text(
-        text,
-        fontSize = 11.5.sp,
-        color = fg.copy(alpha = 0.9f),
-        lineHeight = 16.sp,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-    )
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+            .clickable(onClickLabel = actionLabel, onClick = onToggle)
+            .semantics {
+                role = Role.Button
+                stateDescription = stateText
+            },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TintChip(Icons.Filled.Info, TintRole.NEUTRAL, size = 18.dp, corner = 6.dp, iconSize = 11.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.label_verify_note), fontSize = 12.5.sp, color = Primer.TextSecondary)
+            Spacer(Modifier.weight(1f))
+            Icon(
+                Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = Primer.TextTertiary,
+                modifier = Modifier.size(16.dp).rotate(rotation),
+            )
+        }
+        // 展开体在同一张卡里向下长：卡外的间距/圆角/阴影都不用重算，弹簧过冲也不会溢出圆角
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(
+                animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
+                expandFrom = Alignment.Top,
+            ) + fadeIn(animationSpec = tween(120)),
+            exit = shrinkVertically(animationSpec = tween(260)) + fadeOut(animationSpec = tween(150)),
+        ) {
+            Text(
+                text,
+                fontSize = 11.5.sp,
+                color = fg.copy(alpha = 0.9f),
+                lineHeight = 16.sp,
+                // 与标题文字左缘对齐（10 内边距 + 18 图标牌 + 8 间距），不跟图标牌并排
+                modifier = Modifier.fillMaxWidth().padding(start = 36.dp, end = 10.dp, bottom = 8.dp),
+            )
+        }
+    }
 }
 
 /** 项目主页（仓库地址，同时说明只做 Android）。 */
@@ -2440,56 +2589,6 @@ private fun openExternal(context: android.content.Context, url: String) {
     runCatching {
         context.startActivity(
             android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)),
-        )
-    }
-}
-
-/** 关于页的可点击链接行（标题 + 右侧值 + `›`）；上下 12dp 保住 ~41dp 的点击高度。 */
-@Composable
-private fun AboutLinkRow(title: String, value: String, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, fontSize = 13.sp, color = Primer.TextSecondary, maxLines = 1)
-        Spacer(Modifier.width(10.dp))
-        // 值占满剩余宽度并右对齐：窄屏上由它省略（而不是让标题被挤掉或整行溢出）
-        Text(
-            value,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Primer.Blue500,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(4.dp))
-        Text("›", fontSize = 14.sp, color = Primer.TextTertiary)
-    }
-}
-
-@Composable
-private fun AboutInfoRow(key: String, value: String) {
-    Row(
-        // 上下 8dp（原 12dp）：紧凑版行距收紧，靠行间 1dp 分隔线区分，
-        // 又不至于把可读性压没（12.5sp 正文 + 8dp 留白 ≈ 33dp 行高）
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Text(key, fontSize = 12.5.sp, color = Primer.TextSecondary)
-        Spacer(Modifier.width(12.dp))
-        Text(
-            value,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Primer.TextPrimary,
-            textAlign = TextAlign.End,
-            // 值占满剩余宽度并右对齐：标准版本号（版本-时间-哈希）较长，窄屏允许折行而不是被省略
-            modifier = Modifier.weight(1f),
         )
     }
 }

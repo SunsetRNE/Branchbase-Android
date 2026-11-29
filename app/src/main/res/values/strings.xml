@@ -623,7 +623,7 @@
     <string name="error_repo_status_engine_unavailable">无法读取仓库状态（引擎不可用）</string>
     <string name="error_update_failed">更新失败：%1$s</string>
     <string name="label_editor_module_info">%1$s %2$s（%3$s）</string>
-    <string name="label_project_home">项目主页（仅 Android）</string>
+    <string name="label_project_home">项目主页</string>
     <string name="toast_cloned_to">已拉取到 %1$s</string>
     <string name="confirm_discard_before_switch_body">工作区有 %1$s 个改动，切换分支可能失败或覆盖它们。\n确认后会先撤销所有改动再切换（此操作不可撤销）。</string>
     <string name="state_diverged_needs_decision">本地与远端分叉（需决策）</string>
@@ -1939,6 +1939,11 @@
     <string name="verify_chip_mismatched">✗ 签名不一致</string>
     <string name="verify_detail_mismatched">本地 %1$s / 远端 %2$s，该 APK 可能被重新打包，建议立即卸载</string>
     <string name="verify_fingerprint_unreadable">（读取失败）</string>
+    <!-- 关于页「校验说明」折叠头：结论之外的依据默认收起，展开才看指纹对照 / 失败原因。
+         「展开 / 收起」复用 action_expand / action_collapse；这里只补标题与两个读屏状态。 -->
+    <string name="label_verify_note">校验说明</string>
+    <string name="state_expanded">已展开</string>
+    <string name="state_collapsed">已折叠</string>
     <!-- 发版三档（`ReleaseType`）：「预发布 / 草稿」复用 `label_prerelease` / `label_draft`，这里补正式发布与三条说明。 -->
     <string name="release_type_stable">正式发布</string>
     <string name="release_type_stable_hint">所有人可见，并占据仓库的「最新发布」</string>

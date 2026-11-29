@@ -614,7 +614,7 @@
     <string name="error_repo_status_engine_unavailable">Cannot read repository status (engine unavailable)</string>
     <string name="error_update_failed">Update failed: %1$s</string>
     <string name="label_editor_module_info">%1$s %2$s (%3$s)</string>
-    <string name="label_project_home">Project home (Android only)</string>
+    <string name="label_project_home">Project home</string>
     <string name="toast_cloned_to">Cloned to %1$s</string>
     <string name="confirm_discard_before_switch_body">The working tree has %1$s changes; switching branches may fail or overwrite them.\nIf you confirm, all changes are discarded before switching (this cannot be undone).</string>
     <string name="state_diverged_needs_decision">Local and remote have diverged (decision needed)</string>
@@ -1907,6 +1907,11 @@
     <string name="verify_chip_mismatched">✗ Signature mismatch</string>
     <string name="verify_detail_mismatched">Local %1$s / remote %2$s — this APK may have been repackaged; uninstall it immediately</string>
     <string name="verify_fingerprint_unreadable">(unreadable)</string>
+    <!-- About page "verification details" disclosure: the evidence behind the verdict is
+         collapsed by default; expanding shows the fingerprint comparison / failure reason. -->
+    <string name="label_verify_note">Verification details</string>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
     <string name="release_type_stable">Public release</string>
     <string name="release_type_stable_hint">Visible to everyone; becomes the repository’s “Latest release”</string>
     <string name="release_type_prerelease_hint">Visible to everyone, but not marked as “Latest release”</string>

@@ -51,6 +51,13 @@ val gitHash = gitShortHash()
 // 标准版本号 = 工程版本号-年月日-时分-七位哈希
 val standardVersion = "$engineeringVersion-$buildTime-$gitHash"
 
+// Git 配置包（libgit2）版本：真源是 core/Cargo.toml 的 `git2 = "0.18"`（vendored libgit2 1.7.x）。
+//
+// 关于页此前把这串**写死在 Kotlin 里**（`"libgit2 1.7.2"`）—— 依赖升级后界面会悄悄说谎，
+// 编译与测试都发现不了。现在构建期注入成 BuildConfig；交叉编译 core 换上游时，
+// 用 `-Pbranchbase.libgit2Version=x.y.z`（或 gradle.properties）覆盖，不必再改 UI。
+val libgit2Version: String = providers.gradleProperty("branchbase.libgit2Version").getOrElse("1.7.2")
+
 // ── Release 签名（从 CI Secrets 环境变量注入） ──
 val releaseKeystoreBase64 = System.getenv("KEYSTORE_BASE64")
 val releaseStorePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
@@ -109,6 +116,8 @@ android {
         buildConfigField("String", "STANDARD_VERSION", "\"$standardVersion\"")
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
+        // Git 配置包（libgit2）版本：跟随 core/Cargo.toml 的 git2 依赖，见文件上方注释
+        buildConfigField("String", "LIBGIT2_VERSION", "\"$libgit2Version\"")
     }
 
     signingConfigs {

@@ -223,14 +223,25 @@
 
 ## 7. 关于页
 
-紧凑单屏：图标 52dp（`SubPageScreens.kt:1774`）与名称同行 + 右侧校验结论胶囊 + 两张信息卡。
+紧凑单屏浮层列表：图标 52dp（`ui/profile/SubPageScreens.kt` 的 `AboutIdentityRow`）与名称同行
++ 右侧校验结论胶囊 + 四组「一行一张浮层小卡」（`cardSurface(10dp, 2dp)`、卡距 4dp、
+图标牌 18dp；`AboutRow` / `AboutRowGroup`）。
 
-- **版本号标准化展示**：工程版本 / 标准版本号 / 构建时间 / 七位哈希 / Git 配置包 / 代码编辑器（`:1712-1722`）；
-  命名体系见 [`BUILD-NOTES.md`](BUILD-NOTES.md) §二。
+- **三套语义图标**：中性灰（`NEUTRAL`）= 只读事实（版本号 / 构建时间 / libgit2…）、
+  绿 / 琥珀 / 红（`SUCCESS` / `WARNING` / `DANGER`）= 校验结论（与右上角结论胶囊同一套
+  `BuildVerifyState` 判定）、蓝（`LINK`）= 可点入口。事实不染色 —— 首版全蓝时 14 枚牌
+  等于没有颜色，分组也读不出来。
+- **版本号标准化展示**：工程版本 / 标准版本号 / 构建时间 / 七位哈希 / Git 配置包 / 代码编辑器；
+  命名体系见 [`BUILD-NOTES.md`](BUILD-NOTES.md) §二。**Git 配置包版本不写死在 UI**：
+  `BuildConfig.LIBGIT2_VERSION` 由 `app/build.gradle.kts` 注入（真源 `core/Cargo.toml` 的 `git2 = "0.18"`，
+  `-Pbranchbase.libgit2Version=x.y.z` 可覆盖）；编辑器版本同理走 `EditorModuleInfo.VERSION`。
+- **校验说明可折叠**：结论之外的依据（指纹对照 / 取不到远端的原因）默认收起在「校验说明」
+  折叠卡里（`AboutVerifyNote`：一行 28dp 浮层卡 + 旋转箭头，展开体在同一张卡内向下长，
+  `expandVertically(spring)`）；读屏给动作 + 已展开 / 已折叠。
 - **构建校验五态**（发布版本 / 签名校验 / 远程校验 + 一行结论说明）由纯函数 `verifyCopy` 产出
-  （`ui/profile/SigningVerify.kt:97-117`）：`校验中…` / `本地编译` / `无法校验` / `✓ 签名一致` / `签名不一致`
+  （`ui/profile/SigningVerify.kt`）：`校验中…` / `本地编译` / `无法校验` / `✓ 签名一致` / `签名不一致`
   （状态枚举 `BuildVerifyState`，钉子 `SigningVerifyTest`）。
-- 末尾是项目主页与开发交流群入口。
+- 末尾是开源协议 / 第三方声明、项目主页与开发交流群入口。
 
 ## 8. 返回键
 
