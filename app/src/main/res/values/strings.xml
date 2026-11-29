@@ -891,6 +891,26 @@
     <string name="error_login_name_missing">未获取到登录名，请重新登录</string>
     <string name="label_by_contribution_calendar">按贡献日历</string>
     <string name="label_activity_by_type">活动类型分布</string>
+    <string name="label_last_half_year">近半年</string>
+    <string name="label_one_year">一年</string>
+    <string name="label_half_year">半年</string>
+    <string name="label_activity_filter">筛选活动</string>
+    <string name="label_all_activity_types">全部类型</string>
+    <string name="prefix_only_activity_type">仅 %1$s</string>
+    <string name="prefix_activity_highlight_range">已高亮 %1$s · %2$s 次贡献 · 峰值 %3$s 次/天</string>
+    <string name="note_activity_range_hint">点任意概览卡：高亮贡献墙区间，并按范围收窄最近活动</string>
+    <string name="state_no_activity_in_filter">当前筛选下没有活动</string>
+    <string name="label_days_highlighted">天 · 已高亮</string>
+    <string name="label_contributions_short">次贡献</string>
+    <string name="label_peak_per_day">峰值 · 次/天</string>
+    <string name="label_active_days_value">活跃 %1$s 天</string>
+    <string name="label_max_per_day_value">最深 %1$s 次/天</string>
+    <string name="label_activity_total_value">共 %1$s 次活动</string>
+    <string name="label_activity_other_types">其余 %1$s 类共 %2$s 次</string>
+    <string name="label_activity_range">时间范围</string>
+    <string name="label_head">最新</string>
+    <string name="label_commit">提交</string>
+    <string name="action_open_in_branchbase">在 Branchbase 中打开</string>
     <plurals name="label_contribution_count">
         <item quantity="other">%1$s 次贡献</item>
     </plurals>
@@ -1765,6 +1785,7 @@
     <string name="activity_created">创建了%1$s</string>
     <string name="activity_deleted_named">删除了%1$s %2$s</string>
     <string name="activity_deleted">删除了%1$s</string>
+    <string name="label_push_times_badge">%1$s 次推送</string>
     <string name="activity_push_times">推送了 %1$d 次</string>
     <string name="activity_push_plain">推送了代码</string>
     <string name="activity_push_branch_count_head">推送到 %1$s · %2$d 次推送 · 最新 %3$s</string>

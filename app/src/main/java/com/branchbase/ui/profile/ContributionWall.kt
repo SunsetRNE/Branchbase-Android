@@ -2,9 +2,12 @@ package com.branchbase.ui.profile
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -28,12 +30,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.ui.TintTag
 import com.branchbase.ui.theme.PlaceholderSwap
 import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.TintRole
 import com.branchbase.ui.theme.ProfileColors
 import com.branchbase.ui.theme.skeletonBlock
 
@@ -41,6 +48,9 @@ import com.branchbase.ui.theme.skeletonBlock
 private val CELL = 10.dp
 private val GAP = 2.dp
 private val COL_STEP = 12.dp
+
+private const val DAY_MS = 24L * 60 * 60 * 1000
+private val DATE_FMT = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
 
 /**
  * 5 级绿阶（复用既有 ProfileColors，与动态页热力图保持一致）。
@@ -60,10 +70,13 @@ private fun contributionLevels(): List<Color> = listOf(
 /**
  * 贡献墙：52 周 × 7 天热力网格（横向滚动，默认停在最右=最近）。
  *
- * 数据来自 GraphQL `contributionCalendar`；[degradedNote] 非空表示走了降级路径
- * （REST 事件近似），此时标题右侧显示数据范围，不伪装成完整贡献墙。
+ * 2026-11-29 重绘：
+ * - [half] = true 时只看最近 26 周，26 列等比铺满卡片，不横滑；
+ * - [highlightDays] 非空时把区间之外的格子压到 22% 透明度（概览卡的范围开关联动）；
+ * - 点任意格子回调 [onDaySelected]；[selectedDate] 用于高亮当前选中格。
  *
- * 点任意格子回调 [onDaySelected]；[selectedDate] 用于高亮当前选中格。
+ * 数据来自 GraphQL `contributionCalendar`；[degradedNote] 非空表示走了降级路径
+ * （REST 事件近似），此时标题下方显示数据范围，不伪装成完整贡献墙。
  */
 @Composable
 fun ContributionWall(
@@ -73,8 +86,10 @@ fun ContributionWall(
     degradedNote: String? = null,
     selectedDate: String? = null,
     onDaySelected: (ContributionDay) -> Unit = {},
+    half: Boolean = false,
+    onToggleHalf: ((Boolean) -> Unit)? = null,
+    highlightDays: Int? = null,
 ) {
-    val scroll = rememberScrollState()
     val weeks = calendar?.weeks ?: emptyList()
     val max = (calendar?.maxCount ?: 0).coerceAtLeast(1)
 
@@ -83,138 +98,262 @@ fun ContributionWall(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.label_contribution_wall), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-            Spacer(Modifier.weight(1f))
-            Text(
-                degradedNote ?: stringResource(R.string.label_past_year),
-                fontSize = 12.sp,
-                color = if (degradedNote != null) Primer.TextTertiary else Primer.Blue500,
-            )
+            Column(Modifier.weight(1f)) {
+                if (onToggleHalf != null) {
+                    Text(
+                        if (half) stringResource(R.string.label_last_half_year) else stringResource(R.string.label_past_year),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Primer.TextPrimary,
+                    )
+                    if (degradedNote != null) {
+                        Text(degradedNote, fontSize = 10.sp, color = Primer.TextTertiary)
+                    }
+                } else {
+                    Text(
+                        stringResource(R.string.label_contribution_wall),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Primer.TextPrimary,
+                    )
+                    Text(
+                        degradedNote ?: stringResource(R.string.label_past_year),
+                        fontSize = 11.sp,
+                        color = if (degradedNote != null) Primer.TextTertiary else Primer.Blue500,
+                    )
+                }
+            }
+            if (onToggleHalf != null) {
+                WallModeToggle(half = half, onChange = onToggleHalf)
+            }
         }
 
         // 区块级过渡：**骨架 → 内容走元素级的 [PlaceholderSwap]**（延迟现身 + 骨架先退 /
         // 内容再进 + 尺寸动画），不是 `Crossfade`。
-        //
-        // 这一处是动态页「闪」的第二个来源：整页骨架在**事件流**到齐时就让位了，
-        // 而贡献日历走 GraphQL，通常还在路上 —— 于是用户看到的是
-        // 「整页骨架 → 又一层「加载中…」文字 → 内容」两层加载态。
-        // 现在加载态本身就是同尺寸骨架，数据到了在原地替换。
-        //
-        // 内容分支有「网格 Row + 图例 Row」两段 —— [PlaceholderSwap] 内部已经套了一层 Column，
-        // 所以这里不必再套（历史上少了那层时，图例文字盖在网格上，是真机截图抓到的）。
         PlaceholderSwap(
             loading = loading,
             skeleton = { ContributionWallSkeleton() },
         ) {
             when {
-                error != null -> Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+                error != null -> Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     Text(error, fontSize = 12.5.sp, color = Primer.TextTertiary)
                 }
 
-                weeks.isEmpty() -> Box(Modifier.fillMaxWidth().height(90.dp), contentAlignment = Alignment.Center) {
+                weeks.isEmpty() -> Box(
+                    Modifier.fillMaxWidth().height(90.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(stringResource(R.string.state_no_contribution_data), fontSize = 12.5.sp, color = Primer.TextTertiary)
                 }
 
                 else -> {
-                    val monthLabels = remember(calendar) { monthLabelsOf(weeks) }
-                    // Canvas 的绘制 lambda 不是 composable 上下文，主题色必须在这里先取好
+                    val shown = if (half) weeks.takeLast(26) else weeks
                     val levels = contributionLevels()
-                    val selectedColor = Primer.TextPrimary
-                    Row(Modifier.padding(horizontal = 16.dp)) {
-                        // 星期标签（固定列，不随网格滚动）
-                        Column(Modifier.padding(top = 16.dp)) {
-                            listOf("", stringResource(R.string.weekday_mon_short), "", stringResource(R.string.weekday_wed_short), "", stringResource(R.string.weekday_fri_short), "").forEach { label ->
-                                Text(
-                                    label,
-                                    fontSize = 9.sp,
-                                    color = Primer.TextTertiary,
-                                    modifier = Modifier.height(COL_STEP),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        Column(Modifier.horizontalScroll(scroll)) {
-                            // 月份标签（与网格同步滚动）
-                            Row(Modifier.height(16.dp)) {
-                                monthLabels.forEachIndexed { idx, (label, startWeek) ->
-                                    val endWeek = monthLabels.getOrNull(idx + 1)?.second ?: weeks.size
-                                    Text(
-                                        label,
-                                        fontSize = 9.5.sp,
-                                        color = Primer.TextTertiary,
-                                        modifier = Modifier.width((COL_STEP * (endWeek - startWeek).coerceAtLeast(1))),
-                                    )
-                                }
-                            }
-                            // 网格
-                            Canvas(
-                                Modifier
-                                    .width(COL_STEP * weeks.size)
-                                    .height(COL_STEP * 7)
-                                    .pointerInput(calendar) {
-                                        detectTapGestures { offset ->
-                                            val step = CELL.toPx() + GAP.toPx()
-                                            val col = (offset.x / step).toInt()
-                                            val row = (offset.y / step).toInt()
-                                            weeks.getOrNull(col)?.getOrNull(row)?.let(onDaySelected)
-                                        }
-                                    },
-                            ) {
-                                val c = CELL.toPx()
-                                val g = GAP.toPx()
-                                val radius = CornerRadius(2.dp.toPx())
-                                weeks.forEachIndexed { wi, week ->
-                                    week.forEachIndexed { di, day ->
-                                        val topLeft = Offset(wi * (c + g), di * (c + g))
-                                        drawRoundRect(
-                                            color = levels[levelOf(day.count, max)],
-                                            topLeft = topLeft,
-                                            size = Size(c, c),
-                                            cornerRadius = radius,
-                                        )
-                                        if (selectedDate != null && day.date == selectedDate) {
-                                            drawRoundRect(
-                                                color = selectedColor,
-                                                topLeft = topLeft,
-                                                size = Size(c, c),
-                                                cornerRadius = radius,
-                                                style = Stroke(width = 1.5.dp.toPx()),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    LaunchedEffect(weeks.size) {
-                        // 默认滚到最右（最近一周）
-                        scroll.scrollTo(scroll.maxValue)
-                    }
-
-                    // 图例 + 汇总
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val cal = calendar
-                        Text(
-                            buildString {
-                                append(stringResource(R.string.label_total_contributions, cal?.total ?: 0))
-                                if (cal != null && cal.activeDays > 0) append(stringResource(R.string.suffix_active_days, cal.activeDays))
-                                if (cal != null && cal.maxCount > 0) append(stringResource(R.string.suffix_max_per_day, cal.maxCount))
-                            },
-                            fontSize = 11.5.sp,
-                            color = Primer.TextTertiary,
+                    if (half) {
+                        HalfWall(
+                            weeks = shown,
+                            max = max,
+                            levels = levels,
+                            selectedDate = selectedDate,
+                            highlightDays = highlightDays,
+                            onDaySelected = onDaySelected,
                         )
-                        Spacer(Modifier.weight(1f))
-                        Text(stringResource(R.string.label_less), fontSize = 9.5.sp, color = Primer.TextTertiary)
-                        contributionLevels().forEach { c ->
-                            Spacer(Modifier.width(3.dp))
-                            Box(Modifier.width(10.dp).height(10.dp).clip(RoundedCornerShape(2.dp)).background(c))
+                    } else {
+                        YearWall(
+                            weeks = shown,
+                            max = max,
+                            levels = levels,
+                            selectedDate = selectedDate,
+                            highlightDays = highlightDays,
+                            onDaySelected = onDaySelected,
+                        )
+                    }
+                    WallFooter(calendar)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WallModeToggle(half: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Primer.Gray150)
+            .padding(2.dp),
+    ) {
+        listOf(false to R.string.label_one_year, true to R.string.label_half_year).forEach { (value, res) ->
+            val on = half == value
+            Text(
+                stringResource(res),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (on) Primer.BackgroundPrimary else Color.Transparent)
+                    .clickable { onChange(value) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                fontSize = 10.sp,
+                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (on) Primer.TextPrimary else Primer.TextTertiary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun YearWall(
+    weeks: List<List<ContributionDay>>,
+    max: Int,
+    levels: List<Color>,
+    selectedDate: String?,
+    highlightDays: Int?,
+    onDaySelected: (ContributionDay) -> Unit,
+) {
+    val scroll = rememberScrollState()
+    val monthLabels = remember(weeks) { monthLabelsOf(weeks) }
+    val selectedColor = Primer.TextPrimary
+    // 2026-11-29 真机回改：去掉左侧「一 / 三 / 五」星期刻度。
+    // 它原本照 GitHub 加，但在 10dp 格子的紧凑卡片里会被读成一列残留物；
+    // 月份标签 + 网格本身已经足够定位，半年视图也一直没有这列。
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        val density = LocalDensity.current
+        val stepPx = with(density) { COL_STEP.toPx() }
+        val contentPx = with(density) { (COL_STEP * weeks.size).toPx() }
+        val viewportPx = with(density) { maxWidth.toPx() }
+        val rawMaxPx = (contentPx - viewportPx).coerceAtLeast(0f)
+        // 末尾补 0~11dp：让 scroll.maxValue 落在整列边界上，左侧不会露出半截格子。
+        val padPx = if (rawMaxPx > 0f) (stepPx - rawMaxPx % stepPx) % stepPx else 0f
+        val pad = with(density) { padPx.toDp() }
+        Column(Modifier.horizontalScroll(scroll).padding(end = pad)) {
+            // 月份标签（与网格同步滚动）
+            Row(Modifier.height(16.dp)) {
+                monthLabels.forEachIndexed { idx, (label, startWeek) ->
+                    val endWeek = monthLabels.getOrNull(idx + 1)?.second ?: weeks.size
+                    Text(
+                        label,
+                        fontSize = 9.5.sp,
+                        color = Primer.TextTertiary,
+                        modifier = Modifier.width((COL_STEP * (endWeek - startWeek).coerceAtLeast(1))),
+                    )
+                }
+            }
+            Canvas(
+                Modifier
+                    .width(COL_STEP * weeks.size)
+                    .height(COL_STEP * 7)
+                    .pointerInput(weeks, highlightDays) {
+                        detectTapGestures { offset ->
+                            val step = CELL.toPx() + GAP.toPx()
+                            val col = (offset.x / step).toInt()
+                            val row = (offset.y / step).toInt()
+                            weeks.getOrNull(col)?.getOrNull(row)?.let(onDaySelected)
                         }
-                        Spacer(Modifier.width(3.dp))
-                        Text(stringResource(R.string.label_more), fontSize = 9.5.sp, color = Primer.TextTertiary)
+                    },
+            ) {
+                val c = CELL.toPx()
+                val g = GAP.toPx()
+                val radius = CornerRadius(2.dp.toPx())
+                val now = System.currentTimeMillis()
+                weeks.forEachIndexed { wi, week ->
+                    week.forEachIndexed { di, day ->
+                        val topLeft = Offset(wi * (c + g), di * (c + g))
+                        val base = levels[levelOf(day.count, max)]
+                        val color = if (isOutside(day.date, highlightDays, now)) base.copy(alpha = 0.22f) else base
+                        drawRoundRect(
+                            color = color,
+                            topLeft = topLeft,
+                            size = Size(c, c),
+                            cornerRadius = radius,
+                        )
+                        if (selectedDate != null && day.date == selectedDate) {
+                            drawRoundRect(
+                                color = selectedColor,
+                                topLeft = topLeft,
+                                size = Size(c, c),
+                                cornerRadius = radius,
+                                style = Stroke(width = 1.5.dp.toPx()),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(weeks.size, scroll.maxValue) {
+        // 默认滚到最右（最近一周）；补白后 maxValue 已是整列边界
+        if (scroll.maxValue > 0) scroll.scrollTo(scroll.maxValue)
+    }
+}
+
+@Composable
+private fun HalfWall(
+    weeks: List<List<ContributionDay>>,
+    max: Int,
+    levels: List<Color>,
+    selectedDate: String?,
+    highlightDays: Int?,
+    onDaySelected: (ContributionDay) -> Unit,
+) {
+    val labels = remember(weeks) { monthLabelsOf(weeks) }
+    val selectedColor = Primer.TextPrimary
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().height(16.dp)) {
+            labels.forEachIndexed { idx, (label, startWeek) ->
+                val endWeek = labels.getOrNull(idx + 1)?.second ?: weeks.size
+                Text(
+                    label,
+                    modifier = Modifier.weight((endWeek - startWeek).coerceAtLeast(1).toFloat()),
+                    fontSize = 9.sp,
+                    color = Primer.TextTertiary,
+                    maxLines = 1,
+                )
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val gap = 4.dp
+            val cell = (maxWidth - gap * (weeks.size - 1)) / weeks.size
+            Canvas(
+                Modifier
+                    .fillMaxWidth()
+                    .height(cell * 7 + gap * 6)
+                    .pointerInput(weeks, highlightDays, cell) {
+                        detectTapGestures { offset ->
+                            val step = cell.toPx() + gap.toPx()
+                            val col = (offset.x / step).toInt()
+                            val row = (offset.y / step).toInt()
+                            weeks.getOrNull(col)?.getOrNull(row)?.let(onDaySelected)
+                        }
+                    },
+            ) {
+                val c = cell.toPx()
+                val g = gap.toPx()
+                val radius = CornerRadius(3.dp.toPx())
+                val now = System.currentTimeMillis()
+                weeks.forEachIndexed { wi, week ->
+                    week.forEachIndexed { di, day ->
+                        val topLeft = Offset(wi * (c + g), di * (c + g))
+                        val base = levels[levelOf(day.count, max)]
+                        val color = if (isOutside(day.date, highlightDays, now)) base.copy(alpha = 0.22f) else base
+                        drawRoundRect(
+                            color = color,
+                            topLeft = topLeft,
+                            size = Size(c, c),
+                            cornerRadius = radius,
+                        )
+                        if (selectedDate != null && day.date == selectedDate) {
+                            drawRoundRect(
+                                color = selectedColor,
+                                topLeft = topLeft,
+                                size = Size(c, c),
+                                cornerRadius = radius,
+                                style = Stroke(width = 1.5.dp.toPx()),
+                            )
+                        }
                     }
                 }
             }
@@ -222,21 +361,51 @@ fun ContributionWall(
     }
 }
 
+@Composable
+private fun WallFooter(calendar: ContributionCalendar?) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val cal = calendar
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TintTag(
+                stringResource(R.string.label_total_contributions, cal?.total ?: 0),
+                TintRole.ACCENT,
+            )
+            if (cal != null && cal.activeDays > 0) {
+                TintTag(
+                    stringResource(R.string.label_active_days_value, cal.activeDays),
+                    TintRole.SUCCESS,
+                )
+            }
+            if (cal != null && cal.maxCount > 0) {
+                TintTag(
+                    stringResource(R.string.label_max_per_day_value, cal.maxCount),
+                    TintRole.DONE,
+                )
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.label_less), fontSize = 9.5.sp, color = Primer.TextTertiary)
+        contributionLevels().forEach { c ->
+            Spacer(Modifier.width(3.dp))
+            Box(Modifier.width(10.dp).height(10.dp).clip(RoundedCornerShape(2.dp)).background(c))
+        }
+        Spacer(Modifier.width(3.dp))
+        Text(stringResource(R.string.label_more), fontSize = 9.5.sp, color = Primer.TextTertiary)
+    }
+}
+
 /**
  * 贡献墙骨架：**与真实网格同尺寸**（7 行 × 13 列、10dp 格 / 2dp 间距 + 底部汇总条占位）。
  *
- * 这一屏原先的加载态是居中一行「加载中…」。问题不在那行字本身，而在**它出现的时机**：
- * 动态页的整页骨架在事件流到齐时就让位了，而贡献日历走 GraphQL、通常还在路上 ——
- * 用户看到的是「整页骨架 → 又一层加载文字 → 内容」两层加载态，就是那一下「闪」。
- *
- * 列数取 13（而不是真实的 52 周）：屏宽放不下 52 列，多出来的只会在骨架里挤成一团。
- * 高度按 7 行算，与真实网格一致，所以填成内容时**没有位移**，只有淡入。
- *
  * 微光由屏幕级的 `ProvideShimmer` 下发（[skeletonBlock] 在绘制期读 alpha）；
  * 单独使用本组件时没有下发者，占位块为实心灰（`LocalShimmerAlpha` 的默认值），也不会崩。
- *
- * 网格画法复用 [SkeletonGrid]（活动热力骨架用的是同一份）——
- * 两处各写一份的话，改格子尺寸时只会改到其中一处。
  */
 @Composable
 internal fun ContributionWallSkeleton() {
@@ -254,6 +423,13 @@ private fun levelOf(count: Int, max: Int): Int = when {
     count * 2 < max -> 2
     count * 4 < max * 3 -> 3
     else -> 4
+}
+
+/** 该天是否落在 [highlightDays] 之前（用于把区间外的格子压暗）。 */
+private fun isOutside(date: String, highlightDays: Int?, now: Long): Boolean {
+    if (highlightDays == null) return false
+    val t = runCatching { DATE_FMT.parse(date)?.time ?: 0L }.getOrDefault(0L)
+    return t > 0 && (now - t) / DAY_MS >= highlightDays
 }
 
 /** 月份标签：取每月第一周出现的位置，返回 (标签, 起始列索引)。 */
