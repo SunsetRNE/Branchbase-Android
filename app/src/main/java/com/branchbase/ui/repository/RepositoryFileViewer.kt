@@ -66,7 +66,6 @@ import com.branchbase.ui.decision.DraftInfo
 import com.branchbase.ui.decision.DraftRecoverScreen
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.navigation.rememberPageResumeTick
 import com.branchbase.ui.decision.OfflineConflictScreen
 import com.branchbase.ui.decision.SensitiveWarningScreen
 import com.branchbase.ui.decision.StageCommitScreen
@@ -145,10 +144,11 @@ fun FileViewerScreen(
     val mergeFlow = rememberMergeFlowState()
 
     /**
-     * 本地 git 状态的刷新计数器（与 [rememberPageResumeTick] 一起当 tick 用）。
+     * 本地 git 状态的刷新计数器。
      *
      * 两个来源：① 本页**本地提交成功后**自增（工作区刚变，徽标必须立刻反映）；
-     * ② 从子页（分支同步 / 决策页）回来时由 resumeTick 触发重读 —— 那些页面会改分支与领先落后。
+     * ② 从子页（分支同步 / 决策页）回来时重读 —— 那些页面会改分支与领先落后
+     *    （由 [rememberLocalRepoGitState] 在 effect 里观察页面可见性触发）。
      * 此前 `rememberLocalRepoGitState(repo)` 的 tick 恒为 0：提交完徽标还是「待推送 0」，
      * 用户看到的是「点了没反应」。
      */
@@ -533,9 +533,10 @@ fun FileViewerScreen(
     }
 
     val effectiveMode = modeOverride ?: commitMode(context)
-    // tick 的两个来源见 gitTick 的注释：本地提交（本页自增）+ 从子页回来（resumeTick）
-    val resumeTick = rememberPageResumeTick()
-    val localGit = rememberLocalRepoGitState(repo, gitTick + resumeTick)
+    // tick 的两个来源见 gitTick 的注释：本地提交（本页自增）+ 从子页回来。
+    // 后者的可见性由 [rememberLocalRepoGitState] 自己在 effect 里观察（不在组合期读），
+    // 所以这里不再有 resumeTick —— 从子页回来时整页不会重组一次。
+    val localGit = rememberLocalRepoGitState(repo, gitTick)
     var gitPanelStage by remember { mutableStateOf<GitPanelStage>(GitPanelStage.Collapsed) }
 
     // ── 四个写出口：后果弹窗 + 目的地（`git-mode-design.md` §3.6） ──
@@ -794,7 +795,7 @@ fun FileViewerScreen(
                         kind = kind,
                         onSelect = { gitPanelStage = GitPanelStage.Expanded(it) },
                         git = localGit,
-                        refreshTick = gitTick + resumeTick,
+                        refreshTick = gitTick,
                         host = host,
                         token = token,
                         owner = owner,
@@ -938,7 +939,7 @@ fun FileViewerScreen(
             return
         }
         FilePage.Merge -> {
-            val git = rememberLocalRepoGitState(repo, gitTick + resumeTick)
+            val git = rememberLocalRepoGitState(repo, gitTick)
             MergeDecisionScreen(
                 repoDir = localRepoDir(context, repo),
                 repoName = repo,

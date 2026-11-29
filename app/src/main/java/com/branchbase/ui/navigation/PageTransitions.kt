@@ -24,11 +24,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * 页面切换动效的统一规格（全项目唯一真源）。
@@ -459,13 +460,13 @@ val LocalPageActive = staticCompositionLocalOf { true }
  *
  * ## 为什么还要一份 State
  *
- * [LocalPageActive] 是**组合期**读的：谁在页面体里读它（例如 `rememberPageResumeTick()`），
+ * [LocalPageActive] 是**组合期**读的：谁在页面体里读它（例如旧版的 `rememberPageResumeTick()`），
  * 谁就会在切页那一帧**整页重组**一次。真机探针（2026-11-29，`[重组] X 第 N 次`）量到：
  * 个人页切一次 Tab，**进入和离开的两页都会重跑页面体**（合 50–70ms 重组），
  * 而其中唯一的原因就是这个「我是不是当前页」的翻转 —— 页面因此无法被 Compose 跳过。
  *
  * 这里再下发一个 `State<Boolean>`：想要「可见性」的页面**不要读 [LocalPageActive]**，
- * 读这个对象、并且**只在 effect / `snapshotFlow` 里读 `.value`**（见 [rememberPageResumeTick]）。
+ * 读这个对象、并且**只在 effect / `snapshotFlow` 里读 `.value`**（见 [PageResumeEffect]）。
  * 对象本身引用不变 ⇒ 组合期没有任何依赖 ⇒ 切页不会让页面重组。
  */
 val LocalPageActiveState = staticCompositionLocalOf<State<Boolean>> {
@@ -486,35 +487,51 @@ fun rememberPageActiveState(active: Boolean): State<Boolean> {
 }
 
 /**
- * 「这一页重新可见」的计数：首次组合算 1，之后**每次从隐藏变为可见 +1**。
+ * 「这一页重新可见时」执行 [block]（**首次组合算一次**）。
  *
- * ## 页面为什么要用它
+ * ## 为什么不是「一个会自增的 tick」
  *
- * `TabSwitcher` 现在是**保活**的（访问过的 Tab 不销毁），所以页面的
- * `LaunchedEffect(Unit)` 一辈子只跑一次 —— 数据会静默变旧。把本函数的返回值加进
- * `LaunchedEffect` 的键，就能在「切走再切回」时重新校验一次：
- * 先直出缓存（L1 命中就是同帧）→ 按 TTL 决定是否回源。通常**零网络**。
+ * 375–377 用的是 `rememberPageResumeTick()`：它返回一个 `Int`，页面把它加进 `LaunchedEffect`
+ * 的键。能工作，但有一个结构性的代价 —— 那个 `Int` 是**组合期状态**：
+ * [LocalPageActiveState] 在 `snapshotFlow` 里一翻转，tick 就变，页面体为了读新的键**必须重组一次**。
+ * 377 的探针读数把这笔账算得很清楚：切一次 Tab，进入页与离开页各重组 50–70ms 的两成来自这里。
  *
- * ## 为什么不直接拿 [LocalPageActive] 当键
+ * 现在把「什么时候重新跑」整个搬进 effect：
+ * - 组合期只取 [LocalPageActiveState] 这个**对象**（引用不变 ⇒ 没有组合期依赖 ⇒ 页面能被跳过）；
+ * - `snapshotFlow { active.value }` 在 effect 里观察值：先吐出当前值 ——
+ *   当前页 ⇒ 首次组合就跑一次（与旧 tick = 1 的语义一致）；
+ *   组合出来时不可见（保活层）⇒ 等第一次「隐藏 → 可见」再跑；
+ * - 之后每次「隐藏 → 可见」再跑一次；**切走时不会取消正在飞的请求**
+ *   （`collect` 会先把这一轮跑完，再处理下一次可见 —— 与旧 tick 的取舍一致：
+ *   保活页应当允许在后台把加载跑完）。
  *
- * 那样**切走时**也会重启 effect，把正在飞的回源请求取消掉 —— 保活的页面应当允许自己
- * 在后台把这次加载跑完（用户很快切回来时，数据已经就位）。
+ * `keys` 变化时 effect 重启并立即跑一次（缓存键 / 账号 / 分支切换都属于这种）。
+ * [block] 经 [rememberUpdatedState] 取最新闭包，避免因为 lambda 每次重组都是新实例而读到旧值。
  */
 @Composable
-fun rememberPageResumeTick(): Int {
-    // 组合期只读「对象」，值在 effect 里读 —— 这一条决定了切页时页面能不能被 Compose 跳过
+fun PageResumeEffect(
+    vararg keys: Any?,
+    skipInitial: Boolean = false,
+    block: suspend CoroutineScope.() -> Unit,
+) {
     val active = LocalPageActiveState.current
-    var tick by remember { mutableIntStateOf(1) }
-    LaunchedEffect(active) {
-        // `snapshotFlow` 会先吐出当前值：用 `last` 吃掉它，语义与旧版一致
-        //（首次组合算 1，之后每次「隐藏 → 可见」+1）
-        var last = active.value
+    val latest = rememberUpdatedState(block)
+    LaunchedEffect(*keys) {
+        // `snapshotFlow` 会先吐出当前值：首次由它决定「要不要现在跑」。
+        // 之后只在 visible == true 的**边沿**跑；隐藏事件不做任何事（不取消在飞的那一轮）。
+        //
+        // [skipInitial] 给「首次计算已经在组合期的 `remember` 里做过」的调用点用
+        // （例如待提交草稿清单）：跳过首次，但「组合出来时不可见」仍然会在第一次可见时补跑。
+        var seenInitial = false
         snapshotFlow { active.value }.collect { visible ->
-            if (visible && !last) tick++
-            last = visible
+            if (!seenInitial) {
+                seenInitial = true
+                if (visible && !skipInitial) latest.value.invoke(this)
+            } else if (visible) {
+                latest.value.invoke(this)
+            }
         }
     }
-    return tick
 }
 
 /**

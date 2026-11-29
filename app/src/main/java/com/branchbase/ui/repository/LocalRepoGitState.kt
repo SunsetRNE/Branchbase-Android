@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
 import com.branchbase.core.AccountStore
 import com.branchbase.R
 import com.branchbase.core.LocalRepos
@@ -12,7 +13,10 @@ import com.branchbase.ui.LocalizedText
 import com.branchbase.ui.decision.DirtyFile
 import com.branchbase.ui.decision.GitStatus
 import com.branchbase.ui.decision.parseGitStatus
+import com.branchbase.ui.navigation.LocalPageActiveState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -144,14 +148,29 @@ suspend fun loadLocalRepoGitState(context: Context, repo: String): LocalRepoGitS
         )
     }
 
-/** Compose 版：`tick` 变化即重新读取（提交/推送后自增即可刷新徽标）。 */
+/**
+ * Compose 版本地 git 快照。
+ *
+ * `tick` 变化即重读（提交/推送后自增即可刷新徽标）；页面**重新可见**时也重读
+ * （从分支同步 / 决策页等子页回来，分支与领先落后可能已被改过）。
+ *
+ * 可见性**只在 effect 里读**（`snapshotFlow` + `filter`）：旧实现让调用方在组合期
+ * 拼一个 `gitTick + resumeTick`，`resumeTick` 一变整页就重组一次。现在组合期只取
+ * [LocalPageActiveState] 这个对象，切换可见性不再触发重组。
+ */
 @Composable
 fun rememberLocalRepoGitState(repo: String, tick: Int = 0): LocalRepoGitState {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val active = LocalPageActiveState.current
     // 初值 `loaded = false` + `exists = false`：这一帧只说明「还没读到」，不说明「没有本地仓库」。
     // 用它去渲染档内容或择源，就会先画错一次再改（面板跳一下 / 提交图白取一次 REST）
     val state by produceState(LocalRepoGitState(exists = false, loaded = false), repo, tick) {
         value = loadLocalRepoGitState(context, repo)
+        // 隐藏 → 可见的边沿才重读；`drop(1)` 吃掉 snapshotFlow 的首次值（上面已经读过一次）。
+        snapshotFlow { active.value }
+            .drop(1)
+            .filter { it }
+            .collect { value = loadLocalRepoGitState(context, repo) }
     }
     return state
 }

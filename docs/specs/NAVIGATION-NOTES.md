@@ -42,8 +42,12 @@ Compose 的返回键是「**最后注册且启用者胜**」。`PageSwitcher` �
 `pageIsCurrent(target, state)`）—— 曾经只有 `TabSwitcher` 下发、`PageSwitcher` 漏了，
 于是这条机制在主界面 / 仓库页 / 个人页 / 登录流程这些最常用的路径上其实没生效。
 判定提成纯函数 `shouldHandleBack(enabled, pageActive)` 并有单测。
-`LocalPageActive` 同时也是页面「**我当前可见**」的信号：保活之后页面靠它做「重新可见即重新校验」
-（见 `rememberPageResumeTick()`）。
+`LocalPageActive` 同时也是页面「**我当前可见**」的信号：保活之后页面靠它做「重新可见即重新校验」。
+但**页面不要直接读它**（组合期读值 = 切页必整页重组）；统一用 `PageResumeEffect`
+（组合期只取 `LocalPageActiveState` 对象、effect 里 `snapshotFlow` 观察值）。379 之前是
+`rememberPageResumeTick()` 返回一个自增 `Int` 当 `LaunchedEffect` 的键 —— 那个 `Int` 是组合期状态，
+可见性一翻转页面就必须重组一次（377 探针：切一次 Tab 两页各 50–70ms 重组的一部分）。
+`PageTransitionsTest` 有一条源码级钉子扫全 App，禁止再把 tick 拼回页面。
 
 ### 规则 2：页面状态要收敛成一条路由，且返回键按路由分派
 

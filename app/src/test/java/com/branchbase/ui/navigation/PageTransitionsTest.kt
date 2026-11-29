@@ -176,18 +176,47 @@ class PageTransitionsTest {
             text.contains("val LocalPageActiveState = staticCompositionLocalOf<State<Boolean>>"),
         )
         assertTrue(
-            "rememberPageResumeTick 必须在 effect 里读可见性",
+            "PageResumeEffect 必须在 effect 里读可见性",
             text.contains("snapshotFlow { active.value }"),
         )
         assertFalse(
-            "`rememberPageResumeTick` 不许再在组合期读可见性（旧写法 `val visible = LocalPageActive.current`）——" +
-                "页面只要在组合期读它，切页时就一定整页重组",
+            "resume 不许再退回「组合期状态 + 自增 tick」的写法（`rememberPageResumeTick`）—— " +
+                "页面只要在组合期读它，切一次 Tab 就必然整页重组",
+            text.contains("fun rememberPageResumeTick") || text.contains("mutableIntStateOf"),
+        )
+        assertFalse(
+            "页面不许在组合期直接读 LocalPageActive 的值（旧写法 `val visible = LocalPageActive.current`）",
             text.contains("val visible = LocalPageActive.current"),
         )
         assertEquals(
             "三个切换器（PageSwitcher / TabSwitcher 保活层 / PanelSwitcher）都要下发 State 版",
             3,
             Regex("LocalPageActiveState provides").findAll(text).count(),
+        )
+    }
+
+    @Test
+    fun `页面重新可见必须走 PageResumeEffect_不许再下发组合期 tick`() {
+        // 379：`rememberPageResumeTick()` 返回的 Int 是组合期状态 —— 可见性一翻转，页面为了读
+        // 新的键就必须重组一次（377 探针里那是切一次 Tab 两页各 50–70ms 的一部分）。
+        // 现在统一走 `PageResumeEffect`：组合期只取 State 对象，值只在 effect 里观察。
+        // 这条钉子扫全 App 主源码，防止哪天又有人把 tick 加回某个页面。
+        val offenders = File("src/main/java")
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filter { file ->
+                file.readText().lines().any { line ->
+                    val t = line.trimStart()
+                    !t.startsWith("//") && !t.startsWith("*") && !t.startsWith("import") &&
+                        (t.contains("rememberPageResumeTick(") || t.contains("+ resumeTick"))
+                }
+            }
+            .map { it.path }
+            .toList()
+        assertEquals(
+            "重新可见必须用 PageResumeEffect（effect 里 snapshotFlow），不许在页面里拼组合期 tick。违规：$offenders",
+            emptyList<String>(),
+            offenders,
         )
     }
 

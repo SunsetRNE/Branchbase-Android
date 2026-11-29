@@ -72,7 +72,7 @@ import com.branchbase.ui.LocalizedText
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.decision.FeedbackLine
-import com.branchbase.ui.navigation.rememberPageResumeTick
+import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.iconTap
 import com.branchbase.ui.theme.LanguageColors
@@ -354,8 +354,7 @@ fun RepositoryCodeContent(
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
     // ⚠️ 已有数据时**不置加载态** —— 否则这次重新校验会把列表换成 loading 闪一下。
-    val resumeTick = rememberPageResumeTick()
-    LaunchedEffect(owner, repo, path, branch, refreshTick, retryTick, resumeTick) {
+    PageResumeEffect(owner, repo, path, branch, refreshTick, retryTick) {
         if (items.isEmpty()) loading = true
         error = null
         // 只有「本次确实直出了缓存」才在回源失败时静默保留旧内容；否则照常报错
@@ -659,8 +658,7 @@ fun IssueListContent(sessionJson: String, owner: String, repo: String, refreshTi
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
     // ⚠️ 已有数据时**不置加载态** —— 否则这次重新校验会把列表换成 loading 闪一下。
-    val resumeTick = rememberPageResumeTick()
-    LaunchedEffect(owner, repo, refreshTick, retryTick, resumeTick) {
+    PageResumeEffect(owner, repo, refreshTick, retryTick) {
         if (items.isEmpty()) loading = true
         error = null
         // 只有「本次确实直出了缓存」才在回源失败时静默保留旧内容；否则照常报错
@@ -750,8 +748,7 @@ fun PullListContent(sessionJson: String, owner: String, repo: String, branch: St
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
     // ⚠️ 已有数据时**不置加载态** —— 否则这次重新校验会把列表换成 loading 闪一下。
-    val resumeTick = rememberPageResumeTick()
-    LaunchedEffect(owner, repo, branch, refreshTick, retryTick, resumeTick) {
+    PageResumeEffect(owner, repo, branch, refreshTick, retryTick) {
         if (items.isEmpty()) loading = true
         error = null
         // 只有「本次确实直出了缓存」才在回源失败时静默保留旧内容；否则照常报错
@@ -841,8 +838,7 @@ fun CommitListContent(sessionJson: String, owner: String, repo: String, branch: 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
     // ⚠️ 已有数据时**不置加载态** —— 否则这次重新校验会把列表换成 loading 闪一下。
-    val resumeTick = rememberPageResumeTick()
-    LaunchedEffect(owner, repo, branch, refreshTick, retryTick, resumeTick) {
+    PageResumeEffect(owner, repo, branch, refreshTick, retryTick) {
         if (items.isEmpty()) loading = true
         error = null
         // 只有「本次确实直出了缓存」才在回源失败时静默保留旧内容；否则照常报错
@@ -929,8 +925,7 @@ fun WorkflowListContent(sessionJson: String, owner: String, repo: String, branch
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
     // ⚠️ 已有数据时**不置加载态** —— 否则这次重新校验会把列表换成 loading 闪一下。
-    val resumeTick = rememberPageResumeTick()
-    LaunchedEffect(owner, repo, branch, refreshTick, retryTick, resumeTick) {
+    PageResumeEffect(owner, repo, branch, refreshTick, retryTick) {
         if (items.isEmpty()) loading = true
         error = null
         // 只有「本次确实直出了缓存」才在回源失败时静默保留旧内容；否则照常报错
@@ -1027,8 +1022,7 @@ fun ReleaseListContent(
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
     // ⚠️ 已有数据时**不置加载态** —— 否则这次重新校验会把列表换成 loading 闪一下。
-    val resumeTick = rememberPageResumeTick()
-    LaunchedEffect(owner, repo, refreshTick, retryTick, resumeTick) {
+    PageResumeEffect(owner, repo, refreshTick, retryTick) {
         if (items.isEmpty()) loading = true
         error = null
         // 只有「本次确实直出了缓存」才在回源失败时静默保留旧内容；否则照常报错
@@ -1566,9 +1560,12 @@ fun RepositorySettingsContent(
     // 决策页的结果冒泡到这里：返回入口列表后仍然看得到「默认分支已切换为 x」这类反馈
     // （旧实现 onFeedback = {} 直接丢掉）。error=true 时用红字。
     var feedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    // 待提交草稿：重新可见时重扫（代码页存完草稿回到仓库页，这里要看到新清单）
-    val resumeTick = rememberPageResumeTick()
-    val changedFiles = remember(owner, repo, resumeTick) { pendingDraftPaths(context, owner, repo) }
+    // 待提交草稿：重新可见时重扫（代码页存完草稿回到仓库页，这里要看到新清单）。
+    // 初值在组合期算一次（与旧实现一致），之后由 effect 驱动；可见性不在组合期读。
+    var changedFiles by remember(owner, repo) { mutableStateOf(pendingDraftPaths(context, owner, repo)) }
+    PageResumeEffect(owner, repo, skipInitial = true) {
+        changedFiles = pendingDraftPaths(context, owner, repo)
+    }
     when (subPage) {
         1 -> {
             com.branchbase.ui.decision.RepoSettingScreen(

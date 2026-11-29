@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.ui.LoadState
 import com.branchbase.ui.loadStateOf
+import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.ui.theme.SkeletonRows
 import com.branchbase.ui.theme.skeletonRowsFor
 import com.branchbase.R
@@ -94,12 +94,12 @@ fun GitRefsPanel(
     var loading by remember(repoDir) { mutableStateOf(localRepoExists) }
     var reloadKey by remember(repoDir) { mutableIntStateOf(0) }
 
-    LaunchedEffect(repoDir, localRepoExists, refreshTick, reloadKey) {
+    PageResumeEffect(repoDir, localRepoExists, refreshTick, reloadKey) {
         if (!localRepoExists) {
             view = null
             failed = false
             loading = false
-            return@LaunchedEffect
+            return@PageResumeEffect
         }
         loading = true
         failed = false

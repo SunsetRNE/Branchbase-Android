@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.ui.LoadState
 import com.branchbase.ui.loadStateOf
+import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.ui.theme.SkeletonRows
 import com.branchbase.ui.theme.skeletonRowsFor
 import com.branchbase.R
@@ -225,7 +225,7 @@ fun CommitGraphPanel(
 
     // 取数键里带上 repoDir / refreshTick：加深成功后 refreshTick 一变，这一轮才真的会重读
     //（并重新读一次 `.git/shallow`）—— 少了它，界面会停在加深前的那一份（用户以为没生效）
-    LaunchedEffect(host, token, owner, repo, branch, repoDir, localRepoExists, refreshTick) {
+    PageResumeEffect(host, token, owner, repo, branch, repoDir, localRepoExists, refreshTick) {
         loadFirstPage()
     }
 

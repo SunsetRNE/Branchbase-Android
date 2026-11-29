@@ -94,7 +94,7 @@ import kotlinx.coroutines.withContext
 import com.branchbase.ui.theme.Primer
 import com.branchbase.cache.RepoPrefetcher
 import com.branchbase.ui.notification.NotificationPrefetcher
-import com.branchbase.ui.navigation.rememberPageResumeTick
+import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.ui.log.Logger
 import org.json.JSONObject
 
@@ -158,7 +158,7 @@ fun HomeScreen(
     //
     // 这里没有 `refresh` 参数了：管理页出现之前，首页「常用仓库」右上角有个刷新按钮，
     // 走的是 `refresh = true`（跳过缓存直接联网）。现在那个位置换成了管理入口，
-    // 而**回前台本来就会重新联网**（这个 effect 的键是 resumeTick），
+    // 而**回前台本来就会重新联网**（这个 effect 在「重新可见」时重跑），
     // 于是「跳缓存」这条路径再没有调用方 —— 留着它就是一段没人走的死代码。
     // 真要强制刷新：进管理页，那里右上角有刷新按钮。
     suspend fun loadRepos(): List<RepoSummary> {
@@ -265,17 +265,17 @@ fun HomeScreen(
     }
 
     // Tab 保活（`TabSwitcher` 不再销毁切走的页）⇒ `LaunchedEffect(Unit)` 一辈子只跑一次，
-    // 计数会静默变旧。挂上「重新可见」的 tick：切回首页时重新校验一遍
+    // 计数会静默变旧。挂上「重新可见」的 effect：切回首页时重新校验一遍
     // （每个计数各自走 PageCache：TTL 内直接命中，不联网）。
-    val resumeTick = rememberPageResumeTick()
-    LaunchedEffect(resumeTick) {
+    // 可见性只在 [PageResumeEffect] 的 effect 里读 —— 不再返回组合期状态，切页不会让首页重组。
+    PageResumeEffect {
         // 阶段标记：首帧取数这一段（L2 缓存冷开 + 星标 13.8KB / 通知归档 12.3KB 的 JSON 解析）
         // 与启动慢帧的「等待」段同刻发生，但此前在日志里完全看不见（见 frame-perf-design.md §9）。
         //
         // ⚠️ **每个进程只打一次**。这里踩过两次：
-        // 1.0.65 无条件打 —— 这个 effect 的键是 `resumeTick`，切回首页就会重跑，日志里
-        // 它在 +20s / +22s / +27s 各出现一次；1.0.67 改成 `resumeTick == 1`，
-        // 但 `resumeTick` 是 remember 出来的、页面一被重建就从 1 重来
+        // 1.0.65 无条件打 —— 这个 effect 在每次「重新可见」时重跑，日志里
+        // 它在 +20s / +22s / +27s 各出现一次；1.0.67 改成「首轮才打」，
+        // 但那个首轮标记是 remember 出来的、页面一被重建就从 1 重来
         // （1.0.67 真机：+116s 又打了一次，那时用户在仓库页）。两次的后果一样：
         // 之后几帧的慢帧注脚变成「启动 ▸ …」，`^启动` 场景桶把它们算成启动帧。
         // 进程级的闸门不受页面生命周期影响，见 [Logger.startupOnce]。

@@ -103,7 +103,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.branchbase.R
 import com.branchbase.ui.navigation.PageBackHandler
-import com.branchbase.ui.navigation.rememberPageResumeTick
+import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.ui.theme.color
 import com.branchbase.ui.theme.textColor
 import com.branchbase.ui.theme.rememberPressFeedback
@@ -659,10 +659,10 @@ fun NotificationScreen(
         }
     }
 
-    // Tab 保活 ⇒ `LaunchedEffect(Unit)` 只跑一次；挂上「重新可见」的 tick，
+    // Tab 保活 ⇒ `LaunchedEffect(Unit)` 只跑一次；挂上「重新可见」的 effect，
     // 切回消息页时重新校验（`load()` 内部是 cachedFirst → refresh：TTL 2 分钟内不联网）。
-    val resumeTick = rememberPageResumeTick()
-    LaunchedEffect(resumeTick) { load() }
+    // 可见性只在 effect 里读，切页不会让消息页重组。
+    PageResumeEffect { load() }
 
     // 首次切到「参与」时补一次服务端口径的查询（切回来不重复请求）
     LaunchedEffect(category) {

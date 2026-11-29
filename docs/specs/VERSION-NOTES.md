@@ -311,6 +311,31 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   （活动区不再整块 Crossfade，规则本身保留）。结论进 `frame-perf-design.md` §10，过程材料进
 >   `review/log-2026-11-30-perf.md`。
 
+> ⑳ **页面重新可见不再下发组合期 tick：`PageResumeEffect`**（2026-11-30，versionCode 379）：
+>   377 的探针读数（`[重组] X 第 N 次`）量到：切一次 Tab，进入页与离开页都会重跑页面体
+>   （合 50–70ms 重组）。到 378 为止还剩一条**结构性**原因：`rememberPageResumeTick()` 返回一个
+>   自增 `Int`，页面把它加进 `LaunchedEffect` 的键 —— 于是「我是不是当前页」一变，页面为了读
+>   新的键**必须重组**。这次把「什么时候重新跑」整个搬进 effect：新增
+>   `PageResumeEffect(vararg keys, skipInitial = false) { … }` ——
+>   组合期只取 `LocalPageActiveState` 这个**对象**（引用不变 ⇒ 无组合期依赖），
+>   effect 里 `snapshotFlow { active.value }`：首值决定首轮要不要跑（当前页 ⇒ 立即跑，等价旧 tick=1；
+>   组合出来时不可见 ⇒ 等第一次可见），之后只在「隐藏 → 可见」边沿跑；
+>   切走**不取消**在飞的那一轮（保活页允许后台跑完，与旧 tick 的取舍一致）；
+>   `block` 经 `rememberUpdatedState` 取最新闭包。
+>   覆盖 11 处取数 effect（首页 / 消息页 / 个人页 3 处 / 仓库页 6 个列表）+ 待提交草稿清单
+>   （`skipInitial`：初值仍在组合期算一次，之后由 effect 驱动）+ 仓库文件页
+>   （`rememberLocalRepoGitState` 自己在 `produceState` 里观察可见性，两处调用点去掉
+>   `gitTick + resumeTick`；Git 面板的 3 个取数 effect 一并换掉）。
+>   `rememberPageResumeTick()` 删除。钉子：`PageTransitionsTest` +1（全 App 主源码不许出现
+>   `rememberPageResumeTick(` / `+ resumeTick`）、原有「可见性必须 State 下发」与「三个切换器都下发」
+>   两条保持；`NAVIGATION-NOTES` 的可见性小节同步改写。
+>   **真机复测**（`branchbase-logs-20261130-020231.zip`，0151 构建，同一台 OnePlus PJD110 · 锁 60Hz）：
+>   个人页 Tab 切 19 次，0.6s 内**完全没有慢帧** 9 次、首帧动画段中位 **6.4ms**（378 同组 8 次 / 2 次 / 12.5ms）；
+>   仓库页子 Tab 切 16 次，13 次无慢帧、有帧的 3 次动画段 **2–4ms**；首页 ↔ 消息连续切 6 次，
+>   动画段 **2.2–2.7ms**（首访消息页的 102.9ms 是首次组合 + 50 条数据到达，不是切换）。
+>   刷新行为无回归：切回动态 / 个人页 / 消息页都是 `L1 直出 + TTL 命中`（日志里那行
+>   `GET /user/repos → 200`、`GET /notifications → 200` 是旧文案，实际 L1 命中后未联网，见 review §5）。
+
 ### 1.4.100
 
 **消息页「专精查看」闭环：PR 评审状态轴（待我审批 / 待复审）、未解决讨论、标签 / 里程碑、等我审批优先。**
@@ -6621,7 +6646,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（378 → 129）
+## 三、`versionCode` 流水（379 → 129）
+
+- **379**：页面重新可见改 `PageResumeEffect`（不再下发组合期 tick）（2.0.0）
+  —— 上面 ⑳（探针读数的最后一笔，故 +1）。
+
 
 - **378**：动态页首屏：整页改 LazyColumn（只组合可见分区）+ 解析/折叠/日历解析下移后台 + 贡献墙只画可见列
   （2.0.0）—— 上面 ⑲（日志驱动的第三刀，故 +1）。

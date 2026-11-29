@@ -115,7 +115,7 @@ import com.branchbase.ui.navigation.NavigationShell
 import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.navigation.PageSwitcher
 import com.branchbase.ui.navigation.SpringCoverSwitcher
-import com.branchbase.ui.navigation.rememberPageResumeTick
+import com.branchbase.ui.navigation.PageResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -286,10 +286,10 @@ fun ProfileScreen(
         Logger.net("GET /user/repos → ${if (json == null) "失败/空" else "200（${repos.size} 个仓库）"}", "GitHubAPI")
     }
 
-    // Tab 保活 ⇒ `LaunchedEffect(Unit)` 只跑一次；挂上「重新可见」的 tick，
+    // Tab 保活 ⇒ `LaunchedEffect(Unit)` 只跑一次；挂上「重新可见」的 effect，
     // 切回个人页时重新校验仓库列表（`loadRepos` 内部 cachedFirst → refresh，TTL 10 分钟内不联网）。
-    val resumeTick = rememberPageResumeTick()
-    LaunchedEffect(resumeTick) {
+    // 可见性只在 effect 里读，切页不会让个人页重组。
+    PageResumeEffect {
         loadRepos()
         reposLoading = false
     }
@@ -1630,10 +1630,9 @@ private fun ProfileActivity(
         }
     }
 
-    // Tab 保活 ⇒ 这两个 effect 不会因为「切回动态页」重跑；挂上「重新可见」的 tick 做重新校验。
+    // Tab 保活 ⇒ 这两个 effect 不会因为「切回动态页」重跑；挂上「重新可见」的 effect 做重新校验。
     // 注意两个 loading 标志都加了「已有数据就别再置加载态」的条件：重新校验时数据就在手上
     // （L1 同帧命中），再示意一次加载会让分区骨架闪一下。
-    val resumeTick = rememberPageResumeTick()
 
     /**
      * 事件流的「上次成功拉取时间」在**进程内记忆**里（[activityMemory]），不是页面里的 `remember`。
@@ -1650,17 +1649,17 @@ private fun ProfileActivity(
      * 所以记到 [activityMemory]（按 login 分桶），跨「离开再回来」仍然生效。
      * 判据见 [shouldReloadEvents]。
      */
-    LaunchedEffect(login, resumeTick) {
+    PageResumeEffect(login) {
         // TTL 内 + 已有数据：不重发（切 Tab 零请求、零解析）
         if (!shouldReloadEvents(System.currentTimeMillis(), activityMemory.lastEventsFetchAt(login), events.size)) {
-            return@LaunchedEffect
+            return@PageResumeEffect
         }
         if (events.isEmpty()) loading = true
         error = null
         if (login.isBlank()) {
             error = context.getString(R.string.error_login_name_missing)
             loading = false
-            return@LaunchedEffect
+            return@PageResumeEffect
         }
         // 数据源**只有一条腿**：`/users/{login}/events`。
         //
@@ -1705,7 +1704,7 @@ private fun ProfileActivity(
     }
 
     // 贡献日历：GraphQL contributionsCollection（REST 拿不到 52 周）
-    LaunchedEffect(login, resumeTick) {
+    PageResumeEffect(login) {
         if (calendar == null) calLoading = true
         val range = contributionRange()
         // key 按查询区间分段（profileKey(login, "calendar:$from:$to")），类型 TYPE_PROFILE
