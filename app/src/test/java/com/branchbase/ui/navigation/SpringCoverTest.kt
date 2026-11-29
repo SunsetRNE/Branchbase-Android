@@ -90,15 +90,31 @@ class SpringCoverTest {
     fun `只有一页在动_被覆盖的那一页零位移`() {
         val text = code(coverPath)
         assertTrue(
-            "位移必须只挂在当前页上（`if (active) translationX = ...`）：两页同时动时相对速度一直在变，" +
-                "眼睛读成「画面在晃」—— 那正是用户说的「过度抖动感」",
-            text.contains("if (active) translationX"),
+            "位移必须只挂在当前页上（`if (active && enter != null) translationX = ...`）：" +
+                "两页同时动时相对速度一直在变，眼睛读成「画面在晃」—— 那正是用户说的「过度抖动感」",
+            text.contains("if (active && enter != null) translationX"),
         )
         assertEquals(
             "translationX 只允许出现一处（当前页那一处）",
             1,
             Regex("translationX").findAll(text).count(),
         )
+    }
+
+    @Test
+    fun `未参与切换的层必须能被整层跳过重组`() {
+        // 真机实测（review/log-2026-11-29-perf.md）：第一版把 `enter`（每页新建的 Animatable）与 `dir`
+        // 当普通参数下发给每一层，于是个人页切一次 Tab 把**三个页面全量重组**，
+        // 切回「概览」那帧 191.5ms 全在「动画」段（旧淡化档同一操作 9~15ms）。
+        // 三条判据：方向收进稳定实例、动画值只给当前页、内容 lambda 每条一套。
+        val text = code(coverPath)
+        assertTrue("方向必须走稳定实例（绘制期读）", text.contains("val run = remember { CoverRun() }"))
+        assertTrue("动画值只给当前页（其余恒 null ⇒ 参数不变）", text.contains("enter = if (active) enter else null"))
+        assertTrue(
+            "内容 lambda 必须按 target 记忆，否则每次重组都重建、所有层跟着重组",
+            text.contains("remember(target) { { latestContent.value(target) } }"),
+        )
+        assertTrue("CoverRun 必须标 @Stable（否则参数比较永远不等）", text.contains("@Stable\nprivate class CoverRun"))
     }
 
     @Test

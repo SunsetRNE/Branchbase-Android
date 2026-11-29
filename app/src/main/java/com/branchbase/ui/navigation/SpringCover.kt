@@ -14,6 +14,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -197,10 +199,10 @@ fun <S : Any> SpringCoverSwitcher(
     val enter = remember(state) { Animatable(if (firstRun) 1f else 0f) }
 
     /**
-     * 覆盖方向（`+1` 从右 / `-1` 从左）。只在**绘制期**被读（见 [CoverLayer]），
+     * 共享运行态（**实例不变**，见 [CoverRun]）：方向在**绘制期**被读，
      * 所以这里晚一帧写进去也不会有任何可见像素问题 —— 换页那一帧目标页还在侧边外，看不见。
      */
-    var dir by remember { mutableIntStateOf(1) }
+    val run = remember { CoverRun() }
 
     /** 上一格目的地（由下面的 effect 推进，只在 effect 里读：算方向、认被覆盖页）。 */
     var previous by remember { mutableStateOf(state) }
@@ -229,12 +231,16 @@ fun <S : Any> SpringCoverSwitcher(
             running = null
             return@LaunchedEffect
         }
-        dir = coverDirection(order(from), order(state))
+        run.dir = coverDirection(order(from), order(state))
         running = from
         // 弹簧从「侧边外」走到「落定」；打断时（快速折返）新的 Animatable 已由 remember(state) 建好
         enter.animateTo(1f, CoverMotion.spec())
         running = null
     }
+
+    // 内容 lambda 是最新值（`rememberUpdatedState`）：页面 lambda 由调用方每次重组重建，
+    // 直接当 key 会让**所有层**跟着重建（见 CoverLayer 的「参数必须稳定」一节）。
+    val latestContent = rememberUpdatedState(content)
 
     // 位移会把整页推到容器外：裁掉，免得它画到内容区之外（例如悬浮导航栏那条带子上）
     Box(modifier = modifier.fillMaxSize().clipToBounds()) {
@@ -243,21 +249,46 @@ fun <S : Any> SpringCoverSwitcher(
                 stateHolder.SaveableStateProvider(target) {
                     // 只有与「当前目标状态」相等的那一格是当前页；被盖住的那一页必须放手（见 pageIsCurrent）
                     val active = pageIsCurrent(target, state)
+                    // 每格一条**稳定**的内容 lambda（只在 target 变化时重建）：未参与本次切换的层
+                    // 因此参数全等，Compose 会整层跳过 —— 真机实测这能把切 Tab 的重组从 ~190ms 打下来。
+                    val layerContent: @Composable () -> Unit =
+                        remember(target) { { latestContent.value(target) } }
                     CoverLayer(
                         active = active,
-                        enter = enter,
-                        dir = dir,
+                        run = run,
+                        // 只有当前页需要动画值；其余层恒 null ⇒ 参数不变 ⇒ 可跳过重组
+                        enter = if (active) enter else null,
                         // 只有当前页与被它盖住的那一页参与绘制；其余保活层原地不动、也不画
                         visible = underlay == target,
                     ) {
                         CompositionLocalProvider(LocalPageActive provides active) {
-                            content(target)
+                            layerContent()
                         }
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * 切换的**共享运行态**：整个切换器只有这一个实例（引用永不改变）。
+ *
+ * ## 为什么不是普通参数
+ *
+ * 覆盖过渡下**所有保活层都在同一棵树里**，任何「每换一页就变」的参数都会让每一层重组 ——
+ * 而层一重组，页面内容也跟着重组（页面函数的参数里有 `List` 等不稳定类型，本身不可跳过）。
+ * 真机实测（`review/log-2026-11-29-perf.md`）：个人页切一次 Tab 有 **191.5ms 花在「动画」段
+ * （= 重组）**，而旧淡化档同一操作只要 9~15ms。方向和「谁在下面」都是**绘制期才会被读**的量，
+ * 没有理由让它们进参数表。
+ *
+ * `@Stable` 是对 Compose 的承诺：这个类**永远换实例**才需要重组 —— 本文件只 `remember { CoverRun() }`
+ * 一次，之后只改里面的值（值本身是 `mutableStateOf` / `mutableIntStateOf`，绘制期读会自动失效）。
+ */
+@Stable
+private class CoverRun {
+    /** 覆盖方向：`+1` 从右侧盖进来 / `-1` 从左侧。 */
+    var dir by mutableIntStateOf(1)
 }
 
 /**
@@ -269,12 +300,27 @@ fun <S : Any> SpringCoverSwitcher(
  * 2. [graphicsLayer] 里读进度：只失效**绘制**，不触发每帧重组（`PageTransitions.kt` 的约定）；
  * 3. [drawWithContent] 的判据见 [SpringCoverSwitcher] 的「停止绘制」一节：
  *    **只有当前页与 [visible] 那一页**参与绘制。
+ *
+ * ## 参数必须稳定（这条是实测出来的，不是洁癖）
+ *
+ * 未参与本次切换的层要能被 Compose **整层跳过**，前提是它的参数**全部相等**。所以：
+ *
+ * | 参数 | 怎么保证稳定 |
+ * |------|--------------|
+ * | [run] | 切换器里 `remember` 一次的同一实例（`@Stable`），方向在绘制期读 |
+ * | [enter] | 只有当前页拿得到（其余恒 `null`）—— 换页时它本来就要重组 |
+ * | [visible] | 只在「被盖住的那一页」上变；第三层恒 `false` |
+ * | [content] | 调用方每条一套 `remember(target)`，不是每次重组新建的 lambda |
+ *
+ * 少任何一条，切一次 Tab 就会把**所有**保活页重组一遍。反例见 `review/log-2026-11-29-perf.md`：
+ * 第一版把 `enter`（每页新建的 `Animatable`）和 `dir` 当普通参数下发，真机上切回「概览」那帧
+ * 有 191.5ms 全在重组段（旧淡化档只要 9~15ms）。
  */
 @Composable
 private fun CoverLayer(
     active: Boolean,
-    enter: Animatable<Float, AnimationVector1D>,
-    dir: Int,
+    run: CoverRun,
+    enter: Animatable<Float, AnimationVector1D>?,
     visible: Boolean,
     content: @Composable () -> Unit,
 ) {
@@ -284,7 +330,7 @@ private fun CoverLayer(
             .zIndex(if (active) 1f else 0f)
             .graphicsLayer {
                 // 只有「盖上来」的那一页动；被覆盖的一页零位移（见类注释「只有一页在动」）
-                if (active) translationX = (1f - enter.value) * dir * size.width
+                if (active && enter != null) translationX = (1f - enter.value) * run.dir * size.width
             }
             .drawWithContent {
                 if (active || visible) drawContent()
