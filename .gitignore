@@ -14,6 +14,9 @@
 .cxx
 local.properties
 
+# 本地计划（外部计划原文与排单，只在本机用，不入库）
+/.local-plan/
+
 # Operit 平台内部目录（不入库）
 /.backup/
 /.operit/

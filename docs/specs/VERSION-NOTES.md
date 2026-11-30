@@ -488,6 +488,21 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   ⚠️ **本版改了 Rust，`.so` 必须由 CI 用 cargo-ndk 重建**：本机没有 NDK/clang，
 >   本地 `assembleDebug` 打出的包仍是旧 `.so`，撤销页会 `UnsatisfiedLinkError`。
 
+> ㊱ **自建证书链校验：签名结果与有效期改为严判**（2026-12-01，versionCode 396，安全加固）：
+>   `core/src/git/mod.rs` 的 `verify_cert_chain` 用 `verify(...).is_err()` 判签名 —— 而 OpenSSL 的
+>   `X509_verify` 在「签名不匹配」时返回的是 **`Ok(false)`**，只有内部错误才返回 `Err`。于是
+>   「issuer 名对得上可信根、签名却对不上」的证书会被判成链走通 —— 自建校验一旦判「通过」，
+>   它自己就是最终判定，`check_cert` 返回 `CertificateOk` 之后 libgit2 不再复核，底层全部检查
+>   被这一句绕过。
+>   另一处：链走通不看 `not_before` / `not_after`，过期证书同样放行。
+>   修法：签名判 `matches!(verify(...), Ok(true))`；新增 `cert_is_currently_valid()` 逐级查有效期。
+>   整体结构不变 —— 自建校验**只用于「乐观接受」**，判不过就 `CertificatePassthrough`
+>   交回 libgit2 内置校验（fail-closed）。
+>   钉子：`forged_issuer_name_is_not_a_valid_chain`（用真实 OpenSSL 造一张「冒用可信根 DN、
+>   自己签自己」的证书，先把洞打穿再钉住）与 `expired_certificate_is_not_accepted`。
+>   `cargo test` 166 通过。
+>   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
+
 > ㉛ **动效可关（标准 / 减弱 / 关闭）+ 设置返回与连点不再抖**（2026-11-30，versionCode 391）：
 >   两份用户反馈（体感 4 条 + 390 beta 日志包）的落地。**先说核实结果**：4 条体感全部对得上代码，
 >   但日志包证明它们**不是掉帧**（见 `frame-perf-design.md` §11：156 条慢帧里连点 Tab 期间
@@ -6922,7 +6937,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（395 → 129）
+## 三、`versionCode` 流水（396 → 129）
+
+- **396**：自建证书链校验：签名结果与有效期改为严判（2.0.0）
+  —— 上面 ㊱（安全加固，内部一次提交，故 +1）。
+
 
 - **395**：本地 git 三处「静默丢数据 / 假成功」收口（2.0.0）
   —— 上面 ㉟（issue #2 P0-3，一次提交，故 +1）。

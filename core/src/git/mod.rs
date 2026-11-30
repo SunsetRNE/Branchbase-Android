@@ -914,11 +914,43 @@ fn hostname_matches(leaf: &X509, host: &str) -> bool {
     false
 }
 
-/// 用内置 bundle 验证证书链：逐级找 issuer、验签名，走到自签名根即通过
+/// 证书是否在**当前**有效期内。
+///
+/// 自建链校验必须自己查这一项：`check_cert` 一旦返回 `CertificateOk`，libgit2 就不再复核，
+/// 有效期也就没人看了（过期证 + 链对得上 → 会被当成安全连接）。
+fn cert_is_currently_valid(cert: &X509) -> bool {
+    use std::cmp::Ordering;
+
+    let Ok(now) = openssl::asn1::Asn1Time::days_from_now(0) else {
+        return false;
+    };
+    let not_before_ok = cert
+        .not_before()
+        .compare(now.as_ref())
+        .map(|o| o != Ordering::Greater)
+        .unwrap_or(false);
+    let not_after_ok = cert
+        .not_after()
+        .compare(now.as_ref())
+        .map(|o| o != Ordering::Less)
+        .unwrap_or(false);
+    not_before_ok && not_after_ok
+}
+
+/// 用内置 bundle 验证证书链：逐级找 issuer、验签名与有效期，走到自签名根即通过。
+///
+/// ⚠️ 签名必须严格判 `Ok(true)`：OpenSSL 的 `X509_verify` 在**签名不匹配**时返回
+/// `Ok(false)`，只有内部错误才返回 `Err`。旧实现写的是 `.is_err()`，于是
+/// 「issuer DN 抄自可信根、却用自己私钥自签」的证书会被判成链走通 —— 攻击者只要把
+/// CN/SAN 写成 `github.com`，`check_cert` 就返回 `CertificateOk`，**绕过 libgit2 的全部校验**。
+/// 钉子：`forged_issuer_name_is_not_a_valid_chain`（先把洞打穿，再钉住）。
 fn verify_cert_chain(leaf: &X509) -> bool {
     let certs = ca_certs();
     let mut current = leaf.clone();
     for _ in 0..8 {
+        if !cert_is_currently_valid(&current) {
+            return false;
+        }
         let issuer_name = current.issuer_name();
         let Some(ca) = certs.iter().find(|c| c.subject_name().try_cmp(issuer_name).ok() == Some(std::cmp::Ordering::Equal)) else {
             return false;
@@ -926,7 +958,7 @@ fn verify_cert_chain(leaf: &X509) -> bool {
         let Ok(pubkey) = ca.public_key() else {
             return false;
         };
-        if current.verify(&pubkey).is_err() {
+        if !matches!(current.verify(&pubkey), Ok(true)) {
             return false;
         }
         if ca.subject_name().try_cmp(ca.issuer_name()).ok() == Some(std::cmp::Ordering::Equal) {
@@ -2975,6 +3007,101 @@ mod tests {
         assert!(dns_matches("github.com", "github.com"));
         assert!(!dns_matches("github.com", "api.github.com"));
         assert!(!dns_matches("github.com", "githubb.com"));
+    }
+
+    // ───────────────────── 证书链：伪造 issuer DN 不得通过 ─────────────────────
+
+    /// 造一张「冒充 CA 签发、其实自己签自己」的证书。
+    ///
+    /// 攻击形状：issuer DN 抄自 bundle 里某个自签名根（例如 `DigiCert Global Root CA`），
+    /// subject 写 `github.com`，但签名用的是攻击者自己刚生成的私钥。
+    /// OpenSSL 的 `X509_verify` 对这种证书返回的是 **`Ok(false)`**（签名不匹配），**不是 `Err`**。
+    fn forged_cert_with_issuer_of(root: &X509) -> X509 {
+        use openssl::hash::MessageDigest;
+        use openssl::pkey::PKey;
+        use openssl::rsa::Rsa;
+        use openssl::x509::{X509Builder, X509NameBuilder};
+
+        let key = PKey::from_rsa(Rsa::generate(2048).expect("生成密钥")).expect("构造 PKey");
+        let mut name = X509NameBuilder::new().expect("构造 subject");
+        name.append_entry_by_nid(Nid::COMMONNAME, "github.com").expect("写 CN");
+        let subject = name.build();
+
+        let mut builder = X509Builder::new().expect("构造证书");
+        builder.set_version(2).expect("版本");
+        builder.set_subject_name(&subject).expect("subject");
+        builder.set_issuer_name(root.subject_name()).expect("冒用根 DN");
+        builder.set_pubkey(&key).expect("公钥");
+        builder.sign(&key, MessageDigest::sha256()).expect("自签");
+        builder.build()
+    }
+
+    /// 挑一张**RSA** 的自签名根：`X509_verify` 遇到密钥类型不匹配会返回 `Err`，
+    /// 只有「同类型密钥 + 签名不匹配」才返回我们真正关心的 `Ok(false)`。
+    fn rsa_self_signed_root() -> &'static X509 {
+        ca_certs()
+            .iter()
+            .find(|c| {
+                c.subject_name().try_cmp(c.issuer_name()).ok() == Some(std::cmp::Ordering::Equal)
+                    && c.public_key().map(|k| k.id() == openssl::pkey::Id::RSA).unwrap_or(false)
+            })
+            .expect("内置 bundle 里应有 RSA 自签名根")
+    }
+
+    #[test]
+    fn forged_issuer_name_is_not_a_valid_chain() {
+        let forged = forged_cert_with_issuer_of(rsa_self_signed_root());
+
+        // 主机名这一关是「过」的（CN 由攻击者自己写），所以唯一防线就是链校验
+        assert!(hostname_matches(&forged, "github.com"), "前提：主机名匹配应当通过");
+        // 旧实现用 `verify(...).is_err()`：签名不匹配时 OpenSSL 给的是 `Ok(false)` 而不是 `Err`，
+        // 于是一张「issuer DN 抄自可信根、自己签自己」的证书被判成链走通 → 直接 CertificateOk。
+        assert!(
+            !verify_cert_chain(&forged),
+            "伪造 issuer DN + 自签的证书必须判为链不通过（X509_verify 给的是 Ok(false)，不是 Err）"
+        );
+    }
+
+    /// 自签一张 `[not_before, not_after]` 由入参决定的证书（用来测有效期判定）。
+    fn self_signed_cert_with_validity(not_before: i64, not_after: i64) -> X509 {
+        use openssl::asn1::Asn1Time;
+        use openssl::hash::MessageDigest;
+        use openssl::pkey::PKey;
+        use openssl::rsa::Rsa;
+        use openssl::x509::{X509Builder, X509NameBuilder};
+
+        let key = PKey::from_rsa(Rsa::generate(2048).expect("生成密钥")).expect("构造 PKey");
+        let mut name = X509NameBuilder::new().expect("构造 subject");
+        name.append_entry_by_nid(Nid::COMMONNAME, "github.com").expect("写 CN");
+        let subject = name.build();
+
+        let mut builder = X509Builder::new().expect("构造证书");
+        builder.set_version(2).expect("版本");
+        builder.set_subject_name(&subject).expect("subject");
+        builder.set_issuer_name(&subject).expect("issuer");
+        builder
+            .set_not_before(&Asn1Time::from_unix(not_before).expect("not_before"))
+            .expect("写 not_before");
+        builder
+            .set_not_after(&Asn1Time::from_unix(not_after).expect("not_after"))
+            .expect("写 not_after");
+        builder.set_pubkey(&key).expect("公钥");
+        builder.sign(&key, MessageDigest::sha256()).expect("自签");
+        builder.build()
+    }
+
+    #[test]
+    fn expired_certificate_is_not_accepted() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("时钟")
+            .as_secs() as i64;
+        // 去年到期的一张证：链可能对得上，但有效期这一关必须拦住
+        let expired = self_signed_cert_with_validity(now - 400 * 86400, now - 40 * 86400);
+        assert!(!cert_is_currently_valid(&expired), "过期的证书不得判为有效");
+
+        let good = self_signed_cert_with_validity(now - 86400, now + 86400);
+        assert!(cert_is_currently_valid(&good), "有效期内的证书应判为有效");
     }
 
     // ───────────────────── map_push_error：nff 归一 ─────────────────────
