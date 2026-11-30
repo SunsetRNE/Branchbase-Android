@@ -395,6 +395,26 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `UiProfileTest` 5 例 + `UiProfileWiringTest` 1 例，默认与 accessible 两种构建都通过。
 >   没进注册表、没发版；`BUILD-NOTES.md` §10.7 记录边界与下一步。
 
+> ㉙ **字体预览二级页 + `.zip` 分发包 + 格式规范**（2026-11-30，versionCode 388）：
+>   ① **列表收敛**：字体行说明限一行（`descMaxLines = 1`），不再把字体自带的整段 OFL 许可
+>   （`name` 表 ID 13）铺开；许可见下一层。
+>   ② **预览二级页**：字体卡底部「预览与详情」→ `FontPreviewPage`：两档字号样例、详情
+>   （名称/体积/来源/版本/许可/指纹）、许可全文、分发包预览图横向滚动。
+>   ③ **`.zip` 分发包**：`manifest.json` + `font/<name>.ttf|otf` + 可选 `LICENSE.txt` + 可选
+>   `preview/*`（≤6 张）。按内容魔数 `PK` 识别；静态检查只认白名单条目（其余**整包拒绝**，
+>   尤其 `.html/.js/.svg` 这类可解释内容）、拦路径穿越、限条目数/单条/总量、`schema` 版本门、
+>   `sha256` 与大小对账、图片按魔数、许可限 256 KiB。**零执行、零包内 UI 渲染**。
+>   ④ **存储**：新布局 `filesDir/fonts/<id>/font.ttf` + `LICENSE.txt` + `preview/`；索引升 v2
+>   （id/size/importedAt/name/version/source/licenseId/licenseUrl/licenseText），v1 与旧
+>   `<id>.ttf` 均可读、删除一并清。
+>   ⑤ **规范**：新增 `docs/specs/font-formats-and-packages.md`
+>   《Branchbase 支持格式与分发包规范权威性声明》—— 规范性文档，实现与本文不一致即 bug。
+>   ⑥ **生成器**：`tools/fonts/pack.py` 从字体生成包，写完按规范重开产物自检（不会产出
+>   App 会拒绝的包）。
+>   新增测试：`JsonTest` 6（严格 JSON：能读/必须拒绝/空白处理）+ `FontPackageTest` 11（有效包 /
+>   schema 门 / 缺 manifest / 白名单 / 路径穿越 / 大小与哈希 / 缺字体 / 假图 / 未列出的图 /
+>   语法错误）+ `FontIndexTest` 6（v2 往返 / v1 兼容）+ `FontWiringTest` 10（分发包链路）。
+
 > ㉘ **字体导入：SAF + 结构校验 + 预览确认**（2026-11-30，versionCode 387）：
 >   设置 → 语言 → 字体卡从「系统默认 / 内置文楷」扩成「系统 / 内置 / **导入项**」，
 >   卡底多一行「导入字体…」。流程：系统文件选择器（`OpenDocument`，`*/*`）→ 限量拷贝到 cache
@@ -6764,7 +6784,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（387 → 129）
+## 三、`versionCode` 流水（388 → 129）
+
+- **388**：字体预览二级页 + `.zip` 分发包 + 格式规范（2.0.0）—— 上面 ㉙（一次提交，故 +1）。
+
 
 - **387**：字体导入：SAF + 结构校验 + 预览确认（2.0.0）—— 上面 ㉘（一次提交，故 +1）。
 

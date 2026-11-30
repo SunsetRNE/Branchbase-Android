@@ -1047,6 +1047,13 @@ internal fun ModeOptionRow(
     label: String,
     desc: String?,
     selected: Boolean,
+    /**
+     * 说明最多几行（默认不限）。
+     *
+     * 字体卡用 1：字体自带的许可可能是一整段 OFL 全文（`name` 表 ID 13），
+     * 直接铺开会把一行撑成十几行；详情归「字体预览」二级页。
+     */
+    descMaxLines: Int = Int.MAX_VALUE,
     divider: Boolean = false,
     /** 选中反馈是否走弹簧（提交模式页用：三档之间的切换要「弹」一下）。 */
     bouncySelection: Boolean = false,
@@ -1135,7 +1142,14 @@ internal fun ModeOptionRow(
                 // 也高不起来，视觉上像是「说明没加载出来」
                 if (desc != null) {
                     Spacer(Modifier.height(2.dp))
-                    Text(desc, fontSize = d.subFontSize, lineHeight = d.subLineHeight, color = Primer.TextTertiary)
+                    Text(
+                        desc,
+                        fontSize = d.subFontSize,
+                        lineHeight = d.subLineHeight,
+                        color = Primer.TextTertiary,
+                        maxLines = descMaxLines,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (trailing != null) {

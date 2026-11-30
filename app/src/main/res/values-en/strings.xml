@@ -42,8 +42,27 @@
     <string name="font_import_warn_icon">This font has almost no Latin glyphs and may be an icon font; body text would render as boxes.</string>
     <string name="font_import_exists">This font is already imported</string>
     <string name="font_import_failed_title">Import failed</string>
-    <string name="font_imported_desc">Imported · %1$s · %2$s</string>
+    <string name="font_imported_desc">Imported · %1$s</string>
     <string name="font_license_unknown">license unknown</string>
+    <string name="font_import_license_present">License bundled with the font</string>
+    <string name="font_preview_open">Preview &amp; details</string>
+    <string name="font_preview_title">Font preview</string>
+    <string name="font_preview_sample_small">Smaller line: captions, tables and timestamps use this typeface too.</string>
+    <string name="font_detail_section">Details</string>
+    <string name="font_detail_name">Name</string>
+    <string name="font_detail_size">Size</string>
+    <string name="font_detail_source">Source</string>
+    <string name="font_detail_version">Version</string>
+    <string name="font_detail_license">License</string>
+    <string name="font_detail_id">Fingerprint</string>
+    <string name="font_detail_none">—</string>
+    <string name="font_detail_system_source">System font</string>
+    <string name="font_detail_wenkai_source">lxgw/LxgwWenKai-Screen</string>
+    <string name="font_detail_local_source">Local file (imported)</string>
+    <string name="font_detail_local_version">As reported by the font file</string>
+    <string name="font_detail_wenkai_license">SIL OFL 1.1</string>
+    <string name="font_detail_local_license">Bundled with the font (see below)</string>
+    <string name="font_license_section">License text</string>
     <string name="font_delete_title">Delete font “%1$s”?</string>
     <string name="font_delete_body">If it is in use, the app falls back to the system font.</string>
     <string name="font_error_broken">The font file is malformed (%1$s).</string>
@@ -55,6 +74,25 @@
     <string name="font_error_unreadable">Could not read the file; pick it again.</string>
     <string name="font_error_unsupported">The system could not load this font.</string>
     <string name="font_error_store">Could not save the font (storage may be full).</string>
+
+    <!-- Font packages (.zip) and preview images -->
+    <string name="font_preview_shots">Screenshots</string>
+    <string name="font_import_version_line">Version %1$s</string>
+    <string name="font_import_source_line">Source %1$s</string>
+    <string name="font_import_previews">%1$d screenshot(s) included — view them on the preview page after importing</string>
+    <string name="font_pkg_not_zip">This is not a valid .zip font package (or it is corrupted).</string>
+    <string name="font_pkg_encrypted">Encrypted zips are not supported.</string>
+    <string name="font_pkg_too_many_entries">Too many files in the package (limit %1$d).</string>
+    <string name="font_pkg_entry_not_allowed">The package contains an unsupported entry: only the font, manifest, license and screenshots are allowed.</string>
+    <string name="font_pkg_entry_too_large">A file in the package exceeds the size limit.</string>
+    <string name="font_pkg_total_too_large">Uncompressed total exceeds the limit (%1$s).</string>
+    <string name="font_pkg_manifest_missing">The package has no manifest.json.</string>
+    <string name="font_pkg_manifest_invalid">manifest.json is invalid (%1$s).</string>
+    <string name="font_pkg_schema">This package needs a newer version of the app.</string>
+    <string name="font_pkg_font_missing">The package has no font file, or it does not match the manifest.</string>
+    <string name="font_pkg_hash">Font verification failed (size or sha256 does not match the manifest); the file may be corrupted.</string>
+    <string name="font_pkg_preview">A screenshot is invalid (format or size).</string>
+    <string name="font_pkg_license_too_large">The license file exceeds the size limit.</string>
 
     <!-- Search types (ui/search/SearchType.kt) -->
     <string name="search_type_code">Code</string>

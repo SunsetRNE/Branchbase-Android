@@ -63,6 +63,41 @@ class FontIndexTest {
     }
 
     @Test
+    fun `v2 往返保留版本 来源与许可 id`() {
+        val file = tempIndex()
+        val fonts = listOf(
+            ImportedFont(
+                id = "0123456789ab",
+                displayName = "Pack Font",
+                sizeBytes = 99,
+                license = null,
+                licenseUrl = "https://example.com/ofl",
+                importedAt = 7L,
+                version = "1.530",
+                source = "lxgw/LxgwWenKai-Screen",
+                licenseId = "OFL-1.1",
+            ),
+        )
+        FontIndex.write(file, fonts)
+        assertEquals(fonts, FontIndex.read(file))
+        assertTrue(file.readText().startsWith("# branchbase.user.fonts v2"))
+    }
+
+    @Test
+    fun `v1 旧索引仍可读`() {
+        val file = tempIndex()
+        file.writeText(
+            "# branchbase.user.fonts v1\n" +
+                "abc123456789\t10\t1\tOld Font\tSIL OFL 1.1 text\thttps://x\n",
+        )
+        val font = FontIndex.read(file).single()
+        assertEquals("Old Font", font.displayName)
+        assertEquals("SIL OFL 1.1 text", font.license)
+        assertEquals("https://x", font.licenseUrl)
+        assertEquals(null, font.version)
+    }
+
+    @Test
     fun `写入不留下临时文件`() {
         val file = tempIndex()
         FontIndex.write(file, listOf(ImportedFont("0123456789ab", "A", 1, null, null, 1)))

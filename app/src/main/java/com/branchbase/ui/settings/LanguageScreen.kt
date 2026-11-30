@@ -1,6 +1,5 @@
 package com.branchbase.ui.settings
 
-import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,9 +39,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.core.fonts.FontInspector
+import com.branchbase.core.fonts.FontPackage
 import com.branchbase.core.fonts.ImportedFont
 import com.branchbase.core.fonts.UserFonts
 import com.branchbase.ui.log.Logger
+import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.profile.ModeOptionRow
 import com.branchbase.ui.profile.SubPageHeader
 import com.branchbase.ui.theme.Primer
@@ -101,6 +102,8 @@ fun LanguageScreen(onBack: () -> Unit) {
     var staged by remember { mutableStateOf<UserFonts.Staged?>(null) }
     var failure by remember { mutableStateOf<UserFonts.Failure?>(null) }
     var confirmDelete by remember { mutableStateOf<ImportedFont?>(null) }
+    // 预览/详情是这一页的二级页：本地状态切换，返回键也回卡片（见 PageBackHandler）
+    var showPreview by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun refresh() {
@@ -139,6 +142,12 @@ fun LanguageScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    PageBackHandler(enabled = showPreview) { showPreview = false }
+    if (showPreview) {
+        FontPreviewPage(fontPick, imported, onBack = { showPreview = false })
+        return
     }
 
     Column(
@@ -193,6 +202,7 @@ fun LanguageScreen(onBack: () -> Unit) {
                 ModeOptionRow(
                     label = stringResource(R.string.font_system),
                     desc = stringResource(R.string.font_system_desc),
+                    descMaxLines = 1,
                     selected = fontPick == FontPick.System,
                     divider = false,
                     onClick = { FontRuntime.set(context, FontPick.System) },
@@ -200,6 +210,7 @@ fun LanguageScreen(onBack: () -> Unit) {
                 ModeOptionRow(
                     label = stringResource(R.string.font_wenkai),
                     desc = stringResource(R.string.font_wenkai_desc),
+                    descMaxLines = 1,
                     selected = fontPick == FontPick.Wenkai,
                     divider = true,
                     onClick = { FontRuntime.set(context, FontPick.Wenkai) },
@@ -207,11 +218,13 @@ fun LanguageScreen(onBack: () -> Unit) {
                 imported.forEachIndexed { index, font ->
                     ModeOptionRow(
                         label = font.displayName,
+                        // 只留「导入 · 体积」一行：许可全文在「预览与详情」页（字体自带的
+                        // `name` ID 13 常是整段 OFL，铺在列表里会把一行撑成十几行）
                         desc = stringResource(
                             R.string.font_imported_desc,
-                            formatSize(context, font.sizeBytes),
-                            font.license ?: stringResource(R.string.font_license_unknown),
+                            formatFontSize(context, font.sizeBytes),
                         ),
+                        descMaxLines = 1,
                         selected = fontPick == FontPick.Imported(font.id),
                         divider = true,
                         // 行尾删除是**独立命中区**（不是选中态的一部分）：点行是选字体，点删除才是删
@@ -240,7 +253,7 @@ fun LanguageScreen(onBack: () -> Unit) {
                     },
                 )
                 SettingsDivider()
-                FontPreviewCard(fontPick)
+                PreviewRow(onClick = { showPreview = true })
             }
 
             Spacer(Modifier.height(24.dp))
@@ -341,6 +354,27 @@ fun LanguageScreen(onBack: () -> Unit) {
     }
 }
 
+/** 「预览与详情」行：进二级页看样例 / 来源 / 许可（字体卡里不再展开这些）。 */
+@Composable
+private fun PreviewRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.font_preview_open),
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = Primer.TextPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        Text("›", fontSize = 15.sp, color = Primer.TextTertiary)
+    }
+}
+
 /** 「导入字体…」行：与单选行同一套内边距，但没有选中圆点（它不是档位，是一个动作）。 */
 @Composable
 private fun ImportRow(busy: Boolean, onClick: () -> Unit) {
@@ -404,12 +438,41 @@ private fun FontImportDialog(
                 Text(
                     stringResource(
                         R.string.font_import_meta,
-                        formatSize(context, staged.sizeBytes),
-                        staged.license ?: stringResource(R.string.font_license_unknown),
+                        formatFontSize(context, staged.sizeBytes),
+                        // 字体自带的许可常常是整段 OFL 全文：确认页只给「有/无」，全文在详情页
+                        if (staged.licenseText != null) {
+                            stringResource(R.string.font_import_license_present)
+                        } else {
+                            stringResource(R.string.font_license_unknown)
+                        },
                     ),
                     fontSize = 11.sp,
                     color = Primer.TextTertiary,
                 )
+                staged.version?.let { version ->
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        stringResource(R.string.font_import_version_line, version),
+                        fontSize = 11.sp,
+                        color = Primer.TextTertiary,
+                    )
+                }
+                staged.source?.let { source ->
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        stringResource(R.string.font_import_source_line, source),
+                        fontSize = 11.sp,
+                        color = Primer.TextTertiary,
+                    )
+                }
+                if (staged.previewFiles.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        stringResource(R.string.font_import_previews, staged.previewFiles.size),
+                        fontSize = 11.sp,
+                        color = Primer.TextTertiary,
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 Text(
                     stringResource(R.string.font_preview_text),
@@ -442,45 +505,6 @@ private fun FontImportDialog(
     )
 }
 
-/**
- * 字体卡的「管理」部分：预览 + 来源行。
- *
- * 预览**用当前档位的字体渲染**，所以点选哪一档，这块立刻变成哪一档的字形 —— 比任何名称描述
- * 都直接。预览句同时含中文与拉丁：文楷的 CJK 与西文是两套度量，只放中文看不出混排会不会挤。
- */
-@Composable
-private fun FontPreviewCard(pick: FontPick) {
-    val context = LocalContext.current
-    val family = pick.composeFamily(context)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Text(
-            stringResource(R.string.font_preview_caption),
-            fontSize = 11.sp,
-            color = Primer.TextTertiary,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            stringResource(R.string.font_preview_text),
-            fontFamily = family,
-            fontSize = 15.sp,
-            lineHeight = 24.sp,
-            color = Primer.TextPrimary,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.font_source),
-            fontSize = 11.sp,
-            color = Primer.TextTertiary,
-        )
-    }
-}
-
-private fun formatSize(context: android.content.Context, bytes: Long): String =
-    Formatter.formatShortFileSize(context, bytes)
 
 /** 失败原因 → 可读文案（每类给一句能指导下一步的话，不写「导入失败」）。 */
 @Composable
@@ -488,15 +512,39 @@ private fun importFailureText(failure: UserFonts.Failure, context: android.conte
     UserFonts.Failure.Unreadable -> stringResource(R.string.font_error_unreadable)
     is UserFonts.Failure.TooLarge -> stringResource(
         R.string.font_error_too_large,
-        formatSize(context, failure.limitBytes),
+        formatFontSize(context, failure.limitBytes),
     )
     UserFonts.Failure.TotalLimit -> stringResource(
         R.string.font_error_total,
-        formatSize(context, UserFonts.MAX_TOTAL_BYTES),
+        formatFontSize(context, UserFonts.MAX_TOTAL_BYTES),
     )
     is UserFonts.Failure.LimitReached -> stringResource(R.string.font_error_limit, failure.max)
     UserFonts.Failure.Unsupported -> stringResource(R.string.font_error_unsupported)
     UserFonts.Failure.StoreError -> stringResource(R.string.font_error_store)
+    is UserFonts.Failure.PackageRejected -> when (failure.problem) {
+        FontPackage.Problem.NOT_ZIP -> stringResource(R.string.font_pkg_not_zip)
+        FontPackage.Problem.ENCRYPTED -> stringResource(R.string.font_pkg_encrypted)
+        FontPackage.Problem.TOO_MANY_ENTRIES ->
+            stringResource(R.string.font_pkg_too_many_entries, FontPackage.MAX_ENTRIES)
+        FontPackage.Problem.ENTRY_NOT_ALLOWED -> stringResource(R.string.font_pkg_entry_not_allowed)
+        FontPackage.Problem.ENTRY_TOO_LARGE -> stringResource(R.string.font_pkg_entry_too_large)
+        FontPackage.Problem.TOTAL_TOO_LARGE -> stringResource(
+            R.string.font_pkg_total_too_large,
+            formatFontSize(context, FontPackage.MAX_TOTAL_BYTES),
+        )
+        FontPackage.Problem.MANIFEST_MISSING -> stringResource(R.string.font_pkg_manifest_missing)
+        FontPackage.Problem.MANIFEST_TOO_LARGE -> stringResource(R.string.font_pkg_manifest_invalid, "size")
+        FontPackage.Problem.MANIFEST_INVALID -> stringResource(
+            R.string.font_pkg_manifest_invalid,
+            "manifest.json",
+        )
+        FontPackage.Problem.SCHEMA_UNSUPPORTED -> stringResource(R.string.font_pkg_schema)
+        FontPackage.Problem.FONT_MISSING -> stringResource(R.string.font_pkg_font_missing)
+        FontPackage.Problem.HASH_MISMATCH, FontPackage.Problem.SIZE_MISMATCH ->
+            stringResource(R.string.font_pkg_hash)
+        FontPackage.Problem.PREVIEW_INVALID -> stringResource(R.string.font_pkg_preview)
+        FontPackage.Problem.LICENSE_TOO_LARGE -> stringResource(R.string.font_pkg_license_too_large)
+    }
     is UserFonts.Failure.Rejected -> when (failure.problem) {
         FontInspector.Problem.WOFF -> stringResource(R.string.font_error_woff)
         FontInspector.Problem.COLLECTION -> stringResource(R.string.font_error_collection)

@@ -46,7 +46,7 @@
 | **Write** | Three commit modes, libgit2 clone/pull/commit/push, PR / issue / release flows |
 | **Extras** | Built-in downloader (resumable), image viewer, code editor, immersive translation, job logs |
 | **Polish** | Liquid-glass navigation, element/page motion budget, dark theme |
-| **Type** | Bundled LXGW WenKai Screen (v1.530, OFL 1.1): switchable in Settings → Language, applies to the UI and README/issue bodies; code stays monospace. **Off by default** so the choice stays with the user — to get a CI variant whose default *is* this typeface, run the workflow manually with `default_font=wenkai`. You can also import your own TTF/OTF (up to 5, validated and previewed before saving) |
+| **Type** | Bundled LXGW WenKai Screen (v1.530, OFL 1.1): switchable in Settings → Language, applies to the UI and README/issue bodies; code stays monospace. **Off by default** so the choice stays with the user — to get a CI variant whose default *is* this typeface, run the workflow manually with `default_font=wenkai`. You can also import your own TTF/OTF or `.zip` font package (up to 5, statically validated and previewed before saving; see the [format specification](docs/specs/font-formats-and-packages.md)) |
 
 ## Roadmap
 

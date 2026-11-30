@@ -931,3 +931,41 @@ APK 只大 ~3%。
 非字体 / 无拉丁 / CFF」九类；`FontIndexTest` 覆盖特殊字符往返、坏行忽略、无临时文件残留；
 `FontPickTest` 覆盖旧值兼容、`IMPORTED:` 形状、构建期默认；`FontWiringTest` 钉住
 SAF → stage/commit/remove → 两处渲染的整条链。
+
+### 10.10 字体预览二级页 + `.zip` 分发包（2026-11-30）
+
+| 项 | 内容 |
+|---|---|
+| 卡片收敛 | 字体行只留**一行**说明（`ModeOptionRow.descMaxLines = 1`）；许可不再进列表 |
+| 预览二级页 | 「预览与详情」→ `FontPreviewPage`：样例（两档字号）/ 详情（名称·体积·来源·版本·许可·指纹）/ 许可全文 / 分发包预览图 |
+| 分发包 | `.zip`：`manifest.json` + `font/<name>.ttf|otf` + 可选 `LICENSE.txt` + 可选 `preview/*`（≤6 张） |
+| 识别 | 按**内容魔数** `PK\x03\x04` 判定，不看扩展名 |
+| 静态检查 | 白名单条目（其余整包拒绝）、路径穿越、条目数/大小/总量、`schema` 版本门、`sha256` 对账、图片按魔数、许可限 256 KiB |
+| 存储 | 新布局 `filesDir/fonts/<id>/font.ttf` + `LICENSE.txt` + `preview/`；旧 `<id>.ttf` 仍可读（`file()` 双查） |
+| 索引 | v2 行式（id/size/importedAt/name/version/source/licenseId/licenseUrl/licenseText），v1 可读 |
+| 规范 | `docs/specs/font-formats-and-packages.md`《Branchbase 支持格式与分发包规范权威性声明》 |
+| 生成器 | `tools/fonts/pack.py`（写完后按规范重开产物自检，不允许产出会被 App 拒绝的包） |
+| 测试 | `JsonTest` 6 + `FontPackageTest` 11 + `FontIndexTest` 6 + `FontWiringTest` 10 |
+
+**为什么把预览搬进二级页**：字体自带的许可在 `name` 表 ID 13 里常常是整段 OFL 全文，
+铺在列表里会把一行撑成十几行；而样例/来源/许可是**核对**时才看的信息，不该占据日常列表。
+卡片只回答「现在用哪一档」，二级页回答「这一档是什么」。
+
+**为什么分发包是 zip 且靠内容嗅探**：扩展名可以随便改，内容不能；zip 又是系统选择器、
+传输、体积核算都直接支持的容器。包里只允许四类条目，出现 `.html/.js/.svg` 之类
+**可解释内容**时整包拒绝 —— 不是「忽略这一条」，而是让「以后某处顺手渲染了它」这条路径不存在。
+
+**安全边界（与规范 §3 一致）**：分发包是**数据盒**，不是应用容器。实现里不加载
+HTML/CSS/JS/SVG、不解析 XML/plist、不反射、不 `dlopen`、不起进程；包内文本只作纯文本，
+预览图只按魔数解码为位图（有字节/像素/采样上限），绝不进 WebView。`FontPackage` 本身
+不碰 WebView，`FontWiringTest` 里有一条断言钉住这一点。
+
+**为什么 manifest 不用 `org.json`**：`org.json` 在 JVM 单测里是桩实现，而 manifest 解析
+正是必须被单测覆盖的安全边界。`Json.kt` 是严格子集解析器（禁尾逗号/单引号/重复键/裸控制字符，
+深度 ≤ 32），解析失败一律按 `MANIFEST_INVALID` 拒绝。
+
+**兼容**：旧索引（v1）与旧目录（`<id>.ttf`）都能读；新导入一律写 v2 + 目录布局。
+删除时两种布局都清。
+
+**已知边界**：不支持 WOFF/WOFF2/TTC（提示先转换）；变量字体按单字重；分发包里的预览图
+只做静态展示，不能当正文背景或 UI 素材；`schema > 1` 直接拒绝并提示升级 App。

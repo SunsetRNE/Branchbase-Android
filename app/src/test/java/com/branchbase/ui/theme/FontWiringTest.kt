@@ -106,6 +106,23 @@ class FontWiringTest {
     }
 
     @Test
+    fun `分发包的静态检查链路完整`() {
+        val store = source("src/main/java/com/branchbase/core/fonts/FontStore.kt")
+        assertTrue(store.contains("FontPackage.read("))
+        assertTrue(store.contains("Failure.PackageRejected"))
+        val pack = source("src/main/java/com/branchbase/core/fonts/FontPackage.kt")
+        // 白名单整包拒绝、图片按魔数、schema 版本门
+        assertTrue(pack.contains("ENTRY_NOT_ALLOWED"))
+        assertTrue(pack.contains("isKnownImage"))
+        assertTrue(pack.contains("SCHEMA_UNSUPPORTED"))
+        assertTrue(!pack.contains("WebView"))
+        // 规范文档是权威声明：存在且标题固定
+        val spec = source("../docs/specs/font-formats-and-packages.md")
+        assertTrue(spec.contains("Branchbase 支持格式与分发包规范权威性声明"))
+        assertTrue(spec.contains("静态检查"))
+    }
+
+    @Test
     fun `ttf 不压缩`() {
         val gradle = source("build.gradle.kts")
         assertTrue(gradle.contains("noCompress += \"ttf\""))

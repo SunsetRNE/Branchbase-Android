@@ -47,8 +47,27 @@
     <string name="font_import_warn_icon">这个字体几乎没有拉丁字形，可能是图标字体；设为正文会显示成方块。</string>
     <string name="font_import_exists">这个字体已经导入过了</string>
     <string name="font_import_failed_title">导入失败</string>
-    <string name="font_imported_desc">导入 · %1$s · %2$s</string>
+    <string name="font_imported_desc">导入 · %1$s</string>
     <string name="font_license_unknown">许可未知</string>
+    <string name="font_import_license_present">许可随字体自带</string>
+    <string name="font_preview_open">预览与详情</string>
+    <string name="font_preview_title">字体预览</string>
+    <string name="font_preview_sample_small">小字行：注释、表格与时间戳也在这个字体里。</string>
+    <string name="font_detail_section">详情</string>
+    <string name="font_detail_name">名称</string>
+    <string name="font_detail_size">体积</string>
+    <string name="font_detail_source">来源</string>
+    <string name="font_detail_version">版本</string>
+    <string name="font_detail_license">许可</string>
+    <string name="font_detail_id">指纹</string>
+    <string name="font_detail_none">—</string>
+    <string name="font_detail_system_source">系统字体</string>
+    <string name="font_detail_wenkai_source">lxgw/LxgwWenKai-Screen</string>
+    <string name="font_detail_local_source">本地文件（导入）</string>
+    <string name="font_detail_local_version">以字体文件自报为准</string>
+    <string name="font_detail_wenkai_license">SIL OFL 1.1</string>
+    <string name="font_detail_local_license">随字体自带（见下方全文）</string>
+    <string name="font_license_section">许可全文</string>
     <string name="font_delete_title">删除字体「%1$s」？</string>
     <string name="font_delete_body">如果它正在使用，会回到系统默认字体。</string>
     <string name="font_error_broken">字体文件结构损坏（%1$s）。</string>
@@ -60,6 +79,25 @@
     <string name="font_error_unreadable">读不到该文件，请重新选择。</string>
     <string name="font_error_unsupported">系统无法解析这个字体。</string>
     <string name="font_error_store">保存失败（存储空间可能不足）。</string>
+
+    <!-- 分发包（.zip）与预览图 -->
+    <string name="font_preview_shots">预览图</string>
+    <string name="font_import_version_line">版本 %1$s</string>
+    <string name="font_import_source_line">来源 %1$s</string>
+    <string name="font_import_previews">含 %1$d 张预览图，导入后可在预览页查看</string>
+    <string name="font_pkg_not_zip">这不是有效的 .zip 分发包（或文件已损坏）。</string>
+    <string name="font_pkg_encrypted">不支持加密的 zip。</string>
+    <string name="font_pkg_too_many_entries">包内文件太多（上限 %1$d 个）。</string>
+    <string name="font_pkg_entry_not_allowed">包内有不受支持的条目：只允许字体、manifest、许可与预览图。</string>
+    <string name="font_pkg_entry_too_large">包内有一个文件超过大小上限。</string>
+    <string name="font_pkg_total_too_large">解压后总量超过上限（%1$s）。</string>
+    <string name="font_pkg_manifest_missing">包内缺少 manifest.json。</string>
+    <string name="font_pkg_manifest_invalid">manifest.json 不合法（%1$s）。</string>
+    <string name="font_pkg_schema">这个分发包需要更新版本的 App 才能导入。</string>
+    <string name="font_pkg_font_missing">包内没有字体文件，或与 manifest 记录不一致。</string>
+    <string name="font_pkg_hash">字体校验失败（大小或 sha256 与 manifest 不一致），文件可能损坏。</string>
+    <string name="font_pkg_preview">预览图不合法（格式或大小）。</string>
+    <string name="font_pkg_license_too_large">许可文件超过大小上限。</string>
 
     <!--
         ── 搜索类型（`ui/search/SearchType.kt`）──────────────────────────────────────
