@@ -38,11 +38,14 @@ class BackConsumptionTest {
 
     @Test
     fun `页面不得裸用 BackHandler`() {
-        // 允许的两处：
+        // 允许的几处（都是「返回键机制本身」，不是页面）：
         // - PageTransitions.kt：PageBackHandler 自己的实现（唯一合法入口）；
+        // - PredictiveBack.kt：预测性返回的**降级分支**（API < 34 / 关闭动效时才用裸 BackHandler），
+        //   它同样叠了 shouldHandleBack，不是绕过；
         // - LoginFlow.kt：登录流程的顶层兜底（欢迎页不拦截、已登录交给主界面，按状态显式排除）。
         val allowed = setOf(
             "src/main/java/com/branchbase/ui/navigation/PageTransitions.kt",
+            "src/main/java/com/branchbase/ui/navigation/PredictiveBack.kt",
             "src/main/java/com/branchbase/ui/auth/LoginFlow.kt",
         )
         // \b 保证不会把 PageBackHandler( 也算进来（"e" 与 "B" 之间没有单词边界）
@@ -108,9 +111,20 @@ class BackConsumptionTest {
             text.contains("onBack: (() -> Unit)? = null"),
         )
         assertTrue(
-            "切换器要自己注册兜底（注册在 content 之前 ⇒ 页面自己的处理器优先）",
+            "切换器要自己注册兜底（注册在 content 之前 ⇒ 页面自己的处理器优先）；" +
+                "2026-11-30 起走 PredictivePageBackHandler（手势预览），它内部对低版本 / 关闭动效" +
+                "退回 PageBackHandler 的语义，见 PredictiveBack.kt",
             text.contains("if (onBack != null && isSubPage(target)) {") &&
-                text.contains("PageBackHandler(onBack = onBack)"),
+                text.contains("PredictivePageBackHandler(") &&
+                text.contains("onBack = onBack,"),
+        )
+        // 用「处理器之后**下一个** content(target)」判序：文件头 KDoc 里也写着 `content(target)`，
+        // 直接 indexOf 会撞到注释。
+        val handlerAt = text.indexOf("PredictivePageBackHandler(")
+        val contentAt = text.indexOf("content(target)", handlerAt)
+        assertTrue(
+            "注册必须在 content(target) **之前**（后注册 = 更低优先级）",
+            handlerAt >= 0 && contentAt > handlerAt,
         )
     }
 

@@ -26,7 +26,17 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication"
+        android:enableOnBackInvokedCallback="true"
         tools:targetApi="31">
+        <!--
+            `enableOnBackInvokedCallback="true"`：预测性返回（Android 13+ 可选、Android 14+ 才有手势进度）。
+
+            不开的话系统根本不会把 `onBackStarted/onBackProgressed` 发给应用，侧滑就只能是
+            「手指在拖、页面不动、松手后整段动画」—— 正是用户 2026-11-30 反馈的「不跟手」。
+            App 自己画动画（`ui/navigation/PredictiveBack.kt`），所以系统的整窗缩放不会接管；
+            低版本（API < 34）与关闭动效档由 `PredictiveBack.kt` 退回普通 `BackHandler`。
+            全仓没有 `onBackPressed()` 覆写、也没有 `KEYCODE_BACK` 拦截，切到 OnBackInvoked 不影响它们。
+        -->
         <!--
             `configChanges="locale|layoutDirection"`：语言/布局方向变化时**自己消化，不重建 Activity**。
 

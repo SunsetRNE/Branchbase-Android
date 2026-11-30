@@ -8,7 +8,10 @@ junitVersion = "1.1.5"
 orgJson = "20240303"
 espressoCore = "3.5.1"
 lifecycleRuntimeKtx = "2.6.1"
-activityCompose = "1.8.0"
+# activity 1.9.0 起提供 PredictiveBackHandler（系统手势进度 → Flow<BackEventCompat>）。
+# 只在 1.9.x 上验证过：1.10+ 会把 lifecycle/core 一起抬上去，与本工程 2.6.1 的 lifecycle 差两代，
+# 不是这一刀要付的代价。升级前先确认 activity-compose 的 POM 依赖仍在可接受范围内。
+activityCompose = "1.9.3"
 composeBom = "2026.01.01"
 coil = "2.7.0"
 room = "2.8.4"

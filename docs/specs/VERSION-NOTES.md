@@ -400,6 +400,33 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   发版与验收待办、并发 / 构建 / UTC+8 / EN 规则收进一份根 [`PLAN.md`](../../PLAN.md)，
 >   供后续 Agent 直接扫描；不改变代码与产物。
 
+> ㉜ **预测性返回：层级页侧滑跟手**（2026-11-30，versionCode 392）：
+>   用户反馈「侧滑返回没接预测性返回、不跟手」的落地。**系统侧**：`activity-compose` 1.8.0 → **1.9.3**
+>   （`PredictiveBackHandler` 自 1.9.0 起提供；停在 1.9.x 是因为 1.10+ 会把 lifecycle / core 一起抬两代，
+>   不是这一刀要付的代价）+ 清单显式 `android:enableOnBackInvokedCallback="true"`
+>   （不开系统根本不会发手势进度）。全仓无 `onBackPressed()` 覆写、无 `KEYCODE_BACK` 拦截，
+>   切到 OnBackInvoked 不影响既有链路。
+>   **应用侧**：新 [`PredictiveBack.kt`](../../app/src/main/java/com/branchbase/ui/navigation/PredictiveBack.kt)：
+>   ① `progress`（系统归一化的 0..1）按 **0.45 屏宽**映射 —— 1:1 的话系统阈值刚过半页面就整个消失，
+>   看着像「页面没了」而不是「跟着拖」；
+>   ② `PageSwitcher` **每格一份** `PredictiveBackPreview`，位移只走 `graphicsLayer`（不重排、不重组），
+>   左缘阴影画在层外（只在该页被拖时画）；
+>   ③ **提交先补完位移再 `onBack`**：不然手势停在 45% 就切状态，旧页会先「跳回 0」再滑出去；
+>   补完之后旧页在屏外播退场（看不见），新页由 `coverBack` 的 `EnterTransition.None` 当帧就位；
+>   ④ **取消**用 `withContext(NonCancellable)` + 同一个弹簧复位（被取消的协程里直接 `animateTo` 会立刻抛）；
+>   ⑤ **非手势返回**（返回键 / TalkBack / 遥控器）在 activity 1.9.x 里是「建实例 → 关 channel」、
+>   `Flow` 一个事件都不发 —— 所以只有真收到过 `progress > 0`（跟手指走过）才补位移，
+>   否则当帧 `onBack()`，不给返回键加延迟。
+>   **降级**：API < 34（没有 `onBackStarted/Progressed`）与关闭动效档 → 当帧 `BackHandler`，
+>   不多等 180ms 收尾；页面自己的 `PageBackHandler`（编辑态 / 多选态）后注册、优先生效，那里不预览 ——
+>   「退出编辑态」不是一次页面切换，把整页滑走是错的。
+>   **显式取舍**：手势后面露出的是壳子底色、不是上一页 —— `PageSwitcher` 同一时刻只组合当前页
+>   （377 那一轮的性能结论），现场组合上一页正好是「手势第一帧掉帧」。预览的是**位置**，不是内容。
+>   新增 `PredictiveBackTest` 8（映射 + 接线 + 清单 + 依赖版本）；同步 `BackConsumptionTest`
+>   （裸 `BackHandler` 白名单加 `PredictiveBack.kt` 的降级分支、注册必须早于 `content(target)`）。
+>   **仍需真机验收**：Android 14+ 手势导航下，进入仓库详情 / 设置二级页后侧滑 —— 跟手、取消回弹、
+>   提交不闪白；关闭动效档下确认是当帧返回。
+
 > ㉛ **动效可关（标准 / 减弱 / 关闭）+ 设置返回与连点不再抖**（2026-11-30，versionCode 391）：
 >   两份用户反馈（体感 4 条 + 390 beta 日志包）的落地。**先说核实结果**：4 条体感全部对得上代码，
 >   但日志包证明它们**不是掉帧**（见 `frame-perf-design.md` §11：156 条慢帧里连点 Tab 期间
@@ -6834,7 +6861,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（391 → 129）
+## 三、`versionCode` 流水（392 → 129）
+
+- **392**：预测性返回：层级页侧滑跟手（2.0.0）—— 上面 ㉜（一次提交，故 +1）。
+
 
 - **391**：动效可关（标准/减弱/关闭）+ 设置返回与连点不再抖（2.0.0）—— 上面 ㉛（一次提交，故 +1）。
 

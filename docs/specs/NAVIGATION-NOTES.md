@@ -11,6 +11,7 @@
 | 已登录顶层 | `MainScreen` / `LoggedInGate`（引导页） | 顶层 → **再按一次退出应用**（`rememberTopLevelBackAction`）；更深路由 → 关掉当前页 |
 | 页面内部 | `ProfileScreen` / `RepositoryScreen` / `NotificationScreen` / `TaskScreen` / `RepositoryFileViewer` / `IssueDetailScreen` / `LocalRepoScreen`（`SubPageScreens.kt`） | 子页 / 多选态 / 面板 / 决策页 / 编辑态：关掉自己那一层 |
 | 统一入口 | `PageBackHandler`（`ui/navigation/PageTransitions.kt`） | **所有页面级返回键都走它**，不要裸用 `BackHandler` |
+| 切换器兜底 | `PredictivePageBackHandler`（`ui/navigation/PredictiveBack.kt`） | `PageSwitcher` 给每一格子页注册；**iOS 式侧滑跟手**（Android 14+），低版本 / 关闭动效退回 `BackHandler` |
 | 顶层动作 | `rememberTopLevelBackAction`（`ui/navigation/TopLevelBack.kt`） | 双击窗口（2s）+ Toast 提示 + `finish()`；纯函数 `shouldExitOnBack` 有单测 |
 
 ## 二、两条必须遵守的规则
@@ -55,6 +56,26 @@ Compose 的返回键是「**最后注册且启用者胜**」。`PageSwitcher` �
 而且返回键无处安放。用 `PageSwitcher(state = route)`，路由**携带页面数据**
 （如 `RepoRoute.Issue(number)`），退场期间 `AnimatedContent` 会把旧路由原样交回。
 
+### 规则 3：侧滑跟手由切换器负责，页面不要自己接
+
+预测性返回（Android 14+ 的侧滑手势）分两半：系统给**手势进度**，动画由应用自己画。
+`PageSwitcher` 每格一份 `PredictiveBackPreview`，把 `progress` 映射成屏宽 0.45 的位移，
+只走 `graphicsLayer`（与覆盖过渡同一条：不重排、不重组）：
+
+| 时刻 | 发生什么 |
+|---|---|
+| 手势进行中 | 页面横向跟手，左缘阴影画在层外；页面内部更深的 `PageBackHandler` 若启用，事件归它（**不预览**） |
+| 取消 | `NonCancellable` 里用同一套弹簧把位移归零 |
+| 提交 | 先把位移补完到整页出屏，再 `onBack()` —— 旧页在**屏外**播退场，新页由 `coverBack` 的 `None` 当帧就位 |
+
+两条不能改的判据：
+1. **低版本 / 关闭动效必须退回当帧 `BackHandler`** —— API < 34 没有进度回调，接预测性返回等于
+   每次返回都多等 180ms 收尾；
+2. **只平移、不缩放** —— 2026-09 的「缩放 + 视差」已经因为全屏内容重采样（文字发虚）退回过一次。
+
+手势后面露出的**是壳子底色，不是上一页**：`PageSwitcher` 同一时刻只组合当前页（377 的性能结论），
+现场组合上一页正好是「手势第一帧掉帧」。预览的是位置，不是内容 —— 这是显式取舍。
+
 ## 三、已踩过的坑（改之前先看这里）
 
 | 坑 | 现象 | 正确做法 |
@@ -94,7 +115,10 @@ Compose 的返回键是「**最后注册且启用者胜**」。`PageSwitcher` �
 
 ## 五、改动清单（自检）
 
-- [ ] 新页面用了 `PageBackHandler` 而不是裸 `BackHandler`？
+- [ ] 新页面用了 `PageBackHandler` 而不是裸 `BackHandler`？（切换器自己的兜底是
+      `PredictivePageBackHandler`，它内部才允许出现裸 `BackHandler` —— 且只在降级分支）
+- [ ] 侧滑返回：新子页在 `PageSwitcher` 里、`onBack` 真的会改路由？预测性返回会在提交时
+      **先把页面滑出屏幕**再调用它 —— `onBack` 若不改变状态（例如只弹确认框），页面会停在屏外。
 - [ ] **子页的返回交给 `PageSwitcher(onBack = …)` 兜底了吗？**（这个参数是**必填**的，编译器会拦；
       宿主的 `leavePage()` 是穷尽 `when`，新增路由同样会被编译器拦。页面自己那一层
       —— 编辑态 / 多选态 / 决策页 —— 才需要额外挂 `PageBackHandler`，它后注册、优先级更高）

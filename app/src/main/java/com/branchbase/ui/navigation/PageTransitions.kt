@@ -34,7 +34,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.branchbase.ui.theme.MotionRuntime
 import kotlinx.coroutines.CoroutineScope
@@ -316,6 +321,9 @@ fun <S : PageLevel> PageSwitcher(
         label = label,
     ) { target ->
         val active = pageIsCurrent(target, state)
+        // 预测性返回：这一格被系统手势拖动时的位移（0 = 原位，1 = 整页出屏）。
+        // 每格一份：退场中的旧页即使还持着手势残留的 1.0，也只影响它自己（见 PredictiveBack.kt）。
+        val predictive = remember { PredictiveBackPreview() }
         // 覆盖是**两层同时在场**的过渡：谁压在谁上面不能靠组合顺序，必须显式给（见 [coverLayerZ]）。
         // 判据与 `transitionSpec` 里那一档同源：这一格的 depth ←→ 当前目标的 depth；
         // 当前页自己算出来是「同级」，但 [coverLayerZ] 对当前页恒给 0.5。
@@ -332,7 +340,36 @@ fun <S : PageLevel> PageSwitcher(
                             targetDepth = state.depth,
                         ),
                     ),
-                ),
+                )
+                // 手势期间只改变换矩阵：不重新布局、不重新记录内容（与覆盖过渡同一条理由）
+                .graphicsLayer {
+                    val p = predictive.offset.value
+                    if (p != 0f) translationX = p * size.width
+                }
+                .drawWithContent {
+                    drawContent()
+                    // 左缘阴影画在**层外**（露出的那块背景上）：给「被手指拖走」一点厚度。
+                    // 只在当前页正被拖时画 —— 退场中的旧页在屏外，画了也只会落在新页上。
+                    if (active) {
+                        val p = predictive.offset.value
+                        if (p > 0f) {
+                            val shadowWidth = 14.dp.toPx()
+                            val alpha = 0.16f * p
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colorStops = arrayOf(
+                                        0f to Color.Black.copy(alpha = alpha),
+                                        1f to Color.Transparent,
+                                    ),
+                                    startX = -shadowWidth,
+                                    endX = 0f,
+                                ),
+                                topLeft = Offset(-shadowWidth, 0f),
+                                size = Size(shadowWidth, size.height),
+                            )
+                        }
+                    }
+                },
         ) {
             val activeState = rememberPageActiveState(active)
             CompositionLocalProvider(
@@ -342,9 +379,16 @@ fun <S : PageLevel> PageSwitcher(
                 // 注册顺序即优先级：这一句在 `content(target)` **之前** ⇒ 页面自己（或更深一层，
                 // 例如文件页的编辑态、决策页里的对话）注册的处理器后注册、优先命中；
                 // 只有它们都没接（enabled=false 或不存在）时，这里的默认返回才生效。
-                // 退场中的旧页由 [PageBackHandler] 按 LocalPageActive 自动放手。
+                // 退场中的旧页由 `LocalPageActive` 自动放手（见 shouldHandleBack）。
+                //
+                // 这里用**预测性**返回（手势期间拖动本层），低版本 / 关闭动效时它自己退回
+                // `BackHandler`（见 PredictiveBack.kt）；页面内部的 BackHandler 不受影响。
                 if (onBack != null && isSubPage(target)) {
-                    PageBackHandler(onBack = onBack)
+                    PredictivePageBackHandler(
+                        enabled = true,
+                        preview = predictive,
+                        onBack = onBack,
+                    )
                 }
                 content(target)
             }
