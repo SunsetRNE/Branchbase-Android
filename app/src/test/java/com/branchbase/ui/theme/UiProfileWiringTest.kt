@@ -21,6 +21,13 @@ class UiProfileWiringTest {
     }
 
     @Test
+    fun `iconTap 在 accessible 下补最小触控目标`() {
+        val iconTap = source("src/main/java/com/branchbase/ui/theme/IconTap.kt")
+        assertTrue(iconTap.contains("minimumInteractiveComponentSize"))
+        assertTrue(iconTap.contains("minTouchTargetDp >= 48"))
+    }
+
+    @Test
     fun `主题按 profile 选择高对比板`() {
         val theme = source("src/main/java/com/branchbase/ui/theme/Theme.kt")
         assertTrue(theme.contains("UiProfileRuntime.current.tokens.highContrast"))

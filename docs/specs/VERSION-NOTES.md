@@ -395,6 +395,14 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `UiProfileTest` 5 例 + `UiProfileWiringTest` 1 例，默认与 accessible 两种构建都通过。
 >   没进注册表、没发版；`BUILD-NOTES.md` §10.7 记录边界与下一步。
 
+> ㉚ **accessible profile 第三刀：`iconTap` 48dp 触控目标**（2026-11-30，versionCode 389，实验）：
+>   标准档一行不加（逐像素不变）；accessible 档在 `iconTap` 的链首补
+>   `minimumInteractiveComponentSize()`，视觉尺寸仍由调用点的 `size` 决定，命中区抬到 48dp。
+>   **为什么必须放链首**：调用点普遍是 `Modifier.size(22.dp).iconTap { }`，min-size 若追加在
+>   22dp 之后会被外层约束压回去，扩不出来。
+>   `UiProfileWiringTest` 钉住这条接线；accessible 的 `:app:testDebugUnitTest` 通过。
+>   **仍需真机逐页看**：顶栏 / 列表行 / 弹窗标题栏的间距会变。
+
 > ㉙ **字体预览二级页 + `.zip` 分发包 + 格式规范**（2026-11-30，versionCode 388）：
 >   ① **列表收敛**：字体行说明限一行（`descMaxLines = 1`），不再把字体自带的整段 OFL 许可
 >   （`name` 表 ID 13）铺开；许可见下一层。
@@ -6784,7 +6792,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（388 → 129）
+## 三、`versionCode` 流水（389 → 129）
+
+- **389**：accessible profile 第三刀：`iconTap` 48dp 触控目标（2.0.0）
+  —— 上面 ㉚（实验切片，未发版，故 +1）。
+
 
 - **388**：字体预览二级页 + `.zip` 分发包 + 格式规范（2.0.0）—— 上面 ㉙（一次提交，故 +1）。
 

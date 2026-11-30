@@ -3,6 +3,7 @@ package com.branchbase.ui.theme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 
@@ -26,19 +27,27 @@ import androidx.compose.ui.draw.clip
  * **不要**自己在调用处写 `Modifier.combinedClickable(...)`：那样点击节点在裁剪之外，
  * 反馈会退回成正方形（本次修的就是这个）。
  *
- * ## 为什么不顺便放大触控区
+ * ## 触控区：accessible profile 才放大
  *
- * 放大到 48dp 会改变行高与间距（顶部栏、列表行、弹窗标题栏全都受影响），
- * 属于另一类改动，需要逐处确认版式。这里**只改反馈形状，不改任何尺寸**：
- * 布局与改动前逐像素一致，风险为零；触控区的问题单独评估。
+ * 标准档**只改反馈形状，不改任何尺寸**：布局与改动前逐像素一致，风险为零。
+ * `-PuiProfile=accessible` 时在链首补 `minimumInteractiveComponentSize()`，
+ * 把触控目标抬到 48dp；图标本身的视觉尺寸不变。这是「以可访问为准」的显式取舍 ——
+ * 标准用户的行高不该被可访问性改动顺带改掉。
  */
 fun Modifier.iconTap(
     enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ): Modifier {
+    // accessible 才把 48dp 触控目标补在链首（外层），标准档一行不加；
+    // 视觉尺寸仍由调用点的 size 决定，放大的是命中区。
+    val touchTarget = if (UiProfileRuntime.current.tokens.minTouchTargetDp >= 48) {
+        Modifier.minimumInteractiveComponentSize()
+    } else {
+        Modifier
+    }
     // clip 在 clickable/combinedClickable **之前**：点击节点落在裁剪内部，水波纹才会被裁成圆形
-    val circular = this.clip(CircleShape)
+    val circular = touchTarget.then(this).clip(CircleShape)
     return if (onLongClick == null) {
         circular.clickable(enabled = enabled, onClick = onClick)
     } else {

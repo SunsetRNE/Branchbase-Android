@@ -788,14 +788,15 @@ profile。企业不是必做项：注册表是 allowlist，等有客户再加一
 |---|---|
 | 注入 | `app/build.gradle.kts` 的 `uiProfile` → `BuildConfig.UI_PROFILE`（只认 `standard` / `accessible`） |
 | 令牌 | `UiProfile`：fontScale ×1.25、高对比、减动效、触控目标 48dp |
-| 已接线 | ① 根组合 `LocalDensity` 字体缩放 + `LocalUiProfile`；② `BranchbaseTheme` 选 `Light/DarkHighContrastPalette`；③ `CoverMotion` 在 accessible 下返回 0ms tween / 0 门控 / 0 旧页保持 |
-| 只标记未接线 | `iconTap` 的 48dp 触控目标（`Modifier.size(22.dp)` 在外层，扩展不能可靠放大，必须逐处改调用点/版式） |
-| 钉子 | `UiProfileTest` 5 + `UiProfileWiringTest` 2 + `CoverMotionProfileTest` 2 + `HighContrastPaletteTest` 3；默认与 `-PuiProfile=accessible` 两种构建都通过 |
+| 已接线 | ① 根组合 `LocalDensity` 字体缩放 + `LocalUiProfile`；② `BranchbaseTheme` 选 `Light/DarkHighContrastPalette`；③ `CoverMotion` 在 accessible 下返回 0ms tween / 0 门控 / 0 旧页保持；④ `iconTap` 在 accessible 下于链首补 `minimumInteractiveComponentSize()`（48dp 命中区，视觉尺寸仍由调用点决定） |
+| 仍需真机确认 | 触控目标抬高后顶栏 / 列表行 / 弹窗标题栏的间距会变；标准档逐像素不变，但 accessible 要逐页看有没有挤压 |
+| 钉子 | `UiProfileTest` 5 + `UiProfileWiringTest` 3 + `CoverMotionProfileTest` 2 + `HighContrastPaletteTest` 3；默认与 `-PuiProfile=accessible` 两种构建都通过 |
 | 还不是 variant | 没有进 `variants.json`；这是 `-P` 构建参数，供实验/真机验收，不参与发布矩阵 |
 
 **为什么按这个顺序**：字体缩放不动版式、立刻可感知；高对比只换「读」的角色，不动品牌/语义色；
-减动效收在 `CoverMotion` 一个对象里；三件都不需要改调用点。触控目标会改大量行高与点击区，
-必须逐处确认版式，留到下一刀。等这四项稳定，再决定轻量版是独立 `:appLite` 还是继续复用标准壳。
+减动效收在 `CoverMotion` 一个对象里；触控目标集中在 `iconTap` 一个入口，**标准档不加**、
+accessible 才在链首补 min-size。四件都不需要改调用点。等这四项稳定，再决定轻量版是独立
+`:appLite` 还是继续复用标准壳。
 
 **默认安全**：不传 `-PuiProfile` 时 `UI_PROFILE=standard`，`fontScaleMultiplier=1f`，
 `LocalDensity` 的取值与改动前一致；`UiProfileWiringTest` 钉住 `MainActivity` 必须在
