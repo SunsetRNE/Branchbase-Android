@@ -395,6 +395,11 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `UiProfileTest` 5 例 + `UiProfileWiringTest` 1 例，默认与 accessible 两种构建都通过。
 >   没进注册表、没发版；`BUILD-NOTES.md` §10.7 记录边界与下一步。
 
+> ㉛ **后续计划整合为根 `PLAN.md`**（2026-11-30，versionCode 390）：
+>   把 382–389 的现状、accessible / 字体 / 变体注册表、lite / enterprise / custom / theme 的路线、
+>   发版与验收待办、并发 / 构建 / UTC+8 / EN 规则收进一份根 [`PLAN.md`](../../PLAN.md)，
+>   供后续 Agent 直接扫描；不改变代码与产物。
+
 > ㉚ **accessible profile 第三刀：`iconTap` 48dp 触控目标**（2026-11-30，versionCode 389，实验）：
 >   标准档一行不加（逐像素不变）；accessible 档在 `iconTap` 的链首补
 >   `minimumInteractiveComponentSize()`，视觉尺寸仍由调用点的 `size` 决定，命中区抬到 48dp。
@@ -6792,7 +6797,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（389 → 129）
+## 三、`versionCode` 流水（390 → 129）
+
+- **390**：后续计划整合为根 `PLAN.md`（2.0.0）—— 上面 ㉛（文档提交，故 +1）。
+
 
 - **389**：accessible profile 第三刀：`iconTap` 48dp 触控目标（2.0.0）
   —— 上面 ㉚（实验切片，未发版，故 +1）。
