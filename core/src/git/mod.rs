@@ -355,6 +355,25 @@ pub fn pull_repo(dir: &str, token: Option<&str>) -> Result<()> {
         .map_err(|e| CoreError::Other(format!("merge 分析失败: {e}")))?;
 
     if analysis.is_fast_forward() {
+        let target_commit = repo
+            .find_commit(remote_commit.id())
+            .map_err(|e| CoreError::Other(format!("找不到远端提交: {e}")))?;
+        // **先检出、再改 ref**（与 `merge_branch` 和 git 同序）：检出用默认的 safe 语义，
+        // 工作区里会被覆盖的改动直接报错退出，而不是被悄悄盖掉。
+        //
+        // 旧实现先移 ref 再 `checkout_head(force)`：实测连「上游根本没碰过」的脏文件也会被
+        // 回滚 —— `force` 是「整棵工作树回到 HEAD」，不止冲突文件。那是一次静默的数据丢失，
+        // 而 `worktree_dirty` 这个护栏全仓库只在 `merge_branch` 用过。
+        repo.checkout_tree(target_commit.as_object(), None).map_err(|e| {
+            if e.code() == git2::ErrorCode::Conflict {
+                CoreError::coded(
+                    "DIRTY_WORKTREE",
+                    "工作区有未提交改动，这次拉取会覆盖它。先提交或暂存后再拉取。",
+                )
+            } else {
+                git_error(e, "REPO_WRITE_FAILED", "检出远端提交失败")
+            }
+        })?;
         let mut head_ref = repo
             .find_reference(&head_name)
             .map_err(|e| git_error(e, "REPO_CORRUPT", "读取分支 ref 失败"))?;
@@ -363,8 +382,6 @@ pub fn pull_repo(dir: &str, token: Option<&str>) -> Result<()> {
             .map_err(|e| CoreError::Other(format!("fast-forward 失败: {e}")))?;
         repo.set_head(&head_name)
             .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "set_head 失败"))?;
-        repo.checkout_head(Some(git2::build::CheckoutBuilder::default().force()))
-            .map_err(|e| CoreError::Other(format!("checkout 失败: {e}")))?;
     } else if !analysis.is_up_to_date() {
         // 本地有未推送提交 + 远端领先 → 分叉（对齐 P0-1 分叉决策页触发条件）
         return Err(CoreError::coded(
@@ -784,19 +801,55 @@ pub fn discard_all_changes(dir: &str) -> Result<()> {
 
 /// 本地 git push：推送到 origin
 pub fn push_repo(dir: &str, token: Option<&str>, branch: &str) -> Result<()> {
-    use git2::{PushOptions, Repository};
+    use git2::Repository;
 
     let repo = Repository::open(dir).map_err(|e| git_error(e, "REPO_OPEN_FAILED", "打开仓库失败"))?;
     let mut remote = repo
         .find_remote("origin")
         .map_err(|e| git_error(e, "REMOTE_MISSING", "找不到 origin"))?;
 
-    let mut opts = PushOptions::new();
-    opts.remote_callbacks(net_callbacks(token));
     let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
+    push_and_check_rejections(&mut remote, &refspec, net_callbacks(token))
+}
+
+/// 推送并**复核逐 ref 的结果**。
+///
+/// libgit2 只把传输 / 解包失败报成 `Err`；服务端「拒收某个 ref」（pre-receive 钩子、分支保护、
+/// 锁 ref）走的是 `push_update_reference` 回调与 `push->status` —— 不注册回调就一行提示都拿不到，
+/// `git_remote_push` 照样返回 0，上层于是把「被拒」当成功（实测：`pre-receive` 拒收 → 返回 0）。
+fn push_and_check_rejections(
+    remote: &mut git2::Remote<'_>,
+    refspec: &str,
+    mut callbacks: git2::RemoteCallbacks<'static>,
+) -> Result<()> {
+    use std::sync::{Arc, Mutex};
+
+    let rejected: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    {
+        let rejected = Arc::clone(&rejected);
+        callbacks.push_update_reference(move |refname, status| {
+            if let Some(status) = status {
+                // 回调穿过 libgit2 的 C 栈：这里 panic 会直接 abort 进程，所以不用 unwrap
+                if let Ok(mut slot) = rejected.lock() {
+                    *slot = Some(format!("{refname}（{status}）"));
+                }
+            }
+            Ok(())
+        });
+    }
+
+    let mut opts = git2::PushOptions::new();
+    opts.remote_callbacks(callbacks);
     remote
-        .push(&[&refspec], Some(&mut opts))
-        .map_err(|e| CoreError::Other(format!("push 失败: {e}")))?;
+        .push(&[refspec], Some(&mut opts))
+        .map_err(|e| map_push_error(&e.to_string()))?;
+
+    let rejection = rejected.lock().ok().and_then(|mut slot| slot.take());
+    if let Some(detail) = rejection {
+        // 不归到 `NFF`：那不是「远端领先」，上层据此弹分叉决策页只会让用户白折腾一通。
+        // 服务端给的原文（`pre-receive hook declined` / `protected branch`）是唯一可行动的线索，保留。
+        return Err(CoreError::Other(format!("服务端拒绝了这次推送 —— {detail}")));
+    }
     Ok(())
 }
 // ── HTTPS 证书验证（Android 无 OpenSSL 兼容 CA 路径，自验证书链） ──
@@ -1350,6 +1403,31 @@ pub fn reset_soft(dir: &str) -> Result<()> {
     Ok(())
 }
 
+/// 撤销最近一次提交并丢弃改动：reset --hard HEAD~1。
+///
+/// 与 [`reset_hard_to_remote`] 是**两件事**：那个是分叉页的「放弃本地提交、回到 origin/x」，
+/// 这里是撤销页的「把最近这一提交连同改动一起丢掉」—— 与远端无关，本地没有 `origin/x`
+/// 也能用。撤销页曾经错调 `reset_hard_to_remote`，于是确认卡只披露「这一个提交」，
+/// 实际却把 HEAD..origin 之间**全部未推送提交**一起删掉。
+pub fn reset_hard_to_parent(dir: &str) -> Result<()> {
+    use git2::{Repository, ResetType};
+
+    let repo = Repository::open(dir).map_err(|e| git_error(e, "REPO_OPEN_FAILED", "打开仓库失败"))?;
+    let parent_oid = repo
+        .head()
+        .map_err(|e| git_error(e, "EMPTY_REPO", "读取 HEAD 失败"))?
+        .peel_to_commit()
+        .map_err(|e| git_error(e, "REPO_CORRUPT", "解析 HEAD 失败"))?
+        .parent_id(0)
+        .map_err(|e| git_error(e, "NO_PARENT_COMMIT", "没有父提交可撤销"))?;
+    let obj = repo
+        .find_object(parent_oid, None)
+        .map_err(|e| git_error(e, "REPO_CORRUPT", "找对象失败"))?;
+    repo.reset(&obj, ResetType::Hard, None)
+        .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "reset --hard 失败"))?;
+    Ok(())
+}
+
 /// 放弃本地提交：reset --hard origin/{branch}（危险，需 UI 二次确认）。
 pub fn reset_hard_to_remote(dir: &str, branch: &str) -> Result<()> {
     use git2::{Repository, ResetType};
@@ -1379,9 +1457,6 @@ pub fn amend_message(dir: &str, new_message: &str) -> Result<()> {
     let commit = head
         .peel_to_commit()
         .map_err(|e| git_error(e, "REPO_CORRUPT", "解析 HEAD 失败"))?;
-    let tree = commit.tree().map_err(|e| git_error(e, "REPO_CORRUPT", "读取树失败"))?;
-    let parents: Vec<git2::Commit> = commit.parents().collect();
-    let parent_refs: Vec<&git2::Commit> = parents.iter().collect();
 
     let author = commit.author();
     let committer = commit.committer();
@@ -1402,15 +1477,23 @@ pub fn amend_message(dir: &str, new_message: &str) -> Result<()> {
         .name()
         .ok_or_else(|| CoreError::Other("无法获取 ref 名".into()))?
         .to_string();
-    repo.commit(
-        Some(&head_name),
-        &sig_author,
-        &sig_committer,
-        new_message,
-        &tree,
-        &parent_refs,
-    )
-    .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "amend 失败"))?;
+    // 改信息只能用 `Commit::amend`：`repo.commit()` 是「新建提交」，它要求新提交的第一个父
+    // 就是当前分支的 tip —— 传 HEAD 的父提交进去 100% 被 libgit2 拒绝
+    // （实测 `-15 current tip is not the first parent`）。
+    //
+    // 参数表是 (update_ref, author, committer, **message_encoding**, message, tree)：
+    // 第四个不是 parents（git2 0.18 的 amend 从被改的提交继承父提交）。写错位会把
+    // 新信息当成「编码」写进提交头 —— sha 照样变、信息却还是旧的，比直接报错更难发现。
+    commit
+        .amend(
+            Some(&head_name),
+            Some(&sig_author),
+            Some(&sig_committer),
+            None,
+            Some(new_message),
+            None,
+        )
+        .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "amend 失败"))?;
     Ok(())
 }
 
@@ -1477,7 +1560,7 @@ pub fn push_set_upstream(
     branch: &str,
     token: Option<&str>,
 ) -> Result<()> {
-    use git2::{BranchType, PushOptions, RemoteCallbacks, Repository};
+    use git2::{BranchType, Repository};
 
     let repo = Repository::open(dir).map_err(|e| git_error(e, "REPO_OPEN_FAILED", "打开仓库失败"))?;
     let mut remote = match repo.find_remote("origin") {
@@ -1489,30 +1572,15 @@ pub fn push_set_upstream(
     if remote.url() != Some(remote_url) {
         repo.remote_set_url("origin", remote_url)
             .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "更新 origin URL 失败"))?;
+        // 改完 URL 必须重新取一份 handle：旧的 `Remote` 仍指向改之前的地址，
+        // 实测会「推到旧仓库、再把上游设到新仓库」—— 比报错更难发现。
+        remote = repo
+            .find_remote("origin")
+            .map_err(|e| git_error(e, "REMOTE_MISSING", "找不到 origin"))?;
     }
 
-    let mut callbacks = RemoteCallbacks::new();
-    callbacks.certificate_check(check_cert);
-    if let Some(tk) = token {
-        let tk = tk.to_string();
-        callbacks.credentials(move |_url, username, allowed| {
-            let user = username.unwrap_or("x-access-token");
-            // 按 libgit2 请求的类型作答：先给 USERNAME，再给账密。
-            // 旧实现忽略 allowed、无条件返回 userpass，某些 URL/服务器组合下会被
-            // 判为「不支持的凭证类型」而失败（pull 能用、push 报错这类不对称现象）。
-            if allowed.contains(git2::CredentialType::USERNAME) {
-                return git2::Cred::username(user);
-            }
-            git2::Cred::userpass_plaintext(user, &tk)
-        });
-    }
-
-    let mut opts = PushOptions::new();
-    opts.remote_callbacks(callbacks);
     let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
-    remote
-        .push(&[&refspec], Some(&mut opts))
-        .map_err(|e| map_push_error(&e.to_string()))?;
+    push_and_check_rejections(&mut remote, &refspec, net_callbacks(token))?;
 
     let mut local_branch = repo
         .find_branch(branch, BranchType::Local)

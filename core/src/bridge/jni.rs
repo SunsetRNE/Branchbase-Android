@@ -1606,6 +1606,20 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitResetHardRem
     into_jstring(&mut env, result)
 }
 
+/// reset --hard HEAD~1（撤销最近一次提交并丢弃改动；返回空串=成功）
+/// 参数：dir
+#[no_mangle]
+pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitResetHardPrevious<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    dir: JString<'local>,
+) -> jstring {
+    let dir = jstr(&mut env, &dir);
+    let result: crate::error::Result<String> =
+        crate::git::reset_hard_to_parent(&dir).map(|_| String::new());
+    into_jstring(&mut env, result)
+}
+
 /// 修改最近一次提交信息（amend，返回空串=成功）
 /// 参数：dir, message
 #[no_mangle]

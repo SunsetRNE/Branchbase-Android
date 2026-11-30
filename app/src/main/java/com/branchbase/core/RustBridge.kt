@@ -326,6 +326,8 @@ object RustBridge {
 
     private external fun nativeGitResetHardRemote(dir: String, branch: String): String
 
+    private external fun nativeGitResetHardPrevious(dir: String): String
+
     private external fun nativeGitAmend(dir: String, message: String): String
 
     private external fun nativeGitRevert(dir: String, sha: String, message: String, authorName: String, authorEmail: String): String
@@ -1269,6 +1271,22 @@ object RustBridge {
     suspend fun gitResetHardRemote(dir: String, branch: String): String? = withContext(Dispatchers.IO) {
         try {
             engineErrorOrNull(nativeGitResetHardRemote(dir, branch))
+        } catch (e: Throwable) {
+            ENGINE_UNAVAILABLE
+        }
+    }
+
+    /**
+     * 撤销最近一次提交并丢弃改动：reset --hard HEAD~1。返回 null = 成功。
+     *
+     * 与 [gitResetHardRemote] 是**两件事**：那个是分叉页的「放弃本地提交、回到 origin/x」，
+     * 这里是撤销页的「把最近这一提交连同改动一起丢掉」—— 与远端无关，本地没有
+     * `refs/remotes/origin/{branch}` 也能用。撤销页曾经错调 `gitResetHardRemote`，于是
+     * 确认卡只披露「这一个提交」，实际把 HEAD..origin 之间全部未推送提交一起删掉。
+     */
+    suspend fun gitResetHardPrevious(dir: String): String? = withContext(Dispatchers.IO) {
+        try {
+            engineErrorOrNull(nativeGitResetHardPrevious(dir))
         } catch (e: Throwable) {
             ENGINE_UNAVAILABLE
         }

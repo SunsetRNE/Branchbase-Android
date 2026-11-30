@@ -37,42 +37,24 @@ class SyncDecisionPrecheckTest {
         assertEquals("要用「第一个提交」那一条原因", R.string.undo_blocked_initial, reason!!.res)
     }
 
-    // ────────── reset --hard origin/x：需要远端 ref 已存在 ──────────
+    // ────────── reset --hard HEAD~1：只看有没有父提交（与远端无关） ──────────
 
     @Test
-    fun reset_hard_有父提交且有远端_ref_时可用() {
-        assertNull(resetHardBlockReason(hasParent = true, hasRemoteRef = true, branch = "main"))
-    }
-
-    @Test
-    fun reset_hard_缺远端_ref_时被拦下并指明是哪个_ref() {
-        val reason = resetHardBlockReason(hasParent = true, hasRemoteRef = false, branch = "feature/x")
-        assertNotNull(reason)
-        assertEquals(R.string.undo_blocked_no_remote_ref, reason!!.res)
-        // 分支名作为 %1$s 参数带上（句子里的 origin/%1$s 由资源决定）
-        assertEquals(listOf("feature/x"), reason.args)
+    fun reset_hard_有父提交时可用_与远端_ref_无关() {
+        // 撤销的是「最近这一个本地提交」，不再是「回到 origin/x」：
+        // 本地没有 refs/remotes/origin/{branch} 也必须能用（曾经被误拦）。
+        assertNull(resetHardBlockReason(hasParent = true))
     }
 
     @Test
     fun reset_hard_初始提交时被拦下() {
-        val reason = resetHardBlockReason(hasParent = false, hasRemoteRef = true, branch = "main")
+        val reason = resetHardBlockReason(hasParent = false)
         assertNotNull(reason)
-        assertEquals(R.string.undo_blocked_initial_only, reason!!.res)
-    }
-
-    @Test
-    fun reset_hard_两条原因同时成立时都要说出来() {
-        val reason = resetHardBlockReason(hasParent = false, hasRemoteRef = false, branch = "main")
-        assertNotNull(reason)
-        // 两条同时成立时给「合起来」的那一条，并带上分支名
-        assertEquals(R.string.undo_blocked_initial_and_no_ref, reason!!.res)
-        assertEquals(listOf("main"), reason.args)
+        assertEquals(R.string.undo_blocked_initial, reason!!.res)
     }
 
     @Test
     fun 分支名为空时退回_main_detached_HEAD_的_branch_是空串() {
-        val hard = resetHardBlockReason(hasParent = true, hasRemoteRef = false, branch = "")
-        assertEquals("空分支名要退回 main", listOf("main"), hard!!.args)
         val discard = discardLocalBlockReason(hasRemoteRef = false, branch = "   ")
         assertEquals("纯空白分支名同样退回 main", listOf("main"), discard!!.args)
     }

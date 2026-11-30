@@ -65,8 +65,9 @@ import kotlinx.coroutines.withContext
 // 选项可用性预检（纯函数 · 单测见 SyncDecisionPrecheckTest）
 //
 // 为什么要有这一层：下面几条都是「点了以后引擎**必然**失败」的硬事实 ——
-//   · `reset_soft` 走 `HEAD~1`（core/src/git/mod.rs:678-697）：HEAD 是初始提交时没有父提交；
-//   · `reset_hard_to_remote` 要求 `refs/remotes/origin/{branch}` 已存在（core/src/git/mod.rs:698-717）。
+//   · `reset_soft` 与 `reset_hard_to_parent` 都走 `HEAD~1`：HEAD 是初始提交时没有父提交。
+//   · 撤销页的「丢弃改动」不再走 `reset --hard origin/x`（那是分叉页的事），所以也不再需要
+//     `hasRemoteRef` —— 本地没有远端也能撤销最近的提交。
 // 以前页面不看这两个事实（`GitStatus.hasParent` / `hasRemoteRef`），一律「先让用户点，
 // 失败后归因引擎」——把「能提前判定的原因」变成了「事后编造的归因」。
 // 抽成纯函数后单测能钉住判定本身，页面也不再各写一套。
@@ -76,16 +77,9 @@ import kotlinx.coroutines.withContext
 internal fun resetSoftBlockReason(hasParent: Boolean): LocalizedText? =
     if (hasParent) null else LocalizedText(R.string.undo_blocked_initial)
 
-/** 撤销页「撤销并丢弃改动（reset --hard origin/x）」被拦下的原因；null = 可用。 */
-internal fun resetHardBlockReason(hasParent: Boolean, hasRemoteRef: Boolean, branch: String): LocalizedText? {
-    val b = branch.ifBlank { "main" }
-    return when {
-        !hasParent && !hasRemoteRef -> LocalizedText(R.string.undo_blocked_initial_and_no_ref, listOf(b))
-        !hasParent -> LocalizedText(R.string.undo_blocked_initial_only)
-        !hasRemoteRef -> LocalizedText(R.string.undo_blocked_no_remote_ref, listOf(b))
-        else -> null
-    }
-}
+/** 撤销页「撤销并丢弃改动（reset --hard HEAD~1）」被拦下的原因；null = 可用。 */
+internal fun resetHardBlockReason(hasParent: Boolean): LocalizedText? =
+    if (hasParent) null else LocalizedText(R.string.undo_blocked_initial)
 
 /** 分叉页「放弃本地提交（reset --hard origin/x）」被拦下的原因；null = 可用。 */
 internal fun discardLocalBlockReason(hasRemoteRef: Boolean, branch: String): LocalizedText? {
@@ -646,7 +640,7 @@ fun UndoCommitScreen(
     //   · 没有 refs/remotes/origin/{branch}（hasRemoteRef=false）：reset --hard origin/x 找不到目标。
     // status 没拿到（读取失败）时不预判，交给 loadError 行说明。
     val softBlock = status?.let { resetSoftBlockReason(it.hasParent) }
-    val hardBlock = status?.let { resetHardBlockReason(it.hasParent, it.hasRemoteRef, branch) }
+    val hardBlock = status?.let { resetHardBlockReason(it.hasParent) }
     val firstCommit = status?.hasParent == false
 
     androidx.compose.runtime.LaunchedEffect(repoDir) {
@@ -658,7 +652,7 @@ fun UndoCommitScreen(
         if (s != null) {
             val b = s.branch.takeIf { it.isNotBlank() } ?: "main"
             val softBlocked = resetSoftBlockReason(s.hasParent) != null
-            val hardBlocked = resetHardBlockReason(s.hasParent, s.hasRemoteRef, b) != null
+            val hardBlocked = resetHardBlockReason(s.hasParent) != null
             if ((option == 1 && softBlocked) || (option == 2 && hardBlocked)) option = 0
             Logger.local(
                 "撤销页(${repoName})：分支=$b 未推送=${s.unpushed.size} hasParent=${s.hasParent} " +
@@ -666,7 +660,7 @@ fun UndoCommitScreen(
                     // 日志固定中文：只记「拦没拦」，不把会随语言变的界面文案写进日志
                     listOf(
                         if (resetSoftBlockReason(s.hasParent) != null) "保留改动·被拦下" else "保留改动·可用",
-                        if (resetHardBlockReason(s.hasParent, s.hasRemoteRef, b) != null) "丢弃改动·被拦下" else "丢弃改动·可用",
+                        if (resetHardBlockReason(s.hasParent) != null) "丢弃改动·被拦下" else "丢弃改动·可用",
                     ).joinToString("；"),
                 "决策页",
             )
@@ -680,11 +674,15 @@ fun UndoCommitScreen(
         }
     }
 
+    // 缺失键拿到的是 `defValue`（空串），而 `?:` 只兜 null、兜不住空串。空名字会让
+    // `git_signature_now` 直接失败（「Signature cannot have an empty name or email」），
+    // 于是「创建 revert 提交」对从未配过身份的用户 100% 失败。
     fun authorName() = context.getSharedPreferences("branchbase", android.content.Context.MODE_PRIVATE)
-        .getString("commit.author.name", "") ?: "Branchbase"
+        .getString("commit.author.name", "")?.takeIf { it.isNotBlank() } ?: "Branchbase"
 
     fun authorEmail() = context.getSharedPreferences("branchbase", android.content.Context.MODE_PRIVATE)
-        .getString("commit.author.email", "") ?: "branchbase@users.noreply.github.com"
+        .getString("commit.author.email", "")?.takeIf { it.isNotBlank() }
+            ?: "branchbase@users.noreply.github.com"
 
     fun doUndo() {
         // 「没有可操作的提交」只在未推送形态下成立（那一形态的目标来自 unpushed 清单）。
@@ -724,7 +722,10 @@ fun UndoCommitScreen(
                 if (!confirmed) { feedback = context.getString(R.string.error_confirm_required); return }
                 scope.launch {
                     busy = true
-                    val err = withContext(Dispatchers.IO) { RustBridge.gitResetHardRemote(repoDir, branch) }
+                    // 撤销的是「最近这一个本地提交」，所以是 reset --hard HEAD~1。
+                    // 旧实现调 gitResetHardRemote（reset --hard origin/x）：确认卡只披露一个提交，
+                    // 实际把 HEAD..origin 之间全部未推送提交一起删掉。
+                    val err = withContext(Dispatchers.IO) { RustBridge.gitResetHardPrevious(repoDir) }
                     busy = false
                     onResolved(
                         if (err == null) context.getString(R.string.state_undo_discarded)

@@ -463,6 +463,31 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   源码级检查（`RustBridge` 不得再出现按空串判失败的形状、不得再有 `private fun err(`、
 >   不得再用 160 截断）。`:app:testDebugUnitTest` 1407 通过 / 0 失败。
 
+> ㉟ **本地 git 三处「静默丢数据 / 假成功」收口**（2026-12-01，versionCode 395，issue #2 P0-3）：
+>   ① `pull_repo` 快进时**先移 ref、再 `checkout_head(force)`**：`force` 是「整棵工作树回到
+>   HEAD」，实测连上游根本没碰过的脏文件也会被回滚（`worktree_dirty` 全仓只在 `merge_branch`
+>   用过一次）。改成「先 `checkout_tree`（safe）再移 ref」—— 与 `merge_branch` 和 git 同序；
+>   检出被挡时给 `DIRTY_WORKTREE`（这个码本来就在码表里，`i18n-migration.md` 的「拉取」行也
+>   列了它，只是引擎从没产出过）。实测：上游只动 `b.txt` 时本地 `a.txt` 的改动原样保留；
+>   上游动 `a.txt` 时拒绝，HEAD 与工作区一个字不动。
+>   ② 撤销页「撤销最近一次提交并丢弃改动」错调 `reset --hard origin/<branch>`：确认卡只披露
+>   **一个**提交，实际把 HEAD..origin 之间**全部未推送提交**一起删掉。新增
+>   `reset_hard_to_parent`（`reset --hard HEAD~1`）与 `nativeGitResetHardPrevious`；预检从
+>   「hasParent && hasRemoteRef」收到只看 `hasParent` —— 撤销最近一次提交与远端无关，本地没有
+>   `refs/remotes/origin/*` 也该能用。
+>   ③ `amend_message` 用 `repo.commit()` 传 HEAD 的父提交，libgit2 必拒
+>   （实测 `-15 current tip is not the first parent`，根提交同样失败）。改 `Commit::amend` ——
+>   注意 git2 0.18 的第四个参数是 **message_encoding**、不是 parents：写错位会「sha 变了、
+>   信息却没变」，比直接报错更难发现。这一版的自测就是这么抓出来的。
+>   ④ push 被服务端拒收仍报成功：补 `push_update_reference` 回调（libgit2 只把传输 / 解包失败
+>   报 `Err`，逐 ref 拒收走 `push->status`；不注册回调时 `git_remote_push` 返回 0）；
+>   `push_set_upstream` 改完 URL 后重新 `find_remote`（旧 handle 仍会推到旧仓库）。
+>   钉子：新增 `core/tests/git_safety.rs` 5 例 —— 拉取保留脏文件 / 拉取拒绝覆盖脏文件 /
+>   撤销只退一个提交 / 初始提交拒绝撤销 / amend 改写而非新建。`cargo test` **164 通过**；
+>   `:app:testDebugUnitTest` 相关三组 29 例通过（含 `JniSignatureTest` 对新符号的对齐）。
+>   ⚠️ **本版改了 Rust，`.so` 必须由 CI 用 cargo-ndk 重建**：本机没有 NDK/clang，
+>   本地 `assembleDebug` 打出的包仍是旧 `.so`，撤销页会 `UnsatisfiedLinkError`。
+
 > ㉛ **动效可关（标准 / 减弱 / 关闭）+ 设置返回与连点不再抖**（2026-11-30，versionCode 391）：
 >   两份用户反馈（体感 4 条 + 390 beta 日志包）的落地。**先说核实结果**：4 条体感全部对得上代码，
 >   但日志包证明它们**不是掉帧**（见 `frame-perf-design.md` §11：156 条慢帧里连点 Tab 期间
@@ -6897,7 +6922,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（394 → 129）
+## 三、`versionCode` 流水（395 → 129）
+
+- **395**：本地 git 三处「静默丢数据 / 假成功」收口（2.0.0）
+  —— 上面 ㉟（issue #2 P0-3，一次提交，故 +1）。
+
 
 - **394**：桥接层错误归一化收口：删掉按「空串」判失败的私有副本（2.0.0）
   —— 上面 ㉞（issue #2 P0-1，一次提交，故 +1）。
