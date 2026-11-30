@@ -446,6 +446,23 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   顺带：`丢弃 / ✓ 已读` 的图标文字由「距屏边 16dp」变为「距卡片边 16dp」（同一条 padding 的结果）。
 >   `assembleDebug` 通过；已覆盖安装到 `com.branchbase.beta`（与 392 同号）真机确认。
 
+> ㉞ **桥接层错误归一化收口：删掉按「空串」判失败的私有副本**（2026-12-01，versionCode 394，issue #2 P0-1）：
+>   `engineErrorOrNull()`（按 `ERROR:` **前缀**判定，截断 300）早就是桥接层的约定，并有
+>   `GitErrorConventionTest` 钉住「不是 ERROR 开头按成功处理」；但「协作与仓库管理」那一节另起了
+>   私有副本 `err()`，写成「空串即成功、非空即失败」—— 而 GitHub 的 POST/PATCH **成功时返回
+>   JSON 响应体**。于是建分支 / 开 PR / 合并 PR / 发表与编辑评论 / 关闭重开 issue / 更新 ref /
+>   改默认分支 / 改个人资料 / REST Watch 订阅这 11 个写操作**服务端已成功、界面却弹被截断的
+>   原始 JSON**（`{"url":"https://api.github.com/…`）：评论草稿不清空、重试会重复发送；
+>   「关闭并评论」还会两件事都执行成功、界面全报失败。DELETE 与 workflow dispatch 成功是
+>   204 空体，原来就没受影响（报告列的 12 处里有 1 处属于此；`674` 星标空体没事、REST Watch
+>   订阅必中）。
+>   修法：删 `err()`，18 个调用点 + 5 处同形状内联判定（`fetchRemote` / `checkoutBranch` /
+>   `createBranchLocal` / `deleteBranchLocal` / `discardAllChanges`）统一走 `engineErrorOrNull`，
+>   截断口径回到约定的 300 字符。
+>   钉子：`GitErrorConventionTest` 补「成功的 JSON 响应体不是错误」（就是这次的回归形状）与一条
+>   源码级检查（`RustBridge` 不得再出现按空串判失败的形状、不得再有 `private fun err(`、
+>   不得再用 160 截断）。`:app:testDebugUnitTest` 1407 通过 / 0 失败。
+
 > ㉛ **动效可关（标准 / 减弱 / 关闭）+ 设置返回与连点不再抖**（2026-11-30，versionCode 391）：
 >   两份用户反馈（体感 4 条 + 390 beta 日志包）的落地。**先说核实结果**：4 条体感全部对得上代码，
 >   但日志包证明它们**不是掉帧**（见 `frame-perf-design.md` §11：156 条慢帧里连点 Tab 期间
@@ -6880,7 +6897,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（392 → 129）
+## 三、`versionCode` 流水（394 → 129）
+
+- **394**：桥接层错误归一化收口：删掉按「空串」判失败的私有副本（2.0.0）
+  —— 上面 ㉞（issue #2 P0-1，一次提交，故 +1）。
+
 
 - **393**：消息卡滑动底色收束到卡面（2.0.0）—— 上面 ㉝（一次提交，故 +1）。
 

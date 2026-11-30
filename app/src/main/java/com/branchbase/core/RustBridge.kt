@@ -671,7 +671,7 @@ object RustBridge {
         bodyJson: String = "",
     ): String? = withContext(Dispatchers.IO) {
         try {
-            err(nativePutJson(host, token, path, bodyJson))
+            engineErrorOrNull(nativePutJson(host, token, path, bodyJson))
         } catch (e: Throwable) {
             ENGINE_UNAVAILABLE
         }
@@ -740,7 +740,7 @@ object RustBridge {
     ): String? = withContext(Dispatchers.IO) {
         try {
             val payload = org.json.JSONObject().put("body", body).toString()
-            err(nativePatchJson(host, token, "/repos/$owner/$repo/issues/comments/$commentId", payload))
+            engineErrorOrNull(nativePatchJson(host, token, "/repos/$owner/$repo/issues/comments/$commentId", payload))
         } catch (e: Throwable) {
             ENGINE_UNAVAILABLE
         }
@@ -757,7 +757,7 @@ object RustBridge {
     ): String? = withContext(Dispatchers.IO) {
         try {
             val payload = org.json.JSONObject().put("body", body).toString()
-            err(nativePatchJson(host, token, "/repos/$owner/$repo/issues/$number", payload))
+            engineErrorOrNull(nativePatchJson(host, token, "/repos/$owner/$repo/issues/$number", payload))
         } catch (e: Throwable) {
             ENGINE_UNAVAILABLE
         }
@@ -772,7 +772,7 @@ object RustBridge {
         commentId: Long,
     ): String? = withContext(Dispatchers.IO) {
         try {
-            err(nativeDeleteJson(host, token, "/repos/$owner/$repo/issues/comments/$commentId"))
+            engineErrorOrNull(nativeDeleteJson(host, token, "/repos/$owner/$repo/issues/comments/$commentId"))
         } catch (e: Throwable) {
             ENGINE_UNAVAILABLE
         }
@@ -787,8 +787,8 @@ object RustBridge {
     suspend fun deleteJson(host: String, token: String, path: String): String? =
         withContext(Dispatchers.IO) {
             try {
-                // 成功时 204 无响应体（空串）→ err() 返回 null
-                err(nativeDeleteJson(host, token, path))
+                // 成功时 204 无响应体（空串）→ engineErrorOrNull 返回 null
+                engineErrorOrNull(nativeDeleteJson(host, token, path))
             } catch (e: Throwable) {
                 ENGINE_UNAVAILABLE
             }
@@ -1022,8 +1022,7 @@ object RustBridge {
     suspend fun fetchRemote(dir: String, token: String = "", prune: Boolean = true): String? =
         withContext(Dispatchers.IO) {
             runCatching {
-                val r = nativeFetchRemote(dir, token, prune)
-                if (r.isBlank()) null else r.removePrefix("ERROR:").take(300)
+                engineErrorOrNull(nativeFetchRemote(dir, token, prune))
             }.getOrElse { ENGINE_UNAVAILABLE }
         }
 
@@ -1153,8 +1152,7 @@ object RustBridge {
     /** 切换本地分支（safe checkout）。null = 成功；其他 = 失败原因（含冲突提示）。 */
     suspend fun checkoutBranch(dir: String, name: String): String? = withContext(Dispatchers.IO) {
         runCatching {
-            val r = nativeCheckoutBranch(dir, name)
-            if (r.isBlank()) null else r.removePrefix("ERROR:").take(300)
+            engineErrorOrNull(nativeCheckoutBranch(dir, name))
         }.getOrElse { ENGINE_UNAVAILABLE }
     }
 
@@ -1162,24 +1160,21 @@ object RustBridge {
     suspend fun createBranchLocal(dir: String, name: String, from: String = ""): String? =
         withContext(Dispatchers.IO) {
             runCatching {
-                val r = nativeCreateBranchLocal(dir, name, from)
-                if (r.isBlank()) null else r.removePrefix("ERROR:").take(300)
+                engineErrorOrNull(nativeCreateBranchLocal(dir, name, from))
             }.getOrElse { ENGINE_UNAVAILABLE }
         }
 
     /** 删除本地分支（当前分支会被拒绝）。null = 成功。 */
     suspend fun deleteBranchLocal(dir: String, name: String): String? = withContext(Dispatchers.IO) {
         runCatching {
-            val r = nativeDeleteBranchLocal(dir, name)
-            if (r.isBlank()) null else r.removePrefix("ERROR:").take(300)
+            engineErrorOrNull(nativeDeleteBranchLocal(dir, name))
         }.getOrElse { ENGINE_UNAVAILABLE }
     }
 
     /** 撤销工作区所有改动（恢复已跟踪文件 + 删除未跟踪文件）。null = 成功。 */
     suspend fun discardAllChanges(dir: String): String? = withContext(Dispatchers.IO) {
         runCatching {
-            val r = nativeDiscardAllChanges(dir)
-            if (r.isBlank()) null else r.removePrefix("ERROR:").take(300)
+            engineErrorOrNull(nativeDiscardAllChanges(dir))
         }.getOrElse { ENGINE_UNAVAILABLE }
     }
 
@@ -1334,10 +1329,12 @@ object RustBridge {
     }
 
     // ── 协作与仓库管理（分支 / 发布 / issue 的执行层） ──
-    // 统一约定：返回 null = 成功；其他 = 失败原因（透出 ERROR: 后文本，截断 160 字符）
-
-    private fun err(r: String): String? =
-        if (r.isBlank()) null else r.removePrefix("ERROR:").take(160)
+    // 统一约定：返回 null = 成功；其他 = 失败原因（透出 ERROR: 后文本，截断 300 字符）。
+    //
+    // ⚠️ 归一化只能用 [engineErrorOrNull]：它按 `ERROR:` **前缀**判定，不看「是否为空」。
+    // 这里曾经有一份私有副本，把「空串」当成成功的唯一形状，于是所有返回 JSON 体的成功写操作
+    // （POST/PATCH 200/201：建分支、开 PR、合并、评论、关 issue、改默认分支、改资料…）都被
+    // 当成失败，界面弹被截断的原始 JSON。空串只是 204 的形状，不是「成功的唯一形状」。
 
     /** 读取分支 ref 的 sha（失败返回 null）。 */
     suspend fun getRefSha(host: String, token: String, owner: String, repo: String, branch: String): String? =
@@ -1354,7 +1351,7 @@ object RustBridge {
     suspend fun createBranch(host: String, token: String, owner: String, repo: String, branch: String, sha: String): String? =
         withContext(Dispatchers.IO) {
             try {
-                err(nativeCreateBranch(host, token, owner, repo, branch, sha))
+                engineErrorOrNull(nativeCreateBranch(host, token, owner, repo, branch, sha))
             } catch (e: Throwable) {
                 ENGINE_UNAVAILABLE
             }
@@ -1366,7 +1363,7 @@ object RustBridge {
         title: String, body: String, head: String, base: String, draft: Boolean,
     ): String? = withContext(Dispatchers.IO) {
         try {
-            err(nativeCreatePullRequest(host, token, owner, repo, title, body, head, base, if (draft) "1" else "0"))
+            engineErrorOrNull(nativeCreatePullRequest(host, token, owner, repo, title, body, head, base, if (draft) "1" else "0"))
         } catch (e: Throwable) {
             ENGINE_UNAVAILABLE
         }
@@ -1377,7 +1374,7 @@ object RustBridge {
         host: String, token: String, owner: String, repo: String, number: Int, mergeMethod: String,
     ): String? = withContext(Dispatchers.IO) {
         try {
-            err(nativeMergePullRequest(host, token, owner, repo, number.toString(), mergeMethod))
+            engineErrorOrNull(nativeMergePullRequest(host, token, owner, repo, number.toString(), mergeMethod))
         } catch (e: Throwable) {
             ENGINE_UNAVAILABLE
         }
@@ -1423,7 +1420,7 @@ object RustBridge {
         host: String, token: String, owner: String, repo: String, branch: String, sha: String, force: Boolean,
     ): String? = withContext(Dispatchers.IO) {
         try {
-            err(nativeUpdateRef(host, token, owner, repo, branch, sha, if (force) "true" else "false"))
+            engineErrorOrNull(nativeUpdateRef(host, token, owner, repo, branch, sha, if (force) "true" else "false"))
         } catch (e: Throwable) {
             ENGINE_UNAVAILABLE
         }
@@ -1433,7 +1430,7 @@ object RustBridge {
     suspend fun deleteBranch(host: String, token: String, owner: String, repo: String, branch: String): String? =
         withContext(Dispatchers.IO) {
             try {
-                err(nativeDeleteBranch(host, token, owner, repo, branch))
+                engineErrorOrNull(nativeDeleteBranch(host, token, owner, repo, branch))
             } catch (e: Throwable) {
                 ENGINE_UNAVAILABLE
             }
@@ -1545,7 +1542,7 @@ object RustBridge {
     suspend fun deleteRelease(host: String, token: String, owner: String, repo: String, id: Long): String? =
         withContext(Dispatchers.IO) {
             try {
-                err(nativeDeleteRelease(host, token, owner, repo, id.toString()))
+                engineErrorOrNull(nativeDeleteRelease(host, token, owner, repo, id.toString()))
             } catch (e: Throwable) {
                 ENGINE_UNAVAILABLE
             }
@@ -1555,7 +1552,7 @@ object RustBridge {
     suspend fun createIssueComment(host: String, token: String, owner: String, repo: String, number: Long, body: String): String? =
         withContext(Dispatchers.IO) {
             try {
-                err(nativeCreateIssueComment(host, token, owner, repo, number.toString(), body))
+                engineErrorOrNull(nativeCreateIssueComment(host, token, owner, repo, number.toString(), body))
             } catch (e: Throwable) {
                 ENGINE_UNAVAILABLE
             }
@@ -1578,7 +1575,7 @@ object RustBridge {
     ): String? =
         withContext(Dispatchers.IO) {
             try {
-                err(nativeUpdateIssueState(host, token, owner, repo, number.toString(), state, stateReason))
+                engineErrorOrNull(nativeUpdateIssueState(host, token, owner, repo, number.toString(), state, stateReason))
             } catch (e: Throwable) {
                 ENGINE_UNAVAILABLE
             }
@@ -1588,7 +1585,7 @@ object RustBridge {
     suspend fun updateIssue(host: String, token: String, owner: String, repo: String, number: Long, state: String): String? =
         withContext(Dispatchers.IO) {
             try {
-                err(nativeUpdateIssue(host, token, owner, repo, number.toString(), state))
+                engineErrorOrNull(nativeUpdateIssue(host, token, owner, repo, number.toString(), state))
             } catch (e: Throwable) {
                 ENGINE_UNAVAILABLE
             }
@@ -1608,7 +1605,7 @@ object RustBridge {
     suspend fun updateDefaultBranch(host: String, token: String, owner: String, repo: String, branch: String): String? =
         withContext(Dispatchers.IO) {
             try {
-                err(nativeUpdateDefaultBranch(host, token, owner, repo, branch))
+                engineErrorOrNull(nativeUpdateDefaultBranch(host, token, owner, repo, branch))
             } catch (e: Throwable) {
                 ENGINE_UNAVAILABLE
             }
@@ -1643,7 +1640,7 @@ object RustBridge {
     suspend fun updateProfile(host: String, token: String, body: String): String? =
         withContext(Dispatchers.IO) {
             try {
-                err(nativeUpdateProfile(host, token, body))
+                engineErrorOrNull(nativeUpdateProfile(host, token, body))
             } catch (e: Throwable) {
                 ENGINE_UNAVAILABLE
             }
@@ -1653,7 +1650,7 @@ object RustBridge {
     suspend fun deleteRepo(host: String, token: String, owner: String, repo: String): String? =
         withContext(Dispatchers.IO) {
             try {
-                err(nativeDeleteRepo(host, token, owner, repo))
+                engineErrorOrNull(nativeDeleteRepo(host, token, owner, repo))
             } catch (e: Throwable) {
                 ENGINE_UNAVAILABLE
             }
@@ -1689,7 +1686,7 @@ object RustBridge {
         inputsJson: String,
     ): String? = withContext(Dispatchers.IO) {
         try {
-            err(nativeDispatchWorkflow(host, token, owner, repo, workflowId.toString(), ref, inputsJson))
+            engineErrorOrNull(nativeDispatchWorkflow(host, token, owner, repo, workflowId.toString(), ref, inputsJson))
         } catch (e: Throwable) {
             ENGINE_UNAVAILABLE
         }
