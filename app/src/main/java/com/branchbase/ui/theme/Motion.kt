@@ -124,15 +124,21 @@ object ElementMotion {
     /**
      * More 面板（贴底栏抽屉）进场的**弹簧阻尼比**。
      *
-     * ζ=0.40 = 明显回弹。这是 `docs/specs/ui-design.md` §3「元素级动效都不做回弹」的
-     * **唯一显式例外**：更多菜单是**低频、用户主动打开、锚点明确**的一次性动作，
-     * 回弹在这里读作「面板被拉开」，而不是「列表项在抖」。
-     * 高频入口（Tab、筛选 chip）**不要**跟着用这个值。
+     * 这是 `docs/specs/ui-design.md` §3「元素级动效都不做回弹」的**唯一显式例外**：
+     * 更多菜单是**低频、用户主动打开、锚点明确**的一次性动作，回弹在这里读作「面板被拉开」，
+     * 而不是「列表项在抖」。高频入口（Tab、筛选 chip）**不要**跟着用这个值。
+     *
+     * ## 为什么从 0.40 收到 0.72（2026-11-30 用户反馈）
+     *
+     * ζ=0.40 的过冲是 `exp(-πζ/√(1-ζ²)) ≈ 25%` 行程：面板要「弹起来 → 冲过头 → 落回 →
+     * 再小幅弹一下」，用户的原话是「上下弹好几下，挺晃眼」。0.72 的过冲约 **4%**
+     * （300dp 行程下约 12dp，仍在面板自己留的 30% 上沿余量之内，不会顶出窗口），
+     * 一次回弹到位、不再「好几下」。「被拉开」的手感还在，晃没了。
      */
-    const val PANEL_SPRING_ZETA = 0.40f
+    const val PANEL_SPRING_ZETA = 0.72f
 
-    /** More 面板进场弹簧的刚度（与 [PANEL_SPRING_ZETA] 配对，约 240ms 收尾）。 */
-    const val PANEL_SPRING_STIFFNESS = 560f
+    /** More 面板进场弹簧的刚度（与 [PANEL_SPRING_ZETA] 配对，约 180ms 收尾）。 */
+    const val PANEL_SPRING_STIFFNESS = 640f
 
     /** More 面板进场的淡入时长。位移交给弹簧，透明度单独走短 tween —— 弹跳的 α 会糊。 */
     const val PANEL_FADE_IN_MS = 120
@@ -428,14 +434,20 @@ fun SkeletonBar(
  * 而这个气泡是从右下角手柄**向上**弹出的 —— 缩放原点在下边缘右下角才符合空间直觉
  * （看起来像从手柄里冒出来）。[origin] 默认右下角，锚点在其他角落时传对应的 [TransformOrigin]。
  */
-fun bubbleEnter(origin: TransformOrigin = TransformOrigin(1f, 1f)): EnterTransition =
-    scaleIn(tween(ElementMotion.BUBBLE_MS), initialScale = 0.86f, transformOrigin = origin) +
-        fadeIn(tween(ElementMotion.BUBBLE_MS))
+fun bubbleEnter(origin: TransformOrigin = TransformOrigin(1f, 1f)): EnterTransition {
+    if (!MotionRuntime.animates) return EnterTransition.None
+    val ms = MotionRuntime.duration(ElementMotion.BUBBLE_MS)
+    return scaleIn(tween(ms), initialScale = 0.86f, transformOrigin = origin) +
+        fadeIn(tween(ms))
+}
 
 /** 与 [bubbleEnter] 配对的气泡退场（收回到锚点角落）。 */
-fun bubbleExit(origin: TransformOrigin = TransformOrigin(1f, 1f)): ExitTransition =
-    scaleOut(tween(ElementMotion.BUBBLE_MS), targetScale = 0.92f, transformOrigin = origin) +
-        fadeOut(tween(ElementMotion.BUBBLE_MS))
+fun bubbleExit(origin: TransformOrigin = TransformOrigin(1f, 1f)): ExitTransition {
+    if (!MotionRuntime.animates) return ExitTransition.None
+    val ms = MotionRuntime.duration(ElementMotion.BUBBLE_MS)
+    return scaleOut(tween(ms), targetScale = 0.92f, transformOrigin = origin) +
+        fadeOut(tween(ms))
+}
 
 /**
  * More 面板（贴底栏抽屉）进场：**纵向弹起 + 短淡入**。
@@ -448,19 +460,23 @@ fun bubbleExit(origin: TransformOrigin = TransformOrigin(1f, 1f)): ExitTransitio
  * ζ=0.40 的过冲约 25% 行程，所以调用方必须把弹窗窗口的上方留白留到行程的 30% 以上 ——
  * 否则过冲会把面板顶部顶出窗口裁掉一截（看起来像「闪了一下」）。
  */
-fun morePanelEnter(offsetPx: Int): EnterTransition =
-    slideInVertically(
+fun morePanelEnter(offsetPx: Int): EnterTransition {
+    if (!MotionRuntime.animates) return EnterTransition.None
+    return slideInVertically(
         animationSpec = spring(
             dampingRatio = ElementMotion.PANEL_SPRING_ZETA,
             stiffness = ElementMotion.PANEL_SPRING_STIFFNESS,
         ),
         initialOffsetY = { offsetPx },
-    ) + fadeIn(tween(ElementMotion.PANEL_FADE_IN_MS))
+    ) + fadeIn(tween(MotionRuntime.duration(ElementMotion.PANEL_FADE_IN_MS)))
+}
 
 /** 与 [morePanelEnter] 配对的退场：向下收回，**不做过冲**（收回再弹一下会显得没关上）。 */
-fun morePanelExit(offsetPx: Int): ExitTransition =
-    slideOutVertically(tween(ElementMotion.PANEL_EXIT_MS), targetOffsetY = { offsetPx }) +
-        fadeOut(tween(ElementMotion.PANEL_EXIT_MS))
+fun morePanelExit(offsetPx: Int): ExitTransition {
+    if (!MotionRuntime.animates) return ExitTransition.None
+    val ms = MotionRuntime.duration(ElementMotion.PANEL_EXIT_MS)
+    return slideOutVertically(tween(ms), targetOffsetY = { offsetPx }) + fadeOut(tween(ms))
+}
 
 /**
  * 按下反馈（按钮 / 图标 / 导航项）。
@@ -484,9 +500,11 @@ class PressFeedback internal constructor(
 fun rememberPressFeedback(pressedScale: Float = ElementMotion.PRESS_SCALE): PressFeedback {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    // 关闭档不缩（按下没有任何形变）；减弱 / 标准按同一套，时长则跟随系统缩放
+    val target = if (pressed && MotionRuntime.animates) pressedScale else 1f
     val scale = animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = tween(ElementMotion.PRESS_MS),
+        targetValue = target,
+        animationSpec = tween(MotionRuntime.duration(ElementMotion.PRESS_MS)),
         label = "press-scale",
     )
     return PressFeedback(interaction, scale)

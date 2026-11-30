@@ -62,6 +62,16 @@ object SettingsKeys {
     /** 是否启用主界面的悬浮玻璃导航栏；缺失时保持传统底部导航栏。 */
     const val GLASS_NAVIGATION = "glass_navigation"
 
+    /**
+     * 动效档位，值为 [com.branchbase.ui.theme.MotionLevel] 的 `storageKey`
+     * （`standard` / `reduced` / `off`）；缺失 = 标准档。
+     *
+     * 只存**用户选的那一档**：系统「移除动画」与构建期 `accessible` profile 由
+     * `MotionRuntime.effective` 现算收紧，不写进这里 —— 写进去就分不清
+     * 「用户选了关闭」和「系统关着」。UI 展示的也是这一档（见 `ThemeScreen` 的说明行）。
+     */
+    const val MOTION_LEVEL = "motion_level"
+
     /** 工作流页（Actions）默认落在「运行历史」而不是「工作流列表」；缺失 = true（用户拍板默认开）。 */
     const val WORKFLOW_DEFAULT_HISTORY = "workflow_default_history"
 
@@ -155,4 +165,15 @@ fun frameWatchEnabled(context: Context): Boolean =
 /** 写入慢帧日志开关（调用方紧接着要同步 [com.branchbase.ui.log.FrameWatch.setEnabled]）。 */
 fun setFrameWatchEnabled(context: Context, enabled: Boolean) {
     SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.FRAME_WATCH, enabled).apply()
+}
+
+/** 读取动效档位；缺失 = 标准档（只读**用户选择**，系统 / 构建期的收紧由 `MotionRuntime` 现算）。 */
+fun motionLevel(context: Context): com.branchbase.ui.theme.MotionLevel =
+    com.branchbase.ui.theme.MotionLevel.fromKey(
+        SettingsKeys.prefs(context).getString(SettingsKeys.MOTION_LEVEL, null),
+    )
+
+/** 写入动效档位（调用方紧接着要同步 `MotionRuntime.set`，它负责通知 UI）。 */
+fun setMotionLevel(context: Context, level: com.branchbase.ui.theme.MotionLevel) {
+    SettingsKeys.prefs(context).edit().putString(SettingsKeys.MOTION_LEVEL, level.storageKey).apply()
 }

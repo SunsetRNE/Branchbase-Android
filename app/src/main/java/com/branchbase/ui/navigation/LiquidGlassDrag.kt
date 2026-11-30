@@ -5,6 +5,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -28,11 +30,21 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastFirstOrNull
+import com.branchbase.ui.theme.MotionRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+
+/**
+ * 动效关闭档把每个弹簧规格换成 0ms tween（`tween(0)` 对任意类型都合法）。
+ *
+ * 只改**这一层**（滑块 / 按压形变），页面级规格在 `CoverMotion` / `PageMotion` 里各自处理：
+ * 玻璃栏是元素级动效，跟页面级不是同一把尺子（见 `ui-design.md` §3）。
+ */
+private fun <T> motionSpec(spec: FiniteAnimationSpec<T>): FiniteAnimationSpec<T> =
+    if (MotionRuntime.animates) spec else tween(0)
 
 /**
  * 液态玻璃栏的**运动物理层** —— 从上游
@@ -178,11 +190,15 @@ internal class DampedDragAnimation(
     val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
 ) {
 
-    private val valueAnimationSpec = spring(1f, 1000f, visibilityThreshold)
-    private val velocityAnimationSpec = spring(0.5f, 300f, visibilityThreshold * 10f)
-    private val pressProgressAnimationSpec = spring(1f, 1000f, 0.001f)
-    private val scaleXAnimationSpec = spring(GlassBackdrop.ScaleXDampingRatio, 250f, 0.001f)
-    private val scaleYAnimationSpec = spring(GlassBackdrop.ScaleYDampingRatio, 250f, 0.001f)
+    private val valueAnimationSpec = motionSpec(spring(1f, 1000f, visibilityThreshold))
+    private val velocityAnimationSpec = motionSpec(spring(0.5f, 300f, visibilityThreshold * 10f))
+    private val pressProgressAnimationSpec = motionSpec(spring(1f, 1000f, 0.001f))
+    private val scaleXAnimationSpec = motionSpec(
+        spring(GlassBackdrop.ScaleXDampingRatio, GlassBackdrop.ScaleSpringStiffness, 0.001f),
+    )
+    private val scaleYAnimationSpec = motionSpec(
+        spring(GlassBackdrop.ScaleYDampingRatio, GlassBackdrop.ScaleSpringStiffness, 0.001f),
+    )
 
     private val valueAnimation = Animatable(initialValue, visibilityThreshold)
     private val velocityAnimation = Animatable(0f, 5f)
@@ -223,10 +239,12 @@ internal class DampedDragAnimation(
 
     fun press() {
         velocityTracker.resetTracking()
+        // 关闭动效档：按下不形变（但依然走 press()，把状态机推进到「已按下」，抬手才对称）
+        val target = if (MotionRuntime.animates) pressedScale else initialScale
         animationScope.launch {
             launch { pressProgressAnimation.animateTo(1f, pressProgressAnimationSpec) }
-            launch { scaleXAnimation.animateTo(pressedScale, scaleXAnimationSpec) }
-            launch { scaleYAnimation.animateTo(pressedScale, scaleYAnimationSpec) }
+            launch { scaleXAnimation.animateTo(target, scaleXAnimationSpec) }
+            launch { scaleYAnimation.animateTo(target, scaleYAnimationSpec) }
         }
     }
 

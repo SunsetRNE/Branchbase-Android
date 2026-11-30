@@ -153,8 +153,18 @@ object GlassBackdrop {
      */
     const val ContainerColorAlpha: Float = 0.4f
 
-    /** 按住整条栏时横向拉伸到 `pressedScale` 的倍率（上游 `78f / 56f`）。 */
-    const val PressScaleFactor: Float = 78f / 56f
+    /**
+     * 按住时被按的那一格图标放大到多少（上游 `78f / 56f ≈ 1.393`）。
+     *
+     * ## 为什么从 1.393 收到 1.10（2026-11-30 用户反馈）
+     *
+     * 1.393 是上游给**桌面端光标悬停**的比例；在手机上是「点一下底栏，图标猛地大一圈再缩回去」，
+     * 而它叠在 `ScaleX/Y` 的欠阻尼弹簧（ζ=0.6/0.7）上，观感就是「又大又晃」。
+     * 用户的原话：「滑块点击会放大到 1.39 倍，X/Y 轴用低刚度欠阻尼弹簧晃 600 多毫秒才停」。
+     * 1.10 只表达「按到了」，不改变图标的可读性；`TabPressedScale`（1.2）是**录制层**
+     * 里滑块内的图标，本来就只在玻璃内部可见，保持不变。
+     */
+    const val PressScaleFactor: Float = 1.10f
 
     /**
      * 按住时整条栏**横向**多出来的宽度（上游 `16.dp`）。
@@ -196,11 +206,20 @@ object GlassBackdrop {
     /** 滑块位移弹簧的可见阈值。 */
     const val VisibilityThreshold: Float = 0.001f
 
-    /** 按下形变的 X 阻尼比（上游 `spring(0.6f, 250f)`）—— 略欠阻尼，横向回弹更明显。 */
-    const val ScaleXDampingRatio: Float = 0.6f
+    /**
+     * 按下形变的 X 阻尼比。
+     *
+     * 上游是 `spring(0.6f, 250f)`（欠阻尼、约 480ms 收尾）：在手机上按下底栏会看见图标
+     * 「弹两下才停」。这里改成 1.0（临界）+ 高刚度：按下是**反馈**，不是**表演**，
+     * 150ms 内到位、不过冲。用户的反馈见 [PressScaleFactor]。
+     */
+    const val ScaleXDampingRatio: Float = 1.0f
 
-    /** 按下形变的 Y 阻尼比（上游 `spring(0.7f, 250f)`）—— 比 X 收得快，形变才像被拉长。 */
-    const val ScaleYDampingRatio: Float = 0.7f
+    /** 按下形变的 Y 阻尼比（与 [ScaleXDampingRatio] 同一条理由；X/Y 不再有可见的先后差）。 */
+    const val ScaleYDampingRatio: Float = 1.0f
+
+    /** 按下形变的刚度（上游 250；抬高到 700 后约 150ms 收，跟手）。 */
+    const val ScaleSpringStiffness: Float = 700f
 
     /** 指针高光的面亮度基准（上游 AGSL 版 `Color.White.copy(0.08f * progress)`）。 */
     const val HighlightFillAlpha: Float = 0.08f

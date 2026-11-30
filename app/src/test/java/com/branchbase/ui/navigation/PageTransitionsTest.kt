@@ -113,18 +113,54 @@ class PageTransitionsTest {
 
     @Test
     fun `轻页按层级差选方向`() {
-        assertEquals(TransitionKind.Forward, transitionKindFor(heavy = false, initialDepth = 0, targetDepth = 2))
-        assertEquals(TransitionKind.Back, transitionKindFor(heavy = false, initialDepth = 2, targetDepth = 0))
-        assertEquals(TransitionKind.Light, transitionKindFor(heavy = false, initialDepth = 1, targetDepth = 1))
+        assertEquals(
+            TransitionKind.Forward,
+            transitionKindFor(heavyFrom = false, heavyTo = false, initialDepth = 0, targetDepth = 2),
+        )
+        assertEquals(
+            TransitionKind.Back,
+            transitionKindFor(heavyFrom = false, heavyTo = false, initialDepth = 2, targetDepth = 0),
+        )
+        assertEquals(
+            TransitionKind.Light,
+            transitionKindFor(heavyFrom = false, heavyTo = false, initialDepth = 1, targetDepth = 1),
+        )
     }
 
     @Test
     fun `重页优先降级_方向判定必须让位`() {
         // 顺序反了的话，重页在「推进」时照样拿到位移动画 —— 位移每帧重新 place + 重叠期多画一页，
         // 正好压在最重的那一帧上。真机现象只是「那几个页面还是卡」，很难反查到是这里。
-        assertEquals(TransitionKind.Light, transitionKindFor(heavy = true, initialDepth = 0, targetDepth = 2))
-        assertEquals(TransitionKind.Light, transitionKindFor(heavy = true, initialDepth = 2, targetDepth = 0))
-        assertEquals(TransitionKind.Light, transitionKindFor(heavy = true, initialDepth = 0, targetDepth = 0))
+        assertEquals(
+            TransitionKind.Light,
+            transitionKindFor(heavyFrom = false, heavyTo = true, initialDepth = 0, targetDepth = 2),
+        )
+        assertEquals(
+            TransitionKind.Light,
+            transitionKindFor(heavyFrom = true, heavyTo = false, initialDepth = 2, targetDepth = 0),
+        )
+        assertEquals(
+            TransitionKind.Light,
+            transitionKindFor(heavyFrom = true, heavyTo = true, initialDepth = 0, targetDepth = 0),
+        )
+    }
+
+    @Test
+    fun `重页优先降级是两边都看_否则进出重页是两种形态`() {
+        // 2026-11-30 用户反馈：「从设置页返回的时候画面会抖一下，进出很割裂」。
+        // 旧判据只看 `targetState.heavyFirstFrame`：
+        //   进设置（目标 = 重页）→ fade-through；从设置回个人页（目标 = 轻页）→ 整页弹簧。
+        // 同一条往返拿到两种形态，来回切就是「风格打架」。现在任一边是重页都走淡化。
+        assertEquals(
+            "进入重页：淡化",
+            TransitionKind.Light,
+            transitionKindFor(heavyFrom = false, heavyTo = true, initialDepth = 0, targetDepth = 1),
+        )
+        assertEquals(
+            "离开重页：也必须是淡化（旧判据在这里会给出 Back）",
+            TransitionKind.Light,
+            transitionKindFor(heavyFrom = true, heavyTo = false, initialDepth = 1, targetDepth = 0),
+        )
     }
 
     @Test

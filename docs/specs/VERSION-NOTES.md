@@ -400,6 +400,43 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   发版与验收待办、并发 / 构建 / UTC+8 / EN 规则收进一份根 [`PLAN.md`](../../PLAN.md)，
 >   供后续 Agent 直接扫描；不改变代码与产物。
 
+> ㉛ **动效可关（标准 / 减弱 / 关闭）+ 设置返回与连点不再抖**（2026-11-30，versionCode 391）：
+>   两份用户反馈（体感 4 条 + 390 beta 日志包）的落地。**先说核实结果**：4 条体感全部对得上代码，
+>   但日志包证明它们**不是掉帧**（见 `frame-perf-design.md` §11：156 条慢帧里连点 Tab 期间
+>   最慢 68.3ms、主段是「下发」；「进入设置页」才是真重——2 帧 161.5/176.0ms）——所以这一刀
+>   动的是**动效状态机与参数**，不是帧预算。
+>   ① **运行时档位**：新 `ui/theme/MotionLevel.kt`（`STANDARD` / `REDUCED` / `OFF`，存短名
+>   `motion_level`）+ `MotionRuntime`（进程级，`init` 在 `setContent` 之前）。三源**取最严**：
+>   accessible profile 恒关、系统 `ANIMATOR_DURATION_SCALE=0` 恒关、`<1` 落减弱档；
+>   `duration()` 同时按系统缩放缩短 tween。设置 → 主题多一组「动效」三档单选
+>   （说明行只给增量：减弱档说它去掉了什么；关闭档只在系统已关动画时补一句「实际不播放」）。
+>   接线：`CoverMotion`（两档 ζ / 刚度）、`PageTransitions`（关闭档 `None togetherWith None`、
+>   fade-through 时长走 `duration`）、`NavigationShell` 底栏、`morePanelEnter/Exit`、
+>   `bubbleEnter/Exit`、`rememberPressFeedback`、玻璃栏滑块与按压形变。
+>   ② **整页覆盖弹簧重调**（用户：「330ms 冲过头 20 多像素再弹回来」「四五百毫秒的尾巴」）：
+>   ζ 0.78→**0.88**、刚度 230→**480**（过冲 2%→**0.3%**，1264px 上 25px→4px；落定 ~550→~320ms）；
+>   减弱档 ζ=0.95 / 800（~248ms、肉眼不过冲）。**`HOLD_MS` 不再是手写 400**：
+>   由 `springSettleMs()` 解析求包络落进 0.5% 的时间（标准档 320ms）——「旧页 400ms 就闪没了、
+>   边上还留着十几像素」正是手写常数与弹簧分家的结果。
+>   ③ **连点打断 = 当帧落定**（用户：「底下导航栏点几下就一直抖、收不住」）：旧实现被取消时
+>   `running` 停在上一轮，新页又从侧边滑一遍，被放弃那页还当帧「归位到 0」。
+>   现在组合期 `interrupting = running != null` ⇒ 新页初始进度给 1、`underlay` 强制 `null`、
+>   effect 直接 `return`（不 delay、不 animateTo）。硬切胜过「滑一半→弹回→再滑」。
+>   起播门控 33ms→**16ms**（1 帧）；减弱 / 关闭档 0。
+>   ④ **设置返回不再抖**：① 占位形态底栏槽位**尺寸当帧变**、栏自己的升降只走
+>   `slideInVertically + fadeIn`（`graphicsLayer`，不再逐帧重排内容与栏内图标），
+>   退场 `ExitTransition.None`；悬浮形态 `LocalFloatingBarReservedHeight` 不再随可见性翻 0。
+>   ② `transitionKindFor(heavyFrom, heavyTo, …)` **两边都看**：进设置、出设置、从设置进二级页
+>   统一 fade-through（旧判据只看目标 ⇒ 进是淡化、退突然变弹簧，「来回切风格打架」）。
+>   ③ 元素级：玻璃栏按下放大 1.39→**1.10**、形变弹簧 ζ 0.6/0.7→**1.0**、刚度 250→**700**
+>   （「又大又晃 600ms」）；More 面板 ζ 0.40→**0.72**（过冲 25%→4%，「上下弹好几下」）。
+>   ⑤ 新增测试：`MotionLevelTest` 10（存档短名 / 三源取最严 / 接线 / 中英字符串）、
+>   `CoverMotionTest` 5（解析落定 vs 数值积分、过冲上限、旧页保持 = 落定、两档相对关系）；
+>   同步钉子：`SpringCoverTest`（首帧初值 / underlay / 新增「打断必须当帧落定」）、
+>   `PageTransitionsTest`（`transitionKindFor` 双参 + 新增「两边都看」）。
+>   `:app:testDebugUnitTest` 只跑新增/改动的 5 个类全绿（253 项；9 条 `:translate` 环境红与本改动无关）。
+>   **未做**：预测性返回（`PredictiveBackHandler`）—— 侧滑返回仍不走系统预测动画，已记进 `PLAN.md` 待办。
+
 > ㉚ **accessible profile 第三刀：`iconTap` 48dp 触控目标**（2026-11-30，versionCode 389，实验）：
 >   标准档一行不加（逐像素不变）；accessible 档在 `iconTap` 的链首补
 >   `minimumInteractiveComponentSize()`，视觉尺寸仍由调用点的 `size` 决定，命中区抬到 48dp。
@@ -6797,7 +6834,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（390 → 129）
+## 三、`versionCode` 流水（391 → 129）
+
+- **391**：动效可关（标准/减弱/关闭）+ 设置返回与连点不再抖（2.0.0）—— 上面 ㉛（一次提交，故 +1）。
+
 
 - **390**：后续计划整合为根 `PLAN.md`（2.0.0）—— 上面 ㉛（文档提交，故 +1）。
 

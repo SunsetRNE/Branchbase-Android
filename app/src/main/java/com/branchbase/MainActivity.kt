@@ -19,6 +19,7 @@ import com.branchbase.ui.translate.TranslateBubble
 import com.branchbase.ui.translate.TranslateBubbleHost
 import com.branchbase.ui.notification.NotifLayoutRuntime
 import com.branchbase.ui.theme.LocalUiProfile
+import com.branchbase.ui.theme.MotionRuntime
 import com.branchbase.ui.theme.ThemeRuntime
 import com.branchbase.ui.theme.UiProfileRuntime
 import com.branchbase.core.RustBridge
@@ -156,6 +157,9 @@ class MainActivity : ComponentActivity() {
         // 字体档位同样在 setContent 前同步：否则首帧会先按系统字体渲染一遍再切成文楷，
         // 用户看到整屏字体闪一下（与主题、通知布局同一条理由）。
         FontRuntime.init(applicationContext)
+        // 动效档位 + 系统动画缩放（ANIMATOR_DURATION_SCALE）。
+        // 必须在 `UiProfileRuntime.init` **之后**：`effective` 要把构建期 profile 一起算进去。
+        MotionRuntime.init(applicationContext)
 
         // 阶段标记：从这一行到首帧之间，跑的是「恢复会话 → 登记账号 → 首页首次组合 + 首帧取数」。
         // 真机数据（14 次启动）里，这一段与慢帧「等待」段的相关系数最高（r=0.957），
@@ -206,6 +210,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         NetworkWatch.refresh(applicationContext)
+        // 用户可能刚在系统设置里改了「动画程序时长缩放 / 移除动画」；
+        // 回到前台现读一次，下一次页面切换就按新值走（不重建 Activity）。
+        MotionRuntime.refreshSystemScale(applicationContext)
     }
 
     /** 解析 branchbase://oauth/callback 深链，提取 code（判定与清单的一致性见 [OAuthDeepLink]） */

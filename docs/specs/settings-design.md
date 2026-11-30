@@ -665,7 +665,7 @@ L1 设置（唯一入口）
 | 层 | 改动 |
 |---|---|
 | 新增 | `ui/settings/SettingsRow.kt` —— 6 种行型 + `AccountRow`（账户卡，**2026-11 已删除**，见 §十六）+ `SettingsProse` + `StatusChip` + `SettingsSegment` + `SettingsField`；`DisabledNavRow` 是 `NavRow` 的禁用态 |
-| 新增 | `ui/settings/SettingsKeys.kt` —— 键的唯一声明处 + 统一的 `prefs(context)` + `gitProxy(context)` |
+| 新增 | `ui/settings/SettingsKeys.kt` —— 键的唯一声明处 + 统一的 `prefs(context)` + `gitProxy(context)`；2026-11-30 起含 `motion_level`（动效档位，值为 `standard` / `reduced` / `off`，只存**用户选择**，系统与构建期收紧由 `MotionRuntime` 现算） |
 | 新增 | `ui/settings/GitProxy.kt`（纯逻辑：脱敏 + 校验，可单测）、`ui/settings/GitProxyScreen.kt`（二级输入页） |
 | 新增 | `SettingsSpecTest` / `GitProxyTest` |
 | 改动 | `SettingsScreen` 重写：7 个分组卡片、账户卡上移到第 1 组、主题改三档 `ChoiceRow`、`DisabledNavRow` 给出路、代理进二级页、危险行 + 二次确认 |

@@ -3,10 +3,10 @@ package com.branchbase.ui.navigation
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.branchbase.ui.adaptive.AdaptiveContent
 import com.branchbase.ui.adaptive.LocalLayoutPlan
 import com.branchbase.ui.theme.ElementMotion
+import com.branchbase.ui.theme.MotionRuntime
 import com.branchbase.ui.theme.Primer
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
@@ -111,12 +112,32 @@ val LocalFloatingBarReservedHeight = staticCompositionLocalOf { 0.dp }
  *
  * ## 栏的进出由自己负责
  *
- * `barVisible=false`（例如从 Tab 骨架进了全屏详情页）时栏用 [ElementMotion.REVEAL_MS] 收起，
+ * `barVisible=false`（例如从 Tab 骨架进了全屏详情页）时栏[ElementMotion.REVEAL_MS] 收起，
  * 不再被整页动画拖着走；系统手势条的内边距由**栏自己**负责（M3 `NavigationBar` 自带
  * `NavigationBarDefaults.windowInsets`，自定义栏要自己 `navigationBarsPadding()`）。
  * 壳子只在**悬浮**形态下补那一条 —— 那时栏是覆盖层，没有任何人替它让位。
  * 占位形态一条都不补：M3 那条、以及 `RepoBottomBar` / `ProfileBubbleNavigationBar`
  * 自带的那些已经在各自栏里，壳子再加就是叠两层。
+ *
+ * ## 为什么占位形态的**尺寸变化必须是当帧的**，而栏自己只做位移（2026-11-30 用户反馈）
+ *
+ * 旧实现在 `Column` 里用 `AnimatedVisibility(expandVertically(220ms) / shrinkVertically(220ms))`：
+ * 槽位高度**逐帧**变化，于是整整 220ms 里上面那页每帧都在重新布局（列表重排、卡片位移），
+ * 而栏自己的内容也被逐帧压在不足的高度里（图标跟着上下抖）。用户的原话：
+ * 「从设置页返回的时候画面会抖一下」「底栏向上展开把上面的页面往上挤」。
+ *
+ * 更糟的是它和页面过渡**同时**发生：返回时设置页在向右滑出（整页位移），
+ * 底下个人页又在被竖向挤压，两个方向的运动叠在一起。
+ *
+ * 现在分两件事：
+ * 1. **槽位尺寸当帧变**（`AnimatedVisibility` 的可见性一翻，内容区立刻拿到最终高度）：
+ *    返回时个人页在「设置页还盖着 / 正在滑开」的那一帧就已经是终态布局，之后不再重排；
+ * 2. **栏自己的进出只走 `graphicsLayer` 的位移 + alpha**（`slideInVertically` 不重新 place，
+ *    也不改布局尺寸），所以「栏升起来」这件事每帧只改一个变换矩阵。
+ *
+ * 退场取 `ExitTransition.None`（当帧消失）：进全屏页时那一页正在盖上来，
+ * 栏再多停 220ms 只会让「上面那页先长高、栏还在底下缩」更显眼。**代价**是栏没有退场动画 ——
+ * 这是显式取舍：用户报的是「抖」，不是「栏收得不够优雅」。
  */
 @Composable
 fun NavigationShell(
@@ -146,18 +167,16 @@ fun NavigationShell(
             }
         }
 
-        // 进出用纵向展开/收起而不是位移：位移不改布局尺寸，栏会让出一块空白再"啪"地消失；
-        // expandFrom / shrinkTowards 都取 Top —— 内容锚在栏的上沿，观感就是栏从底部升起、向下沉回。
+        // 进场只做位移 + 淡入（`slideInVertically` 走 graphicsLayer，不改布局尺寸）；
+        // 退场当帧完成 —— 两条理由见文件头「尺寸变化必须是当帧的」一节。
         AnimatedVisibility(
             visible = barVisible,
-            enter = expandVertically(
-                animationSpec = tween(ElementMotion.REVEAL_MS),
-                expandFrom = Alignment.Top,
-            ) + fadeIn(tween(ElementMotion.REVEAL_MS)),
-            exit = shrinkVertically(
-                animationSpec = tween(ElementMotion.REVEAL_MS),
-                shrinkTowards = Alignment.Top,
-            ) + fadeOut(tween(ElementMotion.REVEAL_MS)),
+            enter = slideInVertically(
+                animationSpec = tween(MotionRuntime.duration(ElementMotion.REVEAL_MS)),
+                // 从自己槽位的下沿滑上来（槽位在屏幕最底部 ⇒ 起点在屏外）
+                initialOffsetY = { fullHeight -> fullHeight },
+            ) + fadeIn(tween(MotionRuntime.duration(ElementMotion.REVEAL_MS))),
+            exit = ExitTransition.None,
         ) {
             // 悬浮/玻璃形态的统一承载槽：内容仍可从栏下方穿过，
             // 但导航栏距屏幕边缘与手势条由槽位集中声明，避免各实现重复补 inset。
@@ -219,12 +238,11 @@ private fun FloatingNavigationShell(
     // [FloatingBarReservedHeight]（栏高 + 上下留白），所以第一帧不会跳。
     var barHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
-    val reservedBottom = if (!barVisible) {
-        0.dp
-    } else {
-        with(density) {
-            if (barHeightPx > 0) barHeightPx.toDp() else navPlan.height + navPlan.verticalSlot * 2
-        }
+    // **不随可见性翻 0**：这个值决定页面里贴底浮动件（筛选球 / 多选条 / 撤销条）让开多少，
+    // 一翻 0 页面就要重排一次 —— 而悬浮形态下栏是覆盖层，页面本来就不该为它的进出改尺寸。
+    // 量不到时退回名义值，所以第一帧也不会跳。
+    val reservedBottom = with(density) {
+        if (barHeightPx > 0) barHeightPx.toDp() else navPlan.height + navPlan.verticalSlot * 2
     }
 
     Box(modifier = modifier.fillMaxSize().background(containerColor)) {
@@ -248,8 +266,8 @@ private fun FloatingNavigationShell(
         AnimatedVisibility(
             visible = barVisible,
             modifier = Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(tween(ElementMotion.REVEAL_MS)),
-            exit = fadeOut(tween(ElementMotion.REVEAL_MS)),
+            enter = fadeIn(tween(MotionRuntime.duration(ElementMotion.REVEAL_MS))),
+            exit = fadeOut(tween(MotionRuntime.duration(ElementMotion.REVEAL_MS))),
         ) {
             Box(
                 modifier = Modifier

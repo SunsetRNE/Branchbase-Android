@@ -27,7 +27,11 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
-import com.branchbase.ui.theme.UiProfileRuntime
+import com.branchbase.ui.theme.MotionLevel
+import com.branchbase.ui.theme.MotionRuntime
+import kotlin.math.ceil
+import kotlin.math.ln
+import kotlin.math.sqrt
 
 /**
  * 「弹簧覆盖」过渡的时间轴规格（页面级，**两个切换器共用**：层级页的 `PageSwitcher` 与两枚顶层
@@ -44,42 +48,86 @@ import com.branchbase.ui.theme.UiProfileRuntime
  *
  * ## 参数：ζ、刚度与它们换来的观感
  *
- * | 参数 | 值 | 含义 |
- * |------|-----|------|
- * | [DAMPING_RATIO] | 0.78 | 欠阻尼，过冲约 **2%** 屏宽（exp(-πζ/√(1-ζ²)) ≈ 0.02） |
- * | [STIFFNESS] | 230 | 自然频率 ≈ 15.2 rad/s，约 **390ms** 落定（4.6/(ζω)） |
+ * | 参数 | 标准档 | 减弱档 | 含义 |
+ * |------|--------|--------|------|
+ * | [STANDARD_DAMPING_RATIO] / [REDUCED_DAMPING_RATIO] | 0.88 | 0.95 | 过冲 ≈ **0.3%** / **<0.01%** 屏宽 |
+ * | [STANDARD_STIFFNESS] / [REDUCED_STIFFNESS] | 480 | 800 | 落定（到 0.5% 屏宽内）≈ **320ms** / **248ms** |
  *
- * 2% 屏宽在 400dp 宽的机器上是 8dp —— 正好是「能看出来它弹了一下、但不会觉得在晃」的量。
- * **不要**直接抄 `ElementMotion.PANEL_SPRING_ZETA`（0.40）：那个过冲约 25%、行程只有几十 dp，
- * 用在**整页**上就是「页面冲过头再飞回来」，而整页位移期间每一帧都在重排屏幕上的全部内容。
+ * ### 为什么从 ζ=0.78 / 刚度 230 改成现在这组（2026-11-30，用户反馈）
+ *
+ * 旧参数（ζ=0.78 / 230）的回弹在 360dp 宽的机器上是 **2% ≈ 7dp**，在 1264px 的机器上
+ * 是 **25px**；落定要 **~550ms**。用户在 beta（390）上连点底栏后的原话是
+ * 「底下导航栏点几下就一直抖、收不住」「后面又拖着四五百毫秒的软弹簧尾巴」——
+ * 对**整页**位移来说，2% 的过冲不是「弹了一下」，是「页面冲过头又退回来」。
+ *
+ * 现在标准档过冲降到 0.3%（1264px 上 4px，低于一个图标描边），落定从 550ms 降到 ~320ms；
+ * 仍然欠阻尼（不是 tween），所以「盖上来」的手感还在，但看不出回弹。
+ * 「想更弹」的人不该改这里 —— 那是运行时 [com.branchbase.ui.theme.MotionLevel] 的事，
+ * 而这三档里**没有**「更弹」：多一档回弹就是多一处要真机复验的抖。
+ *
+ * **不要**直接抄 `ElementMotion.PANEL_SPRING_ZETA`：那个的行程只有几十 dp，用在**整页**上
+ * 就是「页面冲过头再飞回来」，而整页位移期间每一帧都在重排屏幕上的全部内容。
+ *
+ * ## 落定时长是**算出来的**，不是手写的
+ *
+ * [holdMs] 必须 ≥ 弹簧真正停下来的时刻：旧页早收会在过冲的缝里露出底色，晚收就是白画。
+ * 手写常数（旧的 `HOLD_MS = 400`）在参数一改之后就对不上了 —— 反馈里「400ms 就闪没了、
+ * 边上还留着十几像素」正是这么来的。现在由 [springSettleMs] 按 ζ / 刚度解析求「包络落到
+ * 0.5% 以内」的时间，再向上取整到 8ms（120Hz 下半个帧的粒度）。
+ * `CoverMotionTest` 用数值积分复算这条解析解，参数改了但公式没跟上会红。
  *
  * ## 调参只有一个方向
  *
- * - **想更弹**：降 ζ（0.7 → 约 4.6%，0.6 → 约 9%）。ζ < 0.7 时过冲会开始露出底页的边；
- * - **想更慢**：降刚度（230 → 190 约 430ms）—— 弹簧的时长 ∝ 1/√刚度，ζ 不变则过冲比例不变，
- *   只是整段被拉长；
- * - **想更快 / 更稳**：升刚度（230 → 420 约 290ms）或把 ζ 抬到 0.9 以上（过冲 < 0.2%，等于没有）；
+ * - **想更弹**：降 ζ（0.7 → 约 4.6%）—— 但这就是用户报的那条，改前先想清楚是不是要新档位；
+ * - **想更慢**：降刚度 —— 弹簧时长 ∝ 1/√刚度，ζ 不变则过冲比例不变，只是整段被拉长；
+ * - **想更快 / 更稳**：升刚度，或把 ζ 抬到 0.95 以上（过冲 < 0.01%）；
  * - 改完必须真机看一遍：**这个组件的抖动来源不是曲线，是「整页每帧重排」的帧预算**，
  *   参数再好看，一次 20ms 的掉帧也会把弹性读成卡顿。
  */
 object CoverMotion {
 
-    /** 阻尼比 ζ（< 1 = 过冲，见文件头）。 */
-    const val DAMPING_RATIO = 0.78f
+    /** 标准档阻尼比 ζ（< 1 = 欠阻尼；0.88 的过冲约 0.3% 屏宽）。 */
+    const val STANDARD_DAMPING_RATIO = 0.88f
 
-    /** 刚度（Compose 的 stiffness 单位）。 */
-    const val STIFFNESS = 230f
+    /** 标准档刚度（Compose 的 stiffness 单位；≈ 440ms 内到 1px 以内、320ms 内到 0.5% 屏宽内）。 */
+    const val STANDARD_STIFFNESS = 480f
 
-    /** accessible profile 关动效时走「立即落定」，不再给弹簧/位移。 */
-    fun motionEnabled(): Boolean = UiProfileRuntime.current.tokens.motionEnabled
+    /** 减弱档阻尼比 ζ（几乎临界：过冲 < 0.01%，肉眼看不到回弹）。 */
+    const val REDUCED_DAMPING_RATIO = 0.95f
+
+    /** 减弱档刚度（≈ 248ms 落定；比标准档更短，因为「减弱」= 更少、更快）。 */
+    const val REDUCED_STIFFNESS = 800f
+
+    /** 落定判据：位移落到屏宽的 0.5% 以内（1264px 上 6px）。 */
+    private const val SETTLE_EPSILON = 0.005f
+
+    /** 旧版的公开名保留：标准档的 ζ。调到别处会让两档共用一组值，这里只是别名。 */
+    const val DAMPING_RATIO = STANDARD_DAMPING_RATIO
+
+    /** 旧版的公开名保留：标准档的刚度。 */
+    const val STIFFNESS = STANDARD_STIFFNESS
+
+    /** 是否还有位移 / 回弹（关闭档 / accessible 档为 false）。 */
+    fun motionEnabled(): Boolean = MotionRuntime.animates
+
+    private fun zeta(): Float = when (MotionRuntime.effective) {
+        MotionLevel.REDUCED -> REDUCED_DAMPING_RATIO
+        // OFF 走 tween(0)，这里给哪组都无所谓；给标准组是为了让「关闭」不引入第二套常数。
+        MotionLevel.STANDARD, MotionLevel.OFF -> STANDARD_DAMPING_RATIO
+    }
+
+    private fun stiffness(): Float = when (MotionRuntime.effective) {
+        MotionLevel.REDUCED -> REDUCED_STIFFNESS
+        MotionLevel.STANDARD, MotionLevel.OFF -> STANDARD_STIFFNESS
+    }
 
     /**
      * 覆盖进度的动画规格（0 = 完全在侧边外，1 = 已落定）。—— 保活的 Tab 档用它。
-     * 标准档是弹簧；accessible 档是 0ms tween（不播位移）。
+     * 标准 / 减弱档是弹簧；关闭档是 0ms tween（不播位移）。
      */
     fun spec(): FiniteAnimationSpec<Float> =
         if (motionEnabled()) {
-            spring(dampingRatio = DAMPING_RATIO, stiffness = STIFFNESS)
+            spring(dampingRatio = zeta(), stiffness = stiffness())
         } else {
             tween(durationMillis = 0)
         }
@@ -88,44 +136,72 @@ object CoverMotion {
      * 位移动画用的动画规格（像素 / [IntOffset]）—— 层级页（`PageSwitcher` 的覆盖档）用它。
      *
      * 与 [spec] 同一组 ζ / 刚度，只是目标类型从「进度 0..1」换成「像素位移」：
-     * **调参只改上面两个常数**，两个切换器一起变，不存在第二次调参时漏改一处的事。
+     * **调参只改上面四个常数**，两个切换器一起变，不存在第二次调参时漏改一处的事。
      */
     fun slideSpec(): FiniteAnimationSpec<IntOffset> =
         if (motionEnabled()) {
-            spring(dampingRatio = DAMPING_RATIO, stiffness = STIFFNESS)
+            spring(dampingRatio = zeta(), stiffness = stiffness())
         } else {
             tween(durationMillis = 0)
         }
 
     /**
-     * 覆盖时**旧页要保持不动多久**（ms）：≈ 弹簧落定（390ms）+ 一帧余量。
+     * 旧页保持不透明多久（ms）：**当前档位**弹簧的落定时长（见文件头「落定时长是算出来的」）。
      *
-     * 前进档用它做「延迟淡化」：旧页在这段时间里保持不透明、静止在下面，新页盖满之后它才消失
-     * （那一下看不见，因为已经被完全挡住）。收早了会在过冲那 2% 的缝里露出底色；
-     * 多留十几毫秒完全看不出来 —— 所以取整到 400 而不是卡着 390。
+     * 标准档 ≈ 320ms，减弱档 ≈ 248ms，关闭档 0。前进档拿它做「延迟淡化」的 delay。
      */
-    const val HOLD_MS = 400
+    fun holdMs(): Int {
+        if (!motionEnabled()) return 0
+        return roundUpToFrameStep(springSettleMs(zeta(), stiffness()))
+    }
+
+    /** 供文档 / 单测引用的标准档保持时长（= 标准档的 [holdMs]）。 */
+    val HOLD_MS: Int get() = roundUpToFrameStep(springSettleMs(STANDARD_DAMPING_RATIO, STANDARD_STIFFNESS))
 
     /**
      * **起播门控**（ms）：换页后先等这么久，再让弹簧开始走。
      *
-     * 真机探针（377 前的那次诊断）量到：一次切 Tab 的第一帧里，重组成 50–70ms、
+     * 门控存在的理由（真机探针，377 前）：一次切 Tab 的第一帧里，重组成 50–70ms、
      * 目标页首次绘制 20–200ms —— 这段时间如果和位移叠在一起，看到的就是「卡一下 → 猛地跳过去」。
      * 门控把这一帧挪到**位移开始之前**：那几帧屏幕上只有静止的旧页（新页还在侧边外），
      * 看不出任何差别；等首帧落地，弹簧从 0 开始走，第一段就是连续帧。
      *
-     * 取 2 帧（33ms）而不是更长：门控本身是可见延迟（旧页多停一会儿），
-     * 2 帧在观感上仍在「跟手」范围内；超过 3 帧开始有「点了没反应」的味道。
-     * 与 `PageMotion.ENTER_DELAY_MS` 同一个思路，只是这里没有 tween 可以挂 delay，所以显式 `delay`。
+     * 2026-11-30 从 33ms（2 帧）降到 **16ms（1 帧）**：用户反馈「点下去要愣 40~50ms 才开始动」，
+     * 而慢帧日志里连点期间的帧没有超过 70ms 的（主段还是「下发」——那是缓冲，不是重组）。
+     * 2 帧门控买到的那点首帧窗口，在这个包里已经换不回等值的观感：**门控本身是可见延迟**。
+     * 减弱档不需要（它本来就是「少一点」），关闭档为 0。
      */
-    const val GATE_MS = 33
+    const val GATE_MS = 16
 
-    /** 旧页保持不透明的时间；accessible 关动效时立即消失（0）。 */
-    fun holdMs(): Int = if (motionEnabled()) HOLD_MS else 0
-
-    /** 起播门控；accessible 关动效时不需要等首帧再位移（0）。 */
-    fun gateMs(): Int = if (motionEnabled()) GATE_MS else 0
+    /** 起播门控；减弱 / 关闭档不需要等首帧（0）。 */
+    fun gateMs(): Int = if (MotionRuntime.effective == MotionLevel.STANDARD) GATE_MS else 0
 }
+
+/**
+ * 弹簧从 0 走到 1、包络落进 `epsilon` 以内所需的时间（ms）—— **解析解**，纯函数，可单测。
+ *
+ * 欠阻尼阶跃响应的包络是 `e^(-ζωt)/√(1-ζ²)`，令它 ≤ ε 解出
+ * `t = -ln(ε·√(1-ζ²)) / (ζω)`，其中 `ω = √stiffness`。
+ *
+ * 这是**上界**（包络），不是最后一次穿越目标的时刻：用它做「旧页保持」是安全的
+ * （旧页多留一会儿看不见，收早了会露底色）。`CoverMotionTest` 用数值积分对照这条公式。
+ */
+internal fun springSettleMs(
+    zeta: Float,
+    stiffness: Float,
+    epsilon: Float = 0.005f,
+): Int {
+    require(zeta > 0f && zeta < 1f) { "只处理欠阻尼：$zeta" }
+    require(stiffness > 0f) { "刚度必须为正：$stiffness" }
+    val omega = sqrt(stiffness)
+    val decay = zeta * omega
+    val bound = epsilon * sqrt(1f - zeta * zeta)
+    val seconds = -ln(bound) / decay
+    return ceil(seconds * 1000.0).toInt()
+}
+
+/** 向上取整到 [CoverMotion] 的取整粒度（8ms），让 HOLD 落在整帧上。 */
+private fun roundUpToFrameStep(ms: Int): Int = ((ms + 7) / 8) * 8
 
 /**
  * 覆盖方向：`+1` 从右侧盖进来 / `-1` 从左侧 / `0` 两页**并列**（没有左右之分）。
@@ -169,9 +245,10 @@ internal fun coverDirection(fromOrder: Int, toOrder: Int): Int = when {
  * 那样**第一帧会先看到目标页在原位**（动画协程在下一帧的 trampoline 里才被调度），
  * 表现为「画面闪一下 → 跳回侧边 → 再滑进来」—— 16ms 的闪，在 120Hz 屏上很清楚。
  *
- * 这里改成 `remember(state) { Animatable(if (firstRun) 1f else 0f) }`：状态一变就**换一个新对象**，
- * 它的初始值就是「还在侧边外」，所以换页那一帧画出来的位置天然正确，与协程什么时候被调度无关。
- * 冷启动例外（`firstRun`）：首帧不该播一次进场，那时进度直接给 1。
+ * 这里改成 `remember(state) { Animatable(if (firstRun || interrupting) 1f else 0f) }`：
+ * 状态一变就**换一个新对象**，它的初始值就是「还在侧边外」，所以换页那一帧画出来的位置天然正确，
+ * 与协程什么时候被调度无关。两个例外直接给 1（= 已落定）：
+ * 冷启动（`firstRun`）不播进场；**打断**（`interrupting`，见下节）不播位移。
  *
  * ## 被盖住的那一页什么时候停止绘制（以及**只有它**继续画）
  *
@@ -195,16 +272,32 @@ internal fun coverDirection(fromOrder: Int, toOrder: Int): Int = when {
  * `translationX` 只改这一层的变换矩阵：**不重新布局、不重新记录内容**，
  * 与用 `Modifier.offset { }` 每帧重新 place 整页不是一回事（那是页面级位移最贵的一笔）。
  *
- * ## 已知边界（都是显式取舍，不是待修）
+ * ## 打断（连点底栏）：落定，不重播
  *
- * 1. **快速折返**（覆盖还没落定就切回）：新的一次覆盖会从侧边重新开始，被放弃的那一页
- *    当帧归位到 0。观感是「页面弹回去了」，会有一次位置跳变 —— 要消掉它就得让两页同时运动
- *    （旧页滑回去 + 新页滑进来），那正是上面刚否掉的东西。多数用户不会在 300ms 内连点两次；
- * 2. **多枚 Tab 时的「谁在下面」**：由 `running` / `switchFrom` 精确到那一页（见「停止绘制」一节），
+ * 旧实现在覆盖还没走完时又换目的地，会做两件**同时**发生的事：新的 Animatable 从 0 开始
+ * （新页再从侧边滑进来），而被放弃的那一页在换页那一帧作为 `underlay` 被画在**零位移**处
+ * （它原来在 40% 的位置上）—— 于是画面先「弹回去」再「重新滑进来」，连点几下就是来回抖。
+ * 旧注释把这条记成「已知边界：快速折返」，用户 2026-11-30 的反馈是「底下导航栏点几下就一直抖、
+ * 收不住」：不是边界，是主路径。
+ *
+ * 现在：**上一轮动画还没走完就换目的地 = 打断，直接落定**。
+ * - 组合期：`interruptedHere = remember(state) { running != null }`（**只取换页那一帧的值**，
+ *   见下面那段「为什么必须记住」），新页的初始进度给 1（当帧就在位）；
+ * - 这一帧：`underlay` 强制为 `null`（被放弃的那页一帧都不画，不做「归位到 0」的位置跳变）；
+ * - effect：`running = null` 后直接返回，不 `delay`、不 `animateTo`。
+ *
+ * 观感是**干脆的硬切**（一帧完成），而不是「滑一半 → 弹回 → 再滑」。为什么不做「反向收回」
+ * （让进来的那页沿原路退出去）：那需要保留每一层自己的进度对象，并且两页同时运动 ——
+ * 与「任何一帧只有一个运动体」直接冲突，而且打断可能发生在第 3 页（A→B→C），
+ * 收回 B 之后 C 还是得从侧边进来。**连点时要的是「收得住」，不是「每一帧都优雅」。**
+ *
+ * ## 已知边界
+ *
+ * 1. **多枚 Tab 时的「谁在下面」**：由 `running` / `switchFrom` 精确到那一页（见「停止绘制」一节），
  *    不靠「所有未隐藏的层都画」。这条在 3 枚 Tab 上必须成立，否则会看到「第三页闪一下」；
- * 3. **过冲那 2%**：动画末段新页会略微盖过头，右侧露出 8dp 左右的缝。两页的背景都是
- *    `Primer.BackgroundPrimary`、容器底色也是它，缝里是同色，所以看不见内容闪动 ——
- *    但如果将来某一页不再铺满底色，这条缝就会露馅。
+ * 2. **过冲**：标准档仍有 0.3% 屏宽（1264px 上约 4px）。两页的背景都是 `Primer.BackgroundPrimary`、
+ *    容器底色也是它，缝里是同色，所以看不见内容闪动；但如果将来某一页不再铺满底色，这条缝会露馅。
+ *    想要「一点都不过冲」用运行时的减弱档（ζ=0.95）。
  *
  * ## 与 [TabSwitcher] 相同的三条契约（少一条就会出 bug）
  *
@@ -234,10 +327,6 @@ fun <S : Any> SpringCoverSwitcher(
 
     val stateHolder = rememberSaveableStateHolder()
 
-    // 冷启动不播进场：第一次组合时进度直接是「已落定」（见类注释「首帧」一节）
-    var firstRun by remember { mutableStateOf(true) }
-    val enter = remember(state) { Animatable(if (firstRun) 1f else 0f) }
-
     /**
      * 共享运行态（**实例不变**，见 [CoverRun]）：方向在**绘制期**被读，
      * 所以这里晚一帧写进去也不会有任何可见像素问题 —— 换页那一帧目标页还在侧边外，看不见。
@@ -250,12 +339,30 @@ fun <S : Any> SpringCoverSwitcher(
     /** 本次覆盖里**被盖住的那一页**（effect 维护：动画开始置上、结束清空）。 */
     var running by remember { mutableStateOf<S?>(null) }
 
+    // 冷启动不播进场：第一次组合时进度直接是「已落定」（见类注释「首帧」一节）。
+    var firstRun by remember { mutableStateOf(true) }
+
+    /**
+     * 换到这一格时，上一轮覆盖是不是还在播（连点底栏）。
+     *
+     * **必须按 `state` 记住**，不能每次重组都现读 [running]：effect 一开始就把 `running` 置成
+     * 「被盖住的那一页」，现读的话**动画第一帧就会把自己判成「打断」**，于是旧页提前停画、
+     * 新页还在侧边外 —— 整屏空白。按 `state` 记忆之后，这个判据只在「换页那一帧」取一次值
+     * （那一刻 `running` 还是上一轮的；被打断时它的清理语句不会执行），之后整轮不变。
+     */
+    val interruptedHere = remember(state) { running != null }
+
+    val enter = remember(state) {
+        Animatable(if (firstRun || interruptedHere) 1f else 0f)
+    }
+
     /**
      * 被盖住的那一页：换页那一帧 `previous` 还没被 effect 推进，所以它天然就是「刚才那页」；
      * 之后 effect 把 `previous` 推成新目的地，改由 [running] 记着（见类注释「停止绘制」一节）。
+     * 打断时一帧都不画 —— 新页当帧已经落定，再画旧页只会闪一下错的页。
      */
     val switchFrom: S? = if (previous != state) previous else null
-    val underlay: S? = running ?: switchFrom
+    val underlay: S? = if (interruptedHere) null else running ?: switchFrom
 
     LaunchedEffect(state) {
         if (firstRun) {
@@ -271,11 +378,16 @@ fun <S : Any> SpringCoverSwitcher(
             running = null
             return@LaunchedEffect
         }
+        // 打断（上一轮还在播就换了目的地）：直接落定，不重新从侧边滑一遍（见类注释「打断」）
+        if (interruptedHere) {
+            running = null
+            return@LaunchedEffect
+        }
         run.dir = coverDirection(order(from), order(state))
         running = from
         // 起播门控：把目标页首帧的组合 / 首次绘制挪到位移开始之前（见 CoverMotion.GATE_MS）
         delay(CoverMotion.gateMs().toLong())
-        // 弹簧从「侧边外」走到「落定」；打断时（快速折返）新的 Animatable 已由 remember(state) 建好
+        // 弹簧从「侧边外」走到「落定」；打断已在上面 return，走到这里一定是完整的一轮
         enter.animateTo(1f, CoverMotion.spec())
         running = null
     }

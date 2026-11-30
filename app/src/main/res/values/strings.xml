@@ -684,6 +684,15 @@
     <string name="label_theme">主题</string>
     <!-- 主题页（设置 → 外观 → 主题）：外观类的唯一落点，见 docs/specs/settings-design.md §十七 -->
     <string name="label_theme_mode_group">主题模式</string>
+    <!-- 动效档位（设置 → 主题 → 动效）：运行时开关，见 ui/theme/MotionLevel.kt 文件头 -->
+    <string name="label_motion_group">动效</string>
+    <string name="motion_level_standard">标准</string>
+    <string name="motion_level_reduced">减弱</string>
+    <string name="motion_level_off">关闭</string>
+    <!-- 增量说明：只讲减弱档相对标准档少了什么，不复述档位名 -->
+    <string name="motion_level_reduced_desc">保留位移，去掉回弹</string>
+    <!-- 只在系统已关掉动画时出现：解释「为什么选了标准也不动」 -->
+    <string name="note_motion_system_off">系统已移除动画，实际不播放</string>
     <string name="label_navigation_group">导航栏</string>
     <string name="theme_follow_system_desc">当前系统：%1$s</string>
     <string name="note_glass_navigation_off">当前主题导航栏，玻璃悬浮默认关闭</string>

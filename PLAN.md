@@ -1,7 +1,8 @@
 # Branchbase 后续计划（唯一入口）
 
-> **最后更新**：2026-11-30 · `main` 到 **389** · 正式版 [`v2.0.0`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.0)（381）
-> **当前状态**：**暂缓**。没有正在进行的实现；下一轮从「发布 / 验收」或「Phase 2」继续，不要自动开新功能。
+> **最后更新**：2026-11-30 · `main` 到 **391** · 正式版 [`v2.0.0`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.0)（381）
+> **当前状态**：**暂缓**。391（动效档位 + 抖动修复）已落地并跑绿单测，**未发版**；
+> 下一轮从「发布 / 验收」或「Phase 2」继续，不要自动开新功能。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
 ---
@@ -20,6 +21,7 @@
 | 387 | 字体导入：SAF + 结构校验 + 预览确认 | 已在 main，未发版 |
 | 388 | 字体预览二级页 + `.zip` 分发包 + 格式规范 | 已在 main，未发版 |
 | 389 | accessible 第三刀：`iconTap` 48dp 触控目标 | 已在 main，未发版 |
+| 391 | 动效可关（标准/减弱/关闭）+ 设置返回/连点不再抖（390 反馈） | 已在 main，未发版 |
 
 ### accessible profile（`-PuiProfile=accessible`）
 
@@ -32,6 +34,16 @@
 - **未做/待验**：真机逐页看触控目标抬高后的间距；深色高对比；超长仓库名/Issue 正文/弹窗标题栏；
   `LocalConfiguration.fontScale` 与 `LocalDensity` 的一致性（部分系统组件可能读前者）。
 - 未进 `variants.json`，不参与发布矩阵。
+
+### 动效档位与手感（391）
+
+- 运行时三档：设置 → 主题 → 动效（`MotionLevel` / `MotionRuntime`），跟随系统 `ANIMATOR_DURATION_SCALE`；
+  accessible 包恒关（三源取最严）。键 `motion_level`。
+- 覆盖弹簧标准档 ζ=0.88 / 480（过冲 0.3%、~320ms），减弱档 ζ=0.95 / 800；旧页保持由解析落定时间给出。
+- 连点打断 = 当帧落定；底栏槽位尺寸当帧变、栏只走 graphicsLayer；重页过渡进出都淡化。
+- 依据与日志读法：`docs/specs/frame-perf-design.md` §11（390 日志：156 条慢帧，连点期间无长帧）。
+- **未做**：预测性返回（`PredictiveBackHandler`，侧滑返回仍不跟手）；悬浮玻璃形态的 `layerBackdrop`
+  在栏重新出现那一帧仍是整页离屏绘制的第一次挂载（未做延迟挂载 / 预热）。
 
 ### 字体功能（385–388）
 
@@ -48,18 +60,27 @@
 
 - [ ] 字体功能真机验收：内置文楷 / 系统字体切换、正文 WebView、导入/删除/坏文件回退、`.zip` 导入。
 - [ ] accessible 真机验收：设置页 / 仓库列表 / 搜索 / Issue 正文 / 弹窗 / 深色。
+- [ ] **391 动效验收**（真机）：三档各走一遍（切 Tab 连点 4 次 / 进设置 / 退设置 / More 面板）；
+      系统「移除动画」下确认页面切换当帧完成；关闭档下确认按压反馈也没有形变。
 - [ ] 决定是否把 **382–389** 合成一次正式版（`build-release.yml` workflow_dispatch；tag `v2.0.0`；8 附件）。
 - 若发版：`version.properties` 已 389，正式版会用 389；**不需要**再改代码。
 - 若暂不发：保持 main 389，下一轮从 Phase 2 或轻量版开始。
 
-### 2. Phase 2：发布链路也读变体注册表
+### 2. 预测性返回（391 之后最该补的一刀）
+
+- 现状：侧滑返回走系统默认的「直接回去」，没有跟手的预览（用户 2026-11-30 反馈「不跟手」）。
+- 目标：`androidx.activity` 的 `PredictiveBackHandler` + 页面 `scale/round` 预览；先只接层级页
+  （`PageSwitcher`），Tab 覆盖不动（它不是「返回」语义）。
+- 验收：手势进行中页面跟手缩放、取消能回弹、完成无闪白；`onBackPressedDispatcher` 的既有优先级不回归。
+
+### 3. Phase 2：发布链路也读变体注册表
 
 - 现状：`compile` / `package` 已由 `variants.json` 生成；`publish` 的附件清单和发布页渠道表仍是手写。
 - 目标：`publish` 的 `files:` 由 `publishMatrix` 生成；发布页渠道表读注册表。
 - 收益：以后加 edition 只改注册表 + Gradle，不改 workflow。
 - 验收：正式版 8 附件、Beta 5 附件不变；发布页双语/作者/类型/贡献者不回归。
 
-### 3. 轻量版（`:appLite`，最大的一刀）
+### 4. 轻量版（`:appLite`，最大的一刀）
 
 - 目标：以可访问为准，去掉编辑器 / 下载 / Git / 翻译等重功能；保留浏览 / 搜索 / README / Issue 阅读。
 - 结构：独立 `:appLite` 壳，共享 `:feature-browse` / `:core`；不塞进 `:app` 的 flavor（否则满屏 `if (lite)`）。
@@ -67,7 +88,7 @@
 - 验收：可访问性（48dp 触控、对比度、TalkBack 遍历、字体缩放、减少动效）+ APK 体积 + 无账号可用。
 - 前置：先把 `:app` 里的浏览/搜索/README 抽成可共享模块；这是主要工作量。
 
-### 4. 主题模块（`:theme-api` + 资源覆盖）
+### 5. 主题模块（`:theme-api` + 资源覆盖）
 
 - 目标：主题可替换/可扩展，不在 UI 里写 `if (theme == ...)`。
 - 步骤：先把 `Primer` / `ThemePalette` 的令牌抽成 `:theme-api`；edition 提供默认主题；
@@ -75,14 +96,14 @@
 - 只有「需要独立 APK 的品牌」才把 theme 做成变体维度；运行时切换保留。
 - 与 accessible 的关系：高对比板已经是「主题按 profile 选」的雏形，可复用同一套接口。
 
-### 5. 自定义功能扩展（customer profile）
+### 6. 自定义功能扩展（customer profile）
 
 - 目标：一个 `custom` edition + `config/customers/<id>.json` + `-Pcustomer=<id>`。
 - 客户差异是**参数**（功能开关 / UI 参数 / 品牌），不是「一客户一 flavor」。
 - `UiProfile` 生成任务必须放在 Gradle task 里（配置期读 JSON 会破 configuration cache）。
 - 注册表：每个客户一条 `id`，共用 `gradleVariant=customRelease`；`apkSuffix` 带客户名。
 
-### 6. 企业版（后置）
+### 7. 企业版（后置）
 
 - **不是** GitHub Enterprise 订阅；是独立包名 + `:feature-enterprise` 模块。
 - 没有真实客户/环境时**不做**；注册表是 allowlist，以后加一条即可，不返工。

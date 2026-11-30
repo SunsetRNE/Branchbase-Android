@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
+import com.branchbase.ui.theme.MotionRuntime
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -54,7 +55,7 @@ import kotlinx.coroutines.CoroutineScope
  * | 有层级的**推进**（[PageSwitcher]，`depth` 变大） | **新页整页从右侧盖上来**（弹簧，参数见 [CoverMotion]）；旧页**零位移**、静止作底，盖满后停止绘制 | 两层同时在场，但任何一帧只有**一个**运动体 —— 相对速度恒定，眼睛读到的是「一页推过来」 |
  * | 有层级的**返回**（`depth` 变小） | **旧页整页向右滑走**（同一个弹簧）；新页当帧就在下面就位 | 覆盖的镜像。返回若也让新页盖上来，读到的会是「又进了一页」而不是「退回上一页」 |
  * | 同级切换（[TabSwitcher]）与**首帧重的页**（[PageLevel.heavyFirstFrame]） | **fade-through**：旧页 110ms 淡净 → 新页延迟 110ms、180ms 淡入（两段**不重叠**） | 同级之间没有前后关系，横向滑动会暗示错误的层级；不重叠则是为了**同一时刻只有一页在画**（重叠期正是基线上最贵的那一笔） |
- * | **底部导航**的 Tab 组（[SpringCoverSwitcher]：主界面 2 枚、个人页 3 枚） | 弹簧覆盖（同一套 [CoverMotion]：ζ=0.78 / 刚度 230，过冲约 2%） | 一枚 Tab 一个世界；方向由目的地的声明次序给出（`NavDestination` / `ProfileTab`），页面自己不用判断 |
+ * | **底部导航**的 Tab 组（[SpringCoverSwitcher]：主界面 2 枚、个人页 3 枚） | 弹簧覆盖（同一套 [CoverMotion]：标准档 ζ=0.88 / 刚度 480，过冲约 0.3%、约 320ms 落定；减弱档 ζ=0.95 / 800） | 一枚 Tab 一个世界；方向由目的地的声明次序给出（`NavDestination` / `ProfileTab`），页面自己不用判断 |
  *
  * ## 覆盖的两个角色（2026-11 起，层级页改走这一档）
  *
@@ -64,7 +65,7 @@ import kotlinx.coroutines.CoroutineScope
  * 2. **谁在上面**：前进时新页在上（盖住旧页），返回时旧页在上（滑走时才是「露出下面那页」，
  *    而不是「被下面那页盖住」）。判据抽成纯函数 [coverLayerZ]，有单测钉着。
  *
- * 弹簧是**页面级唯一的回弹**：ζ=0.78 只换来过冲 2%（400dp 机器约 8dp），而且是整页在弹 ——
+ * 弹簧是**页面级唯一的回弹**：标准档 ζ=0.88 只换来过冲 0.3%（1264px 机器约 4px），而且是整页在弹 ——
  * 元素级那条「高频入口不用回弹」的规矩（见 `ui-design.md` §3）没有被推翻，它管的是列表项 / chip
  * 那种反复出现的小元素。**参数只许在 [CoverMotion] 里调，不要在调用点各写一套。**
  *
@@ -204,6 +205,9 @@ interface PageLevel {
     /**
      * 这一页的**首帧重不重**：重页不给方向位移，只做短淡化（见 [transitionKindFor]）。
      *
+     * **进、出都算**：`transitionKindFor` 同时看两边，所以「离开重页」也不会突然变回整页弹簧 ——
+     * 否则同一条往返（设置 ⇄ 个人页）会拿到两种形态（2026-11-30 用户反馈「进出很割裂」）。
+     *
      * 为什么标在路由上、而不是集中一张「重型页清单」：三个路由（`MainRoute` / `RepoRoute` /
      * `ProfileRoute`）都是各自文件里的 `private sealed interface`，集中清单既拿不到类型、
      * 又会随重构悄悄失效；标在路由上则**改路由的人一定会看到它**。
@@ -286,13 +290,26 @@ fun <S : PageLevel> PageSwitcher(
         targetState = state,
         modifier = modifier,
         transitionSpec = {
-            // 方向只由层级差决定；**同级不是「推进」**（例如仓库页里切 Tab），
-            // 同级还做水平滑动会让人误以为进了下一页。
-            // 重页优先降级为淡化（[PageLevel.heavyFirstFrame]）—— 这条判定要先于方向。
-            when (transitionKindFor(targetState.heavyFirstFrame, initialState.depth, targetState.depth)) {
-                TransitionKind.Forward -> coverForward()
-                TransitionKind.Back -> coverBack()
-                TransitionKind.Light -> lightTransform()
+            if (!MotionRuntime.animates) {
+                // 动效关闭（设置里关 / 系统移除动画 / accessible 包）：两页都不播，当帧换内容
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                // 方向只由层级差决定；**同级不是「推进」**（例如仓库页里切 Tab），
+                // 同级还做水平滑动会让人误以为进了下一页。
+                // 重页优先降级为淡化（[PageLevel.heavyFirstFrame]）——这条判定要先于方向，
+                // 而且**两边都看**（进重页与离开重页同一档，见 [transitionKindFor]）。
+                when (
+                    transitionKindFor(
+                        initialState.heavyFirstFrame,
+                        targetState.heavyFirstFrame,
+                        initialState.depth,
+                        targetState.depth,
+                    )
+                ) {
+                    TransitionKind.Forward -> coverForward()
+                    TransitionKind.Back -> coverBack()
+                    TransitionKind.Light -> lightTransform()
+                }
             }
         },
         contentKey = contentKey,
@@ -308,7 +325,12 @@ fun <S : PageLevel> PageSwitcher(
                 .zIndex(
                     coverLayerZ(
                         isCurrent = active,
-                        kindFromLayer = transitionKindFor(state.heavyFirstFrame, target.depth, state.depth),
+                        kindFromLayer = transitionKindFor(
+                            heavyFrom = state.heavyFirstFrame,
+                            heavyTo = target.heavyFirstFrame,
+                            initialDepth = target.depth,
+                            targetDepth = state.depth,
+                        ),
                     ),
                 ),
         ) {
@@ -422,12 +444,26 @@ internal enum class TransitionKind { Forward, Back, Light }
  * 顺序不能反。反了的话，重页（[PageLevel.heavyFirstFrame]）在「推进」时照样会拿到位移动画 ——
  * 而那正是要避免的组合：位移每帧重新 place + 重叠期多画一页，压在最重的那一帧上。
  *
+ * ## 为什么 `heavy` 是**两边**（2026-11-30 用户反馈）
+ *
+ * 旧签名只看 `targetState.heavyFirstFrame`，于是同一个往返拿到两种形态：
+ * 进设置（目标 = 重页）走 fade-through、**从设置退回个人页**（目标 = 个人页，轻）突然变回整页弹簧；
+ * 从设置进二级页同理。用户的原话是「设置返回去，它得抖一下」「来回切非常割裂」。
+ * 现在 `heavyFrom || heavyTo` 都降级：**与重页相关的每一跳都同一档**，
+ * 重页只负责「出现」，不再因为「离开」换一次风格。代价是离开重页那一跳也没有方向位移 ——
+ * 那正是想要的：重页只在「进出它」时淡化，别处不受影响。
+ *
  * 抽成纯函数而不是写在 `transitionSpec` 里：`transitionSpec` 是 `@Composable` 作用域内的 lambda，
  * 没法直接单测；而「重页必须降级」这条一旦失守，观感上只会表现为「那几个页面还是卡」，
  * 很难反查到是这里。
  */
-internal fun transitionKindFor(heavy: Boolean, initialDepth: Int, targetDepth: Int): TransitionKind =
-    if (heavy) {
+internal fun transitionKindFor(
+    heavyFrom: Boolean,
+    heavyTo: Boolean,
+    initialDepth: Int,
+    targetDepth: Int,
+): TransitionKind =
+    if (heavyFrom || heavyTo) {
         TransitionKind.Light
     } else {
         when (pageDirection(initialDepth, targetDepth)) {
@@ -695,14 +731,16 @@ private const val ALPHA_EPSILON = 0.004f
  * 上浮那 2% 每帧要重新 place 整页，而它想表达的语义（「内容被换掉了」）现在由时序表达。
  */
 private fun lightTransform(): ContentTransform {
+    // 时长走 `MotionRuntime.duration`：减弱档按系统缩放缩短，关闭档 0ms（整段不掉帧地换掉）。
+    val out = MotionRuntime.duration(PageMotion.FADE_OUT_MS)
     val enter = fadeIn(
         tween(
-            PageMotion.FADE_IN_MS,
-            delayMillis = PageMotion.FADE_OUT_MS,
+            MotionRuntime.duration(PageMotion.FADE_IN_MS),
+            delayMillis = out,
             easing = PageMotion.EnterEasing,
         ),
     )
-    val exit = fadeOut(tween(PageMotion.FADE_OUT_MS, easing = PageMotion.ExitEasing))
+    val exit = fadeOut(tween(out, easing = PageMotion.ExitEasing))
     return enter togetherWith exit
 }
 
@@ -712,7 +750,7 @@ private fun lightTransform(): ContentTransform {
  * ## 为什么旧页用「延迟 1ms 的淡化」而不是 `ExitTransition.None`
  *
  * `None` 会**当帧**把旧页移出组合树 —— 新页还没盖满，左边那条缝就露出底色。
- * 这里让旧页保持不透明 [CoverMotion.HOLD_MS]（≈ 弹簧落定）之后才消失：那一下没有像素变化
+ * 这里让旧页保持不透明 [CoverMotion.holdMs]（= 当前档位弹簧的**解析落定时间**，标准档约 320ms）之后才消失：那一下没有像素变化
  * （新页已经完全挡住它），代价是这段时间多画一页 —— 覆盖本来就要求两层在同一帧里都在。
  *
  * ## 为什么不需要「起播门控」（[PageMotion.ENTER_DELAY_MS]）

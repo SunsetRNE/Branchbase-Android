@@ -125,8 +125,8 @@ class SpringCoverTest {
         val text = code(coverPath)
         assertTrue(
             "覆盖进度必须是 `remember(state) { Animatable(...) }`：跟着目的地重建，" +
-                "初始值取 `if (firstRun) 1f else 0f`（冷启动不播进场）",
-            text.contains("remember(state) { Animatable(if (firstRun) 1f else 0f) }"),
+                "初始值在「冷启动」与「打断」两种情况下取 1f（不播进场 / 不播位移）",
+            text.contains("Animatable(if (firstRun || interruptedHere) 1f else 0f)"),
         )
         assertTrue(
             "冷启动例外（firstRun）不能丢：否则冷启动的第一帧会从侧边滑进来",
@@ -140,7 +140,10 @@ class SpringCoverTest {
         // 第三枚也会被画出来，而且层次由 `visited` 顺序决定 —— 表现为「切到动态时底下闪了一下仓库」。
         // `running`（effect 维护，覆盖全程）+ `switchFrom`（`previous != state`，换页那一帧）缺一不可。
         val text = code(coverPath)
-        assertTrue("被盖住的那一页 = running ?: switchFrom", text.contains("val underlay: S? = running ?: switchFrom"))
+        assertTrue(
+            "被盖住的那一页 = running ?: switchFrom；打断时恒 null（新页当帧已落定，旧页一帧都不画）",
+            text.contains("val underlay: S? = if (interruptedHere) null else running ?: switchFrom"),
+        )
         assertTrue("层次/可见性要下发到那一层", text.contains("visible = underlay == target"))
         assertTrue(
             "绘制门控必须是 `active || visible`（提前停画会让新页左侧那条缝露出底色）",
@@ -149,6 +152,26 @@ class SpringCoverTest {
         assertTrue(
             "一轮内切回原页（A→B→A）必须把进度直接归位，否则当前页停在屏幕外 → 整屏空白",
             text.contains("enter.snapTo(1f)"),
+        )
+    }
+
+    @Test
+    fun `连点打断必须当帧落定_不许重播覆盖`() {
+        // 2026-11-30 用户反馈：「底下导航栏点几下就一直抖、收不住」。
+        // 旧实现被取消时 `running` 停在上一轮的值，新页又从侧边滑一遍，被放弃的那页还当帧
+        // 「归位到 0」——三个动作叠在一起就是来回抖。现在的规则：打断 = 直接落定。
+        val text = code(coverPath)
+        assertTrue(
+            "打断的判据必须按 `state` 记住（换页那一帧取一次）：现读 running 会在动画第一帧就判成打断",
+            text.contains("val interruptedHere = remember(state) { running != null }"),
+        )
+        assertTrue(
+            "effect 里必须识别打断并直接返回（不 delay、不 animateTo）",
+            Regex("if \\(interruptedHere\\) \\{\\s*running = null\\s*return@LaunchedEffect").containsMatchIn(text),
+        )
+        assertTrue(
+            "打断时旧页必须一帧都不画（否则先闪一下错的页）",
+            text.contains("val underlay: S? = if (interruptedHere) null else running ?: switchFrom"),
         )
     }
 

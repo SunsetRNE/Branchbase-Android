@@ -28,6 +28,8 @@ import com.branchbase.R
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.profile.ModeOptionRow
 import com.branchbase.ui.profile.SubPageHeader
+import com.branchbase.ui.theme.MotionLevel
+import com.branchbase.ui.theme.MotionRuntime
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.ThemeMode
 import com.branchbase.ui.theme.ThemeRuntime
@@ -65,6 +67,8 @@ fun ThemeScreen(onBack: () -> Unit) {
     val systemDark = isSystemInDarkTheme()
     // 底栏形态是外观的一种，跟主题同页；同样只在进入时读一次盘
     var glassNavigation by remember { mutableStateOf(glassNavigationEnabled(context)) }
+    // 动效档位走运行时状态（它不是一个纯 UI 开关：页面切换 / 底栏 / 面板都读它）
+    val motion by MotionRuntime.level.collectAsState()
 
     Column(
         modifier = Modifier
@@ -96,6 +100,29 @@ fun ThemeScreen(onBack: () -> Unit) {
                         // 分隔线画在**行的顶部**：首行不画（那是卡片上沿），其余行各画一条在自己头顶
                         divider = index != 0,
                         onClick = { ThemeRuntime.set(context, entry) },
+                    )
+                }
+            }
+
+            // 动效：三档互斥（理由见 `MotionLevel` 文件头）。
+            // 说明行只给**增量**：减弱档说它去掉了什么；关闭档只在系统已经关掉动画时
+            // 补一句「实际不播放」——否则用户会以为这一行没生效（规范 §6.2）。
+            SettingsSection(stringResource(R.string.label_motion_group)) {
+                MotionLevel.entries.forEachIndexed { index, entry ->
+                    ModeOptionRow(
+                        label = stringResource(entry.labelRes),
+                        desc = when {
+                            entry == MotionLevel.REDUCED ->
+                                stringResource(R.string.motion_level_reduced_desc)
+
+                            entry == MotionLevel.OFF && MotionRuntime.systemRemovedAnimations ->
+                                stringResource(R.string.note_motion_system_off)
+
+                            else -> null
+                        },
+                        selected = motion == entry,
+                        divider = index != 0,
+                        onClick = { MotionRuntime.set(context, entry) },
                     )
                 }
             }
