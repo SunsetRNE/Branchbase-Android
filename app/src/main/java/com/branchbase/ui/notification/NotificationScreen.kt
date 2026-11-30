@@ -1844,6 +1844,20 @@ internal fun groupSelectedState(ids: List<String>, selected: Set<String>): Group
 internal enum class GroupSelectState { NONE, ALL, MIXED }
 
 /**
+ * 行几何：**行外留白与卡面圆角只此一份**。
+ *
+ * 为什么必须是常量，而不是「卡面一处、滑动底色一处」各写一遍数字：
+ * [SwipeToReadRow] 的提示底色画在内容**之下**，它必须和卡面是同一副脚印 ——
+ * 左右 12dp、上下 3dp 的留白只让卡面让开、底色不让开，静止时就会从卡片四周
+ * 透出一圈 12% 的色（真机反馈的「红 / 蓝底色没有收束到卡片底」）。
+ * 各写一份数字，改卡距 / 圆角时必然漂一次 —— 1.4.99 把留白挪进滑动盒、
+ * 圆角 8dp 改 12dp 时就是这么漏的。
+ */
+private val NotifRowPadH = 12.dp
+private val NotifRowPadV = 3.dp
+private val NotifRowShape = RoundedCornerShape(12.dp)
+
+/**
  * 单条消息行。
  *
  * 形态是**行 + 分隔线**，不是卡片盒：浅色主题下卡片底与页面底都是纯白（`canvas = canvasSubtle`），
@@ -1911,8 +1925,6 @@ private fun NotificationRow(
     // 按下反馈：缩放值在 graphicsLayer 里读，只在绘制阶段消费（不触发每帧重组）。
     // ⚠️ graphicsLayer 必须排在 clip/background **之前** —— 否则只缩内容不缩底。
     val press = rememberPressFeedback(pressedScale = 0.985f)
-    // 卡面圆角 12dp（= `CardShape`）：与首页仓库卡、搜索结果的列表卡同一档
-    val rowShape = RoundedCornerShape(12.dp)
     // 左滑 = 丢弃（带 5 秒撤销），**所有分类都可用**；右滑 = 标记已读（只有未读行才接）。
     //
     // 为什么不再只限「已完成」：卡片化之后，用户在任何一个分类里都期望「滑一下就清掉这张卡」，
@@ -1926,7 +1938,9 @@ private fun NotificationRow(
                 .fillMaxWidth()
                 // 卡距 3dp（相邻两行共 6dp 空白，与首页 / 搜索结果的列表卡同一个数）。
                 // 内边距放在最外层：卡面（阴影 + 圆角 + 底）只包住内容，不包住留白。
-                .padding(horizontal = 12.dp, vertical = 3.dp)
+                // ⚠️ 但滑动盒（`SwipeToReadRow`）**确实**包住了这块留白，所以那边的
+                // 提示底色必须戴上同一份留白 + 同一个圆角，见 [NotifRowPadH] / [NotifRowShape]。
+                .padding(horizontal = NotifRowPadH, vertical = NotifRowPadV)
                 .graphicsLayer {
                     scaleX = press.scale.value
                     scaleY = press.scale.value
@@ -1936,7 +1950,7 @@ private fun NotificationRow(
                 // 「不透明底」是硬要求，不是装饰：`SwipeToReadRow` 的滑动提示（「✓ 已读」）
                 // 画在内容**之下**，内容背景一透明它就常驻透出来 —— 看着就像「已读」两个字
                 // 和标题叠在一起。`cardSurface` 的底是不透明的 `canvasSubtle`，正好挡住。
-                .cardSurface(shape = rowShape)
+                .cardSurface(shape = NotifRowShape)
                 // 未读**不铺底**（真机复看后的修正）：一屏里未读常常是多数，
                 // 每行都带底色会让「高亮」失去对比对象。未读只靠左侧竖条 + 粗标题 + 尾部圆点。
                 // 这里只叠选中色。
@@ -1945,7 +1959,7 @@ private fun NotificationRow(
                 // 在浅色屏 / 强光下几乎看不出哪几行被选中了
                 .then(
                     if (selected) {
-                        Modifier.border(1.5.dp, Primer.BorderControl, rowShape)
+                        Modifier.border(1.5.dp, Primer.BorderControl, NotifRowShape)
                     } else {
                         Modifier
                     },
@@ -2342,17 +2356,28 @@ private fun SwipeToReadRow(
         enableDismissFromStartToEnd = enabled,
         enableDismissFromEndToStart = enabled || discard != null,
         backgroundContent = {
-            // 只有「还在手上 / 正在回弹」时才画背景。已经停在 `EndToStart` 的那一帧不画 ——
-            // 内容此时已经被移出屏幕，再画背景就是一块无内容的色块（上面那条 bug 的兜底）。
-            val fromStart = dismissState.dismissDirection != SwipeToDismissBoxValue.EndToStart
+            // 只有「还在手上 / 正在回弹」时才画背景：判据是**内容是否真的被移动**，
+            // 即 `dismissDirection` 不再是 `Settled`（它由 offset 的符号直接算出，offset == 0 ⇔ Settled）。
+            //
+            // ⚠️ 别拿 `currentValue == Settled` 当这个条件：那只表示「没有停在已滑出的锚点上」，
+            // **静止时它同样是 `Settled`** —— 于是这段底色每时每刻都在画。以前内容正好铺满
+            // 整个滑动盒，不透明的卡面把它全挡住，写错了也看不出来；1.4.99 把卡距 / 左右留白
+            // 挪进滑动盒之后，它就常驻从卡片四周（左右 12dp、上下 3dp）透出来，
+            // 真机反馈的「红 / 蓝底色没有收束到卡片底」就是这么来的。
+            val direction = dismissState.dismissDirection
+            val fromStart = direction != SwipeToDismissBoxValue.EndToStart
             // 左滑且这个分类是「丢弃」语义 → 背景提示也换成丢弃（红色 + 垃圾桶）
             val discarding = !fromStart && currentOnDiscard != null
             val tint = if (discarding) Primer.DangerText else Primer.Blue500
-            if (dismissState.currentValue == SwipeToDismissBoxValue.Settled) {
+            if (direction != SwipeToDismissBoxValue.Settled) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(8.dp))
+                        // 与卡面同一副脚印：留白同样让开，否则色块左右各宽 12dp、上下各高 3dp，
+                        // 卡片底部会漏出半条底色（见 [NotifRowPadH]）
+                        .padding(horizontal = NotifRowPadH, vertical = NotifRowPadV)
+                        // 圆角也必须是卡面那一档，否则卡片四角露出「方一点的角」
+                        .clip(NotifRowShape)
                         .background(tint.copy(alpha = 0.12f))
                         .padding(horizontal = 16.dp),
                     horizontalArrangement = if (fromStart) Arrangement.Start else Arrangement.End,
