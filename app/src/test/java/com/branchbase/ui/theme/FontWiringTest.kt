@@ -39,10 +39,13 @@ class FontWiringTest {
         assertTrue(web.contains("wenkaiFontCss()"))
         assertTrue(web.contains("WENKAI_WEB_PATH"))
         assertTrue(web.contains("Access-Control-Allow-Origin"))
-        // 拦截必须早于 token 判空：未登录的正文页也要能拿到字体
+        // 字体拦截必须早于「图片 / 其它子资源」分支：未登录的正文页也要能拿到字体。
+        // 400 起不再有「token 为空就把请求交回 WebView」的早退 —— 那会让 WebView
+        // 自己带 Cookie 去取外链；现在所有子资源都由拦截器代取。
         val intercept = web.indexOf("if (path == WENKAI_WEB_PATH)")
-        val tokenCheck = web.indexOf("if (token.isEmpty()) return null // 未登录")
-        assertTrue("字体拦截必须在 token 判断之前", intercept in 0 until tokenCheck)
+        val firstBlock = web.indexOf("blockedResponse(204)")
+        assertFalse("token 为空早退会让 WebView 带 Cookie 自己发请求", web.contains("if (token.isEmpty()) return null"))
+        assertTrue("字体拦截必须在图片 / 其它子资源拦截之前", intercept in 0 until firstBlock)
     }
 
     @Test

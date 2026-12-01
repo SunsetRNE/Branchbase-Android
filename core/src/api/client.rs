@@ -21,6 +21,15 @@ fn upload_http() -> reqwest::Client {
         reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(20))
             .tcp_nodelay(true)
+            // 只跟 https；重定向到非同源时 reqwest 会移除 Authorization/Cookie（见 redirect.rs），
+            // 这里再挡住明文降级。上限 5 跳，避免环。
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.url().scheme() != "https" || attempt.previous().len() >= 5 {
+                    attempt.stop()
+                } else {
+                    attempt.follow()
+                }
+            }))
             .build()
             .expect("构建上传客户端失败")
     })
@@ -71,6 +80,15 @@ fn build_shared_http() -> reqwest::Client {
         .pool_idle_timeout(Duration::from_secs(90))
         .tcp_nodelay(true)
         .tcp_keepalive(Duration::from_secs(60))
+        // 鉴权头只在受控 host 上发；跨域 302（GitHub 附件 → 对象存储）由 reqwest 自动剥掉
+        // Authorization/Cookie，这里额外禁掉明文降级与过长跳转链。
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.url().scheme() != "https" || attempt.previous().len() >= 5 {
+                attempt.stop()
+            } else {
+                attempt.follow()
+            }
+        }))
         .build()
         .expect("构建 reqwest 客户端失败")
 }

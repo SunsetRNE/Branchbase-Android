@@ -160,6 +160,12 @@
   设备上 grep 这一条就能验收）。
 - **README 渲染**：WebView 高度 = 整篇内容高度，滚动交给外层原生列表；
   页面级持有者让 WebView 活过 LazyColumn 的回收（`ui/repository/ReadmeWebView.kt`）。
+- **正文页隔离**（2.0.0 / 400）：文档挂虚拟源 `https://readme.branchbase.local/`（不可路由），
+  相对 `src`/`href`/`srcset` 先按 README 的 raw 目录绝对化；CSP 只允许本次加载的 script nonce
+  与 https 图片 / 字体（`connect-src`/`object-src`/`frame-src`/`base-uri` 全关）。所有子资源由
+  `shouldInterceptRequest` 代取：字体走虚拟 host，图片自己拉（GitHub 按每一跳判鉴权、外部图片
+  不带凭据），其它子资源返回空响应；WebView 本身不发子资源请求、不收第三方 Cookie、禁混合内容。
+  外跳只放行 `http(s)`（`intent:`/`javascript:`/`file:`/`content:`/`branchbase:`/`mailto:` 拦截）。
 - **WebView 复用有身份**：`readmeDocKey(html, host, owner, repo, …)`（`ReadmeWebView.kt:410`）——
   换分支/换仓库就是另一篇，**不许复用**（钉子 `ReadmeDocKeyTest`）。
 - 正文链接的归一化与跳转规则见 [`html-parser-design.md`](html-parser-design.md)。

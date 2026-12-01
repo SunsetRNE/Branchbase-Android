@@ -503,6 +503,29 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
+> ㊵ **WebView 隔离 + 鉴权头 HTTPS/跨域守卫**（2026-12-01，versionCode 400，M0 安全单收口）：
+>   ① README 文档挂**虚拟源** `https://readme.branchbase.local/`（不可路由）。正文里的相对
+>   `src`/`href`/`srcset` 先按 README 所在目录的 raw 形态绝对化（`absolutizeHtmlUrls`），
+>   再加载；CSP：`default-src 'none'`、`script-src 'nonce-…'`（每次加载换 nonce，只有拼进去的
+>   四段脚本能执行）、`img-src https: data:`、`font-src https: data:`、`style-src 'unsafe-inline'`，
+>   `connect-src`/`object-src`/`frame-src`/`base-uri`/`form-action` 全关。
+>   ② 子资源全部由 `shouldInterceptRequest` 代取：字体走虚拟 host；图片自己拉（GitHub 逐跳判
+>   鉴权、外部图片不带凭据），其余（外部脚本 / CSS / iframe / XHR）一律空响应 —— WebView 自己
+>   不发子资源请求，因此不会把 GitHub Cookie 带给站外；同时关第三方 Cookie、禁混合内容与弹窗。
+>   ③ 外跳守卫 `isSafeExternalUrl` **只放行 http(s)**：`intent:`（可拉起任意 Activity）、
+>   `javascript:`（在正文 WebView 执行）、`file:`/`content:`（读本机文件）、`branchbase:`（自己的
+>   深链）、`mailto:` 一律拦下。
+>   ④ 鉴权头统一到 `core/AuthHeaders.kt` 的 `authorizationFor`：**强制 https + 受控域名**
+>   （github.com 及其子域、raw.githubusercontent.com、当前账号 host 及其子域；camo 是签名地址，
+>   不带凭据）。下载引擎（每跳重新问）、README 图片缓存（手动逐跳跟 302）、查看器、账号探针
+>   全部走它；Rust `reqwest` 增加 HTTPS-only / 最多 5 跳的 redirect policy（跨域由 reqwest 剥
+>   `Authorization`/`Cookie`，见其 `redirect.rs`）。
+>   ⑤ `GithubWebSession.clear()` 保持为 401 切号的公开入口。
+>   钉子：`UriSchemeGuardTest` 6 例、`AuthHeaderRedirectTest` 9 例；`:app:testDebugUnitTest`
+>   **1461 通过 / 0 失败**；`cargo test` **168 通过**；`assembleDebug` 成功。
+>   注：M0 的 **396–400** 到此收口，按 D2 一次性推送；`395-余`（JNI `catch_unwind` / JSON
+>   `"null"`）仍是独立一单，不在这批里。
+
 > ㊴ **日志落内部 + 全链路脱敏 + 导出只进应用缓存**（2026-12-01，versionCode 399，安全加固）：
 >   ① 日志根从 `getExternalFilesDir()/logs` 迁到 `filesDir/logs`。升级后首次启动会清掉
 >   旧外部目录与根下的 `branchbase.log`（旧日志可能含 token / 私有路径，不能留在外部）。
@@ -7021,6 +7044,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 ---
 
 ## 三、`versionCode` 流水（396 → 129）
+
+- **400**：WebView 虚拟源 + CSP + 子资源代取；外跳只放行 http(s)；鉴权头强制 HTTPS/受控域名与跨域剥离（2.0.0）
+  —— 上面 ㊵（M0 安全单收口，内部一次提交，故 +1）。
+
 
 - **399**：日志落内部 + 全链路脱敏 + 导出只进应用缓存（2.0.0）
   —— 上面 ㊴（安全加固，内部一次提交，故 +1）。

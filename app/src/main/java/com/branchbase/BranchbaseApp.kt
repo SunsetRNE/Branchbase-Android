@@ -7,6 +7,7 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.branchbase.core.AccountStore
 import com.branchbase.core.CredentialVault
+import com.branchbase.core.authorizationFor
 import com.branchbase.core.NetworkWatch
 import com.branchbase.core.RustTranslateEngine
 import com.branchbase.downloader.AuthProvider
@@ -124,15 +125,10 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
      * token 不会跟着过去 —— 这正是把策略放在 provider 而不是引擎里的原因。
      */
     private fun authorizationForHost(url: String): String? {
-        val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase() ?: return null
         val account = AccountStore.current(this) ?: return null
-        val clientHost = account.host.lowercase()
-        val allowed = host == clientHost ||
-            host == "github.com" ||
-            host.endsWith(".github.com") ||
-            host == "api.github.com" ||
-            host == "raw.githubusercontent.com"
-        return if (allowed && account.token.isNotBlank()) "token ${account.token}" else null
+        // 纯函数：强制 https + 受控域名；下载引擎在**每一跳重定向**都会回调这里，
+        // 所以 GitHub 附件 302 到对象存储时 token 不会跟过去。
+        return authorizationFor(url, account.host, account.token)
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)

@@ -193,9 +193,11 @@ object AccountChecks {
     private fun probe(host: String, token: String): ExpiryHeader? {
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL("https://$host/") as HttpURLConnection).apply {
+            val url = "https://$host/"
+            conn = (URL(url) as HttpURLConnection).apply {
                 requestMethod = "HEAD"
-                setRequestProperty("Authorization", "token $token")
+                // 统一策略：https + 受控 host 才发 token（这里是账号自己的 host）
+                authorizationFor(url, host, token)?.let { setRequestProperty("Authorization", it) }
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "Branchbase/0.1")
                 connectTimeout = PROBE_TIMEOUT_MS

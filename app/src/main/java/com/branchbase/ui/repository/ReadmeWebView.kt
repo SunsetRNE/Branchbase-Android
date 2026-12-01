@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.res.AssetManager
 import android.net.Uri
 import android.view.View
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -94,6 +95,9 @@ import java.util.UUID
  * - 不给持有者（`holder = null`）时 [ReadmeWebView] 保持原行为：随 item 生灭。
  *   发布说明这类短正文页不需要它。
  */
+/** 正文的虚拟 origin：不可路由，只作为 WebView 的文档源。 */
+internal const val README_ORIGIN = "https://readme.branchbase.local/"
+
 @androidx.compose.runtime.Stable
 class ReadmeViewHolder(
     /**
@@ -198,10 +202,15 @@ fun ReadmeWebView(
     // README 真实路径（GitHub 在 HTML 外层给出 data-path）→ 相对路径的基准目录
     val readmePath = remember(html) { readmePathOf(html) }
     val baseDir = remember(readmePath) { baseDirOf(readmePath) }
-    // 文档基准 = README 所在目录的 raw 形态（相对图片直接命中 raw 字节）
-    val documentUrl = remember(host, owner, repo, branch, baseDir) {
+    // 相对 URL 的**真实**基准 = README 所在目录的 raw 形态。它只用于把正文里的相对
+    // src/href 一次性改写成绝对地址；WebView 自己的文档 origin 是虚拟源（见下）。
+    val realBaseUrl = remember(host, owner, repo, branch, baseDir) {
         rawBaseUrl(host, owner, repo, branch, baseDir)
     }
+    // 文档 origin：**虚拟源**。GitHub 的 HTML 里即使混进脚本，它的 origin 也只是这个
+    // 不可路由的域名；配合 CSP 与「子资源全部由 shouldInterceptRequest 代取」，
+    // 页面拿不到 GitHub / 第三方 Cookie。
+    val documentUrl = README_ORIGIN
     val imageCache = remember(context) { ReadmeImageCache(context) }
     // 沉浸式翻译设置：**进入页面读一次**。若每次重组都读，html 字符串会随之变化，
     // LaunchedEffect(html, …) 会重启 → 整个 WebView 重新加载，页面被反复刷新。
@@ -232,8 +241,8 @@ fun ReadmeWebView(
     val translateHost = LocalTranslateBubbleHost.current
 
     // 文档指纹：与持有者里记着的那份相同 → 这个 WebView 上已经是这一篇，别再 load 一遍。
-    val docKey = remember(html, host, owner, repo, branch, login, token, documentUrl) {
-        readmeDocKey(html, host, owner, repo, branch, login, token, documentUrl)
+    val docKey = remember(html, host, owner, repo, branch, login, token, realBaseUrl) {
+        readmeDocKey(html, host, owner, repo, branch, login, token, realBaseUrl)
     }
     // 字体档位也算「已加载指纹」的一部分：正文的字体是**注入进 HTML 的 CSS**
     // （`@font-face` + `.markdown-body` 覆盖），换字体不改 `docKey`（正文本身没变），
@@ -257,6 +266,12 @@ fun ReadmeWebView(
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
                 settings.cacheMode = WebSettings.LOAD_DEFAULT
+                // 正文页只渲染 GitHub 已渲染的 HTML：禁止混合内容与弹窗；子资源全部由
+                // shouldInterceptRequest 代取，第三方 Cookie 一律不参与。
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                settings.setJavaScriptCanOpenWindowsAutomatically(false)
+                settings.setSupportMultipleWindows(false)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 addJavascriptInterface(heightBridge, "BBReadme")
                 addJavascriptInterface(imageBridge, "BBImage")
@@ -425,13 +440,14 @@ fun ReadmeWebView(
         // 这一句就是「往下翻到底、再往回翻，自述文件不会重建」的全部实现。
         if (holder != null && holder.loadedKey == loadKey) return@LaunchedEffect
         webView.loadDataWithBaseURL(
-            documentUrl,
+            README_ORIGIN,
             // 组装放到后台线程：读资产（TranslatePage.load 首次调用 + 正文 CSS）与
             // 「正文 + CSS + 31KB JS + 配置脚本」的大字符串拼接都是纯 CPU/IO，
             // 主线程只需要最后这一步 loadDataWithBaseURL。
             withContext(Dispatchers.IO) {
                 wrapHtml(
                     html,
+                    realBaseUrl,
                     context,
                     TranslatePage.load(context, translateConfig, darkTheme),
                     darkTheme,
@@ -504,10 +520,9 @@ internal fun readmeDocKey(
  * 带上只是把凭据多交给一个组件，没有任何收益。
  */
 internal fun imageAuthHeaders(url: String, token: String, host: String): Map<String, String> {
-    if (token.isBlank()) return emptyMap()
-    val urlHost = parseUrl(url)?.host?.lowercase() ?: return emptyMap()
-    val allowed = urlHost in AUTH_HOSTS || urlHost == host.lowercase()
-    return if (allowed) mapOf("Authorization" to "token $token") else emptyMap()
+    // 统一走 core 的发放策略：强制 https + 受控域名（含「跨域重定向后不再带 token」的判据）
+    val header = com.branchbase.core.authorizationFor(url, host, token) ?: return emptyMap()
+    return mapOf("Authorization" to header)
 }
 
 /** 导航目标是否是一张图片（点图 → 查看器，而不是浏览器）。 */
@@ -593,7 +608,11 @@ internal fun rawBaseUrl(host: String, owner: String, repo: String, branch: Strin
 internal fun isSameDocumentAnchor(url: String, documentUrl: String): Boolean {
     val i = url.indexOf('#')
     if (i < 0) return false
-    return url.substring(0, i) == documentUrl.substringBefore('#')
+    val before = url.substring(0, i)
+    if (before == documentUrl.substringBefore('#')) return true
+    // 某些 WebView 版本会把 loadDataWithBaseURL 的 data 文档报成 about:blank / data:…
+    // 只有 fragment 的跳转仍应交给 WebView 自己滚动。
+    return before == "about:blank" || before.startsWith("data:")
 }
 
 /**
@@ -666,6 +685,16 @@ internal fun hasImageExtension(path: String?): Boolean {
 }
 
 /** 是否图片子资源：优先看 `Accept`（camo 等无扩展名地址也能命中），扩展名兜底。 */
+/** 被拦截的子资源：返回空响应，**不**把请求交回 WebView（否则它会带 Cookie 再发一次）。 */
+private fun blockedResponse(status: Int): WebResourceResponse = WebResourceResponse(
+    "text/plain",
+    "utf-8",
+    status,
+    if (status == 404) "Not Found" else "Blocked",
+    mapOf("Cache-Control" to "no-store"),
+    java.io.ByteArrayInputStream(ByteArray(0)),
+)
+
 private fun isImageRequest(url: String, request: WebResourceRequest): Boolean {
     val accept = request.requestHeaders?.entries
         ?.firstOrNull { it.key.equals("Accept", ignoreCase = true) }?.value
@@ -675,9 +704,6 @@ private fun isImageRequest(url: String, request: WebResourceRequest): Boolean {
 private val IMAGE_EXTENSIONS = listOf(
     ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".avif", ".apng",
 )
-
-/** 附带凭据的 host 白名单（其余域名一律不发送 token）。 */
-private val AUTH_HOSTS = setOf("github.com", "raw.githubusercontent.com")
 
 /** 导入字体 id 的形状（与 `UserFonts` 的哈希规则一致）：只认 12 位小写十六进制。 */
 private val USER_FONT_ID = Regex("^[a-f0-9]{12}$")
@@ -807,17 +833,25 @@ code, pre, kbd, samp, tt, .highlight, .highlight pre, .highlight code {
  */
 private fun wrapHtml(
     body: String,
+    documentBase: String,
     context: Context,
     translate: TranslatePage.Assets,
     dark: Boolean,
     fontCss: String,
 ): String {
     val css = markdownCss(context)
+    // 相对 src/href 一次性改写成绝对地址：文档本身挂在虚拟 origin 上，相对路径在
+    // 虚拟 origin 下没有意义；绝对化之后由 shouldInterceptRequest 代取（见那里）。
+    val safeBody = absolutizeHtmlUrls(body, documentBase)
+    // 每次加载随机 nonce：只有我们拼进去的四个脚本能执行，GitHub HTML 里即使混进
+    // <script>/onclick 也会被 CSP 拦掉；javascript: 链接同样被禁。
+    val nonce = java.util.UUID.randomUUID().toString().replace("-", "")
     return """
         <!DOCTYPE html><html><head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="color-scheme" content="${if (dark) "dark" else "light"}">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'nonce-$nonce'; font-src https: data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';">
         <style>
         /* color-scheme 只影响滚动条 / 表单控件的 UA 配色，
            它**不**改变 prefers-color-scheme —— 后者是「系统偏好」，由 uiMode 决定，
@@ -837,12 +871,62 @@ private fun wrapHtml(
         .markdown-heading .anchor { float: left; margin-left: -20px; opacity: 0; }
         .markdown-heading:hover .anchor { opacity: 1; }
         ${translate.css}
-        </style></head><body>$body
-        <script>window.BB_DARK = $dark;</script>
-        <script>$README_ENHANCE_JS</script>
-        <script>${translate.configScript}</script>
-        <script>${translate.js}</script></body></html>
+        </style></head><body>$safeBody
+        <script nonce="$nonce">window.BB_DARK = $dark;</script>
+        <script nonce="$nonce">$README_ENHANCE_JS</script>
+        <script nonce="$nonce">${translate.configScript}</script>
+        <script nonce="$nonce">${translate.js}</script></body></html>
     """.trimIndent()
+}
+
+/**
+ * 把正文 HTML 里的相对 `src` / `href` / `poster` / `srcset` 改写成绝对地址。
+ *
+ * ## 为什么要改写
+ *
+ * WebView 的文档 origin 是虚拟源 `README_ORIGIN`（不可路由）；如果仍让相对路径按文档
+ * 基准解析，它们会变成 `https://readme.branchbase.local/...`，而不是 GitHub 的 raw 地址。
+ * 绝对化之后：
+ * - 图片 → `shouldInterceptRequest` 按 host 决定是否带 token、并落磁盘缓存；
+ * - 链接 → `shouldOverrideUrlLoading` 仍走原来的 `toNavigationUrl` / `resolveLink` 分类。
+ *
+ * 只处理相对地址；`#` 锚点、`data:`、`mailto:`、`tel:`、`javascript:` 与已绝对的 http(s)
+ * 原样保留（后两类由导航守卫统一拦截）。
+ */
+internal fun absolutizeHtmlUrls(html: String, documentBase: String): String {
+    val withAttrs = HTML_URL_ATTR.replace(html) { m ->
+        val resolved = resolveRelativeUrl(documentBase, m.groupValues[3]) ?: return@replace m.value
+        "${m.groupValues[1]}=${m.groupValues[2]}$resolved${m.groupValues[2]}"
+    }
+    return HTML_SRCSET.replace(withAttrs) { m ->
+        val quote = m.groupValues[1]
+        val candidates = m.groupValues[2].split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        if (candidates.isEmpty()) return@replace m.value
+        val rewritten = candidates.joinToString(", ") { candidate ->
+            val url = candidate.substringBefore(' ').trim()
+            val descriptor = candidate.removePrefix(url).trim()
+            val resolved = resolveRelativeUrl(documentBase, url)
+            if (resolved == null) candidate else if (descriptor.isEmpty()) resolved else "$resolved $descriptor"
+        }
+        "srcset=$quote$rewritten$quote"
+    }
+}
+
+private val HTML_URL_ATTR = Regex("""(?i)\b(src|href|poster|action)\s*=\s*(["'])([^"']*)\2""")
+private val HTML_SRCSET = Regex("""(?i)\bsrcset\s*=\s*(["'])([^"']*)\1""")
+
+/** 相对 URL → 绝对；已是绝对 / 非 http(s) 方案 / 纯锚点时返回 null（保持原样）。 */
+internal fun resolveRelativeUrl(documentBase: String, raw: String): String? {
+    val value = raw.trim()
+    if (value.isEmpty() || value.startsWith("#")) return null
+    val lower = value.lowercase()
+    if (lower.startsWith("data:") || lower.startsWith("mailto:") || lower.startsWith("tel:") ||
+        lower.startsWith("javascript:") || lower.startsWith("blob:")
+    ) {
+        return null
+    }
+    if (lower.startsWith("http://") || lower.startsWith("https://")) return null
+    return runCatching { java.net.URI(documentBase).resolve(value).toString() }.getOrNull()
 }
 
 /**
@@ -1045,8 +1129,17 @@ private class ReadmeImageCache(private val context: Context) {
 
     private val dir: File get() = File(context.cacheDir, DIR).apply { mkdirs() }
 
-    /** 命中缓存直接返回；否则带 token 拉取、原子落盘后再返回。失败返回 null 交给 WebView。 */
-    fun load(url: String, token: String, referer: String): WebResourceResponse? {
+    /**
+     * 命中缓存直接返回；否则自己拉取、原子落盘后再返回。
+     *
+     * **鉴权按每一跳重判**（`authorizationFor`）：GitHub 的 raw 地址可能 302 到
+     * objects.githubusercontent.com / S3，那一跳不能再带 token；`HttpURLConnection` 的
+     * `instanceFollowRedirects` 会把请求头带过去，所以这里手动跟随并逐跳调用策略。
+     *
+     * 失败返回 null；调用方会返回一个空的 204/404，**不把请求交回 WebView**（否则 WebView
+     * 会用自己那份 Cookie 再发一次，破坏「正文页不携带 Cookie」的边界）。
+     */
+    fun load(url: String, token: String, accountHost: String, referer: String): WebResourceResponse? {
         val sha = sha1(url)
         // 文件名后缀即 MIME 依据（缓存命中时拿不到响应头，只能靠后缀）
         findCached(sha)?.let { return response(it) }
@@ -1056,26 +1149,43 @@ private class ReadmeImageCache(private val context: Context) {
         //    先改名的那份会把交错内容固化成永久缓存（缓存命中路径只按 URL 直接返回，永不重校验）。
         val tmp = File(dir, "tmp-$sha-${UUID.randomUUID()}")
         return try {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                setRequestProperty("Authorization", "token $token")
-                setRequestProperty("Referer", referer)
-                setRequestProperty("User-Agent", "Branchbase/0.1")
-                instanceFollowRedirects = true
-                connectTimeout = 15_000
-                readTimeout = 15_000
-            }
-            val contentType = try {
-                if (conn.responseCode !in 200..299) return null
-                tmp.outputStream().use { out -> conn.inputStream.use { it.copyTo(out) } }
-                conn.contentType
-            } finally {
-                conn.disconnect()
+            var current = url
+            var redirects = 0
+            var contentType: String? = null
+            while (true) {
+                val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                    // 手动跟：每一跳重新决定 Authorization，跨域那跳自然不带 token
+                    instanceFollowRedirects = false
+                    setRequestProperty("User-Agent", "Branchbase/0.1")
+                    setRequestProperty("Referer", referer)
+                    com.branchbase.core.authorizationFor(current, accountHost, token)?.let {
+                        setRequestProperty("Authorization", it)
+                    }
+                    connectTimeout = 15_000
+                    readTimeout = 15_000
+                }
+                try {
+                    val code = conn.responseCode
+                    if (code in 300..399) {
+                        val location = conn.getHeaderField("Location")
+                        if (location.isNullOrBlank() || redirects >= 5) return null
+                        redirects++
+                        current = URL(URL(current), location).toString()
+                        continue
+                    }
+                    if (code !in 200..299) return null
+                    tmp.outputStream().use { out -> conn.inputStream.use { it.copyTo(out) } }
+                    contentType = conn.contentType
+                } finally {
+                    conn.disconnect()
+                }
+                break
             }
             if (tmp.length() == 0L) {
                 tmp.delete()
                 return null
             }
-            val ext = extOf(url) ?: extOfMime(contentType) ?: "img"
+            val ext = extOf(current) ?: extOfMime(contentType) ?: "img"
             val target = File(dir, "$sha.$ext")
             if (target.exists()) target.delete()
             if (!tmp.renameTo(target)) {
@@ -1086,7 +1196,7 @@ private class ReadmeImageCache(private val context: Context) {
             response(target)
         } catch (e: Exception) {
             tmp.delete()
-            null // 鉴权/网络失败 → 交给 WebView 默认加载
+            null
         }
     }
 
@@ -1252,8 +1362,10 @@ private class ReadmeWebViewClient(
                 val target = dest.url.takeIf { it.isNotBlank() } ?: url
                 if (isImageNavigation(target)) {
                     onImageClick(viewerUrlFor(target), "")
-                } else {
+                } else if (isSafeExternalUrl(target)) {
                     runCatching { view.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
+                } else {
+                    Logger.local("拦截非 http(s) 外链：${target.take(80)}", "正文")
                 }
                 true
             }
@@ -1265,8 +1377,10 @@ private class ReadmeWebViewClient(
                 val target = dest.url.takeIf { it.isNotBlank() } ?: url
                 if (isImageNavigation(target)) {
                     onImageClick(viewerUrlFor(target), "")
-                } else {
+                } else if (isSafeExternalUrl(target)) {
                     runCatching { view.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
+                } else {
+                    Logger.local("拦截非 http(s) 外链：${target.take(80)}", "正文")
                 }
                 true
             }
@@ -1297,14 +1411,18 @@ private class ReadmeWebViewClient(
                 }
             }
         }
-        if (token.isEmpty()) return null // 未登录：交给 WebView（走其自身 HTTP 缓存）
         val url = request.url.toString()
-        if (!isImageRequest(url, request)) return null
-        val urlHost = request.url.host?.lowercase() ?: return null
-        // 只处理 GitHub 自有域名：站外图片（shields.io / github-readme-stats 等）绝不附带 token
-        if (urlHost !in AUTH_HOSTS && urlHost != host.lowercase()) return null
-        val target = rawImageUrl(url, host, owner, repo, branch) ?: return null
-        return imageCache.load(target, token, "https://$host/")
+        // 图片：自己取（按每一跳决定是否带 token），拿到字节再交给 WebView。
+        // 站外徽章 / 统计卡同样走这里，但 **不带凭据，也不让 WebView 自己发请求** ——
+        // 因此 WebView 那一侧不会把 GitHub Cookie 带给第三方。
+        if (isImageRequest(url, request)) {
+            val target = rawImageUrl(url, host, owner, repo, branch) ?: url
+            return imageCache.load(target, token, host, "https://$host/")
+                ?: blockedResponse(404)
+        }
+        // 其它子资源（外部脚本 / CSS / iframe / XHR）：正文需要的 CSS 与脚本都已内联，
+        // 这里一律不交给 WebView —— 既执行不了外部脚本，也不会携带 Cookie 去请求站外。
+        return blockedResponse(204)
     }
 }
 
