@@ -1,8 +1,11 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- FileProvider 暴露范围：只暴露「应用自己写进公共下载目录的那个子目录」。
-     用途只有一个 —— API ≤ 28 时 `file://` 会抛 FileUriExposedException，
-     分享日志压缩包必须走 content://（API 29+ 用 MediaStore 的 Uri，不需要这里）。
-     范围越小越安全：这里不是整个 Download 目录。 -->
+<?xml version="1.0" encoding="utf-8"?><!--
+  FileProvider 暴露范围：**只暴露应用缓存里的日志导出子目录**。
+
+  日志包不再写公共下载目录（旧实现会写到 Download/Branchbase/）：包内可能有 token / Cookie /
+  私有仓库路径，自动落在公共位置等于对所有有存储权限的应用开放。现在 zip 只写
+  cacheDir/log-export/，由用户通过系统分享窗口决定发给谁；这里也只暴露这一个子目录，
+  不暴露整个缓存或外部存储。
+-->
 <paths>
-    <external-path name="logs" path="Download/Branchbase/" />
+    <cache-path name="log-export" path="log-export/" />
 </paths>

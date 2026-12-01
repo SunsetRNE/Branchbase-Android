@@ -503,6 +503,31 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
+> ㊴ **日志落内部 + 全链路脱敏 + 导出只进应用缓存**（2026-12-01，versionCode 399，安全加固）：
+>   ① 日志根从 `getExternalFilesDir()/logs` 迁到 `filesDir/logs`。升级后首次启动会清掉
+>   旧外部目录与根下的 `branchbase.log`（旧日志可能含 token / 私有路径，不能留在外部）。
+>   路径变更是为了摆脱外部 FUSE 子树（写日志的 open/write/close 在主线程上曾造成切页巨柱），
+>   同时让日志落进「备份严格白名单」覆盖不到的内部目录。
+>   ② 新增 `ui/log/LogRedactor.kt`：`LogManager.log` **入队前**脱敏，内存 / 文件 / 导出 /
+>   剪贴板四个出口天然共用同一份清洗副本。规则按顺序：`/user` 响应体与 OAuth 刷新失败
+>   响应体**整段替换**（保留状态码与错误码）→ GitHub token（`ghp_`/`gho_`/`ghu_`/`ghs_`/
+>   `ghr_`/`github_pat_`）→ `Authorization` / `Bearer` / `token <x>` → JSON 凭据字段
+>   （access_token / refresh_token / client_secret / password / authorization / cookie /
+>   api_key / email）→ query / form 凭据与 `user_session` / `_gh_sess` → `Cookie` 头 →
+>   本机绝对路径（`/data/…`、`/storage/…`）→ 标「私有」行里的 `owner/repo` → 搜索词
+>   （`?q=` / `"query":` / `搜索「…」`）。普通日志（错误码、状态码、页面名、条数、耗时）
+>   一个字不改；有快速判据，普通 UI 日志不付正则成本；重复脱敏幂等。
+>   ③ 修 `LogManager.clear()`：旧实现只清内存，磁盘文件原样留着（清空后导出仍能看到全部）。
+>   现在内存立即清，当天目录后台递归删（与写盘线程并发安全：删后下一条日志重新建目录）。
+>   ④ 导出不再自动写公共 `Download/Branchbase/`（API 29+ MediaStore / ≤28 存储权限）：
+>   改为只写 `cacheDir/log-export/` + `FileProvider`，由系统分享窗口决定发给谁；包内
+>   `branchbase.log` 与 `report.md` 都跑一遍 `LogRedactor`，缓存只留最近两个包。
+>   同时删掉存储权限申请流程与 8 条相关字符串。
+>   钉子：`LogRedactorTest` 10 例（token/Authorization、JSON 字段、query/Cookie、`/user`、
+>   刷新失败体、绝对路径与私有 slug、搜索词、普通日志零改动、重复脱敏幂等、入队即脱敏）；
+>   `:app:testDebugUnitTest` **1446 通过 / 0 失败**；`assembleDebug` 成功。本单未改 Rust。
+>   注：按 M0 纪律本单**暂不单独推送**，与 396–398/400 一起发。
+
 > ㊳ **凭据进 AndroidKeyStore 密文库 + 备份严格白名单**（2026-12-01，versionCode 398，安全加固）：
 >   ① 新增 `core/CredentialVault.kt`：AndroidKeyStore 生成 256-bit AES-GCM 密钥，
 >   密文独立落 `vault_secrets.xml`，格式 `v1:<Base64(12B IV ‖ 密文 ‖ 16B Tag)>`，AAD = 槽位 id
@@ -6996,6 +7021,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 ---
 
 ## 三、`versionCode` 流水（396 → 129）
+
+- **399**：日志落内部 + 全链路脱敏 + 导出只进应用缓存（2.0.0）
+  —— 上面 ㊴（安全加固，内部一次提交，故 +1）。
+
 
 - **398**：凭据进 AndroidKeyStore 密文库 + 备份严格白名单（2.0.0）
   —— 上面 ㊳（安全加固，内部一次提交，故 +1）。

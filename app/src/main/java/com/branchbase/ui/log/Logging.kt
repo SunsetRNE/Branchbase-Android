@@ -62,8 +62,18 @@ object LogManager {
     fun init(context: Context) {
         if (appender == null) synchronized(this) {
             if (appender == null) {
-                val created = FileAppender(context.getExternalFilesDir(null) ?: context.filesDir)
+                // 内部存储：不再用 getExternalFilesDir()（Android 11+ 的 FUSE 子树写日志会拖慢主线程，
+                // 且外部私有目录在部分机型上会随卸载 / 清理被单独处理）。路径：filesDir/logs/<日期>/
+                val created = FileAppender(context.filesDir)
                 appender = created
+                // 旧版本把日志写在外部私有目录（getExternalFilesDir/logs 与根下的 branchbase.log）：
+                // 升级后清掉它们，避免「明明点过清空 / 已经迁到内部」却还能在旧位置读到历史。
+                runCatching {
+                    context.getExternalFilesDir(null)?.let { ext ->
+                        File(ext, LOG_ROOT).deleteRecursively()
+                        File(ext, "branchbase.log").delete()
+                    }
+                }
                 // 落盘边界之前打过的日志补写一遍。
                 //
                 // 起因（2026-09-22 真机日志）：`init` 原本在 `MainActivity.onCreate` 里，而
@@ -83,7 +93,10 @@ object LogManager {
     private val seq = java.util.concurrent.atomic.AtomicLong(0)
 
     fun log(category: LogCategory, level: LogLevel, tag: String, message: String) {
-        val entry = LogEntry(seq.incrementAndGet(), System.currentTimeMillis(), category, level, tag, message)
+        // 入队前脱敏：内存 / 文件 / 导出 / 剪贴板四个出口共用同一份已清洗副本。
+        // 没有可疑词时 redactMessage 原样返回，不给普通 UI 日志付正则成本。
+        val safeMessage = LogRedactor.redactMessage(message)
+        val entry = LogEntry(seq.incrementAndGet(), System.currentTimeMillis(), category, level, tag, safeMessage)
         synchronized(buffer) {
             buffer.addFirst(entry)
             while (buffer.size > MAX) buffer.removeLast()
@@ -132,7 +145,17 @@ object LogManager {
         instrumentTags.add(tag)
     }
 
-    fun clear() = synchronized(buffer) { buffer.clear() }
+    /**
+     * 清空日志。
+     *
+     * 内存立即清（页面下一帧就空）；磁盘在后台删 —— 删除要递归遍历当天目录，
+     * 不能压在主线程上。旧实现只清内存，磁盘文件原样留着，用户「清空」后再导出
+     * 仍然能看到全部历史（这也是本轮要修的 bug）。
+     */
+    fun clear() {
+        synchronized(buffer) { buffer.clear() }
+        appender?.clearAsync()
+    }
 
     /**
      * 读日志文件前调一次：把队列里还没落盘的行刷下去（有界等待，超时即返回）。
@@ -266,7 +289,7 @@ private fun logFileHeader(e: LogEntry): String =
 /** 写盘队列上限：日志**永远不许**阻塞业务线程，满了就丢最旧的。 */
 private const val APPEND_QUEUE_MAX = 512
 
-/** 日志根目录（外部私有目录下）：`logs/<北京时间日期>/branchbase.log`。 */
+/** 日志根目录（内部存储 `filesDir` 下）：`logs/<北京时间日期>/branchbase.log`。 */
 private const val LOG_ROOT = "logs"
 
 /** 日志文件名。**按天换目录、文件名固定** —— 导出与文档里说的仍是 `branchbase.log`。 */
@@ -338,9 +361,10 @@ internal fun openLogFileForAppend(file: File): BufferedWriter =
  * 原实现是 `file.appendText(...)` —— **每条日志一次「打开 + 写 + 关闭」**，而且就在
  * `LogManager.log` 的调用线程上。而 `LogManager.log` 的调用方大量在主线程：
  * 导航回调（`Logger.ui("打开「设置」")`）、`LaunchedEffect`、网络回调……
- * 日志文件又落在 `getExternalFilesDir()`，Android 11+ 对外部存储走 FUSE，
- * 单次 open/write/close 的代价足以吃掉好几帧 —— 表现就是「每次切页面都有一两根巨柱」，
- * 而且**与构建类型无关**（release 包上一样出现）。
+ * 日志文件当时还落在 `getExternalFilesDir()`（外部 FUSE 子树），单次 open/write/close
+ * 的代价足以吃掉好几帧 —— 表现就是「每次切页面都有一两根巨柱」，而且**与构建类型无关**。
+ * 本轮已把路径迁到内部 `filesDir/logs`，但异步写仍然保留：内部存储 IO 也不该压在
+ * 主线程上，多个日志调用点都在导航 / 网络回调里。
  *
  * 现在 `append` 只入队；写盘交给一个后台守护线程，一次 `take` 醒来后把积压整批写掉再关文件：
  * 日志是突发式的，这样既有批量写的效率，也不会长期占着文件句柄。
@@ -367,8 +391,8 @@ private class FileAppender(private val root: File) {
     /** 还在队列里没落盘的条数，供 [flush] 等待。 */
     private val pending = AtomicInteger(0)
 
-    /** [file] 对应的日期戳，判断要不要轮转。只有写盘线程读写。 */
-    private var day: String
+    /** [file] 对应的日期戳，判断要不要轮转。写盘线程与 `clearAsync` 的清盘线程都会写，故 volatile。 */
+    @Volatile private var day: String
 
     init {
         val today = logDayStamp(System.currentTimeMillis())
@@ -402,6 +426,32 @@ private class FileAppender(private val root: File) {
             queue.offer(entry)
         }
         pending.incrementAndGet()
+    }
+
+    /**
+     * 异步清空日志目录（用户点「清空」）。
+     *
+     * 与写盘线程并发也不怕：删目录后下一次 `take` 醒来会重新 `mkdirs` 再打开新文件；
+     * 正在写的那条可能落进已被 unlink 的旧 inode（丢失），这对「清空」是可接受语义。
+     * 内存队列同时清掉，避免清空后又把旧条目写回来。
+     */
+    fun clearAsync() {
+        queue.clear()
+        pending.set(0)
+        Thread(::clearNow, "bb-log-clear").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+            start()
+        }
+    }
+
+    private fun clearNow() {
+        val today = logDayStamp(System.currentTimeMillis())
+        runCatching { File(root, LOG_ROOT).deleteRecursively() }
+        runCatching { cleanupLegacyLogFile(root) }
+        day = today
+        file = logFileFor(root, today)
+        runCatching { file.parentFile?.mkdirs() }
     }
 
     /** 导出 / 读文件前把积压刷下去（有界等待，超时就返回，不拖住调用方）。 */

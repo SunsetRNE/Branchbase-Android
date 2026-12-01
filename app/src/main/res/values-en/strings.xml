@@ -1326,12 +1326,9 @@
     <string name="error_no_share_app">No app available to share (the log bundle was saved to %1$s)</string>
     <string name="label_total">Total</string>
     <string name="state_no_logs">(no logs)</string>
-    <string name="note_allow_storage">Allow storage in System settings → Apps → Branchbase → Permissions, then come back and tap Export again.</string>
-    <string name="error_no_storage_permission">No storage permission, so nothing can be written to Download/%1$s/</string>
     <string name="action_export">Export</string>
     <string name="action_got_it">Got it</string>
     <string name="label_raw_log">Raw log</string>
-    <string name="action_grant_permission">Grant permission</string>
     <string name="error_export_failed">Export failed</string>
     <string name="label_all_tags">All tags</string>
     <string name="action_share_log_bundle">Share the log bundle</string>
@@ -1339,11 +1336,7 @@
          Distinct from the report body: report.md inside the zip **stays Chinese by design**
          (a debugging artifact, i18n spec §7); only these failure reasons follow the UI language. -->
     <string name="log_export_empty">There is no log content to export yet</string>
-    <string name="log_export_denied_uri">The system rejected the write (MediaStore returned no Uri)</string>
-    <string name="log_export_open_stream_failed">Could not open the write stream (MediaStore)</string>
-    <string name="log_export_need_permission">Storage permission is required to write to the Downloads folder</string>
-    <string name="log_export_mkdir_failed">Could not create the folder: %1$s</string>
-    <string name="log_export_security">No storage permission — the system rejected the write.</string>
+    <string name="log_export_cache_location">App cache (for this share only)</string>
     <string name="log_export_io_failed">Write failed: %1$s (disk full or rejected by the system?)</string>
     <string name="log_export_io_unknown">I/O error</string>
     <string name="log_export_failed">Export failed: %1$s</string>

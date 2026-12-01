@@ -223,8 +223,7 @@ class I18nUiTextTest {
             "translate_status_auth_failed", "translate_status_quota_blocked", "translate_status_paused",
             "translate_probe_response", "translate_probe_ok", "translate_model_current",
             // 日志导出失败提示（report.md 正文按约定保持中文，不在此列）
-            "log_export_empty", "log_export_denied_uri", "log_export_open_stream_failed",
-            "log_export_need_permission", "log_export_mkdir_failed", "log_export_security",
+            "log_export_empty", "log_export_cache_location",
             "log_export_io_failed", "log_export_io_unknown", "log_export_failed",
             // 关注设置抽屉 / 复刻对话框（此前写死英文，中文界面下显示英文）
             "watch_sheet_title", "fork_sheet_title", "fork_sheet_owner",

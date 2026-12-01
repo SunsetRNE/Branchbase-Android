@@ -19,6 +19,6 @@ import androidx.core.content.FileProvider
  * - **换一个类名**（本文件）→ 各自独立、互不影响，代价是 5 行空实现。
  *
  * 行为完全继承自 `FileProvider`：路径表仍读 `@xml/log_file_paths`（只暴露
- * `Download/Branchbase/`），`FileProvider.getUriForFile` 只认 authority、不关心具体类。
+ * `cacheDir/log-export/`），`FileProvider.getUriForFile` 只认 authority、不关心具体类。
  */
 class LogFileProvider : FileProvider()

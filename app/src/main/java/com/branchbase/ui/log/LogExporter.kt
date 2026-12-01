@@ -1,15 +1,8 @@
 package com.branchbase.ui.log
 
-import android.Manifest
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.branchbase.BuildConfig
 import com.branchbase.R
@@ -21,30 +14,20 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * 日志导出：把当前日志打成 **zip** 落到公共下载目录 `Download/Branchbase/`，
- * 并给出一个可分享的 `content://` Uri（供系统分享窗口使用）。
+ * 日志导出：把当前日志（**已脱敏**）打成 zip 放到应用缓存，并给出可分享的 `content://` Uri。
  *
- * ## 落盘方式按系统分两条（这不是偷懒，是必需）
+ * ## 为什么不写公共下载目录
  *
- * | 系统 | 方式 | 权限 | 目录被删后 |
- * |---|---|---|---|
- * | API 29+ | `MediaStore.Downloads` + `RELATIVE_PATH=Download/Branchbase` | **不需要** | 下次写入自动重建 |
- * | API ≤ 28 | `Environment.getExternalStoragePublicDirectory(DOWNLOADS)/Branchbase` + `mkdirs()` | 需要 `WRITE_EXTERNAL_STORAGE`（运行时申请） | 下次写入重建（`mkdirs`） |
+ * 旧实现把 zip 自动写进 `Download/Branchbase/`（API 29+ 走 MediaStore，≤28 申请存储权限）。
+ * 日志包里可能含 token / Cookie / 私有仓库路径，而公共目录里**任何有存储权限的应用都能读**；
+ * 更糟的是写盘发生在用户点「导出」之后，用户并没有选择「把它放在公共位置」。
  *
- * 走 MediaStore 还有两个附带好处：写入期间用 `IS_PENDING` 标记，别的应用不会读到半截文件；
- * 拿到的 `content://` Uri 可以直接丢给分享窗口 —— 而 API ≤ 28 的真文件必须过
- * `FileProvider`（`file://` 从 API 24 起抛 `FileUriExposedException`）。
+ * 现在只写 `cacheDir/log-export/`，由系统分享窗口决定发给谁（也可以在图库里选「保存到文件」）。
+ * 不需要任何存储权限，也不会在用户不知情时留下长期副本；缓存目录只保留最近两个包。
  *
- * ## 失败要说清是哪一种失败
- *
- * 调用方拿到的 [Result.Failed] 带 `needsStoragePermission`：权限问题要引导用户去授权
- * （设置页），其它问题（磁盘满、系统拒绝）只该如实说明原因 —— 两者混成一句
- * 「导出失败」会让用户去改一个本来没问题的开关。
+ * `FileProvider`（`LogFileProvider`）只暴露这一个缓存子目录，见 `res/xml/log_file_paths.xml`。
  */
 object LogExporter {
-
-    /** 导出目录名（公共下载目录下）。 */
-    const val DIR_NAME = "Branchbase"
 
     /** 压缩包里日志条目的文件名（与日志文件同名，便于对照）。 */
     const val LOG_ENTRY_NAME = "branchbase.log"
@@ -59,6 +42,9 @@ object LogExporter {
 
     const val MIME_ZIP = "application/zip"
 
+    /** 临时包的缓存目录名（只在 `cacheDir` 下，不写公共下载目录）。 */
+    private const val CACHE_DIR = "log-export"
+
     /** FileProvider authority（与 AndroidManifest 里的 `${applicationId}.logs.files` 一致）。 */
     private fun authority(context: Context) = "${context.packageName}.logs.files"
 
@@ -72,50 +58,47 @@ object LogExporter {
             val bytes: Long,
         ) : Result
 
-        /** @param needsStoragePermission 只有它该引导用户去授权；其它失败只如实说明原因 */
-        data class Failed(
-            val message: String,
-            val needsStoragePermission: Boolean,
-        ) : Result
+        /** 导出失败的原因（不再有「存储权限」分支：包只落应用缓存，不需要任何存储权限）。 */
+        data class Failed(val message: String) : Result
     }
 
     /**
      * 导出（IO 线程由内部切好）。
      *
-     * 调用前不必自己 `LogManager.flush()` —— 这里会先把写盘队列刷下去，
-     * 否则导出的包会少最后几行（写盘是异步的，见 `FileAppender`）。
+     * ## 为什么不再写公共 `Download/Branchbase/`
+     *
+     * 旧实现会把 zip 落到公共下载目录（API 29+ 走 MediaStore，≤28 还要存储权限）——
+     * 日志包里可能含 token / Cookie / 私有仓库路径，**自动写一个所有应用都读得到的位置**
+     * 等于把泄露面从「用户主动分享」扩大到「任何有存储权限的应用」。现在只写应用缓存，
+     * 由用户在分享窗口里**自己选择**发给谁；也可以选择「保存到文件」（系统分享面板里的入口）。
+     *
+     * 内容先经 [LogRedactor] 脱敏（文件在写入时已脱敏，这里再跑一次作为防御性兜底）。
+     * 调用前不必自己 `LogManager.flush()` —— 这里会先把写盘队列刷下去。
      */
     suspend fun export(context: Context): Result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         LogManager.flush()
-        val text = currentLogText()
-        if (text.isBlank()) return@withContext Result.Failed(context.getString(R.string.log_export_empty), false)
+        val raw = currentLogText()
+        if (raw.isBlank()) return@withContext Result.Failed(context.getString(R.string.log_export_empty))
 
+        val text = LogRedactor.redact(raw)
         val fileName = zipFileName(System.currentTimeMillis())
         // 一个包两份文件：索引在前（人先看到），原始日志在后
         val bytes = buildLogArchive(
             linkedMapOf(
-                REPORT_ENTRY_NAME to buildLogReport(
-                    LogManager.all(),
-                    System.currentTimeMillis(),
-                    appInfo(),
-                    // 导出这一刻的显示配置：用户可能在会话中途切过刷新率（见 §5 的说明）
-                    liveDisplayLine(context),
+                REPORT_ENTRY_NAME to LogRedactor.redact(
+                    buildLogReport(
+                        LogManager.all(),
+                        System.currentTimeMillis(),
+                        appInfo(),
+                        // 导出这一刻的显示配置：用户可能在会话中途切过刷新率（见 §5 的说明）
+                        liveDisplayLine(context),
+                    ),
                 ),
                 LOG_ENTRY_NAME to text,
             ),
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            writeViaMediaStore(context, fileName, bytes)
-        } else {
-            writeViaLegacyDir(context, fileName, bytes)
-        }
+        writeToCache(context, fileName, bytes)
     }
-
-    /** API ≤ 28 且未授权时为 true（调用方据此决定是否先申请权限）。 */
-    fun needsStoragePermission(context: Context): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
-            PackageManager.PERMISSION_GRANTED
 
     /** 分享意图（调用方用 `Intent.createChooser` 包一层再 startActivity）。 */
     fun shareIntent(context: Context, ok: Result.Ok): Intent = Intent(Intent.ACTION_SEND).apply {
@@ -148,57 +131,27 @@ object LogExporter {
         return LogManager.all().asReversed().joinToString("\n") { logLine(it) }
     }
 
-    // ── 内部：落盘 ──
+    // ── 内部：落盘（应用缓存 + FileProvider） ──
 
-    private fun writeViaMediaStore(context: Context, fileName: String, bytes: ByteArray): Result =
+    private fun writeToCache(context: Context, fileName: String, bytes: ByteArray): Result =
         runCatching {
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, MIME_ZIP)
-                // 目录不存在时 MediaStore 按这条相对路径创建；用户删掉后再导出也会重建
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$DIR_NAME")
-                // 写完才「发布」：期间别的应用读不到半截 zip
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: return Result.Failed(context.getString(R.string.log_export_denied_uri), false)
-
-            resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                ?: return Result.Failed(context.getString(R.string.log_export_open_stream_failed), false)
-
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
-            Result.Ok(uri, fileName, "Download/$DIR_NAME", bytes.size.toLong())
-        }.getOrElse { failureOf(it, context) }
-
-    private fun writeViaLegacyDir(context: Context, fileName: String, bytes: ByteArray): Result =
-        runCatching {
-            if (needsStoragePermission(context)) {
-                return Result.Failed(context.getString(R.string.log_export_need_permission), true)
-            }
-            val dir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                DIR_NAME,
-            )
-            // 首次导出没有这个文件夹就创建；用户删掉之后再导出也会重建
+            val dir = File(context.cacheDir, CACHE_DIR)
             if (!dir.isDirectory && !dir.mkdirs()) {
-                return Result.Failed(
-                    context.getString(R.string.log_export_mkdir_failed, dir.absolutePath),
-                    true,
-                )
+                return Result.Failed(context.getString(R.string.log_export_failed, dir.absolutePath))
             }
+            // 只留最近两个包：缓存不是归档，旧的让系统回收即可
+            dir.listFiles()?.sortedBy { it.lastModified() }?.dropLast(2)?.forEach { it.delete() }
+
             val file = File(dir, fileName)
             file.writeBytes(bytes)
             val uri = FileProvider.getUriForFile(context, authority(context), file)
-            Result.Ok(uri, fileName, dir.absolutePath, bytes.size.toLong())
+            Result.Ok(uri, fileName, context.getString(R.string.log_export_cache_location), bytes.size.toLong())
         }.getOrElse { failureOf(it, context) }
 
-    /** 把异常翻译成「用户能看懂 + 调用方能分派」的失败。 */
+    /** 把异常翻译成「用户能看懂」的失败。 */
     private fun failureOf(t: Throwable, context: Context): Result.Failed {
-        val needsPerm = needsStoragePermission(context) || t is SecurityException
-        val message = when {
-            t is SecurityException -> context.getString(R.string.log_export_security)
-            t is java.io.IOException -> context.getString(
+        val message = when (t) {
+            is java.io.IOException -> context.getString(
                 R.string.log_export_io_failed,
                 t.message ?: context.getString(R.string.log_export_io_unknown),
             )
@@ -207,7 +160,7 @@ object LogExporter {
                 t.message ?: t::class.java.simpleName,
             )
         }
-        return Result.Failed(message, needsPerm)
+        return Result.Failed(message)
     }
 }
 

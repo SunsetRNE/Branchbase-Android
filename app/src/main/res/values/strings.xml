@@ -1343,12 +1343,9 @@
     <string name="error_no_share_app">没有可用的分享应用（日志包已保存到 %1$s）</string>
     <string name="label_total">共</string>
     <string name="state_no_logs">（无日志）</string>
-    <string name="note_allow_storage">到「系统设置 → 应用 → Branchbase → 权限」里允许存储，再回来点一次导出。</string>
-    <string name="error_no_storage_permission">没有存储权限，无法写入 Download/%1$s/</string>
     <string name="action_export">导出</string>
     <string name="action_got_it">知道了</string>
     <string name="label_raw_log">原始日志</string>
-    <string name="action_grant_permission">去授权</string>
     <string name="error_export_failed">导出失败</string>
     <string name="label_all_tags">全部 tag</string>
     <string name="action_share_log_bundle">分享日志包</string>
@@ -1356,11 +1353,7 @@
          注意与报告正文区分：压缩包里的 report.md **按约定保持中文**（排障产物，见 i18n 规范 §7），
          只有这里的「导出失败原因」跟界面语言走。 -->
     <string name="log_export_empty">还没有日志内容可导出</string>
-    <string name="log_export_denied_uri">系统拒绝了写入（MediaStore 未返回 Uri）</string>
-    <string name="log_export_open_stream_failed">打不开写入流（MediaStore）</string>
-    <string name="log_export_need_permission">需要存储权限才能写入下载目录</string>
-    <string name="log_export_mkdir_failed">创建目录失败：%1$s</string>
-    <string name="log_export_security">没有存储权限，系统拒绝了写入。</string>
+    <string name="log_export_cache_location">应用缓存（仅本次分享）</string>
     <string name="log_export_io_failed">写入失败：%1$s（磁盘满或系统拒绝？）</string>
     <string name="log_export_io_unknown">IO 错误</string>
     <string name="log_export_failed">导出失败：%1$s</string>

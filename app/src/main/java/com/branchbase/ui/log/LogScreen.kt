@@ -1,12 +1,7 @@
 package com.branchbase.ui.log
 
-import android.Manifest
 import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -206,10 +201,9 @@ fun LogScreen(onBack: () -> Unit) {
     var curTag by remember { mutableStateOf<String?>(null) }
     var drawerOpen by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
-    // ── 导出（打包 zip 落到 Download/Branchbase/，成功后拉起系统分享）──
+    // ── 导出（打脱敏 zip 到应用缓存，成功后拉起系统分享；不写公共下载目录）──
     var exporting by remember { mutableStateOf(false) }
     var exportError by remember { mutableStateOf<String?>(null) }
-    var exportNeedsPermission by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -222,7 +216,7 @@ fun LogScreen(onBack: () -> Unit) {
                 Intent.createChooser(LogExporter.shareIntent(context, ok), context.getString(R.string.action_share_log_bundle)),
             )
         }.isSuccess
-        if (!sent) exportError = context.getString(R.string.error_no_share_app, ok.displayDir)
+        if (!sent) exportError = context.getString(R.string.error_no_share_app, ok.fileName)
     }
 
     fun doExport() {
@@ -232,37 +226,17 @@ fun LogScreen(onBack: () -> Unit) {
         scope.launch {
             when (val r = LogExporter.export(context)) {
                 is LogExporter.Result.Ok -> shareZip(r)
-                is LogExporter.Result.Failed -> {
-                    exportError = r.message
-                    exportNeedsPermission = r.needsStoragePermission
-                }
+                is LogExporter.Result.Failed -> exportError = r.message
             }
             exporting = false
-        }
-    }
-
-    // API ≤ 28 写公共下载目录要存储权限；拿到授权后继续导出，被拒就弹失败框（引导去设置）
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) doExport() else {
-            exportError = context.getString(R.string.error_no_storage_permission, LogExporter.DIR_NAME)
-            exportNeedsPermission = true
-        }
-    }
-
-    fun startExport() {
-        if (LogExporter.needsStoragePermission(context)) {
-            permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        } else {
-            doExport()
         }
     }
 
     fun refresh() { logs = LogManager.all() }
 
     fun copyEntry(e: LogEntry) {
-        clipboard.setText(AnnotatedString(logLine(e)))
+        // 复制到剪贴板也是外发出口：与导出同样脱敏（内存里已脱敏，这里再兜一层）
+        clipboard.setText(AnnotatedString(LogRedactor.redact(logLine(e))))
         Toast.makeText(context, context.getString(R.string.toast_log_copied), Toast.LENGTH_SHORT).show()
     }
 
@@ -370,7 +344,7 @@ fun LogScreen(onBack: () -> Unit) {
                 label = if (exporting) stringResource(R.string.state_exporting) else stringResource(R.string.action_export),
                 count = null,
                 enabled = !exporting,
-                onClick = { startExport() },
+                onClick = { doExport() },
             )
         }
 
@@ -445,42 +419,16 @@ fun LogScreen(onBack: () -> Unit) {
         )
     }
 
-    // 导出失败提示：**必须说清是哪一种失败** —— 权限问题引导去授权，其它问题（磁盘满、
-    // 系统拒绝）只如实说明原因。混成一句「导出失败」会让用户去改一个本来没问题的开关。
+    // 导出失败提示：不写公共目录后只剩「写缓存失败 / 分享面板打不开」两类，如实说明原因即可。
     exportError?.let { message ->
         AlertDialog(
             onDismissRequest = { exportError = null },
             title = { Text(stringResource(R.string.error_export_failed)) },
-            text = {
-                Column {
-                    Text(message, fontSize = 13.sp)
-                    if (exportNeedsPermission) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(stringResource(R.string.note_allow_storage), fontSize = 12.sp, color = Primer.TextTertiary)
-                    }
-                }
-            },
+            text = { Text(message, fontSize = 13.sp) },
             confirmButton = {
-                if (exportNeedsPermission) {
-                    TextButton(onClick = {
-                        exportError = null
-                        runCatching {
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.fromParts("package", context.packageName, null),
-                                ),
-                            )
-                        }
-                    }) { Text(stringResource(R.string.action_grant_permission), color = Primer.Blue500) }
-                } else {
-                    TextButton(onClick = { exportError = null }) { Text(stringResource(R.string.action_got_it), color = Primer.Blue500) }
+                TextButton(onClick = { exportError = null }) {
+                    Text(stringResource(R.string.action_got_it), color = Primer.Blue500)
                 }
-            },
-            dismissButton = if (exportNeedsPermission) {
-                { TextButton(onClick = { exportError = null }) { Text(stringResource(R.string.action_later), color = Primer.TextSecondary) } }
-            } else {
-                null
             },
         )
     }
