@@ -5,6 +5,7 @@ import com.branchbase.core.AccountStore
 import com.branchbase.ui.settings.SettingsKeys
 import org.json.JSONArray
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 首页「常用仓库」的**数据源缓存键**（`/user/repos` 的原始 JSON，查询串见 [MY_REPOS_PATH]）。
@@ -87,8 +88,8 @@ internal object FrequentRepoSource {
  * 空串是「认不出账号」时的桶（不是错误），两侧算出来一样，行为仍然自洽。
  */
 internal fun frequentRepoBucket(context: Context, sessionJson: String): String =
-    runCatching { JSONObject(sessionJson).getJSONObject("user").optString("login") }
-        .getOrNull()?.takeIf { it.isNotBlank() && it != "null" }
+    runCatching { JSONObject(sessionJson).getJSONObject("user").optNonNullString("login") }
+        .getOrNull()?.takeIf { it.isNotBlank() }
         ?: AccountStore.currentLogin(context).takeIf { it.isNotBlank() }
         ?: ""
 
@@ -130,7 +131,7 @@ object FrequentRepoStore {
         val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return null
         val arr = obj.optJSONArray(login) ?: return null
         return (0 until arr.length()).mapNotNull { i ->
-            arr.optString(i, "").takeIf { it.isNotBlank() }
+            arr.optNonNullString(i, "").takeIf { it.isNotBlank() }
         }
     }
 

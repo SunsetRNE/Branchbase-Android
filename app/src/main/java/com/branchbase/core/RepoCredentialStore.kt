@@ -112,11 +112,11 @@ object RepoCredentialStore {
     }
 
     private fun fromJson(o: JSONObject) = RepoCredential(
-        host = o.optString("host", "github.com"),
-        owner = o.optString("owner"),
-        repo = o.optString("repo"),
-        login = o.optString("login"),
-        token = o.optString("token"),
+        host = o.optNonNullString("host", "github.com"),
+        owner = o.optNonNullString("owner"),
+        repo = o.optNonNullString("repo"),
+        login = o.optNonNullString("login"),
+        token = o.optNonNullString("token"),
         addedAt = o.optLong("addedAt"),
         lastUsedAt = o.optLong("lastUsedAt"),
     )
@@ -138,11 +138,11 @@ internal fun parseRepoCredentials(raw: String?): List<RepoCredential> {
     for (i in 0 until arr.length()) {
         val o = arr.optJSONObject(i) ?: continue
         val item = RepoCredential(
-            host = o.optString("host", "github.com"),
-            owner = o.optString("owner"),
-            repo = o.optString("repo"),
-            login = o.optString("login"),
-            token = o.optString("token"),
+            host = o.optNonNullString("host", "github.com"),
+            owner = o.optNonNullString("owner"),
+            repo = o.optNonNullString("repo"),
+            login = o.optNonNullString("login"),
+            token = o.optNonNullString("token"),
             addedAt = o.optLong("addedAt"),
             lastUsedAt = o.optLong("lastUsedAt"),
         )

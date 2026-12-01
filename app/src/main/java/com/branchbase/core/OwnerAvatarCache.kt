@@ -24,7 +24,7 @@ object OwnerAvatarCache {
     fun cached(context: Context, owner: String, fullName: String): String? {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(key(owner, fullName), null) ?: return null
-        return runCatching { JSONObject(raw).optString("url").takeIf { it.isNotBlank() } }.getOrNull()
+        return runCatching { JSONObject(raw).optNonNullString("url").takeIf { it.isNotBlank() } }.getOrNull()
     }
 
     /** 上次校验时间（毫秒）；没有记录返回 0。 */
@@ -63,7 +63,7 @@ object OwnerAvatarCache {
         val repo = fullName.substringAfter('/', fullName)
         val json = runCatching { RustBridge.getRepoInfo(host, token, owner, repo) }.getOrNull()
         val next = json?.let {
-            runCatching { JSONObject(it).optJSONObject("owner")?.optString("avatar_url") }.getOrNull()
+            runCatching { JSONObject(it).optJSONObject("owner")?.optNonNullString("avatar_url") }.getOrNull()
         }
         if (!next.isNullOrBlank()) {
             prefs.edit().putString(

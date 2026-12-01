@@ -1,6 +1,7 @@
 package com.branchbase.ui.profile
 
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 贡献日历数据（GraphQL `contributionsCollection.contributionCalendar`）。
@@ -67,9 +68,9 @@ fun parseContributionCalendar(json: String?): ContributionCalendar? {
             for (j in 0 until daysArr.length()) {
                 val d = daysArr.optJSONObject(j) ?: continue
                 days += ContributionDay(
-                    date = d.optString("date"),
+                    date = d.optNonNullString("date"),
                     count = d.optInt("contributionCount"),
-                    color = d.optString("color").takeIf { it.isNotBlank() },
+                    color = d.optNonNullString("color").takeIf { it.isNotBlank() },
                 )
             }
             if (days.isNotEmpty()) weeks += days

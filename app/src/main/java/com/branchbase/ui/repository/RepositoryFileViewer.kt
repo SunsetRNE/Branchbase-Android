@@ -89,6 +89,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import com.branchbase.core.optNonNullString
 
 /**
  * 文件查看器（blob）：拉取 `contents/{path}` 的 base64 内容，解码后按行号展示。
@@ -116,8 +117,8 @@ fun FileViewerScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val host = remember(sessionJson) { runCatching { JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com") }
-    val token = remember(sessionJson) { runCatching { JSONObject(sessionJson).optJSONObject("token")?.optString("access_token").orEmpty() }.getOrDefault("") }
+    val host = remember(sessionJson) { runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com") }
+    val token = remember(sessionJson) { runCatching { JSONObject(sessionJson).optJSONObject("token")?.optNonNullString("access_token").orEmpty() }.getOrDefault("") }
 
     var content by remember { mutableStateOf("") }
     var sha by remember { mutableStateOf("") }
@@ -218,7 +219,7 @@ fun FileViewerScreen(
         val json = RustBridge.getJson(host, token, "/repos/$owner/$repo/contents/${encodePath(path)}")
             ?: return null
         if (json.startsWith("ERROR:")) return null
-        val remoteSha = runCatching { JSONObject(json).optString("sha") }.getOrNull() ?: return null
+        val remoteSha = runCatching { JSONObject(json).optNonNullString("sha") }.getOrNull() ?: return null
         if (remoteSha == base) return null
         return parseFileContent(json)
     }
@@ -253,7 +254,7 @@ fun FileViewerScreen(
         PageCache.cachedFirst(manager, key, PageCache.TYPE_FILE)?.let { cached ->
             runCatching { parseFileContent(cached) }.getOrNull()?.let { text ->
                 content = text
-                sha = runCatching { JSONObject(cached).optString("sha") }.getOrDefault("")
+                sha = runCatching { JSONObject(cached).optNonNullString("sha") }.getOrDefault("")
                 appliedJson = cached
                 shown = true
                 loading = false
@@ -269,7 +270,7 @@ fun FileViewerScreen(
             if (!shown) error = context.getString(R.string.error_file_unreadable)
         } else if (json != appliedJson) {
             content = parseFileContent(json)
-            sha = runCatching { JSONObject(json).optString("sha") }.getOrDefault("")
+            sha = runCatching { JSONObject(json).optNonNullString("sha") }.getOrDefault("")
         }
         loading = false
     }
@@ -1146,7 +1147,7 @@ fun FileViewerScreen(
                                 JSONObject(
                                     RustBridge.getJson(host, token, "/repos/$owner/$repo/contents/${encodePath(path)}")
                                         ?: "{}",
-                                ).optString("sha")
+                                ).optNonNullString("sha")
                             }.getOrDefault(sha)
                             doCommitSingle(pendingMessage)
                         }

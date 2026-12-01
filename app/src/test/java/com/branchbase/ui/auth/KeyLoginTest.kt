@@ -6,6 +6,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.branchbase.core.optNonNullString
 
 /**
  * 密钥登录与登录流程层级的单测。
@@ -104,8 +105,8 @@ class KeyLoginTest {
             """{"login":"octocat","avatar_url":"https://x/a.png","name":"Monalisa"}""",
         )
         val session = JSONObject(buildKeySession("github.com", "ghp_abc", user))
-        assertEquals("octocat", session.getJSONObject("user").optString("login"))
-        assertEquals("https://x/a.png", session.getJSONObject("user").optString("avatar_url"))
+        assertEquals("octocat", session.getJSONObject("user").optNonNullString("login"))
+        assertEquals("https://x/a.png", session.getJSONObject("user").optNonNullString("avatar_url"))
     }
 
     @Test

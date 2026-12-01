@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.branchbase.R
 import com.branchbase.ui.LocalizedText
+import com.branchbase.core.optNonNullString
 
 /**
  * 分支对比（`GET /repos/{o}/{r}/compare/{base}...{head}`）的数据模型与解析。
@@ -84,7 +85,7 @@ fun parseCompareResult(json: String?): CompareResult? {
     return runCatching {
         val o = JSONObject(json)
         CompareResult(
-            status = o.optString("status"),
+            status = o.optNonNullString("status"),
             aheadBy = o.optInt("ahead_by", 0),
             behindBy = o.optInt("behind_by", 0),
             totalCommits = o.optInt("total_commits", 0),
@@ -98,15 +99,15 @@ private fun parseCompareCommits(arr: JSONArray?): List<CompareCommit> {
     if (arr == null) return emptyList()
     return (0 until arr.length()).mapNotNull { i ->
         val c = arr.optJSONObject(i) ?: return@mapNotNull null
-        val sha = c.optString("sha")
+        val sha = c.optNonNullString("sha")
         if (sha.isBlank()) return@mapNotNull null
         val commit = c.optJSONObject("commit")
         val author = commit?.optJSONObject("author")
         CompareCommit(
             sha = sha,
-            message = commit?.optString("message").orEmpty(),
-            author = author?.optString("name").orEmpty(),
-            date = author?.optString("date").orEmpty().take(10),
+            message = commit?.optNonNullString("message").orEmpty(),
+            author = author?.optNonNullString("name").orEmpty(),
+            date = author?.optNonNullString("date").orEmpty().take(10),
         )
     }
 }
@@ -115,16 +116,16 @@ private fun parseCompareFiles(arr: JSONArray?): List<CompareFile> {
     if (arr == null) return emptyList()
     return (0 until arr.length()).mapNotNull { i ->
         val f = arr.optJSONObject(i) ?: return@mapNotNull null
-        val filename = f.optString("filename")
+        val filename = f.optNonNullString("filename")
         if (filename.isBlank()) return@mapNotNull null
         CompareFile(
             filename = filename,
-            previousFilename = f.optString("previous_filename").takeIf { it.isNotBlank() },
-            status = f.optString("status"),
+            previousFilename = f.optNonNullString("previous_filename").takeIf { it.isNotBlank() },
+            status = f.optNonNullString("status"),
             additions = f.optInt("additions", 0),
             deletions = f.optInt("deletions", 0),
-            patch = f.optString("patch"),
-            blobUrl = f.optString("blob_url"),
+            patch = f.optNonNullString("patch"),
+            blobUrl = f.optNonNullString("blob_url"),
         )
     }
 }

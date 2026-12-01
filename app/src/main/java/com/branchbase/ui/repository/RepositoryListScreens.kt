@@ -81,6 +81,7 @@ import com.branchbase.ui.cardSurface
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 // ── 通用 ──
 
@@ -101,9 +102,9 @@ internal fun sessionWithToken(sessionJson: String, token: String): String = runC
 internal fun sessionInfo(sessionJson: String): Triple<String, String, String> {
     val s = runCatching { JSONObject(sessionJson) }.getOrNull()
     return Triple(
-        s?.optString("host", "github.com") ?: "github.com",
-        s?.optJSONObject("token")?.optString("access_token").orEmpty(),
-        s?.optJSONObject("user")?.optString("login").orEmpty(),
+        s?.optNonNullString("host", "github.com") ?: "github.com",
+        s?.optJSONObject("token")?.optNonNullString("access_token").orEmpty(),
+        s?.optJSONObject("user")?.optNonNullString("login").orEmpty(),
     )
 }
 

@@ -388,13 +388,13 @@ object AccountStore {
     /** 从会话 JSON 里取 access token（结构：`{"token":{"access_token":"…"}}`）。 */
     fun accessTokenOf(session: String): String = runCatching {
         val root = JSONObject(session)
-        root.optJSONObject("token")?.optString("access_token")
-            ?: root.optString("access_token")
+        root.optJSONObject("token")?.optNonNullString("access_token")
+            ?: root.optNonNullString("access_token")
     }.getOrNull().orEmpty()
 
     /** 从会话 JSON 里取 refresh token（PAT 通常没有）。 */
     fun refreshTokenOf(session: String): String = runCatching {
-        JSONObject(session).optJSONObject("token")?.optString("refresh_token")
+        JSONObject(session).optJSONObject("token")?.optNonNullString("refresh_token")
     }.getOrNull().orEmpty()
 
     /**
@@ -423,8 +423,8 @@ object AccountStore {
     /** 从会话 JSON 里尽力取 login（部分导入路径会写入 user 信息）。 */
     fun loginOf(session: String): String? = runCatching {
         val root = JSONObject(session)
-        root.optJSONObject("user")?.optString("login")?.takeIf { it.isNotBlank() }
-            ?: root.optString("login").takeIf { it.isNotBlank() }
+        root.optJSONObject("user")?.optNonNullString("login")?.takeIf { it.isNotBlank() }
+            ?: root.optNonNullString("login").takeIf { it.isNotBlank() }
     }.getOrNull()
 
     /**
@@ -434,7 +434,7 @@ object AccountStore {
      * 只有会话，没有快照；只要会话里有 `user`，头像就还能渲染出来。
      */
     fun avatarUrlOfSession(session: String): String? = runCatching {
-        JSONObject(session).optJSONObject("user")?.optString("avatar_url")?.takeIf { it.isNotBlank() }
+        JSONObject(session).optJSONObject("user")?.optNonNullString("avatar_url")?.takeIf { it.isNotBlank() }
     }.getOrNull()
 
     /**
@@ -489,7 +489,7 @@ object AccountStore {
     /** 从 `/user` 的成功响应里取 login（新增账号时用于补全登录名）。 */
     fun loginFromUserResponse(result: String?): String? = runCatching {
         if (result == null || result.startsWith("ERROR:")) null
-        else JSONObject(result).optString("login").takeIf { it.isNotBlank() }
+        else JSONObject(result).optNonNullString("login").takeIf { it.isNotBlank() }
     }.getOrNull()
 
     // ───────────────────────── 内部 ─────────────────────────
@@ -516,15 +516,15 @@ object AccountStore {
     }
 
     private fun fromJson(o: JSONObject): Account = Account(
-        id = o.optString("id"),
-        login = o.optString("login"),
-        host = o.optString("host", "github.com"),
-        avatar = o.optString("avatar").takeIf { it.isNotBlank() && it != "null" },
-        auth = runCatching { AuthKind.valueOf(o.optString("auth")) }.getOrDefault(AuthKind.UNKNOWN),
-        session = o.optString("session"),
+        id = o.optNonNullString("id"),
+        login = o.optNonNullString("login"),
+        host = o.optNonNullString("host", "github.com"),
+        avatar = o.optNonNullString("avatar").takeIf { it.isNotBlank() },
+        auth = runCatching { AuthKind.valueOf(o.optNonNullString("auth")) }.getOrDefault(AuthKind.UNKNOWN),
+        session = o.optNonNullString("session"),
         addedAt = o.optLong("addedAt"),
         lastCheck = o.optLong("lastCheck"),
-        status = runCatching { AccountStatus.valueOf(o.optString("status")) }.getOrDefault(AccountStatus.UNKNOWN),
+        status = runCatching { AccountStatus.valueOf(o.optNonNullString("status")) }.getOrDefault(AccountStatus.UNKNOWN),
     )
 
     /**

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 通知解析模块。
@@ -395,18 +396,18 @@ fun parseNotifications(json: String): List<Notification> = runCatching {
     (0 until arr.length()).map { i ->
         val o = arr.getJSONObject(i)
         val subject = o.optJSONObject("subject") ?: org.json.JSONObject()
-        val updatedAt = o.optString("updated_at")
+        val updatedAt = o.optNonNullString("updated_at")
         notificationOf(
-            id = o.optString("id"),
+            id = o.optNonNullString("id"),
             unread = o.optBoolean("unread"),
-            reason = o.optString("reason", "subscribed"),
-            subjectType = subject.optString("type", "Issue"),
-            title = subject.optString("title"),
-            url = subject.optString("url"),
-            // optString 遇到 JSON null 会返回字符串 "null"，显式滤掉
-            latestCommentUrl = subject.optString("latest_comment_url")
-                .takeIf { it.isNotBlank() && it != "null" },
-            repoFullName = o.optJSONObject("repository")?.optString("full_name").orEmpty(),
+            reason = o.optNonNullString("reason", "subscribed"),
+            subjectType = subject.optNonNullString("type", "Issue"),
+            title = subject.optNonNullString("title"),
+            url = subject.optNonNullString("url"),
+            // JSON null 由 optNonNullString 归一成空串（不再需要比较字面量 "null"）
+            latestCommentUrl = subject.optNonNullString("latest_comment_url")
+                .takeIf { it.isNotBlank() },
+            repoFullName = o.optJSONObject("repository")?.optNonNullString("full_name").orEmpty(),
             updatedAtMs = parseIsoMs(updatedAt),
             updatedAt = updatedAt,
         )
@@ -673,11 +674,11 @@ fun parseRunCandidates(json: String): List<RunCandidate> = runCatching {
         val o = arr.getJSONObject(i)
         RunCandidate(
             id = o.optLong("id"),
-            name = o.optString("name").trim(),
-            branch = o.optString("head_branch"),
+            name = o.optNonNullString("name").trim(),
+            branch = o.optNonNullString("head_branch"),
             attempt = o.optInt("run_attempt", 1),
-            conclusion = o.optString("conclusion").takeIf { it.isNotBlank() },
-            updatedAtMs = parseIsoMs(o.optString("updated_at")),
+            conclusion = o.optNonNullString("conclusion").takeIf { it.isNotBlank() },
+            updatedAtMs = parseIsoMs(o.optNonNullString("updated_at")),
         )
     }
 }.getOrDefault(emptyList())
@@ -730,16 +731,16 @@ fun parseSecurityDetail(json: String): SecurityDetail = runCatching {
     val o = org.json.JSONObject(json)
     val advisory = o.optJSONObject("security_advisory")
     fun pick(key: String): String? =
-        advisory?.optString(key)?.takeIf { it.isNotBlank() }
-            ?: o.optString(key).takeIf { it.isNotBlank() }
+        advisory?.optNonNullString(key)?.takeIf { it.isNotBlank() }
+            ?: o.optNonNullString(key).takeIf { it.isNotBlank() }
     val severity = pick("severity")
     val summary = pick("summary")
     val description = pick("description")
-    val cveId = o.optString("cve_id").takeIf { it.isNotBlank() && it != "null" }
-        ?: advisory?.optString("cve_id")?.takeIf { it.isNotBlank() && it != "null" }
-    val dependency = o.optJSONObject("dependency")?.optJSONObject("package")?.optString("name")?.takeIf { it.isNotBlank() }
-    val publishedAt = o.optString("published_at").takeIf { it.isNotBlank() }
-        ?: o.optString("created_at").takeIf { it.isNotBlank() }
+    val cveId = o.optNonNullString("cve_id").takeIf { it.isNotBlank() }
+        ?: advisory?.optNonNullString("cve_id")?.takeIf { it.isNotBlank() }
+    val dependency = o.optJSONObject("dependency")?.optJSONObject("package")?.optNonNullString("name")?.takeIf { it.isNotBlank() }
+    val publishedAt = o.optNonNullString("published_at").takeIf { it.isNotBlank() }
+        ?: o.optNonNullString("created_at").takeIf { it.isNotBlank() }
     SecurityDetail(severity, summary, description, dependency, publishedAt, cveId)
 }.getOrDefault(SecurityDetail())
 

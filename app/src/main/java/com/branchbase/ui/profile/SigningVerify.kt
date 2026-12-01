@@ -14,6 +14,7 @@ import org.json.JSONObject
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.LogLevel
 import com.branchbase.ui.log.Logger
+import com.branchbase.core.optNonNullString
 
 /**
  * 发布版本（按安装包签名证书指纹区分）。
@@ -219,8 +220,8 @@ fun fetchLatestReleaseSignature(owner: String, repo: String): String? = try {
     val assetsArr = JSONObject(releaseJson).optJSONArray("assets")
     val downloadUrl = (0 until (assetsArr?.length() ?: 0))
         .map { assetsArr!!.getJSONObject(it) }
-        .firstOrNull { it.optString("name") == "signature.txt" }
-        ?.optString("browser_download_url")
+        .firstOrNull { it.optNonNullString("name") == "signature.txt" }
+        ?.optNonNullString("browser_download_url")
         ?: return null
     // 2. 下载 signature.txt 附件
     val dlConn = URL(downloadUrl).openConnection() as HttpURLConnection

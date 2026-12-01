@@ -90,6 +90,6 @@ class TranslateBridge(
 
     private fun parseTexts(payload: String): List<String> = runCatching {
         val arr = JSONArray(payload)
-        (0 until arr.length()).map { arr.optString(it) }
+        (0 until arr.length()).map { arr.optNonNullString(it) }
     }.getOrDefault(emptyList())
 }

@@ -133,6 +133,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.branchbase.core.optNonNullString
 
 /**
  * 仓库详情页容器：顶部返回 + 内容区（分页切换）+ 底部导航（5 项 + ⋮ 气泡）。
@@ -1156,8 +1157,8 @@ fun RepositoryScreen(
                             validate = { t ->
                                 RustBridge.getCurrentUser(accountHost, t)
                                     ?.takeIf { !it.startsWith("ERROR:") }
-                                    ?.let { json -> runCatching { JSONObject(json).optString("login") }.getOrNull() }
-                                    ?.takeIf { it.isNotBlank() && it != "null" }
+                                    ?.let { json -> runCatching { JSONObject(json).optNonNullString("login") }.getOrNull() }
+                                    ?.takeIf { it.isNotBlank() }
                             },
                             rememberLabel = stringResource(R.string.label_remember_repo_credentials),
                             onConfirm = { token, login, remember ->

@@ -1,5 +1,7 @@
 package com.branchbase.cache
 
+import com.branchbase.core.optNonNullString
+
 /**
  * 预加载资源存储库（preload store）。
  *
@@ -115,5 +117,5 @@ object PreloadStore {
  * 放在 cache 层是为了不让 cache 依赖 ui 层的 `parseRepoInfo`；只读一个字段，用 org.json 足够。
  */
 fun defaultBranchOf(infoJson: String?): String? = runCatching {
-    org.json.JSONObject(infoJson!!).optString("default_branch").takeIf { it.isNotBlank() }
+    org.json.JSONObject(infoJson!!).optNonNullString("default_branch").takeIf { it.isNotBlank() }
 }.getOrNull()

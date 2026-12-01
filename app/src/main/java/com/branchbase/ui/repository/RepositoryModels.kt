@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import com.branchbase.R
 import com.branchbase.ui.LocalizedText
+import com.branchbase.core.optNonNullString
 
 /**
  * 仓库详情页数据模型与 JSON 解析（对齐 `core/src/html` 解析器的输出 + GitHub REST）。
@@ -101,46 +102,46 @@ data class BranchItem(
 fun parseRepoInfo(json: String): RepoInfo? = runCatching {
     val o = JSONObject(json)
     RepoInfo(
-        fullName = o.optString("full_name"),
-        name = o.optString("name"),
-        description = o.optString("description").orEmpty(),
+        fullName = o.optNonNullString("full_name"),
+        name = o.optNonNullString("name"),
+        description = o.optNonNullString("description").orEmpty(),
         stars = o.optLong("stargazers_count"),
         forks = o.optLong("forks_count"),
         watchers = o.optLong("subscribers_count"),
-        license = o.optJSONObject("license")?.optString("spdx_id")?.takeIf { it.isNotBlank() },
-        defaultBranch = o.optString("default_branch", "main"),
-        ownerLogin = o.optJSONObject("owner")?.optString("login").orEmpty(),
+        license = o.optJSONObject("license")?.optNonNullString("spdx_id")?.takeIf { it.isNotBlank() },
+        defaultBranch = o.optNonNullString("default_branch", "main"),
+        ownerLogin = o.optJSONObject("owner")?.optNonNullString("login").orEmpty(),
         // permissions 只在带 token 请求时返回；缺失即视为无写权限（保守）
         canPush = o.optJSONObject("permissions")?.optBoolean("push", false) ?: false,
         canPull = o.optJSONObject("permissions")?.optBoolean("pull", true) ?: true,
         isPrivate = o.optBoolean("private", false),
-        ownerType = o.optJSONObject("owner")?.optString("type")?.takeIf { it.isNotBlank() },
+        ownerType = o.optJSONObject("owner")?.optNonNullString("type")?.takeIf { it.isNotBlank() },
         // 复刻能力：这三个字段一直就在响应里，此前被整段丢掉 —— 于是复刻按钮
         // 只能靠一次额外请求（或干脆不判）决定形态。默认 true / false 是「不误判禁用」。
         allowForking = if (o.has("allow_forking")) o.optBoolean("allow_forking", true) else true,
         isFork = o.optBoolean("fork", false),
         parentFullName = o.optJSONObject("parent")
-            ?.optString("full_name")
+            ?.optNonNullString("full_name")
             ?.takeIf { it.isNotBlank() },
         archived = o.optBoolean("archived", false),
         ownerAvatarUrl = o.optJSONObject("owner")
-            ?.optString("avatar_url")
+            ?.optNonNullString("avatar_url")
             ?.takeIf { it.isNotBlank() },
     )
 }.getOrNull()
 
 internal fun parseDestination(d: JSONObject): Destination =
     Destination(
-        type = d.optString("type"),
-        owner = d.optString("owner").takeIf { it.isNotBlank() },
-        repo = d.optString("repo").takeIf { it.isNotBlank() },
-        branch = d.optString("branch").takeIf { it.isNotBlank() },
-        path = d.optString("path").takeIf { it.isNotBlank() },
-        lines = d.optString("lines").takeIf { it.isNotBlank() },
+        type = d.optNonNullString("type"),
+        owner = d.optNonNullString("owner").takeIf { it.isNotBlank() },
+        repo = d.optNonNullString("repo").takeIf { it.isNotBlank() },
+        branch = d.optNonNullString("branch").takeIf { it.isNotBlank() },
+        path = d.optNonNullString("path").takeIf { it.isNotBlank() },
+        lines = d.optNonNullString("lines").takeIf { it.isNotBlank() },
         number = if (d.has("number")) d.optLong("number") else null,
-        sha = d.optString("sha").takeIf { it.isNotBlank() },
-        login = d.optString("login").takeIf { it.isNotBlank() },
-        url = d.optString("url"),
+        sha = d.optNonNullString("sha").takeIf { it.isNotBlank() },
+        login = d.optNonNullString("login").takeIf { it.isNotBlank() },
+        url = d.optNonNullString("url"),
         isOwn = d.optBoolean("is_own"),
         isExternal = d.optBoolean("is_external"),
     )
@@ -165,8 +166,8 @@ fun parseContributors(json: String): List<Contributor> = runCatching {
     (0 until arr.length()).map { i ->
         val o = arr.getJSONObject(i)
         Contributor(
-            login = o.optString("login"),
-            avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
+            login = o.optNonNullString("login"),
+            avatarUrl = o.optNonNullString("avatar_url").takeIf { it.isNotBlank() },
             commits = o.optLong("contributions"),
         )
     }
@@ -178,7 +179,7 @@ fun parseBranches(json: String): List<BranchItem> = runCatching {
     (0 until arr.length()).map { i ->
         val o = arr.getJSONObject(i)
         BranchItem(
-            name = o.optString("name"),
+            name = o.optNonNullString("name"),
             protected = o.optBoolean("protected"),
         )
     }
@@ -268,10 +269,10 @@ fun parseIssues(json: String): List<IssueItem> = runCatching {
         if (o.optJSONObject("pull_request") != null) return@mapNotNull null
         IssueItem(
             number = o.optLong("number"),
-            title = o.optString("title"),
-            state = o.optString("state"),
-            author = o.optJSONObject("user")?.optString("login").orEmpty(),
-            createdAt = o.optString("created_at"),
+            title = o.optNonNullString("title"),
+            state = o.optNonNullString("state"),
+            author = o.optJSONObject("user")?.optNonNullString("login").orEmpty(),
+            createdAt = o.optNonNullString("created_at"),
         )
     }
 }.getOrDefault(emptyList())
@@ -283,10 +284,10 @@ fun parsePulls(json: String): List<PullItem> = runCatching {
         val o = arr.getJSONObject(i)
         PullItem(
             number = o.optLong("number"),
-            title = o.optString("title"),
-            state = o.optString("state"),
-            author = o.optJSONObject("user")?.optString("login").orEmpty(),
-            createdAt = o.optString("created_at"),
+            title = o.optNonNullString("title"),
+            state = o.optNonNullString("state"),
+            author = o.optJSONObject("user")?.optNonNullString("login").orEmpty(),
+            createdAt = o.optNonNullString("created_at"),
         )
     }
 }.getOrDefault(emptyList())
@@ -297,13 +298,13 @@ fun parseCommits(json: String): List<CommitItem> = runCatching {
     (0 until arr.length()).map { i ->
         val o = arr.getJSONObject(i)
         val commit = o.optJSONObject("commit") ?: JSONObject()
-        val author = commit.optJSONObject("author")?.optString("name")
-            ?: o.optJSONObject("author")?.optString("login").orEmpty()
+        val author = commit.optJSONObject("author")?.optNonNullString("name")
+            ?: o.optJSONObject("author")?.optNonNullString("login").orEmpty()
         CommitItem(
-            sha = o.optString("sha").take(7),
-            message = commit.optString("message"),
+            sha = o.optNonNullString("sha").take(7),
+            message = commit.optNonNullString("message"),
             author = author,
-            date = commit.optJSONObject("author")?.optString("date").orEmpty(),
+            date = commit.optJSONObject("author")?.optNonNullString("date").orEmpty(),
         )
     }
 }.getOrDefault(emptyList())
@@ -318,22 +319,22 @@ fun parseReleases(json: String): List<ReleaseItem> = runCatching {
             val a = assetArr.getJSONObject(j)
             ReleaseAsset(
                 id = a.optLong("id"),
-                name = a.optString("name"),
+                name = a.optNonNullString("name"),
                 size = a.optLong("size"),
-                downloadUrl = a.optString("browser_download_url"),
+                downloadUrl = a.optNonNullString("browser_download_url"),
                 downloadCount = a.optLong("download_count"),
             )
         }
         ReleaseItem(
             id = o.optLong("id"),
-            tag = o.optString("tag_name"),
-            name = o.optString("name").takeIf { it.isNotBlank() } ?: o.optString("tag_name"),
+            tag = o.optNonNullString("tag_name"),
+            name = o.optNonNullString("name").takeIf { it.isNotBlank() } ?: o.optNonNullString("tag_name"),
             // 草稿没有 published_at，退回 created_at
-            createdAt = o.optString("published_at").takeIf { it.isNotBlank() } ?: o.optString("created_at"),
-            body = o.optString("body").orEmpty(),
+            createdAt = o.optNonNullString("published_at").takeIf { it.isNotBlank() } ?: o.optNonNullString("created_at"),
+            body = o.optNonNullString("body").orEmpty(),
             draft = o.optBoolean("draft", false),
             prerelease = o.optBoolean("prerelease", false),
-            author = o.optJSONObject("author")?.optString("login").orEmpty(),
+            author = o.optJSONObject("author")?.optNonNullString("login").orEmpty(),
             assets = assets,
         )
     }
@@ -389,11 +390,11 @@ fun parseWorkflows(json: String): List<WorkflowItem> = runCatching {
         val o = arr.getJSONObject(i)
         WorkflowItem(
             id = o.optLong("id"),
-            name = o.optString("name"),
-            state = o.optString("state"),
-            path = o.optString("path"),
-            htmlUrl = o.optString("html_url"),
-            badgeUrl = o.optString("badge_url"),
+            name = o.optNonNullString("name"),
+            state = o.optNonNullString("state"),
+            path = o.optNonNullString("path"),
+            htmlUrl = o.optNonNullString("html_url"),
+            badgeUrl = o.optNonNullString("badge_url"),
         )
     }
 }.getOrDefault(emptyList())
@@ -433,8 +434,8 @@ fun parseFileTree(json: String): List<FileTreeItem> = runCatching {
     (0 until arr.length()).map { i ->
         val o = arr.getJSONObject(i)
         FileTreeItem(
-            name = o.optString("name"),
-            type = o.optString("type"),
+            name = o.optNonNullString("name"),
+            type = o.optNonNullString("type"),
             size = o.optLong("size"),
         )
     }
@@ -446,8 +447,8 @@ fun parseUsers(json: String): List<UserItem> = runCatching {
     (0 until arr.length()).map { i ->
         val o = arr.getJSONObject(i)
         UserItem(
-            login = o.optString("login"),
-            avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
+            login = o.optNonNullString("login"),
+            avatarUrl = o.optNonNullString("avatar_url").takeIf { it.isNotBlank() },
         )
     }
 }.getOrDefault(emptyList())
@@ -458,9 +459,9 @@ fun parseForks(json: String): List<ForkItem> = runCatching {
     (0 until arr.length()).map { i ->
         val o = arr.getJSONObject(i)
         ForkItem(
-            fullName = o.optString("full_name"),
-            description = o.optString("description").orEmpty(),
-            language = o.optString("language").takeIf { it.isNotBlank() },
+            fullName = o.optNonNullString("full_name"),
+            description = o.optNonNullString("description").orEmpty(),
+            language = o.optNonNullString("language").takeIf { it.isNotBlank() },
             stars = o.optLong("stargazers_count"),
         )
     }
@@ -469,8 +470,8 @@ fun parseForks(json: String): List<ForkItem> = runCatching {
 /** 解析 GET /repos/{o}/{r}/contents/{path}（文件）的 {content: base64}，解码为文本 */
 fun parseFileContent(json: String): String = runCatching {
     val o = JSONObject(json)
-    val content = o.optString("content")
-    if (o.optString("encoding") == "base64" && content.isNotBlank()) {
+    val content = o.optNonNullString("content")
+    if (o.optNonNullString("encoding") == "base64" && content.isNotBlank()) {
         String(android.util.Base64.decode(content.replace("\n", ""), android.util.Base64.DEFAULT), Charsets.UTF_8)
     } else content
 }.getOrDefault("")
@@ -871,24 +872,24 @@ fun parseIssueDetail(json: String): IssueDetail? = runCatching {
     val labels = o.optJSONArray("labels")?.let { arr ->
         (0 until arr.length()).map { i ->
             val l = arr.getJSONObject(i)
-            LabelChip(l.optString("name"), l.optString("color", "6A6D7C"))
+            LabelChip(l.optNonNullString("name"), l.optNonNullString("color", "6A6D7C"))
         }
     } ?: emptyList()
     val assignees = o.optJSONArray("assignees")?.let { arr ->
-        (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.optString("login")?.takeIf { it.isNotBlank() } }
+        (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.optNonNullString("login")?.takeIf { it.isNotBlank() } }
     } ?: emptyList()
     IssueDetail(
         number = o.optLong("number"),
-        title = o.optString("title"),
-        state = o.optString("state"),
-        stateReason = o.optString("state_reason").takeIf { it.isNotBlank() && it != "null" },
-        body = o.optString("body").orEmpty(),
-        author = o.optJSONObject("user")?.optString("login").orEmpty(),
-        authorAvatar = o.optJSONObject("user")?.optString("avatar_url")?.takeIf { it.isNotBlank() },
-        createdAt = o.optString("created_at"),
+        title = o.optNonNullString("title"),
+        state = o.optNonNullString("state"),
+        stateReason = o.optNonNullString("state_reason").takeIf { it.isNotBlank() },
+        body = o.optNonNullString("body").orEmpty(),
+        author = o.optJSONObject("user")?.optNonNullString("login").orEmpty(),
+        authorAvatar = o.optJSONObject("user")?.optNonNullString("avatar_url")?.takeIf { it.isNotBlank() },
+        createdAt = o.optNonNullString("created_at"),
         labels = labels,
         assignees = assignees,
-        milestone = o.optJSONObject("milestone")?.optString("title")?.takeIf { it.isNotBlank() && it != "null" },
+        milestone = o.optJSONObject("milestone")?.optNonNullString("title")?.takeIf { it.isNotBlank() },
         commentsCount = o.optInt("comments", 0),
         reactions = parseReactions(o.optJSONObject("reactions")),
     )
@@ -905,20 +906,20 @@ fun parseReactions(o: JSONObject?, mine: Map<String, Boolean> = emptyMap()): Lis
 
 /** 把 timeline / comments 里的一条「评论对象」解析为 [CommentItem]。 */
 fun parseCommentObject(o: JSONObject, issueAuthor: String = ""): CommentItem? {
-    val body = o.optString("body").orEmpty()
+    val body = o.optNonNullString("body").orEmpty()
     val id = o.optLong("id")
     if (id == 0L && body.isBlank()) return null
-    val login = o.optJSONObject("user")?.optString("login").orEmpty()
+    val login = o.optJSONObject("user")?.optNonNullString("login").orEmpty()
     return CommentItem(
         id = id,
         author = login,
-        avatarUrl = o.optJSONObject("user")?.optString("avatar_url")?.takeIf { it.isNotBlank() },
+        avatarUrl = o.optJSONObject("user")?.optNonNullString("avatar_url")?.takeIf { it.isNotBlank() },
         body = body,
-        createdAt = o.optString("created_at"),
-        authorAssociation = o.optString("author_association").takeIf { it.isNotBlank() && it != "null" },
+        createdAt = o.optNonNullString("created_at"),
+        authorAssociation = o.optNonNullString("author_association").takeIf { it.isNotBlank() },
         reactions = parseReactions(o.optJSONObject("reactions")),
         isIssueAuthor = issueAuthor.isNotBlank() && login == issueAuthor,
-        isEdited = o.optString("updated_at").let { u -> u.isNotBlank() && u != o.optString("created_at") },
+        isEdited = o.optNonNullString("updated_at").let { u -> u.isNotBlank() && u != o.optNonNullString("created_at") },
     )
 }
 
@@ -939,10 +940,10 @@ fun parseIssueTimeline(json: String, issueAuthor: String = ""): List<TimelineEnt
     val arr = JSONArray(json)
     (0 until arr.length()).mapNotNull { i ->
         val o = arr.getJSONObject(i)
-        val event = o.optString("event")
-        val actor = o.optJSONObject("actor")?.optString("login")
-            ?: o.optJSONObject("user")?.optString("login").orEmpty()
-        val at = o.optString("created_at")
+        val event = o.optNonNullString("event")
+        val actor = o.optJSONObject("actor")?.optNonNullString("login")
+            ?: o.optJSONObject("user")?.optNonNullString("login").orEmpty()
+        val at = o.optNonNullString("created_at")
 
         if (event == "commented") {
             return@mapNotNull parseCommentObject(o, issueAuthor)?.let { TimelineEntry.Comment(it) }
@@ -953,16 +954,16 @@ fun parseIssueTimeline(json: String, issueAuthor: String = ""): List<TimelineEnt
         // 顺带消灭了原来的拼接：`"$actor 关闭了此 issue$suffix"` 里的后缀
         // （（已完成）/（不计划实施））已经并进整句，英文语序下才拼得对。
         val text: LocalizedText? = when (event) {
-            "labeled" -> o.optJSONObject("label")?.optString("name")
+            "labeled" -> o.optJSONObject("label")?.optNonNullString("name")
                 ?.let { LocalizedText(R.string.timeline_label_added, listOf(actor, it)) }
-            "unlabeled" -> o.optJSONObject("label")?.optString("name")
+            "unlabeled" -> o.optJSONObject("label")?.optNonNullString("name")
                 ?.let { LocalizedText(R.string.timeline_label_removed, listOf(actor, it)) }
-            "assigned" -> o.optJSONObject("assignee")?.optString("login")
+            "assigned" -> o.optJSONObject("assignee")?.optNonNullString("login")
                 ?.let { LocalizedText(R.string.timeline_assigned, listOf(actor, it)) }
-            "unassigned" -> o.optJSONObject("assignee")?.optString("login")
+            "unassigned" -> o.optJSONObject("assignee")?.optNonNullString("login")
                 ?.let { LocalizedText(R.string.timeline_unassigned, listOf(actor, it)) }
             "closed" -> {
-                val res = if (o.optString("state_reason") == "not_planned") {
+                val res = if (o.optNonNullString("state_reason") == "not_planned") {
                     R.string.timeline_closed_not_planned
                 } else {
                     R.string.timeline_closed_completed
@@ -970,18 +971,18 @@ fun parseIssueTimeline(json: String, issueAuthor: String = ""): List<TimelineEnt
                 LocalizedText(res, listOf(actor))
             }
             "reopened" -> LocalizedText(R.string.timeline_reopened, listOf(actor))
-            "milestoned" -> o.optJSONObject("milestone")?.optString("title")
+            "milestoned" -> o.optJSONObject("milestone")?.optNonNullString("title")
                 ?.let { LocalizedText(R.string.timeline_milestoned, listOf(actor, it)) }
-            "demilestoned" -> o.optJSONObject("milestone")?.optString("title")
+            "demilestoned" -> o.optJSONObject("milestone")?.optNonNullString("title")
                 ?.let { LocalizedText(R.string.timeline_demilestoned, listOf(actor, it)) }
             "renamed" -> o.optJSONObject("rename")?.let { r ->
                 LocalizedText(
                     R.string.timeline_renamed,
-                    listOf(actor, r.optString("from"), r.optString("to")),
+                    listOf(actor, r.optNonNullString("from"), r.optNonNullString("to")),
                 )
             }
             "referenced" -> {
-                val sha = o.optString("commit_id").take(7)
+                val sha = o.optNonNullString("commit_id").take(7)
                 if (sha.isBlank()) {
                     LocalizedText(R.string.timeline_referenced_issue, listOf(actor))
                 } else {
@@ -991,7 +992,7 @@ fun parseIssueTimeline(json: String, issueAuthor: String = ""): List<TimelineEnt
             "cross-referenced" -> {
                 val src = o.optJSONObject("source")?.optJSONObject("issue")
                 val num = src?.optLong("number") ?: 0L
-                val title = src?.optString("title").orEmpty()
+                val title = src?.optNonNullString("title").orEmpty()
                 if (num > 0) {
                     LocalizedText(R.string.timeline_cross_referenced, listOf(actor, num, title))
                 } else {
@@ -1009,13 +1010,13 @@ fun parsePullDetail(json: String): PullDetail? = runCatching {
     val o = JSONObject(json)
     PullDetail(
         number = o.optLong("number"),
-        title = o.optString("title"),
-        state = o.optString("state"),
-        body = o.optString("body").orEmpty(),
-        author = o.optJSONObject("user")?.optString("login").orEmpty(),
-        createdAt = o.optString("created_at"),
-        baseRef = o.optJSONObject("base")?.optString("ref").orEmpty(),
-        headRef = o.optJSONObject("head")?.optString("ref").orEmpty(),
+        title = o.optNonNullString("title"),
+        state = o.optNonNullString("state"),
+        body = o.optNonNullString("body").orEmpty(),
+        author = o.optJSONObject("user")?.optNonNullString("login").orEmpty(),
+        createdAt = o.optNonNullString("created_at"),
+        baseRef = o.optJSONObject("base")?.optNonNullString("ref").orEmpty(),
+        headRef = o.optJSONObject("head")?.optNonNullString("ref").orEmpty(),
         merged = o.optBoolean("merged", false),
         // 缺键与 JSON null 都算「未知」：`optBoolean("mergeable")` 会把两者都吞成 false，
         // 而那正是「GitHub 还在计算」被渲染成「不可合并」的路径，所以这里必须先判 isNull。
@@ -1023,7 +1024,7 @@ fun parsePullDetail(json: String): PullDetail? = runCatching {
         // head.repo 在「来源仓库被删」时是 JSON null → 空串（不预判，见字段说明）
         headRepoFullName = o.optJSONObject("head")
             ?.optJSONObject("repo")
-            ?.optString("full_name")
+            ?.optNonNullString("full_name")
             .orEmpty(),
     )
 }.getOrNull()
@@ -1034,8 +1035,8 @@ fun parsePullFiles(json: String): List<PullFile> = runCatching {
     (0 until arr.length()).map { i ->
         val o = arr.getJSONObject(i)
         PullFile(
-            filename = o.optString("filename"),
-            status = o.optString("status"),
+            filename = o.optNonNullString("filename"),
+            status = o.optNonNullString("status"),
             additions = o.optLong("additions"),
             deletions = o.optLong("deletions"),
         )
@@ -1065,18 +1066,18 @@ fun parseCommitDetail(json: String): CommitDetail? = runCatching {
     val files = (0 until filesArr.length()).map { i ->
         val f = filesArr.getJSONObject(i)
         CommitFile(
-            filename = f.optString("filename"),
+            filename = f.optNonNullString("filename"),
             additions = f.optLong("additions"),
             deletions = f.optLong("deletions"),
-            patch = f.optString("patch").orEmpty(),
+            patch = f.optNonNullString("patch").orEmpty(),
         )
     }
     CommitDetail(
-        sha = o.optString("sha").take(7),
-        message = commit.optString("message"),
-        author = o.optJSONObject("author")?.optString("login")
-            ?: commit.optJSONObject("author")?.optString("name").orEmpty(),
-        date = commit.optJSONObject("author")?.optString("date").orEmpty(),
+        sha = o.optNonNullString("sha").take(7),
+        message = commit.optNonNullString("message"),
+        author = o.optJSONObject("author")?.optNonNullString("login")
+            ?: commit.optJSONObject("author")?.optNonNullString("name").orEmpty(),
+        date = commit.optJSONObject("author")?.optNonNullString("date").orEmpty(),
         files = files,
     )
 }.getOrNull()
@@ -1135,19 +1136,21 @@ data class JobStep(
 )
 
 /**
- * 取一个**可空**字符串字段：缺省、空串、以及字面量 `"null"` 一律返回 null（纯函数，便于单测）。
+ * 取一个**可空**字符串字段：缺省或空白都返回 null（纯函数，便于单测）。
  *
  * ## 为什么必须有它（真机 bug 的根因）
  *
- * `org.json` 的 `optString` 在值是 JSON `null` 时返回的是**字符串 "null"**，不是 null。
- * GitHub 对**正在运行**的 workflow run / job / step 返回的正是 `"conclusion": null`，
- * 于是解析出来是 `"null"` —— 非空 ⇒ 判定层把它当成「有结论」⇒
- * **正在跑的工作流被算成失败**（进度条写「失败 1」、详情页的「只看失败」也能筛出它）。
+ * GitHub 对**正在运行**的 workflow run / job / step 返回 `"conclusion": null`。
+ * 旧解析直接用 `optString`，JSON `null` 会被折成**字符串 `"null"`** ——
+ * 非空 ⇒ 判定层把它当成「有结论」⇒ **正在跑的工作流被算成失败**
+ * （进度条写「失败 1」、详情页的「只看失败」也能筛出它）。
  *
+ * 现在解析层统一走 `optNonNullString`（JSON `null` → `""`，见 `core/JsonExt.kt`），
+ * 这里只剩「空白也是没有值」这一层投影；两者叠加才是判定层要的「可空字符串」。
  * 同一个坑对 `started_at` / `completed_at` / `runner_name` 一样成立（排队中的 job 全为 null）。
  */
 internal fun JSONObject.optNullableString(key: String): String? =
-    optString(key).takeIf { it.isNotBlank() && it != "null" }
+    optNonNullString(key).takeIf { it.isNotBlank() }
 
 /** 同上，但字段本身不可空：伪值统一成空串（避免界面把 `"null"` 当内容显示出来）。 */
 internal fun JSONObject.optText(key: String): String = optNullableString(key).orEmpty()

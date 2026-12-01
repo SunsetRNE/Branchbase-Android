@@ -10,6 +10,7 @@ import com.branchbase.core.GithubWebSession
 import com.branchbase.core.RustBridge
 import com.branchbase.ui.log.Logger
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 星标 / 关注 / 复刻的**执行层**（网络与判定分离）。
@@ -260,7 +261,7 @@ object RepoActions {
                 else -> runCatching { JSONObject(body) }.getOrNull()?.let { o ->
                     when {
                         o.optBoolean("ok", false) -> null
-                        o.has("error") -> webSubscribeError(context, o.optString("error"))
+                        o.has("error") -> webSubscribeError(context, o.optNonNullString("error"))
                         else -> context.getString(R.string.error_write_failed)
                     }
                 } ?: context.getString(R.string.error_write_failed)
@@ -302,7 +303,7 @@ object RepoActions {
         val orgs = RustBridge.getJson(host, token, "/user/orgs?per_page=100")
             ?.takeIf { !it.startsWith("ERROR:") }
             ?.let { runCatching { org.json.JSONArray(it) }.getOrNull() }
-            ?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("login")?.takeIf { s -> s.isNotBlank() } } }
+            ?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optNonNullString("login")?.takeIf { s -> s.isNotBlank() } } }
             .orEmpty()
         return listOf(login) + orgs
     }
@@ -357,7 +358,7 @@ object RepoActions {
             Logger.net("POST /repos/$owner/$repo/forks 失败：$msg", "GitHubAPI")
             return ForkResult(error = msg.take(160))
         }
-        val full = runCatching { JSONObject(res).optString("full_name") }.getOrNull().orEmpty()
+        val full = runCatching { JSONObject(res).optNonNullString("full_name") }.getOrNull().orEmpty()
         Logger.net("POST /repos/$owner/$repo/forks → ${full.ifBlank { "202" }}", "GitHubAPI")
         return ForkResult(fullName = full.ifBlank { null })
     }

@@ -3,6 +3,7 @@ package com.branchbase.ui.repository
 import com.branchbase.R
 import org.json.JSONArray
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 本地合并与冲突解决的视图模型（阶段 5 的 UI 那半）。
@@ -64,12 +65,12 @@ fun parseMergeOutcome(raw: String): MergeOutcome {
     }
     return runCatching {
         val o = JSONObject(raw)
-        val branch = o.optString("branch")
-        val message = o.optString("message")
-        when (o.optString("outcome")) {
+        val branch = o.optNonNullString("branch")
+        val message = o.optNonNullString("message")
+        when (o.optNonNullString("outcome")) {
             "up_to_date" -> MergeOutcome.UpToDate
-            "fast_forward" -> MergeOutcome.FastForward(o.optString("head_sha"))
-            "merged" -> MergeOutcome.Merged(o.optString("head_sha"), message)
+            "fast_forward" -> MergeOutcome.FastForward(o.optNonNullString("head_sha"))
+            "merged" -> MergeOutcome.Merged(o.optNonNullString("head_sha"), message)
             "conflict" -> MergeOutcome.Conflict(branch, message, stringList(o.optJSONArray("conflicts")))
             else -> MergeOutcome.Failed(null)
         }
@@ -116,16 +117,16 @@ fun parseMergeState(json: String?): MergeState? {
         for (i in 0 until arr.length()) {
             val c = arr.optJSONObject(i) ?: continue
             conflicts += MergeConflictFile(
-                path = c.optString("path"),
-                kind = MergeConflictKind.of(c.optString("kind")),
+                path = c.optNonNullString("path"),
+                kind = MergeConflictKind.of(c.optNonNullString("kind")),
             )
         }
         MergeState(
             merging = o.optBoolean("merging", false),
-            branch = o.optString("branch"),
-            headSha = o.optString("head_sha"),
-            mergeHeadSha = o.optString("merge_head_sha"),
-            message = o.optString("message"),
+            branch = o.optNonNullString("branch"),
+            headSha = o.optNonNullString("head_sha"),
+            mergeHeadSha = o.optNonNullString("merge_head_sha"),
+            message = o.optNonNullString("message"),
             conflicts = conflicts,
         )
     }.getOrNull()
@@ -179,22 +180,22 @@ fun parseMergeAnalysis(json: String?): MergeAnalysis? {
         for (i in 0 until arr.length()) {
             val f = arr.optJSONObject(i) ?: continue
             files += MergeConflictDetail(
-                path = f.optString("path"),
-                kind = MergeConflictKind.of(f.optString("kind")),
+                path = f.optNonNullString("path"),
+                kind = MergeConflictKind.of(f.optNonNullString("kind")),
                 binary = f.optBoolean("binary", false),
-                oursSha = f.optString("ours_sha"),
-                theirsSha = f.optString("theirs_sha"),
-                baseSha = f.optString("base_sha"),
+                oursSha = f.optNonNullString("ours_sha"),
+                theirsSha = f.optNonNullString("theirs_sha"),
+                baseSha = f.optNonNullString("base_sha"),
                 oursSize = f.optInt("ours_size", 0),
                 theirsSize = f.optInt("theirs_size", 0),
                 baseSize = f.optInt("base_size", 0),
-                patch = f.optString("patch"),
+                patch = f.optNonNullString("patch"),
                 truncated = f.optBoolean("truncated", false),
                 // 老 `.so` 没有这几个键：缺了就是空串，界面据此如实说「内容读不到」，
                 // 而不是把空串当内容画出来（那会让人以为文件是空的）
-                ours = f.optString("ours"),
-                theirs = f.optString("theirs"),
-                worktree = f.optString("worktree"),
+                ours = f.optNonNullString("ours"),
+                theirs = f.optNonNullString("theirs"),
+                worktree = f.optNonNullString("worktree"),
                 contentTruncated = f.optBoolean("content_truncated", false),
             )
         }
@@ -240,7 +241,7 @@ private fun stringList(arr: JSONArray?): List<String> {
     if (arr == null) return emptyList()
     return buildList {
         for (i in 0 until arr.length()) {
-            val s = arr.optString(i)
+            val s = arr.optNonNullString(i)
             if (s.isNotBlank()) add(s)
         }
     }

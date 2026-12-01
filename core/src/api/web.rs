@@ -119,7 +119,9 @@ impl WebSession {
 
         let base = self.base();
         let url = format!("{base}{post_path}");
-        let resp = shared_http()
+        // 用**不跟随重定向**的客户端：会话过期时 GitHub 把内部 POST 302 到 /login，
+        // 跟随会把登录页当成写成功的正文（见 client.rs 的 web_form_http）。
+        let resp = crate::api::client::web_form_http()
             .post(&url)
             .header("Cookie", &self.cookie)
             .header("User-Agent", WEB_UA)
@@ -168,7 +170,13 @@ pub fn extract_meta(html: &str, name: &str) -> Option<String> {
     let mut from = 0usize;
     while let Some(rel) = html[from..].find(&needle) {
         let idx = from + rel;
-        let end = (idx + 400).min(html.len());
+        // 400 字节窗口：`content="…"` 一定紧跟 meta 标签，不必扫整页。
+        // **终点可能落在多字节字符中间**（content 里有中文 / emoji 的页面），旧实现直接
+        // `&html[idx..end]` 会 panic："byte index is not a char boundary" —— panic 跨过
+        // `extern "system"` 边界就是 SIGABRT（issue #2 P0-4 的另一半；JNI 侧的兜底见
+        // `bridge/jni.rs`，这里是不该依赖兜底的那一层）。退到最近的字符边界即可：
+        // 窗口只用于找 `content="`，少几个字节不影响结果。
+        let end = floor_char_boundary(html, (idx + 400).min(html.len()));
         let window = &html[idx..end];
         if let Some(c) = window.find("content=\"") {
             let s = c + "content=\"".len();
@@ -179,6 +187,19 @@ pub fn extract_meta(html: &str, name: &str) -> Option<String> {
         from = idx + needle.len();
     }
     None
+}
+
+/// 把字节下标退到最近的 UTF-8 字符边界（`str::floor_char_boundary` 至今仍是 unstable）。
+///
+/// 传进来的 `i` 超出 `s.len()` 时返回 `s.len()`，因此可以安全地用于「min(上限)」之后的切片。
+fn floor_char_boundary(s: &str, mut i: usize) -> usize {
+    if i >= s.len() {
+        return s.len();
+    }
+    while i > 0 && !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
 }
 
 #[cfg(test)]
@@ -203,7 +224,33 @@ mod tests {
     #[test]
     fn embedded_data_is_extracted() {
         let html = r#"<div><script type="application/json" data-target="react-app.embeddedData">{"payload":{"a":1}}</script></div>"#;
-        assert_eq!(extract_embedded_data(html), Some(r#"{"payload":{"a":1}}"#));
+        assert_eq!(extract_embedded_data(&html), Some(r#"{"payload":{"a":1}}"#));
         assert_eq!(extract_embedded_data("<html></html>"), None);
+    }
+
+    /// 400 字节窗口的终点落在多字节字符中间时不得 panic（旧实现直接切片 → SIGABRT）。
+    ///
+    /// 构造：`name="x"` 之后放 3 字节宽的中文，让 `idx + 400` 正好切在第 134 个字符中间。
+    #[test]
+    fn meta_window_does_not_split_multibyte_chars() {
+        let filler = "名".repeat(300); // 900 字节，远超窗口
+        let html = format!(r#"<meta name="x" content="c">{filler}"#);
+        let idx = 0;
+        // 400 与 3 互质之外的组合：确认窗口终点确实不在边界上（否则这个测试是空转的）
+        let end = (idx + 400).min(html.len());
+        assert!(!html.is_char_boundary(end), "测试构造失误：400 恰好落在字符边界");
+        assert_eq!(extract_meta(&html, "x").as_deref(), Some("c"));
+    }
+
+    /// 字符边界回退：正好落在边界上时不动；越界时钳到末尾。
+    #[test]
+    fn floor_char_boundary_is_safe() {
+        let s = "a名"; // 4 字节：`a` 占 0、`名` 占 1..=3
+        assert_eq!(super::floor_char_boundary(s, 0), 0);
+        assert_eq!(super::floor_char_boundary(s, 1), 1);
+        assert_eq!(super::floor_char_boundary(s, 2), 1); // 切在「名」中间 → 退到 1
+        assert_eq!(super::floor_char_boundary(s, 3), 1);
+        assert_eq!(super::floor_char_boundary(s, 4), 4); // 末尾本身是边界
+        assert_eq!(super::floor_char_boundary(s, 99), 4);
     }
 }

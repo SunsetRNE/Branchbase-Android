@@ -5,6 +5,7 @@ import com.branchbase.R
 import com.branchbase.ui.LocalizedText
 import org.json.JSONArray
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 仓库页三个按钮（星标 / 复刻 / 关注）的**判定规则**。
@@ -158,15 +159,15 @@ data class RepoViewerRelation(
                 starred = o.optBoolean("starred", false),
                 canStar = o.optBooleanOrNull("canStar"),
                 canFork = o.optBooleanOrNull("canFork"),
-                forkError = o.optString("forkError").takeIf { it.isNotBlank() },
+                forkError = o.optNonNullString("forkError").takeIf { it.isNotBlank() },
                 canWatch = o.optBooleanOrNull("canWatch"),
-                subscription = o.optString("subscription").takeIf { it.isNotBlank() }?.let { WatchLevel.fromId(it) },
+                subscription = o.optNonNullString("subscription").takeIf { it.isNotBlank() }?.let { WatchLevel.fromId(it) },
                 threadTypes = parseThreadTypes(o.optJSONArray("threadTypes")),
                 watchersCount = o.optLongOrNull("watchersCount"),
-                repositoryId = o.optString("repositoryId").takeIf { it.isNotBlank() },
+                repositoryId = o.optNonNullString("repositoryId").takeIf { it.isNotBlank() },
                 isFork = o.optBooleanOrNull("isFork"),
-                parentFullName = o.optString("parentFullName").takeIf { it.isNotBlank() },
-                source = runCatching { Source.valueOf(o.optString("source")) }.getOrDefault(Source.UNKNOWN),
+                parentFullName = o.optNonNullString("parentFullName").takeIf { it.isNotBlank() },
+                source = runCatching { Source.valueOf(o.optNonNullString("source")) }.getOrDefault(Source.UNKNOWN),
             )
         }.getOrNull()
         /** 网页未登录时的空壳（`not_logged_in` 只说明没会话，不是「不能做」）。 */
@@ -181,14 +182,14 @@ data class RepoViewerRelation(
                 starred = star?.optBoolean("viewerHasStarred", false) ?: false,
                 canStar = star?.optBooleanOrNull("canStar"),
                 canFork = fork?.optBooleanOrNull("canFork"),
-                forkError = fork?.optString("forkabilityError")?.takeIf { it.isNotBlank() },
+                forkError = fork?.optNonNullString("forkabilityError")?.takeIf { it.isNotBlank() },
                 canWatch = watch?.optBooleanOrNull("canWatch"),
-                subscription = data?.optString("subscriptionType")
+                subscription = data?.optNonNullString("subscriptionType")
                     ?.takeIf { it.isNotBlank() }
                     ?.let { WatchLevel.fromId(it) },
                 threadTypes = parseThreadTypes(data?.optJSONArray("subscribableThreadTypes")),
                 watchersCount = data?.optLongOrNull("watchersCount"),
-                repositoryId = data?.optString("repositoryId")?.takeIf { it.isNotBlank() },
+                repositoryId = data?.optNonNullString("repositoryId")?.takeIf { it.isNotBlank() },
                 source = Source.WEB,
             )
         }
@@ -205,7 +206,7 @@ data class RepoViewerRelation(
                 starred = repo.optBoolean("viewerHasStarred", false),
                 canFork = repo.optBooleanOrNull("forkingAllowed"),
                 canWatch = true,
-                subscription = repo.optString("viewerSubscription")
+                subscription = repo.optNonNullString("viewerSubscription")
                     .takeIf { it.isNotBlank() }
                     ?.let(::watchLevelOfGraphQL),
                 watchersCount = repo.optJSONObject("watchers")?.optLongOrNull("totalCount"),
@@ -213,7 +214,7 @@ data class RepoViewerRelation(
                 // parent{nameWithOwner}），只是以前没解析 —— 补上就白得复刻关系，不必多一次请求。
                 isFork = repo.optBooleanOrNull("isFork"),
                 parentFullName = repo.optJSONObject("parent")
-                    ?.optString("nameWithOwner")
+                    ?.optNonNullString("nameWithOwner")
                     ?.takeIf { it.isNotBlank() },
                 source = Source.GRAPHQL,
             )
@@ -232,7 +233,7 @@ private fun parseThreadTypes(arr: JSONArray?): List<WatchThreadType> {
     if (arr == null) return emptyList()
     return (0 until arr.length()).mapNotNull { i ->
         val o = arr.optJSONObject(i) ?: return@mapNotNull null
-        val name = o.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val name = o.optNonNullString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
         WatchThreadType(
             name = name,
             enabled = o.optBoolean("enabled", true),

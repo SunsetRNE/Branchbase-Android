@@ -3,6 +3,7 @@ package com.branchbase.ui.repository
 import org.json.JSONArray
 import androidx.annotation.StringRes
 import com.branchbase.R
+import com.branchbase.core.optNonNullString
 
 /** 本地分支（`nativeLocalBranches` 的输出元素）。 */
 data class LocalBranchInfo(
@@ -55,12 +56,12 @@ fun parseLocalBranchInfos(json: String?): List<LocalBranchInfo> {
         val arr = JSONArray(json)
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val name = o.optString("name")
+            val name = o.optNonNullString("name")
             if (name.isBlank()) return@mapNotNull null
             LocalBranchInfo(
                 name = name,
                 isHead = o.optBoolean("is_head", false),
-                upstream = o.optString("upstream"),
+                upstream = o.optNonNullString("upstream"),
                 ahead = o.optInt("ahead", 0),
                 behind = o.optInt("behind", 0),
             )
@@ -74,11 +75,11 @@ fun parseRemoteBranchInfos(json: String?): List<RemoteBranchInfo> {
         val arr = JSONArray(json)
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val name = o.optString("name")
+            val name = o.optNonNullString("name")
             if (name.isBlank()) return@mapNotNull null
             RemoteBranchInfo(
                 name = name,
-                local = o.optString("local"),
+                local = o.optNonNullString("local"),
                 hasLocal = o.optBoolean("has_local", false),
                 ahead = o.optInt("ahead", 0),
                 behind = o.optInt("behind", 0),

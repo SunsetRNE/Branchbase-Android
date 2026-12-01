@@ -67,6 +67,7 @@ import com.branchbase.ui.theme.TintRole
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 项目页（仓库首页）。
@@ -108,9 +109,9 @@ fun RepositoryOverviewContent(
     onOpenContributors: () -> Unit = {},
 ) {
     val session = remember(sessionJson) { runCatching { JSONObject(sessionJson) }.getOrNull() }
-    val host = session?.optString("host", "github.com") ?: "github.com"
-    val token = session?.optJSONObject("token")?.optString("access_token").orEmpty()
-    val login = session?.optJSONObject("user")?.optString("login").orEmpty()
+    val host = session?.optNonNullString("host", "github.com") ?: "github.com"
+    val token = session?.optJSONObject("token")?.optNonNullString("access_token").orEmpty()
+    val login = session?.optJSONObject("user")?.optNonNullString("login").orEmpty()
     val context = LocalContext.current
 
     // 首帧快照：这个仓库上一轮已经渲染过就**当帧**把内容摆上（见 [RepoOverviewMemory]）。

@@ -186,6 +186,7 @@ import androidx.compose.ui.geometry.Size
 import com.branchbase.ui.theme.textColor
 import com.branchbase.ui.theme.cardShadow
 import com.branchbase.ui.theme.CardShadowLevel
+import com.branchbase.core.optNonNullString
 
 private const val ACTIVITY_DAY_MS = 24L * 60 * 60 * 1000
 
@@ -235,16 +236,16 @@ fun ProfileScreen(
     // —— 这个页面每重组一次就要把整份 session 解析三遍，而它在 Main ↔ 子页切换时会反复重组。
     val session = remember(sessionJson) { runCatching { JSONObject(sessionJson) }.getOrNull() }
     val token = remember(session) {
-        runCatching { session?.getJSONObject("token")?.optString("access_token") }.getOrNull() ?: ""
+        runCatching { session?.getJSONObject("token")?.optNonNullString("access_token") }.getOrNull() ?: ""
     }
-    val host = remember(session) { session?.optString("host", "github.com") ?: "github.com" }
+    val host = remember(session) { session?.optNonNullString("host", "github.com") ?: "github.com" }
     var repos by remember { mutableStateOf<List<RepoItem>>(emptyList()) }
     var reposLoading by remember { mutableStateOf(true) }
     val user = remember(session) { runCatching { session?.getJSONObject("user") }.getOrNull() }
     // login 兜底顺序：session.user.login → 当前账号（多账号表）→ 空
     // （OAuth 交换的 session 原本只有 token，user 由 LoginViewModel 登录后补全）
     val accountLogin = remember { AccountStore.currentLogin(context) }
-    val login = user?.optString("login")?.takeIf { it.isNotBlank() && it != "null" }
+    val login = user?.optNonNullString("login")?.takeIf { it.isNotBlank() }
         ?: accountLogin.takeIf { it.isNotBlank() }
         ?: ""
     // 个人主页缓存（仓库列表 / 贡献日历 / 活动，TTL 10 分钟）
@@ -294,9 +295,9 @@ fun ProfileScreen(
         loadRepos()
         reposLoading = false
     }
-    val name = user?.optString("name")?.takeIf { it.isNotBlank() && it != "null" }
-    val avatarUrl = user?.optString("avatar_url")?.takeIf { it.isNotBlank() && it != "null" }
-    val bio = user?.optString("bio")?.takeIf { it.isNotBlank() && it != "null" }
+    val name = user?.optNonNullString("name")?.takeIf { it.isNotBlank() }
+    val avatarUrl = user?.optNonNullString("avatar_url")?.takeIf { it.isNotBlank() }
+    val bio = user?.optNonNullString("bio")?.takeIf { it.isNotBlank() }
     val followers = user?.optLong("followers") ?: 0L
     val following = user?.optLong("following") ?: 0L
     val publicRepos = user?.optLong("public_repos") ?: 0L
@@ -1222,41 +1223,41 @@ internal fun parseEvents(json: String?): List<ActivityEvent> {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 // 分页拉取可能重叠，按事件 id 去重
-                val id = o.optString("id")
+                val id = o.optNonNullString("id")
                 if (id.isNotBlank() && !seen.add(id)) continue
-                val type = o.optString("type")
-                val repo = o.optJSONObject("repo")?.optString("name").orEmpty()
+                val type = o.optNonNullString("type")
+                val repo = o.optJSONObject("repo")?.optNonNullString("name").orEmpty()
                 val payload = o.optJSONObject("payload")
                 val actor = o.optJSONObject("actor")
                 // events API 的 PushEvent payload 被裁剪：只有 ref/head/before，
                 // 没有 size / commits（旧实现读 size 恒为 0，显示「推送了 0 个提交」）
-                val branch = payload?.optString("ref").orEmpty()
+                val branch = payload?.optNonNullString("ref").orEmpty()
                     .removePrefix("refs/heads/")
                     .removePrefix("refs/tags/")
                     .takeIf { it.isNotBlank() }
-                val head = payload?.optString("head").orEmpty().take(7).takeIf { it.isNotBlank() }
+                val head = payload?.optNonNullString("head").orEmpty().take(7).takeIf { it.isNotBlank() }
                 val detail = when (type) {
                     "PushEvent" -> pushDetail(branch, 1, head)
                     "CreateEvent" -> createdOrDeleted(
                         res = R.string.activity_created_named,
                         plainRes = R.string.activity_created,
-                        kindRes = when (payload?.optString("ref_type").orEmpty()) {
+                        kindRes = when (payload?.optNonNullString("ref_type").orEmpty()) {
                             "branch" -> R.string.activity_kind_branch
                             "tag" -> R.string.activity_kind_tag
                             "repository" -> R.string.activity_kind_repository
                             else -> R.string.activity_kind_content
                         },
-                        name = payload?.optString("ref").orEmpty(),
+                        name = payload?.optNonNullString("ref").orEmpty(),
                     )
                     "DeleteEvent" -> createdOrDeleted(
                         res = R.string.activity_deleted_named,
                         plainRes = R.string.activity_deleted,
-                        kindRes = when (payload?.optString("ref_type").orEmpty()) {
+                        kindRes = when (payload?.optNonNullString("ref_type").orEmpty()) {
                             "branch" -> R.string.activity_kind_branch
                             "tag" -> R.string.activity_kind_tag
                             else -> R.string.activity_kind_ref
                         },
-                        name = payload?.optString("ref").orEmpty(),
+                        name = payload?.optNonNullString("ref").orEmpty(),
                     )
                     "WatchEvent" -> LocalizedText(R.string.activity_starred_repo)
                     "ForkEvent" -> LocalizedText(R.string.activity_forked_repo)
@@ -1269,7 +1270,7 @@ internal fun parseEvents(json: String?): List<ActivityEvent> {
                         val n = payload?.optInt("number") ?: payload?.optJSONObject("pull_request")?.optInt("number") ?: 0
                         LocalizedText(
                             R.string.activity_pull_request_action,
-                            listOf(eventActionText(payload?.optString("action").orEmpty()), n),
+                            listOf(eventActionText(payload?.optNonNullString("action").orEmpty()), n),
                         )
                     }
                     "PullRequestReviewEvent" -> {
@@ -1282,12 +1283,12 @@ internal fun parseEvents(json: String?): List<ActivityEvent> {
                     }
                     "ReleaseEvent" -> LocalizedText(
                         R.string.activity_published_release,
-                        listOf(payload?.optJSONObject("release")?.optString("tag_name").orEmpty()),
+                        listOf(payload?.optJSONObject("release")?.optNonNullString("tag_name").orEmpty()),
                     )
                     "PublicEvent" -> LocalizedText(R.string.activity_made_public)
                     "IssuesEvent" -> {
                         val n = payload?.optJSONObject("issue")?.optInt("number") ?: 0
-                        val action = eventActionText(payload?.optString("action").orEmpty())
+                        val action = eventActionText(payload?.optNonNullString("action").orEmpty())
                         if (n > 0) {
                             LocalizedText(R.string.activity_issue_action, listOf(action, n))
                         } else {
@@ -1304,9 +1305,9 @@ internal fun parseEvents(json: String?): List<ActivityEvent> {
                         type = type,
                         repo = repo,
                         detail = detail,
-                        createdAt = parseIsoTime(o.optString("created_at")),
-                        actor = actor?.optString("login").orEmpty(),
-                        actorAvatar = actor?.optString("avatar_url")?.takeIf { it.isNotBlank() },
+                        createdAt = parseIsoTime(o.optNonNullString("created_at")),
+                        actor = actor?.optNonNullString("login").orEmpty(),
+                        actorAvatar = actor?.optNonNullString("avatar_url")?.takeIf { it.isNotBlank() },
                         title = eventTitle(type, payload),
                         branch = branch,
                         head = head,
@@ -1371,18 +1372,18 @@ private fun eventActionText(action: String): LocalizedText = when (action) {
  */
 private fun eventTitle(type: String, payload: JSONObject?): String? {
     val raw = when (type) {
-        "IssueCommentEvent", "IssuesEvent" -> payload?.optJSONObject("issue")?.optString("title")
+        "IssueCommentEvent", "IssuesEvent" -> payload?.optJSONObject("issue")?.optNonNullString("title")
         "PullRequestEvent", "PullRequestReviewEvent" ->
-            payload?.optJSONObject("pull_request")?.optString("title")
-        "ReleaseEvent" -> payload?.optJSONObject("release")?.optString("name")
+            payload?.optJSONObject("pull_request")?.optNonNullString("title")
+        "ReleaseEvent" -> payload?.optJSONObject("release")?.optNonNullString("name")
             ?.takeIf { it.isNotBlank() }
-            ?: payload?.optJSONObject("release")?.optString("tag_name")
-        "ForkEvent" -> payload?.optJSONObject("forkee")?.optString("full_name")
-        "MemberEvent" -> payload?.optJSONObject("member")?.optString("login")
-        "GollumEvent" -> payload?.optJSONArray("pages")?.optJSONObject(0)?.optString("page_name")
+            ?: payload?.optJSONObject("release")?.optNonNullString("tag_name")
+        "ForkEvent" -> payload?.optJSONObject("forkee")?.optNonNullString("full_name")
+        "MemberEvent" -> payload?.optJSONObject("member")?.optNonNullString("login")
+        "GollumEvent" -> payload?.optJSONArray("pages")?.optJSONObject(0)?.optNonNullString("page_name")
         else -> null
     }
-    return raw?.trim()?.takeIf { it.isNotBlank() && it != "null" }
+    return raw?.trim()?.takeIf { it.isNotBlank() }
 }
 
 /**
@@ -3496,26 +3497,26 @@ internal fun parseRepos(json: String, me: String = ""): List<RepoItem> {
         (0 until arr.length()).map { i ->
             val it = arr.getJSONObject(i)
             RepoItem(
-                name = it.optString("name"),
-                fullName = it.optString("full_name"),
-                description = it.optString("description").takeIf { d -> d.isNotBlank() && d != "null" },
-                language = it.optString("language").takeIf { l -> l.isNotBlank() && l != "null" },
+                name = it.optNonNullString("name"),
+                fullName = it.optNonNullString("full_name"),
+                description = it.optNonNullString("description").takeIf { d -> d.isNotBlank() },
+                language = it.optNonNullString("language").takeIf { l -> l.isNotBlank() },
                 stars = it.optLong("stargazers_count"),
                 forks = it.optLong("forks_count"),
-                pushedAt = it.optString("pushed_at").ifBlank { it.optString("updated_at") },
+                pushedAt = it.optNonNullString("pushed_at").ifBlank { it.optNonNullString("updated_at") },
                 isPrivate = it.optBoolean("private", false),
                 relation = repoRelationOf(
-                    ownerLogin = it.optJSONObject("owner")?.optString("login"),
+                    ownerLogin = it.optJSONObject("owner")?.optNonNullString("login"),
                     me = me,
                     canPush = it.optJSONObject("permissions")?.optBoolean("push", false) ?: false,
                     canPull = it.optJSONObject("permissions")?.optBoolean("pull", true) ?: true,
                     isPrivate = it.optBoolean("private", false),
                 ),
-                ownerType = it.optJSONObject("owner")?.optString("type").orEmpty(),
+                ownerType = it.optJSONObject("owner")?.optNonNullString("type").orEmpty(),
                 isFork = it.optBoolean("fork", false),
                 access = com.branchbase.ui.repository.repoAccessKindOf(
-                    ownerLogin = it.optJSONObject("owner")?.optString("login"),
-                    ownerType = it.optJSONObject("owner")?.optString("type"),
+                    ownerLogin = it.optJSONObject("owner")?.optNonNullString("login"),
+                    ownerType = it.optJSONObject("owner")?.optNonNullString("type"),
                     me = me,
                     canPush = it.optJSONObject("permissions")?.optBoolean("push", false) ?: false,
                 ),

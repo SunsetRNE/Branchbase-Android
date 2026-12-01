@@ -43,10 +43,11 @@ fun runDotColor(status: String, conclusion: String?): Color = stateTone(status, 
 /**
  * 把「缺省 / 空 / 字面量 `"null"`」三种伪值统一成 `null`（纯函数，便于单测）。
  *
- * 为什么要在这一层再兜一次：`org.json` 的 `optString` 对 JSON `null` 返回的是**字符串 "null"**，
- * 一旦哪条解析路径漏了归一化（`RepositoryModels` 里已经统一走 `optNullableString`），
- * 判定层就会把「还没结论」当成「有结论」—— 真机现象是**正在跑的工作流被算成失败**。
- * 判定与配色属于「不能出错的那一侧」，所以这里独立再防一次，不依赖上游是否干净。
+ * 为什么要在这一层再兜一次：JSON 解析已经统一走 `optNonNullString`（JSON `null` → `""`，
+ * 见 `core/JsonExt.kt`），但这个函数也吃**非 JSON 来源**的字符串（旧缓存、日志回放、
+ * 将来新增的解析路径）。判定与配色属于「不能出错的那一侧」——
+ * 一旦某个来源漏了归一化，判定层就会把「还没结论」当成「有结论」，
+ * 真机现象是**正在跑的工作流被算成失败**。所以这里独立再防一次。
  */
 fun String?.normalizedConclusion(): String? = this?.takeIf { it.isNotBlank() && it != "null" }
 

@@ -75,6 +75,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 编辑资料页：修改当前登录用户的 GitHub 公开资料（PATCH /user）。
@@ -117,15 +118,15 @@ fun ProfileEditScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val host = remember(sessionJson) {
-        runCatching { JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com")
+        runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
     }
     val token = remember(sessionJson) {
-        runCatching { JSONObject(sessionJson).optJSONObject("token")?.optString("access_token").orEmpty() }.getOrDefault("")
+        runCatching { JSONObject(sessionJson).optJSONObject("token")?.optNonNullString("access_token").orEmpty() }.getOrDefault("")
     }
     val user = remember(sessionJson) { runCatching { JSONObject(sessionJson).optJSONObject("user") }.getOrNull() }
 
     fun field(key: String): String =
-        user?.optString(key)?.takeIf { it.isNotBlank() && it != "null" } ?: ""
+        user?.optNonNullString(key)?.takeIf { it.isNotBlank() } ?: ""
 
     // 进入页面时的一份快照：既是「未保存改动」的判据，也是 PATCH body 的基线。
     // 不能每次重组重读 sessionJson —— 保存失败后用户继续编辑时，会话里的值可能已经被刷新。

@@ -101,7 +101,7 @@ object AccountRenewal {
      */
     internal fun swapToken(session: String, tokenJson: String): String? {
         val token = runCatching { JSONObject(tokenJson) }.getOrNull() ?: return null
-        if (token.optString("access_token").isBlank()) return null
+        if (token.optNonNullString("access_token").isBlank()) return null
         val root = runCatching { JSONObject(session) }.getOrNull() ?: JSONObject()
         return runCatching { root.put("token", token).toString() }.getOrNull()
     }

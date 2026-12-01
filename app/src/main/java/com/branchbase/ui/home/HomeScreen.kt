@@ -97,6 +97,7 @@ import com.branchbase.ui.notification.NotificationPrefetcher
 import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.ui.log.Logger
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 计数未知时的占位（部分失败）：不猜数字，也不让整块变成空态。
@@ -128,14 +129,14 @@ fun HomeScreen(
     val context = LocalContext.current
     val user = runCatching { JSONObject(sessionJson).getJSONObject("user") }.getOrNull()
     // login 兜底：session.user → 当前账号（多账号表）→ 占位
-    val login = user?.optString("login")?.takeIf { it.isNotBlank() && it != "null" }
+    val login = user?.optNonNullString("login")?.takeIf { it.isNotBlank() }
         ?: AccountStore.currentLogin(context).takeIf { it.isNotBlank() }
         ?: stringResource(R.string.label_user)
-    val avatarUrl = user?.optString("avatar_url")?.takeIf { it.isNotBlank() }
+    val avatarUrl = user?.optNonNullString("avatar_url")?.takeIf { it.isNotBlank() }
 
     // 解析 token 与 host，用于拉取数据
-    val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optString("access_token") }.getOrNull() ?: ""
-    val host = runCatching { JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com")
+    val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optNonNullString("access_token") }.getOrNull() ?: ""
+    val host = runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("branchbase", Context.MODE_PRIVATE) }
 
@@ -428,12 +429,11 @@ internal fun parseRepoList(json: String): List<RepoSummary> {
         (0 until arr.length()).map { i ->
             val obj = arr.getJSONObject(i)
             RepoSummary(
-                fullName = obj.optString("full_name"),
-                // optString 对 JSON null 会返回字符串 "null"（GitHub 的 description / language
-                // 恰好大量为 null），不判 isNull 就会在卡片上原样印出「null」——
-                // 与 login 的处理同一套判据（见 HomeScreen 顶部 login 的兜底）。
-                desc = obj.stringOrEmpty("description"),
-                language = obj.stringOrNull("language")?.takeIf { it.isNotBlank() },
+                fullName = obj.optNonNullString("full_name"),
+                // description / language 在 GitHub 上大量为 JSON null：
+                // 走 optNonNullString（唯一口径）才不会被印成字面量「null」。
+                desc = obj.optNonNullString("description"),
+                language = obj.optNonNullString("language").takeIf { it.isNotBlank() },
                 stars = obj.optLong("stargazers_count").let { formatCount(it) },
                 forks = obj.optLong("forks_count").let { formatCount(it) },
                 // 这两个字段两份响应（/user/repos 与 /user/starred）都有；缺字段时是 false，
@@ -444,13 +444,6 @@ internal fun parseRepoList(json: String): List<RepoSummary> {
         }
     }.getOrDefault(emptyList())
 }
-
-/** 取字符串字段：JSON `null` / 缺字段 / 空白都归一到 `""`，不会退化成字面量 "null"。 */
-private fun JSONObject.stringOrEmpty(key: String): String = stringOrNull(key).orEmpty()
-
-/** 取可空字符串字段：JSON `null` / 缺字段 / 空白 → `null`。 */
-private fun JSONObject.stringOrNull(key: String): String? =
-    if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
 
 private fun formatCount(n: Long): String = when {
     n >= 1000 -> "%.1fk".format(n / 1000.0)
@@ -463,10 +456,10 @@ private fun parseActivities(json: String): List<Activity> {
         val arr = org.json.JSONArray(json)
         (0 until arr.length()).mapNotNull { i ->
             val obj = arr.getJSONObject(i)
-            val type = obj.optString("type")
-            val actor = obj.optJSONObject("actor")?.optString("login") ?: return@mapNotNull null
-            val repoName = obj.optJSONObject("repo")?.optString("name") ?: ""
-            val createdAt = obj.optString("created_at")
+            val type = obj.optNonNullString("type")
+            val actor = obj.optJSONObject("actor")?.optNonNullString("login") ?: return@mapNotNull null
+            val repoName = obj.optJSONObject("repo")?.optNonNullString("name") ?: ""
+            val createdAt = obj.optNonNullString("created_at")
             // 整句资源：原来拼 "$actor $verb $repoName"，只有中文语序拼得对
             val (icon, tint, text) = when (type) {
                 // 色按「动作的性质」分，与 More 菜单同一套语义：星=警告橙、复刻/PR=紫、

@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /** 两个分支的比较结果（`GET /compare/{base}...{head}`）。 */
 internal data class CompareInfo(val aheadBy: Int, val behindBy: Int, val status: String)
@@ -105,7 +106,7 @@ private fun parseCompare(json: String?): CompareInfo? {
         CompareInfo(
             aheadBy = o.optInt("ahead_by", 0),
             behindBy = o.optInt("behind_by", 0),
-            status = o.optString("status"),
+            status = o.optNonNullString("status"),
         )
     }.getOrNull()
 }
@@ -117,7 +118,7 @@ internal fun parseBranchNames(json: String?): List<String> {
     return runCatching {
         val arr = JSONArray(json)
         (0 until arr.length()).mapNotNull { i ->
-            arr.optJSONObject(i)?.optString("name")?.takeIf { it.isNotBlank() }
+            arr.optJSONObject(i)?.optNonNullString("name")?.takeIf { it.isNotBlank() }
         }
     }.getOrDefault(emptyList())
 }
@@ -144,10 +145,10 @@ fun BranchSyncScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val host = remember(sessionJson) {
-        runCatching { JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com")
+        runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
     }
     val token = remember(sessionJson) {
-        runCatching { JSONObject(sessionJson).optJSONObject("token")?.optString("access_token").orEmpty() }
+        runCatching { JSONObject(sessionJson).optJSONObject("token")?.optNonNullString("access_token").orEmpty() }
             .getOrDefault("")
     }
 

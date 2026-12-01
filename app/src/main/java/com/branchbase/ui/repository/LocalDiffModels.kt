@@ -2,6 +2,7 @@ package com.branchbase.ui.repository
 
 import org.json.JSONArray
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 本地 diff（`diff_worktree` / `diff_commit`）的视图模型与解析 —— 纯逻辑，可 JVM 单测。
@@ -85,7 +86,7 @@ internal fun parseLocalDiff(json: String?): LocalDiffView? {
     if (json.isNullOrBlank()) return null
     return runCatching {
         val root = JSONObject(json)
-        val sections = splitPatchByFile(root.optString("patch"))
+        val sections = splitPatchByFile(root.optNonNullString("patch"))
         val stats: JSONArray = root.optJSONArray("files") ?: JSONArray()
         // 两段数量对不上时**不按下标配**（宁可全都不画，也不把 A 的差异画到 B 名下）。
         // 引擎那边有 `diff_worktree_未跟踪文件带内容且两段按下标对齐` 钉着这条不变量，
@@ -93,11 +94,11 @@ internal fun parseLocalDiff(json: String?): LocalDiffView? {
         val aligned = sections.size == stats.length()
         val files = (0 until stats.length()).mapNotNull { i ->
             val o = stats.optJSONObject(i) ?: return@mapNotNull null
-            val path = o.optString("path")
+            val path = o.optNonNullString("path")
             if (path.isBlank()) return@mapNotNull null
             LocalDiffFile(
                 path = path,
-                status = o.optString("status").ifBlank { "M" }.take(1),
+                status = o.optNonNullString("status").ifBlank { "M" }.take(1),
                 additions = o.optInt("additions"),
                 deletions = o.optInt("deletions"),
                 patch = if (aligned) sections.getOrNull(i).orEmpty() else "",

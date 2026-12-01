@@ -129,6 +129,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.branchbase.core.optNonNullString
 
 /**
  * 消息（通知收件箱）页。
@@ -188,10 +189,10 @@ fun NotificationScreen(
     }
 
     val host = remember(sessionJson) {
-        runCatching { org.json.JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com")
+        runCatching { org.json.JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
     }
     val token = remember(sessionJson) {
-        runCatching { org.json.JSONObject(sessionJson).getJSONObject("token").optString("access_token") }.getOrNull() ?: ""
+        runCatching { org.json.JSONObject(sessionJson).getJSONObject("token").optNonNullString("access_token") }.getOrNull() ?: ""
     }
     /**
      * 账号桶键：`host|login`。
@@ -203,8 +204,8 @@ fun NotificationScreen(
     val accountKey = remember(sessionJson) {
         runCatching {
             val root = org.json.JSONObject(sessionJson)
-            val h = root.optString("host", "github.com").ifBlank { "github.com" }
-            val login = root.optJSONObject("user")?.optString("login").orEmpty()
+            val h = root.optNonNullString("host", "github.com").ifBlank { "github.com" }
+            val login = root.optJSONObject("user")?.optNonNullString("login").orEmpty()
             "$h|$login"
         }.getOrDefault("github.com|")
     }

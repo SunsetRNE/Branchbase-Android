@@ -2,6 +2,7 @@ package com.branchbase.ui.search
 
 import android.content.Context
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 搜索选项的**记忆**：目标类型 / 排序倾向 / 语言 / 高级筛选，四维一套。
@@ -54,16 +55,16 @@ internal class SearchOptionStore(context: Context, login: String) {
             val advancedObj = obj.optJSONObject("advanced")
             val advanced = buildMap {
                 advancedObj?.keys()?.forEach { name ->
-                    val value = advancedObj.optString(name)
+                    val value = advancedObj.optNonNullString(name)
                     if (value.isNotBlank()) put(name, value)
                 }
             }
             SearchOptions(
                 // 未知类型（旧版本存的值 / 改名之后）退回默认，而不是让整份记忆失效
-                type = SearchType.entries.firstOrNull { it.cacheKey == obj.optString("type") }
+                type = SearchType.entries.firstOrNull { it.cacheKey == obj.optNonNullString("type") }
                     ?: SearchType.REPOS,
-                sortKey = obj.optString("sort"),
-                language = obj.optString("language").takeIf { it.isNotBlank() },
+                sortKey = obj.optNonNullString("sort"),
+                language = obj.optNonNullString("language").takeIf { it.isNotBlank() },
                 advanced = advanced,
             )
         }.getOrNull()

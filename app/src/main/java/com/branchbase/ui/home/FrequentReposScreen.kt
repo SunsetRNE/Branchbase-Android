@@ -83,6 +83,7 @@ import com.branchbase.ui.theme.CardShadowLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 「常用仓库」管理页（首页长按标题 / 点右上管理图标进入）。
@@ -120,8 +121,8 @@ import org.json.JSONObject
 fun FrequentReposScreen(sessionJson: String, onBack: () -> Unit) {
     LaunchedEffect(Unit) { Logger.ui("进入常用仓库管理页", "Compose") }
     val context = LocalContext.current
-    val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optString("access_token") }.getOrNull() ?: ""
-    val host = runCatching { JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com")
+    val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optNonNullString("access_token") }.getOrNull() ?: ""
+    val host = runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
     val bucket = remember(sessionJson, context) { frequentRepoBucket(context, sessionJson) }
 
     var repos by remember { mutableStateOf<List<RepoSummary>>(emptyList()) }

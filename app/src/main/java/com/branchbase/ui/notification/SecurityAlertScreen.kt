@@ -50,6 +50,7 @@ import com.branchbase.ui.theme.Primer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 安全警报落地页。
@@ -70,10 +71,10 @@ fun SecurityAlertScreen(
     onOpenRepo: () -> Unit,
 ) {
     val host = remember(sessionJson) {
-        runCatching { JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com")
+        runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
     }
     val token = remember(sessionJson) {
-        runCatching { JSONObject(sessionJson).getJSONObject("token").optString("access_token") }.getOrNull() ?: ""
+        runCatching { JSONObject(sessionJson).getJSONObject("token").optNonNullString("access_token") }.getOrNull() ?: ""
     }
 
     var detail by remember { mutableStateOf<SecurityDetail?>(null) }
@@ -90,9 +91,9 @@ fun SecurityAlertScreen(
     //   而 notificationKey 只按 path 建键，会让两个账号在同设备上互相污染缓存。
     //   profileKey 带 login，把结果绑定到当前账号；TTL 仍用 TYPE_NOTIFICATION（2 分钟）。
     val login = remember(sessionJson) {
-        runCatching { JSONObject(sessionJson).getJSONObject("user").optString("login") }
+        runCatching { JSONObject(sessionJson).getJSONObject("user").optNonNullString("login") }
             .getOrNull()
-            ?.takeIf { it.isNotBlank() && it != "null" }
+            ?.takeIf { it.isNotBlank() }
             ?: AccountStore.currentLogin(context)
     }
     val cacheKey = remember(login, path) {

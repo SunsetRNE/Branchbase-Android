@@ -2,6 +2,7 @@ package com.branchbase.ui.notification
 
 import org.json.JSONArray
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 「这条通知对应的 PR，现在到底卡在谁那儿」—— **P1 纯逻辑层**（不接 UI、不发请求）。
@@ -215,23 +216,23 @@ fun parsePrMeta(responseJson: String, refs: List<NotifPrRef>, nowMs: Long = 0L):
             ?: return@forEachIndexed
         out[ref.threadId] = NotifPrMeta(
             threadId = ref.threadId,
-            state = pr.optString("state", ""),
+            state = pr.optNonNullString("state", ""),
             isDraft = pr.optBoolean("isDraft", false),
-            ci = ciStateOf(pr.optJSONObject("statusCheckRollup")?.optString("state")),
-            myReview = myReviewOf(pr.optJSONObject("viewerLatestReview")?.optString("state")),
-            myReviewAtMs = parseIsoMs(pr.optJSONObject("viewerLatestReview")?.optString("submittedAt").orEmpty()),
+            ci = ciStateOf(pr.optJSONObject("statusCheckRollup")?.optNonNullString("state")),
+            myReview = myReviewOf(pr.optJSONObject("viewerLatestReview")?.optNonNullString("state")),
+            myReviewAtMs = parseIsoMs(pr.optJSONObject("viewerLatestReview")?.optNonNullString("submittedAt").orEmpty()),
             lastCommitAtMs = parseIsoMs(
                 pr.optJSONObject("commits")
                     ?.optJSONArray("nodes")
                     ?.optJSONObject(0)
                     ?.optJSONObject("commit")
-                    ?.optString("committedDate")
+                    ?.optNonNullString("committedDate")
                     .orEmpty(),
             ),
-            reviewDecision = pr.optString("reviewDecision").takeIf { it.isNotBlank() && it != "null" },
+            reviewDecision = pr.optNonNullString("reviewDecision").takeIf { it.isNotBlank() },
             requestedOfMe = requestedReviewersOfMe(pr.optJSONObject("reviewRequests")),
             labels = labelsOf(pr.optJSONObject("labels")?.optJSONArray("nodes")),
-            milestone = pr.optJSONObject("milestone")?.optString("title")?.takeIf { it.isNotBlank() },
+            milestone = pr.optJSONObject("milestone")?.optNonNullString("title")?.takeIf { it.isNotBlank() },
             fetchedAtMs = nowMs,
         )
     }
@@ -335,7 +336,7 @@ private fun requestedReviewersOfMe(requests: JSONObject?): Boolean {
     val nodes = requests?.optJSONArray("nodes") ?: return false
     for (i in 0 until nodes.length()) {
         val reviewer = nodes.optJSONObject(i)?.optJSONObject("requestedReviewer") ?: continue
-        if (reviewer.optString("login").isNotBlank()) return true
+        if (reviewer.optNonNullString("login").isNotBlank()) return true
     }
     return false
 }
@@ -344,8 +345,8 @@ private fun labelsOf(nodes: JSONArray?): List<NotifPrLabel> {
     if (nodes == null) return emptyList()
     return (0 until nodes.length()).mapNotNull { i ->
         val o = nodes.optJSONObject(i) ?: return@mapNotNull null
-        val name = o.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-        NotifPrLabel(name = name, colorHex = o.optString("color"))
+        val name = o.optNonNullString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        NotifPrLabel(name = name, colorHex = o.optNonNullString("color"))
     }
 }
 

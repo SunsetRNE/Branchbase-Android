@@ -61,7 +61,7 @@ data class TranslatePageSnapshot(
             val o = JSONObject(json)
             TranslatePageSnapshot(
                 on = o.optBoolean("on", false),
-                status = o.optString("status", STATUS_IDLE).takeIf { it in STATUSES } ?: STATUS_IDLE,
+                status = o.optNonNullString("status", STATUS_IDLE).takeIf { it in STATUSES } ?: STATUS_IDLE,
                 translated = o.optInt("translated", 0).coerceAtLeast(0),
                 candidates = o.optInt("candidates", 0).coerceAtLeast(0),
                 chars = o.optInt("chars", 0).coerceAtLeast(0),

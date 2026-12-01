@@ -138,6 +138,7 @@ import com.branchbase.ui.theme.textColor
 import com.branchbase.ui.theme.CardShadowLevel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 搜索界面（参考 GitHub 网页版三层结构）。
@@ -157,8 +158,8 @@ fun SearchScreen(
     onOpenInApp: (RepoDeepLink) -> Unit,
 ) {
     LaunchedEffect(Unit) { Logger.ui("进入搜索页", "Compose") }
-    val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optString("access_token") }.getOrNull() ?: ""
-    val host = runCatching { JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com")
+    val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optNonNullString("access_token") }.getOrNull() ?: ""
+    val host = runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
 
     val context = LocalContext.current
     val cacheManager = remember {
@@ -174,8 +175,8 @@ fun SearchScreen(
      */
     // 选项记忆按账号落盘：结果受账号权限影响，检索条件也不该跟着账号串（同 searchCacheKey 的理由）
     val login = remember(sessionJson, context) {
-        runCatching { JSONObject(sessionJson).getJSONObject("user").optString("login") }
-            .getOrNull()?.takeIf { it.isNotBlank() && it != "null" }
+        runCatching { JSONObject(sessionJson).getJSONObject("user").optNonNullString("login") }
+            .getOrNull()?.takeIf { it.isNotBlank() }
             ?: com.branchbase.core.AccountStore.currentLogin(context)
     }
     val optionStore = remember(login) { SearchOptionStore(context, login) }
@@ -1875,12 +1876,12 @@ private fun parseResults(json: String, type: SearchType, me: String): Pair<List<
             when (type) {
                 SearchType.REPOS -> {
                     // full_name = owner/repo：既是展示标题，也是站内跳转目标
-                    val fullName = it.optString("full_name")
+                    val fullName = it.optNonNullString("full_name")
                     val pair = ownerRepoOf(fullName)
                     SearchItem(
                         title = fullName,
-                        subtitle = it.optString("description").orEmpty(),
-                        meta = it.optString("language").takeIf { l -> l.isNotBlank() }
+                        subtitle = it.optNonNullString("description").orEmpty(),
+                        meta = it.optNonNullString("language").takeIf { l -> l.isNotBlank() }
                             ?.let { lang ->
                                 LocalizedText(
                                     R.string.search_repo_meta,
@@ -1893,27 +1894,27 @@ private fun parseResults(json: String, type: SearchType, me: String): Pair<List<
                             repoRelationOf(o, me, isPrivate = it.optBoolean("private", false))
                         },
                         // 仓库卡左端放开发者头像（搜索接口的 owner 对象里就有，不用再打一次 API）
-                        avatarUrl = it.optJSONObject("owner")?.optString("avatar_url")?.takeIf { u -> u.isNotBlank() },
+                        avatarUrl = it.optJSONObject("owner")?.optNonNullString("avatar_url")?.takeIf { u -> u.isNotBlank() },
                     )
                 }
                 SearchType.USERS -> SearchItem(
-                    title = it.optString("login"),
-                    subtitle = it.optString("html_url").orEmpty(),
+                    title = it.optNonNullString("login"),
+                    subtitle = it.optNonNullString("html_url").orEmpty(),
                     // 站内没有他人主页，交给浏览器
-                    target = SearchTarget.Web(it.optString("html_url")),
-                    avatarUrl = it.optString("avatar_url").takeIf { u -> u.isNotBlank() },
+                    target = SearchTarget.Web(it.optNonNullString("html_url")),
+                    avatarUrl = it.optNonNullString("avatar_url").takeIf { u -> u.isNotBlank() },
                 )
                 SearchType.ISSUES -> {
                     // repository_url（API 地址）+ number 才是跳转所需信息；html_url 只用于展示
-                    val pair = ownerRepoOf(it.optString("repository_url"))
+                    val pair = ownerRepoOf(it.optNonNullString("repository_url"))
                     val number = it.optLong("number")
                     SearchItem(
-                        title = it.optString("title"),
+                        title = it.optNonNullString("title"),
                         // 副标题放「owner/repo」而不是整条 html_url：URL 一行永远被截在
                         // 「https://github.com/ow…」，同一行里换来的仓库名反而读不到
-                        subtitle = pair?.let { (o, r) -> "$o/$r" } ?: it.optString("html_url").orEmpty(),
+                        subtitle = pair?.let { (o, r) -> "$o/$r" } ?: it.optNonNullString("html_url").orEmpty(),
                         // state 是 GitHub 的判别值（open / closed），没有对应资源就原样透出
-                        meta = LocalizedText(raw = it.optString("state")),
+                        meta = LocalizedText(raw = it.optNonNullString("state")),
                         target = pair?.takeIf { _ -> number > 0 }
                             ?.let { (o, r) -> SearchTarget.Issue(o, r, number) },
                     )
@@ -1933,23 +1934,23 @@ private fun parseCodeResults(json: String): Pair<List<CodeResult>, Long> {
         val raw = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
             val it = arr!!.getJSONObject(i)
             val repoObj = it.optJSONObject("repository")
-            val repo = repoObj?.optString("full_name") ?: ""
-            val owner = repoObj?.optJSONObject("owner")?.optString("login") ?: repo.substringBefore('/')
-            val path = it.optString("path")
-            val language = repoObj?.optString("language")?.takeIf { l -> l.isNotBlank() }
-            val avatarUrl = repoObj?.optJSONObject("owner")?.optString("avatar_url")
-            val sha = it.optString("sha").takeIf { s -> s.isNotBlank() }
+            val repo = repoObj?.optNonNullString("full_name") ?: ""
+            val owner = repoObj?.optJSONObject("owner")?.optNonNullString("login") ?: repo.substringBefore('/')
+            val path = it.optNonNullString("path")
+            val language = repoObj?.optNonNullString("language")?.takeIf { l -> l.isNotBlank() }
+            val avatarUrl = repoObj?.optJSONObject("owner")?.optNonNullString("avatar_url")
+            val sha = it.optNonNullString("sha").takeIf { s -> s.isNotBlank() }
             val textMatches = it.optJSONArray("text_matches")
             // 选择代码内容的匹配（property 不是 path 的，通常才是代码片段）
             val firstMatch = (0 until (textMatches?.length() ?: 0))
                 .map { j -> textMatches!!.getJSONObject(j) }
-                .firstOrNull { o -> o.optString("property") != "path" }
+                .firstOrNull { o -> o.optNonNullString("property") != "path" }
                 ?: textMatches?.optJSONObject(0)
-            val fragment = firstMatch?.optString("fragment") ?: ""
+            val fragment = firstMatch?.optNonNullString("fragment") ?: ""
             val matches = firstMatch?.optJSONArray("matches")?.let { m ->
                 (0 until m.length()).mapNotNull { j ->
                     val matchObj = m.getJSONObject(j)
-                    val text = matchObj.optString("text")
+                    val text = matchObj.optNonNullString("text")
                     val indices = matchObj.optJSONArray("indices")
                     val start = indices?.optInt(0) ?: -1
                     val end = indices?.optInt(1) ?: -1
@@ -1996,15 +1997,15 @@ private fun parsePullResults(json: String): Pair<List<PullResult>, Long> {
         val arr = obj.optJSONArray("items")
         val items = (0 until (arr?.length() ?: 0)).map { i ->
             val it = arr!!.getJSONObject(i)
-            val state = it.optString("state")
-            val merged = it.optJSONObject("pull_request")?.optString("merged_at")?.isNotBlank() == true
-            val repo = it.optString("repository_url").split('/').takeLast(2).joinToString("/")
+            val state = it.optNonNullString("state")
+            val merged = isPullMerged(it.optJSONObject("pull_request"))
+            val repo = it.optNonNullString("repository_url").split('/').takeLast(2).joinToString("/")
             PullResult(
-                target = ownerRepoOf(it.optString("repository_url"))?.let { (o, r) ->
+                target = ownerRepoOf(it.optNonNullString("repository_url"))?.let { (o, r) ->
                     SearchTarget.PullRequest(o, r, it.optLong("number"))
                 },
                 number = it.optInt("number"),
-                title = it.optString("title"),
+                title = it.optNonNullString("title"),
                 state = state,
                 merged = merged,
                 repository = repo,
@@ -2022,15 +2023,15 @@ private fun parseCommitResults(json: String): Pair<List<CommitResult>, Long> {
         val items = (0 until (arr?.length() ?: 0)).map { i ->
             val it = arr!!.getJSONObject(i)
             val commit = it.optJSONObject("commit")
-            val repo = it.optJSONObject("repository")?.optString("full_name") ?: ""
+            val repo = it.optJSONObject("repository")?.optNonNullString("full_name") ?: ""
             CommitResult(
                 target = ownerRepoOf(repo)?.let { (o, r) ->
-                    SearchTarget.Commit(o, r, it.optString("sha"))
+                    SearchTarget.Commit(o, r, it.optNonNullString("sha"))
                 },
-                sha = it.optString("sha"),
-                message = commit?.optString("message") ?: "",
-                author = commit?.optJSONObject("author")?.optString("name")
-                    ?: it.optJSONObject("author")?.optString("login") ?: "",
+                sha = it.optNonNullString("sha"),
+                message = commit?.optNonNullString("message") ?: "",
+                author = commit?.optJSONObject("author")?.optNonNullString("name")
+                    ?: it.optJSONObject("author")?.optNonNullString("login") ?: "",
                 repository = repo,
             )
         }
@@ -2045,7 +2046,7 @@ private fun parseTopicResults(json: String): Pair<List<TopicResult>, Long> {
         val arr = obj.optJSONArray("items")
         val items = (0 until (arr?.length() ?: 0)).map { i ->
             val it = arr!!.getJSONObject(i)
-            TopicResult(name = it.optString("name"))
+            TopicResult(name = it.optNonNullString("name"))
         }
         items to total
     }.getOrDefault(emptyList<TopicResult>() to 0L)

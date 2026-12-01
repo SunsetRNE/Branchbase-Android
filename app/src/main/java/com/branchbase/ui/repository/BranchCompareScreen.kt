@@ -85,6 +85,7 @@ import com.branchbase.ui.theme.textColor
 import com.branchbase.ui.theme.CardShadowLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.branchbase.core.optNonNullString
 
 /** 单个文件默认展开的代码片段行数上限（超出需手动「展开全部」）。 */
 private const val SNIPPET_PREVIEW_LINES = 120
@@ -116,10 +117,10 @@ fun BranchCompareScreen(
 ) {
     val context = LocalContext.current
     val host = remember(sessionJson) {
-        runCatching { org.json.JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com")
+        runCatching { org.json.JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
     }
     val token = remember(sessionJson) {
-        runCatching { org.json.JSONObject(sessionJson).optJSONObject("token")?.optString("access_token").orEmpty() }
+        runCatching { org.json.JSONObject(sessionJson).optJSONObject("token")?.optNonNullString("access_token").orEmpty() }
             .getOrDefault("")
     }
 

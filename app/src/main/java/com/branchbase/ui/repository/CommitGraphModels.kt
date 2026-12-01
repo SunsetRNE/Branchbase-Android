@@ -2,6 +2,7 @@ package com.branchbase.ui.repository
 
 import org.json.JSONArray
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 提交图的数据模型与**泳道布局**（纯逻辑，可 JVM 单测）。
@@ -101,20 +102,20 @@ fun parseGraphCommits(json: String?): List<GraphCommit> {
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val commit = o.optJSONObject("commit") ?: JSONObject()
-            val sha = o.optString("sha")
+            val sha = o.optNonNullString("sha")
             if (sha.isBlank()) return@mapNotNull null
             val parents = commit.optJSONArray("parents")?.let { ps ->
                 (0 until ps.length()).mapNotNull { k ->
-                    ps.optJSONObject(k)?.optString("sha")?.takeIf { it.isNotBlank() }
+                    ps.optJSONObject(k)?.optNonNullString("sha")?.takeIf { it.isNotBlank() }
                 }
             }.orEmpty()
             GraphCommit(
                 fullSha = sha,
                 parents = parents,
-                subject = commit.optString("message").lineSequence().firstOrNull().orEmpty(),
-                author = commit.optJSONObject("author")?.optString("name")
-                    ?: o.optJSONObject("author")?.optString("login").orEmpty(),
-                date = commit.optJSONObject("author")?.optString("date").orEmpty(),
+                subject = commit.optNonNullString("message").lineSequence().firstOrNull().orEmpty(),
+                author = commit.optJSONObject("author")?.optNonNullString("name")
+                    ?: o.optJSONObject("author")?.optNonNullString("login").orEmpty(),
+                date = commit.optJSONObject("author")?.optNonNullString("date").orEmpty(),
             )
         }
     }.getOrDefault(emptyList())
@@ -140,19 +141,19 @@ fun parseLocalGraphCommits(json: String?): List<GraphCommit> {
         val arr = JSONArray(json)
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val sha = o.optString("sha")
+            val sha = o.optNonNullString("sha")
             if (sha.isBlank()) return@mapNotNull null
             val parents = o.optJSONArray("parents")?.let { ps ->
                 (0 until ps.length()).mapNotNull { k ->
-                    ps.optString(k).takeIf { it.isNotBlank() }
+                    ps.optNonNullString(k).takeIf { it.isNotBlank() }
                 }
             }.orEmpty()
             GraphCommit(
                 fullSha = sha,
                 parents = parents,
-                subject = o.optString("subject"),
-                author = o.optString("author"),
-                date = o.optString("date"),
+                subject = o.optNonNullString("subject"),
+                author = o.optNonNullString("author"),
+                date = o.optNonNullString("date"),
                 unpushed = o.optBoolean("unpushed", false),
             )
         }

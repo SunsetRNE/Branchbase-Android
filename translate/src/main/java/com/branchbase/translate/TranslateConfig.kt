@@ -386,7 +386,7 @@ object TranslateSettings {
             val byScope = JSONObject(raw)
             val arr = byScope.optJSONArray(scope) ?: return emptyList()
             (0 until arr.length())
-                .mapNotNull { arr.optString(it)?.trim()?.takeIf(String::isNotEmpty) }
+                .mapNotNull { arr.optNonNullString(it).trim().takeIf(String::isNotEmpty) }
                 .distinct()
         }.getOrDefault(emptyList())
     }

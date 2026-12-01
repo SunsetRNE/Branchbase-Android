@@ -273,23 +273,23 @@ object ReleaseDraftStore {
         for (i in 0 until arr.length()) {
             val a = arr.optJSONObject(i) ?: continue
             list += DraftAttachment(
-                name = a.optString("name"),
+                name = a.optNonNullString("name"),
                 size = a.optLong("size"),
-                path = a.optString("path"),
-                mime = a.optString("mime").ifBlank { ReleaseAttachmentStore.mimeOf(a.optString("name")) },
-                status = AttachmentStatus.fromWire(a.optString("status", "ready")),
+                path = a.optNonNullString("path"),
+                mime = a.optNonNullString("mime").ifBlank { ReleaseAttachmentStore.mimeOf(a.optNonNullString("name")) },
+                status = AttachmentStatus.fromWire(a.optNonNullString("status", "ready")),
                 uploadedId = a.optLong("uploadedId"),
-                error = a.optString("error").takeIf { it.isNotBlank() && it != "null" },
+                error = a.optNonNullString("error").takeIf { it.isNotBlank() },
                 reference = a.optBoolean("reference"),
             )
         }
         return ReleaseDraft(
             releaseId = o.optLong("releaseId"),
-            tag = o.optString("tag"),
-            title = o.optString("title"),
-            body = o.optString("body"),
-            target = o.optString("target"),
-            type = o.optString("type", "stable"),
+            tag = o.optNonNullString("tag"),
+            title = o.optNonNullString("title"),
+            body = o.optNonNullString("body"),
+            target = o.optNonNullString("target"),
+            type = o.optNonNullString("type", "stable"),
             latest = o.optBoolean("latest", true),
             attachments = list,
             savedAt = o.optLong("savedAt"),

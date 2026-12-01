@@ -58,6 +58,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.branchbase.core.optNonNullString
 
 // ═══════════════════════════════════════════════════════════════════
 // 协作与仓库管理域决策页（规格见 docs/specs/decision-pages-design.md §4）
@@ -96,9 +97,9 @@ fun PrOnestopScreen(
     onCreated: (message: String?) -> Unit,
 ) {
     val context = LocalContext.current
-    val host = remember(sessionJson) { runCatching { org.json.JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com") }
+    val host = remember(sessionJson) { runCatching { org.json.JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com") }
     val token = remember(sessionJson) {
-        runCatching { org.json.JSONObject(sessionJson).optJSONObject("token")?.optString("access_token").orEmpty() }.getOrDefault("")
+        runCatching { org.json.JSONObject(sessionJson).optJSONObject("token")?.optNonNullString("access_token").orEmpty() }.getOrDefault("")
     }
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf(0) }
@@ -448,9 +449,9 @@ fun RepoSettingScreen(
 ) {
     val context = LocalContext.current
     val repoName = "$owner/$repo"
-    val host = remember(sessionJson) { runCatching { org.json.JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com") }
+    val host = remember(sessionJson) { runCatching { org.json.JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com") }
     val token = remember(sessionJson) {
-        runCatching { org.json.JSONObject(sessionJson).optJSONObject("token")?.optString("access_token").orEmpty() }.getOrDefault("")
+        runCatching { org.json.JSONObject(sessionJson).optJSONObject("token")?.optNonNullString("access_token").orEmpty() }.getOrDefault("")
     }
     val scope = rememberCoroutineScope()
     var selectedDefault by remember { mutableStateOf(defaultBranch) }
@@ -892,9 +893,9 @@ fun PrMergeScreen(
      */
     onMerged: (message: String?, partial: Boolean) -> Unit,
 ) {
-    val host = remember(sessionJson) { runCatching { org.json.JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com") }
+    val host = remember(sessionJson) { runCatching { org.json.JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com") }
     val token = remember(sessionJson) {
-        runCatching { org.json.JSONObject(sessionJson).optJSONObject("token")?.optString("access_token").orEmpty() }.getOrDefault("")
+        runCatching { org.json.JSONObject(sessionJson).optJSONObject("token")?.optNonNullString("access_token").orEmpty() }.getOrDefault("")
     }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

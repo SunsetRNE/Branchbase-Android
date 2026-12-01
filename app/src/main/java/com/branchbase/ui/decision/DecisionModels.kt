@@ -2,6 +2,7 @@ package com.branchbase.ui.decision
 
 import org.json.JSONArray
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 决策页面数据模型（事实区模型：只描述客观状态，与决策呈现分离）。
@@ -56,26 +57,26 @@ fun parseGitStatus(json: String?): GitStatus? {
         val dirtyArr = o.optJSONArray("dirty") ?: JSONArray()
         for (i in 0 until dirtyArr.length()) {
             val d = dirtyArr.optJSONObject(i) ?: continue
-            dirty += DirtyFile(d.optString("path"), d.optString("status"))
+            dirty += DirtyFile(d.optNonNullString("path"), d.optNonNullString("status"))
         }
         val unpushed = mutableListOf<UnpushedCommit>()
         val upArr = o.optJSONArray("unpushed") ?: JSONArray()
         for (i in 0 until upArr.length()) {
             val u = upArr.optJSONObject(i) ?: continue
-            unpushed += UnpushedCommit(u.optString("sha"), u.optString("message"))
+            unpushed += UnpushedCommit(u.optNonNullString("sha"), u.optNonNullString("message"))
         }
         GitStatus(
-            branch = o.optString("branch", "main"),
+            branch = o.optNonNullString("branch", "main"),
             ahead = o.optInt("ahead", 0),
             behind = o.optInt("behind", 0),
             hasUpstream = o.optBoolean("has_upstream", false),
-            remoteUrl = o.optString("remote_url", ""),
+            remoteUrl = o.optNonNullString("remote_url", ""),
             dirty = dirty,
             unpushed = unpushed,
             // 缺键时的默认值偏保守：hasParent=true 不误报「第一个提交」，
             // hasRemoteRef=false 则让「放弃本地提交」在状态未知时先拦一下（见各决策页的预检）。
             hasParent = o.optBoolean("has_parent", true),
-            headSha = o.optString("head_sha", ""),
+            headSha = o.optNonNullString("head_sha", ""),
             hasRemoteRef = o.optBoolean("has_remote_ref", false),
             // 缺键 = 老 `.so`：false（按「没在合并」退化 —— 这一条的代价只是少一个提示，
             // 而反过来把正常仓库画成「合并中」会让用户去找一个不存在的出路）
@@ -92,7 +93,7 @@ fun parseSensitiveHits(json: String?): List<SensitiveHit> {
         buildList {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                add(SensitiveHit(o.optInt("line"), o.optString("kind"), o.optString("mask")))
+                add(SensitiveHit(o.optInt("line"), o.optNonNullString("kind"), o.optNonNullString("mask")))
             }
         }
     }.getOrDefault(emptyList())

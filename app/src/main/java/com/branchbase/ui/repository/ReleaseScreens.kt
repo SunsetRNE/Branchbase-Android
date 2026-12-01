@@ -85,6 +85,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import com.branchbase.core.optNonNullString
 
 /**
  * 发布（Releases）三件套：列表条目在 `RepositoryListScreens.kt`，本文件放详情页与编辑页。
@@ -690,8 +691,8 @@ fun ReleaseEditScreen(
                 error = context.getString(R.string.error_generate_failed)
                 return@launch
             }
-            val generatedName = parsed.optString("name")
-            val generatedBody = parsed.optString("body")
+            val generatedName = parsed.optNonNullString("name")
+            val generatedBody = parsed.optNonNullString("body")
             if (name.isBlank() && generatedName.isNotBlank()) name = generatedName
             if (generatedBody.isNotBlank()) {
                 // 追加而不是替换：上一版整段覆盖，所以必须配一个确认弹窗；现在手写的字一行都不会被吞

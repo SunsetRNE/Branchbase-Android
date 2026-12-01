@@ -503,6 +503,34 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
+> ㊶ **M0 收尾：JNI panic 边界 + JSON `"null"` 单一真源**（2026-12-01，versionCode 401，M0 收口）：
+>   ① `core/src/bridge/jni.rs` 的 **104 个** `extern "system"` 导出**全部**套上 `catch_unwind`
+>   （此前 **0 处**）：`extern "system"` 不是 unwind ABI，panic 跨边界就是 abort ——
+>   一次 `unwrap()` / 越界切片就够把整个进程变成 SIGABRT，Kotlin 侧拿不到任何错误串。
+>   现在折成 `ERROR:INTERNAL_PANIC:<payload>`（按普通引擎错误处理，日志保留原文），
+>   唯一返回 `jboolean` 的入口折成 `JNI_FALSE`。钉子：`core/tests/jni_panic_boundary.rs`
+>   —— 源码级扫描，逐个函数检查「函数体就是一次守卫宏调用」，并检查宏里真的调了
+>   `catch_unwind`（防止守卫被改成直通仍有测试绿）。
+>   ② `core/src/api/web.rs`：`extract_meta` 的 400 字节窗口会切在多字节字符中间，旧实现直接
+>   `&html[idx..end]` → panic（真机 SIGABRT 的另一半）。改为先退到 char 边界。
+>   同时把 `post_form` 换成**不跟随重定向**的客户端（`client.rs::web_form_http`）：
+>   `shared_http` 会自动跟 https 跳转，于是 `status.is_redirection()` 从引入起就是**死分支** ——
+>   会话过期时 GitHub 把内部 POST 302 到 `/login`，客户端跟过去拿到 200 登录页，
+>   写操作被当成成功、调用方再去解析一段 HTML。不跟跳转后 302 才第一次成为可判信号。
+>   钉子：`meta_window_does_not_split_multibyte_chars`、`floor_char_boundary_is_safe`。
+>   ③ 新增 `app/.../core/JsonExt.kt` 的 `optNonNullString`（`JSONObject` / `JSONArray` 各一份）：
+>   `org.json` 对 **JSON `null`** 返回的是**字符串 `"null"`**（`JSONObject.NULL.toString()`），
+>   `isNotBlank()` 拦不住 —— 搜索结果的 PR 因此**全标 Merged**（整列紫色徽章），
+>   界面还会把字面量 `null` 当内容印出来。全仓 **53 个文件、456 处**裸 `optString` 一次性收口；
+>   原先 15+ 处 `takeIf { it != "null" }` 补丁随之下线（`isNull` 判定前移到唯一入口，
+>   真实内容为 `"null"` 的字符串不再被误吞）。`:translate` 是独立模块，有一份同表的镜像
+>   `translate/.../JsonExt.kt`（模块内不引用 `:app` 类型）。
+>   钉子：`JsonNullConventionTest` 11 例（口径表 / PR 合并判定 / **源码里 0 处裸 `optString`** 的扫描）、
+>   `:translate` 的同名 `JsonNullConventionTest` 5 例。
+>   ④ 验证：`cargo test` **173 通过 / 0 失败**（基线 168 + 5）；`:app:testDebugUnitTest`
+>   **1472 通过 / 0 失败**（基线 1461 + 11）；`assembleDebug` 成功；i18n / EN 门禁通过。
+>   注：本单做完 **M0 才完整**；`.so` 必须由 CI 重建（本机无 NDK，本地 debug 包仍是旧 JNI）。
+
 > ㊵ **WebView 隔离 + 鉴权头 HTTPS/跨域守卫**（2026-12-01，versionCode 400，M0 安全单收口）：
 >   ① README 文档挂**虚拟源** `https://readme.branchbase.local/`（不可路由）。正文里的相对
 >   `src`/`href`/`srcset` 先按 README 所在目录的 raw 形态绝对化（`absolutizeHtmlUrls`），
@@ -7043,7 +7071,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（396 → 129）
+## 三、`versionCode` 流水（401 → 129）
+
+- **401**：M0 收尾：JNI 104 个导出补 panic 边界 + JSON `"null"` 收口到 `optNonNullString`（2.0.0）
+  —— 上面 ㊶（issue #2 P0-4 的 UTF-8/JNI 与 P1-13 的 `optString "null"`，一次提交，故 +1）。
+
 
 - **400**：WebView 虚拟源 + CSP + 子资源代取；外跳只放行 http(s)；鉴权头强制 HTTPS/受控域名与跨域剥离（2.0.0）
   —— 上面 ㊵（M0 安全单收口，内部一次提交，故 +1）。

@@ -2,6 +2,7 @@ package com.branchbase.ui.repository
 
 import com.branchbase.core.RustBridge
 import org.json.JSONArray
+import com.branchbase.core.optNonNullString
 
 /**
  * 「引用树」档（[GitPanelKind.Refs]）的视图模型。
@@ -146,19 +147,19 @@ internal fun parseLocalTags(json: String?): List<GitTagRow> {
         val arr = JSONArray(json)
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val name = o.optString("name")
+            val name = o.optNonNullString("name")
             if (name.isBlank()) return@mapNotNull null
             val annotated = o.optBoolean("annotated", false)
             val tagger = if (annotated) o.optJSONObject("tagger") else null
             GitTagRow(
                 name = name,
-                sha = o.optString("sha"),
+                sha = o.optNonNullString("sha"),
                 annotated = annotated,
-                targetSha = o.optString("target_sha"),
-                taggerName = tagger?.optString("name").orEmpty(),
-                taggerEmail = tagger?.optString("email").orEmpty(),
-                taggerTime = tagger?.optString("time").orEmpty(),
-                message = if (annotated) o.optString("message") else "",
+                targetSha = o.optNonNullString("target_sha"),
+                taggerName = tagger?.optNonNullString("name").orEmpty(),
+                taggerEmail = tagger?.optNonNullString("email").orEmpty(),
+                taggerTime = tagger?.optNonNullString("time").orEmpty(),
+                message = if (annotated) o.optNonNullString("message") else "",
             )
         }
     }.getOrDefault(emptyList())

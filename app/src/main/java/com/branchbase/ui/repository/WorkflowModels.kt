@@ -8,6 +8,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.branchbase.R
+import com.branchbase.core.optNonNullString
 
 /**
  * 工作流（Actions）运行详情 / 手动触发相关的模型与纯逻辑。
@@ -60,11 +61,11 @@ fun parseWorkflowArtifacts(json: String?): List<WorkflowArtifact> {
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             WorkflowArtifact(
                 id = o.optLong("id"),
-                name = o.optString("name"),
+                name = o.optNonNullString("name"),
                 sizeInBytes = o.optLong("size_in_bytes"),
                 expired = o.optBoolean("expired", false),
-                createdAt = o.optString("created_at"),
-                archiveDownloadUrl = o.optString("archive_download_url"),
+                createdAt = o.optNonNullString("created_at"),
+                archiveDownloadUrl = o.optNonNullString("archive_download_url"),
             )
         }
     }.getOrDefault(emptyList())
@@ -96,12 +97,12 @@ fun parseWorkflowAnnotations(json: String?, checkRunName: String = ""): List<Wor
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             WorkflowAnnotation(
-                path = o.optString("path"),
+                path = o.optNonNullString("path"),
                 startLine = o.optInt("start_line", 0),
                 endLine = o.optInt("end_line", 0),
-                level = o.optString("annotation_level"),
-                message = o.optString("message"),
-                title = o.optString("title"),
+                level = o.optNonNullString("annotation_level"),
+                message = o.optNonNullString("message"),
+                title = o.optNonNullString("title"),
                 checkRunName = checkRunName,
             )
         }
@@ -119,7 +120,7 @@ fun annotationCheckRuns(json: String?): List<AnnotationCheckRun> {
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val count = o.optJSONObject("output")?.optInt("annotations_count", 0) ?: 0
-            if (count <= 0) null else AnnotationCheckRun(o.optLong("id"), o.optString("name"))
+            if (count <= 0) null else AnnotationCheckRun(o.optLong("id"), o.optNonNullString("name"))
         }
     }.getOrDefault(emptyList())
 }
@@ -167,16 +168,16 @@ fun parseDispatchSpec(json: String?): WorkflowDispatchSpec {
         val arr = o.optJSONArray("inputs")
         val inputs = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
             val it = arr?.optJSONObject(i) ?: return@mapNotNull null
-            val name = it.optString("name")
+            val name = it.optNonNullString("name")
             if (name.isBlank()) return@mapNotNull null
             WorkflowInputSpec(
                 name = name,
-                description = it.optString("description"),
+                description = it.optNonNullString("description"),
                 required = it.optBoolean("required", false),
-                default = it.optString("default"),
-                type = it.optString("type").ifBlank { "string" },
+                default = it.optNonNullString("default"),
+                type = it.optNonNullString("type").ifBlank { "string" },
                 options = it.optJSONArray("options")?.let { opts ->
-                    (0 until opts.length()).mapNotNull { j -> opts.optString(j).takeIf { s -> s.isNotBlank() } }
+                    (0 until opts.length()).mapNotNull { j -> opts.optNonNullString(j).takeIf { s -> s.isNotBlank() } }
                 } ?: emptyList(),
             )
         }

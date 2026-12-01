@@ -2,6 +2,8 @@ package com.branchbase.ui.search
 
 import androidx.annotation.StringRes
 import com.branchbase.core.engineErrorStatus
+import com.branchbase.core.optNonNullString
+import org.json.JSONObject
 import com.branchbase.R
 import com.branchbase.ui.LocalizedText
 
@@ -183,3 +185,14 @@ internal fun nextPage(currentPage: Int, received: Int): Int = if (received <= 0)
 /** 底部「加载更多」的文案（既说清进度，也避免用户以为能一直下拉）。 */
 internal fun loadMoreText(shown: Int, total: Long): LocalizedText =
     LocalizedText(R.string.search_load_more_progress, listOf(shown, total))
+
+/**
+ * PR 搜索结果里「是否已合并」（纯函数，便于单测）。
+ *
+ * 不能直接写 `optString("merged_at").isNotBlank()`：`org.json` 把 JSON `null` 折成**字符串
+ * `"null"`**，`isNotBlank()` 拦不住 —— 于是搜索结果里**每个 PR 都显示已合并**
+ * （issue #2 B-4，真机截图是整列紫色 Merged 徽章）。走 `optNonNullString` 后，
+ * JSON `null` 归一成空串，未合并的 PR 才回落到 `state` 徽章。
+ */
+internal fun isPullMerged(pullRequest: JSONObject?): Boolean =
+    pullRequest != null && pullRequest.optNonNullString("merged_at").isNotBlank()

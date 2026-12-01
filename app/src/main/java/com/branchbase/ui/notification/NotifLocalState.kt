@@ -4,6 +4,7 @@ import android.content.Context
 import com.branchbase.ui.settings.SettingsKeys
 import org.json.JSONArray
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 消息页的**本地状态**（三份，都落在 `branchbase` SharedPreferences：已读 / 归档 / 已丢弃）。
@@ -43,7 +44,7 @@ object NotifReadStore {
         prefs.getString(KEY, null)?.let { raw ->
             return runCatching {
                 val arr = JSONArray(raw)
-                (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+                (0 until arr.length()).mapNotNull { arr.optNonNullString(it).takeIf { s -> s.isNotBlank() } }
             }.getOrDefault(emptyList())
         }
         return (prefs.getStringSet(KEY_LEGACY, emptySet()) ?: emptySet()).toList()
@@ -107,7 +108,7 @@ object NotifDiscard {
         val raw = SettingsKeys.prefs(context).getString(SettingsKeys.NOTIF_DISCARDED, null) ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
-            (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+            (0 until arr.length()).mapNotNull { arr.optNonNullString(it).takeIf { s -> s.isNotBlank() } }
         }.getOrDefault(emptyList())
     }
 
@@ -305,17 +306,17 @@ object NotifArchive {
 
     private fun parse(o: JSONObject?): ArchivedThread? {
         if (o == null) return null
-        val id = o.optString("id")
+        val id = o.optNonNullString("id")
         if (id.isBlank()) return null
         return ArchivedThread(
             id = id,
-            title = o.optString("title"),
-            repoFullName = o.optString("repo"),
+            title = o.optNonNullString("title"),
+            repoFullName = o.optNonNullString("repo"),
             number = o.optLong("number").takeIf { it > 0 },
-            subjectType = o.optString("type", "Issue"),
-            reason = o.optString("reason", "subscribed"),
+            subjectType = o.optNonNullString("type", "Issue"),
+            reason = o.optNonNullString("reason", "subscribed"),
             updatedAtMs = o.optLong("updatedAt"),
-            state = o.optString("state", ArchivedThread.STATE_READ),
+            state = o.optNonNullString("state", ArchivedThread.STATE_READ),
             archivedAtMs = o.optLong("archivedAt"),
         )
     }
@@ -374,25 +375,25 @@ object NotifFilterStore {
         return runCatching {
             val o = JSONObject(raw)
             val types = o.optJSONArray("types")?.let { arr ->
-                (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }.toSet()
+                (0 until arr.length()).mapNotNull { arr.optNonNullString(it).takeIf(String::isNotBlank) }.toSet()
             } ?: emptySet()
             val focus = o.optJSONArray("focus")?.let { arr ->
                 (0 until arr.length()).mapNotNull { i ->
-                    arr.optString(i).takeIf(String::isNotBlank)
+                    arr.optNonNullString(i).takeIf(String::isNotBlank)
                         ?.let { n -> NotifFocus.entries.firstOrNull { it.name == n } }
                 }.toSet()
             } ?: emptySet()
             State(
                 // 枚举按 name 存：后端 / 版本增删枚举时，认不出的值回落到默认，而不是整份设置作废
-                category = o.optString("category").takeIf { it.isNotBlank() }
+                category = o.optNonNullString("category").takeIf { it.isNotBlank() }
                     ?.let { n -> NotifCategory.entries.firstOrNull { it.name == n } }
                     ?: NotifCategory.UNREAD,
                 focus = focus,
                 types = types,
-                range = o.optString("range").takeIf { it.isNotBlank() }
+                range = o.optNonNullString("range").takeIf { it.isNotBlank() }
                     ?.let { n -> NotifRange.entries.firstOrNull { it.name == n } }
                     ?: NotifRange.ALL,
-                sort = o.optString("sort").takeIf { it.isNotBlank() }
+                sort = o.optNonNullString("sort").takeIf { it.isNotBlank() }
                     ?.let { n -> NotifSort.entries.firstOrNull { it.name == n } }
                     ?: NotifSort.NEWEST,
             )
@@ -440,13 +441,13 @@ object NotifFilterStore {
     /** 解析单条视图；名字为空或枚举认不出时**整条丢掉**（宁缺勿错，不做半份还原）。 */
     private fun parseView(o: JSONObject?): SavedView? {
         if (o == null) return null
-        val name = o.optString("name").takeIf { it.isNotBlank() } ?: return null
+        val name = o.optNonNullString("name").takeIf { it.isNotBlank() } ?: return null
         fun names(key: String): Set<String> = o.optJSONArray(key)?.let { arr ->
-            (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }.toSet()
+            (0 until arr.length()).mapNotNull { arr.optNonNullString(it).takeIf(String::isNotBlank) }.toSet()
         } ?: emptySet()
-        val category = NotifCategory.entries.firstOrNull { it.name == o.optString("category") } ?: return null
-        val range = NotifRange.entries.firstOrNull { it.name == o.optString("range") } ?: return null
-        val sort = NotifSort.entries.firstOrNull { it.name == o.optString("sort") } ?: return null
+        val category = NotifCategory.entries.firstOrNull { it.name == o.optNonNullString("category") } ?: return null
+        val range = NotifRange.entries.firstOrNull { it.name == o.optNonNullString("range") } ?: return null
+        val sort = NotifSort.entries.firstOrNull { it.name == o.optNonNullString("sort") } ?: return null
         val focus = names("focus").mapNotNull { n -> NotifFocus.entries.firstOrNull { it.name == n } }.toSet()
         return SavedView(
             name = name,

@@ -137,8 +137,8 @@ class AccountRenewalTest {
             JSONObject().put("access_token", "tok-new").put("refresh_token", "r-new").put("expires_in", 28800).toString(),
         )!!
         val root = JSONObject(swapped)
-        assertEquals("github.com", root.optString("host"))
-        assertEquals("XK-Pro", root.optJSONObject("user")?.optString("login"))
+        assertEquals("github.com", root.optNonNullString("host"))
+        assertEquals("XK-Pro", root.optJSONObject("user")?.optNonNullString("login"))
         assertEquals("tok-new", AccountStore.accessTokenOf(swapped))
         assertEquals("refresh token 是一次性的，必须换成响应里那枚新的", "r-new", AccountStore.refreshTokenOf(swapped))
     }

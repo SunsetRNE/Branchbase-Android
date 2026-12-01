@@ -64,6 +64,32 @@ pub(crate) fn shared_http() -> reqwest::Client {
 pub fn reset_http_client() {
     *lock_mut(&SHARED_HTTP) = None;
     *lock_mut(&UPLOAD_HTTP) = None;
+    *lock_mut(&WEB_FORM_HTTP) = None;
+}
+
+/// 网页写请求（`api/web.rs` 的 `post_form`）专用客户端：**不跟随重定向**。
+///
+/// 为什么必须单独一个：[shared_http] 会自动跟随 https 重定向（最多 5 跳），
+/// 于是 `web.rs` 里那句 `status.is_redirection()` 从引入起就是**死分支** ——
+/// 会话过期时 GitHub 把内部 POST 302 到 `/login`，客户端跟过去拿到 200 登录页，
+/// `post_form` 把登录页当成功返回，调用方再对一段 HTML 做 JSON 解析。
+/// `Policy::none()` 让 3xx 留在响应里，那条分支才第一次活得起来。
+///
+/// 语义上这也更对：`POST` 被 302 成 `GET /login` 不该算「写成功」。
+/// 入口只有一个（仓库自定义通知），连接池仍走同一套槽位、换网时一起丢掉。
+pub(crate) fn web_form_http() -> reqwest::Client {
+    get_or_build(&WEB_FORM_HTTP, build_web_form_http)
+}
+
+fn build_web_form_http() -> reqwest::Client {
+    reqwest::Client::builder()
+        // 与 shared_http 同口径的超时，避免登录页 302 挂住
+        .timeout(Duration::from_secs(15))
+        .tcp_nodelay(true)
+        // 关键：不跟跳转。3xx 原样交回 web.rs，由它判「会话已失效」。
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .expect("构建网页写请求客户端失败")
 }
 
 fn build_shared_http() -> reqwest::Client {
@@ -98,6 +124,9 @@ type ClientSlot = RwLock<Option<reqwest::Client>>;
 
 static SHARED_HTTP: ClientSlot = RwLock::new(None);
 static UPLOAD_HTTP: ClientSlot = RwLock::new(None);
+
+/// 网页写请求专用客户端槽（不跟重定向，见 [web_form_http]）。
+static WEB_FORM_HTTP: ClientSlot = RwLock::new(None);
 
 /// 取槽里的客户端（没有则返回 None）。
 fn current(slot: &'static ClientSlot) -> Option<reqwest::Client> {

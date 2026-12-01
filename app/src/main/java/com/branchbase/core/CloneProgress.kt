@@ -105,7 +105,7 @@ data class CloneProgress(
         fun parse(json: String): CloneProgress? = runCatching {
             val o = JSONObject(json)
             CloneProgress(
-                phase = phaseOf(o.optString("phase")),
+                phase = phaseOf(o.optNonNullString("phase")),
                 received = o.optInt("received"),
                 total = o.optInt("total"),
                 indexed = o.optInt("indexed"),

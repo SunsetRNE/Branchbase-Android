@@ -76,6 +76,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 分支管理页（服务端 API，不依赖本地 clone）。
@@ -108,10 +109,10 @@ fun BranchManageScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val host = remember(sessionJson) {
-        runCatching { JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com")
+        runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
     }
     val token = remember(sessionJson) {
-        runCatching { JSONObject(sessionJson).optJSONObject("token")?.optString("access_token").orEmpty() }
+        runCatching { JSONObject(sessionJson).optJSONObject("token")?.optNonNullString("access_token").orEmpty() }
             .getOrDefault("")
     }
 

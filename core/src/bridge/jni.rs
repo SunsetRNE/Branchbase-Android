@@ -55,6 +55,67 @@ fn into_jstring(env: &mut JNIEnv, r: crate::error::Result<String>) -> jstring {
     }
 }
 
+/// panic 跨过 JNI 边界时的返回串：`ERROR:INTERNAL_PANIC:<payload>`。
+///
+/// 为什么不直接让 panic 穿出去：`extern "system"` **不是 unwind ABI**，Rust 从 1.81 起把它
+/// 明确定为 abort —— 一次 `unwrap()` / 越界切片就够把整个进程变成 SIGABRT。Kotlin 侧拿到的
+/// 不是错误串，而是「应用没了」。这里把 panic 收在边界内，折回一条普通引擎错误：
+/// 界面按失败处理，日志里保留 panic 原文。
+///
+/// 稳定码故意不配 Kotlin 文案（`EngineError` 认不出码时原样透出）—— 这是内部错误的信号，
+/// 需要的是原文而不是一句被抹平的「操作失败」。
+fn panic_jstring(env: &mut JNIEnv, payload: Box<dyn std::any::Any + Send>) -> jstring {
+    let message = if let Some(s) = payload.downcast_ref::<&str>() {
+        (*s).to_string()
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "unknown panic".to_string()
+    };
+    let text = format!("ERROR:INTERNAL_PANIC:{}", message.replace('\n', " "));
+    env.new_string(text).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+/// 把导出函数体包进 `catch_unwind`（返回 `jstring` 的那 103 个）。
+///
+/// 用法固定成「整个函数体就是一次宏调用」：
+///
+/// ```ignore
+/// pub extern "system" fn Java_..._nativeFoo(...) -> jstring {
+///     jni_guard_string!(env, {
+///         <原函数体>
+///     })
+/// }
+/// ```
+///
+/// 先 `let` 再 `match` 是必须的：把 `catch_unwind(...)` 直接写在 `match` 的 scrutinee 里，
+/// 临时闭包（它对 `env` 的唯一借用）会活到整个 `match` 结束，Err 分支就借不到 `&mut env`。
+///
+/// 钉子：`core/tests/jni_panic_boundary.rs` 逐个导出函数扫这行宏 —— 新加的函数漏套会被测试抓住。
+macro_rules! jni_guard_string {
+    ($env:ident, $body:block) => {{
+        let __outcome = ::std::panic::catch_unwind(::std::panic::AssertUnwindSafe(|| $body));
+        match __outcome {
+            Ok(__value) => __value,
+            Err(__payload) => panic_jstring(&mut $env, __payload),
+        }
+    }};
+}
+
+/// `catch_unwind` 的布尔版（唯一一个返回 `jboolean` 的导出函数用）。
+///
+/// 失败折成 `JNI_FALSE`：这个函数只回答「刚才那次翻译有没有丢思维深度」，
+/// 不确定时按「没丢」处理与旧行为一致（不会误把设置项标灰）。
+macro_rules! jni_guard_boolean {
+    ($body:block) => {{
+        let __outcome = ::std::panic::catch_unwind(::std::panic::AssertUnwindSafe(|| $body));
+        match __outcome {
+            Ok(__value) => __value,
+            Err(_) => jni::sys::JNI_FALSE,
+        }
+    }};
+}
+
 /// 读一次「刚才这次翻译是否因为服务商不认而丢掉了思维深度字段」（读完即清）。
 ///
 /// 用途：真实翻译的兜底是静默的，设置页要据此把思维深度标灰。
@@ -64,22 +125,26 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeTakeThinkingDro
     _env: JNIEnv,
     _class: JClass,
 ) -> jboolean {
-    if crate::translate::take_thinking_dropped() {
-        jni::sys::JNI_TRUE
-    } else {
-        jni::sys::JNI_FALSE
-    }
+    jni_guard_boolean!({
+        if crate::translate::take_thinking_dropped() {
+            jni::sys::JNI_TRUE
+        } else {
+            jni::sys::JNI_FALSE
+        }
+    })
 }
 
 /// 返回核心库版本号
 #[no_mangle]
 pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeCoreVersion<'local>(
-    env: JNIEnv<'local>,
+    mut env: JNIEnv<'local>,
     _class: JClass<'local>,
 ) -> jstring {
-    env.new_string(crate::CORE_VERSION)
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
+    jni_guard_string!(env, {
+        env.new_string(crate::CORE_VERSION)
+            .map(|s| s.into_raw())
+            .unwrap_or(std::ptr::null_mut())
+    })
 }
 
 /// 申请 OAuth Device Flow 设备码（返回 JSON: device_code / user_code / verification_uri / expires_in / interval）
@@ -92,22 +157,24 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeRequestDeviceCo
     host: JString<'local>,
     scopes: JString<'local>,
 ) -> jstring {
-    let config = OAuthConfig {
-        client_id: jstr(&mut env, &client_id),
-        host: jstr(&mut env, &host),
-        scopes: jstr(&mut env, &scopes)
-            .split_whitespace()
-            .map(|s| s.to_string())
-            .collect(),
-    };
-    let client = OAuthClient::new(config);
+    jni_guard_string!(env, {
+        let config = OAuthConfig {
+            client_id: jstr(&mut env, &client_id),
+            host: jstr(&mut env, &host),
+            scopes: jstr(&mut env, &scopes)
+                .split_whitespace()
+                .map(|s| s.to_string())
+                .collect(),
+        };
+        let client = OAuthClient::new(config);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let code = client.request_device_code().await?;
-        serde_json::to_string(&code).map_err(CoreError::from)
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let code = client.request_device_code().await?;
+            serde_json::to_string(&code).map_err(CoreError::from)
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 轮询一次设备授权结果（返回 Session JSON；未授权时返回 AUTH_DEVICE_PENDING 等稳定码）
@@ -120,20 +187,22 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativePollDeviceToken
     host: JString<'local>,
     device_code: JString<'local>,
 ) -> jstring {
-    let config = OAuthConfig {
-        client_id: jstr(&mut env, &client_id),
-        host: jstr(&mut env, &host),
-        scopes: vec![],
-    };
-    let client = OAuthClient::new(config);
-    let device_code = jstr(&mut env, &device_code);
+    jni_guard_string!(env, {
+        let config = OAuthConfig {
+            client_id: jstr(&mut env, &client_id),
+            host: jstr(&mut env, &host),
+            scopes: vec![],
+        };
+        let client = OAuthClient::new(config);
+        let device_code = jstr(&mut env, &device_code);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let session = client.poll_device_token(&device_code).await?;
-        serde_json::to_string(&session).map_err(CoreError::from)
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let session = client.poll_device_token(&device_code).await?;
+            serde_json::to_string(&session).map_err(CoreError::from)
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 获取当前用户信息（返回 User JSON）
@@ -145,16 +214,18 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGetCurrentUser<
     host: JString<'local>,
     token: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        let user = crate::api::GitHubApi::new(client).me().await?;
-        serde_json::to_string(&user).map_err(CoreError::from)
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            let user = crate::api::GitHubApi::new(client).me().await?;
+            serde_json::to_string(&user).map_err(CoreError::from)
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 获取当前用户仓库列表（返回 Repository 数组 JSON）
@@ -166,16 +237,18 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGetMyRepos<'loc
     host: JString<'local>,
     token: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        let repos = crate::api::GitHubApi::new(client).my_repos().await?;
-        serde_json::to_string(&repos).map_err(CoreError::from)
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            let repos = crate::api::GitHubApi::new(client).my_repos().await?;
+            serde_json::to_string(&repos).map_err(CoreError::from)
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 获取当前用户星标的仓库（返回 Repository 数组 JSON）
@@ -187,16 +260,18 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGetStarredRepos
     host: JString<'local>,
     token: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        let repos = crate::api::GitHubApi::new(client).starred_repos().await?;
-        serde_json::to_string(&repos).map_err(CoreError::from)
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            let repos = crate::api::GitHubApi::new(client).starred_repos().await?;
+            serde_json::to_string(&repos).map_err(CoreError::from)
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 获取当前用户软件包（返回 Package 数组 JSON）
@@ -208,16 +283,18 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGetMyPackages<'
     host: JString<'local>,
     token: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        let packages = crate::api::GitHubApi::new(client).my_packages().await?;
-        serde_json::to_string(&packages).map_err(CoreError::from)
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            let packages = crate::api::GitHubApi::new(client).my_packages().await?;
+            serde_json::to_string(&packages).map_err(CoreError::from)
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 获取当前用户项目（返回 Project 数组 JSON）
@@ -229,16 +306,18 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGetMyProjects<'
     host: JString<'local>,
     token: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        let projects = crate::api::GitHubApi::new(client).my_projects().await?;
-        serde_json::to_string(&projects).map_err(CoreError::from)
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            let projects = crate::api::GitHubApi::new(client).my_projects().await?;
+            serde_json::to_string(&projects).map_err(CoreError::from)
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 获取用户收到的事件（返回原始 JSON 数组）
@@ -251,16 +330,18 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGetReceivedEven
     token: JString<'local>,
     login: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let login = jstr(&mut env, &login);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let login = jstr(&mut env, &login);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).received_events(&login).await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).received_events(&login).await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 搜索仓库（返回原始 JSON 含 total_count + items）
@@ -275,19 +356,21 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeSearchRepositor
     sort: JString<'local>,
     page: jint,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let query = jstr(&mut env, &query);
-    let sort = jstr(&mut env, &sort);
-    let page = page.max(1) as u32;
-    let sort_opt = if sort.is_empty() { None } else { Some(sort.as_str()) };
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let query = jstr(&mut env, &query);
+        let sort = jstr(&mut env, &sort);
+        let page = page.max(1) as u32;
+        let sort_opt = if sort.is_empty() { None } else { Some(sort.as_str()) };
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).search_repositories(&query, sort_opt, page).await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).search_repositories(&query, sort_opt, page).await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 搜索用户（返回原始 JSON）
@@ -301,17 +384,19 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeSearchUsers<'lo
     query: JString<'local>,
     page: jint,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let query = jstr(&mut env, &query);
-    let page = page.max(1) as u32;
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let query = jstr(&mut env, &query);
+        let page = page.max(1) as u32;
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).search_users(&query, page).await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).search_users(&query, page).await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 搜索 issues/PR（返回原始 JSON）
@@ -325,17 +410,19 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeSearchIssues<'l
     query: JString<'local>,
     page: jint,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let query = jstr(&mut env, &query);
-    let page = page.max(1) as u32;
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let query = jstr(&mut env, &query);
+        let page = page.max(1) as u32;
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).search_issues(&query, page).await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).search_issues(&query, page).await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 搜索代码（返回原始 JSON，含 text_matches）
@@ -349,17 +436,19 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeSearchCode<'loc
     query: JString<'local>,
     page: jint,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let query = jstr(&mut env, &query);
-    let page = page.max(1) as u32;
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let query = jstr(&mut env, &query);
+        let page = page.max(1) as u32;
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).search_code(&query, page).await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).search_code(&query, page).await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 搜索提交（返回原始 JSON 含 total_count + items）
@@ -373,17 +462,19 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeSearchCommits<'
     query: JString<'local>,
     page: jint,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let query = jstr(&mut env, &query);
-    let page = page.max(1) as u32;
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let query = jstr(&mut env, &query);
+        let page = page.max(1) as u32;
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).search_commits(&query, page).await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).search_commits(&query, page).await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 搜索主题（返回原始 JSON 含 total_count + items）
@@ -397,17 +488,19 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeSearchTopics<'l
     query: JString<'local>,
     page: jint,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let query = jstr(&mut env, &query);
-    let page = page.max(1) as u32;
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let query = jstr(&mut env, &query);
+        let page = page.max(1) as u32;
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).search_topics(&query, page).await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).search_topics(&query, page).await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 用 refresh token 刷新 access token（返回新 Token JSON）
@@ -420,20 +513,22 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeRefreshToken<'l
     host: JString<'local>,
     refresh_token: JString<'local>,
 ) -> jstring {
-    let config = OAuthConfig {
-        client_id: jstr(&mut env, &client_id),
-        host: jstr(&mut env, &host),
-        scopes: vec![],
-    };
-    let client = OAuthClient::new(config);
-    let refresh_token = jstr(&mut env, &refresh_token);
+    jni_guard_string!(env, {
+        let config = OAuthConfig {
+            client_id: jstr(&mut env, &client_id),
+            host: jstr(&mut env, &host),
+            scopes: vec![],
+        };
+        let client = OAuthClient::new(config);
+        let refresh_token = jstr(&mut env, &refresh_token);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let token = client.refresh_token(&refresh_token).await?;
-        serde_json::to_string(&token).map_err(CoreError::from)
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let token = client.refresh_token(&refresh_token).await?;
+            serde_json::to_string(&token).map_err(CoreError::from)
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 // ── HTML 解析与跳转导航 ────────────────────────────────────
@@ -474,13 +569,15 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeResolveLink<'lo
     base_dir: JString<'local>,
     current_user: JString<'local>,
 ) -> jstring {
-    let url = jstr(&mut env, &url);
-    let ctx = resolve_ctx(&mut env, &host, &owner, &repo, &branch, &base_dir, &current_user);
-    let dest = resolve_link(&url, &ctx);
-    into_jstring(
-        &mut env,
-        serde_json::to_string(&dest).map_err(CoreError::from),
-    )
+    jni_guard_string!(env, {
+        let url = jstr(&mut env, &url);
+        let ctx = resolve_ctx(&mut env, &host, &owner, &repo, &branch, &base_dir, &current_user);
+        let dest = resolve_link(&url, &ctx);
+        into_jstring(
+            &mut env,
+            serde_json::to_string(&dest).map_err(CoreError::from),
+        )
+    })
 }
 
 /// 获取仓库 README 渲染 HTML（返回 HTML 字符串）
@@ -495,18 +592,20 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeReadmeHtml<'loc
     repo: JString<'local>,
     branch: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let branch = jstr(&mut env, &branch);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let branch = jstr(&mut env, &branch);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).readme_html(&owner, &repo, &branch).await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).readme_html(&owner, &repo, &branch).await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 获取仓库分支列表（返回 Branch 数组 JSON）
@@ -520,18 +619,20 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeListBranches<'l
     owner: JString<'local>,
     repo: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        let branches = crate::api::GitHubApi::new(client).list_branches(&owner, &repo).await?;
-        serde_json::to_string(&branches).map_err(CoreError::from)
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            let branches = crate::api::GitHubApi::new(client).list_branches(&owner, &repo).await?;
+            serde_json::to_string(&branches).map_err(CoreError::from)
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 获取单个仓库信息（返回原始 JSON）
@@ -545,17 +646,19 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGetRepoInfo<'lo
     owner: JString<'local>,
     repo: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).repo_info(&owner, &repo).await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).repo_info(&owner, &repo).await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 读取当前令牌**已被授予**的 scopes（返回 `x-oauth-scopes` 原文；空串 = 头缺失或为空）
@@ -570,15 +673,17 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeOauthScopes<'lo
     host: JString<'local>,
     token: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).oauth_scopes().await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).oauth_scopes().await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 获取仓库语言统计（返回 {语言:字节数} JSON）
@@ -592,17 +697,19 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGetRepoLanguage
     owner: JString<'local>,
     repo: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).repo_languages(&owner, &repo).await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).repo_languages(&owner, &repo).await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 获取仓库贡献者（返回 JSON 数组）
@@ -616,17 +723,19 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGetRepoContribu
     owner: JString<'local>,
     repo: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).repo_contributors(&owner, &repo).await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).repo_contributors(&owner, &repo).await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 通用 GET（列表等任意路径，返回原始 JSON）
@@ -639,16 +748,18 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGetJson<'local>
     token: JString<'local>,
     path: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let path = jstr(&mut env, &path);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let path = jstr(&mut env, &path);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        client.get_json(&path).await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            client.get_json(&path).await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 关闭/重新打开 issue 并指定原因（返回原始 JSON）
@@ -665,21 +776,23 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeUpdateIssueStat
     state: JString<'local>,
     state_reason: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let number = jstr(&mut env, &number);
-    let state = jstr(&mut env, &state);
-    let state_reason = jstr(&mut env, &state_reason);
-    let result: crate::error::Result<String> = block_on(async move {
-        let n: u64 = number.parse().unwrap_or(0);
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .update_issue_state(&owner, &repo, n, &state, &state_reason)
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let number = jstr(&mut env, &number);
+        let state = jstr(&mut env, &state);
+        let state_reason = jstr(&mut env, &state_reason);
+        let result: crate::error::Result<String> = block_on(async move {
+            let n: u64 = number.parse().unwrap_or(0);
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .update_issue_state(&owner, &repo, n, &state, &state_reason)
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 通用 GET（自定义 Accept）：timeline 等端点需要特定 media type
@@ -693,15 +806,17 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGetJsonAccept<'
     path: JString<'local>,
     accept: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let path = jstr(&mut env, &path);
-    let accept = jstr(&mut env, &accept);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).get_json_accept(&path, &accept).await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let path = jstr(&mut env, &path);
+        let accept = jstr(&mut env, &accept);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).get_json_accept(&path, &accept).await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 沉浸式翻译：翻译一段文本（原文 + 译文对照用）
@@ -719,15 +834,17 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeTranslate<'loca
     to: JString<'local>,
     options: JString<'local>,
 ) -> jstring {
-    let text = jstr(&mut env, &text);
-    let from = jstr(&mut env, &from);
-    let to = jstr(&mut env, &to);
-    let options = jstr(&mut env, &options);
-    let result: crate::error::Result<String> = block_on(async move {
-        let options = crate::translate::Options::parse(&options);
-        crate::translate::translate(&text, &from, &to, &options).await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let text = jstr(&mut env, &text);
+        let from = jstr(&mut env, &from);
+        let to = jstr(&mut env, &to);
+        let options = jstr(&mut env, &options);
+        let result: crate::error::Result<String> = block_on(async move {
+            let options = crate::translate::Options::parse(&options);
+            crate::translate::translate(&text, &from, &to, &options).await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 通用 PATCH（返回原始 JSON）：编辑评论正文 / 勾选任务清单等
@@ -741,15 +858,17 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativePatchJson<'loca
     path: JString<'local>,
     body: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let path = jstr(&mut env, &path);
-    let body = jstr(&mut env, &body);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).patch_json(&path, &body).await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let path = jstr(&mut env, &path);
+        let body = jstr(&mut env, &body);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).patch_json(&path, &body).await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 通用 DELETE（返回原始 JSON）：用于「取消反应」等需要撤回的操作
@@ -762,14 +881,16 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeDeleteJson<'loc
     token: JString<'local>,
     path: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let path = jstr(&mut env, &path);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).delete_json(&path).await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let path = jstr(&mut env, &path);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).delete_json(&path).await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 通用 POST（返回原始 JSON）：用于 reactions 等没有专门封装的小接口
@@ -783,15 +904,17 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativePostJson<'local
     path: JString<'local>,
     body: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let path = jstr(&mut env, &path);
-    let body = jstr(&mut env, &body);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).post_json(&path, &body).await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let path = jstr(&mut env, &path);
+        let body = jstr(&mut env, &body);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).post_json(&path, &body).await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 通用 GraphQL 查询（返回 `data` 部分 JSON）
@@ -805,22 +928,24 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGraphQL<'local>
     query: JString<'local>,
     variables: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let query = jstr(&mut env, &query);
-    let variables = jstr(&mut env, &variables);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let query = jstr(&mut env, &query);
+        let variables = jstr(&mut env, &variables);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let vars: serde_json::Value = if variables.trim().is_empty() {
-            serde_json::json!({})
-        } else {
-            serde_json::from_str(&variables)?
-        };
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GraphQLApi::new(client).query(&query, vars).await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let vars: serde_json::Value = if variables.trim().is_empty() {
+                serde_json::json!({})
+            } else {
+                serde_json::from_str(&variables)?
+            };
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GraphQLApi::new(client).query(&query, vars).await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 贡献日历（GraphQL `contributionsCollection.contributionCalendar`，52 周）
@@ -835,20 +960,22 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeContributionCal
     from: JString<'local>,
     to: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let login = jstr(&mut env, &login);
-    let from = jstr(&mut env, &from);
-    let to = jstr(&mut env, &to);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let login = jstr(&mut env, &login);
+        let from = jstr(&mut env, &from);
+        let to = jstr(&mut env, &to);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GraphQLApi::new(client)
-            .contribution_calendar(&login, &from, &to)
-            .await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GraphQLApi::new(client)
+                .contribution_calendar(&login, &from, &to)
+                .await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 将 markdown 渲染为 HTML（返回 HTML 字符串）
@@ -861,16 +988,18 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeRenderMarkdown<
     token: JString<'local>,
     text: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let text = jstr(&mut env, &text);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let text = jstr(&mut env, &text);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).render_markdown(&text).await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).render_markdown(&text).await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 // ── Git 工具包（libgit2） ──
@@ -886,16 +1015,18 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitClone<'local
     branch: JString<'local>,
     token: JString<'local>,
 ) -> jstring {
-    let url = jstr(&mut env, &url);
-    let into = jstr(&mut env, &into);
-    let branch = jstr(&mut env, &branch);
-    let token = jstr(&mut env, &token);
-    let branch_opt = if branch.is_empty() { None } else { Some(branch.as_str()) };
-    let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
+    jni_guard_string!(env, {
+        let url = jstr(&mut env, &url);
+        let into = jstr(&mut env, &into);
+        let branch = jstr(&mut env, &branch);
+        let token = jstr(&mut env, &token);
+        let branch_opt = if branch.is_empty() { None } else { Some(branch.as_str()) };
+        let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
 
-    let result: crate::error::Result<String> =
-        crate::git::clone_repo(&url, &into, branch_opt, token_opt).map(|_| String::new());
-    into_jstring(&mut env, result)
+        let result: crate::error::Result<String> =
+            crate::git::clone_repo(&url, &into, branch_opt, token_opt).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 当前 clone 进度（单行 JSON；没有 clone 在跑时 `phase` 为 `idle`）
@@ -907,7 +1038,9 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitCloneProgres
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
 ) -> jstring {
-    into_jstring(&mut env, Ok(crate::git::progress::snapshot_json()))
+    jni_guard_string!(env, {
+        into_jstring(&mut env, Ok(crate::git::progress::snapshot_json()))
+    })
 }
 
 /// 请求取消正在进行的 clone（空串=已受理；没有 clone 在跑时是空操作）
@@ -916,8 +1049,10 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitCloneCancel<
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
 ) -> jstring {
-    crate::git::request_cancel();
-    into_jstring(&mut env, Ok(String::new()))
+    jni_guard_string!(env, {
+        crate::git::request_cancel();
+        into_jstring(&mut env, Ok(String::new()))
+    })
 }
 
 /// pull 仓库（返回空串=成功，ERROR:=失败）
@@ -929,13 +1064,15 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitPull<'local>
     dir: JString<'local>,
     token: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let token = jstr(&mut env, &token);
-    let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let token = jstr(&mut env, &token);
+        let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
 
-    let result: crate::error::Result<String> =
-        crate::git::pull_repo(&dir, token_opt).map(|_| String::new());
-    into_jstring(&mut env, result)
+        let result: crate::error::Result<String> =
+            crate::git::pull_repo(&dir, token_opt).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 加深克隆（unshallow）：把远端历史取到本地（返回空串=成功，ERROR:=失败）
@@ -948,13 +1085,15 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitFetchDeepen<
     depth: jint,
     token: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let token = jstr(&mut env, &token);
-    let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let token = jstr(&mut env, &token);
+        let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
 
-    let result: crate::error::Result<String> =
-        crate::git::fetch_deepen(&dir, depth, token_opt).map(|_| String::new());
-    into_jstring(&mut env, result)
+        let result: crate::error::Result<String> =
+            crate::git::fetch_deepen(&dir, depth, token_opt).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 更新/新建单文件（`PUT /repos/{o}/{r}/contents/{path}`，返回原始 JSON）
@@ -973,24 +1112,26 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativePutContents<'lo
     sha: JString<'local>,
     branch: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let path = jstr(&mut env, &path);
-    let message = jstr(&mut env, &message);
-    let content = jstr(&mut env, &content);
-    let sha = jstr(&mut env, &sha);
-    let branch = jstr(&mut env, &branch);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let path = jstr(&mut env, &path);
+        let message = jstr(&mut env, &message);
+        let content = jstr(&mut env, &content);
+        let sha = jstr(&mut env, &sha);
+        let branch = jstr(&mut env, &branch);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .put_contents(&owner, &repo, &path, &message, &content, &sha, &branch)
-            .await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .put_contents(&owner, &repo, &path, &message, &content, &sha, &branch)
+                .await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 批量提交多个文件（Git Data API：blobs → tree → commit → 更新 ref），返回新 commit sha
@@ -1007,38 +1148,40 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeCommitFiles<'lo
     message: JString<'local>,
     files_json: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let branch = jstr(&mut env, &branch);
-    let message = jstr(&mut env, &message);
-    let files_json = jstr(&mut env, &files_json);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let branch = jstr(&mut env, &branch);
+        let message = jstr(&mut env, &message);
+        let files_json = jstr(&mut env, &files_json);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let parsed: serde_json::Value = serde_json::from_str(&files_json)?;
-        let array = parsed
-            .as_array()
-            .ok_or_else(|| CoreError::Other("filesJson 应为数组".into()))?;
-        if array.is_empty() {
-            return Err(CoreError::Other("没有要提交的文件".into()));
-        }
-        let files: Vec<(String, String)> = array
-            .iter()
-            .map(|f| {
-                (
-                    f.get("path").and_then(|p| p.as_str()).unwrap_or_default().to_string(),
-                    f.get("content").and_then(|c| c.as_str()).unwrap_or_default().to_string(),
-                )
-            })
-            .collect();
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .commit_files(&owner, &repo, &branch, &message, &files)
-            .await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let parsed: serde_json::Value = serde_json::from_str(&files_json)?;
+            let array = parsed
+                .as_array()
+                .ok_or_else(|| CoreError::Other("filesJson 应为数组".into()))?;
+            if array.is_empty() {
+                return Err(CoreError::Other("没有要提交的文件".into()));
+            }
+            let files: Vec<(String, String)> = array
+                .iter()
+                .map(|f| {
+                    (
+                        f.get("path").and_then(|p| p.as_str()).unwrap_or_default().to_string(),
+                        f.get("content").and_then(|c| c.as_str()).unwrap_or_default().to_string(),
+                    )
+                })
+                .collect();
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .commit_files(&owner, &repo, &branch, &message, &files)
+                .await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 本地 git commit（暂存 + 提交，返回 commit sha）
@@ -1052,14 +1195,16 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitCommit<'loca
     author_name: JString<'local>,
     author_email: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let message = jstr(&mut env, &message);
-    let author_name = jstr(&mut env, &author_name);
-    let author_email = jstr(&mut env, &author_email);
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let message = jstr(&mut env, &message);
+        let author_name = jstr(&mut env, &author_name);
+        let author_email = jstr(&mut env, &author_email);
 
-    let result: crate::error::Result<String> =
-        crate::git::commit_repo(&dir, &message, &author_name, &author_email);
-    into_jstring(&mut env, result)
+        let result: crate::error::Result<String> =
+            crate::git::commit_repo(&dir, &message, &author_name, &author_email);
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 本地 git push（推送到 origin，返回空串=成功）
@@ -1072,14 +1217,16 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitPush<'local>
     token: JString<'local>,
     branch: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let token = jstr(&mut env, &token);
-    let branch = jstr(&mut env, &branch);
-    let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let token = jstr(&mut env, &token);
+        let branch = jstr(&mut env, &branch);
+        let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
 
-    let result: crate::error::Result<String> =
-        crate::git::push_repo(&dir, token_opt, &branch).map(|_| String::new());
-    into_jstring(&mut env, result)
+        let result: crate::error::Result<String> =
+            crate::git::push_repo(&dir, token_opt, &branch).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 本地分支列表（JSON 数组：name / is_head / upstream / ahead / behind）
@@ -1090,9 +1237,11 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeLocalBranches<'
     _class: JClass<'local>,
     dir: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let result: crate::error::Result<String> = crate::git::local_branches(&dir);
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let result: crate::error::Result<String> = crate::git::local_branches(&dir);
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 提交图（本地）：JSON 数组（新的在前）[{ sha, parents, subject, author, date }]
@@ -1105,10 +1254,12 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitLogGraph<'lo
     limit: jint,
     skip: jint,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let result: crate::error::Result<String> =
-        crate::git::log_graph(&dir, limit.max(0) as usize, skip.max(0) as usize);
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let result: crate::error::Result<String> =
+            crate::git::log_graph(&dir, limit.max(0) as usize, skip.max(0) as usize);
+        into_jstring(&mut env, result)
+    })
 }
 
 /// tag 清单（本地，D-f 全字段）：JSON 数组 [{ name, sha, annotated, target_sha, tagger, message }]
@@ -1119,9 +1270,11 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitListTags<'lo
     _class: JClass<'local>,
     dir: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let result: crate::error::Result<String> = crate::git::list_tags(&dir);
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let result: crate::error::Result<String> = crate::git::list_tags(&dir);
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 文件历史（本地）：JSON 数组（新的在前）[{ sha, subject, author, date }]
@@ -1135,11 +1288,13 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitLogFile<'loc
     limit: jint,
     skip: jint,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let path = jstr(&mut env, &path);
-    let result: crate::error::Result<String> =
-        crate::git::log_file(&dir, &path, limit.max(0) as usize, skip.max(0) as usize);
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let path = jstr(&mut env, &path);
+        let result: crate::error::Result<String> =
+            crate::git::log_file(&dir, &path, limit.max(0) as usize, skip.max(0) as usize);
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 工作区 diff（相对 HEAD）：JSON { patch, files, truncated }
@@ -1150,9 +1305,11 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitDiffWorktree
     _class: JClass<'local>,
     dir: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let result: crate::error::Result<String> = crate::git::diff_worktree(&dir);
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let result: crate::error::Result<String> = crate::git::diff_worktree(&dir);
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 某个提交相对第一父的 diff：JSON { patch, files, truncated }
@@ -1164,10 +1321,12 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitDiffCommit<'
     dir: JString<'local>,
     sha: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let sha = jstr(&mut env, &sha);
-    let result: crate::error::Result<String> = crate::git::diff_commit(&dir, &sha);
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let sha = jstr(&mut env, &sha);
+        let result: crate::error::Result<String> = crate::git::diff_commit(&dir, &sha);
+        into_jstring(&mut env, result)
+    })
 }
 
 // ── 本地合并与冲突解决（阶段 5：D-g / D-h） ──
@@ -1189,16 +1348,18 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitMerge<'local
     author_name: JString<'local>,
     author_email: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let branch = jstr(&mut env, &branch);
-    let token = jstr(&mut env, &token);
-    let author_name = jstr(&mut env, &author_name);
-    let author_email = jstr(&mut env, &author_email);
-    let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let branch = jstr(&mut env, &branch);
+        let token = jstr(&mut env, &token);
+        let author_name = jstr(&mut env, &author_name);
+        let author_email = jstr(&mut env, &author_email);
+        let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
 
-    let result: crate::error::Result<String> =
-        crate::git::merge_branch(&dir, &branch, token_opt, &author_name, &author_email);
-    into_jstring(&mut env, result)
+        let result: crate::error::Result<String> =
+            crate::git::merge_branch(&dir, &branch, token_opt, &author_name, &author_email);
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 当前合并状态（只读）：JSON { merging, branch, head_sha, merge_head_sha, message, conflicts }
@@ -1209,9 +1370,11 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitMergeState<'
     _class: JClass<'local>,
     dir: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let result: crate::error::Result<String> = crate::git::merge_state(&dir);
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let result: crate::error::Result<String> = crate::git::merge_state(&dir);
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 预解析冲突（只读、不落盘）：JSON { files: [{ path, kind, binary, ours_sha, theirs_sha,
@@ -1223,9 +1386,11 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitAnalyzeConfl
     _class: JClass<'local>,
     dir: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let result: crate::error::Result<String> = crate::git::analyze_conflicts(&dir);
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let result: crate::error::Result<String> = crate::git::analyze_conflicts(&dir);
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 用某一侧解决一个冲突文件（side = "ours" / "theirs"；返回空串=成功）
@@ -1238,12 +1403,14 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitResolveConfl
     path: JString<'local>,
     side: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let path = jstr(&mut env, &path);
-    let side = jstr(&mut env, &side);
-    let result: crate::error::Result<String> =
-        crate::git::resolve_conflict(&dir, &path, &side).map(|_| String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let path = jstr(&mut env, &path);
+        let side = jstr(&mut env, &side);
+        let result: crate::error::Result<String> =
+            crate::git::resolve_conflict(&dir, &path, &side).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 手工解决一个冲突文件（写入内容并登记索引；返回空串=成功）
@@ -1256,12 +1423,14 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitWriteResolve
     path: JString<'local>,
     content: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let path = jstr(&mut env, &path);
-    let content = jstr(&mut env, &content);
-    let result: crate::error::Result<String> =
-        crate::git::write_resolved(&dir, &path, &content).map(|_| String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let path = jstr(&mut env, &path);
+        let content = jstr(&mut env, &content);
+        let result: crate::error::Result<String> =
+            crate::git::write_resolved(&dir, &path, &content).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 提交合并（落两父提交并清掉合并状态）；返回新提交 sha
@@ -1275,13 +1444,15 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitMergeContinu
     author_name: JString<'local>,
     author_email: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let message = jstr(&mut env, &message);
-    let author_name = jstr(&mut env, &author_name);
-    let author_email = jstr(&mut env, &author_email);
-    let result: crate::error::Result<String> =
-        crate::git::merge_continue(&dir, &message, &author_name, &author_email);
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let message = jstr(&mut env, &message);
+        let author_name = jstr(&mut env, &author_name);
+        let author_email = jstr(&mut env, &author_email);
+        let result: crate::error::Result<String> =
+            crate::git::merge_continue(&dir, &message, &author_name, &author_email);
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 放弃合并（回到合并前；返回空串=成功）
@@ -1292,9 +1463,11 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitMergeAbort<'
     _class: JClass<'local>,
     dir: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let result: crate::error::Result<String> = crate::git::merge_abort(&dir).map(|_| String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let result: crate::error::Result<String> = crate::git::merge_abort(&dir).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 只刷新远端跟踪引用（fetch，不合并、不动工作区；返回空串=成功）
@@ -1307,14 +1480,16 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeFetchRemote<'lo
     token: JString<'local>,
     prune: jboolean,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let token = jstr(&mut env, &token);
-    let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
-    let prune = prune != 0;
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let token = jstr(&mut env, &token);
+        let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
+        let prune = prune != 0;
 
-    let result: crate::error::Result<String> =
-        crate::git::fetch_remote(&dir, token_opt, prune).map(|_| String::new());
-    into_jstring(&mut env, result)
+        let result: crate::error::Result<String> =
+            crate::git::fetch_remote(&dir, token_opt, prune).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 远端分支清单（JSON 数组：name / local / has_local / ahead / behind）
@@ -1325,9 +1500,11 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeRemoteBranches<
     _class: JClass<'local>,
     dir: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let result: crate::error::Result<String> = crate::git::remote_branches(&dir);
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let result: crate::error::Result<String> = crate::git::remote_branches(&dir);
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 切换本地分支（safe checkout，不覆盖未提交改动，返回空串=成功）
@@ -1339,11 +1516,13 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeCheckoutBranch<
     dir: JString<'local>,
     name: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let name = jstr(&mut env, &name);
-    let result: crate::error::Result<String> =
-        crate::git::checkout_branch(&dir, &name).map(|_| String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let name = jstr(&mut env, &name);
+        let result: crate::error::Result<String> =
+            crate::git::checkout_branch(&dir, &name).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 新建本地分支并切换到它（返回空串=成功）
@@ -1356,12 +1535,14 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeCreateBranchLoc
     name: JString<'local>,
     from: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let name = jstr(&mut env, &name);
-    let from = jstr(&mut env, &from);
-    let result: crate::error::Result<String> =
-        crate::git::create_branch_local(&dir, &name, &from).map(|_| String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let name = jstr(&mut env, &name);
+        let from = jstr(&mut env, &from);
+        let result: crate::error::Result<String> =
+            crate::git::create_branch_local(&dir, &name, &from).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 删除本地分支（当前分支会被拒绝，返回空串=成功）
@@ -1373,11 +1554,13 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeDeleteBranchLoc
     dir: JString<'local>,
     name: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let name = jstr(&mut env, &name);
-    let result: crate::error::Result<String> =
-        crate::git::delete_branch_local(&dir, &name).map(|_| String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let name = jstr(&mut env, &name);
+        let result: crate::error::Result<String> =
+            crate::git::delete_branch_local(&dir, &name).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 撤销工作区所有改动（恢复已跟踪文件 + 删除未跟踪文件，返回空串=成功）
@@ -1388,10 +1571,12 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeDiscardAllChang
     _class: JClass<'local>,
     dir: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let result: crate::error::Result<String> =
-        crate::git::discard_all_changes(&dir).map(|_| String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let result: crate::error::Result<String> =
+            crate::git::discard_all_changes(&dir).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 拉取 latest release 的 signature.txt 校验文件内容
@@ -1405,19 +1590,21 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeLatestReleaseSi
     owner: JString<'local>,
     repo: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .latest_release_signature(&owner, &repo)
-            .await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .latest_release_signature(&owner, &repo)
+                .await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 拉取仓库 verify/signature.txt 校验文件内容
@@ -1431,19 +1618,21 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeRepoSignature<'
     owner: JString<'local>,
     repo: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .repo_signature(&owner, &repo)
-            .await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .repo_signature(&owner, &repo)
+                .await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 标记单条通知已读（PATCH /notifications/threads/{id}）
@@ -1456,18 +1645,20 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeMarkNotificatio
     token: JString<'local>,
     thread_id: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let thread_id = jstr(&mut env, &thread_id);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let thread_id = jstr(&mut env, &thread_id);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .mark_notification_read(&thread_id)
-            .await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .mark_notification_read(&thread_id)
+                .await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 标记全部通知已读（PUT /notifications）
@@ -1479,17 +1670,19 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeMarkAllNotifica
     host: JString<'local>,
     token: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .mark_all_notifications_read()
-            .await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .mark_all_notifications_read()
+                .await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 /// 把通知线程标记为「完成」（DELETE /notifications/threads/{id}，返回空串=成功）
 /// 参数：host, token, threadId
@@ -1501,18 +1694,20 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeMarkNotificatio
     token: JString<'local>,
     thread_id: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let thread_id = jstr(&mut env, &thread_id);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let thread_id = jstr(&mut env, &thread_id);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .mark_notification_done(&thread_id)
-            .await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .mark_notification_done(&thread_id)
+                .await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 静音通知线程（DELETE /notifications/threads/{id}/subscription，返回空串=成功）
@@ -1525,18 +1720,20 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeUnsubscribeThre
     token: JString<'local>,
     thread_id: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let thread_id = jstr(&mut env, &thread_id);
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let thread_id = jstr(&mut env, &thread_id);
 
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .unsubscribe_thread(&thread_id)
-            .await
-    });
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .unsubscribe_thread(&thread_id)
+                .await
+        });
 
-    into_jstring(&mut env, result)
+        into_jstring(&mut env, result)
+    })
 }
 
 // ── 决策页面支持（对齐 docs/specs/decision-pages-design.md §6） ──
@@ -1549,9 +1746,11 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitStatus<'loca
     _class: JClass<'local>,
     dir: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let result: crate::error::Result<String> = crate::git::repo_status(&dir);
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let result: crate::error::Result<String> = crate::git::repo_status(&dir);
+        into_jstring(&mut env, result)
+    })
 }
 
 /// reset --soft HEAD~1（返回空串=成功）
@@ -1562,10 +1761,12 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitResetSoft<'l
     _class: JClass<'local>,
     dir: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let result: crate::error::Result<String> =
-        crate::git::reset_soft(&dir).map(|_| String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let result: crate::error::Result<String> =
+            crate::git::reset_soft(&dir).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// reset --hard origin/{branch}（返回空串=成功；危险操作，UI 需二次确认）
@@ -1577,11 +1778,13 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitResetHardRem
     dir: JString<'local>,
     branch: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let branch = jstr(&mut env, &branch);
-    let result: crate::error::Result<String> =
-        crate::git::reset_hard_to_remote(&dir, &branch).map(|_| String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let branch = jstr(&mut env, &branch);
+        let result: crate::error::Result<String> =
+            crate::git::reset_hard_to_remote(&dir, &branch).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// reset --hard HEAD~1（撤销最近一次提交并丢弃改动；返回空串=成功）
@@ -1592,10 +1795,12 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitResetHardPre
     _class: JClass<'local>,
     dir: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let result: crate::error::Result<String> =
-        crate::git::reset_hard_to_parent(&dir).map(|_| String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let result: crate::error::Result<String> =
+            crate::git::reset_hard_to_parent(&dir).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 修改最近一次提交信息（amend，返回空串=成功）
@@ -1607,11 +1812,13 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitAmend<'local
     dir: JString<'local>,
     message: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let message = jstr(&mut env, &message);
-    let result: crate::error::Result<String> =
-        crate::git::amend_message(&dir, &message).map(|_| String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let message = jstr(&mut env, &message);
+        let result: crate::error::Result<String> =
+            crate::git::amend_message(&dir, &message).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 对已推送提交创建 revert 提交（返回新 sha）
@@ -1626,14 +1833,16 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitRevert<'loca
     author_name: JString<'local>,
     author_email: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let sha = jstr(&mut env, &sha);
-    let message = jstr(&mut env, &message);
-    let author_name = jstr(&mut env, &author_name);
-    let author_email = jstr(&mut env, &author_email);
-    let result: crate::error::Result<String> =
-        crate::git::revert_commit(&dir, &sha, &message, &author_name, &author_email);
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let sha = jstr(&mut env, &sha);
+        let message = jstr(&mut env, &message);
+        let author_name = jstr(&mut env, &author_name);
+        let author_email = jstr(&mut env, &author_email);
+        let result: crate::error::Result<String> =
+            crate::git::revert_commit(&dir, &sha, &message, &author_name, &author_email);
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 首次 push：确保 origin + 推送 + 设置上游（返回空串=成功；ERROR:nff:=远端领先被拒）
@@ -1647,14 +1856,16 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitPushSetUpstr
     branch: JString<'local>,
     token: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let remote_url = jstr(&mut env, &remote_url);
-    let branch = jstr(&mut env, &branch);
-    let token = jstr(&mut env, &token);
-    let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
-    let result: crate::error::Result<String> =
-        crate::git::push_set_upstream(&dir, &remote_url, &branch, token_opt).map(|_| String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let remote_url = jstr(&mut env, &remote_url);
+        let branch = jstr(&mut env, &branch);
+        let token = jstr(&mut env, &token);
+        let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
+        let result: crate::error::Result<String> =
+            crate::git::push_set_upstream(&dir, &remote_url, &branch, token_opt).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 敏感信息本地扫描（返回 JSON 数组 [{line,kind,mask}]；不上传任何内容）
@@ -1665,9 +1876,11 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeScanSensitive<'
     _class: JClass<'local>,
     text: JString<'local>,
 ) -> jstring {
-    let text = jstr(&mut env, &text);
-    let result: crate::error::Result<String> = crate::git::scan_sensitive(&text);
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let text = jstr(&mut env, &text);
+        let result: crate::error::Result<String> = crate::git::scan_sensitive(&text);
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 初始化 TLS 证书信任（返回空串=成功；ERROR:=失败）
@@ -1678,10 +1891,12 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitInitSsl<'loc
     _class: JClass<'local>,
     dir: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let result: crate::error::Result<String> =
-        crate::git::init_ssl_certs(&dir).map(|_| String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let result: crate::error::Result<String> =
+            crate::git::init_ssl_certs(&dir).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 // ── 协作与仓库管理（PR 一条龙 / 合并 / 仓库设置执行层） ──
@@ -1698,18 +1913,20 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGetRefSha<'loca
     repo: JString<'local>,
     branch: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let branch = jstr(&mut env, &branch);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .get_ref_sha(&owner, &repo, &branch)
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let branch = jstr(&mut env, &branch);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .get_ref_sha(&owner, &repo, &branch)
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 创建分支
@@ -1725,19 +1942,21 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeCreateBranch<'l
     branch: JString<'local>,
     sha: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let branch = jstr(&mut env, &branch);
-    let sha = jstr(&mut env, &sha);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .create_branch(&owner, &repo, &branch, &sha)
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let branch = jstr(&mut env, &branch);
+        let sha = jstr(&mut env, &sha);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .create_branch(&owner, &repo, &branch, &sha)
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 创建 Pull Request
@@ -1756,22 +1975,24 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeCreatePullReque
     base: JString<'local>,
     draft: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let title = jstr(&mut env, &title);
-    let body = jstr(&mut env, &body);
-    let head = jstr(&mut env, &head);
-    let base = jstr(&mut env, &base);
-    let draft = jstr(&mut env, &draft) == "1";
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .create_pull_request(&owner, &repo, &title, &body, &head, &base, draft)
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let title = jstr(&mut env, &title);
+        let body = jstr(&mut env, &body);
+        let head = jstr(&mut env, &head);
+        let base = jstr(&mut env, &base);
+        let draft = jstr(&mut env, &draft) == "1";
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .create_pull_request(&owner, &repo, &title, &body, &head, &base, draft)
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 合并 Pull Request
@@ -1787,20 +2008,22 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeMergePullReques
     number: JString<'local>,
     merge_method: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let number = jstr(&mut env, &number);
-    let merge_method = jstr(&mut env, &merge_method);
-    let result: crate::error::Result<String> = block_on(async move {
-        let n: u64 = number.parse().unwrap_or(0);
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .merge_pull_request(&owner, &repo, n, &merge_method)
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let number = jstr(&mut env, &number);
+        let merge_method = jstr(&mut env, &merge_method);
+        let result: crate::error::Result<String> = block_on(async move {
+            let n: u64 = number.parse().unwrap_or(0);
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .merge_pull_request(&owner, &repo, n, &merge_method)
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 服务端合并分支（A 分支同步到 B 分支；已是最新返回空串）
@@ -1817,20 +2040,22 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeMergeBranch<'lo
     head: JString<'local>,
     message: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let base = jstr(&mut env, &base);
-    let head = jstr(&mut env, &head);
-    let message = jstr(&mut env, &message);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .merge_branch(&owner, &repo, &base, &head, &message)
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let base = jstr(&mut env, &base);
+        let head = jstr(&mut env, &head);
+        let message = jstr(&mut env, &message);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .merge_branch(&owner, &repo, &base, &head, &message)
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 比较两个分支（返回 ahead_by/behind_by/status 的 JSON）
@@ -1846,19 +2071,21 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeCompareBranches
     base: JString<'local>,
     head: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let base = jstr(&mut env, &base);
-    let head = jstr(&mut env, &head);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .compare_branches(&owner, &repo, &base, &head)
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let base = jstr(&mut env, &base);
+        let head = jstr(&mut env, &head);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .compare_branches(&owner, &repo, &base, &head)
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 更新分支引用（覆盖模式：force=true）
@@ -1875,20 +2102,22 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeUpdateRef<'loca
     sha: JString<'local>,
     force: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let branch = jstr(&mut env, &branch);
-    let sha = jstr(&mut env, &sha);
-    let force = jstr(&mut env, &force);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .update_ref(&owner, &repo, &branch, &sha, force == "true" || force == "1")
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let branch = jstr(&mut env, &branch);
+        let sha = jstr(&mut env, &sha);
+        let force = jstr(&mut env, &force);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .update_ref(&owner, &repo, &branch, &sha, force == "true" || force == "1")
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 创建 release（草稿/预发布可选，返回原始 JSON）
@@ -1909,34 +2138,36 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeCreateRelease<'
     target_commitish: JString<'local>,
     make_latest: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let tag = jstr(&mut env, &tag);
-    let name = jstr(&mut env, &name);
-    let body = jstr(&mut env, &body);
-    let draft = jstr(&mut env, &draft);
-    let prerelease = jstr(&mut env, &prerelease);
-    let target_commitish = jstr(&mut env, &target_commitish);
-    let make_latest = jstr(&mut env, &make_latest);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .create_release(
-                &owner,
-                &repo,
-                &tag,
-                &name,
-                &body,
-                draft == "true" || draft == "1",
-                prerelease == "true" || prerelease == "1",
-                &target_commitish,
-                &make_latest,
-            )
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let tag = jstr(&mut env, &tag);
+        let name = jstr(&mut env, &name);
+        let body = jstr(&mut env, &body);
+        let draft = jstr(&mut env, &draft);
+        let prerelease = jstr(&mut env, &prerelease);
+        let target_commitish = jstr(&mut env, &target_commitish);
+        let make_latest = jstr(&mut env, &make_latest);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .create_release(
+                    &owner,
+                    &repo,
+                    &tag,
+                    &name,
+                    &body,
+                    draft == "true" || draft == "1",
+                    prerelease == "true" || prerelease == "1",
+                    &target_commitish,
+                    &make_latest,
+                )
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 上传 release 资产（返回资产 JSON）
@@ -1958,31 +2189,33 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeUploadReleaseAs
     content_type: JString<'local>,
     label: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let release_id = jstr(&mut env, &release_id);
-    let name = jstr(&mut env, &name);
-    let file_path = jstr(&mut env, &file_path);
-    let content_type = jstr(&mut env, &content_type);
-    let label = jstr(&mut env, &label);
-    let result: crate::error::Result<String> = block_on(async move {
-        let id: u64 = release_id.parse().unwrap_or(0);
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .upload_release_asset(
-                &owner,
-                &repo,
-                id,
-                &name,
-                &file_path,
-                &content_type,
-                if label.trim().is_empty() { None } else { Some(label.as_str()) },
-            )
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let release_id = jstr(&mut env, &release_id);
+        let name = jstr(&mut env, &name);
+        let file_path = jstr(&mut env, &file_path);
+        let content_type = jstr(&mut env, &content_type);
+        let label = jstr(&mut env, &label);
+        let result: crate::error::Result<String> = block_on(async move {
+            let id: u64 = release_id.parse().unwrap_or(0);
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .upload_release_asset(
+                    &owner,
+                    &repo,
+                    id,
+                    &name,
+                    &file_path,
+                    &content_type,
+                    if label.trim().is_empty() { None } else { Some(label.as_str()) },
+                )
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 编辑 release（返回原始 JSON）
@@ -2003,35 +2236,37 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeUpdateRelease<'
     prerelease: JString<'local>,
     make_latest: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let id = jstr(&mut env, &id);
-    let tag = jstr(&mut env, &tag);
-    let name = jstr(&mut env, &name);
-    let body = jstr(&mut env, &body);
-    let draft = jstr(&mut env, &draft);
-    let prerelease = jstr(&mut env, &prerelease);
-    let make_latest = jstr(&mut env, &make_latest);
-    let result: crate::error::Result<String> = block_on(async move {
-        let n: u64 = id.parse().unwrap_or(0);
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .update_release(
-                &owner,
-                &repo,
-                n,
-                &tag,
-                &name,
-                &body,
-                draft == "true" || draft == "1",
-                prerelease == "true" || prerelease == "1",
-                &make_latest,
-            )
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let id = jstr(&mut env, &id);
+        let tag = jstr(&mut env, &tag);
+        let name = jstr(&mut env, &name);
+        let body = jstr(&mut env, &body);
+        let draft = jstr(&mut env, &draft);
+        let prerelease = jstr(&mut env, &prerelease);
+        let make_latest = jstr(&mut env, &make_latest);
+        let result: crate::error::Result<String> = block_on(async move {
+            let n: u64 = id.parse().unwrap_or(0);
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .update_release(
+                    &owner,
+                    &repo,
+                    n,
+                    &tag,
+                    &name,
+                    &body,
+                    draft == "true" || draft == "1",
+                    prerelease == "true" || prerelease == "1",
+                    &make_latest,
+                )
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 仓库当前「最新发布」的 id（返回 id 字符串；没有正式发布时返回空串）
@@ -2045,15 +2280,17 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeLatestReleaseId
     owner: JString<'local>,
     repo: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).latest_release_id(&owner, &repo).await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).latest_release_id(&owner, &repo).await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 生成发布说明（返回原始 JSON：{"name":…,"body":…}）
@@ -2069,19 +2306,21 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGenerateRelease
     tag: JString<'local>,
     target_commitish: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let tag = jstr(&mut env, &tag);
-    let target_commitish = jstr(&mut env, &target_commitish);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .generate_release_notes(&owner, &repo, &tag, &target_commitish)
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let tag = jstr(&mut env, &tag);
+        let target_commitish = jstr(&mut env, &target_commitish);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .generate_release_notes(&owner, &repo, &tag, &target_commitish)
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 删除 release（返回空串=成功）
@@ -2096,17 +2335,19 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeDeleteRelease<'
     repo: JString<'local>,
     id: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let id = jstr(&mut env, &id);
-    let result: crate::error::Result<String> = block_on(async move {
-        let n: u64 = id.parse().unwrap_or(0);
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).delete_release(&owner, &repo, n).await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let id = jstr(&mut env, &id);
+        let result: crate::error::Result<String> = block_on(async move {
+            let n: u64 = id.parse().unwrap_or(0);
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).delete_release(&owner, &repo, n).await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 发表 issue 评论（返回原始 JSON）
@@ -2122,20 +2363,22 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeCreateIssueComm
     number: JString<'local>,
     body: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let number = jstr(&mut env, &number);
-    let body = jstr(&mut env, &body);
-    let result: crate::error::Result<String> = block_on(async move {
-        let n: u64 = number.parse().unwrap_or(0);
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .create_issue_comment(&owner, &repo, n, &body)
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let number = jstr(&mut env, &number);
+        let body = jstr(&mut env, &body);
+        let result: crate::error::Result<String> = block_on(async move {
+            let n: u64 = number.parse().unwrap_or(0);
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .create_issue_comment(&owner, &repo, n, &body)
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 关闭/重新打开 issue（返回原始 JSON）
@@ -2151,20 +2394,22 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeUpdateIssue<'lo
     number: JString<'local>,
     state: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let number = jstr(&mut env, &number);
-    let state = jstr(&mut env, &state);
-    let result: crate::error::Result<String> = block_on(async move {
-        let n: u64 = number.parse().unwrap_or(0);
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .update_issue(&owner, &repo, n, &state)
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let number = jstr(&mut env, &number);
+        let state = jstr(&mut env, &state);
+        let result: crate::error::Result<String> = block_on(async move {
+            let n: u64 = number.parse().unwrap_or(0);
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .update_issue(&owner, &repo, n, &state)
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 仓库标签列表（返回原始 JSON）
@@ -2178,15 +2423,17 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeListLabels<'loc
     owner: JString<'local>,
     repo: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).list_labels(&owner, &repo).await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).list_labels(&owner, &repo).await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 删除远端分支
@@ -2201,18 +2448,20 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeDeleteBranch<'l
     repo: JString<'local>,
     branch: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let branch = jstr(&mut env, &branch);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .delete_branch(&owner, &repo, &branch)
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let branch = jstr(&mut env, &branch);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .delete_branch(&owner, &repo, &branch)
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 修改仓库默认分支
@@ -2227,18 +2476,20 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeUpdateDefaultBr
     repo: JString<'local>,
     branch: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let branch = jstr(&mut env, &branch);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .update_default_branch(&owner, &repo, &branch)
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let branch = jstr(&mut env, &branch);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .update_default_branch(&owner, &repo, &branch)
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 删除仓库
@@ -2252,15 +2503,17 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeDeleteRepo<'loc
     owner: JString<'local>,
     repo: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).delete_repo(&owner, &repo).await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).delete_repo(&owner, &repo).await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 设置 libgit2 HTTP 代理（返回空串=成功）
@@ -2272,11 +2525,13 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeSetGitProxy<'lo
     dir: JString<'local>,
     proxy: JString<'local>,
 ) -> jstring {
-    let dir = jstr(&mut env, &dir);
-    let proxy = jstr(&mut env, &proxy);
-    let result: crate::error::Result<String> =
-        crate::git::set_git_proxy(&dir, &proxy).map(|_| String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let proxy = jstr(&mut env, &proxy);
+        let result: crate::error::Result<String> =
+            crate::git::set_git_proxy(&dir, &proxy).map(|_| String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 丢弃进程内共享的 HTTP 客户端（含上传专用那一份），让下一次请求重建连接池（返回空串=成功）。
@@ -2288,9 +2543,11 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeResetHttpClient
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
 ) -> jstring {
-    crate::api::client::reset_http_client();
-    let result: crate::error::Result<String> = Ok(String::new());
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        crate::api::client::reset_http_client();
+        let result: crate::error::Result<String> = Ok(String::new());
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 更新当前用户资料（PATCH /user，返回空串=成功）
@@ -2303,14 +2560,16 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeUpdateProfile<'
     token: JString<'local>,
     body: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let body = jstr(&mut env, &body);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).update_profile(&body).await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let body = jstr(&mut env, &body);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).update_profile(&body).await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 解析工作流 YAML 的 `on.workflow_dispatch`（返回 JSON：enabled + inputs[]）
@@ -2321,10 +2580,12 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeParseWorkflowIn
     _class: JClass<'local>,
     yaml: JString<'local>,
 ) -> jstring {
-    let yaml = jstr(&mut env, &yaml);
-    let result: crate::error::Result<String> =
-        Ok(crate::workflow::parse_dispatch_spec_json(&yaml));
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let yaml = jstr(&mut env, &yaml);
+        let result: crate::error::Result<String> =
+            Ok(crate::workflow::parse_dispatch_spec_json(&yaml));
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 手动触发工作流（POST /repos/{o}/{r}/actions/workflows/{id}/dispatches，返回空串=成功）
@@ -2341,21 +2602,23 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeDispatchWorkflo
     git_ref: JString<'local>,
     inputs_json: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let workflow_id = jstr(&mut env, &workflow_id);
-    let git_ref = jstr(&mut env, &git_ref);
-    let inputs_json = jstr(&mut env, &inputs_json);
-    let result: crate::error::Result<String> = block_on(async move {
-        let id: u64 = workflow_id.parse().unwrap_or(0);
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client)
-            .dispatch_workflow(&owner, &repo, id, &git_ref, &inputs_json)
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let workflow_id = jstr(&mut env, &workflow_id);
+        let git_ref = jstr(&mut env, &git_ref);
+        let inputs_json = jstr(&mut env, &inputs_json);
+        let result: crate::error::Result<String> = block_on(async move {
+            let id: u64 = workflow_id.parse().unwrap_or(0);
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client)
+                .dispatch_workflow(&owner, &repo, id, &git_ref, &inputs_json)
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 // ── 仓库关系（星标 / 关注 / 复刻）的写入与网页通道 ──
@@ -2374,15 +2637,17 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativePutJson<'local>
     path: JString<'local>,
     body: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let token = jstr(&mut env, &token);
-    let path = jstr(&mut env, &path);
-    let body = jstr(&mut env, &body);
-    let result: crate::error::Result<String> = block_on(async move {
-        let client = crate::api::ApiClient::new(&host, &token);
-        crate::api::GitHubApi::new(client).put_json_or_empty(&path, &body).await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let path = jstr(&mut env, &path);
+        let body = jstr(&mut env, &body);
+        let result: crate::error::Result<String> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            crate::api::GitHubApi::new(client).put_json_or_empty(&path, &body).await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 取仓库页的判定数据（`react-app.embeddedData`，网页版的唯一真源）
@@ -2399,14 +2664,16 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeWebRepoEmbedded
     owner: JString<'local>,
     repo: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let cookie = jstr(&mut env, &cookie);
-    let owner = jstr(&mut env, &owner);
-    let repo = jstr(&mut env, &repo);
-    let result: crate::error::Result<String> = block_on(async move {
-        crate::api::WebSession::new(host, cookie).repo_embedded(&owner, &repo).await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let cookie = jstr(&mut env, &cookie);
+        let owner = jstr(&mut env, &owner);
+        let repo = jstr(&mut env, &repo);
+        let result: crate::error::Result<String> = block_on(async move {
+            crate::api::WebSession::new(host, cookie).repo_embedded(&owner, &repo).await
+        });
+        into_jstring(&mut env, result)
+    })
 }
 
 /// 调网页内部端点（POST 表单）
@@ -2424,17 +2691,19 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeWebPostForm<'lo
     post_path: JString<'local>,
     form_json: JString<'local>,
 ) -> jstring {
-    let host = jstr(&mut env, &host);
-    let cookie = jstr(&mut env, &cookie);
-    let page_path = jstr(&mut env, &page_path);
-    let post_path = jstr(&mut env, &post_path);
-    let form_json = jstr(&mut env, &form_json);
-    let result: crate::error::Result<String> = block_on(async move {
-        let pairs: Vec<(String, String)> = serde_json::from_str(&form_json)
-            .map_err(|e| crate::error::CoreError::InvalidArgument(format!("表单字段不是 [[k,v],…]：{e}")))?;
-        crate::api::WebSession::new(host, cookie)
-            .post_form(&page_path, &post_path, &pairs)
-            .await
-    });
-    into_jstring(&mut env, result)
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let cookie = jstr(&mut env, &cookie);
+        let page_path = jstr(&mut env, &page_path);
+        let post_path = jstr(&mut env, &post_path);
+        let form_json = jstr(&mut env, &form_json);
+        let result: crate::error::Result<String> = block_on(async move {
+            let pairs: Vec<(String, String)> = serde_json::from_str(&form_json)
+                .map_err(|e| crate::error::CoreError::InvalidArgument(format!("表单字段不是 [[k,v],…]：{e}")))?;
+            crate::api::WebSession::new(host, cookie)
+                .post_form(&page_path, &post_path, &pairs)
+                .await
+        });
+        into_jstring(&mut env, result)
+    })
 }

@@ -192,6 +192,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * More 菜单子页面（星标 / 软件包 / 项目 / 设置）。
@@ -273,9 +274,9 @@ internal fun parsePackages(json: String): List<PackageItem> {
         (0 until arr.length()).map { i ->
             val it = arr.getJSONObject(i)
             PackageItem(
-                name = it.optString("name"),
-                packageType = it.optString("package_type"),
-                visibility = it.optString("visibility").takeIf { v -> v.isNotBlank() && v != "null" },
+                name = it.optNonNullString("name"),
+                packageType = it.optNonNullString("package_type"),
+                visibility = it.optNonNullString("visibility").takeIf { v -> v.isNotBlank() },
                 versionCount = it.optLong("version_count"),
             )
         }
@@ -288,8 +289,8 @@ internal fun parseProjects(json: String): List<ProjectItem> {
         (0 until arr.length()).map { i ->
             val it = arr.getJSONObject(i)
             ProjectItem(
-                name = it.optString("name"),
-                description = it.optString("body").takeIf { d -> d.isNotBlank() && d != "null" },
+                name = it.optNonNullString("name"),
+                description = it.optNonNullString("body").takeIf { d -> d.isNotBlank() },
             )
         }
     }.getOrDefault(emptyList())
@@ -329,12 +330,12 @@ private fun RefreshButton(onRefresh: () -> Unit) {
 fun StarsScreen(sessionJson: String, onBack: () -> Unit, onOpenRepo: (String) -> Unit) {
     LaunchedEffect(Unit) { Logger.ui("进入星标页", "Compose") }
     val context = LocalContext.current
-    val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optString("access_token") }.getOrNull() ?: ""
-    val host = runCatching { JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com")
+    val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optNonNullString("access_token") }.getOrNull() ?: ""
+    val host = runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
     // 关系判定要当前账号：星标里既有自己的仓库也有别人的，用于区分「我的 / 协作 / 他人」
     val me = remember(sessionJson, context) {
-        runCatching { JSONObject(sessionJson).getJSONObject("user").optString("login") }
-            .getOrNull()?.takeIf { it.isNotBlank() && it != "null" }
+        runCatching { JSONObject(sessionJson).getJSONObject("user").optNonNullString("login") }
+            .getOrNull()?.takeIf { it.isNotBlank() }
             ?: com.branchbase.core.AccountStore.currentLogin(context)
     }
     var repos by remember { mutableStateOf<List<RepoItem>>(emptyList()) }
@@ -465,8 +466,8 @@ private fun StarredRepoCard(repo: RepoItem, onClick: () -> Unit) {
 @Composable
 fun ProjectsScreen(sessionJson: String, onBack: () -> Unit) {
     LaunchedEffect(Unit) { Logger.ui("进入项目页", "Compose") }
-    val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optString("access_token") }.getOrNull() ?: ""
-    val host = runCatching { JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com")
+    val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optNonNullString("access_token") }.getOrNull() ?: ""
+    val host = runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
     var projects by remember { mutableStateOf<List<ProjectItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var refreshKey by remember { mutableIntStateOf(0) }
@@ -1239,12 +1240,12 @@ fun LocalRepoScreen(
     val accountLogin = remember { AccountStore.currentLogin(context) }
     val repoRoot = remember(accountLogin) { LocalRepos.rootFor(context, accountLogin) }
     var repos by remember { mutableStateOf(listLocalRepos(repoRoot)) }
-    val host = remember(sessionJson) { runCatching { JSONObject(sessionJson).optString("host", "github.com") }.getOrDefault("github.com") }
+    val host = remember(sessionJson) { runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com") }
     val token = remember(sessionJson) {
-        runCatching { JSONObject(sessionJson).optJSONObject("token")?.optString("access_token").orEmpty() }.getOrDefault("")
+        runCatching { JSONObject(sessionJson).optJSONObject("token")?.optNonNullString("access_token").orEmpty() }.getOrDefault("")
     }
     val login = remember(sessionJson) {
-        runCatching { JSONObject(sessionJson).optJSONObject("user")?.optString("login").orEmpty() }.getOrDefault("")
+        runCatching { JSONObject(sessionJson).optJSONObject("user")?.optNonNullString("login").orEmpty() }.getOrDefault("")
     }
 
     var myRepos by remember { mutableStateOf<List<RepoItem>>(emptyList()) }
@@ -2041,9 +2042,9 @@ private fun parseLocalBranches(json: String?): List<LocalBranch> {
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             LocalBranch(
-                name = o.optString("name"),
+                name = o.optNonNullString("name"),
                 isHead = o.optBoolean("is_head", false),
-                upstream = o.optString("upstream"),
+                upstream = o.optNonNullString("upstream"),
                 ahead = o.optInt("ahead", 0),
                 behind = o.optInt("behind", 0),
             )

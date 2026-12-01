@@ -334,7 +334,7 @@ enum class AuthScheme {
 private fun parseDataIds(root: JSONObject): List<String> {
     val data = root.optJSONArray("data") ?: return emptyList()
     return (0 until data.length()).mapNotNull { index ->
-        data.optJSONObject(index)?.optString("id")?.trim()?.takeIf { it.isNotEmpty() }
+        data.optJSONObject(index)?.optNonNullString("id")?.trim()?.takeIf { it.isNotEmpty() }
     }
 }
 
@@ -347,10 +347,10 @@ private fun parseGeminiModels(root: JSONObject): List<String> {
         // 字段缺失时不筛（有的网关不返回它）；返回了就必须支持 generateContent ——
         // 只做嵌入的模型放进翻译候选芯片里，选中了也翻不出来。
         if (methods != null) {
-            val supported = (0 until methods.length()).any { methods.optString(it) == "generateContent" }
+            val supported = (0 until methods.length()).any { methods.optNonNullString(it) == "generateContent" }
             if (!supported) return@mapNotNull null
         }
-        model.optString("name")
+        model.optNonNullString("name")
             .trim()
             .removePrefix("models/")
             .takeIf { it.isNotEmpty() }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 通知内容预览加载器（`subject.latest_comment_url` → 评论正文）。
@@ -154,24 +155,16 @@ fun parsePreview(threadId: String, json: String?): NotificationPreview? = runCat
     if (json.startsWith("ERROR:")) return@runCatching null
     val o = JSONObject(json)
     val user = o.optJSONObject("user")
-    val body = previewText(o.str("body"))
+    val body = previewText(o.optNonNullString("body"))
     if (body.isBlank()) return@runCatching null
     NotificationPreview(
         threadId = threadId,
-        author = user?.str("login").orEmpty(),
-        avatarUrl = user?.str("avatar_url").orEmpty(),
+        author = user?.optNonNullString("login").orEmpty(),
+        avatarUrl = user?.optNonNullString("avatar_url").orEmpty(),
         body = body,
-        createdAt = o.str("created_at"),
+        createdAt = o.optNonNullString("created_at"),
     )
 }.getOrNull()
-
-/**
- * 安全取字符串：字段缺失或值为 JSON `null` 时返回空串。
- *
- * 必须用 `isNull` 而不是比较 `optString(...) != "null"` —— `optString` 遇到 JSON `null`
- * 会返回**字符串** `"null"`，那种写法在「正文真的就是 null 值」时会把 `"null"` 当成正文渲染出来。
- */
-private fun JSONObject.str(key: String): String = if (isNull(key)) "" else optString(key).orEmpty()
 
 /**
  * 批量预取预览（带缓存与并发限制）。

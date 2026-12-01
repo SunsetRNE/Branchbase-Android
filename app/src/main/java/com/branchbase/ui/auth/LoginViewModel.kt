@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import com.branchbase.core.optNonNullString
 
 /**
  * 登录状态机。
@@ -229,7 +230,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             val current = CredentialVault.get(getApplication<Application>(), CredentialVault.ID_SESSION)
                 ?.takeIf { it.isNotBlank() } ?: sessionJson
             val refreshToken = runCatching {
-                JSONObject(current).getJSONObject("token").optString("refresh_token")
+                JSONObject(current).getJSONObject("token").optNonNullString("refresh_token")
             }.getOrNull()?.takeIf { it.isNotBlank() }
             if (refreshToken == null) {
                 // PAT / 旧会话没有 refresh token —— 记一条，免得下次又怀疑「续期是不是没跑」
@@ -364,13 +365,13 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             val user = userJson
                 ?.takeIf { !it.startsWith("ERROR:") }
                 ?.let { runCatching { JSONObject(it) }.getOrNull() }
-            val login = user?.optString("login").orEmpty()
+            val login = user?.optNonNullString("login").orEmpty()
             _keyBusy.value = false
 
             // 用户在等待期间按了返回：结果直接丢弃，不要把他"拉回"这一页
             if (_state.value !is LoginState.KeyInput) return@launch
 
-            if (user == null || login.isBlank() || login == "null") {
+            if (user == null || login.isBlank()) {
                 Logger.ui("密钥校验未通过（无效或权限不足）", "密钥登录")
                 _keyError.value = "密钥无效或权限不足。请确认已勾选 repo / read:user，且密钥未过期。"
                 return@launch
@@ -588,7 +589,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     private fun persistAccount(session: String, auth: AuthKind = AuthKind.OAUTH) {
         viewModelScope.launch {
             val app = getApplication<Application>()
-            val host = runCatching { JSONObject(session).optString("host", "github.com") }.getOrDefault("github.com")
+            val host = runCatching { JSONObject(session).optNonNullString("host", "github.com") }.getOrDefault("github.com")
             val token = AccountStore.accessTokenOf(session)
 
             // 1) 补全 session.user
@@ -604,7 +605,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                         .getOrDefault(session)
                     CredentialVault.put(getApplication<Application>(), CredentialVault.ID_SESSION, enriched)
                     _state.value = LoginState.LoggedIn(enriched)
-                    Logger.net("GET /user → 会话补全 user（${userObj.optString("login")}）", "OAuth")
+                    Logger.net("GET /user → 会话补全 user（${userObj.optNonNullString("login")}）", "OAuth")
                 } else {
                     Logger.net("GET /user 失败，会话未补全 user（页面将缺用户信息）", "OAuth")
                 }
@@ -613,7 +614,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             // 2) 登记到多账号表
             val login = AccountStore.loginOf(enriched) ?: return@launch
             val avatar = runCatching {
-                JSONObject(enriched).optJSONObject("user")?.optString("avatar_url")?.takeIf { it.isNotBlank() }
+                JSONObject(enriched).optJSONObject("user")?.optNonNullString("avatar_url")?.takeIf { it.isNotBlank() }
             }.getOrNull()
             AccountStore.add(app, login, enriched, host, avatar, auth = auth)
 

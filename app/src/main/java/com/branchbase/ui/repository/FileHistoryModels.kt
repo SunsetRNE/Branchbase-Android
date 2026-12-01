@@ -1,6 +1,7 @@
 package com.branchbase.ui.repository
 
 import org.json.JSONArray
+import com.branchbase.core.optNonNullString
 
 /**
  * 「文件历史」档（[GitPanelKind.FileHistory]）的视图模型与解析 —— 纯逻辑，可 JVM 单测。
@@ -78,13 +79,13 @@ internal fun parseLocalFileHistory(json: String?): List<FileHistoryCommit> {
         val arr = JSONArray(json)
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val sha = o.optString("sha")
+            val sha = o.optNonNullString("sha")
             if (sha.isBlank()) return@mapNotNull null
             FileHistoryCommit(
                 fullSha = sha,
-                subject = o.optString("subject"),
-                author = o.optString("author"),
-                date = o.optString("date"),
+                subject = o.optNonNullString("subject"),
+                author = o.optNonNullString("author"),
+                date = o.optNonNullString("date"),
             )
         }
     }.getOrDefault(emptyList())
@@ -97,15 +98,15 @@ internal fun parseRestFileHistory(json: String?): List<FileHistoryCommit> {
         val arr = JSONArray(json)
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val sha = o.optString("sha")
+            val sha = o.optNonNullString("sha")
             if (sha.isBlank()) return@mapNotNull null
             val commit = o.optJSONObject("commit")
             FileHistoryCommit(
                 fullSha = sha,
-                subject = commit?.optString("message")?.lineSequence()?.firstOrNull().orEmpty(),
-                author = commit?.optJSONObject("author")?.optString("name")
-                    ?: o.optJSONObject("author")?.optString("login").orEmpty(),
-                date = commit?.optJSONObject("author")?.optString("date").orEmpty(),
+                subject = commit?.optNonNullString("message")?.lineSequence()?.firstOrNull().orEmpty(),
+                author = commit?.optJSONObject("author")?.optNonNullString("name")
+                    ?: o.optJSONObject("author")?.optNonNullString("login").orEmpty(),
+                date = commit?.optJSONObject("author")?.optNonNullString("date").orEmpty(),
             )
         }
     }.getOrDefault(emptyList())
