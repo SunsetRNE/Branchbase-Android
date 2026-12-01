@@ -65,7 +65,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -368,17 +370,17 @@ private val oauthFlowSteps = listOf(
         TintRole.ACCENT,
     ),
     AuthFlowStep(
-        Icons.Filled.VerifiedUser,
-        R.string.login_step_oauth_authorize_title,
-        R.string.login_step_oauth_authorize_desc,
-        TintRole.DONE,
-    ),
-    AuthFlowStep(
         Icons.Filled.Password,
         R.string.login_step_oauth_device_title,
         R.string.login_step_oauth_device_desc,
         TintRole.WARNING,
         highlight = true,
+    ),
+    AuthFlowStep(
+        Icons.Filled.VerifiedUser,
+        R.string.login_step_oauth_authorize_title,
+        R.string.login_step_oauth_authorize_desc,
+        TintRole.DONE,
     ),
     AuthFlowStep(
         Icons.Filled.CheckCircle,
@@ -444,9 +446,9 @@ fun OAuthIntroScreen(
     onStart: () -> Unit,
     onSwitchToKey: () -> Unit,
     /**
-     * 「发起授权」本身也是**异步动作**：生成 PKCE、拼授权 URL 都要过一次引擎，
+     * 「发起授权」本身也是**异步动作**：申请设备码要过一次引擎，
      * 拉浏览器之前还有一次跨进程跳转。此前这一步没有任何挂起态 —— 连点两下会
-     * 生成两组 PKCE、开两个浏览器标签页，而且第二次的地址与第一次的 verifier 对不上。
+     * 申请两个设备码、开两个浏览器标签页，而轮询只有后一组是活的。
      */
     busy: Boolean = false,
 ) {
@@ -1028,40 +1030,103 @@ fun KeyInputScreen(
 // ───────────────────── 等待结果 / 失败：异步链的另外两端 ─────────────────────
 
 /**
- * 登录链路里「已经发起、在等结果」的那一屏（授权中 / 换 token 中）。
+ * Device Flow 等待页：把 8 位设备码摆到用户眼前，并拉起 GitHub 的设备授权页。
  *
  * ## 为什么这一屏必须有出口
  *
- * 这里是登录链路唯一一处**用户会被晾着**的地方：拉起系统浏览器之后，回不回来取决于
- * 浏览器里的那一步。此前它只有一行「正在打开 GitHub 授权页」和一个静止的应用图标 ——
- * 用户在浏览器里点了「取消」再切回来，看到的是同一句话，**没有任何可点的东西**
- * （唯一的出口是系统返回键，而它不可见）。现在：
+ * 登录链路里唯一一处**用户会被晾着**的地方：浏览器里的那一步什么时候完成，App 不知道。
+ * 此前只有一行「正在打开」+ 静止图标，用户在浏览器里点了取消再切回来，没有任何可点的东西。
+ * 现在：
  *
- * - 底部给「重新打开授权页」与「取消」两个入口：前者兜「浏览器被系统回收 / 没弹出来」，
- *   后者兜「我改主意了」；
- * - 整块内容淡入 + 上浮，与欢迎页 / 介绍页同一节奏，避免「跳转回来是另一张静止图」。
+ * - 进屏自动把设备码写进剪贴板并打开浏览器（`?user_code=` 让 GitHub 页面尽量预填）；
+ * - 设备码卡片可点：复制一次，`已复制` 就地反馈；
+ * - 底部「返回上一页」（放弃本轮，停轮询、清设备码）与「重新打开授权页」各占一半。
  *
- * 注意**不要**在这里自动判定「用户取消了授权」：回前台不等于没拿到授权码
- * （用户可能只是切出去看一眼再回来），误判会把正常等待变成失败页。
- * 出口交给用户，比猜用户更可靠。
+ * 不要把 `expiresAtMs` 做成秒级倒计时：它只影响一句说明，每秒重组整屏不值得。
  */
 @Composable
-fun AuthorizingScreen(
-    authorizeUrl: String,
+fun DeviceAuthorizingScreen(
+    userCode: String,
+    verificationUri: String,
+    expiresAtMs: Long,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    // 进这一屏就拉起浏览器；`authorizeUrl` 变了（重新授权）会再拉一次
-    LaunchedEffect(authorizeUrl) { openAuthPage(context, authorizeUrl) }
-    LoginWaitingScreen(
-        title = stringResource(R.string.state_opening_auth_page),
-        note = stringResource(R.string.note_complete_code_in_browser),
-    ) {
-        // 2026-11-24 决策一：原来的「取消」改成「返回上一页」——退回去的是**授权登录的
-        // 流程要点页**（`loginBackTarget`），不是欢迎页；两个动作各占一半、等高平齐，
-        // 与介绍页底部同一套版式（左 = 退一步，右 = 继续）。
+    val clipboard = LocalClipboardManager.current
+    val authUrl = remember(verificationUri, userCode) { deviceAuthUrl(verificationUri, userCode) }
+    var copied by remember(userCode) { mutableStateOf(false) }
+    val minutes = remember(expiresAtMs) {
+        ((expiresAtMs - System.currentTimeMillis()) / 60_000L).coerceIn(1L, 15L)
+    }
+
+    // 进这一屏就复制设备码并拉起浏览器；userCode 变了（重新发起）会再来一次
+    LaunchedEffect(userCode) {
+        runCatching { clipboard.setText(AnnotatedString(userCode)) }
+        copied = true
+        openAuthPage(context, authUrl)
+    }
+
+    Box(Modifier.fillMaxSize().background(Primer.BackgroundPrimary)) {
+        Column(
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AppIcon(size = 72.dp, shape = RoundedCornerShape(20.dp))
+            Spacer(Modifier.height(16.dp))
+            Text(
+                stringResource(R.string.state_device_code_title),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Primer.TextPrimary,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Primer.BackgroundSecondary)
+                    .border(1.dp, Primer.Border, RoundedCornerShape(12.dp))
+                    .clickable {
+                        runCatching { clipboard.setText(AnnotatedString(userCode)) }
+                        copied = true
+                    }
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+            ) {
+                Text(
+                    userCode,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 30.sp,
+                    letterSpacing = 4.sp,
+                    color = Primer.TextPrimary,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (copied) stringResource(R.string.note_device_code_copied)
+                else stringResource(R.string.note_device_code_tap_to_copy),
+                fontSize = 11.5.sp,
+                color = Primer.TextTertiary,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                stringResource(R.string.note_device_code_expiry, minutes),
+                fontSize = 11.5.sp,
+                color = Primer.TextTertiary,
+                textAlign = TextAlign.Center,
+                lineHeight = 17.sp,
+            )
+            Spacer(Modifier.height(16.dp))
+            CircularProgressIndicator(color = Primer.Blue500)
+        }
+
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = HorizontalPadding)
+                .padding(bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1073,12 +1138,25 @@ fun AuthorizingScreen(
             )
             PrimaryButton(
                 text = stringResource(R.string.action_reopen_auth_page),
-                onClick = { openAuthPage(context, authorizeUrl) },
+                onClick = { openAuthPage(context, authUrl) },
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 10.dp),
             )
         }
     }
+}
+
+/**
+ * 设备授权页地址（带 `user_code` 预填）。
+ *
+ * GitHub 在未登录时会 302 到 `/login?return_to=...`，`user_code` 会保留在 `return_to` 里，
+ * 登录后仍能预填 —— 所以这里直接带上；失败也只是少一次手输，不影响流程。
+ */
+private fun deviceAuthUrl(verificationUri: String, userCode: String): String {
+    if (verificationUri.contains("user_code=")) return verificationUri
+    val sep = if (verificationUri.contains("?")) "&" else "?"
+    val encoded = java.net.URLEncoder.encode(userCode, "UTF-8")
+    return "$verificationUri${sep}user_code=$encoded"
 }
 
 /** 换取 token 中：没有任何可点的东西（自动完成），只需要把「在等」这件事说出来。 */

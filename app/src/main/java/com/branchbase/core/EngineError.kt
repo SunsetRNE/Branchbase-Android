@@ -119,6 +119,13 @@ internal object EngineCodes {
     const val AUTH_REDIRECT_MISMATCH = "AUTH_REDIRECT_MISMATCH"
     const val AUTH_GITHUB_ERROR = "AUTH_GITHUB_ERROR"
     const val AUTH_REFRESH_FAILED = "AUTH_REFRESH_FAILED"
+
+    // ── auth 层 · Device Flow（2.0.0 / 397）：轮询状态与设备码错误 ──
+    const val AUTH_DEVICE_PENDING = "AUTH_DEVICE_PENDING"
+    const val AUTH_DEVICE_SLOW_DOWN = "AUTH_DEVICE_SLOW_DOWN"
+    const val AUTH_DEVICE_EXPIRED = "AUTH_DEVICE_EXPIRED"
+    const val AUTH_DEVICE_DENIED = "AUTH_DEVICE_DENIED"
+    const val AUTH_DEVICE_FLOW_DISABLED = "AUTH_DEVICE_FLOW_DISABLED"
 }
 
 /**
@@ -296,6 +303,12 @@ private val CODE_TABLE: Map<String, Int> = mapOf(
     EngineCodes.AUTH_REDIRECT_MISMATCH to R.string.error_oauth_redirect_mismatch,
     EngineCodes.AUTH_GITHUB_ERROR to R.string.engine_error_auth_github,
     EngineCodes.AUTH_REFRESH_FAILED to R.string.engine_error_auth_refresh,
+    // Device Flow 的两个「继续等」不是失败，用等待页文案兜底（正常不会上屏）
+    EngineCodes.AUTH_DEVICE_PENDING to R.string.state_verifying_auth,
+    EngineCodes.AUTH_DEVICE_SLOW_DOWN to R.string.state_verifying_auth,
+    EngineCodes.AUTH_DEVICE_EXPIRED to R.string.error_oauth_device_expired,
+    EngineCodes.AUTH_DEVICE_DENIED to R.string.error_oauth_device_denied,
+    EngineCodes.AUTH_DEVICE_FLOW_DISABLED to R.string.error_oauth_device_flow_disabled,
 )
 
 private fun codedFor(code: String, detail: String?): EngineError.Coded? {

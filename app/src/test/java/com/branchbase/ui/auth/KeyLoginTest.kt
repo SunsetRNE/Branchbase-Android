@@ -53,7 +53,7 @@ class KeyLoginTest {
         assertEquals(1, LoginState.OAuthIntro.depth)
         assertEquals(1, LoginState.KeyIntro.depth)
         assertEquals(2, LoginState.KeyInput.depth)
-        assertEquals(2, LoginState.Authorizing("u", "v").depth)
+        assertEquals(2, deviceAuthorizing().depth)
         assertEquals(2, LoginState.ExchangingToken.depth)
         assertEquals(2, LoginState.Error("x", LoginFailStep.OAUTH_START).depth)
         assertEquals(3, LoginState.LoggedIn("{}").depth)
@@ -67,7 +67,7 @@ class KeyLoginTest {
         assertEquals(LoginState.Idle, loginBackTarget(LoginState.OAuthIntro))
         // 授权进度（授权中 / 换 token）的上一页是**授权登录的流程要点页**（2026-11-24）：
         // 用户刚看过那一页才点的「开始授权」，退回去应当能接着看说明 / 重新开始
-        assertEquals(LoginState.OAuthIntro, loginBackTarget(LoginState.Authorizing("u", "v")))
+        assertEquals(LoginState.OAuthIntro, loginBackTarget(deviceAuthorizing()))
         assertEquals(LoginState.OAuthIntro, loginBackTarget(LoginState.ExchangingToken))
         // 出错页的「返回」仍是「换一种登录方式」→ 欢迎页
         assertEquals(LoginState.Idle, loginBackTarget(LoginState.Error("boom", LoginFailStep.OAUTH_EXCHANGE)))
@@ -82,7 +82,7 @@ class KeyLoginTest {
         listOf(
             LoginState.OAuthIntro,
             LoginState.KeyIntro,
-            LoginState.Authorizing("u", "v"),
+            deviceAuthorizing(),
             LoginState.ExchangingToken,
             LoginState.Error("boom", LoginFailStep.OAUTH_EXCHANGE),
         ).forEach { from ->
@@ -171,11 +171,39 @@ class KeyLoginTest {
     }
 
     @Test
-    fun `没注入 client_secret 时不认为 OAuth 可用`() {
-        // 本地直接 assembleDebug（没有 local.properties）就是这个状态：
-        // 必须**不发请求**直接给可行动的提示，而不是让用户跑完一圈授权再报错
-        assertEquals(false, oauthConfigured(OAuthCredentials(clientSecret = "")))
-        assertEquals(true, oauthConfigured(OAuthCredentials(clientSecret = "abc")))
-        assertEquals(false, oauthConfigured(OAuthCredentials(clientId = "", clientSecret = "abc")))
+    fun `没有 client_id 时不认为 OAuth 可用`() {
+        // Device Flow 只依赖公开的 client_id；空 id 只可能来自被改坏的构建，
+        // 必须**不发请求**直接给可行动的提示。
+        assertEquals(false, oauthConfigured(OAuthCredentials(clientId = "")))
+        assertEquals(true, oauthConfigured(OAuthCredentials(clientId = "Ov23liX")))
     }
+
+    @Test
+    fun `设备流失败码各自归到可行动的结论`() {
+        // 稳定码优先（引擎发 ERROR:<CODE>:…，这里拿到的是去掉 ERROR: 的那一段）
+        assertEquals(
+            OAuthFailure.DeviceFlowDisabled,
+            classifyOAuthFailure("AUTH_DEVICE_FLOW_DISABLED:GitHub 设备码错误 (404): Not Found"),
+        )
+        assertEquals(
+            OAuthFailure.DeviceExpired,
+            classifyOAuthFailure("AUTH_DEVICE_EXPIRED:GitHub 设备授权错误 (200): {\"error\":\"expired_token\"}"),
+        )
+        assertEquals(
+            OAuthFailure.DeviceDenied,
+            classifyOAuthFailure("AUTH_DEVICE_DENIED:GitHub 设备授权错误 (200): {\"error\":\"access_denied\"}"),
+        )
+        // 迁移期双读：旧 .so 没发码时仍按正文关键词
+        assertEquals(
+            OAuthFailure.DeviceExpired,
+            classifyOAuthFailure("GitHub 设备授权错误 (200): {\"error\":\"token_expired\"}"),
+        )
+    }
+
+    private fun deviceAuthorizing() =
+        LoginState.DeviceAuthorizing(
+            userCode = "WDJB-MJHT",
+            verificationUri = "https://github.com/login/device",
+            expiresAtMs = 0L,
+        )
 }

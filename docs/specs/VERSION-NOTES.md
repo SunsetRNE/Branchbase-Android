@@ -503,6 +503,41 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
+> ㊲ **OAuth 改用 Device Flow：流程事务化 + 移除内置 `client_secret` + 10s/20s 超时**
+>   （2026-12-01，versionCode 397，安全加固）：
+>   先核验外部前提（它决定走边缘函数还是 Device Flow）：① GitHub 官方文档 step 2 的参数表仍把
+>   `client_secret` 标为 **Required**，`code_verifier` 只是 Strongly recommended；2025-07-14 的
+>   PKCE 公告原文是「GitHub does not distinguish between public and confidential clients」——
+>   加了 PKCE 也不改变「token 端点必须带 secret」。secret 编进 APK 等于公开，而本项目没有可
+>   部署的兑换网关，所以选 **Device Flow**（官方文档明确 device flow 不需要 `client_secret`）。
+>   ② 顺带核正计划里的一句：`git log --all -S` 只找到 CI 的 `${{ secrets.… }}` 引用，
+>   **旧 secret 从未进过 Git 历史**；但它编进过已发布 APK，仍应在 GitHub 后台轮换。
+>   ③ 实测本 OAuth App 已启用 Device Flow：`POST /login/device/code` 返回 200 +
+>   `user_code` / `interval` / `expires_in`（不是 404），不需要维护者再动开关。
+>
+>   落地：
+>   - `core/src/auth/oauth.rs` 重写为 Device Flow：`request_device_code` / `poll_device_token` /
+>     `refresh_token`（都不带 secret）；轮询状态映射成稳定码 `AUTH_DEVICE_PENDING` /
+>     `AUTH_DEVICE_SLOW_DOWN` / `AUTH_DEVICE_EXPIRED` / `AUTH_DEVICE_DENIED` /
+>     `AUTH_DEVICE_FLOW_DISABLED`。OAuth 请求统一 10s 连接 / 20s 整体超时。
+>   - 新增 `ui/auth/OAuthStateMachine.kt`：256-bit 本地 `flowId`（它不是 CSRF `state` 的替代品 ——
+>     Device Flow 没有回跳）、10 分钟 TTL（取 GitHub `expires_in` 的小值）、单次原子消费、
+>     取消 / 过期立即清设备码、已登录时只允许「添加账号」意图开新流程。
+>   - 删除 `BuildConfig.BRANCHBASE_CLIENT_SECRET` / `GITHUB_REDIRECT_URI`、CI 的两处
+>     `local.properties` 注入、`branchbase://oauth/callback` 深链与 `OAuthDeepLink`；
+>     `MainActivity` 不再接收授权码。`PatInputScreen` 的 OAuth 行仍是说明行（未接线，见 BACKLOG）。
+>   - 登录页改为设备码等待页：自动复制设备码、拉起 `github.com/login/device?user_code=…`、
+>     可点设备码复制、返回即放弃本轮。
+>   - 旧授权码流程签发的 refresh token 在升级后第一次续期会失败（GitHub 对非 device-flow
+>     token 校验 secret）——结论是「重新登录」，不会静默继续用旧令牌。
+>
+>   钉子：`OAuthStateMachineTest` 9 例（TTL 边界、单次消费、取消后迟到结果、前缀不匹配、
+>   已登录意图）；`KeyLoginTest` 新增设备流失败码分类；Rust `oauth` 单测 2 例（错误码映射、
+>   pending ≠ expired）。`:app:testDebugUnitTest` **1413 通过 / 0 失败**；`cargo test` **168 通过**
+>   （+2）。⚠️ 改了 Rust：`.so` 必须由 CI 重建，本地 `assembleDebug` 的 JNI 仍是旧的，
+>   真机验收一律装 CI 的 beta 包。
+>   注：按 M0 纪律本单**暂不单独推送**，与 396/398–400 一起发。
+
 > ㉛ **动效可关（标准 / 减弱 / 关闭）+ 设置返回与连点不再抖**（2026-11-30，versionCode 391）：
 >   两份用户反馈（体感 4 条 + 390 beta 日志包）的落地。**先说核实结果**：4 条体感全部对得上代码，
 >   但日志包证明它们**不是掉帧**（见 `frame-perf-design.md` §11：156 条慢帧里连点 Tab 期间
@@ -6938,6 +6973,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 ---
 
 ## 三、`versionCode` 流水（396 → 129）
+
+- **397**：OAuth 改用 Device Flow：移除内置 secret + 流程事务 + 超时（2.0.0）
+  —— 上面 ㊲（安全加固，内部一次提交，故 +1）。
+
 
 - **396**：自建证书链校验：签名结果与有效期改为严判（2.0.0）
   —— 上面 ㊱（安全加固，内部一次提交，故 +1）。

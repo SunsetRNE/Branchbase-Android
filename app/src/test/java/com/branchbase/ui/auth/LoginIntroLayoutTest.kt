@@ -116,10 +116,10 @@ class LoginIntroLayoutTest {
     }
 
     @Test
-    fun `授权进度页两个按钮各占一半且返回在左`() {
+    fun `设备码等待页两个按钮各占一半且返回在左`() {
         val src = source(path)
-        val at = src.indexOf("fun AuthorizingScreen(")
-        assertTrue("找不到 AuthorizingScreen", at >= 0)
+        val at = src.indexOf("fun DeviceAuthorizingScreen(")
+        assertTrue("找不到 DeviceAuthorizingScreen", at >= 0)
         val body = src.substring(at).substringBefore("\n/** 换取 token 中")
         val outline = callBlocks(body, "OutlineButton")
         val primary = callBlocks(body, "PrimaryButton")

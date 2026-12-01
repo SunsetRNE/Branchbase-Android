@@ -1,7 +1,6 @@
 package com.branchbase.core
 
 import android.content.Context
-import com.branchbase.BuildConfig
 import com.branchbase.ui.auth.OAuthCredentials
 import com.branchbase.ui.log.Logger
 import org.json.JSONObject
@@ -56,7 +55,6 @@ object AccountRenewal {
         val credentials = OAuthCredentials(host = account.host)
         val raw = RustBridge.refreshToken(
             clientId = credentials.clientId,
-            clientSecret = BuildConfig.BRANCHBASE_CLIENT_SECRET,
             host = account.host,
             refreshToken = refresh,
         )

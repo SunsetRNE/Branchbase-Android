@@ -35,12 +35,13 @@
 
 - 产物形如 `Branchbase-<工程版本>-<年月日-时分>-<七位哈希>.apk`（调试包多一个 `-debug` 后缀）。
 - 安装后在欢迎页二选一登录：**OAuth 授权**（新设备首次要过一次口令 / 设备验证）或**访问密钥 PAT**。
-- **自己编译的人注意**：OAuth 的 `client_secret` 是**编译期注入**的（`local.properties` → `BuildConfig`，CI 走仓库 secret），
-  仓库里没有也不该有 —— 自己出包需要**自己的 GitHub OAuth App**；只用 PAT 登录则不需要。
+- **自己编译的人注意**：OAuth 走 GitHub **Device Flow**，安装包里只有公开的 `client_id`、
+  **没有 `client_secret`**；自己出包需要在**自己的 GitHub OAuth App** 里启用 Device Flow。
+  只用 PAT 登录则不需要 OAuth App。
 
 ## 🚀 快速上手
 
-- **登录**：欢迎页两个入口 —— OAuth（授权码 + PKCE）或 PAT（`GET /user` 先校验再落库，可一键跳网页端并预填所需权限）。
+- **登录**：欢迎页两个入口 —— OAuth（Device Flow：网页输入 8 位设备码）或 PAT（`GET /user` 先校验再落库，可一键跳网页端并预填所需权限）。
 - **看代码**：仓库列表 → 详情 → README / 语言统计 / 贡献者；正文里的链接按站内路由跳转，站外的交给浏览器。
 - **提交**：三种模式（单文件 / 多文件 / 本地仓库）—— 代码页与文件页的 **Git 悬浮球只在「本地仓库（Git）」模式出现**
   （另外两种直接调远端 API、本地没有工作树）。

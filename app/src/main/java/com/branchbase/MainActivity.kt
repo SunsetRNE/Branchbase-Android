@@ -37,16 +37,10 @@ import com.branchbase.ui.theme.BranchbaseTheme
 /**
  * 应用入口 Activity。
  *
- * 同时负责接收 OAuth 深链回调（`branchbase://oauth/callback?code=...&state=...`），
- * 将授权码转交给登录流程。
+ * OAuth 走 Device Flow（`core/src/auth/oauth.rs`）：没有浏览器回跳、没有授权码深链，
+ * 因此这里不再注册 `branchbase://oauth/callback`，也不再暴露任何接收授权码的入口。
  */
 class MainActivity : ComponentActivity() {
-
-    companion object {
-        /** 深链回调携带的授权码（供 LoginFlow 读取一次） */
-        @Volatile
-        var pendingAuthCode: String? = null
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -125,9 +119,6 @@ class MainActivity : ComponentActivity() {
         Logger.startupOnce("jni-and-cert", "启动 ▸ JNI 库与 git 证书（loadLibrary + 190KB CA）")
         val sslOk = RustBridge.gitInitSsl(cacheDir.absolutePath)
         Logger.ui(if (sslOk) "git TLS 证书初始化完成" else "git TLS 证书初始化失败", "SSL")
-
-        // 解析 OAuth 深链回调
-        handleDeepLink(intent)
 
         // 主题档位在启动时同步一次；之后由 ThemeRuntime 驱动（开关无需层层传参）
         ThemeRuntime.init(applicationContext)
@@ -215,16 +206,5 @@ class MainActivity : ComponentActivity() {
         MotionRuntime.refreshSystemScale(applicationContext)
     }
 
-    /** 解析 branchbase://oauth/callback 深链，提取 code（判定与清单的一致性见 [OAuthDeepLink]） */
-    private fun handleDeepLink(intent: android.content.Intent?) {
-        val uri = intent?.data ?: return
-        if (OAuthDeepLink.matches(uri.scheme, uri.host, uri.path)) {
-            pendingAuthCode = uri.getQueryParameter("code")
-        }
-    }
 
-    override fun onNewIntent(intent: android.content.Intent) {
-        super.onNewIntent(intent)
-        handleDeepLink(intent)
-    }
 }

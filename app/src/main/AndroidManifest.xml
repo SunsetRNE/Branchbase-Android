@@ -64,17 +64,6 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
-            <!-- OAuth 深链回调：branchbase://oauth/callback -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:host="oauth"
-                    android:path="/callback"
-                    android:scheme="branchbase" />
-            </intent-filter>
         </activity>
 
         <!--

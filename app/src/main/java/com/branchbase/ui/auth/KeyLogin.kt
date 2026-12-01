@@ -55,10 +55,10 @@ internal fun buildKeySession(host: String, token: String, user: JSONObject): Str
  * 这个枚举是 `public` 的，因为它是公开的 [LoginState.Error] 的构造参数类型。
  */
 enum class LoginFailStep {
-    /** 还没拉起浏览器：生成 PKCE / 拼授权 URL 失败（通常是引擎侧问题）。 */
+    /** 还没拉起浏览器：申请设备码失败（通常是网络或 OAuth App 配置问题）。 */
     OAUTH_START,
 
-    /** 已经在网页端授权完、但换取令牌失败（code 过期 / 被取消 / 网络）。 */
+    /** 已经在 GitHub 网页端确认过、但轮询 token 失败（设备码过期 / 被拒绝 / 网络）。 */
     OAUTH_EXCHANGE,
 
 }
@@ -75,7 +75,7 @@ internal fun loginBackTarget(current: LoginState, addingAccount: Boolean = false
     // 而不是欢迎页（2026-11-24 决策）：用户刚看过那一页才点的「开始授权」，
     // 退回去应当能看到同一套说明 + 重新开始，而不是被扔回两种方式的选择屏。
     // 新增账号流程仍回新增欢迎页（下面两支各自处理）。
-    is LoginState.Authorizing, is LoginState.ExchangingToken ->
+    is LoginState.DeviceAuthorizing, is LoginState.ExchangingToken ->
         if (addingAccount) LoginState.AddAccountWelcome else LoginState.OAuthIntro
     // 介绍页 / 出错页按返回 → 回欢迎页（未登录）或新增欢迎页（新增流程）。
     // 少了 `addingAccount` 这一支就会掉到未登录的 Idle 欢迎页：用户本来登录着，却看到一个
@@ -96,14 +96,23 @@ internal fun loginBackTarget(current: LoginState, addingAccount: Boolean = false
  * 「凭据没配」说成「网络问题」，用户会一直重试。
  */
 internal sealed interface OAuthFailure {
-    /** 没注入 client_secret，或 OAuth App 的 secret 被重置 —— 换安装包/改配置，重试无用。 */
+    /** client_id 无效（安装包被改坏 / OAuth App 已删除）—— 换安装包，重试无用。 */
     data object ClientCredentials : OAuthFailure
 
-    /** code 无效或已用过（只能用一次）—— 重新授权即可。 */
+    /** 授权码 / 设备码无效或已用过（只能用一次）—— 重新发起即可。 */
     data object BadCode : OAuthFailure
 
-    /** 回调地址与 OAuth App 配置不一致。 */
+    /** 旧授权码流程的回调地址不匹配（Device Flow 不再产生，保留给迁移期旧文案）。 */
     data object RedirectMismatch : OAuthFailure
+
+    /** OAuth App 没启用 Device Flow —— 需要应用维护者在 GitHub 设置里打开。 */
+    data object DeviceFlowDisabled : OAuthFailure
+
+    /** 设备码到期（15 分钟）或本地 10 分钟上限已到 —— 重新发起。 */
+    data object DeviceExpired : OAuthFailure
+
+    /** 用户在 GitHub 页面点了取消 —— 重新发起即可。 */
+    data object DeviceDenied : OAuthFailure
 
     /** 其它（网络 / 未知）—— 原样展示，便于贴日志。 */
     data class Other(val raw: String) : OAuthFailure
@@ -116,12 +125,18 @@ internal fun classifyOAuthFailure(raw: String): OAuthFailure {
             EngineCodes.AUTH_CLIENT_CREDENTIALS -> return OAuthFailure.ClientCredentials
             EngineCodes.AUTH_BAD_CODE -> return OAuthFailure.BadCode
             EngineCodes.AUTH_REDIRECT_MISMATCH -> return OAuthFailure.RedirectMismatch
+            EngineCodes.AUTH_DEVICE_FLOW_DISABLED -> return OAuthFailure.DeviceFlowDisabled
+            EngineCodes.AUTH_DEVICE_EXPIRED -> return OAuthFailure.DeviceExpired
+            EngineCodes.AUTH_DEVICE_DENIED -> return OAuthFailure.DeviceDenied
         }
     }
     return when {
         raw.contains("incorrect_client_credentials") -> OAuthFailure.ClientCredentials
         raw.contains("bad_verification_code") || raw.contains("invalid_grant") -> OAuthFailure.BadCode
         raw.contains("redirect_uri_mismatch") -> OAuthFailure.RedirectMismatch
+        raw.contains("device_flow_disabled") -> OAuthFailure.DeviceFlowDisabled
+        raw.contains("expired_token") || raw.contains("token_expired") -> OAuthFailure.DeviceExpired
+        raw.contains("access_denied") -> OAuthFailure.DeviceDenied
         else -> OAuthFailure.Other(raw)
     }
 }

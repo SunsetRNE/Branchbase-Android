@@ -4,33 +4,39 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.branchbase.BuildConfig
 import com.branchbase.R
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.AccountStore
 import com.branchbase.core.AuthKind
 import com.branchbase.core.AvatarCache
 import com.branchbase.core.RustBridge
+import com.branchbase.core.parseEngineError
 import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.task.TaskStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
  * 登录状态机。
  *
- * 状态流转（Idle → Authorizing → ExchangingToken → LoggedIn / Error）：
+ * 状态流转（Idle → DeviceAuthorizing → LoggedIn / Error）：
  * ```
- * Idle ──startOAuth──▶ Authorizing ──回调code──▶ ExchangingToken
- *                                                 ├──成功──▶ LoggedIn
- *                                                 └──失败──▶ Error
+ * Idle ──startOAuth──▶ DeviceAuthorizing ──轮询拿到 token──▶ LoggedIn
+ *                                           └──过期 / 拒绝 / 网络──▶ Error
  * LoggedIn ──logout──▶ Idle
  * ```
+ *
+ * 走的是 GitHub **Device Flow**（不再有浏览器回跳 / 深链）：开始流程后显示 8 位设备码，
+ * 用户在浏览器里输入，后台按 `interval` 轮询。流程的 TTL / 单次消费 / 意图绑定都在
+ * [OAuthStateMachine] 里。
  *
  * 说明：原「游客浏览（Guest）」只有占位页（`待接入主界面`），已随占位页一并移除。
  *
@@ -90,8 +96,16 @@ sealed interface LoginState : PageLevel {
         override val depth: Int get() = 2
     }
 
-    /** 正在授权（跳转 GitHub 授权页） */
-    data class Authorizing(val authorizeUrl: String, val verifier: String) : LoginState {
+    /**
+     * 正在等待用户在浏览器里输入设备码。
+     *
+     * [expiresAtMs] 用于界面提示「还剩多久」，轮询本身由 ViewModel 按状态机时钟收口。
+     */
+    data class DeviceAuthorizing(
+        val userCode: String,
+        val verificationUri: String,
+        val expiresAtMs: Long,
+    ) : LoginState {
         override val depth: Int get() = 2
     }
 
@@ -122,12 +136,14 @@ sealed interface LoginState : PageLevel {
     }
 }
 
-/** OAuth 应用配置（clientId / redirectUri 从 local.properties 经 BuildConfig 注入） */
+/**
+ * OAuth 应用配置。
+ *
+ * **只有公开信息**：Device Flow 不需要 `client_secret`，也不需要回调地址。`clientId`
+ * 本来就是每个安装包都会带的公开标识（GitHub 也把它当作非机密）。
+ */
 data class OAuthCredentials(
     val clientId: String = "Ov23lizD94xBmHkhyyG6",
-    val redirectUri: String = BuildConfig.GITHUB_REDIRECT_URI,
-    /** 编译期注入（`local.properties` → BuildConfig）；本地构建没配时是空串。 */
-    val clientSecret: String = BuildConfig.BRANCHBASE_CLIENT_SECRET,
     val host: String = "github.com",
     val scopes: List<String> = listOf("repo", "read:user", "read:org", "notifications"),
 )
@@ -135,13 +151,11 @@ data class OAuthCredentials(
 /**
  * 这个安装包能不能走 OAuth？
  *
- * 不能的时候**不要发起**：否则用户会经历「开浏览器 → 授权 → 回 App → 报一个
- * incorrect_client_credentials」的完整一圈，最后只看到一句原始报文（2026-11-24 真机现场）。
- * `client_secret` 是编译期从 `local.properties` 注入的（CI 走仓库 secret），
- * 本地直接 `assembleDebug` 时为**空串** —— 那一次 OAuth 必然失败。
+ * Device Flow 只依赖公开的 `clientId`；空 clientId 只可能出现在被改坏的构建里，
+ * 此时不要发起（否则用户会拿到一个 GitHub 的 `incorrect_client_credentials`）。
  */
 internal fun oauthConfigured(credentials: OAuthCredentials): Boolean =
-    credentials.clientId.isNotBlank() && credentials.clientSecret.isNotBlank()
+    credentials.clientId.isNotBlank()
 
 class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -169,23 +183,25 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     val keyError: StateFlow<String?> = _keyError.asStateFlow()
 
     /**
-     * 正在发起授权（生成 PKCE / 拼授权 URL / 拉起浏览器）。
+     * 正在发起授权（申请设备码 / 拉起浏览器）。
      *
      * 与 [keyBusy] 同一条纪律：**请求态不进页面状态**（进了就会被当成换页）。
-     * 此前这段没有挂起态，连点「开始授权登录」会生成两组 PKCE、开两个浏览器标签页 ——
-     * 而 `pkceVerifier` 只有后一组是活的，回调回来对不上。
+     * 没有挂起态时，连点「开始授权登录」会申请两个设备码、开两个浏览器标签页 ——
+     * 而轮询只有后一组是活的。
      */
     private val _oauthBusy = MutableStateFlow(false)
     val oauthBusy: StateFlow<Boolean> = _oauthBusy.asStateFlow()
 
     private val credentials = OAuthCredentials()
 
+    /** 当前（或最近一次）Device Flow 的本地事务状态机。 */
+    private val oauthFlow = OAuthStateMachine()
+
+    /** 后台轮询协程；取消流程 / 返回 / 登出时必须停掉。 */
+    private var pollJob: Job? = null
+
     companion object {
         const val KEY_SESSION = "session"
-
-        /** PKCE verifier（跨 Activity 重建保留，供深链回调时交换 token） */
-        @Volatile
-        var pkceVerifier: String? = null
     }
 
     init {
@@ -223,7 +239,6 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
             val newTokenJson = RustBridge.refreshToken(
                 clientId = credentials.clientId,
-                clientSecret = credentials.clientSecret,
                 host = credentials.host,
                 refreshToken = refreshToken
             )
@@ -375,114 +390,187 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * 点击「开始授权登录」→ 生成 PKCE + 构建授权 URL → 进入授权态。
+     * 点击「开始授权登录」→ 申请设备码 → 进入等待态 → 后台轮询。
      *
-     * [oauthBusy] 把这一段包起来：按钮在**点下的同一帧**就换成挂起态，
-     * 并挡住了「连点两次开两个浏览器标签页」这条路（第二次生成的 PKCE 会把第一次的 verifier 换掉）。
-     * 两个引擎调用都不慢，但它们是**跨 JNI 的同步调用**，在一台刚启动的机器上足够长到让用户再点一次。
+     * [oauthBusy] 把「申请设备码」这一段包起来：按钮在**点下的同一帧**就换成挂起态，
+     * 挡住连点（否则会申请两个设备码、开两个浏览器标签页）。
+     *
+     * 已登录时只允许「添加账号」发起新流程（`canBegin`）—— 这是「拒绝已登录态无意图登录」
+     * 在 Device Flow 下的落点。
      */
     fun startOAuth() {
         if (_oauthBusy.value) return
         if (!oauthConfigured(credentials)) {
-            Logger.net(
-                "OAuth 未发起：client_secret 为空（本地构建未配置 local.properties）",
-                "OAuth",
-            )
+            Logger.net("OAuth 未发起：client_id 为空（构建配置被改坏）", "OAuth")
             _state.value = LoginState.Error(
                 getApplication<Application>().getString(R.string.error_oauth_not_configured),
                 LoginFailStep.OAUTH_START,
             )
             return
         }
+
+        val intent = if (_addingAccount.value) OAuthIntent.ADD_ACCOUNT else OAuthIntent.SIGN_IN
+        val loggedIn = !prefs.getString(KEY_SESSION, null).isNullOrBlank()
+        if (!oauthFlow.canBegin(intent, loggedIn)) {
+            Logger.net("OAuth 未发起：已登录且不是「添加账号」意图", "OAuth")
+            _state.value = LoginState.Error(
+                getApplication<Application>().getString(R.string.error_oauth_already_signed_in),
+                LoginFailStep.OAUTH_START,
+            )
+            return
+        }
+
         _oauthBusy.value = true
         viewModelScope.launch {
             try {
-                val pkce = RustBridge.generatePkce() ?: run {
-                    _state.value = LoginState.Error("生成 PKCE 失败", LoginFailStep.OAUTH_START)
-                    return@launch
-                }
-                pkceVerifier = pkce.verifier
-                Logger.debug(LogCategory.LOCAL_TASK, "PKCE", "生成 PKCE verifier/challenge")
-                val url = RustBridge.buildAuthorizeUrl(
+                val raw = RustBridge.requestDeviceCode(
                     clientId = credentials.clientId,
-                    redirectUri = credentials.redirectUri,
                     host = credentials.host,
                     scopes = credentials.scopes,
-                    challenge = pkce.challenge
-                ) ?: run {
-                    _state.value = LoginState.Error("构建授权 URL 失败", LoginFailStep.OAUTH_START)
+                )
+                if (raw.isBlank() || raw.startsWith("ERROR:")) {
+                    val detail = raw.removePrefix("ERROR:")
+                    Logger.net("POST /login/device/code → 失败：${detail.take(300)}", "OAuth")
+                    _state.value = LoginState.Error(
+                        if (raw.isBlank()) {
+                            getApplication<Application>().getString(R.string.error_oauth_device_failed)
+                        } else {
+                            oauthErrorMessage(detail)
+                        },
+                        LoginFailStep.OAUTH_START,
+                    )
                     return@launch
                 }
-                _state.value = LoginState.Authorizing(authorizeUrl = url, verifier = pkce.verifier)
+                val code = RustBridge.parseDeviceCode(raw) ?: run {
+                    Logger.net("POST /login/device/code → 响应形状不认识：${raw.take(200)}", "OAuth")
+                    _state.value = LoginState.Error(
+                        getApplication<Application>().getString(R.string.error_oauth_device_failed),
+                        LoginFailStep.OAUTH_START,
+                    )
+                    return@launch
+                }
+
+                val pending = oauthFlow.begin(
+                    intent = intent,
+                    deviceCode = code.deviceCode,
+                    userCode = code.userCode,
+                    verificationUri = code.verificationUri,
+                    expiresInSec = code.expiresIn,
+                    intervalSec = code.interval,
+                )
+                Logger.net(
+                    "POST /login/device/code → 200，设备码 ${pending.userCode}，${pending.intervalSec}s 轮询一次",
+                    "OAuth",
+                )
+                _state.value = LoginState.DeviceAuthorizing(
+                    userCode = pending.userCode,
+                    verificationUri = pending.verificationUri,
+                    expiresAtMs = pending.expiresAtMs,
+                )
+                startPolling(pending.flowId, pending.intervalSec)
             } finally {
-                // 状态已经切走（Authorizing / Error）也要关掉，否则再进介绍页按钮永远是挂起态
+                // 状态已经切走（DeviceAuthorizing / Error）也要关掉，否则再进介绍页按钮永远是挂起态
                 _oauthBusy.value = false
             }
         }
     }
 
     /**
-     * 失败页的「重试」：重新发起一次授权（新 PKCE + 新授权 URL）。
+     * 后台轮询设备授权结果。
      *
-     * 为什么不能「拿原 code 再换一次」：OAuth 的授权码是**一次性**的，
-     * 换 token 失败后旧 code 已经作废，只能从头发起。
-     *
-     * 原来这一页只有一个居中的红字，唯一的出口是看不见的系统返回键 ——
-     * 「授权完、换 token 失败」恰恰是用户最想再来一次的时刻。
+     * 轮询间隔取 GitHub 返回的 `interval`；收到 `slow_down` 时 +5s（官方文档的退避规则）。
+     * 每一轮都从 [oauthFlow] 重新取设备码：取消 / 过期 / 被替换后这里立刻拿不到，
+     * 迟到的 token 不会被写进会话。
      */
-    fun retry() {
-        if (_state.value is LoginState.Error) startOAuth()
-    }
+    private fun startPolling(flowId: String, intervalSec: Long) {
+        pollJob?.cancel()
+        pollJob = viewModelScope.launch {
+            var interval = intervalSec.coerceAtLeast(OAuthStateMachine.MIN_INTERVAL_SEC)
+            while (isActive) {
+                if (oauthFlow.remainingMs(flowId) == null) {
+                    Logger.net("设备码已过期（本地 10 分钟上限），停止轮询", "OAuth")
+                    oauthFlow.cancel(flowId)
+                    _state.value = LoginState.Error(
+                        getApplication<Application>().getString(R.string.error_oauth_device_expired),
+                        LoginFailStep.OAUTH_EXCHANGE,
+                    )
+                    return@launch
+                }
+                val deviceCode = oauthFlow.deviceCodeFor(flowId) ?: return@launch
+                val raw = RustBridge.pollDeviceToken(
+                    clientId = credentials.clientId,
+                    host = credentials.host,
+                    deviceCode = deviceCode,
+                )
 
-    /** 消费深链回调的授权码（由 MainActivity 解析后调用） */
-    fun consumeDeepLinkCode(code: String?) {
-        val verifier = pkceVerifier
-        if (code == null || verifier == null) {
-            return
-        }
-        onAuthCodeReceived(code, verifier)
-    }
-
-    /** 授权回调拿到 code → 交换 token */
-    fun onAuthCodeReceived(code: String, verifier: String) {
-        _state.value = LoginState.ExchangingToken
-        viewModelScope.launch {
-            val session = RustBridge.exchangeCode(
-                clientId = credentials.clientId,
-                clientSecret = credentials.clientSecret,
-                redirectUri = credentials.redirectUri,
-                host = credentials.host,
-                code = code,
-                verifier = verifier
-            )
-            Logger.net("POST /login/oauth/access_token → ${if (session.startsWith("ERROR:")) "失败" else "200"}", "OAuth")
-            when {
-                session.startsWith("ERROR:") -> {
-                    val raw = session.removePrefix("ERROR:")
-                    Logger.net("POST /login/oauth/access_token → 失败：${raw.take(300)}", "OAuth")
-                    val message = when (val failure = classifyOAuthFailure(raw)) {
-                        OAuthFailure.ClientCredentials ->
-                            getApplication<Application>().getString(R.string.error_oauth_client_credentials)
-                        OAuthFailure.BadCode ->
-                            getApplication<Application>().getString(R.string.error_oauth_bad_code)
-                        OAuthFailure.RedirectMismatch ->
-                            getApplication<Application>().getString(R.string.error_oauth_redirect_mismatch)
-                        // 有码时就地翻成当前界面语言（旧文案 / 未知码原样透出）
-                        is OAuthFailure.Other -> engineErrorText(getApplication(), failure.raw) ?: failure.raw
+                val code = parseEngineError(raw)?.code
+                when {
+                    raw.isNotBlank() && !raw.startsWith("ERROR:") -> {
+                        // 成功：先单次消费本地事务，再落会话 —— 迟到的结果（已被取消 / 替换）直接丢弃
+                        val consumed = oauthFlow.consume(flowId) ?: return@launch
+                        Logger.net("POST /login/oauth/access_token（device_code）→ 200", "OAuth")
+                        _state.value = LoginState.ExchangingToken
+                        prefs.edit().putString(KEY_SESSION, raw).apply()
+                        _state.value = LoginState.LoggedIn(raw)
+                        Logger.ui("OAuth 设备流登录成功（intent=${consumed.intent}）", "OAuth")
+                        persistAccount(raw)
+                        return@launch
                     }
-                    _state.value = LoginState.Error(message, LoginFailStep.OAUTH_EXCHANGE)
-                }
-                session.isBlank() -> {
-                    _state.value = LoginState.Error("token 交换失败", LoginFailStep.OAUTH_EXCHANGE)
-                }
-                else -> {
-                    // 登录成功：持久化会话，并登记到多账号表（设为当前账号）
-                    prefs.edit().putString(KEY_SESSION, session).apply()
-                    _state.value = LoginState.LoggedIn(session)
-                    persistAccount(session)
+                    code == "AUTH_DEVICE_PENDING" -> {
+                        delay(interval * 1000L)
+                    }
+                    code == "AUTH_DEVICE_SLOW_DOWN" -> {
+                        interval += 5L
+                        Logger.net("设备流轮询过快（slow_down），间隔改为 ${interval}s", "OAuth")
+                        delay(interval * 1000L)
+                    }
+                    else -> {
+                        val detail = raw.removePrefix("ERROR:")
+                        Logger.net("POST /login/oauth/access_token（device_code）→ 失败：${detail.take(300)}", "OAuth")
+                        oauthFlow.cancel(flowId)
+                        val message = when (code) {
+                            "AUTH_DEVICE_EXPIRED" ->
+                                getApplication<Application>().getString(R.string.error_oauth_device_expired)
+                            "AUTH_DEVICE_DENIED" ->
+                                getApplication<Application>().getString(R.string.error_oauth_device_denied)
+                            "AUTH_DEVICE_FLOW_DISABLED" ->
+                                getApplication<Application>().getString(R.string.error_oauth_device_flow_disabled)
+                            else -> if (detail.isBlank()) {
+                                getApplication<Application>().getString(R.string.error_oauth_device_failed)
+                            } else {
+                                oauthErrorMessage(detail)
+                            }
+                        }
+                        _state.value = LoginState.Error(message, LoginFailStep.OAUTH_EXCHANGE)
+                        return@launch
+                    }
                 }
             }
         }
+    }
+
+    /** 把引擎错误串翻成登录页可行动的文案（分类见 [classifyOAuthFailure]）。 */
+    private fun oauthErrorMessage(raw: String): String {
+        val app = getApplication<Application>()
+        return when (val failure = classifyOAuthFailure(raw)) {
+            OAuthFailure.ClientCredentials -> app.getString(R.string.error_oauth_client_credentials)
+            OAuthFailure.BadCode -> app.getString(R.string.error_oauth_bad_code)
+            OAuthFailure.RedirectMismatch -> app.getString(R.string.error_oauth_redirect_mismatch)
+            OAuthFailure.DeviceFlowDisabled -> app.getString(R.string.error_oauth_device_flow_disabled)
+            OAuthFailure.DeviceExpired -> app.getString(R.string.error_oauth_device_expired)
+            OAuthFailure.DeviceDenied -> app.getString(R.string.error_oauth_device_denied)
+            // 有码时就地翻成当前界面语言（旧文案 / 未知码原样透出）
+            is OAuthFailure.Other -> engineErrorText(app, failure.raw) ?: failure.raw
+        }
+    }
+
+    /**
+     * 失败页的「重试」：重新发起一轮设备流。
+     *
+     * 不能复用上一轮的设备码：它要么已经过期，要么已经被本轮成功消费（GitHub 侧一次性）。
+     */
+    fun retry() {
+        if (_state.value is LoginState.Error) startOAuth()
     }
 
     /**
@@ -540,9 +628,11 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** 游客浏览 */
-    /** 登出（清除持久化会话） */
+    /** 登出（清除持久化会话 + 任何未完成的 OAuth 流程）。 */
     fun logout() {
+        pollJob?.cancel()
+        pollJob = null
+        oauthFlow.clear()
         prefs.edit().remove(KEY_SESSION).apply()
         _state.value = LoginState.Idle
     }
@@ -555,6 +645,12 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
      * - 欢迎页本身不拦截返回（由系统的默认行为退出 App）。
      */
     fun back() {
+        // 设备流等待页返回 = 放弃这一轮：停轮询、清设备码。迟到的 token 不会再落库。
+        if (_state.value is LoginState.DeviceAuthorizing) {
+            pollJob?.cancel()
+            pollJob = null
+            oauthFlow.cancel()
+        }
         // 从「新增账号」的欢迎页返回 = 放弃新增，回**已登录的主界面**。
         // 不能直接退到 Idle：未登录的欢迎页不拦返回键，用户会莫名其妙退出 App；
         // 而且用户本来就是登录着的，退到未登录的界面与真实状态不符。

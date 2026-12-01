@@ -153,9 +153,6 @@ jobs:
           name: libbranchbase_core.so
           path: app/src/main/jniLibs/arm64-v8a/
 
-      - name: Inject client secret
-        run: echo "branchbase.client.secret=${{ secrets.BRANCHBASE_CLIENT_SECRET }}" >> local.properties
-
       - name: Compile ${{ matrix.channel }}（只编译，不打包）
         env:
           BRANCHBASE_GIT_HASH: ${{ needs.prepare.outputs.gitHash }}
@@ -243,9 +240,6 @@ jobs:
         with:
           name: libbranchbase_core.so
           path: app/src/main/jniLibs/arm64-v8a/
-
-      - name: Inject client secret
-        run: echo "branchbase.client.secret=${{ secrets.BRANCHBASE_CLIENT_SECRET }}" >> local.properties
 
       - name: Package ${{ matrix.channel }}
         env:

@@ -12,15 +12,6 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// 从 local.properties 读取 client secret（本地私有，不进 git）
-val localProps = Properties()
-val localPropsFile = rootProject.file("local.properties")
-if (localPropsFile.exists()) {
-    localPropsFile.inputStream().use { localProps.load(it) }
-}
-val branchbaseClientSecret = localProps.getProperty("branchbase.client.secret") ?: ""
-val githubRedirectUri = localProps.getProperty("github.redirect.uri") ?: "branchbase://oauth/callback"
-
 // ── 版本号标准化 ──
 // 工程版本号（version.properties，手动维护）
 val versionProps = Properties()
@@ -129,10 +120,6 @@ android {
             useSupportLibrary = true
         }
 
-        // 注入 client secret（来自 local.properties，不硬编码）
-        buildConfigField("String", "BRANCHBASE_CLIENT_SECRET", "\"$branchbaseClientSecret\"")
-        // 注入 redirect_uri（来自 local.properties，便于调试时调整）
-        buildConfigField("String", "GITHUB_REDIRECT_URI", "\"$githubRedirectUri\"")
         // 注入版本号（工程版本号 + 标准版本号 + 构建时间 + 七位哈希）
         buildConfigField("String", "ENGINEERING_VERSION", "\"$engineeringVersion\"")
         buildConfigField("String", "STANDARD_VERSION", "\"$standardVersion\"")

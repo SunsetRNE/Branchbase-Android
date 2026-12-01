@@ -34,14 +34,14 @@
 > (the old Beta is a separate app and can be uninstalled).
 
 - Platform: Android 7.0+ (`minSdk 24`), phones and tablets only.
-- Self-built APKs need **your own GitHub OAuth App** (`client_secret` is injected at build time);
-  PAT sign-in needs no secret.
+- Self-built APKs need **your own GitHub OAuth App with Device Flow enabled** (the app only
+  uses the public `client_id`; no `client_secret` is ever built in); PAT sign-in needs no app.
 
 ## Features
 
 | | |
 |---|---|
-| **Sign-in** | OAuth (code + PKCE) or Personal Access Token; multi-account |
+| **Sign-in** | OAuth (device flow) or Personal Access Token; multi-account |
 | **Browse** | Repositories, README rendering, languages, contributors, search, notifications |
 | **Write** | Three commit modes, libgit2 clone/pull/commit/push, PR / issue / release flows |
 | **Extras** | Built-in downloader (resumable), image viewer, code editor, immersive translation, job logs |

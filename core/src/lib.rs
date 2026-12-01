@@ -2,7 +2,7 @@
 //!
 //! 架构分层：
 //! - `models`  : 数据模型（User / Repository / Token ...）
-//! - `auth`    : 认证逻辑（OAuth 授权码 + PKCE、token 管理、2FA）
+//! - `auth`    : 认证逻辑（OAuth Device Flow、token 管理、2FA）
 //! - `api`     : GitHub API 客户端（REST / GraphQL 通道）
 //! - `bridge`  : JNI 桥接层（暴露给 Android Compose 层调用）
 //!

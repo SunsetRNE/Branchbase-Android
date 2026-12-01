@@ -147,9 +147,6 @@ jobs:
           name: libbranchbase_core.so
           path: app/src/main/jniLibs/arm64-v8a/
 
-      - name: Inject client secret
-        run: echo "branchbase.client.secret=${{ secrets.BRANCHBASE_CLIENT_SECRET }}" >> local.properties
-
       - name: Compile ${{ matrix.channel }}（只编译，不打包）
         env:
           BRANCHBASE_GIT_HASH: ${{ needs.version.outputs.gitHash }}
@@ -239,9 +236,6 @@ jobs:
         with:
           name: libbranchbase_core.so
           path: app/src/main/jniLibs/arm64-v8a/
-
-      - name: Inject client secret
-        run: echo "branchbase.client.secret=${{ secrets.BRANCHBASE_CLIENT_SECRET }}" >> local.properties
 
       # 四个渠道共用 version job 钉住的版本参数 —— 不这样做，每个 leg 各自算时间戳，
       # APK 名字会差一分钟，发布页按名字取附件就取不到。

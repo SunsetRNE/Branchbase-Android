@@ -75,23 +75,16 @@ object RustBridge {
 
     private external fun nativeCoreVersion(): String
 
-    private external fun nativeGeneratePkce(): String
-
-    private external fun nativeBuildAuthorizeUrl(
+    private external fun nativeRequestDeviceCode(
         clientId: String,
-        redirectUri: String,
         host: String,
-        scopes: String,
-        challenge: String
+        scopes: String
     ): String
 
-    private external fun nativeExchangeCode(
+    private external fun nativePollDeviceToken(
         clientId: String,
-        clientSecret: String,
-        redirectUri: String,
         host: String,
-        code: String,
-        verifier: String
+        deviceCode: String
     ): String
 
     private external fun nativeGetCurrentUser(host: String, token: String): String
@@ -121,7 +114,6 @@ object RustBridge {
 
     private external fun nativeRefreshToken(
         clientId: String,
-        clientSecret: String,
         host: String,
         refreshToken: String
     ): String
@@ -398,37 +390,53 @@ object RustBridge {
 
     fun coreVersion(): String = nativeCoreVersion()
 
-    data class Pkce(val verifier: String, val challenge: String)
+    /**
+     * Device Flow 的设备码（`POST /login/device/code` 的响应）。
+     *
+     * [deviceCode] 是轮询凭证：只在内存里传到 [pollDeviceToken]，**不展示、不写日志**。
+     * [userCode] 展示给用户输入；[verificationUri] 是浏览器打开的页面。
+     */
+    data class DeviceCode(
+        val deviceCode: String,
+        val userCode: String,
+        val verificationUri: String,
+        val expiresIn: Long,
+        val interval: Long,
+    )
 
-    fun generatePkce(): Pkce? {
-        val json = nativeGeneratePkce()
-        if (json.isBlank()) return null
-        // 简单解析（生产环境应引入 kotlinx.serialization）
-        val verifier = Regex("\"verifier\":\"([^\"]+)\"").find(json)?.groupValues?.get(1) ?: return null
-        val challenge = Regex("\"challenge\":\"([^\"]+)\"").find(json)?.groupValues?.get(1) ?: return null
-        return Pkce(verifier, challenge)
-    }
-
-    suspend fun buildAuthorizeUrl(
+    /** 申请设备码；返回 JSON 或 `ERROR:<CODE>:…`（错误码要留给界面分类，不能折成 null）。 */
+    suspend fun requestDeviceCode(
         clientId: String,
-        redirectUri: String,
         host: String,
         scopes: List<String>,
-        challenge: String
-    ): String? = withContext(Dispatchers.IO) {
-        val url = nativeBuildAuthorizeUrl(clientId, redirectUri, host, scopes.joinToString(" "), challenge)
-        url.ifBlank { null }
+    ): String = withContext(Dispatchers.IO) {
+        nativeRequestDeviceCode(clientId, host, scopes.joinToString(" "))
     }
 
-    suspend fun exchangeCode(
+    /** 把 [requestDeviceCode] 的 JSON 解析成 [DeviceCode]（纯函数，形状不认识时返回 null）。 */
+    fun parseDeviceCode(json: String): DeviceCode? = runCatching {
+        val obj = org.json.JSONObject(json)
+        DeviceCode(
+            deviceCode = obj.getString("device_code"),
+            userCode = obj.getString("user_code"),
+            verificationUri = obj.getString("verification_uri"),
+            expiresIn = obj.optLong("expires_in", 900L),
+            interval = obj.optLong("interval", 5L),
+        )
+    }.getOrNull()?.takeIf { it.deviceCode.isNotBlank() && it.userCode.isNotBlank() }
+
+    /**
+     * 轮询一次设备授权结果。
+     *
+     * 返回 `ERROR:AUTH_DEVICE_PENDING` / `ERROR:AUTH_DEVICE_SLOW_DOWN` 表示「继续等」，
+     * 其余 `ERROR:` 是终止性失败，非 `ERROR:` 开头是一份 Session JSON。
+     */
+    suspend fun pollDeviceToken(
         clientId: String,
-        clientSecret: String,
-        redirectUri: String,
         host: String,
-        code: String,
-        verifier: String
+        deviceCode: String,
     ): String = withContext(Dispatchers.IO) {
-        nativeExchangeCode(clientId, clientSecret, redirectUri, host, code, verifier)
+        nativePollDeviceToken(clientId, host, deviceCode)
     }
 
     suspend fun getCurrentUser(host: String, token: String): String? =
@@ -505,11 +513,10 @@ object RustBridge {
 
     suspend fun refreshToken(
         clientId: String,
-        clientSecret: String,
         host: String,
         refreshToken: String
     ): String = withContext(Dispatchers.IO) {
-        nativeRefreshToken(clientId, clientSecret, host, refreshToken)
+        nativeRefreshToken(clientId, host, refreshToken)
     }
 
     /**

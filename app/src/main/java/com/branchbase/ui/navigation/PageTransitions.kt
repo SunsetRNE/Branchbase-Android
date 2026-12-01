@@ -255,7 +255,7 @@ internal fun pageIsCurrent(target: Any?, current: Any?): Boolean = target == cur
  *    否则用户「连按两次返回」的第二次会被旧页吃掉（顶层双击退出直接失灵）。
  *
  * [contentKey] 默认「状态本身」，也就是**状态值一变就当成换了一页**。带 payload 的路由如果
- * payload 会在同一页内变（例：登录流程的 `Authorizing(url, verifier)` / `Error(message)`），
+ * payload 会在同一页内变（例：登录流程的 `DeviceAuthorizing(userCode, uri)` / `Error(message)`），
  * 应传 `{ it::class }` 之类的稳定身份，否则同页刷新会白播一次换页动画。
  */
 @Composable

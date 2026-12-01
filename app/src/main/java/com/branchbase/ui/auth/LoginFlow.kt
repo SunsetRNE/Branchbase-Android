@@ -3,19 +3,14 @@ package com.branchbase.ui.auth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.branchbase.R
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageSwitcher
-import com.branchbase.MainActivity
 
 /**
  * 登录流程入口：根据 [LoginState] 渲染对应界面，串联整个状态机。
@@ -39,30 +34,13 @@ fun LoginFlow(
     val keyBusy by viewModel.keyBusy.collectAsState()
     val keyError by viewModel.keyError.collectAsState()
     val oauthBusy by viewModel.oauthBusy.collectAsState()
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    // 监听 ON_RESUME：OAuth 授权完成后从浏览器跳回 App，消费深链回调的授权码
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                val code = MainActivity.pendingAuthCode
-                if (code != null) {
-                    MainActivity.pendingAuthCode = null
-                    viewModel.consumeDeepLinkCode(code)
-                }
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
     /** 登录流程的中间态（模式介绍 / 密钥填写 / 授权中 / 换 token / 出错）算「子页」。 */
     fun isLoginStep(s: LoginState): Boolean = s !is LoginState.Idle && s !is LoginState.LoggedIn
 
     // 登录流程内部也按层级切换（欢迎 0 → 介绍页 1 → 授权中/密钥填写 2 → 主界面 3）：
     // 前进从右滑入、返回向右滑出，与 App 其它页面同一套动效规则。
     //
-    // contentKey 取「状态类型」而不是状态本身：`Authorizing(url, verifier)` / `LoggedIn(json)` /
+    // contentKey 取「状态类型」而不是状态本身：`DeviceAuthorizing(userCode, uri)` / `LoggedIn(json)` /
     // `Error(message)` 都是**带 payload 的 data class**，payload 在同页内一变（例如连错两次、
     // 换一个授权地址），按「状态本身」算就会被当成换了一页、白播一次切换动画。
     // 页面身份只有「哪一步」这一层（见 LoginState 的注释：页面态与请求态分开），
@@ -123,7 +101,7 @@ fun LoginFlow(
 
             // 授权登录：流程要点介绍（含数字口令验证说明 + 渲染动画）。
             // `busy` 是「发起授权」这一异步动作的挂起态：没有它，连点会开两个浏览器标签页，
-            // 而两次生成的 PKCE 只有后一组是活的（见 OAuthIntroScreen 的参数注释）。
+            // 而两次申请里只有后一组设备码是活的（见 OAuthIntroScreen 的参数注释）。
             is LoginState.OAuthIntro -> OAuthIntroScreen(
                 onBack = { viewModel.back() },
                 onStart = { viewModel.startOAuth() },
@@ -146,10 +124,11 @@ fun LoginFlow(
                 onSubmit = { token -> viewModel.loginWithKey(token) },
             )
 
-            // 授权中：拉起系统浏览器 + 等深链回调。**这一屏必须有出口**（取消 / 重新打开），
-            // 否则用户取消授权再切回来，只能看到一个静止的「正在打开」。
-            is LoginState.Authorizing -> AuthorizingScreen(
-                authorizeUrl = s.authorizeUrl,
+            // 设备流等待页：展示 8 位设备码 + 拉起浏览器。**必须有出口**（返回 = 放弃这一轮）。
+            is LoginState.DeviceAuthorizing -> DeviceAuthorizingScreen(
+                userCode = s.userCode,
+                verificationUri = s.verificationUri,
+                expiresAtMs = s.expiresAtMs,
                 onBack = { viewModel.back() },
             )
 

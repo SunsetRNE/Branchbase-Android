@@ -11,7 +11,7 @@ use jni::JNIEnv;
 use std::future::Future;
 use std::sync::OnceLock;
 
-use crate::auth::oauth::{OAuthClient, PkcePair};
+use crate::auth::oauth::OAuthClient;
 use crate::error::CoreError;
 use crate::models::OAuthConfig;
 
@@ -82,73 +82,54 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeCoreVersion<'lo
         .unwrap_or(std::ptr::null_mut())
 }
 
-/// 生成 PKCE 参数（返回 JSON: {"verifier": "...", "challenge": "..."}）
+/// 申请 OAuth Device Flow 设备码（返回 JSON: device_code / user_code / verification_uri / expires_in / interval）
+/// 参数：clientId, host, scopes（空格分隔，空串表示不申请 scope）
 #[no_mangle]
-pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGeneratePkce<'local>(
-    mut env: JNIEnv<'local>,
-    _class: JClass<'local>,
-) -> jstring {
-    let pair = PkcePair::generate();
-    let json = serde_json::json!({
-        "verifier": pair.verifier,
-        "challenge": pair.challenge,
-    });
-    into_jstring(&mut env, serde_json::to_string(&json).map_err(CoreError::from))
-}
-
-/// 构建 OAuth 授权 URL
-/// 参数：clientId, redirectUri, host, scopes(空格分隔)
-#[no_mangle]
-pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeBuildAuthorizeUrl<'local>(
+pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeRequestDeviceCode<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     client_id: JString<'local>,
-    redirect_uri: JString<'local>,
     host: JString<'local>,
     scopes: JString<'local>,
-    challenge: JString<'local>,
 ) -> jstring {
     let config = OAuthConfig {
         client_id: jstr(&mut env, &client_id),
-        client_secret: String::new(),
-        redirect_uri: jstr(&mut env, &redirect_uri),
         host: jstr(&mut env, &host),
         scopes: jstr(&mut env, &scopes)
             .split_whitespace()
             .map(|s| s.to_string())
             .collect(),
     };
-    let challenge = jstr(&mut env, &challenge);
     let client = OAuthClient::new(config);
-    into_jstring(&mut env, client.authorize_url(&challenge))
+
+    let result: crate::error::Result<String> = block_on(async move {
+        let code = client.request_device_code().await?;
+        serde_json::to_string(&code).map_err(CoreError::from)
+    });
+
+    into_jstring(&mut env, result)
 }
 
-/// 用授权码交换 token，返回 Session JSON
-/// 参数：clientId, redirectUri, host, code, verifier
+/// 轮询一次设备授权结果（返回 Session JSON；未授权时返回 AUTH_DEVICE_PENDING 等稳定码）
+/// 参数：clientId, host, deviceCode
 #[no_mangle]
-pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeExchangeCode<'local>(
+pub extern "system" fn Java_com_branchbase_core_RustBridge_nativePollDeviceToken<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     client_id: JString<'local>,
-    client_secret: JString<'local>,
-    redirect_uri: JString<'local>,
     host: JString<'local>,
-    code: JString<'local>,
-    verifier: JString<'local>,
+    device_code: JString<'local>,
 ) -> jstring {
     let config = OAuthConfig {
         client_id: jstr(&mut env, &client_id),
-        client_secret: jstr(&mut env, &client_secret),
-        redirect_uri: jstr(&mut env, &redirect_uri),
         host: jstr(&mut env, &host),
         scopes: vec![],
     };
     let client = OAuthClient::new(config);
-    let code = jstr(&mut env, &code);
-    let verifier = jstr(&mut env, &verifier);
+    let device_code = jstr(&mut env, &device_code);
 
     let result: crate::error::Result<String> = block_on(async move {
-        let session = client.exchange_code(&code, &verifier).await?;
+        let session = client.poll_device_token(&device_code).await?;
         serde_json::to_string(&session).map_err(CoreError::from)
     });
 
@@ -430,20 +411,17 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeSearchTopics<'l
 }
 
 /// 用 refresh token 刷新 access token（返回新 Token JSON）
-/// 参数：clientId, clientSecret, host, refreshToken
+/// 参数：clientId, host, refreshToken
 #[no_mangle]
 pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeRefreshToken<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     client_id: JString<'local>,
-    client_secret: JString<'local>,
     host: JString<'local>,
     refresh_token: JString<'local>,
 ) -> jstring {
     let config = OAuthConfig {
         client_id: jstr(&mut env, &client_id),
-        client_secret: jstr(&mut env, &client_secret),
-        redirect_uri: String::new(),
         host: jstr(&mut env, &host),
         scopes: vec![],
     };

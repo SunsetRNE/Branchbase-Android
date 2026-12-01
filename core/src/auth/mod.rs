@@ -1,15 +1,15 @@
-//! 认证模块：OAuth 授权码 + PKCE 流程、token 管理、2FA 验证
+//! 认证模块：OAuth Device Flow、token 管理、2FA 验证
 
 pub mod oauth;
 pub mod token;
 pub mod twofactor;
 
-pub use oauth::{OAuthClient, PkcePair};
+pub use oauth::OAuthClient;
 pub use token::TokenStore;
 pub use twofactor::TwoFactorVerifier;
 
 use crate::error::Result;
-use crate::models::{OAuthConfig, Session};
+use crate::models::{DeviceCode, OAuthConfig, Session, Token};
 
 /// 认证门面：对外暴露统一的认证流程入口
 pub struct AuthManager {
@@ -28,13 +28,18 @@ impl AuthManager {
         }
     }
 
-    /// 生成授权跳转 URL（challenge 由调用方传入，确保与 verifier 配对）
-    pub fn authorize_url(&self, challenge: &str) -> Result<String> {
-        self.oauth.authorize_url(challenge)
+    /// 申请设备码（Device Flow 第一步）
+    pub async fn request_device_code(&self) -> Result<DeviceCode> {
+        self.oauth.request_device_code().await
     }
 
-    /// 用授权码交换 token，并拉取用户信息，构建会话
-    pub async fn exchange_code(&self, code: &str, verifier: &str) -> Result<Session> {
-        self.oauth.exchange_code(code, verifier).await
+    /// 轮询设备授权结果，成功后返回会话
+    pub async fn poll_device_token(&self, device_code: &str) -> Result<Session> {
+        self.oauth.poll_device_token(device_code).await
+    }
+
+    /// 用 refresh token 续期
+    pub async fn refresh_token(&self, refresh_token: &str) -> Result<Token> {
+        self.oauth.refresh_token(refresh_token).await
     }
 }

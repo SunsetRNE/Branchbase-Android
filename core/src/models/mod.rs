@@ -97,13 +97,26 @@ pub struct TwoFactorRequest {
     pub factor_type: String,
 }
 
-/// OAuth 授权配置
+/// OAuth 配置（Device Flow：只有公开信息，**没有 `client_secret`**）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OAuthConfig {
     pub client_id: String,
-    pub client_secret: String,
-    pub redirect_uri: String,
     /// github.com 或 GHE 域名
     pub host: String,
     pub scopes: Vec<String>,
+}
+
+/// Device Flow 的设备码响应（`POST /login/device/code`）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeviceCode {
+    /// 内部设备码：轮询 token 时用，**不展示给用户、不进日志**
+    pub device_code: String,
+    /// 展示给用户的 8 位码（形如 `WDJB-MJHT`）
+    pub user_code: String,
+    /// 用户输入设备码的页面（`https://github.com/login/device`）
+    pub verification_uri: String,
+    /// 设备码有效期（秒）
+    pub expires_in: i64,
+    /// 两次轮询之间的最小间隔（秒）
+    pub interval: i64,
 }
