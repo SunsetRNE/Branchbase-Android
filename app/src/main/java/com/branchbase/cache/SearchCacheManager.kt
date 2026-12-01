@@ -36,7 +36,21 @@ import com.branchbase.ui.log.Logger
 class SearchCacheManager(
     private val dao: SearchCacheDao,
     private val memory: MemoryCache = sharedMemoryCache,
+    /**
+     * 缓存命名空间（当前账号 id）。空串 = 不加前缀（单测用）。
+     *
+     * 为什么在**这一层**加前缀而不是在每个 `PageCache.xxxKey` 里拼：key 的生成点有几十处，
+     * 任何一处漏拼就是「可能读到别的账号的数据」；而读/写只有这里一组方法。前缀在这里加，
+     * 上游调用方一行都不用改，也不可能漏。
+     */
+    private val scope: () -> String = com.branchbase.core.SessionRepository::cacheScope,
 ) {
+
+    /** 实际落库/进内存的键：`<accountId>:<原始 key>`。切号后旧数据自然不再命中。 */
+    private fun scoped(key: String): String {
+        val ns = scope()
+        return if (ns.isEmpty()) key else "$ns:$key"
+    }
 
     companion object {
         /**
@@ -136,17 +150,18 @@ class SearchCacheManager(
      */
     suspend fun get(key: String, type: String): String? {
         val now = System.currentTimeMillis()
-        memory.get(key, type, now)?.let {
-            Logger.debug(LogCategory.NETWORK, "缓存", "L1 命中 $key")
+        val k = scoped(key)
+        memory.get(k, type, now)?.let {
+            Logger.debug(LogCategory.NETWORK, "缓存", "L1 命中 $k")
             return it.data
         }
-        val row = dao.get(key, type, now)
+        val row = dao.get(k, type, now)
         if (row == null) {
-            Logger.debug(LogCategory.NETWORK, "缓存", "未命中 $key（type=$type）")
+            Logger.debug(LogCategory.NETWORK, "缓存", "未命中 $k（type=$type）")
             return null
         }
         memory.put(row.key, row.type, row.data, row.expireAt)
-        Logger.debug(LogCategory.NETWORK, "缓存", "L2 命中 $key（已回填 L1）")
+        Logger.debug(LogCategory.NETWORK, "缓存", "L2 命中 $k（已回填 L1）")
         return row.data
     }
 
@@ -157,25 +172,27 @@ class SearchCacheManager(
      * 典型用法：仓库页先直出上次的内容，再在后台拉最新。
      */
     suspend fun getStale(key: String, type: String): String? {
-        memory.getStale(key, type)?.let {
-            Logger.debug(LogCategory.NETWORK, "缓存", "L1 直出（含过期）$key")
+        val k = scoped(key)
+        memory.getStale(k, type)?.let {
+            Logger.debug(LogCategory.NETWORK, "缓存", "L1 直出（含过期）$k")
             return it.data
         }
-        val row = dao.getStale(key, type)
+        val row = dao.getStale(k, type)
         if (row == null) {
-            Logger.debug(LogCategory.NETWORK, "缓存", "无缓存可直出 $key（type=$type）")
+            Logger.debug(LogCategory.NETWORK, "缓存", "无缓存可直出 $k（type=$type）")
             return null
         }
         memory.put(row.key, row.type, row.data, row.expireAt)
-        Logger.debug(LogCategory.NETWORK, "缓存", "L2 直出（含过期）$key（已回填 L1）")
+        Logger.debug(LogCategory.NETWORK, "缓存", "L2 直出（含过期）$k（已回填 L1）")
         return row.data
     }
 
     /** 缓存是否存在且未过期（决定是否需要回源 / 是否值得预取）。 */
     suspend fun isFresh(key: String, type: String): Boolean {
         val now = System.currentTimeMillis()
-        if (memory.get(key, type, now) != null) return true
-        val row = dao.get(key, type, now) ?: return false
+        val k = scoped(key)
+        if (memory.get(k, type, now) != null) return true
+        val row = dao.get(k, type, now) ?: return false
         memory.put(row.key, row.type, row.data, row.expireAt)
         return true
     }
@@ -184,10 +201,11 @@ class SearchCacheManager(
     suspend fun put(key: String, type: String, data: String) {
         val now = System.currentTimeMillis()
         val expireAt = now + ttlFor(type)
-        memory.put(key, type, data, expireAt)
+        val k = scoped(key)
+        memory.put(k, type, data, expireAt)
         dao.insert(
             SearchCacheEntity(
-                key = key,
+                key = k,
                 type = type,
                 data = data,
                 createdAt = now,
@@ -207,8 +225,9 @@ class SearchCacheManager(
      * **两层一起删**：只删 L2 的话，下一次 [getStale] 会把 L1 里的旧值又直出回来。
      */
     suspend fun delete(key: String) {
-        memory.delete(key)
-        dao.delete(key)
+        val k = scoped(key)
+        memory.delete(k)
+        dao.delete(k)
     }
 
     /**

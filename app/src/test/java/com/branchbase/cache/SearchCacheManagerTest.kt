@@ -33,7 +33,7 @@ class SearchCacheManagerTest {
     fun l2HitBackfillsL1() = runBlocking {
         val dao = FakeSearchCacheDao()
         val memory = MemoryCache()
-        val mgr = SearchCacheManager(dao, memory)
+        val mgr = SearchCacheManager(dao, memory, scope = { "" })
         dao.rows["k"] = row("k", PageCache.TYPE_PROFILE, "JSON", expireAt = Long.MAX_VALUE)
 
         assertEquals("JSON", mgr.get("k", PageCache.TYPE_PROFILE))
@@ -52,7 +52,7 @@ class SearchCacheManagerTest {
     @Test
     fun readsNeverWrite() = runBlocking {
         val dao = FakeSearchCacheDao()
-        val mgr = SearchCacheManager(dao, MemoryCache())
+        val mgr = SearchCacheManager(dao, MemoryCache(), scope = { "" })
 
         repeat(3) { mgr.get("miss$it", PageCache.TYPE_PROFILE) }
         mgr.getStale("miss-x", PageCache.TYPE_PROFILE)
@@ -81,7 +81,7 @@ class SearchCacheManagerTest {
     fun deleteClearsBothLayers() = runBlocking {
         val dao = FakeSearchCacheDao()
         val memory = MemoryCache()
-        val mgr = SearchCacheManager(dao, memory)
+        val mgr = SearchCacheManager(dao, memory, scope = { "" })
         mgr.put("k", PageCache.TYPE_NOTIFICATION, "OLD")
         assertTrue(mgr.getStale("k", PageCache.TYPE_NOTIFICATION) != null)
 
@@ -94,7 +94,7 @@ class SearchCacheManagerTest {
     @Test
     fun putUsesTypeTtl() = runBlocking {
         val dao = FakeSearchCacheDao()
-        val mgr = SearchCacheManager(dao, MemoryCache())
+        val mgr = SearchCacheManager(dao, MemoryCache(), scope = { "" })
         val before = System.currentTimeMillis()
         mgr.put("k", PageCache.TYPE_NOTIFICATION, "JSON")
         val saved = dao.rows.getValue("k")
@@ -119,7 +119,7 @@ class SearchCacheManagerTest {
     @Test
     fun sweepSparesRecentlyStaleRows() = runBlocking {
         val dao = FakeSearchCacheDao()
-        val mgr = SearchCacheManager(dao, MemoryCache())
+        val mgr = SearchCacheManager(dao, MemoryCache(), scope = { "" })
         val now = System.currentTimeMillis()
         dao.rows["fresh"] = row("fresh", PageCache.TYPE_PROFILE, "A", expireAt = now + 60_000)
         dao.rows["stale-1h"] = row("stale-1h", PageCache.TYPE_PROFILE, "B", expireAt = now - 3_600_000)

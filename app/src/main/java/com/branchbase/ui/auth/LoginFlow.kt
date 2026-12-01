@@ -2,14 +2,16 @@ package com.branchbase.ui.auth
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.branchbase.R
 import com.branchbase.core.CredentialVault
+import com.branchbase.core.SessionRepository
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageSwitcher
 
@@ -31,6 +33,8 @@ fun LoginFlow(
     viewModel: LoginViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    // 活动账号 id：切号时它是 `key(...)` 的重建依据（见下面 LoggedIn 格子）
+    val activeSession by SessionRepository.active.collectAsState()
     // 两个请求态都独立于页面状态（见 LoginState.KeyInput / OAuthIntroScreen 的注释）
     val keyBusy by viewModel.keyBusy.collectAsState()
     val keyError by viewModel.keyError.collectAsState()
@@ -138,11 +142,17 @@ fun LoginFlow(
             is LoginState.ExchangingToken -> ExchangingTokenScreen()
 
             is LoginState.LoggedIn -> {
-                // 走到这里说明不在新增流程里（新增流程在上面就 return 了）
-                LoggedInGate(
-                    sessionJson = s.sessionJson,
-                    onLogout = { viewModel.logout() },
-                )
+                // 走到这里说明不在新增流程里（新增流程在上面就 return 了）。
+                // `key(accountId)`：切号时整个已登录 UI 树（路由栈 + SaveableStateHolder +
+                // 各页面的 remembered state）按新账号干净重建 —— 401 之前靠 Activity.recreate()
+                // 干这件事，代价是整屏重建 + 闪一下，而且「取 token 的人」与「界面显示的账号」
+                // 仍可能不是同一份（旧单账号键与账号表各说各话）。
+                key(activeSession?.accountId) {
+                    LoggedInGate(
+                        sessionJson = s.sessionJson,
+                        onLogout = { viewModel.logout() },
+                    )
+                }
             }
 
             // 出错：异步链的**失败端**。原来是一行居中的红字（无标题 / 无出口），

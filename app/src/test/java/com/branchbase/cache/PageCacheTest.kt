@@ -115,7 +115,7 @@ class PageCacheTest {
     @Test
     fun detachedRefreshSurvivesCancellation() = runBlocking {
         val dao = FakeSearchCacheDao()
-        val mgr = SearchCacheManager(dao, MemoryCache())
+        val mgr = SearchCacheManager(dao, MemoryCache(), scope = { "" })
         val job = launch {
             PageCache.refreshDetached(mgr, "profile:x:repos", PageCache.TYPE_PROFILE) {
                 delay(50)
@@ -136,7 +136,7 @@ class PageCacheTest {
     @Test
     fun plainRefreshIsDroppedOnCancellation() = runBlocking {
         val dao = FakeSearchCacheDao()
-        val mgr = SearchCacheManager(dao, MemoryCache())
+        val mgr = SearchCacheManager(dao, MemoryCache(), scope = { "" })
         val job = launch {
             PageCache.refresh(mgr, "profile:x:repos", PageCache.TYPE_PROFILE) {
                 delay(50)

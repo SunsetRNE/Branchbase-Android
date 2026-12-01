@@ -56,7 +56,16 @@ object CredentialVault {
     /** 多账号 JSON（`AccountStore` 的 `accounts`；内含所有 session/token）。 */
     const val ID_ACCOUNTS = "accounts"
 
-    /** 当前登录态的单账号会话（旧 `session` 键）。 */
+    /**
+     * **已退役**的单账号会话（旧 `session` 键）。
+     *
+     * 2.0.0 / 401 起登录态的唯一真源是账号表（`ID_ACCOUNTS` → `SessionRepository`）。
+     * 这个槽位只剩两件事：
+     * 1. 升级迁移源：`AccountStore.migrateIfNeeded` 在账号表还没建立时读它，迁完即删；
+     * 2. 清理入口：删号 / 登出时显式清掉，防止它作为「第二份当前会话」把账号复活。
+     *
+     * **不要再往这里写** —— 写了就又有了两份真源（切号脑裂 / 删号复活的来源）。
+     */
     const val ID_SESSION = "session"
 
     /** 仓库级凭据 JSON（`RepoCredentialStore` 的 `items`）。 */

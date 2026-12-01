@@ -3,10 +3,15 @@ package com.branchbase.core
 import android.content.Context
 import com.branchbase.ui.auth.OAuthCredentials
 import com.branchbase.ui.log.Logger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 用 **refresh token** 换一枚新的 access token。
+ * 用 **refresh token** 换一枚新的 access token —— 按账号**单飞**。
  *
  * ## 为什么需要它（1.1.6）
  *
@@ -14,19 +19,30 @@ import org.json.JSONObject
  * 但它**同时给了一枚 refresh token**：这枚 401 与「令牌被吊销」在表面上完全一样，
  * 而结论却完全相反 —— 前者用户什么都不用做（甚至不该被打扰），后者必须重新登录。
  *
- * 真机上出现过的形态就是用户报的那句话：**「明确能够登录，但校验令牌异常」** ——
- * 唯一的续期入口在 `LoginViewModel.refreshSession`，它只在**进程启动时试一次**、
- * 失败还**静默返回**（无日志、不重试），并且账号健康检查（[AccountChecks]）拿到 401 后
- * 从不尝试续期。于是网络抖一下 / 启动那一秒超时，整段会话就挂着「令牌已失效」，
- * 用户被引导去重新登录 —— 而登录本身一点问题都没有。
+ * ## 为什么必须单飞（2.0.0 / 401）
+ *
+ * GitHub 的 refresh token 是**一次性**的：用一次就作废，响应里给一枚新的。
+ * 401 之前有**两条**续期入口各拿一份会话快照：
+ *
+ * - `LoginViewModel.init` 启动时续一次；
+ * - `AccountChecks` 在 `/user` 返回 401 后再续一次（首页取数与账号检查经常同时发生）。
+ *
+ * 两边并发时，同一枚 refresh token 会被 POST 两次：先到的那次成功并拿到新令牌，
+ * 后到的那次 400/401 失败 —— 而失败方往往**后写**账号表，把旧会话（含已作废的
+ * refresh token）又写回去。下一次冷启动就再也续不出来，只能重新登录。
+ *
+ * 现在同一 `accountId` 的续期串行化，并且排队者在拿到锁之后**先看令牌有没有已经被换掉**：
+ * 换掉了就直接返回新令牌，不再发第二个请求（也就不再消耗第二枚 refresh token）。
+ * 不同账号各有一把锁，互不阻塞。
  *
  * ## 这里只做三件事
  *
  * 1. 记录里有 refresh token → 换一枚新的（`POST /login/oauth/access_token`，`grant_type=refresh_token`）；
- * 2. 把新会话写回账号表（[AccountStore.updateSession]）并同步旧单账号键（当前账号时）；
- * 3. 把成功 / 失败都写进日志 —— 这一条以前是**黑洞**，日志里连「试过续期」都看不到。
+ * 2. 把新会话写回账号表并通过 [SessionRepository] 发布（原先还要同步旧单账号键，401 起旧键退役）；
+ * 3. 把成功 / 跳过 / 失败都写进日志 —— 这一条以前是**黑洞**，日志里连「试过续期」都看不到。
  *
- * 判定与写回状态仍由 [AccountChecks] 负责（续期完还要重探一次 `/user` 才算数）。
+ * 钉子：`SingleFlightRefreshTest`（并发 N 次只发一个请求、不同账号互不阻塞、
+ * 已被别人换新时零请求直接返回）。
  */
 object AccountRenewal {
 
@@ -34,14 +50,106 @@ object AccountRenewal {
     private const val RAW_MAX = 200
 
     /**
+     * 每个账号一把续期锁。
+     *
+     * 用 `accountId` 而不是 `login`：同一 login 可能同时存在 OAuth 与 PAT 两条记录
+     * （见 [AccountStore.indexOfSameIdentity]），它们的 token 是两枚，不能共用一把锁。
+     */
+    private val locks = ConcurrentHashMap<String, Mutex>()
+
+    internal fun lockFor(accountId: String): Mutex = locks.computeIfAbsent(accountId) { Mutex() }
+
+    /**
+     * 续期所需的「外部世界」：账号表 / 网络 / 写回。
+     *
+     * 抽成接口是为了让单飞逻辑能在**纯 JVM 单测**里驱动（本机跑不了 Android 的
+     * RustBridge / KeyStore，见 `SingleFlightRefreshTest`）。
+     */
+    internal interface IO {
+        fun account(accountId: String): Account?
+        suspend fun request(host: String, refreshToken: String): String
+        fun save(accountId: String, session: String)
+    }
+
+    /** 生产实现：账号表 + Rust 引擎 + 发布。 */
+    private class AndroidIO(context: Context) : IO {
+        private val app = context.applicationContext
+
+        override fun account(accountId: String): Account? = AccountStore.byId(app, accountId)
+
+        override suspend fun request(host: String, refreshToken: String): String {
+            val credentials = OAuthCredentials(host = host)
+            // RustBridge 是阻塞调用：必须离开主线程（旧实现在 viewModelScope 里直接调，是主线程网络）
+            return withContext(Dispatchers.IO) {
+                RustBridge.refreshToken(
+                    clientId = credentials.clientId,
+                    host = host,
+                    refreshToken = refreshToken,
+                )
+            }
+        }
+
+        override fun save(accountId: String, session: String) {
+            AccountStore.updateSession(app, accountId, session)
+            // 活动会话的发布方只此一处：界面/缓存/单飞都从 SessionRepository 读同一份
+            SessionRepository.onSessionUpdated(app, accountId)
+        }
+    }
+
+    /**
      * 尝试续期。成功返回**新的 access token**（同时已把会话写回账号表），失败返回 null。
      *
      * 绝不抛出：续期是「顺手救一下」，它失败不该让一次账号检查崩掉 —— 调用方拿到 null
      * 就照原结论走（并能在日志里看到为什么没救回来）。
      *
-     * @param account 记录（用它自己的 host 与 session；PAT 没有 refresh token，直接短路）
+     * @param account 调用方手里的账号快照（它的 `token` 就是「调用方以为的当前令牌」；
+     *                若账号表里已经是另一枚，说明别人刚续过，这里不会再发请求）
      */
-    suspend fun renew(context: Context, account: Account): String? {
+    suspend fun renew(context: Context, account: Account): String? =
+        renewWith(AndroidIO(context), account.id, account.token)
+
+    /**
+     * 单飞续期的核心（**可单测**）：先查「是否已被别人换新」，再在**该账号的锁**里做二次检查与续期。
+     *
+     * @param seenToken 调用方快照里的令牌（空串 = 不知道，退化成「排队后直接续」）
+     */
+    internal suspend fun renewWith(io: IO, accountId: String, seenToken: String): String? {
+        // 快路径（无锁）：别人已经续完，直接给新令牌 —— 一次网络都不发
+        val fresh = io.account(accountId) ?: return null
+        alreadyRenewed(fresh, seenToken)?.let { token ->
+            Logger.net(
+                "续期跳过：${fresh.login}@${fresh.host} 的令牌已被并发续期换新（单飞，未再消耗 refresh token）",
+                "Account",
+            )
+            return token
+        }
+        return lockFor(accountId).withLock {
+            // 二次检查：排队期间先到的那次可能已经把令牌换了
+            val latest = io.account(accountId) ?: return@withLock null
+            alreadyRenewed(latest, seenToken)?.let { token ->
+                Logger.net(
+                    "续期跳过：${latest.login}@${latest.host} 排到锁时令牌已被换新（单飞）",
+                    "Account",
+                )
+                return@withLock token
+            }
+            doRenew(io, latest)
+        }
+    }
+
+    /**
+     * 「调用方看到的令牌」与「账号表里现在的令牌」不一致时，返回表里的那枚（纯函数）。
+     *
+     * 两者相同 = 没有别人续过，需要真正去换；表里为空 = 会话本身有问题，交给后续判定。
+     */
+    private fun alreadyRenewed(current: Account, seenToken: String): String? {
+        val now = current.token
+        if (seenToken.isBlank() || now.isBlank() || now == seenToken) return null
+        return now
+    }
+
+    /** 真正去换一次（调用方必须已持有该账号的锁）。 */
+    private suspend fun doRenew(io: IO, account: Account): String? {
         val refresh = AccountStore.refreshTokenOf(account.session)
         if (refresh.isBlank()) {
             // 这一条也要打：日志里连「为什么没续期」都查不到的话，下次还是只能靠猜
@@ -52,12 +160,7 @@ object AccountRenewal {
             return null
         }
 
-        val credentials = OAuthCredentials(host = account.host)
-        val raw = RustBridge.refreshToken(
-            clientId = credentials.clientId,
-            host = account.host,
-            refreshToken = refresh,
-        )
+        val raw = io.request(account.host, refresh)
         if (raw.startsWith("ERROR:") || raw.isBlank()) {
             Logger.net(
                 "POST /login/oauth/access_token（refresh_token）→ 失败：${raw.removePrefix("ERROR:").take(RAW_MAX)}",
@@ -79,10 +182,7 @@ object AccountRenewal {
             return null
         }
 
-        AccountStore.updateSession(context, account.id, session)
-        // 当前账号必须同步旧键：LoginViewModel.init 启动时从那个键恢复登录态，
-        // 不同步的话下次启动会把旧会话（连同已被消耗掉的 refresh token）写回来 —— 再也续不出来。
-        AccountStore.syncLegacySessionOf(context, account.id)
+        io.save(account.id, session)
         Logger.net(
             "POST /login/oauth/access_token（refresh_token）→ 200，新 tok=${AccountChecks.fingerprint(token)}" +
                 "（旧 tok=${AccountChecks.fingerprint(account.token)}）",
@@ -95,7 +195,7 @@ object AccountRenewal {
      * 把续期拿到的 token JSON 装回会话（纯函数，有单测）。
      *
      * 形状：保留会话里的一切（`host` / `user` / `scopes`…），只替换 `token` 段 ——
-     * 与 `LoginViewModel.refreshSession` 的成功分支同一套做法。
+     * 与 `LoginViewModel` 的登录成功分支同一套做法。
      *
      * 拿到的 JSON 里没有 `access_token` 就返回 null（宁可当作没续成，也不写一份空 token 进账号表）。
      */

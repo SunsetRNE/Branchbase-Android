@@ -71,15 +71,16 @@ data class Account(
  *
  * 数据布局：
  * - `accounts`：JSON 数组，元素见 [Account]，**存 [CredentialVault]**（含全部 token）；
- * - `current_account`：当前账号 id（非凭据，留在 `branchbase` 首选项）；
- * - 旧单账号 `session` 也走 [CredentialVault]；首次读取时若 `accounts` 不存在而旧会话还在，
- *   自动把它迁移成第一条账号（原 `session` 键迁移后删除，避免明文残留）。
+ * - `current_account`：当前账号 id（非凭据，留在 `branchbase` 首选项；空串 = 显式登出）；
+ * - 旧单账号 `session`（[CredentialVault.ID_SESSION]）：**已退役**，只剩迁移与清理两个用途，
+ *   见该常量的注释。登录态的唯一真源是账号表 + [SessionRepository]。
  *
- * 兼容迁移：首次读取时若 `accounts` 不存在而旧的单账号 `session` 还在，
- * 自动把它迁移成第一条账号（原 `session` 键保留不动，避免旧代码路径炸）。
+ * 兼容迁移：首次读取时若 `accounts` 不存在（或还是空数组）而旧的单账号 `session` 还在，
+ * 自动把它迁移成第一条账号，迁移完即删旧键。
  *
  * 删除语义：**只移除账号记录**。该账号的本地仓库（`repos/{login}/…`）与任务记录
- * 一律保留 —— 重新添加同 login 的账号后自动重新可见，其他账号始终看不到。
+ * 一律保留 —— 重新添加同 login 的账号后自动重新可见，其他账号始终看不到；
+ * 但旧单账号键会被清掉（否则它会在下一次冷启动把账号「复活」）。
  */
 object AccountStore {
 
@@ -88,6 +89,16 @@ object AccountStore {
 
     /** 未登录时的占位账号名，用于让任务/仓库在登录前也能落盘。 */
     const val GUEST_LOGIN = ""
+
+    /**
+     * 账号表是「读整表 → 改一条 → 写整表」，并发写会互相吞更新。
+     *
+     * 这不是理论风险：续期（`AccountRenewal`，401 起可能来自启动与账号检查两条路）与
+     * 状态检查（`AccountChecks`）经常同时在跑 —— 一个写新 token、一个写 status，
+     * 后写的那个把前者的整表快照盖回去，结果就是「续期成功了但 token 还是旧的」。
+     * 锁只圈住读改写这几段（都是内存 + 一次密文库写的短临界区），不圈网络。
+     */
+    private val writeLock = Any()
 
     // ───────────────────────── 读取 ─────────────────────────
 
@@ -105,13 +116,29 @@ object AccountStore {
         return out.sortedBy { it.addedAt }
     }
 
-    /** 当前账号（未登录返回 null）。 */
-    fun current(context: Context): Account? {
-        val all = accounts(context)
-        if (all.isEmpty()) return null
-        val id = prefs(context).getString(KEY_CURRENT, null)
-        return all.firstOrNull { it.id == id } ?: all.first()
+    /**
+     * 当前账号（未登录 / 已登出返回 null）。
+     *
+     * 与 [SessionRepository] 用同一条判据（[pickCurrent]），所以「界面上的登录态」与
+     * 「取 token 的那个人」不会各说各话 —— 这正是 401 之前脑裂的一半。
+     */
+    fun current(context: Context): Account? = pickCurrent(accounts(context), currentId(context))
+
+    /**
+     * 当前账号 id（`null` = 从未写过 / 老数据；**空串 = 用户显式登出**）。
+     *
+     * 这两种「没有 id」必须分开：`null` 时 [pickCurrent] 回落到第一条账号（升级兜底），
+     * 空串时表示「一个都不选」—— 否则登出后重启会把账号又选回来（删号复活同族问题）。
+     */
+    fun currentId(context: Context): String? = prefs(context).getString(KEY_CURRENT, null)
+
+    /** 写当前账号 id（`""` = 显式登出；见 [currentId] 的两种空值语义）。 */
+    fun setCurrentId(context: Context, id: String) {
+        prefs(context).edit().putString(KEY_CURRENT, id).apply()
     }
+
+    /** 按 id 取账号（不存在返回 null）。 */
+    fun byId(context: Context, id: String): Account? = accounts(context).firstOrNull { it.id == id }
 
     /**
      * 当前账号的 login —— 仓库目录与任务隔离键。
@@ -160,7 +187,7 @@ object AccountStore {
         avatar: String? = null,
         auth: AuthKind = AuthKind.OAUTH,
         makeCurrent: Boolean = true,
-    ): Account? {
+    ): Account? = synchronized(writeLock) {
         val currentId = prefs(context).getString(KEY_CURRENT, null)
         val planned = planUpsert(
             existing = accounts(context),
@@ -177,8 +204,7 @@ object AccountStore {
         val account = planned.account
         // 首次登录取决于 plan；一个账号都没有时（首登）无条件成为当前，否则会「登录成功但没有当前账号」
         if (planned.makeCurrent || currentId == null) {
-            prefs(context).edit().putString(KEY_CURRENT, account.id).apply()
-            syncLegacySession(context, account)
+            setCurrentId(context, account.id)
         }
         return account
     }
@@ -269,6 +295,26 @@ object AccountStore {
     }
 
     /**
+     * 从账号列表 + 当前 id 选出「当前账号」（**纯函数，有单测**）。
+     *
+     * 三种「没有命中」分开处理，混在一起就是真机上见过的那几种脑裂：
+     *
+     * | currentId | 含义 | 结果 |
+     * |---|---|---|
+     * | `null` | 老数据 / 从未写过 | 第一条（升级兜底，与历史行为一致） |
+     * | `""` | 用户**显式登出** | `null` —— 账号还在列表里，但不再被当成登录态 |
+     * | 失效的 id | 账号被删 / 导入 | 第一条（仍然可用，不把用户卡在空态） |
+     *
+     * 钉子：`MultiAccountSessionTest`。
+     */
+    fun pickCurrent(accounts: List<Account>, currentId: String?): Account? = when {
+        accounts.isEmpty() -> null
+        currentId == null -> accounts.first()
+        currentId.isEmpty() -> null
+        else -> accounts.firstOrNull { it.id == currentId } ?: accounts.first()
+    }
+
+    /**
      * 身份判定：同一账号 = **同 host + 同 login（忽略大小写）+ 同登录方式**（纯函数，有单测）。
      *
      * 抽出来的理由：这是「两条记录还是更新一条」的**唯一**判据，
@@ -306,63 +352,45 @@ object AccountStore {
         return "$base-$i"
     }
 
-    /** 删除账号记录（保留其本地仓库与任务）。 */
-    fun remove(context: Context, id: String): Boolean {
+    /**
+     * 删除账号记录（保留其本地仓库与任务）。
+     *
+     * ## 必须同时清掉旧的单账号键 `session`（删号复活）
+     *
+     * 401 之前登录态的真源是 `CredentialVault.ID_SESSION`：删号只删账号表，旧键还留着上一枚
+     * 会话；下一次冷启动 `LoginViewModel` 从旧键恢复 → `persistAccount` 把账号**又加回去**。
+     * 真机现象是「删了，重启自己回来了」。现在旧键已退役（只作升级期迁移源），
+     * 任何一次删号都把它清掉 —— 宁可多删一次，也不要留一份能自我复活的会话。
+     */
+    fun remove(context: Context, id: String): Boolean = synchronized(writeLock) {
         val all = accounts(context).toMutableList()
         val target = all.firstOrNull { it.id == id } ?: return false
         all.remove(target)
         save(context, all)
-        if (prefs(context).getString(KEY_CURRENT, null) == target.id) {
-            prefs(context).edit().putString(KEY_CURRENT, all.firstOrNull()?.id ?: "").apply()
+        CredentialVault.remove(context, CredentialVault.ID_SESSION)
+        if (currentId(context) == target.id) {
+            setCurrentId(context, all.firstOrNull()?.id ?: "")
         }
         return true
     }
 
-    /** 切换当前账号（同时同步旧 `session` 键，供既有登录态读取路径复用）。 */
-    fun switchTo(context: Context, id: String): Boolean {
+    /** 切换当前账号（只写 `current_account`；活跃会话由 [SessionRepository] 统一发布）。 */
+    fun switchTo(context: Context, id: String): Boolean = synchronized(writeLock) {
         val all = accounts(context)
-        val target = all.firstOrNull { it.id == id } ?: return false
-        prefs(context).edit().putString(KEY_CURRENT, id).apply()
-        syncLegacySession(context, target)
+        if (all.none { it.id == id }) return false
+        setCurrentId(context, id)
         return true
-    }
-
-    /**
-     * 把账号会话同步到旧的单账号键 `session`。
-     *
-     * 登录态（`LoginViewModel.init`）仍从该键恢复，因此切换账号后
-     * 只需重建 Activity 即可让全 App 切到新账号，无需逐层传递 session。
-     */
-    private fun syncLegacySession(context: Context, account: Account) {
-        if (account.session.isNotBlank()) {
-            CredentialVault.put(context, CredentialVault.ID_SESSION, account.session)
-        }
-    }
-
-    /**
-     * 把**当前账号**的会话同步到旧单账号键 `session`（续期等外部改了会话之后调用）。
-     *
-     * 为什么必须有这个入口：[AccountRenewal] 续期成功后只写了账号表，而
-     * `LoginViewModel.init` 启动时仍从旧键恢复登录态、并据此 `persistAccount` 写回账号表 ——
-     * 不同步的话，下次启动会把**旧会话连同那枚已经被消耗掉的 refresh token** 写回来
-     * （GitHub 的 refresh token 是一次性的），新令牌白拿了。
-     *
-     * 非当前账号直接跳过：旧键只能装一份会话，替别的账号写进去就是「切号」。
-     */
-    fun syncLegacySessionOf(context: Context, id: String) {
-        if (current(context)?.id != id) return
-        val account = accounts(context).firstOrNull { it.id == id } ?: return
-        syncLegacySession(context, account)
     }
 
     /** 更新账号的检查结果。 */
-    fun updateStatus(context: Context, id: String, status: AccountStatus, at: Long = System.currentTimeMillis()) {
-        val all = accounts(context).toMutableList()
-        val i = all.indexOfFirst { it.id == id }
-        if (i < 0) return
-        all[i] = all[i].copy(status = status, lastCheck = at)
-        save(context, all)
-    }
+    fun updateStatus(context: Context, id: String, status: AccountStatus, at: Long = System.currentTimeMillis()) =
+        synchronized(writeLock) {
+            val all = accounts(context).toMutableList()
+            val i = all.indexOfFirst { it.id == id }
+            if (i < 0) return
+            all[i] = all[i].copy(status = status, lastCheck = at)
+            save(context, all)
+        }
 
     /**
      * 更新账号的会话（登录成功 / 令牌续期后调用）。
@@ -370,7 +398,7 @@ object AccountStore {
      * 换过令牌就把上次的检查结论一并作废（[tokenChanged]：续期成功却继续挂
      * 「令牌已失效」是本仓库真机上出现过的误报）。
      */
-    fun updateSession(context: Context, id: String, session: String) {
+    fun updateSession(context: Context, id: String, session: String) = synchronized(writeLock) {
         val all = accounts(context).toMutableList()
         val i = all.indexOfFirst { it.id == id }
         if (i < 0) return
@@ -534,22 +562,27 @@ object AccountStore {
      * 已写入的 user.login，取不到就用 `legacy`（后续登录成功时会自动纠正）。
      */
     private fun migrateIfNeeded(context: Context) {
-        // get() 会把旧明文 accounts 迁进密文库；已有密文时直接返回
-        if (CredentialVault.get(context, CredentialVault.ID_ACCOUNTS) != null) return
-        val legacy = CredentialVault.get(context, CredentialVault.ID_SESSION)
-        if (legacy.isNullOrBlank()) {
-            CredentialVault.put(context, CredentialVault.ID_ACCOUNTS, "[]")
-            return
+        synchronized(writeLock) {
+            // get() 会把旧明文 accounts 迁进密文库
+            val raw = CredentialVault.get(context, CredentialVault.ID_ACCOUNTS)
+            if (raw != null && raw.trim() != "[]") return
+            val legacy = CredentialVault.get(context, CredentialVault.ID_SESSION)
+            if (legacy.isNullOrBlank()) {
+                if (raw == null) CredentialVault.put(context, CredentialVault.ID_ACCOUNTS, "[]")
+                return
+            }
+            val login = loginOf(legacy) ?: "legacy"
+            val acc = Account(
+                id = "legacy-" + login,
+                login = login,
+                session = legacy,
+                addedAt = System.currentTimeMillis(),
+                auth = if (refreshTokenOf(legacy).isBlank()) AuthKind.PAT else AuthKind.OAUTH,
+            )
+            save(context, listOf(acc))
+            setCurrentId(context, acc.id)
+            // 迁移完成即退役旧键：再留着它就是第二份「当前会话」，删号 / 登出时会自己复活
+            CredentialVault.remove(context, CredentialVault.ID_SESSION)
         }
-        val login = loginOf(legacy) ?: "legacy"
-        val acc = Account(
-            id = "legacy-" + login,
-            login = login,
-            session = legacy,
-            addedAt = System.currentTimeMillis(),
-            auth = if (refreshTokenOf(legacy).isBlank()) AuthKind.PAT else AuthKind.OAUTH,
-        )
-        save(context, listOf(acc))
-        prefs(context).edit().putString(KEY_CURRENT, acc.id).apply()
     }
 }

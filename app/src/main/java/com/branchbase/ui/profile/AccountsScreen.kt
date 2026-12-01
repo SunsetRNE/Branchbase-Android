@@ -54,6 +54,7 @@ import com.branchbase.R
 import com.branchbase.core.Account
 import com.branchbase.core.AccountStatus
 import com.branchbase.core.AccountStore
+import com.branchbase.core.SessionRepository
 import com.branchbase.core.LocalRepos
 import com.branchbase.ui.CardDrawer
 import com.branchbase.ui.cardSurface
@@ -297,11 +298,12 @@ fun AccountsScreen(
             },
             onSwitch = {
                 drawerId = null
-                if (AccountStore.switchTo(context, drawerAccount.id)) {
+                // 切号 = 写 current_account → SessionRepository 发布新活动会话 →
+                // LoginFlow 的 key(accountId) 按新账号重建 UI 树（不再 Activity.recreate()）。
+                // 通知快照 / L1 缓存 / 网页 Cookie 由 SessionRepository 一并失效。
+                if (SessionRepository.switchTo(context, drawerAccount.id)) {
                     reload()
                     feedback = context.getString(R.string.state_switched_account, drawerAccount.login)
-                    // 重建 Activity：登录态从 session 键恢复，全 App 切到新账号
-                    (context as? android.app.Activity)?.recreate()
                 }
             },
             onDelete = {
@@ -349,7 +351,9 @@ fun AccountsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     val login = target.login
-                    AccountStore.remove(context, target.id)
+                    // 走 SessionRepository：删账号表记录 + 清旧单账号键（防冷启复活），
+                    // 删的是当前账号时还要清掉它留在进程内的缓存与网页会话
+                    SessionRepository.removeAccount(context, target.id)
                     reload()
                     feedback = context.getString(R.string.state_account_deleted, login, context.getString(target.auth.labelRes))
                     deleteTarget = null

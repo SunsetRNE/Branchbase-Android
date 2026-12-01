@@ -503,6 +503,33 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
+> ㊷ **多账号单一真源 + 单飞续签 + 缓存按号隔离**（2026-12-01，versionCode 402，M1 起手）：
+>   ① 新增 [SessionRepository](app/src/main/java/com/branchbase/core/SessionRepository.kt)：
+>   账号表是持久化真源，`StateFlow<ActiveSession?>` 是它在进程内的唯一投影。
+>   `LoginViewModel` 从「各自持有一份会话快照」改成观察者；根组合在 `LoggedIn` 格子套
+>   `key(accountId)`，切号按新账号重建整棵 UI 树 —— **不再 `Activity.recreate()`**。
+>   ② **删号复活**（issue #2 B-2）：旧单账号键 `CredentialVault.ID_SESSION` 退役为
+>   「只读迁移源 + 清理入口」：`AccountStore.remove()` 清它、`signOut()` 清它、
+>   升级首启（账号表已存在时）读到就删；`LoginViewModel` 不再读它。否则删号后冷启动
+>   会从旧键恢复登录态、再把账号加回去（真机现象：「删了，重启自己回来了」）。
+>   ③ **续签单飞**：GitHub 的 refresh token 是一次性的，而旧实现有两条续期入口
+>   （启动时一条、`AccountChecks` 401 后一条）各拿一份快照 —— 并发时同一枚 token 被
+>   POST 两次，失败方后写还会把旧会话写回去。现在 `AccountRenewal.renewWith` 按
+>   `accountId` 加锁 + **双重检查**：排队者拿到锁先看令牌有没有已被换新，换了就直接返回
+>   （零请求、不消耗第二枚 refresh token）；不同账号各一把锁。续期也从主线程挪进
+>   `Dispatchers.IO`（旧代码在 `viewModelScope` 里直接发网络）。
+>   ④ **缓存按账号隔离**：`SearchCacheManager` 的读写统一加 `<accountId>:` 前缀
+>   （`SessionRepository.cacheScope()`，未登录 = `guest`）—— `PageCache` / `ListCache` /
+>   `PreloadStore` 的几十处 key 生成点一行不用改，也不可能漏拼。缓存库抬到版本 2 +
+>   `fallbackToDestructiveMigration(dropAllTables = true)`：旧的无前缀行一次性丢弃。
+>   切号 / 删号 / 登出时联动 `NotifSnapshot.clear()`（此前 0 调用）、L1 缓存与网页 Cookie。
+>   ⑤ 账号「没有登录态」的两种空值分开：`current_account` 缺失 = 老数据回落第一条；
+>   空串 = **显式登出**（账号还在列表里，但不再被当成登录态）。
+>   钉子：`MultiAccountSessionTest` 14 例（选号 / 切号 / 删号 / 显式登出 / 缓存命名空间隔离 /
+>   旧键写入的源码扫描）、`SingleFlightRefreshTest` 8 例（4 并发只发 1 个请求、快照过期零请求、
+>   不同账号互不阻塞、失败不写回、PAT 不发请求）；`CredentialMigrationTest` 同步改口径。
+>   验证：`:app:testDebugUnitTest` **1494 通过 / 0 失败**；`assembleDebug` 成功；i18n 门禁通过。
+
 > ㊶ **M0 收尾：JNI panic 边界 + JSON `"null"` 单一真源**（2026-12-01，versionCode 401，M0 收口）：
 >   ① `core/src/bridge/jni.rs` 的 **104 个** `extern "system"` 导出**全部**套上 `catch_unwind`
 >   （此前 **0 处**）：`extern "system"` 不是 unwind ABI，panic 跨边界就是 abort ——
@@ -7071,7 +7098,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（401 → 129）
+## 三、`versionCode` 流水（402 → 129）
+
+- **402**：多账号单一真源（SessionRepository）+ 单飞续签 + 缓存按号隔离（2.0.0）
+  —— 上面 ㊷（issue #2 B-2 与 P1-1 并发续签，一次提交，故 +1）。
+
 
 - **401**：M0 收尾：JNI 104 个导出补 panic 边界 + JSON `"null"` 收口到 `optNonNullString`（2.0.0）
   —— 上面 ㊶（issue #2 P0-4 的 UTF-8/JNI 与 P1-13 的 `optString "null"`，一次提交，故 +1）。

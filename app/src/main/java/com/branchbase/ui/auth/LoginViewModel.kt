@@ -5,11 +5,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.branchbase.R
 import com.branchbase.core.engineErrorText
+import com.branchbase.core.AccountRenewal
 import com.branchbase.core.AccountStore
 import com.branchbase.core.AuthKind
 import com.branchbase.core.CredentialVault
 import com.branchbase.core.AvatarCache
 import com.branchbase.core.RustBridge
+import com.branchbase.core.SessionRepository
 import com.branchbase.core.parseEngineError
 import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.log.LogCategory
@@ -17,11 +19,14 @@ import com.branchbase.ui.log.Logger
 import com.branchbase.ui.task.TaskStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import com.branchbase.core.optNonNullString
 
@@ -205,70 +210,54 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
-        // 启动时恢复已保存的会话（登录持久化）
-        val saved = CredentialVault.get(getApplication<Application>(), CredentialVault.ID_SESSION)
-        if (!saved.isNullOrBlank()) {
-            _state.value = LoginState.LoggedIn(saved)
-            // 补全会话里的 user：老会话或 OAuth 直登时缺失 → 首页/个人页/动态页会退化为占位
-            persistAccount(saved)
-            // 静默续期：用 refresh token 刷新 access token（滚动续期）
-            refreshSession(saved)
+        // 启动时从**唯一真源**恢复登录态：账号表 → SessionRepository。
+        // 旧单账号键（CredentialVault.ID_SESSION）只在 AccountStore.migrateIfNeeded 里
+        // 作为一次性的升级迁移源（迁移完即删）—— 这里不再读它，否则它就成了第二份真源，
+        // 删号 / 登出之后会从它「复活」（issue #2 B-2）。
+        val app = getApplication<Application>()
+        SessionRepository.ensureLoaded(app)
+        SessionRepository.active.value?.let { active ->
+            _state.value = LoginState.LoggedIn(active.session)
+            viewModelScope.launch {
+                // 顺序不能反：先补全 user、再续期。反过来（或两条并行）时，补全那条拿着
+                // **旧会话**去写账号表，会把刚续到的新令牌连同新 refresh token 一起盖回去 ——
+                // 那正是「续了一次反而再也续不出来」的形状。
+                // 补全会话里的 user：老会话或 OAuth 直登时缺失 → 首页/个人页/动态页退化为占位
+                persistAccount(active.session)
+                // 静默续期：按账号单飞（与 AccountChecks 的 401 续期共用同一个飞行任务）
+                renewActiveSession(active.accountId)
+            }
+        }
+        viewModelScope.launch {
+            // 切号 / 删号 / 登出 / 续期之后，活动会话由 SessionRepository 统一发布到这里。
+            // 只在「主界面」「欢迎页」这两个格子跟随：登录流程中间的页面（密钥填写 / 授权中 /
+            // 新增账号欢迎页）各自有导航语义，不能被会话变化拽走。
+            SessionRepository.active.collect { active ->
+                val s = _state.value
+                when {
+                    active == null -> if (s is LoginState.LoggedIn) _state.value = LoginState.Idle
+                    s is LoginState.LoggedIn ->
+                        if (s.sessionJson != active.session) _state.value = LoginState.LoggedIn(active.session)
+                    s is LoginState.Idle -> _state.value = LoginState.LoggedIn(active.session)
+                }
+            }
         }
     }
 
     /**
-     * 用 refresh token 刷新 access token，更新持久化的会话（失败则保持原会话）。
+     * 静默续期：用 refresh token 换一枚新 access token（失败则保持原会话）。
      *
-     * **三步都要写日志**（1.1.6）：这条路径以前是黑洞 —— 成功没记录、失败静默 `return@launch`、
-     * 连「记录里根本没有 refresh token（PAT）」都不说。真机上于是只看到账号检查说
-     * 「令牌已失效」，日志里完全查不到「到底试过续期没有」。续期本身也只在这里试
-     * **一次**（进程启动时），所以它失败之后还有 [AccountChecks] 那条兜底（401 时再续一次）。
+     * 401 之前这里自己拿一份会话快照去 POST，而 [com.branchbase.core.AccountRenewal]
+     * （401 时那条兜底）也有一份 —— 两边并发会把**一次性** refresh token 消耗两次，
+     * 后写的一方还会把旧会话写回去。现在统一交给 `AccountRenewal` 的按账号单飞：
+     * 同一账号同一时间只有一个请求，排队者拿到新令牌后直接返回、不再发请求。
      */
-    private fun refreshSession(sessionJson: String) {
-        viewModelScope.launch {
-            // 取 prefs 里的最新会话：persistAccount 可能刚补全 user，用入参旧值会把它覆盖掉
-            val current = CredentialVault.get(getApplication<Application>(), CredentialVault.ID_SESSION)
-                ?.takeIf { it.isNotBlank() } ?: sessionJson
-            val refreshToken = runCatching {
-                JSONObject(current).getJSONObject("token").optNonNullString("refresh_token")
-            }.getOrNull()?.takeIf { it.isNotBlank() }
-            if (refreshToken == null) {
-                // PAT / 旧会话没有 refresh token —— 记一条，免得下次又怀疑「续期是不是没跑」
-                Logger.net("续期跳过：会话里没有 refresh token（PAT 或旧会话），令牌过期后只能重新登录", "OAuth")
-                return@launch
-            }
-
-            val newTokenJson = RustBridge.refreshToken(
-                clientId = credentials.clientId,
-                host = credentials.host,
-                refreshToken = refreshToken
-            )
-            if (newTokenJson.startsWith("ERROR:") || newTokenJson.isBlank()) {
-                Logger.net(
-                    "POST /login/oauth/access_token（refresh_token）→ 失败：" +
-                        newTokenJson.removePrefix("ERROR:").take(200),
-                    "OAuth",
-                )
-                return@launch // 刷新失败，保持原会话
-            }
-
-            val newSession = runCatching {
-                val session = JSONObject(current)
-                session.put("token", JSONObject(newTokenJson))
-                session.toString()
-            }.getOrNull()
-            if (newSession == null) {
-                Logger.net("续期响应装不进会话（形状不认识）：${newTokenJson.take(200)}", "OAuth")
-                return@launch
-            }
-            Logger.net("POST /login/oauth/access_token（refresh_token）→ 200，会话已换新令牌", "OAuth")
-
-            CredentialVault.put(getApplication<Application>(), CredentialVault.ID_SESSION, newSession)
-            _state.value = LoginState.LoggedIn(newSession)
-            // 同步到多账号表：否则 AccountChecks 仍拿旧 token 探测，会误报「令牌已失效」
-            val app = getApplication<Application>()
-            AccountStore.current(app)?.let { AccountStore.updateSession(app, it.id, newSession) }
-        }
+    private suspend fun renewActiveSession(accountId: String) {
+        val app = getApplication<Application>()
+        val account = AccountStore.byId(app, accountId) ?: return
+        // 成功时账号表已写回、SessionRepository 会把新会话推给 init 里的 collector；
+        // 失败保持原会话，原因在日志里（PAT / 旧会话没有 refresh token 也会记一条）。
+        AccountRenewal.renew(app, account)
     }
 
     // ───────────────────────── 两种登录模式的入口 ─────────────────────────
@@ -309,12 +298,12 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     /** 结束新增流程，回到已登录的主界面。 */
     fun endAddAccount() {
         finishAddAccount()
-        // 已登录就回主界面；没登录（理论上不会发生）回欢迎页
-        val saved = CredentialVault.get(getApplication<Application>(), CredentialVault.ID_SESSION)
-        _state.value = if (saved.isNullOrBlank()) {
+        // 已登录就回主界面（会话取自唯一真源）；没登录（理论上不会发生）回欢迎页
+        val active = SessionRepository.active.value
+        _state.value = if (active == null) {
             LoginState.Idle
         } else {
-            LoginState.LoggedIn(saved)
+            LoginState.LoggedIn(active.session)
         }
     }
 
@@ -383,7 +372,6 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            CredentialVault.put(getApplication<Application>(), CredentialVault.ID_SESSION, session)
             _state.value = LoginState.LoggedIn(session)
             Logger.ui("密钥登录成功：$login", "密钥登录")
             // 与 OAuth 同一条落库路径，只是认证方式标记为 PAT（账号管理页按它显示「PAT 令牌」）
@@ -412,7 +400,8 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val intent = if (_addingAccount.value) OAuthIntent.ADD_ACCOUNT else OAuthIntent.SIGN_IN
-        val loggedIn = !CredentialVault.get(getApplication<Application>(), CredentialVault.ID_SESSION).isNullOrBlank()
+        // 已登录 = 有活动会话（唯一真源），不再看旧单账号键
+        val loggedIn = SessionRepository.active.value != null
         if (!oauthFlow.canBegin(intent, loggedIn)) {
             Logger.net("OAuth 未发起：已登录且不是「添加账号」意图", "OAuth")
             _state.value = LoginState.Error(
@@ -512,7 +501,6 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                         val consumed = oauthFlow.consume(flowId) ?: return@launch
                         Logger.net("POST /login/oauth/access_token（device_code）→ 200", "OAuth")
                         _state.value = LoginState.ExchangingToken
-                        CredentialVault.put(getApplication<Application>(), CredentialVault.ID_SESSION, raw)
                         _state.value = LoginState.LoggedIn(raw)
                         Logger.ui("OAuth 设备流登录成功（intent=${consumed.intent}）", "OAuth")
                         persistAccount(raw)
@@ -586,8 +574,9 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
      * 幂等：会话里已有 `user` 时不发请求，直接登记。
      * 另外把 login 写入多账号表并设为当前账号，并认领登录前的孤儿任务。
      */
-    private fun persistAccount(session: String, auth: AuthKind = AuthKind.OAUTH) {
-        viewModelScope.launch {
+    private suspend fun persistAccount(session: String, auth: AuthKind = AuthKind.OAUTH) {
+        // 整段都是阻塞活（RustBridge / 密文库 / 头像落盘）：旧实现在 viewModelScope（主线程）里跑
+        withContext(Dispatchers.IO) {
             val app = getApplication<Application>()
             val host = runCatching { JSONObject(session).optNonNullString("host", "github.com") }.getOrDefault("github.com")
             val token = AccountStore.accessTokenOf(session)
@@ -603,7 +592,6 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 if (userObj != null) {
                     enriched = runCatching { JSONObject(session).put("user", userObj).toString() }
                         .getOrDefault(session)
-                    CredentialVault.put(getApplication<Application>(), CredentialVault.ID_SESSION, enriched)
                     _state.value = LoginState.LoggedIn(enriched)
                     Logger.net("GET /user → 会话补全 user（${userObj.optNonNullString("login")}）", "OAuth")
                 } else {
@@ -612,11 +600,14 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             // 2) 登记到多账号表
-            val login = AccountStore.loginOf(enriched) ?: return@launch
+            val login = AccountStore.loginOf(enriched) ?: return@withContext
             val avatar = runCatching {
                 JSONObject(enriched).optJSONObject("user")?.optNonNullString("avatar_url")?.takeIf { it.isNotBlank() }
             }.getOrNull()
             AccountStore.add(app, login, enriched, host, avatar, auth = auth)
+            // 账号表是持久化真源：登记完之后把活动会话重新发布一次（首登会成为当前账号，
+            // 「新增账号」流程则保持原来的当前账号）
+            SessionRepository.refresh(app)
 
             // 2.5) 头像预热：登录即落盘，之后所有页面渲染头像都命中本地文件（零闪烁）
             if (avatar != null && !AvatarCache.has(app, login)) {
@@ -630,12 +621,17 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** 登出（清除持久化会话 + 任何未完成的 OAuth 流程）。 */
+    /**
+     * 登出（清除活动会话 + 任何未完成的 OAuth 流程）。
+     *
+     * 账号记录仍留在账号表里（下次登录更新同一条），但「当前不选任何账号」——
+     * 见 `SessionRepository.signOut` 与 `AccountStore.currentId` 的两种空值语义。
+     */
     fun logout() {
         pollJob?.cancel()
         pollJob = null
         oauthFlow.clear()
-        CredentialVault.remove(getApplication<Application>(), CredentialVault.ID_SESSION)
+        SessionRepository.signOut(getApplication<Application>())
         _state.value = LoginState.Idle
     }
 

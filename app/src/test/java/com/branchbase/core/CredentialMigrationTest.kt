@@ -132,8 +132,14 @@ class CredentialMigrationTest {
     @Test
     fun `登录会话与账号表不再直接读写明文`() {
         val vm = source("src/main/java/com/branchbase/ui/auth/LoginViewModel.kt")
-        assertTrue(vm.contains("CredentialVault.get(getApplication<Application>(), CredentialVault.ID_SESSION)"))
-        assertTrue(vm.contains("CredentialVault.put(getApplication<Application>(), CredentialVault.ID_SESSION"))
+        // 401 起登录态的唯一真源是 SessionRepository（底层是账号表，走密文库）。
+        // 旧单账号键已退役：LoginViewModel 既不能再读它（删号复活的来源），也不能再写它。
+        assertTrue(vm.contains("SessionRepository.ensureLoaded("))
+        assertTrue(vm.contains("SessionRepository.signOut("))
+        assertFalse(
+            "LoginViewModel 不得再读写已退役的单账号键（登录态只能来自 SessionRepository）",
+            vm.lines().filterNot { isCommentOnly(it) }.any { it.contains("CredentialVault.ID_SESSION") },
+        )
         assertFalse(
             "LoginViewModel 不得再直接 prefs.putString(KEY_SESSION)（会绕过密文库）",
             vm.contains("prefs.edit().putString(KEY_SESSION"),
@@ -145,6 +151,18 @@ class CredentialMigrationTest {
             "AccountStore 不得再把账号 JSON 明文写进 branchbase",
             store.contains("putString(KEY_ACCOUNTS"),
         )
+        // 旧单账号键只允许「迁移时读」与「删号/迁移后清」两个动作 —— 任何一次写入都会
+        // 让它重新变成第二份真源（切号脑裂 / 删号复活的老路）
+        assertFalse(
+            "AccountStore 不得再往旧单账号键写会话（401 起它已退役）",
+            store.contains("CredentialVault.put(context, CredentialVault.ID_SESSION"),
+        )
+    }
+
+    /** 行是不是纯注释（`//` 或 KDoc 续行）；用来允许「注释里提到旧键名」。 */
+    private fun isCommentOnly(line: String): Boolean {
+        val t = line.trim()
+        return t.isEmpty() || t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")
     }
 
     @Test
