@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -149,6 +151,15 @@ data class MoreBubbleItem(
  *
  * [expanded] 由调用方持有（仓库页的返回键处理要用它）；组件只上报 [onExpandedChange]。
  * 收起动画播完才卸载 `Popup` —— 提前卸载会把退场的位移直接切掉。
+ *
+ * ## 录制层里**不是**这一个组件（issue #3 P0-2）
+ *
+ * 玻璃栏会把同一行组合两次（可见层 + `alpha(0f)` 的录制层）。此前这里没有防护，于是
+ * **两个** `MoreBubbleHandle` 实例各持一份 `expanded` / `MutableTransitionState`，
+ * 展开时各建一个 `focusable` 的 `Popup` —— 用户点的是可见层，弹出来的可能是录制层那个
+ * 看不见的窗口：它抢焦点、吃点击，表现是「点 ⋮ 没反应」「菜单开着时点不回原来的 Tab」，
+ * 而按下反馈也被画进了不可见那一层。
+ * 现在录制层读到 [LocalIsBackdropCapture] 只画**静态图标像素**，不建状态、不建窗口、不挂手势。
  */
 @Composable
 fun MoreBubbleHandle(
@@ -159,6 +170,19 @@ fun MoreBubbleHandle(
     /** 当前页就落在面板里的某一项（仓库页 PR / 提交 / 设置）：手柄图标跟着主蓝，给个「我在这」的锚点。 */
     highlighted: Boolean = false,
 ) {
+    if (LocalIsBackdropCapture.current) {
+        // 录制层：只画手柄的像素（采样需要它在那儿，但它不参与任何交互）
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Icon(
+                Icons.Filled.MoreVert,
+                contentDescription = null,
+                tint = if (highlighted) Primer.Blue500 else Primer.IconPrimary,
+                modifier = Modifier.size(HandleIconSize),
+            )
+        }
+        return
+    }
+
     val popupState = remember { MutableTransitionState(expanded) }
     // 外部收起（切页、返回键）时把过渡态同步过来；只在真的不一致时写，避免和点击打架。
     LaunchedEffect(expanded) {

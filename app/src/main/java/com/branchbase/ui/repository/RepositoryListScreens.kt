@@ -72,6 +72,7 @@ import com.branchbase.ui.LocalizedText
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.decision.FeedbackLine
+import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.iconTap
@@ -1567,6 +1568,9 @@ fun RepositorySettingsContent(
     PageResumeEffect(owner, repo, skipInitial = true) {
         changedFiles = pendingDraftPaths(context, owner, repo)
     }
+    // 系统返回键：这两个子页住在「仓库页 → 设置 Tab」里，页面层级是本内容自己的 subPage，
+    // 而不是路由层级 —— 没有这一句，返回键会直接踢掉整个仓库（issue #3 P0-7b）。
+    PageBackHandler(subPage != 0) { subPage = 0 }
     when (subPage) {
         1 -> {
             com.branchbase.ui.decision.RepoSettingScreen(
@@ -1577,6 +1581,8 @@ fun RepositorySettingsContent(
                 defaultBranch = defaultBranch,
                 onBack = { subPage = 0 },
                 onFeedback = { msg, error -> feedback = msg to error },
+                // 嵌在设置 Tab 里：不画第二条顶栏，按钮区让开悬浮底栏
+                embedded = true,
             )
             return
         }
@@ -1598,6 +1604,7 @@ fun RepositorySettingsContent(
                     msg?.let { feedback = it to false }
                     subPage = 0
                 },
+                embedded = true,
             )
             return
         }

@@ -527,11 +527,16 @@ class GlassBackdropTest {
             !guard.contains("slot != selectedSlot"),
         )
 
+        // 初值从 `selectedSlot` 换成 `sliderSlot`：`selectedSlot` 现在允许 **-1**
+        // （一个都不选中，见 issue #3 P0-1），而滑块必须待在轨道里 —— 两者各管一件事。
+        // 这条钉子管的是「remember **不许**带 key」：带 key 会换掉 state 对象，
+        // 长活 snapshotFlow 观察旧对象永不重发，滑块就此不动。
         assertTrue(
-            "`currentSlot` 必须用 `remember { … }`（不许带 selectedSlot 当 key）—— " +
+            "`currentSlot` 必须用 `remember { … }`（不许带选中槽位当 key）—— " +
                 "带 key 会换掉 state 对象，长活 snapshotFlow 观察旧对象永不重发，滑块就此不动",
-            bar.contains("var currentSlot by remember { mutableIntStateOf(selectedSlot) }") &&
-                !bar.contains("remember(selectedSlot) { mutableIntStateOf"),
+            bar.contains("var currentSlot by remember { mutableIntStateOf(sliderSlot) }") &&
+                !bar.contains("remember(selectedSlot) { mutableIntStateOf") &&
+                !bar.contains("remember(sliderSlot) { mutableIntStateOf"),
         )
         assertTrue(
             "手势照上游挂在滑块上（`drag.modifier` / `highlight.gestureModifier` 各一处）—— " +

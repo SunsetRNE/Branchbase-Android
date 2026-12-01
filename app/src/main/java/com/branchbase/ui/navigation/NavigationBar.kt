@@ -111,6 +111,14 @@ fun BranchbaseNavigationBar(
 }
 
 /**
+ * 角标上的字（纯函数，便于单测）：三位数起收成 `99+`。
+ *
+ * 16dp 高的胶囊里放 4 个字符就会撑破圆角，而 `1000+` 与 `99+` 对用户是同一个意思。
+ * 整宽栏与玻璃栏共用这一个（[CountBadge]），两处各写一份迟早会一个 `99+`、一个 `100+`。
+ */
+internal fun countBadgeLabel(count: Int): String = if (count > 99) "99+" else "$count"
+
+/**
  * 数量 badge（通用组件，可叠加到任意导航变体）。
  *
  * 规格：16dp 高胶囊，红底白字 10sp。出现/消失带缩放淡入淡出 ——
@@ -136,7 +144,7 @@ fun CountBadge(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (count > 99) "99+" else "$count",
+                countBadgeLabel(count),
                 color = Color.White,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,

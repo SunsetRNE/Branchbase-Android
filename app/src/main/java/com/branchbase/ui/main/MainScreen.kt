@@ -167,6 +167,8 @@ fun MainScreen(
                 GlassNavigationBar(
                     selected = selected,
                     onSelect = { selected = it },
+                    // 与下面整宽栏同一个来源（`NotifSnapshot.unreadFlow`），两种栏都显示未读数
+                    badgeCounts = mapOf(NavDestination.Notifications to notifUnread),
                 )
             } else {
                 BranchbaseNavigationBar(

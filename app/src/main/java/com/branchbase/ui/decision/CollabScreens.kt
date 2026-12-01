@@ -96,6 +96,8 @@ fun PrOnestopScreen(
     branches: List<String> = emptyList(),
     onBack: () -> Unit,
     onCreated: (message: String?) -> Unit,
+    /** 与 [RepoSettingScreen.embedded] 同一口径（这一页也嵌在仓库页的设置 Tab 里）。 */
+    embedded: Boolean = false,
 ) {
     val context = LocalContext.current
     val host = remember(sessionJson) { runCatching { org.json.JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com") }
@@ -275,6 +277,7 @@ fun PrOnestopScreen(
         title = stringResource(R.string.nav_pr_onestop),
         subtitle = stringResource(R.string.label_step_of_three, owner, repo, step + 1),
         onBack = onBack,
+        embedded = embedded,
     content = {
         // 三步向导（填分支 → 确认信息 → 创建）：步骤之间没有层级，用同级淡入淡出提示「翻到下一步」
         TabSwitcher(state = step, modifier = Modifier.fillMaxSize(), label = "pr-steps") { step ->
@@ -447,6 +450,8 @@ fun RepoSettingScreen(
     defaultBranch: String,
     onBack: () -> Unit,
     onFeedback: (message: String, error: Boolean) -> Unit,
+    /** true = 嵌在仓库页「设置」Tab 里：不画第二条顶栏、按钮区让开悬浮底栏（见 [DecisionScreenShell]）。 */
+    embedded: Boolean = false,
 ) {
     val context = LocalContext.current
     val repoName = "$owner/$repo"
@@ -570,6 +575,7 @@ fun RepoSettingScreen(
         title = stringResource(R.string.nav_repo_settings),
         subtitle = stringResource(R.string.label_repo_settings_sub, repoName),
         onBack = onBack,
+        embedded = embedded,
         content = {
         FactCard(stringResource(R.string.label_general)) {
             Column {

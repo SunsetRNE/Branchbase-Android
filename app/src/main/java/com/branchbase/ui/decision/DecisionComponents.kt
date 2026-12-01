@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.ui.theme.iconTap
+import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.theme.Primer
 
 /**
@@ -243,6 +244,17 @@ fun DecisionNote(text: String) {
 /**
  * 决策页通用壳：状态栏留白 + 头部（返回/标题/副标题）+ 滚动内容 + 底部按钮区。
  * 决策按钮固定底部（事实与决策分离），内容区可滚动。
+ *
+ * ## 嵌入形态（[embedded] = true）
+ *
+ * 仓库页「设置」Tab 里嵌着两个决策页（仓库设置 / PR 一条龙）。此前它们各自套了一整个壳，
+ * 于是那一页同时有**两条顶栏**（仓库页的 + 决策页的），而底部的确认按钮被仓库页的
+ * **悬浮玻璃栏盖住**（壳子自己贴底 + 玻璃栏是覆盖层 —— issue #3 P0-7b）。
+ *
+ * 嵌入形态去掉壳子的顶栏与状态栏/手势条内边距（宿主已经提供），按钮区让开
+ * [LocalFloatingBarReservedHeight]（占位形态是 0，悬浮形态是栏占掉的高度），
+ * 于是确认按钮永远在玻璃栏上方、能点到。系统返回键由**宿主**用 `PageBackHandler` 消费
+ * （`ui/decision/` 下的页面不放返回键，它们不知道自己在第几层）。
  */
 @Composable
 fun DecisionScreenShell(
@@ -250,8 +262,34 @@ fun DecisionScreenShell(
     subtitle: String = "",
     onBack: () -> Unit,
     bottom: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+    /** true = 宿主已提供顶栏与底部导航（仓库页设置 Tab）；不画第二条顶栏、按钮区让开悬浮栏。 */
+    embedded: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    if (embedded) {
+        Column(Modifier.fillMaxSize().background(Primer.BackgroundPrimary)) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                content()
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Primer.BackgroundPrimary)
+                    // 让开宿主的悬浮底栏（占位形态下这个值是 0，不多留）
+                    .padding(bottom = LocalFloatingBarReservedHeight.current)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                bottom()
+            }
+        }
+        return
+    }
     Column(
         Modifier
             .fillMaxSize()

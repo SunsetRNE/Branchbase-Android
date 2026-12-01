@@ -503,6 +503,41 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
+> ㊺ **玻璃底栏 3 阻塞收口 + 仓库设置页嵌套剥离**（2026-12-02，versionCode 405，M1）：
+>   ① **「点不回概览」**（issue #3 P0-1）：`GlassBar` 把「哪一格选中」算成
+>   `items.indexOfFirst { it.selected }.coerceAtLeast(0)` —— 而仓库页的 ⋮ 子页（设置 / PR / 提交）
+>   不属于底栏任何一格，`indexOfFirst` 回 **-1**、被 coerce 成 0 之后，**滑块就停在第 0 格上**；
+>   滑块带着 `pointerInput` 压在那一格上，点按被它吃掉 → 「进了 ⋮ 页点不回概览/第一个 Tab」
+>   （真机上只有第 0 格失灵，其它格都正常，正是这个成因）。现在 `selectedBarSlot()` 保留 -1 的语义，
+>   无选中时**不画滑块**，滑块位置另用 `sliderSlotOf()` 兜到 0（`DampedDragAnimation` 不能从 -1 起）。
+>   ② **⋮ 菜单被组合了两份**（P0-2）：玻璃栏的**录制层**（`alpha(0f)`，为了给滑块采样）与可见层
+>   用同一份 `trailing`，于是 `MoreBubbleHandle` 有两个实例、各持一份 `expanded` /
+>   `MutableTransitionState`；展开时各建一个 `focusable` 的 `Popup` —— 用户点的是可见层，
+>   弹出来的可能是录制层那个**看不见的窗口**：它抢焦点、吃点击，表现是「点 ⋮ 没反应」
+>   「菜单开着时点不回原来的 Tab」，按下反馈也被画进了不可见层。
+>   新增 `LocalIsBackdropCapture`：录制层下发 `true`，会弹 `Popup` / 需要点击的组件读到它就只画
+>   **静态像素**（`MoreBubbleHandle` 只画一个 `MoreVert` 图标；`GlassBarCell` 不挂 `clickable`）。
+>   ③ **玻璃栏没有未读角标**（P1-1）：`GlassBarItem` 缺 `count` 字段，于是开了玻璃栏的用户
+>   永远看不到未读数（整宽栏有、玻璃栏没有）。补 `badgeCount` + 复用已有的 `CountBadge`，
+>   主界面两种栏都从 `NotifSnapshot.unreadFlow` 取同一个数；`99+` 的写法抽成
+>   `countBadgeLabel()` 单一真源（两处各写一份迟早一个 `99+`、一个 `100+`）。
+>   ④ **仓库设置页套了第二层决策壳**（P0-7b）：`RepoSettingScreen` / `PrOnestopScreen` 住在
+>   仓库页「设置」Tab 里，却各自套了一整个 `DecisionScreenShell` —— 那一页因此有**两条顶栏**，
+>   壳子贴底的确认按钮又被仓库页的**悬浮玻璃栏盖住**（栏是覆盖层）。`DecisionScreenShell` 加
+>   `embedded`：不画顶栏、不补状态栏/手势条内边距，按钮区按 `LocalFloatingBarReservedHeight`
+>   让开悬浮栏（占位形态下是 0）。`ui/decision/` 仍然不放返回键（它们不知道自己第几层），
+>   改由宿主 `RepositorySettingsContent` 加 `PageBackHandler(subPage != 0)` ——
+>   此前系统返回会**直接踢掉整个仓库**。
+>   钉子：新增 `GlassBarWiringTest` 10 例（槽位 -1 / 真实下标 / 滑块兜底 + 源码扫描：不许再
+>   `coerce 0`、录制层下发 capture 且不挂 clickable、More 手柄在录制层分支里不许出现 `Popup(`、
+>   两种栏都拿到未读数、99+ 收口、`embedded = true` 与返回键接线、角标不参与槽位判定）；
+>   `GlassBackdropTest` 那条 `currentSlot` 的钉子改为钉 `sliderSlot`（语义变了，钉的东西不变：
+>   `remember` 不许带 key）。
+>   验证：`:app:testDebugUnitTest` **1525 通过 / 0 失败**；`assembleDebug` 成功；i18n 与 EN 门禁通过。
+>   ⚠️ **真机待验**：仓库页进 ⋮ 子页后点第一个 Tab 能回概览；开玻璃栏 + 个人页 ⋮ 菜单只弹一层、
+>   点栏上其它 Tab 能切；消息 Tab 在玻璃栏下也出未读角标；仓库设置页只有一条顶栏、
+>   确认按钮不被底栏挡住、系统返回回入口列表。
+
 > ㊹ **本地仓库补上 owner 维度（带迁移）+ 跨复刻合并不再误删基础仓分支 + 合并闸收尾**（2026-12-01，versionCode 404，M1）：
 >   ① **目录布局**：`repos/{login}/{repo}` → `repos/{login}/{owner}/{repo}`（issue #2 P0-3「目录缺 owner」）。
 >   上游与自己的 fork **同名**，平铺布局里只能存在一个：先拉的会挡住后拉的（引擎 clone 预检
@@ -7171,7 +7206,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（404 → 129）
+## 三、`versionCode` 流水（405 → 129）
+
+- **405**：玻璃底栏收口（选中槽位保留 -1、录制层 `LocalIsBackdropCapture` 不接交互/不建 Popup、未读角标）+ 仓库设置页去嵌套决策壳（2.0.0）
+  —— 上面 ㊺（issue #3 P0-1 / P0-2 / P1-1 / P0-7b，一次提交，故 +1）。
+
 
 - **404**：本地仓库目录补 owner 维度（`repos/{login}/{owner}/{repo}`，带一次性迁移）+ picker 按全名判「已在本地」+ 跨复刻合并不再删基础仓分支 + 合并闸 `try/finally` 与预解析窄竞态（2.0.0）
   —— 上面 ㊹（issue #2 P0-3 的 LocalRepos / 跨 Fork / MergeFlow / MergePreparse，一次提交，故 +1）。

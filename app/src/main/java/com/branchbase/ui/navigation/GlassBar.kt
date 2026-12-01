@@ -90,7 +90,32 @@ data class GlassBarItem(
     @StringRes val labelRes: Int,
     val selected: Boolean,
     val onClick: () -> Unit,
+    /**
+     * 角标数字（未读数）。0 = 不画。
+     *
+     * 与整宽栏（`BranchbaseNavigationBar` 的 `badgeCounts`）同一个语义、同一个 [CountBadge]
+     * 组件：玻璃栏此前**没有**这个字段，于是开了玻璃栏的用户永远看不到未读数
+     * （issue #3 P1-1：主界面两种栏的「消息」Tab 一个有角标、一个没有）。
+     */
+    val badgeCount: Int = 0,
 )
+
+/**
+ * 栏上「哪一格是选中」：**-1 = 一个都不是**（当前页不在栏上，例如仓库页的 ⋮ 子页 / 设置页）。
+ *
+ * 这个 -1 是语义，**不许** `coerceAtLeast(0)`：coerce 掉之后滑块会停在第 0 格，
+ * 而滑块的 pointerInput 压在它上面 —— 那一格的点按被吃掉，表现就是「进了 ⋮ 页以后
+ * 点不回概览/第一个 Tab」（issue #3 P0-1，真机上只有第 0 格失灵，其它格都正常）。
+ */
+internal fun selectedBarSlot(items: List<GlassBarItem>): Int = items.indexOfFirst { it.selected }
+
+/**
+ * 滑块该停的格子。
+ *
+ * 无选中（[selectedBarSlot] = -1）时滑块**不画**（见 `GlassBar` 里的条件），
+ * 这里回 0 只是给 `DampedDragAnimation` 一个合法初值，别让它从 -1 开始。
+ */
+internal fun sliderSlotOf(selectedSlot: Int): Int = selectedSlot.coerceAtLeast(0)
 
 /**
  * 按下时图标的放大系数 —— 由**录制层**读，不是由可见的那一层读。
@@ -166,7 +191,9 @@ fun GlassBar(
     val navPlan = LocalLayoutPlan.current.nav
     val metrics = AdaptiveLayoutPolicy.metrics(navPlan, cellCount)
 
-    val selectedSlot = items.indexOfFirst { it.selected }.coerceAtLeast(0)
+    // -1 = 一个都不选中（见 [selectedBarSlot]）。滑块位置另算，不在这里 coerce。
+    val selectedSlot = selectedBarSlot(items)
+    val sliderSlot = sliderSlotOf(selectedSlot)
     val tabsBackdrop = rememberLayerBackdrop()
     val animationScope = rememberCoroutineScope()
 
@@ -202,12 +229,12 @@ fun GlassBar(
         // 滑块带着 pointerInput 压在旧槽位上，就把那一格的点按**吞掉**了。
         // 2026-10-08 设备复现：主 Tab → 消息 Tab 成功；再点主 Tab 完全没反应，
         // 应用日志里连一条页面切换记录都没有（点按被滑块吃掉，onClick 根本没触发）。
-        var currentSlot by remember { mutableIntStateOf(selectedSlot) }
+        var currentSlot by remember { mutableIntStateOf(sliderSlot) }
 
         val drag = remember(animationScope) {
             DampedDragAnimation(
                 animationScope = animationScope,
-                initialValue = selectedSlot.toFloat(),
+                initialValue = sliderSlot.toFloat(),
                 valueRange = 0f..(tabsCount - 1).coerceAtLeast(0).toFloat(),
                 visibilityThreshold = GlassBackdrop.VisibilityThreshold,
                 initialScale = 1f,
@@ -237,8 +264,8 @@ fun GlassBar(
         }
 
         // 外部改选中（点设置、深链、返回）→ 内部滑块跟上。
-        LaunchedEffect(selectedSlot) {
-            snapshotFlow { selectedSlot }
+        LaunchedEffect(sliderSlot) {
+            snapshotFlow { sliderSlot }
                 .collectLatest { slot -> currentSlot = slot }
         }
         // 内部改选中（点击 / 拖动落位）→ 通知外部。`drop(1)` 跳过初值，
@@ -333,6 +360,8 @@ fun GlassBar(
                 LocalGlassTabScale provides {
                     lerp(1f, GlassBackdrop.TabPressedScale, drag.pressProgress)
                 },
+                // 录制层：只画像素，不接交互、不建 Popup（理由见 LocalIsBackdropCapture）
+                LocalIsBackdropCapture provides true,
             ) {
                 Row(
                     Modifier
@@ -379,7 +408,9 @@ fun GlassBar(
         }
 
         // ③ 滑块：采样 `页面 × 染色层` 的合体图层，于是滑块里透出强调色图标 + 边缘色散。
-        if (backdrop != null && tabsCount > 0) {
+        // 无选中（⋮ 子页 / 设置页）时**不画滑块**：滑块带着 pointerInput 压在选中格之上，
+        // 画在 0 号格上就等于让第一格点不动（见 selectedBarSlot 的说明）。
+        if (backdrop != null && tabsCount > 0 && selectedSlot >= 0) {
             Box(
                 Modifier
                     .padding(horizontal = GlassBackdrop.BarPadding)
@@ -482,16 +513,25 @@ private fun RowScope.GlassBarCell(
     val scale = LocalGlassTabScale.current
     val label = stringResource(item.labelRes)
     val solidSelection = item.selected && !sampled
+    // 录制层（透明那一层）**不许**接点击：它画在可见层之上，会把这几个图标的点按全吞掉，
+    // 而它上面挂的是另一份 state（见 LocalIsBackdropCapture 的说明）。
+    val capture = LocalIsBackdropCapture.current
 
     Column(
         modifier = Modifier
             .clip(CapsuleShape)
             // 自己画高光与形变，所以不要水波纹（上游同样传 null/null）。
-            .clickable(
-                interactionSource = null,
-                indication = null,
-                role = Role.Tab,
-                onClick = item.onClick,
+            .then(
+                if (capture) {
+                    Modifier
+                } else {
+                    Modifier.clickable(
+                        interactionSource = null,
+                        indication = null,
+                        role = Role.Tab,
+                        onClick = item.onClick,
+                    )
+                },
             )
             .fillMaxHeight()
             .weight(1f)
@@ -504,12 +544,18 @@ private fun RowScope.GlassBarCell(
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            item.icon,
-            contentDescription = label,
-            // 有滑块时，选中态由**滑块折射出来的染色内容**表达；这里再涂一层强调色会打架。
-            tint = if (solidSelection) Color.White else Primer.IconPrimary,
-            modifier = Modifier.size(iconSize),
-        )
+        Box {
+            Icon(
+                item.icon,
+                contentDescription = label,
+                // 有滑块时，选中态由**滑块折射出来的染色内容**表达；这里再涂一层强调色会打架。
+                tint = if (solidSelection) Color.White else Primer.IconPrimary,
+                modifier = Modifier.size(iconSize),
+            )
+            // 角标只在可见层画：录制层会被 tint 整片染色，采进滑块里就是一块糊掉的红。
+            if (!capture) {
+                CountBadge(item.badgeCount, Modifier.align(Alignment.TopEnd))
+            }
+        }
     }
 }
