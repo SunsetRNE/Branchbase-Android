@@ -503,6 +503,29 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
+> ㊳ **凭据进 AndroidKeyStore 密文库 + 备份严格白名单**（2026-12-01，versionCode 398，安全加固）：
+>   ① 新增 `core/CredentialVault.kt`：AndroidKeyStore 生成 256-bit AES-GCM 密钥，
+>   密文独立落 `vault_secrets.xml`，格式 `v1:<Base64(12B IV ‖ 密文 ‖ 16B Tag)>`，AAD = 槽位 id
+>   （`accounts` / `session` / `repo_credentials:items` / `web_cookie:<host>` /
+>   `translate.deepseek.key` / `git_proxy`）。覆盖账号表、单账号会话、仓库凭据、网页 Cookie、
+>   翻译 API Key、Git 代理（值里可能带 `user:pass@`）。
+>   ② 幂等迁移：密文优先；没有密文时读旧明文 → 加密 → **解密校验** → `commit()` 落盘 →
+>   删明文；任一步失败保留明文（读取仍可用），不会因为迁移把用户踢下线。
+>   ③ 降级：KeyStore 不可用 / `AEADBadTagException` / `KeyPermanentlyInvalidatedException`
+>   （恢复后密钥不在新设备）→ 清空密文库 + 删除主密钥 + 本进程标记不可用，读返回 null
+>   （回到登录页），欢迎页提示「下次启动可能需要重新登录」；**严禁冷启崩溃**。
+>   ④ 备份规则改**严格白名单**：`backup_rules.xml`（API ≤ 30）与 `data_extraction_rules.xml`
+>   （API 31+ 云备份 + 设备迁移）都只 `include` 未来的 `ui_settings.xml`。
+>   `branchbase.xml`、`repo_credentials.xml`、`vault_secrets.xml`、WebView Cookie、本地仓库、
+>   任务库、日志、导入字体都不再进云备份 / 设备迁移 —— 换机需要重新登录、重新导入字体，
+>   这是安全单的**有意取舍**。
+>   钉子：`CredentialMigrationTest` 12 例（信封往返 / 坏信封不崩、密文优先、迁移失败保留明文、
+>   旧键与旧写入口径逐字一致、登录/账号/仓库/Cookie/代理调用点不再绕过密文库、备份白名单）；
+>   `SettingsSpecTest` 新增「代理地址走密文库」一条。`:app:testDebugUnitTest` **1426 通过 / 0 失败**；
+>   本单未改 Rust，`cargo test` 仍是 168；但 397 改过 JNI，本机 `assembleDebug` 仍带旧 `.so`，
+>   真机验收（尤其 OAuth 登录）一律装 CI 的 beta 包。
+>   注：按 M0 纪律本单**暂不单独推送**，与 396/397/399–400 一起发。
+
 > ㊲ **OAuth 改用 Device Flow：流程事务化 + 移除内置 `client_secret` + 10s/20s 超时**
 >   （2026-12-01，versionCode 397，安全加固）：
 >   先核验外部前提（它决定走边缘函数还是 Device Flow）：① GitHub 官方文档 step 2 的参数表仍把
@@ -6973,6 +6996,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 ---
 
 ## 三、`versionCode` 流水（396 → 129）
+
+- **398**：凭据进 AndroidKeyStore 密文库 + 备份严格白名单（2.0.0）
+  —— 上面 ㊳（安全加固，内部一次提交，故 +1）。
+
 
 - **397**：OAuth 改用 Device Flow：移除内置 secret + 流程事务 + 超时（2.0.0）
   —— 上面 ㊲（安全加固，内部一次提交，故 +1）。

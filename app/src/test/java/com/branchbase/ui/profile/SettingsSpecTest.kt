@@ -22,6 +22,7 @@ import org.junit.Test
  * | 6 | 二级页返回目标唯一（回设置主页，不是回个人主页） | §3.1 |
  * | 7 | 落盘键只在唯一文件里声明 | §8.1 |
  * | 8 | 玻璃导航栏开关走 SettingsKeys 且设置页提供 SwitchRow | §5.2 / §8.1 |
+ * | 9 | 代理地址（可能含密码）走 CredentialVault，不再明文落 branchbase | 安全单 398 |
  */
 class SettingsSpecTest {
 
@@ -583,6 +584,23 @@ class SettingsSpecTest {
         listOf("COMMIT_MODE", "GIT_PROXY", "NOTIF_LAYOUT", "GLASS_NAVIGATION").forEach {
             assertTrue("SettingsKeys 缺少 $it", keys.contains("const val $it"))
         }
+    }
+
+    // ── ⑨ 代理密码走密文库（安全单 398） ────────────────────────────────
+
+    @Test
+    fun `代理地址走密文库而不是明文首选项`() {
+        val keys = source("src/main/java/com/branchbase/ui/settings/SettingsKeys.kt")
+        assertTrue(
+            "gitProxy 的读写必须走 CredentialVault（值可能含 user:pass@）",
+            keys.contains("CredentialVault.get(context, CredentialVault.ID_GIT_PROXY)") &&
+                keys.contains("CredentialVault.put(context, CredentialVault.ID_GIT_PROXY"),
+        )
+        assertFalse(
+            "GitProxyScreen 不得再直接 putString 明文代理",
+            source("src/main/java/com/branchbase/ui/settings/GitProxyScreen.kt")
+                .contains("putString(SettingsKeys.GIT_PROXY"),
+        )
     }
 
     // ── ⑧ 行解剖：尺寸与省略（§4.2） ────────────────────────────────────

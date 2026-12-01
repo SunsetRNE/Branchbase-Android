@@ -42,7 +42,7 @@ import com.branchbase.core.RustBridge
  * 改后：输入框进二级页，校验结果**紧贴输入框下方**；失败时给的不只是「失败」，
  * 而是「哪里不对」（缺协议头 / 缺端口）。
  *
- * 落盘行为与改前完全一致（`RustBridge.setGitProxy` + `SettingsKeys.GIT_PROXY`），
+ * 落盘：`RustBridge.setGitProxy` 立即生效，值走 `CredentialVault`（可能含代理密码），
  * 没有新增键、没有新增接口。
  */
 @Composable
@@ -57,12 +57,12 @@ fun GitProxyScreen(onBack: () -> Unit) {
     val validation = validateGitProxy(draft)
     val showError = !validation.ok
 
-    /** 落盘（与改前完全一致的路径：RustBridge + 同一个 prefs 键）。 */
+    /** 落盘：Rust 侧生效 + 密文库（值可能含 `user:pass@`）。 */
     fun persist(value: String): Boolean {
         val v = value.trim()
         val ok = RustBridge.setGitProxy(context.cacheDir.absolutePath, v)
         if (ok) {
-            SettingsKeys.prefs(context).edit().putString(SettingsKeys.GIT_PROXY, v).apply()
+            setGitProxy(context, v)
             saved = v
             draft = v
         }

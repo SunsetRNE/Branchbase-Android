@@ -1147,6 +1147,7 @@
     <string name="state_starting_authorization">正在打开授权页…</string>
     <string name="action_reopen_auth_page">重新打开授权页</string>
     <string name="state_device_code_title">在 GitHub 输入此设备码</string>
+    <string name="note_vault_unavailable">本机密钥库不可用：登录凭据无法加密保存。本次登录仍可用，但下次启动可能需要重新登录。</string>
     <string name="note_device_code_copied">已复制到剪贴板 · 点设备码可再复制</string>
     <string name="note_device_code_tap_to_copy">点设备码可复制</string>
     <string name="note_device_code_expiry">设备码 %1$d 分钟内有效；在网页完成授权后，这里会自动继续。</string>

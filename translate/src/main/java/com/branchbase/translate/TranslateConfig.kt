@@ -157,6 +157,38 @@ data class TranslateConfig(
     }
 }
 
+/** API Key 在旧明文首选项里的键（:app 的凭据迁移也按这个字面量找旧值）。 */
+internal const val TRANSLATE_API_KEY_PREF = "translate.deepseek.key"
+
+/**
+ * API Key 的落盘策略。
+ *
+ * 默认实现是明文（JVM 单测 / 设计预览没有 AndroidKeyStore）；`:app` 在启动时注入
+ * 基于 AndroidKeyStore 的实现（`CredentialVault`），把 Key 迁进密文库并删掉旧明文。
+ * 接口放在 :translate 侧，是为了保持「模块不引用任何 App 类型」的依赖方向。
+ */
+interface TranslateSecretStore {
+    fun read(context: Context): String?
+    fun write(context: Context, key: String)
+    fun clear(context: Context)
+}
+
+private object PlainTextSecretStore : TranslateSecretStore {
+    private fun prefs(context: Context) =
+        context.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
+
+    override fun read(context: Context): String? =
+        prefs(context).getString(TRANSLATE_API_KEY_PREF, null)
+
+    override fun write(context: Context, key: String) {
+        prefs(context).edit().putString(TRANSLATE_API_KEY_PREF, key).apply()
+    }
+
+    override fun clear(context: Context) {
+        prefs(context).edit().remove(TRANSLATE_API_KEY_PREF).apply()
+    }
+}
+
 /**
  * 设置的读写（SharedPreferences，与全局其它开关同用 `branchbase` 这份）。
  *
@@ -177,7 +209,6 @@ object TranslateSettings {
     private const val KEY_PERSIST = "translate.persist"
     private const val KEY_PROTECT = "translate.protect"
     private const val KEY_PROVIDER = "translate.provider"
-    private const val KEY_API_KEY = "translate.deepseek.key"
     private const val KEY_MODEL = "translate.deepseek.model"
     private const val KEY_BASE_URL = "translate.deepseek.baseUrl"
     private const val KEY_PROTOCOL = "translate.deepseek.protocol"
@@ -190,6 +221,27 @@ object TranslateSettings {
     /** 1.4.53 的 DeepSeek 默认地址（`/v1` 与根地址等价，文档明示）。 */
     private const val LEGACY_DEEPSEEK_BASE = "https://api.deepseek.com/v1"
     private const val KEY_MATCH_POLICY = "translate.matchPolicy"
+
+    /**
+     * API Key 的落盘实现。`:app` 启动时替换为密文库；未注入时走明文（JVM 单测 / 预览）。
+     *
+     * `@Volatile`：设置页写、翻译线程读，替换发生在启动阶段，之后不再变。
+     */
+    @Volatile
+    var secretStore: TranslateSecretStore = PlainTextSecretStore
+
+        private set
+
+    /**
+     * 注入密文库实现并清掉进程内配置缓存。
+     *
+     * 只暴露方法而不是公开 setter：注入发生在启动阶段，若之前已经读过一次设置
+     * （缓存里是旧明文 Key），换实现后必须让下一次读取重新走 store。
+     */
+    fun installSecretStore(store: TranslateSecretStore) {
+        secretStore = store
+        cached = null
+    }
 
     @Volatile
     private var cached: TranslateConfig? = null
@@ -208,7 +260,7 @@ object TranslateSettings {
             persist = p.getBoolean(KEY_PERSIST, true),
             protect = p.getBoolean(KEY_PROTECT, true),
             provider = TranslateProvider.byCode(p.getString(KEY_PROVIDER, null)).code,
-            apiKey = p.getString(KEY_API_KEY, "") ?: "",
+            apiKey = secretStore.read(context).orEmpty(),
             model = p.getString(KEY_MODEL, "") ?: "",
             baseUrl = migrateLegacyBaseUrl(
                 rawProtocol = p.getString(KEY_PROTOCOL, null),
@@ -253,8 +305,11 @@ object TranslateSettings {
     fun setProvider(context: Context, provider: String) =
         write(context, KEY_PROVIDER, TranslateProvider.byCode(provider).code)
 
-    /** 保存 API Key（写入前 trim：从剪贴板粘贴常带空格/换行）。 */
-    fun setApiKey(context: Context, key: String) = write(context, KEY_API_KEY, key.trim())
+    /** 保存 API Key（写入前 trim：从剪贴板粘贴常带空格/换行）。走注入的密文库实现。 */
+    fun setApiKey(context: Context, key: String) {
+        secretStore.write(context, key.trim())
+        cached = null
+    }
 
     fun setModel(context: Context, model: String) = write(context, KEY_MODEL, model.trim())
 
@@ -366,11 +421,12 @@ object TranslateSettings {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_ENABLED).remove(KEY_TARGET).remove(KEY_DUAL)
             .remove(KEY_STYLE).remove(KEY_PERSIST).remove(KEY_PROTECT)
-            .remove(KEY_PROVIDER).remove(KEY_API_KEY).remove(KEY_MODEL).remove(KEY_BASE_URL)
+            .remove(KEY_PROVIDER).remove(KEY_MODEL).remove(KEY_BASE_URL)
             .remove(KEY_PROTOCOL).remove(KEY_THINKING).remove(KEY_THINKING_CUSTOM)
             .remove(KEY_THINKING_SUPPORT)
             .remove(KEY_MODELS).remove(KEY_MATCH_POLICY)
             .apply()
+        secretStore.clear(context)
         cached = null
     }
 

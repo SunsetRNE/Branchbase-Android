@@ -1129,6 +1129,7 @@
     <string name="state_starting_authorization">Opening the authorization page…</string>
     <string name="action_reopen_auth_page">Open the authorization page again</string>
     <string name="state_device_code_title">Enter this device code on GitHub</string>
+    <string name="note_vault_unavailable">This device\'s keystore is unavailable, so credentials cannot be encrypted. Sign-in still works for this session, but you may need to sign in again after restarting.</string>
     <string name="note_device_code_copied">Copied to clipboard · tap the code to copy again</string>
     <string name="note_device_code_tap_to_copy">Tap the code to copy it</string>
     <string name="note_device_code_expiry">The code is valid for %1$d minutes; this screen continues automatically after you approve on the web.</string>

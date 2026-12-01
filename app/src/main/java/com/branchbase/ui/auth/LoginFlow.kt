@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.branchbase.R
+import com.branchbase.core.CredentialVault
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageSwitcher
 
@@ -91,6 +92,7 @@ fun LoginFlow(
             is LoginState.Idle -> WelcomeScreen(
                 onOAuthLogin = { viewModel.showOAuthIntro() },
                 onKeyLogin = { viewModel.showKeyIntro() },
+                vaultUnavailable = CredentialVault.unavailable,
             )
 
             // 「为已有账号新增一个登录」的欢迎页（深度与 Idle 同档）

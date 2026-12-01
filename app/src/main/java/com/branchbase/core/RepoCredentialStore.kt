@@ -16,11 +16,11 @@ import org.json.JSONObject
  *    所以使用中必须有可见提示（见 `RepositoryScreen` 的横幅）；
  * 3. 入口只在**令牌登录模式**（`AuthKind.PAT`）下出现在设置里（见设置页的登记条件）。
  *
- * ## 为什么单独一个 prefs 文件
+ * ## 落盘
  *
- * 令牌是长期凭据，落盘口径要能单独收紧：现在与其它 store 一样是明文 `MODE_PRIVATE`，
- * 但放在独立的 `repo_credentials` 文件里，将来加 Keystore 加密或整文件排除备份时
- * **只动这一处**（`res/xml/backup_rules.xml` 已按文件排除，见该文件注释）。
+ * 本文件只负责「哪条凭据属于哪个仓库」的业务规则，落盘统一走 [CredentialVault]
+ * （AndroidKeyStore AES-GCM，密文在 `vault_secrets.xml`）。旧版明文 `repo_credentials`
+ * 会在首次读取时被迁走并删除；两份备份规则也不再包含它。
  *
  * ## 铁律
  *
@@ -42,12 +42,11 @@ data class RepoCredential(
 
 object RepoCredentialStore {
 
-    private const val PREFS = "repo_credentials"
-    private const val KEY_ITEMS = "items"
 
     /** 全部仓库凭据（按添加时间正序）。 */
     fun all(context: Context): List<RepoCredential> =
-        parseRepoCredentials(prefs(context).getString(KEY_ITEMS, null)).sortedBy { it.addedAt }
+        parseRepoCredentials(CredentialVault.get(context, CredentialVault.ID_REPO_CREDENTIALS))
+            .sortedBy { it.addedAt }
 
     /** 找这个仓库的凭据（host 大小写不敏感，owner/repo 按 GitHub 规则大小写不敏感）。 */
     fun find(context: Context, host: String, owner: String, repo: String): RepoCredential? =
@@ -85,7 +84,7 @@ object RepoCredentialStore {
     }
 
     fun clear(context: Context) {
-        prefs(context).edit().remove(KEY_ITEMS).apply()
+        CredentialVault.remove(context, CredentialVault.ID_REPO_CREDENTIALS)
     }
 
     /** 记一次使用（用于「上次使用」排序与排查）。 */
@@ -98,11 +97,8 @@ object RepoCredentialStore {
 
     // ── 内部 ──
 
-    private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-
     private fun write(context: Context, items: List<RepoCredential>) {
-        prefs(context).edit().putString(KEY_ITEMS, encodeRepoCredentials(items)).apply()
+        CredentialVault.put(context, CredentialVault.ID_REPO_CREDENTIALS, encodeRepoCredentials(items))
     }
 
     private fun toJson(c: RepoCredential): JSONObject = JSONObject().apply {

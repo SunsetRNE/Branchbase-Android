@@ -3,6 +3,7 @@ package com.branchbase.ui.settings
 import android.content.Context
 import android.content.SharedPreferences
 import com.branchbase.BuildConfig
+import com.branchbase.core.CredentialVault
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,8 +46,13 @@ object SettingsKeys {
     /** 提交模式，值为 [com.branchbase.ui.profile.CommitMode] 的 `name`；缺失 = 未配置。 */
     const val COMMIT_MODE = "commit_mode"
 
-    /** libgit2（本地仓库 clone / pull / push）的 HTTP 代理；空串 = 不使用代理。 */
-    const val GIT_PROXY = "git_proxy"
+    /**
+     * libgit2（本地仓库 clone / pull / push）的 HTTP 代理；空串 = 不使用代理。
+     *
+     * 值里可能带 `user:pass@`，所以落盘走 [CredentialVault]；这里只保留同一个槽位 id，
+     * 避免「键名两处声明」。
+     */
+    const val GIT_PROXY = CredentialVault.ID_GIT_PROXY
 
     /** 通知列表显示模式，值为 [com.branchbase.ui.notification.NotifLayout] 的 `name`。 */
     const val NOTIF_LAYOUT = "notif_layout"
@@ -146,7 +152,17 @@ fun setGlassNavigationEnabled(context: Context, enabled: Boolean) {
 
 /** 读取已保存的 Git 代理（空串 = 不使用代理）。键与读取口都在这里，避免第二个真源。 */
 fun gitProxy(context: Context): String =
-    SettingsKeys.prefs(context).getString(SettingsKeys.GIT_PROXY, "") ?: ""
+    CredentialVault.get(context, CredentialVault.ID_GIT_PROXY).orEmpty()
+
+/**
+ * 写入 Git 代理（可能含 `user:pass@`，走密文库）。
+ *
+ * 保留旧明文键的清理：老版本把它写在 `branchbase.xml`，迁移后必须删掉，
+ * 否则「改完代理、旧密码还在明文里」。
+ */
+fun setGitProxy(context: Context, proxy: String) {
+    CredentialVault.put(context, CredentialVault.ID_GIT_PROXY, proxy)
+}
 
 /**
  * 慢帧日志是否开启。

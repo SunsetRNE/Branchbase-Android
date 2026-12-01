@@ -67,11 +67,13 @@ data class Account(
 }
 
 /**
- * 多账号存储（SharedPreferences `branchbase`）。
+ * 多账号存储。
  *
  * 数据布局：
- * - `accounts`：JSON 数组，元素见 [Account]
- * - `current_account`：当前账号 id
+ * - `accounts`：JSON 数组，元素见 [Account]，**存 [CredentialVault]**（含全部 token）；
+ * - `current_account`：当前账号 id（非凭据，留在 `branchbase` 首选项）；
+ * - 旧单账号 `session` 也走 [CredentialVault]；首次读取时若 `accounts` 不存在而旧会话还在，
+ *   自动把它迁移成第一条账号（原 `session` 键迁移后删除，避免明文残留）。
  *
  * 兼容迁移：首次读取时若 `accounts` 不存在而旧的单账号 `session` 还在，
  * 自动把它迁移成第一条账号（原 `session` 键保留不动，避免旧代码路径炸）。
@@ -82,9 +84,7 @@ data class Account(
 object AccountStore {
 
     private const val PREFS = "branchbase"
-    private const val KEY_ACCOUNTS = "accounts"
     private const val KEY_CURRENT = "current_account"
-    private const val LEGACY_KEY_SESSION = "session"
 
     /** 未登录时的占位账号名，用于让任务/仓库在登录前也能落盘。 */
     const val GUEST_LOGIN = ""
@@ -93,9 +93,9 @@ object AccountStore {
 
     /** 全部账号（按添加时间正序）。 */
     fun accounts(context: Context): List<Account> {
-        val prefs = prefs(context)
         migrateIfNeeded(context)
-        val raw = prefs.getString(KEY_ACCOUNTS, null) ?: return emptyList()
+        // 账号 JSON 里有所有 token / refresh token —— 走 CredentialVault（旧明文会被迁移并删掉）
+        val raw = CredentialVault.get(context, CredentialVault.ID_ACCOUNTS) ?: return emptyList()
         val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
         val out = ArrayList<Account>(arr.length())
         for (i in 0 until arr.length()) {
@@ -335,7 +335,7 @@ object AccountStore {
      */
     private fun syncLegacySession(context: Context, account: Account) {
         if (account.session.isNotBlank()) {
-            prefs(context).edit().putString(LEGACY_KEY_SESSION, account.session).apply()
+            CredentialVault.put(context, CredentialVault.ID_SESSION, account.session)
         }
     }
 
@@ -500,7 +500,7 @@ object AccountStore {
     private fun save(context: Context, list: List<Account>) {
         val arr = JSONArray()
         list.forEach { arr.put(toJson(it)) }
-        prefs(context).edit().putString(KEY_ACCOUNTS, arr.toString()).apply()
+        CredentialVault.put(context, CredentialVault.ID_ACCOUNTS, arr.toString())
     }
 
     private fun toJson(a: Account): JSONObject = JSONObject().apply {
@@ -534,11 +534,11 @@ object AccountStore {
      * 已写入的 user.login，取不到就用 `legacy`（后续登录成功时会自动纠正）。
      */
     private fun migrateIfNeeded(context: Context) {
-        val p = prefs(context)
-        if (p.contains(KEY_ACCOUNTS)) return
-        val legacy = p.getString(LEGACY_KEY_SESSION, null)
+        // get() 会把旧明文 accounts 迁进密文库；已有密文时直接返回
+        if (CredentialVault.get(context, CredentialVault.ID_ACCOUNTS) != null) return
+        val legacy = CredentialVault.get(context, CredentialVault.ID_SESSION)
         if (legacy.isNullOrBlank()) {
-            p.edit().putString(KEY_ACCOUNTS, "[]").apply()
+            CredentialVault.put(context, CredentialVault.ID_ACCOUNTS, "[]")
             return
         }
         val login = loginOf(legacy) ?: "legacy"
@@ -550,6 +550,6 @@ object AccountStore {
             auth = if (refreshTokenOf(legacy).isBlank()) AuthKind.PAT else AuthKind.OAUTH,
         )
         save(context, listOf(acc))
-        p.edit().putString(KEY_CURRENT, acc.id).apply()
+        prefs(context).edit().putString(KEY_CURRENT, acc.id).apply()
     }
 }

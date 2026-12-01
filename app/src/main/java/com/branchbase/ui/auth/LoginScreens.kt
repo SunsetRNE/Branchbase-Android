@@ -226,6 +226,8 @@ private fun OutlineButton(
 fun WelcomeScreen(
     onOAuthLogin: () -> Unit,
     onKeyLogin: () -> Unit,
+    /** 本机 Keystore 不可用：凭据只能留在内存，冷启需要重新登录（见 `CredentialVault`）。 */
+    vaultUnavailable: Boolean = false,
 ) {
     // 首帧先以「未入场」组合，下一帧再翻成 true —— 直接写 true 的话首帧就已经是终态，
     // 动画不会播（这是 `AnimatedVisibility` 最常见的空转写法）。
@@ -276,6 +278,17 @@ fun WelcomeScreen(
             // ② 密钥登录（PAT）
             WelcomeBlock(entered, delayMs = 180) {
                 OutlineButton(stringResource(R.string.login_access_key), onKeyLogin)
+            }
+
+            if (vaultUnavailable) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    stringResource(R.string.note_vault_unavailable),
+                    fontSize = 11.5.sp,
+                    color = Primer.TextTertiary,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 17.sp,
+                )
             }
 
             Spacer(Modifier.height(16.dp))

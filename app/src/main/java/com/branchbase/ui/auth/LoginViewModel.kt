@@ -1,13 +1,13 @@
 package com.branchbase.ui.auth
 
 import android.app.Application
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.branchbase.R
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.AccountStore
 import com.branchbase.core.AuthKind
+import com.branchbase.core.CredentialVault
 import com.branchbase.core.AvatarCache
 import com.branchbase.core.RustBridge
 import com.branchbase.core.parseEngineError
@@ -159,8 +159,6 @@ internal fun oauthConfigured(credentials: OAuthCredentials): Boolean =
 
 class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val prefs = application.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
-
     private val _state = MutableStateFlow<LoginState>(LoginState.Idle)
     val state: StateFlow<LoginState> = _state.asStateFlow()
 
@@ -201,12 +199,13 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     private var pollJob: Job? = null
 
     companion object {
+        /** 旧单账号会话的 prefs 键；凭据已迁进 [CredentialVault]，这里只留给迁移/文档对照。 */
         const val KEY_SESSION = "session"
     }
 
     init {
         // 启动时恢复已保存的会话（登录持久化）
-        val saved = prefs.getString(KEY_SESSION, null)
+        val saved = CredentialVault.get(getApplication<Application>(), CredentialVault.ID_SESSION)
         if (!saved.isNullOrBlank()) {
             _state.value = LoginState.LoggedIn(saved)
             // 补全会话里的 user：老会话或 OAuth 直登时缺失 → 首页/个人页/动态页会退化为占位
@@ -227,7 +226,8 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     private fun refreshSession(sessionJson: String) {
         viewModelScope.launch {
             // 取 prefs 里的最新会话：persistAccount 可能刚补全 user，用入参旧值会把它覆盖掉
-            val current = prefs.getString(KEY_SESSION, null)?.takeIf { it.isNotBlank() } ?: sessionJson
+            val current = CredentialVault.get(getApplication<Application>(), CredentialVault.ID_SESSION)
+                ?.takeIf { it.isNotBlank() } ?: sessionJson
             val refreshToken = runCatching {
                 JSONObject(current).getJSONObject("token").optString("refresh_token")
             }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -262,7 +262,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             }
             Logger.net("POST /login/oauth/access_token（refresh_token）→ 200，会话已换新令牌", "OAuth")
 
-            prefs.edit().putString(KEY_SESSION, newSession).apply()
+            CredentialVault.put(getApplication<Application>(), CredentialVault.ID_SESSION, newSession)
             _state.value = LoginState.LoggedIn(newSession)
             // 同步到多账号表：否则 AccountChecks 仍拿旧 token 探测，会误报「令牌已失效」
             val app = getApplication<Application>()
@@ -309,10 +309,11 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     fun endAddAccount() {
         finishAddAccount()
         // 已登录就回主界面；没登录（理论上不会发生）回欢迎页
-        _state.value = if (prefs.getString(KEY_SESSION, null).isNullOrBlank()) {
+        val saved = CredentialVault.get(getApplication<Application>(), CredentialVault.ID_SESSION)
+        _state.value = if (saved.isNullOrBlank()) {
             LoginState.Idle
         } else {
-            LoginState.LoggedIn(prefs.getString(KEY_SESSION, "").orEmpty())
+            LoginState.LoggedIn(saved)
         }
     }
 
@@ -381,7 +382,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            prefs.edit().putString(KEY_SESSION, session).apply()
+            CredentialVault.put(getApplication<Application>(), CredentialVault.ID_SESSION, session)
             _state.value = LoginState.LoggedIn(session)
             Logger.ui("密钥登录成功：$login", "密钥登录")
             // 与 OAuth 同一条落库路径，只是认证方式标记为 PAT（账号管理页按它显示「PAT 令牌」）
@@ -410,7 +411,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val intent = if (_addingAccount.value) OAuthIntent.ADD_ACCOUNT else OAuthIntent.SIGN_IN
-        val loggedIn = !prefs.getString(KEY_SESSION, null).isNullOrBlank()
+        val loggedIn = !CredentialVault.get(getApplication<Application>(), CredentialVault.ID_SESSION).isNullOrBlank()
         if (!oauthFlow.canBegin(intent, loggedIn)) {
             Logger.net("OAuth 未发起：已登录且不是「添加账号」意图", "OAuth")
             _state.value = LoginState.Error(
@@ -510,7 +511,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                         val consumed = oauthFlow.consume(flowId) ?: return@launch
                         Logger.net("POST /login/oauth/access_token（device_code）→ 200", "OAuth")
                         _state.value = LoginState.ExchangingToken
-                        prefs.edit().putString(KEY_SESSION, raw).apply()
+                        CredentialVault.put(getApplication<Application>(), CredentialVault.ID_SESSION, raw)
                         _state.value = LoginState.LoggedIn(raw)
                         Logger.ui("OAuth 设备流登录成功（intent=${consumed.intent}）", "OAuth")
                         persistAccount(raw)
@@ -601,7 +602,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 if (userObj != null) {
                     enriched = runCatching { JSONObject(session).put("user", userObj).toString() }
                         .getOrDefault(session)
-                    prefs.edit().putString(KEY_SESSION, enriched).apply()
+                    CredentialVault.put(getApplication<Application>(), CredentialVault.ID_SESSION, enriched)
                     _state.value = LoginState.LoggedIn(enriched)
                     Logger.net("GET /user → 会话补全 user（${userObj.optString("login")}）", "OAuth")
                 } else {
@@ -633,7 +634,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         pollJob?.cancel()
         pollJob = null
         oauthFlow.clear()
-        prefs.edit().remove(KEY_SESSION).apply()
+        CredentialVault.remove(getApplication<Application>(), CredentialVault.ID_SESSION)
         _state.value = LoginState.Idle
     }
 

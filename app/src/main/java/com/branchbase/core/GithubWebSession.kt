@@ -22,7 +22,8 @@ import android.webkit.CookieManager
  * - Cookie 只用于 github.com 的网页端点，**不替代 API token**（两者并行，互不影响）；
  * - 会话可能随时过期（改密码、登出、GitHub 主动失效）—— 写入失败时提示重新登录，
  *   绝不要把「会话过期」报成「操作被拒绝」；
- * - 与 [AccountStore] 一样落在 `branchbase` 首选项里，按 host 隔离。
+ * - Cookie 走 [CredentialVault]（AndroidKeyStore AES-GCM）；登录名与 host 留在
+ *   `branchbase` 首选项里，按 host 隔离。
  */
 object GithubWebSession {
 
@@ -32,9 +33,9 @@ object GithubWebSession {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** 网页会话的 Cookie 串（未登录返回空串）。 */
+    /** 网页会话的 Cookie 串（未登录返回空串）。Cookie 走 [CredentialVault]，不再明文落盘。 */
     fun cookie(context: Context, host: String = "github.com"): String =
-        prefs(context).getString(KEY_COOKIE + host, null).orEmpty()
+        CredentialVault.get(context, KEY_COOKIE + host).orEmpty()
 
     /** 保存时记录的登录名（仅用于显示与失效判断）。 */
     fun login(context: Context, host: String = "github.com"): String =
@@ -44,10 +45,9 @@ object GithubWebSession {
         cookie(context, host).contains("user_session=")
 
     fun save(context: Context, host: String, cookie: String, login: String) {
-        prefs(context).edit()
-            .putString(KEY_COOKIE + host, cookie)
-            .putString(KEY_LOGIN + host, login)
-            .apply()
+        // Cookie（含 user_session）进密文库；登录名不是凭据，留在普通首选项里
+        CredentialVault.put(context, KEY_COOKIE + host, cookie)
+        prefs(context).edit().putString(KEY_LOGIN + host, login).apply()
     }
 
     /**
@@ -57,7 +57,8 @@ object GithubWebSession {
      * 用户会看到「已经登录了却提示会话失效」的死循环。
      */
     fun clear(context: Context, host: String = "github.com") {
-        prefs(context).edit().remove(KEY_COOKIE + host).remove(KEY_LOGIN + host).apply()
+        CredentialVault.remove(context, KEY_COOKIE + host)
+        prefs(context).edit().remove(KEY_LOGIN + host).apply()
         runCatching {
             val manager = CookieManager.getInstance()
             manager.removeAllCookies(null)

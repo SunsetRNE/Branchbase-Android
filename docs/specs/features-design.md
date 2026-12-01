@@ -23,7 +23,8 @@
   两种都**只在新设备首次登录**出现。
 - **权限清单是契约**：密钥页预填的权限必须与 OAuth 申请的 scopes 一致（`ui/auth/KeyLogin.kt:19`，钉子 `KeyLoginTest`）。
 - **会话 JSON 的字段名也是契约**：必须与 `sessionInfo()` / `AccountStore.accessTokenOf()` 对得上（`ui/auth/KeyLogin.kt:38`）；
-  换字段名 = 全员掉线。
+  换字段名 = 全员掉线。会话 / 账号表 / Cookie / 仓库凭据 / 翻译 Key / 代理密码统一走
+  `core/CredentialVault.kt`（AndroidKeyStore AES-GCM），不再明文落 `branchbase.xml`。
 - **OAuth 没有回调深链**：Device Flow 的授权在浏览器里完成、结果由 App 后台轮询，
   因此 `MainActivity` 不再注册 `branchbase://oauth/callback`，也不再接收授权码。
   流程事务（设备码 / TTL / 单次消费 / 意图）收在 `ui/auth/OAuthStateMachine.kt`，
@@ -167,8 +168,9 @@
   **③ 回退后读与写都用它**（提交 / 开 PR / 合并也走这条令牌，因此**操作身份可能与当前账号不同**，
   页面顶部有横幅明示并给「改用账号」的退路）。
   添加入口在失败卡的「用访问令牌打开」（可勾选记住），**管理入口在 设置 → 仓库凭据**，
-  且**只在令牌登录模式（PAT）下显示**；凭据存在独立 prefs 文件 `repo_credentials`，
-  已排除出云备份与设备迁移。
+  且**只在令牌登录模式（PAT）下显示**；凭据走 `CredentialVault`（AndroidKeyStore AES-GCM
+  密文库，旧 `repo_credentials` 明文首启迁移后删除），备份规则是只含 `ui_settings.xml`
+  的严格白名单。
 - **打不开某个仓库时不再只给一句原始错误**（404/403）：会说明「GitHub 对无权限的私有仓库也返回 404」这层歧义，
   并给出三条出路 —— **用访问令牌打开**（PAT 只在本次会话内覆盖，不落盘、不进日志）、
   **建一个带 `repo` 权限的令牌**、**在浏览器打开**；同时用 `x-oauth-scopes` 探测当前令牌**已授予**的权限，

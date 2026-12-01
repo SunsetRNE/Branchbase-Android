@@ -6,6 +6,7 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.branchbase.core.AccountStore
+import com.branchbase.core.CredentialVault
 import com.branchbase.core.NetworkWatch
 import com.branchbase.core.RustTranslateEngine
 import com.branchbase.downloader.AuthProvider
@@ -13,6 +14,7 @@ import com.branchbase.downloader.DownloaderConfig
 import com.branchbase.downloader.DownloaderRuntime
 import com.branchbase.downloader.VendorIslandExtensions
 import com.branchbase.translate.TranslateRuntime
+import com.branchbase.translate.TranslateSecretStore
 import com.branchbase.ui.log.CrashCapture
 import com.branchbase.ui.log.ExitWatch
 import com.branchbase.ui.log.LogManager
@@ -70,9 +72,28 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
         // 唯一的归因通道是「最近一条 UI 类日志」，见 frame-perf-design.md §8/§9。
         Logger.startupOnce("app-assemble", "启动 ▸ 应用装配（Application.onCreate）")
         NetworkWatch.install(this)
+
+        // 凭据库预热：把旧版明文（账号 / 仓库凭据 / Cookie / 代理 / LLM Key）迁进
+        // AndroidKeyStore 密文库。放后台线程，不压启动；读路径本身也会懒迁移，这里只是抢在
+        // 用户第一次打开账号页/翻译页之前搬完。
+        Thread { CredentialVault.warmUp(applicationContext) }.start()
+
         // 沉浸式翻译：后端用 Rust（core/src/translate/：MyMemory 或用户自备的外部模型），
         // 缓存落 filesDir。引擎拿到的是「取设置的函数」而不是设置快照 ——
         // 用户在设置页改 Key / 换后端之后，下一页就生效，不需要重启 App。
+        // API Key 走密文库（:translate 只定义接口，不依赖 AndroidKeyStore 实现）
+        TranslateSettings.installSecretStore(object : TranslateSecretStore {
+            override fun read(context: android.content.Context): String? =
+                CredentialVault.get(context, CredentialVault.ID_TRANSLATE_KEY)
+
+            override fun write(context: android.content.Context, key: String) {
+                CredentialVault.put(context, CredentialVault.ID_TRANSLATE_KEY, key)
+            }
+
+            override fun clear(context: android.content.Context) {
+                CredentialVault.remove(context, CredentialVault.ID_TRANSLATE_KEY)
+            }
+        })
         TranslateRuntime.install(
             this,
             RustTranslateEngine { TranslateSettings.read(this) },
