@@ -28,6 +28,11 @@ internal class MergePreparseCache {
     private val states = mutableStateMapOf<String, MergePreparseState>()
     private val jobs = mutableMapOf<String, Job>()
 
+    // 每次 [start] 的令牌：只用来判断「收尾时看到的那份 Loading 还是不是我这一次写的」。
+    // 没有它的话，被取消的旧一次会把新一次的 Loading 改写成 Failed（用户看到「算不出来」，
+    // 其实正在算），或者反过来把别人的终态覆盖掉。
+    private val tokens = mutableMapOf<String, Any?>()
+
     /** 当前状态（没开始过 = [MergePreparseState.Idle]）。 */
     fun stateOf(repoDir: String): MergePreparseState =
         states[repoDir] ?: MergePreparseState.Idle
@@ -52,19 +57,38 @@ internal class MergePreparseCache {
             }
         }
         jobs.remove(repoDir)?.cancel()
+        val token = Any()
+        tokens[repoDir] = token
         states[repoDir] = MergePreparseState.Loading
-        jobs[repoDir] = scope.launch {
+        val job = scope.launch {
             val analysis = parseMergeAnalysis(runCatching { fetch() }.getOrNull())
-            states[repoDir] = if (analysis == null) {
-                MergePreparseState.Failed
-            } else {
-                MergePreparseState.Ready(analysis)
+            finish(repoDir, token, if (analysis == null) MergePreparseState.Failed else MergePreparseState.Ready(analysis))
+        }
+        // 正文**还没派发就被取消**（宿主 scope 已销毁 / cancel 早于首次派发）时，上面那段
+        // 永远不会执行，而 `start` 又把 Loading 当「正在算」直接返回 —— 状态就停在一个
+        // 没有任何人再写的 Loading 上，详情页永远显示骨架、连「重试」都出不来。
+        // 这里补齐终态：算不出来就如实说算不出来（Failed 是**可重试**的那一档）。
+        job.invokeOnCompletion { cause ->
+            if (cause != null) {
+                val state = states[repoDir]
+                if (state === MergePreparseState.Loading) {
+                    finish(repoDir, token, MergePreparseState.Failed)
+                }
             }
         }
+        jobs[repoDir] = job
+    }
+
+    /** 写终态，但只在「这一次仍是当前那一次」时写（见 [tokens] 的说明）。 */
+    private fun finish(repoDir: String, token: Any, state: MergePreparseState) {
+        if (tokens[repoDir] === token) states[repoDir] = state
     }
 
     /** 合并收尾（提交合并 / 放弃合并 / 仓库被别的动作改动）时清掉这一份。 */
     fun clear(repoDir: String) {
+        // 先撤令牌再取消：取消会触发 [start] 里那个收尾回调，那时它已经「不是当前那一次」，
+        // 不会把刚清掉的表又填回一个 Failed
+        tokens.remove(repoDir)
         jobs.remove(repoDir)?.cancel()
         states.remove(repoDir)
     }

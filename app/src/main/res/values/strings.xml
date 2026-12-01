@@ -507,6 +507,8 @@
     <string name="action_open_with_token">用这个令牌打开</string>
     <string name="note_branch_name_rules_no_list">分支名校验：非空 / 不含空格（宿主没有提供现有分支清单，本次不查重）。保护分支与命名规则由远端在创建分支、开 PR 时校验，本地不做承诺。</string>
     <string name="note_delete_head_branch">合并后自动删除，保持分支列表整洁</string>
+    <string name="note_delete_head_branch_fork">跨复刻 PR：head 分支在 %1$s 里。本页不删 —— 基础仓的同名分支是另一条</string>
+    <string name="note_delete_head_branch_unavailable">不知道 head 分支名，合并后不删分支</string>
     <string name="label_changed_files_zero">变更文件 · 0 个</string>
     <string name="nav_repo_settings">仓库设置</string>
     <string name="note_default_branch_impact">变更默认分支影响：README/PR 默认 base、clone 初始分支、未指定分支的 API 请求。</string>

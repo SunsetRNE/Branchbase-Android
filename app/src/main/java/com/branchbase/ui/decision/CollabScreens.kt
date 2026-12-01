@@ -46,6 +46,7 @@ import com.branchbase.R
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.RustBridge
 import com.branchbase.ui.navigation.TabSwitcher
+import com.branchbase.ui.repository.headBranchDeleteTarget
 import com.branchbase.ui.repository.encodePath
 import com.branchbase.ui.repository.encodeRef
 import com.branchbase.ui.repository.parseFileContent
@@ -883,6 +884,13 @@ fun PrMergeScreen(
     prTitle: String,
     headBranch: String,
     baseBranch: String,
+    /**
+     * PR 的 `head.repo.full_name`（来源仓库）。空串 = 响应没带 / 来源仓库已删。
+     *
+     * 只有它能把「同仓库 PR」与「跨复刻 PR」分开，而两者的「合并后删分支」后果完全不同
+     * （见 [headBranchDeleteTarget]）。
+     */
+    headRepoFullName: String,
     onBack: () -> Unit,
     /**
      * @param message 合并结果原话（null = 合并页没有附加说明，由调用方给默认文案）
@@ -900,7 +908,13 @@ fun PrMergeScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var strategy by remember { mutableStateOf(0) } // 0=squash 1=merge 2=rebase
-    var deleteBranch by remember { mutableStateOf(true) }
+    // 合并后删 head 分支的落点（null = 没有可删的）。跨复刻时 isFork = true ⇒ 本页不删：
+    // 那条分支在复刻仓里，基础仓里同名的分支是**另一条**（旧实现会把它真删掉）
+    val deleteTarget = remember(headRepoFullName, owner, repo, headBranch) {
+        headBranchDeleteTarget(headRepoFullName, "$owner/$repo", headBranch)
+    }
+    val forkHead = deleteTarget?.isFork == true
+    var deleteBranch by remember(deleteTarget) { mutableStateOf(deleteTarget != null && !forkHead) }
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
 
@@ -909,7 +923,8 @@ fun PrMergeScreen(
     LaunchedEffect(repoKey) {
         PrMemoryStore.get(context, repoKey)?.let { m ->
             strategy = m.mergeStrategy.coerceIn(0, 2)
-            deleteBranch = m.deleteBranch
+            // 跨复刻的默认是「不删」，别被同一个仓库里同仓库 PR 的记忆翻掉
+            if (!forkHead) deleteBranch = m.deleteBranch
         }
     }
 
@@ -937,8 +952,12 @@ fun PrMergeScreen(
             var note = context.getString(R.string.state_merged_pr, prNumber)
             // 半成功的判据在这里产生（删分支失败），跟着 note 一起交出去
             var partial = false
-            if (deleteBranch) {
-                val delErr = withContext(Dispatchers.IO) { RustBridge.deleteBranch(host, token, owner, repo, headBranch) }
+            // 落点为空 / 跨复刻：**一个删除请求都不发**（fork 的 head 分支不在本仓库里）
+            val target = deleteTarget
+            if (deleteBranch && target != null && !target.isFork) {
+                val delErr = withContext(Dispatchers.IO) {
+                    RustBridge.deleteBranch(host, token, owner, repo, target.branch)
+                }
                 if (delErr != null) {
                     partial = true
                     Logger.warn(LogCategory.REMOTE_EXEC, "PR合并", "合并成功但删分支失败：$headBranch ← $delErr")
@@ -950,7 +969,13 @@ fun PrMergeScreen(
             Logger.local("合并成功：#$prNumber · $note", "PR合并")
             busy = false
             com.branchbase.ui.task.TaskStore.success(context, taskId, note)
-            PrMemoryStore.save(context, repoKey, strategy = strategy, deleteBranch = deleteBranch)
+            PrMemoryStore.save(
+                context,
+                repoKey,
+                strategy = strategy,
+                // 跨复刻那次的开/关没有意义（本页不删），别覆盖同仓库 PR 的记忆
+                deleteBranch = if (forkHead) null else deleteBranch,
+            )
             onMerged(note, partial)
         }
     }
@@ -978,15 +1003,30 @@ fun PrMergeScreen(
         }
 
         FactCard(stringResource(R.string.label_after_merge)) {
-            Row(
-                Modifier.fillMaxWidth().clickable { deleteBranch = !deleteBranch }.padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.label_delete_head_branch, headBranch), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-                    Text(stringResource(R.string.note_delete_head_branch), fontSize = 11.5.sp, color = Primer.TextTertiary)
+            val target = deleteTarget
+            if (target == null) {
+                // 连 head 分支名都没有（合并入口本来就置灰）：不画一个不存在的开关
+                Text(stringResource(R.string.note_delete_head_branch_unavailable), fontSize = 11.5.sp, color = Primer.TextTertiary, modifier = Modifier.padding(12.dp))
+            } else if (target.isFork) {
+                // 跨复刻：head 分支在复刻仓里 —— 本页**不删**，也不给开关（旧实现删的是基础仓同名分支）
+                Text(
+                    stringResource(R.string.note_delete_head_branch_fork, target.repoFullName),
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                    color = Primer.TextTertiary,
+                    modifier = Modifier.padding(12.dp),
+                )
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().clickable { deleteBranch = !deleteBranch }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.label_delete_head_branch, headBranch), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
+                        Text(stringResource(R.string.note_delete_head_branch), fontSize = 11.5.sp, color = Primer.TextTertiary)
+                    }
+                    Switch(checked = deleteBranch, onCheckedChange = { deleteBranch = it }, colors = SwitchDefaults.colors(checkedTrackColor = Primer.Green500))
                 }
-                Switch(checked = deleteBranch, onCheckedChange = { deleteBranch = it }, colors = SwitchDefaults.colors(checkedTrackColor = Primer.Green500))
             }
         }
 

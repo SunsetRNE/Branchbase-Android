@@ -503,6 +503,47 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
+> ㊹ **本地仓库补上 owner 维度（带迁移）+ 跨复刻合并不再误删基础仓分支 + 合并闸收尾**（2026-12-01，versionCode 404，M1）：
+>   ① **目录布局**：`repos/{login}/{repo}` → `repos/{login}/{owner}/{repo}`（issue #2 P0-3「目录缺 owner」）。
+>   上游与自己的 fork **同名**，平铺布局里只能存在一个：先拉的会挡住后拉的（引擎 clone 预检
+>   拒非空目录，不丢数据但用户被挡在外面），而且列表 / picker 只按仓库名判「已在本地」，
+>   fork 会被标成「上游已拉过」——点下去进的是上游那份。现在目录键就是 `owner/repo`
+>   （键即相对账号根的路径，`File(root, key)` 在新旧两种布局下都指对目录）。
+>   ② **一次性迁移**（`LocalRepos.migrateOwnerLayout`，标记 `.layout-owner` 写在**账号目录**里）：
+>   owner 从仓库自己的 `.git/config` 里 `remote "origin"` 的 URL 反推（https 与 ssh 两种写法），
+>   不按目录名猜 —— 猜错就是把上游的提交记到 fork 名下。三条失败处理都不动用户数据：
+>   读不出 owner → 原地不动；目标已存在 → 不覆盖、两边都留着；搬运失败 → 走
+>   `moveTree` 的「先复制成功再删源」。有失败就不写标记，下次 `rootFor` 再扫一遍。
+>   ③ **picker 按 `owner/repo` 判**「已在本地」：`owner` 相同、仓库名相同的复刻与上游现在是
+>   两条独立记录，可以各拉一份、各进各的工作台。
+>   ④ **跨复刻合并不再删基础仓分支**：此前 `PrMergeScreen` 合并完就
+>   `DELETE /repos/{base}/git/refs/heads/{headRef}`，不区分 head 在哪 —— 多数情况基础仓里
+>   没有这条分支（404，页面报「合并成功但删分支失败」），而基础仓里**恰好有同名非默认分支时
+>   是真删**，删掉的是别人的工作。现在落点由纯函数 `headBranchDeleteTarget` 判定：跨复刻
+>   （`head.repo.full_name` 与基础仓不同）返回 `isFork = true`，界面把开关换成一句说明
+>   （「head 分支在复刻仓 X 里，本页不删」），**一个删除请求都不发**；来源仓库未知（响应没带）
+>   按同仓库处理（与「拉到本地解决」对 `headRepoFullName` 的口径一致），但非空却解析不出
+>   `owner/repo` 时返回 null 而不是回落到基础仓 —— 回落正是「删错仓库」那条路。
+>   ⑤ **合并闸收尾**：`runMerge` 的 `flow.running` 移进 `try/finally`（抽成 `runMergeGuarded`）。
+>   旧实现在协程被取消时执行不到末尾那一行，`running` 永远是 `true`：分叉页合并按钮全灰、
+>   仓库明明停在合并中却点什么都没反应，只能杀进程。
+>   ⑥ **预解析的窄竞态**：`MergePreparse.start` 在 `launch` 之前就把状态写成 `Loading`，
+>   而 `start` 又把 `Loading` 当「正在算」直接返回 —— 「取消早于首次派发」（宿主 scope 已销毁）
+>   时正文一次都不跑，状态停在一个没人再写的 `Loading` 上：详情页永远显示骨架、连「重试」
+>   都出不来。现在每次 `start` 带一个令牌，`invokeOnCompletion` 发现「收尾时看到的仍是自己
+>   写的那份 Loading」就补成 `Failed`（可重试）；`clear()` 先撤令牌再取消，清掉的不会被复活。
+>   钉子：`LocalReposMigrationTest` 15 例（新增 10：owner 迁移 https/ssh、只认 origin、
+>   无 origin 原地不动、目标已存在不覆盖、幂等且不叠层、有失败不写标记、新旧两种键、
+>   键的 trim、URL 反推）+ `PullDetailModelsTest` 新增 4 例（同仓库落点 / 大小写与未知来源 /
+>   跨复刻落在复刻仓 / 拼不出落点时不删）+ `MergeFlowGuardTest` 3 例（正文期间 running、
+>   第二次被忽略、取消与抛异常都复位）+ `MergePreparseTest` 新增 3 例（取消早于派发、
+>   取数途中取消、clear 之后旧一次不复活）。
+>   验证：`cargo test` **183 通过 / 0 失败**（本单未改 Rust）；`:app:testDebugUnitTest`
+>   **1515 通过 / 0 失败**；`assembleDebug` 成功；i18n 与 EN 门禁通过。
+>   ⚠️ **真机待验**（本机无真机）：升级安装后「设置 → 本地仓库」里原有的副本应自动收进
+>   `{owner}/` 子目录且仍能进入 / 更新 / 推送；同一仓库的上游与 fork 各拉一份后都在列表里；
+>   跨复刻 PR 合并后基础仓的同名分支必须还在。
+
 > ㊸ **Git 引擎收口：revert 不再卡住仓库、代理终于生效、push 拒收归一**（2026-12-01，versionCode 403，M1）：
 >   ① **revert 冲突 / 成功都要收状态**：`git_revert` 会写 `.git/REVERT_HEAD`，而 libgit2 的
 >   `commit` **不会**替你清它（CLI 的 `git commit` 会）。旧实现成功路径也不清 → 下一次
@@ -7130,7 +7171,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（403 → 129）
+## 三、`versionCode` 流水（404 → 129）
+
+- **404**：本地仓库目录补 owner 维度（`repos/{login}/{owner}/{repo}`，带一次性迁移）+ picker 按全名判「已在本地」+ 跨复刻合并不再删基础仓分支 + 合并闸 `try/finally` 与预解析窄竞态（2.0.0）
+  —— 上面 ㊹（issue #2 P0-3 的 LocalRepos / 跨 Fork / MergeFlow / MergePreparse，一次提交，故 +1）。
+
 
 - **403**：Git 引擎收口：revert 状态清理（新码 `REVERT_CONFLICT`）+ 代理走 ProxyOptions + 彻底移除 set_var + push 拒收归一（2.0.0）
   —— 上面 ㊸（issue #2 P0-3 的 revert / proxy / set_var 与拒推，一次提交，故 +1）。

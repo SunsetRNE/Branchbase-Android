@@ -935,6 +935,7 @@ private fun RepoItem.matchesFilter(filter: PickerFilter): Boolean = when (filter
 @Composable
 internal fun RepoPickerSheet(
     repos: List<RepoItem>,
+    /** 本地已有的仓库键（`owner/repo`）—— **不是**仓库名，理由见下面分组的注释。 */
     localNames: Set<String>,
     loading: Boolean,
     host: String,
@@ -967,8 +968,10 @@ internal fun RepoPickerSheet(
             items.forEach { out += PickerEntry.Row(it) }
         }
         if (filter == PickerFilter.ALL) {
-            add(R.string.label_in_local, visible.filter { localNames.contains(it.name) })
-            val rest = visible.filter { !localNames.contains(it.name) }
+            // 按 **`owner/repo`** 判，不是按仓库名：上游与自己的 fork 同名，只比名字时
+            // fork 会被标成「已在本地」（issue #2 P0-3 的那条），点下去反而进的是上游那份
+            add(R.string.label_in_local, visible.filter { localNames.contains(it.fullName) })
+            val rest = visible.filter { !localNames.contains(it.fullName) }
             RepoAccessKind.entries.forEach { access ->
                 add(accessGroupLabel(access), rest.filter { it.accessOrDefault() == access })
             }
@@ -1130,7 +1133,7 @@ internal fun RepoPickerSheet(
                                     )
                                     is PickerEntry.Row -> PickerRepoRow(
                                         repo = entry.repo,
-                                        isLocal = localNames.contains(entry.repo.name),
+                                        isLocal = localNames.contains(entry.repo.fullName),
                                         host = host,
                                         token = token,
                                         onClick = { onPick(entry.repo) },

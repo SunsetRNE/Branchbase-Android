@@ -859,6 +859,61 @@ private fun isForkHead(headRepoFullName: String, ownerRepo: String): Boolean =
     headRepoFullName.isNotBlank() && ownerRepo.isNotBlank() &&
         !headRepoFullName.equals(ownerRepo, ignoreCase = true)
 
+/**
+ * 「合并后删 head 分支」到底删**哪个仓库**的哪条分支。
+ *
+ * @param repoFullName 分支所在的仓库（`owner/name`）。跨复刻时是**复刻仓**，不是合并的目标仓。
+ * @param branch 分支名（PR 的 `head.ref`）
+ * @param isFork head 在复刻仓库里 —— 本页对这种情况**一律不删**（见 [headBranchDeleteTarget]）
+ */
+data class HeadBranchTarget(
+    val repoFullName: String,
+    val branch: String,
+    val isFork: Boolean,
+)
+
+/**
+ * 合并成功后该删哪条分支（纯函数，便于单测钉住）。
+ *
+ * 这是 issue #2 P0-3 的「跨 Fork 默认删基础仓分支」的判据。此前 PrMergeScreen 不区分
+ * head 在哪，合并完就 `DELETE /repos/{base}/git/refs/heads/{headRef}`：
+ *
+ * - 多数情况基础仓里没有这条分支 → 404 → 页面报「合并成功但删分支失败」（半成功的红字）；
+ * - **基础仓里恰好有同名分支时是真删** —— 删掉的根本不是这次合并的分支，是别人的工作。
+ *
+ * 所以：跨复刻（`headRepoFullName` 与基础仓不同）→ 返回一个 `isFork = true` 的落点，
+ * 界面据此**不显示删除开关**、不发起删除（fork 的 head 分支要去复刻仓里删，本页不代办：
+ * 那是另一个仓库的写操作，权限与后果都不在这里）。
+ *
+ * 三种「不知道」都不预判成复刻：
+ * - `headBranch` 为空 → `null`（没有可删的；合并入口本来也是置灰的）；
+ * - `baseOwnerRepo` 不像 `owner/name` → `null`（拼不出安全的落点时不动手）；
+ * - `headRepoFullName` 为空（响应没带 / 来源仓库被删）→ 按同仓库处理，与
+ *   [pullLocalResolveEntry] 对 `headRepoFullName` 的口径一致。
+ *   但**非空却解析不出**（没有 `/`）时返回 `null` 而不是回落到基础仓 ——
+ *   回落正是「删错仓库」那条路。
+ */
+fun headBranchDeleteTarget(
+    headRepoFullName: String,
+    baseOwnerRepo: String,
+    headBranch: String,
+): HeadBranchTarget? {
+    val branch = headBranch.trim()
+    if (branch.isEmpty()) return null
+    val base = baseOwnerRepo.trim()
+    val baseOwner = base.substringBefore('/', "")
+    val baseRepo = base.substringAfter('/', "")
+    if (baseOwner.isBlank() || baseRepo.isBlank()) return null
+    val head = headRepoFullName.trim()
+    if (head.isEmpty() || head.equals(base, ignoreCase = true)) {
+        return HeadBranchTarget(repoFullName = "${baseOwner}/${baseRepo}", branch = branch, isFork = false)
+    }
+    val forkOwner = head.substringBefore('/', "")
+    val forkRepo = head.substringAfter('/', "")
+    if (forkOwner.isBlank() || forkRepo.isBlank()) return null
+    return HeadBranchTarget(repoFullName = "${forkOwner}/${forkRepo}", branch = branch, isFork = true)
+}
+
 data class PullFile(
     val filename: String,
     val status: String,

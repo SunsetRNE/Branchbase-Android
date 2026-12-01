@@ -81,9 +81,14 @@ data class LocalRepoGitState(
     }
 }
 
-/** 本地仓库目录（按当前账号隔离）。 */
-fun localRepoDir(context: Context, repo: String): String =
-    LocalRepos.dirOf(context, AccountStore.currentLogin(context), repo)
+/**
+ * 本地仓库目录（按当前账号隔离，键是 `owner/repo`）。
+ *
+ * **必须带 owner**：上游与自己的 fork 同名，只有仓库名时两者指向同一个目录 ——
+ * 在 fork 的仓库页里操作本地副本，实际改的是上游那份（2.0.0 之前的布局就是这么个坑）。
+ */
+fun localRepoDir(context: Context, owner: String, repo: String): String =
+    LocalRepos.dirOf(context, AccountStore.currentLogin(context), owner, repo)
 
 /**
  * 本地 git 提交的**身份**（作者名 / 邮箱）。
@@ -119,9 +124,9 @@ fun isShallowClone(repoDir: String): Boolean =
     repoDir.isNotBlank() && File(repoDir, ".git/shallow").exists()
 
 /** 读取本地仓库 git 状态；目录或 `.git` 不存在时返回 `exists=false`。 */
-suspend fun loadLocalRepoGitState(context: Context, repo: String): LocalRepoGitState =
+suspend fun loadLocalRepoGitState(context: Context, owner: String, repo: String): LocalRepoGitState =
     withContext(Dispatchers.IO) {
-        val dir = File(localRepoDir(context, repo))
+        val dir = File(localRepoDir(context, owner, repo))
         // 「读完了，没有本地副本」也是**读完了**：loaded 与 exists 是两件事（见字段说明）
         if (!File(dir, ".git").exists()) {
             return@withContext LocalRepoGitState(exists = false, loaded = true)
@@ -159,18 +164,18 @@ suspend fun loadLocalRepoGitState(context: Context, repo: String): LocalRepoGitS
  * [LocalPageActiveState] 这个对象，切换可见性不再触发重组。
  */
 @Composable
-fun rememberLocalRepoGitState(repo: String, tick: Int = 0): LocalRepoGitState {
+fun rememberLocalRepoGitState(owner: String, repo: String, tick: Int = 0): LocalRepoGitState {
     val context = androidx.compose.ui.platform.LocalContext.current
     val active = LocalPageActiveState.current
     // 初值 `loaded = false` + `exists = false`：这一帧只说明「还没读到」，不说明「没有本地仓库」。
     // 用它去渲染档内容或择源，就会先画错一次再改（面板跳一下 / 提交图白取一次 REST）
-    val state by produceState(LocalRepoGitState(exists = false, loaded = false), repo, tick) {
-        value = loadLocalRepoGitState(context, repo)
+    val state by produceState(LocalRepoGitState(exists = false, loaded = false), owner, repo, tick) {
+        value = loadLocalRepoGitState(context, owner, repo)
         // 隐藏 → 可见的边沿才重读；`drop(1)` 吃掉 snapshotFlow 的首次值（上面已经读过一次）。
         snapshotFlow { active.value }
             .drop(1)
             .filter { it }
-            .collect { value = loadLocalRepoGitState(context, repo) }
+            .collect { value = loadLocalRepoGitState(context, owner, repo) }
     }
     return state
 }

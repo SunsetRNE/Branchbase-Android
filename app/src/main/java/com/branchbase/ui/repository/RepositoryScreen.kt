@@ -357,7 +357,7 @@ fun RepositoryScreen(
     fun openOutletDestination(outlet: GitOutlet) {
         when (outlet) {
             GitOutlet.Commit -> scope.launch {
-                val dir = localRepoDir(context, repo)
+                val dir = localRepoDir(context, owner, repo)
                 val status = withContext(Dispatchers.IO) {
                     RustBridge.gitStatus(dir)?.let { parseGitStatus(it) }
                 }
@@ -946,7 +946,7 @@ fun RepositoryScreen(
                     // 本地仓库分支同步页（全屏）
                     RepoRoute.LocalSync -> {
                         LocalBranchSyncScreen(
-                            dir = localRepoDir(context, repo),
+                            dir = localRepoDir(context, owner, repo),
                             repoName = repo,
                             token = sessionToken,
                             onBack = { showLocalSync = false },
@@ -957,7 +957,7 @@ fun RepositoryScreen(
                     // 本地 diff 页（全屏）：工作区改动 / 单条提交，共用同一页
                     is RepoRoute.LocalDiff -> {
                         LocalDiffScreen(
-                            repoDir = localRepoDir(context, repo),
+                            repoDir = localRepoDir(context, owner, repo),
                             path = r.path,
                             commitSha = r.sha,
                             // 本地读不出来时换远端提交详情（1.1.7）：浅克隆里这次提交的父对象不在本地
@@ -972,9 +972,9 @@ fun RepositoryScreen(
                     // 本地仓库状态在**这一屏自己读**（`repo_status` 一次）：外层读的话，
                     // 只要人在代码页上就会平白多一次引擎调用
                     RepoRoute.Merge -> {
-                        val git = rememberLocalRepoGitState(repo, refreshTick)
+                        val git = rememberLocalRepoGitState(owner, repo, refreshTick)
                         MergeDecisionScreen(
-                            repoDir = localRepoDir(context, repo),
+                            repoDir = localRepoDir(context, owner, repo),
                             repoName = repo,
                             git = git,
                             token = sessionToken,
@@ -990,7 +990,7 @@ fun RepositoryScreen(
                     // 冲突详情对比页（全屏）：逐文件解决 → 提交合并 / 放弃合并
                     RepoRoute.MergeConflict -> {
                         MergeConflictScreen(
-                            repoDir = localRepoDir(context, repo),
+                            repoDir = localRepoDir(context, owner, repo),
                             repoName = repo,
                             startedWith = mergeFlow.startedWith,
                             flow = mergeFlow,
@@ -1019,7 +1019,7 @@ fun RepositoryScreen(
                                 if (commitIdentityReady(context)) {
                                     scope.runLocalRepoCommit(
                                         context = context,
-                                        repoDir = localRepoDir(context, repo),
+                                        repoDir = localRepoDir(context, owner, repo),
                                         repoName = repo,
                                         message = message,
                                         onFeedback = { text, _ -> toast(text) },
@@ -1050,7 +1050,7 @@ fun RepositoryScreen(
                                 // 选了「仅本次使用」时 prefs 里没有这两个值 —— 那就这一次用它们
                                 scope.runLocalRepoCommit(
                                     context = context,
-                                    repoDir = localRepoDir(context, repo),
+                                    repoDir = localRepoDir(context, owner, repo),
                                     repoName = repo,
                                     message = outletIdentityMessage.orEmpty(),
                                     onFeedback = { text, _ -> toast(text) },
@@ -1066,7 +1066,7 @@ fun RepositoryScreen(
                     RepoRoute.OutletUndo -> {
                         UndoCommitScreen(
                             repoName = repo,
-                            repoDir = localRepoDir(context, repo),
+                            repoDir = localRepoDir(context, owner, repo),
                             onBack = { showOutletUndo = false },
                             onResolved = { msg ->
                                 msg?.takeIf { it.isNotBlank() }?.let { toast(it) }
@@ -1080,7 +1080,7 @@ fun RepositoryScreen(
                     RepoRoute.OutletUpstream -> {
                         UpstreamSetupScreen(
                             repoName = repo,
-                            repoDir = localRepoDir(context, repo),
+                            repoDir = localRepoDir(context, owner, repo),
                             token = sessionToken,
                             // 上游状态随页带去：这一页要让人填地址，而「上游已归档 / 已删除 /
                             // 已私有化」会改变这件事的意义（见 UpstreamSetupScreen 的注释）
@@ -1117,7 +1117,11 @@ fun RepositoryScreen(
                             onDelete = {
                                 scope.launch {
                                     withContext(Dispatchers.IO) {
-                                        java.io.File(localRepoDir(context, repo)).deleteRecursively()
+                                        com.branchbase.core.LocalRepos.delete(
+                                            context,
+                                            com.branchbase.core.AccountStore.currentLogin(context),
+                                            com.branchbase.core.LocalRepos.key(owner, repo),
+                                        )
                                     }
                                     toast(context.getString(R.string.toast_deleted, repo))
                                     refreshTick++
@@ -1470,7 +1474,7 @@ fun RepositoryScreen(
                                                 runMergeAbort(
                                                     context = context,
                                                     flow = mergeFlow,
-                                                    repoDir = localRepoDir(context, repo),
+                                                    repoDir = localRepoDir(context, owner, repo),
                                                     repoName = repo,
                                                     onFeedback = { text, _ -> toast(text) },
                                                     onChanged = { refreshTick++ },
@@ -1834,13 +1838,13 @@ private fun CodePageGitPanel(
     onUpstream: (() -> Unit)? = null,
     upstream: UpstreamRelation? = null,
 ) {
-    val localGit = rememberLocalRepoGitState(repo, refreshTick)
+    val localGit = rememberLocalRepoGitState(owner, repo, refreshTick)
     val otherBranch = branches.firstOrNull { it != defaultBranch }
     // 「加深历史」（提交图档底部的出口）：长任务在**这里**跑（任务中心 + 进度弹窗），
     // 面板只拿到一个 onDeepen 回调 —— 面板这一族源码里不许出现任何 git 写操作
     val deepen = rememberLocalDeepenRunner(
         repo = repo,
-        repoDir = localRepoDir(LocalContext.current, repo),
+        repoDir = localRepoDir(LocalContext.current, owner, repo),
         token = token,
         // 加深成功后刷新：refreshTick 一变，提交图重读一遍（含重新判定浅克隆）→ 换回本地来源
         onDone = onRefresh,
@@ -1853,7 +1857,7 @@ private fun CodePageGitPanel(
     val graphWarmContext = LocalContext.current
     LaunchedEffect(host, token, owner, repo, refreshTick, localGit.exists, localGit.branch) {
         if (!localGit.exists || host.isBlank() || token.isBlank()) return@LaunchedEffect
-        val dir = localRepoDir(graphWarmContext, repo)
+        val dir = localRepoDir(graphWarmContext, owner, repo)
         if (!withContext(Dispatchers.IO) { isShallowClone(dir) }) return@LaunchedEffect
         CommitGraphCache.warm(graphWarmContext, host, token, owner, repo, localGit.branch)
     }

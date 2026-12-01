@@ -2,6 +2,7 @@ package com.branchbase.ui.repository
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -92,6 +93,61 @@ class MergePreparseTest {
         cache.start(dir, immediate(), force = true) { calls++; null }
         assertEquals(3, calls)
         assertEquals(MergePreparseState.Failed, cache.stateOf(dir))
+    }
+
+    /**
+     * 窄竞态：**取消早于首次派发**。
+     *
+     * 弹窗出现时 `runMerge` 在自己的协程里 start；用户在那之前退出页面，宿主 scope 被销毁，
+     * 于是 `launch` 拿到的 job 还没派发就被取消 —— 正文（写终态的那几行）一次都没跑。
+     * 修之前状态停在 Loading，而 `start` 又把 Loading 当「正在算」直接返回：
+     * 详情页永远显示骨架，连「重试」按钮都出不来（那一档没有重试）。
+     *
+     * 已取消的 scope 是最短路径的复现：`launch` 返回一个已取消的 job，正文永不执行。
+     */
+    @Test
+    fun `cancelledBeforeDispatchLeavesRetryableFailed`() {
+        val cache = MergePreparseCache()
+        val dead = CoroutineScope(Dispatchers.Unconfined)
+        dead.cancel()
+        var calls = 0
+        cache.start(dir, dead) { calls++; readyJson }
+        assertEquals("正文根本没派发", 0, calls)
+        assertEquals(
+            "不许停在 Loading —— 那一档没有重试，用户只能杀进程",
+            MergePreparseState.Failed,
+            cache.stateOf(dir),
+        )
+        // 失败态允许重试（详情页那枚按钮走的就是这条路）
+        cache.start(dir, immediate()) { calls++; readyJson }
+        assertEquals(1, calls)
+        assertTrue("重试后应拿到结果：${cache.stateOf(dir)}", cache.stateOf(dir) is MergePreparseState.Ready)
+    }
+
+    /** 取数途中被取消：runCatching 吞掉取消、落成可重试的 Failed（与上面那条同一口径）。 */
+    @Test
+    fun `cancelledMidFetchLeavesRetryableFailed`() {
+        val cache = MergePreparseCache()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        cache.start(dir, scope) {
+            suspendCancellableCoroutine<String?> { /* 永不恢复：只等取消 */ }
+        }
+        assertEquals(MergePreparseState.Loading, cache.stateOf(dir))
+        scope.cancel()
+        assertEquals(MergePreparseState.Failed, cache.stateOf(dir))
+    }
+
+    /** `clear()` 之后被取消的旧一次，不许把表又填回一个 Failed。 */
+    @Test
+    fun `clearWinsOverCancelledRun`() {
+        val cache = MergePreparseCache()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        cache.start(dir, scope) {
+            suspendCancellableCoroutine<String?> { /* 挂住 */ }
+        }
+        cache.clear(dir)
+        scope.cancel()
+        assertEquals("清掉的这一份不该复活", MergePreparseState.Idle, cache.stateOf(dir))
     }
 
     @Test

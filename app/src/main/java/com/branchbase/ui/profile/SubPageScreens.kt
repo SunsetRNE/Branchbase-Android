@@ -161,6 +161,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Palette
 import com.branchbase.core.LocalRepos
+import com.branchbase.core.parseOwnerRepo
 import com.branchbase.core.RustBridge
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.notification.NotifLayout
@@ -1189,8 +1190,8 @@ private sealed interface LocalPage {
     data class Branches(val name: String) : LocalPage
 }
 
-/** 一次「拉取仓库」的现场：弹窗显示谁、失败重试要重放什么。 */
-private data class CloneRun(val fullName: String, val name: String)
+/** 一次「拉取仓库」的现场：弹窗显示谁、失败重试要重放什么（`owner/repo` 就是目录键）。 */
+private data class CloneRun(val fullName: String)
 
 /**
  * 本地仓库列表行要用的两件事实（一轮 `gitStatus` 同时取回）。
@@ -1333,7 +1334,7 @@ fun LocalRepoScreen(
             }
             m[r] = LocalRepoFacts(
                 branch = st?.branch.orEmpty(),
-                ownerRepo = st?.remoteUrl?.let { ownerRepoOfRemote(it) },
+                ownerRepo = st?.remoteUrl?.let { parseOwnerRepo(it) },
                 ahead = st?.ahead ?: 0,
                 behind = st?.behind ?: 0,
                 updatedAt = File(dirOf(r)).lastModified(),
@@ -1351,7 +1352,7 @@ fun LocalRepoScreen(
      * 而「解析不出就不给进入」只会让一个能用的入口凭空消失。
      */
     fun enterRepo(name: String) {
-        val (owner, repoName) = repoFacts[name]?.ownerRepo ?: (accountLogin to name)
+        val (owner, repoName) = repoFacts[name]?.ownerRepo ?: keyOwnerRepo(name, accountLogin)
         if (owner.isBlank() || repoName.isBlank()) return
         // 记一行「从统筹台进工作台」：这条路与「从仓库列表点进来」在日志里长得一样，
         // 不记的话出了「点了没反应」类的反馈就分不清是哪条入口（日志锚点「Git工作台」）
@@ -1416,7 +1417,8 @@ fun LocalRepoScreen(
     /** 真删：整个目录（含 .git），随后重读列表。 */
     fun deleteRepo(name: String) {
         scope.launch {
-            withContext(Dispatchers.IO) { File(repoRoot, name).deleteRecursively() }
+            // 连空 owner 目录一起收：见 LocalRepos.delete 的说明
+            withContext(Dispatchers.IO) { LocalRepos.delete(context, accountLogin, name) }
             repos = listLocalRepos(repoRoot)
             feedback = context.getString(R.string.toast_deleted, name)
         }
@@ -1704,7 +1706,7 @@ fun LocalRepoScreen(
     // 这里**不再**提前判「目标目录已存在」：含 `.git` 的目录是另一个仓库（拒绝、不代删），
     // 不含 `.git` 的是上次中断留下的半成品（清掉重建）——两种处置不同，
     // 判据的唯一真源在引擎侧（`core/src/git/mod.rs` 的 `prepare_clone_target`）。
-    fun doClone(fullName: String, name: String) {
+    fun doClone(fullName: String) {
         if (cloneActive) return // 引擎同一时刻只允许一次拉取：重复点击直接忽略
         pickerOpen = false
         // repos 根目录必须存在（libgit2 clone 不会自动创建父目录）
@@ -1712,8 +1714,11 @@ fun LocalRepoScreen(
             feedback = context.getString(R.string.error_cannot_create_repo_dir)
             return
         }
-        val target = File(repoRoot, name)
-        cloneRun = CloneRun(fullName, name)
+        // 目录键就是 `owner/repo`（`{login}/{owner}/{repo}`）：上游与 fork 同名也能各存一份。
+        // owner 那层要自己建 —— libgit2 只保证末级目录
+        val target = File(repoRoot, fullName)
+        target.parentFile?.mkdirs()
+        cloneRun = CloneRun(fullName)
         cloneProgress = null
         cloneError = null
         cloneCancelling = false
@@ -1743,17 +1748,17 @@ fun LocalRepoScreen(
             cloneActive = false
             when {
                 error == null -> {
-                    TaskStore.success(context, taskId, context.getString(R.string.toast_cloned_to, target.name))
+                    TaskStore.success(context, taskId, context.getString(R.string.toast_cloned_to, fullName))
                     Logger.remote("git clone $fullName 完成", "libgit2")
                     cloneRun = null
-                    feedback = context.getString(R.string.toast_cloned, name)
+                    feedback = context.getString(R.string.toast_cloned, fullName)
                 }
                 // 用户自己按的取消：不再弹一条红字失败，说清「已取消」就够
                 cloneCancelling -> {
                     TaskStore.cancel(context, taskId)
                     Logger.remote("git clone $fullName 已取消", "libgit2")
                     cloneRun = null
-                    feedback = context.getString(R.string.toast_clone_cancelled, name)
+                    feedback = context.getString(R.string.toast_clone_cancelled, fullName)
                 }
                 // 失败：弹窗停在失败态把原因摊开（不再走三秒就消失的 Snackbar）
                 else -> {
@@ -1834,9 +1839,11 @@ fun LocalRepoScreen(
                     items(repos) { name ->
                         val facts = repoFacts[name]
                         LocalRepoListCard(
-                            name = name,
-                            owner = facts?.ownerRepo?.first ?: accountLogin,
-                            fullName = facts?.ownerRepo?.let { "${it.first}/${it.second}" },
+                            name = repoNameOfKey(name),
+                            // owner 优先取远端 URL（权威）；还没读到就用键里的那一段
+                            owner = facts?.ownerRepo?.first ?: keyOwnerRepo(name, accountLogin).first,
+                            fullName = facts?.ownerRepo?.let { "${it.first}/${it.second}" }
+                                ?: keyOwnerRepo(name, accountLogin).let { "${it.first}/${it.second}" },
                             branch = facts?.branch.orEmpty(),
                             ahead = facts?.ahead ?: 0,
                             behind = facts?.behind ?: 0,
@@ -1861,8 +1868,9 @@ fun LocalRepoScreen(
         // 仓库操作弹窗
         sheetRepo?.let { name ->
             val facts = repoFacts[name]
-            val owner = facts?.ownerRepo?.first ?: accountLogin
-            val fullName = facts?.ownerRepo?.let { "${it.first}/${it.second}" }
+            val keyOwner = keyOwnerRepo(name, accountLogin)
+            val owner = facts?.ownerRepo?.first ?: keyOwner.first
+            val fullName = facts?.ownerRepo?.let { "${it.first}/${it.second}" } ?: "${keyOwner.first}/${keyOwner.second}"
             LocalRepoActionSheet(
                 repoName = name,
                 owner = owner,
@@ -1938,7 +1946,7 @@ fun LocalRepoScreen(
                 onRefresh = { loadMyRepos() },
                 onPick = { repo ->
                     pickerOpen = false
-                    doClone(repo.fullName, repo.name)
+                    doClone(repo.fullName)
                 },
                 onDismiss = { pickerOpen = false },
             )
@@ -1981,7 +1989,7 @@ fun LocalRepoScreen(
                 cloneCancelling = true
                 RustBridge.gitCloneCancel()
             },
-            onRetry = { doClone(run.fullName, run.name) },
+            onRetry = { doClone(run.fullName) },
             onDismiss = {
                 cloneRun = null
                 cloneError = null
@@ -1993,8 +2001,22 @@ fun LocalRepoScreen(
 
 }
 
-private fun listLocalRepos(root: File): List<String> =
-    root.listFiles()?.filter { it.isDirectory }?.map { it.name }?.sorted() ?: emptyList()
+private fun listLocalRepos(root: File): List<String> = com.branchbase.core.LocalRepos.keysIn(root)
+
+/** 清单里的显示名：键是 `owner/repo`，行里只画仓库名（owner 在第二行）。 */
+private fun repoNameOfKey(key: String): String = key.substringAfterLast('/')
+
+/**
+ * 键 → `(owner, repo)`；旧布局里没有 owner 的键（迁移没搬走的那些）回落到当前账号。
+ *
+ * 回落是**有据**的：本地副本按账号存放、克隆也只在「我的仓库」里选，所以旧键的 owner
+ * 就是当前账号；解析不出就不给进入只会让一个能用的入口凭空消失。
+ */
+private fun keyOwnerRepo(key: String, fallbackOwner: String): Pair<String, String> {
+    val owner = key.substringBefore('/', "")
+    return if (owner.isNotBlank() && key.contains('/')) owner to key.substringAfterLast('/')
+    else fallbackOwner to key
+}
 
 /**
  * 删除本地仓库前的「挽留」统计（P1-3）。
@@ -2004,18 +2026,12 @@ private fun listLocalRepos(root: File): List<String> =
  * 页面据此**不显示**统计行 —— 宁可少一行，也不摆一串写死的假数字（本轮修掉的正是后者）。
  */
 private suspend fun fetchRepoStats(remoteUrl: String?, host: String, token: String): RepoStats? {
-    val (owner, repo) = ownerRepoOfRemote(remoteUrl ?: return null) ?: return null
+    val (owner, repo) = parseOwnerRepo(remoteUrl ?: return null) ?: return null
     val json = RustBridge.getRepoInfo(host, token, owner, repo) ?: return null
     return parseRepoStats(json)
 }
 
 /** 从 `https://github.com/o/r(.git)` / `git@github.com:o/r.git` 取 owner/repo；解析不出返回 null。 */
-private fun ownerRepoOfRemote(url: String): Pair<String, String>? {
-    val m = Regex("""[/:]([^/:\s]+)/([^/\s]+?)(?:\.git)?$""").find(url.trim()) ?: return null
-    val owner = m.groupValues[1]
-    val repo = m.groupValues[2]
-    return if (owner.isNotBlank() && repo.isNotBlank()) owner to repo else null
-}
 
 /**
  * 一行本地仓库。

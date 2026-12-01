@@ -489,6 +489,8 @@
     <string name="action_open_with_token">Open with this token</string>
     <string name="note_branch_name_rules_no_list">Branch name rules: not empty / no spaces (no existing branch list was provided, so duplicates are not checked). Protection and naming rules are enforced by the remote when creating a branch or opening a PR; nothing is promised locally.</string>
     <string name="note_delete_head_branch">Deleted automatically after merging, keeping the branch list tidy</string>
+    <string name="note_delete_head_branch_fork">Cross-fork PR: the head branch lives in %1$s. Nothing is deleted here — a same-named branch in the base repo is a different one</string>
+    <string name="note_delete_head_branch_unavailable">The head branch name is unknown, so no branch is deleted after merging</string>
     <string name="label_changed_files_zero">Changed files · 0</string>
     <string name="nav_repo_settings">Repository settings</string>
     <string name="note_default_branch_impact">Changing the default branch affects: the default base for README/PRs, the initial branch on clone, and API requests that do not name a branch.</string>

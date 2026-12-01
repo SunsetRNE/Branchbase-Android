@@ -186,7 +186,7 @@ internal fun GitPanelContent(
     height: Dp = panelViewAreaHeight(kind),
 ) {
     val context = LocalContext.current
-    val repoDir = remember(repo) { localRepoDir(context, repo) }
+    val repoDir = remember(owner, repo) { localRepoDir(context, owner, repo) }
     // ── 内容区：**固定高度**（按档取，见 panelViewAreaHeight） ──
     //
     // 这是「取数前后面板高度不变」的实现点：骨架 / 空态 / 内容 / 失败**都活在这个盒子里**，

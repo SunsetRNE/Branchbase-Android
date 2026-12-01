@@ -74,7 +74,7 @@ import kotlinx.coroutines.withContext
  * 分支的切 / 建 / 删落既有页面（D-j），所以这一档必须把路指清楚：给了 [onOpenBranches] 的宿主
  * 就会多一枚「分支管理」胶囊。没有出口的只读列表会让人以为「App 里根本改不了分支」。
  *
- * @param repoDir 本地仓库目录（`localRepoDir(context, repo)`）
+ * @param repoDir 本地仓库目录（`localRepoDir(context, owner, repo)`）
  * @param localRepoExists 本地仓库在不在。false 时**不去读**（引擎只会报错），直接如实说明
  * @param refreshTick 外部刷新计数（工作区档同一份来源：宿主自增，本档跟着重读）
  * @param onOpenBranches 去分支管理；null = 这个宿主没有这个出口（不画那枚胶囊）

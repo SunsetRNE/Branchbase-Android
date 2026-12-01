@@ -150,7 +150,7 @@ fun FileViewerScreen(
      * 两个来源：① 本页**本地提交成功后**自增（工作区刚变，徽标必须立刻反映）；
      * ② 从子页（分支同步 / 决策页）回来时重读 —— 那些页面会改分支与领先落后
      *    （由 [rememberLocalRepoGitState] 在 effect 里观察页面可见性触发）。
-     * 此前 `rememberLocalRepoGitState(repo)` 的 tick 恒为 0：提交完徽标还是「待推送 0」，
+     * 此前 `rememberLocalRepoGitState(owner, repo)` 的 tick 恒为 0：提交完徽标还是「待推送 0」，
      * 用户看到的是「点了没反应」。
      */
     var gitTick by remember { mutableIntStateOf(0) }
@@ -159,7 +159,7 @@ fun FileViewerScreen(
     // 成功后 gitTick++ → 提交图重读一遍（含重新判定浅克隆）→ 换回本地来源
     val deepen = rememberLocalDeepenRunner(
         repo = repo,
-        repoDir = localRepoDir(context, repo),
+        repoDir = localRepoDir(context, owner, repo),
         token = token,
         onDone = { gitTick++ },
     )
@@ -431,13 +431,8 @@ fun FileViewerScreen(
         scope.launch {
             val taskId = com.branchbase.ui.task.TaskStore.start(context, com.branchbase.ui.task.TaskKind.COMMIT, context.getString(R.string.label_commit_local_path, path))
             val prefs = context.getSharedPreferences("branchbase", android.content.Context.MODE_PRIVATE)
-            val repoDir = File(
-                com.branchbase.core.LocalRepos.rootFor(
-                    context,
-                    com.branchbase.core.AccountStore.currentLogin(context),
-                ),
-                repo,
-            ).absolutePath
+            // 按账号隔离、按 `owner/repo` 分目录：只有仓库名时上游与 fork 会指向同一个目录
+            val repoDir = localRepoDir(context, owner, repo)
             val result = RustBridge.gitCommit(
                 repoDir, message,
                 prefs.getString("commit.author.name", "Branchbase") ?: "Branchbase",
@@ -474,15 +469,10 @@ fun FileViewerScreen(
         // （此前缺校验，libgit2 允许空 message，会推出一个 subject 为空的提交）
         if (message.isBlank()) { feedback = Feedback(context.getString(R.string.error_commit_message_required), ok = false); return }
         scope.launch {
-            // 按账号隔离的目录：repos/{login}/{repo}（此前硬编码 repos/{owner}/{repo}，
-            // 只在 owner == login 时恰好成立，换别人的仓库会找不到）
-            val repoDir = File(
-                com.branchbase.core.LocalRepos.rootFor(
-                    context,
-                    com.branchbase.core.AccountStore.currentLogin(context),
-                ),
-                repo,
-            )
+            // 按账号隔离、按 `owner/repo` 分目录（此前硬编码 repos/{owner}/{repo}，
+            // 只在 owner == login 时恰好成立，换别人的仓库会找不到；后来是 repos/{login}/{repo}，
+            // 上游与 fork 同名时又会撞在一起）
+            val repoDir = File(localRepoDir(context, owner, repo))
             if (!File(repoDir, ".git").exists()) {
                 feedback = Feedback(context.getString(R.string.error_local_repo_missing_clone), ok = false)
                 return@launch
@@ -537,7 +527,7 @@ fun FileViewerScreen(
     // tick 的两个来源见 gitTick 的注释：本地提交（本页自增）+ 从子页回来。
     // 后者的可见性由 [rememberLocalRepoGitState] 自己在 effect 里观察（不在组合期读），
     // 所以这里不再有 resumeTick —— 从子页回来时整页不会重组一次。
-    val localGit = rememberLocalRepoGitState(repo, gitTick)
+    val localGit = rememberLocalRepoGitState(owner, repo, gitTick)
     var gitPanelStage by remember { mutableStateOf<GitPanelStage>(GitPanelStage.Collapsed) }
 
     // ── 四个写出口：后果弹窗 + 目的地（`git-mode-design.md` §3.6） ──
@@ -568,7 +558,7 @@ fun FileViewerScreen(
     fun openOutletDestination(outlet: GitOutlet) {
         when (outlet) {
             GitOutlet.Commit -> scope.launch {
-                val dir = localRepoDir(context, repo)
+                val dir = localRepoDir(context, owner, repo)
                 val status = withContext(Dispatchers.IO) {
                     RustBridge.gitStatus(dir)?.let { parseGitStatus(it) }
                 }
@@ -818,7 +808,7 @@ fun FileViewerScreen(
                                 runMergeAbort(
                                     context = context,
                                     flow = mergeFlow,
-                                    repoDir = localRepoDir(context, repo),
+                                    repoDir = localRepoDir(context, owner, repo),
                                     repoName = repo,
                                     onFeedback = { text, ok -> feedback = Feedback(text, ok) },
                                     onChanged = { gitTick++ },
@@ -928,7 +918,7 @@ fun FileViewerScreen(
         // 本地 diff 页（只读）：与本页的编辑 / 草稿 / 提交完全无关，看完就回
         is FilePage.LocalDiff -> {
             LocalDiffScreen(
-                repoDir = localRepoDir(context, repo),
+                repoDir = localRepoDir(context, owner, repo),
                 path = p.path,
                 commitSha = p.sha,
                 // 本地读不出来时换远端提交详情（1.1.7）：浅克隆里这次提交的父对象不在本地
@@ -940,9 +930,9 @@ fun FileViewerScreen(
             return
         }
         FilePage.Merge -> {
-            val git = rememberLocalRepoGitState(repo, gitTick)
+            val git = rememberLocalRepoGitState(owner, repo, gitTick)
             MergeDecisionScreen(
-                repoDir = localRepoDir(context, repo),
+                repoDir = localRepoDir(context, owner, repo),
                 repoName = repo,
                 git = git,
                 token = token,
@@ -955,7 +945,7 @@ fun FileViewerScreen(
         }
         FilePage.MergeConflict -> {
             MergeConflictScreen(
-                repoDir = localRepoDir(context, repo),
+                repoDir = localRepoDir(context, owner, repo),
                 repoName = repo,
                 startedWith = mergeFlow.startedWith,
                 flow = mergeFlow,
@@ -1003,7 +993,7 @@ fun FileViewerScreen(
                             page = FilePage.None
                             scope.runLocalRepoCommit(
                                 context = context,
-                                repoDir = localRepoDir(context, repo),
+                                repoDir = localRepoDir(context, owner, repo),
                                 repoName = repo,
                                 message = message,
                                 onFeedback = { text, ok -> feedback = Feedback(text, ok = ok) },
@@ -1037,7 +1027,7 @@ fun FileViewerScreen(
                         // 选了「仅本次使用」时 prefs 里没有这两个值，那就这一次用它
                         scope.runLocalRepoCommit(
                             context = context,
-                            repoDir = localRepoDir(context, repo),
+                            repoDir = localRepoDir(context, owner, repo),
                             repoName = repo,
                             message = p.message,
                             onFeedback = { text, ok -> feedback = Feedback(text, ok = ok) },
@@ -1056,7 +1046,7 @@ fun FileViewerScreen(
         FilePage.OutletUndo -> {
             UndoCommitScreen(
                 repoName = repo,
-                repoDir = localRepoDir(context, repo),
+                repoDir = localRepoDir(context, owner, repo),
                 onBack = { page = FilePage.None },
                 onResolved = { msg ->
                     msg?.takeIf { it.isNotBlank() }?.let { feedback = Feedback(it, ok = true) }
@@ -1069,7 +1059,7 @@ fun FileViewerScreen(
         FilePage.OutletUpstream -> {
             UpstreamSetupScreen(
                 repoName = repo,
-                repoDir = localRepoDir(context, repo),
+                repoDir = localRepoDir(context, owner, repo),
                 token = token,
                 upstream = upstreamRel,
                 repoFullName = "$owner/$repo",
@@ -1097,7 +1087,11 @@ fun FileViewerScreen(
                 onDelete = {
                     scope.launch {
                         withContext(Dispatchers.IO) {
-                            File(localRepoDir(context, repo)).deleteRecursively()
+                            com.branchbase.core.LocalRepos.delete(
+                                context,
+                                com.branchbase.core.AccountStore.currentLogin(context),
+                                com.branchbase.core.LocalRepos.key(owner, repo),
+                            )
                         }
                         feedback = Feedback(context.getString(R.string.toast_deleted, repo), ok = true)
                         gitTick++

@@ -93,9 +93,7 @@ internal fun CoroutineScope.runMerge(
     onFeedback: (String, Boolean) -> Unit,
     onChanged: () -> Unit,
 ) {
-    if (flow.running) return
-    launch {
-        flow.running = true
+    runMergeGuarded(flow) {
         val taskId = TaskStore.start(
             context,
             TaskKind.MERGE,
@@ -158,7 +156,29 @@ internal fun CoroutineScope.runMerge(
                 onFeedback(context.engineErrorOrRaw(reason), false)
             }
         }
-        flow.running = false
+    }
+}
+
+/**
+ * 合并流程的**运行闸**：同一次合并只跑一遍，且**任何出口**都复位 [MergeFlowState.running]。
+ *
+ * `try/finally` 不是形式主义：`running` 是界面上「合并中」的唯一依据（分叉页的合并按钮、
+ * 面板的「继续 / 放弃」、合并页的分支清单都读它）。协程被取消时（用户退出页面、换仓库、
+ * 宿主 scope 被销毁）执行不到函数末尾那一行，`running` 就永远是 `true` —— 按钮全灰、
+ * 仓库明明停在合并中却什么都点不动，只能杀进程（issue #2 P0-3 的「合并中止自取消」）。
+ *
+ * `launch` 不挂在调用方的 scope 上等着：合并是长任务（目标分支只在远端时还要 fetch），
+ * 界面等它没有意义；闸只保证「同时一次」与「一定会复位」。
+ */
+internal fun CoroutineScope.runMergeGuarded(flow: MergeFlowState, body: suspend () -> Unit) {
+    if (flow.running) return
+    launch {
+        flow.running = true
+        try {
+            body()
+        } finally {
+            flow.running = false
+        }
     }
 }
 

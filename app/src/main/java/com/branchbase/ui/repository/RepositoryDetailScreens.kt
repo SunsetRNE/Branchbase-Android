@@ -112,7 +112,7 @@ fun PullDetailScreen(
      * 两处各 `exists()` 一遍的话，两行代码还会漂。
      */
     val localRepoExists by produceState(initialValue = false, owner, repo) {
-        value = withContext(Dispatchers.IO) { File(localRepoDir(context, repo), ".git").exists() }
+        value = withContext(Dispatchers.IO) { File(localRepoDir(context, owner, repo), ".git").exists() }
     }
 
     /**
@@ -278,6 +278,8 @@ fun PullDetailScreen(
                     prTitle = d.title,
                     headBranch = d.headRef,
                     baseBranch = d.baseRef,
+                    // 跨复刻判定：head 在复刻仓时「合并后删分支」不能落到基础仓
+                    headRepoFullName = d.headRepoFullName,
                     onBack = { mergeOpen = false },
                     onMerged = { message, partial ->
                         // 合并页负责合并本身（策略 + 按记忆删分支）；这里只做「关子页 + 把详情拉回最新」

@@ -250,4 +250,45 @@ class PullDetailModelsTest {
             pullLocalResolveEntry(mergeable = false, localRepoExists = true, headRepoFullName = "o/r", headRef = "", ownerRepo = "o/r"),
         )
     }
+
+    // ── 合并后「删 head 分支」删的是哪个仓库（issue #2 P0-3：跨 Fork 默认删基础仓分支） ──
+
+    @Test
+    fun `同仓库_PR_的删分支落点是基础仓`() {
+        val target = headBranchDeleteTarget(headRepoFullName = "o/r", baseOwnerRepo = "o/r", headBranch = "feat")
+        assertNotNull(target)
+        assertEquals("o/r", target!!.repoFullName)
+        assertEquals("feat", target.branch)
+        assertFalse("同仓库不是复刻：开关照旧可用", target.isFork)
+    }
+
+    @Test
+    fun `full_name_大小写不敏感且来源仓库未知时按同仓库处理`() {
+        // GitHub 的 full_name 大小写不敏感，O/R 与 o/r 是同一个仓库
+        assertEquals("o/r", headBranchDeleteTarget("O/R", "o/r", "feat")!!.repoFullName)
+        // 空串 = 响应没带 / 来源仓库已删：不预判成复刻（与「拉到本地解决」同一口径）
+        val unknown = headBranchDeleteTarget("", "o/r", "feat")!!
+        assertEquals("o/r", unknown.repoFullName)
+        assertFalse(unknown.isFork)
+    }
+
+    @Test
+    fun `跨复刻_PR_的落点是复刻仓而不是基础仓`() {
+        // 旧实现合并完就 DELETE /repos/{base}/git/refs/heads/{headRef}：基础仓里恰好有同名
+        // 非默认分支时**真删**，删掉的是别人的工作。落点必须是复刻仓（界面据此不删）。
+        val target = headBranchDeleteTarget(headRepoFullName = "someone/r", baseOwnerRepo = "o/r", headBranch = "feat")
+        assertNotNull(target)
+        assertTrue("跨复刻必须标出来（界面不给删分支开关）", target!!.isFork)
+        assertEquals("someone/r", target.repoFullName)
+        assertEquals("feat", target.branch)
+    }
+
+    @Test
+    fun `拼不出安全落点时宁可不删`() {
+        assertNull("没有分支名就没有可删的", headBranchDeleteTarget("o/r", "o/r", ""))
+        assertNull("没有分支名就没有可删的（只有空白也一样）", headBranchDeleteTarget("o/r", "o/r", "   "))
+        assertNull("基础仓不是 owner/name，拼不出落点", headBranchDeleteTarget("o/r", "r", "feat"))
+        // 来源仓库非空却解析不出 owner/repo：**不许**回落到基础仓（那正是删错仓库那条路）
+        assertNull("来源仓库畸形时不回落到基础仓", headBranchDeleteTarget("garbage", "o/r", "feat"))
+    }
 }

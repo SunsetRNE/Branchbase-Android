@@ -101,6 +101,159 @@ class LocalReposMigrationTest {
         assertFalse(moveTree(missing, File(tempDir("missing-dst"), "nope")))
     }
 
+    // ── v4：`{login}/{repo}` → `{login}/{owner}/{repo}` ─────────────────────────
+    //
+    // 这一族守的是 issue #2 P0-3 的「目录缺 owner」：上游与 fork 同名，平铺只能存在一个，
+    // 而 picker 按仓库名判「已在本地」会把 fork 误标成上游已拉过。
+
+    /** 造一个平铺仓库：`{loginRoot}/{repoName}/.git/config` 里写 origin URL。 */
+    private fun seedFlat(loginRoot: File, repoName: String, originUrl: String): File {
+        val dir = File(loginRoot, repoName)
+        val cfg = File(dir, ".git/config")
+        cfg.parentFile?.mkdirs()
+        cfg.writeText(
+            """
+            [core]
+                repositoryformatversion = 0
+            [remote "origin"]
+                url = $originUrl
+                fetch = +refs/heads/*:refs/remotes/origin/*
+            """.trimIndent(),
+        )
+        File(dir, "README.md").writeText("内容：$repoName")
+        return dir
+    }
+
+    private fun loginRoot(tag: String): File = File(tempDir(tag), "SunsetRNE")
+
+    @Test
+    fun `owner 迁移把平铺仓库搬进 owner 子目录`() {
+        val root = loginRoot("owner-basic").apply { mkdirs() }
+        val src = seedFlat(root, "Branchbase-Android", "https://github.com/SunsetRNE/Branchbase-Android.git")
+
+        assertTrue(migrateOneRepo(root, src))
+
+        val dest = File(root, "SunsetRNE/Branchbase-Android")
+        assertTrue("搬完应在 {login}/{owner}/{repo}：${dest.absolutePath}", dest.isDirectory)
+        assertEquals("内容：Branchbase-Android", File(dest, "README.md").readText())
+        assertTrue("config 必须整份跟过去", File(dest, ".git/config").isFile)
+        assertFalse("旧目录不该还在", src.exists())
+    }
+
+    @Test
+    fun `owner 迁移认 ssh 写法的 origin`() {
+        val root = loginRoot("owner-ssh").apply { mkdirs() }
+        val src = seedFlat(root, "Branchbase", "git@github.com:SunsetRNE/Branchbase.git")
+
+        assertTrue(migrateOneRepo(root, src))
+        assertTrue(File(root, "SunsetRNE/Branchbase/.git/config").isFile)
+    }
+
+    @Test
+    fun `owner 迁移只认 remote origin`() {
+        // upstream 不参与归属判定：拿它反推会把 fork 目录认成上游
+        val both = """
+            [remote "upstream"]
+                url = https://github.com/SunsetRNE/Branchbase.git
+            [remote "origin"]
+                url = https://github.com/me/fork.git
+        """.trimIndent()
+        assertEquals("https://github.com/me/fork.git", originUrl(both))
+
+        // 只有 upstream、没有 origin → 读不到（不拿别的 remote 反推归属）
+        val onlyUpstream = """
+            [remote "upstream"]
+                url = https://github.com/SunsetRNE/Branchbase.git
+        """.trimIndent()
+        assertEquals(null, originUrl(onlyUpstream))
+    }
+
+    @Test
+    fun `owner 迁移在没有 origin 时原地不动`() {
+        val root = loginRoot("owner-noorigin").apply { mkdirs() }
+        val src = File(root, "scratch")
+        File(src, ".git").mkdirs()
+        File(src, ".git/config").writeText("[core]\n\trepositoryformatversion = 0\n")
+
+        assertFalse(migrateOneRepo(root, src))
+        assertTrue("读不出 owner 时不许动目录", src.isDirectory)
+    }
+
+    @Test
+    fun `owner 迁移目标已存在时不覆盖`() {
+        val root = loginRoot("owner-collision").apply { mkdirs() }
+        val src = seedFlat(root, "Branchbase-Android", "https://github.com/SunsetRNE/Branchbase-Android.git")
+        val dest = File(root, "SunsetRNE/Branchbase-Android")
+        File(dest, ".git").mkdirs()
+        File(dest, "README.md").writeText("新目录里的内容")
+
+        assertFalse("目标已存在不算成功（下一次启动还会再试）", migrateOneRepo(root, src))
+        assertEquals("已存在的那棵树优先，不许被覆盖", "新目录里的内容", File(dest, "README.md").readText())
+        assertEquals("内容：Branchbase-Android", File(src, "README.md").readText())
+    }
+
+    @Test
+    fun `owner 迁移是幂等的且跳过已是 owner 层的目录`() {
+        val root = loginRoot("owner-idempotent").apply { mkdirs() }
+        seedFlat(root, "Branchbase-Android", "https://github.com/SunsetRNE/Branchbase-Android.git")
+
+        LocalRepos.migrateOwnerLayout(root)
+        val moved = File(root, "SunsetRNE/Branchbase-Android")
+        assertTrue(moved.isDirectory)
+        assertTrue("全部搬完应写标记", File(root, ".layout-owner").isFile)
+
+        // 再跑一次：不许把 SunsetRNE/Branchbase-Android 当成平铺仓库再搬一层
+        LocalRepos.migrateOwnerLayout(root)
+        assertTrue(File(moved, "README.md").isFile)
+        assertFalse("不许出现 {login}/{repo}/... 再套一层", File(root, "Branchbase-Android").exists())
+    }
+
+    @Test
+    fun `owner 迁移有失败时不写标记`() {
+        val root = loginRoot("owner-partial").apply { mkdirs() }
+        seedFlat(root, "ok", "https://github.com/SunsetRNE/ok.git")
+        val noOrigin = File(root, "scratch")
+        File(noOrigin, ".git").mkdirs()
+        File(noOrigin, ".git/config").writeText("[core]\n\trepositoryformatversion = 0\n")
+
+        LocalRepos.migrateOwnerLayout(root)
+
+        assertTrue("能搬的那份先搬", File(root, "SunsetRNE/ok/.git").isDirectory)
+        assertFalse("有一份搬不动就不写标记，下次启动接着试", File(root, ".layout-owner").exists())
+    }
+
+    @Test
+    fun `仓库键认新旧两种布局`() {
+        val root = loginRoot("keys").apply { mkdirs() }
+        File(root, "SunsetRNE/Branchbase-Android/.git").mkdirs()
+        File(root, "SunsetRNE/branchbase-fork/.git").mkdirs()
+        // 迁移没搬走的旧键
+        File(root, "scratch/.git").mkdirs()
+        // 空目录 / 半成品不是仓库
+        File(root, "SunsetRNE/empty").mkdirs()
+        File(root, ".layout-owner").writeText("owner")
+
+        assertEquals(
+            listOf("SunsetRNE/Branchbase-Android", "SunsetRNE/branchbase-fork", "scratch"),
+            LocalRepos.keysIn(root),
+        )
+    }
+
+    @Test
+    fun `仓库键带上 owner 与仓库名两段`() {
+        assertEquals("SunsetRNE/Branchbase-Android", LocalRepos.key("SunsetRNE", "Branchbase-Android"))
+        // 两段都 trim：带空白的目录名在备份 / 分享里是另一个名字
+        assertEquals("SunsetRNE/Branchbase-Android", LocalRepos.key(" SunsetRNE ", " Branchbase-Android "))
+    }
+
+    @Test
+    fun `远端 URL 反推 owner 与仓库名`() {
+        assertEquals("SunsetRNE" to "Branchbase-Android", parseOwnerRepo("https://github.com/SunsetRNE/Branchbase-Android.git"))
+        assertEquals("SunsetRNE" to "Branchbase-Android", parseOwnerRepo("git@github.com:SunsetRNE/Branchbase-Android.git"))
+        assertEquals("a" to "b", parseOwnerRepo("file:///tmp/a/b"))
+        assertEquals(null, parseOwnerRepo(""))
+    }
+
     @Test
     fun `仓库根目录走内部存储`() {
         val source = File("src/main/java/com/branchbase/core/LocalRepos.kt")
