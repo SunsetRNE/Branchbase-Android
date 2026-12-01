@@ -83,6 +83,7 @@ import com.branchbase.ui.theme.AnimatedStateIcon
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
 import com.branchbase.ui.theme.color
+import com.branchbase.ui.theme.CardShadowLevel
 
 /**
  * 消息页的**入口层与抽屉层**（1.4.99 风格统一）。
@@ -176,7 +177,7 @@ private fun RowScope.ActionCard(
     FloatingCardButton(
         onClick = { if (enabled) onClick() },
         shape = FloatCardShape,
-        elevation = CardElevation,
+        level = CardElevation,
         modifier = Modifier.weight(1f).height(34.dp),
         contentPadding = PaddingValues(horizontal = 8.dp),
     ) {
@@ -291,7 +292,7 @@ fun NotifFilterDrawer(
                 FloatingCardButton(
                     onClick = close,
                     shape = FloatCardShape,
-                    elevation = 2.dp,
+                    level = CardShadowLevel.Subtle,
                     modifier = Modifier.height(28.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
@@ -649,7 +650,7 @@ private fun DrawerSearchCard(query: String, onQueryChange: (String) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .cardSurface(shape = FloatCardShape, elevation = CardElevation)
+            .cardSurface(shape = FloatCardShape, level = CardElevation)
             .height(34.dp)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -751,7 +752,7 @@ private fun DrawerHistoryRow(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp)
-            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -896,7 +897,7 @@ private fun SaveViewRow(
         Modifier
             .fillMaxWidth()
             .padding(bottom = 6.dp)
-            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
             .padding(horizontal = 9.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

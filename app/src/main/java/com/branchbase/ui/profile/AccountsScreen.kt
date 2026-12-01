@@ -41,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -66,6 +65,8 @@ import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
 import com.branchbase.ui.theme.color
 import com.branchbase.ui.theme.textColor
+import com.branchbase.ui.theme.cardShadow
+import com.branchbase.ui.theme.CardShadowLevel
 import kotlinx.coroutines.launch
 
 /**
@@ -394,7 +395,7 @@ private fun AccountRow(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
-            .shadow(2.dp, shape)
+            .cardShadow(level = CardShadowLevel.Subtle, shape = shape)
             .clip(shape)
             .background(fill ?: Primer.BackgroundSecondary)
             .border(if (isCurrent) 1.5.dp else 1.dp, borderColor, shape)
@@ -486,7 +487,7 @@ private fun AddAccountCard(onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
-            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
             .clickable(onClick = onClick)
             .padding(vertical = 9.dp),
         horizontalArrangement = Arrangement.Center,
@@ -728,7 +729,7 @@ private fun DrawerActionRow(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp)
-            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,

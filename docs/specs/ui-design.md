@@ -31,6 +31,9 @@
 
 - 弹层统一 **白底（`Primer.BackgroundPrimary`）+ 1dp `Primer.Border` 描边 + 阴影 + 16dp 圆角**
   （气泡弹层的做法见 `ui/theme/Motion.kt:303` 的 `bubbleEnter` 与个人页 More 气泡）；
+- **阴影不再是 `Modifier.shadow(elevation)`**：走 `cardShadow(CardShadowLevel)` 的四参数双层
+  （只向下投 / 模糊 ≥ 1.5 × 偏移 / 扩散 ≤ 0 / 每层 α ≤ 20%），档位表与判定规则见
+  [`card-shadow-baseline.md`](card-shadow-baseline.md) —— 那份文档是唯一正文，本节不重复抄；
 - **白底容器里不要再放白底元素** —— 需要垫一层时用 `Gray150`（如筛选手板里的输入框、+/− 圆点），
   否则容器改白之后它们会直接「消失」；
 - 新组件不要依赖 M3 默认容器色；确实需要特殊底色时才在调用处显式传 `containerColor`。

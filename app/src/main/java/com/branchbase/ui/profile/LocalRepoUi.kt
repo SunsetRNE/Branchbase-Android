@@ -1175,7 +1175,7 @@ private fun PickerSearchCard(
     val keyboard = LocalSoftwareKeyboardController.current
     Row(
         modifier
-            .cardSurface(shape = FloatCardShape, elevation = CardElevation)
+            .cardSurface(shape = FloatCardShape, level = CardElevation)
             .height(FloatCardRowHeight)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

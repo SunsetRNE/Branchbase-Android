@@ -42,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -70,6 +69,8 @@ import com.branchbase.ui.task.TaskStore
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.iconTap
 import com.branchbase.ui.theme.rememberPressFeedback
+import com.branchbase.ui.theme.cardShadow
+import com.branchbase.ui.theme.CardShadowLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -232,7 +233,7 @@ fun ProfileEditScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .cardSurface(shape = CardShape, elevation = CardElevation)
+                    .cardSurface(shape = CardShape, level = CardElevation)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -286,7 +287,7 @@ fun ProfileEditScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .cardSurface(shape = CardShape, elevation = CardElevation)
+                    .cardSurface(shape = CardShape, level = CardElevation)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Text(
@@ -358,7 +359,7 @@ private fun SavePill(saving: Boolean, onClick: () -> Unit) {
                 scaleX = press.scale.value
                 scaleY = press.scale.value
             }
-            .shadow(2.dp, shape)
+            .cardShadow(level = CardShadowLevel.Subtle, shape = shape)
             .clip(shape)
             .background(if (saving) Primer.Gray300 else Primer.Blue500)
             .clickable(
@@ -394,7 +395,7 @@ private fun EditCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .cardSurface(shape = CardShape, elevation = CardElevation)
+            .cardSurface(shape = CardShape, level = CardElevation)
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

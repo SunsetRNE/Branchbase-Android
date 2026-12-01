@@ -78,7 +78,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -115,6 +114,8 @@ import com.branchbase.ui.theme.iconTap
 import com.branchbase.ui.theme.revealEnter
 import com.branchbase.ui.theme.revealExit
 import com.branchbase.ui.theme.textColor
+import com.branchbase.ui.theme.CardShadowLevel
+import com.branchbase.ui.theme.cardShadow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -500,7 +501,7 @@ private fun RowScope.LogActionCard(
     FloatingCardButton(
         onClick = { if (enabled) onClick() },
         shape = FloatCardShape,
-        elevation = CardElevation,
+        level = CardElevation,
         modifier = Modifier.weight(1f).height(34.dp),
         contentPadding = PaddingValues(horizontal = 8.dp),
     ) {
@@ -541,7 +542,7 @@ private fun SearchCard(
     Row(
         modifier
             .fillMaxWidth()
-            .cardSurface(shape = FloatCardShape, elevation = CardElevation)
+            .cardSurface(shape = FloatCardShape, level = CardElevation)
             .height(34.dp)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -914,8 +915,9 @@ private fun tagTintRole(tag: String): TintRole =
     TAG_ROLE_CYCLE[(tag.hashCode() and 0x7fffffff) % TAG_ROLE_CYCLE.size]
 
 /** 日志卡的卡面：与 `cardSurface` 同一套圆角 / 阴影，但允许按语义换成警告 / 危险底色。 */
+@Composable
 private fun Modifier.logCardSurface(tint: Color): Modifier =
-    shadow(2.dp, RoundedCornerShape(10.dp))
+    cardShadow(CardShadowLevel.Subtle, RoundedCornerShape(10.dp))
         .clip(RoundedCornerShape(10.dp))
         .background(tint)
 
@@ -1031,7 +1033,7 @@ private fun LogFilterDrawer(
                 FloatingCardButton(
                     onClick = close,
                     shape = FloatCardShape,
-                    elevation = 2.dp,
+                    level = CardShadowLevel.Subtle,
                     modifier = Modifier.height(28.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
@@ -1209,7 +1211,7 @@ private fun ClearLogsRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Row(

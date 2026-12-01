@@ -123,6 +123,7 @@ import com.branchbase.ui.cardSurface
 import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
+import com.branchbase.ui.theme.CardShadowLevel
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -2444,7 +2445,7 @@ private fun CollapsibleGroup(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 3.dp)
-                .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+                .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
                 .then(
                     if (selectionMode) {
                         Modifier.triStateToggleable(

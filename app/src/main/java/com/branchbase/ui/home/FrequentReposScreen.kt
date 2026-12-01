@@ -59,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -79,6 +78,8 @@ import com.branchbase.ui.settings.SettingsKeys
 import com.branchbase.ui.theme.ElementMotion
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.iconTap
+import com.branchbase.ui.theme.cardShadow
+import com.branchbase.ui.theme.CardShadowLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -417,7 +418,7 @@ private fun SelectedReposSheet(
                         // 圆角 10dp、阴影 2dp —— 这些行在抽屉里、只隔 3dp，用 12dp + 4dp
                         // 会让相邻阴影糊成一片，反而看不出"一条一条"。
                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+                            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -475,7 +476,7 @@ private fun PinnableRepoRow(repo: RepoSummary, selected: Boolean, onToggle: () -
             .padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
             .fillMaxWidth()
             // 阴影两态恒定：只在选中时加/收会"跳"一下，而边界靠蓝环就够。
-            .shadow(CardElevation, shape)
+            .cardShadow(level = CardElevation, shape = shape)
             .clip(shape)
             // 选中 = 浅蓝实底；未选中 = 白面（深色下是 #161B22），两种态都无框，
             // 框只在选中时以蓝环出现。

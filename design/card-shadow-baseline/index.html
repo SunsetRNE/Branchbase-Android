@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>卡片阴影底线 · 四参数</title>
+<style>
+  :root {
+    --canvas: #ffffff;
+    --canvas-subtle: #ffffff;
+    --text-primary: #050505;
+    --text-secondary: #59636e;
+    --text-tertiary: #818b98;
+    --border: #bfc1c9;
+    --accent: #0969da;
+    --tint: #0d1117;
+    --chip: #f3f4f6;
+    --ok: #1a7f37;
+    --bad: #cf222e;
+    --warn: #9a6700;
+    --shadow-tint: 13 17 23;
+  }
+  html[data-theme="dark"] {
+    --canvas: #0d1117;
+    --canvas-subtle: #161b22;
+    --text-primary: #e6edf3;
+    --text-secondary: #9198a1;
+    --text-tertiary: #6e7681;
+    --border: #30363d;
+    --accent: #2f81f7;
+    --chip: #21262d;
+    --ok: #3fb950;
+    --bad: #f85149;
+    --warn: #d29922;
+    --shadow-tint: 0 0 0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px 20px 60px;
+    background: var(--canvas); color: var(--text-primary);
+    font: 14px/1.6 -apple-system, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    transition: background .2s, color .2s;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 14px; margin: 32px 0 12px; letter-spacing: .02em; }
+  .sub { color: var(--text-secondary); font-size: 12.5px; margin: 0 0 20px; max-width: 760px; }
+  .sub code { background: var(--chip); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  button {
+    font: inherit; font-size: 12.5px; padding: 5px 12px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--canvas-subtle); color: var(--text-primary);
+    cursor: pointer;
+  }
+  button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .panel { border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+  .stage {
+    display: flex; align-items: center; justify-content: center;
+    min-height: 190px; border-radius: 8px; background:
+      linear-gradient(0deg, transparent 24px, transparent 24px);
+  }
+  .card {
+    width: 168px; border-radius: 12px; background: var(--canvas-subtle);
+    padding: 12px; display: flex; gap: 10px; align-items: center;
+    border: 1px solid transparent;
+  }
+  html[data-theme="dark"] .card { border-color: var(--border); }
+  .thumb {
+    width: 42px; height: 42px; border-radius: 8px; flex: none;
+    background: linear-gradient(135deg, #dbeafe, #bfdbfe);
+  }
+  html[data-theme="dark"] .thumb { background: linear-gradient(135deg, #1f2a3a, #22304a); }
+  .lines { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .line { height: 7px; border-radius: 3px; background: var(--chip); }
+  .line.w60 { width: 60%; }
+  .line.w40 { width: 40%; }
+  .tag { font-size: 11px; color: var(--text-secondary); margin-top: 8px; display: block; }
+  code.css {
+    display: block; margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+    background: var(--chip); color: var(--text-secondary);
+    font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  /* 旧写法：Compose shadow(4.dp)，用 Material 的双层近似 */
+  .old-4 { box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 4px 8px rgba(0,0,0,.10); }
+  /* 新写法：四参数两档，数值与 CardShadowLevel 一致 */
+  .lv-flat  { box-shadow: none; }
+  .lv-subtle { box-shadow: 0 2px 3px -1px rgb(var(--shadow-tint) / .10), 0 5px 10px -2px rgb(var(--shadow-tint) / .05); }
+  .lv-card  { box-shadow: 0 4px 6px -1px rgb(var(--shadow-tint) / .12), 0 10px 20px -2px rgb(var(--shadow-tint) / .07); }
+  .lv-float { box-shadow: 0 6px 10px -1px rgb(var(--shadow-tint) / .14), 0 16px 32px -3px rgb(var(--shadow-tint) / .08); }
+  .lv-sheet { box-shadow: 0 10px 18px -2px rgb(var(--shadow-tint) / .16), 0 28px 56px -4px rgb(var(--shadow-tint) / .10); }
+
+  .rows { display: grid; gap: 10px; margin-top: 12px; }
+  .row { display: grid; grid-template-columns: 92px 1fr 64px; gap: 10px; align-items: center; font-size: 12.5px; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .val { text-align: right; font: 12px ui-monospace, monospace; color: var(--text-secondary); }
+  .verdict { margin-top: 14px; padding: 12px; border-radius: 8px; background: var(--chip); font-size: 12.5px; }
+  .verdict.bad { outline: 1px solid var(--bad); }
+  .verdict ul { margin: 6px 0 0; padding-left: 18px; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad-t { color: var(--bad); font-weight: 600; }
+  .warn-t { color: var(--warn); font-weight: 600; }
+  .playground { max-width: 520px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; margin-top: 8px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+  td.mono, th.mono { font-family: ui-monospace, monospace; font-size: 11.5px; }
+  .note { font-size: 12px; color: var(--text-tertiary); margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<h1>卡片阴影底线 · 四参数</h1>
+<p class="sub">
+  这条原型的任务是回答一个问题：<strong>同一个高度，阴影该长什么样</strong>。
+  左侧是旧写法 <code>shadow(4.dp)</code>（Compose 只给一个 elevation），右侧是四参数双层
+  （只向下、模糊 ≥ 1.5 × 偏移、扩散 ≤ 0、每层 alpha ≤ 20%）。
+  数值与 <code>ui/theme/CardShadow.kt</code> 的 <code>CardShadowLevel</code> 逐字一致，改一处必须改两处。
+</p>
+
+<div class="bar">
+  <button id="themeBtn" aria-pressed="false">深色预览</button>
+  <span class="tag" style="margin:0">切换主题看深色下「只保留接触阴影」的效果</span>
+</div>
+
+<h2>一、旧 vs 新（同一张卡）</h2>
+<div class="grid">
+  <div class="panel">
+    <div class="stage"><div class="card old-4"><div class="thumb"></div><div class="lines"><div class="line w60"></div><div class="line w40"></div></div></div></div>
+    <span class="tag">旧 · <code>Modifier.shadow(4.dp)</code>：四个自由度绑成一个数，Skia 按 Material 配方自己算</span>
+    <code class="css">box-shadow: 0 1px 3px rgb(0 0 0 / .12),
+            0 4px 8px rgb(0 0 0 / .10);   /* 近似，不可控 */</code>
+  </div>
+  <div class="panel">
+    <div class="stage"><div class="card lv-card"><div class="thumb"></div><div class="lines"><div class="line w60"></div><div class="line w40"></div></div></div></div>
+    <span class="tag">新 · <code>cardShadow(Card)</code>：近层 4/6/−1/12%，远层 10/20/−2/7%</span>
+    <code class="css">box-shadow: 0 4px 6px -1px rgb(13 17 23 / .12),
+            0 10px 20px -2px rgb(13 17 23 / .07);</code>
+  </div>
+</div>
+
+<h2>二、五个档位（全 App 只有这五档）</h2>
+<div class="grid">
+  <div class="panel"><div class="stage"><div class="card lv-flat"><div class="thumb"></div><div class="lines"><div class="line w60"></div><div class="line w40"></div></div></div></div><span class="tag"><strong>Flat</strong> · 选中态 / 卡内次级面</span></div>
+  <div class="panel"><div class="stage"><div class="card lv-subtle"><div class="thumb"></div><div class="lines"><div class="line w60"></div><div class="line w40"></div></div></div></div><span class="tag"><strong>Subtle</strong> · 内嵌小卡 / 状态行</span></div>
+  <div class="panel"><div class="stage"><div class="card lv-card"><div class="thumb"></div><div class="lines"><div class="line w60"></div><div class="line w40"></div></div></div></div><span class="tag"><strong>Card</strong> · 列表卡 / 卡片面</span></div>
+  <div class="panel"><div class="stage"><div class="card lv-float"><div class="thumb"></div><div class="lines"><div class="line w60"></div><div class="line w40"></div></div></div></div><span class="tag"><strong>Float</strong> · 浮层卡 / 气泡 / 胶囊</span></div>
+  <div class="panel"><div class="stage"><div class="card lv-sheet"><div class="thumb"></div><div class="lines"><div class="line w60"></div><div class="line w40"></div></div></div></div><span class="tag"><strong>Sheet</strong> · 抽屉 / 弹窗</span></div>
+</div>
+
+<h2>三、四参数滑杆（拖到违规，看规则怎么报）</h2>
+<div class="grid">
+  <div class="playground">
+    <div class="rows">
+      <div class="row"><label for="off">偏移 y</label><input id="off" type="range" min="0" max="24" step="1" value="4"><span class="val" id="offV">4</span></div>
+      <div class="row"><label for="blur">模糊</label><input id="blur" type="range" min="0" max="56" step="1" value="6"><span class="val" id="blurV">6</span></div>
+      <div class="row"><label for="spread">扩散</label><input id="spread" type="range" min="-12" max="8" step="1" value="-1"><span class="val" id="spreadV">−1</span></div>
+      <div class="row"><label for="alpha">不透明度</label><input id="alpha" type="range" min="0" max="60" step="1" value="12"><span class="val" id="alphaV">16%</span></div>
+      <div class="row"><label for="layers">层数</label><input id="layers" type="range" min="1" max="3" step="1" value="2"><span class="val" id="layersV">2</span></div>
+    </div>
+    <div class="verdict" id="verdict"></div>
+    <p class="note">规则在浏览器里跑的是 <code>CardShadowLevel.violations()</code> 的同一套判断，不是另写一份文案。</p>
+  </div>
+  <div class="panel">
+    <div class="stage" style="min-height:220px"><div class="card" id="playCard"><div class="thumb"></div><div class="lines"><div class="line w60"></div><div class="line w40"></div></div></div></div>
+    <code class="css" id="cssOut"></code>
+  </div>
+</div>
+
+<h2>四、规则表（与 CardShadowSpecTest 同源）</h2>
+<table>
+  <tr><th>参数</th><th class="mono">constraint</th><th>违反后的观感</th></tr>
+  <tr><td>偏移</td><td class="mono">x = 0, y &gt; 0</td><td>四周一圈 = 没有光源 = 「脏手印」</td></tr>
+  <tr><td>模糊</td><td class="mono">blur ≥ 1.5 × offsetY</td><td>糊在卡边，读作描边不像阴影</td></tr>
+  <tr><td>扩散</td><td class="mono">spread ≤ 0</td><td>盖住卡角、边缘起毛</td></tr>
+  <tr><td>颜色</td><td class="mono">alpha ≤ 20% / 层</td><td>纯黑 50% 在浅底上就是一块灰</td></tr>
+  <tr><td>层数</td><td class="mono">2（近小实 + 远大虚）</td><td>单层做不出接触阴影 + 环境光的分离</td></tr>
+</table>
+<p class="note">深色主题：alpha × 0.55、阴影色转纯黑，只保留接触阴影；分层靠卡面 <code>#161B22</code> 与画布 <code>#0D1117</code> 的明度差。</p>
+
+<script>
+  const root = document.documentElement;
+  const themeBtn = document.getElementById('themeBtn');
+  themeBtn.addEventListener('click', () => {
+    const dark = root.getAttribute('data-theme') !== 'dark';
+    root.setAttribute('data-theme', dark ? 'dark' : 'light');
+    themeBtn.setAttribute('aria-pressed', String(dark));
+    themeBtn.textContent = dark ? '浅色预览' : '深色预览';
+    paint();
+  });
+
+  const els = {
+    off: document.getElementById('off'),
+    blur: document.getElementById('blur'),
+    spread: document.getElementById('spread'),
+    alpha: document.getElementById('alpha'),
+    layers: document.getElementById('layers'),
+  };
+  const outs = {
+    off: document.getElementById('offV'),
+    blur: document.getElementById('blurV'),
+    spread: document.getElementById('spreadV'),
+    alpha: document.getElementById('alphaV'),
+    layers: document.getElementById('layersV'),
+  };
+  const verdict = document.getElementById('verdict');
+  const cssOut = document.getElementById('cssOut');
+  const playCard = document.getElementById('playCard');
+
+  const MIN_BLUR_RATIO = 1.5;
+  const MAX_ALPHA = 0.20;
+
+  // 与 CardShadowLevel.violations() 同一套判断
+  function violations(v) {
+    const out = [];
+    if (v.off < 0) out.push(`偏移只能向下：offsetY=${v.off}`);
+    if (v.blur < v.off * MIN_BLUR_RATIO) {
+      out.push(`模糊至少是偏移的 1.5×：blur=${v.blur} < ${(v.off * MIN_BLUR_RATIO).toFixed(1)}`);
+    }
+    if (v.spread > 0) out.push(`扩散不能往外撑：spread=${v.spread} > 0`);
+    if (v.alpha > MAX_ALPHA) out.push(`不透明度上限 20%：alpha=${Math.round(v.alpha * 100)}%`);
+    if (v.alpha <= 0) out.push(`不透明度必须为正：alpha=${Math.round(v.alpha * 100)}%`);
+    if (v.layers !== 2) out.push(`层数必须是 2（近小实 + 远大虚），当前 ${v.layers}`);
+    return out;
+  }
+
+  function paint() {
+    const v = {
+      off: +els.off.value,
+      blur: +els.blur.value,
+      spread: +els.spread.value,
+      alpha: +els.alpha.value / 100,
+      layers: +els.layers.value,
+    };
+    outs.off.textContent = v.off;
+    outs.blur.textContent = v.blur;
+    outs.spread.textContent = v.spread < 0 ? '−' + Math.abs(v.spread) : v.spread;
+    outs.alpha.textContent = Math.round(v.alpha * 100) + '%';
+    outs.layers.textContent = v.layers;
+
+    // 近层用滑杆值；远层按「近的清楚、远的柔和」推：偏移 ×2.5、模糊 ×(blur/off×2.5)
+    const farOff = Math.round(v.off * 2.5);
+    const farBlur = Math.round(v.blur * 2.5);
+    const farSpread = Math.min(0, v.spread - 1);
+    const farAlpha = +(v.alpha * 0.55).toFixed(3);
+    const tint = getComputedStyle(root).getPropertyValue('--shadow-tint').trim();
+
+    const layers = [`0 ${v.off}px ${v.blur}px ${v.spread}px rgb(${tint} / ${v.alpha.toFixed(2)})`];
+    if (v.layers >= 2) layers.push(`0 ${farOff}px ${farBlur}px ${farSpread}px rgb(${tint} / ${farAlpha})`);
+    playCard.style.boxShadow = layers.join(', ');
+    cssOut.textContent = 'box-shadow: ' + layers.join(',\n            ') + ';';
+
+    const bad = violations(v);
+    if (bad.length === 0) {
+      verdict.className = 'verdict';
+      verdict.innerHTML = '<span class="ok">✓ 合规</span>：两层、只向下、模糊 ≥ 1.5 × 偏移、扩散 ≤ 0、单层 α ≤ 20%。';
+    } else {
+      verdict.className = 'verdict bad';
+      verdict.innerHTML = '<span class="bad-t">✗ ' + bad.length + ' 处违规</span><ul>' +
+        bad.map(b => '<li>' + b + '</li>').join('') + '</ul>';
+    }
+  }
+
+  Object.values(els).forEach(el => el.addEventListener('input', paint));
+  paint();
+</script>
+</body>
+</html>

@@ -127,6 +127,7 @@ import com.branchbase.ui.settings.workflowDefaultHistory
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
 import com.branchbase.ui.theme.rememberPressFeedback
+import com.branchbase.ui.theme.CardShadowLevel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -2040,7 +2041,7 @@ private fun BranchChip(branch: String?, onClick: () -> Unit) {
         onClick = onClick,
         modifier = Modifier.height(28.dp),
         shape = FloatCardShape,
-        elevation = 3.dp,
+        level = CardShadowLevel.Subtle,
         contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

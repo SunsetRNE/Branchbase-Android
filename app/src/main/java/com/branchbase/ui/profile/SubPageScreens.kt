@@ -171,6 +171,7 @@ import com.branchbase.ui.theme.iconTap
 import com.branchbase.ui.theme.LanguageColors
 import com.branchbase.ui.theme.AppIcon
 import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.CardShadowLevel
 import com.branchbase.ui.task.TaskKind
 import com.branchbase.ui.task.TaskStore
 import com.branchbase.ui.decision.GitStatus
@@ -2470,7 +2471,7 @@ private fun AboutRow(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
-            .cardSurface(shape = shape, elevation = 2.dp)
+            .cardSurface(shape = shape, level = CardShadowLevel.Subtle)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2527,7 +2528,7 @@ private fun AboutVerifyNote(text: String, fg: Color, expanded: Boolean, onToggle
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
-            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
             .clickable(onClickLabel = actionLabel, onClick = onToggle)
             .semantics {
                 role = Role.Button

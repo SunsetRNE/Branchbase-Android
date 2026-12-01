@@ -56,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -80,6 +79,8 @@ import com.branchbase.ui.settings.displayGitProxy
 import com.branchbase.ui.settings.gitProxy
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.revealEnter
+import com.branchbase.ui.theme.cardShadow
+import com.branchbase.ui.theme.CardShadowLevel
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -257,7 +258,7 @@ private fun CommitModeOptions(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 3.dp)
-                    .shadow(2.dp, shape)
+                    .cardShadow(level = CardShadowLevel.Subtle, shape = shape)
                     .clip(shape)
                     .background(Primer.BackgroundPrimary)
                     .border(

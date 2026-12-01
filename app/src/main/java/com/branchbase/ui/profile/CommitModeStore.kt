@@ -31,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,6 +38,8 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.ui.settings.SettingsKeys
 import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.cardShadow
+import com.branchbase.ui.theme.CardShadowLevel
 
 /**
  * 提交模式统一封装（对齐 commit-mode-decision-tree.md）。
@@ -113,7 +114,7 @@ internal fun CommitModePickerDialog(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 3.dp)
-                        .shadow(2.dp, shape)
+                        .cardShadow(level = CardShadowLevel.Subtle, shape = shape)
                         .clip(shape)
                         .background(Primer.BackgroundPrimary)
                         .border(

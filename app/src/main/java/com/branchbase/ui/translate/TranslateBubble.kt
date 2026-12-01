@@ -46,7 +46,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -67,6 +66,8 @@ import com.branchbase.ui.profile.addressLabelRes
 import com.branchbase.translate.TranslateRuntime
 import com.branchbase.translate.TranslateSettings
 import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.cardShadow
+import com.branchbase.ui.theme.CardShadowLevel
 import kotlin.math.roundToInt
 
 /**
@@ -282,7 +283,7 @@ private fun TranslateBall(host: TranslateBubbleHost, onDrag: (Offset) -> Unit) {
         Box(
             modifier = Modifier
                 .size(BALL_SIZE)
-                .shadow(6.dp, CircleShape)
+                .cardShadow(level = CardShadowLevel.Float, shape = CircleShape)
                 .clip(CircleShape)
                 .background(fill)
                 .pointerInput(Unit) {
@@ -323,7 +324,7 @@ private fun TranslateBall(host: TranslateBubbleHost, onDrag: (Offset) -> Unit) {
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(18.dp)
-                    .shadow(2.dp, CircleShape)
+                    .cardShadow(level = CardShadowLevel.Subtle, shape = CircleShape)
                     .clip(CircleShape)
                     .background(if (badge == "!" || badge == "↻") Primer.Red500 else Primer.Green500)
                     .border(2.dp, Primer.BackgroundPrimary, CircleShape),
@@ -353,7 +354,7 @@ private fun TranslatePanel(host: TranslateBubbleHost, width: Dp, maxHeight: Dp) 
         Modifier
             .width(width)
             .heightIn(max = maxHeight)
-            .shadow(12.dp, RoundedCornerShape(16.dp))
+            .cardShadow(level = CardShadowLevel.Float, shape = RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
             .background(Primer.BackgroundPrimary)
             .border(1.dp, Primer.Border, RoundedCornerShape(16.dp)),
@@ -574,7 +575,7 @@ private fun MiniSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
             Modifier
                 .offset(x = if (checked) 18.dp else 0.dp)
                 .size(18.dp)
-                .shadow(1.dp, CircleShape)
+                .cardShadow(level = CardShadowLevel.Subtle, shape = CircleShape)
                 .clip(CircleShape)
                 .background(Color.White),
         )

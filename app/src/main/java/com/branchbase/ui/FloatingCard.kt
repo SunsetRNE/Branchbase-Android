@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.branchbase.ui.theme.rememberPressFeedback
+import com.branchbase.ui.theme.CardShadowLevel
 
 /**
  * 单行浮层小卡的圆角：**9dp**，比页面卡片的 12dp 小一档。
@@ -69,7 +70,7 @@ fun FloatingCardButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     shape: Shape = CardShape,
-    elevation: Dp = CardElevation,
+    level: CardShadowLevel = CardElevation,
     contentPadding: PaddingValues,
     /** 长按回调：给了才启用长按（读屏会念 [onLongClickLabel]）。 */
     onLongClick: (() -> Unit)? = null,
@@ -99,7 +100,7 @@ fun FloatingCardButton(
                 scaleX = press.scale.value
                 scaleY = press.scale.value
             }
-            .cardSurface(shape = shape, elevation = elevation)
+            .cardSurface(shape = shape, level = level)
             .then(gestures)
             .padding(contentPadding),
         contentAlignment = Alignment.Center,

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.ui.theme.ElementMotion
 import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.CardShadowLevel
 
 /**
  * 浮层卡分段控件：**等分**的 2~4 段 + 一枚会滑动的选中胶囊。
@@ -53,7 +54,7 @@ fun CardSegments(
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
             .padding(3.dp),
     ) {
         val gap = 3.dp

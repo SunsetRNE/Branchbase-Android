@@ -40,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -55,6 +54,8 @@ import com.branchbase.R
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.theme.LocalIsDarkTheme
 import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.cardShadow
+import com.branchbase.ui.theme.CardShadowLevel
 
 /**
  * Git 工作台 —— **贴底抽屉**（2026-11-29 定版，`git-mode-design.md` D-s）。
@@ -138,7 +139,7 @@ fun GitWorkbenchSheet(
 private fun DockPill(git: LocalRepoGitState, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
-            .shadow(8.dp, RoundedCornerShape(999.dp))
+            .cardShadow(level = CardShadowLevel.Float, shape = RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(Primer.BackgroundPrimary)
             .border(1.dp, Primer.Border, RoundedCornerShape(999.dp))
@@ -348,7 +349,7 @@ private fun StatusCard(git: LocalRepoGitState, onRefresh: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .shadow(2.dp, RoundedCornerShape(12.dp))
+            .cardShadow(level = CardShadowLevel.Subtle, shape = RoundedCornerShape(12.dp))
             .clip(RoundedCornerShape(12.dp))
             .background(Primer.BackgroundPrimary)
             .padding(start = 7.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),

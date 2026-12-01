@@ -145,7 +145,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -185,6 +184,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import com.branchbase.ui.theme.textColor
+import com.branchbase.ui.theme.cardShadow
+import com.branchbase.ui.theme.CardShadowLevel
 
 private const val ACTIVITY_DAY_MS = 24L * 60 * 60 * 1000
 
@@ -602,7 +603,7 @@ private fun ProfileOverview(
                     FloatingCardButton(
                         onClick = onEdit,
                         shape = EditProfileCardShape,
-                        elevation = 3.dp,
+                        level = CardShadowLevel.Subtle,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         Text(stringResource(R.string.action_edit_profile), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Primer.TextPrimary)
@@ -863,7 +864,7 @@ private fun RepoSearchCard(
     Row(
         modifier = modifier
             .height(RepoFilterRowHeight)
-            .cardSurface(shape = RepoMiniCardShape, elevation = CardElevation)
+            .cardSurface(shape = RepoMiniCardShape, level = CardElevation)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -923,7 +924,7 @@ private fun RepoFilterEntry(selected: String?, onClick: () -> Unit) {
                 scaleX = press.scale.value
                 scaleY = press.scale.value
             }
-            .cardSurface(shape = RepoMiniCardShape, elevation = CardElevation)
+            .cardSurface(shape = RepoMiniCardShape, level = CardElevation)
             .clickable(
                 interactionSource = press.interaction,
                 indication = LocalIndication.current,
@@ -1093,7 +1094,7 @@ private fun RepoLangRow(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp)
-            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
             .clickable { onClick() }
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1156,7 +1157,7 @@ private fun RepoNoMatch(onClear: () -> Unit) {
         FloatingCardButton(
             onClick = onClear,
             shape = RepoMiniCardShape,
-            elevation = 3.dp,
+            level = CardShadowLevel.Subtle,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Text(
@@ -1880,7 +1881,7 @@ private fun ProfileActivity(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .cardSurface(shape = RoundedCornerShape(12.dp), elevation = CardElevation)
+                        .cardSurface(shape = RoundedCornerShape(12.dp), level = CardElevation)
                         .padding(bottom = 8.dp),
                 ) {
                     ContributionWall(
@@ -2148,7 +2149,7 @@ private fun RangeStatCard(
     val tint = role.color()
     Column(
         modifier
-            .shadow(if (selected) 0.dp else 4.dp, shape)
+            .cardShadow(level = if (selected) CardShadowLevel.Flat else CardShadowLevel.Card, shape = shape)
             .clip(shape)
             .background(if (selected) tint.copy(alpha = 0.10f) else Primer.BackgroundSecondary)
             .border(1.dp, if (selected) tint else Primer.Border, shape)
@@ -2309,7 +2310,7 @@ private fun ActivityTypeCard(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .cardSurface(shape = RoundedCornerShape(12.dp), elevation = CardElevation)
+            .cardSurface(shape = RoundedCornerShape(12.dp), level = CardElevation)
             .padding(12.dp),
     ) {
         Row(
@@ -2737,7 +2738,7 @@ internal fun SkeletonGrid(cols: Int, cellHeight: Dp) {
 private fun SkeletonPanel(content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
-            .cardSurface(shape = RoundedCornerShape(12.dp), elevation = CardElevation)
+            .cardSurface(shape = RoundedCornerShape(12.dp), level = CardElevation)
             .padding(horizontal = 10.dp, vertical = 10.dp),
     ) { content() }
 }
@@ -3032,7 +3033,7 @@ private fun EventRow(e: ActivityEvent, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .padding(bottom = 6.dp)
-            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
             .clickable { expanded = !expanded }
             .padding(horizontal = 9.dp, vertical = 8.dp),
     ) {

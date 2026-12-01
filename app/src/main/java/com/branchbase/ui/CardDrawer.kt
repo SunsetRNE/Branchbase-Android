@@ -28,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -38,6 +37,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.branchbase.ui.theme.ElementMotion
 import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.cardShadow
+import com.branchbase.ui.theme.CardShadowLevel
 
 /**
  * 浮层抽屉：**自绘**的「遮罩 + 贴底白面板」，全 App 的浮层选择器共用这一份容器。
@@ -117,7 +118,7 @@ fun CardDrawer(
                 Column(
                     modifier
                         .fillMaxWidth()
-                        .shadow(elevation = 16.dp, shape = panelShape, clip = false)
+                        .cardShadow(level = CardShadowLevel.Sheet, shape = panelShape, clip = false)
                         .background(Primer.BackgroundPrimary, panelShape)
                         .pointerInput(Unit) { detectTapGestures { } }
                         .navigationBarsPadding()

@@ -135,6 +135,7 @@ import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
 import com.branchbase.ui.theme.color
 import com.branchbase.ui.theme.textColor
+import com.branchbase.ui.theme.CardShadowLevel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -637,7 +638,7 @@ private fun SearchCard(
     // 卡高恒为 32dp：关键词单行内滚动，徽标条最多占卡宽一半（超出自己横滑）。
     BoxWithConstraints(
         modifier
-            .cardSurface(shape = FloatCardShape, elevation = CardElevation)
+            .cardSurface(shape = FloatCardShape, level = CardElevation)
             .padding(horizontal = 9.dp),
     ) {
         val badgeMaxWidth = maxWidth * 0.5f
@@ -700,7 +701,7 @@ private fun OptionsEntry(active: Boolean, onClick: () -> Unit) {
     FloatingCardButton(
         onClick = onClick,
         shape = FloatCardShape,
-        elevation = CardElevation,
+        level = CardElevation,
         modifier = Modifier.height(FloatCardRowHeight),
         contentPadding = PaddingValues(horizontal = 8.dp),
     ) {
@@ -1558,7 +1559,7 @@ private fun SearchOptionsSheet(
             FloatingCardButton(
                 onClick = close,
                 shape = FloatCardShape,
-                elevation = 2.dp,
+                level = CardShadowLevel.Subtle,
                 modifier = Modifier.height(28.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp),
             ) {
@@ -1720,7 +1721,7 @@ private fun OptionRow(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp)
-            .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1779,7 +1780,7 @@ private fun AdvancedOptionRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .cardSurface(shape = RoundedCornerShape(10.dp), elevation = 2.dp)
+                .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
                 .clickable(onClick = onToggle)
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
