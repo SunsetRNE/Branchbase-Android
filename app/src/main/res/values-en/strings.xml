@@ -2250,6 +2250,7 @@
     <string name="engine_error_merge_in_progress">A merge is in progress: finish it (resolve and commit) or abort it first.</string>
     <string name="engine_error_no_merge_in_progress">There is no merge in progress.</string>
     <string name="engine_error_conflicts_remain">There are unresolved conflicts: resolve them before committing the merge.</string>
+    <string name="engine_error_revert_conflict">would conflict, so nothing was changed and the repository is back where it was</string>
     <string name="engine_error_no_parent_commit">This is the repository\'s first commit; there is no previous commit to undo.</string>
     <string name="engine_error_remote_ref_missing">There is no local record of that remote branch yet: fetch first.</string>
     <string name="engine_error_shallow_clone">The local copy is a shallow clone (incomplete history): deepen the history first.</string>

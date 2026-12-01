@@ -1342,10 +1342,13 @@ object RustBridge {
     }
 
     /**
-     * 初始化 git 引擎 TLS 证书信任（App 启动时调用一次，主线程安全：仅文件写 + 环境变量）。
-     * 把内置 Mozilla CA bundle 写入 {dir}/branchbase-cacert.pem，写入
-     * {dir}/branchbase-gitconfig（[http] sslCAInfo）并设 GIT_CONFIG_GLOBAL 环境变量；
-     * clone/pull/push 建立 HTTPS 连接时由 libgit2 读取。不触碰 libgit2 API。
+     * 初始化 git 引擎 TLS 证书信任（App 启动时调用一次）。
+     *
+     * 把内置 Mozilla CA bundle 写入 `{dir}/branchbase-cacert.pem`，再交给 libgit2 的
+     * `GIT_OPT_SET_SSL_CERT_LOCATIONS`（进程级全局，只做一次），之后所有 HTTPS 连接都用它。
+     *
+     * 2.0.0 / 403 起**不再改环境变量**：多线程下 `setenv` 是 UB，而且旧写法真正生效的只有
+     * `SSL_CERT_FILE`（vendored libgit2 1.7.2 根本不读 `http.sslCAInfo`）。
      */
     fun gitInitSsl(dir: String): Boolean = try {
         !nativeGitInitSsl(dir).startsWith("ERROR:")
@@ -1637,8 +1640,11 @@ object RustBridge {
         }
 
     /**
-     * 设置 libgit2 HTTP 代理（写 gitconfig 的 [http] proxy，重启后保留）。
-     * 形如 `http://127.0.0.1:7890` / `socks5://127.0.0.1:1080`；空串清除。
+     * 设置 libgit2 HTTP 代理（立即对之后的 fetch / push / clone 生效）。
+     *
+     * 值由**密文库**持久化（可能含 `user:pass@`），App 启动时重放一次 —— Rust 侧不落盘。
+     * 形如 `http://127.0.0.1:7890`；空串清除。注意 libgit2 1.7.2 的 HTTP 传输只支持
+     * http(s) 代理，`socks5://` 会被当成 HTTP 代理连（失败），不支持 SOCKS。
      */
     fun setGitProxy(dir: String, proxy: String): Boolean = try {
         !nativeSetGitProxy(dir, proxy).startsWith("ERROR:")

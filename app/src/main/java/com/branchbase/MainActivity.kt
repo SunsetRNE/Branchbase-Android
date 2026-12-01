@@ -31,6 +31,7 @@ import com.branchbase.ui.log.HangWatch
 import com.branchbase.ui.log.LogManager
 import com.branchbase.ui.settings.FontRuntime
 import com.branchbase.ui.settings.frameWatchEnabled
+import com.branchbase.ui.settings.gitProxy
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.theme.BranchbaseTheme
 
@@ -112,13 +113,21 @@ class MainActivity : ComponentActivity() {
             }
         }.start()
 
-        // 初始化 git 引擎 TLS 证书信任（主线程同步：仅写文件 + 设环境变量，
-        // 不触碰 libgit2；避免后台线程竞态与冷启动期 native 调用）
+        // 初始化 git 引擎 TLS 证书信任（主线程同步：写 CA bundle + 交给 libgit2 的
+        // GIT_OPT_SET_SSL_CERT_LOCATIONS；**不再**改环境变量 —— 多线程下那是 UB，
+        // 而且旧写法里真正生效的只有 SSL_CERT_FILE，config 的 sslCAInfo 从未被读取）
         // 这一行也是阶段标记：`gitInitSsl` 会首次触碰 RustBridge → 类初始化 → 加载 11MB .so，
         // 而上面的后台线程（AccountChecks / 头像预热）可能正拿着同一把类初始化锁。
         Logger.startupOnce("jni-and-cert", "启动 ▸ JNI 库与 git 证书（loadLibrary + 190KB CA）")
         val sslOk = RustBridge.gitInitSsl(cacheDir.absolutePath)
         Logger.ui(if (sslOk) "git TLS 证书初始化完成" else "git TLS 证书初始化失败", "SSL")
+        // 代理不落明文文件（旧版写在 cacheDir 的 gitconfig 里，可能含 user:pass@）：
+        // 值在密文库，启动时重放一次到 Rust 的进程内槽位；用户改代理时由
+        // `GitProxyScreen` 立即再调一次 `setGitProxy`。
+        val savedProxy = gitProxy(applicationContext)
+        if (savedProxy.isNotBlank() && !RustBridge.setGitProxy(cacheDir.absolutePath, savedProxy)) {
+            Logger.ui("git 代理恢复失败（本次将直连）", "Proxy")
+        }
 
         // 主题档位在启动时同步一次；之后由 ThemeRuntime 驱动（开关无需层层传参）
         ThemeRuntime.init(applicationContext)

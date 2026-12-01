@@ -161,7 +161,8 @@ pub fn clone_repo(url: &str, into: &str, branch: Option<&str>, token: Option<&st
     }
 
     let mut fo = FetchOptions::new();
-    fo.remote_callbacks(callbacks).depth(1); // 浅 clone，减体积
+    // 代理必须显式给：不给时 git2-rs 传 GIT_PROXY_NONE，libgit2 直接 return 0（连 auto 都不查）
+    fo.remote_callbacks(callbacks).depth(1).proxy_options(proxy_options()); // 浅 clone，减体积
 
     // 检出阶段也报进度（大仓库最后那一段「检出文件」同样会等很久）；
     // 只挂回调，策略保持 libgit2 默认（SAFE），行为与旧实现逐字一致。
@@ -607,6 +608,7 @@ fn deepen_fetch_parts<'r>(
     let mut fo = git2::FetchOptions::new();
     fo.remote_callbacks(callbacks);
     fo.depth(depth);
+    fo.proxy_options(proxy_options());
     Ok((remote, fo))
 }
 
@@ -840,15 +842,14 @@ fn push_and_check_rejections(
 
     let mut opts = git2::PushOptions::new();
     opts.remote_callbacks(callbacks);
+    opts.proxy_options(proxy_options());
     remote
         .push(&[refspec], Some(&mut opts))
-        .map_err(|e| map_push_error(&e.to_string()))?;
+        .map_err(|e| map_push_git_error(&e))?;
 
     let rejection = rejected.lock().ok().and_then(|mut slot| slot.take());
     if let Some(detail) = rejection {
-        // 不归到 `NFF`：那不是「远端领先」，上层据此弹分叉决策页只会让用户白折腾一通。
-        // 服务端给的原文（`pre-receive hook declined` / `protected branch`）是唯一可行动的线索，保留。
-        return Err(CoreError::Other(format!("服务端拒绝了这次推送 —— {detail}")));
+        return Err(rejection_error(&detail));
     }
     Ok(())
 }
@@ -1068,6 +1069,7 @@ fn origin_fetch_parts<'r>(
         .map_err(|e| git_error(e, "REMOTE_MISSING", "找不到 origin"))?;
     let mut fo = git2::FetchOptions::new();
     fo.remote_callbacks(net_callbacks(token));
+    fo.proxy_options(proxy_options());
     fo.prune(if prune {
         git2::FetchPrune::On
     } else {
@@ -1561,12 +1563,37 @@ pub fn revert_commit(
         ));
     }
 
-    // git2 0.18：revert 直接应用到工作区与索引，返回 ()；随后从索引取树
-    repo.revert(&commit, None)
-        .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "revert 失败"))?;
+    // git2 0.18：revert 直接应用到工作区与索引；**有冲突时也可能返回 Ok**（冲突记在索引里）。
+    // 冲突不是「这一步失败」，而是「仓库停在了 revert 中间」：不收拾现场的话
+    // `.git/REVERT_HEAD` 会一直留着，后续的 commit / merge / git 操作全部报
+    // 「another git process seems to be running」或被当成「正在 revert」。
+    //
+    // 本 App 没有 revert 的可视化冲突解决流（D11 边界：只新增提交、不改写历史，
+    // 冲突解决只服务 merge），所以这里**回滚到执行前**：先 cleanup_state() 清掉
+    // REVERT_HEAD / 冲突标记，再 hard reset 回 HEAD。revert 之前已经确认工作区干净
+    // （上面那条 DIRTY_WORKTREE 预检），hard reset 不会丢用户的任何改动。
+    let revert_result = repo.revert(&commit, None);
     let mut idx = repo
         .index()
         .map_err(|e| git_error(e, "REPO_CORRUPT", "读取索引失败"))?;
+    let conflicted = idx.has_conflicts();
+    if conflicted || revert_result.is_err() {
+        let _ = repo.cleanup_state();
+        if let Ok(head) = repo.head().and_then(|h| h.peel(git2::ObjectType::Commit)) {
+            let _ = repo.reset(&head, git2::ResetType::Hard, None);
+        }
+        if conflicted {
+            return Err(CoreError::coded(
+                "REVERT_CONFLICT",
+                "这次撤销会产生冲突，已还原到操作前（未改动任何文件）",
+            ));
+        }
+        return Err(git_error(
+            revert_result.unwrap_err(),
+            "REPO_WRITE_FAILED",
+            "revert 失败",
+        ));
+    }
     let tree_id = idx
         .write_tree()
         .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "写树失败"))?;
@@ -1579,9 +1606,12 @@ pub fn revert_commit(
         .and_then(|h| h.target())
         .and_then(|t| repo.find_commit(t).ok());
     let parents: Vec<&git2::Commit> = parent.iter().collect();
-    let id = repo
-        .commit(Some("HEAD"), &sig, &sig, message, &tree, &parents)
-        .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "revert 提交失败"))?;
+    let id = repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &parents);
+    // 成功也要收状态：`git_revert` 会写 `.git/REVERT_HEAD`，而 libgit2 的 commit **不会**
+    // 替你清它（CLI 的 `git commit` 会）。留着的话下一次 commit / merge 会被当成
+    // 「正在 revert」，这正是「revert 之后仓库卡住」的另一半。
+    let _ = repo.cleanup_state();
+    let id = id.map_err(|e| git_error(e, "REPO_WRITE_FAILED", "revert 提交失败"))?;
     Ok(id.to_string())
 }
 
@@ -1677,6 +1707,70 @@ pub fn scan_sensitive(text: &str) -> Result<String> {
     Ok(serde_json::to_string(&hits)?)
 }
 
+/// 用户配置的 HTTP 代理（`None` = 未配置，回落到 libgit2 的 auto 探测）。
+///
+/// ## 为什么不再写文件 / 不再设环境变量
+///
+/// 401 之前代理是写进 `{dir}/branchbase-gitconfig` 的 `[http] proxy`，靠
+/// `GIT_CONFIG_GLOBAL` 让 libgit2 读。**实测从来读不到**：libgit2 只在
+/// `GIT_PROXY_AUTO` 时查 `http.proxy`，而 git2-rs 在不设置 `ProxyOptions` 时默认是
+/// `GIT_PROXY_NONE`，`lookup_proxy` 第一行就 `return 0`（见 libgit2
+/// `transports/http.c`）。现在由 [`proxy_options`] 直接把 URL 交给每次 fetch/push；
+/// 值本身由 Kotlin 侧（密文库，可能含 `user:pass@`）持久化，启动时重放 ——
+/// 顺带不再有「代理密码明文躺在 cacheDir 里」这件事。
+static GIT_PROXY: std::sync::OnceLock<std::sync::RwLock<Option<String>>> = std::sync::OnceLock::new();
+
+fn git_proxy_slot() -> &'static std::sync::RwLock<Option<String>> {
+    GIT_PROXY.get_or_init(|| std::sync::RwLock::new(None))
+}
+
+/// 当前生效的代理地址（`None` = 直连 / auto）。仅给日志与单测用。
+pub fn configured_git_proxy() -> Option<String> {
+    git_proxy_slot().read().ok().and_then(|g| g.clone())
+}
+
+/// 给 fetch / push / clone 用的代理选项。
+///
+/// - 用户配置了代理 → `url()`（`GIT_PROXY_SPECIFIED`，libgit2 直接用它，不再看 `no_proxy`）；
+/// - 没配置 → `auto()`（让 libgit2 去查 `remote.<name>.proxy` / `http.proxy` /
+///   `http_proxy` 等，企业环境可能已经配好；没有就直连）。
+///
+/// 两种都**必须显式给**：不调用 `proxy_options()` 时 git2-rs 传的是 `GIT_PROXY_NONE`，
+/// 后台上再正确的代理配置也不会被读。
+fn proxy_options() -> git2::ProxyOptions<'static> {
+    let mut opts = git2::ProxyOptions::new();
+    match libgit2_proxy_url(configured_git_proxy().as_deref()) {
+        Some(url) => {
+            opts.url(&url);
+        }
+        None => {
+            opts.auto();
+        }
+    }
+    opts
+}
+
+/// 真正交给 libgit2 的代理 URL（纯函数，有单测）。
+///
+/// **只接受 http(s)**：libgit2 1.7.2 的 HTTP 传输没有实现 SOCKS 协议 —— 它把代理地址当
+/// 普通 HTTP 代理来连（对代理端口发 `CONNECT`）。把 `socks5://…` 原样交进去等于「把 HTTP
+/// 请求发到 SOCKS 端口」，必然失败；而在此之前这类配置是**被静默忽略**（直连可用）的。
+/// 所以这里按「未配置」处理（回落 `auto()` = 直连 / 环境变量），不把用户从能连变成连不上。
+///
+/// 设置页的输入校验仍写着 `socks5://` 可以填（历史文案），真要支持 SOCKS 得换 libgit2。
+pub fn libgit2_proxy_url(configured: Option<&str>) -> Option<String> {
+    let url = configured?.trim();
+    if url.is_empty() {
+        return None;
+    }
+    let lower = url.to_ascii_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") {
+        Some(url.to_string())
+    } else {
+        None
+    }
+}
+
 /// 初始化 TLS 证书信任：把内置 Mozilla CA bundle 写入 {dir}/branchbase-cacert.pem，
 /// 并注入 libgit2（openssl 后端）。Android 系统无 OpenSSL 兼容的 CA 路径，必须自备。
 /// 全局生效一次，供 clone/pull/push 所有 HTTPS 连接使用。
@@ -1701,72 +1795,113 @@ pub fn init_ssl_certs(dir: &str) -> Result<()> {
             .map_err(|e| CoreError::Other(format!("写证书失败: {e}")))?;
     }
 
-    // 不直接调用 libgit2 API（冷启动期 libgit2/OpenSSL 未初始化，git_libgit2_opts
-    // 会空指针崩溃）。改用 libgit2 官方配置键 http.sslCAInfo：
-    //   1. 写全局 gitconfig 文件（[http] sslCAInfo = bundle 路径）
-    //   2. 设 GIT_CONFIG_GLOBAL 环境变量指向它（libgit2 读 global config 时遵循）
-    // 证书在首次 clone/pull/push 建立 HTTPS 连接时由已初始化的 OpenSSL 加载。
-    let cfg_path = std::path::Path::new(dir).join("branchbase-gitconfig");
-    // 保留用户已设置的代理行（App 每次启动都会重写本文件）
-    let mut extra = String::new();
-    if let Ok(existing) = std::fs::read_to_string(&cfg_path) {
-        for line in existing.lines() {
-            if line.trim_start().starts_with("proxy") {
-                extra.push_str(line);
-                extra.push('\n');
-            }
-        }
+    // 把 CA bundle 装进 libgit2/OpenSSL 的全局校验库（`GIT_OPT_SET_SSL_CERT_LOCATIONS`）。
+    //
+    // ## 为什么不再用环境变量（旧实现的 bug）
+    //
+    // 旧写法是「写 `{dir}/branchbase-gitconfig` 的 `[http] sslCAInfo` + 设
+    // `GIT_CONFIG_GLOBAL` 与 `SSL_CERT_FILE`」。两处都不该留：
+    // 1. **多线程下改环境变量是 UB**（Rust 合约），而 App 启动时后台线程已经在跑；
+    // 2. 查 vendored libgit2 1.7.2 源码：**没有**任何地方读 `http.sslCAInfo`（0 命中），
+    //    所以那条配置从头到尾是空转 —— 真正生效的只有 `SSL_CERT_FILE`
+    //    （openssl 初始化时的 `SSL_CTX_set_default_verify_paths`）。
+    //    现在换成等价的官方入口：直接把文件装进 `git__ssl_ctx`，与 config 无关。
+    //
+    // 只做一次：这是 libgit2 的进程级全局状态，路径在进程内固定；重复写没有意义，
+    // 并发调用反而要自己负责同步（`std::sync::OnceLock` 顺手把这件事办了）。
+    static APPLIED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let applied = *APPLIED.get_or_init(|| {
+        // SAFETY: `git2::opts::set_ssl_cert_file` 会先 `git_libgit2_init`，且这里在
+        // 任何 fetch/push 之前、由 `OnceLock` 保证只执行一次 —— 满足「外部同步」的要求。
+        unsafe { git2::opts::set_ssl_cert_file(path.as_path()).is_ok() }
+    });
+    if !applied {
+        return Err(CoreError::Other("加载内置 CA 证书失败".into()));
     }
-    let cfg_content = format!("[http]\n\tsslCAInfo = {}\n{}", path.display(), extra);
-    let need_write_cfg = match std::fs::read_to_string(&cfg_path) {
-        Ok(existing) => existing != cfg_content,
-        Err(_) => true,
-    };
-    if need_write_cfg {
-        std::fs::write(&cfg_path, cfg_content)
-            .map_err(|e| CoreError::Other(format!("写 gitconfig 失败: {e}")))?;
-    }
-    std::env::set_var("GIT_CONFIG_GLOBAL", &cfg_path);
-    // 双保险：OpenSSL 默认验证路径也会读 SSL_CERT_FILE（若 libgit2 走 openssl 默认路径）
-    std::env::set_var("SSL_CERT_FILE", &path);
     Ok(())
 }
 
-/// 设置/清除 libgit2 的 HTTP 代理（写全局 gitconfig 的 [http] proxy，重启后由
-/// init_ssl_certs 保留）。`proxy` 为空表示清除。
-/// 形如 `http://127.0.0.1:7890` / `socks5://127.0.0.1:1080`。
+/// 设置/清除本地 git 的 HTTP 代理（立刻对之后的 fetch / push / clone 生效）。
+///
+/// `proxy` 为空表示清除（回落到 libgit2 的 auto 探测）。形如
+/// `http://127.0.0.1:7890`（libgit2 1.7.2 的 HTTP 传输只支持 http(s) 代理）。
+///
+/// **不落盘**：值由 Kotlin 侧存进密文库（可能含 `user:pass@`），App 启动时在
+/// [init_ssl_certs] 之后重放一次（`MainActivity`）。`dir` 保留只为 JNI 签名不变；
+/// 旧版本写在 `{dir}/branchbase-gitconfig` 里的代理明文在这里顺手删掉。
 pub fn set_git_proxy(dir: &str, proxy: &str) -> Result<()> {
-    let cfg_path = std::path::Path::new(dir).join("branchbase-gitconfig");
-    let mut lines: Vec<String> = match std::fs::read_to_string(&cfg_path) {
-        Ok(existing) => existing
-            .lines()
-            .filter(|l| !l.trim_start().starts_with("proxy"))
-            .map(|l| l.to_string())
-            .collect(),
-        Err(_) => vec!["[http]".to_string()],
-    };
-    if lines.is_empty() {
-        lines.push("[http]".to_string());
+    let trimmed = proxy.trim();
+    {
+        let mut slot = git_proxy_slot()
+            .write()
+            .map_err(|_| CoreError::Other("代理状态锁被毒化".into()))?;
+        *slot = if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        };
     }
-    if !proxy.trim().is_empty() {
-        lines.push(format!("\tproxy = {}", proxy.trim()));
-    }
-    std::fs::write(&cfg_path, lines.join("\n") + "\n")
-        .map_err(|e| CoreError::Other(format!("写代理配置失败: {e}")))?;
-    std::env::set_var("GIT_CONFIG_GLOBAL", &cfg_path);
+    // 旧版把代理（可能含 user:pass@）明文写在 cacheDir 的 gitconfig 里；新版不再读它
+    let _ = std::fs::remove_file(std::path::Path::new(dir).join("branchbase-gitconfig"));
     Ok(())
 }
 
-/// 推送错误归一：被拒（非快进/锁 ref/rejected）→ `nff:` 前缀，供上层触发分叉决策页；
+/// 这条文案是不是「非快进」（**两种拼法都认**）。
+///
+/// libgit2 在不同路径上吐的不是同一句话：
+/// - 传输层/远端 ref 校验：`cannot push because a reference that you are trying to update
+///   on the remote contains commits that are not present locally`；
+/// - smart 协议状态：`non-fastforwardable`（没有中间的连字符）；
+/// - CLI 风格的兜底文案：`non-fast-forward`。
+///
+/// 401 之前的 `map_push_error` 只认最后一种 —— 真机上「推送被拒 → 分叉决策页」因此
+/// 基本走不到（issue #2 核验里点名的那条）。
+fn is_non_fast_forward(text: &str) -> bool {
+    let t = text.to_ascii_lowercase();
+    t.contains("non-fast-forward")
+        || t.contains("non-fastforwardable")
+        || t.contains("not present locally")
+}
+
+/// 分叉决策页的触发错误（码是信号，`nff: ` 文本只给日志，锚点不许漂移）。
+fn nff_error(msg: &str) -> CoreError {
+    CoreError::coded("NFF", format!("nff: 推送被拒（远端领先）: {msg}"))
+}
+
+/// 推送错误归一：被拒（非快进/锁 ref/rejected）→ `NFF`，供上层触发分叉决策页；
 /// 其余原样透出为 `push 失败:`。
 fn map_push_error(msg: &str) -> CoreError {
-    if msg.contains("non-fast-forward") || msg.contains("cannot lock ref") || msg.contains("rejected") {
-        // 码是触发分叉决策页的信号；`nff: ` 文本保留 —— 日志锚点与旧版排障习惯不变
-        CoreError::coded("NFF", format!("nff: 推送被拒（远端领先）: {msg}"))
+    if is_non_fast_forward(msg) || msg.contains("cannot lock ref") || msg.contains("rejected") {
+        nff_error(msg)
     } else if let Some(code) = classify_git_message(msg) {
         CoreError::coded(code, format!("push 失败: {msg}"))
     } else {
         CoreError::Other(format!("push 失败: {msg}"))
+    }
+}
+
+/// 把 `git_remote_push` 返回的结构化错误归一。
+///
+/// 先看 `ErrorCode::NotFastForward`（libgit2 对本地/文件远端的非快进直接给这个码），
+/// 再退回文案匹配 —— 只看文案会漏掉「码对、话不同」的那一半。
+fn map_push_git_error(e: &git2::Error) -> CoreError {
+    let text = e.to_string();
+    if e.code() == git2::ErrorCode::NotFastForward {
+        return nff_error(&text);
+    }
+    map_push_error(&text)
+}
+
+/// `push_update_reference` 回调拿到的逐 ref 拒收原因 → 错误。
+///
+/// 服务端说「非快进」时同样要进分叉决策页（用户能据此拉取后重推）；
+/// pre-receive 钩子 / 分支保护等其它拒收保留服务端原文 —— 那才是唯一可行动的线索，
+/// 硬套 `NFF` 只会让用户白折腾。
+fn rejection_error(detail: &str) -> CoreError {
+    if is_non_fast_forward(detail) {
+        nff_error(detail)
+    } else {
+        CoreError::Other(format!("服务端拒绝了这次推送 —— {detail}"))
     }
 }
 
@@ -3149,6 +3284,54 @@ mod tests {
         assert_eq!(None, e.code(), "认不出就别硬塞码");
         assert!(error_text(&e).starts_with("push 失败: "), "实际: {}", error_text(&e));
         assert!(!error_text(&e).contains("nff:"));
+    }
+
+    /// libgit2 在不同路径上吐的三种「非快进」文案都要认（401 之前只认第一种）。
+    #[test]
+    fn push_error_recognizes_every_non_fast_forward_spelling() {
+        for msg in [
+            "remote rejected (non-fast-forward)",
+            "non-fastforwardable",
+            "cannot push because a reference that you are trying to update on the remote contains commits that are not present locally",
+        ] {
+            let e = map_push_error(msg);
+            assert_eq!(Some("NFF"), e.code(), "msg={msg}；实际: {e:?}");
+            assert!(error_text(&e).starts_with("nff: 推送被拒"), "msg={msg}");
+        }
+    }
+
+    /// 结构化错误码优先：`ErrorCode::NotFastForward` 的文案可能完全不同（本地/文件远端）。
+    #[test]
+    fn push_error_uses_the_error_code_first() {
+        let e = git2::Error::new(
+            git2::ErrorCode::NotFastForward,
+            git2::ErrorClass::Net,
+            "whatever the transport said",
+        );
+        let mapped = map_push_git_error(&e);
+        assert_eq!(Some("NFF"), mapped.code(), "码对就必须归 NFF，实际: {mapped:?}");
+        // 非 NFF 的码仍走文案分类
+        let auth = git2::Error::new(
+            git2::ErrorCode::Auth,
+            git2::ErrorClass::Net,
+            "authentication failed",
+        );
+        assert_eq!(Some("AUTH_FAILED"), map_push_git_error(&auth).code());
+    }
+
+    /// 服务端逐 ref 拒收：非快进 → NFF（用户能拉取后重推）；其它保留服务端原文。
+    #[test]
+    fn server_rejections_keep_the_actionable_message() {
+        let nff = rejection_error("refs/heads/main（non-fastforwardable）");
+        assert_eq!(Some("NFF"), nff.code(), "实际: {nff:?}");
+
+        let hook = rejection_error("refs/heads/main（pre-receive hook declined）");
+        assert_eq!(None, hook.code(), "钩子拒收不是分叉，不该弹分叉页");
+        assert!(
+            error_text(&hook).contains("pre-receive hook declined"),
+            "服务端原文是唯一可行动的线索，必须保留：{}",
+            error_text(&hook)
+        );
     }
 
     #[test]

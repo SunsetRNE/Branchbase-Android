@@ -2302,6 +2302,7 @@
     <string name="engine_error_merge_in_progress">仓库停在一次合并里：先解决冲突并提交合并，或放弃合并</string>
     <string name="engine_error_no_merge_in_progress">当前没有进行中的合并</string>
     <string name="engine_error_conflicts_remain">还有未解决的冲突文件：逐个解决后再提交合并</string>
+    <string name="engine_error_revert_conflict">会产生冲突，已还原到操作前（未改动任何文件）</string>
     <string name="engine_error_no_parent_commit">这是仓库的第一个提交，没有可撤销的上一次提交</string>
     <string name="engine_error_remote_ref_missing">本地还没有这个远端分支的记录：先获取一次</string>
     <string name="engine_error_shallow_clone">本地是浅克隆（历史不全）：先「加深历史」再合并</string>

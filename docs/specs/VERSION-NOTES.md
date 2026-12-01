@@ -503,6 +503,38 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
+> ㊸ **Git 引擎收口：revert 不再卡住仓库、代理终于生效、push 拒收归一**（2026-12-01，versionCode 403，M1）：
+>   ① **revert 冲突 / 成功都要收状态**：`git_revert` 会写 `.git/REVERT_HEAD`，而 libgit2 的
+>   `commit` **不会**替你清它（CLI 的 `git commit` 会）。旧实现成功路径也不清 → 下一次
+>   commit / merge 被当成「revert 进行中」；冲突路径则连索引里的冲突标记一起留着。
+>   现在：冲突时 `cleanup_state()` + hard reset 回 HEAD（revert 前已用 `DIRTY_WORKTREE`
+>   预检过工作区，硬重置不会丢任何用户改动），成功时同样 `cleanup_state()`。冲突返回新稳定码
+>   `REVERT_CONFLICT`（界面说「会产生冲突，已还原到操作前」，而不是一句 `push/撤销失败`）。
+>   ② **代理终于生效**：旧实现把代理写进 `{dir}/branchbase-gitconfig` 的 `[http] proxy` 并设
+>   `GIT_CONFIG_GLOBAL` —— 但 libgit2 只在 `GIT_PROXY_AUTO` 时查 `http.proxy`，而 git2-rs 不给
+>   `ProxyOptions` 时默认 `GIT_PROXY_NONE`，`lookup_proxy` 第一行就 `return 0`（vendored
+>   `transports/http.c`）。现在每次 fetch / push / clone 都显式挂 `proxy_options()`：
+>   配置了就用 `url()`（`GIT_PROXY_SPECIFIED`），没配置用 `auto()`。只接受 http(s) 代理
+>   （libgit2 1.7.2 没有 SOCKS 实现；`socks5://` 按「未配置」处理，避免把原本能直连的用户
+>   变成连不上）。代理值**不落盘**：由 Kotlin 密文库持有，App 启动时重放一次 ——
+>   顺带消除旧版把 `user:pass@` 明文写进 cacheDir 的问题。
+>   ③ **不再改环境变量**：CA bundle 改用 `GIT_OPT_SET_SSL_CERT_LOCATIONS`
+>   （`git2::opts::set_ssl_cert_file`，进程内一次性）。查 vendored libgit2 1.7.2 源码后确认：
+>   它**完全不读 `http.sslCAInfo`**，旧写法里真正生效的只有 `SSL_CERT_FILE`；而多线程下
+>   `setenv` 是 UB。全仓 Rust 已 0 处 `set_var`/`remove_var`（有源码扫描钉子）。
+>   ④ **push 拒收归一**：`non-fast-forward` / `non-fastforwardable` / `not present locally`
+>   三种拼法 + 结构化 `ErrorCode::NotFastForward` 都归 `NFF`；`push_update_reference` 回调里
+>   服务端说非快进的同样进分叉决策页，pre-receive 钩子 / 分支保护等其它拒收保留服务端原文
+>   （那才是唯一可行动的线索）。401 之前只认第一种拼法，真机上「拒推 → 分叉页」几乎走不到。
+>   钉子：新增 `core/tests/git_ops_safety.rs` 6 例（**真 git 仓库**造 revert 冲突 / 成功路径、
+>   本地裸仓库制造的**真非快进推送**、代理槽位与旧文件清理、socks5 不交给 libgit2、
+>   两项源码扫描）+ `mod tests` 3 例（三种拼法、错误码优先、服务端拒收原文保留）。
+>   验证：`cargo test` **183 通过 / 0 失败**；`:app:testDebugUnitTest` **1495 通过 / 0 失败**；
+>   `assembleDebug` 成功；i18n 门禁通过。
+>   ⚠️ **真机待验**（本机无 NDK/真机）：HTTPS clone/pull/push 在 CI beta 包上冒烟一次
+>   （CA 走新入口 + 代理填 `http://127.0.0.1:7890` 验证流量确实经过代理）；
+>   GitHub 线上「非快进推 → 分叉决策页」一次。本地裸仓库那条非快进用例已覆盖归类逻辑。
+
 > ㊷ **多账号单一真源 + 单飞续签 + 缓存按号隔离**（2026-12-01，versionCode 402，M1 起手）：
 >   ① 新增 [SessionRepository](app/src/main/java/com/branchbase/core/SessionRepository.kt)：
 >   账号表是持久化真源，`StateFlow<ActiveSession?>` 是它在进程内的唯一投影。
@@ -7098,7 +7130,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（402 → 129）
+## 三、`versionCode` 流水（403 → 129）
+
+- **403**：Git 引擎收口：revert 状态清理（新码 `REVERT_CONFLICT`）+ 代理走 ProxyOptions + 彻底移除 set_var + push 拒收归一（2.0.0）
+  —— 上面 ㊸（issue #2 P0-3 的 revert / proxy / set_var 与拒推，一次提交，故 +1）。
+
 
 - **402**：多账号单一真源（SessionRepository）+ 单飞续签 + 缓存按号隔离（2.0.0）
   —— 上面 ㊷（issue #2 B-2 与 P1-1 并发续签，一次提交，故 +1）。

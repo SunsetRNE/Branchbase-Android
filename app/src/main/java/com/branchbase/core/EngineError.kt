@@ -104,6 +104,14 @@ internal object EngineCodes {
     const val NO_COMMON_ANCESTOR = "NO_COMMON_ANCESTOR"
     const val NOT_IN_CONFLICT = "NOT_IN_CONFLICT"
 
+    /**
+     * 这次撤销会产生冲突（引擎已回滚到操作前，仓库状态干净）。
+     *
+     * 与 [CONFLICTS_REMAIN] 的区别：那个是「merge 停在冲突里、等你去解决」；
+     * 这个根本没有进入冲突流程 —— 应用没有 revert 的可视化解决界面，宁可整单退回。
+     */
+    const val REVERT_CONFLICT = "REVERT_CONFLICT"
+
     // ── git 内部失败的原因码（1.4.22 / §15：不归通用码，按原因给行动） ──
     const val SIGNATURE_MISSING = "SIGNATURE_MISSING"
     const val UNMERGED_INDEX = "UNMERGED_INDEX"
@@ -290,6 +298,7 @@ private val CODE_TABLE: Map<String, Int> = mapOf(
     EngineCodes.SHALLOW_CLONE to R.string.engine_error_shallow_clone,
     EngineCodes.NO_COMMON_ANCESTOR to R.string.engine_error_no_common_ancestor,
     EngineCodes.NOT_IN_CONFLICT to R.string.engine_error_not_in_conflict,
+    EngineCodes.REVERT_CONFLICT to R.string.engine_error_revert_conflict,
     EngineCodes.SIGNATURE_MISSING to R.string.engine_error_signature_missing,
     EngineCodes.UNMERGED_INDEX to R.string.engine_error_unmerged_index,
     EngineCodes.REMOTE_MISSING to R.string.engine_error_remote_missing,

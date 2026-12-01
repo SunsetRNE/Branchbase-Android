@@ -36,6 +36,18 @@ class EngineErrorTest {
         assertEquals("""{"message":"Not Found"}""", e.detail)
     }
 
+    /**
+     * `REVERT_CONFLICT`（402-余）：撤销会产生冲突时引擎已回滚，界面说人话而不是透出中文原文。
+     *
+     * 与 `CONFLICTS_REMAIN` 分开：那个是「merge 停在冲突里」，这个是「整单退回、什么都没改」。
+     */
+    @Test
+    fun `撤销冲突有自己的码与文案`() {
+        val e = parseEngineError("ERROR:REVERT_CONFLICT:这次撤销会产生冲突") as EngineError.Coded
+        assertEquals("REVERT_CONFLICT", e.code)
+        assertEquals(R.string.engine_error_revert_conflict, e.res)
+    }
+
     @Test
     fun `没有 ERROR 前缀也能认_包装层会先剥掉它`() {
         // RustBridge.err() 的契约是「透出 ERROR: 之后的文本」，所以码可能在串首而不带前缀
