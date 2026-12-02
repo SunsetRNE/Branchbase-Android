@@ -4,13 +4,13 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.rosemoe.sora.event.ContentChangeEvent
+import io.github.rosemoe.sora.event.SubscriptionReceipt
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 
@@ -49,6 +49,12 @@ import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
  * @param backgroundColor 画布 / 行号栏底色（ARGB）。`null` = 用 [EditorPalette] 自带的底色；
  *   调用方（如代码文件页）把它设成自己那块代码表面的颜色，编辑器就不会在页面里
  *   「贴一块颜色不同的砖」—— 切换「查看 ↔ 编辑」时也不会闪色块。
+ * @param textRevision **外部替换整段文本**的版本号。用户输入不需要动它；调用方主动换文本时
+ *   （切文件 / 恢复草稿 / 放弃草稿回到原文 / 重置）把它 +1，编辑器就只在那一刻回灌 [text]。
+ *   为什么不按「`text` 与编辑器内容不一致」判：输入法合成与快速连打时 `text` 会暂时**落后**于
+ *   编辑器内部文本，此时任何一次无关重组按文本比较回灌都会把刚打进去的字符整段抹掉
+ *   （issue #2 P1-9「反向 setText 吞字」）。版本号是唯一能同时满足「不打断输入」与
+ *   「外部替换仍生效」的信号。
  */
 @Composable
 fun BranchbaseCodeEditor(
@@ -58,9 +64,13 @@ fun BranchbaseCodeEditor(
     readOnly: Boolean = false,
     darkTheme: Boolean = isSystemInDarkTheme(),
     backgroundColor: Int? = null,
+    textRevision: Int = 0,
 ) {
     val latestText by rememberUpdatedState(text)
     val latestOnChange by rememberUpdatedState(onTextChange)
+    // 编辑器 ↔ 外部状态的同步簿记。用普通对象而不是 State：它只服务于 [AndroidView] 的
+    // update/onRelease 判据，写它不该触发重组。
+    val wire = remember { EditorWire() }
 
     AndroidView(
         modifier = modifier,
@@ -73,8 +83,9 @@ fun BranchbaseCodeEditor(
                 applyEditorPalette(darkTheme, backgroundColor)
                 applyEditorAppearance()
                 setText(latestText)
+                wire.appliedRevision = textRevision
                 // 只在「用户编辑」时回传，避免程序化 setText 触发循环
-                subscribeEvent(ContentChangeEvent::class.java) { event, _ ->
+                wire.receipt = subscribeEvent(ContentChangeEvent::class.java) { event, _ ->
                     if (event.action == ContentChangeEvent.ACTION_INSERT ||
                         event.action == ContentChangeEvent.ACTION_DELETE
                     ) {
@@ -84,23 +95,42 @@ fun BranchbaseCodeEditor(
             }
         },
         update = { editor ->
-            editor.isEditable = !readOnly
-            // 明暗切换：整份配色重设（背景 / 正文 / 行号一起走），不能只改正文色。
-            // 判据用 colorScheme.isDark()（而不是记一个 flag）：编辑器实例由 AndroidView 托管，
-            // 重组 / 重建后这里必须能从编辑器自身读回真实状态。
-            if (editor.colorScheme.isDark() != darkTheme) {
-                editor.applyEditorPalette(darkTheme, backgroundColor)
-            }
-            // 外部文本变化（例如切换文件）才同步，避免打断输入
-            if (editor.text.toString() != latestText) {
-                editor.setText(latestText)
+            // 兜底：已释放的编辑器不再碰（release 之后 setText / 配色都不可用）
+            if (!editor.isReleased) {
+                editor.isEditable = !readOnly
+                // 明暗切换：整份配色重设（背景 / 正文 / 行号一起走），不能只改正文色。
+                // 判据用 colorScheme.isDark()（而不是记一个 flag）：编辑器实例由 AndroidView 托管，
+                // 重组 / 重建后这里必须能从编辑器自身读回真实状态。
+                if (editor.colorScheme.isDark() != darkTheme) {
+                    editor.applyEditorPalette(darkTheme, backgroundColor)
+                }
+                // 只有调用方**明确声明换过整段文本**（revision 变了）才回灌。
+                // 不用「文本不一致」判：输入法合成 / 快速连打时 `text` 会暂时落后于编辑器内部
+                // 文本，任何一次无关重组按文本比较回灌都会把刚打进去的字符抹掉（吞字）。
+                if (textRevision != wire.appliedRevision) {
+                    editor.setText(latestText)
+                    wire.appliedRevision = textRevision
+                }
             }
         },
+        // Sora 的 `onDetachedFromWindow` 只停光标闪烁，**不释放**编辑器（language / 内容监听 /
+        // 输入连接都还在）；`release()` 才是它的释放入口。以前这里是个空的 DisposableEffect
+        // （注释写「无需额外释放」），于是每次进出编辑态都留下一个未释放的编辑器。
+        onRelease = { editor ->
+            wire.receipt?.unsubscribe()
+            wire.receipt = null
+            if (!editor.isReleased) editor.release()
+        },
     )
+}
 
-    DisposableEffect(Unit) {
-        onDispose { /* CodeEditor 由 AndroidView 管理生命周期，无需额外释放 */ }
-    }
+/** [BranchbaseCodeEditor] 与 Sora 编辑器之间的同步簿记（见 update / onRelease 的判据）。 */
+private class EditorWire {
+    /** 已经回灌到编辑器里的 [BranchbaseCodeEditor.textRevision]（0 = 还没回灌过）。 */
+    var appliedRevision: Int = 0
+
+    /** 内容变更订阅凭据 —— 释放时要撤销，否则编辑器已释放仍会往上抛。 */
+    var receipt: SubscriptionReceipt<ContentChangeEvent>? = null
 }
 
 /**

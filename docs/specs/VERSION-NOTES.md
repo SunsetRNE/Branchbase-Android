@@ -537,6 +537,45 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   未做（归 409 起）：文件编辑器的 6 小项（硬编码 `main` / 漏 `?ref=` / 未回写 sha /
 >   feedback 只写不读 / `.base` 未过滤 / 离线冲突「保留本地」死循环）本单只复核**仍成立**，不提前修。
 
+> ⓶ **编辑器 / 通知：文件编辑按分支读写且二次编辑不再 409，反馈不再静默，撤销丢弃真的恢复**（2026-12-03，versionCode 413，M2 409）：
+>   ① **文件编辑器 6 小项（issue #2 P0-4 D 组）**：读、写、缓存键三处共用页面上的 `ref`
+>   （`defaultBranch`）。改造前内容 GET **不带 `?ref=`**（拿到的是仓库默认分支）、`putContents` /
+>   `commitFiles` 硬编码 `"main"` —— 非 main 仓库「看的是 A 分支、提交到 B 分支」，目标分支没有
+>   该文件时直接 404。单文件提交成功后从 PUT 响应回写**新 blob sha**（`content.sha`，解析失败
+>   退回一次只读 GET），批量提交按 ref 重读一次 —— 不回写的话第二次编辑保存必 409。离线冲突
+>   「保留本地」除更新内存 sha 外，还改写草稿基准文件（`saveDraftBaseSha`）：只改内存会让紧接着的
+>   `detectRemoteChange()` 再判一次冲突，同一个弹窗原地复活。
+>   ② **草稿旁挂文件不再混进提交清单**：`.base`（草稿基准 sha）与 `.remote`（冲突另存的远端版本）
+>   是紧挨草稿的元数据，原先被整目录 walk 一起列进待提交清单（批量模式会把一段 sha 文本提交成
+>   `Foo.kt.base`）。纯函数 `stagedDraftPaths` 按「成对出现」识别 —— 仓库里真叫 `Foo.base` 的文件
+>   不会被后缀一刀切误杀；`.base` 再兜一层「内容是 40 位 hex」的判据，旧版本留下的孤儿也能认出来。
+>   批量提交成功时连同旁挂文件一起删。
+>   ③ **28 处 `feedback` 写入接通界面**：文件页原先只写不读（提交成功/失败、草稿保存、模式切换、
+>   冲突另存、工作台动作……全部静默）。新增底部反馈条，语气取自产生方的 `ok`（不按文案猜颜色，
+>   文案切英文后 `contains("失败")` 不成立），点按收起、6 秒自动收起。
+>   ④ **Sora 编辑器释放 + 输入法吞字**：`CodeEditor.release()` 以前从未被调用
+>   （`onDetachedFromWindow` 只停光标闪烁，language / 内容监听 / 输入连接都还挂着）。改用
+>   `AndroidView(onRelease = …)` 释放并撤销 `subscribeEvent` 凭据。文本回灌改由调用方显式
+>   声明（新增 `textRevision`：只有恢复草稿 / 放弃草稿回到原文才 +1），**不再按「与 `text`
+>   不一致」比较** —— 真机 `adb shell input text` 连打复现了反向 `setText` 把已输入字符
+>   抹掉并打乱顺序（`t－tdesdraft-test`）：输入法合成 / 快速连打时 `text` 会暂时落后于编辑器
+>   内部文本，任何一次无关重组按文本比较回灌都会吞字。
+>   ⑤ **0 未读不再误清全站**：`mark-all-read` 是服务端整表清空，作用范围是**整个收件箱**。
+>   改造前按当前视图 `rows` 算目标：视图 0 未读（被分类 / 关注点 / 类型 / 时间筛掉）也照样发请求，
+>   用户没看见的未读被清掉且无回滚依据（issue #2 P0-4 J）。现在目标取
+>   `markAllReadTargets(liveItems)`；为空时只做一次**只读**刷新（`load(force = true)`），
+>   一次远端写都不发。撤销回滚覆盖整批目标。
+>   ⑥ **左滑丢弃的撤销真的恢复**：`discardLocal` 会把行从 `items` / 快照删掉，而撤销只把 id 从
+>   「丢弃集合」去掉 —— 「全部 / 未读 / 参与」三个分类都不恢复（只有「已完成」因行源是归档
+>   看起来有效，issue #3 P1-3）。撤销现在按原下标把行插回 `items`、`NotifSnapshot` 与
+>   `participatingItems`（纯函数 `restoreDiscardedRows`，刷新后下标变化也不会越界）。
+>   验证：`:app:testDebugUnitTest` **1599 通过 / 0 失败 / 1 skipped**（412 基线 1578 + 21 条新钉子：
+>   `FileEditorDraftTest` 13、`NotificationUndoAndMarkAllTest` 8），`:editor:testDebugUnitTest`
+>   **17 通过 / 0 失败**（+3，`EditorLifecycleTest`）；`cargo test` 183（未改 Rust）；
+>   `assembleDebug` / `assemblePerfBeta` 成功，`aapt2 dump badging` 核对 **versionCode 413**；
+>   perfBeta **17,394,024 B**（比 412 的 17,377,640 B +16.1 KB），`class_defs` **6,062**
+>   （412 是 6,051），icons 类 **0**，`baseline.prof` 5,990 B 仍在；i18n 与 EN 门禁通过。
+
 > ㊿ **README 主文档不再被拦成 204：空白正文修复**（2026-12-02，versionCode 411，407 真机冒烟发现）：
 >   `ReadmeWebView` 用 `loadDataWithBaseURL` 把 GitHub 已渲染的 HTML 交给 WebView；但
 >   `ReadmeWebViewClient.shouldInterceptRequest` 的兜底分支会对**所有**非图片子资源返回
@@ -7395,8 +7434,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（411 → 129）
+## 三、`versionCode` 流水（413 → 129）
 
+- **413**：编辑器 / 通知：文件编辑按分支读写（`?ref=` / 提交回写 `sha`，二次编辑不再 409）、28 处 `feedback` 接通界面、`.base`/`.remote` 旁挂文件不进提交清单、Sora `release()` 与输入法吞字、0 未读不再误清全站、左滑丢弃撤销恢复 items/snapshot/参与（2.0.0）
+  —— 上面 ⓶（M2 409，一次提交，故 +1）。
 - **412**：搜索 / 分页 / PR 详情 / Diff key：代码搜索 `owner/owner/repo` 404、翻页失败清空结果、12+ 列表补分页（服务端原始条数判到底）、仓库 PR 已合并不再标红、PR 详情补文件 diff / 评论 / 评审、`LocalDiffScreen` 多 hunk 重复 key 崩（2.0.0）
   —— 上面 ⓵（M2 408，一次提交，故 +1）。
 - **411**：README 主文档被 `shouldInterceptRequest` 拦成 204 → 正文空白；放行主文档（`isForMainFrame` / `documentUrl`）+ CI R8 门禁改用实测下限 1536m（2.0.0）

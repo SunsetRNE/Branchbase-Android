@@ -2,6 +2,7 @@ package com.branchbase.ui.repository
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,12 +34,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
@@ -77,6 +81,7 @@ import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.iconTap
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -109,6 +114,17 @@ fun FileViewerScreen(
     val scope = rememberCoroutineScope()
     val host = remember(sessionJson) { runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com") }
     val token = remember(sessionJson) { runCatching { JSONObject(sessionJson).optJSONObject("token")?.optNonNullString("access_token").orEmpty() }.getOrDefault("") }
+    /**
+     * 这次查看/编辑的是**哪个 ref**（分支 / tag / sha）。
+     *
+     * 以前这个参数只出现在签名里、页面内一次都没用过：读内容不带 `?ref=`（拿到的是仓库默认分支），
+     * 写回又硬编码 `"main"` —— 在非 main 仓库里「打开的是这个分支、提交到的是另一个分支」，
+     * 甚至直接 404（目标分支没有这个文件）。现在读、写、缓存键三处共用这一个值。
+     */
+    val ref = remember(defaultBranch) { defaultBranch.ifBlank { "main" } }
+
+    /** 读文件内容时带的 ref 参数（[ref] 已保证非空）。 */
+    fun refQuery(): String = "?ref=${encodeRef(ref)}"
 
     var content by remember { mutableStateOf("") }
     var sha by remember { mutableStateOf("") }
@@ -117,6 +133,14 @@ fun FileViewerScreen(
 
     var editing by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
+    /**
+     * 外部替换草稿的版本号（编辑器只在这个值变化时回灌文本）。
+     *
+     * 用户输入**不**自增 —— 否则就退化成「文本不一致就 setText」：输入法合成 / 快速连打时
+     * `draft` 会暂时落后，任何一次无关重组都会把刚打进去的字符抹掉。只有「恢复草稿」
+     * 与「放弃草稿回到原文」这两处是真正的外部替换。
+     */
+    var draftRevision by remember { mutableIntStateOf(0) }
     var showModePicker by remember { mutableStateOf(false) }
     // 返回守卫：编辑态有改动时先问「保存草稿？」（D-v）
     var showDraftGuard by remember { mutableStateOf(false) }
@@ -158,7 +182,7 @@ fun FileViewerScreen(
     fun draftFile() = File(context.getExternalFilesDir(null), "edit/single/$owner/$repo/$path")
 
     /** 草稿的基准 sha 记录（离线冲突检测：提交前与远端当前 sha 比对）。 */
-    fun draftBaseFile() = File(draftFile().absolutePath + ".base")
+    fun draftBaseFile() = draftFile().sidecar(DRAFT_BASE_SUFFIX)
 
     fun saveDraft() = runCatching {
         draftFile().parentFile?.mkdirs()
@@ -175,6 +199,17 @@ fun FileViewerScreen(
 
     fun loadDraftBaseSha(): String? =
         runCatching { draftBaseFile().takeIf { it.exists() }?.readText()?.trim() }.getOrNull()
+
+    /**
+     * 把草稿基准 sha 改写成远端当前 sha。
+     *
+     * 离线冲突「保留本地」之后必须调用：那条路的语义是「以远端最新版本为基准，把我的改动提交上去」，
+     * 而冲突检测 ([detectRemoteChange]) 读的是这个文件。只改内存里的 `sha` 不改这里的话，
+     * 紧接着的 `doCommitSingle` 会**立刻再判一次冲突** —— 用户点了「保留本地」又被弹回同一页，
+     * 无限循环（issue #2 P0-4 D 组第 6 项）。
+     */
+    fun saveDraftBaseSha(value: String): Boolean =
+        runCatching { draftBaseFile().parentFile?.mkdirs(); draftBaseFile().writeText(value) }.isSuccess
 
     /**
      * 草稿的「远端已变化」判定 —— 喂给 P2-1 草稿恢复页的 `DraftInfo.remoteChanged`。
@@ -206,7 +241,7 @@ fun FileViewerScreen(
      */
     suspend fun detectRemoteChange(): String? {
         val base = loadDraftBaseSha()?.takeIf { it.isNotBlank() } ?: return null
-        val json = RustBridge.getJson(host, token, "/repos/$owner/$repo/contents/${encodePath(path)}")
+        val json = RustBridge.getJson(host, token, "/repos/$owner/$repo/contents/${encodePath(path)}${refQuery()}")
             ?: return null
         if (json.startsWith("ERROR:")) return null
         val remoteSha = runCatching { JSONObject(json).optNonNullString("sha") }.getOrNull() ?: return null
@@ -217,12 +252,10 @@ fun FileViewerScreen(
     /**
      * 文件内容缓存键（[p] 默认当前文件）。
      *
-     * ref 用**空串**：内容是按 `GET /contents/{path}` 拉的，而该请求当前**不带 ref 参数**
-     * （由服务端按仓库默认分支返回），所以键里只能写「实际请求的 ref」= 空串。
-     * 不能用 PUT 里那个硬编码的 `"main"`，否则默认分支不是 main 的仓库会串键；
-     * 也不该用 `defaultBranch` 参数——它并不参与这次请求。
+     * ref 就是这次请求实际带的 [`ref`]：同一路径在不同分支上内容不同，
+     * 键里写空串会让「dev 分支的文件」与「main 分支的文件」互相覆盖。
      */
-    fun fileCacheKey(p: String = path) = PageCache.fileKey(owner, repo, p, "")
+    fun fileCacheKey(p: String = path) = PageCache.fileKey(owner, repo, p, ref)
 
     /** 缓存管理器：读路径（直出 / 回源）与写路径（提交后失效）共用。 */
     fun cacheManager() = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
@@ -253,7 +286,7 @@ fun FileViewerScreen(
 
         // ② 回源并写回（命中未过期缓存时 refresh 直接返回，不再联网）
         val json = PageCache.refresh(manager, key, PageCache.TYPE_FILE) {
-            RustBridge.getJson(host, token, "/repos/$owner/$repo/contents/$encoded")
+            RustBridge.getJson(host, token, "/repos/$owner/$repo/contents/$encoded${refQuery()}")
         }
         if (json == null) {
             // 只有「本次确实直出过缓存」才静默保留旧内容；否则保持原有错误提示
@@ -309,8 +342,19 @@ fun FileViewerScreen(
         val root = draftRoot()
         val out = LinkedHashMap<String, StageFile>()
         if (root.exists()) {
-            root.walkTopDown().filter { it.isFile }.forEach { f ->
-                val rel = f.relativeTo(root).path
+            // `.base`（草稿基准 sha）与 `.remote`（冲突时另存的远端版本）是**旁挂文件**，
+            // 不是用户的草稿。以前整目录 walk 一遍、把它们也列进待提交清单：多文件模式下
+            // 会尝试把一段 sha 文本当成仓库文件提交上去（路径变成 `Foo.kt.base`）。
+            val byRel = root.walkTopDown().filter { it.isFile }
+                .associateBy { it.relativeTo(root).path }
+            val shaLike = byRel.filterKeys { it.endsWith(DRAFT_BASE_SUFFIX) }
+                .filterValues { f ->
+                    runCatching { SHA1_RE.matches(f.readText().trim()) }.getOrDefault(false)
+                }
+                .keys
+            val drafts = stagedDraftPaths(byRel.keys.toList(), currentPath = path, shaLike = shaLike)
+            drafts.forEach { rel ->
+                val f = byRel.getValue(rel)
                 out[rel] = StageFile(rel, "M", size = "${f.length()} B", checked = true)
             }
         }
@@ -318,6 +362,23 @@ fun FileViewerScreen(
             out[path] = StageFile(path, "M", checked = true)
         }
         return out.values.sortedBy { it.path }
+    }
+
+    /**
+     * 按**当前 ref** 重读一次这个文件的 blob sha，回写内存态（必要时连草稿基准一起改写）。
+     *
+     * 提交成功后必须刷新：`putContents` 的 `sha` 参数是「我改的是哪个版本」，
+     * 拿旧 sha 再 PUT 一次，GitHub 回 409（sha 不匹配）—— 表现就是「第一次能保存、第二次必失败」。
+     * 单文件那条路能从 PUT 响应里直接拿到新 `content.sha`；批量提交只回 commit sha，
+     * 所以这里补一次按 ref 的 GET。刻意不走 [PageCache]：要的就是远端**当前**状态。
+     */
+    suspend fun refreshBlobSha() {
+        val json = runCatching {
+            RustBridge.getJson(host, token, "/repos/$owner/$repo/contents/${encodePath(path)}${refQuery()}")
+        }.getOrNull()
+        val fresh = contentSha(json) ?: return
+        sha = fresh
+        if (loadDraftBaseSha() != null) saveDraftBaseSha(fresh)
     }
 
     /**
@@ -356,18 +417,32 @@ fun FileViewerScreen(
                 com.branchbase.ui.task.TaskKind.COMMIT,
                 context.getString(R.string.label_commit_files_to, files.size, owner, repo),
             )
-            val result = RustBridge.commitFiles(host, token, owner, repo, "main", message, files)
+            val result = RustBridge.commitFiles(host, token, owner, repo, ref, message, files)
             if (result != null && !result.startsWith("ERROR:")) {
                 com.branchbase.ui.task.TaskStore.success(
                     context, taskId, context.getString(R.string.state_committed_files_sha, files.size, result.take(7)),
                 )
-                // 提交成功的草稿清理掉
-                files.forEach { (rel, _) -> runCatching { File(root, rel).delete() } }
+                // 提交成功的草稿清理掉（含旁挂的 `.base` / `.remote`，见 [stagedDraftPaths]）
+                files.forEach { (rel, _) ->
+                    val f = File(root, rel)
+                    runCatching {
+                        f.delete()
+                        f.sidecar(DRAFT_BASE_SUFFIX).delete()
+                        f.sidecar(DRAFT_REMOTE_SUFFIX).delete()
+                    }
+                }
                 // 远端内容已变：本次提交涉及的每个文件都失效缓存（当前文件也在 files 里），
                 // 否则提交后返回再进来还是旧内容（TTL 10 分钟）
                 val manager = cacheManager()
                 files.forEach { (rel, _) -> manager.delete(fileCacheKey(rel)) }
-                if (files.any { it.first == path }) { content = draft; editing = false }
+                if (files.any { it.first == path }) {
+                    content = draft
+                    editing = false
+                    // 批量提交只回一个 commit sha（没有单个文件的 blob sha）：本次动到了当前文件，
+                    // 就按新 ref 重读一次 blob sha。不刷新的话，提交后再点「编辑」保存会拿旧 sha
+                    // 去 PUT，GitHub 直接 409（「sha 不匹配」）—— 与单文件那条路同一个坑。
+                    refreshBlobSha()
+                }
                 feedback = Feedback(context.getString(R.string.state_committed_files_only, files.size), ok = true)
             } else {
                 val reason = result?.removePrefix("ERROR:") ?: context.getString(R.string.error_commit_failed)
@@ -392,7 +467,7 @@ fun FileViewerScreen(
             submitting = true
             feedback = null
             val taskId = com.branchbase.ui.task.TaskStore.start(context, com.branchbase.ui.task.TaskKind.COMMIT, context.getString(R.string.label_commit_path, path))
-            val result = RustBridge.putContents(host, token, owner, repo, path, message, draft, sha, "main")
+            val result = RustBridge.putContents(host, token, owner, repo, path, message, draft, sha, ref)
             if (result != null && !result.startsWith("ERROR:")) {
                 com.branchbase.ui.task.TaskStore.success(context, taskId, context.getString(R.string.state_put_contents_ok))
             } else {
@@ -404,6 +479,11 @@ fun FileViewerScreen(
             }
             submitting = false
             if (result != null && !result.startsWith("ERROR:")) {
+                // 回写新 blob sha：PUT 的响应里就带着它。不回写的话，「编辑 → 保存 → 再编辑 → 保存」
+                // 第二次会拿**提交前**的 sha 去 PUT，GitHub 回 409（sha 不匹配），用户看到的是
+                // 「第二次编辑保存永远失败」。解析不出来时退回一次 GET，不把旧 sha 留在手里。
+                val newSha = putContentSha(result)
+                if (newSha != null) sha = newSha else refreshBlobSha()
                 content = draft
                 editing = false
                 clearDraft()
@@ -595,6 +675,15 @@ fun FileViewerScreen(
         }
     }
 
+    // 反馈条自动收起：这是全屏文件页，一条常驻的提示会一直压在正文上。
+    // 失败也停在屏上 6 秒 —— 比「一闪而过」更容易看清原因。
+    LaunchedEffect(feedback) {
+        if (feedback != null) {
+            delay(FEEDBACK_DWELL_MS)
+            feedback = null
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
 
     Column(
@@ -658,6 +747,8 @@ fun FileViewerScreen(
                     // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()
                     darkTheme = LocalIsDarkTheme.current,
                     backgroundColor = CodeSyntax.CodeBg.toArgb(),
+                    // 只有「恢复草稿 / 放弃草稿回到原文」会 +1（见 draftRevision 的注释）
+                    textRevision = draftRevision,
                 )
             }
         } else {
@@ -823,6 +914,21 @@ fun FileViewerScreen(
                         height = height,
                     )
                 },
+            )
+        }
+
+        // ── 反馈条（本页的 28 处 `feedback = Feedback(...)` 唯一的读取点）──
+        // 此前这些写入没有任何界面承接：提交成功/失败、草稿保存、提交模式切换、冲突另存、
+        // 工作台各动作的结果全都静默消失 —— 用户只能靠列表有没有变来猜。
+        feedback?.let { fb ->
+            FeedbackBar(
+                text = fb.text,
+                ok = fb.ok,
+                onDismiss = { feedback = null },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 16.dp),
             )
         }
     }
@@ -1097,12 +1203,17 @@ fun FileViewerScreen(
                 onBack = { page = FilePage.None },
                 onRecover = {
                     page = FilePage.None
-                    loadDraft()?.let { draft = it }
+                    loadDraft()?.let {
+                        draft = it
+                        // 外部替换整段文本：必须显式告诉编辑器（只靠 text 比较会打断输入）
+                        draftRevision++
+                    }
                 },
                 onDiscard = {
                     page = FilePage.None
                     clearDraft()
                     draft = content
+                    draftRevision++
                 },
                 onViewRemote = {
                     page = FilePage.None
@@ -1127,12 +1238,16 @@ fun FileViewerScreen(
                             // 远端已变 → 缓存里的旧内容已不可信：先失效（即使紧随的提交失败也不会
                             // 让用户回来看到冲突前的旧内容），提交成功后新内容会在下次进入时写回
                             cacheManager().delete(fileCacheKey())
-                            sha = runCatching {
-                                JSONObject(
-                                    RustBridge.getJson(host, token, "/repos/$owner/$repo/contents/${encodePath(path)}")
-                                        ?: "{}",
-                                ).optNonNullString("sha")
-                            }.getOrDefault(sha)
+                            val fresh = contentSha(
+                                RustBridge.getJson(host, token, "/repos/$owner/$repo/contents/${encodePath(path)}${refQuery()}"),
+                            )
+                            if (fresh != null) {
+                                sha = fresh
+                                // 只改内存 sha 不够：紧接着的 doCommitSingle 会再跑一次
+                                // detectRemoteChange()，它读的是**草稿基准文件**。基准还是旧 sha
+                                // 就会立刻再判冲突 → 同一个弹窗原地复活，点多少次都出不去。
+                                saveDraftBaseSha(fresh)
+                            }
                             doCommitSingle(pendingMessage)
                         }
                         // 放弃本地，载入远端
@@ -1147,7 +1262,7 @@ fun FileViewerScreen(
                         }
                         // 复制远端为新文件：本地草稿保留，远端另存一份
                         else -> {
-                            val side = File(draftFile().absolutePath + ".remote")
+                            val side = draftFile().sidecar(DRAFT_REMOTE_SUFFIX)
                             runCatching {
                                 side.parentFile?.mkdirs()
                                 side.writeText(p.remote)
@@ -1177,6 +1292,51 @@ fun FileViewerScreen(
                 }
             },
         )
+    }
+}
+
+/** 反馈条在屏幕上停留的时长（全屏代码页，常驻提示会一直压着正文）。 */
+private const val FEEDBACK_DWELL_MS = 6000L
+
+/**
+ * 文件页的反馈条：一次性动作的结果（成功 / 失败 / 中性说明）。
+ *
+ * 语气**由产生方给出的 `ok` 决定**（见 `Feedback` 的注释），不按文案猜 ——
+ * 文案切成英文后 `contains("失败")` 永不成立，成功会被画成红色。
+ * 点一下即收起，[FEEDBACK_DWELL_MS] 之后也会自动收起。
+ */
+@Composable
+private fun FeedbackBar(
+    text: String,
+    ok: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth().clickable(onClick = onDismiss),
+        color = Primer.Gray900,
+        shape = RoundedCornerShape(10.dp),
+        shadowElevation = 8.dp,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(6.dp)
+                    .background(if (ok) Primer.Green500 else Primer.Red500, RoundedCornerShape(3.dp)),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text,
+                fontSize = 12.5.sp,
+                color = Color.White,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -1243,6 +1403,72 @@ private sealed interface FilePage {
 
     /** 「删除整个仓库」的收尾页（回退的选项 ②）；带上没推送的提交。 */
     data class OutletDeleteWarn(val unpushed: List<UnpushedCommit>) : FilePage
+}
+
+/** 草稿旁挂文件后缀：草稿基准 sha（离线冲突检测用）与冲突时另存的远端版本。 */
+internal const val DRAFT_BASE_SUFFIX = ".base"
+internal const val DRAFT_REMOTE_SUFFIX = ".remote"
+
+/** 草稿文件的旁挂文件（`<draft>.base` / `<draft>.remote`）。 */
+internal fun File.sidecar(suffix: String): File = File(absolutePath + suffix)
+
+private val SHA1_RE = Regex("^[0-9a-f]{40}$")
+
+/**
+ * 草稿目录里的全部文件 → 真正属于「待提交草稿」的那些（纯函数，有单测）。
+ *
+ * `.base` / `.remote` 是紧挨着草稿的**旁挂文件**，不是仓库里的文件。判据是「成对出现」，
+ * 而不是后缀一刀切：仓库里真有一个 `Foo.base` 时，它的草稿也叫 `Foo.base`，
+ * 旁挂文件是 `Foo.base.base` —— 只看后缀会把前者一起误杀。
+ * `.base` 再兜一层内容判据（里面只有一条 40 位 hex 的 sha），这样连「旧版本批量提交留下的
+ * 孤儿 `.base`（原草稿已删）」也能识别出来。
+ *
+ * @param all 草稿目录内的全部相对路径
+ * @param currentPath 当前正在编辑、可能还没落盘的文件相对路径
+ * @param shaLike 内容确实是 40 位 hex 的 `.base` 相对路径（读盘在调用方做，这里保持纯函数）
+ */
+internal fun stagedDraftPaths(
+    all: List<String>,
+    currentPath: String = "",
+    shaLike: Set<String> = emptySet(),
+): List<String> {
+    if (all.isEmpty()) return all
+    val known = all.toSet()
+    return all.filterNot { rel ->
+        when {
+            rel.endsWith(DRAFT_BASE_SUFFIX) -> {
+                val draft = rel.removeSuffix(DRAFT_BASE_SUFFIX)
+                draft in known || draft == currentPath || rel in shaLike
+            }
+            rel.endsWith(DRAFT_REMOTE_SUFFIX) -> {
+                val draft = rel.removeSuffix(DRAFT_REMOTE_SUFFIX)
+                draft in known || draft == currentPath
+            }
+            else -> false
+        }
+    }
+}
+
+/**
+ * `GET /repos/{o}/{r}/contents/{path}` 响应里的 blob sha（顶层 `sha`）。
+ * 失败 / `ERROR:` / JSON null 都返回 null —— 调用方据此决定「保持现状」还是「重读一次」。
+ */
+internal fun contentSha(json: String?): String? {
+    if (json == null || json.startsWith("ERROR:")) return null
+    return runCatching { JSONObject(json).optNonNullString("sha") }.getOrNull()?.takeIf { it.isNotBlank() }
+}
+
+/**
+ * `PUT /repos/{o}/{r}/contents/{path}` 响应里的**新 blob sha**（`content.sha`）。
+ *
+ * 注意不是顶层的 `commit.sha`：下一次编辑要带给 PUT 的是文件 blob 的 sha，
+ * 拿提交 sha 去当 `sha` 参数会直接 409。
+ */
+internal fun putContentSha(json: String?): String? {
+    if (json == null || json.startsWith("ERROR:")) return null
+    return runCatching {
+        JSONObject(json).optJSONObject("content")?.optNonNullString("sha")
+    }.getOrNull()?.takeIf { it.isNotBlank() }
 }
 
 /** 解析行号锚点（如 "L12-L34"、"L12"）为闭区间 [start..end]，非法返回 null。 */

@@ -765,15 +765,29 @@ fun NotificationScreen(
         NotifSnapshot.mutate { snap -> snap.filterNot { it.id in ids } }
     }
 
-    /** 带撤销的丢弃：5 秒内可撤回（撤销 = 把 id 从丢弃集合里去掉，归档条目本就没动）。 */
+    /** 带撤销的丢弃：5 秒内可撤回。 */
     fun discardWithUndo(list: List<Notification>) {
         if (list.isEmpty()) return
         val before = NotifDiscard.ids(context)
+        val ids = list.flatMap { it.allIds }.toSet()
+        // 回滚素材：被丢掉这批在各自列表里的**原位置与内容**。
+        // `discardLocal` 会把它们从 items / 快照里删掉；撤销时只把 id 从「丢弃集合」里去掉
+        // 是不够的 —— 行已经不在列表里了。DONE 分类看起来「撤销有效」只是因为它的行源是
+        // 归档（归档本来就没删），而「全部 / 未读 / 参与」三个分类都会静默不恢复
+        // （issue #3 P1-3）。
+        val itemsBefore = items
+        val snapshotBefore = NotifSnapshot.value
+        val participatingBefore = participatingItems
         discardLocal(list)
         val label = if (list.size == 1) list.first().title else context.getString(R.string.label_selected_messages, list.size)
         undo = UndoState(context.getString(R.string.state_discarded, label)) {
             NotifDiscard.replace(context, before)
             discardVersion++
+            items = restoreDiscardedRows(items, itemsBefore, ids)
+            participatingItems = participatingItems?.let {
+                restoreDiscardedRows(it, participatingBefore.orEmpty(), ids)
+            }
+            NotifSnapshot.mutate { snap -> restoreDiscardedRows(snap, snapshotBefore, ids) }
         }
     }
 
@@ -1119,35 +1133,34 @@ fun NotificationScreen(
                     onFilter = { drawerOpen = true },
                     onRefresh = { load(force = true) },
                     onMarkAllRead = {
-                        // 走 mark-all-read 端点（服务端一次清空），因此这里只要能**报准数**即可；
-                        // 但本地已读集合必须按 id 逐条写全（折叠行代表组内 N 条），
-                        // 否则刷新后剩下那几条会重新组一折冒出来。
-                        // markReadLocal 只覆盖代表行，组内其余 id 要在这里补齐。
-                        val targets = rows.filter { it.unread }
+                        // ⚠️ 作用范围是**整个收件箱**，不是当前视图的 `rows`：
+                        // 服务端 `mark-all-read` 一次清空整表，而 `rows` 已经被分类 / 关注点 /
+                        // 类型 / 时间 / 搜索收窄过。按 `rows` 算「0 未读」就发请求 = 用户明明还
+                        // 有未读（只是被筛掉看不见），全站却被他没看见地清掉了 —— 本地连回滚依据
+                        // 都没有（issue #2 P0-4 J「0 未读仍清全站」）。
+                        val targets = markAllReadTargets(liveItems)
                         if (targets.isEmpty()) {
                             // 按钮不再因「0 未读」而变灰，所以「点了没事」必须解释清楚，
-                            // 否则读起来就是「这颗按钮坏了」。顺带把服务端口径也拉一次，
-                            // 本地已读集合与服务端不同步时（换设备 / 撤销过）能自愈。
-                            scope.launch {
-                                RustBridge.markAllNotificationsRead(host, token)
-                                invalidateOnRead()
-                            }
+                            // 否则读起来就是「这颗按钮坏了」。这里只做一次**只读**刷新，
+                            // 让本地与服务端口径对齐（换设备 / 撤销过时能自愈）；
+                            // 绝不能拿「当前视图 0 未读」去换一次服务端整表清空。
                             toast(context, context.getString(R.string.state_no_unread_messages))
+                            load(force = true)
                             return@TopBar
                         }
                         val ids = targets.flatMap { it.allIds }
-                        val extraIds = ids.filterNot { id -> targets.any { it.id == id } }
                         // 这些条目操作前都是未读；回滚要按 id 精确恢复，不能整表替换
                         val unreadBefore = ids.associateWith { true }
                         val readBefore = NotifReadStore.ids(context)
                         val archiveBefore = NotifArchive.entries(context)
-                        NotifReadStore.add(context, extraIds)
                         markReadLocal(targets)
                         scope.launch {
                             val ok = RustBridge.markAllNotificationsRead(host, token)
                             if (ok) {
                                 invalidateOnRead()
-                                undo = UndoState(context.getString(R.string.toast_marked_read_count, targets.size)) {
+                                // 计数按**行**（折叠行算一条）：与动作卡上的数字同口径，
+                                // 报「已将 8 条标记为已读」而屏幕上只动了 1 行会让人以为误伤
+                                undo = UndoState(context.getString(R.string.toast_marked_read_count, unread)) {
                                     rollbackLocal(targets, unreadBefore, archiveBefore, readBefore)
                                 }
                             } else {
@@ -2848,6 +2861,42 @@ private fun sortedNotifications(
     NotifSort.UNREAD_FIRST -> list.sortedWith(
         compareByDescending<Notification> { it.unread }.thenByDescending { it.updatedAtMs },
     )
+}
+
+/**
+ * 「全部标为已读」的作用集合：收件箱里**全部**未读条目 —— 不只是当前视图（`rows`）里看得见的那些。
+ *
+ * 服务端 `mark-all-read` 一次清空整表；按当前视图算目标，会把被分类 / 关注点 / 类型 / 时间 /
+ * 搜索筛掉的未读也一起清掉，而本地连回滚依据都没有。目标为空时调用方必须**不写远端**
+ * （只做一次只读刷新），否则就是「0 未读仍清全站」。
+ */
+internal fun markAllReadTargets(live: List<Notification>): List<Notification> = live.filter { it.unread }
+
+/**
+ * 把「丢弃」操作带走的那批行放回列表（纯函数，有单测）。
+ *
+ * 撤销丢弃时 `items` / 快照 / 「参与」列表都已经没有这些行了 —— 必须按它们**原来的下标**
+ * 插回去（不能用「拼到末尾」：消息页按时间排序，插错位置会跳出一行旧消息）。
+ * `current` 可能已经被下拉刷新换过一批（下标会变），所以插入位置要夹在当前长度内。
+ *
+ * @param current 撤销时的列表
+ * @param before 丢弃前的列表（原位置来源）
+ * @param ids 这次丢弃涉及的 thread id
+ */
+internal fun restoreDiscardedRows(
+    current: List<Notification>,
+    before: List<Notification>,
+    ids: Set<String>,
+): List<Notification> {
+    if (ids.isEmpty()) return current
+    val present = current.mapTo(HashSet()) { it.id }
+    val missing = before.withIndex()
+        .filter { (_, n) -> n.id in ids && n.id !in present }
+        .sortedBy { it.index }
+    if (missing.isEmpty()) return current
+    val out = current.toMutableList()
+    missing.forEach { (index, n) -> out.add(index.coerceIn(0, out.size), n) }
+    return out
 }
 
 /**
