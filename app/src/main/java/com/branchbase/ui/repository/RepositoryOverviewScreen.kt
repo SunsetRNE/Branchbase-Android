@@ -16,26 +16,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.CallSplit
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.outlined.Balance
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.People
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,9 +45,12 @@ import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.cache.defaultBranchOf
 import com.branchbase.core.RustBridge
+import com.branchbase.core.optNonNullString
 import com.branchbase.ui.FloatingCardButton
 import com.branchbase.ui.TintChip
 import com.branchbase.ui.cardSurface
+import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.theme.Avatar
 import com.branchbase.ui.theme.LanguageColors
 import com.branchbase.ui.theme.Primer
@@ -67,7 +58,6 @@ import com.branchbase.ui.theme.TintRole
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
-import com.branchbase.core.optNonNullString
 
 /**
  * 项目页（仓库首页）。
@@ -329,7 +319,7 @@ fun RepositoryOverviewContent(
                 // 卡边的 4dp 阴影会沿整页拉出两条长竖边（读成「页面被夹在两条带子里」），
                 // 而卡内边距会让正文可用宽度少 28dp —— 每一段换行都会重排。
                 // 所以它只要一个区块标题，正文留在画布上（文档面 ≠ 元数据卡面）。
-                item { SectionHeader(Icons.AutoMirrored.Filled.Article, stringResource(R.string.label_readme)) }
+                item { SectionHeader(BranchbaseIcons.AutoMirrored.Filled.Article, stringResource(R.string.label_readme)) }
                 when {
                     readmeLoading -> item { SectionLoading(stringResource(R.string.state_loading_readme)) }
                     readmeHtml == null -> item { EmptyHint(stringResource(R.string.state_no_readme)) }
@@ -459,7 +449,7 @@ private fun ActionRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         ActionCard(
-            icon = if (starred) Icons.Filled.Star else Icons.Filled.StarBorder,
+            icon = if (starred) BranchbaseIcons.Filled.Star else BranchbaseIcons.Filled.StarBorder,
             role = TintRole.WARNING,
             label = if (starred) stringResource(R.string.state_starred) else stringResource(R.string.action_star),
             count = stars,
@@ -468,7 +458,7 @@ private fun ActionRow(
             onLongClick = onStarLongClick,
         )
         ActionCard(
-            icon = Icons.AutoMirrored.Filled.CallSplit,
+            icon = BranchbaseIcons.AutoMirrored.Filled.CallSplit,
             role = TintRole.DONE,
             label = stringResource(R.string.action_fork),
             count = forks,
@@ -476,7 +466,7 @@ private fun ActionRow(
             onClick = onForkClick,
         )
         ActionCard(
-            icon = if (ignoring) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+            icon = if (ignoring) BranchbaseIcons.Filled.VisibilityOff else BranchbaseIcons.Filled.Visibility,
             role = if (ignoring) TintRole.NEUTRAL_SUBTLE else TintRole.SUCCESS,
             label = if (ignoring) stringResource(R.string.state_ignored) else stringResource(R.string.action_watch),
             count = watchers,
@@ -592,7 +582,7 @@ private fun SectionCard(
 /** 许可证卡：一行 SPDX 标识（`MIT`）；没有许可证时显示「无」。 */
 @Composable
 private fun LicenseCard(license: String?) {
-    SectionCard(Icons.Outlined.Balance, stringResource(R.string.label_license)) {
+    SectionCard(BranchbaseIcons.Outlined.Balance, stringResource(R.string.label_license)) {
         Text(
             text = license ?: stringResource(R.string.label_none_value),
             fontSize = 13.sp,
@@ -618,7 +608,7 @@ private fun ContributorsCard(
     loading: Boolean,
     onOpenAll: () -> Unit,
 ) {
-    SectionCard(Icons.Outlined.People, stringResource(R.string.label_contributors)) {
+    SectionCard(BranchbaseIcons.Outlined.People, stringResource(R.string.label_contributors)) {
         when {
             loading -> SectionLoading(stringResource(R.string.state_loading_contributors))
             contributors.isEmpty() -> EmptyHint(stringResource(R.string.state_no_contributors))
@@ -685,7 +675,7 @@ private fun ContributorRow(c: Contributor) {
 /** 语言卡：比例条 + 图例（数据到位之前显示分区加载态）。 */
 @Composable
 private fun LanguagesCard(langs: List<LanguageStat>, loading: Boolean) {
-    SectionCard(Icons.Outlined.Code, stringResource(R.string.label_languages)) {
+    SectionCard(BranchbaseIcons.Outlined.Code, stringResource(R.string.label_languages)) {
         when {
             loading -> SectionLoading(stringResource(R.string.state_loading_languages))
             else -> LanguageSection(langs)

@@ -44,7 +44,7 @@ import com.branchbase.core.fonts.UserFonts
 import com.branchbase.ui.profile.SubPageHeader
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.composeFamily
-import com.branchbase.ui.theme.WENKAI_FONT_ASSET
+import com.branchbase.core.fonts.BuiltinFont
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -214,12 +214,9 @@ private fun displayName(pick: FontPick, current: ImportedFont?): String = when (
 @Composable
 private fun sizeText(context: Context, pick: FontPick, current: ImportedFont?): String = when (pick) {
     FontPick.System -> stringResource(R.string.font_detail_none)
-    FontPick.Wenkai -> {
-        // 资产是 noCompress 的，openFd 拿到的就是真实字节数；拿不到时回落到已知的 v1.530 大小
-        val bytes = runCatching { context.assets.openFd(WENKAI_FONT_ASSET).length }
-            .getOrDefault(26_095_590L)
-        formatFontSize(context, bytes)
-    }
+    FontPick.Wenkai ->
+        // 字体改为按需下载后，APK 里没有资产可量：用下载规格里的字节数（v1.530 的官方大小）
+        formatFontSize(context, BuiltinFont.BYTES)
     is FontPick.Imported -> current?.let { formatFontSize(context, it.sizeBytes) }
         ?: stringResource(R.string.font_detail_none)
 }

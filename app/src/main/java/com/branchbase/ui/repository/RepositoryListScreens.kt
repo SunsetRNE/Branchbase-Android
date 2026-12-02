@@ -18,27 +18,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CallSplit
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Commit
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.LocalOffer
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -67,22 +54,24 @@ import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorStatus
 import com.branchbase.core.engineErrorText
-import kotlinx.coroutines.async
+import com.branchbase.core.optNonNullString
 import com.branchbase.ui.LocalizedText
+import com.branchbase.ui.TintChip
+import com.branchbase.ui.cardSurface
+import com.branchbase.ui.decision.FeedbackLine
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.decision.FeedbackLine
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.ui.resolve
-import com.branchbase.ui.theme.iconTap
 import com.branchbase.ui.theme.LanguageColors
-import com.branchbase.ui.TintChip
-import com.branchbase.ui.cardSurface
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
+import com.branchbase.ui.theme.iconTap
+import kotlinx.coroutines.async
 import org.json.JSONObject
-import com.branchbase.core.optNonNullString
 
 // ── 通用 ──
 
@@ -447,7 +436,7 @@ private fun ParentFolderRow(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TintChip(
-            Icons.Filled.Folder,
+            BranchbaseIcons.Filled.Folder,
             TintRole.NEUTRAL,
             contentDescription = stringResource(R.string.nav_up_one_level),
         )
@@ -627,7 +616,7 @@ private fun FileTreeRow(item: FileTreeItem, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TintChip(
-            if (isDir) Icons.Filled.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
+            if (isDir) BranchbaseIcons.Filled.Folder else BranchbaseIcons.AutoMirrored.Filled.InsertDriveFile,
             if (isDir) TintRole.DONE else TintRole.NEUTRAL,
         )
         Spacer(Modifier.width(10.dp))
@@ -721,7 +710,7 @@ private fun IssueRow(item: IssueItem, onClick: () -> Unit) {
         verticalAlignment = Alignment.Top,
     ) {
         TintChip(
-            if (open) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+            if (open) BranchbaseIcons.Filled.ErrorOutline else BranchbaseIcons.Filled.CheckCircle,
             if (open) TintRole.SUCCESS else TintRole.DANGER,
         )
         Spacer(Modifier.width(10.dp))
@@ -813,7 +802,7 @@ private fun PullRow(item: PullItem, onClick: () -> Unit) {
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        TintChip(Icons.Filled.CallSplit, role)
+        TintChip(BranchbaseIcons.Filled.CallSplit, role)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(item.title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary, lineHeight = 18.sp)
@@ -900,7 +889,7 @@ private fun CommitRow(item: CommitItem, onClick: () -> Unit) {
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        TintChip(Icons.Filled.Commit, TintRole.ACCENT)
+        TintChip(BranchbaseIcons.Filled.Commit, TintRole.ACCENT)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(item.message, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary, maxLines = 2)
@@ -990,7 +979,7 @@ private fun WorkflowRow(item: WorkflowItem, onClick: () -> Unit, onLongClick: ()
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TintChip(Icons.Filled.PlayArrow, if (active) TintRole.ACCENT else TintRole.NEUTRAL)
+        TintChip(BranchbaseIcons.Filled.PlayArrow, if (active) TintRole.ACCENT else TintRole.NEUTRAL)
         Spacer(Modifier.width(10.dp))
         Text(item.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
         Text(stateLabelOf(item.state), fontSize = 11.sp, color = Primer.TextTertiary)
@@ -1144,7 +1133,7 @@ private fun NewReleaseButton(onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            Icons.Filled.Add,
+            BranchbaseIcons.Filled.Add,
             contentDescription = stringResource(R.string.action_new_release),
             tint = Primer.IconPrimary,
             modifier = Modifier.size(17.dp),
@@ -1184,7 +1173,7 @@ private fun ReleaseRow(item: ReleaseItem, isLatest: Boolean, onClick: () -> Unit
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TintChip(Icons.Filled.LocalOffer, role)
+        TintChip(BranchbaseIcons.Filled.LocalOffer, role)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1314,7 +1303,7 @@ fun PeopleListScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
+                BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
                 stringResource(R.string.action_back),
                 tint = Primer.IconPrimary,
                 modifier = Modifier.size(24.dp).iconTap { onBack() },
@@ -1384,7 +1373,7 @@ internal fun UserPeopleScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
+                BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
                 stringResource(R.string.action_back),
                 tint = Primer.IconPrimary,
                 modifier = Modifier.size(24.dp).iconTap { onBack() },
@@ -1486,7 +1475,7 @@ private fun ForkRow(fork: ForkItem) {
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Star, null, tint = Primer.IconSecondary, modifier = Modifier.size(13.dp))
+                    Icon(BranchbaseIcons.Filled.Star, null, tint = Primer.IconSecondary, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(2.dp))
                     Text(fork.stars.toString(), fontSize = 12.sp, color = Primer.TextSecondary)
                 }

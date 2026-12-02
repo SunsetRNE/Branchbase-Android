@@ -25,21 +25,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +40,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +51,7 @@ import com.branchbase.R
 import com.branchbase.core.AttachmentStatus
 import com.branchbase.core.DraftAttachment
 import com.branchbase.downloader.DownloadPaths
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.theme.ElementMotion
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.iconTap
@@ -228,7 +219,7 @@ internal fun ReleaseTagTitleRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    Icons.Filled.Sell,
+                    BranchbaseIcons.Filled.Sell,
                     contentDescription = stringResource(R.string.label_tag),
                     tint = Primer.IconSecondary,
                     modifier = Modifier.size(12.dp),
@@ -454,10 +445,10 @@ internal fun ReleasePrimaryAction(label: String, enabled: Boolean, onClick: () -
 private fun AttachmentIcon(name: String) {
     val kind = name.substringAfterLast('.', "").lowercase()
     val (icon, bg, fg) = when (kind) {
-        "apk" -> Triple(Icons.Filled.Android, Primer.SuccessSurface, Primer.SuccessTextStrong)
-        "zip" -> Triple(Icons.Filled.Archive, Primer.WarningSurface, Primer.WarningTextStrong)
-        "txt", "md", "log", "json" -> Triple(Icons.Filled.Description, Primer.InfoSurface, Primer.AccentText)
-        else -> Triple(Icons.AutoMirrored.Filled.InsertDriveFile, Primer.Gray150, Primer.IconSecondary)
+        "apk" -> Triple(BranchbaseIcons.Filled.Android, Primer.SuccessSurface, Primer.SuccessTextStrong)
+        "zip" -> Triple(BranchbaseIcons.Filled.Archive, Primer.WarningSurface, Primer.WarningTextStrong)
+        "txt", "md", "log", "json" -> Triple(BranchbaseIcons.Filled.Description, Primer.InfoSurface, Primer.AccentText)
+        else -> Triple(BranchbaseIcons.AutoMirrored.Filled.InsertDriveFile, Primer.Gray150, Primer.IconSecondary)
     }
     Box(
         Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(bg),
@@ -529,7 +520,7 @@ internal fun ReleaseAttachmentRow(
             when (attachment.status) {
                 AttachmentStatus.FAILED -> ReleaseHeaderAction(stringResource(R.string.action_retry), onClick = onRetry)
                 AttachmentStatus.DONE -> Icon(
-                    Icons.Filled.Check,
+                    BranchbaseIcons.Filled.Check,
                     contentDescription = stringResource(R.string.state_uploaded),
                     tint = Primer.SuccessTextStrong,
                     modifier = Modifier.size(14.dp),
@@ -539,7 +530,7 @@ internal fun ReleaseAttachmentRow(
 
             Spacer(Modifier.width(2.dp))
             Icon(
-                Icons.Filled.Close,
+                BranchbaseIcons.Filled.Close,
                 contentDescription = stringResource(R.string.action_remove),
                 tint = Primer.IconSecondary,
                 modifier = Modifier.size(24.dp).iconTap { onRemove() },
@@ -572,7 +563,7 @@ internal fun ReleaseAttachmentEmpty(onImport: () -> Unit) {
                 .border(1.dp, Primer.Gray300, RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Add, contentDescription = null, tint = Primer.IconSecondary, modifier = Modifier.size(13.dp))
+            Icon(BranchbaseIcons.Filled.Add, contentDescription = null, tint = Primer.IconSecondary, modifier = Modifier.size(13.dp))
         }
         Spacer(Modifier.width(9.dp))
         Text(stringResource(R.string.action_import_any_file), fontSize = 12.sp, color = Primer.TextTertiary, modifier = Modifier.weight(1f))
@@ -600,7 +591,7 @@ internal fun ReleaseStatusNote(text: String?, bad: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            if (bad) Icons.Filled.Info else Icons.Filled.Check,
+            if (bad) BranchbaseIcons.Filled.Info else BranchbaseIcons.Filled.Check,
             contentDescription = null,
             tint = if (bad) Primer.DangerText else Primer.SuccessTextStrong,
             modifier = Modifier.size(12.dp),
@@ -618,7 +609,7 @@ internal fun ReleaseStatusNote(text: String?, bad: Boolean) {
 @Composable
 internal fun ReleaseStoreInfoAction(onClick: () -> Unit) {
     Icon(
-        Icons.Filled.Info,
+        BranchbaseIcons.Filled.Info,
         contentDescription = stringResource(R.string.faq_imported_files_location),
         tint = Primer.IconSecondary,
         modifier = Modifier.size(20.dp).iconTap { onClick() },

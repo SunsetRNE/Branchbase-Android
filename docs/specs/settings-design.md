@@ -755,8 +755,9 @@ L1 设置（唯一入口）
 | 预览 | 中英混排一句，用**当前档位**的字形渲染 | 比名称描述直接；混排是为了同时看 CJK 与拉丁的度量 |
 | 来源行 | `来源 lxgw/LxgwWenKai-Screen · SIL OFL 1.1` | 这张卡的「管理」信息：版本 / 许可 / 上游，可回上游核对，不必只相信 App 里一行字 |
 
-工程侧（资产、WebView 的 `@font-face`、`noCompress`、许可义务）见
-[`BUILD-NOTES.md`](BUILD-NOTES.md) §10.8。
+工程侧（按需下载与 SHA-256、WebView 的 `@font-face`、许可义务）见
+[`BUILD-NOTES.md`](BUILD-NOTES.md) §10.8。字体从 versionCode 408 起不随 APK 分发，
+所以这张卡在「未下载」时多一行下载入口（体积与进度都在卡上）。
 
 ### 15.2 字体导入（2026-11-30）
 

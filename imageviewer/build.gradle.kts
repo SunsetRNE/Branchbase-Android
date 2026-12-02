@@ -37,8 +37,6 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.material3)
-    // 只用 Icons.Filled.Close（图标核心包，不引 extended 的几 MB）
-    implementation(libs.androidx.material.icons.core)
     // 图片加载复用主应用配置的 Coil 单例（内存/磁盘缓存、SVG 支持都在 :app 里声明）
     implementation(libs.coil.compose)
 

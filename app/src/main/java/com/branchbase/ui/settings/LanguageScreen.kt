@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.core.fonts.BuiltinFont
+import com.branchbase.core.fonts.BuiltinFontStatus
 import com.branchbase.core.fonts.FontInspector
 import com.branchbase.core.fonts.FontPackage
 import com.branchbase.core.fonts.ImportedFont
@@ -102,6 +104,9 @@ fun LanguageScreen(onBack: () -> Unit) {
     var staged by remember { mutableStateOf<UserFonts.Staged?>(null) }
     var failure by remember { mutableStateOf<UserFonts.Failure?>(null) }
     var confirmDelete by remember { mutableStateOf<ImportedFont?>(null) }
+    // 内置文楷按需下载：状态来自进程级 StateFlow（启动预取 / 本页触发共用一个单飞口）
+    val builtinStatus by BuiltinFont.status.collectAsState()
+    var builtinFailure by remember { mutableStateOf<BuiltinFont.Reason?>(null) }
     // 预览/详情是这一页的二级页：本地状态切换，返回键也回卡片（见 PageBackHandler）
     var showPreview by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -112,12 +117,31 @@ fun LanguageScreen(onBack: () -> Unit) {
         }
     }
 
+    /**
+     * 下载内置文楷并启用。
+     *
+     * `force = true`：这里只会在「没装好」或「刚失败」时被调用，语义是明确的「现在下载」，
+     * 不需要 `ensure` 再猜一次文件是否完整。并发由 [BuiltinFont] 的 Mutex 收口。
+     */
+    fun downloadBuiltin() {
+        if (builtinStatus is BuiltinFontStatus.Downloading) return
+        // 失败过才 force（整份重下）；「还没下过」走普通 ensure —— 与启动预取并发时只下载一次
+        scope.launch {
+            when (val result = BuiltinFont.ensure(context, force = builtinStatus is BuiltinFontStatus.Failed)) {
+                BuiltinFontStatus.Ready -> FontRuntime.set(context, FontPick.Wenkai)
+                is BuiltinFontStatus.Failed -> builtinFailure = result.reason
+                else -> Unit
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         // 死引用自愈：存的导入项已被删掉 → 回落到系统默认（否则卡片上没有任何一行是选中态）
         val current = FontRuntime.pick.value
         if (current is FontPick.Imported && UserFonts.file(context, current.id) == null) {
             FontRuntime.set(context, FontPick.System)
         }
+        BuiltinFont.refresh(context)
         refresh()
     }
 
@@ -207,13 +231,48 @@ fun LanguageScreen(onBack: () -> Unit) {
                     divider = false,
                     onClick = { FontRuntime.set(context, FontPick.System) },
                 )
+                val downloading = builtinStatus as? BuiltinFontStatus.Downloading
+                val wenkaiInstalled = builtinStatus == BuiltinFontStatus.Ready
                 ModeOptionRow(
                     label = stringResource(R.string.font_wenkai),
-                    desc = stringResource(R.string.font_wenkai_desc),
+                    desc = when {
+                        downloading != null -> stringResource(
+                            R.string.font_wenkai_downloading,
+                            (downloading.fraction * 100f).toInt(),
+                        )
+                        wenkaiInstalled -> stringResource(R.string.font_wenkai_desc)
+                        else -> stringResource(
+                            R.string.font_wenkai_desc_download,
+                            formatFontSize(context, BuiltinFont.BYTES),
+                        )
+                    },
                     descMaxLines = 1,
                     selected = fontPick == FontPick.Wenkai,
                     divider = true,
-                    onClick = { FontRuntime.set(context, FontPick.Wenkai) },
+                    // 未装好时行尾给一个显式入口：25MB 不是小数目，不能靠「点一下行」去赌用户知道会联网
+                    trailing = if (!wenkaiInstalled) {
+                        {
+                            TextButton(
+                                onClick = { downloadBuiltin() },
+                                enabled = downloading == null,
+                            ) {
+                                Text(
+                                    if (downloading != null) {
+                                        stringResource(R.string.font_wenkai_download_busy)
+                                    } else {
+                                        stringResource(R.string.font_wenkai_download)
+                                    },
+                                    fontSize = 12.sp,
+                                    color = if (downloading == null) Primer.Blue500 else Primer.TextTertiary,
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        if (wenkaiInstalled) FontRuntime.set(context, FontPick.Wenkai) else downloadBuiltin()
+                    },
                 )
                 imported.forEachIndexed { index, font ->
                     ModeOptionRow(
@@ -306,6 +365,41 @@ fun LanguageScreen(onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = { failure = null }) {
                     Text(stringResource(R.string.action_ok), color = Primer.Blue500)
+                }
+            },
+        )
+    }
+
+    builtinFailure?.let { reason ->
+        AlertDialog(
+            onDismissRequest = { builtinFailure = null },
+            title = {
+                Text(
+                    stringResource(R.string.font_wenkai_error_title),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Primer.TextPrimary,
+                )
+            },
+            text = {
+                Text(
+                    builtinFailureText(reason),
+                    fontSize = 12.sp,
+                    color = Primer.TextTertiary,
+                    lineHeight = 18.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        builtinFailure = null
+                        downloadBuiltin()
+                    },
+                ) { Text(stringResource(R.string.action_retry), color = Primer.Blue500) }
+            },
+            dismissButton = {
+                TextButton(onClick = { builtinFailure = null }) {
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )
@@ -505,6 +599,15 @@ private fun FontImportDialog(
     )
 }
 
+
+/** 内置字体下载失败原因 → 可读文案（每类都说明「文件已删 / 可重试」，不写「下载失败」）。 */
+@Composable
+private fun builtinFailureText(reason: BuiltinFont.Reason): String = when (reason) {
+    BuiltinFont.Reason.NETWORK -> stringResource(R.string.font_wenkai_error_network)
+    BuiltinFont.Reason.SIZE -> stringResource(R.string.font_wenkai_error_size)
+    BuiltinFont.Reason.CHECKSUM -> stringResource(R.string.font_wenkai_error_checksum)
+    BuiltinFont.Reason.STORAGE -> stringResource(R.string.font_wenkai_error_storage)
+}
 
 /** 失败原因 → 可读文案（每类给一句能指导下一步的话，不写「导入失败」）。 */
 @Composable

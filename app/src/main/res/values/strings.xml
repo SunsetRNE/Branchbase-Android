@@ -32,7 +32,16 @@
     <string name="font_system_desc">界面与正文都用系统字体</string>
     <!-- 内置 v1.530：与 assets/fonts/ 里的文件同版本，改字体时一起改 -->
     <string name="font_wenkai">霞鹜文楷（屏幕阅读版）</string>
-    <string name="font_wenkai_desc">内置 v1.530 · 界面与正文同时生效</string>
+    <string name="font_wenkai_desc">v1.530 · 界面与正文同时生效</string>
+    <string name="font_wenkai_desc_download">v1.530 · 首次使用需下载 %1$s</string>
+    <string name="font_wenkai_download">下载</string>
+    <string name="font_wenkai_downloading">正在下载 %1$d%%</string>
+    <string name="font_wenkai_download_busy">下载中…</string>
+    <string name="font_wenkai_error_title">字体下载失败</string>
+    <string name="font_wenkai_error_network">网络不可用或下载被中断。正文已回落到系统字体，可稍后重试。</string>
+    <string name="font_wenkai_error_size">下载到的字节数不对（可能被网络中间层截断），文件已删除，可重试。</string>
+    <string name="font_wenkai_error_checksum">下载到的文件校验不通过（SHA-256 不符），文件已删除，可重试。</string>
+    <string name="font_wenkai_error_storage">存储空间不足，无法保存字体（需要约 25 MB）。</string>
     <string name="font_preview_caption">预览</string>
     <string name="font_preview_text" translatable="false">层峦叠嶂，溪水潺潺。The quick brown fox jumps over the lazy dog.</string>
     <string name="font_source">来源 lxgw/LxgwWenKai-Screen · SIL OFL 1.1</string>

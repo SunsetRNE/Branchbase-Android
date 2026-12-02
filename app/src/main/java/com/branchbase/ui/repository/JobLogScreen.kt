@@ -11,13 +11,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -25,10 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -36,8 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -51,6 +44,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +61,8 @@ import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.joblogs.JobLogStore
 import com.branchbase.joblogs.LogSegment
+import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.theme.CodeSyntax
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.iconTap
@@ -177,14 +174,14 @@ fun JobLogScreen(
             onBack = onBack,
             actions = {
                 Icon(
-                    Icons.Filled.Search,
+                    BranchbaseIcons.Filled.Search,
                     contentDescription = stringResource(R.string.action_search_logs),
                     tint = Primer.IconPrimary,
                     modifier = Modifier.size(20.dp).iconTap { findOpen = !findOpen },
                 )
                 Box {
                     Icon(
-                        Icons.Filled.MoreVert,
+                        BranchbaseIcons.Filled.MoreVert,
                         contentDescription = stringResource(R.string.action_more),
                         tint = Primer.IconPrimary,
                         modifier = Modifier.size(20.dp).iconTap { menuOpen = true },
@@ -413,7 +410,7 @@ private fun FindBar(query: String, onQueryChange: (String) -> Unit, onClose: () 
         )
         Spacer(Modifier.width(8.dp))
         Icon(
-            Icons.Filled.Close,
+            BranchbaseIcons.Filled.Close,
             contentDescription = stringResource(R.string.action_close_search),
             tint = Primer.IconSecondary,
             modifier = Modifier.size(18.dp).iconTap { onClose() },

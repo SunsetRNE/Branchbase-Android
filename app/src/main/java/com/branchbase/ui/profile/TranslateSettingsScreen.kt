@@ -15,10 +15,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,11 +33,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,19 +59,20 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.branchbase.R
 import com.branchbase.core.RustBridge
+import com.branchbase.translate.CustomValueIssue
 import com.branchbase.translate.ModelProbe
 import com.branchbase.translate.PageRules
-import com.branchbase.translate.CustomValueIssue
 import com.branchbase.translate.TranslateConfig
 import com.branchbase.translate.TranslateEngine
-import com.branchbase.translate.TranslateThinking
 import com.branchbase.translate.TranslateLang
 import com.branchbase.translate.TranslateProtocol
 import com.branchbase.translate.TranslateProvider
 import com.branchbase.translate.TranslateRuntime
 import com.branchbase.translate.TranslateSettings
 import com.branchbase.translate.TranslateStats
+import com.branchbase.translate.TranslateThinking
 import com.branchbase.ui.LocalizedText
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.resolve
 import com.branchbase.ui.settings.ActionRow
@@ -473,7 +469,7 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
                     // 折叠态只用一行 ActionRow 报「已配置 / 未配置 Key」；展开态才铺表单。
                     if (config.providerKind.requiresKey) {
                         ActionRow(
-                            icon = Icons.Filled.Key,
+                            icon = BranchbaseIcons.Filled.Key,
                             name = stringResource(R.string.translate_credentials_toggle),
                             sub = if (keyDraft.isNotBlank()) {
                                 stringResource(R.string.translate_credentials_configured)
@@ -858,7 +854,7 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
                     val cacheLine = stringResource(R.string.translate_cache_stats, stats.memoryCount, stats.diskCount)
                     val cacheNote = statusNote(stats)
                     ActionRow(
-                        icon = Icons.Filled.Delete,
+                        icon = BranchbaseIcons.Filled.Delete,
                         name = stringResource(R.string.translate_cache_clear),
                         sub = if (cacheNote == null) {
                             cacheLine
@@ -1066,7 +1062,7 @@ private fun NotesBadge(onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Filled.PriorityHigh,
+                BranchbaseIcons.Filled.PriorityHigh,
                 contentDescription = description,
                 tint = Primer.DangerSurface,
                 modifier = Modifier.size(12.dp),
@@ -1280,7 +1276,7 @@ private fun SaveSuccessDialog(onDismiss: () -> Unit) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.Filled.Check,
+                            BranchbaseIcons.Filled.Check,
                             contentDescription = null,
                             tint = Primer.SuccessTextStrong,
                             modifier = Modifier.size(24.dp),

@@ -1,11 +1,9 @@
 package com.branchbase.ui.navigation
 
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.branchbase.R
+import com.branchbase.ui.icons.BranchbaseIcons
 
 /**
  * 底部导航目标（2 个 Tab）。
@@ -17,6 +15,6 @@ enum class NavDestination(
     @StringRes val labelRes: Int,
     val icon: ImageVector,
 ) {
-    Home(R.string.nav_home, Icons.Filled.Home),
-    Notifications(R.string.nav_messages, Icons.Filled.Notifications),
+    Home(R.string.nav_home, BranchbaseIcons.Filled.Home),
+    Notifications(R.string.nav_messages, BranchbaseIcons.Filled.Notifications),
 }

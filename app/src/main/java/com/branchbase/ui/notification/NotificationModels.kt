@@ -2,17 +2,11 @@ package com.branchbase.ui.notification
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CallMerge
-import androidx.compose.material.icons.filled.Adjust
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.LocalOffer
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.branchbase.R
+import com.branchbase.core.optNonNullString
 import com.branchbase.ui.LocalizedText
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.settings.SettingsKeys
 import com.branchbase.ui.theme.TintRole
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,7 +14,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
-import com.branchbase.core.optNonNullString
 
 /**
  * 通知解析模块。
@@ -143,19 +136,19 @@ data class NotifFoldRun(val title: String, val updatedAtMs: Long)
 private data class TypeMeta(val kind: NotifKind, val icon: ImageVector, val tint: TintRole, val label: String)
 
 private val TYPE_META: Map<String, TypeMeta> = mapOf(
-    "Issue" to TypeMeta(NotifKind.MESSAGE, Icons.Filled.Adjust, TintRole.SUCCESS, "Issue"),
-    "PullRequest" to TypeMeta(NotifKind.MESSAGE, Icons.AutoMirrored.Filled.CallMerge, TintRole.DONE, "Pull Request"),
-    "Discussion" to TypeMeta(NotifKind.MESSAGE, Icons.Filled.Code, TintRole.ACCENT, "Discussion"),
-    "Release" to TypeMeta(NotifKind.MESSAGE, Icons.Filled.LocalOffer, TintRole.ACCENT, "Release"),
-    "Commit" to TypeMeta(NotifKind.MESSAGE, Icons.Filled.History, TintRole.NEUTRAL, "Commit"),
-    "CheckSuite" to TypeMeta(NotifKind.SERVICE, Icons.Filled.PlayCircle, TintRole.DANGER, "Workflow"),
-    "CheckRun" to TypeMeta(NotifKind.SERVICE, Icons.Filled.PlayCircle, TintRole.DANGER, "Workflow"),
-    "WorkflowRun" to TypeMeta(NotifKind.SERVICE, Icons.Filled.PlayCircle, TintRole.DANGER, "Workflow"),
-    "RepositoryVulnerabilityAlert" to TypeMeta(NotifKind.SERVICE, Icons.Filled.Warning, TintRole.DANGER, "Security"),
-    "RepositoryAdvisory" to TypeMeta(NotifKind.SERVICE, Icons.Filled.Warning, TintRole.DANGER, "Security"),
+    "Issue" to TypeMeta(NotifKind.MESSAGE, BranchbaseIcons.Filled.Adjust, TintRole.SUCCESS, "Issue"),
+    "PullRequest" to TypeMeta(NotifKind.MESSAGE, BranchbaseIcons.AutoMirrored.Filled.CallMerge, TintRole.DONE, "Pull Request"),
+    "Discussion" to TypeMeta(NotifKind.MESSAGE, BranchbaseIcons.Filled.Code, TintRole.ACCENT, "Discussion"),
+    "Release" to TypeMeta(NotifKind.MESSAGE, BranchbaseIcons.Filled.LocalOffer, TintRole.ACCENT, "Release"),
+    "Commit" to TypeMeta(NotifKind.MESSAGE, BranchbaseIcons.Filled.History, TintRole.NEUTRAL, "Commit"),
+    "CheckSuite" to TypeMeta(NotifKind.SERVICE, BranchbaseIcons.Filled.PlayCircle, TintRole.DANGER, "Workflow"),
+    "CheckRun" to TypeMeta(NotifKind.SERVICE, BranchbaseIcons.Filled.PlayCircle, TintRole.DANGER, "Workflow"),
+    "WorkflowRun" to TypeMeta(NotifKind.SERVICE, BranchbaseIcons.Filled.PlayCircle, TintRole.DANGER, "Workflow"),
+    "RepositoryVulnerabilityAlert" to TypeMeta(NotifKind.SERVICE, BranchbaseIcons.Filled.Warning, TintRole.DANGER, "Security"),
+    "RepositoryAdvisory" to TypeMeta(NotifKind.SERVICE, BranchbaseIcons.Filled.Warning, TintRole.DANGER, "Security"),
 )
 
-private val FALLBACK_TYPE = TypeMeta(NotifKind.MESSAGE, Icons.Filled.Adjust, TintRole.NEUTRAL, "Notification")
+private val FALLBACK_TYPE = TypeMeta(NotifKind.MESSAGE, BranchbaseIcons.Filled.Adjust, TintRole.NEUTRAL, "Notification")
 
 /** reason → (中文文案, 标签色, 是否高信号) */
 /**

@@ -1,89 +1,108 @@
 package com.branchbase.ui.profile
 
+import android.widget.Toast
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
-import com.branchbase.ui.navigation.MoreBubbleHandle
-import com.branchbase.ui.navigation.MoreBubbleItem
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.CallMerge
-import androidx.compose.material.icons.automirrored.filled.CallSplit
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Commit
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.LocalOffer
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.RateReview
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.annotation.StringRes
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.widget.Toast
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.branchbase.R
-import com.branchbase.ui.LocalizedText
+import com.branchbase.cache.PageCache
+import com.branchbase.cache.SearchCacheDatabase
+import com.branchbase.cache.SearchCacheManager
+import com.branchbase.core.AccountStore
+import com.branchbase.core.AvatarCache
+import com.branchbase.core.RustBridge
+import com.branchbase.core.optNonNullString
 import com.branchbase.ui.CardDrawer
 import com.branchbase.ui.CardElevation
 import com.branchbase.ui.CardSegments
@@ -91,102 +110,55 @@ import com.branchbase.ui.CardShape
 import com.branchbase.ui.FloatCardRowHeight
 import com.branchbase.ui.FloatCardShape
 import com.branchbase.ui.FloatingCardButton
+import com.branchbase.ui.LocalizedText
+import com.branchbase.ui.TintChip
+import com.branchbase.ui.TintTag
+import com.branchbase.ui.adaptive.AdaptiveLayoutPolicy
+import com.branchbase.ui.adaptive.LocalLayoutPlan
 import com.branchbase.ui.cardSurface
+import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.ui.log.LogCategory
+import com.branchbase.ui.log.LogScreen
+import com.branchbase.ui.log.Logger
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import com.branchbase.ui.navigation.GlassBar
+import com.branchbase.ui.navigation.GlassBarItem
+import com.branchbase.ui.navigation.MoreBubbleHandle
+import com.branchbase.ui.navigation.MoreBubbleItem
+import com.branchbase.ui.navigation.NavigationShell
+import com.branchbase.ui.navigation.PageLevel
+import com.branchbase.ui.navigation.PageResumeEffect
+import com.branchbase.ui.navigation.PageSwitcher
+import com.branchbase.ui.navigation.SpringCoverSwitcher
+import com.branchbase.ui.repository.RepoDeepLink
+import com.branchbase.ui.repository.RepoRelation
+import com.branchbase.ui.repository.UserPeopleScreen
+import com.branchbase.ui.repository.repoRelationOf
 import com.branchbase.ui.settings.GitProxyScreen
 import com.branchbase.ui.settings.GlassNavigationRuntime
 import com.branchbase.ui.settings.LanguageScreen
 import com.branchbase.ui.settings.RepoCredentialsScreen
-import com.branchbase.ui.repository.UserPeopleScreen
-import com.branchbase.ui.repository.repoRelationOf
-import com.branchbase.ui.repository.RepoRelation
-import com.branchbase.ui.repository.RepoDeepLink
-import com.branchbase.ui.adaptive.AdaptiveLayoutPolicy
-import com.branchbase.ui.adaptive.LocalLayoutPlan
-import com.branchbase.ui.theme.color
+import com.branchbase.ui.theme.Avatar
+import com.branchbase.ui.theme.CardShadowLevel
+import com.branchbase.ui.theme.ElementMotion
+import com.branchbase.ui.theme.LanguageColors
+import com.branchbase.ui.theme.PlaceholderSwap
+import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.ProfileColors
+import com.branchbase.ui.theme.ProvideShimmer
 import com.branchbase.ui.theme.TintRole
+import com.branchbase.ui.theme.cardShadow
+import com.branchbase.ui.theme.color
+import com.branchbase.ui.theme.iconTap
+import com.branchbase.ui.theme.rememberPressFeedback
 import com.branchbase.ui.theme.selectionColor
-import com.branchbase.cache.PageCache
-import com.branchbase.cache.SearchCacheDatabase
-import com.branchbase.cache.SearchCacheManager
-import com.branchbase.core.AvatarCache
-import com.branchbase.ui.navigation.GlassBar
-import com.branchbase.ui.navigation.GlassBarItem
-import com.branchbase.ui.navigation.NavigationShell
-import com.branchbase.ui.navigation.PageLevel
-import com.branchbase.ui.navigation.PageSwitcher
-import com.branchbase.ui.navigation.SpringCoverSwitcher
-import com.branchbase.ui.navigation.PageResumeEffect
+import com.branchbase.ui.theme.skeletonBlock
+import com.branchbase.ui.theme.textColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.branchbase.core.AccountStore
-import com.branchbase.core.RustBridge
-import com.branchbase.ui.log.LogCategory
-import com.branchbase.ui.log.LogScreen
-import com.branchbase.ui.log.Logger
-import com.branchbase.ui.theme.iconTap
-import com.branchbase.ui.theme.LanguageColors
-import com.branchbase.ui.theme.Avatar
-import com.branchbase.ui.theme.Primer
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.ui.graphics.graphicsLayer
-import com.branchbase.ui.theme.ElementMotion
-import com.branchbase.ui.theme.PlaceholderSwap
-import com.branchbase.ui.theme.ProvideShimmer
-import com.branchbase.ui.theme.rememberPressFeedback
-import com.branchbase.ui.theme.skeletonBlock
-import com.branchbase.ui.theme.ProfileColors
 import org.json.JSONArray
 import org.json.JSONObject
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Circle
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
-import com.branchbase.ui.TintChip
-import com.branchbase.ui.TintTag
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import com.branchbase.ui.theme.textColor
-import com.branchbase.ui.theme.cardShadow
-import com.branchbase.ui.theme.CardShadowLevel
-import com.branchbase.core.optNonNullString
 
 private const val ACTIVITY_DAY_MS = 24L * 60 * 60 * 1000
 
@@ -407,7 +379,7 @@ fun ProfileScreen(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { onBack() })
+                            Icon(BranchbaseIcons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { onBack() })
                             Spacer(Modifier.width(4.dp))
                             Text(login, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
                         }
@@ -527,9 +499,9 @@ internal fun profileBackTarget(page: SubPage?): SubPage? = when {
  * 直接匹配这些中文词），界面语言一换，日志侧的分析脚本就会失配。
  */
 private enum class ProfileTab(@StringRes val labelRes: Int, val logLabel: String, val icon: ImageVector) {
-    Overview(R.string.profile_tab_overview, "概览", Icons.Filled.Person),
-    Repositories(R.string.profile_tab_repositories, "仓库", Icons.Filled.Folder),
-    Activity(R.string.profile_tab_activity, "动态", Icons.Filled.Timeline),
+    Overview(R.string.profile_tab_overview, "概览", BranchbaseIcons.Filled.Person),
+    Repositories(R.string.profile_tab_repositories, "仓库", BranchbaseIcons.Filled.Folder),
+    Activity(R.string.profile_tab_activity, "动态", BranchbaseIcons.Filled.Timeline),
 }
 
 // ───────────────────────── Overview 页 ─────────────────────────
@@ -869,7 +841,7 @@ private fun RepoSearchCard(
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TintChip(Icons.Filled.Search, role = TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
+        TintChip(BranchbaseIcons.Filled.Search, role = TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
         Spacer(Modifier.width(7.dp))
         BasicTextField(
             value = query,
@@ -898,7 +870,7 @@ private fun RepoSearchCard(
         if (query.isNotEmpty()) {
             Spacer(Modifier.width(6.dp))
             Icon(
-                Icons.Filled.Close,
+                BranchbaseIcons.Filled.Close,
                 contentDescription = stringResource(R.string.action_clear_search),
                 tint = Primer.IconSecondary,
                 modifier = Modifier.size(15.dp).iconTap { onQueryChange("") },
@@ -934,7 +906,7 @@ private fun RepoFilterEntry(selected: String?, onClick: () -> Unit) {
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TintChip(Icons.Filled.FilterList, role = TintRole.DONE, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
+        TintChip(BranchbaseIcons.Filled.FilterList, role = TintRole.DONE, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
         Spacer(Modifier.width(5.dp))
         Text(
             selected ?: stringResource(R.string.label_language),
@@ -1019,7 +991,7 @@ private fun RepoFilterSheet(
             Column(Modifier.fillMaxWidth()) {
                 RepoLangRow(
                     label = stringResource(R.string.label_all_languages),
-                    icon = Icons.Filled.Clear,
+                    icon = BranchbaseIcons.Filled.Clear,
                     role = TintRole.NEUTRAL,
                     count = null,
                     selected = selected == null,
@@ -1040,7 +1012,7 @@ private fun RepoFilterSheet(
                             val rowClass = langClassOf(language)
                             RepoLangRow(
                                 label = language,
-                                icon = rowClass?.icon ?: Icons.Filled.Circle,
+                                icon = rowClass?.icon ?: BranchbaseIcons.Filled.Circle,
                                 role = rowClass?.role ?: TintRole.NEUTRAL,
                                 count = counts[language] ?: 0,
                                 selected = language == selected,
@@ -1118,7 +1090,7 @@ private fun RepoLangRow(
         }
         if (selected) {
             Icon(
-                Icons.Filled.Check,
+                BranchbaseIcons.Filled.Check,
                 contentDescription = null,
                 tint = Primer.Blue500,
                 modifier = Modifier.size(16.dp),
@@ -1823,7 +1795,7 @@ private fun ProfileActivity(
                         label = stringResource(R.string.label_last_7_days),
                         value = stats?.week?.toString() ?: "—",
                         role = TintRole.ACCENT,
-                        icon = Icons.Filled.Timeline,
+                        icon = BranchbaseIcons.Filled.Timeline,
                         spark = spark7,
                         selected = rangeDays == 7,
                         enabled = stats != null,
@@ -1834,7 +1806,7 @@ private fun ProfileActivity(
                         label = stringResource(R.string.label_last_30_days),
                         value = stats?.month?.toString() ?: "—",
                         role = TintRole.DONE,
-                        icon = Icons.Filled.Dashboard,
+                        icon = BranchbaseIcons.Filled.Dashboard,
                         spark = spark30,
                         selected = rangeDays == 30,
                         enabled = stats != null,
@@ -1845,7 +1817,7 @@ private fun ProfileActivity(
                         label = stringResource(R.string.label_last_year),
                         value = stats?.year?.toString() ?: "—",
                         role = TintRole.SUCCESS,
-                        icon = Icons.Filled.History,
+                        icon = BranchbaseIcons.Filled.History,
                         spark = spark365,
                         selected = rangeDays == 365,
                         enabled = stats != null,
@@ -1984,7 +1956,7 @@ private fun ProfileActivity(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            Icons.Filled.FilterList,
+                            BranchbaseIcons.Filled.FilterList,
                             contentDescription = null,
                             tint = Primer.TextSecondary,
                             modifier = Modifier.size(13.dp),
@@ -2161,7 +2133,7 @@ private fun RangeStatCard(
             TintChip(icon, role, size = 18.dp, corner = 6.dp, iconSize = 11.dp)
             Spacer(Modifier.weight(1f))
             if (selected) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = tint, modifier = Modifier.size(13.dp))
+                Icon(BranchbaseIcons.Filled.Check, contentDescription = null, tint = tint, modifier = Modifier.size(13.dp))
             }
         }
         Spacer(Modifier.height(5.dp))
@@ -2193,7 +2165,7 @@ private fun RangeHintCard(text: String) {
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TintChip(Icons.Filled.FilterList, TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
+        TintChip(BranchbaseIcons.Filled.FilterList, TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
         Spacer(Modifier.width(8.dp))
         Text(
             text,
@@ -2464,7 +2436,7 @@ private fun ActiveFilterChip(label: String, role: TintRole, onClear: () -> Unit)
         )
         Spacer(Modifier.width(4.dp))
         Icon(
-            Icons.Filled.Close,
+            BranchbaseIcons.Filled.Close,
             contentDescription = null,
             tint = role.textColor(),
             modifier = Modifier.size(10.dp),
@@ -2999,24 +2971,24 @@ private fun ActivityHeatmap(events: List<ActivityEvent>) {
 private data class EventVisual(val icon: ImageVector, val tint: TintRole)
 
 private val EVENT_VISUALS: Map<String, EventVisual> = mapOf(
-    "PushEvent" to EventVisual(Icons.Filled.Commit, TintRole.ACCENT),
-    "CreateEvent" to EventVisual(Icons.Filled.Add, TintRole.SUCCESS),
-    "DeleteEvent" to EventVisual(Icons.Filled.Delete, TintRole.DANGER),
-    "WatchEvent" to EventVisual(Icons.Filled.Star, TintRole.WARNING),
-    "ForkEvent" to EventVisual(Icons.AutoMirrored.Filled.CallSplit, TintRole.DONE),
-    "IssueCommentEvent" to EventVisual(Icons.AutoMirrored.Filled.Comment, TintRole.NEUTRAL_SUBTLE),
-    "IssuesEvent" to EventVisual(Icons.Filled.ErrorOutline, TintRole.WARNING),
-    "PullRequestEvent" to EventVisual(Icons.AutoMirrored.Filled.CallMerge, TintRole.DONE),
-    "PullRequestReviewEvent" to EventVisual(Icons.Filled.RateReview, TintRole.DONE),
-    "PullRequestReviewCommentEvent" to EventVisual(Icons.AutoMirrored.Filled.Comment, TintRole.DONE),
-    "ReleaseEvent" to EventVisual(Icons.Filled.LocalOffer, TintRole.WARNING),
-    "PublicEvent" to EventVisual(Icons.Filled.Public, TintRole.ACCENT),
-    "MemberEvent" to EventVisual(Icons.Filled.PersonAdd, TintRole.SUCCESS),
-    "GollumEvent" to EventVisual(Icons.AutoMirrored.Filled.Article, TintRole.NEUTRAL_SUBTLE),
+    "PushEvent" to EventVisual(BranchbaseIcons.Filled.Commit, TintRole.ACCENT),
+    "CreateEvent" to EventVisual(BranchbaseIcons.Filled.Add, TintRole.SUCCESS),
+    "DeleteEvent" to EventVisual(BranchbaseIcons.Filled.Delete, TintRole.DANGER),
+    "WatchEvent" to EventVisual(BranchbaseIcons.Filled.Star, TintRole.WARNING),
+    "ForkEvent" to EventVisual(BranchbaseIcons.AutoMirrored.Filled.CallSplit, TintRole.DONE),
+    "IssueCommentEvent" to EventVisual(BranchbaseIcons.AutoMirrored.Filled.Comment, TintRole.NEUTRAL_SUBTLE),
+    "IssuesEvent" to EventVisual(BranchbaseIcons.Filled.ErrorOutline, TintRole.WARNING),
+    "PullRequestEvent" to EventVisual(BranchbaseIcons.AutoMirrored.Filled.CallMerge, TintRole.DONE),
+    "PullRequestReviewEvent" to EventVisual(BranchbaseIcons.Filled.RateReview, TintRole.DONE),
+    "PullRequestReviewCommentEvent" to EventVisual(BranchbaseIcons.AutoMirrored.Filled.Comment, TintRole.DONE),
+    "ReleaseEvent" to EventVisual(BranchbaseIcons.Filled.LocalOffer, TintRole.WARNING),
+    "PublicEvent" to EventVisual(BranchbaseIcons.Filled.Public, TintRole.ACCENT),
+    "MemberEvent" to EventVisual(BranchbaseIcons.Filled.PersonAdd, TintRole.SUCCESS),
+    "GollumEvent" to EventVisual(BranchbaseIcons.AutoMirrored.Filled.Article, TintRole.NEUTRAL_SUBTLE),
 )
 
 /** 表里没有的类型（GitHub 会新增事件类型）用中性图标兜底，不显示成「未知」。 */
-private val EVENT_VISUAL_FALLBACK = EventVisual(Icons.Filled.History, TintRole.NEUTRAL_SUBTLE)
+private val EVENT_VISUAL_FALLBACK = EventVisual(BranchbaseIcons.Filled.History, TintRole.NEUTRAL_SUBTLE)
 
 /**
  * 动态事件行（**浮层卡 + 语义图标牌 + 可展开**）。
@@ -3078,7 +3050,7 @@ private fun EventRow(e: ActivityEvent, onClick: () -> Unit) {
             }
             Spacer(Modifier.width(4.dp))
             Icon(
-                Icons.Filled.KeyboardArrowDown,
+                BranchbaseIcons.Filled.KeyboardArrowDown,
                 contentDescription = null,
                 tint = Primer.TextTertiary,
                 modifier = Modifier
@@ -3144,21 +3116,21 @@ private fun profileMoreItems(
     onNavigate: (SubPage) -> Unit,
     onLogout: () -> Unit,
 ): List<MoreBubbleItem> = listOf(
-    MoreBubbleItem(R.string.profile_bubble_stars, Icons.Filled.Star, TintRole.WARNING) {
+    MoreBubbleItem(R.string.profile_bubble_stars, BranchbaseIcons.Filled.Star, TintRole.WARNING) {
         onNavigate(SubPage.Stars)
     },
-    MoreBubbleItem(R.string.nav_projects, Icons.Filled.Dashboard, TintRole.DONE) {
+    MoreBubbleItem(R.string.nav_projects, BranchbaseIcons.Filled.Dashboard, TintRole.DONE) {
         onNavigate(SubPage.Projects)
     },
-    MoreBubbleItem(R.string.nav_tasks, Icons.Filled.Timeline, TintRole.ACCENT) {
+    MoreBubbleItem(R.string.nav_tasks, BranchbaseIcons.Filled.Timeline, TintRole.ACCENT) {
         onNavigate(SubPage.Tasks)
     },
-    MoreBubbleItem(R.string.nav_settings, Icons.Filled.Settings, TintRole.NEUTRAL) {
+    MoreBubbleItem(R.string.nav_settings, BranchbaseIcons.Filled.Settings, TintRole.NEUTRAL) {
         onNavigate(SubPage.Settings)
     },
     MoreBubbleItem(
         R.string.action_sign_out_alt,
-        Icons.AutoMirrored.Filled.Logout,
+        BranchbaseIcons.AutoMirrored.Filled.Logout,
         TintRole.DANGER,
         danger = true,
     ) {
@@ -3442,7 +3414,7 @@ private fun RepoCard(repo: RepoItem, onClick: () -> Unit) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    Icons.Filled.Star,
+                    BranchbaseIcons.Filled.Star,
                     contentDescription = stringResource(R.string.label_stars),
                     tint = Primer.IconSecondary,
                     modifier = Modifier.size(14.dp),
@@ -3452,7 +3424,7 @@ private fun RepoCard(repo: RepoItem, onClick: () -> Unit) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    Icons.AutoMirrored.Filled.CallSplit,
+                    BranchbaseIcons.AutoMirrored.Filled.CallSplit,
                     contentDescription = stringResource(R.string.action_fork),
                     tint = Primer.IconSecondary,
                     modifier = Modifier.size(14.dp),

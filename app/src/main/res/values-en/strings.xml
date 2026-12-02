@@ -28,7 +28,16 @@
     <string name="font_system">System default</string>
     <string name="font_system_desc">System font for UI and content</string>
     <string name="font_wenkai">LXGW WenKai (Screen)</string>
-    <string name="font_wenkai_desc">Bundled v1.530 · UI and content</string>
+    <string name="font_wenkai_desc">v1.530 · UI and content</string>
+    <string name="font_wenkai_desc_download">v1.530 · %1$s download on first use</string>
+    <string name="font_wenkai_download">Download</string>
+    <string name="font_wenkai_downloading">Downloading %1$d%%</string>
+    <string name="font_wenkai_download_busy">Downloading…</string>
+    <string name="font_wenkai_error_title">Font download failed</string>
+    <string name="font_wenkai_error_network">Network unavailable or the download was interrupted. Body text falls back to the system font; try again later.</string>
+    <string name="font_wenkai_error_size">The downloaded byte count is wrong (possibly truncated in transit). The file was deleted; you can retry.</string>
+    <string name="font_wenkai_error_checksum">The downloaded file failed its SHA-256 check and was deleted. You can retry.</string>
+    <string name="font_wenkai_error_storage">Not enough storage to save the font (about 25 MB needed).</string>
     <string name="font_preview_caption">Preview</string>
     <string name="font_source">Source lxgw/LxgwWenKai-Screen · SIL OFL 1.1</string>
 

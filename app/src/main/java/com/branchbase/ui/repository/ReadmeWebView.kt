@@ -3,7 +3,6 @@ package com.branchbase.ui.repository
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.content.res.AssetManager
 import android.net.Uri
 import android.view.View
 import android.webkit.CookieManager
@@ -35,11 +34,11 @@ import com.branchbase.core.RustBridge
 import com.branchbase.imageviewer.ImageViewerDialog
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.LiveBackdropGate
+import com.branchbase.core.fonts.BuiltinFont
 import com.branchbase.core.fonts.UserFonts
 import com.branchbase.ui.settings.FontPick
 import com.branchbase.ui.settings.FontRuntime
 import com.branchbase.ui.theme.LocalIsDarkTheme
-import com.branchbase.ui.theme.WENKAI_FONT_ASSET
 import com.branchbase.ui.theme.WENKAI_FONT_FAMILY
 import com.branchbase.ui.theme.WENKAI_WEB_HOST
 import com.branchbase.ui.theme.WENKAI_WEB_PATH
@@ -426,8 +425,9 @@ fun ReadmeWebView(
             baseDir = baseDir,
             documentUrl = documentUrl,
             imageCache = imageCache,
-            // 字体字节：应与 GitHub 的 token 路径完全无关（未登录的正文页也要用文楷）
-            assets = context.applicationContext.assets,
+            // 字体字节：应与 GitHub 的 token 路径完全无关（未登录的正文页也要用文楷）。
+            // 字体按需下载后落在 filesDir；没下载时返回 null → 页面回落到 CSS 里的系统字体栈。
+            builtinFontFile = { BuiltinFont.file(context).takeIf { it.isFile } },
             userFontFile = { id -> UserFonts.file(context, id) },
             onLinkClick = { currentOnLinkClick(it) },
             // 链接指向图片本身（README 里点截图很常见）→ 走应用内查看器，不再扔进浏览器
@@ -773,7 +773,7 @@ internal fun wenkaiFontCss(): String =
  */
 internal fun bodyFontCss(context: Context, pick: FontPick): String = when (pick) {
     FontPick.System -> ""
-    FontPick.Wenkai -> wenkaiFontCss()
+    FontPick.Wenkai -> if (BuiltinFont.isInstalled(context)) wenkaiFontCss() else ""
     is FontPick.Imported -> {
         val file = UserFonts.file(context, pick.id)
         if (file == null) "" else fontFaceCss(USER_FONT_FAMILY, userFontWebUrl(pick.id, file.length()), null)
@@ -1306,8 +1306,8 @@ private class ReadmeWebViewClient(
     private val baseDir: String,
     private val documentUrl: String,
     private val imageCache: ReadmeImageCache,
-    /** 内置字体字节（`assets/fonts/`）；只在 WebView 请求字体 URL 时读。 */
-    private val assets: AssetManager,
+    /** 内置字体文件（按需下载到 `filesDir/fonts/builtin/`）；只在 WebView 请求字体 URL 时读。 */
+    private val builtinFontFile: () -> File?,
     /** 导入字体：id → 磁盘文件；文件已被删除时返回 null（页面回落系统字体）。 */
     private val userFontFile: (String) -> File?,
     private val onLinkClick: (Destination) -> Unit,
@@ -1399,7 +1399,10 @@ private class ReadmeWebViewClient(
         if (request.url.host == WENKAI_WEB_HOST) {
             val path = request.url.path.orEmpty()
             if (path == WENKAI_WEB_PATH) {
-                return fontResponse { assets.open(WENKAI_FONT_ASSET) }
+                // 字体没下载（离线首启 / 用户清过数据）：返回 404，让 `@font-face` 自己失败，
+                // 正文按 CSS 里的系统字体栈渲染。不要返回 200 的空体 —— 那会被当成「字体已加载」。
+                val file = builtinFontFile() ?: return blockedResponse(404)
+                return fontResponse { file.inputStream() }
             }
             // 导入字体：只认 `/userfonts/<12 位小写十六进制>.ttf` 这一种形状。
             // 形状先校验、再拼文件名 —— 路径穿越（`../`）在第一道就被拒，不会碰到文件系统。

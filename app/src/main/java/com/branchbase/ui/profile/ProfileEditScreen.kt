@@ -23,11 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -58,24 +53,25 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
+import com.branchbase.core.optNonNullString
 import com.branchbase.ui.CardElevation
 import com.branchbase.ui.CardShape
 import com.branchbase.ui.cardSurface
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.repository.Feedback
 import com.branchbase.ui.task.TaskKind
 import com.branchbase.ui.task.TaskStore
+import com.branchbase.ui.theme.CardShadowLevel
 import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.cardShadow
 import com.branchbase.ui.theme.iconTap
 import com.branchbase.ui.theme.rememberPressFeedback
-import com.branchbase.ui.theme.cardShadow
-import com.branchbase.ui.theme.CardShadowLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import com.branchbase.core.optNonNullString
 
 /**
  * 编辑资料页：修改当前登录用户的 GitHub 公开资料（PATCH /user）。
@@ -215,7 +211,7 @@ fun ProfileEditScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back),
+                BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back),
                 tint = Primer.IconPrimary,
                 modifier = Modifier.size(24.dp).iconTap { attemptBack() },
             )
@@ -263,21 +259,21 @@ fun ProfileEditScreen(
             }
             Spacer(Modifier.height(8.dp))
 
-            EditCard(Icons.Outlined.Person, stringResource(R.string.label_profile_section_basic)) {
+            EditCard(BranchbaseIcons.Outlined.Person, stringResource(R.string.label_profile_section_basic)) {
                 EditField(stringResource(R.string.label_name), name, stringResource(R.string.hint_display_name), { name = it })
                 EditField(stringResource(R.string.label_bio), bio, stringResource(R.string.hint_bio), { if (it.length <= 160) bio = it }, singleLine = false, last = true)
             }
 
             Spacer(Modifier.height(8.dp))
 
-            EditCard(Icons.Outlined.Work, stringResource(R.string.label_profile_section_work)) {
+            EditCard(BranchbaseIcons.Outlined.Work, stringResource(R.string.label_profile_section_work)) {
                 EditField(stringResource(R.string.label_company), company, stringResource(R.string.hint_company), { company = it })
                 EditField(stringResource(R.string.label_location), location, stringResource(R.string.label_city_region), { location = it }, last = true)
             }
 
             Spacer(Modifier.height(8.dp))
 
-            EditCard(Icons.Outlined.Link, stringResource(R.string.label_profile_section_links)) {
+            EditCard(BranchbaseIcons.Outlined.Link, stringResource(R.string.label_profile_section_links)) {
                 EditField(stringResource(R.string.label_website), blog, "https://example.com", { blog = it }, mono = true)
                 EditField(stringResource(R.string.label_social_accounts), twitter, stringResource(R.string.hint_twitter_username), { twitter = it }, mono = true, last = true)
             }

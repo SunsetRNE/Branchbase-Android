@@ -74,7 +74,8 @@
 | 关于 | `Filled.Info` | 信息 |
 | 退出登录 | `AutoMirrored.Filled.Logout` | 出门 |
 
-全部取自仓库里已经在用的图标（`material-icons-extended` 已在依赖里），没有新增图标资源。
+全部取自仓库里已经在用的图标（当时在 `material-icons-extended` 依赖里；versionCode 408 起改为
+本地集中表 `ui/icons/BranchbaseIcons.kt`，名字与档位不变），没有新增图标资源。
 
 ### 与旧主页的逐行差异
 

@@ -1,82 +1,69 @@
 package com.branchbase.ui.auth
 
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.ui.res.painterResource
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.branchbase.R
-import com.branchbase.ui.theme.color
-import com.branchbase.ui.theme.TintRole
-import com.branchbase.ui.theme.AppIcon
-import androidx.compose.material.icons.filled.BrightnessAuto
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.runtime.collectAsState
-import com.branchbase.ui.theme.ThemeMode
-import com.branchbase.ui.theme.ThemeRuntime
-import com.branchbase.ui.theme.AnimatedStateIcon
-import com.branchbase.ui.theme.iconTap
-import com.branchbase.ui.theme.rememberPressFeedback
-import com.branchbase.ui.theme.Primer
 import android.content.Intent
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.Password
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.*
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.branchbase.R
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.BackDisposition
 import com.branchbase.ui.profile.SubPageHeader
+import com.branchbase.ui.theme.AnimatedStateIcon
+import com.branchbase.ui.theme.AppIcon
 import com.branchbase.ui.theme.AsyncActionLabel
 import com.branchbase.ui.theme.ElementMotion
+import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.ThemeMode
+import com.branchbase.ui.theme.ThemeRuntime
+import com.branchbase.ui.theme.TintRole
+import com.branchbase.ui.theme.color
+import com.branchbase.ui.theme.iconTap
+import com.branchbase.ui.theme.rememberPressFeedback
 import com.branchbase.ui.theme.rememberPulse
 import com.branchbase.ui.theme.revealEnter
 import com.branchbase.ui.theme.revealExit
@@ -331,9 +318,9 @@ fun ThemeModeSwitch(modifier: Modifier = Modifier) {
     val mode by ThemeRuntime.mode.collectAsState()
     val press = rememberPressFeedback()
     val icon = when (mode) {
-        ThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
-        ThemeMode.LIGHT -> Icons.Filled.LightMode
-        ThemeMode.DARK -> Icons.Filled.DarkMode
+        ThemeMode.SYSTEM -> BranchbaseIcons.Filled.BrightnessAuto
+        ThemeMode.LIGHT -> BranchbaseIcons.Filled.LightMode
+        ThemeMode.DARK -> BranchbaseIcons.Filled.DarkMode
     }
     Box(
         modifier = modifier
@@ -377,26 +364,26 @@ private data class AuthFlowStep(
 /** 授权登录（OAuth）流程要点 */
 private val oauthFlowSteps = listOf(
     AuthFlowStep(
-        Icons.Filled.OpenInBrowser,
+        BranchbaseIcons.Filled.OpenInBrowser,
         R.string.login_step_oauth_open_title,
         R.string.login_step_oauth_open_desc,
         TintRole.ACCENT,
     ),
     AuthFlowStep(
-        Icons.Filled.Password,
+        BranchbaseIcons.Filled.Password,
         R.string.login_step_oauth_device_title,
         R.string.login_step_oauth_device_desc,
         TintRole.WARNING,
         highlight = true,
     ),
     AuthFlowStep(
-        Icons.Filled.VerifiedUser,
+        BranchbaseIcons.Filled.VerifiedUser,
         R.string.login_step_oauth_authorize_title,
         R.string.login_step_oauth_authorize_desc,
         TintRole.DONE,
     ),
     AuthFlowStep(
-        Icons.Filled.CheckCircle,
+        BranchbaseIcons.Filled.CheckCircle,
         R.string.login_step_oauth_done_title,
         R.string.login_step_oauth_done_desc,
         TintRole.SUCCESS,
@@ -406,26 +393,26 @@ private val oauthFlowSteps = listOf(
 /** 密钥登录（PAT）流程要点 */
 private val keyFlowSteps = listOf(
     AuthFlowStep(
-        Icons.Filled.Settings,
+        BranchbaseIcons.Filled.Settings,
         R.string.login_step_key_create_title,
         R.string.login_step_key_create_desc,
         TintRole.ACCENT,
     ),
     AuthFlowStep(
-        Icons.Filled.Checklist,
+        BranchbaseIcons.Filled.Checklist,
         R.string.login_step_key_scopes_title,
         R.string.login_step_key_scopes_desc,
         TintRole.DONE,
         highlight = true,
     ),
     AuthFlowStep(
-        Icons.Filled.ContentPaste,
+        BranchbaseIcons.Filled.ContentPaste,
         R.string.login_step_key_paste_title,
         R.string.login_step_key_paste_desc,
         TintRole.WARNING,
     ),
     AuthFlowStep(
-        Icons.Filled.Shield,
+        BranchbaseIcons.Filled.Shield,
         R.string.login_step_key_no_otp_title,
         R.string.login_step_key_no_otp_desc,
         TintRole.SUCCESS,
@@ -884,7 +871,7 @@ private fun ScopeChecklist() {
                 ) {
                     if (on) {
                         Icon(
-                            Icons.Filled.Check,
+                            BranchbaseIcons.Filled.Check,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(12.dp),
@@ -1336,7 +1323,7 @@ fun LoginErrorScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.Filled.ErrorOutline,
+                        BranchbaseIcons.Filled.ErrorOutline,
                         contentDescription = null,
                         tint = Primer.Red500,
                         modifier = Modifier.size(28.dp),

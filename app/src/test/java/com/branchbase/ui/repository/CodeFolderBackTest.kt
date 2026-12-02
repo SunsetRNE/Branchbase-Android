@@ -116,7 +116,7 @@ class CodeFolderBackTest {
         assertTrue("「上一层」行要整行可点", list.contains("private fun ParentFolderRow(onClick: () -> Unit)"))
         // 渲染口径：文件管理器那套「文件夹 + `..`」（2026-09-26 用户拍板，替换掉原先的上箭头 + 「上一层」文案）
         assertTrue("上一层用 `..` 当名字（文件管理器的老约定）", list.contains("private const val PARENT_ENTRY_NAME = \"..\""))
-        assertTrue("上一层长得像目录项：与目录行同一个文件夹图标", list.contains("Icons.Filled.Folder,") && list.contains("PARENT_ENTRY_NAME,"))
+        assertTrue("上一层长得像目录项：与目录行同一个文件夹图标", list.contains("BranchbaseIcons.Filled.Folder,") && list.contains("PARENT_ENTRY_NAME,"))
         assertFalse("不该再有只在这里出现的上箭头", list.contains("KeyboardArrowUp"))
         assertTrue(
             "看名字看不出「上一层」的含义，a11y 标签必须兜底",

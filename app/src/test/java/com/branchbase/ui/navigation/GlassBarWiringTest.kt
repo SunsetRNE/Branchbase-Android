@@ -1,8 +1,6 @@
 package com.branchbase.ui.navigation
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Notifications
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.R
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -30,7 +28,7 @@ class GlassBarWiringTest {
     }
 
     private fun item(selected: Boolean) = GlassBarItem(
-        icon = Icons.Filled.Home,
+        icon = BranchbaseIcons.Filled.Home,
         labelRes = R.string.nav_home,
         selected = selected,
         onClick = {},
@@ -173,8 +171,8 @@ class GlassBarWiringTest {
     fun `badgeCountDoesNotAffectSelection`() {
         // 角标是叠加层，不参与槽位判定：带 badgeCount 的项「没选中」时仍然是 -1
         val items = listOf(
-            GlassBarItem(Icons.Filled.Home, R.string.nav_home, false, {}),
-            GlassBarItem(Icons.Filled.Notifications, R.string.nav_messages, false, {}, badgeCount = 3),
+            GlassBarItem(BranchbaseIcons.Filled.Home, R.string.nav_home, false, {}),
+            GlassBarItem(BranchbaseIcons.Filled.Notifications, R.string.nav_messages, false, {}, badgeCount = 3),
         )
         assertEquals(-1, selectedBarSlot(items))
     }

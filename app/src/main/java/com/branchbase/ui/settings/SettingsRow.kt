@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -41,16 +39,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.ui.TintChip
 import com.branchbase.ui.cardSurface
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
 import com.branchbase.ui.theme.selectionColor
@@ -418,7 +417,7 @@ fun NavRow(
         if (enabled) {
             Spacer(Modifier.width(6.dp))
             Icon(
-                Icons.Filled.ChevronRight,
+                BranchbaseIcons.Filled.ChevronRight,
                 contentDescription = null,
                 tint = Primer.TextTertiary,
                 modifier = Modifier.size(LocalSettingsDensity.current.chevronSize),

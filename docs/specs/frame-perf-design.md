@@ -175,7 +175,7 @@ compare  改前 / 改后对比两份 .json
 |---|---|---|---|
 | 1 | `PageSwitcher` 对**无 payload** 的路由保活（`ProfileRoute.Sub(page)` 是纯 enum，正好绕开「key 带 payload」那条否决理由），先只开 `SubPage.Settings` | 重进的绘制段 45.9ms/次 → 近 0 | 内存 / 数据变旧（要挂 `rememberPageResumeTick`）/ 返回键 |
 | 2 | 首屏行数瘦身：长 `sub` 收成单行或移进 L2、组内行拆成 item | 首屏 7~8 行 → 3~4，绘制近似按比例 | 信息量下降，要过 `settings-design.md §6.2` |
-| 3 | 图标：`material-icons-extended`（classes.jar 37.4MB）里的 `Palette/Translate/Tune/…` 与 `ChevronRight` 都不在 core 的 58 个里；**矢量路径在绘制期才 parse**（`PathComponent.draw → updatePath`），每次进入重付 | 削「动画」+「绘制」 | 视觉与规范要一起改；顺带开 R8 剔未用图标 |
+| 3 | 图标：`material-icons-extended`（classes.jar 37.4MB）里的 `Palette/Translate/Tune/…` 与 `ChevronRight` 都不在 core 的 58 个里；**矢量路径在绘制期才 parse**（`PathComponent.draw → updatePath`），每次进入重付 | 削「动画」+「绘制」 | 视觉与规范要一起改；~~顺带开 R8 剔未用图标~~ **versionCode 408 已改为本地 119 个 `ImageVector`（`ui/icons/BranchbaseIcons.kt`），extended 依赖整体下线** |
 | 4 | baseline profile 补 `com/branchbase`（现状合并后的 profile 里 **0 条**是自己的，4977 行全是依赖），并评估 `isMinifyEnabled=false` | 冷启动后首次执行整体受益 | 出包/CI 流程变化 |
 
 > 1.0.65 那次只做了两处**行为不变**的减法（禁用行的半透明乘进颜色、状态胶囊的圆角走

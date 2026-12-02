@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,8 +18,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.theme.CardShadowLevel
+import com.branchbase.ui.theme.Primer
 
 /**
  * 抽屉里的一行：**高密度浮层卡**（10dp 圆角 / 2dp 阴影 / 3dp 卡距）+ 图标牌 + 名称 + ✓。
@@ -82,7 +81,7 @@ internal fun DrawerOptionRow(
         }
         if (selected) {
             Icon(
-                Icons.Filled.Check,
+                BranchbaseIcons.Filled.Check,
                 contentDescription = null,
                 tint = Primer.Blue500,
                 modifier = Modifier.size(16.dp),

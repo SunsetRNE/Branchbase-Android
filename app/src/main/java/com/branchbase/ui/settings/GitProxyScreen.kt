@@ -10,12 +10,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,12 +20,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.branchbase.R
+import com.branchbase.core.RustBridge
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.profile.SubPageHeader
 import com.branchbase.ui.theme.Primer
-import com.branchbase.core.RustBridge
 
 /**
  * Git 代理（设置 → 网络 → Git 代理）—— 二级输入页。
@@ -112,7 +111,7 @@ fun GitProxyScreen(onBack: () -> Unit) {
             if (saved.isNotEmpty()) {
                 SettingsSection(stringResource(R.string.state_currently_active)) {
                     InfoRow(
-                        icon = Icons.Filled.Check,
+                        icon = BranchbaseIcons.Filled.Check,
                         name = stringResource(R.string.label_proxy_address),
                         value = displayGitProxy(saved),
                         divider = false,

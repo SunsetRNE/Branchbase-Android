@@ -59,6 +59,12 @@ require(uiProfile in setOf("standard", "accessible")) {
 
 // 默认字体：system / wenkai。只决定「用户从没在设置里选过」时的初值 ——
 // 用户在设置里切过一次之后，一律以 `font_choice` 为准（构建参数不再影响他）。
+//
+// ⚠️ versionCode 408 起语义变了：文楷不再随 APK 分发（25MB 移出基础包），
+// 所以 `wenkai` **不等于「这个变体内置文楷」**，而是「首启把该档设为偏好，并在后台尝试下载」。
+// 下载失败 / 离线时正文与界面先按系统字体渲染（`FontRuntime` 会把未安装的 Wenkai 降级成
+// System），设置页可重试；下载成功后自动生效。构建参数**不再改变包体**，只改变首启行为。
+//
 // 本地等价 `-PdefaultFont=wenkai`；CI 手动触发工作流时由 `default_font` 入参注入
 // （见 .github/workflows/build-beta.yml 与 docs/specs/BUILD-NOTES.md §10.8）。
 val defaultFont: String = providers.gradleProperty("defaultFont").getOrElse("system")
@@ -99,11 +105,11 @@ android {
      */
     androidResources {
         generateLocaleConfig = true
-        // 正文字体（霞鹜文楷屏幕版，24.9MB TTF）**不压缩**：两个消费者都要按字节流读它 ——
-        // `Typeface.createFromAsset` 与 WebView 的 `@font-face`。压缩后每次打开都要先解出
-        // 一整个 25MB 的临时缓冲区（本机 1GB 内存，低端真机也紧张）；不压缩则两边都是
-        // 直接 mmap 同一份文件页，APK 体积也只大 ~3%。
-        noCompress += "ttf"
+        // 注意：这里曾经有一条针对 `ttf` 的 `noCompress` 声明 —— 正文字体是一份 24.9MB 的 TTF 资产，
+        // 两个消费者（`Typeface` 与 WebView `@font-face`）都要按字节流读它。
+        // 从 versionCode 408 起字体**按需下载**（`core/fonts/BuiltinFont.kt`），
+        // APK 里不再有 ttf 资产，这条 noCompress 也就没有服务对象了：
+        // 留着它只会让以后误放回来的字体悄悄变大包体（压缩率与内存的取舍见 BUILD-NOTES §10.8）。
     }
 
     defaultConfig {
@@ -413,7 +419,6 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
-    implementation(libs.androidx.material.icons.extended)
     implementation(libs.coil.compose)
     implementation(libs.coil.svg)
     implementation(libs.androidx.room.runtime)

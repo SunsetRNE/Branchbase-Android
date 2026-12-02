@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -25,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.branchbase.R
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.profile.ModeOptionRow
 import com.branchbase.ui.profile.SubPageHeader
@@ -131,7 +130,7 @@ fun ThemeScreen(onBack: () -> Unit) {
             // 不要回到设置主页加开关。
             SettingsSection(stringResource(R.string.label_navigation_group)) {
                 SwitchRow(
-                    icon = Icons.Filled.Tune,
+                    icon = BranchbaseIcons.Filled.Tune,
                     name = stringResource(R.string.label_glass_navigation),
                     // 说明**随开关状态换一句话**（2026-11 决策）：关时讲「现在是什么」，开时讲
                     // 「已经发生什么」。比一句静态解释更容易一眼确认当前形态。

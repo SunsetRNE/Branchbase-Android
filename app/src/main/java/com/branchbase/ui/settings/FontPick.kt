@@ -2,6 +2,7 @@ package com.branchbase.ui.settings
 
 import android.content.Context
 import com.branchbase.BuildConfig
+import com.branchbase.core.fonts.BuiltinFont
 import com.branchbase.core.fonts.UserFonts
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -79,18 +80,32 @@ sealed interface FontPick {
 fun buildDefaultFont(): FontPick = FontPick.fromBuildId(BuildConfig.DEFAULT_FONT)
 
 /**
+ * 存下来的**偏好**（不解析文件是否存在）。
+ *
+ * 与 [fontPick] 分开的原因：内置文楷改为按需下载之后，「用户选过文楷」与「文楷字节在不在」
+ * 是两个状态。偏好要保留（下载完自动生效、设置页要显示这一行是用户选过的档），
+ * 而渲染只能用**生效**档位（字节不在就是系统字体）。启动预取读的是这个函数。
+ */
+fun fontPreference(context: Context): FontPick {
+    val stored = SettingsKeys.prefs(context).getString(SettingsKeys.FONT_CHOICE, null)
+    return FontPick.parse(stored, buildDefaultFont())
+}
+
+/**
  * 读取**当前生效**的字体档位。
  *
  * - 缺键 = 构建期默认；
- * - 存了导入项但文件没了（清数据 / 手动删过）= 回落默认（见 [FontRuntime.init] 会顺手清掉死引用）。
+ * - 存了导入项但文件没了（清数据 / 手动删过）= 回落默认（见 [FontRuntime.init] 会顺手清掉死引用）；
+ * - 选了内置文楷但**还没下载**（或字节被清掉）= 回落系统字体。这一档不写回偏好：
+ *   等下载完成后 [FontRuntime] 会自己切过去；写回 `SYSTEM` 会把用户的选择弄丢。
  */
-fun fontPick(context: Context): FontPick {
-    val stored = SettingsKeys.prefs(context).getString(SettingsKeys.FONT_CHOICE, null)
-    return resolveFontPick(context, FontPick.parse(stored, buildDefaultFont()))
-}
+fun fontPick(context: Context): FontPick = resolveFontPick(context, fontPreference(context))
 
-private fun resolveFontPick(context: Context, pick: FontPick): FontPick =
-    if (pick is FontPick.Imported && UserFonts.file(context, pick.id) == null) buildDefaultFont() else pick
+private fun resolveFontPick(context: Context, pick: FontPick): FontPick = when {
+    pick is FontPick.Imported && UserFonts.file(context, pick.id) == null -> buildDefaultFont()
+    pick is FontPick.Wenkai && !BuiltinFont.isInstalled(context) -> FontPick.System
+    else -> pick
+}
 
 /** 写入字体档位（调用方紧接着要同步 [FontRuntime]）。 */
 fun setFontPick(context: Context, pick: FontPick) {
@@ -109,12 +124,18 @@ object FontRuntime {
     private val _pick = MutableStateFlow<FontPick>(FontPick.System)
     val pick: StateFlow<FontPick> = _pick.asStateFlow()
 
-    /** 启动时同步一次；若存的是已被删除的导入项，顺手清掉死引用。 */
+    /**
+     * 启动时同步一次。
+     *
+     * 只对**导入项**写回死引用（文件被删 → 回落到默认档并落盘）；内置文楷**不写回**：
+     * 未下载只是「还没好」，偏好要继续留着，下载完成后才能自动生效。
+     * 同时刷新一次 [BuiltinFont] 的安装状态，设置页不必自己猜。
+     */
     fun init(context: Context) {
-        val stored = SettingsKeys.prefs(context).getString(SettingsKeys.FONT_CHOICE, null)
-        val parsed = FontPick.parse(stored, buildDefaultFont())
-        val resolved = resolveFontPick(context, parsed)
-        if (stored != null && parsed != resolved) setFontPick(context, resolved)
+        val preference = fontPreference(context)
+        val resolved = resolveFontPick(context, preference)
+        if (preference is FontPick.Imported && preference != resolved) setFontPick(context, resolved)
+        BuiltinFont.refresh(context)
         _pick.value = resolved
     }
 

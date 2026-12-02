@@ -8,52 +8,34 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.CallSplit
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.AccountTree
-import androidx.compose.material.icons.filled.CompareArrows
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sell
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -64,23 +46,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.json.JSONObject
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.ui.resolve
-import com.branchbase.ui.theme.selectionColor
-import com.branchbase.cache.PreloadStore
 import com.branchbase.cache.PrefetchReason
+import com.branchbase.cache.PreloadStore
 import com.branchbase.cache.RepoPrefetcher
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
@@ -88,6 +67,12 @@ import com.branchbase.core.GithubWebSession
 import com.branchbase.core.RepoCredentialStore
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorText
+import com.branchbase.core.optNonNullString
+import com.branchbase.ui.FloatCardShape
+import com.branchbase.ui.FloatingCardButton
+import com.branchbase.ui.LoadState
+import com.branchbase.ui.adaptive.AdaptiveLayoutPolicy
+import com.branchbase.ui.adaptive.LocalLayoutPlan
 import com.branchbase.ui.auth.keyTokenCreateUrl
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
@@ -98,42 +83,41 @@ import com.branchbase.ui.decision.UndoCommitScreen
 import com.branchbase.ui.decision.UnpushedCommit
 import com.branchbase.ui.decision.UpstreamSetupScreen
 import com.branchbase.ui.decision.parseGitStatus
+import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.ui.loadStateOf
 import com.branchbase.ui.log.Logger
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.GlassBar
+import com.branchbase.ui.navigation.GlassBarItem
 import com.branchbase.ui.navigation.MoreBubbleHandle
 import com.branchbase.ui.navigation.MoreBubbleItem
-import com.branchbase.ui.navigation.GlassBarItem
 import com.branchbase.ui.navigation.NavigationShell
 import com.branchbase.ui.navigation.PageBackHandler
-import com.branchbase.ui.FloatingCardButton
-import com.branchbase.ui.FloatCardShape
-import com.branchbase.ui.LoadState
-import com.branchbase.ui.loadStateOf
-import com.branchbase.ui.theme.SkeletonRows
-import com.branchbase.ui.theme.skeletonRowsFor
 import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.navigation.PageSwitcher
 import com.branchbase.ui.navigation.TabSwitcher
 import com.branchbase.ui.profile.CommitMode
-import com.branchbase.ui.profile.SubPage
 import com.branchbase.ui.profile.CommitModePickerDialog
+import com.branchbase.ui.profile.SubPage
 import com.branchbase.ui.profile.commitMode
 import com.branchbase.ui.profile.saveCommitMode
+import com.branchbase.ui.resolve
 import com.branchbase.ui.settings.GlassNavigationRuntime
-import com.branchbase.ui.theme.iconTap
-import com.branchbase.ui.adaptive.AdaptiveLayoutPolicy
-import com.branchbase.ui.adaptive.LocalLayoutPlan
 import com.branchbase.ui.settings.workflowDefaultHistory
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
-import com.branchbase.ui.theme.rememberPressFeedback
 import com.branchbase.ui.theme.CardShadowLevel
+import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.SkeletonRows
+import com.branchbase.ui.theme.TintRole
+import com.branchbase.ui.theme.iconTap
+import com.branchbase.ui.theme.rememberPressFeedback
+import com.branchbase.ui.theme.selectionColor
+import com.branchbase.ui.theme.skeletonRowsFor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.branchbase.core.optNonNullString
+import org.json.JSONObject
 
 /**
  * 仓库详情页容器：顶部返回 + 内容区（分页切换）+ 底部导航（5 项 + ⋮ 气泡）。
@@ -1880,13 +1864,13 @@ private fun CodePageGitPanel(
         GitBubbleAction(
             key = "branch",
             label = stringResource(R.string.nav_branch_manage),
-            icon = Icons.Filled.AccountTree,
+            icon = BranchbaseIcons.Filled.AccountTree,
             onClick = onOpenBranchManage,
         ),
         GitBubbleAction(
             key = "compare",
             label = stringResource(R.string.action_compare_branches),
-            icon = Icons.Filled.CompareArrows,
+            icon = BranchbaseIcons.Filled.CompareArrows,
             enabled = otherBranch != null,
             onClick = { otherBranch?.let { onOpenCompare(defaultBranch, it) } },
         ),
@@ -1898,7 +1882,7 @@ private fun CodePageGitPanel(
                 localGit.exists && localGit.needsPull -> stringResource(R.string.action_pull_remote_branch)
                 else -> stringResource(R.string.nav_local_branch_sync)
             },
-            icon = Icons.Filled.Sync,
+            icon = BranchbaseIcons.Filled.Sync,
             enabled = localGit.exists,
             onClick = onOpenLocalSync,
         ),
@@ -1908,7 +1892,7 @@ private fun CodePageGitPanel(
         GitBubbleAction(
             key = "refresh",
             label = stringResource(R.string.action_refresh),
-            icon = Icons.Filled.Refresh,
+            icon = BranchbaseIcons.Filled.Refresh,
             onClick = onRefresh,
         ),
     )
@@ -2002,7 +1986,7 @@ private fun RepoHeaderRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            Icons.AutoMirrored.Filled.ArrowBack,
+            BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
             contentDescription = stringResource(R.string.action_back),
             tint = Primer.IconPrimary,
             modifier = Modifier.size(24.dp).iconTap { onBack() },
@@ -2022,7 +2006,7 @@ private fun RepoHeaderRow(
             Spacer(Modifier.width(2.dp))
         }
         Icon(
-            Icons.Filled.Refresh,
+            BranchbaseIcons.Filled.Refresh,
             contentDescription = stringResource(R.string.action_refresh),
             tint = Primer.IconPrimary,
             modifier = Modifier.size(22.dp).iconTap { onRefresh() },
@@ -2051,7 +2035,7 @@ private fun BranchChip(branch: String?, onClick: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                Icons.AutoMirrored.Filled.CallSplit,
+                BranchbaseIcons.AutoMirrored.Filled.CallSplit,
                 contentDescription = null,
                 tint = Primer.IconSecondary,
                 modifier = Modifier.size(13.dp),
@@ -2129,7 +2113,7 @@ private fun BranchSwitchDialog(
                         .padding(horizontal = 9.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = Primer.TextTertiary, modifier = Modifier.size(14.dp))
+                    Icon(BranchbaseIcons.Filled.Search, contentDescription = null, tint = Primer.TextTertiary, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(7.dp))
                     Box(Modifier.weight(1f)) {
                         if (query.isEmpty()) {
@@ -2200,7 +2184,7 @@ private fun BranchRow(item: BranchItem, selected: Boolean, onClick: () -> Unit) 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            Icons.AutoMirrored.Filled.CallSplit,
+            BranchbaseIcons.AutoMirrored.Filled.CallSplit,
             contentDescription = null,
             tint = if (selected) Primer.Blue500 else Primer.IconSecondary,
             modifier = Modifier.size(16.dp),
@@ -2229,7 +2213,7 @@ private fun BranchRow(item: BranchItem, selected: Boolean, onClick: () -> Unit) 
             Spacer(Modifier.width(6.dp))
         }
         if (selected) {
-            Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.label_current_branch_marker), tint = Primer.Blue500, modifier = Modifier.size(16.dp))
+            Icon(BranchbaseIcons.Filled.Check, contentDescription = stringResource(R.string.label_current_branch_marker), tint = Primer.Blue500, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -2249,11 +2233,11 @@ private val branchPages = setOf(
 // ── 底部导航（5 项 + ⋮ 气泡） ──
 
 private val bottomTabs = listOf(
-    RepoPage.Overview to Icons.Filled.Info,
-    RepoPage.Code to Icons.Filled.Code,
-    RepoPage.Issues to Icons.Filled.ErrorOutline,
-    RepoPage.Workflows to Icons.Filled.PlayArrow,
-    RepoPage.Releases to Icons.Filled.Sell,
+    RepoPage.Overview to BranchbaseIcons.Filled.Info,
+    RepoPage.Code to BranchbaseIcons.Filled.Code,
+    RepoPage.Issues to BranchbaseIcons.Filled.ErrorOutline,
+    RepoPage.Workflows to BranchbaseIcons.Filled.PlayArrow,
+    RepoPage.Releases to BranchbaseIcons.Filled.Sell,
 )
 
 /**
@@ -2289,10 +2273,10 @@ private const val BUBBLE_ACTION_BRANCH_SYNC = "branchSync"
  * [BranchManageScreen] 对新建/删除的处理一致（那里也是隐藏，只留只读的对比）。
  */
 private fun bubbleEntries(canPush: Boolean): List<BubbleEntry> = listOfNotNull(
-    BubbleEntry.Page(RepoPage.PullRequests, Icons.AutoMirrored.Filled.CallSplit),
-    BubbleEntry.Page(RepoPage.Commits, Icons.Filled.History),
-    BubbleEntry.Page(RepoPage.Settings, Icons.Filled.Settings),
-    BubbleEntry.Action(R.string.bubble_branch_sync, Icons.Filled.Sync, BUBBLE_ACTION_BRANCH_SYNC).takeIf { canPush },
+    BubbleEntry.Page(RepoPage.PullRequests, BranchbaseIcons.AutoMirrored.Filled.CallSplit),
+    BubbleEntry.Page(RepoPage.Commits, BranchbaseIcons.Filled.History),
+    BubbleEntry.Page(RepoPage.Settings, BranchbaseIcons.Filled.Settings),
+    BubbleEntry.Action(R.string.bubble_branch_sync, BranchbaseIcons.Filled.Sync, BUBBLE_ACTION_BRANCH_SYNC).takeIf { canPush },
 )
 
 /**

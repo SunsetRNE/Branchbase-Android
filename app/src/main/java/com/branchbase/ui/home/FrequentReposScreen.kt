@@ -11,8 +11,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,21 +27,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import com.branchbase.ui.CardElevation
-import com.branchbase.ui.cardSurface
-import com.branchbase.ui.CardShape
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CallSplit
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -49,8 +39,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,18 +62,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.core.RustBridge
+import com.branchbase.core.optNonNullString
+import com.branchbase.ui.CardElevation
+import com.branchbase.ui.CardShape
+import com.branchbase.ui.cardSurface
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.profile.SubPageHeader
 import com.branchbase.ui.settings.SettingsKeys
+import com.branchbase.ui.theme.CardShadowLevel
 import com.branchbase.ui.theme.ElementMotion
 import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
 import com.branchbase.ui.theme.cardShadow
-import com.branchbase.ui.theme.CardShadowLevel
+import com.branchbase.ui.theme.iconTap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import com.branchbase.core.optNonNullString
 
 /**
  * 「常用仓库」管理页（首页长按标题 / 点右上管理图标进入）。
@@ -185,7 +180,7 @@ fun FrequentReposScreen(sessionJson: String, onBack: () -> Unit) {
                 Spacer(Modifier.width(10.dp))
             }
             Icon(
-                Icons.Filled.Refresh,
+                BranchbaseIcons.Filled.Refresh,
                 contentDescription = stringResource(R.string.action_refresh),
                 tint = Primer.Blue500,
                 modifier = Modifier.size(20.dp).iconTap { refreshKey++ },
@@ -319,7 +314,7 @@ private fun PinCheckIcon(selected: Boolean) {
             // 纯装饰：整行已是 `selectable(role = Checkbox)`，选中态由读屏自己念，
             // 再挂一个 contentDescription 只会念两遍
             Icon(
-                Icons.Filled.CheckCircle,
+                BranchbaseIcons.Filled.CheckCircle,
                 contentDescription = null,
                 tint = Primer.Blue500,
                 modifier = Modifier.size(20.dp),
@@ -440,7 +435,7 @@ private fun SelectedReposSheet(
                             modifier = Modifier.weight(1f),
                         )
                         Icon(
-                            Icons.Filled.Close,
+                            BranchbaseIcons.Filled.Close,
                             contentDescription = stringResource(R.string.action_remove),
                             tint = Primer.IconSecondary,
                             modifier = Modifier.size(18.dp).iconTap { onRemove(fullName) },
@@ -547,13 +542,13 @@ private fun PinnableRepoRow(repo: RepoSummary, selected: Boolean, onToggle: () -
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Star, contentDescription = null, tint = Primer.IconSecondary, modifier = Modifier.size(14.dp))
+                    Icon(BranchbaseIcons.Filled.Star, contentDescription = null, tint = Primer.IconSecondary, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(2.dp))
                     Text(repo.stars, fontSize = 12.sp, color = Primer.TextSecondary)
                 }
                 if (repo.forks != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.CallSplit, contentDescription = null, tint = Primer.IconSecondary, modifier = Modifier.size(14.dp))
+                        Icon(BranchbaseIcons.Filled.CallSplit, contentDescription = null, tint = Primer.IconSecondary, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(2.dp))
                         Text(repo.forks, fontSize = 12.sp, color = Primer.TextSecondary)
                     }

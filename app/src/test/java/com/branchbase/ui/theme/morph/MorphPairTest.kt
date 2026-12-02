@@ -1,8 +1,6 @@
 package com.branchbase.ui.theme.morph
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Remove
+import com.branchbase.ui.icons.BranchbaseIcons
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,8 +59,8 @@ class MorphPairTest {
         // 那个量级正是缓存命中）。而新建 pair 是真正的首次：1.34ms vs 0.29µs（≈4600×），稳定成立。
         val pair = MorphPair(
             name = "test⇄probe",
-            from = Icons.Filled.Add,
-            to = Icons.Filled.Remove,
+            from = BranchbaseIcons.Filled.Add,
+            to = BranchbaseIcons.Filled.Remove,
             expectation = MorphExpectation.Morph,
         )
 

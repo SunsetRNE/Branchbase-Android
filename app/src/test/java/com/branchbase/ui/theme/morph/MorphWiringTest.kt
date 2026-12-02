@@ -59,7 +59,7 @@ class MorphWiringTest {
             "「+ / −」两个字符的硬切已经被形变替换，别退回去",
             text.contains("if (expanded) \"−\" else \"+\""),
         )
-        assertFalse("过滤按钮不再直接写死 Tune 图标（改由台账决定形变或降级）", text.contains("Icons.Filled.Tune"))
+        assertFalse("过滤按钮不再直接写死 Tune 图标（改由台账决定形变或降级）", text.contains("BranchbaseIcons.Filled.Tune"))
     }
 
     @Test

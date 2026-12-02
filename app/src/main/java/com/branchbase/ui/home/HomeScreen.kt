@@ -27,35 +27,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CallSplit
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Timeline
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.semantics.collapse
-import androidx.compose.ui.semantics.expand
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,36 +46,44 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import com.branchbase.R
+import com.branchbase.cache.PageCache
+import com.branchbase.cache.RepoPrefetcher
+import com.branchbase.cache.SearchCacheDatabase
+import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.AccountStore
 import com.branchbase.core.RustBridge
+import com.branchbase.core.optNonNullString
 import com.branchbase.ui.LocalizedText
 import com.branchbase.ui.TintChip
 import com.branchbase.ui.cardSurface
+import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.ui.log.Logger
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import com.branchbase.ui.navigation.PageResumeEffect
+import com.branchbase.ui.notification.NotificationPrefetcher
+import com.branchbase.ui.theme.Avatar
+import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
 import com.branchbase.ui.theme.iconTap
-import com.branchbase.ui.theme.Avatar
-import com.branchbase.cache.PageCache
-import com.branchbase.cache.SearchCacheDatabase
-import com.branchbase.cache.SearchCacheManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.branchbase.ui.theme.Primer
-import com.branchbase.cache.RepoPrefetcher
-import com.branchbase.ui.notification.NotificationPrefetcher
-import com.branchbase.ui.navigation.PageResumeEffect
-import com.branchbase.ui.log.Logger
 import org.json.JSONObject
-import com.branchbase.core.optNonNullString
 
 /**
  * 计数未知时的占位（部分失败）：不猜数字，也不让整块变成空态。
@@ -376,10 +362,10 @@ fun HomeScreen(
             item {
                 SectionHeader(
                     title = stringResource(R.string.label_frequent_repos),
-                    icon = Icons.Filled.Folder,
+                    icon = BranchbaseIcons.Filled.Folder,
                     tint = TintRole.DONE,
                     onAction = onEditFrequent,
-                    actionIcon = Icons.Filled.Tune,
+                    actionIcon = BranchbaseIcons.Filled.Tune,
                     actionLabel = stringResource(R.string.label_manage_frequent_repos),
                     onLongClick = onEditFrequent,
                 )
@@ -408,7 +394,7 @@ fun HomeScreen(
             item {
                 SectionHeader(
                     title = stringResource(R.string.label_recent_activity),
-                    icon = Icons.Filled.History,
+                    icon = BranchbaseIcons.Filled.History,
                     tint = TintRole.ACCENT,
                     onAction = { scope.launch { loadEvents(true) } },
                 )
@@ -464,12 +450,12 @@ private fun parseActivities(json: String): List<Activity> {
             val (icon, tint, text) = when (type) {
                 // 色按「动作的性质」分，与 More 菜单同一套语义：星=警告橙、复刻/PR=紫、
                 // 议题=危险红、推送=主蓝、新建=成功绿。
-                "WatchEvent" -> Triple(Icons.Filled.Star, TintRole.WARNING, LocalizedText(R.string.home_activity_starred, listOf(actor, repoName)))
-                "ForkEvent" -> Triple(Icons.Filled.CallSplit, TintRole.DONE, LocalizedText(R.string.home_activity_forked, listOf(actor, repoName)))
-                "IssuesEvent" -> Triple(Icons.Filled.ErrorOutline, TintRole.DANGER, LocalizedText(R.string.home_activity_issue, listOf(actor, repoName)))
-                "PullRequestEvent" -> Triple(Icons.Filled.CallSplit, TintRole.DONE, LocalizedText(R.string.home_activity_pr, listOf(actor, repoName)))
-                "PushEvent" -> Triple(Icons.Filled.Code, TintRole.ACCENT, LocalizedText(R.string.home_activity_push, listOf(actor, repoName)))
-                "CreateEvent" -> Triple(Icons.Filled.Add, TintRole.SUCCESS, LocalizedText(R.string.home_activity_created, listOf(actor, repoName)))
+                "WatchEvent" -> Triple(BranchbaseIcons.Filled.Star, TintRole.WARNING, LocalizedText(R.string.home_activity_starred, listOf(actor, repoName)))
+                "ForkEvent" -> Triple(BranchbaseIcons.Filled.CallSplit, TintRole.DONE, LocalizedText(R.string.home_activity_forked, listOf(actor, repoName)))
+                "IssuesEvent" -> Triple(BranchbaseIcons.Filled.ErrorOutline, TintRole.DANGER, LocalizedText(R.string.home_activity_issue, listOf(actor, repoName)))
+                "PullRequestEvent" -> Triple(BranchbaseIcons.Filled.CallSplit, TintRole.DONE, LocalizedText(R.string.home_activity_pr, listOf(actor, repoName)))
+                "PushEvent" -> Triple(BranchbaseIcons.Filled.Code, TintRole.ACCENT, LocalizedText(R.string.home_activity_push, listOf(actor, repoName)))
+                "CreateEvent" -> Triple(BranchbaseIcons.Filled.Add, TintRole.SUCCESS, LocalizedText(R.string.home_activity_created, listOf(actor, repoName)))
                 else -> return@mapNotNull null
             }
             Activity(
@@ -526,7 +512,7 @@ private fun SearchBarRow(login: String, avatarUrl: String?, onProfileClick: () -
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.action_search), tint = Primer.IconSecondary, modifier = Modifier.size(20.dp))
+            Icon(BranchbaseIcons.Filled.Search, contentDescription = stringResource(R.string.action_search), tint = Primer.IconSecondary, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.hint_search_github), fontSize = 14.sp, color = Primer.TextTertiary)
         }
@@ -722,7 +708,7 @@ private fun TodoHead(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TintChip(Icons.Filled.Notifications, TintRole.WARNING)
+        TintChip(BranchbaseIcons.Filled.Notifications, TintRole.WARNING)
         Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.label_todo), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
         Spacer(Modifier.weight(1f))
@@ -735,7 +721,7 @@ private fun TodoHead(
         )
         Spacer(Modifier.width(2.dp))
         Icon(
-            Icons.Filled.ExpandMore,
+            BranchbaseIcons.Filled.ExpandMore,
             contentDescription = null,
             tint = Primer.IconSecondary,
             modifier = Modifier.size(16.dp).rotate(chevron),
@@ -830,7 +816,7 @@ private fun TodoFailRow(onRetry: () -> Unit) {
         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.Warning, contentDescription = null, tint = Primer.Red500, modifier = Modifier.size(18.dp))
+        Icon(BranchbaseIcons.Filled.Warning, contentDescription = null, tint = Primer.Red500, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -876,7 +862,7 @@ private fun RunningGroup(tasks: List<com.branchbase.ui.task.TaskRecord>) {
             Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.Timeline, contentDescription = null, tint = Primer.IconPrimary, modifier = Modifier.size(18.dp))
+            Icon(BranchbaseIcons.Filled.Timeline, contentDescription = null, tint = Primer.IconPrimary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(
                 stringResource(R.string.label_in_progress),
@@ -947,7 +933,7 @@ private fun SectionHeader(
     /** 区块图标的语义色：牌底由它派生（同色 12%），调用处不传色值。 */
     tint: TintRole,
     onAction: (() -> Unit)? = null,
-    actionIcon: ImageVector = Icons.Filled.Refresh,
+    actionIcon: ImageVector = BranchbaseIcons.Filled.Refresh,
     actionLabel: String = stringResource(R.string.action_refresh),
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -1041,13 +1027,13 @@ private fun RepoCard(repo: RepoSummary, onClick: () -> Unit = {}) {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Star, contentDescription = stringResource(R.string.label_stars), tint = Primer.IconSecondary, modifier = Modifier.size(14.dp))
+                Icon(BranchbaseIcons.Filled.Star, contentDescription = stringResource(R.string.label_stars), tint = Primer.IconSecondary, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(2.dp))
                 Text(repo.stars, fontSize = 12.sp, color = Primer.TextSecondary)
             }
             if (repo.forks != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.CallSplit, contentDescription = stringResource(R.string.action_fork), tint = Primer.IconSecondary, modifier = Modifier.size(14.dp))
+                    Icon(BranchbaseIcons.Filled.CallSplit, contentDescription = stringResource(R.string.action_fork), tint = Primer.IconSecondary, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(2.dp))
                     Text(repo.forks, fontSize = 12.sp, color = Primer.TextSecondary)
                 }

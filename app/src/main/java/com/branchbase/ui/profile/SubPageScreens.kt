@@ -1,23 +1,22 @@
 package com.branchbase.ui.profile
 
-import androidx.annotation.StringRes
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import java.io.File
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,44 +31,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import com.branchbase.core.engineErrorOrRaw
-import com.branchbase.ui.TintChip
-import com.branchbase.ui.cardSurface
-import com.branchbase.ui.theme.TintRole
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
-import com.branchbase.ui.resolve
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Article
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ConfirmationNumber
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Merge
-import androidx.compose.material.icons.filled.NewReleases
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Tag
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -80,8 +46,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -110,82 +76,84 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.branchbase.ui.navigation.PageBackHandler
-import com.branchbase.ui.repository.gitAuthorEmail
-import com.branchbase.ui.repository.gitAuthorName
-import com.branchbase.ui.repository.GIT_WORKBENCH_LOG_TAG
-import com.branchbase.ui.repository.RepoRelation
-import com.branchbase.ui.repository.RepoDeepLink
-import com.branchbase.ui.repository.CloneDialogState
-import com.branchbase.ui.repository.CloneProgressDialog
-import com.branchbase.ui.repository.rememberMergeFlowState
-import com.branchbase.ui.repository.runMerge
-import com.branchbase.ui.LoadState
-import com.branchbase.ui.home.MY_REPOS_PATH
-import com.branchbase.ui.loadStateOf
-import com.branchbase.ui.theme.SkeletonRows
-import com.branchbase.ui.theme.skeletonRowsFor
-import com.branchbase.ui.repository.clonePhaseText
-import com.branchbase.ui.theme.selectionColor
 import com.branchbase.BuildConfig
 import com.branchbase.R
-import com.branchbase.core.CloneProgress
-import com.branchbase.core.AuthKind
-import com.branchbase.core.RepoCredentialStore
-import com.branchbase.ui.settings.currentAppLanguageTag
-import com.branchbase.ui.settings.frameWatchEnabled
-import com.branchbase.ui.settings.languageRowValue
-import com.branchbase.ui.settings.setFrameWatchEnabled
-import com.branchbase.ui.settings.supportedAppLanguages
 import com.branchbase.core.AccountStore
+import com.branchbase.core.AuthKind
+import com.branchbase.core.CloneProgress
+import com.branchbase.core.LocalRepos
+import com.branchbase.core.RepoCredentialStore
+import com.branchbase.core.RustBridge
+import com.branchbase.core.engineErrorOrRaw
+import com.branchbase.core.optNonNullString
+import com.branchbase.core.parseOwnerRepo
+import com.branchbase.ui.LoadState
+import com.branchbase.ui.TintChip
+import com.branchbase.ui.cardSurface
+import com.branchbase.ui.decision.AuthorIdentityScreen
+import com.branchbase.ui.decision.ForkDecisionScreen
+import com.branchbase.ui.decision.GitStatus
+import com.branchbase.ui.decision.LocalPushPreviewScreen
+import com.branchbase.ui.decision.RepoStats
+import com.branchbase.ui.decision.StageCommitScreen
+import com.branchbase.ui.decision.StageFile
+import com.branchbase.ui.decision.UndoCommitScreen
+import com.branchbase.ui.decision.UpstreamSetupScreen
+import com.branchbase.ui.decision.parseGitStatus
+import com.branchbase.ui.decision.parseRepoStats
+import com.branchbase.ui.home.MY_REPOS_PATH
+import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.ui.loadStateOf
 import com.branchbase.ui.log.FrameWatch
 import com.branchbase.ui.log.LogLevel
 import com.branchbase.ui.log.LogManager
+import com.branchbase.ui.log.Logger
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import com.branchbase.ui.navigation.PageBackHandler
+import com.branchbase.ui.notification.NotifLayout
+import com.branchbase.ui.notification.NotifLayoutRuntime
+import com.branchbase.ui.notification.SystemNotificationState
+import com.branchbase.ui.notification.rememberSystemNotificationState
+import com.branchbase.ui.repository.CloneDialogState
+import com.branchbase.ui.repository.CloneProgressDialog
+import com.branchbase.ui.repository.GIT_WORKBENCH_LOG_TAG
+import com.branchbase.ui.repository.RepoDeepLink
+import com.branchbase.ui.repository.RepoRelation
+import com.branchbase.ui.repository.clonePhaseText
+import com.branchbase.ui.repository.gitAuthorEmail
+import com.branchbase.ui.repository.gitAuthorName
+import com.branchbase.ui.repository.rememberMergeFlowState
+import com.branchbase.ui.repository.runMerge
+import com.branchbase.ui.resolve
 import com.branchbase.ui.settings.DangerRow
 import com.branchbase.ui.settings.DisabledNavRow
-import com.branchbase.ui.settings.NavRow
 import com.branchbase.ui.settings.LocalSettingsDensity
+import com.branchbase.ui.settings.NavRow
 import com.branchbase.ui.settings.SettingsDensity
 import com.branchbase.ui.settings.SettingsProse
 import com.branchbase.ui.settings.SettingsSection
 import com.branchbase.ui.settings.StatusChip
 import com.branchbase.ui.settings.StatusTone
 import com.branchbase.ui.settings.SwitchRow
-import com.branchbase.ui.theme.ThemeMode
-import com.branchbase.ui.theme.ThemeRuntime
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Commit
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Palette
-import com.branchbase.core.LocalRepos
-import com.branchbase.core.parseOwnerRepo
-import com.branchbase.core.RustBridge
-import com.branchbase.ui.log.Logger
-import com.branchbase.ui.notification.NotifLayout
-import com.branchbase.ui.notification.NotifLayoutRuntime
-import com.branchbase.ui.notification.SystemNotificationState
-import com.branchbase.ui.notification.rememberSystemNotificationState
-import com.branchbase.ui.theme.iconTap
-import com.branchbase.ui.theme.LanguageColors
-import com.branchbase.ui.theme.AppIcon
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.CardShadowLevel
+import com.branchbase.ui.settings.currentAppLanguageTag
+import com.branchbase.ui.settings.frameWatchEnabled
+import com.branchbase.ui.settings.languageRowValue
+import com.branchbase.ui.settings.setFrameWatchEnabled
+import com.branchbase.ui.settings.supportedAppLanguages
 import com.branchbase.ui.task.TaskKind
 import com.branchbase.ui.task.TaskStore
-import com.branchbase.ui.decision.GitStatus
-import com.branchbase.ui.decision.LocalPushPreviewScreen
-import com.branchbase.ui.decision.AuthorIdentityScreen
-import com.branchbase.ui.decision.ForkDecisionScreen
-import com.branchbase.ui.decision.StageCommitScreen
-import com.branchbase.ui.decision.StageFile
-import com.branchbase.ui.decision.UpstreamSetupScreen
-import com.branchbase.ui.decision.UndoCommitScreen
-import com.branchbase.ui.decision.RepoStats
-import com.branchbase.ui.decision.parseGitStatus
-import com.branchbase.ui.decision.parseRepoStats
+import com.branchbase.ui.theme.AppIcon
+import com.branchbase.ui.theme.CardShadowLevel
+import com.branchbase.ui.theme.LanguageColors
+import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.SkeletonRows
+import com.branchbase.ui.theme.ThemeMode
+import com.branchbase.ui.theme.ThemeRuntime
+import com.branchbase.ui.theme.TintRole
+import com.branchbase.ui.theme.iconTap
+import com.branchbase.ui.theme.selectionColor
+import com.branchbase.ui.theme.skeletonRowsFor
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -193,7 +161,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import com.branchbase.core.optNonNullString
 
 /**
  * More 菜单子页面（星标 / 软件包 / 项目 / 设置）。
@@ -306,7 +273,7 @@ internal fun SubPageHeader(title: String, onBack: () -> Unit, trailing: @Composa
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { onBack() })
+        Icon(BranchbaseIcons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { onBack() })
         Spacer(Modifier.width(8.dp))
         Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
         Spacer(Modifier.weight(1f))
@@ -318,7 +285,7 @@ internal fun SubPageHeader(title: String, onBack: () -> Unit, trailing: @Composa
 @Composable
 private fun RefreshButton(onRefresh: () -> Unit) {
     Icon(
-        Icons.Filled.Refresh,
+        BranchbaseIcons.Filled.Refresh,
         contentDescription = stringResource(R.string.action_refresh),
         tint = Primer.Blue500,
         modifier = Modifier.size(20.dp).iconTap { onRefresh() },
@@ -450,7 +417,7 @@ private fun StarredRepoCard(repo: RepoItem, onClick: () -> Unit) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    Icons.Filled.Star,
+                    BranchbaseIcons.Filled.Star,
                     contentDescription = null,
                     tint = Primer.IconSecondary,
                     modifier = Modifier.size(14.dp),
@@ -506,7 +473,7 @@ fun ProjectsScreen(sessionJson: String, onBack: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    Icon(BranchbaseIcons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(2.dp))
                     Text(stringResource(R.string.action_new), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White)
                 }
@@ -544,7 +511,7 @@ private fun ProjectCard(project: ProjectItem) {
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        TintChip(Icons.Filled.Dashboard, TintRole.DONE)
+        TintChip(BranchbaseIcons.Filled.Dashboard, TintRole.DONE)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -720,7 +687,7 @@ fun SettingsScreen(
             item {
                 SettingsSection {
                     NavRow(
-                        icon = Icons.Filled.Person,
+                        icon = BranchbaseIcons.Filled.Person,
                         tint = TintRole.ACCENT,
                         name = stringResource(R.string.nav_accounts_manage),
                         onClick = onOpenAccounts,
@@ -730,7 +697,7 @@ fun SettingsScreen(
                     // 显示条件见上面的 `patMode`：OAuth 账号下整行不出现。
                     if (patMode) {
                         NavRow(
-                            icon = Icons.Filled.Key,
+                            icon = BranchbaseIcons.Filled.Key,
                             tint = TintRole.WARNING,
                             name = stringResource(R.string.nav_repo_credentials),
                             // 值列只报条数：令牌与本机 host 一律不进值列（规范 §4.3 / §6.5）。
@@ -745,7 +712,7 @@ fun SettingsScreen(
             item {
                 SettingsSection {
                     NavRow(
-                        icon = Icons.Filled.History,
+                        icon = BranchbaseIcons.Filled.History,
                         tint = TintRole.NEUTRAL,
                         name = stringResource(R.string.settings_default_behavior),
                         onClick = onOpenDefaultBehavior,
@@ -761,7 +728,7 @@ fun SettingsScreen(
                     // 主页只留一行入口 + 当前值，不再就地展开三档、也不再放底栏开关 ——
                     // 否则以后每加一套 UI 风格，主页就要多一行，重新长回「设置项容器」。
                     NavRow(
-                        icon = Icons.Filled.Palette,
+                        icon = BranchbaseIcons.Filled.Palette,
                         tint = TintRole.DONE,
                         name = stringResource(R.string.label_theme),
                         // 值列与主题页的单选同源（`ThemeMode.labelRes`），切完语言这里跟着变
@@ -773,7 +740,7 @@ fun SettingsScreen(
                     // 现在这一页同时承载字体卡，而字体与 LocaleManager 无关 —— 行再按老条件消失，
                     // 旧系统用户就没有任何入口换字体。进来后语言组自己收起（见 `LanguageScreen`）。
                     NavRow(
-                        icon = Icons.Filled.Language,
+                        icon = BranchbaseIcons.Filled.Language,
                         tint = TintRole.DONE,
                         name = stringResource(R.string.settings_language),
                         // 值列与语言页里的名称同源（都是母语自称），别一处写 English、一处写「英语」
@@ -793,7 +760,7 @@ fun SettingsScreen(
             item {
                 SettingsSection {
                     NavRow(
-                        icon = Icons.Filled.Notifications,
+                        icon = BranchbaseIcons.Filled.Notifications,
                         tint = TintRole.WARNING,
                         name = stringResource(R.string.nav_notifications),
                         statusChip = {
@@ -817,7 +784,7 @@ fun SettingsScreen(
             item {
                 SettingsSection {
                     NavRow(
-                        icon = Icons.Filled.AutoAwesome,
+                        icon = BranchbaseIcons.Filled.AutoAwesome,
                         tint = TintRole.ACCENT,
                         name = stringResource(R.string.translate_title),
                         onClick = onOpenTranslate,
@@ -830,7 +797,7 @@ fun SettingsScreen(
             item {
                 SettingsSection {
                     NavRow(
-                        icon = Icons.Filled.Commit,
+                        icon = BranchbaseIcons.Filled.Commit,
                         tint = TintRole.ACCENT,
                         name = stringResource(R.string.nav_commit_mode),
                         value = mode?.let { stringResource(it.labelRes) } ?: stringResource(R.string.state_not_set),
@@ -843,7 +810,7 @@ fun SettingsScreen(
                     // 多出一行「点进去发现是另一件事」的入口）。
                     if (mode == CommitMode.LOCAL_REPO) {
                         NavRow(
-                            icon = Icons.Filled.Folder,
+                            icon = BranchbaseIcons.Filled.Folder,
                             tint = TintRole.DONE,
                             name = stringResource(R.string.nav_local_repo),
                             onClick = onOpenLocalRepo,
@@ -862,7 +829,7 @@ fun SettingsScreen(
                     // 慢帧日志：诊断仪表。默认值随编译通道（Beta 开 / 正式版关，见 build.gradle.kts 的
                     // FRAME_WATCH_DEFAULT），这里可以随时覆盖 —— 正式版用户要抓一次卡顿就靠它。
                     SwitchRow(
-                        icon = Icons.Filled.Speed,
+                        icon = BranchbaseIcons.Filled.Speed,
                         tint = TintRole.NEUTRAL,
                         name = stringResource(R.string.label_frame_watch),
                         checked = frameWatch,
@@ -874,14 +841,14 @@ fun SettingsScreen(
                         divider = false,
                     )
                     NavRow(
-                        icon = Icons.AutoMirrored.Filled.Article,
+                        icon = BranchbaseIcons.AutoMirrored.Filled.Article,
                         tint = TintRole.NEUTRAL,
                         name = stringResource(R.string.nav_logs),
                         value = if (logErrors > 0) pluralStringResource(R.plurals.label_error_count, logErrors, logErrors) else null,
                         onClick = onOpenLog,
                     )
                     NavRow(
-                        icon = Icons.Filled.Info,
+                        icon = BranchbaseIcons.Filled.Info,
                         tint = TintRole.NEUTRAL,
                         name = stringResource(R.string.nav_about),
                         onClick = onOpenAbout,
@@ -893,7 +860,7 @@ fun SettingsScreen(
             item {
                 SettingsSection {
                     DangerRow(
-                        icon = Icons.AutoMirrored.Filled.Logout,
+                        icon = BranchbaseIcons.AutoMirrored.Filled.Logout,
                         name = if (account != null) stringResource(R.string.confirm_sign_out_title, account.login) else stringResource(R.string.action_sign_out),
                         hint = stringResource(R.string.label_irreversible),
                         onClick = { confirmLogout = true },
@@ -981,7 +948,7 @@ fun NotificationSettingsScreen(onBack: () -> Unit) {
             //   系统里已关通知的用户点下去不会有任何反应。
             if (permission.granted) {
                 NavRow(
-                    icon = Icons.Filled.Notifications,
+                    icon = BranchbaseIcons.Filled.Notifications,
                     name = stringResource(R.string.label_allow_notifications),
                     sub = stringResource(permission.hintRes),
                     statusChip = {
@@ -995,7 +962,7 @@ fun NotificationSettingsScreen(onBack: () -> Unit) {
                 )
             } else {
                 DisabledNavRow(
-                    icon = Icons.Filled.Notifications,
+                    icon = BranchbaseIcons.Filled.Notifications,
                     name = stringResource(R.string.label_allow_notifications),
                     reason = stringResource(permission.hintRes),
                     fixLabel = stringResource(permission.actionRes),
@@ -1802,7 +1769,7 @@ fun LocalRepoScreen(
                     Text(stringResource(R.string.label_repo_count, repos.size), fontSize = 12.sp, color = Primer.TextTertiary)
                     Spacer(Modifier.width(6.dp))
                     Icon(
-                        Icons.Filled.Info,
+                        BranchbaseIcons.Filled.Info,
                         stringResource(R.string.action_git_basics),
                         tint = Primer.IconSecondary,
                         modifier = Modifier.size(20.dp).iconTap {
@@ -2346,15 +2313,15 @@ fun AboutScreen(onBack: () -> Unit) {
             // 版本信息：一行一张浮层小卡（`cardSurface` 10dp 圆角 / 2dp 阴影，卡距 4dp）。
             // 事实行用中性灰：颜色只留给「有结论」（绿/琥珀/红）与「能点」（蓝）。
             AboutRowGroup {
-                AboutRow(Icons.Filled.Tag, TintRole.NEUTRAL, stringResource(R.string.label_engineering_version), BuildConfig.ENGINEERING_VERSION)
-                AboutRow(Icons.Filled.ConfirmationNumber, TintRole.NEUTRAL, stringResource(R.string.label_standard_version), BuildConfig.STANDARD_VERSION)
-                AboutRow(Icons.Filled.Schedule, TintRole.NEUTRAL, stringResource(R.string.label_build_time), BuildConfig.BUILD_TIME)
-                AboutRow(Icons.Filled.Fingerprint, TintRole.NEUTRAL, stringResource(R.string.label_short_hash), BuildConfig.GIT_HASH)
+                AboutRow(BranchbaseIcons.Filled.Tag, TintRole.NEUTRAL, stringResource(R.string.label_engineering_version), BuildConfig.ENGINEERING_VERSION)
+                AboutRow(BranchbaseIcons.Filled.ConfirmationNumber, TintRole.NEUTRAL, stringResource(R.string.label_standard_version), BuildConfig.STANDARD_VERSION)
+                AboutRow(BranchbaseIcons.Filled.Schedule, TintRole.NEUTRAL, stringResource(R.string.label_build_time), BuildConfig.BUILD_TIME)
+                AboutRow(BranchbaseIcons.Filled.Fingerprint, TintRole.NEUTRAL, stringResource(R.string.label_short_hash), BuildConfig.GIT_HASH)
                 // Git 配置包版本来自构建期注入（app/build.gradle.kts 的 LIBGIT2_VERSION），不再写死
-                AboutRow(Icons.Filled.Merge, TintRole.NEUTRAL, stringResource(R.string.label_git_bundle), "libgit2 ${BuildConfig.LIBGIT2_VERSION}")
+                AboutRow(BranchbaseIcons.Filled.Merge, TintRole.NEUTRAL, stringResource(R.string.label_git_bundle), "libgit2 ${BuildConfig.LIBGIT2_VERSION}")
                 // 第三方代码编辑器痕迹：独立模块 :editor 封装，移除时删这行 + 该模块
                 AboutRow(
-                    Icons.Filled.Code,
+                    BranchbaseIcons.Filled.Code,
                     TintRole.NEUTRAL,
                     stringResource(R.string.label_code_editor),
                     stringResource(R.string.label_editor_module_info, com.branchbase.editor.EditorModuleInfo.NAME, com.branchbase.editor.EditorModuleInfo.VERSION, com.branchbase.editor.EditorModuleInfo.MODULE),
@@ -2364,15 +2331,15 @@ fun AboutScreen(onBack: () -> Unit) {
             // 构建校验：三行原始值 + 一行结论说明（原独立横幅的去重落点）。
             // 图标取校验态本身（绿 / 琥珀 / 红），与右上角胶囊同一口径。
             AboutRowGroup {
-                AboutRow(Icons.Filled.NewReleases, TintRole.NEUTRAL, stringResource(R.string.label_release_build), stringResource(variant.labelRes))
+                AboutRow(BranchbaseIcons.Filled.NewReleases, TintRole.NEUTRAL, stringResource(R.string.label_release_build), stringResource(variant.labelRes))
                 AboutRow(
-                    Icons.Filled.VerifiedUser,
+                    BranchbaseIcons.Filled.VerifiedUser,
                     if (variant != ReleaseVariant.UNKNOWN) TintRole.SUCCESS else TintRole.WARNING,
                     stringResource(R.string.label_signature_check),
                     if (variant != ReleaseVariant.UNKNOWN) stringResource(R.string.label_match) else stringResource(R.string.state_signature_abnormal),
                 )
                 AboutRow(
-                    Icons.Filled.CloudDone,
+                    BranchbaseIcons.Filled.CloudDone,
                     verifyRole,
                     stringResource(R.string.label_remote_check),
                     when {
@@ -2394,10 +2361,10 @@ fun AboutScreen(onBack: () -> Unit) {
             // 所以声明也放在这里 —— 而不是只躺在仓库根目录（用户装的是 APK，不是仓库）。
             // 两份文件都是仓库根的真源：LICENSE（MIT）与 THIRD-PARTY-NOTICES.md（非 MIT 内容逐条列来源）
             AboutRowGroup {
-                AboutRow(Icons.Filled.Description, TintRole.LINK, stringResource(R.string.label_open_source_license), "MIT") {
+                AboutRow(BranchbaseIcons.Filled.Description, TintRole.LINK, stringResource(R.string.label_open_source_license), "MIT") {
                     openExternal(context, LICENSE_URL)
                 }
-                AboutRow(Icons.Filled.Article, TintRole.LINK, stringResource(R.string.label_third_party_notices), "THIRD-PARTY-NOTICES.md") {
+                AboutRow(BranchbaseIcons.Filled.Article, TintRole.LINK, stringResource(R.string.label_third_party_notices), "THIRD-PARTY-NOTICES.md") {
                     openExternal(context, NOTICES_URL)
                 }
             }
@@ -2405,10 +2372,10 @@ fun AboutScreen(onBack: () -> Unit) {
             // 项目主页 + 开发交流群：关于页是用户找「去哪儿反馈」的地方，链接统一从这里出去。
             // QQ 群链接里的 authKey 会过期，所以群号也直接写在行里（过期了按号搜索即可）。
             AboutRowGroup {
-                AboutRow(Icons.Filled.OpenInNew, TintRole.LINK, stringResource(R.string.label_project_home), "SunsetRNE/Branchbase-Android") {
+                AboutRow(BranchbaseIcons.Filled.OpenInNew, TintRole.LINK, stringResource(R.string.label_project_home), "SunsetRNE/Branchbase-Android") {
                     openExternal(context, REPO_URL)
                 }
-                AboutRow(Icons.Filled.Groups, TintRole.LINK, stringResource(R.string.label_community_qq), "790735040") {
+                AboutRow(BranchbaseIcons.Filled.Groups, TintRole.LINK, stringResource(R.string.label_community_qq), "790735040") {
                     openExternal(context, QUN_URL)
                 }
             }
@@ -2556,12 +2523,12 @@ private fun AboutVerifyNote(text: String, fg: Color, expanded: Boolean, onToggle
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TintChip(Icons.Filled.Info, TintRole.NEUTRAL, size = 18.dp, corner = 6.dp, iconSize = 11.dp)
+            TintChip(BranchbaseIcons.Filled.Info, TintRole.NEUTRAL, size = 18.dp, corner = 6.dp, iconSize = 11.dp)
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.label_verify_note), fontSize = 12.5.sp, color = Primer.TextSecondary)
             Spacer(Modifier.weight(1f))
             Icon(
-                Icons.Filled.KeyboardArrowDown,
+                BranchbaseIcons.Filled.KeyboardArrowDown,
                 contentDescription = null,
                 tint = Primer.TextTertiary,
                 modifier = Modifier.size(16.dp).rotate(rotation),

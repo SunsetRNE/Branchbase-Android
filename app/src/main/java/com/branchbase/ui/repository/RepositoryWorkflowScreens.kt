@@ -2,39 +2,29 @@ package com.branchbase.ui.repository
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.fillMaxHeight
-import com.branchbase.ui.theme.ElementMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -45,30 +35,34 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.branchbase.R
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import com.branchbase.core.RustBridge
 import com.branchbase.joblogs.JobLogStore
-import com.branchbase.ui.resolve
-import com.branchbase.ui.theme.iconTap
-import com.branchbase.ui.theme.CodeSyntax
 import com.branchbase.ui.TintChip
 import com.branchbase.ui.cardSurface
-import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import com.branchbase.ui.resolve
 import com.branchbase.ui.settings.workflowDefaultHistory
+import com.branchbase.ui.theme.CodeSyntax
+import com.branchbase.ui.theme.ElementMotion
+import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
+import com.branchbase.ui.theme.iconTap
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /**
  * 工作流（Actions）四级页面：工作流列表 → 运行历史 → Run 详情（jobs）→ Job 详情（steps+日志）。
@@ -162,7 +156,7 @@ fun WorkflowRunsContent(
             {
                 // 右上角操作入口：召唤工作流操作抽屉（执行工作流 / 查看文件 / 浏览器打开）
                 Icon(
-                    Icons.Filled.MoreVert,
+                    BranchbaseIcons.Filled.MoreVert,
                     contentDescription = stringResource(R.string.label_workflow_actions),
                     tint = Primer.IconPrimary,
                     modifier = Modifier.size(22.dp).iconTap { onOpenActions() },
@@ -193,12 +187,12 @@ fun WorkflowRunsContent(
 @Composable
 private fun WorkflowRunRow(run: WorkflowRun, onClick: () -> Unit) {
     val (statusRole, statusIcon) = when (run.conclusion) {
-        "success" -> TintRole.SUCCESS to Icons.Filled.Check
-        "failure" -> TintRole.DANGER to Icons.Filled.Close
-        "cancelled", "skipped" -> TintRole.NEUTRAL to Icons.Filled.Remove
+        "success" -> TintRole.SUCCESS to BranchbaseIcons.Filled.Check
+        "failure" -> TintRole.DANGER to BranchbaseIcons.Filled.Close
+        "cancelled", "skipped" -> TintRole.NEUTRAL to BranchbaseIcons.Filled.Remove
         else -> when (run.status) {
-            "queued", "in_progress" -> TintRole.WARNING to Icons.Filled.PlayArrow
-            else -> TintRole.NEUTRAL to Icons.Filled.Remove
+            "queued", "in_progress" -> TintRole.WARNING to BranchbaseIcons.Filled.PlayArrow
+            else -> TintRole.NEUTRAL to BranchbaseIcons.Filled.Remove
         }
     }
     Row(
@@ -319,7 +313,7 @@ private fun FullScreen(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { onBack() })
+            Icon(BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { onBack() })
             Spacer(Modifier.width(8.dp))
             Text(
                 title,

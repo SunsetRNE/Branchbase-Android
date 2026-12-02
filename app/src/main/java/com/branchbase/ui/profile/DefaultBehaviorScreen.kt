@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.branchbase.R
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.settings.SettingsSection
 import com.branchbase.ui.settings.SwitchRow
 import com.branchbase.ui.settings.setWorkflowDefaultHistory
@@ -47,7 +46,7 @@ fun DefaultBehaviorScreen(onBack: () -> Unit) {
         SubPageHeader(stringResource(R.string.settings_default_behavior), onBack)
         SettingsSection {
             SwitchRow(
-                icon = Icons.Filled.History,
+                icon = BranchbaseIcons.Filled.History,
                 tint = TintRole.NEUTRAL,
                 name = stringResource(R.string.label_workflow_default_history),
                 sub = stringResource(R.string.note_workflow_default_history),

@@ -7,9 +7,9 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,35 +28,15 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.triStateToggleable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Deselect
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.MarkEmailRead
-import androidx.compose.material.icons.filled.MarkEmailUnread
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -71,9 +51,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -85,15 +64,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
@@ -102,34 +82,36 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.branchbase.R
-import com.branchbase.ui.navigation.PageBackHandler
-import com.branchbase.ui.navigation.PageResumeEffect
-import com.branchbase.ui.theme.color
-import com.branchbase.ui.theme.textColor
-import com.branchbase.ui.theme.rememberPressFeedback
-import com.branchbase.ui.theme.ProvideShimmer
-import com.branchbase.ui.theme.skeletonBlock
-import com.branchbase.ui.theme.revealExit
-import com.branchbase.ui.theme.revealEnter
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorText
-import com.branchbase.ui.log.Logger
-import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
+import com.branchbase.core.optNonNullString
 import com.branchbase.ui.TintTag
 import com.branchbase.ui.cardSurface
+import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.ui.log.Logger
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
+import com.branchbase.ui.navigation.PageBackHandler
+import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.ui.resolve
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
 import com.branchbase.ui.theme.CardShadowLevel
+import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.ProvideShimmer
+import com.branchbase.ui.theme.TintRole
+import com.branchbase.ui.theme.color
+import com.branchbase.ui.theme.rememberPressFeedback
+import com.branchbase.ui.theme.revealEnter
+import com.branchbase.ui.theme.revealExit
+import com.branchbase.ui.theme.skeletonBlock
+import com.branchbase.ui.theme.textColor
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.branchbase.core.optNonNullString
 
 /**
  * 消息（通知收件箱）页。
@@ -2196,7 +2178,7 @@ private fun FoldExpandRow(fold: NotifFold, open: Boolean, onToggle: () -> Unit) 
             Spacer(Modifier.width(3.dp))
             val rotation by animateFloatAsState(if (open) 180f else 0f, label = "fold-chevron")
             Icon(
-                Icons.Filled.ExpandMore,
+                BranchbaseIcons.Filled.ExpandMore,
                 contentDescription = null,
                 tint = Primer.AccentText,
                 modifier = Modifier.size(13.dp).rotate(rotation),
@@ -2307,7 +2289,7 @@ private fun SelectionCheckbox(
             // 半选：M3 没有三态 Checkbox，用一条横杠表达「组内部分选中」
             mixed -> Box(Modifier.size(width = 10.dp, height = 2.dp).background(Color.White))
             checked -> Icon(
-                Icons.Filled.Check,
+                BranchbaseIcons.Filled.Check,
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier.size(13.dp),
@@ -2386,7 +2368,7 @@ private fun SwipeToReadRow(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        if (discarding) Icons.Filled.Delete else Icons.Filled.Check,
+                        if (discarding) BranchbaseIcons.Filled.Delete else BranchbaseIcons.Filled.Check,
                         contentDescription = null,
                         tint = tint,
                         modifier = Modifier.size(18.dp),
@@ -2485,7 +2467,7 @@ private fun CollapsibleGroup(
             } else {
                 val rotation by animateFloatAsState(if (expanded) 90f else 0f, label = "arrow")
                 Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    BranchbaseIcons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = if (expanded) stringResource(R.string.action_collapse_group) else stringResource(R.string.action_expand_group),
                     tint = Primer.IconSecondary,
                     modifier = Modifier.size(18.dp).rotate(rotation),
@@ -2538,7 +2520,7 @@ private fun LoadMoreFooter(loading: Boolean, onLoadMore: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    Icons.Filled.ExpandMore,
+                    BranchbaseIcons.Filled.ExpandMore,
                     contentDescription = null,
                     tint = Primer.TextTertiary,
                     modifier = Modifier.size(14.dp),
@@ -2565,7 +2547,7 @@ private fun EmptyState(
     Box(Modifier.fillMaxWidth().padding(vertical = 64.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
-                if (searching) Icons.Filled.Search else Icons.Filled.CheckCircle,
+                if (searching) BranchbaseIcons.Filled.Search else BranchbaseIcons.Filled.CheckCircle,
                 contentDescription = null,
                 tint = Primer.Gray300,
                 modifier = Modifier.size(48.dp),
@@ -2607,7 +2589,7 @@ private fun EmptyState(
 private fun ErrorState(message: String, onRetry: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(vertical = 64.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = Primer.Gray300, modifier = Modifier.size(40.dp))
+            Icon(BranchbaseIcons.Filled.ErrorOutline, contentDescription = null, tint = Primer.Gray300, modifier = Modifier.size(40.dp))
             Spacer(Modifier.height(12.dp))
             Text(message, fontSize = 13.sp, color = Primer.TextTertiary)
             Spacer(Modifier.height(8.dp))
@@ -2717,35 +2699,35 @@ private fun NotifActionSheet(
             Box(Modifier.fillMaxWidth().height(1.dp).background(Primer.Gray150))
 
             if (bulkMode) {
-                SheetAction(Icons.Filled.Done, stringResource(R.string.action_complete_selected, selectionCount), onMarkDone, hint = stringResource(R.string.action_move_to_done))
-                SheetAction(Icons.Filled.MarkEmailUnread, stringResource(R.string.action_mark_all_unread), onMarkUnread, hint = stringResource(R.string.label_local_only))
-                SheetAction(Icons.Filled.ContentCopy, stringResource(R.string.action_copy_selected_links), onCopyLink)
-                SheetAction(Icons.Filled.Share, stringResource(R.string.action_share_first), onShare)
+                SheetAction(BranchbaseIcons.Filled.Done, stringResource(R.string.action_complete_selected, selectionCount), onMarkDone, hint = stringResource(R.string.action_move_to_done))
+                SheetAction(BranchbaseIcons.Filled.MarkEmailUnread, stringResource(R.string.action_mark_all_unread), onMarkUnread, hint = stringResource(R.string.label_local_only))
+                SheetAction(BranchbaseIcons.Filled.ContentCopy, stringResource(R.string.action_copy_selected_links), onCopyLink)
+                SheetAction(BranchbaseIcons.Filled.Share, stringResource(R.string.action_share_first), onShare)
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().height(1.dp).background(Primer.Gray150))
-                SheetAction(Icons.Filled.SelectAll, stringResource(R.string.action_exit_multiselect), onExitSelection)
+                SheetAction(BranchbaseIcons.Filled.SelectAll, stringResource(R.string.action_exit_multiselect), onExitSelection)
             } else {
                 if (target.unread) {
-                    SheetAction(Icons.Filled.MarkEmailRead, stringResource(R.string.action_mark_as_read), onMarkRead, hint = stringResource(R.string.hint_swipe_right_same))
+                    SheetAction(BranchbaseIcons.Filled.MarkEmailRead, stringResource(R.string.action_mark_as_read), onMarkRead, hint = stringResource(R.string.hint_swipe_right_same))
                 } else {
-                    SheetAction(Icons.Filled.MarkEmailUnread, stringResource(R.string.action_mark_as_unread), onMarkUnread)
+                    SheetAction(BranchbaseIcons.Filled.MarkEmailUnread, stringResource(R.string.action_mark_as_unread), onMarkUnread)
                 }
-                SheetAction(Icons.Filled.Done, stringResource(R.string.action_mark_done), onMarkDone, hint = stringResource(R.string.action_move_to_done))
+                SheetAction(BranchbaseIcons.Filled.Done, stringResource(R.string.action_mark_done), onMarkDone, hint = stringResource(R.string.action_move_to_done))
                 if (showDiscard) {
                     SheetAction(
-                        Icons.Filled.Delete,
+                        BranchbaseIcons.Filled.Delete,
                         stringResource(R.string.action_discard),
                         onDiscard,
                         hint = stringResource(R.string.hint_discard_hidden),
                         danger = true,
                     )
                 }
-                SheetAction(Icons.Filled.VolumeOff, stringResource(R.string.action_mute_conversation), onMute, hint = stringResource(R.string.note_mute_thread))
+                SheetAction(BranchbaseIcons.Filled.VolumeOff, stringResource(R.string.action_mute_conversation), onMute, hint = stringResource(R.string.note_mute_thread))
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().height(1.dp).background(Primer.Gray150))
-                SheetAction(Icons.Filled.ContentCopy, stringResource(R.string.action_copy_link), onCopyLink)
-                SheetAction(Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.action_open_in_browser), onOpenBrowser)
-                SheetAction(Icons.Filled.Share, stringResource(R.string.action_share), onShare)
+                SheetAction(BranchbaseIcons.Filled.ContentCopy, stringResource(R.string.action_copy_link), onCopyLink)
+                SheetAction(BranchbaseIcons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.action_open_in_browser), onOpenBrowser)
+                SheetAction(BranchbaseIcons.Filled.Share, stringResource(R.string.action_share), onShare)
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().height(1.dp).background(Primer.Gray150))
-                SheetAction(Icons.Filled.SelectAll, stringResource(R.string.label_multi_select), onMultiSelect, hint = stringResource(R.string.hint_long_press_range))
+                SheetAction(BranchbaseIcons.Filled.SelectAll, stringResource(R.string.label_multi_select), onMultiSelect, hint = stringResource(R.string.hint_long_press_range))
             }
             Text(
                 stringResource(R.string.note_multiselect_help),

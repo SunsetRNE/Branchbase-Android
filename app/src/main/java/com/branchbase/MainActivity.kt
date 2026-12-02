@@ -30,7 +30,10 @@ import com.branchbase.ui.log.DeviceProfile
 import com.branchbase.ui.log.FrameWatch
 import com.branchbase.ui.log.HangWatch
 import com.branchbase.ui.log.LogManager
+import com.branchbase.core.fonts.BuiltinFont
+import com.branchbase.ui.settings.FontPick
 import com.branchbase.ui.settings.FontRuntime
+import com.branchbase.ui.settings.fontPreference
 import com.branchbase.ui.settings.frameWatchEnabled
 import com.branchbase.ui.settings.gitProxy
 import com.branchbase.ui.log.Logger
@@ -158,6 +161,19 @@ class MainActivity : ComponentActivity() {
         // 字体档位同样在 setContent 前同步：否则首帧会先按系统字体渲染一遍再切成文楷，
         // 用户看到整屏字体闪一下（与主题、通知布局同一条理由）。
         FontRuntime.init(applicationContext)
+        // 内置文楷按需下载：构建期默认（-PdefaultFont=wenkai）的验证包，或之前选过文楷的用户，
+        // 启动后在后台补一次。**不在启动路径上等** —— 离线 / 慢网时先按系统字体渲染，
+        // 设置页里随时可以重试（`BuiltinFont.status`）。已安装时 `ensure` 直接返回，不发请求。
+        Thread {
+            val ctx = applicationContext
+            if (fontPreference(ctx) == FontPick.Wenkai && !BuiltinFont.isInstalled(ctx)) {
+                kotlinx.coroutines.runBlocking { BuiltinFont.ensure(ctx) }
+                // 下载完成且用户没有在这期间改成别的档位 → 立刻生效（丢掉了就不覆盖用户选择）
+                if (BuiltinFont.isInstalled(ctx) && fontPreference(ctx) == FontPick.Wenkai) {
+                    FontRuntime.set(ctx, FontPick.Wenkai)
+                }
+            }
+        }.start()
         // 动效档位 + 系统动画缩放（ANIMATOR_DURATION_SCALE）。
         // 必须在 `UiProfileRuntime.init` **之后**：`effective` 要把构建期 profile 一起算进去。
         MotionRuntime.init(applicationContext)

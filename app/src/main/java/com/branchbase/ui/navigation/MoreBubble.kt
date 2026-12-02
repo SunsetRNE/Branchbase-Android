@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,15 +54,16 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.branchbase.R
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.theme.ElementMotion
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
 import com.branchbase.ui.theme.color
 import com.branchbase.ui.theme.morePanelEnter
 import com.branchbase.ui.theme.morePanelExit
-import com.branchbase.ui.theme.rememberPressFeedback
 import com.branchbase.ui.theme.morph.AnimatedMorphIcon
 import com.branchbase.ui.theme.morph.MorphIcons
+import com.branchbase.ui.theme.rememberPressFeedback
 
 /** ⋮ 手柄直径。两种底栏（整宽 / 玻璃）共用 —— 48dp 栏高里上下各留 8dp。 */
 private val HandleSize = 32.dp
@@ -174,7 +173,7 @@ fun MoreBubbleHandle(
         // 录制层：只画手柄的像素（采样需要它在那儿，但它不参与任何交互）
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
             Icon(
-                Icons.Filled.MoreVert,
+                BranchbaseIcons.Filled.MoreVert,
                 contentDescription = null,
                 tint = if (highlighted) Primer.Blue500 else Primer.IconPrimary,
                 modifier = Modifier.size(HandleIconSize),

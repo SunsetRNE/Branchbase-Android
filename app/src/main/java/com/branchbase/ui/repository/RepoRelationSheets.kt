@@ -18,11 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -32,7 +27,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,11 +37,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.rememberImeVisible
 import com.branchbase.ui.theme.Primer
 import kotlinx.coroutines.delay
@@ -182,7 +178,7 @@ private fun WatchLevelRow(
     ) {
         Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
             if (selected && !expanded) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = Primer.Green500, modifier = Modifier.size(14.dp))
+                Icon(BranchbaseIcons.Filled.Check, contentDescription = null, tint = Primer.Green500, modifier = Modifier.size(14.dp))
             }
         }
         Spacer(Modifier.width(8.dp))
@@ -192,7 +188,7 @@ private fun WatchLevelRow(
         }
         if (level == WatchLevel.CUSTOM) {
             Icon(
-                Icons.AutoMirrored.Filled.ArrowForward,
+                BranchbaseIcons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
                 tint = Primer.TextTertiary,
                 modifier = Modifier.size(14.dp),
@@ -261,7 +257,7 @@ private fun CheckBoxMark(checked: Boolean, enabled: Boolean) {
         contentAlignment = Alignment.Center,
     ) {
         if (checked) {
-            Icon(Icons.Filled.Check, contentDescription = null, tint = Primer.OnEmphasis, modifier = Modifier.size(11.dp))
+            Icon(BranchbaseIcons.Filled.Check, contentDescription = null, tint = Primer.OnEmphasis, modifier = Modifier.size(11.dp))
         }
     }
 }
@@ -370,7 +366,7 @@ fun ForkSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(owner.ifBlank { stringResource(R.string.label_choose_account) }, fontSize = 13.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
-                    Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = Primer.TextTertiary, modifier = Modifier.size(16.dp))
+                    Icon(BranchbaseIcons.Filled.ExpandMore, contentDescription = null, tint = Primer.TextTertiary, modifier = Modifier.size(16.dp))
                 }
                 DropdownMenu(expanded = ownerMenu, onDismissRequest = { ownerMenu = false }) {
                     targets.forEach { t ->
@@ -496,7 +492,7 @@ private fun SheetLinkRow(text: String, onClick: () -> Unit) {
             .padding(vertical = 12.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = Primer.Blue500, modifier = Modifier.size(14.dp))
+        Icon(BranchbaseIcons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = Primer.Blue500, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(8.dp))
         Text(text, fontSize = 13.sp, color = Primer.Blue500)
     }

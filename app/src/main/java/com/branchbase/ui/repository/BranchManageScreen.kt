@@ -20,17 +20,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.CallSplit
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.automirrored.filled.CompareArrows
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -63,10 +52,12 @@ import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
+import com.branchbase.core.optNonNullString
 import com.branchbase.ui.FloatingCardButton
 import com.branchbase.ui.TintChip
 import com.branchbase.ui.TintTag
 import com.branchbase.ui.cardSurface
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.theme.Primer
@@ -76,7 +67,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import com.branchbase.core.optNonNullString
 
 /**
  * 分支管理页（服务端 API，不依赖本地 clone）。
@@ -256,7 +246,7 @@ fun BranchManageScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary,
+                BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary,
                 modifier = Modifier.size(24.dp).iconTap { onBack() },
             )
             Spacer(Modifier.width(8.dp))
@@ -265,7 +255,7 @@ fun BranchManageScreen(
                 Text("$owner/$repo", fontSize = 11.sp, color = Primer.TextTertiary, maxLines = 1)
             }
             Icon(
-                Icons.Filled.Refresh, stringResource(R.string.action_refresh), tint = Primer.IconPrimary,
+                BranchbaseIcons.Filled.Refresh, stringResource(R.string.action_refresh), tint = Primer.IconPrimary,
                 modifier = Modifier.size(22.dp).iconTap(enabled = !busy) { reloadKey++ },
             )
         }
@@ -446,7 +436,7 @@ private fun BranchCompareEntry(
 @Composable
 private fun BranchCompareEntryContent(hint: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TintChip(Icons.AutoMirrored.Filled.CompareArrows, TintRole.ACCENT)
+        TintChip(BranchbaseIcons.AutoMirrored.Filled.CompareArrows, TintRole.ACCENT)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -460,7 +450,7 @@ private fun BranchCompareEntryContent(hint: String) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Icon(Icons.Filled.ChevronRight, null, tint = Primer.TextTertiary, modifier = Modifier.size(14.dp))
+        Icon(BranchbaseIcons.Filled.ChevronRight, null, tint = Primer.TextTertiary, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -516,7 +506,7 @@ private fun BranchManageRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TintChip(
-            Icons.AutoMirrored.Filled.CallSplit,
+            BranchbaseIcons.AutoMirrored.Filled.CallSplit,
             role,
             size = 20.dp,
             corner = 6.dp,
@@ -542,7 +532,7 @@ private fun BranchManageRow(
             }
             if (branch.protected) {
                 Spacer(Modifier.width(5.dp))
-                TintTag(stringResource(R.string.state_protected), TintRole.WARNING, icon = Icons.Filled.Lock)
+                TintTag(stringResource(R.string.state_protected), TintRole.WARNING, icon = BranchbaseIcons.Filled.Lock)
             }
         }
         if (!isDefault) {
@@ -563,7 +553,7 @@ private fun BranchManageRow(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.Filled.MoreVert,
+                            BranchbaseIcons.Filled.MoreVert,
                             stringResource(R.string.label_more_actions),
                             tint = Primer.TextTertiary,
                             modifier = Modifier.size(16.dp),
@@ -573,7 +563,7 @@ private fun BranchManageRow(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.action_set_default), fontSize = 12.sp, color = Primer.TextPrimary) },
                             leadingIcon = {
-                                Icon(Icons.Filled.Check, null, tint = Primer.IconSecondary, modifier = Modifier.size(16.dp))
+                                Icon(BranchbaseIcons.Filled.Check, null, tint = Primer.IconSecondary, modifier = Modifier.size(16.dp))
                             },
                             onClick = { menuOpen = false; onSetDefault() },
                         )
@@ -581,7 +571,7 @@ private fun BranchManageRow(
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.action_delete), fontSize = 12.sp, color = Primer.DangerText) },
                                 leadingIcon = {
-                                    Icon(Icons.Filled.Delete, null, tint = Primer.DangerText, modifier = Modifier.size(16.dp))
+                                    Icon(BranchbaseIcons.Filled.Delete, null, tint = Primer.DangerText, modifier = Modifier.size(16.dp))
                                 },
                                 onClick = { menuOpen = false; onDelete() },
                             )
@@ -606,7 +596,7 @@ private fun NewBranchCard(onClick: () -> Unit) {
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.Add, null, tint = Primer.Blue500, modifier = Modifier.size(14.dp))
+            Icon(BranchbaseIcons.Filled.Add, null, tint = Primer.Blue500, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(4.dp))
             Text(
                 stringResource(R.string.action_new_branch),

@@ -4,11 +4,15 @@ import android.content.Context
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import com.branchbase.core.fonts.BuiltinFont
 import com.branchbase.core.fonts.UserFonts
 import com.branchbase.ui.settings.FontPick
 
 /**
- * 内置字体的**唯一真源**：资产路径、家族名、Web 侧的 URL 都只在这里声明。
+ * 内置字体的**唯一真源**：Web 侧的 URL / 家族名 / 家族对象都只在这里声明。
+ *
+ * 字体**字节**不在这里：从 versionCode 408 起它按需下载（[BuiltinFont]），
+ * 落盘位置是 `filesDir/fonts/builtin/LXGWWenKaiScreen.ttf`。
  *
  * ## 为什么是「屏幕阅读版」
  *
@@ -17,13 +21,15 @@ import com.branchbase.ui.settings.FontPick
  * 这个 App 的正文是**长文阅读**（README / Issue / PR / 发布说明），选屏幕阅读版；
  * 与用户在本机字体管理里导入的也是同一份（v1.530，`LXGWWenKaiScreen.ttf`）。
  *
- * ## 为什么资产放在 `assets/` 而不是 `res/font/`
+ * ## 为什么字节在 `filesDir` 而不是 `assets/` / `res/font/`
  *
- * 同一份字节要喂给两个消费者：Compose（`Font(path, assetManager)`）与正文 WebView
- * （`@font-face` 需要一个能进 `<style>` 的 URL）。`res/font` 只能给前者；`assets/`
- * 两边都能读，且**只有一份 24.9MB 的拷贝**。`app/build.gradle.kts` 里把 `ttf` 设为
- * `noCompress`：这样 `Typeface` 与 WebView 都是 mmap 同一份文件页，而不是每次
- * 解压出 25MB 堆内存。
+ * 同一份字节要喂给两个消费者：Compose（`Font(file)`）与正文 WebView
+ * （`@font-face` 需要一个能进 `<style>` 的 URL，由 `shouldInterceptRequest` 拦下来直出）。
+ * `res/font` 只能给前者；`assets/` 两边都能读，但会把 24.9MB 塞进**每个**用户的安装包 ——
+ * 而这是一个可选的阅读字体。改成下载后两个消费者读的是同一个 `File`，
+ * 不再需要 `androidResources.noCompress += "ttf"`（APK 里没有 ttf 资产了）。
+ *
+ * 文件不存在时 [wenkaiFamily] 返回 null（渲染回落系统字体），画面不会崩、也不会闪方块。
  *
  * ## 为什么家族名写死成 `LXGW WenKai Screen`
  *
@@ -31,8 +37,6 @@ import com.branchbase.ui.settings.FontPick
  * 字体文件内的族名可区分（文件内族名是 `LXGW WenKai Screen` 的本地化写法）。
  * 这里用**英文名**：写进 CSS 的字符串不能随界面语言变，否则页面缓存与日志对不上。
  */
-const val WENKAI_FONT_ASSET: String = "fonts/LXGWWenKaiScreen.ttf"
-
 /** WebView `@font-face` 的家族名（CSS 里引用的名字）。 */
 const val WENKAI_FONT_FAMILY: String = "LXGW WenKai Screen"
 
@@ -51,7 +55,7 @@ const val WENKAI_FONT_FAMILY: String = "LXGW WenKai Screen"
  */
 const val WENKAI_WEB_HOST: String = "appassets.androidplatform.net"
 
-/** 字体在 Web 侧的路径（与 [WENKAI_FONT_ASSET] 的末段同名，便于对账）。 */
+/** 字体在 Web 侧的路径（与 [BuiltinFont.FILE_NAME] 的末段同名，便于对账）。 */
 const val WENKAI_WEB_PATH: String = "/fonts/LXGWWenKaiScreen.ttf"
 
 /**
@@ -75,7 +79,7 @@ val WENKAI_WEB_URL: String = "https://$WENKAI_WEB_HOST$WENKAI_WEB_PATH"
 /**
  * 已解析的字体家族（进程级缓存）。
  *
- * `Font(path, assetManager)` 本身很便宜（真正昂贵的是首次栅格化），但 `FontFamily`
+ * `Font(file)` 本身很便宜（真正昂贵的是首次栅格化），但 `FontFamily`
  * 每次新建都会让 `Typography` 的每个角色都换成新对象 → `MaterialTheme` 的
  * `LocalTextStyle` 变化 → 整棵树按「字体变了」重组一次。缓存后，同一档位的重复
  * 重组拿到的是同一个实例，Compose 能按引用跳过。
@@ -85,14 +89,18 @@ val WENKAI_WEB_URL: String = "https://$WENKAI_WEB_HOST$WENKAI_WEB_PATH"
 @Volatile
 private var cachedWenkaiFamily: FontFamily? = null
 
-/** 霞鹜文楷的 [FontFamily]（进程内单例）。 */
-fun wenkaiFamily(context: Context): FontFamily =
-    cachedWenkaiFamily ?: FontFamily(
-        Font(
-            path = WENKAI_FONT_ASSET,
-            assetManager = context.applicationContext.assets,
-        ),
-    ).also { cachedWenkaiFamily = it }
+/**
+ * 霞鹜文楷的 [FontFamily]（进程内单例）。
+ *
+ * 字体还没下载（或字节被清掉）时返回 **null**：调用方据此不传 `fontFamily`，
+ * 与「系统默认」档完全同一条渲染路径。下载完成后缓存里没有旧值，下一次组合就会拿到新家族。
+ */
+fun wenkaiFamily(context: Context): FontFamily? {
+    cachedWenkaiFamily?.let { return it }
+    val file = BuiltinFont.file(context)
+    if (!file.isFile) return null
+    return runCatching { FontFamily(Font(file)) }.getOrNull()?.also { cachedWenkaiFamily = it }
+}
 
 /**
  * 档位 → 实际字体家族。`System` 返回 `null`：调用方据此**不传** `fontFamily`

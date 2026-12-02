@@ -1,7 +1,6 @@
 package com.branchbase.ui.repository
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,8 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +34,7 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorStatus
 import com.branchbase.ui.LocalizedText
 import com.branchbase.ui.cardSurface
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.Avatar
@@ -94,7 +93,7 @@ internal fun ContributorsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
+                BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
                 stringResource(R.string.action_back),
                 tint = Primer.IconPrimary,
                 modifier = Modifier.size(24.dp).iconTap { onBack() },

@@ -24,8 +24,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -41,23 +41,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Commit
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LocalOffer
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -75,8 +58,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -100,21 +83,22 @@ import com.branchbase.ui.FloatCardShape
 import com.branchbase.ui.FloatingCardButton
 import com.branchbase.ui.TintChip
 import com.branchbase.ui.cardSurface
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import com.branchbase.ui.theme.CardShadowLevel
 import com.branchbase.ui.theme.CodeSyntax
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
+import com.branchbase.ui.theme.cardShadow
 import com.branchbase.ui.theme.color
 import com.branchbase.ui.theme.iconTap
 import com.branchbase.ui.theme.revealEnter
 import com.branchbase.ui.theme.revealExit
 import com.branchbase.ui.theme.textColor
-import com.branchbase.ui.theme.CardShadowLevel
-import com.branchbase.ui.theme.cardShadow
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // ── 语义色 / 图标：日志页也走 TintRole，不再各存一套写死的色值 ──
 private val categoryRole: Map<LogCategory, TintRole> = mapOf(
@@ -124,10 +108,10 @@ private val categoryRole: Map<LogCategory, TintRole> = mapOf(
     LogCategory.LOCAL_TASK to TintRole.WARNING,
 )
 private val categoryIcon: Map<LogCategory, ImageVector> = mapOf(
-    LogCategory.UI_RENDER to Icons.Filled.Speed,
-    LogCategory.NETWORK to Icons.Filled.Public,
-    LogCategory.REMOTE_EXEC to Icons.Filled.Terminal,
-    LogCategory.LOCAL_TASK to Icons.Filled.Commit,
+    LogCategory.UI_RENDER to BranchbaseIcons.Filled.Speed,
+    LogCategory.NETWORK to BranchbaseIcons.Filled.Public,
+    LogCategory.REMOTE_EXEC to BranchbaseIcons.Filled.Terminal,
+    LogCategory.LOCAL_TASK to BranchbaseIcons.Filled.Commit,
 )
 
 private fun levelRole(level: LogLevel): TintRole = when (level) {
@@ -138,10 +122,10 @@ private fun levelRole(level: LogLevel): TintRole = when (level) {
 }
 
 private fun levelIcon(level: LogLevel): ImageVector = when (level) {
-    LogLevel.DEBUG -> Icons.Filled.Code
-    LogLevel.INFO -> Icons.Filled.Info
-    LogLevel.WARN -> Icons.Filled.Warning
-    LogLevel.ERROR -> Icons.Filled.ErrorOutline
+    LogLevel.DEBUG -> BranchbaseIcons.Filled.Code
+    LogLevel.INFO -> BranchbaseIcons.Filled.Info
+    LogLevel.WARN -> BranchbaseIcons.Filled.Warning
+    LogLevel.ERROR -> BranchbaseIcons.Filled.ErrorOutline
 }
 
 /**
@@ -296,7 +280,7 @@ fun LogScreen(onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
+                BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
                 stringResource(R.string.action_back),
                 tint = Primer.IconPrimary,
                 modifier = Modifier.size(24.dp).iconTap { onBack() },
@@ -319,14 +303,14 @@ fun LogScreen(onBack: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             LogActionCard(
-                icon = Icons.Filled.Tune,
+                icon = BranchbaseIcons.Filled.Tune,
                 role = TintRole.ACCENT,
                 label = stringResource(R.string.label_filter),
                 count = activeDims.takeIf { it > 0 },
                 onClick = { drawerOpen = true },
             )
             LogActionCard(
-                icon = Icons.Filled.Search,
+                icon = BranchbaseIcons.Filled.Search,
                 role = if (searchOpen || keyword.isNotBlank()) TintRole.ACCENT else TintRole.NEUTRAL,
                 label = stringResource(R.string.action_search),
                 count = null,
@@ -339,7 +323,7 @@ fun LogScreen(onBack: () -> Unit) {
                 },
             )
             LogActionCard(
-                icon = Icons.Filled.Share,
+                icon = BranchbaseIcons.Filled.Share,
                 role = TintRole.DONE,
                 label = if (exporting) stringResource(R.string.state_exporting) else stringResource(R.string.action_export),
                 count = null,
@@ -495,7 +479,7 @@ private fun SearchCard(
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TintChip(Icons.Filled.Search, TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
+        TintChip(BranchbaseIcons.Filled.Search, TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
         Spacer(Modifier.width(7.dp))
         BasicTextField(
             value = keyword,
@@ -515,7 +499,7 @@ private fun SearchCard(
         )
         if (keyword.isNotEmpty()) {
             Icon(
-                Icons.Filled.Close,
+                BranchbaseIcons.Filled.Close,
                 contentDescription = stringResource(R.string.action_clear_search),
                 tint = Primer.IconSecondary,
                 modifier = Modifier
@@ -1026,7 +1010,7 @@ private fun LogFilterDrawer(
                                 onClick = { onCategory(null) },
                                 leading = {
                                     TintChip(
-                                        Icons.Filled.DoneAll,
+                                        BranchbaseIcons.Filled.DoneAll,
                                         role = if (curCategory == null) TintRole.ACCENT else TintRole.NEUTRAL_SUBTLE,
                                         size = 22.dp,
                                         corner = 7.dp,
@@ -1063,7 +1047,7 @@ private fun LogFilterDrawer(
                                 onClick = { onLevel(null) },
                                 leading = {
                                     TintChip(
-                                        Icons.Filled.DoneAll,
+                                        BranchbaseIcons.Filled.DoneAll,
                                         role = if (curLevel == null) TintRole.ACCENT else TintRole.NEUTRAL_SUBTLE,
                                         size = 22.dp,
                                         corner = 7.dp,
@@ -1100,7 +1084,7 @@ private fun LogFilterDrawer(
                                 onClick = { onTag(null) },
                                 leading = {
                                     TintChip(
-                                        Icons.Filled.DoneAll,
+                                        BranchbaseIcons.Filled.DoneAll,
                                         role = if (curTag == null) TintRole.ACCENT else TintRole.NEUTRAL_SUBTLE,
                                         size = 22.dp,
                                         corner = 7.dp,
@@ -1117,7 +1101,7 @@ private fun LogFilterDrawer(
                                     onClick = { onTag(tag) },
                                     leading = {
                                         TintChip(
-                                            Icons.Filled.LocalOffer,
+                                            BranchbaseIcons.Filled.LocalOffer,
                                             role = if (curTag == tag) TintRole.ACCENT else TintRole.NEUTRAL_SUBTLE,
                                             size = 22.dp,
                                             corner = 7.dp,
@@ -1166,7 +1150,7 @@ private fun ClearLogsRow(
             Modifier.fillMaxWidth().clickable { onExpand() },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TintChip(Icons.Filled.Delete, TintRole.DANGER, size = 22.dp, corner = 7.dp, iconSize = 13.dp)
+            TintChip(BranchbaseIcons.Filled.Delete, TintRole.DANGER, size = 22.dp, corner = 7.dp, iconSize = 13.dp)
             Spacer(Modifier.width(8.dp))
             Text(
                 stringResource(R.string.label_clear_log_list),

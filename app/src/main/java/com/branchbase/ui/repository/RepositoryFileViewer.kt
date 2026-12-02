@@ -14,20 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import com.branchbase.core.engineErrorOrRaw
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AccountTree
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,7 +23,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,24 +34,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.ui.resolve
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
+import com.branchbase.core.engineErrorOrRaw
+import com.branchbase.core.optNonNullString
 import com.branchbase.editor.BranchbaseCodeEditor
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
 import com.branchbase.ui.decision.DraftInfo
 import com.branchbase.ui.decision.DraftRecoverScreen
-import com.branchbase.ui.log.LogCategory
-import com.branchbase.ui.log.Logger
 import com.branchbase.ui.decision.OfflineConflictScreen
 import com.branchbase.ui.decision.SensitiveWarningScreen
 import com.branchbase.ui.decision.StageCommitScreen
@@ -75,21 +61,25 @@ import com.branchbase.ui.decision.UnpushedCommit
 import com.branchbase.ui.decision.UpstreamSetupScreen
 import com.branchbase.ui.decision.parseGitStatus
 import com.branchbase.ui.decision.parseSensitiveHits
+import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.ui.log.LogCategory
+import com.branchbase.ui.log.Logger
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.profile.CommitMode
 import com.branchbase.ui.profile.CommitModePickerDialog
 import com.branchbase.ui.profile.commitMode
 import com.branchbase.ui.profile.saveCommitMode
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.CodeSyntax
 import com.branchbase.ui.theme.LocalIsDarkTheme
 import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.iconTap
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.File
-import com.branchbase.core.optNonNullString
 
 /**
  * 文件查看器（blob）：拉取 `contents/{path}` 的 base64 内容，解码后按行号展示。
@@ -622,7 +612,7 @@ fun FileViewerScreen(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { if (editing) requestExitEdit() else onBack() })
+            Icon(BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { if (editing) requestExitEdit() else onBack() })
             Spacer(Modifier.width(8.dp))
             Text(
                 path.substringAfterLast('/'),
@@ -735,7 +725,7 @@ fun FileViewerScreen(
                 actions = buildList {
                     if (!loading && error == null) {
                         add(
-                            GitBubbleAction("edit", stringResource(R.string.action_edit), Icons.Filled.Edit) {
+                            GitBubbleAction("edit", stringResource(R.string.action_edit), BranchbaseIcons.Filled.Edit) {
                                 editing = true
                                 draft = content
                                 // 草稿恢复检测（P2-1）：存在未提交草稿且与远端不同 → 决策页
@@ -759,7 +749,7 @@ fun FileViewerScreen(
                         GitBubbleAction(
                             "branch",
                             stringResource(R.string.nav_branch_manage),
-                            Icons.Filled.AccountTree,
+                            BranchbaseIcons.Filled.AccountTree,
                         ) { onOpenBranchManage() },
                     )
                     add(
@@ -767,7 +757,7 @@ fun FileViewerScreen(
                             "sync",
                             // 动作条只有一格宽：短标签 + 置灰，长句留给状态卡
                             stringResource(R.string.nav_local_branch_sync),
-                            Icons.Filled.Sync,
+                            BranchbaseIcons.Filled.Sync,
                             enabled = localGit.exists,
                         ) { onOpenLocalSync() },
                     )
@@ -776,7 +766,7 @@ fun FileViewerScreen(
                     GitBubbleAction(
                         "refresh",
                         stringResource(R.string.action_refresh),
-                        Icons.Filled.Refresh,
+                        BranchbaseIcons.Filled.Refresh,
                     ) { gitTick++ },
                 ),
                 // 文件页没有底部导航栏：只留手势条

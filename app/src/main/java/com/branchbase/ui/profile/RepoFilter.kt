@@ -1,12 +1,9 @@
 package com.branchbase.ui.profile
 
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.branchbase.R
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.theme.TintRole
 
 /**
@@ -40,7 +37,7 @@ internal enum class RepoLangClass(
     APP(
         R.string.label_lang_class_app,
         TintRole.ACCENT,
-        Icons.Filled.Code,
+        BranchbaseIcons.Filled.Code,
         listOf("Kotlin", "Java", "Swift", "Dart", "TypeScript", "JavaScript"),
     ),
 
@@ -48,7 +45,7 @@ internal enum class RepoLangClass(
     SCRIPT(
         R.string.label_lang_class_script,
         TintRole.WARNING,
-        Icons.Filled.Terminal,
+        BranchbaseIcons.Filled.Terminal,
         listOf("Shell", "Python", "Ruby", "Lua", "PHP", "Perl"),
     ),
 
@@ -56,7 +53,7 @@ internal enum class RepoLangClass(
     SYSTEM(
         R.string.label_lang_class_system,
         TintRole.DONE,
-        Icons.Filled.Memory,
+        BranchbaseIcons.Filled.Memory,
         listOf("C++", "C", "Rust", "Go", "Zig", "Assembly"),
     ),
 }

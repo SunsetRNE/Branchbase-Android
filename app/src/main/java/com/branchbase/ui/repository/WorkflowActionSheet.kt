@@ -12,10 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -23,7 +19,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,16 +29,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalContext
 import com.branchbase.R
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.theme.Primer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -134,21 +131,21 @@ fun WorkflowActionSheet(
             Spacer(Modifier.height(14.dp))
 
             WorkflowActionRow(
-                icon = Icons.Filled.PlayArrow,
+                icon = BranchbaseIcons.Filled.PlayArrow,
                 title = stringResource(R.string.action_run_workflow),
                 subtitle = dispatchSubtitle,
                 enabled = dispatchable,
                 onClick = onDispatch,
             )
             WorkflowActionRow(
-                icon = Icons.Filled.Description,
+                icon = BranchbaseIcons.Filled.Description,
                 title = stringResource(R.string.action_view_workflow_file),
                 subtitle = workflow.path.ifBlank { stringResource(R.string.error_missing_workflow_path) },
                 enabled = true,
                 onClick = onOpenFile,
             )
             WorkflowActionRow(
-                icon = Icons.AutoMirrored.Filled.OpenInNew,
+                icon = BranchbaseIcons.AutoMirrored.Filled.OpenInNew,
                 title = stringResource(R.string.action_open_in_browser),
                 subtitle = workflow.htmlUrl.ifBlank { stringResource(R.string.state_no_workflow_url) },
                 enabled = workflow.htmlUrl.isNotBlank(),

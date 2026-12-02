@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       default_font:
-        description: '默认字体：system = 系统字体（默认）；wenkai = 内置霞鹜文楷（验证包用）'
+        description: '默认字体：system = 系统字体（默认）；wenkai = 首启后台下载霞鹜文楷（验证包用，字体不再随包分发）'
         type: choice
         options: [ system, wenkai ]
         default: system

@@ -126,9 +126,52 @@ class FontWiringTest {
     }
 
     @Test
-    fun `ttf 不压缩`() {
+    fun `字体不再随包分发`() {
+        // versionCode 408：25MB 字体移出基础包，改为按需下载（core/fonts/BuiltinFont.kt）。
+        // 这里钉的是「包体里真的没有字节」与「noCompress 没有留着给以后的字体开后门」。
         val gradle = source("build.gradle.kts")
-        assertTrue(gradle.contains("noCompress += \"ttf\""))
+        assertFalse(
+            "APK 里已经没有 ttf 资产，noCompress += \"ttf\" 应随之下线",
+            gradle.contains("noCompress += \"ttf\""),
+        )
+        val fonts = File("src/main/assets").walkTopDown()
+            .filter { it.isFile && it.extension.lowercase() in setOf("ttf", "otf", "woff", "woff2") }
+            .toList()
+        assertTrue("assets 里又出现字体文件了（25MB 会回到每个渠道的基础包）：$fonts", fonts.isEmpty())
+        // 许可仍随包（OFL 义务）
+        assertTrue(File("src/main/assets/fonts/OFL.txt").isFile)
+    }
+
+    @Test
+    fun `字体按需下载链路完整`() {
+        // 规格（URL / 字节数 / SHA-256）在 BuiltinFont，设置页 / 启动预取 / 两处渲染都接它
+        val builtin = source("src/main/java/com/branchbase/core/fonts/BuiltinFont.kt")
+        assertTrue(builtin.contains("installFromStream("))
+        assertTrue(builtin.contains("MessageDigest.getInstance(\"SHA-256\")"))
+        assertTrue(builtin.contains("BuiltinFontStatus"))
+        // 下载中不覆盖状态：否则进设置页会把「下载中」改回「未安装」，再点一次就排两次队
+        assertTrue(builtin.contains("if (_status.value is BuiltinFontStatus.Downloading) return"))
+
+        // 偏好与生效档位分家：选了文楷但字节没到 → 渲染回落 System，**不写回**偏好
+        val pick = source("src/main/java/com/branchbase/ui/settings/FontPick.kt")
+        assertTrue(pick.contains("fun fontPreference("))
+        assertTrue(pick.contains("pick is FontPick.Wenkai && !BuiltinFont.isInstalled(context) -> FontPick.System"))
+        assertTrue(pick.contains("preference is FontPick.Imported && preference != resolved"))
+
+        // 启动预取（后台、不阻塞首帧）+ 设置页显式下载
+        val main = source("src/main/java/com/branchbase/MainActivity.kt")
+        assertTrue(main.contains("BuiltinFont.ensure(ctx)"))
+        val language = source("src/main/java/com/branchbase/ui/settings/LanguageScreen.kt")
+        assertTrue(language.contains("BuiltinFont.ensure(context, force ="))
+        assertTrue(language.contains("BuiltinFont.status.collectAsState()"))
+        assertTrue(language.contains("R.string.font_wenkai_download"))
+
+        // 正文 WebView 从下载后的文件读字节（不是 assets）
+        val web = source("src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
+        assertTrue(web.contains("builtinFontFile"))
+        assertTrue(web.contains("BuiltinFont.file(context)"))
+        assertTrue(web.contains("BuiltinFont.isInstalled(context)"))
+        assertFalse(web.contains("WENKAI_FONT_ASSET"))
     }
 
     @Test

@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.annotation.StringRes
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -32,22 +33,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,7 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -69,29 +53,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import androidx.compose.animation.animateContentSize
 import com.branchbase.R
-import com.branchbase.ui.theme.selectionColor
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
-import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.RustBridge
+import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.engineErrorText
+import com.branchbase.ui.LocalizedText
+import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageBackHandler
+import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.selectionColor
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import androidx.annotation.StringRes
-import com.branchbase.ui.LocalizedText
-import com.branchbase.ui.resolve
 
 /**
  * Issue 单消息页（需求 ④，对标 github.com issue 页）。
@@ -718,7 +703,7 @@ private fun IssueAppBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary)
+            Icon(BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary)
         }
         Column(Modifier.weight(1f)) {
             Text("#$number", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
@@ -731,11 +716,11 @@ private fun IssueAppBar(
             )
         }
         IconButton(onClick = { copyToClipboard(context, issueUrl, context.getString(R.string.toast_link_copied)) }, modifier = Modifier.size(38.dp)) {
-            Icon(Icons.Filled.ContentCopy, stringResource(R.string.action_copy_link), tint = Primer.IconPrimary, modifier = Modifier.size(18.dp))
+            Icon(BranchbaseIcons.Filled.ContentCopy, stringResource(R.string.action_copy_link), tint = Primer.IconPrimary, modifier = Modifier.size(18.dp))
         }
         Box {
             IconButton(onClick = { menu = true }, modifier = Modifier.size(38.dp)) {
-                Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more), tint = Primer.IconPrimary)
+                Icon(BranchbaseIcons.Filled.MoreVert, stringResource(R.string.action_more), tint = Primer.IconPrimary)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
@@ -785,7 +770,7 @@ private fun IssueHead(d: IssueDetail) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    if (d.isOpen) Icons.Filled.ErrorOutline else Icons.Filled.Check,
+                    if (d.isOpen) BranchbaseIcons.Filled.ErrorOutline else BranchbaseIcons.Filled.Check,
                     null,
                     tint = Color.White,
                     modifier = Modifier.size(13.dp),
@@ -828,7 +813,7 @@ private fun IssueHead(d: IssueDetail) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (d.assignees.isNotEmpty()) {
-                    Icon(Icons.Filled.Person, null, tint = Primer.IconSecondary, modifier = Modifier.size(13.dp))
+                    Icon(BranchbaseIcons.Filled.Person, null, tint = Primer.IconSecondary, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
                     d.assignees.take(3).forEach { a ->
                         Text(
@@ -841,7 +826,7 @@ private fun IssueHead(d: IssueDetail) {
                     }
                 }
                 if (d.milestone != null) {
-                    Icon(Icons.Filled.Tag, null, tint = Primer.IconSecondary, modifier = Modifier.size(13.dp))
+                    Icon(BranchbaseIcons.Filled.Tag, null, tint = Primer.IconSecondary, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(d.milestone, fontSize = 12.sp, color = Primer.TextSecondary)
                 }
@@ -1019,7 +1004,7 @@ private fun CommentCard(
         ) {
             Box {
                 Icon(
-                    Icons.Filled.MoreVert,
+                    BranchbaseIcons.Filled.MoreVert,
                     stringResource(R.string.label_comment_actions),
                     tint = Primer.IconSecondary,
                     modifier = Modifier
@@ -1150,13 +1135,13 @@ private fun EventRow(entry: TimelineEntry.Event) {
         ) {
             Icon(
                 when (entry.kind) {
-                    "closed" -> Icons.Filled.Check
-                    "reopened" -> Icons.Filled.Refresh
-                    "referenced", "cross-referenced" -> Icons.Filled.Sync
-                    "milestoned", "demilestoned" -> Icons.Filled.Tag
-                    "labeled", "unlabeled" -> Icons.Filled.Tag
-                    "assigned", "unassigned" -> Icons.Filled.Person
-                    else -> Icons.Filled.Schedule
+                    "closed" -> BranchbaseIcons.Filled.Check
+                    "reopened" -> BranchbaseIcons.Filled.Refresh
+                    "referenced", "cross-referenced" -> BranchbaseIcons.Filled.Sync
+                    "milestoned", "demilestoned" -> BranchbaseIcons.Filled.Tag
+                    "labeled", "unlabeled" -> BranchbaseIcons.Filled.Tag
+                    "assigned", "unassigned" -> BranchbaseIcons.Filled.Person
+                    else -> BranchbaseIcons.Filled.Schedule
                 },
                 null,
                 tint = Primer.IconSecondary,
@@ -1366,7 +1351,7 @@ private fun CommentComposer(
                     CircularProgressIndicator(modifier = Modifier.size(14.dp), color = Color.White, strokeWidth = 2.dp)
                     Spacer(Modifier.width(6.dp))
                 } else {
-                    Icon(Icons.Filled.Send, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                    Icon(BranchbaseIcons.Filled.Send, null, tint = Color.White, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(5.dp))
                 }
                 Text(

@@ -19,13 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -54,20 +47,21 @@ import com.branchbase.R
 import com.branchbase.core.Account
 import com.branchbase.core.AccountStatus
 import com.branchbase.core.AccountStore
-import com.branchbase.core.SessionRepository
 import com.branchbase.core.LocalRepos
+import com.branchbase.core.SessionRepository
 import com.branchbase.ui.CardDrawer
-import com.branchbase.ui.cardSurface
 import com.branchbase.ui.TintChip
+import com.branchbase.ui.cardSurface
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.theme.Avatar
+import com.branchbase.ui.theme.CardShadowLevel
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
+import com.branchbase.ui.theme.cardShadow
 import com.branchbase.ui.theme.color
 import com.branchbase.ui.theme.textColor
-import com.branchbase.ui.theme.cardShadow
-import com.branchbase.ui.theme.CardShadowLevel
 import kotlinx.coroutines.launch
 
 /**
@@ -257,7 +251,7 @@ fun AccountsScreen(
             },
         ) { close ->
             DrawerActionRow(
-                icon = Icons.Filled.Refresh,
+                icon = BranchbaseIcons.Filled.Refresh,
                 role = TintRole.ACCENT,
                 label = stringResource(R.string.action_check_all),
                 value = if (checking.isEmpty()) {
@@ -458,7 +452,7 @@ private fun AccountRow(
         )
         Spacer(Modifier.width(2.dp))
         Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            BranchbaseIcons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
             tint = Primer.TextTertiary,
             modifier = Modifier.size(15.dp),
@@ -497,7 +491,7 @@ private fun AddAccountCard(onClick: () -> Unit) {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.Add, contentDescription = null, tint = Primer.Blue500, modifier = Modifier.size(16.dp))
+        Icon(BranchbaseIcons.Filled.Add, contentDescription = null, tint = Primer.Blue500, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(5.dp))
         // 「添加账号」= 再登一个号（当前账号保持登录、凭据不动）。
         // 它的出口是登录流程里的返回键 → 回到本页，因此这里不再自称「登录」。
@@ -536,7 +530,7 @@ private fun SummaryBadge(
             fontWeight = FontWeight.SemiBold,
             color = fg,
         )
-        Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+        Icon(BranchbaseIcons.Filled.ExpandMore, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
     }
 }
 
@@ -633,7 +627,7 @@ private fun AccountDrawer(
 
         Spacer(Modifier.height(10.dp))
         DrawerActionRow(
-            icon = Icons.Filled.Refresh,
+            icon = BranchbaseIcons.Filled.Refresh,
             role = TintRole.ACCENT,
             label = stringResource(R.string.action_check_status),
             value = if (isChecking) stringResource(R.string.state_checking_ellipsis) else null,
@@ -645,7 +639,7 @@ private fun AccountDrawer(
         )
         if (!isCurrent) {
             DrawerActionRow(
-                icon = Icons.Filled.SwapHoriz,
+                icon = BranchbaseIcons.Filled.SwapHoriz,
                 role = TintRole.SUCCESS,
                 label = stringResource(R.string.action_switch_to_account),
                 onClick = {
@@ -655,7 +649,7 @@ private fun AccountDrawer(
             )
         }
         DrawerActionRow(
-            icon = Icons.Filled.Delete,
+            icon = BranchbaseIcons.Filled.Delete,
             role = TintRole.DANGER,
             label = stringResource(R.string.action_delete_account),
             danger = true,
@@ -758,7 +752,7 @@ private fun DrawerActionRow(
             Spacer(Modifier.width(4.dp))
         }
         Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            BranchbaseIcons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
             tint = if (danger) Primer.DangerText else Primer.TextTertiary,
             modifier = Modifier.size(16.dp),

@@ -802,45 +802,70 @@ accessible 才在链首补 min-size。四件都不需要改调用点。等这四
 `LocalDensity` 的取值与改动前一致；`UiProfileWiringTest` 钉住 `MainActivity` 必须在
 `setContent` 前初始化、并在根组合下发。
 
-### 10.8 正文字体：霞鹜文楷屏幕阅读版（2026-11-30）
+### 10.8 正文字体：霞鹜文楷屏幕阅读版（2026-11-30；versionCode 408 起改为按需下载）
 
 | 项 | 内容 |
 |---|---|
-| 资产 | `app/src/main/assets/fonts/LXGWWenKaiScreen.ttf`（v1.530，**26,095,590 B**，sha256 `abd13364163e3cd84372b333f2fdcee9efb848634668f1c0ce5788dcd059ee61`）+ `assets/fonts/OFL.txt` |
+| 下载资产 | GitHub Release `font-lxgw-wenkai-v1.530`：`LXGWWenKaiScreen.ttf`，**26,095,590 B**（26095590），sha256 `abd13364163e3cd84372b333f2fdcee9efb848634668f1c0ce5788dcd059ee61`（+ `OFL.txt` 许可原文） |
+| 下载地址 | `https://github.com/SunsetRNE/Branchbase-Android/releases/download/font-lxgw-wenkai-v1.530/LXGWWenKaiScreen.ttf`（真源：`core/fonts/BuiltinFont.kt` 的 `DOWNLOAD_URL` / `BYTES` / `SHA256`） |
+| 落盘 | `filesDir/fonts/builtin/LXGWWenKaiScreen.ttf`；「已安装」判据 = 文件存在且字节数相符（下载时已完整校验 SHA-256） |
+| 随包内容 | **0 字节字体**；仍保留 `assets/fonts/OFL.txt`（许可原文随包，OFL 义务） |
 | 档位 | `FontChoice.SYSTEM`（默认）/ `WENKAI`；落盘键 `font_choice`，存枚举 `name` |
-| 原生接入 | `BranchbaseTheme` → `Typography.withFamily(font)`：15 个 M3 角色逐个 `copy(fontFamily=…)` |
-| 正文接入 | `wenkaiFontCss()` 注入（排在 GitHub markdown CSS **之后**）+ `shouldInterceptRequest` 直出字体字节 |
-| 入口 | 设置 → 语言 → 字体浮层卡（`LanguageScreen`），含中英混排预览 + 来源·许可行 |
-| 体积 | APK **+24.9MB**（debug 40.6MB → 约 65MB）；`androidResources.noCompress += "ttf"` |
+| 原生接入 | `BranchbaseTheme` → `Typography.withFamily(font)`：15 个 M3 角色逐个 `copy(fontFamily=…)`；家族来自 `Font(file)` |
+| 正文接入 | `wenkaiFontCss()` 注入（排在 GitHub markdown CSS **之后**）+ `shouldInterceptRequest` 从下载后的文件直出字节 |
+| 入口 | 设置 → 语言 → 字体卡（`LanguageScreen`）：未下载时行尾有「下载」按钮、描述写明体积；下载中显示百分比；失败弹重试 |
+| 体积 | 基础包 **−24.9MB**（此前 debug 40.6MB → 约 65MB 就是因为这份 `stored` 的 TTF） |
 
 **为什么选屏幕阅读版**：主版是按印刷观感调的（字距偏紧），屏幕阅读版抬高 x-height、放宽字距，
 小字号长文更清楚 —— 这个 App 的正文是 README / Issue / PR / 发布说明的长文阅读。
 用户在本机字体管理里导入的也是同一份（`LXGWWenKaiScreen.ttf` v1.530）。
 
-**为什么打包进 APK，而不是「应用内下载 / 导入」**：
+#### 为什么 2.0.0 打包、408 又改成下载
 
-1. 字体要**同时**喂给两个渲染器（Compose 与 WebView）。下载/导入意味着两条路径都要处理
-   「文件没到 / 下到一半 / 被删了」的中间态，而字体的失败面是**整屏方块**，不是一条错误提示；
-2. 正文页是**离线的渲染器**（README 缓存命中时当帧出图），字体若走网络会在首屏后异步换字，
-   带来一次可见的重排；
-3. 这是「一个打包好的档位」，不是字体商店：选项有限、字节可信、失败面为零。
+2.0.0 时的三条理由（同期写在这里）：两个渲染器都要喂、正文是离线渲染器不想要异步换字、
+「一个打包好的档位」失败面为零。这三条在**功能**上仍然成立 —— 但它们没有算进**每个用户**
+的代价：99% 的用户从不打开这一档，却都要多下载、多安装 25MB。M1 的门禁是「APK 比 393
+小 ≥ 32MB」，字体与图标两刀各占一半，这条代价终于被摆到台面上。
 
-**为什么资产放 `assets/` 而不是 `res/font/`**：`res/font` 只能给 Compose 用；WebView 的
-`@font-face` 需要一个能进 `<style>` 的 URL，`assets/` 两边都能读，且**只有一份 24.9MB 拷贝**。
-`noCompress` 的理由：压缩后 `Typeface.createFromAsset` 与 WebView 每次都要先解出一整个 25MB
-临时缓冲区（本机 1GB 内存，低端真机也紧张）；不压缩则两边都直接 mmap 同一份文件页，
-APK 只大 ~3%。
+改成按需下载后，上面三条被逐条接住：
 
-**正文 WebView 的四个坑**（任何一条错了都**不报错**，字体就是不生效）：
+1. **两个渲染器**读的是同一个 `File`（`Font(file)` + `shouldInterceptRequest`），不存在两份字节；
+2. **离线首启不异步换字**：未安装时 `FontPick` 的解析把 `Wenkai` 降级成 `System`（与默认档
+   逐像素一致的渲染路径），首屏按系统字体出图；下载完成后才切过去 —— 不会出现
+   「先画系统字体、半秒后整屏重排」。构建期默认（`-PdefaultFont=wenkai`）的验证包在启动后
+   **后台**补下载，同样不阻塞首帧；
+3. **失败面**不再为零，但被收成「一行可重试的错误」：下载/校验/落盘的四种失败各有稳定原因码
+   （`BuiltinFont.Reason`），界面文案在 `LanguageScreen`；正文回落系统字体，不崩、不方块。
+
+**为什么字节放 `filesDir` 而不是 `assets/` / `res/font/`**：`res/font` 只能给 Compose 用；
+`assets/` 会让 25MB 进每个用户的安装包。下载后放 `filesDir/fonts/builtin/`，两个消费者都读文件，
+`androidResources.noCompress += "ttf"` 这条也随之**下线** —— APK 里已经没有 ttf 资产了。
+
+> **为什么当初要 `noCompress`（历史，别照抄）**：字体以 `stored` 方式进包时，`Typeface` 与
+> WebView 都直接 mmap 同一份文件页；压缩后每次读都要先解出 25MB 临时缓冲区。
+> 现在字体不在包里，这条取舍只在「用户导入的字体」上存在 —— 那是 `filesDir` 里的普通文件，
+> 本来就不经过 APK 压缩。
+
+**下载协议（`BuiltinFont.installFromStream`）**：流式写 `cacheDir/builtin-font/*.part` 并同步算
+SHA-256 → 字节数与摘要都对上才 `rename` 到目标位置 → 任何失败都删掉临时文件。
+**先写临时文件再改名**是关键：中途被杀 / 断网不会留下半截文件被下次启动当成「已安装」。
+判据只查字节数（每次启动重算 25MB 摘要会拖慢冷启动），完整性由下载时那一次校验保证。
+
+**下载宿主为什么是 GitHub Release**：与 Beta / Release 产物同源、无需额外服务；
+tag `font-lxgw-wenkai-v1.530` 是**长期地址**，不要删除或改名（URL 编在 `BuiltinFont.DOWNLOAD_URL`）。
+资产里同时放 `OFL.txt`，方便离线核对许可；App 内仍随包带一份。
+
+**正文 WebView 的四个坑**（任何一条错了都**不报错**，字体就是不生效；408 起唯一变化是字节来源）：
 
 1. **CSS 顺序**：GitHub 的 markdown CSS 给 `.markdown-body` 显式设了系统字体栈；我们的规则
    必须排在它**之后**（同等特异性下后写者胜），否则只声明 `@font-face` 等于没写。
 2. **CORS**：跨源字体请求是 CORS 模式。`shouldInterceptRequest` 造的 `WebResourceResponse`
    必须带 `Access-Control-Allow-Origin: *`，否则 Chromium 丢掉已下载的字节，日志里什么都没有。
 3. **URL 形态**：正文页 `settings.allowFileAccess = false`，且文档基准是
-   `raw.githubusercontent.com` —— `file:///android_asset/…` 子资源会被直接拦掉。用
-   `https://appassets.androidplatform.net/fonts/…` + 精确「主机 + 路径」拦截（不引入
-   `androidx.webkit`：为一份字体加一个依赖不划算）。
+   `raw.githubusercontent.com` —— `file:///android_asset/…` / `file:///data/…` 子资源会被直接拦掉。
+   仍用 `https://appassets.androidplatform.net/fonts/…` + 精确「主机 + 路径」拦截，
+   只是响应体改为读 `filesDir` 下的下载文件（文件不存在时回 **404**，让 `@font-face` 自己失败，
+   而不是 200 空体假装加载成功）。
 4. **等宽排除 + `font-display: swap`**：`code / pre / kbd / samp / tt` 回落到系统等宽栈
    （字形宽度参与代码块 / diff 的对齐）；`swap` 让正文先用系统字体画出来，换字体重排由
    `README_ENHANCE_JS` 的 `document.fonts.ready` 触发高度重测兜住。
@@ -848,8 +873,7 @@ APK 只大 ~3%。
 **为什么是「逐角色换 typography」而不是「根组合换 LocalTextStyle」**：Material3 的
 `MaterialTheme` 会把 `LocalTextStyle` 重新设成 `typography.bodyLarge`，外层换的会被盖掉；
 按钮 / 菜单 / 对话框又走 `ProvideTextStyle(typography.labelLarge)` 这类**角色样式**。
-逐个角色 `copy` 之后「正文 + 控件」一次收口，调用点零改动（全仓 0 处 `MaterialTheme.typography`、
-1150 处 `fontSize=`，都吃 `LocalTextStyle` 的家族）。字号 / 行高 / 字重一概不动 —— 这是换字体，不是换版式。
+逐个角色 `copy` 之后「正文 + 控件」一次收口，调用点零改动。字号 / 行高 / 字重一概不动。
 
 **覆盖边界（明确不跟字体走的东西）**：
 
@@ -860,34 +884,31 @@ APK 只大 ~3%。
 | `:editor`（Sora Editor 自绘文本） | 编辑器有自己的字体表，不在本刀范围 |
 | 图片 / Canvas 绘制 / 图表 | 不经过文本排版 |
 
-**交互变化**：设置主页的「语言」行**不再**按 `languagePickerAvailable` 隐藏（旧系统 / 单语言
-构建曾是整行不出现）。字体卡与 LocaleManager 无关，旧系统用户也必须有入口；语言组改为
-`LanguageScreen` 页内条件渲染。行名仍是「语言」—— 字体是「文字呈现」，与语言同一个对象。
-
 **许可**：SIL OFL 1.1，保留字体名（霞鹜 / 霞鶩 / 落霞孤鹜 / 落霞孤鶩 / LXGW），**原样分发**、
-未子集化，不触发改名义务；许可证原文随 APK（`assets/fonts/OFL.txt`），声明在
-`THIRD-PARTY-NOTICES.md` §一。将来若做子集化，必须按 OFL 的保留字体名条款改名，
+未子集化，不触发改名义务；许可证原文随 APK（`assets/fonts/OFL.txt`）并附在下载 release 里，
+声明在 `THIRD-PARTY-NOTICES.md` §一。将来若做子集化，必须按 OFL 的保留字体名条款改名，
 并且 `fonttools` 产物的度量差异要重新验收一遍。
 
-**测试**：`FontChoiceTest`（解析 / 落盘 kebab 键）4 + `WenkaiFontAssetTest`（资产完整 / 许可证 /
-路径同源）3 + `WenkaiFontCssTest`（@font-face / 顺序与等宽）3 + `FontWiringTest`（五处接线）6。
-都是纯 JVM，不需要设备。
+**测试**：`FontChoiceTest`（解析 / 落盘 kebab 键）4 + `BuiltinFontTest`（下载规格 / 落盘协议四
+失败面 / 基础包 0 字体字节 / 许可 / 文档一致）10 + `WenkaiFontCssTest` 3 + `FontWiringTest`
+（接线 + 按需下载链路）9。都是纯 JVM，不需要设备、不发网络请求。
 
-**构建期默认（2026-11-30 补）**：字体原本只有运行时档位，没有任何「编出来就是文楷」的包。
-补上这条链：
+**构建期默认（2026-11-30 补；408 更新语义）**：
 
 | 环节 | 落点 |
 |---|---|
-| 参数 | `-PdefaultFont=system|wenkai`（默认 `system`，拼错直接构建失败，见 `app/build.gradle.kts` 的 `require`） |
+| 参数 | `-PdefaultFont=system` / `-PdefaultFont=wenkai`（默认 `system`，拼错直接构建失败，见 `app/build.gradle.kts` 的 `require`） |
 | 注入 | `BuildConfig.DEFAULT_FONT` |
-| 生效 | `FontRuntime.init` → `fontChoice(context)`：**只在 `font_choice` 缺键时**用构建默认；用户选过一次就以用户为准 |
-| CI | 两个 workflow 的 `workflow_dispatch` 各加 `default_font` 选择项 → `BRANCHBASE_DEFAULT_FONT` → `assemble.sh` 统一转 `-PdefaultFont=`（compile 与 package 两段都传：只给一段会让 `BuildConfig` 与产物不一致） |
+| 生效 | `FontRuntime.init` → `fontPreference(context)`：**只在 `font_choice` 缺键时**用构建默认；用户选过一次就以用户为准 |
+| 包体 | **不再有差异**：`wenkai` 不再把字体打进包，只把「首启默认档」设成文楷 |
+| 预取 | `MainActivity` 启动后**后台**调一次 `BuiltinFont.ensure`：已安装直接返回（0 请求），未安装则下载 + 校验；失败 / 离线时渲染回落系统字体，设置页可重试 |
+| CI | 两个 workflow 的 `workflow_dispatch` 仍有 `default_font` 入参 → `BRANCHBASE_DEFAULT_FONT` → `assemble.sh` 统一转 `-PdefaultFont=`（compile 与 package 两段都传：只给一段会让 `BuildConfig` 与产物不一致） |
 
-**为什么默认仍是 system**：声明与行为必须一致 —— 「内置但默认关闭，选择权在用户」。
-构建参数只服务于「想验证默认效果」的包，不改变普通用户的产物。
+**为什么默认仍是 system**：声明与行为必须一致 —— 「可选但默认关闭，选择权在用户」。
+`wenkai` 只服务于「想验证默认效果」的验证包，普通用户的产物与首启行为都不变。
 
-**下一步（未做）**：字体导入（要做就得先有容器校验 + 解析失败回退 + 私用区字体排除）、
-字号档（与 accessible profile 的 1.25× 是两个正交维度，别互相乘出不可控倍数）。
+**下一步（未做）**：字号档（与 accessible profile 的 1.25× 是两个正交维度，别互相乘出不可控倍数）；
+下载支持断点续传 / 可配置镜像（当前 25MB 一次直连，失败整份重下）。
 
 ### 10.9 字体导入（2026-11-30）
 

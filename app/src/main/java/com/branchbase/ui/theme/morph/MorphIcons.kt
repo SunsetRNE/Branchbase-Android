@@ -1,14 +1,6 @@
 package com.branchbase.ui.theme.morph
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Tune
+import com.branchbase.ui.icons.BranchbaseIcons
 
 /**
  * 可形变配对的**台账**：哪个配对做路径插值、哪个明确不做，以及为什么。
@@ -46,16 +38,16 @@ object MorphIcons {
     /** 下拉/展开箭头：收起 ↓、展开 ↑。带菜单的按钮都该用它。 */
     val ChevronDownUp = MorphPair(
         name = "chevron-down⇄chevron-up",
-        from = Icons.Filled.KeyboardArrowDown,
-        to = Icons.Filled.KeyboardArrowUp,
+        from = BranchbaseIcons.Filled.KeyboardArrowDown,
+        to = BranchbaseIcons.Filled.KeyboardArrowUp,
         expectation = MorphExpectation.Morph,
     )
 
     /** 加号 ⇄ 减号：折叠区的展开/收起按钮。 */
     val PlusMinus = MorphPair(
         name = "add⇄remove",
-        from = Icons.Filled.Add,
-        to = Icons.Filled.Remove,
+        from = BranchbaseIcons.Filled.Add,
+        to = BranchbaseIcons.Filled.Remove,
         expectation = MorphExpectation.Morph,
     )
 
@@ -74,8 +66,8 @@ object MorphIcons {
      */
     val MoreOpen = MorphPair(
         name = "more-horiz⇄close",
-        from = Icons.Filled.MoreHoriz,
-        to = Icons.Filled.Close,
+        from = BranchbaseIcons.Filled.MoreHoriz,
+        to = BranchbaseIcons.Filled.Close,
         expectation = MorphExpectation.Fallback(
             "子路径数量不等：MoreHoriz 3 条（三个圆点）vs Close 1 条（一个叉），中间帧会凭空多线",
         ),
@@ -90,8 +82,8 @@ object MorphIcons {
      */
     val FilterOpen = MorphPair(
         name = "tune⇄close",
-        from = Icons.Filled.Tune,
-        to = Icons.Filled.Close,
+        from = BranchbaseIcons.Filled.Tune,
+        to = BranchbaseIcons.Filled.Close,
         expectation = MorphExpectation.Fallback(
             "子路径数量不等：Tune 6 条 vs Close 1 条，中间帧会凭空多线/并线",
         ),

@@ -1,14 +1,9 @@
 package com.branchbase.ui.search
 
 import android.content.Context
-import androidx.annotation.StringRes
 import android.content.Intent
 import android.net.Uri
-import com.branchbase.R
-import com.branchbase.ui.repository.RepoDeepLink
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
@@ -29,9 +24,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -52,25 +47,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Commit
-import androidx.compose.material.icons.filled.DataObject
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Merge
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -96,17 +73,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.branchbase.R
+import com.branchbase.cache.SearchCacheDatabase
+import com.branchbase.cache.SearchCacheManager
+import com.branchbase.core.RustBridge
+import com.branchbase.core.optNonNullString
 import com.branchbase.ui.CardDrawer
 import com.branchbase.ui.CardElevation
 import com.branchbase.ui.CardSegments
@@ -116,29 +99,28 @@ import com.branchbase.ui.FloatingCardButton
 import com.branchbase.ui.LocalizedText
 import com.branchbase.ui.TintChip
 import com.branchbase.ui.cardSurface
+import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.ui.log.Logger
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import com.branchbase.ui.repository.RepoDeepLink
 import com.branchbase.ui.repository.RepoRelation
 import com.branchbase.ui.repository.repoRelationOf
 import com.branchbase.ui.resolve
+import com.branchbase.ui.theme.CardShadowLevel
+import com.branchbase.ui.theme.CodeSyntax
 import com.branchbase.ui.theme.ElementMotion
+import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.ProvideShimmer
-import com.branchbase.ui.theme.skeletonBlock
+import com.branchbase.ui.theme.TintRole
+import com.branchbase.ui.theme.color
+import com.branchbase.ui.theme.iconTap
 import com.branchbase.ui.theme.morph.AnimatedMorphIcon
 import com.branchbase.ui.theme.morph.MorphIcons
 import com.branchbase.ui.theme.rememberPressFeedback
-import com.branchbase.cache.SearchCacheDatabase
-import com.branchbase.cache.SearchCacheManager
-import com.branchbase.core.RustBridge
-import com.branchbase.ui.log.Logger
-import com.branchbase.ui.theme.iconTap
-import com.branchbase.ui.theme.CodeSyntax
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
-import com.branchbase.ui.theme.color
+import com.branchbase.ui.theme.skeletonBlock
 import com.branchbase.ui.theme.textColor
-import com.branchbase.ui.theme.CardShadowLevel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import com.branchbase.core.optNonNullString
 
 /**
  * 搜索界面（参考 GitHub 网页版三层结构）。
@@ -598,7 +580,7 @@ private fun SearchHeader(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
-            Icons.AutoMirrored.Filled.ArrowBack,
+            BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
             contentDescription = stringResource(R.string.action_back),
             tint = Primer.IconPrimary,
             modifier = Modifier.size(24.dp).iconTap { onBack() },
@@ -644,7 +626,7 @@ private fun SearchCard(
     ) {
         val badgeMaxWidth = maxWidth * 0.5f
         Row(Modifier.height(FloatCardRowHeight), verticalAlignment = Alignment.CenterVertically) {
-            TintChip(Icons.Filled.Search, role = TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
+            TintChip(BranchbaseIcons.Filled.Search, role = TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
             Spacer(Modifier.width(7.dp))
             BasicTextField(
                 value = query,
@@ -679,7 +661,7 @@ private fun SearchCard(
             if (query.isNotEmpty()) {
                 Spacer(Modifier.width(4.dp))
                 Icon(
-                    Icons.Filled.Close,
+                    BranchbaseIcons.Filled.Close,
                     contentDescription = stringResource(R.string.action_clear_search),
                     tint = Primer.IconSecondary,
                     modifier = Modifier.size(15.dp).iconTap { onQueryChange("") },
@@ -687,7 +669,7 @@ private fun SearchCard(
             }
             Spacer(Modifier.width(4.dp))
             Icon(
-                Icons.Filled.Search,
+                BranchbaseIcons.Filled.Search,
                 contentDescription = stringResource(R.string.action_search),
                 tint = Primer.Blue500,
                 modifier = Modifier.size(18.dp).iconTap { onSearch() },
@@ -707,7 +689,7 @@ private fun OptionsEntry(active: Boolean, onClick: () -> Unit) {
         contentPadding = PaddingValues(horizontal = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TintChip(Icons.Filled.FilterList, role = TintRole.DONE, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
+            TintChip(BranchbaseIcons.Filled.FilterList, role = TintRole.DONE, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
             Spacer(Modifier.width(5.dp))
             Text(
                 stringResource(R.string.label_search_options),
@@ -1420,9 +1402,9 @@ private fun TopicCard(topics: List<TopicResult>, onTopicClick: (TopicResult) -> 
 private fun fileIcon(path: String): ImageVector {
     val ext = path.substringAfterLast('.', "").lowercase()
     return when (ext) {
-        "md", "markdown", "txt", "rst" -> Icons.Filled.Description
-        "json", "xml", "yaml", "yml", "toml" -> Icons.Filled.DataObject
-        else -> Icons.AutoMirrored.Filled.InsertDriveFile
+        "md", "markdown", "txt", "rst" -> BranchbaseIcons.Filled.Description
+        "json", "xml", "yaml", "yml", "toml" -> BranchbaseIcons.Filled.DataObject
+        else -> BranchbaseIcons.AutoMirrored.Filled.InsertDriveFile
     }
 }
 
@@ -1635,7 +1617,7 @@ private fun SearchOptionsSheet(
                                     onClick = { onSortChange(key) },
                                     leading = {
                                         TintChip(
-                                            Icons.AutoMirrored.Filled.Sort,
+                                            BranchbaseIcons.AutoMirrored.Filled.Sort,
                                             role = if (key == sortKey) TintRole.ACCENT else TintRole.NEUTRAL_SUBTLE,
                                             size = 22.dp,
                                             corner = 7.dp,
@@ -1653,7 +1635,7 @@ private fun SearchOptionsSheet(
                                 onClick = { onLanguageChange(null) },
                                 leading = {
                                     TintChip(
-                                        Icons.Filled.Clear,
+                                        BranchbaseIcons.Filled.Clear,
                                         role = if (language == null) TintRole.ACCENT else TintRole.NEUTRAL_SUBTLE,
                                         size = 22.dp,
                                         corner = 7.dp,
@@ -1679,7 +1661,7 @@ private fun SearchOptionsSheet(
                                     onClick = onClearAdvanced,
                                     leading = {
                                         TintChip(
-                                            Icons.Filled.Clear,
+                                            BranchbaseIcons.Filled.Clear,
                                             role = TintRole.NEUTRAL_SUBTLE,
                                             size = 22.dp,
                                             corner = 7.dp,
@@ -1743,7 +1725,7 @@ private fun OptionRow(
             }
         }
         if (selected) {
-            Icon(Icons.Filled.Check, contentDescription = null, tint = Primer.Blue500, modifier = Modifier.size(16.dp))
+            Icon(BranchbaseIcons.Filled.Check, contentDescription = null, tint = Primer.Blue500, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -1811,7 +1793,7 @@ private fun AdvancedOptionRow(
                 modifier = Modifier.weight(1f),
             )
             if (value != null) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = Primer.Blue500, modifier = Modifier.size(16.dp))
+                Icon(BranchbaseIcons.Filled.Check, contentDescription = null, tint = Primer.Blue500, modifier = Modifier.size(16.dp))
             }
         }
         AnimatedVisibility(
@@ -1857,13 +1839,13 @@ private fun AdvancedOptionRow(
 
 /** 搜索目标 → 图标（抽屉里每行左缘的图标牌）。 */
 private fun typeIcon(type: SearchType): ImageVector = when (type) {
-    SearchType.CODE -> Icons.Filled.Code
-    SearchType.REPOS -> Icons.Filled.Folder
-    SearchType.ISSUES -> Icons.Filled.BugReport
-    SearchType.PULLS -> Icons.Filled.Merge
-    SearchType.USERS -> Icons.Filled.Person
-    SearchType.COMMITS -> Icons.Filled.Commit
-    SearchType.TOPICS -> Icons.Filled.Tag
+    SearchType.CODE -> BranchbaseIcons.Filled.Code
+    SearchType.REPOS -> BranchbaseIcons.Filled.Folder
+    SearchType.ISSUES -> BranchbaseIcons.Filled.BugReport
+    SearchType.PULLS -> BranchbaseIcons.Filled.Merge
+    SearchType.USERS -> BranchbaseIcons.Filled.Person
+    SearchType.COMMITS -> BranchbaseIcons.Filled.Commit
+    SearchType.TOPICS -> BranchbaseIcons.Filled.Tag
 }
 
 private fun parseResults(json: String, type: SearchType, me: String): Pair<List<SearchItem>, Long> {

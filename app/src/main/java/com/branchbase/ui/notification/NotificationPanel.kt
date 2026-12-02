@@ -10,6 +10,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,30 +25,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Deselect
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.MarkEmailRead
-import androidx.compose.material.icons.filled.MarkEmailUnread
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -78,12 +60,13 @@ import com.branchbase.ui.FloatCardShape
 import com.branchbase.ui.FloatingCardButton
 import com.branchbase.ui.TintChip
 import com.branchbase.ui.cardSurface
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.AnimatedStateIcon
+import com.branchbase.ui.theme.CardShadowLevel
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
 import com.branchbase.ui.theme.color
-import com.branchbase.ui.theme.CardShadowLevel
 
 /**
  * 消息页的**入口层与抽屉层**（1.4.99 风格统一）。
@@ -139,21 +122,21 @@ fun NotifActionRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         ActionCard(
-            icon = if (filterOpen) Icons.Filled.Close else Icons.Filled.Tune,
+            icon = if (filterOpen) BranchbaseIcons.Filled.Close else BranchbaseIcons.Filled.Tune,
             role = if (filterOpen) TintRole.EMPHASIS else TintRole.ACCENT,
             label = stringResource(R.string.label_filter),
             count = activeDims.takeIf { it > 0 },
             onClick = onFilter,
         )
         ActionCard(
-            icon = Icons.Filled.Refresh,
+            icon = BranchbaseIcons.Filled.Refresh,
             role = TintRole.NEUTRAL,
             label = stringResource(R.string.action_refresh),
             count = null,
             onClick = onRefresh,
         )
         ActionCard(
-            icon = Icons.Filled.DoneAll,
+            icon = BranchbaseIcons.Filled.DoneAll,
             role = TintRole.DONE,
             label = stringResource(R.string.state_read),
             // 计数**恒显示**（含 0）：上一版 0 时连徽标一起藏起来、卡还变灰点不动，
@@ -482,7 +465,7 @@ fun NotifFilterDrawer(
                                 onClick = { onLayout(l) },
                                 leading = {
                                     TintChip(
-                                        Icons.Filled.Tune,
+                                        BranchbaseIcons.Filled.Tune,
                                         role = if (layout == l) TintRole.ACCENT else TintRole.NEUTRAL_SUBTLE,
                                         size = 22.dp,
                                         corner = 7.dp,
@@ -591,10 +574,10 @@ fun NotifFilterDrawer(
 
 /** 分类的语义图标（与 `TintRole` 的取色无关，角色由调用点给）。 */
 private fun categoryIcon(c: NotifCategory): ImageVector = when (c) {
-    NotifCategory.UNREAD -> Icons.Filled.MarkEmailUnread
-    NotifCategory.ALL -> Icons.Filled.Notifications
-    NotifCategory.PARTICIPATING -> Icons.Filled.Checklist
-    NotifCategory.DONE -> Icons.Filled.Archive
+    NotifCategory.UNREAD -> BranchbaseIcons.Filled.MarkEmailUnread
+    NotifCategory.ALL -> BranchbaseIcons.Filled.Notifications
+    NotifCategory.PARTICIPATING -> BranchbaseIcons.Filled.Checklist
+    NotifCategory.DONE -> BranchbaseIcons.Filled.Archive
 }
 
 /**
@@ -655,7 +638,7 @@ private fun DrawerSearchCard(query: String, onQueryChange: (String) -> Unit) {
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TintChip(Icons.Filled.Search, TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
+        TintChip(BranchbaseIcons.Filled.Search, TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
         Spacer(Modifier.width(7.dp))
         BasicTextField(
             value = query,
@@ -679,7 +662,7 @@ private fun DrawerSearchCard(query: String, onQueryChange: (String) -> Unit) {
         )
         if (query.isNotEmpty()) {
             Icon(
-                Icons.Filled.Close,
+                BranchbaseIcons.Filled.Close,
                 contentDescription = stringResource(R.string.action_clear_search),
                 tint = Primer.IconSecondary,
                 modifier = Modifier
@@ -873,7 +856,7 @@ private fun ViewChip(
         )
         Spacer(Modifier.width(3.dp))
         Icon(
-            Icons.Filled.Close,
+            BranchbaseIcons.Filled.Close,
             contentDescription = stringResource(R.string.action_delete),
             tint = Primer.Blue500.copy(alpha = 0.7f),
             modifier = Modifier
@@ -901,7 +884,7 @@ private fun SaveViewRow(
             .padding(horizontal = 9.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TintChip(Icons.Filled.Bookmark, TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
+        TintChip(BranchbaseIcons.Filled.Bookmark, TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
         Spacer(Modifier.width(7.dp))
         BasicTextField(
             value = name,
@@ -994,11 +977,11 @@ fun NotifSelectionBar(
                     modifier = Modifier.weight(1f).padding(start = 4.dp),
                 )
             }
-            SelectionAction(Icons.Filled.MarkEmailRead, stringResource(R.string.state_read), !running && selectedCount > 0, onRead)
-            SelectionAction(Icons.Filled.Done, stringResource(R.string.state_done), !running && selectedCount > 0, onDone)
-            SelectionAction(Icons.Filled.VolumeOff, stringResource(R.string.action_mute), !running && selectedCount > 0, onMute)
-            SelectionAction(Icons.Filled.MoreHoriz, stringResource(R.string.action_more), !running && selectedCount > 0, onMore)
-            SelectionAction(Icons.Filled.Close, stringResource(R.string.action_exit), true, onExit)
+            SelectionAction(BranchbaseIcons.Filled.MarkEmailRead, stringResource(R.string.state_read), !running && selectedCount > 0, onRead)
+            SelectionAction(BranchbaseIcons.Filled.Done, stringResource(R.string.state_done), !running && selectedCount > 0, onDone)
+            SelectionAction(BranchbaseIcons.Filled.VolumeOff, stringResource(R.string.action_mute), !running && selectedCount > 0, onMute)
+            SelectionAction(BranchbaseIcons.Filled.MoreHoriz, stringResource(R.string.action_more), !running && selectedCount > 0, onMore)
+            SelectionAction(BranchbaseIcons.Filled.Close, stringResource(R.string.action_exit), true, onExit)
         }
     }
 }
@@ -1057,7 +1040,7 @@ fun NotifSelectionTopBar(
             Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).clickable { onExit() },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Close, stringResource(R.string.action_exit_multiselect), tint = Primer.TextSecondary, modifier = Modifier.size(18.dp))
+            Icon(BranchbaseIcons.Filled.Close, stringResource(R.string.action_exit_multiselect), tint = Primer.TextSecondary, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(4.dp))
         Text(stringResource(R.string.label_selected, selectedCount), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
@@ -1071,7 +1054,7 @@ fun NotifSelectionTopBar(
             AnimatedStateIcon(
                 // 「取消全选」用 Deselect（虚线方框），不要用 Close（✕）：
                 // ✕ 在这一屏同时是「退出多选」，两个完全不同的动作共用一个图标会点错。
-                icon = if (allSelected) Icons.Filled.Deselect else Icons.Filled.SelectAll,
+                icon = if (allSelected) BranchbaseIcons.Filled.Deselect else BranchbaseIcons.Filled.SelectAll,
                 contentDescription = null,
                 tint = Primer.Blue500,
                 modifier = Modifier.size(16.dp),

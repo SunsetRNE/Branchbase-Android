@@ -3,10 +3,10 @@ package com.branchbase.ui.navigation
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,15 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,16 +31,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.ui.theme.selectionColor
+import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.ui.theme.ElementMotion
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.bubbleEnter
 import com.branchbase.ui.theme.bubbleExit
-import com.branchbase.ui.theme.ElementMotion
 import com.branchbase.ui.theme.rememberPressFeedback
+import com.branchbase.ui.theme.selectionColor
 
 /**
  * 侧边隐藏 + 弹出气泡导航栏（基础形态 ④）。
@@ -61,9 +57,9 @@ fun EdgeNavigationBar(
     // 标签是**资源 ID**（`@StringRes`），不是写死的「收藏 / 固定 / 新建」：
     // 它们同时是这三个气泡按钮的读屏名（`contentDescription`），英文界面下必须跟着变
     extraActions: List<Pair<ImageVector, Int>> = listOf(
-        Icons.Filled.Star to R.string.action_star,
-        Icons.Filled.PushPin to R.string.action_pin,
-        Icons.Filled.Add to R.string.action_create,
+        BranchbaseIcons.Filled.Star to R.string.action_star,
+        BranchbaseIcons.Filled.PushPin to R.string.action_pin,
+        BranchbaseIcons.Filled.Add to R.string.action_create,
     ),
     onExtraAction: (ImageVector) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -117,7 +113,7 @@ fun EdgeNavigationBar(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Filled.MoreHoriz,
+                    BranchbaseIcons.Filled.MoreHoriz,
                     contentDescription = if (expanded) stringResource(R.string.action_collapse_more) else stringResource(R.string.action_more),
                     tint = selectionColor(expanded, on = Color.White, off = Primer.IconPrimary),
                     modifier = Modifier

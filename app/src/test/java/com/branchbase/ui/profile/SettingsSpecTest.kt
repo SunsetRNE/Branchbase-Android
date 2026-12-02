@@ -807,7 +807,7 @@ class SettingsSpecTest {
             "设置主页的账户组必须保留「账号管理」入口（图标 + 名称，不带身份）",
             region.contains("nav_accounts_manage"),
         )
-        assertTrue("入口图标要匹配语义", region.contains("Icons.Filled.Person"))
+        assertTrue("入口图标要匹配语义", region.contains("BranchbaseIcons.Filled.Person"))
     }
 
     // ── ⑫ 首帧绘制量与组合期读盘（2026-09-22 设置页首帧绘制归因） ──────────

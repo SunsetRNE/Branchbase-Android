@@ -12,13 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -36,6 +34,7 @@ import com.branchbase.core.AccountStore
 import com.branchbase.core.RepoCredential
 import com.branchbase.core.RepoCredentialStore
 import com.branchbase.ui.LocalizedText
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.profile.SubPageHeader
 import com.branchbase.ui.repository.JUST_NOW_MS
@@ -147,7 +146,7 @@ fun RepoCredentialsScreen(onBack: () -> Unit) {
                     // 删除走 DangerRow → 二次确认（§7.2：列表里点危险行只许打开确认）。
                     // `hint` 写动词，和「清空译文缓存」那行的写法一致（名字是对象，动作在右端）。
                     DangerRow(
-                        icon = Icons.Filled.Delete,
+                        icon = BranchbaseIcons.Filled.Delete,
                         name = c.slug,
                         sub = credentialSubtitle(c, lastUsedLabel(c.lastUsedAt).resolve()),
                         hint = stringResource(R.string.action_delete),

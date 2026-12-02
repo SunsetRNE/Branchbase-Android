@@ -23,11 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -40,7 +35,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,12 +47,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.R
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
@@ -69,6 +63,8 @@ import com.branchbase.core.ReleaseAttachmentStore
 import com.branchbase.core.ReleaseDraft
 import com.branchbase.core.ReleaseDraftStore
 import com.branchbase.core.RustBridge
+import com.branchbase.core.engineErrorOrRaw
+import com.branchbase.core.optNonNullString
 import com.branchbase.downloader.DownloadActions
 import com.branchbase.downloader.DownloadPaths
 import com.branchbase.downloader.DownloadRequest
@@ -76,16 +72,16 @@ import com.branchbase.downloader.DownloadStatus
 import com.branchbase.downloader.DownloadTask
 import com.branchbase.downloader.DownloaderRuntime
 import com.branchbase.downloader.resolve
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.Primer
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.File
-import com.branchbase.core.optNonNullString
 
 /**
  * 发布（Releases）三件套：列表条目在 `RepositoryListScreens.kt`，本文件放详情页与编辑页。
@@ -778,7 +774,7 @@ fun ReleaseEditScreen(
                 ) {
                     ReleaseStoreInfoAction { showStoreInfo = true }
                     Spacer(Modifier.width(4.dp))
-                    ReleaseHeaderAction(stringResource(R.string.action_import), Icons.Filled.Add) { picker.launch("*/*") }
+                    ReleaseHeaderAction(stringResource(R.string.action_import), BranchbaseIcons.Filled.Add) { picker.launch("*/*") }
                 }
                 if (attachments.isEmpty()) {
                     ReleaseAttachmentEmpty { picker.launch("*/*") }
@@ -810,10 +806,10 @@ fun ReleaseEditScreen(
                     title = stringResource(R.string.label_update_content),
                     counter = stringResource(R.string.label_lines_chars, lineStartOffsets(body).size, body.count { !it.isWhitespace() }),
                 ) {
-                    ReleaseHeaderAction(stringResource(R.string.label_preview), Icons.Filled.Visibility) { previewOpen = true }
+                    ReleaseHeaderAction(stringResource(R.string.label_preview), BranchbaseIcons.Filled.Visibility) { previewOpen = true }
                     ReleaseHeaderAction(
                         label = if (generating) stringResource(R.string.state_generating) else stringResource(R.string.action_generate_notes),
-                        icon = Icons.Filled.AutoAwesome,
+                        icon = BranchbaseIcons.Filled.AutoAwesome,
                         enabled = !generating && !busy,
                     ) { generate() }
                 }
@@ -1027,7 +1023,7 @@ private fun ReleaseBranchPickerSheet(
                             )
                             if (isSelected) {
                                 Icon(
-                                    Icons.Filled.Check,
+                                    BranchbaseIcons.Filled.Check,
                                     contentDescription = null,
                                     tint = Primer.Blue500,
                                     modifier = Modifier.size(14.dp),

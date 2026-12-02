@@ -30,17 +30,18 @@
 | 通知小图标（下载箭头；形状对齐 Material 的 `file_download`） | Apache-2.0 | [google/material-design-icons](https://github.com/google/material-design-icons) | `app/src/main/res/drawable/ic_stat_download.xml` |
 | 首屏流体背景脚本（已剥离 demo 外壳：去掉 promo 弹层、`dat.GUI` 控制面板与 GA 埋点，新增 `pause/resume` 接口） | MIT | [PavelDoGreat/WebGL-Fluid-Simulation](https://github.com/PavelDoGreat/WebGL-Fluid-Simulation) | `site/fluid.js`（文件头保留原始版权段） |
 | `Outfit` 可变字体（仅 latin 子集，100–900 字重，32 KB） | SIL OFL 1.1 | [Outfitio/Outfit-Fonts](https://github.com/Outfitio/Outfit-Fonts) | `site/fonts/outfit-latin.woff2`、`site/fonts/OFL.txt`（随附完整许可证） |
-| `LXGWWenKaiScreen.ttf`（霞鹜文楷屏幕阅读版 v1.530，24.9 MB） | SIL OFL 1.1（含保留字体名与附加许可） | [lxgw/LxgwWenKai-Screen](https://github.com/lxgw/LxgwWenKai-Screen) · 主仓库 [lxgw/LxgwWenKai](https://github.com/lxgw/LxgwWenKai) | `app/src/main/assets/fonts/LXGWWenKaiScreen.ttf`、`app/src/main/assets/fonts/OFL.txt`（随附完整许可证） |
+| `LXGWWenKaiScreen.ttf`（霞鹜文楷屏幕阅读版 v1.530，26,095,590 B；**versionCode 408 起不随 APK 分发，用户首次使用时下载**） | SIL OFL 1.1（含保留字体名与附加许可） | [lxgw/LxgwWenKai-Screen](https://github.com/lxgw/LxgwWenKai-Screen) · 主仓库 [lxgw/LxgwWenKai](https://github.com/lxgw/LxgwWenKai) | 下载宿主：GitHub Release `font-lxgw-wenkai-v1.530`（[该 release](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/font-lxgw-wenkai-v1.530) 内附 `OFL.txt`）；App 内保留 `app/src/main/assets/fonts/OFL.txt`（随附完整许可证） |
+| Material Design 图标几何（119 枚常用图标 + 查看器的 close；逐字取自 AndroidX `material-icons-core` / `material-icons-extended` 1.7.8） | Apache-2.0 | [androidx/androidx](https://github.com/androidx/androidx) · [google/material-design-icons](https://github.com/google/material-design-icons) | `app/src/main/java/com/branchbase/ui/icons/BranchbaseIcons.kt`、`imageviewer/.../ImageViewerIcons.kt`（生成脚本 `tools/icons/generate.py`） |
 
 > 字体是**原样分发**（未裁剪、未改字形）：OFL 允许随软件一起再分发，保留字体名
 > 「霞鹜 / 霞鶩 / 落霞孤鹜 / 落霞孤鶩 / LXGW」只约束**修改版**；本仓库不做子集化，
 > 所以不触发改名义务。上游给了一条附加许可（子集/转 WOFF 也可保留字体名），
 > 我们这条路用不到，但许可证原文已随附在 `assets/fonts/OFL.txt`。
 >
-应用已内置该字体；在**满足用户自由选择权**的前提下，它属于**默认关闭**状态
-（设置 → 语言 可随时切换回系统字体）。需要以它作为默认字体的验证包时，可自行通过工作流
-手动触发构建、把 `default_font` 指定为 `wenkai`，编出「默认内容即该字体」的 CI 版本进行验证
-与使用（本地构建等价于 `-PdefaultFont=wenkai`；用户仍在设置里可以切回系统字体）。
+字体**不再内置于 APK**（25MB 移出基础包）：设置 → 语言 里首次选择该档时才下载并校验
+SHA-256，失败 / 离线时回落系统字体，可重试。`-PdefaultFont=wenkai`（或 CI 的 `default_font`）
+的验证包会在首启后**后台**尝试下载并启用，包体与普通包一致；用户仍可在设置里切回系统字体。
+下载规格（URL / 字节数 / SHA-256）见 `docs/specs/BUILD-NOTES.md` §10.8。
 
 > 判断口径：**只放「能指出上游」的文件**。剩下的图标与图形都是本项目自绘
 > （例如 `ic_launcher_background.xml` 就是一个纯色 rect），自绘的不进这张表 ——
@@ -96,7 +97,7 @@ Branchbase 自己的部分只有薄薄一层，落在 `ui/navigation/`：
 | 组件 | 版本 | 许可证 | 上游仓库 |
 |---|---|---|---|
 | AndroidX：core-ktx / activity-compose / lifecycle / Room | `1.10.1` / `1.8.0` / `2.6.1` / `2.8.4` | Apache-2.0 | [androidx/androidx](https://github.com/androidx/androidx) |
-| Jetpack Compose（BOM）、Material 3、Material Icons（core / extended） | `2026.01.01` | Apache-2.0 | 同上 |
+| Jetpack Compose（BOM）、Material 3 | `2026.01.01` | Apache-2.0 | 同上 |
 | **Backdrop（液态玻璃：backdrop 采样 + AGSL 折射 / 高光）** | `1.0.6` | **Apache-2.0** | [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) |
 | shapes（上面的传递依赖：圆角形状） | `1.2.0` | Apache-2.0 | 同上 |
 | Coil（图片加载，含 SVG） | `2.7.0` | Apache-2.0 | [coil-kt/coil](https://github.com/coil-kt/coil) |

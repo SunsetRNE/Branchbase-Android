@@ -21,13 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CallSplit
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -51,11 +44,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
+import com.branchbase.ui.theme.CardShadowLevel
 import com.branchbase.ui.theme.LocalIsDarkTheme
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.cardShadow
-import com.branchbase.ui.theme.CardShadowLevel
 
 /**
  * Git 工作台 —— **贴底抽屉**（2026-11-29 定版，`git-mode-design.md` D-s）。
@@ -148,7 +142,7 @@ private fun DockPill(git: LocalRepoGitState, onClick: () -> Unit, modifier: Modi
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            Icons.AutoMirrored.Filled.CallSplit,
+            BranchbaseIcons.AutoMirrored.Filled.CallSplit,
             contentDescription = null,
             tint = Primer.TextSecondary,
             modifier = Modifier.size(14.dp),
@@ -175,7 +169,7 @@ private fun DockPill(git: LocalRepoGitState, onClick: () -> Unit, modifier: Modi
         }
         Spacer(Modifier.width(6.dp))
         Icon(
-            Icons.Filled.KeyboardArrowUp,
+            BranchbaseIcons.Filled.KeyboardArrowUp,
             contentDescription = stringResource(R.string.action_open_workbench),
             tint = Primer.TextTertiary,
             modifier = Modifier.size(15.dp),
@@ -299,7 +293,7 @@ private fun SheetHeader(subtitle: String, modeLabel: String, onOpenMode: () -> U
         ModeBadge(modeLabel = modeLabel, onClick = onOpenMode)
         Spacer(Modifier.width(4.dp))
         Icon(
-            Icons.Filled.Close,
+            BranchbaseIcons.Filled.Close,
             contentDescription = stringResource(R.string.action_collapse_git_panel),
             tint = Primer.TextSecondary,
             modifier = Modifier
@@ -334,7 +328,7 @@ private fun ModeBadge(modeLabel: String, onClick: () -> Unit) {
             modifier = Modifier.widthIn(max = 132.dp),
         )
         Icon(
-            Icons.Filled.KeyboardArrowDown,
+            BranchbaseIcons.Filled.KeyboardArrowDown,
             contentDescription = null,
             tint = Primer.SuccessTextStrong,
             modifier = Modifier.size(14.dp),
@@ -412,7 +406,7 @@ private fun StatusCard(git: LocalRepoGitState, onRefresh: () -> Unit) {
         }
         Spacer(Modifier.weight(1f))
         Icon(
-            Icons.Filled.Refresh,
+            BranchbaseIcons.Filled.Refresh,
             contentDescription = stringResource(R.string.action_refresh),
             tint = Primer.TextSecondary,
             modifier = Modifier
@@ -500,7 +494,7 @@ private fun ActionBar(actions: List<GitBubbleAction>, more: List<GitBubbleAction
         Box(Modifier.weight(1f)) {
             var open by remember { mutableStateOf(false) }
             ActionButton(
-                icon = Icons.Filled.MoreVert,
+                icon = BranchbaseIcons.Filled.MoreVert,
                 label = stringResource(R.string.action_more),
                 enabled = true,
                 onClick = { open = true },

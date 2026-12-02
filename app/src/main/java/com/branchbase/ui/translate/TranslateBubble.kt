@@ -30,12 +30,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -52,6 +49,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -62,12 +60,13 @@ import com.branchbase.translate.TranslateConfig
 import com.branchbase.translate.TranslatePageCommands
 import com.branchbase.translate.TranslatePageSnapshot
 import com.branchbase.translate.TranslateProvider
-import com.branchbase.ui.profile.addressLabelRes
 import com.branchbase.translate.TranslateRuntime
 import com.branchbase.translate.TranslateSettings
+import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.ui.profile.addressLabelRes
+import com.branchbase.ui.theme.CardShadowLevel
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.cardShadow
-import com.branchbase.ui.theme.CardShadowLevel
 import kotlin.math.roundToInt
 
 /**
@@ -461,7 +460,7 @@ private fun PanelHeader(snapshot: TranslatePageSnapshot, onClose: () -> Unit) {
                 .clickable { onClose() },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_collapse), tint = Primer.IconSecondary, modifier = Modifier.size(18.dp))
+            Icon(BranchbaseIcons.Filled.Close, contentDescription = stringResource(R.string.action_collapse), tint = Primer.IconSecondary, modifier = Modifier.size(18.dp))
         }
     }
 }

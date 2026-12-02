@@ -2,11 +2,11 @@ package com.branchbase.ui.repository
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,19 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.CallSplit
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Commit
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -69,23 +56,24 @@ import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
+import com.branchbase.core.optNonNullString
 import com.branchbase.ui.CardDrawer
 import com.branchbase.ui.CardSegments
 import com.branchbase.ui.TintChip
 import com.branchbase.ui.TintTag
 import com.branchbase.ui.cardSurface
-import com.branchbase.ui.resolve
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import com.branchbase.ui.resolve
+import com.branchbase.ui.theme.CardShadowLevel
 import com.branchbase.ui.theme.CodeSyntax
 import com.branchbase.ui.theme.ElementMotion
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
 import com.branchbase.ui.theme.iconTap
 import com.branchbase.ui.theme.textColor
-import com.branchbase.ui.theme.CardShadowLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.branchbase.core.optNonNullString
 
 /** 单个文件默认展开的代码片段行数上限（超出需手动「展开全部」）。 */
 private const val SNIPPET_PREVIEW_LINES = 120
@@ -215,7 +203,7 @@ fun BranchCompareScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary,
+                BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary,
                 modifier = Modifier.size(24.dp).iconTap { onBack() },
             )
             Spacer(Modifier.width(8.dp))
@@ -413,21 +401,21 @@ private fun CompareSummaryCard(result: CompareResult, base: String, head: String
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 CompareStat(
-                    icon = Icons.Filled.ArrowUpward,
+                    icon = BranchbaseIcons.Filled.ArrowUpward,
                     label = stringResource(R.string.label_compare_ahead),
                     value = result.aheadBy,
                     role = TintRole.SUCCESS,
                 )
                 Spacer(Modifier.width(13.dp))
                 CompareStat(
-                    icon = Icons.Filled.ArrowDownward,
+                    icon = BranchbaseIcons.Filled.ArrowDownward,
                     label = stringResource(R.string.label_compare_behind),
                     value = result.behindBy,
                     role = TintRole.DANGER,
                 )
                 Spacer(Modifier.weight(1f))
                 CompareStat(
-                    icon = Icons.Filled.Description,
+                    icon = BranchbaseIcons.Filled.Description,
                     label = stringResource(R.string.label_compare_files_unit),
                     value = result.files.size,
                     role = TintRole.ACCENT,
@@ -479,7 +467,7 @@ private fun CompareCommitsCard(
                 .padding(horizontal = 9.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TintChip(Icons.Filled.Commit, TintRole.NEUTRAL_SUBTLE, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
+            TintChip(BranchbaseIcons.Filled.Commit, TintRole.NEUTRAL_SUBTLE, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
             Spacer(Modifier.width(8.dp))
             Text(
                 stringResource(R.string.label_compare_commits, commits.size),
@@ -492,7 +480,7 @@ private fun CompareCommitsCard(
             )
             Spacer(Modifier.width(3.dp))
             Icon(
-                Icons.Filled.ChevronRight, null, tint = Primer.Blue500,
+                BranchbaseIcons.Filled.ChevronRight, null, tint = Primer.Blue500,
                 modifier = Modifier.size(12.dp).rotate(if (showCommits) 90f else 0f),
             )
         }
@@ -557,7 +545,7 @@ private fun CompareFileCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                Icons.Filled.ChevronRight, null, tint = Primer.TextTertiary,
+                BranchbaseIcons.Filled.ChevronRight, null, tint = Primer.TextTertiary,
                 modifier = Modifier.size(11.dp).rotate(if (expanded) 90f else 0f),
             )
             Spacer(Modifier.width(6.dp))
@@ -641,10 +629,10 @@ private fun CompareStatusTag(file: CompareFile) {
         else -> TintRole.NEUTRAL_SUBTLE
     }
     val icon = when (file.status) {
-        "added" -> Icons.Filled.Add
-        "removed" -> Icons.Filled.Remove
-        "renamed" -> Icons.Filled.SwapHoriz
-        else -> Icons.Filled.Edit
+        "added" -> BranchbaseIcons.Filled.Add
+        "removed" -> BranchbaseIcons.Filled.Remove
+        "renamed" -> BranchbaseIcons.Filled.SwapHoriz
+        else -> BranchbaseIcons.Filled.Edit
     }
     TintTag(file.statusLabel.resolve(), role, icon = icon)
 }
@@ -834,7 +822,7 @@ private fun BranchPickerRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TintChip(
-            Icons.AutoMirrored.Filled.CallSplit,
+            BranchbaseIcons.AutoMirrored.Filled.CallSplit,
             role = if (selected) TintRole.ACCENT else TintRole.NEUTRAL_SUBTLE,
             size = 22.dp,
             corner = 7.dp,
@@ -855,7 +843,7 @@ private fun BranchPickerRow(
             modifier = Modifier.weight(1f),
         )
         if (selected) {
-            Icon(Icons.Filled.Check, contentDescription = null, tint = Primer.Blue500, modifier = Modifier.size(16.dp))
+            Icon(BranchbaseIcons.Filled.Check, contentDescription = null, tint = Primer.Blue500, modifier = Modifier.size(16.dp))
         }
     }
 }

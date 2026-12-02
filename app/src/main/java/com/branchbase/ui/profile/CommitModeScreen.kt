@@ -1,8 +1,8 @@
 package com.branchbase.ui.profile
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,8 +26,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -36,10 +36,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -72,15 +68,16 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.core.AccountStore
 import com.branchbase.core.LocalRepos
+import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.settings.NavRow
 import com.branchbase.ui.settings.SettingsSection
 import com.branchbase.ui.settings.displayGitProxy
 import com.branchbase.ui.settings.gitProxy
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.revealEnter
-import com.branchbase.ui.theme.cardShadow
 import com.branchbase.ui.theme.CardShadowLevel
+import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.cardShadow
+import com.branchbase.ui.theme.revealEnter
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -219,7 +216,7 @@ private fun CurrentModeBadge(mode: CommitMode?, onClick: () -> Unit) {
             Text(text, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = fgColor)
         }
         Icon(
-            Icons.Filled.ExpandMore,
+            BranchbaseIcons.Filled.ExpandMore,
             contentDescription = null,
             tint = fgColor,
             modifier = Modifier.size(14.dp),
@@ -315,7 +312,7 @@ private fun LocalRepoShortcut(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            Icons.Filled.Folder,
+            BranchbaseIcons.Filled.Folder,
             contentDescription = null,
             tint = Primer.TextSecondary,
             modifier = Modifier.size(13.dp),
@@ -434,7 +431,7 @@ private fun CommitModeSheet(
             Spacer(Modifier.height(14.dp))
             SettingsSection(stringResource(R.string.label_network_group)) {
                 NavRow(
-                    icon = Icons.Filled.Public,
+                    icon = BranchbaseIcons.Filled.Public,
                     name = stringResource(R.string.nav_git_proxy),
                     // 值列只显示 host:port，凭据不进列表（规范 §6.5）
                     value = proxyValue,

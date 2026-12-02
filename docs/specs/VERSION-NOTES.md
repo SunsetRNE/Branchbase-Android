@@ -503,6 +503,48 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
+> ㊽ **字体按需下载 + 图标裁剪：基础包少 31.7 MB（debug）/ 30.3 MB（perfBeta），icons 类 296 → 0**（2026-12-02，versionCode 408，M1 406）：
+>   ① **25MB 字体移出基础包**：内置霞鹜文楷（屏幕阅读版 v1.530，26,095,590 B）此前以 `stored`
+>   方式进所有渠道 —— 一份多数用户不会打开的可选字体，却要每个用户付 25MB 安装体积。
+>   现改为 GitHub Release 资产按需下载（`font-lxgw-wenkai-v1.530`；URL / 字节数 / SHA-256 的
+>   单一真源是 `core/fonts/BuiltinFont.kt` 的 `DOWNLOAD_URL` / `BYTES` / `SHA256`），
+>   首次选择该档时由设置页**显式**触发（行尾「下载」+ 体积说明），下载中显示百分比。
+>   流式写 `cacheDir` 的 `.part` 并同步算 SHA-256，**字节数与摘要都对上才 rename** 到
+>   `filesDir/fonts/builtin/`；任何一步失败都删临时文件，正文回落系统字体，按
+>   `NETWORK / SIZE / CHECKSUM / STORAGE` 四类稳定原因给重试。
+>   `FontPick` 因此拆成「偏好」与「生效」两层：选了文楷但字节没到 → 渲染走 System、
+>   **不写回**偏好（写回会把用户的选择弄丢），下载完成自动生效。
+>   `-PdefaultFont=wenkai` 的语义随之从「该变体内置」改成「首启后台预取」：
+>   包体与普通包**完全一致**，离线 / 失败时首启仍然按系统字体渲染、不卡启动也不闪字。
+>   `androidResources.noCompress += "ttf"` 随资产一起下线；`assets/fonts/OFL.txt` 仍随包。
+>   ② **图标全家桶下线**：`material-icons-extended` 为 11,105 个图标各生成一个类，
+>   debug 包一个都裁不掉（R8 之外），而 app 实际只用到 119 个 `(档位, 名字)`。
+>   改为本地集中表 `ui/icons/BranchbaseIcons.kt`：几何逐字取自 AndroidX 1.7.8 的**同一份源码**
+>   （不是按截图重画），结构照抄 `Filled` / `Outlined` / `AutoMirrored.Filled`，
+>   调用点只换接收者；`by lazy` 保留上游的进程级缓存语义。搬迁时做过一次 119 项**逐字段
+>   parity 对照**（name / viewport / autoMirror / 每个 PathNode 全等），对照通过后即删。
+>   `tools/icons/generate.py` 可重新生成（数据源是上游 sources jar，版本随 Compose BOM）。
+>   ③ **`material-icons-core` 也清了**：`:imageviewer` 只用过 `Icons.Filled.Close`，
+>   但 `implementation` 依赖会把 core 整包（296 个类）带进 dex。照主模块的做法就地搬一份
+>   （`ImageViewerIcons.kt`，几何同为 AndroidX 1.7.8 的 `filled/Close.kt`），
+>   依赖与版本目录条目一起删。**两个模块都不再有任何 `androidx.compose.material.icons.*` 类。**
+>   钉子：新增 `BuiltinFontTest` 13 例（下载规格 / 落盘协议四失败面 / 基础包 0 字体字节 /
+>   许可 / 与 BUILD-NOTES 的规格一致）与 `BranchbaseIconsInventoryTest` 6 例（119 项冻结名单 /
+>   24×24 与 PathNode 数 / AutoMirrored 的 `autoMirror` 必须为真 / 依赖与源码扫描 /
+>   引用的封闭性）；删掉 3 条「字体资产在 assets 里」的旧钉子（前提没了，
+>   由「基础包里没有字体字节」反向钉住）。
+>   实测（对照 393 beta 的同变体产物）：debug **66,987,904 → 35,252,554 B**
+>   （−31,735,350 B = **31.74 MB / 30.27 MiB**）；perfBeta **57,066,962 → 26,768,199 B**
+>   （−30,298,763 B = **30.30 MB / 28.89 MiB**）—— 两块靶子（25MB 字体 + 11,105 个图标类）
+>   合计约 30.3 MB；M1 的「≥32 MB」还差约 1.7 MB，由下一单 VC 409 的 R8 补
+>   （M1 门禁本来就含 407，那条单的验收才要求 strip 后的 release/perfBeta 达标）。
+>   `androidx.compose.material.icons.*` 类数 **296 → 0**（< 100 的门禁）；APK 内
+>   `assets/dexopt/baseline.prof` 仍在。
+>   `cargo test` 183（本单未改 Rust）；`:app:testDebugUnitTest` **1550（1549 通过 / 0 失败 /
+>   1 skipped）**（基线 1534 → +16）；i18n 与 EN 门禁通过。
+>   ⚠️ 真机待验：全新安装后文楷的下载 / 校验 / 切换、断网与下载失败的回落、README 正文的
+>   WebView 字体、外置字体导入仍可用；图标逐页目视（主页 / 消息 / 仓库 / 个人 / 设置 / 代码）。
+
 > ㊼ **IME 收口的口径修正 + 真机验收记录**（2026-12-02，versionCode 407，M1 406 收尾）：
 >   ① **计数修正**：㊻ 把「163 处 `navigationBarsPadding()`」写错了 —— 163 是
 >   `statusBarsPadding` / `navigationBarsPadding` / `WindowInsets.*` 三类 inset 相关**行**的总数
@@ -7269,6 +7311,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 ---
 
 ## 三、`versionCode` 流水（407 → 129）
+
+- **408**：字体按需下载（25MB 移出基础包，GitHub Release 资产 + SHA-256 + 四类失败回落）+ 图标裁剪（119 个本地 ImageVector 替掉 `material-icons-extended`，`icons` 类 296 → 0）（2.0.0）
+  —— 上面 ㊽（issue #4 P0-1 的 (b)(d)，一次提交，故 +1）。
+
 
 - **407**：IME 收口的口径修正（163 行 → `navigationBarsPadding()` 61 处 / `statusBarsPadding()` 49 处）+ 真机验收记录（2.0.0）
   —— 上面 ㊼（406 收尾文档，一次提交，故 +1）。

@@ -17,27 +17,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import com.branchbase.ui.TintChip
-import com.branchbase.ui.cardSurface
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,21 +38,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.ui.TintChip
+import com.branchbase.ui.cardSurface
+import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.navigation.PageSwitcher
+import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
 import com.branchbase.ui.theme.iconTap
-import com.branchbase.ui.theme.Primer
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 任务中心：本地持久化任务记录。
@@ -156,7 +151,7 @@ fun TaskScreen(onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back),
+                            BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back),
                             tint = Primer.IconPrimary,
                             modifier = Modifier.size(24.dp).iconTap { onBack() },
                         )
@@ -325,10 +320,10 @@ fun TaskScreen(onBack: () -> Unit) {
             // 状态 → 图标牌：颜色沿用原来那四档，图标替掉 9dp 圆点（圆点只说「有状态」，
             // 图标能说「什么状态」，且与别处列表同一套 tint 语言）。
             val (statusRole, statusIcon) = when (task.status) {
-                TaskStatus.RUNNING -> TintRole.ACCENT to Icons.Filled.PlayArrow
-                TaskStatus.SUCCESS -> TintRole.SUCCESS to Icons.Filled.Check
-                TaskStatus.FAILED -> TintRole.DANGER to Icons.Filled.Close
-                TaskStatus.CANCELED -> TintRole.NEUTRAL to Icons.Filled.Remove
+                TaskStatus.RUNNING -> TintRole.ACCENT to BranchbaseIcons.Filled.PlayArrow
+                TaskStatus.SUCCESS -> TintRole.SUCCESS to BranchbaseIcons.Filled.Check
+                TaskStatus.FAILED -> TintRole.DANGER to BranchbaseIcons.Filled.Close
+                TaskStatus.CANCELED -> TintRole.NEUTRAL to BranchbaseIcons.Filled.Remove
             }
             Column(
                 Modifier
@@ -430,7 +425,7 @@ private fun TaskDetailScreen(task: TaskRecord, onBack: () -> Unit, onDelete: () 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back),
+                BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back),
                 tint = Primer.IconPrimary,
                 modifier = Modifier.size(24.dp).iconTap { onBack() },
             )
