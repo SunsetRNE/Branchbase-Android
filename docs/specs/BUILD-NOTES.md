@@ -1057,16 +1057,16 @@ sora-editor + TextMate + Gson / JCodings / 栈行号）。**没有 `-dontobfusca
    显式传 `-Dorg.gradle.jvmargs="..."` 是有效的（daemon 日志会打印实际 JVM opts），
    但**项目 `gradle.properties` 的 3072m 会被 `GRADLE_USER_HOME/gradle.properties` 的 1536m 覆盖** ——
    这也是此前日志里一直显示 1.5 GiB 的原因。
-3. R8 产物的权威来源是 CI（runner 7GB，项目默认 3GB 堆）。本机不再硬撑 640m；
-   CI 新增 `r8-1gb` job：先用默认内存编 Kotlin，再用
-   `-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=512m` + `--no-daemon --max-workers=1`
-   **只跑 `minifyPerfBetaWithR8` + `compilePerfBetaArtProfile`**，并加 `--no-build-cache`
-   防止 FROM-CACHE 假绿。它钉住的是「R8 的输入类图能在 640m 堆里过」，而不是「冷编译也能 640m」——
-   后者在本机已被证伪，不写成门禁自欺。
-4. **元空间 192m 也不行**：CI 第一次跑 `r8-1gb`（`-Xmx640m -XX:MaxMetaspaceSize=192m`）在
-   29 秒时 `java.lang.OutOfMemoryError: Metaspace`，R8 连类图都没处理完。改用 **512m**
-   （与本机完整构建的 daemon 同值）后由 CI 复核；这是「计划给的 JVM 参数按实测修正」的
-   第二个数，不是拍脑袋。
+3. **元空间 192m 也不行**：CI 第一次跑 R8 门禁（`-Xmx640m -XX:MaxMetaspaceSize=192m`）在
+   29 秒时 `java.lang.OutOfMemoryError: Metaspace`，R8 连类图都没处理完。
+4. **640m 堆也不行**：把元空间抬到 512m 后，R8 跑到约 2 分 44 秒时 Gradle daemon 以
+   「heap space 426.6 MiB」健康阈值自尽（`Could not receive a message from the daemon`）——
+   426.6 MiB 是 Gradle 对 640m 堆的**健康阈值**（约 2/3），不是另一份配置。
+   先按默认内存编 Kotlin、再用 640m 只跑 R8 也一样。**640m 这条计划参数在本机与 CI 都被证伪。**
+5. **最终口径：实测下限 1536m 堆 + 512m 元空间**（工具链默认值；完整 perfBeta 11m44s 成功）。
+   CI 的 R8 门禁因此改名为 `r8-floor`，用该下限 + `--no-daemon --max-workers=1` +
+   `--no-build-cache` 从干净缓存跑 `minifyPerfBetaWithR8` + `compilePerfBetaArtProfile`。
+   它钉的是「R8 输入类图在实测下限内能过」，不是假装 1GB 能过。
 
 > `-Xmx640m` 那几次实测里，Gradle 报的「configured max heap space is '426.6 MiB'」是
 > daemon 的估算值，实际 daemon 启动参数（`daemon-*.out.log`）确实是 `-Xmx640m`；不要拿

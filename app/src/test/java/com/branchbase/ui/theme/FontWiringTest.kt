@@ -43,7 +43,7 @@ class FontWiringTest {
         // 400 起不再有「token 为空就把请求交回 WebView」的早退 —— 那会让 WebView
         // 自己带 Cookie 去取外链；现在所有子资源都由拦截器代取。
         val intercept = web.indexOf("if (path == WENKAI_WEB_PATH)")
-        val firstBlock = web.indexOf("blockedResponse(204)")
+        val firstBlock = web.indexOf("return blockedResponse(204)")
         assertFalse("token 为空早退会让 WebView 带 Cookie 自己发请求", web.contains("if (token.isEmpty()) return null"))
         assertTrue("字体拦截必须在图片 / 其它子资源拦截之前", intercept in 0 until firstBlock)
     }

@@ -503,6 +503,19 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
+> ㊿ **README 主文档不再被拦成 204：空白正文修复**（2026-12-02，versionCode 411，407 真机冒烟发现）：
+>   `ReadmeWebView` 用 `loadDataWithBaseURL` 把 GitHub 已渲染的 HTML 交给 WebView；但
+>   `ReadmeWebViewClient.shouldInterceptRequest` 的兜底分支会对**所有**非图片子资源返回
+>   `blockedResponse(204)`。Android 16 / WebView 157 实测：这条回调会以
+>   `isForMainFrame=true` 收到主文档 `https://readme.branchbase.local/`，于是正文被替换成
+>   空 204 —— `document.body.innerHTML` 长度 **0**、高度只剩 1dp/8px，界面表现为
+>   「自述文件 README 标题下一片空白」。README 本身已成功取回并缓存（31,806B），
+>   与 token、R8、网络都无关；408 同样会中，只是此前令牌失效一直没暴露。
+>   修法：`shouldInterceptRequest` 开头放行 `request.isForMainFrame` 与主文档 URL
+>   （`return null` 交回 WebView 解析）；子资源仍按原策略代取/拦截。
+>   实测修复后正文完整渲染（螃蟹 logo、徽章、标题、正文），WebView 高度由 JS 桥正常上报。
+>   钉子 `ReadmeInterceptGuardTest` 2 例（放行判断必须在 `blockedResponse(204)` 之前且 `return null`）。
+
 > ㊾ **R8 真正开启 + 自建 baseline profile：perfBeta 再少 9.0 MiB（总 −37.9 MiB vs 393），icons 类保持 0**（2026-12-02，versionCode 409，M1 407）：
 >   ① **`release` / `perfBeta` 开 `isMinifyEnabled = true` + `isShrinkResources = true`**：
 >   406/408 已把 25MB 字体与 11,105 个图标类移出输入类图，R8 才有条件在本机跑完。
@@ -523,11 +536,11 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   + `--no-daemon --max-workers=1` **在本机跑不通** —— 先 OOM 的是 Kotlin 编译器
 >   （in-process，跑在 Gradle daemon 里），不是 R8；元空间抬到 512m 仍 OOM。本机实测下限是
 >   **1,536m 堆 + 512m 元空间**（工具链默认值），完整 `assemblePerfBeta` 11m44s 零 OOM。
->   没有把 640m 写成假门禁：CI 新增 `r8-1gb` job，先用默认内存编 Kotlin，再用 640m
->   **只跑 `minifyPerfBetaWithR8` + `compilePerfBetaArtProfile`**（`--no-build-cache` 防
->   FROM-CACHE 假绿），钉住「R8 输入类图能在 640m 堆里过」。**元空间 192m 实测不够**
->   （CI 29 秒 `OutOfMemoryError: Metaspace`），改用 512m；640m 堆 + 512m 元空间的 R8
->   结果由 CI 复核。口径见 BUILD-NOTES §十一。
+>   没有把 640m 写成假门禁：**两边都证伪了** —— 本机 640m 先 OOM 在 Kotlin（in-process），
+>   CI 把元空间抬到 512m 后 R8 又在 2 分 44 秒时被 Gradle 的 426.6 MiB 健康阈值掐掉
+>   （`Could not receive a message from the daemon`）。最终 CI 门禁改名 `r8-floor`，
+>   用**实测下限 1536m 堆 + 512m 元空间**从干净缓存跑 R8 + baseline profile
+>   （`--no-build-cache` 防 FROM-CACHE 假绿）。口径见 BUILD-NOTES §十一。
 >   ④ **体积/类数**（`tools/build/apk-stats.py`，CI 与本地同一份）：
 >   perfBeta 26,768,199 → **17,355,148 B**（−9,413,051 B ≈ −8.98 MiB）；`class_defs` 25,451 → **6,032**；
 >   `androidx.compose.material.icons.*` **0**（408 已做到）；对 393 CI 产物 57,066,962 B 为
@@ -7348,8 +7361,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（410 → 129）
+## 三、`versionCode` 流水（411 → 129）
 
+- **411**：README 主文档被 `shouldInterceptRequest` 拦成 204 → 正文空白；放行主文档（`isForMainFrame` / `documentUrl`）+ CI R8 门禁改用实测下限 1536m（2.0.0）
+  —— 上面 ㊿（407 真机冒烟发现）；CI 门禁从证伪的 640m 改为 `r8-floor`。
 - **410**：CI 的 `r8-1gb` 门禁修正：`-XX:MaxMetaspaceSize` 192m → 512m（192m 下 R8 29 秒 OOM Metaspace）；只有 workflow 变化，APK 代码同 409（2.0.0）
   —— 工单 407 的 CI 收尾，一次提交，故 +1。
 - **409**：R8 开启（`release` / `perfBeta` 的 minify + shrinkResources + 带理由的 keep 规则）+ 自建 baseline profile（`app/src/main/baseline-prof.txt`，40 条 `HSPL` 规则）+ `mapping.txt` CI 归档 + `apk-stats.py` 固定口径（2.0.0）

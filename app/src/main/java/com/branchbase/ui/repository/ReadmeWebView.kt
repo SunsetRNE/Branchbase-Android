@@ -7,6 +7,7 @@ import android.net.Uri
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -439,6 +440,7 @@ fun ReadmeWebView(
         // 复用的 WebView 上已经是这一篇 → 一个字都不用重来。
         // 这一句就是「往下翻到底、再往回翻，自述文件不会重建」的全部实现。
         if (holder != null && holder.loadedKey == loadKey) return@LaunchedEffect
+        Logger.local("正文装载 html=${html.length}B base=${realBaseUrl.length}B", "正文")
         webView.loadDataWithBaseURL(
             README_ORIGIN,
             // 组装放到后台线程：读资产（TranslatePage.load 首次调用 + 正文 CSS）与
@@ -1315,8 +1317,13 @@ private class ReadmeWebViewClient(
     private val onHeightMeasured: (Int) -> Unit,
 ) : WebViewClient() {
 
+    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+        Logger.local("正文 onReceivedError ${error.errorCode} ${error.description} ${request.url}", "正文")
+    }
+
     override fun onPageFinished(view: WebView, url: String?) {
         super.onPageFinished(view, url)
+        Logger.local("正文 onPageFinished ${url ?: ""}", "正文")
         // 兜底测量：注入脚本上报失败（JS 关闭 / 桥异常）时仍有高度
         measureHeight(view)
         view.postDelayed({ measureHeight(view) }, 800)
@@ -1335,6 +1342,7 @@ private class ReadmeWebViewClient(
         runCatching {
             view.evaluateJavascript("document.body ? document.body.scrollHeight : 0") { result ->
                 val h = result.trim().trim('"').toIntOrNull() ?: 0
+                Logger.local("正文 兜底测量 h=$h", "正文")
                 if (h > 0) onHeightMeasured(h)
             }
         }
@@ -1393,6 +1401,11 @@ private class ReadmeWebViewClient(
     }
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        // 主文档不拦：`loadDataWithBaseURL` 的正文由 WebView 自己解析。
+        // 2026-12-02 真机（WebView 157）实测：这条回调会以 `isForMainFrame=true` 收到
+        // `https://readme.branchbase.local/`，落到下面的「空 204」兜底后
+        // `document.body.innerHTML` 为 0 —— 正文整块空白（R8 无关，408 同样会中）。
+        if (request.isForMainFrame || request.url.toString() == documentUrl) return null
         // 内置字体：**先于** token 判断 —— 这条请求与 GitHub 无关，未登录的正文页同样要用。
         // 用 https 伪主机 + 精确路径，而不是 file://：正文页 allowFileAccess=false，
         // 且文档基准是 raw.githubusercontent.com，file:// 子资源会被 WebView 拦掉。

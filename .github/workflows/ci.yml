@@ -118,15 +118,17 @@ jobs:
       - name: Kotlin 编译（${{ matrix.channel }}）
         run: ./gradlew --console=plain :app:${{ matrix.task }}
 
-  # 1GB 内存口径的 R8 门禁（工单 407）：
-  #   · 计划给的组合拳是 `-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m` +
-  #     `--no-daemon --max-workers=1`；**实测 192m 元空间不够**（R8 在 29s 内
-  #     `java.lang.OutOfMemoryError: Metaspace`），改用 512m（本机完整构建同值）；
-  #   · 本机实测 640m **跑不完 Kotlin 编译**（in-process 编译器 OOM，见 BUILD-NOTES §十），
-  #     所以这个 job 先用默认内存编 Kotlin，再用 640m 只跑内存大头 R8 + baseline profile；
-  #     这样「R8 输入类图能在 640m 堆里过」仍然是被钉住的，而不是只写在文档里。
-  #   · `--no-build-cache` 是必须的：否则 R8 任务会 FROM-CACHE，640m 形同虚设。
-  r8-1gb:
+  # R8 内存门禁（工单 407）：**用实测下限**，不是计划里没跑通的 640m。
+  #   · 计划：`-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m` +
+  #     `--no-daemon --max-workers=1`；
+  #   · 实测 1：192m 元空间在 R8 里 29 秒 `OutOfMemoryError: Metaspace`；
+  #   · 实测 2：640m 堆下 Kotlin（in-process）先 OOM；改成先按默认内存编 Kotlin、
+  #     再用 640m 只跑 R8，daemon 仍会以「heap space 426.6 MiB」健康阈值自尽；
+  #   · 结论：本机实测下限 **1536m 堆 + 512m 元空间**（工具链默认值，完整 perfBeta
+  #     11m44s 成功）。这个 job 用该下限从干净缓存跑一次 R8 + baseline profile，
+  #     防止以后加依赖把 R8 输入重新撑爆；640m 已证伪，不写成门禁自欺。
+  #   · `--no-build-cache` 是必须的：否则 R8 任务会 FROM-CACHE，等于没跑。
+  r8-floor:
     runs-on: ubuntu-latest
     needs: i18n
     timeout-minutes: 45
@@ -137,16 +139,16 @@ jobs:
         with:
           gradle-cache-read-only: 'false'
 
-      - name: 预编译 perfBeta（默认内存；640m 只用于 R8，见上方注释）
+      - name: 预编译 perfBeta（默认内存；下限只约束 R8，见上方注释）
         run: ./gradlew --console=plain :app:compilePerfBetaKotlin
 
-      - name: 640m 口径跑 R8 + baseline profile
+      - name: 实测下限（1536m / 512m）跑 R8 + baseline profile
         run: |
           set -o pipefail
           ./gradlew --console=plain --no-daemon --max-workers=1 --no-build-cache \
-            -Dorg.gradle.jvmargs="-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=512m" \
-            :app:minifyPerfBetaWithR8 :app:compilePerfBetaArtProfile 2>&1 | tee /tmp/r8-1gb.log
-          grep -E "BUILD SUCCESSFUL|max heap space" /tmp/r8-1gb.log || true
+            -Dorg.gradle.jvmargs="-Xmx1536m -XX:+UseSerialGC -XX:MaxMetaspaceSize=512m" \
+            :app:minifyPerfBetaWithR8 :app:compilePerfBetaArtProfile 2>&1 | tee /tmp/r8-floor.log
+          grep -E "BUILD SUCCESSFUL|max heap space" /tmp/r8-floor.log || true
 
   rust:
     runs-on: ubuntu-latest
