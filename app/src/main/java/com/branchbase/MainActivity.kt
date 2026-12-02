@@ -25,6 +25,7 @@ import com.branchbase.ui.theme.UiProfileRuntime
 import com.branchbase.core.RustBridge
 import com.branchbase.core.NetworkWatch
 import com.branchbase.ui.auth.LoginFlow
+import com.branchbase.ui.navigation.ImeContentHost
 import com.branchbase.ui.log.DeviceProfile
 import com.branchbase.ui.log.FrameWatch
 import com.branchbase.ui.log.HangWatch
@@ -190,9 +191,13 @@ class MainActivity : ComponentActivity() {
                         // 控件画在最上层 —— 位置锚定窗口，不受正文 WebView 高度影响。
                         val translateHost = remember { TranslateBubbleHost() }
                         CompositionLocalProvider(LocalTranslateBubbleHost provides translateHost) {
-                            Box(Modifier.fillMaxSize()) {
-                                LoginFlow()
-                                TranslateBubble(translateHost)
+                            // 全仓唯一的 IME 宿主：键盘升降只改这里的布局 padding，
+                            // 页面不必各自读 insets（理由见 ImeInsets.kt）。
+                            ImeContentHost {
+                                Box(Modifier.fillMaxSize()) {
+                                    LoginFlow()
+                                    TranslateBubble(translateHost)
+                                }
                             }
                         }
                     }

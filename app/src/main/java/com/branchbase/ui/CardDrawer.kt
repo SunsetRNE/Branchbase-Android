@@ -15,9 +15,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.branchbase.ui.navigation.rememberImeVisible
 import com.branchbase.ui.theme.ElementMotion
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.cardShadow
@@ -96,7 +101,25 @@ fun CardDrawer(
         // 默认宽度的对话框只有中间一条；这里要通屏的遮罩与贴底的面板
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Box(Modifier.fillMaxSize()) {
+        // 对话框是**独立窗口**，拿不到 Activity 根的 imePadding（见 ImeInsets.kt）：
+        // 抽屉里的搜索框 / 保存视图命名框聚焦时，这里必须自己把面板抬到键盘上沿。
+        // Compose 对 `decorFitsSystemWindows = false` 的对话框窗口设的是 adjustResize
+        // （DialogWrapper.updateParameters），所以 IME inset 会派发到这个窗口。
+        val imeVisible = rememberImeVisible()
+        Box(
+            Modifier
+                .fillMaxSize()
+                .imePadding()
+                // 键盘弹起时手势条那块已被 IME 高度包含；面板自己的 navigationBarsPadding
+                // 再补一次就会多出一条空白（与根宿主同一条口径）。
+                .then(
+                    if (imeVisible) {
+                        Modifier.consumeWindowInsets(WindowInsets.navigationBars)
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
             // 遮罩：只负责「点一下收起」。用 pointerInput 而不是 clickable ——
             // 它没有文字，不该在无障碍树里多出一个「没有一个字的按钮」。
             Box(

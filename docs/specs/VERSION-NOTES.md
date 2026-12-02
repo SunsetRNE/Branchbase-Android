@@ -503,7 +503,46 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
-> ㊺ **玻璃底栏 3 阻塞收口 + 仓库设置页嵌套剥离**（2026-12-02，versionCode 405，M1）：
+> ㊻ **IME 全仓收口：adjustResize + 根宿主 imePadding + 键盘弹起收底栏**（2026-12-02，versionCode 406，M1）：
+>   ① **问题**（issue #3 P0-3）：全仓 `imePadding` / `WindowInsets.ime` **0 处**、
+>   `windowSoftInputMode` **0 处**，而 targetSdk 35 在 Android 15+ 被系统强制走 edge-to-edge ——
+>   窗口不再给键盘让位，应用又没有任何一处消费 IME insets。输入框一聚焦，键盘直接盖住页面下半，
+>   底部动作按钮（确认 / 保存 / 继续）与输入框本身都可能落在键盘后面。
+>   核准后的准确计数：**22 个源文件 / 35 个输入框调用点**（grep 36 命中，其中 1 处是
+>   `innerTextField()` 回调、不是输入框；review 里的「23 文件 / 63 处」是含 import 与回调的宽松计数）。
+>   ② **`adjustResize`**：`MainActivity` 补 `android:windowSoftInputMode="adjustResize"`
+>   （此前整个 manifest 没有这个属性）。没有它时 Android 15+ 上窗口不会为键盘让位。
+>   ③ **根宿主一处收**（`ui/navigation/ImeInsets.kt` 的 `ImeContentHost`，在 `ProvideAdaptiveLayout`
+>   之内、全部页面之外）：`imePadding()` 把整窗内容抬到键盘上沿；键盘可见时同时
+>   `consumeWindowInsets(WindowInsets.navigationBars)` —— IME 高度从屏幕底算起、已含手势条那块，
+>   页面里 163 处 `navigationBarsPadding()` 若再补一次，键盘上方会多出一条手势条高的空白。
+>   键盘收起时这条消费撤销。**不在每个输入页各写一遍**：22 个文件要各自答对「页面根是谁 /
+>   有没有 nav padding 会叠加 / 底栏让位高度」三个问题，答错一处就是一页多一截空白或仍被盖住。
+>   IME padding 由 `imePadding()` 在**布局期**读取（`windowInsetsPadding` 只读 snapshot state，
+>   不触发组合）；唯一进组合的是可见性布尔：`rememberImeVisible()` 用 `derivedStateOf` 把依赖
+>   收窄成「底边 > 0」，键盘升降动画期间只在翻转时重组一次（直接写
+>   `WindowInsets.ime.getBottom() > 0` 会每帧重组整棵树）。
+>   ④ **键盘弹起收底栏**：`NavigationShell` 不再直接用调用方的 `barVisible`，而是
+>   `navigationBarVisible(barVisible, imeVisible)`（纯函数，四行真值表有钉子）。底栏与键盘都在底部，
+>   叠着就挡住最后一行输入框与页面按钮。悬浮玻璃形态多一步：栏是覆盖层，收起它不会把内容区抬高，
+>   页面贴底浮动件仍按 `LocalFloatingBarReservedHeight` 让位 —— 键盘可见时这个值下发 **0**
+>   （底部已经是键盘，没有栏需要躲），决策页的确认按钮因此正好落在键盘上沿、未被顶掉。
+>   ⑤ **对话框是独立窗口**，拿不到 Activity 根的 padding：`CardDrawer`（通知筛选抽屉 / 搜索选项抽屉
+>   里的搜索与命名框）与 `RepoRelationSheets.ForkSheet`（M3 `ModalBottomSheet` 的复刻名称）
+>   在各自窗口里补 `imePadding()`；键盘可见时同时收掉自己的 `navigationBarsPadding`。
+>   两处 Material `AlertDialog`（新建分支 / 切换分支的搜索）保持原样：窗口
+>   `decorFitsSystemWindows = true`，由系统 resize/pan 保证聚焦框可见，再叠 `imePadding()`
+>   只会与系统位移重复 —— 归类与理由写进钉子的白名单。
+>   钉子：新增 `ImeInsetsTest` **8 例** —— manifest 的 `adjustResize` 源码扫描；底栏可见性真值表；
+>   `derivedStateOf` + 「全仓只有 `ImeInsets.kt` 读 `WindowInsets.ime`」扫描；根宿主
+>   `imePadding()` / `consumeWindowInsets` 接线；壳子用纯函数并把悬浮让位高度归零；
+>   两个自绘对话框窗口自己补 padding；**22 个输入框文件的 IME 归属扫描**（宿主页面 / 自绘对话框 /
+>   系统 AlertDialog 三张名单，新增输入文件不表态就红）。
+>   验证：`:app:testDebugUnitTest` **1533 通过 / 0 失败 / 1 skipped**（基线 1525 + 新增 8）；
+>   `cargo test` 183（本单未改 Rust）；`assembleDebug` 成功（versionCode 406）；i18n 与 EN 门禁通过。
+>   ⚠️ **真机待验**（本机只能用 CI 的 beta 包）：至少逐页冒烟 5 个输入形态 —— 登录密钥页 /
+>   决策页（提交、撤销、推送）/ 仓库页搜索与分支管理 / 个人页仓库搜索与翻译设置 / 通知筛选抽屉；
+>   每页确认键盘不遮输入框与底部按钮、底栏在键盘弹起时收起、收起后回来；玻璃栏与整宽栏各一次。
 >   ① **「点不回概览」**（issue #3 P0-1）：`GlassBar` 把「哪一格选中」算成
 >   `items.indexOfFirst { it.selected }.coerceAtLeast(0)` —— 而仓库页的 ⋮ 子页（设置 / PR / 提交）
 >   不属于底栏任何一格，`indexOfFirst` 回 **-1**、被 coerce 成 0 之后，**滑块就停在第 0 格上**；
@@ -7206,7 +7245,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（405 → 129）
+## 三、`versionCode` 流水（406 → 129）
+
+- **406**：IME 全仓收口：`adjustResize` + 根宿主统一 `imePadding()` / 键盘可见时消费 navigationBars + 键盘弹起收底栏（22 个输入框文件按窗口归属分类）（2.0.0）
+  —— 上面 ㊻（issue #3 P0-3，一次提交，故 +1）。
+
 
 - **405**：玻璃底栏收口（选中槽位保留 -1、录制层 `LocalIsBackdropCapture` 不接交互/不建 Popup、未读角标）+ 仓库设置页去嵌套决策壳（2.0.0）
   —— 上面 ㊺（issue #3 P0-1 / P0-2 / P1-1 / P0-7b，一次提交，故 +1）。

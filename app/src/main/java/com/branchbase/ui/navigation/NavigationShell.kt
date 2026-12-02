@@ -138,6 +138,17 @@ val LocalFloatingBarReservedHeight = staticCompositionLocalOf { 0.dp }
  * 退场取 `ExitTransition.None`（当帧消失）：进全屏页时那一页正在盖上来，
  * 栏再多停 220ms 只会让「上面那页先长高、栏还在底下缩」更显眼。**代价**是栏没有退场动画 ——
  * 这是显式取舍：用户报的是「抖」，不是「栏收得不够优雅」。
+ *
+ * ## 键盘弹起时栏必须收起（issue #3 P0-3）
+ *
+ * 键盘占着屏幕底部，而栏也在底部：两者叠在一起时，最后一行输入框 / 页面底部的确认按钮
+ * 会落在栏与键盘之间，甚至直接被盖住。这里不把「键盘」塞进每个页面的 `barVisible` 判定，
+ * 而是壳子自己合成：`barShown = navigationBarVisible(barVisible, imeVisible)`
+ * （纯函数，真值表在 `ImeInsetsTest`）。
+ *
+ * 悬浮形态还多一步：栏是覆盖层，收起它**不会**把内容区抬高，页面里贴底的浮动件
+ * （筛选球 / 多选条 / 决策页确认按钮）仍按 [LocalFloatingBarReservedHeight] 让位。
+ * 键盘可见时那个值下发 0 —— 底部现在是键盘，没有栏需要躲。
  */
 @Composable
 fun NavigationShell(
@@ -148,10 +159,15 @@ fun NavigationShell(
     floating: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    // 只在可见性翻转时重组一次（见 ImeInsets.kt 的 rememberImeVisible）；
+    // 键盘升降动画本身由根的 imePadding() 在布局期消化。
+    val imeVisible = rememberImeVisible()
+    val barShown = navigationBarVisible(barVisible, imeVisible)
     if (floating) {
         FloatingNavigationShell(
             bar = bar,
-            barVisible = barVisible,
+            barVisible = barShown,
+            imeVisible = imeVisible,
             modifier = modifier,
             containerColor = containerColor,
             content = content,
@@ -170,7 +186,7 @@ fun NavigationShell(
         // 进场只做位移 + 淡入（`slideInVertically` 走 graphicsLayer，不改布局尺寸）；
         // 退场当帧完成 —— 两条理由见文件头「尺寸变化必须是当帧的」一节。
         AnimatedVisibility(
-            visible = barVisible,
+            visible = barShown,
             enter = slideInVertically(
                 animationSpec = tween(MotionRuntime.duration(ElementMotion.REVEAL_MS)),
                 // 从自己槽位的下沿滑上来（槽位在屏幕最底部 ⇒ 起点在屏外）
@@ -213,6 +229,7 @@ fun NavigationShell(
 private fun FloatingNavigationShell(
     bar: @Composable () -> Unit,
     barVisible: Boolean,
+    imeVisible: Boolean,
     modifier: Modifier,
     containerColor: Color,
     content: @Composable (PaddingValues) -> Unit,
@@ -254,7 +271,9 @@ private fun FloatingNavigationShell(
             // 内容照旧铺到栏下方（见文件头），但把「栏占掉多高」下发给页面：
             // 贴底浮动件（筛选球等）按它抬起，列表尾部留白也按它算。
             CompositionLocalProvider(
-                LocalFloatingBarReservedHeight provides reservedBottom,
+                // 键盘占住底部时不再需要给栏让位：底部已经是键盘，页面的贴底浮动件
+                // 直接落在键盘上沿（根的 imePadding 已经把整页抬上去）。
+                LocalFloatingBarReservedHeight provides if (imeVisible) 0.dp else reservedBottom,
             ) {
                 // 刻意回传 0：内容必须铺到栏下方，录制图层里才有可采的像素（见文件头）。
                 AdaptiveContent {

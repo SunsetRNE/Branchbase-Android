@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.ui.navigation.rememberImeVisible
 import com.branchbase.ui.theme.Primer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -324,11 +326,25 @@ fun ForkSheet(
     val taken = checkState == true
     val canCreate = !creating && name.isNotBlank() && !taken && !checking && owner.isNotBlank()
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    // 复刻名称是**真输入框**：ModalBottomSheet 是独立窗口，Activity 根的 imePadding
+    // 管不到它（M3 的 contentWindowInsets 只含 systemBars，不含 IME）。
+    val imeVisible = rememberImeVisible()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = Modifier.imePadding(),
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .then(
+                    if (imeVisible) {
+                        // IME 高度已含手势条那块，再补一次 navigationBarsPadding 会多一截空白
+                        Modifier
+                    } else {
+                        Modifier.navigationBarsPadding()
+                    },
+                )
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 12.dp),
         ) {
