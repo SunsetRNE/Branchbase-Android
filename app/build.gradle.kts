@@ -181,7 +181,15 @@ android {
             if (releaseKeystoreFile != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
-            isMinifyEnabled = false
+            // R8 从这里开始真正启用（2026-12-02 / versionCode 409，工单 407）：
+            // ① 字体（-25MB）与 material-icons（-11,105 个类）已在 406/408 移出输入类图，
+            //    本机 1GB 内存才有机会跑完 R8；
+            // ② `isShrinkResources` 会删「看起来没人用」的资源 —— 全仓 `getIdentifier(` 为 0，
+            //    locales_config 由 AGP 生成、按现有翻译目录推导，不靠运行期按名查找，故不需要 keep.xml；
+            // ③ **debug / dev / trial 仍是 debug 变体**（isDebuggable=true），不开 R8：
+            //    它们的存在意义就是可调试，性能结论只在 perfBeta / release 上取。
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -248,7 +256,11 @@ android {
             // ⚠️ 必须在 initWith 之后覆盖：release 的 signingConfig 与 buildConfigField 会被一起复制过来
             signingConfig = signingConfigs.getByName("beta")
             versionNameSuffix = "-Beta"
-            isMinifyEnabled = false
+            // initWith(release) 已带回 isMinifyEnabled=true / isShrinkResources=true；
+            // 这里显式再写一遍，是为了让「性能包 = release 的优化面」这条契约在 build.gradle.kts
+            // 里一眼可查（源码级钉子 `R8ConfigTest` 也钉这两个值）。
+            isMinifyEnabled = true
+            isShrinkResources = true
             // 性能测试版属于 Beta 通道：慢帧日志默认开启（见 buildTypes 顶部的说明）
             buildConfigField("boolean", "FRAME_WATCH_DEFAULT", "true")
             // 独立包名：性能包与 Beta 包并排安装，才能在同一台机器上做「改前 / 改后」对比

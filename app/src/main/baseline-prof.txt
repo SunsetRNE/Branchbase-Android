@@ -1,0 +1,66 @@
+# Branchbase 自建 baseline profile（2026-12-02，versionCode 409，工单 407）
+#
+# 放在 `app/src/main/baseline-prof.txt` —— 这是 AGP 9.0.0 实测认的路径（`mergePerfBetaArtProfile`
+# 的合并结果里能看到本文件的规则）。计划的 `app/src/main/baselineProf/baseline-prof.txt`
+# **不被识别**（实测：同一批 marker 只有 `src/main/baseline-prof.txt` 与
+# `src/main/baselineProfiles/baseline-prof.txt` 进了合并结果）。口径见 BUILD-NOTES §十。
+#
+# 语法：`HSPL<类描述符>;-><方法名>(<参数>)`；`**(**)` = 该类全部方法（依赖自带的 profile
+# 也是这个写法）。H/S/P 分别表示 hot / startup / post-startup，L 表示随所在类一起编译。
+#
+# 覆盖范围（手写、无 Macrobenchmark）：冷启动入口 + 首屏导航 + 三个顶层列表 + 仓库/搜索/
+# 设置这些高频页 + 首页依赖的缓存与 JSON 工具。规则按**类**给，避免把某个方法改名后失效。
+# 口径：宁少勿错 —— 不存在的类会让 `compile*ArtProfile` 失败，所以每一条都对着
+# `build/intermediates/built_in_kotlinc/perfBeta/.../classes` 核过类名。
+
+# ── 冷启动：Application → Activity → 根组合 ──────────────────────────────
+HSPLcom/branchbase/BranchbaseApp;-><init>()V
+HSPLcom/branchbase/BranchbaseApp;->**(**)
+HSPLcom/branchbase/MainActivity;-><init>()V
+HSPLcom/branchbase/MainActivity;->**(**)
+HSPLcom/branchbase/ui/theme/ThemeKt;->**(**)
+HSPLcom/branchbase/ui/theme/ThemePaletteKt;->**(**)
+HSPLcom/branchbase/ui/theme/MotionKt;->**(**)
+HSPLcom/branchbase/ui/theme/BranchbaseFontsKt;->**(**)
+HSPLcom/branchbase/ui/settings/AppLanguageKt;->**(**)
+HSPLcom/branchbase/ui/settings/SettingsKeysKt;->**(**)
+
+# ── 根导航与页面切换（首帧之后立刻走到的路径）────────────────────────────
+HSPLcom/branchbase/ui/main/MainScreenKt;->**(**)
+HSPLcom/branchbase/ui/navigation/NavigationShellKt;->**(**)
+HSPLcom/branchbase/ui/navigation/NavigationBarKt;->**(**)
+HSPLcom/branchbase/ui/navigation/PageTransitionsKt;->**(**)
+HSPLcom/branchbase/ui/navigation/ImeInsetsKt;->**(**)
+HSPLcom/branchbase/ui/LocalizedTextComposeKt;->**(**)
+HSPLcom/branchbase/ui/CardDrawerKt;->**(**)
+
+# ── 顶层三个列表：首页 / 通知 / 个人页 ───────────────────────────────────
+HSPLcom/branchbase/ui/home/HomeScreenKt;->**(**)
+HSPLcom/branchbase/ui/home/FrequentReposScreenKt;->**(**)
+HSPLcom/branchbase/ui/notification/NotificationScreenKt;->**(**)
+HSPLcom/branchbase/ui/notification/NotificationPanelKt;->**(**)
+HSPLcom/branchbase/ui/profile/ProfileScreenKt;->**(**)
+HSPLcom/branchbase/ui/profile/ContributionWallKt;->**(**)
+HSPLcom/branchbase/ui/profile/AccountsScreenKt;->**(**)
+HSPLcom/branchbase/ui/profile/SubPageScreensKt;->**(**)
+
+# ── 仓库：列表 / 概览 / 提交图 / README / 代码页 ─────────────────────────
+HSPLcom/branchbase/ui/repository/RepositoryScreenKt;->**(**)
+HSPLcom/branchbase/ui/repository/RepositoryListScreensKt;->**(**)
+HSPLcom/branchbase/ui/repository/RepositoryOverviewScreenKt;->**(**)
+HSPLcom/branchbase/ui/repository/CommitGraphPanelKt;->**(**)
+HSPLcom/branchbase/ui/repository/ReadmeWebViewKt;->**(**)
+HSPLcom/branchbase/ui/repository/RepositoryFileViewerKt;->**(**)
+
+# ── 搜索与设置 ───────────────────────────────────────────────────────────
+HSPLcom/branchbase/ui/search/SearchScreenKt;->**(**)
+HSPLcom/branchbase/ui/settings/LanguageScreenKt;->**(**)
+HSPLcom/branchbase/ui/settings/ThemeScreenKt;->**(**)
+
+# ── 任务页 / 首页依赖的数据与缓存层（含 JNI 桥本身）────────────────────
+HSPLcom/branchbase/ui/task/TaskScreenKt;->**(**)
+HSPLcom/branchbase/cache/PageCache;->**(**)
+HSPLcom/branchbase/cache/SearchCacheManager;->**(**)
+HSPLcom/branchbase/cache/PrefetchPolicyKt;->**(**)
+HSPLcom/branchbase/core/JsonExtKt;->**(**)
+HSPLcom/branchbase/core/RustBridge;->**(**)

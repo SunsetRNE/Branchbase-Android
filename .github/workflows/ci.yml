@@ -63,6 +63,11 @@ jobs:
       - name: 变体矩阵行为钉子
         run: bash tools/build/variants-test.sh
 
+      # APK 统计脚本的 DEX 解析自检（不需要 Android 产物）：体积 / 类数口径一旦写错，
+      # 后面的「icons < 100」「有 baseline.prof」都会变成假绿。
+      - name: APK 统计脚本自检
+        run: python3 tools/build/apk-stats.py --self-test
+
   android:
     runs-on: ubuntu-latest
     needs: i18n
@@ -112,6 +117,35 @@ jobs:
 
       - name: Kotlin 编译（${{ matrix.channel }}）
         run: ./gradlew --console=plain :app:${{ matrix.task }}
+
+  # 1GB 内存口径的 R8 门禁（工单 407）：
+  #   · 计划给的组合拳是 `-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m` +
+  #     `--no-daemon --max-workers=1`；
+  #   · 本机实测 640m **跑不完 Kotlin 编译**（in-process 编译器 OOM，见 BUILD-NOTES §十），
+  #     所以这个 job 先用默认内存编 Kotlin，再用 640m 只跑内存大头 R8 + baseline profile；
+  #     这样「R8 输入类图能在 640m 堆里过」仍然是被钉住的，而不是只写在文档里。
+  #   · `--no-build-cache` 是必须的：否则 R8 任务会 FROM-CACHE，640m 形同虚设。
+  r8-1gb:
+    runs-on: ubuntu-latest
+    needs: i18n
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup-branchbase-env
+        with:
+          gradle-cache-read-only: 'false'
+
+      - name: 预编译 perfBeta（默认内存；640m 只用于 R8，见上方注释）
+        run: ./gradlew --console=plain :app:compilePerfBetaKotlin
+
+      - name: 640m 口径跑 R8 + baseline profile
+        run: |
+          set -o pipefail
+          ./gradlew --console=plain --no-daemon --max-workers=1 --no-build-cache \
+            -Dorg.gradle.jvmargs="-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m" \
+            :app:minifyPerfBetaWithR8 :app:compilePerfBetaArtProfile 2>&1 | tee /tmp/r8-1gb.log
+          grep -E "BUILD SUCCESSFUL|max heap space" /tmp/r8-1gb.log || true
 
   rust:
     runs-on: ubuntu-latest

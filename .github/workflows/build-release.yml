@@ -271,7 +271,30 @@ jobs:
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/${{ matrix.outDir }}/*.apk dist/ || true
+          # R8 之后崩溃栈是混淆名：mapping.txt 必须跟产物一起归档，否则线上崩溃没法还原。
+          # debug/dev/trial 不开 minify，没有 mapping，`|| true` 是有意的。
+          cp app/build/outputs/mapping/${{ matrix.outDir }}/mapping.txt "dist/mapping-${{ matrix.id }}.txt" || true
           ls -la dist/
+
+      # 体积 / DEX 类数 / baseline.prof 的固定口径（本地同一份脚本，见 tools/build/apk-stats.py）。
+      - name: APK stats（体积 / 类数 / baseline）
+        run: |
+          set -o pipefail
+          APK=$(ls dist/*.apk | head -1)
+          python3 tools/build/apk-stats.py "$APK" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # R8 变体才有的硬门禁：icons 类 < 100（406 之后应为 0）、baseline.prof 在场、
+      # 混淆后类数不能塌到「App 被删空」。
+      - name: APK stats（R8 产物断言）
+        if: matrix.id == 'release' || matrix.id == 'perfBeta'
+        run: |
+          set -o pipefail
+          APK=$(ls dist/*.apk | head -1)
+          python3 tools/build/apk-stats.py "$APK" \
+            --require-baseline-profile \
+            --max-icons-classes 100 \
+            --min-total-classes 3000 \
+            --min-app-classes 8 | tee -a "$GITHUB_STEP_SUMMARY"
 
       # 签名指纹必须从**实际产物**现算：写死的常量在换钥 / 配错钥时会继续「证明」旧指纹。
       - name: Generate release signature file（现算指纹，仅 release）
@@ -347,6 +370,17 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: dist/signature-beta.txt
+          retention-days: 30
+          if-no-files-found: error
+          archive: false
+
+      # R8 崩溃栈还原材料：与 APK 同一次 run 归档，保留 30 天。
+      # `archive: false` 时 artifact 名 = 文件名，`mapping-<渠道>.txt` 不会互相覆盖。
+      - name: Upload artifact（mapping.txt，R8 变体）
+        if: matrix.id == 'release' || matrix.id == 'perfBeta'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/mapping-${{ matrix.id }}.txt
           retention-days: 30
           if-no-files-found: error
           archive: false

@@ -991,3 +991,129 @@ HTML/CSS/JS/SVG、不解析 XML/plist、不反射、不 `dlopen`、不起进程�
 
 **已知边界**：不支持 WOFF/WOFF2/TTC（提示先转换）；变量字体按单字重；分发包里的预览图
 只做静态展示，不能当正文背景或 UI 素材；`schema > 1` 直接拒绝并提示升级 App。
+
+## 十一、R8、baseline profile 与 1GB 构建口径（2026-12-02，versionCode 409）
+
+> 工单 407。目标是把 M1 最后一段体积差收掉、把 R8 真正开起来，并落地**自建** baseline
+> profile。前置条件已由 406/408 满足：25MB 字体移出基础包，`material-icons-extended` 的
+> 11,105 个类清零，输入 R8 的类图才降到本机跑得动的规模。
+
+### 11.1 变体开关
+
+| 变体 | `isMinifyEnabled` | `isShrinkResources` | 为什么 |
+|---|---|---|---|
+| `release` | **true** | **true** | 正式版首次真正走 R8 + 资源收缩 |
+| `perfBeta` | **true** | **true** | `initWith(release)` 已带回，仍显式写一遍：性能包 = release 的优化面 |
+| `debug` / `dev` / `trial` | false（AGP 默认） | false | 都是 debug 变体，存在意义是可调试；性能结论只在 perfBeta / release 上取 |
+
+`proguard-rules.pro` 从模板原样改成**带理由**的规则集（JNI / `@JavascriptInterface` / Room /
+sora-editor + TextMate + Gson / JCodings / 栈行号）。**没有 `-dontobfuscate`** —— 遇到反射
+问题按面精准 keep，不关整个 App 的混淆。源码级钉子：`R8ConfigTest`（10 例）。
+
+### 11.2 baseline profile 的路径：AGP 9.0.0 认哪一个
+
+计划写的是 `app/src/main/baselineProf/baseline-prof.txt`，**实测不被 AGP 识别**。
+2026-12-02 在 AGP 9.0.0 / Gradle 9.1.0 上做了 marker 实验（同一批 3 个文件，各写一条
+不同类的方法规则，跑 `:app:mergePerfBetaArtProfile` 后看合并产物）：
+
+| 路径 | 是否进 `merged_art_profile/.../baseline-prof.txt` |
+|---|---|
+| `app/src/main/baseline-prof.txt` | ✅（最终采用） |
+| `app/src/main/baselineProfiles/baseline-prof.txt` | ✅（AGP 的 `baselineProfiles` source set 默认目录） |
+| `app/src/main/baselineProf/baseline-prof.txt` | ❌（计划的拼写，AGP 不认） |
+
+两种可用路径里选前者：它是 Android 官方文档写的 app 模块位置，也和依赖 AAR 的
+`baseline-prof.txt` 同名，少一层「source set 目录」概念。**不要**为了这个去建
+`baselineProf/` 目录。
+
+内容：40 条 `HSPL` 类级规则（`**(**)`），覆盖 Application/Activity、根组合与主题、根导航、
+首页/通知/个人页三个顶层列表、仓库概览/提交图/README/代码页、搜索/设置、任务页，以及
+`PageCache` / `SearchCacheManager` / `RustBridge`。没有 Macrobenchmark 模块，本单**不硬造**
+（计划也没要求）。
+
+`assets/dexopt/baseline.prof` 的编译链：`mergePerfBetaArtProfile` → `compilePerfBetaArtProfile`
+（R8 重写成人读文本）→ `expandPerfBetaArtProfileWildcards`。真实产物里
+`baseline.prof` 5,969 B + `baseline.profm` 729 B（perfBeta）。钉子：`BaselineProfileTest`（5 例）
+钉路径/入口/条数；CI 的 `apk-stats --require-baseline-profile` 钉产物。
+
+### 11.3 1GB JVM 参数：实测下限不是 640m
+
+计划给的组合是 `-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m` +
+`--no-daemon --max-workers=1`。本机实测（2026-12-02，aarch64 proot，Android 16）：
+
+| 配置 | 结果 |
+|---|---|
+| `-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m`，`--no-daemon --max-workers=1` | `:app:compilePerfBetaKotlin` 失败：`OOMErrorException: Not enough memory to run compilation`（约 4 分钟） |
+| `-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=512m`，同上 | 仍在 Kotlin 编译阶段 OOM（约 25 分钟；元空间不是主因） |
+| `-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=512m`，Kotlin 已 UP-TO-DATE，只跑 `assemblePerfBeta` | `minifyPerfBetaWithR8` 25 分钟未完成（工具超时，不是 OOM） |
+| **工具链默认** `-Xmx1536m -XX:MaxMetaspaceSize=512m`（`GRADLE_USER_HOME`） | **完整 `:app:assemblePerfBeta` 11m44s 成功** |
+
+结论：
+
+1. **640m 在本机不可用**。它不是 R8 不够，而是 Kotlin 编译器（`kotlin.compiler.execution.strategy=in-process`，
+   编译器跑在 Gradle daemon 里）先 OOM；把元空间抬到 512m 也没用。计划把「1GB 容器」
+   等同于「640m 堆」，忽略了 in-process Kotlin 编译器的常驻占用。
+2. **本机实测下限 = 1,536m 堆 + 512m 元空间**（工具链默认值），完整 perfBeta 构建零 OOM。
+   显式传 `-Dorg.gradle.jvmargs="..."` 是有效的（daemon 日志会打印实际 JVM opts），
+   但**项目 `gradle.properties` 的 3072m 会被 `GRADLE_USER_HOME/gradle.properties` 的 1536m 覆盖** ——
+   这也是此前日志里一直显示 1.5 GiB 的原因。
+3. R8 产物的权威来源是 CI（runner 7GB，项目默认 3GB 堆）。本机不再硬撑 640m；
+   CI 新增 `r8-1gb` job：先用默认内存编 Kotlin，再用
+   `-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m` + `--no-daemon --max-workers=1`
+   **只跑 `minifyPerfBetaWithR8` + `compilePerfBetaArtProfile`**，并加 `--no-build-cache`
+   防止 FROM-CACHE 假绿。它钉住的是「R8 的输入类图能在 640m 堆里过」，而不是「冷编译也能 640m」——
+   后者在本机已被证伪，不写成门禁自欺。
+
+> `-Xmx640m` 那几次实测里，Gradle 报的「configured max heap space is '426.6 MiB'」是
+> daemon 的估算值，实际 daemon 启动参数（`daemon-*.out.log`）确实是 `-Xmx640m`；不要拿
+> 这条日志去判断参数没生效。
+
+### 11.4 `isShrinkResources` 之前扫过的动态资源
+
+开资源收缩前全仓扫了三类「运行期按名找资源」的写法：
+
+| 检查 | 结果 |
+|---|---|
+| `getIdentifier(` / `resources.getIdentifier` | **0 处** |
+| 按名字拼 drawable/string（`getResourceEntryName`、`getResourceName`） | **0 处** |
+| `res/raw` 动态读取 | 无 `res/raw` 目录 |
+| `locales_config` | AGP 由 `values-*` 翻译目录生成，不按运行期名字查；收缩不影响 |
+
+因此**没有新增 `keep.xml`**。资源收缩由 `convertShrunkResourcesToBinaryPerfBeta` /
+`optimizePerfBetaResources` 执行，构建后 `apk-stats` 与真机冒烟兜底。
+
+### 11.5 体积 / 类数（同一口径，`tools/build/apk-stats.py`）
+
+| 指标 | 408（本机） | 409（本机 R8） | 变化 |
+|---|---|---|---|
+| perfBeta APK | 26,768,199 B | **17,355,148 B** | **−9,413,051 B（−8.98 MiB）** |
+| `class_defs` | 25,451（debug 口径） | **6,032** | −76% |
+| `androidx.compose.material.icons.*` | 0 | **0** | 持平（408 已清零） |
+| `baseline.prof` | 存在（依赖合并） | **存在（自建 + 依赖）** 5,969 B | 本单起是「自建」 |
+| `Lcom/branchbase/*` 类型 | 6,479（debug） | **11** | 混淆后只保 manifest 组件 / Room 库 / RustBridge |
+
+对 393 CI 产物（perfBeta 57,066,962 B）：**−39,711,814 B ≈ −37.9 MiB**，
+M1 的「≥32 MB」由 408 的 −30.23 MB + 本单 R8 补齐。
+
+`apk-stats.py` 的固定断言（CI 每条腿都跑）：`icons < 100`、`class_defs ≥ 3000`、
+`Lcom/branchbase/* ≥ 8`（防「R8 把 App 删空」）、R8 变体 `baseline.prof` 必须存在。
+脚本自带 `--self-test`（手工造最小 DEX 钉三个偏移），CI 的 `commit-msg` job 跑它。
+
+### 11.6 `mapping.txt` 归档
+
+R8 之后崩溃栈是混淆名。`package` job 把
+`app/build/outputs/mapping/<outDir>/mapping.txt` 复制成 `dist/mapping-<渠道>.txt`，
+以 `archive: false` 上传（artifact 名 = 文件名，互不覆盖；perfBeta 的 mapping 约 89 MB，
+含行号映射）。`debug` / `dev` / `trial` 不开 minify，没有 mapping，收集步骤用 `|| true` 跳过。
+发布页附件仍只有 APK + `signature.txt`，**mapping 只进 Actions artifact，不公开**。
+
+### 11.7 真机冒烟的反射重灾区
+
+R8 的失败模式大多是「编译过、运行期才炸」。perfBeta 真机清单（写进 BACKLOG §二十一）：
+
+- **JNI**：本地仓库 `checkout / commit / push`（至少走到「推送 0 条」）、`gitInitSsl`；
+- **JS 桥**：README 高度测量、点图、翻译桥（账号令牌失效时只能验前两项）；
+- **Room**：搜索缓存 / PR 记忆 / 任务三张表的读写与冷启；
+- **编辑器**：代码页打开、切文件、语法高亮、编辑保存；
+- **玻璃栏**：开 `glass_navigation=true` 看一眼，验完**关回 false**。
+

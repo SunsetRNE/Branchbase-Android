@@ -503,6 +503,42 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
+> ㊾ **R8 真正开启 + 自建 baseline profile：perfBeta 再少 9.0 MiB（总 −37.9 MiB vs 393），icons 类保持 0**（2026-12-02，versionCode 409，M1 407）：
+>   ① **`release` / `perfBeta` 开 `isMinifyEnabled = true` + `isShrinkResources = true`**：
+>   406/408 已把 25MB 字体与 11,105 个图标类移出输入类图，R8 才有条件在本机跑完。
+>   `debug` / `dev` / `trial` 保持 debug 变体、不开 R8（它们的用途是可调试；性能结论只在
+>   perfBeta / release 上取）。`proguard-rules.pro` 从模板原样改成带理由的规则集：JNI native
+>   名（`Java_com_branchbase_core_RustBridge_*`）、WebView `@JavascriptInterface`（README 三个桥）、
+>   Room（`Class.forName("<库类名>_Impl")`）、sora-editor / TextMate / Gson 模型（按字段名反射赋值）、
+>   JCodings（`Encoding` 反射加载 Transcoder）、栈行号。**没有 `-dontobfuscate`**：
+>   反射问题按面精准 keep，不关整个 App 的混淆。钉子 `R8ConfigTest` 10 例。
+>   ② **自建 baseline profile 落地**：计划写的 `app/src/main/baselineProf/baseline-prof.txt`
+>   **不被 AGP 9.0.0 识别**；marker 实测只有 `app/src/main/baseline-prof.txt` 与
+>   `app/src/main/baselineProfiles/baseline-prof.txt` 会进合并产物。采用前者，写 40 条
+>   `HSPL` 类级规则（冷启入口、根导航、首页/通知/个人页、仓库/搜索/设置、缓存与 JNI 桥），
+>   编译后 `assets/dexopt/baseline.prof` 5,969 B + `baseline.profm` 729 B。
+>   以前 perfBeta 里的 `baseline.prof` 全部来自 `profileinstaller` 传递依赖合并，**本单起才有
+>   「自建」**。钉子 `BaselineProfileTest` 5 例。
+>   ③ **1GB 内存口径的实测结论**：计划给的 `-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m`
+>   + `--no-daemon --max-workers=1` **在本机跑不通** —— 先 OOM 的是 Kotlin 编译器
+>   （in-process，跑在 Gradle daemon 里），不是 R8；元空间抬到 512m 仍 OOM。本机实测下限是
+>   **1,536m 堆 + 512m 元空间**（工具链默认值），完整 `assemblePerfBeta` 11m44s 零 OOM。
+>   没有把 640m 写成假门禁：CI 新增 `r8-1gb` job，先用默认内存编 Kotlin，再用 640m
+>   **只跑 `minifyPerfBetaWithR8` + `compilePerfBetaArtProfile`**（`--no-build-cache` 防
+>   FROM-CACHE 假绿），钉住「R8 输入类图能在 640m 堆里过」。口径见 BUILD-NOTES §十一。
+>   ④ **体积/类数**（`tools/build/apk-stats.py`，CI 与本地同一份）：
+>   perfBeta 26,768,199 → **17,355,148 B**（−9,413,051 B ≈ −8.98 MiB）；`class_defs` 25,451 → **6,032**；
+>   `androidx.compose.material.icons.*` **0**（408 已做到）；对 393 CI 产物 57,066,962 B 为
+>   **−39,711,814 B ≈ −37.9 MiB**，M1 的「≥32 MB」由 408 的 −30.23 MB + 本单 R8 补齐。
+>   混淆后 `Lcom/branchbase/*` 只剩 11 个（manifest 组件 / 三个 Room 库 / `RustBridge`），
+>   `apk-stats` 用 `--min-app-classes 8` 防「R8 把 App 删空」。
+>   ⑤ **`mapping.txt` 归档**：R8 后崩溃栈是混淆名，`package` job 把
+>   `app/build/outputs/mapping/<outDir>/mapping.txt` 复制成 `dist/mapping-<渠道>.txt` 上传
+>   Actions artifact（perfBeta 约 89 MB，含行号映射；不进发布页附件）。
+>   ⑥ 顺带修掉的构建口径：`gradle.properties` 的 3072m 实际会被
+>   `GRADLE_USER_HOME/gradle.properties` 的 1536m 覆盖（daemon 日志可证），文档里写清，
+>   不再让「项目里写 3G」误以为生效。
+
 > ㊽ **字体按需下载 + 图标裁剪：基础包少 31.7 MB（debug）/ 30.3 MB（perfBeta），icons 类 296 → 0**（2026-12-02，versionCode 408，M1 406）：
 >   ① **25MB 字体移出基础包**：内置霞鹜文楷（屏幕阅读版 v1.530，26,095,590 B）此前以 `stored`
 >   方式进所有渠道 —— 一份多数用户不会打开的可选字体，却要每个用户付 25MB 安装体积。
@@ -7310,8 +7346,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（407 → 129）
+## 三、`versionCode` 流水（409 → 129）
 
+- **409**：R8 开启（`release` / `perfBeta` 的 minify + shrinkResources + 带理由的 keep 规则）+ 自建 baseline profile（`app/src/main/baseline-prof.txt`，40 条 `HSPL` 规则）+ `mapping.txt` CI 归档 + `apk-stats.py` 固定口径（2.0.0）
+  —— 上面 ㊾（工单 407，一次提交，故 +1）。
 - **408**：字体按需下载（25MB 移出基础包，GitHub Release 资产 + SHA-256 + 四类失败回落）+ 图标裁剪（119 个本地 ImageVector 替掉 `material-icons-extended`，`icons` 类 296 → 0）（2.0.0）
   —— 上面 ㊽（issue #4 P0-1 的 (b)(d)，一次提交，故 +1）。
 
