@@ -525,7 +525,9 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   **1,536m 堆 + 512m 元空间**（工具链默认值），完整 `assemblePerfBeta` 11m44s 零 OOM。
 >   没有把 640m 写成假门禁：CI 新增 `r8-1gb` job，先用默认内存编 Kotlin，再用 640m
 >   **只跑 `minifyPerfBetaWithR8` + `compilePerfBetaArtProfile`**（`--no-build-cache` 防
->   FROM-CACHE 假绿），钉住「R8 输入类图能在 640m 堆里过」。口径见 BUILD-NOTES §十一。
+>   FROM-CACHE 假绿），钉住「R8 输入类图能在 640m 堆里过」。**元空间 192m 实测不够**
+>   （CI 29 秒 `OutOfMemoryError: Metaspace`），改用 512m；640m 堆 + 512m 元空间的 R8
+>   结果由 CI 复核。口径见 BUILD-NOTES §十一。
 >   ④ **体积/类数**（`tools/build/apk-stats.py`，CI 与本地同一份）：
 >   perfBeta 26,768,199 → **17,355,148 B**（−9,413,051 B ≈ −8.98 MiB）；`class_defs` 25,451 → **6,032**；
 >   `androidx.compose.material.icons.*` **0**（408 已做到）；对 393 CI 产物 57,066,962 B 为
@@ -7346,8 +7348,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（409 → 129）
+## 三、`versionCode` 流水（410 → 129）
 
+- **410**：CI 的 `r8-1gb` 门禁修正：`-XX:MaxMetaspaceSize` 192m → 512m（192m 下 R8 29 秒 OOM Metaspace）；只有 workflow 变化，APK 代码同 409（2.0.0）
+  —— 工单 407 的 CI 收尾，一次提交，故 +1。
 - **409**：R8 开启（`release` / `perfBeta` 的 minify + shrinkResources + 带理由的 keep 规则）+ 自建 baseline profile（`app/src/main/baseline-prof.txt`，40 条 `HSPL` 规则）+ `mapping.txt` CI 归档 + `apk-stats.py` 固定口径（2.0.0）
   —— 上面 ㊾（工单 407，一次提交，故 +1）。
 - **408**：字体按需下载（25MB 移出基础包，GitHub Release 资产 + SHA-256 + 四类失败回落）+ 图标裁剪（119 个本地 ImageVector 替掉 `material-icons-extended`，`icons` 类 296 → 0）（2.0.0）

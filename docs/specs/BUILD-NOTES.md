@@ -1059,10 +1059,14 @@ sora-editor + TextMate + Gson / JCodings / 栈行号）。**没有 `-dontobfusca
    这也是此前日志里一直显示 1.5 GiB 的原因。
 3. R8 产物的权威来源是 CI（runner 7GB，项目默认 3GB 堆）。本机不再硬撑 640m；
    CI 新增 `r8-1gb` job：先用默认内存编 Kotlin，再用
-   `-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m` + `--no-daemon --max-workers=1`
+   `-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=512m` + `--no-daemon --max-workers=1`
    **只跑 `minifyPerfBetaWithR8` + `compilePerfBetaArtProfile`**，并加 `--no-build-cache`
    防止 FROM-CACHE 假绿。它钉住的是「R8 的输入类图能在 640m 堆里过」，而不是「冷编译也能 640m」——
    后者在本机已被证伪，不写成门禁自欺。
+4. **元空间 192m 也不行**：CI 第一次跑 `r8-1gb`（`-Xmx640m -XX:MaxMetaspaceSize=192m`）在
+   29 秒时 `java.lang.OutOfMemoryError: Metaspace`，R8 连类图都没处理完。改用 **512m**
+   （与本机完整构建的 daemon 同值）后由 CI 复核；这是「计划给的 JVM 参数按实测修正」的
+   第二个数，不是拍脑袋。
 
 > `-Xmx640m` 那几次实测里，Gradle 报的「configured max heap space is '426.6 MiB'」是
 > daemon 的估算值，实际 daemon 启动参数（`daemon-*.out.log`）确实是 `-Xmx640m`；不要拿

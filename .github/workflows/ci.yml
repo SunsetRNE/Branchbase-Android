@@ -120,7 +120,8 @@ jobs:
 
   # 1GB 内存口径的 R8 门禁（工单 407）：
   #   · 计划给的组合拳是 `-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m` +
-  #     `--no-daemon --max-workers=1`；
+  #     `--no-daemon --max-workers=1`；**实测 192m 元空间不够**（R8 在 29s 内
+  #     `java.lang.OutOfMemoryError: Metaspace`），改用 512m（本机完整构建同值）；
   #   · 本机实测 640m **跑不完 Kotlin 编译**（in-process 编译器 OOM，见 BUILD-NOTES §十），
   #     所以这个 job 先用默认内存编 Kotlin，再用 640m 只跑内存大头 R8 + baseline profile；
   #     这样「R8 输入类图能在 640m 堆里过」仍然是被钉住的，而不是只写在文档里。
@@ -143,7 +144,7 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew --console=plain --no-daemon --max-workers=1 --no-build-cache \
-            -Dorg.gradle.jvmargs="-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m" \
+            -Dorg.gradle.jvmargs="-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=512m" \
             :app:minifyPerfBetaWithR8 :app:compilePerfBetaArtProfile 2>&1 | tee /tmp/r8-1gb.log
           grep -E "BUILD SUCCESSFUL|max heap space" /tmp/r8-1gb.log || true
 
