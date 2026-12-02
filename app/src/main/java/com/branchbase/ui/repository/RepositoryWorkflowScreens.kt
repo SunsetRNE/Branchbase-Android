@@ -30,6 +30,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.branchbase.R
+import com.branchbase.core.engineErrorText
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
@@ -58,6 +60,7 @@ import com.branchbase.ui.resolve
 import com.branchbase.ui.settings.workflowDefaultHistory
 import com.branchbase.ui.theme.CodeSyntax
 import com.branchbase.ui.theme.ElementMotion
+import kotlinx.coroutines.launch
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
 import com.branchbase.ui.theme.iconTap
@@ -108,6 +111,11 @@ fun WorkflowRunsContent(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    var page by remember(cacheKey) { mutableStateOf(1) }
+    var hasMore by remember(cacheKey) { mutableStateOf(false) }
+    var loadingMore by remember(cacheKey) { mutableStateOf(false) }
+    var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
 
     // 回到前台对一次：运行历史是最需要「切回来就是新的」的页面之一（CI 在后台跑完了）
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -134,6 +142,7 @@ fun WorkflowRunsContent(
                 runs = it
                 shown = true
                 loading = false
+                hasMore = pageMayHaveNext(pageItemCount(cached))
             }
         }
 
@@ -145,8 +154,35 @@ fun WorkflowRunsContent(
             if (!shown && runs.isEmpty()) error = context.getString(R.string.error_load_failed)
         } else {
             runs = parseWorkflowRuns(json)
+            page = 1
+            pagingError = null
+            hasMore = pageMayHaveNext(pageItemCount(json))
         }
         loading = false
+    }
+
+    fun loadMore() {
+        if (loadingMore || loading || !hasMore) return
+        val next = page + 1
+        val br = branch?.takeIf { it.isNotBlank() }?.let { b -> "?branch=${encodeRef(b)}" } ?: ""
+        loadingMore = true
+        pagingError = null
+        scope.launch {
+            val json = RustBridge.getJson(
+                host,
+                token,
+                pagedPath("/repos/$owner/$repo/actions/workflows/$workflowId/runs$br", next),
+            )
+            loadingMore = false
+            if (json == null || json.startsWith("ERROR:")) {
+                pagingError = engineErrorText(context, json?.removePrefix("ERROR:"))
+                    ?: context.getString(R.string.error_load_failed)
+                return@launch
+            }
+            runs = appendUnique(runs, parseWorkflowRuns(json)) { it.id }
+            page = next
+            hasMore = pageMayHaveNext(pageItemCount(json))
+        }
     }
 
     FullScreen(
@@ -172,6 +208,15 @@ fun WorkflowRunsContent(
             runs.isEmpty() -> CenterText(stringResource(R.string.state_no_runs))
             else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
                 items(runs) { run -> WorkflowRunRow(run) { onOpenRun(run.id) } }
+                item(key = "paging-footer") {
+                    ListPagingFooter(
+                        shown = runs.size,
+                        hasMore = hasMore,
+                        loadingMore = loadingMore,
+                        error = pagingError,
+                        onLoadMore = { loadMore() },
+                    )
+                }
             }
         }
     }
@@ -369,6 +414,11 @@ fun WorkflowAllRunsContent(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    var page by remember(cacheKey) { mutableStateOf(1) }
+    var hasMore by remember(cacheKey) { mutableStateOf(false) }
+    var loadingMore by remember(cacheKey) { mutableStateOf(false) }
+    var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(owner, repo, branch, refreshTick, retryTick) {
         loading = true
@@ -383,6 +433,7 @@ fun WorkflowAllRunsContent(
                 runs = it
                 shown = true
                 loading = false
+                hasMore = pageMayHaveNext(pageItemCount(cached), ALL_RUNS_PAGE_SIZE)
             }
         }
 
@@ -393,19 +444,60 @@ fun WorkflowAllRunsContent(
             if (!shown && runs.isEmpty()) error = context.getString(R.string.error_load_failed)
         } else {
             runs = parseWorkflowRuns(json)
+            page = 1
+            pagingError = null
+            hasMore = pageMayHaveNext(pageItemCount(json), ALL_RUNS_PAGE_SIZE)
         }
         loading = false
+    }
+
+    fun loadMore() {
+        if (loadingMore || loading || !hasMore) return
+        val next = page + 1
+        val br = branch?.takeIf { it.isNotBlank() }?.let { "?branch=${encodeRef(it)}&per_page=$ALL_RUNS_PAGE_SIZE" }
+            ?: "?per_page=$ALL_RUNS_PAGE_SIZE"
+        loadingMore = true
+        pagingError = null
+        scope.launch {
+            val json = RustBridge.getJson(
+                host,
+                token,
+                // 首屏就是 per_page=50，翻页必须沿用同一页大小，否则第 2 页会漏掉 30..50 这段
+                pagedPath("/repos/$owner/$repo/actions/runs$br", next, perPage = ALL_RUNS_PAGE_SIZE),
+            )
+            loadingMore = false
+            if (json == null || json.startsWith("ERROR:")) {
+                pagingError = engineErrorText(context, json?.removePrefix("ERROR:"))
+                    ?: context.getString(R.string.error_load_failed)
+                return@launch
+            }
+            runs = appendUnique(runs, parseWorkflowRuns(json)) { it.id }
+            page = next
+            hasMore = pageMayHaveNext(pageItemCount(json), ALL_RUNS_PAGE_SIZE)
+        }
     }
 
     when {
         loading -> CenterLoading()
         error != null -> ListError(error!!) { retryTick++ }
-        runs.isEmpty() -> CenterText(stringResource(R.string.state_no_runs))
+        runs.isEmpty() && !hasMore -> CenterText(stringResource(R.string.state_no_runs))
         else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
             items(runs) { run -> WorkflowRunRow(run) { onOpenRun(run.id) } }
+            item(key = "paging-footer") {
+                ListPagingFooter(
+                    shown = runs.size,
+                    hasMore = hasMore,
+                    loadingMore = loadingMore,
+                    error = pagingError,
+                    onLoadMore = { loadMore() },
+                )
+            }
         }
     }
 }
+
+/** 仓库级「全部运行」列表的页大小（首屏就有 `per_page=50`，翻页必须与它一致）。 */
+private const val ALL_RUNS_PAGE_SIZE = 50
 
 /**
  * Actions 页：顶部一张**浮层卡分段**（历史 / 工作流），下面挂对应的列表。

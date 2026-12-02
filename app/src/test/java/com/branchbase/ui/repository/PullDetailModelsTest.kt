@@ -291,4 +291,68 @@ class PullDetailModelsTest {
         // 来源仓库非空却解析不出 owner/repo：**不许**回落到基础仓（那正是删错仓库那条路）
         assertNull("来源仓库畸形时不回落到基础仓", headBranchDeleteTarget("garbage", "o/r", "feat"))
     }
+
+    // ── PR 详情：文件 diff / 评论 / 评审（issue #2 P1-6） ──
+
+    @Test
+    fun `PR 文件保留 patch_没有 patch 的文件如实为空`() {
+        val json = """
+            [
+              {"filename":"src/A.kt","status":"modified","additions":2,"deletions":1,
+               "patch":"@@ -1,2 +1,2 @@\n keep\n-old\n+new"},
+              {"filename":"logo.png","status":"added","additions":0,"deletions":0}
+            ]
+        """.trimIndent()
+        val files = parsePullFiles(json)
+        assertEquals(2, files.size)
+        assertEquals("src/A.kt", files[0].filename)
+        assertTrue("patch 改造前被丢弃，现在必须保留", files[0].patch.contains("+new"))
+        assertEquals("", files[1].patch)
+    }
+
+    @Test
+    fun `PR 评审解析状态与正文_缺 id 的噪声被丢掉`() {
+        val json = """
+            [
+              {"id":11,"state":"APPROVED","body":"LGTM","submitted_at":"2026-12-01T10:00:00Z",
+               "user":{"login":"alice","avatar_url":"https://x/a.png"}},
+              {"id":12,"state":"CHANGES_REQUESTED","body":"请补测试","submitted_at":"",
+               "created_at":"2026-12-01T11:00:00Z","user":{"login":"bob"}},
+              {"state":"COMMENTED","body":"没有 id 的脏数据"}
+            ]
+        """.trimIndent()
+        val reviews = parsePullReviews(json)
+        assertEquals(2, reviews.size)
+        assertEquals("APPROVED", reviews[0].state)
+        assertEquals("alice", reviews[0].author)
+        assertEquals("LGTM", reviews[0].body)
+        assertEquals("CHANGES_REQUESTED", reviews[1].state)
+        // submitted_at 为空时退回 created_at（PENDING 评审就没有 submitted_at）
+        assertEquals("2026-12-01T11:00:00Z", reviews[1].submittedAt)
+        assertEquals("", reviews[1].avatarUrl.orEmpty())
+    }
+
+    @Test
+    fun `仓库 PR 列表按 merged_at 识别已合并_不能只看 state`() {
+        // GitHub 的 /pulls 对已合并的 PR 返回 state=closed + merged_at 非空；
+        // 改造前 PullItem 只解析 state，界面把已合并的 PR 全画成「已关闭」的红色
+        val json = """
+            [
+              {"number":1,"title":"merged","state":"closed","merged_at":"2026-12-01T10:00:00Z",
+               "created_at":"2026-11-01T10:00:00Z","user":{"login":"a"}},
+              {"number":2,"title":"closed-only","state":"closed","merged_at":null,
+               "created_at":"2026-11-02T10:00:00Z","user":{"login":"a"}},
+              {"number":3,"title":"open","state":"open","merged_at":null,
+               "created_at":"2026-11-03T10:00:00Z","user":{"login":"a"}}
+            ]
+        """.trimIndent()
+        val pulls = parsePulls(json)
+        assertEquals(3, pulls.size)
+        assertTrue(pulls[0].merged)
+        assertEquals("merged", pulls[0].displayState)
+        assertFalse("merged_at 为 JSON null 不能当已合并（org.json 会返回字符串 null）", pulls[1].merged)
+        assertEquals("closed", pulls[1].displayState)
+        assertFalse(pulls[2].merged)
+        assertEquals("open", pulls[2].displayState)
+    }
 }

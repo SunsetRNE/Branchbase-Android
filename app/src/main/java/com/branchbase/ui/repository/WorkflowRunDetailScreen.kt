@@ -112,6 +112,11 @@ fun WorkflowRunDetailScreen(
     var run by remember { mutableStateOf<WorkflowRun?>(null) }
     var jobs by remember { mutableStateOf<List<RunJob>>(emptyList()) }
     var artifacts by remember { mutableStateOf<List<WorkflowArtifact>>(emptyList()) }
+    // 产物列表同样受 30 条硬顶：一次跑出几十个产物时原来只能看到前 30 个
+    var artifactsPage by remember { mutableStateOf(1) }
+    var artifactsHasMore by remember { mutableStateOf(false) }
+    var artifactsLoadingMore by remember { mutableStateOf(false) }
+    var artifactsPagingError by remember { mutableStateOf<String?>(null) }
     var annotations by remember { mutableStateOf<List<WorkflowAnnotation>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
@@ -139,6 +144,9 @@ fun WorkflowRunDetailScreen(
         run = null
         jobs = emptyList()
         artifacts = emptyList()
+        artifactsPage = 1
+        artifactsHasMore = false
+        artifactsPagingError = null
         annotations = emptyList()
         expandedJobs = emptySet()
         jobLogs = emptyMap()
@@ -154,7 +162,10 @@ fun WorkflowRunDetailScreen(
         // ① 先直出缓存（含过期）：返回再进时头部与任务列表立刻有内容
         PageCache.cachedFirst(manager, runKey, PageCache.TYPE_DETAIL, force)?.let { run = parseWorkflowRun(it) }
         PageCache.cachedFirst(manager, jobsKey, PageCache.TYPE_DETAIL, force)?.let { jobs = parseRunJobs(it) }
-        PageCache.cachedFirst(manager, artifactsKey, PageCache.TYPE_DETAIL, force)?.let { artifacts = parseWorkflowArtifacts(it) }
+        PageCache.cachedFirst(manager, artifactsKey, PageCache.TYPE_DETAIL, force)?.let {
+            artifacts = parseWorkflowArtifacts(it)
+            artifactsHasMore = pageMayHaveNext(pageItemCount(it))
+        }
         if (run != null || jobs.isNotEmpty()) loading = false
 
         coroutineScope {
@@ -176,7 +187,9 @@ fun WorkflowRunDetailScreen(
 
             val parsedRun = parseWorkflowRun(runDeferred.await()) ?: run
             val parsedJobs = parseRunJobs(jobsDeferred.await() ?: "").ifEmpty { jobs }
-            val parsedArtifacts = parseWorkflowArtifacts(artifactsDeferred.await()).ifEmpty { artifacts }
+            val artifactsJson = artifactsDeferred.await()
+            val parsedArtifacts = parseWorkflowArtifacts(artifactsJson).ifEmpty { artifacts }
+            artifactsHasMore = pageMayHaveNext(pageItemCount(artifactsJson))
 
             // ② 注解：先列「有注解」的 check-run，再逐个拉；**带上 check-run 名字**，
             //    这样注解能归回对应任务卡片（否则只能全部沉在页尾，与任务脱钩）
@@ -282,6 +295,30 @@ fun WorkflowRunDetailScreen(
                 RunPollPolicy.isLogPending(job.status) -> logPending = logPending + job.id
                 else -> logFailed = logFailed + job.id
             }
+        }
+    }
+
+    fun loadMoreArtifacts() {
+        if (artifactsLoadingMore || !artifactsHasMore) return
+        val next = artifactsPage + 1
+        artifactsLoadingMore = true
+        artifactsPagingError = null
+        scope.launch {
+            val json = RustBridge.getJson(
+                host,
+                token,
+                pagedPath("/repos/$owner/$repo/actions/runs/$runId/artifacts", next),
+            )
+            artifactsLoadingMore = false
+            if (json == null || json.startsWith("ERROR:")) {
+                artifactsPagingError = if (json == null) context.getString(R.string.error_load_failed)
+                else com.branchbase.core.engineErrorText(context, json.removePrefix("ERROR:"))
+                    ?: context.getString(R.string.error_load_failed)
+                return@launch
+            }
+            artifacts = appendUnique(artifacts, parseWorkflowArtifacts(json)) { it.id }
+            artifactsPage = next
+            artifactsHasMore = pageMayHaveNext(pageItemCount(json))
         }
     }
 
@@ -414,6 +451,15 @@ fun WorkflowRunDetailScreen(
                             artifact = artifact,
                             context = context,
                             task = downloadTasks.firstOrNull { it.id == artifactTaskId(artifact.id) },
+                        )
+                    }
+                    item(key = "artifacts-paging") {
+                        ListPagingFooter(
+                            shown = artifacts.size,
+                            hasMore = artifactsHasMore,
+                            loadingMore = artifactsLoadingMore,
+                            error = artifactsPagingError,
+                            onLoadMore = { loadMoreArtifacts() },
                         )
                     }
                 }

@@ -39,6 +39,12 @@ object PageCache {
     fun issueTimelineKey(owner: String, repo: String, number: Long) = "detail:issue-timeline:$owner/$repo#$number"
     fun pullKey(owner: String, repo: String, number: Long) = "detail:pull:$owner/$repo#$number"
     fun pullFilesKey(owner: String, repo: String, number: Long) = "detail:pull-files:$owner/$repo#$number"
+
+    /** PR 对话评论（`GET /issues/{n}/comments`，与 issue 共用同一端点）。 */
+    fun pullCommentsKey(owner: String, repo: String, number: Long) = "detail:pull-comments:$owner/$repo#$number"
+
+    /** PR 评审（`GET /pulls/{n}/reviews`，含 APPROVED / CHANGES_REQUESTED 状态）。 */
+    fun pullReviewsKey(owner: String, repo: String, number: Long) = "detail:pull-reviews:$owner/$repo#$number"
     fun commitKey(owner: String, repo: String, sha: String) = "detail:commit:$owner/$repo@$sha"
 
     /**

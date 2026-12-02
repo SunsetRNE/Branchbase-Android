@@ -81,6 +81,28 @@ class SearchTargetTest {
     }
 
     @Test
+    fun `代码搜索结果把 full_name 拆成 owner 与 repo`() {
+        // issue #2 P0-4 C-1：`full_name`（owner/repo）被直接当 repo 传下去，深链接拼成
+        // `/repos/owner/owner/repo/...`，点任意代码搜索结果必 404。
+        val target = codeFileTarget("SunsetRNE/Branchbase-Android", "app/src/Main.kt")
+        assertEquals("SunsetRNE", target?.owner)
+        assertEquals("Branchbase-Android", target?.repo)
+        assertEquals("app/src/Main.kt", target?.path)
+
+        // API 地址形态也认（搜索接口偶尔给 repository_url 而不是 full_name）
+        assertEquals(
+            "rust-lang" to "rust",
+            codeFileTarget("https://api.github.com/repos/rust-lang/rust", "src/lib.rs")?.let { it.owner to it.repo },
+        )
+
+        // 拆不出两段 / path 为空：不可点，但不崩
+        assertNull(codeFileTarget("onlyone", "src/lib.rs"))
+        assertNull(codeFileTarget("a/b", ""))
+        assertNull(codeFileTarget("a/b", "   "))
+        assertNull(codeFileTarget(null, "src/lib.rs"))
+    }
+
+    @Test
     fun `只有账号仓库与协作仓库算有写权限`() {
         assertTrue(RepoRelation.OWN.canWrite)
         assertTrue(RepoRelation.COLLABORATOR.canWrite)

@@ -117,8 +117,15 @@ internal fun parseLocalDiff(json: String?): LocalDiffView? {
  */
 internal sealed interface LocalDiffRow {
     data class Header(val file: LocalDiffFile) : LocalDiffRow
-    /** 差异行；[filePath] 是它的归属（渲染 key 要用 —— 不同文件的 hunk 头可能逐字相同）。 */
-    data class Line(val filePath: String, val line: DiffLine) : LocalDiffRow
+    /**
+     * 差异行；[filePath] 是它的归属，[ordinal] 是它在**该文件解析结果里的下标**。
+     *
+     * 渲染 key 必须用 [filePath] + [ordinal]：所有 hunk 头的 `oldLine` / `newLine` 都是 `null`
+     * （`BranchDiff.kt` 的解析口径），同一个文件里两个 hunk 会拼出一模一样的
+     * `"l:<path>:Hunk:null:null"` —— `LazyColumn` 遇到重复 key 直接抛
+     * `IllegalArgumentException`。只补文件身份不够：**同一文件多 hunk 才是最常见的形态**。
+     */
+    data class Line(val filePath: String, val line: DiffLine, val ordinal: Int) : LocalDiffRow
     /** 该文件没有可显示的文本差异（二进制 / 只有模式或重命名变化）。 */
     data class NoPatch(val file: LocalDiffFile) : LocalDiffRow
 }
@@ -129,13 +136,29 @@ internal sealed interface LocalDiffRow {
  * `onlyPath` 非空时**只留那一个文件**（从改动清单点进来的场景：用户点的是某一行，
  * 打开的页面就该是那个文件，而不是一份要他再找一遍的全量差异）。
  */
+/**
+ * 每一行的稳定唯一 key（`LazyColumn` 用）。
+ *
+ * 唯一性由「文件路径 + 文件内下标」保证：
+ * - 只用行号不行：hunk 头的 `oldLine` / `newLine` 都是 null，同一文件多 hunk 会撞；
+ * - 只用文件身份也不行：同一文件内的多段 hunk 仍会撞。
+ * 下标是解析结果的顺序号，重复组合不会变（[localDiffRows] 是纯函数）。
+ */
+internal fun localDiffRowKey(row: LocalDiffRow): String = when (row) {
+    is LocalDiffRow.Header -> "h:${row.file.path}"
+    is LocalDiffRow.NoPatch -> "n:${row.file.path}"
+    is LocalDiffRow.Line -> "l:${row.filePath}:${row.ordinal}"
+}
+
 internal fun localDiffRows(view: LocalDiffView, onlyPath: String? = null): List<LocalDiffRow> {
     val files = if (onlyPath.isNullOrBlank()) view.files else view.files.filter { it.path == onlyPath }
     val rows = mutableListOf<LocalDiffRow>()
     files.forEach { file ->
         rows += LocalDiffRow.Header(file)
         if (file.hasHunks) {
-            parseUnifiedDiff(file.patch).forEach { rows += LocalDiffRow.Line(file.path, it) }
+            parseUnifiedDiff(file.patch).forEachIndexed { index, line ->
+                rows += LocalDiffRow.Line(file.path, line, index)
+            }
         } else {
             rows += LocalDiffRow.NoPatch(file)
         }

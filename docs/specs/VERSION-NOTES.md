@@ -503,6 +503,40 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
+> ⓵ **搜索 / 分页 / PR 详情 / Diff key：12+ 列表可翻页，PR 详情能看 diff / 评论 / 评审，多 hunk 不再崩**（2026-12-02，versionCode 412，M2 408）：
+>   ① **代码搜索点击不再 404**：`/search/code` 的 `repository.full_name` 是 `owner/repo` 两段，
+>   改造前直接把它当 `repo` 传给 `SearchTarget.File`，深链接拼成 `/repos/owner/owner/repo/...`
+>   （issue #2 P0-4 C-1）。新增纯函数 `codeFileTarget`，先用 `ownerRepoOf` 拆开再拼目标，
+>   卡片展示仍补回 `owner/`。钉子 `SearchTargetTest`。
+>   ② **翻页失败不再清空结果**：搜索页把首屏错误与翻页错误拆成两个状态；翻页失败只进页脚
+>   （说明 + 重试），已有结果留在屏幕上；整屏错误只在「一条结果都没有」时出现
+>   （issue #2 P1-7：原来 `searchError` 分支排在所有结果之前）。
+>   ③ **12+ 列表补齐分页**：新增共用纯逻辑 `ListPaging.kt`（`pagedPath` / `pageItemCount` /
+>   `pageMayHaveNext` / `appendUnique` / `ListPagingFooter`），接到仓库 issue / PR / 提交 / 发布 /
+>   工作流 / 工作流运行 / 仓库级全部运行 / 分支 / 贡献者、PR 文件与评论、run 产物。
+>   **「到底」按服务端原始条数判**，不是按过滤后的条数 —— `/issues` 会混进 PR，上层过滤后
+>   可能一页 0 条；按解析条数判会把真正的 issue 永远关在第二页之外（issue 里「Issues 被 PR
+>   占满、首屏显示 0 议题」）。issue 页在「本页全是 PR」时给一句说明并保留「加载更多」。
+>   ④ **仓库 PR 列表已合并不再标红**：`/pulls` 对已合并 PR 返回 `state=closed` + `merged_at`，
+>   改造前只解析 `state`，已合并全画成「已关闭」红色。`PullItem` 补 `merged` 与 `displayState`
+>   （`merged_at` 走 `optNonNullString`；JSON null 不会变成字符串 `"null"`）。
+>   ⑤ **PR 详情能看 diff / 评论 / Review**：`PullFile` 补 `patch`（之前解析层直接丢掉），
+>   每个文件可展开，复用 `parseUnifiedDiff` + `DiffLineRow`；新增 `PullReview` 与
+>   `parsePullReviews`，详情页并行拉 `/issues/{n}/comments` 与 `/pulls/{n}/reviews` 并渲染
+>   （`CommentCard` 从死代码变成真实路径）；文件 / 评论各自分页。
+>   ⑥ **`LocalDiffScreen` 多 hunk 重复 key 崩**：所有 hunk 头的 `oldLine` / `newLine` 都是 null，
+>   同一文件两个 hunk 会拼出相同 key，`LazyColumn` 直接抛 `IllegalArgumentException`
+>   （issue #2 P0-4 A）。`LocalDiffRow.Line` 补文件内下标 `ordinal`，key 抽成纯函数
+>   `localDiffRowKey`（文件路径 + 下标）；钉子用「同一文件多 hunk」的 fixture 钉住唯一性。
+>   ⑦ **C-2 复核**：搜索 PR 的 `merged` 判定已在 401（395-余）改为 `isPullMerged`
+>   （`optNonNullString`），本单复核仍成立，并随仓库 PR 列表一起覆盖。
+>   验证：`:app:testDebugUnitTest` **1578 通过 / 0 失败 / 1 skipped**（基线 1567 + 11 条新钉子）；
+>   `cargo test` 183（未改 Rust）；`assembleDebug` / `assemblePerfBeta` 成功（versionCode 412，
+>   `aapt2 dump badging` 核对）；perfBeta **17,377,640 B**（比 411 的 17,355,148 B +22.5 KB），
+>   `class_defs` 6,051，icons 类 0，`baseline.prof` 仍在；i18n 与 EN 门禁通过。
+>   未做（归 409 起）：文件编辑器的 6 小项（硬编码 `main` / 漏 `?ref=` / 未回写 sha /
+>   feedback 只写不读 / `.base` 未过滤 / 离线冲突「保留本地」死循环）本单只复核**仍成立**，不提前修。
+
 > ㊿ **README 主文档不再被拦成 204：空白正文修复**（2026-12-02，versionCode 411，407 真机冒烟发现）：
 >   `ReadmeWebView` 用 `loadDataWithBaseURL` 把 GitHub 已渲染的 HTML 交给 WebView；但
 >   `ReadmeWebViewClient.shouldInterceptRequest` 的兜底分支会对**所有**非图片子资源返回
@@ -7363,6 +7397,8 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ## 三、`versionCode` 流水（411 → 129）
 
+- **412**：搜索 / 分页 / PR 详情 / Diff key：代码搜索 `owner/owner/repo` 404、翻页失败清空结果、12+ 列表补分页（服务端原始条数判到底）、仓库 PR 已合并不再标红、PR 详情补文件 diff / 评论 / 评审、`LocalDiffScreen` 多 hunk 重复 key 崩（2.0.0）
+  —— 上面 ⓵（M2 408，一次提交，故 +1）。
 - **411**：README 主文档被 `shouldInterceptRequest` 拦成 204 → 正文空白；放行主文档（`isForMainFrame` / `documentUrl`）+ CI R8 门禁改用实测下限 1536m（2.0.0）
   —— 上面 ㊿（407 真机冒烟发现）；CI 门禁从证伪的 640m 改为 `r8-floor`。
 - **410**：CI 的 `r8-1gb` 门禁修正：`-XX:MaxMetaspaceSize` 192m → 512m（192m 下 R8 29 秒 OOM Metaspace）；只有 workflow 变化，APK 代码同 409（2.0.0）

@@ -186,18 +186,8 @@ private fun DiffBody(rows: List<LocalDiffRow>, truncated: Boolean, modifier: Mod
         BranchbaseLazyColumn(Modifier.fillMaxSize()) {
             items(
                 items = rows,
-                key = { row ->
-                    when (row) {
-                        is LocalDiffRow.Header -> "h:${row.file.path}"
-                        is LocalDiffRow.NoPatch -> "n:${row.file.path}"
-                        // 行号必须**带上文件身份**：两个文件各自的 hunk 头可能逐字相同
-                        // （都是 `@@ -1,2 +1,2 @@`），只用行号做 key 会撞 key 直接崩
-                        is LocalDiffRow.Line -> {
-                            val line = row.line
-                            "l:${row.filePath}:${line.kind}:${line.oldLine}:${line.newLine}"
-                        }
-                    }
-                },
+                // key 的唯一性由纯函数钉住（见 [localDiffRowKey] 与 LocalDiffModelsTest）
+                key = { row -> localDiffRowKey(row) },
             ) { row ->
                 when (row) {
                     is LocalDiffRow.Header -> FileHeader(row.file)

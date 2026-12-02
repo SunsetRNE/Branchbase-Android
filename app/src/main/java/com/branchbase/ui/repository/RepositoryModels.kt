@@ -201,7 +201,18 @@ data class PullItem(
     val state: String,       // open / closed
     val author: String,
     val createdAt: String,
-)
+    /**
+     * 是否已合并。
+     *
+     * GitHub 的 `/pulls` 列表对已合并的 PR 仍返回 `state: "closed"`（合并不是 state 取值），
+     * 真正的信号是 `merged_at != null`。改造前只看 `state == "merged"`，这个值永远不会出现 ——
+     * 已合并的 PR 全被画成「已关闭」的红色徽章（issue #2 P1-5「仓库 PR 列表已合并全标红」）。
+     */
+    val merged: Boolean = false,
+) {
+    /** 展示用的三态：已合并优先于 open/closed。 */
+    val displayState: String get() = if (merged) "merged" else state
+}
 
 data class CommitItem(
     val sha: String,
@@ -288,6 +299,8 @@ fun parsePulls(json: String): List<PullItem> = runCatching {
             state = o.optNonNullString("state"),
             author = o.optJSONObject("user")?.optNonNullString("login").orEmpty(),
             createdAt = o.optNonNullString("created_at"),
+            // merged_at 是唯一可靠信号（optString 对 JSON null 会返回 "null"，必须走 optNonNullString）
+            merged = o.optNonNullString("merged_at").isNotBlank(),
         )
     }
 }.getOrDefault(emptyList())
@@ -919,6 +932,14 @@ data class PullFile(
     val status: String,
     val additions: Long,
     val deletions: Long,
+    /**
+     * 该文件的 unified diff 片段（`GET /pulls/{n}/files` 的 `patch`）。
+     *
+     * 改造前这个字段在解析时被**直接丢掉**，PR 详情只画了「文件名 + 增删行数」——
+     * 用户看不到任何代码差异（issue #2 P1-6「PR 详情无法查看文件 Diff」）。
+     * 二进制 / 超大文件 GitHub 不返回 patch，这里就是空串（界面如实说明，不画假行号）。
+     */
+    val patch: String = "",
 )
 
 /** 解析 GET /repos/{o}/{r}/issues/{n} */
@@ -1094,6 +1115,41 @@ fun parsePullFiles(json: String): List<PullFile> = runCatching {
             status = o.optNonNullString("status"),
             additions = o.optLong("additions"),
             deletions = o.optLong("deletions"),
+            patch = o.optNonNullString("patch").orEmpty(),
+        )
+    }
+}.getOrDefault(emptyList())
+
+/**
+ * PR 评审（`GET /repos/{o}/{r}/pulls/{n}/reviews` 的一条）。
+ *
+ * `state` 是 GitHub 的判别值（APPROVED / CHANGES_REQUESTED / COMMENTED / DISMISSED / PENDING），
+ * 与评论分开建模：评审除了正文还带一个**有语义的结论**，合并前最该看的就是这个。
+ */
+data class PullReview(
+    val id: Long,
+    val author: String,
+    val avatarUrl: String?,
+    val state: String,
+    val body: String,
+    val submittedAt: String,
+)
+
+/** 解析 GET /repos/{o}/{r}/pulls/{n}/reviews 数组。 */
+fun parsePullReviews(json: String): List<PullReview> = runCatching {
+    val arr = JSONArray(json)
+    (0 until arr.length()).mapNotNull { i ->
+        val o = arr.getJSONObject(i)
+        val id = o.optLong("id")
+        if (id == 0L) return@mapNotNull null
+        PullReview(
+            id = id,
+            author = o.optJSONObject("user")?.optNonNullString("login").orEmpty(),
+            avatarUrl = o.optJSONObject("user")?.optNonNullString("avatar_url")?.takeIf { it.isNotBlank() },
+            state = o.optNonNullString("state"),
+            body = o.optNonNullString("body").orEmpty(),
+            submittedAt = o.optNonNullString("submitted_at")
+                .takeIf { it.isNotBlank() } ?: o.optNonNullString("created_at"),
         )
     }
 }.getOrDefault(emptyList())

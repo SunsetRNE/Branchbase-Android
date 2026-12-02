@@ -54,6 +54,22 @@ internal fun ownerRepoOf(value: String?): Pair<String, String>? {
     return parts[0] to parts[1]
 }
 
+/**
+ * 代码搜索结果 → 文件跳转目标（**把 `full_name` 拆成 owner / repo**）。
+ *
+ * 代码搜索的 `repository.full_name` 是 `owner/repo` 两段，而 `SearchTarget.File` 要的是
+ * 分开的 `owner` 与 `repo`。改造前直接把 `full_name` 当 `repo` 传下去，深链接拼成
+ * `/repos/owner/owner/repo/...` —— 点任意代码搜索结果必 404（issue #2 P0-4 C-1）。
+ *
+ * 纯函数：拆不出两段或 path 为空时返回 null（卡片仍可展示，只是不可点）。
+ */
+internal fun codeFileTarget(fullName: String?, path: String?): SearchTarget.File? {
+    val (owner, repo) = ownerRepoOf(fullName) ?: return null
+    val filePath = path?.trim().orEmpty()
+    if (filePath.isBlank()) return null
+    return SearchTarget.File(owner, repo, filePath)
+}
+
 /** 主题页地址（主题没有站内页面，用浏览器打开官方主题页）。 */
 internal fun topicWebUrl(name: String): String =
     "https://github.com/topics/" + name.trim().removePrefix("#")

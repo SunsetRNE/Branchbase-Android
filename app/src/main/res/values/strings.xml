@@ -935,6 +935,8 @@
     <string name="toast_batch_result">%1$s：成功 %2$s 条，失败 %3$s 条</string>
     <string name="note_bulk_scope">批量操作作用于当前筛选下的选中项</string>
     <string name="action_load_more">加载更多</string>
+    <string name="label_list_all_loaded">已加载全部 %1$s 条</string>
+    <string name="list_load_more_failed">加载更多失败：%1$s</string>
     <string name="action_load_earlier">加载更早的消息</string>
     <string name="state_loading_earlier">正在加载更早的消息…</string>
     <string name="error_mute_failed">静音失败，请重试</string>
@@ -1460,6 +1462,7 @@
     <string name="state_no_pull_requests">暂无拉取请求</string>
     <string name="label_issues">议题</string>
     <string name="label_pr_onestop_no_drafts">开 PR 一条龙（新建分支 + 开 PR）· 无待提交草稿</string>
+    <string name="state_issues_page_all_pulls">这一页的条目都是 PR；继续加载才能看到议题</string>
     <string name="state_no_issues">暂无讨论</string>
     <string name="state_no_commits">暂无提交</string>
     <string name="suffix_asset_count"> · %1$s 个附件</string>
@@ -1720,6 +1723,16 @@
     <string name="label_merge_intent">%1$s 想将 %2$s 合并到 %3$s</string>
     <string name="action_merge_this_pr">合并此 PR</string>
     <string name="label_files_changed_count">文件变更 (%1$s)</string>
+    <string name="label_pull_comments">评论 (%1$s)</string>
+    <string name="label_pull_reviews">评审 (%1$s)</string>
+    <string name="state_no_pull_comments">还没有评论</string>
+    <string name="state_review_approved">已批准</string>
+    <string name="state_review_changes_requested">请求修改</string>
+    <string name="state_review_commented">已评论</string>
+    <string name="state_review_dismissed">已驳回</string>
+    <string name="state_review_pending">待提交</string>
+    <string name="note_pull_patch_unavailable">此文件没有可显示的文本差异（二进制或过大）</string>
+    <string name="action_expand_file_diff">展开/收起文件差异</string>
     <string name="state_merged_pr_number">已合并 PR #%1$s</string>
     <string name="label_attempt">（第 %1$s 次尝试）</string>
     <string name="label_workflow_actions">工作流操作</string>

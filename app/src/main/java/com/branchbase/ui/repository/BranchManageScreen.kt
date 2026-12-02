@@ -52,6 +52,7 @@ import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
+import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
 import com.branchbase.ui.FloatingCardButton
 import com.branchbase.ui.TintChip
@@ -67,6 +68,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+
+/** `/branches` 的页大小（Rust 的 `listBranches` 用 100，翻页必须沿用）。 */
+private const val BRANCHES_PAGE_SIZE = 100
 
 /**
  * 分支管理页（服务端 API，不依赖本地 clone）。
@@ -108,6 +112,11 @@ fun BranchManageScreen(
 
     var branches by remember { mutableStateOf<List<BranchItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    // 分页：/branches 以 per_page=100 拉取，超出 100 条时原来永远看不到（也没有入口）
+    var page by remember { mutableStateOf(1) }
+    var hasMore by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var pagingError by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var feedback by remember { mutableStateOf<Feedback?>(null) }
@@ -148,6 +157,7 @@ fun BranchManageScreen(
                 branches = parsed
                 shown = true
                 loading = false
+                hasMore = pageMayHaveNext(pageItemCount(cached), BRANCHES_PAGE_SIZE)
             }
         }
 
@@ -159,6 +169,9 @@ fun BranchManageScreen(
             val parsed = withContext(Dispatchers.IO) { parseBranches(json) }
             if (parsed.isNotEmpty()) {
                 branches = parsed
+                page = 1
+                pagingError = null
+                hasMore = pageMayHaveNext(pageItemCount(json), BRANCHES_PAGE_SIZE)
                 shown = true
             }
         }
@@ -214,6 +227,32 @@ fun BranchManageScreen(
             } else {
                 feedback = Feedback(context.getString(R.string.error_delete_failed, context.engineErrorOrRaw(err)), ok = false)
             }
+        }
+    }
+
+    fun loadMore() {
+        if (loadingMore || loading || !hasMore) return
+        val next = page + 1
+        loadingMore = true
+        pagingError = null
+        scope.launch {
+            // 首屏走 Rust 的 listBranches（per_page=100），翻页沿用同一页大小
+            val json = withContext(Dispatchers.IO) {
+                RustBridge.getJson(
+                    host,
+                    token,
+                    pagedPath("/repos/$owner/$repo/branches", next, perPage = BRANCHES_PAGE_SIZE),
+                )
+            }
+            loadingMore = false
+            if (json == null || json.startsWith("ERROR:")) {
+                pagingError = engineErrorText(context, json?.removePrefix("ERROR:"))
+                    ?: context.getString(R.string.error_load_failed)
+                return@launch
+            }
+            branches = appendUnique(branches, parseBranches(json)) { it.name }
+            page = next
+            hasMore = pageMayHaveNext(pageItemCount(json), BRANCHES_PAGE_SIZE)
         }
     }
 
@@ -301,6 +340,15 @@ fun BranchManageScreen(
                         onCompare = { onOpenCompare(default, b.name) },
                         onSetDefault = { setDefault(b.name) },
                         onDelete = { confirmDelete = b.name },
+                    )
+                }
+                item(key = "paging-footer") {
+                    ListPagingFooter(
+                        shown = branches.size,
+                        hasMore = hasMore,
+                        loadingMore = loadingMore,
+                        error = pagingError,
+                        onLoadMore = { loadMore() },
                     )
                 }
                 if (canPush) {

@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
+import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.ui.decision.PrMergeScreen
 import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.LogCategory
@@ -60,6 +62,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -93,6 +96,19 @@ fun PullDetailScreen(
     var files by remember { mutableStateOf<List<PullFile>>(emptyList()) }
     var bodyHtml by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
+    // 对话评论 + 评审：改造前 PR 详情只有描述与文件名（`CommentCard` 是死代码）
+    var comments by remember { mutableStateOf<List<CommentItem>>(emptyList()) }
+    var reviews by remember { mutableStateOf<List<PullReview>>(emptyList()) }
+    // 文件变更 / 评论都受 30 条硬顶，各带一份分页状态（失败只进页脚，不清空已有内容）
+    val scope = rememberCoroutineScope()
+    var filesPage by remember { mutableStateOf(1) }
+    var filesHasMore by remember { mutableStateOf(false) }
+    var filesLoadingMore by remember { mutableStateOf(false) }
+    var filesPagingError by remember { mutableStateOf<String?>(null) }
+    var commentsPage by remember { mutableStateOf(1) }
+    var commentsHasMore by remember { mutableStateOf(false) }
+    var commentsLoadingMore by remember { mutableStateOf(false) }
+    var commentsPagingError by remember { mutableStateOf<String?>(null) }
     // 合并子页（`PrMergeScreen`）的打开态：它是**本页内部**的一层，不新增仓库页路由
     var mergeOpen by remember { mutableStateOf(false) }
     // 合并结果反馈：合并页通过 `onMerged` 交回来的原话（成功信息，可能带「分支删除失败」后缀）
@@ -147,6 +163,8 @@ fun PullDetailScreen(
         val manager = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
         val detailKey = PageCache.pullKey(owner, repo, number)
         val filesKey = PageCache.pullFilesKey(owner, repo, number)
+        val commentsKey = PageCache.pullCommentsKey(owner, repo, number)
+        val reviewsKey = PageCache.pullReviewsKey(owner, repo, number)
         // 失败态由 `detail == null` 表达（原「加载失败」文案不变），故不需要额外的 error 状态
         var appliedJson: String? = null
 
@@ -159,10 +177,27 @@ fun PullDetailScreen(
         }
         // 文件变更一并直出（空列表与「请求失败」的渲染结果相同，无需区分）
         PageCache.cachedFirst(manager, filesKey, PageCache.TYPE_DETAIL, force)?.let { cached ->
-            runCatching { parsePullFiles(cached) }.getOrNull()?.let { f -> files = f }
+            runCatching { parsePullFiles(cached) }.getOrNull()?.let { f ->
+                files = f
+                filesPage = 1
+                filesHasMore = pageMayHaveNext(pageItemCount(cached))
+            }
+        }
+        // 评论 / 评审同样先直出：返回上一层再进来不该重新等网络
+        PageCache.cachedFirst(manager, commentsKey, PageCache.TYPE_DETAIL, force)?.let { cached ->
+            runCatching { parseComments(cached, detail?.author.orEmpty()) }.getOrNull()?.let { c ->
+                if (c.isNotEmpty()) {
+                    comments = c
+                    commentsPage = 1
+                    commentsHasMore = pageMayHaveNext(pageItemCount(cached))
+                }
+            }
+        }
+        PageCache.cachedFirst(manager, reviewsKey, PageCache.TYPE_DETAIL, force)?.let { cached ->
+            runCatching { parsePullReviews(cached) }.getOrNull()?.let { r -> reviews = r }
         }
 
-        // ② 回源并写回：详情与文件变更并行（原来是详情成功后再串行拉文件）
+        // ② 回源并写回：详情 / 文件变更 / 评论 / 评审并行（原来是详情成功后再串行拉文件）
         coroutineScope {
             val detailJob = async {
                 PageCache.refresh(manager, detailKey, PageCache.TYPE_DETAIL, force) {
@@ -174,14 +209,84 @@ fun PullDetailScreen(
                     RustBridge.getJson(host, token, "/repos/$owner/$repo/pulls/$number/files")
                 }
             }
+            val commentsJob = async {
+                PageCache.refresh(manager, commentsKey, PageCache.TYPE_DETAIL, force) {
+                    RustBridge.getJson(host, token, "/repos/$owner/$repo/issues/$number/comments")
+                }
+            }
+            val reviewsJob = async {
+                PageCache.refresh(manager, reviewsKey, PageCache.TYPE_DETAIL, force) {
+                    RustBridge.getJson(host, token, "/repos/$owner/$repo/pulls/$number/reviews")
+                }
+            }
             // 回源失败（null）时什么都不做：本次直出过就静默保留旧内容；没直出则 detail 仍为 null → 加载失败
             val detailJson = detailJob.await()
             if (detailJson != null && detailJson != appliedJson) applyDetail(detailJson)
             filesJob.await()?.let { json ->
-                runCatching { parsePullFiles(json) }.getOrNull()?.let { f -> files = f }
+                runCatching { parsePullFiles(json) }.getOrNull()?.let { f ->
+                    files = f
+                    filesPage = 1
+                    filesPagingError = null
+                    filesHasMore = pageMayHaveNext(pageItemCount(json))
+                }
+            }
+            commentsJob.await()?.let { json ->
+                runCatching { parseComments(json, detail?.author.orEmpty()) }.getOrNull()?.let { c ->
+                    comments = c
+                    commentsPage = 1
+                    commentsPagingError = null
+                    commentsHasMore = pageMayHaveNext(pageItemCount(json))
+                }
+            }
+            reviewsJob.await()?.let { json ->
+                runCatching { parsePullReviews(json) }.getOrNull()?.let { r -> reviews = r }
             }
         }
         loading = false
+    }
+
+    fun loadMoreFiles() {
+        if (filesLoadingMore || !filesHasMore) return
+        val next = filesPage + 1
+        filesLoadingMore = true
+        filesPagingError = null
+        scope.launch {
+            val json = RustBridge.getJson(
+                host, token,
+                pagedPath("/repos/$owner/$repo/pulls/$number/files", next),
+            )
+            filesLoadingMore = false
+            if (json == null || json.startsWith("ERROR:")) {
+                filesPagingError = if (json == null) context.getString(R.string.error_load_failed)
+                else context.engineErrorOrRaw(json.removePrefix("ERROR:"))
+                return@launch
+            }
+            files = appendUnique(files, parsePullFiles(json)) { it.filename }
+            filesPage = next
+            filesHasMore = pageMayHaveNext(pageItemCount(json))
+        }
+    }
+
+    fun loadMoreComments() {
+        if (commentsLoadingMore || !commentsHasMore) return
+        val next = commentsPage + 1
+        commentsLoadingMore = true
+        commentsPagingError = null
+        scope.launch {
+            val json = RustBridge.getJson(
+                host, token,
+                pagedPath("/repos/$owner/$repo/issues/$number/comments", next),
+            )
+            commentsLoadingMore = false
+            if (json == null || json.startsWith("ERROR:")) {
+                commentsPagingError = if (json == null) context.getString(R.string.error_load_failed)
+                else context.engineErrorOrRaw(json.removePrefix("ERROR:"))
+                return@launch
+            }
+            comments = appendUnique(comments, parseComments(json, detail?.author.orEmpty())) { it.id }
+            commentsPage = next
+            commentsHasMore = pageMayHaveNext(pageItemCount(json))
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Primer.BackgroundPrimary)) {
@@ -252,8 +357,69 @@ fun PullDetailScreen(
                     // 分支传空串 = 用 HEAD 兜底（这里拿不到默认分支；写死 "main" 在 master 仓库上会 404）
                     if (bodyHtml != null) item { ReadmeWebView(bodyHtml!!, host, owner, repo, "", login, token, onLinkClick = {}) }
                     else if (d.body.isNotBlank()) item { CommentBody(d.body, d.author, d.createdAt) }
-                    item { Text(stringResource(R.string.label_files_changed_count, files.size), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary, modifier = Modifier.padding(16.dp, 14.dp, 16.dp, 6.dp)) }
-                    items(files) { f -> PullFileRow(f) }
+                    // ── 文件变更：每条可展开看 diff（`patch` 改造前被解析层丢掉了） ──
+                    item {
+                        Text(
+                            stringResource(R.string.label_files_changed_count, files.size),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Primer.TextPrimary,
+                            modifier = Modifier.padding(16.dp, 14.dp, 16.dp, 6.dp),
+                        )
+                    }
+                    items(files, key = { it.filename }) { f -> PullFileBlock(f) }
+                    item(key = "files-paging") {
+                        ListPagingFooter(
+                            shown = files.size,
+                            hasMore = filesHasMore,
+                            loadingMore = filesLoadingMore,
+                            error = filesPagingError,
+                            onLoadMore = { loadMoreFiles() },
+                        )
+                    }
+
+                    // ── 评审（APPROVED / CHANGES_REQUESTED …）：合并前最该看的结论 ──
+                    item {
+                        Text(
+                            stringResource(R.string.label_pull_reviews, reviews.size),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Primer.TextPrimary,
+                            modifier = Modifier.padding(16.dp, 14.dp, 16.dp, 2.dp),
+                        )
+                    }
+                    items(reviews, key = { "review:${it.id}" }) { r -> ReviewCard(r) }
+
+                    // ── 对话评论 ──
+                    item {
+                        Text(
+                            stringResource(R.string.label_pull_comments, comments.size),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Primer.TextPrimary,
+                            modifier = Modifier.padding(16.dp, 14.dp, 16.dp, 2.dp),
+                        )
+                    }
+                    if (reviews.isEmpty() && comments.isEmpty()) {
+                        item {
+                            Text(
+                                stringResource(R.string.state_no_pull_comments),
+                                fontSize = 12.5.sp,
+                                color = Primer.TextTertiary,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    items(comments, key = { "comment:${it.id}" }) { c -> CommentCard(c) }
+                    item(key = "comments-paging") {
+                        ListPagingFooter(
+                            shown = comments.size,
+                            hasMore = commentsHasMore,
+                            loadingMore = commentsLoadingMore,
+                            error = commentsPagingError,
+                            onLoadMore = { loadMoreComments() },
+                        )
+                    }
                 }
             }
         }
@@ -436,13 +602,83 @@ private fun CommentCard(c: CommentItem) {
     }
 }
 
+/**
+ * 文件变更的一行：文件名 + 增删行数，点开看 diff。
+ *
+ * 默认收起：一个 PR 可能有几十个文件，全部展开会把页面变成一条几万行的长列表
+ * （和提交详情不同 —— 那里一次只看一个提交、且没有分页入口）。
+ * diff 复用 `parseUnifiedDiff` + `DiffLineRow`，与分支对比 / 本地 diff 同一套渲染。
+ */
 @Composable
-private fun PullFileRow(f: PullFile) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(f.filename, fontSize = 13.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f), maxLines = 1)
-        if (f.additions > 0) Text("+${f.additions}", fontSize = 12.sp, color = Primer.SuccessText, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(8.dp))
-        if (f.deletions > 0) Text("-${f.deletions}", fontSize = 12.sp, color = Primer.Red500, fontWeight = FontWeight.SemiBold)
+private fun PullFileBlock(f: PullFile) {
+    var expanded by remember(f.filename) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 16.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(f.filename, fontSize = 13.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f), maxLines = 1)
+            if (f.additions > 0) Text("+${f.additions}", fontSize = 12.sp, color = Primer.SuccessText, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(8.dp))
+            if (f.deletions > 0) Text("-${f.deletions}", fontSize = 12.sp, color = Primer.Red500, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                if (expanded) BranchbaseIcons.Filled.KeyboardArrowUp else BranchbaseIcons.Filled.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.action_expand_file_diff),
+                tint = Primer.TextTertiary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        if (expanded) {
+            if (f.patch.isBlank()) {
+                Text(
+                    stringResource(R.string.note_pull_patch_unavailable),
+                    fontSize = 11.5.sp,
+                    color = Primer.TextTertiary,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            } else {
+                val lines = remember(f.patch) { parseUnifiedDiff(f.patch) }
+                Column(Modifier.fillMaxWidth()) {
+                    lines.forEach { line -> DiffLineRow(line) }
+                }
+            }
+        }
+    }
+}
+
+/** 一条评审：作者 + 结论徽章 + 正文（APPROVED 也可能没有正文，不能因此隐藏结论）。 */
+@Composable
+private fun ReviewCard(r: PullReview) {
+    val (label, color) = when (r.state.uppercase()) {
+        "APPROVED" -> stringResource(R.string.state_review_approved) to Primer.Green500
+        "CHANGES_REQUESTED" -> stringResource(R.string.state_review_changes_requested) to Primer.Red500
+        "DISMISSED" -> stringResource(R.string.state_review_dismissed) to Primer.TextTertiary
+        "PENDING" -> stringResource(R.string.state_review_pending) to Primer.TextTertiary
+        else -> stringResource(R.string.state_review_commented) to Primer.Blue500
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
+        Box(Modifier.size(28.dp).clip(CircleShape).background(Primer.Gray150), contentAlignment = Alignment.Center) {
+            if (r.avatarUrl != null) AsyncImage(model = r.avatarUrl, contentDescription = r.author, modifier = Modifier.size(28.dp).clip(CircleShape))
+            else Text(r.author.take(1).uppercase(), color = Primer.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(Primer.Gray100).padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(r.author, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
+                Spacer(Modifier.width(8.dp))
+                Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color)
+            }
+            if (r.body.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(r.body, fontSize = 13.sp, color = Primer.TextPrimary, lineHeight = 19.sp)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(shortTime(r.submittedAt).resolve(), fontSize = 11.sp, color = Primer.TextTertiary)
+        }
     }
 }
 

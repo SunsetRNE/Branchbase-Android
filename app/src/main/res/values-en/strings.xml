@@ -916,6 +916,8 @@
     <string name="toast_batch_result">%1$s: %2$s succeeded, %3$s failed</string>
     <string name="note_bulk_scope">Bulk actions apply to the selected items under the current filter</string>
     <string name="action_load_more">Load more</string>
+    <string name="label_list_all_loaded">All %1$s loaded</string>
+    <string name="list_load_more_failed">Couldn\'t load more: %1$s</string>
     <string name="action_load_earlier">Load earlier messages</string>
     <string name="state_loading_earlier">Loading earlier messages…</string>
     <string name="error_mute_failed">Failed to mute; try again</string>
@@ -1443,6 +1445,7 @@
     <string name="state_no_pull_requests">No pull requests yet</string>
     <string name="label_issues">Issues</string>
     <string name="label_pr_onestop_no_drafts">Open PR one-stop (new branch + PR) · no drafts to commit</string>
+    <string name="state_issues_page_all_pulls">This page only contains pull requests; load more to see issues</string>
     <string name="state_no_issues">No issues yet</string>
     <string name="state_no_commits">No commits yet</string>
     <string name="suffix_asset_count"> · %1$s assets</string>
@@ -1706,6 +1709,16 @@
     <string name="label_merge_intent">%1$s wants to merge %2$s into %3$s</string>
     <string name="action_merge_this_pr">Merge this PR</string>
     <string name="label_files_changed_count">Files changed (%1$s)</string>
+    <string name="label_pull_comments">Comments (%1$s)</string>
+    <string name="label_pull_reviews">Reviews (%1$s)</string>
+    <string name="state_no_pull_comments">No comments yet</string>
+    <string name="state_review_approved">Approved</string>
+    <string name="state_review_changes_requested">Changes requested</string>
+    <string name="state_review_commented">Commented</string>
+    <string name="state_review_dismissed">Dismissed</string>
+    <string name="state_review_pending">Pending</string>
+    <string name="note_pull_patch_unavailable">No text diff to show for this file (binary or too large)</string>
+    <string name="action_expand_file_diff">Expand/collapse the file diff</string>
     <string name="state_merged_pr_number">Merged PR #%1$s</string>
     <string name="label_attempt">(attempt %1$s)</string>
     <string name="label_workflow_actions">Workflow actions</string>

@@ -186,22 +186,29 @@ class LocalDiffModelsTest {
     }
 
     @Test
-    fun `行的渲染键在整份 diff 里唯一`() {
-        // LazyColumn 撞 key 会直接崩，不是画错。危险形状是「两个文件的 hunk 头逐字相同」——
-        // 构造一份最小的例子把它摆出来：两个文件都只改一行，hunk 头一模一样
+    fun `行的渲染键在整份 diff 里唯一_同一文件多 hunk 也不能撞`() {
+        // LazyColumn 撞 key 会直接崩，不是画错。两种危险形状都要摆出来：
+        // ① 两个文件的 hunk 头逐字相同；② **同一个文件里有两个 hunk**（issue #2 P0-4 A）。
+        // ②才是最常见的形态：所有 hunk 头的 oldLine/newLine 都是 null，只按行号拼必撞。
         val sameShape = """
-            {"files":[{"additions":1,"deletions":1,"path":"a.txt","status":"M"},{"additions":1,"deletions":1,"path":"b.txt","status":"M"}],"patch":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\ndiff --git a/b.txt b/b.txt\n--- a/b.txt\n+++ b/b.txt\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n","truncated":false}
+            {"files":[{"additions":2,"deletions":2,"path":"a.txt","status":"M"},{"additions":1,"deletions":1,"path":"b.txt","status":"M"}],"patch":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n@@ -20,2 +20,2 @@\n keep2\n-old2\n+new2\ndiff --git a/b.txt b/b.txt\n--- a/b.txt\n+++ b/b.txt\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n","truncated":false}
         """.trimIndent()
         val rows = localDiffRows(parseLocalDiff(sameShape)!!)
         val lines = rows.filterIsInstance<LocalDiffRow.Line>()
+        assertEquals("这个 fixture 必须有同一文件的多个 hunk", 3, lines.count { it.line.kind == DiffLineKind.Hunk })
 
-        // ① 光靠行号做键会撞（这正是危险所在）
+        // ① 光靠行号做键会撞（这正是崩因）
         val naive = lines.map { "${it.line.kind}:${it.line.oldLine}:${it.line.newLine}" }
-        assertTrue("构造的例子里两个文件的 hunk 头必须逐字相同，否则这条钉子测不到东西", naive.size > naive.toSet().size)
+        assertTrue("构造的例子里 hunk 头必须逐字相同，否则这条钉子测不到东西", naive.size > naive.toSet().size)
 
-        // ② 带上文件身份就不撞 —— 页面里的 key 正是这么拼的
-        val keys = lines.map { "${it.filePath}:${it.line.kind}:${it.line.oldLine}:${it.line.newLine}" }
+        // ② ② 页面用的 localDiffRowKey（文件路径 + 文件内下标）必须全部唯一
+        val keys = rows.map { localDiffRowKey(it) }
         assertEquals("行键必须唯一：$keys", keys.size, keys.toSet().size)
+
+        // ③ 同一文件内的 hunk 头下标不同（不是靠文件身份蒙过去的）
+        val aHunks = lines.filter { it.filePath == "a.txt" && it.line.kind == DiffLineKind.Hunk }
+        assertEquals(2, aHunks.size)
+        assertEquals(2, aHunks.map { it.ordinal }.toSet().size)
     }
 
     @Test

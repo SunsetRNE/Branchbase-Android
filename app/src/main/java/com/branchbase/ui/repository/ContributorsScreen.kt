@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorStatus
+import com.branchbase.core.engineErrorText
 import com.branchbase.ui.LocalizedText
 import com.branchbase.ui.cardSurface
 import com.branchbase.ui.icons.BranchbaseIcons
@@ -40,6 +42,7 @@ import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.Avatar
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.iconTap
+import kotlinx.coroutines.launch
 
 /**
  * 贡献者完整列表（全屏）。
@@ -72,6 +75,12 @@ internal fun ContributorsScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
+    // 分页：/contributors 也是 100 条硬顶（本页原来连「还有更多」都看不出来）
+    val scope = rememberCoroutineScope()
+    var page by remember { mutableStateOf(1) }
+    var hasMore by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var pagingError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(owner, repo, tick) {
         loading = true
@@ -80,9 +89,37 @@ internal fun ContributorsScreen(
         when {
             raw == null -> error = context.getString(R.string.state_no_data_retry)
             raw.startsWith("ERROR:") -> error = contributorsErrorText(raw).resolve(context)
-            else -> contributors = parseContributors(raw)
+            else -> {
+                contributors = parseContributors(raw)
+                page = 1
+                pagingError = null
+                hasMore = pageMayHaveNext(pageItemCount(raw), CONTRIBUTORS_PAGE_SIZE)
+            }
         }
         loading = false
+    }
+
+    fun loadMore() {
+        if (loadingMore || loading || !hasMore) return
+        val next = page + 1
+        loadingMore = true
+        pagingError = null
+        scope.launch {
+            val json = RustBridge.getJson(
+                host,
+                token,
+                pagedPath("/repos/$owner/$repo/contributors", next, perPage = CONTRIBUTORS_PAGE_SIZE),
+            )
+            loadingMore = false
+            if (json == null || json.startsWith("ERROR:")) {
+                pagingError = engineErrorText(context, json?.removePrefix("ERROR:"))
+                    ?: context.getString(R.string.error_load_failed)
+                return@launch
+            }
+            contributors = appendUnique(contributors, parseContributors(json)) { it.login }
+            page = next
+            hasMore = pageMayHaveNext(pageItemCount(json), CONTRIBUTORS_PAGE_SIZE)
+        }
     }
 
     Column(
@@ -106,7 +143,7 @@ internal fun ContributorsScreen(
                 color = Primer.TextPrimary,
             )
             Spacer(Modifier.weight(1f))
-            // 总数放在标题行右侧：这一页没有分页，用户需要知道「一共多少人」才判断名单完不完整
+            // 总数放在标题行右侧：这是**已加载**多少（分页之后不再等于「一共多少」）
             if (!loading && error == null && contributors.isNotEmpty()) {
                 Text(
                     pluralStringResource(
@@ -125,6 +162,15 @@ internal fun ContributorsScreen(
             contributors.isEmpty() -> ListEmpty(stringResource(R.string.state_no_contributors))
             else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
                 items(contributors, key = { it.login }) { ContributorCardRow(it) }
+                item(key = "paging-footer") {
+                    ListPagingFooter(
+                        shown = contributors.size,
+                        hasMore = hasMore,
+                        loadingMore = loadingMore,
+                        error = pagingError,
+                        onLoadMore = { loadMore() },
+                    )
+                }
             }
         }
     }
@@ -165,6 +211,9 @@ private fun ContributorCardRow(c: Contributor) {
         )
     }
 }
+
+/** `/contributors` 的页大小（Rust 的 `getRepoContributors` 用 100，翻页必须沿用）。 */
+private const val CONTRIBUTORS_PAGE_SIZE = 100
 
 /**
  * 贡献者列表的失败文案（纯函数，便于单测）。

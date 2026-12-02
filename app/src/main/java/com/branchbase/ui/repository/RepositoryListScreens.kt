@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +72,7 @@ import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
 import com.branchbase.ui.theme.iconTap
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 // ── 通用 ──
@@ -645,6 +647,12 @@ fun IssueListContent(sessionJson: String, owner: String, repo: String, refreshTi
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableStateOf(0) }
+    // 分页：首屏 30 条之后还有没有下一页 / 这一页有没有失败（失败只进页脚）
+    val scope = rememberCoroutineScope()
+    var page by remember(cacheKey) { mutableStateOf(1) }
+    var hasMore by remember(cacheKey) { mutableStateOf(false) }
+    var loadingMore by remember(cacheKey) { mutableStateOf(false) }
+    var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
@@ -664,28 +672,78 @@ fun IssueListContent(sessionJson: String, owner: String, repo: String, refreshTi
                     items = parsed
                     shownStale = true
                     loading = false
+                    // 缓存里存的是第 1 页：按原始条数恢复「还有没有下一页」
+                    hasMore = pageMayHaveNext(pageItemCount(cached))
                 }
             }
         }
 
         // ② 回源刷新
-        val json = RustBridge.getJson(host, token, "/repos/$owner/$repo/issues?state=all")
+        val base = "/repos/$owner/$repo/issues?state=all"
+        val json = RustBridge.getJson(host, token, base)
         if (json == null || json.startsWith("ERROR:")) {
             if (!shownStale) error = loadFailure(context, context.getString(R.string.label_issues), json?.removePrefix("ERROR:"), owner, repo)
         } else {
             items = parseIssues(json)
+            page = 1
+            pagingError = null
+            // ⚠️ 用**原始条数**判到底：本页 30 条可能全是 PR（parseIssues 会过滤掉），
+            // 按过滤后的条数判会得出「没有下一页」——issue 就永远被 PR 占满首屏
+            hasMore = pageMayHaveNext(pageItemCount(json))
             ListCache.write(manager, cacheKey, json)
         }
         loading = false
     }
 
+    fun loadMore() {
+        if (loadingMore || loading || !hasMore) return
+        val next = page + 1
+        loadingMore = true
+        pagingError = null
+        scope.launch {
+            val json = RustBridge.getJson(
+                host,
+                token,
+                pagedPath("/repos/$owner/$repo/issues?state=all", next),
+            )
+            loadingMore = false
+            if (json == null || json.startsWith("ERROR:")) {
+                pagingError = engineErrorText(context, json?.removePrefix("ERROR:"))
+                    ?: context.getString(R.string.error_load_failed)
+                return@launch
+            }
+            items = appendUnique(items, parseIssues(json)) { it.number }
+            page = next
+            hasMore = pageMayHaveNext(pageItemCount(json))
+        }
+    }
+
     when {
         loading -> ListLoading()
         error != null -> ListError(error!!) { retryTick++ }
-        items.isEmpty() -> ListEmpty(stringResource(R.string.state_no_issues))
+        items.isEmpty() && !hasMore -> ListEmpty(stringResource(R.string.state_no_issues))
         else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
+            if (items.isEmpty() && hasMore) {
+                item(key = "all-pulls-hint") {
+                    Text(
+                        stringResource(R.string.state_issues_page_all_pulls),
+                        fontSize = 12.sp,
+                        color = Primer.TextTertiary,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                    )
+                }
+            }
             // issue number 在仓库内唯一
             items(items, key = { it.number }) { IssueRow(it) { onItemClick(it) } }
+            item(key = "paging-footer") {
+                ListPagingFooter(
+                    shown = items.size,
+                    hasMore = hasMore,
+                    loadingMore = loadingMore,
+                    error = pagingError,
+                    onLoadMore = { loadMore() },
+                )
+            }
         }
     }
 }
@@ -735,6 +793,11 @@ fun PullListContent(sessionJson: String, owner: String, repo: String, branch: St
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    var page by remember(cacheKey) { mutableStateOf(1) }
+    var hasMore by remember(cacheKey) { mutableStateOf(false) }
+    var loadingMore by remember(cacheKey) { mutableStateOf(false) }
+    var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
@@ -755,29 +818,67 @@ fun PullListContent(sessionJson: String, owner: String, repo: String, branch: St
                     items = parsed
                     shownStale = true
                     loading = false
+                    hasMore = pageMayHaveNext(pageItemCount(cached))
                 }
             }
         }
 
         // ② 回源刷新
         val base = branch?.takeIf { it.isNotBlank() }?.let { b -> "&base=${encodeRef(b)}" } ?: ""
-        val json = RustBridge.getJson(host, token, "/repos/$owner/$repo/pulls?state=all$base")
+        val path = "/repos/$owner/$repo/pulls?state=all$base"
+        val json = RustBridge.getJson(host, token, path)
         if (json == null || json.startsWith("ERROR:")) {
             if (!shownStale) error = loadFailure(context, context.getString(R.string.label_pull_requests), json?.removePrefix("ERROR:"), owner, repo)
         } else {
             items = parsePulls(json)
+            page = 1
+            pagingError = null
+            hasMore = pageMayHaveNext(pageItemCount(json))
             ListCache.write(manager, cacheKey, json)
         }
         loading = false
     }
 
+    fun loadMore() {
+        if (loadingMore || loading || !hasMore) return
+        val next = page + 1
+        val base = branch?.takeIf { it.isNotBlank() }?.let { b -> "&base=${encodeRef(b)}" } ?: ""
+        loadingMore = true
+        pagingError = null
+        scope.launch {
+            val json = RustBridge.getJson(
+                host,
+                token,
+                pagedPath("/repos/$owner/$repo/pulls?state=all$base", next),
+            )
+            loadingMore = false
+            if (json == null || json.startsWith("ERROR:")) {
+                pagingError = engineErrorText(context, json?.removePrefix("ERROR:"))
+                    ?: context.getString(R.string.error_load_failed)
+                return@launch
+            }
+            items = appendUnique(items, parsePulls(json)) { it.number }
+            page = next
+            hasMore = pageMayHaveNext(pageItemCount(json))
+        }
+    }
+
     when {
         loading -> ListLoading()
         error != null -> ListError(error!!) { retryTick++ }
-        items.isEmpty() -> ListEmpty(stringResource(R.string.state_no_pull_requests))
+        items.isEmpty() && !hasMore -> ListEmpty(stringResource(R.string.state_no_pull_requests))
         else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
             // PR number 在仓库内唯一
             items(items, key = { it.number }) { PullRow(it) { onItemClick(it) } }
+            item(key = "paging-footer") {
+                ListPagingFooter(
+                    shown = items.size,
+                    hasMore = hasMore,
+                    loadingMore = loadingMore,
+                    error = pagingError,
+                    onLoadMore = { loadMore() },
+                )
+            }
         }
     }
 }
@@ -788,7 +889,8 @@ fun PullListContent(sessionJson: String, owner: String, repo: String, branch: St
  */
 @Composable
 private fun PullRow(item: PullItem, onClick: () -> Unit) {
-    val role = when (item.state) {
+    // 已合并优先：/pulls 对已合并的 PR 返回 state=closed，不能只看 state（否则全标红）
+    val role = when (item.displayState) {
         "open" -> TintRole.SUCCESS
         "merged" -> TintRole.DONE
         else -> TintRole.DANGER
@@ -825,6 +927,11 @@ fun CommitListContent(sessionJson: String, owner: String, repo: String, branch: 
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    var page by remember(cacheKey) { mutableStateOf(1) }
+    var hasMore by remember(cacheKey) { mutableStateOf(false) }
+    var loadingMore by remember(cacheKey) { mutableStateOf(false) }
+    var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
@@ -845,29 +952,67 @@ fun CommitListContent(sessionJson: String, owner: String, repo: String, branch: 
                     items = parsed
                     shownStale = true
                     loading = false
+                    hasMore = pageMayHaveNext(pageItemCount(cached))
                 }
             }
         }
 
         // ② 回源刷新
         val sha = branch?.takeIf { it.isNotBlank() }?.let { b -> "?sha=${encodeRef(b)}" } ?: ""
-        val json = RustBridge.getJson(host, token, "/repos/$owner/$repo/commits$sha")
+        val path = "/repos/$owner/$repo/commits$sha"
+        val json = RustBridge.getJson(host, token, path)
         if (json == null || json.startsWith("ERROR:")) {
             if (!shownStale) error = loadFailure(context, context.getString(R.string.action_commit), json?.removePrefix("ERROR:"), owner, repo)
         } else {
             items = parseCommits(json)
+            page = 1
+            pagingError = null
+            hasMore = pageMayHaveNext(pageItemCount(json))
             ListCache.write(manager, cacheKey, json)
         }
         loading = false
     }
 
+    fun loadMore() {
+        if (loadingMore || loading || !hasMore) return
+        val next = page + 1
+        val sha = branch?.takeIf { it.isNotBlank() }?.let { b -> "?sha=${encodeRef(b)}" } ?: ""
+        loadingMore = true
+        pagingError = null
+        scope.launch {
+            val json = RustBridge.getJson(
+                host,
+                token,
+                pagedPath("/repos/$owner/$repo/commits$sha", next),
+            )
+            loadingMore = false
+            if (json == null || json.startsWith("ERROR:")) {
+                pagingError = engineErrorText(context, json?.removePrefix("ERROR:"))
+                    ?: context.getString(R.string.error_load_failed)
+                return@launch
+            }
+            items = appendUnique(items, parseCommits(json)) { it.sha }
+            page = next
+            hasMore = pageMayHaveNext(pageItemCount(json))
+        }
+    }
+
     when {
         loading -> ListLoading()
         error != null -> ListError(error!!) { retryTick++ }
-        items.isEmpty() -> ListEmpty(stringResource(R.string.state_no_commits))
+        items.isEmpty() && !hasMore -> ListEmpty(stringResource(R.string.state_no_commits))
         else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
             // commit sha 唯一
             items(items, key = { it.sha }) { CommitRow(it) { onItemClick(it) } }
+            item(key = "paging-footer") {
+                ListPagingFooter(
+                    shown = items.size,
+                    hasMore = hasMore,
+                    loadingMore = loadingMore,
+                    error = pagingError,
+                    onLoadMore = { loadMore() },
+                )
+            }
         }
     }
 }
@@ -912,6 +1057,11 @@ fun WorkflowListContent(sessionJson: String, owner: String, repo: String, branch
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    var page by remember(cacheKey) { mutableStateOf(1) }
+    var hasMore by remember(cacheKey) { mutableStateOf(false) }
+    var loadingMore by remember(cacheKey) { mutableStateOf(false) }
+    var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
@@ -932,6 +1082,7 @@ fun WorkflowListContent(sessionJson: String, owner: String, repo: String, branch
                     items = parsed
                     shownStale = true
                     loading = false
+                    hasMore = pageMayHaveNext(pageItemCount(cached))
                 }
             }
         }
@@ -942,19 +1093,54 @@ fun WorkflowListContent(sessionJson: String, owner: String, repo: String, branch
             if (!shownStale) error = loadFailure(context, context.getString(R.string.label_workflows), json?.removePrefix("ERROR:"), owner, repo)
         } else {
             items = parseWorkflows(json)
+            page = 1
+            pagingError = null
+            hasMore = pageMayHaveNext(pageItemCount(json))
             ListCache.write(manager, cacheKey, json)
         }
         loading = false
     }
 
+    fun loadMore() {
+        if (loadingMore || loading || !hasMore) return
+        val next = page + 1
+        loadingMore = true
+        pagingError = null
+        scope.launch {
+            val json = RustBridge.getJson(
+                host,
+                token,
+                pagedPath("/repos/$owner/$repo/actions/workflows", next),
+            )
+            loadingMore = false
+            if (json == null || json.startsWith("ERROR:")) {
+                pagingError = engineErrorText(context, json?.removePrefix("ERROR:"))
+                    ?: context.getString(R.string.error_load_failed)
+                return@launch
+            }
+            items = appendUnique(items, parseWorkflows(json)) { if (it.id != 0L) it.id else it.name }
+            page = next
+            hasMore = pageMayHaveNext(pageItemCount(json))
+        }
+    }
+
     when {
         loading -> ListLoading()
         error != null -> ListError(error!!) { retryTick++ }
-        items.isEmpty() -> ListEmpty(stringResource(R.string.state_no_workflows))
+        items.isEmpty() && !hasMore -> ListEmpty(stringResource(R.string.state_no_workflows))
         else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
             // workflow id 唯一
             items(items, key = { if (it.id != 0L) it.id else it.name }) {
                 WorkflowRow(it, onClick = { onItemClick(it) }, onLongClick = { onLongPress(it) })
+            }
+            item(key = "paging-footer") {
+                ListPagingFooter(
+                    shown = items.size,
+                    hasMore = hasMore,
+                    loadingMore = loadingMore,
+                    error = pagingError,
+                    onLoadMore = { loadMore() },
+                )
             }
         }
     }
@@ -1009,6 +1195,11 @@ fun ReleaseListContent(
     var retryTick by remember { mutableStateOf(0) }
     // 哪个是「最新发布」（正式发布里被 GitHub 标为 Latest 的那条）
     var latestId by remember(cacheKey) { mutableStateOf<Long?>(null) }
+    val scope = rememberCoroutineScope()
+    var page by remember(cacheKey) { mutableStateOf(1) }
+    var hasMore by remember(cacheKey) { mutableStateOf(false) }
+    var loadingMore by remember(cacheKey) { mutableStateOf(false) }
+    var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
@@ -1042,6 +1233,7 @@ fun ReleaseListContent(
                     items = parsed
                     shownStale = true
                     loading = false
+                    hasMore = pageMayHaveNext(pageItemCount(cached))
                 }
             }
         }
@@ -1071,6 +1263,9 @@ fun ReleaseListContent(
                 }
             }
             items = parsed
+            page = 1
+            pagingError = null
+            hasMore = pageMayHaveNext(pageItemCount(json))
             ListCache.write(manager, cacheKey, json)
         }
         // ③ 「最新发布」问权威端点：列表接口**每条记录里不带 latest 标记**，
@@ -1086,6 +1281,29 @@ fun ReleaseListContent(
             parseRepoInfo(info)?.let { canPush = it.canPush }
         }
         loading = false
+    }
+
+    fun loadMore() {
+        if (loadingMore || loading || !hasMore) return
+        val next = page + 1
+        loadingMore = true
+        pagingError = null
+        scope.launch {
+            val json = RustBridge.getJson(
+                host,
+                token,
+                pagedPath("/repos/$owner/$repo/releases", next),
+            )
+            loadingMore = false
+            if (json == null || json.startsWith("ERROR:")) {
+                pagingError = engineErrorText(context, json?.removePrefix("ERROR:"))
+                    ?: context.getString(R.string.error_load_failed)
+                return@launch
+            }
+            items = appendUnique(items, parseReleases(json)) { if (it.id != 0L) it.id else it.tag }
+            page = next
+            hasMore = pageMayHaveNext(pageItemCount(json))
+        }
     }
 
     when {
@@ -1114,6 +1332,15 @@ fun ReleaseListContent(
                 items(items, key = { if (it.id != 0L) it.id else it.tag }) { item ->
                     ReleaseRow(item, isLatest = item.id != 0L && item.id == latestId) { onOpenDetail(item) }
                 }
+            }
+            item(key = "paging-footer") {
+                ListPagingFooter(
+                    shown = items.size,
+                    hasMore = hasMore,
+                    loadingMore = loadingMore,
+                    error = pagingError,
+                    onLoadMore = { loadMore() },
+                )
             }
         }
     }

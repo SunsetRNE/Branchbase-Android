@@ -186,6 +186,9 @@ fun SearchScreen(
     // 分页：已拿到的页码 + 是否正在加载下一页（与首屏 loading 分开，底部只转小圈）
     var page by remember { mutableStateOf(1) }
     var loadingMore by remember { mutableStateOf(false) }
+    // 翻页失败与首屏失败**分开**：翻页失败只在页脚说明，不能把已有结果整屏换成错误态
+    // （issue #2 P1-7：翻页错误清空结果）
+    var pagingError by remember { mutableStateOf<String?>(null) }
     // 返回页面时会自动重搜，先亮加载态，避免闪一帧「未找到结果」
     var loading by remember { mutableStateOf(vm.hasPendingSession()) }
     var searchError by remember { mutableStateOf<String?>(null) }
@@ -244,6 +247,7 @@ fun SearchScreen(
         page = 1
         loading = true
         searchError = null
+        pagingError = null
         scope.launch {
             // 命中缓存：读本地数据库（显式搜索不回源缓存，见 doSearch 的 forceRefresh）
             val cached = if (forceRefresh) null else cacheManager.get(cacheKey, type0.cacheKey)
@@ -368,6 +372,7 @@ fun SearchScreen(
         val token0 = vm.nextSeq()
 
         loadingMore = true
+        pagingError = null
         scope.launch {
             val json = when (type0) {
                 SearchType.CODE -> RustBridge.searchCode(host, token, q, next)
@@ -382,7 +387,8 @@ fun SearchScreen(
             // 序号过期（期间有更新的搜索）：整份丢弃
             if (!vm.isCurrent(token0)) return@launch
             if (json == null || json.startsWith("ERROR:")) {
-                searchError = friendlySearchError(json).resolve(context)
+                // 翻页失败**只污染页脚**：已有结果必须留在屏幕上（issue #2 P1-7）
+                pagingError = friendlySearchError(json).resolve(context)
                 // 翻到 GitHub 的 1000 条上限：把总量收敛到已展示数，底部按钮随之收掉，
                 // 不然用户会对着一个永远失败的按钮反复点。
                 if (searchResultCapReached(json)) total = shownCount().toLong()
@@ -403,6 +409,7 @@ fun SearchScreen(
                 shown = shown,
                 total = total,
                 loadingMore = loadingMore,
+                error = pagingError,
                 onLoadMore = { loadMore() },
             )
         }
@@ -450,7 +457,9 @@ fun SearchScreen(
         // 结果
         if (loading) {
             SearchSkeleton()
-        } else if (searchError != null) {
+        } else if (searchError != null && shownCount() == 0) {
+            // 只有「一条结果都没有」时才整屏报错；已有结果时（例如返回页面后重搜失败）
+            // 保持结果在屏幕上，错误留给页脚/首屏外的那条提示
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(searchError!!, color = Primer.Red500)
             }
@@ -1063,7 +1072,8 @@ private fun CodeResultCard(code: CodeResult, onClick: () -> Unit) {
             }
             Spacer(Modifier.width(6.dp))
             Text(
-                code.repository,
+                // repository 只存短名（深链接需要），展示时补回 owner
+                if (code.owner.isBlank()) code.repository else "${code.owner}/${code.repository}",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Primer.TextSecondary,
@@ -1916,8 +1926,12 @@ private fun parseCodeResults(json: String): Pair<List<CodeResult>, Long> {
         val raw = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
             val it = arr!!.getJSONObject(i)
             val repoObj = it.optJSONObject("repository")
-            val repo = repoObj?.optNonNullString("full_name") ?: ""
-            val owner = repoObj?.optJSONObject("owner")?.optNonNullString("login") ?: repo.substringBefore('/')
+            // full_name 是 `owner/repo` 两段：必须拆开再进深链接。
+            // 直接把它当 repo 会拼出 `/repos/owner/owner/repo/...` —— 代码搜索结果必 404
+            val fullName = repoObj?.optNonNullString("full_name") ?: ""
+            val identity = ownerRepoOf(fullName)
+            val owner = identity?.first.orEmpty()
+            val repo = identity?.second.orEmpty()
             val path = it.optNonNullString("path")
             val language = repoObj?.optNonNullString("language")?.takeIf { l -> l.isNotBlank() }
             val avatarUrl = repoObj?.optJSONObject("owner")?.optNonNullString("avatar_url")
@@ -1944,11 +1958,7 @@ private fun parseCodeResults(json: String): Pair<List<CodeResult>, Long> {
                 repository = repo,
                 path = path,
                 // 代码结果点进去直接落到「文件查看页」（深链接 path）
-                target = if (owner.isNotBlank() && repo.isNotBlank() && path.isNotBlank()) {
-                    SearchTarget.File(owner, repo, path)
-                } else {
-                    null
-                },
+                target = codeFileTarget(fullName, path),
                 fileName = path.substringAfterLast('/'),
                 avatarUrl = avatarUrl,
                 language = language,
@@ -2186,6 +2196,7 @@ private fun SearchPagingFooter(
     shown: Int,
     total: Long,
     loadingMore: Boolean,
+    error: String?,
     onLoadMore: () -> Unit,
 ) {
     Box(
@@ -2193,6 +2204,23 @@ private fun SearchPagingFooter(
         contentAlignment = Alignment.Center,
     ) {
         when {
+            // 翻页失败：结果还在，只在页脚说明并允许重试（不整屏替换结果）
+            error != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    stringResource(R.string.list_load_more_failed, error),
+                    fontSize = 11.5.sp,
+                    color = Primer.Red500,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(R.string.action_retry),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Primer.Blue500,
+                    modifier = Modifier.clickable { onLoadMore() },
+                )
+            }
+
             loadingMore -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
