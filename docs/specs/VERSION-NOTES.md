@@ -503,6 +503,29 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `cargo test` 166 通过。
 >   注：按 M0 纪律本单**暂不单独推送**，与 397–400 一起发。
 
+> ㊼ **IME 收口的口径修正 + 真机验收记录**（2026-12-02，versionCode 407，M1 406 收尾）：
+>   ① **计数修正**：㊻ 把「163 处 `navigationBarsPadding()`」写错了 —— 163 是
+>   `statusBarsPadding` / `navigationBarsPadding` / `WindowInsets.*` 三类 inset 相关**行**的总数
+>   （还含 import）。实际调用点是 `navigationBarsPadding()` **61 处**、`statusBarsPadding()` **49 处**。
+>   根宿主的理由一个字不用改：这 61 处里任何一处在键盘可见时再补一次，键盘上方就会多一条
+>   手势条高度的空白；已经按「全仓 grep 到调用点再逐个分类」复核过一遍。
+>   ② **真机验收**（beta `v2.0.0-20261202-1058-ef4104e-beta`，Android 16 / targetSdk 35；
+>   这台 ROM 是实体屏无障碍）：
+>   - **占位栏**（个人页 →「仓库」Tab 搜索框）：键盘弹起后整页内容抬到键盘上沿、底栏当帧收起；
+>     收起键盘后底栏滑回、搜索框与列表位置恢复。
+>   - **悬浮玻璃栏**（设置 → 主题 →「悬浮玻璃导航栏」，验完已关回）：同一路径，
+>     玻璃胶囊与录制层一起收起、无残影；收键盘后恢复。
+>   - **`CardDrawer`**（消息 →「筛选」）：抽屉面板抬到键盘上沿，搜索框、筛选行、「完成」都在
+>     键盘上方；收键盘后回到底部原位。
+>   - **`AlertDialog` 的边界**（代码页 → 分支 chip →「切换分支」）：系统 pan 只保证**聚焦框**可见 ——
+>     标题、搜索框、候选分支都在键盘上方，但「关闭」按钮落在键盘后面，需要先收键盘。
+>     这正是 ㊻ 白名单里「系统自动 resize/pan、不叠 `imePadding()`」的既定行为；
+>     要让按钮也同屏，得把这两个对话框改成自绘窗口（本单不做，已记在 BACKLOG）。
+>   - **未覆盖**：决策页贴底按钮（没有造提交 / 冲突现场）、复刻 `ModalBottomSheet`
+>     （会在用户账号下真建复刻）、翻译设置与新建分支 `AlertDialog`（同「切换分支」形态）。
+>   本单只改注释与文档：`cargo test` 183（未改 Rust）；`:app:testDebugUnitTest` 1533 / 0 / 1；
+>   `assembleDebug` 成功；i18n 与 EN 门禁通过。
+
 > ㊻ **IME 全仓收口：adjustResize + 根宿主 imePadding + 键盘弹起收底栏**（2026-12-02，versionCode 406，M1）：
 >   ① **问题**（issue #3 P0-3）：全仓 `imePadding` / `WindowInsets.ime` **0 处**、
 >   `windowSoftInputMode` **0 处**，而 targetSdk 35 在 Android 15+ 被系统强制走 edge-to-edge ——
@@ -515,7 +538,7 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   ③ **根宿主一处收**（`ui/navigation/ImeInsets.kt` 的 `ImeContentHost`，在 `ProvideAdaptiveLayout`
 >   之内、全部页面之外）：`imePadding()` 把整窗内容抬到键盘上沿；键盘可见时同时
 >   `consumeWindowInsets(WindowInsets.navigationBars)` —— IME 高度从屏幕底算起、已含手势条那块，
->   页面里 163 处 `navigationBarsPadding()` 若再补一次，键盘上方会多出一条手势条高的空白。
+>   全仓 61 处 `navigationBarsPadding()`（另有 49 处 `statusBarsPadding()`）若再补一次，键盘上方会多出一条手势条高的空白。
 >   键盘收起时这条消费撤销。**不在每个输入页各写一遍**：22 个文件要各自答对「页面根是谁 /
 >   有没有 nav padding 会叠加 / 底栏让位高度」三个问题，答错一处就是一页多一截空白或仍被盖住。
 >   IME padding 由 `imePadding()` 在**布局期**读取（`windowInsetsPadding` 只读 snapshot state，
@@ -7245,7 +7268,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（406 → 129）
+## 三、`versionCode` 流水（407 → 129）
+
+- **407**：IME 收口的口径修正（163 行 → `navigationBarsPadding()` 61 处 / `statusBarsPadding()` 49 处）+ 真机验收记录（2.0.0）
+  —— 上面 ㊼（406 收尾文档，一次提交，故 +1）。
+
 
 - **406**：IME 全仓收口：`adjustResize` + 根宿主统一 `imePadding()` / 键盘可见时消费 navigationBars + 键盘弹起收底栏（22 个输入框文件按窗口归属分类）（2.0.0）
   —— 上面 ㊻（issue #3 P0-3，一次提交，故 +1）。

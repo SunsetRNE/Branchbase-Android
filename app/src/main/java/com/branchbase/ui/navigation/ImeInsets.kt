@@ -34,7 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
  * 1. `imePadding()` 把**整个窗口内容**抬到键盘上沿（含底部导航栏，栏由
  *    [NavigationShell] 在键盘可见时自己收起，见下）；
  * 2. 键盘可见时同时 `consumeWindowInsets(WindowInsets.navigationBars)`：IME inset 从屏幕底算起，
- *    已经把系统手势条那块包含在内；页面里 163 处 `navigationBarsPadding()` 若再补一次，
+ *    已经把系统手势条那块包含在内；全仓 61 处 `navigationBarsPadding()`（另有 49 处 `statusBarsPadding()`）若再补一次，
  *    键盘上方就会多出一条手势条高度的空白。键盘收起时这条消费撤销，页面恢复原样。
  *
  * IME 的 padding 由 `imePadding()` 在**布局阶段**读取（`windowInsetsPadding` 内部只读
