@@ -59,6 +59,7 @@ import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
+import com.branchbase.core.optNonNullString
 import com.branchbase.joblogs.JobLogStore
 import com.branchbase.joblogs.LogSegment
 import com.branchbase.ui.icons.BranchbaseIcons
@@ -116,6 +117,8 @@ fun JobLogScreen(
     var hitCursor by remember { mutableStateOf(0) }
     val collapsed = remember { mutableStateMapOf<Int, Boolean>() }
     var menuOpen by remember { mutableStateOf(false) }
+    // 「在浏览器打开」的落点：job 详情 JSON 里的 html_url（同一个请求已经取回来了）
+    var jobHtmlUrl by remember { mutableStateOf<String?>(null) }
 
     // 回到前台对齐一次：作业在后台跑完的话，这里就是日志「自动出现」的时机
     var seenStart by remember { mutableStateOf(false) }
@@ -144,11 +147,22 @@ fun JobLogScreen(
                 }
             }
             val logJob = async { logStore.refresh(jobId, force) }
-            stepsJob.await()?.let { steps = parseJobSteps(it) }
+            val stepsJson = stepsJob.await()
+            if (stepsJson != null) {
+                steps = parseJobSteps(stepsJson)
+                runCatching { org.json.JSONObject(stepsJson).optNonNullString("html_url") }
+                    .getOrNull()?.takeIf { it.isNotBlank() }?.let { jobHtmlUrl = it }
+            }
             when (val log = logJob.await()) {
-                null -> if (segments.isEmpty() && steps.any { RunPollPolicy.isLogPending(it.status) }) pending = true
+                // 取不到：job 还没定稿是「等」，其余是「失败」——不能都渲染成「没有输出」
+                null -> when {
+                    segments.isNotEmpty() -> Unit // 静默刷新：旧日志继续显示
+                    steps.any { RunPollPolicy.isLogPending(it.status) } -> pending = true
+                    else -> failed = true
+                }
                 else -> segments = log.segments
             }
+            if (stepsJson == null && steps.isEmpty()) failed = true
         }
         loading = false
     }
@@ -201,10 +215,15 @@ fun JobLogScreen(
                                 clipboard.setText(AnnotatedString(segments.joinToString("\n") { it.lines.joinToString("\n") }))
                             },
                         )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_open_in_browser)) },
-                            onClick = { menuOpen = false },
-                        )
+                        jobHtmlUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_open_in_browser)) },
+                                onClick = {
+                                    menuOpen = false
+                                    openInBrowser(context, url)
+                                },
+                            )
+                        }
                     }
                 }
             },
@@ -237,8 +256,10 @@ fun JobLogScreen(
                     onWarnToggle = { warnToo = !warnToo; if (warnToo) errOnly = false },
                 )
 
-                val visible = remember(segments, collapsed.keys.toSet(), errOnly, warnToo, query) {
-                    buildLogItems(segments, collapsed.keys.toSet(), errOnly, warnToo, query)
+                // 折叠状态是「值为真的键」：只读 keys 会把「已展开（值为 false）」也算成折叠
+                val collapsedSet = collapsed.filterValues { it }.keys.toSet()
+                val visible = remember(segments, collapsedSet, errOnly, warnToo, query) {
+                    buildLogItems(segments, collapsedSet, errOnly, warnToo, query)
                 }
                 val hits = remember(visible, query) {
                     if (query.isBlank()) emptyList() else visible.indices.filter { visible[it] is LogItem.Line && visible[it].matches(query) }
@@ -260,7 +281,10 @@ fun JobLogScreen(
                                     title = item.title,
                                     count = item.count,
                                     collapsed = collapsed[item.segIndex] == true,
-                                    onToggle = { collapsed[item.segIndex] = collapsed[item.segIndex] != true },
+                                    onToggle = {
+                                        if (collapsed[item.segIndex] == true) collapsed.remove(item.segIndex)
+                                        else collapsed[item.segIndex] = true
+                                    },
                                 )
 
                                 is LogItem.Line -> LogLineRow(
@@ -281,6 +305,9 @@ fun JobLogScreen(
                     onPrev = { hitCursor = if (hits.isEmpty()) 0 else (hitCursor - 1 + hits.size) % hits.size },
                     onNext = { hitCursor = if (hits.isEmpty()) 0 else (hitCursor + 1) % hits.size },
                     onJump = { hits.getOrNull(hitCursor)?.let { idx -> scope.launch { listState.animateScrollToItem(idx) } } },
+                    onJumpLatest = {
+                        if (visible.isNotEmpty()) scope.launch { listState.animateScrollToItem(visible.lastIndex) }
+                    },
                 )
             }
         }
@@ -514,6 +541,7 @@ private fun LogFootBar(
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onJump: () -> Unit,
+    onJumpLatest: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().background(Primer.BackgroundPrimary)
@@ -533,7 +561,7 @@ private fun LogFootBar(
             Text(stringResource(R.string.action_locate), fontSize = 11.5.sp, color = Primer.Link, modifier = Modifier.iconTap { onJump() }.padding(horizontal = 4.dp))
         }
         if (lines > 40) {
-            Text(stringResource(R.string.action_jump_latest), fontSize = 11.5.sp, color = Primer.Link, modifier = Modifier.iconTap { onJump() })
+            Text(stringResource(R.string.action_jump_latest), fontSize = 11.5.sp, color = Primer.Link, modifier = Modifier.iconTap { onJumpLatest() })
         }
     }
 }

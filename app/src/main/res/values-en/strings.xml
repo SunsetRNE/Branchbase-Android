@@ -1649,6 +1649,8 @@
     <string name="label_jobs_count">Jobs · %1$s</string>
     <string name="label_other_annotations">Other annotations · %1$s</string>
     <string name="action_rerun">Re-run</string>
+    <string name="toast_rerun_started">Re-run requested</string>
+    <string name="error_rerun_failed">Re-run failed: %1$s</string>
     <string name="state_expired">Expired</string>
     <string name="label_more_actions">More actions</string>
     <string name="label_artifacts_count">Artifacts · %1$s</string>

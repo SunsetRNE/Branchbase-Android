@@ -51,6 +51,8 @@ enum class DownloadErrorCode {
     REDIRECT_ERROR,
     RANGE_INVALID,
     BACKGROUND_TIMEOUT,
+    /** 系统拒绝了前台服务（后台启动限制 / FGS 权限被关）—— 不是网络问题，重试前先看权限。 */
+    FOREGROUND_DENIED,
     CHECKSUM_MISMATCH,
 
     // ── 网络栈异常 ──
@@ -86,6 +88,7 @@ private fun messageResOf(code: DownloadErrorCode): Int = when (code) {
     DownloadErrorCode.REDIRECT_ERROR -> R.string.downloader_error_redirect
     DownloadErrorCode.RANGE_INVALID -> R.string.downloader_error_range_invalid
     DownloadErrorCode.BACKGROUND_TIMEOUT -> R.string.downloader_error_background_timeout
+    DownloadErrorCode.FOREGROUND_DENIED -> R.string.downloader_error_foreground
     DownloadErrorCode.CHECKSUM_MISMATCH -> R.string.downloader_error_checksum
     DownloadErrorCode.UNKNOWN_HOST -> R.string.downloader_error_unknown_host
     DownloadErrorCode.CONNECT_TIMEOUT -> R.string.downloader_error_connect_timeout

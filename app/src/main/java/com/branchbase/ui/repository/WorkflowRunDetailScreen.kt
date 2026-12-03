@@ -50,6 +50,7 @@ import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.cache.networkMetered
 import com.branchbase.core.RustBridge
+import com.branchbase.core.engineErrorText
 import com.branchbase.downloader.DownloadRequest
 import com.branchbase.downloader.DownloadStatus
 import com.branchbase.downloader.DownloadTask
@@ -61,11 +62,13 @@ import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.iconTap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 工作流**运行详情**：状态与日志的持续获取 + 卡片流重绘。
@@ -101,7 +104,6 @@ fun WorkflowRunDetailScreen(
     logStore: JobLogStore,
     onBack: () -> Unit,
     onOpenLog: (jobId: Long, stepNumber: Long?) -> Unit,
-    onReRun: (WorkflowItem) -> Unit,
 ) {
     val (host, token, _) = sessionInfo(sessionJson)
     val context = LocalContext.current
@@ -123,6 +125,7 @@ fun WorkflowRunDetailScreen(
     var retryTick by remember { mutableStateOf(0) }
     var forceTick by remember { mutableStateOf(0) }
     var menuOpen by remember { mutableStateOf(false) }
+    var rerunning by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(JobFilter.ALL) }
     // 展开态 / 日志装载态：以 jobId 为键，仅本页面生命周期有效。
     // 日志**内容**不放这里 —— 它由 :joblogs 的 store 持有（与日志页共用同一份内存分段）。
@@ -138,20 +141,27 @@ fun WorkflowRunDetailScreen(
     val downloadTasks by DownloaderRuntime.tasks.collectAsState()
 
     // 主取数：run / jobs / artifacts 三路并行；注解依赖 headSha
+    // 换了一条运行才清空；刷新 / 回前台是**静默回源**（旧内容留在屏幕上，不闪一下再长回来）
+    val identityKey = "$owner/$repo/$runId"
+    var loadedKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(owner, repo, runId, retryTick, forceTick) {
-        loading = true
+        if (loadedKey != identityKey) {
+            loadedKey = identityKey
+            run = null
+            jobs = emptyList()
+            artifacts = emptyList()
+            artifactsPage = 1
+            artifactsHasMore = false
+            artifactsPagingError = null
+            annotations = emptyList()
+            expandedJobs = emptySet()
+            jobLogs = emptyMap()
+            logPending = emptySet()
+            logFailed = emptySet()
+        }
+        // 没有任何内容可显示时才上骨架；刷新时保留旧内容
+        if (run == null && jobs.isEmpty()) loading = true
         failed = false
-        run = null
-        jobs = emptyList()
-        artifacts = emptyList()
-        artifactsPage = 1
-        artifactsHasMore = false
-        artifactsPagingError = null
-        annotations = emptyList()
-        expandedJobs = emptySet()
-        jobLogs = emptyMap()
-        logPending = emptySet()
-        logFailed = emptySet()
 
         val force = retryTick > 0 || forceTick > 0
         val manager = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
@@ -366,12 +376,26 @@ fun WorkflowRunDetailScreen(
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_rerun)) },
+                        enabled = run != null && !rerunning,
                         onClick = {
                             menuOpen = false
-                            run?.let { r ->
-                                if (r.workflowId > 0) {
-                                    onReRun(WorkflowItem(id = r.workflowId, name = r.name, state = "active", path = r.path))
+                            val r = run ?: return@DropdownMenuItem
+                            if (rerunning) return@DropdownMenuItem
+                            rerunning = true
+                            scope.launch {
+                                val error = rerunWorkflowRun(host, token, owner, repo, runId, r.conclusion)
+                                rerunning = false
+                                val text = if (error == null) {
+                                    context.getString(R.string.toast_rerun_started)
+                                } else {
+                                    context.getString(
+                                        R.string.error_rerun_failed,
+                                        engineErrorText(context, error) ?: error,
+                                    )
                                 }
+                                Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+                                // 已受理就静默对一次状态：重跑会生成新的 run，本页数据可能落后
+                                if (error == null) retryTick++
                             }
                         },
                     )
@@ -515,6 +539,7 @@ private fun ArtifactRow(
     context: android.content.Context,
     task: DownloadTask?,
 ) {
+    val scope = rememberCoroutineScope()
     val downloadable = artifact.archiveDownloadUrl.isNotBlank() && !artifact.expired
     // 失败分类在渲染时解析（`failureText` 为空串即没有失败原因）
     val failureText = task?.failure?.resolve(context).orEmpty()
@@ -550,11 +575,16 @@ private fun ArtifactRow(
             }
             task?.status == DownloadStatus.COMPLETED -> ArtifactAction(stringResource(R.string.action_install), Primer.Blue500) {
                 val file = task.file
-                Toast.makeText(
-                    context,
-                    if (file == null) context.getString(R.string.error_downloaded_file_missing) else installWorkflowArtifact(context, file),
-                    Toast.LENGTH_LONG,
-                ).show()
+                if (file == null) {
+                    Toast.makeText(context, context.getString(R.string.error_downloaded_file_missing), Toast.LENGTH_LONG).show()
+                } else {
+                    // 存量产物要先解 zip：旧实现在点击回调（主线程）里同步解压，
+                    // 几 MB 的包会卡住一帧；解压与取 Uri 都下到 IO，Toast 回主线。
+                    scope.launch {
+                        val message = withContext(Dispatchers.IO) { installWorkflowArtifact(context, file) }
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    }
+                }
             }
             failed -> ArtifactAction(stringResource(R.string.action_retry), Primer.Blue500) {
                 DownloaderRuntime.retry(context, task.id)

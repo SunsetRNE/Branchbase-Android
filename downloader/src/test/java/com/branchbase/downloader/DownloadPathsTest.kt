@@ -55,6 +55,24 @@ class DownloadPathsTest {
     }
 
     @Test
+    fun `同名文件的不同任务使用不同临时文件`() {
+        val a = DownloadPaths.partName("release.apk", "task-a")
+        val b = DownloadPaths.partName("release.apk", "task-b")
+        assertFalse(a == b)
+        assertTrue(a.endsWith(".part"))
+        assertTrue(a.startsWith("release.apk."))
+        // 同一任务重试（id 不变）必须落在同一个临时文件上，否则断点续传失效
+        assertEquals(a, DownloadPaths.partName("release.apk", "task-a"))
+    }
+
+    @Test
+    fun `临时文件名里仍然不含路径分隔符`() {
+        val name = DownloadPaths.partName("../../evil.apk", "id/../x")
+        assertFalse(name.contains("/"))
+        assertFalse(name.contains("\\"))
+    }
+
+    @Test
     fun `字节数文案`() {
         assertEquals("512 B", DownloadPaths.formatBytes(512))
         assertEquals("1.0 KB", DownloadPaths.formatBytes(1024))

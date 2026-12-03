@@ -66,6 +66,35 @@ object ImageViewerMath {
         return ((fitted * scale - container) / 2f).coerceAtLeast(0f)
     }
 
+    /**
+     * 缩放 / 平移后的位移。
+     *
+     * `graphicsLayer` 的缩放原点是**容器中心**（`transformOrigin` 默认 `Center`），不是左上角。
+     * 把点 `centroid` 下的内容在缩放前后钉在同一屏幕位置，平移量应满足：
+     *
+     * ```
+     * offset' = (offset + pan) * factor + (centroid - center) * (1 - factor)
+     * ```
+     *
+     * 旧实现漏了 `- center`（把左上角当原点），双击/捏合时会朝左上角猛飞 —— 缩放越大偏得越远。
+     */
+    fun zoomOffset(
+        offsetX: Float,
+        offsetY: Float,
+        panX: Float,
+        panY: Float,
+        centroidX: Float,
+        centroidY: Float,
+        containerWidth: Float,
+        containerHeight: Float,
+        factor: Float,
+    ): Pair<Float, Float> {
+        val centerX = containerWidth / 2f
+        val centerY = containerHeight / 2f
+        return ((offsetX + panX) * factor + (centroidX - centerX) * (1f - factor)) to
+            ((offsetY + panY) * factor + (centroidY - centerY) * (1f - factor))
+    }
+
     fun clampTranslation(value: Float, maxOverflow: Float): Float {
         if (maxOverflow <= 0f) return 0f
         return value.coerceIn(-maxOverflow, maxOverflow)

@@ -576,6 +576,59 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   perfBeta **17,394,024 B**（比 412 的 17,377,640 B +16.1 KB），`class_defs` **6,062**
 >   （412 是 6,051），icons 类 **0**，`baseline.prof` 5,990 B 仍在；i18n 与 EN 门禁通过。
 
+> ⓷ **Actions / 日志 / 下载器 / 翻译 / 多媒体：重跑走运行级端点，CI 日志能折叠能去色，产物安装与 SVG 修好**（2026-12-03，versionCode 414，M2 410）：
+>   ① **重跑改调运行级端点**：旧实现 `onReRun = { dispatchTarget = it }` 把「重新运行」送进
+>   dispatch（新建运行）表单；路由表里 `runDetailPage` 又排在 `dispatchTarget` 之前，于是点击
+>   什么都不发生（issue #3 P0-7a + issue #2 P1-7）。新增 `WorkflowRerun.kt`：`conclusion == failure`
+>   走 `POST /actions/runs/{id}/rerun-failed-jobs`（只重跑失败任务），`cancelled` / `timed_out` 等
+>   其余结论走 `POST /actions/runs/{id}/rerun`（整跑）。运行详情菜单直接调用、受理后 toast 并静默
+>   刷新；`onReRun` 透传链一并删除。路径选择是纯函数，钉子 `WorkflowRerunTest` 3 例。
+>   ② **回前台不再清空运行详情**：改造前 `LaunchedEffect` 无条件 `loading = true` 并清空
+>   run/jobs/artifacts/注解/展开态，切回前台先闪一次骨架。现在只有**换了一条运行**才清状态，
+>   刷新与回前台都是静默回源（旧内容留在屏幕上，失败也不覆盖）。
+>   ③ **日志折叠按「值为真」判定**：原实现用 `collapsed.keys` 当折叠集合、用值表达展开状态，
+>   `collapsed[idx] = false` 后键仍在集合里，**折叠后永远展不开**（issue #2 P0-4 I）。改取
+>   `filterValues { it }.keys`，展开时直接 `remove` 键；`remember` 的 key 也换成这个集合，
+>   值变化会真正触发重算。
+>   ④ **ANSI 转义剥离**：`:joblogs` 新增 `stripAnsi`（CSI 颜色 / 光标、OSC 超链接、单字符 ESC），
+>   先剥 ANSI 再剥行首时间戳，group 标题同样处理。彩色日志不再把不可见控制码带进搜索与
+>   「仅看错误」过滤；钉子 `AnsiStripperTest` 5 例。
+>   ⑤ **日志页三处死按钮 / 死状态**：`在浏览器打开` 原来是空 `onClick`，现在接 job 详情的
+>   `html_url`（同一请求顺带解析，缺失时整项不显示）；`跳到最新` 错绑到「搜索命中跳转」，
+>   改为滚到最后一行；`failed` 从未置 `true`，现在「取不到日志且 job 不在运行中」会进失败态并
+>   给重试（旧实现把网络失败渲染成「此 job 没有输出」）。
+>   ⑥ **工作流产物安装**：`downloader_file_paths.xml` 补 `<cache-path name="wf-artifact"
+>   path="wf-artifact/"/>` —— 解压在 `cacheDir/wf-artifact`，缺这条 `FileProvider.getUriForFile`
+>   抛异常、被吞成「无法读取安装包」（issue #2 P0-4 G）。顺带把解压从点击回调（主线程）移到
+>   `Dispatchers.IO`。钉子 `FileProviderPathsTest` 读 XML 钉住两端。
+>   ⑦ **下载器**：`.part` 文件名带任务 id 指纹（`release.apk.<8hex>.part`），两个仓库的同名 APK
+>   不再共用一个临时文件互相拼坏；同一任务重试 id 不变，断点续传仍成立。`startForeground` 被系统
+>   拒绝时落成失败（新稳定码 `FOREGROUND_DENIED` + 中英文案）而不是崩进程；收尾改
+>   `stopSelfResult(lastStartId)`，新任务刚入队时不再被 `stopSelf()` 一起停掉（任务永远 QUEUED）。
+>   钉子 `DownloadPathsTest` 增 2 例。
+>   ⑧ **MyMemory 开箱即坏**：`RustTranslateEngine` 的「未配置模型」检查对**所有**后端生效，
+>   而默认免费后端 MyMemory 根本没有模型行 —— 一上来就被判 AUTH 并熔断（issue #2 P0-4 E）。
+>   判据补 `requiresKey`（抽成 `TranslateConfig.requiresModel`，纯逻辑可单测）：只有外部模型接入
+>   才要求模型名。未改 Rust，`cargo test` 183 不变。
+>   ⑨ **SVG 图片**：`coil-svg` 依赖一直在，但 `newImageLoader()` 没注册解码器，`.svg` 一律失败
+>   （issue #2 P0-4 H）。补 `components { add(SvgDecoder.Factory()) }`。
+>   ⑩ **看图缩放锚点**：`graphicsLayer` 的缩放原点是容器中心，旧公式 `(offset + pan) * factor +
+>   centroid * (1 - factor)` 却把左上角当原点 —— 双击/捏合放大时内容朝左上猛飞，倍率越大偏得越远
+>   （issue #2 P1-10）。新增纯函数 `ImageViewerMath.zoomOffset`（带中心项），双击与捏合都走它；
+>   钉子钉住「手指下的点在缩放前后不漂移」。另：下拉未达关闭阈值松手时 `dragY` 停在半路，
+>   现在用 160ms 动画回弹到 0（新手势会取消回弹，不与拖动抢同一个值）。
+>   ⑪ **死按钮收口**（issue #2 P1-12）：Projects 页「+ 新建」原本只有背景没有 `clickable`，
+>   接 GitHub 网页的 Projects 页；`PatInputScreen` 里两行 `DecisionOptionRow`（验证并继续 /
+>   重新 OAuth 授权）回调都是空 lambda，直接删除 —— 真正的动作在底部按钮。
+>   验证：`:app:testDebugUnitTest` **1602 通过 / 0 失败 / 1 skipped**（413 基线 1599 + 3 条
+>   `WorkflowRerunTest`）；`:joblogs` / `:downloader` / `:imageviewer` 新增用例通过（`:translate`
+>   本机仍是已知 9 条中文测试方法名的 `NoClassDefFoundError`，CI 干净）；`:editor:testDebugUnitTest`
+>   **17 通过**；`cargo test` 183（未改 Rust）；`assembleDebug` **34,222,789 B** /
+>   `assemblePerfBeta` **17,444,064 B**（`aapt2 dump badging` 核对 **versionCode 414**）；
+>   perfBeta `class_defs` **6,157**、icons 类 **0**、`baseline.prof` **5,978 B**；i18n 与 EN 门禁通过。
+>   另：本单同时把 UI 基线强化补进 [`ui-design.md`](ui-design.md) §0 与仓库根 `AGENTS.md`
+>   （不为版式加辅助标签与说明，让布局自释；接手 UI 的改动专注于界面与交互）。
+
 > ㊿ **README 主文档不再被拦成 204：空白正文修复**（2026-12-02，versionCode 411，407 真机冒烟发现）：
 >   `ReadmeWebView` 用 `loadDataWithBaseURL` 把 GitHub 已渲染的 HTML 交给 WebView；但
 >   `ReadmeWebViewClient.shouldInterceptRequest` 的兜底分支会对**所有**非图片子资源返回
@@ -7434,8 +7487,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（413 → 129）
+## 三、`versionCode` 流水（414 → 129）
 
+- **414**：Actions / 日志 / 下载器 / 翻译 / 多媒体：重跑改运行级端点（failure → `rerun-failed-jobs`，其余 → `rerun`）、run 详情回前台静默刷新、日志折叠按值判定 + ANSI 剥离 + 跳到最新 / 浏览器打开 / 失败态、产物安装补 `<cache-path>` 且解压下 IO、下载器 `.part` 按任务隔离 + FGS 保护、MyMemory 只对外部模型要求模型名、`SvgDecoder`、看图缩放锚点与下拉回弹、死按钮收口（2.0.0）
+  —— 上面 ⓷（M2 410，一次提交，故 +1）。
 - **413**：编辑器 / 通知：文件编辑按分支读写（`?ref=` / 提交回写 `sha`，二次编辑不再 409）、28 处 `feedback` 接通界面、`.base`/`.remote` 旁挂文件不进提交清单、Sora `release()` 与输入法吞字、0 未读不再误清全站、左滑丢弃撤销恢复 items/snapshot/参与（2.0.0）
   —— 上面 ⓶（M2 409，一次提交，故 +1）。
 - **412**：搜索 / 分页 / PR 详情 / Diff key：代码搜索 `owner/owner/repo` 404、翻页失败清空结果、12+ 列表补分页（服务端原始条数判到底）、仓库 PR 已合并不再标红、PR 详情补文件 diff / 评论 / 评审、`LocalDiffScreen` 多 hunk 重复 key 崩（2.0.0）

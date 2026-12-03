@@ -1267,7 +1267,6 @@ fun RepositoryScreen(
                             logStore = jobLogStore,
                             onBack = { runDetailPage = null },
                             onOpenLog = { jobId, step -> jobDetailPage = jobId; jobDetailStep = step },
-                            onReRun = { dispatchTarget = it },
                         )
                     }
 

@@ -3,6 +3,7 @@ package com.branchbase
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.decode.SvgDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.branchbase.core.AccountStore
@@ -132,6 +133,9 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        // SVG 不是 Coil 的默认格式：依赖在（`coil-svg`）但没注册解码器，README / 文件页里的
+        // `.svg` 一律加载失败。`SvgDecoder.Factory()` 必须在 components 里显式加。
+        .components { add(SvgDecoder.Factory()) }
         .memoryCache {
             MemoryCache.Builder(this)
                 .maxSizePercent(0.25)

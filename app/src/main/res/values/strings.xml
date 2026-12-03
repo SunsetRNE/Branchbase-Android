@@ -1663,6 +1663,8 @@
     <string name="label_jobs_count">任务 · %1$s</string>
     <string name="label_other_annotations">其他注解 · %1$s</string>
     <string name="action_rerun">重新运行</string>
+    <string name="toast_rerun_started">已请求重新运行</string>
+    <string name="error_rerun_failed">重新运行失败：%1$s</string>
     <string name="state_expired">已过期</string>
     <string name="label_more_actions">更多操作</string>
     <string name="label_artifacts_count">产物 · %1$s</string>

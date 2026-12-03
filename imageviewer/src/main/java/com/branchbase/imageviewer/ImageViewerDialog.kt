@@ -3,8 +3,12 @@ package com.branchbase.imageviewer
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
@@ -27,6 +31,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +55,8 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.request.ImageRequest
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * 全屏图片查看器：双指缩放 / 双击放大 / 拖动平移 / 下拉关闭。
@@ -88,6 +95,7 @@ fun ImageViewerDialog(
         // 直接捕获局部变量会一直读到「创建那一刻」的旧值（缩放会越缩越怪）。
         val viewer = remember(url) { ViewerState() }
         val context2 = context
+        val scope = rememberCoroutineScope()
 
         val dismissProgress = ImageViewerMath.dismissProgress(
             viewer.dragY,
@@ -117,7 +125,19 @@ fun ImageViewerDialog(
                                 onDoubleTap = { position ->
                                     val target = ImageViewerMath.doubleTapTarget(viewer.scale)
                                     val factor = if (viewer.scale <= 0f) 1f else target / viewer.scale
-                                    viewer.offset = viewer.clamp((viewer.offset - position) * factor + position, target)
+                                    // 缩放原点是容器中心：以点击点为锚，内容不在指下漂移
+                                    val (x, y) = ImageViewerMath.zoomOffset(
+                                        offsetX = viewer.offset.x,
+                                        offsetY = viewer.offset.y,
+                                        panX = 0f,
+                                        panY = 0f,
+                                        centroidX = position.x,
+                                        centroidY = position.y,
+                                        containerWidth = viewer.container.width.toFloat(),
+                                        containerHeight = viewer.container.height.toFloat(),
+                                        factor = factor,
+                                    )
+                                    viewer.offset = viewer.clamp(Offset(x, y), target)
                                     viewer.scale = target
                                     viewer.dragY = 0f
                                 },
@@ -126,6 +146,7 @@ fun ImageViewerDialog(
                         // 捏合 + 拖动（未放大时的下拉 = 关闭手势）
                         .pointerInput(url) {
                             detectTransformGestures { centroid, pan, zoom, _ ->
+                                viewer.cancelDragReset()
                                 if (zoom == 1f && ImageViewerMath.isAtUnitScale(viewer.scale)) {
                                     viewer.dragY = (viewer.dragY + pan.y).coerceAtLeast(0f)
                                     if (ImageViewerMath.shouldDismissByDrag(
@@ -140,10 +161,40 @@ fun ImageViewerDialog(
                                 }
                                 val nextScale = ImageViewerMath.clampScale(viewer.scale * zoom)
                                 val factor = if (viewer.scale <= 0f) 1f else nextScale / viewer.scale
-                                // 以捏合中心为锚点：先平移再围绕 centroid 缩放，手指下的点才不会跑
-                                val moved = (viewer.offset + pan) * factor + centroid * (1f - factor)
+                                // 以捏合中心为锚点（缩放原点是容器中心，见 ImageViewerMath.zoomOffset）
+                                val (x, y) = ImageViewerMath.zoomOffset(
+                                    offsetX = viewer.offset.x,
+                                    offsetY = viewer.offset.y,
+                                    panX = pan.x,
+                                    panY = pan.y,
+                                    centroidX = centroid.x,
+                                    centroidY = centroid.y,
+                                    containerWidth = viewer.container.width.toFloat(),
+                                    containerHeight = viewer.container.height.toFloat(),
+                                    factor = factor,
+                                )
                                 viewer.scale = nextScale
-                                viewer.offset = viewer.clamp(moved, nextScale)
+                                viewer.offset = viewer.clamp(Offset(x, y), nextScale)
+                            }
+                        }
+                        // 手势结束：下拉没到阈值就弹回 0（旧实现把 dragY 停在半路，
+                        // 图片永远歪着、背景也一直半透明）
+                        .pointerInput(url) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                viewer.cancelDragReset()
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.none { it.pressed }) break
+                                }
+                                val threshold = ImageViewerMath.DISMISS_DRAG_RATIO * viewer.container.height
+                                if (viewer.dragY > 0f && viewer.dragY < threshold) {
+                                    viewer.dragReset = scope.launch {
+                                        animate(viewer.dragY, 0f, animationSpec = tween(160)) { value, _ ->
+                                            viewer.dragY = value
+                                        }
+                                    }
+                                }
                             }
                         },
                     contentAlignment = Alignment.Center,
@@ -193,6 +244,14 @@ private class ViewerState {
     var fitted by mutableStateOf(Size.Zero)
     var attempt by mutableIntStateOf(0)
     var state by mutableStateOf<AsyncImagePainter.State?>(null)
+
+    /** 松手回弹的协程；新手势开始 / 动画结束时取消，避免两个写入源抢同一个 dragY。 */
+    var dragReset: Job? = null
+
+    fun cancelDragReset() {
+        dragReset?.cancel()
+        dragReset = null
+    }
 
     fun maxOverflowX(scale: Float = this.scale): Float =
         ImageViewerMath.maxOverflow(container.width.toFloat(), fitted.width, scale)

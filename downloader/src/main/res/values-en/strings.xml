@@ -28,5 +28,6 @@
     <string name="downloader_failed_with_reason">Download failed: %1$s</string>
     <string name="downloader_placeholder_text">Preparing download</string>
     <string name="downloader_error_background_timeout">The background download timed out (system limit); retry to resume</string>
+    <string name="downloader_error_foreground">The system rejected the background download service</string>
     <string name="downloader_error_checksum">File verification failed (SHA-256 mismatch)</string>
 </resources>

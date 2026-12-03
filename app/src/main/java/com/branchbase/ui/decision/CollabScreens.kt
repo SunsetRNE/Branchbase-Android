@@ -819,17 +819,11 @@ fun PatInputScreen(
             }
         }
 
-        FactCard(stringResource(R.string.label_handling)) {
-            Column {
-                DecisionOptionRow(
-                    stringResource(R.string.action_verify_and_continue),
-                    verifiedLogin?.let { stringResource(R.string.note_open_as_identity, it) }
-                        ?: stringResource(R.string.note_token_validated_first),
-                    true,
-                    OptionTag.RECOMMENDED,
-                ) {}
-                DecisionOptionRow(stringResource(R.string.action_reauth_oauth), stringResource(R.string.note_reauth_oauth_path), false) {}
-            }
+        // 这里原来有两行「选项」：验证并继续 / 重新 OAuth 授权，回调都是空 lambda ——
+        // 点了没有任何反应。真正的动作在底部按钮（验证 → 打开），OAuth 走登录页而不是本页，
+        // 所以两行一起删掉，不再用假按钮占位。
+        verifiedLogin?.let { login ->
+            DecisionNote(stringResource(R.string.note_open_as_identity, login))
         }
 
         rememberLabel?.let { label ->

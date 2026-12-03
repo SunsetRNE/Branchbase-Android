@@ -22,8 +22,25 @@ object DownloadPaths {
 
     fun dir(context: Context): File = File(context.getExternalFilesDir(null), DIR).apply { mkdirs() }
 
-    /** 断点续传用的临时文件（下载完成后才改名成 [finalFile]）。 */
-    fun partFile(context: Context, fileName: String): File = File(dir(context), sanitize(fileName) + PART_SUFFIX)
+    /**
+     * 断点续传用的临时文件（下载完成后才改名成 [finalFile]）。
+     *
+     * 文件名里带**任务 id 的短指纹**：只按文件名存 `.part` 时，两个仓库的同名 APK
+     * （`release.apk` 这种名字很常见）会共用同一个临时文件 —— 后入队的任务带 `Range`
+     * 从别人的半截文件后面接着写，续传偏移全错，最终拼出一个坏包。
+     * 同一个任务重试时 id 不变，所以「重试续传」仍然成立。
+     */
+    fun partFile(context: Context, taskId: String, fileName: String): File =
+        File(dir(context), partName(fileName, taskId))
+
+    /** 临时文件名（纯函数，可单测）：净化后的文件名 + 任务指纹 + `.part`。 */
+    fun partName(fileName: String, taskId: String): String = sanitize(fileName) + "." + taskToken(taskId) + PART_SUFFIX
+
+    /** 任务 id → 8 位十六进制指纹（同一 id 稳定，不同 id 碰撞概率可忽略）。 */
+    private fun taskToken(taskId: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(taskId.toByteArray())
+        return digest.take(4).joinToString("") { "%02x".format(it) }
+    }
 
     fun finalFile(context: Context, fileName: String): File = File(dir(context), sanitize(fileName))
 

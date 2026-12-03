@@ -44,6 +44,15 @@ class DownloadService : Service() {
     private val queue = Channel<String>(Channel.UNLIMITED)
     private val pending = AtomicInteger(0)
 
+    /**
+     * 最近一次 `onStartCommand` 的 startId。
+     *
+     * 收尾必须用 `stopSelfResult(lastStartId)` 而不是 `stopSelf()`：前者在新任务已经到达
+     * （startId 更大）时返回 false，服务继续跑；后者会把刚入队、还没处理的那条任务一起停掉，
+     * 任务表里留下一条永远 QUEUED 的记录。
+     */
+    private var lastStartId = 0
+
     private lateinit var notifications: DownloadNotifications
     private lateinit var notificationDiagnostics: DownloadNotificationDiagnostics
     private lateinit var engine: HttpDownloadEngine
@@ -59,21 +68,38 @@ class DownloadService : Service() {
             while (true) {
                 val id = queue.receive()
                 runCatching { runTask(id) }
-                if (pending.decrementAndGet() <= 0) stopSelfSafely()
+                if (pending.decrementAndGet() <= 0 && stopSelfResult(lastStartId)) stopSelfSafely()
             }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         if (intent?.action == ACTION_ENQUEUE) {
             val id = intent.getStringExtra(EXTRA_ID)
             val task = if (id != null) DownloadStore.task(id) else null
             if (task == null) {
                 // 同进程入队时理论上不会走到这里；真发生了也必须先满足「5 秒内 startForeground」
-                startForegroundCompat(notifications.placeholder())
+                runCatching { startForegroundCompat(notifications.placeholder()) }
                 stopSelfSafely()
             } else {
-                startForegroundCompat(notifications.progress(task, 0L, task.request.sizeHint))
+                // 5 秒窗口内起前台服务；被系统拒绝（后台限制 / 权限被关）时如实落成失败，
+                // 而不是让异常直接把进程打崩
+                val started = runCatching {
+                    startForegroundCompat(notifications.progress(task, 0L, task.request.sizeHint))
+                }
+                if (started.isFailure) {
+                    DownloadStore.update(task.id) {
+                        it.copy(
+                            status = DownloadStatus.FAILED,
+                            failure = DownloadFailure(DownloadErrorCode.FOREGROUND_DENIED),
+                            updatedAtMs = System.currentTimeMillis(),
+                        )
+                    }
+                    DownloadStore.task(task.id)?.let { notifications.finished(it, ok = false) }
+                    stopSelfSafely()
+                    return START_NOT_STICKY
+                }
                 pending.incrementAndGet()
                 queue.trySend(task.id)
             }
@@ -114,13 +140,13 @@ class DownloadService : Service() {
         // 排队期间被取消：清掉半截文件，保持「可重试」语义
         if (CancelRegistry.isCanceled(id)) {
             CancelRegistry.clear(id)
-            DownloadPaths.partFile(this, queued.request.fileName).delete()
+            DownloadPaths.partFile(this, id, queued.request.fileName).delete()
             return
         }
         if (queued.status != DownloadStatus.QUEUED) return
 
         DownloadStore.update(id) { it.copy(status = DownloadStatus.RUNNING, updatedAtMs = System.currentTimeMillis()) }
-        val target = DownloadPaths.partFile(this, queued.request.fileName)
+        val target = DownloadPaths.partFile(this, id, queued.request.fileName)
         val result = engine.download(
             request = queued.request,
             target = target,

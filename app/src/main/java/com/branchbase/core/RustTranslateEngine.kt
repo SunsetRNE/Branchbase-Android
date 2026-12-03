@@ -49,9 +49,13 @@ class RustTranslateEngine(
             return EngineResult.Fail(FailKind.AUTH, "尚未配置 API Key")
         }
 
-        // 1.4.54 起所有协议都需要显式模型（默认模型只挂在「地址行」上，不再有全局默认）：
+        // 1.4.54 起所有**外部模型协议**都需要显式模型（默认模型只挂在「地址行」上，不再有全局默认）：
         // 与其发出去等一句 400，不如在这里就停下并说清去哪儿填。Rust 侧也有同一道兜底。
-        if (current.model.isBlank()) {
+        //
+        // 判据必须带 `requiresKey`：MyMemory 是**零配置**后端，设置里根本没有模型行 ——
+        // 以前对所有后端都检查模型，默认的 MyMemory 一上来就被判成「尚未配置模型」，
+        // 归 AUTH 后立刻熔断整条翻译链路（「开箱即坏」）。模型只属于外部模型接入。
+        if (current.requiresModel) {
             return EngineResult.Fail(
                 FailKind.AUTH,
                 "尚未配置模型：请在「设置 → 沉浸式翻译 → 模型」里填写，或点「获取模型列表」选一个",

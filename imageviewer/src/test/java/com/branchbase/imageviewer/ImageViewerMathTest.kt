@@ -92,4 +92,39 @@ class ImageViewerMathTest {
         assertTrue(ImageViewerMath.isAtUnitScale(1.03f))
         assertFalse(ImageViewerMath.isAtUnitScale(1.2f))
     }
+
+    @Test
+    fun `缩放锚点：手指下的点在缩放前后不漂移`() {
+        // 容器 1000x800（缩放原点 = 中心 500,400），当前 2x、位移 (30,-20)，
+        // 在 (700,300) 处捏合放大到 3x：该点必须仍在 (700,300)。
+        val w = 1000f
+        val h = 800f
+        val scale = 2f
+        val nextScale = 3f
+        val offsetX = 30f
+        val offsetY = -20f
+        val cx = 700f
+        val cy = 300f
+        val factor = nextScale / scale
+        val (nx, ny) = ImageViewerMath.zoomOffset(
+            offsetX = offsetX,
+            offsetY = offsetY,
+            panX = 0f,
+            panY = 0f,
+            centroidX = cx,
+            centroidY = cy,
+            containerWidth = w,
+            containerHeight = h,
+            factor = factor,
+        )
+        // 公式：offset' = offset * factor + (centroid - center) * (1 - factor)
+        assertEquals(offsetX * factor + (cx - w / 2f) * (1f - factor), nx, 1e-3f)
+        assertEquals(offsetY * factor + (cy - h / 2f) * (1f - factor), ny, 1e-3f)
+
+        // 不变式：手指下的内容点在缩放前后的屏幕位置一致
+        val contentX = w / 2f + (cx - w / 2f - offsetX) / scale
+        val contentY = h / 2f + (cy - h / 2f - offsetY) / scale
+        assertEquals(cx, w / 2f + nextScale * (contentX - w / 2f) + nx, 1e-3f)
+        assertEquals(cy, h / 2f + nextScale * (contentY - h / 2f) + ny, 1e-3f)
+    }
 }

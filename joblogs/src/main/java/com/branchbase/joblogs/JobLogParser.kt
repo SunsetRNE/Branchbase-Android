@@ -3,6 +3,22 @@ package com.branchbase.joblogs
 /** GitHub 日志行首的 ISO 时间戳（`2026-09-07T13:42:35.1234567Z `）。 */
 private val LOG_TIMESTAMP = Regex("^\\d{4}-\\d{2}-\\d{2}T[0-9:.]+Z ?")
 
+/**
+ * ANSI 转义序列：CSI（颜色 / 光标 / 擦除）、OSC（超链接 / 标题）与单字符 ESC。
+ *
+ * GitHub 的彩色日志把终端的颜色码原样塞进每行（如 `\u001B[32m✓\u001B[0m`）。
+ * 不清掉的话：行里混着不可见的 `\u001B[32m`，搜索 / 「仅看错误」都匹配不到用户看到的文字；
+ * 真机上还可能出现方块。只去**控制序列**，正文一律不动。
+ */
+private val ANSI_ESCAPE = Regex(
+    "\u001B\\][^\u0007\u001B]*(?:\u0007|\u001B\\\\)" + // OSC：ESC ] … BEL / ESC 反斜线
+        "|\u001B\\[[0-9;?]*[ -/]*[@-~]" + // CSI：ESC [ 参数 终止符
+        "|\u001B[@-Z\\\\^_]", // 单字符 ESC 序列
+)
+
+/** 去掉 ANSI 控制序列（纯函数，有单测；正文原样保留）。 */
+fun stripAnsi(line: String): String = ANSI_ESCAPE.replace(line, "")
+
 /** 去掉 GitHub 日志行首的 ISO 时间戳（保留正文，便于阅读）。 */
 fun stripLogTimestamp(line: String): String = LOG_TIMESTAMP.replaceFirst(line, "")
 
@@ -34,12 +50,13 @@ fun splitJobLogBySteps(log: String): List<LogSegment> {
     }
 
     log.split('\n').forEach { raw ->
-        val line = stripLogTimestamp(raw.trimEnd('\r'))
+        // 先剥 ANSI 再剥时间戳：有些行的时间戳前还挂着颜色码
+        val line = stripLogTimestamp(stripAnsi(raw.trimEnd('\r')))
         val groupAt = line.indexOf("##[group]")
         when {
             groupAt >= 0 -> {
                 flush()
-                currentTitle = line.substring(groupAt + "##[group]".length).trim()
+                currentTitle = stripAnsi(line.substring(groupAt + "##[group]".length)).trim()
             }
 
             line.contains("##[endgroup]") -> {

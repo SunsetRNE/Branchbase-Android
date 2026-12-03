@@ -104,6 +104,7 @@ import com.branchbase.ui.decision.parseRepoStats
 import com.branchbase.ui.home.MY_REPOS_PATH
 import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.loadStateOf
+import com.branchbase.ui.repository.openInBrowser
 import com.branchbase.ui.log.FrameWatch
 import com.branchbase.ui.log.LogLevel
 import com.branchbase.ui.log.LogManager
@@ -436,6 +437,10 @@ fun ProjectsScreen(sessionJson: String, onBack: () -> Unit) {
     LaunchedEffect(Unit) { Logger.ui("进入项目页", "Compose") }
     val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optNonNullString("access_token") }.getOrNull() ?: ""
     val host = runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
+    val login = runCatching {
+        JSONObject(sessionJson).getJSONObject("user").optNonNullString("login")
+    }.getOrNull().orEmpty()
+    val projectContext = LocalContext.current
     var projects by remember { mutableStateOf<List<ProjectItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var refreshKey by remember { mutableIntStateOf(0) }
@@ -468,8 +473,16 @@ fun ProjectsScreen(sessionJson: String, onBack: () -> Unit) {
         SubPageHeader(stringResource(R.string.nav_projects), onBack) {
             RefreshButton { refreshKey++ }
             Spacer(Modifier.width(12.dp))
+            // 新建项目走 GitHub 网页：Projects V2 的创建是 GraphQL mutation，
+            // 需要 owner id 与字段表单；这里给的是「在浏览器里继续」，比一个点了没反应的按钮诚实。
             Box(
-                Modifier.clip(RoundedCornerShape(6.dp)).background(Primer.Green500).padding(horizontal = 12.dp, vertical = 5.dp),
+                Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Primer.Green500)
+                    .clickable(enabled = login.isNotBlank()) {
+                        openInBrowser(projectContext, "https://$host/users/$login/projects")
+                    }
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

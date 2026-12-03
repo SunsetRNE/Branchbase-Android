@@ -286,7 +286,6 @@ fun RunDetailContent(
     logStore: JobLogStore,
     onBack: () -> Unit,
     onOpenLog: (Long, Long?) -> Unit,
-    onReRun: (WorkflowItem) -> Unit,
 ) {
     WorkflowRunDetailScreen(
         sessionJson = sessionJson,
@@ -296,7 +295,6 @@ fun RunDetailContent(
         logStore = logStore,
         onBack = onBack,
         onOpenLog = onOpenLog,
-        onReRun = onReRun,
     )
 }
 

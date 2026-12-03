@@ -37,5 +37,6 @@
     <string name="downloader_failed_with_reason">下载失败：%1$s</string>
     <string name="downloader_placeholder_text">准备下载</string>
     <string name="downloader_error_background_timeout">后台下载超时（系统限制），可重试续传</string>
+    <string name="downloader_error_foreground">系统不允许后台下载（前台服务被拒）</string>
     <string name="downloader_error_checksum">文件校验失败（sha256 不匹配）</string>
 </resources>

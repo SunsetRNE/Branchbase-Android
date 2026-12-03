@@ -95,6 +95,16 @@ data class TranslateConfig(
     val ready: Boolean get() = !providerKind.requiresKey || apiKey.isNotBlank()
 
     /**
+     * 发请求前是否该因为「没填模型」拦下来。
+     *
+     * 只有**外部模型接入**需要模型名；MyMemory 是零配置后端，设置里连模型行都没有。
+     * 以前对所有后端都查模型，默认后端一上来就被判成「尚未配置模型」并熔断 —— 开箱即坏。
+     *
+     * 纯逻辑（可单测）；Rust 侧 `require_model` 只被四档外部协议调用，不覆盖 MyMemory。
+     */
+    val requiresModel: Boolean get() = providerKind.requiresKey && model.isBlank()
+
+    /**
      * **译文缓存变体指纹**（进缓存键，见 `TranslateCache` 的类注释）。
      *
      * 组成：后端 + **协议** + 模型 + 接入地址。这四样任一变化都会改变译文，所以必须换键 ——

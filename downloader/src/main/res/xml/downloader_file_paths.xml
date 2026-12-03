@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- FileProvider 暴露范围：只暴露下载目录（getExternalFilesDir(null)/downloads）。
-     范围越小越安全 —— 安装器 / 「用其他应用打开」只需要这一个目录的读权限。 -->
+<!-- FileProvider 暴露范围：只暴露下载目录（getExternalFilesDir(null)/downloads）
+     与工作流产物解压目录（cacheDir/wf-artifact）。
+     范围越小越安全 —— 安装器 / 「用其他应用打开」只需要这两个目录的读权限。
+
+     wf-artifact 这一条是**必须的**：工作流产物（zip）解到 cacheDir 之后要交给安装器，
+     少了它 FileProvider.getUriForFile 会抛 IllegalArgumentException，安装按钮只会得到
+     「无法读取安装包」。钉子：FileProviderPathsTest。 -->
 <paths>
     <external-files-path name="downloads" path="downloads/" />
+    <cache-path name="wf-artifact" path="wf-artifact/" />
 </paths>

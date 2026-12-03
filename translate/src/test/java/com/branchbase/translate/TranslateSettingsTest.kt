@@ -159,4 +159,14 @@ class TranslateSettingsTest {
         assertEquals(LANG_EN, TranslateLang.sourceOf(LANG_ZH))
         assertEquals(TranslateLang.EN, TranslateLang.byCode("EN"))   // 大小写不敏感
     }
+
+    @Test
+    fun `只有外部模型接入才要求模型名`() {
+        assertFalse(TranslateConfig().requiresModel)
+        assertFalse(TranslateConfig(provider = TranslateProvider.MYMEMORY.code, model = "").requiresModel)
+        assertTrue(TranslateConfig(provider = TranslateProvider.EXTERNAL.code, apiKey = "k").requiresModel)
+        assertFalse(
+            TranslateConfig(provider = TranslateProvider.EXTERNAL.code, apiKey = "k", model = "gpt-4o-mini").requiresModel,
+        )
+    }
 }
