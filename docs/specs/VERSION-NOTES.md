@@ -848,6 +848,67 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   贡献墙 >500ms 冻帧 0 / P95 ≤16.6ms 与 413 的 30 天 / 一年 / 半年视图（当时外部网络不通，
 >   进度数据取不到）、419 遗留的「6 列表 TTL 内零网络」（同因网络不通）。
 
+> ⓾ **隐藏 Tab 的三路隔离（语义 / 指针 / 焦点）、凭据横幅移出内容层、传统底栏去掉悬浮留白、Git 抽屉按实测让位**（2026-12-04，versionCode 421，M2 416）：
+>   ① **隐藏 Tab 隔离（issue #3 P1-9，本单主项）**：`TabSwitcher` 的 `KeepAliveTab` 与
+>   `SpringCoverSwitcher` 的 `CoverLayer` 原来只按透明度跳过**绘制** —— 隐藏页仍然留在**无障碍树**
+>   （读屏读出别的 Tab 的按钮与标题）、**命中测试**（当前页在那一点的子树上没有触碰节点时，
+>   事件落到下面的隐藏页：点到别的 Tab 的按钮、滑到别的 Tab 的列表）与**焦点遍历**里
+>   （切走时输入框还持有焦点，键盘留在没有内容的页面上）。新增
+>   [`ui/navigation/HiddenLayer.kt`](../../app/src/main/java/com/branchbase/ui/navigation/HiddenLayer.kt) 的
+>   `Modifier.hiddenLayerIsolation(isCurrent)`，三条通道各一条：
+>   `clearAndSetSemantics { }`（整棵子树的语义清掉，读屏读到「这里什么都没有」）；
+>   `pointerInput` 在 **`PointerEventPass.Initial`**（根 → 叶，先于任何子节点识别器）把每个
+>   `change` 标记为已消费 —— `clickable` / `detectTapGestures` 的
+>   `awaitFirstDown(requireUnconsumed = true)` 会跳过、`scrollable` / `draggable` 的
+>   `awaitPointerSlopOrCancellation` 看到 `isConsumed` 直接取消（**只拦按下是不够的**：
+>   拖动识别器不看按下、只看位移有没有被消费）；
+>   `focusProperties { canFocus = false }`（Compose 的焦点目标沿祖先链收集 `FocusProperties`，
+>   直到最近的 `focusTarget` —— 这层里的每个焦点目标都拿不到新焦点，已在焦点上的也会被清掉）。
+>   当前层**原样返回**、不引入任何额外节点。**没有**改成「隐藏就 uncompose」：保活的全部价值
+>   就是组合 / `remember` / 滚动位置原地留着，`if (active) content()` 会把它们一起丢掉。
+>   `LocalPageActive` / `LocalPageActiveState` 两条通道、`PageResumeEffect` 的「隐藏不取消在飞请求」、
+>   `rememberSaveableStateHolder` 四项契约一个字没动。
+>   真机（Android 16 / 120Hz，421 perfBeta，覆盖安装 420→421 后 `dumpsys package` 为 **versionCode 421**）：
+>   首页 ⇄ 消息两个方向切换后 `android_get_state` 的树里都只剩当前页节点（切到消息后没有
+>   「常用仓库 / 待处理 / 仓库卡片」；切回首页后没有「消息加载失败 / 筛选 / 刷新」）；
+>   在消息页（错误态、页内不可滚动）上用同一段 `700,2400 → 700,900` 的上滑，隐藏的首页列表
+>   **没有**滚动（切回首页首条仍是「夜深了，SunsetRNE」在 y=424），而同一手势在首页自己身上
+>   正常滚动（正向对照：`USER_SCROLL`、首条上移）—— 指针通道的隔离直接量到。
+>   ② **凭据横幅（P1-2）**：`RepoCredentialBanner` 与 `TabSwitcher` 原先是同一个 `Box` 的同级兄弟，
+>   `fillMaxSize()` 的页后画、把先画的横幅整条盖住（用户看不到「正在用独立凭据」＝静默换身份）。
+>   现在横幅是 `Column` 的直接子项（顶部栏与内容区之间），页内容从它下面开始 —— 不是浮窗、
+>   不遮内容；文案与「改用账号」动作未动。
+>   ③ **传统底栏边距（P1-4）**：`NavigationShell` 的**非悬浮**分支原先也套着悬浮槽位的
+>   `padding(horizontal = 12dp, vertical = 8dp)`，整宽栏因此四周多一圈只有悬浮胶囊才该有的缝。
+>   占位分支的槽位留白归零（栏自己铺满整宽、底色到屏幕边缘）；悬浮分支的 12dp /
+>   `navPlan.verticalSlot` 一处没少。`navigationBarsPadding()` 仍只由栏自己承担一次
+>   （`GlassBackdropTest` 第四条继续钉着壳子不许补）。
+>   ④ **工作台避让（P1-5）**：Git 抽屉的 `bottomInset` 从写死 `if (floatingBar) 72.dp else 8.dp`
+>   改成读 `LocalFloatingBarReservedHeight.current`（415 起是动态 local、栏实测高度含手势条与
+>   上下留白，360dp 机上 ≈88dp）；占位形态下发 0 时退回具名的 `NonFloatingSheetGap = 8.dp`。
+>   与消息页多选条 / 撤销条、决策页贴底按钮同一个数。
+>   ⑤ **360dp 多选条计数区（P1-5 附带）**：`NotifSelectionBar` 左侧「已选 N / 共 M」在 360dp 上
+>   只剩 **54dp**（360 − 左右各 8dp − 5 枚动作各 58dp），而同一屏的顶部多选栏已经各显示
+>   「已选 N」「/ 共 M」；底部这条只留**动作**，5 枚动作拿整行（剩余宽度由 `weight` 吸收、仍靠右）。
+>   资源 `label_selected_of_visible` 因此不再被引用（`isShrinkResources` 会裁掉）。
+>   未做（如实记）：417 的动效残留（`GlassBar` / `NavigationBar` / `LiquidGlassDrag` 未接
+>   `MotionRuntime`）、`.height` → `.heightIn(min)`、`systemLocales`、硬编码中文与 `Color.White`
+>   都不在本单；页面保活策略与动效时长未动。
+>   验证：`:app:testDebugUnitTest` **1676 例 / 1675 通过 / 0 失败 / 1 skipped**（420 基线 1668；
+>   净 +8：`HiddenLayerIsolationTest` 4、`FloatingLayeringTest` 4）；`:editor` **17 / 0**、
+>   `:joblogs` **22 / 0**、`:downloader` 47 / 0、`:imageviewer` 10 / 0；本机 `:translate` 的 9 条
+>   中文方法名 `NoClassDefFoundError` 为**已知偶发**（本轮复现，app 模块全绿）；`cargo test`
+>   **183 / 0 / 1 ignored**（未改 Rust）；`assembleDebug` **34,288,329 B**（增量产物；
+>   `aapt2 dump badging` 核对 **versionCode 421**）；`assemblePerfBeta` **17,460,332 B**、
+>   `class_defs` **6,200**、icons **0**、`baseline.prof` **6,078 B** / `baseline.profm` 718 B
+>   （`apk-stats` 四项断言通过）；i18n 与 EN 门禁通过。APK 在最后一次主源码改动之后构建，
+>   之后只新增测试文件（不进包）。
+>   **真机未验（写明，不当作已验）**：② 凭据横幅与 ④ Git 抽屉让位需要「私有仓库 + 仓库凭据 +
+>   打开代码页的 Git 模式」，本机 perf 包网络不通、也没有可用的仓库凭据，未进入这两个状态；
+>   ③ 传统底栏的像素余量在**浅色**主题下栏底色与页面底色都是纯白、量不出 12dp 差（深色下
+>   `#161B22` vs `#0D1117` 可量），换主题途中用户开始使用手机（前台为系统翻译工具），按约定
+>   没有抢前台 —— 这三项只有源码钉子（`FloatingLayeringTest` 4 例）与结构性结论。
+
 
 > ㊿ **README 主文档不再被拦成 204：空白正文修复**（2026-12-02，versionCode 411，407 真机冒烟发现）：
 >   `ReadmeWebView` 用 `loadDataWithBaseURL` 把 GitHub 已渲染的 HTML 交给 WebView；但
@@ -7707,8 +7768,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（420 → 129）
+## 三、`versionCode` 流水（421 → 129）
 
+- **421**：隐藏 Tab 隔离（`hiddenLayerIsolation`：`clearAndSetSemantics` + `PointerEventPass.Initial` 消费 + `focusProperties { canFocus = false }`，`KeepAliveTab` 与 `CoverLayer` 共用）、凭据横幅移到内容区上一层、传统底栏不再套悬浮槽位留白、Git 抽屉按 `LocalFloatingBarReservedHeight` 让位、360dp 多选条去掉重复计数（2.0.0）
+  —— 上面 ⓾（M2 416，一次提交，故 +1）。
 - **420**：重组与后台唤醒：通知列表虚拟化（组头 / 每行各自一条 LazyColumn item + 稳定 key；可见列表 / 搜索 / 分类与关注点计数改 `derivedStateOf`，分组结构 `remember(rows, layout)`）、22 处调用时新建的 `Regex` 提到顶层、README WebView 接前后台（`WebViewRunGate`：在窗口上 且 ≥ STARTED 才 `onResume`）并补全 `release()`（摘三个 JS 桥 + 摘视图 + destroy）、`HangWatch` 退后台阻塞等待探针、任务中心 2 秒 / 运行详情 1 秒计时包进 `repeatOnLifecycle(STARTED)`、`LocalFloatingBarReservedHeight` 改 `compositionLocalOf` 不再第 2 帧全树重组（2.0.0）
   —— 上面 ⓽（M2 415，一次提交，故 +1）。
 - **419**：缓存与 IO：6 个仓库列表在 TTL 内不再回源（`getCached` 返回新鲜度、`fresh` 提前返回；`ListForceGate` 把自增计数器翻译成一次性 force；发布 latest 与列表同 TTL 缓存）、草稿 `walkTopDown` 与多文件草稿扫描移 IO、`search_cache` 补 `expireAt`/`createdAt` 索引并走显式 2→3 迁移、写入 + LRU 淘汰合并为 `@Transaction`、`NotifPrMetaStore`/`ProfileCache`/`NotifSnapshot.previews` 补上限与串行化、`CardSurface` 去掉重复裁剪（2.0.0）

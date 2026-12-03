@@ -1372,7 +1372,6 @@ fun NotificationScreen(
         ) {
             NotifSelectionBar(
                 selectedCount = selected.size,
-                visibleCount = visibleIds.size,
                 running = bulkRunning,
                 // 批量动作只作用于「可见的选中项」：不会误伤被筛选掉 / 已归档的条目
                 onRead = { runBulk(BulkOp.READ, selected) },

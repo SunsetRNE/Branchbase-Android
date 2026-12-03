@@ -1,0 +1,164 @@
+package com.branchbase.ui.navigation
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * **浮层层级与让位值**的源码级钉子（issue #3 P1-2 / P1-4 / P1-5）。
+ *
+ * 与本包其它源码级测试同一套路：这些问题的共同表现是「真机上看一眼才知道」——
+ * 横幅被页内容盖住、传统底栏多一圈留白、贴底抽屉被玻璃栏压住 —— 而在 JVM 单测里
+ * 既没有 Compose 运行时、也没有屏幕像素。所以钉**结构**：谁画在谁上面、谁读哪个值、
+ * 哪份留白只属于悬浮形态。
+ *
+ * 三条契约（改之前先读）：
+ * 1. **横幅是内容区的上一层，不是浮窗**。它必须和页内容分属不同的布局行；同级兄弟时
+ *    `fillMaxSize()` 的页会把先画的横幅整条盖住（P1-2 的原形状）。用 `zIndex` 抬成浮窗
+ *    则违反「横幅是状态，不遮内容」这条。
+ * 2. **悬浮槽位的 12dp / 8dp 只属于悬浮形态**。占位形态的栏是不透明整宽条，再套一层
+ *    就是「比设计多一圈留白」（P1-4）。系统手势条内边距仍只由栏自己承担一次。
+ * 3. **页面贴底件一律读 `LocalFloatingBarReservedHeight`**（415 起是动态 local），
+ *    不许再按「悬浮 / 占位」写死 dp —— 写死的那份与实测差一截（72dp vs ≈88dp，P1-5）。
+ */
+class FloatingLayeringTest {
+
+    private fun source(path: String): String {
+        val file = File(path)
+        assertTrue("找不到源文件：${file.absolutePath}（单测工作目录应为 app 模块根）", file.exists())
+        return file.readText()
+    }
+
+    /**
+     * 去注释后的源码：这些断言钉的是「代码里有没有这件事」，注释里写着同样的词不算。
+     *
+     * 直接把整段 KDoc 留下会制造假红（例如 `NavigationShell` 的文件头里就写着
+     * `navigationBarsPadding()` 的约定），所以扫之前先剥掉 `//` 与块注释。
+     */
+    private fun code(path: String): String = source(path)
+        .replace(Regex("/\\*[\\s\\S]*?\\*/"), "")
+        .lines()
+        .filterNot { it.trimStart().startsWith("//") }
+        .joinToString("\n")
+
+    private val shellPath = "src/main/java/com/branchbase/ui/navigation/NavigationShell.kt"
+    private val repoPath = "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt"
+    private val notifPanelPath = "src/main/java/com/branchbase/ui/notification/NotificationPanel.kt"
+    private val notifScreenPath = "src/main/java/com/branchbase/ui/notification/NotificationScreen.kt"
+
+    @Test
+    fun `悬浮槽位留白只属于悬浮形态`() {
+        val shell = code(shellPath)
+        val floatingAt = shell.indexOf("private fun FloatingNavigationShell(")
+        assertTrue("找不到 FloatingNavigationShell", floatingAt > 0)
+        val placeholder = shell.substring(0, floatingAt)
+        val floating = shell.substring(floatingAt)
+
+        // 旧形状是「两处都套 `horizontal = FloatingSlotHorizontal`」：占位分支一处、悬浮分支一处。
+        // 现在只允许悬浮分支那一处（常量声明本身不算，它不带 `horizontal = `）。
+        assertEquals(
+            "占位形态的栏槽位又套上了悬浮留白（P1-4）：栏自己铺满整宽，这圈 12dp 只属于悬浮胶囊",
+            1,
+            Regex("horizontal = FloatingSlotHorizontal").findAll(shell).count(),
+        )
+        assertTrue(
+            "那唯一的一处必须在悬浮分支里",
+            floating.contains("horizontal = FloatingSlotHorizontal") && !placeholder.contains("horizontal = FloatingSlotHorizontal"),
+        )
+        assertFalse(
+            "占位分支不许再用悬浮槽位的纵向留白（8dp）",
+            placeholder.contains("vertical = FloatingSlotVertical"),
+        )
+        assertFalse(
+            "占位形态不许替栏补 navigationBarsPadding —— 三个栏各自都取了，壳子再加就是叠两层",
+            placeholder.contains("navigationBarsPadding()"),
+        )
+    }
+
+    @Test
+    fun `Git 抽屉与消息页贴底件读同一个让位值`() {
+        val repo = code(repoPath)
+        assertTrue(
+            "Git 抽屉必须读壳子实测的让位高度（415 起是 compositionLocalOf）",
+            repo.contains("val barReserved = LocalFloatingBarReservedHeight.current"),
+        )
+        assertTrue(
+            "让位值要真的传给抽屉（占位形态下发 0 时退回贴边留白）",
+            repo.contains("bottomInset = sheetBottomInset") &&
+                repo.contains("if (barReserved > 0.dp) barReserved else NonFloatingSheetGap"),
+        )
+        assertFalse(
+            "不许再按「悬浮 / 占位」写死抽屉让位（72dp 与实测的 ≈88dp 差一截，动作条被压住）",
+            repo.contains("if (floatingBar) 72.dp else 8.dp") ||
+                repo.contains("bottomInset = if (floatingBar)"),
+        )
+        assertTrue(
+            "占位形态的贴边留白要有名字（不许再散落一个裸 8dp）",
+            repo.contains("private val NonFloatingSheetGap = 8.dp"),
+        )
+
+        val notif = code(notifScreenPath)
+        assertTrue(
+            "消息页多选条 / 撤销条仍按同一个值让位（与 Git 抽屉同一条契约）",
+            notif.contains("barReserved = LocalFloatingBarReservedHeight.current") &&
+                notif.contains("padding(bottom = barReserved)"),
+        )
+    }
+
+    @Test
+    fun `多选条不再重复计数`() {
+        val panel = code(notifPanelPath)
+        val bar = panel.substringAfter("fun NotifSelectionBar(", missingDelimiterValue = "")
+        assertTrue("找不到 NotifSelectionBar", bar.isNotEmpty())
+
+        assertFalse(
+            "底部多选条不再渲染「已选 N / 共 M」：360dp 上它只剩 54dp（360 − 16 − 5×58），" +
+                "而顶部多选栏已经用 label_selected + suffix_of_total 各显示一个数（P1-5）",
+            bar.contains("label_selected_of_visible"),
+        )
+        assertTrue(
+            "动作仍靠右（剩余宽度由 weight 吸收）、仍是 5 枚",
+            bar.contains("Spacer(Modifier.weight(1f))") &&
+                Regex("SelectionAction\\(BranchbaseIcons").findAll(bar).count() == 5,
+        )
+        assertTrue(
+            "顶部多选栏必须还在显示两个数 —— 底部那条去掉的前提就是「信息没丢」",
+            panel.contains("stringResource(R.string.label_selected, selectedCount)") &&
+                panel.contains("stringResource(R.string.suffix_of_total, visibleCount)"),
+        )
+        assertTrue(
+            "顶部多选栏仍接收选中数 / 可见数",
+            code(notifScreenPath).contains("NotifSelectionTopBar(") &&
+                code(notifScreenPath).contains("visibleCount = visibleIds.size"),
+        )
+    }
+
+    @Test
+    fun `凭据横幅在内容区的上一层`() {
+        val repo = code(repoPath)
+        val tabRouteAt = repo.indexOf("RepoRoute.Tab ->")
+        assertTrue("找不到仓库 Tab 骨架", tabRouteAt > 0)
+
+        val bannerAt = repo.indexOf("RepoCredentialBanner(", tabRouteAt)
+        assertTrue("找不到 RepoCredentialBanner 调用点", bannerAt > tabRouteAt)
+        val contentBoxAt = repo.indexOf("Box(Modifier.weight(1f).fillMaxWidth()) {", bannerAt)
+        assertTrue("找不到内容区的 Box", contentBoxAt > bannerAt)
+        val switcherAt = repo.indexOf("TabSwitcher(", contentBoxAt)
+        assertTrue("找不到仓库页的 TabSwitcher", switcherAt > contentBoxAt)
+
+        assertTrue(
+            "横幅必须在内容区那一层**之前**出现（Column 的直接子项）—— 与页内容同级时会被 fillMaxSize 的页盖住",
+            bannerAt < contentBoxAt && contentBoxAt < switcherAt,
+        )
+        assertFalse(
+            "不许用 zIndex 把横幅抬成浮窗（横幅是状态，不该遮住页内容）",
+            repo.substring(tabRouteAt, contentBoxAt).contains("zIndex"),
+        )
+        assertTrue(
+            "横幅仍由「有独立凭据」这一个条件门控（不要顺手改成常显）",
+            repo.substring(bannerAt - 200, bannerAt).contains("if (activeToken != null)"),
+        )
+    }
+}

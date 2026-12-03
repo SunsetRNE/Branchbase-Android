@@ -937,11 +937,21 @@ private fun SaveViewRow(
  * 高度 54dp 与底部导航同宽，进入/退出多选时列表的滚动位置与视觉重心都不跳。
  *
  * 执行中有进度转圈且按钮禁用；「退出」始终可用（请求会在后台跑完，不该把用户锁住）。
+ *
+ * ## 计数为什么不在这条上（issue #3 P1-5）
+ *
+ * 这一条原来左侧还有一段「已选 N / 共 M」。360dp 屏上算一笔账就明白它有多挤：
+ * 整行 360 − 左右各 8dp − 5 枚动作各 58dp = **54dp**，而「已选 12 / 共 348」在
+ * 12.5sp 下要 ~130dp —— 用户看到的是「已选 12…」，等于没有。
+ *
+ * 两个数在**同一屏的顶部多选栏**（[NotifSelectionTopBar]）里已经各占一席
+ * （「已选 N」+「/ 共 M」），且那条栏与本条永远是同一次多选态的两端（都由 `inSelection` 驱动）。
+ * 底部这条因此只留**动作**：去掉重复信息后，5 枚动作在 360dp 上也拿到了整行宽度
+ * （留白由 weight 吸收，动作仍靠右，与改动前的视觉重心一致）。
  */
 @Composable
 fun NotifSelectionBar(
     selectedCount: Int,
-    visibleCount: Int,
     running: Boolean,
     onRead: () -> Unit,
     onDone: () -> Unit,
@@ -967,16 +977,9 @@ fun NotifSelectionBar(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.state_processing), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
-                Spacer(Modifier.weight(1f))
-            } else {
-                Text(
-                    stringResource(R.string.label_selected_of_visible, selectedCount, visibleCount),
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Primer.TextPrimary,
-                    modifier = Modifier.weight(1f).padding(start = 4.dp),
-                )
             }
+            // 动作一律靠右：计数已由顶部多选栏承担，这里只负责吸收剩余宽度
+            Spacer(Modifier.weight(1f))
             SelectionAction(BranchbaseIcons.Filled.MarkEmailRead, stringResource(R.string.state_read), !running && selectedCount > 0, onRead)
             SelectionAction(BranchbaseIcons.Filled.Done, stringResource(R.string.state_done), !running && selectedCount > 0, onDone)
             SelectionAction(BranchbaseIcons.Filled.VolumeOff, stringResource(R.string.action_mute), !running && selectedCount > 0, onMute)

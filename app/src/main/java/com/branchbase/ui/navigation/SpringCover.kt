@@ -306,6 +306,9 @@ internal fun coverDirection(fromOrder: Int, toOrder: Int): Int = when {
  * 2. **下发 [LocalPageActive]**：只有当前页是 `true`。退场中的旧页必须放手，
  *    否则它会吃掉紧接着的返回键（详见 [pageIsCurrent]）；
  * 3. **`order` 必须稳定且唯一**：它同时承担「方向」和「谁先谁后」，两页给同一个数就没有方向。
+ * 4. **非当前层要摘掉交互**：保活让每一层都留在组合树里，于是隐藏层也在命中测试 / 无障碍树 /
+ *    焦点遍历里。只跳过绘制是不够的（issue #3 P1-9），`CoverLayer` 与 `KeepAliveTab` 都过同一个
+ *    [hiddenLayerIsolation]。覆盖期间被盖住的那一页同样放手。
  *
  * @param state 当前目的地（枚举 / data class 等可比较值）
  * @param order 目的地的**并列顺序**（小 = 左，大 = 右）。方向完全由它决定，页面自己不需要知道「我在哪」。
@@ -494,7 +497,10 @@ private fun CoverLayer(
             }
             .drawWithContent {
                 if (active || visible) drawContent()
-            },
+            }
+            // 与 [TabSwitcher] 的保活层同一条纪律：非当前层在语义 / 指针 / 焦点上都不存在。
+            // 覆盖期间被盖住的那一页（visible = true）也在此列 —— 它已经在退场，不该再接受新的点按。
+            .hiddenLayerIsolation(isCurrent = active),
     ) {
         content()
     }

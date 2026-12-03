@@ -92,6 +92,7 @@ import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.GlassBar
 import com.branchbase.ui.navigation.GlassBarItem
+import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.navigation.MoreBubbleHandle
 import com.branchbase.ui.navigation.MoreBubbleItem
 import com.branchbase.ui.navigation.NavigationShell
@@ -1382,24 +1383,30 @@ fun RepositoryScreen(
                                 },
                             )
 
+                            // 身份可见性：回退 / 覆盖后，这个仓库里的**写操作**不再以当前账号执行。
+                            //
+                            // 它必须占**自己的一行**（Column 的直接子项），不能和被切换的页共用
+                            // 同一个 Box：那样两者是同级兄弟，`fillMaxSize()` 的页后画、把先画的横幅
+                            // 整条盖住 —— 用户看不到「正在用独立凭据」，等于静默换身份（issue #3 P1-2）。
+                            // 也不用 `zIndex` 把它抬成浮窗：横幅是状态，不该遮住页内容。
+                            if (activeToken != null) {
+                                RepoCredentialBanner(
+                                    login = activeCredentialLogin,
+                                    onUseAccount = {
+                                        accountOnly = true
+                                        credentialFallback = false
+                                        tokenOverride = null
+                                        overrideLogin = null
+                                        refreshTick++
+                                        Logger.local("用户选择改用账号：$owner/$repo", "私有仓库")
+                                    },
+                                )
+                            }
+
                             Box(Modifier.weight(1f).fillMaxWidth()) {
                                 // 切 Tab 的淡入淡出放在**内容区**自己身上：顶部栏与底部导航栏
                                 // 都不参与这个动效 —— 之前把 page 放进外层路由时，整个骨架（含栏）
                                 // 被同级动效一起播，栏就在切页面时上下跳
-                                if (activeToken != null) {
-                                    // 身份可见性：回退/覆盖后，这个仓库里的**写操作**不再以当前账号执行
-                                    RepoCredentialBanner(
-                                        login = activeCredentialLogin,
-                                        onUseAccount = {
-                                            accountOnly = true
-                                            credentialFallback = false
-                                            tokenOverride = null
-                                            overrideLogin = null
-                                            refreshTick++
-                                            Logger.local("用户选择改用账号：$owner/$repo", "私有仓库")
-                                        },
-                                    )
-                                }
                                 TabSwitcher(
                                     state = page,
                                     modifier = Modifier.fillMaxSize(),
@@ -1971,8 +1978,19 @@ private fun CodePageGitPanel(
         ),
     )
 
-    // 底栏形态决定抽屉要让开多少：悬浮栏盖在页面上，非悬浮栏是占位的
-    val floatingBar by GlassNavigationRuntime.enabled.collectAsState()
+    // 抽屉底部要让开多少：**读壳子量出来的值**，不再按「悬浮 / 占位」写死 72 / 8（issue #3 P1-5）。
+    //
+    // 悬浮形态下栏是覆盖层（页面铺到屏底），抽屉贴底时动作条会落在栏后面。写死 72dp 的
+    // 那份账和实际差一截：栏自己带着 `navigationBarsPadding()`（手势条 24dp 上下）+
+    // 上下各 8dp 留白 + 48dp 栏高 ≈ 88dp（360dp 机 / 三键导航下还会变），
+    // 于是动作条永远被压住最后十几 dp。现在改读 `LocalFloatingBarReservedHeight`
+    // （栏实测高度，首帧退回名义值；**占位形态下发 0**），与消息页多选条 / 撤销条、
+    // 决策页贴底按钮是同一个数。
+    //
+    // 占位形态下抽屉本来就止于栏上方，仍留 [NonFloatingSheetGap] 的贴边留白，
+    // 与改动前视觉一致。
+    val barReserved = LocalFloatingBarReservedHeight.current
+    val sheetBottomInset = if (barReserved > 0.dp) barReserved else NonFloatingSheetGap
 
     GitWorkbenchSheet(
         stage = stage,
@@ -1984,9 +2002,7 @@ private fun CodePageGitPanel(
         onRefresh = onRefresh,
         actions = barActions,
         more = moreActions,
-        // 悬浮玻璃栏盖在页面之上（页面延伸到屏幕底）：抽屉底部让 72dp，动作条才不被压住。
-        // 非悬浮栏是占位的（页面本来就止于栏上方）：不需要额外内边距，否则整块会被抬高。
-        bottomInset = if (floatingBar) 72.dp else 8.dp,
+        bottomInset = sheetBottomInset,
         content = { kind, height ->
             GitPanelContent(
                 kind = kind,
@@ -2298,6 +2314,15 @@ private val BRANCH_LIST_HEIGHT = 240.dp
 private const val BRANCH_LIST_HEIGHT_DP = 240
 private val BRANCH_ROW_HEIGHT = 40.dp
 private const val BRANCH_ROW_HEIGHT_DP = 40
+
+/**
+ * **占位形态**（非悬浮底栏）下 Git 抽屉的贴边留白。
+ *
+ * 占位形态的页面本来就止于栏上方，抽屉不需要躲栏；这 8dp 只是「抽屉底边不贴死屏幕底」的呼吸位，
+ * 与改动前的观感一致。悬浮形态不用它 —— 那时让位高度由壳子量出来
+ * （见 `GitWorkbenchSheet(bottomInset = …)` 调用点）。
+ */
+private val NonFloatingSheetGap = 8.dp
 
 private val branchPages = setOf(
     RepoPage.Overview, RepoPage.Code, RepoPage.Workflows,

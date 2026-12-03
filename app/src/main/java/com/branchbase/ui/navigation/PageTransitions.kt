@@ -741,6 +741,9 @@ fun <S> TabSwitcher(
  *   但不再为看不见的页面付绘制代价（隐藏页仍会被布局，那是保活的固有成本）；
  * - **当前页压在最上面**（[zIndex]）：交叉的那几帧里两页同时在屏，新页必须在旧页之上；
  * - 透明度在 `graphicsLayer` / 绘制期读，不触发每帧重组（`Motion.kt` 里那条约定）。
+ * - **隐藏层不只是不画**：语义 / 指针 / 焦点三路一起隔离（[hiddenLayerIsolation]）——
+ *   「不画」解决的是像素，另外三路才是「用户能不能碰到另一页」（issue #3 P1-9）。
+ *   这一步与保活完全不冲突：组合树原样留着，只摘交互。
  */
 @Composable
 private fun KeepAliveTab(
@@ -765,7 +768,9 @@ private fun KeepAliveTab(
             .fillMaxSize()
             .zIndex(if (active) 1f else 0f)
             .graphicsLayer { this.alpha = alpha }
-            .drawWithContent { if (alpha > ALPHA_EPSILON) drawContent() },
+            .drawWithContent { if (alpha > ALPHA_EPSILON) drawContent() }
+            // 读屏 / 指针 / 焦点：隐藏页在这三条通道上都不存在（见 [hiddenLayerIsolation]）。
+            .hiddenLayerIsolation(isCurrent = active),
     ) {
         val activeState = rememberPageActiveState(active)
         CompositionLocalProvider(

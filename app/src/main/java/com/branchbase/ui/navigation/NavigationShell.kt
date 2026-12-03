@@ -87,6 +87,10 @@ val LocalFloatingBarReservedHeight = compositionLocalOf { 0.dp }
  * | 布局 | `Column`：内容区 + 栏各占一行 | `Box`：内容铺满，栏**盖**在底部 |
  * | 栏身后 | 没有内容（栏自己不透明地占满一行） | 是真实的页面像素 —— 玻璃能采到东西 |
  * | 内边距 | 回传 0（栏已让出位置） | **也是 0**（见下，这里刻意不留白） |
+ * | 栏槽位留白 | **0**：栏自己铺满整宽（底色到屏幕边缘） | 12dp 左右 / 8dp 上下（胶囊与内容之间的缝） |
+ *
+ * 最后一行是 2026-12 的修正（issue #3 P1-4）：占位形态原先也套着悬浮槽位那份
+ * 12dp / 8dp，于是整宽栏被一圈只属于悬浮形态的留白框住，比设计多出四周的缝。
  *
  * 悬浮形态存在的**唯一理由是背景采样**：占位形态里栏身后空无一物，`RenderEffect` 也好、
  * `Modifier.blur` 也好，都只能模糊自己画出来的那点色块 —— 那不是玻璃，是一块半透明塑料。
@@ -205,15 +209,22 @@ fun NavigationShell(
             ) + fadeIn(tween(MotionRuntime.duration(ElementMotion.REVEAL_MS))),
             exit = ExitTransition.None,
         ) {
-            // 悬浮/玻璃形态的统一承载槽：内容仍可从栏下方穿过，
-            // 但导航栏距屏幕边缘与手势条由槽位集中声明，避免各实现重复补 inset。
+            // **占位形态：槽位就是栏本身，不加任何留白**（issue #3 P1-4）。
+            //
+            // 这里原先套着悬浮槽位的 `padding(horizontal = FloatingSlotHorizontal,
+            // vertical = FloatingSlotVertical)` —— 那份 12dp / 8dp 是**悬浮形态**的规格：
+            // 栏是浮在内容上的胶囊，四周要露出页面。可占位形态的栏是不透明的整宽条
+            // （三个调用点的 `RepoBottomBar` / `ProfileBubbleNavigationBar` /
+            // `BranchbaseNavigationBar` 都自己铺 `BackgroundSecondary` 到底），
+            // 再套一圈悬浮留白就成了「一条离屏幕边缘 12dp、上面还空 8dp 的灰条」，
+            // 比设计多出一圈只有悬浮形态才该有的间隙。
+            //
+            // 系统手势条内边距仍由**栏自己**承担（见文件头「栏的进出由自己负责」，
+            // `GlassBackdropTest` 第四条钉着壳子不许再补一条 `navigationBarsPadding()`）：
+            // 壳子这里只负责「让栏占满整行」。悬浮形态的槽位留白在
+            // [FloatingNavigationShell] 里，一处都没少。
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = FloatingSlotHorizontal,
-                        vertical = FloatingSlotVertical,
-                    ),
+                modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 bar()
