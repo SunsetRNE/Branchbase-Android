@@ -21,7 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -58,8 +58,19 @@ val FloatingBarReservedHeight: Dp = FloatingSlotVertical * 2 + GlassBackdrop.Con
 /**
  * 把 [FloatingBarReservedHeight] 下发给页面内容；**占位形态下是 0**
  * （栏已独占一行、内容区本来就在栏上方，页面不长）。页面一律读这个值，不要自己写死 80dp。
+ *
+ * ## 为什么是 `compositionLocalOf` 而不是 `staticCompositionLocalOf`（M2 415 / review #4 P1-13）
+ *
+ * 这个值**不是编译期常量**：它是 `onSizeChanged` 量出来的真实栏高，第 2 帧才从名义值变成实测值。
+ * `staticCompositionLocalOf` 的契约是「值几乎不变，变了就让 Provider 下**整棵子树**重组」——
+ * 于是进主界面 / 仓库页 / 个人页的第二帧各有一次全树重组，而读者只有 3 处
+ * （贴底浮动件的让位：[FloatingBarAwareLists]、消息页筛选球、决策页贴底按钮）。
+ * 换成动态 local 后，值变化只让**真正读它**的那几个组合作用域重组。
+ *
+ * 代价：动态 local 每次读都要向 CompositionLocalMap 登记读者（静态版只查一次表）。
+ * 读者只有 3 处、值只在栏高变化时改，这个代价远小于一次全树重组。
  */
-val LocalFloatingBarReservedHeight = staticCompositionLocalOf { 0.dp }
+val LocalFloatingBarReservedHeight = compositionLocalOf { 0.dp }
 
 /**
  * 带底部导航栏的页面骨架：**导航栏的槽位在这里，不在页面切换器里**。

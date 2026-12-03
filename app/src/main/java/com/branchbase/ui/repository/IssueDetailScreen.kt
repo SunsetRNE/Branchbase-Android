@@ -1446,9 +1446,15 @@ private fun entryKey(e: TimelineEntry): String = when (e) {
     is TimelineEntry.Event -> "e${e.kind}-${e.createdAt}-${e.text.hashCode()}"
 }
 
-/** 正文是否必须用 WebView 渲染（HTML 标签 / 图片，MarkdownBody 不覆盖这两种）。 */
+/**
+ * 正文是否必须用 WebView 渲染（HTML 标签 / 图片，MarkdownBody 不覆盖这两种）。
+ *
+ * 正则提到顶层：每打开一条 issue 都会调一次，模式是常量。
+ */
+private val HTML_TAG_RE = Regex("</?[A-Za-z][^>]*>")
+
 private fun needsRichRenderer(body: String): Boolean =
-    body.contains(Regex("</?[A-Za-z][^>]*>")) || body.contains("![")
+    body.contains(HTML_TAG_RE) || body.contains("![")
 
 @Composable
 private fun AuthorAvatar(login: String, url: String?, size: Int) {

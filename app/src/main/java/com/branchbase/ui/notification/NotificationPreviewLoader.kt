@@ -53,6 +53,27 @@ data class NotificationPreview(
 /** 评论 path 的严格形态：`/repos/{owner}/{repo}/(issues|pulls)?/?comments/{数字}` */
 private val COMMENT_PATH = Regex("^/repos/[^/]+/[^/]+/(?:(?:issues|pulls)/)?comments/\\d+$")
 
+// ── [previewText] 的 markdown 折叠规则 ─────────────────────────────────────
+//
+// 全部提升为**顶层 `private val`**：`previewText` 每条评论预览都要跑一遍，原来 15 条规则
+// 每次调用各新建一个 `Regex`（编译一次正则 = 一次解析 + 一次状态机构建）。规则本身是常量，
+// 与输入无关，提到顶层后只编译一次。`Regex` 不可变、线程安全，多个预览并发调用也没问题。
+private val HTML_COMMENT = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
+private val HTML_TAG = Regex("</?[A-Za-z][^>]*>")
+private val MD_IMAGE = Regex("!\\[[^\\]]*]\\([^)]*\\)")
+private val MD_LINK = Regex("\\[([^\\]]*)]\\([^)]*\\)")
+private val MD_FENCE = Regex("```[A-Za-z0-9_+-]*")
+private val MD_BOLD_STAR = Regex("\\*\\*(.+?)\\*\\*", RegexOption.DOT_MATCHES_ALL)
+private val MD_BOLD_UNDER = Regex("__(.+?)__", RegexOption.DOT_MATCHES_ALL)
+private val MD_ITALIC_STAR = Regex("\\*(.+?)\\*", RegexOption.DOT_MATCHES_ALL)
+private val MD_ITALIC_UNDER = Regex("_(.+?)_", RegexOption.DOT_MATCHES_ALL)
+private val MD_HEADING = Regex("^\\s*#{1,6}\\s+", setOf(RegexOption.MULTILINE))
+private val MD_QUOTE = Regex("^\\s*>\\s?", setOf(RegexOption.MULTILINE))
+private val MD_BULLET = Regex("^\\s*[-*+]\\s+", setOf(RegexOption.MULTILINE))
+private val MD_ORDERED = Regex("^\\s*\\d+[.)]\\s+", setOf(RegexOption.MULTILINE))
+private val MD_DIVIDER = Regex("^\\s*([-*_])\\1{2,}\\s*$", setOf(RegexOption.MULTILINE))
+private val BLANK_RUN = Regex("\\s+")
+
 /**
  * 从完整 API URL 提取 path（复用同包 [extractPathFromUrl]）。解析失败返回 null。
  *
@@ -107,29 +128,29 @@ fun latestCommentPath(commentUrl: String): String? {
 fun previewText(markdown: String, maxChars: Int = 140): String {
     var t = markdown
     // ① HTML 注释：整段丢弃
-    t = t.replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), " ")
+    t = t.replace(HTML_COMMENT, " ")
     // ② HTML 标签：去标签、留文字
-    t = t.replace(Regex("</?[A-Za-z][^>]*>"), "")
+    t = t.replace(HTML_TAG, "")
     // ③ 图片：整段丢弃
-    t = t.replace(Regex("!\\[[^\\]]*]\\([^)]*\\)"), " ")
+    t = t.replace(MD_IMAGE, " ")
     // ④ 链接：只留可见文字
-    t = t.replace(Regex("\\[([^\\]]*)]\\([^)]*\\)"), "$1")
+    t = t.replace(MD_LINK, "$1")
     // ⑤ 代码围栏 + 行内反引号
-    t = t.replace(Regex("```[A-Za-z0-9_+-]*"), " ")
+    t = t.replace(MD_FENCE, " ")
     t = t.replace("`", "")
     // ⑥ 强调标记（先长后短）
-    t = t.replace(Regex("\\*\\*(.+?)\\*\\*", RegexOption.DOT_MATCHES_ALL), "$1")
-    t = t.replace(Regex("__(.+?)__", RegexOption.DOT_MATCHES_ALL), "$1")
-    t = t.replace(Regex("\\*(.+?)\\*", RegexOption.DOT_MATCHES_ALL), "$1")
-    t = t.replace(Regex("_(.+?)_", RegexOption.DOT_MATCHES_ALL), "$1")
+    t = t.replace(MD_BOLD_STAR, "$1")
+    t = t.replace(MD_BOLD_UNDER, "$1")
+    t = t.replace(MD_ITALIC_STAR, "$1")
+    t = t.replace(MD_ITALIC_UNDER, "$1")
     // ⑦ 行首标记
-    t = t.replace(Regex("^\\s*#{1,6}\\s+", setOf(RegexOption.MULTILINE)), "")
-    t = t.replace(Regex("^\\s*>\\s?", setOf(RegexOption.MULTILINE)), "")
-    t = t.replace(Regex("^\\s*[-*+]\\s+", setOf(RegexOption.MULTILINE)), "")
-    t = t.replace(Regex("^\\s*\\d+[.)]\\s+", setOf(RegexOption.MULTILINE)), "")
-    t = t.replace(Regex("^\\s*([-*_])\\1{2,}\\s*$", setOf(RegexOption.MULTILINE)), " ")
+    t = t.replace(MD_HEADING, "")
+    t = t.replace(MD_QUOTE, "")
+    t = t.replace(MD_BULLET, "")
+    t = t.replace(MD_ORDERED, "")
+    t = t.replace(MD_DIVIDER, " ")
     // ⑧ 折行 + 收敛空白
-    t = t.replace(Regex("\\s+"), " ").trim()
+    t = t.replace(BLANK_RUN, " ").trim()
 
     // ⑨ 截断：以**码点**为单位（不是 UTF-16 char），这样 emoji 这类四字节字符不会被拦腰切断
     if (maxChars <= 0) return ""

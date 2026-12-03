@@ -39,6 +39,9 @@ object PrefsJsonCache {
     /** 计划口径：首页列表缓存 5 分钟。 */
     const val TTL_MS = 5 * 60 * 1000L
 
+    /** 文件名里的非法字符（每次读写都要用，不能在函数里重建 Regex）。 */
+    private val UNSAFE_FILE_NAME = Regex("[^A-Za-z0-9._-]")
+
     internal const val HEADER_PREFIX = "v1"
 
     /** 缓存条目：原始 JSON + 写入时刻（0 = 从旧 prefs 抄来的，视为过期）。 */
@@ -131,5 +134,5 @@ object PrefsJsonCache {
         savedAtMs > 0L && nowMs >= savedAtMs && nowMs - savedAtMs <= ttlMs
 
     private fun sanitize(name: String): String =
-        name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifBlank { "entry" }
+        name.replace(UNSAFE_FILE_NAME, "_").take(80).ifBlank { "entry" }
 }

@@ -149,6 +149,23 @@ class MainActivity : ComponentActivity() {
      * 正常路径由 `NetworkWatch` 的网络回调覆盖；这里兜的是「回调没投到（后台冻结 / 平台差异）」
      * 的情况 —— 否则用户从 VPN 客户端切回来时，App 还带着接入前的结论。
      */
+    /**
+     * 前 / 后台切换：主线程卡顿守望只在**看得见界面**时探。
+     *
+     * 探针是常驻 1Hz 的（见 [HangWatch]），退后台还继续投就是纯白干的周期唤醒 ——
+     * M2 门禁「退桌面静置 60s 零周期唤醒」量的是这条。用 `onStart` / `onStop` 而不是
+     * `onResume` / `onPause`：后者在弹窗、分屏失焦时也会触发，而那时界面仍可能在被画。
+     */
+    override fun onStart() {
+        super.onStart()
+        HangWatch.setForeground(true)
+    }
+
+    override fun onStop() {
+        HangWatch.setForeground(false)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         NetworkWatch.refresh(applicationContext)

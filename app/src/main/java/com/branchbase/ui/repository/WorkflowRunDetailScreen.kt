@@ -133,8 +133,6 @@ fun WorkflowRunDetailScreen(
     var jobLogs by remember { mutableStateOf<Map<Long, JobLog>>(emptyMap()) }
     var logPending by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var logFailed by remember { mutableStateOf<Set<Long>>(emptySet()) }
-    // 运行中：耗时每秒走动（靠它刷新，而不是靠网络）
-    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
 
     // 产物下载状态：与系统通知同源（任务表在 :downloader 里），
     // 退出页面再回来、甚至退到后台，进度都还在 —— 与发布附件那条路同一套
@@ -237,15 +235,6 @@ fun WorkflowRunDetailScreen(
         }
     }
 
-    // 运行中：耗时每秒走动
-    LaunchedEffect(run?.status) {
-        if (!RunPollPolicy.shouldPoll(run?.status, foreground = true)) return@LaunchedEffect
-        while (isActive) {
-            nowMs = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
-
     // 运行中：轮询「任务状态」，任务定稿时抓一次日志（详见 RunPollPolicy）
     LaunchedEffect(owner, repo, runId, run?.status) {
         if (!RunPollPolicy.shouldPoll(run?.status, foreground = true)) return@LaunchedEffect
@@ -333,10 +322,6 @@ fun WorkflowRunDetailScreen(
     }
 
     val progress = remember(jobs) { runProgress(jobs) }
-    val elapsed = run?.let { r ->
-        if (r.status == RunPollPolicy.RUNNING) elapsedSince(r.runStartedAt, nowMs)
-        else durationMillis(r.runStartedAt, r.updatedAt)
-    }
     val title = run?.let { "${it.name.ifBlank { "Run" }} · #${it.runNumber}" } ?: "Run #$runId"
     // 失败任务排最前（稳定排序）：打开页面第一眼就是挂掉的那个
     val orderedJobs = jobs
@@ -417,7 +402,18 @@ fun WorkflowRunDetailScreen(
 
             else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
                 run?.let { r ->
-                    item { RunHeaderCard(run = r, progress = progress, elapsedMs = elapsed) }
+                    // 耗时只在头部这一项里读时钟：每秒变化的状态**不放在根组合**，
+                    // 否则「运行中」的每一秒都会把整个页面（任务卡 / 产物 / 注解）重组一遍。
+                    item {
+                        val running = r.status == RunPollPolicy.RUNNING
+                        val nowMs = rememberRunningClock(running)
+                        val elapsed = if (running) {
+                            elapsedSince(r.runStartedAt, nowMs)
+                        } else {
+                            durationMillis(r.runStartedAt, r.updatedAt)
+                        }
+                        RunHeaderCard(run = r, progress = progress, elapsedMs = elapsed)
+                    }
                 }
 
                 item {
@@ -640,4 +636,32 @@ private fun ArtifactAction(
             color = if (enabled) Primer.Gray000 else Primer.TextTertiary,
         )
     }
+}
+
+/**
+ * 运行中耗时的每秒时钟：**只在 Activity ≥ STARTED 时走**，且返回值只在读取它的那一项里生效。
+ *
+ * 两条都是为了 review #4 P1-12：
+ * 1. 原来的 ticker 是裸 `LaunchedEffect` + `while (isActive)`：退到后台、Activity 已 STOPPED，
+ *    组合树还在，于是仍每秒改一次状态 —— 后台周期唤醒，且每次都要重组整页；
+ * 2. `nowMs` 原来在根组合读：一变化，整页（任务卡 / 产物 / 注解）全部重新执行一遍组合。
+ *    现在状态读在 `item {}` 里，重组范围收在头部那一张卡。
+ *
+ * 计时只影响一句「已运行 N 分」，后台不需要它精确到秒；回到前台由 `repeatOnLifecycle`
+ * 立刻恢复，第一帧就是当前时间。
+ */
+@Composable
+private fun rememberRunningClock(active: Boolean): Long {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(active, lifecycleOwner) {
+        if (!active) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                now = System.currentTimeMillis()
+                delay(1_000)
+            }
+        }
+    }
+    return now
 }

@@ -21,6 +21,9 @@ object AvatarCache {
 
     private const val DIR = "avatars"
 
+    /** login 只用来拼文件名；非法字符替换成 `_`。常量模式，不在每次取文件时重建。 */
+    private val UNSAFE_LOGIN = Regex("[^A-Za-z0-9._-]")
+
     /** 某账号的头像缓存文件（可能不存在）。 */
     fun fileFor(context: Context, login: String): File =
         File(File(context.filesDir, DIR), sanitize(login) + ".png")
@@ -102,7 +105,7 @@ object AvatarCache {
 
     /** login 只用于拼文件名，这里挡掉路径分隔符等异常字符。 */
     private fun sanitize(login: String): String =
-        login.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        login.replace(UNSAFE_LOGIN, "_")
 }
 
 /**

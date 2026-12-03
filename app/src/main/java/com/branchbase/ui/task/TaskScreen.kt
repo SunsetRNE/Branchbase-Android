@@ -38,12 +38,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.branchbase.R
 import com.branchbase.ui.TintChip
 import com.branchbase.ui.cardSurface
@@ -84,12 +87,17 @@ fun TaskScreen(onBack: () -> Unit) {
         scope.launch { tasks = TaskStore.list(context) }
     }
 
-    LaunchedEffect(Unit) {
-        tasks = TaskStore.list(context)
-        // 运行中任务短时更新（每 2 秒）
-        while (true) {
-            delay(2000)
+    // 运行中任务短时更新（每 2 秒）。**只在页面可见时跑**：退到后台后 Activity 停在 STOPPED，
+    // 组合树还在 —— 不门控的话这里会一直每 2 秒读一次数据库（review #4 P1-12「后台唤醒」）。
+    // 回到前台会先补一次读取，所以不会显示停留在后台期间的状态。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, context) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             tasks = TaskStore.list(context)
+            while (true) {
+                delay(2000)
+                tasks = TaskStore.list(context)
+            }
         }
     }
 

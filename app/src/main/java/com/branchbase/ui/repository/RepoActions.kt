@@ -30,6 +30,13 @@ import com.branchbase.core.optNonNullString
 object RepoActions {
 
     /**
+     * 422 响应体里的 GitHub 原话（`{"message":"..."}`）。
+     *
+     * 提到顶层：只在复刻失败时用，但模式是常量，没必要每次失败都重新编译一遍。
+     */
+    private val ERROR_MESSAGE = Regex("\"message\"\\s*:\\s*\"([^\"]+)\"")
+
+    /**
      * 关系态查询：一次拿齐星标 / 关注 / 复刻能力，外加 watchers 计数。
      *
      * 字段与网页版一一对应；`viewerSubscription` 读不出 Custom（GraphQL 只有三态），
@@ -353,7 +360,7 @@ object RepoActions {
         if (res.startsWith("ERROR:")) {
             val msg = res.removePrefix("ERROR:").let { raw ->
                 // 422 的响应体里有 GitHub 的原话（重名、被禁用等），比状态码有用
-                Regex("\"message\"\\s*:\\s*\"([^\"]+)\"").find(raw)?.groupValues?.get(1) ?: raw
+                ERROR_MESSAGE.find(raw)?.groupValues?.get(1) ?: raw
             }
             Logger.net("POST /repos/$owner/$repo/forks 失败：$msg", "GitHubAPI")
             return ForkResult(error = msg.take(160))

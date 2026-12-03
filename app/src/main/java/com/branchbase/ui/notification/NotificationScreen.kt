@@ -53,6 +53,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -316,47 +317,67 @@ fun NotificationScreen(
 
     val previewRequested = remember { mutableSetOf<String>() }
 
-    // ── 可见数据 ──
+    // ── 可见数据（**按数据键重算，不随每次重组重算**，review #4 P1-9a）──
     // ⚠️ 从这里到 [categoryCounts] 这一整段必须在 [markReadRemote] / [runBulk] 等函数**之前**：
     //    Kotlin 的局部变量不能被声明在它上面的函数前向引用，而那些函数要读 [rows]
     //    （折叠行代表 N 条，写远端必须打散）。
-    // 计算顺序固定为「分类基准 → 类型/时间维度 → 排序」，三段各自独立、可分别解释；
+    //
+    // 计算顺序固定为「分类基准 → 类型/时间维度 → 排序 → 折叠」，每段各自独立、可分别解释；
     // 之前是「先按类型/时间过滤再各分类各写一遍」，加一个分类就要复制一遍过滤逻辑。
-    val now = System.currentTimeMillis()
+    //
+    // ⚠️ 有几处 `remember` 必须带 key：`doneItems` / `doneIds` / `discardedIds` 是
+    // `remember(archiveVersion / discardVersion)` 的**普通值**（不是 State），闭包会把它们
+    // **按值**捕获；归档 / 丢弃后不重建 derivedState，它们就会一直用旧集合（丢弃完列表不消失）。
+    // 所以这一类按 `archiveVersion` / `discardVersion` 重建；依赖它们的下游 derived 再按
+    // 上游 derived 重建（`remember(categoryBaseState)` / `remember(dimensionedState)` 等）。
+    //
+    // 为什么用 `derivedStateOf` 而不是 `remember(keys)`：这些计算的输入是
+    // `List<Notification>`（data class，带 ImageVector），`remember(keys)` 每次重组都要做
+    // 一遍**结构比较**，几百条时比较本身就不比重新过滤便宜；`derivedStateOf` 只订阅
+    // 「读到的快照状态」，状态没写就不重算，也不做值比较。
+    //
+    // 时钟：范围筛选的「现在」取**重算那一刻**的时间。7 天 / 30 天是粗粒度口径，
+    // 页面停留期间不需要跟着秒走（原来每次重组都换一个 now，同一份列表在两个组合里
+    // 可能得出不同结果，反而更难解释）。
     // 归档条目还原成与网络同构的行；「已丢弃」的在 [notifCategoryBase] 里统一滤掉
     val doneItems = remember(archive) { archive.filter { it.isDone }.map { it.toNotification() } }
-    val liveItems = items.filterNot { it.id in doneIds || it.id in discardedIds }
 
-    // 分类过滤是纯函数（`notifCategoryBase`）：三条本地覆盖 × 四个分类的矩阵有单测钉住，
-    // 别把 when 挪回组合体里 —— 那正是「丢弃完在别的分类里复活」这类 bug 的温床。
-    val categoryBase = notifCategoryBase(
-        category = category,
-        items = items,
-        doneItems = doneItems,
-        participatingItems = participatingItems,
-        doneIds = doneIds,
-        discardedIds = discardedIds,
-    )
-    val maxAge = range.maxAgeMs
-    val dimensioned = categoryBase
-        // 关注点是**第二条轴**（要我做什么），接在状态基准之后、类型/时间之前；
-        // 三者都是「与」关系，顺序不影响结果，按「先在语义上收窄，再按类型/时间收窄」排便于解释
-        .filter { matchesAnyFocus(it, focus, prMeta[it.id], threadScans[it.id]?.unresolved) }
-        .filter { labelFilter.isEmpty() || prMeta[it.id]?.labels?.any { l -> l.name in labelFilter } == true }
-        .filter { milestoneFilter == null || prMeta[it.id]?.milestone == milestoneFilter }
-        .filter { types.isEmpty() || it.subjectType in types }
-        .filter { maxAge == null || now - it.updatedAtMs <= maxAge }
-    val visible = sortedNotifications(dimensioned, sort, prMeta)
+    /** 分类基准（纯函数 `notifCategoryBase`：三条本地覆盖 × 四个分类的矩阵有单测钉住）。 */
+    val categoryBaseState = remember(archiveVersion, discardVersion) {
+        derivedStateOf {
+            notifCategoryBase(
+                category = category,
+                items = items,
+                doneItems = doneItems,
+                participatingItems = participatingItems,
+                doneIds = doneIds,
+                discardedIds = discardedIds,
+            )
+        }
+    }
+
+    /** 类型 / 时间 / 关注点 / 标签 / 里程碑五条轴过滤后的可见列表（未排序）。 */
+    val dimensionedState = remember(categoryBaseState) {
+        derivedStateOf {
+            val cutoff = range.maxAgeMs?.let { System.currentTimeMillis() - it }
+            categoryBaseState.value.filter {
+                matchesFilters(it, focus, prMeta, threadScans, labelFilter, milestoneFilter, types, cutoff)
+            }
+        }
+    }
+    val dimensioned = dimensionedState.value
 
     /**
-     * 渲染用的行：把「同一仓库 + 同一工作流 + 同一分支 + 同一天」的**相邻** CI 通知折成一行
-     * （见 [collapseCiRuns]）。
+     * 渲染用的行：排序后再把「同一仓库 + 同一工作流 + 同一分支 + 同一天」的**相邻** CI 通知
+     * 折成一行（见 [collapseCiRuns]）。
      *
      * ⚠️ 位置有要求：必须在 [markReadRemote] / [runBulk] 这些函数**之前**声明 ——
      * 它们要读 [rows]（折叠行代表 N 条，写远端必须打散），而局部变量不能被前向引用。
-     * 值由排序后的可见列表派生 —— 紧跟在 [visible] 之后。
      */
-    val rows = collapseCiRuns(visible)
+    val rowsState = remember(dimensionedState) {
+        derivedStateOf { collapseCiRuns(sortedNotifications(dimensionedState.value, sort, prMeta)) }
+    }
+    val rows = rowsState.value
 
     /**
      * 搜索后的**渲染行**：`query` 非空时按「标题 / 仓库名」本地过滤（不区分大小写）。
@@ -365,14 +386,28 @@ fun NotificationScreen(
      * 「操作覆盖哪些行」。区间选择 / 刷选 / 全选都跟着 [listRows] 走（用户看得到的才可选），
      * 而批量写远端与「全部已读」的本地回滚仍按 [rows]。
      */
-    val listRows = remember(rows, query) {
-        val q = query.trim()
-        if (q.isEmpty()) rows
-        else rows.filter { n ->
-            n.title.contains(q, ignoreCase = true) ||
-                n.repoFullName.contains(q, ignoreCase = true)
+    val listRowsState = remember(rowsState) {
+        derivedStateOf {
+            val q = query.trim()
+            val all = rowsState.value
+            if (q.isEmpty()) all
+            else all.filter { n ->
+                n.title.contains(q, ignoreCase = true) ||
+                    n.repoFullName.contains(q, ignoreCase = true)
+            }
         }
     }
+    val listRows = listRowsState.value
+
+    /** 渲染行的 id 串：同时是「补拉评审状态 / 未解决讨论」的 effect key（稳定实例，免每次重组重算）。 */
+    val listRowIdsState = remember(listRowsState) { derivedStateOf { listRowsState.value.map { it.id } } }
+    val listRowIds = listRowIdsState.value
+
+    /** 「未丢弃 / 未归档」的收件箱（未读徽标的口径）。 */
+    val liveItemsState = remember(archiveVersion, discardVersion) {
+        derivedStateOf { items.filterNot { it.id in doneIds || it.id in discardedIds } }
+    }
+    val liveItems = liveItemsState.value
 
     /**
      * 已展开的折叠行 key（取 [Notification.allIds] 的首个 id）。
@@ -400,9 +435,9 @@ fun NotificationScreen(
         NotifPrMetaStore.clear()
         prMeta = emptyMap()
     }
-    // 可见集合变化时补拉：`listRows` 的 id 串作为 key（滚动 / 筛选 / 下拉刷新都会变），
+    // 可见集合变化时补拉：`listRowIds` 作为 key（滚动 / 筛选 / 下拉刷新都会变），
     // TTL 与失败退避都在 [NotifPrMetaStore] 里，所以这里不必自己做节流。
-    LaunchedEffect(accountKey, listRows.map { it.id }) {
+    LaunchedEffect(accountKey, listRowIds) {
         val refs = prRefsOf(listRows).filter { NotifPrMetaStore.needsFetch(it.threadId, System.currentTimeMillis()) }
         if (refs.isEmpty()) return@LaunchedEffect
         fetchPrMeta(host, token, refs)
@@ -410,7 +445,7 @@ fun NotificationScreen(
     }
 
     // ── 未解决讨论：**按需**扫描（只有选中该关注点才发起；TTL 5 分钟、失败退避 10 分钟）──
-    LaunchedEffect(accountKey, focus.contains(NotifFocus.UNRESOLVED), listRows.map { it.id }) {
+    LaunchedEffect(accountKey, focus.contains(NotifFocus.UNRESOLVED), listRowIds) {
         if (!focus.contains(NotifFocus.UNRESOLVED)) return@LaunchedEffect
         val refs = prRefsOf(listRows).filter { NotifPrMetaStore.needsThreadScan(it.threadId, System.currentTimeMillis()) }
         if (refs.isEmpty()) return@LaunchedEffect
@@ -418,7 +453,7 @@ fun NotificationScreen(
         threadScans = NotifPrMetaStore.threadScansSnapshot()
     }
 
-    val visibleIds = listRows.map { it.id }.toSet()
+    val visibleIds = remember(listRowIds) { listRowIds.toSet() }
     val selected = remember(selectedIds, visibleIds) { effectiveSelection(selectedIds, visibleIds) }
     val allVisibleSelected = isAllVisibleSelected(selectedIds, visibleIds)
 
@@ -439,34 +474,21 @@ fun NotificationScreen(
     }
     val typeCounts = remember(dimensioned, types) { dimensioned.groupingBy { it.subjectType }.eachCount() }
 
-    /** 分类计数：套用**另外几条轴**（关注点 / 类型 / 时间），与列表里看到的条数一致 */
-    fun countOf(list: List<Notification>): List<Notification> = list
-        .filter { matchesAnyFocus(it, focus, prMeta[it.id], threadScans[it.id]?.unresolved) }
-        .filter { labelFilter.isEmpty() || prMeta[it.id]?.labels?.any { l -> l.name in labelFilter } == true }
-        .filter { milestoneFilter == null || prMeta[it.id]?.milestone == milestoneFilter }
-        .filter { types.isEmpty() || it.subjectType in types }
-        .filter { maxAge == null || now - it.updatedAtMs <= maxAge }
-
-    /**
-     * 关注点计数：只套用类型 / 时间，**不套用关注点自己**。
-     *
-     * 套了自己的话，勾上「CI」之后其余五个的计数会全部变成 0（因为并集里只剩 CI 的那些），
-     * 读起来像「别的关注点没有消息」，而用户其实只是还没取消 CI。
-     */
-    fun focusCountOf(list: List<Notification>): List<Notification> = list
-        .filter { types.isEmpty() || it.subjectType in types }
-        .filter { maxAge == null || now - it.updatedAtMs <= maxAge }
-
-    // 计数与列表走**同一个**纯函数：各写一遍过滤是这个页面出过 bug 的地方
-    // （已丢弃的条目若只从列表里滤掉、没从计数里滤掉，面板上就会出现「全部 12」但只有 11 行）
-    val categoryCounts = remember(items, participatingItems, doneItems, doneIds, discardedIds, types, range, prMeta) {
-        NotifCategory.entries.associateWith { c ->
-            countOf(
-                notifCategoryBase(c, items, doneItems, participatingItems, doneIds, discardedIds),
-            ).size
+    // 计数与列表走**同一个**判定（[matchesFilters]）：各写一遍过滤是这个页面出过 bug 的地方
+    // （已丢弃的条目若只从列表里滤掉、没从计数里滤掉，面板上就会出现「全部 12」但只有 11 行）。
+    /** 分类计数：套用**另外几条轴**（关注点 / 标签 / 里程碑 / 类型 / 时间），与列表里看到的条数一致 */
+    val categoryCountsState = remember(archiveVersion, discardVersion) {
+        derivedStateOf {
+            val cutoff = range.maxAgeMs?.let { System.currentTimeMillis() - it }
+            NotifCategory.entries.associateWith { c ->
+                notifCategoryBase(c, items, doneItems, participatingItems, doneIds, discardedIds)
+                    .count {
+                        matchesFilters(it, focus, prMeta, threadScans, labelFilter, milestoneFilter, types, cutoff)
+                    }
+            }
         }
     }
-
+    val categoryCounts = categoryCountsState.value
 
     /** 标签候选：取自当前已富化的 PR，按出现次数取前 12 个（再多就不是「筛」而是「翻」了） */
     val availableLabels = remember(prMeta) {
@@ -479,8 +501,19 @@ fun NotificationScreen(
         prMeta.values.mapNotNull { it.milestone }.distinct().take(8)
     }
 
-    /** 关注点计数的底：只套用类型 / 时间（见 [focusCountOf]） */
-    val focusCountBase = remember(categoryBase, types, range) { focusCountOf(categoryBase) }
+    /**
+     * 关注点计数的底：只套用类型 / 时间，**不套用关注点自己**。
+     *
+     * 套了自己的话，勾上「CI」之后其余五个的计数会全部变成 0（因为并集里只剩 CI 的那些），
+     * 读起来像「别的关注点没有消息」，而用户其实只是还没取消 CI。
+     */
+    val focusCountBaseState = remember(categoryBaseState) {
+        derivedStateOf {
+            val cutoff = range.maxAgeMs?.let { System.currentTimeMillis() - it }
+            categoryBaseState.value.filter { matchesTypeAndTime(it, types, cutoff) }
+        }
+    }
+    val focusCountBase = focusCountBaseState.value
 
     /** 关注点在**当前分类**下的条数（口径同上面的分类计数说明） */
     val focusCounts = remember(focusCountBase, prMeta, threadScans) {
@@ -1632,6 +1665,27 @@ private fun NotificationList(
         )
     }
 
+    // ── 分组结构：按「数据 + 布局」算一次（review #4 P1-9a「折叠在组合体现算」）──
+    // 每帧重组都重新 `groupBy` 是纯浪费：分组只依赖 rows 与布局；而 rows 已经是
+    // `derivedStateOf` 的稳定实例，所以 `remember` 的 key 比较也退化成引用比较。
+    val byRepo = remember(rows, layout) {
+        if (layout == NotifLayout.GROUP_BY_REPO || layout == NotifLayout.TWO_LEVEL) {
+            rows.groupBy { it.repoFullName }
+        } else {
+            emptyMap()
+        }
+    }
+    val byThread = remember(rows, layout) {
+        if (layout == NotifLayout.MERGE_BY_THREAD) rows.groupBy { it.url.ifBlank { it.id } } else emptyMap()
+    }
+    val byThreadInRepo = remember(byRepo, layout) {
+        if (layout == NotifLayout.TWO_LEVEL) {
+            byRepo.mapValues { (_, list) -> list.groupBy { it.url.ifBlank { it.id } } }
+        } else {
+            emptyMap()
+        }
+    }
+
     BranchbaseLazyColumn(
         state = listState,
         modifier = Modifier
@@ -1692,70 +1746,84 @@ private fun NotificationList(
                             }
                         }
                         NotifLayout.GROUP_BY_REPO -> {
-                            // 注意：分组内容必须在 for 循环里逐条调用（不能在 forEach 的普通 lambda 内调用
-                            // 可组合函数），否则协程/组合上下文不满足，编译期就会报错
-                            for ((repoName, list) in rows.groupBy { it.repoFullName }) {
+                            for ((repoName, list) in byRepo) {
+                                val expanded = forceExpandGroups || repoName in expandedGroups
                                 item(key = "repo:$repoName") {
-                                    CollapsibleGroup(
+                                    NotifGroupHeader(
                                         title = repoName,
                                         unreadCount = list.count { it.unread },
-                                        expanded = forceExpandGroups || repoName in expandedGroups,
+                                        expanded = expanded,
                                         selectionMode = forceExpandGroups,
                                         selectedState = groupSelectedState(list.map { it.id }, selectedIds),
                                         onToggleSelection = { onToggleGroupSelection(list.map { it.id }) },
                                         onToggle = { onToggleGroup(repoName) },
-                                    ) {
-                                        for (n in list) key(n.id) { rowContent(n) }
+                                    )
+                                }
+                                if (expanded) {
+                                    items(list, key = { it.id }) { n ->
+                                        Box(Modifier.animateItem()) { rowContent(n) }
                                     }
                                 }
                             }
                         }
                         NotifLayout.MERGE_BY_THREAD -> {
-                            for ((threadKey, list) in rows.groupBy { it.url.ifBlank { it.id } }) {
+                            for ((threadKey, list) in byThread) {
+                                val expanded = forceExpandGroups || threadKey in expandedGroups
                                 item(key = "thread:$threadKey") {
-                                    CollapsibleGroup(
+                                    NotifGroupHeader(
                                         title = list.first().title,
                                         unreadCount = list.count { it.unread },
-                                        expanded = forceExpandGroups || threadKey in expandedGroups,
+                                        expanded = expanded,
                                         selectionMode = forceExpandGroups,
                                         selectedState = groupSelectedState(list.map { it.id }, selectedIds),
                                         onToggleSelection = { onToggleGroupSelection(list.map { it.id }) },
                                         onToggle = { onToggleGroup(threadKey) },
-                                    ) {
-                                        for (n in list) key(n.id) { rowContent(n) }
+                                    )
+                                }
+                                if (expanded) {
+                                    items(list, key = { it.id }) { n ->
+                                        Box(Modifier.animateItem()) { rowContent(n) }
                                     }
                                 }
                             }
                         }
                         NotifLayout.TWO_LEVEL -> {
-                            for ((repoName, list) in rows.groupBy { it.repoFullName }) {
+                            for ((repoName, list) in byRepo) {
+                                val repoExpanded = forceExpandGroups || repoName in expandedGroups
                                 item(key = "l2repo:$repoName") {
-                                    CollapsibleGroup(
+                                    NotifGroupHeader(
                                         title = repoName,
                                         unreadCount = list.count { it.unread },
-                                        expanded = forceExpandGroups || repoName in expandedGroups,
+                                        expanded = repoExpanded,
                                         selectionMode = forceExpandGroups,
                                         selectedState = groupSelectedState(list.map { it.id }, selectedIds),
                                         onToggleSelection = { onToggleGroupSelection(list.map { it.id }) },
                                         onToggle = { onToggleGroup(repoName) },
-                                    ) {
-                                        for ((tKey, threadList) in list.groupBy { it.url.ifBlank { it.id } }) {
-                                            if (threadList.size > 1) {
-                                                CollapsibleGroup(
-                                                    title = threadList.first().title,
-                                                    unreadCount = threadList.count { it.unread },
-                                                    expanded = forceExpandGroups || tKey in expandedGroups,
-                                                    selectionMode = forceExpandGroups,
-                                                    selectedState = groupSelectedState(threadList.map { it.id }, selectedIds),
-                                                    onToggleSelection = { onToggleGroupSelection(threadList.map { it.id }) },
-                                                    onToggle = { onToggleGroup(tKey) },
-                                                ) {
-                                                    for (n in threadList) key(n.id) { rowContent(n) }
-                                                }
-                                            } else {
-                                                key(threadList.first().id) { rowContent(threadList.first()) }
+                                    )
+                                }
+                                if (!repoExpanded) continue
+                                for ((tKey, threadList) in byThreadInRepo[repoName].orEmpty()) {
+                                    if (threadList.size > 1) {
+                                        val threadExpanded = forceExpandGroups || tKey in expandedGroups
+                                        item(key = "l2thread:$repoName|$tKey") {
+                                            NotifGroupHeader(
+                                                title = threadList.first().title,
+                                                unreadCount = threadList.count { it.unread },
+                                                expanded = threadExpanded,
+                                                selectionMode = forceExpandGroups,
+                                                selectedState = groupSelectedState(threadList.map { it.id }, selectedIds),
+                                                onToggleSelection = { onToggleGroupSelection(threadList.map { it.id }) },
+                                                onToggle = { onToggleGroup(tKey) },
+                                            )
+                                        }
+                                        if (threadExpanded) {
+                                            items(threadList, key = { it.id }) { n ->
+                                                Box(Modifier.animateItem()) { rowContent(n) }
                                             }
                                         }
+                                    } else {
+                                        val n = threadList.first()
+                                        item(key = n.id) { Box(Modifier.animateItem()) { rowContent(n) } }
                                     }
                                 }
                             }
@@ -1800,7 +1868,8 @@ internal fun unreadRowCount(list: List<Notification>): Int {
  * 把手指位置映射到当前可见**渲染行**的 key（刷选用）。
  *
  * 分组布局下渲染行就是分组容器（`repo:x` / `thread:x` / `l2repo:x`），
- * 需要再用 [renderKeyToIds] 换成它包含的通知 id。落在 footer / 骨架屏上返回其 key（查不到映射即忽略）。
+ * 需要再用 [renderKeyToIds] 换成它包含的通知 id（行 item 即它自己，组头映射到整组）。
+ * 落在 footer / 骨架屏上返回其 key（查不到映射即忽略）。
  */
 private fun idAtOffset(y: Float, info: LazyListLayoutInfo): String? {
     val hit = info.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size } ?: return null
@@ -2413,9 +2482,15 @@ private fun SwipeToReadRow(
 
 // ───────────────────────────────── 分组 / 空态 / 骨架 ─────────────────────────────────
 
-/** 可折叠分组：标题行（标题 + 未读数 + 箭头）+ 可展开的内容（带高度过渡动画） */
+/**
+ * 分组头：标题 + 未读数 + 展开箭头（多选态换成三态复选框）。
+ *
+ * 它现在是**独立的一条 LazyColumn item**，不再把组内行包在同一个 `Column` 里
+ * （review #4 P1-9b：整组塞一个 `item { Column }`，滚动时组内所有行一起组合、离屏行也付钱）。
+ * 展开 / 收起只决定后面要不要发那些行 item；行的出现 / 消失动画交给 `animateItem()`。
+ */
 @Composable
-private fun CollapsibleGroup(
+private fun NotifGroupHeader(
     title: String,
     unreadCount: Int,
     expanded: Boolean,
@@ -2424,7 +2499,6 @@ private fun CollapsibleGroup(
     selectionMode: Boolean = false,
     selectedState: GroupSelectState = GroupSelectState.NONE,
     onToggleSelection: () -> Unit = {},
-    content: @Composable () -> Unit,
 ) {
     // 分组头的三态（全选 / 未选 / 半选）：交给 triStateToggleable 统一表达，
     // 读屏才会把「半选」播报出来 —— 只画一条横杠的话，无障碍用户无法判断点下去是「全选」还是「全不选」。
@@ -2433,65 +2507,57 @@ private fun CollapsibleGroup(
         GroupSelectState.NONE -> ToggleableState.Off
         GroupSelectState.MIXED -> ToggleableState.Indeterminate
     }
-    Column(Modifier.fillMaxWidth()) {
-        // 分组头 = **一张浮层卡**（与下面的消息卡同宽同圆角同卡距），不再是一块无阴影的色块：
-        // 1.4.99 把行改成浮层卡之后，分组头如果还是「圆角 8dp + 纯底色」，在浅色画布上
-        // 完全没有边界（白压白），整段读起来就是「一列没有容器的文字 + 一个 ›」。
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 3.dp)
-                .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
-                .then(
-                    if (selectionMode) {
-                        Modifier.triStateToggleable(
-                            state = triState,
-                            role = Role.Checkbox,
-                            onClick = onToggleSelection,
-                        )
-                    } else {
-                        Modifier.clickable { onToggle() }
-                    },
-                )
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                title,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Primer.TextPrimary,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    // 分组头 = **一张浮层卡**（与下面的消息卡同宽同圆角同卡距），不再是一块无阴影的色块：
+    // 1.4.99 把行改成浮层卡之后，分组头如果还是「圆角 8dp + 纯底色」，在浅色画布上
+    // 完全没有边界（白压白），整段读起来就是「一列没有容器的文字 + 一个 ›」。
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
+            .then(
+                if (selectionMode) {
+                    Modifier.triStateToggleable(
+                        state = triState,
+                        role = Role.Checkbox,
+                        onClick = onToggleSelection,
+                    )
+                } else {
+                    Modifier.clickable { onToggle() }
+                },
             )
-            if (unreadCount > 0) {
-                Box(Modifier.clip(CircleShape).background(Primer.Blue500).padding(horizontal = 6.dp, vertical = 1.dp)) {
-                    Text("$unreadCount", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                }
-                Spacer(Modifier.width(6.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Primer.TextPrimary,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (unreadCount > 0) {
+            Box(Modifier.clip(CircleShape).background(Primer.Blue500).padding(horizontal = 6.dp, vertical = 1.dp)) {
+                Text("$unreadCount", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
-            if (selectionMode) {
-                // 纯视觉：点击由整个分组头统一消费（triStateToggleable），避免一次点击被消费两次
-                SelectionCheckbox(
-                    checked = triState == ToggleableState.On,
-                    mixed = triState == ToggleableState.Indeterminate,
-                )
-            } else {
-                val rotation by animateFloatAsState(if (expanded) 90f else 0f, label = "arrow")
-                Icon(
-                    BranchbaseIcons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = if (expanded) stringResource(R.string.action_collapse_group) else stringResource(R.string.action_expand_group),
-                    tint = Primer.IconSecondary,
-                    modifier = Modifier.size(18.dp).rotate(rotation),
-                )
-            }
+            Spacer(Modifier.width(6.dp))
         }
-        AnimatedVisibility(visible = expanded, enter = revealEnter(), exit = revealExit()) {
-            // 组内行**保持自己的卡**（不再另套一层容器底）：上下叠成「一张组头卡 + N 张消息卡」，
-            // 与平铺布局的卡距（3dp）完全一致；以前这里再套 8dp 内边距 + 2dp 间距，
-            // 组内行会比组头窄一圈、卡距也变，读起来像另一套列表。
-            Column(Modifier.fillMaxWidth()) { content() }
+        if (selectionMode) {
+            // 纯视觉：点击由整个分组头统一消费（triStateToggleable），避免一次点击被消费两次
+            SelectionCheckbox(
+                checked = triState == ToggleableState.On,
+                mixed = triState == ToggleableState.Indeterminate,
+            )
+        } else {
+            val rotation by animateFloatAsState(if (expanded) 90f else 0f, label = "arrow")
+            Icon(
+                BranchbaseIcons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = if (expanded) stringResource(R.string.action_collapse_group) else stringResource(R.string.action_expand_group),
+                tint = Primer.IconSecondary,
+                modifier = Modifier.size(18.dp).rotate(rotation),
+            )
         }
     }
 }
@@ -2933,6 +2999,40 @@ internal fun notifCategoryBase(
 }
 
 /**
+ * 一条通知是否通过「关注点 / 标签 / 里程碑 / 类型 / 时间」这五条轴。
+ *
+ * 列表与三个计数（分类 / 关注点 / 已核对）都走**同一个判定** —— 以前列表与计数各写一遍
+ * 同样的五条 `filter { }`，加一条轴就要改三处，而且已经出现过「计数与列表口径不一致」。
+ *
+ * @param cutoffMs 时间下限（包含）；`null` = 不限时间
+ */
+private fun matchesFilters(
+    n: Notification,
+    focus: Set<NotifFocus>,
+    prMeta: Map<String, NotifPrMeta>,
+    threadScans: Map<String, NotifThreadScan>,
+    labelFilter: Set<String>,
+    milestoneFilter: String?,
+    types: Set<String>,
+    cutoffMs: Long?,
+): Boolean {
+    // 关注点是**第二条轴**（要我做什么），接在状态基准之后、类型/时间之前
+    if (!matchesAnyFocus(n, focus, prMeta[n.id], threadScans[n.id]?.unresolved)) return false
+    if (labelFilter.isNotEmpty() && prMeta[n.id]?.labels?.any { l -> l.name in labelFilter } != true) return false
+    if (milestoneFilter != null && prMeta[n.id]?.milestone != milestoneFilter) return false
+    if (types.isNotEmpty() && n.subjectType !in types) return false
+    if (cutoffMs != null && n.updatedAtMs < cutoffMs) return false
+    return true
+}
+
+/** 「关注点计数」的底：只套用类型 / 时间（关注点自己不能参与，见 `focusCountBaseState`）。 */
+private fun matchesTypeAndTime(n: Notification, types: Set<String>, cutoffMs: Long?): Boolean {
+    if (types.isNotEmpty() && n.subjectType !in types) return false
+    if (cutoffMs != null && n.updatedAtMs < cutoffMs) return false
+    return true
+}
+
+/**
  * 渲染顺序 = 用户在屏幕上从上到下看到的行顺序。
  * 分组布局会改变行的先后（同一仓库的通知被拉到一起），因此区间 / 刷选必须按这个顺序算，
  * 否则「从 A 拖到 B」选出来的是另一个集合。
@@ -2949,21 +3049,40 @@ internal fun renderOrderIds(list: List<Notification>, layout: NotifLayout): List
 /**
  * 渲染行 key → 该行包含的通知 id（刷选用，见 [NotificationList] 的手势处理）。
  *
- * 三种分组布局的 LazyColumn item 都是**分组容器**，多个通知共用一个 item；
- * 平铺布局下 item key 就是通知 id。key 的拼法必须与 [NotificationList] 里 `item(key = …)` 一致，
- * 因此这里与 [renderOrderIds] 放在一起、一起被单测钉住。
+ * 415 起分组布局的 item 拆分（review #4 P1-9b）：**组头是一条 item、每一行各是一条 item**。
+ * 所以：
+ * - 行 key = 通知 id，映射回它自己（拖过一行 = 选中那一行）；
+ * - 组头 key（`repo:` / `thread:` / `l2repo:` / `l2thread:`）仍映射到整组 —— 拖过组头
+ *   等于选中整组，保留旧实现「容器级」的语义。
+ *
+ * key 的拼法必须与 [NotificationList] 里 `item(key = …)` 一致，因此这里与 [renderOrderIds]
+ * 放在一起、一起被单测钉住。
  */
-internal fun renderKeyToIds(list: List<Notification>, layout: NotifLayout): Map<String, List<String>> = when (layout) {
-    NotifLayout.FLAT -> list.associate { it.id to listOf(it.id) }
-    NotifLayout.GROUP_BY_REPO -> list.groupBy { it.repoFullName }
-        .mapKeys { (repoName, _) -> "repo:$repoName" }
-        .mapValues { (_, group) -> group.map { it.id } }
-    NotifLayout.MERGE_BY_THREAD -> list.groupBy { it.url.ifBlank { it.id } }
-        .mapKeys { (threadKey, _) -> "thread:$threadKey" }
-        .mapValues { (_, group) -> group.map { it.id } }
-    NotifLayout.TWO_LEVEL -> list.groupBy { it.repoFullName }
-        .mapKeys { (repoName, _) -> "l2repo:$repoName" }
-        .mapValues { (_, group) -> group.map { it.id } }
+internal fun renderKeyToIds(list: List<Notification>, layout: NotifLayout): Map<String, List<String>> {
+    val rows = list.associate { it.id to listOf(it.id) }
+    val headers: Map<String, List<String>> = when (layout) {
+        NotifLayout.FLAT -> emptyMap()
+        NotifLayout.GROUP_BY_REPO -> list.groupBy { it.repoFullName }
+            .mapKeys { (repoName, _) -> "repo:$repoName" }
+            .mapValues { (_, group) -> group.map { it.id } }
+        NotifLayout.MERGE_BY_THREAD -> list.groupBy { it.url.ifBlank { it.id } }
+            .mapKeys { (threadKey, _) -> "thread:$threadKey" }
+            .mapValues { (_, group) -> group.map { it.id } }
+        NotifLayout.TWO_LEVEL -> {
+            val out = LinkedHashMap<String, List<String>>()
+            list.groupBy { it.repoFullName }.forEach { (repoName, group) ->
+                out["l2repo:$repoName"] = group.map { it.id }
+                group.groupBy { it.url.ifBlank { it.id } }.forEach { (threadKey, threadRows) ->
+                    // 只有多行主题才有组头（单行直接是行 item），与列表发射的 item 一一对应
+                    if (threadRows.size > 1) {
+                        out["l2thread:$repoName|$threadKey"] = threadRows.map { it.id }
+                    }
+                }
+            }
+            out
+        }
+    }
+    return headers + rows
 }
 
 /** 归档条目是否属于「过往 Issue」区块（issue / PR）。 */

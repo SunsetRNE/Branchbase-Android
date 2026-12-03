@@ -28,9 +28,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.branchbase.core.RustBridge
 import com.branchbase.imageviewer.ImageViewerDialog
 import com.branchbase.ui.log.Logger
@@ -98,6 +101,43 @@ import java.util.UUID
 /** 正文的虚拟 origin：不可路由，只作为 WebView 的文档源。 */
 internal const val README_ORIGIN = "https://readme.branchbase.local/"
 
+/**
+ * 正文 WebView 的「该不该跑」开关（单一真源）。
+ *
+ * 两个条件同时成立才 `onResume`：**视图在窗口上**（[setAttached]）且 **Activity ≥ STARTED**
+ * （[setStarted]）。任何一边不成立就 `onPause()`。
+ *
+ * 为什么不分别记两个布尔、在调用处各自判断：两个回调（attach/detach 与生命周期）没有固定
+ * 先后 —— 先解绑页面再退后台、先退后台再滚出视口都会发生，各自 `onPause()` 也能工作，
+ * 但**恢复**时各自 `onResume()` 会把「另一个条件仍不成立」的 WebView 叫醒（滚出视口的正文
+ * 在回前台后继续跑 JS）。所以恢复只按「与」判断，就这一个出口。
+ *
+ * 状态机是幂等的：重复 set 到同一组合不重复调 `onResume()` / `onPause()`（避免每次重组都
+ * 触发一次 Chromium 的暂停/恢复），也不写日志。
+ */
+private class WebViewRunGate {
+    private var attached = false
+    private var started = false
+    private var applied: Boolean? = null
+
+    fun setAttached(webView: WebView, value: Boolean) {
+        attached = value
+        apply(webView)
+    }
+
+    fun setStarted(webView: WebView, value: Boolean) {
+        started = value
+        apply(webView)
+    }
+
+    private fun apply(webView: WebView) {
+        val run = attached && started
+        if (applied == run) return
+        applied = run
+        runCatching { if (run) webView.onResume() else webView.onPause() }
+    }
+}
+
 @androidx.compose.runtime.Stable
 class ReadmeViewHolder(
     /**
@@ -135,9 +175,24 @@ class ReadmeViewHolder(
      *
      * **不动 [measuredHeight]**：它已经随 [onHeightChanged] 落进首帧快照，
      * 而被 release 的持有者不会再被复用 —— 把它打回 1dp 只会让「销毁」这一步多一次无意义的写。
+     *
+     * ## 为什么要先摘桥、摘视图再 destroy（M2 415 / review #4 P1-10）
+     *
+     * 旧实现只有一句 `destroy()`：`@JavascriptInterface` 对象（三个桥，含翻译作用域与
+     * Compose 闭包）仍挂在 WebView 上，视图也可能还在父容器里 —— `destroy()` 在「视图未
+     * detach」时是**未定义行为**（Chromium 文档要求先移除），而桥上挂着的组合引用会跟着
+     * 被销毁的 Chromium 一起悬空。这里按「停加载 → 摘桥 → 摘视图 → destroy → 清引用」
+     * 的顺序收尾，顺序反了桥就摘不掉了。
      */
     fun release() {
-        runCatching { webView?.destroy() }
+        val view = webView ?: return
+        runCatching { view.stopLoading() }
+        runCatching { view.onPause() }
+        runCatching { view.removeJavascriptInterface("BBTranslate") }
+        runCatching { view.removeJavascriptInterface("BBImage") }
+        runCatching { view.removeJavascriptInterface("BBReadme") }
+        runCatching { (view.parent as? android.view.ViewGroup)?.removeView(view) }
+        runCatching { view.destroy() }
         webView = null
         loadedKey = null
     }
@@ -282,6 +337,40 @@ fun ReadmeWebView(
         }
     }
 
+    // ── WebView 的暂停 / 恢复（M2 415 / review #4 P1-10）────────────────────
+    //
+    // 全仓此前**没有** `webView.onPause()`：正文里的 JS（高度上报的 1s 轮询、翻译脚本、
+    // 图片 load 事件）在退后台、滚出视口之后仍按自己的节奏跑。两把钥匙都到位才让 JS 跑：
+    // 1. **在窗口上**（LazyColumn 回收 = detach）：detach 后没有帧、没有用户，跑着只是耗电；
+    // 2. **Activity ≥ STARTED**：退到桌面时视图仍挂在窗口上，靠这一条停。
+    // 少任何一条都覆盖不到另一种情形（只做生命周期 → 滚出视口仍空转；只做 attach → 退后台仍空转）。
+    val runGate = remember { WebViewRunGate() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(webView, lifecycleOwner, runGate) {
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    runGate.setStarted(webView, true)
+                    Logger.local("正文回前台：WebView onResume（JS 计时器恢复）", "正文")
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    runGate.setStarted(webView, false)
+                    Logger.local("正文退后台：WebView onPause（JS 计时器停止）", "正文")
+                }
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        // 首次同步当前前台态：`LifecycleEventObserver` 只在**变化**时回调。
+        runGate.setStarted(webView, lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        onDispose {
+            lifecycle.removeObserver(observer)
+            // 组合离开（item 被回收 / 页面关闭）：视图已经或即将 detach，别让 JS 继续跑。
+            runGate.setStarted(webView, false)
+        }
+    }
+
     // ── 重新挂回窗口时主动触发一次重绘（1.4.96，真机 2026-11-28）──
     //
     // 现象：滚到页面底部（README 那 4~6 万 dp 的 item 离开视口被回收）再往回滚，
@@ -295,9 +384,11 @@ fun ReadmeWebView(
     //
     // 为什么两次：Chromium 交还资源的时刻可能晚于第一次 invalidate（第一次可能又画成白底）；
     // 第二次落在 120ms 后，是一次空 invalidate 的代价。
-    DisposableEffect(webView) {
+    DisposableEffect(webView, runGate) {
+        runGate.setAttached(webView, webView.isAttachedToWindow)
         val listener = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
+                runGate.setAttached(webView, true)
                 Logger.local(
                     if (holder != null) "WebView 挂回窗口 → 触发重绘" else "WebView 挂载 → 触发重绘",
                     "正文",
@@ -306,7 +397,9 @@ fun ReadmeWebView(
                 v.postDelayed({ if (v.isAttachedToWindow) v.invalidate() }, 120L)
             }
 
-            override fun onViewDetachedFromWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                runGate.setAttached(webView, false)
+            }
         }
         webView.addOnAttachStateChangeListener(listener)
         onDispose { webView.removeOnAttachStateChangeListener(listener) }

@@ -188,13 +188,18 @@ private val FALLBACK_REASON = ReasonMeta(R.string.notif_reason_subscribed, TintR
  * 必须覆盖 `check-suites` / `check-runs`：GitHub 的 CheckSuite / CheckRun 通知
  * subject.url 就是这两种形态（只有 WorkflowRun 才是 `/actions/runs/<id>`），
  * 漏掉它们会让 targetNumber 为 null，下游再兜底成 0 → 跳到一个不存在的 run #0。
+ *
+ * 两条正则提到顶层：解析每条通知都要各跑一次（首屏 50–200 条），
+ * 原来每次 `Regex(...)` 都在重新编译同一个常量模式。
  */
+private val SUBJECT_NUMBER = Regex("/(?:issues|pulls|releases|discussions|runs|check-suites|check-runs)/(\\d+)")
+private val SUBJECT_SHA = Regex("/commits/([0-9a-fA-F]+)")
+
 private fun extractNumber(url: String): Long? =
-    Regex("/(?:issues|pulls|releases|discussions|runs|check-suites|check-runs)/(\\d+)")
-        .find(url)?.groupValues?.get(1)?.toLongOrNull()
+    SUBJECT_NUMBER.find(url)?.groupValues?.get(1)?.toLongOrNull()
 
 private fun extractSha(url: String): String? =
-    Regex("/commits/([0-9a-fA-F]+)").find(url)?.groupValues?.get(1)
+    SUBJECT_SHA.find(url)?.groupValues?.get(1)
 
 /** ISO8601 → 毫秒（解析失败返回 0，调用方按「时间未知」处理） */
 fun parseIsoMs(iso: String): Long =

@@ -786,6 +786,69 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   icons **0**、`baseline.prof` **6,040 B**（`apk-stats` 四项断言通过）；i18n 与 EN 门禁通过。
 >   真机（Android 16，419 perfBeta）：覆盖安装 418→419 后 `dumpsys package` 为 **versionCode 419**、登录态与缓存保留（常用仓库仍显示缓存数据；当次蜂窝网络请求失败，首页「待处理」显示取不到）。冷启 App 自报「首帧已上屏（含建窗）164.7ms」—— 不是系统 TotalTime，M2 的 ≤650ms 门禁未按系统口径复量。缓存库文件头 `user_version=3`，`sqlite_master` 中可见 `CREATE INDEX index_search_cache_expireAt/createdAt`（2→3 迁移生效、库未清、401 的账号前缀仍在）。`ps -T` 仍可见独立 `FrameWatch` 线程。**未验**：6 个列表「TTL 内零网络」的真机路径 —— 开机后只到首页，操作途中用户切到 DSHA 前台，按约定没有抢前台；本轮日志 `直出（新鲜）` 计数为 0（该路径只有单测与源码钉子覆盖）。贡献墙 >500ms 冻帧 0 / P95 ≤16.6ms 同样未量（未进个人页筛选）；413 遗留的 30 天 / 一年 / 半年视图与微光时钟仍未验。
 
+> ⓽ **消息页列表虚拟化、正则提到顶层、README WebView 接前后台、后台不再有 1Hz / 2s / 1s 周期唤醒、第 2 帧不再全树重组**（2026-12-03，versionCode 420，M2 415）：
+>   ① **通知列表虚拟化 + 组合期计算收进 `derivedStateOf`**：分组布局（按仓库 / 按主题 / 两级）
+>   原来把**整组**塞进一个 `item { CollapsibleGroup { for (…) } }` —— 一个 item 至少要组合一次，
+>   组内所有行就跟着一起组合、离屏行也要付钱；`now` / 过滤 / 排序 / 折叠又都是组合体里的普通 val，
+>   预览到达、勾选、展开任意一次重组都要把整份列表重算一遍（review #4 P1-9a/b）。
+>   现在组头是独立 item（`repo:` / `thread:` / `l2repo:` / `l2thread:` 稳定 key）、每行是
+>   `items(list, key = { it.id })`；可见列表的每一段（分类基准 / 五条轴过滤 / 排序 / 折叠 /
+>   搜索 / 分类计数 / 关注点计数）都改成 `remember { derivedStateOf { … } }`，分组结构
+>   `remember(rows, layout)` 算一次。行的出现 / 消失动画从 `AnimatedVisibility` 换成
+>   `animateItem()`；多选区间 / 刷选的 key 映射跟着改成「行 key = id、组头 key = 整组」。
+>   顺带修掉一个真 bug：分类计数的 `remember` key 里没有 `focus` / 标签 / 里程碑，切换关注点后
+>   面板数字不刷新；现在列表与计数共用 `matchesFilters` 一个判定。393 已修的
+>   「静止行不再画隐藏背景层」(P1-9c) 未动。
+>   ② **正则提到顶层**：全仓 68 处 `Regex(` 逐一核过，**22 处是调用时新建**（`previewText` 的
+>   15 条 markdown 折叠规则、`extractNumber`/`extractSha` 2 条、文件名校验 2 条、
+>   `needsRichRenderer`、`dropGeneratedNotes`、复刻 422 的 `message` 提取各 1 条），全部提成
+>   顶层 `private val`（`Regex` 不可变、线程安全；没有一条依赖动态输入）。新增
+>   `RegexHoistTest`：非注释代码里的 `Regex(` 只允许声明形式，防止下次又写回函数体。
+>   ③ **README WebView 接前后台**：全仓此前**没有** `webView.onPause()`。新增 `WebViewRunGate`：
+>   「视图在窗口上」且「Activity ≥ STARTED」都成立才 `onResume()`，否则 `onPause()` ——
+>   LazyColumn 回收与退后台两条路径都覆盖；恢复只按「与」判断，滚出视口的正文不会在回前台后
+>   被叫醒。`ReadmeViewHolder.release()` 从一句 `destroy()` 补成「停加载 → 摘三个
+>   `@JavascriptInterface` → 摘视图 → `destroy()` → 清引用」。400/411 的
+>   `shouldInterceptRequest` 主文档放行与 CSP 契约未动。
+>   ④ **后台唤醒收口（M2 门禁的直接目标）**：`HangWatch` 的 1Hz 探针在 `MainActivity.onStop`
+>   之后**阻塞等待**（条件变量，不是 `sleep` 轮询 —— 轮询本身仍是周期唤醒），`onStart` 唤回，
+>   进出各记一行日志（真机验收据此确认探针停了）；任务中心的 2 秒刷新、运行详情页的 1 秒耗时都
+>   包进 `repeatOnLifecycle(STARTED)`，后者的 `nowMs` 从根组合下移到头部卡的 `item {}`
+>   （每秒只重组那一张卡，不再整页）。
+>   ⑤ **第 2 帧不再全树重组**：`LocalFloatingBarReservedHeight` 是 `onSizeChanged` 量出来的
+>   真实栏高，第 2 帧从名义值变成实测值时，`staticCompositionLocalOf` 会让 Provider 下**整棵子树**
+>   重组，而读者只有 3 处（贴底列表让位 / 消息页筛选条 / 决策页贴底按钮）。改成
+>   `compositionLocalOf` 后，只有真正读它的组合作用域重组。
+>   未做（如实记）：416 的隐藏 Tab `clearAndSetSemantics` / 指针拦截、浮层层级、凭据横幅、
+>   传统底栏边距都不在本单；`LazyColumn` 其它缺稳定 key 的位置（414 留的 P2）仍然照旧。
+>   验证：`:app:testDebugUnitTest` **1668 例 / 1667 通过 / 0 失败 / 1 skipped**（419 基线 1655 通过；
+>   净 +12 条新钉子：`RegexHoistTest` 2、`NotificationVirtualizedListTest` 4、`BackstageWakeSourceTest` 4、
+>   `ReadmeLifecycleTest` 3，`NotificationRenderOrderTest` 按新 key 契约重写仍 6 例）；本机 `:translate`
+>   的 9 条中文方法名 `NoClassDefFoundError` 为**已知偶发**（本轮未复现；见交接单）；`:editor` **17 / 0**、
+>   `:joblogs` **22 / 0**、`:downloader` 47 / 0、`:imageviewer` 10 / 0；`cargo test`
+>   **183 / 0 / 1 ignored**（未改 Rust）；`assembleDebug` **34,914,317 B**（`aapt2 dump badging`
+>   核对 **versionCode 420**）；`assemblePerfBeta` **17,460,452 B**、`class_defs` **6,195**、
+>   icons **0**、`baseline.prof` **6,052 B** / `baseline.profm` 721 B（`apk-stats` 四项断言通过）；
+>   i18n 与 EN 门禁通过。
+>   真机（Android 16 / 120Hz，420 perfBeta，覆盖安装 419→420 后 `dumpsys package` 为 **versionCode 420**）：
+>   ① **冷启按系统口径**：`am force-stop` 后启动，`ActivityTaskManager: Displayed … +250ms`（这是系统
+>   TotalTime 口径，不是 App 自报的首帧；≤650ms 门禁达标；最终安装包上复测过一次）；
+>   ② **M2 门禁「退桌面静置 60s 零周期唤醒」**：HOME 后 62s 采样，`/proc/<pid>/stat` 的
+>   utime 122→123 jiffies（+10ms）、stime 67→67；主线程 `voluntary_ctxt_switches` 693→693、
+>   `bb-main-watch` 线程 58→58（探针阻塞在条件变量上，没有每秒唤醒）；应用日志零新增
+>   （只有一行「主线程守望暂停」）。回前台后日志出现「主线程守望恢复」；
+>   ③ **README WebView 接前后台**：仓库页建 WebView（`WebView 首次创建 124ms`，正文 34,065 B 完整渲染，
+>   无障碍树里能看到 README 正文节点）→ HOME 后日志 `正文退后台：WebView onPause（JS 计时器停止）`，
+>   此后没有任何高度上报日志 → 回前台 `正文回前台：WebView onResume（JS 计时器恢复）`；
+>   ④ **一次「一重试就闪退」的误报**：实为本轮验收自己 `am force-stop`（冷启测量）与 HOME 键
+>   （后台测量）把正在使用的 App 切走；`dumpsys activity exit-info` 里只有
+>   `reason=10 USER REQUESTED / FORCE STOP`，没有 CRASH 记录，崩溃日志与 `Fatal signal` 均为空 —— 不是回归。
+>   **未验**：通知页虚拟化的真机表现（本机 perf 包的 `/notifications` 拉取失败，疑似 PAT scope；
+>   分组滚动时的节点数对照无从做起）、`TabSwitcher` 宿主重组不再带隐藏 Tab（无直接观测手段）、
+>   贡献墙 >500ms 冻帧 0 / P95 ≤16.6ms 与 413 的 30 天 / 一年 / 半年视图（当时外部网络不通，
+>   进度数据取不到）、419 遗留的「6 列表 TTL 内零网络」（同因网络不通）。
+
+
 > ㊿ **README 主文档不再被拦成 204：空白正文修复**（2026-12-02，versionCode 411，407 真机冒烟发现）：
 >   `ReadmeWebView` 用 `loadDataWithBaseURL` 把 GitHub 已渲染的 HTML 交给 WebView；但
 >   `ReadmeWebViewClient.shouldInterceptRequest` 的兜底分支会对**所有**非图片子资源返回
@@ -7644,8 +7707,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（419 → 129）
+## 三、`versionCode` 流水（420 → 129）
 
+- **420**：重组与后台唤醒：通知列表虚拟化（组头 / 每行各自一条 LazyColumn item + 稳定 key；可见列表 / 搜索 / 分类与关注点计数改 `derivedStateOf`，分组结构 `remember(rows, layout)`）、22 处调用时新建的 `Regex` 提到顶层、README WebView 接前后台（`WebViewRunGate`：在窗口上 且 ≥ STARTED 才 `onResume`）并补全 `release()`（摘三个 JS 桥 + 摘视图 + destroy）、`HangWatch` 退后台阻塞等待探针、任务中心 2 秒 / 运行详情 1 秒计时包进 `repeatOnLifecycle(STARTED)`、`LocalFloatingBarReservedHeight` 改 `compositionLocalOf` 不再第 2 帧全树重组（2.0.0）
+  —— 上面 ⓽（M2 415，一次提交，故 +1）。
 - **419**：缓存与 IO：6 个仓库列表在 TTL 内不再回源（`getCached` 返回新鲜度、`fresh` 提前返回；`ListForceGate` 把自增计数器翻译成一次性 force；发布 latest 与列表同 TTL 缓存）、草稿 `walkTopDown` 与多文件草稿扫描移 IO、`search_cache` 补 `expireAt`/`createdAt` 索引并走显式 2→3 迁移、写入 + LRU 淘汰合并为 `@Transaction`、`NotifPrMetaStore`/`ProfileCache`/`NotifSnapshot.previews` 补上限与串行化、`CardSurface` 去掉重复裁剪（2.0.0）
   —— 上面 ⓼（M2 414，一次提交，故 +1）。
 - **418**：贡献墙日期算术一次算完（`cutoffDate` + `yyyy-MM-dd` 字典序判定，筛选 7/30/365 时不再逐格 `parse`、压暗色阶也不再逐格 `copy`）、`ProvideShimmer` 增 `active` 且动态页只在骨架在场时创建动画、`FrameWatch` 接生命周期（`install` 换窗口先 `detach`、`onDestroy` 注销）并把每帧回调移到 `HandlerThread("FrameWatch")`（分段缓冲复用）（2.0.0）

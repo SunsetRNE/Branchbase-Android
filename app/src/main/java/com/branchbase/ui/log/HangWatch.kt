@@ -58,12 +58,53 @@ object HangWatch {
 
     @Volatile private var enabled = true
 
+    /**
+     * 是否在前台（`MainActivity.onStart` 置 true、`onStop` 置 false）。
+     *
+     * ## 为什么要有这个开关（M2 415 / review #4 P1-12）
+     *
+     * 探针是**常驻 1Hz** 的：哪怕界面完全静止、App 已经退到桌面，它仍每秒往主线程投一次空消息。
+     * 主线程卡顿只可能发生在「有人在看、有帧要画」的时候 —— 退后台继续探是纯白干的周期唤醒
+     * （M2 门禁「退桌面静置 60s 零周期唤醒」正是量这个）。
+     *
+     * 退后台时探针线程**阻塞等待**（[foregroundLock]），不是 `sleep(500)` 轮询：
+     * 轮询本身仍是一次次定时唤醒，等于把 1Hz 换成 2Hz，门禁上是同一条账。
+     */
+    @Volatile private var foreground = true
+
+    /** 后台等待用的锁；[setForeground] 唤回探针线程。 */
+    private val foregroundLock = java.util.concurrent.locks.ReentrantLock()
+    private val foregroundChanged = foregroundLock.newCondition()
+
     /** 打开 / 关闭（单测与极端省电场景用；默认开）。 */
     fun setEnabled(value: Boolean) {
         enabled = value
     }
 
     fun isEnabled(): Boolean = enabled
+
+    /**
+     * 切换前台态（`MainActivity.onStart` / `onStop`；可重复调用）。
+     *
+     * 退后台只在**状态真的翻转**时记一行，方便真机验收时确认「探针确实停了」；
+     * 恢复时再记一行，两行之间不应出现任何 `主线程卡住` / `主线程恢复` 日志。
+     */
+    fun setForeground(value: Boolean) {
+        if (foreground == value) return
+        foregroundLock.lock()
+        try {
+            foreground = value
+            LogManager.log(
+                LogCategory.LOCAL_TASK,
+                LogLevel.INFO,
+                MAIN_THREAD_LOG_TAG,
+                if (value) "主线程守望恢复（回到前台）" else "主线程守望暂停（退到后台，不再每秒投探针）",
+            )
+            foregroundChanged.signalAll()
+        } finally {
+            foregroundLock.unlock()
+        }
+    }
 
     /** 启动守望线程（幂等；可重复调用）。 */
     fun install() {
@@ -82,6 +123,23 @@ object HangWatch {
         var lastElapsed = 0L
         var stuckSince = 0L
         while (true) {
+            // 后台：不探、不投、不写。阻塞等待而不是 sleep 轮询（理由见 [foreground]）。
+            // 卡住中的本地状态一并清掉：否则「退后台前卡了 3 秒、回前台才恢复」会补一条
+            // 横跨整个后台的假恢复时长。
+            if (!foreground) {
+                stuckSince = 0L
+                lastAt = 0L
+                lastElapsed = 0L
+                foregroundLock.lock()
+                try {
+                    while (!foreground) foregroundChanged.await()
+                } catch (_: InterruptedException) {
+                    return
+                } finally {
+                    foregroundLock.unlock()
+                }
+                continue
+            }
             val started = System.currentTimeMillis()
             val latch = CountDownLatch(1)
             handler.post { latch.countDown() }

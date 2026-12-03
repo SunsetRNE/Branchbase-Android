@@ -576,7 +576,8 @@ class GlassBackdropTest {
         assertTrue(
             "壳子必须声明让位高度（`FloatingBarReservedHeight`）与下发通道（`LocalFloatingBarReservedHeight`）",
             shell.contains("val FloatingBarReservedHeight: Dp =") &&
-                shell.contains("val LocalFloatingBarReservedHeight = staticCompositionLocalOf") &&
+                // 415 起必须是动态 local：值是第 2 帧量出来的，不能再让 Provider 下全树重组
+                shell.contains("val LocalFloatingBarReservedHeight = compositionLocalOf") &&
                 shell.contains("LocalFloatingBarReservedHeight provides"),
         )
 

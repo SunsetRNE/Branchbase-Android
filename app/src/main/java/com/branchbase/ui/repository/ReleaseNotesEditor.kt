@@ -260,12 +260,15 @@ internal fun insertGeneratedNotes(current: String, generated: String): Pair<Stri
     return (prefix + body + "\n") to body.split("\n").filter { it.isNotBlank() }.toSet()
 }
 
+/** 连续 3 个以上换行折成两行（丢弃生成说明后补洞）。常量模式，提到顶层只编译一次。 */
+private val TRIPLE_NEWLINE = Regex("\n{3,}")
+
 /** 丢弃生成的那些行（用户写的内容原样保留）。 */
 internal fun dropGeneratedNotes(text: String, generatedLines: Set<Int>): String =
     text.split("\n")
         .filterIndexed { index, _ -> index + 1 !in generatedLines }
         .joinToString("\n")
-        .replace(Regex("\n{3,}"), "\n\n")
+        .replace(TRIPLE_NEWLINE, "\n\n")
         .trimEnd() + "\n"
 
 // ───────────────────────── TextLayoutResult 的两个小助手 ─────────────────────────
