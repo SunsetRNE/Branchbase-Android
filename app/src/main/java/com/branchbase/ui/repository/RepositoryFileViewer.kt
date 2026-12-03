@@ -337,8 +337,12 @@ fun FileViewerScreen(
      * 收集该仓库下所有待提交草稿（多文件模式的数据来源）。
      *
      * 含当前正在编辑的文件 —— 它的内容可能还只在内存里（未落盘为草稿）。
+     *
+     * 419：`walkTopDown()` 走 FUSE 目录，调用点（「保存」/ 敏感确认后进提交页）都在主线程，
+     * 草稿多时这一段就是一次可感知的卡顿。改成挂起函数并在 IO 上遍历；调用方用
+     * `scope.launch` 等结果再切页。
      */
-    fun collectStagedFiles(): List<StageFile> {
+    suspend fun collectStagedFiles(): List<StageFile> = withContext(Dispatchers.IO) {
         val root = draftRoot()
         val out = LinkedHashMap<String, StageFile>()
         if (root.exists()) {
@@ -361,7 +365,7 @@ fun FileViewerScreen(
         if (draft.isNotBlank() && !out.containsKey(path)) {
             out[path] = StageFile(path, "M", checked = true)
         }
-        return out.values.sortedBy { it.path }
+        out.values.sortedBy { it.path }
     }
 
     /**
@@ -564,28 +568,24 @@ fun FileViewerScreen(
     // 「保存」（D-v）：不再就地提交 —— 一律进提交页，提交信息在那一页填。
     // 敏感扫描仍然先跑（它管的是「这次改动能不能推出去」，与提交页无关）。
     fun openCommitPage() {
+        val mode = modeOverride ?: commitMode(context)
         fun openStage() {
-            when (modeOverride ?: commitMode(context)) {
+            when (mode) {
                 null -> { modePickerForCommit = true; showModePicker = true }
                 CommitMode.SINGLE_FILE -> page = FilePage.Stage(
                     files = emptyList(),
                     mode = CommitMode.SINGLE_FILE,
                     fromEditor = true,
                 )
-                CommitMode.MULTI_FILE -> page = FilePage.Stage(
-                    files = collectStagedFiles(),
-                    mode = CommitMode.MULTI_FILE,
-                    fromEditor = true,
-                )
-                CommitMode.LOCAL_REPO -> page = FilePage.Stage(
-                    files = collectStagedFiles(),
-                    mode = CommitMode.LOCAL_REPO,
-                    fromEditor = true,
-                )
+                // 419：多文件 / 本地仓库要先遍历草稿目录，放到 IO 上做完再切页
+                CommitMode.MULTI_FILE, CommitMode.LOCAL_REPO -> scope.launch {
+                    val files = collectStagedFiles()
+                    page = FilePage.Stage(files = files, mode = mode, fromEditor = true)
+                }
             }
         }
         // 未设置模式时先问模式，再扫描（扫描要按当前模式判敏感）
-        if ((modeOverride ?: commitMode(context)) == null) {
+        if (mode == null) {
             modePickerForCommit = true
             showModePicker = true
         } else {
@@ -1085,11 +1085,14 @@ fun FileViewerScreen(
                 onBack = { page = FilePage.None },
                 onProceed = {
                     // 已确认内容可公开：跳过扫描，直接进提交页（提交信息在那一页填）
-                    page = when (modeOverride ?: commitMode(context)) {
-                        CommitMode.SINGLE_FILE -> FilePage.Stage(emptyList(), CommitMode.SINGLE_FILE, fromEditor = true)
-                        CommitMode.MULTI_FILE -> FilePage.Stage(collectStagedFiles(), CommitMode.MULTI_FILE, fromEditor = true)
-                        CommitMode.LOCAL_REPO -> FilePage.Stage(collectStagedFiles(), CommitMode.LOCAL_REPO, fromEditor = true)
-                        null -> FilePage.None
+                    val mode = modeOverride ?: commitMode(context)
+                    when (mode) {
+                        CommitMode.SINGLE_FILE -> page = FilePage.Stage(emptyList(), CommitMode.SINGLE_FILE, fromEditor = true)
+                        // 419：草稿目录遍历在 IO 上做，完成后再切页
+                        CommitMode.MULTI_FILE, CommitMode.LOCAL_REPO -> scope.launch {
+                            page = FilePage.Stage(collectStagedFiles(), mode, fromEditor = true)
+                        }
+                        null -> page = FilePage.None
                     }
                 },
             )

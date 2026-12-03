@@ -146,7 +146,7 @@ class FileTreeOrderTest {
             "列表层不许有第二套排序（规则只能有一处，否则缓存直出与回源会排出两种顺序）",
             list.contains("sortedWith(") || list.contains("sortedBy("),
         )
-        assertTrue("缓存直出这一路要走 parseFileTree", list.contains("val parsed = parseFileTree(cached)"))
+        assertTrue("缓存直出这一路要走 parseFileTree", list.contains("val parsed = parseFileTree(cached.data)"))
         assertTrue("回源这一路也要走 parseFileTree", list.contains("items = parseFileTree(json)"))
     }
 

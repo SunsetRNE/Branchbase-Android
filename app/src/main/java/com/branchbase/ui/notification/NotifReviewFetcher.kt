@@ -42,23 +42,45 @@ object NotifPrMetaStore {
     /** 扫描失败的退避，同样更长：一次限流后不该每屏都重扫。 */
     const val THREAD_FAIL_BACKOFF_MS = 10 * 60_000L
 
+    /**
+     * 内存条目上限（2026-12-03，versionCode 419）。
+     *
+     * 富化会随通知列表滚动不断写入；通知流是「只增不减」的，没有上限时一份长期在线的会话
+     * 可以把几张 map 撑到几千条。按插入序淘汰最旧的：过期条目本来也会被 TTL 判成
+     * `needsFetch`，淘汰它们不损失正确性。
+     */
+    const val MAX_ENTRIES = 200
+
     private val metas = LinkedHashMap<String, NotifPrMeta>()
 
     /** threadId → 上次失败时间（成功后清除）。 */
-    private val failedAt = HashMap<String, Long>()
+    private val failedAt = LinkedHashMap<String, Long>()
 
     /** threadId → 未解决讨论扫描结果（**按需**拉取：用户选中「未解决讨论」之后才开始）。 */
     private val threads = LinkedHashMap<String, NotifThreadScan>()
 
     /** threadId → 上次扫描失败时间。 */
-    private val threadFailedAt = HashMap<String, Long>()
+    private val threadFailedAt = LinkedHashMap<String, Long>()
 
+    /** 只留最近 [MAX_ENTRIES] 条（插入序淘汰）。 */
+    private fun <K, V> trim(map: LinkedHashMap<K, V>) {
+        if (map.size <= MAX_ENTRIES) return
+        val it = map.entries.iterator()
+        while (map.size > MAX_ENTRIES && it.hasNext()) {
+            it.next()
+            it.remove()
+        }
+    }
+
+    @Synchronized
     fun meta(threadId: String): NotifPrMeta? = metas[threadId]
 
     /** 交给 UI 的一份快照（不可变，避免组合期读到正在被改动的 map）。 */
+    @Synchronized
     fun snapshot(): Map<String, NotifPrMeta> = LinkedHashMap(metas)
 
     /** 这个 thread 现在还需不需要拉（无缓存 / 过期 / 且不在退避窗口内）。 */
+    @Synchronized
     fun needsFetch(threadId: String, nowMs: Long): Boolean {
         val failed = failedAt[threadId]
         if (failed != null && nowMs - failed < FAIL_BACKOFF_MS) return false
@@ -66,23 +88,31 @@ object NotifPrMetaStore {
         return nowMs - m.fetchedAtMs > TTL_MS
     }
 
+    @Synchronized
     fun put(values: Map<String, NotifPrMeta>) {
         values.forEach { (id, meta) ->
             metas[id] = meta
             failedAt.remove(id)
         }
+        trim(metas)
+        trim(failedAt)
     }
 
+    @Synchronized
     fun markFailed(threadId: String, nowMs: Long) {
         failedAt[threadId] = nowMs
+        trim(failedAt)
     }
 
     // ── 未解决讨论（reviewThreads）──
 
+    @Synchronized
     fun threadScan(threadId: String): NotifThreadScan? = threads[threadId]
 
+    @Synchronized
     fun threadScansSnapshot(): Map<String, NotifThreadScan> = LinkedHashMap(threads)
 
+    @Synchronized
     fun needsThreadScan(threadId: String, nowMs: Long): Boolean {
         val failed = threadFailedAt[threadId]
         if (failed != null && nowMs - failed < THREAD_FAIL_BACKOFF_MS) return false
@@ -90,18 +120,24 @@ object NotifPrMetaStore {
         return nowMs - scan.fetchedAtMs > THREAD_TTL_MS
     }
 
+    @Synchronized
     fun putThreadScans(values: Map<String, NotifThreadScan>) {
         values.forEach { (id, scan) ->
             threads[id] = scan
             threadFailedAt.remove(id)
         }
+        trim(threads)
+        trim(threadFailedAt)
     }
 
+    @Synchronized
     fun markThreadScanFailed(threadId: String, nowMs: Long) {
         threadFailedAt[threadId] = nowMs
+        trim(threadFailedAt)
     }
 
     /** 换账号 / 显式刷新时清空（缓存不带账号维度，必须由调用方保证隔离）。 */
+    @Synchronized
     fun clear() {
         metas.clear()
         failedAt.clear()

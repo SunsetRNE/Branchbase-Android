@@ -343,11 +343,16 @@ fun RepositoryCodeContent(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableStateOf(0) }
+    // 手动刷新 / 重试是「一次性强制」：refreshTick 是宿主自增的计数器，不是模式位。
+    // 419 之前用 `refreshTick == 0` 判断，第一次写操作之后它就永远 > 0，缓存直出与 TTL 命中
+    // 全部失效、每次重新可见都回源。这里只把「计数器变了」当成一次 force。
+    val forceGate = remember { ListForceGate(refreshTick, retryTick) }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
     // ⚠️ 已有数据时**不置加载态** —— 否则这次重新校验会把列表换成 loading 闪一下。
     PageResumeEffect(owner, repo, path, branch, refreshTick, retryTick) {
+        val force = forceGate.consume(refreshTick, retryTick)
         if (items.isEmpty()) loading = true
         error = null
         // 只有「本次确实直出了缓存」才在回源失败时静默保留旧内容；否则照常报错
@@ -356,13 +361,18 @@ fun RepositoryCodeContent(
         // 目录与分支都会影响结果，两者都参与缓存键（codeParams 对 null 分支用空串占位）
 
         // ① 先直出缓存（含过期数据）：切目录/分支或重进页面立即有内容；手动刷新与重试时跳过
-        if (refreshTick == 0 && retryTick == 0) {
-            ListCache.readStale(manager, cacheKey)?.let { cached ->
-                val parsed = parseFileTree(cached)
-                if (parsed.isNotEmpty()) {
+        if (!force) {
+            ListCache.readCached(manager, cacheKey)?.let { cached ->
+                val parsed = parseFileTree(cached.data)
+                if (parsed.isNotEmpty() || cached.fresh) {
                     items = parsed
-                    shownStale = true
+                    shownStale = !cached.fresh
                     loading = false
+                }
+                // TTL 内：直出后直接收工，不再发网络请求（419）
+                if (cached.fresh) {
+                    logFileTree(owner, repo, path, items)
+                    return@PageResumeEffect
                 }
             }
         }
@@ -653,11 +663,14 @@ fun IssueListContent(sessionJson: String, owner: String, repo: String, refreshTi
     var hasMore by remember(cacheKey) { mutableStateOf(false) }
     var loadingMore by remember(cacheKey) { mutableStateOf(false) }
     var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
+    // 一次性强制：计数器变了才算 force（见代码页同一段注释）
+    val forceGate = remember { ListForceGate(refreshTick, retryTick) }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
     // ⚠️ 已有数据时**不置加载态** —— 否则这次重新校验会把列表换成 loading 闪一下。
     PageResumeEffect(owner, repo, refreshTick, retryTick) {
+        val force = forceGate.consume(refreshTick, retryTick)
         if (items.isEmpty()) loading = true
         error = null
         // 只有「本次确实直出了缓存」才在回源失败时静默保留旧内容；否则照常报错
@@ -665,16 +678,20 @@ fun IssueListContent(sessionJson: String, owner: String, repo: String, refreshTi
         val manager = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
 
         // ① 先直出缓存（含过期数据）
-        if (refreshTick == 0 && retryTick == 0) {
-            ListCache.readStale(manager, cacheKey)?.let { cached ->
-                val parsed = parseIssues(cached)
-                if (parsed.isNotEmpty()) {
+        if (!force) {
+            ListCache.readCached(manager, cacheKey)?.let { cached ->
+                val parsed = parseIssues(cached.data)
+                if (parsed.isNotEmpty() || cached.fresh) {
                     items = parsed
-                    shownStale = true
+                    shownStale = !cached.fresh
                     loading = false
                     // 缓存里存的是第 1 页：按原始条数恢复「还有没有下一页」
-                    hasMore = pageMayHaveNext(pageItemCount(cached))
+                    page = 1
+                    pagingError = null
+                    hasMore = pageMayHaveNext(pageItemCount(cached.data))
                 }
+                // TTL 内：直出后不再回源（419）
+                if (cached.fresh) return@PageResumeEffect
             }
         }
 
@@ -798,11 +815,14 @@ fun PullListContent(sessionJson: String, owner: String, repo: String, branch: St
     var hasMore by remember(cacheKey) { mutableStateOf(false) }
     var loadingMore by remember(cacheKey) { mutableStateOf(false) }
     var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
+    // 一次性强制：计数器变了才算 force（见代码页同一段注释）
+    val forceGate = remember { ListForceGate(refreshTick, retryTick) }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
     // ⚠️ 已有数据时**不置加载态** —— 否则这次重新校验会把列表换成 loading 闪一下。
     PageResumeEffect(owner, repo, branch, refreshTick, retryTick) {
+        val force = forceGate.consume(refreshTick, retryTick)
         if (items.isEmpty()) loading = true
         error = null
         // 只有「本次确实直出了缓存」才在回源失败时静默保留旧内容；否则照常报错
@@ -811,15 +831,19 @@ fun PullListContent(sessionJson: String, owner: String, repo: String, branch: St
         // base 分支影响结果，参与缓存键
 
         // ① 先直出缓存（含过期数据）
-        if (refreshTick == 0 && retryTick == 0) {
-            ListCache.readStale(manager, cacheKey)?.let { cached ->
-                val parsed = parsePulls(cached)
-                if (parsed.isNotEmpty()) {
+        if (!force) {
+            ListCache.readCached(manager, cacheKey)?.let { cached ->
+                val parsed = parsePulls(cached.data)
+                if (parsed.isNotEmpty() || cached.fresh) {
                     items = parsed
-                    shownStale = true
+                    shownStale = !cached.fresh
                     loading = false
-                    hasMore = pageMayHaveNext(pageItemCount(cached))
+                    page = 1
+                    pagingError = null
+                    hasMore = pageMayHaveNext(pageItemCount(cached.data))
                 }
+                // TTL 内：直出后不再回源（419）
+                if (cached.fresh) return@PageResumeEffect
             }
         }
 
@@ -932,11 +956,14 @@ fun CommitListContent(sessionJson: String, owner: String, repo: String, branch: 
     var hasMore by remember(cacheKey) { mutableStateOf(false) }
     var loadingMore by remember(cacheKey) { mutableStateOf(false) }
     var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
+    // 一次性强制：计数器变了才算 force（见代码页同一段注释）
+    val forceGate = remember { ListForceGate(refreshTick, retryTick) }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
     // ⚠️ 已有数据时**不置加载态** —— 否则这次重新校验会把列表换成 loading 闪一下。
     PageResumeEffect(owner, repo, branch, refreshTick, retryTick) {
+        val force = forceGate.consume(refreshTick, retryTick)
         if (items.isEmpty()) loading = true
         error = null
         // 只有「本次确实直出了缓存」才在回源失败时静默保留旧内容；否则照常报错
@@ -945,15 +972,19 @@ fun CommitListContent(sessionJson: String, owner: String, repo: String, branch: 
         // 分支影响结果，参与缓存键
 
         // ① 先直出缓存（含过期数据）
-        if (refreshTick == 0 && retryTick == 0) {
-            ListCache.readStale(manager, cacheKey)?.let { cached ->
-                val parsed = parseCommits(cached)
-                if (parsed.isNotEmpty()) {
+        if (!force) {
+            ListCache.readCached(manager, cacheKey)?.let { cached ->
+                val parsed = parseCommits(cached.data)
+                if (parsed.isNotEmpty() || cached.fresh) {
                     items = parsed
-                    shownStale = true
+                    shownStale = !cached.fresh
                     loading = false
-                    hasMore = pageMayHaveNext(pageItemCount(cached))
+                    page = 1
+                    pagingError = null
+                    hasMore = pageMayHaveNext(pageItemCount(cached.data))
                 }
+                // TTL 内：直出后不再回源（419）
+                if (cached.fresh) return@PageResumeEffect
             }
         }
 
@@ -1062,11 +1093,14 @@ fun WorkflowListContent(sessionJson: String, owner: String, repo: String, branch
     var hasMore by remember(cacheKey) { mutableStateOf(false) }
     var loadingMore by remember(cacheKey) { mutableStateOf(false) }
     var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
+    // 一次性强制：计数器变了才算 force（见代码页同一段注释）
+    val forceGate = remember { ListForceGate(refreshTick, retryTick) }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
     // ⚠️ 已有数据时**不置加载态** —— 否则这次重新校验会把列表换成 loading 闪一下。
     PageResumeEffect(owner, repo, branch, refreshTick, retryTick) {
+        val force = forceGate.consume(refreshTick, retryTick)
         if (items.isEmpty()) loading = true
         error = null
         // 只有「本次确实直出了缓存」才在回源失败时静默保留旧内容；否则照常报错
@@ -1075,15 +1109,19 @@ fun WorkflowListContent(sessionJson: String, owner: String, repo: String, branch
         // 工作流列表接口不带分支参数，无需 params
 
         // ① 先直出缓存（含过期数据）
-        if (refreshTick == 0 && retryTick == 0) {
-            ListCache.readStale(manager, cacheKey)?.let { cached ->
-                val parsed = parseWorkflows(cached)
-                if (parsed.isNotEmpty()) {
+        if (!force) {
+            ListCache.readCached(manager, cacheKey)?.let { cached ->
+                val parsed = parseWorkflows(cached.data)
+                if (parsed.isNotEmpty() || cached.fresh) {
                     items = parsed
-                    shownStale = true
+                    shownStale = !cached.fresh
                     loading = false
-                    hasMore = pageMayHaveNext(pageItemCount(cached))
+                    page = 1
+                    pagingError = null
+                    hasMore = pageMayHaveNext(pageItemCount(cached.data))
                 }
+                // TTL 内：直出后不再回源（419）
+                if (cached.fresh) return@PageResumeEffect
             }
         }
 
@@ -1188,6 +1226,9 @@ fun ReleaseListContent(
     // 缓存键先于状态声明：key 变化（切仓库/目录/分支）时列表自动清空，
     // 避免新请求失败时静默显示上一页内容
     val cacheKey = ListCache.key(owner, repo, ListCache.PAGE_RELEASES)
+    // 「最新发布」的权威标记来自 `/releases/latest`，不在列表 JSON 里；与列表一起缓存，
+    // 这样 TTL 内直出时不用为了一枚徽标再打一次网络（419）。
+    val latestCacheKey = ListCache.key(owner, repo, "releases-latest")
     var items by remember(cacheKey) { mutableStateOf<List<ReleaseItem>>(emptyList()) }
     var canPush by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
@@ -1200,16 +1241,26 @@ fun ReleaseListContent(
     var hasMore by remember(cacheKey) { mutableStateOf(false) }
     var loadingMore by remember(cacheKey) { mutableStateOf(false) }
     var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
+    // 一次性强制：计数器变了才算 force（见代码页同一段注释）
+    val forceGate = remember { ListForceGate(refreshTick, retryTick) }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
     // ⚠️ 已有数据时**不置加载态** —— 否则这次重新校验会把列表换成 loading 闪一下。
     PageResumeEffect(owner, repo, refreshTick, retryTick) {
+        val force = forceGate.consume(refreshTick, retryTick)
         if (items.isEmpty()) loading = true
         error = null
         // 只有「本次确实直出了缓存」才在回源失败时静默保留旧内容；否则照常报错
         var shownStale = false
         val manager = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
+
+        // 先判缓存新鲜度：TTL 内直出后不再回源（419）
+        val cachedList = if (!force) {
+            ListCache.readCached(manager, cacheKey)
+        } else {
+            null
+        }
 
         // ⓪ 写权限判定「先直出 + 并行回源」。
         //    它原来排在这条链的**最后一步**（列表 → latestReleaseId → 必要时逐条补 assets →
@@ -1217,25 +1268,32 @@ fun ReleaseListContent(
         //    串行往返，「+ 新建发布」最后才冒出来 —— 用户看到的就是「是不是我的仓库」判定很慢。
         //    判定本身零网络（[repoRelationOf]），慢的只是它的输入；而这份仓库信息仓库页刚写进
         //    info 缓存（`PreloadStore.infoKey`），所以先读缓存当帧定形，再让网络那次与列表并行。
-        if (refreshTick == 0) {
+        if (!force) {
             manager.getStale(PreloadStore.infoKey(owner, repo), PreloadStore.TYPE_INFO)
                 ?.let { cached -> parseRepoInfo(cached)?.let { canPush = it.canPush } }
         }
-        val pushJob = async {
-            RustBridge.getRepoInfo(host, token, owner, repo)?.takeIf { !it.startsWith("ERROR:") }
-        }
 
         // ① 先直出缓存（含过期数据）
-        if (refreshTick == 0 && retryTick == 0) {
-            ListCache.readStale(manager, cacheKey)?.let { cached ->
-                val parsed = parseReleases(cached)
-                if (parsed.isNotEmpty()) {
-                    items = parsed
-                    shownStale = true
-                    loading = false
-                    hasMore = pageMayHaveNext(pageItemCount(cached))
-                }
+        if (cachedList != null) {
+            val parsed = parseReleases(cachedList.data)
+            if (parsed.isNotEmpty() || cachedList.fresh) {
+                items = parsed
+                shownStale = !cachedList.fresh
+                loading = false
+                page = 1
+                pagingError = null
+                hasMore = pageMayHaveNext(pageItemCount(cachedList.data))
             }
+            if (cachedList.fresh) {
+                // 列表在 TTL 内：latest 徽标同批缓存取，不再打 /releases/latest 与仓库信息
+                latestId = manager.get(latestCacheKey, ListCache.TYPE)?.toLongOrNull()
+                    ?: items.firstOrNull { !it.draft && !it.prerelease }?.id?.takeIf { it != 0L }
+                return@PageResumeEffect
+            }
+        }
+
+        val pushJob = async {
+            RustBridge.getRepoInfo(host, token, owner, repo)?.takeIf { !it.startsWith("ERROR:") }
         }
 
         // ② 回源刷新
@@ -1274,6 +1332,8 @@ fun ReleaseListContent(
         //    所以只在「有人显式改过 latest 归属」时不准，方向上不会错，也不会因此报错。
         latestId = RustBridge.latestReleaseId(host, token, owner, repo)
             ?: items.firstOrNull { !it.draft && !it.prerelease }?.id?.takeIf { it != 0L }
+        // 与列表同 TTL 落一份，供 TTL 内直出时取用（419）
+        latestId?.let { manager.put(latestCacheKey, ListCache.TYPE, it.toString()) }
         // 写权限决定「新建发布」入口是否出现（缺失即视为无权限，保守）；拿到就顺手把 info 缓存
         // 刷新一份 —— 仓库页读的是同一个键，那边因此也不用再发一次同样的请求。
         pushJob.await()?.let { info ->
@@ -1739,6 +1799,30 @@ internal fun openInBrowser(context: android.content.Context, url: String) {
     }
 }
 
+/**
+ * 把「宿主自增的 refreshTick / retryTick」翻译成**一次性的 force**。
+ *
+ * `refreshTick` 从 0 开始、只增不减；旧代码用 `refreshTick == 0` 判断「是否需要强制回源」，
+ * 结果第一次写操作之后就永久当成 force —— 列表再也不会直出缓存，每次重新可见都联网。
+ * 这里只在计数器**变化**的那一次消费 force，之后回到正常的 TTL 判断。
+ *
+ * 初始化时记住当前值，所以首次组合不会误强制；对象随 composable 的 `remember` 存活。
+ */
+private class ListForceGate(refreshTick: Int, retryTick: Int) {
+    // 0 = 还没被任何写操作 / 重试抬高过，首次组合不该强制；
+    // >0 表示页面是在某次写操作之后重新组合的（或状态被恢复），第一次仍要强制回源一次，
+    // 否则会把「写之前」的缓存当成新鲜数据直接直出。
+    private var lastRefresh = if (refreshTick == 0) 0 else Int.MIN_VALUE
+    private var lastRetry = if (retryTick == 0) 0 else Int.MIN_VALUE
+
+    fun consume(refreshTick: Int, retryTick: Int): Boolean {
+        val force = refreshTick != lastRefresh || retryTick != lastRetry
+        lastRefresh = refreshTick
+        lastRetry = retryTick
+        return force
+    }
+}
+
 private fun loadFailure(
     context: android.content.Context,
     page: String,
@@ -1753,7 +1837,18 @@ private fun loadFailure(
     return raw
 }
 
-private fun pendingDraftPaths(context: android.content.Context, owner: String, repo: String): List<String> =
+/**
+ * 待提交草稿路径（`edit/single/{owner}/{repo}` 下，排除 `.base` / `.remote` 旁挂文件）。
+ *
+ * **必须在 IO 上跑**：`walkTopDown()` 是一次完整目录遍历（草稿多时是 FUSE 上的一长串
+ * `stat`），419 之前它的初值是在组合期同步算的，页面一出现就在主线程走一遍目录。
+ * 现在改为挂起函数、内部切 IO，调用点只在 `PageResumeEffect` 里等结果。
+ */
+internal suspend fun pendingDraftPaths(
+    context: android.content.Context,
+    owner: String,
+    repo: String,
+): List<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
     runCatching {
         val root = java.io.File(context.getExternalFilesDir(null), "edit/single/$owner/$repo")
         if (!root.isDirectory) return@runCatching emptyList()
@@ -1763,6 +1858,7 @@ private fun pendingDraftPaths(context: android.content.Context, owner: String, r
             .sorted()
             .toList()
     }.getOrDefault(emptyList())
+}
 
 @Composable
 fun RepositorySettingsContent(
@@ -1779,9 +1875,10 @@ fun RepositorySettingsContent(
     // （旧实现 onFeedback = {} 直接丢掉）。error=true 时用红字。
     var feedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     // 待提交草稿：重新可见时重扫（代码页存完草稿回到仓库页，这里要看到新清单）。
-    // 初值在组合期算一次（与旧实现一致），之后由 effect 驱动；可见性不在组合期读。
-    var changedFiles by remember(owner, repo) { mutableStateOf(pendingDraftPaths(context, owner, repo)) }
-    PageResumeEffect(owner, repo, skipInitial = true) {
+    // 419：初值不再在组合期遍历目录（`walkTopDown` 会走 FUSE），首次也由 effect 在 IO 上算；
+    // 可见性不在组合期读，页面不会因为这一项在切页时整页重组。
+    var changedFiles by remember(owner, repo) { mutableStateOf<List<String>>(emptyList()) }
+    PageResumeEffect(owner, repo) {
         changedFiles = pendingDraftPaths(context, owner, repo)
     }
     // 系统返回键：这两个子页住在「仓库页 → 设置 Tab」里，页面层级是本内容自己的 subPage，

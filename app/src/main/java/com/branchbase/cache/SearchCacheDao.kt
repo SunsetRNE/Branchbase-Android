@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 
 /**
  * 搜索缓存 DAO。
@@ -52,4 +53,21 @@ interface SearchCacheDao {
     /** 删除指定 key 的缓存（bypass：强制刷新时清除） */
     @Query("DELETE FROM search_cache WHERE key = :key")
     suspend fun delete(key: String)
+
+    /**
+     * 写入一条缓存并在**同一个事务**里做 LRU 淘汰（2026-12-03，versionCode 419）。
+     *
+     * 拆成 `insert` + `count` + `deleteOldest` 三次独立事务时，中间进程被杀会留下
+     * 「条数已超上限但没淘汰」的状态；更现实的问题是三条 SQL 各自一次跨线程调度 ——
+     * 每次写缓存都要付三遍。合成一个 `@Transaction` 默认方法后，Room 只在最外层开一次事务。
+     *
+     * 默认方法（接口里的实现）是 Room 支持的写法：KSP 生成实现时会套
+     * `RoomDatabase.withTransaction`。单测的假 DAO 直接继承它，不需要额外实现。
+     */
+    @Transaction
+    suspend fun insertAndTrim(entity: SearchCacheEntity, maxEntries: Int) {
+        insert(entity)
+        val count = count()
+        if (count > maxEntries) deleteOldest(count - maxEntries)
+    }
 }

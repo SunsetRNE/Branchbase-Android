@@ -744,13 +744,47 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `assemblePerfBeta` **17,460,452 B**、`class_defs` **6,180**、icons **0**、`baseline.prof`
 >   **4,898 B** / `baseline.profm` **722 B**（`apk-stats` 四项断言通过）；i18n 与 EN 门禁通过。
 >   真机（Android 16，418 perfBeta）：覆盖安装后 `versionCode=418` 且登录态/缓存保留；慢帧日志按
->   **120Hz 口径（预算 8ms / 慢帧 16ms）**正常产出 8 分段明细与 5 段刷新率档案；`ps -T` 可见独立的
+>   **120Hz 口径（预算 8ms / 慢帧 16ms）**正常产出 8 分段明细与设备档案（含刷新率）；`ps -T` 可见独立的
 >   `FrameWatch` 线程；用 `wm density 640→560→640` 触发**两次 Activity 重建**，两次之后慢帧日志
 >   都继续产出（旧实现会在第一次重建后静默停摆）。贡献墙数据加载后点「近 7 天」：概览卡进入
 >   高亮态（`天 · 已高亮` / 90 次 / 峰值 20）、整面墙按新截止日期压暗，末列仍是原色阶。
 >   **未验**：30 天 / 一年 / 半年视图（操作途中用户切到其他应用，未继续点）；微光动画时钟
 >   是否停止没有用 profiler / 帧回调计数对照（只有源码与 `ShimmerLazyStartTest`）；
 >   旧窗口监听是否真的摘掉没有直接观测（重建后没有重复日志可作间接证据）。
+
+> ⓼ **列表缓存 TTL 命中不再回源、草稿目录遍历离开组合期 / 主线程、缓存库补索引与单事务**（2026-12-03，versionCode 419，M2 414）：
+>   ① **6 个仓库列表在 TTL 内零网络**：代码树 / Issue / PR / 提交 / 工作流 / 发布此前只做
+>   `readStale`，随后**无条件** `RustBridge.getJson`（issue #4 P1-11；`core` 全目录
+>   `etag|If-None-Match` 零命中）。本单选「按页面 TTL」而不是 ETag/304：`RustBridge.getJson`
+>   没有响应头 / 状态码通道，补 `If-None-Match` 要同时改 JNI 与 Rust HTTP 层，而 414 未动 Rust。
+>   417 的首页 `PrefsJsonCache` 是另一套 5 分钟文件 TTL，两者不混用。
+>   实现：`SearchCacheManager.getCached` 返回 `CachedValue(data, fresh)`（一次查找同时给内容与
+>   是否还在 TTL 内），`ListCache.readCached` 供 6 个列表使用；**新鲜即直出并提前返回**，
+>   过期仍先直出再回源，`fresh` 不命中才写回。手动刷新 / 重试改由 `ListForceGate` 翻译成
+>   **一次性** force —— 旧 `refreshTick == 0` 在第一次写操作后就永久为 force，列表再也不直出缓存。
+>   发布页把 `/releases/latest` 的结果与列表同 TTL 落一份缓存，TTL 内连 latest 端点也不打。
+>   ② **草稿 / 仓库目录遍历离开组合期与主线程**：`pendingDraftPaths` 原来在 `remember` 初值里
+>   同步 `walkTopDown()`（组合期走 FUSE 目录），改为 `suspend` + `Dispatchers.IO`、由
+>   `PageResumeEffect` 驱动；`collectStagedFiles()`（多文件 / 本地仓库提交页）也在主线程遍历
+>   草稿根目录，改 `suspend + IO`，调用点在 `scope.launch` 里拿到结果再切页，不再卡住点击。
+>   ③ **Room 索引与单事务**：`search_cache` 补 `expireAt` / `createdAt` 索引
+>   （`deleteExpired` / `deleteOldest` 不再全表扫），缓存库 v2→v3 走显式 `Migration(2, 3)`
+>   建索引、**不清库**、不动 401 的 `<accountId>:` 账号命名空间；`put()` 的 insert + count +
+>   deleteOldest 合并为 DAO 的 `@Transaction insertAndTrim`（KSP 生成
+>   `performInTransactionSuspending`，一次事务完成）。
+>   ④ **issue #4 P2 三条**：`NotifPrMetaStore`（200 条上限 + 全部读写串行化）、`ProfileCache`
+>   （32 条 LRU + 串行化）、`NotifSnapshot.previews`（200 条上限 + `putPreview` 串行化）；
+>   `CardSurface` 去掉 `cardShadow` 已裁切之后的第二次 `.clip(shape)`。
+>   未做（如实记）：ETag/304（需要 Rust 通道）；README 图片缓存每次命中 `dir.listFiles()`
+>   全目录扫描、组合期反复 `JSONObject(sessionJson)` / `SimpleDateFormat`、部分 LazyColumn
+>   缺稳定 key —— 同属 #4 P2 的其它小项，留给后续单。
+>   验证：`:app:testDebugUnitTest` **1655 通过 / 0 失败 / 1 skipped**（418 基线 1643 + 12 条：
+>   `CacheIoSourceTest` 8、`SearchCacheManagerTest` +2、`ProfileCacheCapTest` 1、
+>   `NotifSnapshotCapTest` 1）；`:editor` **17 / 0**；`:joblogs` **22 / 0**；`cargo test`
+>   **183 / 0 / 1 ignored**（未改 Rust）；`assembleDebug` **34,288,329 B**（`aapt2 dump badging`
+>   核对 **versionCode 419**）；`assemblePerfBeta` **17,460,448 B**、`class_defs` **6,188**、
+>   icons **0**、`baseline.prof` **6,040 B**（`apk-stats` 四项断言通过）；i18n 与 EN 门禁通过。
+>   真机（Android 16，419 perfBeta）：覆盖安装 418→419 后 `dumpsys package` 为 **versionCode 419**、登录态与缓存保留（常用仓库仍显示缓存数据；当次蜂窝网络请求失败，首页「待处理」显示取不到）。冷启 App 自报「首帧已上屏（含建窗）164.7ms」—— 不是系统 TotalTime，M2 的 ≤650ms 门禁未按系统口径复量。缓存库文件头 `user_version=3`，`sqlite_master` 中可见 `CREATE INDEX index_search_cache_expireAt/createdAt`（2→3 迁移生效、库未清、401 的账号前缀仍在）。`ps -T` 仍可见独立 `FrameWatch` 线程。**未验**：6 个列表「TTL 内零网络」的真机路径 —— 开机后只到首页，操作途中用户切到 DSHA 前台，按约定没有抢前台；本轮日志 `直出（新鲜）` 计数为 0（该路径只有单测与源码钉子覆盖）。贡献墙 >500ms 冻帧 0 / P95 ≤16.6ms 同样未量（未进个人页筛选）；413 遗留的 30 天 / 一年 / 半年视图与微光时钟仍未验。
 
 > ㊿ **README 主文档不再被拦成 204：空白正文修复**（2026-12-02，versionCode 411，407 真机冒烟发现）：
 >   `ReadmeWebView` 用 `loadDataWithBaseURL` 把 GitHub 已渲染的 HTML 交给 WebView；但
@@ -7610,8 +7644,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（418 → 129）
+## 三、`versionCode` 流水（419 → 129）
 
+- **419**：缓存与 IO：6 个仓库列表在 TTL 内不再回源（`getCached` 返回新鲜度、`fresh` 提前返回；`ListForceGate` 把自增计数器翻译成一次性 force；发布 latest 与列表同 TTL 缓存）、草稿 `walkTopDown` 与多文件草稿扫描移 IO、`search_cache` 补 `expireAt`/`createdAt` 索引并走显式 2→3 迁移、写入 + LRU 淘汰合并为 `@Transaction`、`NotifPrMetaStore`/`ProfileCache`/`NotifSnapshot.previews` 补上限与串行化、`CardSurface` 去掉重复裁剪（2.0.0）
+  —— 上面 ⓼（M2 414，一次提交，故 +1）。
 - **418**：贡献墙日期算术一次算完（`cutoffDate` + `yyyy-MM-dd` 字典序判定，筛选 7/30/365 时不再逐格 `parse`、压暗色阶也不再逐格 `copy`）、`ProvideShimmer` 增 `active` 且动态页只在骨架在场时创建动画、`FrameWatch` 接生命周期（`install` 换窗口先 `detach`、`onDestroy` 注销）并把每帧回调移到 `HandlerThread("FrameWatch")`（分段缓冲复用）（2.0.0）
   —— 上面 ⓻（M2 413，一次提交，故 +1）。
 - **417**：设置文件拆分 + 冷启动解绑：`ui_settings.xml` 只留纯标量、首页 283 KB 大 JSON 迁 `PrefsJsonCache`（5 分钟 TTL + 账号隔离）、通知状态迁 `notif_state.xml`、`.so` / CA / 代理改 `RustRuntime` 后台单飞并给 git 网络入口加 `awaitReady` 门闩、`ExitWatch` 异步且先筛后读栈、`DeviceProfile` 异步并缓存硬件档位、5 条裸线程收进首帧后 `StartupWork`、`AvatarMemory.loadOrNull` 补 IO（2.0.0）

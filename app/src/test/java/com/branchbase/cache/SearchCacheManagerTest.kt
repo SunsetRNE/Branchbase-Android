@@ -139,4 +139,42 @@ class SearchCacheManagerTest {
             SearchCacheManager.STALE_GRACE_MS >= 60 * 60 * 1000L,
         )
     }
+
+    /**
+     * 列表页要区分「新鲜」与「已过期」：新鲜时直出后不回源，过期时直出后回源。
+     * 419 之前 6 个列表只读 `getStale`，每次重新可见都无条件 GET —— 缓存在请求这一层没生效。
+     */
+    @Test
+    fun cachedValueCarriesFreshness() = runBlocking {
+        val dao = FakeSearchCacheDao()
+        val mgr = SearchCacheManager(dao, MemoryCache(), scope = { "" })
+        val now = System.currentTimeMillis()
+        dao.rows["fresh"] = row("fresh", PageCache.TYPE_PROFILE, "F", expireAt = now + 60_000)
+        dao.rows["stale"] = row("stale", PageCache.TYPE_PROFILE, "S", expireAt = now - 60_000)
+
+        val fresh = mgr.getCached("fresh", PageCache.TYPE_PROFILE)
+        assertEquals("F", fresh?.data)
+        assertTrue("TTL 内必须标新鲜", fresh?.fresh == true)
+
+        val stale = mgr.getCached("stale", PageCache.TYPE_PROFILE)
+        assertEquals("S", stale?.data)
+        assertFalse("过期数据仍要直出，但新鲜度必须是 false", stale?.fresh == true)
+
+        assertNull("没有缓存时返回 null", mgr.getCached("miss", PageCache.TYPE_PROFILE))
+    }
+
+    /**
+     * 写入 + 计数 + LRU 淘汰要落在 DAO 的同一次调用里（`@Transaction insertAndTrim`）。
+     * 只断言条数：假 DAO 没有真事务，事务性由 `CacheIoSourceTest` 的源码钉子保证。
+     */
+    @Test
+    fun putTrimsToMaxEntries() = runBlocking {
+        val dao = FakeSearchCacheDao()
+        val mgr = SearchCacheManager(dao, MemoryCache(), scope = { "" })
+        repeat(SearchCacheManager.MAX_ENTRIES + 3) {
+            mgr.put("k$it", PageCache.TYPE_PROFILE, "x$it")
+        }
+        assertEquals(SearchCacheManager.MAX_ENTRIES, dao.rows.size)
+        assertEquals(SearchCacheManager.MAX_ENTRIES + 3, dao.insertCalls)
+    }
 }

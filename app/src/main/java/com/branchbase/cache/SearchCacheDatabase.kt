@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * 搜索缓存独立数据库。
@@ -16,13 +18,32 @@ import androidx.room.RoomDatabase
  * 旧版本的行没有前缀，新代码永远读不到它们；留着只是占容量。所以这里抬版本 +
  * `fallbackToDestructiveMigration()`：升级首次启动**整库重建**，是一次性的、显式的失效
  * （而不是让几百条死行留在库里等 LRU 慢慢淘汰）。
+ *
+ * ## 版本 3（2.0.0 / 419）：补 `expireAt` / `createdAt` 索引
+ *
+ * 只加索引、不动账号命名空间（401 的 `<accountId>:` 前缀仍由 `SearchCacheManager.scoped`
+ * 负责）：2→3 走显式迁移建索引，**不清库**；1→3 没有迁移路径，仍按原策略整库重建
+ * （v1 的行本来就永远读不到）。
  */
-@Database(entities = [SearchCacheEntity::class], version = 2, exportSchema = false)
+@Database(entities = [SearchCacheEntity::class], version = 3, exportSchema = false)
 abstract class SearchCacheDatabase : RoomDatabase() {
 
     abstract fun searchCacheDao(): SearchCacheDao
 
     companion object {
+        /**
+         * v2 → v3：`deleteExpired` 按 `expireAt`、`deleteOldest` 按 `createdAt`。
+         *
+         * 索引名必须与 Room 从 `@Entity(indices = …)` 推导出的默认名一致，
+         * 否则打开数据库时 schema 校验会判「索引缺失」并抛异常。
+         */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_search_cache_expireAt` ON `search_cache` (`expireAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_search_cache_createdAt` ON `search_cache` (`createdAt`)")
+            }
+        }
+
         @Volatile
         private var instance: SearchCacheDatabase? = null
 
@@ -33,8 +54,8 @@ abstract class SearchCacheDatabase : RoomDatabase() {
                     SearchCacheDatabase::class.java,
                     "search_cache.db",
                 )
-                    // 见文件头「版本 2」：旧版无账号前缀的行一次性丢弃，不做迁移
-                    // （Room 2.7+ 的显式写法；无参重载已废弃）
+                    // 2→3 建索引（保留缓存数据）；1→2 等没有迁移路径的仍整库重建
+                    .addMigrations(MIGRATION_2_3)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }

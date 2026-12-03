@@ -4,6 +4,16 @@ import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 
 /**
+ * 一次缓存读取的结果：内容 + **是否还在 TTL 内**。
+ *
+ * 列表页的「先直出再回源」需要区分两件事：
+ * - 只过期一点（[fresh] = false）：先渲染旧内容，再回源；
+ * - 还在 TTL 内（[fresh] = true）：渲染后**不要回源** —— 这正是 419 修掉的
+ *   「每次页面重新可见都无条件发一次网络请求」。
+ */
+data class CachedValue(val data: String, val fresh: Boolean)
+
+/**
  * 搜索缓存管理器：**两级**（进程内 L1 + Room L2）+ LRU 淘汰 + 分类型过期时间（TTL）。
  *
  * 使用方式（在协程中）：
@@ -187,6 +197,25 @@ class SearchCacheManager(
         return row.data
     }
 
+    /**
+     * 与 [getStale] 一样忽略 TTL，但**同时告诉调用方这条还在不在 TTL 内**。
+     *
+     * 列表页用：新鲜 → 直出后跳过回源（零网络）；过期 → 直出后回源。
+     * 只做一次查找（L1 → L2），不像「先 [isFresh] 再 [getStale]」那样查两遍。
+     */
+    suspend fun getCached(key: String, type: String): CachedValue? {
+        val now = System.currentTimeMillis()
+        val k = scoped(key)
+        memory.getStale(k, type)?.let {
+            Logger.debug(LogCategory.NETWORK, "缓存", "L1 直出（${if (it.expireAt > now) "新鲜" else "已过期"}）$k")
+            return CachedValue(it.data, it.expireAt > now)
+        }
+        val row = dao.getStale(k, type) ?: return null
+        memory.put(row.key, row.type, row.data, row.expireAt)
+        Logger.debug(LogCategory.NETWORK, "缓存", "L2 直出（${if (row.expireAt > now) "新鲜" else "已过期"}）$k（已回填 L1）")
+        return CachedValue(row.data, row.expireAt > now)
+    }
+
     /** 缓存是否存在且未过期（决定是否需要回源 / 是否值得预取）。 */
     suspend fun isFresh(key: String, type: String): Boolean {
         val now = System.currentTimeMillis()
@@ -203,19 +232,17 @@ class SearchCacheManager(
         val expireAt = now + ttlFor(type)
         val k = scoped(key)
         memory.put(k, type, data, expireAt)
-        dao.insert(
+        // 写入 + 计数 + 淘汰在 DAO 的 @Transaction 里一次完成（419：此前是三次独立事务）
+        dao.insertAndTrim(
             SearchCacheEntity(
                 key = k,
                 type = type,
                 data = data,
                 createdAt = now,
                 expireAt = expireAt,
-            )
+            ),
+            MAX_ENTRIES,
         )
-        val count = dao.count()
-        if (count > MAX_ENTRIES) {
-            dao.deleteOldest(count - MAX_ENTRIES)
-        }
         sweepIfDue(now)
     }
 

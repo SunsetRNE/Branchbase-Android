@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.branchbase.ui.theme.CardShadowLevel
@@ -40,6 +39,10 @@ import com.branchbase.ui.theme.cardShadow
  *
  * 放在 `padding` 之后、内容 `padding` 之前，**中间不要再插 `background`**：
  * 阴影的 shape 与 `clip` 的 shape 必须同一个，否则圆角处会露出直角阴影。
+ *
+ * 419：`cardShadow` 默认已经按 shape 裁切（见 `CardShadowModifier.kt`），这里不再补第二次裁剪
+ * —— 同一条 modifier 链上两次裁剪不会出错，但每帧多一层裁剪节点，
+ * 是 issue #4 P2 点名的「影子已裁切、外面又裁一次」。
  */
 val CardShape: Shape = RoundedCornerShape(12.dp)
 
@@ -50,4 +53,4 @@ val CardElevation: CardShadowLevel = CardShadowLevel.Card
 fun Modifier.cardSurface(
     shape: Shape = CardShape,
     level: CardShadowLevel = CardShadowLevel.Card,
-): Modifier = cardShadow(level, shape).clip(shape).background(Primer.BackgroundSecondary)
+): Modifier = cardShadow(level, shape).background(Primer.BackgroundSecondary)

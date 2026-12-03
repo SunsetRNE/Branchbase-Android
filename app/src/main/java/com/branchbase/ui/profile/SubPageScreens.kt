@@ -198,10 +198,14 @@ enum class SubPage(val label: String) {
 
 /** 内存级数据缓存：key -> (原始 JSON, 写入时间戳) */
 internal object ProfileCache {
+    /** 页面级 JSON 的内存缓存上限（419）。键按「用户 + 数据种类」增长，不设上限会随账号切换累积。 */
+    private const val MAX_ENTRIES = 32
+
     private class Entry(val data: String, val time: Long)
-    private val map = mutableMapOf<String, Entry>()
+    private val map = java.util.LinkedHashMap<String, Entry>(16, 0.75f, true)
 
     /** 命中未过期的缓存返回原始 JSON，否则返回 null */
+    @Synchronized
     fun get(key: String, ttlMs: Long): String? {
         val e = map[key] ?: return null
         if (System.currentTimeMillis() - e.time > ttlMs) {
@@ -211,8 +215,15 @@ internal object ProfileCache {
         return e.data
     }
 
+    @Synchronized
     fun put(key: String, data: String) {
         map[key] = Entry(data, System.currentTimeMillis())
+        if (map.size <= MAX_ENTRIES) return
+        val it = map.entries.iterator()
+        while (map.size > MAX_ENTRIES && it.hasNext()) {
+            it.next()
+            it.remove()
+        }
     }
 }
 

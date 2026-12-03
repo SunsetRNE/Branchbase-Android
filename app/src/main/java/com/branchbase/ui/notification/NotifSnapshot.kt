@@ -24,6 +24,14 @@ object NotifSnapshot {
     /** 快照有效期：与 `PageCache` 的通知 TTL（2 分钟）一致，保持「同一份数据两种读法」不打架。 */
     private const val TTL_MS = 2 * 60 * 1000L
 
+    /**
+     * 首屏内容预览的条数上限（419）。
+     *
+     * 预览按 threadId **只增不减**；通知流滚动 / 多次预取后 map 会一直涨。预览只是一层
+     * 加速信息，超过上限按插入序丢最旧的即可 —— 对应通知再从远端取一次预览，不影响未读口径。
+     */
+    private const val MAX_PREVIEWS = 200
+
     @Volatile
     private var items: List<Notification> = emptyList()
 
@@ -106,17 +114,26 @@ object NotifSnapshot {
         atMs = System.currentTimeMillis()
     }
 
+    @Synchronized
     fun putPreview(preview: NotificationPreview) {
-        previews = previews + (preview.threadId to preview)
+        val next = LinkedHashMap(previews)
+        next[preview.threadId] = preview
+        while (next.size > MAX_PREVIEWS) {
+            val oldest = next.keys.firstOrNull() ?: break
+            next.remove(oldest)
+        }
+        previews = next
     }
 
     /** 使快照失效（下拉强制刷新、全部已读后需要重新回源时调用）。 */
+    @Synchronized
     fun invalidate() {
         publish(emptyList())
         atMs = 0L
     }
 
     /** 退出登录 / 切换账号时清空，避免串号。 */
+    @Synchronized
     fun clear() {
         invalidate()
         previews = emptyMap()
