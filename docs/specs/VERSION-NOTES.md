@@ -638,6 +638,38 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   `assembleDebug` / `assemblePerfBeta` 重新产出（versionCode 415，本机 perfBeta **17,444,064 B**、
 >   `class_defs` 6,157、icons 0、`baseline.prof` 5,977 B）。
 
+> ⓹ **路由返回栈 + 重建恢复 + 草稿防丢：仓库 A→B 返回不再回首页，提交模式→Git 代理不再跳设置，文件草稿 500ms 落盘**（2026-12-03，versionCode 416，M2 411）：
+>   ① **转屏 / 分屏 / 系统深色不再重建 Activity**：`MainActivity` 的 `configChanges` 从
+>   `locale|layoutDirection` 补成 `locale|layoutDirection|orientation|screenSize|uiMode`。原来转一次屏
+>   Activity 重建，`MainScreen` 的 `remember` 路由状态全丢 —— 在仓库页转屏就回首页。补上后框架只更新
+>   `Resources`，Compose 的 `LocalConfiguration` 跟着更新，`ProvideAdaptiveLayout` 与
+>   `isSystemInDarkTheme()` 正常重组；语言那条（应用内语言刻意声明）保留。
+>   ② **`BackStackController`：返回栈成为唯一真源**：新增 `ui/navigation/BackStackController.kt`
+>   （push / pop / resetTo / clear / popUntil + `Saver`）。主界面用 `BackStackController<RepoDeepLink>`
+>   替换单个 `showRepo`：仓库 A 里点开仓库 B（README 链接 / 复刻结果）是 **push**，返回先回 A；
+>   从首页 / 搜索 / 通知打开仓库是 `resetTo`（换根，返回回宿主）。个人页子页同样改成栈：
+>   设置 → 提交模式 → Git 代理，Git 代理返回弹回提交模式，而不是写死回设置；其余二级页
+>   （从设置进）返回仍是设置。`RepoDeepLink` 用 `listSaver` 存 owner/repo/深链接字段，
+>   进程被回收后栈还能恢复。
+>   ③ **`PageSwitcher` 接 `SaveableStateHolder`**：每个页面按 `saveableKey` 保存 `rememberSaveable`
+>   状态，从 B 返回 A 时 A 的 tab / 子页 / 滚动位置回来。仓库页的路由选择状态（tab、文件页、
+>   issue / PR / commit、运行详情、分支对比、四个写出口…）从 `remember` 改成 `rememberSaveable`
+>   （对象型页面数据仍留在内存）。`RepoRoute.saveableKey()` 只取身份字段（发布 id / issue 号 /
+>   文件路径…），不把发布正文这类整段数据拼进 key。个人页路由深度改用栈深：同为语义第二层的
+>   「提交模式 → Git 代理」也有前进 / 返回方向。
+>   ④ **文件草稿 500ms 防抖落盘**：编辑期间每次输入后等 500ms 写一次草稿（新输入重置计时），
+>   写盘在 `Dispatchers.IO`；提交页叠上来后停写（避免提交成功清掉草稿后又被迟到写入重建）。
+>   「放弃」会清掉自动写下的草稿。**413 契约不变**：`draftRevision` /
+>   `BranchbaseCodeEditor.textRevision` 仍只在「恢复草稿 / 放弃草稿」两处 +1，用户输入不触发回灌
+>   （输入法合成与连打不吞字）。
+>   验证：`:app:testDebugUnitTest` **1618 通过 / 0 失败 / 1 skipped**（415 基线 1602 + 16 条新钉子：
+>   `BackStackControllerTest` 9、`PageTransitionsTest` +1、`ImeInsetsTest` +1、`ProfileBackTargetTest` +1、
+>   `FileEditorDraftTest` +3、`SettingsSpecTest` 重组 +1）；`:editor` **17 / 0**；`:joblogs` **22 / 0**
+>   （交接单写的 1870 与模块实际用例数不符，本次 `--rerun-tasks` 确认 22）；`cargo test` 183（未改 Rust）；
+>   `assembleDebug` **34,239,177 B** / `assemblePerfBeta` **17,444,068 B**（`aapt2 dump badging` 核对
+>   **versionCode 416**）；perfBeta `class_defs` **6,166**、icons 0、`baseline.prof` **6,016 B**；
+>   i18n 与 EN 门禁通过。
+
 > ㊿ **README 主文档不再被拦成 204：空白正文修复**（2026-12-02，versionCode 411，407 真机冒烟发现）：
 >   `ReadmeWebView` 用 `loadDataWithBaseURL` 把 GitHub 已渲染的 HTML 交给 WebView；但
 >   `ReadmeWebViewClient.shouldInterceptRequest` 的兜底分支会对**所有**非图片子资源返回
@@ -7496,8 +7528,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（415 → 129）
+## 三、`versionCode` 流水（416 → 129）
 
+- **416**：路由返回栈 / 重建恢复 / 草稿防丢：`configChanges` 补 `orientation|screenSize|uiMode`（转屏不再重建 Activity）、新增 `BackStackController`（仓库 A→B 返回回 A、提交模式→Git 代理返回回提交模式）、`PageSwitcher` 接 `SaveableStateHolder` 且仓库路由状态改 `rememberSaveable`、文件草稿输入后 500ms 防抖落 IO（2.0.0）
+  —— 上面 ⓹（M2 411，一次提交，故 +1）。
 - **415**：日志第一行剥 UTF-8 BOM：GitHub 日志文件以 `\uFEFF` 开头，BOM 挡在时间戳前导致第一行原样显示时间戳；解析前逐行 `removePrefix("\uFEFF")`（2.0.0）
   —— 上面 ⓸（414 真机验收发现，一次提交，故 +1）。
 - **414**：Actions / 日志 / 下载器 / 翻译 / 多媒体：重跑改运行级端点（failure → `rerun-failed-jobs`，其余 → `rerun`）、run 详情回前台静默刷新、日志折叠按值判定 + ANSI 剥离 + 跳到最新 / 浏览器打开 / 失败态、产物安装补 `<cache-path>` 且解压下 IO、下载器 `.part` 按任务隔离 + FGS 保护、MyMemory 只对外部模型要求模型名、`SvgDecoder`、看图缩放锚点与下拉回弹、死按钮收口（2.0.0）

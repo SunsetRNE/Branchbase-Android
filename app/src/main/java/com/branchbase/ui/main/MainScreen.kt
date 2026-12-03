@@ -15,10 +15,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.branchbase.ui.home.FrequentReposScreen
 import com.branchbase.ui.home.HomeScreen
+import com.branchbase.ui.navigation.BackStackController
 import com.branchbase.ui.navigation.BranchbaseNavigationBar
 import com.branchbase.ui.navigation.GlassNavigationBar
 import com.branchbase.ui.navigation.BackDisposition
@@ -37,6 +39,7 @@ import com.branchbase.ui.notification.SecurityAlertScreen
 import com.branchbase.ui.profile.ProfileScreen
 import com.branchbase.ui.profile.SubPage
 import com.branchbase.ui.repository.RepoDeepLink
+import com.branchbase.ui.repository.RepoDeepLinkSaver
 import com.branchbase.ui.repository.RepoPage
 import com.branchbase.ui.repository.RepositoryScreen
 import com.branchbase.ui.search.SearchScreen
@@ -104,7 +107,27 @@ fun MainScreen(
     var showSearch by remember { mutableStateOf(false) }
     // 「常用仓库」置顶管理页（首页长按标题 / 点管理图标进入；见 FrequentReposScreen）
     var showFrequent by remember { mutableStateOf(false) }
-    var showRepo by remember { mutableStateOf<RepoDeepLink?>(null) }
+    // 仓库页的返回栈（不是单个 `showRepo`）：仓库 A 里点开仓库 B（README 链接 / 复刻结果）
+    // 时 B 压栈，返回先回 A；从首页 / 搜索 / 通知这类外部入口打开时用 `resetTo` 换根，
+    // 不会把上一个仓库当成「上一层」。`rememberSaveable` 让进程被回收后仍能回到原处。
+    val repoStack = rememberSaveable(saver = BackStackController.saver(RepoDeepLinkSaver)) {
+        BackStackController<RepoDeepLink>()
+    }
+
+    /** 从外部入口打开仓库：替换掉之前的历史（返回直接回宿主，而不是上一个仓库）。 */
+    fun openRepo(link: RepoDeepLink) {
+        repoStack.resetTo(link)
+    }
+
+    /** 在仓库页内部打开另一个仓库（链接 / 复刻）：压栈，返回时回到当前仓库。 */
+    fun openRepoFromRepo(link: RepoDeepLink) {
+        repoStack.push(link)
+    }
+
+    /** 关掉栈顶仓库页；只有一层时回到宿主（Tab 骨架）。 */
+    fun closeRepo() {
+        repoStack.pop()
+    }
     var showSecurity by remember { mutableStateOf<NotifTarget.Security?>(null) }
     // 未读徽标与首页「待处理」卡片同源：订阅快照的未读数。
     // 原来只有「消息页组合时上报」这一个来源 —— 冷启动停在下 Tab 时徽标恒为 0，
@@ -114,7 +137,7 @@ fun MainScreen(
     LaunchedEffect(snapshotUnread) { notifUnread = snapshotUnread }
 
     // 唯一路由（条件顺序与原「提前 return」一致，前者优先）
-    val currentRepo = showRepo
+    val currentRepo = repoStack.current
     val currentSecurity = showSecurity
     val route: MainRoute = when {
         currentRepo != null -> MainRoute.Repo(currentRepo)
@@ -151,7 +174,7 @@ fun MainScreen(
             MainRoute.Profile -> showProfile = false
             MainRoute.Search -> showSearch = false
             MainRoute.FrequentRepos -> showFrequent = false
-            is MainRoute.Repo -> showRepo = null
+            is MainRoute.Repo -> closeRepo()
             is MainRoute.Security -> showSecurity = null
         }
     }
@@ -201,14 +224,14 @@ fun MainScreen(
                         sessionJson = sessionJson,
                         owner = r.link.owner,
                         repo = r.link.repo,
-                        onBack = { showRepo = null },
-                        onOpenRepo = { o, r2 -> showRepo = RepoDeepLink(o, r2) },
+                        onBack = { closeRepo() },
+                        onOpenRepo = { o, r2 -> openRepoFromRepo(RepoDeepLink(o, r2)) },
                         initial = r.link,
                         // 仓库对比页的 0 文件入口：带着目标子页进个人页。
                         // 复用 `pendingSubPage`，与冷启动恢复走同一条 `initialSubPage` 通道。
                         onOpenProfileSubPage = { sub ->
                             pendingSubPage = sub
-                            showRepo = null
+                            repoStack.clear()
                             showProfile = true
                         },
                     )
@@ -223,7 +246,7 @@ fun MainScreen(
                         onBack = { showSecurity = null },
                         onOpenRepo = {
                             showSecurity = null
-                            showRepo = RepoDeepLink(r.target.owner, r.target.repo)
+                            openRepo(RepoDeepLink(r.target.owner, r.target.repo))
                         },
                     )
 
@@ -238,11 +261,11 @@ fun MainScreen(
                         onLogout = onLogout,
                         onOpenRepo = { fullName ->
                             val parts = fullName.split("/")
-                            if (parts.size >= 2) showRepo = RepoDeepLink(parts[0], parts[1])
+                            if (parts.size >= 2) openRepo(RepoDeepLink(parts[0], parts[1]))
                         },
                         // 子页里的深链接（设置 → 本地仓库 的「进入」）：目标由子页决定，
                         // 主界面只负责把它挂到仓库路由上（与搜索页的 onOpenInApp 同一条路）
-                        onOpenRepoDeepLink = { showRepo = it },
+                        onOpenRepoDeepLink = { openRepo(it) },
                     )
 
                     // 搜索页（搜索框进入）
@@ -251,7 +274,7 @@ fun MainScreen(
                         onBack = { showSearch = false },
                         // 结果点进仓库/issue/PR/提交/文件：与通知深链接同一条路由，
                         // 返回时回到搜索页（搜索词与结果由 SearchViewModel + 缓存保留）
-                        onOpenInApp = { showRepo = it },
+                        onOpenInApp = { openRepo(it) },
                     )
 
                     // 常用仓库置顶管理页（首页长按标题进入）
@@ -295,7 +318,7 @@ fun MainScreen(
                                     onSearchClick = { showSearch = true },
                                     onRepoClick = { fullName ->
                                         val parts = fullName.split("/")
-                                        if (parts.size >= 2) showRepo = RepoDeepLink(parts[0], parts[1])
+                                        if (parts.size >= 2) openRepo(RepoDeepLink(parts[0], parts[1]))
                                     },
                                     onOpenNotifications = { selected = NavDestination.Notifications },
                                     onEditFrequent = { showFrequent = true },
@@ -306,7 +329,7 @@ fun MainScreen(
                                     onOpenTarget = { target ->
                                         when (target) {
                                             is NotifTarget.Security -> showSecurity = target
-                                            else -> showRepo = toDeepLink(target)
+                                            else -> openRepo(toDeepLink(target))
                                         }
                                     },
                                     onUnreadCountChange = { notifUnread = it },

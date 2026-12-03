@@ -38,26 +38,32 @@
             全仓没有 `onBackPressed()` 覆写、也没有 `KEYCODE_BACK` 拦截，切到 OnBackInvoked 不影响它们。
         -->
         <!--
-            `configChanges="locale|layoutDirection"`：语言/布局方向变化时**自己消化，不重建 Activity**。
+            `configChanges`：语言 / 布局方向 / 转屏 / 分屏尺寸 / 系统深浅色变化时
+            **自己消化，不重建 Activity**。
 
+            ## 语言（locale|layoutDirection）
             为什么必须声明 —— API 33+ 的应用内语言（`LocaleManager.setApplicationLocales`）
             默认行为是**重建 Activity**，除非应用自己处理 locale 配置变更。对这个 App 来说重建的代价
             不是「闪一下」而是**丢状态**：`MainNavMemory` / `PageTransitions` 的导航记忆、
             各页面的取数状态、README WebView 的滚动位置都会被清掉，回到用户眼前就是白闪 + 跳回顶部。
 
-            声明之后由框架负责把新 Configuration 应用到 Activity 的 Resources，
-            Compose 侧 `LocalConfiguration` 跟着更新，`stringResource` 自动取到新语言的文案。
-            系统语言变化（不只是应用内切换）走的也是这条路径 —— 同样不重建，同样不闪。
+            ## 转屏 / 分屏 / 系统深色（orientation|screenSize|uiMode）
+            不声明时，转屏或分屏会重建 Activity：路由/返回栈、各 Tab 的滚动位置、
+            编辑中的输入全部重置 —— 表现为「转一下屏就回首页」。声明之后由框架把新的
+            Configuration 应用到 Activity 的 Resources，Compose 侧 `LocalConfiguration`
+            跟着更新；`ProvideAdaptiveLayout`（`ui/adaptive/AdaptiveLayout.kt`）从它取
+            实时窗口尺寸，`isSystemInDarkTheme()` 也从它取系统深浅色，所以布局与主题
+            会**跟着重组**，不需要重建 Activity。
 
             ⚠️ 代价：非 Compose 表面（前台服务通知、分享 chooser 等）不再伴随重建被动刷新，
-            需要它们自己保证取到的是当前 locale 的文案。
+            需要它们自己保证取到的是当前 locale / 主题的文案与配色。
         -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="${appLabel}"
             android:launchMode="singleTask"
-            android:configChanges="locale|layoutDirection"
+            android:configChanges="locale|layoutDirection|orientation|screenSize|uiMode"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication">
             <intent-filter>

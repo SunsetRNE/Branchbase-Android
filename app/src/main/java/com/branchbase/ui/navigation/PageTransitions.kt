@@ -289,8 +289,26 @@ fun <S : PageLevel> PageSwitcher(
      */
     isSubPage: (S) -> Boolean = { it.depth > 0 },
     contentKey: (S) -> Any? = { it },
+    /**
+     * 这一格在 `SaveableStateHolder` 里的 key。
+     *
+     * 必须是 **Bundle 能存的类型**（框架会校验），且**同一逻辑页在前后两次出现时相同**。
+     * 默认用 [contentKey] 的字符串形式；路由的 `toString()` 里带整段数据（例如发布正文）时
+     * 应由调用方给一个只含身份字段的紧凑 key（见 `RepositoryScreen` 的 `saveableKey()`），
+     * 否则保存状态会被撑大、每次重组都要拼一遍长字符串。
+     */
+    saveableKey: (S) -> String = { contentKey(it)?.toString() ?: "null" },
     content: @Composable AnimatedContentScope.(S) -> Unit,
 ) {
+    // 页面离开组合（返回 / 切到别的路由）时，把这一格的 `rememberSaveable` 存起来；
+    // 再回来（返回栈 pop、进程被系统回收后重建）时按同一把 key 恢复。
+    // 与 TabSwitcher 里那个 holder 是同一套机制，只是这一层不保活组合、只保状态 ——
+    // 「页面切换后重建时恢复滚动 / 输入 / 展开态」靠的就是它。
+    //
+    // key 由调用方通过 `saveableKey` 给（默认是 contentKey 的字符串形式）。
+    // 相同 key（例如登录流程按 `it::class` 判身份）在退场/进场两格同时在场时
+    // 会命中同一把 key，但那种情况本来就被当成「同一页的新状态」，不会有两份并存。
+    val stateHolder = rememberSaveableStateHolder()
     AnimatedContent(
         targetState = state,
         modifier = modifier,
@@ -327,70 +345,72 @@ fun <S : PageLevel> PageSwitcher(
         // 覆盖是**两层同时在场**的过渡：谁压在谁上面不能靠组合顺序，必须显式给（见 [coverLayerZ]）。
         // 判据与 `transitionSpec` 里那一档同源：这一格的 depth ←→ 当前目标的 depth；
         // 当前页自己算出来是「同级」，但 [coverLayerZ] 对当前页恒给 0.5。
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(
-                    coverLayerZ(
-                        isCurrent = active,
-                        kindFromLayer = transitionKindFor(
-                            heavyFrom = state.heavyFirstFrame,
-                            heavyTo = target.heavyFirstFrame,
-                            initialDepth = target.depth,
-                            targetDepth = state.depth,
+        stateHolder.SaveableStateProvider(saveableKey(target)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(
+                        coverLayerZ(
+                            isCurrent = active,
+                            kindFromLayer = transitionKindFor(
+                                heavyFrom = state.heavyFirstFrame,
+                                heavyTo = target.heavyFirstFrame,
+                                initialDepth = target.depth,
+                                targetDepth = state.depth,
+                            ),
                         ),
-                    ),
-                )
-                // 手势期间只改变换矩阵：不重新布局、不重新记录内容（与覆盖过渡同一条理由）
-                .graphicsLayer {
-                    val p = predictive.offset.value
-                    if (p != 0f) translationX = p * size.width
-                }
-                .drawWithContent {
-                    drawContent()
-                    // 左缘阴影画在**层外**（露出的那块背景上）：给「被手指拖走」一点厚度。
-                    // 只在当前页正被拖时画 —— 退场中的旧页在屏外，画了也只会落在新页上。
-                    if (active) {
-                        val p = predictive.offset.value
-                        if (p > 0f) {
-                            val shadowWidth = 14.dp.toPx()
-                            val alpha = 0.16f * p
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    colorStops = arrayOf(
-                                        0f to Color.Black.copy(alpha = alpha),
-                                        1f to Color.Transparent,
-                                    ),
-                                    startX = -shadowWidth,
-                                    endX = 0f,
-                                ),
-                                topLeft = Offset(-shadowWidth, 0f),
-                                size = Size(shadowWidth, size.height),
-                            )
-                        }
-                    }
-                },
-        ) {
-            val activeState = rememberPageActiveState(active)
-            CompositionLocalProvider(
-                LocalPageActive provides active,
-                LocalPageActiveState provides activeState,
-            ) {
-                // 注册顺序即优先级：这一句在 `content(target)` **之前** ⇒ 页面自己（或更深一层，
-                // 例如文件页的编辑态、决策页里的对话）注册的处理器后注册、优先命中；
-                // 只有它们都没接（enabled=false 或不存在）时，这里的默认返回才生效。
-                // 退场中的旧页由 `LocalPageActive` 自动放手（见 shouldHandleBack）。
-                //
-                // 这里用**预测性**返回（手势期间拖动本层），低版本 / 关闭动效时它自己退回
-                // `BackHandler`（见 PredictiveBack.kt）；页面内部的 BackHandler 不受影响。
-                if (onBack != null && isSubPage(target)) {
-                    PredictivePageBackHandler(
-                        enabled = true,
-                        preview = predictive,
-                        onBack = onBack,
                     )
+                    // 手势期间只改变换矩阵：不重新布局、不重新记录内容（与覆盖过渡同一条理由）
+                    .graphicsLayer {
+                        val p = predictive.offset.value
+                        if (p != 0f) translationX = p * size.width
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        // 左缘阴影画在**层外**（露出的那块背景上）：给「被手指拖走」一点厚度。
+                        // 只在当前页正被拖时画 —— 退场中的旧页在屏外，画了也只会落在新页上。
+                        if (active) {
+                            val p = predictive.offset.value
+                            if (p > 0f) {
+                                val shadowWidth = 14.dp.toPx()
+                                val alpha = 0.16f * p
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        colorStops = arrayOf(
+                                            0f to Color.Black.copy(alpha = alpha),
+                                            1f to Color.Transparent,
+                                        ),
+                                        startX = -shadowWidth,
+                                        endX = 0f,
+                                    ),
+                                    topLeft = Offset(-shadowWidth, 0f),
+                                    size = Size(shadowWidth, size.height),
+                                )
+                            }
+                        }
+                    },
+            ) {
+                val activeState = rememberPageActiveState(active)
+                CompositionLocalProvider(
+                    LocalPageActive provides active,
+                    LocalPageActiveState provides activeState,
+                ) {
+                    // 注册顺序即优先级：这一句在 `content(target)` **之前** ⇒ 页面自己（或更深一层，
+                    // 例如文件页的编辑态、决策页里的对话）注册的处理器后注册、优先命中；
+                    // 只有它们都没接（enabled=false 或不存在）时，这里的默认返回才生效。
+                    // 退场中的旧页由 `LocalPageActive` 自动放手（见 shouldHandleBack）。
+                    //
+                    // 这里用**预测性**返回（手势期间拖动本层），低版本 / 关闭动效时它自己退回
+                    // `BackHandler`（见 PredictiveBack.kt）；页面内部的 BackHandler 不受影响。
+                    if (onBack != null && isSubPage(target)) {
+                        PredictivePageBackHandler(
+                            enabled = true,
+                            preview = predictive,
+                            onBack = onBack,
+                        )
+                    }
+                    content(target)
                 }
-                content(target)
             }
         }
     }

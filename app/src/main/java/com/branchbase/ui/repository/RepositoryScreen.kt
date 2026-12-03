@@ -43,6 +43,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -164,6 +167,46 @@ data class RepoDeepLink(
 )
 
 /**
+ * [RepoDeepLink] 的 `rememberSaveable` 表示。
+ *
+ * 仓库页现在挂在宿主的返回栈里（`BackStackController<RepoDeepLink>`，见 `ui/navigation`）：
+ * 从仓库 A 点开仓库 B 时，A 会离开组合，返回时要能恢复成同一个深链接 —— 否则栈里只剩
+ * 「owner/repo」两个字符串，A 当初直达的 issue / 文件页就丢了。
+ *
+ * 只存**路由字段**（都是 Bundle 能放的基本类型）；对象型的页面数据本来就不进路由。
+ * `null` 用哨兵值（空串 / -1）表示，`listSaver` 的元素类型保持 `Any`（可存进 Bundle）。
+ */
+internal val RepoDeepLinkSaver: Saver<RepoDeepLink, Any> = listSaver(
+    save = { link ->
+        listOf(
+            link.owner,
+            link.repo,
+            link.page?.name ?: "",
+            link.issueNumber ?: -1L,
+            link.pullNumber ?: -1L,
+            link.commitSha ?: "",
+            link.runId ?: -1L,
+            link.path ?: "",
+            link.openGitPanel,
+        )
+    },
+    restore = { saved ->
+        RepoDeepLink(
+            owner = saved[0] as String,
+            repo = saved[1] as String,
+            page = (saved[2] as String).takeIf { it.isNotEmpty() }
+                ?.let { name -> RepoPage.entries.firstOrNull { it.name == name } },
+            issueNumber = (saved[3] as Long).takeIf { it >= 0 },
+            pullNumber = (saved[4] as Long).takeIf { it >= 0 },
+            commitSha = (saved[5] as String).takeIf { it.isNotEmpty() },
+            runId = (saved[6] as Long).takeIf { it >= 0 },
+            path = (saved[7] as String).takeIf { it.isNotEmpty() },
+            openGitPanel = saved[8] as Boolean,
+        )
+    },
+)
+
+/**
  * 深链接落在哪个 tab。
  *
  * `openGitPanel` 只在代码页有意义，所以**隐式带上代码页**：谁要是只传了它而漏了 `page`，
@@ -225,31 +268,34 @@ fun RepositoryScreen(
             }
         }
     }
-    var page by remember { mutableStateOf(initialRepoPage(initial?.openGitPanel == true, initial?.page)) }
-    var peoplePage by remember { mutableStateOf<String?>(null) } // "star"/"fork"/"watch"
+    // 路由状态用 rememberSaveable：从仓库 A 点进仓库 B 再返回时，A 的当前 tab 与子页要能
+    // 原样回来（PageSwitcher 的 SaveableStateHolder 负责把这里的值存进 A 那一格）。
+    // 对象型的页面数据仍然用 remember —— 它们不该进 Bundle，重建后回退到根页。
+    var page by rememberSaveable { mutableStateOf(initialRepoPage(initial?.openGitPanel == true, initial?.page)) }
+    var peoplePage by rememberSaveable { mutableStateOf<String?>(null) } // "star"/"fork"/"watch"
     // 贡献者完整列表（概览卡只列前 8 位）：独立全屏页，行是浮层卡
-    var contributorsPage by remember { mutableStateOf(false) }
+    var contributorsPage by rememberSaveable { mutableStateOf(false) }
     // (文件路径, 高亮行号)；代码搜索结果会带 path 直达文件页
-    var filePage by remember { mutableStateOf<Pair<String, String?>?>(initial?.path?.let { it to null }) }
-    var issuePage by remember { mutableStateOf(initial?.issueNumber) }
-    var pullPage by remember { mutableStateOf(initial?.pullNumber) }
-    var commitPage by remember { mutableStateOf(initial?.commitSha) }
-    var workflowRunsPage by remember { mutableStateOf<Pair<Long, String>?>(null) } // (workflowId, name)
+    var filePage by rememberSaveable { mutableStateOf<Pair<String, String?>?>(initial?.path?.let { it to null }) }
+    var issuePage by rememberSaveable { mutableStateOf(initial?.issueNumber) }
+    var pullPage by rememberSaveable { mutableStateOf(initial?.pullNumber) }
+    var commitPage by rememberSaveable { mutableStateOf(initial?.commitSha) }
+    var workflowRunsPage by rememberSaveable { mutableStateOf<Pair<Long, String>?>(null) } // (workflowId, name)
     // 工作流：当前运行历史所属的完整条目（操作抽屉需要 path/htmlUrl）+ 抽屉/执行页目标
     var runsWorkflow by remember { mutableStateOf<WorkflowItem?>(null) }
     var workflowAction by remember { mutableStateOf<WorkflowItem?>(null) }
     var dispatchTarget by remember { mutableStateOf<WorkflowItem?>(null) }
-    var runDetailPage by remember { mutableStateOf(initial?.runId) }
+    var runDetailPage by rememberSaveable { mutableStateOf(initial?.runId) }
     // Actions 页的分段（历史 / 工作流）住在页面级：进运行详情或工作流历史再返回时，
     // 内容会被重组，状态留在 Tab 里就会掉回默认段。初值取设置「默认行为管理」，
     // 仓页一进来是「历史」，离开仓库页才重置。
     val segmentContext = LocalContext.current
     val workflowHistoryDefault = remember(segmentContext) { workflowDefaultHistory(segmentContext) }
     var workflowHistorySegment by remember(owner, repo) { mutableStateOf(workflowHistoryDefault) }
-    var jobDetailPage by remember { mutableStateOf<Long?>(null) }
+    var jobDetailPage by rememberSaveable { mutableStateOf<Long?>(null) }
     // 从运行详情点某一步进来时带上步骤号，日志页据此落在对应分段
-    var jobDetailStep by remember { mutableStateOf<Long?>(null) }
-    var showBranchSync by remember { mutableStateOf(false) }
+    var jobDetailStep by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showBranchSync by rememberSaveable { mutableStateOf(false) }
     var bubbleExpanded by remember { mutableStateOf(false) }
     // 悬浮玻璃导航栏（设置 → 外观）：与主界面**同一个开关、同一份运行时状态**，
     // 开关一动这里立刻跟着换栏，不需要退出重进。
@@ -257,7 +303,7 @@ fun RepositoryScreen(
     // 分支切换弹窗（原先是一条占满整行的分支横条，现收进顶部栏胶囊）
     var showBranchDialog by remember { mutableStateOf(false) }
     // 改分支：null = 默认分支；分支列表懒加载；refreshTick 触发强制刷新
-    var branch by remember { mutableStateOf<String?>(null) }
+    var branch by rememberSaveable { mutableStateOf<String?>(null) }
     var branches by remember { mutableStateOf<List<BranchItem>>(emptyList()) }
     var branchCached by remember { mutableStateOf(false) }
     // 分支列表**读完了没有**：必须与「列表是空的」分开 ——
@@ -281,15 +327,15 @@ fun RepositoryScreen(
     var starDelta by remember { mutableStateOf(0L) }
     var showWatchPanel by remember { mutableStateOf(false) }
     var showForkDialog by remember { mutableStateOf(false) }
-    var showWebLogin by remember { mutableStateOf(false) }
+    var showWebLogin by rememberSaveable { mutableStateOf(false) }
     // 分支管理 / 分支对比 / 本地分支同步（全屏页）
-    var showBranchManage by remember { mutableStateOf(false) }
-    var comparePair by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showBranchManage by rememberSaveable { mutableStateOf(false) }
+    var comparePair by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
 
     // 本地 diff 页的目标（1.0.99）：`path` = 工作区某个改动文件，`sha` = 提交图里某条提交。
     // 直接复用路由类型当状态：路由是由它推出来的，两处各写一份字段迟早会漂
     var diffTarget by remember { mutableStateOf<RepoRoute.LocalDiff?>(null) }
-    var showLocalSync by remember { mutableStateOf(false) }
+    var showLocalSync by rememberSaveable { mutableStateOf(false) }
 
     // 代码页当前所在的目录（面包屑 / 「上一层」/ 返回键）。
     // **必须住在页面级**，两个理由：
@@ -298,12 +344,12 @@ fun RepositoryScreen(
     // ② 返回键要按层级分派（`NAVIGATION-NOTES.md` 规则 2）：系统返回键与左上角返回箭头
     //    必须走同一个目标，而**宿主**是唯一同时看得见两者的地方。
     // 键选 `repo`：换仓库从根目录开始（换个仓库还停在 `core/src` 只会 404 或看错目录）。
-    var codePath by remember(repo) { mutableStateOf("") }
+    var codePath by rememberSaveable(repo) { mutableStateOf("") }
 
     // 合并（阶段 5 的 UI 那半）：决策页 / 冲突详情页两屏，加上「正在进行的那次合并」的状态。
     // 路由由这两个 boolean 推出来（与 LocalDiff 同一条规矩：状态与路由不许各写一份）
-    var showMerge by remember { mutableStateOf(false) }
-    var showMergeConflict by remember { mutableStateOf(false) }
+    var showMerge by rememberSaveable { mutableStateOf(false) }
+    var showMergeConflict by rememberSaveable { mutableStateOf(false) }
     // 合并决策页要**预选**的分支（入口 ② 的 PR head；null = 从面板进来的，不预选）。
     // 预选只在“这一次打开”有效：合并页返回时清掉，免得下一次从面板进来还选着上一个 PR 的分支
     var mergePreselect by remember { mutableStateOf<String?>(null) }
@@ -328,11 +374,11 @@ fun RepositoryScreen(
     // 「提交」出口要用哪几行改动：在**弹窗确认之后**现读一次快照，而不是吃面板里那份
     // （面板那份可能已经过期几十秒 —— 拿它去提交，用户看到的清单与实际提交的不是一回事）
     var outletStageFiles by remember(repo) { mutableStateOf<List<StageFile>>(emptyList()) }
-    var showOutletCommit by remember(repo) { mutableStateOf(false) }
-    var showOutletUndo by remember(repo) { mutableStateOf(false) }
-    var showOutletUpstream by remember(repo) { mutableStateOf(false) }
+    var showOutletCommit by rememberSaveable(repo) { mutableStateOf(false) }
+    var showOutletUndo by rememberSaveable(repo) { mutableStateOf(false) }
+    var showOutletUpstream by rememberSaveable(repo) { mutableStateOf(false) }
     // 身份没填过时先停一页补身份：把用户**已经写好的**提交信息带过去（回来时不必重写）
-    var outletIdentityMessage by remember(repo) { mutableStateOf<String?>(null) }
+    var outletIdentityMessage by rememberSaveable(repo) { mutableStateOf<String?>(null) }
     // 「回退 Git 化」选到「删除整个仓库」时的收尾页：null = 这一页没开
     // （回退页的选项 ② 只是把**后果**交接过来，真正动手删除的是这一页 —— 与设置那条路同形）
     var outletDeleteUnpushed by remember(repo) { mutableStateOf<List<UnpushedCommit>?>(null) }
@@ -391,7 +437,7 @@ fun RepositoryScreen(
     /** 「用访问令牌打开」本次会话的覆盖（不落盘；勾了「记住」才会进仓库凭据）。 */
     var tokenOverride by remember { mutableStateOf<String?>(null) }
     var overrideLogin by remember { mutableStateOf<String?>(null) }
-    var showPatInput by remember { mutableStateOf(false) }
+    var showPatInput by rememberSaveable { mutableStateOf(false) }
     /** 本次会话真正生效的令牌：手动输入 > 仓库凭据回退 >（null = 用账号）。 */
     val activeToken = tokenOverride ?: repoCredential?.takeIf { credentialFallback }?.token
     val activeCredentialLogin = overrideLogin ?: repoCredential?.takeIf { credentialFallback }?.login
@@ -846,6 +892,8 @@ fun RepositoryScreen(
                 onBack = ::leavePage,
                 modifier = Modifier.fillMaxSize(),
                 label = "repo-page",
+                // 路由的 toString 带整段数据（发布正文 / 分支列表…）：只取身份字段做 key
+                saveableKey = { it.saveableKey() },
             ) { r ->
                 when (r) {
                     // 发布编辑页（全屏；target == null 表示新建）
@@ -1781,6 +1829,33 @@ private sealed interface RepoRoute : PageLevel {
     data class JobDetail(val id: Long, val step: Long? = null) : RepoRoute {
         override val depth: Int get() = 3
     }
+}
+
+/**
+ * 仓库页路由 → `SaveableStateHolder` 的 key。
+ *
+ * **不能**直接用 `RepoRoute.toString()`：`ReleaseDetail` / `Dispatch` 这类路由携带整段数据
+ * （发布正文可到几十 KB），把它当 key 既会撑大保存状态，也会让每次重组都拼一遍长字符串。
+ * 这里只取**身份字段**：同类页面的不同对象（issue #1 / #2、不同文件…）必须分开存，
+ * 无载荷的路由用类名即可。key 是 Bundle 能存的 String。
+ */
+private fun RepoRoute.saveableKey(): String = when (this) {
+    is RepoRoute.BranchCompare -> "BranchCompare:${pair.first}:${pair.second}"
+    is RepoRoute.LocalDiff -> "LocalDiff:${path.orEmpty()}:${sha.orEmpty()}"
+    is RepoRoute.ReleaseDetail -> "ReleaseDetail:${release.id}"
+    is RepoRoute.ReleaseEdit -> "ReleaseEdit:${target?.id ?: "new"}"
+    is RepoRoute.People -> "People:$type"
+    is RepoRoute.File -> "File:${page.first}"
+    is RepoRoute.Issue -> "Issue:$number"
+    is RepoRoute.Pull -> "Pull:$number"
+    is RepoRoute.Commit -> "Commit:$sha"
+    is RepoRoute.WorkflowRuns -> "WorkflowRuns:${pair.first}"
+    is RepoRoute.Dispatch -> "Dispatch:${workflow.id}"
+    is RepoRoute.RunDetail -> "RunDetail:$id"
+    is RepoRoute.JobDetail -> "JobDetail:$id:${step ?: -1}"
+    is RepoRoute.OutletDeleteWarn -> "OutletDeleteWarn:${unpushed.hashCode()}"
+    // 无载荷的 data object（Tab / BranchSync / Merge / OutletCommit…）：类名即身份
+    else -> javaClass.simpleName
 }
 
 /**

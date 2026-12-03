@@ -84,8 +84,8 @@ class CodeFolderBackTest {
     fun `目录状态住在页面级且返回键按层级分派`() {
         val repo = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
         assertTrue(
-            "目录状态必须住页面级（打开文件会切走 Tab，状态在列表里会丢）",
-            repo.contains("var codePath by remember(repo) { mutableStateOf(\"\") }"),
+            "目录状态必须住页面级且可恢复（打开文件会切走 Tab，返回 / 重建时不能丢）",
+            repo.contains("var codePath by rememberSaveable(repo) { mutableStateOf(\"\") }"),
         )
         assertTrue(
             "返回键要走那个纯函数取值",

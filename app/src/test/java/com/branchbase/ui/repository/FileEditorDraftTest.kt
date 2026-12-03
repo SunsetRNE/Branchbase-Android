@@ -157,6 +157,50 @@ class FileEditorDraftTest {
         )
     }
 
+    // ── 草稿 500ms 防抖落盘 ──
+
+    @Test
+    fun `只有编辑中且草稿与正文不同才自动落盘`() {
+        assertTrue(shouldAutosaveDraft(editing = true, draft = "改过的", content = "原文"))
+        assertFalse("没进编辑态不该写草稿", shouldAutosaveDraft(editing = false, draft = "改过的", content = "原文"))
+        assertFalse("内容没变不该写草稿", shouldAutosaveDraft(editing = true, draft = "原文", content = "原文"))
+    }
+
+    @Test
+    fun `草稿在输入后 500ms 防抖落盘且写盘在 IO`() {
+        val text = code(viewerPath)
+        assertTrue("防抖窗口必须是 500ms", text.contains("DRAFT_AUTOSAVE_MS = 500L"))
+        assertTrue(
+            "输入（editing / draft / content）变化要启动防抖计时",
+            Regex("LaunchedEffect\\(editing, draft, content, submitting, page\\)[\\s\\S]{0,300}delay\\(DRAFT_AUTOSAVE_MS\\)")
+                .containsMatchIn(text),
+        )
+        assertTrue(
+            "写盘必须在 IO 线程（组合期 / 主线程不做文件 IO）",
+            Regex("delay\\(DRAFT_AUTOSAVE_MS\\)[\\s\\S]{0,160}withContext\\(Dispatchers\\.IO\\) \\{ saveDraft\\(\\) }")
+                .containsMatchIn(text),
+        )
+        assertFalse(
+            "自动落盘不得动编辑器回灌版本号（413 契约：只有外部替换才 +1）",
+            Regex("DRAFT_AUTOSAVE_MS[\\s\\S]{0,240}draftRevision").containsMatchIn(text),
+        )
+    }
+
+    @Test
+    fun `放弃编辑时清掉防抖落盘的草稿`() {
+        val text = code(viewerPath)
+        // 防抖可能已经写过一版；用户选「放弃」后不该再弹「恢复草稿」
+        assertTrue(
+            "「放弃」必须清掉磁盘上的自动草稿",
+            Regex("editing = false[\\s\\S]{0,260}clearDraft\\(\\)").containsMatchIn(text),
+        )
+        // 守卫框里的两处落盘都要离开主线程
+        assertTrue(
+            "守卫框的保存草稿也要在 IO 线程",
+            Regex("withContext\\(Dispatchers\\.IO\\) \\{ saveDraft\\(\\) }").containsMatchIn(text),
+        )
+    }
+
     @Test
     fun `28 处 feedback 写入必须有读取点`() {
         val text = code(viewerPath)

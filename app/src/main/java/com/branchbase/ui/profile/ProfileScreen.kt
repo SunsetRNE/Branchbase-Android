@@ -64,6 +64,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -120,6 +121,7 @@ import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.LogScreen
 import com.branchbase.ui.log.Logger
+import com.branchbase.ui.navigation.BackStackController
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.GlassBar
 import com.branchbase.ui.navigation.GlassBarItem
@@ -278,27 +280,59 @@ fun ProfileScreen(
     // 悬浮玻璃导航栏（设置 → 外观）：与主界面、仓库页**同一个开关、同一份运行时状态**，
     // 开关一动这里立刻跟着换栏，不需要退出重进。
     val glassNavigation by GlassNavigationRuntime.enabled.collectAsState()
-    // 初始值取自寄存点（一次性）：消费后回调宿主清空，避免下次又被拽回来
-    var subPage by remember { mutableStateOf(initialSubPage) }
-    LaunchedEffect(Unit) {
-        if (initialSubPage != null) {
-            Logger.ui("个人页恢复子页：${initialSubPage.label}", "Compose")
+    // 子页返回栈（唯一真源）：空栈 = 个人主页；push = 进子页，pop = 返回上一层。
+    //
+    // 之前是单个 `remember { mutableStateOf(SubPage?) }` + 写死的返回目标：
+    // 设置 → 提交模式 → Git 代理，在 Git 代理按返回会跳回设置，而不是刚才的提交模式。
+    // 用栈之后「从哪来」由历史回答，页面不用再为每一对父子关系各写一份返回目标。
+    //
+    // 初始深链接（例如「设置 → 账号管理」）按层级补出设置页，保持原来「返回先回设置」的路径。
+    // `rememberSaveable`：添加账号这类整屏接管会销毁本页子树，恢复时要能回到同一层。
+    val subPageStack = rememberSaveable(saver = BackStackController.saver(SubPageSaver)) {
+        BackStackController(initialProfileStack(initialSubPage))
+    }
+
+    // 一次性落点（寄存点 / 仓库对比页的 0 文件入口）：消费后回调宿主清空，避免下次又被拽回来。
+    //
+    // 必须**显式覆盖**返回栈：`rememberSaveable` 恢复出来的旧历史优先于初始化参数，
+    // 不覆盖的话「设置 → 账号管理」这类深链接会被上次停留的子页顶掉。
+    LaunchedEffect(initialSubPage) {
+        initialSubPage?.let { page ->
+            subPageStack.resetTo(initialProfileStack(page))
+            Logger.ui("个人页恢复子页：${page.label}", "Compose")
             initialSubPageConsumed()
         }
     }
 
+    /** 进子页（压栈）。 */
+    fun openSubPage(page: SubPage) {
+        subPageStack.push(page)
+    }
+
+    /** 返回上一层（系统返回 / 左上角箭头）。 */
+    fun backSubPage() {
+        subPageStack.pop()
+    }
+
+    /** 回到个人主页（一级子页 / 编辑完成）。 */
+    fun backToMain() {
+        subPageStack.clear()
+    }
+
+    val subPage: SubPage? = subPageStack.current
+
     // 唯一路由：子页栈（depth>0）或主页三 Tab（depth=0）。
     // 原来是 `if (currentSubPage != null) { when(...); return }` —— 状态一变整棵树换掉、无过渡；
     // 现在交给 PageSwitcher：进子页从右滑入、返回向右滑出，主页三个 Tab 之间淡入淡出。
-    val route: ProfileRoute = subPage?.let { ProfileRoute.Sub(it) } ?: ProfileRoute.Main
+    val route: ProfileRoute = subPage?.let { ProfileRoute.Sub(it, depth = subPageStack.depth) } ?: ProfileRoute.Main
 
     // 子页面跳转时拦截系统返回，**逐层退回**（不是一律回主页）：
     // 设置的下级页（本地仓库 / 关于 / 日志 / 通知设置 / 翻译 / 账号 / 提交模式 / 仓库凭据，depth=2）
     // 先回设置页，一级子页（星标 / 项目 / 任务 / 编辑资料 / 设置，depth=1）才回个人主页。
     // 曾经这里写死 `subPage = null` —— 页面左上角返回是回设置、系统返回键却直接跳回个人页，
     // 同一个返回意图给出两个结果（返回键跳层）。
-    // 子页返回交给下面 PageSwitcher 的 `onBack` 兜底（同一条规则：[profileBackTarget] 是
-    // 穷尽 `when`）。这里不再单独挂 handler —— 两处各写一遍迟早会分家。
+    // 现在返回交给返回栈：`pop()` 弹一层、`backSubPage()` 弹到设置页；
+    // 层级（[subPageDepth] / [profileBackTarget]）仍决定动效方向与「初始深链接补设置页」。
 
     // 底部气泡导航栏由 [NavigationShell] 持有（**不在**下面的 PageSwitcher 里）：
     // 放进切换器里的话，切 Tab 会被同级动效连着整条栏一起播（2026-09 之前那 2% 垂直位移就是这样
@@ -312,7 +346,7 @@ fun ProfileScreen(
                 selected = tab,
                 onSelect = { tab = it; Logger.ui("切换到「${it.logLabel}」", "Compose") },
                 onLogout = onLogout,
-                onNavigate = { subPage = it; Logger.ui("打开「${it.label}」", "Compose") },
+                onNavigate = { openSubPage(it); Logger.ui("打开「${it.label}」", "Compose") },
                 glass = glassNavigation,
             )
         },
@@ -329,41 +363,43 @@ fun ProfileScreen(
         ) {
             PageSwitcher(
                 state = route,
-                onBack = { subPage = profileBackTarget(subPage) },
+                onBack = { backSubPage() },
                 modifier = Modifier.fillMaxSize(),
                 label = "profile-page",
             ) { r ->
                 when (r) {
                     is ProfileRoute.Sub -> when (r.page) {
-                        SubPage.Stars -> StarsScreen(sessionJson, onBack = { subPage = null }, onOpenRepo = onOpenRepo)
-                        SubPage.Projects -> ProjectsScreen(sessionJson, onBack = { subPage = null })
-                        SubPage.Settings -> SettingsScreen(onBack = { subPage = null }, onOpenLocalRepo = { subPage = SubPage.LocalRepo }, onOpenAbout = { subPage = SubPage.About }, onOpenLog = { subPage = SubPage.Log }, onOpenNotificationSettings = { subPage = SubPage.NotificationSettings }, onOpenTranslate = { subPage = SubPage.Translate }, onOpenAccounts = { subPage = SubPage.Accounts }, onOpenDefaultBehavior = { subPage = SubPage.DefaultBehavior }, onOpenCommitMode = { subPage = SubPage.CommitMode }, onOpenRepoCredentials = { subPage = SubPage.RepoCredentials }, onOpenLanguage = { subPage = SubPage.Language }, onOpenTheme = { subPage = SubPage.Theme }, onLogout = onLogout)
+                        SubPage.Stars -> StarsScreen(sessionJson, onBack = { backSubPage() }, onOpenRepo = onOpenRepo)
+                        SubPage.Projects -> ProjectsScreen(sessionJson, onBack = { backSubPage() })
+                        SubPage.Settings -> SettingsScreen(onBack = { backSubPage() }, onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenAbout = { openSubPage(SubPage.About) }, onOpenLog = { openSubPage(SubPage.Log) }, onOpenNotificationSettings = { openSubPage(SubPage.NotificationSettings) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenAccounts = { openSubPage(SubPage.Accounts) }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) }, onOpenRepoCredentials = { openSubPage(SubPage.RepoCredentials) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onLogout = onLogout)
                         // 返回目标必须与其它二级页一致（`SettingsSpecTest` 逐行钉着这一条）——
                         // 所以这句调用保持单行：拆行会让那条源码级钉子假红
-                        SubPage.LocalRepo -> LocalRepoScreen(sessionJson, onBack = { subPage = SubPage.Settings }, onOpenInApp = onOpenRepoDeepLink)
-                        SubPage.About -> AboutScreen(onBack = { subPage = SubPage.Settings })
-                        SubPage.Log -> LogScreen(onBack = { subPage = SubPage.Settings })
-                        SubPage.NotificationSettings -> NotificationSettingsScreen(onBack = { subPage = SubPage.Settings })
-                        SubPage.Translate -> TranslateSettingsScreen(onBack = { subPage = SubPage.Settings })
-                        SubPage.Tasks -> com.branchbase.ui.task.TaskScreen(onBack = { subPage = null })
+                        SubPage.LocalRepo -> LocalRepoScreen(sessionJson, onBack = { backSubPage() }, onOpenInApp = onOpenRepoDeepLink)
+                        SubPage.About -> AboutScreen(onBack = { backSubPage() })
+                        SubPage.Log -> LogScreen(onBack = { backSubPage() })
+                        SubPage.NotificationSettings -> NotificationSettingsScreen(onBack = { backSubPage() })
+                        SubPage.Translate -> TranslateSettingsScreen(onBack = { backSubPage() })
+                        SubPage.Tasks -> com.branchbase.ui.task.TaskScreen(onBack = { backSubPage() })
                         // onAdd 不再接 onLogout：那等于「点添加账号就把自己登出」。新增流程由
                         // 账号页自己用 LoginViewModel.addAccount() 触发（它持有同一实例的 viewModel），
                         // 这里的 onAdd 只留给宿主做别的钩子。
                         // ⚠️ 必须写成**单行**：SettingsSpecTest 会断言「二级页的返回目标与路由同一行」，
                         //    那是防止返回目标与路由走散的既有约定，别为了排版拆行。
-                        SubPage.DefaultBehavior -> DefaultBehaviorScreen(onBack = { subPage = SubPage.Settings })
-                        SubPage.Accounts -> AccountsScreen(onBack = { subPage = SubPage.Settings }, onAdd = {})
-                        SubPage.CommitMode -> CommitModeScreen(onBack = { subPage = SubPage.Settings }, onOpenLocalRepo = { subPage = SubPage.LocalRepo }, onOpenGitProxy = { subPage = SubPage.GitProxy })
-                        SubPage.GitProxy -> GitProxyScreen(onBack = { subPage = SubPage.Settings })
-                        SubPage.Language -> LanguageScreen(onBack = { subPage = SubPage.Settings })
-                        SubPage.Theme -> com.branchbase.ui.settings.ThemeScreen(onBack = { subPage = SubPage.Settings })
-                        // 返回目标不写死：走 [profileBackTarget]（本页 depth = 2 → SubPage.Settings），
+                        SubPage.DefaultBehavior -> DefaultBehaviorScreen(onBack = { backSubPage() })
+                        SubPage.Accounts -> AccountsScreen(onBack = { backSubPage() }, onAdd = {})
+                        SubPage.CommitMode -> CommitModeScreen(onBack = { backSubPage() }, onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenGitProxy = { openSubPage(SubPage.GitProxy) })
+                        // 它从提交模式深入，返回弹回**实际上一层**（通常是提交模式），
+                        // 而不是写死回设置（issue #3 P1-11 的「CommitMode→GitProxy 跳层」）。
+                        SubPage.GitProxy -> GitProxyScreen(onBack = { backSubPage() })
+                        SubPage.Language -> LanguageScreen(onBack = { backSubPage() })
+                        SubPage.Theme -> com.branchbase.ui.settings.ThemeScreen(onBack = { backSubPage() })
+                        // 返回目标不写死：弹到设置页（本页 depth = 2；栈里通常就有设置）。
                         // 与系统返回键同一条规则（规范 §3.1）
-                        SubPage.RepoCredentials -> RepoCredentialsScreen(onBack = { subPage = profileBackTarget(subPage) })
-                        SubPage.EditProfile -> ProfileEditScreen(sessionJson, onBack = { subPage = null }, onSaved = { subPage = null })
-                        // 关注者 / 正在关注：一级子页，返回回个人主页（profileBackTarget(null) 同一条规则）
-                        SubPage.Followers -> UserPeopleScreen(sessionJson, following = false, onBack = { subPage = null })
-                        SubPage.Following -> UserPeopleScreen(sessionJson, following = true, onBack = { subPage = null })
+                        SubPage.RepoCredentials -> RepoCredentialsScreen(onBack = { backSubPage() })
+                        SubPage.EditProfile -> ProfileEditScreen(sessionJson, onBack = { backSubPage() }, onSaved = { backToMain() })
+                        // 关注者 / 正在关注：一级子页，返回弹回个人主页（空栈）
+                        SubPage.Followers -> UserPeopleScreen(sessionJson, following = false, onBack = { backSubPage() })
+                        SubPage.Following -> UserPeopleScreen(sessionJson, following = true, onBack = { backSubPage() })
                     }
 
                     ProfileRoute.Main -> Column(
@@ -404,9 +440,9 @@ fun ProfileScreen(
                                     when (t) {
                                         ProfileTab.Overview -> ProfileOverview(
                                             login, name, avatarUrl, bio, followers, following, publicRepos, repos, reposLoading, onOpenRepo,
-                                            onEdit = { subPage = SubPage.EditProfile },
-                                            onOpenFollowers = { subPage = SubPage.Followers },
-                                            onOpenFollowing = { subPage = SubPage.Following },
+                                            onEdit = { openSubPage(SubPage.EditProfile) },
+                                            onOpenFollowers = { openSubPage(SubPage.Followers) },
+                                            onOpenFollowing = { openSubPage(SubPage.Following) },
                                             // 仓库卡只切 Tab，不新开页：同一份仓库列表已经在下一页里了
                                             onOpenRepositories = { tab = ProfileTab.Repositories },
                                         )
@@ -443,8 +479,17 @@ private sealed interface ProfileRoute : PageLevel {
         override val depth: Int get() = 0
     }
 
-    data class Sub(val page: SubPage) : ProfileRoute {
-        override val depth: Int get() = subPageDepth(page)
+    data class Sub(
+        val page: SubPage,
+        /**
+         * 在返回栈里的深度（1 = 一级子页，2 = 设置的下级页…）。
+         *
+         * 用**栈深**而不是 `subPageDepth(page)`：同为 depth 2 的「提交模式 → Git 代理」
+         * 也要有前进 / 返回的位移方向；按语义层级算的话两者相等，退回时会播成同级淡化，
+         * 看起来像「换了一页」而不是「退回上一层」。
+         */
+        override val depth: Int = subPageDepth(page),
+    ) : ProfileRoute {
 
         /**
          * 首帧重页：设置页一轮里出了 **7 条慢帧**（最慢 118.2ms，主段**绘制**）——
@@ -454,6 +499,33 @@ private sealed interface ProfileRoute : PageLevel {
          */
         override val heavyFirstFrame: Boolean get() = page == SubPage.Settings
     }
+}
+
+/**
+ * [SubPage] 在 Bundle 里的表示：只存 `name`。
+ *
+ * 不存 `ordinal`：枚举顺序一变，旧 Bundle 恢复出来就是另一个页面（规范 §8.2 同一条理由）。
+ */
+private val SubPageSaver: Saver<SubPage, Any> = Saver(
+    save = { it.name },
+    restore = { saved ->
+        (saved as? String)?.let { name -> SubPage.entries.firstOrNull { it.name == name } }
+    },
+)
+
+/**
+ * 初始子页 → 返回栈的初始内容（纯函数，便于单测）。
+ *
+ * 一级子页（星标 / 项目 / 设置…）只有它自己，返回 = 空栈（个人主页）；
+ * 设置的下级页补一层 [SubPage.Settings] —— 与之前写死的「返回先回设置」一致，
+ * 这样深链接直接落进「账号管理」时，返回不会跳过设置页。
+ */
+internal fun initialProfileStack(page: SubPage?): List<SubPage> {
+    if (page == null) return emptyList()
+    // 上级目标仍由 profileBackTarget 这一份规则给（depth≥2 → Settings），
+    // 与「没有历史时该回哪」保持同源，不在初始栈里再写一份层级判断。
+    val parent = profileBackTarget(page)
+    return if (parent != null) listOf(parent, page) else listOf(page)
 }
 
 /**

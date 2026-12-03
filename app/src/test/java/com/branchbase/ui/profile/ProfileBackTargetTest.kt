@@ -40,6 +40,18 @@ class ProfileBackTargetTest {
     }
 
     @Test
+    fun `初始深链接按层级补出设置页`() {
+        // 深链接直接落进设置的下级页（例如「设置 → 账号管理」）时，返回栈要带上设置页，
+        // 否则返回会跳过设置直接回个人主页（与原来写死的返回目标不一致）。
+        assertEquals(listOf(SubPage.Settings, SubPage.Accounts), initialProfileStack(SubPage.Accounts))
+        assertEquals(listOf(SubPage.Settings, SubPage.LocalRepo), initialProfileStack(SubPage.LocalRepo))
+        // 一级子页只有它自己；返回 = 空栈（个人主页）
+        assertEquals(listOf(SubPage.Stars), initialProfileStack(SubPage.Stars))
+        assertEquals(listOf(SubPage.Settings), initialProfileStack(SubPage.Settings))
+        assertEquals(emptyList<SubPage>(), initialProfileStack(null))
+    }
+
+    @Test
     fun `层级只分两档_且与返回目标同源`() {
         // 动效方向（PageSwitcher 按层级差判定）与返回键目标必须从同一个函数取值，
         // 否则两处各写一份 when，改一处漏一处。

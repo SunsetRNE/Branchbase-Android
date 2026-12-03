@@ -109,6 +109,35 @@ class PageTransitionsTest {
         )
     }
 
+    @Test
+    fun `PageSwitcher 也接 SaveableStateHolder`() {
+        // 仓库 A 里点开仓库 B 再返回时，A 已经离开过组合：它的滚动位置 / 输入 / 展开态
+        // 靠 SaveableStateHolder 按 key 存回来。TabSwitcher（保活）与 PageSwitcher（换页）
+        // 各有一个 holder，两处都不能少 —— 少一处就只有「保活的 Tab」能恢复，
+        // 走 PageSwitcher 的仓库/个人页子页仍会重置。
+        val file = File("src/main/java/com/branchbase/ui/navigation/PageTransitions.kt")
+        assertTrue("找不到 PageTransitions.kt：${file.absolutePath}", file.exists())
+        val source = file.readText()
+        assertEquals(
+            "PageSwitcher 与 TabSwitcher 必须各有一个 rememberSaveableStateHolder",
+            2,
+            Regex("rememberSaveableStateHolder\\(\\)").findAll(source).count(),
+        )
+        assertEquals(
+            "两个 holder 都必须真正包住页面内容（SaveableStateProvider）",
+            2,
+            Regex("SaveableStateProvider\\(").findAll(source).count(),
+        )
+        assertTrue(
+            "PageSwitcher 的 key 必须是 Bundle 能存的类型（默认由 contentKey 转字符串）",
+            source.contains("saveableKey: (S) -> String = { contentKey(it)?.toString() ?: \"null\" }"),
+        )
+        assertTrue(
+            "key 要在 SaveableStateProvider 上真正生效",
+            source.contains("stateHolder.SaveableStateProvider(saveableKey(target))"),
+        )
+    }
+
     // ── 过渡选择（重页降级） ──
 
     @Test

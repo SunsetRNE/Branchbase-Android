@@ -59,6 +59,24 @@ class ImeInsetsTest {
         )
     }
 
+    @Test
+    fun `MainActivity 自己消化转屏与系统深浅色`() {
+        // 不声明这些 configChanges 时，转屏 / 分屏会重建 Activity：
+        // 路由与返回栈、编辑中的输入、各 Tab 的滚动位置全被清掉（表现为「转一下屏回首页」）。
+        // 语言（locale|layoutDirection）是应用内语言刻意加的，不能丢。
+        val manifest = source("src/main/AndroidManifest.xml")
+        val activity = Regex("""<activity[^>]*android:name="\.MainActivity"[\s\S]*?>""")
+            .find(manifest)?.value
+        assertTrue("manifest 里找不到 MainActivity", activity != null)
+        listOf("orientation", "screenSize", "uiMode", "locale", "layoutDirection").forEach { flag ->
+            assertTrue(
+                "MainActivity 的 configChanges 缺 $flag：转屏 / 分屏 / 系统深色会重建 Activity，" +
+                    "路由栈与输入状态会丢（当前：${activity!!.substringAfter("android:configChanges=")}）",
+                activity!!.contains(flag),
+            )
+        }
+    }
+
     // ── ② 底栏可见性：纯函数真值表 ─────────────────────────────────────────────
 
     @Test

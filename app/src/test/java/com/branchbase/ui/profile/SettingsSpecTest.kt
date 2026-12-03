@@ -501,23 +501,32 @@ class SettingsSpecTest {
     // ── ⑥ 返回目标唯一（§3.1） ─────────────────────────────────────────
 
     @Test
-    fun `设置树的二级页返回目标都是设置主页`() {
+    fun `所有子页返回都走返回栈_不再写死跳转目标`() {
+        // issue #3 P1-11：二级页的返回目标原来被写死成「设置」，
+        // 设置 → 提交模式 → Git 代理时按返回会跳过提交模式。
+        // 现在统一 `backSubPage()`（弹回上一层），从哪来由返回栈回答；
+        // 只要还能看到 `onBack = { subPage = ... }`，就说明又有人把目标写死了。
+        val profile = stripComments(source("src/main/java/com/branchbase/ui/profile/ProfileScreen.kt"))
+        val hardcoded = Regex("onBack = \\{ subPage = ").findAll(profile).count()
+        assertEquals("子页返回不得再写死目标（应使用 backSubPage()）", 0, hardcoded)
+        val popped = Regex("onBack = \\{ backSubPage\\(\\) }").findAll(profile).count()
+        assertTrue("至少应覆盖一级 / 二级子页的返回（只找到 $popped 处）", popped >= 15)
+    }
+
+    @Test
+    fun `Git 代理入口是压栈且返回弹回提交模式`() {
+        // issue #3 P1-11 的「CommitMode→GitProxy 跳层」：Git 代理是从提交模式深入的，
+        // 入口必须 push，返回必须 pop 回上一层（提交模式），不能写死回设置主页。
         val profile = source("src/main/java/com/branchbase/ui/profile/ProfileScreen.kt")
-        val subPages = listOf(
-            "LocalRepo", "About", "Log", "NotificationSettings",
-            "Translate", "Accounts", "CommitMode", "GitProxy", "Language", "Theme",
-            "DefaultBehavior",
+        assertTrue(
+            "提交模式里的 Git 代理入口必须是压栈",
+            profile.contains("onOpenGitProxy = { openSubPage(SubPage.GitProxy) }"),
         )
-        subPages.forEach { page ->
-            val marker = "SubPage.$page -> "
-            val at = profile.indexOf(marker)
-            assertTrue("ProfileScreen 里找不到 $marker 的路由", at >= 0)
-            val line = profile.substring(at, profile.indexOf('\n', at))
-            assertTrue(
-                "$page 的返回目标不是设置主页；规范 §3.1 要求二级页统一回 Settings（当前：$line）",
-                line.contains("onBack = { subPage = SubPage.Settings }"),
-            )
-        }
+        val marker = "SubPage.GitProxy -> "
+        val at = profile.indexOf(marker)
+        assertTrue("ProfileScreen 里找不到 $marker 的路由", at >= 0)
+        val line = profile.substring(at, profile.indexOf('\n', at))
+        assertTrue("Git 代理的返回必须弹回上一层（当前：$line）", line.contains("onBack = { backSubPage() }"))
     }
 
     @Test
@@ -537,26 +546,28 @@ class SettingsSpecTest {
     }
 
     @Test
-    fun `凡是回设置主页的子页_层级都必须登记成 2`() {
+    fun `设置页里打开的子页层级都必须登记成 2`() {
         // 上面那条钉的是**手写清单**，新增二级页时清单不会自己长 —— 2026-11-29 的「默认行为管理」
-        // 就是这么漏的：路由写对了（`onBack = { subPage = SubPage.Settings }`），但 `subPageDepth`
-        // 的 `else -> 1` 把它当成一级页，于是 ① 进出动效退化成淡化（层级差 0）；
-        // ② 系统返回直接跳回个人主页（跳过设置页）。
-        // 这条钉子**从路由反推清单**：谁写了「返回设置主页」，谁的层级就必须是 2。
+        // 就是这么漏的：路由接上了，但 `subPageDepth` 的 `else -> 1` 把它当成一级页，
+        // 于是进出动效退化成淡化（层级差 0）。这条钉子**从设置页的入口反推清单**：
+        // 谁被设置页打开，谁的层级就必须是 2。
         val profile = stripComments(source("src/main/java/com/branchbase/ui/profile/ProfileScreen.kt"))
         val depthBlock = profile.substring(
             profile.indexOf("internal fun subPageDepth"),
             profile.indexOf("internal fun profileBackTarget"),
         )
-        val secondary = Regex("SubPage\\.(\\w+) -> [^\\n]*onBack = \\{ subPage = SubPage\\.Settings }")
-            .findAll(profile)
+        val settingsRoute = profile.lines()
+            .firstOrNull { it.contains("SubPage.Settings -> SettingsScreen(") }
+        assertTrue("ProfileScreen 里找不到设置页的路由", settingsRoute != null)
+        val secondary = Regex("onOpen\\w+ = \\{ openSubPage\\(SubPage\\.(\\w+)\\) \\}")
+            .findAll(settingsRoute!!)
             .map { it.groupValues[1] }
             .toSet()
         assertTrue("一条都没解析出来 —— 判据失效了（路由写法变了就得改这条正则）", secondary.size >= 10)
         secondary.forEach {
             assertTrue(
-                "SubPage.$it 的返回目标是设置主页，但 subPageDepth 没登记成 2：" +
-                    "动效会退化成淡化、系统返回会跳过设置页",
+                "SubPage.$it 由设置页打开，但 subPageDepth 没登记成 2：" +
+                    "动效会退化成淡化、返回会跳过设置页",
                 depthBlock.contains("SubPage.$it"),
             )
         }

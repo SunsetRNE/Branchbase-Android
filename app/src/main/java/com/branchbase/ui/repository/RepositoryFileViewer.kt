@@ -675,6 +675,26 @@ fun FileViewerScreen(
         }
     }
 
+    // ── 草稿 500ms 防抖落盘 ────────────────────────────────────────────────
+    //
+    // 以前只有「离开时在守卫框里点保存草稿」才写盘：用户切走 / 进程被系统回收，
+    // 最后一段输入就没了。现在编辑期间每次输入后等 500ms 写一次（新输入会取消上一次等待，
+    // 即防抖），写盘在 IO 线程 —— 组合期不做文件 IO（`draftRoot().walkTopDown()` 那类
+    // 目录遍历已经是已知的主线程成本，不能再往里加写）。
+    //
+    // 413 契约不变：这里**不碰** `draftRevision`，编辑器回灌仍然只由「恢复草稿 / 放弃草稿」
+    // 两处显式触发；用户输入永远不 +1，输入法合成与连打不会被吞。
+    //
+    // 提交页叠上来之后停止自动写：提交成功会 clearDraft()，迟到的写会把刚清掉的草稿
+    // 又建出来（下次进来弹「恢复草稿」）。
+    LaunchedEffect(editing, draft, content, submitting, page) {
+        if (page != FilePage.None || submitting || !shouldAutosaveDraft(editing, draft, content)) {
+            return@LaunchedEffect
+        }
+        delay(DRAFT_AUTOSAVE_MS)
+        withContext(Dispatchers.IO) { saveDraft() }
+    }
+
     // 反馈条自动收起：这是全屏文件页，一条常驻的提示会一直压在正文上。
     // 失败也停在屏上 6 秒 —— 比「一闪而过」更容易看清原因。
     LaunchedEffect(feedback) {
@@ -991,19 +1011,27 @@ fun FileViewerScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    feedback = if (saveDraft()) {
-                        Feedback(context.getString(R.string.toast_draft_saved), ok = true)
-                    } else {
-                        Feedback(context.getString(R.string.error_draft_save_failed), ok = false)
-                    }
                     showDraftGuard = false
                     editing = false
+                    // 写盘在 IO：这个文件可能不小，主线程上同步写完会让返回动画顿一下。
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { saveDraft() }
+                        feedback = if (ok) {
+                            Feedback(context.getString(R.string.toast_draft_saved), ok = true)
+                        } else {
+                            Feedback(context.getString(R.string.error_draft_save_failed), ok = false)
+                        }
+                    }
                 }) { Text(stringResource(R.string.action_save_draft)) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showDraftGuard = false
                     editing = false
+                    // 防抖落盘可能已经写过一版：用户选「放弃」就要把它清掉，
+                    // 否则下次进来会弹「恢复草稿」，与刚才的选择相反。
+                    draft = content
+                    scope.launch { withContext(Dispatchers.IO) { clearDraft() } }
                 }) { Text(stringResource(R.string.action_discard)) }
             },
         )
@@ -1297,6 +1325,18 @@ fun FileViewerScreen(
 
 /** 反馈条在屏幕上停留的时长（全屏代码页，常驻提示会一直压着正文）。 */
 private const val FEEDBACK_DWELL_MS = 6000L
+
+/** 输入后多久把草稿写盘（防抖窗口；输入会重置计时）。 */
+internal const val DRAFT_AUTOSAVE_MS = 500L
+
+/**
+ * 这一次重组要不要自动落盘草稿（纯函数，便于单测）。
+ *
+ * 不是编辑态不写；草稿与正文相同（刚进入编辑还没改、或用户改回原样）也不写 ——
+ * 否则每个文件一进编辑态就多一份无意义的草稿文件。
+ */
+internal fun shouldAutosaveDraft(editing: Boolean, draft: String, content: String): Boolean =
+    editing && draft != content
 
 /**
  * 文件页的反馈条：一次性动作的结果（成功 / 失败 / 中性说明）。
