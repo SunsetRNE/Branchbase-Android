@@ -911,10 +911,12 @@ object RustBridge {
         }
 
     /** 浅 clone 仓库到本地目录（返回是否成功）。 */
-    suspend fun gitClone(url: String, into: String, branch: String = "", token: String = ""): Boolean =
-        withContext(Dispatchers.IO) {
+    suspend fun gitClone(url: String, into: String, branch: String = "", token: String = ""): Boolean {
+        awaitReady()
+        return withContext(Dispatchers.IO) {
             !nativeGitClone(url, into, branch, token).startsWith("ERROR:")
         }
+    }
 
     /**
      * clone 三态（决策页/反馈用）：null=成功，其他=具体失败原因（透出 ERROR: 后文本）。
@@ -924,14 +926,16 @@ object RustBridge {
      * `.../repos/SunsetRNE/Branchbase-An` —— **被截掉的正是锁文件的文件名**，
      * 也就是唯一能定位问题的线索。失败原因是要给人看的，宁可长一点。
      */
-    suspend fun gitCloneDetailed(url: String, into: String, branch: String = "", token: String = ""): String? =
-        withContext(Dispatchers.IO) {
+    suspend fun gitCloneDetailed(url: String, into: String, branch: String = "", token: String = ""): String? {
+        awaitReady()
+        return withContext(Dispatchers.IO) {
             try {
                 engineErrorOrNull(nativeGitClone(url, into, branch, token))
             } catch (e: Throwable) {
                 ENGINE_UNAVAILABLE
             }
         }
+    }
 
     /**
      * 当前 clone 进度（没有 clone 在跑时 `phase` 是 `idle`）。
@@ -953,10 +957,12 @@ object RustBridge {
     }
 
     /** pull（fetch + fast-forward）本地仓库（返回是否成功）。 */
-    suspend fun gitPull(dir: String, token: String = ""): Boolean =
-        withContext(Dispatchers.IO) {
+    suspend fun gitPull(dir: String, token: String = ""): Boolean {
+        awaitReady()
+        return withContext(Dispatchers.IO) {
             !nativeGitPull(dir, token).startsWith("ERROR:")
         }
+    }
 
     /** 本地 git commit（暂存 + 提交，返回 commit sha 或 null）。 */
     suspend fun gitCommit(dir: String, message: String, authorName: String, authorEmail: String): GitWriteResult =
@@ -974,10 +980,12 @@ object RustBridge {
         }
 
     /** 本地 git push（推送到 origin，返回是否成功）。 */
-    suspend fun gitPush(dir: String, token: String = "", branch: String = "main"): Boolean =
-        withContext(Dispatchers.IO) {
+    suspend fun gitPush(dir: String, token: String = "", branch: String = "main"): Boolean {
+        awaitReady()
+        return withContext(Dispatchers.IO) {
             !nativeGitPush(dir, token, branch).startsWith("ERROR:")
         }
+    }
 
     /**
      * 加深克隆（unshallow）：把远端历史取到本地。`null` = 成功；其他 = 失败原因。
@@ -990,31 +998,38 @@ object RustBridge {
      * 为什么必须单独一条而不是「再 pull 一次」：`pull` / `fetch` 不设 depth，
      * 在浅仓库上不会撤销浅边界（git 自己也要 `--unshallow`），于是本地永远只有 HEAD 一条提交。
      */
-    suspend fun gitFetchDeepen(dir: String, depth: Int = 0, token: String = ""): String? =
-        withContext(Dispatchers.IO) {
+    suspend fun gitFetchDeepen(dir: String, depth: Int = 0, token: String = ""): String? {
+        awaitReady()
+        return withContext(Dispatchers.IO) {
             runCatching {
                 engineErrorOrNull(nativeGitFetchDeepen(dir, depth, token))
             }.getOrElse { ENGINE_UNAVAILABLE }
         }
+    }
 
     /** pull 三态（决策页用）：null=成功、"nff"=本地与远端分叉、其他=失败原因。 */
-    suspend fun gitPullDetailed(dir: String, token: String = ""): String? = withContext(Dispatchers.IO) {
-        try {
-            gitTriState(nativeGitPull(dir, token))
-        } catch (e: Throwable) {
-            ENGINE_UNAVAILABLE
+    suspend fun gitPullDetailed(dir: String, token: String = ""): String? {
+        awaitReady()
+        return withContext(Dispatchers.IO) {
+            try {
+                gitTriState(nativeGitPull(dir, token))
+            } catch (e: Throwable) {
+                ENGINE_UNAVAILABLE
+            }
         }
     }
 
     /** push 三态（决策页用）：null=成功、"nff"=远端领先被拒、其他=失败原因。 */
-    suspend fun gitPushDetailed(dir: String, token: String = "", branch: String = "main"): String? =
-        withContext(Dispatchers.IO) {
+    suspend fun gitPushDetailed(dir: String, token: String = "", branch: String = "main"): String? {
+        awaitReady()
+        return withContext(Dispatchers.IO) {
             try {
                 gitTriState(nativeGitPush(dir, token, branch))
             } catch (e: Throwable) {
                 ENGINE_UNAVAILABLE
             }
         }
+    }
 
     // ── 本地分支管理（列表 / 切换 / 新建 / 删除） ──
 
@@ -1099,9 +1114,12 @@ object RustBridge {
         token: String = "",
         authorName: String,
         authorEmail: String,
-    ): String = withContext(Dispatchers.IO) {
-        runCatching { nativeGitMerge(dir, branch, token, authorName, authorEmail) }
-            .getOrElse { "ERROR: $ENGINE_UNAVAILABLE" }
+    ): String {
+        awaitReady()
+        return withContext(Dispatchers.IO) {
+            runCatching { nativeGitMerge(dir, branch, token, authorName, authorEmail) }
+                .getOrElse { "ERROR: $ENGINE_UNAVAILABLE" }
+        }
     }
 
     /**
@@ -1325,14 +1343,16 @@ object RustBridge {
         }
 
     /** 首次 push：确保 origin + 推送 + 设置上游。返回 null=成功、"nff"=远端领先被拒、其他=失败原因。 */
-    suspend fun gitPushSetUpstream(dir: String, remoteUrl: String, branch: String, token: String = ""): String? =
-        withContext(Dispatchers.IO) {
+    suspend fun gitPushSetUpstream(dir: String, remoteUrl: String, branch: String, token: String = ""): String? {
+        awaitReady()
+        return withContext(Dispatchers.IO) {
             try {
                 gitTriState(nativeGitPushSetUpstream(dir, remoteUrl, branch, token))
             } catch (e: Throwable) {
                 ENGINE_UNAVAILABLE
             }
         }
+    }
 
     /** 敏感信息本地扫描（返回 JSON 数组文本或 null）。 */
     fun scanSensitive(text: String): String? = try {
@@ -1355,6 +1375,14 @@ object RustBridge {
     } catch (e: Throwable) {
         false // .so 未重编译时优雅降级
     }
+
+    /**
+     * 轻量门闩：等 [RustRuntime] 的后台单飞把 `.so` / CA / 代理准备好。
+     *
+     * 只给「需要 CA 与代理已就位」的 git 网络操作用（clone / pull / push / merge / unshallow）。
+     * 从未启动时返回 `true`（按需加载的旧行为），单测与旧入口不会被卡住。
+     */
+    suspend fun awaitReady(): Boolean = RustRuntime.awaitReady()
 
     // ── 协作与仓库管理（分支 / 发布 / issue 的执行层） ──
     // 统一约定：返回 null = 成功；其他 = 失败原因（透出 ERROR: 后文本，截断 300 字符）。

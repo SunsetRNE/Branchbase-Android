@@ -4,6 +4,10 @@ import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * 「上一程是怎么结束的」上报。
@@ -417,18 +421,42 @@ internal fun isHostProcessName(processName: String, packageName: String): Boolea
  */
 internal object ExitWatch {
 
+    /** 上报专用 IO scope：只在需要时起一个协程，不占主线程。 */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * 异步上报（主线程调用只入队）。
+     *
+     * 416 及以前这里是同步的：`getHistoricalProcessExitReasons` + 最多 8 条记录各自的
+     * `traceInputStream` 读取都压在主线程。现在先按时间戳 / 原因筛出**最多 3 条**要报的记录，
+     * 再只为它们读 trace —— 读栈本来就不该出现在首帧路径上。
+     */
     fun report(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val app = context.applicationContext
+        scope.launch { runCatching { reportNow(app) } }
+    }
+
+    private fun reportNow(context: Context) {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
         // 只查自己的包（查别人的包要 REAL_GET_TASKS，而且这是「我的进程怎么死的」这件事，
         // 别的包与我们无关）；pid 传 0 = 本包的所有进程。
         val infos = runCatching {
             manager.getHistoricalProcessExitReasons(context.packageName, 0, EXIT_REPORT_HISTORY)
         }.getOrNull() ?: return
-        val facts = infos.map { it.toFacts(context.packageName) }
+        // 先只抄「便宜」的字段（原因 / 时间 / 优先级 / 进程名），不读栈；
+        // pickExitFacts 按时间戳与原因筛出真正要报的那几条，再回读它们的 trace。
+        val facts = infos.map { it.toFacts(context.packageName, includeTrace = false) }
         val prefs = context.applicationContext.getSharedPreferences(EXIT_PREFS, Context.MODE_PRIVATE)
         val reportedUpto = prefs.getLong(KEY_EXIT_REPORTED_UPTO, 0L)
-        pickExitFacts(facts, reportedUpto).forEach { f ->
+        val infoByKey = infos.associateBy { it.timestamp to it.pid }
+        pickExitFacts(facts, reportedUpto).forEach { basic ->
+            val info = infoByKey[basic.timestampMs to basic.pid]
+            val f = if (info != null) {
+                basic.copy(trace = runCatching { info.readTraceCapped() }.getOrNull())
+            } else {
+                basic
+            }
             // 级别与标签都跟「场景 + 是否宿主进程」走：闪退 / ANR 才是 ERROR「异常退出」；
             // 宿主进程被回收 / 用户划掉记 WARN/INFO「进程结束」；WebView 渲染进程正常回收
             // 记 INFO「渲染进程」—— 否则日志里永远分不清「真出事了」「后台被回收」
@@ -446,13 +474,14 @@ internal object ExitWatch {
     }
 
     /**
-     * 只抄需要的那几样，并且**立刻**把栈读出来：`getTraceInputStream()` 会抛 `IOException`，
-     * 而读失败（系统已回收 / 被别家崩溃覆盖）不该让上报整体失败 —— 原因为主，栈是加分项。
+     * 只抄需要的那几样。`trace` 默认不读（[includeTrace] = false）：先按时间戳 / 原因筛出
+     * 真正要上报的几条，再只为它们回读 `getTraceInputStream()`。读失败（系统已回收 /
+     * 被别家崩溃覆盖）不该让上报整体失败 —— 原因为主，栈是加分项。
      *
      * `pss` / `rss` 的单位是 **kB**（AOSP `ApplicationExitInfo.getPss` 的注释：「in kB」），
      * 所以这里存的已经是 kB，打印时才换算成 MB。
      */
-    private fun ApplicationExitInfo.toFacts(packageName: String): ExitFacts {
+    private fun ApplicationExitInfo.toFacts(packageName: String, includeTrace: Boolean): ExitFacts {
         val name = processName.orEmpty()
         return ExitFacts(
             timestampMs = timestamp,
@@ -463,7 +492,7 @@ internal object ExitWatch {
             description = description,
             pssKb = runCatching { pss }.getOrDefault(0L),
             rssKb = runCatching { rss }.getOrDefault(0L),
-            trace = runCatching { readTraceCapped() }.getOrNull(),
+            trace = if (includeTrace) runCatching { readTraceCapped() }.getOrNull() else null,
             isHostProcess = isHostProcessName(name, packageName),
         )
     }

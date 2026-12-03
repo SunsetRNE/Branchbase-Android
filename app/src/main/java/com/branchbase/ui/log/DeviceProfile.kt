@@ -13,6 +13,10 @@ import android.provider.Settings
 import android.view.Display
 import com.branchbase.BuildConfig
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -46,22 +50,43 @@ internal object DeviceProfile {
     /** tag：日志里按 `[设备]` 过滤即可看到全部档案行。 */
     const val TAG = "设备"
 
-    /** 采集并写日志。主线程调用（`Display` / `ActivityManager` 都是快调用，不读盘不联网）。 */
-    fun log(activity: Activity) {
-        val fields = runCatching { collect(activity) }.getOrNull() ?: return
-        // ⚠️ 用「本地」类目而不是「UI」：`FrameWatch` 给慢帧加的页面注脚取的是
-        // **最近一条 UI 类日志**（`LogManager.lastUiMessage`），档案按 UI 记的话，
-        // 启动那几帧的注脚会变成「机型 OnePlus PJD110…」——正是它注释里警告过的套娃。
-        formatDeviceProfile(fields).forEach { Logger.local(it, TAG) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * 本次进程采集到的档案（内存缓存）：启动记一次，之后导出 / 诊断直接复用，
+     * 不再重复读 sysfs / StatFs。设备档位 [HardwareTier] 由它派生。
+     */
+    @Volatile
+    internal var lastFields: DeviceFields? = null
+        private set
+
+    /** 硬件档位（内存缓存；413 的性能分档 / 预取策略可以直接读，不必重采）。 */
+    internal val lastTier: HardwareTier?
+        get() = lastFields?.let { hardwareTierOf(it.memTotalMb, it.cores) }
+
+    /**
+     * 采集并写日志（**异步**）。
+     *
+     * `Activity.display` 必须在主线程捕获（这里只做这一件事），其余
+     * `Settings.Global` / `ActivityManager` / `StatFs` / `/sys` 读取全部在 IO。
+     * ⚠️ 用「本地」类目而不是「UI」：`FrameWatch` 给慢帧加的页面注脚取的是
+     * **最近一条 UI 类日志**（`LogManager.lastUiMessage`），档案按 UI 记的话，
+     * 启动那几帧的注脚会变成「机型 OnePlus PJD110…」——正是它注释里警告过的套娃。
+     */
+    fun logAsync(activity: Activity) {
+        val app = activity.applicationContext
+        val display = currentDisplay(activity)
+        scope.launch {
+            val fields = runCatching { collect(app, display) }.getOrNull() ?: return@launch
+            lastFields = fields
+            formatDeviceProfile(fields).forEach { Logger.local(it, TAG) }
+        }
     }
 
-    private fun collect(activity: Activity): DeviceFields {
-        val ctx = activity.applicationContext
+    private fun collect(ctx: Context, display: Display?): DeviceFields {
         val res = ctx.resources
         val dm = res.displayMetrics
         val cfg = res.configuration
-
-        val display = currentDisplay(activity)
         val hz = display?.refreshRate ?: 0f
         val modes = display?.supportedModes?.map { it.refreshRate }?.distinct()?.sorted().orEmpty()
 
@@ -168,6 +193,21 @@ internal fun liveDisplayLine(context: Context): String? = runCatching {
         if (key != null) append(" · ColorOS 刷新率键 $key（${colorOsKeyLabel(key)}）")
     }
 }.getOrNull()
+
+/**
+ * 硬件档位（纯函数）：只看「内存总量 + 核数」这两个稳定、跨 ROM 可读的客观值。
+ *
+ * 为什么要有它：慢帧阈值只看刷新率，但同样的 32ms 在 22 GB / 8 核与 3 GB / 4 核上
+ * 含义完全不同。档位先落成**内存里的一份缓存**（[DeviceProfile.lastTier]），
+ * 后续做预取 / 缓存容量时读它，不必再采一次设备档案。
+ */
+internal enum class HardwareTier { LOW, MID, HIGH }
+
+internal fun hardwareTierOf(memTotalMb: Long, cores: Int): HardwareTier = when {
+    memTotalMb >= 8L * 1024 && cores >= 8 -> HardwareTier.HIGH
+    memTotalMb >= 4L * 1024 || cores >= 6 -> HardwareTier.MID
+    else -> HardwareTier.LOW
+}
 
 /** 采集到的原始值（与格式化分开：格式化是纯函数，能单测）。 */
 internal data class DeviceFields(

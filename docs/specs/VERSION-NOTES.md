@@ -670,6 +670,48 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   **versionCode 416**）；perfBeta `class_defs` **6,166**、icons 0、`baseline.prof` **6,016 B**；
 >   i18n 与 EN 门禁通过。
 
+> ⓺ **设置文件拆分 + 冷启动解绑：`ui_settings.xml` 只留纯标量，首页 283 KB 大 JSON 迁出，`.so` / CA / 退出上报全部离开首帧路径**（2026-12-03，versionCode 417，M2 412）：
+>   ① **设置不再和大 JSON 挤在一个文件**：416 真机 `shared_prefs/branchbase.xml` **283,492 B**，其中
+>   `starred_repos` 一项 **282,914 B**（首页「常用仓库」的 `/user/starred?per_page=100` 原始 JSON），
+>   其余 6 个键合计 **< 600 B**。现在设置 / 标量 / commit author 走 `ui_settings.xml`
+>   （`core/AppPrefs.kt`）：首次取用把旧文件里的非凭据、非大对象键复制过来（已存在不覆盖；
+>   复制与 `prefs_split_v1` 标记一起 `commit`）。凭据键（`accounts` / `session` / `git_proxy` /
+>   `web_cookie:*`）**永不复制、永不清理**，仍由 `CredentialVault` 懒迁移。`ui_settings.xml`
+>   正好接上 398 起就写在备份白名单里的那个文件名。
+>   ② **首页大 JSON 改异步文件缓存**：新增 `cache/PrefsJsonCache.kt`，落
+>   `filesDir/prefs_cache/<account>/<key>.<hash>.json`（首行 `v1 <时间戳>` + 原始 JSON），
+>   `Dispatchers.IO` 读写、`.tmp` + rename 原子落盘、**5 分钟 TTL**、账号目录复用
+>   `SessionRepository.cacheScope()`（不碰 401 的缓存库 v2）。星标 / 我的仓库 / 最近活动三份缓存
+>   从 `SharedPreferences` 迁出；解析改 `Dispatchers.Default`；缓存新鲜就跳过网络，过期先直出再回源。
+>   通知已读 / 归档 / 已丢弃迁独立 `notif_state.xml`（不备份、不进设置、冷启动不打开；本单按现状
+>   **不迁 Room** —— 416 真机这四把键一个都不存在，上限归档 300 条、已读/丢弃各 500 个 id，
+>   收益不抵 Room schema 迁移的风险）。owner 头像地址与我的 reaction 分别迁
+>   `local_cache.xml` / `local_state.xml`。
+>   ③ **`.so` / CA / 代理改后台单飞**：新增 `core/RustRuntime.kt`，在 `Application.onCreate` 用
+>   IO 协程做一次 `gitInitSsl`（CA 落 `cacheDir/ca-v1` 版本目录）+ 从密文库重放代理，结果是一个
+>   `Deferred<Boolean>`。8 个 git 网络入口（clone / pull / push / unshallow / pull 三态 / push 三态 /
+>   merge / 首次 push）在调 native 前 `RustBridge.awaitReady()`；`RustBridge.init` 的
+>   `System.loadLibrary` 保留作硬保险，从未启动时门闩立即放行，单测与旧入口不受影响。
+>   `ExitWatch` 改为 IO 协程：先按时间戳 / 原因筛最多 3 条（**不读栈**），再只为挑中的回读 trace；
+>   `DeviceProfile` 改 `logAsync`（主线程只捕获 Display，其余在 IO）并把采集结果 / 硬件档位
+>   （LOW / MID / HIGH）缓存在内存。
+>   ④ **首帧后的结构化协程**：`MainActivity` 里 5 条裸线程（任务清理 / 本地仓库迁移 / 账号检查 /
+>   头像预热 / 字体预取，其中 4 条 `runBlocking`）收进 `StartupWork.kt`：`Choreographer.postFrameCallback`
+>   之后用一个 `SupervisorJob + IO` 启动，单任务失败只记日志；最前面跑 `migrateLegacyPrefs()` 把旧文件
+>   四类数据搬走，每项「写成功才删旧键」，最后**一次 commit** 清理（逐键删会让 283 KB 的旧 XML
+>   反复重写）。`AvatarMemory.loadOrNull` 补 `withContext(Dispatchers.IO)`（issue #4 P0-4：KDoc 写了
+>   IO，函数体没有），同步 `get()` 保留首帧直出，不改 Coil（头像本来就不走 Coil，改回 Coil 会重新
+>   引入「重建闪蓝底」）。
+>   验证：`:app:testDebugUnitTest` **1631 通过 / 0 失败 / 1 skipped**（416 基线 1618 + 13 条新钉子：
+>   `PrefsSplitTest` 13 例）；`:editor` **17 / 0**；`:joblogs` **22 / 0**；`cargo test`
+>   **183 / 0 / 1 ignored**（未改 Rust）；`assembleDebug` **34,271,945 B**（`aapt2 dump badging`
+>   核对 **versionCode 417**）；`assemblePerfBeta` **17,460,448 B**、`class_defs` **6,179**、icons **0**、
+>   `baseline.prof` **5,991 B**（`apk-stats` 四项断言通过）；i18n 与 EN 门禁通过。
+>   真机（Android 16，417 perfBeta）：升级首启 `ui_settings.xml` **628 B**、`branchbase.xml` 只剩
+>   空 map **65 B**、`starred_repos` 落 `files/prefs_cache/…` **210,821 B**；首帧 **168.1ms**，
+>   二次冷启 **101.5ms**（416 同机 **305.1 / 289.8ms**）。通知 / 头像 / reaction 本机无旧数据，
+>   只验空态迁移标记；行为细节见 `BACKLOG.md` 第二十六节。
+
 > ㊿ **README 主文档不再被拦成 204：空白正文修复**（2026-12-02，versionCode 411，407 真机冒烟发现）：
 >   `ReadmeWebView` 用 `loadDataWithBaseURL` 把 GitHub 已渲染的 HTML 交给 WebView；但
 >   `ReadmeWebViewClient.shouldInterceptRequest` 的兜底分支会对**所有**非图片子资源返回
@@ -7530,6 +7572,8 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ## 三、`versionCode` 流水（416 → 129）
 
+- **417**：设置文件拆分 + 冷启动解绑：`ui_settings.xml` 只留纯标量、首页 283 KB 大 JSON 迁 `PrefsJsonCache`（5 分钟 TTL + 账号隔离）、通知状态迁 `notif_state.xml`、`.so` / CA / 代理改 `RustRuntime` 后台单飞并给 git 网络入口加 `awaitReady` 门闩、`ExitWatch` 异步且先筛后读栈、`DeviceProfile` 异步并缓存硬件档位、5 条裸线程收进首帧后 `StartupWork`、`AvatarMemory.loadOrNull` 补 IO（2.0.0）
+  —— 上面 ⓺（M2 412，一次提交，故 +1）。
 - **416**：路由返回栈 / 重建恢复 / 草稿防丢：`configChanges` 补 `orientation|screenSize|uiMode`（转屏不再重建 Activity）、新增 `BackStackController`（仓库 A→B 返回回 A、提交模式→Git 代理返回回提交模式）、`PageSwitcher` 接 `SaveableStateHolder` 且仓库路由状态改 `rememberSaveable`、文件草稿输入后 500ms 防抖落 IO（2.0.0）
   —— 上面 ⓹（M2 411，一次提交，故 +1）。
 - **415**：日志第一行剥 UTF-8 BOM：GitHub 日志文件以 `\uFEFF` 开头，BOM 挡在时间戳前导致第一行原样显示时间戳；解析前逐行 `removePrefix("\uFEFF")`（2.0.0）

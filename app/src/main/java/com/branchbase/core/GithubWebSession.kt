@@ -27,11 +27,10 @@ import android.webkit.CookieManager
  */
 object GithubWebSession {
 
-    private const val PREFS = "branchbase"
     private const val KEY_COOKIE = "web_cookie:"
     private const val KEY_LOGIN = "web_login:"
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = AppPrefs.get(context)
 
     /** 网页会话的 Cookie 串（未登录返回空串）。Cookie 走 [CredentialVault]，不再明文落盘。 */
     fun cookie(context: Context, host: String = "github.com"): String =

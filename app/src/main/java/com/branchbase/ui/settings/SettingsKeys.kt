@@ -40,8 +40,15 @@ object GlassNavigationRuntime {
 
 object SettingsKeys {
 
-    /** App 级设置共用的 SharedPreferences 文件名。 */
-    const val PREFS = "branchbase"
+    /**
+     * App 级设置共用的 SharedPreferences 文件名。
+     *
+     * 2.0.0 / 417 起是**纯设置**的 `ui_settings.xml`（旧 `branchbase` 由
+     * [`AppPrefs`] 一次性迁移）。备份白名单只放行这一个文件，所以凭据、大 JSON
+     * 缓存、通知归档都不许再写进来 —— 见 `core/AppPrefs.kt` 的拆分表。
+     * 常量名保留 `PREFS` 是为了不动散落各处的引用（`SettingsSpecTest` 钉住键名）。
+     */
+    const val PREFS = com.branchbase.core.AppPrefs.FILE
 
     /** 提交模式，值为 [com.branchbase.ui.profile.CommitMode] 的 `name`；缺失 = 未配置。 */
     const val COMMIT_MODE = "commit_mode"
@@ -129,7 +136,7 @@ object SettingsKeys {
      * 持有 Activity Context 的引用会连带泄漏内存。
      */
     fun prefs(context: Context): SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        com.branchbase.core.AppPrefs.get(context)
 }
 
 /** 工作流页是否默认打开运行历史；缺失 = true。 */

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.branchbase.cache.PrefsJsonCache
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.core.RustBridge
@@ -70,7 +71,6 @@ import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.profile.SubPageHeader
-import com.branchbase.ui.settings.SettingsKeys
 import com.branchbase.ui.theme.CardShadowLevel
 import com.branchbase.ui.theme.ElementMotion
 import com.branchbase.ui.theme.Primer
@@ -154,15 +154,16 @@ fun FrequentReposScreen(sessionJson: String, onBack: () -> Unit) {
     LaunchedEffect(refreshKey) {
         // 首页刚写过同一份缓存：先拿它渲染，用户看到的是「我已经置顶的那几个」，不是骨架
         if (refreshKey == 0) {
-            SettingsKeys.prefs(context).getString(MY_REPOS_CACHE_KEY, null)?.let {
-                repos = parseRepoList(it)
+            // 与首页同源：大 JSON 走文件缓存（417 起不再写进设置）。
+            PrefsJsonCache.readEntry(context, MY_REPOS_CACHE_KEY)?.let { cached ->
+                repos = withContext(Dispatchers.Default) { parseRepoList(cached.json) }
                 loading = false
             }
         }
         val json = withContext(Dispatchers.IO) { RustBridge.getJson(host, token, MY_REPOS_PATH) }
         if (json != null && !json.startsWith("ERROR:")) {
-            repos = parseRepoList(json)
-            SettingsKeys.prefs(context).edit().putString(MY_REPOS_CACHE_KEY, json).apply()
+            repos = withContext(Dispatchers.Default) { parseRepoList(json) }
+            PrefsJsonCache.write(context, MY_REPOS_CACHE_KEY, json)
         }
         loading = false
     }

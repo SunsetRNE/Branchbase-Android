@@ -173,13 +173,13 @@ fun NotificationPermissionBanner(
 
 // ── 横幅的「不再提示」（只影响通知页横幅，不影响通知设置页里的入口） ──
 
-private const val PREFS = "branchbase"
+private const val PREFS = com.branchbase.core.AppPrefs.FILE
 private const val KEY_BANNER_DISMISSED = "notif_permission_banner_dismissed"
 
 fun isNotificationBannerDismissed(context: Context): Boolean =
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_BANNER_DISMISSED, false)
+    com.branchbase.core.AppPrefs.get(context).getBoolean(KEY_BANNER_DISMISSED, false)
 
 fun dismissNotificationBanner(context: Context) {
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    com.branchbase.core.AppPrefs.get(context)
         .edit().putBoolean(KEY_BANNER_DISMISSED, true).apply()
 }

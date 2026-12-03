@@ -1,6 +1,7 @@
 package com.branchbase.ui.repository
 
 import android.content.Context
+import com.branchbase.core.LocalPrefs
 
 /**
  * 「我的反应」本地登记表。
@@ -23,7 +24,7 @@ object IssueReactionStore {
     private const val MAX = 200
 
     private fun prefs(context: Context) =
-        context.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
+        LocalPrefs.state(context)
 
     /** 读取全部登记（key → reaction id）。 */
     private fun all(context: Context): MutableMap<String, Long> {

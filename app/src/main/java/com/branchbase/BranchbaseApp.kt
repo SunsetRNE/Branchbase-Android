@@ -10,6 +10,7 @@ import com.branchbase.core.AccountStore
 import com.branchbase.core.CredentialVault
 import com.branchbase.core.authorizationFor
 import com.branchbase.core.NetworkWatch
+import com.branchbase.core.RustRuntime
 import com.branchbase.core.RustTranslateEngine
 import com.branchbase.downloader.AuthProvider
 import com.branchbase.downloader.DownloaderConfig
@@ -53,6 +54,12 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
         // 基线，而整份 907 行日志里 `[Reach]` 只出现过 1 次。init 幂等，`MainActivity` 那次是兜底。
         Logger.startupOnce("log-init", "启动 ▸ 日志初始化（建目录 / 清历史）")
         LogManager.init(this)
+
+        // Rust 引擎（`.so` 10.74 MiB + CA 186 KiB + 代理重放）在后台单飞启动：
+        // 416 里这一串同步压在 MainActivity 的首帧前，任何一次慢 IO 都会直接推迟首帧。
+        // 需要 CA / 代理就位的 git 网络操作会 `RustBridge.awaitReady()` 等它，不靠时序碰运气。
+        Logger.startupOnce("jni-and-cert", "启动 ▸ JNI 库与 git 证书（后台单飞：loadLibrary + CA）")
+        RustRuntime.start(this)
 
         // 本进程崩了要留下带栈的现场：系统的退出记录（下面那段）在这台机器上只给原因、
         // **不给 Java 崩溃的栈**（真机证据：10:51:35.210「原因码 4」+「系统没有留下栈」）。

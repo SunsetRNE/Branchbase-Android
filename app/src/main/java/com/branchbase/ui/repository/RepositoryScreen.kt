@@ -1073,7 +1073,7 @@ fun RepositoryScreen(
                             onBack = { outletIdentityMessage = null },
                             onConfirm = { name, email, save ->
                                 if (save) {
-                                    context.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
+                                    com.branchbase.core.AppPrefs.get(context)
                                         .edit()
                                         .putString("commit.author.name", name)
                                         .putString("commit.author.email", email)

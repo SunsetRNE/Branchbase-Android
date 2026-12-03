@@ -158,7 +158,7 @@ internal fun GitOutletDialog(
  * 写完再发现作者是 `Branchbase` 就晚了（那笔提交已经在历史里）。
  */
 internal fun commitIdentityReady(context: Context): Boolean {
-    val prefs = context.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
+    val prefs = com.branchbase.core.AppPrefs.get(context)
     return prefs.getString("commit.author.name", null) != null &&
         prefs.getString("commit.author.email", null) != null
 }
@@ -185,7 +185,7 @@ internal fun CoroutineScope.runLocalRepoCommit(
     authorEmail: String? = null,
 ) {
     launch {
-        val prefs = context.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
+        val prefs = com.branchbase.core.AppPrefs.get(context)
         val taskId = TaskStore.start(
             context,
             TaskKind.COMMIT,

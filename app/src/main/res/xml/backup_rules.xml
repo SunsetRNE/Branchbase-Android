@@ -7,13 +7,13 @@
   `core/CredentialVault.kt`），但备份白名单仍是最后一道防线：**恢复后 Keystore 主密钥
   不在新设备上，密文本来也解不开**，但把密文带过去没有意义、还会扩大攻击面。
 
-  所以这里改成「只允许未来纯标量的 ui_settings.xml」：
+  所以这里改成「只允许纯标量的 ui_settings.xml」（417 起真实存在，设置已从 branchbase 拆出）：
   - `branchbase.xml`（会话 / Cookie / 代理 / LLM Key 的旧明文、以及大量非凭据设置）不备份；
   - `repo_credentials.xml`、`vault_secrets.xml` 不备份；
   - WebView Cookie 库、本地仓库、任务库、日志、导入字体也不备份。
 
   代价是换机 / 云恢复后需要重新登录、重新导入字体；这是安全单的**有意取舍**。
-  如果将来要把纯设置带过去，只往下面加 `ui_settings.xml` 这类**不含凭据**的文件。
+  纯设置只往下面加 `ui_settings.xml` 这类**不含凭据**的文件；新增落盘键时先想清楚它在不在备份白名单里。
 -->
 <full-backup-content>
     <include domain="sharedpref" path="ui_settings.xml" />

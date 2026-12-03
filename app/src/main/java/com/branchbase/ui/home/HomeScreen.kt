@@ -1,6 +1,5 @@
 package com.branchbase.ui.home
 
-import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -58,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.branchbase.cache.PrefsJsonCache
 import coil.compose.AsyncImage
 import com.branchbase.R
 import com.branchbase.cache.PageCache
@@ -124,7 +124,6 @@ fun HomeScreen(
     val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optNonNullString("access_token") }.getOrNull() ?: ""
     val host = runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
     val scope = rememberCoroutineScope()
-    val prefs = remember { context.getSharedPreferences("branchbase", Context.MODE_PRIVATE) }
 
     var repos by remember { mutableStateOf<List<RepoSummary>>(emptyList()) }
     var events by remember { mutableStateOf<List<Activity>>(emptyList()) }
@@ -150,11 +149,17 @@ fun HomeScreen(
     // 真要强制刷新：进管理页，那里右上角有刷新按钮。
     suspend fun loadRepos(): List<RepoSummary> {
         val cacheKey = FrequentRepoSource.cacheKeyFor(pinned)
-        prefs.getString(cacheKey, null)?.let { repos = parseRepoList(it) }
+        // 大 JSON 缓存：文件读写与解析都不在主线程（417 起从 SharedPreferences 拆出）。
+        // 新鲜（5 分钟内）就跳过网络；过期仍先直出，再回源覆盖。
+        val cached = PrefsJsonCache.readEntry(context, cacheKey)
+        if (cached != null) {
+            repos = withContext(Dispatchers.Default) { parseRepoList(cached.json) }
+            if (PrefsJsonCache.isFresh(cached.savedAtMs, System.currentTimeMillis())) return repos
+        }
         RustBridge.getJson(host, token, FrequentRepoSource.pathFor(pinned))?.let { json ->
             if (!json.startsWith("ERROR:")) {
-                repos = parseRepoList(json)
-                prefs.edit().putString(cacheKey, json).apply()
+                repos = withContext(Dispatchers.Default) { parseRepoList(json) }
+                PrefsJsonCache.write(context, cacheKey, json)
             }
         }
         return repos
@@ -163,14 +168,18 @@ fun HomeScreen(
     // 加载最近活动（先读缓存，再网络刷新）
     suspend fun loadEvents(refresh: Boolean) {
         if (!refresh) {
-            prefs.getString("recent_events", null)?.let { events = parseActivities(it) }
+            val cached = PrefsJsonCache.readEntry(context, "recent_events")
+            if (cached != null) {
+                events = withContext(Dispatchers.Default) { parseActivities(cached.json) }
+                if (PrefsJsonCache.isFresh(cached.savedAtMs, System.currentTimeMillis())) return
+            }
         }
         // 首页展示「我自己的活动」→ /user/events（含私有仓库）。
         // 不要用 received_events：那是「我关注的人的活动」feed，通常为空。
         RustBridge.getJson(host, token, "/user/events?per_page=50")?.let { json ->
             if (!json.startsWith("ERROR:")) {
-                events = parseActivities(json)
-                prefs.edit().putString("recent_events", json).apply()
+                events = withContext(Dispatchers.Default) { parseActivities(json) }
+                PrefsJsonCache.write(context, "recent_events", json)
             }
         }
     }
@@ -188,7 +197,7 @@ fun HomeScreen(
     var todoLoading by remember { mutableStateOf(true) }
     var runningTasks by remember { mutableStateOf<List<com.branchbase.ui.task.TaskRecord>>(emptyList()) }
 
-    // 仪表盘计数缓存（TTL 5 分钟）。星标/活动仍走各自的 prefs 缓存，不受影响。
+    // 仪表盘计数缓存（TTL 5 分钟）。星标/活动走 PrefsJsonCache（文件 + 5 分钟 TTL），互不影响。
     val cacheManager = remember(context) {
         SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
     }

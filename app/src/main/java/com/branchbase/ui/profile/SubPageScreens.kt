@@ -1436,7 +1436,7 @@ fun LocalRepoScreen(
 
     /** 提交前身份检查（P0-3：首次无签名时先配置）。 */
     fun commitOrIdentity(name: String, message: String) {
-        val prefs = context.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
+        val prefs = com.branchbase.core.AppPrefs.get(context)
         if (prefs.getString("commit.author.name", null) == null || prefs.getString("commit.author.email", null) == null) {
             page = LocalPage.Identity(name, message)
         } else {
@@ -1576,7 +1576,7 @@ fun LocalRepoScreen(
                 onBack = { page = LocalPage.List },
                 onConfirm = { name, email, save ->
                     if (save) {
-                        context.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
+                        com.branchbase.core.AppPrefs.get(context)
                             .edit().putString("commit.author.name", name).putString("commit.author.email", email).apply()
                     }
                     doGitCommit(p.name, p.message)
@@ -1762,7 +1762,7 @@ fun LocalRepoScreen(
     }
 
     // 首次进入自动弹一次 Git 基础（一次安装一次；之后只从右上 ⓘ 打开）
-    val basicsPrefs = remember { context.getSharedPreferences("branchbase", Context.MODE_PRIVATE) }
+    val basicsPrefs = remember { com.branchbase.core.AppPrefs.get(context) }
     LaunchedEffect(Unit) {
         if (!basicsPrefs.getBoolean("local_repo_basics_seen", false)) {
             delay(500)

@@ -215,7 +215,16 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         // 作为一次性的升级迁移源（迁移完即删）—— 这里不再读它，否则它就成了第二份真源，
         // 删号 / 登出之后会从它「复活」（issue #2 B-2）。
         val app = getApplication<Application>()
+        // 冷启动观测：这一步会在主线程做 KeyStore 解密 + 账号表 JSON 解析（首帧前）。
+        // 417 把它从「设置文件 283KB」里拆出来之后，这里成了首帧前唯一的大同步点；
+        // 留一条 DEBUG 耗时，下一次启动性能回归能直接看到是它还是组合吃掉了时间。
+        val restoreStartedAt = System.nanoTime()
         SessionRepository.ensureLoaded(app)
+        Logger.debug(
+            LogCategory.LOCAL_TASK,
+            "Account",
+            "会话恢复 ${(System.nanoTime() - restoreStartedAt) / 1_000_000}ms（KeyStore + 账号表）",
+        )
         SessionRepository.active.value?.let { active ->
             _state.value = LoginState.LoggedIn(active.session)
             viewModelScope.launch {

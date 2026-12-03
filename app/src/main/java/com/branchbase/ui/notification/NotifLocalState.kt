@@ -40,7 +40,7 @@ object NotifReadStore {
 
     /** 按写入顺序读出（旧数据没有顺序信息，只能按集合原样读出）。 */
     private fun ordered(context: Context): List<String> {
-        val prefs = context.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
+        val prefs = NotifPrefs.get(context)
         prefs.getString(KEY, null)?.let { raw ->
             return runCatching {
                 val arr = JSONArray(raw)
@@ -80,7 +80,7 @@ object NotifReadStore {
     private fun write(context: Context, ids: List<String>) {
         val arr = JSONArray()
         ids.forEach { arr.put(it) }
-        context.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
+        NotifPrefs.get(context)
             .edit().putString(KEY, arr.toString()).apply()
     }
 }
@@ -105,7 +105,7 @@ object NotifDiscard {
     fun ids(context: Context): Set<String> = ordered(context).toSet()
 
     private fun ordered(context: Context): List<String> {
-        val raw = SettingsKeys.prefs(context).getString(SettingsKeys.NOTIF_DISCARDED, null) ?: return emptyList()
+        val raw = NotifPrefs.get(context).getString(SettingsKeys.NOTIF_DISCARDED, null) ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).mapNotNull { arr.optNonNullString(it).takeIf { s -> s.isNotBlank() } }
@@ -136,7 +136,7 @@ object NotifDiscard {
     private fun write(context: Context, ids: List<String>) {
         val arr = JSONArray()
         ids.forEach { arr.put(it) }
-        SettingsKeys.prefs(context).edit().putString(SettingsKeys.NOTIF_DISCARDED, arr.toString()).apply()
+        NotifPrefs.get(context).edit().putString(SettingsKeys.NOTIF_DISCARDED, arr.toString()).apply()
     }
 }
 
@@ -216,7 +216,7 @@ object NotifArchive {
     private var cachedEntries: List<ArchivedThread> = emptyList()
 
     fun entries(context: Context): List<ArchivedThread> = runCatching {
-        val raw = context.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
+        val raw = NotifPrefs.get(context)
             .getString(KEY, null) ?: return emptyList()
         if (raw == cachedRaw) return cachedEntries
         val arr = JSONArray(raw)
@@ -288,7 +288,7 @@ object NotifArchive {
     private fun write(context: Context, list: List<ArchivedThread>) {
         val arr = JSONArray()
         list.forEach { arr.put(toJson(it)) }
-        context.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
+        NotifPrefs.get(context)
             .edit().putString(KEY, arr.toString()).apply()
     }
 

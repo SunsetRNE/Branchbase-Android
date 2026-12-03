@@ -16,20 +16,19 @@ import org.json.JSONObject
  */
 object OwnerAvatarCache {
 
-    private const val PREFS = "branchbase"
     private const val TTL_MS = 6 * 60 * 60 * 1000L
 
     private fun key(owner: String, fullName: String) = "avatar.repo.$owner/$fullName"
 
     fun cached(context: Context, owner: String, fullName: String): String? {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = LocalPrefs.cache(context)
             .getString(key(owner, fullName), null) ?: return null
         return runCatching { JSONObject(raw).optNonNullString("url").takeIf { it.isNotBlank() } }.getOrNull()
     }
 
     /** 上次校验时间（毫秒）；没有记录返回 0。 */
     fun checkedAt(context: Context, owner: String, fullName: String): Long {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = LocalPrefs.cache(context)
             .getString(key(owner, fullName), null) ?: return 0L
         return runCatching { JSONObject(raw).optLong("at", 0L) }.getOrDefault(0L)
     }
@@ -54,7 +53,7 @@ object OwnerAvatarCache {
         fullName: String,
         force: Boolean = false,
     ): String? {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = LocalPrefs.cache(context)
         val k = key(owner, fullName)
         val raw = prefs.getString(k, null)
         val old = cached(context, owner, fullName)
@@ -78,7 +77,7 @@ object OwnerAvatarCache {
 
     /** 手动刷新头像：清地址缓存 + 让内存里的旧图失效（下次组合重读文件）。 */
     fun invalidate(context: Context, owner: String, fullName: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        LocalPrefs.cache(context)
             .edit().remove(key(owner, fullName)).apply()
         AvatarMemory.invalidate(owner)
     }

@@ -51,8 +51,8 @@ class StartupMarkerTest {
     private val stageMarkers = listOf(
         "启动 ▸ 日志初始化（建目录 / 清历史）" to app,
         "启动 ▸ 应用装配（Application.onCreate）" to app,
-        "启动 ▸ 首选项首次加载（整份 XML 在主线程解析）" to activity,
-        "启动 ▸ JNI 库与 git 证书（loadLibrary + 190KB CA）" to activity,
+        "启动 ▸ 首选项首次加载（ui_settings 纯标量）" to activity,
+        "启动 ▸ JNI 库与 git 证书（后台单飞：loadLibrary + CA）" to app,
         "启动 ▸ 首次组合：恢复会话 / 登记账号 / 首页取数" to activity,
         "启动 ▸ 首页首帧取数（L2 缓存 + 星标/通知解析）" to home,
     )

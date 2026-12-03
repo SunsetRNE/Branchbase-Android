@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?><!--
   API 31+ 的备份 / 迁移规则：与 backup_rules.xml 同一份**严格白名单**。
 
-  - cloud-backup（云备份）：只允许未来不含凭据的 `ui_settings.xml`；
+  - cloud-backup（云备份）：只允许不含凭据的 `ui_settings.xml`（417 起设置的真实落点）；
   - device-transfer（换机迁移）：同样只允许它。
 
   为什么迁移也收紧：`branchbase.xml` 里仍有会话 / Cookie / 代理密码的旧明文

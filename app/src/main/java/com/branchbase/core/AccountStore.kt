@@ -84,7 +84,6 @@ data class Account(
  */
 object AccountStore {
 
-    private const val PREFS = "branchbase"
     private const val KEY_CURRENT = "current_account"
 
     /** 未登录时的占位账号名，用于让任务/仓库在登录前也能落盘。 */
@@ -522,8 +521,7 @@ object AccountStore {
 
     // ───────────────────────── 内部 ─────────────────────────
 
-    private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = AppPrefs.get(context)
 
     private fun save(context: Context, list: List<Account>) {
         val arr = JSONArray()

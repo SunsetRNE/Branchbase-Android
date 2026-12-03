@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 头像的**进程内解码缓存**：让「蓝底首字母 → 真图」那一下**只发生一次**。
@@ -46,21 +48,26 @@ object AvatarMemory {
         px: Int,
         version: Int,
         url: String?,
-    ): Bitmap? {
-        get(login, px, version)?.let { return it }
-        if (login.isBlank() || px <= 0) return null
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        // 命中内存缓存时也走 IO 上下文返回：同一帧直出那条路是同步的 [get]，
+        // 不在这里做（`remember { get(...) }` 仍然零调度）。
+        get(login, px, version)?.let { return@withContext it }
+        if (login.isBlank() || px <= 0) return@withContext null
 
         val cached = AvatarCache.localFileOrNull(context, login)
         val file = cached ?: run {
-            val remote = url?.takeIf { it.isNotBlank() } ?: return null
+            val remote = url?.takeIf { it.isNotBlank() } ?: return@withContext null
             // 落盘复用既有实现（原子写入 + 按 login 隔离）；失败就当作没有
-            if (!AvatarCache.refresh(context, login, remote)) return null
-            AvatarCache.localFileOrNull(context, login) ?: return null
+            if (!AvatarCache.refresh(context, login, remote)) return@withContext null
+            AvatarCache.localFileOrNull(context, login) ?: return@withContext null
         }
 
-        val bitmap = decodeScaled(file, px) ?: return null
+        // 两次 decodeFile（先读 bounds 再按 inSampleSize 解码）都在 IO：
+        // KDoc 一直写着「全程在 IO 线程」，但函数体此前没有 withContext，
+        // `LaunchedEffect` 默认 Main 调度，解码实际压在组合后的主线程帧上（issue #4 P0-4）。
+        val bitmap = decodeScaled(file, px) ?: return@withContext null
         cache.put(key(login, px, version), bitmap)
-        return bitmap
+        bitmap
     }
 
     /** 某账号换了头像（长按刷新）时清掉它的全部尺寸。 */

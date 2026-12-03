@@ -88,7 +88,7 @@ fun planPrefetch(
 
 /** 预加载总开关（设置项，默认开）。 */
 fun prefetchEnabled(context: Context): Boolean =
-    context.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
+    com.branchbase.core.AppPrefs.get(context)
         .getBoolean("prefetch.enabled", true)
 
 /** 当前网络是否计费（移动数据）。取不到状态时**按计费处理**（保守：不投机预取）。 */

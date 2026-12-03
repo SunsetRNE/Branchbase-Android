@@ -500,7 +500,7 @@ fun FileViewerScreen(
     fun doGitCommit(message: String) {
         scope.launch {
             val taskId = com.branchbase.ui.task.TaskStore.start(context, com.branchbase.ui.task.TaskKind.COMMIT, context.getString(R.string.label_commit_local_path, path))
-            val prefs = context.getSharedPreferences("branchbase", android.content.Context.MODE_PRIVATE)
+            val prefs = com.branchbase.core.AppPrefs.get(context)
             // 按账号隔离、按 `owner/repo` 分目录：只有仓库名时上游与 fork 会指向同一个目录
             val repoDir = localRepoDir(context, owner, repo)
             val result = RustBridge.gitCommit(
@@ -552,7 +552,7 @@ fun FileViewerScreen(
                 runCatching { target.parentFile?.mkdirs(); target.writeText(draft); true }.getOrDefault(false)
             }
             if (!wrote) { feedback = Feedback(context.getString(R.string.error_write_worktree_failed), ok = false); return@launch }
-            val prefs = context.getSharedPreferences("branchbase", android.content.Context.MODE_PRIVATE)
+            val prefs = com.branchbase.core.AppPrefs.get(context)
             if (prefs.getString("commit.author.name", null) == null || prefs.getString("commit.author.email", null) == null) {
                 page = FilePage.Identity(message)
             } else {
@@ -1142,7 +1142,7 @@ fun FileViewerScreen(
                 onBack = { page = FilePage.None },
                 onConfirm = { name, email, save ->
                     if (save) {
-                        context.getSharedPreferences("branchbase", android.content.Context.MODE_PRIVATE)
+                        com.branchbase.core.AppPrefs.get(context)
                             .edit().putString("commit.author.name", name).putString("commit.author.email", email).apply()
                     }
                     page = FilePage.None

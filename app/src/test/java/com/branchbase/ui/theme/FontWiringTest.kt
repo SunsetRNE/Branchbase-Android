@@ -158,9 +158,9 @@ class FontWiringTest {
         assertTrue(pick.contains("pick is FontPick.Wenkai && !BuiltinFont.isInstalled(context) -> FontPick.System"))
         assertTrue(pick.contains("preference is FontPick.Imported && preference != resolved"))
 
-        // 启动预取（后台、不阻塞首帧）+ 设置页显式下载
-        val main = source("src/main/java/com/branchbase/MainActivity.kt")
-        assertTrue(main.contains("BuiltinFont.ensure(ctx)"))
+        // 启动预取（首帧后的结构化协程、不阻塞首帧）+ 设置页显式下载
+        val startup = source("src/main/java/com/branchbase/StartupWork.kt")
+        assertTrue("字体预取要从 MainActivity 的裸线程搬进 StartupWork", startup.contains("BuiltinFont.ensure(app)"))
         val language = source("src/main/java/com/branchbase/ui/settings/LanguageScreen.kt")
         assertTrue(language.contains("BuiltinFont.ensure(context, force ="))
         assertTrue(language.contains("BuiltinFont.status.collectAsState()"))

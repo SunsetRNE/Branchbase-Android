@@ -677,10 +677,10 @@ fun UndoCommitScreen(
     // 缺失键拿到的是 `defValue`（空串），而 `?:` 只兜 null、兜不住空串。空名字会让
     // `git_signature_now` 直接失败（「Signature cannot have an empty name or email」），
     // 于是「创建 revert 提交」对从未配过身份的用户 100% 失败。
-    fun authorName() = context.getSharedPreferences("branchbase", android.content.Context.MODE_PRIVATE)
+    fun authorName() = com.branchbase.core.AppPrefs.get(context)
         .getString("commit.author.name", "")?.takeIf { it.isNotBlank() } ?: "Branchbase"
 
-    fun authorEmail() = context.getSharedPreferences("branchbase", android.content.Context.MODE_PRIVATE)
+    fun authorEmail() = com.branchbase.core.AppPrefs.get(context)
         .getString("commit.author.email", "")?.takeIf { it.isNotBlank() }
             ?: "branchbase@users.noreply.github.com"
 

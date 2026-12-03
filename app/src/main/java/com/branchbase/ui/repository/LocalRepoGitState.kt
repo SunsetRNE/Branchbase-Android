@@ -98,11 +98,11 @@ fun localRepoDir(context: Context, owner: String, repo: String): String =
  * 两处各写一份的话，改了设置里的称呼、合并提交却还用旧名字（而这事只有翻 git log 才看得出来）。
  */
 fun gitAuthorName(context: Context): String =
-    context.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
+    com.branchbase.core.AppPrefs.get(context)
         .getString("commit.author.name", "")?.takeIf { it.isNotBlank() } ?: "Branchbase"
 
 fun gitAuthorEmail(context: Context): String =
-    context.getSharedPreferences("branchbase", Context.MODE_PRIVATE)
+    com.branchbase.core.AppPrefs.get(context)
         .getString("commit.author.email", "")?.takeIf { it.isNotBlank() }
         ?: "branchbase@users.noreply.github.com"
 

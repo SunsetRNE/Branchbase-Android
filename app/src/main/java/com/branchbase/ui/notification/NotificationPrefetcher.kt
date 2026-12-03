@@ -125,6 +125,9 @@ object NotificationPrefetcher {
     }
 
     private suspend fun fetch(app: Context, host: String, token: String, force: Boolean): Int? {
+        // 417：通知本地状态已从 branchbase 拆到 notif_state.xml。旧值在首帧后的
+        // StartupWork 里迁；这里再兜一次（IO），保证首屏预取的「已读 / 已完成」不会被漏掉。
+        NotifPrefs.ensureMigrated(app)
         val path = notifListPath(participating = false)
         // 请求发起时刻的快照版本：网络往返期间用户完全可能在消息页点开一条通知，
         // 那份「按当时已读集合过滤过」的结果不能反过来覆盖本地的新状态

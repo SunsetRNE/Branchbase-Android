@@ -216,7 +216,6 @@ private val DarkHighContrastM3Scheme: ColorScheme = primerScheme(DarkHighContras
  */
 object ThemeSettings {
 
-    private const val PREFS = "branchbase"
     private const val KEY_MODE = "ui.theme.mode"
 
     @Volatile
@@ -224,11 +223,11 @@ object ThemeSettings {
 
     fun read(context: Context): ThemeMode =
         cached ?: ThemeMode.fromKey(
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_MODE, null),
+            com.branchbase.core.AppPrefs.get(context).getString(KEY_MODE, null),
         ).also { cached = it }
 
     fun write(context: Context, mode: ThemeMode) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        com.branchbase.core.AppPrefs.get(context).edit()
             .putString(KEY_MODE, mode.storageKey).apply()
         cached = mode
     }
