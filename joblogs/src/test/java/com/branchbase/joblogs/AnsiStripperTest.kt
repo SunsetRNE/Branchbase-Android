@@ -46,4 +46,12 @@ class AnsiStripperTest {
         assertEquals("Run tests", segs.single().title)
         assertEquals(listOf("ok"), segs.single().lines)
     }
+
+    @Test
+    fun `文件开头的 BOM 不会挡住第一行时间戳的剥离`() {
+        // 真机现场：GitHub 日志文件以 UTF-8 BOM 开头，第一行显示成
+        // "﻿2026-12-03T05:15:38.9254119Z Current runner version…"
+        val segs = splitJobLogBySteps("﻿2026-12-03T05:15:38.9254119Z Current runner version: '2.338.2'")
+        assertEquals(listOf("Current runner version: '2.338.2'"), segs.single().lines)
+    }
 }

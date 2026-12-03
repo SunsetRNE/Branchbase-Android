@@ -629,6 +629,15 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   另：本单同时把 UI 基线强化补进 [`ui-design.md`](ui-design.md) §0 与仓库根 `AGENTS.md`
 >   （不为版式加辅助标签与说明，让布局自释；接手 UI 的改动专注于界面与交互）。
 
+> ⓸ **日志第一行不再带 BOM + 时间戳**（2026-12-03，versionCode 415，414 真机验收发现）：
+>   真机打开 job 日志时，第一行显示成 `﻿2026-12-03T05:15:38.9254119Z Current runner version: '2.338.2'`
+>   —— GitHub 的日志文件以 **UTF-8 BOM**（`\uFEFF`）开头，BOM 挂在时间戳之前，行首 `^` 锚点对不上，
+>   于是第一行的时间戳没被剥掉（其余行正常）。`splitJobLogBySteps` 在对每行剥 ANSI / 时间戳之前先
+>   `removePrefix("\uFEFF")`；钉子 `AnsiStripperTest` 增 1 例（BOM + 时间戳 → 只剩正文）。
+>   验证：`:joblogs:testDebugUnitTest` 通过（1869 → 1870）；`:app` / `:editor` 基线不变；
+>   `assembleDebug` / `assemblePerfBeta` 重新产出（versionCode 415，本机 perfBeta **17,444,064 B**、
+>   `class_defs` 6,157、icons 0、`baseline.prof` 5,977 B）。
+
 > ㊿ **README 主文档不再被拦成 204：空白正文修复**（2026-12-02，versionCode 411，407 真机冒烟发现）：
 >   `ReadmeWebView` 用 `loadDataWithBaseURL` 把 GitHub 已渲染的 HTML 交给 WebView；但
 >   `ReadmeWebViewClient.shouldInterceptRequest` 的兜底分支会对**所有**非图片子资源返回
@@ -7487,8 +7496,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（414 → 129）
+## 三、`versionCode` 流水（415 → 129）
 
+- **415**：日志第一行剥 UTF-8 BOM：GitHub 日志文件以 `\uFEFF` 开头，BOM 挡在时间戳前导致第一行原样显示时间戳；解析前逐行 `removePrefix("\uFEFF")`（2.0.0）
+  —— 上面 ⓸（414 真机验收发现，一次提交，故 +1）。
 - **414**：Actions / 日志 / 下载器 / 翻译 / 多媒体：重跑改运行级端点（failure → `rerun-failed-jobs`，其余 → `rerun`）、run 详情回前台静默刷新、日志折叠按值判定 + ANSI 剥离 + 跳到最新 / 浏览器打开 / 失败态、产物安装补 `<cache-path>` 且解压下 IO、下载器 `.part` 按任务隔离 + FGS 保护、MyMemory 只对外部模型要求模型名、`SvgDecoder`、看图缩放锚点与下拉回弹、死按钮收口（2.0.0）
   —— 上面 ⓷（M2 410，一次提交，故 +1）。
 - **413**：编辑器 / 通知：文件编辑按分支读写（`?ref=` / 提交回写 `sha`，二次编辑不再 409）、28 处 `feedback` 接通界面、`.base`/`.remote` 旁挂文件不进提交清单、Sora `release()` 与输入法吞字、0 未读不再误清全站、左滑丢弃撤销恢复 items/snapshot/参与（2.0.0）

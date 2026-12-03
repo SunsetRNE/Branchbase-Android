@@ -50,8 +50,10 @@ fun splitJobLogBySteps(log: String): List<LogSegment> {
     }
 
     log.split('\n').forEach { raw ->
-        // 先剥 ANSI 再剥时间戳：有些行的时间戳前还挂着颜色码
-        val line = stripLogTimestamp(stripAnsi(raw.trimEnd('\r')))
+        // 先剥 ANSI 再剥时间戳：有些行的时间戳前还挂着颜色码。
+        // 另外 GitHub 的日志文件以 **UTF-8 BOM** 开头（`\uFEFF`），它挂在第一行的
+        // 时间戳之前；不剥掉的话 `^` 锚点对不上，第一行会原样带着时间戳上屏。
+        val line = stripLogTimestamp(stripAnsi(raw.trimEnd('\r').removePrefix("\uFEFF")))
         val groupAt = line.indexOf("##[group]")
         when {
             groupAt >= 0 -> {
