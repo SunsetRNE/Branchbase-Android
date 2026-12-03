@@ -157,4 +157,16 @@ class MainActivity : ComponentActivity() {
         MotionRuntime.refreshSystemScale(applicationContext)
     }
 
+    /**
+     * 慢帧监听与这个窗口 / Activity **同生共死**（工单 413 / review #4 P0-7）。
+     *
+     * `FrameWatch` 是进程级单例，监听器挂在 `window` 上、`DisplayManager` 的回调又捕获了
+     * `Activity` —— 不在这里摘掉的话，被系统重建（改显示密度 / 字体缩放等）的旧 Activity
+     * 会被一直持有，而新窗口的帧永远不进日志（日志静默停摆）。
+     * 重建时旧实例的 `onDestroy` 先于新实例的 `onCreate`，所以「摘旧 → 挂新」不会打架。
+     */
+    override fun onDestroy() {
+        FrameWatch.detach()
+        super.onDestroy()
+    }
 }

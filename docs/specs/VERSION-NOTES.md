@@ -712,6 +712,46 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   二次冷启 **101.5ms**（416 同机 **305.1 / 289.8ms**）。通知 / 头像 / reaction 本机无旧数据，
 >   只验空态迁移标记；行为细节见 `BACKLOG.md` 第二十六节。
 
+> ⓻ **贡献墙的日期算术离开绘制期、骨架微光只在骨架在场时转、慢帧守望接生命周期并移出主线程**（2026-12-03，versionCode 418，M2 413）：
+>   ① **贡献墙不再逐格解析日期**：`ContributionWall` 原在 Canvas 的 draw lambda 里对每格
+>   `SimpleDateFormat.parse` + `copy(alpha)` —— review #4 P0-5 指出**只在 7/30/365 筛选时**发生
+>  （每帧 210 视口内列～371 整面墙次）；默认 `highlightDays == null` 时首行就返回，是 **0 次**，
+>   不是「默认每帧 210 次」。现在截止日期在组合期算**一次**（`cutoffDate`），判定退化成
+>   `yyyy-MM-dd` 的字典序比较（`isOutsideDate`：同定宽格式下字典序 = 时间序，与原式
+>   `(now - t) / DAY_MS >= days` 逐日等价，边界含截止日）；压暗色阶也从每格一次 `copy`
+>   改成 5 个色阶预算一次。
+>   ② **`ProvideShimmer` 只在骨架在场时起动画**：个人页动态 Tab 用它把**整页**包住，数据到齐、
+>   骨架消失后 `rememberInfiniteTransition` 仍在每帧向 choreographer 要回调（review #4 P0-6；
+>   「60–120FPS 空转」过强 —— 没有骨架块就没有绘制失效，剩的是动画时钟）。`ProvideShimmer`
+>   增 `active` 参数，动态页传 `loading || calLoading`（三处骨架由这两个状态驱动）；不活跃时
+>   只下发常量 `1f`，**一条动画都不创建**。搜索页 / 通知页 / 个人页两个仓库骨架本来就在
+>   `if (loading)` / `LoadState.Loading` 分支里，分支消失整条动画一起离开组合，保持无参。
+>   **微光仍不接「动效关闭」**：`MotionLevel.OFF` 的既定契约是「加载 / 进度」这类信息性动画
+>   不关（关掉会让加载看起来像卡死），本单不改这条契约；空转是「没有骨架还在转」的问题，
+>   不是「动效没门控」。
+>   ③ **`FrameWatch` 接生命周期 + 后台线程**：原先只有 `addOnFrameMetricsAvailableListener` /
+>   `registerDisplayListener`，没有注销 —— 进程级单例持有旧 Activity 的 `window` 与
+>   `DisplayManager` 回调；窗口被系统重建（改显示密度 / 字体缩放等 `configChanges` 未覆盖的
+>   配置）后 `installed` 挡住重挂，新窗口的帧再也不进日志（review #4 P0-7）。现在 `install`
+>   发现窗口变了先 `detach()` 再重挂，`MainActivity.onDestroy` 调 `FrameWatch.detach()`
+>   （摘两个监听 + `quitSafely` 专属线程）；回调从主 Looper 移到 `HandlerThread("FrameWatch")`，
+>   小结计数随该线程独占，分段缓冲复用（不再每帧 `DoubleArray(9)`）；注册 / 注销仍在主线程
+>   （`Window` 是 UI 线程对象）。
+>   验证：`:app:testDebugUnitTest` **1643 通过 / 0 失败 / 1 skipped**（417 基线 1631 + 12 条新钉子：
+>   `ContributionHighlightTest` 4、`FrameWatchLifecycleTest` 5、`ShimmerLazyStartTest` 3）；
+>   `:editor` **17 / 0**；`:joblogs` **22 / 0**；`cargo test` **183 / 0 / 1 ignored**（未改 Rust）；
+>   `assembleDebug` **34,271,945 B**（`aapt2 dump badging` 核对 **versionCode 418**）；
+>   `assemblePerfBeta` **17,460,452 B**、`class_defs` **6,180**、icons **0**、`baseline.prof`
+>   **4,898 B** / `baseline.profm` **722 B**（`apk-stats` 四项断言通过）；i18n 与 EN 门禁通过。
+>   真机（Android 16，418 perfBeta）：覆盖安装后 `versionCode=418` 且登录态/缓存保留；慢帧日志按
+>   **120Hz 口径（预算 8ms / 慢帧 16ms）**正常产出 8 分段明细与 5 段刷新率档案；`ps -T` 可见独立的
+>   `FrameWatch` 线程；用 `wm density 640→560→640` 触发**两次 Activity 重建**，两次之后慢帧日志
+>   都继续产出（旧实现会在第一次重建后静默停摆）。贡献墙数据加载后点「近 7 天」：概览卡进入
+>   高亮态（`天 · 已高亮` / 90 次 / 峰值 20）、整面墙按新截止日期压暗，末列仍是原色阶。
+>   **未验**：30 天 / 一年 / 半年视图（操作途中用户切到其他应用，未继续点）；微光动画时钟
+>   是否停止没有用 profiler / 帧回调计数对照（只有源码与 `ShimmerLazyStartTest`）；
+>   旧窗口监听是否真的摘掉没有直接观测（重建后没有重复日志可作间接证据）。
+
 > ㊿ **README 主文档不再被拦成 204：空白正文修复**（2026-12-02，versionCode 411，407 真机冒烟发现）：
 >   `ReadmeWebView` 用 `loadDataWithBaseURL` 把 GitHub 已渲染的 HTML 交给 WebView；但
 >   `ReadmeWebViewClient.shouldInterceptRequest` 的兜底分支会对**所有**非图片子资源返回
@@ -7570,8 +7610,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（416 → 129）
+## 三、`versionCode` 流水（418 → 129）
 
+- **418**：贡献墙日期算术一次算完（`cutoffDate` + `yyyy-MM-dd` 字典序判定，筛选 7/30/365 时不再逐格 `parse`、压暗色阶也不再逐格 `copy`）、`ProvideShimmer` 增 `active` 且动态页只在骨架在场时创建动画、`FrameWatch` 接生命周期（`install` 换窗口先 `detach`、`onDestroy` 注销）并把每帧回调移到 `HandlerThread("FrameWatch")`（分段缓冲复用）（2.0.0）
+  —— 上面 ⓻（M2 413，一次提交，故 +1）。
 - **417**：设置文件拆分 + 冷启动解绑：`ui_settings.xml` 只留纯标量、首页 283 KB 大 JSON 迁 `PrefsJsonCache`（5 分钟 TTL + 账号隔离）、通知状态迁 `notif_state.xml`、`.so` / CA / 代理改 `RustRuntime` 后台单飞并给 git 网络入口加 `awaitReady` 门闩、`ExitWatch` 异步且先筛后读栈、`DeviceProfile` 异步并缓存硬件档位、5 条裸线程收进首帧后 `StartupWork`、`AvatarMemory.loadOrNull` 补 IO（2.0.0）
   —— 上面 ⓺（M2 412，一次提交，故 +1）。
 - **416**：路由返回栈 / 重建恢复 / 草稿防丢：`configChanges` 补 `orientation|screenSize|uiMode`（转屏不再重建 Activity）、新增 `BackStackController`（仓库 A→B 返回回 A、提交模式→Git 代理返回回提交模式）、`PageSwitcher` 接 `SaveableStateHolder` 且仓库路由状态改 `rememberSaveable`、文件草稿输入后 500ms 防抖落 IO（2.0.0）

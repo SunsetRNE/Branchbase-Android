@@ -215,10 +215,24 @@ fun shimmerAlpha(): State<Float> = rememberInfiniteTransition(label = "shimmer")
  *
  * 正确用法：屏幕级用 [ProvideShimmer] 包一层，占位块用 [skeletonBlock]
  * （alpha 在**绘制期**读，只失效绘制，不触发重组）。
+ *
+ * ## [active]：骨架不在场时**不要起动画**（2026-12-03，工单 413）
+ *
+ * `rememberInfiniteTransition` 只要还在组合里就会每帧向 choreographer 要一次回调，
+ * 与「有没有骨架块在画」无关。个人页动态 Tab 原先用它把**整页**包起来：数据到齐、
+ * 骨架早就不在了，动画时钟仍在空转（review #4 P0-6 的实测项）。
+ *
+ * 因此这里显式要求调用方说明「此刻有骨架在场吗」：
+ * - 骨架本来就写在 `if (loading) { … }` 分支里的（搜索页 / 通知页 / 个人页热门仓库与仓库列表），
+ *   默认 `active = true` 即可 —— 分支消失，整条动画一起离开组合；
+ * - 像动态页那样一个 Provider 要罩住「内容 + 若干可能出现的骨架」时，把加载态传进来，
+ *   `active = false` 时只下发一个常量 `1f`，**一条动画都不创建**。
  */
 @Composable
-fun ProvideShimmer(content: @Composable () -> Unit) {
-    val alpha = shimmerAlpha()
+fun ProvideShimmer(active: Boolean = true, content: @Composable () -> Unit) {
+    // active 为 false 时不要调 shimmerAlpha()：否则 rememberInfiniteTransition 仍然挂着，
+    // 就回到了「加载完还在转」的老问题。
+    val alpha: State<Float> = if (active) shimmerAlpha() else remember { mutableStateOf(1f) }
     CompositionLocalProvider(LocalShimmerAlpha provides alpha, content = content)
 }
 

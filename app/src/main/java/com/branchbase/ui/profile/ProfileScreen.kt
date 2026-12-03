@@ -1804,6 +1804,11 @@ private fun ProfileActivity(
     //
     // ProvideShimmer 仍然只包一层：整页所有骨架区块共用一条微光动画
     // （每个区块各挂一条无限动画是 Motion.kt 点名的坑）。
+    // 但**只在还有骨架在场时**才起这条动画（工单 413 / review #4 P0-6）：本页的三处骨架
+    // 分别由 `loading && events.isEmpty()`（类型 / 热力 / 活动行）与 `calLoading`（贡献墙）
+    // 驱动，两处都到齐之后页面上没有任何 `skeletonBlock`，此时若还挂着
+    // `rememberInfiniteTransition`，就是一条与界面无关的空转动画时钟。
+    //（`ProfileActivity` 的贡献墙骨架在 `PlaceholderSwap` 里，见 `ContributionWall`。）
     // ── 派生数据（2026-11-29 重绘）──
     val stats = remember(calendar) { contributionStats(calendar) }
     val sortedTypes = remember(events) {
@@ -1832,7 +1837,7 @@ private fun ProfileActivity(
     val spark30 = remember(calendar) { contributionSpark(calendar, 30) }
     val spark365 = remember(calendar) { contributionSpark(calendar, 365) }
 
-    ProvideShimmer {
+    ProvideShimmer(active = loading || calLoading) {
         val activeFilterCount = (if (rangeDays != null) 1 else 0) + typeFilter.size
         // 动态页是「内容量随数据增长」的长页：300 条事件到达时，`Column(verticalScroll)`
         // 会把屏幕外的类型分布 / 热力 / 最近活动**一起组合、一起绘制**。

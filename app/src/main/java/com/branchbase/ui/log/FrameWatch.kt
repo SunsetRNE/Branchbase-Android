@@ -3,9 +3,11 @@ package com.branchbase.ui.log
 import android.app.Activity
 import android.hardware.display.DisplayManager
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.view.Display
 import android.view.FrameMetrics
+import android.view.Window
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
@@ -129,7 +131,22 @@ object FrameWatch {
 
     private val LABELS = arrayOf("等待", "输入", "动画", "布局", "绘制", "上传", "下发", "交换")
 
-    @Volatile private var installed = false
+    /**
+     * 复用的分段缓冲（9 项）。
+     *
+     * 原先每帧 `DoubleArray(METRICS.size)`：慢帧回调现在跑在 [callbackThread] 上、
+     * 该线程独占这一个数组，没有并发读写，不必每帧分配一次（review #4 P0-7 的附带项）。
+     */
+    private val frameParts = DoubleArray(METRICS.size)
+
+    /** 当前挂着的窗口与它的监听器（只在主线程读写：`install` / `detach` 都在 Activity 生命周期里调）。 */
+    private var window: Window? = null
+    private var frameListener: Window.OnFrameMetricsAvailableListener? = null
+    private var displayManager: DisplayManager? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
+
+    /** 慢帧回调的专属线程；随窗口生灭（见 [install]）。 */
+    private var callbackThread: HandlerThread? = null
 
     /**
      * 仪表是否在工作。
@@ -149,7 +166,7 @@ object FrameWatch {
 
     fun isEnabled(): Boolean = enabled
 
-    // 小结窗口内的累计（只在主线程读写）
+    // 小结窗口内的累计（只在 [callbackThread] 上读写；`install` 在主线程初始化）
     private var windowStart = 0L
     private var frames = 0
     private var overBudget = 0
@@ -159,19 +176,45 @@ object FrameWatch {
     private var lastLoggedAt = 0L
     private var lastLoggedTotal = 0.0
 
-    /** 注册慢帧监听（主线程调用；重复调用只有第一次生效）。 */
+    /**
+     * 注册慢帧监听（主线程；由 `MainActivity.onCreate` 在 `setContent` 前调用）。
+     *
+     * ## 为什么回调不在主 Looper（2026-12-03，工单 413）
+     *
+     * 侦听器是**测量**工具：每帧要读 9 个 metric、拼字符串、写日志。挂在主 Looper 上，
+     * 它就会和被测的那一帧抢同一个线程 —— 测卡顿的工具自己成了卡顿源（review #4 P0-7）。
+     * 现在只把「注册 / 注销」留在主线程（`Window` 是 UI 线程对象），回调转给专属
+     * [callbackThread]；小结窗口的计数也随之为该线程独占。
+     *
+     * ## 与窗口同生共死
+     *
+     * 同一个 `Activity` 的 `onCreate` 可能被调多次（系统重建：改显示密度 / 字体缩放 / 屏幕缩放等
+     * `configChanges` 未覆盖的配置；转屏 / 语言 / 深色已在 manifest 里声明，不会重建）。
+     * 窗口一变就 **`detach()` 再重挂**：
+     * 否则旧窗口的监听摘不掉、旧 Activity 被这个进程级单例一直持有，
+     * 而新窗口的帧永远不进日志（review #4 P0-7 的「旋转后静默停摆」）。
+     */
     fun install(activity: Activity) {
-        if (installed) return
-        installed = true
-        windowStart = System.currentTimeMillis()
+        val w = activity.window
+        if (window === w && frameListener != null) return
+        detach()
+
+        window = w
         displayHz = refreshRateOf(activity) ?: FALLBACK_HZ
-        activity.window.addOnFrameMetricsAvailableListener({ _, metrics, dropped ->
+        resetWindow(System.currentTimeMillis())
+
+        val listener = Window.OnFrameMetricsAvailableListener { _, metrics, dropped ->
             onFrame(metrics, dropped)
-        }, Handler(Looper.getMainLooper()))
+        }
+        frameListener = listener
+        val thread = HandlerThread("FrameWatch").also { it.start() }
+        callbackThread = thread
+        w.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper))
+
         // 运行中切刷新率（设置 → 显示 → 屏幕刷新率）不重启进程：不监听的话日志会一直停在旧 Hz
         runCatching {
             val dm = activity.getSystemService(DisplayManager::class.java) ?: return@runCatching
-            dm.registerDisplayListener(object : DisplayManager.DisplayListener {
+            val dl = object : DisplayManager.DisplayListener {
                 override fun onDisplayChanged(displayId: Int) {
                     val d = displayOf(activity) ?: return
                     if (d.displayId != displayId) return
@@ -180,8 +223,35 @@ object FrameWatch {
 
                 override fun onDisplayAdded(displayId: Int) = Unit
                 override fun onDisplayRemoved(displayId: Int) = Unit
-            }, Handler(Looper.getMainLooper()))
+            }
+            displayManager = dm
+            displayListener = dl
+            dm.registerDisplayListener(dl, Handler(Looper.getMainLooper()))
         }
+    }
+
+    /** 摘掉窗口 / 显示监听并回收回调线程（`Activity.onDestroy`；可重复调用）。 */
+    fun detach() {
+        window?.let { w -> frameListener?.let { w.removeOnFrameMetricsAvailableListener(it) } }
+        displayManager?.let { dm -> displayListener?.let { dm.unregisterDisplayListener(it) } }
+        window = null
+        frameListener = null
+        displayManager = null
+        displayListener = null
+        callbackThread?.quitSafely()
+        callbackThread = null
+    }
+
+    /** 换窗口 / 重挂时用干净的统计窗口，不把上一个 Activity 的慢帧算进来。 */
+    private fun resetWindow(now: Long) {
+        windowStart = now
+        frames = 0
+        overBudget = 0
+        slowCount = 0
+        worstMs = 0.0
+        worstPage = null
+        lastLoggedAt = 0L
+        lastLoggedTotal = 0.0
     }
 
     /** 刷新率真的变了才更新 + 记一条；同一 Hz 的其它显示变化（亮度等）不记。 */
@@ -241,7 +311,7 @@ object FrameWatch {
             return
         }
 
-        val parts = DoubleArray(METRICS.size)
+        val parts = frameParts
         for (i in METRICS.indices) parts[i] = metrics.getMetric(METRICS[i]) / 1_000_000.0
         val total = parts[P_TOTAL]
 

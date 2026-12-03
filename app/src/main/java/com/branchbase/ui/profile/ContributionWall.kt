@@ -52,6 +52,9 @@ private val COL_STEP = 12.dp
 private const val DAY_MS = 24L * 60 * 60 * 1000
 private val DATE_FMT = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
 
+/** 区间外格子压到多透明（原先是逐格 `copy(alpha = 0.22f)`，现在只算 5 个色阶一次）。 */
+private const val DIMMED_ALPHA = 0.22f
+
 /**
  * 5 级绿阶（复用既有 ProfileColors，与动态页热力图保持一致）。
  *
@@ -216,6 +219,16 @@ private fun YearWall(
     val scroll = rememberScrollState()
     val monthLabels = remember(weeks) { monthLabelsOf(weeks) }
     val selectedColor = Primer.TextPrimary
+    // 区间外判定的截止日期：**在组合期算一次**，绘制期只做字符串比较（见 `cutoffDate`）。
+    // 原先 `isOutside` 在 draw lambda 里逐格 `SimpleDateFormat.parse`：筛选 7/30/365 天时
+    // 每帧 210（视口内列）～371（整面墙）次解析 + 每次一个 `copy(alpha)` —— review #4 P0-5。
+    val cutoff = remember(weeks, highlightDays) {
+        highlightDays?.let { cutoffDate(it, System.currentTimeMillis()) }
+    }
+    // 压暗色阶也只算一次（5 个 Color，而不是每格一次 copy）。
+    val dimLevels = remember(levels, cutoff) {
+        cutoff?.let { levels.map { c -> c.copy(alpha = DIMMED_ALPHA) } }
+    }
     // 2026-11-29 真机回改：去掉左侧「一 / 三 / 五」星期刻度。
     // 它原本照 GitHub 加，但在 10dp 格子的紧凑卡片里会被读成一列残留物；
     // 月份标签 + 网格本身已经足够定位，半年视图也一直没有这列。
@@ -257,7 +270,6 @@ private fun YearWall(
                 val c = CELL.toPx()
                 val g = GAP.toPx()
                 val radius = CornerRadius(2.dp.toPx())
-                val now = System.currentTimeMillis()
                 val step = c + g
                 // 只画**视口内**的列（+1 列余量）。
                 //
@@ -276,8 +288,9 @@ private fun YearWall(
                     val week = weeks[wi]
                     week.forEachIndexed { di, day ->
                         val topLeft = Offset(wi * (c + g), di * (c + g))
-                        val base = levels[levelOf(day.count, max)]
-                        val color = if (isOutside(day.date, highlightDays, now)) base.copy(alpha = 0.22f) else base
+                        val level = levelOf(day.count, max)
+                        val base = levels[level]
+                        val color = if (dimLevels != null && isOutsideDate(day.date, cutoff)) dimLevels[level] else base
                         drawRoundRect(
                             color = color,
                             topLeft = topLeft,
@@ -316,6 +329,13 @@ private fun HalfWall(
 ) {
     val labels = remember(weeks) { monthLabelsOf(weeks) }
     val selectedColor = Primer.TextPrimary
+    // 同 [YearWall]：截止日期与压暗色阶都在组合期算一次，绘制期只剩比较。
+    val cutoff = remember(weeks, highlightDays) {
+        highlightDays?.let { cutoffDate(it, System.currentTimeMillis()) }
+    }
+    val dimLevels = remember(levels, cutoff) {
+        cutoff?.let { levels.map { c -> c.copy(alpha = DIMMED_ALPHA) } }
+    }
     Column(Modifier.padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().height(16.dp)) {
             labels.forEachIndexed { idx, (label, startWeek) ->
@@ -348,12 +368,12 @@ private fun HalfWall(
                 val c = cell.toPx()
                 val g = gap.toPx()
                 val radius = CornerRadius(3.dp.toPx())
-                val now = System.currentTimeMillis()
                 weeks.forEachIndexed { wi, week ->
                     week.forEachIndexed { di, day ->
                         val topLeft = Offset(wi * (c + g), di * (c + g))
-                        val base = levels[levelOf(day.count, max)]
-                        val color = if (isOutside(day.date, highlightDays, now)) base.copy(alpha = 0.22f) else base
+                        val level = levelOf(day.count, max)
+                        val base = levels[level]
+                        val color = if (dimLevels != null && isOutsideDate(day.date, cutoff)) dimLevels[level] else base
                         drawRoundRect(
                             color = color,
                             topLeft = topLeft,
@@ -440,12 +460,24 @@ private fun levelOf(count: Int, max: Int): Int = when {
     else -> 4
 }
 
-/** 该天是否落在 [highlightDays] 之前（用于把区间外的格子压暗）。 */
-private fun isOutside(date: String, highlightDays: Int?, now: Long): Boolean {
-    if (highlightDays == null) return false
-    val t = runCatching { DATE_FMT.parse(date)?.time ?: 0L }.getOrDefault(0L)
-    return t > 0 && (now - t) / DAY_MS >= highlightDays
-}
+/**
+ * 区间外判定的截止日期（`yyyy-MM-dd`，**含**）：`highlightDays` 天前及更早算区间外。
+ *
+ * 这是工单 413（review #4 P0-5）的关键：原先 `isOutside` 在 Canvas 的 draw lambda 里
+ * 对每格调一次 `SimpleDateFormat.parse` + `copy(alpha)`，筛选 7/30/365 天时每帧
+ * 210（视口内列）～371（整面墙）次；默认 `highlightDays == null` 时首行即返回（0 次）。
+ *
+ * 现在日期算术在组合期做**一次**，得到一个 `yyyy-MM-dd` 字符串。之后判定退化成
+ * 字典序比较：同是 `yyyy-MM-dd` 定宽格式，字典序与时间序等价，不需要再解析。
+ * 与原式 `(now - t) / DAY_MS >= highlightDays` 逐日等价（`t` 是该日零点，
+ * 等价于 `t <= now - highlightDays * DAY`）。
+ */
+internal fun cutoffDate(highlightDays: Int, nowMs: Long): String =
+    DATE_FMT.format(java.util.Date(nowMs - highlightDays.toLong() * DAY_MS))
+
+/** 该日期是否落在 [cutoff] 之前（含 [cutoff] 当天）。[cutoff] 为 null 表示没有区间筛选。 */
+internal fun isOutsideDate(date: String, cutoff: String?): Boolean =
+    cutoff != null && date <= cutoff
 
 /** 月份标签：取每月第一周出现的位置，返回 (标签, 起始列索引)。 */
 private fun monthLabelsOf(weeks: List<List<ContributionDay>>): List<Pair<String, Int>> {
