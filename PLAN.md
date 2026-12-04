@@ -1,19 +1,19 @@
 # Branchbase 后续计划（唯一入口）
 
-> **最后更新**：2026-12-04 · `main` 到 **424** · 正式版 [`v2.0.0`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.0)（381）→ `v2.0.1` 发版准备完成
+> **最后更新**：2026-12-04 · `main` 到 **425** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
 > **当前状态**：**已解除「暂缓」**。382–422 已全部落在 `main` 并通过 CI / Beta；M2 418 完成
 > `v2.0.1` 的签收归档（已验 / 未验见 `docs/specs/VERSION-NOTES.md` §二 ⓬）。
-> `versionName` 已切到 **2.0.1**、`versionCode` **424**；正式版由 `build-release.yml` 的
-> `workflow_dispatch` 触发（tag 由 `versionName` 生成 `v2.0.1`，release 签名，8 附件）。
+> `versionName` **2.0.1**、`versionCode` **425**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
+> （run `47284429356`，tag `v2.0.1`，8 附件）。下一单从 `versionCode 426` 起。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
 ---
 
 ## 一、现在到哪了
 
-`main` 上 382–424 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 / `versionCode` 424，
-两者都没有业务代码。正式版 `v2.0.0`（381）仍在；`v2.0.1` 验收已归档、发版准备完成，
-正式包由 `build-release.yml` 在推送后构建。
+`main` 上 382–425 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 /
+`versionCode` 424，425 回填发布记录，三者都没有业务代码。正式版已从 `v2.0.0`（381）升到
+**`v2.0.1`**（latest，8 附件）。
 
 | 阶段 | 版本 | 内容 | 状态 |
 |---|---|---|---|
@@ -24,7 +24,7 @@
 | M2 业务补齐 | 408–415 | 搜索 / 分页 / PR 详情、编辑器、Actions、路由与草稿、冷启、缓存、重组与后台唤醒 | 已在 main |
 | M3 收口 | 416–417 | 浮层层级 / 隐藏 Tab 隔离（421）、动效残留 / 大字体 / 深色 / 语言（422） | 已在 main |
 | `v2.0.1` 签收 | 418（真实 423） | 382–422 真机签收表、回写本文件、解除 `:appLite` / `:theme-api` 冻结 | 已完成（有未验项，见 §二.1） |
-| `v2.0.1` 发版 | 424 | `versionName` 2.0.1 / `versionCode` 424；正式包由 release 流水线构建 | 发版准备完成 |
+| `v2.0.1` 发版 | 424 | `versionName` 2.0.1 / `versionCode` 424；release 签名，8 附件 | **已发布**（latest） |
 
 ### accessible profile（`-PuiProfile=accessible`）
 
@@ -74,8 +74,8 @@
 
 ### 1. 发布 / 验收（先决策，不写代码）
 
-- [x] **`v2.0.1` 发版准备**：`versionName` 2.0.0 → 2.0.1、`versionCode` 423 → 424；
-  `build-release.yml` 由 `workflow_dispatch` 触发（tag `v2.0.1`，release 签名，8 附件）。
+- [x] **`v2.0.1` 已发布**：`build-release.yml` run `47284429356`，tag `v2.0.1`（latest，8 附件）；
+  release APK 17,536,968 B、perfBeta 17,536,988 B、debug 34,381,425 B。
 - [x] M2 418 的真机签收归档：已验项见 `docs/specs/VERSION-NOTES.md` §二 ⓬；
   未验项与原因逐条写在该条末尾，不在这里重复。
 - [ ] **补量未验项**（不阻塞代码合并，但阻塞「全量签收」结论）：

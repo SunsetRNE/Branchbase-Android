@@ -91,6 +91,10 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    本版内容范围：382–389（accessible / 字体 / 图标）、391–392（动效 / 预测性返回）、393–400（安全 M0）、
    401–407（多账号 / Git / IME / 构建基线）、408–415（M2 业务补齐）、416–417（M3 收口，真实 421–422）、
    418（`v2.0.1` 签收归档，真实 423）。逐条与验证数字见 §二 2.0.0 的 ①–⓬ 与 §三 381–423。
+   发布结果（2026-12-04 14:50，run `47284429356`）：tag **`v2.0.1`** 已发布并设为 latest，8 个附件 ——
+   release APK **17,536,968 B**、perfBeta **17,536,988 B**、debug **34,381,425 B**、dev / test 各
+   **33,509,974 B**、`signature.txt` / `signature-beta.txt`、`source-2.0.1.tar.gz` 3,555,356 B；
+   target commit `980ca58`（424）。
 
 ### 2.0.0
 
@@ -7894,8 +7898,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（424 → 129）
+## 三、`versionCode` 流水（425 → 129）
 
+- **425**：`v2.0.1` 发布记录：正式版已发布（tag `v2.0.1`，8 个附件，latest；release APK 17,536,968 B、perfBeta 17,536,988 B、debug 34,381,425 B），PLAN 与 VERSION-NOTES 回填；只改版本号与文档，无 Kotlin / Rust 源码变化（2.0.1）
+  —— 上面 §二 2.0.1 ① 的发布结果（一次提交，故 +1）。
 - **424**：`v2.0.1` 正式版发版准备：`versionName` 2.0.0 → 2.0.1、`versionCode` 423 → 424；只改版本与文档，无 Kotlin / Rust 源码变化；正式包由 `build-release.yml` 在 CI 上用 release 签名构建（2.0.1）
   —— 上面 §二 2.0.1 ①（正式版发布准备，一次提交，故 +1）。
 - **423**：`v2.0.1` 全量签收归档与 `PLAN.md` 重启：382–422 的能验项在 Android 16 / 120Hz 上逐条签收（413 的 30 / 半年 / 一年视图、421 传统底栏的深色像素、417 的英文界面与 `Follow system`、Issue open pill、任务 / 消息页英文）；`:appLite` / `:theme-api` 按「重定范围」解冻（PLAN 写迁移步骤，不新建模块）；未验项逐条写明原因（贡献墙 P95、通知链路、动效逐帧、大字体、not_planned pill、凭据横幅、Git 抽屉、419 TTL、381 直升）。无 Kotlin / Rust 源码变化（2.0.0）
