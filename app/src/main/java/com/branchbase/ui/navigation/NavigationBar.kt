@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.ui.adaptive.AdaptiveLayoutPolicy
 import com.branchbase.ui.adaptive.LocalLayoutPlan
 import com.branchbase.ui.theme.ElementMotion
+import com.branchbase.ui.theme.MotionRuntime
 import com.branchbase.ui.theme.Primer
 
 /**
@@ -129,12 +130,15 @@ fun CountBadge(
     count: Int,
     modifier: Modifier = Modifier,
 ) {
+    // 徽标是元素级动效，时长必须跟着运行时档位走（关闭 / 系统「移除动画」= 0ms 当帧出现）。
+    // 用 `duration` 而不是直接读 `animates`：系统把动画缩放调到 0.5x 时也要一起缩短（减弱档）。
+    val badgeMs = MotionRuntime.duration(ElementMotion.BADGE_MS)
     AnimatedVisibility(
         visible = count > 0,
-        enter = scaleIn(tween(ElementMotion.BADGE_MS), initialScale = ElementMotion.BADGE_SCALE) +
-            fadeIn(tween(ElementMotion.BADGE_MS)),
-        exit = scaleOut(tween(ElementMotion.BADGE_MS), targetScale = ElementMotion.BADGE_SCALE) +
-            fadeOut(tween(ElementMotion.BADGE_MS)),
+        enter = scaleIn(tween(badgeMs), initialScale = ElementMotion.BADGE_SCALE) +
+            fadeIn(tween(badgeMs)),
+        exit = scaleOut(tween(badgeMs), targetScale = ElementMotion.BADGE_SCALE) +
+            fadeOut(tween(badgeMs)),
         modifier = modifier,
     ) {
         Box(

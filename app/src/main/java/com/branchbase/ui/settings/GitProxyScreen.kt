@@ -87,8 +87,9 @@ fun GitProxyScreen(onBack: () -> Unit) {
                     placeholder = stringResource(R.string.hint_proxy_example),
                     isError = showError,
                     feedback = {
-                        // 反馈紧贴输入框：这是本页存在的全部理由
-                        SettingsFieldFeedback(validation.message, validation.ok)
+                        // 反馈紧贴输入框：这是本页存在的全部理由。
+                        // 文案按结论码取资源 —— 校验本身是纯函数，不认识界面语言。
+                        SettingsFieldFeedback(proxyMessage(validation.check), validation.ok)
                     },
                     actions = {
                         TextButton(
@@ -127,4 +128,13 @@ fun GitProxyScreen(onBack: () -> Unit) {
             }
         }
     }
+}
+
+/** [ProxyCheck] → 界面语言文案。与 [validateGitProxy] 的结论码一一对应（新增码必须同时加文案）。 */
+@Composable
+private fun proxyMessage(check: ProxyCheck): String = when (check) {
+    ProxyCheck.EMPTY -> stringResource(R.string.git_proxy_hint_empty)
+    ProxyCheck.BAD_SCHEME -> stringResource(R.string.git_proxy_hint_bad_scheme)
+    ProxyCheck.MISSING_PORT -> stringResource(R.string.git_proxy_hint_missing_port)
+    ProxyCheck.OK -> stringResource(R.string.git_proxy_hint_ok)
 }

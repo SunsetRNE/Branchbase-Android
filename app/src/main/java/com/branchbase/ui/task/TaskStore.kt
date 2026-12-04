@@ -1,6 +1,7 @@
 package com.branchbase.ui.task
 
 import android.content.Context
+import com.branchbase.R
 import com.branchbase.core.AccountStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,7 +42,7 @@ object TaskStore {
                     createdAt = now,
                     updatedAt = now,
                     progress = -1,
-                    detail = "已开始",
+                    detail = context.getString(R.string.task_detail_started),
                     durable = kind.durable,
                 ),
             )
@@ -75,7 +76,7 @@ object TaskStore {
     }
 
     /** 便捷：成功结束。 */
-    suspend fun success(context: Context, id: Long, detail: String = "已完成") =
+    suspend fun success(context: Context, id: Long, detail: String = context.getString(R.string.task_detail_done)) =
         finish(context, id, TaskStatus.SUCCESS, detail)
 
     /** 便捷：失败结束（detail 建议透出具体原因）。 */
@@ -83,7 +84,7 @@ object TaskStore {
         finish(context, id, TaskStatus.FAILED, detail, 100)
 
     /** 便捷：取消。 */
-    suspend fun cancel(context: Context, id: Long, detail: String = "已取消（用户中断）") =
+    suspend fun cancel(context: Context, id: Long, detail: String = context.getString(R.string.task_detail_canceled)) =
         finish(context, id, TaskStatus.CANCELED, detail, 100)
 
     /** 查询当前账号的全部任务（按创建时间倒序）。 */

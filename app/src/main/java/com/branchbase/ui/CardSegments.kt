@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -66,38 +66,46 @@ fun CardSegments(
             animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
             label = "card-segment",
         )
-        Box(
-            Modifier
-                .offset(x = offset)
-                .width(segWidth)
-                .height(30.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Primer.Blue500),
-        )
-        Row(Modifier.height(30.dp)) {
-            labels.forEachIndexed { i, label ->
-                if (i > 0) Spacer(Modifier.width(gap))
-                val on = i == index
-                val color by animateColorAsState(
-                    targetValue = if (on) Color.White else Primer.TextSecondary,
-                    animationSpec = tween(ElementMotion.COLOR_MS),
-                    label = "card-segment-text",
-                )
+        // 胶囊与文字行都只定**下限**：用户把系统字体放大到 2× 时，行盒会长高，
+        // 胶囊必须一起长（matchParentSize 拿最终高度），否则会露出半截文字或错位。
+        Box {
+            Box(Modifier.matchParentSize()) {
                 Box(
                     Modifier
-                        .weight(1f)
+                        .offset(x = offset)
+                        .width(segWidth)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(999.dp))
-                        .clickable { onSelect(i) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label,
-                        fontSize = 12.sp,
-                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                        color = color,
-                        maxLines = 1,
+                        .background(Primer.Blue500),
+                )
+            }
+            Row(
+                Modifier.heightIn(min = 30.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                labels.forEachIndexed { i, label ->
+                    if (i > 0) Spacer(Modifier.width(gap))
+                    val on = i == index
+                    val color by animateColorAsState(
+                        targetValue = if (on) Color.White else Primer.TextSecondary,
+                        animationSpec = tween(ElementMotion.COLOR_MS),
+                        label = "card-segment-text",
                     )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { onSelect(i) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            fontSize = 12.sp,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                            color = color,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

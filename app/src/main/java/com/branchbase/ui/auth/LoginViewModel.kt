@@ -351,7 +351,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     fun loginWithKey(rawToken: String) {
         val token = rawToken.trim()
         if (token.isBlank()) {
-            _keyError.value = "请先粘贴访问密钥"
+            _keyError.value = getApplication<Application>().getString(R.string.error_pat_required)
             return
         }
         _keyError.value = null
@@ -371,13 +371,13 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
             if (user == null || login.isBlank()) {
                 Logger.ui("密钥校验未通过（无效或权限不足）", "密钥登录")
-                _keyError.value = "密钥无效或权限不足。请确认已勾选 repo / read:user，且密钥未过期。"
+                _keyError.value = getApplication<Application>().getString(R.string.error_key_invalid)
                 return@launch
             }
 
             val session = runCatching { buildKeySession(host, token, user) }.getOrNull()
             if (session == null) {
-                _keyError.value = "会话写入失败，请重试"
+                _keyError.value = getApplication<Application>().getString(R.string.error_session_write_failed)
                 return@launch
             }
 

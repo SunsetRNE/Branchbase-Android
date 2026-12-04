@@ -1553,7 +1553,7 @@ private fun SearchOptionsSheet(
                 onClick = close,
                 shape = FloatCardShape,
                 level = CardShadowLevel.Subtle,
-                modifier = Modifier.height(28.dp),
+                modifier = Modifier.heightIn(min = 28.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp),
             ) {
                 Text(
@@ -1819,7 +1819,7 @@ private fun AdvancedOptionRow(
                 Box(
                     Modifier
                         .weight(1f)
-                        .height(34.dp)
+                        .heightIn(min = 34.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(Primer.Gray150)
                         .border(1.dp, Primer.Border.copy(alpha = 0.5f), RoundedCornerShape(8.dp))

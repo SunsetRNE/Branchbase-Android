@@ -320,8 +320,12 @@ internal class InteractiveHighlight(
     val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset },
 ) {
 
-    private val pressProgressAnimationSpec = spring(0.5f, 300f, 0.001f)
-    private val positionAnimationSpec = spring(0.5f, 300f, Offset.VisibilityThreshold)
+    // 指针高光同样受运行时档位管：关闭 / 系统「移除动画」时不播跟随位移与按压淡入。
+    // 用 getter 而不是构造期缓存 —— 用户刚在设置里切了档，下一次按下滑块就要生效。
+    private val pressProgressAnimationSpec: FiniteAnimationSpec<Float>
+        get() = motionSpec(spring(0.5f, 300f, 0.001f))
+    private val positionAnimationSpec: FiniteAnimationSpec<Offset>
+        get() = motionSpec(spring(0.5f, 300f, Offset.VisibilityThreshold))
 
     private val pressProgressAnimation = Animatable(0f, 0.001f)
     private val positionAnimation =

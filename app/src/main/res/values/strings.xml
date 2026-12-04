@@ -2472,4 +2472,28 @@
     <string name="action_update_first">先更新</string>
     <string name="label_files_affected">涉及的文件（%1$d）</string>
     <string name="label_more_files">还有 %1$d 个…</string>
+
+    <!-- 417：用户可见文案从代码里抽出来（登录 / Issue 状态 / 翻译样式 / 任务默认详情 / 通知汇总 / Git 代理校验） -->
+    <string name="error_key_invalid">密钥无效或权限不足。请确认已勾选 repo / read:user，且密钥未过期。</string>
+    <string name="error_session_write_failed">会话写入失败，请重试</string>
+    <string name="issue_state_open">开启</string>
+    <string name="issue_state_closed_not_planned">已关闭（不计划实施）</string>
+    <string name="issue_state_closed_completed">已关闭（已完成）</string>
+    <string name="issue_state_closed">已关闭</string>
+    <string name="task_detail_started">已开始</string>
+    <string name="task_detail_done">已完成</string>
+    <string name="task_detail_canceled">已取消（用户中断）</string>
+    <string name="notification_untitled">（无标题）</string>
+    <string name="notification_ci_folded_title">%1$s 连续失败 · %2$s</string>
+    <string name="notification_ci_title">%1$s · %2$s</string>
+    <string name="git_proxy_hint_empty">留空表示不使用代理（libgit2 直连）。</string>
+    <string name="git_proxy_hint_bad_scheme">地址要以 http:// 、https:// 或 socks5:// 开头。</string>
+    <string name="git_proxy_hint_missing_port">缺少端口号（例如 :7890）。</string>
+    <string name="git_proxy_hint_ok">地址格式正确。将用于本地仓库的 clone / pull / push。</string>
+    <string name="translate_error_no_api_key">尚未配置 API Key</string>
+    <string name="translate_error_no_model">尚未配置模型：请在「设置 → 沉浸式翻译 → 模型」里填写，或点「获取模型列表」选一个</string>
+    <string name="translate_error_no_response">翻译服务无响应</string>
+    <string name="install_unknown_sources_hint">请先允许「安装未知应用」，已为你打开设置页</string>
+    <string name="install_handed_to_installer">已交给系统安装器</string>
+    <string name="install_artifact_not_single_apk">这个产物里不是「恰好一个 APK」，无法直接安装 —— 先分享到文件管理器再手动挑</string>
 </resources>

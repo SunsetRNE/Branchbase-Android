@@ -668,7 +668,7 @@ private fun CodeCellsRow() {
                         .weight(1f)
                         .height(38.dp)
                         .clip(RoundedCornerShape(7.dp))
-                        .background(selectionColor(on, on = Primer.Blue500.copy(alpha = 0.14f), off = Color.White))
+                        .background(selectionColor(on, on = Primer.Blue500.copy(alpha = 0.14f), off = Primer.BackgroundPrimary))
                         .border(
                             1.dp,
                             selectionColor(on, on = Primer.Blue500, off = Primer.Border),
@@ -797,7 +797,7 @@ private fun GithubDocSheet(onDismiss: () -> Unit) {
                         )
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(44.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Primer.Blue500),
             ) {

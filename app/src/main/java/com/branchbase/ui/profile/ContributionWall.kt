@@ -479,16 +479,23 @@ internal fun cutoffDate(highlightDays: Int, nowMs: Long): String =
 internal fun isOutsideDate(date: String, cutoff: String?): Boolean =
     cutoff != null && date <= cutoff
 
-/** 月份标签：取每月第一周出现的位置，返回 (标签, 起始列索引)。 */
+/**
+ * 月份标签：取每月第一周出现的位置，返回 (标签, 起始列索引)。
+ *
+ * 标签用**当前界面语言**的短月份名（`DateFormatSymbols`，跟随 `Locale.getDefault()` ——
+ * API 33+ 的 per-app locale 会让它变成应用语言），而不是写死「12月」：
+ * 英文界面下应显示 `Dec`。墙上的列宽是按标签长度排的，短名比 `December` 更适合。
+ */
 private fun monthLabelsOf(weeks: List<List<ContributionDay>>): List<Pair<String, Int>> {
     val out = ArrayList<Pair<String, Int>>()
+    val shortMonths = java.text.DateFormatSymbols(java.util.Locale.getDefault()).shortMonths
     var lastMonth = -1
     weeks.forEachIndexed { index, week ->
         val date = week.firstOrNull()?.date ?: return@forEachIndexed
         val month = date.substringAfter('-', "").take(2).toIntOrNull() ?: return@forEachIndexed
         if (month != lastMonth) {
             lastMonth = month
-            out += "${month}月" to index
+            out += (shortMonths.getOrNull(month - 1) ?: month.toString()) to index
         }
     }
     return out

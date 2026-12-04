@@ -57,6 +57,9 @@ object Primer {
     /** 高强调填充上的文字色（**必须与 [Gray900] 成对使用**）。 */
     val OnEmphasis: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.emphasisOnFill
 
+    /** 浮层（Snackbar 这类反色底）上的强调动作色（**必须与 [Gray900] 成对使用**）。 */
+    val InverseAccent: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.inverseAccent
+
     // ── 状态色 ──
     val Green500: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.success
     val Green100: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.successSubtle

@@ -747,14 +747,14 @@ private fun IssueAppBar(
 
 // ───────────────────────────────── 头部 ─────────────────────────────────
 
-private data class StatePill(val label: String, val color: Color)
+private data class StatePill(@StringRes val labelRes: Int, val color: Color)
 
 @Composable
 private fun statePillOf(d: IssueDetail): StatePill = when {
-    d.isOpen -> StatePill("开启", Primer.Green500)
-    d.stateReason == "not_planned" -> StatePill("已关闭（不计划实施）", Primer.Gray600)
-    d.stateReason == "completed" -> StatePill("已关闭（已完成）", Primer.Purple500)
-    else -> StatePill("已关闭", Primer.Red500)
+    d.isOpen -> StatePill(R.string.issue_state_open, Primer.Green500)
+    d.stateReason == "not_planned" -> StatePill(R.string.issue_state_closed_not_planned, Primer.Gray900)
+    d.stateReason == "completed" -> StatePill(R.string.issue_state_closed_completed, Primer.Purple500)
+    else -> StatePill(R.string.issue_state_closed, Primer.Red500)
 }
 
 @Composable
@@ -772,11 +772,13 @@ private fun IssueHead(d: IssueDetail) {
                 Icon(
                     if (d.isOpen) BranchbaseIcons.Filled.ErrorOutline else BranchbaseIcons.Filled.Check,
                     null,
-                    tint = Color.White,
+                    tint = Primer.OnEmphasis,
                     modifier = Modifier.size(13.dp),
                 )
                 Spacer(Modifier.width(5.dp))
-                Text(pill.label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                // 填充色在深色下整体变浅（Gray900 会翻转成浅底）：字必须用成对反色的 OnEmphasis，
+                // 而不是写死白色。
+                Text(stringResource(pill.labelRes), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Primer.OnEmphasis)
             }
             Spacer(Modifier.width(8.dp))
             Text(
@@ -863,7 +865,7 @@ private fun TimelineFilterRow(
                 "${stringResource(f.labelRes)} $count",
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = selectionColor(selected, on = Color.White, off = Primer.TextSecondary),
+                color = selectionColor(selected, on = Primer.OnEmphasis, off = Primer.TextSecondary),
                 modifier = Modifier
                     .padding(end = 6.dp)
                     .clip(CircleShape)
@@ -1305,7 +1307,7 @@ private fun CommentComposer(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(34.dp)
+                        .heightIn(min = 34.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .border(1.dp, Primer.Gray200, RoundedCornerShape(9.dp))
                         .clickable(enabled = !issueClosed && !editing) { onCloseMenu(true) },
@@ -1340,7 +1342,7 @@ private fun CommentComposer(
             Row(
                 Modifier
                     .weight(1f)
-                    .height(34.dp)
+                    .heightIn(min = 34.dp)
                     .clip(RoundedCornerShape(9.dp))
                     .background(if (draft.isBlank() || submitting) Primer.Gray300 else Primer.Blue500)
                     .clickable(enabled = draft.isNotBlank() && !submitting) { onComment() },

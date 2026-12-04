@@ -5,11 +5,20 @@ package com.branchbase.ui.settings
  *
  * 单独抽出来是为了能单测 —— 这两件事都是「写错了不报错、真机上才发现」的类型：
  * - 脱敏漏了，代理 URL 里的用户名密码会直接显示在设置列表里（规范 §6.5）；
- * - 校验漏了，用户填错地址后 libgit2 只会静默失效，没有任何提示。
+ * - 校验漏了，用户填错地址后 libgit2 只会静默失效，没有任何提示（规范 §5.5）。
+ *
+ * ## 为什么校验只返回结论码、不返回文案
+ *
+ * 这里是不碰 `Context` 的纯函数（JVM 单测直接用），而提示语要跟随界面语言。
+ * 因此 [ProxyValidation] 只带 [ProxyCheck]；文案在 `GitProxyScreen` 里用
+ * `stringResource` 取。417 之前这里返回中文串，英文界面下整条提示是中文。
  */
 
-/** 校验结论。[ok] 为 true 时 [message] 是说明；为 false 时是**可执行的错因**。 */
-data class ProxyValidation(val ok: Boolean, val message: String)
+/** 校验结论码；文案由调用方按界面语言取。 */
+enum class ProxyCheck { EMPTY, OK, BAD_SCHEME, MISSING_PORT }
+
+/** 校验结论。[ok] 为 true 时 [check] 是说明（[ProxyCheck.EMPTY] / [ProxyCheck.OK]），否则是**可执行的错因**。 */
+data class ProxyValidation(val ok: Boolean, val check: ProxyCheck)
 
 /** 允许的代理协议（libgit2 支持这三种）。 */
 private val PROXY_SCHEMES = listOf("http://", "https://", "socks5://")
@@ -22,16 +31,16 @@ private val PROXY_SCHEMES = listOf("http://", "https://", "socks5://")
 internal fun validateGitProxy(raw: String): ProxyValidation {
     val s = raw.trim()
     if (s.isEmpty()) {
-        return ProxyValidation(true, "留空表示不使用代理（libgit2 直连）。")
+        return ProxyValidation(true, ProxyCheck.EMPTY)
     }
     if (PROXY_SCHEMES.none { s.startsWith(it, ignoreCase = true) }) {
-        return ProxyValidation(false, "地址要以 http:// 、https:// 或 socks5:// 开头。")
+        return ProxyValidation(false, ProxyCheck.BAD_SCHEME)
     }
     val hostPort = displayGitProxy(s)
     if (!hostPort.contains(':')) {
-        return ProxyValidation(false, "缺少端口号（例如 :7890）。")
+        return ProxyValidation(false, ProxyCheck.MISSING_PORT)
     }
-    return ProxyValidation(true, "地址格式正确。将用于本地仓库的 clone / pull / push。")
+    return ProxyValidation(true, ProxyCheck.OK)
 }
 
 /**

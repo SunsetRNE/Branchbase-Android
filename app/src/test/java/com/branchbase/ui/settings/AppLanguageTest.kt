@@ -1,9 +1,12 @@
 package com.branchbase.ui.settings
 
+import java.io.File
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -73,6 +76,23 @@ class AppLanguageTest {
         assertEquals(
             "跟随系统",
             languageRowValue("fr-FR", listOf(zh, en), followLabel = "跟随系统"),
+        )
+    }
+
+    @Test
+    fun `跟随系统那一行读的是系统 Locale 而不是应用覆盖`() {
+        val file = File("src/main/java/com/branchbase/ui/settings/AppLanguage.kt")
+        assertTrue("找不到 AppLanguage.kt", file.exists())
+        val src = file.readText()
+        // 真机实测：per-app locale 会连同系统 Resources 的 Configuration 一起改掉，
+        // `Resources.getSystem()` 此时也返回 English；唯一可靠的是 LocaleManager.systemLocales。
+        assertTrue(
+            "systemLanguage 必须读 LocaleManager.systemLocales（API 33+ public）",
+            src.contains("systemLocales"),
+        )
+        assertFalse(
+            "不许把 context.resources.configuration.locales 当系统语言（那是覆盖后的语言）",
+            src.contains("context.resources.configuration.locales"),
         )
     }
 }

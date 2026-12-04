@@ -105,7 +105,7 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
         })
         TranslateRuntime.install(
             this,
-            RustTranslateEngine { TranslateSettings.read(this) },
+            RustTranslateEngine(this) { TranslateSettings.read(this) },
             // 每批一行汇总（命中 / 未命中 / 变体）：翻译缓存「有没有在干活」此前完全不可见 ——
             // 命中率低说明键对不上（后端 / 模型 / 保护开关变了，或原文归一化不一致），
             // 而不是「缓存没生效」。按批记一行，不按段落刷屏。

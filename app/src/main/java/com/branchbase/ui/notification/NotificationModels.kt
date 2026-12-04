@@ -369,7 +369,8 @@ fun notificationOf(
         unread = unread,
         reason = reason,
         subjectType = subjectType,
-        title = title.ifBlank { "（无标题）" },
+        // 「无标题」是**显示**文案，交给渲染层按界面语言取（模型层不持中文兜底）。
+        title = title,
         url = url,
         latestCommentUrl = latestCommentUrl,
         repoFullName = repoFullName,

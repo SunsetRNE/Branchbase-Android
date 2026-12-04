@@ -434,7 +434,7 @@ private fun RowScope.LogActionCard(
         onClick = { if (enabled) onClick() },
         shape = FloatCardShape,
         level = CardElevation,
-        modifier = Modifier.weight(1f).height(34.dp),
+        modifier = Modifier.weight(1f).heightIn(min = 34.dp),
         contentPadding = PaddingValues(horizontal = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -475,7 +475,7 @@ private fun SearchCard(
         modifier
             .fillMaxWidth()
             .cardSurface(shape = FloatCardShape, level = CardElevation)
-            .height(34.dp)
+            .heightIn(min = 34.dp)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -966,7 +966,7 @@ private fun LogFilterDrawer(
                     onClick = close,
                     shape = FloatCardShape,
                     level = CardShadowLevel.Subtle,
-                    modifier = Modifier.height(28.dp),
+                    modifier = Modifier.heightIn(min = 28.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
                     Text(stringResource(R.string.state_done), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primer.Blue500)

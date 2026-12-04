@@ -836,7 +836,7 @@ internal fun GitBasicsSheet(
                 Box(
                     Modifier
                         .width(120.dp)
-                        .height(34.dp)
+                        .heightIn(min = 34.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .border(1.dp, Primer.Border.copy(alpha = 0.5f), RoundedCornerShape(9.dp))
                         .clickable(onClick = onStartClone),
@@ -847,7 +847,7 @@ internal fun GitBasicsSheet(
                 Box(
                     Modifier
                         .width(120.dp)
-                        .height(34.dp)
+                        .heightIn(min = 34.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .background(Primer.Blue500)
                         .clickable(onClick = onDismiss),

@@ -1,0 +1,73 @@
+package com.branchbase.ui
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 大字体（P1-10「固定高度裁切」）的钉子：**内容容器**只定下限，不把文字切掉。
+ *
+ * 判定标准（开工前逐条扫过，不是全仓替换）：
+ * - **要改**：容器里放的是文案（按钮 / 输入框 / 筛选 chip / 多选条 / 统计卡 / 分段控件），
+ *   行高由字体决定。`height(N.dp)` 在 `fontScale` 1.3~2.0 下会把文字上下切掉；
+ * - **不改**：`Spacer`（间距）、骨架块、图标牌、头像、发丝线 —— 它们的高度是版式尺寸，
+ *   跟着字体长高反而会把密度一起放大。
+ *
+ * 分段控件（`CardSegments` / `WorkflowTabSwitch`）是特例：滑动胶囊必须和文字行同高，
+ * 所以不是直接改一个值，而是把胶囊放进 `matchParentSize()` 的包裹层、文字行改
+ * `heightIn(min = …)` —— 胶囊拿最终高度，字体放大时一起长。
+ *
+ * 为什么钉源码而不是 Compose 测试：本仓没有 instrumentation 测试，`fontScale` 属于
+ * 窗口配置，JVM 单测里改不了；能自动守住的是「有没有退回定高」。
+ */
+class LargeTextLayoutTest {
+
+    private fun source(path: String): String {
+        val file = File(path)
+        assertTrue("找不到源文件：${file.absolutePath}（单测工作目录应为 app 模块根）", file.exists())
+        return file.readText()
+    }
+
+    private val ui = "src/main/java/com/branchbase/ui"
+
+    @Test
+    fun `分段控件_胶囊用 matchParentSize_文字行用 heightIn`() {
+        val segments = source("$ui/CardSegments.kt")
+        assertTrue("CardSegments 的选中胶囊必须 matchParentSize（与文字行同高）", segments.contains("matchParentSize()"))
+        assertTrue("CardSegments 的文字行必须 heightIn(min = 30.dp)", segments.contains("heightIn(min = 30.dp)"))
+        assertFalse("CardSegments 不许再退回定高胶囊 / 定高文字行", segments.contains(".height(30.dp)"))
+
+        val workflow = source("$ui/repository/RepositoryWorkflowScreens.kt")
+        assertTrue("WorkflowTabSwitch 的胶囊必须 matchParentSize", workflow.contains("matchParentSize()"))
+        assertTrue("WorkflowTabSwitch 的文字行必须 heightIn(min = 34.dp)", workflow.contains("heightIn(min = 34.dp)"))
+    }
+
+    @Test
+    fun `按钮与输入框只定下限`() {
+        val cases = listOf(
+            "$ui/auth/LoginScreens.kt" to "heightIn(min = 44.dp)",
+            "$ui/home/HomeScreen.kt" to "heightIn(min = 40.dp)",
+            "$ui/notification/NotificationPanel.kt" to "heightIn(min = 54.dp)",
+            "$ui/profile/ProfileScreen.kt" to "modifier.heightIn(min = 36.dp)",
+            "$ui/repository/IssueDetailScreen.kt" to "heightIn(min = 34.dp)",
+            "$ui/profile/LocalRepoUi.kt" to "heightIn(min = 34.dp)",
+            "$ui/log/LogScreen.kt" to "heightIn(min = 28.dp)",
+            "$ui/search/SearchScreen.kt" to "heightIn(min = 28.dp)",
+        )
+        cases.forEach { (path, expected) ->
+            assertTrue("$path 缺 $expected（大字体下会裁字）", source(path).contains(expected))
+        }
+    }
+
+    @Test
+    fun `头像与图标牌保持定高`() {
+        // 反向钉子：这几处是「版式尺寸」，不该跟着 fontScale 长 ——
+        // 有人做全仓替换时，这一条会红。
+        val profileEdit = source("$ui/profile/ProfileEditScreen.kt")
+        assertTrue(
+            "头像 36dp 是版式尺寸（字号/行高才该改的地方不在本单）",
+            profileEdit.contains(".size(36.dp)"),
+        )
+    }
+}

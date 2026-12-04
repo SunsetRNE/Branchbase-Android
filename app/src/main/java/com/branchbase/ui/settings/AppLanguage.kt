@@ -137,7 +137,18 @@ private fun setAppLanguage33(context: Context, tag: String): Boolean = try {
 
 /** 当前系统语言（用于「跟随系统」那一行的说明）。 */
 fun systemLanguage(context: Context): Locale {
-    val locales = context.resources.configuration.locales
+    // **不能**读 `context.resources.configuration`，也**不能**只靠 `Resources.getSystem()`：
+    // 真机实测（Android 16，应用已切成英文）两者都返回 English —— per-app locale 会同时写进
+    // Activity 的 Resources 与系统 Resources 的 Configuration。「跟随系统」那行的说明
+    // 于是写成「System language: English」，而系统其实是中文。
+    // `LocaleManager.systemLocales`（API 33+，public）读的是**全局**语言列表，不受覆盖影响。
+    if (Build.VERSION.SDK_INT >= LANGUAGE_PICKER_MIN_SDK) {
+        val manager = context.getSystemService(LocaleManager::class.java)
+        val locales = manager?.systemLocales
+        if (locales != null && locales.size() > 0) return locales[0]
+    }
+    // 33 以下没有 per-app locale，Resources 就是系统语言；读不到时退回进程默认。
+    val locales = android.content.res.Resources.getSystem().configuration.locales
     return if (locales.size() > 0) locales[0] else Locale.getDefault()
 }
 

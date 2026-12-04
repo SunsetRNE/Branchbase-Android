@@ -1374,7 +1374,8 @@ private fun FeedbackBar(
             Text(
                 text,
                 fontSize = 12.5.sp,
-                color = Color.White,
+                // 同 `NotificationScreen` 的浮层：底是强调底，字必须成对反色。
+                color = Primer.OnEmphasis,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),

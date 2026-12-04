@@ -966,7 +966,7 @@ fun NotifSelectionBar(
         shadowElevation = 8.dp,
     ) {
         Row(
-            Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (running) {

@@ -1,6 +1,7 @@
 package com.branchbase.ui.repository
 
 import android.content.Context
+import com.branchbase.R
 import java.io.File
 import java.util.zip.ZipFile
 
@@ -107,6 +108,6 @@ internal fun installWorkflowArtifact(context: Context, file: File): String {
     val dir = File(context.cacheDir, "wf-artifact")
     runCatching { dir.deleteRecursively() }
     val apk = extractSingleApk(file, dir)
-        ?: return "这个产物里不是「恰好一个 APK」，无法直接安装 —— 先分享到文件管理器再手动挑"
+        ?: return context.getString(R.string.install_artifact_not_single_apk)
     return installDownloadedApk(context, apk)
 }

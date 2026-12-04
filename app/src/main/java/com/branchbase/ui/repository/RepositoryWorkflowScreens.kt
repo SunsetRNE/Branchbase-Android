@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -559,37 +560,45 @@ private fun WorkflowTabSwitch(history: Boolean, onSelect: (Boolean) -> Unit) {
             ),
             label = "workflow-segment",
         )
-        Box(
-            Modifier
-                .offset(x = offset)
-                .width(segWidth)
-                .height(34.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Primer.Blue500),
-        )
-        Row(Modifier.height(34.dp)) {
-            listOf(R.string.label_run_history to true, R.string.label_workflows to false).forEachIndexed { index, (res, isHistory) ->
-                if (index > 0) Spacer(Modifier.width(gap))
-                val on = isHistory == history
-                val color by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (on) Color.White else Primer.TextSecondary,
-                    animationSpec = androidx.compose.animation.core.tween(ElementMotion.COLOR_MS),
-                    label = "workflow-segment-text",
-                )
+        // 与 `CardSegments` 同一条：胶囊和文字行都只定下限，系统字体放大后一起长高，
+        // 不让 34dp 的定高把 13sp 的标签上下切掉。
+        Box {
+            Box(Modifier.matchParentSize()) {
                 Box(
                     Modifier
-                        .weight(1f)
+                        .offset(x = offset)
+                        .width(segWidth)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(999.dp))
-                        .clickable { onSelect(isHistory) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        stringResource(res),
-                        fontSize = 13.sp,
-                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                        color = color,
+                        .background(Primer.Blue500),
+                )
+            }
+            Row(
+                Modifier.heightIn(min = 34.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf(R.string.label_run_history to true, R.string.label_workflows to false).forEachIndexed { index, (res, isHistory) ->
+                    if (index > 0) Spacer(Modifier.width(gap))
+                    val on = isHistory == history
+                    val color by androidx.compose.animation.animateColorAsState(
+                        targetValue = if (on) Color.White else Primer.TextSecondary,
+                        animationSpec = androidx.compose.animation.core.tween(ElementMotion.COLOR_MS),
+                        label = "workflow-segment-text",
                     )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { onSelect(isHistory) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            stringResource(res),
+                            fontSize = 13.sp,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                            color = color,
+                        )
+                    }
                 }
             }
         }

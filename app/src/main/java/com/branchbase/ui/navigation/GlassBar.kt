@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +58,7 @@ import androidx.compose.ui.util.lerp
 import com.branchbase.ui.adaptive.AdaptiveLayoutPolicy
 import com.branchbase.ui.adaptive.LocalLayoutPlan
 import com.branchbase.ui.theme.LocalIsDarkTheme
+import com.branchbase.ui.theme.MotionRuntime
 import com.branchbase.ui.theme.Primer
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -247,7 +249,12 @@ fun GlassBar(
                     currentSlot = targetSlot
                     animateToValue(targetSlot.toFloat())
                     animationScope.launch {
-                        panelShiftAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
+                        // 回位也走运行时档位：动效关闭 / 系统「移除动画」时当帧归零，
+                        // 否则松手后整条栏还会自己滑回原位（393 P0-5 的残留之一）。
+                        panelShiftAnimation.animateTo(
+                            0f,
+                            if (MotionRuntime.animates) spring(1f, 300f, 0.5f) else tween(0),
+                        )
                     }
                 },
                 onDrag = { _, dragAmount ->

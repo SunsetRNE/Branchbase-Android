@@ -49,29 +49,30 @@ class GitProxyTest {
     fun `留空表示不使用代理且是合法的`() {
         val r = validateGitProxy("")
         assertTrue("留空不是错误，是「不使用代理」", r.ok)
-        assertTrue(r.message.contains("不使用代理"))
+        assertEquals("留空要给出专用说明码（文案由界面层按语言取）", ProxyCheck.EMPTY, r.check)
     }
 
     @Test
     fun `合法地址通过`() {
-        assertTrue(validateGitProxy("http://127.0.0.1:7890").ok)
-        assertTrue(validateGitProxy("https://proxy.corp:8080").ok)
-        assertTrue(validateGitProxy("socks5://proxy.corp:1080").ok)
-        assertTrue("协议大小写不敏感", validateGitProxy("HTTP://proxy.corp:8080").ok)
+        assertEquals(ProxyCheck.OK, validateGitProxy("http://127.0.0.1:7890").check)
+        assertEquals(ProxyCheck.OK, validateGitProxy("https://proxy.corp:8080").check)
+        assertEquals(ProxyCheck.OK, validateGitProxy("socks5://proxy.corp:1080").check)
+        assertEquals("协议大小写不敏感", ProxyCheck.OK, validateGitProxy("HTTP://proxy.corp:8080").check)
     }
 
     @Test
     fun `缺协议头会被指出`() {
         val r = validateGitProxy("127.0.0.1:7890")
         assertFalse(r.ok)
-        assertTrue("错因要可执行，不能只说「格式错误」", r.message.contains("http://"))
+        // 错因要可执行，不能只说「格式错误」—— 结论码必须区分为「协议头」而不是笼统失败
+        assertEquals(ProxyCheck.BAD_SCHEME, r.check)
     }
 
     @Test
     fun `缺端口会被指出`() {
         val r = validateGitProxy("http://proxy.corp")
         assertFalse(r.ok)
-        assertTrue("错因要指明缺什么", r.message.contains("端口"))
+        assertEquals("错因要指明缺什么", ProxyCheck.MISSING_PORT, r.check)
     }
 
     @Test
@@ -82,7 +83,7 @@ class GitProxyTest {
 
     @Test
     fun `前后空白不影响判定`() {
-        assertTrue(validateGitProxy("  http://127.0.0.1:7890  ").ok)
-        assertTrue(validateGitProxy("   ").ok)
+        assertEquals(ProxyCheck.OK, validateGitProxy("  http://127.0.0.1:7890  ").check)
+        assertEquals(ProxyCheck.EMPTY, validateGitProxy("   ").check)
     }
 }

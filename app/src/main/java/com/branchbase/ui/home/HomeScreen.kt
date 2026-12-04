@@ -514,7 +514,7 @@ private fun SearchBarRow(login: String, avatarUrl: String?, onProfileClick: () -
         Row(
             modifier = Modifier
                 .weight(1f)
-                .height(40.dp)
+                .heightIn(min = 40.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(Primer.BackgroundSecondary)
                 .clickable { onSearchClick() }

@@ -1,5 +1,7 @@
 package com.branchbase.core
 
+import android.content.Context
+import com.branchbase.R
 import com.branchbase.translate.EngineResult
 import com.branchbase.translate.FailKind
 import com.branchbase.translate.TranslateConfig
@@ -37,6 +39,8 @@ import com.branchbase.translate.TranslateThinking
  * 放在 :translate 模块里可以被 JVM 单测直接覆盖。
  */
 class RustTranslateEngine(
+    /** 只用于取「还没配置 Key / 模型」这类**给用户看**的提示。 */
+    private val appContext: Context,
     private val config: () -> TranslateConfig,
 ) : TranslateEngine {
 
@@ -46,7 +50,7 @@ class RustTranslateEngine(
         // 没填 Key 就别发请求了：省一次往返，也给用户一句能照着做的提示。
         // 归到 AUTH（而不是 NETWORK）：调度器会停下来提示「去设置检查」，不会当成断网重试。
         if (current.providerKind.requiresKey && current.apiKey.isBlank()) {
-            return EngineResult.Fail(FailKind.AUTH, "尚未配置 API Key")
+            return EngineResult.Fail(FailKind.AUTH, appContext.getString(R.string.translate_error_no_api_key))
         }
 
         // 1.4.54 起所有**外部模型协议**都需要显式模型（默认模型只挂在「地址行」上，不再有全局默认）：
@@ -58,14 +62,14 @@ class RustTranslateEngine(
         if (current.requiresModel) {
             return EngineResult.Fail(
                 FailKind.AUTH,
-                "尚未配置模型：请在「设置 → 沉浸式翻译 → 模型」里填写，或点「获取模型列表」选一个",
+                appContext.getString(R.string.translate_error_no_model),
             )
         }
 
         val raw = RustBridge.translateOrError(text, from, to, current.engineOptionsJson())
         return when {
             // JNI 调用本身失败（runCatching 兜住，含旧 .so 缺符号）→ 按网络类处理，值得重试
-            raw.isBlank() -> EngineResult.Fail(FailKind.NETWORK, "翻译服务无响应")
+            raw.isBlank() -> EngineResult.Fail(FailKind.NETWORK, appContext.getString(R.string.translate_error_no_response))
             raw.startsWith(ERROR_PREFIX) -> {
                 val message = raw.removePrefix(ERROR_PREFIX).trim()
                 // 失败文案要上屏（「测试连接」的原始原因）：把稳定码前缀剥掉，

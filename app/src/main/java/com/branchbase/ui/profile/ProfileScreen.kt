@@ -714,7 +714,7 @@ private fun StatCard(
 ) {
     FloatingCardButton(
         onClick = onClick,
-        modifier = modifier.height(36.dp),
+        modifier = modifier.heightIn(min = 36.dp),
         // 左右 8dp：同一行放两段字，不再需要上下留白（上面只剩一行字的高度）
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
     ) {

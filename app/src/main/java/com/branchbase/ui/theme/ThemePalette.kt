@@ -149,6 +149,15 @@ data class PrimerPalette(
     /** 弹层遮罩 / 深色浮层底（Snackbar 等）。 */
     val inverseSurface: Color,
     val inverseOnSurface: Color,
+    /**
+     * 浮层上的**强调动作**色（Snackbar 的「撤销」等）。
+     *
+     * 与 [inverseSurface] 成对：浅色下浮层是深底，动作要用亮蓝（`#2188FF`，5.1:1）；
+     * 深色下浮层反转为浅底，同一处必须换成深蓝（`#0550AE`，6.1:1）。
+     * 直接拿 [accent] / [link] / [accentSoft] 任何一个都会有一边掉到 4.5 以下 ——
+     * 这是「浮层反色」与「页面正色」不能共用一条角色线的原因。
+     */
+    val inverseAccent: Color,
     // ── 专项色板 ──
     val code: CodePalette,
     val contribution: ContributionPalette,
@@ -214,6 +223,7 @@ val LightPrimerPalette = PrimerPalette(
     dangerText = Color(0xFF9E1C24),
     inverseSurface = Color(0xFF17181C),
     inverseOnSurface = Color(0xFFFFFFFF),
+    inverseAccent = Color(0xFF2188FF),
     code = CodePalette(
         matchBg = Color(0xFFFFF8C5),
         keyword = Color(0xFFCF222E),
@@ -296,6 +306,7 @@ val DarkPrimerPalette = PrimerPalette(
     dangerText = Color(0xFFF85149),
     inverseSurface = Color(0xFFE6EDF3),
     inverseOnSurface = Color(0xFF0D1117),
+    inverseAccent = Color(0xFF0550AE),
     // GitHub dark 的语法色与「空贡献格」灰：浅色那套放在深底上不是刺眼就是看不见
     code = CodePalette(
         matchBg = Color(0xFF3B2300),

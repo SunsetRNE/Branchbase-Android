@@ -848,6 +848,66 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   贡献墙 >500ms 冻帧 0 / P95 ≤16.6ms 与 413 的 30 天 / 一年 / 半年视图（当时外部网络不通，
 >   进度数据取不到）、419 遗留的「6 列表 TTL 内零网络」（同因网络不通）。
 
+> ⓫ **动效残留三处接运行时档位、大字体只给内容容器定下限、深色反色角色、语言入口与 25 条上屏文案**（2026-12-04，versionCode 422，M2 417）：
+>   ① **动效（issue #3 P0-5 最后三处）**：391 把页面级 / 元素级动效收进 `MotionRuntime` 时漏了三处
+>   不在切页链上的动画 —— 玻璃栏松手后的面板回位（`panelShiftAnimation.animateTo(0f, spring(1f, 300f, 0.5f))`）、
+>   未读角标的缩放淡入淡出（四处 `tween(ElementMotion.BADGE_MS)`）、指针高光的按压淡入与位置跟随
+>   （`InteractiveHighlight` 两个裸 `spring(0.5f, 300f, …)`）。前两处现在分别按
+>   `MotionRuntime.animates` / `duration(BADGE_MS)` 二选一；高光两个规格改成
+>   `get() = motionSpec(spring(…))`（getter 而不是构造期缓存：切档后下一次按下就生效）。
+>   顺手把 `MoreBubble` 两处与 `Motion.morePanelEnter` KDoc 的「ζ=0.40 / 过冲约 25%」改成
+>   当前事实 0.72 / 约 4%（30% 留白保留，写明是给弹簧参数留的余量）。**零 `touchSlop` 没动** ——
+>   「按下即形变」是有意保留的设计取舍，不是缺陷。钉子：`ResidualMotionRuntimeTest` 3 例。
+>   ② **大字体（P1-10「固定高度裁切」）**：全仓 477 处 `.height(N.dp)` 里大部分是 `Spacer`、骨架、
+>   图标与发丝线 —— 跟着字体长高只会把密度一起放大。本单只改「内容容器」：`CardSegments` 与
+>   `WorkflowTabSwitch` 的滑动胶囊原来和文字行各自写死 30 / 34dp，现在胶囊放进
+>   `matchParentSize()` 包裹层、文字行 `heightIn(min=…)`（胶囊拿最终高度，字体放大时一起长）；
+>   登录按钮 44、首页搜索框 40、消息页多选条 54、个人页统计卡 36、Issue 底部动作 34、
+>   本地仓库两个按钮 34、日志搜索 / 完成 34 / 28、搜索页输入 / 完成 34 / 28 改 `heightIn(min=…)`。
+>   `ProfileEditScreen.kt:252`（现 243 行）按 review 不动：那是头像字号 + 行高，不是固定高度 + maxLines。
+>   钉子：`LargeTextLayoutTest` 3 例（含「头像/图标牌保持定高」的反向钉子）。真机 fontScale 未验（用户选择跳过）。
+>   ③ **深色（P1-10 的 `Color.White`）**：两处页内浮层（消息页撤销条、文件查看器状态条）用
+>   `Primer.Gray900` 当底、`Color.White` 当字 —— `Gray900` 是**会翻转**的强调填充：浅色 `#17181C`
+>   （白字 16:1），深色 `#E6EDF3`，同一处白色文字只剩约 **1.1:1**，等于看不见。字改
+>   `Primer.OnEmphasis`；浮层动作色新增成对的 `Primer.InverseAccent`（浅 `#2188FF` / 深 `#0550AE`，
+>   两边都 ≥4.5）—— `accent` / `link` / `accentSoft` 任何一支都会有一边掉到 4.5 以下。
+>   Issue 筛选 chip 的选中态、Issue 状态 pill（含图标）同一条。白色**当底色**的两处
+>   （登录页进度格、任务页筛选 chip）改 `Primer.BackgroundPrimary` / `Gray100` —— 深色下原本是一块白斑。
+>   压在品牌填充上的白（按钮 / 角标）与物理白（玻璃高光、开关滑块、头像字母）沿用既有约定，未改色板。
+>   钉子：`EmphasisSurfaceColorTest` 3 例（含 `inverseAccent` 在两套板下的 WCAG 计算）。
+>   ④ **语言（P1-10 多语言）**：`systemLanguage` 原来读 `context.resources.configuration.locales`，
+>   那是 per-app locale 覆盖后的值 —— 应用切成英文后，「跟随系统」那行说明写成
+>   `System language: English`，而系统是中文。**第一次改用 `Resources.getSystem()` 在真机上仍然返回
+>   English**（per-app locale 连系统 Resources 的 Configuration 一起改），最终改用 API 33+ public 的
+>   `LocaleManager.systemLocales`（`android.jar` 里确认 public），33 以下退回 `Resources`
+>   （那时没有 per-app locale，两者等价）。硬编码中文按「用户可见 / 日志诊断」分类收口：
+>   登录三条错误、Issue 四个状态 pill、翻译样式三条、任务默认详情三条、贡献墙月份（改
+>   `DateFormatSymbols` 短名，跟随界面语言）、通知折叠汇总 / 「无标题」（改渲染层资源）、
+>   Git 代理四条校验提示（纯函数改返回 `ProxyCheck` 码，界面层 `stringResource`）、翻译引擎三条预检、
+>   安装提示三条 —— 共 25 条 zh + en；`LoginViewModel` / `RustTranslateEngine` 改 `context.getString`。
+>   日志 / 缓存键 / 正则 / 断言消息**按 i18n 规范 §7 保持固定中文**，没有为了让扫描器归零去翻它们。
+>   钉子：`UiTextResourcesTest` 6 例 + `AppLanguageTest` 1 例（`GitProxyTest` 断言从文案改成结论码）。
+>   验证：`:app:testDebugUnitTest` **1692 例 / 1691 通过 / 0 失败 / 1 skipped**（421 基线 1676 / 1675 / 1；
+>   净 +16）；`:editor` **17 / 0**、`:joblogs` **22 / 0**、`:downloader` **47 / 0**、`:imageviewer` **10 / 0**；
+>   `cargo test` **183 / 0 / 1 ignored**（未改 Rust）；`assembleDebug` **34,315,881 B**、
+>   `assemblePerfBeta` **17,471,448 B**（421 本机 17,460,332，+11,116）、`class_defs` **6,201**、
+>   icons **0**、`baseline.prof` **4,987 B** / `baseline.profm` 722 B（第一次构建报 6,101 B；两包总体积
+>   相同、`baseline-prof.txt` 未改，属 R8 输出/编码差；`apk-stats` 四项断言通过）；
+>   两个包 `aapt2 dump badging` 均为 **versionCode 422**；i18n 与 EN 门禁通过。
+>   真机（Android 16 / 120Hz，422 perfBeta，覆盖安装 421→422 后 `dumpsys package` 为 **versionCode 422**）：
+>   ① **深色**：主题页切「深色」后整棵树切换，设置 / 主题 / 任务页无白底白字；任务页四个未选中筛选
+>   chip 是深色 chip（`Gray100`），不再是白斑（本单 `background(Color.White)` 的直接对照）。
+>   ② **语言**：语言页切 `English` 后整树立刻变英文（首页 `Search GitHub` / `Good afternoon` /
+>   `To do` / `Can't load` / `Retry` / `Frequent repositories` / `Recent activity` / `Home` /
+>   `Messages`，语言页 `Follow system` / `Font` / `System default` / `Import font…`），不重建、不丢导航。
+>   ③ **动效档位**：主题页切「关闭」并启用悬浮玻璃导航栏，玻璃栏正常出现 / 切换 / 拖动、无崩溃。
+>   **未验（写明）**：动效的「当帧到位」没有录屏 / 帧级对照（只有源码钉子 + 肉眼无可见回弹）；
+>   系统「移除动画」未单独验（要改开发者选项）；大字体 fontScale 130%–200% 用户选择跳过；
+>   Issue 状态 pill / 文件查看器状态条 / 消息页撤销条需要具体数据，没进入；
+>   「跟随系统」说明已在最终包（13:15）复测：英文界面下显示
+>   **`System language: Chinese (Simplified Han,China)`**，系统实为中文 —— 修复成立。验完已把主题 / 语言 /
+>   动效 / 玻璃导航栏恢复为用户原值。
+
 > ⓾ **隐藏 Tab 的三路隔离（语义 / 指针 / 焦点）、凭据横幅移出内容层、传统底栏去掉悬浮留白、Git 抽屉按实测让位**（2026-12-04，versionCode 421，M2 416）：
 >   ① **隐藏 Tab 隔离（issue #3 P1-9，本单主项）**：`TabSwitcher` 的 `KeepAliveTab` 与
 >   `SpringCoverSwitcher` 的 `CoverLayer` 原来只按透明度跳过**绘制** —— 隐藏页仍然留在**无障碍树**
@@ -7768,8 +7828,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（421 → 129）
+## 三、`versionCode` 流水（422 → 129）
 
+- **422**：动效残留三处接 `MotionRuntime`（玻璃栏面板回位 / 未读角标 `duration` / 指针高光 `motionSpec`，并把 ζ=0.40 / 25% 的过期注释改成 0.72 / 4%）、大字体只给内容容器 `heightIn(min)`（分段控件胶囊改 `matchParentSize()` 与文字行同高，10 处按钮/输入/筛选/多选条/统计卡）、深色反色角色（`Gray900` 上的白字改 `OnEmphasis`，新增 `InverseAccent`；白色当底改主题表面角色）、语言入口改 `LocaleManager.systemLocales` 并抽出 25 条上屏中文（2.0.0）
+  —— 上面 ⓫（M2 417，一次提交，故 +1）。
 - **421**：隐藏 Tab 隔离（`hiddenLayerIsolation`：`clearAndSetSemantics` + `PointerEventPass.Initial` 消费 + `focusProperties { canFocus = false }`，`KeepAliveTab` 与 `CoverLayer` 共用）、凭据横幅移到内容区上一层、传统底栏不再套悬浮槽位留白、Git 抽屉按 `LocalFloatingBarReservedHeight` 让位、360dp 多选条去掉重复计数（2.0.0）
   —— 上面 ⓾（M2 416，一次提交，故 +1）。
 - **420**：重组与后台唤醒：通知列表虚拟化（组头 / 每行各自一条 LazyColumn item + 稳定 key；可见列表 / 搜索 / 分类与关注点计数改 `derivedStateOf`，分组结构 `remember(rows, layout)`）、22 处调用时新建的 `Regex` 提到顶层、README WebView 接前后台（`WebViewRunGate`：在窗口上 且 ≥ STARTED 才 `onResume`）并补全 `release()`（摘三个 JS 桥 + 摘视图 + destroy）、`HangWatch` 退后台阻塞等待探针、任务中心 2 秒 / 运行详情 1 秒计时包进 `repeatOnLifecycle(STARTED)`、`LocalFloatingBarReservedHeight` 改 `compositionLocalOf` 不再第 2 帧全树重组（2.0.0）

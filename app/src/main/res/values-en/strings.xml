@@ -2418,4 +2418,28 @@
     <string name="action_update_first">Pull first</string>
     <string name="label_files_affected">Files touched (%1$d)</string>
     <string name="label_more_files">and %1$d more…</string>
+
+    <!-- 417: user-visible strings pulled out of code (login / issue state / translate style / task detail / notification summary / git proxy validation) -->
+    <string name="error_key_invalid">The key is invalid or lacks permission. Make sure repo / read:user are checked and the key has not expired.</string>
+    <string name="error_session_write_failed">Could not save the session. Please try again.</string>
+    <string name="issue_state_open">Open</string>
+    <string name="issue_state_closed_not_planned">Closed as not planned</string>
+    <string name="issue_state_closed_completed">Closed as completed</string>
+    <string name="issue_state_closed">Closed</string>
+    <string name="task_detail_started">Started</string>
+    <string name="task_detail_done">Done</string>
+    <string name="task_detail_canceled">Canceled (interrupted)</string>
+    <string name="notification_untitled">(no title)</string>
+    <string name="notification_ci_folded_title">%1$s kept failing · %2$s</string>
+    <string name="notification_ci_title">%1$s · %2$s</string>
+    <string name="git_proxy_hint_empty">Leave blank to disable the proxy (direct libgit2 connection).</string>
+    <string name="git_proxy_hint_bad_scheme">The address must start with http://, https://, or socks5://.</string>
+    <string name="git_proxy_hint_missing_port">Missing port (for example :7890).</string>
+    <string name="git_proxy_hint_ok">Address looks valid. It will be used for clone / pull / push of local repos.</string>
+    <string name="translate_error_no_api_key">No API key configured</string>
+    <string name="translate_error_no_model">No model configured: fill one in Settings → Immersive translation → Model, or tap “Fetch models”.</string>
+    <string name="translate_error_no_response">The translation service did not respond</string>
+    <string name="install_unknown_sources_hint">Allow “Install unknown apps” first — the settings page has been opened for you.</string>
+    <string name="install_handed_to_installer">Handed to the system installer</string>
+    <string name="install_artifact_not_single_apk">This artifact does not contain exactly one APK, so it cannot be installed directly — share it to a file manager and pick the APK manually.</string>
 </resources>

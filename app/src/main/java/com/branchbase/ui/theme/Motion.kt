@@ -471,8 +471,9 @@ fun bubbleExit(origin: TransformOrigin = TransformOrigin(1f, 1f)): ExitTransitio
  * 同样一件「弹出来」，缩放只在小气泡上成立 —— 在通宽面板上，缩放读作「橡皮」，位移才读作「拉开」。
  *
  * [offsetPx] 是行程，**由调用方按「内容高 + 底缝」算**（面板因此整块从栏线以下抬进来）。
- * ζ=0.40 的过冲约 25% 行程，所以调用方必须把弹窗窗口的上方留白留到行程的 30% 以上 ——
- * 否则过冲会把面板顶部顶出窗口裁掉一截（看起来像「闪了一下」）。
+ * ζ=0.72 的过冲约 4% 行程（ζ=0.40 时代是 25%），调用方仍按 30% 留余量 ——
+ * 那块余量是给弹簧参数留的余量，不是按当前过冲卡出来的：万一以后再把 ζ 调低，
+ * 过冲也不该把面板顶部顶出窗口裁掉一截（看起来像「闪了一下」）。
  */
 fun morePanelEnter(offsetPx: Int): EnterTransition {
     if (!MotionRuntime.animates) return EnterTransition.None

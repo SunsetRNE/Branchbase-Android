@@ -522,10 +522,11 @@ private fun ProgressBlock(snapshot: TranslatePageSnapshot, settings: TranslateCo
     )
 }
 
+@Composable
 private fun styleLabel(style: String): String = when (style) {
-    TranslateConfig.STYLE_UNDERLINE -> "下划线"
-    TranslateConfig.STYLE_PLAIN -> "淡灰"
-    else -> "卡片"
+    TranslateConfig.STYLE_UNDERLINE -> stringResource(R.string.translate_style_underline)
+    TranslateConfig.STYLE_PLAIN -> stringResource(R.string.translate_style_plain)
+    else -> stringResource(R.string.translate_style_card)
 }
 
 @Composable

@@ -189,7 +189,7 @@ fun TaskScreen(onBack: () -> Unit) {
                                 color = if (on) Color.White else Primer.TextSecondary,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(if (on) Primer.Blue500 else Color.White)
+                                    .background(if (on) Primer.Blue500 else Primer.Gray100)
                                     .border(1.dp, if (on) Primer.Blue500 else Primer.Border, RoundedCornerShape(16.dp))
                                     .clickable { filter = f }
                                     .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -537,7 +537,7 @@ private fun formatDateTime(ms: Long): String =
 private fun formatDuration(ms: Long): String {
     if (ms < 1000) return "${ms}ms"
     val s = ms / 1000
-    if (s < 60) return "${s} 秒"
+    if (s < 60) return "${s}s"
     val m = s / 60
     if (m < 60) return "${m}m ${s % 60}s"
     return "${m / 60}h ${m % 60}m"

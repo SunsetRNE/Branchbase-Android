@@ -1170,9 +1170,9 @@ private fun enqueueAssetDownload(context: Context, release: ReleaseItem, asset: 
 internal fun installDownloadedApk(context: Context, file: File): String {
     if (!DownloadActions.canInstallPackages(context)) {
         runCatching { context.startActivity(DownloadActions.unknownSourcesSettingsIntent(context)) }
-        return "请先允许「安装未知应用」，已为你打开设置页"
+        return context.getString(R.string.install_unknown_sources_hint)
     }
     val error = DownloadActions.installApk(context, file)
-    return error ?: "已交给系统安装器"
+    return error ?: context.getString(R.string.install_handed_to_installer)
 }
 

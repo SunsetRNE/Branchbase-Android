@@ -1570,7 +1570,9 @@ private fun UndoBar(state: UndoState?, modifier: Modifier = Modifier, onDismiss:
                 Text(
                     state?.message.orEmpty(),
                     fontSize = 13.sp,
-                    color = Color.White,
+                    // 这层底是 `Gray900`（强调底）：深色下反转为浅底深字，
+                    // 写死白色会变成浅底白字（对比度约 1.1，等于看不见）。
+                    color = Primer.OnEmphasis,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -1579,7 +1581,8 @@ private fun UndoBar(state: UndoState?, modifier: Modifier = Modifier, onDismiss:
                     stringResource(R.string.action_undo),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Primer.Blue400,
+                    // 浮层反色：深色下底是浅的，亮蓝会掉到 3.4，必须换 `inverseAccent`。
+                    color = Primer.InverseAccent,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .clickable {
@@ -2150,8 +2153,27 @@ private fun NotificationRow(
                             }
                         }
                         Spacer(Modifier.height(4.dp))
+                        // 折叠行的汇总文案、以及「无标题」兜底都按**界面语言**渲染：
+                        // 模型层的 title 只负责承载数据（折叠时是 `工作流 · 分支`），
+                        // 写死中文会让英文界面里的 CI 汇总行读起来还是中文。
+                        val foldForTitle = n.fold
+                        val rowTitle = when {
+                            n.isFolded && foldForTitle != null && foldForTitle.ids.size > 1 ->
+                                stringResource(
+                                    R.string.notification_ci_folded_title,
+                                    foldForTitle.workflowName,
+                                    foldForTitle.branch,
+                                )
+                            n.isFolded && foldForTitle != null ->
+                                stringResource(
+                                    R.string.notification_ci_title,
+                                    foldForTitle.workflowName,
+                                    foldForTitle.branch,
+                                )
+                            else -> n.title.ifBlank { stringResource(R.string.notification_untitled) }
+                        }
                         Text(
-                            n.title,
+                            rowTitle,
                             fontSize = 13.5.sp,
                             fontWeight = if (n.unread) FontWeight.Bold else FontWeight.SemiBold,
                             color = Primer.TextPrimary,
