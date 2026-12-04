@@ -270,6 +270,14 @@ jobs:
           BRANCHBASE_DEFAULT_FONT: ${{ inputs.default_font || 'system' }}
         run: |
           set -o pipefail
+          # 【实验 · versionCode 438】perfBeta 那条腿把 daemon 堆从项目默认的 3072m 抬到 6g：
+          # 这条腿的时间几乎全在 R8（436/437 实测 `Package perf` 4.5m），而 CI runner 有 16 GB。
+          # ⚠️ 后果：CI 不再代表**本机**下限（本机仍是 1536m 工具链默认）—— 本机下限继续由
+          #    `r8-floor` 门禁钉（R8 输入变化 + 每天 03:00 定时）。没有明显收益就在下一单撤掉。
+          if [ "${{ matrix.id }}" = "perfBeta" ]; then
+            export GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
+            echo "[package] perfBeta 实验：GRADLE_OPTS=$GRADLE_OPTS"
+          fi
           if ! bash tools/build/assemble.sh ${{ matrix.task }} 2>&1 | tee /tmp/package.log; then
             echo "::error title=package::${{ matrix.channel }} 打包失败，关键行如下"
             {

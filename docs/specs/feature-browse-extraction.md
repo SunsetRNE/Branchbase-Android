@@ -254,7 +254,7 @@ interface BrowseEnhancements {
 | **B0（本轮 434）** | 规格 + `PLAN` 记账 | 本文、`PLAN.md`、`VERSION-NOTES` | 文档门禁；无 Kotlin / Rust 变化 | 删提交 |
 | **B1（435）** ✅ 已落地 | `:theme-api` 纯令牌 | 5 个文件 / 745 行（§3.2） | `:app:testDebugUnitTest` 不变；`assembleDebug`；无 R 依赖扫描（模块源码 0 处 `com.branchbase.R`） | 删模块 + 依赖，文件移回 |
 | **B2a（436）** ✅ 已落地 | `:ui-kit` 里对 `:app` 零耦合的部分 | `BranchbaseIcons` 3,714 行 + `TintChip` / `TintTag` / `LoadState` / `LocalizedText`(+Compose) 294 行 = 6 文件 / 4,008 行 | `:app:testDebugUnitTest` 不变；`assembleDebug`；无 R 依赖扫描（模块源码 0 处 `com.branchbase.R`） | 删模块 + 依赖，文件移回 |
-| **B2b（438）** | 阴影对 + `CardSurface` / `DrawerOptionRow` | `CardShadow.kt` 210 + `CardShadowModifier.kt` 334 + `CardSurface` 56 + `DrawerOptionRow` 91 = 691 行 | `sigmaToMaskFilterRadius` 的 `internal` 可见性；`CardShadowSourceTest` / `CacheIoSourceTest` 的扫描路径；`:app` 测试不变 | 同上 |
+| **B2b（439）** | 阴影对 + `CardSurface` / `DrawerOptionRow` | `CardShadow.kt` 210 + `CardShadowModifier.kt` 334 + `CardSurface` 56 + `DrawerOptionRow` 91 = 691 行 | `sigmaToMaskFilterRadius` 的 `internal` 可见性；`CardShadowSourceTest` / `CacheIoSourceTest` 的扫描路径；`:app` 测试不变 | 同上 |
 | **B3（437）** | `:feature-browse` 骨架 + 只读模型 / 解析 + 引擎接口 | `RepositoryModels` 的纯解析部分、`SearchQuery` 纯逻辑、`SearchTarget`、`UriSchemeGuard`、面包屑 / 路径 | 现有 `SearchQueryTest` / `SearchPagingTest` / `BreadcrumbPathTest` / `UriSchemeGuardTest` 迁到模块；`:app` 通过 | 删模块 + 依赖，测试移回 |
 | **B4（438）** | README 渲染器（能力注入） | `ReadmeWebView`、`MarkdownBody` | `ReadmeInterceptGuardTest`、`ReadmeRenderUrlTest` 迁入；真机 README 正文 / 主文档放行 | 文件移回 |
 | **B5（439）** | Issue / PR 只读（函数级拆写链路） | `IssueDetailScreen`、`RepositoryDetailScreens` 的只读部分 | 只读分支测试 + 标准版写入口回归；真机 open / merged 状态 | 文件移回 |
@@ -308,11 +308,12 @@ i18n / EN 门禁 → 真机冒烟（HOME / 仓库 / README / Issue / 搜索 / �
 4. 包名收敛（`com.branchbase.uikit` / `com.branchbase.theme`）与 `:app` 依赖倒置是同一件事，
    放在 B7 一次做，避免两次全仓改 import。
 
-下一单 **`versionCode 438` = B2b**：阴影对 `CardShadow.kt` / `CardShadowModifier.kt` +
+下一单 **`versionCode 439` = B2b**：阴影对 `CardShadow.kt` / `CardShadowModifier.kt` +
 `CardSurface` / `DrawerOptionRow`（691 行），先处理 `internal` 可见性与两个路径扫描测试。
 再往后：读设置的 3 个组件与 `Theme.kt` / `Motion.kt` 随 B3 的接口一起搬；字符串随页面批次搬。
 
-**中间插了一单构建提速（versionCode 437）**，与本文的批次并行、不占 B 编号：
-发版 workflow 的 compile→package 交接清单改从 `settings.gradle.kts` 推导（补上 B1 / B2a 漏掉的
-`theme-api/build` / `ui-kit/build`）、CI 的 `r8-floor` 改条件触发、本地快循环
-`tools/build/fast-check.sh`、以及本文新增的 §4.3（模块 ABI 口径 —— 拆模块的收益只在公开 API 稳定时兑现）。
+**中间插了两单构建提速（versionCode 437 / 438）**，与本文的批次并行、不占 B 编号：
+437 修发版 workflow 的 compile→package 交接清单（补上 B1 / B2a 漏掉的 `theme-api/build` / `ui-kit/build`）、
+`r8-floor` 改条件触发、本地快循环 `tools/build/fast-check.sh`、以及本文新增的 §4.3；
+438 把 CI 的 `rust` 门禁也改路径触发、`dev` / `trial` 编译腿改只读缓存、
+Beta 的 `package · perfBeta` 抬 JVM 内存（实验）。**拆模块只削 compile 段，削不动 R8**（whole-program）。

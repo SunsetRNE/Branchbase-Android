@@ -5,7 +5,12 @@ name: CI
 #   · commit-msg      —— 独立门禁：2026-11-30 起的提交正文必须有 `EN:` 英文摘要（发布页要用）
 #   · android         —— debug 变体 Kotlin 编译 + JVM 单测（:app 与 :translate）
 #   · android-variants —— 矩阵：release / dev / trial / perfBeta 各自一个 job、只编译
-#   · rust            —— core/ 的 check / test / clippy（原 `build-core.yml` 并入这里）
+#   · rust            —— core/ 的 check / test / clippy（原 `build-core.yml` 并入这里）：
+#                        **只在 Rust 相关输入变化时跑**（`core/**`、`Cargo.toml` / `Cargo.lock`、
+#                        `RustBridge.kt`（JNI 签名契约）、`ci.yml` 自身、`setup-branchbase-env`），
+#                        外加每天 03:00 定时与手动触发。纯 Kotlin / 文档 push 不再跑它
+#                        （它原本是 CI 关键路径 3.9m）；Rust **编译**错误仍由 Beta 的 `core` job
+#                        每次 push 抓（它每次都编 `.so`），**测试**回归由定时与下次碰 Rust 的 push 兜。
 #   · r8-floor        —— R8 内存下限门禁：**只在 R8 相关输入（依赖 / 构建脚本 / keep 规则 /
 #                        baseline profile）变化时跑**，外加每天 03:00 定时与手动触发。
 #                        纯 Kotlin 改动不再每次都跑（它原本是 CI 的关键路径 5.2m）；
@@ -40,17 +45,18 @@ jobs:
   # ⚠️ 纯源码改动不触发：R8 是 whole-program，源码当然会改它的输入，但「加依赖 / 改 keep 规则 /
   #    改 R8 配置」才是把内存撑爆的那类变化；Beta 的 package·perfBeta 每次 push 仍会真跑一次 R8。
   changes:
-    name: R8 门禁触发判定
+    name: 门禁触发判定（R8 / Rust）
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       r8: ${{ steps.judge.outputs.r8 }}
+      rust: ${{ steps.judge.outputs.rust }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
-      - name: R8 相关输入是否变化
+      - name: R8 / Rust 相关输入是否变化
         id: judge
         env:
           EVENT: ${{ github.event_name }}
@@ -61,8 +67,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT" != "push" ] && [ "$EVENT" != "pull_request" ]; then
-            echo "r8=true" >> "$GITHUB_OUTPUT"
-            echo "[changes] $EVENT 触发 → 跑"
+            { echo "r8=true"; echo "rust=true"; } >> "$GITHUB_OUTPUT"
+            echo "[changes] $EVENT 触发 → 两个门禁都跑"
             exit 0
           fi
           if [ "$EVENT" = "pull_request" ]; then
@@ -71,8 +77,8 @@ jobs:
             base="$BEFORE"; head="$HEAD_SHA"
           fi
           if [ -z "$base" ] || [ -z "$head" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
-            echo "r8=true" >> "$GITHUB_OUTPUT"
-            echo "[changes] 拿不到可用的 base / head → 跑"
+            { echo "r8=true"; echo "rust=true"; } >> "$GITHUB_OUTPUT"
+            echo "[changes] 拿不到可用的 base / head → 两个门禁都跑"
             exit 0
           fi
           changed=$(git diff --name-only "$base" "$head" || true)
@@ -80,10 +86,18 @@ jobs:
           printf '%s\n' "$changed" | sed 's/^/  /'
           if printf '%s\n' "$changed" | grep -qE '^(gradle/|gradle\.properties|settings\.gradle\.kts|build\.gradle\.kts|.*/build\.gradle\.kts|app/proguard-rules\.pro|app/src/main/baseline-prof\.txt|app/src/main/baselineProfiles/)'; then
             echo "r8=true" >> "$GITHUB_OUTPUT"
-            echo "[changes] R8 相关输入变了 → 跑"
+            echo "[changes] R8 相关输入变了 → 跑 r8-floor"
           else
             echo "r8=false" >> "$GITHUB_OUTPUT"
             echo "[changes] R8 相关输入没变 → 跳过（Beta 的 package·perfBeta 每次仍真跑 R8）"
+          fi
+          # Rust：core/ 全部 + Cargo 清单 + JNI 签名契约（RustBridge.kt）+ 本 workflow 自身 + 环境 action
+          if printf '%s\n' "$changed" | grep -qE '^(core/|Cargo\.toml|Cargo\.lock|.*/Cargo\.toml|.*/Cargo\.lock|app/src/main/java/com/branchbase/core/RustBridge\.kt|tools/build/build-core\.sh|\.github/workflows/ci\.yml|\.github/actions/setup-branchbase-env/)'; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "[changes] Rust 相关输入变了 → 跑 rust"
+          else
+            echo "rust=false" >> "$GITHUB_OUTPUT"
+            echo "[changes] Rust 相关输入没变 → 跳过（Beta 的 core job 每次仍编译 .so；测试由每日定时兜）"
           fi
 
   # 门禁单独成一个节点：它不依赖 JDK/Gradle/SDK，失败时下面几条腿连队都不用排。
@@ -163,20 +177,29 @@ jobs:
       matrix:
         include:
           # release 变体此前没有任何快速编译覆盖：只有发正式版时才会第一次编译它。
+          #
+          # cacheReadOnly：只读构建缓存（省掉每条腿末尾 1–2.7 分钟的 `~/.gradle` 上传）。
+          # **只有 dev / trial 能只读** —— 它们是 `initWith(debug)`，模块产物（debug 变体）
+          # 由上面 `android` 那条腿写；release / perfBeta 拥有 **release 变体**的模块产物，
+          # 改成只读就没人写那份缓存了（每次都要重编模块）。
           - channel: release
             task: compileReleaseKotlin
+            cacheReadOnly: 'false'
           - channel: dev
             task: compileDevKotlin
+            cacheReadOnly: 'true'
           - channel: trial
             task: compileTrialKotlin
+            cacheReadOnly: 'true'
           - channel: perfBeta
             task: compilePerfBetaKotlin
+            cacheReadOnly: 'false'
     steps:
       - uses: actions/checkout@v5
 
       - uses: ./.github/actions/setup-branchbase-env
         with:
-          gradle-cache-read-only: 'false'
+          gradle-cache-read-only: ${{ matrix.cacheReadOnly }}
 
       - name: Kotlin 编译（${{ matrix.channel }}）
         run: ./gradlew --console=plain :app:${{ matrix.task }}
@@ -215,8 +238,9 @@ jobs:
           grep -E "BUILD SUCCESSFUL|max heap space" /tmp/r8-floor.log || true
 
   rust:
-    if: github.event_name != 'schedule'
+    if: github.event_name == 'schedule' || needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
+    needs: [changes]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5

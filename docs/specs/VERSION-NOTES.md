@@ -254,6 +254,31 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    0 处 `internal`；i18n 与 EN 门禁通过；未改 Rust（cargo 183 / 0 / 1 ignored）。
    **真机冒烟未验**（识屏 / 无障碍当前不可用）。
 
+⑭ **构建提速第二单（rust 门禁路径触发 / dev·trial 只读缓存 / perfBeta 抬内存实验）**（2026-12-05，versionCode 438）：
+   437 之后 CI 的关键路径变成 `rust` 3.9m，Beta 仍是 10.3m。本单再削三处，**每处都写清后果**：
+   ① **CI 的 `rust` job 改路径触发**：`changes` job 增加 `rust` 判定（`core/**`、`Cargo.toml` /
+      `Cargo.lock`、`app/src/main/java/com/branchbase/core/RustBridge.kt`（JNI 签名契约）、
+      `tools/build/build-core.sh`、`ci.yml` 自身、`setup-branchbase-env`），变了才跑，外加每天 03:00 定时
+      与手动触发；拿不到 base 一律跑。**后果**：纯 Kotlin / 文档 push 不再跑 `cargo check / test / clippy`；
+      Rust **编译**错误仍由 Beta 的 `core` job 每次 push 抓（它每次都编 `.so`），**测试**回归由每日定时
+      与下一次碰 Rust 的 push 兜。判定逻辑本地 14/14 用例验证。
+   ② **CI 的 `dev` / `trial` 编译腿改 `gradle-cache-read-only: true`**：省掉每条腿末尾 1–2.7 分钟的
+      `~/.gradle` 上传。**后果与边界**：`dev` / `trial` 是 `initWith(debug)`，它们的模块产物（debug 变体）
+      由 `android`（debug）腿写，所以可以只读；**`release` / `perfBeta` 保留写权限** ——
+      它们拥有 **release 变体**的模块产物，改成只读就没人写那份缓存，以后每次都要重编模块。
+   ③ **Beta 的 `package · perfBeta` 抬 JVM 内存（实验）**：这条腿的时间几乎全在 R8
+      （436 / 437 实测 `Package perf` 4.5m），而 CI runner 有 16 GB；把 daemon 堆从项目默认 3072m 抬到 6g
+      （`GRADLE_OPTS=-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g`，只 perfBeta 那条腿）。
+      **后果**：CI 不再代表**本机**下限（本机仍是工具链默认 1536m）—— 本机下限继续由 `r8-floor` 门禁钉
+      （R8 输入变化 + 每天 03:00 定时）。**没有明显收益就在下一单撤掉。**
+   **本单不做**（覆盖面 / 结构取舍，另议）：砍 CI 的 `dev` / `trial` 编译腿（PR 上会失去这两条腿的编译覆盖，
+   Beta 只在 push main 时跑）；Beta 的 `compile` 与 `package` 合并成一个 job（省约 0.5m，代价是失去
+   「只编译」的快速失败段）；Beta 的 `compile` 拆成 4 个具名 job 让 `package` 只等自己那条（省约 0.4m，
+   YAML 与注册表复杂度上升）。
+   验证：三个 workflow 过 YAML 解析器；`rust` 判定 14/14 用例通过；`variant-matrix.py --check` 与
+   `variants-test.sh` 全绿（未动注册表）；i18n 与 EN 门禁通过。本单无 Kotlin / 资源 / Gradle 构建输入改动，
+   本地不重打 APK；真机冒烟未验（识屏不可用）。
+
 ⑬ **构建提速单（本地快循环 + CI / Beta 流水线）**（2026-12-05，versionCode 437）：
    用户提出「本地 10 分钟编译嫌慢、远端 CI 每次 10 分钟」，本单按实测数据砍三处，**不改任何 JVM 参数、
    不碰 1 GB 内存纪律**。实测基线（436 的两个 run，`gh run view --json jobs`）：
@@ -8097,7 +8122,12 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（437 → 129）
+## 三、`versionCode` 流水（438 → 129）
+
+- **438**：构建提速第二单：CI 的 `rust` job 改路径触发（+ 每日定时）、`dev` / `trial` 编译腿改只读缓存、
+  Beta 的 `package · perfBeta` 抬 JVM 内存（实验）；三处的后果与边界写进 §二 2.0.1 ⑭；
+  顺手把 ⑬ 里的预测数字换成 437 的实测。无 Kotlin / 资源 / Gradle 构建输入改动（2.0.1）
+  —— 上面 §二 2.0.1 ⑭（一次提交，故 +1）。
 
 - **437**：构建提速单：两个发版 workflow 的 compile→package 交接清单改为从 `settings.gradle.kts` 推导
   （补上漏掉的 `theme-api/build` / `ui-kit/build`）；CI 的 `r8-floor` 改「R8 相关输入变了才跑 + 每日定时 +

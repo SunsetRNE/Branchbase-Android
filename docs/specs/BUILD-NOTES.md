@@ -1105,7 +1105,20 @@ sora-editor + TextMate + Gson / JCodings / 栈行号）。**没有 `-dontobfusca
    **纯 Kotlin 改动不再触发它** —— 理由：把 R8 内存撑爆的是「加依赖 / 改 keep 规则 / 改 R8 配置」这类变化，
    源码改动由 Beta 的 `package · perfBeta`（每次 push）与每日定时兜住；
    定时触发时 workflow 的其它 job 全部跳过（`if: github.event_name != 'schedule'`）。
-   口径变化后 CI 关键路径从 `r8-floor` 5.2m 落到 `android-variants(perfBeta)` 4.7m / `android` 4.0m。
+   口径变化后 **实测**（437 的 run）：`r8-floor` skipped，最长的腿是 `rust` 3.9m /
+   `android-variants(trial)` 3.3m / `android` 2.3m，CI 首轮约 4 分钟（436 是 5.2m）。
+7. **`rust` 门禁也改路径触发（versionCode 438）**：`changes` job 增加 `rust` 判定
+   （`core/**`、`Cargo.toml` / `Cargo.lock`、`app/src/main/java/com/branchbase/core/RustBridge.kt`、
+   `tools/build/build-core.sh`、`ci.yml` 自身、`setup-branchbase-env`），变了才跑，外加每天 03:00 定时与手动触发。
+   **后果**：纯 Kotlin / 文档 push 不再跑 `cargo check / test / clippy`；Rust **编译**错误仍由 Beta 的
+   `core` job 每次 push 抓（它每次都编 `.so`），**测试**回归由每日定时与下一次碰 Rust 的 push 兜。
+8. **CI 的 `dev` / `trial` 编译腿改 `gradle-cache-read-only: true`（438）**：省掉每条腿末尾 1–2.7 分钟的
+   `~/.gradle` 上传。**边界**：`dev` / `trial` 是 `initWith(debug)`，模块产物（debug 变体）由 `android` 腿写，
+   可以只读；`release` / `perfBeta` **必须保留写权限** —— 它们拥有 release 变体的模块产物，改成只读就没人写那份缓存。
+9. **Beta 的 `package · perfBeta` 抬 JVM 内存（438，实验）**：这条腿的时间几乎全在 R8（实测 `Package perf` 4.5m），
+   CI runner 有 16 GB，把 daemon 堆从项目默认 3072m 抬到 6g（只 perfBeta 那条腿）。
+   **后果**：CI 不再代表**本机**下限（本机仍是 1536m）—— 本机下限继续由 `r8-floor` 钉。
+   没有明显收益就在下一单撤掉。
 
 > `-Xmx640m` 那几次实测里，Gradle 报的「configured max heap space is '426.6 MiB'」是
 > daemon 的估算值，实际 daemon 启动参数（`daemon-*.out.log`）确实是 `-Xmx640m`；不要拿
