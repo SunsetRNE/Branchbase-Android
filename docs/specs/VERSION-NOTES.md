@@ -848,6 +848,60 @@ APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重�
 >   贡献墙 >500ms 冻帧 0 / P95 ≤16.6ms 与 413 的 30 天 / 一年 / 半年视图（当时外部网络不通，
 >   进度数据取不到）、419 遗留的「6 列表 TTL 内零网络」（同因网络不通）。
 
+> ⓬ **`v2.0.1` 全量签收归档、`PLAN.md` 重启、`:appLite` / `:theme-api` 解冻为「重定范围」**（2026-12-04，versionCode 423，M3 418）：
+>   ① **真机签收（382–422 的能验项，Android 16 / 120Hz，本机 422 perfBeta）**：
+>      - **413 的 30 天 / 半年 / 一年视图（欠了三轮）**：个人页「动态」加载出 79 / 561 / 1872；点
+>        「近 30 天」后概览卡切到「30 天 · 已高亮」（561 次贡献、峰值 83 次/天），贡献墙区间收窄；
+>        「半年」26 列按卡宽等比铺满、不横滑；「一年」可横向滚动（末尾 0–11dp 让滚动上限落在整列边界）；
+>        「共 1872 次贡献 / 活跃 365 天 / 最深 83 次/天」与类型分布（Push 220 / Create 31 / Issues 25）同屏。
+>      - **421 的传统底栏 12dp 余量**：深色下截图取样，页面底 `#0D1116`（=`#0D1117`）、栏底
+>        `#161C23`（=`#161B22`）；`x=8 / 20 / 48 / 60 / 100 / 1430` 与 `y=2980 / 3000 / 3160` 全是栏色
+>        —— 占位形态的栏铺满整宽、贴到屏幕底，没有悬浮形态的 8/12dp 缝（像素差只来自 webp 取样）。
+>      - **417 的语言入口**：设置页整页英文（Accounts / Default behavior / Theme / Language /
+>        Notifications / Immersive translation / Commit mode / Slow-frame log / Logs / About）；
+>        沉浸式翻译的 `Translation style`（Card / Underline / Subtle grey）与 Git 代理页的空值与
+>        坏协议提示（`Leave blank…` / `The address must start with http://…`）都是英文；`Follow system`
+>        说明在英文界面下仍显示 `System language: Chinese (Simplified Han,China)`（系统实为中文）——
+>        422 的 `LocaleManager.systemLocales` 修复在最终包上复验成立。
+>      - **417 的深色反色**：Issue #2 详情的「开启」状态 pill 是 `Green500` 底 + `OnEmphasis` 字/图标，
+>        深色下清晰可读（`Gray900` 分支的 not_planned 见未验）。
+>      - **任务页 / 消息页的英文**：任务页 `Tasks / All 0 / Running 0 / Completed 0 / Failed 0 /
+>        No task records yet`；消息页 `Failed to load messages`（本机 PAT 仍无通知权限，见未验）。
+>      验完已把主题 / 语言 / 动效 / 玻璃导航栏恢复为用户原值（跟随系统 / 中文 / 标准 / 原生栏）。
+>   ② **回写 `PLAN.md`**：状态从「暂缓（最后更新 392）」改为「已解除」；`main` 到 423、正式版仍是
+>      381 的 `v2.0.0`、`v2.0.1` 已签收但**未执行发版**；§二 按优先级重排（发版 / Phase 2 /
+>      `:appLite` / `:theme-api` / custom / enterprise），§五 未决问题按已有事实收敛。
+>   ③ **`:appLite` / `:theme-api` 的解冻按「重定范围」处理，不新建模块**：外部计划写的是「冻结，延后至
+>      `v2.0.1` 后重新评估范围 / 重新立项规格」，不是立即开工；当前 `settings.gradle.kts` 只有
+>      `:app / :editor / :translate / :downloader / :imageviewer / :joblogs`，没有 `:feature-browse` /
+>      `:appLite` 目录。PLAN §2.3 给出迁移顺序（先抽 `:feature-browse`，再建壳、再进注册表），
+>      §2.4 给出主题第一步（令牌审计），两处都注明本单不写业务代码。
+>   验证：本单只改 `PLAN.md` / `version.properties` / 本文档，无 Kotlin / Rust 源码变化；
+>   `:app:testDebugUnitTest` **1692 例 / 0 失败 / 1 skipped**（与 422 基线一致）、`:editor` **17 / 0**、
+>   `:joblogs` **22 / 0**、`:downloader` **47 / 0**、`:imageviewer` **10 / 0**；`cargo test`
+>   **183 / 0 / 1 ignored**；`assembleDebug` **34,315,885 B**、`assemblePerfBeta` **17,471,448 B**
+>   （422 同机 17,471,448，0 B 变化）、class_defs **6,201**、icons **0**、`baseline.prof` **4,986 B** /
+>   `baseline.profm` 722 B（422：4,987 / 722；`baseline-prof.txt` 未改，R8 输出差 1 B）；
+>   两个包 `aapt2 dump badging` 均为 **versionCode 423**（debug `…-1407-unknown-Beta`、
+>   perfBeta `…-1416-unknown-Beta`）；`apk-stats` 四项断言通过；i18n 与 EN 门禁通过。
+>   **未验（逐条写原因，不当作已验）**：
+>   - **贡献墙 >500ms 冻帧 0 / P95 ≤16.6ms（M2 门禁唯一欠项）**：本轮动态数据已出，但没有对
+>     FrameWatch 的慢帧序列做统计采样（日志页可看慢帧明细，但没有 P95 汇总口径）；未量。
+>   - **通知链路**：`/notifications` 仍返回失败（本机 PAT 疑似缺 `notifications` scope），消息页只有
+>     `Failed to load messages`；通知虚拟化节点数、多选条、撤销条、CI 折叠文案都进不去。
+>   - **动效逐帧 / 系统「移除动画」**：无录屏 / 帧级对照；`ANIMATOR_DURATION_SCALE` 属开发者选项，
+>     设备策略不允许脚本改（`settings put` 被禁）。
+>   - **大字体 130%–200%**：用户已明确跳过；不通过改系统 `font_scale` 绕过。
+>   - **Issue `not_planned` 的 `Gray900` 翻转底**：测试仓库 3 条 issue 全是 OPEN，未构造出
+>     `state_reason=not_planned`；只验到 open pill。
+>   - **文件查看器反馈条**：需要一次会触发 `feedback` 的文件动作；本轮没有为验颜色去写远端文件，
+>     只保留 `EmphasisSurfaceColorTest` 的源码 / WCAG 钉子。
+>   - **421 的凭据横幅 / Git 抽屉**：前者需私有仓 + 仓库凭据 + access-denied 回退，后者需本地仓库
+>     Git 模式；本机都没有。
+>   - **419 的 6 列表 TTL 真机路径 / `insertAndTrim` 杀进程 / `release()` 销毁**：没有独立网络计数器
+>     或可观测入口；本轮只走到首页 / 个人页 / 消息页。
+>   - **381 → 423 直升迁移**：本机只装了 422，只能验 422 → 423 覆盖安装（数据与登录态保留）。
+
 > ⓫ **动效残留三处接运行时档位、大字体只给内容容器定下限、深色反色角色、语言入口与 25 条上屏文案**（2026-12-04，versionCode 422，M2 417）：
 >   ① **动效（issue #3 P0-5 最后三处）**：391 把页面级 / 元素级动效收进 `MotionRuntime` 时漏了三处
 >   不在切页链上的动画 —— 玻璃栏松手后的面板回位（`panelShiftAnimation.animateTo(0f, spring(1f, 300f, 0.5f))`）、
@@ -7828,8 +7882,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（422 → 129）
+## 三、`versionCode` 流水（423 → 129）
 
+- **423**：`v2.0.1` 全量签收归档与 `PLAN.md` 重启：382–422 的能验项在 Android 16 / 120Hz 上逐条签收（413 的 30 / 半年 / 一年视图、421 传统底栏的深色像素、417 的英文界面与 `Follow system`、Issue open pill、任务 / 消息页英文）；`:appLite` / `:theme-api` 按「重定范围」解冻（PLAN 写迁移步骤，不新建模块）；未验项逐条写明原因（贡献墙 P95、通知链路、动效逐帧、大字体、not_planned pill、凭据横幅、Git 抽屉、419 TTL、381 直升）。无 Kotlin / Rust 源码变化（2.0.0）
+  —— 上面 ⓬（M2 418，一次提交，故 +1；工单号沿用外部计划，真实 versionCode 以 `version.properties` 为准）。
 - **422**：动效残留三处接 `MotionRuntime`（玻璃栏面板回位 / 未读角标 `duration` / 指针高光 `motionSpec`，并把 ζ=0.40 / 25% 的过期注释改成 0.72 / 4%）、大字体只给内容容器 `heightIn(min)`（分段控件胶囊改 `matchParentSize()` 与文字行同高，10 处按钮/输入/筛选/多选条/统计卡）、深色反色角色（`Gray900` 上的白字改 `OnEmphasis`，新增 `InverseAccent`；白色当底改主题表面角色）、语言入口改 `LocaleManager.systemLocales` 并抽出 25 条上屏中文（2.0.0）
   —— 上面 ⓫（M2 417，一次提交，故 +1）。
 - **421**：隐藏 Tab 隔离（`hiddenLayerIsolation`：`clearAndSetSemantics` + `PointerEventPass.Initial` 消费 + `focusProperties { canFocus = false }`，`KeepAliveTab` 与 `CoverLayer` 共用）、凭据横幅移到内容区上一层、传统底栏不再套悬浮槽位留白、Git 抽屉按 `LocalFloatingBarReservedHeight` 让位、360dp 多选条去掉重复计数（2.0.0）
