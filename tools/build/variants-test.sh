@@ -71,7 +71,41 @@ Branchbase-2.0.1-20261204-1503-2861780-perfBeta.apk
 verify/signature.txt
 EOF
 [ "$(wc -l < /tmp/variants-files-beta.txt)" -eq 5 ] || fail "Beta 附件应为 5 个"
-rm -f /tmp/variants-files-stable.txt /tmp/variants-files-beta.txt
+
+# 两段式发布（Beta，versionCode 439）：第一段先发 debug / dev / trial + 签名，第二段只补 perfBeta。
+# 两条腿都必须由注册表推导（不在 YAML 里手写矩阵），拼错 id 要当场失败 —— 否则会悄悄少发一个渠道。
+[ "$(count --target package --workflow beta --exclude perfBeta)" -eq 3 ] || fail "Beta 第一段 package 应为 3"
+[ "$(count --target package --workflow beta --only perfBeta)" -eq 1 ] || fail "Beta 第二段 package 应为 1"
+python3 tools/build/variant-matrix.py --target package --workflow beta --only perfBeta \
+  | python3 -c 'import json,sys; j=json.load(sys.stdin)["include"]; assert len(j)==1 and j[0]["id"]=="perfBeta" and j[0]["task"]=="assemblePerfBeta" and j[0]["outDir"]=="perfBeta"' \
+  || fail "Beta 第二段 package 矩阵不对"
+
+python3 tools/build/variant-matrix.py --target publish --release beta --format files \
+  --exclude perfBeta --standard-version 2.0.1-20261204-1503-2861780 > /tmp/variants-files-beta-p1.txt
+diff -u /tmp/variants-files-beta-p1.txt - <<'EOF' || fail "Beta 第一段附件清单不对"
+Branchbase-2.0.1-20261204-1503-2861780-debug.apk
+Branchbase-2.0.1-20261204-1503-2861780-dev.apk
+Branchbase-2.0.1-20261204-1503-2861780-test.apk
+verify/signature.txt
+EOF
+
+python3 tools/build/variant-matrix.py --target publish --release beta --format files \
+  --only perfBeta --standard-version 2.0.1-20261204-1503-2861780 > /tmp/variants-files-beta-p2.txt
+diff -u /tmp/variants-files-beta-p2.txt - <<'EOF' || fail "Beta 第二段附件清单不对"
+Branchbase-2.0.1-20261204-1503-2861780-perfBeta.apk
+EOF
+
+set +e
+python3 tools/build/variant-matrix.py --target package --workflow beta --only nope >/dev/null 2>&1
+CODE_ONLY=$?
+python3 tools/build/variant-matrix.py --target package --workflow beta --exclude nope >/dev/null 2>&1
+CODE_EXCLUDE=$?
+set -e
+[ "$CODE_ONLY" -ne 0 ] || fail "--only 未知 id 应该失败"
+[ "$CODE_EXCLUDE" -ne 0 ] || fail "--exclude 未知 id 应该失败"
+
+rm -f /tmp/variants-files-stable.txt /tmp/variants-files-beta.txt \
+  /tmp/variants-files-beta-p1.txt /tmp/variants-files-beta-p2.txt
 
 # 发布页渠道表：注册表里的 4 个渠道（releaseNotes=true）→ 双语表，顺序固定；perf 不上表。
 python3 tools/build/variant-matrix.py --target channels --lang en > /tmp/variants-channels-en.txt

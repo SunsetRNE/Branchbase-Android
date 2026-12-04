@@ -15,6 +15,11 @@
   python3 tools/build/variant-matrix.py --target publish --release stable --format files \
     --standard-version 2.0.1-20261204-1503-2861780 --version-name 2.0.1
   python3 tools/build/variant-matrix.py --target channels --lang zh
+  # 两段式发布（Beta）：第一段先发三个渠道，第二段只补 perfBeta
+  python3 tools/build/variant-matrix.py --target package --workflow beta --exclude perfBeta
+  python3 tools/build/variant-matrix.py --target package --workflow beta --only perfBeta
+  python3 tools/build/variant-matrix.py --target publish --release beta --format files \
+    --exclude perfBeta --standard-version 2.0.1-20261205-0358-2fae744
 
 字段约定：
   id            Gradle 变体名（也是任务名的词干：compileReleaseKotlin / assembleRelease）
@@ -252,9 +257,29 @@ def publish_entry(variant):
     }
 
 
-def publish_files(data, release, standard_version, version_name):
+def select(variants, all_ids, only, exclude):
+    """按变体 id 过滤（两段式发布用）。未知 id 直接失败，避免拼错时悄悄少发一个渠道。"""
+    if only:
+        wanted = [x.strip() for x in only.split(",") if x.strip()]
+        unknown = [w for w in wanted if w not in all_ids]
+        if unknown:
+            fail(f"--only 里有注册表里没有的变体：{unknown}（现有：{sorted(all_ids)}）")
+        variants = [v for v in variants if v["id"] in wanted]
+    if exclude:
+        drop = [x.strip() for x in exclude.split(",") if x.strip()]
+        unknown = [d for d in drop if d not in all_ids]
+        if unknown:
+            fail(f"--exclude 里有注册表里没有的变体：{unknown}（现有：{sorted(all_ids)}）")
+        variants = [v for v in variants if v["id"] not in drop]
+    return variants
+
+
+def publish_files(data, release, standard_version, version_name, only=None, exclude=None):
     """发布附件清单（顺序即发布页顺序）：APK → 签名指纹 → 源码包。"""
     published = [v for v in data["variants"] if v["publish"][release]]
+    published = select(
+        published, {v["id"] for v in data["variants"]}, only, exclude
+    )
     files = [
         f"Branchbase-{standard_version}{v['apkSuffix']}.apk" for v in published
     ]
@@ -337,6 +362,16 @@ def main():
         help="--format files：源码包名里的 versionName",
     )
     parser.add_argument("--registry", default=str(REGISTRY))
+    parser.add_argument(
+        "--only",
+        default="",
+        help="只保留这些变体 id（逗号分隔）；未知 id 直接失败",
+    )
+    parser.add_argument(
+        "--exclude",
+        default="",
+        help="排除这些变体 id（逗号分隔）；未知 id 直接失败",
+    )
     args = parser.parse_args()
 
     data = load_registry(Path(args.registry))
@@ -361,7 +396,12 @@ def main():
         if not args.standard_version:
             fail("--format files 必填 --standard-version")
         for line in publish_files(
-            data, args.release, args.standard_version, args.version_name
+            data,
+            args.release,
+            args.standard_version,
+            args.version_name,
+            args.only,
+            args.exclude,
         ):
             print(line)
         return 0
@@ -370,6 +410,9 @@ def main():
         enabled = [v for v in data["variants"] if v["publish"][args.release]]
     else:
         enabled = [v for v in data["variants"] if args.workflow in v["workflows"]]
+    enabled = select(
+        enabled, {v["id"] for v in data["variants"]}, args.only, args.exclude
+    )
     if not enabled:
         fail(
             f"没有匹配的变体（target={args.target} "

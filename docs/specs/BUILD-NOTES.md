@@ -1118,7 +1118,16 @@ sora-editor + TextMate + Gson / JCodings / 栈行号）。**没有 `-dontobfusca
 9. **Beta 的 `package · perfBeta` 抬 JVM 内存（438，实验）**：这条腿的时间几乎全在 R8（实测 `Package perf` 4.5m），
    CI runner 有 16 GB，把 daemon 堆从项目默认 3072m 抬到 6g（只 perfBeta 那条腿）。
    **后果**：CI 不再代表**本机**下限（本机仍是 1536m）—— 本机下限继续由 `r8-floor` 钉。
-   没有明显收益就在下一单撤掉。
+   没有明显收益就在下一单撤掉。**438 实测**：`Package perf` 4.5m → 3.9m，保留。
+10. **Beta 两段式发布（439）**：`publish` 原本要等全部 4 条 package 腿，而最慢的是 `package · perfBeta`
+    （5.1m，其中 R8 3.9m），于是三个常用渠道被迫陪跑。改为：
+    `package` 矩阵 = 除 perfBeta 外的三条腿；新增 `package-perf` 只跑 perfBeta（步骤与 `package`
+    **逐字相同**，YAML 无锚点，改步骤要两处都改）；`publish` 第一段只发三个渠道 + 签名；
+    新增 `publish-perf` 用 `gh release upload --clobber` 把 perfBeta 追加到**同一个 release**
+    （不重写正文、不碰 beta 分支）。
+    **边界**：最终附件数仍是注册表清单的 5 个（8 / 5 契约不变），但发布页会短暂只有 4 个；
+    `package-perf` 失败时发布页停在 4/5；正式版 workflow 未改（仍单段）。
+    两条腿与两段清单仍由注册表推导（`variant-matrix.py` 新增 `--only` / `--exclude`，未知 id 直接失败）。
 
 > `-Xmx640m` 那几次实测里，Gradle 报的「configured max heap space is '426.6 MiB'」是
 > daemon 的估算值，实际 daemon 启动参数（`daemon-*.out.log`）确实是 `-Xmx640m`；不要拿

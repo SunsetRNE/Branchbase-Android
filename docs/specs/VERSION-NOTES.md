@@ -254,6 +254,31 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    0 处 `internal`；i18n 与 EN 门禁通过；未改 Rust（cargo 183 / 0 / 1 ignored）。
    **真机冒烟未验**（识屏 / 无障碍当前不可用）。
 
+⑮ **Beta 两段式发布（先发三个渠道，perfBeta 好了再补）**（2026-12-05，versionCode 439）：
+   438 之后 Beta 的关键路径仍是「`publish` 要等全部 4 条 package 腿，而最慢的是 `package · perfBeta`
+   （5.1m，其中 R8 段 3.9m）」—— 三个常用渠道早就跑完，却要陪 perfBeta 等到最后。
+   本单把发布拆成两段：
+   ① `package` 矩阵改为**除 perfBeta 外的三条腿**（debug / dev / trial），新增 `package-perf`
+      只跑 perfBeta 那一条（步骤与 `package` **逐字相同**；YAML 不支持锚点，抽 reusable workflow 会把
+      发版链路拆到两个文件，风险大于收益 —— 以后改 package 步骤要两处都改）；
+   ② `publish`（第一段）只发三个渠道 + 签名指纹；新增 `publish-perf`（第二段）只把 perfBeta 的 APK
+      **追加到同一个 release**（`gh release upload --clobber`），不重写发布页正文、不碰 beta 分支
+      （避免与第一段抢 —— 第一段已经提交 `.so` + `verify/signature.txt` 到 beta 分支）；
+   ③ 两条腿与两段清单**仍由变体注册表推导**：`variant-matrix.py` 新增 `--only` / `--exclude`
+      （未知 id 直接失败，避免拼错时悄悄少发一个渠道）；`variants-test.sh` 钉住两条 package 矩阵
+      （3 + 1）与两段附件清单（4 + 1），以及「未知 id 必须失败」。
+   **后果与边界**：
+   - 拿到 debug / dev / test 三个渠道的时间从 ~9.8m 降到约 6.9m；
+   - **最终附件数仍是注册表清单的 5 个**（8 / 5 契约不变），但发布页会**短暂只有 4 个**；
+   - `package-perf` 失败时 `publish-perf` 被跳过，发布页停在 4/5（需要重跑或人工补）；
+   - 正式版 `build-release.yml` **未改**（仍是单段发布）；
+   - 回滚：删 `package-perf` / `publish-perf` 两个 job、把 `package` 矩阵的 `--exclude perfBeta` 去掉、
+     `publish` 的三处清单改回 `publishFiles` 即可。
+   验证：三个 workflow 过 YAML 解析器；`package` 与 `package-perf` 的 13 个步骤逐字一致（脚本比对）；
+   生成器两段清单与矩阵输出核对（3 腿 / 1 腿；4 行 / 1 行）；`variants-test.sh` 与
+   `variant-matrix.py --check` 全绿；i18n 与 EN 门禁通过。本单无 Kotlin / 资源 / Gradle 构建输入改动，
+   本地不重打 APK；真机冒烟未验（识屏不可用）。
+
 ⑭ **构建提速第二单（rust 门禁路径触发 / dev·trial 只读缓存 / perfBeta 抬内存实验）**（2026-12-05，versionCode 438）：
    437 之后 CI 的关键路径变成 `rust` 3.9m，Beta 仍是 10.3m。本单再削三处，**每处都写清后果**：
    ① **CI 的 `rust` job 改路径触发**：`changes` job 增加 `rust` 判定（`core/**`、`Cargo.toml` /
@@ -8122,7 +8147,14 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（438 → 129）
+## 三、`versionCode` 流水（439 → 129）
+
+- **439**：Beta 两段式发布：`package` 拆成「三条渠道」+ `package-perf`（perfBeta），`publish` 第一段
+  先发三个渠道 + 签名，`publish-perf` 只追加 perfBeta APK 到同一个 release；注册表生成器加
+  `--only` / `--exclude`（未知 id 失败），`variants-test.sh` 钉住两段矩阵与清单。
+  后果：拿到常用包 ~9.8m → ~6.9m；最终仍 5 附件，但发布页短暂 4 个；perfBeta 失败时停在 4/5。
+  正式版 workflow 未改。无 Kotlin / 资源 / Gradle 构建输入改动（2.0.1）
+  —— 上面 §二 2.0.1 ⑮（一次提交，故 +1）。
 
 - **438**：构建提速第二单：CI 的 `rust` job 改路径触发（+ 每日定时）、`dev` / `trial` 编译腿改只读缓存、
   Beta 的 `package · perfBeta` 抬 JVM 内存（实验）；三处的后果与边界写进 §二 2.0.1 ⑭；
