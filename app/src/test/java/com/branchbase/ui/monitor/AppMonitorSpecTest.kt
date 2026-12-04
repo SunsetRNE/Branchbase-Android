@@ -44,6 +44,14 @@ class AppMonitorSpecTest {
     }
 
     @Test
+    fun `九项数组只在前八段里选主段`() {
+        // FrameWatch 的原始分段数组第 9 项是 TOTAL_DURATION（必然最大）；
+        // 面板只有 8 个阶段名，427 在这里 names[8] 越界闪退。
+        val withTotal = doubleArrayOf(1.0, 2.0, 10.0, 3.0, 4.0, 5.0, 6.0, 7.0, 99.0)
+        assertEquals(2, dominantPartIndex(withTotal))
+    }
+
+    @Test
     fun `内存单位`() {
         assertEquals("190 MB", formatMemoryKb(190L * 1024L))
         assertEquals("2.5 GB", formatMemoryKb((2.5 * 1024 * 1024).toLong()))

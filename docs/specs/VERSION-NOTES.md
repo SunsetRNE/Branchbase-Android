@@ -137,6 +137,11 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    回前台后的下一轮就能拿到 token；日志每 6 次失败记一条，避免刷屏。
    只改 Kotlin，未动 `.so`。
 
+⑥ **应用监控首帧越界修复**（2026-12-04，versionCode 430）：点开「应用监控」在 `FrameCard` 抛
+   `ArrayIndexOutOfBoundsException: length=8; index=8`。`FrameWatch` 的分段数组是 **9 项**
+   （8 段 + `TOTAL_DURATION`），面板只定义了 8 个阶段名；`dominantPartIndex` 把 TOTAL 选成主段后
+   `names[8]` 越界。修复：快照只保留前 8 段；纯函数最多只看前 8 段（防御）；补一条 9 项数组回归用例。
+
 ### 2.0.0
 
 APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重绘），故主版本号抬到 2.0.0。
@@ -7939,8 +7944,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（429 → 129）
+## 三、`versionCode` 流水（430 → 129）
 
+- **430**：应用监控首帧 `ArrayIndexOutOfBoundsException`：`FrameWatch` 分段数组 9 项（含 TOTAL），
+  面板阶段名只有 8 项，`names[8]` 越界；快照截到前 8 段 + 纯函数防御 + 回归用例（2.0.1）
+  —— 上面 §二 2.0.1 ⑥（一次提交，故 +1）。
 - **429**：设备流轮询的网络错误改为可重试（浏览器授权时 App 在后台，旧实现把一次 `NETWORK`
   当终态取消设备流，用户回来只看到「连不上服务器」）；留在 10 分钟窗口内，回前台下一轮拿 token（2.0.1）
   —— 上面 §二 2.0.1 ⑤（一次提交，故 +1）。

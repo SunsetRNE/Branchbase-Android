@@ -385,7 +385,7 @@ object FrameWatch {
                 if (total > worstMs) {
                     worstMs = total
                     worstPage = LogManager.lastUiMessage(excludeTag = TAG)
-                    lastSlowParts = parts.copyOf()
+                    lastSlowParts = parts.copyOf(8)
                 }
             }
             if (shouldLogFrame(total, now, lastLoggedAt, lastLoggedTotal, slowMs())) {
@@ -478,7 +478,7 @@ object FrameWatch {
             slowCount = slowCount,
             worstMs = worstMs,
             worstPage = worstPage,
-            parts = lastSlowParts?.copyOf(),
+            parts = lastSlowParts?.copyOf(8),
             hz = displayHz,
             budgetMs = budgetMs(),
             firstFrameMs = firstFrameMs,

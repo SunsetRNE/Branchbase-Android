@@ -32,8 +32,11 @@ internal fun percentTone(percent: Float?): MonitorTone = when {
 /** 八段里最大那一段的下标；全是 0 / 空 → -1（面板不标主段）。并列取靠前（与日志 `*` 一致）。 */
 internal fun dominantPartIndex(parts: DoubleArray?): Int {
     if (parts == null || parts.isEmpty()) return -1
+    // 只统计前 8 段：FrameWatch 的原始数组第 9 项是 TOTAL_DURATION，
+    // 面板的名字表只有 8 项（427 首版就是在这里 names[8] 越界闪退的）。
+    val count = minOf(parts.size, 8)
     var idx = 0
-    for (i in parts.indices) if (parts[i] > parts[idx]) idx = i
+    for (i in 0 until count) if (parts[i] > parts[idx]) idx = i
     return if (parts[idx] <= 0.0) -1 else idx
 }
 
