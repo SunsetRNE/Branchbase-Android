@@ -106,6 +106,9 @@ object LogManager {
 
     fun all(): List<LogEntry> = synchronized(buffer) { buffer.toList() }
 
+    /** 某个级别的条数（面板每 2 秒读一次；不复制整张表）。 */
+    fun count(level: LogLevel): Int = synchronized(buffer) { buffer.count { it.level == level } }
+
     /**
      * 最近一条 **UI 类**日志（不拷贝整个缓冲，只从表头取）。
      *

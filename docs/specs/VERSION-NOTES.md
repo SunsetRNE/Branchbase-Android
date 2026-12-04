@@ -109,6 +109,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    唯一可见变化是渠道表 Beta 行的包名从 `com.branchbase` 纠正为 `com.branchbase.beta`
    （BUILD-NOTES §二.5 自 Beta 拆分起就是独立包名，旧表是拆分前的文案）。未改 Kotlin / Rust 源码。
 
+③ **应用监控入口与面板**（2026-12-04，versionCode 427）：设置 → 关于与诊断首行新增「应用监控」
+   （`NavRow` + `Dashboard`；值列 = 当前窗口超预算比例，未开启 / 未攒够帧写「未检查」），
+   二级页 `SubPage.Monitor`（depth 2，返回弹设置，与其它二级页同一规则）。
+   面板按方向 D（`design/app-monitor/runtime-panel.html`）落地：8 段通道条（帧的 8 个阶段，
+   最大段琥珀）、60 秒超预算比例柱 + 10% 阈值线、2×2 指标方块（内存 / 主线程 / 线程 / 错误，
+   各带 sparkline 与增量）、最近 5 条 WARN/ERROR 事件、暂停采样、复制四行诊断摘要。
+   取数：`FrameWatch` 新增 60 点每秒桶 + `snapshot()`（锁内复制、首帧耗时、最慢帧分段副本）；
+   `HangWatch` 新增 `snapshot()`（恢复后的真实时长 + 次数）；`LogManager.count(ERROR)`；
+   PSS / 线程在面板内 IO 读。约束：只在 `RESUMED` 采样（1 Hz，退后台即停，不给 420 的
+   「零周期唤醒」门禁添账），60 点序列是面板会话数据（离开即丢、不落盘、不新增 SettingsKeys）。
+   钉子：`AppMonitorSpecTest`（比例 / 色调 / 主段 / 内存单位 / 方块断点 / 摘要四行 / 空值）；
+   `SettingsSpecTest` 既有的「从路由反推层级」钉子覆盖入口返回目标。未改 Rust。
+
 ### 2.0.0
 
 APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重绘），故主版本号抬到 2.0.0。
@@ -7911,8 +7924,13 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（426 → 129）
+## 三、`versionCode` 流水（427 → 129）
 
+- **427**：应用监控入口与面板：设置诊断组首行 `应用监控`（值列超预算比例）→ `SubPage.Monitor`；
+  面板 = 8 段通道条 + 60s 超预算柱与 10% 阈值 + 2×2 sparkline 方块（内存/主线程/线程/错误）+
+  事件（WARN/ERROR 最近 5 条）+ 暂停采样 + 复制摘要；`FrameWatch` 60 点每秒桶与快照、
+  `HangWatch` 快照、`LogManager.count`；`RESUMED` 1Hz、离开即停、不落盘（2.0.1）
+  —— 上面 §二 2.0.1 ③（一次提交，故 +1）。
 - **426**：发布链路读变体注册表（Phase 2）：`publish` 的附件清单与发布页渠道表改由
   `tools/build/variants.json` 生成（`variant-matrix.py --target publish --format files` /
   `--target channels`）；两个 workflow 的 `files:` 接 step output、发布前逐个 `test -s`、

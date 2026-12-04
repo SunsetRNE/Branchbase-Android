@@ -2496,4 +2496,44 @@
     <string name="install_unknown_sources_hint">请先允许「安装未知应用」，已为你打开设置页</string>
     <string name="install_handed_to_installer">已交给系统安装器</string>
     <string name="install_artifact_not_single_apk">这个产物里不是「恰好一个 APK」，无法直接安装 —— 先分享到文件管理器再手动挑</string>
+
+    <!-- 应用监控（设置 → 关于与诊断 → 应用监控） -->
+    <string name="nav_app_monitor">应用监控</string>
+    <string name="label_monitor_over_budget">超预算</string>
+    <string name="label_monitor_threshold">阈值 %1$d%%</string>
+    <string name="label_monitor_budget_hz">%1$s Hz · 预算 %2$s ms</string>
+    <string name="label_monitor_worst">最慢</string>
+    <string name="label_monitor_parts">八段</string>
+    <string name="label_monitor_memory">内存</string>
+    <string name="label_monitor_main_thread">主线程</string>
+    <string name="label_monitor_threads">线程</string>
+    <string name="label_monitor_errors">错误日志</string>
+    <string name="label_monitor_java_threads">Java 线程</string>
+    <string name="label_monitor_error_level">ERROR 级别</string>
+    <string name="label_monitor_this_process">本次进程</string>
+    <string name="label_monitor_last_hang">最近一次卡顿</string>
+    <string name="label_monitor_contain_window">含建窗</string>
+    <string name="label_monitor_events">事件</string>
+    <string name="label_monitor_event_count">%1$d 条</string>
+    <string name="label_monitor_logs">日志</string>
+    <string name="label_monitor_window">60 秒窗</string>
+    <string name="label_monitor_avail">可用 %1$s</string>
+    <string name="label_monitor_entry_value">超预算 %1$d%%</string>
+    <string name="action_monitor_pause">暂停采样</string>
+    <string name="action_monitor_resume">继续采样</string>
+    <string name="state_monitor_live">实时</string>
+    <string name="state_monitor_paused">已暂停</string>
+    <string name="state_monitor_off">未开启</string>
+    <string name="state_monitor_sampling">采样中…</string>
+    <string name="state_monitor_unchecked">未检查</string>
+    <string name="state_monitor_no_events">没有事件</string>
+    <string name="note_monitor_frame_off">慢帧日志未开启</string>
+    <string name="action_copy_diagnostics">复制诊断摘要</string>
+    <string name="toast_diagnostics_copied">已复制</string>
+    <string name="unit_tiao">条</string>
+    <string name="value_no_hang">无卡顿</string>
+    <string-array name="monitor_stage_names">
+        <item>等待</item><item>输入</item><item>动画</item><item>布局</item>
+        <item>绘制</item><item>上传</item><item>下发</item><item>交换</item>
+    </string-array>
 </resources>

@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-phase="ready">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>应用监控，运行面板（dir-2 方向）</title>
+<style>
+/* 方向 D：借 dir-2 的「仪器」语言 —— 深色机体、1px 凹槽代替投影、等宽数字、
+   唯一强调色只标越界；内容全部换成 App 自己的八段帧数据。 */
+:root{
+  --canvas:#0b0d10; --surface:#12151a; --surface2:#171b21; --text:#e8eaed; --text2:#9aa3ad;
+  --text3:#7c8794; --line:#242a31; --accent:#e8a33d; --danger:#e5484d; --ok:#5aa76b;
+  --track:#1c2128; --grid:#1a1f25;
+}
+html[data-theme="light"]{
+  --canvas:#f3f4f6; --surface:#ffffff; --surface2:#f7f8fa; --text:#101418; --text2:#5b6570;
+  --text3:#6a7480; --line:#e3e6ea; --accent:#a86400; --danger:#c0272d; --ok:#2f7a45;
+  --track:#eceff2; --grid:#e9edf1;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:#07090c; color:#c9d1d9; font-family:-apple-system,BlinkMacSystemFont,"Noto Sans SC","PingFang SC","Source Han Sans SC",system-ui,sans-serif; -webkit-font-smoothing:antialiased; min-height:100vh}
+.toolbar{position:sticky; top:0; z-index:20; display:flex; flex-wrap:wrap; gap:12px 20px; align-items:center; padding:13px 22px; background:rgba(7,9,12,.94); border-bottom:1px solid rgba(255,255,255,.07)}
+.toolbar h1{font-size:13px; font-weight:600; margin:0 6px 0 0}
+.toolbar h1 span{font-weight:400; color:#8b949e; margin-left:6px}
+.ctrl{display:flex; align-items:center; gap:6px}
+.ctrl-label{font-size:12px; color:#8b949e}
+.seg{appearance:none; border:1px solid rgba(255,255,255,.14); background:transparent; color:#c9d1d9; font:inherit; font-size:12px; padding:4px 10px; border-radius:999px; cursor:pointer}
+.seg:hover{border-color:rgba(255,255,255,.3)}
+.seg.is-on{background:#e8eaed; color:#0b0d10; border-color:#e8eaed; font-weight:600}
+.hint{font-size:12px; color:#8b949e; margin-left:auto}
+.stage{display:flex; justify-content:center; padding:28px 20px 60px}
+.device{
+  width:412px; height:900px; border-radius:30px; overflow:hidden; position:relative;
+  background:var(--canvas); color:var(--text); display:flex; flex-direction:column;
+  box-shadow:0 0 0 1px rgba(255,255,255,.08), 0 24px 60px rgba(0,0,0,.55);
+}
+html[data-theme="light"] .device{box-shadow:0 0 0 1px rgba(0,0,0,.08), 0 24px 60px rgba(0,0,0,.25)}
+.statusbar{height:38px; flex:none; display:flex; align-items:center; justify-content:space-between; padding:0 18px; font-size:12px; font-weight:600}
+.sb-right{display:flex; align-items:center; gap:5px; font-weight:500}
+.sb-battery{width:21px; height:10px; border:1.3px solid var(--text); border-radius:3px; position:relative}
+.sb-battery::after{content:""; position:absolute; right:-4px; top:2.4px; width:2px; height:5px; background:var(--text); border-radius:0 1px 1px 0}
+.sb-battery i{position:absolute; left:1.2px; top:1.2px; bottom:1.2px; width:60%; background:var(--ok); border-radius:1px}
+.sb-bars{display:flex; align-items:flex-end; gap:2px; height:10px}
+.sb-bars i{width:2.4px; background:var(--text); border-radius:1px}
+.sb-bars i:nth-child(1){height:4px}.sb-bars i:nth-child(2){height:6px}.sb-bars i:nth-child(3){height:8px}.sb-bars i:nth-child(4){height:10px}
+.page-head{flex:none; display:flex; align-items:center; gap:8px; padding:4px 8px 4px 6px}
+.head-back{width:40px; height:40px; display:grid; place-items:center; border-radius:50%; color:var(--text)}
+.head-title{font-size:16px; font-weight:600; letter-spacing:.01em}
+.head-spacer{flex:1}
+.head-action{width:40px; height:40px; border-radius:50%; border:0; background:transparent; color:var(--text2); display:grid; place-items:center; cursor:pointer}
+.head-action:hover{background:var(--surface2); color:var(--text)}
+.scroll{flex:1; overflow-y:auto; padding:0 0 22px; scrollbar-width:thin}
+.scroll::-webkit-scrollbar{width:0}
+/* 实时行 */
+.live{display:flex; align-items:center; gap:7px; padding:2px 16px 8px; font-size:12px; color:var(--text3); letter-spacing:.02em}
+.dot{width:6px; height:6px; border-radius:50%; background:var(--ok); box-shadow:0 0 0 3px rgba(90,167,107,.12)}
+html[data-phase="paused"] .dot{background:var(--text3); box-shadow:none}
+html[data-phase="nodata"] .dot{background:var(--danger); box-shadow:0 0 0 3px rgba(229,72,77,.12)}
+.live b{color:var(--text2); font-weight:500}
+.live .live-right{margin-left:auto; font-variant-numeric:tabular-nums}
+/* 通道条：8 个帧阶段 = 这台「仪器」的 8 路通道 */
+.strip{display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:1px; background:var(--line); border-top:1px solid var(--line); border-bottom:1px solid var(--line); margin:0 0 10px}
+.chan{background:var(--surface); padding:7px 3px 6px; display:flex; flex-direction:column; align-items:center; gap:3px; min-width:0}
+.chan .cn{font-size:12px; color:var(--text3); white-space:nowrap}
+.chan .cv{font-size:12px; color:var(--text2); font-variant-numeric:tabular-nums; white-space:nowrap}
+.chan .cb{width:100%; height:22px; display:flex; align-items:flex-end; justify-content:center}
+.chan .cb i{display:block; width:72%; background:var(--text3); opacity:.55; border-radius:1px 1px 0 0; min-height:2px}
+.chan.max .cn,.chan.max .cv{color:var(--accent)}
+.chan.max .cb i{background:var(--accent); opacity:1}
+/* 主卡 */
+.card{background:var(--surface); border:1px solid var(--line); border-radius:4px; margin:0 10px 10px; overflow:hidden}
+.main{padding:12px 14px 10px}
+.main-top{display:flex; align-items:flex-end; gap:10px}
+.big{font-size:34px; line-height:1; font-weight:600; letter-spacing:-.03em; font-variant-numeric:tabular-nums; color:var(--text)}
+.big .u{font-size:15px; color:var(--text2); margin-left:3px; font-weight:500}
+.big.warn{color:var(--accent)}
+.big.bad{color:var(--danger)}
+.main-cap{font-size:12px; color:var(--text3); padding-bottom:2px}
+.main-thr{margin-left:auto; font-size:12px; color:var(--text3); text-align:right; line-height:1.5}
+.main-thr b{color:var(--text2); font-weight:500; font-variant-numeric:tabular-nums}
+.chart{position:relative; height:66px; margin-top:8px}
+.chart svg{display:block; width:100%; height:100%}
+.chart .thr-label{position:absolute; right:0; top:0; font-size:10px; color:var(--text3); background:var(--surface); padding-left:4px; transform:translateY(-50%)}
+.chart-foot{display:flex; align-items:center; gap:6px; margin-top:8px; font-size:12px; color:var(--text3); font-variant-numeric:tabular-nums}
+.chart-foot b{color:var(--text); font-weight:600}
+.chart-foot .sep{opacity:.5}
+/* 八段明细 */
+.parts{display:flex; align-items:center; gap:8px; margin-top:9px; font-size:12px; color:var(--text3); white-space:nowrap; overflow:hidden}
+.parts .pbar{flex:1; display:flex; gap:1px; height:6px; min-width:60px}
+.parts .pbar i{display:block; height:100%; background:var(--text3); opacity:.35}
+.parts .pbar i.max{background:var(--accent); opacity:1}
+/* 指标方块：1px 凹槽 + 等宽数字，无投影 */
+.grid{display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border-top:1px solid var(--line); border-bottom:1px solid var(--line); margin:0 0 10px}
+.tile{background:var(--surface); padding:10px 12px 8px; min-height:112px; display:flex; flex-direction:column}
+.t-top{display:flex; align-items:baseline; gap:6px}
+.t-label{font-size:12px; color:var(--text3)}
+.t-delta{margin-left:auto; font-size:12.5px; color:var(--text3); font-variant-numeric:tabular-nums}
+.t-delta.up{color:var(--accent)}
+.t-delta.bad{color:var(--danger)}
+.t-delta.ok{color:var(--ok)}
+.t-value{margin-top:auto; font-size:25px; line-height:1; font-weight:600; letter-spacing:-.02em; font-variant-numeric:tabular-nums; color:var(--text); white-space:nowrap}
+.t-value .u{font-size:12px; color:var(--text2); margin-left:2px; font-weight:500}
+.t-value.bad{color:var(--danger)}
+.t-value.warn{color:var(--accent)}
+.t-spark{height:26px; margin-top:6px}
+.t-spark svg{display:block; width:100%; height:100%}
+.t-foot{font-size:12.5px; color:var(--text3); margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+/* 事件 */
+.events{margin:0 10px 10px; border:1px solid var(--line); border-radius:4px; background:var(--surface)}
+.ev-head{display:flex; align-items:center; gap:8px; padding:9px 12px; border-bottom:1px solid var(--line); font-size:12px; color:var(--text3)}
+.ev-head b{color:var(--text2); font-weight:500}
+.ev-head a{margin-left:auto; color:var(--text2); text-decoration:none; font-size:11.5px}
+.ev{display:flex; gap:9px; padding:9px 12px; align-items:flex-start; border-bottom:1px solid var(--line)}
+.ev:last-child{border-bottom:0}
+.ev-dot{width:5px; height:5px; border-radius:50%; margin-top:5px; flex:none; background:var(--text3)}
+.ev-dot.bad{background:var(--danger)}
+.ev-dot.warn{background:var(--accent)}
+.ev-body{min-width:0; flex:1}
+.ev-title{font-size:12px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ev-meta{font-size:12.5px; color:var(--text3); margin-top:2px; font-variant-numeric:tabular-nums}
+/* 出口 */
+.exit{display:flex; gap:1px; background:var(--line); border-top:1px solid var(--line); border-bottom:1px solid var(--line); margin-top:2px}
+.exit button{flex:1; min-height:44px; border:0; background:var(--surface); color:var(--text2); font:inherit; font-size:12px; display:flex; align-items:center; justify-content:center; gap:7px; cursor:pointer}
+.exit button:hover{background:var(--surface2); color:var(--text)}
+.exit svg{width:14px; height:14px}
+/* 状态：采样中 / 无数据 / 暂停 */
+html[data-phase="ready"] .only-loading,html[data-phase="paused"] .only-loading,html[data-phase="nodata"] .only-loading{display:none}
+html[data-phase="loading"] .only-ready{display:none}
+html[data-phase="nodata"] .main-card .only-ready{display:none}
+html[data-phase="nodata"] .strip{opacity:.32; filter:grayscale(1)}
+html[data-phase="nodata"] .only-nodata{display:block}
+.only-nodata{display:none}
+.skel{display:inline-block; height:.75em; width:3em; border-radius:2px; vertical-align:-.04em; background:var(--track); animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.nodata-box{padding:0 14px; height:150px; display:flex; flex-direction:column; justify-content:center; gap:7px}
+.nodata-box .nd-value{font-size:26px; font-weight:600; color:var(--text); letter-spacing:-.01em}
+.nodata-box .nd-sub{font-size:11.5px; color:var(--text3); display:flex; align-items:center; gap:8px}
+.nodata-box .mini-switch{margin-left:0}
+.nodata-box b{color:var(--text2); font-weight:500}
+.mini-switch{width:34px; height:20px; border-radius:999px; background:var(--track); position:relative; flex:none; margin-left:auto}
+.mini-switch i{position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:var(--text2); opacity:.7}
+.toast{position:fixed; left:50%; bottom:32px; transform:translate(-50%,14px); opacity:0; pointer-events:none; background:#e8eaed; color:#0b0d10; font-size:12px; padding:8px 14px; border-radius:6px; transition:.18s; z-index:40}
+.toast.show{opacity:1; transform:translate(-50%,0)}
+@media (max-width:520px){.stage{padding:16px 6px 40px}.device{width:min(412px,98vw)}}
+</style>
+</head>
+<body>
+
+<svg hidden aria-hidden="true" style="display:none">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="7" y="5.4" width="3.4" height="13.2" rx="1.2" fill="currentColor"/><rect x="13.6" y="5.4" width="3.4" height="13.2" rx="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.4v13.2c0 .8.9 1.3 1.6.9l10-6.6c.6-.4.6-1.4 0-1.8l-10-6.6c-.7-.4-1.6.1-1.6.9Z" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.4" y="8.4" width="11.2" height="11.2" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M15.6 8.4V6.2a2 2 0 0 0-2-2H6.2a2 2 0 0 0-2 2v7.4a2 2 0 0 0 2 2h2.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-article" viewBox="0 0 24 24"><rect x="5" y="3.6" width="14" height="16.8" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.4 8h7.2M8.4 11.6h7.2M8.4 15.2h4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+</svg>
+
+<header class="toolbar">
+  <h1>应用监控<span>运行面板 方向 D（dir-2 仪器）</span></h1>
+  <div class="ctrl" role="group" aria-label="主题">
+    <span class="ctrl-label">主题</span>
+    <button class="seg" data-theme-btn="dark" type="button">深色</button>
+    <button class="seg" data-theme-btn="light" type="button">浅色</button>
+  </div>
+  <div class="ctrl" role="group" aria-label="场景">
+    <span class="ctrl-label">场景</span>
+    <button class="seg is-on" data-scene-btn="calm" type="button">正常</button>
+    <button class="seg" data-scene-btn="slow" type="button">慢帧</button>
+  </div>
+  <div class="ctrl" role="group" aria-label="状态">
+    <span class="ctrl-label">状态</span>
+    <button class="seg is-on" data-state-btn="ready" type="button">就绪</button>
+    <button class="seg" data-state-btn="loading" type="button">采样中</button>
+    <button class="seg" data-state-btn="nodata" type="button">无数据</button>
+    <button class="seg" data-state-btn="paused" type="button">暂停</button>
+  </div>
+  <span class="hint">深色是参考稿的机体色；浅色走 App 现有色板</span>
+</header>
+
+<main class="stage">
+<section class="device" id="device">
+  <div class="statusbar">
+    <span>15:05</span>
+    <span class="sb-right"><span class="sb-bars"><i></i><i></i><i></i><i></i></span><span class="sb-battery"><i></i></span><span style="font-weight:500">61%</span></span>
+  </div>
+  <div class="page-head">
+    <span class="head-back"><svg width="23" height="23"><use href="#i-back"/></svg></span>
+    <span class="head-title">应用监控</span>
+    <span class="head-spacer"></span>
+    <button class="head-action pause-btn" type="button" aria-label="暂停采样"><svg class="pause-icon" width="20" height="20"><use href="#i-pause"/></svg></button>
+  </div>
+
+  <div class="scroll">
+    <div class="live">
+      <span class="dot"></span>
+      <b id="live-text">实时</b>
+      <span>·</span>
+      <span>60 秒窗</span>
+      <span class="live-right" id="live-right">1 秒前刷新</span>
+    </div>
+
+    <!-- 通道条：8 个帧阶段，越界的那一路亮琥珀 -->
+    <div class="strip" id="strip" aria-label="最慢一帧的八段耗时"></div>
+
+    <!-- 主卡：超预算 + 60 秒时序 + 阈值 -->
+    <div class="card main-card">
+      <div class="main only-ready">
+        <div class="main-top">
+          <span class="big" id="pct">8.0<span class="u">%</span></span>
+          <span class="main-cap">超预算</span>
+          <span class="main-thr">阈值 <b>10%</b><br><span id="thr-sub">120 Hz，预算 8 ms</span></span>
+        </div>
+        <div class="chart" id="chart"></div>
+        <div class="chart-foot">
+          最慢 <b id="worst">138.4 ms</b><span class="sep">/</span><span id="page">切换到「发布」</span>
+        </div>
+        <div class="parts"><span>八段</span><span class="pbar" id="pbar"></span><span id="parts">绘制 61.5</span></div>
+      </div>
+      <div class="main only-loading">
+        <div class="main-top"><span class="big"><span class="skel" style="width:2.2em"></span></span></div>
+        <div class="chart"></div>
+        <div class="chart-foot"><span class="skel" style="width:10em"></span></div>
+      </div>
+      <div class="only-nodata">
+        <div class="nodata-box">
+          <span class="nd-value">未检查</span>
+          <span class="nd-sub">慢帧日志未开启
+            <span class="mini-switch" role="switch" aria-checked="false" aria-label="慢帧日志"><i></i></span>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 指标方块：数字 + 迷你曲线 + 增量 -->
+    <div class="grid">
+      <div class="tile">
+        <div class="t-top"><span class="t-label">内存</span><span class="t-delta" id="mem-d">+2 MB</span></div>
+        <span class="t-value only-ready" id="pss">189<span class="u">MB</span></span>
+        <span class="t-value only-loading"><span class="skel" style="width:2.4em"></span></span>
+        <div class="t-spark"><svg id="mem-spark" viewBox="0 0 120 26" preserveAspectRatio="none"></svg></div>
+        <span class="t-foot only-ready" id="mem-foot">可用 5.8/12 GB</span>
+        <span class="t-foot only-loading"><span class="skel" style="width:5em"></span></span>
+      </div>
+      <div class="tile">
+        <div class="t-top"><span class="t-label">主线程</span><span class="t-delta" id="hang-d">0 次</span></div>
+        <span class="t-value only-ready" id="hang">无卡顿</span>
+        <span class="t-value only-loading"><span class="skel" style="width:2.8em"></span></span>
+        <div class="t-spark"><svg id="hang-spark" viewBox="0 0 120 26" preserveAspectRatio="none"></svg></div>
+        <span class="t-foot only-ready" id="hang-foot">本次进程</span>
+        <span class="t-foot only-loading"><span class="skel" style="width:3.2em"></span></span>
+      </div>
+      <div class="tile">
+        <div class="t-top"><span class="t-label">线程</span><span class="t-delta" id="thr-d">+1</span></div>
+        <span class="t-value only-ready" id="threads">62</span>
+        <span class="t-value only-loading"><span class="skel" style="width:1.4em"></span></span>
+        <div class="t-spark"><svg id="thr-spark" viewBox="0 0 120 26" preserveAspectRatio="none"></svg></div>
+        <span class="t-foot only-ready">Java 线程</span>
+        <span class="t-foot only-loading"><span class="skel" style="width:2.6em"></span></span>
+      </div>
+      <div class="tile">
+        <div class="t-top"><span class="t-label">错误日志</span><span class="t-delta" id="err-d">+1</span></div>
+        <span class="t-value only-ready" id="errors">2<span class="u">条</span></span>
+        <span class="t-value only-loading"><span class="skel" style="width:1.6em"></span></span>
+        <div class="t-spark"><svg id="err-spark" viewBox="0 0 120 26" preserveAspectRatio="none"></svg></div>
+        <span class="t-foot only-ready">ERROR 级别</span>
+        <span class="t-foot only-loading"><span class="skel" style="width:3em"></span></span>
+      </div>
+    </div>
+
+    <!-- 事件：把「日志里最值得看的几条」摆到面板上 -->
+    <div class="events">
+      <div class="ev-head"><b>事件</b><span id="ev-count">3 条</span><a href="#" id="ev-all">日志 ›</a></div>
+      <div class="ev"><span class="ev-dot"></span><div class="ev-body"><div class="ev-title" id="ev1">主线程卡顿 4.2 s</div><div class="ev-meta" id="ev1m">15:03:42，最近一次</div></div></div>
+      <div class="ev"><span class="ev-dot warn"></span><div class="ev-body"><div class="ev-title" id="ev2">慢帧 138.4 ms，绘制 61.5 ms</div><div class="ev-meta" id="ev2m">15:04:10，切换到「发布」</div></div></div>
+      <div class="ev"><span class="ev-dot bad"></span><div class="ev-body"><div class="ev-title" id="ev3">ERROR 网络请求失败（重试后成功）</div><div class="ev-meta" id="ev3m">15:04:22，GitHubAPI</div></div></div>
+    </div>
+
+    <div class="exit">
+      <button type="button" id="log-btn"><svg><use href="#i-article"/></svg>日志</button>
+      <button type="button" id="copy-btn"><svg><use href="#i-copy"/></svg>复制诊断摘要</button>
+    </div>
+  </div>
+</section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+const S={phase:"ready", scene:"calm", paused:false, timer:0, loadingTimer:0, series:{}};
+const $=(id)=>document.getElementById(id);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const NAMES=["等待","输入","动画","布局","绘制","上传","下发","交换"];
+const CALM=[13.0,4.2,16.1,7.4,22.4,3.1,6.8,2.2];
+const SLOW=[5.7,2.4,18.0,9.6,61.5,2.1,3.0,12.4];
+
+function seriesBase(kind){
+  const arr=[];
+  const isSlow=S.scene==="slow";
+  for(let i=0;i<60;i++){
+    let v;
+    if(kind==="mem") v=(isSlow?200:189)+rnd(-2,2);
+    else if(kind==="threads") v=(isSlow?70:62)+rnd(-1,1);
+    else if(kind==="hang") v=0;
+    else if(kind==="err") v=0;
+    else v=(isSlow?rnd(12,34):rnd(0,9));
+    arr.push(v);
+  }
+  return arr;
+}
+function initSeries(){
+  S.series.mem=seriesBase("mem");
+  S.series.threads=seriesBase("threads");
+  S.series.hang=seriesBase("hang");
+  S.series.err=seriesBase("err");
+  S.series.over=seriesBase("over");
+  S.series.errCum=2;
+  S.series.hangCount=0;
+}
+
+function push(arr,v){arr.push(v); if(arr.length>60) arr.shift();}
+
+function sparkline(svg, arr, color, area){
+  const w=120,h=26,min=Math.min(...arr),max=Math.max(...arr);
+  const span=Math.max(max-min,1);
+  const pts=arr.map((v,i)=>[i*(w/(arr.length-1)), h-2-((v-min)/span)*(h-5)]);
+  let d="M"+pts.map(([x,y])=>x.toFixed(1)+","+y.toFixed(1)).join(" L");
+  svg.innerHTML="";
+  if(area){
+    const poly=document.createElementNS("http://www.w3.org/2000/svg","path");
+    poly.setAttribute("d",d+" L"+w+","+h+" L0,"+h+" Z");
+    poly.setAttribute("fill",color); poly.setAttribute("opacity","0.08");
+    svg.appendChild(poly);
+  }
+  const p=document.createElementNS("http://www.w3.org/2000/svg","path");
+  p.setAttribute("d",d); p.setAttribute("fill","none");
+  p.setAttribute("stroke",color); p.setAttribute("stroke-width","1.2");
+  p.setAttribute("stroke-linejoin","round"); p.setAttribute("stroke-linecap","round");
+  svg.appendChild(p);
+}
+
+function barChart(host, arr, threshold, accent, danger, grid){
+  host.innerHTML="";
+  const ns="http://www.w3.org/2000/svg";
+  const svg=document.createElementNS(ns,"svg");
+  svg.setAttribute("viewBox","0 0 388 64");
+  svg.setAttribute("preserveAspectRatio","none");
+  host.appendChild(svg);
+  const w=388,h=64,bw=w/arr.length;
+  const max=Math.max(threshold*2, ...arr, 1);
+  // 基线
+  const base=document.createElementNS(ns,"line");
+  base.setAttribute("x1",0);base.setAttribute("y1",h-1);base.setAttribute("x2",w);base.setAttribute("y2",h-1);
+  base.setAttribute("stroke",grid);base.setAttribute("stroke-width","1");svg.appendChild(base);
+  // 柱
+  arr.forEach((v,i)=>{
+    const bh=Math.max(v>0?2:1, (v/max)*(h-6));
+    const r=document.createElementNS(ns,"rect");
+    r.setAttribute("x",(i*bw+0.8).toFixed(1)); r.setAttribute("y",(h-1-bh).toFixed(1));
+    r.setAttribute("width",Math.max(bw-1.6,1)); r.setAttribute("height",bh.toFixed(1));
+    r.setAttribute("fill", v>=threshold?danger:(v>0?"var(--text3)":grid));
+    r.setAttribute("opacity", v>=threshold?0.95:(v>0?0.38:0.9));
+    svg.appendChild(r);
+  });
+  // 阈值线
+  const ty=h-1-(threshold/max)*(h-6);
+  const line=document.createElementNS(ns,"line");
+  line.setAttribute("x1",0);line.setAttribute("y1",ty.toFixed(1));line.setAttribute("x2",w);line.setAttribute("y2",ty.toFixed(1));
+  line.setAttribute("stroke",danger);line.setAttribute("stroke-width","1");line.setAttribute("stroke-dasharray","3 4");line.setAttribute("opacity","0.7");
+  svg.appendChild(line);
+}
+
+function channelStrip(parts){
+  const maxIdx=parts.indexOf(Math.max(...parts));
+  const max=Math.max(...parts,1);
+  const strip=$("strip"); strip.innerHTML="";
+  parts.forEach((v,i)=>{
+    const cell=document.createElement("div");
+    cell.className="chan"+(i===maxIdx?" max":"");
+    cell.title=NAMES[i]+" "+v.toFixed(1)+"ms";
+    cell.innerHTML='<span class="cn">'+NAMES[i]+'</span><span class="cv">'+v.toFixed(1)+'</span><span class="cb"><i style="height:'+Math.max(2,(v/max)*16).toFixed(1)+'px"></i></span>';
+    strip.appendChild(cell);
+  });
+}
+
+function render(){
+  const isSlow=S.scene==="slow";
+  const pct=isSlow?rnd(8.2,12.4):rnd(1.4,4.6);
+  const worst=isSlow?rnd(122,178):rnd(18,29);
+  const page=isSlow?"切换到「发布」":"进入设置页";
+  const parts=(isSlow?SLOW:CALM).map(v=>v*rnd(0.92,1.08));
+  const pss=isSlow?Math.round(rnd(198,214)):Math.round(rnd(184,198));
+  const threads=isSlow?Math.round(rnd(68,74)):Math.round(rnd(60,64));
+  const hang=isSlow?rnd(0.8,2.4):0;
+  const errors=isSlow?5:2;
+
+  // 主卡
+  $("pct").innerHTML=pct.toFixed(1)+'<span class="u">%</span>';
+  $("pct").classList.toggle("warn",pct>=5&&pct<10);
+  $("pct").classList.toggle("bad",pct>=10);
+  $("worst").textContent=worst.toFixed(1)+" ms";
+  $("page").textContent=page;
+  $("thr-sub").textContent="120 Hz，预算 8 ms";
+  barChart($("chart"),S.series.over,10,"var(--accent)","var(--danger)","var(--grid)");
+  // 通道条 + 八段
+  channelStrip(parts);
+  const maxV=Math.max(...parts);
+  $("parts").textContent=NAMES[parts.indexOf(maxV)]+" "+maxV.toFixed(1);
+  const pbar=$("pbar"); pbar.innerHTML="";
+  parts.forEach((v,i)=>{const el=document.createElement("i"); el.style.flex=String(Math.max(v,1)); if(i===parts.indexOf(maxV)) el.className="max"; pbar.appendChild(el);});
+
+  // 方块
+  $("pss").innerHTML=pss+'<span class="u">MB</span>';
+  $("mem-d").textContent=Math.round(pss-S.series.mem[0])+" MB";
+  $("mem-d").className="t-delta"+(pss>S.series.mem[0]?" up":"");
+  $("mem-foot").textContent="可用 "+(isSlow?rnd(0.9,1.4):rnd(4.8,6.2)).toFixed(1)+"/12 GB";
+  $("hang").textContent=hang>0?hang.toFixed(1)+" s":"无卡顿";
+  $("hang").classList.toggle("bad",hang>0);
+  $("hang-d").textContent=hang>0?"1 次":"0 次";
+  $("hang-d").className="t-delta"+(hang>0?" bad":"");
+  $("hang-foot").textContent=hang>0?"最近一次卡顿":"本次进程";
+  $("threads").textContent=String(threads);
+  $("thr-d").textContent=(threads-S.series.threads[0]>=0?"+":"")+Math.round(threads-S.series.threads[0]);
+  $("errors").innerHTML=errors+'<span class="u">条</span>';
+  $("errors").classList.toggle("bad",errors>0);
+  $("err-d").textContent="+"+(errors-2);
+  $("err-d").className="t-delta bad";
+  $("ev-count").textContent=(isSlow?"5":"3")+" 条";
+  $("ev1").textContent=hang>0?"主线程卡顿 "+hang.toFixed(1)+" s":"首帧 164.7 ms";
+  $("ev1m").textContent=hang>0?"15:03:42，最近一次":"15:02:58，含建窗";
+  $("ev2").textContent="慢帧 "+worst.toFixed(1)+" ms，绘制 "+maxV.toFixed(1)+" ms";
+  $("ev3").textContent=isSlow?"ERROR 网络请求失败（重试后成功）":"ERROR 登录态续签失败（已回退）";
+  const liveTxt={ready:"实时",loading:"采集中",paused:"已暂停",nodata:"未开启"}[S.phase]||"实时";
+  $("live-text").textContent=liveTxt;
+  $("live-right").textContent=S.phase==="paused"?"—":S.phase==="nodata"?"未开启":S.phase==="loading"?"采集中":"1 秒前刷新";
+
+  // 曲线：末尾点用当前值
+  push(S.series.mem,pss); push(S.series.threads,threads); push(S.series.hang,hang>0?1:0); push(S.series.err,errors);
+  push(S.series.over,isSlow?rnd(14,34):rnd(2,10));
+  sparkline($("mem-spark"),S.series.mem,"var(--text2)",true);
+  sparkline($("thr-spark"),S.series.threads,"var(--text2)",true);
+  sparkline($("hang-spark"),S.series.hang,"var(--danger)",false);
+  sparkline($("err-spark"),S.series.err,"var(--danger)",false);
+}
+
+function tick(){ if(S.phase==="ready"&&!S.paused) render(); }
+function startLoop(){clearInterval(S.timer);S.timer=setInterval(tick,1000);}
+
+function setPhase(p){
+  S.phase=p; S.paused=(p==="paused");
+  $("live-text").textContent=({ready:"实时",loading:"采集中",paused:"已暂停",nodata:"未开启"})[p]||"实时";
+  $("live-right").textContent=p==="paused"?"—":p==="nodata"?"未开启":p==="loading"?"采集中":"1 秒前刷新";
+  document.documentElement.setAttribute("data-phase",p);
+  document.querySelectorAll("[data-state-btn]").forEach(b=>b.classList.toggle("is-on",b.dataset.stateBtn===p));
+  document.querySelectorAll(".pause-icon").forEach(i=>i.setAttribute("href",p==="paused"?"#i-play":"#i-pause"));
+  document.querySelectorAll(".pause-btn").forEach(b=>b.setAttribute("aria-label",p==="paused"?"继续采样":"暂停采样"));
+  clearTimeout(S.loadingTimer);
+  if(p==="loading") S.loadingTimer=setTimeout(()=>setPhase("ready"),3000);
+  if(p==="ready"){initSeries();render();startLoop();}
+  else if(p==="paused") clearInterval(S.timer);
+  else if(p==="nodata"){clearInterval(S.timer);$("live-right").textContent="未开启";}
+}
+function setTheme(t){document.documentElement.setAttribute("data-theme",t);document.querySelectorAll("[data-theme-btn]").forEach(b=>b.classList.toggle("is-on",b.dataset.themeBtn===t));}
+function setScene(s){S.scene=s;document.querySelectorAll("[data-scene-btn]").forEach(b=>b.classList.toggle("is-on",b.dataset.sceneBtn===s));initSeries();render();}
+
+document.querySelectorAll("[data-theme-btn]").forEach(b=>b.addEventListener("click",()=>setTheme(b.dataset.themeBtn)));
+document.querySelectorAll("[data-scene-btn]").forEach(b=>b.addEventListener("click",()=>setScene(b.dataset.sceneBtn)));
+document.querySelectorAll("[data-state-btn]").forEach(b=>b.addEventListener("click",()=>setPhase(b.dataset.stateBtn)));
+document.querySelectorAll(".pause-btn").forEach(b=>b.addEventListener("click",()=>setPhase(S.phase==="paused"?"ready":"paused")));
+
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),1600);}
+$("copy-btn").addEventListener("click",async()=>{
+  const txt=["应用监控，2.0.1 (425)，Android 16 (API 36)","帧 120Hz，超预算 "+ $("pct").textContent.trim()+"，最慢 "+$("worst").textContent,"内存 PSS "+$("pss").textContent.trim()+"，线程 "+$("threads").textContent,"主线程 "+$("hang").textContent+"，错误 "+$("errors").textContent].join("\n");
+  try{await navigator.clipboard.writeText(txt);}catch(_){}
+  toast("已复制");
+});
+$("log-btn").addEventListener("click",()=>toast("推进到日志页（原型不展开）"));
+$("ev-all").addEventListener("click",(e)=>{e.preventDefault();toast("推进到日志页（原型不展开）");});
+document.querySelectorAll(".mini-switch").forEach(sw=>sw.addEventListener("click",()=>{sw.classList.toggle("on");setPhase(sw.classList.contains("on")?"ready":"nodata");}));
+
+setTheme("dark");
+setScene("calm");
+setPhase("ready");
+</script>
+</body>
+</html>

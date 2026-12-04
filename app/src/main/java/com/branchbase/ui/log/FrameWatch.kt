@@ -102,6 +102,28 @@ object FrameWatch {
     /** 同类日志最小间隔（ms）。 */
     private const val MIN_GAP_MS = 400L
 
+    /** 面板时序的长度：60 个一秒桶。 */
+    internal const val SERIES_SIZE = 60
+
+    /**
+     * 面板读取的**只读快照**（不暴露可变缓冲）。
+     *
+     * `parts` 是副本；`overSeries` 是「老 → 新」的 60 个点（不足时前面补 0）。
+     */
+    internal data class FrameSnapshot(
+        val frames: Int,
+        val overBudget: Int,
+        val slowCount: Int,
+        val worstMs: Double,
+        val worstPage: String?,
+        val parts: DoubleArray?,
+        val hz: Double,
+        val budgetMs: Double,
+        val firstFrameMs: Double?,
+        val overSeries: FloatArray,
+        val windowStartMs: Long,
+    )
+
     /** 小结窗口（ms）。 */
     private const val SUMMARY_MS = 60_000L
 
@@ -176,6 +198,28 @@ object FrameWatch {
     private var lastLoggedAt = 0L
     private var lastLoggedTotal = 0.0
 
+    /** 统计字段的读锁：写路径是每帧（[callbackThread]），读路径是面板的 1Hz 快照。 */
+    private val statsLock = Any()
+
+    /** 进程首帧耗时（含建窗）：面板「首帧」卡片用；只在第一次帧回调时写入。 */
+    private var firstFrameMs: Double? = null
+
+    /** 最慢一帧的八段（快照要给出**副本**：不能把复用的 [frameParts] 交给读路径）。 */
+    private var lastSlowParts: DoubleArray? = null
+
+    /**
+     * 最近 60 秒的「每秒超预算比例」（%），环形缓冲。
+     *
+     * 面板的 60 秒柱状图直接读它；只在读快照时复制一次 60 个 float（1Hz）。
+     * 不落盘、不跨启动 —— 这是**面板的会话数据**，不是历史趋势（历史在日志里）。
+     */
+    private val overSeries = FloatArray(SERIES_SIZE)
+    private var seriesPos = 0
+    private var seriesCount = 0
+    private var bucketSecond = 0L
+    private var bucketFrames = 0
+    private var bucketOver = 0
+
     /**
      * 注册慢帧监听（主线程；由 `MainActivity.onCreate` 在 `setContent` 前调用）。
      *
@@ -244,14 +288,23 @@ object FrameWatch {
 
     /** 换窗口 / 重挂时用干净的统计窗口，不把上一个 Activity 的慢帧算进来。 */
     private fun resetWindow(now: Long) {
-        windowStart = now
-        frames = 0
-        overBudget = 0
-        slowCount = 0
-        worstMs = 0.0
-        worstPage = null
-        lastLoggedAt = 0L
-        lastLoggedTotal = 0.0
+        synchronized(statsLock) {
+            windowStart = now
+            frames = 0
+            overBudget = 0
+            slowCount = 0
+            worstMs = 0.0
+            worstPage = null
+            lastSlowParts = null
+            lastLoggedAt = 0L
+            lastLoggedTotal = 0.0
+            overSeries.fill(0f)
+            seriesPos = 0
+            seriesCount = 0
+            bucketSecond = 0L
+            bucketFrames = 0
+            bucketOver = 0
+        }
     }
 
     /** 刷新率真的变了才更新 + 记一条；同一 Hz 的其它显示变化（亮度等）不记。 */
@@ -301,12 +354,10 @@ object FrameWatch {
         if (!enabled) return
 
         // 首帧（窗口第一次绘制）的 TOTAL_DURATION 含建窗时间，天然是慢帧，不算。
-        // 但它是**启动段的收尾标记**，必须记：启动阶段那几条「启动 ▸ …」注脚是「只粘住不下线」的
-        // （注脚 = 最近一条 UI 类日志），没有这一行的话，之后的交互段慢帧会继续挂着启动标记。
-        // 真机现场：14 次启动的慢帧注脚 14/14 都是「git TLS 证书初始化完成」，而那只是**启动过程中**
-        // 打的一条日志 —— 它后面整整 1.2~2.9 秒的帧全被归到了它头上。
+        // 但它是**启动段的收尾标记**，必须记（见下）。
         if (metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) {
             val cost = metrics.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000.0
+            synchronized(statsLock) { if (firstFrameMs == null) firstFrameMs = cost }
             Logger.startupOnce("first-frame", "启动 ■ 首帧已上屏（含建窗 ${ms(cost)}ms）", STARTUP_TAG)
             return
         }
@@ -314,41 +365,126 @@ object FrameWatch {
         val parts = frameParts
         for (i in METRICS.indices) parts[i] = metrics.getMetric(METRICS[i]) / 1_000_000.0
         val total = parts[P_TOTAL]
+        val now = System.currentTimeMillis()
 
-        frames++
-        if (total >= budgetMs()) overBudget++
-        if (total >= slowMs()) {
-            slowCount++
-            if (total > worstMs) {
-                worstMs = total
-                worstPage = LogManager.lastUiMessage(excludeTag = TAG)
+        var logFrame = false
+        var logSummary = false
+        var sumWindowMs = 0L
+        var sumWorst = 0.0
+        var sumPage: String? = null
+        var sumSlow = 0
+        var sumOver = 0
+        var sumFrames = 0
+
+        synchronized(statsLock) {
+            accountBucketLocked(now, total)
+            frames++
+            if (total >= budgetMs()) overBudget++
+            if (total >= slowMs()) {
+                slowCount++
+                if (total > worstMs) {
+                    worstMs = total
+                    worstPage = LogManager.lastUiMessage(excludeTag = TAG)
+                    lastSlowParts = parts.copyOf()
+                }
+            }
+            if (shouldLogFrame(total, now, lastLoggedAt, lastLoggedTotal, slowMs())) {
+                lastLoggedAt = now
+                lastLoggedTotal = total
+                logFrame = true
+            }
+            if (now - windowStart >= SUMMARY_MS) {
+                sumWindowMs = now - windowStart
+                sumWorst = worstMs
+                sumPage = worstPage
+                sumSlow = slowCount
+                sumOver = overBudget
+                sumFrames = frames
+                logSummary = sumSlow > 0
+
+                windowStart = now
+                frames = 0
+                overBudget = 0
+                slowCount = 0
+                worstMs = 0.0
+                worstPage = null
+                lastLoggedTotal = 0.0
             }
         }
 
-        val now = System.currentTimeMillis()
-        if (shouldLogFrame(total, now, lastLoggedAt, lastLoggedTotal, slowMs())) {
-            lastLoggedAt = now
-            lastLoggedTotal = total
+        if (logFrame) {
             Logger.ui(formatSlowFrame(parts, dropped, LogManager.lastUiMessage(excludeTag = TAG)), TAG)
         }
-        if (now - windowStart >= SUMMARY_MS) {
-            if (slowCount > 0) {
-                Logger.ui(
-                    formatSummary(
-                        now - windowStart, worstMs, worstPage, slowCount, overBudget, frames,
-                        budgetMs(), displayHz,
-                    ),
-                    TAG,
-                )
-            }
-            windowStart = now
-            frames = 0
-            overBudget = 0
-            slowCount = 0
-            worstMs = 0.0
-            worstPage = null
-            lastLoggedTotal = 0.0
+        if (logSummary) {
+            Logger.ui(
+                formatSummary(sumWindowMs, sumWorst, sumPage, sumSlow, sumOver, sumFrames, budgetMs(), displayHz),
+                TAG,
+            )
         }
+    }
+
+    /**
+     * 每秒一个桶：把「这一秒的超预算比例」推进 60 点环形缓冲。
+     *
+     * 跨秒时先把上一秒结账；系统卡到漏了好几秒时补 0（时间轴不断裂）。
+     */
+    private fun accountBucketLocked(nowMs: Long, total: Double) {
+        val sec = nowMs / 1000L
+        if (bucketSecond == 0L) bucketSecond = sec
+        if (sec != bucketSecond) {
+            pushBucketLocked()
+            val gap = (sec - bucketSecond).toInt().coerceIn(0, SERIES_SIZE)
+            repeat((gap - 1).coerceAtLeast(0)) { pushSeriesLocked(0f) }
+            bucketSecond = sec
+        }
+        bucketFrames++
+        if (total >= budgetMs()) bucketOver++
+    }
+
+    private fun pushBucketLocked() {
+        val pct = if (bucketFrames > 0) bucketOver * 100f / bucketFrames else 0f
+        pushSeriesLocked(pct)
+        bucketFrames = 0
+        bucketOver = 0
+    }
+
+    private fun pushSeriesLocked(value: Float) {
+        overSeries[seriesPos] = value
+        seriesPos = (seriesPos + 1) % SERIES_SIZE
+        if (seriesCount < SERIES_SIZE) seriesCount++
+    }
+
+    /** 老 → 新；不足 60 个点时前面补 0（图表左端是「更早」）。 */
+    private fun seriesSnapshotLocked(): FloatArray {
+        val out = FloatArray(SERIES_SIZE)
+        if (seriesCount < SERIES_SIZE) {
+            for (i in 0 until seriesCount) out[SERIES_SIZE - seriesCount + i] = overSeries[i]
+        } else {
+            for (i in 0 until SERIES_SIZE) out[i] = overSeries[(seriesPos + i) % SERIES_SIZE]
+        }
+        return out
+    }
+
+    /**
+     * 面板读取的快照（主线程，1Hz）。
+     *
+     * 计数与 [parts] 都在 [statsLock] 内复制；[overSeries] 只给出副本，
+     * 调用方不能把面板的绘制和每帧更新混在同一个缓冲上。
+     */
+    internal fun snapshot(): FrameSnapshot = synchronized(statsLock) {
+        FrameSnapshot(
+            frames = frames,
+            overBudget = overBudget,
+            slowCount = slowCount,
+            worstMs = worstMs,
+            worstPage = worstPage,
+            parts = lastSlowParts?.copyOf(),
+            hz = displayHz,
+            budgetMs = budgetMs(),
+            firstFrameMs = firstFrameMs,
+            overSeries = seriesSnapshotLocked(),
+            windowStartMs = windowStart,
+        )
     }
 
     /**

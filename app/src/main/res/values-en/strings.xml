@@ -2442,4 +2442,44 @@
     <string name="install_unknown_sources_hint">Allow “Install unknown apps” first — the settings page has been opened for you.</string>
     <string name="install_handed_to_installer">Handed to the system installer</string>
     <string name="install_artifact_not_single_apk">This artifact does not contain exactly one APK, so it cannot be installed directly — share it to a file manager and pick the APK manually.</string>
+
+    <!-- App monitor (Settings → About & diagnostics → App monitor) -->
+    <string name="nav_app_monitor">App monitor</string>
+    <string name="label_monitor_over_budget">over budget</string>
+    <string name="label_monitor_threshold">Threshold %1$d%%</string>
+    <string name="label_monitor_budget_hz">%1$s Hz · budget %2$s ms</string>
+    <string name="label_monitor_worst">Worst</string>
+    <string name="label_monitor_parts">8 stages</string>
+    <string name="label_monitor_memory">Memory</string>
+    <string name="label_monitor_main_thread">Main thread</string>
+    <string name="label_monitor_threads">Threads</string>
+    <string name="label_monitor_errors">Errors</string>
+    <string name="label_monitor_java_threads">Java threads</string>
+    <string name="label_monitor_error_level">ERROR level</string>
+    <string name="label_monitor_this_process">This process</string>
+    <string name="label_monitor_last_hang">Last hang</string>
+    <string name="label_monitor_contain_window">Incl. window</string>
+    <string name="label_monitor_events">Events</string>
+    <string name="label_monitor_event_count">%1$d</string>
+    <string name="label_monitor_logs">Logs</string>
+    <string name="label_monitor_window">60s window</string>
+    <string name="label_monitor_avail">%1$s free</string>
+    <string name="label_monitor_entry_value">%1$d%% over</string>
+    <string name="action_monitor_pause">Pause</string>
+    <string name="action_monitor_resume">Resume</string>
+    <string name="state_monitor_live">Live</string>
+    <string name="state_monitor_paused">Paused</string>
+    <string name="state_monitor_off">Off</string>
+    <string name="state_monitor_sampling">Sampling…</string>
+    <string name="state_monitor_unchecked">Not checked</string>
+    <string name="state_monitor_no_events">No events</string>
+    <string name="note_monitor_frame_off">Slow-frame log is off</string>
+    <string name="action_copy_diagnostics">Copy diagnostics</string>
+    <string name="toast_diagnostics_copied">Copied</string>
+    <string name="unit_tiao">items</string>
+    <string name="value_no_hang">No hang</string>
+    <string-array name="monitor_stage_names">
+        <item>Wait</item><item>Input</item><item>Anim</item><item>Layout</item>
+        <item>Draw</item><item>Sync</item><item>Issue</item><item>Swap</item>
+    </string-array>
 </resources>

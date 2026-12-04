@@ -56,6 +56,20 @@ object HangWatch {
 
     @Volatile private var installed = false
 
+    /** 面板读取的最近一次卡顿（恢复后会把下界补成真实时长）。 */
+    @Volatile private var lastStuckMs = 0L
+    @Volatile private var lastStuckAt = 0L
+    @Volatile private var hangCount = 0
+
+    internal data class HangSnapshot(
+        val lastStuckMs: Long,
+        val lastAtMs: Long,
+        val count: Int,
+    )
+
+    /** 面板 / 设置入口用的只读快照（无锁：三个字段各自 volatile，读到的组合最多差一次事件）。 */
+    internal fun snapshot(): HangSnapshot = HangSnapshot(lastStuckMs, lastStuckAt, hangCount)
+
     @Volatile private var enabled = true
 
     /**
@@ -164,6 +178,9 @@ object HangWatch {
                 if (shouldReport(elapsed, now, lastAt, lastElapsed)) {
                     lastAt = now
                     lastElapsed = elapsed
+                    hangCount++
+                    lastStuckMs = elapsed
+                    lastStuckAt = now
                     report(elapsed)
                 }
             }
@@ -194,6 +211,9 @@ object HangWatch {
     }
 
     private fun logRecovered(stuckMs: Long) {
+        // 恢复这一刻才知道真实时长：把卡住时记下的下界补成真实值，面板读的就是它
+        lastStuckMs = stuckMs
+        lastStuckAt = System.currentTimeMillis()
         val page = LogManager.lastUiMessage(excludeTag = MAIN_THREAD_LOG_TAG)
         LogManager.log(
             LogCategory.LOCAL_TASK, LogLevel.WARN, MAIN_THREAD_LOG_TAG,
