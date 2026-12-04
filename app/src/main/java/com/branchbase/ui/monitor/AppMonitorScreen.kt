@@ -31,8 +31,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -97,39 +97,47 @@ fun AppMonitorScreen(onBack: () -> Unit, onOpenLog: () -> Unit) {
 
     var paused by remember { mutableStateOf(false) }
     var frameEnabled by remember { mutableStateOf(FrameWatch.isEnabled()) }
-    var snapshot by remember { mutableStateOf(FrameWatch.snapshot()) }
-    var live by remember { mutableStateOf<LiveFacts?>(null) }
-    var ticks by remember { mutableIntStateOf(0) }
-    var memSeries by remember { mutableStateOf(FloatArray(60)) }
-    var threadSeries by remember { mutableStateOf(FloatArray(60)) }
-    var errorSeries by remember { mutableStateOf(FloatArray(60)) }
-    var hangSeries by remember { mutableStateOf(FloatArray(60)) }
+    var loading by remember { mutableStateOf(true) }
+
+    // 431：所有会每秒变化的量都放进 State，交给各自的卡去读。
+    // 父级不读 .value —— 否则 1Hz 的采样会把整页（含事件、出口）一起重组，
+    // 真机上实测每秒一条 20–40ms 慢帧。
+    val snapshot = remember { mutableStateOf(FrameWatch.snapshot()) }
+    val live = remember { mutableStateOf<LiveFacts?>(null) }
+    val memSeries = remember { mutableStateOf(FloatArray(60)) }
+    val threadSeries = remember { mutableStateOf(FloatArray(60)) }
+    val errorSeries = remember { mutableStateOf(FloatArray(60)) }
+    val hangSeries = remember { mutableStateOf(FloatArray(60)) }
     val events = remember { LogManager.all().filter { it.level == LogLevel.WARN || it.level == LogLevel.ERROR }.take(5) }
 
     LaunchedEffect(paused) {
         if (paused) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var first = true
+            var tick = 0
             while (isActive) {
-                snapshot = FrameWatch.snapshot()
-                val facts = withContext(Dispatchers.IO) { readFacts(context) }
-                live = facts
-                val pssMb = facts.pssKb / 1024f
-                val threads = facts.threads.toFloat()
-                val errors = facts.errors.toFloat()
-                val hang = if (facts.hangMs > 0) 1f else 0f
-                memSeries = if (first) FloatArray(60) { pssMb } else push(memSeries, pssMb)
-                threadSeries = if (first) FloatArray(60) { threads } else push(threadSeries, threads)
-                errorSeries = if (first) FloatArray(60) { errors } else push(errorSeries, errors)
-                hangSeries = if (first) FloatArray(60) { hang } else push(hangSeries, hang)
-                first = false
-                ticks++
+                snapshot.value = FrameWatch.snapshot()
+                // 帧卡 1Hz；内存 / 线程 / 错误 / sparkline 2Hz（本来就是 2 秒口径）。
+                if (tick % 2 == 0) {
+                    val facts = withContext(Dispatchers.IO) { readFacts(context) }
+                    live.value = facts
+                    val pssMb = facts.pssKb / 1024f
+                    val threads = facts.threads.toFloat()
+                    val errors = facts.errors.toFloat()
+                    val hang = if (facts.hangMs > 0) 1f else 0f
+                    memSeries.value = if (first) FloatArray(60) { pssMb } else push(memSeries.value, pssMb)
+                    threadSeries.value = if (first) FloatArray(60) { threads } else push(threadSeries.value, threads)
+                    errorSeries.value = if (first) FloatArray(60) { errors } else push(errorSeries.value, errors)
+                    hangSeries.value = if (first) FloatArray(60) { hang } else push(hangSeries.value, hang)
+                    first = false
+                    loading = false
+                }
+                tick++
                 delay(1_000)
             }
         }
     }
 
-    val loading = ticks == 0
     Column(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
@@ -154,10 +162,10 @@ fun AppMonitorScreen(onBack: () -> Unit, onOpenLog: () -> Unit) {
                 frameEnabled = frameEnabled,
                 loading = loading,
             )
-            ChannelStrip(snapshot.parts, frameEnabled)
+            ChannelStrip(snapshot, frameEnabled)
 
             FrameCard(
-                snapshot = snapshot,
+                snapshotState = snapshot,
                 frameEnabled = frameEnabled,
                 loading = loading,
                 onEnableFrame = {
@@ -167,114 +175,22 @@ fun AppMonitorScreen(onBack: () -> Unit, onOpenLog: () -> Unit) {
                 },
             )
 
-            val facts = live
             if (columns == 2) {
                 Row(Modifier.padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricTile(
-                        label = stringResource(R.string.label_monitor_memory),
-                        value = facts?.let { formatMemoryKb(it.pssKb) } ?: "—",
-                        unit = "",
-                        delta = facts?.let { memDelta(it.pssKb, memSeries) },
-                        deltaTone = MonitorTone.WARN,
-                        series = memSeries,
-                        foot = facts?.let {
-                            stringResource(R.string.label_monitor_avail, formatGb(it.availBytes))
-                        } ?: stringResource(R.string.state_monitor_unchecked),
-                        loading = loading,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MetricTile(
-                        label = stringResource(R.string.label_monitor_main_thread),
-                        value = facts?.let { if (it.hangMs > 0) formatOneDecimal(it.hangMs / 1000.0) + " s" else stringResource(R.string.value_no_hang) } ?: "—",
-                        unit = "",
-                        delta = facts?.let { if (it.hangCount > 0) "${it.hangCount} 次" else "0 次" },
-                        deltaTone = if ((facts?.hangCount ?: 0) > 0) MonitorTone.BAD else MonitorTone.OK,
-                        series = hangSeries,
-                        foot = facts?.let {
-                            stringResource(if (it.hangMs > 0) R.string.label_monitor_last_hang else R.string.label_monitor_this_process)
-                        } ?: stringResource(R.string.state_monitor_unchecked),
-                        loading = loading,
-                        tone = if ((facts?.hangMs ?: 0) > 0) MonitorTone.BAD else MonitorTone.OK,
-                        modifier = Modifier.weight(1f),
-                    )
+                    MonitorTile(TileKind.Memory, live, memSeries, loading, Modifier.weight(1f))
+                    MonitorTile(TileKind.MainThread, live, hangSeries, loading, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricTile(
-                        label = stringResource(R.string.label_monitor_threads),
-                        value = facts?.threads?.toString() ?: "—",
-                        unit = "",
-                        delta = facts?.let { threadDelta(it.threads, threadSeries) },
-                        deltaTone = MonitorTone.OK,
-                        series = threadSeries,
-                        foot = stringResource(R.string.label_monitor_java_threads),
-                        loading = loading,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MetricTile(
-                        label = stringResource(R.string.label_monitor_errors),
-                        value = facts?.errors?.toString() ?: "—",
-                        unit = stringResource(R.string.unit_tiao),
-                        delta = facts?.let { "+${it.errors}" },
-                        deltaTone = if ((facts?.errors ?: 0) > 0) MonitorTone.BAD else MonitorTone.OK,
-                        series = errorSeries,
-                        foot = stringResource(R.string.label_monitor_error_level),
-                        loading = loading,
-                        tone = if ((facts?.errors ?: 0) > 0) MonitorTone.BAD else MonitorTone.OK,
-                        modifier = Modifier.weight(1f),
-                    )
+                    MonitorTile(TileKind.Threads, live, threadSeries, loading, Modifier.weight(1f))
+                    MonitorTile(TileKind.Errors, live, errorSeries, loading, Modifier.weight(1f))
                 }
             } else {
                 Column(Modifier.padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricTile(
-                        label = stringResource(R.string.label_monitor_memory),
-                        value = facts?.let { formatMemoryKb(it.pssKb) } ?: "—",
-                        unit = "",
-                        delta = facts?.let { memDelta(it.pssKb, memSeries) },
-                        deltaTone = MonitorTone.WARN,
-                        series = memSeries,
-                        foot = facts?.let { stringResource(R.string.label_monitor_avail, formatGb(it.availBytes)) }
-                            ?: stringResource(R.string.state_monitor_unchecked),
-                        loading = loading,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    MetricTile(
-                        label = stringResource(R.string.label_monitor_main_thread),
-                        value = facts?.let { if (it.hangMs > 0) formatOneDecimal(it.hangMs / 1000.0) + " s" else stringResource(R.string.value_no_hang) } ?: "—",
-                        unit = "",
-                        delta = facts?.let { if (it.hangCount > 0) "${it.hangCount} 次" else "0 次" },
-                        deltaTone = if ((facts?.hangCount ?: 0) > 0) MonitorTone.BAD else MonitorTone.OK,
-                        series = hangSeries,
-                        foot = facts?.let {
-                            stringResource(if (it.hangMs > 0) R.string.label_monitor_last_hang else R.string.label_monitor_this_process)
-                        } ?: stringResource(R.string.state_monitor_unchecked),
-                        loading = loading,
-                        tone = if ((facts?.hangMs ?: 0) > 0) MonitorTone.BAD else MonitorTone.OK,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    MetricTile(
-                        label = stringResource(R.string.label_monitor_threads),
-                        value = facts?.threads?.toString() ?: "—",
-                        unit = "",
-                        delta = facts?.let { threadDelta(it.threads, threadSeries) },
-                        deltaTone = MonitorTone.OK,
-                        series = threadSeries,
-                        foot = stringResource(R.string.label_monitor_java_threads),
-                        loading = loading,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    MetricTile(
-                        label = stringResource(R.string.label_monitor_errors),
-                        value = facts?.errors?.toString() ?: "—",
-                        unit = stringResource(R.string.unit_tiao),
-                        delta = facts?.let { "+${it.errors}" },
-                        deltaTone = if ((facts?.errors ?: 0) > 0) MonitorTone.BAD else MonitorTone.OK,
-                        series = errorSeries,
-                        foot = stringResource(R.string.label_monitor_error_level),
-                        loading = loading,
-                        tone = if ((facts?.errors ?: 0) > 0) MonitorTone.BAD else MonitorTone.OK,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    MonitorTile(TileKind.Memory, live, memSeries, loading, Modifier.fillMaxWidth())
+                    MonitorTile(TileKind.MainThread, live, hangSeries, loading, Modifier.fillMaxWidth())
+                    MonitorTile(TileKind.Threads, live, threadSeries, loading, Modifier.fillMaxWidth())
+                    MonitorTile(TileKind.Errors, live, errorSeries, loading, Modifier.fillMaxWidth())
                 }
             }
 
@@ -282,7 +198,7 @@ fun AppMonitorScreen(onBack: () -> Unit, onOpenLog: () -> Unit) {
             ExitCard(
                 onOpenLog = onOpenLog,
                 onCopy = {
-                    val digest = buildDigest(snapshot, live)
+                    val digest = buildDigest(snapshot.value, live.value)
                     clipboard.setText(AnnotatedString(digest))
                     Toast.makeText(context, context.getString(R.string.toast_diagnostics_copied), Toast.LENGTH_SHORT).show()
                 },
@@ -364,7 +280,7 @@ private fun buildDigest(snapshot: FrameWatch.FrameSnapshot, live: LiveFacts?): S
     }
     return diagnosticsDigest(
         DigestFacts(
-            version = "${BuildConfig.ENGINEERING_VERSION} (${BuildConfig.STANDARD_VERSION})",
+            version = BuildConfig.STANDARD_VERSION,
             android = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
             hz = snapshot.hz,
             percent = percent,
@@ -429,7 +345,8 @@ private fun LiveRow(paused: Boolean, frameEnabled: Boolean, loading: Boolean) {
 }
 
 @Composable
-private fun ChannelStrip(parts: DoubleArray?, frameEnabled: Boolean) {
+private fun ChannelStrip(snapshot: State<FrameWatch.FrameSnapshot>, frameEnabled: Boolean) {
+    val parts = snapshot.value.parts
     val names = stringArrayResource(R.array.monitor_stage_names)
     val max = if (parts == null) -1 else dominantPartIndex(parts)
     val maxValue = parts?.maxOrNull() ?: 0.0
@@ -483,14 +400,16 @@ private fun ChannelStrip(parts: DoubleArray?, frameEnabled: Boolean) {
 
 @Composable
 private fun FrameCard(
-    snapshot: FrameWatch.FrameSnapshot,
+    snapshotState: State<FrameWatch.FrameSnapshot>,
     frameEnabled: Boolean,
     loading: Boolean,
     onEnableFrame: () -> Unit,
 ) {
-    val percent = overBudgetPercent(snapshot.overBudget, snapshot.frames)
+    // 431：只在帧卡里读快照；父级不读，1Hz 刷新不会带着事件/出口一起重组。
+    val s = snapshotState.value
+    val percent = overBudgetPercent(s.overBudget, s.frames)
     val tone = percentTone(percent)
-    val dominant = dominantPartIndex(snapshot.parts)
+    val dominant = dominantPartIndex(s.parts)
     val names = stringArrayResource(R.array.monitor_stage_names)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp)
@@ -556,8 +475,8 @@ private fun FrameCard(
                 Text(
                     stringResource(
                         R.string.label_monitor_budget_hz,
-                        formatOneDecimal(snapshot.hz),
-                        formatOneDecimal(snapshot.budgetMs),
+                        formatOneDecimal(s.hz),
+                        formatOneDecimal(s.budgetMs),
                     ),
                     fontSize = 11.sp,
                     color = Primer.TextTertiary,
@@ -566,7 +485,7 @@ private fun FrameCard(
         }
         Spacer(Modifier.height(8.dp))
         SeriesChart(
-            series = snapshot.overSeries,
+            snapshot = snapshotState,
             threshold = 10f,
             modifier = Modifier.fillMaxWidth().height(64.dp),
         )
@@ -579,15 +498,15 @@ private fun FrameCard(
             )
             Spacer(Modifier.width(4.dp))
             Text(
-                formatOneDecimal(snapshot.worstMs) + " ms",
+                formatOneDecimal(s.worstMs) + " ms",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Primer.TextPrimary,
             )
-            if (!snapshot.worstPage.isNullOrBlank()) {
+            if (!s.worstPage.isNullOrBlank()) {
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "/ ${snapshot.worstPage}",
+                    "/ ${s.worstPage}",
                     fontSize = 12.sp,
                     color = Primer.TextTertiary,
                     maxLines = 1,
@@ -595,7 +514,7 @@ private fun FrameCard(
                 )
             }
         }
-        if (snapshot.parts != null && dominant >= 0) {
+        if (s.parts != null && dominant >= 0) {
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -605,7 +524,7 @@ private fun FrameCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Row(Modifier.weight(1f).height(6.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                    snapshot.parts.forEachIndexed { i, v ->
+                    s.parts.forEachIndexed { i, v ->
                         Box(
                             Modifier.weight(v.toFloat().coerceAtLeast(0.5f)).fillMaxSize()
                                 .background(if (i == dominant) Primer.Orange500 else Primer.Gray200),
@@ -614,7 +533,7 @@ private fun FrameCard(
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "${names[dominant]} ${formatOneDecimal(snapshot.parts[dominant])}",
+                    "${names[dominant]} ${formatOneDecimal(s.parts[dominant])}",
                     fontSize = 11.sp,
                     color = Primer.TextTertiary,
                     maxLines = 1,
@@ -626,6 +545,84 @@ private fun FrameCard(
     Spacer(Modifier.height(8.dp))
 }
 
+private enum class TileKind { Memory, MainThread, Threads, Errors }
+
+/**
+ * 431：方块自己读 State（2Hz），父级不读 live/series —— 1Hz 的帧刷新不会再带着四块方块重组。
+ */
+@Composable
+private fun MonitorTile(
+    kind: TileKind,
+    live: State<LiveFacts?>,
+    series: State<FloatArray>,
+    loading: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val facts = live.value
+    val label: String
+    val value: String
+    val unit: String
+    val delta: String?
+    val deltaTone: MonitorTone
+    val foot: String
+    val tone: MonitorTone
+    when (kind) {
+        TileKind.Memory -> {
+            label = stringResource(R.string.label_monitor_memory)
+            value = facts?.let { formatMemoryKb(it.pssKb) } ?: "—"
+            unit = ""
+            delta = facts?.let { memDelta(it.pssKb, series.value) }
+            deltaTone = MonitorTone.WARN
+            foot = facts?.let { stringResource(R.string.label_monitor_avail, formatGb(it.availBytes)) }
+                ?: stringResource(R.string.state_monitor_unchecked)
+            tone = MonitorTone.OK
+        }
+        TileKind.MainThread -> {
+            label = stringResource(R.string.label_monitor_main_thread)
+            value = facts?.let {
+                if (it.hangMs > 0) formatOneDecimal(it.hangMs / 1000.0) + " s" else stringResource(R.string.value_no_hang)
+            } ?: "—"
+            unit = ""
+            delta = facts?.let { if (it.hangCount > 0) "${it.hangCount} 次" else "0 次" }
+            deltaTone = if ((facts?.hangCount ?: 0) > 0) MonitorTone.BAD else MonitorTone.OK
+            foot = facts?.let {
+                stringResource(if (it.hangMs > 0) R.string.label_monitor_last_hang else R.string.label_monitor_this_process)
+            } ?: stringResource(R.string.state_monitor_unchecked)
+            tone = if ((facts?.hangMs ?: 0) > 0) MonitorTone.BAD else MonitorTone.OK
+        }
+        TileKind.Threads -> {
+            label = stringResource(R.string.label_monitor_threads)
+            value = facts?.threads?.toString() ?: "—"
+            unit = ""
+            delta = facts?.let { threadDelta(it.threads, series.value) }
+            deltaTone = MonitorTone.OK
+            foot = stringResource(R.string.label_monitor_java_threads)
+            tone = MonitorTone.OK
+        }
+        TileKind.Errors -> {
+            label = stringResource(R.string.label_monitor_errors)
+            value = facts?.errors?.toString() ?: "—"
+            unit = stringResource(R.string.unit_tiao)
+            delta = facts?.let { "+${it.errors}" }
+            deltaTone = if ((facts?.errors ?: 0) > 0) MonitorTone.BAD else MonitorTone.OK
+            foot = stringResource(R.string.label_monitor_error_level)
+            tone = if ((facts?.errors ?: 0) > 0) MonitorTone.BAD else MonitorTone.OK
+        }
+    }
+    MetricTile(
+        label = label,
+        value = value,
+        unit = unit,
+        delta = delta,
+        deltaTone = deltaTone,
+        series = series,
+        foot = foot,
+        loading = loading,
+        modifier = modifier,
+        tone = tone,
+    )
+}
+
 @Composable
 private fun MetricTile(
     label: String,
@@ -633,7 +630,7 @@ private fun MetricTile(
     unit: String,
     delta: String?,
     deltaTone: MonitorTone,
-    series: FloatArray,
+    series: State<FloatArray>,
     foot: String,
     loading: Boolean,
     modifier: Modifier = Modifier,
@@ -700,10 +697,11 @@ private fun MetricTile(
 }
 
 @Composable
-private fun Sparkline(series: FloatArray, color: Color, modifier: Modifier) {
+private fun Sparkline(series: State<FloatArray>, color: Color, modifier: Modifier) {
     val grid = Primer.Gray200
     Canvas(modifier) {
-        val values = series.filter { !it.isNaN() }
+        // 在绘制阶段读 series：只重绘，不触发整块方块重组
+        val values = series.value.filter { !it.isNaN() }
         if (values.size < 2) return@Canvas
         val min = values.minOrNull() ?: 0f
         val max = values.maxOrNull() ?: 0f
@@ -723,12 +721,13 @@ private fun Sparkline(series: FloatArray, color: Color, modifier: Modifier) {
 }
 
 @Composable
-private fun SeriesChart(series: FloatArray, threshold: Float, modifier: Modifier) {
+private fun SeriesChart(snapshot: State<FrameWatch.FrameSnapshot>, threshold: Float, modifier: Modifier) {
     val normal = Primer.Gray300
     val over = Primer.DangerText
     val warning = Primer.Orange500
     val grid = Primer.Border
     Canvas(modifier) {
+        val series = snapshot.value.overSeries
         val w = size.width
         val h = size.height
         val max = maxOf(threshold * 2f, series.maxOrNull() ?: 0f, 1f)
