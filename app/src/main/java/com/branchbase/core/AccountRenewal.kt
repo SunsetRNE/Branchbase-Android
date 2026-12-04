@@ -1,7 +1,6 @@
 package com.branchbase.core
 
 import android.content.Context
-import com.branchbase.BuildConfig
 import com.branchbase.ui.auth.OAuthCredentials
 import com.branchbase.ui.log.Logger
 import kotlinx.coroutines.Dispatchers
@@ -151,17 +150,10 @@ object AccountRenewal {
 
     /** 真正去换一次（调用方必须已持有该账号的锁）。 */
     private suspend fun doRenew(io: IO, account: Account): String? {
-        // 紧急护栏（428）：427 的 debug 包在 AccountChecks → nativeRefreshToken 里被
-        // CheckJNI 判成 invalid jobject 后 SIGABRT（tombstone_31，2026-12-04 17:07）。
-        // 本地 build 用的 `jniLibs` 是过期 .so；428 已换回 CI 的 arm64 构建，
-        // 但 debug 包暂时仍不自动续期，避免在验证前再次踩到同一个 JNI 边界。
-        if (BuildConfig.DEBUG) {
-            Logger.net(
-                "续期跳过：debug 包暂不自动续期（427 的 nativeRefreshToken 曾触发 JNI SIGABRT；428 换库后待真机复核）",
-                "Account",
-            )
-            return null
-        }
+        // 428 曾在这里加过「debug 包早退、不自动续期」的临时护栏，用来绕开过期 `jniLibs`
+        // 触发的 JNI SIGABRT。432 撤掉：根因是本地 .so 过期（已换回 CI 构建），护栏只覆盖
+        // debug/dev/trial（release / perfBeta 一直在续期），还让单测里的续期路径全部变成 0 请求。
+        // 缺符号的风险由 `RustBridge` 的 `UnsatisfiedLinkError → ENGINE_UNAVAILABLE` 兜住。
         val refresh = AccountStore.refreshTokenOf(account.session)
         if (refresh.isBlank()) {
             // 这一条也要打：日志里连「为什么没续期」都查不到的话，下次还是只能靠猜

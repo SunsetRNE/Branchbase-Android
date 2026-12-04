@@ -149,6 +149,14 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    在 `Canvas` 的绘制阶段读 state，只重绘不重组。摘要第一行的版本号改为只写 `STANDARD_VERSION`
    （原先 `2.0.1 (2.0.1-…)` 重复）。验收仍以 perfBeta（非 debuggable）的面板停留 30 秒为准。
 
+⑧ **撤销 debug 包暂停续期的临时护栏**（2026-12-04，versionCode 432）：428 为绕开过期 `jniLibs`
+   的 JNI 崩溃，让 debug / dev / trial 的 `doRenew` 直接早退、不再自动续期。代价有两层：一是
+   `SingleFlightRefreshTest` 的 4 条（并发单飞 / 网络失败保留旧会话 / 不同账号各自续期 / 同令牌
+   仍触发一次）在 debug 变体下全部变成 0 请求 —— 428–431 只跑了子集与 `assembleDebug`，直到 432
+   跑全量 `:app` 才暴露；二是护栏只覆盖 debug，release / perfBeta 一直在自动续期，真正的修复是
+   428 换回 CI 的 `.so`。现撤掉早退，只保留 `RustBridge` 的
+   `UnsatisfiedLinkError → ENGINE_UNAVAILABLE` 护栏。`:app` **1703 / 0 / 1 skipped**。
+
 ### 2.0.0
 
 APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重绘），故主版本号抬到 2.0.0。
@@ -7951,8 +7959,12 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（431 → 129）
+## 三、`versionCode` 流水（432 → 129）
 
+- **432**：撤销 428 的「debug 包暂停自动续期」临时护栏（根因是过期 `.so`，428 已换回 CI 构建；
+  护栏让 `SingleFlightRefreshTest` 的 4 条在 debug 变体下变成 0 请求），保留 `RustBridge`
+  缺符号的 `ENGINE_UNAVAILABLE` 兜底；`:app` 1703 / 0 / 1 skipped（2.0.1）
+  —— 上面 §二 2.0.1 ⑧（一次提交，故 +1）。
 - **431**：应用监控刷新开销：state 下沉到帧卡/方块、方块 2 秒一刷、图表在 draw 阶段读 state，
   避免 1Hz 整页重组；摘要版本号去重（2.0.1）
   —— 上面 §二 2.0.1 ⑦（一次提交，故 +1）。
