@@ -4,8 +4,11 @@
 > 按什么边界抽、每批怎么验收」定下来；下一单从本文 §5 的 B1 开始。
 >
 > **进度**：**B1 已落地（versionCode 435）** —— `:theme-api` 纯令牌模块已建，745 行搬入，`:app` 依赖它，
-> 行为零变化；Kotlin 包名仍是 `com.branchbase.ui.theme`（跨模块 split package），B2 起收敛到
-> `com.branchbase.theme`。下一批是 **B2（436）：`:ui-kit`**。
+> 行为零变化；Kotlin 包名仍是 `com.branchbase.ui.theme`（跨模块 split package）。
+> **B2a 已落地（versionCode 436）** —— `:ui-kit` 建成，只搬对 `:app` **零耦合**的 6 个文件 / 4,008 行
+> （`BranchbaseIcons` 3,714 + `TintChip` / `TintTag` / `LoadState` / `LocalizedText`(+Compose) 294），
+> `:app` 源码零改动。**B2 的其余部分（阴影对 + `CardSurface` / `DrawerOptionRow`、读设置的 3 个组件、
+> 271 个字符串、包名收敛）拆到 B2b 与 B3 / B7**，理由见 §5 备注与 §8。
 >
 > 依据：`PLAN.md` §二.3 / §二.4 / §五.3、`docs/specs/BUILD-NOTES.md` §10.3 / §10.6。
 > 本文所有计数都可对着 `HEAD c9e34d0` 复现（口径写在 §1.6）。
@@ -236,7 +239,8 @@ interface BrowseEnhancements {
 |---|---|---|---|---|
 | **B0（本轮 434）** | 规格 + `PLAN` 记账 | 本文、`PLAN.md`、`VERSION-NOTES` | 文档门禁；无 Kotlin / Rust 变化 | 删提交 |
 | **B1（435）** ✅ 已落地 | `:theme-api` 纯令牌 | 5 个文件 / 745 行（§3.2） | `:app:testDebugUnitTest` 不变；`assembleDebug`；无 R 依赖扫描（模块源码 0 处 `com.branchbase.R`） | 删模块 + 依赖，文件移回 |
-| **B2（436）** | `:ui-kit` 组件 + 图标 + 271 个独占字符串 | 公共件 829 行 + `BranchbaseIcons` 3,714 行 + `values` / `values-en` | i18n 门禁；`getIdentifier` 仍 0；`:app` 测试不变；APK 体积记录 | 资源与文件移回 |
+| **B2a（436）** ✅ 已落地 | `:ui-kit` 里对 `:app` 零耦合的部分 | `BranchbaseIcons` 3,714 行 + `TintChip` / `TintTag` / `LoadState` / `LocalizedText`(+Compose) 294 行 = 6 文件 / 4,008 行 | `:app:testDebugUnitTest` 不变；`assembleDebug`；无 R 依赖扫描（模块源码 0 处 `com.branchbase.R`） | 删模块 + 依赖，文件移回 |
+| **B2b（437）** | 阴影对 + `CardSurface` / `DrawerOptionRow` | `CardShadow.kt` 210 + `CardShadowModifier.kt` 334 + `CardSurface` 56 + `DrawerOptionRow` 91 = 691 行 | `sigmaToMaskFilterRadius` 的 `internal` 可见性；`CardShadowSourceTest` / `CacheIoSourceTest` 的扫描路径；`:app` 测试不变 | 同上 |
 | **B3（437）** | `:feature-browse` 骨架 + 只读模型 / 解析 + 引擎接口 | `RepositoryModels` 的纯解析部分、`SearchQuery` 纯逻辑、`SearchTarget`、`UriSchemeGuard`、面包屑 / 路径 | 现有 `SearchQueryTest` / `SearchPagingTest` / `BreadcrumbPathTest` / `UriSchemeGuardTest` 迁到模块；`:app` 通过 | 删模块 + 依赖，测试移回 |
 | **B4（438）** | README 渲染器（能力注入） | `ReadmeWebView`、`MarkdownBody` | `ReadmeInterceptGuardTest`、`ReadmeRenderUrlTest` 迁入；真机 README 正文 / 主文档放行 | 文件移回 |
 | **B5（439）** | Issue / PR 只读（函数级拆写链路） | `IssueDetailScreen`、`RepositoryDetailScreens` 的只读部分 | 只读分支测试 + 标准版写入口回归；真机 open / merged 状态 | 文件移回 |
@@ -271,7 +275,24 @@ i18n / EN 门禁 → 真机冒烟（HOME / 仓库 / README / Issue / 搜索 / �
 
 **B1（`:theme-api` 纯令牌）已在 `versionCode 435` 落地**（745 行搬入、`:app` 依赖它、行为零变化；
 两个源码扫描测试留在 `:app` 但路径改读 `../theme-api/src/main/java/…`；baseline profile 的
-`ThemePaletteKt` 条目不用改，FQN 未变）。下一单 **`versionCode 436` = B2（`:ui-kit`）**：
-公共组件 829 行 + `BranchbaseIcons` 3,714 行 + 271 个页面独占字符串，并把包名收敛到
-`com.branchbase.theme`；如果产品先要 lite 的可访问性参数，B2 仍应先进，因为 `:ui-kit` 是
-`:feature-browse` 与 `:appLite` 共同的底座。
+`ThemePaletteKt` 条目不用改，FQN 未变）。
+
+**B2a 已在 `versionCode 436` 落地**：`:ui-kit` 建成，只搬**对 `:app` 零耦合**的 6 个文件 / 4,008 行
+（`BranchbaseIcons` 3,714 + `TintChip` / `TintTag` / `LoadState` / `LocalizedText`(+Compose) 294），
+`:app` 源码零改动、包名不变（split package）；`tools/icons/generate.py` 的输出路径同步到模块。
+**为什么没有按本文 §5 的 B2 字面范围一次做完**（审计结论，2026-12-05）：
+
+1. `CardSurface` / `DrawerOptionRow` 依赖 `CardShadow.kt` / `CardShadowModifier.kt`，其中
+   `sigmaToMaskFilterRadius` 是 `internal` 且被 `:app` 的测试引用，`CardShadowSourceTest` /
+   `CacheIoSourceTest` 还按路径扫这两个文件 —— 搬走要么改可见性、要么改测试位置（`:app` 条数会变）；
+2. `FloatingCard` / `CardSegments` / `CardDrawer` 依赖 `Motion.kt` 的 `ElementMotion` /
+   `rememberPressFeedback` → `MotionRuntime`，而 `MotionLevel.kt` 里 `import com.branchbase.R` 与
+   `ui.settings.motionLevel` —— 要搬就得先定**设置注入接口**，那属于 §4.1 五组接口的一部分，
+   不该在 B2 临时发明；
+3. 271 个页面独占字符串：页面 B5 / B6 才搬，现在搬会让 `:app` 页面混用两套 R 类；
+4. 包名收敛（`com.branchbase.uikit` / `com.branchbase.theme`）与 `:app` 依赖倒置是同一件事，
+   放在 B7 一次做，避免两次全仓改 import。
+
+下一单 **`versionCode 437` = B2b**：阴影对 `CardShadow.kt` / `CardShadowModifier.kt` +
+`CardSurface` / `DrawerOptionRow`（691 行），先处理 `internal` 可见性与两个路径扫描测试。
+再往后：读设置的 3 个组件与 `Theme.kt` / `Motion.kt` 随 B3 的接口一起搬；字符串随页面批次搬。

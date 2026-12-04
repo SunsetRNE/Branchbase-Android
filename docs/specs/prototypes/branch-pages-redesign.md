@@ -80,7 +80,7 @@
   - 走 `RepositoryScreen → MainScreen` 的 `onOpenProfileSubPage`，复用个人页的 `pendingSubPage`
     通道，不在这里重写两份设置。
 
-新增共享件 `TintTag`（`app/src/main/java/com/branchbase/ui/TintTag.kt:47`）：
+新增共享件 `TintTag`（`ui-kit/src/main/java/com/branchbase/ui/TintTag.kt:47`）：
 9sp / 同色 12% 底 / `TintRole.textColor()`；与 `TintChip` 同一条 12% 规则，不拿 `Red500` 当文字色。
 
 ## 四、落地位置

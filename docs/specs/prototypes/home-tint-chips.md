@@ -63,7 +63,7 @@
 
 | 文件 | 改动 |
 |---|---|
-| `app/src/main/java/com/branchbase/ui/TintChip.kt` | 新增：图标牌组件（12% 是全局唯一常量） |
+| `ui-kit/src/main/java/com/branchbase/ui/TintChip.kt` | 新增：图标牌组件（12% 是全局唯一常量） |
 | `ui/home/HomeScreen.kt` | `HomeGroupCard` / `RepoCard` 换白面 + 阴影；`SectionHeader` 加 `tint` 参数；`TodoHead` 铃铛、两个区块标题改 `TintChip`；`TodoDivider` 换色 |
 | `design/home-tint-chips/` | 原型（浅/深双屏 + 卡片四档 + 配色两档） |
 

@@ -54,6 +54,13 @@ include(":imageviewer")
 // 移除步骤：删本目录 + 本行 include + :app 的依赖，再把 5 个文件移回 app 的 ui/theme/。
 include(":theme-api")
 
+// 共享 UI 底座独立模块（:feature-browse / :appLite 与 :app 共用），本批 B2a：
+// 图标清单 BranchbaseIcons（3,714 行）+ TintChip / TintTag / LoadState / LocalizedText(+Compose)（294 行）
+// = 6 个文件 / 4,008 行，全部 public、无 internal、不碰 R、不读设置。
+// 依赖方向单向：`:app → :ui-kit → :theme-api`。
+// 移除步骤：删本目录 + 本行 include + :app 的依赖，再把 6 个文件移回 app 的 ui/（含 icons/）。
+include(":ui-kit")
+
 // 作业日志独立模块（GitHub Actions 的 job 日志：取数 / 单飞合并 / 分段 / 缓存）：
 // 只认「jobId → 日志原文」这一个来源，不认识 GitHub / Token / RustBridge / Room / PageCache；
 // 日志来源与缓存由 :app 注入（见 ui/repository/JobLogWiring.kt）。

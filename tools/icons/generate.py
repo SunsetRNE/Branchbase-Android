@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""重新生成 `app/src/main/java/com/branchbase/ui/icons/BranchbaseIcons.kt`。
+"""重新生成 `ui-kit/src/main/java/com/branchbase/ui/icons/BranchbaseIcons.kt`。
 
 ## 为什么需要它
 
@@ -252,11 +252,11 @@ def main():
     parser = argparse.ArgumentParser(description="生成 BranchbaseIcons.kt（见文件头）")
     parser.add_argument("--extended-sources", required=True, help="material-icons-extended sources jar")
     parser.add_argument("--core-sources", required=True, help="material-icons-core sources jar")
-    parser.add_argument("--scan", default="app/src/main", help="扫描 BranchbaseIcons.* 引用的根目录")
+    parser.add_argument("--scan", default="app/src/main", help="扫描 BranchbaseIcons.* 引用的根目录（引用变多时要把新模块一起传进来）")
     parser.add_argument(
         "--out",
-        default="app/src/main/java/com/branchbase/ui/icons/BranchbaseIcons.kt",
-        help="输出路径",
+        default="ui-kit/src/main/java/com/branchbase/ui/icons/BranchbaseIcons.kt",
+        help="输出路径（versionCode 436 起图标清单在 :ui-kit 模块）",
     )
     parser.add_argument(
         "--print-inventory",

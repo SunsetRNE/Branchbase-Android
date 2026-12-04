@@ -63,7 +63,7 @@
 | [`SearchCacheManager.kt:123`](../../../app/src/main/java/com/branchbase/cache/SearchCacheManager.kt#L123) | `"首页" -> 5 分钟` | 失效窗口 5 分钟，切回前台时正好撞上 |
 | [`NotificationPrefetcher.kt:88-93`](../../../app/src/main/java/com/branchbase/ui/notification/NotificationPrefetcher.kt#L88-L93) | `warmUp` 返回 `Int?`，**null = 被策略跳过或失败** | 调用点用 `?:` 回退，失败信息丢在这里 |
 | [`strings.xml:976-992`](../../../app/src/main/res/values/strings.xml#L976-L992) | 「没有待办」「需要你处理的 PR / 讨论 / 通知会出现在这里」 | 断言式否定 + 说明书式副文案 |
-| [`LoadState.kt`](../../../app/src/main/java/com/branchbase/ui/LoadState.kt) | 项目自己的三态契约：「拿 `isEmpty()` 当加载判据 = 把『还没加载』和『确实没有』写成同一句话」 | 首页这块**没有**遵守 |
+| [`LoadState.kt`](../../../ui-kit/src/main/java/com/branchbase/ui/LoadState.kt) | 项目自己的三态契约：「拿 `isEmpty()` 当加载判据 = 把『还没加载』和『确实没有』写成同一句话」 | 首页这块**没有**遵守 |
 
 ## 三、问题清单
 

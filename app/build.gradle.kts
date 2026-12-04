@@ -419,8 +419,12 @@ dependencies {
     implementation(project(":joblogs"))
 
     // 主题纯令牌独立模块（Primer 色板 / 色板角色 / UiProfile / TintRole，745 行）
-    // 包名仍是 com.branchbase.ui.theme（B1 的临时口径，B2 起收敛到 com.branchbase.theme）
+    // 包名仍是 com.branchbase.ui.theme（B1 的临时口径，B7 起收敛到 com.branchbase.theme）
     implementation(project(":theme-api"))
+
+    // 共享 UI 底座独立模块（B2a：BranchbaseIcons 3,714 行 + TintChip / TintTag / LoadState /
+    // LocalizedText(+Compose) 294 行）；包名仍是 com.branchbase.ui / com.branchbase.ui.icons
+    implementation(project(":ui-kit"))
 
     // core library desugaring：Sora Editor 的 language-textmate 要求
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")

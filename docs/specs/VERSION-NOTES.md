@@ -222,6 +222,38 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    0 处 `AppPrefs` / `SessionRepository` / `RustBridge`；i18n 与 EN 门禁通过；未改 Rust（cargo 183 / 0 / 1 ignored）。
    **真机冒烟未验**（DSHA 无障碍桥 `NOT_CONNECTED`，按规矩不换通道、不重试）。
 
+⑫ **B2a：抽 `:ui-kit` 共享 UI 底座（图标清单 + 5 个零耦合组件）**（2026-12-05，versionCode 436）：
+   按 434 规格 §5 的第二批，但**只搬对 `:app` 零耦合的那部分**（审计结论见下）。
+   新建 Android library 模块 `:ui-kit`（namespace `com.branchbase.uikit`、compileSdk 36 / minSdk 24 / Java 17），
+   把 6 个文件共 **4,008 行**从 `app/src/main/java/com/branchbase/ui/` 搬到 `ui-kit/src/main/java/com/branchbase/ui/`：
+   `icons/BranchbaseIcons.kt`（3,714 行，本地 119 个 `ImageVector` 清单，只依赖 Compose vector API）、
+   `TintChip.kt`（67）、`TintTag.kt`（81）、`LoadState.kt`（42，三态判定纯函数）、
+   `LocalizedText.kt`（77）+ `LocalizedTextCompose.kt`（27，资源 ID + 参数的文案模型与解析）。
+   `:app` 改为 `implementation(project(":ui-kit"))`，依赖方向 `:app → :ui-kit → :theme-api`；
+   **`:app` 源码零改动**（Kotlin 包名仍是 `com.branchbase.ui` / `com.branchbase.ui.icons`，
+   与 `:app` 里剩下的 `CardDrawer` / `CardSegments` / `CardSurface` / `DrawerOptionRow` / `FloatingCard`
+   同包 —— 跨模块 split package，与 B1 同口径；**包名收敛统一放到 B7（`:app` 依赖倒置）**）。
+   模块依赖：`platform(libs.androidx.compose.bom)` + `libs.androidx.ui` + `libs.androidx.material3` +
+   `project(":theme-api")`；6 个文件全部 public、无 `internal`、无 `R` 引用（`LocalizedText` 里的
+   `R.string` / `R.plurals` 只出现在 KDoc 示例）、不读设置。
+   配套：`tools/icons/generate.py` 的 `--out` 默认路径改到 `ui-kit/…/BranchbaseIcons.kt`
+   （否则重新生成会在 `:app` 里再造一份同名类）；`.gitignore` 补 `/ui-kit/build/`。
+   **本批不搬（与规格 §5 的 B2 字面范围有出入，理由记在规格 §5 / §8）**：
+   ① `CardSurface` / `DrawerOptionRow` 依赖 `CardShadow.kt` / `CardShadowModifier.kt`，其中
+   `sigmaToMaskFilterRadius` 是 `internal` 且被 `:app` 测试引用，另有两个测试按路径扫这两个文件；
+   ② `FloatingCard` / `CardSegments` / `CardDrawer` 依赖 `Motion.kt` 的 `ElementMotion` /
+   `rememberPressFeedback` → `MotionRuntime`（`MotionLevel.kt` 里 `import com.branchbase.R` 与
+   `ui.settings.motionLevel`），要先定设置注入接口（与 B3 的五组接口一起定，不在本批临时发明）；
+   ③ 目标页独占的 271 个字符串：页面 B5 / B6 才搬，现在搬会让 `:app` 页面混用两套 R 类。
+   baseline profile 的 `com/branchbase/ui/LocalizedTextComposeKt;` 条目不用改（FQN 未变，类改由模块产出）。
+   验证：`:app:testDebugUnitTest` **1703 / 0 / 1 skipped**，`:editor` 17、`:joblogs` 22、`:downloader` 47、
+   `:imageviewer` 10（均 0 失败）；本机 APK：debug **34,481,418 B**、perfBeta **17,587,568 B**
+   （`aapt2` 两个都是 **versionCode 436**），`apk-stats` class_defs **6,212**、icons 0、
+   `baseline.prof` 5,990 B / profm 715 B、四项断言通过；模块源码扫描 0 处 `com.branchbase.R`、
+   0 处 `AppPrefs` / `SessionRepository` / `RustBridge` / `MotionRuntime` / `ElementMotion` / `cardShadow`、
+   0 处 `internal`；i18n 与 EN 门禁通过；未改 Rust（cargo 183 / 0 / 1 ignored）。
+   **真机冒烟未验**（识屏 / 无障碍当前不可用）。
+
 ### 2.0.0
 
 APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重绘），故主版本号抬到 2.0.0。
@@ -8024,7 +8056,13 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（435 → 129）
+## 三、`versionCode` 流水（436 → 129）
+
+- **436**：B2a 抽 `:ui-kit` 共享 UI 底座：`BranchbaseIcons` 3,714 行 + `TintChip` / `TintTag` /
+  `LoadState` / `LocalizedText`(+Compose) 294 行 = 6 个文件 / 4,008 行搬进新模块，`:app` 改依赖它、
+  源码零改动；只搬对 `:app` 零耦合的部分（阴影对与读设置的 3 个组件、271 个字符串留后续批次）；
+  图标生成器输出路径同步；`:app` 1703 / 0 / 1 skipped（2.0.1）
+  —— 上面 §二 2.0.1 ⑫（一次提交，故 +1）。
 
 - **435**：B1 抽 `:theme-api` 纯令牌模块：`Color` / `ThemePalette` / `HighContrastPalettes` /
   `UiProfile` / `TintRole` 共 745 行搬进新模块，`:app` 改依赖它，行为零变化；Kotlin 包名不变
