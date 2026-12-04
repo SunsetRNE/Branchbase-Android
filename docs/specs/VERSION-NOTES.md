@@ -130,6 +130,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    并在 debug 包暂时停用自动续期（`AccountRenewal.doRenew` 早退 + 日志），登录 native 调用缺符号时
    返回 `ERROR:ENGINE_UNAVAILABLE` 而不是崩进程；`AppMonitorSpecTest` 等不受影响。
 
+⑤ **登录轮询网络错误可重试**（2026-12-04，versionCode 429）：428 已能发起设备流（`POST /login/device/code → 200`），
+   但浏览器在前台授权时 App 进入后台，5 秒后的 `POST /login/oauth/access_token` 偶发
+   `NETWORK:HTTP 请求失败`；旧实现把这个错误当**终态**，取消设备流并显示「连不上服务器」，
+   用户从浏览器授权完成回来只能重来。改为：`NETWORK` 可重试，留在 10 分钟设备流窗口内，
+   回前台后的下一轮就能拿到 token；日志每 6 次失败记一条，避免刷屏。
+   只改 Kotlin，未动 `.so`。
+
 ### 2.0.0
 
 APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重绘），故主版本号抬到 2.0.0。
@@ -7932,8 +7939,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（428 → 129）
+## 三、`versionCode` 流水（429 → 129）
 
+- **429**：设备流轮询的网络错误改为可重试（浏览器授权时 App 在后台，旧实现把一次 `NETWORK`
+  当终态取消设备流，用户回来只看到「连不上服务器」）；留在 10 分钟窗口内，回前台下一轮拿 token（2.0.1）
+  —— 上面 §二 2.0.1 ⑤（一次提交，故 +1）。
 - **428**：紧急修复 OAuth 登录闪退：427 的本地 debug 包用了过期 `jniLibs`（缺设备流符号），
   换成 CI arm64 库；debug 包暂时停用自动续期（nativeRefreshToken 的 JNI SIGABRT），
   登录 native 缺符号时返回 `ERROR:ENGINE_UNAVAILABLE`（2.0.1）

@@ -486,6 +486,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         pollJob?.cancel()
         pollJob = viewModelScope.launch {
             var interval = intervalSec.coerceAtLeast(OAuthStateMachine.MIN_INTERVAL_SEC)
+            var networkFailures = 0
             while (isActive) {
                 if (oauthFlow.remainingMs(flowId) == null) {
                     Logger.net("设备码已过期（本地 10 分钟上限），停止轮询", "OAuth")
@@ -521,6 +522,20 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     code == "AUTH_DEVICE_SLOW_DOWN" -> {
                         interval += 5L
                         Logger.net("设备流轮询过快（slow_down），间隔改为 ${interval}s", "OAuth")
+                        delay(interval * 1000L)
+                    }
+                    // 429：浏览器在前台授权时，App 在后台。ColorOS / VPN 下后台请求可能失败一次，
+                    // 旧实现把它当终态直接取消设备流 —— 用户授完权回来只看到「连不上服务器」。
+                    // 网络错误是**可重试**的：留在设备流的 10 分钟窗口里，回前台后的下一轮就能拿到 token。
+                    code == "NETWORK" -> {
+                        networkFailures++
+                        if (networkFailures == 1 || networkFailures % 6 == 0) {
+                            Logger.net(
+                                "设备流轮询网络失败（第 $networkFailures 次，${interval}s 后重试）：" +
+                                    raw.removePrefix("ERROR:").take(200),
+                                "OAuth",
+                            )
+                        }
                         delay(interval * 1000L)
                     }
                     else -> {
