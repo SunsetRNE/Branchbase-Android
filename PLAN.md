@@ -1,17 +1,19 @@
 # Branchbase 后续计划（唯一入口）
 
-> **最后更新**：2026-12-04 · `main` 到 **423**（M2 418）· 正式版仍是 [`v2.0.0`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.0)（381）
+> **最后更新**：2026-12-04 · `main` 到 **424** · 正式版 [`v2.0.0`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.0)（381）→ `v2.0.1` 发版准备完成
 > **当前状态**：**已解除「暂缓」**。382–422 已全部落在 `main` 并通过 CI / Beta；M2 418 完成
 > `v2.0.1` 的签收归档（已验 / 未验见 `docs/specs/VERSION-NOTES.md` §二 ⓬）。
-> `v2.0.1` 的发版入口（`build-release.yml` 的 `workflow_dispatch` + tag `v2.0.1`）**尚未执行**。
+> `versionName` 已切到 **2.0.1**、`versionCode` **424**；正式版由 `build-release.yml` 的
+> `workflow_dispatch` 触发（tag 由 `versionName` 生成 `v2.0.1`，release 签名，8 附件）。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
 ---
 
 ## 一、现在到哪了
 
-`main` 上 382–423 全部已实现并推送；最近一版 423（M2 418）只改签收文档与版本号，没有业务代码。
-正式版仍是 381 的 `v2.0.0`；`v2.0.1` 的验收已归档，但**没有**在本轮发版。
+`main` 上 382–424 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 / `versionCode` 424，
+两者都没有业务代码。正式版 `v2.0.0`（381）仍在；`v2.0.1` 验收已归档、发版准备完成，
+正式包由 `build-release.yml` 在推送后构建。
 
 | 阶段 | 版本 | 内容 | 状态 |
 |---|---|---|---|
@@ -22,6 +24,7 @@
 | M2 业务补齐 | 408–415 | 搜索 / 分页 / PR 详情、编辑器、Actions、路由与草稿、冷启、缓存、重组与后台唤醒 | 已在 main |
 | M3 收口 | 416–417 | 浮层层级 / 隐藏 Tab 隔离（421）、动效残留 / 大字体 / 深色 / 语言（422） | 已在 main |
 | `v2.0.1` 签收 | 418（真实 423） | 382–422 真机签收表、回写本文件、解除 `:appLite` / `:theme-api` 冻结 | 已完成（有未验项，见 §二.1） |
+| `v2.0.1` 发版 | 424 | `versionName` 2.0.1 / `versionCode` 424；正式包由 release 流水线构建 | 发版准备完成 |
 
 ### accessible profile（`-PuiProfile=accessible`）
 
@@ -71,8 +74,8 @@
 
 ### 1. 发布 / 验收（先决策，不写代码）
 
-- [ ] **决定是否执行 `v2.0.1` 发版**：`build-release.yml` 的 `workflow_dispatch`，tag `v2.0.1`，
-  Beta 5 附件 / 正式版 8 附件。本单（423）**没有**执行。
+- [x] **`v2.0.1` 发版准备**：`versionName` 2.0.0 → 2.0.1、`versionCode` 423 → 424；
+  `build-release.yml` 由 `workflow_dispatch` 触发（tag `v2.0.1`，release 签名，8 附件）。
 - [x] M2 418 的真机签收归档：已验项见 `docs/specs/VERSION-NOTES.md` §二 ⓬；
   未验项与原因逐条写在该条末尾，不在这里重复。
 - [ ] **补量未验项**（不阻塞代码合并，但阻塞「全量签收」结论）：
@@ -143,7 +146,7 @@
 
 ## 三、必须遵守的规矩
 
-- **每个提交**：`versionName` 不动、`versionCode` +1（`version.properties`）+ `VERSION-NOTES`
+- **每个提交**：`versionName` 不动（仅正式版发布准备时改，如 2.0.0 → 2.0.1）、`versionCode` +1（`version.properties`）+ `VERSION-NOTES`
   §二条目 / §三流水；提交信息中文 + `①②③` + 真机数字；正文必须有 `EN: <English summary>`
   （CI `commit-msg` 会拦）。
 - **UTC+8 固定**：workflow 顶层 `TZ=Asia/Shanghai`；脚本日期用 `%cd` + `date=format-local`；

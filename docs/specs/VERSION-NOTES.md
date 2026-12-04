@@ -78,7 +78,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 流水（1.4.100 → 1.0.22）
+## 二、`versionName` 流水（2.0.1 → 1.0.22）
+
+### 2.0.1
+
+`v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
+
+① **发版准备**（2026-12-04，versionCode 424）：`versionName` 2.0.0 → 2.0.1、`versionCode` 423 → 424；
+   只改版本与文档，**无 Kotlin / Rust 源码变化**。正式版 APK 由 release 流水线在 CI 上用 release 签名
+   构建，本机不产正式包；发布页为完整双语 + 8 附件（release / debug / dev / test / perfBeta APK、
+   release / beta 两个签名指纹、源码包）。
+   本版内容范围：382–389（accessible / 字体 / 图标）、391–392（动效 / 预测性返回）、393–400（安全 M0）、
+   401–407（多账号 / Git / IME / 构建基线）、408–415（M2 业务补齐）、416–417（M3 收口，真实 421–422）、
+   418（`v2.0.1` 签收归档，真实 423）。逐条与验证数字见 §二 2.0.0 的 ①–⓬ 与 §三 381–423。
 
 ### 2.0.0
 
@@ -7882,8 +7894,10 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（423 → 129）
+## 三、`versionCode` 流水（424 → 129）
 
+- **424**：`v2.0.1` 正式版发版准备：`versionName` 2.0.0 → 2.0.1、`versionCode` 423 → 424；只改版本与文档，无 Kotlin / Rust 源码变化；正式包由 `build-release.yml` 在 CI 上用 release 签名构建（2.0.1）
+  —— 上面 §二 2.0.1 ①（正式版发布准备，一次提交，故 +1）。
 - **423**：`v2.0.1` 全量签收归档与 `PLAN.md` 重启：382–422 的能验项在 Android 16 / 120Hz 上逐条签收（413 的 30 / 半年 / 一年视图、421 传统底栏的深色像素、417 的英文界面与 `Follow system`、Issue open pill、任务 / 消息页英文）；`:appLite` / `:theme-api` 按「重定范围」解冻（PLAN 写迁移步骤，不新建模块）；未验项逐条写明原因（贡献墙 P95、通知链路、动效逐帧、大字体、not_planned pill、凭据横幅、Git 抽屉、419 TTL、381 直升）。无 Kotlin / Rust 源码变化（2.0.0）
   —— 上面 ⓬（M2 418，一次提交，故 +1；工单号沿用外部计划，真实 versionCode 以 `version.properties` 为准）。
 - **422**：动效残留三处接 `MotionRuntime`（玻璃栏面板回位 / 未读角标 `duration` / 指针高光 `motionSpec`，并把 ζ=0.40 / 25% 的过期注释改成 0.72 / 4%）、大字体只给内容容器 `heightIn(min)`（分段控件胶囊改 `matchParentSize()` 与文字行同高，10 处按钮/输入/筛选/多选条/统计卡）、深色反色角色（`Gray900` 上的白字改 `OnEmphasis`，新增 `InverseAccent`；白色当底改主题表面角色）、语言入口改 `LocaleManager.systemLocales` 并抽出 25 条上屏中文（2.0.0）
