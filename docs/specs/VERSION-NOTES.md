@@ -96,6 +96,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    **33,509,974 B**、`signature.txt` / `signature-beta.txt`、`source-2.0.1.tar.gz` 3,555,356 B；
    target commit `980ca58`（424）。
 
+② **发布链路读变体注册表**（2026-12-04，versionCode 426）：Phase 2 落地 —— `publish` 的附件清单
+   与发布页渠道表不再手写，都从 `tools/build/variants.json` 生成（BUILD-NOTES §10.2）。
+   `variant-matrix.py` 新增 `--target publish --format files`（APK 名
+   `Branchbase-<标准版本号><apkSuffix>.apk`，再加签名指纹与源码包）与
+   `--target channels --lang en|zh`（双语渠道表）；`--check` 增加渠道目录、签名附件映射、
+   源码包模板的校验（渠道缺目录 / 签名组缺附件 / 同渠道包名不一致都当场 exit 2）。
+   两个 workflow 的 `files:` 改接 `publishFiles` step output，并在 `action-gh-release`
+   之前逐个 `test -s`（`fail_on_unmatched_files` 要到发布页已经建出来之后才失败）；
+   附件数核对不再写死 8 / 5，期望值 = 清单行数。`release-notes.sh` 的渠道表改读注册表
+   （`--channels-registry` 可指定），正文其余部分逐字节不变。正式版仍 8 附件、Beta 仍 5 附件；
+   唯一可见变化是渠道表 Beta 行的包名从 `com.branchbase` 纠正为 `com.branchbase.beta`
+   （BUILD-NOTES §二.5 自 Beta 拆分起就是独立包名，旧表是拆分前的文案）。未改 Kotlin / Rust 源码。
+
 ### 2.0.0
 
 APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重绘），故主版本号抬到 2.0.0。
@@ -7898,8 +7911,14 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（425 → 129）
+## 三、`versionCode` 流水（426 → 129）
 
+- **426**：发布链路读变体注册表（Phase 2）：`publish` 的附件清单与发布页渠道表改由
+  `tools/build/variants.json` 生成（`variant-matrix.py --target publish --format files` /
+  `--target channels`）；两个 workflow 的 `files:` 接 step output、发布前逐个 `test -s`、
+  附件数按清单核对；`release-notes.sh` 渠道表读注册表（`--channels-registry`），正文其余逐字节不变；
+  正式版 8 附件 / Beta 5 附件不变（2.0.1）
+  —— 上面 §二 2.0.1 ②（一次提交，故 +1）。
 - **425**：`v2.0.1` 发布记录：正式版已发布（tag `v2.0.1`，8 个附件，latest；release APK 17,536,968 B、perfBeta 17,536,988 B、debug 34,381,425 B），PLAN 与 VERSION-NOTES 回填；只改版本号与文档，无 Kotlin / Rust 源码变化（2.0.1）
   —— 上面 §二 2.0.1 ① 的发布结果（一次提交，故 +1）。
 - **424**：`v2.0.1` 正式版发版准备：`versionName` 2.0.0 → 2.0.1、`versionCode` 423 → 424；只改版本与文档，无 Kotlin / Rust 源码变化；正式包由 `build-release.yml` 在 CI 上用 release 签名构建（2.0.1）

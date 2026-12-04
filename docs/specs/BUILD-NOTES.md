@@ -519,7 +519,10 @@ UTC+8 把它算进 2026-11-30 的截止线。
   `--root "$GITHUB_WORKSPACE"` 就能对调用方仓库工作。
 - `RELEASE_TZ`：时间基准，默认 `Asia/Shanghai`。
 - tag 规则、`--en-map`、`--author-map`、`--max` 都已是参数。
-- 还没抽的：渠道表、文档 / 许可证链接、发布页标题、签名行、双语小节标题。
+- `--channels-registry <variants.json>`：发布页渠道表的数据源（默认
+  `tools/build/variants.json`）。渠道表由 `variant-matrix.py --target channels` 生成，
+  脚本里不再手写行 —— 复用时要连 `variant-matrix.py` 与注册表一起带走。
+- 还没抽的：文档 / 许可证链接、发布页标题、签名行、双语小节标题。
 
 **推荐的三种落地形态**：
 
@@ -670,19 +673,32 @@ python3 tools/build/variant-matrix.py --target compile --workflow stable   # 5 �
 python3 tools/build/variant-matrix.py --target compile --workflow beta     # 4 个
 python3 tools/build/variant-matrix.py --target package --workflow beta
 python3 tools/build/variant-matrix.py --target publish --release beta
+python3 tools/build/variant-matrix.py --target publish --release stable --format files \
+  --standard-version "$S" --version-name "$V"   # 发布附件清单，一行一个
+python3 tools/build/variant-matrix.py --target channels --lang zh          # 发布页渠道表
 ```
 
-输出是标准的 `{"include":[...]}`，可直接喂给 `strategy.matrix: ${{ fromJSON(...) }}`。
-CI 的 `commit-msg` job 已加 `--check`，加变体时字段漏了 / 包名签名冲突会当场红。
+输出是标准的 `{"include":[...]}`（`--format files` 除外：一行一个附件路径，
+直接喂给 `action-gh-release` 的 `files:`），可直接喂给
+`strategy.matrix: ${{ fromJSON(...) }}`。CI 的 `commit-msg` job 已加 `--check`，
+加变体时字段漏了 / 包名签名冲突 / 渠道缺目录 / 签名附件缺映射都会当场红。
+
+**发布页配置**（顶层，和 `variants` 同级；2026-12-04 起）：
+
+| 字段 | 用途 |
+|---|---|
+| `channels` | 渠道目录：`label` / `signing` / `notes`（各含 `en` / `zh`）+ `releaseNotes`。渠道表按注册表顺序出表，`releaseNotes=false` 的渠道（如 `perf`）不上表；同一渠道的变体必须同 `applicationId` / `signing`（一行只能写一个包名） |
+| `signatureFiles` | `{发布页: {签名探针: 路径}}`。正式版发 `signature.txt` + `signature-beta.txt`，Beta 发 `verify/signature.txt`（beta 分支上提交的就是这个路径） |
+| `sourceArchive` | `{发布页: 文件名模板}`，模板含 `{versionName}`；没有该键 = 该发布页不带源码包（当前只有正式版带） |
 
 ### 10.2 workflow 的最终形状
 
 ```text
-prepare/version ──┬─► matrix 输出 compileMatrix / packageMatrix / publishMatrix
+prepare/version ──┬─► matrix 输出 compileMatrix / packageMatrix / publishMatrix / publishFiles
                   ├─► core（Rust .so）
                   └─► compile[fromJSON(compileMatrix)]
                           └─► package[fromJSON(packageMatrix)]
-                                  └─► publish（当前仍手写附件；Phase 2 接 publishMatrix）
+                                  └─► publish（files: 用 publishFiles；发布页渠道表读注册表）
                                           └─► timing（节点耗时汇总）
 ```
 
@@ -690,9 +706,19 @@ prepare/version ──┬─► matrix 输出 compileMatrix / packageMatrix / pu
 `fromJSON(needs.prepare.outputs.compileMatrix / packageMatrix)`；矩阵由注册表生成，
 `compiled-<id>.tgz` 与 APK 名保持原样。`signatureProbe` 决定哪条腿生成签名指纹文件，
 `outputSubdir` 决定 APK 输出目录（未来 flavor 变体用 `enterprise/release` 这种子目录）。
-**Phase 2（待做）**：`publish` 的附件清单也从 `publishMatrix` 生成（`action-gh-release` 的
-`files:` 用 step output），并把发布页渠道表改成读注册表（见 §8.7 的复用方向）。
-在 Phase 2 落地前，加 edition 仍需手工补 `publish.files` 与发布页渠道表。
+**Phase 2（已落地，2026-12-04 / versionCode 426）**：
+- `prepare`（Beta 是 `version`）多输出一份 `publishFiles`，由
+  `variant-matrix.py --target publish --release stable|beta --format files` 生成 ——
+  APK 名 `Branchbase-<标准版本号><apkSuffix>.apk`，随后是 `signatureFiles` 里的签名指纹，
+  最后是 `sourceArchive` 里的源码包（只有正式版）。`publish` 的 `files:` 直接用它，
+  不再手写行。
+- 发布前多一道「核对发布附件」：逐个 `test -s`。`fail_on_unmatched_files` 要到发布页
+  已经建出来之后才失败，这一道会先拦住、连发布页都不会建。
+- 附件数核对不再写死 8 / 5，期望值 = `publishFiles` 的行数。
+- 发布页渠道表由 `--target channels --lang en|zh` 生成，`release-notes.sh` 通过
+  `--channels-registry` 读注册表（正文其余部分逐字节不变）。
+- 现在加一个变体：Gradle 加变体 + 注册表加条目（`publish` / `signatureProbe` 决定它进哪个
+  发布页、发不发签名文件）即可，两个 workflow 不用改。
 
 ### 10.3 Gradle 侧怎么承载“差异模块”
 
@@ -724,8 +750,11 @@ CI 不需要为每个模块单开 job：编 `:app` 的变体时，Gradle 会按�
 2. 注册表：加一条 `variants.json`，填 `id / applicationId / signing / apkSuffix / outputSubdir / publish / workflows / signatureProbe / modules`；
 3. 跑 `python3 tools/build/variant-matrix.py --check`；
 4. 跑 `python3 tools/build/variant-matrix.py --target compile|package|publish`，确认条目数；
-5. 如果签名组是新的：在 workflow 里补该组的 secrets 映射（不要动态拼 secret 名）；
-6. 发布页渠道表 / 附件清单若还没接注册表，先手工补一处，并在 §8.7 的复用清单里记一笔。
+5. 如果签名组是新的：在 workflow 里补该组的 secrets 映射（不要动态拼 secret 名），
+   并在 `signatureFiles` 里补「发布页 → 新签名组 → 附件路径」；
+6. 如果渠道是新的：在 `channels` 里补 `label` / `signing` / `notes`（双语）与 `releaseNotes`；
+   发布页渠道表与附件清单会自动跟着变（Phase 2 之后不再手工补 §8.7 的清单）。
+   注意 `apkSuffix` 与 `app/build.gradle.kts` 里 `outputFileName` 的后缀映射要一致。
 
 ### 10.6 已定的 edition 方向（2026-11-30）
 

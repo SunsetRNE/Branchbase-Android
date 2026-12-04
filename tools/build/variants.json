@@ -1,5 +1,49 @@
 {
   "schema": 1,
+  "channels": {
+    "stable": {
+      "label": { "en": "Stable", "zh": "正式版" },
+      "signing": { "en": "release key", "zh": "Release 签名" },
+      "notes": { "en": "non-prerelease releases", "zh": "非预发布" },
+      "releaseNotes": true
+    },
+    "beta": {
+      "label": { "en": "Beta", "zh": "Beta" },
+      "signing": { "en": "shared beta key", "zh": "共用 beta 签名" },
+      "notes": { "en": "pre-releases", "zh": "预发布" },
+      "releaseNotes": true
+    },
+    "dev": {
+      "label": { "en": "Dev", "zh": "Dev" },
+      "signing": { "en": "shared beta key", "zh": "共用 beta 签名" },
+      "notes": { "en": "installs side by side", "zh": "可与正式版并排安装" },
+      "releaseNotes": true
+    },
+    "test": {
+      "label": { "en": "Test", "zh": "Test" },
+      "signing": { "en": "shared beta key", "zh": "共用 beta 签名" },
+      "notes": { "en": "installs side by side", "zh": "可与正式版并排安装" },
+      "releaseNotes": true
+    },
+    "perf": {
+      "label": { "en": "Perf", "zh": "性能" },
+      "signing": { "en": "shared beta key", "zh": "共用 beta 签名" },
+      "notes": { "en": "measurement build", "zh": "测量包" },
+      "releaseNotes": false
+    }
+  },
+  "signatureFiles": {
+    "stable": {
+      "release": "signature.txt",
+      "beta": "signature-beta.txt"
+    },
+    "beta": {
+      "beta": "verify/signature.txt"
+    }
+  },
+  "sourceArchive": {
+    "stable": "source-{versionName}.tar.gz"
+  },
   "variants": [
     {
       "id": "release",

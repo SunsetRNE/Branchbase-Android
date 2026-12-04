@@ -38,6 +38,7 @@ jobs:
       compileMatrix: ${{ steps.matrix.outputs.compile }}
       packageMatrix: ${{ steps.matrix.outputs.package }}
       publishMatrix: ${{ steps.matrix.outputs.publish }}
+      publishFiles: ${{ steps.matrix.outputs.publishFiles }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -69,19 +70,30 @@ jobs:
           echo "[version] $S"
 
       # 变体矩阵的唯一真源是 tools/build/variants.json；这里只生成，不在 YAML 里手写 include。
-      - name: 生成变体矩阵（注册表）
+      # 发布附件清单（APK 名 / 签名指纹 / 源码包）也从同一份注册表生成，见 BUILD-NOTES §10.2。
+      - name: 生成变体矩阵与发布附件清单（注册表）
         id: matrix
+        env:
+          STANDARD_VERSION: ${{ steps.ver.outputs.standardVersion }}
+          VERSION_NAME: ${{ steps.ver.outputs.versionName }}
         run: |
           set -euo pipefail
           python3 tools/build/variant-matrix.py --check
           compile=$(python3 tools/build/variant-matrix.py --target compile --workflow stable)
           package=$(python3 tools/build/variant-matrix.py --target package --workflow stable)
           publish=$(python3 tools/build/variant-matrix.py --target publish --release stable)
+          files=$(python3 tools/build/variant-matrix.py --target publish --release stable --format files \
+            --standard-version "$STANDARD_VERSION" --version-name "$VERSION_NAME")
           {
             echo "compile=$compile"
             echo "package=$package"
             echo "publish=$publish"
+            echo "publishFiles<<EOF"
+            echo "$files"
+            echo "EOF"
           } >> "$GITHUB_OUTPUT"
+          echo "--- 发布附件清单（注册表）---"
+          echo "$files"
 
       - name: 环境准备 / 检索资产 / 判定命中
         uses: ./.github/actions/setup-branchbase-env
@@ -438,16 +450,28 @@ jobs:
           echo "previous=$(cat previous-tag.txt)" >> "$GITHUB_OUTPUT"
           cat release-body.md
 
-      # 指纹由 build 阶段从**实际 APK** 现算并作为产物上传（理由同 build-beta.yml 同一步）。
-      - name: Verify signature files（build 阶段现算）
-        run: |
-          test -s signature.txt || { echo "::error::缺少 release 签名的 signature.txt"; exit 1; }
-          test -s signature-beta.txt || { echo "::error::缺少 beta 签名的 signature-beta.txt"; exit 1; }
-          echo "--- release ---"; cat signature.txt
-          echo "--- beta ---"; cat signature-beta.txt
-
       - name: 代码变更整合（生成源码包）
         run: git archive --format=tar.gz -o "source-${{ needs.prepare.outputs.versionName }}.tar.gz" HEAD
+
+      # 附件清单由变体注册表生成（BUILD-NOTES §10.2 Phase 2）：APK → 签名指纹 → 源码包。
+      # 逐个 test -s 排在 action-gh-release **之前**是有意的：`fail_on_unmatched_files`
+      # 要到发布页已经建出来之后才失败；这里先拦，连发布页都不会建。
+      - name: 核对发布附件（清单由变体注册表生成）
+        env:
+          PUBLISH_FILES: ${{ needs.prepare.outputs.publishFiles }}
+        run: |
+          set -euo pipefail
+          missing=0
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            if [ ! -s "$file" ]; then
+              echo "::error::缺少发布附件：$file"
+              missing=1
+            fi
+          done <<< "$PUBLISH_FILES"
+          [ "$missing" -eq 0 ]
+          echo "✅ 发布附件（$(printf '%s\n' "$PUBLISH_FILES" | grep -c .) 个）："
+          printf '%s\n' "$PUBLISH_FILES"
 
       - name: 类型判定发布（正式 Release）
         uses: softprops/action-gh-release@v3
@@ -459,18 +483,12 @@ jobs:
           # PR 分组的价值由脚本的提交清单覆盖（本项目多数改动直接推 main，官方那段常为空）。
           # 分类配置 .github/release.yml 保留但当前不启用。
           generate_release_notes: false
-          # ⚠️ 用**显式路径**而不是 `*.apk`：glob 一个都没匹配到时，action-gh-release
-          # **默认仍算成功**（`fail_on_unmatched_files` 默认 false）—— release 建出来了、
-          # 附件一个没有、CI 全绿。正式版是用户实际下载的唯一来源，这种静默失败代价最大。
-          files: |
-            Branchbase-${{ needs.prepare.outputs.standardVersion }}.apk
-            Branchbase-${{ needs.prepare.outputs.standardVersion }}-debug.apk
-            Branchbase-${{ needs.prepare.outputs.standardVersion }}-dev.apk
-            Branchbase-${{ needs.prepare.outputs.standardVersion }}-test.apk
-            Branchbase-${{ needs.prepare.outputs.standardVersion }}-perfBeta.apk
-            signature.txt
-            signature-beta.txt
-            source-${{ needs.prepare.outputs.versionName }}.tar.gz
+          # ⚠️ 清单由 tools/build/variants.json 生成（不再是手写的 5 行 APK + 签名 + 源码包）：
+          # 加了变体只改注册表。`fail_on_unmatched_files` 仍保留 —— glob 一个都没匹配到时
+          # action-gh-release **默认仍算成功**（release 建出来了、附件一个没有、CI 全绿）；
+          # 正式版是用户实际下载的唯一来源，这种静默失败代价最大。上面的「核对发布附件」
+          # 已经先逐个 test -s 拦过一次，这里只是最后一道。
+          files: ${{ needs.prepare.outputs.publishFiles }}
           fail_on_unmatched_files: true
           prerelease: false
           draft: false
@@ -507,13 +525,17 @@ jobs:
       - name: 核对发布附件数
         env:
           GH_TOKEN: ${{ github.token }}
+          PUBLISH_FILES: ${{ needs.prepare.outputs.publishFiles }}
         run: |
           TAG="v${{ needs.prepare.outputs.versionName }}"
+          EXPECTED=$(printf '%s\n' "$PUBLISH_FILES" | grep -c .)
+          echo "期望附件（清单由变体注册表生成，$EXPECTED 个）："
+          printf '%s\n' "$PUBLISH_FILES"
           echo "附件清单："
           gh release view "$TAG" --repo "${{ github.repository }}" --json assets -q '.assets[].name'
           N=$(gh release view "$TAG" --repo "${{ github.repository }}" --json assets -q '.assets | length' | tr -dc '0-9')
-          if [ "$N" != "8" ]; then
-            echo "::warning title=发布附件数异常::$TAG 期望 8 个附件（release + 四渠道 APK / 两个签名 / 源码包），接口返回 '${N:-取不到}' 个。⚠️ REST 接口有低报先例，请以发布页为准，不要据此判断构建失败"
+          if [ "$N" != "$EXPECTED" ]; then
+            echo "::warning title=发布附件数异常::$TAG 期望 $EXPECTED 个附件（清单由变体注册表生成），接口返回 '${N:-取不到}' 个。⚠️ REST 接口有低报先例，请以发布页为准，不要据此判断构建失败"
           else
             echo "✅ 附件齐全（$N 个）"
           fi

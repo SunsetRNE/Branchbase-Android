@@ -45,4 +45,88 @@ python3 tools/build/variant-matrix.py --target package --workflow stable \
   | python3 -c 'import json,sys; jobs={j["id"]:j for j in json.load(sys.stdin)["include"]}; assert jobs["release"]["outDir"]=="release"; assert jobs["perfBeta"]["outDir"]=="perfBeta"' \
   || fail "outDir 不符合预期"
 
-echo "✅ variants.json / 矩阵生成器：5 个变体 / 4 个 Beta / 签名探针 / 输出目录 均通过"
+# 发布附件清单（Phase 2）：由注册表的 publish 矩阵 + signatureFiles + sourceArchive 生成。
+# 顺序 / 文件名 / 数量必须与手写时代逐行一致；正式版 8 个、Beta 5 个。
+python3 tools/build/variant-matrix.py --target publish --release stable --format files \
+  --standard-version 2.0.1-20261204-1450-980ca58 --version-name 2.0.1 > /tmp/variants-files-stable.txt
+diff -u /tmp/variants-files-stable.txt - <<'EOF' || fail "正式版附件清单不对"
+Branchbase-2.0.1-20261204-1450-980ca58.apk
+Branchbase-2.0.1-20261204-1450-980ca58-debug.apk
+Branchbase-2.0.1-20261204-1450-980ca58-dev.apk
+Branchbase-2.0.1-20261204-1450-980ca58-test.apk
+Branchbase-2.0.1-20261204-1450-980ca58-perfBeta.apk
+signature.txt
+signature-beta.txt
+source-2.0.1.tar.gz
+EOF
+[ "$(wc -l < /tmp/variants-files-stable.txt)" -eq 8 ] || fail "正式版附件应为 8 个"
+
+python3 tools/build/variant-matrix.py --target publish --release beta --format files \
+  --standard-version 2.0.1-20261204-1503-2861780 > /tmp/variants-files-beta.txt
+diff -u /tmp/variants-files-beta.txt - <<'EOF' || fail "Beta 附件清单不对"
+Branchbase-2.0.1-20261204-1503-2861780-debug.apk
+Branchbase-2.0.1-20261204-1503-2861780-dev.apk
+Branchbase-2.0.1-20261204-1503-2861780-test.apk
+Branchbase-2.0.1-20261204-1503-2861780-perfBeta.apk
+verify/signature.txt
+EOF
+[ "$(wc -l < /tmp/variants-files-beta.txt)" -eq 5 ] || fail "Beta 附件应为 5 个"
+rm -f /tmp/variants-files-stable.txt /tmp/variants-files-beta.txt
+
+# 发布页渠道表：注册表里的 4 个渠道（releaseNotes=true）→ 双语表，顺序固定；perf 不上表。
+python3 tools/build/variant-matrix.py --target channels --lang en > /tmp/variants-channels-en.txt
+diff -u /tmp/variants-channels-en.txt - <<'EOF' || fail "英文渠道表不对"
+| Channel | Package | Signing | Notes |
+|---|---|---|---|
+| Stable | `com.branchbase` | release key | non-prerelease releases |
+| Beta | `com.branchbase.beta` | shared beta key | pre-releases |
+| Dev | `com.branchbase.dev` | shared beta key | installs side by side |
+| Test | `com.branchbase.test` | shared beta key | installs side by side |
+EOF
+python3 tools/build/variant-matrix.py --target channels --lang zh > /tmp/variants-channels-zh.txt
+diff -u /tmp/variants-channels-zh.txt - <<'EOF' || fail "中文渠道表不对"
+| 渠道 | 包名 | 签名 | 说明 |
+|---|---|---|---|
+| 正式版 | `com.branchbase` | Release 签名 | 非预发布 |
+| Beta | `com.branchbase.beta` | 共用 beta 签名 | 预发布 |
+| Dev | `com.branchbase.dev` | 共用 beta 签名 | 可与正式版并排安装 |
+| Test | `com.branchbase.test` | 共用 beta 签名 | 可与正式版并排安装 |
+EOF
+rm -f /tmp/variants-channels-en.txt /tmp/variants-channels-zh.txt
+
+# 参数护栏：--format files 缺 --standard-version、渠道表用错 --format 都要 exit 2。
+set +e
+python3 tools/build/variant-matrix.py --target publish --release stable --format files >/dev/null 2>&1
+CODE=$?
+python3 tools/build/variant-matrix.py --target channels --format files >/dev/null 2>&1
+CODE2=$?
+set -e
+[ "$CODE" -eq 2 ] || fail "--format files 缺 --standard-version 应 exit 2，实际 $CODE"
+[ "$CODE2" -eq 2 ] || fail "--target channels 带 --format files 应 exit 2，实际 $CODE2"
+
+# --check 的负向钉子：渠道不在目录、签名附件缺失，都必须当场红（exit 2）。
+TMP_REG=$(mktemp -d)
+trap 'rm -rf "$TMP_REG"' EXIT
+python3 - "$TMP_REG" <<'PY'
+import json
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+data = json.loads(Path("tools/build/variants.json").read_text(encoding="utf-8"))
+bad_channel = json.loads(json.dumps(data))
+bad_channel["variants"][0]["channel"] = "nope"
+(root / "bad-channel.json").write_text(json.dumps(bad_channel, ensure_ascii=False), encoding="utf-8")
+bad_signature = json.loads(json.dumps(data))
+del bad_signature["signatureFiles"]["beta"]["beta"]
+(root / "bad-signature.json").write_text(json.dumps(bad_signature, ensure_ascii=False), encoding="utf-8")
+PY
+set +e
+python3 tools/build/variant-matrix.py --check --registry "$TMP_REG/bad-channel.json" >/dev/null 2>&1
+CODE=$?
+python3 tools/build/variant-matrix.py --check --registry "$TMP_REG/bad-signature.json" >/dev/null 2>&1
+CODE2=$?
+set -e
+[ "$CODE" -eq 2 ] || fail "未知渠道应 exit 2，实际 $CODE"
+[ "$CODE2" -eq 2 ] || fail "缺签名附件映射应 exit 2，实际 $CODE2"
+
+echo "✅ variants.json / 矩阵生成器：5 个变体 / 4 个 Beta / 签名探针 / 输出目录 / 发布附件 / 渠道表 均通过"

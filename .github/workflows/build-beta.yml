@@ -38,6 +38,7 @@ jobs:
       compileMatrix: ${{ steps.matrix.outputs.compile }}
       packageMatrix: ${{ steps.matrix.outputs.package }}
       publishMatrix: ${{ steps.matrix.outputs.publish }}
+      publishFiles: ${{ steps.matrix.outputs.publishFiles }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -67,19 +68,30 @@ jobs:
           echo "[version] $S"
 
       # 变体矩阵的唯一真源是 tools/build/variants.json；这里只生成，不在 YAML 里手写 include。
-      - name: 生成变体矩阵（注册表）
+      # 发布附件清单（4 个渠道 APK + 签名指纹）也从同一份注册表生成，见 BUILD-NOTES §10.2。
+      - name: 生成变体矩阵与发布附件清单（注册表）
         id: matrix
+        env:
+          STANDARD_VERSION: ${{ steps.ver.outputs.standardVersion }}
+          VERSION_NAME: ${{ steps.ver.outputs.versionName }}
         run: |
           set -euo pipefail
           python3 tools/build/variant-matrix.py --check
           compile=$(python3 tools/build/variant-matrix.py --target compile --workflow beta)
           package=$(python3 tools/build/variant-matrix.py --target package --workflow beta)
           publish=$(python3 tools/build/variant-matrix.py --target publish --release beta)
+          files=$(python3 tools/build/variant-matrix.py --target publish --release beta --format files \
+            --standard-version "$STANDARD_VERSION" --version-name "$VERSION_NAME")
           {
             echo "compile=$compile"
             echo "package=$package"
             echo "publish=$publish"
+            echo "publishFiles<<EOF"
+            echo "$files"
+            echo "EOF"
           } >> "$GITHUB_OUTPUT"
+          echo "--- 发布附件清单（注册表）---"
+          echo "$files"
 
   core:
     runs-on: ubuntu-latest
@@ -418,6 +430,26 @@ jobs:
           git commit -m "chore: 更新测试版校验配置与 .so v${{ needs.version.outputs.versionName }}" || echo "无变更"
           git push origin beta --force || true
 
+      # 附件清单由变体注册表生成（BUILD-NOTES §10.2 Phase 2）：4 个渠道 APK + 签名指纹。
+      # 逐个 test -s 排在 action-gh-release **之前**是有意的：`fail_on_unmatched_files`
+      # 要到发布页已经建出来之后才失败；这里先拦，连发布页都不会建。
+      - name: 核对发布附件（清单由变体注册表生成）
+        env:
+          PUBLISH_FILES: ${{ needs.version.outputs.publishFiles }}
+        run: |
+          set -euo pipefail
+          missing=0
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            if [ ! -s "$file" ]; then
+              echo "::error::缺少发布附件：$file"
+              missing=1
+            fi
+          done <<< "$PUBLISH_FILES"
+          [ "$missing" -eq 0 ]
+          echo "✅ 发布附件（$(printf '%s\n' "$PUBLISH_FILES" | grep -c .) 个）："
+          printf '%s\n' "$PUBLISH_FILES"
+
       - name: 类型判定发布（pre-release）
         uses: softprops/action-gh-release@v3
         with:
@@ -427,14 +459,10 @@ jobs:
           # 不再拼接 GitHub 官方自动说明：它只有英文，会破坏「完整双语」。
           # 分类配置 .github/release.yml 保留但当前不启用。
           generate_release_notes: false
-          # 显式路径 + fail_on_unmatched_files：glob 一个都没匹配时 action 默认仍算成功，
-          # 会发布一个「没有附件」的 release（v1.0.73-beta 的教训）。
-          files: |
-            Branchbase-${{ needs.version.outputs.standardVersion }}-debug.apk
-            Branchbase-${{ needs.version.outputs.standardVersion }}-dev.apk
-            Branchbase-${{ needs.version.outputs.standardVersion }}-test.apk
-            Branchbase-${{ needs.version.outputs.standardVersion }}-perfBeta.apk
-            verify/signature.txt
+          # 清单来自注册表（加了变体只改 tools/build/variants.json）；`fail_on_unmatched_files`
+          # 仍保留：glob 一个都没匹配时 action 默认仍算成功，会发布一个「没有附件」的 release
+          # （v1.0.73-beta 的教训）。上面的「核对发布附件」已先逐个 test -s 拦过一次。
+          files: ${{ needs.version.outputs.publishFiles }}
           fail_on_unmatched_files: true
           prerelease: true
           draft: false
@@ -465,11 +493,15 @@ jobs:
       - name: 核对发布附件数
         env:
           GH_TOKEN: ${{ github.token }}
+          PUBLISH_FILES: ${{ needs.version.outputs.publishFiles }}
         run: |
           TAG="${{ steps.tag.outputs.tag }}"
+          EXPECTED=$(printf '%s\n' "$PUBLISH_FILES" | grep -c .)
+          echo "期望附件（清单由变体注册表生成，$EXPECTED 个）："
+          printf '%s\n' "$PUBLISH_FILES"
           N=$(gh api "repos/${{ github.repository }}/releases/tags/$TAG" --jq '.assets | length' 2>/dev/null || echo "")
-          if [ "${N:-0}" -lt 5 ]; then
-            echo "::warning title=发布附件数异常::$TAG 期望 5 个附件（debug / dev / test / perfBeta APK + signature.txt），接口返回 '${N:-取不到}' 个。⚠️ REST 接口有低报先例，请以发布页为准，不要据此判断构建失败"
+          if [ "${N:-0}" -lt "$EXPECTED" ]; then
+            echo "::warning title=发布附件数异常::$TAG 期望 $EXPECTED 个附件（清单由变体注册表生成），接口返回 '${N:-取不到}' 个。⚠️ REST 接口有低报先例，请以发布页为准，不要据此判断构建失败"
           fi
 
   # 构建耗时汇总（节点级）：把本次 run 每个 job 的排队/运行时长写进 run 的 Summary。

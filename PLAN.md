@@ -1,19 +1,20 @@
 # Branchbase 后续计划（唯一入口）
 
-> **最后更新**：2026-12-04 · `main` 到 **425** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
+> **最后更新**：2026-12-04 · `main` 到 **426** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
 > **当前状态**：**已解除「暂缓」**。382–422 已全部落在 `main` 并通过 CI / Beta；M2 418 完成
-> `v2.0.1` 的签收归档（已验 / 未验见 `docs/specs/VERSION-NOTES.md` §二 ⓬）。
-> `versionName` **2.0.1**、`versionCode` **425**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
-> （run `47284429356`，tag `v2.0.1`，8 附件）。下一单从 `versionCode 426` 起。
+> `v2.0.1` 的签收归档（已验 / 未验见 `docs/specs/VERSION-NOTES.md` §二 ⓬）；426 落地 Phase 2
+> （`publish` 附件清单与发布页渠道表读 `tools/build/variants.json`）。
+> `versionName` **2.0.1**、`versionCode` **426**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
+> （run `47284429356`，tag `v2.0.1`，8 附件）。下一单从 `versionCode 427` 起。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
 ---
 
 ## 一、现在到哪了
 
-`main` 上 382–425 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 /
-`versionCode` 424，425 回填发布记录，三者都没有业务代码。正式版已从 `v2.0.0`（381）升到
-**`v2.0.1`**（latest，8 附件）。
+`main` 上 382–426 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 /
+`versionCode` 424，425 回填发布记录，426 把 `publish` 链路接进变体注册表，四者都没有业务代码。
+正式版已从 `v2.0.0`（381）升到 **`v2.0.1`**（latest，8 附件）。
 
 | 阶段 | 版本 | 内容 | 状态 |
 |---|---|---|---|
@@ -25,6 +26,7 @@
 | M3 收口 | 416–417 | 浮层层级 / 隐藏 Tab 隔离（421）、动效残留 / 大字体 / 深色 / 语言（422） | 已在 main |
 | `v2.0.1` 签收 | 418（真实 423） | 382–422 真机签收表、回写本文件、解除 `:appLite` / `:theme-api` 冻结 | 已完成（有未验项，见 §二.1） |
 | `v2.0.1` 发版 | 424 | `versionName` 2.0.1 / `versionCode` 424；release 签名，8 附件 | **已发布**（latest） |
+| 发布链路 Phase 2 | 426 | `publish` 附件清单与发布页渠道表读 `tools/build/variants.json` | 已在 main |
 
 ### accessible profile（`-PuiProfile=accessible`）
 
@@ -92,12 +94,18 @@
     `release()` 的销毁路径。
   - 381 → 423 直升迁移：本机只装了 422，只能验 422 → 423 覆盖；正式版直升需要 381 包。
 
-### 2. Phase 2：发布链路也读变体注册表
+### 2. Phase 2：发布链路也读变体注册表 —— ✅ 已落地（426）
 
-- 现状：`compile` / `package` 已由 `variants.json` 生成；`publish` 的附件清单和发布页渠道表仍是手写。
-- 目标：`publish` 的 `files:` 由 `publishMatrix` 生成；发布页渠道表读注册表。
-- 收益：以后加 edition 只改注册表 + Gradle，不改 workflow。
-- 验收：正式版 8 附件、Beta 5 附件不变；发布页双语 / 作者 / 类型 / 贡献者不回归。
+- **落地内容**：`publish` 的 `files:` 由 `variant-matrix.py --target publish --format files`
+  生成（APK → 签名指纹 → 源码包），发布页渠道表由 `--target channels` 生成；
+  `release-notes.sh` 用 `--channels-registry` 读同一份注册表。两个 workflow 不再手写附件行，
+  附件数核对也不写死 8 / 5（期望值 = 清单行数）。
+- **收益**：以后加 edition / 渠道只改变体注册表（`channels` / `signatureFiles` / `sourceArchive`），
+  不改 workflow。
+- **验收**：正式版仍 8 附件、Beta 仍 5 附件（`variants-test.sh` 逐行钉住清单）；
+  `release-notes-test.sh` 钉住「改注册表 → 发布页渠道表跟着变」。发布页双语 / 作者 / 类型 /
+  贡献者逐字节不变，唯一可见变化是渠道表 Beta 行包名纠正为 `com.branchbase.beta`。
+- 细节见 `docs/specs/BUILD-NOTES.md` §10.2 / §8.7 与 `VERSION-NOTES.md` §二 2.0.1 ②。
 
 ### 3. 轻量版（`:appLite`）—— 已解冻，先做规格与迁移，**不直接新建模块**
 

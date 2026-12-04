@@ -34,7 +34,8 @@
 #     [--en-map tools/build/release-en-summaries.tsv] \
 #     [--resolve-authors] \
 #     [--author-map tools/build/release-authors.tsv] \
-#     [--previous-out previous.txt] [--out notes.md] [--max 100]
+#     [--previous-out previous.txt] [--out notes.md] [--max 100] \
+#     [--channels-registry tools/build/variants.json]
 #
 # 退出码：0 成功（即使没有提交也会生成合法正文）；2 参数错误；3 缺少 EN 摘要。
 
@@ -73,6 +74,8 @@ AUTHOR_MAP_EXPLICIT=0
 RESOLVE_AUTHORS=0
 REQUIRE_EN=0
 REQUIRE_EN_SINCE=""
+CHANNELS_REGISTRY="tools/build/variants.json"
+VARIANT_TOOL="$SCRIPT_DIR/variant-matrix.py"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -90,6 +93,7 @@ while [ $# -gt 0 ]; do
     --resolve-authors) RESOLVE_AUTHORS=1; shift ;;
     --require-en) REQUIRE_EN=1; shift ;;
     --require-en-since) REQUIRE_EN_SINCE="${2:-}"; shift 2 ;;
+    --channels-registry) CHANNELS_REGISTRY="${2:-}"; shift 2 ;;
     -h|--help) awk 'NR==1{next} /^set -euo pipefail$/{exit} {print}' "$0"; exit 0 ;;
     *) echo "未知参数: $1" >&2; exit 2 ;;
   esac
@@ -109,6 +113,16 @@ fi
 if [ -n "$ROOT_ARG" ]; then
   ROOT_DIR=$(cd "$ROOT_ARG" && pwd)
   cd "$ROOT_DIR"
+fi
+
+# 渠道表由变体注册表生成（不再手写）：生成器随脚本走，注册表按 --root 指向的仓库找。
+if [ ! -f "$VARIANT_TOOL" ]; then
+  echo "缺少变体生成器：$VARIANT_TOOL（发布页渠道表由它生成）" >&2
+  exit 2
+fi
+if [ -z "$CHANNELS_REGISTRY" ] || [ ! -f "$CHANNELS_REGISTRY" ]; then
+  echo "缺少渠道表注册表：${CHANNELS_REGISTRY:-<空>}（--channels-registry 可指定）" >&2
+  exit 2
 fi
 
 BASE_URL="https://github.com/$REPO"
@@ -444,17 +458,22 @@ FILE_COUNT=${#FILES_LIST[@]}
 # 版式：英文区与中文区各自完整，顺序都是「渠道表 → 代码变更引用 → 代码提交描述引用」。
 # 版本信息不在这里 —— 由工作流在发布后用 gh release edit 追加到整页末尾（双语表）。
 
+# 渠道表（单一真源）：`tools/build/variants.json` 的 channels 段 → 双语 markdown 表。
+# 表头 / 行序 / 包名 / 签名说明 / 备注全部由注册表决定，本脚本里不再手写行；
+# 加渠道只改变体注册表（BUILD-NOTES §10.2 Phase 2 / §8.7）。
+print_channels_table() {
+  local lang="$1"
+  python3 "$VARIANT_TOOL" --target channels --lang "$lang" --registry "$CHANNELS_REGISTRY"
+}
+
 print_channels_en() {
   cat <<EOF
 
 **Branchbase** — a third-party GitHub client for Android (Jetpack Compose UI over a Rust core).
 
-| Channel | Package | Signing | Notes |
-|---|---|---|---|
-| Stable | \`com.branchbase\` | release key | non-prerelease releases |
-| Beta | \`com.branchbase\` | shared beta key | pre-releases |
-| Dev | \`com.branchbase.dev\` | shared beta key | installs side by side |
-| Test | \`com.branchbase.test\` | shared beta key | installs side by side |
+EOF
+  print_channels_table en
+  cat <<EOF
 
 - Docs: [README]($BASE_URL#readme) · [specs, Chinese, authoritative]($BASE_URL/blob/main/docs/specs/)
 - License: MIT.
@@ -466,12 +485,9 @@ print_channels_zh() {
 
 **Branchbase** — Android 上的第三方 GitHub 客户端（Jetpack Compose 界面 + Rust 内核）。
 
-| 渠道 | 包名 | 签名 | 说明 |
-|---|---|---|---|
-| 正式版 | \`com.branchbase\` | Release 签名 | 非预发布 |
-| Beta | \`com.branchbase\` | 共用 beta 签名 | 预发布 |
-| Dev | \`com.branchbase.dev\` | 共用 beta 签名 | 可与正式版并排安装 |
-| Test | \`com.branchbase.test\` | 共用 beta 签名 | 可与正式版并排安装 |
+EOF
+  print_channels_table zh
+  cat <<EOF
 
 - 文档：[README]($BASE_URL#readme) · [设计规格（中文权威）]($BASE_URL/blob/main/docs/specs/)
 - 许可证：MIT。

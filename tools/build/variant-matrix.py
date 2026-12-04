@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-"""variant-matrix.py —— 从变体注册表生成 GitHub Actions 矩阵（单一真源）。
+"""variant-matrix.py —— 从变体注册表生成 GitHub Actions 矩阵与发布页数据（单一真源）。
 
-背景：发版 workflow 里的 `matrix.include` 现在是手写的。每次加一个安装包（新渠道 / 新版本
-/ 带额外模块的 edition）都要同时改 `build-beta.yml`、`build-release.yml`、签名映射与附件清单，
-很容易漏一处。本脚本把「有哪些变体、各自的包名 / 签名 / 后缀 / 发布目标」收进
-`tools/build/variants.json`，workflow 只消费生成的 JSON。
+背景：发版 workflow 里的 `matrix.include`、发布附件清单、发布页渠道表过去都是手写的。
+每次加一个安装包（新渠道 / 新版本 / 带额外模块的 edition）都要同时改 `build-beta.yml`、
+`build-release.yml`、签名映射与附件清单，很容易漏一处。本脚本把「有哪些变体、各自的包名 /
+签名 / 后缀 / 发布目标」以及「发布页渠道表 / 签名指纹附件名 / 源码包名」收进
+`tools/build/variants.json`，workflow 与发布页只消费生成的输出（见 BUILD-NOTES §10.2）。
 
 用法：
   python3 tools/build/variant-matrix.py --check
   python3 tools/build/variant-matrix.py --target compile   # {"include":[...]}
   python3 tools/build/variant-matrix.py --target package
   python3 tools/build/variant-matrix.py --target publish --release beta
+  python3 tools/build/variant-matrix.py --target publish --release stable --format files \
+    --standard-version 2.0.1-20261204-1503-2861780 --version-name 2.0.1
+  python3 tools/build/variant-matrix.py --target channels --lang zh
 
 字段约定：
   id            Gradle 变体名（也是任务名的词干：compileReleaseKotlin / assembleRelease）
-  channel       人读渠道名（stable / beta / dev / test / perf）
+  channel       人读渠道名（stable / beta / dev / test / perf，对应 channels 注册表）
   edition       产品版本（standard / lite / enterprise；未来加差异模块时用）
   buildType     debug / release / dev / trial / perfBeta（Gradle build type）
   applicationId 包名；同包名的变体互斥安装
@@ -23,6 +27,11 @@
   publish       {"stable": bool, "beta": bool}：是否进正式版 / Beta 发布页
   modules       该变体包含的 Gradle 模块（信息 + 未来的条件依赖清单）
   engine        引擎实现；目前只有 rust-core
+
+发布页配置（顶层）：
+  channels      渠道目录：标签 / 签名说明 / 备注（双语）+ 是否上发布页渠道表（releaseNotes）
+  signatureFiles 各发布页的签名指纹附件名：{发布页: {签名探针: 路径}}
+  sourceArchive  源码包名模板（{versionName} 占位；缺省 = 该发布页不带源码包）
 
 退出码：0 成功；2 注册表/参数错误。
 """
@@ -49,6 +58,12 @@ REQUIRED = [
     "workflows",
     "signatureProbe",
 ]
+RELEASES = ("stable", "beta")
+LANGS = ("en", "zh")
+CHANNEL_TABLE_HEADERS = {
+    "en": ("| Channel | Package | Signing | Notes |", "|---|---|---|---|"),
+    "zh": ("| 渠道 | 包名 | 签名 | 说明 |", "|---|---|---|---|"),
+}
 
 
 def fail(message):
@@ -70,10 +85,83 @@ def load_registry(path):
     variants = data.get("variants")
     if not isinstance(variants, list) or not variants:
         fail("variants 必须是非空数组")
-    return variants
+    return data
 
 
-def validate(variants):
+def validate_bilingual_block(where, block, field):
+    if not isinstance(block, dict):
+        fail(f"{where}.{field} 必须是对象")
+    for lang in LANGS:
+        text = block.get(lang)
+        if not isinstance(text, str) or not text.strip():
+            fail(f"{where}.{field}.{lang} 必须是非空字符串")
+
+
+def validate_channels(channels, variants):
+    if not isinstance(channels, dict) or not channels:
+        fail("channels 必须是非空对象（发布页渠道表）")
+    used = {}
+    for variant in variants:
+        channel = variant["channel"]
+        if channel not in channels:
+            fail(f"变体 {variant['id']} 的 channel「{channel}」不在 channels 注册表")
+        # 渠道表一行只写一个包名 / 一个签名说明：同渠道的变体必须一致，否则表会撒谎。
+        key = (variant["applicationId"], variant["signing"])
+        if channel in used and used[channel] != key:
+            fail(
+                f"channel「{channel}」的 applicationId / signing 不一致："
+                f"{used[channel]} vs {key}（发布页渠道表无法只写一行）"
+            )
+        used[channel] = key
+    for channel in channels:
+        where = f"channels.{channel}"
+        entry = channels[channel]
+        if not isinstance(entry, dict):
+            fail(f"{where} 必须是对象")
+        for field in ("label", "signing", "notes"):
+            validate_bilingual_block(where, entry.get(field), field)
+        if not isinstance(entry.get("releaseNotes"), bool):
+            fail(f"{where}.releaseNotes 必须是布尔")
+        if channel not in used:
+            fail(f"{where} 没有对应变体（删掉渠道或补一个变体）")
+
+
+def validate_publish_config(data, variants):
+    signature_files = data.get("signatureFiles")
+    if not isinstance(signature_files, dict) or not signature_files:
+        fail("signatureFiles 必须是非空对象（各发布页的签名指纹附件名）")
+    for release in RELEASES:
+        mapping = signature_files.get(release)
+        if not isinstance(mapping, dict) or not mapping:
+            fail(f"signatureFiles.{release} 必须是非空对象")
+        published = [v for v in variants if v["publish"][release]]
+        if not published:
+            fail(f"发布页 {release} 没有变体（publish.{release} 全为 false）")
+        probes = []
+        for variant in published:
+            probe = variant["signatureProbe"]
+            if probe and probe not in probes:
+                probes.append(probe)
+        for probe in probes:
+            path = mapping.get(probe)
+            if not isinstance(path, str) or not path.strip():
+                fail(
+                    f"signatureFiles.{release}.{probe} 缺失："
+                    f"发布页 {release} 有变体（{', '.join(v['id'] for v in published if v['signatureProbe'] == probe)}）"
+                    f"会生成 {probe} 签名指纹"
+                )
+    source_archive = data.get("sourceArchive", {})
+    if not isinstance(source_archive, dict):
+        fail("sourceArchive 必须是对象")
+    for release, pattern in source_archive.items():
+        if release not in RELEASES:
+            fail(f"sourceArchive 只认 {' / '.join(RELEASES)}：{release}")
+        if not isinstance(pattern, str) or "{versionName}" not in pattern:
+            fail(f"sourceArchive.{release} 必须含 {{versionName}} 占位：{pattern}")
+
+
+def validate(data):
+    variants = data["variants"]
     ids = set()
     app_ids = {}
     for index, variant in enumerate(variants):
@@ -117,6 +205,8 @@ def validate(variants):
                 )
         else:
             app_ids[app_id] = variant["signing"]
+    validate_channels(data.get("channels"), variants)
+    validate_publish_config(data, variants)
 
 
 def compile_entry(variant):
@@ -150,6 +240,55 @@ def package_entry(variant):
     }
 
 
+def publish_entry(variant):
+    return {
+        "id": variant["id"],
+        "channel": variant["channel"],
+        "edition": variant["edition"],
+        "signing": variant["signing"],
+        "applicationId": variant["applicationId"],
+        "apkSuffix": variant["apkSuffix"],
+        "signatureProbe": variant["signatureProbe"],
+    }
+
+
+def publish_files(data, release, standard_version, version_name):
+    """发布附件清单（顺序即发布页顺序）：APK → 签名指纹 → 源码包。"""
+    published = [v for v in data["variants"] if v["publish"][release]]
+    files = [
+        f"Branchbase-{standard_version}{v['apkSuffix']}.apk" for v in published
+    ]
+    probes = []
+    for variant in published:
+        probe = variant["signatureProbe"]
+        if probe and probe not in probes:
+            probes.append(probe)
+    for probe in probes:
+        files.append(data["signatureFiles"][release][probe])
+    pattern = data.get("sourceArchive", {}).get(release)
+    if pattern:
+        if not version_name:
+            fail(f"--version-name 必填：发布页 {release} 的源码包名含 {pattern}")
+        files.append(pattern.replace("{versionName}", version_name))
+    return files
+
+
+def channels_table(data, lang):
+    """发布页渠道表：按注册表顺序，只出 releaseNotes=true 的渠道。"""
+    header, separator = CHANNEL_TABLE_HEADERS[lang]
+    print(header)
+    print(separator)
+    variants = data["variants"]
+    for channel, entry in data["channels"].items():
+        if not entry["releaseNotes"]:
+            continue
+        package = next(v["applicationId"] for v in variants if v["channel"] == channel)
+        print(
+            f"| {entry['label'][lang]} | `{package}` | "
+            f"{entry['signing'][lang]} | {entry['notes'][lang]} |"
+        )
+
+
 def emit(entries):
     print(json.dumps({"include": entries}, ensure_ascii=False, separators=(",", ":")))
 
@@ -159,13 +298,19 @@ def main():
     parser.add_argument("--check", action="store_true", help="只校验注册表")
     parser.add_argument(
         "--target",
-        choices=["compile", "package", "publish"],
+        choices=["compile", "package", "publish", "channels"],
         default="compile",
-        help="生成哪一段矩阵",
+        help="生成哪一段（channels = 发布页渠道表）",
+    )
+    parser.add_argument(
+        "--format",
+        choices=["matrix", "files"],
+        default="matrix",
+        help="publish 的产物：matrix（默认，JSON 矩阵）/ files（附件清单，一行一个）",
     )
     parser.add_argument(
         "--release",
-        choices=["stable", "beta"],
+        choices=RELEASES,
         default="stable",
         help="--target publish 时按哪个发布页筛选",
     )
@@ -175,41 +320,67 @@ def main():
         default="stable",
         help="按哪个发版 workflow 筛选 compile/package 变体",
     )
+    parser.add_argument(
+        "--lang",
+        choices=LANGS,
+        default="en",
+        help="--target channels 的表头语言",
+    )
+    parser.add_argument(
+        "--standard-version",
+        default="",
+        help="--format files 必填：Branchbase-<标准版本号><apkSuffix>.apk",
+    )
+    parser.add_argument(
+        "--version-name",
+        default="",
+        help="--format files：源码包名里的 versionName",
+    )
     parser.add_argument("--registry", default=str(REGISTRY))
     args = parser.parse_args()
 
-    variants = load_registry(Path(args.registry))
-    validate(variants)
+    data = load_registry(Path(args.registry))
+    validate(data)
 
     if args.check:
-        print(f"✅ variants.json 合法：{len(variants)} 个变体")
+        print(
+            f"✅ variants.json 合法：{len(data['variants'])} 个变体 / "
+            f"{len(data['channels'])} 个渠道 / {len(RELEASES)} 个发布页"
+        )
+        return 0
+
+    if args.target == "channels":
+        if args.format != "matrix":
+            fail("--target channels 不支持 --format（渠道表固定输出 markdown）")
+        channels_table(data, args.lang)
+        return 0
+
+    if args.format == "files":
+        if args.target != "publish":
+            fail("--format files 只用于 --target publish")
+        if not args.standard_version:
+            fail("--format files 必填 --standard-version")
+        for line in publish_files(
+            data, args.release, args.standard_version, args.version_name
+        ):
+            print(line)
         return 0
 
     if args.target == "publish":
-        enabled = [v for v in variants if v["publish"][args.release]]
+        enabled = [v for v in data["variants"] if v["publish"][args.release]]
     else:
-        enabled = [v for v in variants if args.workflow in v["workflows"]]
+        enabled = [v for v in data["variants"] if args.workflow in v["workflows"]]
     if not enabled:
-        fail(f"没有匹配的变体（target={args.target} workflow={args.workflow} release={args.release}）")
+        fail(
+            f"没有匹配的变体（target={args.target} "
+            f"workflow={args.workflow} release={args.release}）"
+        )
     if args.target == "compile":
         emit([compile_entry(v) for v in enabled])
     elif args.target == "package":
         emit([package_entry(v) for v in enabled])
     else:
-        emit(
-            [
-                {
-                    "id": v["id"],
-                    "channel": v["channel"],
-                    "edition": v["edition"],
-                    "signing": v["signing"],
-                    "applicationId": v["applicationId"],
-                    "apkSuffix": v["apkSuffix"],
-                    "signatureProbe": v["signatureProbe"],
-                }
-                for v in enabled
-            ]
-        )
+        emit([publish_entry(v) for v in enabled])
     return 0
 
 

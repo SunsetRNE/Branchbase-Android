@@ -25,6 +25,9 @@ fail() {
 mkdir -p "$TMP/tools/build"
 cp "$SCRIPT_DIR/release-notes.sh" "$TMP/tools/build/"
 cp "$SCRIPT_DIR/check-commit-en.sh" "$TMP/tools/build/"
+# 渠道表由变体注册表生成（BUILD-NOTES §10.2 Phase 2）：生成器与注册表一起带进夹具。
+cp "$SCRIPT_DIR/variant-matrix.py" "$TMP/tools/build/"
+cp "$SCRIPT_DIR/variants.json" "$TMP/tools/build/"
 
 cd "$TMP"
 git init -q
@@ -115,12 +118,37 @@ grep -q '^### 按类型分组$' "$TMP/notes.md" || fail "缺中文类型分组"
 grep -q '| New features | 1 |' "$TMP/notes.md" || fail "英文类型计数不对"
 grep -q '| 缺陷修复 | 1 |' "$TMP/notes.md" || fail "中文类型计数不对"
 
+# ⑥' 渠道表读变体注册表（不是脚本里手写的表）：改注册表标签，发布页跟着变
+grep -q '^| Stable | `com.branchbase` | release key | non-prerelease releases |$' "$TMP/notes.md" \
+  || fail "渠道表没有从注册表生成（Stable 行不对）"
+if grep -q '^| Perf |' "$TMP/notes.md"; then
+  fail "releaseNotes=false 的渠道不应上表"
+fi
+python3 - <<'PY'
+import json
+from pathlib import Path
+path = Path("tools/build/variants.json")
+data = json.loads(path.read_text(encoding="utf-8"))
+data["channels"]["dev"]["label"]["en"] = "DevChannel"
+data["channels"]["dev"]["label"]["zh"] = "开发渠道"
+path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+PY
+bash tools/build/release-notes.sh \
+  --repo o/r --tag v1.0.2 --previous-pattern 'v*' \
+  --out "$TMP/notes-registry.md"
+grep -q '^| DevChannel | `com.branchbase.dev` | shared beta key | installs side by side |$' \
+  "$TMP/notes-registry.md" || fail "英文渠道表没有跟着注册表变"
+grep -q '^| 开发渠道 | `com.branchbase.dev` | 共用 beta 签名 | 可与正式版并排安装 |$' \
+  "$TMP/notes-registry.md" || fail "中文渠道表没有跟着注册表变"
+
 # ⑦ 时间基准：按 UTC+8 判日期，不跟随提交者本地时区
 #    2026-11-29T20:00:00-05:00 == 2026-11-30 09:00 +08:00；没有 EN，必须被 2026-11-30 的截止线拦住。
 TZ_REPO="$TMP/tz-repo"
 mkdir -p "$TZ_REPO/tools/build"
 cp "$SCRIPT_DIR/release-notes.sh" "$TZ_REPO/tools/build/"
 cp "$SCRIPT_DIR/check-commit-en.sh" "$TZ_REPO/tools/build/"
+cp "$SCRIPT_DIR/variant-matrix.py" "$TZ_REPO/tools/build/"
+cp "$SCRIPT_DIR/variants.json" "$TZ_REPO/tools/build/"
 (
   cd "$TZ_REPO"
   git init -q
