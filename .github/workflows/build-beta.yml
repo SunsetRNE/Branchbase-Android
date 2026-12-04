@@ -188,10 +188,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/node
+          # 模块清单从 settings.gradle.kts 的 include(":x") 推导 —— 写死一份清单的话，
+          # 每加一个模块就会漏掉（:theme-api / :ui-kit 就是这么漏的），package 节点
+          # 拿不到它的产物只能重编，交接等于白做。
+          # `.gradle`（任务执行历史 / 文件哈希）与根 `build` 仍然必须带上。
+          modules=$(grep -oE '^[[:space:]]*include\(":[A-Za-z0-9_-]+"\)' settings.gradle.kts \
+            | sed -E 's/.*include\(":(.*)"\).*/\1/')
+          [ -n "$modules" ] || { echo "::error::settings.gradle.kts 里没解析出任何 include(\":x\")"; exit 1; }
+          paths=(.gradle build)
+          for m in $modules; do paths+=("$m/build"); done
           existing=()
-          for p in .gradle app/build build downloader/build imageviewer/build editor/build translate/build joblogs/build; do
+          for p in "${paths[@]}"; do
             [ -e "$p" ] && existing+=("$p")
           done
+          [ "${#existing[@]}" -gt 0 ] || { echo "::error::没有可交接的构建产物"; exit 1; }
+          echo "[handoff] ${existing[*]}"
           tar -czf /tmp/node/compiled-${{ matrix.id }}.tgz "${existing[@]}"
           du -h /tmp/node/compiled-${{ matrix.id }}.tgz
 

@@ -6,6 +6,10 @@ name: CI
 #   · android         —— debug 变体 Kotlin 编译 + JVM 单测（:app 与 :translate）
 #   · android-variants —— 矩阵：release / dev / trial / perfBeta 各自一个 job、只编译
 #   · rust            —— core/ 的 check / test / clippy（原 `build-core.yml` 并入这里）
+#   · r8-floor        —— R8 内存下限门禁：**只在 R8 相关输入（依赖 / 构建脚本 / keep 规则 /
+#                        baseline profile）变化时跑**，外加每天 03:00 定时与手动触发。
+#                        纯 Kotlin 改动不再每次都跑（它原本是 CI 的关键路径 5.2m）；
+#                        真跑 R8 的覆盖没丢 —— Beta 的 package·perfBeta 每次 push 都会跑。
 #
 # 发版仍然走两条完整矩阵：
 #   · build-beta.yml    —— 渠道矩阵（debug / dev / test / perfBeta），Pre-release
@@ -20,6 +24,10 @@ on:
     branches: [ main ]
   pull_request:
   workflow_dispatch:
+  # 每天 03:00（UTC+8）只跑 r8-floor：R8 内存下限门禁改成「输入变了才跑」之后，
+  # 用定时兜住「纯源码改动慢慢把 R8 输入撑大」这条长尾。其它 job 在定时触发时全部跳过。
+  schedule:
+    - cron: '0 19 * * *'
 
 # 同一分支连推时取消上一次 —— 编译类检查没有必要排队跑旧提交
 concurrency:
@@ -27,9 +35,61 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 判定 r8-floor 要不要跑：只看「R8 相关输入」有没有变（依赖版本 / 构建脚本 / keep 规则 /
+  # baseline profile）。拿不到 base（首推、force-push）或手动 / 定时触发时一律跑。
+  # ⚠️ 纯源码改动不触发：R8 是 whole-program，源码当然会改它的输入，但「加依赖 / 改 keep 规则 /
+  #    改 R8 配置」才是把内存撑爆的那类变化；Beta 的 package·perfBeta 每次 push 仍会真跑一次 R8。
+  changes:
+    name: R8 门禁触发判定
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      r8: ${{ steps.judge.outputs.r8 }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: R8 相关输入是否变化
+        id: judge
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != "push" ] && [ "$EVENT" != "pull_request" ]; then
+            echo "r8=true" >> "$GITHUB_OUTPUT"
+            echo "[changes] $EVENT 触发 → 跑"
+            exit 0
+          fi
+          if [ "$EVENT" = "pull_request" ]; then
+            base="$PR_BASE"; head="$PR_HEAD"
+          else
+            base="$BEFORE"; head="$HEAD_SHA"
+          fi
+          if [ -z "$base" ] || [ -z "$head" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "r8=true" >> "$GITHUB_OUTPUT"
+            echo "[changes] 拿不到可用的 base / head → 跑"
+            exit 0
+          fi
+          changed=$(git diff --name-only "$base" "$head" || true)
+          echo "[changes] 变更文件："
+          printf '%s\n' "$changed" | sed 's/^/  /'
+          if printf '%s\n' "$changed" | grep -qE '^(gradle/|gradle\.properties|settings\.gradle\.kts|build\.gradle\.kts|.*/build\.gradle\.kts|app/proguard-rules\.pro|app/src/main/baseline-prof\.txt|app/src/main/baselineProfiles/)'; then
+            echo "r8=true" >> "$GITHUB_OUTPUT"
+            echo "[changes] R8 相关输入变了 → 跑"
+          else
+            echo "r8=false" >> "$GITHUB_OUTPUT"
+            echo "[changes] R8 相关输入没变 → 跳过（Beta 的 package·perfBeta 每次仍真跑 R8）"
+          fi
+
   # 门禁单独成一个节点：它不依赖 JDK/Gradle/SDK，失败时下面几条腿连队都不用排。
   # （原先是 android job 的第一步 —— 那样每个变体 leg 仍会重复跑一遍同样的 XML 解析。）
   i18n:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -41,6 +101,7 @@ jobs:
   # 等到发版才发现缺一行就晚了（已推送的提交不能改写）。规则见 docs/specs/BUILD-NOTES.md §八。
   # fetch-depth: 0 是必须的 —— `--since` 要看见当前 ref 上的全部提交，不能只拿 HEAD。
   commit-msg:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -69,6 +130,7 @@ jobs:
         run: python3 tools/build/apk-stats.py --self-test
 
   android:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     needs: i18n
     timeout-minutes: 30
@@ -92,6 +154,7 @@ jobs:
 
   # 其余渠道各自一个 job（矩阵）：每个 job 只编一个变体，峰值内存回到单变体水平。
   android-variants:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     needs: i18n
     timeout-minutes: 20
@@ -129,8 +192,9 @@ jobs:
   #     防止以后加依赖把 R8 输入重新撑爆；640m 已证伪，不写成门禁自欺。
   #   · `--no-build-cache` 是必须的：否则 R8 任务会 FROM-CACHE，等于没跑。
   r8-floor:
+    if: github.event_name == 'schedule' || needs.changes.outputs.r8 == 'true'
     runs-on: ubuntu-latest
-    needs: i18n
+    needs: [i18n, changes]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -151,6 +215,7 @@ jobs:
           grep -E "BUILD SUCCESSFUL|max heap space" /tmp/r8-floor.log || true
 
   rust:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

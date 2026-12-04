@@ -1,14 +1,15 @@
 # Branchbase 后续计划（唯一入口）
 
-> **最后更新**：2026-12-05 · `main` 到 **436** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
+> **最后更新**：2026-12-05 · `main` 到 **437** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
 > **当前状态**：**已解除「暂缓」**。382–422 已全部落在 `main` 并通过 CI / Beta；M2 418 完成
 > `v2.0.1` 的签收归档（已验 / 未验见 `docs/specs/VERSION-NOTES.md` §二 ⓬）；426 落地 Phase 2
 > （`publish` 附件清单与发布页渠道表读 `tools/build/variants.json`）；427–433 是应用监控、OAuth
 > 热修与认证 scope 补齐；434 出 `:feature-browse` 抽取规格（`docs/specs/feature-browse-extraction.md`），
-> 回答本文 §五.3 / §五.5 两个未决问题；**435 落地 B1（`:theme-api` 纯令牌 745 行）**，
-> **436 落地 B2a（`:ui-kit` 图标清单 + 5 个零耦合组件，4,008 行）**，两批都是行为零变化。
-> `versionName` **2.0.1**、`versionCode` **436**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
-> （run `47284429356`，tag `v2.0.1`，8 附件）。下一单从 `versionCode 437` 起
+> 回答本文 §五.3 / §五.5 两个未决问题；**435 落地 B1（`:theme-api` 纯令牌 745 行）**、
+> **436 落地 B2a（`:ui-kit` 图标清单 + 5 个零耦合组件，4,008 行）**，两批都是行为零变化；
+> **437 是构建提速单**（交接清单改推导、CI 的 `r8-floor` 改条件触发、本地快循环脚本、模块 ABI 口径）。
+> `versionName` **2.0.1**、`versionCode` **437**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
+> （run `47284429356`，tag `v2.0.1`，8 附件）。下一单从 `versionCode 438` 起
 > （**B2b**：阴影对 + `CardSurface` / `DrawerOptionRow`，需先处理 `internal` 与两个路径扫描测试）。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
@@ -16,10 +17,11 @@
 
 ## 一、现在到哪了
 
-`main` 上 382–436 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 /
+`main` 上 382–437 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 /
 `versionCode` 424，425 回填发布记录，426 把 `publish` 链路接进变体注册表，427–433 是应用监控与
 OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rust 源码变化），
-**435 落地 B1（`:theme-api` 745 行）、436 落地 B2a（`:ui-kit` 4,008 行），两批行为零变化**。
+**435 落地 B1（`:theme-api` 745 行）、436 落地 B2a（`:ui-kit` 4,008 行），两批行为零变化；
+437 是构建提速单（无 Kotlin / 资源 / Gradle 构建输入改动）**。
 正式版已从 `v2.0.0`（381）升到 **`v2.0.1`**（latest，8 附件）。
 
 | 阶段 | 版本 | 内容 | 状态 |
@@ -37,6 +39,7 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
 | lite 抽取规格 | 434 | `:feature-browse` 依赖审计、lite 能力范围、共享 UI / 资源归属、批次计划（只改文档） | 已完成（`docs/specs/feature-browse-extraction.md`） |
 | lite 抽取 B1 | 435 | 新建 `:theme-api` 纯令牌模块（`Color` / `ThemePalette` / `HighContrastPalettes` / `UiProfile` / `TintRole`，745 行），`:app` 改依赖它；行为零变化 | 已完成（真机冒烟未验：无障碍桥未连接） |
 | lite 抽取 B2a | 436 | 新建 `:ui-kit`：`BranchbaseIcons` 3,714 行 + `TintChip` / `TintTag` / `LoadState` / `LocalizedText`(+Compose) 294 行 = 4,008 行；`:app` 源码零改动 | 已完成（真机冒烟未验：识屏不可用） |
+| 构建提速 | 437 | 发版 workflow 的 compile→package 交接清单改从 `settings.gradle.kts` 推导（补上漏掉的两个新模块）；CI 的 `r8-floor` 改「R8 输入变了才跑 + 每日定时 + 手动」；新增 `tools/build/fast-check.sh` 本地快循环；规格新增 §4.3 模块 ABI 口径 | 已完成（真机冒烟未验；本单无构建输入改动，本地不重打 APK） |
 
 ### accessible profile（`-PuiProfile=accessible`）
 
@@ -142,7 +145,7 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
      `CardShadow*.kt`（`sigmaToMaskFilterRadius` 是 `internal` 且被 `:app` 测试引用，另有两个测试按路径扫）、
      `FloatingCard` / `CardSegments` / `CardDrawer` 依赖 `MotionRuntime`（读设置）、271 个页面独占字符串
      （页面 B5 / B6 才搬）—— 全部留到后续批次，理由见规格 §5 / §8。
-  3. **B2b**（下一单，437）抽阴影对 `CardShadow.kt` / `CardShadowModifier.kt` + `CardSurface` /
+  3. **B2b**（下一单，438）抽阴影对 `CardShadow.kt` / `CardShadowModifier.kt` + `CardSurface` /
      `DrawerOptionRow`（691 行）：先处理 `internal` 可见性与 `CardShadowSourceTest` /
      `CacheIoSourceTest` 的扫描路径；`Motion.kt` / `Theme.kt` 等读设置的留到 B3 与五组接口一起定。
   4. **B3** 建 `:feature-browse`：只读模型 / 解析 / 路径面包屑 / 外跳守卫 + 引擎、缓存、偏好、
@@ -154,6 +157,8 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
      之后才建 `:appLite` 壳。
 - 每批验收：`:app:testDebugUnitTest` + 相关模块测试 + `assembleDebug` / `assemblePerfBeta` +
   `apk-stats.py` + i18n / EN 门禁 + 真机冒烟，CI / Beta 全绿再进下一批（细节见规格 §5 / §6）。
+  **另记两项（437 起）**：本批是否改变了模块 ABI；CI / Beta 的关键路径耗时
+  （`gh run view <id> --json jobs`）—— 拆模块的收益只在公开 API 稳定时兑现，见规格 §4.3。
 - lite 能力范围见规格 §2（通知不属第一刀；翻译关闭；图片降级为外开浏览器）。
 
 ### 4. 主题模块（`:theme-api` + 资源覆盖）—— 已解冻，前置已满足

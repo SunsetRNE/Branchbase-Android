@@ -1096,6 +1096,16 @@ sora-editor + TextMate + Gson / JCodings / 栈行号）。**没有 `-dontobfusca
    CI 的 R8 门禁因此改名为 `r8-floor`，用该下限 + `--no-daemon --max-workers=1` +
    `--no-build-cache` 从干净缓存跑 `minifyPerfBetaWithR8` + `compilePerfBetaArtProfile`。
    它钉的是「R8 输入类图在实测下限内能过」，不是假装 1GB 能过。
+6. **`r8-floor` 的触发口径（versionCode 437 起）**：它原本是 CI 的关键路径（实测 5.2 分钟），
+   而 Beta 的 `package · perfBeta` 每次 push 都会真跑一次 R8。改为
+   **「R8 相关输入变了才跑」+ 每天 03:00（UTC+8）定时 + 手动触发**：
+   触发路径 = `gradle/**`、`gradle.properties`、`settings.gradle.kts`、任意 `build.gradle.kts`、
+   `app/proguard-rules.pro`、`app/src/main/baseline-prof.txt`、`app/src/main/baselineProfiles/**`；
+   拿不到 base（首推 / force-push）时一律跑。判定在新增的 `changes` job 里做（`git diff --name-only`）。
+   **纯 Kotlin 改动不再触发它** —— 理由：把 R8 内存撑爆的是「加依赖 / 改 keep 规则 / 改 R8 配置」这类变化，
+   源码改动由 Beta 的 `package · perfBeta`（每次 push）与每日定时兜住；
+   定时触发时 workflow 的其它 job 全部跳过（`if: github.event_name != 'schedule'`）。
+   口径变化后 CI 关键路径从 `r8-floor` 5.2m 落到 `android-variants(perfBeta)` 4.7m / `android` 4.0m。
 
 > `-Xmx640m` 那几次实测里，Gradle 报的「configured max heap space is '426.6 MiB'」是
 > daemon 的估算值，实际 daemon 启动参数（`daemon-*.out.log`）确实是 `-Xmx640m`；不要拿

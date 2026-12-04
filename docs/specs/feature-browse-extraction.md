@@ -217,6 +217,20 @@ interface BrowseEnhancements {
 **为什么接口放在模块侧、实现放在 `:app`**：`:appLite` 也要能实现同一组接口，且 `:feature-browse`
 不能反向依赖壳；这与 `:joblogs` / `:imageviewer` 现有做法一致（模块只认能力，实现由 `:app` 注入）。
 
+### 4.3 模块契约的 ABI 口径（437 定，拆模块的收益全靠它）
+
+拆模块对构建速度的收益**不是「模块多了就快」**，而是：
+**改动不改变模块公开 API 时，依赖方（尤其是 `:app`）可以 UP-TO-DATE / FROM-CACHE，只重编被改的模块**。
+反过来，只要公开签名变了，依赖链上所有模块都要重编 —— 拆了也白拆。所以：
+
+1. **公开 API 小而稳**：能 `internal` 的就 `internal`；跨模块测试确实要用的符号才公开
+   （B1 的教训：`internal` 带进模块会让 `:app` 的测试编译失败，要么改可见性、要么搬测试）。
+2. **实现细节改动不要外溢到签名**：页面组合函数的参数用稳定的数据 + 回调（§4.2），
+   不要把内部状态类型暴露成公开 API。
+3. **每批验收记录两件事**：本批是否改变了模块 ABI；CI / Beta 的关键路径耗时
+   （`gh run view <id> --json jobs`，口径见 `BUILD-NOTES` §9.1）。
+4. R8 / dex / 资源压缩是 whole-program，**不会因为拆模块变短**；拆模块省的是 Kotlin 编译。
+
 ### 4.2 页面 API
 
 页面本身仍是 Compose 组合函数，签名收敛为「数据 + 回调」：
@@ -240,7 +254,7 @@ interface BrowseEnhancements {
 | **B0（本轮 434）** | 规格 + `PLAN` 记账 | 本文、`PLAN.md`、`VERSION-NOTES` | 文档门禁；无 Kotlin / Rust 变化 | 删提交 |
 | **B1（435）** ✅ 已落地 | `:theme-api` 纯令牌 | 5 个文件 / 745 行（§3.2） | `:app:testDebugUnitTest` 不变；`assembleDebug`；无 R 依赖扫描（模块源码 0 处 `com.branchbase.R`） | 删模块 + 依赖，文件移回 |
 | **B2a（436）** ✅ 已落地 | `:ui-kit` 里对 `:app` 零耦合的部分 | `BranchbaseIcons` 3,714 行 + `TintChip` / `TintTag` / `LoadState` / `LocalizedText`(+Compose) 294 行 = 6 文件 / 4,008 行 | `:app:testDebugUnitTest` 不变；`assembleDebug`；无 R 依赖扫描（模块源码 0 处 `com.branchbase.R`） | 删模块 + 依赖，文件移回 |
-| **B2b（437）** | 阴影对 + `CardSurface` / `DrawerOptionRow` | `CardShadow.kt` 210 + `CardShadowModifier.kt` 334 + `CardSurface` 56 + `DrawerOptionRow` 91 = 691 行 | `sigmaToMaskFilterRadius` 的 `internal` 可见性；`CardShadowSourceTest` / `CacheIoSourceTest` 的扫描路径；`:app` 测试不变 | 同上 |
+| **B2b（438）** | 阴影对 + `CardSurface` / `DrawerOptionRow` | `CardShadow.kt` 210 + `CardShadowModifier.kt` 334 + `CardSurface` 56 + `DrawerOptionRow` 91 = 691 行 | `sigmaToMaskFilterRadius` 的 `internal` 可见性；`CardShadowSourceTest` / `CacheIoSourceTest` 的扫描路径；`:app` 测试不变 | 同上 |
 | **B3（437）** | `:feature-browse` 骨架 + 只读模型 / 解析 + 引擎接口 | `RepositoryModels` 的纯解析部分、`SearchQuery` 纯逻辑、`SearchTarget`、`UriSchemeGuard`、面包屑 / 路径 | 现有 `SearchQueryTest` / `SearchPagingTest` / `BreadcrumbPathTest` / `UriSchemeGuardTest` 迁到模块；`:app` 通过 | 删模块 + 依赖，测试移回 |
 | **B4（438）** | README 渲染器（能力注入） | `ReadmeWebView`、`MarkdownBody` | `ReadmeInterceptGuardTest`、`ReadmeRenderUrlTest` 迁入；真机 README 正文 / 主文档放行 | 文件移回 |
 | **B5（439）** | Issue / PR 只读（函数级拆写链路） | `IssueDetailScreen`、`RepositoryDetailScreens` 的只读部分 | 只读分支测试 + 标准版写入口回归；真机 open / merged 状态 | 文件移回 |
@@ -262,6 +276,7 @@ i18n / EN 门禁 → 真机冒烟（HOME / 仓库 / README / Issue / 搜索 / �
 | baseline profile 路径 | 仍只认 `:app` 的两处；模块方法进 profile 时，规则文件不变，条目按类名写 |
 | 主题 / 设置耦合 | `:theme-api` 只放纯令牌；读设置留在 `:app` 的 `ThemeRuntime`，通过 `BrowsePrefs` 注入 |
 | API 面过早固化 | 接口先按 §4.1 草案落地，B3 之后再按真实调用收敛；不预先加没有调用方的能力 |
+| 拆了模块但 `:app` 仍每次全量重编 | 公开 API 小而稳（§4.3）；每批记录「是否改了 ABI」+ CI 关键路径耗时；能 `internal` 的不公开 |
 | 页面级写链路被带出 | 每个文件先列写符号（§1.4），只搬只读渲染；写入口用可空回调注入 |
 
 ## 7. 本轮不做
@@ -293,6 +308,11 @@ i18n / EN 门禁 → 真机冒烟（HOME / 仓库 / README / Issue / 搜索 / �
 4. 包名收敛（`com.branchbase.uikit` / `com.branchbase.theme`）与 `:app` 依赖倒置是同一件事，
    放在 B7 一次做，避免两次全仓改 import。
 
-下一单 **`versionCode 437` = B2b**：阴影对 `CardShadow.kt` / `CardShadowModifier.kt` +
+下一单 **`versionCode 438` = B2b**：阴影对 `CardShadow.kt` / `CardShadowModifier.kt` +
 `CardSurface` / `DrawerOptionRow`（691 行），先处理 `internal` 可见性与两个路径扫描测试。
 再往后：读设置的 3 个组件与 `Theme.kt` / `Motion.kt` 随 B3 的接口一起搬；字符串随页面批次搬。
+
+**中间插了一单构建提速（versionCode 437）**，与本文的批次并行、不占 B 编号：
+发版 workflow 的 compile→package 交接清单改从 `settings.gradle.kts` 推导（补上 B1 / B2a 漏掉的
+`theme-api/build` / `ui-kit/build`）、CI 的 `r8-floor` 改条件触发、本地快循环
+`tools/build/fast-check.sh`、以及本文新增的 §4.3（模块 ABI 口径 —— 拆模块的收益只在公开 API 稳定时兑现）。

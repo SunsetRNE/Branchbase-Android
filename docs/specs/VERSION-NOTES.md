@@ -254,6 +254,47 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    0 处 `internal`；i18n 与 EN 门禁通过；未改 Rust（cargo 183 / 0 / 1 ignored）。
    **真机冒烟未验**（识屏 / 无障碍当前不可用）。
 
+⑬ **构建提速单（本地快循环 + CI / Beta 流水线）**（2026-12-05，versionCode 437）：
+   用户提出「本地 10 分钟编译嫌慢、远端 CI 每次 10 分钟」，本单按实测数据砍三处，**不改任何 JVM 参数、
+   不碰 1 GB 内存纪律**。实测基线（436 的两个 run，`gh run view --json jobs`）：
+   CI `r8-floor` **5.2m**（关键路径）/ `android-variants(perfBeta)` 4.7m / `android` 4.0m / `rust` 3.8m；
+   Beta 关键路径 = `core` 1.0 + 最慢 `compile` 3.3 + 最慢 `package` 5.5（perfBeta，R8 + 资源压缩 +
+   baseline profile 4.5m）+ `publish` ≈ 10m，且 `package` 要等**全部** `compile` 腿。
+   落地：
+   ① **修 compile→package 交接清单的漏**（B1 / B2a 留下的口子）：两个发版 workflow 的交接 tar
+      逐模块硬编码，缺 `theme-api/build` / `ui-kit/build`（4,753 行），package 节点拿不到产物只能重编。
+      改为**从 `settings.gradle.kts` 的 `include(":x")` 推导模块清单**（本地干跑验证：10 个路径，
+      含两个新模块），以后加模块不会再漏；`.gradle` 与根 `build` 仍强制带上，解析不到模块时直接报错退出。
+   ② **`r8-floor` 改条件触发**：新增 `changes` job 用 `git diff --name-only` 判定
+      「R8 相关输入」（`gradle/**`、`gradle.properties`、`settings.gradle.kts`、任意 `build.gradle.kts`、
+      `app/proguard-rules.pro`、两处 baseline profile）是否变化；变了才跑，外加**每天 03:00（UTC+8）定时**
+      与手动触发，拿不到 base（首推 / force-push）一律跑。定时触发时其它 job 全部跳过。
+      纯 Kotlin 改动不再每次跑它（真跑 R8 的覆盖没丢：Beta 的 `package · perfBeta` 每次 push 都跑）。
+      判定逻辑本地 16/16 用例验证；三个 workflow 用 YAML 解析器校验通过。口径同步 `BUILD-NOTES` §11.3。
+   ③ **本地快循环** `tools/build/fast-check.sh`：只走单槽 `android-build`（绝不裸跑 gradle）；
+      默认只 `:app:compileDebugKotlin`（保留配置缓存），`--tests` 按 `git diff` 推导受影响模块的单测，
+      `--apk` / `--perf` / `--all` 才打包（两个 APK 分开两次调用，APK 才加 `--no-configuration-cache`）。
+   ④ **定位并修掉本地慢的真因**：实测一次「什么都没改」的 `:app:compileDebugKotlin`（75 个任务里 72 个
+      up-to-date）仍要 **4m44s–5m31s**，真正执行的 3 个任务是 `:app:generateDebugBuildConfig` →
+      `:app:kspDebugKotlin` → `:app:compileDebugKotlin`。根因：`app/build.gradle.kts` 的
+      `buildTimestamp()` 默认取**当前时间**注入 `BuildConfig.STANDARD_VERSION`，而 BuildConfig 是
+      Kotlin 编译的输入 —— **每次构建都重生成 BuildConfig，连带 KSP + `:app` 全量重编**。
+      修法：`fast-check.sh` 在「编译 / 单测」那几次把 `BRANCHBASE_BUILD_TIME` / `BRANCHBASE_GIT_HASH`
+      **钉在 HEAD 的提交时间 / 哈希**上（打 APK 的那几次不钉，时间戳必须刷新）。
+      对照实测（同一台机、参数完全相同）：钉住后第 1 次 3m16s（时间戳换过一次），
+      **第 2 次 51s、75 / 75 全部 UP-TO-DATE、配置缓存复用** —— 迭代从 5m31s 降到 51s。
+      另：`Starting a Gradle Daemon, 3 busy and 2 stopped Daemons could not be reused` 说明 daemon
+      也在反复冷启（并发会话 + 1 GB 内存）。**没有动任何 JVM 参数**
+      （`BUILD-NOTES` §11.3 已证伪 640m；1536m/512m 是实测下限）。
+   ⑤ **模块契约加 ABI 口径**（规格新增 §4.3）：拆模块的收益只在「改动不改变模块公开 API」时兑现
+      （依赖方 UP-TO-DATE / FROM-CACHE）；R8 / dex 是 whole-program，不会因为拆模块变短。
+      每批验收另记两项：本批是否改了 ABI、CI / Beta 关键路径耗时。
+   验证：三个 workflow YAML 解析通过；交接脚本与 r8 判定逻辑本地干跑通过；`fast-check.sh`
+   `--print` / 改动模块推导（含临时探针，已清理）验证通过；`variants-test.sh` /
+   `variant-matrix.py --check` 不变（未动注册表）；i18n 与 EN 门禁通过。
+   **本单不含 Kotlin / 资源 / Gradle 构建输入改动**，因此本地不重打 APK（体积与类数以 CI 为准），
+   真机冒烟未验（识屏不可用）。
+
 ### 2.0.0
 
 APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重绘），故主版本号抬到 2.0.0。
@@ -8056,7 +8097,13 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（436 → 129）
+## 三、`versionCode` 流水（437 → 129）
+
+- **437**：构建提速单：两个发版 workflow 的 compile→package 交接清单改为从 `settings.gradle.kts` 推导
+  （补上漏掉的 `theme-api/build` / `ui-kit/build`）；CI 的 `r8-floor` 改「R8 相关输入变了才跑 + 每日定时 +
+  手动」；新增本地快循环 `tools/build/fast-check.sh`；实测「无改动编译」固定开销 4m44s（未动 JVM 参数）；
+  规格新增 §4.3 模块 ABI 口径。无 Kotlin / 资源 / Gradle 构建输入改动（2.0.1）
+  —— 上面 §二 2.0.1 ⑬（一次提交，故 +1）。
 
 - **436**：B2a 抽 `:ui-kit` 共享 UI 底座：`BranchbaseIcons` 3,714 行 + `TintChip` / `TintTag` /
   `LoadState` / `LocalizedText`(+Compose) 294 行 = 6 个文件 / 4,008 行搬进新模块，`:app` 改依赖它、
