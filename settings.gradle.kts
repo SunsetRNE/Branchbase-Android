@@ -47,6 +47,13 @@ include(":downloader")
 // 移除步骤：删本目录 + 本行 include + :app 的依赖 + ReadmeWebView 里那一处调用。
 include(":imageviewer")
 
+// 主题纯令牌独立模块（:feature-browse / :appLite 的最底座）：
+// 只放「颜色角色 + 色板 + UI profile + 着色角色」五个文件（745 行），
+// 只依赖 Compose 的 Color / CompositionLocal —— 不碰 R、不碰设置、不碰窗口、不碰头像。
+// 依赖方向单向：`:app → :theme-api`（未来 `:ui-kit` / `:feature-browse` 也只依赖它）。
+// 移除步骤：删本目录 + 本行 include + :app 的依赖，再把 5 个文件移回 app 的 ui/theme/。
+include(":theme-api")
+
 // 作业日志独立模块（GitHub Actions 的 job 日志：取数 / 单飞合并 / 分段 / 缓存）：
 // 只认「jobId → 日志原文」这一个来源，不认识 GitHub / Token / RustBridge / Room / PageCache；
 // 日志来源与缓存由 :app 注入（见 ui/repository/JobLogWiring.kt）。

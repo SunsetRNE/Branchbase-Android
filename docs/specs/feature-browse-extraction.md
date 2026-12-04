@@ -3,6 +3,10 @@
 > 状态：**规格**（2026-12-04，versionCode 434）。本轮不新建模块、不搬页面 —— 先把「能不能抽、
 > 按什么边界抽、每批怎么验收」定下来；下一单从本文 §5 的 B1 开始。
 >
+> **进度**：**B1 已落地（versionCode 435）** —— `:theme-api` 纯令牌模块已建，745 行搬入，`:app` 依赖它，
+> 行为零变化；Kotlin 包名仍是 `com.branchbase.ui.theme`（跨模块 split package），B2 起收敛到
+> `com.branchbase.theme`。下一批是 **B2（436）：`:ui-kit`**。
+>
 > 依据：`PLAN.md` §二.3 / §二.4 / §五.3、`docs/specs/BUILD-NOTES.md` §10.3 / §10.6。
 > 本文所有计数都可对着 `HEAD c9e34d0` 复现（口径写在 §1.6）。
 
@@ -231,7 +235,7 @@ interface BrowseEnhancements {
 | 批 | 内容 | 主要文件 | 验收钉子 | 回滚 |
 |---|---|---|---|---|
 | **B0（本轮 434）** | 规格 + `PLAN` 记账 | 本文、`PLAN.md`、`VERSION-NOTES` | 文档门禁；无 Kotlin / Rust 变化 | 删提交 |
-| **B1（435）** | `:theme-api` 纯令牌 | 5 个文件 / 745 行（§3.2） | `:app:testDebugUnitTest` 不变；`assembleDebug`；无 R 依赖扫描（模块源码 0 处 `com.branchbase.R`） | 删模块 + 依赖，文件移回 |
+| **B1（435）** ✅ 已落地 | `:theme-api` 纯令牌 | 5 个文件 / 745 行（§3.2） | `:app:testDebugUnitTest` 不变；`assembleDebug`；无 R 依赖扫描（模块源码 0 处 `com.branchbase.R`） | 删模块 + 依赖，文件移回 |
 | **B2（436）** | `:ui-kit` 组件 + 图标 + 271 个独占字符串 | 公共件 829 行 + `BranchbaseIcons` 3,714 行 + `values` / `values-en` | i18n 门禁；`getIdentifier` 仍 0；`:app` 测试不变；APK 体积记录 | 资源与文件移回 |
 | **B3（437）** | `:feature-browse` 骨架 + 只读模型 / 解析 + 引擎接口 | `RepositoryModels` 的纯解析部分、`SearchQuery` 纯逻辑、`SearchTarget`、`UriSchemeGuard`、面包屑 / 路径 | 现有 `SearchQueryTest` / `SearchPagingTest` / `BreadcrumbPathTest` / `UriSchemeGuardTest` 迁到模块；`:app` 通过 | 删模块 + 依赖，测试移回 |
 | **B4（438）** | README 渲染器（能力注入） | `ReadmeWebView`、`MarkdownBody` | `ReadmeInterceptGuardTest`、`ReadmeRenderUrlTest` 迁入；真机 README 正文 / 主文档放行 | 文件移回 |
@@ -265,5 +269,9 @@ i18n / EN 门禁 → 真机冒烟（HOME / 仓库 / README / Issue / 搜索 / �
 
 ## 8. 下一步
 
-`versionCode 435` 从 **B1（`:theme-api` 纯令牌）** 开始；如果产品先要 lite 的可访问性参数，
-B1/B2 仍应先进，因为 `:ui-kit` 是 `:feature-browse` 与 `:appLite` 共同的底座。
+**B1（`:theme-api` 纯令牌）已在 `versionCode 435` 落地**（745 行搬入、`:app` 依赖它、行为零变化；
+两个源码扫描测试留在 `:app` 但路径改读 `../theme-api/src/main/java/…`；baseline profile 的
+`ThemePaletteKt` 条目不用改，FQN 未变）。下一单 **`versionCode 436` = B2（`:ui-kit`）**：
+公共组件 829 行 + `BranchbaseIcons` 3,714 行 + 271 个页面独占字符串，并把包名收敛到
+`com.branchbase.theme`；如果产品先要 lite 的可访问性参数，B2 仍应先进，因为 `:ui-kit` 是
+`:feature-browse` 与 `:appLite` 共同的底座。

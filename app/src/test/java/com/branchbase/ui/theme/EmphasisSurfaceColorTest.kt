@@ -24,7 +24,12 @@ import org.junit.Test
 class EmphasisSurfaceColorTest {
 
     private val ui = "src/main/java/com/branchbase/ui"
-    private val palettePath = "$ui/theme/ThemePalette.kt"
+
+    /**
+     * B1（versionCode 435）起色板搬进了 `:theme-api`（Kotlin 包名不变，仍是
+     * `com.branchbase.ui.theme`），源码钉子改读模块源码；单测工作目录仍是 app 模块根。
+     */
+    private val palettePath = "../theme-api/src/main/java/com/branchbase/ui/theme/ThemePalette.kt"
 
     private fun source(path: String): String {
         val file = File(path)

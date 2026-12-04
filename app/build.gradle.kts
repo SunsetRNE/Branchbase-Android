@@ -418,6 +418,10 @@ dependencies {
     // :app 只注入日志来源（RustBridge）与缓存适配（PageCache），见 JobLogWiring.kt
     implementation(project(":joblogs"))
 
+    // 主题纯令牌独立模块（Primer 色板 / 色板角色 / UiProfile / TintRole，745 行）
+    // 包名仍是 com.branchbase.ui.theme（B1 的临时口径，B2 起收敛到 com.branchbase.theme）
+    implementation(project(":theme-api"))
+
     // core library desugaring：Sora Editor 的 language-textmate 要求
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 

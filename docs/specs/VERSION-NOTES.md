@@ -191,6 +191,37 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    规格：[`docs/specs/feature-browse-extraction.md`](feature-browse-extraction.md)。
    **本轮只改文档与版本号，无 Kotlin / Rust 源码变化**（cargo 183 / 0 / 1 ignored）。
 
+⑪ **B1：抽 `:theme-api` 纯令牌模块**（2026-12-05，versionCode 435）：按 434 规格 §3.2 / §5 的第一批，
+   新建 Android library 模块 `:theme-api`，把 `Color.kt`（186 行，Primer / CodeSyntax / ProfileColors /
+   LanguageColors）、`ThemePalette.kt`（337 行，PrimerPalette / Light·DarkPrimerPalette /
+   LocalPrimerPalette）、`HighContrastPalettes.kt`（51）、`UiProfile.kt`（75，UiProfileTokens / UiProfile /
+   UiProfileRuntime / LocalUiProfile）、`TintRole.kt`（96，TintRole + `color()` / `textColor()`）
+   **共 745 行从 `app/src/main/java/com/branchbase/ui/theme/` 搬到
+   `theme-api/src/main/java/com/branchbase/ui/theme/`**，`:app` 改为 `implementation(project(":theme-api"))`。
+   **行为零变化**：五个文件全部 public（无 `internal`），`UiProfileRuntime.init(BuildConfig.UI_PROFILE)`
+   的调用方仍在 `:app` 的 `MainActivity`（模块只暴露对象、不引 BuildConfig）。
+   口径与坑：① **Kotlin 包名保持 `com.branchbase.ui.theme` 不变**（95 个文件 import 这些符号，
+   改包名会一次性动上千处调用点，留到 B2 / B7 统一做）；模块 `namespace = "com.branchbase.theme"`，
+   与 Kotlin 包名不同是允许的，当前是**跨模块 split package**，B1 接受这个临时状态，
+   模块 KDoc 里写明「B2 起把包名收敛到 `com.branchbase.theme`」；② 模块构建按 `:imageviewer` 的范式
+   （`android.library` + `kotlin.compose`、compileSdk 36 / minSdk 24 / Java 17），
+   **依赖只有** `platform(libs.androidx.compose.bom)` + `libs.androidx.ui`（`Color` 与 compose runtime 由它传递），
+   不加 core-ktx / material3 / Room / R；③ 读设置 / 窗口 / 头像 / 资源的 `Theme.kt` / `Motion.kt` /
+   `MotionLevel.kt` / `ThemeRuntime.kt` / `BranchbaseFonts.kt` / `Avatar.kt` / `AppIcon.kt` /
+   `CardShadow*` / `IconTap.kt` **不搬**（留 B2 与 `:ui-kit`）。
+   钉子调整：两个**源码扫描**测试留在 `:app`（单测工作目录仍是 app 模块根），路径改读模块源码
+   `../theme-api/src/main/java/com/branchbase/ui/theme/…` —— `ThemeContrastTest`（色板 + 颜色门面）与
+   `EmphasisSurfaceColorTest`（inverseSurface / inverseAccent 反色钉子）；测试类不搬、不删，条数不变。
+   baseline profile 的 `com/branchbase/ui/theme/ThemePaletteKt;` 条目**不用改**
+   （FQN 未变，只是类改由模块产出）。
+   不新增资源、不新增 R 引用、不改 baseline profile、不改变体注册表 / workflow。
+   验证：`:app:testDebugUnitTest` **1703 / 0 / 1 skipped**，`:editor` 17、`:joblogs` 22、`:downloader` 47、
+   `:imageviewer` 10（均 0 失败）；本机 APK：debug **34,464,920 B**、perfBeta **17,587,568 B**
+   （`aapt2` 两个都是 **versionCode 435**），`apk-stats` class_defs **6,212**、icons 0、
+   `baseline.prof` 5,991 B / profm 715 B、四项断言通过；模块源码扫描 0 处 `com.branchbase.R`、
+   0 处 `AppPrefs` / `SessionRepository` / `RustBridge`；i18n 与 EN 门禁通过；未改 Rust（cargo 183 / 0 / 1 ignored）。
+   **真机冒烟未验**（DSHA 无障碍桥 `NOT_CONNECTED`，按规矩不换通道、不重试）。
+
 ### 2.0.0
 
 APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重绘），故主版本号抬到 2.0.0。
@@ -7993,7 +8024,13 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（434 → 129）
+## 三、`versionCode` 流水（435 → 129）
+
+- **435**：B1 抽 `:theme-api` 纯令牌模块：`Color` / `ThemePalette` / `HighContrastPalettes` /
+  `UiProfile` / `TintRole` 共 745 行搬进新模块，`:app` 改依赖它，行为零变化；Kotlin 包名不变
+  （跨模块 split package，B2 起收敛），模块只依赖 Compose BOM + `androidx.compose.ui`；
+  两个源码扫描测试的路径改读模块源码；`:app` 1703 / 0 / 1 skipped（2.0.1）
+  —— 上面 §二 2.0.1 ⑪（一次提交，故 +1）。
 
 - **434**：`:feature-browse`（`:appLite` 第一步）抽取规格：只读目标页 24 个文件 / 15,435 行依赖
   13 个 `:app` 内部包与整份 `res`，只读子集里 5 个文件含写链路、另有 RepositoryScreen 整文件是 Git 工作台，只能函数级拆分；裁决 lite 能力范围与共享 UI /
