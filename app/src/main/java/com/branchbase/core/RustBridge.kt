@@ -410,7 +410,12 @@ object RustBridge {
         host: String,
         scopes: List<String>,
     ): String = withContext(Dispatchers.IO) {
-        nativeRequestDeviceCode(clientId, host, scopes.joinToString(" "))
+        try {
+            nativeRequestDeviceCode(clientId, host, scopes.joinToString(" "))
+        } catch (_: UnsatisfiedLinkError) {
+            // 428：旧 `jniLibs` 缺这个符号时登录页会直接闪退；换成可展示的稳定错误码。
+            ENGINE_UNAVAILABLE
+        }
     }
 
     /** 把 [requestDeviceCode] 的 JSON 解析成 [DeviceCode]（纯函数，形状不认识时返回 null）。 */
@@ -436,7 +441,11 @@ object RustBridge {
         host: String,
         deviceCode: String,
     ): String = withContext(Dispatchers.IO) {
-        nativePollDeviceToken(clientId, host, deviceCode)
+        try {
+            nativePollDeviceToken(clientId, host, deviceCode)
+        } catch (_: UnsatisfiedLinkError) {
+            ENGINE_UNAVAILABLE
+        }
     }
 
     suspend fun getCurrentUser(host: String, token: String): String? =

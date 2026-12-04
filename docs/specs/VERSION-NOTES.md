@@ -122,6 +122,14 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    钉子：`AppMonitorSpecTest`（比例 / 色调 / 主段 / 内存单位 / 方块断点 / 摘要四行 / 空值）；
    `SettingsSpecTest` 既有的「从路由反推层级」钉子覆盖入口返回目标。未改 Rust。
 
+④ **紧急修复：OAuth 登录闪退 / 续期 JNI 崩溃**（2026-12-04，versionCode 428）：427 的本地 debug 包
+   打的是仓库里**过期的 `jniLibs`**（`app/src/main/jniLibs/arm64-v8a/libbranchbase_core.so`，11,266,176 B，
+   缺 `nativeRequestDeviceCode` / `nativePollDeviceToken`），清数据后走设备流登录会抛
+   `UnsatisfiedLinkError` 直接闪退；同一份旧库的 `nativeRefreshToken` 在账号 401 续期时被 CheckJNI
+   判成 `invalid jobject` 后 SIGABRT。428 换成 CI 构建的 arm64 库（11,325,936 B，含设备流两个符号），
+   并在 debug 包暂时停用自动续期（`AccountRenewal.doRenew` 早退 + 日志），登录 native 调用缺符号时
+   返回 `ERROR:ENGINE_UNAVAILABLE` 而不是崩进程；`AppMonitorSpecTest` 等不受影响。
+
 ### 2.0.0
 
 APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重绘），故主版本号抬到 2.0.0。
@@ -7924,8 +7932,12 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（427 → 129）
+## 三、`versionCode` 流水（428 → 129）
 
+- **428**：紧急修复 OAuth 登录闪退：427 的本地 debug 包用了过期 `jniLibs`（缺设备流符号），
+  换成 CI arm64 库；debug 包暂时停用自动续期（nativeRefreshToken 的 JNI SIGABRT），
+  登录 native 缺符号时返回 `ERROR:ENGINE_UNAVAILABLE`（2.0.1）
+  —— 上面 §二 2.0.1 ④（一次提交，故 +1）。
 - **427**：应用监控入口与面板：设置诊断组首行 `应用监控`（值列超预算比例）→ `SubPage.Monitor`；
   面板 = 8 段通道条 + 60s 超预算柱与 10% 阈值 + 2×2 sparkline 方块（内存/主线程/线程/错误）+
   事件（WARN/ERROR 最近 5 条）+ 暂停采样 + 复制摘要；`FrameWatch` 60 点每秒桶与快照、
