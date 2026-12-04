@@ -254,6 +254,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    0 处 `internal`；i18n 与 EN 门禁通过；未改 Rust（cargo 183 / 0 / 1 ignored）。
    **真机冒烟未验**（识屏 / 无障碍当前不可用）。
 
+⑯ **`package-perf` 腿改只读构建缓存（砍掉腿尾 2.2m 的缓存上传）**（2026-12-05，versionCode 440）：
+   439 的实测暴露了一个尾巴：`package-perf` 的 APK 早就打好了（`Package perf` 4.1m，与 438 的 3.9m 持平），
+   腿尾却挂着一次 `~/.gradle` 上传（`Post Run setup-branchbase-env` **2.2m**，其它腿只有 0.3m），
+   而 `publish-perf` 要等整条腿结束 —— 于是整条 Beta 从 9.8m 变成 12.3m。
+   改法：`package-perf` 的 `setup-branchbase-env` 用 `gradle-cache-read-only: true`。
+   **为什么可以只读**：**编译阶段**的缓存已由 `compile · perfBeta`（仍可写）写入，CI 的
+   `android-variants (release / perfBeta)` 也仍可写；这条腿只产出**打包阶段**（dex / R8 / 资源压缩 /
+   art profile / mapping）的产物，而这些任务的输入每次 commit 都变、几乎不会命中。
+   **后果**：未变模块（`:theme-api` / `:ui-kit` / `:editor` 等）的 dex / merge 任务会失去跨 run 命中机会
+   （这些任务本身很快）；perfBeta 附件预计早约 2 分钟补上，Beta 墙钟预计回到 ~10m。
+   **若实测没有收益就在下一单撤掉。**
+   验证：YAML 解析通过（`package` 仍可写、`package-perf` 只读，两条腿各 13 步）；i18n 与 EN 门禁通过；
+   `variants-test.sh` / `variant-matrix.py --check` 全绿（未动注册表）。本单无 Kotlin / 资源 /
+   Gradle 构建输入改动，本地不重打 APK；真机冒烟未验（识屏不可用）。
+
 ⑮ **Beta 两段式发布（先发三个渠道，perfBeta 好了再补）**（2026-12-05，versionCode 439）：
    438 之后 Beta 的关键路径仍是「`publish` 要等全部 4 条 package 腿，而最慢的是 `package · perfBeta`
    （5.1m，其中 R8 段 3.9m）」—— 三个常用渠道早就跑完，却要陪 perfBeta 等到最后。
@@ -8147,7 +8162,12 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（439 → 129）
+## 三、`versionCode` 流水（440 → 129）
+
+- **440**：`package-perf` 腿改只读构建缓存，砍掉腿尾 2.2m 的 `~/.gradle` 上传（439 实测）：
+  perfBeta 附件预计早约 2 分钟补上，Beta 墙钟预计回到 ~10m；后果是打包阶段产物不再进跨 run 缓存
+  （这些任务输入每次都变，本来几乎不命中）。无 Kotlin / 资源 / Gradle 构建输入改动（2.0.1）
+  —— 上面 §二 2.0.1 ⑯（一次提交，故 +1）。
 
 - **439**：Beta 两段式发布：`package` 拆成「三条渠道」+ `package-perf`（perfBeta），`publish` 第一段
   先发三个渠道 + 签名，`publish-perf` 只追加 perfBeta APK 到同一个 release；注册表生成器加

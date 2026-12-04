@@ -422,9 +422,16 @@ jobs:
           tar -xzf /tmp/node/compiled-${{ matrix.id }}.tgz -C .
           echo "已恢复 app/build：$(du -sh app/build 2>/dev/null | cut -f1)"
 
+      # 【versionCode 440】只读构建缓存：这条腿的 APK 早就打好了（`Package perf` 4.1m），
+      # 腿尾却挂着一次 `~/.gradle` 上传（439 实测 `Post Run setup-branchbase-env` 2.2m，其它腿 0.3m），
+      # 而 `publish-perf` 要等整条腿结束 —— 砍掉它，perfBeta 附件能早约 2 分钟补上。
+      # 为什么可以只读：**编译阶段**的缓存已由 `compile · perfBeta`（仍可写）写入；
+      # 这条腿只产出**打包阶段**（dex / R8 / 资源压缩 / art profile / mapping）的产物，
+      # 而这些任务的输入每次 commit 都变、几乎不会命中；未变模块的 dex 任务会失去命中机会（很小）。
+      # 若实测没有收益就在下一单撤掉。
       - uses: ./.github/actions/setup-branchbase-env
         with:
-          gradle-cache-read-only: 'false'
+          gradle-cache-read-only: 'true'
 
       - name: Download Rust core (.so)
         uses: actions/download-artifact@v8

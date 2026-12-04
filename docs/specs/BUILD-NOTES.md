@@ -1128,6 +1128,12 @@ sora-editor + TextMate + Gson / JCodings / 栈行号）。**没有 `-dontobfusca
     **边界**：最终附件数仍是注册表清单的 5 个（8 / 5 契约不变），但发布页会短暂只有 4 个；
     `package-perf` 失败时发布页停在 4/5；正式版 workflow 未改（仍单段）。
     两条腿与两段清单仍由注册表推导（`variant-matrix.py` 新增 `--only` / `--exclude`，未知 id 直接失败）。
+11. **`package-perf` 只读构建缓存（440）**：439 实测这条腿的 `Package perf`（R8 本体）4.1m 与 438 持平，
+    但腿尾的 `Post Run setup-branchbase-env`（`~/.gradle` 上传）要 **2.2m**（其它腿 0.3m），
+    而 `publish-perf` 要等整条腿结束 —— 整条 Beta 因此从 9.8m 变成 12.3m。改 `gradle-cache-read-only: true`。
+    **为什么可以只读**：编译阶段缓存由 `compile · perfBeta`（可写）与 CI 的 `android-variants (release / perfBeta)`
+    写入；这条腿只产出打包阶段产物（dex / R8 / 资源压缩 / art profile / mapping），输入每次 commit 都变、
+    几乎不会命中。**后果**：未变模块的 dex / merge 任务失去跨 run 命中（很小）。无收益就撤掉。
 
 > `-Xmx640m` 那几次实测里，Gradle 报的「configured max heap space is '426.6 MiB'」是
 > daemon 的估算值，实际 daemon 启动参数（`daemon-*.out.log`）确实是 `-Xmx640m`；不要拿
