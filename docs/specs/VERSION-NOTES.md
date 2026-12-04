@@ -168,6 +168,29 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    （旧 token 的 scope 在签发时固定，续期也不会补）；密钥登录用户重开一次「新建密钥」链接即可。
    未改 Rust（cargo 183 / 0 / 1 ignored）。
 
+⑩ **`:feature-browse` 抽取规格（`:appLite` 第一步）**（2026-12-04，versionCode 434）：
+   `PLAN.md` §五 的两个未决问题（lite 范围、主题 / 资源归属）先按代码事实回答，再排迁移批次。
+   核验（`HEAD c9e34d0`）：只读目标页 24 个文件 / 15,435 行（首页 2,054、搜索 2,767、
+   仓库只读 10,614），依赖 13 个 `:app` 内部包（`ui.theme` / `ui` 公共件 / `ui.icons` /
+   `ui.navigation` / `ui.settings` / `ui.log` / `ui.decision` / `ui.profile` / `ui.auth` /
+   `ui.adaptive` / `ui.translate` / `core` / `cache`）以及 `R`；只读子集里 5 个文件同时含写链路
+   （`RepositoryFileViewer` 的编辑器 / 草稿 / 提交、
+   `RepositoryDetailScreens` 的 PR 合并、`IssueDetailScreen` 的评论 / reaction、
+   `RepositoryOverviewScreen` 的 star、`RepositoryListScreens` 的推任务；另有不在子集的
+   `RepositoryScreen` 整文件是 Git 工作台），所以**只能函数级拆分**，
+   整文件搬会把写链路带进 lite。资源侧：2,287 条资源（2,266 `string` + 20 组 `plurals` + 1 个 `string-array`）全在 `:app`，
+   `nonTransitiveRClass=true`、105 个文件直接 `import com.branchbase.R`；目标页用到的 338 个键里
+   271 个是页面独占、67 个与非目标页共享。
+   裁决：lite 保留浏览 / 搜索 / README / Issue / PR 只读，去掉编辑器 / 下载 / Git，翻译关闭
+   （接口保留）、图片降级外开、通知不进第一刀；共享 UI 选模块抽取（`:theme-api` 纯令牌 745 行 →
+   `:ui-kit` 公共件 + 图标 + 字符串），保持 `nonTransitiveRClass=true`，共享键只留一份；
+   `:feature-browse` 通过 `BrowseEngine` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator` /
+   `BrowseEnhancements` 五组接口由壳注入，模块不 import 任何 `:app` 类型。
+   迁移分 B1–B7（`:theme-api` → `:ui-kit` → `:feature-browse` 数据层 → README → Issue / PR →
+   搜索 / 首页 → `:app` 倒置），每批一个 versionCode、可独立回滚。
+   规格：[`docs/specs/feature-browse-extraction.md`](feature-browse-extraction.md)。
+   **本轮只改文档与版本号，无 Kotlin / Rust 源码变化**（cargo 183 / 0 / 1 ignored）。
+
 ### 2.0.0
 
 APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重绘），故主版本号抬到 2.0.0。
@@ -7970,7 +7993,13 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（433 → 129）
+## 三、`versionCode` 流水（434 → 129）
+
+- **434**：`:feature-browse`（`:appLite` 第一步）抽取规格：只读目标页 24 个文件 / 15,435 行依赖
+  13 个 `:app` 内部包与整份 `res`，只读子集里 5 个文件含写链路、另有 RepositoryScreen 整文件是 Git 工作台，只能函数级拆分；裁决 lite 能力范围与共享 UI /
+  资源归属（`:theme-api` 纯令牌 → `:ui-kit`，保持 `nonTransitiveRClass=true`），排 B1–B7 批次；
+  只改文档与版本号，无 Kotlin / Rust 源码变化（2.0.1）
+  —— 上面 §二 2.0.1 ⑩（一次提交，故 +1）。
 
 - **433**：OAuth / 密钥申请的 scope 由 4 项补到 8 项（`user` / `read:project` / `delete_repo` /
   `workflow`）：编辑资料、项目页、删除仓库、提交 workflow 文件都需要它们；登录页清单、密钥创建链接

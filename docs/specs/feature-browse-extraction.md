@@ -1,0 +1,269 @@
+# `:feature-browse` 抽取规格（`:appLite` 的第一步）
+
+> 状态：**规格**（2026-12-04，versionCode 434）。本轮不新建模块、不搬页面 —— 先把「能不能抽、
+> 按什么边界抽、每批怎么验收」定下来；下一单从本文 §5 的 B1 开始。
+>
+> 依据：`PLAN.md` §二.3 / §二.4 / §五.3、`docs/specs/BUILD-NOTES.md` §10.3 / §10.6。
+> 本文所有计数都可对着 `HEAD c9e34d0` 复现（口径写在 §1.6）。
+
+## 0. 结论摘要
+
+1. **不能按「整文件搬页面」直接抽。** 只读子集里 `RepositoryFileViewer` / `RepositoryDetailScreens` /
+   `RepositoryListScreens` / `IssueDetailScreen` / `RepositoryOverviewScreen` 同时含只读渲染与写链路
+   （编辑器 / 草稿 / 提交、PR 合并、推任务、评论 / reaction、star）；仓库页壳 `RepositoryScreen`
+   （2,582 行，不在只读子集）整文件就是 Git 工作台。文件级搬迁会把写链路一起带进 lite 模块。
+2. **页面依赖的不是一个 `:core`，而是 13 个 `:app` 内部包。** 除引擎（`RustBridge`）外，
+   还依赖 `ui.theme` / `ui` 公共件 / `ui.icons` / `ui.navigation` / `ui.settings` / `ui.log` /
+   `ui.decision` / `ui.profile` / `ui.auth` / `ui.adaptive` / `ui.translate` / `cache` 与 `R`。
+   所以「只依赖 `:core` 的接口」必须先把共享 UI / 资源与引擎接口拆出来，否则抽出来的模块会反过来依赖 `:app`。
+3. **资源是第二道硬阻塞。** 全仓 2,287 条资源（2,266 `string` + 20 组 `plurals` + 1 个 `string-array`，
+   i18n 门禁口径）都只在 `:app` 里，且
+   `android.nonTransitiveRClass=true`、105 个 Kotlin 文件直接 `import com.branchbase.R`。
+   目标页面用到的 338 个资源键里，只有 67 个同时被非目标页使用，其余 271 个是页面独占 ——
+   「整份 res 搬到共享模块」与「按页面搬字符串」都要先定 R 类口径。
+4. **建议顺序**（每批一个 versionCode，可独立回滚）：
+   `:theme-api` 纯令牌 → `:ui-kit`（组件 / 图标 / 字符串）→ `:feature-browse` 数据与模型 →
+   README → Issue / PR 只读 → 搜索 / 首页 → `:app` 依赖倒置 → 最后才建 `:appLite` 壳。
+5. 本轮把 `PLAN.md` §五.3（lite 范围）与 §五.5（主题 / 资源归属）按本文 §2 / §3 的裁决记账。
+
+## 1. 现状核验（2026-12-04，`HEAD c9e34d0`）
+
+### 1.1 模块现状
+
+| 模块 | 类型 | 说明 |
+|---|---|---|
+| `:app` | application | 251 个 Kotlin 文件 / 95,165 行；所有页面与业务都在这里 |
+| `:editor` | library | Sora 编辑器封装（写链路） |
+| `:translate` | library | 沉浸式翻译（README 正文的可选增强） |
+| `:downloader` | library | 下载器（lite 应去掉） |
+| `:imageviewer` | library | 全屏看图（README 图片的可选增强） |
+| `:joblogs` | library | Actions 日志解析（lite 应去掉） |
+
+**没有** `:feature-browse` / `:appLite` / `:theme-api` / Kotlin 版 `:core`。
+`PLAN.md` 里的「`:core`」在仓库里指 Rust 引擎 `core/`（见 `docs/specs/i18n-migration.md` 的 `:core（Rust）`），
+不是 Gradle 模块；`:feature-browse` 要调引擎必须由 `:app` 注入接口，不能反向依赖 `:app`。
+
+### 1.2 目标页面组（只读范围）
+
+| 组 | 文件 | LOC | R 键（仅本组用 / 总数） |
+|---|---|---|---|
+| 首页 / 浏览 | `ui/home/` 5 个文件（`HomeScreen`、`FrequentReposScreen`、两个 store 与 `TodoState`） | 2,054 | 49 / 55 |
+| 搜索 | `ui/search/` 6 个文件（含纯逻辑 `SearchQuery`、枚举 `SearchType`、`SearchTarget`） | 2,767 | 64 / 68 |
+| 仓库只读 | `ui/repository/` 13 个文件：`RepositoryOverviewScreen`、`RepositoryDetailScreens`、`RepositoryListScreens`、`RepositoryFileViewer`、`RepositoryModels`、`ReadmeWebView`、`MarkdownBody`、`IssueDetailScreen`、`DetailScaffold`、`ListPaging`、`RepoAccessHint`、`RepoAccessKind`、`Feedback` | 10,614 | 217 / 224 |
+| 合计 | 24 个文件 | 15,435 | 271 / 338 |
+
+（`ui/repository` 全包是 70 个文件 / 30,334 行；上表只是本轮点名的只读子集，写链路文件不在内。）
+
+### 1.3 依赖矩阵（每个组 import 的 `:app` 内部包 → 次数）
+
+| 包 | 首页 | 搜索 | 仓库只读 | 说明 |
+|---|---:|---:|---:|---|
+| `ui.theme`（+ `ui.theme.morph`） | 9 | 13 | 36 | 令牌 / 调色板 / 动效 / 字体 |
+| `ui`（公共组件、`LocalizedText`） | 6 | 11 | 18 | `CardSurface`、`TintChip`、`FloatingCard` 等 |
+| `core`（+ `core.fonts`） | 7 | 5 | 24 | `RustBridge`、`optNonNullString`、会话 / 偏好 / 头像 |
+| `cache` | 6 | 2 | 22 | `SearchCacheManager`、`PageCache`、`PreloadStore` |
+| `ui.navigation` | 3 | 1 | 22 | `BranchbaseLazyColumn`、`LiveBackdropGate`、返回栈 |
+| `ui.icons` | 2 | 1 | 8 | 本地 `ImageVector` 清单（3,714 行） |
+| `ui.log` | 2 | 1 | 8 | `Logger` |
+| `ui.settings` | 2 | — | 4 | `FontRuntime` / `motionLevel` |
+| `ui.decision` | — | — | 24 | 写链路（提交 / 合并 / 删除 / PAT） |
+| `ui.profile` | 1 | — | 9 | `SubPage`、提交模式 |
+| `ui.auth` | — | — | 1 | 密钥创建链接 |
+| `ui.adaptive` | — | — | 2 | 尺寸档位 |
+| `ui.translate` | — | — | 1 | 翻译浮层 |
+| `translate`（模块） | — | — | 7 | README 正文翻译 |
+| `editor`（模块） | — | — | 1 | 文件查看器里的编辑器 |
+| `imageviewer`（模块） | — | — | 1 | README 图片弹层 |
+| `R` | 2 | 3 | 11 | 资源 |
+
+### 1.4 只读 / 写混装证据（文件级搬迁会带出写链路）
+
+> 只读子集内有 5 个文件混装；`RepositoryScreen`（2,582 行）不在子集，单列作对照。
+
+| 文件 | 写链路 | 证据（符号） |
+|---|---|---|
+| `ui/repository/RepositoryScreen.kt`（2,582 行，**不在只读子集**） | Git 工作台 / star / fork / 合并 | `createFork`、`mergeFlow`、`setStar`、`commitMode`、`StageCommitScreen` 等 9 个 `ui.decision` 入口 |
+| `ui/repository/RepositoryFileViewer.kt`（1,530 行） | 编辑器 / 草稿 / 提交 | `putContents`、`commitFiles`、`saveDraft`、`BranchbaseCodeEditor`、`OfflineConflictScreen` |
+| `ui/repository/RepositoryDetailScreens.kt`（803 行） | PR 合并 | `PrMergeScreen`、`mergeOpen`、`mergeFeedback` |
+| `ui/repository/IssueDetailScreen.kt`（1,491 行） | 评论 / reaction / 删除 | `createIssueComment`、`deleteIssueComment`、`patchCommentBody`、`toggleReaction` |
+| `ui/repository/RepositoryOverviewScreen.kt`（768 行） | star | `starBusy`、`starCount` |
+| `ui/repository/RepositoryListScreens.kt`（1,958 行） | 推任务 / 提交文案 | `pushJob`、`commitMessage` |
+
+结论：只读抽取是**函数级拆分**，不是文件移动。每个页面先拆成「只读渲染 + 写入口回调」，
+写链路留在 `:app`；这也是 `:appLite` 能只拿只读页的前提。
+
+### 1.5 资源现状
+
+- `app/src/main/res/values/strings.xml`：2,287 条资源（2,266 `string` + 20 组 `plurals` + 1 个 `string-array`）；
+  `values-en` 是逐条镜像。
+- `android.nonTransitiveRClass=true`；105 个 Kotlin 文件 `import com.branchbase.R`。
+- 目标页面用到 338 个资源键，其中 271 个只被这三组使用、67 个同时被其它页面使用。
+- 全仓 `getIdentifier` 0 处、无 `res/raw`、无 `keep.xml`；`isShrinkResources` 已开；
+  baseline profile 只认 `app/src/main/baseline-prof.txt` 与 `app/src/main/baselineProfiles/baseline-prof.txt`。
+
+### 1.6 计数口径
+
+- LOC = `wc -l`；R 键 = 正则 `R.(string|plural|array|drawable|color|dimen|style|xml|mipmap).<name>` 去重；
+- 依赖次数 = 每个文件 `import com.branchbase.*` 去重后按包累计（同一包的多个符号只算一次）；
+- 「共享键」= 该键在至少一个非目标页面文件里也出现。
+
+## 2. 裁决 A：lite 能力范围（回答 `PLAN.md` §五.3）
+
+| 能力 | 标准版 | lite | 承载方式 |
+|---|---|---|---|
+| 首页 / 浏览、仓库概览、文件树只读 | 有 | **保留** | `:feature-browse` |
+| 搜索（代码 / 仓库 / Issue / PR / 用户 / 提交 / 主题） | 有 | **保留** | `:feature-browse` |
+| README / Markdown 正文 | 有 | **保留** | `:feature-browse` |
+| Issue / PR 只读详情与列表 | 有 | **保留**（评论 / reaction / 合并等写入口不搬） | `:feature-browse` |
+| 通知列表 | 有 | **保留**（不属第一刀；见下） | 后续单（`:feature-notify` 或留在 `:app`） |
+| 编辑器 / 草稿 / 提交 / 下载 / Git 工作台 | 有 | **去掉** | 留在 `:app`（`:editor` / `:downloader` 不进 lite） |
+| 翻译（README 正文） | 有 | **去掉**（可后续按需打开） | `:feature-browse` 只认 `TranslateHost?` 接口，lite 传 null |
+| 图片放大 | 有 | **保留但降级**（点图可外开浏览器） | `ImageHost?` 接口；lite 不依赖 `:imageviewer` |
+| 动效 / 主题切换 | 有 | **保留**（跟随 `UiProfile`） | `:theme-api` / `:ui-kit` |
+
+两类需要产品点头、但不阻塞第一批的项：
+
+- **通知是否进 lite**：不进 `:feature-browse` 第一刀；lite 第一版可以先没有通知页（登录后直接首页）。
+  如果产品要保留，按 `:feature-notify` 单独一批，不塞进浏览模块。
+- **图片放大降级**：lite 默认不装 `:imageviewer`，README 图片点击走系统浏览器；标准版仍用原查看器。
+
+## 3. 裁决 B：共享 UI 与资源归属（回答 `PLAN.md` §五.5）
+
+### 3.1 三个方案
+
+| 方案 | 做法 | 代价 | 结论 |
+|---|---|---|---|
+| A. 资源覆盖 | 只做 `values-*` / 主题资源覆盖，不拆模块 | 页面代码仍在 `:app`，`:appLite` 无法复用 | 只适合纯换肤，**不满足** lite |
+| B. 模块抽取（选定） | `:theme-api` 纯令牌 + `:ui-kit` 组件 / 图标 / 字符串；`:feature-browse` 依赖两者 | 一次性搬迁 + R 类口径调整 | **采用** |
+| C. 全局 `:res` 模块 + `nonTransitiveRClass=false` | 所有资源进一个模块，App 与模块共用合并后的 R | AGP 9 不保证该开关长期存在；R 类变大；增量编译变慢 | 不采用 |
+
+### 3.2 选定口径
+
+1. **`:theme-api`（纯接口 / 令牌 + 默认板）**：先搬 `Color.kt`（186 行）、`ThemePalette.kt`（337）、
+   `HighContrastPalettes.kt`（51）、`UiProfile.kt`（75）、`TintRole.kt`（96）共 745 行 ——
+   只依赖 Compose 的 `Color` / `CompositionLocal`，**不碰 `R`、不碰设置与头像**。
+   `Theme.kt`（234）/ `Motion.kt`（629）/ `ThemeRuntime.kt`（41）留到第二批，因为它们读设置与窗口。
+2. **`:ui-kit`**：公共组件（`CardSurface`、`TintChip`、`TintTag`、`FloatingCard`、`CardSegments`、
+   `DrawerOptionRow`、`LoadState`、`LocalizedText`，约 829 行）+ `ui/icons`（3,714 行 ImageVector 清单）+
+   目标页面独占字符串（271 个键）。
+3. **R 类保持 `nonTransitiveRClass=true`**：搬到模块的文件改用模块自己的 `R`
+   （`import com.branchbase.uikit.R`），`:app` 继续用 `com.branchbase.R`。
+   共享的 67 个键**只保留一份**（放 `:ui-kit`），`:app` 里改为 `import com.branchbase.uikit.R` 引用；
+   不复制、不建两套 `strings.xml`。
+4. **字符串按「谁独占谁拥有」分批搬**：第一批只搬 271 个页面独占键；67 个共享键在对应页面搬走时
+   一起迁到 `:ui-kit`，迁的时候把 `:app` 的引用改成模块 R。`values` / `values-en` 成对搬，
+   `check-i18n.py --root .` 覆盖新模块。
+5. **不变量**：`getIdentifier` 继续 0 处；`res/raw` 不新增；baseline profile 仍只放 `:app`；
+   `isShrinkResources` 不变；发布附件清单与变体注册表在 435–441 不改（`:appLite` 才进注册表）。
+
+## 4. 裁决 C：`:feature-browse` 对外契约（依赖倒置）
+
+### 4.1 依赖方向
+
+```text
+:app / :appLite ──► :feature-browse ──► :ui-kit ──► :theme-api
+        │                  │
+        │                  └──► 只读模型 / 解析 / 组合（纯 Kotlin + Compose）
+        └── 注入：引擎（RustBridge）、缓存、偏好、导航、翻译 / 看图 / 编辑器能力
+```
+
+`:feature-browse` **不 import `:app` 的 `com.branchbase.ui.*` 包、不 import `RustBridge`、
+不 import `SessionRepository` / `SearchCacheManager` / `:translate` / `:imageviewer` / `:editor`.**
+这些全部走下面这组接口（草案，B3 落地时再按实际签名收敛）：
+
+```kotlin
+// 引擎：只给 JSON 原文，模块自己解析（解析留在 :feature-browse，便于单测）
+interface BrowseEngine {
+    suspend fun get(path: String): String?          // null = 网络 / 引擎错误，由调用方展示
+    suspend fun getWithHeaders(path: String, headers: Map<String, String>): String?
+}
+
+// 缓存：TTL / 账号命名空间仍由 :app 的 SearchCacheManager 负责
+interface BrowseCache {
+    suspend fun read(key: String): CachedJson?      // data + fresh
+    suspend fun write(key: String, json: String)
+}
+
+// 偏好：主题 / 字体 / 翻译开关 / README 高度缓存等只读快照
+interface BrowsePrefs {
+    val darkTheme: Boolean
+    val translateEnabled: Boolean
+    val readmeHeight: Int?
+}
+
+// 导航：模块只描述目标，真正跳转由壳决定（lite 与标准版可以不同）
+interface BrowseNavigator {
+    fun openRepo(owner: String, repo: String)
+    fun openFile(owner: String, repo: String, path: String, ref: String?)
+    fun openIssue(owner: String, repo: String, number: Long)
+    fun openPull(owner: String, repo: String, number: Long)
+    fun openUrl(url: String)                        // 外跳仍走 :app 的 isSafeExternalUrl
+}
+
+// 可选增强：lite 传 null（翻译关闭 / 图片外开），标准版注入真实实现
+interface BrowseEnhancements {
+    val translate: TranslateHost?
+    val images: ImageHost?
+}
+```
+
+**为什么接口放在模块侧、实现放在 `:app`**：`:appLite` 也要能实现同一组接口，且 `:feature-browse`
+不能反向依赖壳；这与 `:joblogs` / `:imageviewer` 现有做法一致（模块只认能力，实现由 `:app` 注入）。
+
+### 4.2 页面 API
+
+页面本身仍是 Compose 组合函数，签名收敛为「数据 + 回调」：
+
+```kotlin
+@Composable fun BrowseHomeScreen(nav: BrowseNavigator, state: HomeState, actions: HomeActions)
+@Composable fun SearchScreen(nav: BrowseNavigator, ...)
+@Composable fun RepositoryScreen(nav: BrowseNavigator, repo: RepoRef, tab: RepoTab, ...)
+@Composable fun IssueDetailScreen(nav: BrowseNavigator, ref: IssueRef, readOnly: Boolean, ...)
+@Composable fun PullDetailScreen(nav: BrowseNavigator, ref: PullRef, readOnly: Boolean, ...)
+@Composable fun ReadmeView(doc: ReadmeDoc, enhancements: BrowseEnhancements)
+```
+
+写入口（评论框、star、合并、编辑）**不在模块里**：标准版通过 `IssueActions?` / `RepoActions?`
+回调注入，lite 传 null 即只读。
+
+## 5. 批次计划（每批一个 versionCode、一次 CI/Beta、可独立回滚）
+
+| 批 | 内容 | 主要文件 | 验收钉子 | 回滚 |
+|---|---|---|---|---|
+| **B0（本轮 434）** | 规格 + `PLAN` 记账 | 本文、`PLAN.md`、`VERSION-NOTES` | 文档门禁；无 Kotlin / Rust 变化 | 删提交 |
+| **B1（435）** | `:theme-api` 纯令牌 | 5 个文件 / 745 行（§3.2） | `:app:testDebugUnitTest` 不变；`assembleDebug`；无 R 依赖扫描（模块源码 0 处 `com.branchbase.R`） | 删模块 + 依赖，文件移回 |
+| **B2（436）** | `:ui-kit` 组件 + 图标 + 271 个独占字符串 | 公共件 829 行 + `BranchbaseIcons` 3,714 行 + `values` / `values-en` | i18n 门禁；`getIdentifier` 仍 0；`:app` 测试不变；APK 体积记录 | 资源与文件移回 |
+| **B3（437）** | `:feature-browse` 骨架 + 只读模型 / 解析 + 引擎接口 | `RepositoryModels` 的纯解析部分、`SearchQuery` 纯逻辑、`SearchTarget`、`UriSchemeGuard`、面包屑 / 路径 | 现有 `SearchQueryTest` / `SearchPagingTest` / `BreadcrumbPathTest` / `UriSchemeGuardTest` 迁到模块；`:app` 通过 | 删模块 + 依赖，测试移回 |
+| **B4（438）** | README 渲染器（能力注入） | `ReadmeWebView`、`MarkdownBody` | `ReadmeInterceptGuardTest`、`ReadmeRenderUrlTest` 迁入；真机 README 正文 / 主文档放行 | 文件移回 |
+| **B5（439）** | Issue / PR 只读（函数级拆写链路） | `IssueDetailScreen`、`RepositoryDetailScreens` 的只读部分 | 只读分支测试 + 标准版写入口回归；真机 open / merged 状态 | 文件移回 |
+| **B6（440）** | 仓库概览 / 列表 / 文件树 / 搜索 / 首页 | 剩余只读页面 | `:app` 全量测试 + 真机冒烟（首页 → 仓库 → README → Issue → 搜索） | 逐页回滚 |
+| **B7（441）** | `:app` 依赖倒置 + 删除重复；`PLAN` 推进到 `:appLite` 壳 | `:app` 的接线、接口实现 | 两个壳共用同一模块；APK 体积与类数对比；注册表加 `appModule` 时再开 `:appLite` 单 | 恢复 `:app` 直接引用 |
+
+**每批的共同门禁**：`cargo test`（未改 Rust 时只跑基线）→ `:app:testDebugUnitTest` + 相关模块测试 →
+`assembleDebug` + `assemblePerfBeta`（分开跑）→ `aapt2` versionCode → `apk-stats.py` →
+i18n / EN 门禁 → 真机冒烟（HOME / 仓库 / README / Issue / 搜索 / 返回栈）→ CI / Beta 全绿再进下一批。
+
+## 6. 风险与门禁
+
+| 风险 | 处理 |
+|---|---|
+| 模块里 `internal` 不可见，现有测试直接调用 | 测试随代码搬到模块的 `src/test`；跨模块需要公开的 API 明确写 `public`（B3 逐条核） |
+| 源码扫描测试用相对路径（`File("src/main/java/...")`） | 随文件搬到模块测试目录，路径改为模块相对路径；`:app` 侧不再保留重复扫描 |
+| 资源合并 / 命名冲突 | 新模块 `namespace` 独立；字符串键全仓唯一（i18n 门禁会报重复）；不新增 `res/raw` |
+| R8 / `isShrinkResources` 误删 | 迁移后跑 `apk-stats.py` 四项断言；新增 keep 规则必须带理由；`getIdentifier` 保持 0 |
+| baseline profile 路径 | 仍只认 `:app` 的两处；模块方法进 profile 时，规则文件不变，条目按类名写 |
+| 主题 / 设置耦合 | `:theme-api` 只放纯令牌；读设置留在 `:app` 的 `ThemeRuntime`，通过 `BrowsePrefs` 注入 |
+| API 面过早固化 | 接口先按 §4.1 草案落地，B3 之后再按真实调用收敛；不预先加没有调用方的能力 |
+| 页面级写链路被带出 | 每个文件先列写符号（§1.4），只搬只读渲染；写入口用可空回调注入 |
+
+## 7. 本轮不做
+
+- 不 `include(":feature-browse")` / `:appLite` / `:theme-api` / `:ui-kit`；
+- 不搬任何 Kotlin 文件、不改 `res/`、不改 Gradle 依赖图；
+- 不改变体注册表 / 发布附件清单 / workflow；
+- 不动 401–433 的任何契约与 `v2.0.1` 已发布资产。
+
+## 8. 下一步
+
+`versionCode 435` 从 **B1（`:theme-api` 纯令牌）** 开始；如果产品先要 lite 的可访问性参数，
+B1/B2 仍应先进，因为 `:ui-kit` 是 `:feature-browse` 与 `:appLite` 共同的底座。

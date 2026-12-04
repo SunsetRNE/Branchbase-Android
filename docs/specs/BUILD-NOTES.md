@@ -764,7 +764,7 @@ CI 不需要为每个模块单开 job：编 `:app` 的变体时，Gradle 会按�
 |---|---|---|---|
 | **标准** | edition | 现有 `:app`（standard） | 不动；作为其它 edition 的基线 |
 | **企业** | edition | `:app` + flavor `enterprise` + `:feature-enterprise` | 同壳、加模块；MDM/AppConfig、审计、策略走能力接口，不在 UI 里散 `if (enterprise)` |
-| **最小轻量** | edition + UI shell | **独立 app 模块 `:appLite`**，共享 `:feature-browse` / `:core` | 以可访问为准：大触控、高对比、TalkBack 语义、减少动效、去掉编辑器/下载/Git/翻译等重功能；UI 差异大到不适合用 flavor 塞回 `:app` |
+| **最小轻量** | edition + UI shell | **独立 app 模块 `:appLite`**，共享 `:feature-browse` / `:core` | 以可访问为准：大触控、高对比、TalkBack 语义、减少动效、去掉编辑器/下载/Git/翻译等重功能；UI 差异大到不适合用 flavor 塞回 `:app`。抽取边界、lite 能力范围与 B1–B7 批次见 [`feature-browse-extraction.md`](feature-browse-extraction.md)（434） |
 | **自定义功能扩展** | customer profile | 一个 `custom` edition + `config/customers/<id>.json` + `-Pcustomer=<id>` | 不是“每个客户一个 flavor”；客户差异是**参数**（功能开关 / UI 参数 / 品牌），由生成代码或资源注入 |
 | **UI 主题更换** | theme module | `:theme-api` + `:theme-*` 或 flavor 资源覆盖 | 主题是“怎么显示”，不是 edition；默认每个 edition 一套主题，只有需要独立 APK 的品牌才拆 theme 维度 |
 

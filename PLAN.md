@@ -1,19 +1,22 @@
 # Branchbase 后续计划（唯一入口）
 
-> **最后更新**：2026-12-04 · `main` 到 **426** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
+> **最后更新**：2026-12-04 · `main` 到 **434** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
 > **当前状态**：**已解除「暂缓」**。382–422 已全部落在 `main` 并通过 CI / Beta；M2 418 完成
 > `v2.0.1` 的签收归档（已验 / 未验见 `docs/specs/VERSION-NOTES.md` §二 ⓬）；426 落地 Phase 2
-> （`publish` 附件清单与发布页渠道表读 `tools/build/variants.json`）。
-> `versionName` **2.0.1**、`versionCode` **426**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
-> （run `47284429356`，tag `v2.0.1`，8 附件）。下一单从 `versionCode 427` 起。
+> （`publish` 附件清单与发布页渠道表读 `tools/build/variants.json`）；427–433 是应用监控、OAuth
+> 热修与认证 scope 补齐；434 出 `:feature-browse` 抽取规格（`docs/specs/feature-browse-extraction.md`），
+> 回答本文 §五.3 / §五.5 两个未决问题。
+> `versionName` **2.0.1**、`versionCode` **434**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
+> （run `47284429356`，tag `v2.0.1`，8 附件）。下一单从 `versionCode 435` 起（B1：`:theme-api` 纯令牌）。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
 ---
 
 ## 一、现在到哪了
 
-`main` 上 382–426 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 /
-`versionCode` 424，425 回填发布记录，426 把 `publish` 链路接进变体注册表，四者都没有业务代码。
+`main` 上 382–434 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 /
+`versionCode` 424，425 回填发布记录，426 把 `publish` 链路接进变体注册表，427–433 是应用监控与
+OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rust 源码变化）。
 正式版已从 `v2.0.0`（381）升到 **`v2.0.1`**（latest，8 附件）。
 
 | 阶段 | 版本 | 内容 | 状态 |
@@ -27,6 +30,8 @@
 | `v2.0.1` 签收 | 418（真实 423） | 382–422 真机签收表、回写本文件、解除 `:appLite` / `:theme-api` 冻结 | 已完成（有未验项，见 §二.1） |
 | `v2.0.1` 发版 | 424 | `versionName` 2.0.1 / `versionCode` 424；release 签名，8 附件 | **已发布**（latest） |
 | 发布链路 Phase 2 | 426 | `publish` 附件清单与发布页渠道表读 `tools/build/variants.json` | 已在 main |
+| 应用监控 / 热修 / scope | 427–433 | 应用监控入口与面板（427、430、431）、OAuth JNI 崩溃（428）、设备流网络重试（429）、撤销 debug 续期护栏（432）、OAuth / 密钥 scope 补到 8 项（433） | 已在 main |
+| lite 抽取规格 | 434 | `:feature-browse` 依赖审计、lite 能力范围、共享 UI / 资源归属、批次计划（只改文档） | 已完成（`docs/specs/feature-browse-extraction.md`） |
 
 ### accessible profile（`-PuiProfile=accessible`）
 
@@ -115,24 +120,35 @@
 - **解冻结论（418 核过原文）**：外部计划把解冻定义为「`v2.0.1` 后**重新评估范围**」，
   不是立即新建模块；本仓库当前只有 `:app / :editor / :translate / :downloader / :imageviewer /
   :joblogs`，没有 `:feature-browse` / `:appLite`。本轮只恢复计划状态与迁移步骤，不写业务代码。
-- 迁移顺序（每步可独立验收）：
-  1. 抽 `:feature-browse`：浏览 / 搜索 / README / Issue / PR 的只读页面与只依赖 `:core` 的接口
-     （先搬只读页，不动写链路），`:app` 改为依赖它。
-  2. 用 `:app:testDebugUnitTest` + 真机冒烟确认行为不变（这是主要工作量）。
-  3. 新建 `:appLite` 壳（applicationId、manifest、导航、主题入口），只依赖 `:feature-browse` / `:core`。
-  4. 注册表加 `appModule` / `gradleVariant` / `outputSubdir` / `gradleArgs`
-     （见 `BUILD-NOTES.md` §10.3 / §10.6）；CI 矩阵只列真实组合。
-  5. 验收：可访问性（48dp 触控、对比度、TalkBack 遍历、字体缩放、减少动效）+ APK 体积 + 无账号可用。
+- **抽取规格已出（434）**：[`docs/specs/feature-browse-extraction.md`](docs/specs/feature-browse-extraction.md)。
+  核验结论：目标只读页 24 个文件 / 15,435 行，依赖 13 个 `:app` 内部包与整份 `res`；只读子集里 5 个文件
+  同时含写链路（编辑器 / 合并 / 推任务 / 评论 / star），另有 `RepositoryScreen` 整文件是 Git 工作台，只能做**函数级拆分**，不能整文件搬。
+  资源 2,287 条（2,266 `string` + 20 组 `plurals` + 1 个 `string-array`）全在 `:app`、`nonTransitiveRClass=true`，
+  目标页用到的 338 个键里 271 个是页面独占。
+- 迁移顺序（434 定为 **B1–B7**，每批一个 versionCode、可独立回滚）：
+  1. **B1** 抽 `:theme-api` 纯令牌（`Color` / `ThemePalette` / `HighContrastPalettes` / `UiProfile` /
+     `TintRole`，745 行；不含读设置的 `Theme.kt` / `Motion.kt`）。
+  2. **B2** 抽 `:ui-kit`（公共组件 829 行 + `BranchbaseIcons` 3,714 行 + 271 个页面独占字符串）；
+     R 类保持 `nonTransitiveRClass=true`，模块源码改用模块自己的 `R`，共享键只留一份。
+  3. **B3** 建 `:feature-browse`：只读模型 / 解析 / 路径面包屑 / 外跳守卫 + 引擎、缓存、偏好、
+     导航、可选增强（翻译 / 看图）接口；模块不 import `:app` 任何类型。
+  4. **B4** README 渲染器（翻译 / 看图按 `BrowseEnhancements?` 注入）。
+  5. **B5** Issue / PR 只读（写入口留 `:app`，lite 传 null）。
+  6. **B6** 仓库概览 / 列表 / 文件树 / 搜索 / 首页。
+  7. **B7** `:app` 依赖倒置并删重复；之后才建 `:appLite` 壳。
+- 每批验收：`:app:testDebugUnitTest` + 相关模块测试 + `assembleDebug` / `assemblePerfBeta` +
+  `apk-stats.py` + i18n / EN 门禁 + 真机冒烟，CI / Beta 全绿再进下一批（细节见规格 §5 / §6）。
+- lite 能力范围见规格 §2（通知不属第一刀；翻译关闭；图片降级为外开浏览器）。
 
 ### 4. 主题模块（`:theme-api` + 资源覆盖）—— 已解冻，前置已满足
 
 - 目标：主题可替换 / 可扩展，不在 UI 里写 `if (theme == ...)`。
 - **解冻结论（418 核过原文）**：外部计划的冻结条件是「先在 M3 收口主包硬编码颜色」——
   417 已把 `Color.White` / `Gray900` / 新增 `InverseAccent` 收口，条件满足；但仓库仍无 `:theme-api`。
-- 第一步（规格，不写代码）：令牌审计 —— `Primer` / `ThemePalette` / `Theme.kt` 的读写点、
-  `UiProfile` 高对比板、edition 默认主题的注入边界；决定「资源覆盖」还是「模块抽取」。
-- 若抽模块：先抽 `:theme-api`（纯接口 / 令牌 + 默认板），`:app` 通过实现注入；
-  高对比板与 edition 主题复用同一接口。
+- 归属已裁决（434，见 §五.5 与 `docs/specs/feature-browse-extraction.md` §3）：抽模块，不做资源覆盖。
+- 第一步（B1 / 435）：抽 `:theme-api` 纯令牌（`Color` / `ThemePalette` / `HighContrastPalettes` /
+  `UiProfile` / `TintRole`，745 行）；`Primer` 读写点、`Theme.kt` / `Motion.kt` / `ThemeRuntime.kt`
+  （读设置与窗口）留到 B2，与 `:ui-kit` 一起搬。`:app` 通过实现注入；高对比板与 edition 主题复用同一接口。
 - 与 accessible 的关系：高对比板已经是「主题按 profile 选」的雏形，可复用同一套接口。
 - 只有「需要独立 APK 的品牌」才把 theme 做成变体维度；运行时切换保留。
 
@@ -198,9 +214,14 @@
    （已签收项无阻塞；M2 门禁还欠 P95 这一条。）
 2. **字体默认**：已定 —— 正式包默认系统字体，文楷按需下载；是否再出「默认文楷」的官方包仍待产品决定。
 3. **轻量版范围**：保留哪些（浏览 / 搜索 / README / Issue / PR / 通知？），砍掉哪些
-   （编辑器 / 下载 / Git / 翻译 / 图片）？—— 解冻后先回答这个，再动 `:feature-browse`。
+   （编辑器 / 下载 / Git / 翻译 / 图片）？—— **已回答（434）**：保留浏览 / 搜索 / README /
+   Issue 与 PR 只读；去掉编辑器 / 下载 / Git；翻译关闭（接口保留）；图片降级为外开浏览器；
+   通知不属 `:feature-browse` 第一刀。表格见 [`docs/specs/feature-browse-extraction.md`](docs/specs/feature-browse-extraction.md) §2。
 4. **可访问目标**：文字对比度按 AA 还是 AAA？触控目标 48dp 是否要覆盖所有行内图标？
-5. **主题**：先做资源覆盖（便宜），还是直接抽 `:theme-api`（彻底）？—— 令牌审计后回答。
+5. **主题**：先做资源覆盖（便宜），还是直接抽 `:theme-api`（彻底）？—— **已裁决（434）**：
+   模块抽取 —— `:theme-api` 纯令牌 + `:ui-kit` 组件 / 图标 / 字符串；不做资源覆盖，也不把
+   `nonTransitiveRClass` 改成 false 来共享一份全局 `res`。理由与口径见
+   [`docs/specs/feature-browse-extraction.md`](docs/specs/feature-browse-extraction.md) §3。
 6. **custom**：是否已有第一个真实客户？没有就继续后置。
 7. **enterprise**：是否有真实客户 / 环境？没有就继续后置。
 
