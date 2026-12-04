@@ -17,9 +17,18 @@ import org.json.JSONObject
  * 密钥需要勾选的权限（与 OAuth 申请的范围保持一致，见 [OAuthCredentials.scopes]）。
  *
  * 少勾 `read:user` 会导致登录校验直接失败；少勾 `repo` 则「能登录但提交/开 PR 报错」——
- * 后者最难排查，所以在介绍页里把这四项显式列出来。
+ * 后者最难排查，所以在介绍页里把这八项显式列出来。
  */
-internal val KEY_LOGIN_SCOPES = listOf("repo", "read:user", "read:org", "notifications")
+internal val KEY_LOGIN_SCOPES = listOf(
+    "repo",
+    "read:user",
+    "read:org",
+    "notifications",
+    "user",
+    "read:project",
+    "delete_repo",
+    "workflow",
+)
 
 /**
  * 网页端「新建经典密钥」页面地址：**预填权限与用途**。

@@ -151,7 +151,21 @@ sealed interface LoginState : PageLevel {
 data class OAuthCredentials(
     val clientId: String = "Ov23lizD94xBmHkhyyG6",
     val host: String = "github.com",
-    val scopes: List<String> = listOf("repo", "read:user", "read:org", "notifications"),
+    // 432 起补齐「功能已实现、但当初没申请」的四个 scope（433）：
+    //   user         编辑资料 PATCH /user
+    //   read:project 项目页 GET /user/projects
+    //   delete_repo  删除仓库 DELETE /repos/…
+    //   workflow     提交 .github/workflows/* 的改动（否则 GitHub 拒绝 push）
+    val scopes: List<String> = listOf(
+        "repo",
+        "read:user",
+        "read:org",
+        "notifications",
+        "user",
+        "read:project",
+        "delete_repo",
+        "workflow",
+    ),
 )
 
 /**

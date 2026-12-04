@@ -157,6 +157,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    428 换回 CI 的 `.so`。现撤掉早退，只保留 `RustBridge` 的
    `UnsatisfiedLinkError → ENGINE_UNAVAILABLE` 护栏。`:app` **1703 / 0 / 1 skipped**。
 
+⑨ **补齐 OAuth / 密钥申请的 scope**（2026-12-04，versionCode 433）：`OAuthCredentials.scopes` 与
+   `KEY_LOGIN_SCOPES` 原先只有 4 项（`repo` / `read:user` / `read:org` / `notifications`），
+   但四个已实现功能需要它们没申请的 scope —— `PATCH /user`（编辑资料）要 **`user`**、
+   `GET /user/projects`（个人页「项目」）要 **`read:project`**、`DELETE /repos/…`（删除仓库）要
+   **`delete_repo`**、提交 `.github/workflows/*` 的编辑器改动要 **`workflow`**（否则 GitHub 拒绝 push）。
+   两处清单同步补成 8 项；登录页权限清单、密钥创建链接的预填参数、中英双语文案一起更新
+   （`login_scope_user` / `_read_project` / `_delete_repo` / `_workflow`）。
+   **代价**：GitHub 授权页会出现「New access」，已登录的包必须重新登录一次才会拿到新 scope
+   （旧 token 的 scope 在签发时固定，续期也不会补）；密钥登录用户重开一次「新建密钥」链接即可。
+   未改 Rust（cargo 183 / 0 / 1 ignored）。
+
 ### 2.0.0
 
 APK **整体风格更新**（Git 工作台 / 提交模式 / 编辑态三处重绘），故主版本号抬到 2.0.0。
@@ -7959,8 +7970,12 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（432 → 129）
+## 三、`versionCode` 流水（433 → 129）
 
+- **433**：OAuth / 密钥申请的 scope 由 4 项补到 8 项（`user` / `read:project` / `delete_repo` /
+  `workflow`）：编辑资料、项目页、删除仓库、提交 workflow 文件都需要它们；登录页清单、密钥创建链接
+  预填、双语文案同步；旧 token 不自动补 scope，需重新登录（2.0.1）
+  —— 上面 §二 2.0.1 ⑨（一次提交，故 +1）。
 - **432**：撤销 428 的「debug 包暂停自动续期」临时护栏（根因是过期 `.so`，428 已换回 CI 构建；
   护栏让 `SingleFlightRefreshTest` 的 4 条在 debug 变体下变成 0 请求），保留 `RustBridge`
   缺符号的 `ENGINE_UNAVAILABLE` 兜底；`:app` 1703 / 0 / 1 skipped（2.0.1）

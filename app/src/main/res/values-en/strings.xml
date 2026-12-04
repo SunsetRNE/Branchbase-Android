@@ -1164,7 +1164,7 @@
     <string name="login_step_key_create_title">Create an access key on the web</string>
     <string name="login_step_key_create_desc">GitHub → Settings → Developer settings → Personal access tokens</string>
     <string name="login_step_key_scopes_title">Tick the scopes, then generate</string>
-    <string name="login_step_key_scopes_desc">For a classic token, four scopes are enough: repo / read:user / read:org / notifications (listed below)</string>
+    <string name="login_step_key_scopes_desc">For a classic token, tick the eight scopes below: repo / read:user / read:org / notifications / user / read:project / delete_repo / workflow</string>
     <string name="login_step_key_paste_title">Paste into the app and confirm</string>
     <string name="login_step_key_paste_desc">The key stays on this device; never uploaded or logged; revocable on the web at any time</string>
     <string name="login_step_key_no_otp_title">No numeric code needed to sign in</string>
@@ -1173,6 +1173,10 @@
     <string name="login_scope_read_user">Read account profile</string>
     <string name="login_scope_read_org">Read organization info</string>
     <string name="login_scope_notifications">Read and mark notifications</string>
+    <string name="login_scope_user">Update your profile (edit profile)</string>
+    <string name="login_scope_read_project">Read projects</string>
+    <string name="login_scope_delete_repo">Delete repositories</string>
+    <string name="login_scope_workflow">Update GitHub Actions workflow files</string>
     <string name="github_doc_entry">GitHub docs: verifying new devices at sign-in</string>
     <string name="github_doc_title">Verifying new devices at sign-in</string>
     <string name="github_doc_source">Summarized from the GitHub documentation</string>
@@ -1195,7 +1199,7 @@
     <string name="error_oauth_client_credentials">The OAuth app ID is invalid (incorrect_client_credentials). Use an access key, or retry with the CI-built Beta.</string>
     <string name="error_oauth_bad_code">The authorisation code is invalid or expired (single use). Please start over.</string>
     <string name="error_oauth_redirect_mismatch">The callback URL does not match the OAuth app configuration (redirect_uri_mismatch). Check the app callback URL.</string>
-    <string name="login_key_scopes_bullets">• Classic keys: tick all four of repo / read:user / read:org / notifications\n• Fine-grained keys: at least read access to Contents, Issues, Pull requests and Notifications (including Metadata)\n• No numeric code is required to sign in; the key can be revoked on the website at any time</string>
+    <string name="login_key_scopes_bullets">• Classic keys: tick all eight: repo / read:user / read:org / notifications / user / read:project / delete_repo / workflow\n• Fine-grained keys: at least read access to Contents, Issues, Pull requests and Notifications (including Metadata)\n• No numeric code is required to sign in; the key can be revoked on the website at any time</string>
     <string name="label_access_key">Access key</string>
     <string name="action_switch_to_key">Use key</string>
     <string name="label_user">User</string>

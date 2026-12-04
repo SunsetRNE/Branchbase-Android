@@ -35,7 +35,13 @@ class KeyLoginTest {
     fun `权限清单与_oauth_申请范围一致`() {
         // 少勾 read:user 会让密钥校验直接失败；少勾 repo 会「能登录但提交报错」——
         // 两边范围不一致属于最容易埋雷的地方，这里钉住
-        assertEquals(listOf("repo", "read:user", "read:org", "notifications"), KEY_LOGIN_SCOPES)
+        assertEquals(
+            listOf(
+                "repo", "read:user", "read:org", "notifications",
+                "user", "read:project", "delete_repo", "workflow",
+            ),
+            KEY_LOGIN_SCOPES,
+        )
         assertEquals(OAuthCredentials().scopes.sorted(), KEY_LOGIN_SCOPES.sorted())
     }
 

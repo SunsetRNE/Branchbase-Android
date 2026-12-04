@@ -1182,7 +1182,7 @@
     <string name="login_step_key_create_title">在网页端生成密钥</string>
     <string name="login_step_key_create_desc">GitHub → Settings → Developer settings → Personal access tokens</string>
     <string name="login_step_key_scopes_title">勾选权限后生成</string>
-    <string name="login_step_key_scopes_desc">经典密钥勾 repo / read:user / read:org / notifications 四项即可（下方已列出）</string>
+    <string name="login_step_key_scopes_desc">经典密钥勾选下方八项即可（repo / read:user / read:org / notifications / user / read:project / delete_repo / workflow）</string>
     <string name="login_step_key_paste_title">粘贴到 App 并确认</string>
     <string name="login_step_key_paste_desc">密钥只保存在本机，不上传、不写日志；可随时在网页端撤销</string>
     <string name="login_step_key_no_otp_title">登录时无需数字口令验证</string>
@@ -1191,6 +1191,10 @@
     <string name="login_scope_read_user">读取账号资料</string>
     <string name="login_scope_read_org">读取组织信息</string>
     <string name="login_scope_notifications">读取与标记通知</string>
+    <string name="login_scope_user">修改个人资料（编辑资料）</string>
+    <string name="login_scope_read_project">读取项目（Projects）</string>
+    <string name="login_scope_delete_repo">删除仓库</string>
+    <string name="login_scope_workflow">更新 GitHub Actions 工作流文件</string>
     <string name="github_doc_entry">GitHub 官方文档：登录时验证新设备</string>
     <string name="github_doc_title">登录时验证新设备</string>
     <string name="github_doc_source">内容整理自 GitHub 官方文档</string>
@@ -1213,7 +1217,7 @@
     <string name="error_oauth_client_credentials">OAuth 应用标识无效（incorrect_client_credentials）。请改用密钥登录，或安装 CI 构建的 Beta 包重试。</string>
     <string name="error_oauth_bad_code">授权码无效或已过期（只能使用一次）。请重新发起授权。</string>
     <string name="error_oauth_redirect_mismatch">回调地址与 OAuth App 的配置不一致（redirect_uri_mismatch）。请检查 OAuth App 的 Callback URL。</string>
-    <string name="login_key_scopes_bullets">• 经典密钥：勾选 repo / read:user / read:org / notifications 四项\n• 细粒度密钥：至少给 Contents、Issues、Pull requests、Notifications 读权限（含 Metadata）\n• 登录时不要求数字口令验证；密钥可随时在网页端撤销</string>
+    <string name="login_key_scopes_bullets">• 经典密钥：勾选 repo / read:user / read:org / notifications / user / read:project / delete_repo / workflow 八项\n• 细粒度密钥：至少给 Contents、Issues、Pull requests、Notifications 读权限（含 Metadata）\n• 登录时不要求数字口令验证；密钥可随时在网页端撤销</string>
     <string name="label_access_key">访问密钥</string>
     <string name="action_switch_to_key">改用密钥</string>
     <string name="label_user">用户</string>

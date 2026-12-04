@@ -424,13 +424,17 @@ private val keyFlowSteps = listOf(
  * 权限清单（code → 一句话说明）。
  *
  * code 来自 [KEY_LOGIN_SCOPES] 这个唯一来源：介绍页的清单、网页端链接的预填参数都用它，
- * 避免「文案里写了四项、链接里只填了三项」这类不一致。
+ * 避免「文案里写了八项、链接里只填了七项」这类不一致。
  */
 private val keyScopeCopyRes: Map<String, Int> = mapOf(
     "repo" to R.string.login_scope_repo,
     "read:user" to R.string.login_scope_read_user,
     "read:org" to R.string.login_scope_read_org,
     "notifications" to R.string.login_scope_notifications,
+    "user" to R.string.login_scope_user,
+    "read:project" to R.string.login_scope_read_project,
+    "delete_repo" to R.string.login_scope_delete_repo,
+    "workflow" to R.string.login_scope_workflow,
 )
 
 /**
@@ -830,7 +834,7 @@ private fun DocSection(@StringRes title: Int, @StringRes body: Int, danger: Bool
 private const val GITHUB_DEVICE_VERIFY_DOC =
     "https://docs.github.com/zh/authentication/keeping-your-account-and-data-secure/verifying-new-devices-when-signing-in"
 
-/** 密钥登录的示意图：权限清单逐个打勾（经典 PAT 需要勾的四项）。 */
+/** 密钥登录的示意图：权限清单逐个打勾（经典 PAT 需要勾的八项）。 */
 @Composable
 private fun ScopeChecklist() {
     // 权限是**契约**（与 KEY_LOGIN_SCOPES 同源），说明文案是**界面文案**（跟语言走）
