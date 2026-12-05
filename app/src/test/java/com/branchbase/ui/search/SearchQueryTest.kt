@@ -1,7 +1,6 @@
 package com.branchbase.ui.search
 
 import com.branchbase.R
-import com.branchbase.ui.LocalizedText
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +13,9 @@ import org.junit.Test
  *
  * 这三个函数各自对应一个「用户频繁遇到」的问题，且都只有真机走完整流程才试得出来：
  * 查询组装（搜出别的语言/类型）、缓存键（跨账号串私有结果）、错误分级（限流被当成网络错误）。
+ *
+ * B6c（versionCode 459）起结果计数文案由模块自己解析（壳的 `resultCountText` 薄封装删掉），
+ * 那一条断言随代码搬进模块的 `SearchQueryTextTest`（断键）。
  */
 class SearchQueryTest {
 
@@ -131,20 +133,5 @@ class SearchQueryTest {
         val raw = friendlySearchError("ERROR:boom")
         assertEquals(R.string.search_error_raw, raw.res)
         assertEquals(listOf("ERROR:boom"), raw.args)
-    }
-
-    @Test
-    fun `结果计数说清只显示第一页`() {
-        // 只显示 30 条却写「共 1200 个结果」，用户会一直下拉找剩下的 —— 用两条资源分开表达
-        val partial = resultCountText(total = 1200, shown = 30, unitRes = R.string.label_results)
-        assertEquals(R.string.result_count_partial, partial.res)
-        assertEquals(30, partial.args[0])
-        assertEquals(1200L, partial.args[1])
-        assertEquals(R.string.label_results, (partial.args[2] as LocalizedText).res)
-        // 一页装得下时不必画蛇添足
-        val all = resultCountText(total = 12, shown = 30, unitRes = R.string.label_results)
-        assertEquals(R.string.result_count_all, all.res)
-        assertEquals(12L, all.args[0])
-        assertEquals(R.string.label_results, (all.args[1] as LocalizedText).res)
     }
 }

@@ -7,8 +7,8 @@ package com.branchbase.browse
  *
  * | 族 | 字符串在哪 | 谁解析 |
  * |---|---|---|
- * | [BrowseTextKey]（共享键，56 个） | `:app` 的 `res` | 壳（唯一映射点 `:app` 的 `browse/BrowseTextShell.kt`，穷尽 `when`）|
- * | [BrowseOwnedKey]（独占键，80 个） | **模块自己的 `res`**（`values` / `values-en`）| 模块（`browse/BrowseOwnedText.kt` 的穷尽 `when` → 模块自己的 `R`）|
+ * | [BrowseTextKey]（共享键，57 个） | `:app` 的 `res` | 壳（唯一映射点 `:app` 的 `browse/BrowseTextShell.kt`，穷尽 `when`）|
+ * | [BrowseOwnedKey]（独占键，126 个） | **模块自己的 `res`**（`values` / `values-en`）| 模块（`browse/BrowseOwnedText.kt` 的穷尽 `when` → 模块自己的 `R`）|
  *
  * ## 为什么是两张表而不是一个枚举加一个「归属」标志
  *
@@ -41,28 +41,25 @@ sealed interface BrowseKey
  * （穷尽 `when`，新增共享键漏映射编译不过）；未来的 `:appLite` 会有自己的一份映射。
  */
 enum class BrowseTextKey : BrowseKey {
-    // ── 搜索（ui/search/SearchQuery.kt） ──
+    // ── 搜索（ui/search/SearchQuery.kt / SearchRows.kt / SearchOptionsContent.kt） ──
     SEARCH_ERROR_RATE_LIMITED,
     SEARCH_ERROR_CAP_REACHED,
     SEARCH_ERROR_VALIDATION,
     SEARCH_ERROR_UNAUTHORIZED,
     SEARCH_ERROR_NO_RESPONSE,
     SEARCH_ERROR_RAW,
-    RESULT_COUNT_ALL,
-    RESULT_COUNT_PARTIAL,
-    SEARCH_LOAD_MORE_PROGRESS,
-    /** 结果单位（`resultCountText` 的嵌套参数）：通用「结果」。 */
+    /** 结果单位（`searchResultCountText` 的嵌套参数）：通用「结果」。 */
     LABEL_RESULTS,
     /** 结果单位：代码搜索的「代码结果」。 */
     LABEL_CODE_RESULTS,
-    /** 搜索页 Tab 的展示名（ui/search/SearchType.kt）。 */
-    SEARCH_TYPE_CODE,
-    SEARCH_TYPE_REPOS,
-    SEARCH_TYPE_ISSUES,
-    SEARCH_TYPE_PULLS,
-    SEARCH_TYPE_USERS,
-    SEARCH_TYPE_COMMITS,
-    SEARCH_TYPE_TOPICS,
+    // versionCode 459 / B6c：搜索页的只读渲染搬进模块，下面 5 句是 `:app` 的页面与模块共用的同一句
+    // （模块经 `browseText` 拿，壳自己也读资源）。搜索页**独占**的那批键见 [BrowseOwnedKey]；
+    // 搜索页五种空态与「输入关键词」那 6 句只有壳的取数容器在读，不进这张表（没有模块调用方，规格 §6）。
+    ACTION_CLEAR_SEARCH,
+    ACTION_SEARCH,
+    ACTION_DONE,
+    LABEL_LANGUAGE,
+    LABEL_ALL_LANGUAGES,
 
     // ── 仓库模型（ui/repository/RepositoryModels.kt） ──
     RELATION_OWN,
@@ -148,7 +145,7 @@ enum class BrowsePluralKey {
 
 /**
  * **独占键**：字符串在模块自己的 `res` 里（versionCode 456 / B5c 搬进来 62 个，457 / B6a 再搬 14 个，
- * 458 / B6b 再搬 4 个）。
+ * 458 / B6b 再搬 4 个，459 / B6c 再搬 46 个）。
  *
  * 只被模块里的只读页面 / 模型渲染，`:app` 的页面不再引用 —— 模块读自己的 `R`
  * （`browse/BrowseOwnedText.kt` 的穷尽 `when`，漏映射编译不过）。命名口径同 [BrowseTextKey]：
@@ -252,6 +249,73 @@ enum class BrowseOwnedKey : BrowseKey {
     // 状态短名里只在模块里渲染的两档（「已关闭 / 已合并」壳里另有调用点，见 [BrowseTextKey]）。
     STATE_OPEN,
     STATE_DRAFT,
+
+    // ── 搜索页只读渲染（ui/search/SearchRows.kt + SearchOptionsContent.kt，versionCode 459 / B6c） ──
+    // 判据同 B5c：搬完之后 `:app` 主源集不再直接引用这些键 —— 其中 10 个原本是共享键
+    // （结果计数两条、加载更多进度、搜索页 Tab 的 7 个展示名），随页面一起转成独占。
+    /** 搜索框的占位文案。 */
+    HINT_SEARCH_OR_JUMP,
+    /** 选项入口卡的名字。 */
+    LABEL_SEARCH_OPTIONS,
+    /** 徽标条上的「高级 N」。 */
+    SEARCH_BADGE_ADVANCED,
+    /** 仓库结果上的「我的」徽章。 */
+    LABEL_MINE,
+    /** 代码结果里「同 sha 的其它路径」被折叠时的提示。 */
+    NOTE_PATHS_TRUNCATED,
+    /** 代码结果上的「匹配 N 处」胶囊。 */
+    LABEL_MATCH_COUNT,
+    /** 选项抽屉的标题。 */
+    TITLE_SEARCH_OPTIONS,
+    SEARCH_OPTIONS_TARGET,
+    SEARCH_OPTIONS_SORT,
+    SEARCH_OPTIONS_MORE,
+    /** 排序只对仓库搜索生效（其余类型选了也不生效）。 */
+    SEARCH_SORT_REPOS_ONLY,
+    ACTION_CLEAR_ADVANCED,
+    /** 高级筛选行已填值时的「名称：值」。 */
+    LABEL_NAME_VALUE,
+    /** 高级筛选行未填值时的「名称（语法）」。 */
+    LABEL_NAME_SYNTAX,
+    ACTION_APPLY,
+    /** 仓库结果的说明行：「语言 · N 星」。 */
+    SEARCH_REPO_META,
+    SEARCH_SORT_BEST,
+    SEARCH_SORT_STARS,
+    SEARCH_SORT_FORKS,
+    SEARCH_SORT_UPDATED,
+    ADVANCED_FILTER_OWNER,
+    ADVANCED_FILTER_SIZE,
+    ADVANCED_FILTER_FOLLOWERS,
+    ADVANCED_FILTER_FORKS,
+    ADVANCED_FILTER_STARS,
+    ADVANCED_FILTER_CREATED,
+    ADVANCED_FILTER_PUSHED,
+    ADVANCED_FILTER_TOPIC,
+    ADVANCED_FILTER_LICENSE,
+    ADVANCED_FILTER_ARCHIVED,
+    ADVANCED_FILTER_VISIBILITY,
+    /** 页脚转圈时的「加载中…」。 */
+    STATE_LOADING_ELLIPSIS,
+    /** 页脚的「已到底」。 */
+    STATE_END_OF_RESULTS,
+    /** 结果单位：PR / 提交 / 话题三类（通用「结果」与「代码结果」是共享键）。 */
+    LABEL_PULL_RESULTS,
+    LABEL_COMMIT_RESULTS,
+    LABEL_TOPIC_RESULTS,
+    /** 结果计数条读屏念的那句（两种形态）。 */
+    RESULT_COUNT_ALL,
+    RESULT_COUNT_PARTIAL,
+    /** 底部「加载更多（已显示 N / 共 M）」。 */
+    SEARCH_LOAD_MORE_PROGRESS,
+    /** 搜索页 Tab / 选项抽屉里的展示名（ui/search/SearchType.kt 的 `labelKey`）。 */
+    SEARCH_TYPE_CODE,
+    SEARCH_TYPE_REPOS,
+    SEARCH_TYPE_ISSUES,
+    SEARCH_TYPE_PULLS,
+    SEARCH_TYPE_USERS,
+    SEARCH_TYPE_COMMITS,
+    SEARCH_TYPE_TOPICS,
 }
 
 /**

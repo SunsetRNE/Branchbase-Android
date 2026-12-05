@@ -1,5 +1,6 @@
 package com.branchbase.ui.search
 
+import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseText
 import com.branchbase.browse.BrowseTextKey
 import org.json.JSONObject
@@ -12,8 +13,11 @@ import org.junit.Test
  * 搜索纯逻辑的**模块侧**钉子（versionCode 445）。
  *
  * `:app` 的 `SearchQueryTest` / `SearchPagingTest` 从壳一侧钉同一批条件（断言资源 ID，
- * 走 `friendlySearchError` / `resultCountText` / `loadMoreText` 三个薄封装）；
- * 这里钉模块自己的口径 —— **条件 → key**（模块不碰 `R`，所以断言 key 与参数）。
+ * 走 `friendlySearchError` 薄封装）；这里钉模块自己的口径 —— **条件 → key**
+ * （模块不碰 `R`，所以断言 key 与参数）。
+ *
+ * B6c（versionCode 459）起结果计数两条与「加载更多」进度转成**独占键**（字符串在模块自己的
+ * `res` 里），断言跟着改成 [BrowseOwnedKey]。
  */
 class SearchQueryTextTest {
 
@@ -68,18 +72,18 @@ class SearchQueryTextTest {
     fun `结果计数两种形态与嵌套单位`() {
         val unit = BrowseText(BrowseTextKey.LABEL_CODE_RESULTS)
         val all = searchResultCountText(total = 12, shown = 12, unit = unit)
-        assertEquals(BrowseTextKey.RESULT_COUNT_ALL, all.key)
+        assertEquals(BrowseOwnedKey.RESULT_COUNT_ALL, all.key)
         assertEquals(listOf(12L, unit), all.args)
 
         val partial = searchResultCountText(total = 1200, shown = 30, unit = unit)
-        assertEquals(BrowseTextKey.RESULT_COUNT_PARTIAL, partial.key)
+        assertEquals(BrowseOwnedKey.RESULT_COUNT_PARTIAL, partial.key)
         assertEquals(listOf(30, 1200L, unit), partial.args)
     }
 
     @Test
     fun `加载更多文案带进度`() {
         val more = searchLoadMoreText(shown = 30, total = 1200)
-        assertEquals(BrowseTextKey.SEARCH_LOAD_MORE_PROGRESS, more.key)
+        assertEquals(BrowseOwnedKey.SEARCH_LOAD_MORE_PROGRESS, more.key)
         assertEquals(2, more.args.size)
         assertEquals(30, more.args[0] as Int)
         assertEquals(1200L, more.args[1] as Long)

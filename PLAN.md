@@ -1,6 +1,6 @@
 # Branchbase 后续计划（唯一入口）
 
-> **最后更新**：2026-12-06 · `main` 到 **457** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
+> **最后更新**：2026-12-06 · `main` 到 **459** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
 > **当前状态**：**已解除「暂缓」**。382–422 已全部落在 `main` 并通过 CI / Beta；M2 418 完成
 > `v2.0.1` 的签收归档（已验 / 未验见 `docs/specs/VERSION-NOTES.md` §二 ⓬）；426 落地 Phase 2
 > （`publish` 附件清单与发布页渠道表读 `tools/build/variants.json`）；427–433 是应用监控、OAuth
@@ -16,7 +16,7 @@
 > **437 / 438 / 439 / 440 是四单构建提速**（交接清单改推导、`r8-floor` 与 `rust` 门禁改条件触发、
 > `dev` / `trial` 编译腿改只读缓存、本地快循环、perfBeta 抬内存、Beta 两段式发布、
 > `package-perf` 只读缓存、规格 §4.3 模块 ABI 口径）；**441 / 442 是登录引导重构与其真机修复八处**。
-> `versionName` **2.0.1**、`versionCode` **457**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
+> `versionName` **2.0.1**、`versionCode` **459**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
 > （run `47284429356`，tag `v2.0.1`，8 附件）。**446 落地 B4a**（`MarkdownBody` 纯渲染搬进 `:feature-browse`，
 > 模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` 依赖，两处文案改走 `LocalBrowseStrings`）。
 > **B4 由用户裁决拆成三单**：B4a = 446 + 447 修复（已落地）、**B4b = 448（已落地：`ReadmeWebView` 能力注入 +
@@ -38,8 +38,9 @@
 > **458 落地 B6b**（仓库列表页的行 / 卡级只读渲染搬进 `:feature-browse`：新文件 `ListRows.kt` +
 > `RelativeTime.kt`；`ListPaging.kt` / `DetailScaffold.kt` / `RepoAccessKind.kt` 三个整文件；
 > 八个取数页与失败卡留在 `:app`；4 个独占键搬进模块 `res`、7 个共享键 + 3 个复数键进两族键）。
-> **下一单 = 459 = B6c**（搜索页只读内容）；B6d = 460（首页 / 常用仓库页）、B6e = 461（文件查看器只读块）；
-> **B7 顺延到 462**。
+> **459 落地 B6c**（搜索页只读内容搬进 `:feature-browse`：新文件 `SearchRows.kt` + `SearchOptionsContent.kt`；
+> 取数容器 / 选项落盘 / 保留状态留 `:app`；46 个独占键搬进模块 `res`、5 个共享键进 `BrowseTextKey`）。
+> **下一单 = 460 = B6d**（首页 / 常用仓库页）；B6e = 461（文件查看器只读块）；**B7 顺延到 462**。
 > 449 插了一单登录引导真机修复二；450 空号（并发会话的 451 先落地，版本码只涨不退）。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
@@ -273,6 +274,20 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
       4 个独占键成对搬进模块 `res`（各 76 → 80 条）、7 个共享键进 `BrowseTextKey`、3 个复数键进
       `BrowsePluralKey`；`:app` 新增 `ListRowsShellWiringTest`（4 条）、四颗路径钉子改根。
       `:app` 1662 / 0 / 1、`:feature-browse` 150 / 0 / 0。**改变了模块 ABI**。
+  11c. **B6c** ✅ **已落地（459）** 搜索页的只读渲染搬进 `:feature-browse`：
+      新文件 `SearchRows.kt`（搜索卡 / 选项入口 / 徽标条 / 计数条 / 骨架 / 仓库·用户·议题行卡 /
+      代码结果卡 / PR·提交·主题卡 / 三态页脚 + 纯声明 `searchTypeRole` / `fileIcon` / `typeIcon` /
+      `buildCodeText` / `formatCount` / `langColor` + 六个结果模型与五个 `parse*` 转 public）+
+      新文件 `SearchOptionsContent.kt`（选项抽屉四维矩阵 + `optionBadges` 升 `@Composable` +
+      `sortOptions` / `advancedFilters` 两张表；`sortLabelRes` / `advancedFilterLabelRes` 改成返回键）。
+      高级筛选行的形变图标改成**插槽** `toggleIcon`（形变台账留在壳的 `ui/theme/morph/`）；
+      取数容器（缓存直出与回源 / 请求序号 / 分页 / 选项落盘 / 保留状态 / 点击派发 / 日志）留在 `:app`
+      （`SearchScreen.kt` 2,257 → 493 行）。
+      46 个独占键成对搬进模块 `res`（各 80 → 126 条，其中 10 个原本是共享键）、5 个共享键进 `BrowseTextKey`；
+      `SearchType.labelKey` 的类型由 `BrowseTextKey` 变窄为 `BrowseOwnedKey`；
+      `:app` 新增 `SearchRowsShellWiringTest`（4 条）、`SearchTypeRoleTest` 随代码搬进模块、
+      四颗路径钉子改根（`ImeInsetsTest` / `MorphWiringTest` / `LargeTextLayoutTest` / `I18nUiTextTest`）。
+      `:app` 1661 / 0 / 1、`:feature-browse` 152 / 0 / 0。**改变了模块 ABI**。
   12. **B7** ⬜（462，B6 拆五单后顺延）`:app` 依赖倒置并删重复 + **包名收敛**
       （`com.branchbase.uikit` / `com.branchbase.theme`）；之后才建 `:appLite` 壳。
 - 每批验收：`:app:testDebugUnitTest` + 相关模块测试 + `assembleDebug` / `assemblePerfBeta` +

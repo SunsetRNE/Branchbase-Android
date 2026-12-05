@@ -109,21 +109,6 @@
     <string name="font_pkg_license_too_large">许可文件超过大小上限。</string>
 
     <!--
-        ── 搜索类型（`ui/search/SearchType.kt`）──────────────────────────────────────
-
-        这 7 条过去是写死在 `SearchScreen` 里的字符串字面量，同时当 Tab 文案、
-        `when` 判别值和缓存键用。现在只有展示走资源，判别走枚举、缓存走英文键 ——
-        所以翻译这 7 条**不会**影响搜索逻辑。
-    -->
-    <string name="search_type_code">代码</string>
-    <string name="search_type_repos">仓库</string>
-    <string name="search_type_issues">议题</string>
-    <string name="search_type_pulls">拉取请求</string>
-    <string name="search_type_users">用户</string>
-    <string name="search_type_commits">提交</string>
-    <string name="search_type_topics">主题</string>
-
-    <!--
         「一条龙」建 PR 时的默认提交信息（会进用户的提交历史，所以是用户可见文案，
         不是内部常量）。改前它是 RepositoryListScreens 里的一个 `const val`。
     -->
@@ -395,7 +380,6 @@
     <string name="hint_branch_name">分支名，如 feature/login</string>
     <string name="confirm_delete_branch">删除分支 %1$s？</string>
     <string name="action_new_branch_plus">＋ 新建分支</string>
-    <string name="state_loading_ellipsis">加载中…</string>
     <string name="label_match">匹配</string>
     <string name="nav_repo_credentials">仓库凭据</string>
     <!-- 设置主页「账户」组的唯一入口（2026-11 压密：主页不再渲染头像/登录名，身份进账号管理页） -->
@@ -1233,10 +1217,6 @@
     <string name="search_error_unauthorized">登录状态已失效，请重新登录。</string>
     <string name="search_error_no_response">搜索失败（无响应）。检查网络后重试。</string>
     <string name="search_error_raw">搜索失败：%1$s</string>
-    <!-- 结果计数：单位（代码结果 / 拉取请求结果 / 结果）作为 %2$s / %3$s 传入 -->
-    <string name="result_count_all">%1$s 个%2$s</string>
-    <string name="result_count_partial">已显示前 %1$s 条 · 共 %2$s 条%3$s</string>
-    <string name="search_load_more_progress">加载更多（已显示 %1$s / 共 %2$s）</string>
     <string name="greet_evening">晚上好</string>
     <string name="label_assigned_issue_count">%1$s 个讨论</string>
     <string name="label_review_pr_count">%1$s 个 PR</string>
@@ -1502,36 +1482,17 @@
     <string name="state_no_branch_match">没有匹配「%1$s」的分支</string>
     <string name="state_no_branch_in_repo">这个仓库还没有任何分支</string>
     <string name="suffix_at_login">（@%1$s）</string>
-    <string name="note_paths_truncated">仅显示包含此内容的部分文件路径。优化搜索以查看更多。</string>
     <string name="state_no_pull_results">未找到匹配的拉取请求</string>
     <string name="state_no_topic_results">未找到匹配的主题</string>
     <string name="hint_type_keyword">输入关键词搜索</string>
-    <string name="label_commit_results">提交结果</string>
-    <string name="label_pull_results">拉取请求结果</string>
     <string name="label_code_results">代码结果</string>
-    <string name="label_match_count">匹配 %1$s 处</string>
-    <string name="action_apply">应用</string>
     <string name="label_language">语言</string>
     <string name="state_no_commit_results">未找到匹配的提交</string>
-    <string name="label_name_syntax">%1$s（%2$s）</string>
     <string name="label_results">结果</string>
-    <string name="state_end_of_results">已到底</string>
-    <string name="label_name_value">%1$s：%2$s</string>
-    <string name="hint_search_or_jump">搜索或跳转</string>
     <string name="label_advanced">高级</string>
-    <string name="label_mine">我的</string>
     <string name="state_no_results">未找到匹配结果</string>
-    <string name="label_topic_results">主题结果</string>
     <string name="state_no_code_results">未找到匹配的代码</string>
     <string name="label_filter">筛选</string>
-    <string name="label_search_options">选项</string>
-    <string name="title_search_options">搜索选项</string>
-    <string name="search_options_target">目标</string>
-    <string name="search_options_sort">倾向</string>
-    <string name="search_options_more">更多</string>
-    <string name="search_badge_advanced">高级 %1$d</string>
-    <string name="search_sort_repos_only">排序仅对仓库搜索生效</string>
-    <string name="action_clear_advanced">清除高级选项</string>
     <string name="action_done">完成</string>
     <string name="note_delete_account_keeps_data">该账号名下的本地仓库（%1$s 个）与任务记录会保留，重新登录同一账号后即可再次看到；其他账号看不到这些数据。</string>
     <string name="note_delete_account_only_this">同一账号还有 %1$s 条其它登录方式的记录（账号列表里单独一行），这次只删这一条。</string>
@@ -2157,24 +2118,6 @@
     <string name="note_merge_remote">把 origin/%1$s 合进本地：双方提交都保留，会多出一个合并提交；有冲突时停在合并中，可以逐个文件解决或整体放弃</string>
     <string name="action_merge_remote_short">合并远端</string>
     <string name="label_unpushed_rest">…还有 %1$s 条未列出</string>
-    <!-- 搜索页：排序与高级筛选的**显示名**。列表里的第一个元素是 ASCII 稳定 key：
-         筛选值与展开态都按 key 存，翻译只改显示，不会改变发出去的查询串。 -->
-    <string name="search_sort_best">最佳匹配</string>
-    <string name="search_sort_stars">最多星标</string>
-    <string name="search_sort_forks">最多复刻</string>
-    <string name="search_sort_updated">最近更新</string>
-    <string name="advanced_filter_owner">所有者</string>
-    <string name="advanced_filter_size">大小</string>
-    <string name="advanced_filter_followers">关注者</string>
-    <string name="advanced_filter_forks">Fork 数</string>
-    <string name="advanced_filter_stars">星标数</string>
-    <string name="advanced_filter_created">创建时间</string>
-    <string name="advanced_filter_pushed">推送时间</string>
-    <string name="advanced_filter_topic">主题</string>
-    <string name="advanced_filter_license">许可证</string>
-    <string name="advanced_filter_archived">已归档</string>
-    <string name="advanced_filter_visibility">可见性</string>
-    <string name="search_repo_meta">%1$s · %2$s 星</string>
 
     <!-- 星标者 / 关注者 / 复刻列表：四类失败各一句。
          403 是 GitHub 2026-07 起的限制（列表只对协作者可见），与「真的没有人」必须分开。 -->

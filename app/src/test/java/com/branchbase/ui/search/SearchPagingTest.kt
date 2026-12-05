@@ -1,7 +1,6 @@
 package com.branchbase.ui.search
 
 import com.branchbase.R
-import com.branchbase.ui.LocalizedText
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,6 +15,9 @@ import org.junit.Test
  * 所以把判定抽成纯函数钉在这里。
  *
  * 另有一条产品决策也靠测试固定：**不自动翻页**（限流太紧），底部只给显式按钮。
+ *
+ * B6c（versionCode 459）起「加载更多」与结果计数文案由模块自己解析（壳的两个薄封装删掉），
+ * 那两条断言随代码搬进模块的 `SearchQueryTextTest`（断键）。
  */
 class SearchPagingTest {
 
@@ -68,17 +70,6 @@ class SearchPagingTest {
     }
 
     @Test
-    fun `底部按钮文案把进度说清`() {
-        val more = loadMoreText(30, 1200)
-        assertEquals(R.string.search_load_more_progress, more.res)
-        // 逐项断言：`listOf(30, 1200L)` 会被推断成 List<Long>，和 [Int, Long] 的 args 不等
-        assertEquals(30, more.args[0])
-        assertEquals(1200L, more.args[1])
-        // 只有一页时不该出现按钮文案（页脚会走「已到底」分支）
-        assertFalse(PagingState(page = 1, total = 12, shown = 12).hasMore)
-    }
-
-    @Test
     fun `翻到 1000 条上限的报错被单独判出来`() {
         val raw = "ERROR:HTTP 422 Unprocessable Entity: {\"message\":\"Only the first 1000 search results are available\"}"
         assertTrue(searchResultCapReached(raw))
@@ -103,17 +94,5 @@ class SearchPagingTest {
         // 拿不到目标时才退回标题
         assertEquals(searchItemKey(null, "Fix typo"), searchItemKey(null, "Fix typo"))
         assertTrue(searchItemKey(null, "Fix typo") != searchItemKey(null, "Bump version"))
-    }
-
-    @Test
-    fun `计数文案在只有一页时说共多少_多页时说已显示多少`() {
-        assertEquals(R.string.result_count_all, resultCountText(12, 12, R.string.label_code_results).res)
-        val partial = resultCountText(1200, 30, R.string.label_code_results)
-        assertEquals(R.string.result_count_partial, partial.res)
-        assertEquals(30, partial.args[0])
-        assertEquals(1200L, partial.args[1])
-        assertEquals(R.string.label_code_results, (partial.args[2] as LocalizedText).res)
-        // total 比已展示还小（服务端 total 抖动）也不能走「已显示 30 · 共 12」那条
-        assertEquals(R.string.result_count_all, resultCountText(12, 30, R.string.label_code_results).res)
     }
 }

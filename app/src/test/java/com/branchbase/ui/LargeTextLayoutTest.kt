@@ -53,7 +53,8 @@ class LargeTextLayoutTest {
             "$ui/repository/IssueDetailScreen.kt" to "heightIn(min = 34.dp)",
             "$ui/profile/LocalRepoUi.kt" to "heightIn(min = 34.dp)",
             "$ui/log/LogScreen.kt" to "heightIn(min = 28.dp)",
-            "$ui/search/SearchScreen.kt" to "heightIn(min = 28.dp)",
+            // B6c（versionCode 459）起搜索选项抽屉搬进 :feature-browse（那一行在模块的 SearchOptionsContent.kt）
+            "../feature-browse/src/main/java/com/branchbase/ui/search/SearchOptionsContent.kt" to "heightIn(min = 28.dp)",
         )
         cases.forEach { (path, expected) ->
             assertTrue("$path 缺 $expected（大字体下会裁字）", source(path).contains(expected))

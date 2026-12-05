@@ -107,6 +107,53 @@ internal val BrowseOwnedKey.res: Int get() = when (this) {
     BrowseOwnedKey.SUFFIX_ASSET_COUNT -> R.string.suffix_asset_count
     BrowseOwnedKey.STATE_OPEN -> R.string.state_open
     BrowseOwnedKey.STATE_DRAFT -> R.string.state_draft
+
+    BrowseOwnedKey.HINT_SEARCH_OR_JUMP -> R.string.hint_search_or_jump
+    BrowseOwnedKey.LABEL_SEARCH_OPTIONS -> R.string.label_search_options
+    BrowseOwnedKey.SEARCH_BADGE_ADVANCED -> R.string.search_badge_advanced
+    BrowseOwnedKey.LABEL_MINE -> R.string.label_mine
+    BrowseOwnedKey.NOTE_PATHS_TRUNCATED -> R.string.note_paths_truncated
+    BrowseOwnedKey.LABEL_MATCH_COUNT -> R.string.label_match_count
+    BrowseOwnedKey.TITLE_SEARCH_OPTIONS -> R.string.title_search_options
+    BrowseOwnedKey.SEARCH_OPTIONS_TARGET -> R.string.search_options_target
+    BrowseOwnedKey.SEARCH_OPTIONS_SORT -> R.string.search_options_sort
+    BrowseOwnedKey.SEARCH_OPTIONS_MORE -> R.string.search_options_more
+    BrowseOwnedKey.SEARCH_SORT_REPOS_ONLY -> R.string.search_sort_repos_only
+    BrowseOwnedKey.ACTION_CLEAR_ADVANCED -> R.string.action_clear_advanced
+    BrowseOwnedKey.LABEL_NAME_VALUE -> R.string.label_name_value
+    BrowseOwnedKey.LABEL_NAME_SYNTAX -> R.string.label_name_syntax
+    BrowseOwnedKey.ACTION_APPLY -> R.string.action_apply
+    BrowseOwnedKey.SEARCH_REPO_META -> R.string.search_repo_meta
+    BrowseOwnedKey.SEARCH_SORT_BEST -> R.string.search_sort_best
+    BrowseOwnedKey.SEARCH_SORT_STARS -> R.string.search_sort_stars
+    BrowseOwnedKey.SEARCH_SORT_FORKS -> R.string.search_sort_forks
+    BrowseOwnedKey.SEARCH_SORT_UPDATED -> R.string.search_sort_updated
+    BrowseOwnedKey.ADVANCED_FILTER_OWNER -> R.string.advanced_filter_owner
+    BrowseOwnedKey.ADVANCED_FILTER_SIZE -> R.string.advanced_filter_size
+    BrowseOwnedKey.ADVANCED_FILTER_FOLLOWERS -> R.string.advanced_filter_followers
+    BrowseOwnedKey.ADVANCED_FILTER_FORKS -> R.string.advanced_filter_forks
+    BrowseOwnedKey.ADVANCED_FILTER_STARS -> R.string.advanced_filter_stars
+    BrowseOwnedKey.ADVANCED_FILTER_CREATED -> R.string.advanced_filter_created
+    BrowseOwnedKey.ADVANCED_FILTER_PUSHED -> R.string.advanced_filter_pushed
+    BrowseOwnedKey.ADVANCED_FILTER_TOPIC -> R.string.advanced_filter_topic
+    BrowseOwnedKey.ADVANCED_FILTER_LICENSE -> R.string.advanced_filter_license
+    BrowseOwnedKey.ADVANCED_FILTER_ARCHIVED -> R.string.advanced_filter_archived
+    BrowseOwnedKey.ADVANCED_FILTER_VISIBILITY -> R.string.advanced_filter_visibility
+    BrowseOwnedKey.STATE_LOADING_ELLIPSIS -> R.string.state_loading_ellipsis
+    BrowseOwnedKey.STATE_END_OF_RESULTS -> R.string.state_end_of_results
+    BrowseOwnedKey.LABEL_PULL_RESULTS -> R.string.label_pull_results
+    BrowseOwnedKey.LABEL_COMMIT_RESULTS -> R.string.label_commit_results
+    BrowseOwnedKey.LABEL_TOPIC_RESULTS -> R.string.label_topic_results
+    BrowseOwnedKey.RESULT_COUNT_ALL -> R.string.result_count_all
+    BrowseOwnedKey.RESULT_COUNT_PARTIAL -> R.string.result_count_partial
+    BrowseOwnedKey.SEARCH_LOAD_MORE_PROGRESS -> R.string.search_load_more_progress
+    BrowseOwnedKey.SEARCH_TYPE_CODE -> R.string.search_type_code
+    BrowseOwnedKey.SEARCH_TYPE_REPOS -> R.string.search_type_repos
+    BrowseOwnedKey.SEARCH_TYPE_ISSUES -> R.string.search_type_issues
+    BrowseOwnedKey.SEARCH_TYPE_PULLS -> R.string.search_type_pulls
+    BrowseOwnedKey.SEARCH_TYPE_USERS -> R.string.search_type_users
+    BrowseOwnedKey.SEARCH_TYPE_COMMITS -> R.string.search_type_commits
+    BrowseOwnedKey.SEARCH_TYPE_TOPICS -> R.string.search_type_topics
 }
 
 /**

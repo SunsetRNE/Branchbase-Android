@@ -17,7 +17,7 @@ import org.junit.Test
  * 1. 每个共享键都映射到非 0 资源，且**没有两个 key 映射到同一资源**（复制粘贴漏改）；
  * 2. 每个共享键按命名口径（枚举名小写 = 资源键）在 `values` 与 `values-en` 里都存在、中英值不同
  *    （漏译 / 复制中文忘改）；
- * 3. [BrowseText.toLocalizedText] 的嵌套参数递归转换（`resultCountText` 的单位就是嵌套的）；
+ * 3. [BrowseText.toLocalizedText] 的嵌套参数递归转换（参数里嵌另一句模块文案）；
  * 4. **独占键不再由壳映射**（B5c）：它们的字符串搬进了模块自己的 `res` ——
  *    壳表里没有、`:app` 的两份 `strings.xml` 里也没有（不许留两套），模块的两份里都在。
  *
@@ -63,17 +63,19 @@ class BrowseTextShellTest {
 
     @Test
     fun `嵌套参数递归转成 LocalizedText`() {
+        // B6c（versionCode 459）起 `RESULT_COUNT_PARTIAL` 转成独占键（壳不再映射），
+        // 所以这条改用两个仍是**共享**的键（分页失败那句里嵌「重试」）；断言结构不变。
         val text = BrowseText(
-            BrowseTextKey.RESULT_COUNT_PARTIAL,
-            listOf(30, 1200L, BrowseText(BrowseTextKey.LABEL_RESULTS)),
+            BrowseTextKey.LIST_LOAD_MORE_FAILED,
+            listOf(30, 1200L, BrowseText(BrowseTextKey.ACTION_RETRY)),
         )
         val localized = text.toLocalizedText()
-        assertEquals(BrowseTextKey.RESULT_COUNT_PARTIAL.res(), localized.res)
+        assertEquals(BrowseTextKey.LIST_LOAD_MORE_FAILED.res(), localized.res)
         assertEquals(3, localized.args.size)
         assertEquals(30, localized.args[0] as Int)
         assertEquals(1200L, localized.args[1] as Long)
         val unit = localized.args[2] as LocalizedText
-        assertEquals(BrowseTextKey.LABEL_RESULTS.res(), unit.res)
+        assertEquals(BrowseTextKey.ACTION_RETRY.res(), unit.res)
         assertFalse("单位不该被拍平成字符串", localized.args[2] is String)
     }
 

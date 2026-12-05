@@ -106,4 +106,62 @@
     <!-- Issue / PR 的状态标签里只在模块渲染的两档；未知状态不猜，原样透出。 -->
     <string name="state_open">开启</string>
     <string name="state_draft">草稿</string>
+
+    <!-- ── 搜索页只读渲染（ui/search/SearchRows.kt + SearchOptionsContent.kt，versionCode 459 / B6c） ── -->
+
+    <!-- 搜索框与选项入口 / 徽标（ui/search/SearchRows.kt） -->
+    <string name="hint_search_or_jump">搜索或跳转</string>
+    <string name="label_search_options">选项</string>
+    <string name="search_badge_advanced">高级 %1$d</string>
+    <string name="label_mine">我的</string>
+    <string name="note_paths_truncated">仅显示包含此内容的部分文件路径。优化搜索以查看更多。</string>
+    <string name="label_match_count">匹配 %1$s 处</string>
+
+    <!-- 选项抽屉（ui/search/SearchOptionsContent.kt） -->
+    <string name="title_search_options">搜索选项</string>
+    <string name="search_options_target">目标</string>
+    <string name="search_options_sort">倾向</string>
+    <string name="search_options_more">更多</string>
+    <string name="search_sort_repos_only">排序仅对仓库搜索生效</string>
+    <string name="action_clear_advanced">清除高级选项</string>
+    <string name="label_name_value">%1$s：%2$s</string>
+    <string name="label_name_syntax">%1$s（%2$s）</string>
+    <string name="action_apply">应用</string>
+
+    <!-- 排序与高级筛选的显示名（key 是 ASCII，显示名才是资源） -->
+    <string name="search_repo_meta">%1$s · %2$s 星</string>
+    <string name="search_sort_best">最佳匹配</string>
+    <string name="search_sort_stars">最多星标</string>
+    <string name="search_sort_forks">最多复刻</string>
+    <string name="search_sort_updated">最近更新</string>
+    <string name="advanced_filter_owner">所有者</string>
+    <string name="advanced_filter_size">大小</string>
+    <string name="advanced_filter_followers">关注者</string>
+    <string name="advanced_filter_forks">Fork 数</string>
+    <string name="advanced_filter_stars">星标数</string>
+    <string name="advanced_filter_created">创建时间</string>
+    <string name="advanced_filter_pushed">推送时间</string>
+    <string name="advanced_filter_topic">主题</string>
+    <string name="advanced_filter_license">许可证</string>
+    <string name="advanced_filter_archived">已归档</string>
+    <string name="advanced_filter_visibility">可见性</string>
+
+    <!-- 结果计数条与分页页脚（ui/search/SearchRows.kt） -->
+    <string name="state_loading_ellipsis">加载中…</string>
+    <string name="state_end_of_results">已到底</string>
+    <string name="label_pull_results">拉取请求结果</string>
+    <string name="label_commit_results">提交结果</string>
+    <string name="label_topic_results">主题结果</string>
+    <string name="result_count_all">%1$s 个%2$s</string>
+    <string name="result_count_partial">已显示前 %1$s 条 · 共 %2$s 条%3$s</string>
+    <string name="search_load_more_progress">加载更多（已显示 %1$s / 共 %2$s）</string>
+
+    <!-- 搜索类型展示名（ui/search/SearchType.kt 的 labelKey） -->
+    <string name="search_type_code">代码</string>
+    <string name="search_type_repos">仓库</string>
+    <string name="search_type_issues">议题</string>
+    <string name="search_type_pulls">拉取请求</string>
+    <string name="search_type_users">用户</string>
+    <string name="search_type_commits">提交</string>
+    <string name="search_type_topics">主题</string>
 </resources>

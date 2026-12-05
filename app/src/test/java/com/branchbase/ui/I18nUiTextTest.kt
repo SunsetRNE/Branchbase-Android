@@ -187,12 +187,8 @@ class I18nUiTextTest {
             // 2026-11-24 这一批：星标 / 关注 / 复刻的写入失败提示（RepoActions 直接解析）
             "error_web_no_response", "error_write_failed", "error_fork_no_response",
             "watch_error_custom_needs_web_login", "watch_error_limit_exceeded", "watch_error_forbidden",
-            // 搜索页排序与高级筛选的显示名（key 是 ASCII，显示名才是资源）
-            "search_sort_best", "search_sort_stars", "search_sort_forks", "search_sort_updated",
-            "advanced_filter_owner", "advanced_filter_size", "advanced_filter_followers",
-            "advanced_filter_forks", "advanced_filter_stars", "advanced_filter_created",
-            "advanced_filter_pushed", "advanced_filter_topic", "advanced_filter_license",
-            "advanced_filter_archived", "advanced_filter_visibility", "search_repo_meta",
+            // B6c（versionCode 459）起搜索页排序 / 高级筛选的显示名与 `search_repo_meta` 是模块的
+            // 独占键（字符串搬进 :feature-browse 的 res），不再钉 :app 的两份。
             // 星标者 / 关注者 / 复刻列表的四类失败
             "label_fork_list", "error_people_list_restricted",
             "error_repo_not_found_or_forbidden", "error_rate_limited",
@@ -222,10 +218,10 @@ class I18nUiTextTest {
             "compare_status_modified", "compare_status_changed",
             "sync_state_synced", "sync_state_ahead", "sync_state_behind",
             "sync_state_diverged", "sync_state_untracked",
-            // 搜索失败的可行动提示与结果计数（纯函数返回 LocalizedText）
+            // 搜索失败的可行动提示（纯函数返回 LocalizedText；仍是共享键，由壳映射）
             "search_error_rate_limited", "search_error_cap_reached", "search_error_validation",
             "search_error_unauthorized", "search_error_no_response", "search_error_raw",
-            "result_count_all", "result_count_partial", "search_load_more_progress",
+            // B6c 起结果计数两条与「加载更多」进度是模块的独占键，不再钉 :app 的两份。
             // 沉浸式翻译缓存行的熔断说明（「测试响应」不再出译文，原 test_* 结论键已删除）
             "translate_status_auth_failed", "translate_status_quota_blocked", "translate_status_paused",
             "translate_probe_response", "translate_probe_ok", "translate_model_current",

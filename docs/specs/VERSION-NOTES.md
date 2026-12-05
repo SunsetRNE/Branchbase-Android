@@ -1252,9 +1252,95 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
    ④ **按路径扫源码的钉子要跟着搬**：`DetailScaffold.kt` / `ListRows.kt` / `ListPaging.kt` 三份文件的路径都变了，
    壳里只剩「调用它」那一行。
 
+    ㉞ **B6c：搜索页的只读渲染搬进 `:feature-browse`（行卡 + 选项抽屉 + 6 个模型 + 5 个 `parse*`；取数容器留壳）**
+    （2026-12-06，versionCode 459）：
+    B6 的第三单。`SearchScreen.kt`（2,257 行）是一个大 composable：会话解析、缓存直出与回源、请求序号、
+    分页请求、选项落盘、保留状态、结果点击派发与日志全在函数体里（规格 §1.4 的「只读写混装」），
+    所以只搬**行 / 卡级与抽屉**：壳给数据与回调，模块只画；解析函数与结果模型跟着行卡一起搬（它们只依赖
+    `org.json` 与模块已有的真源）。
+
+    - **搬进模块**：
+      - 新文件 `ui/search/SearchRows.kt`（与壳的 `SearchScreen.kt` **不同文件名**）—— 顶部搜索卡 `SearchCard` +
+        选项入口 `OptionsEntry`、选项徽标条 `BadgeStrip` / `BadgeSlot` / `BadgeRetainer` / `OptionBadge`、
+        结果计数条 `ResultCountBar`（单位由资源 ID 改成模块的 `BrowseText`）、加载骨架 `SearchSkeleton`、
+        仓库 / 用户 / 议题行卡 `SearchItemCard`（+ `SearchLeadingIcon` / `MineBadge`）、
+        代码结果卡 `CodeResultCard`（+ `CodeBlock` / `LanguagePill` / `MatchCountPill`）、
+        `PullCard`（+ `StatusBadge`）/ `CommitCard` / `TopicCard`、底部三态页脚 `SearchPagingFooter`；
+        纯声明 `searchTypeRole` / `fileIcon` / `typeIcon` / `buildCodeText` / `findStringEnd` / `codeKeywords` /
+        `formatCount` / `langColor`；六个结果模型 `SearchItem` / `CodeResult` / `MatchRange` / `PullResult` /
+        `CommitResult` / `TopicResult` 与五个 `parse*`（`private` → **public**）；
+      - 新文件 `ui/search/SearchOptionsContent.kt` —— 选项抽屉 `SearchOptionsSheet`（四维矩阵的分段 / 行卡 /
+        输入行 `AdvancedOptionRow` / `OptionRow` / `LanguageDot`）、搜索卡上的徽标折算 `optionBadges`
+        （**从吃 `Context` 的非组合函数升成 `@Composable`**，读 `browseText`）、两张纯表 `sortOptions` /
+        `advancedFilters`（后者壳的 `buildSearchQuery` / `searchCacheKey` 也在用 → public）；
+        `sortLabelRes` / `advancedFilterLabelRes` 改成返回键的 `sortLabelKey` / `advancedFilterLabelKey`。
+    - **留在 `:app`**（`SearchScreen.kt` 2,257 → 493 行）：取数容器 —— 会话解析、`SearchCacheManager` 缓存直出与回源、
+      `SearchViewModel` 保留状态与请求序号、`SearchOptionStore` 选项落盘、`doSearch` / `loadMore` / `openTarget`、
+      五类结果 state、根 `Column` 与抽屉接线、`pagingFooter` 局部扩展、错误文案解析 `friendlySearchError` 与日志。
+      `BranchbaseLazyColumn` / `Logger` 只在容器里，模块不碰。§4.1 的四组接口仍然**不落实现**。
+    - **形变图标是插槽**：高级筛选行左侧的加号 ⇄ 减号原来直接调壳的 `AnimatedMorphIcon` + `MorphIcons.PlusMinus`。
+      形变台账住在 `ui/theme/morph/`（另一单的范围），本单不搬也不依赖它：`AdvancedOptionRow` /
+      `SearchOptionsSheet` 多一个 `toggleIcon: @Composable (expanded: Boolean) -> Unit` 形参，
+      壳在容器里传那一段 lambda；「这条筛选有没有填值」决定图标颜色，模块经 `LocalContentColor` 交给插槽。
+    - **文案（按 B5c 的判据重新审）**：**46 个独占键**成对搬进模块的 `res`（`values` / `values-en` 各 80 → 126 条），
+      `:app` 的两份同步删掉 —— 其中 **10 个原本是共享键**（结果计数两条 / 加载更多进度 / 搜索页 Tab 的 7 个展示名），
+      搬完页面后只在模块里渲染；**5 个共享键**进 `BrowseTextKey` + 壳映射（`action_clear_search` /
+      `action_search` / `action_done` / `label_language` / `label_all_languages` —— 壳的页面与模块共用同一句）。
+      五种空态与「输入关键词」那 **6 个键只有壳的取数容器在读**，按规格 §6（不预先发明没有调用方的 API）
+      **不进** `BrowseTextKey`：它们留在 `:app` 的 `res`，壳照旧 `stringResource`。
+      `SearchType.labelKey` 的类型由 `BrowseTextKey` 变窄为 `BrowseOwnedKey`；
+      壳的 `SearchTextShell.kt` 删掉 `resultCountText` / `loadMoreText` / `SearchType.labelRes` / `unitKeyOf`
+      （主源集零调用方，按规格 §6 不留空壳），只剩 `friendlySearchError`。
+    - **顺手修的那一处既有缺陷**：`unitKeyOf` 只登记了 `label_results` / `label_code_results`，而容器给 PR / 提交 /
+      话题三类传的是 `label_pull_results` / `label_commit_results` / `label_topic_results` —— 运行期会
+      `IllegalStateException`（那三类一搜就崩）。改成传键之后这个缺陷自然消失。
+    - **测试**：`:app` 新增 `SearchRowsShellWiringTest`（4 条：模块不许碰取数 / 写链路 / 形变台账 / 资源符号 +
+      形参必须是插槽、壳必须把每种行卡 / 抽屉 / 骨架 / 页脚 / 徽标 / 5 个 `parse*` 都接上且取数仍在壳里、
+      模块与壳不同文件名、只读渲染搬走后壳里不留第二份）；`SearchTypeRoleTest`（2 条）随代码搬进模块；
+      `SearchQueryTest` −1、`SearchPagingTest` −2（壳的两个薄封装删掉后，那三条断资源 ID 的用例随代码搬进模块的
+      `SearchQueryTextTest`，改成断 `BrowseOwnedKey`）；四颗按路径 / 按清单的钉子改根或改断言：
+      `ImeInsetsTest`（`SearchScreen.kt` 从两个清单删掉，22 → 21 个输入框文件）、`MorphWiringTest`
+      （形变那段仍读壳，抽屉 / 分段 / 浮层卡 / 页脚那几条改成读模块的两个文件）、`LargeTextLayoutTest`
+      （`heightIn(min = 28.dp)` 改读模块的 `SearchOptionsContent.kt`）、`I18nUiTextTest`（19 个键离开 `:app` 的
+      `res`，从两个清单里删掉）；`BrowseTextShellTest` 的「嵌套参数递归转换」改用两个仍是共享的键。
+      baseline profile 补 `SearchRowsKt` / `SearchOptionsContentKt` 两条（条目跟 facade 类名走）。
+
+    **本批改变了模块 ABI**（规格 §4.3）：新增 `SearchRows.kt` / `SearchOptionsContent.kt` 的全部符号
+    （六个结果模型与五个 `parse*` 转 public）、`SearchOptionsSheet` 的 `toggleIcon` 形参、`advancedFilters`（转 public）、
+    `BrowseTextKey` +11、`BrowseOwnedKey` +46；`SearchType.labelKey` 的类型由 `BrowseTextKey` 变窄为 `BrowseOwnedKey`；
+    `SearchItem.meta` 的类型由 `LocalizedText?` 变成 `BrowseText?`（议题的 `state` 判别值改走新增的 `rawMeta`）。
+    验证：本机 `:app:testDebugUnitTest` **1661 / 0 / 1 skipped**（1662 − 随代码搬走的 2 − 删掉的 3 + 新增 4）、
+    `:feature-browse` **152 / 0 / 0**（150 + 2）、`:ui-kit` 12、`:core-json` 14、`:editor` 17、`:joblogs` 22、
+    `:downloader` 47、`:imageviewer` 10（`:translate` 本机仍有 9 条已知的中文方法名 `NoClassDefFoundError`，不算本单）;
+    `assembleDebug`（6m11s）与 `assemblePerfBeta`（16m42s）分开跑，两个包 `aapt2` 都是 **versionCode 459**；
+    debug **34,650,229 B**、perfBeta **17,625,720 B**（与 455–458 同体积）；`apk-stats` class_defs **6,309**、
+    icons 0、`Lcom/branchbase/*` 11、`baseline.prof` 6,095 B / profm 733 B，四项断言通过；模块源码扫描（`:ui-kit/src` +
+    `:feature-browse/src` + `:core-json/src`）0 处 `com.branchbase.R`、0 处 `AppPrefs` / `SessionRepository` / `RustBridge`、
+    0 处 `SearchCacheManager` / `SearchOptionStore` / `SearchViewModel` / `viewModel(` / `Logger` / `BranchbaseLazyColumn`；
+    `:feature-browse` 里只有 `BrowseOwnedText.kt` 引用 `R.string.`；`check-i18n.py --root .`（`:app` 2,172 条 /
+    模块 126 条）、`variants-test.sh`、`variant-matrix.py --check` 三项门禁通过；未改 Rust（cargo test 未跑）。
+    **真机冒烟未验**（识屏不可用）。
+    **踩点**：① **审计说 `buildCodeText`「标了 `@Composable` 却没有任何组合调用」不成立** —— 它读的
+    `CodeSyntax.*` 是主题令牌的 `@Composable @ReadOnlyComposable` getter，去掉注解编译不过，所以保留；
+    ② **壳侧文案薄封装删掉时，`:app` 的测试引用要一起处理**（`SearchQueryTest` / `SearchPagingTest` 断的是
+    壳的资源 ID），否则测试源集编译不过；③ **按路径扫源码的钉子要跟着搬**：`ImeInsetsTest` 只扫 `:app` 的
+    `src/main`，模块里的输入框不在它的射程内（清单从 22 改 21），`MorphWiringTest` 则要按「文件集合」统计，
+    不能整文件计数；④ **同前缀的符号要按整词比**：模块的 `SearchOptionsSheet` / `SearchOptionsContent.kt`
+    与壳的 `SearchOptions` 数据类同前缀，禁词清单里那一条必须用 `\bSearchOptions\b`；⑤ **形变这类壳侧能力
+    改插槽时，「颜色由谁决定」要留在模块**（经 `LocalContentColor` 交给插槽），否则壳的 lambda 拿不到行内的值。
+
 ---
 
-## 三、`versionCode` 流水（当前：458 → 424）
+## 三、`versionCode` 流水（当前：459 → 424）
+
+- **459**：B6c —— 搜索页的只读渲染搬进 `:feature-browse`：新文件 `SearchRows.kt`（搜索卡 / 选项入口 / 徽标条 /
+  计数条 / 骨架 / 仓库·用户·议题行卡 / 代码结果卡 / PR·提交·主题卡 / 三态页脚 + 六个结果模型 + 五个 `parse*`）+
+  新文件 `SearchOptionsContent.kt`（选项抽屉四维矩阵 + `optionBadges` + `sortOptions` / `advancedFilters`）；
+  高级筛选行的形变图标改成插槽 `toggleIcon`；取数容器 / 选项落盘 / 保留状态留在 `:app`（2,257 → 493 行）。
+  46 个独占键成对搬进模块 `res`（各 80 → 126 条，其中 10 个原本是共享键）、5 个共享键进 `BrowseTextKey`；
+  `SearchType.labelKey` 变窄为 `BrowseOwnedKey`；壳的 `SearchTextShell.kt` 只剩 `friendlySearchError`。
+  模块 +2 条测试（`SearchTypeRoleTest` 随代码搬）、`:app` 新增 4 条接线钉子、删 3 条断壳资源 ID 的用例、
+  四颗路径 / 清单钉子改根。**改变了模块 ABI**；两个包 `aapt2` 都是 459 —— 见 §二 2.0.1 ㉞（一次提交，故 +1）。
 
 - **458**：B6b —— 仓库列表页的**行 / 卡级只读渲染**搬进 `:feature-browse`：新文件 `ListRows.kt`（转圈 / 空态 /
   出路按钮 / 状态短名 / 「上一层」行 / 面包屑 / 文件树行 / 议题 / PR / 提交 / 工作流 / 发布 / 用户 / 复刻）+

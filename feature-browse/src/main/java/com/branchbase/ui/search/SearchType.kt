@@ -1,6 +1,6 @@
 package com.branchbase.ui.search
 
-import com.branchbase.browse.BrowseTextKey
+import com.branchbase.browse.BrowseOwnedKey
 
 /**
  * 搜索类型（代码 / 仓库 / 议题 / 拉取请求 / 用户 / 提交 / 主题）。
@@ -25,11 +25,12 @@ import com.branchbase.browse.BrowseTextKey
  * 改名（比如把 `REPOS` 改成 `REPOSITORIES`）等于让所有旧行变成孤儿。
  * 单独给一个显式的小写 `cacheKey` 并写明「改了要一起迁移」，比隐式依赖枚举名安全。
  *
- * ## 模块口径（versionCode 445 / D6 裁决 ①）
+ * ## 模块口径（versionCode 445 / D6 裁决 ①；459 / B6c 更新）
  *
  * 本枚举随 `SearchQuery.kt` 一起搬进 `:feature-browse`（`buildSearchQuery` / `searchCacheKey` 依赖它）：
- * 模块不碰 `R`，所以展示名由 `labelRes: Int` 改成 [labelKey]；`:app` 侧 `val SearchType.labelRes`
- * 扩展属性保持调用点不变（`SearchScreen.kt` 的 `context.getString(type.labelRes)`）。
+ * 模块不碰 `R`，所以展示名由 `labelRes: Int` 改成 [labelKey]。B6c 起搜索页的只读渲染也搬进了模块，
+ * 展示名只在模块里渲染 → 这 7 个键转成**独占键**（[BrowseOwnedKey]，模块读自己的资源），
+ * `:app` 侧不再有 `labelRes` 扩展属性（壳的取数容器不读展示名）。
  *
  * ## 顺序即 Tab 顺序
  *
@@ -37,18 +38,18 @@ import com.branchbase.browse.BrowseTextKey
  * 调整顺序会改变用户看到的排列 —— 这是刻意的：顺序是一处定义，不是两处。
  */
 enum class SearchType(
-    /** Tab 上的展示名（模块只给 key，壳映射成自己的资源，随界面语言变）。 */
-    val labelKey: BrowseTextKey,
+    /** Tab 上的展示名（模块只给 key，随界面语言变；B6c 起是独占键，由模块自己解析）。 */
+    val labelKey: BrowseOwnedKey,
     /** 稳定内部键：进缓存键、进 TTL 派发。**随界面语言变的东西一律不许进这里。** */
     val cacheKey: String,
     /** GitHub 搜索语法限定符（`type:issue` / `type:pr`）；不需要限定的类型为 null。 */
     val queryQualifier: String? = null,
 ) {
-    CODE(BrowseTextKey.SEARCH_TYPE_CODE, "code"),
-    REPOS(BrowseTextKey.SEARCH_TYPE_REPOS, "repos"),
-    ISSUES(BrowseTextKey.SEARCH_TYPE_ISSUES, "issues", queryQualifier = "type:issue"),
-    PULLS(BrowseTextKey.SEARCH_TYPE_PULLS, "pulls", queryQualifier = "type:pr"),
-    USERS(BrowseTextKey.SEARCH_TYPE_USERS, "users"),
-    COMMITS(BrowseTextKey.SEARCH_TYPE_COMMITS, "commits"),
-    TOPICS(BrowseTextKey.SEARCH_TYPE_TOPICS, "topics"),
+    CODE(BrowseOwnedKey.SEARCH_TYPE_CODE, "code"),
+    REPOS(BrowseOwnedKey.SEARCH_TYPE_REPOS, "repos"),
+    ISSUES(BrowseOwnedKey.SEARCH_TYPE_ISSUES, "issues", queryQualifier = "type:issue"),
+    PULLS(BrowseOwnedKey.SEARCH_TYPE_PULLS, "pulls", queryQualifier = "type:pr"),
+    USERS(BrowseOwnedKey.SEARCH_TYPE_USERS, "users"),
+    COMMITS(BrowseOwnedKey.SEARCH_TYPE_COMMITS, "commits"),
+    TOPICS(BrowseOwnedKey.SEARCH_TYPE_TOPICS, "topics"),
 }

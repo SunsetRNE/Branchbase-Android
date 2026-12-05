@@ -205,7 +205,7 @@ class ImeInsetsTest {
         /** 输入框调用：排除 `innerTextField(`（那是 BasicTextField 的 decorationBox 回调，不是输入框）。 */
         val TEXT_FIELD = Regex("""(?<!inner)(?:OutlinedTextField|BasicTextField|TextField)\(""")
 
-        /** 22 个含输入框的源文件（相对 `src/main` 的路径）。 */
+        /** 21 个含输入框的源文件（相对 `src/main` 的路径）。 */
         val EXPECTED_INPUT_FILES = listOf(
             "src/main/java/com/branchbase/ui/auth/LoginScreens.kt",
             "src/main/java/com/branchbase/ui/decision/CollabScreens.kt",
@@ -227,7 +227,6 @@ class ImeInsetsTest {
             "src/main/java/com/branchbase/ui/repository/RepoRelationSheets.kt",
             "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt",
             "src/main/java/com/branchbase/ui/repository/WorkflowDispatchScreen.kt",
-            "src/main/java/com/branchbase/ui/search/SearchScreen.kt",
             "src/main/java/com/branchbase/ui/settings/SettingsRow.kt",
         )
 
@@ -235,9 +234,13 @@ class ImeInsetsTest {
          * 由根宿主 [ImeContentHost] 托管的页面。这些文件里的输入框都在 Activity 组合树里，
          * 根部的 `imePadding()` 会把整页抬到键盘上沿 —— 页面不需要（也不该）再补一次。
          *
-         * 注意：`NotificationPanel.kt` 与 `SearchScreen.kt` 各有一部分输入框长在 `CardDrawer`
-         * 里（筛选抽屉 / 搜索选项抽屉），那部分由 `CardDrawer.kt` 的对话框窗口自己处理；
-         * 页面里的搜索卡仍归根宿主。
+         * 注意：`NotificationPanel.kt` 有一部分输入框长在 `CardDrawer` 里（筛选抽屉），
+         * 那部分由 `CardDrawer.kt` 的对话框窗口自己处理；页面里的输入框仍归根宿主。
+         *
+         * B6c（versionCode 459）起搜索页的两个输入框（搜索卡与高级筛选行）搬进了 `:feature-browse`
+         * 的 `SearchRows.kt` / `SearchOptionsContent.kt` —— 本清单只扫 `:app` 的 `src/main`，
+         * 所以 `SearchScreen.kt` 从这里删掉；模块那两个文件仍走同一套归属（搜索卡归根宿主、
+         * 抽屉里的输入框归 `CardDrawer`）。
          */
         val HOSTED_PAGES = setOf(
             "src/main/java/com/branchbase/ui/auth/LoginScreens.kt",
@@ -257,7 +260,6 @@ class ImeInsetsTest {
             "src/main/java/com/branchbase/ui/repository/ReleaseEditParts.kt",
             "src/main/java/com/branchbase/ui/repository/ReleaseNotesEditor.kt",
             "src/main/java/com/branchbase/ui/repository/WorkflowDispatchScreen.kt",
-            "src/main/java/com/branchbase/ui/search/SearchScreen.kt",
             "src/main/java/com/branchbase/ui/settings/SettingsRow.kt",
         )
 

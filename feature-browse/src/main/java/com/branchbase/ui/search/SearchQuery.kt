@@ -1,6 +1,7 @@
 package com.branchbase.ui.search
 
 import com.branchbase.browse.BrowseText
+import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.core.engineErrorStatus
 import com.branchbase.core.optNonNullString
@@ -13,11 +14,12 @@ import org.json.JSONObject
  * 查询串少了语言限定就搜出别的语言、缓存键少了账号就会串私有结果、
  * 限流被当成网络错误用户就不知道该等还是该改搜索词。
  *
- * ## 模块口径（versionCode 445 / D6 裁决 ①）
+ * ## 模块口径（versionCode 445 / D6 裁决 ①；459 / B6c 更新）
  *
- * 本文件已搬进 `:feature-browse`：模块不碰 `R`，所以三处文案函数返回 [BrowseText]（key + 参数），
- * 由壳映射成自己的 `R.string` —— `:app` 侧的 `friendlySearchError` / `resultCountText` /
- * `loadMoreText` 三个同名薄封装保留原签名与 `LocalizedText` 返回值，调用点一行未改。
+ * 本文件已搬进 `:feature-browse`：模块不碰 `R`，所以三处文案函数返回 [BrowseText]（key + 参数）。
+ * B6c 起搜索页的只读渲染也搬进了模块，计数条与页脚由模块自己读文案 → 那三句
+ * （结果计数两条 + 加载更多进度）转成**独占键**（[BrowseOwnedKey]，模块读自己的资源）；
+ * 错误分级那 6 句仍是共享键，由壳映射（`:app` 侧的 `friendlySearchError` 薄封装保留原签名）。
  * 可见性由 `internal` 转 **public**（跨模块读不到 `internal`）。
  */
 
@@ -53,7 +55,7 @@ fun buildSearchQuery(
  *
  * 语言与高级筛选会被 [buildSearchQuery] 拼成 `language:` / `stars:` 这类限定符。1.4.92 及更早
  * 只用**原文**做键：改语言、改高级筛选算出来的键一模一样 —— 抽屉里拨完一整套条件点「完成」，
- * `SearchScreen` 确实重新发起了搜索，但 `SearchCacheManager.get` 命中同一条旧行、直出旧结果，
+ * 搜索页确实重新发起了搜索，但缓存层命中同一条旧行、直出旧结果，
  * 用户读到的就是「根本没重搜」。现在把四维条件一起喂进键：任有一维变化就换一条键。
  *
  * ## 必须带账号（这是修掉的一个真实缺陷）
@@ -143,10 +145,10 @@ fun searchResultCapReached(raw: String?): Boolean {
  */
 fun searchResultCountText(total: Long, shown: Int, unit: BrowseText): BrowseText =
     if (total <= shown) {
-        BrowseText(BrowseTextKey.RESULT_COUNT_ALL, listOf(total, unit))
+        BrowseText(BrowseOwnedKey.RESULT_COUNT_ALL, listOf(total, unit))
     } else {
         BrowseText(
-            BrowseTextKey.RESULT_COUNT_PARTIAL,
+            BrowseOwnedKey.RESULT_COUNT_PARTIAL,
             listOf(shown, total, unit),
         )
     }
@@ -190,7 +192,7 @@ fun nextPage(currentPage: Int, received: Int): Int = if (received <= 0) currentP
 
 /** 底部「加载更多」的文案（既说清进度，也避免用户以为能一直下拉）。 */
 fun searchLoadMoreText(shown: Int, total: Long): BrowseText =
-    BrowseText(BrowseTextKey.SEARCH_LOAD_MORE_PROGRESS, listOf(shown, total))
+    BrowseText(BrowseOwnedKey.SEARCH_LOAD_MORE_PROGRESS, listOf(shown, total))
 
 /**
  * PR 搜索结果里「是否已合并」（纯函数，便于单测）。

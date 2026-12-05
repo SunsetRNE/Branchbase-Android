@@ -60,7 +60,11 @@ HSPLcom/branchbase/ui/repository/ReadmeWebViewKt;->**(**)
 HSPLcom/branchbase/ui/repository/RepositoryFileViewerKt;->**(**)
 
 # ── 搜索与设置 ───────────────────────────────────────────────────────────
+# B6c（versionCode 459）起搜索页的只读渲染在 :feature-browse 的两个文件里（facade 类名跟着文件走）；
+# 壳的 SearchScreenKt 仍是取数容器，两条都保留。
 HSPLcom/branchbase/ui/search/SearchScreenKt;->**(**)
+HSPLcom/branchbase/ui/search/SearchRowsKt;->**(**)
+HSPLcom/branchbase/ui/search/SearchOptionsContentKt;->**(**)
 HSPLcom/branchbase/ui/settings/LanguageScreenKt;->**(**)
 HSPLcom/branchbase/ui/settings/ThemeScreenKt;->**(**)
 

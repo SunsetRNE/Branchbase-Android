@@ -146,9 +146,41 @@ plugins {
  * **本批改变了模块 ABI**：新增 `ListRows.kt` / `RelativeTime.kt` 的全部符号、`ListPaging.kt` 的四个纯函数
  * 与 `LIST_PAGE_SIZE`（转 public）、`DetailScaffold.kt` / `RepoAccessKind.kt` 的全部符号 + 14 个键。
  *
+ * ## B6c（versionCode 459）搬了什么
+ *
+ * - `ui/search/SearchRows.kt`（新文件，与壳的 `SearchScreen.kt` **不同文件名**）：搜索页的**行 / 卡级只读渲染** ——
+ *   顶部搜索卡与选项入口、选项徽标条（槽位常驻 + 弹簧收窄）、结果计数条、加载骨架、仓库 / 用户 / 议题行卡、
+ *   代码结果卡（含语法高亮与匹配词黄底）、PR / 提交 / 主题卡、底部三态分页页脚，以及纯声明
+ *   `searchTypeRole` / `fileIcon` / `typeIcon` / `buildCodeText`（**保留 `@Composable`**：它读的
+ *   `CodeSyntax.*` 是主题令牌的 `@Composable` getter，审计「没有任何组合调用」的前提不成立）/
+ *   `findStringEnd` / `codeKeywords` / `formatCount` / `langColor`、六个结果模型（`private` → public）与
+ *   五个 `parse*`（`private` → public，只依赖 `org.json` + `optNonNullString` + 模块已有的真源）；
+ * - `ui/search/SearchOptionsContent.kt`（新文件）：选项抽屉（四维矩阵的分段 / 行卡 / 输入行）、
+ *   搜索卡上的徽标折算 `optionBadges`（**从吃 `Context` 的非组合函数改成 `@Composable`**，读 `browseText`）、
+ *   两张纯表 `sortOptions` / `advancedFilters`（后者壳的 `buildSearchQuery` / `searchCacheKey` 也在用 → public）;
+ *   `sortLabelRes` / `advancedFilterLabelRes` 改成返回键的 `sortLabelKey` / `advancedFilterLabelKey`;
+ * - **形变图标是插槽**：`AdvancedOptionRow` / `SearchOptionsSheet` 多一个
+ *   `toggleIcon: @Composable (expanded: Boolean) -> Unit` 形参 —— 形变台账在壳的 `ui/theme/morph/`（另一单的范围），
+ *   模块不搬也不依赖它；「这条筛选有没有填值」决定图标颜色，模块经 `LocalContentColor` 交给插槽;
+ * - `browse/BrowseText.kt`：独占键 +46（搜索页独占的那批；其中 10 个原本是共享键 —— 结果计数两条、
+ *   加载更多进度、搜索页 Tab 的 7 个展示名）、共享键 +5（壳的页面与模块共用的同一句；只有壳在读的
+ *   6 个空态键按规格 §6 不进表）；
+ *   独占键的字符串成对搬进模块 `res`（各 80 → 126 条），`:app` 的两份同步删掉；
+ * - `ui/search/SearchType.kt`：`labelKey` 的类型由 `BrowseTextKey` 变成 `BrowseOwnedKey`（展示名只在模块里渲染）。
+ *
+ * 留在 `:app`（`SearchScreen.kt` 2,257 → 493 行）：取数容器 —— 会话解析、缓存直出与回源、请求序号、
+ * 分页请求、选项落盘（`SearchOptions` / `SearchOptionStore`）、保留状态（`SearchViewModel`）、
+ * 结果点击派发、错误文案解析（`friendlySearchError`）与日志；`BranchbaseLazyColumn` 只在容器里，模块不碰。
+ *
+ * **本批改变了模块 ABI**：新增 `SearchRows.kt` / `SearchOptionsContent.kt` 的全部符号（六个结果模型与五个
+ * `parse*` 转 public）、`SearchOptionsSheet` 的 `toggleIcon` 形参、`advancedFilters`（转 public）、
+ * `BrowseTextKey` +11、`BrowseOwnedKey` +46；`SearchType.labelKey` 的类型由 `BrowseTextKey` 变窄为
+ * `BrowseOwnedKey`；`SearchItem.meta` 的类型由 `LocalizedText?` 变成 `BrowseText?`（议题的 `state` 判别值
+ * 改走新增的 `rawMeta`，原样透出）。
+ *
  * ## 包名口径（与 B1 / B2a / B2b 相同）
- * 搬来的文件保持 `com.branchbase.ui.repository`（跨模块 split package，`:app` 的 import 一行未改；
- * **包名收敛统一放到 B7**）；新接口用干净的 `com.branchbase.browse`。
+ * 搬来的文件保持 `com.branchbase.ui.repository` / `com.branchbase.ui.search`（跨模块 split package，
+ * `:app` 的 import 一行未改；**包名收敛统一放到 B7**）；新接口用干净的 `com.branchbase.browse`。
  * 模块 `namespace = "com.branchbase.browse"`。
  */
 android {

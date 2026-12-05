@@ -106,4 +106,62 @@
     <!-- The two Issue / PR state labels rendered only in the module; unknown states pass through. -->
     <string name="state_open">Open</string>
     <string name="state_draft">Draft</string>
+
+    <!-- ── Search page read-only rendering (ui/search/SearchRows.kt + SearchOptionsContent.kt, versionCode 459 / B6c) ── -->
+
+    <!-- Search box, options entry and badges (ui/search/SearchRows.kt) -->
+    <string name="hint_search_or_jump">Search or jump to</string>
+    <string name="label_search_options">Options</string>
+    <string name="search_badge_advanced">Advanced %1$d</string>
+    <string name="label_mine">Mine</string>
+    <string name="note_paths_truncated">Only partial file paths containing this content are shown. Refine the search to see more.</string>
+    <string name="label_match_count">%1$s matches</string>
+
+    <!-- Options drawer (ui/search/SearchOptionsContent.kt) -->
+    <string name="title_search_options">Search options</string>
+    <string name="search_options_target">Target</string>
+    <string name="search_options_sort">Sort</string>
+    <string name="search_options_more">More</string>
+    <string name="search_sort_repos_only">Sorting applies to repository search only</string>
+    <string name="action_clear_advanced">Clear advanced</string>
+    <string name="label_name_value">%1$s: %2$s</string>
+    <string name="label_name_syntax">%1$s (%2$s)</string>
+    <string name="action_apply">Apply</string>
+
+    <!-- Display names for sorting and advanced filters (the key is ASCII, the label is the resource) -->
+    <string name="search_repo_meta">%1$s · %2$s stars</string>
+    <string name="search_sort_best">Best match</string>
+    <string name="search_sort_stars">Most stars</string>
+    <string name="search_sort_forks">Most forks</string>
+    <string name="search_sort_updated">Recently updated</string>
+    <string name="advanced_filter_owner">Owner</string>
+    <string name="advanced_filter_size">Size</string>
+    <string name="advanced_filter_followers">Followers</string>
+    <string name="advanced_filter_forks">Forks</string>
+    <string name="advanced_filter_stars">Stars</string>
+    <string name="advanced_filter_created">Created</string>
+    <string name="advanced_filter_pushed">Pushed</string>
+    <string name="advanced_filter_topic">Topic</string>
+    <string name="advanced_filter_license">License</string>
+    <string name="advanced_filter_archived">Archived</string>
+    <string name="advanced_filter_visibility">Visibility</string>
+
+    <!-- Result count bar and paging footer (ui/search/SearchRows.kt) -->
+    <string name="state_loading_ellipsis">Loading…</string>
+    <string name="state_end_of_results">End of results</string>
+    <string name="label_pull_results">pull request results</string>
+    <string name="label_commit_results">commit results</string>
+    <string name="label_topic_results">topic results</string>
+    <string name="result_count_all">%1$s %2$s</string>
+    <string name="result_count_partial">Showing the first %1$s of %2$s %3$s</string>
+    <string name="search_load_more_progress">Load more (showing %1$s of %2$s)</string>
+
+    <!-- Search type labels (labelKey in ui/search/SearchType.kt) -->
+    <string name="search_type_code">Code</string>
+    <string name="search_type_repos">Repositories</string>
+    <string name="search_type_issues">Issues</string>
+    <string name="search_type_pulls">Pull requests</string>
+    <string name="search_type_users">Users</string>
+    <string name="search_type_commits">Commits</string>
+    <string name="search_type_topics">Topics</string>
 </resources>

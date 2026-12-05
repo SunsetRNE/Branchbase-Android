@@ -24,10 +24,20 @@ class MorphWiringTest {
     private val moreBubble = File(appRoot, "ui/navigation/MoreBubble.kt")
     private val morphIcon = File(appRoot, "ui/theme/morph/MorphIcon.kt")
 
+    /**
+     * B6c（versionCode 459）起搜索页的只读渲染搬进 `:feature-browse`：抽屉 / 分段 / 浮层卡 /
+     * 分页页脚在模块的这两个文件里，壳的 `SearchScreen.kt` 只剩取数容器 + 形变图标那一处注入。
+     */
+    private val moduleRoot = File("../feature-browse/src/main/java/com/branchbase/ui/search")
+    private val moduleFiles = listOf(File(moduleRoot, "SearchRows.kt"), File(moduleRoot, "SearchOptionsContent.kt"))
+
     private fun source(file: File): String {
         assertTrue("找不到文件：${file.absolutePath}", file.isFile)
         return file.readText()
     }
+
+    /** 模块两个文件的正文拼起来（断言按「文件集合」统计，避免整文件计数假红）。 */
+    private fun moduleSource(): String = moduleFiles.joinToString("\n") { source(it) }
 
     @Test
     fun `检索页的选项按钮接了形变台账`() {
@@ -47,14 +57,16 @@ class MorphWiringTest {
             "过滤按钮已收进抽屉入口卡，不再自己用 Tune/FilterOpen 表达展开",
             text.contains("MorphIcons.FilterOpen"),
         )
-        // 抽屉与分段必须是共享件（个人页抽屉同源），不能在搜索页再抄一套
-        assertTrue("搜索页应复用 CardDrawer", text.contains("CardDrawer("))
-        assertTrue("搜索页应复用 CardSegments", text.contains("CardSegments("))
+        // 抽屉与分段必须是共享件（个人页抽屉同源），不能在搜索页再抄一套 —— B6c 起在模块里
+        val module = moduleSource()
+        assertTrue("搜索选项抽屉应复用 CardDrawer", module.contains("CardDrawer("))
+        assertTrue("搜索选项抽屉应复用 CardSegments", module.contains("CardSegments("))
     }
 
     @Test
     fun `加减号不再用字符硬切`() {
-        val text = source(searchScreen)
+        // B6c 起这一行在模块里（壳只注入形变图标本体）
+        val text = moduleSource()
         assertFalse(
             "「+ / −」两个字符的硬切已经被形变替换，别退回去",
             text.contains("if (expanded) \"−\" else \"+\""),
@@ -76,9 +88,10 @@ class MorphWiringTest {
             "浮层卡的按下反馈没有接到 clickable 的 interactionSource 上",
             shared.contains("interactionSource = press.interaction"),
         )
-        val text = source(searchScreen)
+        // B6c 起选项入口 / 抽屉的「完成」与分页「加载更多」都在模块里
+        val text = moduleSource()
         assertTrue("搜索页的选项入口应走 FloatingCardButton", text.contains("FloatingCardButton("))
-        // 分页「加载更多」仍在本文件里自己接按压反馈
+        // 分页「加载更多」仍自己接按压反馈（页脚在模块的 SearchRows.kt）
         assertTrue(
             "加载更多仍要有按下反馈",
             Regex("rememberPressFeedback\\(\\)").findAll(text).count() >= 1 &&

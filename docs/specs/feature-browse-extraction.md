@@ -293,7 +293,7 @@ interface BrowseEnhancements {
 | **B5c（456）** ✅ 已落地 | 目标页独占字符串搬进模块 `res` | 重新审过 107 个 key：**62 独占 / 45 共享**；`feature-browse/src/main/res/values{,-en}/strings.xml` 各 62 条，`:app` 的两份同步删掉；键分两族（`BrowseTextKey` 共享 / `BrowseOwnedKey` 独占） | `check-i18n.py --root .`（自动覆盖新模块）+ 模块 `BrowseOwnedTextTest` 2 条 + `:app` 的 `BrowseTextShellTest` / `BrowseStringsWiringTest` 各 +1 | 字符串移回 |
 | **B6a（457）** ✅ 已落地 | 仓库概览页只读内容（**B6 由本会话按用户授权自行拆成 B6a–B6e**） | `RepositoryOverviewScreen` 的只读渲染 → 模块新文件 `ui/repository/OverviewContent.kt`；取数 / 首帧快照 / README 持有者留 `:app` | 模块 `OverviewContentTest` 2 条纯函数 + `:app` 的 `OverviewShellWiringTest` 4 条；`:app` 全量测试 + 真机冒烟（未验） | 文件移回 |
 | **B6b（458）** ✅ 已落地 | 仓库列表行卡 + 文件树渲染 + 分页纯函数 | 模块新文件 `ListRows.kt`（`IssueRow` / `PullRow` / `CommitRow` / `WorkflowRow` / `ReleaseRow` / `UserRow` / `ForkRow` / `FileTreeRow` / `BreadcrumbBar` / `CrumbFlow` / `ParentFolderRow` / `ListLoading` / `ListEmpty` / `AccessAction` / `stateLabelKeyOrNull`）+ 新文件 `RelativeTime.kt`（相对时间的真源；壳里的 `shortTime` 变成键 → 壳资源的薄封装）+ `ListPaging.kt` 整文件 + `DetailScaffold.kt` + `RepoAccessKind.kt`；8 个取数页与失败卡 `ListError` 留 `:app` | `PullDetailShellWiringTest` 第四条改成钉模块；`SystemBarInsetsTest` / `BreadcrumbWiringSourceTest` / `CodeFolderBackTest` 的扫描路径改读模块；`StateLabelTest` 随代码搬并改断键；`:app` 新增 `ListRowsShellWiringTest` 4 条 | 逐件移回 |
-| **B6c（459）** ⬜ | 搜索页只读内容 | `SearchScreen` 的结果项行 / 选项抽屉 / 骨架 / 页脚 / 计数条 + 5 个 `parse*`；`SearchScreen` 取数容器、`SearchOptions` / `SearchOptionStore` / `SearchViewModel` 留 `:app` | 搜索族 18 个键转独占 + 42 个独占键；5 个按路径扫 `SearchScreen.kt` 的钉子改根 | 逐件移回 |
+| **B6c（459）** ✅ 已落地 | 搜索页只读内容 | 模块新文件 `ui/search/SearchRows.kt`（结果项行 / 骨架 / 页脚 / 计数条 / 搜索卡与徽标条 + 6 个结果模型 + 5 个 `parse*`）+ 新文件 `ui/search/SearchOptionsContent.kt`（选项抽屉 + `optionBadges` + 两张纯表）；`SearchScreen` 取数容器、`SearchOptions` / `SearchOptionStore` / `SearchViewModel` 留 `:app`（2,257 → 493 行） | 46 个独占键（其中 10 个原本是共享键）成对搬进模块 `res`（各 80 → 126 条）+ 5 个共享键进 `BrowseTextKey`（只有壳在读的 6 个空态键不进表）；`:app` 新增 `SearchRowsShellWiringTest` 4 条、`SearchTypeRoleTest` 随代码搬进模块、`ImeInsetsTest` / `MorphWiringTest` / `LargeTextLayoutTest` / `I18nUiTextTest` 改根或改断言 | 逐件移回 |
 | **B6d（460）** ⬜ | 首页 / 常用仓库页只读内容 | 常用仓库页的 5 个组件 + `RepoBadges` / `langColor` / `RepoSummary` / `parseRepoList` + `TodoState.kt`；`HomeScreen` 本体（取数 40%）与两个 store 留 `:app` | 模块第一次有**独占**复数键（`home_todo_pending`）→ 按两族键口径加一张独占复数表 | 逐件移回 |
 | **B6e（461）** ⬜ | 文件查看器只读块 | `RepositoryFileViewer` 的 `FeedbackBar` / `parseLineRange` / 只读代码行；1,232 行的 `FileViewerScreen` 本体（编辑器 / 草稿 / 提交 / 13 个决策页）留 `:app` | `FileEditorDraftTest` / `FileEditorWiringTest` / `FileViewerThemeTest` 的扫描路径 | 逐件移回 |
 | **B7（462）** | `:app` 依赖倒置 + 删除重复；`PLAN` 推进到 `:appLite` 壳 | `:app` 的接线、接口实现 | 两个壳共用同一模块；APK 体积与类数对比；注册表加 `appModule` 时再开 `:appLite` 单 | 恢复 `:app` 直接引用 |
@@ -777,3 +777,38 @@ Beta 的 `package · perfBeta` 抬 JVM 内存（实验，实测 R8 段 4.5m → 
   （各 76 → 80 条），7 个共享键进 `BrowseTextKey`，3 个复数键进 `BrowsePluralKey`；
 - **`RepoAccessHint.kt` 的裁决**：它卡在「`:app` 怎么解析模块独占键」。本单不搬它，也不为它预先公开一个
   没有调用方的解析入口（规格 §6）—— 真要搬的那一单再决定公开哪个入口。
+
+**B6c 已在 `versionCode 459` 落地**（搜索页的只读渲染）：
+
+- 模块新文件 `ui/search/SearchRows.kt`（与壳的 `SearchScreen.kt` **不同文件名**）：顶部搜索卡与选项入口、
+  选项徽标条（槽位常驻 + 弹簧收窄）、结果计数条、加载骨架、仓库 / 用户 / 议题行卡、代码结果卡（含语法高亮与
+  匹配词黄底）、PR / 提交 / 主题卡、底部三态分页页脚，以及纯声明 `searchTypeRole` / `fileIcon` / `typeIcon` /
+  `buildCodeText` / `findStringEnd` / `codeKeywords` / `formatCount` / `langColor`、六个结果模型与五个 `parse*`
+  （`private` → public；它们只依赖 `org.json` + `optNonNullString` + 模块已有的 `ownerRepoOf` / `codeFileTarget` /
+  `topicWebUrl` / `SearchTarget` / `repoRelationOf` / `RepoRelation` / `isPullMerged`）；
+- 模块新文件 `ui/search/SearchOptionsContent.kt`：选项抽屉（四维矩阵的分段 / 行卡 / 输入行）、搜索卡上的徽标折算
+  `optionBadges`（**从吃 `Context` 的非组合函数升成 `@Composable`**）、两张纯表 `sortOptions` / `advancedFilters`
+  （后者壳的 `buildSearchQuery` / `searchCacheKey` 也在用 → public）；`sortLabelRes` / `advancedFilterLabelRes`
+  改成返回键的 `sortLabelKey` / `advancedFilterLabelKey`；
+- **形变图标是插槽**：高级筛选行左侧的加号 ⇄ 减号由壳注入（`SearchOptionsSheet` / `AdvancedOptionRow` 的
+  `toggleIcon: @Composable (expanded: Boolean) -> Unit`）—— 形变台账住在壳的 `ui/theme/morph/`，本单不搬；
+  「这条筛选有没有填值」决定图标颜色，模块经 `LocalContentColor` 交给插槽里的图标；
+- 留在 `:app`（`SearchScreen.kt` 2,257 → 493 行）：会话解析、缓存直出与回源、请求序号、分页请求、选项落盘、
+  保留状态、结果点击派发、错误文案解析与日志；`BranchbaseLazyColumn` / `Logger` 只在容器里，模块不碰。
+  §4.1 的四组接口仍然**不落实现**（与 B5a / B5b / B6a / B6b 同一决策）；
+- 文案：**46 个独占键**成对搬进模块 `res`（`values` / `values-en` 各 80 → 126 条；其中 10 个原本是共享键 ——
+  结果计数两条、加载更多进度、搜索页 Tab 的 7 个展示名），`:app` 的两份同步删掉；**5 个共享键**进
+  `BrowseTextKey` + 壳映射（只有壳的取数容器在读的五种空态与「输入关键词」6 个键按规格 §6 不进表）；`SearchType.labelKey` 的类型由 `BrowseTextKey` 变窄为 `BrowseOwnedKey`；
+  壳的 `SearchTextShell.kt` 删掉 `resultCountText` / `loadMoreText` / `SearchType.labelRes` / `unitKeyOf`，
+  只剩 `friendlySearchError`。**顺手修掉一处既有缺陷**：`unitKeyOf` 只登记了两个单位，而容器给 PR / 提交 /
+  话题三类传的是另外三个键 → 运行期 `IllegalStateException`；改成传键之后自然消失；
+- 测试：`:app` 新增 `SearchRowsShellWiringTest`（4 条）；`SearchTypeRoleTest` 随代码搬进模块；
+  `SearchQueryTest` −1 / `SearchPagingTest` −2（断壳资源 ID 的三条随代码搬进模块的 `SearchQueryTextTest`，改断键）；
+  `ImeInsetsTest`（两个清单删掉 `SearchScreen.kt`，22 → 21）、`MorphWiringTest`（抽屉 / 分段 / 浮层卡 / 页脚那几条
+  改成读模块的两个文件）、`LargeTextLayoutTest`（改读模块的 `SearchOptionsContent.kt`）、`I18nUiTextTest`
+  （19 个键离开 `:app` 的 `res`）、`BrowseTextShellTest`（嵌套参数那条改用两个仍是共享的键）；
+  baseline profile 补 `SearchRowsKt` / `SearchOptionsContentKt` 两条；
+- **本批改变了模块 ABI**：新增 `SearchRows.kt` / `SearchOptionsContent.kt` 的全部符号（六个结果模型与五个
+  `parse*` 转 public）、`SearchOptionsSheet` 的 `toggleIcon` 形参、`advancedFilters`（转 public）、
+  `BrowseTextKey` +11、`BrowseOwnedKey` +46；`SearchType.labelKey` 变窄；`SearchItem.meta` 的类型由
+  `LocalizedText?` 变成 `BrowseText?`（议题的 `state` 判别值改走新增的 `rawMeta`，原样透出）。
