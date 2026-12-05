@@ -73,8 +73,9 @@ enum class ThemeMode(val storageKey: String, @StringRes val labelRes: Int) {
 /** 当前生效的主题模式（设置页展示「当前档位」用）。 */
 val LocalThemeMode = staticCompositionLocalOf { ThemeMode.default }
 
-/** 当前是否深色：给 WebView 这类「Compose 之外」的渲染用（注入深色 CSS）。 */
-val LocalIsDarkTheme = staticCompositionLocalOf { false }
+// `LocalIsDarkTheme` 的声明在 B2b 起搬到 `:ui-kit`（`ui/theme/IsDarkTheme.kt`）：
+// 阴影引擎搬进模块后要读它，跨模块读不到 `:app` 的声明。包名 / 默认值 / FQN 都没变，
+// 所以下面的 provide 点与全仓 8 处引用一行都不用改。
 
 /**
  * 应用主题（GitHub Primer，浅色 + 深色）。

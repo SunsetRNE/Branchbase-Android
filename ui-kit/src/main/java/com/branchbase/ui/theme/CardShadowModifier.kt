@@ -142,8 +142,20 @@ internal fun ShadowLayer.toPx(density: Float, alphaScale: Float) = ShadowLayerPx
  * Skia 的 `ConvertRadiusToSigma` 反解：`sigma = 0.57735 × radius + 0.5`。
  *
  * 抽出来是为了让「设计稿 blur → 代码 sigma」这一步只有一处，测试也好钉。
+ *
+ * ## 为什么是 public（B2b）
+ *
+ * 它原本是 `internal`：本文件搬进 `:ui-kit` 之前，`:app` 的 `CardShadowSpecTest`
+ * 与它同模块同包，`internal` 可见。搬进模块后跨模块的 `internal` 不可见，那条测试
+ * （「模糊半径与 sigma 的换算是 CSS 语义」）会编译失败。两条路：把测试搬进 `:ui-kit`
+ * （要给 `:ui-kit` 加测试依赖，且 `:app` 条数变化），或把这一条转 public。
+ *
+ * 选后者：它是**纯数值换算**（无状态、不读设置、不碰 `R`、不碰动效运行时），
+ * 公开它不产生第二套模糊语义 —— 唯一出口仍由 `paintShadow` 持有
+ * （`CardShadowSourceTest` 的「模糊只有一个出口」照旧钉 `BlurMaskFilter` 只出现在本文件）。
+ * 代价是 `:ui-kit` 的公开面多一个符号，见 `docs/specs/feature-browse-extraction.md` §4.3。
  */
-internal fun sigmaToMaskFilterRadius(sigma: Float): Float =
+fun sigmaToMaskFilterRadius(sigma: Float): Float =
     ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.1f)
 
 internal fun paintShadow(

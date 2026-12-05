@@ -254,6 +254,50 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    0 处 `internal`；i18n 与 EN 门禁通过；未改 Rust（cargo 183 / 0 / 1 ignored）。
    **真机冒烟未验**（识屏 / 无障碍当前不可用）。
 
+⑲ **B2b：阴影对 + `CardSurface` / `DrawerOptionRow` 搬进 `:ui-kit`**（2026-12-05，versionCode 443）：
+   按 434 规格 §5 的 B2b，把 4 个文件共 **691 行**从 `app/src/main/java/com/branchbase/ui/` 搬到
+   `ui-kit/src/main/java/com/branchbase/ui/`：`theme/CardShadow.kt`（210，`ShadowLayer` / `ShadowRule` /
+   `CardShadowLevel` / `ShadowTint` / `LocalShadowTint`，全部 public）、`theme/CardShadowModifier.kt`
+   （334，`Modifier.cardShadow` + 一批 `internal` 辅助 `ShadowLayerPx` / `toPx` / `paintShadow` /
+   `shadowPath` / `ShadowCache`）、`CardSurface.kt`（56，唯一的 `cardSurface()` + `CardShape` /
+   `CardElevation`）、`DrawerOptionRow.kt`（91）。行为零变化；Kotlin 包名不变（跨模块 split package，
+   B7 收敛），`:app` 的 import 一行未改。
+
+   **三颗可见性钉子（比 434 / 436 的审计多一颗）**：
+   ① `sigmaToMaskFilterRadius` 由 `internal` 转 **public** —— `:app` 的 `CardShadowSpecTest`
+      （「模糊半径与 sigma 的换算是 CSS 语义」）引用它，跨模块读不到 `internal`；它是纯数值换算
+      （无状态、不读设置、不碰 `R`、不碰动效运行时），公开它不产生第二套模糊语义
+      （`BlurMaskFilter` 仍只出现在 `CardShadowModifier.kt` 一处）。
+   ② `DrawerOptionRow` 由 `internal` 转 **public** —— `:app` 有 8 处调用点（`log/LogScreen.kt` 6 处、
+      `notification/NotificationPanel.kt` 2 处），跨模块读不到 `internal`，而本批要求 `:app` 源码不动；
+      它本来就是两页共用的组件，参数里没有 `R`、设置或动效运行时。
+   ③ **`LocalIsDarkTheme` 的声明从 `:app` 的 `Theme.kt` 搬进 `:ui-kit`（新增 `theme/IsDarkTheme.kt`）**
+      —— 434 / 436 的「`CardShadow*.kt` 对 `:app` 零耦合」审计**漏了它**：阴影引擎要读它（深色下换
+      `ShadowTintDark` 并按 `CardShadowLevel.DARK_ALPHA_SCALE` 压一档不透明度），跨模块读不到 `:app`
+      的声明。包名 / 默认值（`false`）/ FQN 都没变，所以 `:app` 的 provide 点（`Theme.kt` 的
+      `LocalIsDarkTheme provides dark`）、6 个 `:app` 文件与 2 个测试的引用一行未改；**`:app` 侧只删掉
+      `Theme.kt` 里那一行声明**（`staticCompositionLocalOf` 的 import 仍被 `LocalThemeMode` 用着）——
+      这是本批唯一一处 `:app` 源码改动。
+
+   **两个源码扫描测试留在 `:app`，路径改读模块（条数不变）**：
+   - `CardShadowSourceTest`：改成同时扫 `app/src/main/java` 与 `../ui-kit/src/main/java` **两个根** ——
+     只扫 `app/` 的话「模糊只有一个出口」会直接变成「一个都没有」（`BlurMaskFilter` 归零），
+     而 `:ui-kit` 会成为「绕过四参数」的盲区；扫两个根后该断言仍钉住 `["CardShadowModifier.kt"]`，
+     裸 `shadow(` 仍是 0 处。
+   - `CacheIoSourceTest`：「卡片面不再重复 clip」改读
+     `../ui-kit/src/main/java/com/branchbase/ui/CardSurface.kt`。
+
+   **本批改变了模块 ABI**（规格 §4.3 的口径）：`:ui-kit` 新增三个公开符号 ——
+   `sigmaToMaskFilterRadius`、`DrawerOptionRow`、`LocalIsDarkTheme`。
+   baseline profile 无 `CardShadow*Kt` / `CardSurfaceKt` 条目，不用改。
+   验证：`:app:testDebugUnitTest` **1733 / 0 / 1 skipped**（条数未变），`:editor` 17、`:joblogs` 22、
+   `:downloader` 47、`:imageviewer` 10（均 0 失败）；本机 `assembleDebug` 与 `assemblePerfBeta` 分开跑，
+   两个包 `aapt2` 都是 **versionCode 443**；`apk-stats` class_defs **6,255**、icons 0、
+   `Lcom/branchbase/*` 11、`baseline.prof` 5,983 B / profm 721 B、四项断言通过；模块源码扫描
+   0 处 `com.branchbase.R`、0 处 `AppPrefs` / `SessionRepository` / `RustBridge` / `MotionRuntime` /
+   `ElementMotion`；i18n / EN / variants / variant-matrix 门禁通过；未改 Rust。
+   **真机冒烟未验**（识屏不可用）。
+
 ⑰ **登录引导重构（方向「暗场点亮」）+ 权限核对**（2026-12-05，versionCode 441）：未登录那条链路整条重做 ——
    启动 → 欢迎页 → 两种登录方式各自的介绍页 → 设备码等待 / 密钥填写 → 换取令牌 → 主界面，外加失败页与
    GitHub 文档弹层。
@@ -8217,7 +8261,14 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（442 → 129）
+## 三、`versionCode` 流水（443 → 129）
+
+- **443**：B2b —— 阴影对 `CardShadow.kt` / `CardShadowModifier.kt` + `CardSurface` / `DrawerOptionRow`
+  （691 行）搬进 `:ui-kit`，行为零变化；三颗可见性钉子（`sigmaToMaskFilterRadius` 与 `DrawerOptionRow`
+  转 public、`LocalIsDarkTheme` 的声明搬进 `:ui-kit` —— 后者是 434 / 436 审计漏掉的耦合）；
+  两个源码扫描测试留在 `:app` 但改读模块（`CardShadowSourceTest` 扫两个根）。
+  **改变了模块 ABI**（新增三个公开符号）；`:app` 源码改动 1 行（删 `Theme.kt` 的声明）——
+  见 §二 2.0.1 ⑲（一次提交，故 +1）。
 
 - **442**：登录引导真机修复八处（遮罩 alpha 层级 / scope 覆盖关系 / 冷启动字形滑入 / 进程级冷启动判定 /
   可打断的主题揭示 / 切换器垫随主题走的画布底色 / 入口卡宽度上限顺序 / 终态帧浅色不再铺暗场层）；

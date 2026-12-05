@@ -18,11 +18,22 @@ import org.junit.Test
  */
 class CardShadowSourceTest {
 
-    /** 单元测试的工作目录是模块目录（`app/`），与 `I18nUiTextTest` 的 `src/main/res/…` 一致。 */
-    private val sources: File = File("src/main/java")
+    /**
+     * 单元测试的工作目录是模块目录（`app/`），与 `I18nUiTextTest` 的 `src/main/res/…` 一致。
+     *
+     * B2b 起阴影引擎（`CardShadow.kt` / `CardShadowModifier.kt`）搬进 `:ui-kit`，**两个根都要扫**：
+     * 只扫 `app/` 的话 `Modifier.shadow(` 与第二种模糊语义在 `:ui-kit` 里就没人拦了，
+     * 而「模糊只有一个出口」这条断言会直接变成「一个都没有」。
+     */
+    private val sourceRoots: List<File> = listOf(
+        File("src/main/java"),
+        File("../ui-kit/src/main/java"),
+    )
 
     private fun kotlinSources(): List<File> =
-        sources.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        sourceRoots
+            .filter { it.isDirectory }
+            .flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }
 
     /** 去掉注释后的源码：注释里写 `Modifier.shadow` 是在解释「为什么不用它」，不能算违规。 */
     private fun stripComments(src: String): String {
@@ -55,7 +66,10 @@ class CardShadowSourceTest {
 
     @Test
     fun `全仓不再直接调用 Modifier shadow`() {
-        assertTrue("找不到源码目录：${sources.absolutePath}", sources.isDirectory)
+        assertTrue(
+            "找不到源码目录：${sourceRoots.joinToString { it.absolutePath }}",
+            sourceRoots.all { it.isDirectory },
+        )
         val offenders = mutableListOf<String>()
         kotlinSources().forEach { file ->
             val code = stripComments(file.readText())

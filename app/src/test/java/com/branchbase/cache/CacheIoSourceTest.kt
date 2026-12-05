@@ -18,9 +18,21 @@ class CacheIoSourceTest {
 
     private val root = File("src/main/java/com/branchbase")
 
+    /**
+     * B2b：`CardSurface` 搬进 `:ui-kit`（单测工作目录是 `app/`，所以要往上一级），
+     * 与 B1 / B2a 的先例一致 —— 测试留在 `:app`，只改读取路径，条数不变。
+     */
+    private val uiKitRoot = File("../ui-kit/src/main/java/com/branchbase")
+
     private fun read(relative: String): String {
         val file = File(root, relative)
         assertTrue("找不到源码：${file.absolutePath}", file.isFile)
+        return file.readText()
+    }
+
+    private fun readUiKit(relative: String): String {
+        val file = File(uiKitRoot, relative)
+        assertTrue("找不到 :ui-kit 源码：${file.absolutePath}", file.isFile)
         return file.readText()
     }
 
@@ -112,7 +124,7 @@ class CacheIoSourceTest {
 
     @Test
     fun `卡片面不再重复 clip`() {
-        val source = read("ui/CardSurface.kt")
+        val source = readUiKit("ui/CardSurface.kt")
         assertFalse(
             "cardShadow 默认已经 clip(shape)，再写一次就是重复裁剪",
             source.contains(".clip(shape)"),

@@ -30,9 +30,16 @@ import com.branchbase.ui.theme.Primer
  *
  * 从 `notification/NotificationPanel.kt` 提出来成为共用组件（消息页「筛选与视图」抽屉与
  * 日志页「筛选」抽屉同构）—— 两页的抽屉行不再各写一份尺寸与选中态。
+ *
+ * ## 为什么是 public（B2b）
+ *
+ * 它原本是 `internal`（`:app` 内的模块内可见）。搬进 `:ui-kit` 之后，`:app` 的 8 处调用点
+ * （`log/LogScreen.kt` 6 处、`notification/NotificationPanel.kt` 2 处）跨模块看不到 `internal`，
+ * 而本批要求 `:app` 源码零改动 —— 所以只能转 public。它本来就是两页共用的组件，公开它与
+ * 「共享 UI 底座」的定位一致；参数里没有 `R`、设置或动效运行时，调用点不需要改一行。
  */
 @Composable
-internal fun DrawerOptionRow(
+fun DrawerOptionRow(
     label: String,
     secondary: String?,
     count: Int?,
