@@ -2,6 +2,7 @@ package com.branchbase.ui.auth
 
 import android.content.Context
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -25,8 +26,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.branchbase.ui.adaptive.LocalLayoutPlan
 import com.branchbase.ui.navigation.PageMotion
 import com.branchbase.ui.settings.setBrandMomentPlayed
 import com.branchbase.ui.theme.BranchbaseTheme
@@ -54,6 +58,7 @@ import com.branchbase.ui.theme.MotionRuntime
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.ThemeMode
 import com.branchbase.ui.theme.ThemeRuntime
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -67,10 +72,11 @@ import kotlin.math.sqrt
  *
  * ## 交接帧
  *
- * Android 12+ 的系统启动画面 = 窗口底色 + 居中的圆形应用图标，**每次冷启动都有、不可关闭**。
+ * Android 12+ 的系统启动画面 = 窗口底色 + 居中的应用图标，**每次冷启动都有、不可关闭**。
  * 所以 t=0 必须画得和它一模一样，否则用户会看到一次跳变：
- * 浅色窗口（系统深色时是深色窗口）+ 居中的 [HandoffIconSize] 深色圆 + [HandoffGlyphSize] 白色字形。
- * API < 31 没有系统启动图标：交接帧是空白窗口，图标圆与字形在 `-120..0ms` 自己出现（`iconAppears`）。
+ * 浅色窗口（系统深色时是深色窗口）+ 居中的 [HandoffIconSize] 深色图标（形状见 [HandoffIconCorner]）
+ * + [HandoffGlyphSize] 白色字形，圆心取**屏幕**中心（见 [handoffCenterY]）。
+ * API < 31 没有系统启动图标：交接帧是空白窗口，图标与字形在 `-120..0ms` 自己出现（`iconAppears`）。
  *
  * ## 时间表（ms，与原型 `design/login-onboarding/design-demos/branchbase-login-onboarding.html` 一致）
  *
@@ -155,7 +161,13 @@ fun BrandLaunch(
         val density = LocalDensity.current
         val statusBar = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
         val navBar = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
-        val geo = BrandGeometry(maxWidth, maxHeight, statusBar + brandBlockTop(maxHeight - statusBar - navBar))
+        val screenHeight = LocalLayoutPlan.current.window.heightDp.dp
+        val geo = BrandGeometry(
+            maxWidth,
+            maxHeight,
+            statusBar + brandBlockTop(maxHeight - statusBar - navBar),
+            handoffCenterY(maxHeight, screenHeight),
+        )
         val frame = brandFrame(t, mode, geo, appDark)
 
         // 底：交接帧阶段跟系统启动窗口走（运行时读 manifest 主题的 windowBackground，见 [launchWindowColor]），
@@ -163,13 +175,13 @@ fun BrandLaunch(
         val handoffColor = remember(context, handoffDark) { launchWindowColor(context, handoffDark) }
         Box(Modifier.fillMaxSize().background(if (frame.baseHandoff) handoffColor else Primer.BackgroundPrimary))
 
-        // 暗场层：图标圆扩张成全屏（完整版）/ 淡出（之后的冷启动、App 浅色）。App 深色时内容就画在这一层里。
+        // 暗场层：图标扩张成全屏（完整版）/ 淡出（之后的冷启动、App 浅色）。App 深色时内容就画在这一层里。
         if (frame.darkRadius > 0.dp && frame.darkAlpha > 0f) {
             Box(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = frame.darkAlpha }
-                    .clip(circleShape(frame.darkCenter, frame.darkRadius))
+                    .clip(iconShape(frame.darkCenter, frame.darkRadius, frame.darkCorner))
                     .background(DarkPrimerPalette.canvas),
             ) {
                 BrandGlyphLayer(frame, Color.White, frame.paint)
@@ -216,12 +228,39 @@ data class BrandProgress(
 // ───────────────────────── 常量 ─────────────────────────
 
 /**
- * 交接帧图标圆的直径。
+ * 交接帧图标的边长（可见部分）。
  *
- * 按 Android 12+ 启动画面规范：带背景的自适应图标画在 240dp 画布上、可见圆直径 160dp。
- * **待真机量一次确认**（不同厂商 ROM 的启动画面实现可能不同）—— 量到的值与这里不同就改这一行。
+ * 按 Android 12+ 启动画面规范：带背景的自适应图标画在 240dp 画布上、可见部分 160dp。
+ * 真机（OnePlus PJD110 / Android 16，2026-12-05）量到 640px @ 640dpi = 160dp，与规范一致。
  */
 internal val HandoffIconSize = 160.dp
+
+/**
+ * 交接帧图标的圆角半径（= [HandoffIconSize] / 2 时是圆）。
+ *
+ * AOSP 的启动图标是**圆**；ColorOS / OxygenOS 是**圆角方形** —— 真机量到 160dp 边长、圆角约 69dp
+ * （≈ 边长的 43%，面积与圆角矩形拟合差 0.02%）。按圆画会在交接处看到「方 → 圆」跳一下
+ * （真机 2026-12-05：系统图标淡出的同时一枚灰圆淡入）。
+ * 其它厂商没量过，先按圆走；量到别的形状就往这个 `when` 里加一行。
+ */
+internal val HandoffIconCorner: Dp = when (Build.MANUFACTURER.lowercase(Locale.ROOT)) {
+    "oneplus", "oppo", "realme" -> 69.dp
+    else -> HandoffIconSize / 2
+}
+
+/**
+ * 交接帧图标的圆心高度（窗口坐标）。
+ *
+ * 系统启动图标居中在**屏幕**里，而冷启动头几帧的内容区比屏幕高约 12dp（窗口还在落位）——
+ * 跟着内容区取中会比系统图标低 6–18px（真机量到圆心 y 从 1206 漂到 1188）。
+ * 全屏时按屏幕高度取中；窗口明显小于屏幕（分屏 / 小窗，启动图标本来就居中在窗口里）才回到内容区。
+ */
+private fun handoffCenterY(windowHeight: Dp, screenHeight: Dp): Dp =
+    if (abs(screenHeight.value - windowHeight.value) <= 48f) screenHeight / 2 else windowHeight / 2
+
+/** 图标圆角随半径等比放大，到半径本身就成圆（暗场从图标扩成全屏时形状连续）。 */
+private fun iconCorner(radius: Dp): Dp =
+    (HandoffIconCorner * (radius / (HandoffIconSize / 2))).coerceAtMost(radius)
 
 /**
  * 交接帧字形的边长。
@@ -298,9 +337,9 @@ private enum class BrandMode {
 }
 
 /** 屏幕几何（dp，窗口坐标）。 */
-private class BrandGeometry(val width: Dp, val height: Dp, val glyphTop: Dp) {
-    /** 屏幕中心 = 系统启动图标的圆心。 */
-    val center = DpOffset(width / 2, height / 2)
+private class BrandGeometry(val width: Dp, val height: Dp, val glyphTop: Dp, centerY: Dp) {
+    /** 系统启动图标的圆心（全屏时 = 屏幕中心，见 [handoffCenterY]）。 */
+    val center = DpOffset(width / 2, centerY)
 
     /** 品牌位字形的中心。 */
     val heroCenter = DpOffset(width / 2, glyphTop + HeroGlyphSize / 2)
@@ -311,8 +350,8 @@ private class BrandGeometry(val width: Dp, val height: Dp, val glyphTop: Dp) {
         glyphTop + HeroGlyphSize * 6f / 24f,
     )
 
-    /** 从屏幕中心覆盖到最远角所需的半径。 */
-    val darkMax = hypot(width.value / 2f, height.value / 2f).dp
+    /** 从 [center] 覆盖到最远角所需的半径。 */
+    val darkMax = hypot(width.value / 2f, maxOf(centerY.value, height.value - centerY.value)).dp
 
     /** 从分支端点覆盖到最远角所需的半径。 */
     val lightMax = maxOf(
@@ -330,7 +369,9 @@ private class BrandFrame(
     val glyphAlpha: Float,
     val darkCenter: DpOffset,
     val darkRadius: Dp,
-    /** 暗场层的不透明度（冷启动、App 浅色：图标圆淡出）。 */
+    /** 暗场层的圆角半径（= [darkRadius] 时是圆；交接帧是 [HandoffIconCorner]）。 */
+    val darkCorner: Dp,
+    /** 暗场层的不透明度（冷启动、App 浅色：图标淡出）。 */
     val darkAlpha: Float,
     val lightRadius: Dp,
     /** 亮场层是否自带底色（完整版的揭示需要；冷启动 / 终态是透明的，底由画布给）。 */
@@ -407,6 +448,13 @@ private fun brandFrame(t: Float, mode: BrandMode, geo: BrandGeometry, appDark: B
             else -> {
                 // 交接帧 → 品牌位：字形**滑过去**（第一版是直接跳到终态，真机上像掉帧）。
                 val g = brandEase(brandSeg(e, 0f, ColdMoveMs))
+                // App 深色：暗场从图标扩开盖住浅色底（否则深色用户每次冷启动先白一下）；
+                // App 浅色：图标原地淡出。
+                val darkRadius = if (appDark) {
+                    HandoffIconSize / 2 + (geo.darkMax - HandoffIconSize / 2) * g
+                } else {
+                    HandoffIconSize / 2
+                }
                 BrandFrame(
                     glyphSize = HandoffGlyphSize + (HeroGlyphSize - HandoffGlyphSize) * g,
                     glyphCenter = DpOffset(
@@ -415,13 +463,8 @@ private fun brandFrame(t: Float, mode: BrandMode, geo: BrandGeometry, appDark: B
                     ),
                     glyphAlpha = 1f,
                     darkCenter = geo.center,
-                    // App 深色：暗场从图标圆扩开盖住浅色底（否则深色用户每次冷启动先白一下）；
-                    // App 浅色：图标圆原地淡出。
-                    darkRadius = if (appDark) {
-                        HandoffIconSize / 2 + (geo.darkMax - HandoffIconSize / 2) * g
-                    } else {
-                        HandoffIconSize / 2
-                    },
+                    darkRadius = darkRadius,
+                    darkCorner = if (appDark) iconCorner(darkRadius) else HandoffIconCorner,
                     darkAlpha = if (appDark) 1f else 1f - g,
                     lightRadius = if (appDark) 0.dp else geo.lightMax,
                     lightOpaque = false,
@@ -453,6 +496,7 @@ private fun brandFrame(t: Float, mode: BrandMode, geo: BrandGeometry, appDark: B
                 else -> minOf(1f, abs(d - GlyphTrunkLen) / HeadDipLen)
             }
             val ring = if (t <= RingStartMs) 0f else brandEase(brandSeg(t, RingStartMs, RingEndMs))
+            val darkRadius = HandoffIconSize / 2 + (geo.darkMax - HandoffIconSize / 2) * g
             BrandFrame(
                 glyphSize = HandoffGlyphSize + (HeroGlyphSize - HandoffGlyphSize) * g,
                 glyphCenter = DpOffset(
@@ -461,7 +505,8 @@ private fun brandFrame(t: Float, mode: BrandMode, geo: BrandGeometry, appDark: B
                 ),
                 glyphAlpha = 1f,
                 darkCenter = geo.center,
-                darkRadius = HandoffIconSize / 2 + (geo.darkMax - HandoffIconSize / 2) * g,
+                darkRadius = darkRadius,
+                darkCorner = iconCorner(darkRadius),
                 darkAlpha = 1f,
                 lightRadius = if (appDark) 0.dp else geo.lightMax * brandEase(brandSeg(t, RevealStartMs, RevealEndMs)),
                 lightOpaque = true,
@@ -479,13 +524,14 @@ private fun brandFrame(t: Float, mode: BrandMode, geo: BrandGeometry, appDark: B
     }
 }
 
-/** 交接帧：窗口底色 + 居中的圆形图标（`appear` = API < 31 时图标自己出现的进度）。 */
+/** 交接帧：窗口底色 + 居中的图标（`appear` = API < 31 时图标自己出现的进度）。 */
 private fun brandHandoffFrame(appear: Float, geo: BrandGeometry) = BrandFrame(
     glyphSize = HandoffGlyphSize,
     glyphCenter = geo.center,
     glyphAlpha = appear,
     darkCenter = geo.center,
     darkRadius = HandoffIconSize / 2 * appear,
+    darkCorner = HandoffIconCorner * appear,
     darkAlpha = 1f,
     lightRadius = 0.dp,
     lightOpaque = false,
@@ -502,6 +548,7 @@ private fun brandFinalFrame(geo: BrandGeometry, appDark: Boolean, progress: Bran
     glyphAlpha = 1f,
     darkCenter = geo.center,
     darkRadius = geo.darkMax,
+    darkCorner = geo.darkMax,
     // ⚠️ App 浅色时必须是 0：终态的亮场层是**透明**的（底由画布给），暗场层一旦铺满就会露出深色画布，
     // 而内容仍按浅色调色 —— 真机上从介绍页返回 / 主题切换后是「黑底 + 白卡 + 黑字形」。
     darkAlpha = if (appDark) 1f else 0f,
@@ -538,6 +585,22 @@ private fun circleShape(center: DpOffset, radius: Dp): Shape = object : Shape {
         val r = with(density) { radius.toPx() }
         val c = with(density) { Offset(center.x.toPx(), center.y.toPx()) }
         return Outline.Generic(Path().apply { addOval(Rect(Offset(c.x - r, c.y - r), Offset(c.x + r, c.y + r))) })
+    }
+}
+
+/**
+ * 暗场层的裁剪：边长 `radius × 2`、圆角 `corner` 的圆角方形（`corner` = `radius` 时就是圆）。
+ *
+ * 交接帧必须和系统启动图标同形（[HandoffIconCorner]），扩成全屏时圆角等比放大到圆（[iconCorner]）。
+ */
+private fun iconShape(center: DpOffset, radius: Dp, corner: Dp): Shape = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val r = with(density) { radius.toPx() }
+        val cr = with(density) { corner.coerceIn(0.dp, radius).toPx() }
+        val c = with(density) { Offset(center.x.toPx(), center.y.toPx()) }
+        return Outline.Rounded(
+            RoundRect(Rect(Offset(c.x - r, c.y - r), Offset(c.x + r, c.y + r)), CornerRadius(cr, cr)),
+        )
     }
 }
 
@@ -654,7 +717,12 @@ private fun ThemeRevealHost(state: LoginThemeRevealState, content: @Composable (
         }
         // 可打断：连点时不是「落定再重开」（那会闪），而是让圆**往回收 / 继续扩**。
         val target = if (currentDark == outsideDark) 0f else 1f
-        if (target == 0f && r == 0f) return@LaunchedEffect
+        // 已落定（圆外就是当前主题，圆盖满或已收回）就没有要动的。
+        // 少了 `r == 1f` 这一档，冷启动会把**反面主题整屏铺出来再缩回去**（真机 2026-12-05）：
+        // 首次运行时 `claimed` 已经是 1 —— 欢迎页的 DisposableEffect 在 apply 阶段同步认领，
+        // 早于本效果下一帧才跑 —— 于是 `currentDark == outsideDark` + `r = 1` 直接落进动画，
+        // 而那一刻被圆裁剪的是「另一个主题」那份：浅色冷启动 = 整屏变暗再缩回开关，深色 = 整屏白闪。
+        if (target == 0f && (r == 0f || r == 1f)) return@LaunchedEffect
         if (target == 1f && r == 1f) r = 0f // 圆内（= 当前主题）从头开始扩
         val from = r
         val duration = (ThemeRevealMs * abs(target - from)).coerceAtLeast(ThemeRevealMinMs)
@@ -668,9 +736,17 @@ private fun ThemeRevealHost(state: LoginThemeRevealState, content: @Composable (
         if (target == 1f) outsideDark = currentDark // 盖满后圆外也记成当前主题（r 保持 1）
     }
 
-    val revealing = r > 0f && r < 1f && state.claimed > 0
+    /** 主题已变、揭示还没落定（圆内是另一个主题）。 */
+    val pending = currentDark != outsideDark
+    // 主题已变而效果还没起跑（`LaunchedEffect` 晚一帧才跑）：这一帧按 r = 0 画 ——
+    // 旧主题铺底、新主题的圆还没张开。不这样写，点一下会先整屏变成新主题（真机 2026-12-05：
+    // 0.12–0.17s 的整屏闪），再闪回旧主题，然后才从开关扩散。
+    val rEff = if (pending && r == 1f) 0f else r
+    // `r == 0` 也要算「揭示中」：那一刻圆内什么都没有，画面必须是圆外的旧主题；
+    // 把它排除在外，主题切换的头一两帧仍是新主题整屏。
+    val revealing = state.claimed > 0 && rEff < 1f && (pending || r > 0f)
     /** 圆内是不是当前主题（是 → 当前主题那份被圆裁剪；否 → 当前主题铺底，另一份被裁剪）。 */
-    val insideIsCurrent = currentDark != outsideDark
+    val insideIsCurrent = pending
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val o = state.origin
         val far = maxOf(
@@ -679,7 +755,7 @@ private fun ThemeRevealHost(state: LoginThemeRevealState, content: @Composable (
             hypot(o.x.value, maxHeight.value - o.y.value),
             hypot(maxWidth.value - o.x.value, maxHeight.value - o.y.value),
         ).dp
-        val circle = if (revealing) Modifier.clip(circleShape(o, far * r)) else Modifier
+        val circle = if (revealing) Modifier.clip(circleShape(o, far * rEff)) else Modifier
         Box(Modifier.fillMaxSize()) {
             // 当前主题这一份**始终在场**、组合位置不变 → 里面的 remember 状态（品牌时刻的时钟等）不会丢、不会重播。
             BranchbaseTheme(mode = mode) {

@@ -508,6 +508,35 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
    （443 就提醒过，本单又踩了一遍才清干净）；④ **安全策略注入而不是搬**：`authorizationFor` 留在壳的
    `core/AuthHeaders.kt`（下载器 / 账号检查共用同一份判据），搬进模块会复制一份策略。
 
+㉕ **登录引导真机修复二：冷启动逆向揭示 / 切主题两次闪 / 交接帧形状**（2026-12-05，versionCode 449）：
+   442 的 dev 包在真机上录了一段屏（`Record_2026-12-05-15-02-00_…mp4`，11.9s / 460 帧，冷启动 + 5 次点主题开关），
+   逐帧量过（圆弧拟合误差 0.1–0.2px）解析出三处，都在 `ui/auth/BrandMoment.kt`。
+
+   - **冷启动逆向揭示**：浅色冷启动会先整屏变暗约 0.12s，再有一枚暗圆缩回右上角开关（0.38s 里只有 6 个不同半径）。
+     根因：`ThemeRevealHost` 的 `LaunchedEffect` **首次运行时 `state.claimed` 已经是 1** ——
+     欢迎页的 `DisposableEffect` 在 apply 阶段同步认领，早于效果下一帧才跑 —— 于是 `claimed == 0` 那条兜底失效；
+     `currentDark == outsideDark` + `r = 1` 落进「往回收」的动画，而那一刻被圆裁剪的是**反面主题**那份
+     （`insideIsCurrent = false`）。浅色 = 整屏变暗再缩回开关，**深色冷启动 = 整屏白闪**。
+     修法：补上落定护栏 `target == 0f && (r == 0f || r == 1f)` 直接返回（已落定就没有要动的）。
+   - **切主题两次闪**：点一下先整屏变成新主题 0.12–0.17s → 闪回旧主题 1–2 帧 → 才从开关圆心扩散。
+     根因：主题一变 `r` 还是 1 → 新主题整屏先画出来；效果晚一帧把 `r` 置 0，而
+     `revealing = r > 0f && r < 1f` 把 `r == 0` 排除在外 → 仍是新主题整屏；动画第一帧 `r ≈ 0.005`
+     才让旧主题铺底。修法：组合里把「主题已变、效果还没起跑」按 `r = 0` 画（`pending` / `rEff`），
+     `r == 0` 也算「揭示中」。
+   - **交接帧形状与圆心**：真机（OnePlus PJD110 / Android 16，640dpi）系统启动图标是 160dp 的**圆角方形**
+     （圆角≈69dp，面积与圆角矩形拟合差 0.02%），App 画的是正圆 → 交接处「方 → 圆」跳一下
+     （ROM 在两个窗口间做约 0.2s 交叉淡入，于是图标处出现一团灰色溶解）；且头几帧内容区比屏幕高约 12dp，
+     圆心比系统图标低 6–18px（y 从 1206 漂到 1188）。修法：`HandoffIconCorner` 按厂商分档
+     （ColorOS / OxygenOS 69dp，其余按圆）+ `iconShape` 圆角方形裁剪（扩成全屏时圆角等比放大到圆）+
+     圆心取屏幕高度的中点（走 `LocalLayoutPlan.current.window.heightDp`，不自己读 `LocalConfiguration`）。
+   - **测试**：`BrandMomentTest` 新增 3 条源码级钉子（落定护栏 / 主题已变而未起跑按 r=0 画 / 交接帧形状与圆心）。
+     **新条数口径**：`:app` **1671 / 0 / 1 skipped**（1668 + 3）；其余模块不变。
+
+   **未改变模块 ABI**（只改 `:app` 的 `BrandMoment.kt` 与它的钉子测试）。验证：本机
+   `:app:testDebugUnitTest` 1671 / 0 / 1、`assembleDebug`（4m24s）通过；未改 Rust（cargo test 未跑）。
+   **真机冒烟未验**（识屏不可用；本机不打 dev 包，三处只能靠 CI 的 beta 包复验）。
+   **B4c 因此顺延到 450**（449 插了这一单）。
+
 ⑲ **B2b：阴影对 + `CardSurface` / `DrawerOptionRow` 搬进 `:ui-kit`**（2026-12-05，versionCode 443）：
    按 434 规格 §5 的 B2b，把 4 个文件共 **691 行**从 `app/src/main/java/com/branchbase/ui/` 搬到
    `ui-kit/src/main/java/com/branchbase/ui/`：`theme/CardShadow.kt`（210，`ShadowLayer` / `ShadowRule` /
@@ -8515,7 +8544,14 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（448 → 129）
+## 三、`versionCode` 流水（449 → 129）
+
+- **449**：登录引导真机修复二 —— 录屏解析出的三处：冷启动逆向揭示（`ThemeRevealHost` 首次运行时 `claimed` 已为 1、
+  缺 `target == 0f && r == 1f` 的落定护栏 → 反面主题整屏铺出再缩回开关；深色冷启动是整屏白闪）、
+  切主题两次闪（主题已变而效果未起跑的那一帧按 r=0 画；`r == 0` 也算揭示中）、
+  交接帧形状与圆心（`HandoffIconCorner` 按厂商分档 + `iconShape` 圆角方形 + 圆心取屏幕中点）；
+  `BrandMomentTest` +3 条钉子。**未改变模块 ABI**；`:app` 1671 / 0 / 1 —— 见 §二 2.0.1 ㉕（一次提交，故 +1）。
+  **B4c 顺延到 450。**
 
 - **448**：B4b —— `ReadmeWebView`（1,599 行）能力注入：搬入模块 + 正文 CSS 资产 + 7 个字体 Web 常量；
   **首次定义** `BrowseEnhancements` / `TranslateHost` / `TranslateBubbleSession` / `ImageHost` /

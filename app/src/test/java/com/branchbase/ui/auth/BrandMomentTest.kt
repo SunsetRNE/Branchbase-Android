@@ -169,4 +169,52 @@ class BrandMomentTest {
             body.contains("darkAlpha = if (appDark) 1f else 0f"),
         )
     }
+
+    @Test
+    fun `主题揭示在已落定时不许起动画`() {
+        // 真机 2026-12-05（冷启动）：欢迎页的 DisposableEffect 在 apply 阶段就同步认领了揭示，
+        // 早于 `LaunchedEffect` 下一帧才跑 —— 所以首次运行时 `claimed` 已经是 1，
+        // `currentDark == outsideDark` + `r = 1` 直接落进「往回收」的动画，
+        // 而那一刻被圆裁剪的是**反面主题**那份：浅色冷启动 = 整屏变暗再缩回开关，深色 = 整屏白闪。
+        val src = code(brand)
+        assertTrue(
+            "已落定（target == 0 且 r 为 0 或 1）必须直接返回，别把反面主题整屏铺出来",
+            src.contains("if (target == 0f && (r == 0f || r == 1f)) return@LaunchedEffect"),
+        )
+    }
+
+    @Test
+    fun `主题已变而揭示还没起跑时按 r 为 0 画`() {
+        // 真机 2026-12-05（点主题开关）：效果晚一帧才跑，头一两帧新主题已经整屏画出来
+        // （0.12–0.17s 的整屏闪），随后 r ≈ 0 时又因为 `r > 0f` 的条件闪回旧主题，然后才从开关扩散。
+        val src = code(brand)
+        assertTrue("要有 pending 判定（主题已变、揭示还没落定）", src.contains("val pending = currentDark != outsideDark"))
+        assertTrue(
+            "效果还没起跑的那一帧按 r = 0 画（旧主题铺底）",
+            src.contains("val rEff = if (pending && r == 1f) 0f else r"),
+        )
+        assertTrue(
+            "r == 0 也要算「揭示中」—— 那一刻圆内什么都没有，画面必须是圆外的旧主题",
+            src.contains("val revealing = state.claimed > 0 && rEff < 1f && (pending || r > 0f)"),
+        )
+        assertTrue("圆的半径必须用 rEff", src.contains("circleShape(o, far * rEff)"))
+        assertTrue("圆内是不是当前主题 = pending", src.contains("val insideIsCurrent = pending"))
+    }
+
+    @Test
+    fun `交接帧图标与系统启动图标同形且圆心取屏幕中心`() {
+        // 真机 2026-12-05（OnePlus PJD110 / Android 16）：系统启动图标是 160dp 的**圆角方形**（圆角≈69dp），
+        // 按圆画会在交接处看到「方 → 圆」；且头几帧内容区比屏幕高约 12dp，跟着内容区取中会比系统图标低 6–18px。
+        val src = code(brand)
+        assertTrue("圆角半径必须是按厂商分档的常量", src.contains("internal val HandoffIconCorner"))
+        assertTrue(
+            "暗场层必须用圆角方形裁剪（交接帧与系统图标同形）",
+            src.contains("iconShape(frame.darkCenter, frame.darkRadius, frame.darkCorner)"),
+        )
+        assertTrue("圆心必须按屏幕高度取中", src.contains("handoffCenterY(maxHeight, screenHeight)"))
+        assertTrue(
+            "屏幕高度走 LayoutPlan（窗口尺寸只由 AdaptiveLayout 读 LocalConfiguration）",
+            src.contains("LocalLayoutPlan.current.window.heightDp"),
+        )
+    }
 }
