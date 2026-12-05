@@ -372,9 +372,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ㉒ **B4a：`MarkdownBody` 纯渲染搬进 `:feature-browse`**（2026-12-05，versionCode 446）：
    B4 原范围（README 渲染器 + 读设置的 3 个组件 + `Theme.kt` / `Motion.kt`，约 3,550 行 / 2 个模块 / 8 类注入）
-   一单做不完，由用户裁决拆成三单：**B4a = 446（本单）**、B4b = 447（`ReadmeWebView` 能力注入 + 首次定义
-   `BrowseEnhancements` / `TranslateHost` / `ImageHost`）、B4c = 448（读设置的 3 个组件 + `Theme.kt` / `Motion.kt`
+   一单做不完，由用户裁决拆成三单：**B4a = 446（本单）**、B4b = 448（`ReadmeWebView` 能力注入 + 首次定义
+   `BrowseEnhancements` / `TranslateHost` / `ImageHost`）、B4c = 449（读设置的 3 个组件 + `Theme.kt` / `Motion.kt`
    随设置注入接口）。
+   ⚠️ **本条（446）有缺陷**：`git mv` 之后对模块文件的两处编辑**没有重新暂存**，提交里模块仍
+   `import com.branchbase.R` + `stringResource(R.string.…)` → CI `47500646543` 四条编译腿与 `r8-floor` 全红
+   （`Unresolved reference 'R'` ×3）。**已推送的提交不改写**，由 §二 ㉓（versionCode 447）补上；
+   446 因此**没有 beta tag**。
 
    - **模块侧**：`feature-browse/build.gradle.kts` 挂上 compose 编译器插件（`libs.plugins.kotlin.compose`，
      与 `:ui-kit` 同款组合），并新增 `implementation(project(":theme-api"))` / `implementation(project(":ui-kit"))` /
@@ -416,6 +420,30 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `bind` / `unbind` / `update`。② 模块与 `:app` **同包同名**的顶层声明会撞 facade 类（`XxxKt`）——
    壳侧薄封装必须放在**另一个文件名**里（445 的 `RepositoryTextShell.kt` 就是这个口径）。
    ③ 模块组合函数读文案一律走 `LocalBrowseStrings`（本单立的规矩），不要再把 `R` 写回模块。
+
+㉓ **B4a 修复：补上 446 漏暂存的模块文件改动**（2026-12-05，versionCode 447）：
+   446 的提交（`8045950`）是在 `git mv` 之后做的两处编辑**没有重新暂存**就提交的 —— 提交里
+   `feature-browse/src/main/java/com/branchbase/ui/repository/MarkdownBody.kt` 仍是搬走时的原文
+   （`import com.branchbase.R` + 两处 `stringResource(R.string.…)`），模块没有 `com.branchbase.R`，
+   于是 CI `47500646543` 的 `android` / 四条 `android-variants` 编译腿 / `r8-floor` 全红
+   （`Unresolved reference 'R'` ×3），Beta `47500646523` 已取消（本来也不会产出 tag）。
+   **已推送的提交不改写、不 force-push**，所以按规矩补一个提交（`versionCode` +1 → 447）：
+
+   - 模块文件补上那两处改动（`LocalBrowseStrings.current.text(BrowseTextKey.STATE_COMPLETED / ACTION_COPY)`，
+     去掉 `com.branchbase.R` / `stringResource` 的 import，KDoc 同步）—— 与本地已验收的内容逐字一致；
+   - 顺延后续批次：**B4b = 448**、**B4c = 449**（PLAN / 规格 §5 / §8 / BACKLOG / HANDOFF 同步改号）；
+   - 版本号 447；本条与 ㉒ 的验收数字（`:app` 1703 / 0 / 1、`:feature-browse` 59 / 0 / 0、本机两个包
+     体积与 `apk-stats`）除 `versionCode` 外不变 —— 446 那一版本地验收跑的就是这份内容。
+
+   **踩点（本单最贵的一条）**：`git mv` 只暂存**搬走那一刻**的内容，之后对被搬文件的编辑**不会**自动进暂存区；
+   提交前必须看 `git status --short` 的**第一列**（`R` / `M` / `A`）之外，还要看第二列 ——
+   `RM` 表示「重命名已暂存、但还有未暂存的修改」，这时直接 `git commit` 会把旧内容提交出去。
+   搬文件后一律 `git add <新路径>` 再提交。
+
+EN: B4a fix — commit 8045950 (versionCode 446) staged the moved MarkdownBody.kt before its two edits were
+staged, so the module still imported com.branchbase.R and CI 47500646543 failed to compile. This commit
+(versionCode 447) adds exactly those edits (LocalBrowseStrings + the two BrowseTextKey lookups), which is
+the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ⑲ **B2b：阴影对 + `CardSurface` / `DrawerOptionRow` 搬进 `:ui-kit`**（2026-12-05，versionCode 443）：
    按 434 规格 §5 的 B2b，把 4 个文件共 **691 行**从 `app/src/main/java/com/branchbase/ui/` 搬到
@@ -8424,7 +8452,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（446 → 129）
+## 三、`versionCode` 流水（447 → 129）
+
+- **447**：B4a 修复 —— 446 的提交漏暂存模块文件的两处编辑（模块仍 import `com.branchbase.R`，CI `47500646543`
+  编译失败、Beta `47500646523` 已取消）；本单补上那两处改动（与本地已验收内容逐字一致），并把
+  **B4b / B4c 顺延到 448 / 449**。见 §二 2.0.1 ㉓（一次提交，故 +1）。
 
 - **446**：B4a —— `MarkdownBody`（604 行）搬进 `:feature-browse`：模块挂 compose 编译器插件 + `:theme-api` /
   `:ui-kit` / material3 依赖；两处文案改成读 `LocalBrowseStrings`（模块只出 key，壳映射成 `R`）；
@@ -8433,7 +8465,9 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
   测试随代码搬（`MarkdownBodyTest` 20 条进模块）+ `:app` 新增 `BrowseStringsWiringTest` 2 条。
   **改变了模块 ABI**（`BrowseStrings` / `LocalBrowseStrings` / 2 个 key + `MarkdownBody` 全部符号）；
   `:app` 1703 / 0 / 1、`:feature-browse` 59、`:core-json` 14 —— 见 §二 2.0.1 ㉒（一次提交，故 +1）。
-  **B4 拆三单（用户裁决）**：B4a = 446、B4b = 447（`ReadmeWebView` 能力注入）、B4c = 448（读设置组件 + `Theme.kt` / `Motion.kt`）。
+  ⚠️ **这一版有缺陷（漏暂存，CI 编译失败、无 beta tag）**，由 447 修复；B4b / B4c 顺延到 448 / 449。
+  **B4 拆三单（用户裁决）**：B4a = 446 + 447 修复、B4b = 448（`ReadmeWebView` 能力注入）、
+  B4c = 449（读设置组件 + `Theme.kt` / `Motion.kt`）。
 
 - **445**：B3 余下 —— D6 三件事裁决后补完：新建 `:core-json`（`optNonNullString` + 认码 /
   `engineErrorStatus`，Kotlin 包名仍是 `com.branchbase.core`，`:app` 的 import 零改）；

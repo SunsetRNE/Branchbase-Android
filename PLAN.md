@@ -1,6 +1,6 @@
 # Branchbase 后续计划（唯一入口）
 
-> **最后更新**：2026-12-05 · `main` 到 **446** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
+> **最后更新**：2026-12-05 · `main` 到 **447** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
 > **当前状态**：**已解除「暂缓」**。382–422 已全部落在 `main` 并通过 CI / Beta；M2 418 完成
 > `v2.0.1` 的签收归档（已验 / 未验见 `docs/specs/VERSION-NOTES.md` §二 ⓬）；426 落地 Phase 2
 > （`publish` 附件清单与发布页渠道表读 `tools/build/variants.json`）；427–433 是应用监控、OAuth
@@ -16,11 +16,13 @@
 > **437 / 438 / 439 / 440 是四单构建提速**（交接清单改推导、`r8-floor` 与 `rust` 门禁改条件触发、
 > `dev` / `trial` 编译腿改只读缓存、本地快循环、perfBeta 抬内存、Beta 两段式发布、
 > `package-perf` 只读缓存、规格 §4.3 模块 ABI 口径）；**441 / 442 是登录引导重构与其真机修复八处**。
-> `versionName` **2.0.1**、`versionCode` **446**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
+> `versionName` **2.0.1**、`versionCode` **447**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
 > （run `47284429356`，tag `v2.0.1`，8 附件）。**446 落地 B4a**（`MarkdownBody` 纯渲染搬进 `:feature-browse`，
 > 模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` 依赖，两处文案改走 `LocalBrowseStrings`）。
-> **B4 由用户裁决拆成三单**：B4a = 446（已落地）、**B4b = 447**（`ReadmeWebView` 能力注入 + 首次定义
-> `BrowseEnhancements` / `TranslateHost` / `ImageHost`）、**B4c = 448**（读设置的 3 个组件与 `Theme.kt` / `Motion.kt`
+> **B4 由用户裁决拆成三单**：B4a = 446 + **447 修复**（已落地；446 的提交漏暂存模块文件的两处编辑、
+> 模块仍 import `com.branchbase.R` 导致 CI 编译失败，447 补上 —— 已推送的提交不改写）、**B4b = 448**
+> （`ReadmeWebView` 能力注入 + 首次定义 `BrowseEnhancements` / `TranslateHost` / `ImageHost`）、**B4c = 449**
+> （读设置的 3 个组件与 `Theme.kt` / `Motion.kt`
 > 随设置注入接口一起搬）。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
@@ -28,7 +30,7 @@
 
 ## 一、现在到哪了
 
-`main` 上 382–446 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 /
+`main` 上 382–447 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 /
 `versionCode` 424，425 回填发布记录，426 把 `publish` 链路接进变体注册表，427–433 是应用监控与
 OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rust 源码变化），
 **435 落地 B1（`:theme-api` 745 行）、436 落地 B2a（`:ui-kit` 4,008 行）、443 落地 B2b（阴影对 +
@@ -64,7 +66,7 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
 | lite 抽取 B2b | 443 | 阴影对 `CardShadow.kt` / `CardShadowModifier.kt` + `CardSurface` / `DrawerOptionRow`（691 行）搬进 `:ui-kit`，行为零变化；三颗可见性钉子（`sigmaToMaskFilterRadius` 与 `DrawerOptionRow` 转 public、`LocalIsDarkTheme` 的声明搬进模块 —— 后者是 434 / 436「零耦合」审计漏掉的耦合）；两个源码扫描测试留在 `:app` 改读模块（`CardShadowSourceTest` 扫 `app` + `../ui-kit` 两个根）；`:app` 源码只删 `Theme.kt` 的一行声明 | 已完成（**改变了模块 ABI**：`:ui-kit` 新增三个公开符号；真机冒烟未验：识屏不可用） |
 | lite 抽取 B3 余下（D6 裁决后） | 445 | 新建 `:core-json`（`optNonNullString` + 认码 / `engineErrorStatus`，Kotlin 包名仍是 `com.branchbase.core`，`:app` 的 507 处 import 零改）；`SearchQuery`（198 行）/ `SearchType`（49）/ `SearchTarget`（110）/ `RepositoryModels`（1,280 行）/ `RepoPage` + `RepoDeepLink` 搬进 `:feature-browse`，模型层字符串一律返回 `BrowseTextKey` / `BrowseText`，壳侧 `browse/BrowseTextShell.kt` 穷尽映射成 `R.string`；`:app` 保留同名薄封装（`friendlySearchError` / `resultCountText` / `loadMoreText` / `pullMergeHintRes` / `pullLocalResolveHintRes`）与扩展属性（`RepoPage.labelRes` / `RepoRelation.labelRes` / `CommentItem.badgeRes` / `BrowseText.resolve`），调用点零改；`EngineError.kt` 的认码改为委托 `:core-json` | 已完成（**改变了模块 ABI**：新模块 + 一批 `internal` 转 public + `EngineCodes` 转 public；行为零变化；真机冒烟未验：识屏不可用） |
 | lite 抽取 B3（可落地子集） | 444 | 新建 `:feature-browse`（namespace `com.branchbase.browse`，主源集零依赖）：外跳守卫 `UriSchemeGuard`（19 行，`internal` → public）+ 面包屑纯函数 `BreadcrumbPath`（109 行，从 `RepositoryModels` 1,383 → 1,280 行函数级拆出）+ §4.1 的四组接口 `BrowseContracts`（`BrowseEngine` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator` + `CachedJson`，只有接口没有实现）；测试随代码搬（`:app` 1733 → 1718，模块 15），接线扫描留 `:app` 并改名；`:app` 源码改动 1 处（`CrumbFlow` 把 `crumb.target` 绑局部 val —— 跨模块后 Kotlin 不对别模块公开属性做智能转换） | 已完成（**改变了模块 ABI**：新模块 + `isSafeExternalUrl` 转 public；**B3 余下待裁决**：`SearchQuery` / `SearchTarget` / `RepositoryModels` 其余被 `R.string`、core 收口函数、`RepoDeepLink` 三处钉住；真机冒烟未验：识屏不可用） |
-| lite 抽取 B4a | 446 | `MarkdownBody`（604 行）搬进 `:feature-browse`：模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` / material3 依赖；两处文案改成读 `LocalBrowseStrings`（模块只出 key、壳映射成 `R`）；新增 `BrowseStrings` 接口 + `LocalBrowseStrings` + 2 个 key，壳侧 `browse/BrowseStringsShell.kt` 实现、根组合 `BranchbaseTheme` provide；`:app` 调用点零改动；`MarkdownBodyTest` 20 条随代码搬，`:app` 新增 `BrowseStringsWiringTest` 2 条 | 已完成（**改变了模块 ABI**：新增 `BrowseStrings` / `LocalBrowseStrings` / 2 个 key + `MarkdownBody` 全部符号；`:app` 1703 / 0 / 1、`:feature-browse` 59；真机冒烟未验：识屏不可用） |
+| lite 抽取 B4a | 446 + **447 修复** | `MarkdownBody`（604 行）搬进 `:feature-browse`：模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` / material3 依赖；两处文案改成读 `LocalBrowseStrings`（模块只出 key、壳映射成 `R`）；新增 `BrowseStrings` 接口 + `LocalBrowseStrings` + 2 个 key，壳侧 `browse/BrowseStringsShell.kt` 实现、根组合 `BranchbaseTheme` provide；`:app` 调用点零改动；`MarkdownBodyTest` 20 条随代码搬，`:app` 新增 `BrowseStringsWiringTest` 2 条 | 已完成（**改变了模块 ABI**：新增 `BrowseStrings` / `LocalBrowseStrings` / 2 个 key + `MarkdownBody` 全部符号；`:app` 1703 / 0 / 1、`:feature-browse` 59；**446 的提交漏暂存模块文件的两处编辑 → CI `47500646543` 编译失败、无 beta tag，447 补上**；真机冒烟未验：识屏不可用） |
 
 ### accessible profile（`-PuiProfile=accessible`）
 
@@ -185,15 +187,15 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
      `RepoDeepLink` 从仓库壳拆出搬进模块，`SearchTarget.toRepoDeepLink` 随之公开。
      `SearchQuery` / `SearchType` / `SearchTarget` / `RepositoryModels` 全部进模块；`:app` 只留
      同名薄封装与扩展属性，调用点零改、行为零变化。
-  5. **B4a** ✅ **已落地（446）** `MarkdownBody`（604 行）搬进 `:feature-browse`：模块挂 compose 编译器插件 +
+  5. **B4a** ✅ **已落地（446 + 447 修复）** `MarkdownBody`（604 行）搬进 `:feature-browse`：模块挂 compose 编译器插件 +
      `:theme-api` / `:ui-kit` / material3 依赖；两处文案改成读 `LocalBrowseStrings`（模块只出 key，壳映射成 `R`）；
      新增 `BrowseStrings` 接口 + 2 个 key，壳侧 `browse/BrowseStringsShell.kt` 实现、根组合 `BranchbaseTheme` provide；
      `:app` 调用点零改动；`MarkdownBodyTest` 20 条随代码搬进模块，`:app` 新增 `BrowseStringsWiringTest` 2 条。
      **B4 由用户裁决拆三单**（原范围约 3,550 行 / 2 模块 / 8 类注入，一单做不完）：
-  6. **B4b** ⬜ 下一单（447）`ReadmeWebView`（1,599 行）能力注入：首次定义 `BrowseEnhancements` + `TranslateHost` /
+  6. **B4b** ⬜ 下一单（448）`ReadmeWebView`（1,599 行）能力注入：首次定义 `BrowseEnhancements` + `TranslateHost` /
      `ImageHost`，并注入引擎 `resolveLink` / 日志 / 玻璃栏安全阀 / 字体三件套 + `FontPick` / 7 个字体 Web 常量 /
      正文 CSS 资产；`ReadmeInterceptGuardTest` / `ReadmeRenderUrlTest` 迁入，其余 README 测试按职责拆。
-  7. **B4c** ⬜（448）读设置的 3 个组件（`FloatingCard` / `CardSegments` / `CardDrawer`）与 `Theme.kt` / `Motion.kt`
+  7. **B4c** ⬜（449）读设置的 3 个组件（`FloatingCard` / `CardSegments` / `CardDrawer`）与 `Theme.kt` / `Motion.kt`
      随设置注入接口一起搬（`Motion.kt` 依赖 `MotionLevel.kt` 的 `MotionRuntime`，后者 import `R` + `ui.settings`）。
   8. **B5** Issue / PR 只读（写入口留 `:app`，lite 传 null）。
   9. **B6** 仓库概览 / 列表 / 文件树 / 搜索 / 首页。

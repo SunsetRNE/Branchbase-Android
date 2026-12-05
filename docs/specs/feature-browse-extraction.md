@@ -20,8 +20,9 @@
 > `:app` 只留同名薄封装与扩展属性（调用点零改、行为零变化）。裁决与落地细节见 §5 与 §8。
 > **B4 已拆三单（用户裁决）**：**B4a 已在 `versionCode 446` 落地** —— `MarkdownBody`（604 行）搬进
 > `:feature-browse`，模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` / material3 依赖，两处文案改走
-> `LocalBrowseStrings`（模块只出 key、壳映射成 `R`）；B4b = 447（`ReadmeWebView` 能力注入）、
-> B4c = 448（读设置的 3 个组件 + `Theme.kt` / `Motion.kt`）待做。
+> `LocalBrowseStrings`（模块只出 key、壳映射成 `R`）；**446 的提交漏暂存模块文件的两处编辑（模块仍 import
+> `com.branchbase.R` → CI 编译失败），`versionCode 447` 补上**（已推送的提交不改写）；
+> B4b = 448（`ReadmeWebView` 能力注入）、B4c = 449（读设置的 3 个组件 + `Theme.kt` / `Motion.kt`）待做。
 > **B2 的其余部分（读设置的 3 个组件、271 个字符串、包名收敛）留到 B3 余下 / B5 / B6 / B7**。
 >
 > 依据：`PLAN.md` §二.3 / §二.4 / §五.3、`docs/specs/BUILD-NOTES.md` §10.3 / §10.6。
@@ -271,9 +272,9 @@ interface BrowseEnhancements {
 | **B2b（443）** ✅ 已落地 | 阴影对 + `CardSurface` / `DrawerOptionRow` | `CardShadow.kt` 210 + `CardShadowModifier.kt` 334 + `CardSurface` 56 + `DrawerOptionRow` 91 = 691 行 | **三颗**可见性钉子：`sigmaToMaskFilterRadius` 与 `DrawerOptionRow` 转 public、`LocalIsDarkTheme` 的声明搬进 `:ui-kit`（审计漏掉的耦合）；`CardShadowSourceTest` 改扫 `app` + `../ui-kit` 两个根、`CacheIoSourceTest` 改读模块；`:app` 测试条数不变（1733） | 同上 |
 | **B3（444）** ✅ 已落地 | `:feature-browse` 骨架 + 零耦合纯件 + §4.1 接口 | `UriSchemeGuard` 19 行 + `BreadcrumbPath` 109 行（从 `RepositoryModels` **函数级**拆出）+ `BrowseContracts`（`BrowseEngine` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator` + `CachedJson`） | 纯函数断言随代码搬进模块（`UriSchemeGuardTest` 1 + `BreadcrumbPathTest` 14），接线扫描留 `:app` 并改名（`ReadmeWebViewGuardSourceTest` 5 + `BreadcrumbWiringSourceTest` 4）；`:app` 1718 / 0 / 1 + 模块 15 | 删模块 + 依赖，文件与测试移回 |
 | **B3 余下（445）** ✅ 已落地 | `SearchQuery` / `SearchType` / `SearchTarget` / `RepositoryModels` 其余 + `RepoPage` / `RepoDeepLink` + 新模块 `:core-json` | D6 裁决：① 模块返回 key、壳映射 `R`（`BrowseTextKey` / `BrowseText` + `:app` 的 `browse/BrowseTextShell.kt`）；② `optNonNullString` 与认码 / `engineErrorStatus` 搬进 `:core-json`（包名仍是 `com.branchbase.core`，`:app` 的 import 零改）；③ `RepoPage` / `RepoDeepLink` 搬进模块 | `:app` **1721 / 0 / 1**（1718 + 3 条壳映射钉子）、`:feature-browse` **39 / 0 / 0**（15 + 24）、`:core-json` **14 / 0 / 0**；模块源码 0 处 `com.branchbase.R`、0 处设置 / 引擎耦合；`BrowseTextShellTest` 钉「每个 key 映射到唯一资源、中英都存在且值不同」 | 删 `:core-json` + 两个模块的依赖，文件移回 |
-| **B4a（446）** ✅ 已落地 | `MarkdownBody` 纯渲染 | `ui/repository/MarkdownBody.kt`（604 行）+ 新增 `browse/BrowseStrings.kt` | 模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` / material3；两处文案改走 `LocalBrowseStrings`（2 个新 key）；`MarkdownBodyTest` 20 条随代码搬进模块、`:app` 新增 `BrowseStringsWiringTest` 2 条；`:app` **1703 / 0 / 1** + 模块 **59 / 0 / 0** | 文件移回 |
-| **B4b（447）** ⬜ 下一单 | `ReadmeWebView` 能力注入 | `ui/repository/ReadmeWebView.kt`（1,599 行） | 首次定义 `BrowseEnhancements` + `TranslateHost` / `ImageHost`；注入引擎 `resolveLink` / 日志 / 玻璃栏安全阀 / 字体三件套 + `FontPick` / 7 个字体 Web 常量 / 正文 CSS 资产；`ReadmeInterceptGuardTest`、`ReadmeRenderUrlTest` 迁入，其余 README 测试按职责拆 | 文件移回 |
-| **B4c（448）** ⬜ | 读设置的 3 个组件 + `Theme.kt` / `Motion.kt` | `FloatingCard`（108）、`CardSegments`（113）、`CardDrawer`（167）、`Theme.kt`（235）、`Motion.kt`（629） | 随设置注入接口一起搬（`Motion.kt` 依赖 `MotionLevel.kt` 的 `MotionRuntime`，后者 import `R` + `ui.settings.motionLevel`）；`:app` 调用点极多，注意 facade 类与可见性 | 文件移回 |
+| **B4a（446 + 447 修复）** ✅ 已落地 | `MarkdownBody` 纯渲染 | `ui/repository/MarkdownBody.kt`（604 行）+ 新增 `browse/BrowseStrings.kt` | 模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` / material3；两处文案改走 `LocalBrowseStrings`（2 个新 key）；`MarkdownBodyTest` 20 条随代码搬进模块、`:app` 新增 `BrowseStringsWiringTest` 2 条；`:app` **1703 / 0 / 1** + 模块 **59 / 0 / 0** | 文件移回 |
+| **B4b（448）** ⬜ 下一单 | `ReadmeWebView` 能力注入 | `ui/repository/ReadmeWebView.kt`（1,599 行） | 首次定义 `BrowseEnhancements` + `TranslateHost` / `ImageHost`；注入引擎 `resolveLink` / 日志 / 玻璃栏安全阀 / 字体三件套 + `FontPick` / 7 个字体 Web 常量 / 正文 CSS 资产；`ReadmeInterceptGuardTest`、`ReadmeRenderUrlTest` 迁入，其余 README 测试按职责拆 | 文件移回 |
+| **B4c（449）** ⬜ | 读设置的 3 个组件 + `Theme.kt` / `Motion.kt` | `FloatingCard`（108）、`CardSegments`（113）、`CardDrawer`（167）、`Theme.kt`（235）、`Motion.kt`（629） | 随设置注入接口一起搬（`Motion.kt` 依赖 `MotionLevel.kt` 的 `MotionRuntime`，后者 import `R` + `ui.settings.motionLevel`）；`:app` 调用点极多，注意 facade 类与可见性 | 文件移回 |
 | **B5（439）** | Issue / PR 只读（函数级拆写链路） | `IssueDetailScreen`、`RepositoryDetailScreens` 的只读部分 | 只读分支测试 + 标准版写入口回归；真机 open / merged 状态 | 文件移回 |
 | **B6（440）** | 仓库概览 / 列表 / 文件树 / 搜索 / 首页 | 剩余只读页面 | `:app` 全量测试 + 真机冒烟（首页 → 仓库 → README → Issue → 搜索） | 逐页回滚 |
 | **B7（441）** | `:app` 依赖倒置 + 删除重复；`PLAN` 推进到 `:appLite` 壳 | `:app` 的接线、接口实现 | 两个壳共用同一模块；APK 体积与类数对比；注册表加 `appModule` 时再开 `:appLite` 单 | 恢复 `:app` 直接引用 |
@@ -404,8 +405,8 @@ compileSdk 36 / minSdk 24 / Java 17，**主源集零依赖** —— 两块纯件
 
 **B4 已由用户裁决拆成三单（2026-12-05）**：原范围（README 渲染器 + 读设置的 3 个组件 + `Theme.kt` /
 `Motion.kt`）按符号审完是 **约 3,550 行 / 2 个模块 / 8 类注入**，一单做不完，于是拆成
-**B4a = 446（`MarkdownBody` 纯渲染）**、**B4b = 447（`ReadmeWebView` 能力注入 + 首次定义
-`BrowseEnhancements` / `TranslateHost` / `ImageHost`）**、**B4c = 448（读设置的 3 个组件 + `Theme.kt` /
+**B4a = 446 + 447 修复（`MarkdownBody` 纯渲染）**、**B4b = 448（`ReadmeWebView` 能力注入 + 首次定义
+`BrowseEnhancements` / `TranslateHost` / `ImageHost`）**、**B4c = 449（读设置的 3 个组件 + `Theme.kt` /
 `Motion.kt` 随设置注入接口）**。字符串仍随页面批次（B5 / B6）搬。
 
 **B4a 已在 `versionCode 446` 落地**：

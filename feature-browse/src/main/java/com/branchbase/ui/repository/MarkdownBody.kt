@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
@@ -42,7 +41,8 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.branchbase.R
+import com.branchbase.browse.BrowseTextKey
+import com.branchbase.browse.LocalBrowseStrings
 import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.theme.Primer
 
@@ -51,16 +51,21 @@ import com.branchbase.ui.theme.Primer
  *
  * ## 为什么不用 WebView
  *
- * 详情页的**主帖**仍走 [ReadmeWebView]（README 渲染链路，含表格/图片/HTML 标签）。
- * 但时间线里每条评论都塞一个 WebView 是不现实的：一屏 5 条评论就是 5 个 WebView 实例，
- * 滚动时内存与掉帧都很明显。评论实际用到的语法又很集中（粗斜体 / 行内代码 /
- * 代码块 / 列表 / 任务清单 / 引用 / 链接 / @提及），因此在 Compose 里原生渲染。
+ * 详情页的**主帖**仍走 WebView 渲染链路（README 那套，含表格/图片/HTML 标签；
+ * 它在 B4b 才搬进本模块）。但时间线里每条评论都塞一个 WebView 是不现实的：
+ * 一屏 5 条评论就是 5 个 WebView 实例，滚动时内存与掉帧都很明显。评论实际用到的语法又很集中
+ * （粗斜体 / 行内代码 / 代码块 / 列表 / 任务清单 / 引用 / 链接 / @提及），因此在 Compose 里原生渲染。
  *
  * ## 分层
  *
  * - [parseMarkdownBlocks]：纯函数，把 Markdown 拆成块级结构 —— 可 JVM 单测，与 UI 无关；
  * - [inlineMarkdown]：把一行文本转成 `AnnotatedString`（粗体 / 斜体 / 行内代码 / 链接 / @提及 / #编号）；
  * - [MarkdownBody]：把块级结构画出来（代码块带「复制」、任务清单可勾选）。
+ *
+ * ## 搬进 `:feature-browse`（versionCode 446 / B4a）
+ *
+ * 唯一改动的两行：原来两处直接读 `:app` 资源 ID 的写法改成读 [LocalBrowseStrings]
+ * （模块只出 key，壳映射成自己的资源）—— 模块不碰 `R`。其余逐字未动，`:app` 的 5 处调用点零改动。
  */
 
 // ───────────────────────── 块级解析 ─────────────────────────
@@ -483,7 +488,7 @@ fun MarkdownBody(
                         if (block.checked) {
                             Icon(
                                 BranchbaseIcons.Filled.Check,
-                                contentDescription = stringResource(R.string.state_completed),
+                                contentDescription = LocalBrowseStrings.current.text(BrowseTextKey.STATE_COMPLETED),
                                 tint = Color.White,
                                 modifier = Modifier.size(11.dp),
                             )
@@ -571,7 +576,7 @@ private fun CodeBlock(lang: String, code: String, onCopy: ((String) -> Unit)?) {
                 )
                 if (onCopy != null) {
                     Text(
-                        stringResource(R.string.action_copy),
+                        LocalBrowseStrings.current.text(BrowseTextKey.ACTION_COPY),
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Primer.TextSecondary,
