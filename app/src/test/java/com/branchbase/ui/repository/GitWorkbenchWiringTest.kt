@@ -384,10 +384,14 @@ class GitWorkbenchWiringTest {
 
         // 入口 ②：PR 详情页的「拉到本地解决」→ 合并决策页 + **预选** PR 的 head。
         // 少了预选的表现是「打开了合并页，却要用户自己在几十个分支里找那个 PR 的分支」
-        val detail = source("src/main/java/com/branchbase/ui/repository/RepositoryDetailScreens.kt")
+        // B5b（versionCode 455）起两个入口的**渲染**在 :feature-browse 的 PullCommitDetailContent.kt 里，
+        // 壳侧只把「真正打开决策页」那一步经 PullDetailActions 注回去。
+        val detail = source("../feature-browse/src/main/java/com/branchbase/ui/repository/PullCommitDetailContent.kt")
         assertTrue("PR 详情页要露出这条入口", detail.contains("LocalResolveEntry("))
         assertTrue("入口只在不可自动合并时露出（判据是纯函数，单测钉着）", detail.contains("pullLocalResolveEntry("))
-        assertTrue("这一页只给出口、不自己跑合并", !detail.contains("RustBridge.gitMerge("))
+        val detailShell = source("src/main/java/com/branchbase/ui/repository/RepositoryDetailScreens.kt")
+        assertTrue("壳要把这条入口接回去（可空回调）", detailShell.contains("override fun resolveLocally(headRef: String)"))
+        assertTrue("这一页只给出口、不自己跑合并", !detailShell.contains("RustBridge.gitMerge("))
         val repo = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
         assertTrue("仓库页要把 PR 的 head 交给合并页", repo.contains("mergePreselect = head"))
         assertTrue("合并决策页要吃到预选", repo.contains("initialPick = mergePreselect"))

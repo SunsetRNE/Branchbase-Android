@@ -22,7 +22,8 @@ class UiProfileWiringTest {
 
     @Test
     fun `iconTap 在 accessible 下补最小触控目标`() {
-        val iconTap = source("src/main/java/com/branchbase/ui/theme/IconTap.kt")
+        // B5b（versionCode 455）：iconTap 搬进 :ui-kit（共享 UI 底座，包名不变），源码扫描的路径跟着搬
+        val iconTap = source("../ui-kit/src/main/java/com/branchbase/ui/theme/IconTap.kt")
         assertTrue(iconTap.contains("minimumInteractiveComponentSize"))
         assertTrue(iconTap.contains("minTouchTargetDp >= 48"))
     }

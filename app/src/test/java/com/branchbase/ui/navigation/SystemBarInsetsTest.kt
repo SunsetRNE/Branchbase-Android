@@ -52,7 +52,9 @@ class SystemBarInsetsTest {
         // B5a（versionCode 454）起 Issue 详情的整页框（Column + 系统栏内边距）在 :feature-browse 的
         // IssueDetailContent.kt 里；:app 侧只剩取数 / 写链路 / 输入器。
         "../feature-browse/src/main/java/com/branchbase/ui/repository/IssueDetailContent.kt",
-        "src/main/java/com/branchbase/ui/repository/RepositoryDetailScreens.kt",
+        // B5b（versionCode 455）起 PR / 提交详情的整页框（Column + 系统栏内边距）在 :feature-browse 的
+        // PullCommitDetailContent.kt 里；:app 侧只剩取数 / 分页 / 合并子页。
+        "../feature-browse/src/main/java/com/branchbase/ui/repository/PullCommitDetailContent.kt",
         "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt",
         "src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt",
         "src/main/java/com/branchbase/ui/repository/RepositoryWorkflowScreens.kt",

@@ -25,9 +25,15 @@ import com.branchbase.ui.theme.Primer
  *
  * 引擎那边也是同一个口径：`diff_worktree` 与 `diff_commit` 输出**同一套结构**，
  * 就是为了让上层共用一份渲染（见 `core/src/git/mod.rs` 的 `render_diff`）。
+ *
+ * ## 归属（versionCode 455 / B5b）
+ *
+ * PR 详情的文件 diff 要在 `:feature-browse` 里画（只读渲染搬进模块），而这一份渲染同时被
+ * `:app` 的分支对比 / 冲突详情 / 本地 diff 三处用 —— 两侧都要，于是整文件搬进模块，
+ * `internal` → **public**（`:app` 的调用点一行未改：包名不变、签名不变）。
  */
 @Composable
-internal fun DiffLineRow(
+fun DiffLineRow(
     line: DiffLine,
     /**
      * 紧凑档：分支对比把 diff 收进浮层卡后用。

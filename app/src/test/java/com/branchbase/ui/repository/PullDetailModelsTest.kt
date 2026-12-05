@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.branchbase.R
+import com.branchbase.browse.res
 import org.junit.Assert.assertNotEquals
 
 /**
@@ -140,20 +141,20 @@ class PullDetailModelsTest {
             pullMergeEntry("open", false, false, "f", "main"),
         )
         // 置灰态必须给得出原因
-        // 断言资源 ID（`pullMergeHintRes`）：文案已资源化，改译文不该让这条红
+        // 断言资源 ID（模块出 key、壳映射成资源）：文案已资源化，改译文不该让这条红
         assertEquals(
             R.string.merge_hint_conflict,
-            pullMergeHintRes(mergeable = false, headRef = "f", baseRef = "main"),
+            pullMergeHintKey(mergeable = false, headRef = "f", baseRef = "main")?.res(),
         )
     }
 
     @Test
     fun `mergeable 为 null 时的提示是还在算而不是拒绝`() {
         // 「还在算」与「不可合并」必须是**两个不同的资源**（语义完全不同，不能复用一条文案）
-        val hint = pullMergeHintRes(mergeable = null, headRef = "f", baseRef = "main")
+        val hint = pullMergeHintKey(mergeable = null, headRef = "f", baseRef = "main")?.res()
         assertEquals(R.string.merge_hint_calculating, hint)
         assertNotEquals(R.string.merge_hint_conflict, hint)
-        assertNull("可合并时不加多余文案", pullMergeHintRes(mergeable = true, headRef = "f", baseRef = "main"))
+        assertNull("可合并时不加多余文案", pullMergeHintKey(mergeable = true, headRef = "f", baseRef = "main")?.res())
     }
 
     @Test
@@ -162,7 +163,7 @@ class PullDetailModelsTest {
         assertEquals(PullMergeEntry.Disabled, pullMergeEntry("open", false, true, "f", ""))
         assertEquals(
             R.string.merge_hint_missing_branch,
-            pullMergeHintRes(mergeable = true, headRef = "", baseRef = "main"),
+            pullMergeHintKey(mergeable = true, headRef = "", baseRef = "main")?.res(),
         )
     }
 
@@ -211,7 +212,7 @@ class PullDetailModelsTest {
         assertEquals(PullLocalResolveEntry.Disabled, entry)
         assertEquals(
             R.string.merge_local_hint_no_local,
-            pullLocalResolveHintRes(mergeable = false, localRepoExists = false, headRepoFullName = "o/r", headRef = "f", ownerRepo = "o/r"),
+            pullLocalResolveHintKey(mergeable = false, localRepoExists = false, headRepoFullName = "o/r", headRef = "f", ownerRepo = "o/r")?.res(),
         )
     }
 
@@ -224,7 +225,7 @@ class PullDetailModelsTest {
         )
         assertEquals(
             R.string.merge_local_hint_fork,
-            pullLocalResolveHintRes(mergeable = false, localRepoExists = true, headRepoFullName = "someone/r", headRef = "f", ownerRepo = "o/r"),
+            pullLocalResolveHintKey(mergeable = false, localRepoExists = true, headRepoFullName = "someone/r", headRef = "f", ownerRepo = "o/r")?.res(),
         )
         // 大小写不同不是复刻（GitHub 的 full_name 大小写不敏感）
         assertEquals(
@@ -242,7 +243,7 @@ class PullDetailModelsTest {
         )
         assertEquals(
             R.string.merge_local_hint_ready,
-            pullLocalResolveHintRes(mergeable = false, localRepoExists = true, headRepoFullName = "", headRef = "f", ownerRepo = "o/r"),
+            pullLocalResolveHintKey(mergeable = false, localRepoExists = true, headRepoFullName = "", headRef = "f", ownerRepo = "o/r")?.res(),
         )
         // 分支名为空：没有可合的东西，连入口都不该露出
         assertEquals(

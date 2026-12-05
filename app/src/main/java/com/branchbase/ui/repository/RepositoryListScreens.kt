@@ -280,13 +280,10 @@ internal fun stateLabelResOrNull(state: String): Int? = when (state.lowercase())
 internal fun stateLabelOf(state: String): String =
     stateLabelResOrNull(state)?.let { stringResource(it) } ?: state
 
-@Composable
-internal fun stateColor(state: String): Color = when (state) {
-    "open" -> Primer.Green500
-    "closed" -> Primer.Red500
-    "merged" -> Primer.Purple500
-    else -> Primer.Gray500
-}
+/**
+ * `stateColor` 已随 PR 详情页头在 versionCode 455 / B5b 函数级拆到 `:feature-browse` 的
+ * `StateColor.kt`（包名与签名不变，本文件的 3 处调用点一行未改）。
+ */
 
 /** 将 markdown 正文渲染为 HTML（POST /markdown），套 markdown-body 供 WebView 渲染。 */
 internal suspend fun markdownToHtml(

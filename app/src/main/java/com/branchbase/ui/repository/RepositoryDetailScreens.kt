@@ -1,29 +1,8 @@
 package com.branchbase.ui.repository
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,17 +11,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.branchbase.R
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
@@ -50,14 +21,11 @@ import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.ui.decision.PrMergeScreen
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.navigation.PageBackHandler
-import com.branchbase.ui.resolve
+import com.branchbase.ui.navigation.barAwareBottomPadding
 import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -66,13 +34,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * PR / 提交 详情页（列表 → 详情贯通）。
+ * PR / 提交 详情页的**取数与写链路**（列表 → 详情贯通）。
  *
- * Issue 详情已独立到 `IssueDetailScreen.kt`（时间线、反应、输入器等体量较大），
- * 本文件保留 PR 与提交详情，以及两个页面共用的页头 / 居中态 / diff 渲染。
+ * **只读渲染**在 `:feature-browse` 的 `PullCommitDetailContent.kt`（versionCode 455 / B5b）：
+ * 整页框、页头、合并结果横幅、PR 页头、两个入口的渲染、描述正文、文件变更（diff）、评审卡、
+ * 对话评论卡、分页页脚，以及提交详情的页头 / 文件块 / 逐行 diff。
  *
- * 结构：
- * PR：标题 + 状态 + 分支合并信息 + **合并入口（合并子页 `PrMergeScreen`）** + 描述 + 文件变更（+/- 统计）。
+ * 本文件留下的是这一页**不能进只读模块**的那一半：
+ * - 取数：缓存直出 + 回源（详情 / 文件变更 / 评论 / 评审四路并行）、两个分页的「加载更多」；
+ * - 写链路：合并子页（`PrMergeScreen`，来自 `ui.decision`，它是本页内部的一层）、
+ *   合并成功后的强制回源、以及「拉到本地解决」真正打开决策页的那一步；
+ * - 本地仓库探测（`.git` 在不在）与两条日志锚点（`PR合并`）。
+ *
+ * 写入口通过 [PullDetailActions] 注回模块（可空 = 只读，lite 传 `null`），描述正文的富文本走插槽。
  */
 
 @Composable
@@ -96,7 +70,7 @@ fun PullDetailScreen(
     var files by remember { mutableStateOf<List<PullFile>>(emptyList()) }
     var bodyHtml by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
-    // 对话评论 + 评审：改造前 PR 详情只有描述与文件名（`CommentCard` 是死代码）
+    // 对话评论 + 评审：改造前 PR 详情只有描述与文件名（评论卡是死代码）
     var comments by remember { mutableStateOf<List<CommentItem>>(emptyList()) }
     var reviews by remember { mutableStateOf<List<PullReview>>(emptyList()) }
     // 文件变更 / 评论都受 30 条硬顶，各带一份分页状态（失败只进页脚，不清空已有内容）
@@ -289,146 +263,69 @@ fun PullDetailScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Primer.BackgroundPrimary)) {
-        Column(
-            Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
-        ) {
-            DetailHeader("#$number", onBack)
-            // 合并结果反馈压在页头下（LazyColumn 之外）：滚到文件变更末尾也还看得见
-            mergeFeedback?.let { MergeResultBanner(it, mergePartial) }
-            val d = detail
-            when {
-                loading -> CenterLoading()
-                d == null -> CenterText(stringResource(R.string.error_load_failed))
-                else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
-                    item { PullHead(d) }
-                    // 合并入口：仅 open 且未合并的 PR 露出；不可自动合并时置灰 + 给一句原因
-                    val entry = pullMergeEntry(d.state, d.merged, d.mergeable, d.headRef, d.baseRef)
-                    if (entry != PullMergeEntry.Hidden) {
-                        item {
-                            MergeEntry(
-                                enabled = entry == PullMergeEntry.Enabled,
-                                hint = pullMergeHintRes(d.mergeable, d.headRef, d.baseRef)
-                                    ?.let { stringResource(it) },
-                                onMerge = {
-                                    // 锚点：`PR合并` —— 记下入口当时看到的状态，便于解释「为什么这次置灰/能点」
-                                    Logger.local(
-                                        "打开合并页：$owner/$repo #${d.number} state=${d.state} merged=${d.merged} " +
-                                            "mergeable=${d.mergeable} head=${d.headRef}",
-                                        "PR合并",
-                                    )
-                                    mergeOpen = true
-                                },
-                            )
-                        }
-                    }
-                    // 第二条路：GitHub 判冲突时，把 PR 的 head 拉进本地副本里解决（阶段 5 的入口 ②）。
-                    // 它**不是**「合并此 PR」的替代品，而是「这条 PR 现在合不了」时唯一能往前走的路
-                    val localEntry = pullLocalResolveEntry(
-                        mergeable = d.mergeable,
-                        localRepoExists = localRepoExists,
-                        headRepoFullName = d.headRepoFullName,
-                        headRef = d.headRef,
-                        ownerRepo = "$owner/$repo",
-                    )
-                    if (localEntry != PullLocalResolveEntry.Hidden) {
-                        item {
-                            LocalResolveEntry(
-                                enabled = localEntry == PullLocalResolveEntry.Enabled,
-                                hint = pullLocalResolveHintRes(
-                                    mergeable = d.mergeable,
-                                    localRepoExists = localRepoExists,
-                                    headRepoFullName = d.headRepoFullName,
-                                    headRef = d.headRef,
-                                    ownerRepo = "$owner/$repo",
-                                )?.let { stringResource(it) },
-                                onOpen = {
-                                    // 锚点：`PR合并` —— 与上面那条同一个锚点：两条路都是「从 PR 详情去处理这次合并」
-                                    Logger.local(
-                                        "拉到本地解决：$owner/$repo #${d.number} head=${d.headRef} " +
-                                            "headRepo=${d.headRepoFullName.ifBlank { "（响应未带）" }}",
-                                        "PR合并",
-                                    )
-                                    onResolveLocally(d.headRef)
-                                },
-                            )
-                        }
-                    }
-                    // 分支传空串 = 用 HEAD 兜底（这里拿不到默认分支；写死 "main" 在 master 仓库上会 404）
-                    if (bodyHtml != null) item { ReadmeWebView(bodyHtml!!, host, owner, repo, "", login, token, onLinkClick = {}) }
-                    else if (d.body.isNotBlank()) item { CommentBody(d.body, d.author, d.createdAt) }
-                    // ── 文件变更：每条可展开看 diff（`patch` 改造前被解析层丢掉了） ──
-                    item {
-                        Text(
-                            stringResource(R.string.label_files_changed_count, files.size),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Primer.TextPrimary,
-                            modifier = Modifier.padding(16.dp, 14.dp, 16.dp, 6.dp),
-                        )
-                    }
-                    items(files, key = { it.filename }) { f -> PullFileBlock(f) }
-                    item(key = "files-paging") {
-                        ListPagingFooter(
-                            shown = files.size,
-                            hasMore = filesHasMore,
-                            loadingMore = filesLoadingMore,
-                            error = filesPagingError,
-                            onLoadMore = { loadMoreFiles() },
-                        )
-                    }
-
-                    // ── 评审（APPROVED / CHANGES_REQUESTED …）：合并前最该看的结论 ──
-                    item {
-                        Text(
-                            stringResource(R.string.label_pull_reviews, reviews.size),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Primer.TextPrimary,
-                            modifier = Modifier.padding(16.dp, 14.dp, 16.dp, 2.dp),
-                        )
-                    }
-                    items(reviews, key = { "review:${it.id}" }) { r -> ReviewCard(r) }
-
-                    // ── 对话评论 ──
-                    item {
-                        Text(
-                            stringResource(R.string.label_pull_comments, comments.size),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Primer.TextPrimary,
-                            modifier = Modifier.padding(16.dp, 14.dp, 16.dp, 2.dp),
-                        )
-                    }
-                    if (reviews.isEmpty() && comments.isEmpty()) {
-                        item {
-                            Text(
-                                stringResource(R.string.state_no_pull_comments),
-                                fontSize = 12.5.sp,
-                                color = Primer.TextTertiary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-                    items(comments, key = { "comment:${it.id}" }) { c -> CommentCard(c) }
-                    item(key = "comments-paging") {
-                        ListPagingFooter(
-                            shown = comments.size,
-                            hasMore = commentsHasMore,
-                            loadingMore = commentsLoadingMore,
-                            error = commentsPagingError,
-                            onLoadMore = { loadMoreComments() },
-                        )
-                    }
-                }
-            }
+    // 写入口注回模块（可空 = 只读；标准版这里给全）。
+    val actions = object : PullDetailActions {
+        override fun openMerge() {
+            val d = detail ?: return
+            // 锚点：`PR合并` —— 记下入口当时看到的状态，便于解释「为什么这次置灰/能点」
+            Logger.local(
+                "打开合并页：$owner/$repo #${d.number} state=${d.state} merged=${d.merged} " +
+                    "mergeable=${d.mergeable} head=${d.headRef}",
+                "PR合并",
+            )
+            mergeOpen = true
         }
+
+        override fun resolveLocally(headRef: String) {
+            val d = detail ?: return
+            // 锚点：`PR合并` —— 与上面那条同一个锚点：两条路都是「从 PR 详情去处理这次合并」
+            Logger.local(
+                "拉到本地解决：$owner/$repo #${d.number} head=${d.headRef} " +
+                    "headRepo=${d.headRepoFullName.ifBlank { "（响应未带）" }}",
+                "PR合并",
+            )
+            onResolveLocally(headRef)
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Primer.BackgroundPrimary)) {
+        PullDetailContent(
+            view = PullDetailView(
+                number = number,
+                repoFullName = "$owner/$repo",
+                detail = detail,
+                loading = loading,
+                bodyHtml = bodyHtml,
+                files = files,
+                filesHasMore = filesHasMore,
+                filesLoadingMore = filesLoadingMore,
+                filesPagingError = filesPagingError,
+                reviews = reviews,
+                comments = comments,
+                commentsHasMore = commentsHasMore,
+                commentsLoadingMore = commentsLoadingMore,
+                commentsPagingError = commentsPagingError,
+                mergeFeedback = mergeFeedback,
+                mergePartial = mergePartial,
+                localRepoExists = localRepoExists,
+            ),
+            onBack = onBack,
+            onLoadMoreFiles = { loadMoreFiles() },
+            onLoadMoreComments = { loadMoreComments() },
+            relativeTime = ::shortTime,
+            // 悬浮栏可见时列表尾部要让位（与拆之前的 BranchbaseLazyColumn 同一口径：原底部留白是 0）
+            listBottomPadding = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current),
+            actions = actions,
+            // 描述正文富文本：分支传空串 = 用 HEAD 兜底（这里拿不到默认分支，
+            // 写死 "main" 在 master 仓库上会 404）
+            body = { html -> ReadmeWebView(html, host, owner, repo, "", login, token, onLinkClick = {}) },
+        )
 
         /**
          * 合并子页：盖在详情之上的全屏层。
          *
-         * 放在这个 Box 里（而不是上面那个 Column 内部）：`PrMergeScreen` 用的 `DecisionScreenShell`
-         * 自带 `statusBarsPadding + navigationBarsPadding`，套进已经取过内边距的 Column 会多出一份内边距。
+         * 放在这个 Box 里（而不是详情内容内部）：`PrMergeScreen` 用的 `DecisionScreenShell`
+         * 自带 `statusBarsPadding + navigationBarsPadding`，套进已经取过内边距的容器会多出一份内边距。
          *
          * 参数一律用详情里的真实值；`onMerged` 回来后关子页 + 刷新详情 + 显示反馈。
          */
@@ -457,242 +354,6 @@ fun PullDetailScreen(
                 )
             }
         }
-    }
-}
-
-// ── 组件 ──
-
-/**
- * 详情页的合并入口。
- *
- * 置灰（`enabled = false`）时按钮**不消失**，下方给一句原因 —— 「点不了」必须让用户看见为什么。
- * 可点但 `mergeable == null`（GitHub 还在算）时 `hint` 是提醒而不是拒绝。
- */
-@Composable
-private fun MergeEntry(enabled: Boolean, hint: String?, onMerge: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-        Button(
-            onClick = onMerge,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Primer.Green500,
-                disabledContainerColor = Primer.Gray150,
-                disabledContentColor = Primer.TextTertiary,
-            ),
-        ) {
-            Text(stringResource(R.string.action_merge_this_pr), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        }
-        if (hint != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(hint, fontSize = 11.5.sp, color = Primer.TextTertiary, lineHeight = 16.sp)
-        }
-    }
-}
-
-/**
- * 「拉到本地解决」入口（阶段 5 的入口 ②）。
- *
- * 与 [MergeEntry] 并列的第二条路：GitHub 判 `mergeable = false`（冲突）时，把 PR 的 head 分支
- * 合进本地副本、在本地逐文件解决。**视觉上刻意与「合并此 PR」分开**（描边按钮 + 一句说明），
- * 因为两者解决的不是同一件事：上面那条是「在 GitHub 上合掉这个 PR」，这条是「先把它拉下来
- * 把冲突解掉」—— 混成一个按钮，用户会以为点了就会合并。
- *
- * 不可用（本地没有副本 / head 在复刻仓库里）时**不消失**，下方给一句原因：
- * 「点不了」必须让用户看见为什么。
- */
-@Composable
-private fun LocalResolveEntry(enabled: Boolean, hint: String?, onOpen: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-        OutlinedButton(
-            onClick = onOpen,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth(),
-            border = BorderStroke(1.dp, if (enabled) Primer.Blue500 else Primer.Gray150),
-            colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = if (enabled) Primer.Blue500 else Primer.TextTertiary,
-                disabledContentColor = Primer.TextTertiary,
-            ),
-        ) {
-            Text(stringResource(R.string.action_resolve_locally), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        }
-        if (hint != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(hint, fontSize = 11.5.sp, color = Primer.TextTertiary, lineHeight = 16.sp)
-        }
-    }
-}
-
-/**
- * 合并结果反馈：合并页 `onMerged` 交回来的原话，一个字不改地显示（不吞消息）。
- *
- * [partial]（合并成功但删分支失败）**由合并页给出**，不在这里解析文案 ——
- * 文案抽成资源后 `contains("失败")` 在英文界面下永不成立，半成功会被渲染成纯成功。
- */
-@Composable
-private fun MergeResultBanner(message: String, partial: Boolean) {    Text(
-        message,
-        fontSize = 12.sp,
-        lineHeight = 17.sp,
-        color = if (partial) Primer.WarningText else Primer.SuccessText,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (partial) Primer.WarningSurface else Primer.SuccessSurface)
-            .padding(12.dp),
-    )
-}
-
-@Composable
-private fun DetailHeader(title: String, onBack: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { onBack() })
-        Spacer(Modifier.width(8.dp))
-        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-    }
-}
-
-@Composable
-private fun PullHead(d: PullDetail) {
-    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-        Text(d.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary, lineHeight = 22.sp)
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(12.dp).clip(CircleShape).background(stateColor(d.state)))
-            Spacer(Modifier.width(6.dp))
-            Text(d.state, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = stateColor(d.state))
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(stringResource(R.string.label_merge_intent, d.author, d.headRef, d.baseRef), fontSize = 12.sp, color = Primer.TextTertiary)
-    }
-}
-
-@Composable
-private fun CommentBody(body: String, author: String, createdAt: String) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(6.dp)).background(Primer.Gray150).padding(12.dp),
-    ) {
-        Text(body, fontSize = 13.sp, color = Primer.TextPrimary, lineHeight = 20.sp)
-        Spacer(Modifier.height(6.dp))
-        Text("$author · ${shortTime(createdAt).resolve()}", fontSize = 11.5.sp, color = Primer.TextTertiary)
-    }
-}
-
-@Composable
-private fun CommentCard(c: CommentItem) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(28.dp).clip(CircleShape).background(Primer.Blue500), contentAlignment = Alignment.Center) {
-            if (c.avatarUrl != null) AsyncImage(model = c.avatarUrl, contentDescription = c.author, modifier = Modifier.size(28.dp).clip(CircleShape))
-            else Text(c.author.take(1).uppercase(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(Primer.Gray100).padding(10.dp),
-        ) {
-            Text(c.author, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-            Spacer(Modifier.height(3.dp))
-            Text(c.body, fontSize = 13.sp, color = Primer.TextPrimary, lineHeight = 19.sp)
-            Spacer(Modifier.height(4.dp))
-            Text(shortTime(c.createdAt).resolve(), fontSize = 11.sp, color = Primer.TextTertiary)
-        }
-    }
-}
-
-/**
- * 文件变更的一行：文件名 + 增删行数，点开看 diff。
- *
- * 默认收起：一个 PR 可能有几十个文件，全部展开会把页面变成一条几万行的长列表
- * （和提交详情不同 —— 那里一次只看一个提交、且没有分页入口）。
- * diff 复用 `parseUnifiedDiff` + `DiffLineRow`，与分支对比 / 本地 diff 同一套渲染。
- */
-@Composable
-private fun PullFileBlock(f: PullFile) {
-    var expanded by remember(f.filename) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 16.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(f.filename, fontSize = 13.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f), maxLines = 1)
-            if (f.additions > 0) Text("+${f.additions}", fontSize = 12.sp, color = Primer.SuccessText, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(8.dp))
-            if (f.deletions > 0) Text("-${f.deletions}", fontSize = 12.sp, color = Primer.Red500, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                if (expanded) BranchbaseIcons.Filled.KeyboardArrowUp else BranchbaseIcons.Filled.KeyboardArrowDown,
-                contentDescription = stringResource(R.string.action_expand_file_diff),
-                tint = Primer.TextTertiary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        if (expanded) {
-            if (f.patch.isBlank()) {
-                Text(
-                    stringResource(R.string.note_pull_patch_unavailable),
-                    fontSize = 11.5.sp,
-                    color = Primer.TextTertiary,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            } else {
-                val lines = remember(f.patch) { parseUnifiedDiff(f.patch) }
-                Column(Modifier.fillMaxWidth()) {
-                    lines.forEach { line -> DiffLineRow(line) }
-                }
-            }
-        }
-    }
-}
-
-/** 一条评审：作者 + 结论徽章 + 正文（APPROVED 也可能没有正文，不能因此隐藏结论）。 */
-@Composable
-private fun ReviewCard(r: PullReview) {
-    val (label, color) = when (r.state.uppercase()) {
-        "APPROVED" -> stringResource(R.string.state_review_approved) to Primer.Green500
-        "CHANGES_REQUESTED" -> stringResource(R.string.state_review_changes_requested) to Primer.Red500
-        "DISMISSED" -> stringResource(R.string.state_review_dismissed) to Primer.TextTertiary
-        "PENDING" -> stringResource(R.string.state_review_pending) to Primer.TextTertiary
-        else -> stringResource(R.string.state_review_commented) to Primer.Blue500
-    }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(28.dp).clip(CircleShape).background(Primer.Gray150), contentAlignment = Alignment.Center) {
-            if (r.avatarUrl != null) AsyncImage(model = r.avatarUrl, contentDescription = r.author, modifier = Modifier.size(28.dp).clip(CircleShape))
-            else Text(r.author.take(1).uppercase(), color = Primer.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(Primer.Gray100).padding(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(r.author, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-                Spacer(Modifier.width(8.dp))
-                Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color)
-            }
-            if (r.body.isNotBlank()) {
-                Spacer(Modifier.height(3.dp))
-                Text(r.body, fontSize = 13.sp, color = Primer.TextPrimary, lineHeight = 19.sp)
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(shortTime(r.submittedAt).resolve(), fontSize = 11.sp, color = Primer.TextTertiary)
-        }
-    }
-}
-
-@Composable
-private fun CenterLoading() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = Primer.Blue500)
-    }
-}
-
-@Composable
-private fun CenterText(text: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = 13.sp, color = Primer.TextTertiary)
     }
 }
 
@@ -733,72 +394,11 @@ fun CommitDetailScreen(
         loading = false
     }
 
-    Column(
-        Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
-    ) {
-        DetailHeader(sha, onBack)
-        when {
-            loading -> CenterLoading()
-            detail == null -> CenterText(stringResource(R.string.error_load_failed))
-            else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
-                item { CommitHead(detail!!) }
-                items(detail!!.files) { f -> CommitFileBlock(f) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CommitHead(d: CommitDetail) {
-    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-        Text(d.message, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary, lineHeight = 22.sp)
-        Spacer(Modifier.height(6.dp))
-        Text("${d.author} · ${d.sha} · ${shortTime(d.date).resolve()}", fontSize = 12.sp, color = Primer.TextTertiary)
-    }
-}
-
-@Composable
-private fun CommitFileBlock(f: CommitFile) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(
-            Modifier.fillMaxWidth().background(Primer.Gray150).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(f.filename, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary, modifier = Modifier.weight(1f), maxLines = 1)
-            if (f.additions > 0) Text("+${f.additions}", fontSize = 12.sp, color = Primer.SuccessText, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(8.dp))
-            if (f.deletions > 0) Text("-${f.deletions}", fontSize = 12.sp, color = Primer.Red500, fontWeight = FontWeight.SemiBold)
-        }
-        if (f.patch.isNotBlank()) DiffLines(f.patch)
-    }
-}
-
-@Composable
-private fun DiffLines(patch: String) {
-    Column(Modifier.fillMaxWidth()) {
-        patch.lines().forEach { line ->
-            val isAdd = line.startsWith("+") && !line.startsWith("+++")
-            val isDel = line.startsWith("-") && !line.startsWith("---")
-            val isHunk = line.startsWith("@@")
-            val color = when {
-                isAdd -> Primer.SuccessText
-                isDel -> Primer.Red500
-                isHunk -> Primer.AccentText
-                line.startsWith("+++") || line.startsWith("---") -> Primer.TextSecondary
-                else -> Primer.TextPrimary
-            }
-            val bg = when {
-                isAdd -> Primer.SuccessSurface
-                isDel -> Primer.DangerSurface
-                else -> Color.Transparent
-            }
-            Text(
-                line.ifEmpty { " " },
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                color = color,
-                modifier = Modifier.fillMaxWidth().background(bg).padding(horizontal = 4.dp),
-            )
-        }
-    }
+    CommitDetailContent(
+        view = CommitDetailView(sha = sha, detail = detail, loading = loading),
+        onBack = onBack,
+        relativeTime = ::shortTime,
+        // 悬浮栏可见时列表尾部要让位（与拆之前的 BranchbaseLazyColumn 同一口径：原底部留白是 0）
+        listBottomPadding = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current),
+    )
 }

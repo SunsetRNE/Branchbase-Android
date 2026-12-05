@@ -85,7 +85,29 @@ plugins {
  * `IssueTimelineFilter` / `applyReactionDelta` / `needsRichRenderer` + `BrowseStrings` 的两个新重载 + 32 个 key。
  * 取数（缓存 / 引擎 / 本地反应登记表）与写链路（评论 / 反应 / 删除 / 关闭 / 重开）留在 `:app`。
  *
- * ## 包名口径（与 B1 / B2a / B2b 相同） *
+ * ## B5b（versionCode 455）搬了什么
+ *
+ * - `ui/repository/PullCommitDetailContent.kt`：PR 详情与提交详情的**只读部分** —— 整页框、页头、
+ *   合并结果横幅、PR 页头、合并入口与「拉到本地解决」入口的渲染、描述正文（纯文本那条路）、
+ *   文件变更（可展开看 diff）、评审卡、对话评论卡、两段分页页脚、提交详情的页头 / 文件块 / 逐行 diff；
+ * - 页面 API 按规格 §4.2 收敛为「数据 + 回调」：`PullDetailView` / `CommitDetailView`（数据）+
+ *   可空 `PullDetailActions`（写入口，lite 传 `null` 即只读，两个入口整块不出现）+ 描述正文富文本插槽；
+ * - 四个共用件的归属（按符号审完再定，不为「以后可能用」发明 API）：
+ *   ① `ListPagingFooter`（页脚）搬进模块（`ListPagingFooter.kt`），`ListPaging.kt` 的四个分页纯函数
+ *   **留在 `:app`**（它们是取数 / 翻页策略，B5b 的取数整条留在壳里；整文件留给 B6）；
+ *   ② `DiffLines.kt`（`DiffLineRow`）+ `BranchDiff.kt`（`parseUnifiedDiff` / `DiffLine`）整文件搬进模块
+ *   （`DiffLineRow` 由 `internal` 转 public；`:app` 的分支对比 / 冲突详情 / 本地 diff 调用点一行未改）；
+ *   ③ `stateColor` 从 `RepositoryListScreens.kt` **函数级拆出**到模块的 `StateColor.kt`（列表页 B6 才搬）；
+ *   ④ `IconTap.kt`（`Modifier.iconTap`，`:app` 94 处调用）搬进 `:ui-kit` —— 详情页头搬进模块后要用它，
+ *   而它是纯 Compose 修饰符、只读 `:theme-api` 的 `UiProfileRuntime`，属于共享 UI 底座；
+ * - `browse/BrowseText.kt`：新增 PR / 提交详情与分页页脚用到的 19 个 key（模块只出 key，壳映射成自己的资源）。
+ *
+ * **本批改变了模块 ABI**：新增 `PullDetailContent` / `PullDetailView` / `PullDetailActions` /
+ * `CommitDetailContent` / `CommitDetailView` / `ListPagingFooter` / `stateColor` / `DiffLineRow`（转 public）+
+ * `BranchDiff.kt` 的全部符号 + 19 个 key。取数（缓存 / 引擎 / 分页请求）、本地仓库探测、合并子页与
+ * 「拉到本地解决」真正打开决策页的那一步留在 `:app`。
+ *
+ * ## 包名口径（与 B1 / B2a / B2b 相同）
  * 搬来的文件保持 `com.branchbase.ui.repository`（跨模块 split package，`:app` 的 import 一行未改；
  * **包名收敛统一放到 B7**）；新接口用干净的 `com.branchbase.browse`。
  * 模块 `namespace = "com.branchbase.browse"`。

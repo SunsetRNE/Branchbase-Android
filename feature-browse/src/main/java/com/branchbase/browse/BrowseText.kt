@@ -128,6 +128,30 @@ enum class BrowseTextKey {
     TOAST_CODE_COPIED,
     TOAST_COMMENT_LINK_COPIED,
     TOAST_MARKDOWN_COPIED,
+
+    // ── PR / 提交详情只读内容（ui/repository/PullCommitDetailContent.kt，versionCode 455 / B5b） ──
+    // 命名口径不变：枚举名小写 = 资源键（`action_merge_this_pr` → `ACTION_MERGE_THIS_PR`）。
+    ACTION_MERGE_THIS_PR,
+    ACTION_RESOLVE_LOCALLY,
+    ACTION_EXPAND_FILE_DIFF,
+    LABEL_MERGE_INTENT,
+    LABEL_FILES_CHANGED_COUNT,
+    LABEL_PULL_REVIEWS,
+    LABEL_PULL_COMMENTS,
+    NOTE_PULL_PATCH_UNAVAILABLE,
+    STATE_NO_PULL_COMMENTS,
+    STATE_REVIEW_APPROVED,
+    STATE_REVIEW_CHANGES_REQUESTED,
+    STATE_REVIEW_DISMISSED,
+    STATE_REVIEW_PENDING,
+    STATE_REVIEW_COMMENTED,
+
+    // ── 列表分页页脚（ui/repository/ListPagingFooter.kt，versionCode 455 / B5b） ──
+    LIST_LOAD_MORE_FAILED,
+    ACTION_RETRY,
+    ACTION_LOAD_MORE,
+    STATE_LOADING,
+    LABEL_LIST_ALL_LOADED,
 }
 
 /**

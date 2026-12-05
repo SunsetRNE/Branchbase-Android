@@ -1,27 +1,5 @@
 package com.branchbase.ui.repository
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.branchbase.R
-import com.branchbase.ui.theme.Primer
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -111,78 +89,4 @@ internal fun <T> appendUnique(existing: List<T>, incoming: List<T>, key: (T) -> 
         if (seen.add(key(item))) merged += item
     }
     return merged
-}
-
-/**
- * 列表底部的分页页脚（四种状态：已到底 / 可加载 / 加载中 / 失败可重试）。
- *
- * 失败**不清空已有结果**：只在页脚这一行说明「这一页没拉到」并给重试。
- * 列表页整屏变错误态是翻页最坏的交互 —— 用户本来已经看到内容，一次网络抖动就把它们全抹掉，
- * 还会误以为数据没了（这正是 issue #2 P1-7 的形态）。
- */
-@Composable
-internal fun ListPagingFooter(
-    shown: Int,
-    hasMore: Boolean,
-    loadingMore: Boolean,
-    error: String?,
-    onLoadMore: () -> Unit,
-) {
-    if (shown <= 0 && error == null && !loadingMore) return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        if (error != null) {
-            Text(
-                stringResource(R.string.list_load_more_failed, error),
-                fontSize = 11.5.sp,
-                color = Primer.Red500,
-                lineHeight = 16.sp,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.action_retry),
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Primer.Link,
-                modifier = Modifier.clickable { onLoadMore() },
-            )
-            return@Column
-        }
-        if (loadingMore) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(
-                    color = Primer.Blue500,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.state_loading), fontSize = 11.5.sp, color = Primer.TextTertiary)
-            }
-            return@Column
-        }
-        if (hasMore) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { onLoadMore() }
-                    .background(Primer.Gray100)
-                    .padding(vertical = 9.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    stringResource(R.string.action_load_more),
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Primer.Link,
-                )
-            }
-        } else {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(
-                    stringResource(R.string.label_list_all_loaded, shown),
-                    fontSize = 11.sp,
-                    color = Primer.TextTertiary,
-                )
-            }
-        }
-    }
 }

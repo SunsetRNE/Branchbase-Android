@@ -989,9 +989,82 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
    `statePillOf` 搬进模块后必须补 `@Composable`（`:app` 里它本来就带着）；③ 源码扫描钉子按字面量命中 KDoc，
    模块 KDoc 里不能写取数 / 写端点符号名；④ 壳侧薄封装必须换文件名（同包同名 → 重复 facade 类）。
 
+   ㉚ **B5b：PR / 提交详情只读内容搬进 `:feature-browse`（数据 + 可空写回调 + 正文插槽；四个共用件的归属裁决）**
+   （2026-12-06，versionCode 455）：
+   B5 的第二单（B5a = 454 已落地；B5c = 456 搬独占字符串）。范围是 `RepositoryDetailScreens.kt`（803 行）的
+   只读部分 —— 函数级拆写链路：合并子页（`ui.decision` 的 `PrMergeScreen`）、「拉到本地解决」真正打开决策页的
+   那一步、本地仓库探测、两个分页的「加载更多」请求、四路取数全部留在 `:app`。
+
+   - **关键决策（写进文档）**：三件共用件的归属 + 审计补出的第四件。① `ListPagingFooter`（页脚）搬进模块
+     （`ListPagingFooter.kt`，`internal` → public），而 `ListPaging.kt` 的四个分页**纯函数**（`pagedPath` /
+     `pageItemCount` / `pageMayHaveNext` / `appendUnique`）**留在 `:app`**：它们是取数与翻页策略（拼 URL /
+     判到底 / 追加去重），B5b 的取数整条留在壳里，`:app` 有 6 个文件在用、`ListPagingTest` 直接钉它们的口径；
+     规格 §1.2 把 `ListPaging` 整个列进只读清单，那一刀留给 B6。② `DiffLines.kt`（`DiffLineRow`）+
+     `BranchDiff.kt`（`parseUnifiedDiff` / `DiffLine` / `DiffLineKind`）整文件搬进模块（前者 `internal` → public）
+     —— PR 文件块要在模块里画 diff，而 `:app` 的分支对比 / 冲突详情 / 本地 diff 三处也在用，两侧都要。
+     ③ `stateColor` 从 `RepositoryListScreens.kt` **函数级拆出**到模块的 `StateColor.kt`（列表页 B6 才搬）。
+     ④ **审计补出**：`Modifier.iconTap`（`IconTap.kt`，`:app` 94 处调用）搬进 `:ui-kit` —— 详情页头搬进模块后要用它，
+     而它是纯 Compose 修饰符、只读 `:theme-api` 的 `UiProfileRuntime`，属于共享 UI 底座；`UiProfileWiringTest`
+     的扫描路径跟着改。四件都是「两侧都要」才搬，没有为「以后可能用」发明没有调用方的 API（规格 §6）。
+   - **搬进模块**（新文件 `ui/repository/PullCommitDetailContent.kt`，673 行）：整页框（系统栏内边距）、页头、
+     合并结果横幅、PR 页头（标题 / 状态点 / 合并意图）、两个入口的渲染、描述正文（纯文本那条路）、
+     文件变更（可展开看 diff）、评审卡、对话评论卡、两段分页页脚、提交详情的页头 / 文件块 / 逐行 diff，
+     以及两个纯函数 `reviewStateKey`（评审结论 → key）与 `diffToneOf`（提交 diff 逐行分类）。
+   - **页面 API**：`PullDetailContent(view: PullDetailView, onBack, onLoadMoreFiles, onLoadMoreComments,
+     relativeTime, listBottomPadding, actions: PullDetailActions?, body)` 与
+     `CommitDetailContent(view: CommitDetailView, onBack, relativeTime, listBottomPadding)` ——
+     `PullDetailActions?` 可空（lite 传 `null` 即只读：合并入口与「拉到本地解决」入口**整块不出现**，其余渲染一致）；
+     `body` 插槽把描述正文的富文本（WebView 那一套能力）留在壳里，不给则退回纯文本。相对时间带复数，
+     模块不碰资源，由壳注入；列表底部留白由壳按悬浮栏实测占高算好传进来（`barAwareBottomPadding(0.dp, …)`，
+     与拆之前的 `BranchbaseLazyColumn` 同一口径）。
+   - **留在 `:app`**（`RepositoryDetailScreens.kt` 803 → 404 行）：四路取数（缓存直出 + 并行回源）、两个分页请求、
+     合并子页与合并成功后的强制回源、本地仓库探测、两条日志锚点（`PR合并`）、`PageBackHandler(mergeOpen)`；
+     `ListPaging.kt` 188 → 92 行（只剩四个纯函数）。
+   - **文案**：模块只出 key —— `BrowseTextKey` 新增 19 个（PR / 提交详情 14 个 + 分页页脚 5 个），壳
+     `browse/BrowseTextShell.kt` 补 19 行穷尽映射；**`res` 本单不搬**（B5c）。壳侧两个扩展属性
+     `pullMergeHintRes` / `pullLocalResolveHintRes` 因此没有调用方 → 删掉，`PullDetailModelsTest` 的 6 处断言改成
+     「模块 key → 壳资源」（`pullMergeHintKey(...)?.res()`），仍然断言资源 ID，改译文不会假红。
+   - **测试**：`BranchDiffTest`（15 条）随 `BranchDiff.kt` 搬进模块；模块新增 `PullCommitDetailContentTest`
+     （**6 条**纯函数）；`:app` 新增 `PullDetailShellWiringTest`（**4 条**：模块不许碰取数 / 写链路 / 资源符号、
+     壳必须接上写入口与插槽、模块与壳不同文件名、四个共用件的归属）；三个按路径扫源码的钉子改读模块
+     （`SystemBarInsetsTest` 的整页框、`GitWorkbenchWiringTest` 的两个入口、`UiProfileWiringTest` 的 `iconTap`）。
+     **新条数口径**：`:app` **1667 / 0 / 1 skipped**（1678 − 15 + 4）、`:feature-browse` **127 / 0 / 0**（106 + 15 + 6）、
+     `:ui-kit` 12、`:core-json` 14、`:editor` 17、`:joblogs` 22、`:downloader` 47、`:imageviewer` 10；
+     `:translate` 本机仍有 9 条已知的中文方法名 `NoClassDefFoundError`（不算本单）。
+   - **模块规模**：主源集 16 文件 / 5,538 行 → **21 文件 / 6,579 行**；`:ui-kit` 20 → 21 文件 / 6,245 → 6,301 行。
+
+   **本批改变了模块 ABI**（规格 §4.3）：新增 `PullDetailContent` / `PullDetailView` / `PullDetailActions` /
+   `CommitDetailContent` / `CommitDetailView` / `ListPagingFooter` / `stateColor` + `DiffLineRow`（转 public）+
+   `BranchDiff.kt` 的全部符号 + 19 个 key。
+   验证：本机 `assembleDebug`（8m12s）与 `assemblePerfBeta`（15m50s）分开跑，两个包 `aapt2` 都是
+   **versionCode 455**；debug 34,650,233 B、perfBeta **17,625,720 B**（与 454 同体积）；
+   `apk-stats` class_defs **6,301**、icons 0、`Lcom/branchbase/*` 11、`baseline.prof` 6,110 B / profm 732 B、
+   四项断言通过；模块源码扫描（`:ui-kit/src` + `:feature-browse/src` + `:core-json/src`）0 处 `com.branchbase.R`、
+   0 处 `AppPrefs` / `SessionRepository` / `RustBridge`、`:ui-kit` / `:core-json` 0 处实现符号；
+   i18n / variants / variant-matrix 三项门禁通过；未改 Rust（cargo test 未跑）。**真机冒烟未验**（识屏不可用）。
+   **一处数字要记**：`baseline.prof` 从 454 的 5,056 B 变成 6,110 B（`profm` 729 → 732 B）——
+   `baseline-prof.txt` 里没有任何一条规则指向本单搬走或新增的类（`DiffLinesKt` / `BranchDiffKt` /
+   `ListPagingFooterKt` / `StateColorKt` / `PullCommitDetailContentKt` / `IconTapKt` 都不在里面），
+   变化来自 R8 输出与 dex 布局；`apk-stats --require-baseline-profile` 通过。
+   **踩点**：① **`Primer.*` 是 `@Composable` 取值** —— `stateColor` 函数级搬出来时漏了 `@Composable` 就编不过
+   （B5a 的 `statePillOf` 同一类）；② **壳侧薄封装必须换文件名**（模块是 `PullCommitDetailContent.kt`、
+   壳是 `RepositoryDetailScreens.kt`；页脚是模块的 `ListPagingFooter.kt`、壳的 `ListPaging.kt` 只剩纯函数）；
+   ③ 源码扫描钉子按字面量命中 KDoc，模块 KDoc 里不能写取数 / 写端点 / 决策页符号名；
+   ④ **`git mv` 之后必须重新 `git add`**（本单 `DiffLines.kt` 就是 `RM`：重命名已暂存 + 搬走后的编辑未暂存）。
+
 ---
 
-## 三、`versionCode` 流水（当前：454 → 424）
+## 三、`versionCode` 流水（当前：455 → 424）
+
+- **455**：B5b —— PR / 提交详情只读内容搬进 `:feature-browse`（新文件 `PullCommitDetailContent.kt` 673 行）：
+  页面 API 按规格 §4.2 收敛为「数据 + 回调」（`PullDetailView` / `CommitDetailView` + 可空 `PullDetailActions` +
+  描述正文富文本插槽），四路取数 / 两个分页请求 / 合并子页 / 合并后的强制回源 / 本地仓库探测留在 `:app`
+  （`RepositoryDetailScreens.kt` 803 → 404 行）；**四个共用件的归属**：`ListPagingFooter` 进模块（四个分页纯函数留
+  `:app`，整文件留 B6）、`DiffLineRow` + `parseUnifiedDiff` 整文件进模块、`stateColor` 函数级拆进模块、
+  `Modifier.iconTap` 进 `:ui-kit`；`BrowseTextKey` +19、壳映射补齐；删掉没有调用方的 `pullMergeHintRes` /
+  `pullLocalResolveHintRes`；`res` 不搬（留给 B5c）。`BranchDiffTest` 15 条随代码搬进模块、模块新增 6 条纯函数、
+  `:app` 新增 4 条接线钉子（`:app` 1667 / 0 / 1、`:feature-browse` 127 / 0 / 0）。**改变了模块 ABI**；
+  两个包 `aapt2` 都是 455 —— 见 §二 2.0.1 ㉚（一次提交，故 +1）。
 
 - **454**：B5a —— Issue 详情的只读内容搬进 `:feature-browse`（新文件 `IssueDetailContent.kt`）：
   页面 API 按规格 §4.2 收敛为「数据 + 回调」（`IssueDetailView` + 可空 `IssueDetailActions` +

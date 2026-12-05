@@ -119,6 +119,29 @@ internal fun BrowseTextKey.res(): Int = when (this) {
     BrowseTextKey.TOAST_CODE_COPIED -> R.string.toast_code_copied
     BrowseTextKey.TOAST_COMMENT_LINK_COPIED -> R.string.toast_comment_link_copied
     BrowseTextKey.TOAST_MARKDOWN_COPIED -> R.string.toast_markdown_copied
+
+    // ── PR / 提交详情只读内容（versionCode 455 / B5b） ──
+    BrowseTextKey.ACTION_MERGE_THIS_PR -> R.string.action_merge_this_pr
+    BrowseTextKey.ACTION_RESOLVE_LOCALLY -> R.string.action_resolve_locally
+    BrowseTextKey.ACTION_EXPAND_FILE_DIFF -> R.string.action_expand_file_diff
+    BrowseTextKey.LABEL_MERGE_INTENT -> R.string.label_merge_intent
+    BrowseTextKey.LABEL_FILES_CHANGED_COUNT -> R.string.label_files_changed_count
+    BrowseTextKey.LABEL_PULL_REVIEWS -> R.string.label_pull_reviews
+    BrowseTextKey.LABEL_PULL_COMMENTS -> R.string.label_pull_comments
+    BrowseTextKey.NOTE_PULL_PATCH_UNAVAILABLE -> R.string.note_pull_patch_unavailable
+    BrowseTextKey.STATE_NO_PULL_COMMENTS -> R.string.state_no_pull_comments
+    BrowseTextKey.STATE_REVIEW_APPROVED -> R.string.state_review_approved
+    BrowseTextKey.STATE_REVIEW_CHANGES_REQUESTED -> R.string.state_review_changes_requested
+    BrowseTextKey.STATE_REVIEW_DISMISSED -> R.string.state_review_dismissed
+    BrowseTextKey.STATE_REVIEW_PENDING -> R.string.state_review_pending
+    BrowseTextKey.STATE_REVIEW_COMMENTED -> R.string.state_review_commented
+
+    // ── 列表分页页脚（versionCode 455 / B5b） ──
+    BrowseTextKey.LIST_LOAD_MORE_FAILED -> R.string.list_load_more_failed
+    BrowseTextKey.ACTION_RETRY -> R.string.action_retry
+    BrowseTextKey.ACTION_LOAD_MORE -> R.string.action_load_more
+    BrowseTextKey.STATE_LOADING -> R.string.state_loading
+    BrowseTextKey.LABEL_LIST_ALL_LOADED -> R.string.label_list_all_loaded
 }
 
 /** 模块文案的资源 ID（`:app` 的单测按资源 ID 断言事件文案时用；渲染走 [toLocalizedText]）。 */

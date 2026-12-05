@@ -20,8 +20,8 @@ import com.branchbase.ui.resolve
  * | `RepoPage.labelKey` | `RepoPage.labelRes` | 仓库壳 3 处 + 气泡 |
  * | `RepoRelation.labelKey` | `RepoRelation.labelRes` | `SubPageScreens` 的关系徽章 |
  * | `CommentItem.badgeKey` | `CommentItem.badgeRes` | `IssueDetailScreen` 的评论头 |
- * | `pullMergeHintKey` | `pullMergeHintRes` | `RepositoryDetailScreens` |
- * | `pullLocalResolveHintKey` | `pullLocalResolveHintRes` | 同上 |
+ * | `pullMergeHintKey` / `pullLocalResolveHintKey` | （无壳映射） | B5b 起 PR 详情搬进模块，
+ *   两个入口的提示在模块里直接走 `LocalBrowseStrings`（key → 壳资源），不再需要壳侧扩展属性 |
  *
  * 都是 `internal`（只给 `:app` 自己用）；`:appLite` 会有自己的一份映射。
  */
@@ -41,16 +41,3 @@ internal val RepoRelation.labelRes: Int get() = labelKey.res()
 
 /** 评论徽章（作者 / 协作者身份）；没有徽章时为 null。 */
 internal val CommentItem.badgeRes: Int? get() = badgeKey?.res()
-
-/** 「合并」入口下方那句说明（入口露出时才有意义）；可合并时为 null。 */
-internal fun pullMergeHintRes(mergeable: Boolean?, headRef: String, baseRef: String): Int? =
-    pullMergeHintKey(mergeable, headRef, baseRef)?.res()
-
-/** 「拉到本地解决」置灰的那一句理由；不适用时为 null。 */
-internal fun pullLocalResolveHintRes(
-    mergeable: Boolean?,
-    localRepoExists: Boolean,
-    headRepoFullName: String,
-    headRef: String,
-    ownerRepo: String,
-): Int? = pullLocalResolveHintKey(mergeable, localRepoExists, headRepoFullName, headRef, ownerRepo)?.res()
