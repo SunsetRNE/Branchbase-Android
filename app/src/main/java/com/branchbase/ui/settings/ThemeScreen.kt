@@ -32,6 +32,7 @@ import com.branchbase.ui.theme.MotionRuntime
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.ThemeMode
 import com.branchbase.ui.theme.ThemeRuntime
+import com.branchbase.ui.theme.labelRes
 
 /**
  * 主题（设置 → 外观 → 主题）—— **外观类的唯一入口页**。

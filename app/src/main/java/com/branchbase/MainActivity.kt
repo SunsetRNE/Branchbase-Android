@@ -19,6 +19,7 @@ import com.branchbase.ui.translate.TranslateBubble
 import com.branchbase.ui.translate.TranslateBubbleHost
 import com.branchbase.ui.notification.NotifLayoutRuntime
 import com.branchbase.ui.theme.LocalUiProfile
+import com.branchbase.ui.theme.AppMotionSettings
 import com.branchbase.ui.theme.MotionRuntime
 import com.branchbase.ui.theme.ThemeRuntime
 import com.branchbase.ui.theme.UiProfileRuntime
@@ -92,6 +93,8 @@ class MainActivity : ComponentActivity() {
         FontRuntime.init(applicationContext)
         // 动效档位 + 系统动画缩放（ANIMATOR_DURATION_SCALE）。
         // 必须在 `UiProfileRuntime.init` **之后**：`effective` 要把构建期 profile 一起算进去。
+        // 档位的落盘读写是注入的（B4c1：枚举与运行时搬进 `:ui-kit`，模块不碰偏好存储），先装再读。
+        MotionRuntime.settings = AppMotionSettings
         MotionRuntime.init(applicationContext)
 
         // 阶段标记：从这一行到首帧之间，跑的是「恢复会话 → 登记账号 → 首页首次组合 + 首帧取数」。

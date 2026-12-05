@@ -94,7 +94,8 @@ class ImeInsetsTest {
 
     @Test
     fun `ime visibility is derived instead of read in composition`() {
-        val text = source("src/main/java/com/branchbase/ui/navigation/ImeInsets.kt")
+        // B4c1 起 rememberImeVisible 搬进 :ui-kit（CardDrawer 在那边），包名与签名没变。
+        val text = source("../ui-kit/src/main/java/com/branchbase/ui/navigation/ImeVisibility.kt")
         assertTrue("IME 可见性必须收在 derivedStateOf 里", text.contains("derivedStateOf"))
         assertTrue("只把「底边 > 0」暴露出去", text.contains("ime.getBottom(density) > 0"))
         assertFalse(
@@ -106,15 +107,23 @@ class ImeInsetsTest {
 
     @Test
     fun `only the ime host touches WindowInsets_ime`() {
-        // 全仓只允许 ImeInsets.kt 直接读 ime inset；其它文件一律通过 rememberImeVisible() /
-        // imePadding() 消费 —— 否则「哪里在听键盘」就散成十几处，改一处漏一处。
-        val readers = mainSources()
+        // 全仓只允许「读 ime inset 的那一处」直接碰 WindowInsets.ime；其它文件一律通过
+        // rememberImeVisible() / imePadding() 消费 —— 否则「哪里在听键盘」就散成十几处，改一处漏一处。
+        // B4c1 起那一处搬进了 :ui-kit（ImeVisibility.kt），:app 侧应当一处都没有。
+        val appReaders = mainSources()
             .filter { it.second.contains("WindowInsets.ime") }
             .map { it.first }
             .sorted()
+        assertEquals("：app 侧不许再有直接读 ime inset 的文件", emptyList<String>(), appReaders)
+        val moduleReaders = File("../ui-kit/src/main")
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.readText().contains("WindowInsets.ime") }
+            .map { it.path.replace('\\', '/') }
+            .sorted()
+            .toList()
         assertEquals(
-            listOf("src/main/java/com/branchbase/ui/navigation/ImeInsets.kt"),
-            readers,
+            listOf("../ui-kit/src/main/java/com/branchbase/ui/navigation/ImeVisibility.kt"),
+            moduleReaders,
         )
     }
 
@@ -149,7 +158,7 @@ class ImeInsetsTest {
     @Test
     fun `dialog windows pad themselves`() {
         // 对话框是独立窗口，拿不到 Activity 根的 imePadding：容器必须自己补。
-        val drawer = source("src/main/java/com/branchbase/ui/CardDrawer.kt")
+        val drawer = source("../ui-kit/src/main/java/com/branchbase/ui/CardDrawer.kt")
         assertTrue("CardDrawer 的对话框窗口必须自己 imePadding()", drawer.contains("imePadding()"))
         assertTrue(
             "CardDrawer 在键盘可见时要收掉 navigationBars（与根宿主同一条口径）",

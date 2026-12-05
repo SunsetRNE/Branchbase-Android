@@ -605,7 +605,7 @@ class GlassBackdropTest {
         assertTrue(
             "筛选入口改走抽屉：页面挂 `NotifFilterDrawer`，抽屉自己回避系统导航条",
             notif.contains("NotifFilterDrawer(") &&
-                code("src/main/java/com/branchbase/ui/CardDrawer.kt").contains("navigationBarsPadding()"),
+                code("../ui-kit/src/main/java/com/branchbase/ui/CardDrawer.kt").contains("navigationBarsPadding()"),
         )
     }
 }

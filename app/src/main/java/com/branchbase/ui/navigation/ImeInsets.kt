@@ -4,22 +4,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 
 /**
  * 全仓的 IME（软键盘）收口（issue #3 P0-3）。
  *
  * ## 原来为什么 0 遮挡做不到
  *
- * `android:windowSoftInputMode` 全仓 0 处、`imePadding`/`WindowInsets.ime` 全仓 0 处，
+ * `android:windowSoftInputMode` 全仓 0 处、`imePadding` / 直接读 IME inset 全仓 0 处，
  * targetSdk 35 在 Android 15+ 被系统强制走 edge-to-edge —— 窗口**不再**给键盘让位，
  * 而应用又没有任何一处消费 IME insets。于是输入框一聚焦，键盘直接盖住页面下半部分：
  * 底部按钮（确认 / 保存 / 继续）和输入框本身都可能落在键盘后面。
@@ -42,21 +37,10 @@ import androidx.compose.ui.platform.LocalDensity
  *
  * ## 唯一在组合期读 IME 的地方 [rememberImeVisible]
  *
- * 「键盘可见 → 收底栏」是一个二值决策，必须进组合。直接写
- * `WindowInsets.ime.getBottom(density) > 0` 会让读它的 composable 在键盘升起/落下的
- * **每一帧**都重组（inset 高度逐帧变化）。这里用 `derivedStateOf` 把依赖收窄成
- * 一个 Boolean：只有可见性真的翻转时才重组一次。
+ * 「键盘可见 → 收底栏」是一个二值决策，必须进组合；它用 `derivedStateOf` 把依赖收窄成一个
+ * Boolean（只有可见性真的翻转时才重组一次）。B4c1 起这个函数搬进了 `:ui-kit`
+ * （`ImeVisibility.kt`，同包同签名 —— `CardDrawer` 在那边），本文件只留根宿主与纯函数。
  */
-@Composable
-fun rememberImeVisible(): Boolean {
-    val ime = WindowInsets.ime
-    val density = LocalDensity.current
-    val visible by remember(ime, density) {
-        // 只把「底边 > 0」暴露出去；中间值全部留在 derivedStateOf 内部。
-        derivedStateOf { ime.getBottom(density) > 0 }
-    }
-    return visible
-}
 
 /**
  * 底栏是否应该出现在屏幕上：**调用方要不要显示** 与 **键盘是否可见** 的合成。

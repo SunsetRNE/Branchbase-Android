@@ -827,10 +827,60 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
    ⑥ 边界：**无 Kotlin / Rust 源码变化**（两个 `.kt` 只改注释）、不改构建输入，本地不重打 APK；
    **versionCode 450 由并发会话的 B4c1 占用，本单取 451**（跳号原因同见 §三 451）。
 
+   ㉗ **B4c1：读设置的 3 个组件 + `Motion.kt` / `MotionLevel.kt` 搬进 `:ui-kit`（附设置注入接口）**
+   （2026-12-05，versionCode 452）：
+   规格 §5 的 B4c 一单做不完（按符号审完是 1,300 行 + 两套注入接口 + 要动根组合），
+   **用户裁决拆成 B4c1 / B4c2**：本单（452）搬三个组件与动效层，**B4c2（453）**搬 `Theme.kt` /
+   `ThemeMode` / `ThemeRuntime`（要先把字体注入接口定下来，并把 `LocalBrowseStrings` 的 provide
+   从 `Theme.kt` 挑到 `:app` 根 —— 否则 `:ui-kit` 会反过来依赖 `:feature-browse`）。
+
+   - **搬进 `:ui-kit`（5 个文件 / 1,216 行，包名不变）**：`FloatingCard.kt`（108）、`CardSegments.kt`（113）、
+     `CardDrawer.kt`（167）、`theme/Motion.kt`（629）、`theme/MotionLevel.kt`（199）。
+     `:app` 的 import 一行未改（split package，B7 收敛）。
+   - **第 4 类耦合（交接单没提）**：`CardDrawer` 读 `ui.navigation.rememberImeVisible`。
+     做法是**函数级拆出**到 `ui-kit/.../navigation/ImeVisibility.kt`（同包同签名、换了文件名 ——
+     同包同名会生成两个同 FQN 的 facade 类）；`ImeContentHost` 与纯函数 `navigationBarVisible` 留在 `:app`。
+   - **两处解耦（`MotionLevel.kt`）**：① 枚举不再带 `@StringRes labelRes`（模块不引用 `R`），
+     显示名由壳侧扩展属性 `MotionLevel.labelRes` 映射（与 B3 的 `RepoPage.labelRes` 同一口径）；
+     ② 档位落盘读写改成**注入接口 `MotionSettings`**（`:app` 的 `AppMotionSettings` 走 `AppPrefs`，
+     `MainActivity` 在 `MotionRuntime.init` 之前装上；没装壳时是内存兜底）。
+   - **壳接线**：`app/.../ui/theme/MotionShell.kt`（`AppMotionSettings` + `labelRes` 扩展）；
+     `ThemeScreen` 加一行 import；`MainActivity` 加一行 `MotionRuntime.settings = AppMotionSettings`。
+   - **依赖**：`:ui-kit` 加 `kotlinx-coroutines`（`delay` / `StateFlow`）与 `testImplementation(junit)`。
+   - **测试**：纯函数判定随代码搬进模块（`MotionLevelTest` 6 条 + 1 条注入接口形状 = **7 条**）；
+     接线钉子留 `:app` 并改名 `MotionLevelWiringTest`（8 条，含「先装注入接口再 init」「壳提供落盘与显示名」
+     「模块不碰资源类与偏好存储」）；5 个按路径扫被搬文件的测试把路径改成 `../ui-kit/...`
+     （`ShimmerLazyStartTest` / `MorphWiringTest` / `LargeTextLayoutTest` / `GlassBackdropTest` /
+     `ImeInsetsTest`，后者还要把「唯一读 ime inset 的文件」改成扫两个模块）。
+     **新条数口径**：`:app` **1669 / 0 / 1 skipped**（1671 − 6 + 4）、`:ui-kit` **7 / 0 / 0**（新模块测试）、
+     `:feature-browse` 96、`:core-json` 14、`:editor` 17、`:joblogs` 22、`:downloader` 47、`:imageviewer` 10；
+     `:translate` 本机仍有 9 条已知的中文方法名 `NoClassDefFoundError`（不算本单）。
+
+   **本批改变了模块 ABI**（规格 §4.3）：新增公开接口 `MotionSettings` + `MotionRuntime.settings`
+   （公开可写属性）；`MotionLevel` 少一个属性（`labelRes` 改壳侧扩展）。
+   验证：本机 `assembleDebug`（4m53s）与 `assemblePerfBeta`（10m28s）分开跑，两个包 `aapt2` 都是
+   **versionCode 452**；debug 34,617,465 B、perfBeta **17,625,720 B**；`apk-stats` class_defs **6,280**、icons 0、
+   `Lcom/branchbase/*` 11、`baseline.prof` 6,084 B / profm 724 B、四项断言通过；模块源码扫描
+   （`:ui-kit/src` + `:feature-browse/src` + `:core-json/src`）0 处 `com.branchbase.R`、0 处 `AppPrefs` /
+   `SessionRepository` / `RustBridge`（`MotionRuntime` / `ElementMotion` 现在是 `:ui-kit` 自己定义的公开面，
+   不再算注入符号）；i18n / variants / variant-matrix 门禁通过；未改 Rust（cargo test 未跑）。
+   **真机冒烟未验**（识屏不可用）。
+   **踩点**：源码扫描钉子按字面量命中 —— 模块 KDoc 里不能写 `AppPrefs` / `ui.settings` 这类字面量
+   （本单第一轮就被自己的新钉子扫出两处 KDoc）；「模块不许碰 X」的扫描钉子要留在 `:app`，
+   写在被扫的模块里会自触发。
+
 
 ---
 
-## 三、`versionCode` 流水（当前：451 → 424）
+## 三、`versionCode` 流水（当前：452 → 424）
+
+- **452**：B4c1 —— 读设置的 3 个组件（`FloatingCard` / `CardSegments` / `CardDrawer`）与 `Motion.kt` /
+  `MotionLevel.kt` 搬进 `:ui-kit`（5 文件 / 1,216 行，包名不变）；`rememberImeVisible` 函数级拆出到
+  `navigation/ImeVisibility.kt`；枚举不再带 `labelRes`（壳侧扩展映射）、档位落盘改注入接口 `MotionSettings`
+  （壳 `AppMotionSettings`）；纯函数测试随代码进模块（`:ui-kit` 7）、接线钉子留 `:app` 并改名
+  `MotionLevelWiringTest`（`:app` 1669 / 0 / 1）。**改变了模块 ABI**；两个包 `aapt2` 都是 452 ——
+  见 §二 2.0.1 ㉗。**跳号说明**：450 原留给本单，但并发会话的 451（版本规则重梳）先落地，
+  版本码只涨不退 → 本单取 452，**450 空号**。
 
 - **451**：版本号规则重梳 + 历史归档 + 七份领域 skill —— `VERSION-NOTES.md` 9,654 → 约 1,000 行（规则收进 §一：
   三个号谁手写 / 一次提交五件事 / `versionName` 三问口径 / `versionCode` 只涨不退且不与 commit 数对齐 /

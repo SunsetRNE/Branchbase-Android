@@ -2,10 +2,6 @@ package com.branchbase.ui.theme
 
 import android.content.Context
 import android.provider.Settings
-import androidx.annotation.StringRes
-import com.branchbase.R
-import com.branchbase.ui.settings.motionLevel
-import com.branchbase.ui.settings.setMotionLevel
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,18 +31,24 @@ import kotlinx.coroutines.flow.asStateFlow
  * ## 存 `storageKey` 而不是 `ordinal`
  *
  * 与 `ThemeMode` 同一条（`SettingsKeys` 文件头 §8.2）：枚举顺序一变，`ordinal` 就会串档。
- * 键名与读写口在 `SettingsKeys`（设置项落盘键的唯一声明处）。
+ * 键名与读写口在壳侧（`:app` 的 `SettingsKeys` 是设置项落盘键的唯一声明处），经
+ * [MotionSettings] 注入进来 —— 模块不碰资源类、也不碰偏好存储。
+ *
+ * ## 显示名不在枚举上（B4c1）
+ *
+ * 档位名是资源（`motion_level_*`，中英各一份），模块不引用 `R`：壳侧用扩展属性
+ * `MotionLevel.labelRes` 映射（与 B3 的 `RepoPage.labelRes` 同一口径）。
  */
-enum class MotionLevel(val storageKey: String, @StringRes val labelRes: Int) {
+enum class MotionLevel(val storageKey: String) {
     /** 默认：弹簧覆盖 + 底栏升降 + 面板弹起，全按各处规格播。 */
-    STANDARD("standard", R.string.motion_level_standard),
+    STANDARD("standard"),
 
     /**
      * 减弱：**保留位移与层级感，去掉回弹**（弹簧改成接近临界的阻尼、时长更短、门控为 0）。
      *
      * 这是给「动效太多会晕 / 觉得拖沓」但又不想完全失去方向感的人准备的中间档。
      */
-    REDUCED("reduced", R.string.motion_level_reduced),
+    REDUCED("reduced"),
 
     /**
      * 关闭：`0ms` 落定。页面切换、底栏升降、面板弹起、按压反馈都**当帧到位**。
@@ -54,7 +56,7 @@ enum class MotionLevel(val storageKey: String, @StringRes val labelRes: Int) {
      * 注意：它不会关掉「加载 / 进度」这类**信息性**动画（转圈、骨架微光）——
      * 那些不是装饰，关掉会让「正在加载」看起来像「卡死」。
      */
-    OFF("off", R.string.motion_level_off),
+    OFF("off"),
     ;
 
     companion object {
@@ -63,6 +65,27 @@ enum class MotionLevel(val storageKey: String, @StringRes val labelRes: Int) {
         /** 容错解析：缺失 / 手改过的值一律回落到 [default]（与 `ThemeMode.fromKey` 同形）。 */
         fun fromKey(key: String?): MotionLevel =
             entries.firstOrNull { it.storageKey == key?.trim()?.lowercase(Locale.ROOT) } ?: default
+    }
+}
+
+/**
+ * 动效档位的**落盘读写**（设置注入接口，B4c1）。
+ *
+ * 档位是运行时设置，键与存储由壳决定：`:app` 走自己的偏好存储（设置键的唯一声明处），
+ * `:appLite` 可以走别的。模块只认这个接口。
+ */
+interface MotionSettings {
+    fun read(context: Context): MotionLevel
+    fun write(context: Context, level: MotionLevel)
+}
+
+/** 没装壳时的兜底（单测 / 预览）：只在内存里记一份，进程内有效。 */
+private object InMemoryMotionSettings : MotionSettings {
+    @Volatile
+    private var level: MotionLevel = MotionLevel.default
+    override fun read(context: Context): MotionLevel = level
+    override fun write(context: Context, level: MotionLevel) {
+        this.level = level
     }
 }
 
@@ -97,9 +120,8 @@ internal fun resolveMotionLevel(
  *
  * ## 为什么是进程级而不是 CompositionLocal
  *
- * 消费方不全是 @Composable：`CoverMotion.spec()` / `PageMotion` 的过渡规格在
- * `AnimatedContent` 的 `transitionSpec` 里算，`DampedDragAnimation` 在协程里读，
- * `Modifier` 扩展也不在组合作用域内。与 `UiProfileRuntime` 和 `ThemeRuntime` 同一条理由：
+ * 消费方不全是 @Composable：过渡规格在 `AnimatedContent` 的 `transitionSpec` 里算，
+ * 拖拽动画在协程里读，`Modifier` 扩展也不在组合作用域内。与 `UiProfileRuntime` 同一条理由：
  * 收成一个进程内状态，任何一层都能读到「此刻该不该动」。
  *
  * ## 系统动画缩放（跟随系统）
@@ -129,15 +151,24 @@ object MotionRuntime {
     @Volatile
     private var systemScale: Float = 1f
 
+    /**
+     * 档位的落盘读写（壳在 `init` 之前装上；没装时走内存兜底）。
+     *
+     * `:app` 在 `MainActivity` 里装 `AppMotionSettings`（偏好存储），所以设置页的写入口
+     * `set(context, level)` 与启动时的 `init(context)` 用的是同一份存储。
+     */
+    @Volatile
+    var settings: MotionSettings = InMemoryMotionSettings
+
     /** 启动时同步一次持久化档位与系统缩放（由 `MainActivity` 在 `setContent` 之前调用）。 */
     fun init(context: Context) {
-        saved = motionLevel(context)
+        saved = settings.read(context)
         systemScale = readSystemScale(context)
         _level.value = saved
     }
 
     fun set(context: Context, level: MotionLevel) {
-        setMotionLevel(context, level)
+        settings.write(context, level)
         saved = level
         _level.value = level
     }

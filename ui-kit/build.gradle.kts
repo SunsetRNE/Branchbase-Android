@@ -43,17 +43,33 @@ plugins {
  * 一个公开 CompositionLocal（`LocalIsDarkTheme`），
  * 口径见 `docs/specs/feature-browse-extraction.md` §4.3（拆模块的收益只在公开 API 稳定时兑现）。
  *
+ * ## B4c1 搬了什么（5 个文件 / 1,216 行 + 1 个函数级拆出 + 1 个注入接口，行为零变化）
+ *
+ * - `FloatingCard.kt`（108）/ `CardSegments.kt`（113）/ `CardDrawer.kt`（167）：读设置的 3 个组件
+ *   （包名仍是 `com.branchbase.ui`）；`CardDrawer` 读的 `rememberImeVisible` 从 `:app` 的
+ *   `ImeInsets.kt` **函数级拆出**到 `navigation/ImeVisibility.kt`（同包同签名、换了文件名）。
+ * - `theme/Motion.kt`（629）：元素级动效规格（`ElementMotion` / `selectionColor` / `revealEnter` …），
+ *   零 `:app` import；它读的 `MotionRuntime.animates` / `duration()` 8 处。
+ * - `theme/MotionLevel.kt`（199）：`MotionLevel` 枚举 + `resolveMotionLevel` + `MotionRuntime`。
+ *   **两处解耦**：① 枚举不再带 `@StringRes labelRes`（模块不引用 `R`），显示名由壳侧扩展属性
+ *   `MotionLevel.labelRes` 映射；② 档位落盘读写改成注入接口 `MotionSettings`
+ *   （`:app` 的 `AppMotionSettings` 走 `AppPrefs`；没装壳时是内存兜底）。
+ * - 依赖新增 `kotlinx-coroutines`（`delay` / `StateFlow`）与 `testImplementation(junit)`。
+ *
+ * **本批改变了模块 ABI**（规格 §4.3）：新增 `MotionSettings`（公开接口）+ `MotionLevel` 少一个属性；
+ * `MotionRuntime.settings` 是新的公开可写属性。`:app` 的 import 一行未改（包名不变）。
+ *
  * ## 明确不搬（后续批次，理由写在 docs/specs/feature-browse-extraction.md §5）
  *
- * - `FloatingCard` / `CardSegments` / `CardDrawer`：依赖 `Motion.kt` 的 `ElementMotion` /
- *   `rememberPressFeedback` → `MotionRuntime`（读设置：`MotionLevel.kt` 里 import `com.branchbase.R` 与
- *   `ui.settings.motionLevel`），要先定设置注入接口（与 B3 的五组接口一起定，不在本批临时发明）；
+ * - `Theme.kt` / `ThemeMode` / `ThemeRuntime`（B4c2）：读 `R` + 字体档位 + 窗口 + 偏好存储，
+ *   且它是 `MainActivity` 的根组合（`LocalBrowseStrings` 就 provide 在它里面 —— 搬进 `:ui-kit`
+ *   会让 `:ui-kit` 反过来依赖 `:feature-browse`），要先把字体注入接口定下来、把那处 provide 挑到 `:app` 根；
  * - 目标页独占的 271 个字符串：页面 B5 / B6 才搬，现在搬会让 `:app` 页面混用两套 R 类。
  *
  * ## 包名口径（与 :theme-api 的 B1 相同）
  *
- * Kotlin 包名保持 `com.branchbase.ui` / `com.branchbase.ui.icons` / `com.branchbase.ui.theme` 不变
- * （`:app` 里还剩 `CardDrawer` / `CardSegments` / `FloatingCard` 与 `theme/` 下的其余文件同包），
+ * Kotlin 包名保持 `com.branchbase.ui` / `com.branchbase.ui.icons` / `com.branchbase.ui.theme` /
+ * `com.branchbase.ui.navigation` 不变（`:app` 里还剩同包的其余文件），
  * 所以当前是**跨模块 split package**，`:app` 的 import 一行都不用改；
  * **包名收敛（`com.branchbase.uikit` / `com.branchbase.theme`）统一放到 B7（`:app` 依赖倒置）**。
  * 模块 `namespace = "com.branchbase.uikit"`，与 Kotlin 包名不同是允许的。
@@ -81,4 +97,9 @@ dependencies {
     implementation(libs.androidx.ui)
     // Icon / Text（foundation 的 background / layout / shape 由它传递）
     implementation(libs.androidx.material3)
+    // B4c1 起：`Motion.kt` 的 `delay`、`MotionLevel.kt` 的 `StateFlow`（Compose 只传递依赖，按仓库规矩显式声明）
+    implementation(libs.kotlinx.coroutines.android)
+
+    // B4c1 起：`MotionLevel` 的纯函数判定（`resolveMotionLevel` 是 `internal`，测试必须在模块内）
+    testImplementation(libs.junit)
 }

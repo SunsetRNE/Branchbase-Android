@@ -66,7 +66,7 @@ class MorphWiringTest {
     fun `按钮按下反馈接在点击源上`() {
         // 搜索页的选项入口与搜索卡改走共享 FloatingCardButton：按压原语与 interactionSource
         // 的接线收在那一份实现里，任何调用点都不会再自己写一份 tween 把反馈分家
-        val shared = source(File(appRoot, "ui/FloatingCard.kt"))
+        val shared = source(File("../ui-kit/src/main/java/com/branchbase", "ui/FloatingCard.kt"))
         assertTrue(
             "浮层卡必须复用全 App 唯一的按压原语",
             shared.contains("rememberPressFeedback()"),

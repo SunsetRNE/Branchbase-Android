@@ -23,7 +23,8 @@
 > `LocalBrowseStrings`（模块只出 key、壳映射成 `R`）；**446 的提交漏暂存模块文件的两处编辑（模块仍 import
 > `com.branchbase.R` → CI 编译失败），`versionCode 447` 补上**（已推送的提交不改写）；
 > **B4b 已在 `versionCode 448` 落地**（`ReadmeWebView` 能力注入 + 首次定义 `BrowseEnhancements` / `TranslateHost` /
-> `ImageHost` / `BrowseServices` / `BrowseFonts` / `BrowseFontPick`）；B4c = 449（读设置的 3 个组件 + `Theme.kt` / `Motion.kt`）待做。
+> `ImageHost` / `BrowseServices` / `BrowseFonts` / `BrowseFontPick`）；**B4c1 = 452**（读设置的 3 个组件 + `Motion.kt` / `MotionLevel.kt`）已落地，
+> **B4c2 = 453**（`Theme.kt` / `ThemeMode` / `ThemeRuntime`）待做。
 > **B2 的其余部分（读设置的 3 个组件、271 个字符串、包名收敛）留到 B3 余下 / B5 / B6 / B7**。
 >
 > 依据：`PLAN.md` §二.3 / §二.4 / §五.3、`docs/specs/BUILD-NOTES.md` §10.3 / §10.6。
@@ -275,7 +276,8 @@ interface BrowseEnhancements {
 | **B3 余下（445）** ✅ 已落地 | `SearchQuery` / `SearchType` / `SearchTarget` / `RepositoryModels` 其余 + `RepoPage` / `RepoDeepLink` + 新模块 `:core-json` | D6 裁决：① 模块返回 key、壳映射 `R`（`BrowseTextKey` / `BrowseText` + `:app` 的 `browse/BrowseTextShell.kt`）；② `optNonNullString` 与认码 / `engineErrorStatus` 搬进 `:core-json`（包名仍是 `com.branchbase.core`，`:app` 的 import 零改）；③ `RepoPage` / `RepoDeepLink` 搬进模块 | `:app` **1721 / 0 / 1**（1718 + 3 条壳映射钉子）、`:feature-browse` **39 / 0 / 0**（15 + 24）、`:core-json` **14 / 0 / 0**；模块源码 0 处 `com.branchbase.R`、0 处设置 / 引擎耦合；`BrowseTextShellTest` 钉「每个 key 映射到唯一资源、中英都存在且值不同」 | 删 `:core-json` + 两个模块的依赖，文件移回 |
 | **B4a（446 + 447 修复）** ✅ 已落地 | `MarkdownBody` 纯渲染 | `ui/repository/MarkdownBody.kt`（604 行）+ 新增 `browse/BrowseStrings.kt` | 模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` / material3；两处文案改走 `LocalBrowseStrings`（2 个新 key）；`MarkdownBodyTest` 20 条随代码搬进模块、`:app` 新增 `BrowseStringsWiringTest` 2 条；`:app` **1703 / 0 / 1** + 模块 **59 / 0 / 0** | 文件移回 |
 | **B4b（448）** ✅ 已落地 | `ReadmeWebView` 能力注入 | `ui/repository/ReadmeWebView.kt`（1,599 行） | 首次定义 `BrowseEnhancements` + `TranslateHost` / `ImageHost`；注入引擎 `resolveLink` / 日志 / 玻璃栏安全阀 / 字体三件套 + `FontPick` / 7 个字体 Web 常量 / 正文 CSS 资产；`ReadmeInterceptGuardTest`、`ReadmeRenderUrlTest` 迁入，其余 README 测试按职责拆 | 文件移回 |
-| **B4c（449）** ⬜ 下一单 | 读设置的 3 个组件 + `Theme.kt` / `Motion.kt` | `FloatingCard`（108）、`CardSegments`（113）、`CardDrawer`（167）、`Theme.kt`（235）、`Motion.kt`（629） | 随设置注入接口一起搬（`Motion.kt` 依赖 `MotionLevel.kt` 的 `MotionRuntime`，后者 import `R` + `ui.settings.motionLevel`）；`:app` 调用点极多，注意 facade 类与可见性 | 文件移回 |
+| **B4c1（452）** ✅ 已落地 | 读设置的 3 个组件 + `Motion.kt` / `MotionLevel.kt`（**用户裁决把 B4c 拆成 B4c1 / B4c2**） | `FloatingCard`（108）、`CardSegments`（113）、`CardDrawer`（167）、`theme/Motion.kt`（629）、`theme/MotionLevel.kt`（199）+ `navigation/ImeVisibility.kt`（函数级拆出） | 两处解耦：枚举不带 `labelRes`（壳侧扩展映射）、档位落盘改注入接口 `MotionSettings`；纯函数测试进模块（`:ui-kit` 7）、接线钉子留 `:app` | 文件移回 |
+| **B4c2（453）** ⬜ 下一单 | `Theme.kt` / `ThemeMode` / `ThemeRuntime` 随设置注入接口搬 | `Theme.kt`（235）、`ThemeRuntime.kt`（41） | 要先定字体档位注入接口，并把 `LocalBrowseStrings` 的 provide 从 `Theme.kt` 挑到 `:app` 根（否则 `:ui-kit` 反过来依赖 `:feature-browse`）；`ThemeMode` 的 `labelRes` 同样改壳侧映射 | 文件移回 |
 | **B5（439）** | Issue / PR 只读（函数级拆写链路） | `IssueDetailScreen`、`RepositoryDetailScreens` 的只读部分 | 只读分支测试 + 标准版写入口回归；真机 open / merged 状态 | 文件移回 |
 | **B6（440）** | 仓库概览 / 列表 / 文件树 / 搜索 / 首页 | 剩余只读页面 | `:app` 全量测试 + 真机冒烟（首页 → 仓库 → README → Issue → 搜索） | 逐页回滚 |
 | **B7（441）** | `:app` 依赖倒置 + 删除重复；`PLAN` 推进到 `:appLite` 壳 | `:app` 的接线、接口实现 | 两个壳共用同一模块；APK 体积与类数对比；注册表加 `appModule` 时再开 `:appLite` 单 | 恢复 `:app` 直接引用 |
@@ -407,8 +409,13 @@ compileSdk 36 / minSdk 24 / Java 17，**主源集零依赖** —— 两块纯件
 **B4 已由用户裁决拆成三单（2026-12-05）**：原范围（README 渲染器 + 读设置的 3 个组件 + `Theme.kt` /
 `Motion.kt`）按符号审完是 **约 3,550 行 / 2 个模块 / 8 类注入**，一单做不完，于是拆成
 **B4a = 446 + 447 修复（`MarkdownBody` 纯渲染）**、**B4b = 448（`ReadmeWebView` 能力注入 + 首次定义
-`BrowseEnhancements` / `TranslateHost` / `ImageHost`）**、**B4c = 449（读设置的 3 个组件 + `Theme.kt` /
+`BrowseEnhancements` / `TranslateHost` / `ImageHost`）**、**B4c（读设置的 3 个组件 + `Theme.kt` /
 `Motion.kt` 随设置注入接口）**。字符串仍随页面批次（B5 / B6）搬。
+**B4c 之后又被用户裁决拆成两单（2026-12-05）**：B4c1 = 452（3 个组件 + `Motion.kt` / `MotionLevel.kt`，
+本节下面记落地口径）、B4c2 = 453（`Theme.kt` / `ThemeMode` / `ThemeRuntime` + 字体注入 +
+`LocalBrowseStrings` 的 provide 挑到 `:app` 根）。**为什么 B4c 还要拆**：`Theme.kt` 是 `MainActivity`
+的根组合，B4a 的 `LocalBrowseStrings` 就 provide 在它里面 —— 搬进 `:ui-kit` 会让 `:ui-kit` 反过来依赖
+`:feature-browse`；且它读的字体档位（`FontRuntime.pick` + `composeFamily`）还没有注入接口。
 
 **B4a 已在 `versionCode 446` 落地**：
 
@@ -473,6 +480,32 @@ WebView 多重载一次（可见的字体闪）。② **壳侧薄封装必须换
 `TranslatePageSnapshot` / `TranslatePageCommands` / `TranslatePagePayload` 与宿主的 `bind` / `unbind` / `update`；
 ② 模块与 `:app` **同包同名**的顶层声明会撞 facade 类（`XxxKt`）—— 壳侧薄封装必须放在**另一个文件名**里；
 ③ 模块组合函数读文案一律走 `LocalBrowseStrings`，不要再把 `R` 写回模块。
+
+**B4c1 已在 `versionCode 452` 落地（读设置的 3 个组件 + `Motion.kt` / `MotionLevel.kt`）**：
+
+1. **搬进 `:ui-kit`（5 个文件 / 1,216 行，包名不变）**：`FloatingCard.kt`（108）、`CardSegments.kt`（113）、
+   `CardDrawer.kt`（167）、`theme/Motion.kt`（629）、`theme/MotionLevel.kt`（199）；`:app` 的 import 一行未改。
+2. **第 4 类耦合（交接单没提）**：`CardDrawer` 读 `ui.navigation.rememberImeVisible` → **函数级拆出**到
+   `ui-kit/.../navigation/ImeVisibility.kt`（同包同签名、换了文件名）；`ImeContentHost` 与纯函数
+   `navigationBarVisible` 留在 `:app`。
+3. **两处解耦**：① `MotionLevel` 枚举不再带 `@StringRes labelRes`（模块不引用 `R`），显示名由壳侧扩展属性
+   `MotionLevel.labelRes` 映射（与 B3 的 `RepoPage.labelRes` 同一口径）；② 档位落盘读写改成注入接口
+   `MotionSettings`（`:app` 的 `AppMotionSettings` 走 `AppPrefs`，`MainActivity` 在 `MotionRuntime.init`
+   **之前**装上；没装壳时是内存兜底）。
+4. **壳接线**：`app/.../ui/theme/MotionShell.kt`（`AppMotionSettings` + `labelRes`）；`ThemeScreen` 加一行 import；
+   `MainActivity` 加一行 `MotionRuntime.settings = AppMotionSettings`。
+5. **测试**：纯函数判定随代码搬进模块（`MotionLevelTest` 7 条）；接线钉子留 `:app` 并改名 `MotionLevelWiringTest`
+   （8 条）；5 个按路径扫被搬文件的测试把路径改成 `../ui-kit/...`（`ShimmerLazyStartTest` / `MorphWiringTest` /
+   `LargeTextLayoutTest` / `GlassBackdropTest` / `ImeInsetsTest`，后者还要把「唯一读 ime inset 的文件」改成扫两个模块）。
+   **新条数口径**：`:app` **1669 / 0 / 1 skipped**（1671 − 6 + 4）、`:ui-kit` **7 / 0 / 0**（模块第一次有测试）。
+6. **验收**：两个包 `aapt2` 都是 **versionCode 452**（debug 34,617,465 B / perfBeta 17,625,720 B）；`apk-stats`
+   class_defs **6,280**、icons 0、`baseline.prof` 6,084 B / profm 724 B；模块源码扫描 0 处 `com.branchbase.R`、
+   0 处 `AppPrefs` / `SessionRepository` / `RustBridge`（`MotionRuntime` / `ElementMotion` 现在是 `:ui-kit` 自己定义的
+   公开面，不再算注入符号）；四项门禁通过；**改变了模块 ABI**；真机冒烟未验（识屏不可用）。
+
+**B4c1 的两条踩点**：① **源码扫描钉子按字面量命中 KDoc** —— 模块 KDoc 里不能写 `AppPrefs` / `ui.settings`
+这类字面量（本单第一轮就被自己的新钉子扫出两处 KDoc）；② **「模块不许碰 X」的扫描钉子要留在 `:app`** ——
+写在被扫的模块里会自触发（所以 `MotionLevelTest` 只留注入接口的形状断言，扫描那条在 `MotionLevelWiringTest`）。
 
 **中间插了四单构建提速（versionCode 437 / 438 / 439 / 440）**，与本文的批次并行、不占 B 编号：
 437 修发版 workflow 的 compile→package 交接清单（补上 B1 / B2a 漏掉的 `theme-api/build` / `ui-kit/build`）、
