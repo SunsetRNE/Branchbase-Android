@@ -393,7 +393,6 @@
     <string name="state_loading">加载中</string>
     <string name="nav_notifications">通知</string>
     <string name="hint_branch_name">分支名，如 feature/login</string>
-    <string name="state_starred">已星标</string>
     <string name="confirm_delete_branch">删除分支 %1$s？</string>
     <string name="action_new_branch_plus">＋ 新建分支</string>
     <string name="state_loading_ellipsis">加载中…</string>
@@ -1630,24 +1629,11 @@
     <string name="state_not_enabled_for_repo">该仓库未启用</string>
     <string name="note_copy_default_branch_only">源仓库共 %1$s 个分支。勾选后只复制默认分支 %2$s，其余分支不会出现在你的复刻里。</string>
     <string name="error_repo_not_found_or_forbidden">仓库不存在或无权访问</string>
-    <string name="label_languages">项目语言 Languages</string>
-    <string name="state_loading_readme">正在加载自述文件…</string>
     <string name="label_contributors">贡献者 Contributors</string>
-    <string name="label_contributors_total">共 %1$s 位</string>
-    <string name="action_view_all">查看全部</string>
-    <string name="state_no_language_data">暂无语言数据</string>
-    <string name="action_watch">关注</string>
-    <string name="label_license">许可证 License</string>
     <plurals name="label_commit_count">
         <item quantity="other">%1$s 次提交</item>
     </plurals>
-    <string name="label_none_value">无</string>
-    <string name="label_readme">自述文件 README</string>
-    <string name="state_loading_contributors">正在加载贡献者…</string>
     <string name="state_no_contributors">暂无贡献者</string>
-    <string name="state_no_readme">暂无自述文件</string>
-    <string name="state_loading_languages">正在加载语言构成…</string>
-    <string name="state_ignored">已忽略</string>
     <string name="error_choose_branch_first">请先选择分支</string>
     <string name="error_workflow_file_unreadable">无法读取工作流文件，暂时不能手动触发</string>
     <string name="error_trigger_failed">触发失败：%1$s</string>

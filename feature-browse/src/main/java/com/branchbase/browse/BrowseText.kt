@@ -7,8 +7,8 @@ package com.branchbase.browse
  *
  * | 族 | 字符串在哪 | 谁解析 |
  * |---|---|---|
- * | [BrowseTextKey]（共享键，45 个） | `:app` 的 `res` | 壳（唯一映射点 `:app` 的 `browse/BrowseTextShell.kt`，穷尽 `when`）|
- * | [BrowseOwnedKey]（独占键，62 个） | **模块自己的 `res`**（`values` / `values-en`）| 模块（`browse/BrowseOwnedText.kt` 的穷尽 `when` → 模块自己的 `R`）|
+ * | [BrowseTextKey]（共享键，49 个） | `:app` 的 `res` | 壳（唯一映射点 `:app` 的 `browse/BrowseTextShell.kt`，穷尽 `when`）|
+ * | [BrowseOwnedKey]（独占键，76 个） | **模块自己的 `res`**（`values` / `values-en`）| 模块（`browse/BrowseOwnedText.kt` 的穷尽 `when` → 模块自己的 `R`）|
  *
  * ## 为什么是两张表而不是一个枚举加一个「归属」标志
  *
@@ -102,10 +102,32 @@ enum class BrowseTextKey : BrowseKey {
     ACTION_RETRY,
     ACTION_LOAD_MORE,
     STATE_LOADING,
+
+    // ── 仓库概览只读内容（ui/repository/OverviewContent.kt，versionCode 457 / B6a） ──
+    ACTION_STAR,
+    ACTION_FORK,
+    LABEL_CONTRIBUTORS,
+    STATE_NO_CONTRIBUTORS,
 }
 
 /**
- * **独占键**：字符串在模块自己的 `res` 里（versionCode 456 / B5c 搬进来）。
+ * **复数键**（共享）：字符串仍在 `:app` 的 `res/plurals` 里，壳映射。
+ *
+ * 概览页的贡献者行要显示「N 次提交」—— 中文只有 `other`，英文有 `one` / `other`，
+ * 模块不能自己拼（`1 commit` / `2 commits` 的语序与单复数都由资源决定）。
+ *
+ * 为什么单独一个枚举而不是给 [BrowseTextKey] 加 `isPlural` 标志：复数键映射的是 `R.plurals`，
+ * 与 `R.string` 不是同一张表；混在一起就得在壳的穷尽 `when` 里按标志分派，
+ * 「漏映射编译不过」这条保证会被 `else` 稀释。等第一枚**独占**复数键出现时（首页的待处理条数），
+ * 再按两族键的同一口径加一张独占复数表。
+ */
+enum class BrowsePluralKey {
+    /** 贡献者行尾的提交次数（`%1$s 次提交` / `%1$s commit(s)`）。 */
+    LABEL_COMMIT_COUNT,
+}
+
+/**
+ * **独占键**：字符串在模块自己的 `res` 里（versionCode 456 / B5c 搬进来 62 个，457 / B6a 再搬 14 个）。
  *
  * 只被模块里的只读页面 / 模型渲染，`:app` 的页面不再引用 —— 模块读自己的 `R`
  * （`browse/BrowseOwnedText.kt` 的穷尽 `when`，漏映射编译不过）。命名口径同 [BrowseTextKey]：
@@ -184,6 +206,22 @@ enum class BrowseOwnedKey : BrowseKey {
     TIMELINE_REFERENCED_ISSUE,
     TIMELINE_REFERENCED_COMMIT,
     TIMELINE_CROSS_REFERENCED,
+
+    // ── 仓库概览只读内容（ui/repository/OverviewContent.kt，versionCode 457 / B6a） ──
+    LABEL_README,
+    STATE_LOADING_README,
+    STATE_NO_README,
+    LABEL_LICENSE,
+    LABEL_NONE_VALUE,
+    LABEL_CONTRIBUTORS_TOTAL,
+    ACTION_VIEW_ALL,
+    STATE_LOADING_CONTRIBUTORS,
+    LABEL_LANGUAGES,
+    STATE_LOADING_LANGUAGES,
+    STATE_NO_LANGUAGE_DATA,
+    ACTION_WATCH,
+    STATE_IGNORED,
+    STATE_STARRED,
 }
 
 /**

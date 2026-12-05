@@ -1116,9 +1116,86 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
     按名字对 `res` XML、不比资源 ID；③ 模块现在合法地读自己的 `R` —— 两个接线钉子的禁用清单要从
     `stringResource(` 改成 `R.string.`；④ 共享键 / 独占键各一张穷尽映射表，新增 key 必须在两处都归类（编译期强制）。
 
+   ㉜ **B6a：仓库概览页只读内容搬进 `:feature-browse`（数据 + 可空写回调 + 两个插槽；模块第一次有复数读法）**
+   （2026-12-06，versionCode 457）：
+   **B6 由本会话按用户 2026-12-05 的授权自行拆成五单（B6a–B6e），B7 顺延到 462** —— 按符号审完，
+   B6 原范围（仓库概览 / 列表 / 文件树 / 搜索 / 首页 + 它们的独占字符串）约 8,500 行候选，
+   且五个页面的注入面互不相同（概览 = 关系模型 + 头像 + README 持有者；列表 = 8 个取数页 +
+   6 个文件共用的顶层辅助 + 四个分页纯函数；搜索 = ViewModel + 选项落盘 + 60 个键；
+   首页 = 列表容器 + 页面可见性 effect + 两个 store + 复数；文件查看器 = 1,232 行同一个函数体里的
+   编辑器 / 草稿 / 提交 / 13 个决策页）。本单是 B6a。
+
+   - **搬进模块**（新文件 `ui/repository/OverviewContent.kt`，与壳的 `RepositoryOverviewScreen.kt`
+     不同文件名）：整页框（底色 / 整屏转圈 / 失败态）、身份卡、星标 / 复刻 / 关注三连、
+     README 区块标题与三态、许可证卡、贡献者卡（前 8 位 + 「共 N 位 · 查看全部」）、语言比例条，
+     加纯函数 `formatCount`（`internal`，模块单测用）。这 15 个组合函数在壳里原本全是 `private`、
+     只在页面函数内被调用 —— 搬走不需要留薄封装。
+   - **页面 API（规格 §4.2「数据 + 回调」）**：`OverviewContent(view: OverviewView, actions: OverviewActions?,
+     onOpenContributors, readme, avatar, listBottomPadding)`。`OverviewView` 把壳侧关系模型压成三个布尔
+     （`starred` / `ignoring` / `forkEnabled` —— 搬关系模型要连判定规则与账号态一起搬）；
+     `actions` 传 `null` = 只读页（三枚卡仍显示计数，但不接手势）；`readme` / `avatar` 两个插槽把
+     README 渲染器与头像组件留在壳里；`listBottomPadding` 由壳按悬浮栏实测占高算好传进来
+     （`barAwareBottomPadding(0.dp, …)`，与拆之前的 `BranchbaseLazyColumn` 同一口径）。
+   - **留在 `:app`**（`RepositoryOverviewScreen.kt` 768 → 约 346 行）：会话解析、首帧快照记忆、
+     缓存直出与并行回源、README 单独那条依赖分支的 effect、README 渲染器持有者与页面级 `release()`。
+     §4.1 的四组接口仍然**不落实现**（与 B5a / B5b 同一决策）。
+   - **文案（按 B5c 的判据重新审）**：概览页 22 个键里 **14 个独占**（`label_readme` /
+     `state_loading_readme` / `state_no_readme` / `label_license` / `label_none_value` /
+     `label_contributors_total` / `action_view_all` / `state_loading_contributors` / `label_languages` /
+     `state_loading_languages` / `state_no_language_data` / `action_watch` / `state_ignored` /
+     `state_starred`）成对搬进模块的 `res`（`values` / `values-en` 各 62 → 76 条），`:app` 的两份同步删掉；
+     **4 个共享键**（`action_star` / `action_fork` / `label_contributors` / `state_no_contributors` ——
+     `:app` 的其它页面还在用同一句）加进 `BrowseTextKey` + 壳映射表；`error_load_failed` 复用已有共享键；
+     `error_repo_not_found_or_forbidden` 留在 `:app`（它出现在取数 effect 里，不是渲染）。
+   - **模块第一次有复数读法**：贡献者行尾的「N 次提交」是复数（中文只有 `other`，英文有 `one` / `other`）。
+     新增 `BrowsePluralKey`（共享复数键，壳映射 `R.plurals`）+ `BrowseStrings.plural(key, quantity, vararg args)`
+     + 模块的 `browseTextPlural(...)`。**为什么单独一个枚举**：复数键映射的是 `R.plurals` 而不是 `R.string`，
+     混进共享键那张穷尽 `when` 就得按标志分派，「漏映射编译不过」这条保证会被 `else` 稀释。
+     第一枚**独占**复数键（首页的待处理条数）留到 B6d，按两族键的同一口径加表。
+   - **测试**：模块新增 `OverviewContentTest`（2 条纯函数）；`:app` 新增 `OverviewShellWiringTest`
+     （4 条：模块不许碰取数 / 写链路 / 关系模型 / 资源符号、壳必须接上数据 + 写入口 + 两个插槽、
+     模块与壳不同文件名、15 个组件搬走后壳里不留第二份）、`BrowseTextShellTest` +1（复数键映射到
+     `R.plurals` 且中英都齐）；`BranchbaseIconsInventoryTest` 的扫描根加上 `:ui-kit` / `:feature-browse`
+     （概览页那 5 个图标搬走后只在模块源码里被引用，只扫 `app/` 会误判成「名单里的图标没有任何引用」）。
+     `RepoOverviewLoadTest` / `ReadmeLifecycleTest` 钉的是取数 effect 与页面级 `release`，两条都仍在壳里、一行未改。
+     baseline profile 补一条 `OverviewContentKt`（条目跟 facade 类名走）。
+
+   **本批改变了模块 ABI**（规格 §4.3）：新增 `OverviewView` / `OverviewActions` / `OverviewContent` /
+   `BrowsePluralKey` / `browseTextPlural`；`BrowseStrings` 多一个 `plural` 方法；`BrowseTextKey` +4、
+   `BrowseOwnedKey` +14。
+   验证：本机 `:app:testDebugUnitTest` **1674 / 0 / 1 skipped**、`:feature-browse` **131 / 0 / 0**、`:ui-kit` 12、
+   `:core-json` 14、`:editor` 17、`:joblogs` 22、`:downloader` 47、`:imageviewer` 10
+   （`:translate` 本机仍有 9 条已知的中文方法名 `NoClassDefFoundError`，不算本单）；
+   `assembleDebug`（4m14s）与 `assemblePerfBeta`（11m34s）分开跑，两个包 `aapt2` 都是 **versionCode 457**；
+   debug 34,650,233 B、perfBeta 17,625,720 B；`apk-stats` class_defs **6,305**、icons 0、
+   `Lcom/branchbase/*` 11、`baseline.prof` 6,139 B / profm 732 B，四项断言通过；
+   模块源码扫描（`:ui-kit/src` + `:feature-browse/src` + `:core-json/src`）0 处 `com.branchbase.R`、
+   0 处 `AppPrefs` / `SessionRepository` / `RustBridge`、`:ui-kit` / `:core-json` 0 处实现符号；
+   模块里只有 `BrowseOwnedText.kt` 引用 `R.string.`（`:app` 的 `BrowseStringsWiringTest` 钉住）；
+   `check-i18n.py --root .`（`:app` 2,222 / 2,219 条 100%、`:feature-browse` 76 / 76）、
+   `variants-test.sh`、`variant-matrix.py --check`、`check-commit-en.sh` 四项门禁通过；未改 Rust（cargo test 未跑）。
+   **真机冒烟未验**（识屏不可用）。
+   **踩点**：① **图标清单钉子的扫描根要跟着搬** —— `BranchbaseIconsInventoryTest` 原来只扫 `app/src/main`，
+   概览页那 5 个图标（空心星 / 眼睛划掉 / 许可证 / 代码 / 贡献者）搬走后只在模块源码里被引用，
+   被误判成「名单里的图标没有任何引用」；本单把扫描根加上 `../ui-kit/src/main` 与 `../feature-browse/src/main`；
+   ② **源码扫描按字面量命中，连标识符里的子串都算** —— `ownerAvatarUrl` 会命中「模块不许出现 `Avatar`」，
+   那条断言改成整词（`Regex("\\bAvatar\\b")`）；③ **只读页的写入口是「不接手势」而不是「禁用态」** ——
+   三枚动作卡同时是星标 / 复刻 / 关注三个计数，画成禁用态会把「只读」误读成「出错」；
+   ④ **复数键单独一张表**，不要给共享键枚举加 `isPlural` 标志。
+
 ---
 
-## 三、`versionCode` 流水（当前：456 → 424）
+## 三、`versionCode` 流水（当前：457 → 424）
+
+- **457**：B6a —— 仓库概览页的只读内容搬进 `:feature-browse`（新文件 `OverviewContent.kt`）：页面 API 按规格 §4.2
+  收敛为「数据 + 回调」（`OverviewView` + 可空 `OverviewActions` + `onOpenContributors` + `readme` / `avatar`
+  两个插槽 + `listBottomPadding`），取数 / 首帧快照 / README 持有者留在 `:app`（768 → 约 346 行）；
+  14 个独占键成对搬进模块 `res`（各 62 → 76 条）、4 个共享键进 `BrowseTextKey` + 壳映射；
+  **模块第一次有复数读法**（`BrowsePluralKey` + `BrowseStrings.plural` + `browseTextPlural`）。
+  **B6 由本会话按用户授权自行拆成 B6a–B6e**（B6b = 458 列表行卡 / 文件树 / 分页纯函数、B6c = 459 搜索页、
+  B6d = 460 首页 / 常用仓库页、B6e = 461 文件查看器只读块），**B7 顺延到 462**。
+  模块新增 2 条钉子、`:app` 新增 5 条（4 条接线 + 1 条复数键）。**改变了模块 ABI**；
+  两个包 `aapt2` 都是 457 —— 见 §二 2.0.1 ㉜（一次提交，故 +1）。
 
 - **456**：B5c —— 两个目标页的**独占**字符串搬进 `:feature-browse` 的 `res`（`values` / `values-en` 各 62 条，
   `:app` 的两份同步删掉）：107 个 key 重新审过，62 独占 / 45 共享；键分成两族（`BrowseTextKey` 共享、壳映射；

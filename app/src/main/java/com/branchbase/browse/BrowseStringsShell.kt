@@ -1,6 +1,7 @@
 package com.branchbase.browse
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 
 /**
@@ -29,4 +30,9 @@ internal object AppBrowseStrings : BrowseStrings {
     /** 带参数：语序由本壳的资源决定（`%1$s` / `%2$d`），模块不拼字符串。 */
     @Composable
     override fun text(key: BrowseTextKey, vararg args: Any): String = stringResource(key.res(), *args)
+
+    /** 复数（versionCode 457 / B6a 起）：单复数与语序都由本壳的 `R.plurals` 决定。 */
+    @Composable
+    override fun plural(key: BrowsePluralKey, quantity: Int, vararg args: Any): String =
+        pluralStringResource(key.res(), quantity, *args)
 }

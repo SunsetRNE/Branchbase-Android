@@ -81,6 +81,22 @@ internal fun BrowseTextKey.res(): Int = when (this) {
     BrowseTextKey.ACTION_RETRY -> R.string.action_retry
     BrowseTextKey.ACTION_LOAD_MORE -> R.string.action_load_more
     BrowseTextKey.STATE_LOADING -> R.string.state_loading
+
+    // ── 仓库概览只读内容（versionCode 457 / B6a） ──
+    BrowseTextKey.ACTION_STAR -> R.string.action_star
+    BrowseTextKey.ACTION_FORK -> R.string.action_fork
+    BrowseTextKey.LABEL_CONTRIBUTORS -> R.string.label_contributors
+    BrowseTextKey.STATE_NO_CONTRIBUTORS -> R.string.state_no_contributors
+}
+
+/**
+ * 复数键（共享）→ `:app` 的 `R.plurals`（versionCode 457 / B6a）。
+ *
+ * 与 [BrowseTextKey.res] 分成两张表：复数键映射的是 `R.plurals` 而不是 `R.string`，
+ * 混在一张穷尽 `when` 里就得按标志分派，「漏映射编译不过」这条保证会被 `else` 稀释。
+ */
+internal fun BrowsePluralKey.res(): Int = when (this) {
+    BrowsePluralKey.LABEL_COMMIT_COUNT -> R.plurals.label_commit_count
 }
 
 /**

@@ -376,7 +376,6 @@
     <string name="state_loading">Loading</string>
     <string name="nav_notifications">Notifications</string>
     <string name="hint_branch_name">Branch name, e.g. feature/login</string>
-    <string name="state_starred">Starred</string>
     <string name="confirm_delete_branch">Delete branch %1$s?</string>
     <string name="action_new_branch_plus">+ New branch</string>
     <string name="state_loading_ellipsis">Loading…</string>
@@ -1616,25 +1615,12 @@
     <string name="state_not_enabled_for_repo">Not enabled for this repository</string>
     <string name="note_copy_default_branch_only">The source repository has %1$s branches. When ticked, only the default branch %2$s is copied; the other branches will not appear in your fork.</string>
     <string name="error_repo_not_found_or_forbidden">The repository does not exist or you have no access</string>
-    <string name="label_languages">Languages</string>
-    <string name="state_loading_readme">Loading the README…</string>
     <string name="label_contributors">Contributors</string>
-    <string name="label_contributors_total">%1$s total</string>
-    <string name="action_view_all">View all</string>
-    <string name="state_no_language_data">No language data yet</string>
-    <string name="action_watch">Watch</string>
-    <string name="label_license">License</string>
     <plurals name="label_commit_count">
         <item quantity="one">%1$s commit</item>
         <item quantity="other">%1$s commits</item>
     </plurals>
-    <string name="label_none_value">None</string>
-    <string name="label_readme">README</string>
-    <string name="state_loading_contributors">Loading contributors…</string>
     <string name="state_no_contributors">No contributors yet</string>
-    <string name="state_no_readme">No README yet</string>
-    <string name="state_loading_languages">Loading language breakdown…</string>
-    <string name="state_ignored">Ignored</string>
     <string name="error_choose_branch_first">Choose a branch first</string>
     <string name="error_workflow_file_unreadable">The workflow file cannot be read, so it cannot be triggered manually right now</string>
     <string name="error_trigger_failed">Trigger failed: %1$s</string>

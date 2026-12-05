@@ -87,6 +87,21 @@ internal val BrowseOwnedKey.res: Int get() = when (this) {
     BrowseOwnedKey.TIMELINE_REFERENCED_ISSUE -> R.string.timeline_referenced_issue
     BrowseOwnedKey.TIMELINE_REFERENCED_COMMIT -> R.string.timeline_referenced_commit
     BrowseOwnedKey.TIMELINE_CROSS_REFERENCED -> R.string.timeline_cross_referenced
+
+    BrowseOwnedKey.LABEL_README -> R.string.label_readme
+    BrowseOwnedKey.STATE_LOADING_README -> R.string.state_loading_readme
+    BrowseOwnedKey.STATE_NO_README -> R.string.state_no_readme
+    BrowseOwnedKey.LABEL_LICENSE -> R.string.label_license
+    BrowseOwnedKey.LABEL_NONE_VALUE -> R.string.label_none_value
+    BrowseOwnedKey.LABEL_CONTRIBUTORS_TOTAL -> R.string.label_contributors_total
+    BrowseOwnedKey.ACTION_VIEW_ALL -> R.string.action_view_all
+    BrowseOwnedKey.STATE_LOADING_CONTRIBUTORS -> R.string.state_loading_contributors
+    BrowseOwnedKey.LABEL_LANGUAGES -> R.string.label_languages
+    BrowseOwnedKey.STATE_LOADING_LANGUAGES -> R.string.state_loading_languages
+    BrowseOwnedKey.STATE_NO_LANGUAGE_DATA -> R.string.state_no_language_data
+    BrowseOwnedKey.ACTION_WATCH -> R.string.action_watch
+    BrowseOwnedKey.STATE_IGNORED -> R.string.state_ignored
+    BrowseOwnedKey.STATE_STARRED -> R.string.state_starred
 }
 
 /**
@@ -106,3 +121,13 @@ internal fun browseText(text: BrowseText): String {
     val args = text.args.map { if (it is BrowseText) browseText(it) else it }.toTypedArray()
     return browseText(text.key, *args)
 }
+
+/**
+ * 复数文案的读法（versionCode 457 / B6a 起）：[quantity] 决定取 `one` 还是 `other` 那一条。
+ *
+ * 复数键目前全是共享键（[BrowsePluralKey]：概览页贡献者行的提交次数），所以整条交给壳；
+ * 语序与单复数都由壳的资源决定，模块不拼字符串。
+ */
+@Composable
+internal fun browseTextPlural(key: BrowsePluralKey, quantity: Int, vararg args: Any): String =
+    LocalBrowseStrings.current.plural(key, quantity, *args)

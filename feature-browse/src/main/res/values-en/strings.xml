@@ -83,4 +83,20 @@
     <string name="timeline_referenced_issue">%1$s referenced this issue</string>
     <string name="timeline_referenced_commit">%1$s referenced this issue in commit %2$s</string>
     <string name="timeline_cross_referenced">%1$s referenced this issue from #%2$s %3$s</string>
+
+    <!-- ── 仓库概览只读内容（ui/repository/OverviewContent.kt，versionCode 457 / B6a） ── -->
+    <string name="label_readme">README</string>
+    <string name="state_loading_readme">Loading the README…</string>
+    <string name="state_no_readme">No README yet</string>
+    <string name="label_license">License</string>
+    <string name="label_none_value">None</string>
+    <string name="label_contributors_total">%1$s total</string>
+    <string name="action_view_all">View all</string>
+    <string name="state_loading_contributors">Loading contributors…</string>
+    <string name="label_languages">Languages</string>
+    <string name="state_loading_languages">Loading language breakdown…</string>
+    <string name="state_no_language_data">No language data yet</string>
+    <string name="action_watch">Watch</string>
+    <string name="state_ignored">Ignored</string>
+    <string name="state_starred">Starred</string>
 </resources>

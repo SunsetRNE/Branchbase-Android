@@ -78,6 +78,32 @@ class BrowseTextShellTest {
     }
 
     @Test
+    fun `每个复数键都映射到 R_plurals 且中英两边都齐`() {
+        val shell = source("src/main/java/com/branchbase/browse/BrowseTextShell.kt")
+        val zh = source("src/main/res/values/strings.xml")
+        val en = source("src/main/res/values-en/strings.xml")
+
+        fun quantities(xml: String, name: String): String? =
+            Regex("""<plurals name="$name"[^>]*>(.*?)</plurals>""", RegexOption.DOT_MATCHES_ALL)
+                .find(xml)?.groupValues?.get(1)?.replace(Regex("""\s+"""), " ")
+
+        // 命名口径同共享键：枚举名小写 = 资源键（LABEL_COMMIT_COUNT → label_commit_count）
+        val bad = mutableListOf<String>()
+        BrowsePluralKey.entries.forEach { key ->
+            val name = key.name.lowercase()
+            if (!shell.contains("BrowsePluralKey.${key.name} -> R.plurals.$name")) {
+                bad += "$key → $name 没有映射到 R.plurals.$name"
+            }
+            val z = quantities(zh, name)
+            val e = quantities(en, name)
+            if (z == null) bad += "$key → $name 在 values/ 里不存在"
+            if (e == null) bad += "$key → $name 在 values-en/ 里不存在"
+            if (z != null && z == e) bad += "$key → $name 中英值相同（八成漏译）"
+        }
+        assertTrue("复数键的映射与资源对不上：\n" + bad.joinToString("\n"), bad.isEmpty())
+    }
+
+    @Test
     fun `独占键不再由壳映射也不留在 app 的 res 里`() {
         val shell = source("src/main/java/com/branchbase/browse/BrowseTextShell.kt")
         val zh = source("src/main/res/values/strings.xml")

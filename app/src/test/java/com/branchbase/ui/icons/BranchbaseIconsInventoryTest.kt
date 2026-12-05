@@ -319,7 +319,7 @@ class BranchbaseIconsInventoryTest {
     fun `no upstream icons imports remain in app sources`() {
         val offenders = mainSources().filter { (_, text) -> "androidx.compose.material.icons" in text }
         assertTrue(
-            "app/src/main 仍有上游图标引用（应改用 BranchbaseIcons）：${offenders.map { it.first }}",
+            "app / 模块源码里仍有上游图标引用（应改用 BranchbaseIcons）：${offenders.map { it.first }}",
             offenders.isEmpty(),
         )
     }
@@ -353,10 +353,15 @@ class BranchbaseIconsInventoryTest {
         return file.readText()
     }
 
+    /**
+     * 扫描根：`app/src/main` + 两个已经搬走页面 / 组件的模块（`:ui-kit` / `:feature-browse`）。
+     *
+     * B6a（versionCode 457）起概览页的 5 个图标（空心星 / 眼睛划掉 / 许可证 / 代码 / 贡献者）
+     * 只在模块源码里被引用 —— 只扫 `app/` 的话它们会被误判成「名单里的图标没有任何引用」。
+     */
     private fun mainSources(): List<Pair<String, String>> =
-        File("src/main")
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
+        listOf("src/main", "../ui-kit/src/main", "../feature-browse/src/main")
+            .flatMap { root -> File(root).walkTopDown().filter { it.isFile && it.extension == "kt" } }
             .map { it.path.replace('\\', '/') to it.readText() }
             .toList()
 

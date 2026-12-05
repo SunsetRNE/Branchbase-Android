@@ -6,7 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 /**
  * **共享键**的解析器：key → 壳自己的资源（versionCode 446 / B4a）。
  *
- * ## 只剩一个方法（versionCode 456 / B5c 起）
+ * ## 只剩一个方法（versionCode 456 / B5c 起；457 / B6a 加回一个复数方法）
  *
  * 搬之前这里有三个重载（`text(key)` / `text(key, vararg args)` / `text(text: BrowseText)`），
  * B5c 之后：
@@ -15,7 +15,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
  * - 模型层文案（`BrowseText`）里被模块渲染的那些键全是独占键，由模块的 `browseText(text)` 解析；
  * - 所以壳只需要回答「共享键是哪一句」，模块的读文案入口 `browseText` 统一按 `vararg` 调用。
  *
- * 没有调用方的重载按规格 §6 删掉（不留空壳）。
+ * 没有调用方的重载按规格 §6 删掉（不留空壳）。B6a 搬概览页时贡献者行要复数（`1 commit` /
+ * `2 commits`），所以补了 [plural] 这一个方法 —— 它有调用方，不是预留。
  *
  * ## 为什么是 CompositionLocal 而不是给每个组合函数加参数
  *
@@ -38,6 +39,15 @@ interface BrowseStrings {
      */
     @Composable
     fun text(key: BrowseTextKey, vararg args: Any): String
+
+    /**
+     * [key] 对应的当前语言**复数**文案（壳侧映射成自己的 `R.plurals`）。
+     *
+     * versionCode 457 / B6a 起：概览页的贡献者行要显示「N 次提交」—— 中文只有 `other`，
+     * 英文有 `one` / `other`，模块不能自己拼。
+     */
+    @Composable
+    fun plural(key: BrowsePluralKey, quantity: Int, vararg args: Any): String
 }
 
 /** 共享键的解析入口；壳必须在根组合里 provide（见 [BrowseStrings]）。 */

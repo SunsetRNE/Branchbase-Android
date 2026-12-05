@@ -1,26 +1,5 @@
 package com.branchbase.ui.repository
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,17 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.cache.PreloadStore
 import com.branchbase.cache.SearchCacheDatabase
@@ -46,15 +16,9 @@ import com.branchbase.cache.SearchCacheManager
 import com.branchbase.cache.defaultBranchOf
 import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
-import com.branchbase.ui.FloatingCardButton
-import com.branchbase.ui.TintChip
-import com.branchbase.ui.cardSurface
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
+import com.branchbase.ui.navigation.barAwareBottomPadding
 import com.branchbase.ui.theme.Avatar
-import com.branchbase.ui.theme.LanguageColors
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
@@ -283,481 +247,58 @@ fun RepositoryOverviewContent(
         readmeLoading = false
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Primer.BackgroundPrimary),
-    ) {
-        when {
-            // 只在「什么都还没有」时占满屏转圈；有缓存直出后立即渲染内容
-            loading && repoInfo == null && readmeHtml == null ->
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Primer.Blue500)
-                }
-            error != null && repoInfo == null -> ErrorState(error!!)
-            else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
-                item { RepoIdentityCard(repoInfo) }
-                item {
-                    ActionRow(
-                        stars = starCount ?: repoInfo?.stars,
-                        forks = repoInfo?.forks,
-                        watchers = repoInfo?.watchers,
-                        relation = relation,
-                        forkDecision = forkDecision,
-                        busy = starBusy,
-                        onStarClick = onStarClick,
-                        onStarLongClick = onStarLongClick,
-                        onWatchClick = onWatchClick,
-                        onWatchLongClick = onWatchLongClick,
-                        onForkClick = onForkClick,
-                    )
-                }
-                // 分支同步入口不在这里：它是写操作、又占掉首屏一整行，已收进底部栏 ⋮ 气泡
-                // （见 RepositoryScreen 的 bubbleEntries，按 canPush 门控）。
-
-                // README **刻意不上卡**：它是 LazyColumn 里一项 4~6 万 dp 高的文档。
-                // 卡边的 4dp 阴影会沿整页拉出两条长竖边（读成「页面被夹在两条带子里」），
-                // 而卡内边距会让正文可用宽度少 28dp —— 每一段换行都会重排。
-                // 所以它只要一个区块标题，正文留在画布上（文档面 ≠ 元数据卡面）。
-                item { SectionHeader(BranchbaseIcons.AutoMirrored.Filled.Article, stringResource(R.string.label_readme)) }
-                when {
-                    readmeLoading -> item { SectionLoading(stringResource(R.string.state_loading_readme)) }
-                    readmeHtml == null -> item { EmptyHint(stringResource(R.string.state_no_readme)) }
-                    else -> item {
-                        ReadmeWebView(
-                            html = readmeHtml!!,
-                            host = host,
-                            owner = owner,
-                            repo = repo,
-                            branch = effectiveBranch,
-                            login = login,
-                            token = token,
-                            onLinkClick = onLinkClick,
-                            // 页面级持有：滚到底再往回滚不重建、不跳回顶部（见 [ReadmeViewHolder]）
-                            holder = readmeHolder,
-                        )
-                    }
-                }
-
-                item { LicenseCard(repoInfo?.license) }
-
-                item {
-                    ContributorsCard(
-                        contributors = contributors,
-                        loading = contribLoading,
-                        onOpenAll = onOpenContributors,
-                    )
-                }
-
-                item { LanguagesCard(languages, langLoading) }
-            }
-        }
-    }
-}
-
-// ── 组件 ──
-
-/**
- * 仓库身份卡：**浮层卡 + owner 头像 + 名称 + 描述**。
- *
- * 改造前这段是裸文字（owner 小字 / 蓝色大字 / 描述），靠字号与颜色分层；1.4.95 起收进
- * `cardSurface()`，与搜索页的仓库行卡同一形状：头像 26dp（[Avatar] 首帧同步直出）、
- * owner 11sp 弱化、名称 20sp、描述 12.5sp。
- *
- * 顶栏仍然保留 `owner/repo` 标题 —— 滚到页尾之后，那是唯一的定位信息。
- */
-@Composable
-private fun RepoIdentityCard(info: RepoInfo?) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 3.dp)
-            .cardSurface()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(
-                url = info?.ownerAvatarUrl,
-                login = info?.ownerLogin.orEmpty(),
-                size = 26.dp,
-            )
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                info?.ownerLogin?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, fontSize = 11.sp, color = Primer.TextTertiary, maxLines = 1)
-                }
-                Text(
-                    text = info?.name ?: "",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Primer.Blue500,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        val description = info?.description
-        if (!description.isNullOrBlank()) {
-            Spacer(Modifier.height(7.dp))
-            Text(
-                description,
-                fontSize = 12.5.sp,
-                color = Primer.TextSecondary,
-                lineHeight = 18.sp,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
+    val readmeSlot: (@Composable () -> Unit)? = if (readmeHtml == null) {
+        null
+    } else {
+        {
+            ReadmeWebView(
+                html = readmeHtml!!,
+                host = host,
+                owner = owner,
+                repo = repo,
+                branch = effectiveBranch,
+                login = login,
+                token = token,
+                onLinkClick = onLinkClick,
+                // 页面级持有：滚到底再往回滚不重建、不跳回顶部（见 [ReadmeViewHolder]）
+                holder = readmeHolder,
             )
         }
     }
+
+    // 只读内容搬进 :feature-browse（versionCode 457 / B6a）：模块按「数据 + 可空写回调 + 插槽」渲染，
+    // 这一页的取数（缓存直出 / 并行回源 / README 单独那条 effect / 首帧快照）全部留在这里。
+    OverviewContent(
+        view = OverviewView(
+            info = repoInfo,
+            stars = starCount ?: repoInfo?.stars,
+            languages = languages,
+            contributors = contributors,
+            loading = loading,
+            error = error,
+            readmeLoading = readmeLoading,
+            langLoading = langLoading,
+            contribLoading = contribLoading,
+            starred = relation?.starred == true,
+            ignoring = relation?.subscription == WatchLevel.IGNORE,
+            forkEnabled = forkDecision.mode != ForkMode.DISABLED,
+            starBusy = starBusy,
+        ),
+        actions = OverviewActions(
+            onStarClick = onStarClick,
+            onStarLongClick = onStarLongClick,
+            onWatchClick = onWatchClick,
+            onWatchLongClick = onWatchLongClick,
+            onForkClick = onForkClick,
+        ),
+        onOpenContributors = onOpenContributors,
+        readme = readmeSlot,
+        avatar = { url, name, size -> Avatar(url = url, login = name, size = size) },
+        // 悬浮栏可见时列表尾部要让位（与拆之前的 BranchbaseLazyColumn 同一口径：原底部留白是 0）
+        listBottomPadding = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current),
+    )
 }
 
-/**
- * 星标 / 复刻 / 关注三连：**三张并排的浮层小卡，每张一枚语义图标**（「三语义图标」）。
- *
- * 语义色沿用动态流的 `EVENT_VISUALS`（`ui/profile/ProfileScreen.kt`）：
- * 星标 `WARNING`（= WatchEvent）、复刻 `DONE`（= ForkEvent）、关注 `SUCCESS`。
- * 于是在这页点的星，与首页「某人 star 了这个仓库」是同一种橙 —— 不另立一套色板。
- *
- * 状态只靠**图标变体 + 文案**表达（实心/空心星、眼睛/眼睛划掉），牌色不随状态换：
- * 颜色一旦同时表「类别」与「状态」，两种语义会互相污染。
- * 唯一的例外是「已忽略」与「复刻被禁用」：这两枚的牌降成 `NEUTRAL_SUBTLE`，
- * 免得「已忽略」顶着一块绿色。
- *
- * 长按与点击分开（与网页版的两层交互一致）：长按看列表，点击做动作。
- */
-@Composable
-private fun ActionRow(
-    stars: Long?,
-    forks: Long?,
-    watchers: Long?,
-    relation: RepoViewerRelation?,
-    forkDecision: ForkDecision,
-    busy: Boolean,
-    onStarClick: () -> Unit,
-    onStarLongClick: () -> Unit,
-    onWatchClick: () -> Unit,
-    onWatchLongClick: () -> Unit,
-    onForkClick: () -> Unit,
-) {
-    val starred = relation?.starred == true
-    val ignoring = relation?.subscription == WatchLevel.IGNORE
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 3.dp),
-        // 卡距 6dp：相邻两卡共 6dp 空白，与首页/搜索列表的卡距同一个数
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        ActionCard(
-            icon = if (starred) BranchbaseIcons.Filled.Star else BranchbaseIcons.Filled.StarBorder,
-            role = TintRole.WARNING,
-            label = if (starred) stringResource(R.string.state_starred) else stringResource(R.string.action_star),
-            count = stars,
-            enabled = !busy,
-            onClick = onStarClick,
-            onLongClick = onStarLongClick,
-        )
-        ActionCard(
-            icon = BranchbaseIcons.AutoMirrored.Filled.CallSplit,
-            role = TintRole.DONE,
-            label = stringResource(R.string.action_fork),
-            count = forks,
-            enabled = forkDecision.mode != ForkMode.DISABLED,
-            onClick = onForkClick,
-        )
-        ActionCard(
-            icon = if (ignoring) BranchbaseIcons.Filled.VisibilityOff else BranchbaseIcons.Filled.Visibility,
-            role = if (ignoring) TintRole.NEUTRAL_SUBTLE else TintRole.SUCCESS,
-            label = if (ignoring) stringResource(R.string.state_ignored) else stringResource(R.string.action_watch),
-            count = watchers,
-            onClick = onWatchClick,
-            onLongClick = onWatchLongClick,
-        )
-    }
-}
-
-/**
- * 一枚动作卡：`cardSurface()` + 语义图标牌 + 文案 + 计数，整张卡是点击目标。
- *
- * 36dp 高、内边距只留左右 8dp：卡片高度由「一枚 18dp 的牌 + 一行 10~12sp 的字」决定，
- * 不需要上下留白（与个人页统计卡同一结论）。窄屏（320dp）下三张卡各约 92dp、
- * 卡内可用 76dp，牌 18 + 间距 5 + 3 字 10sp + 计数 12sp 正好放得下。
- */
-@Composable
-private fun RowScope.ActionCard(
-    icon: ImageVector,
-    role: TintRole,
-    label: String,
-    count: Long?,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-    enabled: Boolean = true,
-) {
-    FloatingCardButton(
-        onClick = onClick,
-        onLongClick = onLongClick,
-        modifier = Modifier.weight(1f).height(36.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TintChip(
-                icon = icon,
-                role = if (enabled) role else TintRole.NEUTRAL_SUBTLE,
-                size = 18.dp,
-                corner = 6.dp,
-                iconSize = 11.dp,
-            )
-            Spacer(Modifier.width(5.dp))
-            Text(
-                label,
-                fontSize = 10.sp,
-                color = if (enabled) Primer.TextSecondary else Primer.TextTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            count?.let {
-                Spacer(Modifier.width(3.dp))
-                Text(
-                    formatCount(it),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (enabled) Primer.TextPrimary else Primer.TextTertiary,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-/**
- * 区块标题（**不上卡**的那一块用）：语义图标牌 + 13sp 粗体。
- *
- * 目前只有 README 用它 —— 文档区只要一个标题，正文留在画布上（理由见 item 列表处的注释）。
- * 图标牌取 `NEUTRAL_SUBTLE`：一屏的彩色块只留给动作区那三枚。
- */
-@Composable
-private fun SectionHeader(icon: ImageVector, title: String) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TintChip(icon, TintRole.NEUTRAL_SUBTLE)
-        Spacer(Modifier.width(8.dp))
-        Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
-    }
-}
-
-/**
- * 一张区块卡：**卡面 + 语义图标 + 标题**，内容由调用方给。
- *
- * 与 README 的分工就是「元数据 vs 文档」：许可证 / 贡献者 / 语言是一眼扫完的几行，
- * 上卡之后整页的层次从「标题 + 灰底行」变成「一叠白卡」，与首页、搜索页同一套。
- */
-@Composable
-private fun SectionCard(
-    icon: ImageVector,
-    title: String,
-    trailing: (@Composable () -> Unit)? = null,
-    content: @Composable () -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 3.dp)
-            .cardSurface()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TintChip(icon, TintRole.NEUTRAL_SUBTLE)
-            Spacer(Modifier.width(8.dp))
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
-            Spacer(Modifier.weight(1f))
-            trailing?.invoke()
-        }
-        Spacer(Modifier.height(8.dp))
-        content()
-    }
-}
-
-/** 许可证卡：一行 SPDX 标识（`MIT`）；没有许可证时显示「无」。 */
-@Composable
-private fun LicenseCard(license: String?) {
-    SectionCard(BranchbaseIcons.Outlined.Balance, stringResource(R.string.label_license)) {
-        Text(
-            text = license ?: stringResource(R.string.label_none_value),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (license != null) Primer.Blue500 else Primer.TextTertiary,
-        )
-    }
-}
-
-/**
- * 贡献者卡里**最多列几个**。
- *
- * 卡是一次性组合的（一个 LazyColumn item），不像改造前那样一行一个懒 item ——
- * 100 个贡献者会在一帧里排完。取 8 是「一屏能看见的数量」，多出来的走卡底的「查看全部」，
- * 那个入口开的是独立全屏页（[ContributorsScreen]，同样是浮层卡列表）。
- */
-private const val CONTRIBUTORS_PREVIEW = 8
-
-/** 贡献者卡：前 8 位 + 卡底「共 N 位 · 查看全部」，整行可点。 */
-@Composable
-private fun ContributorsCard(
-    contributors: List<Contributor>,
-    loading: Boolean,
-    onOpenAll: () -> Unit,
-) {
-    SectionCard(BranchbaseIcons.Outlined.People, stringResource(R.string.label_contributors)) {
-        when {
-            loading -> SectionLoading(stringResource(R.string.state_loading_contributors))
-            contributors.isEmpty() -> EmptyHint(stringResource(R.string.state_no_contributors))
-            else -> {
-                contributors.take(CONTRIBUTORS_PREVIEW).forEach { ContributorRow(it) }
-                if (contributors.size > CONTRIBUTORS_PREVIEW) {
-                    Spacer(Modifier.height(2.dp))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onOpenAll)
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.label_contributors_total, contributors.size.toString()),
-                            fontSize = 11.5.sp,
-                            color = Primer.TextTertiary,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            stringResource(R.string.action_view_all),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Primer.Blue500,
-                        )
-                        Text("›", fontSize = 13.sp, color = Primer.Blue500)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContributorRow(c: Contributor) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // 用统一的 [Avatar] 而不是 Coil 的 AsyncImage：前者**首帧同步直出**进程内已解码的位图
-        // （24 条 LRU），后者每次重建都要重放一遍「蓝底 → 真图」。贡献者一屏十来个，
-        // 那串 pop-in 正是「参与者列表渲染有点慢」的观感来源；顺带 Avatar 的落盘还有 200 文件上限
-        // （见 core/AvatarCache 的 evictionVictims）。
-        Avatar(url = c.avatarUrl, login = c.login, size = 24.dp)
-        Spacer(Modifier.width(9.dp))
-        Text(
-            c.login,
-            fontSize = 13.sp,
-            color = Primer.Blue500,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            pluralStringResource(R.plurals.label_commit_count, c.commits.toInt(), c.commits),
-            fontSize = 11.5.sp,
-            color = Primer.TextTertiary,
-        )
-    }
-}
-
-/** 语言卡：比例条 + 图例（数据到位之前显示分区加载态）。 */
-@Composable
-private fun LanguagesCard(langs: List<LanguageStat>, loading: Boolean) {
-    SectionCard(BranchbaseIcons.Outlined.Code, stringResource(R.string.label_languages)) {
-        when {
-            loading -> SectionLoading(stringResource(R.string.state_loading_languages))
-            else -> LanguageSection(langs)
-        }
-    }
-}
-
-@Composable
-private fun LanguageSection(langs: List<LanguageStat>) {
-    if (langs.isEmpty()) {
-        EmptyHint(stringResource(R.string.state_no_language_data))
-        return
-    }
-    Column(Modifier.fillMaxWidth()) {
-        // 比例条（占比 >= 0.5% 的语言才显示色块）
-        Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))) {
-            langs.filter { it.percent >= 0.5 }.forEach { lang ->
-                Box(
-                    Modifier
-                        .weight((lang.percent * 1000).toInt().coerceAtLeast(1).toFloat())
-                        .fillMaxSize()
-                        .background(LanguageColors.of(lang.name)),
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        // 图例
-        langs.forEach { lang ->
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(LanguageColors.of(lang.name)))
-                Spacer(Modifier.width(8.dp))
-                Text(lang.name, fontSize = 12.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
-                Text(
-                    text = String.format("%.2f%%", lang.percent),
-                    fontSize = 12.sp,
-                    color = Primer.TextTertiary,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyHint(text: String) {
-    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = 12.5.sp, color = Primer.TextTertiary)
-    }
-}
-
-/** 分区加载态：该块数据仍在回源，避免误显示「暂无…」。 */
-@Composable
-private fun SectionLoading(text: String) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CircularProgressIndicator(
-            color = Primer.Blue500,
-            strokeWidth = 2.dp,
-            modifier = Modifier.size(14.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(text, fontSize = 12.sp, color = Primer.TextTertiary)
-    }
-}
-
-@Composable
-private fun ErrorState(message: String) {
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text(stringResource(R.string.error_load_failed), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-        Spacer(Modifier.height(4.dp))
-        Text(message, fontSize = 12.sp, color = Primer.TextTertiary)
-    }
-}
-
-private fun formatCount(n: Long): String = when {
-    n >= 1000 -> "%.1fk".format(n / 1000.0)
-    else -> n.toString()
-}
 /**
  * 「默认分支未知」时**只用于读缓存**的猜测值。
  *

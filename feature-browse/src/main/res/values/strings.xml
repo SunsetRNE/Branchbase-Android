@@ -83,4 +83,20 @@
     <string name="timeline_referenced_issue">%1$s 引用了此讨论</string>
     <string name="timeline_referenced_commit">%1$s 在提交 %2$s 中引用了此讨论</string>
     <string name="timeline_cross_referenced">%1$s 在 #%2$s %3$s 中引用了此讨论</string>
+
+    <!-- ── 仓库概览只读内容（ui/repository/OverviewContent.kt，versionCode 457 / B6a） ── -->
+    <string name="label_readme">自述文件 README</string>
+    <string name="state_loading_readme">正在加载自述文件…</string>
+    <string name="state_no_readme">暂无自述文件</string>
+    <string name="label_license">许可证 License</string>
+    <string name="label_none_value">无</string>
+    <string name="label_contributors_total">共 %1$s 位</string>
+    <string name="action_view_all">查看全部</string>
+    <string name="state_loading_contributors">正在加载贡献者…</string>
+    <string name="label_languages">项目语言 Languages</string>
+    <string name="state_loading_languages">正在加载语言构成…</string>
+    <string name="state_no_language_data">暂无语言数据</string>
+    <string name="action_watch">关注</string>
+    <string name="state_ignored">已忽略</string>
+    <string name="state_starred">已星标</string>
 </resources>
