@@ -59,12 +59,28 @@ plugins {
  * **本批改变了模块 ABI**（规格 §4.3）：新增 `MotionSettings`（公开接口）+ `MotionLevel` 少一个属性；
  * `MotionRuntime.settings` 是新的公开可写属性。`:app` 的 import 一行未改（包名不变）。
  *
+ * ## B4c2 搬了什么（2 个文件 / 281 行 + 1 个函数级拆出 + 2 个注入接口，行为零变化）
+ *
+ * - `theme/Theme.kt`（240）：`ThemeMode` 枚举（**不再带 `@StringRes labelRes`** —— 模块不引用 `R`，
+ *   显示名由壳侧扩展属性 `ThemeMode.labelRes` 映射）+ `LocalThemeMode` + `BranchbaseTheme` +
+ *   M3 角色映射；新增两个注入接口 `ThemeSettings`（档位落盘）与 `ThemeFonts`（原生树字体家族）。
+ *   **`BranchbaseTheme` 不再 provide 模块的文案入口** —— 那是上层模块的接口，provide 已挑到 `:app` 根。
+ * - `theme/ThemeRuntime.kt`（41 → 78）：`ThemeRuntime` + 两个注入点（`settings` / `fonts`）与内存兜底；
+ *   `init` / `set` / `cycle` 的签名不变，`:app` 的调用点零改动。
+ * - `theme/TypographyFamily.kt`（新）：`Typography.withFamily` 从 `:app` 的 `BranchbaseFonts.kt`
+ *   **函数级拆出**（纯 Compose；「档位 → 家族」的解析那一半要读字体文件，留在 `:app`）。
+ *   换了文件名 —— 两个模块里同包同名文件会各生成一个同 FQN 的 facade 类。
+ * - 依赖新增 `androidx.core`（`WindowCompat`：状态栏 / 导航栏图标与窗口底色）。
+ *
+ * **本批改变了模块 ABI**（规格 §4.3）：新增公开接口 `ThemeSettings` / `ThemeFonts` +
+ * `ThemeRuntime.settings` / `ThemeRuntime.fonts`（公开可写属性）+ 公开扩展 `Typography.withFamily`；
+ * `ThemeMode` 少一个属性（`labelRes` 改壳侧扩展）。`:app` 的 import 一行未改（包名不变）。
+ *
  * ## 明确不搬（后续批次，理由写在 docs/specs/feature-browse-extraction.md §5）
  *
- * - `Theme.kt` / `ThemeMode` / `ThemeRuntime`（B4c2）：读 `R` + 字体档位 + 窗口 + 偏好存储，
- *   且它是 `MainActivity` 的根组合（`LocalBrowseStrings` 就 provide 在它里面 —— 搬进 `:ui-kit`
- *   会让 `:ui-kit` 反过来依赖 `:feature-browse`），要先把字体注入接口定下来、把那处 provide 挑到 `:app` 根；
- * - 目标页独占的 271 个字符串：页面 B5 / B6 才搬，现在搬会让 `:app` 页面混用两套 R 类。
+ * - 目标页独占的 271 个字符串：页面 B5 / B6 才搬，现在搬会让 `:app` 页面混用两套 R 类；
+ * - 「字体档位 → 家族」的解析（`BranchbaseFonts.kt`）与字体字节：留 `:app`，经 `ThemeFonts` 注入；
+ * - 主题档位的落盘键与存储：留 `:app`，经 `ThemeSettings` 注入。
  *
  * ## 包名口径（与 :theme-api 的 B1 相同）
  *
@@ -99,6 +115,8 @@ dependencies {
     implementation(libs.androidx.material3)
     // B4c1 起：`Motion.kt` 的 `delay`、`MotionLevel.kt` 的 `StateFlow`（Compose 只传递依赖，按仓库规矩显式声明）
     implementation(libs.kotlinx.coroutines.android)
+    // B4c2 起：`Theme.kt` 的 `WindowCompat`（状态栏 / 导航栏图标与窗口底色）
+    implementation(libs.androidx.core.ktx)
 
     // B4c1 起：`MotionLevel` 的纯函数判定（`resolveMotionLevel` 是 `internal`，测试必须在模块内）
     testImplementation(libs.junit)

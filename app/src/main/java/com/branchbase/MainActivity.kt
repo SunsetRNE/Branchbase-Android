@@ -13,6 +13,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import com.branchbase.browse.AppBrowseStrings
+import com.branchbase.browse.LocalBrowseStrings
 import com.branchbase.ui.adaptive.ProvideAdaptiveLayout
 import com.branchbase.ui.translate.LocalTranslateBubbleHost
 import com.branchbase.ui.translate.TranslateBubble
@@ -20,6 +22,8 @@ import com.branchbase.ui.translate.TranslateBubbleHost
 import com.branchbase.ui.notification.NotifLayoutRuntime
 import com.branchbase.ui.theme.LocalUiProfile
 import com.branchbase.ui.theme.AppMotionSettings
+import com.branchbase.ui.theme.AppThemeFonts
+import com.branchbase.ui.theme.AppThemeSettings
 import com.branchbase.ui.theme.MotionRuntime
 import com.branchbase.ui.theme.ThemeRuntime
 import com.branchbase.ui.theme.UiProfileRuntime
@@ -63,7 +67,11 @@ class MainActivity : ComponentActivity() {
         // Tab 后进程静默消失、日志里一个 ERROR 都没有），见 HangWatch 类注释。
         HangWatch.install()
 
-        // 主题档位在启动时同步一次；之后由 ThemeRuntime 驱动（开关无需层层传参）
+        // 主题档位在启动时同步一次；之后由 ThemeRuntime 驱动（开关无需层层传参）。
+        // B4c2：档位落盘与字体家族都是注入的（主题层搬进 `:ui-kit`，模块不碰偏好存储与字体字节），
+        // 先装实现再 `init` —— 顺序错了不会崩，只会「设置不生效」。
+        ThemeRuntime.settings = AppThemeSettings
+        ThemeRuntime.fonts = AppThemeFonts
         ThemeRuntime.init(applicationContext)
         // 深色冷启动白闪（2026-11-24）：系统启动窗口用 manifest 主题画，里面是浅色底；
         // 首帧之前先把 decor 底色改成**已存档位**对应的底色，避免深色用户看到一帧白。
@@ -103,35 +111,40 @@ class MainActivity : ComponentActivity() {
         Logger.startupOnce("first-composition", "启动 ▸ 首次组合：恢复会话 / 登记账号 / 首页取数")
         setContent {
             val themeMode by ThemeRuntime.mode.collectAsState()
-            BranchbaseTheme(mode = themeMode) {
-                // UI profile 只改字体缩放（在系统 fontScale 之上再乘一档），不改 density；
-                // accessible 的 1.25× 是「大字号」的第一刀，色板/动效/触控目标后续再接。
-                val baseDensity = LocalDensity.current
-                val profile = UiProfileRuntime.current
-                val uiDensity = remember(baseDensity, profile) {
-                    Density(
-                        density = baseDensity.density,
-                        fontScale = baseDensity.fontScale * profile.tokens.fontScaleMultiplier,
-                    )
-                }
-                CompositionLocalProvider(
-                    LocalDensity provides uiDensity,
-                    LocalUiProfile provides profile,
-                ) {
-                    // 窗口尺寸在这里收敛成一份 LayoutPlan，下面所有页面/导航栏只消费它；
-                    // 页面不再各自读 screenWidthDp 写断点（见 ui/adaptive/AdaptiveLayout.kt）。
-                    ProvideAdaptiveLayout {
-                        // 沉浸式翻译的悬浮球 / 工具面板是**原生覆盖层**（见 ui/translate/TranslateBubble.kt）：
-                        // 会话在这里建一次，正文页（ReadmeWebView）通过 CompositionLocal 绑上来，
-                        // 控件画在最上层 —— 位置锚定窗口，不受正文 WebView 高度影响。
-                        val translateHost = remember { TranslateBubbleHost() }
-                        CompositionLocalProvider(LocalTranslateBubbleHost provides translateHost) {
-                            // 全仓唯一的 IME 宿主：键盘升降只改这里的布局 padding，
-                            // 页面不必各自读 insets（理由见 ImeInsets.kt）。
-                            ImeContentHost {
-                                Box(Modifier.fillMaxSize()) {
-                                    LoginFlow()
-                                    TranslateBubble(translateHost)
+            // 模块组合函数的文案入口（B4a 起）：key → 本壳资源。B4c2 把主题层搬进 `:ui-kit` 之后，
+            // 这处 provide 必须挑到 `:app` 的根 —— 放在这一层，登录引导里那两份嵌套的
+            // `BranchbaseTheme`（主题揭示）也一样读得到。漏 provide = 进页面当场崩（不静默显示 key 名）。
+            CompositionLocalProvider(LocalBrowseStrings provides AppBrowseStrings) {
+                BranchbaseTheme(mode = themeMode) {
+                    // UI profile 只改字体缩放（在系统 fontScale 之上再乘一档），不改 density；
+                    // accessible 的 1.25× 是「大字号」的第一刀，色板/动效/触控目标后续再接。
+                    val baseDensity = LocalDensity.current
+                    val profile = UiProfileRuntime.current
+                    val uiDensity = remember(baseDensity, profile) {
+                        Density(
+                            density = baseDensity.density,
+                            fontScale = baseDensity.fontScale * profile.tokens.fontScaleMultiplier,
+                        )
+                    }
+                    CompositionLocalProvider(
+                        LocalDensity provides uiDensity,
+                        LocalUiProfile provides profile,
+                    ) {
+                        // 窗口尺寸在这里收敛成一份 LayoutPlan，下面所有页面/导航栏只消费它；
+                        // 页面不再各自读 screenWidthDp 写断点（见 ui/adaptive/AdaptiveLayout.kt）。
+                        ProvideAdaptiveLayout {
+                            // 沉浸式翻译的悬浮球 / 工具面板是**原生覆盖层**（见 ui/translate/TranslateBubble.kt）：
+                            // 会话在这里建一次，正文页（ReadmeWebView）通过 CompositionLocal 绑上来，
+                            // 控件画在最上层 —— 位置锚定窗口，不受正文 WebView 高度影响。
+                            val translateHost = remember { TranslateBubbleHost() }
+                            CompositionLocalProvider(LocalTranslateBubbleHost provides translateHost) {
+                                // 全仓唯一的 IME 宿主：键盘升降只改这里的布局 padding，
+                                // 页面不必各自读 insets（理由见 ImeInsets.kt）。
+                                ImeContentHost {
+                                    Box(Modifier.fillMaxSize()) {
+                                        LoginFlow()
+                                        TranslateBubble(translateHost)
+                                    }
                                 }
                             }
                         }

@@ -25,6 +25,9 @@ class ThemeConvergenceTest {
         File("src/main/java/com/branchbase/ui"),
         // versionCode 445 起 RepositoryModels.kt（LabelChip 的亮度自适应色值）住在 :feature-browse
         File("../feature-browse/src/main/java/com/branchbase/ui"),
+        // versionCode 453 起主题层（Theme.kt / ThemeRuntime.kt / TypographyFamily.kt）住在 :ui-kit；
+        // 只扫前两个根的话，模块会成为绕过这条收敛的盲区。
+        File("../ui-kit/src/main/java/com/branchbase/ui"),
     )
 
     /**

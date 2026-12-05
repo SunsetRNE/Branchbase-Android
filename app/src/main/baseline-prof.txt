@@ -22,6 +22,9 @@ HSPLcom/branchbase/ui/theme/ThemeKt;->**(**)
 HSPLcom/branchbase/ui/theme/ThemePaletteKt;->**(**)
 HSPLcom/branchbase/ui/theme/MotionKt;->**(**)
 HSPLcom/branchbase/ui/theme/BranchbaseFontsKt;->**(**)
+# versionCode 453 / B4c2：`Typography.withFamily` 从 BranchbaseFonts.kt 函数级拆到 :ui-kit 的
+# TypographyFamily.kt（主题层搬进模块后要用它），facade 类名跟着变，规则补一条保持冷启覆盖。
+HSPLcom/branchbase/ui/theme/TypographyFamilyKt;->**(**)
 HSPLcom/branchbase/ui/settings/AppLanguageKt;->**(**)
 HSPLcom/branchbase/ui/settings/SettingsKeysKt;->**(**)
 

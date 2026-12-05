@@ -16,14 +16,16 @@
 > **437 / 438 / 439 / 440 是四单构建提速**（交接清单改推导、`r8-floor` 与 `rust` 门禁改条件触发、
 > `dev` / `trial` 编译腿改只读缓存、本地快循环、perfBeta 抬内存、Beta 两段式发布、
 > `package-perf` 只读缓存、规格 §4.3 模块 ABI 口径）；**441 / 442 是登录引导重构与其真机修复八处**。
-> `versionName` **2.0.1**、`versionCode` **452**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
+> `versionName` **2.0.1**、`versionCode` **453**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
 > （run `47284429356`，tag `v2.0.1`，8 附件）。**446 落地 B4a**（`MarkdownBody` 纯渲染搬进 `:feature-browse`，
 > 模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` 依赖，两处文案改走 `LocalBrowseStrings`）。
 > **B4 由用户裁决拆成三单**：B4a = 446 + 447 修复（已落地）、**B4b = 448（已落地：`ReadmeWebView` 能力注入 +
 > 首次定义 `BrowseEnhancements` / `TranslateHost` / `ImageHost` / `BrowseServices` / `BrowseFonts` / `BrowseFontPick`，
 > 9 类能力全部改注入）**、**B4c 由用户裁决拆成 B4c1 / B4c2**：**B4c1 = 452（已落地：读设置的 3 个组件 +
-> `Motion.kt` / `MotionLevel.kt` 搬进 `:ui-kit`，附 `MotionSettings` 注入接口）**、**B4c2 = 453**
-> （`Theme.kt` / `ThemeMode` / `ThemeRuntime` + 字体注入 + `LocalBrowseStrings` 的 provide 挑到 `:app` 根）。
+> `Motion.kt` / `MotionLevel.kt` 搬进 `:ui-kit`，附 `MotionSettings` 注入接口）**、**B4c2 = 453（已落地：
+> `Theme.kt` / `ThemeMode` / `ThemeRuntime` 搬进 `:ui-kit`，附 `ThemeSettings` / `ThemeFonts` 两个注入接口 +
+> `Typography.withFamily` 函数级拆出；`LocalBrowseStrings` 的 provide 挑到 `:app` 根）**。
+> **下一单 = 454 = B5**（Issue / PR 只读）。
 > 449 插了一单登录引导真机修复二；450 空号（并发会话的 451 先落地，版本码只涨不退）。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
@@ -71,6 +73,7 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
 | lite 抽取 B4b | 448 | `ReadmeWebView`（1,599 行）+ 正文 CSS 资产 + 7 个字体 Web 常量搬进 `:feature-browse`；**首次定义** `BrowseEnhancements` / `TranslateHost` / `TranslateBubbleSession` / `ImageHost` / `BrowseServices` / `BrowseFonts` / `BrowseFontPick`；9 类 `:app` / `:translate` / `:imageviewer` 能力全部改注入（含交接单没列的鉴权策略 `authorizationFor`）；壳 `ui/repository/ReadmeShell.kt` 薄封装 + 逐项接线，`:app` 的 5 处调用点零改动；4 个测试文件 + 1 条断言随代码搬进模块，`:app` 新增 `ReadmeShellWiringTest` 2 条 | 已完成（**改变了模块 ABI**；`:app` 1668 / 0 / 1、`:feature-browse` 96；两个包 `aapt2` 都是 448；真机冒烟未验：识屏不可用） |
 | lite 抽取 B4c1 | 452 | 读设置的 3 个组件（`FloatingCard` / `CardSegments` / `CardDrawer`）与 `Motion.kt` / `MotionLevel.kt` 搬进 `:ui-kit`（5 文件 / 1,216 行，包名不变）；`rememberImeVisible` 函数级拆出到 `navigation/ImeVisibility.kt`；枚举不再带 `labelRes`（壳侧扩展属性映射）、档位落盘改注入接口 `MotionSettings`（壳 `AppMotionSettings`，`MainActivity` 先装再 `init`）；纯函数测试随代码进模块、接线钉子留 `:app` 并改名 `MotionLevelWiringTest` | 已完成（**改变了模块 ABI**：新增 `MotionSettings` + `MotionRuntime.settings`；`:app` 1669 / 0 / 1、`:ui-kit` 7 / 0 / 0；两个包 `aapt2` 都是 452；真机冒烟未验：识屏不可用） |
 | 登录引导真机修复二 | 449 | 442 的 dev 包录屏逐帧解析出的三处（都在 `ui/auth/BrandMoment.kt`）：① 冷启动逆向揭示 —— `ThemeRevealHost` 首次运行时 `claimed` 已为 1（欢迎页的 `DisposableEffect` 在 apply 阶段同步认领），缺 `target == 0f && r == 1f` 的落定护栏 → 反面主题整屏铺出再缩回开关（深色冷启动是整屏白闪）；② 切主题两次闪 —— 主题已变而效果未起跑的那一帧按 r=0 画，`r == 0` 也算「揭示中」；③ 交接帧形状与圆心 —— 系统启动图标是 160dp 圆角方形（圆角≈69dp）而 App 画正圆，且头几帧内容区比屏幕高约 12dp → 圆心低 6–18px；`BrandMomentTest` +3 条钉子 | 已完成（**未改变模块 ABI**；`:app` 1671 / 0 / 1；`assembleDebug` 通过；真机冒烟未验：识屏不可用） |
+| lite 抽取 B4c2 | 453 | `Theme.kt`（240 → 263）/ `ThemeMode` / `ThemeRuntime`（41 → 77）搬进 `:ui-kit`（包名不变）；`Typography.withFamily` 函数级拆出到 `theme/TypographyFamily.kt`；`ThemeMode` 不再带 `labelRes`（壳侧扩展属性映射）、档位落盘改注入接口 `ThemeSettings`（壳 `AppThemeSettings`，键 `ui.theme.mode` 不变）、原生树字体家族改注入接口 `ThemeFonts`（壳 `AppThemeFonts`）；`LocalBrowseStrings` 的 provide 从 `BranchbaseTheme` 挑到 `MainActivity` 的根；`MainActivity` 先装两个实现再 `init`；`ThemeModeTest` 随代码进模块、`:app` 新增 `ThemeWiringTest` 9 条 | 已完成（**改变了模块 ABI**：新增 `ThemeSettings` / `ThemeFonts` + `ThemeRuntime.settings` / `ThemeRuntime.fonts` + 公开扩展 `Typography.withFamily`；`:app` 1674 / 0 / 1、`:ui-kit` 12 / 0 / 0；两个包 `aapt2` 都是 453；真机冒烟未验：识屏不可用） |
 
 ### accessible profile（`-PuiProfile=accessible`）
 
@@ -206,9 +209,14 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
      `Motion.kt` / `MotionLevel.kt` 搬进 `:ui-kit`（5 文件 / 1,216 行）；`rememberImeVisible` 函数级拆出到
      `navigation/ImeVisibility.kt`；枚举不再带 `labelRes`（壳侧扩展映射）、档位落盘改注入接口 `MotionSettings`
      （壳 `AppMotionSettings`）；`:ui-kit` 7 条新测试、`:app` 1669 / 0 / 1。**B4c 由用户裁决拆两单**。
-  7b. **B4c2** ⬜ 下一单（453）`Theme.kt` / `ThemeMode` / `ThemeRuntime` 随设置注入接口搬（字体档位注入 +
+  7b. **B4c2** ✅ **已落地（453）** `Theme.kt` / `ThemeMode` / `ThemeRuntime` 随设置注入接口搬（字体档位注入 +
      把 `LocalBrowseStrings` 的 provide 从 `Theme.kt` 挑到 `:app` 根 —— 否则 `:ui-kit` 会反过来依赖 `:feature-browse`）。
-  8. **B5** Issue / PR 只读（写入口留 `:app`，lite 传 null）。
+      落地口径：`ThemeMode` 去 `labelRes`（壳侧扩展属性映射）、档位落盘改注入接口 `ThemeSettings`
+      （壳 `AppThemeSettings`，键 `ui.theme.mode` 不变）、原生树字体家族改注入接口 `ThemeFonts`
+      （同步初值 + `Flow<Unit>` 重算信号，模块用 `produceState` 订阅）；`Typography.withFamily`
+      函数级拆出到 `theme/TypographyFamily.kt`；`MainActivity` 先装两个实现再 `init`；
+      `:ui-kit` 12 条测试、`:app` 1674 / 0 / 1。**改变了模块 ABI**。
+  8. **B5** ⬜ 下一单（454）Issue / PR 只读（写入口留 `:app`，lite 传 null）。
   9. **B6** 仓库概览 / 列表 / 文件树 / 搜索 / 首页。
   10. **B7** `:app` 依赖倒置并删重复 + **包名收敛**（`com.branchbase.uikit` / `com.branchbase.theme`）；
       之后才建 `:appLite` 壳。

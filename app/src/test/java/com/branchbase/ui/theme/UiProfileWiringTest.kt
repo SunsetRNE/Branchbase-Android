@@ -29,7 +29,8 @@ class UiProfileWiringTest {
 
     @Test
     fun `主题按 profile 选择高对比板`() {
-        val theme = source("src/main/java/com/branchbase/ui/theme/Theme.kt")
+        // B4c2：主题层搬进 `:ui-kit`（包名不变），源码扫描的路径跟着搬
+        val theme = source("../ui-kit/src/main/java/com/branchbase/ui/theme/Theme.kt")
         assertTrue(theme.contains("UiProfileRuntime.current.tokens.highContrast"))
         assertTrue(theme.contains("LightHighContrastPalette"))
         assertTrue(theme.contains("DarkHighContrastPalette"))

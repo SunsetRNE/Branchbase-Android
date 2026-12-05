@@ -14,7 +14,9 @@ import org.junit.Test
  * 漏映射一个 key 也不会（`BrowseTextShellTest` 只钉映射表本身）。
  *
  * 所以这里按源码钉两件事：
- * 1. 根组合 `BranchbaseTheme` 必须 provide `LocalBrowseStrings`（漏了 = 进页面当场崩）；
+ * 1. `:app` 的根组合必须 provide `LocalBrowseStrings`（漏了 = 进页面当场崩）；
+ *    B4c2 起它在 `MainActivity` 的 `setContent` 里 —— 主题层搬进 `:ui-kit` 之后不能再 provide
+ *    上层模块的接口（那会让底座反过来依赖 `:feature-browse`），provide 挑到了 `:app` 的根；
  * 2. 模块里的 `MarkdownBody.kt` 不许再出现 `R` / `stringResource`（谁把资源直接写回模块，
  *    模块就又开始依赖 `:app` 的 R 类，`nonTransitiveRClass=true` 下迟早编不过或串资源）。
  *
@@ -30,10 +32,16 @@ class BrowseStringsWiringTest {
 
     @Test
     fun `根组合提供模块的文案入口`() {
-        val theme = source("src/main/java/com/branchbase/ui/theme/Theme.kt")
+        val main = source("src/main/java/com/branchbase/MainActivity.kt")
         assertTrue(
-            "BranchbaseTheme 必须 provide LocalBrowseStrings（模块的组合函数靠它拿文案）",
-            theme.contains("LocalBrowseStrings provides AppBrowseStrings"),
+            "MainActivity 的根组合必须 provide LocalBrowseStrings（模块的组合函数靠它拿文案）",
+            main.contains("LocalBrowseStrings provides AppBrowseStrings"),
+        )
+        // 主题层（:ui-kit）里不许再出现这处 provide：底座不能反过来依赖 :feature-browse。
+        val theme = source("../ui-kit/src/main/java/com/branchbase/ui/theme/Theme.kt")
+        assertFalse(
+            "BranchbaseTheme 不许再 provide 模块的文案入口（:ui-kit 不能依赖 :feature-browse）",
+            theme.contains("LocalBrowseStrings"),
         )
         val shell = source("src/main/java/com/branchbase/browse/BrowseStringsShell.kt")
         assertTrue(

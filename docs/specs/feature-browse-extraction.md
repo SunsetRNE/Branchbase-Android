@@ -277,10 +277,10 @@ interface BrowseEnhancements {
 | **B4a（446 + 447 修复）** ✅ 已落地 | `MarkdownBody` 纯渲染 | `ui/repository/MarkdownBody.kt`（604 行）+ 新增 `browse/BrowseStrings.kt` | 模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` / material3；两处文案改走 `LocalBrowseStrings`（2 个新 key）；`MarkdownBodyTest` 20 条随代码搬进模块、`:app` 新增 `BrowseStringsWiringTest` 2 条；`:app` **1703 / 0 / 1** + 模块 **59 / 0 / 0** | 文件移回 |
 | **B4b（448）** ✅ 已落地 | `ReadmeWebView` 能力注入 | `ui/repository/ReadmeWebView.kt`（1,599 行） | 首次定义 `BrowseEnhancements` + `TranslateHost` / `ImageHost`；注入引擎 `resolveLink` / 日志 / 玻璃栏安全阀 / 字体三件套 + `FontPick` / 7 个字体 Web 常量 / 正文 CSS 资产；`ReadmeInterceptGuardTest`、`ReadmeRenderUrlTest` 迁入，其余 README 测试按职责拆 | 文件移回 |
 | **B4c1（452）** ✅ 已落地 | 读设置的 3 个组件 + `Motion.kt` / `MotionLevel.kt`（**用户裁决把 B4c 拆成 B4c1 / B4c2**） | `FloatingCard`（108）、`CardSegments`（113）、`CardDrawer`（167）、`theme/Motion.kt`（629）、`theme/MotionLevel.kt`（199）+ `navigation/ImeVisibility.kt`（函数级拆出） | 两处解耦：枚举不带 `labelRes`（壳侧扩展映射）、档位落盘改注入接口 `MotionSettings`；纯函数测试进模块（`:ui-kit` 7）、接线钉子留 `:app` | 文件移回 |
-| **B4c2（453）** ⬜ 下一单 | `Theme.kt` / `ThemeMode` / `ThemeRuntime` 随设置注入接口搬 | `Theme.kt`（235）、`ThemeRuntime.kt`（41） | 要先定字体档位注入接口，并把 `LocalBrowseStrings` 的 provide 从 `Theme.kt` 挑到 `:app` 根（否则 `:ui-kit` 反过来依赖 `:feature-browse`）；`ThemeMode` 的 `labelRes` 同样改壳侧映射 | 文件移回 |
-| **B5（439）** | Issue / PR 只读（函数级拆写链路） | `IssueDetailScreen`、`RepositoryDetailScreens` 的只读部分 | 只读分支测试 + 标准版写入口回归；真机 open / merged 状态 | 文件移回 |
-| **B6（440）** | 仓库概览 / 列表 / 文件树 / 搜索 / 首页 | 剩余只读页面 | `:app` 全量测试 + 真机冒烟（首页 → 仓库 → README → Issue → 搜索） | 逐页回滚 |
-| **B7（441）** | `:app` 依赖倒置 + 删除重复；`PLAN` 推进到 `:appLite` 壳 | `:app` 的接线、接口实现 | 两个壳共用同一模块；APK 体积与类数对比；注册表加 `appModule` 时再开 `:appLite` 单 | 恢复 `:app` 直接引用 |
+| **B4c2（453）** ✅ 已落地 | `Theme.kt` / `ThemeMode` / `ThemeRuntime` 随设置注入接口搬 | `theme/Theme.kt`（240 → 263）、`theme/ThemeRuntime.kt`（41 → 77）、`theme/TypographyFamily.kt`（40，新：`withFamily` 函数级拆出） | 两个注入接口 `ThemeSettings`（档位落盘）/ `ThemeFonts`（原生树字体家族：同步初值 + `Flow<Unit>` 重算信号）；`ThemeMode` 去 `labelRes`（壳侧扩展映射）；`LocalBrowseStrings` 的 provide 挑到 `MainActivity` 的根（`:ui-kit` 不能反过来依赖 `:feature-browse`）；`ThemeModeTest` 随代码进模块（`:ui-kit` 12）、`:app` 新增 `ThemeWiringTest` 9 条（`:app` 1674 / 0 / 1） | 文件移回 |
+| **B5（454）** ⬜ 下一单 | Issue / PR 只读（函数级拆写链路） | `IssueDetailScreen`、`RepositoryDetailScreens` 的只读部分 | 只读分支测试 + 标准版写入口回归；真机 open / merged 状态 | 文件移回 |
+| **B6（455）** | 仓库概览 / 列表 / 文件树 / 搜索 / 首页 | 剩余只读页面 | `:app` 全量测试 + 真机冒烟（首页 → 仓库 → README → Issue → 搜索） | 逐页回滚 |
+| **B7（456）** | `:app` 依赖倒置 + 删除重复；`PLAN` 推进到 `:appLite` 壳 | `:app` 的接线、接口实现 | 两个壳共用同一模块；APK 体积与类数对比；注册表加 `appModule` 时再开 `:appLite` 单 | 恢复 `:app` 直接引用 |
 
 **每批的共同门禁**：`cargo test`（未改 Rust 时只跑基线）→ `:app:testDebugUnitTest` + 相关模块测试 →
 `assembleDebug` + `assemblePerfBeta`（分开跑）→ `aapt2` versionCode → `apk-stats.py` →
@@ -495,7 +495,7 @@ WebView 多重载一次（可见的字体闪）。② **壳侧薄封装必须换
 4. **壳接线**：`app/.../ui/theme/MotionShell.kt`（`AppMotionSettings` + `labelRes`）；`ThemeScreen` 加一行 import；
    `MainActivity` 加一行 `MotionRuntime.settings = AppMotionSettings`。
 5. **测试**：纯函数判定随代码搬进模块（`MotionLevelTest` 7 条）；接线钉子留 `:app` 并改名 `MotionLevelWiringTest`
-   （8 条）；5 个按路径扫被搬文件的测试把路径改成 `../ui-kit/...`（`ShimmerLazyStartTest` / `MorphWiringTest` /
+   （**9 条**）；5 个按路径扫被搬文件的测试把路径改成 `../ui-kit/...`（`ShimmerLazyStartTest` / `MorphWiringTest` /
    `LargeTextLayoutTest` / `GlassBackdropTest` / `ImeInsetsTest`，后者还要把「唯一读 ime inset 的文件」改成扫两个模块）。
    **新条数口径**：`:app` **1669 / 0 / 1 skipped**（1671 − 6 + 4）、`:ui-kit` **7 / 0 / 0**（模块第一次有测试）。
 6. **验收**：两个包 `aapt2` 都是 **versionCode 452**（debug 34,617,465 B / perfBeta 17,625,720 B）；`apk-stats`
@@ -506,6 +506,50 @@ WebView 多重载一次（可见的字体闪）。② **壳侧薄封装必须换
 **B4c1 的两条踩点**：① **源码扫描钉子按字面量命中 KDoc** —— 模块 KDoc 里不能写 `AppPrefs` / `ui.settings`
 这类字面量（本单第一轮就被自己的新钉子扫出两处 KDoc）；② **「模块不许碰 X」的扫描钉子要留在 `:app`** ——
 写在被扫的模块里会自触发（所以 `MotionLevelTest` 只留注入接口的形状断言，扫描那条在 `MotionLevelWiringTest`）。
+
+**B4c2 已在 `versionCode 453` 落地（`Theme.kt` / `ThemeMode` / `ThemeRuntime` 随设置注入接口搬）**：
+
+1. **按符号审出的耦合是三处 + 一处方向性**：`ThemeMode` 带 `@StringRes labelRes`（模块不能引用 `R`）；
+   `ThemeSettings` 读 `AppPrefs`（模块不碰偏好存储）；`BranchbaseTheme` 读 `FontRuntime.pick` + `composeFamily`
+   （模块不碰字体字节）；外加 B4a 的 `LocalBrowseStrings` provide 在 `BranchbaseTheme` 里 ——
+   搬进 `:ui-kit` 会让底座反过来依赖 `:feature-browse`。四处都按「接口在模块侧、实现在壳」处理。
+2. **搬进 `:ui-kit`（搬走 281 行 → 模块内 340 行 + 40 行函数级拆出，包名不变）**：
+   `theme/Theme.kt`（240 → 263：`ThemeMode` + `LocalThemeMode` + `BranchbaseTheme` + M3 角色映射 + 两个注入接口）、
+   `theme/ThemeRuntime.kt`（41 → 77：`ThemeRuntime` + `settings` / `fonts` 两个注入点 + 内存兜底）；
+   `Typography.withFamily` 从 `:app` 的 `BranchbaseFonts.kt` **函数级拆出**到 `theme/TypographyFamily.kt`
+   （纯 Compose；「档位 → 家族」的解析要读字体文件，留在 `:app`；**换了文件名**，同包同名会撞 facade 类）。
+3. **两个注入接口**：`ThemeSettings { read / write }`（壳 `AppThemeSettings` 走 `AppPrefs`，
+   键 `ui.theme.mode` 与进程内缓存都不变）与 `ThemeFonts { family(context) / changes: Flow<Unit> }`
+   （壳 `AppThemeFonts` = `FontRuntime.pick.value.composeFamily(context)` + `FontRuntime.pick.map { }`）。
+   **为什么字体接口是「同步初值 + 不带值的变化流」**：组合期第一帧就要拿到家族（B4b 踩过「只给流 → 先按
+   系统字体渲染一帧」）；家族又要按 `Context` 解析，所以流只当**重算信号**，值由模块在组合期现取。
+   模块侧用 `produceState` 订阅 —— `collectAsState` 会把 `Flow<Unit>` 的状态类型退化成 `Any`。
+4. **provide 挑到 `:app` 根**：`LocalBrowseStrings provides AppBrowseStrings` 从 `BranchbaseTheme` 移到
+   `MainActivity` 的 `setContent` 里、**`BranchbaseTheme` 之外**（登录引导那两份嵌套的 `BranchbaseTheme`
+   靠 CompositionLocal 向下流一样读得到）。钉子：`ThemeWiringTest` 钉「provide 在 `BranchbaseTheme` 之前」，
+   `BrowseStringsWiringTest` 钉「`:ui-kit` 的 `Theme.kt` 里不许再出现它」。
+5. **壳接线**：`app/.../ui/theme/ThemeShell.kt`（`AppThemeSettings` + `AppThemeFonts` + `val ThemeMode.labelRes`）；
+   `MainActivity` 在 `ThemeRuntime.init` **之前**装两个实现；`ThemeScreen` / `WelcomeScreen` / `SubPageScreens`
+   各加一行 `import com.branchbase.ui.theme.labelRes`（`SubPageScreens` 已有 `ui.repository.labelRes`，
+   两个同名扩展属性按接收者类型解析）。依赖：`:ui-kit` 加 `androidx.core`（`WindowCompat`）。
+6. **baseline profile**：`withFamily` 的 facade 类从 `BranchbaseFontsKt` 变成 `TypographyFamilyKt`，
+   补一条 `HSPLcom/branchbase/ui/theme/TypographyFamilyKt;->**(**)`（`ThemeKt` 的 FQN 未变）。
+7. **测试**：`ThemeModeTest`（4 条纯函数 + 1 条注入接口形状 = 5 条）随代码搬进模块；`:app` 新增
+   `ThemeWiringTest`（9 条）；5 个按路径读 `Theme.kt` 的测试跟着改（`BrowseStringsWiringTest` /
+   `FontWiringTest` / `UiProfileWiringTest` / `I18nUiTextTest` 改读 `../ui-kit/...`，
+   `ThemeConvergenceTest` 加第三个扫描根）。**新条数口径**：`:app` **1674 / 0 / 1 skipped**（1669 − 4 + 9）、
+   `:ui-kit` **12 / 0 / 0**（7 + 5）。
+8. **验收**：两个包 `aapt2` 都是 **versionCode 453**（debug 34,633,845 B / perfBeta 17,625,720 B）；
+   `apk-stats` class_defs **6,286**、icons 0、`Lcom/branchbase/*` 11、`baseline.prof` 6,068 B / profm 716 B；
+   模块源码扫描 0 处 `com.branchbase.R` / 0 处 `AppPrefs`·`SessionRepository`·`RustBridge` /
+   `:ui-kit`·`:core-json` 0 处实现符号；四项门禁通过；**改变了模块 ABI**；真机冒烟未验（识屏不可用）。
+
+**B4c2 的四条踩点**：① **委托属性不能智能转换** —— `val family by produceState(...)` 之后
+`if (family == null) … family …` 编译不过（`Smart cast to 'FontFamily' is impossible`），先绑局部 `val`；
+② **`Flow<Unit>` 不能配 `collectAsState`**（状态类型退化成 `Any`），用 `produceState` 把「同步初值 + 重算信号」
+写在一起；③ **provide 挑到根之后，嵌套的主题层靠 CompositionLocal 向下流继承**，但钉子要钉
+「provide 在 `BranchbaseTheme` 之外」，否则哪天被挪回主题层就又反向了；④ **baseline profile 的条目跟
+facade 类名走** —— 函数级拆出换了文件名，规则要补一条。
 
 **中间插了四单构建提速（versionCode 437 / 438 / 439 / 440）**，与本文的批次并行、不占 B 编号：
 437 修发版 workflow 的 compile→package 交接清单（补上 B1 / B2a 漏掉的 `theme-api/build` / `ui-kit/build`）、

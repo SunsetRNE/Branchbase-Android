@@ -848,7 +848,7 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
      `ThemeScreen` 加一行 import；`MainActivity` 加一行 `MotionRuntime.settings = AppMotionSettings`。
    - **依赖**：`:ui-kit` 加 `kotlinx-coroutines`（`delay` / `StateFlow`）与 `testImplementation(junit)`。
    - **测试**：纯函数判定随代码搬进模块（`MotionLevelTest` 6 条 + 1 条注入接口形状 = **7 条**）；
-     接线钉子留 `:app` 并改名 `MotionLevelWiringTest`（8 条，含「先装注入接口再 init」「壳提供落盘与显示名」
+     接线钉子留 `:app` 并改名 `MotionLevelWiringTest`（**9 条**，含「先装注入接口再 init」「壳提供落盘与显示名」
      「模块不碰资源类与偏好存储」）；5 个按路径扫被搬文件的测试把路径改成 `../ui-kit/...`
      （`ShimmerLazyStartTest` / `MorphWiringTest` / `LargeTextLayoutTest` / `GlassBackdropTest` /
      `ImeInsetsTest`，后者还要把「唯一读 ime inset 的文件」改成扫两个模块）。
@@ -869,10 +869,79 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
    （本单第一轮就被自己的新钉子扫出两处 KDoc）；「模块不许碰 X」的扫描钉子要留在 `:app`，
    写在被扫的模块里会自触发。
 
+   ㉘ **B4c2：`Theme.kt` / `ThemeMode` / `ThemeRuntime` 随设置注入接口搬进 `:ui-kit`**
+   （2026-12-05，versionCode 453）：
+   B4c 的第二单（用户裁决拆单）。按符号审完，这一层的耦合是**三处**：`ThemeMode` 带 `@StringRes labelRes`
+   （模块不能引用 `R`）、`ThemeSettings` 读 `AppPrefs`（模块不碰偏好存储）、`BranchbaseTheme` 读
+   `FontRuntime.pick` + `composeFamily`（模块不碰字体字节）；外加一处**方向性**耦合 —— B4a 的
+   `LocalBrowseStrings` provide 在 `BranchbaseTheme` 里，搬进 `:ui-kit` 会让底座反过来依赖 `:feature-browse`。
+   四处都按「接口在模块侧、实现在壳」处理。
+
+   - **搬进 `:ui-kit`（搬走 281 行 → 模块内 340 行 + 1 个函数级拆出 40 行，包名不变）**：
+     `theme/Theme.kt`（240 → 263：`ThemeMode` + `LocalThemeMode` + `BranchbaseTheme` + M3 角色映射 +
+     两个注入接口）与 `theme/ThemeRuntime.kt`（41 → 77：`ThemeRuntime` + 两个注入点 + 内存兜底）；
+     `Typography.withFamily` 从 `:app` 的 `BranchbaseFonts.kt` **函数级拆出**到 `theme/TypographyFamily.kt`
+     （40 行，纯 Compose；「档位 → 家族」的解析要读字体文件，留在 `:app`）。`:app` 的 import 一行未改
+     （split package，B7 收敛）。
+   - **两个注入接口**：`ThemeSettings { read / write }`（壳 `AppThemeSettings` 走 `AppPrefs`，
+     键 `ui.theme.mode` 与进程内缓存都不变）与 `ThemeFonts { family(context) / changes: Flow<Unit> }`
+     （壳 `AppThemeFonts` = `FontRuntime.pick.value.composeFamily(context)` + `FontRuntime.pick.map { }`）。
+     **为什么字体接口是「同步初值 + 不带值的变化流」**：组合期第一帧就要拿到家族（B4b 在正文 WebView 上
+     踩过「只给流 → 先按系统字体渲染一帧」）；而家族要按 `Context` 解析，流只当**重算信号**，
+     值由模块在组合期现取 —— 壳不必把 `Context` 捕获成应用级单例。模块侧用 `produceState` 订阅
+     （`collectAsState` 会把 `Flow<Unit>` 的状态类型退化成 `Any`）。
+   - **provide 挑到 `:app` 根**：`LocalBrowseStrings provides AppBrowseStrings` 从 `BranchbaseTheme` 移到
+     `MainActivity` 的 `setContent` 里、**`BranchbaseTheme` 之外** —— 登录引导（`BrandMoment`）那两份嵌套的
+     `BranchbaseTheme` 靠 CompositionLocal 向下流一样读得到；`ThemeWiringTest` 钉住「provide 的位置在
+     `BranchbaseTheme` 之前」，`BrowseStringsWiringTest` 钉住「`:ui-kit` 的 `Theme.kt` 里不许再出现它」。
+   - **壳接线**：`app/.../ui/theme/ThemeShell.kt`（`AppThemeSettings` + `AppThemeFonts` + `val ThemeMode.labelRes`）；
+     `MainActivity` 在 `ThemeRuntime.init` **之前**装两个实现；`ThemeScreen` / `WelcomeScreen` /
+     `SubPageScreens` 各加一行 `import com.branchbase.ui.theme.labelRes`（后者已有
+     `ui.repository.labelRes`，两个同名扩展属性按接收者类型解析，编译通过）。
+   - **依赖**：`:ui-kit` 加 `androidx.core`（`WindowCompat`：状态栏 / 导航栏图标与窗口底色）。
+   - **baseline profile**：`withFamily` 的 facade 类从 `BranchbaseFontsKt` 变成 `TypographyFamilyKt`，
+     补一条 `HSPLcom/branchbase/ui/theme/TypographyFamilyKt;->**(**)` 保持冷启覆盖（`ThemeKt` 的 FQN 未变）。
+   - **测试**：`ThemeModeTest`（4 条纯函数 + 1 条注入接口形状 = **5 条**）随代码搬进模块；
+     `:app` 新增 `ThemeWiringTest`（**9 条**：先装再 init、provide 高于主题层、设置页单选 / 太阳图标循环、
+     壳提供落盘 / 显示名 / 字体家族、中英字符串、模块侧枚举不含资源、模块不碰 `R` / 偏好存储 / 字体字节 /
+     上层模块）；5 个按路径读 `Theme.kt` 的测试跟着改（`BrowseStringsWiringTest` / `FontWiringTest` /
+     `UiProfileWiringTest` / `I18nUiTextTest` 改读 `../ui-kit/...`，`ThemeConvergenceTest` 加第三个扫描根）。
+     **新条数口径**：`:app` **1674 / 0 / 1 skipped**（1669 − 4 + 9）、`:ui-kit` **12 / 0 / 0**（7 + 5）、
+     `:feature-browse` 96、`:core-json` 14、`:editor` 17、`:joblogs` 22、`:downloader` 47、`:imageviewer` 10；
+     `:translate` 本机仍有 9 条已知的中文方法名 `NoClassDefFoundError`（不算本单）。
+   - **顺手修一处文档数字**：§二 ㉗ 与规格 §8 原写「`MotionLevelWiringTest`（8 条）」，实际是 **9 条**
+     （`:app` 总数 1669 是对的）；452 已推送不改写，随本单一起改。
+
+   **本批改变了模块 ABI**（规格 §4.3）：新增公开接口 `ThemeSettings` / `ThemeFonts` + 公开可写属性
+   `ThemeRuntime.settings` / `ThemeRuntime.fonts` + 公开扩展 `Typography.withFamily`；
+   `ThemeMode` 少一个属性（`labelRes` 改壳侧扩展）。
+   验证：本机 `assembleDebug`（5m25s）与 `assemblePerfBeta`（14m7s）分开跑，两个包 `aapt2` 都是
+   **versionCode 453**；debug 34,633,845 B、perfBeta **17,625,720 B**；`apk-stats` class_defs **6,286**、
+   icons 0、`Lcom/branchbase/*` 11、`baseline.prof` 6,068 B / profm 716 B、四项断言通过；模块源码扫描
+   （`:ui-kit/src` + `:feature-browse/src` + `:core-json/src`）0 处 `com.branchbase.R`、0 处 `AppPrefs` /
+   `SessionRepository` / `RustBridge`、`:ui-kit` / `:core-json` 0 处实现符号；i18n / EN / variants /
+   variant-matrix 四项门禁通过；未改 Rust（cargo test 未跑）。
+   **真机冒烟未验**（识屏不可用）。
+   **踩点**：① **委托属性不能智能转换** —— `val family by produceState(...)` 之后
+   `if (family == null) … family …` 编译不过（`Smart cast to 'FontFamily' is impossible`），先绑局部 `val`；
+   ② **`Flow<Unit>` 不能配 `collectAsState`** —— 状态类型会退化成 `Any`，用 `produceState` 把
+   「同步初值 + 重算信号」写在一起；③ **provide 挑到根之后，嵌套的主题层靠 CompositionLocal 向下流继承**，
+   但钉子要钉「provide 在 `BranchbaseTheme` 之外」，否则哪天有人把它挪回主题层就又反向了；
+   ④ **baseline profile 的条目跟 facade 类名走** —— 函数级拆出换了文件名，规则要补一条。
+
 
 ---
 
-## 三、`versionCode` 流水（当前：452 → 424）
+## 三、`versionCode` 流水（当前：453 → 424）
+
+- **453**：B4c2 —— `Theme.kt`（240 → 263）/ `ThemeMode` / `ThemeRuntime`（41 → 77）搬进 `:ui-kit`（包名不变），
+  `Typography.withFamily` 函数级拆出到 `theme/TypographyFamily.kt`；`ThemeMode` 不再带 `labelRes`
+  （壳侧扩展属性映射）、档位落盘改注入接口 `ThemeSettings`（壳 `AppThemeSettings`，键 `ui.theme.mode` 不变）、
+  原生树字体家族改注入接口 `ThemeFonts`（壳 `AppThemeFonts` = `FontRuntime.pick` + `composeFamily`）；
+  `LocalBrowseStrings` 的 provide 从 `BranchbaseTheme` 挑到 `MainActivity` 的根（`:ui-kit` 不能反过来依赖
+  `:feature-browse`）；`MainActivity` 先装两个实现再 `init`；纯函数测试随代码进模块（`:ui-kit` 12）、
+  `:app` 新增 `ThemeWiringTest` 9 条（`:app` 1674 / 0 / 1）。**改变了模块 ABI**；两个包 `aapt2` 都是 453 ——
+  见 §二 2.0.1 ㉘（一次提交，故 +1）。
 
 - **452**：B4c1 —— 读设置的 3 个组件（`FloatingCard` / `CardSegments` / `CardDrawer`）与 `Motion.kt` /
   `MotionLevel.kt` 搬进 `:ui-kit`（5 文件 / 1,216 行，包名不变）；`rememberImeVisible` 函数级拆出到

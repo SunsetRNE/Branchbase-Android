@@ -2,7 +2,6 @@ package com.branchbase.ui.theme
 
 import android.app.Activity
 import android.content.Context
-import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -12,19 +11,17 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.view.WindowCompat
-import com.branchbase.R
-import com.branchbase.browse.AppBrowseStrings
-import com.branchbase.browse.LocalBrowseStrings
-import com.branchbase.ui.settings.FontRuntime
+import kotlinx.coroutines.flow.Flow
 
 /**
  * 主题模式：跟随系统 / 强制浅色 / 强制深色。
@@ -32,21 +29,25 @@ import com.branchbase.ui.settings.FontRuntime
  * 不做成二元的「深色开关」是有原因的：需要**强制浅色**的用户和需要深色的一样多
  * （深色在强光下看不清、部分用户对深色的对比度更敏感），所以给三档、允许显式锁定。
  *
- * ## 三档的名字是**资源**，不是枚举里的字符串
+ * ## 三档的名字是**资源**，但资源不在这层（B4c2）
  *
  * 原先这里是 `val label: String` + 写死的中文（`SYSTEM("system", "跟随系统")`）。
  * 枚举不是 `@Composable`，写死中文就永远不跟语言走 —— 界面切英文后，设置页的
  * 三档按钮与登录页主题开关的读屏文案仍是「跟随系统 / 浅色 / 深色」。
- * 所以照 `NotifLayout` / `SearchType` 的范式（§5.1 路径 A′）只带 `@StringRes`，
+ * 所以照 `NotifLayout` / `SearchType` 的范式（§5.1 路径 A′）只带「指向资源的资格」，
  * **解析留给调用方**（那里本来就是 composable）。
  *
- * `storageKey` 与 `labelRes` 是两件事，不能互相顶替：前者落盘（`system`/`light`/`dark`，
- * 见 `SettingsKeys`），后者只用于显示。
+ * B4c2 起这一层搬进 `:ui-kit`：模块不引用任何资源类，所以 `labelRes` 改成**壳侧扩展属性**
+ * （与 `MotionLevel` / `RepoPage` 同一口径）；`storageKey` 留在枚举上 —— 它是落盘格式，
+ * 不是显示名。
+ *
+ * `storageKey` 与显示名是两件事，不能互相顶替：前者落盘（`system`/`light`/`dark`，
+ * 键的声明与读写由壳经 [ThemeSettings] 注入），后者只用于显示。
  */
-enum class ThemeMode(val storageKey: String, @StringRes val labelRes: Int) {
-    SYSTEM("system", R.string.theme_mode_system),
-    LIGHT("light", R.string.theme_mode_light),
-    DARK("dark", R.string.theme_mode_dark),
+enum class ThemeMode(val storageKey: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark"),
     ;
 
     /** 供「太阳图标」开关循环切换：跟随系统 → 浅色 → 深色 → 跟随系统。 */
@@ -80,6 +81,43 @@ val LocalThemeMode = staticCompositionLocalOf { ThemeMode.default }
 // 所以下面的 provide 点与全仓 8 处引用一行都不用改。
 
 /**
+ * 主题档位的**落盘读写**（设置注入接口，B4c2）。
+ *
+ * 档位是运行时设置，键与存储由壳决定：标准版走自己的偏好存储（设置键的唯一声明处），
+ * 精简壳可以走别的。模块只认这个接口（与 [MotionSettings] 同一形状）。
+ */
+interface ThemeSettings {
+    fun read(context: Context): ThemeMode
+    fun write(context: Context, mode: ThemeMode)
+}
+
+/**
+ * 原生树的**字体家族**（注入接口，B4c2）。
+ *
+ * 字体档位（系统 / 内置文楷 / 用户导入）与字节都在壳那一侧：模块只关心
+ * 「此刻该用哪个 `FontFamily`」和「什么时候要重新问一次」。
+ *
+ * ## 为什么是「同步初值 + 变化流」两个口
+ *
+ * 组合期的第一帧就要拿到家族，不能只给流：只给流的话，装了文楷的用户进任何页面都会
+ * 先按系统字体渲染一帧、下一帧档位才到（B4b 在正文 WebView 上踩过同一条）。
+ * [changes] 因此**没有初值语义**，初值走 [family]。
+ *
+ * ## 为什么变化流不带值
+ *
+ * 家族要按 `Context` 解析（字体文件在 `filesDir`），而 `Context` 只有组合期才有；
+ * 所以流只当**重算的信号**，值由 [family] 现取 —— 壳实现不必在流里提前解析，
+ * 也不必把 `Context` 捕获成应用级单例。
+ */
+interface ThemeFonts {
+    /** 当前生效的字体家族（同步）；`null` = 默认档，调用方据此**不传** `fontFamily`。 */
+    fun family(context: Context): FontFamily?
+
+    /** 档位变化（组合期订阅；没有初值语义，初值用 [family]）。 */
+    val changes: Flow<Unit>
+}
+
+/**
  * 应用主题（GitHub Primer，浅色 + 深色）。
  *
  * ## 深色是怎么做到的（改造前后）
@@ -93,6 +131,12 @@ val LocalThemeMode = staticCompositionLocalOf { ThemeMode.default }
  *    这些组件读的是 M3 角色（`surfaceContainer*` / `secondaryContainer`），
  *    只改 `Primer` 会在深色下漏出浅色块；
  * 3. 系统状态栏图标明暗 + 窗口底色一并跟随，否则深色页面顶部会压一条白条。
+ *
+ * ## 这里**不再** provide 模块的文案入口（B4c2）
+ *
+ * 组合函数读文案的入口（key → 壳资源）由**壳的根组合** provide 一次，模块里所有组合函数
+ * 都能读到。这一层搬进共享底座后不能再 provide 它 —— 那会让底座反过来依赖上层模块。
+ * 接线由壳侧的源码钉子守住（漏 provide = 进页面当场崩，不会静默显示 key 名）。
  */
 @Composable
 fun BranchbaseTheme(
@@ -135,24 +179,28 @@ fun BranchbaseTheme(
     // 在根组合里给 `LocalTextStyle` 换个 family —— Material3 会**重新**用
     // `typography.bodyLarge` 覆盖 `LocalTextStyle`，只改外层会被它盖掉；而按钮 / 菜单
     // 走的是 `ProvideTextStyle(typography.labelLarge)` 这类角色样式，只有逐个角色换家族
-    // 才能「正文 + 控件」一次生效（见 `BranchbaseFonts.withFamily`）。
+    // 才能「正文 + 控件」一次生效（见 `TypographyFamily.kt` 的 `withFamily`）。
     //
-    // `remember(fontPick)`：切换档位才重建 `Typography`；主题深浅切换不重建，
-    // 避免一次「字体没变、样式对象变了」的整树重组。
-    val fontPick by FontRuntime.pick.collectAsState()
+    // 家族由注入接口给（壳那一侧才知道档位与字体字节在哪）：初值同步取，变化流只当重算信号。
+    // `produceState` 的 key 是「接口 + Context」—— 换壳或换窗口才重启订阅；
+    // 不用 `collectAsState` 是因为变化流不带值（`Flow<Unit>`），值要按 `Context` 现取。
+    val fonts = ThemeRuntime.fonts
     val fontContext = LocalContext.current
-    val typography = remember(fontPick) {
-        val family = fontPick.composeFamily(fontContext)
-        if (family == null) Typography() else Typography().withFamily(family)
+    val family by produceState(fonts.family(fontContext), fonts, fontContext) {
+        fonts.changes.collect { value = fonts.family(fontContext) }
+    }
+    // `remember(family)`：家族实例变了才重建 `Typography`；主题深浅切换不重建，
+    // 避免一次「字体没变、样式对象变了」的整树重组。
+    val typography = remember(family) {
+        // `family` 是委托属性（`by produceState`），Kotlin 不对委托属性做智能转换 —— 先绑局部 val。
+        val resolved = family
+        if (resolved == null) Typography() else Typography().withFamily(resolved)
     }
 
     CompositionLocalProvider(
         LocalPrimerPalette provides palette,
         LocalThemeMode provides mode,
         LocalIsDarkTheme provides dark,
-        // 模块组合函数的文案入口（versionCode 446 / B4a）：`:feature-browse` 只出 key，
-        // 由这里换成 `:app` 自己的资源。放在根组合里 provide 一次，模块的调用点零改动。
-        LocalBrowseStrings provides AppBrowseStrings,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
@@ -213,28 +261,3 @@ private val LightM3Scheme: ColorScheme = primerScheme(LightPrimerPalette, dark =
 private val DarkM3Scheme: ColorScheme = primerScheme(DarkPrimerPalette, dark = true)
 private val LightHighContrastM3Scheme: ColorScheme = primerScheme(LightHighContrastPalette, dark = false)
 private val DarkHighContrastM3Scheme: ColorScheme = primerScheme(DarkHighContrastPalette, dark = true)
-
-/**
- * 主题模式的读写（与全局其它设置同用 `branchbase` 这份 prefs）。
- *
- * 放在 theme 包是因为**消费方就在这一层**（[BranchbaseTheme]）；设置页只是写的一方。
- * 加进程内缓存的理由同翻译设置：它会被高频读取（每次重组都要判断档位）。
- */
-object ThemeSettings {
-
-    private const val KEY_MODE = "ui.theme.mode"
-
-    @Volatile
-    private var cached: ThemeMode? = null
-
-    fun read(context: Context): ThemeMode =
-        cached ?: ThemeMode.fromKey(
-            com.branchbase.core.AppPrefs.get(context).getString(KEY_MODE, null),
-        ).also { cached = it }
-
-    fun write(context: Context, mode: ThemeMode) {
-        com.branchbase.core.AppPrefs.get(context).edit()
-            .putString(KEY_MODE, mode.storageKey).apply()
-        cached = mode
-    }
-}
