@@ -254,6 +254,55 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    0 处 `internal`；i18n 与 EN 门禁通过；未改 Rust（cargo 183 / 0 / 1 ignored）。
    **真机冒烟未验**（识屏 / 无障碍当前不可用）。
 
+⑳ **B3（可落地子集）：新建 `:feature-browse` —— 外跳守卫 + 面包屑纯函数 + §4.1 的四组接口**（2026-12-05，versionCode 444）：
+   规格 §5 的 B3 行按字面做不了（三个阻塞见下），本单只搬真正零耦合的两块并落接口。
+   新建 Android library 模块 `:feature-browse`（namespace `com.branchbase.browse`、compileSdk 36 / minSdk 24 /
+   Java 17，**主源集零依赖** —— 两块纯件只用 Kotlin 标准库，接口只有 `suspend`）：
+   - `ui/repository/UriSchemeGuard.kt`（19 行）：外跳守卫 `isSafeExternalUrl`，`internal` → **public**
+     （`:app` 的 `ReadmeWebView` 两处调用点跨模块读不到 `internal`）；
+   - `ui/repository/BreadcrumbPath.kt`（109 行）：`Crumb` / `CrumbLayer` / `breadcrumbLayers` / `CrumbLine` /
+     `wrapCrumbs` / `CrumbRow` / `crumbRows` —— 从 `RepositoryModels.kt`（1,383 → 1,280 行）**函数级**拆出，
+     无 `R` / 无 `Context` / 无 core 收口函数；
+   - `browse/BrowseContracts.kt`：规格 §4.1 的 `BrowseEngine` / `BrowseCache` / `BrowsePrefs` /
+     `BrowseNavigator` + `CachedJson` —— 接口在模块侧、实现由壳注入（与 `:joblogs` / `:imageviewer` 同做法），
+     **本批只有接口，没有实现也没有调用方**（页面 B4–B6 才搬）。
+   依赖方向 `:app → :feature-browse`（B4 起才会真依赖 `:ui-kit` / `:theme-api`）；437 的交接清单从
+   `settings.gradle.kts` 推导，新模块自动进 compile→package 清单，**workflow 未改**；`.gitignore` 补
+   `/feature-browse/build/`；baseline profile 无相关条目。
+
+   **规格 B3 行做不了的三处（待裁决，不是「以后再说」）**：
+   ① `SearchQuery.kt`（198 行）：`R.string` ×9 + `engineErrorStatus` + `optNonNullString`；
+   ② `SearchTarget.kt`（110 行）：`RepoDeepLink` 定义在 2,582 行的 `RepositoryScreen.kt`（仓库壳，不搬），
+      且 `toRepoDeepLink` 是 `internal`、`:app` 在用；
+   ③ `RepositoryModels.kt` 其余（1,280 行）：`R.string` ×29 + `Context` ×2 + `optNonNullString`。
+   三者是同一类问题：**模块怎么拿字符串**（`LocalizedText` 携带 `@StringRes Int`，构造方必须有 `R`；
+   字符串按规格 B5 / B6 才搬）、**`optNonNullString`（517 处 / 49 文件）与 `engineErrorStatus`
+   （23 处 / 9 文件）是 401 的单一真源**（搬进模块要么重复一份、要么给它们找共享位置）、
+   **`RepoDeepLink`（52 处 / 8 文件）的归属**。规格 §6 明确「不在本批临时发明」，所以本批不碰它们。
+   `BrowseEnhancements` + `TranslateHost` / `ImageHost` 留到 B4：草案里这两个类型**没有定义**，
+   现在落它等于凭空发明没有调用方的 API，而 B4 一定会改它们的签名（§4.3：公开签名一变，依赖链全部重编）。
+
+   **测试随代码搬（`:app` 1733 → 1718，新模块 15）**：两个原测试都是「纯函数断言 + 按路径扫 `:app` 源码」
+   的混合体，按职责拆开 —— 纯函数断言搬进模块（`UriSchemeGuardTest` 1 条、`BreadcrumbPathTest` 14 条），
+   接线扫描留在 `:app` 并改名（`ReadmeWebViewGuardSourceTest` 5 条、`BreadcrumbWiringSourceTest` 4 条，
+   其中读模块源码的那条路径改 `../feature-browse/...`）。
+
+   **`:app` 源码改动 1 处**（搬文件避免不了）：`RepositoryListScreens.kt` 的 `CrumbFlow` 把
+   `crumb.target` 绑到局部 `val target` —— **跨模块后 Kotlin 不对别模块的公开属性做智能转换**
+   （属性可能带自定义 getter），原 `if (crumb.target != null) { … onNavigate(crumb.target) }` 编译不过；
+   接线测试的两条断言随之改成 `onNavigate(target)` / `target == null`。行为零变化。
+
+   **本批改变了模块 ABI**：新建模块；`isSafeExternalUrl` 由 `internal` 转 public。
+   验证：`:app:testDebugUnitTest` **1718 / 0 / 1 skipped**（1733 − 15 条搬进模块）、
+   `:feature-browse:testDebugUnitTest` **15 / 0 / 0**、`:editor` 17、`:joblogs` 22、`:downloader` 47、
+   `:imageviewer` 10；本机 `assembleDebug` 与 `assemblePerfBeta` 分开跑，两个包 `aapt2` 都是
+   **versionCode 444**；`apk-stats` 体积 17,608,916 B、class_defs **6,255**、icons 0、`Lcom/branchbase/*` 11、
+   `baseline.prof` 5,976 B / profm 723 B、四项断言通过；模块源码扫描 0 处 `com.branchbase.R`、
+   0 处 `AppPrefs` / `SessionRepository` / `RustBridge` / `MotionRuntime` / `ElementMotion`、
+   0 处 `Context` / `LocalizedText` / `optNonNullString` / `engineErrorStatus`；
+   i18n / EN / variants / variant-matrix 门禁通过；未改 Rust（cargo test 未跑）。
+   **真机冒烟未验**（识屏不可用）。
+
 ⑲ **B2b：阴影对 + `CardSurface` / `DrawerOptionRow` 搬进 `:ui-kit`**（2026-12-05，versionCode 443）：
    按 434 规格 §5 的 B2b，把 4 个文件共 **691 行**从 `app/src/main/java/com/branchbase/ui/` 搬到
    `ui-kit/src/main/java/com/branchbase/ui/`：`theme/CardShadow.kt`（210，`ShadowLayer` / `ShadowRule` /
@@ -8261,7 +8310,15 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（443 → 129）
+## 三、`versionCode` 流水（444 → 129）
+
+- **444**：B3 的可落地子集 —— 新建 `:feature-browse`：外跳守卫 `UriSchemeGuard`（19 行，`internal` → public）+
+  面包屑纯函数 `BreadcrumbPath`（109 行，从 `RepositoryModels` 函数级拆出）+ §4.1 的四组接口
+  `BrowseContracts`（只有接口没有实现）；测试随代码搬（`:app` 1733 → 1718，模块 15），接线扫描留 `:app` 并改名；
+  `:app` 源码改动 1 处（跨模块后 Kotlin 不对别模块公开属性做智能转换）。
+  **改变了模块 ABI**（新模块 + `isSafeExternalUrl` 转 public）；**B3 余下待裁决**（`SearchQuery` /
+  `SearchTarget` / `RepositoryModels` 其余被 `R.string`、core 收口函数、`RepoDeepLink` 三处钉住）——
+  见 §二 2.0.1 ⑳（一次提交，故 +1）。
 
 - **443**：B2b —— 阴影对 `CardShadow.kt` / `CardShadowModifier.kt` + `CardSurface` / `DrawerOptionRow`
   （691 行）搬进 `:ui-kit`，行为零变化；三颗可见性钉子（`sigmaToMaskFilterRadius` 与 `DrawerOptionRow`

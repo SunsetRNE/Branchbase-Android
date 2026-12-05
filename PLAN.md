@@ -1,6 +1,6 @@
 # Branchbase 后续计划（唯一入口）
 
-> **最后更新**：2026-12-05 · `main` 到 **443** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
+> **最后更新**：2026-12-05 · `main` 到 **444** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
 > **当前状态**：**已解除「暂缓」**。382–422 已全部落在 `main` 并通过 CI / Beta；M2 418 完成
 > `v2.0.1` 的签收归档（已验 / 未验见 `docs/specs/VERSION-NOTES.md` §二 ⓬）；426 落地 Phase 2
 > （`publish` 附件清单与发布页渠道表读 `tools/build/variants.json`）；427–433 是应用监控、OAuth
@@ -8,20 +8,23 @@
 > 回答本文 §五.3 / §五.5 两个未决问题；**435 落地 B1（`:theme-api` 纯令牌 745 行）**、
 > **436 落地 B2a（`:ui-kit` 图标清单 + 5 个零耦合组件，4,008 行）**、
 > **443 落地 B2b（阴影对 + `CardSurface` / `DrawerOptionRow`，691 行）**，三批都是行为零变化；
+> **444 落地 B3 的可落地子集**（新建 `:feature-browse`：外跳守卫 19 行 + 面包屑纯函数 109 行 +
+> §4.1 的四组接口；**B3 余下待裁决** —— `SearchQuery` / `SearchTarget` / `RepositoryModels` 其余被
+> `R.string`、core 收口函数、`RepoDeepLink` 三处钉住）；
 > **437 / 438 / 439 / 440 是四单构建提速**（交接清单改推导、`r8-floor` 与 `rust` 门禁改条件触发、
 > `dev` / `trial` 编译腿改只读缓存、本地快循环、perfBeta 抬内存、Beta 两段式发布、
 > `package-perf` 只读缓存、规格 §4.3 模块 ABI 口径）；**441 / 442 是登录引导重构与其真机修复八处**。
-> `versionName` **2.0.1**、`versionCode` **443**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
-> （run `47284429356`，tag `v2.0.1`，8 附件）。下一单从 `versionCode 444` 起
-> （**B3**：`:feature-browse` 骨架 + 只读模型 / 解析 + 引擎接口；读设置的 3 个组件与 `Theme.kt` /
-> `Motion.kt` 随 B3 的五组接口一起搬）。
+> `versionName` **2.0.1**、`versionCode` **444**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
+> （run `47284429356`，tag `v2.0.1`，8 附件）。下一单从 `versionCode 445` 起
+> （**先裁决 B3 余下的三个阻塞**：模块怎么拿字符串 / `optNonNullString`·`engineErrorStatus` 单一真源 /
+> `RepoDeepLink` 归属；裁决后要么补完 B3 余下、要么直接进 B4）。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
 ---
 
 ## 一、现在到哪了
 
-`main` 上 382–443 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 /
+`main` 上 382–444 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 /
 `versionCode` 424，425 回填发布记录，426 把 `publish` 链路接进变体注册表，427–433 是应用监控与
 OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rust 源码变化），
 **435 落地 B1（`:theme-api` 745 行）、436 落地 B2a（`:ui-kit` 4,008 行）、443 落地 B2b（阴影对 +
@@ -53,6 +56,7 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
 | 登录引导重构 | 441 | 未登录链路整条重做（方向「暗场点亮」）：品牌时刻（首次安装完整播放 2170ms，交接帧与系统启动画面对齐）、欢迎页 / 两个介绍页 / 设备码等待 / 换取令牌 / 密钥填写 / 失败页 / 文档弹层、`WaitingGlyph` 等待态；权限核对（`checkLoginScopes` 纯函数 + `ScopeGate` 拦截页 + 账号「已授予的权限」子页，授权登录零额外请求）；新增 5 个源文件 2,030 行 + 3 个钉子测试 523 行，图标清单 119 → 115 | 已完成（真机 dev 渠道验：首次启动动画丝滑、UI 符合预期；交接帧 160 / 112 未在真机上量过） |
 | 登录引导真机修复 | 442 | dev 包真机跑出的八处：遮罩 alpha 层级、scope 覆盖关系（`user`→`read:user` 等）、冷启动字形滑入、进程级冷启动判定、可打断的主题揭示（520→700ms）、切换器垫随主题走的画布底色、入口卡宽度上限顺序、终态帧浅色不再铺暗场层 | 已完成（①–⑤⑦⑧ 有真机现象；⑥ 切页闪白的成因是推断，待复验） |
 | lite 抽取 B2b | 443 | 阴影对 `CardShadow.kt` / `CardShadowModifier.kt` + `CardSurface` / `DrawerOptionRow`（691 行）搬进 `:ui-kit`，行为零变化；三颗可见性钉子（`sigmaToMaskFilterRadius` 与 `DrawerOptionRow` 转 public、`LocalIsDarkTheme` 的声明搬进模块 —— 后者是 434 / 436「零耦合」审计漏掉的耦合）；两个源码扫描测试留在 `:app` 改读模块（`CardShadowSourceTest` 扫 `app` + `../ui-kit` 两个根）；`:app` 源码只删 `Theme.kt` 的一行声明 | 已完成（**改变了模块 ABI**：`:ui-kit` 新增三个公开符号；真机冒烟未验：识屏不可用） |
+| lite 抽取 B3（可落地子集） | 444 | 新建 `:feature-browse`（namespace `com.branchbase.browse`，主源集零依赖）：外跳守卫 `UriSchemeGuard`（19 行，`internal` → public）+ 面包屑纯函数 `BreadcrumbPath`（109 行，从 `RepositoryModels` 1,383 → 1,280 行函数级拆出）+ §4.1 的四组接口 `BrowseContracts`（`BrowseEngine` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator` + `CachedJson`，只有接口没有实现）；测试随代码搬（`:app` 1733 → 1718，模块 15），接线扫描留 `:app` 并改名；`:app` 源码改动 1 处（`CrumbFlow` 把 `crumb.target` 绑局部 val —— 跨模块后 Kotlin 不对别模块公开属性做智能转换） | 已完成（**改变了模块 ABI**：新模块 + `isSafeExternalUrl` 转 public；**B3 余下待裁决**：`SearchQuery` / `SearchTarget` / `RepositoryModels` 其余被 `R.string`、core 收口函数、`RepoDeepLink` 三处钉住；真机冒烟未验：识屏不可用） |
 
 ### accessible profile（`-PuiProfile=accessible`）
 
@@ -165,8 +169,14 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
      `app` + `../ui-kit` 两个根、`CacheIoSourceTest` 改读模块里的 `CardSurface.kt`。
      **改变了模块 ABI**（新增三个公开符号）；`:app` 源码只删 `Theme.kt` 的一行声明。
      `Motion.kt` / `Theme.kt` 等读设置的留到 B3 与五组接口一起定。
-  4. **B3**（下一单，444）建 `:feature-browse`：只读模型 / 解析 / 路径面包屑 / 外跳守卫 + 引擎、缓存、偏好、
-     导航、可选增强（翻译 / 看图）接口；模块不 import `:app` 任何类型。
+  4. **B3** ◐ **部分落地（444）** 建 `:feature-browse`：外跳守卫 `UriSchemeGuard`（19 行）+ 面包屑纯函数
+     `BreadcrumbPath`（109 行，从 `RepositoryModels` 函数级拆出）+ §4.1 的四组接口 `BrowseContracts`
+     （`BrowseEngine` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator` + `CachedJson`，**只有接口没有实现**）；
+     模块不 import `:app` 任何类型。**余下待裁决**：`SearchQuery`（`R.string` ×9 + `engineErrorStatus` +
+     `optNonNullString`）、`SearchTarget`（`RepoDeepLink` 定义在 2,582 行的仓库壳，且 `toRepoDeepLink` 是
+     `internal`）、`RepositoryModels` 其余（`R.string` ×29 + `Context` ×2 + `optNonNullString`）——
+     三个阻塞是同一类问题（模块怎么拿字符串 / core 收口函数的单一真源 / `RepoDeepLink` 的归属），
+     裁决前不要开工（规格 §6：不在本批临时发明）。
   5. **B4** README 渲染器（翻译 / 看图按 `BrowseEnhancements?` 注入）。
   6. **B5** Issue / PR 只读（写入口留 `:app`，lite 传 null）。
   7. **B6** 仓库概览 / 列表 / 文件树 / 搜索 / 首页。

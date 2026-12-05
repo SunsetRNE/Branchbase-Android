@@ -61,6 +61,16 @@ include(":theme-api")
 // 移除步骤：删本目录 + 本行 include + :app 的依赖，再把 6 个文件移回 app 的 ui/（含 icons/）。
 include(":ui-kit")
 
+// 只读浏览功能模块（:app 与未来的 :appLite 共用），本批 B3 的可落地子集：
+// 外跳守卫 `UriSchemeGuard`（19 行）+ 面包屑纯函数 `BreadcrumbPath`（109 行，从 RepositoryModels 函数级拆出）
+// + 规格 §4.1 的接口 `BrowseContracts`（BrowseEngine / BrowseCache / BrowsePrefs / BrowseNavigator + CachedJson）。
+// 引擎、缓存、偏好、导航全部由壳注入；模块不 import :app 任何类型、不碰 R、不读设置。
+// 依赖方向单向：`:app / :appLite → :feature-browse → :ui-kit → :theme-api`（B4 起才会真依赖 :ui-kit）。
+// **本批不搬** SearchQuery / SearchTarget / RepositoryModels 其余（分别被 R.string、
+// `optNonNullString` / `engineErrorStatus` 单一真源、`RepoDeepLink` 的归属钉住 —— 待裁决，见规格 §5 / §8）。
+// 移除步骤：删本目录 + 本行 include + :app 的依赖，再把两个文件移回 app 的 ui/repository/。
+include(":feature-browse")
+
 // 作业日志独立模块（GitHub Actions 的 job 日志：取数 / 单飞合并 / 分段 / 缓存）：
 // 只认「jobId → 日志原文」这一个来源，不认识 GitHub / Token / RustBridge / Room / PageCache；
 // 日志来源与缓存由 :app 注入（见 ui/repository/JobLogWiring.kt）。

@@ -516,11 +516,14 @@ private fun CrumbFlow(layers: List<CrumbLayer>, onNavigate: (String) -> Unit, mo
             }
             layers.forEach { layer ->
                 layer.crumbs.forEach { crumb ->
+                    // B3 起 `Crumb` 在 `:feature-browse`：Kotlin 不对**别模块**的公开属性做智能转换
+                    // （属性可能带自定义 getter），所以先绑到局部 val 再判空 —— 行为与原来一致。
+                    val target = crumb.target
                     Text(
                         crumb.label,
                         fontSize = CRUMB_FONT_SIZE,
                         color = when {
-                            crumb.target == null -> Primer.TextTertiary
+                            target == null -> Primer.TextTertiary
                             crumb.current -> Primer.TextPrimary
                             else -> Primer.Blue500
                         },
@@ -528,8 +531,8 @@ private fun CrumbFlow(layers: List<CrumbLayer>, onNavigate: (String) -> Unit, mo
                         // 单行：一层就是一枚不可再折的 token，绝不把目录名按字符竖排
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = if (crumb.target != null) {
-                            Modifier.clickable { onNavigate(crumb.target) }
+                        modifier = if (target != null) {
+                            Modifier.clickable { onNavigate(target) }
                         } else {
                             Modifier
                         },

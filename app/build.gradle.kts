@@ -426,6 +426,10 @@ dependencies {
     // LocalizedText(+Compose) 294 行）；包名仍是 com.branchbase.ui / com.branchbase.ui.icons
     implementation(project(":ui-kit"))
 
+    // 只读浏览功能模块（B3：外跳守卫 + 面包屑纯函数 + §4.1 的四组接口）；
+    // 搬来的两个文件包名仍是 com.branchbase.ui.repository（split package，B7 收敛）
+    implementation(project(":feature-browse"))
+
     // core library desugaring：Sora Editor 的 language-textmate 要求
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 

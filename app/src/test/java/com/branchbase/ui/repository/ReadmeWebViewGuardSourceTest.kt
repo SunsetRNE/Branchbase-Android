@@ -1,12 +1,11 @@
 package com.branchbase.ui.repository
 
 import java.io.File
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * README WebView 的边界钉子（2.0.0 / versionCode 400）。
+ * README WebView 的**接线**钉子（2.0.0 / versionCode 400 起）。
  *
  * 三件事：
  * 1. **外跳只放行 http(s)**：`intent:` 能拉起任意 Activity、`javascript:` 在正文 WebView 里
@@ -15,28 +14,20 @@ import org.junit.Test
  *    本次加载的 nonce；
  * 3. **子资源由拦截器代取**：非图片一律空响应，图片自己取（不带 Cookie），
  *    相对 URL 先绝对化（否则在虚拟源下没有意义）。
+ *
+ * ## B3 的拆分
+ *
+ * 原 `UriSchemeGuardTest` 里的**纯函数**那条（「外跳只放行 http(s)」，直接调
+ * `isSafeExternalUrl`）随 `UriSchemeGuard.kt` 搬进 `:feature-browse`
+ * （现 `feature-browse/src/test/.../UriSchemeGuardTest.kt`）。本文件只留**按路径扫 `:app` 源码**的
+ * 5 条 —— 它们钉的是 `ReadmeWebView.kt` 的接线，与模块无关，所以留在 `:app`，类名随之改成
+ * `ReadmeWebViewGuardSourceTest`（两个模块里不再各有一个同名类干不同的事）。
  */
-class UriSchemeGuardTest {
+class ReadmeWebViewGuardSourceTest {
 
     private fun source(path: String) = File(path).readText()
 
     private val readmePath = "src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt"
-
-    @Test
-    fun `外跳只放行_http_与_https`() {
-        assertTrue(isSafeExternalUrl("https://github.com/o/r"))
-        assertTrue(isSafeExternalUrl("http://example.com/page"))
-        assertTrue(isSafeExternalUrl("HTTPS://GitHub.com/x"))
-
-        assertFalse("javascript: 会在正文 WebView 里执行", isSafeExternalUrl("javascript:alert(1)"))
-        assertFalse("intent: 可以拉起任意 Activity", isSafeExternalUrl("intent://scan/#Intent;scheme=zxing;end"))
-        assertFalse(isSafeExternalUrl("file:///data/data/com.branchbase/files/x"))
-        assertFalse(isSafeExternalUrl("content://com.android.providers.media/documents/1"))
-        assertFalse(isSafeExternalUrl("branchbase://oauth/callback?code=x"))
-        assertFalse(isSafeExternalUrl("mailto:a@b.com"))
-        assertFalse(isSafeExternalUrl("https://"))
-        assertFalse(isSafeExternalUrl(null))
-    }
 
     @Test
     fun `虚拟源与_CSP_只认本次加载的_nonce`() {
@@ -93,6 +84,7 @@ class UriSchemeGuardTest {
         assertTrue(src.contains("setAcceptThirdPartyCookies(this, false)"))
         assertTrue(src.contains("MIXED_CONTENT_NEVER_ALLOW"))
         assertTrue(src.contains("setJavaScriptCanOpenWindowsAutomatically(false)"))
+        // 守卫本身已搬进 :feature-browse（B3），这里仍跨模块调它，确认公开可见
         assertTrue("外跳守卫必须走 http(s) 判定", isSafeExternalUrl("https://github.com"))
     }
 }

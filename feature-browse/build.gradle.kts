@@ -1,0 +1,71 @@
+plugins {
+    // 本批全是纯 Kotlin（无 Compose），所以不挂 compose 编译器插件；B4 起搬 README 渲染器时再加
+    // （加插件不改公开 API，见规格 §4.3）。与 :joblogs 同款组合。
+    alias(libs.plugins.android.library)
+}
+
+/**
+ * :feature-browse —— 只读浏览功能模块（`:app` 与未来的 `:appLite` 共用），本批是 **B3 的可落地子集**。
+ *
+ * ## 为什么独立成模块
+ *
+ * 1. `:appLite`（只读浏览的精简壳）不能反过来依赖 `:app`，只读页面 / 模型 / 解析要先成为独立模块；
+ * 2. 依赖方向单向：`:app / :appLite → :feature-browse → :ui-kit → :theme-api`；
+ * 3. 引擎、缓存、偏好、导航、可选增强全部由壳注入（§4.1 的接口），模块不 import `:app` 任何类型、
+ *    不 import `RustBridge` / `SessionRepository` / `SearchCacheManager` / `:translate` / `:imageviewer` / `:editor`；
+ * 4. 移除步骤：删本目录 + settings.gradle.kts 的 include + :app 的依赖，
+ *    再把 `UriSchemeGuard.kt` 与 `BreadcrumbPath.kt` 移回 `app/src/main/java/com/branchbase/ui/repository/`。
+ *
+ * ## B3（本批）搬了什么
+ *
+ * - `ui/repository/UriSchemeGuard.kt`（19 行）：外跳守卫 `isSafeExternalUrl` —— `internal` → **public**
+ *   （`:app` 的 `ReadmeWebView` 两处调用点跨模块读不到 `internal`）；
+ * - `ui/repository/BreadcrumbPath.kt`（109 行）：面包屑纯函数 `Crumb` / `CrumbLayer` / `breadcrumbLayers` /
+ *   `CrumbLine` / `wrapCrumbs` / `CrumbRow` / `crumbRows` —— 从 `RepositoryModels.kt` **函数级**拆出
+ *   （无 `R` / 无 `Context` / 无 core 收口函数），调用点 `RepositoryListScreens.kt` 一行未改；
+ * - `browse/BrowseContracts.kt`：规格 §4.1 的接口 —— `BrowseEngine` / `BrowseCache` / `BrowsePrefs` /
+ *   `BrowseNavigator` + `CachedJson`。**接口在模块侧、实现由壳注入**（与 `:joblogs` / `:imageviewer` 同做法）。
+ *
+ * **本批改变了模块 ABI**：新建模块，`isSafeExternalUrl` 由 `internal` 转 public（新增模块的公开面）。
+ *
+ * ## B3 明确不搬（三个阻塞，不是「以后再说」而是**待裁决**，见规格 §5 / §8 与 BACKLOG）
+ *
+ * - `SearchQuery.kt`（198 行）：`R.string` ×9 + `engineErrorStatus` + `optNonNullString`；
+ * - `SearchTarget.kt`（110 行）：`RepoDeepLink` 定义在 2,582 行的 `RepositoryScreen.kt`（仓库壳，不搬），
+ *   且 `toRepoDeepLink` 是 `internal`、`:app` 在用；
+ * - `RepositoryModels.kt` 其余（1,280 行）：`R.string` ×29 + `Context` ×2 + `optNonNullString`。
+ *
+ * 三个阻塞是同一类问题：**模块怎么拿字符串**（`LocalizedText` 携带 `@StringRes Int`，构造方必须有 `R`；
+ * 字符串按规格 B5 / B6 才搬）、**`optNonNullString`（517 处 / 49 文件）与 `engineErrorStatus`（23 处 / 9 文件）
+ * 是 401 的单一真源**（搬进模块要么重复一份、要么给它们找共享位置）、**`RepoDeepLink`（52 处 / 8 文件）的归属**。
+ * 规格 §6 明确「不在本批临时发明」，所以本批只搬真正零耦合的两块。
+ *
+ * `BrowseEnhancements` + `TranslateHost` / `ImageHost` 留到 B4（README 渲染器，能力注入）：
+ * 草案里这两个类型**没有定义**，现在落它等于凭空发明没有调用方的 API（规格 §6），
+ * 而且 B4 一定会改它们的签名 —— 提前公开只会让依赖链多一次重编（§4.3）。
+ *
+ * ## 包名口径（与 B1 / B2a / B2b 相同）
+ *
+ * 搬来的文件保持 `com.branchbase.ui.repository`（跨模块 split package，`:app` 的 import 一行未改；
+ * **包名收敛统一放到 B7**）；新接口用干净的 `com.branchbase.browse`。
+ * 模块 `namespace = "com.branchbase.browse"`。
+ */
+android {
+    namespace = "com.branchbase.browse"
+    compileSdk = 36
+
+    defaultConfig {
+        minSdk = 24
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // 本批主源集**零依赖**：两块纯件只用 Kotlin 标准库（`java.net.URI`），接口只有 `suspend`（语言特性）。
+    // B4 起搬 README 渲染器时再加 Compose BOM + ui + material3 + `:ui-kit` / `:theme-api`。
+    testImplementation(libs.junit)
+}
