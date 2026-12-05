@@ -370,6 +370,53 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    ④ 模块里的 `internal` 扩展（`optNullableString` / `optText`）只有模块自己用，保持 `internal` 即可，
    不必为「以后可能要用」提前公开（§4.3：公开面越小越稳）。
 
+㉒ **B4a：`MarkdownBody` 纯渲染搬进 `:feature-browse`**（2026-12-05，versionCode 446）：
+   B4 原范围（README 渲染器 + 读设置的 3 个组件 + `Theme.kt` / `Motion.kt`，约 3,550 行 / 2 个模块 / 8 类注入）
+   一单做不完，由用户裁决拆成三单：**B4a = 446（本单）**、B4b = 447（`ReadmeWebView` 能力注入 + 首次定义
+   `BrowseEnhancements` / `TranslateHost` / `ImageHost`）、B4c = 448（读设置的 3 个组件 + `Theme.kt` / `Motion.kt`
+   随设置注入接口）。
+
+   - **模块侧**：`feature-browse/build.gradle.kts` 挂上 compose 编译器插件（`libs.plugins.kotlin.compose`，
+     与 `:ui-kit` 同款组合），并新增 `implementation(project(":theme-api"))` / `implementation(project(":ui-kit"))` /
+     `implementation(libs.androidx.material3)` —— B3 / B3 余下只用到 `Color` 这个值类，所以当时没挂插件。
+   - **搬入 `ui/repository/MarkdownBody.kt`（604 → 609 行）**：评论正文的块级解析 `parseMarkdownBlocks` /
+     `toggleTaskLine`、行内 `inlineMarkdown`、`@Composable MarkdownBody`、`MdBlock`、`MarkdownLinkBase`。
+     **只改两行**：原来两处直接读 `:app` 资源 ID 的写法改成
+     `LocalBrowseStrings.current.text(BrowseTextKey.STATE_COMPLETED / ACTION_COPY)` —— 模块只出 key，壳映射成自己的资源。
+   - **新增 `browse/BrowseStrings.kt`**：`BrowseStrings` 接口（`@Composable fun text(key: BrowseTextKey): String`）+
+     `LocalBrowseStrings`（`staticCompositionLocalOf`，默认值是 `error(...)`：漏 provide 宁可当场崩，也不要静默显示成 key 名）。
+     为什么是 CompositionLocal 而不是给组合函数加参数：加参数要改 `MarkdownBody` 的公开签名、还要每个调用点**记得传**，
+     忘了就是运行期少一句话；放进根组合 provide 一次，模块里所有组合函数都能读到。
+   - `BrowseTextKey` 新增 2 个 key（`STATE_COMPLETED` / `ACTION_COPY`），壳侧唯一映射点 `browse/BrowseTextShell.kt` 补 2 行；
+     壳侧新增 `browse/BrowseStringsShell.kt`（`AppBrowseStrings`：`stringResource(key.res())`），
+     根组合 `BranchbaseTheme` provide 一次（`Theme.kt` 加 1 行 + 2 个 import）。
+   - **`:app` 调用点零改动**（同包 split package，`:app` 的 5 处 `MarkdownBody(...)` 一行未改）。
+
+   **测试**：`MarkdownBodyTest`（20 条纯函数断言）随代码搬进模块；`:app` 新增 `BrowseStringsWiringTest` 2 条
+   （根组合必须 provide `LocalBrowseStrings` + 模块的 `MarkdownBody.kt` 不许再出现 `R` / `stringResource`）。
+   **新条数口径**：`:app` **1703 / 0 / 1 skipped**（1721 − 20 + 2）、`:feature-browse` **59 / 0 / 0**（39 + 20）、
+   `:core-json` 14、`:editor` 17、`:joblogs` 22、`:downloader` 47、`:imageviewer` 10；
+   `:translate` 本机仍有 9 条已知的中文方法名 `NoClassDefFoundError`（不算本单）。
+   两个源码扫描测试的根本来就已经覆盖模块（`RegexHoistTest` 三个根、`ThemeConvergenceTest` 两个 `ui` 根），本单无需改。
+
+   **本批改变了模块 ABI**（规格 §4.3）：新增 `BrowseStrings` / `LocalBrowseStrings` / 2 个 key + `MarkdownBody` 的全部符号。
+   验证：本机 `assembleDebug`（12m04s）与 `assemblePerfBeta`（15m47s）分开跑，两个包 `aapt2` 都是 **versionCode 446**；
+   debug 34,617,520 B、perfBeta **17,609,336 B**；`apk-stats` class_defs **6,264**、icons 0、`Lcom/branchbase/*` 11、
+   `baseline.prof` 6,085 B / profm 729 B、四项断言通过；模块源码扫描（`:feature-browse/src` + `:core-json/src`）
+   0 处 `com.branchbase.R`、0 处 `AppPrefs` / `SessionRepository` / `RustBridge` / `MotionRuntime` / `ElementMotion`、
+   0 处 `ImageViewerDialog` / `TranslateRuntime` / `TranslateBridge` / `TranslatePage` / `TranslateSettings` /
+   `LocalTranslateBubbleHost` / `LiveBackdropGate` / `Logger` / `FontRuntime` / `BuiltinFont` / `UserFonts`；
+   i18n / EN / variants / variant-matrix 门禁通过；未改 Rust（cargo test 未跑）。**真机冒烟未验**（识屏不可用）。
+
+   **踩点（给 B4b）**：① `ReadmeWebView`（1,599 行）的注入面是 **8 类** —— 引擎 `resolveLink`（1 处）、看图（1 处）、
+   日志（10 处）、玻璃栏安全阀（1 处）、字体三件套（`BuiltinFont` / `UserFonts` / `FontRuntime.pick` + `FontPick` 类型本身）、
+   7 个字体 Web 常量（只有它用，可函数级拆出）、`:translate` 的 7 个符号 + `:app` 的 `LocalTranslateBubbleHost`、
+   正文 CSS 资产 `assets/github-markdown-light.css`；`TranslateHost` 要包住 `@JavascriptInterface` 的 `TranslateBridge`、
+   `TranslatePage.Assets`、`TranslatePageSnapshot` / `TranslatePageCommands` / `TranslatePagePayload` 与悬浮球宿主的
+   `bind` / `unbind` / `update`。② 模块与 `:app` **同包同名**的顶层声明会撞 facade 类（`XxxKt`）——
+   壳侧薄封装必须放在**另一个文件名**里（445 的 `RepositoryTextShell.kt` 就是这个口径）。
+   ③ 模块组合函数读文案一律走 `LocalBrowseStrings`（本单立的规矩），不要再把 `R` 写回模块。
+
 ⑲ **B2b：阴影对 + `CardSurface` / `DrawerOptionRow` 搬进 `:ui-kit`**（2026-12-05，versionCode 443）：
    按 434 规格 §5 的 B2b，把 4 个文件共 **691 行**从 `app/src/main/java/com/branchbase/ui/` 搬到
    `ui-kit/src/main/java/com/branchbase/ui/`：`theme/CardShadow.kt`（210，`ShadowLayer` / `ShadowRule` /
@@ -8377,7 +8424,16 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（445 → 129）
+## 三、`versionCode` 流水（446 → 129）
+
+- **446**：B4a —— `MarkdownBody`（604 行）搬进 `:feature-browse`：模块挂 compose 编译器插件 + `:theme-api` /
+  `:ui-kit` / material3 依赖；两处文案改成读 `LocalBrowseStrings`（模块只出 key，壳映射成 `R`）；
+  新增 `BrowseStrings` 接口 + `LocalBrowseStrings` + 2 个 key（`STATE_COMPLETED` / `ACTION_COPY`），
+  壳侧 `browse/BrowseStringsShell.kt` 实现、根组合 `BranchbaseTheme` provide 一次；`:app` 调用点零改动。
+  测试随代码搬（`MarkdownBodyTest` 20 条进模块）+ `:app` 新增 `BrowseStringsWiringTest` 2 条。
+  **改变了模块 ABI**（`BrowseStrings` / `LocalBrowseStrings` / 2 个 key + `MarkdownBody` 全部符号）；
+  `:app` 1703 / 0 / 1、`:feature-browse` 59、`:core-json` 14 —— 见 §二 2.0.1 ㉒（一次提交，故 +1）。
+  **B4 拆三单（用户裁决）**：B4a = 446、B4b = 447（`ReadmeWebView` 能力注入）、B4c = 448（读设置组件 + `Theme.kt` / `Motion.kt`）。
 
 - **445**：B3 余下 —— D6 三件事裁决后补完：新建 `:core-json`（`optNonNullString` + 认码 /
   `engineErrorStatus`，Kotlin 包名仍是 `com.branchbase.core`，`:app` 的 import 零改）；

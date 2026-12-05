@@ -87,6 +87,12 @@ enum class BrowseTextKey {
     REPO_PAGE_PULL_REQUESTS,
     REPO_PAGE_COMMITS,
     REPO_PAGE_SETTINGS,
+
+    // ── Markdown 正文（ui/repository/MarkdownBody.kt，versionCode 446 / B4a） ──
+    /** 任务清单已勾选时的读屏文案（勾选图标的 `contentDescription`）。 */
+    STATE_COMPLETED,
+    /** 代码块工具条上的「复制」。 */
+    ACTION_COPY,
 }
 
 /**

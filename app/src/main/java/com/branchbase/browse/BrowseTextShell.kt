@@ -81,6 +81,10 @@ internal fun BrowseTextKey.res(): Int = when (this) {
     BrowseTextKey.REPO_PAGE_PULL_REQUESTS -> R.string.repo_page_pull_requests
     BrowseTextKey.REPO_PAGE_COMMITS -> R.string.repo_page_commits
     BrowseTextKey.REPO_PAGE_SETTINGS -> R.string.repo_page_settings
+
+    // ── Markdown 正文（versionCode 446 / B4a） ──
+    BrowseTextKey.STATE_COMPLETED -> R.string.state_completed
+    BrowseTextKey.ACTION_COPY -> R.string.action_copy
 }
 
 /** 模块文案的资源 ID（`:app` 的单测按资源 ID 断言事件文案时用；渲染走 [toLocalizedText]）。 */

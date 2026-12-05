@@ -1,11 +1,14 @@
 plugins {
-    // 本批全是纯 Kotlin（无 Compose），所以不挂 compose 编译器插件；B4 起搬 README 渲染器时再加
-    // （加插件不改公开 API，见规格 §4.3）。与 :joblogs 同款组合。
+    // AGP 9 内置 Kotlin 支持 + Compose 编译器插件（与 :ui-kit / :imageviewer / :editor 同款组合，
+    // 不需要再写 buildFeatures.compose）。B3 / B3 余下两批全是纯 Kotlin（只有 `Color` 这个值类），
+    // 所以当时没挂；**B4a（versionCode 446）起搬 MarkdownBody（带 `@Composable`），必须挂上**。
     alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.compose)
 }
 
 /**
- * :feature-browse —— 只读浏览功能模块（`:app` 与未来的 `:appLite` 共用），本批是 **B3 的可落地子集**。
+ * :feature-browse —— 只读浏览功能模块（`:app` 与未来的 `:appLite` 共用）。
+ * 本文件是**逐批累积**的：B3 骨架（444）→ B3 余下（445）→ **B4a（446，本批：MarkdownBody 纯渲染）**。
  *
  * ## 为什么独立成模块
  *
@@ -40,9 +43,33 @@ plugins {
  * 是 401 的单一真源**（搬进模块要么重复一份、要么给它们找共享位置）、**`RepoDeepLink`（52 处 / 8 文件）的归属**。
  * 规格 §6 明确「不在本批临时发明」，所以本批只搬真正零耦合的两块。
  *
- * `BrowseEnhancements` + `TranslateHost` / `ImageHost` 留到 B4（README 渲染器，能力注入）：
+ * `BrowseEnhancements` + `TranslateHost` / `ImageHost` 留到 **B4b**（README 渲染器，能力注入）：
  * 草案里这两个类型**没有定义**，现在落它等于凭空发明没有调用方的 API（规格 §6），
- * 而且 B4 一定会改它们的签名 —— 提前公开只会让依赖链多一次重编（§4.3）。
+ * 而且 B4b 一定会改它们的签名 —— 提前公开只会让依赖链多一次重编（§4.3）。
+ *
+ * ## B3 余下（versionCode 445）搬了什么
+ *
+ * `browse/BrowseText.kt`（`BrowseTextKey` 54 个 key + `BrowseText`）、`ui/search/{SearchQuery,SearchType,
+ * SearchTarget}.kt`、`ui/repository/{RepositoryModels,RepoDeepLink}.kt`；模块只返回 key，壳映射成 `R`。
+ *
+ * ## B4a（versionCode 446）搬了什么
+ *
+ * - `ui/repository/MarkdownBody.kt`（604 行）：评论正文的 Markdown 渲染 —— 块级解析 `parseMarkdownBlocks` /
+ *   `toggleTaskLine` / 行内 `inlineMarkdown` / `@Composable MarkdownBody`。搬进来只改一处：
+ *   原来 2 处 `stringResource(R.string.…)` 改成读 `LocalBrowseStrings`（模块侧的 key → 壳映射），
+ *   依赖 `:theme-api`（`Primer`）+ `:ui-kit`（`BranchbaseIcons`）+ material3；
+ * - `browse/BrowseStrings.kt`：`BrowseStrings` 接口 + `LocalBrowseStrings`（**壳在根组合里 provide**，
+ *   模块的组合函数只认 key，不碰 `R`）；
+ * - 测试随代码搬（`MarkdownBodyTest` 20 条纯函数断言）。
+ *
+ * **本批改变了模块 ABI**：新增 `BrowseStrings` / `LocalBrowseStrings` / 2 个 key + MarkdownBody 的全部符号。
+ *
+ * ## B4 的拆单（用户裁决，2026-12-05）
+ *
+ * B4 原范围（README 渲染器 + 读设置的 3 个组件 + `Theme.kt` / `Motion.kt`，约 3,550 行 / 2 个模块 /
+ * 8 类注入）一单做不完，拆成三单：**B4a = 446**（本批，`MarkdownBody` 纯渲染）、
+ * **B4b = 447**（`ReadmeWebView` 能力注入 + 首次定义 `BrowseEnhancements` / `TranslateHost` / `ImageHost`）、
+ * **B4c = 448**（读设置的 3 个组件 + `Theme.kt` / `Motion.kt` 随设置注入接口）。
  *
  * ## 包名口径（与 B1 / B2a / B2b 相同）
  *
@@ -71,9 +98,17 @@ dependencies {
 
     // `LabelChip.onColor` / `color` 用 `androidx.compose.ui.graphics.Color`（纯值类，不带 `@Composable`，
     // 所以**不需要** compose 编译器插件；B4 搬 README 渲染器时再连插件一起加）。
-    // 版本由 Compose BOM 决定（与 `:theme-api` / `:ui-kit` 同一份），不单独写版本号。
+    // 版本由 Compose BOM 决定（与 `:theme-api` / `:ui-kit` 同一份），不单独写版本号 ——
+    // 单独写 `implementation(libs.androidx.ui)` 会解析不出版本（`Could not find androidx.compose.ui:ui:`）。
     implementation(platform(libs.androidx.compose.bom))
+    // Modifier / Alignment / clip / Color / AnnotatedString / dp·sp（B3 余下起 `LabelChip.onColor` 就用它）
     implementation(libs.androidx.ui)
+    // B4a（versionCode 446）起：MarkdownBody 的 `Icon` / `Text`
+    // （foundation 的 background / layout / shape / horizontalScroll 由它传递，与 `:ui-kit` 同一口径）
+    implementation(libs.androidx.material3)
+    // B4a 起：MarkdownBody 的 `Primer.*`（`:theme-api` 纯令牌）与 `BranchbaseIcons`（`:ui-kit` 图标清单）
+    implementation(project(":theme-api"))
+    implementation(project(":ui-kit"))
 
     testImplementation(libs.junit)
     // JVM 单测里 android.jar 的 org.json 是空壳（方法抛 not mocked），补真实实现

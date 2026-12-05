@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.branchbase.R
+import com.branchbase.browse.AppBrowseStrings
+import com.branchbase.browse.LocalBrowseStrings
 import com.branchbase.ui.settings.FontRuntime
 
 /**
@@ -148,6 +150,9 @@ fun BranchbaseTheme(
         LocalPrimerPalette provides palette,
         LocalThemeMode provides mode,
         LocalIsDarkTheme provides dark,
+        // 模块组合函数的文案入口（versionCode 446 / B4a）：`:feature-browse` 只出 key，
+        // 由这里换成 `:app` 自己的资源。放在根组合里 provide 一次，模块的调用点零改动。
+        LocalBrowseStrings provides AppBrowseStrings,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
