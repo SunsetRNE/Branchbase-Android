@@ -121,6 +121,7 @@ import com.branchbase.ui.repository.CloneProgressDialog
 import com.branchbase.ui.repository.GIT_WORKBENCH_LOG_TAG
 import com.branchbase.ui.repository.RepoDeepLink
 import com.branchbase.ui.repository.RepoRelation
+import com.branchbase.ui.repository.labelRes
 import com.branchbase.ui.repository.clonePhaseText
 import com.branchbase.ui.repository.gitAuthorEmail
 import com.branchbase.ui.repository.gitAuthorName

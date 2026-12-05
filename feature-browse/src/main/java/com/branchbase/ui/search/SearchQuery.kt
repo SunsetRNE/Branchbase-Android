@@ -1,11 +1,10 @@
 package com.branchbase.ui.search
 
-import androidx.annotation.StringRes
+import com.branchbase.browse.BrowseText
+import com.branchbase.browse.BrowseTextKey
 import com.branchbase.core.engineErrorStatus
 import com.branchbase.core.optNonNullString
 import org.json.JSONObject
-import com.branchbase.R
-import com.branchbase.ui.LocalizedText
 
 /**
  * 搜索链路的纯逻辑（查询组装 / 缓存键 / 错误分级）。
@@ -13,6 +12,13 @@ import com.branchbase.ui.LocalizedText
  * 单独成文件是为了可单测：这三件事都是「改一行就可能悄悄坏掉」的地方 ——
  * 查询串少了语言限定就搜出别的语言、缓存键少了账号就会串私有结果、
  * 限流被当成网络错误用户就不知道该等还是该改搜索词。
+ *
+ * ## 模块口径（versionCode 445 / D6 裁决 ①）
+ *
+ * 本文件已搬进 `:feature-browse`：模块不碰 `R`，所以三处文案函数返回 [BrowseText]（key + 参数），
+ * 由壳映射成自己的 `R.string` —— `:app` 侧的 `friendlySearchError` / `resultCountText` /
+ * `loadMoreText` 三个同名薄封装保留原签名与 `LocalizedText` 返回值，调用点一行未改。
+ * 可见性由 `internal` 转 **public**（跨模块读不到 `internal`）。
  */
 
 /**
@@ -23,7 +29,7 @@ import com.branchbase.ui.LocalizedText
  * 注意**不要**在这里拼 `page` / `per_page`：它们是 URL 参数而不是查询词，
  * 拼进来会被当成搜索关键字（GitHub 的 search 语法里没有 page 限定符）。
  */
-internal fun buildSearchQuery(
+fun buildSearchQuery(
     query: String,
     type: SearchType,
     language: String?,
@@ -62,7 +68,7 @@ internal fun buildSearchQuery(
  * 键里用 [SearchType.cacheKey]（稳定英文）而不是展示文案 —— 缓存是**落库**的，
  * 切一次界面语言不该让整张缓存表变成读不到的孤儿。
  */
-internal fun searchCacheKey(
+fun searchCacheKey(
     type: SearchType,
     query: String,
     language: String?,
@@ -86,7 +92,7 @@ internal fun searchCacheKey(
  * 状态码与 GitHub 的 message 都在里面，所以这里能区分限流 / 语法错误 / 未登录 / 网络问题。
  * 原来一律回「搜索失败，请稍后重试（可能触发速率限制）」——用户既不知道等多久，也不知道是不是自己搜错了。
  */
-internal fun friendlySearchError(raw: String?): LocalizedText {
+fun searchErrorText(raw: String?): BrowseText {
     val msg = raw.orEmpty()
     // 状态码走唯一一处解析（`engineErrorStatus` 同时认新码与旧文案），不在本函数里再写一份
     // 「contains("403")」—— 那既会把正文里的数字当成状态码，也会在引擎换码后静默失效。
@@ -95,23 +101,23 @@ internal fun friendlySearchError(raw: String?): LocalizedText {
         status == 429 || status == 403 ||
             msg.contains("rate limit", ignoreCase = true) ||
             msg.contains("secondary rate", ignoreCase = true) ->
-            LocalizedText(R.string.search_error_rate_limited)
+            BrowseText(BrowseTextKey.SEARCH_ERROR_RATE_LIMITED)
 
         // 422 里有一类是「翻到底了」：GitHub 只提供前 1000 条搜索结果，
         // 再往下翻会返回这条 message。把它当成语法错误会让用户白改筛选。
-        searchResultCapReached(msg) -> LocalizedText(R.string.search_error_cap_reached)
+        searchResultCapReached(msg) -> BrowseText(BrowseTextKey.SEARCH_ERROR_CAP_REACHED)
 
         status == 422 ||
             msg.contains("Validation Failed", ignoreCase = true) ||
             msg.contains("validation failed", ignoreCase = true) ->
-            LocalizedText(R.string.search_error_validation)
+            BrowseText(BrowseTextKey.SEARCH_ERROR_VALIDATION)
 
         status == 401 || msg.contains("Bad credentials", ignoreCase = true) ->
-            LocalizedText(R.string.search_error_unauthorized)
+            BrowseText(BrowseTextKey.SEARCH_ERROR_UNAUTHORIZED)
 
-        msg.isBlank() -> LocalizedText(R.string.search_error_no_response)
+        msg.isBlank() -> BrowseText(BrowseTextKey.SEARCH_ERROR_NO_RESPONSE)
 
-        else -> LocalizedText(R.string.search_error_raw, listOf(msg.take(120)))
+        else -> BrowseText(BrowseTextKey.SEARCH_ERROR_RAW, listOf(msg.take(120)))
     }
 }
 
@@ -122,7 +128,7 @@ internal fun friendlySearchError(raw: String?): LocalizedText {
  * `Only the first 1000 search results are available`。这是「翻到头了」，不是用户搜错了，
  * 所以单独判出来：既换一句能行动的提示，也让底部「加载更多」按钮收掉（否则用户会一直点、一直报错）。
  */
-internal fun searchResultCapReached(raw: String?): Boolean {
+fun searchResultCapReached(raw: String?): Boolean {
     val msg = raw.orEmpty()
     return msg.contains("first 1000 search results", ignoreCase = true) ||
         msg.contains("1000 search results", ignoreCase = true)
@@ -135,13 +141,13 @@ internal fun searchResultCapReached(raw: String?): Boolean {
  * 直接写「共 1200 个结果」会让人以为能翻到 1200 条。这里把「已显示多少 / 共多少」说清楚，
  * 避免用户反复下拉却"加载不出来"。
  */
-internal fun resultCountText(total: Long, shown: Int, @StringRes unitRes: Int): LocalizedText =
+fun searchResultCountText(total: Long, shown: Int, unit: BrowseText): BrowseText =
     if (total <= shown) {
-        LocalizedText(R.string.result_count_all, listOf(total, LocalizedText(unitRes)))
+        BrowseText(BrowseTextKey.RESULT_COUNT_ALL, listOf(total, unit))
     } else {
-        LocalizedText(
-            R.string.result_count_partial,
-            listOf(shown, total, LocalizedText(unitRes)),
+        BrowseText(
+            BrowseTextKey.RESULT_COUNT_PARTIAL,
+            listOf(shown, total, unit),
         )
     }
 
@@ -152,7 +158,7 @@ internal fun resultCountText(total: Long, shown: Int, @StringRes unitRes: Int): 
  * @param total 服务端返回的总量（`total_count`）
  * @param shown 当前列表里已展示的条数
  */
-internal data class PagingState(val page: Int, val total: Long, val shown: Int) {
+data class PagingState(val page: Int, val total: Long, val shown: Int) {
     /** 还有没有下一页：已展示数没到总量，且这一页不是空的（服务端 total 可能虚高）。 */
     val hasMore: Boolean get() = shown > 0 && shown < total
 }
@@ -163,7 +169,7 @@ internal data class PagingState(val page: Int, val total: Long, val shown: Int) 
  * 为什么要去重：GitHub 的分页在数据变动时会出现**同一项跨页重复**（尤其按 stars/updated 排序时），
  * 不去重会让列表里冒出重复卡片。去重保留先出现的那份（顺序即服务端顺序）。
  */
-internal fun <T> mergePage(existing: List<T>, incoming: List<T>, key: (T) -> String): List<T> {
+fun <T> mergePage(existing: List<T>, incoming: List<T>, key: (T) -> String): List<T> {
     if (incoming.isEmpty()) return existing
     val seen = existing.mapTo(HashSet()) { key(it) }
     val merged = existing.toMutableList()
@@ -180,11 +186,11 @@ internal fun <T> mergePage(existing: List<T>, incoming: List<T>, key: (T) -> Str
  * 用「**本页实际拿到多少条**」而不是固定 30 推断：GitHub 的 `per_page` 默认 30，
  * 但最后一页可能不足；若按固定步长推进，遇到服务端限流返回空页就会永远卡在同一页。
  */
-internal fun nextPage(currentPage: Int, received: Int): Int = if (received <= 0) currentPage else currentPage + 1
+fun nextPage(currentPage: Int, received: Int): Int = if (received <= 0) currentPage else currentPage + 1
 
 /** 底部「加载更多」的文案（既说清进度，也避免用户以为能一直下拉）。 */
-internal fun loadMoreText(shown: Int, total: Long): LocalizedText =
-    LocalizedText(R.string.search_load_more_progress, listOf(shown, total))
+fun searchLoadMoreText(shown: Int, total: Long): BrowseText =
+    BrowseText(BrowseTextKey.SEARCH_LOAD_MORE_PROGRESS, listOf(shown, total))
 
 /**
  * PR 搜索结果里「是否已合并」（纯函数，便于单测）。
@@ -194,5 +200,5 @@ internal fun loadMoreText(shown: Int, total: Long): LocalizedText =
  * （issue #2 B-4，真机截图是整列紫色 Merged 徽章）。走 `optNonNullString` 后，
  * JSON `null` 归一成空串，未合并的 PR 才回落到 `state` 徽章。
  */
-internal fun isPullMerged(pullRequest: JSONObject?): Boolean =
+fun isPullMerged(pullRequest: JSONObject?): Boolean =
     pullRequest != null && pullRequest.optNonNullString("merged_at").isNotBlank()

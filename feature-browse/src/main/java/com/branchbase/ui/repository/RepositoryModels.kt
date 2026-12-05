@@ -2,14 +2,20 @@ package com.branchbase.ui.repository
 
 import org.json.JSONArray
 import org.json.JSONObject
-import android.content.Context
-import androidx.annotation.StringRes
-import com.branchbase.R
-import com.branchbase.ui.LocalizedText
+import com.branchbase.browse.BrowseText
+import com.branchbase.browse.BrowseTextKey
 import com.branchbase.core.optNonNullString
 
 /**
  * 仓库详情页数据模型与 JSON 解析（对齐 `core/src/html` 解析器的输出 + GitHub REST）。
+ *
+ * ## 模块口径（versionCode 445 / D6 裁决 ①）
+ *
+ * 本文件已搬进 `:feature-browse`：模块不碰 `R`、不认识 `Context`，所以原先返回 `@StringRes Int` /
+ * `LocalizedText` 的地方一律改成返回 [BrowseTextKey] / [BrowseText]（key + 参数），由壳映射成自己的
+ * `R.string` —— `:app` 侧保留同名薄封装与扩展属性（`pullMergeHintRes` / `pullLocalResolveHintRes` /
+ * `CommentItem.badgeRes` / `RepoRelation.labelRes`），调用点一行未改。
+ * `parseDestination` 由 `internal` 转 **public**（`:app` 的 `RepositoryListScreens.kt` 在用）。
  */
 
 // ── 仓库信息（GET /repos/{owner}/{repo}） ──
@@ -130,7 +136,7 @@ fun parseRepoInfo(json: String): RepoInfo? = runCatching {
     )
 }.getOrNull()
 
-internal fun parseDestination(d: JSONObject): Destination =
+fun parseDestination(d: JSONObject): Destination =
     Destination(
         type = d.optNonNullString("type"),
         owner = d.optNonNullString("owner").takeIf { it.isNotBlank() },
@@ -596,18 +602,19 @@ data class CommentItem(
     val isEdited: Boolean = false,
 ) {
     /**
-     * 徽章的**资源 ID**（没有徽章时返回 null）：作者优先于协作者身份。
+     * 徽章的**文案 key**（没有徽章时返回 null）：作者优先于协作者身份。
      *
-     * 模型层不认识 Context，所以只给 ID。顺带修掉一个 i18n 缺口：
+     * 模型层不认识 Context、模块不碰 `R`，所以只给 key，由壳映射成资源 ID
+     * （`:app` 侧 `val CommentItem.badgeRes` 扩展属性）。顺带修掉一个 i18n 缺口：
      * `Owner` / `Member` 原来是英文**字面量**，中文界面下也照样显示英文。
      */
-    val badgeRes: Int?
+    val badgeKey: BrowseTextKey?
         get() = when {
-            isIssueAuthor -> R.string.badge_author
-            authorAssociation.equals("OWNER", true) -> R.string.badge_owner
-            authorAssociation.equals("MEMBER", true) -> R.string.badge_member
-            authorAssociation.equals("COLLABORATOR", true) -> R.string.badge_collaborator
-            authorAssociation.equals("CONTRIBUTOR", true) -> R.string.badge_contributor
+            isIssueAuthor -> BrowseTextKey.BADGE_AUTHOR
+            authorAssociation.equals("OWNER", true) -> BrowseTextKey.BADGE_OWNER
+            authorAssociation.equals("MEMBER", true) -> BrowseTextKey.BADGE_MEMBER
+            authorAssociation.equals("COLLABORATOR", true) -> BrowseTextKey.BADGE_COLLABORATOR
+            authorAssociation.equals("CONTRIBUTOR", true) -> BrowseTextKey.BADGE_CONTRIBUTOR
             else -> null
         }
 }
@@ -629,7 +636,7 @@ sealed interface TimelineEntry {
     data class Event(
         val kind: String,
         val actor: String,
-        val text: LocalizedText,
+        val text: BrowseText,
         override val createdAt: String,
     ) : TimelineEntry
 }
@@ -704,10 +711,10 @@ fun pullMergeEntry(
  * - `mergeable == null` → 「还在算」的提醒（可点，但可能被拒）；
  * - 其余（可合并）→ `null`，不加文案。
  */
-fun pullMergeHintRes(mergeable: Boolean?, headRef: String, baseRef: String): Int? = when {
-    mergeable == false -> R.string.merge_hint_conflict
-    headRef.isBlank() || baseRef.isBlank() -> R.string.merge_hint_missing_branch
-    mergeable == null -> R.string.merge_hint_calculating
+fun pullMergeHintKey(mergeable: Boolean?, headRef: String, baseRef: String): BrowseTextKey? = when {
+    mergeable == false -> BrowseTextKey.MERGE_HINT_CONFLICT
+    headRef.isBlank() || baseRef.isBlank() -> BrowseTextKey.MERGE_HINT_MISSING_BRANCH
+    mergeable == null -> BrowseTextKey.MERGE_HINT_CALCULATING
     else -> null
 }
 
@@ -746,17 +753,17 @@ fun pullLocalResolveEntry(
  * 与 [pullLocalResolveEntry] 一一对应：**每一个 Disabled 都要说得出原因**，
  * 否则用户只能看到一枚点不动的按钮。
  */
-fun pullLocalResolveHintRes(
+fun pullLocalResolveHintKey(
     mergeable: Boolean?,
     localRepoExists: Boolean,
     headRepoFullName: String,
     headRef: String,
     ownerRepo: String,
-): Int? = when {
+): BrowseTextKey? = when {
     mergeable != false || headRef.isBlank() -> null
-    !localRepoExists -> R.string.merge_local_hint_no_local
-    isForkHead(headRepoFullName, ownerRepo) -> R.string.merge_local_hint_fork
-    else -> R.string.merge_local_hint_ready
+    !localRepoExists -> BrowseTextKey.MERGE_LOCAL_HINT_NO_LOCAL
+    isForkHead(headRepoFullName, ownerRepo) -> BrowseTextKey.MERGE_LOCAL_HINT_FORK
+    else -> BrowseTextKey.MERGE_LOCAL_HINT_READY
 }
 
 /**
@@ -922,44 +929,44 @@ fun parseIssueTimeline(json: String, issueAuthor: String = ""): List<TimelineEnt
             return@mapNotNull parseCommentObject(o, issueAuthor)?.let { TimelineEntry.Comment(it) }
         }
 
-        // 事件文案是**带参数的整句**，所以不能只给一个资源 ID —— 用 LocalizedText 把
-        // 「ID + 参数」一起带出去，渲染时再按界面语言解析。
+        // 事件文案是**带参数的整句**，所以不能只给一个 key —— 用 BrowseText 把
+        // 「key + 参数」一起带出去，壳映射成资源后渲染时再按界面语言解析。
         // 顺带消灭了原来的拼接：`"$actor 关闭了此 issue$suffix"` 里的后缀
         // （（已完成）/（不计划实施））已经并进整句，英文语序下才拼得对。
-        val text: LocalizedText? = when (event) {
+        val text: BrowseText? = when (event) {
             "labeled" -> o.optJSONObject("label")?.optNonNullString("name")
-                ?.let { LocalizedText(R.string.timeline_label_added, listOf(actor, it)) }
+                ?.let { BrowseText(BrowseTextKey.TIMELINE_LABEL_ADDED, listOf(actor, it)) }
             "unlabeled" -> o.optJSONObject("label")?.optNonNullString("name")
-                ?.let { LocalizedText(R.string.timeline_label_removed, listOf(actor, it)) }
+                ?.let { BrowseText(BrowseTextKey.TIMELINE_LABEL_REMOVED, listOf(actor, it)) }
             "assigned" -> o.optJSONObject("assignee")?.optNonNullString("login")
-                ?.let { LocalizedText(R.string.timeline_assigned, listOf(actor, it)) }
+                ?.let { BrowseText(BrowseTextKey.TIMELINE_ASSIGNED, listOf(actor, it)) }
             "unassigned" -> o.optJSONObject("assignee")?.optNonNullString("login")
-                ?.let { LocalizedText(R.string.timeline_unassigned, listOf(actor, it)) }
+                ?.let { BrowseText(BrowseTextKey.TIMELINE_UNASSIGNED, listOf(actor, it)) }
             "closed" -> {
-                val res = if (o.optNonNullString("state_reason") == "not_planned") {
-                    R.string.timeline_closed_not_planned
+                val key = if (o.optNonNullString("state_reason") == "not_planned") {
+                    BrowseTextKey.TIMELINE_CLOSED_NOT_PLANNED
                 } else {
-                    R.string.timeline_closed_completed
+                    BrowseTextKey.TIMELINE_CLOSED_COMPLETED
                 }
-                LocalizedText(res, listOf(actor))
+                BrowseText(key, listOf(actor))
             }
-            "reopened" -> LocalizedText(R.string.timeline_reopened, listOf(actor))
+            "reopened" -> BrowseText(BrowseTextKey.TIMELINE_REOPENED, listOf(actor))
             "milestoned" -> o.optJSONObject("milestone")?.optNonNullString("title")
-                ?.let { LocalizedText(R.string.timeline_milestoned, listOf(actor, it)) }
+                ?.let { BrowseText(BrowseTextKey.TIMELINE_MILESTONED, listOf(actor, it)) }
             "demilestoned" -> o.optJSONObject("milestone")?.optNonNullString("title")
-                ?.let { LocalizedText(R.string.timeline_demilestoned, listOf(actor, it)) }
+                ?.let { BrowseText(BrowseTextKey.TIMELINE_DEMILESTONED, listOf(actor, it)) }
             "renamed" -> o.optJSONObject("rename")?.let { r ->
-                LocalizedText(
-                    R.string.timeline_renamed,
+                BrowseText(
+                    BrowseTextKey.TIMELINE_RENAMED,
                     listOf(actor, r.optNonNullString("from"), r.optNonNullString("to")),
                 )
             }
             "referenced" -> {
                 val sha = o.optNonNullString("commit_id").take(7)
                 if (sha.isBlank()) {
-                    LocalizedText(R.string.timeline_referenced_issue, listOf(actor))
+                    BrowseText(BrowseTextKey.TIMELINE_REFERENCED_ISSUE, listOf(actor))
                 } else {
-                    LocalizedText(R.string.timeline_referenced_commit, listOf(actor, sha))
+                    BrowseText(BrowseTextKey.TIMELINE_REFERENCED_COMMIT, listOf(actor, sha))
                 }
             }
             "cross-referenced" -> {
@@ -967,9 +974,9 @@ fun parseIssueTimeline(json: String, issueAuthor: String = ""): List<TimelineEnt
                 val num = src?.optLong("number") ?: 0L
                 val title = src?.optNonNullString("title").orEmpty()
                 if (num > 0) {
-                    LocalizedText(R.string.timeline_cross_referenced, listOf(actor, num, title))
+                    BrowseText(BrowseTextKey.TIMELINE_CROSS_REFERENCED, listOf(actor, num, title))
                 } else {
-                    LocalizedText(R.string.timeline_referenced_issue, listOf(actor))
+                    BrowseText(BrowseTextKey.TIMELINE_REFERENCED_ISSUE, listOf(actor))
                 }
             }
             else -> null
@@ -1244,11 +1251,11 @@ fun parseJobSteps(json: String): List<JobStep> = runCatching {
  *
  * 用途：决定「能做什么」（提交/推送入口）、列表分组与徽章文案。
  */
-enum class RepoRelation(val labelRes: Int) {
-    OWN(R.string.relation_own),
-    COLLABORATOR(R.string.relation_collaborator),
-    FOREIGN(R.string.relation_foreign),
-    NOT_COLLABORATOR(R.string.relation_not_collaborator),
+enum class RepoRelation(val labelKey: BrowseTextKey) {
+    OWN(BrowseTextKey.RELATION_OWN),
+    COLLABORATOR(BrowseTextKey.RELATION_COLLABORATOR),
+    FOREIGN(BrowseTextKey.RELATION_FOREIGN),
+    NOT_COLLABORATOR(BrowseTextKey.RELATION_NOT_COLLABORATOR),
     ;
 
     /** 是否有写权限（能提交 / 推送）。 */

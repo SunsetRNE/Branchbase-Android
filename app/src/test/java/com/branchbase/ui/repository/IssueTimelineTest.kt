@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.branchbase.R
+import com.branchbase.browse.res
 
 /**
  * Issue 详情 / 时间线解析单测（需求 ④ 的数据层）。

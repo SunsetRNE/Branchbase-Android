@@ -21,7 +21,11 @@ import org.junit.Test
  */
 class ThemeConvergenceTest {
 
-    private val uiRoot = File("src/main/java/com/branchbase/ui")
+    private val uiRoots = listOf(
+        File("src/main/java/com/branchbase/ui"),
+        // versionCode 445 起 RepositoryModels.kt（LabelChip 的亮度自适应色值）住在 :feature-browse
+        File("../feature-browse/src/main/java/com/branchbase/ui"),
+    )
 
     /**
      * 收敛掉的浅色专属取值。它们现在只应出现在 `ui/theme/` 的色板定义里
@@ -53,8 +57,8 @@ class ThemeConvergenceTest {
      * （`LanguageColors` 与两处副本）属于「单一真源」问题，不是配色问题，不在本测试射程内。
      */
 
-    private fun uiSources(): List<File> = uiRoot.walkTopDown()
-        .filter { it.isFile && it.extension == "kt" }
+    private fun uiSources(): List<File> = uiRoots
+        .flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" } }
         // 色板定义（ThemePalette / Color.kt）就是「写死色值」的地方，本就不该拦
         .filter { it.parentFile?.name != "theme" }
         .toList()

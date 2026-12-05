@@ -65,7 +65,17 @@ android {
 }
 
 dependencies {
-    // 本批主源集**零依赖**：两块纯件只用 Kotlin 标准库（`java.net.URI`），接口只有 `suspend`（语言特性）。
-    // B4 起搬 README 渲染器时再加 Compose BOM + ui + material3 + `:ui-kit` / `:theme-api`。
+    // core 收口函数的共享位置（versionCode 445 / D6 裁决 ②）：`optNonNullString` 与 `engineErrorStatus` / 认码。
+    // 包名仍是 com.branchbase.core（split package，B7 收敛）。
+    implementation(project(":core-json"))
+
+    // `LabelChip.onColor` / `color` 用 `androidx.compose.ui.graphics.Color`（纯值类，不带 `@Composable`，
+    // 所以**不需要** compose 编译器插件；B4 搬 README 渲染器时再连插件一起加）。
+    // 版本由 Compose BOM 决定（与 `:theme-api` / `:ui-kit` 同一份），不单独写版本号。
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+
     testImplementation(libs.junit)
+    // JVM 单测里 android.jar 的 org.json 是空壳（方法抛 not mocked），补真实实现
+    testImplementation(libs.org.json)
 }

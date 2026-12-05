@@ -1,0 +1,76 @@
+package com.branchbase.browse
+
+import com.branchbase.ui.LocalizedText
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 壳映射的钉子（versionCode 445 / D6 裁决 ①）：模块的 [BrowseTextKey] → `:app` 的 `R.string`。
+ *
+ * 映射是穷尽的 `when`（漏一个 key 编译不过），但「映射到哪个资源」仍可能写错 —— 写错不会崩，
+ * 只会让英文界面里冒出另一句话。所以这里钉三件事：
+ *
+ * 1. 每个 key 都映射到非 0 资源，且**没有两个 key 映射到同一资源**（复制粘贴漏改）；
+ * 2. 每个 key 按命名口径（枚举名小写 = 资源键）在 `values` 与 `values-en` 里都存在、中英值不同
+ *    （漏译 / 复制中文忘改）；
+ * 3. [BrowseText.toLocalizedText] 的嵌套参数递归转换（`resultCountText` 的单位就是嵌套的）。
+ */
+class BrowseTextShellTest {
+
+    private fun source(path: String) = File(path).readText()
+
+    @Test
+    fun `每个 key 都映射到非零且互不重复的资源`() {
+        val seen = mutableMapOf<Int, BrowseTextKey>()
+        val duplicated = mutableListOf<String>()
+        BrowseTextKey.entries.forEach { key ->
+            val res = key.res()
+            assertTrue("$key 映射到了 0（没有资源）", res != 0)
+            seen.put(res, key)?.let { other -> duplicated += "$key 与 $other 映射到同一资源 $res" }
+        }
+        assertTrue("映射表里有重复：\n" + duplicated.joinToString("\n"), duplicated.isEmpty())
+    }
+
+    @Test
+    fun `每个 key 的资源在中英两边都存在且值不同`() {
+        val zh = source("src/main/res/values/strings.xml")
+        val en = source("src/main/res/values-en/strings.xml")
+
+        fun value(xml: String, name: String): String? =
+            Regex("""<string name="$name"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+                .find(xml)?.groupValues?.get(1)
+
+        // 命名口径：枚举名小写 = 资源键（SEARCH_ERROR_RAW → search_error_raw）
+        val bad = mutableListOf<String>()
+        BrowseTextKey.entries.forEach { key ->
+            val name = key.name.lowercase()
+            val z = value(zh, name)
+            val e = value(en, name)
+            if (z == null) bad += "$key → $name 在 values/ 里不存在"
+            if (e == null) bad += "$key → $name 在 values-en/ 里不存在"
+            if (z != null && z == e) bad += "$key → $name 中英值相同（八成漏译）"
+        }
+        assertTrue("映射与资源对不上：\n" + bad.joinToString("\n"), bad.isEmpty())
+    }
+
+    @Test
+    fun `嵌套参数递归转成 LocalizedText`() {
+        val text = BrowseText(
+            BrowseTextKey.RESULT_COUNT_PARTIAL,
+            listOf(30, 1200L, BrowseText(BrowseTextKey.LABEL_RESULTS)),
+        )
+        val localized = text.toLocalizedText()
+        assertEquals(BrowseTextKey.RESULT_COUNT_PARTIAL.res(), localized.res)
+        assertEquals(3, localized.args.size)
+        assertEquals(30, localized.args[0] as Int)
+        assertEquals(1200L, localized.args[1] as Long)
+        val unit = localized.args[2] as LocalizedText
+        assertEquals(BrowseTextKey.LABEL_RESULTS.res(), unit.res)
+        // 模块侧的 `res` 便利属性与转完之后的资源 ID 是同一个
+        assertEquals(localized.res, text.res)
+        assertFalse("单位不该被拍平成字符串", localized.args[2] is String)
+    }
+}

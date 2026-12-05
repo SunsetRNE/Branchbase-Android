@@ -38,7 +38,7 @@ sealed interface SearchTarget {
  * 兼容两种形态是因为不同搜索接口给的不一样：仓库搜索给 `full_name`，
  * issue 搜索给 `repository_url`（API 地址）。纯函数，便于单测。
  */
-internal fun ownerRepoOf(value: String?): Pair<String, String>? {
+fun ownerRepoOf(value: String?): Pair<String, String>? {
     val raw = value?.trim().orEmpty()
     if (raw.isBlank()) return null
     // API 地址形态：取 /repos/ 之后的最后两段（避免误伤带子路径的地址）
@@ -63,7 +63,7 @@ internal fun ownerRepoOf(value: String?): Pair<String, String>? {
  *
  * 纯函数：拆不出两段或 path 为空时返回 null（卡片仍可展示，只是不可点）。
  */
-internal fun codeFileTarget(fullName: String?, path: String?): SearchTarget.File? {
+fun codeFileTarget(fullName: String?, path: String?): SearchTarget.File? {
     val (owner, repo) = ownerRepoOf(fullName) ?: return null
     val filePath = path?.trim().orEmpty()
     if (filePath.isBlank()) return null
@@ -71,7 +71,7 @@ internal fun codeFileTarget(fullName: String?, path: String?): SearchTarget.File
 }
 
 /** 主题页地址（主题没有站内页面，用浏览器打开官方主题页）。 */
-internal fun topicWebUrl(name: String): String =
+fun topicWebUrl(name: String): String =
     "https://github.com/topics/" + name.trim().removePrefix("#")
 
 /**
@@ -84,7 +84,7 @@ internal fun topicWebUrl(name: String): String =
  * 这是「少显示结果」而不是「多显示重复」的缺陷，用户根本看不出来。
  * 所以优先用 [SearchTarget] 的定位信息（owner/repo/编号/sha/路径），只有拿不到目标时才退回标题。
  */
-internal fun searchItemKey(target: SearchTarget?, title: String): String = when (target) {
+fun searchItemKey(target: SearchTarget?, title: String): String = when (target) {
     is SearchTarget.Repo -> "repo:${target.owner}/${target.repo}"
     is SearchTarget.Issue -> "issue:${target.owner}/${target.repo}#${target.number}"
     is SearchTarget.PullRequest -> "pr:${target.owner}/${target.repo}#${target.number}"
@@ -100,7 +100,7 @@ internal fun searchItemKey(target: SearchTarget?, title: String): String = when 
  * 与通知深链接走的是**同一条路由**（`RepoDeepLink` → `MainScreen` 的仓库路由），
  * 所以搜索结果点进去的落点、返回栈行为与从通知进入完全一致。
  */
-internal fun SearchTarget.toRepoDeepLink(): RepoDeepLink? = when (this) {
+fun SearchTarget.toRepoDeepLink(): RepoDeepLink? = when (this) {
     is SearchTarget.Repo -> RepoDeepLink(owner, repo)
     is SearchTarget.Issue -> RepoDeepLink(owner, repo, issueNumber = number)
     is SearchTarget.PullRequest -> RepoDeepLink(owner, repo, pullNumber = number)

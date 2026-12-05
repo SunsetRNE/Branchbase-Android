@@ -27,10 +27,17 @@ import org.json.JSONObject
  * | 值是字符串 `"null"`（真实内容） | `"null"` —— 内容照旧，不伪造 |
  * | 数字 / 布尔 | 与 `optString` 相同（`String.valueOf`） |
  *
- * 全仓**不再使用裸 `optString`**：调用点一律走这里。执法者：[JsonNullConventionTest]
+ * 全仓**不再使用裸 `optString`**：调用点一律走这里。执法者：`:app` 的 `JsonNullConventionTest`
  * （含「源码里 0 处裸 `optString`」的扫描），新增字段漏用会被它抓住。
  *
- * 注：`:translate` 是独立模块（不依赖 `:app`），有一份同名同语义的镜像
+ * ## 位置（versionCode 445 / D6 裁决 ②）
+ *
+ * 本文件原先在 `:app`；现在住在 `:core-json` —— `:app` 与 `:feature-browse` 都依赖它，
+ * 单一真源不变（`:feature-browse` 的解析代码不能反过来依赖 `:app`）。
+ * Kotlin 包名仍是 `com.branchbase.core`，所以 507 处 `import com.branchbase.core.optNonNullString`
+ * 一行未改；baseline profile 里的 `Lcom/branchbase/core/JsonExtKt;` 条目也仍然有效（FQN 未变）。
+ *
+ * 注：`:translate` 是独立模块（不依赖 `:core-json`），有一份同名同语义的镜像
  * `translate/.../JsonExt.kt`，两侧各有一组单测钉住同一张表。
  */
 fun JSONObject.optNonNullString(name: String, fallback: String = ""): String =

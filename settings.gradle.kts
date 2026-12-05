@@ -71,6 +71,12 @@ include(":ui-kit")
 // 移除步骤：删本目录 + 本行 include + :app 的依赖，再把两个文件移回 app 的 ui/repository/。
 include(":feature-browse")
 
+// core 收口函数的共享位置（D6 裁决 ②，versionCode 445）：
+// `optNonNullString`（JSON null 约定）与 `engineErrorStatus` / 认码（状态码只解析一处）——
+// :app 与 :feature-browse 都依赖它，单一真源不变；Kotlin 包名仍是 com.branchbase.core。
+// 移除步骤：删本目录 + 本行 include + 两个模块的依赖，再把两个文件移回 app 的 core/。
+include(":core-json")
+
 // 作业日志独立模块（GitHub Actions 的 job 日志：取数 / 单飞合并 / 分段 / 缓存）：
 // 只认「jobId → 日志原文」这一个来源，不认识 GitHub / Token / RustBridge / Room / PageCache；
 // 日志来源与缓存由 :app 注入（见 ui/repository/JobLogWiring.kt）。

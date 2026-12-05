@@ -1,0 +1,101 @@
+package com.branchbase.browse
+
+/**
+ * 模块侧的**文案键**：只描述「哪一句话」，不带资源 ID。
+ *
+ * ## 为什么不是 `@StringRes Int`（D6 裁决 ①，versionCode 445）
+ *
+ * `:feature-browse` 不能依赖 `:app` 的 `R`（`nonTransitiveRClass=true`，模块与 App 各有各的 R 类），
+ * 也不该自带一份 `res`（规格 §3.2：字符串按「谁独占谁拥有」随页面批次 B5 / B6 搬；现在搬
+ * 会让 `:app` 立刻混用两套 R 类）。于是模块只**返回 key**，由壳（`:app` / 未来的 `:appLite`）
+ * 映射成自己的 `R.string` —— 映射点全仓只有一处（`:app` 的 `browse/BrowseTextShell.kt`，
+ * `when` 穷尽，新增 key 漏映射编译不过）。
+ *
+ * ## 与 `:ui-kit` 的 `LocalizedText` 的关系
+ *
+ * `LocalizedText` 携带 `@StringRes Int` + 参数 + 可选 `raw` / `quantity`，是 `:ui-kit` 的模型；
+ * 本类型是它的**模块侧前身**：同样的「资源 + 参数」结构，但资源换成 key。
+ * 壳侧 `BrowseText.toLocalizedText()` 把它转成 `LocalizedText`（参数里的嵌套 [BrowseText] 递归转），
+ * 之后渲染、复数、原文透出全部复用 `LocalizedText` 的既有能力。
+ *
+ * ## key 的命名口径
+ *
+ * 枚举名 = 资源键去掉前缀后的**大写下划线**形态（`search_error_rate_limited` →
+ * `SEARCH_ERROR_RATE_LIMITED`），一一对应、不重排；壳侧映射表与 `values` / `values-en`
+ * 的键集合由 `:app` 的钉子测试校验（每个 key 在中英两边都存在）。
+ */
+enum class BrowseTextKey {
+    // ── 搜索（ui/search/SearchQuery.kt） ──
+    SEARCH_ERROR_RATE_LIMITED,
+    SEARCH_ERROR_CAP_REACHED,
+    SEARCH_ERROR_VALIDATION,
+    SEARCH_ERROR_UNAUTHORIZED,
+    SEARCH_ERROR_NO_RESPONSE,
+    SEARCH_ERROR_RAW,
+    RESULT_COUNT_ALL,
+    RESULT_COUNT_PARTIAL,
+    SEARCH_LOAD_MORE_PROGRESS,
+    /** 结果单位（`resultCountText` 的嵌套参数）：通用「结果」。 */
+    LABEL_RESULTS,
+    /** 结果单位：代码搜索的「代码结果」。 */
+    LABEL_CODE_RESULTS,
+    /** 搜索页 Tab 的展示名（ui/search/SearchType.kt）。 */
+    SEARCH_TYPE_CODE,
+    SEARCH_TYPE_REPOS,
+    SEARCH_TYPE_ISSUES,
+    SEARCH_TYPE_PULLS,
+    SEARCH_TYPE_USERS,
+    SEARCH_TYPE_COMMITS,
+    SEARCH_TYPE_TOPICS,
+
+    // ── 仓库模型（ui/repository/RepositoryModels.kt） ──
+    BADGE_AUTHOR,
+    BADGE_OWNER,
+    BADGE_MEMBER,
+    BADGE_COLLABORATOR,
+    BADGE_CONTRIBUTOR,
+    MERGE_HINT_CONFLICT,
+    MERGE_HINT_MISSING_BRANCH,
+    MERGE_HINT_CALCULATING,
+    MERGE_LOCAL_HINT_NO_LOCAL,
+    MERGE_LOCAL_HINT_FORK,
+    MERGE_LOCAL_HINT_READY,
+    RELATION_OWN,
+    RELATION_COLLABORATOR,
+    RELATION_FOREIGN,
+    RELATION_NOT_COLLABORATOR,
+    TIMELINE_LABEL_ADDED,
+    TIMELINE_LABEL_REMOVED,
+    TIMELINE_ASSIGNED,
+    TIMELINE_UNASSIGNED,
+    TIMELINE_CLOSED_NOT_PLANNED,
+    TIMELINE_CLOSED_COMPLETED,
+    TIMELINE_REOPENED,
+    TIMELINE_MILESTONED,
+    TIMELINE_DEMILESTONED,
+    TIMELINE_RENAMED,
+    TIMELINE_REFERENCED_ISSUE,
+    TIMELINE_REFERENCED_COMMIT,
+    TIMELINE_CROSS_REFERENCED,
+
+    // ── 仓库页 tab（ui/repository/RepoDeepLink.kt 的 RepoPage） ──
+    REPO_PAGE_OVERVIEW,
+    REPO_PAGE_CODE,
+    REPO_PAGE_ISSUES,
+    REPO_PAGE_WORKFLOWS,
+    REPO_PAGE_RELEASES,
+    REPO_PAGE_PULL_REQUESTS,
+    REPO_PAGE_COMMITS,
+    REPO_PAGE_SETTINGS,
+}
+
+/**
+ * 一段**待解析**的模块侧文案：key + 参数（参数可以是数字、字符串，也可以嵌套 [BrowseText]）。
+ *
+ * 渲染不在模块里：壳把它转成自己的 `LocalizedText` 再解析（`:app` 的 `BrowseText.resolve`）。
+ * 这样模块的解析函数仍然可以在纯 JVM 单测里断言（断言 key 与参数，不碰资源）。
+ */
+data class BrowseText(
+    val key: BrowseTextKey,
+    val args: List<Any> = emptyList(),
+)

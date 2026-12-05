@@ -128,7 +128,8 @@ class FileTreeOrderTest {
 
     @Test
     fun `排序只有一个真源：解析出来的就是排好的`() {
-        val models = source("src/main/java/com/branchbase/ui/repository/RepositoryModels.kt")
+        // versionCode 445 起 RepositoryModels.kt 住在 :feature-browse（包名不变）
+        val models = source("../feature-browse/src/main/java/com/branchbase/ui/repository/RepositoryModels.kt")
         assertTrue(
             "parseFileTree 必须走 sortFileTree：缓存直出与回源两条路径都经过它，才不会有第二种顺序",
             models.contains(".getOrDefault(emptyList()).let(::sortFileTree)"),

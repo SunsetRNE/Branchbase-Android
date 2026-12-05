@@ -303,6 +303,73 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    i18n / EN / variants / variant-matrix 门禁通过；未改 Rust（cargo test 未跑）。
    **真机冒烟未验**（识屏不可用）。
 
+㉑ **B3 余下：D6 三件事裁决 + 新模块 `:core-json` + 模型层字符串改 key**（2026-12-05，versionCode 445）：
+   444 留下的三个阻塞由用户一次性裁决，本单按裁决补完 B3 余下（**一单做完**）：
+
+   - **① 模块怎么拿字符串 → 模块只返回 key，壳映射成 `R`**。模块侧新增 `browse/BrowseText.kt`：
+     `enum BrowseTextKey`（54 个 key，命名口径 = 资源键大写）+ `data class BrowseText(key, args)`
+     （参数可嵌套 `BrowseText`）；壳侧唯一映射点 `:app` 的 `browse/BrowseTextShell.kt` 用穷尽 `when`
+     把 key 映射成 `R.string`（漏一个 key 编译不过），`toLocalizedText()` 递归转成 `LocalizedText`。
+     模型层因此改名的符号（`:app` 侧全部有**同名薄封装 / 扩展属性，调用点一行未改**）：
+     `SearchType.labelRes` → `labelKey`、`CommentItem.badgeRes` → `badgeKey`、`RepoRelation.labelRes` →
+     `labelKey`、`RepoPage.labelRes` → `labelKey`、`TimelineEntry.Event.text: LocalizedText` → `BrowseText`、
+     `pullMergeHintRes` → `pullMergeHintKey`、`pullLocalResolveHintRes` → `pullLocalResolveHintKey`、
+     `friendlySearchError` → `searchErrorText`、`resultCountText` → `searchResultCountText`、
+     `loadMoreText` → `searchLoadMoreText`。
+   - **② `optNonNullString` / `engineErrorStatus` 的单一真源 → 新建 `:core-json`**（Android library，
+     namespace `com.branchbase.corejson`，**Kotlin 包名仍是 `com.branchbase.core`**）：`JsonExt.kt` 整文件搬入
+     + 新增 `EngineErrorCode.kt`（`EngineCodes` 由 `internal` 转 public、`EngineErrorCode` 认码结果、
+     `parseEngineErrorCode`、`engineErrorStatus`）。`:app` 的 507 处 `import com.branchbase.core.optNonNullString`
+     与 23 处 `engineErrorStatus` 一行未改；`EngineError.kt`（342 → 205 行）只留 `EngineError` 类型、
+     `CODE_TABLE`（50 处 `R.string`）与渲染（`engineErrorText` / `Context` 扩展），`parseEngineError` 改为委托。
+     baseline profile 的 `Lcom/branchbase/core/JsonExtKt;` 条目仍然有效（FQN 未变）。
+   - **③ `RepoDeepLink` 的归属 → 从仓库壳拆出搬进模块**：`RepoPage`（8 项，`labelKey` + 日志用中文
+     `logLabel`）与 `RepoDeepLink`（9 字段）从 2,582 行的 `RepositoryScreen.kt` 搬进模块的
+     `ui/repository/RepoDeepLink.kt`；`SearchTarget.toRepoDeepLink()` 随之由 `internal` 转 public。
+     `RepoDeepLinkSaver`（Compose `Saver`）、`initialRepoPage`、`codeFolderBackTarget` 留在 `:app`；
+     仓库壳 KDoc 里那段「仓库详情页容器」说明原先挂在 `RepoPage` 上，本单归位到 `RepositoryScreen`。
+
+   **搬进 `:feature-browse` 的文件**：`ui/search/SearchQuery.kt`（204 行，全部 `internal` → public）、
+   `ui/search/SearchType.kt`（54 行）、`ui/search/SearchTarget.kt`（110 行，`toRepoDeepLink` 转 public）、
+   `ui/repository/RepositoryModels.kt`（1,287 行，`parseDestination` 转 public，R → key）。
+   模块依赖从「主源集零依赖」变为 `:core-json` + Compose BOM + `androidx.compose.ui`
+   （`LabelChip.onColor` / `color` 用 `androidx.compose.ui.graphics.Color` —— 纯值类、不带 `@Composable`，
+   **不需要** compose 编译器插件；B4 搬 README 渲染器时再连插件一起加）。
+
+   **`:app` 源码改动**（搬文件避免不了）：① 跨模块智能转换失效 —— `IssueDetailScreen.kt` 的
+   `d.milestone` 绑局部 `val`（444 的 `Crumb.target` 同一类）；② 同文件两处乐观更新构造
+   `TimelineEntry.Event` 的 `text` 由 `LocalizedText(R.string…)` 改成 `BrowseText(BrowseTextKey…)`；
+   ③ `SubPageScreens.kt` 加一行 `import com.branchbase.ui.repository.labelRes`（扩展属性要显式 import）。
+   行为零变化。
+
+   **测试**：`:app:testDebugUnitTest` **1721 / 0 / 1 skipped**（1718 + `BrowseTextShellTest` 3 条：
+   每个 key 映射到非 0 且互不重复的资源 / 按命名口径在 `values` 与 `values-en` 都存在且中英值不同 /
+   嵌套参数递归转换）；`:feature-browse` **39 / 0 / 0**（15 + `SearchQueryTextTest` 9 +
+   `SearchTargetModuleTest` 6 + `RepositoryModelsModuleTest` 9）；`:core-json` **14 / 0 / 0**
+   （`EngineErrorCodeTest` 9 + `JsonExtTest` 5）；`:editor` 17、`:joblogs` 22、`:downloader` 47、
+   `:imageviewer` 10（均 0 失败）；`:translate` 本机仍有 9 条已知的中文方法名 `NoClassDefFoundError`（不算本单）。
+   四个源码扫描测试的路径跟着搬：`JsonNullConventionTest`（扫描根加 `:core-json` / `:feature-browse`，
+   `JsonExt.kt` 路径改模块）、`RegexHoistTest`（三个根）、`ThemeConvergenceTest`（两个 `ui` 根）、
+   `FileTreeOrderTest`（读模块里的 `RepositoryModels.kt`）。
+
+   **本批改变了模块 ABI**（规格 §4.3）：新模块 `:core-json`；`:feature-browse` 新增公开面
+   （`BrowseTextKey` / `BrowseText`、`SearchQuery` / `SearchType` / `SearchTarget` / `RepositoryModels`
+   的全部符号、`RepoPage` / `RepoDeepLink`、`toRepoDeepLink`）；`EngineCodes` 由 `internal` 转 public。
+   验证：本机 `assembleDebug` 与 `assemblePerfBeta` 分开跑，两个包 `aapt2` 都是 **versionCode 445**；
+   debug 34,601,140 B、perfBeta **17,609,336 B**；`apk-stats` class_defs **6,262**、icons 0、
+   `Lcom/branchbase/*` 11、`baseline.prof` 6,105 B / profm 728 B、四项断言通过；模块源码扫描
+   （`:feature-browse/src` + `:core-json/src`）0 处 `com.branchbase.R`、0 处 `AppPrefs` /
+   `SessionRepository` / `RustBridge` / `MotionRuntime` / `ElementMotion`；i18n / EN / variants /
+   variant-matrix 门禁通过；未改 Rust（cargo test 未跑）。**真机冒烟未验**（识屏不可用）。
+
+   **踩点（给下一单）**：① **`SearchType` 也带 `R.string`** —— `SearchQuery` 依赖它，搬 `SearchQuery`
+   时必须一起搬（否则模块编译不过：`Unresolved reference 'SearchType'`）；② 单独写
+   `implementation(libs.androidx.ui)` 不带 `platform(libs.androidx.compose.bom)` 会解析不出版本
+   （`Could not find androidx.compose.ui:ui:`）；③ 打 APK 的腿**不要**加 `--no-configuration-cache` ——
+   本机 `assemblePerfBeta` 带它冷跑撞了单槽 20 分钟上限（exit 124，无产物），去掉后 17m52s 成功；
+   ④ 模块里的 `internal` 扩展（`optNullableString` / `optText`）只有模块自己用，保持 `internal` 即可，
+   不必为「以后可能要用」提前公开（§4.3：公开面越小越稳）。
+
 ⑲ **B2b：阴影对 + `CardSurface` / `DrawerOptionRow` 搬进 `:ui-kit`**（2026-12-05，versionCode 443）：
    按 434 规格 §5 的 B2b，把 4 个文件共 **691 行**从 `app/src/main/java/com/branchbase/ui/` 搬到
    `ui-kit/src/main/java/com/branchbase/ui/`：`theme/CardShadow.kt`（210，`ShadowLayer` / `ShadowRule` /
@@ -8310,7 +8377,16 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（444 → 129）
+## 三、`versionCode` 流水（445 → 129）
+
+- **445**：B3 余下 —— D6 三件事裁决后补完：新建 `:core-json`（`optNonNullString` + 认码 /
+  `engineErrorStatus`，Kotlin 包名仍是 `com.branchbase.core`，`:app` 的 import 零改）；
+  `SearchQuery` / `SearchType` / `SearchTarget` / `RepositoryModels` / `RepoPage` + `RepoDeepLink`
+  搬进 `:feature-browse`，模型层字符串一律返回 `BrowseTextKey` / `BrowseText`，壳侧
+  `browse/BrowseTextShell.kt` 穷尽映射成 `R.string`；`:app` 只留同名薄封装与扩展属性（调用点零改），
+  源码改动 3 处（跨模块智能转换 1 处 + 两处 `TimelineEntry.Event` 的 `text` + 1 行 import）。
+  **改变了模块 ABI**（新模块 + 一批 `internal` 转 public + `EngineCodes` 转 public）；
+  `:app` 1721 / 0 / 1、`:feature-browse` 39、`:core-json` 14 —— 见 §二 2.0.1 ㉑（一次提交，故 +1）。
 
 - **444**：B3 的可落地子集 —— 新建 `:feature-browse`：外跳守卫 `UriSchemeGuard`（19 行，`internal` → public）+
   面包屑纯函数 `BreadcrumbPath`（109 行，从 `RepositoryModels` 函数级拆出）+ §4.1 的四组接口

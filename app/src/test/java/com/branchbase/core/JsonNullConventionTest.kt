@@ -29,7 +29,8 @@ import org.junit.Test
  * 3. **唯一性**：全仓（`:app` + `:translate`）不得再出现裸 `optString` ——
  *    新增解析代码漏用会被这条扫描抓住，而不是等真机上再看见一列「已合并」。
  *
- * `:translate` 是独立模块（不依赖 `:app`），它的镜像实现在
+ * 真源住在 `:core-json`（`:app` 与 `:feature-browse` 共用，versionCode 445 起）；
+ * `:translate` 是独立模块（不依赖 `:core-json`），它的镜像实现在
  * `translate/src/main/java/com/branchbase/translate/JsonExt.kt`，同文件另有
  * `TranslateJsonNullConventionTest` 钉同一张表。
  */
@@ -132,15 +133,23 @@ class JsonNullConventionTest {
     // ── ④ 唯一性：全仓不得再有裸 optString ────────────────────────────
 
     /**
-     * 执法者。扫描范围：`:app` 的 main/test 与 `:translate` 的 main/test 源码。
+     * 执法者。扫描范围：`:app`、`:core-json`、`:feature-browse`、`:translate` 的 main/test 源码
+     * （versionCode 445 起 `JsonExt.kt` 住在 `:core-json`，`RepositoryModels` / `SearchQuery`
+     * 搬进了 `:feature-browse` —— 扫描根跟着搬，否则新模块会成为盲区）。
      *
-     * 允许出现的只有两份 `JsonExt.kt`（它们**就是** `optString` 的包装实现）。
+     * 允许出现的只有 `JsonExt.kt`（`:core-json` 的真源与 `:translate` 的镜像，它们**就是**
+     * `optString` 的包装实现）。
      * 搜索串用拼接写出来，避免这个测试把自己当成违规命中。
      */
     @Test
     fun `源码里不得再出现裸 optString`() {
         // 单测工作目录是 app 模块根（同 JniSignatureTest / GitErrorConventionTest 的约定）
-        val roots = listOf("src/main/java", "src/test/java", "../translate/src/main/java", "../translate/src/test/java")
+        val roots = listOf(
+            "src/main/java", "src/test/java",
+            "../core-json/src/main/java", "../core-json/src/test/java",
+            "../feature-browse/src/main/java", "../feature-browse/src/test/java",
+            "../translate/src/main/java", "../translate/src/test/java",
+        )
         val bareCall = "." + "optString("
         val allowed = setOf("JsonExt.kt")
         val offenders = mutableListOf<String>()
@@ -156,7 +165,7 @@ class JsonNullConventionTest {
                 }
         }
         // `JsonExt.kt` 里唯一的调用是 this 上的 optString（下一行用拼接断言）—— 确认白名单不是空的
-        val ext = File("src/main/java/com/branchbase/core/JsonExt.kt").readText()
+        val ext = File("../core-json/src/main/java/com/branchbase/core/JsonExt.kt").readText()
         assertTrue("JsonExt.kt 应当仍是 optString 的唯一包装实现", ext.contains("this." + "optString("))
         assertTrue(
             "发现裸 optString（JSON null 会变成字符串 \"null\"）。改用 optNonNullString：\n" +

@@ -22,6 +22,13 @@ class RegexHoistTest {
 
     private val sourceRoot = File("src/main/java/com/branchbase")
 
+    /** 扫描根：`:app` + `:core-json` + `:feature-browse`（versionCode 445 起后两者也有解析代码）。 */
+    private val scanRoots = listOf(
+        sourceRoot,
+        File("../core-json/src/main/java/com/branchbase"),
+        File("../feature-browse/src/main/java/com/branchbase"),
+    )
+
     /** 去掉 Kotlin 注释（同时跳过字符串字面量，避免把字符串里的 `//` 当注释）。 */
     private fun stripComments(src: String): String {
         val out = StringBuilder(src.length)
@@ -71,8 +78,8 @@ class RegexHoistTest {
     @Test
     fun `正则常量在顶层声明，不在函数体里重建`() {
         val offenders = mutableListOf<String>()
-        sourceRoot.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
+        scanRoots
+            .flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" } }
             .sortedBy { it.path }
             .forEach { file ->
                 val lines = stripComments(file.readText()).lines()

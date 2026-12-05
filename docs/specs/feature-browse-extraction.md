@@ -13,8 +13,11 @@
 > **B3 部分落地（versionCode 444）** —— 新建 `:feature-browse`（namespace `com.branchbase.browse`，主源集零依赖），
 > 搬入两块真正零耦合的纯件（外跳守卫 `UriSchemeGuard` 19 行 + 面包屑纯函数 `BreadcrumbPath` 109 行）
 > 并落下 §4.1 的四组接口（`BrowseEngine` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator` + `CachedJson`）。
-> **B3 余下（`SearchQuery` / `SearchTarget` / `RepositoryModels` 其余）待裁决** —— 被 `R.string`、
-> `optNonNullString` / `engineErrorStatus` 单一真源、`RepoDeepLink` 的归属三处钉住，理由见 §5 备注与 §8。
+> **B3 余下已在 `versionCode 445` 落地**（D6 三件事已裁决）：① 模块只返回 key（`BrowseTextKey` /
+> `BrowseText`），壳映射成自己的 `R.string`；② core 收口函数搬进新模块 `:core-json`（`optNonNullString`
+> + 认码 / `engineErrorStatus`，单一真源不变）；③ `RepoPage` / `RepoDeepLink` 从仓库壳拆出搬进模块。
+> `SearchQuery` / `SearchType` / `SearchTarget` / `RepositoryModels` 全部进 `:feature-browse`，
+> `:app` 只留同名薄封装与扩展属性（调用点零改、行为零变化）。裁决与落地细节见 §5 与 §8。
 > **B2 的其余部分（读设置的 3 个组件、271 个字符串、包名收敛）留到 B3 余下 / B5 / B6 / B7**。
 >
 > 依据：`PLAN.md` §二.3 / §二.4 / §五.3、`docs/specs/BUILD-NOTES.md` §10.3 / §10.6。
@@ -262,9 +265,9 @@ interface BrowseEnhancements {
 | **B1（435）** ✅ 已落地 | `:theme-api` 纯令牌 | 5 个文件 / 745 行（§3.2） | `:app:testDebugUnitTest` 不变；`assembleDebug`；无 R 依赖扫描（模块源码 0 处 `com.branchbase.R`） | 删模块 + 依赖，文件移回 |
 | **B2a（436）** ✅ 已落地 | `:ui-kit` 里对 `:app` 零耦合的部分 | `BranchbaseIcons` 3,714 行 + `TintChip` / `TintTag` / `LoadState` / `LocalizedText`(+Compose) 294 行 = 6 文件 / 4,008 行 | `:app:testDebugUnitTest` 不变；`assembleDebug`；无 R 依赖扫描（模块源码 0 处 `com.branchbase.R`） | 删模块 + 依赖，文件移回 |
 | **B2b（443）** ✅ 已落地 | 阴影对 + `CardSurface` / `DrawerOptionRow` | `CardShadow.kt` 210 + `CardShadowModifier.kt` 334 + `CardSurface` 56 + `DrawerOptionRow` 91 = 691 行 | **三颗**可见性钉子：`sigmaToMaskFilterRadius` 与 `DrawerOptionRow` 转 public、`LocalIsDarkTheme` 的声明搬进 `:ui-kit`（审计漏掉的耦合）；`CardShadowSourceTest` 改扫 `app` + `../ui-kit` 两个根、`CacheIoSourceTest` 改读模块；`:app` 测试条数不变（1733） | 同上 |
-| **B3（444）** ✅ 部分落地 | `:feature-browse` 骨架 + 零耦合纯件 + §4.1 接口 | `UriSchemeGuard` 19 行 + `BreadcrumbPath` 109 行（从 `RepositoryModels` **函数级**拆出）+ `BrowseContracts`（`BrowseEngine` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator` + `CachedJson`） | 纯函数断言随代码搬进模块（`UriSchemeGuardTest` 1 + `BreadcrumbPathTest` 14），接线扫描留 `:app` 并改名（`ReadmeWebViewGuardSourceTest` 5 + `BreadcrumbWiringSourceTest` 4）；`:app` 1718 / 0 / 1 + 模块 15 | 删模块 + 依赖，文件与测试移回 |
-| **B3 余下** ⬜ 待裁决 | `SearchQuery` / `SearchTarget` / `RepositoryModels` 其余 | 被三处钉住：`R.string`（9 + 29 处）、`optNonNullString` / `engineErrorStatus` 单一真源、`RepoDeepLink` 定义在 2,582 行的仓库壳 | 三个阻塞见 §8；**裁决前不要开工**（规格 §6：不在本批临时发明） | — |
-| **B4（438）** | README 渲染器（能力注入） | `ReadmeWebView`、`MarkdownBody` | `ReadmeInterceptGuardTest`、`ReadmeRenderUrlTest` 迁入；真机 README 正文 / 主文档放行 | 文件移回 |
+| **B3（444）** ✅ 已落地 | `:feature-browse` 骨架 + 零耦合纯件 + §4.1 接口 | `UriSchemeGuard` 19 行 + `BreadcrumbPath` 109 行（从 `RepositoryModels` **函数级**拆出）+ `BrowseContracts`（`BrowseEngine` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator` + `CachedJson`） | 纯函数断言随代码搬进模块（`UriSchemeGuardTest` 1 + `BreadcrumbPathTest` 14），接线扫描留 `:app` 并改名（`ReadmeWebViewGuardSourceTest` 5 + `BreadcrumbWiringSourceTest` 4）；`:app` 1718 / 0 / 1 + 模块 15 | 删模块 + 依赖，文件与测试移回 |
+| **B3 余下（445）** ✅ 已落地 | `SearchQuery` / `SearchType` / `SearchTarget` / `RepositoryModels` 其余 + `RepoPage` / `RepoDeepLink` + 新模块 `:core-json` | D6 裁决：① 模块返回 key、壳映射 `R`（`BrowseTextKey` / `BrowseText` + `:app` 的 `browse/BrowseTextShell.kt`）；② `optNonNullString` 与认码 / `engineErrorStatus` 搬进 `:core-json`（包名仍是 `com.branchbase.core`，`:app` 的 import 零改）；③ `RepoPage` / `RepoDeepLink` 搬进模块 | `:app` **1721 / 0 / 1**（1718 + 3 条壳映射钉子）、`:feature-browse` **39 / 0 / 0**（15 + 24）、`:core-json` **14 / 0 / 0**；模块源码 0 处 `com.branchbase.R`、0 处设置 / 引擎耦合；`BrowseTextShellTest` 钉「每个 key 映射到唯一资源、中英都存在且值不同」 | 删 `:core-json` + 两个模块的依赖，文件移回 |
+| **B4（446）** ⬜ 下一单 | README 渲染器（能力注入） | `ReadmeWebView`、`MarkdownBody` | `ReadmeInterceptGuardTest`、`ReadmeRenderUrlTest` 迁入；真机 README 正文 / 主文档放行 | 文件移回 |
 | **B5（439）** | Issue / PR 只读（函数级拆写链路） | `IssueDetailScreen`、`RepositoryDetailScreens` 的只读部分 | 只读分支测试 + 标准版写入口回归；真机 open / merged 状态 | 文件移回 |
 | **B6（440）** | 仓库概览 / 列表 / 文件树 / 搜索 / 首页 | 剩余只读页面 | `:app` 全量测试 + 真机冒烟（首页 → 仓库 → README → Issue → 搜索） | 逐页回滚 |
 | **B7（441）** | `:app` 依赖倒置 + 删除重复；`PLAN` 推进到 `:appLite` 壳 | `:app` 的接线、接口实现 | 两个壳共用同一模块；APK 体积与类数对比；注册表加 `appModule` 时再开 `:appLite` 单 | 恢复 `:app` 直接引用 |
@@ -341,19 +344,45 @@ compileSdk 36 / minSdk 24 / Java 17，**主源集零依赖** —— 两块纯件
 （B4 起才会真依赖 `:ui-kit` / `:theme-api`）；437 的交接清单从 `settings.gradle.kts` 推导，
 新模块自动进 compile→package 清单，workflow 未改；`.gitignore` 补 `/feature-browse/build/`。
 
-**为什么 §5 的 B3 行按字面做不了（三个阻塞，待裁决）**：
+**B3 余下已在 `versionCode 445` 落地（D6 三件事的裁决与落地口径）**：
 
-1. `SearchQuery.kt`（198 行）：`R.string` ×9 + `engineErrorStatus` + `optNonNullString`；
-2. `SearchTarget.kt`（110 行）：`RepoDeepLink` 定义在 2,582 行的 `RepositoryScreen.kt`（仓库壳，不搬），
-   且 `toRepoDeepLink` 是 `internal`、`:app` 在用；
-3. `RepositoryModels.kt` 其余（1,280 行）：`R.string` ×29 + `Context` ×2 + `optNonNullString`。
+1. **模块怎么拿字符串 → 模块只返回 key，壳映射成 `R`**（用户裁决）。
+   `LocalizedText` 携带 `@StringRes Int`，构造方必须有 `R`；模块既不带 `res`（字符串按 §3.2 随页面批次
+   B5 / B6 搬），也不返回「key 字符串 + 壳查表」那种两层结构，而是：
+   - 模块侧 `browse/BrowseText.kt`：`enum BrowseTextKey`（54 个 key，命名口径 = 资源键大写）+
+     `data class BrowseText(key, args)`（参数可嵌套 `BrowseText`）；
+   - 壳侧唯一映射点 `:app` 的 `browse/BrowseTextShell.kt`：穷尽 `when` 把 key 映射成 `R.string`
+     （漏一个 key 编译不过），`BrowseText.toLocalizedText()` 递归转成 `LocalizedText`；
+   - 模型层因此改名的符号（**`:app` 侧全部有同名薄封装 / 扩展属性，调用点一行未改**）：
+     `SearchType.labelRes` → `labelKey`、`CommentItem.badgeRes` → `badgeKey`、`RepoRelation.labelRes` →
+     `labelKey`、`RepoPage.labelRes` → `labelKey`、`TimelineEntry.Event.text: LocalizedText` → `BrowseText`、
+     `pullMergeHintRes` → `pullMergeHintKey`、`pullLocalResolveHintRes` → `pullLocalResolveHintKey`、
+     `friendlySearchError` → `searchErrorText`、`resultCountText` → `searchResultCountText`、
+     `loadMoreText` → `searchLoadMoreText`；
+   - 钉子：`:app` 的 `BrowseTextShellTest`（每个 key 映射到非 0 且互不重复的资源；按命名口径在
+     `values` / `values-en` 里都存在且中英值不同；嵌套参数递归转换）。
+2. **`optNonNullString` / `engineErrorStatus` 的单一真源 → 新建 `:core-json`**（用户裁决）。
+   Android library，Kotlin 包名仍是 `com.branchbase.core`（split package，B7 收敛），所以 `:app` 的
+   507 处 `import com.branchbase.core.optNonNullString` 与 23 处 `engineErrorStatus` 一行未改；
+   baseline profile 的 `Lcom/branchbase/core/JsonExtKt;` 条目仍然有效（FQN 未变）。
+   搬入 `JsonExt.kt`（整文件）与**认码**那一半（`EngineErrorCode.kt`：`EngineCodes` 由 `internal` 转
+   public、`parseEngineErrorCode`、`engineErrorStatus`）；`:app` 的 `EngineError.kt` 只留「码 → 资源」
+   （`CODE_TABLE` 50 处 `R.string`）与渲染（`engineErrorText` / `Context` 扩展），`parseEngineError`
+   改为委托。`JsonNullConventionTest` 的「0 处裸 `optString`」扫描根加上 `:core-json` 与
+   `:feature-browse`（否则新模块是盲区），`RegexHoistTest` / `ThemeConvergenceTest` /
+   `FileTreeOrderTest` 的源码路径同步。
+3. **`RepoDeepLink` 的归属 → 从仓库壳拆出搬进模块**（用户裁决）。
+   `RepoPage`（8 项，带 `labelKey` + 日志用中文 `logLabel`）与 `RepoDeepLink`（9 字段 data class）
+   从 2,582 行的 `RepositoryScreen.kt` 搬进模块的 `ui/repository/RepoDeepLink.kt`；
+   `SearchTarget.toRepoDeepLink()` 随之由 `internal` 转 public（它现在和 `RepoDeepLink` 同模块）。
+   `RepoDeepLinkSaver`（Compose `Saver`）与 `initialRepoPage` / `codeFolderBackTarget` 留在 `:app`。
+   仓库壳的 KDoc 里那段「仓库详情页容器」说明原先挂在 `RepoPage` 上，本单归位到 `RepositoryScreen`。
 
-三者是同一类问题：**模块怎么拿字符串**（`LocalizedText` 携带 `@StringRes Int`，构造方必须有 `R`；
-字符串按规格 B5 / B6 才搬）、**`optNonNullString`（517 处 / 49 文件）与 `engineErrorStatus`
-（23 处 / 9 文件）是 401 的单一真源**（搬进模块要么重复一份、要么给它们找共享位置）、
-**`RepoDeepLink`（52 处 / 8 文件）的归属**。§6 明确「不在本批临时发明」，所以本批不碰它们。
-`BrowseEnhancements` + `TranslateHost` / `ImageHost` 留到 B4：草案里这两个类型**没有定义**，
-现在落它等于凭空发明没有调用方的 API，而 B4 一定会改它们的签名（§4.3：公开签名一变，依赖链全部重编）。
+**`:app` 源码改动**（搬文件避免不了的两类）：① 跨模块智能转换失效 —— `IssueDetailScreen.kt` 的
+`d.milestone` 绑局部 `val`（444 的 `Crumb.target` 同一类）；② `IssueDetailScreen.kt` 两处乐观更新
+构造 `TimelineEntry.Event` 的 `text` 由 `LocalizedText(R.string…)` 改成 `BrowseText(BrowseTextKey…)`；
+另加 `SubPageScreens.kt` 一行 `import com.branchbase.ui.repository.labelRes`（扩展属性要显式 import）。
+行为零变化。
 
 **测试随代码搬（`:app` 1733 → 1718，新模块 15）**：两个原测试都是「纯函数断言 + 按路径扫 `:app` 源码」
 的混合体，按职责拆开 —— 纯函数断言进模块（`UriSchemeGuardTest` 1 条、`BreadcrumbPathTest` 14 条），
@@ -365,9 +394,10 @@ compileSdk 36 / minSdk 24 / Java 17，**主源集零依赖** —— 两块纯件
 （属性可能带自定义 getter），原 `if (crumb.target != null) { … onNavigate(crumb.target) }` 编译不过；
 接线测试的两条断言随之改成 `onNavigate(target)` / `target == null`。行为零变化。
 
-下一单 **`versionCode 445`**：先裁决上面三个阻塞（模块怎么拿字符串 / core 收口函数 / `RepoDeepLink` 归属），
-裁决后要么补完 B3 余下、要么直接进 B4（README 渲染器，能力注入）；读设置的 3 个组件与
-`Theme.kt` / `Motion.kt` 随设置注入接口一起搬；字符串随页面批次（B5 / B6）搬。
+**`versionCode 445` 已按上面的裁决补完 B3 余下**（本节即落地口径）。下一单 **`versionCode 446` = B4**：
+README 渲染器（`ReadmeWebView` / `MarkdownBody`，`BrowseEnhancements` + `TranslateHost` / `ImageHost`
+首次定义）；读设置的 3 个组件与 `Theme.kt` / `Motion.kt` 随设置注入接口一起搬；字符串随页面批次
+（B5 / B6）搬。
 
 **中间插了四单构建提速（versionCode 437 / 438 / 439 / 440）**，与本文的批次并行、不占 B 编号：
 437 修发版 workflow 的 compile→package 交接清单（补上 B1 / B2a 漏掉的 `theme-api/build` / `ui-kit/build`）、

@@ -15,7 +15,9 @@ import com.branchbase.R
  * 从文本里反推分类：`friendlySearchError`（搜索）、`repoAccessHint`（仓库打不开）、
  * `repoRelationOf`、`classifyOAuthFailure` —— 每一次都重写一份正则，每一次都漏一种写法。
  *
- * 现在把「认码」收口到这一个文件：**解析是纯函数，渲染才需要 Context**。
+ * 现在把「认码」收口到**一处**：解析是纯函数（versionCode 445 起住在 `:core-json` 的
+ * `EngineErrorCode.kt` —— `:app` 与 `:feature-browse` 共用），渲染与「码 → 资源」留在本文件，
+ * 因为那一半要碰 `R` 与 `Context`。
  * 迁移分三步（见 `docs/specs/i18n-migration.md` §14）：
  *
  * 1. 引擎按 `ERROR:<CODE>[:<detail>]` 返回（Rust 侧逐步接：`api` → `git` → `translate`）；
@@ -73,70 +75,6 @@ sealed interface EngineError {
 }
 
 /**
- * 引擎错误里出现过的稳定码（新增要同时改 [CODE_TABLE] 与资源）。
- *
- * 码由引擎侧定义（`core/src/lib.rs` 的 `CoreError::coded` 与 `core/src/git/mod.rs` 的
- * `classify_git_error`），这里只是同名的常量 —— 字符串必须**逐字一致**。
- */
-internal object EngineCodes {
-    const val ENGINE_UNAVAILABLE = "ENGINE_UNAVAILABLE"
-    const val NETWORK = "NETWORK"
-    const val HTTP = "HTTP"
-
-    // ── git 层（1.4.20 起：只给「用户能据此行动」的情况配码） ──
-    const val NFF = "NFF"
-    const val AUTH_FAILED = "AUTH_FAILED"
-    const val LOCKED = "LOCKED"
-    const val NOT_GIT_REPO = "NOT_GIT_REPO"
-    const val REPO_OPEN_FAILED = "REPO_OPEN_FAILED"
-    const val CLONE_TARGET_NOT_EMPTY = "CLONE_TARGET_NOT_EMPTY"
-    const val DIRTY_WORKTREE = "DIRTY_WORKTREE"
-    const val CHECKOUT_BLOCKED = "CHECKOUT_BLOCKED"
-    const val BRANCH_EXISTS = "BRANCH_EXISTS"
-    const val BRANCH_NOT_FOUND = "BRANCH_NOT_FOUND"
-    const val CURRENT_BRANCH = "CURRENT_BRANCH"
-    const val MERGE_IN_PROGRESS = "MERGE_IN_PROGRESS"
-    const val NO_MERGE_IN_PROGRESS = "NO_MERGE_IN_PROGRESS"
-    const val CONFLICTS_REMAIN = "CONFLICTS_REMAIN"
-    const val NO_PARENT_COMMIT = "NO_PARENT_COMMIT"
-    const val REMOTE_REF_MISSING = "REMOTE_REF_MISSING"
-    const val SHALLOW_CLONE = "SHALLOW_CLONE"
-    const val NO_COMMON_ANCESTOR = "NO_COMMON_ANCESTOR"
-    const val NOT_IN_CONFLICT = "NOT_IN_CONFLICT"
-
-    /**
-     * 这次撤销会产生冲突（引擎已回滚到操作前，仓库状态干净）。
-     *
-     * 与 [CONFLICTS_REMAIN] 的区别：那个是「merge 停在冲突里、等你去解决」；
-     * 这个根本没有进入冲突流程 —— 应用没有 revert 的可视化解决界面，宁可整单退回。
-     */
-    const val REVERT_CONFLICT = "REVERT_CONFLICT"
-
-    // ── git 内部失败的原因码（1.4.22 / §15：不归通用码，按原因给行动） ──
-    const val SIGNATURE_MISSING = "SIGNATURE_MISSING"
-    const val UNMERGED_INDEX = "UNMERGED_INDEX"
-    const val REMOTE_MISSING = "REMOTE_MISSING"
-    const val EMPTY_REPO = "EMPTY_REPO"
-    const val REPO_WRITE_FAILED = "REPO_WRITE_FAILED"
-    const val REPO_CORRUPT = "REPO_CORRUPT"
-    const val CANCELLED = "CANCELLED"
-
-    // ── auth 层（1.4.24）：OAuth 交换 / 拉取用户 / 续期的失败原因 ──
-    const val AUTH_CLIENT_CREDENTIALS = "AUTH_CLIENT_CREDENTIALS"
-    const val AUTH_BAD_CODE = "AUTH_BAD_CODE"
-    const val AUTH_REDIRECT_MISMATCH = "AUTH_REDIRECT_MISMATCH"
-    const val AUTH_GITHUB_ERROR = "AUTH_GITHUB_ERROR"
-    const val AUTH_REFRESH_FAILED = "AUTH_REFRESH_FAILED"
-
-    // ── auth 层 · Device Flow（2.0.0 / 397）：轮询状态与设备码错误 ──
-    const val AUTH_DEVICE_PENDING = "AUTH_DEVICE_PENDING"
-    const val AUTH_DEVICE_SLOW_DOWN = "AUTH_DEVICE_SLOW_DOWN"
-    const val AUTH_DEVICE_EXPIRED = "AUTH_DEVICE_EXPIRED"
-    const val AUTH_DEVICE_DENIED = "AUTH_DEVICE_DENIED"
-    const val AUTH_DEVICE_FLOW_DISABLED = "AUTH_DEVICE_FLOW_DISABLED"
-}
-
-/**
  * 解析引擎错误串（纯函数，JVM 可直接单测）。
  *
  * 接受的写法（按优先级）：
@@ -154,43 +92,13 @@ internal object EngineCodes {
  * 为什么「未知码」不折成通用文案：新码意味着引擎那边有了这层还不知道的语义，
  * 硬套一句「请求失败」会把可行动信息（比如「分叉了」）吞掉。
  */
-fun parseEngineError(raw: String?): EngineError? {
-    val text = raw?.trim().orEmpty()
-    if (text.isEmpty()) return null
-    // `ERROR:` 前缀只在开头剥一次：`detail` 里可能还带着 `ERROR:` 字样（GitHub 原话）
-    val body = if (text.startsWith(PREFIX)) text.removePrefix(PREFIX).trim() else text
-    if (body.isEmpty()) return null
-
-    // ① 旧哨兵（迁移期双读）。`引擎不可用` 是 RustBridge 在 .so 缺失 / JNI 抛异常时的原话。
-    if (body == LEGACY_ENGINE_UNAVAILABLE) {
-        return EngineError.Coded(
-            code = EngineCodes.ENGINE_UNAVAILABLE,
-            res = R.string.engine_error_unavailable,
-            detail = body,
-        )
-    }
-
-    // ② 稳定码：`CODE` 或 `CODE:detail`。只认「全大写 + 下划线」的形状，别把普通英文句子当码。
-    CODED.matchEntire(body)?.let { m ->
-        val code = m.groupValues[1]
-        val detail = m.groupValues[2].takeIf { it.isNotBlank() }
-        codedFor(code, detail)?.let { return it }
-        // 认得出「这是码」但码表里没有：原样透出（含 detail），不猜
-        return EngineError.Raw(body)
-    }
-
-    // ③ 迁移期双读：旧文案里的 `HTTP 404` / `HTTP 404 Not Found`。
-    //    先去引擎自己那层中文前缀（`未知错误: ` / `认证失败: `，见 core/src/lib.rs 的 thiserror 定义），
-    //    再**从头**认 `HTTP <status>`：既不会把正文里出现的数字当状态码，也不会把
-    //    `repoAccessHint` 那种以「HTTP 404：」开头的说明句误判成引擎错误（它用的是全角冒号，
-    //    这里只认 ASCII 的空白/冒号）。
-    val unwrapped = stripLegacyWrapper(body)
-    LEGACY_HTTP.find(unwrapped)?.let { m ->
-        val status = m.groupValues[1].toIntOrNull()
-        if (status != null) return codedFor("${EngineCodes.HTTP}_$status", body)
-    }
-
-    return EngineError.Raw(body)
+fun parseEngineError(raw: String?): EngineError? = when (val c = parseEngineErrorCode(raw)) {
+    null -> null
+    is EngineErrorCode.Raw -> EngineError.Raw(c.text)
+    // 认码在 `:core-json`（无资源）；这里只把码 / 状态码映射成资源 ID 与参数。
+    is EngineErrorCode.Coded -> codedFor(c) ?: EngineError.Raw(
+        if (c.detail != null) "${c.code}:${c.detail}" else c.code,
+    )
 }
 
 /**
@@ -223,52 +131,6 @@ internal fun Context.engineErrorOrRaw(raw: String?): String = engineErrorText(th
  */
 internal fun Context.gitOutcomeText(raw: String?): String? =
     if (raw == GIT_DIVERGED) getString(R.string.engine_error_nff) else engineErrorText(this, raw)
-
-/**
- * 引擎错误里的 HTTP 状态码（纯函数；`null` = 不是 HTTP 错误 / 认不出）。
- *
- * 这替代了 `AccountStore.HTTP_CODE`、`RepositoryListScreens` 里那几份手写正则：
- * 业务判断（404 = 不存在还是私有？403 = 权限还是限流？）仍然是调用方的事，但「状态码是多少」
- * 只该有一处解析。
- */
-fun engineErrorStatus(raw: String?): Int? = when (val e = parseEngineError(raw)) {
-    is EngineError.Coded -> e.args.firstOrNull() as? Int
-        ?: e.code.removePrefix("${EngineCodes.HTTP}_").toIntOrNull()?.takeIf { e.code.startsWith("${EngineCodes.HTTP}_") }
-    else -> null
-}
-
-// ── 解析实现（私有） ──
-
-private const val PREFIX = "ERROR:"
-private const val LEGACY_ENGINE_UNAVAILABLE = "引擎不可用"
-
-/**
- * `CODE:detail` / `CODE`。
- *
- * 只认「至少 2 个字符、全大写、数字与下划线」：`HTTP_404`、`ENGINE_UNAVAILABLE` 命中；
- * `HTTP 404 Not Found`（有空格）、`failed to lock file`（小写）不会误判成码。
- * `detail` 允许为空（`HTTP_404:`）。
- */
-private val CODED = Regex("^([A-Z][A-Z0-9_]{1,})(?::([\\s\\S]*))?$")
-
-/**
- * 旧文案里的状态码：`HTTP 404` / `HTTP 404 Not Found` / `HTTP 403: …`（只认**串首**）。
- *
- * 状态码后面必须是 ASCII 空白或冒号：中文说明句里的「HTTP 404：」是全角冒号，不会命中。
- */
-private val LEGACY_HTTP = Regex("^HTTP\\s+(\\d{3})(?=[\\s:])")
-
-/**
- * 剥掉引擎旧文案自己那层中文前缀（`未知错误: ` / `认证失败: `）。
- *
- * 只剥这两个：它们是 `core/src/lib.rs` 里 `CoreError` 的 Display 前缀，也是唯一会把
- * `HTTP <status>` 包在中间的两种写法（`未知错误: HTTP 404 Not Found`）。
- */
-private fun stripLegacyWrapper(body: String): String = when {
-    body.startsWith("未知错误: ") -> body.removePrefix("未知错误: ")
-    body.startsWith("认证失败: ") -> body.removePrefix("认证失败: ")
-    else -> body
-}
 
 /**
  * 码 → 资源（两段：git 层查 [CODE_TABLE]，HTTP 按状态码分组）。
@@ -320,12 +182,13 @@ private val CODE_TABLE: Map<String, Int> = mapOf(
     EngineCodes.AUTH_DEVICE_FLOW_DISABLED to R.string.error_oauth_device_flow_disabled,
 )
 
-private fun codedFor(code: String, detail: String?): EngineError.Coded? {
-    if (!code.startsWith("${EngineCodes.HTTP}_")) {
-        val res = CODE_TABLE[code] ?: return null
-        return EngineError.Coded(code, res, detail = detail)
+private fun codedFor(c: EngineErrorCode.Coded): EngineError.Coded? {
+    val status = c.status
+    if (status == null) {
+        // 非 HTTP 码：查码表。认码已保证它在 `EngineCodes.known` 里，查不到只可能是码表漏了资源。
+        val res = CODE_TABLE[c.code] ?: return null
+        return EngineError.Coded(c.code, res, detail = c.detail)
     }
-    val status = code.removePrefix("${EngineCodes.HTTP}_").toIntOrNull() ?: return null
     val res = when (status) {
         401 -> R.string.engine_error_http_401
         403 -> R.string.engine_error_http_403
@@ -338,5 +201,5 @@ private fun codedFor(code: String, detail: String?): EngineError.Coded? {
     }
     // 参数只有一个：状态码本身。两条带参数的文案都用 `%1$s`（语序不同的语言里译者能调换位置），
     // 单列的那几条不带参数 —— 所以这里统一传，`getString` 忽略未用到的参数。
-    return EngineError.Coded(code, res, args = listOf(status), detail = detail)
+    return EngineError.Coded(c.code, res, args = listOf(status), detail = c.detail)
 }

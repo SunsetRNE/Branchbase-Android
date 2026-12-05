@@ -430,6 +430,10 @@ dependencies {
     // 搬来的两个文件包名仍是 com.branchbase.ui.repository（split package，B7 收敛）
     implementation(project(":feature-browse"))
 
+    // core 收口函数的共享位置（versionCode 445）：optNonNullString + engineErrorStatus / 认码。
+    // 包名仍是 com.branchbase.core（split package，B7 收敛），:app 的 import 一行未改。
+    implementation(project(":core-json"))
+
     // core library desugaring：Sora Editor 的 language-textmate 要求
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 

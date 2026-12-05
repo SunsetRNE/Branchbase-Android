@@ -61,13 +61,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.branchbase.R
+import com.branchbase.browse.BrowseText
+import com.branchbase.browse.BrowseTextKey
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.engineErrorText
-import com.branchbase.ui.LocalizedText
 import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageBackHandler
@@ -376,12 +377,12 @@ fun IssueDetailScreen(
                         kind = "closed",
                         actor = login,
                         // 原来是「已解析串 + 已解析串」的拼接 —— 既让状态里存了文案（语言切换后不更新），
-                        // 又拼不出英文语序。改成 LocalizedText 后两者一起解决。
-                        text = LocalizedText(
+                        // 又拼不出英文语序。改成「key + 参数」（模块的 BrowseText，壳再映射成资源）后两者一起解决。
+                        text = BrowseText(
                             if (closeAs == "not_planned") {
-                                R.string.timeline_closed_not_planned
+                                BrowseTextKey.TIMELINE_CLOSED_NOT_PLANNED
                             } else {
-                                R.string.timeline_closed_completed
+                                BrowseTextKey.TIMELINE_CLOSED_COMPLETED
                             },
                             listOf(login),
                         ),
@@ -403,7 +404,7 @@ fun IssueDetailScreen(
                 entries = entries + TimelineEntry.Event(
                     kind = "reopened",
                     actor = login,
-                    text = LocalizedText(R.string.timeline_reopened, listOf(login)),
+                    text = BrowseText(BrowseTextKey.TIMELINE_REOPENED, listOf(login)),
                     createdAt = java.time.Instant.now().toString(),
                 )
             } else {
@@ -827,10 +828,12 @@ private fun IssueHead(d: IssueDetail) {
                         )
                     }
                 }
-                if (d.milestone != null) {
+                // `IssueDetail` 搬进 :feature-browse 后跨模块属性不做智能转换，绑局部 val
+                val milestone = d.milestone
+                if (milestone != null) {
                     Icon(BranchbaseIcons.Filled.Tag, null, tint = Primer.IconSecondary, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(d.milestone, fontSize = 12.sp, color = Primer.TextSecondary)
+                    Text(milestone, fontSize = 12.sp, color = Primer.TextSecondary)
                 }
             }
         }

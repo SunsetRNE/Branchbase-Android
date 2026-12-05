@@ -124,50 +124,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
- * 仓库详情页容器：顶部返回 + 内容区（分页切换）+ 底部导航（5 项 + ⋮ 气泡）。
- *
- * 底部导航：
- * 底部 5 项（项目页/代码/issue/工作流/发布）+ ⋮ 气泡（拉取请求/提交/设置）。
- * README 链接与星标/复刻/关注按钮的回调在此统一路由。
- *
- * [labelRes] 是**显示**文案，跟随界面语言；[logLabel] 是**日志**专用的中文名。
- * 两者不能合并：日志按约定固定中文，界面语言一换，日志侧就对不上了（同 `ProfileTab`）。
- */
-enum class RepoPage(@param:StringRes val labelRes: Int, val logLabel: String) {
-    Overview(R.string.repo_page_overview, "项目页"),
-    Code(R.string.repo_page_code, "代码"),
-    Issues(R.string.repo_page_issues, "issue"),
-    Workflows(R.string.repo_page_workflows, "工作流"),
-    Releases(R.string.repo_page_releases, "发布"),
-    PullRequests(R.string.repo_page_pull_requests, "拉取请求"),
-    Commits(R.string.repo_page_commits, "提交"),
-    Settings(R.string.repo_page_settings, "设置"),
-}
-
-/**
- * 仓库深链接目标：从通知等外部入口直达仓库的某个子页/详情页。
- * 仅用于初始化 `RepositoryScreen` 的状态（后续用户操作覆盖）。
- */
-data class RepoDeepLink(
-    val owner: String,
-    val repo: String,
-    val page: RepoPage? = null,       // 初始 tab（默认 Overview）
-    val issueNumber: Long? = null,    // 直达 issue 详情
-    val pullNumber: Long? = null,     // 直达 PR 详情
-    val commitSha: String? = null,    // 直达提交详情
-    val runId: Long? = null,          // 直达 Run 详情
-    val path: String? = null,         // 直达文件查看页（代码搜索结果用）
-    /**
-     * 进页就把 Git 面板展开到**视图档**（工作台）。
-     *
-     * 唯一的出发点是「设置 → 本地仓库」那一行的进入入口：用户在那里看到的是一排本地副本，
-     * 点进去要的是**工作台**（分支 / 改动 / 引用），不是仓库首页。
-     * 它**隐式带上代码页**（见 [initialRepoPage]）—— 气泡只长在代码页上。
-     */
-    val openGitPanel: Boolean = false,
-)
-
-/**
  * [RepoDeepLink] 的 `rememberSaveable` 表示。
  *
  * 仓库页现在挂在宿主的返回栈里（`BackStackController<RepoDeepLink>`，见 `ui/navigation`）：
@@ -237,6 +193,16 @@ internal fun codeFolderBackTarget(page: RepoPage, tabRoute: Boolean, path: Strin
     else -> parentPath(path)
 }
 
+/**
+ * 仓库详情页容器：顶部返回 + 内容区（分页切换）+ 底部导航（5 项 + ⋮ 气泡）。
+ *
+ * 底部导航：
+ * 底部 5 项（项目页/代码/issue/工作流/发布）+ ⋮ 气泡（拉取请求/提交/设置）。
+ * README 链接与星标/复刻/关注按钮的回调在此统一路由。
+ *
+ * （这段说明原先挂在 `RepoPage` 枚举上；versionCode 445 把 `RepoPage` / `RepoDeepLink` 搬进
+ * `:feature-browse` 时把它归位到本函数 —— 它描述的是这个容器，不是 tab 枚举。）
+ */
 @Composable
 fun RepositoryScreen(
     sessionJson: String,
