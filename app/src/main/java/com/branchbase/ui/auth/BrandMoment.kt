@@ -29,6 +29,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -36,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -49,6 +52,7 @@ import com.branchbase.ui.theme.LocalIsDarkTheme
 import com.branchbase.ui.theme.MotionLevel
 import com.branchbase.ui.theme.MotionRuntime
 import com.branchbase.ui.theme.Primer
+import com.branchbase.ui.theme.ThemeMode
 import com.branchbase.ui.theme.ThemeRuntime
 import kotlin.math.abs
 import kotlin.math.cos
@@ -112,7 +116,7 @@ fun BrandLaunch(
     val startMs = if (iconAppears && mode != BrandMode.STATIC) -PreRollMs else 0f
     val endMs = when (mode) {
         BrandMode.FULL -> ToggleEndMs
-        BrandMode.COLD -> ColdHoldMs + ColdStaggerMs + ColdCardMs
+        BrandMode.COLD -> ColdHoldMs + ColdCardDelayMs + ColdStaggerMs + ColdCardMs
         BrandMode.STATIC -> 0f
     }
     var t by remember { mutableFloatStateOf(startMs) }
@@ -154,16 +158,17 @@ fun BrandLaunch(
         val geo = BrandGeometry(maxWidth, maxHeight, statusBar + brandBlockTop(maxHeight - statusBar - navBar))
         val frame = brandFrame(t, mode, geo, appDark)
 
-        // 交接帧底色：跟系统启动窗口走（运行时读 manifest 主题的 windowBackground，见 [launchWindowColor]）。
+        // 底：交接帧阶段跟系统启动窗口走（运行时读 manifest 主题的 windowBackground，见 [launchWindowColor]），
+        // 之后换成 App 自己的画布。两者在浅色下只差 1% 亮度，看不出来；深色下由暗场层盖住。
         val handoffColor = remember(context, handoffDark) { launchWindowColor(context, handoffDark) }
-        Box(Modifier.fillMaxSize().background(handoffColor))
+        Box(Modifier.fillMaxSize().background(if (frame.baseHandoff) handoffColor else Primer.BackgroundPrimary))
 
-        // 暗场层：图标圆扩张成全屏。App 深色时内容就画在这一层里。
-        val darkCovered = !appDark && frame.lightRadius >= geo.lightMax
-        if (frame.darkRadius > 0.dp && !darkCovered) {
+        // 暗场层：图标圆扩张成全屏（完整版）/ 淡出（之后的冷启动、App 浅色）。App 深色时内容就画在这一层里。
+        if (frame.darkRadius > 0.dp && frame.darkAlpha > 0f) {
             Box(
                 Modifier
                     .fillMaxSize()
+                    .graphicsLayer { alpha = frame.darkAlpha }
                     .clip(circleShape(frame.darkCenter, frame.darkRadius))
                     .background(DarkPrimerPalette.canvas),
             ) {
@@ -172,15 +177,21 @@ fun BrandLaunch(
             }
         }
 
-        // 亮场层（仅 App 浅色）：从分支端点亮起。
+        // 亮场层（仅 App 浅色）：完整版里从分支端点亮起（自带底色）；冷启动 / 终态里它是透明的，
+        // 底由上面那层画布给 —— 这样暗场层的图标圆才看得见。
         if (!appDark && frame.lightRadius > 0.dp) {
             Box(
                 Modifier
                     .fillMaxSize()
                     .clip(circleShape(geo.branchEnd, frame.lightRadius))
-                    .background(Primer.BackgroundPrimary),
+                    .then(if (frame.lightOpaque) Modifier.background(Primer.BackgroundPrimary) else Modifier),
             ) {
-                BrandGlyphLayer(frame, Primer.TextPrimary, GlyphPaint())
+                // 冷启动：字形从交接帧的白（压在图标圆上）过渡到主题文字色。
+                BrandGlyphLayer(
+                    frame,
+                    lerp(Color.White, Primer.TextPrimary, frame.glyphMix),
+                    GlyphPaint(),
+                )
                 content(frame.progress)
             }
         }
@@ -244,10 +255,15 @@ private const val Card1EndMs = 1930f
 private const val ToggleStartMs = 1950f
 private const val ToggleEndMs = 2170f
 
-/** 之后的冷启动：交接帧停多久就交到终态。 */
+/** 之后的冷启动：交接帧停多久就开始往品牌位走。 */
 private const val ColdHoldMs = 120f
+/** 冷启动：字形从交接位滑到品牌位的时长。 */
+private const val ColdMoveMs = 260f
+private const val ColdNameStartMs = 60f
+private const val ColdNameEndMs = 260f
 private const val ColdCardMs = 220f
 private const val ColdStaggerMs = 90f
+private const val ColdCardDelayMs = 90f
 
 /** 减弱档的时间表压缩比：时间表的 1ms 只占真实的 0.6ms（整段 2170ms → 约 1.3s）。 */
 private const val ReducedDurationScale = 0.6f
@@ -264,8 +280,9 @@ private const val GlyphTotalLen = GlyphTrunkLen + GlyphCurveLen
 /** 光点在线段衔接处（主线 → 曲线）压暗的距离阈值，避免两段圆头重叠时多出一个亮点。 */
 private const val HeadDipLen = 1.4f
 
-/** 主题切换圆形揭示的时长。 */
-private const val ThemeRevealMs = 520f
+/** 主题切换圆形揭示的时长（整段；被打断后按剩余距离折算，最短 [ThemeRevealMinMs]）。 */
+private const val ThemeRevealMs = 700f
+private const val ThemeRevealMinMs = 240f
 
 // ───────────────────────── 时钟的纯函数 ─────────────────────────
 
@@ -313,7 +330,15 @@ private class BrandFrame(
     val glyphAlpha: Float,
     val darkCenter: DpOffset,
     val darkRadius: Dp,
+    /** 暗场层的不透明度（冷启动、App 浅色：图标圆淡出）。 */
+    val darkAlpha: Float,
     val lightRadius: Dp,
+    /** 亮场层是否自带底色（完整版的揭示需要；冷启动 / 终态是透明的，底由画布给）。 */
+    val lightOpaque: Boolean,
+    /** 亮场层字形的颜色：0 = 白（交接帧，压在图标圆上）→ 1 = 主题文字色。 */
+    val glyphMix: Float,
+    /** 底色用不用系统启动窗口的底色（交接帧阶段用，之后换 App 画布）。 */
+    val baseHandoff: Boolean,
     val paint: GlyphPaint,
     val progress: BrandProgress,
 )
@@ -379,16 +404,40 @@ private fun brandFrame(t: Float, mode: BrandMode, geo: BrandGeometry, appDark: B
         when {
             t < 0f -> brandHandoffFrame(brandEase(brandSeg(t, -PreRollMs, 0f)), geo)
             e < 0f -> brandHandoffFrame(1f, geo)
-            else -> brandFinalFrame(
-                geo,
-                appDark,
-                BrandProgress(
-                    name = 1f,
-                    card0 = brandEase(brandSeg(e, 0f, ColdCardMs)),
-                    card1 = brandEase(brandSeg(e, ColdStaggerMs, ColdStaggerMs + ColdCardMs)),
-                    toggle = 1f,
-                ),
-            )
+            else -> {
+                // 交接帧 → 品牌位：字形**滑过去**（第一版是直接跳到终态，真机上像掉帧）。
+                val g = brandEase(brandSeg(e, 0f, ColdMoveMs))
+                BrandFrame(
+                    glyphSize = HandoffGlyphSize + (HeroGlyphSize - HandoffGlyphSize) * g,
+                    glyphCenter = DpOffset(
+                        geo.center.x + (geo.heroCenter.x - geo.center.x) * g,
+                        geo.center.y + (geo.heroCenter.y - geo.center.y) * g,
+                    ),
+                    glyphAlpha = 1f,
+                    darkCenter = geo.center,
+                    // App 深色：暗场从图标圆扩开盖住浅色底（否则深色用户每次冷启动先白一下）；
+                    // App 浅色：图标圆原地淡出。
+                    darkRadius = if (appDark) {
+                        HandoffIconSize / 2 + (geo.darkMax - HandoffIconSize / 2) * g
+                    } else {
+                        HandoffIconSize / 2
+                    },
+                    darkAlpha = if (appDark) 1f else 1f - g,
+                    lightRadius = if (appDark) 0.dp else geo.lightMax,
+                    lightOpaque = false,
+                    glyphMix = g,
+                    baseHandoff = false,
+                    paint = GlyphPaint(),
+                    progress = BrandProgress(
+                        name = brandEase(brandSeg(e, ColdNameStartMs, ColdNameEndMs)),
+                        card0 = brandEase(brandSeg(e, ColdCardDelayMs, ColdCardDelayMs + ColdCardMs)),
+                        card1 = brandEase(
+                            brandSeg(e, ColdCardDelayMs + ColdStaggerMs, ColdCardDelayMs + ColdStaggerMs + ColdCardMs),
+                        ),
+                        toggle = brandEase(brandSeg(e, ColdNameStartMs, ColdNameEndMs)),
+                    ),
+                )
+            }
         }
     }
     BrandMode.FULL -> {
@@ -413,7 +462,11 @@ private fun brandFrame(t: Float, mode: BrandMode, geo: BrandGeometry, appDark: B
                 glyphAlpha = 1f,
                 darkCenter = geo.center,
                 darkRadius = HandoffIconSize / 2 + (geo.darkMax - HandoffIconSize / 2) * g,
+                darkAlpha = 1f,
                 lightRadius = if (appDark) 0.dp else geo.lightMax * brandEase(brandSeg(t, RevealStartMs, RevealEndMs)),
+                lightOpaque = true,
+                glyphMix = 1f,
+                baseHandoff = true,
                 paint = GlyphPaint(baseAlpha = 1f - 0.65f * g, litStart = 0f, litEnd = lit, headAlpha = head, ring = ring),
                 progress = BrandProgress(
                     name = brandEase(brandSeg(t, NameStartMs, NameEndMs)),
@@ -433,19 +486,29 @@ private fun brandHandoffFrame(appear: Float, geo: BrandGeometry) = BrandFrame(
     glyphAlpha = appear,
     darkCenter = geo.center,
     darkRadius = HandoffIconSize / 2 * appear,
+    darkAlpha = 1f,
     lightRadius = 0.dp,
+    lightOpaque = false,
+    glyphMix = 0f,
+    baseHandoff = true,
     paint = GlyphPaint(),
     progress = BrandProgress(0f, 0f, 0f, 0f),
 )
 
-/** 终态：字形在品牌位、暗场与亮场都铺满。 */
+/** 终态：字形在品牌位；App 深色时暗场铺满，App 浅色时只有画布（不画暗场层）。 */
 private fun brandFinalFrame(geo: BrandGeometry, appDark: Boolean, progress: BrandProgress) = BrandFrame(
     glyphSize = HeroGlyphSize,
     glyphCenter = geo.heroCenter,
     glyphAlpha = 1f,
     darkCenter = geo.center,
     darkRadius = geo.darkMax,
+    // ⚠️ App 浅色时必须是 0：终态的亮场层是**透明**的（底由画布给），暗场层一旦铺满就会露出深色画布，
+    // 而内容仍按浅色调色 —— 真机上从介绍页返回 / 主题切换后是「黑底 + 白卡 + 黑字形」。
+    darkAlpha = if (appDark) 1f else 0f,
     lightRadius = if (appDark) 0.dp else geo.lightMax,
+    lightOpaque = false,
+    glyphMix = 1f,
+    baseHandoff = false,
     paint = GlyphPaint(baseAlpha = 1f, litStart = 0f, litEnd = 1f),
     progress = progress,
 )
@@ -492,6 +555,27 @@ private fun BrandGlyphLayer(frame: BrandFrame, color: Color, paint: GlyphPaint) 
         },
         paint = paint,
     )
+}
+
+// ───────────────────────── 冷启动判定 ─────────────────────────
+
+/**
+ * 本进程里欢迎页是不是**第一次组合**。
+ *
+ * 只有它为真才是「冷启动」：之后的冷启动走「交接帧停 120ms → 两张卡错峰」。
+ * 主题切换（揭示期间内容会被重新组合一份）、从介绍页返回等**重新组合**都不是冷启动 ——
+ * 否则每次返回欢迎页都会再闪一下启动图标。
+ */
+internal object BrandSession {
+
+    private var composed = false
+
+    /** 第一次调用返回 `true`，之后一律 `false`（进程内只认第一次）。 */
+    fun claimColdStart(): Boolean {
+        val first = !composed
+        composed = true
+        return first
+    }
 }
 
 // ───────────────────────── 主题切换的圆形揭示 ─────────────────────────
@@ -552,47 +636,41 @@ private fun ThemeRevealHost(state: LoginThemeRevealState, content: @Composable (
     val mode by ThemeRuntime.mode.collectAsState()
     val systemDark = isSystemInDarkTheme()
     val motion = MotionRuntime.effective
-    val claimed = state.claimed
+    val currentDark = mode.resolveDark(systemDark)
 
-    /** 当前铺底的那一档（不揭示时它就等于 [mode]）。 */
-    var baseMode by remember { mutableStateOf(mode) }
+    /** 圆**外**的主题（圆内是另一个主题）。`r = 1` 时圆内盖满，等价于「圆外就是当前主题」。 */
+    var outsideDark by remember { mutableStateOf(currentDark) }
 
-    /** 上一次揭示正在奔向的那一档（被打断时先让它落定）。 */
-    var targetMode by remember { mutableStateOf(mode) }
+    /** 揭示半径比例：0 = 圆内完全不可见，1 = 盖满。 */
+    var r by remember { mutableFloatStateOf(1f) }
 
-    /** 揭示进度 0..1（1 = 不在揭示）。 */
-    var reveal by remember { mutableFloatStateOf(1f) }
-
-    // 注意：**不能**把 `claimed` 放进 key。主题切换那一帧里，新组合出来的那份拷贝会先认领
-    // （claimed 1 → 2）再触发一次重组；若按 key 重建，下面「上一次揭示被打断」的分支会把刚开始的
-    // 揭示直接落定。认领数在这里现读即可。
-    LaunchedEffect(mode, systemDark, motion) {
-        if (reveal < 1f) {
-            // 上一次揭示被打断：先让它落定，再决定这一次要不要揭示。
-            baseMode = targetMode
-            reveal = 1f
-        }
-        if (baseMode.resolveDark(systemDark) == mode.resolveDark(systemDark) ||
-            motion == MotionLevel.OFF ||
-            state.claimed == 0
-        ) {
-            baseMode = mode
+    // 注意：**不能**把 `claimed` 放进 key —— 主题切换那一帧里新组合出来的那份拷贝会先认领
+    // （claimed 1 → 2）再触发一次重组，按 key 重建会把刚开始的揭示直接落定。认领数在这里现读即可。
+    LaunchedEffect(currentDark, motion) {
+        if (motion == MotionLevel.OFF || state.claimed == 0) {
+            outsideDark = currentDark
+            r = 1f
             return@LaunchedEffect
         }
-        targetMode = mode
-        // 先把进度落到 0 再起时钟：否则第一帧还是「单份内容」，会闪一帧新主题。
-        reveal = 0f
+        // 可打断：连点时不是「落定再重开」（那会闪），而是让圆**往回收 / 继续扩**。
+        val target = if (currentDark == outsideDark) 0f else 1f
+        if (target == 0f && r == 0f) return@LaunchedEffect
+        if (target == 1f && r == 1f) r = 0f // 圆内（= 当前主题）从头开始扩
+        val from = r
+        val duration = (ThemeRevealMs * abs(target - from)).coerceAtLeast(ThemeRevealMinMs)
         val start = withFrameMillis { it }
         while (true) {
             val now = withFrameMillis { it }
-            val u = ((now - start) / ThemeRevealMs).coerceIn(0f, 1f)
-            reveal = PageMotion.EnterEasing.transform(u)
+            val u = ((now - start) / duration).coerceIn(0f, 1f)
+            r = from + (target - from) * PageMotion.EnterEasing.transform(u)
             if (u >= 1f) break
         }
-        baseMode = mode
+        if (target == 1f) outsideDark = currentDark // 盖满后圆外也记成当前主题（r 保持 1）
     }
 
-    val revealing = reveal < 1f && claimed > 0
+    val revealing = r > 0f && r < 1f && state.claimed > 0
+    /** 圆内是不是当前主题（是 → 当前主题那份被圆裁剪；否 → 当前主题铺底，另一份被裁剪）。 */
+    val insideIsCurrent = currentDark != outsideDark
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val o = state.origin
         val far = maxOf(
@@ -601,22 +679,33 @@ private fun ThemeRevealHost(state: LoginThemeRevealState, content: @Composable (
             hypot(o.x.value, maxHeight.value - o.y.value),
             hypot(maxWidth.value - o.x.value, maxHeight.value - o.y.value),
         ).dp
+        val circle = if (revealing) Modifier.clip(circleShape(o, far * r)) else Modifier
         Box(Modifier.fillMaxSize()) {
-            if (revealing) {
-                // 旧主题铺底：这份拷贝是「新组合出来的」，所以让它直接画终态（品牌时刻不重播）。
-                CompositionLocalProvider(LocalBrandSettled provides true) {
-                    BranchbaseTheme(mode = baseMode) { content() }
-                }
-            }
-            // 新主题按圆揭示。这一份**始终在场**：揭示结束后它就是唯一的一份，
-            // 组合位置不变 → 里面的 remember 状态（品牌时刻的时钟等）不会丢、不会重播。
+            // 当前主题这一份**始终在场**、组合位置不变 → 里面的 remember 状态（品牌时刻的时钟等）不会丢、不会重播。
             BranchbaseTheme(mode = mode) {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .then(if (revealing) Modifier.clip(circleShape(o, far * reveal)) else Modifier),
+                        .zIndex(0f)
+                        .then(if (revealing && insideIsCurrent) circle else Modifier),
                 ) {
                     content()
+                }
+            }
+            if (revealing) {
+                // 另一个主题：揭示期间才组合（它是「新组合出来的」，所以直接画终态 —— 品牌时刻不重播）。
+                // 层次用 zIndex 给：圆内是当前主题时它铺在下面，否则它盖在上面（被圆裁剪）。
+                CompositionLocalProvider(LocalBrandSettled provides true) {
+                    BranchbaseTheme(mode = if (currentDark) ThemeMode.LIGHT else ThemeMode.DARK) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .zIndex(if (insideIsCurrent) -1f else 1f)
+                                .then(if (insideIsCurrent) Modifier else circle),
+                        ) {
+                            content()
+                        }
+                    }
                 }
             }
         }

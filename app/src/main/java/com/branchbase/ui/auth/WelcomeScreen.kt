@@ -103,6 +103,8 @@ fun WelcomeScreen(
     val reveal = LocalLoginThemeReveal.current
     // 首选项在 `MainActivity` 启动时已经加载过，这里的 getBoolean 只读内存。
     val firstLaunch = remember(brandMoment) { brandMoment && !brandMomentPlayed(context) }
+    // 只有本进程第一次组合才是冷启动；从子页返回、主题切换时重新组合都不该再播交接帧。
+    val coldStart = remember { BrandSession.claimColdStart() }
 
     // 主题切换的圆形揭示只在欢迎页做（别的页有副作用，不能组合两份）—— 认领它。
     DisposableEffect(reveal) {
@@ -114,7 +116,7 @@ fun WelcomeScreen(
         handoffDark = isSystemInDarkTheme(),
         iconAppears = Build.VERSION.SDK_INT < Build.VERSION_CODES.S,
         firstLaunch = firstLaunch,
-        handoff = brandMoment,
+        handoff = brandMoment && coldStart,
     ) { progress ->
         WelcomeContent(progress, onOAuthLogin, onKeyLogin, vaultUnavailable, reveal)
     }
@@ -239,8 +241,10 @@ private fun BoxScope.EntrySlot(
         Modifier
             .align(Alignment.TopCenter)
             .offset(y = top)
-            .fillMaxWidth()
+            // widthIn 必须在 fillMaxWidth 之前：fillMaxWidth 会先把 min = max 钉成父宽，
+            // 写在它后面的上限会被 `constrainWidth` 夹回父宽（宽屏上卡片就铺满整屏了）。
             .widthIn(max = 360.dp)
+            .fillMaxWidth()
             .graphicsLayer { translationY = rise.toPx() * cardRiseRemaining(progress) },
     ) {
         // 内层 Box 的边界就是卡的边界（边距在它外面），遮罩只盖卡面、不盖阴影。
@@ -251,14 +255,20 @@ private fun BoxScope.EntrySlot(
     }
 }
 
-/** 同色遮罩：盖住内容、随进度淡出（视觉上等同内容淡入，但内容本身始终不透明）。 */
+/**
+ * 同色遮罩：盖住内容、随进度淡出（视觉上等同内容淡入，但内容本身始终不透明）。
+ *
+ * ⚠️ `graphicsLayer` 必须写在 `background` **之前**：修饰符链里靠前的先画、靠后的包住它，
+ * 写在 `background` 之后的话 alpha 只作用在遮罩自己的（空）内容上，底色永远不透明 ——
+ * 真机上就是这么把名称、标语和入口卡的内容全盖没了。
+ */
 @Composable
 private fun BoxScope.RevealCover(coverAlpha: Float) {
     Box(
         Modifier
             .matchParentSize()
-            .background(Primer.BackgroundPrimary)
-            .graphicsLayer { alpha = coverAlpha },
+            .graphicsLayer { alpha = coverAlpha }
+            .background(Primer.BackgroundPrimary),
     )
 }
 

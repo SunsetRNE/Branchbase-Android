@@ -54,10 +54,29 @@ data class ScopeCheck(
 }
 
 /**
+ * 覆盖关系：持有右边的任意一个，就视为持有左边的。
+ *
+ * GitHub 发令牌时会把**被其它 scope 隐含**的那些归一掉（文档「Normalized scopes」：
+ * 请求 `user,gist,user:email` 得到的令牌只有 `user` 与 `gist`）。所以授权登录明明八项都申请了，
+ * 拿回来的列表里没有 `read:user` —— 它被 `user` 覆盖了。真机上第一版就是按字面逐项比，
+ * 把这种令牌误判成「缺必需权限」。
+ *
+ * 层级取自 GitHub「Scopes for OAuth apps」的表格（缩进即包含）；`notifications` 那一条取自
+ * 通知接口的 OAuth scopes 一栏（接受 `notifications` 或 `repo`）。
+ * `public_repo` **不**覆盖 `repo`（与 `scopeVerdict` 同一条教训）。
+ */
+private val SCOPE_COVERED_BY: Map<String, List<String>> = mapOf(
+    "read:user" to listOf("user"),
+    "read:org" to listOf("write:org", "admin:org"),
+    "read:project" to listOf("project"),
+    "notifications" to listOf("repo"),
+)
+
+/**
  * 把「已授予的 scope 原文」判成 [ScopeCheck]。
  *
  * 原文按逗号 / 空白切分、逐项小写后精确匹配（`x-oauth-scopes` 是逗号分隔，
- * 换令牌响应里的 `scope` 也可能用空格分隔，两种都认）。
+ * 换令牌响应里的 `scope` 也可能用空格分隔，两种都认）；再按 [SCOPE_COVERED_BY] 认覆盖关系。
  */
 fun checkLoginScopes(granted: String?): ScopeCheck {
     val known = !granted.isNullOrBlank()
@@ -68,9 +87,10 @@ fun checkLoginScopes(granted: String?): ScopeCheck {
         .toSet()
     val states = KEY_LOGIN_SCOPES.map { scope ->
         val name = scope.lowercase()
+        val covered = SCOPE_COVERED_BY[name].orEmpty().any { it in have }
         when {
             !known -> ScopeRowState.UNKNOWN
-            name in have -> ScopeRowState.GRANTED
+            name in have || covered -> ScopeRowState.GRANTED
             name in REQUIRED_LOGIN_SCOPES -> ScopeRowState.MISSING_REQUIRED
             else -> ScopeRowState.MISSING_OPTIONAL
         }

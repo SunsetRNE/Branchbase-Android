@@ -24,7 +24,7 @@
 OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rust 源码变化），
 **435 落地 B1（`:theme-api` 745 行）、436 落地 B2a（`:ui-kit` 4,008 行），两批行为零变化；
 437–440 是四单构建提速（无 Kotlin / 资源 / Gradle 构建输入改动）**。
-**441 是登录引导重构（方向「暗场点亮」+ 权限核对）**（规格
+**441 / 442 是登录引导重构（方向「暗场点亮」+ 权限核对）与其真机修复八处**（规格
 `docs/specs/login-onboarding-design.md`）。
 正式版已从 `v2.0.0`（381）升到 **`v2.0.1`**（latest，8 附件）。
 
@@ -48,6 +48,7 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
 | 构建提速三 | 439 | Beta 两段式发布：`package` 拆成「三条渠道」+ `package-perf`（perfBeta）；`publish` 第一段先发三个渠道 + 签名，`publish-perf` 只追加 perfBeta APK；生成器加 `--only` / `--exclude`（未知 id 失败），`variants-test.sh` 钉住两段矩阵与清单 | 已完成（拿到常用包 ~9.8m → ~7.5m；最终仍 5 附件，发布页短暂 4 个；正式版 workflow 未改） |
 | 构建提速四 | 440 | `package-perf` 腿改 `gradle-cache-read-only: true`，砍掉腿尾 2.2m 的 `~/.gradle` 上传（439 实测）；编译阶段缓存仍由 `compile · perfBeta` 写 | 已完成（真机冒烟未验；本单无构建输入改动，本地不重打 APK） |
 | 登录引导重构 | 441 | 未登录链路整条重做（方向「暗场点亮」）：品牌时刻（首次安装完整播放 2170ms，交接帧与系统启动画面对齐）、欢迎页 / 两个介绍页 / 设备码等待 / 换取令牌 / 密钥填写 / 失败页 / 文档弹层、`WaitingGlyph` 等待态；权限核对（`checkLoginScopes` 纯函数 + `ScopeGate` 拦截页 + 账号「已授予的权限」子页，授权登录零额外请求）；新增 5 个源文件 2,030 行 + 3 个钉子测试 523 行，图标清单 119 → 115 | 已完成（真机 dev 渠道验：首次启动动画丝滑、UI 符合预期；交接帧 160 / 112 未在真机上量过） |
+| 登录引导真机修复 | 442 | dev 包真机跑出的八处：遮罩 alpha 层级、scope 覆盖关系（`user`→`read:user` 等）、冷启动字形滑入、进程级冷启动判定、可打断的主题揭示（520→700ms）、切换器垫随主题走的画布底色、入口卡宽度上限顺序、终态帧浅色不再铺暗场层 | 已完成（①–⑤⑦⑧ 有真机现象；⑥ 切页闪白的成因是推断，待复验） |
 
 ### accessible profile（`-PuiProfile=accessible`）
 

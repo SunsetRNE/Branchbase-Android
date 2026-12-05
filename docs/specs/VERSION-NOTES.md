@@ -284,6 +284,31 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testDebugUnitTest` 全量 1732 条（0 失败 / 1 既有 skipped）；真机 dev 渠道（`com.branchbase.dev`，
    独立包名，不碰正式版 / beta / perf）反馈「首次启动动画丝滑、UI 符合预期」。未改 Rust。
 
+⑱ **登录引导真机修复八处**（2026-12-05，versionCode 442）：441 的 dev 包在真机上跑出来的八个问题，按发现顺序 ——
+   ① 欢迎页内容被同色遮罩盖住：`RevealCover` 的 `graphicsLayer { alpha }` 写在 `background()` 之后，
+      alpha 只作用在遮罩自己的（空）内容上，底色永远不透明 —— 名称、标语与入口卡全被盖没。改成 alpha 在前、
+      底色在后。
+   ② 权限误判：GitHub 发令牌时会把被其它 scope 隐含的那些归一掉（请求 `user,gist,user:email` 只拿回 `user`
+      与 `gist`），八项都申请了却被判缺 `read:user`。按 GitHub 文档补覆盖关系：`user`→`read:user`、
+      `admin:org` / `write:org`→`read:org`、`project`→`read:project`、`repo`→`notifications`（`public_repo`
+      仍不覆盖 `repo`），+4 条单测。
+   ③ 再次启动字形「出现后立马展开」：冷启动原本是交接帧停 120ms 直接跳终态，像掉帧。改成字形从交接位滑到
+      品牌位（260ms）；App 深色时暗场从图标圆扩开盖住浅色底（否则深色用户每次冷启动先白一下），App 浅色时
+      图标圆原地淡出。
+   ④ 从介绍页返回 / 主题切换时重播交接帧（闪一下启动图标）：加进程级 `BrandSession`，只有本进程第一次组合
+      欢迎页才算冷启动。
+   ⑤ 主题切换连点像闪屏：揭示改成可打断的连续揭示（连点时圆往回收 / 继续扩，而不是「落定再重开」），整段
+      520→700ms。
+   ⑥ 切页闪白（深色下刺眼）：登录流程与账号页的切换器外垫一层随主题走的画布底色 —— 同级切换走 fade-through，
+      中间有意留一段空白，那一刻露出的是窗口底色（由 manifest 主题决定、不跟 App 主题走）。
+      **闪白是真机上看到的；成因是按切换器推的，未在真机上直接确认是哪一层**，待复验。
+   ⑦ 宽屏入口卡铺满整屏：`fillMaxWidth().widthIn(max = 360.dp)` 顺序反了，上限被 `constrainWidth` 夹回父宽。
+   ⑧ 终态帧在 App 浅色下铺满暗场层（黑底 + 白卡 + 黑字形，从介绍页返回或主题切换后出现）：暗场层的绘制条件
+      从 `!darkCovered` 换成 `darkAlpha > 0f` 时，`brandFinalFrame` 的 `darkAlpha` 仍写死 1f，而终态的亮场层是
+      **透明**的。改成按主题分档（浅色 0f），+1 条钉子。
+   验证：`:app:testDebugUnitTest` 全量 1733 条（0 失败 / 1 既有 skipped）；`:app:assembleDev` 通过，dev 包已装真机
+   复验 ⑧。①–⑤⑦⑧ 有真机现象；⑥ 待复验。
+
 ⑯ **`package-perf` 腿改只读构建缓存（砍掉腿尾 2.2m 的缓存上传）**（2026-12-05，versionCode 440）：
    439 的实测暴露了一个尾巴：`package-perf` 的 APK 早就打好了（`Package perf` 4.1m，与 438 的 3.9m 持平），
    腿尾却挂着一次 `~/.gradle` 上传（`Post Run setup-branchbase-env` **2.2m**，其它腿只有 0.3m），
@@ -8192,7 +8217,11 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（441 → 129）
+## 三、`versionCode` 流水（442 → 129）
+
+- **442**：登录引导真机修复八处（遮罩 alpha 层级 / scope 覆盖关系 / 冷启动字形滑入 / 进程级冷启动判定 /
+  可打断的主题揭示 / 切换器垫随主题走的画布底色 / 入口卡宽度上限顺序 / 终态帧浅色不再铺暗场层）；
+  后果与边界（尤其 ⑥ 的成因是推断、⑧ 的回归钉子）见 §二 2.0.1 ⑱（一次提交，故 +1）。
 
 - **441**：登录引导重构（方向「暗场点亮」）+ 权限核对：品牌时刻（首次安装完整播放 2170ms，交接帧与系统
   启动画面逐像素对齐）、欢迎页 / 两个介绍页 / 设备码等待 / 换取令牌 / 密钥填写 / 失败页 / 文档弹层、

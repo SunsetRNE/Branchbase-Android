@@ -1,5 +1,7 @@
 package com.branchbase.ui.auth
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -14,6 +16,7 @@ import com.branchbase.core.CredentialVault
 import com.branchbase.core.SessionRepository
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageSwitcher
+import com.branchbase.ui.theme.Primer
 
 /**
  * 登录流程入口：根据 [LoginState] 渲染对应界面，串联整个状态机。
@@ -86,105 +89,110 @@ fun LoginFlow(
     // 主题切换的圆形揭示（`BrandMoment.kt`）：主题档位变化且解析后的深浅真的变了时，
     // 从主题开关圆心揭示新主题（520ms）。只在欢迎页认领后生效（其余页面有副作用，不组合两份）。
     LoginThemeReveal {
-        PageSwitcher(
-            state = state,
-            onBack = { viewModel.back() },
-            isSubPage = ::isLoginStep,
-            modifier = Modifier.fillMaxSize(),
-            label = "login-step",
-            contentKey = { it::class },
-        ) { s ->
-            when (s) {
-                // 欢迎页：两种登录模式各一个入口（点进去各有流程要点介绍页）
-                is LoginState.Idle -> WelcomeScreen(
-                    onOAuthLogin = { viewModel.showOAuthIntro() },
-                    onKeyLogin = { viewModel.showKeyIntro() },
-                    vaultUnavailable = CredentialVault.unavailable,
-                    brandMoment = true,
-                )
+        // 切换器外面垫一层**随主题走的画布底色**：同级切换（淡入淡出那一档）中间有意留一段空白，
+        // 那一刻露出的是这一层而不是窗口底色 —— 窗口底色由 manifest 主题决定，不跟 App 主题走，
+        // 深色下会闪白。
+        Box(Modifier.fillMaxSize().background(Primer.BackgroundPrimary)) {
+            PageSwitcher(
+                state = state,
+                onBack = { viewModel.back() },
+                isSubPage = ::isLoginStep,
+                modifier = Modifier.fillMaxSize(),
+                label = "login-step",
+                contentKey = { it::class },
+            ) { s ->
+                when (s) {
+                    // 欢迎页：两种登录模式各一个入口（点进去各有流程要点介绍页）
+                    is LoginState.Idle -> WelcomeScreen(
+                        onOAuthLogin = { viewModel.showOAuthIntro() },
+                        onKeyLogin = { viewModel.showKeyIntro() },
+                        vaultUnavailable = CredentialVault.unavailable,
+                        brandMoment = true,
+                    )
 
-                // 「为已有账号新增一个登录」的欢迎页（深度与 Idle 同档）。
-                // 不是首次启动：不播品牌时刻（那枚图标此刻已经在主界面里用过了）。
-                is LoginState.AddAccountWelcome -> WelcomeScreen(
-                    onOAuthLogin = { viewModel.showOAuthIntro() },
-                    onKeyLogin = { viewModel.showKeyIntro() },
-                    brandMoment = false,
-                )
+                    // 「为已有账号新增一个登录」的欢迎页（深度与 Idle 同档）。
+                    // 不是首次启动：不播品牌时刻（那枚图标此刻已经在主界面里用过了）。
+                    is LoginState.AddAccountWelcome -> WelcomeScreen(
+                        onOAuthLogin = { viewModel.showOAuthIntro() },
+                        onKeyLogin = { viewModel.showKeyIntro() },
+                        brandMoment = false,
+                    )
 
-                // 授权登录：流程要点介绍（含数字口令验证说明 + 渲染动画）。
-                // `busy` 是「发起授权」这一异步动作的挂起态：没有它，连点会开两个浏览器标签页，
-                // 而两次申请里只有后一组设备码是活的（见 OAuthIntroScreen 的参数注释）。
-                is LoginState.OAuthIntro -> OAuthIntroScreen(
-                    onBack = { viewModel.back() },
-                    onStart = { viewModel.startOAuth() },
-                    onSwitchToKey = { viewModel.showKeyIntro() },
-                    busy = oauthBusy,
-                )
+                    // 授权登录：流程要点介绍（含数字口令验证说明 + 渲染动画）。
+                    // `busy` 是「发起授权」这一异步动作的挂起态：没有它，连点会开两个浏览器标签页，
+                    // 而两次申请里只有后一组设备码是活的（见 OAuthIntroScreen 的参数注释）。
+                    is LoginState.OAuthIntro -> OAuthIntroScreen(
+                        onBack = { viewModel.back() },
+                        onStart = { viewModel.startOAuth() },
+                        onSwitchToKey = { viewModel.showKeyIntro() },
+                        busy = oauthBusy,
+                    )
 
-                // 密钥登录：流程要点介绍（网页端生成密钥 / 勾选权限 + 渲染动画）
-                is LoginState.KeyIntro -> KeyIntroScreen(
-                    onBack = { viewModel.back() },
-                    onStart = { viewModel.showKeyInput() },
-                    onSwitchToOAuth = { viewModel.showOAuthIntro() },
-                )
+                    // 密钥登录：流程要点介绍（网页端生成密钥 / 勾选权限 + 渲染动画）
+                    is LoginState.KeyIntro -> KeyIntroScreen(
+                        onBack = { viewModel.back() },
+                        onStart = { viewModel.showKeyInput() },
+                        onSwitchToOAuth = { viewModel.showOAuthIntro() },
+                    )
 
-                // 密钥填写与校验（错误留在本页，不整页跳走 —— 否则要重新粘贴一次密钥）
-                is LoginState.KeyInput -> KeyInputScreen(
-                    busy = keyBusy,
-                    error = keyError,
-                    onBack = { viewModel.back() },
-                    onSubmit = { token -> viewModel.loginWithKey(token) },
-                )
+                    // 密钥填写与校验（错误留在本页，不整页跳走 —— 否则要重新粘贴一次密钥）
+                    is LoginState.KeyInput -> KeyInputScreen(
+                        busy = keyBusy,
+                        error = keyError,
+                        onBack = { viewModel.back() },
+                        onSubmit = { token -> viewModel.loginWithKey(token) },
+                    )
 
-                // 设备流等待页：展示 8 位设备码 + 拉起浏览器。**必须有出口**（返回 = 放弃这一轮）。
-                is LoginState.DeviceAuthorizing -> DeviceAuthorizingScreen(
-                    userCode = s.userCode,
-                    verificationUri = s.verificationUri,
-                    expiresAtMs = s.expiresAtMs,
-                    onBack = { viewModel.back() },
-                )
+                    // 设备流等待页：展示 8 位设备码 + 拉起浏览器。**必须有出口**（返回 = 放弃这一轮）。
+                    is LoginState.DeviceAuthorizing -> DeviceAuthorizingScreen(
+                        userCode = s.userCode,
+                        verificationUri = s.verificationUri,
+                        expiresAtMs = s.expiresAtMs,
+                        onBack = { viewModel.back() },
+                    )
 
-                // 换取 token 中：自动完成，没有可点的东西
-                is LoginState.ExchangingToken -> ExchangingTokenScreen()
+                    // 换取 token 中：自动完成，没有可点的东西
+                    is LoginState.ExchangingToken -> ExchangingTokenScreen()
 
-                // 权限拦截页（登录成功但缺必需权限时出现）：会话还没落库，
-                // 「继续使用」才落库进主界面，「重新授权 / 更换密钥」按登录方式重走一遍。
-                is LoginState.ScopeGate -> ScopeGateScreen(
-                    check = s.check,
-                    viaKey = s.viaKey,
-                    onContinue = { viewModel.continueWithMissingScopes() },
-                    onReauthorize = { viewModel.reauthorize() },
-                    onBack = { viewModel.back() },
-                )
+                    // 权限拦截页（登录成功但缺必需权限时出现）：会话还没落库，
+                    // 「继续使用」才落库进主界面，「重新授权 / 更换密钥」按登录方式重走一遍。
+                    is LoginState.ScopeGate -> ScopeGateScreen(
+                        check = s.check,
+                        viaKey = s.viaKey,
+                        onContinue = { viewModel.continueWithMissingScopes() },
+                        onReauthorize = { viewModel.reauthorize() },
+                        onBack = { viewModel.back() },
+                    )
 
-                is LoginState.LoggedIn -> {
-                    // 走到这里说明不在新增流程里（新增流程在上面就 return 了）。
-                    // `key(accountId)`：切号时整个已登录 UI 树（路由栈 + SaveableStateHolder +
-                    // 各页面的 remembered state）按新账号干净重建 —— 401 之前靠 Activity.recreate()
-                    // 干这件事，代价是整屏重建 + 闪一下，而且「取 token 的人」与「界面显示的账号」
-                    // 仍可能不是同一份（旧单账号键与账号表各说各话）。
-                    key(activeSession?.accountId) {
-                        LoggedInGate(
-                            sessionJson = s.sessionJson,
-                            onLogout = { viewModel.logout() },
-                        )
+                    is LoginState.LoggedIn -> {
+                        // 走到这里说明不在新增流程里（新增流程在上面就 return 了）。
+                        // `key(accountId)`：切号时整个已登录 UI 树（路由栈 + SaveableStateHolder +
+                        // 各页面的 remembered state）按新账号干净重建 —— 401 之前靠 Activity.recreate()
+                        // 干这件事，代价是整屏重建 + 闪一下，而且「取 token 的人」与「界面显示的账号」
+                        // 仍可能不是同一份（旧单账号键与账号表各说各话）。
+                        key(activeSession?.accountId) {
+                            LoggedInGate(
+                                sessionJson = s.sessionJson,
+                                onLogout = { viewModel.logout() },
+                            )
+                        }
                     }
-                }
 
-                // 出错：异步链的**失败端**。原来是一行居中的红字（无标题 / 无出口），
-                // 现在给「重试（重跑失败的那一步）+ 返回（换一种方式）」两个出口。
-                is LoginState.Error -> LoginErrorScreen(
-                    message = s.message,
-                    retryLabel = stringResource(
-                        if (s.failedAt == LoginFailStep.OAUTH_EXCHANGE) {
-                            R.string.action_reauthorize
-                        } else {
-                            R.string.action_retry
-                        },
-                    ),
-                    onRetry = { viewModel.retry() },
-                    onBack = { viewModel.back() },
-                )
+                    // 出错：异步链的**失败端**。原来是一行居中的红字（无标题 / 无出口），
+                    // 现在给「重试（重跑失败的那一步）+ 返回（换一种方式）」两个出口。
+                    is LoginState.Error -> LoginErrorScreen(
+                        message = s.message,
+                        retryLabel = stringResource(
+                            if (s.failedAt == LoginFailStep.OAUTH_EXCHANGE) {
+                                R.string.action_reauthorize
+                            } else {
+                                R.string.action_retry
+                            },
+                        ),
+                        onRetry = { viewModel.retry() },
+                        onBack = { viewModel.back() },
+                    )
+                }
             }
         }
     }

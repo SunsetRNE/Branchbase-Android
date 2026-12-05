@@ -111,4 +111,62 @@ class BrandMomentTest {
             components.contains("shadowAlpha: Float = 1f"),
         )
     }
+
+    @Test
+    fun `遮罩的 alpha 必须包住底色`() {
+        // 真机上踩过：graphicsLayer 写在 background 之后，alpha 只作用在遮罩自己的（空）内容上，
+        // 底色永远不透明 —— 名称、标语与入口卡的内容全被盖没。修饰符链里靠前的先画、靠后的包住它。
+        val src = code(welcome)
+        val body = src.substringAfter("private fun BoxScope.RevealCover(").substringBefore("\n}")
+        val layer = body.indexOf("graphicsLayer")
+        val background = body.indexOf("background(")
+        assertTrue("RevealCover 里必须有 graphicsLayer 与 background", layer >= 0 && background >= 0)
+        assertTrue(
+            "graphicsLayer 必须写在 background 之前（否则 alpha 管不到底色，遮罩永远不透明）",
+            layer < background,
+        )
+        assertFalse(
+            "遮罩自己不许再写 opacity（那才是真正的半透明内容）",
+            body.contains(".alpha("),
+        )
+    }
+
+    @Test
+    fun `只有本进程第一次组合才播交接帧`() {
+        val brandSrc = source(brand)
+        assertTrue(
+            "必须有进程级的冷启动判定（BrandSession.claimColdStart）",
+            brandSrc.contains("object BrandSession") && brandSrc.contains("fun claimColdStart()"),
+        )
+        val welcomeSrc = source(welcome)
+        assertTrue(
+            "欢迎页必须用「brandMoment && coldStart」决定要不要从交接帧起播 —— " +
+                "从子页返回、主题切换时重新组合不该再闪一下启动图标",
+            welcomeSrc.contains("handoff = brandMoment && coldStart"),
+        )
+    }
+
+    @Test
+    fun `入口卡的宽度上限在 fillMaxWidth 之前`() {
+        // fillMaxWidth 会先把 min = max 钉成父宽，写在它后面的 widthIn 会被夹回父宽（宽屏上铺满整屏）。
+        val src = code(welcome)
+        val body = src.substringAfter("private fun BoxScope.EntrySlot(").substringBefore("\n}")
+        val limit = body.indexOf("widthIn(max = 360.dp)")
+        val fill = body.indexOf("fillMaxWidth()")
+        assertTrue("EntrySlot 里必须有 widthIn(max = 360.dp) 与 fillMaxWidth()", limit >= 0 && fill >= 0)
+        assertTrue("widthIn 必须写在 fillMaxWidth 之前", limit < fill)
+    }
+
+    @Test
+    fun `终态帧在 App 浅色时不能画暗场层`() {
+        // 真机上踩过（从介绍页返回 / 主题切换后）：终态的亮场层是**透明**的，底由画布给；
+        // 暗场层一旦铺满就露出深色画布，而内容仍按浅色调色 —— 黑底 + 白卡 + 黑字形。
+        val src = code(brand)
+        val body = src.substringAfter("private fun brandFinalFrame(").substringBefore("\n)")
+        assertTrue(
+            "终态帧的 darkAlpha 必须按主题分档（App 浅色 = 0f）：" +
+                "浅色下亮场层透明，暗场层铺满会露出深色画布",
+            body.contains("darkAlpha = if (appDark) 1f else 0f"),
+        )
+    }
 }

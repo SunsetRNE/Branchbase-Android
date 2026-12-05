@@ -112,42 +112,45 @@ fun AccountsScreen(
     val loginViewModel: com.branchbase.ui.auth.LoginViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     var route by remember { mutableStateOf<AccountsRoute>(AccountsRoute.List) }
 
-    PageSwitcher(
-        state = route,
-        // 子页这一格按系统返回 = 弹回列表；列表那一格不抢（事件继续交给外层个人页的返回栈）
-        onBack = { route = AccountsRoute.List },
-        isSubPage = { it is AccountsRoute.Scopes },
-        modifier = Modifier.fillMaxSize(),
-        label = "accounts",
-    ) { r ->
-        when (r) {
-            AccountsRoute.List -> AccountsListScreen(
-                onBack = onBack,
-                onAdd = onAdd,
-                onOpenScopes = { route = AccountsRoute.Scopes(it.id) },
-            )
-            is AccountsRoute.Scopes -> {
-                val account = remember(r.accountId) {
-                    AccountStore.accounts(context).firstOrNull { it.id == r.accountId }
-                }
-                if (account == null) {
-                    // 账号已不存在（抽屉关掉才能删，理论上到不了这里）：兜底弹回列表
-                    LaunchedEffect(r.accountId) { route = AccountsRoute.List }
-                } else {
-                    AccountScopesScreen(
-                        sessionJson = account.session,
-                        onBack = { route = AccountsRoute.List },
-                        viaKey = account.auth == AuthKind.PAT,
-                        onReauthorize = {
-                            // 与「添加账号」同一条通道：整屏接管 + 寄存「我在哪」，返回时回到本页。
-                            rememberAccountsHere()
-                            loginViewModel.addAccount()
-                            // 直接进该账号原来那种登录方式的介绍页（重新授权 / 更换密钥），少绕一次欢迎页；
-                            // 从介绍页按返回会回到「新增欢迎页」，再按一次才放弃这一轮。
-                            if (account.auth == AuthKind.PAT) loginViewModel.showKeyIntro() else loginViewModel.showOAuthIntro()
-                            onAdd()
-                        },
-                    )
+    // 切换器外面垫一层随主题走的画布底色（淡入淡出那一档中间会留一段空白，别露出窗口底色）。
+    Box(Modifier.fillMaxSize().background(Primer.BackgroundPrimary)) {
+        PageSwitcher(
+            state = route,
+            // 子页这一格按系统返回 = 弹回列表；列表那一格不抢（事件继续交给外层个人页的返回栈）
+            onBack = { route = AccountsRoute.List },
+            isSubPage = { it is AccountsRoute.Scopes },
+            modifier = Modifier.fillMaxSize(),
+            label = "accounts",
+        ) { r ->
+            when (r) {
+                AccountsRoute.List -> AccountsListScreen(
+                    onBack = onBack,
+                    onAdd = onAdd,
+                    onOpenScopes = { route = AccountsRoute.Scopes(it.id) },
+                )
+                is AccountsRoute.Scopes -> {
+                    val account = remember(r.accountId) {
+                        AccountStore.accounts(context).firstOrNull { it.id == r.accountId }
+                    }
+                    if (account == null) {
+                        // 账号已不存在（抽屉关掉才能删，理论上到不了这里）：兜底弹回列表
+                        LaunchedEffect(r.accountId) { route = AccountsRoute.List }
+                    } else {
+                        AccountScopesScreen(
+                            sessionJson = account.session,
+                            onBack = { route = AccountsRoute.List },
+                            viaKey = account.auth == AuthKind.PAT,
+                            onReauthorize = {
+                                // 与「添加账号」同一条通道：整屏接管 + 寄存「我在哪」，返回时回到本页。
+                                rememberAccountsHere()
+                                loginViewModel.addAccount()
+                                // 直接进该账号原来那种登录方式的介绍页（重新授权 / 更换密钥），少绕一次欢迎页；
+                                // 从介绍页按返回会回到「新增欢迎页」，再按一次才放弃这一轮。
+                                if (account.auth == AuthKind.PAT) loginViewModel.showKeyIntro() else loginViewModel.showOAuthIntro()
+                                onAdd()
+                            },
+                        )
+                    }
                 }
             }
         }
