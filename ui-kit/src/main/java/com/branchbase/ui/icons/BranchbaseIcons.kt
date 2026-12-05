@@ -747,41 +747,6 @@ object BranchbaseIcons {
                 }
             }
         }
-        val ContentPaste: ImageVector by lazy {
-            materialIcon(name = "Filled.ContentPaste") {
-                materialPath {
-                    moveTo(19.0f, 2.0f)
-                    horizontalLineToRelative(-4.18f)
-                    curveTo(14.4f, 0.84f, 13.3f, 0.0f, 12.0f, 0.0f)
-                    curveToRelative(-1.3f, 0.0f, -2.4f, 0.84f, -2.82f, 2.0f)
-                    lineTo(5.0f, 2.0f)
-                    curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
-                    verticalLineToRelative(16.0f)
-                    curveToRelative(0.0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
-                    horizontalLineToRelative(14.0f)
-                    curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
-                    lineTo(21.0f, 4.0f)
-                    curveToRelative(0.0f, -1.1f, -0.9f, -2.0f, -2.0f, -2.0f)
-                    close()
-                    moveTo(12.0f, 2.0f)
-                    curveToRelative(0.55f, 0.0f, 1.0f, 0.45f, 1.0f, 1.0f)
-                    reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
-                    reflectiveCurveToRelative(-1.0f, -0.45f, -1.0f, -1.0f)
-                    reflectiveCurveToRelative(0.45f, -1.0f, 1.0f, -1.0f)
-                    close()
-                    moveTo(19.0f, 20.0f)
-                    lineTo(5.0f, 20.0f)
-                    lineTo(5.0f, 4.0f)
-                    horizontalLineToRelative(2.0f)
-                    verticalLineToRelative(3.0f)
-                    horizontalLineToRelative(10.0f)
-                    lineTo(17.0f, 4.0f)
-                    horizontalLineToRelative(2.0f)
-                    verticalLineToRelative(16.0f)
-                    close()
-                }
-            }
-        }
         val DarkMode: ImageVector by lazy {
             materialIcon(name = "Filled.DarkMode") {
                 materialPath {
@@ -1997,39 +1962,6 @@ object BranchbaseIcons {
                 }
             }
         }
-        val OpenInBrowser: ImageVector by lazy {
-            materialIcon(name = "Filled.OpenInBrowser") {
-                materialPath {
-                    moveTo(19.0f, 4.0f)
-                    lineTo(5.0f, 4.0f)
-                    curveToRelative(-1.11f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
-                    verticalLineToRelative(12.0f)
-                    curveToRelative(0.0f, 1.1f, 0.89f, 2.0f, 2.0f, 2.0f)
-                    horizontalLineToRelative(4.0f)
-                    verticalLineToRelative(-2.0f)
-                    lineTo(5.0f, 18.0f)
-                    lineTo(5.0f, 8.0f)
-                    horizontalLineToRelative(14.0f)
-                    verticalLineToRelative(10.0f)
-                    horizontalLineToRelative(-4.0f)
-                    verticalLineToRelative(2.0f)
-                    horizontalLineToRelative(4.0f)
-                    curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
-                    lineTo(21.0f, 6.0f)
-                    curveToRelative(0.0f, -1.1f, -0.89f, -2.0f, -2.0f, -2.0f)
-                    close()
-                    moveTo(12.0f, 10.0f)
-                    lineToRelative(-4.0f, 4.0f)
-                    horizontalLineToRelative(3.0f)
-                    verticalLineToRelative(6.0f)
-                    horizontalLineToRelative(2.0f)
-                    verticalLineToRelative(-6.0f)
-                    horizontalLineToRelative(3.0f)
-                    lineToRelative(-4.0f, -4.0f)
-                    close()
-                }
-            }
-        }
         val OpenInNew: ImageVector by lazy {
             materialIcon(name = "Filled.OpenInNew") {
                 materialPath {
@@ -2099,78 +2031,6 @@ object BranchbaseIcons {
                     reflectiveCurveTo(8.0f, 8.33f, 8.0f, 7.5f)
                     curveTo(8.0f, 6.67f, 8.67f, 6.0f, 9.5f, 6.0f)
                     reflectiveCurveTo(11.0f, 6.67f, 11.0f, 7.5f)
-                    close()
-                }
-            }
-        }
-        val Password: ImageVector by lazy {
-            materialIcon(name = "Filled.Password") {
-                materialPath {
-                    moveTo(2.0f, 17.0f)
-                    horizontalLineToRelative(20.0f)
-                    verticalLineToRelative(2.0f)
-                    horizontalLineTo(2.0f)
-                    verticalLineTo(17.0f)
-                    close()
-                    moveTo(3.15f, 12.95f)
-                    lineTo(4.0f, 11.47f)
-                    lineToRelative(0.85f, 1.48f)
-                    lineToRelative(1.3f, -0.75f)
-                    lineTo(5.3f, 10.72f)
-                    horizontalLineTo(7.0f)
-                    verticalLineToRelative(-1.5f)
-                    horizontalLineTo(5.3f)
-                    lineToRelative(0.85f, -1.47f)
-                    lineTo(4.85f, 7.0f)
-                    lineTo(4.0f, 8.47f)
-                    lineTo(3.15f, 7.0f)
-                    lineToRelative(-1.3f, 0.75f)
-                    lineTo(2.7f, 9.22f)
-                    horizontalLineTo(1.0f)
-                    verticalLineToRelative(1.5f)
-                    horizontalLineToRelative(1.7f)
-                    lineTo(1.85f, 12.2f)
-                    lineTo(3.15f, 12.95f)
-                    close()
-                    moveTo(9.85f, 12.2f)
-                    lineToRelative(1.3f, 0.75f)
-                    lineTo(12.0f, 11.47f)
-                    lineToRelative(0.85f, 1.48f)
-                    lineToRelative(1.3f, -0.75f)
-                    lineToRelative(-0.85f, -1.48f)
-                    horizontalLineTo(15.0f)
-                    verticalLineToRelative(-1.5f)
-                    horizontalLineToRelative(-1.7f)
-                    lineToRelative(0.85f, -1.47f)
-                    lineTo(12.85f, 7.0f)
-                    lineTo(12.0f, 8.47f)
-                    lineTo(11.15f, 7.0f)
-                    lineToRelative(-1.3f, 0.75f)
-                    lineToRelative(0.85f, 1.47f)
-                    horizontalLineTo(9.0f)
-                    verticalLineToRelative(1.5f)
-                    horizontalLineToRelative(1.7f)
-                    lineTo(9.85f, 12.2f)
-                    close()
-                    moveTo(23.0f, 9.22f)
-                    horizontalLineToRelative(-1.7f)
-                    lineToRelative(0.85f, -1.47f)
-                    lineTo(20.85f, 7.0f)
-                    lineTo(20.0f, 8.47f)
-                    lineTo(19.15f, 7.0f)
-                    lineToRelative(-1.3f, 0.75f)
-                    lineToRelative(0.85f, 1.47f)
-                    horizontalLineTo(17.0f)
-                    verticalLineToRelative(1.5f)
-                    horizontalLineToRelative(1.7f)
-                    lineToRelative(-0.85f, 1.48f)
-                    lineToRelative(1.3f, 0.75f)
-                    lineTo(20.0f, 11.47f)
-                    lineToRelative(0.85f, 1.48f)
-                    lineToRelative(1.3f, -0.75f)
-                    lineToRelative(-0.85f, -1.48f)
-                    horizontalLineTo(23.0f)
-                    verticalLineTo(9.22f)
                     close()
                 }
             }
@@ -2678,20 +2538,6 @@ object BranchbaseIcons {
                     curveToRelative(0.0f, 1.61f, 1.31f, 2.92f, 2.92f, 2.92f)
                     curveToRelative(1.61f, 0.0f, 2.92f, -1.31f, 2.92f, -2.92f)
                     reflectiveCurveToRelative(-1.31f, -2.92f, -2.92f, -2.92f)
-                    close()
-                }
-            }
-        }
-        val Shield: ImageVector by lazy {
-            materialIcon(name = "Filled.Shield") {
-                materialPath {
-                    moveTo(12.0f, 1.0f)
-                    lineTo(3.0f, 5.0f)
-                    verticalLineToRelative(6.0f)
-                    curveToRelative(0.0f, 5.55f, 3.84f, 10.74f, 9.0f, 12.0f)
-                    curveToRelative(5.16f, -1.26f, 9.0f, -6.45f, 9.0f, -12.0f)
-                    verticalLineTo(5.0f)
-                    lineToRelative(-9.0f, -4.0f)
                     close()
                 }
             }

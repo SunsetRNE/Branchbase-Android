@@ -11,14 +11,14 @@ import org.junit.Test
 
 /**
  * 图标裁剪的钉子（issue #4 P0-1 的 (b)：`material-icons-extended` 给两个 APK 各塞了
- * **10,660 个 icon 类**，而 App 只用到 119 个）。
+ * **10,660 个 icon 类**，而 App 只用到 115 个）。
  *
  * ## 钉什么
  *
  * 1. **依赖真的没了**：`:app` 的构建脚本不许再声明 `material-icons-extended`
  *    （`:imageviewer` 仍用它家的 `material-icons-core` —— 那是另一个模块的图标，与本单无关）；
  * 2. **源码里没有残留的上游引用**：`app/src/main` 0 处 `androidx.compose.material.icons`；
- * 3. **本地清单是封闭的**：[inventory] 冻结 119 个 `(档位, 名字)`；源码里出现的每一次
+ * 3. **本地清单是封闭的**：[inventory] 冻结 115 个 `(档位, 名字)`；源码里出现的每一次
  *    `BranchbaseIcons.*` 都必须在名单里，名单里的每一项都必须真的能构建出 24×24 的向量；
  * 4. **几何没被手改**：每个图标的路径节点数钉死（几何逐字取自 AndroidX 1.7.8 的同一份源码，
  *    搬迁时做过逐字段对照；名单里加图标必须同步这里的数字）。
@@ -68,7 +68,6 @@ class BranchbaseIconsInventoryTest {
         "Filled.CompareArrows" to BranchbaseIcons.Filled.CompareArrows,
         "Filled.ConfirmationNumber" to BranchbaseIcons.Filled.ConfirmationNumber,
         "Filled.ContentCopy" to BranchbaseIcons.Filled.ContentCopy,
-        "Filled.ContentPaste" to BranchbaseIcons.Filled.ContentPaste,
         "Filled.DarkMode" to BranchbaseIcons.Filled.DarkMode,
         "Filled.Dashboard" to BranchbaseIcons.Filled.Dashboard,
         "Filled.DataObject" to BranchbaseIcons.Filled.DataObject,
@@ -105,10 +104,8 @@ class BranchbaseIconsInventoryTest {
         "Filled.MoreVert" to BranchbaseIcons.Filled.MoreVert,
         "Filled.NewReleases" to BranchbaseIcons.Filled.NewReleases,
         "Filled.Notifications" to BranchbaseIcons.Filled.Notifications,
-        "Filled.OpenInBrowser" to BranchbaseIcons.Filled.OpenInBrowser,
         "Filled.OpenInNew" to BranchbaseIcons.Filled.OpenInNew,
         "Filled.Palette" to BranchbaseIcons.Filled.Palette,
-        "Filled.Password" to BranchbaseIcons.Filled.Password,
         "Filled.Person" to BranchbaseIcons.Filled.Person,
         "Filled.PersonAdd" to BranchbaseIcons.Filled.PersonAdd,
         "Filled.PlayArrow" to BranchbaseIcons.Filled.PlayArrow,
@@ -126,7 +123,6 @@ class BranchbaseIconsInventoryTest {
         "Filled.Send" to BranchbaseIcons.Filled.Send,
         "Filled.Settings" to BranchbaseIcons.Filled.Settings,
         "Filled.Share" to BranchbaseIcons.Filled.Share,
-        "Filled.Shield" to BranchbaseIcons.Filled.Shield,
         "Filled.Speed" to BranchbaseIcons.Filled.Speed,
         "Filled.Star" to BranchbaseIcons.Filled.Star,
         "Filled.StarBorder" to BranchbaseIcons.Filled.StarBorder,
@@ -150,7 +146,6 @@ class BranchbaseIconsInventoryTest {
         "Outlined.Work" to BranchbaseIcons.Outlined.Work,
     )
 
-    /** 每个图标的路径节点数（`PathNode` 个数，含 `close`）。 */
     private val expectedNodes: Map<String, Int> = mapOf(
         "AutoMirrored.Filled.ArrowBack" to 11,
         "AutoMirrored.Filled.ArrowForward" to 10,
@@ -164,6 +159,8 @@ class BranchbaseIconsInventoryTest {
         "AutoMirrored.Filled.Logout" to 22,
         "AutoMirrored.Filled.OpenInNew" to 26,
         "AutoMirrored.Filled.Sort" to 18,
+// 115 个图标
+
         "Filled.AccountTree" to 23,
         "Filled.Add" to 14,
         "Filled.Adjust" to 18,
@@ -191,7 +188,6 @@ class BranchbaseIconsInventoryTest {
         "Filled.CompareArrows" to 18,
         "Filled.ConfirmationNumber" to 34,
         "Filled.ContentCopy" to 25,
-        "Filled.ContentPaste" to 29,
         "Filled.DarkMode" to 11,
         "Filled.Dashboard" to 24,
         "Filled.DataObject" to 48,
@@ -228,10 +224,8 @@ class BranchbaseIconsInventoryTest {
         "Filled.MoreVert" to 18,
         "Filled.NewReleases" to 34,
         "Filled.Notifications" to 20,
-        "Filled.OpenInBrowser" to 27,
         "Filled.OpenInNew" to 26,
         "Filled.Palette" to 35,
-        "Filled.Password" to 66,
         "Filled.Person" to 13,
         "Filled.PersonAdd" to 27,
         "Filled.PlayArrow" to 4,
@@ -249,7 +243,6 @@ class BranchbaseIconsInventoryTest {
         "Filled.Send" to 7,
         "Filled.Settings" to 46,
         "Filled.Share" to 22,
-        "Filled.Shield" to 8,
         "Filled.Speed" to 18,
         "Filled.Star" to 11,
         "Filled.StarBorder" to 24,
@@ -274,8 +267,8 @@ class BranchbaseIconsInventoryTest {
     )
 
     @Test
-    fun `inventory is frozen at 119 icons`() {
-        assertEquals(119, inventory.size)
+    fun `inventory is frozen at 115 icons`() {
+        assertEquals(115, inventory.size)
         assertEquals(inventory.size, inventory.map { it.first }.toSet().size)
         assertEquals(inventory.size, expectedNodes.size)
         assertEquals(inventory.map { it.first }.toSet(), expectedNodes.keys)

@@ -81,6 +81,9 @@ class SystemBarInsetsTest {
         // 登录 / 引导
         "src/main/java/com/branchbase/ui/auth/LoginScreens.kt",
         "src/main/java/com/branchbase/ui/auth/CommitModeGuide.kt",
+        // 登录引导重构（2026-12-05）：欢迎页（品牌时刻的内容）与两个权限页。
+        "src/main/java/com/branchbase/ui/auth/WelcomeScreen.kt",
+        "src/main/java/com/branchbase/ui/auth/ScopeScreens.kt",
     )
 
     private fun source(path: String): String {

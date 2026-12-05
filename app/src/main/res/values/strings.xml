@@ -1195,6 +1195,22 @@
     <string name="login_scope_read_project">读取项目（Projects）</string>
     <string name="login_scope_delete_repo">删除仓库</string>
     <string name="login_scope_workflow">更新 GitHub Actions 工作流文件</string>
+    <!-- 登录后的权限核对（`ScopeCheck.kt` / `ScopeGateScreen` / `AccountScopesScreen`）。 -->
+    <string name="login_scope_gate_title">权限没有给全</string>
+    <plurals name="login_scope_missing_required">
+        <item quantity="other">有 %1$d 项必需权限没有授予</item>
+    </plurals>
+    <plurals name="login_scope_missing_optional">
+        <item quantity="other">有 %1$d 项可选权限未授予</item>
+    </plurals>
+    <string name="login_scope_continue_note">继续使用也可以，只是相关功能会不可用。</string>
+    <string name="action_continue_anyway">继续使用</string>
+    <string name="login_scopes_title">已授予的权限</string>
+    <string name="login_scopes_granted_count">已授予 %1$d / %2$d 项</string>
+    <string name="login_scopes_all_granted">全部授予</string>
+    <string name="login_scopes_unknown">无法核对</string>
+    <string name="login_scopes_unknown_note">没能拿到权限范围：细粒度密钥不报告它，或这次查询没有成功。</string>
+    <string name="action_replace_key">更换密钥</string>
     <string name="github_doc_entry">GitHub 官方文档：登录时验证新设备</string>
     <string name="github_doc_title">登录时验证新设备</string>
     <string name="github_doc_source">内容整理自 GitHub 官方文档</string>

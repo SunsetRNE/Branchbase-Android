@@ -1177,6 +1177,23 @@
     <string name="login_scope_read_project">Read projects</string>
     <string name="login_scope_delete_repo">Delete repositories</string>
     <string name="login_scope_workflow">Update GitHub Actions workflow files</string>
+    <string name="login_scope_gate_title">Required permissions are missing</string>
+    <plurals name="login_scope_missing_required">
+        <item quantity="one">%1$d required permission was not granted</item>
+        <item quantity="other">%1$d required permissions were not granted</item>
+    </plurals>
+    <plurals name="login_scope_missing_optional">
+        <item quantity="one">%1$d optional permission was not granted</item>
+        <item quantity="other">%1$d optional permissions were not granted</item>
+    </plurals>
+    <string name="login_scope_continue_note">You can continue anyway; the related features just won\'t work.</string>
+    <string name="action_continue_anyway">Continue anyway</string>
+    <string name="login_scopes_title">Granted permissions</string>
+    <string name="login_scopes_granted_count">Granted %1$d / %2$d</string>
+    <string name="login_scopes_all_granted">All granted</string>
+    <string name="login_scopes_unknown">Can\'t verify</string>
+    <string name="login_scopes_unknown_note">Couldn\'t retrieve the permission scope: fine-grained keys don\'t report it, or the check failed.</string>
+    <string name="action_replace_key">Replace key</string>
     <string name="github_doc_entry">GitHub docs: verifying new devices at sign-in</string>
     <string name="github_doc_title">Verifying new devices at sign-in</string>
     <string name="github_doc_source">Summarized from the GitHub documentation</string>

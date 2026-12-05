@@ -106,6 +106,12 @@ class I18nUiTextTest {
         // 现在全部走 @StringRes（AuthFlowStep.titleRes / descRes + keyScopeCopyRes），
         // 加进清单 = 承诺这个文件不再出现界面中文。
         "src/main/java/com/branchbase/ui/auth/LoginScreens.kt",
+        // 登录引导重构（2026-12-05）：共享组件 / 欢迎页 / 品牌时刻 / 权限判定 / 两个权限页。
+        "src/main/java/com/branchbase/ui/auth/LoginComponents.kt",
+        "src/main/java/com/branchbase/ui/auth/WelcomeScreen.kt",
+        "src/main/java/com/branchbase/ui/auth/BrandMoment.kt",
+        "src/main/java/com/branchbase/ui/auth/ScopeCheck.kt",
+        "src/main/java/com/branchbase/ui/auth/ScopeScreens.kt",
     )
 
     @Test

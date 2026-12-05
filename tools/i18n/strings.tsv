@@ -1537,3 +1537,14 @@ CI / 构建	CI / builds	notif_focus_ci
 未解决 %1$s	%1$s unresolved	label_unresolved_count
 正在核对未解决讨论…	Checking unresolved threads…	state_scanning_threads
 只对 PR 拉取，大约一两秒；没核对完不会显示「没有」	Fetched per PR; takes a second or two. We will not claim "none" before it finishes.	note_scanning_threads
+权限没有给全	Required permissions are missing	login_scope_gate_title
+有 %1$d 项必需权限没有授予	%1$d required permissions were not granted	login_scope_missing_required
+有 %1$d 项可选权限未授予	%1$d optional permissions were not granted	login_scope_missing_optional
+继续使用也可以，只是相关功能会不可用。	You can continue anyway; the related features just won't work.	login_scope_continue_note
+继续使用	Continue anyway	action_continue_anyway
+已授予的权限	Granted permissions	login_scopes_title
+已授予 %1$d / %2$d 项	Granted %1$d / %2$d	login_scopes_granted_count
+全部授予	All granted	login_scopes_all_granted
+无法核对	Can't verify	login_scopes_unknown
+没能拿到权限范围：细粒度密钥不报告它，或这次查询没有成功。	Couldn't retrieve the permission scope: fine-grained keys don't report it, or the check failed.	login_scopes_unknown_note
+更换密钥	Replace key	action_replace_key

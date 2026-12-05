@@ -47,14 +47,18 @@ import com.branchbase.R
 import com.branchbase.core.Account
 import com.branchbase.core.AccountStatus
 import com.branchbase.core.AccountStore
+import com.branchbase.core.AuthKind
 import com.branchbase.core.LocalRepos
 import com.branchbase.core.SessionRepository
 import com.branchbase.ui.CardDrawer
 import com.branchbase.ui.TintChip
+import com.branchbase.ui.auth.AccountScopesScreen
 import com.branchbase.ui.cardSurface
 import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import com.branchbase.ui.navigation.PageLevel
+import com.branchbase.ui.navigation.PageSwitcher
 import com.branchbase.ui.theme.Avatar
 import com.branchbase.ui.theme.CardShadowLevel
 import com.branchbase.ui.theme.Primer
@@ -90,11 +94,99 @@ import kotlinx.coroutines.launch
  *
  * 密度口径（411dp 宽）：旧卡片 ≈ 44 头像 + 10 徽标行 + 24 内边距 + 10 卡距 ≈ 88dp/账号；
  * 现在 26 头像 / 单行文字 ≈ 40dp + 4 卡距 ≈ 44dp/账号，一屏能多看见 2~3 个账号。
+ *
+ * ## 2026-12-05：账号抽屉里多一行「已授予的权限」
+ *
+ * 那一行开一个子页（`ui/auth/ScopeScreens.kt` 的 `AccountScopesScreen`）：进页现查一次
+ * `x-oauth-scopes`，逐项画已授予 / 缺失 / 无法核对，底部给「重新授权 / 更换密钥」。
+ * 子页由本页自己用 [PageSwitcher] 推入（列表 ⇄ 子页），不占个人页的 `SubPage` 枚举：
+ * 路由要带「哪个账号」，而 `ProfileRoute.Sub` 只有页面身份。
  */
 @Composable
 fun AccountsScreen(
     onBack: () -> Unit,
     onAdd: () -> Unit,
+) {
+    val context = LocalContext.current
+    // Activity 作用域：与列表里拿到的是**同一个**实例（见 AccountsListScreen 的说明）
+    val loginViewModel: com.branchbase.ui.auth.LoginViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    var route by remember { mutableStateOf<AccountsRoute>(AccountsRoute.List) }
+
+    PageSwitcher(
+        state = route,
+        // 子页这一格按系统返回 = 弹回列表；列表那一格不抢（事件继续交给外层个人页的返回栈）
+        onBack = { route = AccountsRoute.List },
+        isSubPage = { it is AccountsRoute.Scopes },
+        modifier = Modifier.fillMaxSize(),
+        label = "accounts",
+    ) { r ->
+        when (r) {
+            AccountsRoute.List -> AccountsListScreen(
+                onBack = onBack,
+                onAdd = onAdd,
+                onOpenScopes = { route = AccountsRoute.Scopes(it.id) },
+            )
+            is AccountsRoute.Scopes -> {
+                val account = remember(r.accountId) {
+                    AccountStore.accounts(context).firstOrNull { it.id == r.accountId }
+                }
+                if (account == null) {
+                    // 账号已不存在（抽屉关掉才能删，理论上到不了这里）：兜底弹回列表
+                    LaunchedEffect(r.accountId) { route = AccountsRoute.List }
+                } else {
+                    AccountScopesScreen(
+                        sessionJson = account.session,
+                        onBack = { route = AccountsRoute.List },
+                        viaKey = account.auth == AuthKind.PAT,
+                        onReauthorize = {
+                            // 与「添加账号」同一条通道：整屏接管 + 寄存「我在哪」，返回时回到本页。
+                            rememberAccountsHere()
+                            loginViewModel.addAccount()
+                            // 直接进该账号原来那种登录方式的介绍页（重新授权 / 更换密钥），少绕一次欢迎页；
+                            // 从介绍页按返回会回到「新增欢迎页」，再按一次才放弃这一轮。
+                            if (account.auth == AuthKind.PAT) loginViewModel.showKeyIntro() else loginViewModel.showOAuthIntro()
+                            onAdd()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 本页内部的路由：账号列表 ⇄ 某个账号的「已授予的权限」。 */
+private sealed interface AccountsRoute : PageLevel {
+    /** 账号列表（depth 0：这一格不抢返回键）。 */
+    data object List : AccountsRoute {
+        override val depth: Int get() = 0
+    }
+
+    /** 某个账号的「已授予的权限」子页（depth 1：返回 = 弹回列表）。 */
+    data class Scopes(val accountId: String) : AccountsRoute {
+        override val depth: Int get() = 1
+    }
+}
+
+/**
+ * 寄存「我在哪」：新增登录流程会整屏接管，返回时靠这份寄存回到本页
+ * （否则落在个人页主页，而不是这里）。「添加账号」与「重新授权 / 更换密钥」共用。
+ */
+private fun rememberAccountsHere() {
+    com.branchbase.ui.main.MainNavMemory.remember(
+        com.branchbase.ui.main.MainNavMemory.Route(
+            tab = com.branchbase.ui.main.MainNavMemory.MainTab.HOME,
+            onProfile = true,
+            profileSubPage = SubPage.Accounts.name,
+        ),
+    )
+}
+
+@Composable
+private fun AccountsListScreen(
+    onBack: () -> Unit,
+    onAdd: () -> Unit,
+    /** 打开该账号的「已授予的权限」子页。 */
+    onOpenScopes: (Account) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -217,13 +309,7 @@ fun AccountsScreen(
                         Logger.ui("点「添加账号」→ 进入新增登录流程", "Compose")
                         // 先寄存「我在哪」：新增登录页会整屏接管，本页与整个主界面子树都会被销毁，
                         // 返回时靠这份寄存恢复回来（否则落在个人页主页，而不是这里）
-                        com.branchbase.ui.main.MainNavMemory.remember(
-                            com.branchbase.ui.main.MainNavMemory.Route(
-                                tab = com.branchbase.ui.main.MainNavMemory.MainTab.HOME,
-                                onProfile = true,
-                                profileSubPage = SubPage.Accounts.name,
-                            ),
-                        )
+                        rememberAccountsHere()
                         // 两条都发：loginViewModel 那条是给根布局的（已验证会重组的通道），
                         // AddAccountFlow 是真源；onAdd 保留给宿主做别的钩子
                         loginViewModel.addAccount()
@@ -289,6 +375,10 @@ fun AccountsScreen(
             onCheck = {
                 drawerId = null
                 scope.launch { check(drawerAccount) }
+            },
+            onOpenScopes = {
+                drawerId = null
+                onOpenScopes(drawerAccount)
             },
             onSwitch = {
                 drawerId = null
@@ -537,9 +627,9 @@ private fun SummaryBadge(
 // ───────────────────────────── 抽屉 ─────────────────────────────
 
 /**
- * 单账号抽屉：完整信息 + 三个动作。
+ * 单账号抽屉：完整信息 + 四个动作。
  *
- * 顺序按「会不会毁东西」排：检查（只读）→ 切换（可逆）→ 删除（不可逆，危险色）。
+ * 顺序按「会不会毁东西」排：检查（只读）→ 已授予的权限（只读）→ 切换（可逆）→ 删除（不可逆，危险色）。
  * 删除仍然走 `AlertDialog` 二次确认（规范 §6.4：不可逆动作不在抽屉里一步完成）。
  */
 @Composable
@@ -550,6 +640,7 @@ private fun AccountDrawer(
     repoCount: Int,
     onDismiss: () -> Unit,
     onCheck: () -> Unit,
+    onOpenScopes: () -> Unit,
     onSwitch: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -635,6 +726,16 @@ private fun AccountDrawer(
             onClick = {
                 close()
                 onCheck()
+            },
+        )
+        // 「已授予的权限」：只读事实，用中性灰（与日志页三语义图标同一口径：彩色留给「要去做什么」）。
+        DrawerActionRow(
+            icon = BranchbaseIcons.Filled.VerifiedUser,
+            role = TintRole.NEUTRAL_SUBTLE,
+            label = stringResource(R.string.login_scopes_title),
+            onClick = {
+                close()
+                onOpenScopes()
             },
         )
         if (!isCurrent) {

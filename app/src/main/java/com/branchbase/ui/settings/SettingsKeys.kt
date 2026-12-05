@@ -130,6 +130,14 @@ object SettingsKeys {
     const val HOME_TODO_COLLAPSED = "home_todo_collapsed"
 
     /**
+     * 品牌时刻（首次安装时完整播放的那段启动动画）是否已经播完；缺失 = 没播过。
+     *
+     * 只在**播完**时落盘：中途被杀 / 闪退则下次启动重播。之后的冷启动不再播品牌时刻，
+     * 从系统启动画面直接交到欢迎页终态（见 `ui/auth/BrandMoment.kt`）。
+     */
+    const val BRAND_MOMENT_PLAYED = "brand_moment_played"
+
+    /**
      * 统一的 SharedPreferences 句柄。
      *
      * 优先用 `applicationContext`：设置页可能在 Activity 重建的瞬间读写，
@@ -199,4 +207,18 @@ fun motionLevel(context: Context): com.branchbase.ui.theme.MotionLevel =
 /** 写入动效档位（调用方紧接着要同步 `MotionRuntime.set`，它负责通知 UI）。 */
 fun setMotionLevel(context: Context, level: com.branchbase.ui.theme.MotionLevel) {
     SettingsKeys.prefs(context).edit().putString(SettingsKeys.MOTION_LEVEL, level.storageKey).apply()
+}
+
+/**
+ * 品牌时刻是否已经播完；缺失 = 没播过（首次安装）。
+ *
+ * **不要在组合期直接读**（`SharedPreferences` 首次加载会读盘）—— 欢迎页把它包在
+ * `remember` 里，且首选项在 `MainActivity` 启动时已经加载过一次。
+ */
+fun brandMomentPlayed(context: Context): Boolean =
+    SettingsKeys.prefs(context).getBoolean(SettingsKeys.BRAND_MOMENT_PLAYED, false)
+
+/** 标记品牌时刻已播完（播完即落盘；中途被杀则下次重播）。 */
+fun setBrandMomentPlayed(context: Context) {
+    SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.BRAND_MOMENT_PLAYED, true).apply()
 }

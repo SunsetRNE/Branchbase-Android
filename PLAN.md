@@ -19,11 +19,13 @@
 
 ## 一、现在到哪了
 
-`main` 上 382–438 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 /
+`main` 上 382–440 全部已实现并推送；423（M2 418）改签收文档与版本号，424 切 `versionName` 2.0.1 /
 `versionCode` 424，425 回填发布记录，426 把 `publish` 链路接进变体注册表，427–433 是应用监控与
 OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rust 源码变化），
 **435 落地 B1（`:theme-api` 745 行）、436 落地 B2a（`:ui-kit` 4,008 行），两批行为零变化；
-437 / 438 是两单构建提速（无 Kotlin / 资源 / Gradle 构建输入改动）**。
+437–440 是四单构建提速（无 Kotlin / 资源 / Gradle 构建输入改动）**。
+**441 是登录引导重构（方向「暗场点亮」+ 权限核对）**（规格
+`docs/specs/login-onboarding-design.md`）。
 正式版已从 `v2.0.0`（381）升到 **`v2.0.1`**（latest，8 附件）。
 
 | 阶段 | 版本 | 内容 | 状态 |
@@ -45,6 +47,7 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
 | 构建提速二 | 438 | CI 的 `rust` 门禁改路径触发（+ 每日定时）；`dev` / `trial` 编译腿改只读缓存（`release` / `perfBeta` 保留写权限）；Beta 的 `package · perfBeta` 抬 JVM 内存（实验，实测 R8 段 4.5m → 3.9m）；三处后果写进 `BUILD-NOTES` §11.3 | 已完成（真机冒烟未验；本单无构建输入改动，本地不重打 APK） |
 | 构建提速三 | 439 | Beta 两段式发布：`package` 拆成「三条渠道」+ `package-perf`（perfBeta）；`publish` 第一段先发三个渠道 + 签名，`publish-perf` 只追加 perfBeta APK；生成器加 `--only` / `--exclude`（未知 id 失败），`variants-test.sh` 钉住两段矩阵与清单 | 已完成（拿到常用包 ~9.8m → ~7.5m；最终仍 5 附件，发布页短暂 4 个；正式版 workflow 未改） |
 | 构建提速四 | 440 | `package-perf` 腿改 `gradle-cache-read-only: true`，砍掉腿尾 2.2m 的 `~/.gradle` 上传（439 实测）；编译阶段缓存仍由 `compile · perfBeta` 写 | 已完成（真机冒烟未验；本单无构建输入改动，本地不重打 APK） |
+| 登录引导重构 | 441 | 未登录链路整条重做（方向「暗场点亮」）：品牌时刻（首次安装完整播放 2170ms，交接帧与系统启动画面对齐）、欢迎页 / 两个介绍页 / 设备码等待 / 换取令牌 / 密钥填写 / 失败页 / 文档弹层、`WaitingGlyph` 等待态；权限核对（`checkLoginScopes` 纯函数 + `ScopeGate` 拦截页 + 账号「已授予的权限」子页，授权登录零额外请求）；新增 5 个源文件 2,030 行 + 3 个钉子测试 523 行，图标清单 119 → 115 | 已完成（真机 dev 渠道验：首次启动动画丝滑、UI 符合预期；交接帧 160 / 112 未在真机上量过） |
 
 ### accessible profile（`-PuiProfile=accessible`）
 

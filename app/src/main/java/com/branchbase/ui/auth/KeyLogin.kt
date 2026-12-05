@@ -86,10 +86,12 @@ internal fun loginBackTarget(current: LoginState, addingAccount: Boolean = false
     // 新增账号流程仍回新增欢迎页（下面两支各自处理）。
     is LoginState.DeviceAuthorizing, is LoginState.ExchangingToken ->
         if (addingAccount) LoginState.AddAccountWelcome else LoginState.OAuthIntro
-    // 介绍页 / 出错页按返回 → 回欢迎页（未登录）或新增欢迎页（新增流程）。
+    // 介绍页 / 出错页 / 权限拦截页按返回 → 回欢迎页（未登录）或新增欢迎页（新增流程）。
     // 少了 `addingAccount` 这一支就会掉到未登录的 Idle 欢迎页：用户本来登录着，却看到一个
     // 「去登录」的界面，而且 Idle 不拦返回键 —— 再按一下直接退出 App。
-    is LoginState.OAuthIntro, is LoginState.KeyIntro, is LoginState.Error,
+    // 权限拦截页（ScopeGate）回欢迎页 = **丢弃这份还没落库的会话**：用户不想「继续使用」，
+    // 也不想重新授权，那就回到起点换一种登录方式。
+    is LoginState.OAuthIntro, is LoginState.KeyIntro, is LoginState.Error, is LoginState.ScopeGate,
     -> if (addingAccount) LoginState.AddAccountWelcome else LoginState.Idle
     // 「新增账号」的欢迎页在这里只交回 Idle，**真实会话由 [LoginViewModel.back] 走 endAddAccount 补上**；
     // 纯函数读不到 prefs，若在这里写 `LoggedIn("")` 会把一个空会话送进 LoggedInGate。

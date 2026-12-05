@@ -63,6 +63,7 @@ class KeyLoginTest {
         assertEquals(2, deviceAuthorizing().depth)
         assertEquals(2, LoginState.ExchangingToken.depth)
         assertEquals(2, LoginState.Error("x", LoginFailStep.OAUTH_START).depth)
+        assertEquals(2, scopeGate().depth)
         assertEquals(3, LoginState.LoggedIn("{}").depth)
     }
 
@@ -78,6 +79,8 @@ class KeyLoginTest {
         assertEquals(LoginState.OAuthIntro, loginBackTarget(LoginState.ExchangingToken))
         // 出错页的「返回」仍是「换一种登录方式」→ 欢迎页
         assertEquals(LoginState.Idle, loginBackTarget(LoginState.Error("boom", LoginFailStep.OAUTH_EXCHANGE)))
+        // 权限拦截页按返回 = 丢弃这份还没落库的会话，回欢迎页换一种登录方式
+        assertEquals(LoginState.Idle, loginBackTarget(scopeGate()))
         // 默认（不在新增流程里）退到未登录欢迎页 —— 上面这些就是既有行为，不能变
         assertEquals(LoginState.Idle, loginBackTarget(LoginState.AddAccountWelcome))
     }
@@ -92,6 +95,7 @@ class KeyLoginTest {
             deviceAuthorizing(),
             LoginState.ExchangingToken,
             LoginState.Error("boom", LoginFailStep.OAUTH_EXCHANGE),
+            scopeGate(),
         ).forEach { from ->
             assertEquals(
                 "新增流程里 ${from::class.simpleName} 的返回目标应是 AddAccountWelcome",
@@ -212,5 +216,13 @@ class KeyLoginTest {
             userCode = "WDJB-MJHT",
             verificationUri = "https://github.com/login/device",
             expiresAtMs = 0L,
+        )
+
+    /** 权限拦截页（缺 `notifications` 这一项必需权限）。 */
+    private fun scopeGate() =
+        LoginState.ScopeGate(
+            sessionJson = "{}",
+            viaKey = false,
+            check = checkLoginScopes("repo,read:user,read:org"),
         )
 }

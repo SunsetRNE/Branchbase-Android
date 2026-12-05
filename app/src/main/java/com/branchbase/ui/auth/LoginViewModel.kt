@@ -120,6 +120,24 @@ sealed interface LoginState : PageLevel {
         override val depth: Int get() = 2
     }
 
+    /**
+     * 权限拦截页：登录成功，但**缺必需权限**（会话尚未落库）。
+     *
+     * 两条登录路径成功后都会先过一遍 [checkLoginScopes]：只有缺必需项才停在这里，
+     * 齐全（或拿不到权限信息）时照旧进 [LoggedIn]。
+     *
+     * [sessionJson] 是**还没落库**的会话 —— 「继续使用」才落库；按返回 = 丢弃它。
+     * [viaKey] 决定主按钮：授权登录是「重新授权」（重新发起设备流），密钥登录是「更换密钥」（回填写页）。
+     * [check] 是判定结果（逐项三态 + 缺了哪些）；它属于 payload，变了不算换页（`contentKey = it::class`）。
+     */
+    data class ScopeGate(
+        val sessionJson: String,
+        val viaKey: Boolean,
+        val check: ScopeCheck,
+    ) : LoginState {
+        override val depth: Int get() = 2
+    }
+
     /** 已登录（sessionJson 为 Rust 返回的会话 JSON） */
     data class LoggedIn(val sessionJson: String) : LoginState {
         override val depth: Int get() = 3
@@ -361,6 +379,12 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
      *
      * 成功后会组装一份与 OAuth **同构**的会话 JSON（`host` / `token.access_token` / `user`），
      * 这样 `sessionInfo()`、`AccountStore.accessTokenOf()`、账号健康检查等既有链路全都不用改。
+     *
+     * ## 权限核对（`x-oauth-scopes`）
+     *
+     * 令牌有效 ≠ 权限给全：经典密钥的权限是用户在网页端自己勾的。校验通过后再读一次
+     * `x-oauth-scopes` 头，缺必需项时停在 [LoginState.ScopeGate]（会话先不落库）。
+     * 细粒度密钥不报这个头 → `null` = 无法核对，照常登录。
      */
     fun loginWithKey(rawToken: String) {
         val token = rawToken.trim()
@@ -378,12 +402,15 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 ?.takeIf { !it.startsWith("ERROR:") }
                 ?.let { runCatching { JSONObject(it) }.getOrNull() }
             val login = user?.optNonNullString("login").orEmpty()
-            _keyBusy.value = false
 
             // 用户在等待期间按了返回：结果直接丢弃，不要把他"拉回"这一页
-            if (_state.value !is LoginState.KeyInput) return@launch
+            if (_state.value !is LoginState.KeyInput) {
+                _keyBusy.value = false
+                return@launch
+            }
 
             if (user == null || login.isBlank()) {
+                _keyBusy.value = false
                 Logger.ui("密钥校验未通过（无效或权限不足）", "密钥登录")
                 _keyError.value = getApplication<Application>().getString(R.string.error_key_invalid)
                 return@launch
@@ -391,8 +418,27 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
             val session = runCatching { buildKeySession(host, token, user) }.getOrNull()
             if (session == null) {
+                _keyBusy.value = false
                 _keyError.value = getApplication<Application>().getString(R.string.error_session_write_failed)
                 return@launch
+            }
+
+            // 权限核对仍算「校验中」：挂起态保持到拿到结果，按钮 / 覆盖层不会闪一下。
+            val granted = RustBridge.oauthScopes(host, token)
+            if (_state.value !is LoginState.KeyInput) {
+                _keyBusy.value = false
+                return@launch
+            }
+            _keyBusy.value = false
+
+            val check = checkLoginScopes(granted)
+            if (check.needsGate) {
+                _state.value = LoginState.ScopeGate(sessionJson = session, viaKey = true, check = check)
+                Logger.ui("密钥登录成功，但缺必需权限：${check.missingRequired.joinToString()}", "密钥登录")
+                return@launch
+            }
+            if (check.unknown) {
+                Logger.ui("密钥登录成功，但拿不到已授予的 scope（无法核对）", "密钥登录")
             }
 
             _state.value = LoginState.LoggedIn(session)
@@ -525,6 +571,19 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                         val consumed = oauthFlow.consume(flowId) ?: return@launch
                         Logger.net("POST /login/oauth/access_token（device_code）→ 200", "OAuth")
                         _state.value = LoginState.ExchangingToken
+                        // 权限核对：换令牌响应自带 `scope`，不发额外请求。缺必需项 → 拦截页（会话先不落库）。
+                        val check = checkLoginScopes(grantedScopesIn(raw))
+                        if (check.needsGate) {
+                            _state.value = LoginState.ScopeGate(sessionJson = raw, viaKey = false, check = check)
+                            Logger.ui(
+                                "OAuth 设备流登录成功，但缺必需权限：${check.missingRequired.joinToString()}",
+                                "OAuth",
+                            )
+                            return@launch
+                        }
+                        if (check.unknown) {
+                            Logger.ui("OAuth 设备流登录成功，但拿不到已授予的 scope（无法核对）", "OAuth")
+                        }
                         _state.value = LoginState.LoggedIn(raw)
                         Logger.ui("OAuth 设备流登录成功（intent=${consumed.intent}）", "OAuth")
                         persistAccount(raw)
@@ -599,6 +658,41 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun retry() {
         if (_state.value is LoginState.Error) startOAuth()
+    }
+
+    /**
+     * 会话 JSON 里「已授予的 scope」原文（换令牌响应带的 `token.scope`）。
+     *
+     * 零额外请求：Rust 的 `Token.scope` 本来就在会话里。缺字段 / `null` / 空串 = 拿不到
+     * （旧 `.so` 不带这个字段、GitHub 没报），交给 [checkLoginScopes] 判成「无法核对」。
+     */
+    private fun grantedScopesIn(sessionJson: String): String? =
+        runCatching {
+            JSONObject(sessionJson).optJSONObject("token")?.optNonNullString("scope")
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    /**
+     * 权限拦截页的「继续使用」：这份会话照常落库并进主界面。
+     *
+     * 缺权限不等于不让用 —— 有人就是不想给 `delete_repo` / `workflow`。
+     * 拦截页只负责把「缺了什么、会怎样」说清楚，不负责把人挡在门外。
+     */
+    fun continueWithMissingScopes() {
+        val gate = _state.value as? LoginState.ScopeGate ?: return
+        _state.value = LoginState.LoggedIn(gate.sessionJson)
+        viewModelScope.launch {
+            persistAccount(gate.sessionJson, auth = if (gate.viaKey) AuthKind.PAT else AuthKind.OAUTH)
+        }
+    }
+
+    /**
+     * 权限拦截页的主按钮：授权登录 → 重新发起设备流；密钥登录 → 回密钥填写页换一枚。
+     *
+     * 两种都从「怎么补权限」出发，而不是把人扔回欢迎页重新选一遍。
+     */
+    fun reauthorize() {
+        val gate = _state.value as? LoginState.ScopeGate ?: return
+        if (gate.viaKey) showKeyInput() else startOAuth()
     }
 
     /**
