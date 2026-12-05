@@ -1,5 +1,6 @@
 package com.branchbase.ui.repository
 
+import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,10 +54,10 @@ class RepositoryModelsModuleTest {
         val entries = parseIssueTimeline(json)
         assertEquals("未知事件应被丢弃", 2, entries.size)
         val labeled = entries[0] as TimelineEntry.Event
-        assertEquals(BrowseTextKey.TIMELINE_LABEL_ADDED, labeled.text.key)
+        assertEquals(BrowseOwnedKey.TIMELINE_LABEL_ADDED, labeled.text.key)
         assertEquals(listOf("wangyan", "设计"), labeled.text.args)
         val closed = entries[1] as TimelineEntry.Event
-        assertEquals(BrowseTextKey.TIMELINE_CLOSED_NOT_PLANNED, closed.text.key)
+        assertEquals(BrowseOwnedKey.TIMELINE_CLOSED_NOT_PLANNED, closed.text.key)
         assertEquals(listOf("wangyan"), closed.text.args)
     }
 
@@ -66,7 +67,7 @@ class RepositoryModelsModuleTest {
             """[{"event":"closed","actor":{"login":"a"},"created_at":"2026-09-08T05:00:00Z"}]""",
         )
         val closed = entries.single() as TimelineEntry.Event
-        assertEquals(BrowseTextKey.TIMELINE_CLOSED_COMPLETED, closed.text.key)
+        assertEquals(BrowseOwnedKey.TIMELINE_CLOSED_COMPLETED, closed.text.key)
     }
 
     @Test
@@ -76,9 +77,9 @@ class RepositoryModelsModuleTest {
               "user":{"login":"wangyan"},"author_association":"MEMBER"}]
         """.trimIndent()
         val member = (parseIssueTimeline(json, issueAuthor = "someone").single() as TimelineEntry.Comment).comment
-        assertEquals(BrowseTextKey.BADGE_MEMBER, member.badgeKey)
+        assertEquals(BrowseOwnedKey.BADGE_MEMBER, member.badgeKey)
         val author = (parseIssueTimeline(json, issueAuthor = "wangyan").single() as TimelineEntry.Comment).comment
-        assertEquals(BrowseTextKey.BADGE_AUTHOR, author.badgeKey)
+        assertEquals(BrowseOwnedKey.BADGE_AUTHOR, author.badgeKey)
         val none = (parseIssueTimeline(
             """[{"event":"commented","id":1,"body":"hi","created_at":"x","user":{"login":"u"}}]""",
         ).single() as TimelineEntry.Comment).comment
@@ -91,15 +92,15 @@ class RepositoryModelsModuleTest {
         assertEquals(PullMergeEntry.Disabled, pullMergeEntry("open", false, false, "f", "main"))
         assertEquals(PullMergeEntry.Enabled, pullMergeEntry("open", false, true, "f", "main"))
         assertEquals(
-            BrowseTextKey.MERGE_HINT_CONFLICT,
+            BrowseOwnedKey.MERGE_HINT_CONFLICT,
             pullMergeHintKey(mergeable = false, headRef = "f", baseRef = "main"),
         )
         assertEquals(
-            BrowseTextKey.MERGE_HINT_MISSING_BRANCH,
+            BrowseOwnedKey.MERGE_HINT_MISSING_BRANCH,
             pullMergeHintKey(mergeable = true, headRef = "", baseRef = "main"),
         )
         assertEquals(
-            BrowseTextKey.MERGE_HINT_CALCULATING,
+            BrowseOwnedKey.MERGE_HINT_CALCULATING,
             pullMergeHintKey(mergeable = null, headRef = "f", baseRef = "main"),
         )
         assertNull("可合并时不加多余文案", pullMergeHintKey(mergeable = true, headRef = "f", baseRef = "main"))
@@ -113,19 +114,19 @@ class RepositoryModelsModuleTest {
             ),
         )
         assertEquals(
-            BrowseTextKey.MERGE_LOCAL_HINT_NO_LOCAL,
+            BrowseOwnedKey.MERGE_LOCAL_HINT_NO_LOCAL,
             pullLocalResolveHintKey(
                 mergeable = false, localRepoExists = false, headRepoFullName = "o/r", headRef = "f", ownerRepo = "o/r",
             ),
         )
         assertEquals(
-            BrowseTextKey.MERGE_LOCAL_HINT_FORK,
+            BrowseOwnedKey.MERGE_LOCAL_HINT_FORK,
             pullLocalResolveHintKey(
                 mergeable = false, localRepoExists = true, headRepoFullName = "someone/r", headRef = "f", ownerRepo = "o/r",
             ),
         )
         assertEquals(
-            BrowseTextKey.MERGE_LOCAL_HINT_READY,
+            BrowseOwnedKey.MERGE_LOCAL_HINT_READY,
             pullLocalResolveHintKey(
                 mergeable = false, localRepoExists = true, headRepoFullName = "o/r", headRef = "f", ownerRepo = "o/r",
             ),

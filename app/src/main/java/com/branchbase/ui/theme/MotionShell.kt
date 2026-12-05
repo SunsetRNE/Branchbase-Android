@@ -21,7 +21,7 @@ object AppMotionSettings : MotionSettings {
  * 档位的显示名（资源）。
  *
  * 枚举搬进 `:ui-kit` 后不带资源（模块不引用 `R`），壳侧按 B3 的口径映射
- * （与 `RepoPage.labelRes` / `CommentItem.badgeRes` 同一形状）。
+ * （与 `RepoPage.labelRes` / `RepoRelation.labelRes` 同一形状）。
  */
 val MotionLevel.labelRes: Int
     get() = when (this) {

@@ -1,7 +1,7 @@
 package com.branchbase.ui.repository
 
+import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseText
-import com.branchbase.browse.BrowseTextKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -31,7 +31,7 @@ class IssueDetailContentTest {
     private fun event(kind: String, createdAt: String = "2026-12-05T00:00:00Z") = TimelineEntry.Event(
         kind = kind,
         actor = "octo",
-        text = BrowseText(BrowseTextKey.TIMELINE_REOPENED, listOf("octo")),
+        text = BrowseText(BrowseOwnedKey.TIMELINE_REOPENED, listOf("octo")),
         createdAt = createdAt,
     )
 

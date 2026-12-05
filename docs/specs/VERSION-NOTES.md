@@ -1052,9 +1052,81 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
    ③ 源码扫描钉子按字面量命中 KDoc，模块 KDoc 里不能写取数 / 写端点 / 决策页符号名；
    ④ **`git mv` 之后必须重新 `git add`**（本单 `DiffLines.kt` 就是 `RM`：重命名已暂存 + 搬走后的编辑未暂存）。
 
+    ㉛ **B5c：两个目标页的独占字符串搬进 `:feature-browse` 的 `res`（键分两族；独占键由模块读自己的 `R`）**
+    （2026-12-06，versionCode 456）：
+    B5 的第三单（B5a = 454、B5b = 455 已落地）。B5a / B5b 把文案 key 化之后口径变了，所以本单**重新审**了
+    「独占」：模块现在出 key 的 107 个键里 **62 个独占**（只在模块里渲染）、**45 个共享**
+    （`:app` 的页面还在用同一句）。
+
+    - **独占 / 共享的判据（写进文档）**：① `:app` 主源集直接引用 `R.string.<键>`（17 个，含 `action_back` /
+      `error_load_failed` / 分页页脚那 4 条）→ 共享；② `:app` 经壳映射渲染（搜索 18 个、仓库页 tab 8 个、
+      账号与仓库关系 4 个、`state_completed`）→ 共享；③ 其余只在模块的组合函数 / 模型里渲染 → 独占。
+      **模型层那 54 个 key 逐个判过**：评论徽章 5、合并提示 6、时间线事件 13 是独占（只被模块渲染）；
+      搜索 18、仓库页 tab 8、关系 4 是共享。
+    - **搬了什么**：`feature-browse/src/main/res/values/strings.xml` + `values-en/strings.xml`（各 62 条；
+      `values` = 简体中文，与 `:app` 的默认语言一致），`:app` 的两份同步删掉那 62 条 —— 共享键只留一份，
+      不复制、不建两套 `strings.xml`（规格 §3.2）。库模块不跑 `generateLocaleConfig`
+      （`:downloader` / `:imageviewer` 同款），`check-i18n.py --root .` 按「带 `res/values/strings.xml` 的模块」
+      自动覆盖新模块（只多一条「未声明 unqualifiedResLocale」的提示，不影响构建）。
+    - **键分成两族（本单的关键决策）**：`BrowseTextKey`（共享，45 个，壳映射）与 `BrowseOwnedKey`
+      （独占，62 个，模块读自己的 `com.branchbase.browse.R`），共同实现 `BrowseKey`；
+      `BrowseText.key` 的类型随之由 `BrowseTextKey` 变宽为 `BrowseKey`。
+      **为什么不是「一个枚举 + 归属标志」**：两族各自要一张**穷尽**的映射表（新增 key 漏映射必须编译不过），
+      一个枚举做不到两张都穷尽 —— 哪一边写 `else` 就等于把那条保证丢掉。
+    - **模块读文案的唯一入口**：新文件 `browse/BrowseOwnedText.kt` —— `BrowseOwnedKey.res`（穷尽 `when` →
+      模块 `R`）+ `browseText(key, vararg args)` / `browseText(text)`，按 key 的族分派：独占键 →
+      `stringResource(key.res, *args)`（模块自己的资源），共享键 → `LocalBrowseStrings.current.text(key, *args)`（壳）。
+      四个页面文件（`MarkdownBody` / `ListPagingFooter` / `IssueDetailContent` / `PullCommitDetailContent`）
+      里约 60 处 `s.text(...)` 改成 `browseText(...)`，页面不再各自读 `LocalBrowseStrings`。
+    - **`LocalBrowseStrings` 三个重载只剩一个**：`text(key)` 与 `text(text: BrowseText)` 没有调用方
+      （独占键与模型层文案都不再经过壳），按规格 §6 删掉、不留空壳；壳实现 `AppBrowseStrings` 同步只剩
+      `stringResource(key.res(), *args)`。
+    - **壳侧删掉的死代码**：`CommentItem.badgeRes`、`BrowseText.resolve(context)`、
+      `@Composable BrowseText.resolve()`、`BrowseText.res` —— 都因为独占键搬走而没有调用方；
+      `BrowseText.toLocalizedText()` 遇到独占键当场 `error`（比静默显示成 key 名好）。
+      `:app` 的 `IssueDetailScreen` 两处乐观更新仍构造 `BrowseText(BrowseOwnedKey.TIMELINE_…)` ——
+      key 是模块的公开枚举，字符串由模块解析。
+    - **测试**：模块新增 `BrowseOwnedTextTest`（2 条：映射表逐键对齐 + 模块 `res` 里只有独占键且中英都齐）；
+      `:app` 的 `BrowseTextShellTest` +1（独占键不在壳表、不留在 `:app` 的 `res`、在模块的 `res`）、
+      `BrowseStringsWiringTest` +1（模块里只有 `BrowseOwnedText.kt` 引用 `R.string.`）、
+      `IssueDetailShellWiringTest` 的「三个重载」那条改成「只剩共享键那一个重载 + 模块入口按族分派」、
+      两个接线钉子的禁用清单从 `stringResource(` 改成 `R.string.`（模块现在合法地读自己的 `R`）、
+      `UiTextResourcesTest` 的 Issue 状态那条改钉模块的 `res`、`IssueTimelineTest` / `PullDetailModelsTest`
+      的资源 ID 断言改成 key 断言（资源存在性由模块侧那两条钉）。
+      **新条数口径**：`:app` **1669 / 0 / 1 skipped**（1667 + 2）、`:feature-browse` **129 / 0 / 0**（127 + 2）；
+      `:ui-kit` 12、`:core-json` 14、`:editor` 17、`:joblogs` 22、`:downloader` 47、`:imageviewer` 10。
+
+    **本批改变了模块 ABI**（规格 §4.3）：新增 `BrowseKey` / `BrowseOwnedKey`（62 项）/ `browseText` 两个重载；
+    `BrowseText.key` 类型变宽；`BrowseStrings` 少两个重载；`CommentItem.badgeKey` / `pullMergeHintKey` /
+    `pullLocalResolveHintKey` 的返回类型由 `BrowseTextKey` 变成 `BrowseOwnedKey`。
+    验证：本机 `:app:testDebugUnitTest` **1669 / 0 / 1 skipped**、`:feature-browse` **129 / 0 / 0**、`:ui-kit` 12、
+    `:core-json` 14、`:editor` 17、`:joblogs` 22、`:downloader` 47、`:imageviewer` 10
+    （`:translate` 本机仍有 9 条已知的中文方法名 `NoClassDefFoundError`，不算本单）；
+    `assembleDebug`（7m56s）与 `assemblePerfBeta`（11m45s）分开跑，两个包 `aapt2` 都是 **versionCode 456**；
+    debug 34,650,229 B、perfBeta 17,625,720 B（与 455 同体积）；`apk-stats` class_defs **6,300**、icons 0、
+    `Lcom/branchbase/*` 11、`baseline.prof` 6,101 B / profm 731 B，四项断言通过；
+    模块源码扫描（`:ui-kit/src` + `:feature-browse/src` + `:core-json/src`）0 处 `com.branchbase.R`、
+    0 处 `AppPrefs` / `SessionRepository` / `RustBridge`、`:ui-kit` / `:core-json` 0 处实现符号；
+    模块里只有 `BrowseOwnedText.kt` 引用 `R.string.`（`:app` 的 `BrowseStringsWiringTest` 钉住）；
+    i18n（自动覆盖新模块）/ variants / variant-matrix 三项门禁通过；未改 Rust（cargo test 未跑）。
+    **真机冒烟未验**（识屏不可用）。
+    **踩点**：① **批量替换与断言要按整词** —— 独占键 `ACTION_COPY` 是共享键 `ACTION_COPY_LINK` 的前缀、
+    共享键 `ACTION_SHARE` 是独占键 `ACTION_SHARE_ISSUE` 的前缀，脚本替换与「壳表里还有没有这个键」的断言
+    都会踩（第一轮编译与第一轮单测各撞一次）；② 库模块的 `R` 字段在 JVM 单测里不可靠，所以模块侧钉子
+    按名字对 `res` XML、不比资源 ID；③ 模块现在合法地读自己的 `R` —— 两个接线钉子的禁用清单要从
+    `stringResource(` 改成 `R.string.`；④ 共享键 / 独占键各一张穷尽映射表，新增 key 必须在两处都归类（编译期强制）。
+
 ---
 
-## 三、`versionCode` 流水（当前：455 → 424）
+## 三、`versionCode` 流水（当前：456 → 424）
+
+- **456**：B5c —— 两个目标页的**独占**字符串搬进 `:feature-browse` 的 `res`（`values` / `values-en` 各 62 条，
+  `:app` 的两份同步删掉）：107 个 key 重新审过，62 独占 / 45 共享；键分成两族（`BrowseTextKey` 共享、壳映射；
+  `BrowseOwnedKey` 独占、模块读自己的 `R`），`BrowseText.key` 的类型变宽为 `BrowseKey`；模块读文案的唯一入口
+  收成 `browseText(key, …)` / `browseText(text)`（按族分派），`LocalBrowseStrings` 三个重载只剩「带参数」那一个；
+  壳侧删掉没有调用方的 `CommentItem.badgeRes` / `BrowseText.resolve` ×2 / `BrowseText.res`。
+  模块新增 2 条钉子（`:feature-browse` 129 / 0 / 0）、`:app` 新增 2 条（1669 / 0 / 1）。**改变了模块 ABI**；
+  两个包 `aapt2` 都是 456 —— 见 §二 2.0.1 ㉛（一次提交，故 +1）。
 
 - **455**：B5b —— PR / 提交详情只读内容搬进 `:feature-browse`（新文件 `PullCommitDetailContent.kt` 673 行）：
   页面 API 按规格 §4.2 收敛为「数据 + 回调」（`PullDetailView` / `CommitDetailView` + 可空 `PullDetailActions` +

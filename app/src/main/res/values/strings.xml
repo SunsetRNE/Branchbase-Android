@@ -412,7 +412,6 @@
     <string name="state_already_up_to_date">目标已是最新，无需同步</string>
     <string name="action_cancel_edit">取消编辑</string>
     <string name="label_preview">预览</string>
-    <string name="toast_code_copied">代码已复制</string>
     <string name="nav_code">代码</string>
     <string name="nav_up_one_level">上一层</string>
     <string name="action_push_branch">推送 %1$s</string>
@@ -935,7 +934,6 @@
     <string name="toast_batch_result">%1$s：成功 %2$s 条，失败 %3$s 条</string>
     <string name="note_bulk_scope">批量操作作用于当前筛选下的选中项</string>
     <string name="action_load_more">加载更多</string>
-    <string name="label_list_all_loaded">已加载全部 %1$s 条</string>
     <string name="list_load_more_failed">加载更多失败：%1$s</string>
     <string name="action_load_earlier">加载更早的消息</string>
     <string name="state_loading_earlier">正在加载更早的消息…</string>
@@ -1028,29 +1026,18 @@
     <string name="label_author">作者</string>
     <string name="action_close_comment_not_planned">关闭并评论（不计划实施）</string>
     <string name="action_reopen">重新打开</string>
-    <string name="label_plus">＋</string>
     <string name="error_close_failed">关闭失败：%1$s</string>
-    <string name="action_share_issue">分享讨论</string>
     <string name="label_markdown_supported">Markdown 已支持</string>
-    <string name="toast_comment_link_copied">已复制评论链接</string>
     <string name="md_list">列表</string>
-    <string name="action_copy_comment_link">复制评论链接</string>
     <string name="label_editing_comment">正在编辑 @%1$s 的评论</string>
-    <string name="action_add_reaction">%1$s  添加反应</string>
-    <string name="label_issue_meta">%1$s 创建于 %2$s · %3$s 条评论</string>
     <string name="state_closed">已关闭</string>
     <string name="confirm_delete_comment_title">删除这条评论？</string>
-    <string name="action_expand_full_text">展开全文</string>
-    <string name="action_edit_comment">编辑评论</string>
-    <string name="action_copy_markdown">复制 Markdown 原文</string>
-    <string name="action_show_earlier">显示更早的 %1$s 条</string>
     <string name="error_reopen_failed">重新打开失败：%1$s</string>
     <string name="error_update_body_failed">更新正文失败：%1$s</string>
     <string name="hint_leave_comment">留下评论（支持 Markdown）</string>
     <string name="toast_changes_saved">已保存修改</string>
     <string name="action_comment_only">只提交评论，不关闭</string>
     <string name="error_reaction_id_missing">本地没有记录这条反应的 id（可能是在其它设备上添加的）</string>
-    <string name="toast_markdown_copied">已复制 Markdown 原文</string>
     <string name="action_close_comment_completed">关闭并评论（已完成）</string>
     <string name="error_body_empty">正文不能为空</string>
     <string name="md_italic">斜体</string>
@@ -1058,15 +1045,11 @@
     <string name="confirm_delete_comment_body">删除后无法恢复，评论会从 GitHub 上移除。</string>
     <string name="tab_write">写</string>
     <string name="toast_comment_deleted">评论已删除</string>
-    <string name="label_commented_at">评论于 %1$s</string>
     <string name="toast_link_copied">已复制链接</string>
-    <string name="action_delete_comment">删除评论</string>
     <string name="error_update_comment_failed">更新评论失败：%1$s</string>
     <string name="md_bold">加粗</string>
-    <string name="suffix_edited">· 已编辑</string>
     <string name="error_comment_failed">评论失败：%1$s</string>
     <string name="state_preview_empty">还没有内容，切回「写」开始输入。</string>
-    <string name="label_comment_actions">评论操作</string>
     <string name="error_remove_reaction_failed">取消反应失败：%1$s</string>
     <string name="error_pull_branch_failed">拉取 %1$s 失败(%2$s)</string>
     <string name="confirm_switch_and_pull_title">切换到 %1$s 并拉取？</string>
@@ -1740,21 +1723,7 @@
     <string name="label_unnamed_step">（未命名步骤）</string>
     <string name="state_no_content_paren">（无内容）</string>
     <string name="label_unnamed_job">（未命名任务）</string>
-    <string name="action_copy">复制</string>
     <string name="note_template_changes">## 变更\n- …</string>
-    <string name="label_merge_intent">%1$s 想将 %2$s 合并到 %3$s</string>
-    <string name="action_merge_this_pr">合并此 PR</string>
-    <string name="label_files_changed_count">文件变更 (%1$s)</string>
-    <string name="label_pull_comments">评论 (%1$s)</string>
-    <string name="label_pull_reviews">评审 (%1$s)</string>
-    <string name="state_no_pull_comments">还没有评论</string>
-    <string name="state_review_approved">已批准</string>
-    <string name="state_review_changes_requested">请求修改</string>
-    <string name="state_review_commented">已评论</string>
-    <string name="state_review_dismissed">已驳回</string>
-    <string name="state_review_pending">待提交</string>
-    <string name="note_pull_patch_unavailable">此文件没有可显示的文本差异（二进制或过大）</string>
-    <string name="action_expand_file_diff">展开/收起文件差异</string>
     <string name="state_merged_pr_number">已合并 PR #%1$s</string>
     <string name="label_attempt">（第 %1$s 次尝试）</string>
     <string name="label_workflow_actions">工作流操作</string>
@@ -1851,34 +1820,10 @@
     <string name="workflow_event_dynamic">动态</string>
     <string name="workflow_event_repository_dispatch">仓库事件</string>
     <!-- 仓库模型层文案（`ui/repository/RepositoryModels.kt`）：模型只带资源 ID / TimelineText，文案在这里 -->
-    <string name="badge_author">作者</string>
-    <string name="badge_owner">所有者</string>
-    <string name="badge_member">成员</string>
-    <string name="badge_collaborator">协作者</string>
-    <string name="badge_contributor">贡献者</string>
-    <string name="merge_hint_conflict">GitHub 判定当前不可自动合并（存在冲突或分支保护规则）</string>
-    <string name="merge_hint_missing_branch">缺少分支信息，暂时无法合并</string>
-    <string name="merge_hint_calculating">GitHub 仍在计算可合并性，此时合并可能被拒绝</string>
-    <string name="merge_local_hint_no_local">本地还没有这个仓库的副本：先在「设置 → 本地仓库」里拉一份，才能在本地合并</string>
-    <string name="merge_local_hint_fork">这个 PR 的分支在复刻仓库里，本地副本的 origin 上没有它：先把这个 PR 的分支推到 origin，或改用桌面端</string>
-    <string name="merge_local_hint_ready">打开合并页：把 %1$s 合进本地当前分支，冲突在本地逐文件解决</string>
     <string name="relation_own">账号仓库</string>
     <string name="relation_collaborator">协作仓库</string>
     <string name="relation_foreign">非账号仓库</string>
     <string name="relation_not_collaborator">非协作仓库</string>
-    <string name="timeline_label_added">%1$s 添加了标签「%2$s」</string>
-    <string name="timeline_label_removed">%1$s 移除了标签「%2$s」</string>
-    <string name="timeline_assigned">%1$s 指派给 @%2$s</string>
-    <string name="timeline_unassigned">%1$s 取消了 @%2$s 的指派</string>
-    <string name="timeline_closed_completed">%1$s 关闭了此讨论（已完成）</string>
-    <string name="timeline_closed_not_planned">%1$s 关闭了此讨论（不计划实施）</string>
-    <string name="timeline_reopened">%1$s 重新打开了此讨论</string>
-    <string name="timeline_milestoned">%1$s 加入里程碑「%2$s」</string>
-    <string name="timeline_demilestoned">%1$s 移除了里程碑「%2$s」</string>
-    <string name="timeline_renamed">%1$s 把标题从「%2$s」改为「%3$s」</string>
-    <string name="timeline_referenced_issue">%1$s 引用了此讨论</string>
-    <string name="timeline_referenced_commit">%1$s 在提交 %2$s 中引用了此讨论</string>
-    <string name="timeline_cross_referenced">%1$s 在 #%2$s %3$s 中引用了此讨论</string>
     <!-- ── 个人主页：Tab / 气泡菜单 / 活动流 / 相对时间（ui/profile/ProfileScreen.kt） ── -->
     <string name="profile_tab_overview">概览</string>
     <string name="profile_tab_repositories">仓库</string>
@@ -2116,8 +2061,6 @@
         `workflow_status_cancelled` / `filter_all`）—— 同一个词不立第二条。
     -->
     <!-- Issue 时间线筛选（`TlFilter`）：「全部」复用 `filter_all`。 -->
-    <string name="issue_timeline_comments_only">仅评论</string>
-    <string name="issue_timeline_events_only">仅事件</string>
     <!-- 仓库 Watch 档位的三条说明。档位**标题**按约定保持网页版英文原样（不译），只有说明跟语言走。 -->
     <string name="watch_level_participating_desc">仅在我参与或被 @ 提及的会话里收到通知。</string>
     <string name="watch_level_all_desc">接收这个仓库的全部通知。</string>
@@ -2236,7 +2179,6 @@
     <string name="state_merge_running_block">合并正在执行：等它跑完，结果会在这里反馈</string>
     <string name="note_merge_remote">把 origin/%1$s 合进本地：双方提交都保留，会多出一个合并提交；有冲突时停在合并中，可以逐个文件解决或整体放弃</string>
     <string name="action_merge_remote_short">合并远端</string>
-    <string name="action_resolve_locally">拉到本地解决</string>
     <string name="label_unpushed_rest">…还有 %1$s 条未列出</string>
     <!-- 搜索页：排序与高级筛选的**显示名**。列表里的第一个元素是 ASCII 稳定 key：
          筛选值与展开态都按 key 存，翻译只改显示，不会改变发出去的查询串。 -->
@@ -2496,10 +2438,6 @@
     <!-- 417：用户可见文案从代码里抽出来（登录 / Issue 状态 / 翻译样式 / 任务默认详情 / 通知汇总 / Git 代理校验） -->
     <string name="error_key_invalid">密钥无效或权限不足。请确认已勾选 repo / read:user，且密钥未过期。</string>
     <string name="error_session_write_failed">会话写入失败，请重试</string>
-    <string name="issue_state_open">开启</string>
-    <string name="issue_state_closed_not_planned">已关闭（不计划实施）</string>
-    <string name="issue_state_closed_completed">已关闭（已完成）</string>
-    <string name="issue_state_closed">已关闭</string>
     <string name="task_detail_started">已开始</string>
     <string name="task_detail_done">已完成</string>
     <string name="task_detail_canceled">已取消（用户中断）</string>

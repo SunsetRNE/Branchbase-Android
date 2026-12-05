@@ -3,28 +3,44 @@ package com.branchbase.browse
 /**
  * 模块侧的**文案键**：只描述「哪一句话」，不带资源 ID。
  *
- * ## 为什么不是 `@StringRes Int`（D6 裁决 ①，versionCode 445）
+ * ## 两族键（versionCode 456 / B5c 起）
  *
- * `:feature-browse` 不能依赖 `:app` 的 `R`（`nonTransitiveRClass=true`，模块与 App 各有各的 R 类），
- * 也不该自带一份 `res`（规格 §3.2：字符串按「谁独占谁拥有」随页面批次 B5 / B6 搬；现在搬
- * 会让 `:app` 立刻混用两套 R 类）。于是模块只**返回 key**，由壳（`:app` / 未来的 `:appLite`）
- * 映射成自己的 `R.string` —— 映射点全仓只有一处（`:app` 的 `browse/BrowseTextShell.kt`，
- * `when` 穷尽，新增 key 漏映射编译不过）。
+ * | 族 | 字符串在哪 | 谁解析 |
+ * |---|---|---|
+ * | [BrowseTextKey]（共享键，45 个） | `:app` 的 `res` | 壳（唯一映射点 `:app` 的 `browse/BrowseTextShell.kt`，穷尽 `when`）|
+ * | [BrowseOwnedKey]（独占键，62 个） | **模块自己的 `res`**（`values` / `values-en`）| 模块（`browse/BrowseOwnedText.kt` 的穷尽 `when` → 模块自己的 `R`）|
+ *
+ * ## 为什么是两张表而不是一个枚举加一个「归属」标志
+ *
+ * D6 裁决 ①（versionCode 445）定的是「模块只返回 key、壳映射成 `R`」，当时模块不带 `res`。
+ * B5c 按规格 §3.2 的「谁独占谁拥有」把两个目标页独占的字符串搬进了模块的 `res`：
+ * 独占键由模块读自己的 `R`，共享键（`:app` 的页面还在用同一句）仍走壳映射。
+ * 两族各自要一张**穷尽**的映射表 —— 新增 key 漏映射必须编译不过；一个枚举做不到两张都穷尽
+ * （一边写 `else` 就等于把「漏映射编译不过」这条保证丢掉）。所以按类型分成两个枚举，
+ * 共同实现 [BrowseKey]，[BrowseText] 与模块的读文案入口都以 [BrowseKey] 为参数。
  *
  * ## 与 `:ui-kit` 的 `LocalizedText` 的关系
  *
  * `LocalizedText` 携带 `@StringRes Int` + 参数 + 可选 `raw` / `quantity`，是 `:ui-kit` 的模型；
- * 本类型是它的**模块侧前身**：同样的「资源 + 参数」结构，但资源换成 key。
- * 壳侧 `BrowseText.toLocalizedText()` 把它转成 `LocalizedText`（参数里的嵌套 [BrowseText] 递归转），
- * 之后渲染、复数、原文透出全部复用 `LocalizedText` 的既有能力。
+ * [BrowseText] 是它的**模块侧前身**：同样的「资源 + 参数」结构，但资源换成 [BrowseKey]。
+ * 共享键由壳转成 `LocalizedText`（`BrowseText.toLocalizedText()`，参数里的嵌套 [BrowseText] 递归转），
+ * 独占键由模块直接 `stringResource` —— 之后的渲染、复数、原文透出全部复用既有能力。
  *
  * ## key 的命名口径
  *
  * 枚举名 = 资源键去掉前缀后的**大写下划线**形态（`search_error_rate_limited` →
- * `SEARCH_ERROR_RATE_LIMITED`），一一对应、不重排；壳侧映射表与 `values` / `values-en`
- * 的键集合由 `:app` 的钉子测试校验（每个 key 在中英两边都存在）。
+ * `SEARCH_ERROR_RATE_LIMITED`），一一对应、不重排；两族的映射表与 `values` / `values-en`
+ * 的键集合由钉子测试校验（每个 key 在中英两边都存在且值不同）。
  */
-enum class BrowseTextKey {
+sealed interface BrowseKey
+
+/**
+ * **共享键**：字符串仍在 `:app` 的 `res` 里（`:app` 的页面与模块都要用同一句）。
+ *
+ * 模块只出 key，壳映射成自己的 `R.string` —— `:app` 的 `browse/BrowseTextShell.kt` 是唯一映射点
+ * （穷尽 `when`，新增共享键漏映射编译不过）；未来的 `:appLite` 会有自己的一份映射。
+ */
+enum class BrowseTextKey : BrowseKey {
     // ── 搜索（ui/search/SearchQuery.kt） ──
     SEARCH_ERROR_RATE_LIMITED,
     SEARCH_ERROR_CAP_REACHED,
@@ -49,34 +65,10 @@ enum class BrowseTextKey {
     SEARCH_TYPE_TOPICS,
 
     // ── 仓库模型（ui/repository/RepositoryModels.kt） ──
-    BADGE_AUTHOR,
-    BADGE_OWNER,
-    BADGE_MEMBER,
-    BADGE_COLLABORATOR,
-    BADGE_CONTRIBUTOR,
-    MERGE_HINT_CONFLICT,
-    MERGE_HINT_MISSING_BRANCH,
-    MERGE_HINT_CALCULATING,
-    MERGE_LOCAL_HINT_NO_LOCAL,
-    MERGE_LOCAL_HINT_FORK,
-    MERGE_LOCAL_HINT_READY,
     RELATION_OWN,
     RELATION_COLLABORATOR,
     RELATION_FOREIGN,
     RELATION_NOT_COLLABORATOR,
-    TIMELINE_LABEL_ADDED,
-    TIMELINE_LABEL_REMOVED,
-    TIMELINE_ASSIGNED,
-    TIMELINE_UNASSIGNED,
-    TIMELINE_CLOSED_NOT_PLANNED,
-    TIMELINE_CLOSED_COMPLETED,
-    TIMELINE_REOPENED,
-    TIMELINE_MILESTONED,
-    TIMELINE_DEMILESTONED,
-    TIMELINE_RENAMED,
-    TIMELINE_REFERENCED_ISSUE,
-    TIMELINE_REFERENCED_COMMIT,
-    TIMELINE_CROSS_REFERENCED,
 
     // ── 仓库页 tab（ui/repository/RepoDeepLink.kt 的 RepoPage） ──
     REPO_PAGE_OVERVIEW,
@@ -91,26 +83,48 @@ enum class BrowseTextKey {
     // ── Markdown 正文（ui/repository/MarkdownBody.kt，versionCode 446 / B4a） ──
     /** 任务清单已勾选时的读屏文案（勾选图标的 `contentDescription`）。 */
     STATE_COMPLETED,
-    /** 代码块工具条上的「复制」。 */
-    ACTION_COPY,
 
     // ── Issue 详情只读内容（ui/repository/IssueDetailContent.kt，versionCode 454 / B5a） ──
-    // 命名口径不变：枚举名小写 = 资源键（`action_show_earlier` → `ACTION_SHOW_EARLIER`）。
+    // 命名口径不变：枚举名小写 = 资源键（`action_back` → `ACTION_BACK`）。
     ACTION_BACK,
     ACTION_MORE,
     ACTION_COPY_LINK,
     ACTION_OPEN_IN_BROWSER,
     ACTION_SHARE,
+    ACTION_COLLAPSE,
+    FILTER_ALL,
+    ERROR_LOAD_FAILED,
+    ERROR_NO_BROWSER,
+    TOAST_LINK_COPIED,
+
+    // ── 列表分页页脚（ui/repository/ListPagingFooter.kt，versionCode 455 / B5b） ──
+    LIST_LOAD_MORE_FAILED,
+    ACTION_RETRY,
+    ACTION_LOAD_MORE,
+    STATE_LOADING,
+}
+
+/**
+ * **独占键**：字符串在模块自己的 `res` 里（versionCode 456 / B5c 搬进来）。
+ *
+ * 只被模块里的只读页面 / 模型渲染，`:app` 的页面不再引用 —— 模块读自己的 `R`
+ * （`browse/BrowseOwnedText.kt` 的穷尽 `when`，漏映射编译不过）。命名口径同 [BrowseTextKey]：
+ * 枚举名小写 = 资源键。
+ */
+enum class BrowseOwnedKey : BrowseKey {
+    // ── Markdown 正文（ui/repository/MarkdownBody.kt） ──
+    /** 代码块工具条上的「复制」。 */
+    ACTION_COPY,
+
+    // ── Issue 详情只读内容（ui/repository/IssueDetailContent.kt） ──
     ACTION_SHARE_ISSUE,
     ACTION_SHOW_EARLIER,
-    ACTION_COLLAPSE,
     ACTION_EXPAND_FULL_TEXT,
     ACTION_ADD_REACTION,
     ACTION_COPY_COMMENT_LINK,
     ACTION_COPY_MARKDOWN,
     ACTION_EDIT_COMMENT,
     ACTION_DELETE_COMMENT,
-    FILTER_ALL,
     ISSUE_TIMELINE_COMMENTS_ONLY,
     ISSUE_TIMELINE_EVENTS_ONLY,
     ISSUE_STATE_OPEN,
@@ -122,15 +136,11 @@ enum class BrowseTextKey {
     LABEL_COMMENT_ACTIONS,
     LABEL_PLUS,
     SUFFIX_EDITED,
-    ERROR_LOAD_FAILED,
-    ERROR_NO_BROWSER,
-    TOAST_LINK_COPIED,
     TOAST_CODE_COPIED,
     TOAST_COMMENT_LINK_COPIED,
     TOAST_MARKDOWN_COPIED,
 
-    // ── PR / 提交详情只读内容（ui/repository/PullCommitDetailContent.kt，versionCode 455 / B5b） ──
-    // 命名口径不变：枚举名小写 = 资源键（`action_merge_this_pr` → `ACTION_MERGE_THIS_PR`）。
+    // ── PR / 提交详情只读内容（ui/repository/PullCommitDetailContent.kt） ──
     ACTION_MERGE_THIS_PR,
     ACTION_RESOLVE_LOCALLY,
     ACTION_EXPAND_FILE_DIFF,
@@ -146,21 +156,44 @@ enum class BrowseTextKey {
     STATE_REVIEW_PENDING,
     STATE_REVIEW_COMMENTED,
 
-    // ── 列表分页页脚（ui/repository/ListPagingFooter.kt，versionCode 455 / B5b） ──
-    LIST_LOAD_MORE_FAILED,
-    ACTION_RETRY,
-    ACTION_LOAD_MORE,
-    STATE_LOADING,
+    // ── 列表分页页脚（ui/repository/ListPagingFooter.kt） ──
     LABEL_LIST_ALL_LOADED,
+
+    // ── 模型层：只被模块渲染的键（ui/repository/RepositoryModels.kt） ──
+    BADGE_AUTHOR,
+    BADGE_OWNER,
+    BADGE_MEMBER,
+    BADGE_COLLABORATOR,
+    BADGE_CONTRIBUTOR,
+    MERGE_HINT_CONFLICT,
+    MERGE_HINT_MISSING_BRANCH,
+    MERGE_HINT_CALCULATING,
+    MERGE_LOCAL_HINT_NO_LOCAL,
+    MERGE_LOCAL_HINT_FORK,
+    MERGE_LOCAL_HINT_READY,
+    TIMELINE_LABEL_ADDED,
+    TIMELINE_LABEL_REMOVED,
+    TIMELINE_ASSIGNED,
+    TIMELINE_UNASSIGNED,
+    TIMELINE_CLOSED_NOT_PLANNED,
+    TIMELINE_CLOSED_COMPLETED,
+    TIMELINE_REOPENED,
+    TIMELINE_MILESTONED,
+    TIMELINE_DEMILESTONED,
+    TIMELINE_RENAMED,
+    TIMELINE_REFERENCED_ISSUE,
+    TIMELINE_REFERENCED_COMMIT,
+    TIMELINE_CROSS_REFERENCED,
 }
 
 /**
  * 一段**待解析**的模块侧文案：key + 参数（参数可以是数字、字符串，也可以嵌套 [BrowseText]）。
  *
- * 渲染不在模块里：壳把它转成自己的 `LocalizedText` 再解析（`:app` 的 `BrowseText.resolve`）。
+ * 渲染不在数据里：共享键由壳转成自己的 `LocalizedText` 再解析（`:app` 的 `BrowseText.toLocalizedText()`）；
+ * 独占键由模块的读文案入口 `browseText(text)` 直接解析成字符串。
  * 这样模块的解析函数仍然可以在纯 JVM 单测里断言（断言 key 与参数，不碰资源）。
  */
 data class BrowseText(
-    val key: BrowseTextKey,
+    val key: BrowseKey,
     val args: List<Any> = emptyList(),
 )

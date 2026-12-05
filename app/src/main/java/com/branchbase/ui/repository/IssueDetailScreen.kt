@@ -44,8 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseText
-import com.branchbase.browse.BrowseTextKey
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
@@ -354,12 +354,13 @@ fun IssueDetailScreen(
                         kind = "closed",
                         actor = login,
                         // 原来是「已解析串 + 已解析串」的拼接 —— 既让状态里存了文案（语言切换后不更新），
-                        // 又拼不出英文语序。改成「key + 参数」（模块的 BrowseText，壳再映射成资源）后两者一起解决。
+                        // 又拼不出英文语序。改成「key + 参数」（模块的 BrowseText）后两者一起解决；
+                        // 时间线事件是独占键（B5c 起字符串在模块自己的 res 里），由模块解析。
                         text = BrowseText(
                             if (closeAs == "not_planned") {
-                                BrowseTextKey.TIMELINE_CLOSED_NOT_PLANNED
+                                BrowseOwnedKey.TIMELINE_CLOSED_NOT_PLANNED
                             } else {
-                                BrowseTextKey.TIMELINE_CLOSED_COMPLETED
+                                BrowseOwnedKey.TIMELINE_CLOSED_COMPLETED
                             },
                             listOf(login),
                         ),
@@ -381,7 +382,7 @@ fun IssueDetailScreen(
                 entries = entries + TimelineEntry.Event(
                     kind = "reopened",
                     actor = login,
-                    text = BrowseText(BrowseTextKey.TIMELINE_REOPENED, listOf(login)),
+                    text = BrowseText(BrowseOwnedKey.TIMELINE_REOPENED, listOf(login)),
                     createdAt = java.time.Instant.now().toString(),
                 )
             } else {

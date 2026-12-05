@@ -107,6 +107,25 @@ plugins {
  * `BranchDiff.kt` 的全部符号 + 19 个 key。取数（缓存 / 引擎 / 分页请求）、本地仓库探测、合并子页与
  * 「拉到本地解决」真正打开决策页的那一步留在 `:app`。
  *
+ * ## B5c（versionCode 456）搬了什么
+ *
+ * - `src/main/res/values/strings.xml` + `values-en/strings.xml`（各 62 条）：两个目标页**独占**的字符串
+ *   按规格 §3.2 的「谁独占谁拥有」成对搬进模块（Markdown 1 + Issue 详情 22 + PR / 提交详情 14 +
+ *   分页页脚 1 + 只被模块渲染的模型键 24）。共享键（`action_back` / `error_load_failed` / 页脚另外 4 条 /
+ *   搜索与仓库 tab 的模型键，共 45 个）不搬 —— `:app` 的页面还在用同一句，模块经 `LocalBrowseStrings` 拿；
+ * - `browse/BrowseText.kt`：键分成两族 —— `BrowseTextKey`（共享，壳映射）与 `BrowseOwnedKey`（独占，模块读
+ *   自己的 `R`），共同实现 `BrowseKey`；`BrowseText.key` 的类型随之变成 `BrowseKey`。**为什么不是「一个枚举 +
+ *   归属标志」**：两族各自要一张穷尽映射表（新增 key 漏映射编译不过），一个枚举做不到两张都穷尽；
+ * - `browse/BrowseOwnedText.kt`：`BrowseOwnedKey.res`（穷尽 `when` → 模块 `R`）+ `browseText(key, …)` /
+ *   `browseText(text)` —— 模块组合函数读文案的**唯一入口**，按 key 的族分派；
+ * - `browse/BrowseStrings.kt`：三个重载只剩「带参数」那一个（独占键与模型层文案不再经过壳；
+ *   没有调用方的重载按规格 §6 删掉，不留空壳）。
+ *
+ * **本批改变了模块 ABI**：新增 `BrowseKey` / `BrowseOwnedKey`（62 项）/ `browseText` 两个重载 /
+ * `BrowseOwnedKey.res`；`BrowseText.key` 的类型由 `BrowseTextKey` 变宽为 `BrowseKey`；
+ * `BrowseStrings` 少两个重载；`CommentItem.badgeKey` / `pullMergeHintKey` / `pullLocalResolveHintKey`
+ * 的返回类型由 `BrowseTextKey` 变成 `BrowseOwnedKey`。
+ *
  * ## 包名口径（与 B1 / B2a / B2b 相同）
  * 搬来的文件保持 `com.branchbase.ui.repository`（跨模块 split package，`:app` 的 import 一行未改；
  * **包名收敛统一放到 B7**）；新接口用干净的 `com.branchbase.browse`。

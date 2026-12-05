@@ -46,26 +46,31 @@ class UiTextResourcesTest {
 
     @Test
     fun `Issue 状态标签走资源`() {
-        // B5a（versionCode 454）起状态徽章搬进 :feature-browse 的 IssueDetailContent.kt：
-        // 模块只出 key，壳（browse/BrowseTextShell.kt）映射成自己的 R.string。
+        // B5a（versionCode 454）起状态徽章搬进 :feature-browse 的 IssueDetailContent.kt；
+        // B5c（versionCode 456）起这四个键是独占键 —— 字符串在模块自己的 res 里，模块读自己的 R，
+        // 壳不再映射、:app 的 res 里也不再留一份。
         val src = source("../feature-browse/src/main/java/com/branchbase/ui/repository/IssueDetailContent.kt")
         assertFalse("Issue 状态 pill 不许再写死中文", src.contains("StatePill(\"开启\""))
         listOf(
-            "BrowseTextKey.ISSUE_STATE_OPEN",
-            "BrowseTextKey.ISSUE_STATE_CLOSED_NOT_PLANNED",
-            "BrowseTextKey.ISSUE_STATE_CLOSED_COMPLETED",
-            "BrowseTextKey.ISSUE_STATE_CLOSED",
+            "BrowseOwnedKey.ISSUE_STATE_OPEN",
+            "BrowseOwnedKey.ISSUE_STATE_CLOSED_NOT_PLANNED",
+            "BrowseOwnedKey.ISSUE_STATE_CLOSED_COMPLETED",
+            "BrowseOwnedKey.ISSUE_STATE_CLOSED",
         ).forEach { key ->
             assertTrue("IssueDetailContent 必须引用 $key", src.contains(key))
         }
+        val moduleZh = source("../feature-browse/src/main/res/values/strings.xml")
+        val moduleEn = source("../feature-browse/src/main/res/values-en/strings.xml")
         val shell = source("src/main/java/com/branchbase/browse/BrowseTextShell.kt")
         listOf(
-            "R.string.issue_state_open",
-            "R.string.issue_state_closed_not_planned",
-            "R.string.issue_state_closed_completed",
-            "R.string.issue_state_closed",
+            "issue_state_open",
+            "issue_state_closed_not_planned",
+            "issue_state_closed_completed",
+            "issue_state_closed",
         ).forEach { id ->
-            assertTrue("壳映射必须把状态 key 接到 $id", shell.contains(id))
+            assertTrue("模块的 values/ 必须有 $id", moduleZh.contains("name=\"$id\""))
+            assertTrue("模块的 values-en/ 必须有 $id", moduleEn.contains("name=\"$id\""))
+            assertFalse("壳映射里不许再有 R.string.$id", shell.contains("R.string.$id"))
         }
     }
 
@@ -133,10 +138,6 @@ class UiTextResourcesTest {
     private val newKeys = listOf(
         "error_key_invalid",
         "error_session_write_failed",
-        "issue_state_open",
-        "issue_state_closed_not_planned",
-        "issue_state_closed_completed",
-        "issue_state_closed",
         "translate_style_underline",
         "translate_style_plain",
         "translate_style_card",

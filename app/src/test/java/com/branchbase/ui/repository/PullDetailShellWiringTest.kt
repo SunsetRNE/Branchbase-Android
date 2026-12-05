@@ -48,8 +48,8 @@ class PullDetailShellWiringTest {
             "barAwareBottomPadding", "Logger",
             // 写链路：合并子页与决策页入口
             "PrMergeScreen", "ui.decision",
-            // 资源
-            "com.branchbase.R", "stringResource(",
+            // 资源：`:app` 的 R 类不许进模块（独占键读模块自己的 R，且只经 `browseText` 那一处）
+            "com.branchbase.R", "R.string.",
         )
         val hits = forbidden.filter { src.contains(it) }
         assertTrue(

@@ -1,6 +1,6 @@
 package com.branchbase.ui.repository
 
-import com.branchbase.browse.BrowseTextKey
+import com.branchbase.browse.BrowseOwnedKey
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -18,25 +18,25 @@ class PullCommitDetailContentTest {
 
     @Test
     fun `四种已知结论各自对应一条文案`() {
-        assertEquals(BrowseTextKey.STATE_REVIEW_APPROVED, reviewStateKey("APPROVED"))
-        assertEquals(BrowseTextKey.STATE_REVIEW_CHANGES_REQUESTED, reviewStateKey("CHANGES_REQUESTED"))
-        assertEquals(BrowseTextKey.STATE_REVIEW_DISMISSED, reviewStateKey("DISMISSED"))
-        assertEquals(BrowseTextKey.STATE_REVIEW_PENDING, reviewStateKey("PENDING"))
+        assertEquals(BrowseOwnedKey.STATE_REVIEW_APPROVED, reviewStateKey("APPROVED"))
+        assertEquals(BrowseOwnedKey.STATE_REVIEW_CHANGES_REQUESTED, reviewStateKey("CHANGES_REQUESTED"))
+        assertEquals(BrowseOwnedKey.STATE_REVIEW_DISMISSED, reviewStateKey("DISMISSED"))
+        assertEquals(BrowseOwnedKey.STATE_REVIEW_PENDING, reviewStateKey("PENDING"))
     }
 
     @Test
     fun `结论大小写不敏感`() {
         // GitHub 给的是大写，但缓存里的老数据 / 手工构造的测试数据可能是小写
-        assertEquals(BrowseTextKey.STATE_REVIEW_APPROVED, reviewStateKey("approved"))
-        assertEquals(BrowseTextKey.STATE_REVIEW_CHANGES_REQUESTED, reviewStateKey("Changes_Requested"))
+        assertEquals(BrowseOwnedKey.STATE_REVIEW_APPROVED, reviewStateKey("approved"))
+        assertEquals(BrowseOwnedKey.STATE_REVIEW_CHANGES_REQUESTED, reviewStateKey("Changes_Requested"))
     }
 
     @Test
     fun `未知结论按评论过处理而不是吞掉`() {
         // COMMENTED 与后端新增的未知值都落到「评论过」：结论徽章不能因此消失
-        assertEquals(BrowseTextKey.STATE_REVIEW_COMMENTED, reviewStateKey("COMMENTED"))
-        assertEquals(BrowseTextKey.STATE_REVIEW_COMMENTED, reviewStateKey("SOMETHING_NEW"))
-        assertEquals(BrowseTextKey.STATE_REVIEW_COMMENTED, reviewStateKey(""))
+        assertEquals(BrowseOwnedKey.STATE_REVIEW_COMMENTED, reviewStateKey("COMMENTED"))
+        assertEquals(BrowseOwnedKey.STATE_REVIEW_COMMENTED, reviewStateKey("SOMETHING_NEW"))
+        assertEquals(BrowseOwnedKey.STATE_REVIEW_COMMENTED, reviewStateKey(""))
     }
 
     // ── 提交详情逐行 diff 的分类 ──

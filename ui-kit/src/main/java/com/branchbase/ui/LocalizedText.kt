@@ -15,7 +15,7 @@ import androidx.annotation.StringRes
  *
  * ```kotlin
  * // 产出侧（模型 / 解析函数）
- * LocalizedText(R.string.timeline_renamed, listOf(actor, from, to))
+ * LocalizedText(R.string.search_error_raw, listOf(message))
  * LocalizedText(raw = type.removeSuffix("Event"))     // 没有对应资源时原样透出
  *
  * // 渲染侧（Composable）

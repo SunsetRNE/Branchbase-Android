@@ -8,22 +8,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 壳映射的钉子（versionCode 445 / D6 裁决 ①）：模块的 [BrowseTextKey] → `:app` 的 `R.string`。
+ * 壳映射的钉子（versionCode 445 / D6 裁决 ①；B5c / versionCode 456 起只管**共享键**）：
+ * 模块的 [BrowseTextKey] → `:app` 的 `R.string`。
  *
- * 映射是穷尽的 `when`（漏一个 key 编译不过），但「映射到哪个资源」仍可能写错 —— 写错不会崩，
- * 只会让英文界面里冒出另一句话。所以这里钉三件事：
+ * 映射是穷尽的 `when`（漏一个共享键编译不过），但「映射到哪个资源」仍可能写错 —— 写错不会崩，
+ * 只会让英文界面里冒出另一句话。所以这里钉四件事：
  *
- * 1. 每个 key 都映射到非 0 资源，且**没有两个 key 映射到同一资源**（复制粘贴漏改）；
- * 2. 每个 key 按命名口径（枚举名小写 = 资源键）在 `values` 与 `values-en` 里都存在、中英值不同
+ * 1. 每个共享键都映射到非 0 资源，且**没有两个 key 映射到同一资源**（复制粘贴漏改）；
+ * 2. 每个共享键按命名口径（枚举名小写 = 资源键）在 `values` 与 `values-en` 里都存在、中英值不同
  *    （漏译 / 复制中文忘改）；
- * 3. [BrowseText.toLocalizedText] 的嵌套参数递归转换（`resultCountText` 的单位就是嵌套的）。
+ * 3. [BrowseText.toLocalizedText] 的嵌套参数递归转换（`resultCountText` 的单位就是嵌套的）；
+ * 4. **独占键不再由壳映射**（B5c）：它们的字符串搬进了模块自己的 `res` ——
+ *    壳表里没有、`:app` 的两份 `strings.xml` 里也没有（不许留两套），模块的两份里都在。
+ *
+ * 工作目录是模块目录（`app/`），与同目录其它源码钉子一致。
  */
 class BrowseTextShellTest {
 
     private fun source(path: String) = File(path).readText()
 
     @Test
-    fun `每个 key 都映射到非零且互不重复的资源`() {
+    fun `每个共享键都映射到非零且互不重复的资源`() {
         val seen = mutableMapOf<Int, BrowseTextKey>()
         val duplicated = mutableListOf<String>()
         BrowseTextKey.entries.forEach { key ->
@@ -35,7 +40,7 @@ class BrowseTextShellTest {
     }
 
     @Test
-    fun `每个 key 的资源在中英两边都存在且值不同`() {
+    fun `每个共享键的资源在中英两边都存在且值不同`() {
         val zh = source("src/main/res/values/strings.xml")
         val en = source("src/main/res/values-en/strings.xml")
 
@@ -69,8 +74,29 @@ class BrowseTextShellTest {
         assertEquals(1200L, localized.args[1] as Long)
         val unit = localized.args[2] as LocalizedText
         assertEquals(BrowseTextKey.LABEL_RESULTS.res(), unit.res)
-        // 模块侧的 `res` 便利属性与转完之后的资源 ID 是同一个
-        assertEquals(localized.res, text.res)
         assertFalse("单位不该被拍平成字符串", localized.args[2] is String)
+    }
+
+    @Test
+    fun `独占键不再由壳映射也不留在 app 的 res 里`() {
+        val shell = source("src/main/java/com/branchbase/browse/BrowseTextShell.kt")
+        val zh = source("src/main/res/values/strings.xml")
+        val en = source("src/main/res/values-en/strings.xml")
+        val modZh = source("../feature-browse/src/main/res/values/strings.xml")
+        val modEn = source("../feature-browse/src/main/res/values-en/strings.xml")
+
+        val bad = mutableListOf<String>()
+        BrowseOwnedKey.entries.forEach { key ->
+            val name = key.name.lowercase()
+            // 按整词比：独占键名可能是某个共享键名的前缀（`action_copy` / `action_copy_link`）
+            if (Regex("""R\.string\.$name\b""").containsMatchIn(shell)) {
+                bad += "$key → $name 还在壳映射表里（独占键该由模块读自己的 R）"
+            }
+            if (zh.contains("name=\"$name\"")) bad += "$key → $name 还留在 :app 的 values/ 里（不许留两套 strings.xml）"
+            if (en.contains("name=\"$name\"")) bad += "$key → $name 还留在 :app 的 values-en/ 里"
+            if (!modZh.contains("name=\"$name\"")) bad += "$key → $name 不在模块的 values/ 里"
+            if (!modEn.contains("name=\"$name\"")) bad += "$key → $name 不在模块的 values-en/ 里"
+        }
+        assertTrue("独占键的归属不对：\n" + bad.joinToString("\n"), bad.isEmpty())
     }
 }

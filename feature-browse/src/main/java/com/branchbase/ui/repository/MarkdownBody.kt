@@ -41,8 +41,9 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
-import com.branchbase.browse.LocalBrowseStrings
+import com.branchbase.browse.browseText
 import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.theme.Primer
 
@@ -64,8 +65,9 @@ import com.branchbase.ui.theme.Primer
  *
  * ## 搬进 `:feature-browse`（versionCode 446 / B4a）
  *
- * 唯一改动的两行：原来两处直接读 `:app` 资源 ID 的写法改成读 [LocalBrowseStrings]
- * （模块只出 key，壳映射成自己的资源）—— 模块不碰 `R`。其余逐字未动，`:app` 的 5 处调用点零改动。
+ * 唯一改动的两行：原来两处直接读 `:app` 资源 ID 的写法改成读 [browseText]（模块只出 key）。
+ * B5c（versionCode 456）起「复制」是独占键、读模块自己的资源；任务清单的读屏文案是共享键，仍由壳映射。
+ * 其余逐字未动，`:app` 的 5 处调用点零改动。
  */
 
 // ───────────────────────── 块级解析 ─────────────────────────
@@ -488,7 +490,7 @@ fun MarkdownBody(
                         if (block.checked) {
                             Icon(
                                 BranchbaseIcons.Filled.Check,
-                                contentDescription = LocalBrowseStrings.current.text(BrowseTextKey.STATE_COMPLETED),
+                                contentDescription = browseText(BrowseTextKey.STATE_COMPLETED),
                                 tint = Color.White,
                                 modifier = Modifier.size(11.dp),
                             )
@@ -576,7 +578,7 @@ private fun CodeBlock(lang: String, code: String, onCopy: ((String) -> Unit)?) {
                 )
                 if (onCopy != null) {
                     Text(
-                        LocalBrowseStrings.current.text(BrowseTextKey.ACTION_COPY),
+                        browseText(BrowseOwnedKey.ACTION_COPY),
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Primer.TextSecondary,

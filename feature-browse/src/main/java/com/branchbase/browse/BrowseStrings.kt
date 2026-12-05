@@ -4,21 +4,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
- * 模块组合函数拿文案的**唯一入口**（versionCode 446 / B4a）。
+ * **共享键**的解析器：key → 壳自己的资源（versionCode 446 / B4a）。
  *
- * ## 为什么模型层用 [BrowseText]、组合函数用这个
+ * ## 只剩一个方法（versionCode 456 / B5c 起）
  *
- * [BrowseText] 是「数据」：key + 参数，壳把它转成自己的 `LocalizedText` 再解析。
- * 但搬进模块的**组合函数**（B4a 的 `MarkdownBody`，后面 B4b / B5 / B6 的页面）不能返回
- * `BrowseText` —— 它要的是**当场可显示的字符串**（`Text(...)` / `contentDescription`）。
- * 而模块既不碰 `R`（`nonTransitiveRClass=true`），也不自带 `res`（规格 §3.2：字符串随页面批次搬），
- * 所以只能由壳注入「key → 字符串」的解析器：模块出 key，壳出自己的资源。
+ * 搬之前这里有三个重载（`text(key)` / `text(key, vararg args)` / `text(text: BrowseText)`），
+ * B5c 之后：
+ *
+ * - 独占键（62 个）的字符串搬进了模块自己的 `res`，模块读自己的 `R` —— 不再经过壳；
+ * - 模型层文案（`BrowseText`）里被模块渲染的那些键全是独占键，由模块的 `browseText(text)` 解析；
+ * - 所以壳只需要回答「共享键是哪一句」，模块的读文案入口 `browseText` 统一按 `vararg` 调用。
+ *
+ * 没有调用方的重载按规格 §6 删掉（不留空壳）。
  *
  * ## 为什么是 CompositionLocal 而不是给每个组合函数加参数
  *
- * 加参数会改 `MarkdownBody` 的公开签名，`:app` 的 5 处调用点（B4b 起会更多）逐个要改，
- * 而且每个页面都要**记得传** —— 忘了就是运行期少一句话。放进根组合（`:app` 的
- * `BranchbaseTheme`）provide 一次，模块里所有组合函数都能读到，签名与调用点零改动。
+ * 加参数会改公开签名，`:app` 的调用点逐个要改，而且每个页面都要**记得传** ——
+ * 忘了就是运行期少一句话。放进根组合（`:app` 的 `MainActivity`，在主题层**之外**）provide 一次，
+ * 模块里所有组合函数都能读到，签名与调用点零改动。
  *
  * ## 为什么默认值是 `error(...)` 而不是「返回 key 名」
  *
@@ -27,30 +30,17 @@ import androidx.compose.runtime.staticCompositionLocalOf
  */
 interface BrowseStrings {
 
-    /** [key] 对应的当前语言文案（壳侧映射成自己的资源）。 */
-    @Composable
-    fun text(key: BrowseTextKey): String
-
     /**
-     * 带参数的文案（versionCode 454 / B5a 起）：参数顺序与壳资源里的 `%1$s` / `%2$d` 对应。
+     * [key] 对应的当前语言文案（壳侧映射成自己的资源）。
      *
-     * 页面层有不少「一句话里嵌变量」的文案（`%s 在 %s 评论了` / `显示更早的 %d 条`），
-     * 它们的语序由资源决定 —— 模块不能自己拼字符串（英文语序会错），所以参数原样交给壳。
+     * 带参数的文案参数顺序与壳资源里的 `%1$s` / `%2$d` 对应 —— 页面层有不少「一句话里嵌变量」的文案
+     * （`加载更多失败：%1$s`），语序由资源决定，模块不能自己拼字符串（英文语序会错）。
      */
     @Composable
     fun text(key: BrowseTextKey, vararg args: Any): String
-
-    /**
-     * 模型层文案（[BrowseText]：key + 参数，参数可嵌套）→ 当前语言的一句话（B5a 起）。
-     *
-     * 时间线事件行渲染的就是模型层给的 [BrowseText]（`TimelineEntry.Event.text`）；
-     * 解析仍在壳里（`toLocalizedText()` + `LocalizedText.resolve()`），模块不碰资源。
-     */
-    @Composable
-    fun text(text: BrowseText): String
 }
 
-/** 模块组合函数读文案的入口；壳必须在根组合里 provide（见 [BrowseStrings]）。 */
+/** 共享键的解析入口；壳必须在根组合里 provide（见 [BrowseStrings]）。 */
 val LocalBrowseStrings = staticCompositionLocalOf<BrowseStrings> {
-    error("LocalBrowseStrings 没有被 provide：壳必须在根组合里提供 key → 自己 R.string 的映射")
+    error("LocalBrowseStrings 没有被 provide：壳必须在根组合里提供共享键 → 自己 R.string 的映射")
 }

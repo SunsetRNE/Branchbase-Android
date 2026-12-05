@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    :feature-browse 的**独占**字符串（versionCode 456 / B5c）。
+
+    「谁独占谁拥有」：这些键只被模块里的只读页面 / 模型渲染，`:app` 的页面不再引用它们，
+    所以成对搬进模块的 `res`（`values` = 简体中文，与 `:app` 的默认语言一致；`values-en` 逐条镜像）。
+    模块组合函数读自己的 `com.branchbase.browse.R`；共享键（`action_back` / `error_load_failed` /
+    分页页脚那几条 / 搜索与仓库 tab 的模型键）仍留在 `:app` 的 `res`，模块经 `LocalBrowseStrings` 拿。
+
+    库模块不跑 `generateLocaleConfig`（`:downloader` / `:imageviewer` 同款），所以这里没有
+    `resources.properties`；加语言时 `:app` 与本模块要一起加。
+-->
+<resources>
+
+    <!-- ── Markdown 正文（ui/repository/MarkdownBody.kt） ── -->
+    <string name="action_copy">复制</string>
+
+    <!-- ── Issue 详情只读内容（ui/repository/IssueDetailContent.kt） ── -->
+    <string name="action_share_issue">分享讨论</string>
+    <string name="action_show_earlier">显示更早的 %1$s 条</string>
+    <string name="action_expand_full_text">展开全文</string>
+    <string name="action_add_reaction">%1$s  添加反应</string>
+    <string name="action_copy_comment_link">复制评论链接</string>
+    <string name="action_copy_markdown">复制 Markdown 原文</string>
+    <string name="action_edit_comment">编辑评论</string>
+    <string name="action_delete_comment">删除评论</string>
+    <string name="issue_timeline_comments_only">仅评论</string>
+    <string name="issue_timeline_events_only">仅事件</string>
+    <string name="issue_state_open">开启</string>
+    <string name="issue_state_closed">已关闭</string>
+    <string name="issue_state_closed_completed">已关闭（已完成）</string>
+    <string name="issue_state_closed_not_planned">已关闭（不计划实施）</string>
+    <string name="label_issue_meta">%1$s 创建于 %2$s · %3$s 条评论</string>
+    <string name="label_commented_at">评论于 %1$s</string>
+    <string name="label_comment_actions">评论操作</string>
+    <string name="label_plus">＋</string>
+    <string name="suffix_edited">· 已编辑</string>
+    <string name="toast_code_copied">代码已复制</string>
+    <string name="toast_comment_link_copied">已复制评论链接</string>
+    <string name="toast_markdown_copied">已复制 Markdown 原文</string>
+
+    <!-- ── PR / 提交详情只读内容（ui/repository/PullCommitDetailContent.kt） ── -->
+    <string name="action_merge_this_pr">合并此 PR</string>
+    <string name="action_resolve_locally">拉到本地解决</string>
+    <string name="action_expand_file_diff">展开/收起文件差异</string>
+    <string name="label_merge_intent">%1$s 想将 %2$s 合并到 %3$s</string>
+    <string name="label_files_changed_count">文件变更 (%1$s)</string>
+    <string name="label_pull_reviews">评审 (%1$s)</string>
+    <string name="label_pull_comments">评论 (%1$s)</string>
+    <string name="note_pull_patch_unavailable">此文件没有可显示的文本差异（二进制或过大）</string>
+    <string name="state_no_pull_comments">还没有评论</string>
+    <string name="state_review_approved">已批准</string>
+    <string name="state_review_changes_requested">请求修改</string>
+    <string name="state_review_dismissed">已驳回</string>
+    <string name="state_review_pending">待提交</string>
+    <string name="state_review_commented">已评论</string>
+
+    <!-- ── 列表分页页脚（ui/repository/ListPagingFooter.kt） ── -->
+    <string name="label_list_all_loaded">已加载全部 %1$s 条</string>
+
+    <!-- ── 模型层：只被模块渲染的键（ui/repository/RepositoryModels.kt） ── -->
+    <string name="badge_author">作者</string>
+    <string name="badge_owner">所有者</string>
+    <string name="badge_member">成员</string>
+    <string name="badge_collaborator">协作者</string>
+    <string name="badge_contributor">贡献者</string>
+    <string name="merge_hint_conflict">GitHub 判定当前不可自动合并（存在冲突或分支保护规则）</string>
+    <string name="merge_hint_missing_branch">缺少分支信息，暂时无法合并</string>
+    <string name="merge_hint_calculating">GitHub 仍在计算可合并性，此时合并可能被拒绝</string>
+    <string name="merge_local_hint_no_local">本地还没有这个仓库的副本：先在「设置 → 本地仓库」里拉一份，才能在本地合并</string>
+    <string name="merge_local_hint_fork">这个 PR 的分支在复刻仓库里，本地副本的 origin 上没有它：先把这个 PR 的分支推到 origin，或改用桌面端</string>
+    <string name="merge_local_hint_ready">打开合并页：把 %1$s 合进本地当前分支，冲突在本地逐文件解决</string>
+    <string name="timeline_label_added">%1$s 添加了标签「%2$s」</string>
+    <string name="timeline_label_removed">%1$s 移除了标签「%2$s」</string>
+    <string name="timeline_assigned">%1$s 指派给 @%2$s</string>
+    <string name="timeline_unassigned">%1$s 取消了 @%2$s 的指派</string>
+    <string name="timeline_closed_not_planned">%1$s 关闭了此讨论（不计划实施）</string>
+    <string name="timeline_closed_completed">%1$s 关闭了此讨论（已完成）</string>
+    <string name="timeline_reopened">%1$s 重新打开了此讨论</string>
+    <string name="timeline_milestoned">%1$s 加入里程碑「%2$s」</string>
+    <string name="timeline_demilestoned">%1$s 移除了里程碑「%2$s」</string>
+    <string name="timeline_renamed">%1$s 把标题从「%2$s」改为「%3$s」</string>
+    <string name="timeline_referenced_issue">%1$s 引用了此讨论</string>
+    <string name="timeline_referenced_commit">%1$s 在提交 %2$s 中引用了此讨论</string>
+    <string name="timeline_cross_referenced">%1$s 在 #%2$s %3$s 中引用了此讨论</string>
+</resources>

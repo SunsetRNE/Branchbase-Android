@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    :feature-browse 的**独占**字符串（versionCode 456 / B5c）。
+
+    「谁独占谁拥有」：这些键只被模块里的只读页面 / 模型渲染，`:app` 的页面不再引用它们，
+    所以成对搬进模块的 `res`（`values` = 简体中文，与 `:app` 的默认语言一致；`values-en` 逐条镜像）。
+    模块组合函数读自己的 `com.branchbase.browse.R`；共享键（`action_back` / `error_load_failed` /
+    分页页脚那几条 / 搜索与仓库 tab 的模型键）仍留在 `:app` 的 `res`，模块经 `LocalBrowseStrings` 拿。
+
+    库模块不跑 `generateLocaleConfig`（`:downloader` / `:imageviewer` 同款），所以这里没有
+    `resources.properties`；加语言时 `:app` 与本模块要一起加。
+-->
+<resources>
+
+    <!-- ── Markdown 正文（ui/repository/MarkdownBody.kt） ── -->
+    <string name="action_copy">Copy</string>
+
+    <!-- ── Issue 详情只读内容（ui/repository/IssueDetailContent.kt） ── -->
+    <string name="action_share_issue">Share issue</string>
+    <string name="action_show_earlier">Show %1$s earlier</string>
+    <string name="action_expand_full_text">Show full text</string>
+    <string name="action_add_reaction">%1$s  Add reaction</string>
+    <string name="action_copy_comment_link">Copy comment link</string>
+    <string name="action_copy_markdown">Copy Markdown source</string>
+    <string name="action_edit_comment">Edit comment</string>
+    <string name="action_delete_comment">Delete comment</string>
+    <string name="issue_timeline_comments_only">Comments only</string>
+    <string name="issue_timeline_events_only">Events only</string>
+    <string name="issue_state_open">Open</string>
+    <string name="issue_state_closed">Closed</string>
+    <string name="issue_state_closed_completed">Closed as completed</string>
+    <string name="issue_state_closed_not_planned">Closed as not planned</string>
+    <string name="label_issue_meta">%1$s opened on %2$s · %3$s comments</string>
+    <string name="label_commented_at">Commented %1$s</string>
+    <string name="label_comment_actions">Comment actions</string>
+    <string name="label_plus">+</string>
+    <string name="suffix_edited"> · edited</string>
+    <string name="toast_code_copied">Code copied</string>
+    <string name="toast_comment_link_copied">Comment link copied</string>
+    <string name="toast_markdown_copied">Markdown source copied</string>
+
+    <!-- ── PR / 提交详情只读内容（ui/repository/PullCommitDetailContent.kt） ── -->
+    <string name="action_merge_this_pr">Merge this PR</string>
+    <string name="action_resolve_locally">Resolve locally</string>
+    <string name="action_expand_file_diff">Expand/collapse the file diff</string>
+    <string name="label_merge_intent">%1$s wants to merge %2$s into %3$s</string>
+    <string name="label_files_changed_count">Files changed (%1$s)</string>
+    <string name="label_pull_reviews">Reviews (%1$s)</string>
+    <string name="label_pull_comments">Comments (%1$s)</string>
+    <string name="note_pull_patch_unavailable">No text diff to show for this file (binary or too large)</string>
+    <string name="state_no_pull_comments">No comments yet</string>
+    <string name="state_review_approved">Approved</string>
+    <string name="state_review_changes_requested">Changes requested</string>
+    <string name="state_review_dismissed">Dismissed</string>
+    <string name="state_review_pending">Pending</string>
+    <string name="state_review_commented">Commented</string>
+
+    <!-- ── 列表分页页脚（ui/repository/ListPagingFooter.kt） ── -->
+    <string name="label_list_all_loaded">All %1$s loaded</string>
+
+    <!-- ── 模型层：只被模块渲染的键（ui/repository/RepositoryModels.kt） ── -->
+    <string name="badge_author">Author</string>
+    <string name="badge_owner">Owner</string>
+    <string name="badge_member">Member</string>
+    <string name="badge_collaborator">Collaborator</string>
+    <string name="badge_contributor">Contributor</string>
+    <string name="merge_hint_conflict">GitHub reports this cannot be merged automatically (conflicts or branch protection rules)</string>
+    <string name="merge_hint_missing_branch">Branch information is missing, so it cannot be merged yet</string>
+    <string name="merge_hint_calculating">GitHub is still computing mergeability; merging now may be rejected</string>
+    <string name="merge_local_hint_no_local">No local copy of this repository yet — clone one in Settings → Local repositories first</string>
+    <string name="merge_local_hint_fork">This PR\'s branch lives in a fork that the local copy\'s origin does not have — push it to origin first, or use the desktop</string>
+    <string name="merge_local_hint_ready">Opens the merge page: merge %1$s into the current local branch and resolve conflicts file by file</string>
+    <string name="timeline_label_added">%1$s added the label “%2$s”</string>
+    <string name="timeline_label_removed">%1$s removed the label “%2$s”</string>
+    <string name="timeline_assigned">%1$s assigned @%2$s</string>
+    <string name="timeline_unassigned">%1$s unassigned @%2$s</string>
+    <string name="timeline_closed_not_planned">%1$s closed this issue as not planned</string>
+    <string name="timeline_closed_completed">%1$s closed this issue as completed</string>
+    <string name="timeline_reopened">%1$s reopened this issue</string>
+    <string name="timeline_milestoned">%1$s added the milestone “%2$s”</string>
+    <string name="timeline_demilestoned">%1$s removed the milestone “%2$s”</string>
+    <string name="timeline_renamed">%1$s renamed the title from “%2$s” to “%3$s”</string>
+    <string name="timeline_referenced_issue">%1$s referenced this issue</string>
+    <string name="timeline_referenced_commit">%1$s referenced this issue in commit %2$s</string>
+    <string name="timeline_cross_referenced">%1$s referenced this issue from #%2$s %3$s</string>
+</resources>

@@ -46,8 +46,8 @@ class IssueDetailShellWiringTest {
             // 写端点（远端写操作一个都不许进模块）
             "createIssueComment", "deleteIssueComment", "updateIssueComment",
             "updateIssueBody", "updateIssueState", "postJson", "deleteJson",
-            // 资源
-            "com.branchbase.R", "stringResource(",
+            // 资源：`:app` 的 R 类不许进模块（独占键读模块自己的 R，且只经 `browseText` 那一处）
+            "com.branchbase.R", "R.string.",
         )
         val hits = forbidden.filter { src.contains(it) }
         assertTrue(
@@ -101,22 +101,33 @@ class IssueDetailShellWiringTest {
     }
 
     @Test
-    fun `文案入口的三个重载壳都实现了`() {
+    fun `文案入口只剩共享键那一个重载`() {
+        // B5c（versionCode 456）起独占键由模块读自己的 R、模型层文案由模块解析 ——
+        // 壳只回答「共享键是哪一句」，另两个重载没有调用方，按规格 §6 删掉（不留空壳）。
         val module = source("../feature-browse/src/main/java/com/branchbase/browse/BrowseStrings.kt")
+        assertTrue(
+            "模块的 BrowseStrings 只该剩带参数的那一个重载",
+            module.contains("fun text(key: BrowseTextKey, vararg args: Any): String"),
+        )
         listOf(
             "fun text(key: BrowseTextKey): String",
-            "fun text(key: BrowseTextKey, vararg args: Any): String",
             "fun text(text: BrowseText): String",
         ).forEach { sig ->
-            assertTrue("模块的 BrowseStrings 缺 $sig", module.contains(sig))
+            assertFalse("没有调用方的重载不许留：$sig", module.contains(sig))
         }
         val impl = source("src/main/java/com/branchbase/browse/BrowseStringsShell.kt")
+        assertTrue("壳实现缺 stringResource(key.res(), *args)", impl.contains("stringResource(key.res(), *args)"))
+        // 模块的读文案入口按 key 的族分派（独占键 → 模块 R，共享键 → 壳）
+        val owned = source("../feature-browse/src/main/java/com/branchbase/browse/BrowseOwnedText.kt")
         listOf(
-            "stringResource(key.res())",
-            "stringResource(key.res(), *args)",
-            "text.toLocalizedText().resolve()",
+            "internal fun browseText(key: BrowseKey, vararg args: Any): String",
+            "internal fun browseText(text: BrowseText): String",
+            "is BrowseOwnedKey -> stringResource(key.res, *args)",
+            "is BrowseTextKey -> LocalBrowseStrings.current.text(key, *args)",
         ).forEach { line ->
-            assertTrue("壳实现缺 $line", impl.contains(line))
+            assertTrue("模块的读文案入口缺 $line", owned.contains(line))
         }
+        // 页面只认那个入口，不直接碰资源
+        assertTrue("Issue 详情页要经 browseText 读文案", source(moduleContent).contains("browseText("))
     }
 }

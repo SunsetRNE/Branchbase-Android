@@ -6,8 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.branchbase.R
-import com.branchbase.browse.res
+import com.branchbase.browse.BrowseOwnedKey
 import org.junit.Assert.assertNotEquals
 
 /**
@@ -141,20 +140,20 @@ class PullDetailModelsTest {
             pullMergeEntry("open", false, false, "f", "main"),
         )
         // 置灰态必须给得出原因
-        // 断言资源 ID（模块出 key、壳映射成资源）：文案已资源化，改译文不该让这条红
+        // 断言 key（独占键，字符串在模块自己的 res 里）：文案已资源化，改译文不该让这条红
         assertEquals(
-            R.string.merge_hint_conflict,
-            pullMergeHintKey(mergeable = false, headRef = "f", baseRef = "main")?.res(),
+            BrowseOwnedKey.MERGE_HINT_CONFLICT,
+            pullMergeHintKey(mergeable = false, headRef = "f", baseRef = "main"),
         )
     }
 
     @Test
     fun `mergeable 为 null 时的提示是还在算而不是拒绝`() {
-        // 「还在算」与「不可合并」必须是**两个不同的资源**（语义完全不同，不能复用一条文案）
-        val hint = pullMergeHintKey(mergeable = null, headRef = "f", baseRef = "main")?.res()
-        assertEquals(R.string.merge_hint_calculating, hint)
-        assertNotEquals(R.string.merge_hint_conflict, hint)
-        assertNull("可合并时不加多余文案", pullMergeHintKey(mergeable = true, headRef = "f", baseRef = "main")?.res())
+        // 「还在算」与「不可合并」必须是**两个不同的 key**（语义完全不同，不能复用一条文案）
+        val hint = pullMergeHintKey(mergeable = null, headRef = "f", baseRef = "main")
+        assertEquals(BrowseOwnedKey.MERGE_HINT_CALCULATING, hint)
+        assertNotEquals(BrowseOwnedKey.MERGE_HINT_CONFLICT, hint)
+        assertNull("可合并时不加多余文案", pullMergeHintKey(mergeable = true, headRef = "f", baseRef = "main"))
     }
 
     @Test
@@ -162,8 +161,8 @@ class PullDetailModelsTest {
         assertEquals(PullMergeEntry.Disabled, pullMergeEntry("open", false, true, "", "main"))
         assertEquals(PullMergeEntry.Disabled, pullMergeEntry("open", false, true, "f", ""))
         assertEquals(
-            R.string.merge_hint_missing_branch,
-            pullMergeHintKey(mergeable = true, headRef = "", baseRef = "main")?.res(),
+            BrowseOwnedKey.MERGE_HINT_MISSING_BRANCH,
+            pullMergeHintKey(mergeable = true, headRef = "", baseRef = "main"),
         )
     }
 
@@ -211,8 +210,8 @@ class PullDetailModelsTest {
         val entry = pullLocalResolveEntry(mergeable = false, localRepoExists = false, headRepoFullName = "o/r", headRef = "f", ownerRepo = "o/r")
         assertEquals(PullLocalResolveEntry.Disabled, entry)
         assertEquals(
-            R.string.merge_local_hint_no_local,
-            pullLocalResolveHintKey(mergeable = false, localRepoExists = false, headRepoFullName = "o/r", headRef = "f", ownerRepo = "o/r")?.res(),
+            BrowseOwnedKey.MERGE_LOCAL_HINT_NO_LOCAL,
+            pullLocalResolveHintKey(mergeable = false, localRepoExists = false, headRepoFullName = "o/r", headRef = "f", ownerRepo = "o/r"),
         )
     }
 
@@ -224,8 +223,8 @@ class PullDetailModelsTest {
             pullLocalResolveEntry(mergeable = false, localRepoExists = true, headRepoFullName = "someone/r", headRef = "f", ownerRepo = "o/r"),
         )
         assertEquals(
-            R.string.merge_local_hint_fork,
-            pullLocalResolveHintKey(mergeable = false, localRepoExists = true, headRepoFullName = "someone/r", headRef = "f", ownerRepo = "o/r")?.res(),
+            BrowseOwnedKey.MERGE_LOCAL_HINT_FORK,
+            pullLocalResolveHintKey(mergeable = false, localRepoExists = true, headRepoFullName = "someone/r", headRef = "f", ownerRepo = "o/r"),
         )
         // 大小写不同不是复刻（GitHub 的 full_name 大小写不敏感）
         assertEquals(
@@ -242,8 +241,8 @@ class PullDetailModelsTest {
             pullLocalResolveEntry(mergeable = false, localRepoExists = true, headRepoFullName = "", headRef = "f", ownerRepo = "o/r"),
         )
         assertEquals(
-            R.string.merge_local_hint_ready,
-            pullLocalResolveHintKey(mergeable = false, localRepoExists = true, headRepoFullName = "", headRef = "f", ownerRepo = "o/r")?.res(),
+            BrowseOwnedKey.MERGE_LOCAL_HINT_READY,
+            pullLocalResolveHintKey(mergeable = false, localRepoExists = true, headRepoFullName = "", headRef = "f", ownerRepo = "o/r"),
         )
         // 分支名为空：没有可合的东西，连入口都不该露出
         assertEquals(

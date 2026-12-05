@@ -54,8 +54,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.branchbase.browse.BrowseKey
+import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
-import com.branchbase.browse.LocalBrowseStrings
+import com.branchbase.browse.browseText
 import com.branchbase.ui.LocalizedText
 import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.resolve
@@ -85,7 +87,9 @@ import com.branchbase.ui.theme.selectionColor
  *
  * ## 文案
  *
- * 模块不碰资源：所有文案走 [LocalBrowseStrings] 的 key，壳映射成自己的资源（B4a 立的规矩）。
+ * 所有文案走 [browseText]（B5c / versionCode 456 起）：Issue 详情独占的键读模块自己的 `R`，
+ * 共享键（返回 / 更多 / 复制链接 / 在浏览器打开 / 分享 / 收起 / 全部 / 加载失败 / 没有浏览器 / 链接已复制）
+ * 仍由壳映射。
  */
 enum class IssueTimelineFilter { ALL, COMMENT, EVENT }
 
@@ -159,7 +163,6 @@ fun IssueDetailContent(
     richBody: (@Composable (String) -> Unit)? = null,
     composer: (@Composable () -> Unit)? = null,
 ) {
-    val s = LocalBrowseStrings.current
     val context = LocalContext.current
     val listState = rememberLazyListState()
 
@@ -196,7 +199,7 @@ fun IssueDetailContent(
         val detail = view.detail
         when {
             view.loading && detail == null -> IssueLoading()
-            detail == null -> IssueCenteredText(s.text(BrowseTextKey.ERROR_LOAD_FAILED))
+            detail == null -> IssueCenteredText(browseText(BrowseTextKey.ERROR_LOAD_FAILED))
             else -> {
                 LazyColumn(
                     state = listState,
@@ -218,7 +221,7 @@ fun IssueDetailContent(
                                 author = detail.author,
                                 avatarUrl = detail.authorAvatar,
                                 // 主帖的徽章恒为「作者」：这里就是 issue 作者本人
-                                badgeKey = BrowseTextKey.BADGE_AUTHOR,
+                                badgeKey = BrowseOwnedKey.BADGE_AUTHOR,
                                 isAuthor = true,
                                 createdAt = detail.createdAt,
                                 edited = false,
@@ -231,8 +234,8 @@ fun IssueDetailContent(
                                         richBody(html)
                                     } else {
                                         // 文案在组合期先取好：回调（onLinkClick / onCopyCode）不是 @Composable
-                                        val noBrowser = s.text(BrowseTextKey.ERROR_NO_BROWSER)
-                                        val codeCopied = s.text(BrowseTextKey.TOAST_CODE_COPIED)
+                                        val noBrowser = browseText(BrowseTextKey.ERROR_NO_BROWSER)
+                                        val codeCopied = browseText(BrowseOwnedKey.TOAST_CODE_COPIED)
                                         MarkdownBody(
                                             source = detail.body,
                                             linkBase = view.linkBase,
@@ -278,7 +281,7 @@ fun IssueDetailContent(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    s.text(BrowseTextKey.ACTION_SHOW_EARLIER, hiddenCount),
+                                    browseText(BrowseOwnedKey.ACTION_SHOW_EARLIER, hiddenCount),
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Primer.Blue500,
@@ -294,10 +297,10 @@ fun IssueDetailContent(
                                 is TimelineEntry.Comment -> {
                                     val expanded = expandedComments[entry.comment.id] == true
                                     // 文案在组合期先取好：下面几个回调不是 @Composable
-                                    val noBrowser = s.text(BrowseTextKey.ERROR_NO_BROWSER)
-                                    val codeCopied = s.text(BrowseTextKey.TOAST_CODE_COPIED)
-                                    val commentLinkCopied = s.text(BrowseTextKey.TOAST_COMMENT_LINK_COPIED)
-                                    val markdownCopied = s.text(BrowseTextKey.TOAST_MARKDOWN_COPIED)
+                                    val noBrowser = browseText(BrowseTextKey.ERROR_NO_BROWSER)
+                                    val codeCopied = browseText(BrowseOwnedKey.TOAST_CODE_COPIED)
+                                    val commentLinkCopied = browseText(BrowseOwnedKey.TOAST_COMMENT_LINK_COPIED)
+                                    val markdownCopied = browseText(BrowseOwnedKey.TOAST_MARKDOWN_COPIED)
                                     CommentCard(
                                         comment = entry.comment,
                                         linkBase = view.linkBase,
@@ -350,13 +353,12 @@ private fun IssueAppBar(
     issueUrl: String,
     onBack: () -> Unit,
 ) {
-    val s = LocalBrowseStrings.current
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     // 文案在组合期先取好：onClick 回调不是 @Composable
-    val linkCopied = s.text(BrowseTextKey.TOAST_LINK_COPIED)
-    val noBrowser = s.text(BrowseTextKey.ERROR_NO_BROWSER)
-    val shareIssue = s.text(BrowseTextKey.ACTION_SHARE_ISSUE)
+    val linkCopied = browseText(BrowseTextKey.TOAST_LINK_COPIED)
+    val noBrowser = browseText(BrowseTextKey.ERROR_NO_BROWSER)
+    val shareIssue = browseText(BrowseOwnedKey.ACTION_SHARE_ISSUE)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -364,7 +366,7 @@ private fun IssueAppBar(
         IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
             Icon(
                 BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-                s.text(BrowseTextKey.ACTION_BACK),
+                browseText(BrowseTextKey.ACTION_BACK),
                 tint = Primer.IconPrimary,
             )
         }
@@ -384,7 +386,7 @@ private fun IssueAppBar(
         ) {
             Icon(
                 BranchbaseIcons.Filled.ContentCopy,
-                s.text(BrowseTextKey.ACTION_COPY_LINK),
+                browseText(BrowseTextKey.ACTION_COPY_LINK),
                 tint = Primer.IconPrimary,
                 modifier = Modifier.size(18.dp),
             )
@@ -393,20 +395,20 @@ private fun IssueAppBar(
             IconButton(onClick = { menu = true }, modifier = Modifier.size(38.dp)) {
                 Icon(
                     BranchbaseIcons.Filled.MoreVert,
-                    s.text(BrowseTextKey.ACTION_MORE),
+                    browseText(BrowseTextKey.ACTION_MORE),
                     tint = Primer.IconPrimary,
                 )
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
-                    text = { Text(s.text(BrowseTextKey.ACTION_OPEN_IN_BROWSER), fontSize = 13.sp) },
+                    text = { Text(browseText(BrowseTextKey.ACTION_OPEN_IN_BROWSER), fontSize = 13.sp) },
                     onClick = {
                         menu = false
                         openLink(context, issueUrl, noBrowser)
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text(s.text(BrowseTextKey.ACTION_SHARE), fontSize = 13.sp) },
+                    text = { Text(browseText(BrowseTextKey.ACTION_SHARE), fontSize = 13.sp) },
                     onClick = {
                         menu = false
                         runCatching {
@@ -425,19 +427,18 @@ private fun IssueAppBar(
 
 // ───────────────────────────────── 头部 ─────────────────────────────────
 
-private data class StatePill(val key: BrowseTextKey, val color: Color)
+private data class StatePill(val key: BrowseOwnedKey, val color: Color)
 
 @Composable
 private fun statePillOf(d: IssueDetail): StatePill = when {
-    d.isOpen -> StatePill(BrowseTextKey.ISSUE_STATE_OPEN, Primer.Green500)
-    d.stateReason == "not_planned" -> StatePill(BrowseTextKey.ISSUE_STATE_CLOSED_NOT_PLANNED, Primer.Gray900)
-    d.stateReason == "completed" -> StatePill(BrowseTextKey.ISSUE_STATE_CLOSED_COMPLETED, Primer.Purple500)
-    else -> StatePill(BrowseTextKey.ISSUE_STATE_CLOSED, Primer.Red500)
+    d.isOpen -> StatePill(BrowseOwnedKey.ISSUE_STATE_OPEN, Primer.Green500)
+    d.stateReason == "not_planned" -> StatePill(BrowseOwnedKey.ISSUE_STATE_CLOSED_NOT_PLANNED, Primer.Gray900)
+    d.stateReason == "completed" -> StatePill(BrowseOwnedKey.ISSUE_STATE_CLOSED_COMPLETED, Primer.Purple500)
+    else -> StatePill(BrowseOwnedKey.ISSUE_STATE_CLOSED, Primer.Red500)
 }
 
 @Composable
 private fun IssueHead(d: IssueDetail, relativeTime: (String) -> LocalizedText) {
-    val s = LocalBrowseStrings.current
     val pill = statePillOf(d)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -457,12 +458,12 @@ private fun IssueHead(d: IssueDetail, relativeTime: (String) -> LocalizedText) {
                 Spacer(Modifier.width(5.dp))
                 // 填充色在深色下整体变浅（Gray900 会翻转成浅底）：字必须用成对反色的 OnEmphasis，
                 // 而不是写死白色。
-                Text(s.text(pill.key), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Primer.OnEmphasis)
+                Text(browseText(pill.key), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Primer.OnEmphasis)
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                s.text(
-                    BrowseTextKey.LABEL_ISSUE_META,
+                browseText(
+                    BrowseOwnedKey.LABEL_ISSUE_META,
                     d.author,
                     relativeTime(d.createdAt).resolve(),
                     d.commentsCount,
@@ -533,7 +534,6 @@ private fun TimelineFilterRow(
     commentCount: Int,
     eventCount: Int,
 ) {
-    val s = LocalBrowseStrings.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -542,7 +542,7 @@ private fun TimelineFilterRow(
             val selected = f == filter
             val count = if (f == IssueTimelineFilter.EVENT) eventCount else commentCount
             Text(
-                "${s.text(f.key)} $count",
+                "${browseText(f.key)} $count",
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = selectionColor(selected, on = Primer.OnEmphasis, off = Primer.TextSecondary),
@@ -558,11 +558,11 @@ private fun TimelineFilterRow(
 }
 
 /** 筛选档的显示名（模块侧只有 key；壳映射成自己的资源）。 */
-private val IssueTimelineFilter.key: BrowseTextKey
+private val IssueTimelineFilter.key: BrowseKey
     get() = when (this) {
         IssueTimelineFilter.ALL -> BrowseTextKey.FILTER_ALL
-        IssueTimelineFilter.COMMENT -> BrowseTextKey.ISSUE_TIMELINE_COMMENTS_ONLY
-        IssueTimelineFilter.EVENT -> BrowseTextKey.ISSUE_TIMELINE_EVENTS_ONLY
+        IssueTimelineFilter.COMMENT -> BrowseOwnedKey.ISSUE_TIMELINE_COMMENTS_ONLY
+        IssueTimelineFilter.EVENT -> BrowseOwnedKey.ISSUE_TIMELINE_EVENTS_ONLY
     }
 
 // ───────────────────────────────── 评论卡 ─────────────────────────────────
@@ -571,14 +571,13 @@ private val IssueTimelineFilter.key: BrowseTextKey
 private fun CommentHeader(
     author: String,
     avatarUrl: String?,
-    badgeKey: BrowseTextKey?,
+    badgeKey: BrowseOwnedKey?,
     isAuthor: Boolean,
     createdAt: String,
     edited: Boolean,
     relativeTime: (String) -> LocalizedText,
     trailing: @Composable () -> Unit,
 ) {
-    val s = LocalBrowseStrings.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -592,7 +591,7 @@ private fun CommentHeader(
         if (badgeKey != null) {
             Spacer(Modifier.width(6.dp))
             Text(
-                s.text(badgeKey),
+                browseText(badgeKey),
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
                 // 高亮走**语义位**（isAuthor）而不是比对徽章文案：
@@ -612,13 +611,13 @@ private fun CommentHeader(
         }
         Spacer(Modifier.width(6.dp))
         Text(
-            s.text(BrowseTextKey.LABEL_COMMENTED_AT, relativeTime(createdAt).resolve()),
+            browseText(BrowseOwnedKey.LABEL_COMMENTED_AT, relativeTime(createdAt).resolve()),
             fontSize = 11.5.sp,
             color = Primer.TextTertiary,
         )
         if (edited) {
             Spacer(Modifier.width(4.dp))
-            Text(s.text(BrowseTextKey.SUFFIX_EDITED), fontSize = 11.sp, color = Primer.TextTertiary)
+            Text(browseText(BrowseOwnedKey.SUFFIX_EDITED), fontSize = 11.sp, color = Primer.TextTertiary)
         }
         Spacer(Modifier.weight(1f))
         trailing()
@@ -644,7 +643,6 @@ private fun CommentCard(
     linkBusy: Boolean,
     relativeTime: (String) -> LocalizedText,
 ) {
-    val s = LocalBrowseStrings.current
     var menu by remember { mutableStateOf(false) }
     // 长评折叠：超过 [COLLAPSE_CHARS] 先折起来，避免一条贴满日志的评论把时间线顶走
     val collapsible = comment.body.length > COLLAPSE_CHARS
@@ -676,7 +674,7 @@ private fun CommentCard(
             Box {
                 Icon(
                     BranchbaseIcons.Filled.MoreVert,
-                    s.text(BrowseTextKey.LABEL_COMMENT_ACTIONS),
+                    browseText(BrowseOwnedKey.LABEL_COMMENT_ACTIONS),
                     tint = Primer.IconSecondary,
                     modifier = Modifier
                         .size(24.dp)
@@ -685,27 +683,27 @@ private fun CommentCard(
                 )
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
-                        text = { Text(s.text(BrowseTextKey.ACTION_COPY_COMMENT_LINK), fontSize = 13.sp) },
+                        text = { Text(browseText(BrowseOwnedKey.ACTION_COPY_COMMENT_LINK), fontSize = 13.sp) },
                         onClick = { menu = false; onCopyLink() },
                     )
                     DropdownMenuItem(
-                        text = { Text(s.text(BrowseTextKey.ACTION_COPY_MARKDOWN), fontSize = 13.sp) },
+                        text = { Text(browseText(BrowseOwnedKey.ACTION_COPY_MARKDOWN), fontSize = 13.sp) },
                         onClick = { menu = false; onCopyMarkdown() },
                     )
                     DropdownMenuItem(
-                        text = { Text(s.text(BrowseTextKey.ACTION_OPEN_IN_BROWSER), fontSize = 13.sp) },
+                        text = { Text(browseText(BrowseTextKey.ACTION_OPEN_IN_BROWSER), fontSize = 13.sp) },
                         onClick = { menu = false; onOpenBrowser() },
                     )
                     // 写入口：只读页（actions == null）不露出编辑 / 删除
                     if (canEdit && onEdit != null && onDelete != null) {
                         DropdownMenuItem(
-                            text = { Text(s.text(BrowseTextKey.ACTION_EDIT_COMMENT), fontSize = 13.sp) },
+                            text = { Text(browseText(BrowseOwnedKey.ACTION_EDIT_COMMENT), fontSize = 13.sp) },
                             onClick = { menu = false; onEdit() },
                         )
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    s.text(BrowseTextKey.ACTION_DELETE_COMMENT),
+                                    browseText(BrowseOwnedKey.ACTION_DELETE_COMMENT),
                                     fontSize = 13.sp,
                                     color = Primer.Red500,
                                 )
@@ -729,7 +727,7 @@ private fun CommentCard(
             if (collapsible) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    if (expanded) s.text(BrowseTextKey.ACTION_COLLAPSE) else s.text(BrowseTextKey.ACTION_EXPAND_FULL_TEXT),
+                    if (expanded) browseText(BrowseTextKey.ACTION_COLLAPSE) else browseText(BrowseOwnedKey.ACTION_EXPAND_FULL_TEXT),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Primer.Blue500,
@@ -757,7 +755,6 @@ private fun ReactionRow(
     onToggle: ((String) -> Unit)?,
     emoji: (String) -> String,
 ) {
-    val s = LocalBrowseStrings.current
     var picker by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -788,7 +785,7 @@ private fun ReactionRow(
             }
             if (onToggle != null) {
                 Text(
-                    s.text(BrowseTextKey.LABEL_PLUS),
+                    browseText(BrowseOwnedKey.LABEL_PLUS),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = Primer.TextSecondary,
@@ -803,7 +800,7 @@ private fun ReactionRow(
         DropdownMenu(expanded = picker, onDismissRequest = { picker = false }) {
             REACTION_ORDER.forEach { (content, e) ->
                 DropdownMenuItem(
-                    text = { Text(s.text(BrowseTextKey.ACTION_ADD_REACTION, e), fontSize = 13.sp) },
+                    text = { Text(browseText(BrowseOwnedKey.ACTION_ADD_REACTION, e), fontSize = 13.sp) },
                     onClick = {
                         picker = false
                         onToggle?.invoke(content)
@@ -818,7 +815,6 @@ private fun ReactionRow(
 
 @Composable
 private fun EventRow(entry: TimelineEntry.Event, relativeTime: (String) -> LocalizedText) {
-    val s = LocalBrowseStrings.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -844,7 +840,7 @@ private fun EventRow(entry: TimelineEntry.Event, relativeTime: (String) -> Local
         }
         Spacer(Modifier.width(10.dp))
         Text(
-            s.text(entry.text),
+            browseText(entry.text),
             fontSize = 12.5.sp,
             color = Primer.TextSecondary,
             lineHeight = 18.sp,

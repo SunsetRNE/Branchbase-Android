@@ -41,8 +41,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
-import com.branchbase.browse.LocalBrowseStrings
+import com.branchbase.browse.browseText
 import com.branchbase.ui.LocalizedText
 import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.resolve
@@ -72,8 +73,8 @@ import com.branchbase.ui.theme.iconTap
  *
  * ## 文案
  *
- * 模块不碰资源：所有文案走 [LocalBrowseStrings] 的 key，壳映射成自己的资源（B4a 立的规矩）；
- * `res` 的物理搬迁留 B5c。
+ * 所有文案走 [browseText]（B5c / versionCode 456 起）：PR / 提交详情独占的键读模块自己的 `R`，
+ * 共享键（返回 / 加载失败）仍由壳映射。
  */
 
 /**
@@ -148,7 +149,6 @@ fun PullDetailContent(
     actions: PullDetailActions? = null,
     body: (@Composable (String) -> Unit)? = null,
 ) {
-    val s = LocalBrowseStrings.current
     val acts = actions
     Column(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
@@ -159,7 +159,7 @@ fun PullDetailContent(
         val d = view.detail
         when {
             view.loading -> CenterLoading()
-            d == null -> CenterText(s.text(BrowseTextKey.ERROR_LOAD_FAILED))
+            d == null -> CenterText(browseText(BrowseTextKey.ERROR_LOAD_FAILED))
             else -> LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = listBottomPadding),
@@ -173,7 +173,7 @@ fun PullDetailContent(
                         item {
                             MergeEntry(
                                 enabled = entry == PullMergeEntry.Enabled,
-                                hint = pullMergeHintKey(d.mergeable, d.headRef, d.baseRef)?.let { s.text(it) },
+                                hint = pullMergeHintKey(d.mergeable, d.headRef, d.baseRef)?.let { browseText(it) },
                                 onMerge = { acts.openMerge() },
                             )
                         }
@@ -197,7 +197,7 @@ fun PullDetailContent(
                                     headRepoFullName = d.headRepoFullName,
                                     headRef = d.headRef,
                                     ownerRepo = view.repoFullName,
-                                )?.let { s.text(it) },
+                                )?.let { browseText(it) },
                                 onOpen = { acts.resolveLocally(d.headRef) },
                             )
                         }
@@ -211,7 +211,7 @@ fun PullDetailContent(
                 // ── 文件变更：每条可展开看 diff ──
                 item {
                     Text(
-                        s.text(BrowseTextKey.LABEL_FILES_CHANGED_COUNT, view.files.size),
+                        browseText(BrowseOwnedKey.LABEL_FILES_CHANGED_COUNT, view.files.size),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Primer.TextPrimary,
@@ -232,7 +232,7 @@ fun PullDetailContent(
                 // ── 评审（APPROVED / CHANGES_REQUESTED …）：合并前最该看的结论 ──
                 item {
                     Text(
-                        s.text(BrowseTextKey.LABEL_PULL_REVIEWS, view.reviews.size),
+                        browseText(BrowseOwnedKey.LABEL_PULL_REVIEWS, view.reviews.size),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Primer.TextPrimary,
@@ -244,7 +244,7 @@ fun PullDetailContent(
                 // ── 对话评论 ──
                 item {
                     Text(
-                        s.text(BrowseTextKey.LABEL_PULL_COMMENTS, view.comments.size),
+                        browseText(BrowseOwnedKey.LABEL_PULL_COMMENTS, view.comments.size),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Primer.TextPrimary,
@@ -254,7 +254,7 @@ fun PullDetailContent(
                 if (view.reviews.isEmpty() && view.comments.isEmpty()) {
                     item {
                         Text(
-                            s.text(BrowseTextKey.STATE_NO_PULL_COMMENTS),
+                            browseText(BrowseOwnedKey.STATE_NO_PULL_COMMENTS),
                             fontSize = 12.5.sp,
                             color = Primer.TextTertiary,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -302,7 +302,6 @@ fun CommitDetailContent(
     relativeTime: (String) -> LocalizedText = { LocalizedText(raw = it) },
     listBottomPadding: Dp = 0.dp,
 ) {
-    val s = LocalBrowseStrings.current
     Column(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
@@ -310,7 +309,7 @@ fun CommitDetailContent(
         val d = view.detail
         when {
             view.loading -> CenterLoading()
-            d == null -> CenterText(s.text(BrowseTextKey.ERROR_LOAD_FAILED))
+            d == null -> CenterText(browseText(BrowseTextKey.ERROR_LOAD_FAILED))
             else -> LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = listBottomPadding),
@@ -330,12 +329,12 @@ fun CommitDetailContent(
  * 结论徽章的颜色在组合函数里按 key 选（APPROVED 绿 / CHANGES_REQUESTED 红 / 其它灰 / COMMENTED 蓝），
  * 这里是纯映射，可单测。
  */
-internal fun reviewStateKey(state: String): BrowseTextKey = when (state.uppercase()) {
-    "APPROVED" -> BrowseTextKey.STATE_REVIEW_APPROVED
-    "CHANGES_REQUESTED" -> BrowseTextKey.STATE_REVIEW_CHANGES_REQUESTED
-    "DISMISSED" -> BrowseTextKey.STATE_REVIEW_DISMISSED
-    "PENDING" -> BrowseTextKey.STATE_REVIEW_PENDING
-    else -> BrowseTextKey.STATE_REVIEW_COMMENTED
+internal fun reviewStateKey(state: String): BrowseOwnedKey = when (state.uppercase()) {
+    "APPROVED" -> BrowseOwnedKey.STATE_REVIEW_APPROVED
+    "CHANGES_REQUESTED" -> BrowseOwnedKey.STATE_REVIEW_CHANGES_REQUESTED
+    "DISMISSED" -> BrowseOwnedKey.STATE_REVIEW_DISMISSED
+    "PENDING" -> BrowseOwnedKey.STATE_REVIEW_PENDING
+    else -> BrowseOwnedKey.STATE_REVIEW_COMMENTED
 }
 
 /** 提交详情逐行 diff 的一行属于哪一类（决定字色与底色）。 */
@@ -365,7 +364,6 @@ internal fun diffToneOf(line: String): DiffTone = when {
  */
 @Composable
 private fun MergeEntry(enabled: Boolean, hint: String?, onMerge: () -> Unit) {
-    val s = LocalBrowseStrings.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Button(
             onClick = onMerge,
@@ -377,7 +375,7 @@ private fun MergeEntry(enabled: Boolean, hint: String?, onMerge: () -> Unit) {
                 disabledContentColor = Primer.TextTertiary,
             ),
         ) {
-            Text(s.text(BrowseTextKey.ACTION_MERGE_THIS_PR), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(browseText(BrowseOwnedKey.ACTION_MERGE_THIS_PR), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
         if (hint != null) {
             Spacer(Modifier.height(6.dp))
@@ -399,7 +397,6 @@ private fun MergeEntry(enabled: Boolean, hint: String?, onMerge: () -> Unit) {
  */
 @Composable
 private fun LocalResolveEntry(enabled: Boolean, hint: String?, onOpen: () -> Unit) {
-    val s = LocalBrowseStrings.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         OutlinedButton(
             onClick = onOpen,
@@ -411,7 +408,7 @@ private fun LocalResolveEntry(enabled: Boolean, hint: String?, onOpen: () -> Uni
                 disabledContentColor = Primer.TextTertiary,
             ),
         ) {
-            Text(s.text(BrowseTextKey.ACTION_RESOLVE_LOCALLY), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(browseText(BrowseOwnedKey.ACTION_RESOLVE_LOCALLY), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
         if (hint != null) {
             Spacer(Modifier.height(6.dp))
@@ -444,14 +441,13 @@ private fun MergeResultBanner(message: String, partial: Boolean) {
 
 @Composable
 private fun DetailHeader(title: String, onBack: () -> Unit) {
-    val s = LocalBrowseStrings.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-            s.text(BrowseTextKey.ACTION_BACK),
+            browseText(BrowseTextKey.ACTION_BACK),
             tint = Primer.IconPrimary,
             modifier = Modifier.size(24.dp).iconTap { onBack() },
         )
@@ -462,7 +458,6 @@ private fun DetailHeader(title: String, onBack: () -> Unit) {
 
 @Composable
 private fun PullHead(d: PullDetail) {
-    val s = LocalBrowseStrings.current
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
         Text(d.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary, lineHeight = 22.sp)
         Spacer(Modifier.height(6.dp))
@@ -473,7 +468,7 @@ private fun PullHead(d: PullDetail) {
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            s.text(BrowseTextKey.LABEL_MERGE_INTENT, d.author, d.headRef, d.baseRef),
+            browseText(BrowseOwnedKey.LABEL_MERGE_INTENT, d.author, d.headRef, d.baseRef),
             fontSize = 12.sp,
             color = Primer.TextTertiary,
         )
@@ -531,7 +526,6 @@ private fun PullCommentCard(c: CommentItem, relativeTime: (String) -> LocalizedT
  */
 @Composable
 private fun PullFileBlock(f: PullFile) {
-    val s = LocalBrowseStrings.current
     var expanded by remember(f.filename) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -548,7 +542,7 @@ private fun PullFileBlock(f: PullFile) {
             Spacer(Modifier.width(6.dp))
             Icon(
                 if (expanded) BranchbaseIcons.Filled.KeyboardArrowUp else BranchbaseIcons.Filled.KeyboardArrowDown,
-                contentDescription = s.text(BrowseTextKey.ACTION_EXPAND_FILE_DIFF),
+                contentDescription = browseText(BrowseOwnedKey.ACTION_EXPAND_FILE_DIFF),
                 tint = Primer.TextTertiary,
                 modifier = Modifier.size(18.dp),
             )
@@ -556,7 +550,7 @@ private fun PullFileBlock(f: PullFile) {
         if (expanded) {
             if (f.patch.isBlank()) {
                 Text(
-                    s.text(BrowseTextKey.NOTE_PULL_PATCH_UNAVAILABLE),
+                    browseText(BrowseOwnedKey.NOTE_PULL_PATCH_UNAVAILABLE),
                     fontSize = 11.5.sp,
                     color = Primer.TextTertiary,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -574,12 +568,11 @@ private fun PullFileBlock(f: PullFile) {
 /** 一条评审：作者 + 结论徽章 + 正文（APPROVED 也可能没有正文，不能因此隐藏结论）。 */
 @Composable
 private fun ReviewCard(r: PullReview, relativeTime: (String) -> LocalizedText) {
-    val s = LocalBrowseStrings.current
     val key = reviewStateKey(r.state)
     val color = when (key) {
-        BrowseTextKey.STATE_REVIEW_APPROVED -> Primer.Green500
-        BrowseTextKey.STATE_REVIEW_CHANGES_REQUESTED -> Primer.Red500
-        BrowseTextKey.STATE_REVIEW_COMMENTED -> Primer.Blue500
+        BrowseOwnedKey.STATE_REVIEW_APPROVED -> Primer.Green500
+        BrowseOwnedKey.STATE_REVIEW_CHANGES_REQUESTED -> Primer.Red500
+        BrowseOwnedKey.STATE_REVIEW_COMMENTED -> Primer.Blue500
         else -> Primer.TextTertiary
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
@@ -592,7 +585,7 @@ private fun ReviewCard(r: PullReview, relativeTime: (String) -> LocalizedText) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(r.author, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
                 Spacer(Modifier.width(8.dp))
-                Text(s.text(key), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color)
+                Text(browseText(key), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color)
             }
             if (r.body.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))

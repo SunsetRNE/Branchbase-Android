@@ -19,8 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
-import com.branchbase.browse.LocalBrowseStrings
+import com.branchbase.browse.browseText
 import com.branchbase.ui.theme.Primer
 
 /**
@@ -44,7 +45,8 @@ import com.branchbase.ui.theme.Primer
  *
  * ## 文案
  *
- * 模块不碰资源：5 个 key 走 [LocalBrowseStrings]，壳映射成自己的资源（`res` 的物理搬迁留 B5c）。
+ * 5 个 key 走 [browseText]：4 个是共享键（`:app` 的 6 个列表页也在用同一句，字符串仍在 `:app` 的 `res`，
+ * 由壳映射）；「已加载全部」是独占键，B5c（versionCode 456）起字符串搬进模块的 `res`、模块读自己的 `R`。
  */
 @Composable
 fun ListPagingFooter(
@@ -54,19 +56,18 @@ fun ListPagingFooter(
     error: String?,
     onLoadMore: () -> Unit,
 ) {
-    val s = LocalBrowseStrings.current
     if (shown <= 0 && error == null && !loadingMore) return
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         if (error != null) {
             Text(
-                s.text(BrowseTextKey.LIST_LOAD_MORE_FAILED, error),
+                browseText(BrowseTextKey.LIST_LOAD_MORE_FAILED, error),
                 fontSize = 11.5.sp,
                 color = Primer.Red500,
                 lineHeight = 16.sp,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                s.text(BrowseTextKey.ACTION_RETRY),
+                browseText(BrowseTextKey.ACTION_RETRY),
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Primer.Link,
@@ -82,7 +83,7 @@ fun ListPagingFooter(
                     modifier = Modifier.size(14.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(s.text(BrowseTextKey.STATE_LOADING), fontSize = 11.5.sp, color = Primer.TextTertiary)
+                Text(browseText(BrowseTextKey.STATE_LOADING), fontSize = 11.5.sp, color = Primer.TextTertiary)
             }
             return@Column
         }
@@ -96,7 +97,7 @@ fun ListPagingFooter(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    s.text(BrowseTextKey.ACTION_LOAD_MORE),
+                    browseText(BrowseTextKey.ACTION_LOAD_MORE),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Primer.Link,
@@ -105,7 +106,7 @@ fun ListPagingFooter(
         } else {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
-                    s.text(BrowseTextKey.LABEL_LIST_ALL_LOADED, shown),
+                    browseText(BrowseOwnedKey.LABEL_LIST_ALL_LOADED, shown),
                     fontSize = 11.sp,
                     color = Primer.TextTertiary,
                 )

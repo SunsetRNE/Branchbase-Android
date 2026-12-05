@@ -394,7 +394,6 @@
     <string name="state_already_up_to_date">Already up to date; nothing to sync</string>
     <string name="action_cancel_edit">Cancel editing</string>
     <string name="label_preview">Preview</string>
-    <string name="toast_code_copied">Code copied</string>
     <string name="nav_code">Code</string>
     <string name="nav_up_one_level">Up one level</string>
     <string name="action_push_branch">Push %1$s</string>
@@ -916,7 +915,6 @@
     <string name="toast_batch_result">%1$s: %2$s succeeded, %3$s failed</string>
     <string name="note_bulk_scope">Bulk actions apply to the selected items under the current filter</string>
     <string name="action_load_more">Load more</string>
-    <string name="label_list_all_loaded">All %1$s loaded</string>
     <string name="list_load_more_failed">Couldn\'t load more: %1$s</string>
     <string name="action_load_earlier">Load earlier messages</string>
     <string name="state_loading_earlier">Loading earlier messages…</string>
@@ -1010,29 +1008,18 @@
     <string name="label_author">Author</string>
     <string name="action_close_comment_not_planned">Close and comment (not planned)</string>
     <string name="action_reopen">Reopen</string>
-    <string name="label_plus">+</string>
     <string name="error_close_failed">Failed to close: %1$s</string>
-    <string name="action_share_issue">Share issue</string>
     <string name="label_markdown_supported">Markdown supported</string>
-    <string name="toast_comment_link_copied">Comment link copied</string>
     <string name="md_list">List</string>
-    <string name="action_copy_comment_link">Copy comment link</string>
     <string name="label_editing_comment">Editing @%1$s\'s comment</string>
-    <string name="action_add_reaction">%1$s  Add reaction</string>
-    <string name="label_issue_meta">%1$s opened on %2$s · %3$s comments</string>
     <string name="state_closed">Closed</string>
     <string name="confirm_delete_comment_title">Delete this comment?</string>
-    <string name="action_expand_full_text">Show full text</string>
-    <string name="action_edit_comment">Edit comment</string>
-    <string name="action_copy_markdown">Copy Markdown source</string>
-    <string name="action_show_earlier">Show %1$s earlier</string>
     <string name="error_reopen_failed">Failed to reopen: %1$s</string>
     <string name="error_update_body_failed">Failed to update the body: %1$s</string>
     <string name="hint_leave_comment">Leave a comment (Markdown supported)</string>
     <string name="toast_changes_saved">Changes saved</string>
     <string name="action_comment_only">Comment only, do not close</string>
     <string name="error_reaction_id_missing">This reaction\'s id is not recorded locally (it may have been added on another device)</string>
-    <string name="toast_markdown_copied">Markdown source copied</string>
     <string name="action_close_comment_completed">Close and comment (completed)</string>
     <string name="error_body_empty">The body cannot be empty</string>
     <string name="md_italic">Italic</string>
@@ -1040,15 +1027,11 @@
     <string name="confirm_delete_comment_body">This cannot be undone; the comment is removed from GitHub.</string>
     <string name="tab_write">Write</string>
     <string name="toast_comment_deleted">Comment deleted</string>
-    <string name="label_commented_at">Commented %1$s</string>
     <string name="toast_link_copied">Link copied</string>
-    <string name="action_delete_comment">Delete comment</string>
     <string name="error_update_comment_failed">Failed to update the comment: %1$s</string>
     <string name="md_bold">Bold</string>
-    <string name="suffix_edited"> · edited</string>
     <string name="error_comment_failed">Comment failed: %1$s</string>
     <string name="state_preview_empty">Nothing here yet — switch back to “Write” to start typing.</string>
-    <string name="label_comment_actions">Comment actions</string>
     <string name="error_remove_reaction_failed">Failed to remove the reaction: %1$s</string>
     <string name="error_pull_branch_failed">Failed to pull %1$s (%2$s)</string>
     <string name="confirm_switch_and_pull_title">Switch to %1$s and pull?</string>
@@ -1727,21 +1710,7 @@
     <string name="label_unnamed_step">(unnamed step)</string>
     <string name="state_no_content_paren">(no content)</string>
     <string name="label_unnamed_job">(unnamed job)</string>
-    <string name="action_copy">Copy</string>
     <string name="note_template_changes">## Changes\n- …</string>
-    <string name="label_merge_intent">%1$s wants to merge %2$s into %3$s</string>
-    <string name="action_merge_this_pr">Merge this PR</string>
-    <string name="label_files_changed_count">Files changed (%1$s)</string>
-    <string name="label_pull_comments">Comments (%1$s)</string>
-    <string name="label_pull_reviews">Reviews (%1$s)</string>
-    <string name="state_no_pull_comments">No comments yet</string>
-    <string name="state_review_approved">Approved</string>
-    <string name="state_review_changes_requested">Changes requested</string>
-    <string name="state_review_commented">Commented</string>
-    <string name="state_review_dismissed">Dismissed</string>
-    <string name="state_review_pending">Pending</string>
-    <string name="note_pull_patch_unavailable">No text diff to show for this file (binary or too large)</string>
-    <string name="action_expand_file_diff">Expand/collapse the file diff</string>
     <string name="state_merged_pr_number">Merged PR #%1$s</string>
     <string name="label_attempt">(attempt %1$s)</string>
     <string name="label_workflow_actions">Workflow actions</string>
@@ -1837,34 +1806,10 @@
     <string name="workflow_event_dynamic">Dynamic</string>
     <string name="workflow_event_repository_dispatch">Repository event</string>
     <!-- 仓库模型层文案（`ui/repository/RepositoryModels.kt`）：模型只带资源 ID / TimelineText，文案在这里 -->
-    <string name="badge_author">Author</string>
-    <string name="badge_owner">Owner</string>
-    <string name="badge_member">Member</string>
-    <string name="badge_collaborator">Collaborator</string>
-    <string name="badge_contributor">Contributor</string>
-    <string name="merge_hint_conflict">GitHub reports this cannot be merged automatically (conflicts or branch protection rules)</string>
-    <string name="merge_hint_missing_branch">Branch information is missing, so it cannot be merged yet</string>
-    <string name="merge_hint_calculating">GitHub is still computing mergeability; merging now may be rejected</string>
-    <string name="merge_local_hint_no_local">No local copy of this repository yet — clone one in Settings → Local repositories first</string>
-    <string name="merge_local_hint_fork">This PR\'s branch lives in a fork that the local copy\'s origin does not have — push it to origin first, or use the desktop</string>
-    <string name="merge_local_hint_ready">Opens the merge page: merge %1$s into the current local branch and resolve conflicts file by file</string>
     <string name="relation_own">Own repository</string>
     <string name="relation_collaborator">Collaborator repository</string>
     <string name="relation_foreign">Someone else\'s repository</string>
     <string name="relation_not_collaborator">No collaborator access</string>
-    <string name="timeline_label_added">%1$s added the label “%2$s”</string>
-    <string name="timeline_label_removed">%1$s removed the label “%2$s”</string>
-    <string name="timeline_assigned">%1$s assigned @%2$s</string>
-    <string name="timeline_unassigned">%1$s unassigned @%2$s</string>
-    <string name="timeline_closed_completed">%1$s closed this issue as completed</string>
-    <string name="timeline_closed_not_planned">%1$s closed this issue as not planned</string>
-    <string name="timeline_reopened">%1$s reopened this issue</string>
-    <string name="timeline_milestoned">%1$s added the milestone “%2$s”</string>
-    <string name="timeline_demilestoned">%1$s removed the milestone “%2$s”</string>
-    <string name="timeline_renamed">%1$s renamed the title from “%2$s” to “%3$s”</string>
-    <string name="timeline_referenced_issue">%1$s referenced this issue</string>
-    <string name="timeline_referenced_commit">%1$s referenced this issue in commit %2$s</string>
-    <string name="timeline_cross_referenced">%1$s referenced this issue from #%2$s %3$s</string>
     <!-- ── Profile screen: tabs / bubble menu / activity feed / relative time (ui/profile/ProfileScreen.kt) ── -->
     <string name="profile_tab_overview">Overview</string>
     <string name="profile_tab_repositories">Repositories</string>
@@ -2069,8 +2014,6 @@
     <string name="release_type_draft_hint">Visible only to you and people with write access; not public yet</string>
     <!-- Task status/filter and the issue timeline filter reuse existing resources
          (label_running / state_completed / workflow_status_failure / workflow_status_cancelled / filter_all). -->
-    <string name="issue_timeline_comments_only">Comments only</string>
-    <string name="issue_timeline_events_only">Events only</string>
     <!-- Watch levels: the titles stay verbatim English (they mirror github.com); only the
          descriptions are translated. -->
     <string name="watch_level_participating_desc">Only notify me for threads I participate in or where I am @mentioned.</string>
@@ -2186,7 +2129,6 @@
     <string name="state_merge_running_block">A merge is already running — wait for it to finish; the result appears here.</string>
     <string name="note_merge_remote">Merge origin/%1$s into the local branch: both sides\' commits are kept and a merge commit is created; if there are conflicts the repo stops mid-merge, where they can be resolved file by file or the whole merge abandoned.</string>
     <string name="action_merge_remote_short">Merge remote</string>
-    <string name="action_resolve_locally">Resolve locally</string>
     <string name="label_unpushed_rest">…%1$s more not listed</string>
     <!-- Search page: display names for sorting and advanced filters. The first element of
          each pair is a stable ASCII key: filter values and expansion state are keyed by it,
@@ -2443,10 +2385,6 @@
     <!-- 417: user-visible strings pulled out of code (login / issue state / translate style / task detail / notification summary / git proxy validation) -->
     <string name="error_key_invalid">The key is invalid or lacks permission. Make sure repo / read:user are checked and the key has not expired.</string>
     <string name="error_session_write_failed">Could not save the session. Please try again.</string>
-    <string name="issue_state_open">Open</string>
-    <string name="issue_state_closed_not_planned">Closed as not planned</string>
-    <string name="issue_state_closed_completed">Closed as completed</string>
-    <string name="issue_state_closed">Closed</string>
     <string name="task_detail_started">Started</string>
     <string name="task_detail_done">Done</string>
     <string name="task_detail_canceled">Canceled (interrupted)</string>
