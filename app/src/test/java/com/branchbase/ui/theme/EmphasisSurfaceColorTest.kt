@@ -71,7 +71,8 @@ class EmphasisSurfaceColorTest {
             Regex("color = Primer\\.Gray900[\\s\\S]{0,800}?color = Primer\\.OnEmphasis").containsMatchIn(viewer),
         )
 
-        val issue = source("$ui/repository/IssueDetailScreen.kt")
+        // B5a（versionCode 454）起 Issue 详情的只读渲染搬进了 :feature-browse（IssueDetailContent.kt）
+        val issue = source("../feature-browse/src/main/java/com/branchbase/ui/repository/IssueDetailContent.kt")
         assertTrue(
             "Issue 筛选 chip 的选中字必须用 Primer.OnEmphasis（底是 Gray900）",
             issue.contains("on = Primer.OnEmphasis"),

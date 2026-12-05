@@ -71,8 +71,21 @@ plugins {
  * **B4b = 447**（`ReadmeWebView` 能力注入 + 首次定义 `BrowseEnhancements` / `TranslateHost` / `ImageHost`）、
  * **B4c = 448**（读设置的 3 个组件 + `Theme.kt` / `Motion.kt` 随设置注入接口）。
  *
- * ## 包名口径（与 B1 / B2a / B2b 相同）
+ * ## B5a（versionCode 454）搬了什么
  *
+ * - `ui/repository/IssueDetailContent.kt`：Issue 详情页的**只读部分** —— 页头 / 状态徽章 / 主帖卡 /
+ *   时间线筛选条 / 评论卡 / 反应行 / 事件行 / 加载与失败态，以及纯函数 `applyReactionDelta` /
+ *   `needsRichRenderer` / `entryKey` / `filterTimeline` / `visibleTimelineEntries`；
+ * - 页面 API 按规格 §4.2 收敛为「数据 + 回调」：`IssueDetailView`（数据）+ `IssueDetailActions?`
+ *   （写入口，lite 传 `null` 即只读）+ 主帖富文本与吸底输入器两个插槽；
+ * - `browse/BrowseStrings.kt`：`text` 增加「带参数」与「模型层 `BrowseText`」两个重载（B5a 的页面文案）；
+ * - `browse/BrowseText.kt`：新增 Issue 详情只读内容用到的 32 个 key（模块只出 key，壳映射成自己的资源）。
+ *
+ * **本批改变了模块 ABI**：新增 `IssueDetailContent` / `IssueDetailView` / `IssueDetailActions` /
+ * `IssueTimelineFilter` / `applyReactionDelta` / `needsRichRenderer` + `BrowseStrings` 的两个新重载 + 32 个 key。
+ * 取数（缓存 / 引擎 / 本地反应登记表）与写链路（评论 / 反应 / 删除 / 关闭 / 重开）留在 `:app`。
+ *
+ * ## 包名口径（与 B1 / B2a / B2b 相同） *
  * 搬来的文件保持 `com.branchbase.ui.repository`（跨模块 split package，`:app` 的 import 一行未改；
  * **包名收敛统一放到 B7**）；新接口用干净的 `com.branchbase.browse`。
  * 模块 `namespace = "com.branchbase.browse"`。
@@ -113,6 +126,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     // B4b 起：`Dispatchers.IO` / `withContext` / `CoroutineScope`（正文组装放后台线程、翻译桥的作用域）
     implementation(libs.kotlinx.coroutines.android)
+    // B5a（versionCode 454）起：Issue 详情只读内容的作者头像（`AsyncImage`）。
+    // 只用 Coil 的图片加载，不依赖 :imageviewer（看图仍是可选增强，lite 不装）。
+    implementation(libs.coil.compose)
 
     testImplementation(libs.junit)
     // JVM 单测里 android.jar 的 org.json 是空壳（方法抛 not mocked），补真实实现

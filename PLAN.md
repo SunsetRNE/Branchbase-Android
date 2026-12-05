@@ -1,6 +1,6 @@
 # Branchbase 后续计划（唯一入口）
 
-> **最后更新**：2026-12-05 · `main` 到 **452** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
+> **最后更新**：2026-12-05 · `main` 到 **454** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
 > **当前状态**：**已解除「暂缓」**。382–422 已全部落在 `main` 并通过 CI / Beta；M2 418 完成
 > `v2.0.1` 的签收归档（已验 / 未验见 `docs/specs/VERSION-NOTES.md` §二 ⓬）；426 落地 Phase 2
 > （`publish` 附件清单与发布页渠道表读 `tools/build/variants.json`）；427–433 是应用监控、OAuth
@@ -16,7 +16,7 @@
 > **437 / 438 / 439 / 440 是四单构建提速**（交接清单改推导、`r8-floor` 与 `rust` 门禁改条件触发、
 > `dev` / `trial` 编译腿改只读缓存、本地快循环、perfBeta 抬内存、Beta 两段式发布、
 > `package-perf` 只读缓存、规格 §4.3 模块 ABI 口径）；**441 / 442 是登录引导重构与其真机修复八处**。
-> `versionName` **2.0.1**、`versionCode` **453**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
+> `versionName` **2.0.1**、`versionCode` **454**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
 > （run `47284429356`，tag `v2.0.1`，8 附件）。**446 落地 B4a**（`MarkdownBody` 纯渲染搬进 `:feature-browse`，
 > 模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` 依赖，两处文案改走 `LocalBrowseStrings`）。
 > **B4 由用户裁决拆成三单**：B4a = 446 + 447 修复（已落地）、**B4b = 448（已落地：`ReadmeWebView` 能力注入 +
@@ -25,7 +25,10 @@
 > `Motion.kt` / `MotionLevel.kt` 搬进 `:ui-kit`，附 `MotionSettings` 注入接口）**、**B4c2 = 453（已落地：
 > `Theme.kt` / `ThemeMode` / `ThemeRuntime` 搬进 `:ui-kit`，附 `ThemeSettings` / `ThemeFonts` 两个注入接口 +
 > `Typography.withFamily` 函数级拆出；`LocalBrowseStrings` 的 provide 挑到 `:app` 根）**。
-> **下一单 = 454 = B5**（Issue / PR 只读）。
+> **454 落地 B5a**（Issue 详情只读内容搬进 `:feature-browse`：数据 + 可空写回调 + 两个插槽，
+> 取数与写链路留 `:app`）。**B5 由本会话按用户授权自行拆成 B5a / B5b / B5c**：
+> B5a = 454（Issue 详情）、B5b = 455（PR / 提交详情）、B5c = 456（目标页独占字符串搬进模块 `res`）。
+> **下一单 = 455 = B5b**。
 > 449 插了一单登录引导真机修复二；450 空号（并发会话的 451 先落地，版本码只涨不退）。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
@@ -216,9 +219,19 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
       （同步初值 + `Flow<Unit>` 重算信号，模块用 `produceState` 订阅）；`Typography.withFamily`
       函数级拆出到 `theme/TypographyFamily.kt`；`MainActivity` 先装两个实现再 `init`；
       `:ui-kit` 12 条测试、`:app` 1674 / 0 / 1。**改变了模块 ABI**。
-  8. **B5** ⬜ 下一单（454）Issue / PR 只读（写入口留 `:app`，lite 传 null）。
-  9. **B6** 仓库概览 / 列表 / 文件树 / 搜索 / 首页。
-  10. **B7** `:app` 依赖倒置并删重复 + **包名收敛**（`com.branchbase.uikit` / `com.branchbase.theme`）；
+  8. **B5a** ✅ **已落地（454）** Issue 详情只读内容搬进 `:feature-browse`（`IssueDetailContent.kt`）：
+      页面 API 按规格 §4.2 收敛为「数据 + 回调」—— `IssueDetailView`（数据）+ `IssueDetailActions?`
+      （写入口，lite 传 `null` 即只读）+ 主帖富文本 / 吸底输入器两个插槽；取数（缓存 / 引擎 / 本地反应登记表）
+      与写链路（评论 / 反应 / 删除 / 关闭 / 重开）留在 `:app`。**关键决策**：§4.1 的 `BrowseEngine` /
+      `BrowseCache` / `BrowsePrefs` / `BrowseNavigator` 至今没有实现也没有调用方，B5 不为它们落实现 ——
+      按 §4.2 走「壳取数、模块只渲染」，不预先发明没有调用方的 API（规格 §6）。文案仍走 key
+      （`LocalBrowseStrings` 新增「带参数」与「模型层 `BrowseText`」两个重载 + 32 个 key），`res` 不搬。
+      **B5 由本会话按用户授权（2026-12-05）自行拆成三单**：B5a = 454（本条）、B5b = 455（PR / 提交详情）、
+      B5c = 456（目标页独占字符串搬进模块 `res`，两套 R 类混用）。
+  9. **B5b** ⬜ 下一单（455）PR / 提交详情只读内容（合并子页与「拉到本地解决」入口留 `:app`）。
+  10. **B5c** ⬜（456）目标页独占字符串搬进 `:feature-browse` 的 `res`（按「谁独占谁拥有」）。
+  11. **B6** ⬜（457）仓库概览 / 列表 / 文件树 / 搜索 / 首页。
+  12. **B7** ⬜（458）`:app` 依赖倒置并删重复 + **包名收敛**（`com.branchbase.uikit` / `com.branchbase.theme`）；
       之后才建 `:appLite` 壳。
 - 每批验收：`:app:testDebugUnitTest` + 相关模块测试 + `assembleDebug` / `assemblePerfBeta` +
   `apk-stats.py` + i18n / EN 门禁 + 真机冒烟，CI / Beta 全绿再进下一批（细节见规格 §5 / §6）。

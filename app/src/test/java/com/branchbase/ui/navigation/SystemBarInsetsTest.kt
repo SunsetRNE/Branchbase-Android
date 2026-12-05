@@ -49,7 +49,9 @@ class SystemBarInsetsTest {
     private val fullScreenPages = listOf(
         // 仓库树：详情 / 列表 / 流程 / 决策
         "src/main/java/com/branchbase/ui/repository/JobLogScreen.kt",
-        "src/main/java/com/branchbase/ui/repository/IssueDetailScreen.kt",
+        // B5a（versionCode 454）起 Issue 详情的整页框（Column + 系统栏内边距）在 :feature-browse 的
+        // IssueDetailContent.kt 里；:app 侧只剩取数 / 写链路 / 输入器。
+        "../feature-browse/src/main/java/com/branchbase/ui/repository/IssueDetailContent.kt",
         "src/main/java/com/branchbase/ui/repository/RepositoryDetailScreens.kt",
         "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt",
         "src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt",

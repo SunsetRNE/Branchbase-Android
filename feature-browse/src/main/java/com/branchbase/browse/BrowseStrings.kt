@@ -27,9 +27,27 @@ import androidx.compose.runtime.staticCompositionLocalOf
  */
 interface BrowseStrings {
 
-    /** [key] 对应的当前语言文案（壳侧映射成自己的资源；参数留给后面批次按需扩）。 */
+    /** [key] 对应的当前语言文案（壳侧映射成自己的资源）。 */
     @Composable
     fun text(key: BrowseTextKey): String
+
+    /**
+     * 带参数的文案（versionCode 454 / B5a 起）：参数顺序与壳资源里的 `%1$s` / `%2$d` 对应。
+     *
+     * 页面层有不少「一句话里嵌变量」的文案（`%s 在 %s 评论了` / `显示更早的 %d 条`），
+     * 它们的语序由资源决定 —— 模块不能自己拼字符串（英文语序会错），所以参数原样交给壳。
+     */
+    @Composable
+    fun text(key: BrowseTextKey, vararg args: Any): String
+
+    /**
+     * 模型层文案（[BrowseText]：key + 参数，参数可嵌套）→ 当前语言的一句话（B5a 起）。
+     *
+     * 时间线事件行渲染的就是模型层给的 [BrowseText]（`TimelineEntry.Event.text`）；
+     * 解析仍在壳里（`toLocalizedText()` + `LocalizedText.resolve()`），模块不碰资源。
+     */
+    @Composable
+    fun text(text: BrowseText): String
 }
 
 /** 模块组合函数读文案的入口；壳必须在根组合里 provide（见 [BrowseStrings]）。 */

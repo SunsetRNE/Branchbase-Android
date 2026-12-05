@@ -929,10 +929,77 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
    但钉子要钉「provide 在 `BranchbaseTheme` 之外」，否则哪天有人把它挪回主题层就又反向了；
    ④ **baseline profile 的条目跟 facade 类名走** —— 函数级拆出换了文件名，规则要补一条。
 
+   ㉙ **B5a：Issue 详情只读内容搬进 `:feature-browse`（数据 + 可空写回调 + 两个插槽）**
+   （2026-12-05，versionCode 454）：
+   B5 的第一单。**B5 由本会话按用户授权（2026-12-05「按符号审完一单做不完可以自己拆」）拆成三单**：
+   **B5a = 454**（本条，Issue 详情）、**B5b = 455**（PR / 提交详情）、**B5c = 456**（目标页独占字符串搬进模块 `res`）。
+   拆的理由：两个页面的注入面根本不同 —— Issue 的写链路是「评论 / 反应 / 删除 / 关闭 / 重开」（6 个远端端点 +
+   本地反应登记表），PR 的是「合并子页 + 拉到本地解决」（`ui.decision` 的决策页 + 本地仓库探测）；
+   字符串搬迁还要让 `:app` 与模块混用两套 R 类并过 i18n 门禁。混在一单里，任何一次 CI 红了都定位不到是哪一层。
+
+   - **关键决策（写进文档）**：§4.1 的 `BrowseEngine` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator`
+     到 B5 之前**只有接口、`:app` 侧零实现、零调用方**。B5 不为它们落实现 —— 按规格 §4.2 走
+     **「数据 + 回调」**：壳取数（缓存新鲜度、账号命名空间、本地登记表都在 `:app`），模块只渲染；
+     不预先发明没有调用方的 API（规格 §6），也不把引擎 / 缓存 / `:translate` / `:imageviewer` / `:editor` 搬进模块。
+     这四个接口保持「只有接口」的状态，等 B6 真正有第二个数据源需求时再落实现。
+   - **搬进模块**（新文件 `ui/repository/IssueDetailContent.kt`，961 行）：页头（返回 / 复制链接 / ⋮ 菜单 / 分享）、
+     状态徽章三态、标题 / 标签 / 指派者 / 里程碑、主帖卡（徽章 + MarkdownBody 或富文本插槽 + 反应行）、
+     时间线筛选条、「显示更早的评论」、评论卡（作者 / 协作者徽章、⋮ 菜单、长评折叠、反应行）、事件行、
+     加载态与失败态，以及纯函数 `applyReactionDelta` / `needsRichRenderer` / `entryKey` /
+     `filterTimeline` / `visibleTimelineEntries`（后三个 `internal`，前两个壳在用所以 public）。
+   - **留在 `:app`**（`IssueDetailScreen.kt` 1,494 → 约 700 行）：取数（`PageCache` + `SearchCacheManager` +
+     `RustBridge` + `IssueReactionStore` 的 `hydrateMine`）、6 个写端点、乐观更新、吸底输入器
+     （`CommentComposer` / 工具栏 / 预览）、删除二次确认框、编辑态的 `PageBackHandler`。
+   - **页面 API**：`IssueDetailContent(view: IssueDetailView, onBack, relativeTime, listBottomPadding,
+     scrollToEnd, onScrollToEndHandled, actions: IssueDetailActions?, richBody, composer)` ——
+     `IssueDetailActions?` 是可空写入口（lite 传 `null` 即只读：反应行不显示「＋」且不可点、
+     评论菜单没有编辑 / 删除、任务清单不可勾）；`richBody` / `composer` 两个插槽把 WebView 能力与输入器
+     留在壳里。相对时间带复数（`LocalizedText.plural`），模块不碰资源，所以由壳注入（默认原样透出 ISO）。
+   - **文案**：模块只出 key —— `BrowseTextKey` 新增 32 个（Issue 详情只读内容用到的全部），
+     `BrowseStrings` 增加两个重载（`text(key, vararg args)` 带参数、`text(text: BrowseText)` 模型层文案），
+     壳 `browse/BrowseTextShell.kt` 补 32 行穷尽映射、`browse/BrowseStringsShell.kt` 补两个实现。
+     **`res` 本单不搬**（B5c）：key 化已经让 lite 壳可以映射到自己的一套资源，物理搬迁只影响资源归属，
+     却要让 `:app` 与模块混用两套 R 类 —— 单独一单、单独回滚。
+   - **删掉一处死代码**：`CommentShell`（`IssueDetailScreen.kt` 里的 private 组合函数，全仓零调用方）——
+     它唯一依赖的 `ReactionRow` 搬进模块后它编不过；为它把 `ReactionRow` 公开成模块 API 更糟（无调用方的公开面）。
+   - **依赖**：`:feature-browse` 加 `coil-compose`（作者头像的 `AsyncImage`；只用图片加载，不依赖 `:imageviewer`）。
+   - **测试**：模块新增 `IssueDetailContentTest`（**10 条**纯函数：反应增减 / key / 富文本判定 / 筛选 / 首屏 30 条）；
+     `:app` 新增 `IssueDetailShellWiringTest`（**4 条**：模块不许碰取数与写端点符号、壳必须接上写入口与插槽、
+     模块与壳不同文件名、文案入口三个重载都实现）；3 个按路径读 `IssueDetailScreen.kt` 的源码钉子改读模块
+     （`EmphasisSurfaceColorTest` 的筛选 chip、`UiTextResourcesTest` 的状态标签、`SystemBarInsetsTest` 的整页框）。
+     **新条数口径**：`:app` **1678 / 0 / 1 skipped**（1674 + 4）、`:feature-browse` **106 / 0 / 0**（96 + 10）、
+     `:ui-kit` 12、`:core-json` 14、`:editor` 17、`:joblogs` 22、`:downloader` 47、`:imageviewer` 10；
+     `:translate` 本机仍有 9 条已知的中文方法名 `NoClassDefFoundError`（不算本单）。
+
+   **本批改变了模块 ABI**（规格 §4.3）：新增 `IssueDetailContent` / `IssueDetailView` / `IssueDetailActions` /
+   `IssueTimelineFilter` / `applyReactionDelta` / `needsRichRenderer` + `BrowseStrings` 的两个重载 + 32 个 key。
+   验证：本机 `assembleDebug`（6m39s）与 `assemblePerfBeta`（12m21s）分开跑，两个包 `aapt2` 都是
+   **versionCode 454**；debug 34,633,845 B、perfBeta **17,625,720 B**；`apk-stats` class_defs **6,294**、icons 0、
+   `Lcom/branchbase/*` 11、`baseline.prof` 5,056 B / profm 729 B、四项断言通过；模块源码扫描
+   （`:ui-kit/src` + `:feature-browse/src` + `:core-json/src`）0 处 `com.branchbase.R`、0 处 `AppPrefs` /
+   `SessionRepository` / `RustBridge`、0 处取数 / 写端点符号；i18n / EN / variants / variant-matrix
+   四项门禁通过；未改 Rust（cargo test 未跑）。**真机冒烟未验**（识屏不可用）。
+   **一处数字要记**：`baseline.prof` 从 453 的 6,068 B 变成 5,056 B（`profm` 716 → 729 B）——
+   `baseline-prof.txt` 里**没有任何一条规则指向被搬走的类**（只有 `ReadmeWebViewKt`，本单没动它），
+   所以不是「规则被丢掉」，而是编译产物随 R8 输出 / dex 布局变化；`apk-stats --require-baseline-profile` 通过。
+   **真机冒烟未验**（识屏不可用）。
+   **踩点**：① **`@Composable` 的文案不能放进非 `@Composable` 的回调** —— `onLinkClick` / `onCopyCode` /
+   `onClick` 里直接调 `s.text(...)` 编译不过（`@Composable invocations can only happen from the context of a
+   @Composable function`），要在组合期先把字符串取好；② **`Primer.*` 是 `@Composable` 取值** ——
+   `statePillOf` 搬进模块后必须补 `@Composable`（`:app` 里它本来就带着）；③ 源码扫描钉子按字面量命中 KDoc，
+   模块 KDoc 里不能写取数 / 写端点符号名；④ 壳侧薄封装必须换文件名（同包同名 → 重复 facade 类）。
 
 ---
 
-## 三、`versionCode` 流水（当前：453 → 424）
+## 三、`versionCode` 流水（当前：454 → 424）
+
+- **454**：B5a —— Issue 详情的只读内容搬进 `:feature-browse`（新文件 `IssueDetailContent.kt`）：
+  页面 API 按规格 §4.2 收敛为「数据 + 回调」（`IssueDetailView` + 可空 `IssueDetailActions` +
+  主帖富文本 / 吸底输入器两个插槽），取数（缓存 / 引擎 / 本地反应登记表）与 6 个写端点留在 `:app`；
+  **不为 §4.1 的四组接口落实现**（至今零调用方）；`BrowseTextKey` +32、`BrowseStrings` +2 个重载、
+  壳映射补齐；`res` 不搬（留给 B5c）；删掉死代码 `CommentShell`。模块新增 10 条纯函数测试、
+  `:app` 新增 4 条接线钉子（`:app` 1678 / 0 / 1、`:feature-browse` 106 / 0 / 0）。**改变了模块 ABI**；
+  两个包 `aapt2` 都是 454 —— 见 §二 2.0.1 ㉙（一次提交，故 +1）。
 
 - **453**：B4c2 —— `Theme.kt`（240 → 263）/ `ThemeMode` / `ThemeRuntime`（41 → 77）搬进 `:ui-kit`（包名不变），
   `Typography.withFamily` 函数级拆出到 `theme/TypographyFamily.kt`；`ThemeMode` 不再带 `labelRes`

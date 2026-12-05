@@ -46,15 +46,26 @@ class UiTextResourcesTest {
 
     @Test
     fun `Issue 状态标签走资源`() {
-        val src = source("src/main/java/com/branchbase/ui/repository/IssueDetailScreen.kt")
+        // B5a（versionCode 454）起状态徽章搬进 :feature-browse 的 IssueDetailContent.kt：
+        // 模块只出 key，壳（browse/BrowseTextShell.kt）映射成自己的 R.string。
+        val src = source("../feature-browse/src/main/java/com/branchbase/ui/repository/IssueDetailContent.kt")
         assertFalse("Issue 状态 pill 不许再写死中文", src.contains("StatePill(\"开启\""))
         listOf(
-            "issue_state_open",
-            "issue_state_closed_not_planned",
-            "issue_state_closed_completed",
-            "issue_state_closed",
+            "BrowseTextKey.ISSUE_STATE_OPEN",
+            "BrowseTextKey.ISSUE_STATE_CLOSED_NOT_PLANNED",
+            "BrowseTextKey.ISSUE_STATE_CLOSED_COMPLETED",
+            "BrowseTextKey.ISSUE_STATE_CLOSED",
+        ).forEach { key ->
+            assertTrue("IssueDetailContent 必须引用 $key", src.contains(key))
+        }
+        val shell = source("src/main/java/com/branchbase/browse/BrowseTextShell.kt")
+        listOf(
+            "R.string.issue_state_open",
+            "R.string.issue_state_closed_not_planned",
+            "R.string.issue_state_closed_completed",
+            "R.string.issue_state_closed",
         ).forEach { id ->
-            assertTrue("IssueDetailScreen 必须引用 R.string.$id", src.contains("R.string.$id"))
+            assertTrue("壳映射必须把状态 key 接到 $id", shell.contains(id))
         }
     }
 

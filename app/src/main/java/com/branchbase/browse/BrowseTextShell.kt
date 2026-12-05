@@ -85,6 +85,40 @@ internal fun BrowseTextKey.res(): Int = when (this) {
     // ── Markdown 正文（versionCode 446 / B4a） ──
     BrowseTextKey.STATE_COMPLETED -> R.string.state_completed
     BrowseTextKey.ACTION_COPY -> R.string.action_copy
+
+    // ── Issue 详情只读内容（versionCode 454 / B5a） ──
+    BrowseTextKey.ACTION_BACK -> R.string.action_back
+    BrowseTextKey.ACTION_MORE -> R.string.action_more
+    BrowseTextKey.ACTION_COPY_LINK -> R.string.action_copy_link
+    BrowseTextKey.ACTION_OPEN_IN_BROWSER -> R.string.action_open_in_browser
+    BrowseTextKey.ACTION_SHARE -> R.string.action_share
+    BrowseTextKey.ACTION_SHARE_ISSUE -> R.string.action_share_issue
+    BrowseTextKey.ACTION_SHOW_EARLIER -> R.string.action_show_earlier
+    BrowseTextKey.ACTION_COLLAPSE -> R.string.action_collapse
+    BrowseTextKey.ACTION_EXPAND_FULL_TEXT -> R.string.action_expand_full_text
+    BrowseTextKey.ACTION_ADD_REACTION -> R.string.action_add_reaction
+    BrowseTextKey.ACTION_COPY_COMMENT_LINK -> R.string.action_copy_comment_link
+    BrowseTextKey.ACTION_COPY_MARKDOWN -> R.string.action_copy_markdown
+    BrowseTextKey.ACTION_EDIT_COMMENT -> R.string.action_edit_comment
+    BrowseTextKey.ACTION_DELETE_COMMENT -> R.string.action_delete_comment
+    BrowseTextKey.FILTER_ALL -> R.string.filter_all
+    BrowseTextKey.ISSUE_TIMELINE_COMMENTS_ONLY -> R.string.issue_timeline_comments_only
+    BrowseTextKey.ISSUE_TIMELINE_EVENTS_ONLY -> R.string.issue_timeline_events_only
+    BrowseTextKey.ISSUE_STATE_OPEN -> R.string.issue_state_open
+    BrowseTextKey.ISSUE_STATE_CLOSED -> R.string.issue_state_closed
+    BrowseTextKey.ISSUE_STATE_CLOSED_COMPLETED -> R.string.issue_state_closed_completed
+    BrowseTextKey.ISSUE_STATE_CLOSED_NOT_PLANNED -> R.string.issue_state_closed_not_planned
+    BrowseTextKey.LABEL_ISSUE_META -> R.string.label_issue_meta
+    BrowseTextKey.LABEL_COMMENTED_AT -> R.string.label_commented_at
+    BrowseTextKey.LABEL_COMMENT_ACTIONS -> R.string.label_comment_actions
+    BrowseTextKey.LABEL_PLUS -> R.string.label_plus
+    BrowseTextKey.SUFFIX_EDITED -> R.string.suffix_edited
+    BrowseTextKey.ERROR_LOAD_FAILED -> R.string.error_load_failed
+    BrowseTextKey.ERROR_NO_BROWSER -> R.string.error_no_browser
+    BrowseTextKey.TOAST_LINK_COPIED -> R.string.toast_link_copied
+    BrowseTextKey.TOAST_CODE_COPIED -> R.string.toast_code_copied
+    BrowseTextKey.TOAST_COMMENT_LINK_COPIED -> R.string.toast_comment_link_copied
+    BrowseTextKey.TOAST_MARKDOWN_COPIED -> R.string.toast_markdown_copied
 }
 
 /** 模块文案的资源 ID（`:app` 的单测按资源 ID 断言事件文案时用；渲染走 [toLocalizedText]）。 */

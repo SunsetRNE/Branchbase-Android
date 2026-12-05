@@ -1,35 +1,22 @@
 package com.branchbase.ui.repository
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
-import androidx.annotation.StringRes
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -38,7 +25,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,12 +40,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.branchbase.R
 import com.branchbase.browse.BrowseText
 import com.branchbase.browse.BrowseTextKey
@@ -70,30 +53,28 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.engineErrorText
 import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.navigation.PageBackHandler
-import com.branchbase.ui.resolve
+import com.branchbase.ui.navigation.barAwareBottomPadding
 import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.selectionColor
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * Issue 单消息页（需求 ④，对标 github.com issue 页）。
+ * Issue 单消息页的**壳**（需求 ④，对标 github.com issue 页）。
  *
- * 与改造前的差别（改造前只有：返回栏 + 标题/状态/作者 + 标签 + 正文 + 评论列表）：
- * - **头部**：状态徽章三态（开启 / 已关闭（已完成）/ 已关闭（不计划实施））、带颜色的标签、
- *   指派者、里程碑、评论数；
- * - **时间线**：评论与事件（labeled / assigned / referenced / milestoned / closed / reopened / renamed…）
- *   按时间混排；拿不到 timeline 时自动降级为「只有评论」，页面结构不变；
- * - **评论卡**：作者/协作者徽章、反应（可加可撤）、⋮ 菜单（复制链接 / 复制 Markdown / 浏览器打开）、
- *   长评折叠；
- * - **正文**：原生 Markdown 渲染（粗斜体 / 行内代码 / 代码块 + 复制 / 列表 / 任务清单 / 引用 / @提及 / #编号），
- *   含 HTML 或图片的主帖退回 WebView 渲染（保真优先）；
- * - **筛选**：全部 / 仅评论 / 仅事件；
- * - **吸底输入器**：写 / 预览切换、Markdown 工具栏、随内容自增高、落笔即启用「评论」、
- *   「关闭并评论 ▾」区分「已完成 / 不计划实施」。
+ * ## 这一页拆成了两层（versionCode 454 / B5a）
+ *
+ * - **只读渲染**在 `:feature-browse` 的 `IssueDetailContent.kt`：页头 / 状态徽章 / 主帖卡 /
+ *   时间线筛选条 / 评论卡 / 反应行 / 事件行 / 加载与失败态 —— 给数据就能画出来；
+ * - **本文件**留取数与写链路：缓存与引擎请求、本地反应登记表（[IssueReactionStore]）、
+ *   评论 / 反应 / 删除 / 关闭 / 重开这些远端写操作、吸底输入器与删除确认框。
+ *   写入口通过 [IssueDetailActions] 注入回模块（可空 = 只读，lite 传 `null`），
+ *   输入器与主帖富文本各走一个插槽。
+ *
+ * 行为与拆分前逐条一致：编辑态的返回键仍然先退编辑（[PageBackHandler]），
+ * 提交成功后仍然滚到时间线末尾，乐观更新仍然只改本地状态。
  *
  * 远端写操作全部走已有或本次补齐的桥接：
  * `createIssueComment` / `updateIssueState`（带 state_reason）/ `postJson` + `deleteJson`（反应）。
@@ -110,14 +91,11 @@ fun IssueDetailScreen(
     val (host, token, login) = sessionInfo(sessionJson)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
 
     var detail by remember { mutableStateOf<IssueDetail?>(null) }
     var entries by remember { mutableStateOf<List<TimelineEntry>>(emptyList()) }
     var bodyHtml by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
-    var filter by remember { mutableStateOf(TlFilter.ALL) }
-    var showAllOlder by remember { mutableStateOf(false) }
 
     // 输入器
     var draft by remember { mutableStateOf("") }
@@ -133,7 +111,6 @@ fun IssueDetailScreen(
 
     // 本地交互态（不进网络的状态放这里，避免为了一个勾/一个折叠重拉整页）
     val reactionsBusy = remember { mutableStateMapOf<String, Boolean>() }
-    val expandedComments = remember { mutableStateMapOf<Long, Boolean>() }
 
     val issueUrl = "https://github.com/$owner/$repo/issues/$number"
 
@@ -245,7 +222,7 @@ fun IssueDetailScreen(
     }
 
     /** 反应：POST 添加 / DELETE 撤销；反应 id 存在本地（GitHub 的计数对象不带「我是哪一个」）。 */
-    fun toggleReaction(comment: CommentItem?, content: String) {
+    fun toggleReactionRemote(comment: CommentItem?, content: String) {
         val scopeKey = comment?.let { "c${it.id}" } ?: "issue"
         val key = "$owner/$repo#$number:$scopeKey:$content"
         if (reactionsBusy[key] == true) return
@@ -288,7 +265,7 @@ fun IssueDetailScreen(
     }
 
     /** 勾选任务清单 / 改错别字：GitHub 没有「只改一个勾」的接口，必须 PATCH 整段正文 */
-    fun patchCommentBody(comment: CommentItem, newBody: String) {
+    fun patchCommentBodyRemote(comment: CommentItem, newBody: String) {
         scope.launch {
             val err = RustBridge.updateIssueComment(host, token, owner, repo, comment.id, newBody)
             if (err == null) {
@@ -305,7 +282,7 @@ fun IssueDetailScreen(
         }
     }
 
-    fun patchIssueBody(newBody: String) {
+    fun patchIssueBodyRemote(newBody: String) {
         scope.launch {
             val err = RustBridge.updateIssueBody(host, token, owner, repo, number, newBody)
             if (err == null) {
@@ -413,192 +390,72 @@ fun IssueDetailScreen(
         }
     }
 
-    val comments = remember(entries) { entries.filterIsInstance<TimelineEntry.Comment>() }
-    val filtered = remember(entries, filter) {
-        when (filter) {
-            TlFilter.ALL -> entries
-            TlFilter.COMMENT -> entries.filterIsInstance<TimelineEntry.Comment>()
-            TlFilter.EVENT -> entries.filterIsInstance<TimelineEntry.Event>()
-        }
-    }
-    // 「显示更早的评论」：timeline 首屏可能很长，默认只画最近 30 条，避免一屏一个巨型 Lazy 列表
-    val visibleEntries = remember(filtered, showAllOlder) {
-        if (showAllOlder || filtered.size <= OLDER_THRESHOLD) filtered
-        else listOf(filtered.first()) + filtered.takeLast(OLDER_THRESHOLD - 1)
-    }
-    val hiddenCount = filtered.size - visibleEntries.size
+    // 写入口注回模块（可空 = 只读；标准版这里给全）。
+    val actions = object : IssueDetailActions {
+        override fun toggleReaction(comment: CommentItem?, content: String) =
+            toggleReactionRemote(comment, content)
 
-    // 提交成功后滚到时间线末尾：新评论在最后，不滚过去用户会以为没发出去
-    LaunchedEffect(pendingScrollToEnd, visibleEntries.size) {
-        if (pendingScrollToEnd) {
-            listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+        override fun toggleTask(comment: CommentItem?, task: MdBlock.Task) {
+            if (comment == null) {
+                patchIssueBodyRemote(toggleTaskLine(detail?.body.orEmpty(), task.line, !task.checked))
+            } else {
+                patchCommentBodyRemote(comment, toggleTaskLine(comment.body, task.line, !task.checked))
+            }
+        }
+
+        override fun editComment(comment: CommentItem) {
+            editing = comment
+            draft = comment.body
+            previewTab = false
             pendingScrollToEnd = false
         }
+
+        override fun deleteComment(comment: CommentItem) {
+            deleting = comment
+        }
     }
 
-    Column(
-        Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
-    ) {
-        IssueAppBar(
+    IssueDetailContent(
+        view = IssueDetailView(
             number = number,
             repoFullName = "$owner/$repo",
             issueUrl = issueUrl,
-            onBack = onBack,
-        )
-
-        when {
-            loading && detail == null -> IssueLoading()
-            detail == null -> IssueCenteredText(stringResource(R.string.error_load_failed))
-            else -> {
-                BranchbaseLazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = 12.dp),
-                ) {
-                    item(key = "head") { IssueHead(detail!!) }
-
-                    // 主帖：与评论同构（网页版也是把正文作为时间线的第一张卡）
-                    item(key = "body") {
-                        val d = detail!!
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, Primer.Blue500.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
-                        ) {
-                            CommentHeader(
-                                author = d.author,
-                                avatarUrl = d.authorAvatar,
-                                badgeRes = R.string.badge_author,
-                                // 主帖的徽章恒为「作者」：这里就是 issue 作者本人
-                                isAuthor = true,
-                                createdAt = d.createdAt,
-                                edited = false,
-                            ) {}
-                            if (d.body.isNotBlank()) {
-                                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                                    val html = bodyHtml
-                                    if (html != null) {
-                                        // 含 HTML / 图片的主帖退回 WebView 渲染（保真优先），
-                                        // 代价是任务清单不可点：富文本里定位到具体某个勾的代价远高于收益。
-                                        // 分支传空串 = 用 HEAD 兜底：这里拿不到仓库默认分支，
-                                        // 写死 "main" 会让默认分支是 master 的仓库图片/相对链接全 404。
-                                        ReadmeWebView(html, host, owner, repo, "", login, token, onLinkClick = {})
-                                    } else {
-                                        MarkdownBody(
-                                            source = d.body,
-                                            linkBase = MarkdownLinkBase("https://$host", owner, repo),
-                                            onLinkClick = { openLink(context, it) },
-                                            onCopyCode = { copyToClipboard(context, it, context.getString(R.string.toast_code_copied)) },
-                                            onToggleTask = if (d.author == login) {
-                                                ({ task ->
-                                                    patchIssueBody(toggleTaskLine(d.body, task.line, !task.checked))
-                                                })
-                                            } else {
-                                                null
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                            ReactionRow(d.reactions, { content -> toggleReaction(null, content) }, ::emojiOf)
-                        }
-                    }
-
-                    // 时间线筛选条
-                    item(key = "filter") {
-                        TimelineFilterRow(
-                            filter = filter,
-                            onChange = { filter = it },
-                            commentCount = comments.size,
-                            eventCount = entries.size - comments.size,
-                        )
-                    }
-
-                    if (hiddenCount > 0) {
-                        item(key = "older") {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .border(1.dp, Primer.Gray300, RoundedCornerShape(9.dp))
-                                    .clickable { showAllOlder = true }
-                                    .padding(vertical = 9.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    stringResource(R.string.action_show_earlier, hiddenCount),
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Primer.Blue500,
-                                )
-                            }
-                        }
-                    }
-
-                    itemsIndexed(visibleEntries, key = { _, e -> entryKey(e) }) { _, entry ->
-                        // 发评论 / 删评论 / 切筛选时，时间线整条滑入滑出，而不是瞬间重排
-                        Box(Modifier.animateItem()) {
-                        when (entry) {
-                            is TimelineEntry.Comment -> {
-                                val expanded = expandedComments[entry.comment.id] == true
-                                val mineComment = entry.comment.author == login
-                                CommentCard(
-                                    comment = entry.comment,
-                                    // 评论里的 @提及 / #编号 / 相对链接要自己补全成 URL（本地解析，
-                                    // 没有 GitHub 服务端那层 base 解析），否则这些短写法点不动
-                                    linkBase = MarkdownLinkBase("https://$host", owner, repo),
-                                    expanded = expanded,
-                                    onToggleExpand = { expandedComments[entry.comment.id] = !expanded },
-                                    onToggleReaction = { content -> toggleReaction(entry.comment, content) },
-                                    onCopyCode = { copyToClipboard(context, it, context.getString(R.string.toast_code_copied)) },
-                                    onLinkClick = { openLink(context, it) },
-                                    onCopyLink = { copyToClipboard(context, "$issueUrl#issuecomment-${entry.comment.id}", context.getString(R.string.toast_comment_link_copied)) },
-                                    onCopyMarkdown = { copyToClipboard(context, entry.comment.body, context.getString(R.string.toast_markdown_copied)) },
-                                    onOpenBrowser = { openLink(context, issueUrl) },
-                                    canEdit = mineComment,
-                                    onEdit = {
-                                        editing = entry.comment
-                                        draft = entry.comment.body
-                                        previewTab = false
-                                        pendingScrollToEnd = false
-                                    },
-                                    onDelete = { deleting = entry.comment },
-                                    onToggleTask = { task ->
-                                        patchCommentBody(
-                                            entry.comment,
-                                            toggleTaskLine(entry.comment.body, task.line, !task.checked),
-                                        )
-                                    },
-                                    linkBusy = reactionsBusy.values.any { it },
-                                )
-                            }
-                            is TimelineEntry.Event -> EventRow(entry)
-                        }
-                        }
-                    }
-                }
-
-                CommentComposer(
-                    draft = draft,
-                    onDraft = { draft = it },
-                    previewTab = previewTab,
-                    onPreviewTab = { previewTab = it },
-                    submitting = submitting,
-                    issueClosed = detail?.isOpen == false,
-                    closeMenu = closeMenu,
-                    onCloseMenu = { closeMenu = it },
-                    onComment = { submit(draft, null) },
-                    onCommentAndClose = { reason -> submit(draft, reason) },
-                    onReopen = { reopen() },
-                    editingAuthor = editing?.author,
-                    onCancelEdit = { cancelEdit() },
-                )
-            }
-        }
-    }
+            detail = detail,
+            entries = entries,
+            loading = loading,
+            viewer = login,
+            bodyHtml = bodyHtml,
+            linkBase = MarkdownLinkBase("https://$host", owner, repo),
+            reactionsBusy = reactionsBusy.values.any { it },
+        ),
+        onBack = onBack,
+        relativeTime = ::shortTime,
+        // 悬浮栏可见时列表尾部要让位（与拆之前的 BranchbaseLazyColumn 同一口径）
+        listBottomPadding = barAwareBottomPadding(12.dp, LocalFloatingBarReservedHeight.current),
+        scrollToEnd = pendingScrollToEnd,
+        onScrollToEndHandled = { pendingScrollToEnd = false },
+        actions = actions,
+        // 主帖富文本：分支传空串 = 用 HEAD 兜底（这里拿不到仓库默认分支，
+        // 写死 "main" 会让默认分支是 master 的仓库图片/相对链接全 404）
+        richBody = { html -> ReadmeWebView(html, host, owner, repo, "", login, token, onLinkClick = {}) },
+        composer = {
+            CommentComposer(
+                draft = draft,
+                onDraft = { draft = it },
+                previewTab = previewTab,
+                onPreviewTab = { previewTab = it },
+                submitting = submitting,
+                issueClosed = detail?.isOpen == false,
+                closeMenu = closeMenu,
+                onCloseMenu = { closeMenu = it },
+                onComment = { submit(draft, null) },
+                onCommentAndClose = { reason -> submit(draft, reason) },
+                onReopen = { reopen() },
+                editingAuthor = editing?.author,
+                onCancelEdit = { cancelEdit() },
+            )
+        },
+    )
 
     // 删除确认（不可逆操作 → 二次确认）
     deleting?.let { target ->
@@ -672,498 +529,6 @@ private fun DeleteCommentDialog(
             )
         },
     )
-}
-
-@Composable
-private fun IssueLoading() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = Primer.Blue500)
-    }
-}
-
-@Composable
-private fun IssueCenteredText(text: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = 13.sp, color = Primer.TextTertiary)
-    }
-}
-
-// ───────────────────────────────── 顶部栏 ─────────────────────────────────
-
-@Composable
-private fun IssueAppBar(
-    number: Long,
-    repoFullName: String,
-    issueUrl: String,
-    onBack: () -> Unit,
-) {
-    val context = LocalContext.current
-    var menu by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
-            Icon(BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary)
-        }
-        Column(Modifier.weight(1f)) {
-            Text("#$number", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
-            Text(
-                repoFullName,
-                fontSize = 12.sp,
-                color = Primer.TextTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        IconButton(onClick = { copyToClipboard(context, issueUrl, context.getString(R.string.toast_link_copied)) }, modifier = Modifier.size(38.dp)) {
-            Icon(BranchbaseIcons.Filled.ContentCopy, stringResource(R.string.action_copy_link), tint = Primer.IconPrimary, modifier = Modifier.size(18.dp))
-        }
-        Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.size(38.dp)) {
-                Icon(BranchbaseIcons.Filled.MoreVert, stringResource(R.string.action_more), tint = Primer.IconPrimary)
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.action_open_in_browser), fontSize = 13.sp) },
-                    onClick = { menu = false; openLink(context, issueUrl) },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.action_share), fontSize = 13.sp) },
-                    onClick = {
-                        menu = false
-                        runCatching {
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, issueUrl)
-                            }
-                            context.startActivity(Intent.createChooser(send, context.getString(R.string.action_share_issue)))
-                        }
-                    },
-                )
-            }
-        }
-    }
-}
-
-// ───────────────────────────────── 头部 ─────────────────────────────────
-
-private data class StatePill(@StringRes val labelRes: Int, val color: Color)
-
-@Composable
-private fun statePillOf(d: IssueDetail): StatePill = when {
-    d.isOpen -> StatePill(R.string.issue_state_open, Primer.Green500)
-    d.stateReason == "not_planned" -> StatePill(R.string.issue_state_closed_not_planned, Primer.Gray900)
-    d.stateReason == "completed" -> StatePill(R.string.issue_state_closed_completed, Primer.Purple500)
-    else -> StatePill(R.string.issue_state_closed, Primer.Red500)
-}
-
-@Composable
-private fun IssueHead(d: IssueDetail) {
-    val pill = statePillOf(d)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier
-                    .clip(CircleShape)
-                    .background(pill.color)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    if (d.isOpen) BranchbaseIcons.Filled.ErrorOutline else BranchbaseIcons.Filled.Check,
-                    null,
-                    tint = Primer.OnEmphasis,
-                    modifier = Modifier.size(13.dp),
-                )
-                Spacer(Modifier.width(5.dp))
-                // 填充色在深色下整体变浅（Gray900 会翻转成浅底）：字必须用成对反色的 OnEmphasis，
-                // 而不是写死白色。
-                Text(stringResource(pill.labelRes), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Primer.OnEmphasis)
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                stringResource(R.string.label_issue_meta, d.author, shortTime(d.createdAt).resolve(), d.commentsCount),
-                fontSize = 12.sp,
-                color = Primer.TextTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Text(d.title, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary, lineHeight = 26.sp)
-
-        if (d.labels.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                d.labels.take(6).forEach { label ->
-                    Text(
-                        label.name,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = label.onColor,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(label.color)
-                            .padding(horizontal = 9.dp, vertical = 2.dp),
-                    )
-                }
-            }
-        }
-
-        if (d.assignees.isNotEmpty() || d.milestone != null) {
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (d.assignees.isNotEmpty()) {
-                    Icon(BranchbaseIcons.Filled.Person, null, tint = Primer.IconSecondary, modifier = Modifier.size(13.dp))
-                    Spacer(Modifier.width(4.dp))
-                    d.assignees.take(3).forEach { a ->
-                        Text(
-                            "@$a",
-                            fontSize = 12.sp,
-                            color = Primer.TextSecondary,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(end = 8.dp),
-                        )
-                    }
-                }
-                // `IssueDetail` 搬进 :feature-browse 后跨模块属性不做智能转换，绑局部 val
-                val milestone = d.milestone
-                if (milestone != null) {
-                    Icon(BranchbaseIcons.Filled.Tag, null, tint = Primer.IconSecondary, modifier = Modifier.size(13.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(milestone, fontSize = 12.sp, color = Primer.TextSecondary)
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Primer.Gray150))
-    }
-}
-
-// ───────────────────────────────── 时间线筛选 ─────────────────────────────────
-
-private enum class TlFilter(@StringRes val labelRes: Int) {
-    ALL(R.string.filter_all),
-    COMMENT(R.string.issue_timeline_comments_only),
-    EVENT(R.string.issue_timeline_events_only),
-}
-
-@Composable
-private fun TimelineFilterRow(
-    filter: TlFilter,
-    onChange: (TlFilter) -> Unit,
-    commentCount: Int,
-    eventCount: Int,
-) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TlFilter.entries.forEach { f ->
-            val selected = f == filter
-            val count = if (f == TlFilter.EVENT) eventCount else commentCount
-            Text(
-                "${stringResource(f.labelRes)} $count",
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = selectionColor(selected, on = Primer.OnEmphasis, off = Primer.TextSecondary),
-                modifier = Modifier
-                    .padding(end = 6.dp)
-                    .clip(CircleShape)
-                    .background(selectionColor(selected, on = Primer.Gray900, off = Primer.Gray150))
-                    .clickable { onChange(f) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            )
-        }
-    }
-}
-
-// ───────────────────────────────── 评论卡 ─────────────────────────────────
-
-@Composable
-private fun CommentShell(
-    author: String,
-    avatarUrl: String?,
-    @StringRes badgeRes: Int?,
-    createdAt: String,
-    text: String,
-    reactions: List<ReactionSummary>,
-    onCopyCode: (String) -> Unit,
-    onLinkClick: (String) -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .border(1.dp, Primer.Gray200, RoundedCornerShape(10.dp)),
-    ) {
-        CommentHeader(author, avatarUrl, badgeRes, isAuthor = false, createdAt, edited = false) {}
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            MarkdownBody(text, onLinkClick = onLinkClick, onCopyCode = onCopyCode)
-        }
-        if (reactions.isNotEmpty()) {
-            ReactionRow(reactions, {}, ::emojiOf)
-        }
-    }
-}
-
-@Composable
-private fun CommentHeader(
-    author: String,
-    avatarUrl: String?,
-    @StringRes badgeRes: Int?,
-    isAuthor: Boolean,
-    createdAt: String,
-    edited: Boolean,
-    trailing: @Composable () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(Primer.Gray100)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AuthorAvatar(author, avatarUrl, 20)
-        Spacer(Modifier.width(8.dp))
-        Text(author, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
-        if (badgeRes != null) {
-            Spacer(Modifier.width(6.dp))
-            Text(
-                stringResource(badgeRes),
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                // 高亮走**语义位**（isAuthor）而不是比对徽章文案：
-                // 徽章文案迟早要抽成资源并翻译，`badge == "作者"` 会在英文界面上永不成立 ——
-                // 那时表现不是崩溃，而是「作者徽章悄悄变成灰色」，最难发现的一类失效。
-                color = if (isAuthor) Primer.Blue500 else Primer.TextSecondary,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .border(
-                        1.dp,
-                        if (isAuthor) Primer.Blue500.copy(alpha = 0.5f) else Primer.Gray200,
-                        CircleShape,
-                    )
-                    .background(if (isAuthor) Primer.Blue500.copy(alpha = 0.08f) else Color.Transparent)
-                    .padding(horizontal = 7.dp, vertical = 1.dp),
-            )
-        }
-        Spacer(Modifier.width(6.dp))
-        Text(stringResource(R.string.label_commented_at, shortTime(createdAt).resolve()), fontSize = 11.5.sp, color = Primer.TextTertiary)
-        if (edited) {
-            Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.suffix_edited), fontSize = 11.sp, color = Primer.TextTertiary)
-        }
-        Spacer(Modifier.weight(1f))
-        trailing()
-    }
-}
-
-@Composable
-private fun CommentCard(
-    comment: CommentItem,
-    linkBase: MarkdownLinkBase?,
-    expanded: Boolean,
-    onToggleExpand: () -> Unit,
-    onToggleReaction: (String) -> Unit,
-    onCopyCode: (String) -> Unit,
-    onLinkClick: (String) -> Unit,
-    onCopyLink: () -> Unit,
-    onCopyMarkdown: () -> Unit,
-    onOpenBrowser: () -> Unit,
-    canEdit: Boolean,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onToggleTask: ((MdBlock.Task) -> Unit)?,
-    linkBusy: Boolean,
-) {
-    var menu by remember { mutableStateOf(false) }
-    // 长评折叠：超过 [COLLAPSE_CHARS] 先折起来，避免一条贴满日志的评论把时间线顶走
-    val collapsible = comment.body.length > COLLAPSE_CHARS
-    val shown = if (collapsible && !expanded) comment.body.take(COLLAPSE_CHARS) + "\n\n…" else comment.body
-
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .border(
-                1.dp,
-                // 同 CommentHeader：描边高亮也走语义位，不比对徽章文案
-                if (comment.isIssueAuthor) Primer.Blue500.copy(alpha = 0.35f) else Primer.Gray200,
-                RoundedCornerShape(10.dp),
-            )
-            // 长评论「展开/收起」是文本长度变化：让高度做动画，避免整条时间线突然弹跳
-            .animateContentSize(),
-    ) {
-        CommentHeader(
-            comment.author,
-            comment.avatarUrl,
-            comment.badgeRes,
-            isAuthor = comment.isIssueAuthor,
-            comment.createdAt,
-            comment.isEdited,
-        ) {
-            Box {
-                Icon(
-                    BranchbaseIcons.Filled.MoreVert,
-                    stringResource(R.string.label_comment_actions),
-                    tint = Primer.IconSecondary,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { menu = true },
-                )
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_copy_comment_link), fontSize = 13.sp) },
-                        onClick = { menu = false; onCopyLink() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_copy_markdown), fontSize = 13.sp) },
-                        onClick = { menu = false; onCopyMarkdown() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_open_in_browser), fontSize = 13.sp) },
-                        onClick = { menu = false; onOpenBrowser() },
-                    )
-                    if (canEdit) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_edit_comment), fontSize = 13.sp) },
-                            onClick = { menu = false; onEdit() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_delete_comment), fontSize = 13.sp, color = Primer.Red500) },
-                            onClick = { menu = false; onDelete() },
-                        )
-                    }
-                }
-            }
-        }
-
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            MarkdownBody(
-                source = shown,
-                linkBase = linkBase,
-                onLinkClick = onLinkClick,
-                onCopyCode = onCopyCode,
-                // 只有自己的评论能改（服务端也会拒绝别人的），折叠态下不给勾选入口
-                onToggleTask = if (canEdit && !collapsible) onToggleTask else null,
-            )
-            if (collapsible) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (expanded) stringResource(R.string.action_collapse) else stringResource(R.string.action_expand_full_text),
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Primer.Blue500,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onToggleExpand() },
-                )
-            }
-        }
-
-        ReactionRow(comment.reactions, { content -> if (!linkBusy) onToggleReaction(content) }, ::emojiOf)
-    }
-}
-
-/** 反应行：已有反应 + 一个「＋」（展开全部可选 emoji）。 */
-@Composable
-private fun ReactionRow(
-    reactions: List<ReactionSummary>,
-    onToggle: (String) -> Unit,
-    emoji: (String) -> String,
-) {
-    var picker by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            reactions.forEach { r ->
-                Text(
-                    "${emoji(r.content)} ${r.count}",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = selectionColor(r.mine, on = Primer.Blue600, off = Primer.TextSecondary),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        // 点过的反应（r.mine）底色/描边渐变，避免点下去「啪」地变色
-                        .border(
-                            1.dp,
-                            selectionColor(r.mine, on = Primer.Blue500, off = Primer.Gray200),
-                            CircleShape,
-                        )
-                        .background(selectionColor(r.mine, on = Primer.Blue500.copy(alpha = 0.10f)))
-                        .clickable { onToggle(r.content) }
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
-                )
-            }
-            Text(
-                stringResource(R.string.label_plus),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = Primer.TextSecondary,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .border(1.dp, Primer.Gray200, CircleShape)
-                    .clickable { picker = true }
-                    .padding(horizontal = 9.dp, vertical = 3.dp),
-            )
-        }
-        DropdownMenu(expanded = picker, onDismissRequest = { picker = false }) {
-            REACTION_ORDER.forEach { (content, e) ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.action_add_reaction, e), fontSize = 13.sp) },
-                    onClick = { picker = false; onToggle(content) },
-                )
-            }
-        }
-    }
-}
-
-// ───────────────────────────────── 事件行 ─────────────────────────────────
-
-@Composable
-private fun EventRow(entry: TimelineEntry.Event) {
-    val context = LocalContext.current
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(22.dp).clip(CircleShape).background(Primer.Gray150),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                when (entry.kind) {
-                    "closed" -> BranchbaseIcons.Filled.Check
-                    "reopened" -> BranchbaseIcons.Filled.Refresh
-                    "referenced", "cross-referenced" -> BranchbaseIcons.Filled.Sync
-                    "milestoned", "demilestoned" -> BranchbaseIcons.Filled.Tag
-                    "labeled", "unlabeled" -> BranchbaseIcons.Filled.Tag
-                    "assigned", "unassigned" -> BranchbaseIcons.Filled.Person
-                    else -> BranchbaseIcons.Filled.Schedule
-                },
-                null,
-                tint = Primer.IconSecondary,
-                modifier = Modifier.size(12.dp),
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            entry.text.resolve(context),
-            fontSize = 12.5.sp,
-            color = Primer.TextSecondary,
-            lineHeight = 18.sp,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(shortTime(entry.createdAt).resolve(), fontSize = 11.sp, color = Primer.TextTertiary)
-    }
 }
 
 // ───────────────────────────────── 吸底输入器 ─────────────────────────────────
@@ -1418,77 +783,4 @@ private fun hydrateMine(
         r.copy(mine = IssueReactionStore.isMine(context, "$keyPrefix:c${e.comment.id}:${r.content}"))
     }
     TimelineEntry.Comment(e.comment.copy(reactions = updated))
-}
-
-// ───────────────────────────────── 工具 ─────────────────────────────────
-
-private const val COLLAPSE_CHARS = 900
-private const val OLDER_THRESHOLD = 30
-
-/** 时间线条目 → LazyColumn 的稳定 key。 */
-/** 反应列表 +1/-1 的公共实现（主帖与评论共用，避免两处各写一份导致「撤销后计数不为 0 仍显示」）。 */
-private fun applyReactionDelta(
-    list: List<ReactionSummary>,
-    content: String,
-    delta: Int,
-    mine: Boolean,
-): List<ReactionSummary> {
-    val out = list.toMutableList()
-    val idx = out.indexOfFirst { it.content == content }
-    if (idx >= 0) {
-        val old = out[idx]
-        val count = (old.count + delta).coerceAtLeast(0)
-        if (count == 0) out.removeAt(idx) else out[idx] = old.copy(count = count, mine = mine)
-    } else if (delta > 0) {
-        out += ReactionSummary(content, emojiOf(content), 1, mine)
-    }
-    // 固定顺序：+1 / -1 / laugh / hooray / confused / heart / rocket / eyes
-    return out.sortedBy { r -> REACTION_ORDER.indexOfFirst { it.first == r.content } }
-}
-
-private fun entryKey(e: TimelineEntry): String = when (e) {
-    is TimelineEntry.Comment -> "c${e.comment.id}"
-    is TimelineEntry.Event -> "e${e.kind}-${e.createdAt}-${e.text.hashCode()}"
-}
-
-/**
- * 正文是否必须用 WebView 渲染（HTML 标签 / 图片，MarkdownBody 不覆盖这两种）。
- *
- * 正则提到顶层：每打开一条 issue 都会调一次，模式是常量。
- */
-private val HTML_TAG_RE = Regex("</?[A-Za-z][^>]*>")
-
-private fun needsRichRenderer(body: String): Boolean =
-    body.contains(HTML_TAG_RE) || body.contains("![")
-
-@Composable
-private fun AuthorAvatar(login: String, url: String?, size: Int) {
-    Box(
-        Modifier.size(size.dp).clip(CircleShape).background(Primer.Blue500),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (!url.isNullOrBlank()) {
-            AsyncImage(model = url, contentDescription = login, modifier = Modifier.size(size.dp).clip(CircleShape))
-        } else {
-            Text(
-                login.take(1).uppercase().ifBlank { "?" },
-                color = Color.White,
-                fontSize = (size * 0.5).sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
-private fun copyToClipboard(context: Context, text: String, okMessage: String) {
-    runCatching {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("GitHub", text))
-        Toast.makeText(context, okMessage, Toast.LENGTH_SHORT).show()
-    }.onFailure { Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
-}
-
-private fun openLink(context: Context, url: String) {
-    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-        .onFailure { Toast.makeText(context, context.getString(R.string.error_no_browser), Toast.LENGTH_SHORT).show() }
 }

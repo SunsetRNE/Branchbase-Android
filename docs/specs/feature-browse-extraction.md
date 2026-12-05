@@ -24,7 +24,9 @@
 > `com.branchbase.R` → CI 编译失败），`versionCode 447` 补上**（已推送的提交不改写）；
 > **B4b 已在 `versionCode 448` 落地**（`ReadmeWebView` 能力注入 + 首次定义 `BrowseEnhancements` / `TranslateHost` /
 > `ImageHost` / `BrowseServices` / `BrowseFonts` / `BrowseFontPick`）；**B4c1 = 452**（读设置的 3 个组件 + `Motion.kt` / `MotionLevel.kt`）已落地，
-> **B4c2 = 453**（`Theme.kt` / `ThemeMode` / `ThemeRuntime`）待做。
+> **B4c2 = 453**（`Theme.kt` / `ThemeMode` / `ThemeRuntime`）已落地。
+> **B5a 已在 `versionCode 454` 落地**（Issue 详情只读内容搬进 `:feature-browse`，数据 + 可空写回调 + 两个插槽）；
+> **B5 由本会话按用户授权（2026-12-05）自行拆成 B5a / B5b / B5c**（B5b = 455 PR / 提交详情、B5c = 456 独占字符串搬 `res`）。
 > **B2 的其余部分（读设置的 3 个组件、271 个字符串、包名收敛）留到 B3 余下 / B5 / B6 / B7**。
 >
 > 依据：`PLAN.md` §二.3 / §二.4 / §五.3、`docs/specs/BUILD-NOTES.md` §10.3 / §10.6。
@@ -278,9 +280,11 @@ interface BrowseEnhancements {
 | **B4b（448）** ✅ 已落地 | `ReadmeWebView` 能力注入 | `ui/repository/ReadmeWebView.kt`（1,599 行） | 首次定义 `BrowseEnhancements` + `TranslateHost` / `ImageHost`；注入引擎 `resolveLink` / 日志 / 玻璃栏安全阀 / 字体三件套 + `FontPick` / 7 个字体 Web 常量 / 正文 CSS 资产；`ReadmeInterceptGuardTest`、`ReadmeRenderUrlTest` 迁入，其余 README 测试按职责拆 | 文件移回 |
 | **B4c1（452）** ✅ 已落地 | 读设置的 3 个组件 + `Motion.kt` / `MotionLevel.kt`（**用户裁决把 B4c 拆成 B4c1 / B4c2**） | `FloatingCard`（108）、`CardSegments`（113）、`CardDrawer`（167）、`theme/Motion.kt`（629）、`theme/MotionLevel.kt`（199）+ `navigation/ImeVisibility.kt`（函数级拆出） | 两处解耦：枚举不带 `labelRes`（壳侧扩展映射）、档位落盘改注入接口 `MotionSettings`；纯函数测试进模块（`:ui-kit` 7）、接线钉子留 `:app` | 文件移回 |
 | **B4c2（453）** ✅ 已落地 | `Theme.kt` / `ThemeMode` / `ThemeRuntime` 随设置注入接口搬 | `theme/Theme.kt`（240 → 263）、`theme/ThemeRuntime.kt`（41 → 77）、`theme/TypographyFamily.kt`（40，新：`withFamily` 函数级拆出） | 两个注入接口 `ThemeSettings`（档位落盘）/ `ThemeFonts`（原生树字体家族：同步初值 + `Flow<Unit>` 重算信号）；`ThemeMode` 去 `labelRes`（壳侧扩展映射）；`LocalBrowseStrings` 的 provide 挑到 `MainActivity` 的根（`:ui-kit` 不能反过来依赖 `:feature-browse`）；`ThemeModeTest` 随代码进模块（`:ui-kit` 12）、`:app` 新增 `ThemeWiringTest` 9 条（`:app` 1674 / 0 / 1） | 文件移回 |
-| **B5（454）** ⬜ 下一单 | Issue / PR 只读（函数级拆写链路） | `IssueDetailScreen`、`RepositoryDetailScreens` 的只读部分 | 只读分支测试 + 标准版写入口回归；真机 open / merged 状态 | 文件移回 |
-| **B6（455）** | 仓库概览 / 列表 / 文件树 / 搜索 / 首页 | 剩余只读页面 | `:app` 全量测试 + 真机冒烟（首页 → 仓库 → README → Issue → 搜索） | 逐页回滚 |
-| **B7（456）** | `:app` 依赖倒置 + 删除重复；`PLAN` 推进到 `:appLite` 壳 | `:app` 的接线、接口实现 | 两个壳共用同一模块；APK 体积与类数对比；注册表加 `appModule` 时再开 `:appLite` 单 | 恢复 `:app` 直接引用 |
+| **B5a（454）** ✅ 已落地 | Issue 详情只读（函数级拆写链路；**B5 由本会话按用户授权自行拆成 B5a / B5b / B5c**） | `IssueDetailScreen` 的只读部分 → 模块新文件 `ui/repository/IssueDetailContent.kt` | 只读分支测试（模块 10 条纯函数）+ 标准版写入口回归（`:app` 的 `IssueDetailShellWiringTest` 4 条）；真机 open / closed 状态未验（识屏不可用） | 文件移回 |
+| **B5b（455）** ⬜ 下一单 | PR / 提交详情只读 | `RepositoryDetailScreens` 的只读部分（合并子页 `PrMergeScreen` 与「拉到本地解决」入口留 `:app`） | 只读分支测试 + 标准版合并回归 | 文件移回 |
+| **B5c（456）** ⬜ | 目标页独占字符串搬进模块 `res` | 88 个键里 69 个是这两个页面独占；按「谁独占谁拥有」搬（`:app` 与模块混用两套 R 类） | `check-i18n.py --root .` + 壳映射表 | 字符串移回 |
+| **B6（457）** | 仓库概览 / 列表 / 文件树 / 搜索 / 首页 | 剩余只读页面 | `:app` 全量测试 + 真机冒烟（首页 → 仓库 → README → Issue → 搜索） | 逐页回滚 |
+| **B7（458）** | `:app` 依赖倒置 + 删除重复；`PLAN` 推进到 `:appLite` 壳 | `:app` 的接线、接口实现 | 两个壳共用同一模块；APK 体积与类数对比；注册表加 `appModule` 时再开 `:appLite` 单 | 恢复 `:app` 直接引用 |
 
 **每批的共同门禁**：`cargo test`（未改 Rust 时只跑基线）→ `:app:testDebugUnitTest` + 相关模块测试 →
 `assembleDebug` + `assemblePerfBeta`（分开跑）→ `aapt2` versionCode → `apk-stats.py` →
@@ -551,8 +555,50 @@ WebView 多重载一次（可见的字体闪）。② **壳侧薄封装必须换
 「provide 在 `BranchbaseTheme` 之外」，否则哪天被挪回主题层就又反向了；④ **baseline profile 的条目跟
 facade 类名走** —— 函数级拆出换了文件名，规则要补一条。
 
-**中间插了四单构建提速（versionCode 437 / 438 / 439 / 440）**，与本文的批次并行、不占 B 编号：
-437 修发版 workflow 的 compile→package 交接清单（补上 B1 / B2a 漏掉的 `theme-api/build` / `ui-kit/build`）、
+**B5a 已在 `versionCode 454` 落地（Issue 详情只读内容，数据 + 可空写回调 + 两个插槽）**：
+
+1. **拆单（本会话按用户 2026-12-05 的授权自行拆，不再重开）**：B5 原范围是「Issue 详情 + PR / 提交详情 +
+   目标页独占字符串」。按符号审完，两个页面的注入面根本不同 —— Issue 的写链路是 6 个远端端点
+   （评论 / 反应 / 删除 / 关闭 / 重开）+ 本地反应登记表，PR 的是「合并子页 `PrMergeScreen`（`ui.decision`）
+   + 拉到本地解决（本地仓库探测）」；字符串搬迁还要让 `:app` 与模块混用两套 R 类并过 i18n 门禁。
+   于是拆成 **B5a = 454**（Issue 详情）、**B5b = 455**（PR / 提交详情）、**B5c = 456**（独占字符串搬 `res`），
+   每单一个 versionCode、一次 CI / Beta、可独立回滚。
+2. **关键决策（§4.1 的四组接口怎么办）**：**不为它们落实现**。`BrowseEngine` / `BrowseCache` / `BrowsePrefs` /
+   `BrowseNavigator` 至今只有接口、`:app` 侧零实现、零调用方；B5a 是第一个真要用它们的批次，按 §4.2 走
+   **「数据 + 回调」** —— 壳取数（缓存新鲜度、账号命名空间、本地反应登记表都在 `:app`），模块只渲染。
+   不预先发明没有调用方的 API（§6），也不把引擎 / 缓存 / `:translate` / `:imageviewer` / `:editor` 搬进模块。
+3. **搬进模块**（新文件 `ui/repository/IssueDetailContent.kt`，961 行）：页头、状态徽章三态、标题 / 标签 /
+   指派者 / 里程碑、主帖卡、时间线筛选条、「显示更早的评论」、评论卡、事件行、加载与失败态，
+   以及纯函数 `applyReactionDelta` / `needsRichRenderer`（壳在用，public）与 `entryKey` / `filterTimeline` /
+   `visibleTimelineEntries`（`internal`，模块单测用）。
+4. **页面 API**：`IssueDetailContent(view: IssueDetailView, onBack, relativeTime, listBottomPadding, scrollToEnd,
+   onScrollToEndHandled, actions: IssueDetailActions?, richBody, composer)`。`actions` 为 null = 只读页
+   （反应行不显示「＋」且不可点、评论菜单没有编辑 / 删除、任务清单不可勾）；`richBody` / `composer`
+   两个插槽把 WebView 能力与吸底输入器留在壳里；相对时间带复数，模块不碰资源 → 壳注入（默认原样透出 ISO）；
+   列表底部留白由壳按悬浮栏实测占高算好传进来（与拆之前的 `BranchbaseLazyColumn` 同一口径）。
+5. **留在 `:app`**（`IssueDetailScreen.kt` 1,494 → 约 700 行）：取数、6 个写端点、乐观更新、
+   吸底输入器与工具栏、删除二次确认框、编辑态的 `PageBackHandler`。删掉一处死代码 `CommentShell`
+   （全仓零调用方，唯一依赖的 `ReactionRow` 搬走后编不过；为它把 `ReactionRow` 公开成模块 API 更糟）。
+6. **文案**：模块只出 key —— `BrowseTextKey` +32、`BrowseStrings` +2 个重载（带参数 / 模型层 `BrowseText`），
+   壳映射表与实现同步补齐。**`res` 本单不搬**（B5c）：key 化已经让 lite 壳可以映射到自己的一套资源。
+7. **依赖**：`:feature-browse` 加 `coil-compose`（作者头像）。
+8. **测试**：模块新增 `IssueDetailContentTest`（10 条纯函数）；`:app` 新增 `IssueDetailShellWiringTest`（4 条）；
+   3 个按路径读 `IssueDetailScreen.kt` 的源码钉子改读模块。**新条数口径**：`:app` **1678 / 0 / 1 skipped**、
+   `:feature-browse` **106 / 0 / 0**、`:ui-kit` 12、`:core-json` 14、`:editor` 17、`:joblogs` 22、
+   `:downloader` 47、`:imageviewer` 10。
+9. **验收**：两个包 `aapt2` 都是 **versionCode 454**（debug 34,633,845 B / perfBeta 17,625,720 B）；
+   `apk-stats` class_defs **6,294**、icons 0、`Lcom/branchbase/*` 11、`baseline.prof` 5,056 B / profm 729 B，
+   四项断言通过；模块源码扫描 0 处 `com.branchbase.R`、0 处取数 / 写端点 / 实现符号；四项门禁通过；
+   **改变了模块 ABI**；真机冒烟未验（识屏不可用）。
+
+**B5a 的四条踩点**：① **`@Composable` 的文案不能放进非 `@Composable` 的回调** ——
+`onLinkClick` / `onCopyCode` / `onClick` 里直接调 `LocalBrowseStrings.current.text(...)` 编译不过
+（`@Composable invocations can only happen from the context of a @Composable function`），要在组合期先取好；
+② **`Primer.*` 是 `@Composable` 取值** —— 搬进模块的 `statePillOf` 必须带 `@Composable`；
+③ 源码扫描钉子按字面量命中 KDoc，模块 KDoc 里不能写取数 / 写端点符号名；
+④ 壳侧薄封装必须换文件名（模块是 `IssueDetailContent.kt`、壳是 `IssueDetailScreen.kt`，同包同名会撞 facade 类）。
+
+**中间插了四单构建提速（versionCode 437 / 438 / 439 / 440）**，与本文的批次并行、不占 B 编号：437 修发版 workflow 的 compile→package 交接清单（补上 B1 / B2a 漏掉的 `theme-api/build` / `ui-kit/build`）、
 `r8-floor` 改条件触发、本地快循环 `tools/build/fast-check.sh`、以及本文新增的 §4.3；
 438 把 CI 的 `rust` 门禁也改路径触发、`dev` / `trial` 编译腿改只读缓存、
 Beta 的 `package · perfBeta` 抬 JVM 内存（实验，实测 R8 段 4.5m → 3.9m）；
