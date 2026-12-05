@@ -99,4 +99,11 @@
     <string name="action_watch">关注</string>
     <string name="state_ignored">已忽略</string>
     <string name="state_starred">已星标</string>
+
+    <!-- ── 列表行卡（ui/repository/ListRows.kt） ── -->
+    <string name="nav_up_one_level">上一层</string>
+    <string name="suffix_asset_count"> · %1$s 个附件</string>
+    <!-- Issue / PR 的状态标签里只在模块渲染的两档；未知状态不猜，原样透出。 -->
+    <string name="state_open">开启</string>
+    <string name="state_draft">草稿</string>
 </resources>

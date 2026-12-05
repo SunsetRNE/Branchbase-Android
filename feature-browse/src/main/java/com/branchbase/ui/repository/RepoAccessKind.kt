@@ -16,6 +16,11 @@ package com.branchbase.ui.repository
  * `owner.type = Organization` + `permissions.push = true`。要精确区分需要 `/user/orgs`
  * （或 `read:org`）再查团队；在拿到那份数据之前，组织仓库统一归入「团队」（更接近用户的
  * 心理分类：我在这个组织里能推它），而不是单独造一个“不确定”档。
+ *
+ * ## 归属（versionCode 458 / B6b）
+ *
+ * 纯类型 + 纯函数、零依赖，随列表页的行卡一起搬进 `:feature-browse`；可见性本来就是 public，
+ * 壳里个人页 / 本地仓库页的调用点一行未改，`RepoAccessKindTest` 随代码搬进模块的 `src/test`。
  */
 enum class RepoAccessKind {
     OWNER,

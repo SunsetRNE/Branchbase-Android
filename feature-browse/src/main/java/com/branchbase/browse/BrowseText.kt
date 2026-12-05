@@ -7,8 +7,8 @@ package com.branchbase.browse
  *
  * | 族 | 字符串在哪 | 谁解析 |
  * |---|---|---|
- * | [BrowseTextKey]（共享键，49 个） | `:app` 的 `res` | 壳（唯一映射点 `:app` 的 `browse/BrowseTextShell.kt`，穷尽 `when`）|
- * | [BrowseOwnedKey]（独占键，76 个） | **模块自己的 `res`**（`values` / `values-en`）| 模块（`browse/BrowseOwnedText.kt` 的穷尽 `when` → 模块自己的 `R`）|
+ * | [BrowseTextKey]（共享键，56 个） | `:app` 的 `res` | 壳（唯一映射点 `:app` 的 `browse/BrowseTextShell.kt`，穷尽 `when`）|
+ * | [BrowseOwnedKey]（独占键，80 个） | **模块自己的 `res`**（`values` / `values-en`）| 模块（`browse/BrowseOwnedText.kt` 的穷尽 `when` → 模块自己的 `R`）|
  *
  * ## 为什么是两张表而不是一个枚举加一个「归属」标志
  *
@@ -108,6 +108,21 @@ enum class BrowseTextKey : BrowseKey {
     ACTION_FORK,
     LABEL_CONTRIBUTORS,
     STATE_NO_CONTRIBUTORS,
+
+    // ── 列表行卡（ui/repository/ListRows.kt，versionCode 458 / B6b） ──
+    // 发布行的三枚徽章与「新建发布」入口：壳里的发布详情 / 编辑页还在用同一句。
+    ACTION_NEW_RELEASE,
+    LABEL_LATEST_RELEASE,
+    LABEL_PRERELEASE,
+    LABEL_DRAFT,
+    // 状态短名里的「已关闭 / 已合并」：壳里的 Issue 详情与合并流程还在用同一句
+    //（「开启 / 草稿」只在模块里渲染，见 [BrowseOwnedKey]）。
+    STATE_CLOSED,
+    STATE_MERGED,
+
+    // ── 相对时间（ui/repository/RelativeTime.kt，versionCode 458 / B6b） ──
+    /** 一分钟内的「刚刚」；分钟 / 小时 / 天是复数键，见 [BrowsePluralKey]。 */
+    RELATIVE_JUST_NOW,
 }
 
 /**
@@ -124,10 +139,16 @@ enum class BrowseTextKey : BrowseKey {
 enum class BrowsePluralKey {
     /** 贡献者行尾的提交次数（`%1$s 次提交` / `%1$s commit(s)`）。 */
     LABEL_COMMIT_COUNT,
+
+    /** 相对时间的三档（`ui/repository/RelativeTime.kt`，versionCode 458 / B6b）。 */
+    RELATIVE_MINUTES,
+    RELATIVE_HOURS,
+    RELATIVE_DAYS,
 }
 
 /**
- * **独占键**：字符串在模块自己的 `res` 里（versionCode 456 / B5c 搬进来 62 个，457 / B6a 再搬 14 个）。
+ * **独占键**：字符串在模块自己的 `res` 里（versionCode 456 / B5c 搬进来 62 个，457 / B6a 再搬 14 个，
+ * 458 / B6b 再搬 4 个）。
  *
  * 只被模块里的只读页面 / 模型渲染，`:app` 的页面不再引用 —— 模块读自己的 `R`
  * （`browse/BrowseOwnedText.kt` 的穷尽 `when`，漏映射编译不过）。命名口径同 [BrowseTextKey]：
@@ -222,6 +243,15 @@ enum class BrowseOwnedKey : BrowseKey {
     ACTION_WATCH,
     STATE_IGNORED,
     STATE_STARRED,
+
+    // ── 列表行卡（ui/repository/ListRows.kt，versionCode 458 / B6b） ──
+    /** 「上一层」行的读屏标签（那一行显示的是 `..`，看名字读不出含义）。 */
+    NAV_UP_ONE_LEVEL,
+    /** 发布行尾的附件数。 */
+    SUFFIX_ASSET_COUNT,
+    // 状态短名里只在模块里渲染的两档（「已关闭 / 已合并」壳里另有调用点，见 [BrowseTextKey]）。
+    STATE_OPEN,
+    STATE_DRAFT,
 }
 
 /**

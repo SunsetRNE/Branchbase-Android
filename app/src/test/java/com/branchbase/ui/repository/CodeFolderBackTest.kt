@@ -107,20 +107,23 @@ class CodeFolderBackTest {
 
     @Test
     fun `列表首行有整行可点的上一层`() {
+        // B6b（versionCode 458）起「上一层」那一行搬进 :feature-browse 的 ListRows.kt：
+        // 壳里只剩「列表首行放它」这一句，行本身的渲染口径改读模块。
         val list = source("src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt")
+        val rows = source("../feature-browse/src/main/java/com/branchbase/ui/repository/ListRows.kt")
         assertFalse(
             "目录状态不该再留在列表里（页面级才是真源）",
             list.contains("var path by remember { mutableStateOf(\"\") }"),
         )
         assertTrue("子目录里要有「上一层」首行", list.contains("item(key = PARENT_ROW_KEY) { ParentFolderRow { onNavigate(parentPath(path)) } }"))
-        assertTrue("「上一层」行要整行可点", list.contains("private fun ParentFolderRow(onClick: () -> Unit)"))
+        assertTrue("「上一层」行要整行可点", rows.contains("fun ParentFolderRow(onClick: () -> Unit)"))
         // 渲染口径：文件管理器那套「文件夹 + `..`」（2026-09-26 用户拍板，替换掉原先的上箭头 + 「上一层」文案）
-        assertTrue("上一层用 `..` 当名字（文件管理器的老约定）", list.contains("private const val PARENT_ENTRY_NAME = \"..\""))
-        assertTrue("上一层长得像目录项：与目录行同一个文件夹图标", list.contains("BranchbaseIcons.Filled.Folder,") && list.contains("PARENT_ENTRY_NAME,"))
-        assertFalse("不该再有只在这里出现的上箭头", list.contains("KeyboardArrowUp"))
+        assertTrue("上一层用 `..` 当名字（文件管理器的老约定）", rows.contains("private const val PARENT_ENTRY_NAME = \"..\""))
+        assertTrue("上一层长得像目录项：与目录行同一个文件夹图标", rows.contains("BranchbaseIcons.Filled.Folder,") && rows.contains("PARENT_ENTRY_NAME,"))
+        assertFalse("不该再有只在这里出现的上箭头", rows.contains("KeyboardArrowUp"))
         assertTrue(
             "看名字看不出「上一层」的含义，a11y 标签必须兜底",
-            list.contains("contentDescription = stringResource(R.string.nav_up_one_level),"),
+            rows.contains("contentDescription = browseText(BrowseOwnedKey.NAV_UP_ONE_LEVEL),"),
         )
     }
 

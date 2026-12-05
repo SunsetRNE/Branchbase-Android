@@ -112,13 +112,18 @@ class PullDetailShellWiringTest {
 
     @Test
     fun `四个共用件留在本单裁决的模块里`() {
-        // ① 页脚在模块、四个分页纯函数仍在壳（取数 / 翻页策略留壳）
+        // ① 页脚与四个分页纯函数都在模块（B6b / versionCode 458 起 ListPaging.kt 整文件搬进 :feature-browse；
+        //    搬之前这里钉的是「分页纯函数留在壳里」，B6b 随列表行卡一起搬走后改成钉模块）
         val footer = source("$moduleDir/ListPagingFooter.kt")
         assertTrue(footer.contains("fun ListPagingFooter("))
-        val paging = source("src/main/java/com/branchbase/ui/repository/ListPaging.kt")
-        listOf("internal fun pagedPath(", "internal fun pageItemCount(", "internal fun pageMayHaveNext(", "internal fun <T> appendUnique(")
-            .forEach { assertTrue("分页纯函数要留在壳里：$it", paging.contains(it)) }
-        assertFalse("页脚搬走后壳里不许再有第二个 ListPagingFooter", paging.contains("fun ListPagingFooter("))
+        val paging = source("$moduleDir/ListPaging.kt")
+        listOf("fun pagedPath(", "fun pageItemCount(", "fun pageMayHaveNext(", "fun <T> appendUnique(")
+            .forEach { assertTrue("分页纯函数要在模块里：$it", paging.contains(it)) }
+        assertFalse("分页纯函数那个文件里不许再有一个页脚", paging.contains("fun ListPagingFooter("))
+        assertFalse(
+            "分页纯函数搬走后壳里不许再留一份 ListPaging.kt（同包同名 → 重复的 ListPagingKt）",
+            File("src/main/java/com/branchbase/ui/repository/ListPaging.kt").exists(),
+        )
 
         // ② diff 的解析与渲染都在模块，壳里不再有同名文件
         assertTrue(source("$moduleDir/BranchDiff.kt").contains("fun parseUnifiedDiff("))

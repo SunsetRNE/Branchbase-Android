@@ -19,10 +19,18 @@ import org.json.JSONObject
  * - 追加时不去重：GitHub 分页在数据变动时会跨页重复同一项。
  *
  * 所以这里把三件事抽成**纯函数**（可 JVM 单测），UI 只负责画一个页脚。
+ *
+ * ## 归属（versionCode 458 / B6b）
+ *
+ * 本文件在 B5b（455）时留在 `:app`（当时 PR / 提交详情的取数整条留在壳里），B6b 随列表页的
+ * 行卡一起搬进 `:feature-browse`：它只依赖 `org.json`，对壳零耦合。四个纯函数与
+ * [LIST_PAGE_SIZE] 因此由 `internal` 转 **public**（壳里 6 个列表页与详情页都在用），
+ * `ListPagingTest` 随代码搬进模块的 `src/test`。壳里那份同名文件已删（同包同名会生成重复的
+ * facade 类）；页脚 `ListPagingFooter` 早在 B5b 就在模块里。
  */
 
 /** GitHub REST 列表的默认页大小；拼 `page` 时必须与首屏一致，否则翻页会跳条。 */
-internal const val LIST_PAGE_SIZE = 30
+const val LIST_PAGE_SIZE = 30
 
 /**
  * 在已有 path 上追加 `per_page` / `page`。
@@ -31,7 +39,7 @@ internal const val LIST_PAGE_SIZE = 30
  * 首屏（我们按 30 拼/解析）与第 2 页的边界就对不上，会漏条或重复。
  * 已有 `?` 时用 `&`，没有时用 `?` —— 直接拼 `&` 会得到 `.../issues&page=2`（404）。
  */
-internal fun pagedPath(base: String, page: Int, perPage: Int = LIST_PAGE_SIZE): String {
+fun pagedPath(base: String, page: Int, perPage: Int = LIST_PAGE_SIZE): String {
     require(page >= 1) { "page must be >= 1" }
     require(perPage >= 1) { "perPage must be >= 1" }
     val sep = if (base.contains('?')) '&' else '?'
@@ -48,7 +56,7 @@ internal fun pagedPath(base: String, page: Int, perPage: Int = LIST_PAGE_SIZE): 
  * 会过滤掉 PR。一页 30 条恰好全是 PR 时解析结果是 0 —— 若据此收掉「加载更多」，
  * 用户就永远看不到第 31 条之后真正的 issue。判断「还有没有下一页」只能看**服务端给了多少条**。
  */
-internal fun pageItemCount(json: String?): Int {
+fun pageItemCount(json: String?): Int {
     if (json.isNullOrBlank() || json.startsWith("ERROR:")) return 0
     return runCatching {
         val trimmed = json.trimStart()
@@ -72,7 +80,7 @@ private val PAGE_ARRAY_KEYS = listOf("items", "workflow_runs", "workflows", "job
  * 满页不等于一定有下一页（最后一页恰好整除时也会满），所以只作为**继续加载的许可**，
  * 真正的「到底」在下一页返回 0 条新增时收掉 —— 这与搜索页的分页口径一致。
  */
-internal fun pageMayHaveNext(rawCount: Int, perPage: Int = LIST_PAGE_SIZE): Boolean = rawCount >= perPage
+fun pageMayHaveNext(rawCount: Int, perPage: Int = LIST_PAGE_SIZE): Boolean = rawCount >= perPage
 
 /**
  * 追加一页并按 [key] 去重（保留先出现的顺序）。
@@ -81,7 +89,7 @@ internal fun pageMayHaveNext(rawCount: Int, perPage: Int = LIST_PAGE_SIZE): Bool
  * （按 `updated` / `stars` 排序时尤其常见），不去重会让列表里冒出重复卡片。
  * 用定位键（issue number / sha / release id）而不是标题，避免误伤同名项。
  */
-internal fun <T> appendUnique(existing: List<T>, incoming: List<T>, key: (T) -> Any): List<T> {
+fun <T> appendUnique(existing: List<T>, incoming: List<T>, key: (T) -> Any): List<T> {
     if (incoming.isEmpty()) return existing
     val seen = existing.mapTo(HashSet()) { key(it) }
     val merged = existing.toMutableList()

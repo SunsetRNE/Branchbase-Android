@@ -23,11 +23,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.branchbase.R
+import com.branchbase.browse.BrowseTextKey
+import com.branchbase.browse.browseText
 import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.iconTap
@@ -40,6 +40,12 @@ import com.branchbase.ui.theme.iconTap
  * 后续新增详情页直接复用，样式不会再漂。
  *
  * 只放「与业务无关」的东西：不认识 GitHub、不认识仓库、不认识工作流。
+ *
+ * ## 归属（versionCode 458 / B6b）
+ *
+ * 本文件随列表页的行卡一起搬进 `:feature-browse`（壳里 7 个文件在用，调用点一行未改）。
+ * 搬进来只改一处：三处文案由壳的资源改成读模块的键 —— 返回 / 加载失败 / 重试都是**共享键**
+ * （`:app` 的页面还在用同一句），经 `browseText` 由壳映射，字符串不搬。
  */
 
 /** 详情页顶栏：返回 + 单行标题 + 可选的右侧操作位。 */
@@ -56,7 +62,7 @@ fun DetailTopBar(
         ) {
             Icon(
                 BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.action_back),
+                contentDescription = browseText(BrowseTextKey.ACTION_BACK),
                 tint = Primer.IconPrimary,
                 modifier = Modifier.size(24.dp).iconTap { onBack() },
             )
@@ -104,10 +110,10 @@ fun DetailLoading() {
 fun DetailErrorRetry(onRetry: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(stringResource(R.string.error_load_failed), fontSize = 13.sp, color = Primer.TextSecondary)
+            Text(browseText(BrowseTextKey.ERROR_LOAD_FAILED), fontSize = 13.sp, color = Primer.TextSecondary)
             Spacer(Modifier.height(10.dp))
             Text(
-                stringResource(R.string.action_retry),
+                browseText(BrowseTextKey.ACTION_RETRY),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Primer.Blue500,

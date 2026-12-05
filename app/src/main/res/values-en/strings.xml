@@ -394,7 +394,6 @@
     <string name="action_cancel_edit">Cancel editing</string>
     <string name="label_preview">Preview</string>
     <string name="nav_code">Code</string>
-    <string name="nav_up_one_level">Up one level</string>
     <string name="action_push_branch">Push %1$s</string>
     <string name="action_switch_and_pull">Switch and pull</string>
     <string name="state_nothing_to_sync">No branches need syncing</string>
@@ -1451,7 +1450,6 @@
     <string name="state_issues_page_all_pulls">This page only contains pull requests; load more to see issues</string>
     <string name="state_no_issues">No issues yet</string>
     <string name="state_no_commits">No commits yet</string>
-    <string name="suffix_asset_count"> · %1$s assets</string>
     <string name="action_open_with_token_short">Open with an access token</string>
     <string name="state_no_data_retry">Could not fetch the data; try again later.</string>
     <string name="state_no_forks">No forks yet</string>
@@ -1904,10 +1902,6 @@
     <string name="home_activity_pr">%1$s opened a pull request in %2$s</string>
     <string name="home_activity_push">%1$s pushed code to %2$s</string>
     <string name="home_activity_created">%1$s created %2$s</string>
-    <!-- Issue / PR state labels (`stateLabelOf`), pairing with the existing state_closed.
-         Unknown states are passed through verbatim rather than guessed. -->
-    <string name="state_open">Open</string>
-    <string name="state_draft">Draft</string>
     <!-- The "yesterday" and "M/D" rungs of relative time. The other rungs reuse the existing
          relative_just_now (string) and relative_minutes / relative_hours / relative_days
          (plurals — English needs one/other, Chinese only has other). -->

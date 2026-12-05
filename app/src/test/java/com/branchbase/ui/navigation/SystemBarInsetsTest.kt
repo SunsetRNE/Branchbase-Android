@@ -112,7 +112,8 @@ class SystemBarInsetsTest {
     /** 上一条把「用壳」当成合格，所以壳本身必须**真的**取了内边距，否则那是空头承诺。 */
     @Test
     fun `代管壳自己必须消费系统栏内边距`() {
-        val detailScaffold = source("src/main/java/com/branchbase/ui/repository/DetailScaffold.kt")
+        // B6b（versionCode 458）起 DetailScaffold.kt 搬进 :feature-browse
+        val detailScaffold = source("../feature-browse/src/main/java/com/branchbase/ui/repository/DetailScaffold.kt")
         assertTrue(
             "DetailScaffold 是详情页的公共壳，必须自己取状态栏 + 导航栏内边距",
             detailScaffold.contains("statusBarsPadding()") && detailScaffold.contains("navigationBarsPadding()"),

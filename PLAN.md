@@ -35,8 +35,11 @@
 > **B6 由本会话按用户授权自行拆成 B6a–B6e**：**457 落地 B6a**（仓库概览页只读内容搬进 `:feature-browse`：
 > `OverviewView` 数据 + 可空 `OverviewActions` + `readme` / `avatar` 两个插槽，取数与 README 持有者留 `:app`；
 > 14 个独占键搬进模块 `res`、4 个共享键进 `BrowseTextKey`；模块第一次有复数读法 `BrowsePluralKey`）。
-> **下一单 = 458 = B6b**（仓库列表行卡 + 文件树渲染 + 分页纯函数 + `DetailScaffold` + `RepoAccessKind`）；
-> B6c = 459（搜索页）、B6d = 460（首页 / 常用仓库页）、B6e = 461（文件查看器只读块）；**B7 顺延到 462**。
+> **458 落地 B6b**（仓库列表页的行 / 卡级只读渲染搬进 `:feature-browse`：新文件 `ListRows.kt` +
+> `RelativeTime.kt`；`ListPaging.kt` / `DetailScaffold.kt` / `RepoAccessKind.kt` 三个整文件；
+> 八个取数页与失败卡留在 `:app`；4 个独占键搬进模块 `res`、7 个共享键 + 3 个复数键进两族键）。
+> **下一单 = 459 = B6c**（搜索页只读内容）；B6d = 460（首页 / 常用仓库页）、B6e = 461（文件查看器只读块）；
+> **B7 顺延到 462**。
 > 449 插了一单登录引导真机修复二；450 空号（并发会话的 451 先落地，版本码只涨不退）。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
@@ -260,6 +263,16 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
       **B6 由本会话按用户授权（2026-12-05）自行拆成 B6a–B6e**（五个页面注入面互不相同、合计约 8,500 行候选）：
       B6a = 457（本条）、B6b = 458（列表行卡 / 文件树 / 分页纯函数 / `DetailScaffold` / `RepoAccessKind`）、
       B6c = 459（搜索页）、B6d = 460（首页 / 常用仓库页）、B6e = 461（文件查看器只读块）。
+  11b. **B6b** ✅ **已落地（458）** 仓库列表页的**行 / 卡级只读渲染**搬进 `:feature-browse`：
+      新文件 `ListRows.kt`（整屏转圈 / 空态 / 失败卡上的出路按钮 / 状态短名 / 「上一层」行 / 面包屑（含折行）/
+      文件树行 / 议题 / PR / 提交 / 工作流 / 发布 / 用户 / 复刻七种行 + 纯函数 `formatBytes` 与
+      `stateLabelKeyOrNull`）+ 新文件 `RelativeTime.kt`（相对时间的真源：逻辑搬进模块、壳里的 `shortTime`
+      变成「键 → 壳资源」的薄封装，五个调用点零改）+ `ListPaging.kt`（四个分页纯函数转 public）/
+      `DetailScaffold.kt` / `RepoAccessKind.kt` 三个整文件。八个取数页、失败卡 `ListError` 与
+      「为什么打不开 + 出路」那套判定留在 `:app`（1,958 → 1,349 行）。
+      4 个独占键成对搬进模块 `res`（各 76 → 80 条）、7 个共享键进 `BrowseTextKey`、3 个复数键进
+      `BrowsePluralKey`；`:app` 新增 `ListRowsShellWiringTest`（4 条）、四颗路径钉子改根。
+      `:app` 1662 / 0 / 1、`:feature-browse` 150 / 0 / 0。**改变了模块 ABI**。
   12. **B7** ⬜（462，B6 拆五单后顺延）`:app` 依赖倒置并删重复 + **包名收敛**
       （`com.branchbase.uikit` / `com.branchbase.theme`）；之后才建 `:appLite` 壳。
 - 每批验收：`:app:testDebugUnitTest` + 相关模块测试 + `assembleDebug` / `assemblePerfBeta` +

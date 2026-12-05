@@ -87,6 +87,17 @@ internal fun BrowseTextKey.res(): Int = when (this) {
     BrowseTextKey.ACTION_FORK -> R.string.action_fork
     BrowseTextKey.LABEL_CONTRIBUTORS -> R.string.label_contributors
     BrowseTextKey.STATE_NO_CONTRIBUTORS -> R.string.state_no_contributors
+
+    // ── 列表行卡（versionCode 458 / B6b） ──
+    BrowseTextKey.ACTION_NEW_RELEASE -> R.string.action_new_release
+    BrowseTextKey.LABEL_LATEST_RELEASE -> R.string.label_latest_release
+    BrowseTextKey.LABEL_PRERELEASE -> R.string.label_prerelease
+    BrowseTextKey.LABEL_DRAFT -> R.string.label_draft
+    BrowseTextKey.STATE_CLOSED -> R.string.state_closed
+    BrowseTextKey.STATE_MERGED -> R.string.state_merged
+
+    // ── 相对时间（versionCode 458 / B6b） ──
+    BrowseTextKey.RELATIVE_JUST_NOW -> R.string.relative_just_now
 }
 
 /**
@@ -97,6 +108,10 @@ internal fun BrowseTextKey.res(): Int = when (this) {
  */
 internal fun BrowsePluralKey.res(): Int = when (this) {
     BrowsePluralKey.LABEL_COMMIT_COUNT -> R.plurals.label_commit_count
+
+    BrowsePluralKey.RELATIVE_MINUTES -> R.plurals.relative_minutes
+    BrowsePluralKey.RELATIVE_HOURS -> R.plurals.relative_hours
+    BrowsePluralKey.RELATIVE_DAYS -> R.plurals.relative_days
 }
 
 /**

@@ -99,4 +99,11 @@
     <string name="action_watch">Watch</string>
     <string name="state_ignored">Ignored</string>
     <string name="state_starred">Starred</string>
+
+    <!-- ── List rows (ui/repository/ListRows.kt) ── -->
+    <string name="nav_up_one_level">Up one level</string>
+    <string name="suffix_asset_count"> · %1$s assets</string>
+    <!-- The two Issue / PR state labels rendered only in the module; unknown states pass through. -->
+    <string name="state_open">Open</string>
+    <string name="state_draft">Draft</string>
 </resources>

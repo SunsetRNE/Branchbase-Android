@@ -292,7 +292,7 @@ interface BrowseEnhancements {
 | **B5b（455）** ✅ 已落地 | PR / 提交详情只读 | `RepositoryDetailScreens` 的只读部分 → 模块新文件 `ui/repository/PullCommitDetailContent.kt`；合并子页 `PrMergeScreen`、「拉到本地解决」真正打开决策页的那一步、本地仓库探测、两个分页请求留 `:app` | 模块 6 条纯函数 + `BranchDiffTest` 15 条随代码搬 + `:app` 的 `PullDetailShellWiringTest` 4 条（含四个共用件的归属） | 文件移回 |
 | **B5c（456）** ✅ 已落地 | 目标页独占字符串搬进模块 `res` | 重新审过 107 个 key：**62 独占 / 45 共享**；`feature-browse/src/main/res/values{,-en}/strings.xml` 各 62 条，`:app` 的两份同步删掉；键分两族（`BrowseTextKey` 共享 / `BrowseOwnedKey` 独占） | `check-i18n.py --root .`（自动覆盖新模块）+ 模块 `BrowseOwnedTextTest` 2 条 + `:app` 的 `BrowseTextShellTest` / `BrowseStringsWiringTest` 各 +1 | 字符串移回 |
 | **B6a（457）** ✅ 已落地 | 仓库概览页只读内容（**B6 由本会话按用户授权自行拆成 B6a–B6e**） | `RepositoryOverviewScreen` 的只读渲染 → 模块新文件 `ui/repository/OverviewContent.kt`；取数 / 首帧快照 / README 持有者留 `:app` | 模块 `OverviewContentTest` 2 条纯函数 + `:app` 的 `OverviewShellWiringTest` 4 条；`:app` 全量测试 + 真机冒烟（未验） | 文件移回 |
-| **B6b（458）** ⬜ | 仓库列表行卡 + 文件树渲染 + 分页纯函数 | `RepositoryListScreens` 的只读渲染半（`IssueRow` / `PullRow` / `CommitRow` / `WorkflowRow` / `ReleaseRow` / `UserRow` / `ForkRow` / `FileTreeRow` / `BreadcrumbBar` / `CrumbFlow` / `ParentFolderRow` / `ListLoading` / `ListEmpty` / `shortTime` / `stateLabel`）+ `ListPaging.kt` 整文件 + `DetailScaffold.kt` + `RepoAccessKind.kt`；8 个取数页留 `:app` | `PullDetailShellWiringTest` 第四条（分页纯函数留壳）要跟着改成模块；`BreadcrumbWiringSourceTest` / `FileTreeOrderTest` 的扫描路径 | 逐件移回 |
+| **B6b（458）** ✅ 已落地 | 仓库列表行卡 + 文件树渲染 + 分页纯函数 | 模块新文件 `ListRows.kt`（`IssueRow` / `PullRow` / `CommitRow` / `WorkflowRow` / `ReleaseRow` / `UserRow` / `ForkRow` / `FileTreeRow` / `BreadcrumbBar` / `CrumbFlow` / `ParentFolderRow` / `ListLoading` / `ListEmpty` / `AccessAction` / `stateLabelKeyOrNull`）+ 新文件 `RelativeTime.kt`（相对时间的真源；壳里的 `shortTime` 变成键 → 壳资源的薄封装）+ `ListPaging.kt` 整文件 + `DetailScaffold.kt` + `RepoAccessKind.kt`；8 个取数页与失败卡 `ListError` 留 `:app` | `PullDetailShellWiringTest` 第四条改成钉模块；`SystemBarInsetsTest` / `BreadcrumbWiringSourceTest` / `CodeFolderBackTest` 的扫描路径改读模块；`StateLabelTest` 随代码搬并改断键；`:app` 新增 `ListRowsShellWiringTest` 4 条 | 逐件移回 |
 | **B6c（459）** ⬜ | 搜索页只读内容 | `SearchScreen` 的结果项行 / 选项抽屉 / 骨架 / 页脚 / 计数条 + 5 个 `parse*`；`SearchScreen` 取数容器、`SearchOptions` / `SearchOptionStore` / `SearchViewModel` 留 `:app` | 搜索族 18 个键转独占 + 42 个独占键；5 个按路径扫 `SearchScreen.kt` 的钉子改根 | 逐件移回 |
 | **B6d（460）** ⬜ | 首页 / 常用仓库页只读内容 | 常用仓库页的 5 个组件 + `RepoBadges` / `langColor` / `RepoSummary` / `parseRepoList` + `TodoState.kt`；`HomeScreen` 本体（取数 40%）与两个 store 留 `:app` | 模块第一次有**独占**复数键（`home_todo_pending`）→ 按两族键口径加一张独占复数表 | 逐件移回 |
 | **B6e（461）** ⬜ | 文件查看器只读块 | `RepositoryFileViewer` 的 `FeedbackBar` / `parseLineRange` / 只读代码行；1,232 行的 `FileViewerScreen` 本体（编辑器 / 草稿 / 提交 / 13 个决策页）留 `:app` | `FileEditorDraftTest` / `FileEditorWiringTest` / `FileViewerThemeTest` 的扫描路径 | 逐件移回 |
@@ -753,3 +753,27 @@ Beta 的 `package · perfBeta` 抬 JVM 内存（实验，实测 R8 段 4.5m → 
    baseline profile 补一条 `OverviewContentKt`（条目跟 facade 类名走）。
 7. **本批改变了模块 ABI**：新增 `OverviewView` / `OverviewActions` / `OverviewContent` / `BrowsePluralKey` /
    `browseTextPlural`；`BrowseStrings` 多一个 `plural` 方法；`BrowseTextKey` +4、`BrowseOwnedKey` +14。
+
+**B6a 已在 `versionCode 457` 落地**（概览页的 15 个只读组合函数搬进模块新文件 `ui/repository/OverviewContent.kt`，
+页面 API = `OverviewView` 数据 + 可空 `OverviewActions` + `readme` / `avatar` 两个插槽 + `listBottomPadding`；
+14 个独占键成对搬进模块 `res`、4 个共享键进 `BrowseTextKey`；模块第一次有复数读法
+`BrowsePluralKey` + `BrowseStrings.plural` + `browseTextPlural`）。
+
+**B6b 已在 `versionCode 458` 落地**（仓库列表页的**行 / 卡级只读渲染**）：
+
+- 模块新文件 `ui/repository/ListRows.kt`（与壳的 `RepositoryListScreens.kt` 不同文件名）：整屏转圈 / 空态 /
+  失败卡上的出路按钮 / 状态短名 / 「上一层」行 / 面包屑（含自定义 `Layout` 折行）/ 文件树行 /
+  议题 / PR / 提交 / 工作流 / 发布 / 用户 / 复刻七种行 + 纯函数 `formatBytes` 与 `stateLabelKeyOrNull`；
+- 模块新文件 `ui/repository/RelativeTime.kt`：相对时间的真源（`JUST_NOW_MS` / `RelativeTime` /
+  `relativeTimeOf` / `relativeTimeText`）。**为什么不是原样搬 `shortTime`**：它原来返回「资源 ID + 参数」的
+  壳侧文案模型，模块造不出来；现在逻辑搬进模块并返回键，壳里的 `shortTime` 变成「键 → 壳资源」的薄封装，
+  五个调用点（含两处注入模块页面的 `relativeTime = ::shortTime`）一行未改；
+- 整文件搬：`ListPaging.kt`（四个分页纯函数与 `LIST_PAGE_SIZE` 由 `internal` 转 public；
+  B5b 的裁决「分页纯函数留壳」到此按规格 §1.2 的只读清单改判）、`DetailScaffold.kt`（三处文案改读键）、
+  `RepoAccessKind.kt`；壳里那三份同名文件已删；
+- 留在 `:app`（1,958 → 1,349 行）：八个取数页、`RepositorySettingsContent`、会话 / markdown / 外跳 / 草稿遍历 /
+  失败落点 / 一次性 force / 文件树日志，以及失败卡 `ListError` 与它依赖的「为什么打不开 + 出路」判定；
+- 文案：4 个独占键（`nav_up_one_level` / `suffix_asset_count` / `state_open` / `state_draft`）成对搬进模块 `res`
+  （各 76 → 80 条），7 个共享键进 `BrowseTextKey`，3 个复数键进 `BrowsePluralKey`；
+- **`RepoAccessHint.kt` 的裁决**：它卡在「`:app` 怎么解析模块独占键」。本单不搬它，也不为它预先公开一个
+  没有调用方的解析入口（规格 §6）—— 真要搬的那一单再决定公开哪个入口。

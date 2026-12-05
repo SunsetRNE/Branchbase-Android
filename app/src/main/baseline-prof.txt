@@ -50,6 +50,9 @@ HSPLcom/branchbase/ui/profile/SubPageScreensKt;->**(**)
 # ── 仓库：列表 / 概览 / 提交图 / README / 代码页 ─────────────────────────
 HSPLcom/branchbase/ui/repository/RepositoryScreenKt;->**(**)
 HSPLcom/branchbase/ui/repository/RepositoryListScreensKt;->**(**)
+# versionCode 458 / B6b：列表页的行卡（议题 / PR / 提交 / 工作流 / 发布 / 用户 / 复刻 / 文件树 / 面包屑）
+# 搬进 :feature-browse 的 ListRows.kt，facade 类名跟着变，规则补一条保持列表页的覆盖。
+HSPLcom/branchbase/ui/repository/ListRowsKt;->**(**)
 HSPLcom/branchbase/ui/repository/RepositoryOverviewScreenKt;->**(**)
 HSPLcom/branchbase/ui/repository/OverviewContentKt;->**(**)
 HSPLcom/branchbase/ui/repository/CommitGraphPanelKt;->**(**)

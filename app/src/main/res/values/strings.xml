@@ -412,7 +412,6 @@
     <string name="action_cancel_edit">取消编辑</string>
     <string name="label_preview">预览</string>
     <string name="nav_code">代码</string>
-    <string name="nav_up_one_level">上一层</string>
     <string name="action_push_branch">推送 %1$s</string>
     <string name="action_switch_and_pull">切换并拉取</string>
     <string name="state_nothing_to_sync">没有需要同步的分支</string>
@@ -1467,7 +1466,6 @@
     <string name="state_issues_page_all_pulls">这一页的条目都是 PR；继续加载才能看到议题</string>
     <string name="state_no_issues">暂无讨论</string>
     <string name="state_no_commits">暂无提交</string>
-    <string name="suffix_asset_count"> · %1$s 个附件</string>
     <string name="action_open_with_token_short">用访问令牌打开</string>
     <string name="state_no_data_retry">没有拿到数据，请稍后重试。</string>
     <string name="state_no_forks">暂无复刻</string>
@@ -1917,13 +1915,6 @@
     <string name="home_activity_pr">%1$s 提交了 PR 到 %2$s</string>
     <string name="home_activity_push">%1$s 推送代码到 %2$s</string>
     <string name="home_activity_created">%1$s 创建了 %2$s</string>
-    <!--
-        Issue / PR 的状态标签（`stateLabelOf`）。与已有的 state_closed「已关闭」配对 ——
-        此前列表把原始值（open / closed / merged）直接当文案渲染，同一屏里只有状态是英文。
-        未知状态不猜，原样透出（见 `stateLabelResOrNull` 返回 Int?）。
-    -->
-    <string name="state_open">开启</string>
-    <string name="state_draft">草稿</string>
     <!--
         相对时间的「昨天」与「M 月 D 日」两档。其余档位复用已有的
         `relative_just_now`（string）与 `relative_minutes` / `relative_hours` / `relative_days`

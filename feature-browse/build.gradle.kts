@@ -126,6 +126,26 @@ plugins {
  * `BrowseStrings` 少两个重载；`CommentItem.badgeKey` / `pullMergeHintKey` / `pullLocalResolveHintKey`
  * 的返回类型由 `BrowseTextKey` 变成 `BrowseOwnedKey`。
  *
+ * ## B6b（versionCode 458）搬了什么
+ *
+ * - `ui/repository/ListRows.kt`（新文件，与壳的 `RepositoryListScreens.kt` **不同文件名**）：
+ *   仓库列表页的**行 / 卡级只读渲染** —— 整屏转圈 / 空态 / 失败卡上的出路按钮、文件树的目录行与
+ *   「上一层」行、面包屑（含折行）、议题 / PR / 提交 / 工作流 / 发布 / 用户 / 复刻七种行，以及纯函数
+ *   `formatBytes` / `stateLabelKeyOrNull`。八个取数页（会话解析 / 缓存 / 分页 / 写权限 / 日志 /
+ *   失败判定）留在 `:app`，壳的调用点一行未改；
+ * - `ui/repository/RelativeTime.kt`（新文件）：相对时间的真源 —— `JUST_NOW_MS` / `RelativeTime` /
+ *   `relativeTimeOf`（纯函数，返回键）/ `relativeTimeText`（组合函数）。壳里的 `shortTime` 变成
+ *   「键 → 壳资源」的薄封装，五个调用点一行未改；
+ * - `ui/repository/ListPaging.kt` 整文件（四个分页纯函数 + `LIST_PAGE_SIZE`，`internal` → public；
+ *   B5b 时留在壳里，B6b 随行卡一起搬）、`ui/repository/DetailScaffold.kt` 整文件（三处文案改读键）、
+ *   `ui/repository/RepoAccessKind.kt` 整文件（纯类型 + 纯函数）；壳里那三份同名文件已删；
+ * - `browse/BrowseText.kt`：共享键 +7（发布徽章三枚 + 新建发布 + 已关闭 / 已合并 + 刚刚）、
+ *   复数键 +3（分钟 / 小时 / 天）、独占键 +4（上一层 / 附件数 / 开启 / 草稿）；独占键的字符串成对搬进
+ *   模块 `res`（各 76 → 80 条），`:app` 的两份同步删掉。
+ *
+ * **本批改变了模块 ABI**：新增 `ListRows.kt` / `RelativeTime.kt` 的全部符号、`ListPaging.kt` 的四个纯函数
+ * 与 `LIST_PAGE_SIZE`（转 public）、`DetailScaffold.kt` / `RepoAccessKind.kt` 的全部符号 + 14 个键。
+ *
  * ## 包名口径（与 B1 / B2a / B2b 相同）
  * 搬来的文件保持 `com.branchbase.ui.repository`（跨模块 split package，`:app` 的 import 一行未改；
  * **包名收敛统一放到 B7**）；新接口用干净的 `com.branchbase.browse`。

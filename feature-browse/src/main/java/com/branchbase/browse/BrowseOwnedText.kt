@@ -102,6 +102,11 @@ internal val BrowseOwnedKey.res: Int get() = when (this) {
     BrowseOwnedKey.ACTION_WATCH -> R.string.action_watch
     BrowseOwnedKey.STATE_IGNORED -> R.string.state_ignored
     BrowseOwnedKey.STATE_STARRED -> R.string.state_starred
+
+    BrowseOwnedKey.NAV_UP_ONE_LEVEL -> R.string.nav_up_one_level
+    BrowseOwnedKey.SUFFIX_ASSET_COUNT -> R.string.suffix_asset_count
+    BrowseOwnedKey.STATE_OPEN -> R.string.state_open
+    BrowseOwnedKey.STATE_DRAFT -> R.string.state_draft
 }
 
 /**

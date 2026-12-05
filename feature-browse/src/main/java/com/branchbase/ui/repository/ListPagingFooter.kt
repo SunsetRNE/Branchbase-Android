@@ -31,17 +31,17 @@ import com.branchbase.ui.theme.Primer
  * 列表页整屏变错误态是翻页最坏的交互 —— 用户本来已经看到内容，一次网络抖动就把它们全抹掉，
  * 还会误以为数据没了（这正是 issue #2 P1-7 的形态）。
  *
- * ## 归属：为什么只有页脚搬进模块，分页纯函数留在 `:app`
+ * ## 归属：页脚与分页纯函数现在都在模块
  *
  * PR 详情的文件变更 / 评论两段分页都要画这个页脚，而页脚是**纯渲染**（给状态就画），
  * 所以它随 PR 详情一起搬进 `:feature-browse`，`internal` → **public**，
  * `:app` 其余 6 个列表页的调用点一行未改（包名不变、签名不变）。
  *
- * `ListPaging.kt` 里的四个纯函数（`pagedPath` / `pageItemCount` / `pageMayHaveNext` / `appendUnique`）
- * **留在 `:app`**：它们是**取数与翻页策略**（拼 URL、判到底、追加去重），而 B5b 的取数整条留在壳里
- * （模块不碰引擎与缓存）；`:app` 有 6 个文件在用、`ListPagingTest` 直接钉它们的口径。
- * 规格 §1.2 把 `ListPaging` 整个列进只读文件清单 —— 那一刀留给 B6（列表页搬走时），
- * 本批只搬「模块渲染真正需要的那一个组合函数」，不为了「以后可能用」提前公开四个纯函数（规格 §6）。
+ * B5b 当时把 `ListPaging.kt` 的四个纯函数（`pagedPath` / `pageItemCount` / `pageMayHaveNext` /
+ * `appendUnique`）留在 `:app`（B5b 的取数整条留在壳里，不为了「以后可能用」提前公开，规格 §6）。
+ * **B6b（versionCode 458）起那份文件整份搬进模块** —— 它只依赖 `org.json`、对壳零耦合，
+ * 规格 §1.2 也把它整个列在只读文件清单里；四个纯函数与 `LIST_PAGE_SIZE` 因此转 public，
+ * `ListPagingTest` 随代码搬进模块的 `src/test`。
  *
  * ## 文案
  *

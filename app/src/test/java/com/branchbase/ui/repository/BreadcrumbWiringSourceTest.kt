@@ -14,8 +14,13 @@ import org.junit.Test
  *
  * 原 `BreadcrumbPathTest` 里 14 条**纯函数**断言（`breadcrumbLayers` / `wrapCrumbs` / `crumbRows`）
  * 随代码搬进 `:feature-browse`（现 `feature-browse/src/test/.../BreadcrumbPathTest.kt`）。
- * 本文件只留**按路径扫 `:app` 源码**的 4 条 —— 它们钉的是 `RepositoryListScreens.kt` 的接线，
- * 留在 `:app`，类名随之改成 `BreadcrumbWiringSourceTest`。
+ * 本文件只留**按路径扫源码**的 4 条 —— 它们钉的是接线，留在 `:app`。
+ *
+ * ## B6b（versionCode 458）的拆分
+ *
+ * `BreadcrumbBar` / `CrumbFlow` 随列表行卡搬进了 `:feature-browse` 的 `ListRows.kt`（壳里的
+ * `RepositoryListScreens.kt` 只剩「调用它」那一行）。所以这 4 条改成读模块源码，调用点那条仍读壳；
+ * 与 B1 / B2a / B2b / B3 的先例一致：测试留在 `:app`，路径改读模块。
  */
 class BreadcrumbWiringSourceTest {
 
@@ -25,22 +30,27 @@ class BreadcrumbWiringSourceTest {
         return file.readText()
     }
 
+    private val moduleDir = "../feature-browse/src/main/java/com/branchbase/ui/repository"
+    private val rows = "$moduleDir/ListRows.kt"
+    private val shell = "src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt"
+
     @Test
     fun `面包屑不再收 owner repo`() {
-        val list = source("src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt")
+        val list = source(rows)
         assertTrue(
             "BreadcrumbBar 只该收 path（仓库名在顶栏，不在这条路径里）",
-            list.contains("private fun BreadcrumbBar(path: String, onNavigate: (String) -> Unit)"),
+            list.contains("fun BreadcrumbBar(path: String, onNavigate: (String) -> Unit)"),
         )
-        assertFalse("不该再收 owner", list.contains("private fun BreadcrumbBar(owner: String"))
-        assertFalse("旧的调用点也不该还在", list.contains("BreadcrumbBar(owner, repo, path"))
-        assertTrue("调用点同步", list.contains("BreadcrumbBar(path, onNavigate)"))
+        assertFalse("不该再收 owner", list.contains("fun BreadcrumbBar(owner: String"))
         assertTrue("拆层走纯函数", list.contains("remember(path) { breadcrumbLayers(path) }"))
+        val shellSrc = source(shell)
+        assertFalse("旧的调用点也不该还在", shellSrc.contains("BreadcrumbBar(owner, repo, path"))
+        assertTrue("调用点同步", shellSrc.contains("BreadcrumbBar(path, onNavigate)"))
     }
 
     @Test
     fun `折行交给自定义 Layout 与纯函数`() {
-        val list = source("src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt")
+        val list = source(rows)
         assertTrue("要用 Layout 自己量自己摆（Row 会把目录名压成竖排）", list.contains("private fun CrumbFlow("))
         assertTrue("折行方案走纯函数", list.contains("wrapCrumbs(layerWidths.toList()"))
         assertTrue("折行处行尾挂省略号", list.contains("crumbRows("))
@@ -53,9 +63,9 @@ class BreadcrumbWiringSourceTest {
 
     @Test
     fun `每个可能的折行点各备一枚省略号`() {
-        val list = source("src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt")
+        val list = source(rows)
         // B3 起纯函数搬进 :feature-browse（与 B1 / B2a / B2b 的先例一致：测试留在 :app，路径改读模块）
-        val models = source("../feature-browse/src/main/java/com/branchbase/ui/repository/BreadcrumbPath.kt")
+        val models = source("$moduleDir/BreadcrumbPath.kt")
         val start = list.indexOf("private fun CrumbFlow(")
         assertTrue("找不到 CrumbFlow", start >= 0)
         val body = list.substring(start).substringBefore("\n}\n")
@@ -86,7 +96,7 @@ class BreadcrumbWiringSourceTest {
 
     @Test
     fun `每枚目录名的文字都是单行`() {
-        val list = source("src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt")
+        val list = source(rows)
         val start = list.indexOf("private fun CrumbFlow(")
         assertTrue("找不到 CrumbFlow", start >= 0)
         val body = list.substring(start).substringBefore("\n}\n")
