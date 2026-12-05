@@ -33,7 +33,8 @@ import androidx.compose.runtime.remember
 object ComposeProbe {
     /**
      * 诊断开关。**当前关闭**（2026-11-29 那一轮诊断已收尾，读数见
-     * `review/log-2026-11-29-perf.md` 与 `VERSION-NOTES` ⑰⑱）。下次要查「谁在重组」时：置 `true`
+     * `review/log-2026-11-29-perf.md` 与 `docs/archive/VERSION-NOTES-2.0.0.md` 的 ⑰⑱
+     * （versionCode 376 / 377））。下次要查「谁在重组」时：置 `true`
      * 并在目标页面体首行加回 `RecomposeProbe("页面短名")`，两次构建即可出读数。
      */
     const val ENABLED = false

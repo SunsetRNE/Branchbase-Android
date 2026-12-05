@@ -39,7 +39,7 @@
 
 `index.html` 演示的是**整页**（面板 / 长按状态机 / 多选批量）；`list-v2.html` 只聚焦
 **列表本身该怎么画**，并带「重绘前 / 重绘后」对照 —— 落地时对着它改的，结论已进
-[`screens-design.md` §3](../screens-design.md) 与 [`VERSION-NOTES.md` 1.0.76](../VERSION-NOTES.md)。
+[`screens-design.md` §3](../screens-design.md) 与 [`docs/archive/VERSION-NOTES-1.x.md` 的 1.0.76](../../archive/VERSION-NOTES-1.x.md)。
 
 三处设计决策：
 

@@ -14,7 +14,7 @@
 ```
 /docs/                            ← 结论类文档，**全部入库**（这个目录不再整体忽略）
 ├── README.md                     ← 本文件：收纳规则 + 索引（**唯一的文档索引**）
-└── specs/                        ← 「详细重点文档」都放这儿
+├── specs/                        ← 「详细重点文档」都放这儿
     ├── features-design.md        ← **功能规格**（用户可见行为与判定：登录 / 搜索 / 提交 / 关于页）
     ├── modules-design.md         ← **功能模块族**（沉浸式翻译 / 内建下载 / 图片查看器 / 编辑器 / 作业日志与运行轮询）
     ├── decision-pages-design.md  ← **决策页面**（14 页体系 / 事实区 / 本地支持 API / 执行层 API / 已知缺口）
@@ -30,7 +30,7 @@
     ├── screens-design.md         ← **页面重绘**（运行详情卡片流 / 发布三档性质 / 消息卡片流与多选）
     ├── reachability-design.md    ← **远端可达性判定**（三档口径 / 四种跃迁 / 跃迁时丢连接池并重探）
     ├── i18n-migration.md         ← **界面语言（i18n）**（语言体系 / A′·C′ 范式 / `LocalizedText` / 术语约定 / 刻意不译 / 剩余工作）
-    ├── VERSION-NOTES.md          ← **版本变更记录**（逐版 versionName 说明 + versionCode 流水；新增一版先改这里）
+    ├── VERSION-NOTES.md          ← **版本号规则 + 当前版本记录**（§一 规则 / §二 当前版本条目 / §三 versionCode 流水 / §四 归档索引）
     └── prototypes/               ← 原型**说明文档**的入库副本（原型本体不在这里）
         ├── log-redesign.md
         ├── messages-redesign.md
@@ -39,6 +39,7 @@
         ├── settings-redesign.md
         ├── theme-neutral-preview.md
         └── home-todo-empty.md
+└── archive/                      ← **版本历史归档**（只搬不改：2.0.0 条目 / 1.x 条目 / 旧 versionCode 流水；见其 README）
 
 /design/<原型名>/                  ← 原型**草图本体**（HTML/CSS/JS）：**入库**（逐步补全，见其 README）
 /review/                           ← 审计 / 评审**过程材料**：**入库**（逐步补全，见其 README）
@@ -146,9 +147,10 @@ README.zh.md                       ← 项目门面（中文原文；**中文内
 | [`specs/frame-perf-design.md`](specs/frame-perf-design.md) | **帧率基线（页面重建）**：为什么只能走 `FrameWatch`（dumpsys 被守护拦）/ 口径（32ms 慢帧、16ms 预算、8 分段）/ 归因三类 / 基线与验收清单 | `ui/navigation/PageTransitions.kt:69,115,525`、`BranchbaseApp.kt:55`、`ui/home/HomeScreen.kt:170`、`specs/ui-design.md` §3 |
 | [`specs/morph-design.md`](specs/morph-design.md) | **图标形变规格**：术语表 / 六步管线与失真点 / 六类成因 / 验收清单 / 极端组合台账 | `ui/theme/morph/MorphGeometry.kt`、根 `README.md`（2026-09 补登记） |
 | [`specs/screens-design.md`](specs/screens-design.md) | **页面重绘**：§1 运行详情卡片流 / §2 发布（三档性质 + 三个页面）/ §3 消息卡片流与多选 | `ui/repository/ReleaseNotesEditor.kt:57`、`ReleaseEditParts.kt:70`、`specs/prototypes/*` |
-| [`specs/reachability-design.md`](specs/reachability-design.md) | **远端可达性判定**：三档（离线 / 直连 / VPN）、四种跃迁才重探、跃迁时三件事（丢连接池 / 清去重窗口 / 重探账号），含已知边界 | 实现位置 `app/src/main/java/com/branchbase/core/NetworkWatch.kt`、`ReachabilityPolicy.kt`；引用者 `VERSION-NOTES.md` 1.0.47 条目 |
+| [`specs/reachability-design.md`](specs/reachability-design.md) | **远端可达性判定**：三档（离线 / 直连 / VPN）、四种跃迁才重探、跃迁时三件事（丢连接池 / 清去重窗口 / 重探账号），含已知边界 | 实现位置 `app/src/main/java/com/branchbase/core/NetworkWatch.kt`、`ReachabilityPolicy.kt`；引用者 `docs/archive/VERSION-NOTES-1.x.md` 的 1.0.47 条目 |
 | [`specs/protocol-matrix.md`](specs/protocol-matrix.md) | **翻译协议矩阵**：五档方言（DeepSeek / OpenAI Chat / OpenAI Responses / Anthropic / Gemini）的端点、鉴权头、必填版本头、请求体与响应体差异；请求头自动补全的「补什么 / 不补什么」、只读的两个响应头、端点拼接六条规则、本轮边界（Rust 下一轮） | `translate/src/main/java/com/branchbase/translate/TranslateProtocol.kt`、`ModelProbe.kt`、`settings-design.md` §二十一、`TranslateProtocolTest` / `ModelProbeTest` |
-| [`specs/VERSION-NOTES.md`](specs/VERSION-NOTES.md) | **版本变更记录**：§二 `versionName` 逐版说明（每版改了什么、为什么这么改）/ §三 `versionCode` 流水 + 新增一版的写法约定 | `version.properties:8,62`（只留 3 个样板并指向它）、`BUILD-NOTES.md:63` |
+| [`specs/VERSION-NOTES.md`](specs/VERSION-NOTES.md) | **版本号规则 + 当前版本记录**：§一 规则（三个号 / 五件事 / `versionName` 何时动 / `versionCode` 规则 / 提交契约 / 发版）/ §二 当前 `versionName` 条目 / §三 当前 `versionCode` 流水 / §四 归档索引 | `version.properties`（只留两个值并指向它）、`BUILD-NOTES.md` §二、`.agents/skills/branchbase-version-bump/SKILL.md` |
+| [`archive/README.md`](archive/README.md) | **版本历史归档**（只搬不改）：`VERSION-NOTES-2.0.0.md` / `VERSION-NOTES-1.x.md`（1.4.100 → 1.0.22）/ `VERSION-CODE-423-129.md` | `specs/VERSION-NOTES.md` §四；引用旧版本条目的注释一律指这里的文件 |
 | [`specs/prototypes/release-redesign.md`](specs/prototypes/release-redesign.md) | 发布三页重绘原型：三档性质 / 垂直预算 694→360dp / 生成说明不覆盖手写行 | `specs/screens-design.md:78,251`、`ui/repository/ReleaseScreens.kt` |
 | [`specs/prototypes/messages-redesign.md`](specs/prototypes/messages-redesign.md) | 消息页重做：右下弹窗面板 / 长按状态机 / 预渲染 / Issue 单消息页 | `specs/screens-design.md` §3、`design/messages-redesign/`（草图本体） |
 | [`specs/prototypes/workflow-redesign.md`](specs/prototypes/workflow-redesign.md) | Run 详情卡片流 + 作业日志页合并 | `specs/screens-design.md:14,250` |

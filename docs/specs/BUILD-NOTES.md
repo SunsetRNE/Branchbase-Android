@@ -63,8 +63,9 @@ versionName=1.0.3   # 工程版本号（semver：主.次.修订）
 versionCode=103      # 工程版本码（整数，每次发布递增）
 ```
 
-> **逐版变更说明在 [`VERSION-NOTES.md`](VERSION-NOTES.md)**（每个 `versionName` / `versionCode` 的来龙去脉都在那里）。
-> `version.properties` 本体只留格式契约 + 3 个写法样板，**不再堆变更记录**；新增一版时先去那份文档加条目。
+> **版本号规则与逐版记录在 [`VERSION-NOTES.md`](VERSION-NOTES.md)**：§一 是规则（唯一正文），§二 / §三 是当前版本的
+> 条目与 `versionCode` 流水，更早的版本在 [`docs/archive/`](../archive/README.md)。
+> `version.properties` 本体只留两个值 + 指路注释，**不再堆变更记录**；新增一版时先去那份文档加条目与流水。
 > 文件里除 `versionName=` / `versionCode=` 两行外都是 `#` 注释 —— `app/build.gradle.kts` 用
 > `Properties.load()`、`tools/build/assemble.sh` 用 `grep '^versionName='`，两者都只看键值行。
 

@@ -267,7 +267,8 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
 |---|---|
 | 文档收纳规则 / 唯一索引 | [`docs/README.md`](docs/README.md) |
 | 发版规则 / 双语发布页 / UTC+8 / 变体注册表 / accessible | [`docs/specs/BUILD-NOTES.md`](docs/specs/BUILD-NOTES.md) §8–§10 |
-| 逐版变更与 versionCode 流水（含 418 签收记录） | [`docs/specs/VERSION-NOTES.md`](docs/specs/VERSION-NOTES.md) |
+| 版本号规则 + 当前版本条目 / versionCode 流水 | [`docs/specs/VERSION-NOTES.md`](docs/specs/VERSION-NOTES.md)（§一 规则 · §二/§三 当前版本 · §四 归档索引） |
+| 旧版本记录（2.0.0 / 1.x / 旧流水，含 418 签收记录） | [`docs/archive/`](docs/archive/README.md) |
 | 上一轮性能交接 | [`review/handoff-2026-11-30.md`](review/handoff-2026-11-30.md) |
 | 原型草图规则 | [`design/README.md`](design/README.md) |
 | 审计 / 过程材料 | [`review/README.md`](review/README.md) |

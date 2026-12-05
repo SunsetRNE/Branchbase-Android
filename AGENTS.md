@@ -12,7 +12,24 @@
 - 颜色 / 深色主题 / 动效：`ui-design.md` §1–§3；卡片阴影唯一正文：`docs/specs/card-shadow-baseline.md`；
   页面结构：`docs/specs/screens-design.md`。
 
+## 快速上手（按领域）
+
+项目内 skill 放在 [`.agents/skills/`](.agents/skills/)，**随仓库走**（换机器 / 换 Agent 工具都在）。按领域加载：
+
+| 领域 | skill |
+|---|---|
+| 改界面 / 主题 / 动效 / 设置页 / 文案 | `branchbase-ui` |
+| 改 `core/`（Rust）、JNI 桥接 | `branchbase-core-rust` |
+| 构建 / 变体 / CI / 发版 | `branchbase-build-release` |
+| 模块边界与抽取 | `branchbase-modules` |
+| 文档收纳、引用锚点、归档 | `branchbase-docs` |
+| 真机验收与取证 | `branchbase-device-verify` |
+| 版本号与版本记录 | `branchbase-version-bump` |
+
 ## 其他
 
 - 接手工作台：`.local-plan/HANDOFF.md`（本机，不入库）；排单与裁决：`.local-plan/BACKLOG.md`（不入库）。
 - 构建只走单槽（`android-build` / `mcp__android__android_build`），不要在 bash 里直接跑 gradle。
+- 版本号规则唯一正文：`docs/specs/VERSION-NOTES.md` §一；当前版本条目 / 流水在 §二 / §三；
+  旧版本记录已归档到 `docs/archive/`（索引见 §四）。
+- 文档索引唯一真源：`docs/README.md` §五。

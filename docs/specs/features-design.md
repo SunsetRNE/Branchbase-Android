@@ -137,7 +137,7 @@
 
 - 概览 / 仓库 / 动态三栏 + 气泡导航；星标 / 软件包 / 项目 / 设置子页。
 - **动态页的 payload 映射是外部契约**：`GET /users/{login}/events/public` 的字段解释与官方文档**不完全一致**，
-  实测为准（`ui/profile/ProfileScreen.kt:602`，钉子 `ActivityFeedTest`；踩坑记录见 `VERSION-NOTES.md` 的 1.0.65 条目）。
+  实测为准（`ui/profile/ProfileScreen.kt:602`，钉子 `ActivityFeedTest`；踩坑记录见 `docs/archive/VERSION-NOTES-1.x.md` 的 1.0.65 条目）。
 - 贡献日历的区间计算收在纯函数里（`ContributionRangeTest`）。
 - `/user/events` 这个端点**不存在**（404）—— 动态页必须走 `/users/{login}/events/public`。
 

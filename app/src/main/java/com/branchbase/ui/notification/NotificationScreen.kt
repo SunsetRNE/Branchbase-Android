@@ -152,7 +152,7 @@ import kotlinx.coroutines.withContext
  * 同一个问题，因此口径照抄那边的 `collapsePushes`，纯函数在 [collapseCiRuns]。
  * 同时把「卡片盒」改成「行 + 1dp 分隔线」（浅色板里 canvas 与 canvasSubtle 都是纯白，
  * 卡片只靠灰边撑着），原因标签只在 [Notification.reasonHighSignal] 时渲染。
- * 设计依据：`docs/specs/screens-design.md` §3、`docs/specs/VERSION-NOTES.md` 1.0.76。
+ * 设计依据：`docs/specs/screens-design.md` §3、`docs/archive/VERSION-NOTES-1.x.md` 的 `### 1.0.76`。
  *
  * 数据读取复用 `RustBridge.getJson(host, token, "/notifications")`，未新增读接口。
  */

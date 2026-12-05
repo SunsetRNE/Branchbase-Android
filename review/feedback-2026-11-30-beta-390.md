@@ -1,6 +1,7 @@
 # 反馈核对：390 beta 的两份材料（2026-11-30）
 
-> 过程材料（结论已进 `docs/specs/` 与 `VERSION-NOTES.md` ㉛；这里留的是**核对过程**与「哪条不成立」）。
+> 过程材料（结论已进 `docs/specs/` 与 `docs/archive/VERSION-NOTES-2.0.0.md` 的 ㉛（versionCode 390）；
+> 这里留的是**核对过程**与「哪条不成立」）。
 > 材料一：一份外部代码走查（指向 `8073150`）。材料二：用户导出的日志包
 > `branchbase-logs-20261130-115735.zip`（`report.md` + `branchbase.log`，474 行 / 25 分钟）。
 

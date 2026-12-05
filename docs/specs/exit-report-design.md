@@ -287,7 +287,7 @@ java.lang.IllegalArgumentException: lineIndex(1) is out of bounds [0, 1)
 结论（写进 1.1.16）：**这不是 OOM / 不是 UI 堆积**，是一次确定性的下标越界 ——
 `TextLayoutResult.getLineTop` / `getLineBottom` 只接受 `0 until lineCount`，
 「最后一条逻辑行的底边」必须用 `getLineBottom(lineCount - 1)`（`lastLineIndex(lineCount)`），
-所以打开发布编辑页必崩。修法与钉子见 `docs/specs/VERSION-NOTES.md` 的 1.1.16 与
+所以打开发布编辑页必崩。修法与钉子见 `docs/archive/VERSION-NOTES-1.x.md` 的 1.1.16 与
 `ReleaseNotesMarkingTest` 新增的两例。
 
 三条通道的分工也因此被真机验证了一遍：`闪退` 给出「崩在哪一行」，

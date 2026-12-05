@@ -34,7 +34,7 @@
 | `--subtle` | `neutralFill` | `#F7F7F9` | `#161B22` |
 
 > **2026-09 追记**：四行里只有 `iconPrimary` 变了 —— 已按方案 A 落地为 `#000000`（浅）/ `#FFFFFF`（深）
-> （`ui/theme/ThemePalette.kt`；改动记于 VERSION-NOTES 的 1.0.31 条目）。其余三行与设计当时一致。
+> （`ui/theme/ThemePalette.kt`；改动记于 `docs/archive/VERSION-NOTES-1.x.md` 的 1.0.31 条目）。其余三行与设计当时一致。
 
 **`--accent`（蓝）/ `--success`（绿）等品牌与状态色在三列之间完全一致** —— 这是刻意的，
 用来确认「蓝绿不换」的基准没被顺手带偏。

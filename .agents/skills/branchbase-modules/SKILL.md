@@ -1,0 +1,78 @@
+---
+name: branchbase-modules
+description: 在 Branchbase 里新建、抽取、搬动或删除 Gradle 模块，或判断某段代码该放哪个模块时使用。给出模块清单与依赖方向铁律、「对 :app 零耦合」怎么审、字符串 key 与壳接线约定、标准步骤与验收钉子。
+whenToUse: 要动 settings.gradle.kts、任一模块的 build.gradle.kts，或把 app/ 里的代码搬进 theme-api / ui-kit / feature-browse / core-json 等模块时。
+---
+
+# 模块边界与抽取（Branchbase）
+
+## 模块清单
+
+| 模块 | 职责 | 依赖谁 | 谁能依赖它 |
+|---|---|---|---|
+| `:app` | 全部页面与业务、壳接线 | 全部 9 个模块 | — |
+| `:editor` | Sora Editor 封装（对外只 `BranchbaseCodeEditor`） | compose / sora | `:app` |
+| `:translate` | 沉浸式翻译（设置 / 分片 / 占位符 / 缓存 / 调度 / 页面脚本），后端由壳注入 | coroutines | `:app` |
+| `:downloader` | 下载引擎 / 前台服务 / 通知 / 安装打开 | coroutines | `:app` |
+| `:imageviewer` | 全屏看图，只认「URL + 请求头 + 关闭回调」 | compose / coil | `:app` |
+| `:joblogs` | job 日志取数 / 单飞 / 分段 / 缓存（纯逻辑） | coroutines | `:app` |
+| `:theme-api` | 纯令牌：色板 / 角色 / `UiProfile`（5 文件） | compose | `:ui-kit` / `:feature-browse` / `:app` |
+| `:ui-kit` | 共享 UI 底座：`CardSurface` / `CardShadow*` / `Motion` / `LoadState` / `LocalizedText*` / 图标清单 | `:theme-api` | `:feature-browse` / `:app` |
+| `:feature-browse` | 只读浏览：守卫 / 面包屑 / 模型 / 搜索 / Markdown / README 渲染 + 接口 | `:core-json` / `:theme-api` / `:ui-kit` | `:app`（未来 `:appLite`） |
+| `:core-json` | 单一真源：`optNonNullString` + 认码 / `engineErrorStatus` | 无 | `:app` / `:feature-browse` |
+
+每个模块的职责、依赖方向与**移除步骤**写在 `settings.gradle.kts` 的 `include` 注释里；
+模块的真源是各自 `build.gradle.kts` 文件头 + `docs/specs/feature-browse-extraction.md` §8
+（`settings.gradle.kts` 里 `:ui-kit` / `:feature-browse` 的注释已滞后于 443 / 445 的落地）。
+
+## 铁律
+
+- **依赖方向单向**：`:app / :appLite → :feature-browse → :ui-kit → :theme-api`；`:app / :feature-browse → :core-json`；
+  `:app → :editor / :translate / :downloader / :imageviewer / :joblogs`。
+- **模块禁项**：不 import `:app` 任何类型、不碰 `R`（`nonTransitiveRClass=true`）、不读设置、
+  不 import `RustBridge` / `SessionRepository` / `SearchCacheManager` / `:translate` / `:imageviewer` / `:editor`。
+- **接口在模块侧、实现在壳**：`feature-browse/.../browse/BrowseContracts.kt`（`BrowseEngine` / `BrowseCache` /
+  `BrowsePrefs` / `BrowseNavigator` / `BrowseEnhancements` / `TranslateHost` / `ImageHost` / `BrowseServices` /
+  `BrowseFonts` / `BrowseFontPick`）。
+- **字符串只返回 key**：模型层返回 `BrowseTextKey` / `BrowseText`，唯一映射点在壳
+  `app/.../browse/BrowseTextShell.kt`（穷尽 `when`，漏 key 编译不过）；组合函数走 `BrowseStrings` +
+  `LocalBrowseStrings`（默认 `error(...)`，宁可崩也不显示 key 名），壳在根组合 provide 一次。
+- **安全策略注入而不是搬**：`authorizationFor` 留在壳 `core/AuthHeaders.kt`。
+
+## 「对 `:app` 零耦合」怎么审
+
+- **按符号审，不按文件审**（B2b 漏了 `LocalIsDarkTheme` 的声明；445 又漏了 `SearchType` —— `SearchQuery` 依赖它）。
+- 跨模块读不到 `internal` → 要么转 public、要么测试随代码搬；每批记录**是否改变了模块 ABI**（规格 §4.3）。
+- **跨模块智能转换会失效**（Kotlin 不对别模块公开属性做智能转换）→ 调用点绑局部 `val`
+  （实例：`Crumb.target`、`IssueDetail.milestone`）。
+- **壳薄封装必须换文件名**（同包同名会生成重复 facade 类），钉子 `ReadmeShellWiringTest`。
+- 源码扫描钉子**按字面量命中 KDoc** —— 注释里也不能出现被禁的符号名。
+- namespace 与 Kotlin 包名可以不同；split package 是临时状态，包名收敛统一放 B7。
+
+## 新建 / 抽取模块的标准步骤
+
+1. **规格先行**：`docs/specs/feature-browse-extraction.md`（§5 批次表：每批一个 versionCode / 验收钉子 / 回滚方式；
+   §6 风险门禁；§4.3 ABI 口径）。
+2. `settings.gradle.kts` 加 `include(":x")` + 注释（职责 / 依赖方向 / 移除步骤）—— CI 与本地快循环的模块清单都从这里推导。
+3. 模块 `build.gradle.kts`：AGP 9 内置 Kotlin（**不要**再 apply `kotlin.android`）；只有带 `@Composable` 才挂
+   `libs.plugins.kotlin.compose`；Compose 版本走 BOM；文件头写「为什么 / 不搬什么 / 移除步骤 / ABI 变化 / 包名口径」。
+4. `.gitignore` 加 `/<module>/build/`。
+5. **搬代码**：函数级拆分而非整文件移动；只搬零耦合部分；**不预先发明没有调用方的 API**。
+6. **壳接线**：薄封装换文件名、key → `R` 映射、注入接口实现、根组合 provide。
+7. **测试分工**：纯函数断言随代码搬进模块；接线 / 源码扫描钉子留 `:app` 并把路径改成 `../<module>/...`
+   （跨模块扫描必须加根，如 `CardShadowSourceTest` 扫 `app` + `../ui-kit`）。
+8. **门禁**：`cargo test` 基线 → `:app` 与相关模块单测 → `assembleDebug` / `assemblePerfBeta`（分开跑）→
+   `apk-stats.py` → i18n / EN 门禁 → 真机冒烟 → CI / Beta 绿。
+
+## 验收钉子（实例）
+
+`BrowseTextShellTest`（key → 非 0 且互不重复资源、中英值不同）、`BrowseStringsWiringTest`（根组合 provide；
+模块 `MarkdownBody` 不许 `R` / `stringResource`）、`ReadmeShellWiringTest`（模块不许出现实现符号、壳必须接上）、
+`CardShadowSourceTest`（`shadow(` 归零 + 档位表与文档同步）、`ui-kit` 的 `MotionLevelTest`、
+扫描根已含模块的 `JsonNullConventionTest` / `RegexHoistTest` / `ThemeConvergenceTest`。
+
+## 已知缺口
+
+- CI 的 android job 只跑 `:app:compileDebugKotlin` + `:app:testDebugUnitTest` + `:translate:testDebugUnitTest` —
+  **新模块单测不进 CI**，要本地 `tools/build/fast-check.sh --tests` 或 `android-test` 显式跑。
+- 拆模块只削 Kotlin 编译时间，**削不动 R8**（规格 §4.3）。
