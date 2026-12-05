@@ -75,11 +75,21 @@ class ReadmeRenderUrlTest {
     }
 
     @Test
-    fun `查看器取图只给 GitHub 自有域名带凭据`() {
-        fun headers(url: String, token: String = "T") = imageAuthHeaders(url, token, "github.com")
+    fun `查看器取图只带壳策略发下来的凭据`() {
+        // B4b 起鉴权策略由壳注入（单一真源在壳的 core，`:app` 的 AuthHeaderRedirectTest 钉那份策略）。
+        // 模块这一半的职责只有两件：**策略给头就带上、策略不给就一个头都不带**（不能自己拼 token）。
+        val policy: (String, String, String) -> String? = { url, accountHost, token ->
+            when {
+                token.isEmpty() -> null
+                url.startsWith("https://$accountHost/") -> "Bearer $token"
+                url.startsWith("https://raw.githubusercontent.com/") -> "Bearer $token"
+                else -> null // camo（签名地址）与第三方图床
+            }
+        }
+        fun headers(url: String, token: String = "T") = imageAuthHeaders(url, token, "github.com", policy)
 
-        assertTrue(headers("https://raw.githubusercontent.com/o/r/main/a.png").containsKey("Authorization"))
-        assertTrue(headers("https://github.com/o/r/raw/main/a.png").containsKey("Authorization"))
+        assertEquals("Bearer T", headers("https://raw.githubusercontent.com/o/r/main/a.png")["Authorization"])
+        assertEquals("Bearer T", headers("https://github.com/o/r/raw/main/a.png")["Authorization"])
         // camo 是签名地址（不需要凭据，多带只是把 token 多交给一个组件）
         assertTrue(headers("https://camo.githubusercontent.com/x/y").isEmpty())
         // 第三方图床（徽章 / 统计卡）绝不能带 token
@@ -265,6 +275,29 @@ class ReadmeRenderUrlTest {
     fun `带查询串的图片仍按路径判扩展名`() {
         assertTrue(hasImageExtension(parseUrl("https://github.com/o/r/raw/main/logo.png?raw=true")?.path))
         assertFalse(hasImageExtension(parseUrl("https://github.com/o/r/raw/main/notes.md")?.path))
+    }
+
+    @Test
+    fun `相对 url 按 README 所在目录绝对化`() {
+        // B4b 从 `:app` 的 ReadmeWebViewGuardSourceTest 搬过来：`absolutizeHtmlUrls` 随渲染器进模块后是
+        // `internal`，`:app` 的测试读不到；它是纯函数，所以断言跟着代码走。
+        val base = "https://github.com/o/r/raw/main/docs/"
+        val html = """
+            <img src="images/logo.png">
+            <a href="../guide.md">guide</a>
+            <img srcset="a.png 1x, ../b.png 2x">
+            <a href="#install">anchor</a>
+            <a href="javascript:alert(1)">bad</a>
+            <a href="https://example.com/x">abs</a>
+        """.trimIndent()
+        val out = absolutizeHtmlUrls(html, base)
+
+        assertTrue(out.contains("src=\"https://github.com/o/r/raw/main/docs/images/logo.png\""))
+        assertTrue(out.contains("href=\"https://github.com/o/r/raw/main/guide.md\""))
+        assertTrue(out.contains("srcset=\"https://github.com/o/r/raw/main/docs/a.png 1x, https://github.com/o/r/raw/main/b.png 2x\""))
+        assertTrue("锚点原样保留", out.contains("href=\"#install\""))
+        assertTrue("javascript: 原样保留，交给导航守卫拦", out.contains("href=\"javascript:alert(1)\""))
+        assertTrue("已是绝对的地址不重复拼接", out.contains("href=\"https://example.com/x\""))
     }
 
     @Test

@@ -35,7 +35,8 @@ class FontWiringTest {
 
     @Test
     fun `正文页注入 font-face 并拦截字体请求`() {
-        val web = source("src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
+        // B4b：渲染器搬进 :feature-browse，源码扫描的路径跟着搬
+        val web = source("../feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
         assertTrue(web.contains("wenkaiFontCss()"))
         assertTrue(web.contains("WENKAI_WEB_PATH"))
         assertTrue(web.contains("Access-Control-Allow-Origin"))
@@ -50,7 +51,7 @@ class FontWiringTest {
 
     @Test
     fun `换字体后复用的 WebView 会重载`() {
-        val web = source("src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
+        val web = source("../feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
         // 字体是注入进 HTML 的 CSS：docKey 不变时，靠 loadKey 里的档位让复用的 WebView 重载
         assertTrue(web.contains("|font="))
         assertTrue(web.contains("holder.loadedKey == loadKey"))
@@ -94,7 +95,7 @@ class FontWiringTest {
         assertTrue(language.contains("UserFonts.commit("))
         assertTrue(language.contains("UserFonts.remove("))
         // 拦截器只认 id 形状（12 位小写十六进制），防路径穿越
-        val web = source("src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
+        val web = source("../feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
         assertTrue(web.contains("USER_FONT_WEB_PREFIX"))
         assertTrue(web.contains("USER_FONT_ID.matches(id)"))
         assertTrue(web.contains("userFontFile"))
@@ -166,11 +167,17 @@ class FontWiringTest {
         assertTrue(language.contains("BuiltinFont.status.collectAsState()"))
         assertTrue(language.contains("R.string.font_wenkai_download"))
 
-        // 正文 WebView 从下载后的文件读字节（不是 assets）
-        val web = source("src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
+        // 正文 WebView 从下载后的文件读字节（不是 assets）。
+        // B4b 起字体字节经注入接口拿：模块只认 `services.fonts.builtinFile / isBuiltinInstalled`，
+        // 「从 filesDir 读内置字体」这件事落在壳的 ReadmeShell.kt —— 两边都要钉。
+        val web = source("../feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
+        val shell = source("src/main/java/com/branchbase/ui/repository/ReadmeShell.kt")
         assertTrue(web.contains("builtinFontFile"))
-        assertTrue(web.contains("BuiltinFont.file(context)"))
-        assertTrue(web.contains("BuiltinFont.isInstalled(context)"))
+        assertTrue(web.contains("services.fonts.builtinFile(context)"))
+        // `isBuiltinInstalled` 在 bodyFontCss 里经 `fonts` 参数调（那个函数只收档位 + 字体能力）
+        assertTrue(web.contains("fonts.isBuiltinInstalled(context)"))
+        assertTrue(shell.contains("BuiltinFont.file(context)"))
+        assertTrue(shell.contains("BuiltinFont.isInstalled(context)"))
         assertFalse(web.contains("WENKAI_FONT_ASSET"))
     }
 

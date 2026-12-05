@@ -27,7 +27,8 @@ class ReadmeRenderAssetTest {
 
     @Test
     fun `样式不对图片强制像素宽度`() {
-        val css = asset("src/main/assets/github-markdown-light.css")
+        // B4b：正文 CSS 资产随渲染器搬进 :feature-browse（库模块 assets 会并进 APK）
+        val css = asset("../feature-browse/src/main/assets/github-markdown-light.css")
         // 与 GitHub 网页一致：只按容器宽度缩放
         assertTrue(css.contains(".markdown-body img { max-width: 100%"))
         assertFalse("横向滚动容器会把超宽图片变回原始像素宽", css.contains(".bb-scroll-x {"))
@@ -36,7 +37,7 @@ class ReadmeRenderAssetTest {
 
     @Test
     fun `渲染脚本不改写图片尺寸与行内位置`() {
-        val source = asset("src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
+        val source = asset("../feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
         assertFalse("包裹层会打断「一排徽章」的行内流", source.contains("className = 'bb-scroll-x'"))
         assertFalse("强制 naturalWidth 会把徽章 / 部件放大成「奇大」", source.contains("naturalWidth + 'px'"))
     }

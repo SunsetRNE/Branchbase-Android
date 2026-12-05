@@ -109,6 +109,10 @@ dependencies {
     // B4a 起：MarkdownBody 的 `Primer.*`（`:theme-api` 纯令牌）与 `BranchbaseIcons`（`:ui-kit` 图标清单）
     implementation(project(":theme-api"))
     implementation(project(":ui-kit"))
+    // B4b 起：ReadmeWebView 的 `Lifecycle` / `LifecycleEventObserver`（WebView 的暂停 / 恢复门控）
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    // B4b 起：`Dispatchers.IO` / `withContext` / `CoroutineScope`（正文组装放后台线程、翻译桥的作用域）
+    implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
     // JVM 单测里 android.jar 的 org.json 是空壳（方法抛 not mocked），补真实实现

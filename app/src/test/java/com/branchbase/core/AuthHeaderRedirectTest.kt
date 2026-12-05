@@ -90,7 +90,7 @@ class AuthHeaderRedirectTest {
 
     @Test
     fun `README 图片缓存同样逐跳判鉴权`() {
-        val src = File("src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt").readText()
+        val src = File("../feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt").readText()
         assertTrue("图片缓存必须手动跟重定向", src.contains("instanceFollowRedirects = false"))
         assertTrue(
             "每一跳按当前 URL 决定 Authorization",

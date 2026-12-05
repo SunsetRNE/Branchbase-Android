@@ -15,19 +15,22 @@ import org.junit.Test
  * 3. **子资源由拦截器代取**：非图片一律空响应，图片自己取（不带 Cookie），
  *    相对 URL 先绝对化（否则在虚拟源下没有意义）。
  *
- * ## B3 的拆分
+ * ## B3 / B4b 的两次拆分
  *
- * 原 `UriSchemeGuardTest` 里的**纯函数**那条（「外跳只放行 http(s)」，直接调
- * `isSafeExternalUrl`）随 `UriSchemeGuard.kt` 搬进 `:feature-browse`
- * （现 `feature-browse/src/test/.../UriSchemeGuardTest.kt`）。本文件只留**按路径扫 `:app` 源码**的
- * 5 条 —— 它们钉的是 `ReadmeWebView.kt` 的接线，与模块无关，所以留在 `:app`，类名随之改成
- * `ReadmeWebViewGuardSourceTest`（两个模块里不再各有一个同名类干不同的事）。
+ * - **B3**：原 `UriSchemeGuardTest` 里的**纯函数**那条（「外跳只放行 http(s)」，直接调
+ *   `isSafeExternalUrl`）随 `UriSchemeGuard.kt` 搬进 `:feature-browse`；本文件只留按路径扫源码的接线钉子，
+ *   类名随之改成 `ReadmeWebViewGuardSourceTest`。
+ * - **B4b（versionCode 448）**：渲染器整文件搬进 `:feature-browse`，所以 ① 扫描路径改成
+ *   `../feature-browse/src/main/java/...`；② 「相对 url 按 README 所在目录绝对化」那条**纯函数**断言
+ *   （直接调 `absolutizeHtmlUrls`）随代码搬进模块的 `ReadmeRenderUrlTest` —— 它现在是模块的 `internal`，
+ *   `:app` 的测试读不到。本文件剩 **4 条**接线钉子。
  */
 class ReadmeWebViewGuardSourceTest {
 
     private fun source(path: String) = File(path).readText()
 
-    private val readmePath = "src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt"
+    // B4b：渲染器搬进 :feature-browse，源码扫描的路径跟着搬（接线钉子仍留 :app）
+    private val readmePath = "../feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt"
 
     @Test
     fun `虚拟源与_CSP_只认本次加载的_nonce`() {
@@ -55,27 +58,6 @@ class ReadmeWebViewGuardSourceTest {
             src.substringAfter("\"raw\" ->").substringBefore("else ->")
         }
         assertTrue("raw 分支必须调用 isSafeExternalUrl", raw.contains("isSafeExternalUrl(target)"))
-    }
-
-    @Test
-    fun `相对_url_按_README_所在目录绝对化`() {
-        val base = "https://github.com/o/r/raw/main/docs/"
-        val html = """
-            <img src="images/logo.png">
-            <a href="../guide.md">guide</a>
-            <img srcset="a.png 1x, ../b.png 2x">
-            <a href="#install">anchor</a>
-            <a href="javascript:alert(1)">bad</a>
-            <a href="https://example.com/x">abs</a>
-        """.trimIndent()
-        val out = absolutizeHtmlUrls(html, base)
-
-        assertTrue(out.contains("src=\"https://github.com/o/r/raw/main/docs/images/logo.png\""))
-        assertTrue(out.contains("href=\"https://github.com/o/r/raw/main/guide.md\""))
-        assertTrue(out.contains("srcset=\"https://github.com/o/r/raw/main/docs/a.png 1x, https://github.com/o/r/raw/main/b.png 2x\""))
-        assertTrue("锚点原样保留", out.contains("href=\"#install\""))
-        assertTrue("javascript: 原样保留，交给导航守卫拦", out.contains("href=\"javascript:alert(1)\""))
-        assertTrue("已是绝对的地址不重复拼接", out.contains("href=\"https://example.com/x\""))
     }
 
     @Test

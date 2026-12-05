@@ -30,7 +30,7 @@ import org.junit.Test
 class ReadmeReattachTest {
 
     private fun source(): String =
-        File("src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt").readText()
+        File("../feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt").readText()
 
     @Test
     fun `挂回窗口必须监听并主动重绘`() {

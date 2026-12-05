@@ -34,14 +34,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.branchbase.core.RustBridge
-import com.branchbase.imageviewer.ImageViewerDialog
-import com.branchbase.ui.log.Logger
-import com.branchbase.ui.navigation.LiveBackdropGate
-import com.branchbase.core.fonts.BuiltinFont
-import com.branchbase.core.fonts.UserFonts
-import com.branchbase.ui.settings.FontPick
-import com.branchbase.ui.settings.FontRuntime
+import com.branchbase.browse.BrowseEnhancements
+import com.branchbase.browse.BrowseFontPick
+import com.branchbase.browse.BrowseFonts
+import com.branchbase.browse.BrowseServices
+import com.branchbase.browse.TranslateAssets
 import com.branchbase.ui.theme.LocalIsDarkTheme
 import com.branchbase.ui.theme.WENKAI_FONT_FAMILY
 import com.branchbase.ui.theme.WENKAI_WEB_HOST
@@ -50,14 +47,6 @@ import com.branchbase.ui.theme.USER_FONT_FAMILY
 import com.branchbase.ui.theme.USER_FONT_WEB_PREFIX
 import com.branchbase.ui.theme.WENKAI_WEB_URL
 import com.branchbase.ui.theme.userFontWebUrl
-import com.branchbase.translate.TranslateBridge
-import com.branchbase.translate.TranslatePage
-import com.branchbase.translate.TranslatePageCommands
-import com.branchbase.translate.TranslatePagePayload
-import com.branchbase.translate.TranslatePageSnapshot
-import com.branchbase.translate.TranslateRuntime
-import com.branchbase.translate.TranslateSettings
-import com.branchbase.ui.translate.LocalTranslateBubbleHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -224,8 +213,8 @@ class ReadmeViewHolder(
  *    在首屏之后改变高度。旧实现只在 `onPageFinished` 与 +400ms 各测一次，于是出现「底部被裁切 /
  *    大段留白」。现在由注入脚本用 `ResizeObserver` + 图片 load/error 事件持续上报高度。
  *
- * 链接拦截：`shouldOverrideUrlLoading` → `RustBridge.resolveLink` → [onLinkClick]。
- * 图片鉴权：`shouldInterceptRequest` 只为 GitHub 自有域名的图片附带 token，并落磁盘缓存。
+ * 链接拦截：`shouldOverrideUrlLoading` → 壳注入的链接分类（[BrowseServices.resolveLink]）→ [onLinkClick]。
+ * 图片鉴权：`shouldInterceptRequest` 只为 GitHub 自有域名的图片附带 token（策略由壳注入），并落磁盘缓存。
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -243,6 +232,15 @@ fun ReadmeWebView(
      * 不给 = 原来的随 item 生灭行为（发布说明等短正文页不需要）。
      */
     holder: ReadmeViewHolder? = null,
+    /**
+     * 壳能力（必需）：引擎的链接分类 / 鉴权头发放策略 / 本地日志 / 玻璃栏安全阀 / 字体。
+     * 见 [BrowseServices] —— 为什么不拆成五个参数写在那个接口的 KDoc 里。
+     */
+    services: BrowseServices,
+    /**
+     * 可选增强（翻译 / 看图）；lite 传 `null` —— 翻译关闭、图片点击退化成外开浏览器。
+     */
+    enhancements: BrowseEnhancements? = null,
 ) {
     val context = LocalContext.current
     val currentOnLinkClick by rememberUpdatedState(onLinkClick)
@@ -266,21 +264,20 @@ fun ReadmeWebView(
     // 不可路由的域名；配合 CSP 与「子资源全部由 shouldInterceptRequest 代取」，
     // 页面拿不到 GitHub / 第三方 Cookie。
     val documentUrl = README_ORIGIN
-    val imageCache = remember(context) { ReadmeImageCache(context) }
-    // 沉浸式翻译设置：**进入页面读一次**。若每次重组都读，html 字符串会随之变化，
-    // LaunchedEffect(html, …) 会重启 → 整个 WebView 重新加载，页面被反复刷新。
-    val translateConfig = remember { TranslateSettings.read(context) }
-    // 页面侧资产（译文 CSS + 四个脚本 + 设置注入）由 :translate 模块装载，
-    // 这里只负责把它们内联进 HTML —— 正文渲染器不需要知道翻译是怎么实现的
+    val imageCache = remember(context, services) { ReadmeImageCache(context, services) }
+    // 沉浸式翻译能力：壳注入（lite 传 null）。设置由壳自己读 —— 模块不需要知道翻译怎么实现，
+    // 页面侧资产（译文 CSS + 脚本 + 设置注入）也由它装载，这里只负责内联进 HTML。
+    val translateHost = enhancements?.translate
+    val translateBubble = translateHost?.bubble
     // 深色主题：正文页由 WebView 渲染，CSS 必须跟着换（这部分 Compose 管不到）
     val darkTheme = LocalIsDarkTheme.current
     // 字体档位：原生树的字体由 `BranchbaseTheme` 的 Typography 收口，但正文是 WebView
     // 渲染的 —— CompositionLocal 到不了页面里，必须显式注入 `@font-face`。
     // 这里在**组合期订阅**（而不是 remember 读一次）：用户在设置里换字体后返回本页，
     // 页面还活着时要能重载成新字体。
-    val fontPick by FontRuntime.pick.collectAsState()
+    val fontPick by services.fonts.pick.collectAsState(services.fonts.current())
     // 注：正文文档**不在这里**组装。以前这里是
-    //   remember(translateConfig, darkTheme) { TranslatePage.load(...) }
+    //   remember(设置快照, darkTheme) { 翻译资产装载(...) }
     // 也就是在**组合期、主线程**上读 3 个 JS + 1 个 CSS；再加上下面 wrapHtml 里那次
     // CSS 读盘与几十~几百 KB 的字符串拼接，全都落在「进入正文页」的同一帧上。
     // 缓存命中时 readmeHtml 是**当帧**到位的，于是这段活刚好压在进场动画里 ——
@@ -291,9 +288,8 @@ fun ReadmeWebView(
     // 当前正在查看的图片（null = 没开查看器）：只放 url 与标题，查看器完全由 :imageviewer 负责
     var viewingImage by remember { mutableStateOf<Pair<String, String>?>(null) }
     // 沉浸式翻译：JS 发一批待译文本 → 原生侧串行翻译 → 结果与状态推回页面；
-    // 页面再把状态推回原生的悬浮球/工具面板（见 ui/translate/TranslateBubble.kt）
+    // 页面再把状态推回原生的悬浮球/工具面板（壳实现，模块只转发快照）
     val translateScope = rememberCoroutineScope()
-    val translateHost = LocalTranslateBubbleHost.current
 
     // 文档指纹：与持有者里记着的那份相同 → 这个 WebView 上已经是这一篇，别再 load 一遍。
     val docKey = remember(html, host, owner, repo, branch, login, token, realBaseUrl) {
@@ -331,7 +327,7 @@ fun ReadmeWebView(
                 addJavascriptInterface(heightBridge, "BBReadme")
                 addJavascriptInterface(imageBridge, "BBImage")
             }
-            Logger.local("WebView 首次创建 ${(System.nanoTime() - t0) / 1_000_000}ms（主线程）", "正文")
+            services.log("WebView 首次创建 ${(System.nanoTime() - t0) / 1_000_000}ms（主线程）", "正文")
             if (holder != null) holder.webView = created
             created
         }
@@ -352,11 +348,11 @@ fun ReadmeWebView(
             when (event) {
                 Lifecycle.Event.ON_START -> {
                     runGate.setStarted(webView, true)
-                    Logger.local("正文回前台：WebView onResume（JS 计时器恢复）", "正文")
+                    services.log("正文回前台：WebView onResume（JS 计时器恢复）", "正文")
                 }
                 Lifecycle.Event.ON_STOP -> {
                     runGate.setStarted(webView, false)
-                    Logger.local("正文退后台：WebView onPause（JS 计时器停止）", "正文")
+                    services.log("正文退后台：WebView onPause（JS 计时器停止）", "正文")
                 }
                 else -> Unit
             }
@@ -389,7 +385,7 @@ fun ReadmeWebView(
         val listener = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
                 runGate.setAttached(webView, true)
-                Logger.local(
+                services.log(
                     if (holder != null) "WebView 挂回窗口 → 触发重绘" else "WebView 挂载 → 触发重绘",
                     "正文",
                 )
@@ -405,24 +401,20 @@ fun ReadmeWebView(
         onDispose { webView.removeOnAttachStateChangeListener(listener) }
     }
 
-    // 本视图在屏期间把「有 interop 正文」登记给玻璃栏的安全阀（见 LiveBackdropGate）：
+    // 本视图在屏期间把「有 interop 正文」登记给玻璃栏的安全阀（壳实现，见 [BrowseServices]）：
     // WebView 的画面一帧只能被消费一次，而玻璃栏的采样会把内容每帧画两遍 ——
     // 不拦住的话自述文件那一块会闪。切走 / 离开页面时自动注销，活采样回来。
     DisposableEffect(Unit) {
-        LiveBackdropGate.enter()
-        onDispose { LiveBackdropGate.exit() }
+        services.enterBackdropGate()
+        onDispose { services.exitBackdropGate() }
     }
 
-    // 桥必须在页面脚本执行前注册（脚本里会调用 window.BBTranslate.request）
-    val translateBridge = remember {
-        TranslateBridge(
+    // 桥必须在页面脚本执行前注册（脚本里会调用 window.BBTranslate.request）。
+    // 桥对象由壳建（它持有翻译运行时与页面协议）；模块只负责把编好的 JSON / 状态塞进那一行 JS。
+    val translateBridge = remember(translateHost) {
+        translateHost?.createBridge(
             scope = translateScope,
-            translator = TranslateRuntime.translator,
-            onResult = { id, toLang, results ->
-                // 元素形态（空串 = 判定跳过 / 字符串 = 整段译文 / 对象 = 匹配性译文 / null = 失败）
-                // 属于 :translate 的页面协议，编码器也放在那个模块里（见 TranslatePagePayload）——
-                // 这里只负责把编好的 JSON 塞进那一行 JS。
-                val payload = TranslatePagePayload.encode(results)
+            onResult = { id, toLang, payload ->
                 webView.evaluateJavascript(
                     "window.__bbTranslated(${JSONObject.quote(id)}, ${JSONObject.quote(toLang)}, ${JSONObject.quote(payload)})",
                     null,
@@ -439,33 +431,24 @@ fun ReadmeWebView(
                     }
                 }
             },
-            // 页面推上来的状态快照 → 悬浮球/工具面板（原生 Compose）据此显示
-            onReport = { json ->
-                TranslatePageSnapshot.parse(json)?.let { snap ->
-                    webView.post { translateHost?.update(webView, snap) }
-                }
-            },
-        ).also { webView.addJavascriptInterface(it, "BBTranslate") }
+            // 页面推上来的状态快照 → 悬浮球/工具面板（原生 Compose）据此显示；快照按不可信输入由壳解析
+            onReport = { json -> webView.post { translateBubble?.update(webView, json) } },
+        )?.also { webView.addJavascriptInterface(it, "BBTranslate") }
     }
 
-    // 悬浮控件与正文页的会话：绑定时把「设置镜像 + 命令通道」交给它，离开页面即解绑。
+    // 悬浮控件与正文页的会话：绑定时把「命令通道」交给它，离开页面即解绑。
     // owner 用 WebView 实例：多页面切换时旧页面迟到的上报会被丢掉，不会污染新页面。
-    DisposableEffect(webView, translateHost) {
+    DisposableEffect(webView, translateBubble, translateHost) {
         val host = translateHost
-        if (host != null) {
-            host.bind(
-                owner = webView,
-                settings = TranslateSettings.read(context),
-                send = { command, arg ->
-                    webView.post {
-                        runCatching {
-                            webView.evaluateJavascript(TranslatePageCommands.js(command, arg), null)
-                        }
-                    }
-                },
-            )
+        val bubble = translateBubble
+        if (host != null && bubble != null) {
+            bubble.bind(webView) { command, arg ->
+                webView.post {
+                    runCatching { webView.evaluateJavascript(host.commandJs(command, arg), null) }
+                }
+            }
         }
-        onDispose { host?.unbind(webView) }
+        onDispose { bubble?.unbind(webView) }
     }
 
     // 注入脚本在非主线程回调；统一 post 回主线程再更新 Compose 状态
@@ -491,7 +474,7 @@ fun ReadmeWebView(
         // 同名重复 add 会覆盖，所以这里等价于「换成这一轮的桥」。
         webView.addJavascriptInterface(heightBridge, "BBReadme")
         webView.addJavascriptInterface(imageBridge, "BBImage")
-        webView.addJavascriptInterface(translateBridge, "BBTranslate")
+        translateBridge?.let { webView.addJavascriptInterface(it, "BBTranslate") }
         onDispose {
             heightBridge.onHeight = null
             imageBridge.onOpenImage = null
@@ -510,6 +493,7 @@ fun ReadmeWebView(
         // client 每次都换：它带着这一轮的闭包（onLinkClick / viewingImage / imageCache），
         // 换 client 不重新加载文档，代价只有一次赋值。
         webView.webViewClient = ReadmeWebViewClient(
+            services = services,
             host = host,
             owner = owner,
             repo = repo,
@@ -521,8 +505,8 @@ fun ReadmeWebView(
             imageCache = imageCache,
             // 字体字节：应与 GitHub 的 token 路径完全无关（未登录的正文页也要用文楷）。
             // 字体按需下载后落在 filesDir；没下载时返回 null → 页面回落到 CSS 里的系统字体栈。
-            builtinFontFile = { BuiltinFont.file(context).takeIf { it.isFile } },
-            userFontFile = { id -> UserFonts.file(context, id) },
+            builtinFontFile = { services.fonts.builtinFile(context)?.takeIf { it.isFile } },
+            userFontFile = { id -> services.fonts.userFile(context, id) },
             onLinkClick = { currentOnLinkClick(it) },
             // 链接指向图片本身（README 里点截图很常见）→ 走应用内查看器，不再扔进浏览器
             onImageClick = { url, alt -> viewingImage = url to alt },            onHeightMeasured = { cssHeight ->
@@ -533,10 +517,10 @@ fun ReadmeWebView(
         // 复用的 WebView 上已经是这一篇 → 一个字都不用重来。
         // 这一句就是「往下翻到底、再往回翻，自述文件不会重建」的全部实现。
         if (holder != null && holder.loadedKey == loadKey) return@LaunchedEffect
-        Logger.local("正文装载 html=${html.length}B base=${realBaseUrl.length}B", "正文")
+        services.log("正文装载 html=${html.length}B base=${realBaseUrl.length}B", "正文")
         webView.loadDataWithBaseURL(
             README_ORIGIN,
-            // 组装放到后台线程：读资产（TranslatePage.load 首次调用 + 正文 CSS）与
+            // 组装放到后台线程：读资产（翻译资产首次装载 + 正文 CSS）与
             // 「正文 + CSS + 31KB JS + 配置脚本」的大字符串拼接都是纯 CPU/IO，
             // 主线程只需要最后这一步 loadDataWithBaseURL。
             withContext(Dispatchers.IO) {
@@ -544,9 +528,9 @@ fun ReadmeWebView(
                     html,
                     realBaseUrl,
                     context,
-                    TranslatePage.load(context, translateConfig, darkTheme),
+                    translateHost?.loadAssets(context, darkTheme) ?: TranslateAssets("", "", ""),
                     darkTheme,
-                    bodyFontCss(context, fontPick),
+                    bodyFontCss(context, fontPick, services.fonts),
                 )
             },
             "text/html",
@@ -556,14 +540,27 @@ fun ReadmeWebView(
         holder?.loadedKey = loadKey
     }
 
-    // 图片查看器（:imageviewer 模块）：全屏 Dialog，覆盖整窗，不进导航栈
+    // 图片放大：标准版由壳注入的应用内查看器（全屏 Dialog，覆盖整窗，不进导航栈）；
+    // 没有注入（lite）时退化成「点图外开浏览器」—— 仍走外跳守卫，不把任意 scheme 交给系统。
     viewingImage?.let { (url, alt) ->
-        ImageViewerDialog(
-            url = url,
-            title = alt.takeIf { it.isNotBlank() },
-            headers = imageAuthHeaders(url, token, host),
-            onDismissRequest = { viewingImage = null },
-        )
+        val images = enhancements?.images
+        if (images != null) {
+            images.Viewer(
+                url = url,
+                title = alt.takeIf { it.isNotBlank() },
+                headers = imageAuthHeaders(url, token, host, services::authorizationFor),
+                onDismissRequest = { viewingImage = null },
+            )
+        } else {
+            LaunchedEffect(url) {
+                if (isSafeExternalUrl(url)) {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                } else {
+                    services.log("拦截非 http(s) 图片外跳：${url.take(80)}", "正文")
+                }
+                viewingImage = null
+            }
+        }
     }
 
     AndroidView(
@@ -614,9 +611,14 @@ internal fun readmeDocKey(
  * camo（GitHub 的图片代理）拿到的是签名地址，不需要也不应该带 Token ——
  * 带上只是把凭据多交给一个组件，没有任何收益。
  */
-internal fun imageAuthHeaders(url: String, token: String, host: String): Map<String, String> {
-    // 统一走 core 的发放策略：强制 https + 受控域名（含「跨域重定向后不再带 token」的判据）
-    val header = com.branchbase.core.authorizationFor(url, host, token) ?: return emptyMap()
+internal fun imageAuthHeaders(
+    url: String,
+    token: String,
+    host: String,
+    authorizationFor: (url: String, accountHost: String, token: String) -> String?,
+): Map<String, String> {
+    // 发放策略由壳注入（单一真源在壳的 core：强制 https + 受控域名，含「跨域重定向后不再带 token」的判据）
+    val header = authorizationFor(url, host, token) ?: return emptyMap()
     return mapOf("Authorization" to header)
 }
 
@@ -800,7 +802,7 @@ private val IMAGE_EXTENSIONS = listOf(
     ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".avif", ".apng",
 )
 
-/** 导入字体 id 的形状（与 `UserFonts` 的哈希规则一致）：只认 12 位小写十六进制。 */
+/** 导入字体 id 的形状（与壳的字体存储哈希规则一致）：只认 12 位小写十六进制。 */
 private val USER_FONT_ID = Regex("^[a-f0-9]{12}$")
 
 /**
@@ -866,11 +868,11 @@ internal fun wenkaiFontCss(): String =
  * 导入字体的 `@font-face` 不写 `format(...)` 提示：TTF 与 OTF(CFF) 的容器都是 sfnt，
  * 写死 `format("truetype")` 会把合法的 OTF 说成别的类型；Chromium 会自己嗅探。
  */
-internal fun bodyFontCss(context: Context, pick: FontPick): String = when (pick) {
-    FontPick.System -> ""
-    FontPick.Wenkai -> if (BuiltinFont.isInstalled(context)) wenkaiFontCss() else ""
-    is FontPick.Imported -> {
-        val file = UserFonts.file(context, pick.id)
+internal fun bodyFontCss(context: Context, pick: BrowseFontPick, fonts: BrowseFonts): String = when (pick) {
+    BrowseFontPick.System -> ""
+    BrowseFontPick.Wenkai -> if (fonts.isBuiltinInstalled(context)) wenkaiFontCss() else ""
+    is BrowseFontPick.Imported -> {
+        val file = fonts.userFile(context, pick.id)
         if (file == null) "" else fontFaceCss(USER_FONT_FAMILY, userFontWebUrl(pick.id, file.length()), null)
     }
 }
@@ -921,7 +923,7 @@ code, pre, kbd, samp, tt, .highlight, .highlight pre, .highlight code {
  * 包裹 GitHub HTML：注入 viewport + Primer markdown CSS + 渲染增强脚本 + 翻译页面资产。
  *
  * 这里只做**拼装**：渲染增强脚本（高度/锚点/宽图）属于正文渲染，留在本文件；
- * 译文样式与页面脚本属于翻译功能，来自 `:translate` 模块的 [TranslatePage]
+ * 译文样式与页面脚本属于翻译功能，由壳注入的 [com.branchbase.browse.TranslateHost] 装载
  * （`assets/translate/` 下的 CSS 与脚本）。这样「改译文样式」不需要动正文渲染器。
  *
  * ⚠️ 纯 CPU + 资产读盘，**调用点不要放主线程**（见 [ReadmeWebView] 里的 LaunchedEffect）。
@@ -930,7 +932,7 @@ private fun wrapHtml(
     body: String,
     documentBase: String,
     context: Context,
-    translate: TranslatePage.Assets,
+    translate: TranslateAssets,
     dark: Boolean,
     fontCss: String,
 ): String {
@@ -1181,7 +1183,7 @@ private val README_ENHANCE_JS = """
 /**
  * 高度上报桥（`@JavascriptInterface`，只暴露一个整型上报方法）。
  *
- * 翻译桥不在这里 —— 它属于 `:translate` 模块（`TranslateBridge`），
+ * 翻译桥不在这里 —— 它由壳注入（[com.branchbase.browse.TranslateHost.createBridge]），
  * 本文件只负责把它注册到 WebView 并把结果/状态转成 JS 调用。
  */
 private class HeightBridge {
@@ -1220,7 +1222,7 @@ private class ImageClickBridge {
  * （WebView 的请求头无法追加 Authorization），自取会绕过它的 HTTP 缓存。这里按 URL 落盘
  * （`cacheDir/readme_images`，与 Coil 的 `image_cache` 分开，避免互相驱逐），上限 [MAX_BYTES]。
  */
-private class ReadmeImageCache(private val context: Context) {
+private class ReadmeImageCache(private val context: Context, private val services: BrowseServices) {
 
     private val dir: File get() = File(context.cacheDir, DIR).apply { mkdirs() }
 
@@ -1253,7 +1255,7 @@ private class ReadmeImageCache(private val context: Context) {
                     instanceFollowRedirects = false
                     setRequestProperty("User-Agent", "Branchbase/0.1")
                     setRequestProperty("Referer", referer)
-                    com.branchbase.core.authorizationFor(current, accountHost, token)?.let {
+                    services.authorizationFor(current, accountHost, token)?.let {
                         setRequestProperty("Authorization", it)
                     }
                     connectTimeout = 15_000
@@ -1392,6 +1394,7 @@ private class ReadmeImageCache(private val context: Context) {
 
 /** README 链接拦截 + 图片鉴权。 */
 private class ReadmeWebViewClient(
+    private val services: BrowseServices,
     private val host: String,
     private val owner: String,
     private val repo: String,
@@ -1411,12 +1414,12 @@ private class ReadmeWebViewClient(
 ) : WebViewClient() {
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-        Logger.local("正文 onReceivedError ${error.errorCode} ${error.description} ${request.url}", "正文")
+        services.log("正文 onReceivedError ${error.errorCode} ${error.description} ${request.url}", "正文")
     }
 
     override fun onPageFinished(view: WebView, url: String?) {
         super.onPageFinished(view, url)
-        Logger.local("正文 onPageFinished ${url ?: ""}", "正文")
+        services.log("正文 onPageFinished ${url ?: ""}", "正文")
         // 兜底测量：注入脚本上报失败（JS 关闭 / 桥异常）时仍有高度
         measureHeight(view)
         view.postDelayed({ measureHeight(view) }, 800)
@@ -1435,7 +1438,7 @@ private class ReadmeWebViewClient(
         runCatching {
             view.evaluateJavascript("document.body ? document.body.scrollHeight : 0") { result ->
                 val h = result.trim().trim('"').toIntOrNull() ?: 0
-                Logger.local("正文 兜底测量 h=$h", "正文")
+                services.log("正文 兜底测量 h=$h", "正文")
                 if (h > 0) onHeightMeasured(h)
             }
         }
@@ -1452,7 +1455,7 @@ private class ReadmeWebViewClient(
         // 那会让 README 视图自己导航到 raw 地址，页面被替换且退不回来。
         // 解析失败一律「拦截但不处理」——点了没反应，好过页面被毁。
         val json = runCatching {
-            RustBridge.resolveLink(url, host, owner, repo, branch, baseDir, login)
+            services.resolveLink(url, host, owner, repo, branch, baseDir, login)
         }.getOrNull() ?: return true
         val dest = runCatching { parseDestination(JSONObject(json)) }.getOrNull() ?: return true
 
@@ -1466,7 +1469,7 @@ private class ReadmeWebViewClient(
                 } else if (isSafeExternalUrl(target)) {
                     runCatching { view.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
                 } else {
-                    Logger.local("拦截非 http(s) 外链：${target.take(80)}", "正文")
+                    services.log("拦截非 http(s) 外链：${target.take(80)}", "正文")
                 }
                 true
             }
@@ -1481,7 +1484,7 @@ private class ReadmeWebViewClient(
                 } else if (isSafeExternalUrl(target)) {
                     runCatching { view.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
                 } else {
-                    Logger.local("拦截非 http(s) 外链：${target.take(80)}", "正文")
+                    services.log("拦截非 http(s) 外链：${target.take(80)}", "正文")
                 }
                 true
             }

@@ -464,10 +464,17 @@ class GlassBackdropTest {
      */
     @Test
     fun `interop 正文在屏时不许录内容`() {
+        // B4b：安全阀改成注入接口 —— 模块调 `services.enter/exitBackdropGate()`，
+        // 真正的 `LiveBackdropGate` 在壳的 ReadmeShell.kt 里。两边都要钉，否则「模块调了但壳没接」会静默失效。
         assertTrue(
-            "ReadmeWebView 必须在挂载期间登记安全阀（LiveBackdropGate.enter/exit）—— " +
+            "ReadmeWebView 必须在挂载期间登记安全阀 —— " +
                 "不登记的话壳子照旧录，WebView 每帧被画两遍就会闪",
-            code("src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
+            code("../feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt")
+                .let { it.contains("services.enterBackdropGate()") && it.contains("services.exitBackdropGate()") },
+        )
+        assertTrue(
+            "壳必须把安全阀接到 LiveBackdropGate 上",
+            code("src/main/java/com/branchbase/ui/repository/ReadmeShell.kt")
                 .let { it.contains("LiveBackdropGate.enter()") && it.contains("LiveBackdropGate.exit()") },
         )
         val floating = code(shellPath).substringAfter("private fun FloatingNavigationShell(")

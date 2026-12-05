@@ -445,6 +445,69 @@ staged, so the module still imported com.branchbase.R and CI 47500646543 failed 
 (versionCode 447) adds exactly those edits (LocalBrowseStrings + the two BrowseTextKey lookups), which is
 the content already verified locally; B4b / B4c shift to 448 / 449.
 
+㉔ **B4b：`ReadmeWebView` 能力注入（`BrowseEnhancements` + `TranslateHost` / `ImageHost` 首次定义）**
+   （2026-12-05，versionCode 448）：
+   B4a 把 `MarkdownBody` 搬进模块后，本单搬**正文渲染器本体**（1,599 行）+ 它的 CSS 资产 + 字体 Web 常量，
+   并把渲染器原本直接用的 **9 类 `:app` / `:translate` / `:imageviewer` 能力**全部改成注入
+   （交接单列了 8 类，审计时补出第 9 类：鉴权头发放策略 `core/AuthHeaders.kt` 的 `authorizationFor`）。
+
+   - **搬进 `:feature-browse`**：`ui/repository/ReadmeWebView.kt`（1,599 → 1,603 行）；
+     `assets/github-markdown-light.css`（库模块 assets 会并进 APK —— 已用 `zipfile` 核过包里确有
+     `assets/github-markdown-light.css`）；7 个字体 Web 常量（`WENKAI_*` / `USER_FONT_*` / `userFontWebUrl`，
+     只有渲染器在用）拆进新文件 `ui/theme/ReadmeFontWeb.kt`，**包名保持 `com.branchbase.ui.theme`**
+     （split package，B7 收敛），所以 `:app` 的字体单测 import 一行未改。
+   - **首次定义（规格 §4.1 草案只有名字）**：`browse/BrowseEnhancements.kt` ——
+     `BrowseEnhancements { translate: TranslateHost?, images: ImageHost? }`、
+     `TranslateHost`（资产装载 / `@JavascriptInterface` 桥 / 命令 JS / 悬浮球会话）、
+     `TranslateBubbleSession`（`bind` / `unbind` / `update`，快照按不可信输入由壳解析）、
+     `ImageHost`（`@Composable Viewer`）；`browse/BrowseServices.kt` ——
+     `BrowseServices`（引擎链接分类 / 鉴权策略 / 日志 / 玻璃栏安全阀 / 字体）、`BrowseFonts`、
+     `BrowseFontPick`。
+     **为什么必需能力合成一组**：拆成 5 个参数的话组合函数多 5 个必填参数、`:app` 的 5 处调用点逐个都要传；
+     可选增强另走 `BrowseEnhancements`（lite 传 `null`）。
+   - **lite 的退化路径**：`enhancements == null` 时翻译资产为空（页面没有译文脚本），
+     点图退化成「外开浏览器」且仍走 `isSafeExternalUrl` 守卫 —— 规格 §2 的裁决落地。
+   - **壳接线** `ui/repository/ReadmeShell.kt`（**必须与模块入口不同文件名** —— 同包同名文件会生成两个同 FQN
+     的 facade 类 `ReadmeWebViewKt` = 重复类）：同名同签名的薄封装把旧 8 个参数原样转发，
+     `:app` 的 5 处调用点**零改动**；`AppBrowseServices` / `AppBrowseFonts` / `AppBrowseEnhancements` /
+     `AppTranslateHost` / `AppBubbleSession` / `AppImageHost` 逐项接上。
+   - **`:app` 删除**：`ui/repository/ReadmeWebView.kt`（整文件搬走）、`ui/theme/BranchbaseFonts.kt` 里那 7 个常量。
+   - 模块依赖新增 `androidx.lifecycle`（WebView 的暂停 / 恢复门控）与 `kotlinx-coroutines`（后台组装 / 翻译桥作用域）。
+
+   **测试（按职责拆）**：4 个测试文件随代码搬进模块 —— `ReadmeDocKeyTest` 7 条、`ReadmeRenderUrlTest` 24 条、
+   `ReadmeInterceptGuardTest` 2 条（规格 §5 点名迁入）、`WenkaiFontCssTest` 3 条（`wenkaiFontCss` 变模块 `internal`）；
+   另有 1 条纯函数断言（「相对 url 按 README 所在目录绝对化」，直接调模块 `internal` 的 `absolutizeHtmlUrls`）
+   从 `:app` 的 `ReadmeWebViewGuardSourceTest` 搬进模块（该文件剩 4 条接线钉子）。
+   `:app` 新增 `ReadmeShellWiringTest` 2 条（模块不碰实现符号 + 壳每一项都接上）。
+   7 个源码扫描测试的路径 / 断言跟着改：`FontWiringTest`（字体字节改走注入，壳侧钉 `BuiltinFont.file`）、
+   `GlassBackdropTest`（安全阀改走注入，壳侧钉 `LiveBackdropGate.enter/exit`）、
+   `AuthHeaderRedirectTest` / `ReadmeLifecycleTest` / `ReadmeReattachTest` / `ReadmeRenderAssetTest` /
+   `ReadmeWebViewGuardSourceTest`（路径改 `../feature-browse/...`）。
+   **新条数口径**：`:app` **1668 / 0 / 1 skipped**（1703 − 37 + 2）、`:feature-browse` **96 / 0 / 0**（59 + 37）、
+   `:core-json` 14、`:editor` 17、`:joblogs` 22、`:downloader` 47、`:imageviewer` 10；
+   `:translate` 本机仍有 9 条已知的中文方法名 `NoClassDefFoundError`（不算本单）。
+
+   **本批改变了模块 ABI**（规格 §4.3）：新增 `BrowseEnhancements` / `TranslateHost` / `TranslateBubbleSession` /
+   `TranslateAssets` / `ImageHost` / `BrowseServices` / `BrowseFonts` / `BrowseFontPick` + `ReadmeWebView` 的
+   新签名（多两个参数）与 `ReadmeViewHolder`、全部 URL / 文档纯函数。
+   验证：本机 `assembleDebug`（10m23s）与 `assemblePerfBeta`（16m42s）分开跑，两个包 `aapt2` 都是
+   **versionCode 448**；debug 34,617,524 B、perfBeta **17,609,336 B**；`apk-stats` class_defs **6,277**、icons 0、
+   `Lcom/branchbase/*` 11、`baseline.prof` 6,075 B / profm 727 B、四项断言通过；模块源码扫描
+   （`:feature-browse/src` + `:core-json/src`）0 处 `com.branchbase.R`、0 处 `AppPrefs` / `SessionRepository` /
+   `RustBridge` / `MotionRuntime` / `ElementMotion`、0 处 `ImageViewerDialog` / `TranslateRuntime` /
+   `TranslateBridge` / `TranslatePage` / `TranslateSettings` / `LocalTranslateBubbleHost` / `LiveBackdropGate` /
+   `Logger` / `FontRuntime` / `BuiltinFont` / `UserFonts` / `com.branchbase.core.authorizationFor`
+   （`:core-json` 的 `optNonNullString` / `engineErrorStatus` 是 D6 ② 的单一真源，合法）；
+   i18n / EN / variants / variant-matrix 门禁通过；未改 Rust（cargo test 未跑）。**真机冒烟未验**（识屏不可用）。
+
+   **踩点（给 B4c 与后续）**：① **`collectAsState()` 对普通 `Flow` 必须给初值** —— 字体档位接口因此同时给
+   `current()`（同步初值）+ `pick`（变化流）；只给流的话装了文楷的用户进正文页会先按系统字体渲染一帧、
+   下一帧档位才到 → `loadKey` 变 → WebView 多重载一次（一次可见的字体闪）；
+   ② **壳侧薄封装必须换文件名**（同包同名 → 两个 `ReadmeWebViewKt` → 重复类）；
+   ③ **源码扫描钉子按字面量命中 KDoc** —— 模块 KDoc 里不能写 `RustBridge` / `TranslatePage` 这类实现符号名
+   （443 就提醒过，本单又踩了一遍才清干净）；④ **安全策略注入而不是搬**：`authorizationFor` 留在壳的
+   `core/AuthHeaders.kt`（下载器 / 账号检查共用同一份判据），搬进模块会复制一份策略。
+
 ⑲ **B2b：阴影对 + `CardSurface` / `DrawerOptionRow` 搬进 `:ui-kit`**（2026-12-05，versionCode 443）：
    按 434 规格 §5 的 B2b，把 4 个文件共 **691 行**从 `app/src/main/java/com/branchbase/ui/` 搬到
    `ui-kit/src/main/java/com/branchbase/ui/`：`theme/CardShadow.kt`（210，`ShadowLayer` / `ShadowRule` /
@@ -8452,7 +8515,16 @@ newlyCompletedJobIds 差分在 job 定稿时抓一次日志并自动补进界面
 
 ---
 
-## 三、`versionCode` 流水（447 → 129）
+## 三、`versionCode` 流水（448 → 129）
+
+- **448**：B4b —— `ReadmeWebView`（1,599 行）能力注入：搬入模块 + 正文 CSS 资产 + 7 个字体 Web 常量；
+  **首次定义** `BrowseEnhancements` / `TranslateHost` / `TranslateBubbleSession` / `ImageHost` /
+  `BrowseServices` / `BrowseFonts` / `BrowseFontPick`；9 类 `:app` / `:translate` / `:imageviewer` 能力全部改注入
+  （交接单列 8 类，审计补出第 9 类鉴权策略 `authorizationFor`）；壳 `ui/repository/ReadmeShell.kt` 薄封装 +
+  逐项接线，`:app` 的 5 处调用点零改动；4 个测试文件 + 1 条断言随代码搬进模块，`:app` 新增
+  `ReadmeShellWiringTest` 2 条。**改变了模块 ABI**；`:app` 1668 / 0 / 1、`:feature-browse` 96 ——
+  见 §二 2.0.1 ㉔（一次提交，故 +1）。
+
 
 - **447**：B4a 修复 —— 446 的提交漏暂存模块文件的两处编辑（模块仍 import `com.branchbase.R`，CI `47500646543`
   编译失败、Beta `47500646523` 已取消）；本单补上那两处改动（与本地已验收内容逐字一致），并把

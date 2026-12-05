@@ -20,7 +20,8 @@ import org.junit.Test
  */
 class ReadmeLifecycleTest {
 
-    private val source = File("src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt").readText()
+    // B4b：渲染器搬进 :feature-browse；`RepositoryOverviewScreen`（页面级 release 的调用方）仍在 :app
+    private val source = File("../feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt").readText()
 
     @Test
     fun `WebView 有两把钥匙的暂停开关`() {
