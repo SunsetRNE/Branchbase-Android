@@ -137,7 +137,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.0.1）
+## 二、`versionName` 条目（当前：2.0.2）
+
+### 2.0.2
+
+`v2.0.2` 正式版：把 v2.0.1 之后（**425–469**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
+生成 tag `v2.0.2`）。
+
+① **发版准备**（2026-12-06，versionCode 469）：`versionName` 2.0.1 → 2.0.2、`versionCode` 468 → 469；
+   只改版本与文档，**无 Kotlin / Rust 源码变化**。正式版 APK 由 release 流水线在 CI 上用 release 签名构建；
+   发布页为完整双语 + 8 附件（release / debug / dev / test / perfBeta APK、release / beta 两个签名指纹、源码包）。
+   本版内容范围：425–468 —— B1–B7 模块化收口（`:theme-api` / `:ui-kit` / `:feature-browse` 抽取、包名收敛、
+   `:app` 依赖倒置）、底栏全局悬浮统一、正文页鉴权递归闪退修复、Git TLS 初始化三态 + libgit2 原文 + E36 显式回退。
+   逐条见下文 `### 2.0.1` 的 ②–㊸ 与 §三 424–468。
+   待真机复验：467 的正文页闪退（进仓库详情页含图片的 README 不再崩）、468 的 TLS 日志三态
+   （预期 `callback-only` WARN 带 libgit2 原文，旧「HTTPS 可能失败」不再出现）——以 v2.0.2 正式包为准。
 
 ### 2.0.1
 
@@ -1774,7 +1788,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：468 → 424）
+## 三、`versionCode` 流水（当前：469 → 424）
+
+- **469**：`v2.0.2` 发版准备 —— `versionName` 2.0.1 → 2.0.2、`versionCode` 468 → 469；只改版本与文档，
+  无 Kotlin / Rust 源码变化。正式版由 release 流水线构建（release 签名），tag `v2.0.2`。
+  为什么只 +1：一次发版准备也算一次提交（§一.4）。
 
 - **468**：TLS 证书初始化三态 + 保留 libgit2 原文 + GitHub 中间证书显式回退 ——
   `init_ssl_certs` 返回 `Result<CertStoreState>`（store 应用 / Android `no-stdio` 降级 / 证书文件写失败），
@@ -2093,7 +2111,8 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 | 找什么 | 在哪 |
 |---|---|
-| 2.0.1（当前） | 本文 §二（条目）· §三（424 → 451） |
+| 2.0.2（当前） | 本文 §二（条目）· §三（469） |
+| 2.0.1（历史，未归档） | 本文 §二（条目）· §三（424 → 468） |
 | 2.0.0 条目（versionCode 129–423 的主体） | [`docs/archive/VERSION-NOTES-2.0.0.md`](archive/VERSION-NOTES-2.0.0.md) |
 | 1.4.100 → 1.0.22 条目 | [`docs/archive/VERSION-NOTES-1.x.md`](archive/VERSION-NOTES-1.x.md) |
 | versionCode 423 → 129 流水 | [`docs/archive/VERSION-CODE-423-129.md`](archive/VERSION-CODE-423-129.md) |
