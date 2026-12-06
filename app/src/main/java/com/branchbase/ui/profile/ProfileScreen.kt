@@ -189,6 +189,10 @@ fun ProfileScreen(
     initialSubPage: SubPage? = null,
     /** 消费掉初始子页后回调，宿主据此清空寄存点（否则下次进个人页会被拽回旧子页）。 */
     initialSubPageConsumed: () -> Unit = {},
+    /** 初始 Tab（「首页 → 我的仓库」直达仓库列表）；null = 概览。 */
+    initialTab: ProfileTab? = null,
+    /** 消费掉初始 Tab 后回调，宿主据此清空寄存点。 */
+    initialTabConsumed: () -> Unit = {},
 ) {
     val loggedProfile = remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -271,6 +275,13 @@ fun ProfileScreen(
     val publicRepos = user?.optLong("public_repos") ?: 0L
 
     var tab by remember { mutableStateOf(ProfileTab.Overview) }
+    // 宿主带过来的初始 Tab（「首页 → 我的仓库」）：只生效一次，消费后由宿主清空。
+    LaunchedEffect(initialTab) {
+        initialTab?.let {
+            tab = it
+            initialTabConsumed()
+        }
+    }
     // 悬浮玻璃导航栏（设置 → 外观）：与主界面、仓库页**同一个开关、同一份运行时状态**，
     // 开关一动这里立刻跟着换栏，不需要退出重进。
     val glassNavigation by GlassNavigationRuntime.enabled.collectAsState()
@@ -564,7 +575,7 @@ internal fun profileBackTarget(page: SubPage?): SubPage? = when {
  * 两者不能合并：日志按约定固定中文（`tools/perf/frame-baseline.py` 的段落分类
  * 直接匹配这些中文词），界面语言一换，日志侧的分析脚本就会失配。
  */
-private enum class ProfileTab(@StringRes val labelRes: Int, val logLabel: String, val icon: ImageVector) {
+enum class ProfileTab(@StringRes val labelRes: Int, val logLabel: String, val icon: ImageVector) {
     Overview(R.string.profile_tab_overview, "概览", BranchbaseIcons.Filled.Person),
     Repositories(R.string.profile_tab_repositories, "仓库", BranchbaseIcons.Filled.Folder),
     Activity(R.string.profile_tab_activity, "动态", BranchbaseIcons.Filled.Timeline),

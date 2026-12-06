@@ -183,6 +183,13 @@ private val REASON_META: Map<String, ReasonMeta> = mapOf(
 private val FALLBACK_REASON = ReasonMeta(R.string.notif_reason_subscribed, TintRole.NEUTRAL_SUBTLE)
 
 /**
+ * 原因码 → 文案资源 ID（首页待处理条目的「为什么找你」用）。
+ *
+ * 与列表行的原因标签读**同一张表**，不在调用方再抄一份 `when`。
+ */
+internal fun reasonLabelResOf(reason: String): Int = (REASON_META[reason] ?: FALLBACK_REASON).labelRes
+
+/**
  * 从 subject.url 抽取编号/sha（如 `.../issues/42` → "42"，`.../commits/abc` → "abc"）。
  *
  * 必须覆盖 `check-suites` / `check-runs`：GitHub 的 CheckSuite / CheckRun 通知

@@ -38,6 +38,7 @@ import com.branchbase.ui.notification.NotifSnapshot
 import com.branchbase.ui.notification.NotifTarget
 import com.branchbase.ui.notification.SecurityAlertScreen
 import com.branchbase.ui.profile.ProfileScreen
+import com.branchbase.ui.profile.ProfileTab
 import com.branchbase.ui.profile.SubPage
 import com.branchbase.ui.repository.RepoDeepLink
 import com.branchbase.ui.repository.RepoDeepLinkSaver
@@ -89,6 +90,8 @@ fun MainScreen(
     // 落点寄存在 MainNavMemory（进程内，不受销毁影响），这里**消费一次**即恢复：
     // 读走就清空，否则用户下次正常启动还会被拽回「账号管理」。
     var pendingSubPage by remember { mutableStateOf<SubPage?>(null) }
+    // 「首页 → 我的工作 · 我的仓库」：进个人页时直接落在仓库列表（消费后清空）。
+    var pendingProfileTab by remember { mutableStateOf<ProfileTab?>(null) }
     LaunchedEffect(Unit) {
         MainNavMemory.consume()?.let { route ->
             selected = when (route.tab) {
@@ -268,6 +271,8 @@ fun MainScreen(
                         // 用户自己按返回时清空它，否则下次进个人页会被拽回旧子页。
                         initialSubPage = pendingSubPage,
                         initialSubPageConsumed = { pendingSubPage = null },
+                        initialTab = pendingProfileTab,
+                        initialTabConsumed = { pendingProfileTab = null },
                         onBack = { showProfile = false },
                         onLogout = onLogout,
                         onOpenRepo = { fullName ->
@@ -353,6 +358,18 @@ fun MainScreen(
                                     },
                                     onOpenNotifications = { selected = NavDestination.Notifications },
                                     onEditFrequent = { showFrequent = true },
+                                    // 待处理条目 / 工作台：与搜索结果、通知深链接同一条仓库路由
+                                    onOpenRepoDeepLink = { openRepo(it) },
+                                    // 本机 · 本地仓库：个人页的本地仓库子页（复用 pendingSubPage 这条通道）
+                                    onOpenLocalRepos = {
+                                        showProfile = true
+                                        pendingSubPage = SubPage.LocalRepo
+                                    },
+                                    // 我的工作 · 我的仓库：个人页的仓库列表
+                                    onOpenMyRepos = {
+                                        showProfile = true
+                                        pendingProfileTab = ProfileTab.Repositories
+                                    },
                                 )
 
                                 NavDestination.Notifications -> NotificationScreen(

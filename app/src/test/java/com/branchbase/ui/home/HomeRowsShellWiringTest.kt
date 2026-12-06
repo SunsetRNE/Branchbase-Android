@@ -38,6 +38,7 @@ class HomeRowsShellWiringTest {
     private val moduleRows = "$moduleDir/FrequentRepoRows.kt"
     private val moduleHome = "$moduleDir/HomeRows.kt"
     private val moduleTodo = "$moduleDir/TodoState.kt"
+    private val moduleItems = "$moduleDir/TodoItems.kt"
     private val shellHome = "src/main/java/com/branchbase/ui/home/HomeScreen.kt"
     private val shellFrequent = "src/main/java/com/branchbase/ui/home/FrequentReposScreen.kt"
 
@@ -60,7 +61,8 @@ class HomeRowsShellWiringTest {
             // 这里不重复列 —— 禁词清单里写上这两个字面量会被前者当成违规命中。
         )
         val hits = forbidden.filter {
-            source(moduleRows).contains(it) || source(moduleHome).contains(it) || source(moduleTodo).contains(it)
+            source(moduleRows).contains(it) || source(moduleHome).contains(it) ||
+                source(moduleTodo).contains(it) || source(moduleItems).contains(it)
         }
         assertTrue(
             "模块源码里又出现取数 / 落盘 / 资源符号了（必须走注入接口或留在壳里）：$hits",
@@ -68,7 +70,7 @@ class HomeRowsShellWiringTest {
         )
         // 头像 / 提示 / 任务记录：模块里一行都不许出现（按整词比）
         val words = listOf("Avatar", "Toast", "TaskRecord")
-        listOf(moduleRows, moduleHome, moduleTodo).forEach { path ->
+        listOf(moduleRows, moduleHome, moduleTodo, moduleItems).forEach { path ->
             val src = source(path)
             words.forEach { word ->
                 assertFalse(
@@ -86,9 +88,14 @@ class HomeRowsShellWiringTest {
         val home = source(moduleHome)
         listOf(
             "fun RepoBadges(", "private fun RepoBadge(", "fun langColor(",
-            "data class RepoSummary(", "data class Activity(", "fun ActivityItem(",
-            "fun parseRepoList(", "fun parseActivities(",
+            "data class RepoSummary(", "fun parseRepoList(",
         ).forEach { assertTrue("模块里缺这个声明：$it", home.contains(it)) }
+        // 待处理条目（477）：模型 / 解析 / 合并 / 收起的计数 / 行卡
+        val items = source(moduleItems)
+        listOf(
+            "enum class TodoKind", "data class TodoItem(", "fun parseTodoItems(",
+            "fun todoVisibleItems(", "fun todoHiddenCounts(", "fun TodoItemRow(",
+        ).forEach { assertTrue("模块里缺这个声明：$it", items.contains(it)) }
         // 四态判定随 `TodoState.kt` 整文件搬进模块（5 个声明全是 public，`:app` 的测试照旧能编译）
         val todo = source(moduleTodo)
         listOf(
@@ -104,10 +111,13 @@ class HomeRowsShellWiringTest {
         val required = listOf(
             // 首页：解析 + 活动项 + 仓库卡上的徽标与语言色
             home to "parseRepoList(",
-            home to "parseActivities(",
-            home to "ActivityItem(act)",
             home to "RepoBadges(repo)",
             home to "langColor(",
+            // 待处理条目（477）：解析 + 合并 + 行卡都在壳里接上
+            home to "parseTodoItems(",
+            home to "todoVisibleItems(",
+            home to "todoHiddenCounts(",
+            home to "TodoItemRow(",
             // 常用仓库页：徽标 / 行 / 抽屉
             frequent to "SelectionBadge(",
             frequent to "PinnableRepoRow(",
@@ -139,7 +149,7 @@ class HomeRowsShellWiringTest {
                 File("$moduleDir/$name").exists(),
             )
         }
-        listOf("FrequentRepoRows.kt", "HomeRows.kt", "TodoState.kt").forEach { name ->
+        listOf("FrequentRepoRows.kt", "HomeRows.kt", "TodoState.kt", "TodoItems.kt").forEach { name ->
             assertFalse(
                 "壳里不许再留一份 $name（同包同名 → 重复的 facade 类）",
                 File("src/main/java/com/branchbase/ui/home/$name").exists(),

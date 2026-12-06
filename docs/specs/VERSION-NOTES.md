@@ -227,6 +227,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    新增 `HomeSearchEntryTest` 6 条 + `SearchSessionTest` 2 条，`ColdStartSwitchTest` 三条改为钉新结构。
    不改变模块 ABI。真机复验待 476 beta。
 
+⑨ **首页重设计落地**（2026-12-07，versionCode 477）：按 `docs/specs/prototypes/home-redesign.md` §〇 与
+   用户三答（删问候语 / 首屏待处理 3 条 / 本地仓库·工作台拆出来单独成块）重排首页。
+   ① **顶栏与搜索**：大标题「首页」28sp Bold + 头像 40dp；搜索改整行 48dp、圆角 12dp、`neutralFill` 底、占位 15sp。
+   ② **待处理从计数改条目**：三路（通知 / 待我审查的 PR / 分配给我的议题）合并后按时间倒序取前 3 条
+   （22dp 图标牌 + 标题 14sp/19sp 最多两行 + 预览行「为什么找你 · 仓库 · 时间」），其余按路计数收成 44dp
+   一行「还有 N 个…」，点它落到那一路的预填搜索 / 消息页。**不新增请求**：通知读 `warmUp` 已填的
+   `NotifSnapshot`，待审 / 指派在同一个 `PageCache` JSON 里多解析 `items`（计数与条目同源同 TTL）。
+   四态判据从「三个计数」改成「三路条目」（`null` = 这一路没取到；失败但手里有已知条目算就绪）。
+   ③ **我的工作三行 + 本机两行**（单独一块，不另起小标题）；「我的仓库」进个人页仓库列表（`ProfileScreen`
+   新增 `initialTab`），「本地仓库」进个人页本地仓库子页，「工作台」进常用仓库第一个的 Git 面板。
+   ④ **常用仓库改清单行**（owner 12sp + name 15sp SemiBold + 语言色点与星数，整块一张卡）。
+   ⑤ **删掉**：问候语（`GreetingRow` + 5 个 `greet_*` 键）与最近活动段；模块里随之零调用方的活动模型 /
+   解析 / 行卡与 6 个独占键一起删（**改变了模块 ABI**：少 3 个公开声明 + 6 个键，`todoStateOf` 签名改为三路列表）。
+   「进行中」不在「删掉」清单里、保留。骨架 → 内容走 `PlaceholderSwap`（骨架不延迟）。
+   钉子：`TodoStateTest` 9 条、`TodoItemsTest` 4 条（模块）、`HomeStructureTest` 3 条、
+   `HomeRowsShellWiringTest` / `ColdStartSwitchTest` / `LargeTextLayoutTest` 同步。真机复验待 477 beta。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -1862,7 +1879,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：476 → 424）
+## 三、`versionCode` 流水（当前：477 → 424）
+
+- **477**：首页重设计落地 —— 大标题 + 整行搜索 + 待处理条目（三路合并取前 3，其余收成一行）+ 我的工作三行 +
+  本机两行（单独一块）+ 常用仓库清单；删问候语与最近活动（模块的活动模型 / 解析 / 行卡与 6 个独占键随之删除，
+  `todoStateOf` 改为三路列表）。见 §二 2.0.2 ⑨。
 
 - **476**：475 真机复验后的三处修复 —— 「待我审查」改传 `SearchType.PULLS`（串里不再自带 `type:pr`，
   生效串由 `HomeSearchEntryTest` 钉）；取数失败与空态分开（`homeListStateOf` + `HomeListFailRow`）；

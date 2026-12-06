@@ -11,7 +11,7 @@ package com.branchbase.ui.home
  *
  * ## 为什么需要第四档
  *
- * 计数改成 `Int?` 之后，`null` 表示「这一路没取到」——**不是 0**。
+ * 三路各是一个列表之后，`null` 表示「这一路没取到」——**不是空表**。
  * 三态（Loading / Empty / Ready）表达不了「取完了但没拿到」，于是断网时首页会断言
  * 「都处理完了」：`LoadState.kt` 里那句「不能从列表空不空反推」正是这件事。
  */
@@ -23,13 +23,19 @@ enum class TodoState { Loading, Empty, Failed, Ready }
  * [loading] 优先：手上可能还有上一轮的旧值（Tab 保活 + 5 分钟缓存），
  * 但这一轮还没结束，就不该拿旧值下结论。
  *
- * 判空必须**三项都明确为 0**；任一项是 `null` 就落到 [TodoState.Failed]，
- * 而不是「当作 0」——那正是要修的 bug。
+ * 三路各是一个列表：`null` = 这一路**没取到**（失败且手里没有已知条目），空表 = 明确为空。
+ * 有条目就是 [TodoState.Ready]；三路都明确为空才是 [TodoState.Empty]；
+ * 有路没取到且一条已知条目都没有 → [TodoState.Failed]（不把失败静默成空态）。
  */
-fun todoStateOf(loading: Boolean, unread: Int?, reviews: Int?, assigned: Int?): TodoState = when {
+fun todoStateOf(
+    loading: Boolean,
+    unread: List<TodoItem>?,
+    reviews: List<TodoItem>?,
+    assigned: List<TodoItem>?,
+): TodoState = when {
     loading -> TodoState.Loading
-    listOf(unread, reviews, assigned).any { (it ?: 0) > 0 } -> TodoState.Ready
-    unread == 0 && reviews == 0 && assigned == 0 -> TodoState.Empty
+    listOf(unread, reviews, assigned).any { !it.isNullOrEmpty() } -> TodoState.Ready
+    unread != null && reviews != null && assigned != null -> TodoState.Empty
     else -> TodoState.Failed
 }
 
@@ -61,7 +67,7 @@ fun todoCollapsed(state: TodoState, remembered: Boolean?): Boolean =
  * 折叠头摘要里的数字：已知项之和。
  *
  * 未知项按 0 计——这是**展示**上的取舍，不能反过来影响 [todoStateOf] 的判空
- * （那边 `null` 必须落到 Failed）。部分成功时摘要显示已知部分，行上未知项显示「—」。
+ * （那边「没取到」必须落到 Failed）。部分成功时摘要显示已知部分。
  */
 fun todoSummaryCount(unread: Int?, reviews: Int?, assigned: Int?): Int =
     (unread ?: 0) + (reviews ?: 0) + (assigned ?: 0)

@@ -51,16 +51,18 @@ class ColdStartSwitchTest {
     fun `首页首轮取数不写空态`() {
         val home = source("src/main/java/com/branchbase/ui/home/HomeScreen.kt")
         assertTrue("常用仓库要有首轮加载标记", home.contains("reposLoading"))
-        assertTrue("最近活动要有首轮加载标记", home.contains("eventsLoading"))
         assertTrue(
             "加载中必须走骨架而不是空态分支（否则首帧先断言「暂无…」）",
-            home.contains("homeListStateOf(reposLoading, reposFailed") &&
-                home.contains("homeListStateOf(eventsLoading, eventsFailed"),
+            home.contains("homeListStateOf(reposLoading, reposFailed"),
         )
         assertTrue("骨架组件必须存在", home.contains("HomeListSkeleton"))
         assertTrue(
             "失败态必须存在（476 起失败不再落「暂无…」）",
             home.contains("HomeListState.Failed") && home.contains("HomeListFailRow"),
+        )
+        assertFalse(
+            "最近活动段已删（477 首页重设计）：不许再回来",
+            home.contains("loadEvents(") || home.contains("state_no_recent_activity"),
         )
     }
 

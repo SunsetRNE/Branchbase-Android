@@ -1191,12 +1191,7 @@
     <string name="label_access_key">Access key</string>
     <string name="action_switch_to_key">Use key</string>
     <string name="label_user">User</string>
-    <string name="label_assigned_to_me">Assigned to me</string>
-    <string name="greet_morning">Good morning</string>
-    <string name="label_awaiting_review">Awaiting my review</string>
     <string name="label_in_progress">In progress</string>
-    <string name="greet_with_login">%1$s, %2$s</string>
-    <string name="greet_afternoon">Good afternoon</string>
     <string name="hint_search_github">Search GitHub</string>
     <!-- Actionable search failures (`SearchQuery.friendlySearchError`, a pure function returning
          LocalizedText). The 1000-result cap and a syntax error are both 422 but need different advice. -->
@@ -1206,19 +1201,34 @@
     <string name="search_error_unauthorized">Your session has expired; sign in again.</string>
     <string name="search_error_no_response">Search failed (no response). Check your network and try again.</string>
     <string name="search_error_raw">Search failed: %1$s</string>
-    <string name="greet_evening">Good evening</string>
-    <string name="label_assigned_issue_count">%1$s issues</string>
-    <string name="label_review_pr_count">%1$s PRs</string>
     <string name="label_running">Running</string>
-    <string name="label_unread_notifications">Unread notifications</string>
     <string name="label_todo">To do</string>
+    <!-- Home redesign (477): My work / On device / the collapsed to-do counts -->
+    <string name="label_my_work">My work</string>
+    <string name="label_awaiting_review_pr">PRs awaiting my review</string>
+    <string name="label_assigned_issues">Issues assigned to me</string>
+    <string name="label_local_repos">Local repositories</string>
+    <string name="label_workbench">Workbench</string>
+    <string name="home_todo_more_prefix">Also %1$s</string>
+    <string name="home_todo_more_separator">, </string>
+    <plurals name="home_todo_more_notifications">
+        <item quantity="one">%1$d unread notification</item>
+        <item quantity="other">%1$d unread notifications</item>
+    </plurals>
+    <plurals name="home_todo_more_reviews">
+        <item quantity="one">%1$d PR awaiting review</item>
+        <item quantity="other">%1$d PRs awaiting review</item>
+    </plurals>
+    <plurals name="home_todo_more_assigned">
+        <item quantity="one">%1$d assigned issue</item>
+        <item quantity="other">%1$d assigned issues</item>
+    </plurals>
     <string name="label_frequent_repos">Frequent repositories</string>
     <string name="state_no_my_repos">No repositories available</string>
     <string name="state_no_starred_repos">No starred repositories yet</string>
     <string name="label_manage_frequent_repos">Manage frequent repositories</string>
     <string name="toast_frequent_repos_limit">Home shows up to %1$d repositories</string>
     <string name="note_frequent_repos_empty_hint">Long-press the “Frequent repositories” title to choose again</string>
-    <string name="label_unread_count">%1$s</string>
     <!-- Home "To do": collapse-head summary / four states / a11y action labels -->
     <string name="home_todo_empty">All caught up</string>
     <string name="home_todo_loading">Loading…</string>
@@ -1232,8 +1242,6 @@
         <item quantity="one">%1$d item to do</item>
         <item quantity="other">%1$d items to do</item>
     </plurals>
-    <string name="greet_late_night">Working late</string>
-    <string name="state_no_recent_activity">No recent activity yet</string>
     <string name="state_no_repo_description">No description yet</string>
     <string name="state_synced_from_to">Synced: %1$s → %2$s</string>
     <string name="label_target_branch">Target branch (synced to here)</string>

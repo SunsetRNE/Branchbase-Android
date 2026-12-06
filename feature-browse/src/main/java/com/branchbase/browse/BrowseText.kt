@@ -350,12 +350,6 @@ enum class BrowseOwnedKey : BrowseKey {
     /** 仓库徽标里的「私有」。 */
     LABEL_REPO_PRIVATE,
     /** 活动列表的 6 句整句文案（参数 = 动作人、仓库名；语序由资源决定）。 */
-    HOME_ACTIVITY_STARRED,
-    HOME_ACTIVITY_FORKED,
-    HOME_ACTIVITY_ISSUE,
-    HOME_ACTIVITY_PR,
-    HOME_ACTIVITY_PUSH,
-    HOME_ACTIVITY_CREATED,
 }
 
 /**

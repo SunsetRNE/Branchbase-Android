@@ -164,12 +164,6 @@ internal val BrowseOwnedKey.res: Int get() = when (this) {
     BrowseOwnedKey.NOTE_FREQUENT_REPOS_PIN_ORDER -> R.string.note_frequent_repos_pin_order
     BrowseOwnedKey.NOTE_FREQUENT_REPOS_SELECTED_EMPTY -> R.string.note_frequent_repos_selected_empty
     BrowseOwnedKey.LABEL_REPO_PRIVATE -> R.string.label_repo_private
-    BrowseOwnedKey.HOME_ACTIVITY_STARRED -> R.string.home_activity_starred
-    BrowseOwnedKey.HOME_ACTIVITY_FORKED -> R.string.home_activity_forked
-    BrowseOwnedKey.HOME_ACTIVITY_ISSUE -> R.string.home_activity_issue
-    BrowseOwnedKey.HOME_ACTIVITY_PR -> R.string.home_activity_pr
-    BrowseOwnedKey.HOME_ACTIVITY_PUSH -> R.string.home_activity_push
-    BrowseOwnedKey.HOME_ACTIVITY_CREATED -> R.string.home_activity_created
 }
 
 /**

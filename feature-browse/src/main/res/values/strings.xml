@@ -177,10 +177,4 @@
 
     <!-- 首页的仓库徽标与活动列表（ui/home/HomeRows.kt） -->
     <string name="label_repo_private">私有</string>
-    <string name="home_activity_starred">%1$s star 了 %2$s</string>
-    <string name="home_activity_forked">%1$s fork 了 %2$s</string>
-    <string name="home_activity_issue">%1$s 在 %2$s 中操作了讨论</string>
-    <string name="home_activity_pr">%1$s 提交了 PR 到 %2$s</string>
-    <string name="home_activity_push">%1$s 推送代码到 %2$s</string>
-    <string name="home_activity_created">%1$s 创建了 %2$s</string>
 </resources>

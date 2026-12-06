@@ -5,7 +5,7 @@
 > [`flashy.html`](../../../design/home-redesign/flashy.html)（G / H / I）。
 > **为什么正文放这儿**：原型是一次性草图，跟具体实现绑死、很快过期；而**现状测绘、九个方向的取舍、落地清单**是跨时间有效的结论。
 > **维护**：改原型时把这份一并更新，别让两边分叉；落地之后代码才是真源，原型只作历史对照。
-> **状态**：**方向已拍板（2026-12-06），原型待验收；代码未落地。** 九个方向里 G / H / I 被否决；选定方向见 §〇。拍板记录与用户原话见 [`design/home-redesign/direction-approved.md`](../../../design/home-redesign/direction-approved.md)。
+> **状态**：**已落地 477**（2026-12-07；原定的 476 改去修 475 真机复验抓到的三处）。原型与本节是落地依据，代码是现在的真源。九个方向里 G / H / I 被否决；选定方向见 §〇。拍板记录与用户原话见 [`design/home-redesign/direction-approved.md`](../../../design/home-redesign/direction-approved.md)。
 
 # 首页重设计：九个方向 · 设计说明
 
@@ -25,7 +25,8 @@
 | 顶栏 | 大标题「首页」28sp Bold + 头像 40dp |
 | 搜索 | 整行 48dp、圆角 12dp、`neutralFill` 底、占位 15sp（不再像一个列表行） |
 | 待处理 | 卡片头 44dp（铃铛牌 + 标题 + 摘要 + 箭头，沿用现状的「折叠头 + 展开体同容器」）；条目 = 22dp 图标牌 + 标题 14sp / 19sp 最多两行 + 预览行 12sp（为什么找你、仓库、时间）；首屏最多 3 条，其余收成 44dp 一行「还有 N 个指派议题」 |
-| 我的工作 | 五行 48dp：待我审查的 PR / 分配给我的议题 / 我的仓库 / 本地仓库 / 工作台；图标牌 22dp + 名称 15sp + 箭头 |
+| 我的工作 | 三行 48dp：待我审查的 PR / 分配给我的议题 / 我的仓库；图标牌 22dp + 名称 15sp + 箭头 |
+| 本机 | 两行 48dp：本地仓库 / 工作台；**单独一块**（与「我的工作」并列，不另起小标题，靠 10dp 留白与卡片边界分组） |
 | 常用仓库 | 清单行：owner 12sp + name 15sp SemiBold（`TextPrimary`，不用链接蓝）+ 右侧语言色点与星数；不再是每条一张卡 |
 | 删掉 | 问候语、最近活动 |
 | 四态 | 就绪（条目按时间倒序）/ 空（整块收成 44dp 一行「都处理完了」）/ 加载中（三行 60dp 骨架）/ 失败（强制展开 + 原因 + 重试） |
@@ -34,16 +35,18 @@
 
 ### 落地清单
 
-1. **`HomeScreen.kt`**：删 `GreetingRow` 与最近活动段；`SearchBarRow` 改整行 48dp；`TodoGroup` 展开体改条目；新增「我的工作」卡；`RepoCard` 改清单行。
+1. **`HomeScreen.kt`**：删 `GreetingRow` 与最近活动段；`SearchBarRow` 改整行 48dp；`TodoGroup` 展开体改条目；新增「我的工作」卡（三行）与「本机」卡（两行，单独一块）；`RepoCard` 改清单行。
 2. **待处理的数据**：`loadTodoCounts` 现在只取三个计数，要改成同时取条目 —— 通知用 `NotificationPrefetcher.warmUp` 已解析的快照（`Notification` 已有 `title` / `repoFullName` / `reason` / `updatedAtMs`）；待审 / 指派要把 `RustBridge.searchIssues` 返回的 `items` 前几条解析出来（`title` / `html_url` / `repository_url` / `number`）。三路合并后按时间倒序取前 3。
 3. **`TodoState.kt`**：四态判定从「三个计数」改成「三路条目」—— `null` = 这一路没取到；三路都明确为空才是空态；任一路失败且没有已知条目 → 失败态。`TodoStateTest` 跟着改。
-4. **搜索预填（必要条件，不是附加项）**：`SearchScreen` 加 `initialQuery` / `initialType`；`MainScreen` 的 `MainRoute.Search` 带参数；`HomeScreen` 的条目与「我的工作」两行传 `review-requested:@me state:open type:pr` 与 `assignee:@me state:open`。现在点进去是空白搜索页（issue #3 P1-6，456 上仍在）。
+4. **搜索预填（必要条件，已就绪）**：475 已给 `SearchScreen(initialQuery, initialType)` 与 `MainScreen` 的路由参数；476 修了「待我审查」的类型（改 `SearchType.PULLS`，串里不再自带 `type:pr`）、失败不再冒充空态、首页搜索条进空搜索页。落地时条目与「我的工作」两行直接复用这两个入口（`reviewSearchEntry()` / `assignedSearchEntry()`）。
 5. **钉子与文档**：`features-design.md` §9（首页四段 → 三段）、`TodoStateTest`、`UiTextResourcesTest` / `I18nUiTextTest`（新增文案：`我的工作` / `待我审查的 PR` / `分配给我的议题` / `我的仓库` / `本地仓库` / `工作台` / `还有 N 个…`；`greet_*` 与 `state_no_recent_activity` 的首页用法删除）、根 README 功能一览里的首页一行。
 
-### 仍待确认
+### 已确认（2026-12-06 20:xx 用户三答）
 
-- 问候语在这一版里删掉了（GitHub 首页没有）。
-- 首屏只放 3 条待处理；如果你更想一眼看全，就改成 5 条，代价是「常用仓库」整块落到第二屏。
+1. **问候语：删除**（`GreetingRow` 与 `greet_*` 的首页用法一起删）。
+2. **首屏待处理：3 条**，其余收成一行「还有 N 个…」。
+3. **本地仓库 / 工作台：从「我的工作」拆出来单独成块**（「我的工作」只留三行）。
+   代价：待处理 3 条 + 两块目的地行会让「常用仓库」整块落到第二屏 —— 用户接受。
 
 ## 一、怎么打开
 

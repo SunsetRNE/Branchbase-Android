@@ -42,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -52,8 +51,8 @@ import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.ui.search.SearchType
@@ -72,10 +71,15 @@ import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageResumeEffect
+import com.branchbase.ui.notification.Notification
 import com.branchbase.ui.notification.NotificationPrefetcher
+import com.branchbase.ui.notification.NotifSnapshot
+import com.branchbase.ui.notification.reasonLabelResOf
+import com.branchbase.ui.repository.RepoDeepLink
 import com.branchbase.ui.theme.Avatar
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
+import com.branchbase.uikit.theme.PlaceholderSwap
 import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -83,19 +87,29 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/**
- * 计数未知时的占位（部分失败）：不猜数字，也不让整块变成空态。
- *
- * 只在一路成功、另一路失败时出现；三路全失败是 [TodoState.Failed]，走重试行。
- */
-private const val COUNT_UNKNOWN = "\u2014"
-
 /* 卡片容器语言见 `ui/CardSurface.kt`（1.4.63 抽成共用：首页 + 常用仓库管理页）。 */
 
+/** 待处理的一路：这一路一共多少条 + 已解析出来的条目（两者同源同请求）。 */
+private data class TodoWay(val count: Int, val items: List<TodoItem>)
+
+/** 通知 → 待处理条目（标题 / 原因码 / 仓库 / 编号 / 时间都已在快照里）。 */
+private fun Notification.toTodoItem(): TodoItem = TodoItem(
+    kind = TodoKind.NOTIFICATION,
+    title = title,
+    why = reason,
+    repo = repoFullName,
+    number = targetNumber ?: 0L,
+    updatedAt = updatedAt,
+    updatedAtMs = updatedAtMs,
+)
+
 /**
- * 首页 Dashboard。
+ * 首页。
  *
- * 结构：搜索栏+头像 / 待处理 / 进行中 / 常用仓库 / 最近活动。
+ * 结构：大标题 + 头像 / 整行搜索 / 待处理（条目）/ 进行中 / 我的工作 / 本机 / 常用仓库（清单）。
+ *
+ * 「待处理」是三路条目（通知 / 待我审查的 PR / 分配给我的议题）合并后按时间倒序取前 3 条，
+ * 其余收成一行「还有 N 个…」；判定与合并都在模块的纯函数里，这里只接状态与取数。
  *
  * 「常用仓库」有两种形态：**没自定义过** → 接口顺序取前 5（与 1.1.7 一致）；
  * **自定义过** → 按用户在管理页点选的先后排（长按标题行或点右侧管理图标进入）。
@@ -111,6 +125,12 @@ fun HomeScreen(
     onEditFrequent: () -> Unit = {},
     /** 带预填查询词的站内搜索（「待我审查 / 分配给我」用；空词入口仍走 [onSearchClick]）。 */
     onOpenSearch: (String, SearchType) -> Unit = { _, _ -> },
+    /** 待处理条目 / 工作台：按深链接进仓库页（PR、issue 或 Git 面板）。 */
+    onOpenRepoDeepLink: (RepoDeepLink) -> Unit = {},
+    /** 「本机 · 本地仓库」：个人页的本地仓库子页。 */
+    onOpenLocalRepos: () -> Unit = {},
+    /** 「我的工作 · 我的仓库」：个人页的仓库列表。 */
+    onOpenMyRepos: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val user = runCatching { JSONObject(sessionJson).getJSONObject("user") }.getOrNull()
@@ -126,16 +146,18 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
 
     var repos by remember { mutableStateOf<List<RepoSummary>>(emptyList()) }
-    var events by remember { mutableStateOf<List<Activity>>(emptyList()) }
     // 首轮取数完成前**不许**把「空」当成结论：旧实现直接看 `isEmpty()`，
-    // 冷启动首帧会先写一句「暂无星标仓库 / 暂无最近活动」，0.94 s 后仓库卡才出现
+    // 冷启动首帧会先写一句「暂无星标仓库」，0.94 s 后仓库卡才出现
     // （2026-12-05 录屏 228–237 帧）。骨架 vs 空态是两件事。
     var reposLoading by remember { mutableStateOf(true) }
-    var eventsLoading by remember { mutableStateOf(true) }
     // 首轮取数**失败且手里没有可显示的数据**：与「确实为空」是两件事（见 [homeListStateOf]）。
     // 475 之前失败也落「暂无…」，断网时首页会同时说「网络似乎不通」和「暂无最近活动」。
     var reposFailed by remember { mutableStateOf(false) }
-    var eventsFailed by remember { mutableStateOf(false) }
+
+    // 待处理三路：`null` = 这一路没取到（失败且手里没有已知条目）；计数与条目同源同请求。
+    var unreadWay by remember { mutableStateOf<TodoWay?>(null) }
+    var reviewWay by remember { mutableStateOf<TodoWay?>(null) }
+    var assignedWay by remember { mutableStateOf<TodoWay?>(null) }
 
     // 置顶选择（本地、按账号）：`null` = 从没自定义过 → 走接口顺序。
     // 初始值在组合期读一次盘（prefs 已加载过，代价可忽略），effect 里每次回前台再重读。
@@ -184,105 +206,63 @@ fun HomeScreen(
         }
     }
 
-    // 加载最近活动（先读缓存，再网络刷新）
-    suspend fun loadEvents(refresh: Boolean) {
-        var gotData = false
-        try {
-            if (!refresh) {
-                val cached = PrefsJsonCache.readEntry(context, "recent_events")
-                if (cached != null) {
-                    events = withContext(Dispatchers.Default) { parseActivities(cached.json) }
-                    gotData = true
-                    if (PrefsJsonCache.isFresh(cached.savedAtMs, System.currentTimeMillis())) return
-                }
-            }
-            // 首页展示「我自己的活动」→ /user/events（含私有仓库）。
-            // 不要用 received_events：那是「我关注的人的活动」feed，通常为空。
-            RustBridge.getJson(host, token, "/user/events?per_page=50")?.let { json ->
-                if (!json.startsWith("ERROR:")) {
-                    events = withContext(Dispatchers.Default) { parseActivities(json) }
-                    PrefsJsonCache.write(context, "recent_events", json)
-                    gotData = true
-                }
-            }
-        } finally {
-            eventsLoading = false
-            // 手动刷新失败但手里还有上一轮的数据 → 不算失败（[homeListStateOf] 按「有没有数据」判）。
-            eventsFailed = !gotData
-        }
-    }
-
-    // 首页仪表盘数据（未读通知 / 待审 PR / 进行中的运行）
-    //
-    // 三个计数是 `Int?`：`null` = 这一路**没取到**，不是 0。改动前失败被静默成 0，
-    // 于是「断网」与「确实没有」在界面上完全同帧，首页会断言一句假话（见 TodoState.kt）。
-    var unreadNotifs by remember { mutableStateOf<Int?>(null) }
-    var reviewRequests by remember { mutableStateOf<Int?>(null) }
-    var assignedIssues by remember { mutableStateOf<Int?>(null) }
-
+    // 待处理三路的状态在上面的 `unreadWay` / `reviewWay` / `assignedWay`。
     // 只在**首轮**取数期间为 true。之后每次回前台重算都不再置 true ——
     // 否则切一次 Tab 就闪一屏骨架，比「数字晚 100ms 更新」难受得多。
     var todoLoading by remember { mutableStateOf(true) }
     var runningTasks by remember { mutableStateOf<List<com.branchbase.ui.task.TaskRecord>>(emptyList()) }
 
-    // 仪表盘计数缓存（TTL 5 分钟）。星标/活动走 PrefsJsonCache（文件 + 5 分钟 TTL），互不影响。
+    // 待处理三路的缓存（TTL 5 分钟）。常用仓库走 PrefsJsonCache（文件 + 5 分钟 TTL），互不影响。
     val cacheManager = remember(context) {
         SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
     }
 
     /**
-     * 计数类请求的「缓存直出 + 回源写回」。
+     * 搜索那一路（待我审查 / 分配给我）：**同一份缓存 JSON** 里读 `total_count` 与 `items` 前几条。
      *
-     * **失败返回 `null`，不再静默成 0**：0 是合法值（真的没有），拿它当哨兵会让
-     * 「断网」与「确实没有」在界面上完全同帧，首页因此会断言一句假话。
-     * 其余语义不变：回源前先读缓存，未过期（5 分钟）时 [PageCache.refresh] 直接返回缓存、
-     * 不再发请求；每次回到前台仍会走一遍（本函数无 force 入口），命中未过期缓存即免流量。
-     *
-     * 解析与改动前逐一对应：
-     * - 通知计数 = `/notifications` 返回数组的长度；
-     * - 评审/指派计数 = 搜索接口返回对象的 `total_count`。
+     * 不新增请求：计数与条目走同一个 [PageCache] 键与 TTL；回源前先读缓存，未过期（5 分钟）时
+     * [PageCache.refresh] 直接返回缓存、不再发请求。失败返回 `null` —— 由调用方决定
+     * 「手里还有已知条目就照旧显示，没有才算这一路没取到」。
      */
-    suspend fun loadCachedCount(name: String, fetch: suspend () -> String?): Int? {
+    suspend fun loadSearchTodo(name: String, kind: TodoKind, query: String): TodoWay? {
         val json = PageCache.refresh(cacheManager, PageCache.homeKey(name), PageCache.TYPE_HOME) {
-            withContext(Dispatchers.IO) { fetch() }
+            withContext(Dispatchers.IO) { RustBridge.searchIssues(host, token, query) }
         } ?: return null
-        return runCatching {
-            if (json.trimStart().startsWith("[")) {
-                org.json.JSONArray(json).length()
-            } else {
-                JSONObject(json).optInt("total_count", 0)
-            }
-        }.getOrNull()
+        val count = runCatching { JSONObject(json).optInt("total_count", 0) }.getOrNull() ?: return null
+        val items = withContext(Dispatchers.Default) { parseTodoItems(json, kind) }
+        return TodoWay(count, items)
     }
 
     /**
-     * 待处理三件套：三路并行取数（失败各自为 `null`，互不影响）。
+     * 通知那一路：读 [NotificationPrefetcher.warmUp] 已填好的快照，首页**不新增请求**。
      *
-     * 消息首屏预取（需求 ③）：原来这里请求 `/notifications?per_page=100` **只为了数长度**，
-     * 而消息页进去还要再请求一次首屏 —— 同一份数据两条腿各拉一遍。
-     * 现在这一步把首屏做完整：写 PageCache（落盘）+ 填 NotifSnapshot（已解析），
-     * 未读数也从同一份数据算出，于是「进消息页」= 0 次网络 + 0 帧骨架。
-     * 被策略跳过（计费网络 / 关闭了预加载开关）时返回 null，回退到计数路径。
+     * `warmUp` 返回 `null` = 被策略跳过（计费网络 / 关了预加载开关）或失败：手里还有上一轮的快照
+     * 就照旧显示（已知条目），快照也空才算「这一路没取到」。
+     */
+    suspend fun loadUnreadTodo(): TodoWay? {
+        val n = NotificationPrefetcher.warmUp(context, host, token)
+        val snapshot = NotifSnapshot.value
+        if (n == null && snapshot.isEmpty()) return null
+        val unread = snapshot.filter { it.unread }
+        return TodoWay(count = n ?: unread.size, items = unread.map { it.toTodoItem() })
+    }
+
+    /**
+     * 待处理三路并行取数（失败各自为 `null`，互不影响）。
      *
-     * 单独抽成函数，是为了让「失败态的重试」能只重跑这一段，不必连带重拉星标与活动。
+     * 单独抽成函数，是为了让「失败态的重试」能只重跑这一段，不必连带重拉常用仓库。
+     * 某一轮失败时**保留上一轮已知的条目**（`?: way`）—— 只有手里一条都没有才算没取到。
      */
     suspend fun loadTodoCounts() {
         coroutineScope {
+            launch { unreadWay = loadUnreadTodo() ?: unreadWay }
             launch {
-                unreadNotifs = NotificationPrefetcher.warmUp(context, host, token)
-                    ?: loadCachedCount("unread") {
-                        RustBridge.getJson(host, token, "/notifications?per_page=100")
-                    }
+                reviewWay = loadSearchTodo("review", TodoKind.REVIEW, "review-requested:@me state:open type:pr")
+                    ?: reviewWay
             }
             launch {
-                reviewRequests = loadCachedCount("review") {
-                    RustBridge.searchIssues(host, token, "review-requested:@me state:open type:pr")
-                }
-            }
-            launch {
-                assignedIssues = loadCachedCount("assigned") {
-                    RustBridge.searchIssues(host, token, "assignee:@me state:open")
-                }
+                assignedWay = loadSearchTodo("assigned", TodoKind.ASSIGNED, "assignee:@me state:open")
+                    ?: assignedWay
             }
         }
         todoLoading = false
@@ -304,15 +284,14 @@ fun HomeScreen(
         // 之后几帧的慢帧注脚变成「启动 ▸ …」，`^启动` 场景桶把它们算成启动帧。
         // 进程级的闸门不受页面生命周期影响，见 [Logger.startupOnce]。
         Logger.startupOnce("home-first-paint", "启动 ▸ 首页首帧取数（L2 缓存 + 星标/通知解析）")
-        // 5 个互不依赖的请求并行（原来是串行：星标 → 活动 → 通知 → 评审 → 指派）
+        // 4 个互不依赖的请求并行（原来是串行：星标 → 活动 → 通知 → 评审 → 指派）
         //
         // `loaded` 是「这一轮真正拿到的仓库」：`repos` 是 state，effect 闭包读到的是**启动那一刻**
         // 的旧值，直接拿它做预加载会预热上一轮的那几个仓库。
         var loaded: List<RepoSummary> = emptyList()
         coroutineScope {
             launch { loaded = loadRepos() }
-            launch { loadEvents(false) }
-            // 待处理三件套：并行取数（细节见 loadTodoCounts；失败各自为 null）
+            // 待处理三路：并行取数（细节见 loadTodoCounts；失败各自为 null）
             launch { loadTodoCounts() }
         }
         // 进行中任务：本地 Room，零网络请求
@@ -336,8 +315,10 @@ fun HomeScreen(
     // 首页实际要渲染的「常用仓库」（顺序 = 用户点选先后；没自定义过时 = 接口顺序前 5）
     val shownRepos = FrequentRepoRules.visibleOnHome(repos, pinned, key = { it.fullName })
 
-    // 待处理：四态 + 折叠（判定都在 TodoState.kt 的纯函数里，这里只接状态）
-    val todoState = todoStateOf(todoLoading, unreadNotifs, reviewRequests, assignedIssues)
+    // 待处理：四态 + 折叠 + 条目合并（判定都在模块的纯函数里，这里只接状态）
+    val todoState = todoStateOf(todoLoading, unreadWay?.items, reviewWay?.items, assignedWay?.items)
+    val visibleTodo = todoVisibleItems(unreadWay?.items, reviewWay?.items, assignedWay?.items)
+    val hiddenTodo = todoHiddenCounts(unreadWay?.count, reviewWay?.count, assignedWay?.count, visibleTodo)
     // 折叠记忆按账号（键 home_todo_collapsed，见 TodoFoldStore）；`null` = 没手动切过 → 走状态默认
     var todoRemembered by remember(bucket) { mutableStateOf(TodoFoldStore.collapsed(context, bucket)) }
     val todoFolded = todoCollapsed(todoState, todoRemembered)
@@ -347,28 +328,29 @@ fun HomeScreen(
             .fillMaxSize()
             .background(Primer.BackgroundPrimary),
     ) {
-        // 顶部：搜索栏 + 头像
-        SearchBarRow(login = login, avatarUrl = avatarUrl, onProfileClick = onProfileClick, onSearchClick = onSearchClick)
+        // 顶部：大标题 + 头像、整行搜索
+        HomeTitleBar(login = login, avatarUrl = avatarUrl, onProfileClick = onProfileClick)
+        HomeSearchRow(onSearchClick = onSearchClick)
 
-        // 内容：仪表盘式分区（待处理 → 进行中 → 常用 → 浏览）
+        // 内容：待处理 → 进行中 → 我的工作 → 本机 → 常用仓库
         BranchbaseLazyColumn(modifier = Modifier.fillMaxSize()) {
-            item { GreetingRow(login) }
-
             // ① 待处理：需要你动手的（折叠头 + 展开体在同一个容器里，头就是原来的区块标题）
             item {
                 TodoGroup(
                     state = todoState,
                     collapsed = todoFolded,
-                    unread = unreadNotifs,
-                    reviews = reviewRequests,
-                    assigned = assignedIssues,
+                    unread = unreadWay?.count,
+                    reviews = reviewWay?.count,
+                    assigned = assignedWay?.count,
+                    items = visibleTodo,
+                    hidden = hiddenTodo,
                     onToggle = {
                         val next = !todoFolded
                         todoRemembered = next
                         TodoFoldStore.save(context, bucket, next)
                     },
                     onRetry = {
-                        // 只重跑计数（不连带重拉星标与活动）；先置 loading 让展开体给骨架。
+                        // 只重跑三路（不连带重拉常用仓库）；先置 loading 让展开体给骨架。
                         // 同时把本轮记忆钉成「展开」：加载中默认是折叠的，不这么做会把用户
                         // 刚点开的「重试」顺手收起来。只影响本轮会话，不改盘上的记忆。
                         todoRemembered = false
@@ -377,17 +359,80 @@ fun HomeScreen(
                     },
                     onOpenNotifications = onOpenNotifications,
                     onOpenSearch = onOpenSearch,
+                    onOpenItem = { item ->
+                        when (item.kind) {
+                            TodoKind.NOTIFICATION -> onOpenNotifications()
+                            TodoKind.REVIEW, TodoKind.ASSIGNED -> {
+                                val owner = item.repo.substringBefore('/')
+                                val repo = item.repo.substringAfter('/')
+                                when {
+                                    // 解析不出仓库 / 编号：退回那一路的预填搜索
+                                    owner.isBlank() || repo.isBlank() || item.number <= 0L -> {
+                                        val entry = if (item.kind == TodoKind.REVIEW) reviewSearchEntry() else assignedSearchEntry()
+                                        onOpenSearch(entry.first, entry.second)
+                                    }
+                                    item.kind == TodoKind.REVIEW -> onOpenRepoDeepLink(RepoDeepLink(owner, repo, pullNumber = item.number))
+                                    else -> onOpenRepoDeepLink(RepoDeepLink(owner, repo, issueNumber = item.number))
+                                }
+                            }
+                        }
+                    },
                 )
             }
 
-            // ② 进行中：本地任务（零网络）。与「待处理」共用无框分组容器，头不再单独占一行；
+            // ② 进行中：本地任务（零网络）。与「待处理」共用无框分组容器；
             // 两块之间留 10dp，避免两个浅底块贴在一起。
             if (runningTasks.isNotEmpty()) {
                 item { Spacer(Modifier.height(10.dp)) }
                 item { RunningGroup(runningTasks) }
             }
 
-            // ③ 常用仓库（置顶过 = 只放用户选的常用仓库；没置顶过 = 收藏仓库最近 5 个）
+            // ③ 我的工作：三行目的地
+            item {
+                SectionHeader(
+                    title = stringResource(R.string.label_my_work),
+                    icon = BranchbaseIcons.Filled.Dashboard,
+                    tint = TintRole.NEUTRAL,
+                )
+            }
+            item {
+                HomeGroupCard {
+                    DestRow(BranchbaseIcons.Filled.RateReview, TintRole.SUCCESS, stringResource(R.string.label_awaiting_review_pr)) {
+                        val entry = reviewSearchEntry()
+                        onOpenSearch(entry.first, entry.second)
+                    }
+                    TodoDivider()
+                    DestRow(BranchbaseIcons.Filled.Checklist, TintRole.WARNING, stringResource(R.string.label_assigned_issues)) {
+                        val entry = assignedSearchEntry()
+                        onOpenSearch(entry.first, entry.second)
+                    }
+                    TodoDivider()
+                    DestRow(BranchbaseIcons.Filled.Book, TintRole.ACCENT, stringResource(R.string.label_my_repos), onClick = onOpenMyRepos)
+                }
+            }
+
+            // ④ 本机：两行，单独一块（不另起小标题，靠 10dp 留白与卡片边界分组）
+            item { Spacer(Modifier.height(10.dp)) }
+            item {
+                HomeGroupCard {
+                    DestRow(BranchbaseIcons.Filled.AccountTree, TintRole.DONE, stringResource(R.string.label_local_repos), onClick = onOpenLocalRepos)
+                    TodoDivider()
+                    DestRow(
+                        BranchbaseIcons.Filled.Terminal,
+                        TintRole.NEUTRAL,
+                        stringResource(R.string.label_workbench),
+                        // 工作台是「某个仓库的」Git 面板：没有常用仓库可进时这一行不可点。
+                        enabled = shownRepos.isNotEmpty(),
+                    ) {
+                        val fullName = shownRepos.first().fullName
+                        onOpenRepoDeepLink(
+                            RepoDeepLink(fullName.substringBefore('/'), fullName.substringAfter('/'), openGitPanel = true),
+                        )
+                    }
+                }
+            }
+
+            // ⑤ 常用仓库（置顶过 = 只放用户选的常用仓库；没置顶过 = 收藏仓库最近 5 个）
             //
             // 图标：1.1.8 及以前这里是 Star。这一栏现在有**两种来源**（默认态是收藏仓库、
             // 置顶态是「我能用的仓库」），Star 只在默认态说得通、置顶态就是错的，
@@ -407,99 +452,68 @@ fun HomeScreen(
                     onLongClick = onEditFrequent,
                 )
             }
-            when (homeListStateOf(reposLoading, reposFailed, repos.isNotEmpty())) {
-                HomeListState.Loading -> {
-                    // 首轮取数中：骨架，不写空态（见上方 reposLoading 的注释）
-                    item { HomeListSkeleton(rows = 3) }
-                }
-                HomeListState.Failed -> {
-                    // 没缓存、回源又失败：给原因与出口，不冒充「暂无…」
-                    item {
-                        HomeListFailRow(
+            // 清单行整块装进一张卡（不再是每条一张卡）；四态都在这张卡里，容器不跳。
+            item {
+                HomeGroupCard {
+                    when (homeListStateOf(reposLoading, reposFailed, repos.isNotEmpty())) {
+                        // 没缓存、回源又失败：给原因与出口，不冒充「暂无…」
+                        HomeListState.Failed -> HomeListFailRow(
                             onRetry = {
                                 reposLoading = true
                                 scope.launch { loadRepos() }
                             },
                         )
-                    }
-                }
-                HomeListState.Empty -> {
-                    // 是哪个源空了就说哪个源的话：默认态（收藏仓库为空）和「置顶了但候选集为空」不是一回事
-                    item {
-                        EmptyState(
+                        // 是哪个源空了就说哪个源的话：默认态（收藏仓库为空）和「置顶了但候选集为空」不是一回事
+                        HomeListState.Empty -> EmptyState(
                             stringResource(
                                 if (pinned.isNullOrEmpty()) R.string.state_no_starred_repos
                                 else R.string.state_no_my_repos,
                             ),
                         )
-                    }
-                }
-                HomeListState.Ready -> {
-                    if (shownRepos.isEmpty()) {
-                        // 勾过、但勾的那些都不在候选集里了（被移出协作者、组织权限变更、仓库转移）：空态 + 说明书。
-                        // **不要**在这里回落收藏仓库 —— 用户确实置顶了，静默换成另一份列表等于选择被无声覆盖；
-                        // 回落只发生在「一个都没置顶」（含把置顶全取消）时，规则见 [FrequentRepoSource]。
-                        item { EmptyState(stringResource(R.string.state_no_pinned_repos)) }
-                        item { EmptyState(stringResource(R.string.note_frequent_repos_empty_hint)) }
-                    } else {
-                        items(shownRepos) { repo -> RepoCard(repo, onClick = { onRepoClick(repo.fullName) }) }
-                    }
-                }
-            }
-
-            // ④ 最近活动（只留 3 条，完整列表在个人主页的动态页）
-            item {
-                SectionHeader(
-                    title = stringResource(R.string.label_recent_activity),
-                    icon = BranchbaseIcons.Filled.History,
-                    tint = TintRole.ACCENT,
-                    onAction = { scope.launch { loadEvents(true) } },
-                )
-            }
-            when (homeListStateOf(eventsLoading, eventsFailed, events.isNotEmpty())) {
-                HomeListState.Loading -> item { HomeListSkeleton(rows = 3) }
-                HomeListState.Failed -> {
-                    item {
-                        HomeListFailRow(
-                            onRetry = {
-                                eventsLoading = true
-                                scope.launch { loadEvents(true) }
+                        HomeListState.Loading, HomeListState.Ready -> PlaceholderSwap(
+                            loading = reposLoading,
+                            // 骨架不延迟：冷启动首帧就要是骨架（见 HomeListSkeleton 的注释）
+                            skeletonDelayMs = 0L,
+                            skeleton = { HomeListSkeleton(rows = 3, horizontalPadding = 12.dp) },
+                            content = {
+                                if (shownRepos.isEmpty()) {
+                                    // 勾过、但勾的那些都不在候选集里了（被移出协作者、组织权限变更、仓库转移）：空态 + 说明书。
+                                    // **不要**在这里回落收藏仓库 —— 用户确实置顶了，静默换成另一份列表等于选择被无声覆盖；
+                                    // 回落只发生在「一个都没置顶」（含把置顶全取消）时，规则见 [FrequentRepoSource]。
+                                    EmptyState(stringResource(R.string.state_no_pinned_repos))
+                                    EmptyState(stringResource(R.string.note_frequent_repos_empty_hint))
+                                } else {
+                                    shownRepos.forEachIndexed { i, repo ->
+                                        if (i > 0) TodoDivider()
+                                        RepoListRow(repo, onClick = { onRepoClick(repo.fullName) })
+                                    }
+                                }
                             },
                         )
                     }
                 }
-                HomeListState.Empty -> item { EmptyState(stringResource(R.string.state_no_recent_activity)) }
-                HomeListState.Ready -> items(events.take(3)) { act -> ActivityItem(act) }
             }
         }
     }
 }
 
-/** 搜索栏 + 头像（头像点击进个人页） */
+/** 顶栏：大标题「首页」28sp Bold + 头像 40dp。 */
 @Composable
-private fun SearchBarRow(login: String, avatarUrl: String?, onProfileClick: () -> Unit, onSearchClick: () -> Unit) {
+private fun HomeTitleBar(login: String, avatarUrl: String?, onProfileClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 搜索框（点击进搜索页）
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 40.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Primer.BackgroundSecondary)
-                .clickable { onSearchClick() }
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(BranchbaseIcons.Filled.Search, contentDescription = stringResource(R.string.action_search), tint = Primer.IconSecondary, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.hint_search_github), fontSize = 14.sp, color = Primer.TextTertiary)
-        }
-        Spacer(Modifier.width(10.dp))
+        Text(
+            stringResource(R.string.nav_home),
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+            fontWeight = FontWeight.Bold,
+            color = Primer.TextPrimary,
+            modifier = Modifier.weight(1f),
+        )
         // 头像（40dp 圆）—— 统一组件：本地缓存优先 + 按尺寸取图 + 首字母占位
         Avatar(
             url = avatarUrl,
@@ -512,23 +526,30 @@ private fun SearchBarRow(login: String, avatarUrl: String?, onProfileClick: () -
     }
 }
 
-/** 问候语（首页顶部）。 */
+/** 整行搜索入口：48dp、圆角 12dp、中性填充底、占位 15sp（不再像一个列表行）。 */
 @Composable
-private fun GreetingRow(login: String) {
-    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-    val greet = when {
-        hour < 6 -> stringResource(R.string.greet_late_night)
-        hour < 12 -> stringResource(R.string.greet_morning)
-        hour < 18 -> stringResource(R.string.greet_afternoon)
-        else -> stringResource(R.string.greet_evening)
+private fun HomeSearchRow(onSearchClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(top = 10.dp)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Primer.Gray100)
+            .clickable { onSearchClick() }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            BranchbaseIcons.Filled.Search,
+            contentDescription = stringResource(R.string.action_search),
+            tint = Primer.IconSecondary,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(stringResource(R.string.hint_search_github), fontSize = 15.sp, color = Primer.TextTertiary)
     }
-    Text(
-        stringResource(R.string.greet_with_login, greet, login),
-        fontSize = 15.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = Primer.TextPrimary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-    )
 }
 
 /**
@@ -558,15 +579,8 @@ private fun HomeGroupCard(
 /**
  * 待处理分组：**折叠头 + 展开体在同一个容器里**，头就是原来的区块标题。
  *
- * 三行都是「需要你动手的」，但整块的信息量只有「一句话 + 一个数」：
- * 所以行压到 44dp（与折叠头同高），全 0 时默认折叠成一句「都处理完了」，
- * 不再为「没事了」画一张 100dp 的卡片。
- *
- * 无描边（原先是 `BorderEmphasis`，浅色板里是纯黑）：这一块可以没有内容，
- * 用最重的线去框它，层级正好反了。改浅底 + 圆角，靠 44dp 高度与留白识别。
- *
- * 展开/收起走 [AnimatedVisibility] + `expandVertically(spring)`：弹簧带过冲才有「弹出来」的手感；
- * tween 的等高展开就是「生硬」那一版。`clip = true`（默认）保证过冲期内容不外溢。
+ * 展开体是三路条目合并后按时间倒序的前 3 条（[items]），其余按路计数收成一行（[hidden]）。
+ * 四态与折叠判定都在模块的纯函数里；这里只把状态画出来。
  */
 @Composable
 private fun TodoGroup(
@@ -575,10 +589,13 @@ private fun TodoGroup(
     unread: Int?,
     reviews: Int?,
     assigned: Int?,
+    items: List<TodoItem>,
+    hidden: List<Pair<TodoKind, Int>>,
     onToggle: () -> Unit,
     onRetry: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenSearch: (String, SearchType) -> Unit,
+    onOpenItem: (TodoItem) -> Unit,
 ) {
     HomeGroupCard {
         TodoHead(
@@ -598,49 +615,91 @@ private fun TodoGroup(
             exit = shrinkVertically(animationSpec = tween(260)) + fadeOut(animationSpec = tween(150)),
         ) {
             Column(Modifier.fillMaxWidth()) {
-                // 头与展开体之间也要一条：否则「标题 + 三行」读起来像一段连续文本，
-                // 而不是「一个可折叠的块」。原型里这条是 .fold-inner 的 border-top。
+                // 头与展开体之间也要一条：否则「标题 + 条目」读起来像一段连续文本，
+                // 而不是「一个可折叠的块」。
                 TodoDivider()
                 when (state) {
-                    TodoState.Loading -> TodoSkeleton()
                     TodoState.Failed -> TodoFailRow(onRetry)
-                    TodoState.Empty, TodoState.Ready -> {
-                        TodoRow(
-                            title = stringResource(R.string.label_unread_notifications),
-                            value = unread?.let { stringResource(R.string.label_unread_count, it.toString()) } ?: COUNT_UNKNOWN,
-                            iconBg = Primer.InfoSurfaceSoft,
-                            iconFg = Primer.Blue500,
-                            enabled = (unread ?: 0) > 0,
-                            onClick = onOpenNotifications,
-                        )
-                        TodoDivider()
-                        TodoRow(
-                            title = stringResource(R.string.label_awaiting_review),
-                            value = reviews?.let { stringResource(R.string.label_review_pr_count, it.toString()) } ?: COUNT_UNKNOWN,
-                            iconBg = Primer.SuccessSurface,
-                            iconFg = Primer.Green500,
-                            enabled = (reviews ?: 0) > 0,
-                            onClick = {
-                                val (query, type) = reviewSearchEntry()
-                                onOpenSearch(query, type)
-                            },
-                        )
-                        TodoDivider()
-                        TodoRow(
-                            title = stringResource(R.string.label_assigned_to_me),
-                            value = assigned?.let { stringResource(R.string.label_assigned_issue_count, it.toString()) } ?: COUNT_UNKNOWN,
-                            iconBg = Primer.WarningSurface,
-                            iconFg = Primer.WarningTextStrong,
-                            enabled = (assigned ?: 0) > 0,
-                            onClick = {
-                                val (query, type) = assignedSearchEntry()
-                                onOpenSearch(query, type)
-                            },
-                        )
-                    }
+                    TodoState.Empty -> Unit
+                    TodoState.Loading, TodoState.Ready -> PlaceholderSwap(
+                        loading = state == TodoState.Loading,
+                        skeletonDelayMs = 0L,
+                        skeleton = { TodoSkeleton() },
+                        content = {
+                            items.forEachIndexed { i, item ->
+                                if (i > 0) TodoDivider()
+                                TodoItemRow(
+                                    item = item,
+                                    whyText = stringResource(reasonLabelResOf(item.why)),
+                                    onClick = { onOpenItem(item) },
+                                )
+                            }
+                            if (hidden.isNotEmpty()) {
+                                if (items.isNotEmpty()) TodoDivider()
+                                TodoMoreRow(
+                                    hidden = hidden,
+                                    onOpenNotifications = onOpenNotifications,
+                                    onOpenSearch = onOpenSearch,
+                                )
+                            }
+                        },
+                    )
                 }
             }
         }
+    }
+}
+
+/** 收起的那几路：44dp 一行「还有 N 个…」，点它落到第一路的去处。 */
+@Composable
+private fun TodoMoreRow(
+    hidden: List<Pair<TodoKind, Int>>,
+    onOpenNotifications: () -> Unit,
+    onOpenSearch: (String, SearchType) -> Unit,
+) {
+    val separator = stringResource(R.string.home_todo_more_separator)
+    // 先逐路取文案（`map` 是内联的，可以调 @Composable），再拼：joinToString 的 lambda 不是组合上下文。
+    val parts = hidden.map { (kind, n) ->
+        when (kind) {
+            TodoKind.NOTIFICATION -> pluralStringResource(R.plurals.home_todo_more_notifications, n, n)
+            TodoKind.REVIEW -> pluralStringResource(R.plurals.home_todo_more_reviews, n, n)
+            TodoKind.ASSIGNED -> pluralStringResource(R.plurals.home_todo_more_assigned, n, n)
+        }
+    }
+    val text = parts.joinToString(separator)
+    Row(
+        Modifier.fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clickable {
+                when (hidden.first().first) {
+                    TodoKind.NOTIFICATION -> onOpenNotifications()
+                    TodoKind.REVIEW -> {
+                        val entry = reviewSearchEntry()
+                        onOpenSearch(entry.first, entry.second)
+                    }
+                    TodoKind.ASSIGNED -> {
+                        val entry = assignedSearchEntry()
+                        onOpenSearch(entry.first, entry.second)
+                    }
+                }
+            }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.home_todo_more_prefix, text),
+            fontSize = 13.sp,
+            color = Primer.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            BranchbaseIcons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = Primer.IconSecondary,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
@@ -719,47 +778,40 @@ private fun TodoHead(
 }
 
 /**
- * 单行型：标题 + 计数同行，44dp。
+ * 目的地行（我的工作 / 本机）：22dp 图标牌 + 名称 15sp + 箭头，48dp。
  *
- * 计数靠右而不是另起一行：这一块的信息就是「一句话 + 一个数」，
- * 两行排版等于用两倍高度讲一件事（见 `docs/specs/prototypes/home-todo-empty.md` §5.2）。
- * `null` 计数（部分失败）显示「—」并不可点 —— 不猜数字。
+ * 禁用行不画箭头（没有去处可去）。
  */
 @Composable
-private fun TodoRow(
-    title: String,
-    value: String,
-    iconBg: Color,
-    iconFg: Color,
-    enabled: Boolean,
+private fun DestRow(
+    icon: ImageVector,
+    tint: TintRole,
+    label: String,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(iconBg),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(iconFg))
-        }
+        TintChip(icon, tint)
         Spacer(Modifier.width(10.dp))
         Text(
-            title,
-            fontSize = 13.sp,
-            lineHeight = 17.sp,
-            fontWeight = FontWeight.SemiBold,
+            label,
+            fontSize = 15.sp,
             color = if (enabled) Primer.TextPrimary else Primer.TextTertiary,
             modifier = Modifier.weight(1f),
         )
-        Text(value, fontSize = 12.sp, color = Primer.TextTertiary)
         if (enabled) {
-            Spacer(Modifier.width(6.dp))
-            Text("›", fontSize = 15.sp, color = Primer.TextTertiary)
+            Icon(
+                BranchbaseIcons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = Primer.IconSecondary,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
@@ -975,99 +1027,76 @@ private fun SectionHeader(
     }
 }
 
-/** 仓库卡片 */
+/**
+ * 常用仓库清单行：owner 12sp + name 15sp SemiBold + 右侧语言色点与星数。
+ *
+ * 不再是每条一张卡（整块装进一张卡，行与行之间一条分隔线）；名称用 `TextPrimary`，不用链接蓝。
+ */
 @Composable
-private fun RepoCard(repo: RepoSummary, onClick: () -> Unit = {}) {
-    // B6d 起 `RepoSummary` 在 `:feature-browse`：Kotlin 不对**别模块**的公开属性做智能转换
-    // （属性可能带自定义 getter），所以先绑到局部 val 再判空 —— 行为与原来一致。
-    val language = repo.language
-    val forks = repo.forks
-    Column(
-        modifier = Modifier
-            .padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
-            .fillMaxWidth()
-            // 与 HomeGroupCard 同一套容器（ui/CardSurface.kt）：白面 + 阴影。
-            .cardSurface()
+private fun RepoListRow(repo: RepoSummary, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
             .clickable { onClick() }
-            // 竖向比横向收得更狠：留白是这张卡最高的成本项，横向再收会让文字贴边
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
             Text(
-                repo.fullName,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Primer.Blue500,
+                repo.fullName.substringBefore('/'),
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = Primer.TextTertiary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                // fill = false：名字短的时候徽标紧跟着名字，而不是被 weight 推到屏幕最右
-                modifier = Modifier.weight(1f, fill = false),
             )
-            RepoBadges(repo)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    repo.fullName.substringAfter('/'),
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Primer.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                RepoBadges(repo)
+            }
         }
-        if (repo.desc.isNotBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                repo.desc,
-                fontSize = 12.sp,
-                // 显式写行高：12sp 走默认（≈16.2sp）会让两行描述多出 2dp；15sp 是 1.25 倍
-                lineHeight = 15.sp,
-                color = Primer.TextSecondary,
-                // 描述只做提示，不值得为第 3 行撑高整张卡；点进去看全
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        } else {
-            // 没有描述也是信息：留一行居中的灰字占位，卡片节奏不断档。
-            // 真实数据里 GitHub 的 description 大量是 null（见 parseRepoList 的 isNull 判据），
-            // 这一分支不是理论情况 —— 首页第一屏就会碰到。
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = stringResource(R.string.state_no_repo_description),
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                color = Primer.TextTertiary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (language != null) {
+        Spacer(Modifier.width(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            repo.language?.let { lang ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(langColor(language)))
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(langColor(lang)))
                     Spacer(Modifier.width(4.dp))
-                    Text(language, fontSize = 12.sp, color = Primer.TextSecondary)
+                    Text(lang, fontSize = 12.sp, color = Primer.TextSecondary, maxLines = 1)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(BranchbaseIcons.Filled.Star, contentDescription = stringResource(R.string.label_stars), tint = Primer.IconSecondary, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(2.dp))
-                Text(repo.stars, fontSize = 12.sp, color = Primer.TextSecondary)
-            }
-            if (forks != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(BranchbaseIcons.Filled.CallSplit, contentDescription = stringResource(R.string.action_fork), tint = Primer.IconSecondary, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(2.dp))
-                    Text(forks, fontSize = 12.sp, color = Primer.TextSecondary)
-                }
+                Icon(
+                    BranchbaseIcons.Filled.Star,
+                    contentDescription = stringResource(R.string.label_stars),
+                    tint = Primer.IconSecondary,
+                    modifier = Modifier.size(13.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(repo.stars, fontSize = 12.sp, color = Primer.TextSecondary, maxLines = 1)
             }
         }
     }
 }
 
 /**
- * 首页列表骨架（常用仓库 / 最近活动共用）。
+ * 首页列表骨架（常用仓库清单用）。
  *
  * 只在**首轮取数**期间出现：旧实现拿 `isEmpty()` 当判据，首帧先断言「暂无…」，
  * 数据回来再换成内容 —— 冷启动那 0.94 s 是一句假话（2026-12-05 录屏 228–237 帧）。
  * 与 `TodoSkeleton` 同一套 22dp 图标牌 + 两行条，尺寸对齐行卡，数据到达时不跳。
  */
 @Composable
-private fun HomeListSkeleton(rows: Int) {
+private fun HomeListSkeleton(rows: Int, horizontalPadding: Dp = 16.dp) {
     repeat(rows) { index ->
         Row(
-            Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().height(52.dp).padding(horizontal = horizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(Primer.Gray150))
@@ -1079,7 +1108,7 @@ private fun HomeListSkeleton(rows: Int) {
             }
         }
         if (index < rows - 1) {
-            Box(Modifier.fillMaxWidth().height(1.dp).padding(horizontal = 16.dp).background(Primer.Gray100))
+            Box(Modifier.fillMaxWidth().height(1.dp).padding(horizontal = horizontalPadding).background(Primer.Gray100))
         }
     }
 }

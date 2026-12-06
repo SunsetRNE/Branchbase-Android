@@ -6,7 +6,8 @@
 <title>首页：选定方向（GitHub 骨架 + 收件箱式待处理）</title>
 <!--
   选定方向的单版原型（不是产品 UI）。用户拍板的三件事：
-    ① 待处理用条目（不是计数）  ② 「我的工作」放本地仓库 / 工作台  ③ 删掉最近活动
+    ① 待处理用条目（不是计数）  ② 「我的工作」三行；本地仓库 / 工作台单独成块  ③ 删掉最近活动
+  2026-12-06 20:xx 用户三答（已拍板）：问候语删除 / 首屏待处理 3 条 / 本地仓库与工作台从「我的工作」拆出来单独成块。
   骨架来自 GitHub iOS 首页（大标题 + 目的地行 + 收藏清单），待处理条目来自 Linear 收件箱。
   颜色全部走 Primer 角色（theme-api/.../ThemePalette.kt），卡片走 cardSurface()（白面 + Card 档阴影、圆角 12dp），
   图标牌走 TintChip（22dp / 7dp / 13dp / 同色 12% 底）。图标里 repo / file-directory / git-branch / git-pull-request /
@@ -107,6 +108,7 @@
   .section .act { margin-left: auto; width: 18px; height: 18px; fill: var(--icon-2); cursor: pointer; }
   .card { margin: 0 16px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow); }
   .card--first { margin-top: 16px; }
+  .card--stack { margin-top: 10px; }
   .divider { height: 1px; background: var(--border); }
   .chip { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; flex: 0 0 22px; border-radius: 7px; background: var(--t); color: var(--c); }
   .chip svg { width: 13px; height: 13px; fill: currentColor; }
@@ -190,7 +192,7 @@
 <header class="board-head">
   <h1>首页：选定方向</h1>
   <p class="lead">
-    GitHub 首页的骨架（大标题 + 目的地行 + 收藏清单），待处理换成收件箱式条目，再加两行 GitHub 没有的「本地仓库 / 工作台」。
+    GitHub 首页的骨架（大标题 + 目的地行 + 收藏清单），待处理换成收件箱式条目，再把 GitHub 没有的「本地仓库 / 工作台」单独放一块。
     工具条三组开关：浅深主题、待处理的四种状态、仓库数量。每条都能点，点了会在屏底提示它该跳去哪。
   </p>
   <div class="toolbar">
@@ -241,7 +243,7 @@
     <ul>
       <li><b>大标题「首页」+ 头像</b>，搜索是一整行 48dp 的入口（不再像一个列表行）。</li>
       <li><b>待处理 = 条目</b>：标题最多两行，第二行是「为什么找你、仓库、时间」。首屏最多 3 条，其余收成一行「还有 N 个指派议题」（写明去哪看）；区块标题右侧给总数。</li>
-      <li><b>我的工作 = 五行目的地</b>：待审 PR / 指派议题 / 我的仓库 / 本地仓库 / 工作台。后两行是 GitHub 没有的。</li>
+      <li><b>我的工作 = 三行目的地</b>：待审 PR / 指派议题 / 我的仓库。<b>本地仓库 / 工作台单独一块</b>（不另起小标题，靠 10dp 留白与卡片边界分组）。</li>
       <li><b>常用仓库 = 收藏清单</b>：owner 小、name 大，右侧语言与星数；不再是每条一张卡。</li>
       <li><b>删掉</b>：问候语、最近活动。</li>
     </ul>
@@ -261,10 +263,11 @@
       <li><span class="tag">真实</span>仓库：公开 API 按最近推送排序。</li>
     </ul>
 
-    <h3>落地时要顺手修的</h3>
+    <h3>落地时的前置（已就绪）</h3>
     <p>
-      「待我审查 / 分配给我」现在点进去是<b>空白搜索页</b>（<code>SearchScreen</code> 没有预填查询词的参数）。
-      这一版里每条待处理都要能落到那件事上，所以预填是这一版的必要条件，不是附加项。
+      搜索预填已在 475 落地（<code>SearchScreen(initialQuery, initialType)</code>），476 修了「待我审查」的类型
+      （改搜 PR，不再被追加的 <code>type:issue</code> 覆盖）、取数失败不再冒充空态、首页搜索条进空搜索页。
+      这一版直接把三处接过来：条目与「我的工作」两行都落到预填搜索。
     </p>
   </aside>
 </div>
@@ -308,9 +311,12 @@
     { type: 'assigned', icon: 'issue', role: 'warn', title: '[Bug] 写操作假报错、多账号脑裂、本地 Git 丢数据及多处必崩问题汇总（2.0.0-8073150）', why: '指派给你', repo: 'Branchbase-Android #2', time: '11-30', go: '搜索页（预填 assignee:@me）→ 这个议题' },
   ];
   const WORK = [
-    { icon: 'pr', role: 'ok', label: '待我审查的 PR', go: '搜索页（预填 review-requested:@me state:open type:pr）' },
-    { icon: 'issue', role: 'warn', label: '分配给我的议题', go: '搜索页（预填 assignee:@me state:open）' },
+    { icon: 'pr', role: 'ok', label: '待我审查的 PR', go: '搜索页（预填 review-requested:@me state:open，类型 PR）' },
+    { icon: 'issue', role: 'warn', label: '分配给我的议题', go: '搜索页（预填 assignee:@me state:open，类型议题）' },
     { icon: 'repo', role: 'accent', label: '我的仓库', go: '仓库列表页' },
+  ];
+  /* 本机：与「我的工作」并列的一块，不另起小标题（ui-design §0：分组靠留白与顺序） */
+  const LOCAL = [
     { icon: 'directory', role: 'done', label: '本地仓库', go: '本地仓库页' },
     { icon: 'branch', role: 'neutral', label: '工作台', go: 'Git 工作台' },
   ];
@@ -355,10 +361,12 @@
       ${expanded ? `<div class="divider"></div>${body}` : ''}
     </div>`;
   };
+  const destRows = (rows) => rows.map((w) => `
+      <div class="work-row" data-go="${w.go}">${chip(w.icon, w.role)}<span>${w.label}</span>${svg('chevRight', 'chev')}</div>`).join('<div class="divider"></div>');
   const workBlock = () => `
     <div class="section">${chip('work', 'neutral')}<span class="t">我的工作</span></div>
-    <div class="card">${WORK.map((w) => `
-      <div class="work-row" data-go="${w.go}">${chip(w.icon, w.role)}<span>${w.label}</span>${svg('chevRight', 'chev')}</div>`).join('<div class="divider"></div>')}</div>`;
+    <div class="card">${destRows(WORK)}</div>
+    <div class="card card--stack">${destRows(LOCAL)}</div>`;
   const repoBlock = (count) => `
     <div class="section">${chip('folder', 'done')}<span class="t">常用仓库</span>${svg('tune', 'act')}</div>
     <div class="card">${REPOS.slice(0, count).map((r) => `

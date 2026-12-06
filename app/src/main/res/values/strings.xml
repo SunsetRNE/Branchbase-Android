@@ -1203,12 +1203,7 @@
     <string name="label_access_key">访问密钥</string>
     <string name="action_switch_to_key">改用密钥</string>
     <string name="label_user">用户</string>
-    <string name="label_assigned_to_me">分配给我</string>
-    <string name="greet_morning">早上好</string>
-    <string name="label_awaiting_review">待我审查</string>
     <string name="label_in_progress">进行中</string>
-    <string name="greet_with_login">%1$s，%2$s</string>
-    <string name="greet_afternoon">下午好</string>
     <string name="hint_search_github">搜索 GitHub</string>
     <!-- 搜索失败的可行动提示（`SearchQuery.friendlySearchError`，纯函数只返回 LocalizedText）。
          422 里「翻到 1000 条上限」与「语法错」必须分开：前者改筛选无用、后者才有用。 -->
@@ -1218,12 +1213,25 @@
     <string name="search_error_unauthorized">登录状态已失效，请重新登录。</string>
     <string name="search_error_no_response">搜索失败（无响应）。检查网络后重试。</string>
     <string name="search_error_raw">搜索失败：%1$s</string>
-    <string name="greet_evening">晚上好</string>
-    <string name="label_assigned_issue_count">%1$s 个讨论</string>
-    <string name="label_review_pr_count">%1$s 个 PR</string>
     <string name="label_running">运行中</string>
-    <string name="label_unread_notifications">未读通知</string>
     <string name="label_todo">待处理</string>
+    <!-- 首页重设计（477）：我的工作 / 本机 / 待处理收起的计数 -->
+    <string name="label_my_work">我的工作</string>
+    <string name="label_awaiting_review_pr">待我审查的 PR</string>
+    <string name="label_assigned_issues">分配给我的议题</string>
+    <string name="label_local_repos">本地仓库</string>
+    <string name="label_workbench">工作台</string>
+    <string name="home_todo_more_prefix">还有 %1$s</string>
+    <string name="home_todo_more_separator">、</string>
+    <plurals name="home_todo_more_notifications">
+        <item quantity="other">%1$d 条未读通知</item>
+    </plurals>
+    <plurals name="home_todo_more_reviews">
+        <item quantity="other">%1$d 个待审 PR</item>
+    </plurals>
+    <plurals name="home_todo_more_assigned">
+        <item quantity="other">%1$d 个指派议题</item>
+    </plurals>
     <string name="label_frequent_repos">常用仓库</string>
     <string name="state_no_my_repos">暂无可用的仓库</string>
     <string name="state_no_starred_repos">暂无星标仓库</string>
@@ -1232,7 +1240,6 @@
     <string name="label_manage_frequent_repos">管理常用仓库</string>
     <string name="toast_frequent_repos_limit">首页最多显示 %1$d 个</string>
     <string name="note_frequent_repos_empty_hint">长按「常用仓库」标题可重新选择</string>
-    <string name="label_unread_count">%1$s 条</string>
     <!-- 首页「待处理」：折叠头摘要 / 四态文案 / 读屏动作（ui/home/HomeScreen.kt 的 TodoGroup） -->
     <string name="home_todo_empty">都处理完了</string>
     <string name="home_todo_loading">读取中…</string>
@@ -1245,8 +1252,6 @@
     <plurals name="home_todo_pending">
         <item quantity="other">%1$d 项待办</item>
     </plurals>
-    <string name="greet_late_night">夜深了</string>
-    <string name="state_no_recent_activity">暂无最近活动</string>
     <string name="state_synced_from_to">已同步：%1$s → %2$s</string>
     <string name="label_target_branch">目标分支（同步到这里）</string>
     <string name="error_choose_source_target">请选择源分支与目标分支</string>
