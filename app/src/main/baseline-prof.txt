@@ -40,6 +40,11 @@ HSPLcom/branchbase/ui/CardDrawerKt;->**(**)
 # ── 顶层三个列表：首页 / 通知 / 个人页 ───────────────────────────────────
 HSPLcom/branchbase/ui/home/HomeScreenKt;->**(**)
 HSPLcom/branchbase/ui/home/FrequentReposScreenKt;->**(**)
+# versionCode 460 / B6d：首页 / 常用仓库页的只读内容搬进 :feature-browse（facade 类名跟着变），
+# 四态判定随 TodoState.kt 整文件搬走 —— 三条规则补上，保持首屏覆盖。
+HSPLcom/branchbase/ui/home/HomeRowsKt;->**(**)
+HSPLcom/branchbase/ui/home/FrequentRepoRowsKt;->**(**)
+HSPLcom/branchbase/ui/home/TodoStateKt;->**(**)
 HSPLcom/branchbase/ui/notification/NotificationScreenKt;->**(**)
 HSPLcom/branchbase/ui/notification/NotificationPanelKt;->**(**)
 HSPLcom/branchbase/ui/profile/ProfileScreenKt;->**(**)

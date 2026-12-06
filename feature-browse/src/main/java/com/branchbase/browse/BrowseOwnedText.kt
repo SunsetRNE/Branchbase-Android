@@ -154,6 +154,20 @@ internal val BrowseOwnedKey.res: Int get() = when (this) {
     BrowseOwnedKey.SEARCH_TYPE_USERS -> R.string.search_type_users
     BrowseOwnedKey.SEARCH_TYPE_COMMITS -> R.string.search_type_commits
     BrowseOwnedKey.SEARCH_TYPE_TOPICS -> R.string.search_type_topics
+
+    BrowseOwnedKey.LABEL_FREQUENT_REPOS_PINNED_COUNT -> R.string.label_frequent_repos_pinned_count
+    BrowseOwnedKey.LABEL_FREQUENT_REPOS_PINNED -> R.string.label_frequent_repos_pinned
+    BrowseOwnedKey.ACTION_UNPIN_ALL -> R.string.action_unpin_all
+    BrowseOwnedKey.LABEL_FREQUENT_REPOS_TOTAL_REPOS -> R.string.label_frequent_repos_total_repos
+    BrowseOwnedKey.NOTE_FREQUENT_REPOS_PIN_ORDER -> R.string.note_frequent_repos_pin_order
+    BrowseOwnedKey.NOTE_FREQUENT_REPOS_SELECTED_EMPTY -> R.string.note_frequent_repos_selected_empty
+    BrowseOwnedKey.LABEL_REPO_PRIVATE -> R.string.label_repo_private
+    BrowseOwnedKey.HOME_ACTIVITY_STARRED -> R.string.home_activity_starred
+    BrowseOwnedKey.HOME_ACTIVITY_FORKED -> R.string.home_activity_forked
+    BrowseOwnedKey.HOME_ACTIVITY_ISSUE -> R.string.home_activity_issue
+    BrowseOwnedKey.HOME_ACTIVITY_PR -> R.string.home_activity_pr
+    BrowseOwnedKey.HOME_ACTIVITY_PUSH -> R.string.home_activity_push
+    BrowseOwnedKey.HOME_ACTIVITY_CREATED -> R.string.home_activity_created
 }
 
 /**

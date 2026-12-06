@@ -1329,9 +1329,87 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
     与壳的 `SearchOptions` 数据类同前缀，禁词清单里那一条必须用 `\bSearchOptions\b`；⑤ **形变这类壳侧能力
     改插槽时，「颜色由谁决定」要留在模块**（经 `LocalContentColor` 交给插槽），否则壳的 lambda 拿不到行内的值。
 
+    ㉟ **B6d：首页 / 常用仓库页的只读内容搬进 `:feature-browse`（常用仓库页 5 个组件 + 模型 / 解析 / 两枚小件 + `TodoState.kt` 整文件；取数与页面骨架留壳）**
+    （2026-12-06，versionCode 460）：
+    B6 的第四单。`HomeScreen.kt`（1,167 行）与 `FrequentReposScreen.kt`（565 行）是两个大 composable：
+    会话解析、缓存直出与回源、三路计数、预取、日志、置顶选择与折叠记忆的读写、页面骨架全在函数体里
+    （规格 §1.4 的「只读写混装」），所以只搬**行 / 卡级与抽屉 + 模型 + 解析**：壳给数据与回调，模块只画。
+
+    - **搬进模块**：
+      - 新文件 `ui/home/FrequentRepoRows.kt`（与壳的 `FrequentReposScreen.kt` **不同文件名**）——
+        右上角计数徽标 `SelectionBadge`、行尾对勾 `PinCheckIcon`、抽屉信息徽标 `DrawerChip`、
+        「首页置顶仓库」抽屉 `SelectedReposSheet`、可置顶的仓库行 `PinnableRepoRow`
+        （壳里原本全是 `private`，本体要调 → 转 **public**）；
+      - 新文件 `ui/home/HomeRows.kt`（与壳的 `HomeScreen.kt` **不同文件名**）—— 两个模型
+        `RepoSummary`（`internal` → public）/ `Activity`（`private` → public）、两个解析 `parseRepoList`（`internal` → public）/
+        `parseActivities`（`private` → public）、两枚小件 `RepoBadges`（`internal` → public）+ 私有的 `RepoBadge` /
+        `ActivityItem`（`private` → public）、共用的语言色映射 `langColor`（`internal` → public）；
+      - `ui/home/TodoState.kt` 整文件 `git mv`（67 行，零 import，5 个声明全是 public）。
+    - **为什么 `Activity` + `ActivityItem` 必须跟着 `parseActivities` 一起搬**：`parseActivities` 在非组合里造
+      `LocalizedText(R.string.home_activity_*)`，模块造不出带壳资源 ID 的 `LocalizedText`；改成
+      `BrowseText(BrowseOwnedKey.HOME_ACTIVITY_*, listOf(actor, repoName))` 之后 `Activity.text` 的类型变成
+      `BrowseText`，而模块的 `browseText` 是 `internal`、壳的 `BrowseText.toLocalizedText()` 遇到独占键会当场
+      `error` → 留壳的渲染函数读不了它。`ActivityItem` 改用模块已有的 `relativeTimeText`（B6b 落的相对时间真源），
+      壳里那份私有的 `relativeTime` 随之删掉；`parseRepoList` 依赖的计数格式化不复制 —— 直接用
+      `OverviewContent.kt` 里逐字相同的 `internal fun formatCount(n: Long)`。
+    - **`langColor` 原样搬，不换 `LanguageColors.of`**：两者不是逐分支相同（`langColor` 多一支
+      `"Dart" -> 0xFF00B4AB`，`LanguageColors.of("Dart")` 落到灰），换掉会有行为变化。
+    - **留在 `:app`**（`HomeScreen.kt` 1,167 → 984 行、`FrequentReposScreen.kt` 565 → 226 行）：会话解析、
+      缓存直出与回源、三路计数、预取、日志、置顶选择与折叠记忆的读写、页面骨架（搜索栏 / 问候 / 待处理 /
+      进行中 / 区块标题 / 仓库卡 / 空态 / 标题栏与边缘渐隐）；`FrequentRepoStore.kt` / `TodoFoldStore.kt`
+      整文件（含 `MY_REPOS_PATH`，子页在用）。四个「硬阻塞」（列表容器 / 页面可见性 effect / 头像组件 /
+      任务记录）的引用点全在留壳的本体里，本单零工作量。§4.1 的四组接口仍然**不落实现**。
+    - **文案（按 B5c 的判据重新审）**：**13 个独占键**成对搬进模块的 `res`（`values` / `values-en` 各 126 → 139 条），
+      `:app` 的两份同步删掉（常用仓库页抽屉与徽标 6 句 + 仓库徽标的「私有」+ 活动列表 6 句）；
+      **2 个共享键**进 `BrowseTextKey` + 壳映射（`action_remove` / `state_no_repo_description` —— 壳的发布编辑 /
+      仓库卡 / 个人页 / 子页还在用同一句）；`action_fork` 复用已有的共享键，只改读法。
+      **本单没有独占复数键**：`home_todo_pending` 的唯一引用点在留壳的 `TodoHead` 里，模块零调用方，
+      按规格 §6 不为它预先建表（交接单与规格 §5 原先写的「模块第一枚独占复数键」按实测收回）。
+    - **测试**：`:app` 新增 `HomeRowsShellWiringTest`（4 条：模块不许碰取数 / 落盘 / 资源符号 + 三个整词禁词、
+      壳必须把 5 个组件 + `RepoBadges` + `langColor` + 两个 `parse*` + `ActivityItem` 都接上且取数仍在壳里、
+      模块与壳不同文件名、只读内容搬走后壳里不留第二份）；`MyReposSourceTest` / `TodoStateTest` 留在 `:app`
+      一行未改（转 public 后照样编译）；按路径钉 `HomeScreen.kt` / `FrequentReposScreen.kt` 的钉子
+      （`PrefsSplitTest` / `StartupMarkerTest` / `LargeTextLayoutTest` / `ThemeContrastTest` / `BaselineProfileTest`）
+      本体留壳，一行未改。baseline profile 补 `HomeRowsKt` / `FrequentRepoRowsKt` / `TodoStateKt` 三条
+      （条目跟 facade 类名走）。
+
+    **本批改变了模块 ABI**（规格 §4.3）：新增 `FrequentRepoRows.kt` / `HomeRows.kt` / `TodoState.kt` 的全部符号
+    （12 个符号转 public）、`BrowseTextKey` +2、`BrowseOwnedKey` +13；`Activity.text` 的类型由 `LocalizedText`
+    变成 `BrowseText`。
+    验证：本机 `:app:testDebugUnitTest` **1665 / 0 / 1 skipped**（1661 + 新增 4）、`:feature-browse` **152 / 0 / 0**、
+    `:ui-kit` 12、`:core-json` 14、`:editor` 17、`:joblogs` 22、`:downloader` 47、`:imageviewer` 10
+    （`:translate` 本机仍有 9 条已知的中文方法名 `NoClassDefFoundError`，不算本单）;
+    `assembleDebug`（5m53s）与 `assemblePerfBeta`（14m46s）分开跑，两个包 `aapt2` 都是
+    **versionCode 460**；debug **34,650,229 B**、perfBeta **17,625,720 B**；`apk-stats` class_defs
+    **6,309**、icons 0、`Lcom/branchbase/*` 11、`baseline.prof` 6,114 B /
+    profm 732 B，四项断言通过；模块源码扫描（`:ui-kit/src` + `:feature-browse/src` + `:core-json/src`）
+    0 处 `com.branchbase.R`、0 处 `AppPrefs` / `SessionRepository` / `RustBridge`、0 处 `BranchbaseLazyColumn` /
+    `PageResumeEffect` / `TaskRecord` / `PrefsJsonCache` / `FrequentRepoStore` / `TodoFoldStore` / `Logger`
+    （`RepositoryModels.kt` 的 KDoc 里有一处既有命中，不是本单改的文件）；`:feature-browse` 里只有
+    `BrowseOwnedText.kt` 引用 `R.string.`；`check-i18n.py --root .`（`:app` 2,159 条 / 模块 139 条）、
+    `variants-test.sh`、`variant-matrix.py --check` 三项门禁通过；未改 Rust（cargo test 未跑）。
+    **真机冒烟未验**（识屏不可用）。
+    **踩点**：① **搬「模型 + 解析」时，渲染它的那枚小件要一起搬** —— 解析函数换成模块的文案模型之后，
+    留壳的渲染函数读不了独占键（壳的 `toLocalizedText()` 遇到独占键当场 `error`），本单因此把
+    `ActivityItem` 一起搬进来；② **搬公开 data class 到模块后跨模块智能转换会失效**（B3 的 `Crumb.target`
+    那条再次应验）—— 壳的 `RepoCard` 里 `if (repo.language != null)` 编译不过，先绑局部 `val` 再判空；
+    ③ **模块 KDoc 不许写实现符号名**（源码扫描按字面量命中）—— `TodoState.kt` 整文件搬进模块后，那句
+    「见 `TodoFoldStore`」必须改掉；④ **「模块不许碰 X」的钉子要留 `:app`，且禁词清单里不能出现被别的扫描
+    当违规的字面量**（写上 `.optString(` / `Regex(` 会被 `JsonNullConventionTest` / `RegexHoistTest` 自触发）；
+    ⑤ **禁词要按整词比**（头像组件 / 系统提示 / 任务记录三个词是整词禁）；⑥ `git mv` 之后必须重新 `git add`。
+
 ---
 
-## 三、`versionCode` 流水（当前：459 → 424）
+## 三、`versionCode` 流水（当前：460 → 424）
+
+- **460**：B6d —— 首页 / 常用仓库页的只读内容搬进 `:feature-browse`：新文件 `FrequentRepoRows.kt`
+  （常用仓库页 5 个组件）+ 新文件 `HomeRows.kt`（`RepoSummary` / `Activity` 两个模型、`parseRepoList` /
+  `parseActivities` 两个解析、`RepoBadges` / `ActivityItem` 两枚小件、共用的 `langColor`）+
+  `TodoState.kt` 整文件；`HomeScreen.kt` 1,167 → 984 行、`FrequentReposScreen.kt` 565 → 226 行只剩取数与页面骨架。
+  13 个独占键成对搬进模块 `res`（各 126 → 139 条）、2 个共享键进 `BrowseTextKey`；**没有独占复数键**
+  （待处理条数的唯一引用点在留壳的折叠头里，按规格 §6 不预先建表）；`Activity.text` 由 `LocalizedText`
+  变成 `BrowseText`（所以 `Activity` + `ActivityItem` 一起搬）。`:app` 新增 4 条接线钉子。
+  **改变了模块 ABI**；两个包 `aapt2` 都是 460 —— 见 §二 2.0.1 ㉟（一次提交，故 +1）。
 
 - **459**：B6c —— 搜索页的只读渲染搬进 `:feature-browse`：新文件 `SearchRows.kt`（搜索卡 / 选项入口 / 徽标条 /
   计数条 / 骨架 / 仓库·用户·议题行卡 / 代码结果卡 / PR·提交·主题卡 / 三态页脚 + 六个结果模型 + 五个 `parse*`）+

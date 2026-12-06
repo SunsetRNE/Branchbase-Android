@@ -51,7 +51,7 @@ fun todoCollapsedByDefault(state: TodoState): Boolean = when (state) {
 /**
  * 实际折叠状态：**记忆优先**，但失败态临时覆盖记忆。
  *
- * 用户手动收起的意图要记住（按账号存，见 `TodoFoldStore`）；只有 Failed 例外——
+ * 用户手动收起的意图要记住（按账号存，见壳里的折叠记忆 store）；只有 Failed 例外——
  * 那种状态下把重试藏起来，等于让用户没有出路。恢复后自动回到记忆值。
  */
 fun todoCollapsed(state: TodoState, remembered: Boolean?): Boolean =

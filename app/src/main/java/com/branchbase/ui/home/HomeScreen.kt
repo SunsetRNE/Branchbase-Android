@@ -67,7 +67,6 @@ import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.AccountStore
 import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
-import com.branchbase.ui.LocalizedText
 import com.branchbase.ui.TintChip
 import com.branchbase.ui.cardSurface
 import com.branchbase.ui.icons.BranchbaseIcons
@@ -414,90 +413,6 @@ fun HomeScreen(
                 items(events.take(3)) { act -> ActivityItem(act) }
             }
         }
-    }
-}
-
-/** 解析 `/user/repos` 或 `/user/starred` 返回的 JSON 数组（首页与管理页共用，故 internal） */
-internal fun parseRepoList(json: String): List<RepoSummary> {
-    return runCatching {
-        val arr = org.json.JSONArray(json)
-        (0 until arr.length()).map { i ->
-            val obj = arr.getJSONObject(i)
-            RepoSummary(
-                fullName = obj.optNonNullString("full_name"),
-                // description / language 在 GitHub 上大量为 JSON null：
-                // 走 optNonNullString（唯一口径）才不会被印成字面量「null」。
-                desc = obj.optNonNullString("description"),
-                language = obj.optNonNullString("language").takeIf { it.isNotBlank() },
-                stars = obj.optLong("stargazers_count").let { formatCount(it) },
-                forks = obj.optLong("forks_count").let { formatCount(it) },
-                // 这两个字段两份响应（/user/repos 与 /user/starred）都有；缺字段时是 false，
-                // 与「没读到」在界面上没法区分 —— 但徽标只是提示，不参与任何判断，代价可接受
-                isPrivate = obj.optBoolean("private", false),
-                isFork = obj.optBoolean("fork", false),
-            )
-        }
-    }.getOrDefault(emptyList())
-}
-
-private fun formatCount(n: Long): String = when {
-    n >= 1000 -> "%.1fk".format(n / 1000.0)
-    else -> n.toString()
-}
-
-/** 解析 received_events 返回的 JSON 数组 */
-private fun parseActivities(json: String): List<Activity> {
-    return runCatching {
-        val arr = org.json.JSONArray(json)
-        (0 until arr.length()).mapNotNull { i ->
-            val obj = arr.getJSONObject(i)
-            val type = obj.optNonNullString("type")
-            val actor = obj.optJSONObject("actor")?.optNonNullString("login") ?: return@mapNotNull null
-            val repoName = obj.optJSONObject("repo")?.optNonNullString("name") ?: ""
-            val createdAt = obj.optNonNullString("created_at")
-            // 整句资源：原来拼 "$actor $verb $repoName"，只有中文语序拼得对
-            val (icon, tint, text) = when (type) {
-                // 色按「动作的性质」分，与 More 菜单同一套语义：星=警告橙、复刻/PR=紫、
-                // 议题=危险红、推送=主蓝、新建=成功绿。
-                "WatchEvent" -> Triple(BranchbaseIcons.Filled.Star, TintRole.WARNING, LocalizedText(R.string.home_activity_starred, listOf(actor, repoName)))
-                "ForkEvent" -> Triple(BranchbaseIcons.Filled.CallSplit, TintRole.DONE, LocalizedText(R.string.home_activity_forked, listOf(actor, repoName)))
-                "IssuesEvent" -> Triple(BranchbaseIcons.Filled.ErrorOutline, TintRole.DANGER, LocalizedText(R.string.home_activity_issue, listOf(actor, repoName)))
-                "PullRequestEvent" -> Triple(BranchbaseIcons.Filled.CallSplit, TintRole.DONE, LocalizedText(R.string.home_activity_pr, listOf(actor, repoName)))
-                "PushEvent" -> Triple(BranchbaseIcons.Filled.Code, TintRole.ACCENT, LocalizedText(R.string.home_activity_push, listOf(actor, repoName)))
-                "CreateEvent" -> Triple(BranchbaseIcons.Filled.Add, TintRole.SUCCESS, LocalizedText(R.string.home_activity_created, listOf(actor, repoName)))
-                else -> return@mapNotNull null
-            }
-            Activity(
-                icon = icon,
-                tint = tint,
-                text = text,
-                createdAt = createdAt,
-            )
-        }
-    }.getOrDefault(emptyList())
-}
-
-/**
- * ISO 时间转相对时间（「刚刚」/「5 分钟前」…）。
- *
- * `@Composable` 因为量词要按语言选形：中文只有一种写法，英文得区分
- * `1 minute ago` / `2 minutes ago`，而倍数词只有 `pluralStringResource` 拿得到。
- * 解析失败原样返回 `iso` —— 宁可显示原始时间，也不要吞掉整个时间列。
- */
-@Composable
-private fun relativeTime(iso: String): String {
-    val minutes = runCatching {
-        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
-            timeZone = java.util.TimeZone.getTimeZone("UTC")
-        }
-        val epoch = fmt.parse(iso)?.time ?: return@runCatching null
-        (System.currentTimeMillis() - epoch) / 60000
-    }.getOrNull() ?: return iso
-    return when {
-        minutes < 1 -> stringResource(R.string.relative_just_now)
-        minutes < 60 -> pluralStringResource(R.plurals.relative_minutes, minutes.toInt(), minutes)
-        minutes < 1440 -> pluralStringResource(R.plurals.relative_hours, (minutes / 60).toInt(), minutes / 60)
-        else -> pluralStringResource(R.plurals.relative_days, (minutes / 1440).toInt(), minutes / 1440)
     }
 }
 
@@ -977,6 +892,10 @@ private fun SectionHeader(
 /** 仓库卡片 */
 @Composable
 private fun RepoCard(repo: RepoSummary, onClick: () -> Unit = {}) {
+    // B6d 起 `RepoSummary` 在 `:feature-browse`：Kotlin 不对**别模块**的公开属性做智能转换
+    // （属性可能带自定义 getter），所以先绑到局部 val 再判空 —— 行为与原来一致。
+    val language = repo.language
+    val forks = repo.forks
     Column(
         modifier = Modifier
             .padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
@@ -1028,11 +947,11 @@ private fun RepoCard(repo: RepoSummary, onClick: () -> Unit = {}) {
         }
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (repo.language != null) {
+            if (language != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(langColor(repo.language)))
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(langColor(language)))
                     Spacer(Modifier.width(4.dp))
-                    Text(repo.language, fontSize = 12.sp, color = Primer.TextSecondary)
+                    Text(language, fontSize = 12.sp, color = Primer.TextSecondary)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1040,76 +959,13 @@ private fun RepoCard(repo: RepoSummary, onClick: () -> Unit = {}) {
                 Spacer(Modifier.width(2.dp))
                 Text(repo.stars, fontSize = 12.sp, color = Primer.TextSecondary)
             }
-            if (repo.forks != null) {
+            if (forks != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(BranchbaseIcons.Filled.CallSplit, contentDescription = stringResource(R.string.action_fork), tint = Primer.IconSecondary, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(2.dp))
-                    Text(repo.forks, fontSize = 12.sp, color = Primer.TextSecondary)
+                    Text(forks, fontSize = 12.sp, color = Primer.TextSecondary)
                 }
             }
-        }
-    }
-}
-
-/**
- * 仓库徽标（私有 / 复刻）。两个都不是时不占位：连那 6dp 间隔都不加。
- *
- * 用「描边 + 次级文字」而不是彩底：私有 / 复刻是仓库的**属性**，不是状态。
- * 彩底会和真正表示状态的色块（成功 / 警告 / 危险 / 选中蓝）抢读法，
- * 而这里一屏最多出现两次，安静地把信息给到就够了。
- *
- * 首页卡片与管理页列表行共用（同包 internal）。
- */
-@Composable
-internal fun RepoBadges(repo: RepoSummary) {
-    if (!repo.isPrivate && !repo.isFork) return
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.width(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (repo.isPrivate) RepoBadge(stringResource(R.string.label_repo_private))
-            // 复刻沿用仓库页动作按钮的文案（同一条资源，两种语言下都念得通）
-            if (repo.isFork) RepoBadge(stringResource(R.string.action_fork))
-        }
-    }
-}
-
-@Composable
-private fun RepoBadge(text: String) {
-    val shape = RoundedCornerShape(4.dp)
-    Text(
-        text = text,
-        fontSize = 10.sp,
-        color = Primer.TextSecondary,
-        modifier = Modifier
-            .clip(shape)
-            .border(1.dp, Primer.Border, shape)
-            .padding(horizontal = 5.dp, vertical = 1.dp),
-    )
-}
-
-/**
- * 活动项。
- *
- * 容器与首页仓库卡同一套（[cardSurface]）；图标从「白圆 + 黑图标」换成 28dp 图标牌 ——
- * 活动列表是**混类型**的，颜色在这里比在区块标题上更有用：一眼能分出星标 / 复刻 / 议题 / 推送。
- */
-@Composable
-private fun ActivityItem(act: Activity) {
-    val context = LocalContext.current
-    Row(
-        modifier = Modifier
-            .padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
-            .fillMaxWidth()
-            .cardSurface()
-            .padding(12.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        TintChip(act.icon, act.tint, size = 28.dp, corner = 8.dp, iconSize = 16.dp)
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text(act.text.resolve(context), fontSize = 13.sp, color = Primer.TextSecondary)
-            Spacer(Modifier.height(3.dp))
-            Text(relativeTime(act.createdAt), fontSize = 11.sp, color = Primer.TextTertiary)
         }
     }
 }
@@ -1125,44 +981,4 @@ private fun EmptyState(text: String) {
     ) {
         Text(text, color = Primer.TextTertiary, fontSize = 13.sp)
     }
-}
-
-/** 仓库摘要（来自 `/user/repos` 或 `/user/starred`；首页与管理页共用，故 internal） */
-internal data class RepoSummary(
-    val fullName: String,
-    val desc: String,
-    val language: String?,
-    val stars: String,
-    val forks: String? = null,
-    /** 私有仓库（`private`）：同一列里混着组织仓库与别人的仓库，用户需要一眼看出「这条谁能打开」。 */
-    val isPrivate: Boolean = false,
-    /** 复刻（`fork`）：复刻的「最近推送」常来自上游，和自有仓库是两回事。 */
-    val isFork: Boolean = false,
-)
-
-/** 活动（来自 received_events） */
-private data class Activity(
-    val icon: ImageVector,
-    /** 图标牌的语义色：由事件类型决定，渲染处不传色值。 */
-    val tint: TintRole,
-    /** 模型只带「资源 ID + 参数」，渲染时才按当前语言解析（见 [LocalizedText]）。 */
-    val text: LocalizedText,
-    /** 事件的 ISO 时间。相对时间在**渲染时**算，否则语言切换后旧文案会停在内存里。 */
-    val createdAt: String,
-)
-
-/** GitHub 语言色映射（首页与管理页共用，故 internal） */
-internal fun langColor(lang: String?): Color = when (lang) {
-    "Kotlin" -> Color(0xFFA97BFF)
-    "Rust" -> Color(0xFFDEA584)
-    "Java" -> Color(0xFFB07219)
-    "Python" -> Color(0xFF3572A5)
-    "JavaScript" -> Color(0xFFF1E05A)
-    "TypeScript" -> Color(0xFF3178C6)
-    "Go" -> Color(0xFF00ADD8)
-    "Swift" -> Color(0xFFF05138)
-    "C++" -> Color(0xFFF34B7D)
-    "C" -> Color(0xFF555555)
-    "Dart" -> Color(0xFF00B4AB)
-    else -> Color(0xFF8B949E)
 }

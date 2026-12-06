@@ -164,4 +164,21 @@
     <string name="search_type_users">用户</string>
     <string name="search_type_commits">提交</string>
     <string name="search_type_topics">主题</string>
+
+    <!-- 常用仓库页的抽屉与徽标（ui/home/FrequentRepoRows.kt） -->
+    <string name="label_frequent_repos_pinned">首页置顶仓库</string>
+    <string name="label_frequent_repos_pinned_count">已置顶 %1$s / %2$s</string>
+    <string name="note_frequent_repos_pin_order">最多 %1$d 个，顺序就是首页的显示顺序</string>
+    <string name="label_frequent_repos_total_repos">共 %1$s 个仓库</string>
+    <string name="action_unpin_all">全部取消置顶</string>
+    <string name="note_frequent_repos_selected_empty">还没有置顶任何仓库。回到列表点一下就能置顶。</string>
+
+    <!-- 首页的仓库徽标与活动列表（ui/home/HomeRows.kt） -->
+    <string name="label_repo_private">私有</string>
+    <string name="home_activity_starred">%1$s star 了 %2$s</string>
+    <string name="home_activity_forked">%1$s fork 了 %2$s</string>
+    <string name="home_activity_issue">%1$s 在 %2$s 中操作了讨论</string>
+    <string name="home_activity_pr">%1$s 提交了 PR 到 %2$s</string>
+    <string name="home_activity_push">%1$s 推送代码到 %2$s</string>
+    <string name="home_activity_created">%1$s 创建了 %2$s</string>
 </resources>

@@ -164,4 +164,21 @@
     <string name="search_type_users">Users</string>
     <string name="search_type_commits">Commits</string>
     <string name="search_type_topics">Topics</string>
+
+    <!-- Frequent-repos sheet and badges (ui/home/FrequentRepoRows.kt) -->
+    <string name="label_frequent_repos_pinned">Pinned to home</string>
+    <string name="label_frequent_repos_pinned_count">%1$s of %2$s pinned</string>
+    <string name="note_frequent_repos_pin_order">Up to %1$d. This is the order on home.</string>
+    <string name="label_frequent_repos_total_repos">%1$s repositories</string>
+    <string name="action_unpin_all">Unpin all</string>
+    <string name="note_frequent_repos_selected_empty">Nothing pinned yet. Tap a repository in the list to pin it.</string>
+
+    <!-- Home repo badges and activity list (ui/home/HomeRows.kt) -->
+    <string name="label_repo_private">Private</string>
+    <string name="home_activity_starred">%1$s starred %2$s</string>
+    <string name="home_activity_forked">%1$s forked %2$s</string>
+    <string name="home_activity_issue">%1$s acted on an issue in %2$s</string>
+    <string name="home_activity_pr">%1$s opened a pull request in %2$s</string>
+    <string name="home_activity_push">%1$s pushed code to %2$s</string>
+    <string name="home_activity_created">%1$s created %2$s</string>
 </resources>

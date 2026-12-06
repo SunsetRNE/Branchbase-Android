@@ -12,7 +12,7 @@ import com.branchbase.ui.LocalizedText
  * 模块不碰 `:app` 的 `R`（`nonTransitiveRClass=true`，模块与 App 各有各的 R 类）。
  * B5c 按规格 §3.2 的「谁独占谁拥有」把两个目标页**独占**的 62 个键搬进了模块自己的 `res`
  * （[BrowseOwnedKey]，模块读自己的 `R`）—— 那些键不再由壳映射；这里只剩共享键
- * （`:app` 的页面与模块都要用同一句；B6c / versionCode 459 之后是 57 个）。未来的 `:appLite`
+ * （`:app` 的页面与模块都要用同一句；B6d / versionCode 460 之后是 53 个）。未来的 `:appLite`
  * 会有自己的一份映射表，`:feature-browse` 一行都不用改。
  *
  * ## 唯一映射点
@@ -94,6 +94,11 @@ internal fun BrowseTextKey.res(): Int = when (this) {
 
     // ── 相对时间（versionCode 458 / B6b） ──
     BrowseTextKey.RELATIVE_JUST_NOW -> R.string.relative_just_now
+
+    // ── 首页 / 常用仓库页只读内容（versionCode 460 / B6d） ──
+    // 模块的常用仓库页抽屉与仓库行读这两句，`:app` 的发布编辑 / 仓库卡 / 个人页 / 子页也还在用同一句
+    BrowseTextKey.ACTION_REMOVE -> R.string.action_remove
+    BrowseTextKey.STATE_NO_REPO_DESCRIPTION -> R.string.state_no_repo_description
 }
 
 /**

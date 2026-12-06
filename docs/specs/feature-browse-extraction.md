@@ -294,7 +294,7 @@ interface BrowseEnhancements {
 | **B6a（457）** ✅ 已落地 | 仓库概览页只读内容（**B6 由本会话按用户授权自行拆成 B6a–B6e**） | `RepositoryOverviewScreen` 的只读渲染 → 模块新文件 `ui/repository/OverviewContent.kt`；取数 / 首帧快照 / README 持有者留 `:app` | 模块 `OverviewContentTest` 2 条纯函数 + `:app` 的 `OverviewShellWiringTest` 4 条；`:app` 全量测试 + 真机冒烟（未验） | 文件移回 |
 | **B6b（458）** ✅ 已落地 | 仓库列表行卡 + 文件树渲染 + 分页纯函数 | 模块新文件 `ListRows.kt`（`IssueRow` / `PullRow` / `CommitRow` / `WorkflowRow` / `ReleaseRow` / `UserRow` / `ForkRow` / `FileTreeRow` / `BreadcrumbBar` / `CrumbFlow` / `ParentFolderRow` / `ListLoading` / `ListEmpty` / `AccessAction` / `stateLabelKeyOrNull`）+ 新文件 `RelativeTime.kt`（相对时间的真源；壳里的 `shortTime` 变成键 → 壳资源的薄封装）+ `ListPaging.kt` 整文件 + `DetailScaffold.kt` + `RepoAccessKind.kt`；8 个取数页与失败卡 `ListError` 留 `:app` | `PullDetailShellWiringTest` 第四条改成钉模块；`SystemBarInsetsTest` / `BreadcrumbWiringSourceTest` / `CodeFolderBackTest` 的扫描路径改读模块；`StateLabelTest` 随代码搬并改断键；`:app` 新增 `ListRowsShellWiringTest` 4 条 | 逐件移回 |
 | **B6c（459）** ✅ 已落地 | 搜索页只读内容 | 模块新文件 `ui/search/SearchRows.kt`（结果项行 / 骨架 / 页脚 / 计数条 / 搜索卡与徽标条 + 6 个结果模型 + 5 个 `parse*`）+ 新文件 `ui/search/SearchOptionsContent.kt`（选项抽屉 + `optionBadges` + 两张纯表）；`SearchScreen` 取数容器、`SearchOptions` / `SearchOptionStore` / `SearchViewModel` 留 `:app`（2,257 → 493 行） | 46 个独占键（其中 10 个原本是共享键）成对搬进模块 `res`（各 80 → 126 条）+ 5 个共享键进 `BrowseTextKey`（只有壳在读的 6 个空态键不进表）；`:app` 新增 `SearchRowsShellWiringTest` 4 条、`SearchTypeRoleTest` 随代码搬进模块、`ImeInsetsTest` / `MorphWiringTest` / `LargeTextLayoutTest` / `I18nUiTextTest` 改根或改断言 | 逐件移回 |
-| **B6d（460）** ⬜ | 首页 / 常用仓库页只读内容 | 常用仓库页的 5 个组件 + `RepoBadges` / `langColor` / `RepoSummary` / `parseRepoList` + `TodoState.kt`；`HomeScreen` 本体（取数 40%）与两个 store 留 `:app` | 模块第一次有**独占**复数键（`home_todo_pending`）→ 按两族键口径加一张独占复数表 | 逐件移回 |
+| **B6d（460）** ✅ 已落地 | 首页 / 常用仓库页只读内容 | 模块新文件 `ui/home/FrequentRepoRows.kt`（常用仓库页 5 个组件）+ `ui/home/HomeRows.kt`（`RepoBadges` / `ActivityItem` / `langColor` / `RepoSummary` / `Activity` / `parseRepoList` / `parseActivities`）+ `TodoState.kt` 整文件；`HomeScreen` 本体（1,167 → 984 行）与 `FrequentReposScreen` 本体（565 → 226 行）与两个 store 留 `:app` | 13 个独占键成对搬进模块 `res`（各 126 → 139 条）+ 2 个共享键进 `BrowseTextKey`；**本单没有独占复数键**（`home_todo_pending` 的唯一引用点在留壳的折叠头里，模块零调用方，按 §6 不建表）；`:app` 新增 `HomeRowsShellWiringTest` 4 条 | 逐件移回 |
 | **B6e（461）** ⬜ | 文件查看器只读块 | `RepositoryFileViewer` 的 `FeedbackBar` / `parseLineRange` / 只读代码行；1,232 行的 `FileViewerScreen` 本体（编辑器 / 草稿 / 提交 / 13 个决策页）留 `:app` | `FileEditorDraftTest` / `FileEditorWiringTest` / `FileViewerThemeTest` 的扫描路径 | 逐件移回 |
 | **B7（462）** | `:app` 依赖倒置 + 删除重复；`PLAN` 推进到 `:appLite` 壳 | `:app` 的接线、接口实现 | 两个壳共用同一模块；APK 体积与类数对比；注册表加 `appModule` 时再开 `:appLite` 单 | 恢复 `:app` 直接引用 |
 
@@ -812,3 +812,44 @@ Beta 的 `package · perfBeta` 抬 JVM 内存（实验，实测 R8 段 4.5m → 
   `parse*` 转 public）、`SearchOptionsSheet` 的 `toggleIcon` 形参、`advancedFilters`（转 public）、
   `BrowseTextKey` +11、`BrowseOwnedKey` +46；`SearchType.labelKey` 变窄；`SearchItem.meta` 的类型由
   `LocalizedText?` 变成 `BrowseText?`（议题的 `state` 判别值改走新增的 `rawMeta`，原样透出）。
+
+**B6d 已在 `versionCode 460` 落地**（首页 / 常用仓库页的只读内容搬进 `:feature-browse`）：
+
+1. **搬进模块**（两个新文件 + 一个整文件，都与壳的那两份**不同文件名**）：
+   - `ui/home/FrequentRepoRows.kt` —— 常用仓库页的 5 个组件：右上角计数徽标 `SelectionBadge`、行尾对勾
+     `PinCheckIcon`、抽屉信息徽标 `DrawerChip`、「首页置顶仓库」抽屉 `SelectedReposSheet`、可置顶的仓库行
+     `PinnableRepoRow`（壳里原本全是 `private`，本体要调 → 转 **public**）；
+   - `ui/home/HomeRows.kt` —— `RepoSummary`（`internal` → public，`:app` 的 `MyReposSourceTest` 在用）、
+     `Activity`（`private` → public）、`parseRepoList`（`internal` → public）、`parseActivities`（`private` → public）、
+     `RepoBadges`（`internal` → public）+ 私有的 `RepoBadge`、`ActivityItem`（`private` → public）、`langColor`（`internal` → public）；
+   - `ui/home/TodoState.kt` 整文件（67 行，零 import，5 个声明全是 public）。
+2. **为什么 `Activity` + `ActivityItem` 必须跟着 `parseActivities` 一起搬**：`parseActivities` 在非组合里造
+   `LocalizedText(R.string.home_activity_*)`，模块造不出带壳资源 ID 的 `LocalizedText`；改成
+   `BrowseText(BrowseOwnedKey.HOME_ACTIVITY_*, listOf(actor, repoName))` 之后 `Activity.text` 的类型变成
+   `BrowseText`，而模块的 `browseText` 是 `internal`、壳的 `BrowseText.toLocalizedText()` 遇到独占键会当场
+   `error` → 留壳的渲染函数读不了它。`ActivityItem` 改用模块已有的 `relativeTimeText`（B6b 落的相对时间真源），
+   壳里那份私有的相对时间随之删掉；`parseRepoList` 依赖的计数格式化不复制 —— 直接用 `OverviewContent.kt` 里
+   逐字相同的 `internal fun formatCount(n: Long)`。
+3. **`langColor` 原样搬，不换 `LanguageColors.of`**：两者不是逐分支相同（`langColor` 多一支
+   `"Dart" -> 0xFF00B4AB`，`LanguageColors.of("Dart")` 落到灰），换掉会有行为变化。
+4. **留在 `:app`**：`HomeScreen.kt`（1,167 → 984 行）与 `FrequentReposScreen.kt`（565 → 226 行）的本体 ——
+   会话解析、缓存直出与回源、三路计数、预取、日志、置顶选择与折叠记忆的读写、页面骨架；`FrequentRepoStore.kt` /
+   `TodoFoldStore.kt` 整文件（含 `MY_REPOS_PATH`，子页在用）。四个「硬阻塞」（列表容器 / 页面可见性 effect /
+   头像组件 / 任务记录）的引用点全在留壳的本体里，本单零工作量。
+5. **文案（按 B5c 的判据重新审）**：**13 个独占键**成对搬进模块的 `res`（`values` / `values-en` 各 126 → 139 条），
+   `:app` 的两份同步删掉（`label_frequent_repos_pinned` / `label_frequent_repos_pinned_count` / `action_unpin_all` /
+   `label_frequent_repos_total_repos` / `note_frequent_repos_pin_order` / `note_frequent_repos_selected_empty` /
+   `label_repo_private` / `home_activity_*` ×6）；**2 个共享键**进 `BrowseTextKey` + 壳映射（`action_remove` /
+   `state_no_repo_description` —— 壳的发布编辑 / 仓库卡 / 个人页 / 子页还在用同一句）；
+   `action_fork` 复用已有的共享键，只改读法。**本单没有独占复数键**：`home_todo_pending` 的唯一引用点在留壳的
+   `TodoHead` 里，模块零调用方，按规格 §6 不为它预先建表（交接单与本文 §5 原先写的「模块第一枚独占复数键」按实测收回）。
+6. **测试**：`:app` 新增 `HomeRowsShellWiringTest`（4 条：模块不许碰取数 / 落盘 / 资源符号 + 三个整词禁词、
+   壳必须把 5 个组件 + `RepoBadges` + `langColor` + 两个 `parse*` + `ActivityItem` 都接上且取数仍在壳里、
+   模块与壳不同文件名、只读内容搬走后壳里不留第二份）；`MyReposSourceTest` / `TodoStateTest` 留在 `:app` 一行未改
+   （`parseRepoList` / `RepoSummary` / `TodoState` 转 public 后照样编译）；按路径钉 `HomeScreen.kt` /
+   `FrequentReposScreen.kt` 的四颗钉子（`PrefsSplitTest` / `StartupMarkerTest` / `LargeTextLayoutTest` /
+   `ThemeContrastTest` / `BaselineProfileTest`）本体留壳，一行未改。baseline profile 补
+   `HomeRowsKt` / `FrequentRepoRowsKt` / `TodoStateKt` 三条（条目跟 facade 类名走）。
+7. **本批改变了模块 ABI**：新增 `FrequentRepoRows.kt` / `HomeRows.kt` / `TodoState.kt` 的全部符号
+   （12 个符号转 public）、`BrowseTextKey` +2、`BrowseOwnedKey` +13；`Activity.text` 的类型由 `LocalizedText`
+   变成 `BrowseText`。

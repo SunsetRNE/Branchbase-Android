@@ -7,8 +7,8 @@ package com.branchbase.browse
  *
  * | 族 | 字符串在哪 | 谁解析 |
  * |---|---|---|
- * | [BrowseTextKey]（共享键，57 个） | `:app` 的 `res` | 壳（唯一映射点 `:app` 的 `browse/BrowseTextShell.kt`，穷尽 `when`）|
- * | [BrowseOwnedKey]（独占键，126 个） | **模块自己的 `res`**（`values` / `values-en`）| 模块（`browse/BrowseOwnedText.kt` 的穷尽 `when` → 模块自己的 `R`）|
+ * | [BrowseTextKey]（共享键，53 个） | `:app` 的 `res` | 壳（唯一映射点 `:app` 的 `browse/BrowseTextShell.kt`，穷尽 `when`）|
+ * | [BrowseOwnedKey]（独占键，139 个） | **模块自己的 `res`**（`values` / `values-en`）| 模块（`browse/BrowseOwnedText.kt` 的穷尽 `when` → 模块自己的 `R`）|
  *
  * ## 为什么是两张表而不是一个枚举加一个「归属」标志
  *
@@ -120,6 +120,13 @@ enum class BrowseTextKey : BrowseKey {
     // ── 相对时间（ui/repository/RelativeTime.kt，versionCode 458 / B6b） ──
     /** 一分钟内的「刚刚」；分钟 / 小时 / 天是复数键，见 [BrowsePluralKey]。 */
     RELATIVE_JUST_NOW,
+
+    // ── 首页 / 常用仓库页只读内容（ui/home/FrequentRepoRows.kt + HomeRows.kt，versionCode 460 / B6d） ──
+    // 命名口径不变：枚举名小写 = 资源键（`action_remove` → `ACTION_REMOVE`）。
+    // 这两句是 `:app` 的页面与模块共用的同一句：发布编辑页的「移除」、壳的仓库卡 / 个人页 /
+    // 子页的「此项目暂无描述」。这两个页面独占的那批键见 [BrowseOwnedKey]。
+    ACTION_REMOVE,
+    STATE_NO_REPO_DESCRIPTION,
 }
 
 /**
@@ -130,8 +137,9 @@ enum class BrowseTextKey : BrowseKey {
  *
  * 为什么单独一个枚举而不是给 [BrowseTextKey] 加 `isPlural` 标志：复数键映射的是 `R.plurals`，
  * 与 `R.string` 不是同一张表；混在一起就得在壳的穷尽 `when` 里按标志分派，
- * 「漏映射编译不过」这条保证会被 `else` 稀释。等第一枚**独占**复数键出现时（首页的待处理条数），
- * 再按两族键的同一口径加一张独占复数表。
+ * 「漏映射编译不过」这条保证会被 `else` 稀释。等第一枚**独占**复数键出现时，再按两族键的同一口径
+ * 加一张独占复数表 —— B6d（versionCode 460）搬首页时**没有**这样的键：待处理条数的唯一引用点
+ * 在留壳的折叠头里，模块里零调用方，按规格 §6 不为它预先建表。
  */
 enum class BrowsePluralKey {
     /** 贡献者行尾的提交次数（`%1$s 次提交` / `%1$s commit(s)`）。 */
@@ -145,7 +153,7 @@ enum class BrowsePluralKey {
 
 /**
  * **独占键**：字符串在模块自己的 `res` 里（versionCode 456 / B5c 搬进来 62 个，457 / B6a 再搬 14 个，
- * 458 / B6b 再搬 4 个，459 / B6c 再搬 46 个）。
+ * 458 / B6b 再搬 4 个，459 / B6c 再搬 46 个，460 / B6d 再搬 13 个）。
  *
  * 只被模块里的只读页面 / 模型渲染，`:app` 的页面不再引用 —— 模块读自己的 `R`
  * （`browse/BrowseOwnedText.kt` 的穷尽 `when`，漏映射编译不过）。命名口径同 [BrowseTextKey]：
@@ -316,6 +324,31 @@ enum class BrowseOwnedKey : BrowseKey {
     SEARCH_TYPE_USERS,
     SEARCH_TYPE_COMMITS,
     SEARCH_TYPE_TOPICS,
+
+    // ── 首页 / 常用仓库页只读内容（ui/home/FrequentRepoRows.kt + HomeRows.kt，versionCode 460 / B6d） ──
+    // 判据同 B5c：搬完之后 `:app` 主源集不再直接引用这些键 —— 常用仓库页的抽屉与徽标 6 句、
+    // 仓库徽标的「私有」、活动列表的 6 句整句文案。
+    /** 右上角计数徽标与抽屉里那枚蓝徽标：「已置顶 N / 5」。 */
+    LABEL_FREQUENT_REPOS_PINNED_COUNT,
+    /** 抽屉标题：「首页置顶仓库」。 */
+    LABEL_FREQUENT_REPOS_PINNED,
+    /** 抽屉里的「全部取消置顶」。 */
+    ACTION_UNPIN_ALL,
+    /** 抽屉里那枚灰徽标：「共 N 个仓库」。 */
+    LABEL_FREQUENT_REPOS_TOTAL_REPOS,
+    /** 抽屉里的顺序说明：「最多 N 个，顺序就是首页的显示顺序」。 */
+    NOTE_FREQUENT_REPOS_PIN_ORDER,
+    /** 抽屉里一个都没置顶时的那句。 */
+    NOTE_FREQUENT_REPOS_SELECTED_EMPTY,
+    /** 仓库徽标里的「私有」。 */
+    LABEL_REPO_PRIVATE,
+    /** 活动列表的 6 句整句文案（参数 = 动作人、仓库名；语序由资源决定）。 */
+    HOME_ACTIVITY_STARRED,
+    HOME_ACTIVITY_FORKED,
+    HOME_ACTIVITY_ISSUE,
+    HOME_ACTIVITY_PR,
+    HOME_ACTIVITY_PUSH,
+    HOME_ACTIVITY_CREATED,
 }
 
 /**

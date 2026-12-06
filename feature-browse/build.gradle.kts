@@ -178,6 +178,43 @@ plugins {
  * `BrowseOwnedKey`；`SearchItem.meta` 的类型由 `LocalizedText?` 变成 `BrowseText?`（议题的 `state` 判别值
  * 改走新增的 `rawMeta`，原样透出）。
  *
+ * ## B6d（versionCode 460）搬了什么
+ *
+ * - `ui/home/FrequentRepoRows.kt`（新文件，与壳的 `FrequentReposScreen.kt` **不同文件名**）：
+ *   常用仓库页的**行 / 卡级只读渲染** —— 右上角计数徽标 `SelectionBadge`、行尾对勾 `PinCheckIcon`、
+ *   抽屉信息徽标 `DrawerChip`、「首页置顶仓库」抽屉 `SelectedReposSheet`、可置顶的仓库行 `PinnableRepoRow`
+ *   （五个原本都是壳里的 `private`，壳的本体要调 → 转 **public**）；
+ * - `ui/home/HomeRows.kt`（新文件，与壳的 `HomeScreen.kt` **不同文件名**）：首页的模型 + 解析 + 两枚小件 ——
+ *   `RepoSummary`（`internal` → **public**，`:app` 的 `MyReposSourceTest` 在用）、`Activity`（`private` → **public**）、
+ *   `parseRepoList`（`internal` → **public**）、`parseActivities`（`private` → **public**）、
+ *   `RepoBadges`（`internal` → **public**）+ 私有的 `RepoBadge`、`ActivityItem`（`private` → **public**）、
+ *   语言色映射 `langColor`（`internal` → **public**，壳的仓库卡与管理页的行都在用）。
+ *   **为什么 `Activity` / `ActivityItem` 必须跟着 `parseActivities` 一起搬**：解析函数在非组合里造文案模型，
+ *   模块造不出带壳资源 ID 的那种模型；改成 `BrowseText` 之后 `Activity.text` 的类型变了，留在壳里的渲染函数
+ *   读不了它（壳只能转共享键，独占键由模块自己解析）。`ActivityItem` 改用模块已有的
+ *   `ui/repository/relativeTimeText`（B6b 落的相对时间真源），壳里那份私有的相对时间随之删掉；
+ *   `parseRepoList` 依赖的计数格式化不复制一份 —— 直接用 `ui/repository/OverviewContent.kt` 里逐字相同的
+ *   `internal fun formatCount(n: Long)`；
+ * - `ui/home/TodoState.kt` 整文件（67 行，零 import，5 个声明全是 public）：首页「待处理」的四态判定与折叠规则；
+ *   `:app` 的 `TodoStateTest` 照旧能编译（没有给它们加 `internal`）；
+ * - `browse/BrowseText.kt`：独占键 +13（常用仓库页抽屉与徽标 6 句 + 仓库徽标的「私有」+ 活动列表 6 句）、
+ *   共享键 +2（`action_remove` / `state_no_repo_description` —— 壳的发布编辑 / 仓库卡 / 个人页 / 子页还在用同一句）；
+ *   独占键的字符串成对搬进模块 `res`（各 126 → 139 条），`:app` 的两份同步删掉；
+ *   **本单没有独占复数键**：待处理条数的唯一引用点在留壳的折叠头里，模块零调用方，按规格 §6 不为它预先建表。
+ *
+ * 留在 `:app`：`HomeScreen.kt`（1,167 → 984 行）与 `FrequentReposScreen.kt`（565 → 226 行）的本体 ——
+ * 会话解析、缓存直出与回源、三路计数、预取、日志、置顶选择与折叠记忆的读写、页面骨架
+ * （搜索栏 / 问候 / 待处理 / 进行中 / 区块标题 / 仓库卡 / 空态 / 标题栏与边缘渐隐）；
+ * `FrequentRepoStore.kt` / `TodoFoldStore.kt` 整文件（含 `MY_REPOS_PATH`，子页在用）。
+ * 四个「硬阻塞」本单零工作量：`BranchbaseLazyColumn` / `PageResumeEffect` / 头像组件 / 任务记录的引用点
+ * 全在留壳的本体里，模块里一行都不出现。
+ *
+ * **本批改变了模块 ABI**：新增 `FrequentRepoRows.kt` / `HomeRows.kt` / `TodoState.kt` 的全部符号
+ * （`SelectionBadge` / `PinCheckIcon` / `DrawerChip` / `SelectedReposSheet` / `PinnableRepoRow` /
+ * `RepoBadges` / `ActivityItem` / `RepoSummary` / `Activity` / `parseRepoList` / `parseActivities` /
+ * `langColor` / `TodoState` 与四个纯函数转 public）、`BrowseTextKey` +2、`BrowseOwnedKey` +13；
+ * `Activity.text` 的类型由 `LocalizedText` 变成 `BrowseText`。
+ *
  * ## 包名口径（与 B1 / B2a / B2b 相同）
  * 搬来的文件保持 `com.branchbase.ui.repository` / `com.branchbase.ui.search`（跨模块 split package，
  * `:app` 的 import 一行未改；**包名收敛统一放到 B7**）；新接口用干净的 `com.branchbase.browse`。

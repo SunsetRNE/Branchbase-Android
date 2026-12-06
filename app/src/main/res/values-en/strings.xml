@@ -1215,16 +1215,9 @@
     <string name="label_frequent_repos">Frequent repositories</string>
     <string name="state_no_my_repos">No repositories available</string>
     <string name="state_no_starred_repos">No starred repositories yet</string>
-    <string name="label_repo_private">Private</string>
     <string name="label_manage_frequent_repos">Manage frequent repositories</string>
     <string name="toast_frequent_repos_limit">Home shows up to %1$d repositories</string>
     <string name="note_frequent_repos_empty_hint">Long-press the “Frequent repositories” title to choose again</string>
-    <string name="label_frequent_repos_pinned">Pinned to home</string>
-    <string name="label_frequent_repos_pinned_count">%1$s of %2$s pinned</string>
-    <string name="note_frequent_repos_pin_order">Up to %1$d. This is the order on home.</string>
-    <string name="label_frequent_repos_total_repos">%1$s repositories</string>
-    <string name="action_unpin_all">Unpin all</string>
-    <string name="note_frequent_repos_selected_empty">Nothing pinned yet. Tap a repository in the list to pin it.</string>
     <string name="label_unread_count">%1$s</string>
     <!-- Home "To do": collapse-head summary / four states / a11y action labels -->
     <string name="home_todo_empty">All caught up</string>
@@ -1860,15 +1853,6 @@
     <string name="repo_page_commits">Commits</string>
     <string name="repo_page_settings">Settings</string>
     <string name="bubble_branch_sync">Branch sync</string>
-    <!-- Home activity feed: whole sentences (actor + action + repo), because the old
-         `"$actor $verb $repoName"` concatenation only produced correct word order in Chinese.
-         The relative-time strings reuse ProfileScreen's existing `relative_*` entries. -->
-    <string name="home_activity_starred">%1$s starred %2$s</string>
-    <string name="home_activity_forked">%1$s forked %2$s</string>
-    <string name="home_activity_issue">%1$s acted on an issue in %2$s</string>
-    <string name="home_activity_pr">%1$s opened a pull request in %2$s</string>
-    <string name="home_activity_push">%1$s pushed code to %2$s</string>
-    <string name="home_activity_created">%1$s created %2$s</string>
     <!-- The "yesterday" and "M/D" rungs of relative time. The other rungs reuse the existing
          relative_just_now (string) and relative_minutes / relative_hours / relative_days
          (plurals — English needs one/other, Chinese only has other). -->
