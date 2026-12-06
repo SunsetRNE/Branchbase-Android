@@ -1687,9 +1687,47 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
        ③ 白滑块在浅色板上必须配非白栏面，否则只剩阴影可读；④ 滑块画在图标行之下，
        就不需要玻璃栏那条「滑块必须跟着真实选中项」的硬约束 —— 手势与视觉层可以彻底分开。
 
+     ㊶ **删掉 §4.1 的零调用方接口（`BrowseContracts` 整文件：5 个公开类型）**
+     （2026-12-06，versionCode 466）：
+     B7 三单收官后的第一单清理。`feature-browse/.../browse/BrowseContracts.kt`（73 行）整文件删除 ——
+     `BrowseEngine`（`get` / `getWithHeaders`）、`CachedJson`（`data` + `fresh`）、`BrowseCache`（`read` / `write`）、
+     `BrowsePrefs`（`darkTheme` / `translateEnabled` / `readmeHeight`）、`BrowseNavigator`（5 个 `open*`）。
+
+     - **为什么删**：444 落它时文件自己的 KDoc 就写着「只有接口，没有实现，也没有调用方……B4 起按真实调用收敛
+       （规格 §6：不预先加没有调用方的能力）」；B4–B6 实际走的是 §4.2 的「壳取数、模块只渲染」，B5a 明确记
+       「不为它们落实现」。到本单全仓仍然**零实现 / 零调用方 / 零测试**（只有 `settings.gradle.kts` 与
+       `feature-browse/build.gradle.kts` 两处注释提到），`baseline-prof.txt` 里也没有条目。
+       规格 §6「不预先加没有调用方的能力」与 §4.3「公开 API 小而稳」都指向删。
+     - **形状也不合用**：`BrowsePrefs` 只有三个字段、`BrowseNavigator` 写死 5 个 GitHub 目的地、
+       `BrowseEngine` 约定「给路径返 JSON 原文」—— 是 434 按当时页面集合拍的快照，不是能力契约。
+     - **删掉的是代码，不是设计**：规格 §4.1 加了「落地实况（465 订正）」小节，444 的落地事实与设计意图都留着；
+       真正被验证过的注入契约是 448 那一批（`BrowseServices` / `BrowseEnhancements` / `TranslateHost` /
+       `TranslateBubbleSession` / `ImageHost` / `BrowseFonts` / `BrowseFontPick`）、三个写入口回调
+       （`IssueDetailActions` / `PullDetailActions` / `OverviewActions`）与 `:ui-kit` 的 `MotionSettings` /
+       `ThemeSettings` / `ThemeFonts` —— 每一个都是先有真实调用方才定签名。
+     - **对插件化两条路都中性**（用户 2026-12-06 定：编译期 + 运行期插件**双路支持**是长期方向）：
+       编译期插件（独立 Gradle 模块）要的是由真实调用方驱动、签名小而稳的契约；运行期插件（动态加载 / 沙箱）
+       要的是序列化 / IPC 边界与能力发现机制。434 的草案两条都不合用，所以删掉它不损失任何铺路价值 ——
+       契约到时按真实调用重新定义，不照草案实现。
+     - **改动面**：`BrowseContracts.kt` 删除；`settings.gradle.kts` 与 `feature-browse/build.gradle.kts`
+       两处注释订正（后者加「## 465 删掉了 §4.1 的零调用方接口」一节）；规格 §4.1 / §5 的 B3 行 / §8；
+       `PLAN.md`（main 465 + §二.3 第 13 条 + §五 记插件双路方向）。`:app` **零改动**（它既没实现也没 import）。
+
+     **本批改变了模块 ABI**（规格 §4.3）：模块少 5 个公开类型（签名与行为零变化）。
+     验证：八项单测与 464 逐条相同（`:app` 1617 / 0 / 1 skipped、`:feature-browse` 152、`:ui-kit` 64、
+     `:core-json` 14、`:editor` 17、`:joblogs` 22、`:downloader` 47、`:imageviewer` 10）；
+     `assembleDebug` 与 `assemblePerfBeta` 分开跑，两个包 `aapt2` 都是 versionCode 466；
+     `apk-stats` 四项断言通过；模块源码扫描 0 处 `com.branchbase.R` / `AppPrefs` / `SessionRepository` /
+     `RustBridge`；`check-i18n.py --root .`、`variants-test.sh`、`variant-matrix.py --check` 通过；
+     未改 Rust（cargo test 未跑）。**真机冒烟未验**（本会话未获授权操作实体手机）。
+     **踩点**：**「先落接口、之后按真实调用收敛」这条规矩要能收尾** —— 444 的 KDoc 自己写了「B4 起收敛」，
+     真正收敛的结论是「这条路被 §4.2 取代」，那就该把代码删掉而不是让草案一直挂在公开面上：
+     一个没人实现的公开契约，对未来的第三方插件作者是负资产。
+
+
 ---
 
-## 三、`versionCode` 流水（当前：465 → 424）
+## 三、`versionCode` 流水（当前：466 → 424）
 
 - **465**：底栏全局统一为悬浮形态 —— 壳子删掉 `floating` 参数与占位分支（只剩悬浮），三处整宽占位栏
   （`BranchbaseNavigationBar` / `RepoBottomBar` / 个人页整宽分支）删除，新增实心悬浮胶囊 `FloatingBar`
@@ -1698,7 +1736,18 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
   （主界面栏 198 → 150dp、个人页 392 → 294dp、仓库页 6 槽位不变）。钉子：新增 `FloatingBarWiringTest`(4)，
   `GlassBackdropTest` 第四条 / 第九条、`FloatingLayeringTest`、`SystemBarInsetsTest`、`ResidualMotionRuntimeTest`、
   `AdaptiveLayoutPolicyTest` 翻面。见 §二 2.0.1 ㊵（一次提交，故 +1）。为什么只 +1：形态与选中响应是一次
-  收口，`versionName` 不动（用户实测批准的就是 2.0.1 线内的这一版）。**原计划的 `:appLite` 顺延到 466。**
+  收口，`versionName` 不动（用户实测批准的就是 2.0.1 线内的这一版）。**原计划的 `:appLite` 顺延到 467（本单 466 占了 466）。**
+
+- **466**：删掉 §4.1 的零调用方接口 —— `feature-browse/.../browse/BrowseContracts.kt` 整文件删除
+  （73 行 / 5 个公开类型：`BrowseEngine` / `CachedJson` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator`）。
+  444 落它时就是「只有接口，没有实现，也没有调用方」；B4–B6 走 §4.2 的「壳取数、模块只渲染」，B5a 明确不落实现；
+  到本单仍零实现 / 零调用方 / 零测试。形状也是页面时代的快照（`BrowsePrefs` 三字段、`BrowseNavigator` 写死 5 个
+  GitHub 目的地、`BrowseEngine` 约定 JSON 原文），对编译期 / 运行期插件两条路都不合用 —— 契约按真实调用重新定义
+  （用户 2026-12-06 定插件双路为长期方向）。`settings.gradle.kts` 与 `feature-browse/build.gradle.kts` 两处注释订正、
+  规格 §4.1 / §5 / §8 补「落地实况」。`:app` 零改动。
+  **改变了模块 ABI**（少 5 个公开类型）；八项单测与 464 逐条相同；两个包 `aapt2` 都是 466 ——
+  见 §二 2.0.1 ㊶（一次提交，故 +1）。下一单从 467 起（`:appLite` 壳 / 插件化铺路）。
+
 
 - **464**：B7c —— `:ui-kit` / `:theme-api` 包名收敛：`:ui-kit` 的 5 个包 → `com.branchbase.uikit` / `.icons` /
   `.navigation` / `.theme` / `.theme.morph`，`:theme-api` 的 5 个文件 → **扁平 `com.branchbase.theme`**

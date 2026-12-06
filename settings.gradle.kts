@@ -63,8 +63,10 @@ include(":ui-kit")
 
 // 只读浏览功能模块（:app 与未来的 :appLite 共用），本批 B3 的可落地子集：
 // 外跳守卫 `UriSchemeGuard`（19 行）+ 面包屑纯函数 `BreadcrumbPath`（109 行，从 RepositoryModels 函数级拆出）
-// + 规格 §4.1 的接口 `BrowseContracts`（BrowseEngine / BrowseCache / BrowsePrefs / BrowseNavigator + CachedJson）。
-// 引擎、缓存、偏好、导航全部由壳注入；模块不 import :app 任何类型、不碰 R、不读设置。
+// + 规格 §4.1 的接口 `BrowseContracts`（**versionCode 466 已删**：零实现 / 零调用方，形状也不合插件化；
+//   模块真正在用的注入契约是 448 起的 `BrowseServices` / `BrowseEnhancements` / `TranslateHost` / `ImageHost` / `BrowseFonts`）。
+// 取数留在壳里、模块只渲染（规格 §4.2）；可选增强与字体经注入接口由壳装配。
+// 模块不 import :app 任何类型、不碰 R、不读设置。
 // 依赖方向单向：`:app / :appLite → :feature-browse → :ui-kit → :theme-api`（B4 起才会真依赖 :ui-kit）。
 // **本批不搬** SearchQuery / SearchTarget / RepositoryModels 其余（分别被 R.string、
 // `optNonNullString` / `engineErrorStatus` 单一真源、`RepoDeepLink` 的归属钉住 —— 待裁决，见规格 §5 / §8）。

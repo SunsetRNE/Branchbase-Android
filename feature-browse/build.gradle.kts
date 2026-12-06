@@ -26,8 +26,10 @@ plugins {
  * - `ui/repository/BreadcrumbPath.kt`（109 行）：面包屑纯函数 `Crumb` / `CrumbLayer` / `breadcrumbLayers` /
  *   `CrumbLine` / `wrapCrumbs` / `CrumbRow` / `crumbRows` —— 从 `RepositoryModels.kt` **函数级**拆出
  *   （无 `R` / 无 `Context` / 无 core 收口函数），调用点 `RepositoryListScreens.kt` 一行未改；
- * - `browse/BrowseContracts.kt`：规格 §4.1 的接口 —— `BrowseEngine` / `BrowseCache` / `BrowsePrefs` /
+ * - ~~`browse/BrowseContracts.kt`~~：规格 §4.1 的接口 —— `BrowseEngine` / `BrowseCache` / `BrowsePrefs` /
  *   `BrowseNavigator` + `CachedJson`。**接口在模块侧、实现由壳注入**（与 `:joblogs` / `:imageviewer` 同做法）。
+ *   **已在 versionCode 466 删除**（零实现 / 零调用方 / 零测试；形状是页面时代的快照，对插件化两条路都不合用），
+ *   见下面「## 466 删掉了 §4.1 的零调用方接口」。
  *
  * **本批改变了模块 ABI**：新建模块，`isSafeExternalUrl` 由 `internal` 转 public（新增模块的公开面）。
  *
@@ -236,6 +238,21 @@ plugins {
  *
  * **本批改变了模块 ABI**：新增 `FileViewerReadOnly.kt` 的全部符号（`FeedbackBar` 转 public）、
  * `BrowseTextKey` +1（53 → 54）。
+ *
+ * ## 466 删掉了 §4.1 的零调用方接口
+ *
+ * `browse/BrowseContracts.kt`（73 行 / 5 个公开类型：`BrowseEngine` / `CachedJson` / `BrowseCache` /
+ * `BrowsePrefs` / `BrowseNavigator`）**整文件删除**。444 落它时文件自己的 KDoc 就写着「只有接口，没有实现，
+ * 也没有调用方……B4 起按真实调用收敛（规格 §6：不预先加没有调用方的能力）」；B4–B6 实际走的是 §4.2 的
+ * 「壳取数、模块只渲染」，B5a 明确记「不为它们落实现」—— 到 466 全仓仍然零实现 / 零调用方 / 零测试
+ * （只有 `settings.gradle.kts` 与本文件两处注释提到）。删掉的是**代码**，设计意图留在规格 §4.1 与 444 的记录里。
+ * 形状也不合用：`BrowsePrefs` 只有三个字段、`BrowseNavigator` 写死 5 个 GitHub 目的地、`BrowseEngine` 约定
+ * JSON 原文 —— 是页面时代的快照。**本批改变了模块 ABI**（少 5 个公开类型；`:app` 零改动）。
+ *
+ * 模块真正在用的注入契约（都有真实调用方 + 壳实现）：448 起的 `BrowseServices` / `BrowseEnhancements` /
+ * `TranslateHost` / `TranslateBubbleSession` / `ImageHost` / `BrowseFonts` / `BrowseFontPick`，
+ * 三个写入口回调（`IssueDetailActions` / `PullDetailActions` / `OverviewActions`），以及 `:ui-kit` 的
+ * `MotionSettings` / `ThemeSettings` / `ThemeFonts`。插件化的契约要按真实调用重新定义（见 PLAN §五）。
  *
  * ## 包名口径
  * 搬来的文件仍是 `com.branchbase.ui.repository` / `com.branchbase.ui.search`（跨模块 split package，

@@ -1,6 +1,6 @@
 # Branchbase 后续计划（唯一入口）
 
-> **最后更新**：2026-12-06 · `main` 到 **464** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
+> **最后更新**：2026-12-06 · `main` 到 **466** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
 > **当前状态**：**已解除「暂缓」**。382–422 已全部落在 `main` 并通过 CI / Beta；M2 418 完成
 > `v2.0.1` 的签收归档（已验 / 未验见 `docs/specs/VERSION-NOTES.md` §二 ⓬）；426 落地 Phase 2
 > （`publish` 附件清单与发布页渠道表读 `tools/build/variants.json`）；427–433 是应用监控、OAuth
@@ -16,7 +16,7 @@
 > **437 / 438 / 439 / 440 是四单构建提速**（交接清单改推导、`r8-floor` 与 `rust` 门禁改条件触发、
 > `dev` / `trial` 编译腿改只读缓存、本地快循环、perfBeta 抬内存、Beta 两段式发布、
 > `package-perf` 只读缓存、规格 §4.3 模块 ABI 口径）；**441 / 442 是登录引导重构与其真机修复八处**。
-> `versionName` **2.0.1**、`versionCode` **464**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
+> `versionName` **2.0.1**、`versionCode` **466**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
 > （run `47284429356`，tag `v2.0.1`，8 附件）。**446 落地 B4a**（`MarkdownBody` 纯渲染搬进 `:feature-browse`，
 > 模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` 依赖，两处文案改走 `LocalBrowseStrings`）。
 > **B4 由用户裁决拆成三单**：B4a = 446 + 447 修复（已落地）、**B4b = 448（已落地：`ReadmeWebView` 能力注入 +
@@ -54,8 +54,9 @@
 > `:app` 1669 → 1617、`:ui-kit` 12 → 64）；
 > **464 落地 B7c**（`:ui-kit` → `com.branchbase.uikit*`、`:theme-api` → 扁平 `com.branchbase.theme`：
 > 42 个文件搬目录、547 条 import 按符号改写、40 条同包解析消失后补的 import、baseline profile 6 条、
-> 21 颗路径钉子、先给 `ThemeConvergenceTest` 补存在性断言）。**B7 三单到此全部落地**；
-> **下一单从 465 起 = `:appLite` 壳**（规格 §5：变体注册表加 `appModule` 时再开）。
+> 21 颗路径钉子、先给 `ThemeConvergenceTest` 补存在性断言）。**B7 三单到此全部落地**。
+> **466 落地清理**：删掉 §4.1 的零调用方接口（`BrowseContracts` 整文件 / 5 个公开类型；`:app` 零改动）。
+> 465 被并发会话的底栏统一占走，本单按「撞号取更大的」取 **466**；**下一单从 467 起**（`:appLite` 壳；插件化双路是长期方向，见 §五.8）。
 > 449 插了一单登录引导真机修复二；450 空号（并发会话的 451 先落地，版本码只涨不退）。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
@@ -363,6 +364,11 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
       **改名前先给 `ThemeConvergenceTest` 的三个扫描根补存在性断言**（否则改名后静默空过）。
       八项单测与 463 逐条相同（1617 / 152 / 64 / 14 / 17 / 22 / 47 / 10）。**改变了模块 ABI**（FQN 变、签名未变）。
       **`:feature-browse` / `:core-json` 的 split package 留给 `:appLite` 那一单。**
+  13. **466** ✅ **已落地** 删掉 §4.1 的零调用方接口：`feature-browse/.../browse/BrowseContracts.kt` 整文件
+      （73 行 / 5 个公开类型：`BrowseEngine` / `CachedJson` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator`）。
+      444 落它时就是「只有接口，没有实现，也没有调用方」，B4–B6 走 §4.2 的「壳取数、模块只渲染」，
+      B5a 明确不落实现 —— 到本单仍零实现 / 零调用方 / 零测试；形状也是页面时代的快照，对插件化两条路都不合用。
+      契约按真实调用重新定义（见 §五.8）。`:app` 零改动；**改变了模块 ABI**（少 5 个公开类型）。
       之后才建 `:appLite` 壳（规格 §5：注册表加 `appModule` 时再开）。
 - 每批验收：`:app:testDebugUnitTest` + 相关模块测试 + `assembleDebug` / `assemblePerfBeta` +
   `apk-stats.py` + i18n / EN 门禁 + 真机冒烟，CI / Beta 全绿再进下一批（细节见规格 §5 / §6）。
@@ -457,6 +463,19 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
    [`docs/specs/feature-browse-extraction.md`](docs/specs/feature-browse-extraction.md) §3。
 6. **custom**：是否已有第一个真实客户？没有就继续后置。
 7. **enterprise**：是否有真实客户 / 环境？没有就继续后置。
+8. **插件化（长期方向，2026-12-06 用户定）**：**编译期插件与运行期插件双路支持** —— 工作量会很大，
+   但这是后续必须做的长期规划与铺路。**尚未开工，也没有规格**；已知的两条约束：
+   - **编译期插件**（第三方是独立 Gradle 模块，依赖 `:feature-browse` / `:ui-kit`）：Kotlin 接口可行，
+     但契约稳定性变成硬约束 —— 改一次签名，所有插件重编（§4.3「公开 API 小而稳」）。契约必须由**真实调用方**
+     驱动，参照 448 那一批（`BrowseServices` / `BrowseEnhancements` / `TranslateHost` / `ImageHost` /
+     `BrowseFonts`）与三个写入口回调的成型方式；`docs/specs/modules-design.md` §0 的「能力成模块 /
+     条目由能力声明 / 本体与落点分开 / 可选模块不进门牌」是北极星。
+   - **运行期插件**（动态加载 APK / DEX 或沙箱脚本）：Kotlin 接口用不上，要的是序列化 / IPC 边界 +
+     能力发现机制；这条路会反过来影响模块边界（哪些东西必须变成数据而不是对象）。
+   - **因此 466 删掉了 §4.1 的四组接口**（`BrowseEngine` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator` +
+     `CachedJson`）：它们零调用方，形状又是页面时代的快照，两条路都不合用 —— 契约到时按真实调用**重新定义**，
+     不照 434 的草案实现。`:appLite` 是第一个真实数据点（它要缺席哪些能力、壳要注入什么）。
+   - 开规格前要先拍「宿主模型」（编译期 / 运行期各自的加载、版本化与能力发现方式）。
 
 ---
 

@@ -203,7 +203,7 @@
 
 `:feature-browse` **不 import `:app` 的 `com.branchbase.ui.*` 包、不 import `RustBridge`、
 不 import `SessionRepository` / `SearchCacheManager` / `:translate` / `:imageviewer` / `:editor`.**
-这些全部走下面这组接口（草案，B3 落地时再按实际签名收敛）：
+这些全部走下面这组接口（**434 的草案；444 以「只有接口」落地，versionCode 466 已整组删除**，见下面的「落地实况」）：
 
 ```kotlin
 // 引擎：只给 JSON 原文，模块自己解析（解析留在 :feature-browse，便于单测）
@@ -244,6 +244,18 @@ interface BrowseEnhancements {
 **为什么接口放在模块侧、实现放在 `:app`**：`:appLite` 也要能实现同一组接口，且 `:feature-browse`
 不能反向依赖壳；这与 `:joblogs` / `:imageviewer` 现有做法一致（模块只认能力，实现由 `:app` 注入）。
 
+**落地实况（466 订正）**：上面这组接口里，`BrowseEngine` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator` +
+`CachedJson` 在 **444 只落了接口**（文件自己的 KDoc 写着「只有接口，没有实现，也没有调用方……B4 起按真实调用
+收敛」），而 B4–B6 实际走的是 §4.2 的「壳取数、模块只渲染」—— B5a 明确记「不为它们落实现」。到 466 仍然
+**零实现 / 零调用方 / 零测试**，因此**整文件删除**（`browse/BrowseContracts.kt`，73 行）。
+删掉的是代码，设计意图留在本节；形状也不合用：`BrowsePrefs` 只有三个字段、`BrowseNavigator` 写死 5 个
+GitHub 目的地、`BrowseEngine` 约定 JSON 原文 —— 是页面时代的快照。**真正被验证过的注入契约**是 448 起的
+`BrowseServices` / `BrowseEnhancements` / `TranslateHost` / `TranslateBubbleSession` / `ImageHost` /
+`BrowseFonts` / `BrowseFontPick`、三个写入口回调（`IssueDetailActions` / `PullDetailActions` /
+`OverviewActions`）与 `:ui-kit` 的 `MotionSettings` / `ThemeSettings` / `ThemeFonts` —— 每一个都是先有真实
+调用方才定签名。`:appLite` 与插件化（编译期 + 运行期双路，见 `PLAN.md` §五）要按真实调用**重新定义**契约，
+不照这份草案实现。
+
 ### 4.3 模块契约的 ABI 口径（437 定，拆模块的收益全靠它）
 
 拆模块对构建速度的收益**不是「模块多了就快」**，而是：
@@ -282,7 +294,7 @@ interface BrowseEnhancements {
 | **B1（435）** ✅ 已落地 | `:theme-api` 纯令牌 | 5 个文件 / 745 行（§3.2） | `:app:testDebugUnitTest` 不变；`assembleDebug`；无 R 依赖扫描（模块源码 0 处 `com.branchbase.R`） | 删模块 + 依赖，文件移回 |
 | **B2a（436）** ✅ 已落地 | `:ui-kit` 里对 `:app` 零耦合的部分 | `BranchbaseIcons` 3,714 行 + `TintChip` / `TintTag` / `LoadState` / `LocalizedText`(+Compose) 294 行 = 6 文件 / 4,008 行 | `:app:testDebugUnitTest` 不变；`assembleDebug`；无 R 依赖扫描（模块源码 0 处 `com.branchbase.R`） | 删模块 + 依赖，文件移回 |
 | **B2b（443）** ✅ 已落地 | 阴影对 + `CardSurface` / `DrawerOptionRow` | `CardShadow.kt` 210 + `CardShadowModifier.kt` 334 + `CardSurface` 56 + `DrawerOptionRow` 91 = 691 行 | **三颗**可见性钉子：`sigmaToMaskFilterRadius` 与 `DrawerOptionRow` 转 public、`LocalIsDarkTheme` 的声明搬进 `:ui-kit`（审计漏掉的耦合）；`CardShadowSourceTest` 改扫 `app` + `../ui-kit` 两个根、`CacheIoSourceTest` 改读模块；`:app` 测试条数不变（1733） | 同上 |
-| **B3（444）** ✅ 已落地 | `:feature-browse` 骨架 + 零耦合纯件 + §4.1 接口 | `UriSchemeGuard` 19 行 + `BreadcrumbPath` 109 行（从 `RepositoryModels` **函数级**拆出）+ `BrowseContracts`（`BrowseEngine` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator` + `CachedJson`） | 纯函数断言随代码搬进模块（`UriSchemeGuardTest` 1 + `BreadcrumbPathTest` 14），接线扫描留 `:app` 并改名（`ReadmeWebViewGuardSourceTest` 5 + `BreadcrumbWiringSourceTest` 4）；`:app` 1718 / 0 / 1 + 模块 15 | 删模块 + 依赖，文件与测试移回 |
+| **B3（444）** ✅ 已落地 | `:feature-browse` 骨架 + 零耦合纯件 + §4.1 接口 | `UriSchemeGuard` 19 行 + `BreadcrumbPath` 109 行（从 `RepositoryModels` **函数级**拆出）+ `BrowseContracts`（`BrowseEngine` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator` + `CachedJson`；**这一组接口已于 466 删除**，见 §4.1「落地实况」） | 纯函数断言随代码搬进模块（`UriSchemeGuardTest` 1 + `BreadcrumbPathTest` 14），接线扫描留 `:app` 并改名（`ReadmeWebViewGuardSourceTest` 5 + `BreadcrumbWiringSourceTest` 4）；`:app` 1718 / 0 / 1 + 模块 15 | 删模块 + 依赖，文件与测试移回 |
 | **B3 余下（445）** ✅ 已落地 | `SearchQuery` / `SearchType` / `SearchTarget` / `RepositoryModels` 其余 + `RepoPage` / `RepoDeepLink` + 新模块 `:core-json` | D6 裁决：① 模块返回 key、壳映射 `R`（`BrowseTextKey` / `BrowseText` + `:app` 的 `browse/BrowseTextShell.kt`）；② `optNonNullString` 与认码 / `engineErrorStatus` 搬进 `:core-json`（包名仍是 `com.branchbase.core`，`:app` 的 import 零改）；③ `RepoPage` / `RepoDeepLink` 搬进模块 | `:app` **1721 / 0 / 1**（1718 + 3 条壳映射钉子）、`:feature-browse` **39 / 0 / 0**（15 + 24）、`:core-json` **14 / 0 / 0**；模块源码 0 处 `com.branchbase.R`、0 处设置 / 引擎耦合；`BrowseTextShellTest` 钉「每个 key 映射到唯一资源、中英都存在且值不同」 | 删 `:core-json` + 两个模块的依赖，文件移回 |
 | **B4a（446 + 447 修复）** ✅ 已落地 | `MarkdownBody` 纯渲染 | `ui/repository/MarkdownBody.kt`（604 行）+ 新增 `browse/BrowseStrings.kt` | 模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` / material3；两处文案改走 `LocalBrowseStrings`（2 个新 key）；`MarkdownBodyTest` 20 条随代码搬进模块、`:app` 新增 `BrowseStringsWiringTest` 2 条；`:app` **1703 / 0 / 1** + 模块 **59 / 0 / 0** | 文件移回 |
 | **B4b（448）** ✅ 已落地 | `ReadmeWebView` 能力注入 | `ui/repository/ReadmeWebView.kt`（1,599 行） | 首次定义 `BrowseEnhancements` + `TranslateHost` / `ImageHost`；注入引擎 `resolveLink` / 日志 / 玻璃栏安全阀 / 字体三件套 + `FontPick` / 7 个字体 Web 常量 / 正文 CSS 资产；`ReadmeInterceptGuardTest`、`ReadmeRenderUrlTest` 迁入，其余 README 测试按职责拆 | 文件移回 |
@@ -971,3 +983,20 @@ Beta 的 `package · perfBeta` 抬 JVM 内存（实验，实测 R8 段 4.5m → 
 7. **本批改变了模块 ABI**：两个模块全部公开符号的 FQN 变了（签名一个没动）。八项单测与 463 逐条相同。
 
 之后才建 `:appLite` 壳（§5：注册表加 `appModule` 时再开）。
+
+**466 已落地：删掉 §4.1 的零调用方接口**（`browse/BrowseContracts.kt` 整文件，73 行 / 5 个公开类型：
+`BrowseEngine` / `CachedJson` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator`）：
+
+1. **为什么删**：444 落它时就是「只有接口，没有实现，也没有调用方」，B4–B6 实际走 §4.2 的「壳取数、模块只渲染」，
+   B5a 明确记「不为它们落实现」；到 466 全仓仍然零实现 / 零调用方 / 零测试（只有 `settings.gradle.kts` 与
+   `feature-browse/build.gradle.kts` 两处注释提到）。规格 §6「不预先加没有调用方的能力」与 §4.3「公开 API 小而稳」
+   都指向删。**形状也不合用**：`BrowsePrefs` 只有三个字段、`BrowseNavigator` 写死 5 个 GitHub 目的地、
+   `BrowseEngine` 约定 JSON 原文 —— 页面时代的快照。
+2. **删掉的是代码，不是设计**：§4.1 的设计意图与 444 的落地事实都留在本文（§4.1 加了「落地实况」小节）。
+   真正被验证过的注入契约是 448 那一批（`BrowseServices` / `BrowseEnhancements` / `TranslateHost` /
+   `TranslateBubbleSession` / `ImageHost` / `BrowseFonts` / `BrowseFontPick`）、三个写入口回调与 `:ui-kit` 的
+   `MotionSettings` / `ThemeSettings` / `ThemeFonts` —— 每一个都是先有真实调用方才定签名。
+3. **对插件化两条路都中性**：编译期插件（独立 Gradle 模块）要的是由真实调用方驱动、签名小而稳的契约；
+   运行期插件（动态加载 / 沙箱）要的是序列化 / IPC 边界与能力发现机制。434 的草案两条都不合用，
+   所以删掉它不损失任何铺路价值（用户 2026-12-06 定：编译期 + 运行期**双路支持**是长期方向，见 `PLAN.md` §五）。
+4. **本批改变了模块 ABI**：少 5 个公开类型；`:app` 零改动（它既没实现也没 import）。
