@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -23,7 +22,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,7 +36,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,7 +52,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -114,8 +110,6 @@ import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.LocalizedText
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.TintTag
-import com.branchbase.ui.adaptive.AdaptiveLayoutPolicy
-import com.branchbase.ui.adaptive.LocalLayoutPlan
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.LogCategory
@@ -125,6 +119,7 @@ import com.branchbase.ui.navigation.BackStackController
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.GlassBar
 import com.branchbase.ui.navigation.GlassBarItem
+import com.branchbase.ui.navigation.FloatingBar
 import com.branchbase.ui.navigation.MoreBubbleHandle
 import com.branchbase.ui.navigation.MoreBubbleItem
 import com.branchbase.ui.navigation.NavigationShell
@@ -153,7 +148,6 @@ import com.branchbase.uikit.theme.cardShadow
 import com.branchbase.theme.color
 import com.branchbase.uikit.theme.iconTap
 import com.branchbase.uikit.theme.rememberPressFeedback
-import com.branchbase.uikit.theme.selectionColor
 import com.branchbase.uikit.theme.skeletonBlock
 import com.branchbase.theme.textColor
 import kotlinx.coroutines.Dispatchers
@@ -339,10 +333,10 @@ fun ProfileScreen(
     // 把「切页面时导航栏上下跳」带出来的：旧栏上移、新栏上浮、两栏错位叠着）。
     NavigationShell(
         bar = {
-            // 同一个组合函数两种容器：`glass = true` 时走悬浮玻璃胶囊（3 主项 + ⋮ 手柄 = 4 个槽位，
-            // 与主界面、仓库页共用 GlassBar），否则还是原来的整宽气泡栏。
-            // 手柄与 More 气泡在两种容器里是**同一份**（见 MoreBubbleHandle）。
-            ProfileBubbleNavigationBar(
+            // 同一个组合函数两种材质：`glass = true` 走液态玻璃胶囊（3 主项 + ⋮ 手柄 = 4 个槽位），
+            // 否则走实心悬浮胶囊 —— 两者都接共用实现（GlassBar / FloatingBar）。
+            // 手柄与 More 气泡在两种材质里是**同一份**（见 MoreBubbleHandle）。
+            ProfileNavigationBar(
                 selected = tab,
                 onSelect = { tab = it; Logger.ui("切换到「${it.logLabel}」", "Compose") },
                 onLogout = onLogout,
@@ -352,8 +346,6 @@ fun ProfileScreen(
         },
         // 只有个人主页有底部导航；星标 / 设置 / 任务等子页都是全屏页
         barVisible = route is ProfileRoute.Main,
-        // 玻璃形态用覆盖层（内容铺到栏下方才有背景可采）；关掉开关就回到占位形态
-        floating = glassNavigation,
         modifier = Modifier.fillMaxSize(),
     ) { contentPadding ->
         Box(
@@ -3219,27 +3211,28 @@ private fun profileMoreItems(
 )
 
 /**
- * Profile 页底部导航：3 个主项 + 右侧 ⋮ 手柄，点手柄从**手柄上方**弹出 More 气泡。
+ * Profile 页底部导航：3 个主项 + 右侧 ⋮ 手柄，点手柄从**手柄上方**弹出 More 面板。
  *
- * 2026-11-25 的整体比例调整（与主界面 / 仓库页同一套口径）：
- * - 栏高统一 48dp（原 60dp）；内容宽度交给 [AdaptiveLayoutPolicy.metrics] —— 4 个槽位
- *   收成 392dp 后居中，图标不再贴满整行；
- * - 主项**不再画文字**（读屏名仍是 `tab.labelRes`）；
- * - ⋮ 手柄与 More 气泡换成共用 [MoreBubbleHandle]（与仓库页同一份样式与按钮渲染）。
+ * 两种材质共用同一份槽位与同一份手柄，只在最后一步分叉：
+ * - `glass = true`（设置 → 外观开了「悬浮玻璃导航栏」）：[GlassBar] —— 液态玻璃 + 折射滑块；
+ * - `glass = false`（默认）：[FloatingBar] —— 实心悬浮胶囊 + 凸起滑块包裹选中项。
+ *
+ * 栏高 48dp、栏宽/格宽/图标尺寸都由布局判定引擎给（4 个槽位收成约 294dp 后居中）；
+ * 主项**不画文字**（读屏名仍是 `tab.labelRes`）；⋮ 手柄与 More 面板是共用的 [MoreBubbleHandle]。
  */
 @Composable
-private fun ProfileBubbleNavigationBar(
+private fun ProfileNavigationBar(
     selected: ProfileTab,
     onSelect: (ProfileTab) -> Unit,
     onLogout: () -> Unit,
     onNavigate: (SubPage) -> Unit,
     glass: Boolean = false,
 ) {
-    // 用户意图（手柄图标、日志用它）；气泡的进出场由 MoreBubbleHandle 自己托管到动画结束
+    // 用户意图（手柄图标、日志用它）；面板的进出场由 MoreBubbleHandle 自己托管到动画结束
     var moreExpanded by remember { mutableStateOf(false) }
 
-    // ⋮ 手柄 + More 气泡：**两种栏共用同一份** —— 菜单项、登出项、逐条错峰入场与定位
-    // 都只在 MoreBubbleHandle 里，不然「整宽栏里菜单是这几项、玻璃栏里少一项」是迟早的事。
+    // ⋮ 手柄 + More 面板：**两种材质共用同一份** —— 菜单项、登出项、入场与定位
+    // 都只在 MoreBubbleHandle 里，不然「实心栏里菜单是这几项、玻璃栏里少一项」是迟早的事。
     val handle: @Composable () -> Unit = {
         MoreBubbleHandle(
             expanded = moreExpanded,
@@ -3251,130 +3244,19 @@ private fun ProfileBubbleNavigationBar(
         )
     }
 
-    if (glass) {
-        // 悬浮玻璃胶囊（设置 → 外观那个开关）：3 主项 + 手柄 = 4 个槽位，
-        // 与主界面、仓库页共用 `GlassBar` —— 形状、折射、透镜拉长、API 降级都在那一份里。
-        GlassBar(
-            items = ProfileTab.entries.map { t ->
-                GlassBarItem(
-                    icon = t.icon,
-                    labelRes = t.labelRes,
-                    selected = t == selected,
-                    onClick = { onSelect(t) },
-                )
-            },
-            trailing = handle,
+    val items = ProfileTab.entries.map { t ->
+        GlassBarItem(
+            icon = t.icon,
+            labelRes = t.labelRes,
+            selected = t == selected,
+            onClick = { onSelect(t) },
         )
-        return
     }
 
-    // 整宽栏（默认形态）：栏高 / 内容宽度都由布局判定引擎给。
-    // 底色与手势条内边距放在外层：手势条那块也沿用栏底色，不露一条壳子白边。
-    val nav = LocalLayoutPlan.current.nav
-    val metrics = AdaptiveLayoutPolicy.metrics(nav, ProfileTab.entries.size + 1)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Primer.BackgroundSecondary)
-            .navigationBarsPadding(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(nav.height),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier
-                    .width(metrics.barWidth)
-                    .fillMaxHeight(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ProfileTab.entries.forEach { t ->
-                    ProfileNavItem(
-                        tab = t,
-                        selected = t == selected,
-                        onClick = { onSelect(t) },
-                        iconSize = nav.iconSize,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                // 手柄占满一格（与玻璃栏的尾部槽位同构），点按目标不小于一整格
-                Box(
-                    modifier = Modifier
-                        .width(metrics.cellWidth)
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.Center,
-                ) { handle() }
-            }
-        }
-    }
-}
-
-/**
- * 底栏主项：**只有图标**（+ 选中胶囊）。
- *
- * 交互反馈三件套：按下缩放（0.94 / 120ms）、选中胶囊淡入、选中图标放大 6%。
- * 缩放值都在 `graphicsLayer` 里读，避免为了一枚图标每帧重组整行。
- */
-@Composable
-private fun ProfileNavItem(
-    tab: ProfileTab,
-    selected: Boolean,
-    onClick: () -> Unit,
-    iconSize: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val press = rememberPressFeedback()
-    val label = stringResource(tab.labelRes)
-    // 选中态渐变（图标），避免每次切 Tab 都「跳」一下
-    val tint = selectionColor(selected, on = Primer.Blue500, off = Primer.IconPrimary)
-    val iconScale = animateFloatAsState(
-        targetValue = if (selected) 1.06f else 1f,
-        animationSpec = tween(ElementMotion.COLOR_MS),
-        label = "nav-icon-scale",
-    )
-    Column(
-        modifier = modifier
-            // 整格高都可点：48dp 栏高里点偏一点也不会落空（图标只有 22dp）
-            .fillMaxHeight()
-            .graphicsLayer {
-                scaleX = press.scale.value
-                scaleY = press.scale.value
-            }
-            .clickable(
-                interactionSource = press.interaction,
-                // 整格仍是点击目标，但**不画**整格的 ripple（见下方胶囊）
-                indication = null,
-                onClick = onClick,
-            ),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // 选中胶囊：淡入淡出。比 Material 那条横贯整栏的指示器更轻，和 48dp 栏高更搭。
-        // 按压反馈（ripple）只画在这枚胶囊里，与主界面 M3 指示器同构 ——
-        // 画在整格上会在 48dp 栏里变成一块灰色方块，看起来像「选中的阴影」。
-        Box(
-            modifier = Modifier
-                .size(width = 44.dp, height = 30.dp)
-                .clip(CircleShape)
-                .background(selectionColor(selected, on = Primer.Blue500.copy(alpha = 0.10f)))
-                .indication(press.interaction, ripple()),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                tab.icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier
-                    .size(iconSize)
-                    .graphicsLayer {
-                        scaleX = iconScale.value
-                        scaleY = iconScale.value
-                    },
-            )
-        }
+    if (glass) {
+        GlassBar(items = items, trailing = handle)
+    } else {
+        FloatingBar(items = items, trailing = handle)
     }
 }
 

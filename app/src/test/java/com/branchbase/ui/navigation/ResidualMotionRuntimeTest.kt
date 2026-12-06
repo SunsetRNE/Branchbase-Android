@@ -10,7 +10,7 @@ import org.junit.Test
  *
  * 这三处的共同点是**不在页面切换链上**，所以 391 的页面级/元素级收口没有覆盖到：
  * - `GlassBar` 松手后整条栏滑回原位（`.animateTo(0f, spring(...))`）；
- * - `NavigationBar` 未读角标的缩放淡入淡出（`ElementMotion.BADGE_MS`）；
+ * - `CountBadge` 未读角标的缩放淡入淡出（`ElementMotion.BADGE_MS`）；
  * - `LiquidGlassDrag` 指针高光的按压淡入与位置跟随（`InteractiveHighlight`）。
  *
  * 它们都只在「用户刚在设置里把动效切到关闭 / 系统移除动画」之后才暴露 ——
@@ -49,7 +49,8 @@ class ResidualMotionRuntimeTest {
 
     @Test
     fun `未读角标时长走 MotionRuntime_duration`() {
-        val src = source("src/main/java/com/branchbase/ui/navigation/NavigationBar.kt")
+        // 角标随底栏统一为悬浮形态搬进了自己的文件（CountBadge.kt），两种材质的栏共用这一份。
+        val src = source("src/main/java/com/branchbase/ui/navigation/CountBadge.kt")
         assertTrue(
             "角标时长必须由 MotionRuntime.duration 换算（关闭 0ms / 系统缩放按比例）",
             src.contains("val badgeMs = MotionRuntime.duration(ElementMotion.BADGE_MS)"),

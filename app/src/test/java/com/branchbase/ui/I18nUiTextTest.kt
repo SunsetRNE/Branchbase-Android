@@ -95,9 +95,12 @@ class I18nUiTextTest {
         "../ui-kit/src/main/java/com/branchbase/uikit/theme/Theme.kt",
         "src/main/java/com/branchbase/ui/theme/AppIcon.kt",
         "src/main/java/com/branchbase/ui/navigation/NavDestination.kt",
-        "src/main/java/com/branchbase/ui/navigation/NavigationBar.kt",
+        "src/main/java/com/branchbase/ui/navigation/CountBadge.kt",
         "src/main/java/com/branchbase/ui/navigation/EdgeNavigationBar.kt",
         "src/main/java/com/branchbase/ui/navigation/GlassNavigationBar.kt",
+        // 2026-12-06：底栏全局统一为悬浮形态 —— 实心悬浮栏与它的主界面薄包装。
+        "src/main/java/com/branchbase/ui/navigation/FloatingBar.kt",
+        "src/main/java/com/branchbase/ui/navigation/FloatingNavigationBar.kt",
         "src/main/java/com/branchbase/ui/navigation/TopLevelBack.kt",
         "src/main/java/com/branchbase/ui/notification/SystemNotificationPermission.kt",
         "src/main/java/com/branchbase/ui/decision/DecisionComponents.kt",

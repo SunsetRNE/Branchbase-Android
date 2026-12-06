@@ -134,14 +134,15 @@ fun ThemeScreen(onBack: () -> Unit) {
                     icon = BranchbaseIcons.Filled.Tune,
                     name = stringResource(R.string.label_glass_navigation),
                     // 说明**随开关状态换一句话**（2026-11 决策）：关时讲「现在是什么」，开时讲
-                    // 「已经发生什么」。比一句静态解释更容易一眼确认当前形态。
+                    // 「已经发生什么」。比一句静态解释更容易一眼确认当前材质。
                     //
-                    // 两段都在 17 字以内（16 / 17），独占整行宽、12sp 下约 204dp —— 文本区约 272dp
+                    // 两段都在 16 字以内（14 / 15），独占整行宽、12sp 下约 180dp —— 文本区约 272dp
                     // （360 − 12×2 分组 − 16×2 行内边距 − 32 图标缩进），余量足够；
                     // `subMaxLines = 1` 只用来兜住系统字号放大，不靠缩字号换空间。
                     //
-                    // 语义：这一项与主题模式**正交** —— 它是全局的底栏形态，浅色 / 深色 / 跟随系统
-                    // 任意主题下都生效（`GlassNavigationRuntime` 只有一份状态），不是「深色专用皮肤」。
+                    // 语义：这一项与主题模式**正交** —— 两种形态都是悬浮胶囊，它只换**材质**
+                    // （实心 / 液态玻璃），浅色 / 深色 / 跟随系统任意主题下都生效
+                    // （`GlassNavigationRuntime` 只有一份状态），不是「深色专用皮肤」。
                     sub = stringResource(
                         if (glassNavigation) R.string.note_glass_navigation_on
                         else R.string.note_glass_navigation_off,

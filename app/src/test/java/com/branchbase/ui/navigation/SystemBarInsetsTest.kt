@@ -1,6 +1,7 @@
 package com.branchbase.ui.navigation
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -146,13 +147,19 @@ class SystemBarInsetsTest {
             repo.contains("barVisible = route is RepoRoute.Tab"),
         )
         assertTrue(
-            "Tab 骨架自己只取状态栏（底部交给 RepoBottomBar），这一点要保持",
+            "Tab 骨架自己只取状态栏（底部交给悬浮底栏槽位），这一点要保持",
             repo.contains(".statusBarsPadding(),"),
         )
-        val bar = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
+        // 2026-12-06 起底栏全局统一为悬浮形态：栏不再自己取手势条内边距，由壳子的悬浮槽位取那唯一一处
+        // （`GlassBackdropTest` 的第四条钉着「全仓只许壳子补一处」）。
+        val shell = source("src/main/java/com/branchbase/ui/navigation/NavigationShell.kt")
         assertTrue(
-            "RepoBottomBar 必须自己取导航栏内边距（NavigationShell 不会再加一层）",
-            bar.contains("RepoBottomBar") && bar.contains(".navigationBarsPadding()"),
+            "悬浮槽位必须自己取导航栏内边距（栏是覆盖层，没有别人替它让位）",
+            shell.contains(".navigationBarsPadding()"),
+        )
+        assertFalse(
+            "仓库页的栏不许再自己取导航栏内边距 —— 壳子已经取过，再取就是叠两层",
+            repo.contains(".navigationBarsPadding()"),
         )
     }
 }

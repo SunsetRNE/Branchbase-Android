@@ -674,8 +674,8 @@
     <string name="note_motion_system_off">System animations are off; nothing plays</string>
     <string name="label_navigation_group">Navigation bar</string>
     <string name="theme_follow_system_desc">System now: %1$s</string>
-    <string name="note_glass_navigation_off">Themed bar in use; floating glass is off</string>
-    <string name="note_glass_navigation_on">Floating glass applied; native bar replaced</string>
+    <string name="note_glass_navigation_off">Solid floating capsule in use; glass is off</string>
+    <string name="note_glass_navigation_on">Glass material applied; solid capsule replaced</string>
     <string name="label_glass_navigation">Floating glass navigation</string>
     <string name="toast_deleted_branch">Deleted branch %1$s</string>
     <string name="action_create_and_switch">Create and switch</string>

@@ -85,6 +85,9 @@ private val CapsuleShape = RoundedCornerShape(percent = 50)
  *
  * [selected] 由调用方算好（不同页面的「选中」判据不一样：主界面比枚举、仓库页比页面、
  * 个人页比 Tab），玻璃栏只认这个布尔值，不掺和任何路由判断。
+ *
+ * 实心悬浮栏（[FloatingBar]）也吃这一份 —— 两种材质共用同一个槽位模型，
+ * 名字里的「Glass」是历史遗留（它先在玻璃栏里出现），不是「只能给玻璃用」。
  */
 @Immutable
 data class GlassBarItem(
@@ -95,7 +98,7 @@ data class GlassBarItem(
     /**
      * 角标数字（未读数）。0 = 不画。
      *
-     * 与整宽栏（`BranchbaseNavigationBar` 的 `badgeCounts`）同一个语义、同一个 [CountBadge]
+     * 与实心悬浮栏（`FloatingNavigationBar` 的 `badgeCounts`）同一个语义、同一个 [CountBadge]
      * 组件：玻璃栏此前**没有**这个字段，于是开了玻璃栏的用户永远看不到未读数
      * （issue #3 P1-1：主界面两种栏的「消息」Tab 一个有角标、一个没有）。
      */

@@ -21,7 +21,7 @@ import androidx.compose.ui.Modifier
 import com.branchbase.ui.home.FrequentReposScreen
 import com.branchbase.ui.home.HomeScreen
 import com.branchbase.ui.navigation.BackStackController
-import com.branchbase.ui.navigation.BranchbaseNavigationBar
+import com.branchbase.ui.navigation.FloatingNavigationBar
 import com.branchbase.ui.navigation.GlassNavigationBar
 import com.branchbase.ui.navigation.BackDisposition
 import com.branchbase.ui.navigation.backDisposition
@@ -186,15 +186,16 @@ fun MainScreen(
     // 栏只在「该出现」时进出（进子页自己收起）。
     NavigationShell(
         bar = {
+            // 同一个版式的两种材质：玻璃开 = 液态玻璃胶囊，关 = 实心悬浮胶囊（凸起滑块包裹选中项）。
             if (glassNavigation) {
                 GlassNavigationBar(
                     selected = selected,
                     onSelect = { selected = it },
-                    // 与下面整宽栏同一个来源（`NotifSnapshot.unreadFlow`），两种栏都显示未读数
+                    // 与下面实心栏同一个来源（`NotifSnapshot.unreadFlow`），两种栏都显示未读数
                     badgeCounts = mapOf(NavDestination.Notifications to notifUnread),
                 )
             } else {
-                BranchbaseNavigationBar(
+                FloatingNavigationBar(
                     selected = selected,
                     onSelect = { selected = it },
                     badgeCounts = mapOf(NavDestination.Notifications to notifUnread),
@@ -202,9 +203,7 @@ fun MainScreen(
             }
         },
         // 只有 Tab 骨架有底部导航；仓库详情 / 个人页 / 搜索都是全屏页。
-        // 玻璃模式使用覆盖层，不再让 NavigationShell 的传统底栏占位行固定留在底部。
         barVisible = route is MainRoute.Tabs,
-        floating = glassNavigation,
         modifier = Modifier.fillMaxSize(),
     ) { contentPadding ->
         Box(

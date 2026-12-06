@@ -77,7 +77,7 @@ import kotlinx.coroutines.delay
  * | [AnimatedStateIcon] 图标切换 | 200ms | 交叉淡入 + 缩放 | 筛选 ↔ 关闭、全选 ↔ 取消、手柄 ↔ 关闭 |
  * | [AsyncActionLabel] 异步动作挂起态 | 旧标签 80ms 退 / 新标签 160ms 进（延迟一个 OUT） | 交叉淡入 | 登录页主次按钮、密钥提交 |
  * | [PlaceholderSwap] 骨架 → 内容 | 延迟 120ms + 骨架 120ms 退 / 内容 160ms 进 | 就地替换 + 尺寸动画（**不是** `Crossfade`，理由见那个函数的注释） | 整页 / 分区骨架、贡献墙 |
- * | `CountBadge` 徽标 | 220ms | 缩放淡入 | 底部导航未读数（见 `ui/navigation/NavigationBar.kt`） |
+ * | `CountBadge` 徽标 | 220ms | 缩放淡入 | 底部导航未读数（见 `ui/navigation/CountBadge.kt`） |
  *
  * 取舍：**都不做回弹（spring）**。这类元素在列表里反复出现，回弹在第一次看是「活泼」，
  * 第十次就是「拖沓」；tween 的稳定节奏更适合高频交互。

@@ -8,33 +8,26 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -57,7 +50,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
@@ -74,8 +66,6 @@ import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.LoadState
-import com.branchbase.ui.adaptive.AdaptiveLayoutPolicy
-import com.branchbase.ui.adaptive.LocalLayoutPlan
 import com.branchbase.ui.auth.keyTokenCreateUrl
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
@@ -91,6 +81,7 @@ import com.branchbase.uikit.loadStateOf
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.GlassBar
+import com.branchbase.ui.navigation.FloatingBar
 import com.branchbase.ui.navigation.GlassBarItem
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.navigation.MoreBubbleHandle
@@ -113,8 +104,6 @@ import com.branchbase.theme.Primer
 import com.branchbase.uikit.theme.SkeletonRows
 import com.branchbase.theme.TintRole
 import com.branchbase.uikit.theme.iconTap
-import com.branchbase.uikit.theme.rememberPressFeedback
-import com.branchbase.uikit.theme.selectionColor
 import com.branchbase.uikit.theme.skeletonRowsFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -742,68 +731,39 @@ fun RepositoryScreen(
     // 现在栏只在该出现时进出（进子页自己收起），页面切换只动页面内容。
     NavigationShell(
         bar = {
-            if (glassNavigation) {
-                GlassRepoBar(
-                    selected = page,
-                    canPush = repoCanPush,
-                    onSelect = {
-                        page = it
-                        Logger.ui("切换到「${it.logLabel}」", "Compose")
-                    },
-                    bubbleExpanded = bubbleExpanded,
-                    onBubbleToggle = {
-                        bubbleExpanded = it
-                        Logger.ui(if (it) "展开 ⋮ 气泡菜单" else "关闭 ⋮ 气泡菜单", "Compose")
-                    },
-                    onBubbleItem = {
-                        bubbleExpanded = false
-                        page = it
-                        Logger.ui("打开「${it.logLabel}」", "Compose")
-                    },
-                    onBubbleAction = { key ->
-                        bubbleExpanded = false
-                        when (key) {
-                            BUBBLE_ACTION_BRANCH_SYNC -> {
-                                showBranchSync = true
-                                Logger.ui("打开「分支同步」", "Compose")
-                            }
+            // 同一个版式的两种材质（玻璃开 = 液态玻璃胶囊；关 = 实心悬浮胶囊 + 凸起滑块），
+            // 槽位、手柄与菜单项都只有一份，在 RepoBar 里分叉。
+            RepoBar(
+                selected = page,
+                canPush = repoCanPush,
+                onSelect = {
+                    page = it
+                    Logger.ui("切换到「${it.logLabel}」", "Compose")
+                },
+                bubbleExpanded = bubbleExpanded,
+                onBubbleToggle = {
+                    bubbleExpanded = it
+                    Logger.ui(if (it) "展开 ⋮ 气泡菜单" else "关闭 ⋮ 气泡菜单", "Compose")
+                },
+                onBubbleItem = {
+                    bubbleExpanded = false
+                    page = it
+                    Logger.ui("打开「${it.logLabel}」", "Compose")
+                },
+                onBubbleAction = { key ->
+                    bubbleExpanded = false
+                    when (key) {
+                        BUBBLE_ACTION_BRANCH_SYNC -> {
+                            showBranchSync = true
+                            Logger.ui("打开「分支同步」", "Compose")
                         }
-                    },
-                )
-            } else {
-                RepoBottomBar(
-                    selected = page,
-                    canPush = repoCanPush,
-                    onSelect = {
-                        page = it
-                        Logger.ui("切换到「${it.logLabel}」", "Compose")
-                    },
-                    bubbleExpanded = bubbleExpanded,
-                    onBubbleToggle = {
-                        bubbleExpanded = it
-                        Logger.ui(if (it) "展开 ⋮ 气泡菜单" else "关闭 ⋮ 气泡菜单", "Compose")
-                    },
-                    onBubbleItem = {
-                        bubbleExpanded = false
-                        page = it
-                        Logger.ui("打开「${it.logLabel}」", "Compose")
-                    },
-                    onBubbleAction = { key ->
-                        bubbleExpanded = false
-                        when (key) {
-                            BUBBLE_ACTION_BRANCH_SYNC -> {
-                                showBranchSync = true
-                                Logger.ui("打开「分支同步」", "Compose")
-                            }
-                        }
-                    },
-                )
-            }
+                    }
+                },
+                glass = glassNavigation,
+            )
         },
         // 只有 Tab 骨架有底部导航；详情 / 文件 / 决策页都是全屏页
         barVisible = route is RepoRoute.Tab,
-        // 玻璃形态用覆盖层（内容铺到栏下方才有背景可采）；关掉开关就回到占位形态
-        floating = glassNavigation,
         modifier = Modifier.fillMaxSize(),
     ) { contentPadding ->
         Box(
@@ -2321,7 +2281,7 @@ private sealed interface BubbleEntry {
         override val labelRes: Int get() = page.labelRes
     }
 
-    /** [key] 由 [RepoBottomBar] 的 `onBubbleAction` 分派。 */
+    /** [key] 由 [RepoBar] 的 `onBubbleAction` 分派。 */
     data class Action(@get:StringRes override val labelRes: Int, override val icon: ImageVector, val key: String) : BubbleEntry
 }
 
@@ -2370,73 +2330,22 @@ private fun repoMoreItems(
     }
 }
 
-@Composable
-private fun RepoBottomBar(
-    selected: RepoPage,
-    canPush: Boolean,
-    onSelect: (RepoPage) -> Unit,
-    bubbleExpanded: Boolean,
-    onBubbleToggle: (Boolean) -> Unit,
-    onBubbleItem: (RepoPage) -> Unit,
-    onBubbleAction: (String) -> Unit,
-) {
-    val entries = remember(canPush) { bubbleEntries(canPush) }
-    // 栏高 / 内容宽度都由布局判定引擎给：5 个 Tab + ⋮ = 6 个槽位，手机上正好铺满、
-    // 平板上封顶 560dp 后居中（不再把图标摊到 1280dp 宽的两端）。
-    val nav = LocalLayoutPlan.current.nav
-    val metrics = AdaptiveLayoutPolicy.metrics(nav, bottomTabs.size + 1)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Primer.BackgroundSecondary)
-            .navigationBarsPadding(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(nav.height),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier
-                    .width(metrics.barWidth)
-                    .fillMaxHeight(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                bottomTabs.forEach { (p, icon) ->
-                    BottomTab(p, icon, p == selected, onSelect, iconSize = nav.iconSize, modifier = Modifier.weight(1f))
-                }
-                // 手柄占满一格（与玻璃栏的尾部槽位同构）
-                Box(
-                    modifier = Modifier
-                        .width(metrics.cellWidth)
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MoreBubbleHandle(
-                        expanded = bubbleExpanded,
-                        items = repoMoreItems(entries, onBubbleItem, onBubbleAction),
-                        onExpandedChange = onBubbleToggle,
-                        highlighted = entries.any { it is BubbleEntry.Page && it.page == selected },
-                    )
-                }
-            }
-        }
-    }
-}
-
 /**
- * 仓库页的悬浮玻璃导航栏 —— 只在设置里开了「悬浮玻璃导航栏」时用它（关着时用 [RepoBottomBar]）。
+ * 仓库页的底部导航：5 个 Tab + 右侧 ⋮ 手柄 = **6 个槽位**。
  *
- * 5 个 Tab + 右侧 ⋮ 手柄 = **6 个槽位**，与主界面、个人页共用 [GlassBar] 那一份实现：
- * 形状、折射、透镜拉长、API 降级都在那边，这里只负责「有哪些项、哪个选中」。
+ * 两种材质共用同一份槽位、手柄与菜单项，只在最后一步分叉：
+ * - `glass = true`（设置 → 外观开了「悬浮玻璃导航栏」）：[GlassBar] —— 液态玻璃 + 折射滑块；
+ * - `glass = false`（默认）：[FloatingBar] —— 实心悬浮胶囊 + 凸起滑块包裹选中项。
  *
- * 有一处是本页特有的：**页面落在 ⋮ 菜单里时手柄要高亮**（议题/流程/发布之外的
- * PR / 提交 / 设置都从菜单进）。不这么办，那些页面上会出现「一个都不高亮」的空档。
+ * 栏宽 / 格宽 / 图标尺寸由布局判定引擎给：手机上 6 槽位正好铺满可用宽，
+ * 平板上封顶 560dp 后居中（不再把图标摊到 1280dp 宽的两端）。
+ *
+ * 有一处是本页特有的：**页面落在 ⋮ 菜单里时手柄要高亮**（议题 / 流程 / 发布之外的
+ * PR / 提交 / 设置都从菜单进）。不这么办，那些页面上会出现「一个都不高亮」的空档 ——
+ * 两种材质都要传，否则开不开玻璃会看到两种结果。
  */
 @Composable
-private fun GlassRepoBar(
+private fun RepoBar(
     selected: RepoPage,
     canPush: Boolean,
     onSelect: (RepoPage) -> Unit,
@@ -2444,73 +2353,32 @@ private fun GlassRepoBar(
     onBubbleToggle: (Boolean) -> Unit,
     onBubbleItem: (RepoPage) -> Unit,
     onBubbleAction: (String) -> Unit,
+    glass: Boolean,
 ) {
     val entries = remember(canPush) { bubbleEntries(canPush) }
     val inBubble = entries.any { it is BubbleEntry.Page && it.page == selected }
 
-    GlassBar(
-        items = bottomTabs.map { (p, icon) ->
-            GlassBarItem(
-                icon = icon,
-                labelRes = p.labelRes,
-                selected = p == selected,
-                onClick = { onSelect(p) },
-            )
-        },
-        trailing = {
-            MoreBubbleHandle(
-                expanded = bubbleExpanded,
-                items = repoMoreItems(entries, onBubbleItem, onBubbleAction),
-                onExpandedChange = onBubbleToggle,
-                highlighted = inBubble,
-            )
-        },
-    )
-}
+    val items = bottomTabs.map { (p, icon) ->
+        GlassBarItem(
+            icon = icon,
+            labelRes = p.labelRes,
+            selected = p == selected,
+            onClick = { onSelect(p) },
+        )
+    }
+    val handle: @Composable () -> Unit = {
+        MoreBubbleHandle(
+            expanded = bubbleExpanded,
+            items = repoMoreItems(entries, onBubbleItem, onBubbleAction),
+            onExpandedChange = onBubbleToggle,
+            highlighted = inBubble,
+        )
+    }
 
-/**
- * 底栏主项：**只有图标**（+ 选中主蓝）。文字是读屏名，不上屏。
- */
-@Composable
-private fun RowScope.BottomTab(
-    page: RepoPage,
-    icon: ImageVector,
-    selected: Boolean,
-    onSelect: (RepoPage) -> Unit,
-    iconSize: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val press = rememberPressFeedback()
-    Column(
-        modifier = modifier
-            // 整格高都可点：48dp 栏高里点偏一点也不会落空（图标只有 22dp）
-            .fillMaxHeight()
-            .clickable(
-                interactionSource = press.interaction,
-                // 整格仍是点击目标，但**不画**整格的 ripple（见下方图标胶囊）
-                indication = null,
-                onClick = { onSelect(page) },
-            ),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // 按压反馈只画在 44×30 的透明胶囊里，与主界面 M3 指示器 / 个人页选中胶囊同构；
-        // 画在整格上会在 48dp 栏里变成一块灰色方块，看起来像「选中的阴影」。
-        Box(
-            modifier = Modifier
-                .size(width = 44.dp, height = 30.dp)
-                .clip(CircleShape)
-                .indication(press.interaction, ripple()),
-            contentAlignment = Alignment.Center,
-        ) {
-            // 选中态用 180ms 渐变而不是硬切：底部 Tab 是最高频的点击目标
-            Icon(
-                icon,
-                contentDescription = stringResource(page.labelRes),
-                tint = selectionColor(selected, on = Primer.Blue500, off = Primer.IconPrimary),
-                modifier = Modifier.size(iconSize),
-            )
-        }
+    if (glass) {
+        GlassBar(items = items, trailing = handle)
+    } else {
+        FloatingBar(items = items, trailing = handle)
     }
 }
 

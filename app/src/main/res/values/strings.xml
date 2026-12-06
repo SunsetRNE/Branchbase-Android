@@ -687,9 +687,10 @@
     <string name="note_motion_system_off">系统已移除动画，实际不播放</string>
     <string name="label_navigation_group">导航栏</string>
     <string name="theme_follow_system_desc">当前系统：%1$s</string>
-    <string name="note_glass_navigation_off">当前主题导航栏，玻璃悬浮默认关闭</string>
-    <!-- 「已应用 / 已替换」是状态陈述：这一项是全局底栏形态，切换后主界面立刻生效 -->
-    <string name="note_glass_navigation_on">悬浮玻璃已应用，原生导航已替换</string>
+    <!-- 关：底栏仍是悬浮胶囊，只是实心材质 —— 两种形态都是悬浮，差别只在玻璃材质 -->
+    <string name="note_glass_navigation_off">当前实心悬浮胶囊，玻璃未开启</string>
+    <!-- 「已应用 / 已替换」是状态陈述：这一项是全局底栏材质，切换后三处底栏立刻生效 -->
+    <string name="note_glass_navigation_on">玻璃材质已应用，实心胶囊已替换</string>
     <string name="label_glass_navigation">悬浮玻璃导航栏</string>
     <string name="toast_deleted_branch">已删除分支 %1$s</string>
     <string name="action_create_and_switch">创建并切换</string>

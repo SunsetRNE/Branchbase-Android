@@ -3,13 +3,10 @@ package com.branchbase.ui.navigation
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,11 +14,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,12 +26,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.branchbase.theme.Primer
 import com.branchbase.ui.adaptive.AdaptiveContent
 import com.branchbase.ui.adaptive.LocalLayoutPlan
+import com.branchbase.uikit.navigation.rememberImeVisible
 import com.branchbase.uikit.theme.ElementMotion
 import com.branchbase.uikit.theme.MotionRuntime
-import com.branchbase.theme.Primer
-import com.branchbase.uikit.navigation.rememberImeVisible
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -48,7 +45,7 @@ private val FloatingSlotVertical = 8.dp
 /**
  * 悬浮栏在屏幕底部**实际占掉的高度**：栏高 + 上下留白（不含系统手势条）。
  *
- * 悬浮形态下栏是覆盖层（内容铺满、栏盖在底部），所以页面里贴底的浮动件
+ * 栏是覆盖层（内容铺满、栏盖在底部），所以页面里贴底的浮动件
  * —— 消息页的筛选悬浮球、它上方的面板、多选条、撤销条 —— 必须自己让开这一段，
  * 否则会被栏压住（2026-10-08：消息页筛选球被悬浮导航栏遮挡）。
  *
@@ -57,8 +54,9 @@ private val FloatingSlotVertical = 8.dp
 val FloatingBarReservedHeight: Dp = FloatingSlotVertical * 2 + GlassBackdrop.ContainerHeight
 
 /**
- * 把 [FloatingBarReservedHeight] 下发给页面内容；**占位形态下是 0**
- * （栏已独占一行、内容区本来就在栏上方，页面不长）。页面一律读这个值，不要自己写死 80dp。
+ * 把实测的「栏占掉多高」下发给页面内容（首帧退回名义值 [FloatingBarReservedHeight]；
+ * 栏收起时**不归 0**，理由见 [FloatingNavigationShell] 里的注释）。页面一律读这个值，
+ * 不要自己写死 80dp。
  *
  * ## 为什么是 `compositionLocalOf` 而不是 `staticCompositionLocalOf`（M2 415 / review #4 P1-13）
  *
@@ -78,26 +76,23 @@ val LocalFloatingBarReservedHeight = compositionLocalOf { 0.dp }
  *
  * 全项目只有三处「带底部导航栏的骨架」（主界面 / 仓库页 / 个人页），都走这个壳子；
  * 壳子只负责三件事：内容区、导航栏槽位、两者的内边距契约。**导航栏长什么样不归它管** ——
- * [bar] 是调用方传进来的（普通底栏 / 仓库底栏 / 气泡栏 / 玻璃栏），换形态改的是
- * bar 的实现与参数，不是这个壳子，也不用动三处调用点。
+ * [bar] 是调用方传进来的（实心悬浮栏 / 玻璃栏），换材质改的是 bar 的实现与参数，
+ * 不是这个壳子，也不用动三处调用点。
  *
- * ## 两种形态：占位（默认）与悬浮（[floating]）
+ * ## 只有一种形态：悬浮
  *
- * | | 占位形态（`floating = false`） | 悬浮形态（`floating = true`） |
- * |---|---|---|
- * | 布局 | `Column`：内容区 + 栏各占一行 | `Box`：内容铺满，栏**盖**在底部 |
- * | 栏身后 | 没有内容（栏自己不透明地占满一行） | 是真实的页面像素 —— 玻璃能采到东西 |
- * | 内边距 | 回传 0（栏已让出位置） | **也是 0**（见下，这里刻意不留白） |
- * | 栏槽位留白 | **0**：栏自己铺满整宽（底色到屏幕边缘） | 12dp 左右 / 8dp 上下（胶囊与内容之间的缝） |
+ * 2026-12-06 起壳子**只有悬浮形态**（原来的「占位形态」随三处整宽栏一起删掉了）：
+ * 底栏全局统一为悬浮胶囊，材质由设置里的「悬浮玻璃导航栏」开关决定
+ * （实心胶囊 [FloatingBar] / 液态玻璃 [GlassBar]），版式与槽位完全一样。
  *
- * 最后一行是 2026-12 的修正（issue #3 P1-4）：占位形态原先也套着悬浮槽位那份
- * 12dp / 8dp，于是整宽栏被一圈只属于悬浮形态的留白框住，比设计多出四周的缝。
+ * | | 悬浮形态 |
+ * |---|---|
+ * | 布局 | `Box`：内容铺满，栏**盖**在底部 |
+ * | 栏身后 | 是真实的页面像素 —— 玻璃能采到东西 |
+ * | 内边距 | 回传 0（见下，这里刻意不留白） |
+ * | 栏槽位留白 | 12dp 左右 / 8dp 上下（胶囊与内容之间的缝） |
  *
- * 悬浮形态存在的**唯一理由是背景采样**：占位形态里栏身后空无一物，`RenderEffect` 也好、
- * `Modifier.blur` 也好，都只能模糊自己画出来的那点色块 —— 那不是玻璃，是一块半透明塑料。
- * 只有内容真的铺到栏下方，[LocalBackdrop] 那份图层里才有可采的像素。
- *
- * ## 悬浮形态为什么不给尾部留白（这条是采样成立的前提，不是省事）
+ * ## 为什么不给尾部留白（这条是采样成立的前提，不是省事）
  *
  * 三处调用点拿到 [PaddingValues] 后都写成 `Box(Modifier.fillMaxSize().padding(contentPadding))`
  * ——那是**容器级**内边距，会把页面整个顶到栏上方。于是栏身后的录制图层里什么都没有，
@@ -105,7 +100,8 @@ val LocalFloatingBarReservedHeight = compositionLocalOf { 0.dp }
  *
  * 所以这个形态回传 0：内容从栏下方穿过去，玻璃才有东西可糊。
  * 「滚到底时最后一条能不能从栏后面滚出来」是**各页自己列表的 `contentPadding`** 该管的事
- * （滚动容器的尾部留白不改变视口高度，内容照常从栏后经过），壳子替不了 —— 这是本形态的已知边界。
+ * （滚动容器的尾部留白不改变视口高度，内容照常从栏后经过），壳子替不了 —— 这是已知边界，
+ * 由 [FloatingBarAwareLists] 统一补尾部留白。
  *
  * ## 为什么栏必须待在切换器外面（这不是洁癖，是 bug）
  *
@@ -121,39 +117,15 @@ val LocalFloatingBarReservedHeight = compositionLocalOf { 0.dp }
  *
  * ## 内边距契约
  *
- * [content] 拿到的 [PaddingValues] 由壳子算 —— **两种形态今天都是 0**，
- * 但调用点一律只允许 `Modifier.padding(contentPadding)`，不许自己写死栏高或凑数字：
- * 占位形态的 0 是「栏已独占一行」，悬浮形态的 0 是「内容必须从栏下穿过」（理由见上）。
- * 两者的**含义**不同，将来任一方要留白时，改的也只有壳子这一处。
+ * [content] 拿到的 [PaddingValues] 由壳子算 —— **今天是 0**（内容必须从栏下穿过，理由见上）。
+ * 调用点一律只允许 `Modifier.padding(contentPadding)`，不许自己写死栏高或凑数字：
+ * 将来要留白时，改的只有壳子这一处。
  *
  * ## 栏的进出由自己负责
  *
- * `barVisible=false`（例如从 Tab 骨架进了全屏详情页）时栏[ElementMotion.REVEAL_MS] 收起，
- * 不再被整页动画拖着走；系统手势条的内边距由**栏自己**负责（M3 `NavigationBar` 自带
- * `NavigationBarDefaults.windowInsets`，自定义栏要自己 `navigationBarsPadding()`）。
- * 壳子只在**悬浮**形态下补那一条 —— 那时栏是覆盖层，没有任何人替它让位。
- * 占位形态一条都不补：M3 那条、以及 `RepoBottomBar` / `ProfileBubbleNavigationBar`
- * 自带的那些已经在各自栏里，壳子再加就是叠两层。
- *
- * ## 为什么占位形态的**尺寸变化必须是当帧的**，而栏自己只做位移（2026-11-30 用户反馈）
- *
- * 旧实现在 `Column` 里用 `AnimatedVisibility(expandVertically(220ms) / shrinkVertically(220ms))`：
- * 槽位高度**逐帧**变化，于是整整 220ms 里上面那页每帧都在重新布局（列表重排、卡片位移），
- * 而栏自己的内容也被逐帧压在不足的高度里（图标跟着上下抖）。用户的原话：
- * 「从设置页返回的时候画面会抖一下」「底栏向上展开把上面的页面往上挤」。
- *
- * 更糟的是它和页面过渡**同时**发生：返回时设置页在向右滑出（整页位移），
- * 底下个人页又在被竖向挤压，两个方向的运动叠在一起。
- *
- * 现在分两件事：
- * 1. **槽位尺寸当帧变**（`AnimatedVisibility` 的可见性一翻，内容区立刻拿到最终高度）：
- *    返回时个人页在「设置页还盖着 / 正在滑开」的那一帧就已经是终态布局，之后不再重排；
- * 2. **栏自己的进出只走 `graphicsLayer` 的位移 + alpha**（`slideInVertically` 不重新 place，
- *    也不改布局尺寸），所以「栏升起来」这件事每帧只改一个变换矩阵。
- *
- * 退场取 `ExitTransition.None`（当帧消失）：进全屏页时那一页正在盖上来，
- * 栏再多停 220ms 只会让「上面那页先长高、栏还在底下缩」更显眼。**代价**是栏没有退场动画 ——
- * 这是显式取舍：用户报的是「抖」，不是「栏收得不够优雅」。
+ * `barVisible=false`（例如从 Tab 骨架进了全屏详情页）时栏[ElementMotion.REVEAL_MS] 淡出；
+ * 栏是覆盖层，所以系统手势条的内边距由**壳子**补那一条（没有别人替它让位，
+ * 栏自己再补就是叠两层）。
  *
  * ## 键盘弹起时栏必须收起（issue #3 P0-3）
  *
@@ -162,7 +134,7 @@ val LocalFloatingBarReservedHeight = compositionLocalOf { 0.dp }
  * 而是壳子自己合成：`barShown = navigationBarVisible(barVisible, imeVisible)`
  * （纯函数，真值表在 `ImeInsetsTest`）。
  *
- * 悬浮形态还多一步：栏是覆盖层，收起它**不会**把内容区抬高，页面里贴底的浮动件
+ * 栏是覆盖层，收起它**不会**把内容区抬高，页面里贴底的浮动件
  * （筛选球 / 多选条 / 决策页确认按钮）仍按 [LocalFloatingBarReservedHeight] 让位。
  * 键盘可见时那个值下发 0 —— 底部现在是键盘，没有栏需要躲。
  */
@@ -172,66 +144,20 @@ fun NavigationShell(
     barVisible: Boolean = true,
     modifier: Modifier = Modifier,
     containerColor: Color = Primer.BackgroundPrimary,
-    floating: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     // 只在可见性翻转时重组一次（见 ImeInsets.kt 的 rememberImeVisible）；
     // 键盘升降动画本身由根的 imePadding() 在布局期消化。
     val imeVisible = rememberImeVisible()
     val barShown = navigationBarVisible(barVisible, imeVisible)
-    if (floating) {
-        FloatingNavigationShell(
-            bar = bar,
-            barVisible = barShown,
-            imeVisible = imeVisible,
-            modifier = modifier,
-            containerColor = containerColor,
-            content = content,
-        )
-        return
-    }
-
-    Column(modifier = modifier.fillMaxSize().background(containerColor)) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            // 平板横/竖屏都把正文约束在可读宽度内；紧凑屏不变（maxWidth = null）。
-            AdaptiveContent {
-                content(PaddingValues(0.dp))
-            }
-        }
-
-        // 进场只做位移 + 淡入（`slideInVertically` 走 graphicsLayer，不改布局尺寸）；
-        // 退场当帧完成 —— 两条理由见文件头「尺寸变化必须是当帧的」一节。
-        AnimatedVisibility(
-            visible = barShown,
-            enter = slideInVertically(
-                animationSpec = tween(MotionRuntime.duration(ElementMotion.REVEAL_MS)),
-                // 从自己槽位的下沿滑上来（槽位在屏幕最底部 ⇒ 起点在屏外）
-                initialOffsetY = { fullHeight -> fullHeight },
-            ) + fadeIn(tween(MotionRuntime.duration(ElementMotion.REVEAL_MS))),
-            exit = ExitTransition.None,
-        ) {
-            // **占位形态：槽位就是栏本身，不加任何留白**（issue #3 P1-4）。
-            //
-            // 这里原先套着悬浮槽位的 `padding(horizontal = FloatingSlotHorizontal,
-            // vertical = FloatingSlotVertical)` —— 那份 12dp / 8dp 是**悬浮形态**的规格：
-            // 栏是浮在内容上的胶囊，四周要露出页面。可占位形态的栏是不透明的整宽条
-            // （三个调用点的 `RepoBottomBar` / `ProfileBubbleNavigationBar` /
-            // `BranchbaseNavigationBar` 都自己铺 `BackgroundSecondary` 到底），
-            // 再套一圈悬浮留白就成了「一条离屏幕边缘 12dp、上面还空 8dp 的灰条」，
-            // 比设计多出一圈只有悬浮形态才该有的间隙。
-            //
-            // 系统手势条内边距仍由**栏自己**承担（见文件头「栏的进出由自己负责」，
-            // `GlassBackdropTest` 第四条钉着壳子不许再补一条 `navigationBarsPadding()`）：
-            // 壳子这里只负责「让栏占满整行」。悬浮形态的槽位留白在
-            // [FloatingNavigationShell] 里，一处都没少。
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                bar()
-            }
-        }
-    }
+    FloatingNavigationShell(
+        bar = bar,
+        barVisible = barShown,
+        imeVisible = imeVisible,
+        modifier = modifier,
+        containerColor = containerColor,
+        content = content,
+    )
 }
 
 /**
@@ -247,6 +173,7 @@ fun NavigationShell(
  *
  * 录制与采样都由上游 `io.github.kyant0:backdrop` 承担（见 [LocalBackdrop] 的说明）：
  * 本壳子只负责「给哪块内容挂录制、什么时候挂、把图层交给谁」。
+ * 实心栏不采样，但同一份槽位与让位契约对它照样成立 —— 所以两种材质共用这一条路径。
  */
 @Composable
 private fun FloatingNavigationShell(
@@ -279,7 +206,7 @@ private fun FloatingNavigationShell(
     var barHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     // **不随可见性翻 0**：这个值决定页面里贴底浮动件（筛选球 / 多选条 / 撤销条）让开多少，
-    // 一翻 0 页面就要重排一次 —— 而悬浮形态下栏是覆盖层，页面本来就不该为它的进出改尺寸。
+    // 一翻 0 页面就要重排一次 —— 而栏是覆盖层，页面本来就不该为它的进出改尺寸。
     // 量不到时退回名义值，所以第一帧也不会跳。
     val reservedBottom = with(density) {
         if (barHeightPx > 0) barHeightPx.toDp() else navPlan.height + navPlan.verticalSlot * 2

@@ -18,7 +18,7 @@ fun GlassNavigationBar(
     onSelect: (NavDestination) -> Unit,
     modifier: Modifier = Modifier,
     /**
-     * 各 Tab 的角标数字（未读数）。与整宽栏 `BranchbaseNavigationBar(badgeCounts = …)` 同一份语义：
+     * 各 Tab 的角标数字（未读数）。与实心悬浮栏 `FloatingNavigationBar(badgeCounts = …)` 同一份语义：
      * 两种栏**必须**都能显示未读数，否则「开了玻璃栏就看不到未读」（issue #3 P1-1）。
      */
     badgeCounts: Map<NavDestination, Int> = emptyMap(),

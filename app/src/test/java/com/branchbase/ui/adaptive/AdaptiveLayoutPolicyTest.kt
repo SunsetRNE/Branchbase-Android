@@ -20,10 +20,11 @@ class AdaptiveLayoutPolicyTest {
         val plan = AdaptiveLayoutPolicy.plan(window(360))
         val metrics = AdaptiveLayoutPolicy.metrics(plan.nav, itemCount = 2)
 
-        // 2 × 96dp 格 + 上下 3dp 内边距：图标收到屏幕中间，不再隔着一整块屏幕
-        assertEquals(198f, metrics.barWidth.value, 0.01f)
-        assertEquals(96f, metrics.cellWidth.value, 0.01f)
-        assertEquals(1.09f, metrics.compression, 0.01f)
+        // 2 × 72dp 格 + 上下 3dp 内边距：图标收到屏幕中间，不再隔着一整块屏幕
+        // （2026-12-06 真机反馈「宽距偏松」：单格上限 96 → 72，整条栏 198 → 150dp）
+        assertEquals(150f, metrics.barWidth.value, 0.01f)
+        assertEquals(72f, metrics.cellWidth.value, 0.01f)
+        assertEquals(1.0f, metrics.compression, 0.01f)
         assertTrue(metrics.barWidth <= plan.nav.maxWidth)
     }
 
@@ -32,8 +33,8 @@ class AdaptiveLayoutPolicyTest {
         val plan = AdaptiveLayoutPolicy.plan(window(360))
         val metrics = AdaptiveLayoutPolicy.metrics(plan.nav, itemCount = 6)
 
-        // 槽位多到 72dp 以下：仍保整条栏可用，图标降到下限（底栏已无文字可隐藏）。
-        assertTrue(metrics.cellWidth < 72.dp)
+        // 槽位多到 60dp 以下：仍保整条栏可用，图标降到下限（底栏已无文字可隐藏）。
+        assertTrue(metrics.cellWidth < 60.dp)
         assertEquals(plan.nav.maxWidth, metrics.barWidth)
         assertEquals(18f, metrics.iconSize.value, 0.01f)
         assertTrue(metrics.compression in 0.60f..1.25f)
@@ -46,7 +47,8 @@ class AdaptiveLayoutPolicyTest {
         val sixTabs = AdaptiveLayoutPolicy.metrics(plan.nav, itemCount = 6)
 
         assertTrue(twoTabs.barWidth <= plan.nav.maxWidth)
-        assertEquals(246f, twoTabs.barWidth.value, 0.01f)
+        // 平板单格上限 96：2 槽位整条栏 198dp（正好是手机 2 槽位收紧前的那一档）。
+        assertEquals(198f, twoTabs.barWidth.value, 0.01f)
         // 1280dp 平板上 6 槽位最多只能用 560dp，而不是整宽等分。
         assertEquals(560f, sixTabs.barWidth.value, 0.01f)
         assertEquals(92.33f, sixTabs.cellWidth.value, 0.01f)
@@ -59,7 +61,8 @@ class AdaptiveLayoutPolicyTest {
         val metrics = AdaptiveLayoutPolicy.metrics(plan.nav, itemCount = 4)
 
         assertEquals(560f, plan.nav.maxWidth.value, 0.01f)
-        assertEquals(486f, metrics.barWidth.value, 0.01f)
+        // 4 槽位 × 96dp + 6dp 内边距 = 390dp（收紧前是 4 × 120 + 6 = 486dp）
+        assertEquals(390f, metrics.barWidth.value, 0.01f)
         assertEquals(720f, plan.content.maxWidth?.value ?: 0f, 0.01f)
         assertEquals(24f, plan.content.horizontalPadding.value, 0.01f)
     }
@@ -97,6 +100,8 @@ class AdaptiveLayoutPolicyTest {
     fun `all bottom bars share the same height`() {
         // 2026-11-25 的整体比例：原生栏 80 → 48（-2/5），玻璃栏 64 → 48（-1/4），
         // 个人页 / 仓库页整宽栏 60 / 56 → 48 —— 四者同高，页面之间切栏不再跳。
+        // 2026-12-06 起整宽栏删除、三处底栏统一为悬浮形态（实心 / 玻璃两种材质），
+        // 「同高」由**同一个引擎值**保证：两种材质读的是同一个 nav.height / pillHeight。
         val phones = listOf(360, 600, 800, 1280).map { AdaptiveLayoutPolicy.plan(window(it)) }
         phones.forEach { plan ->
             assertEquals(48f, plan.nav.height.value, 0.01f)

@@ -1642,9 +1642,63 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
      否则它从「拦得住」退化成「静默空过」；⑤ **两个新根包已经作为 namespace 存在**（各有生成的 `R` / `BuildConfig`），
      两个模块的源码里 0 处 `R` / `BuildConfig` 引用，所以搬进去不会撞，但搬完要复核。
 
+     ㊵ **底栏全局统一为悬浮形态：实心悬浮胶囊 + 凸起滑块包裹选中项，三处整宽占位栏删除**
+     （2026-12-06，versionCode 465）：
+     起点是一句设计问题（「除了流式布局还有什么布局」），落到实际需求是「默认底栏全局统一样式」：
+     非玻璃形态改成悬浮、选中响应从「换图标颜色」改成「包裹选中动画」。原来三处底栏各有两套形态
+     （玻璃 / 整宽），整宽那套里仓库页只有图标变色、个人页是原地淡入的淡蓝胶囊 —— 切换时都看不出
+     「从哪来、到哪去」。
+
+     - **① 壳子只剩悬浮形态**：删掉 `NavigationShell` 的 `floating` 参数与占位分支（`Column`：内容区 +
+       栏各占一行），三处调用点不再各传一次开关；系统手势条内边距全仓只剩悬浮槽位一处（栏自己不再取），
+       页面贴底件与列表尾部留白一律读 `LocalFloatingBarReservedHeight`
+       （`BranchbaseLazyColumn` 取 `max(原留白, 栏高 + 16dp)`）。
+     - **② 新增实心悬浮栏 `ui/navigation/FloatingBar.kt`**：`Gray150` 栏面 + `Float` 档阴影；滑块是
+       **凸起白色胶囊** + `Subtle` 档阴影 —— 浅色板里 `canvas` 与 `canvasSubtle` 同为纯白，白滑块压在
+       白栏上只剩阴影可读，所以栏面用 `Gray150`、深色下滑块换更亮的 `Gray200`，「凸起」由
+       **面的明度差 + 阴影**两件事一起给。滑块宽 `min(48dp, 格宽 − 8dp)`、高 34dp
+       （`FloatingBarSpec.PillInset = 4dp`）；位置与显隐都是 tween（220ms / 180ms，过
+       `MotionRuntime.duration`，关闭档当帧到位），只在 `graphicsLayer {}` 里读；无选中
+       （`selectedBarSlot` = -1，仓库页的 ⋮ 子页 / 设置页）时淡出、不压任何一格。
+       **图标选中与否都是 `IconPrimary`**：选中只由「被滑块裹住」表达，方向感由滑块的位移给；
+       滑块不接手势（画在图标行**之下**），所以不需要玻璃栏那条「滑块必须始终跟着真实选中项走」的硬约束。
+       主界面薄包装 `FloatingNavigationBar.kt` 与 `GlassNavigationBar` 一一对应（角标 / 读屏名 / 选中判据）。
+     - **③ 删除三处整宽栏**：`BranchbaseNavigationBar`（M3 压缩版）、`RepoBottomBar`、个人页整宽分支与
+       `ProfileNavItem` / `BottomTab`；`CountBadge` 独立成 `ui/navigation/CountBadge.kt` 供两种材质共用。
+       仓库页 `GlassRepoBar` + `RepoBottomBar` 合成 `RepoBar(glass)`、个人页 `ProfileBubbleNavigationBar`
+       收成 `ProfileNavigationBar(glass)`：槽位、⋮ 手柄、菜单项、高亮判据只有一份，最后一步按材质分叉。
+       设置里的开关语义从「换形态」收窄为「换材质」，两句说明改写（14 / 15 字，仍在 22 字钉子内）。
+     - **④ 宽距收紧**（真机装第一版后用户反馈「符合预期，但想砍一砍宽距」）：手机单格上限 96 → **72dp**、
+       中/大屏 120 → **96dp**、压缩基准 88 → **72dp**（压缩比跟着上限走，槽位少时恰为 1、图标仍 22dp）、
+       滑块宽上限 56 → **48dp**。结果：主界面 2 槽位整条栏 198 → **150dp**、个人页 4 槽位 392 → **294dp**、
+       仓库页 6 槽位不变（铺满可用宽、每格 55dp、滑块 47dp）；触摸目标仍 ≥55×48dp。
+       改的是版式引擎，玻璃材质那一档跟着变窄 —— 两种材质始终同宽。
+     - 验证：`:app:testDebugUnitTest` **2119 例**（底栏 / 布局 / 设置 / i18n 相关全绿；另有 9 例
+       `:translate` 的 `NoClassDefFoundError … wrong name` 为既有环境问题，与本单无关，单独重跑同样复现）；
+       `assembleDebug` 通过（debug **34,709,690 B**）；`check-i18n.py --min-coverage 100` 通过。
+       新增钉子 `FloatingBarWiringTest`(4)；改动钉子：`GlassBackdropTest`（第四条改成「手势条内边距只由
+       壳子补一处」、第九条改成「三处都接两种材质且壳子没有第二种形态」）、`FloatingLayeringTest`、
+       `SystemBarInsetsTest`、`ResidualMotionRuntimeTest`（角标路径改 `CountBadge.kt`）、
+       `AdaptiveLayoutPolicyTest`（150 / 390 / 198）、`GlassBarWiringTest` 与 `I18nUiTextTest` 的措辞与清单。
+       未改 Rust（cargo test 未跑）。**真机**：用户装 debug 包（`com.branchbase.beta`）实测两版
+       （464 布局 / 465 收紧宽距）并确认「符合视觉预期」。
+     - **踩点**：① 用户口中的「流式 / 固定 / 自适应」不是并列的三种布局，而是「尺寸策略 × 容器结构」两维；
+       ② 选中态用「一枚移动的滑块」而不是「每格各自变色」，才带得出方向感，也才不需要给图标换色；
+       ③ 白滑块在浅色板上必须配非白栏面，否则只剩阴影可读；④ 滑块画在图标行之下，
+       就不需要玻璃栏那条「滑块必须跟着真实选中项」的硬约束 —— 手势与视觉层可以彻底分开。
+
 ---
 
-## 三、`versionCode` 流水（当前：464 → 424）
+## 三、`versionCode` 流水（当前：465 → 424）
+
+- **465**：底栏全局统一为悬浮形态 —— 壳子删掉 `floating` 参数与占位分支（只剩悬浮），三处整宽占位栏
+  （`BranchbaseNavigationBar` / `RepoBottomBar` / 个人页整宽分支）删除，新增实心悬浮胶囊 `FloatingBar`
+  （凸起滑块包裹选中项、图标不换色、滑块不接手势）与薄包装 `FloatingNavigationBar`，`CountBadge` 独立成文件；
+  真机反馈后把单格上限 96 / 120 → **72 / 96**、压缩基准 88 → 72、滑块宽 56 → 48
+  （主界面栏 198 → 150dp、个人页 392 → 294dp、仓库页 6 槽位不变）。钉子：新增 `FloatingBarWiringTest`(4)，
+  `GlassBackdropTest` 第四条 / 第九条、`FloatingLayeringTest`、`SystemBarInsetsTest`、`ResidualMotionRuntimeTest`、
+  `AdaptiveLayoutPolicyTest` 翻面。见 §二 2.0.1 ㊵（一次提交，故 +1）。为什么只 +1：形态与选中响应是一次
+  收口，`versionName` 不动（用户实测批准的就是 2.0.1 线内的这一版）。**原计划的 `:appLite` 顺延到 466。**
 
 - **464**：B7c —— `:ui-kit` / `:theme-api` 包名收敛：`:ui-kit` 的 5 个包 → `com.branchbase.uikit` / `.icons` /
   `.navigation` / `.theme` / `.theme.morph`，`:theme-api` 的 5 个文件 → **扁平 `com.branchbase.theme`**

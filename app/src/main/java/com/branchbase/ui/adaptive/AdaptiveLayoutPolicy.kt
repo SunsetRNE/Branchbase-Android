@@ -61,10 +61,14 @@ object AdaptiveLayoutPolicy {
         val nav = NavPlan(
             maxWidth = maxWidth,
             maxCellWidth = when (window.widthClass) {
-                WidthClass.Compact -> 96.dp
-                WidthClass.Medium, WidthClass.Expanded -> 120.dp
+                // 2026-12-06 真机反馈「宽距偏松」：单格上限 96 / 120 收到 72 / 96。
+                // 2 槽位（主界面）整条栏 198 → 150dp，4 槽位（个人页）392 → 294dp；
+                // 6 槽位（仓库页）本来就铺满可用宽，不受影响。触摸目标仍是整格（≥55×48dp）。
+                WidthClass.Compact -> 72.dp
+                WidthClass.Medium, WidthClass.Expanded -> 96.dp
             },
-            idealCellWidth = 88.dp,
+            // 压缩基准跟着上限走（= 手机单格上限）：槽位少时压缩比恰为 1，图标保持基准尺寸。
+            idealCellWidth = 72.dp,
             containerPadding = BottomBarPadding,
             height = BottomBarHeight,
             pillHeight = BottomBarHeight - BottomBarPadding * 2,

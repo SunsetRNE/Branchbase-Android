@@ -86,10 +86,13 @@ source tools/env/env.rc
   工作区根的 `liquid-glass-port.patch`（1469 行，含新增文件）。
   三处调用点（`GlassNavigationBar` / `GlassRepoBar` / `ProfileBubbleNavigationBar`）**一行都没动** ——
   `GlassBar(items, showLabels, trailing)` 的签名与语义保持不变，这是这次移植能整块回退的前提。
+  > 2026-12-06 起调用点换成了 `GlassNavigationBar` / `RepoBar(glass = true)` /
+  > `ProfileNavigationBar(glass = true)`，与实心悬浮栏（`FloatingBar`）共用槽位与壳子；
+  > 玻璃这一侧的材质、物理与降级逻辑一个字都没变，见 [`bottom-bar-design.md`](bottom-bar-design.md)。
 
 ## 七、已知边界
 
-- 栏宽**不再整宽等分**：宽度走 `AdaptiveLayoutPolicy.metrics`（平板封顶 560dp、手机上 2 槽位约 198dp、
+- 栏宽**不再整宽等分**：宽度走 `AdaptiveLayoutPolicy.metrics`（平板封顶 560dp、手机上 2 槽位约 150dp、
   6 槽位时铺满可用宽），栏内 3dp 内边距、槽位等权；手柄是**额外一格**，但不是滑块目标
   （滑块只在真正的导航项之间移动）。
 - 栏内**只画图标**（2026-11-25 起）：文字退到 `contentDescription`（读屏名仍来自 `labelRes`），
@@ -148,7 +151,7 @@ source tools/env/env.rc
 | 段 | 谁做 | 落点 |
 |---|---|---|
 | ① 量出「栏占掉多高」 | 壳子 | 栏容器 `.onSizeChanged { barHeightPx = it.height }`；这个数含 `navigationBarsPadding()` + 上下 8dp 留白 + 栏高 48dp |
-| ② 下发给页面 | 壳子 | `LocalFloatingBarReservedHeight`（CompositionLocal）；**占位形态恒为 0**，栏收起时也回落 0 |
+| ② 下发给页面 | 壳子 | `LocalFloatingBarReservedHeight`（CompositionLocal）；键盘弹起时下发 0（底部已是键盘，没有栏要躲）。2026-12-06 起占位形态已删除，栏收起（进全屏详情页）时也**不回落 0** —— 栏是覆盖层，页面不该为它的进出重排 |
 | ③ 页面让位 | 页面 | 消息页 `val barReserved = LocalFloatingBarReservedHeight.current`，再给**所有**贴底件加：悬浮球 `18.dp + barReserved`、筛选面板 `78.dp + barReserved`、多选条 `padding(bottom = barReserved)`、撤销条 `barReserved + (inSelection ? 66.dp : 12.dp)` |
 
 **为什么用「量」而不是推算**：栏自己带着 `navigationBarsPadding()`，手势条高度随机型 / 分屏 / 横屏变；

@@ -1,6 +1,8 @@
 package com.branchbase.ui.navigation
 
 import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -190,18 +192,24 @@ class GlassBackdropTest {
     }
 
     /**
-     * 第四条：占位形态**不许**替栏补系统栏内边距。
+     * 第四条：系统手势条内边距**只有一处** —— 壳子的悬浮槽位。
      *
-     * M3 `NavigationBar` 自带 `NavigationBarDefaults.windowInsets`，`RepoBottomBar` 与
-     * `ProfileBubbleNavigationBar` 也都自己取了 —— 壳子再加一条就是叠两层，栏凭空变高一段。
+     * 2026-12-06 起壳子只有悬浮形态（占位分支与三处整宽栏一起删掉了），栏自己不再取内边距；
+     * 所以这条从「占位形态不许补」改成「全仓只许壳子补一处」：多一处就是叠两层，栏凭空变高一段。
      */
     @Test
-    fun `占位形态不许替栏补系统栏内边距`() {
-        val placeholder = code(shellPath).substringBefore("private fun FloatingNavigationShell(")
+    fun `系统手势条内边距只由壳子补一处`() {
+        val shell = code(shellPath)
+        assertEquals(
+            "NavigationShell 里应当只有 1 处 navigationBarsPadding()（悬浮槽位那一处）—— " +
+                "栏自己再取一次就是叠两层",
+            1,
+            Regex("""navigationBarsPadding\(\)""").findAll(shell).count(),
+        )
+        val floating = shell.substringAfter("private fun FloatingNavigationShell(")
         assertTrue(
-            "NavigationShell 的占位分支出现了 navigationBarsPadding() —— M3 NavigationBar 自带内边距、" +
-                "仓库底栏与个人页气泡栏也各自取了，壳子再加一条会叠成两层",
-            !placeholder.contains("navigationBarsPadding()"),
+            "那唯一的一处必须在悬浮分支里（栏是覆盖层，没有别人替它让位）",
+            floating.contains("navigationBarsPadding()"),
         )
     }
 
@@ -407,12 +415,16 @@ class GlassBackdropTest {
     }
 
     /**
-     * 第九条：**三处底部导航跟随同一个开关**。
+     * 第九条：**三处底部导航跟随同一个开关**，且两种材质都走悬浮壳子。
      *
-     * 主界面 / 仓库页 / 个人页各有自己的壳子，但「玻璃还是传统栏」必须由**同一个**运行时状态决定：
+     * 主界面 / 仓库页 / 个人页各有自己的壳子，但「玻璃还是实心」必须由**同一个**运行时状态决定：
      * 各读各的 `SharedPreferences` 会漏掉「设置页刚改、返回上一页没生效」这类问题
      * （1.1.23 修过一次：开关只写本地、没驱动主界面切换）。
      * 所以三处都要 `GlassNavigationRuntime.enabled.collectAsState()`。
+     *
+     * 2026-12-06 起壳子只有悬浮形态（`floating` 参数与占位分支都删了），
+     * 所以这里不再钉 `floating = glassNavigation`，改钉「没有第二个形态可选」：
+     * 三处都不许再出现 `floating =`，也不许再出现任何整宽占位栏。
      */
     @Test
     fun `三处底部导航跟随同一个开关`() {
@@ -428,26 +440,36 @@ class GlassBackdropTest {
                     "不许各自读 SharedPreferences —— 那样设置页改完返回不会生效",
                 src.contains("GlassNavigationRuntime.enabled.collectAsState()"),
             )
-            assertTrue(
-                "$name：必须把开关传给壳子的 floating —— 少了它，玻璃形态下的覆盖层就不会启用，" +
-                    "内容被顶到栏上方，栏身后没有可采的像素",
-                src.contains("floating = glassNavigation"),
+            assertFalse(
+                "$name：壳子已经没有 floating 参数了（底栏全局统一为悬浮形态），" +
+                    "再传 floating = … 只会让两种形态重新分叉",
+                src.contains("floating ="),
             )
         }
 
-        // 另两处的玻璃栏与主界面**共用同一份实现**：不该在各自文件里再画一遍玻璃。
+        // 另两处的两种材质都与主界面**共用同一份实现**：不该在各自文件里再画一遍。
         listOf("仓库页" to repoPath, "个人页" to profilePath).forEach { (name, path) ->
+            val src = code(path)
             assertTrue(
                 "$name：玻璃栏必须用共用的 GlassBar( —— 各画一份意味着两档模糊/折射/降级要改三处",
-                code(path).contains("GlassBar("),
+                src.contains("GlassBar("),
+            )
+            assertTrue(
+                "$name：实心栏必须用共用的 FloatingBar( —— 滑块、阴影、图标色只有一份真源",
+                src.contains("FloatingBar("),
             )
         }
 
-        // 主界面那条也要收敛成薄包装，否则「共用一份」是空话。
+        // 主界面那两条也要收敛成薄包装，否则「共用一份」是空话。
         val mainBar = code(mainBarPath)
         assertTrue(
             "GlassNavigationBar 必须只是 GlassBar 的薄包装（形状与材质不许在它里面再写一遍）",
             mainBar.contains("GlassBar(") && !mainBar.contains("drawBackdrop("),
+        )
+        val solidBar = code("src/main/java/com/branchbase/ui/navigation/FloatingNavigationBar.kt")
+        assertTrue(
+            "FloatingNavigationBar 必须只是 FloatingBar 的薄包装（滑块与阴影不许在它里面再写一遍）",
+            solidBar.contains("FloatingBar(") && !solidBar.contains("cardShadow("),
         )
     }
 

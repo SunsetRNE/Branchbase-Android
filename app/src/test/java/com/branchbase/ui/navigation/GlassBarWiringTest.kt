@@ -112,7 +112,7 @@ class GlassBarWiringTest {
         val nav = source("src/main/java/com/branchbase/ui/main/MainScreen.kt")
         val wired = Regex("""badgeCounts = mapOf\(NavDestination\.Notifications to notifUnread\)""")
         assertEquals(
-            "玻璃栏与整宽栏都要拿到未读数（issue #3 P1-1：开玻璃栏就看不到角标）",
+            "玻璃栏与实心悬浮栏都要拿到未读数（issue #3 P1-1：开玻璃栏就看不到角标）",
             2,
             wired.findAll(nav).count(),
         )

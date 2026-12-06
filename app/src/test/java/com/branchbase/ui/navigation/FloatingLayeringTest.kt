@@ -19,7 +19,8 @@ import org.junit.Test
  *    `fillMaxSize()` 的页会把先画的横幅整条盖住（P1-2 的原形状）。用 `zIndex` 抬成浮窗
  *    则违反「横幅是状态，不遮内容」这条。
  * 2. **悬浮槽位的 12dp / 8dp 只属于悬浮形态**。占位形态的栏是不透明整宽条，再套一层
- *    就是「比设计多一圈留白」（P1-4）。系统手势条内边距仍只由栏自己承担一次。
+ *    就是「比设计多一圈留白」（P1-4）；2026-12-06 起占位形态整体删掉，这条由
+ *    「没有第二个形态」保证。系统手势条内边距仍只承担一次（悬浮槽位那一处）。
  * 3. **页面贴底件一律读 `LocalFloatingBarReservedHeight`**（415 起是动态 local），
  *    不许再按「悬浮 / 占位」写死 dp —— 写死的那份与实测差一截（72dp vs ≈88dp，P1-5）。
  */
@@ -53,27 +54,33 @@ class FloatingLayeringTest {
         val shell = code(shellPath)
         val floatingAt = shell.indexOf("private fun FloatingNavigationShell(")
         assertTrue("找不到 FloatingNavigationShell", floatingAt > 0)
-        val placeholder = shell.substring(0, floatingAt)
+        val publicShell = shell.substring(0, floatingAt)
         val floating = shell.substring(floatingAt)
 
-        // 旧形状是「两处都套 `horizontal = FloatingSlotHorizontal`」：占位分支一处、悬浮分支一处。
-        // 现在只允许悬浮分支那一处（常量声明本身不算，它不带 `horizontal = `）。
+        // 2026-12-06 起只有悬浮形态：外层 `NavigationShell` 只做「可见性合成 + 转交」，
+        // 槽位的 12dp / 8dp 与系统手势条内边距都只允许出现在悬浮分支里（P1-4 的那条约定
+        // 现在由「没有第二个形态」保证，而不是由「占位分支别多套一圈」保证）。
         assertEquals(
-            "占位形态的栏槽位又套上了悬浮留白（P1-4）：栏自己铺满整宽，这圈 12dp 只属于悬浮胶囊",
+            "栏槽位又出现了第二处悬浮留白：12dp 只属于悬浮胶囊",
             1,
             Regex("horizontal = FloatingSlotHorizontal").findAll(shell).count(),
         )
         assertTrue(
             "那唯一的一处必须在悬浮分支里",
-            floating.contains("horizontal = FloatingSlotHorizontal") && !placeholder.contains("horizontal = FloatingSlotHorizontal"),
+            floating.contains("horizontal = FloatingSlotHorizontal") &&
+                !publicShell.contains("horizontal = FloatingSlotHorizontal"),
         )
         assertFalse(
-            "占位分支不许再用悬浮槽位的纵向留白（8dp）",
-            placeholder.contains("vertical = FloatingSlotVertical"),
+            "外层壳子不许再用悬浮槽位的纵向留白（8dp）—— 留白跟着槽位走，不跟着入口走",
+            publicShell.contains("vertical = FloatingSlotVertical"),
         )
         assertFalse(
-            "占位形态不许替栏补 navigationBarsPadding —— 三个栏各自都取了，壳子再加就是叠两层",
-            placeholder.contains("navigationBarsPadding()"),
+            "外层壳子不许替栏补 navigationBarsPadding —— 那一处只在悬浮分支的槽位上，栏自己不再取",
+            publicShell.contains("navigationBarsPadding()"),
+        )
+        assertFalse(
+            "外层壳子不许再长出 floating 参数：底栏全局统一为悬浮形态，两种材质只在栏的实现里分叉",
+            publicShell.contains("floating: Boolean"),
         )
     }
 
