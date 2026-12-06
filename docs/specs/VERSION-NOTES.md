@@ -194,7 +194,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    ② **交接帧被品牌名遮罩啃掉中段**：`WelcomeContent` 的品牌名块改为 `progress.name > 0f` 才组合 ——
    58dp 同色 `RevealCover` 不再压在 160dp 交接图标中段（2026-12-05 录屏 193–227 帧的「脸」）。
    新增 `AppNightModeTest` 4 条（三档映射 / 启动同步 / 改档同步 / 交接帧不组合）。
-   真机复验未做（装 474 beta 后看第二次冷启动的 system splash）。
+   真机复验（2026-12-06 22:07 录屏，见 `.local-plan/coldstart-20261206-2207/REPORT-474.md`）：
+   **A / B 通过**（暗底启动、交接字形完整）；C / D 仍在，由 475 处理。
+
+⑦ **冷启动 C / D + 搜索预填**（2026-12-06，versionCode 475）：
+   ① **冷启动欢迎页 → 主界面瞬切**：`PageSwitcher` 新增 `jumpWhen`；`LoginFlow` 认领冷启动判定，
+   只在首次 `Idle → LoggedIn` 瞬切（不播「新页从右滑入」）—— 474 录屏帧 118–150 的整屏横移
+   （约 150px、约 1 s，左缘露出欢迎页字形 / Branchba / 授权登录）消失；之后登出→登录仍播正常动效。
+   ② **首页首帧假空态**：`HomeScreen` 加 `reposLoading` / `eventsLoading`，首轮取数期间走
+   `HomeListSkeleton`，不再先写「暂无星标仓库 / 暂无最近活动」再换成内容（同一录屏 118–205 帧）。
+   ③ **搜索预填**：`SearchScreen` 接受 `initialQuery` / `initialType`；`MainScreen` 的路由与
+   首页「待我审查 / 分配给我」把查询词带进去（`review-requested:@me state:open type:pr` /
+   `assignee:@me state:open`），不再落到空白搜索页（issue #3 P1-6）。
+   新增 `ColdStartSwitchTest` 3 条；`:app` 全量单测通过。真机复验待 475 beta。
 
 ### 2.0.1
 
@@ -1831,7 +1843,10 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：474 → 424）
+## 三、`versionCode` 流水（当前：475 → 424）
+
+- **475**：冷启动 C / D + 搜索预填 —— `PageSwitcher.jumpWhen`（冷启动首跳瞬切）+ 首页首轮骨架 +
+  `SearchScreen(initialQuery, initialType)` 与两个入口的查询词；`ColdStartSwitchTest` 3 条。见 §二 2.0.2 ⑦。
 
 - **474**：冷启动 A / B —— 应用级夜间模式（启动窗口按 App 档位，API 31+）+ 交接帧品牌名遮罩
   改为 name 进度 > 0 才组合；新增 `AppNightModeTest` 4 条。见 §二 2.0.2 ⑥。

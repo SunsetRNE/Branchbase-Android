@@ -9,6 +9,9 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.branchbase.R
@@ -39,6 +42,13 @@ fun LoginFlow(
     // 活动账号 id：切号时它是 `key(...)` 的重建依据（见下面 LoggedIn 格子）
     val activeSession by SessionRepository.active.collectAsState()
     // 两个请求态都独立于页面状态（见 LoginState.KeyInput / OAuthIntroScreen 的注释）
+    // 冷启动判定：**在 LoginFlow 认领**（而不是 WelcomeScreen），这样下面「冷启动那次换页
+    // 是否瞬切」与品牌时刻共用同一次判定。认领一次后进程内不再变。
+    val coldStart = remember { BrandSession.claimColdStart() }
+    // 冷启动把欢迎页换成已登录主界面：这一跳不是用户导航，瞬切（不播 114px 横移）。
+    // 只在第一跳生效；之后登出→登录仍播正常动效。
+    var coldStartJump by remember { mutableStateOf(coldStart) }
+    LaunchedEffect(state) { if (state is LoginState.LoggedIn) coldStartJump = false }
     val keyBusy by viewModel.keyBusy.collectAsState()
     val keyError by viewModel.keyError.collectAsState()
     val oauthBusy by viewModel.oauthBusy.collectAsState()
@@ -100,6 +110,9 @@ fun LoginFlow(
                 modifier = Modifier.fillMaxSize(),
                 label = "login-step",
                 contentKey = { it::class },
+                jumpWhen = { from, to ->
+                    coldStartJump && from is LoginState.Idle && to is LoginState.LoggedIn
+                },
             ) { s ->
                 when (s) {
                     // 欢迎页：两种登录模式各一个入口（点进去各有流程要点介绍页）
@@ -108,6 +121,7 @@ fun LoginFlow(
                         onKeyLogin = { viewModel.showKeyIntro() },
                         vaultUnavailable = CredentialVault.unavailable,
                         brandMoment = true,
+                        coldStart = coldStart,
                     )
 
                     // 「为已有账号新增一个登录」的欢迎页（深度与 Idle 同档）。
@@ -116,6 +130,7 @@ fun LoginFlow(
                         onOAuthLogin = { viewModel.showOAuthIntro() },
                         onKeyLogin = { viewModel.showKeyIntro() },
                         brandMoment = false,
+                        coldStart = coldStart,
                     )
 
                     // 授权登录：流程要点介绍（含数字口令验证说明 + 渲染动画）。

@@ -50,6 +50,10 @@ fun SearchScreen(
      * 因此落点与返回栈行为完全一致，搜索结果页不需要自己拼导航。
      */
     onOpenInApp: (RepoDeepLink) -> Unit,
+    /** 站内入口带过来的预填查询词（«待我审查 / 分配给我»）；null = 普通搜索页。 */
+    initialQuery: String? = null,
+    /** 预填类型；与 [initialQuery] 一起用。 */
+    initialType: SearchType? = null,
 ) {
     LaunchedEffect(Unit) { Logger.ui("进入搜索页", "Compose") }
     val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optNonNullString("access_token") }.getOrNull() ?: ""
@@ -201,9 +205,20 @@ fun SearchScreen(
         }
     }
 
-    // 从结果进详情再返回：搜索词与条件还在（ViewModel），这里按缓存直出结果
+    // 从结果进详情再返回：搜索词与条件还在（ViewModel），这里按缓存直出结果。
+    // 带预填进来时由下面的 effect 接手，避免同一次进入搜两遍。
     LaunchedEffect(Unit) {
-        if (vm.hasPendingSession()) doSearch()
+        if (initialQuery.isNullOrBlank() && vm.hasPendingSession()) doSearch()
+    }
+
+    // 站内入口的预填（«待我审查 / 分配给我»）：把词与类型写进同一份 ViewModel 状态，
+    // 再走正常搜索路径（缓存命中就直出，不吃网络）。搜索页已在场时改入口也能生效。
+    LaunchedEffect(initialQuery, initialType) {
+        val q = initialQuery?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        query = q
+        initialType?.let { type = it }
+        persistOptions()
+        doSearch(forceRefresh = false)
     }
 
     /** 当前类型的已展示条数（分页推进与「已到底」判断共用）。 */

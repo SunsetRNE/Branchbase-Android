@@ -99,13 +99,15 @@ fun WelcomeScreen(
     /** 本机 Keystore 不可用：凭据只能留在内存，冷启需要重新登录（见 `CredentialVault`）。 */
     vaultUnavailable: Boolean = false,
     brandMoment: Boolean = true,
+    /** 是否本进程的第一次组合（由 `LoginFlow` 统一认领，见 `BrandSession`）。 */
+    coldStart: Boolean = true,
 ) {
     val context = LocalContext.current
     val reveal = LocalLoginThemeReveal.current
     // 首选项在 `MainActivity` 启动时已经加载过，这里的 getBoolean 只读内存。
     val firstLaunch = remember(brandMoment) { brandMoment && !brandMomentPlayed(context) }
-    // 只有本进程第一次组合才是冷启动；从子页返回、主题切换时重新组合都不该再播交接帧。
-    val coldStart = remember { BrandSession.claimColdStart() }
+    // 冷启动判定已由 `LoginFlow` 认领并传入（`BrandSession` 进程内只认第一次）：
+    // 从子页返回、主题切换时重新组合都不该再播交接帧。
 
     // 主题切换的圆形揭示只在欢迎页做（别的页有副作用，不能组合两份）—— 认领它。
     DisposableEffect(reveal) {

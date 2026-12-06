@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.branchbase.ui.search.SearchType
 import com.branchbase.ui.home.FrequentReposScreen
 import com.branchbase.ui.home.HomeScreen
 import com.branchbase.ui.navigation.BackStackController
@@ -105,6 +106,9 @@ fun MainScreen(
         }
     }
     var showSearch by remember { mutableStateOf(false) }
+    // 搜索页的预填（«待我审查 / 分配给我» 用）；null = 空搜索页
+    var searchQuery by remember { mutableStateOf<String?>(null) }
+    var searchType by remember { mutableStateOf<SearchType?>(null) }
     // 「常用仓库」置顶管理页（首页长按标题 / 点管理图标进入；见 FrequentReposScreen）
     var showFrequent by remember { mutableStateOf(false) }
     // 仓库页的返回栈（不是单个 `showRepo`）：仓库 A 里点开仓库 B（README 链接 / 复刻结果）
@@ -172,7 +176,11 @@ fun MainScreen(
         when (route) {
             MainRoute.Tabs -> Unit
             MainRoute.Profile -> showProfile = false
-            MainRoute.Search -> showSearch = false
+            MainRoute.Search -> {
+                showSearch = false
+                searchQuery = null
+                searchType = null
+            }
             MainRoute.FrequentRepos -> showFrequent = false
             is MainRoute.Repo -> closeRepo()
             is MainRoute.Security -> showSecurity = null
@@ -270,7 +278,13 @@ fun MainScreen(
                     // 搜索页（搜索框进入）
                     MainRoute.Search -> SearchScreen(
                         sessionJson = sessionJson,
-                        onBack = { showSearch = false },
+                        initialQuery = searchQuery,
+                        initialType = searchType,
+                        onBack = {
+                            showSearch = false
+                            searchQuery = null
+                            searchType = null
+                        },
                         // 结果点进仓库/issue/PR/提交/文件：与通知深链接同一条路由，
                         // 返回时回到搜索页（搜索词与结果由 SearchViewModel + 缓存保留）
                         onOpenInApp = { openRepo(it) },
@@ -314,7 +328,16 @@ fun MainScreen(
                                 NavDestination.Home -> HomeScreen(
                                     sessionJson = sessionJson,
                                     onProfileClick = { showProfile = true },
-                                    onSearchClick = { showSearch = true },
+                                    onSearchClick = {
+                                        searchQuery = null
+                                        searchType = null
+                                        showSearch = true
+                                    },
+                                    onOpenSearch = { query, type ->
+                                        searchQuery = query
+                                        searchType = type
+                                        showSearch = true
+                                    },
                                     onRepoClick = { fullName ->
                                         val parts = fullName.split("/")
                                         if (parts.size >= 2) openRepo(RepoDeepLink(parts[0], parts[1]))

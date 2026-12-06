@@ -298,6 +298,14 @@ fun <S : PageLevel> PageSwitcher(
      * 否则保存状态会被撑大、每次重组都要拼一遍长字符串。
      */
     saveableKey: (S) -> String = { contentKey(it)?.toString() ?: "null" },
+    /**
+     * 这一次换页是否**瞬切**（不播位移动画）。
+     *
+     * 冷启动把欢迎页换成已登录主界面时用：那一跳不是用户导航，播「新页从右滑入」会让整屏
+     * 横移（2026-12-05 录屏 228–230 帧，114px × 3 帧，旧页残片露在左缘）；它还会在首帧取数
+     * 期间停在半途。判据由调用方给（`LoginFlow` 只在「冷启动首次 Idle → LoggedIn」返回 true）。
+     */
+    jumpWhen: ((S, S) -> Boolean)? = null,
     content: @Composable AnimatedContentScope.(S) -> Unit,
 ) {
     // 页面离开组合（返回 / 切到别的路由）时，把这一格的 `rememberSaveable` 存起来；
@@ -313,8 +321,9 @@ fun <S : PageLevel> PageSwitcher(
         targetState = state,
         modifier = modifier,
         transitionSpec = {
-            if (!MotionRuntime.animates) {
-                // 动效关闭（设置里关 / 系统移除动画 / accessible 包）：两页都不播，当帧换内容
+            if (!MotionRuntime.animates || jumpWhen?.invoke(initialState, targetState) == true) {
+                // 动效关闭（设置里关 / 系统移除动画 / accessible 包），或调用方声明这一跳瞬切：
+                // 两页都不播，当帧换内容
                 EnterTransition.None togetherWith ExitTransition.None
             } else {
                 // 方向只由层级差决定；**同级不是「推进」**（例如仓库页里切 Tab），

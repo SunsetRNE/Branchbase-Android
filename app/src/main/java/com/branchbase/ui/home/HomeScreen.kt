@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.branchbase.ui.search.SearchType
 import com.branchbase.cache.PrefsJsonCache
 import com.branchbase.R
 import com.branchbase.cache.PageCache
@@ -108,6 +109,8 @@ fun HomeScreen(
     onRepoClick: (String) -> Unit = {},
     onOpenNotifications: () -> Unit = {},
     onEditFrequent: () -> Unit = {},
+    /** 带预填查询词的站内搜索（「待我审查 / 分配给我」用；空词入口仍走 [onSearchClick]）。 */
+    onOpenSearch: (String, SearchType) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val user = runCatching { JSONObject(sessionJson).getJSONObject("user") }.getOrNull()
@@ -124,6 +127,11 @@ fun HomeScreen(
 
     var repos by remember { mutableStateOf<List<RepoSummary>>(emptyList()) }
     var events by remember { mutableStateOf<List<Activity>>(emptyList()) }
+    // 首轮取数完成前**不许**把「空」当成结论：旧实现直接看 `isEmpty()`，
+    // 冷启动首帧会先写一句「暂无星标仓库 / 暂无最近活动」，0.94 s 后仓库卡才出现
+    // （2026-12-05 录屏 228–237 帧）。骨架 vs 空态是两件事。
+    var reposLoading by remember { mutableStateOf(true) }
+    var eventsLoading by remember { mutableStateOf(true) }
 
     // 置顶选择（本地、按账号）：`null` = 从没自定义过 → 走接口顺序。
     // 初始值在组合期读一次盘（prefs 已加载过，代价可忽略），effect 里每次回前台再重读。
@@ -145,39 +153,48 @@ fun HomeScreen(
     // 于是「跳缓存」这条路径再没有调用方 —— 留着它就是一段没人走的死代码。
     // 真要强制刷新：进管理页，那里右上角有刷新按钮。
     suspend fun loadRepos(): List<RepoSummary> {
-        val cacheKey = FrequentRepoSource.cacheKeyFor(pinned)
-        // 大 JSON 缓存：文件读写与解析都不在主线程（417 起从 SharedPreferences 拆出）。
-        // 新鲜（5 分钟内）就跳过网络；过期仍先直出，再回源覆盖。
-        val cached = PrefsJsonCache.readEntry(context, cacheKey)
-        if (cached != null) {
-            repos = withContext(Dispatchers.Default) { parseRepoList(cached.json) }
-            if (PrefsJsonCache.isFresh(cached.savedAtMs, System.currentTimeMillis())) return repos
-        }
-        RustBridge.getJson(host, token, FrequentRepoSource.pathFor(pinned))?.let { json ->
-            if (!json.startsWith("ERROR:")) {
-                repos = withContext(Dispatchers.Default) { parseRepoList(json) }
-                PrefsJsonCache.write(context, cacheKey, json)
+        try {
+            val cacheKey = FrequentRepoSource.cacheKeyFor(pinned)
+            // 大 JSON 缓存：文件读写与解析都不在主线程（417 起从 SharedPreferences 拆出）。
+            // 新鲜（5 分钟内）就跳过网络；过期仍先直出，再回源覆盖。
+            val cached = PrefsJsonCache.readEntry(context, cacheKey)
+            if (cached != null) {
+                repos = withContext(Dispatchers.Default) { parseRepoList(cached.json) }
+                if (PrefsJsonCache.isFresh(cached.savedAtMs, System.currentTimeMillis())) return repos
             }
+            RustBridge.getJson(host, token, FrequentRepoSource.pathFor(pinned))?.let { json ->
+                if (!json.startsWith("ERROR:")) {
+                    repos = withContext(Dispatchers.Default) { parseRepoList(json) }
+                    PrefsJsonCache.write(context, cacheKey, json)
+                }
+            }
+            return repos
+        } finally {
+            // 失败也算「这一轮结束了」：继续显示空态，而不是永远骨架（旧行为是静默空态）
+            reposLoading = false
         }
-        return repos
     }
 
     // 加载最近活动（先读缓存，再网络刷新）
     suspend fun loadEvents(refresh: Boolean) {
-        if (!refresh) {
-            val cached = PrefsJsonCache.readEntry(context, "recent_events")
-            if (cached != null) {
-                events = withContext(Dispatchers.Default) { parseActivities(cached.json) }
-                if (PrefsJsonCache.isFresh(cached.savedAtMs, System.currentTimeMillis())) return
+        try {
+            if (!refresh) {
+                val cached = PrefsJsonCache.readEntry(context, "recent_events")
+                if (cached != null) {
+                    events = withContext(Dispatchers.Default) { parseActivities(cached.json) }
+                    if (PrefsJsonCache.isFresh(cached.savedAtMs, System.currentTimeMillis())) return
+                }
             }
-        }
-        // 首页展示「我自己的活动」→ /user/events（含私有仓库）。
-        // 不要用 received_events：那是「我关注的人的活动」feed，通常为空。
-        RustBridge.getJson(host, token, "/user/events?per_page=50")?.let { json ->
-            if (!json.startsWith("ERROR:")) {
-                events = withContext(Dispatchers.Default) { parseActivities(json) }
-                PrefsJsonCache.write(context, "recent_events", json)
+            // 首页展示「我自己的活动」→ /user/events（含私有仓库）。
+            // 不要用 received_events：那是「我关注的人的活动」feed，通常为空。
+            RustBridge.getJson(host, token, "/user/events?per_page=50")?.let { json ->
+                if (!json.startsWith("ERROR:")) {
+                    events = withContext(Dispatchers.Default) { parseActivities(json) }
+                    PrefsJsonCache.write(context, "recent_events", json)
+                }
             }
+        } finally {
+            eventsLoading = false
         }
     }
 
@@ -345,7 +362,7 @@ fun HomeScreen(
                         scope.launch { loadTodoCounts() }
                     },
                     onOpenNotifications = onOpenNotifications,
-                    onOpenSearch = onSearchClick,
+                    onOpenSearch = onOpenSearch,
                 )
             }
 
@@ -376,7 +393,10 @@ fun HomeScreen(
                     onLongClick = onEditFrequent,
                 )
             }
-            if (repos.isEmpty()) {
+            if (reposLoading) {
+                // 首轮取数中：骨架，不写空态（见上方 reposLoading 的注释）
+                item { HomeListSkeleton(rows = 3) }
+            } else if (repos.isEmpty()) {
                 // 是哪个源空了就说哪个源的话：默认态（收藏仓库为空）和「置顶了但候选集为空」不是一回事
                 item {
                     EmptyState(
@@ -405,7 +425,9 @@ fun HomeScreen(
                     onAction = { scope.launch { loadEvents(true) } },
                 )
             }
-            if (events.isEmpty()) {
+            if (eventsLoading) {
+                item { HomeListSkeleton(rows = 3) }
+            } else if (events.isEmpty()) {
                 item { EmptyState(stringResource(R.string.state_no_recent_activity)) }
             } else {
                 items(events.take(3)) { act -> ActivityItem(act) }
@@ -517,7 +539,7 @@ private fun TodoGroup(
     onToggle: () -> Unit,
     onRetry: () -> Unit,
     onOpenNotifications: () -> Unit,
-    onOpenSearch: () -> Unit,
+    onOpenSearch: (String, SearchType) -> Unit,
 ) {
     HomeGroupCard {
         TodoHead(
@@ -559,7 +581,9 @@ private fun TodoGroup(
                             iconBg = Primer.SuccessSurface,
                             iconFg = Primer.Green500,
                             enabled = (reviews ?: 0) > 0,
-                            onClick = onOpenSearch,
+                            onClick = {
+                                onOpenSearch("review-requested:@me state:open type:pr", SearchType.ISSUES)
+                            },
                         )
                         TodoDivider()
                         TodoRow(
@@ -568,7 +592,9 @@ private fun TodoGroup(
                             iconBg = Primer.WarningSurface,
                             iconFg = Primer.WarningTextStrong,
                             enabled = (assigned ?: 0) > 0,
-                            onClick = onOpenSearch,
+                            onClick = {
+                                onOpenSearch("assignee:@me state:open", SearchType.ISSUES)
+                            },
                         )
                     }
                 }
@@ -964,6 +990,34 @@ private fun RepoCard(repo: RepoSummary, onClick: () -> Unit = {}) {
                     Text(forks, fontSize = 12.sp, color = Primer.TextSecondary)
                 }
             }
+        }
+    }
+}
+
+/**
+ * 首页列表骨架（常用仓库 / 最近活动共用）。
+ *
+ * 只在**首轮取数**期间出现：旧实现拿 `isEmpty()` 当判据，首帧先断言「暂无…」，
+ * 数据回来再换成内容 —— 冷启动那 0.94 s 是一句假话（2026-12-05 录屏 228–237 帧）。
+ * 与 `TodoSkeleton` 同一套 22dp 图标牌 + 两行条，尺寸对齐行卡，数据到达时不跳。
+ */
+@Composable
+private fun HomeListSkeleton(rows: Int) {
+    repeat(rows) { index ->
+        Row(
+            Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(Primer.Gray150))
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Box(Modifier.width(150.dp).height(11.dp).clip(RoundedCornerShape(3.dp)).background(Primer.Gray150))
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.width(92.dp).height(9.dp).clip(RoundedCornerShape(3.dp)).background(Primer.Gray150))
+            }
+        }
+        if (index < rows - 1) {
+            Box(Modifier.fillMaxWidth().height(1.dp).padding(horizontal = 16.dp).background(Primer.Gray100))
         }
     }
 }
