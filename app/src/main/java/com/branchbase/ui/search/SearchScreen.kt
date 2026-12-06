@@ -6,11 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.branchbase.R
 import com.branchbase.cache.SearchCacheDatabase
@@ -35,8 +32,6 @@ import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.repository.RepoDeepLink
 import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.morph.AnimatedMorphIcon
-import com.branchbase.ui.theme.morph.MorphIcons
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 /**
@@ -475,15 +470,6 @@ fun SearchScreen(
                 persistOptions()
                 // 矩阵变了就按新条件重搜（缓存命中时是瞬时的）；没搜过就等用户自己按搜索
                 if (searched && query.isNotBlank()) doSearch()
-            },
-            // 高级筛选行的 +/− 形变图标：台账在壳里，模块经插槽拿（颜色由模块经 LocalContentColor 给）
-            toggleIcon = { expanded ->
-                AnimatedMorphIcon(
-                    pair = MorphIcons.PlusMinus,
-                    target = expanded,
-                    tint = LocalContentColor.current,
-                    modifier = Modifier.size(14.dp),
-                )
             },
         )
     }

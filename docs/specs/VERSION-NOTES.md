@@ -1532,9 +1532,73 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
      —— 印证「签名块 / zip 噪声」的判断；⑤ 文件头 / KDoc 里的键数与「为什么壳还留着薄封装」的理由要跟着改
      （`BrowseText.kt` 54 → 52 / 139 → 141、`BrowseTextShell.kt` 54 → 52、`RelativeTime.kt` 的注入理由已删）。
 
+     ㊳ **B7b：`ui/theme/morph/` 整包搬进 `:ui-kit`，并收回 B6c 接的 `toggleIcon` 插槽**
+     （2026-12-06，versionCode 463）：
+     B6c 把搜索页的只读渲染搬进 `:feature-browse` 时，高级筛选行左侧那枚「加号 ⇄ 减号」形变图标留在壳里
+     （`ui/theme/morph/`，6 文件 / 1,576 行），模块只能经 `toggleIcon` 插槽向壳要。本单把台账搬进 `:ui-kit`
+     —— 它本来就只依赖 `:ui-kit` 的 `AnimatedStateIcon` 与 `BranchbaseIcons`，零 `:app` 耦合、零 `R`、
+     零硬编码颜色 —— 插槽随之收回。
+
+     - **搬进 `:ui-kit`**（`ui-kit/src/main/java/com/branchbase/ui/theme/morph/`，包名与文件名都不变，
+       6 个文件**逐字节照搬**）：`MorphGeometry.kt` 447 + `MorphIcon.kt` 160 + `MorphIcons.kt` 94 +
+       `MorphParsing.kt` 398 + `MorphPlan.kt` 430 + `MorphSpring.kt` 47 = **1,576 行**。
+       无 facade 撞类、无新 Gradle 依赖（`:ui-kit` 已有 `:theme-api` + Compose BOM + ui + material3 + coroutines）。
+     - **测试随搬 8 个文件 / 52 条**：7 个用了 `internal` 符号（`MorphAnalyzer` / `MorphSampling` / `MorphGate` /
+       `MorphParsing` / `Polyline` / `normalize` / `mapIndex` / `approximately` / `bboxHeight`）的必须进 `:ui-kit`
+       （`:app` 跨模块读不到 `internal`），`MorphSpringTest` 是模块纯断言、按「纯函数断言随代码搬」的惯例一起搬。
+       `MorphWiringTest` 是接线 / 源码扫描钉子，**留在 `:app`**。`:app` 1669 → **1617 / 0 / 1 skipped**、
+       `:ui-kit` 12 → **64 / 0 / 0**，其余六个模块不变。
+     - **收回插槽**：模块 `SearchOptionsSheet` 与 `AdvancedOptionRow` 的
+       `toggleIcon: @Composable (expanded: Boolean) -> Unit` 形参删掉，`AdvancedOptionRow` 在原来那层
+       `CompositionLocalProvider(LocalContentColor provides if (value != null) Primer.Blue500 else Primer.IconSecondary)`
+       里直接调壳原来传的那段代码（逐字照搬）：
+       `AnimatedMorphIcon(pair = MorphIcons.PlusMinus, target = expanded, tint = LocalContentColor.current, modifier = Modifier.size(14.dp))`
+       —— 「这条筛选有没有填值」决定颜色的口径不变。壳的 `SearchScreen.kt` 删掉整个 `toggleIcon = { … }` 实参，
+       以及随之未使用的 5 个 import（`LocalContentColor` / `AnimatedMorphIcon` / `MorphIcons` / `size` / `dp`）。
+     - **钉子跟着翻**：`SearchRowsShellWiringTest` 的禁词清单去掉 `AnimatedMorphIcon` / `MorphIcons`
+       （模块现在合法地用它们），插槽断言改成「模块必须真的渲染形变组件并引用 `MorphIcons.PlusMinus`、
+       模块里不许再有 `toggleIcon`、壳里不许再有 `toggleIcon` 与 `MorphIcons.PlusMinus`」；
+       `MorphWiringTest` 的扫描路径改读 `../ui-kit/src/main/java/com/branchbase/ui/theme/morph/MorphIcon.kt`，
+       「壳里恰好一处 `MorphIcons.PlusMinus`」翻转成「模块里必须引用、壳里不许引用」；
+       `MoreBubble.kt` 仍然用 `AnimatedMorphIcon` / `MorphIcons.MoreOpen`，那四条断言原样保留。
+     - **文案 / 键**：本单不动任何键（`BrowseTextKey` 52 / `BrowseOwnedKey` 141 / `BrowsePluralKey` 4，
+       模块 `res` 两份各 141 条）；`baseline-prof.txt` 里没有形变条目，一行未改。
+     - **与交接单的出入**：交接单把这一单写成「B7 可以考虑整包搬 `:ui-kit`（搬完就能收回插槽）」——
+       落地时确认它比预想的更干净：6 个文件的 `com.branchbase` import 只有两个（都是 `:ui-kit` 自己的），
+       所以是**逐字节搬 + 删一个形参**，没有需要改可见性的符号。
+
+     **本批改变了模块 ABI**（规格 §4.3）：`SearchOptionsSheet` 少一个形参、`:ui-kit` 新增 6 个文件的全部符号。
+     验证：本机 `:app:testDebugUnitTest` **1617 / 0 / 1 skipped**（1669 − 随搬的 52 条）、
+     `:feature-browse` **152 / 0 / 0**、`:ui-kit` **64 / 0 / 0**（12 + 52）、`:core-json` 14、`:editor` 17、
+     `:joblogs` 22、`:downloader` 47、`:imageviewer` 10；`assembleDebug`（6m42s）与 `assemblePerfBeta`（19m11s）
+     分开跑，两个包 `aapt2` 都是 **versionCode 463**；debug **34,650,229 B**（462 是 34,650,233，−4 B）、
+     perfBeta **17,625,720 B**（与 462 逐字节同体积）；`apk-stats` class_defs **6,307**、icons 0、
+     `Lcom/branchbase/*` 11、`baseline.prof` 6,053 B / profm 721 B，四项断言通过；模块源码扫描
+     0 处 `com.branchbase.R` / `AppPrefs` / `SessionRepository` / `RustBridge`，搬过去的 6 个文件里
+     0 处 `R.` 与 0 个十六进制颜色字面量（`MorphIcon.kt:106` 的 KDoc 代码示例里出现过一次 `Primer.IconSecondary`，
+     是注释不是依赖）；`check-i18n.py --root .`（3 条提示）、`variants-test.sh`、`variant-matrix.py --check` 通过；
+     未改 Rust（cargo test 未跑）。**真机冒烟未验**（本会话未获授权操作实体手机）。
+     **踩点**：① **「模块经插槽向壳要的东西」在台账搬进共享底座后要一并收回** —— 插槽是 B6c 的临时桥，
+     留在那里就等于把「模块不依赖壳」这条保证写死在形参上；② **搬整包前先数它的 `com.branchbase` import**
+     （本单只有两个、都在 `:ui-kit` 自己家里，所以是零改动搬）；③ 用 `internal` 符号的测试必须跟着搬，
+     留在 `:app` 会编译不过（跨模块读不到 `internal`）；④ 搬走后壳的 import 要清到「本单新变成未使用」为止
+     （本单 5 个），本来就未使用的那些仍不夹带；⑤ 钉子要**翻面**而不是删掉 ——
+     「壳里恰好一处」变成「模块里必须有一处、壳里不许有」，否则回退成插槽时没人拦。
+
 ---
 
-## 三、`versionCode` 流水（当前：462 → 424）
+## 三、`versionCode` 流水（当前：463 → 424）
+
+- **463**：B7b —— `ui/theme/morph/` 整包（6 文件 / 1,576 行）**逐字节**搬进 `:ui-kit`
+  （包名与文件名不变；它只依赖 `:ui-kit` 的 `AnimatedStateIcon` 与 `BranchbaseIcons`，零 `:app` 耦合）；
+  8 个测试文件 / 52 条随搬（7 个用 `internal` 符号的必须搬，`MorphSpringTest` 按惯例一起搬，
+  `MorphWiringTest` 留 `:app`）→ `:app` 1669 → **1617 / 0 / 1**、`:ui-kit` 12 → **64 / 0 / 0**；
+  B6c 接的 `toggleIcon` 插槽收回（`SearchOptionsSheet` / `AdvancedOptionRow` 少一个形参，
+  模块在原来的 `CompositionLocalProvider(LocalContentColor …)` 里直接调 `AnimatedMorphIcon`，
+  壳删掉实参与 5 个随之未使用的 import）；`SearchRowsShellWiringTest` / `MorphWiringTest` 翻面。
+  不动任何键与 `res`、`baseline-prof.txt` 一行未改。
+  **改变了模块 ABI**；两个包 `aapt2` 都是 463 —— 见 §二 2.0.1 ㊳（一次提交，故 +1）。
+  下一单 B7c = 464（`:ui-kit` / `:theme-api` 包名收敛）。
 
 - **462**：B7a —— 模块不再向壳要它自己已经有的东西 + 模块内删重复：三个内容页
   （`IssueDetailContent` / `PullDetailContent` / `CommitDetailContent`）的

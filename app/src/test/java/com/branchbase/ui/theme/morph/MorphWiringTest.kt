@@ -1,7 +1,6 @@
 package com.branchbase.ui.theme.morph
 
 import java.io.File
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,11 +21,15 @@ class MorphWiringTest {
     private val appRoot = File("src/main/java/com/branchbase")
     private val searchScreen = File(appRoot, "ui/search/SearchScreen.kt")
     private val moreBubble = File(appRoot, "ui/navigation/MoreBubble.kt")
-    private val morphIcon = File(appRoot, "ui/theme/morph/MorphIcon.kt")
+
+    /** B7b 起形变台账（6 个文件）搬进 `:ui-kit`，包名不变 —— 源码扫描的路径跟着搬。 */
+    private val uiKitRoot = File("../ui-kit/src/main/java/com/branchbase")
+    private val morphIcon = File(uiKitRoot, "ui/theme/morph/MorphIcon.kt")
 
     /**
      * B6c（versionCode 459）起搜索页的只读渲染搬进 `:feature-browse`：抽屉 / 分段 / 浮层卡 /
-     * 分页页脚在模块的这两个文件里，壳的 `SearchScreen.kt` 只剩取数容器 + 形变图标那一处注入。
+     * 分页页脚在模块的这两个文件里，壳的 `SearchScreen.kt` 只剩取数容器
+     * （B7b 起形变图标也归模块渲染，壳不再注入）。
      */
     private val moduleRoot = File("../feature-browse/src/main/java/com/branchbase/ui/search")
     private val moduleFiles = listOf(File(moduleRoot, "SearchRows.kt"), File(moduleRoot, "SearchOptionsContent.kt"))
@@ -41,14 +44,17 @@ class MorphWiringTest {
 
     @Test
     fun `检索页的选项按钮接了形变台账`() {
-        val text = source(searchScreen)
-        // 类型 / 排序下拉与过滤按钮已收进抽屉：选中态由 CardSegments 的滑动胶囊表达，
-        // 搜索页里只剩高级筛选这一对 +/− 还需要形变（展开 ⇄ 收起）。
-        assertEquals("高级筛选的 +/−", 1, Regex("MorphIcons\\.PlusMinus").findAll(text).count())
+        // B7b 起形变台账搬进 `:ui-kit`：高级筛选这一对 +/− 由模块自己渲染，壳不再注入插槽。
+        // 类型 / 排序下拉与过滤按钮已收进抽屉：选中态由 CardSegments 的滑动胶囊表达。
+        val options = source(File(moduleRoot, "SearchOptionsContent.kt"))
+        assertTrue("高级筛选的 +/− 必须在模块里引用台账", options.contains("MorphIcons.PlusMinus"))
         assertTrue(
             "高级筛选行必须真的渲染形变组件",
-            Regex("AnimatedMorphIcon\\(").findAll(text).count() >= 1,
+            options.contains("AnimatedMorphIcon("),
         )
+        val text = source(searchScreen)
+        assertFalse("形变图标已归模块，壳里不许再引用 PlusMinus", text.contains("MorphIcons.PlusMinus"))
+        assertFalse("形变图标已归模块，壳里不许再渲染形变组件", text.contains("AnimatedMorphIcon("))
         assertFalse(
             "类型/排序下拉箭头已随下拉收进抽屉，分段控件负责选中态",
             text.contains("MorphIcons.ChevronDownUp"),
@@ -65,7 +71,7 @@ class MorphWiringTest {
 
     @Test
     fun `加减号不再用字符硬切`() {
-        // B6c 起这一行在模块里（壳只注入形变图标本体）
+        // B6c 起这一行在模块里（B7b 起形变图标本体也由模块渲染）
         val text = moduleSource()
         assertFalse(
             "「+ / −」两个字符的硬切已经被形变替换，别退回去",

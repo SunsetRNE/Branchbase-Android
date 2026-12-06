@@ -55,8 +55,6 @@ class SearchRowsShellWiringTest {
             // 写链路与失败判定
             "ListError", "RepoAccessActions", "repoAccessHint", "scopeVerdict", "engineErrorText",
             "ui.decision",
-            // 形变台账在壳里（模块只用插槽）
-            "AnimatedMorphIcon", "MorphIcons",
             // 资源：`:app` 的 R 类不许进模块（独占键读模块自己的 R，且只经 `browseText` 那一处）
             "com.branchbase.R", "R.string.", "R.plurals.", "stringResource(",
         )
@@ -78,10 +76,19 @@ class SearchRowsShellWiringTest {
             "模块不许引用壳的头像组件",
             Regex("""\bAvatar\b""").containsMatchIn(source(moduleRows)),
         )
-        // 形变图标必须是插槽（壳在调用点注入）
+        // 形变图标由模块自己渲染（B7b 起形变台账在 `:ui-kit`，模块不再经插槽向壳要图标）
+        val moduleOptionsSource = source(moduleOptions)
         assertTrue(
-            "高级筛选行的图标必须是插槽：SearchOptionsSheet 透传，AdvancedOptionRow 收下",
-            source(moduleOptions).contains("toggleIcon: @Composable (expanded: Boolean) -> Unit"),
+            "高级筛选行必须真的渲染形变组件",
+            moduleOptionsSource.contains("AnimatedMorphIcon("),
+        )
+        assertTrue(
+            "高级筛选行必须引用台账里的 PlusMinus",
+            moduleOptionsSource.contains("MorphIcons.PlusMinus"),
+        )
+        assertFalse(
+            "形变图标不再是插槽：模块里不许再有 toggleIcon",
+            moduleOptionsSource.contains("toggleIcon"),
         )
         // 行卡与抽屉本身要在（少一个就是「搬了但没接」）
         val rows = source(moduleRows)
@@ -138,6 +145,9 @@ class SearchRowsShellWiringTest {
         assertTrue("壳漏接了这些（或取数不再在壳里）：$missing", missing.isEmpty())
         // 计数条的语义色与结果单位都由模块按类型自己算（`ResultCountBar(type, …)`），壳不再传
         assertFalse("壳不许再自己算计数条的语义色", src.contains("searchTypeRole("))
+        // B7b 起形变图标归模块渲染：壳里不许再有插槽，也不再引用台账里的 PlusMinus
+        assertFalse("壳不许再注入形变图标插槽", src.contains("toggleIcon"))
+        assertFalse("高级筛选的 +/− 形变已搬进模块，壳不许再引用 PlusMinus", src.contains("MorphIcons.PlusMinus"))
         assertTrue(
             "计数条由模块按类型自己取语义色与单位",
             source(moduleRows).contains("fun ResultCountBar(type: SearchType"),

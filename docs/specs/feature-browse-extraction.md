@@ -297,7 +297,7 @@ interface BrowseEnhancements {
 | **B6d（460）** ✅ 已落地 | 首页 / 常用仓库页只读内容 | 模块新文件 `ui/home/FrequentRepoRows.kt`（常用仓库页 5 个组件）+ `ui/home/HomeRows.kt`（`RepoBadges` / `ActivityItem` / `langColor` / `RepoSummary` / `Activity` / `parseRepoList` / `parseActivities`）+ `TodoState.kt` 整文件；`HomeScreen` 本体（1,167 → 984 行）与 `FrequentReposScreen` 本体（565 → 226 行）与两个 store 留 `:app` | 13 个独占键成对搬进模块 `res`（各 126 → 139 条）+ 2 个共享键进 `BrowseTextKey`；**本单没有独占复数键**（`home_todo_pending` 的唯一引用点在留壳的折叠头里，模块零调用方，按 §6 不建表）；`:app` 新增 `HomeRowsShellWiringTest` 4 条 | 逐件移回 |
 | **B6e（461）** ✅ 已落地 | 文件查看器只读块 | 模块新文件 `ui/repository/FileViewerReadOnly.kt`：`FeedbackBar`（转 public）+ `parseLineRange` + 函数级拆出的只读正文 `FileViewerReadOnlyBody` 与顶栏 `FileViewerTopBar`；`FileViewerScreen` 本体（编辑器 / 草稿 / 提交 / 13 个决策页）留 `:app`（1,530 → 1,419 行） | `:app` 新增 `FileViewerReadOnlyShellWiringTest` 4 条；`FileEditorDraftTest` / `FileViewerThemeTest` / `EmphasisSurfaceColorTest` 改读模块文件（`FileEditorWiringTest` 钉的本体留壳，一行未改） | 逐件移回 |
 | **B7a（462）** ✅ 已落地 | 模块不再向壳要它自己已经有的东西 + 模块内删重复（**B7 由本会话按授权拆成 B7a / B7b / B7c**） | 三个内容页的 `relativeTime` 形参；`ResultCountBar` 的 `unit` / `role`；`SearchRows` 的私有 `langColor` / `formatCount`；`SearchOptionsContent` 的 9 个颜色字面量 | 两颗壳接线钉子改成反向断言（壳不许再注入相对时间 / 不许自己算语义色）；`SearchRowsShellWiringTest` 钉「模块不许再抄一份语言色与计数格式化」；八项单测条数与 461 逐条相同 | 恢复形参与两份私有函数 |
-| **B7b（463）** | `ui/theme/morph/` 整包搬进 `:ui-kit` + 收回 `toggleIcon` 插槽 | 6 文件 / 1,576 行 + 7 个测试文件 | `SearchRowsShellWiringTest` 的禁词与插槽断言、`MorphWiringTest` 的路径与「壳里恰好一处」断言 | 文件移回 |
+| **B7b（463）** ✅ 已落地 | `ui/theme/morph/` 整包搬进 `:ui-kit` + 收回 `toggleIcon` 插槽 | 6 文件 / 1,576 行（逐字节搬）+ 8 个测试文件 / 52 条随搬 | `SearchRowsShellWiringTest` 的禁词与插槽断言翻面、`MorphWiringTest` 的路径改读 `../ui-kit/…` 且「壳里恰好一处」翻成「模块里必须有一处、壳里不许有」；`:app` 1669 → 1617、`:ui-kit` 12 → 64 | 文件移回 |
 | **B7c（464）** | 包名收敛：`:ui-kit` → `com.branchbase.uikit*`、`:theme-api` → 扁平 `com.branchbase.theme`；`PLAN` 推进到 `:appLite` 壳 | 130 文件 / 545 条 import + 21 个同包非限定引用 + `baseline-prof.txt` 6 条 + `tools/icons/generate.py` 两处 | 21 颗按路径钉子改根；`ThemeConvergenceTest` 先补存在性断言（否则改名后静默空过）；两个包 `aapt2` 与 `apk-stats` 四项 | 改回原包名 |
 
 **每批的共同门禁**：`cargo test`（未改 Rust 时只跑基线）→ `:app:testDebugUnitTest` + 相关模块测试 →
@@ -916,11 +916,31 @@ Beta 的 `package · perfBeta` 抬 JVM 内存（实验，实测 R8 段 4.5m → 
 5. **本批改变了模块 ABI**：三个内容页各少一个形参、`ResultCountBar` 换签名、`BrowseTextKey` −2 /
    `BrowseOwnedKey` +2。
 
-**B7b（463，待做）**：`ui/theme/morph/` 整包（6 文件 / 1,576 行）搬进 `:ui-kit` —— 它的全部 import 只有
-`kotlin.math` + Compose + `:ui-kit` 的 `AnimatedStateIcon` 与 `BranchbaseIcons`，零 `:app` 耦合、零 `R`、
-零硬编码颜色；7 个用了 `internal` 符号的测试文件随搬，`MorphWiringTest` 的三条路径要改；搬完收回 B6c 接的
-`toggleIcon` 插槽（`SearchOptionsSheet` → `AdvancedOptionRow` → 壳的调用点），并改三颗钉子
-（`SearchRowsShellWiringTest` 的禁词与插槽断言、`MorphWiringTest` 的「壳里恰好一处 `MorphIcons.PlusMinus`」）。
+**B7b 已在 `versionCode 463` 落地**（`ui/theme/morph/` 整包搬进 `:ui-kit` + 收回 `toggleIcon` 插槽）：
+
+1. **搬进 `:ui-kit`**（`ui-kit/src/main/java/com/branchbase/ui/theme/morph/`，包名与文件名不变，6 个文件**逐字节照搬**）：
+   `MorphGeometry.kt` 447 + `MorphIcon.kt` 160 + `MorphIcons.kt` 94 + `MorphParsing.kt` 398 + `MorphPlan.kt` 430 +
+   `MorphSpring.kt` 47 = **1,576 行**。它们的 `com.branchbase` import 只有两个 —— `:ui-kit` 自己的
+   `AnimatedStateIcon`（`Motion.kt`）与 `BranchbaseIcons`；零 `:app` 耦合、零 `R`、零硬编码颜色，
+   所以不需要改任何可见性，也没有新 Gradle 依赖。
+2. **测试随搬 8 个文件 / 52 条**：7 个用了 `internal` 符号（`MorphAnalyzer` / `MorphSampling` / `MorphGate` /
+   `MorphParsing` / `Polyline` / `normalize` / `mapIndex` / `approximately` / `bboxHeight`）的必须进 `:ui-kit`
+   （`:app` 跨模块读不到 `internal`），`MorphSpringTest` 是模块纯断言、按「纯函数断言随代码搬」一起搬；
+   `MorphWiringTest` 是接线 / 源码扫描钉子，留在 `:app`。`:app` 1669 → **1617 / 0 / 1 skipped**、
+   `:ui-kit` 12 → **64 / 0 / 0**。
+3. **收回插槽**：`SearchOptionsSheet` 与 `AdvancedOptionRow` 的 `toggleIcon: @Composable (expanded: Boolean) -> Unit`
+   形参删掉，`AdvancedOptionRow` 在原来那层 `CompositionLocalProvider(LocalContentColor provides …)` 里直接调
+   壳原来传的那段代码（逐字照搬）：
+   `AnimatedMorphIcon(pair = MorphIcons.PlusMinus, target = expanded, tint = LocalContentColor.current, modifier = Modifier.size(14.dp))`
+   —— 「这条筛选有没有填值」决定颜色的口径不变。壳的 `SearchScreen.kt` 删掉整个实参与 5 个随之未使用的 import。
+4. **钉子翻面**：`SearchRowsShellWiringTest` 的禁词清单去掉 `AnimatedMorphIcon` / `MorphIcons`，插槽断言改成
+   「模块必须真的渲染形变组件并引用 `MorphIcons.PlusMinus`、模块里不许再有 `toggleIcon`、壳里不许再有
+   `toggleIcon` 与 `MorphIcons.PlusMinus`」；`MorphWiringTest` 的扫描路径改读 `../ui-kit/…/morph/MorphIcon.kt`，
+   「壳里恰好一处 `MorphIcons.PlusMinus`」翻转成「模块里必须引用、壳里不许引用」；`MoreBubble.kt` 仍用
+   `AnimatedMorphIcon` / `MorphIcons.MoreOpen`，那四条断言原样保留。
+5. **不动**：任何键与 `res`（`BrowseTextKey` 52 / `BrowseOwnedKey` 141 / `BrowsePluralKey` 4、模块 `res` 各 141 条）、
+   `baseline-prof.txt`（没有形变条目）。
+6. **本批改变了模块 ABI**：`SearchOptionsSheet` 少一个形参、`:ui-kit` 新增 6 个文件的全部符号。
 
 **B7c（464，待做）**：包名收敛 —— `:ui-kit` 的 4 个包 → `com.branchbase.uikit` / `.icons` / `.navigation` /
 `.theme`，`:theme-api` 的 5 个文件 → **扁平 `com.branchbase.theme`**（不是按子路径镜像推出来的

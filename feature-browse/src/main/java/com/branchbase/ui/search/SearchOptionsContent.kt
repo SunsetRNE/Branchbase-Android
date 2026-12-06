@@ -61,6 +61,8 @@ import com.branchbase.ui.theme.CardShadowLevel
 import com.branchbase.ui.theme.LanguageColors
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
+import com.branchbase.ui.theme.morph.AnimatedMorphIcon
+import com.branchbase.ui.theme.morph.MorphIcons
 
 /**
  * 搜索选项抽屉的**只读渲染**（versionCode 459 / B6c）。
@@ -71,11 +73,10 @@ import com.branchbase.ui.theme.TintRole
  * 搜索卡上那排选项徽标的折算（[optionBadges]）和两张纯表（`sortOptions` / `advancedFilters`）。
  * 留在壳里的是**记忆与取数**：四维矩阵的落盘读写、保留状态、关抽屉后按新矩阵重搜。
  *
- * ## 形变图标是插槽
+ * ## 形变图标
  *
- * 高级筛选行左侧的加号 ⇄ 减号由壳注入（[SearchOptionsSheet] 的 `toggleIcon`）：
- * 形变台账住在壳的 `ui/theme/morph/`，那是另一单的范围，模块不依赖它。
- * 「这条筛选有没有填值」决定图标颜色，模块用 `LocalContentColor` 把它交给插槽里的图标。
+ * 高级筛选行左侧的加号 ⇄ 减号走 `:ui-kit` 的共享形变台账（做形变还是降级由台账决定）。
+ * 「这条筛选有没有填值」决定图标颜色，模块用 `LocalContentColor` 把它交给图标。
  *
  * ## 文案
  *
@@ -135,8 +136,6 @@ fun SearchOptionsSheet(
     onAdvancedChange: (String, String) -> Unit,
     onClearAdvanced: () -> Unit,
     onDismiss: () -> Unit,
-    /** 高级筛选行左侧的展开 / 收起图标（形变由壳注入，模块不依赖壳的形变台账）。 */
-    toggleIcon: @Composable (expanded: Boolean) -> Unit,
 ) {
     var tab by remember { mutableStateOf(SearchOptionsTab.TARGET) }
     var expandedFilter by remember { mutableStateOf<String?>(null) }
@@ -287,7 +286,6 @@ fun SearchOptionsSheet(
                                         onAdvancedChange(name, value)
                                         expandedFilter = null
                                     },
-                                    toggleIcon = toggleIcon,
                                 )
                             }
                         }
@@ -354,7 +352,7 @@ private fun LanguageDot(color: Color) {
 }
 
 /**
- * 高级筛选一行：卡片本体点一下展开/收起输入框（左侧图标由壳注入，见 [toggleIcon]），
+ * 高级筛选一行：卡片本体点一下展开/收起输入框（左侧图标走 `:ui-kit` 的共享形变台账），
  * 展开后在卡下方补一条输入行 —— 与旧过滤手板同一套交互，只是外面换成了抽屉里的行卡。
  */
 @Composable
@@ -365,7 +363,6 @@ private fun AdvancedOptionRow(
     expanded: Boolean,
     onToggle: () -> Unit,
     onApply: (String) -> Unit,
-    toggleIcon: @Composable (expanded: Boolean) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Row(
@@ -380,12 +377,17 @@ private fun AdvancedOptionRow(
                 Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(Primer.Gray150),
                 contentAlignment = Alignment.Center,
             ) {
-                // 图标本体由壳注入（模块不依赖壳的形变台账）；颜色跟着「这条筛选有没有填值」走，
-                // 经 LocalContentColor 交给插槽里的图标。
+                // 图标本体走 `:ui-kit` 的共享形变台账；颜色跟着「这条筛选有没有填值」走，
+                // 经 LocalContentColor 交给图标。
                 CompositionLocalProvider(
                     LocalContentColor provides if (value != null) Primer.Blue500 else Primer.IconSecondary,
                 ) {
-                    toggleIcon(expanded)
+                    AnimatedMorphIcon(
+                        pair = MorphIcons.PlusMinus,
+                        target = expanded,
+                        tint = LocalContentColor.current,
+                        modifier = Modifier.size(14.dp),
+                    )
                 }
             }
             Spacer(Modifier.width(8.dp))
