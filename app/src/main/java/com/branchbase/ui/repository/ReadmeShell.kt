@@ -103,8 +103,10 @@ internal object AppBrowseServices : BrowseServices {
     ): String = RustBridge.resolveLink(url, host, owner, repo, branch, baseDir, currentUser)
 
     // 单一真源：正文页的图片鉴权与下载器 / 账号检查走同一份判据（强制 https + 受控域名 + 跨域不带 token）
+    // 必须写限定名：同名成员优先于 `import com.branchbase.core.authorizationFor`，
+    // 不带限定名会调用自身 → 无限递归（448 引入，464 真机 StackOverflowError）
     override fun authorizationFor(url: String, accountHost: String, token: String): String? =
-        authorizationFor(url, accountHost, token)
+        com.branchbase.core.authorizationFor(url, accountHost, token)
 
     override fun log(message: String, tag: String) = Logger.local(message, tag)
 

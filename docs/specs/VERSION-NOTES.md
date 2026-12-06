@@ -1724,19 +1724,40 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
      真正收敛的结论是「这条路被 §4.2 取代」，那就该把代码删掉而不是让草案一直挂在公开面上：
      一个没人实现的公开契约，对未来的第三方插件作者是负资产。
 
+     ㊷ **正文页鉴权委派自我递归：限定名 + 行为钉子**
+     （2026-12-06，versionCode 467）：
+     `ReadmeShell.kt` 的 `AppBrowseServices.authorizationFor` 方法体写成**不带限定名**的
+     `authorizationFor(url, accountHost, token)`；同名成员优先于文件顶部
+     `import com.branchbase.core.authorizationFor`，调用解析到自身 → 无限递归。
+     真机（VC 464，2026-12-06 15:37）进入 `SunsetRNE/Branchbase-Android` 仓库详情页、
+     正文装载后 `main` 线程 `StackOverflowError`（stack 989KB），栈顶反复是该行。
+
+     - **为什么 448 起没被发现**：`ReadmeShellWiringTest` 把未限定写法当「壳已接上」的必需字符串
+       钉着 —— 它只证明「写了哪几个字」，证明不了「调用解析到谁」。
+     - **修**：改成 `com.branchbase.core.authorizationFor(...)`（一行），补注释说明成员遮蔽。
+     - **焊死**：新增 `ReadmeAuthDelegationTest`（2 例）直接调壳的实现、与顶层判据对拍；
+       `ReadmeShellWiringTest` 的 required 改成限定名，并新增两条禁止：`= authorizationFor(`
+       与泛化的「`= <name>(` + 同文件 `override fun <name>(`」自我委派。泛化扫描
+       `app/src/main` 222 个 .kt + 其余模块 110 个 .kt：**0 处**同类隐患。
+     - **红→绿**：修前 `ReadmeAuthDelegationTest` 2/2 以 `StackOverflowError`（第 107 行）失败；
+       修后窄跑 `ReadmeAuthDelegationTest` + `ReadmeShellWiringTest` **4/4 通过**；
+       `:app:compileDebugUnitTestKotlin` 全量编译通过。整包 `com.branchbase.ui.repository.*`
+       在单槽 20 分钟上限被杀（exit 124，本机限制，不是用例失败）。
+     - **未做**：真机复验（纯 Kotlin 逻辑，单测已直接覆盖委派目标）。
+
+
 
 ---
 
-## 三、`versionCode` 流水（当前：466 → 424）
+## 三、`versionCode` 流水（当前：467 → 424）
 
-- **465**：底栏全局统一为悬浮形态 —— 壳子删掉 `floating` 参数与占位分支（只剩悬浮），三处整宽占位栏
-  （`BranchbaseNavigationBar` / `RepoBottomBar` / 个人页整宽分支）删除，新增实心悬浮胶囊 `FloatingBar`
-  （凸起滑块包裹选中项、图标不换色、滑块不接手势）与薄包装 `FloatingNavigationBar`，`CountBadge` 独立成文件；
-  真机反馈后把单格上限 96 / 120 → **72 / 96**、压缩基准 88 → 72、滑块宽 56 → 48
-  （主界面栏 198 → 150dp、个人页 392 → 294dp、仓库页 6 槽位不变）。钉子：新增 `FloatingBarWiringTest`(4)，
-  `GlassBackdropTest` 第四条 / 第九条、`FloatingLayeringTest`、`SystemBarInsetsTest`、`ResidualMotionRuntimeTest`、
-  `AdaptiveLayoutPolicyTest` 翻面。见 §二 2.0.1 ㊵（一次提交，故 +1）。为什么只 +1：形态与选中响应是一次
-  收口，`versionName` 不动（用户实测批准的就是 2.0.1 线内的这一版）。**原计划的 `:appLite` 顺延到 467（本单 466 占了 466）。**
+- **467**：正文页鉴权委派自我递归 —— `ReadmeShell.kt` 的 `AppBrowseServices.authorizationFor`
+  写成不带限定名的同名调用（同名成员遮蔽顶部 `import com.branchbase.core.authorizationFor`）→ 无限递归；
+  真机 VC 464 进入仓库详情页、正文装载后 `StackOverflowError`（第 107 行）。修法：限定名调用；
+  防复发：新增 `ReadmeAuthDelegationTest`（行为对拍 2 例）+ `ReadmeShellWiringTest` 的 required 改限定名 +
+  两条自我委派拦截；泛化扫描 app 222 + 其余模块 110 个 .kt 0 处同类。验证：修前 2/2 红
+  （StackOverflowError 第 107 行），修后窄跑 4/4 绿；`:app:compileDebugUnitTestKotlin` 通过。
+  见 §二 2.0.1 ㊷。为什么只 +1：单点修复 + 钉子，`versionName` 不动。
 
 - **466**：删掉 §4.1 的零调用方接口 —— `feature-browse/.../browse/BrowseContracts.kt` 整文件删除
   （73 行 / 5 个公开类型：`BrowseEngine` / `CachedJson` / `BrowseCache` / `BrowsePrefs` / `BrowseNavigator`）。
@@ -1748,6 +1769,14 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
   **改变了模块 ABI**（少 5 个公开类型）；八项单测与 464 逐条相同；两个包 `aapt2` 都是 466 ——
   见 §二 2.0.1 ㊶（一次提交，故 +1）。下一单从 467 起（`:appLite` 壳 / 插件化铺路）。
 
+- **465**：底栏全局统一为悬浮形态 —— 壳子删掉 `floating` 参数与占位分支（只剩悬浮），三处整宽占位栏
+  （`BranchbaseNavigationBar` / `RepoBottomBar` / 个人页整宽分支）删除，新增实心悬浮胶囊 `FloatingBar`
+  （凸起滑块包裹选中项、图标不换色、滑块不接手势）与薄包装 `FloatingNavigationBar`，`CountBadge` 独立成文件；
+  真机反馈后把单格上限 96 / 120 → **72 / 96**、压缩基准 88 → 72、滑块宽 56 → 48
+  （主界面栏 198 → 150dp、个人页 392 → 294dp、仓库页 6 槽位不变）。钉子：新增 `FloatingBarWiringTest`(4)，
+  `GlassBackdropTest` 第四条 / 第九条、`FloatingLayeringTest`、`SystemBarInsetsTest`、`ResidualMotionRuntimeTest`、
+  `AdaptiveLayoutPolicyTest` 翻面。见 §二 2.0.1 ㊵（一次提交，故 +1）。为什么只 +1：形态与选中响应是一次
+  收口，`versionName` 不动（用户实测批准的就是 2.0.1 线内的这一版）。**原计划的 `:appLite` 顺延到 467（本单 466 占了 466）。**
 
 - **464**：B7c —— `:ui-kit` / `:theme-api` 包名收敛：`:ui-kit` 的 5 个包 → `com.branchbase.uikit` / `.icons` /
   `.navigation` / `.theme` / `.theme.morph`，`:theme-api` 的 5 个文件 → **扁平 `com.branchbase.theme`**

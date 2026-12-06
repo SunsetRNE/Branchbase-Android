@@ -66,7 +66,9 @@ class ReadmeShellWiringTest {
         val src = source(shell)
         val required = listOf(
             "RustBridge.resolveLink(",
-            "authorizationFor(url, accountHost, token)",
+            // 448 的教训（464 真机 StackOverflowError）：这里必须写**限定名** ——
+            // `import com.branchbase.core.authorizationFor` 被同名成员遮蔽，不带限定名会调用自身
+            "com.branchbase.core.authorizationFor(url, accountHost, token)",
             "Logger.local(message, tag)",
             "LiveBackdropGate.enter()",
             "LiveBackdropGate.exit()",
@@ -83,6 +85,22 @@ class ReadmeShellWiringTest {
         )
         val missing = required.filterNot { src.contains(it) }
         assertTrue("壳漏接了这些能力：$missing", missing.isEmpty())
+        // 448（B4b）的自我委派：`override fun authorizationFor(...) = authorizationFor(...)`
+        // 同名成员优先于文件顶部 import，方法体调用自身 → 无限递归（464 真机 StackOverflowError）。
+        // 注意限定名 `com.branchbase.core.authorizationFor(url, ...)` 里也含子串，
+        // 所以不能用 contains，必须按「`=` 之后紧跟不带限定名的调用」判断。
+        assertFalse(
+            "壳里又出现不带限定名的自我委派（=`authorizationFor(` 会递归成自己）：",
+            Regex("""=\s*authorizationFor\s*\(""").containsMatchIn(src),
+        )
+        // 同类自我委派（方法体不带限定名直接调自己）也一并拦：`override fun X(...) = X(...)`
+        assertFalse(
+            "壳里出现方法体不带限定名的自我委派（=`<同名方法>(`）：",
+            Regex("""=\s*(\w+)\s*\(""").findAll(src).any { m ->
+                val name = m.groupValues[1]
+                Regex("""override fun $name\s*\(""").containsMatchIn(src)
+            },
+        )
         // 薄封装必须与模块入口**不同文件名**（同包同名文件会生成两个同 FQN 的 facade 类 = 重复类）
         assertFalse(
             "壳的薄封装不能放在 ReadmeWebView.kt 里（同包同名文件 → 重复的 ReadmeWebViewKt）",
