@@ -1,0 +1,159 @@
+{
+ "html": "/root/Branchbase/design/login-onboarding/design-demos/branchbase-login-onboarding.html",
+ "frames": {
+  "0": {
+   "phone": {
+    "w": 360,
+    "h": 792
+   },
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "texts": []
+  },
+  "500": {
+   "phone": {
+    "w": 360,
+    "h": 792
+   },
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "texts": []
+  },
+  "1100": {
+   "phone": {
+    "w": 360,
+    "h": 792
+   },
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "texts": []
+  },
+  "1300": {
+   "phone": {
+    "w": 360,
+    "h": 792
+   },
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "texts": []
+  },
+  "1500": {
+   "phone": {
+    "w": 360,
+    "h": 792
+   },
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "texts": []
+  },
+  "1800": {
+   "phone": {
+    "w": 360,
+    "h": 792
+   },
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "texts": [
+    {
+     "text": "Branchbase",
+     "fs": 26,
+     "x": 0,
+     "y": 362,
+     "w": 360,
+     "h": 32,
+     "color": "rgb(5, 5, 5)",
+     "lines": 1
+    },
+    {
+     "text": "GitHub 第三方客户端",
+     "fs": 14,
+     "x": 0,
+     "y": 400,
+     "w": 360,
+     "h": 20,
+     "color": "rgb(106, 109, 124)",
+     "lines": 1
+    },
+    {
+     "text": "授权登录",
+     "fs": 16,
+     "x": 82,
+     "y": 517.8,
+     "w": 220,
+     "h": 20,
+     "color": "rgb(5, 5, 5)",
+     "lines": 1
+    },
+    {
+     "text": "密钥登录",
+     "fs": 16,
+     "x": 82,
+     "y": 591.8,
+     "w": 220,
+     "h": 20,
+     "color": "rgb(5, 5, 5)",
+     "lines": 1
+    }
+   ]
+  },
+  "2400": {
+   "phone": {
+    "w": 360,
+    "h": 792
+   },
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "texts": [
+    {
+     "text": "Branchbase",
+     "fs": 26,
+     "x": 0,
+     "y": 362,
+     "w": 360,
+     "h": 32,
+     "color": "rgb(5, 5, 5)",
+     "lines": 1
+    },
+    {
+     "text": "GitHub 第三方客户端",
+     "fs": 14,
+     "x": 0,
+     "y": 400,
+     "w": 360,
+     "h": 20,
+     "color": "rgb(106, 109, 124)",
+     "lines": 1
+    },
+    {
+     "text": "授权登录",
+     "fs": 16,
+     "x": 82,
+     "y": 518,
+     "w": 220,
+     "h": 20,
+     "color": "rgb(5, 5, 5)",
+     "lines": 1
+    },
+    {
+     "text": "密钥登录",
+     "fs": 16,
+     "x": 82,
+     "y": 592,
+     "w": 220,
+     "h": 20,
+     "color": "rgb(5, 5, 5)",
+     "lines": 1
+    }
+   ]
+  }
+ },
+ "intro": null,
+ "consoleErrors": []
+}

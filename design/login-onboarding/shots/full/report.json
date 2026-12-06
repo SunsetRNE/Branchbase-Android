@@ -1,0 +1,111 @@
+{
+ "html": "/root/Branchbase/design/login-onboarding/design-demos/branchbase-login-onboarding.html",
+ "states": {
+  "welcome": {
+   "state": "welcome",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  },
+  "oauth-intro": {
+   "state": "oauth-intro",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  },
+  "device": {
+   "state": "device",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  },
+  "exchanging": {
+   "state": "exchanging",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  },
+  "done": {
+   "state": "done",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  },
+  "key-intro": {
+   "state": "key-intro",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  },
+  "key-input": {
+   "state": "key-input",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  },
+  "key-error": {
+   "state": "key-error",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  },
+  "key-busy": {
+   "state": "key-busy",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  },
+  "error": {
+   "state": "error",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  },
+  "doc-sheet": {
+   "state": "doc-sheet",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  },
+  "scope-gate": {
+   "state": "scope-gate",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  },
+  "scope-account": {
+   "state": "scope-account",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  },
+  "scope-account-ok": {
+   "state": "scope-account-ok",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  },
+  "scope-account-unknown": {
+   "state": "scope-account-unknown",
+   "outside": [],
+   "overflow": [],
+   "tiny": [],
+   "clipped": []
+  }
+ },
+ "consoleErrors": []
+}

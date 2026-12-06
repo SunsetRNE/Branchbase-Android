@@ -130,7 +130,7 @@ README.zh.md                       ← 项目门面（中文原文；**中文内
 | 文档 | 一句话 | 真源 / 引用者（改了要回头改这些地方） |
 |---|---|---|
 | [`specs/features-design.md`](specs/features-design.md) | **功能规格**：登录与账号 / 个人主页 / 仓库浏览 / 搜索 / 提交与本地仓库 / 关于页 / 首页仪表盘 | 根 `README.md`「功能一览」、`ui/search/SearchQuery.kt` |
-| [`specs/modules-design.md`](specs/modules-design.md) | **功能模块族**：§1 沉浸式翻译 / §2 内建下载 / §3 图片查看器 / §4 代码编辑器 / §5 作业日志 / §6 运行中的工作流轮询，各带「已知边界」 | `ui/repository/ReadmeWebView.kt:57,455`、根 `README.md` |
+| [`specs/modules-design.md`](specs/modules-design.md) | **功能模块族**：§0 模块化基线（能力成模块 / 条目由能力声明 / 缺席不留痕 / 本体与落点分开 / 可选模块不进门牌）+ §1 沉浸式翻译 / §2 内建下载 / §3 图片查看器 / §4 代码编辑器 / §5 作业日志 / §6 运行中的工作流轮询，各带「已知边界」 | 根 `AGENTS.md`「改模块 / 加功能之前」、`.agents/skills/branchbase-modules/SKILL.md`、`BUILD-NOTES.md` §10.6、`ui/repository/ReadmeWebView.kt:57,455`、根 `README.md` |
 | [`specs/decision-pages-design.md`](specs/decision-pages-design.md) | **决策页面**：14 页体系 / 四要素组件 / §4.5 PR 一条龙 / §6 本地支持 API / §8.4 执行层 / 已知缺口 | `ui/decision/*.kt`、`core/src/git/mod.rs:582`、`core/src/bridge/jni.rs:1285`、`core/src/api/github.rs:678` |
 | [`specs/local-git-engine-design.md`](specs/local-git-engine-design.md) | **本地 Git 引擎**：§3 稳定接口（35 个 `pub fn`，含阶段 3 的 5 个只读接口、阶段 4 的 `fetch_deepen`、阶段 5 的合并与冲突七条）/ §4 `nff:` 错误归一 / §5 D11 拆分（merge 允许、rebase 仍禁）/ 证书与代理 / 已知边界 | `core/src/git/mod.rs:3` |
 | [`specs/git-tls-ca-NOTES.md`](specs/git-tls-ca-NOTES.md) | **Git TLS / CA 初始化根因（2026-12-06）**：Android `openssl-src` 强制 `no-stdio` → `GIT_OPT_SET_SSL_CERT_LOCATIONS` 恒失败；旧 `SSL_CERT_FILE` 只是「不报错」；`check_cert` 才是实际校验路径；含独立 `Passthrough` 缺陷、修复候选与官方资料 | `core/src/git/mod.rs`（`init_ssl_certs` / `ca_certs` / `check_cert`）、`app/src/main/java/com/branchbase/core/{RustRuntime,RustBridge}.kt`、`local-git-engine-design.md` §2 |
@@ -161,6 +161,7 @@ README.zh.md                       ← 项目门面（中文原文；**中文内
 | [`specs/prototypes/theme-neutral-preview.md`](specs/prototypes/theme-neutral-preview.md) | 中性色「去灰」三个方案的取值与结论 | `specs/settings-design.md` §九（令牌取舍）、`ui/theme/ThemePalette.kt`（消费方） |
 | [`specs/prototypes/branch-pages-redesign.md`](specs/prototypes/branch-pages-redesign.md) | 分支管理 / 分支对比重绘：浮层卡 / 压密 / 三语义图标（已落地 1.4.97） | `BranchManageScreen.kt`、`BranchCompareScreen.kt`、`TintTag.kt`、`DiffLines.kt` |
 | [`specs/prototypes/home-todo-empty.md`](specs/prototypes/home-todo-empty.md) | 首页「待处理」：无框分组 + 可折叠（已落地 1.4.31）：44dp 折叠头 / 摘要承担四态 / 空态即折叠态 / 0 行去箭头 | `ui/home/HomeScreen.kt`（`TodoGroup` / `TodoState`）、`design/home-todo-empty/`（草图本体） |
+| [`specs/prototypes/home-redesign.md`](specs/prototypes/home-redesign.md) | 首页重设计：九个方向里 **G / H / I 被否决**，**选定方向已拍板**（GitHub 骨架 + 收件箱式待处理 + 本地仓库 / 工作台，删问候语与最近活动），落地清单见 §〇；九个方向：A 收敛 / B 以仓库为骨架 / C 启动台 / D 要做的三件事 / E 仓库动态 / F 搜索优先（守现有基线）；G 绿墙主视觉 / H 大字报 / I 霓虹终端（离开基线，已否决）；**方向已拍板（2026-12-06），原型待验收，代码未落地** | `ui/home/HomeScreen.kt`、`design/home-redesign/`（三块草图板） |
 | [`../design/README.md`](../design/README.md) | **原型草图目录（入库）**：放什么 / 命名 / 与 specs/prototypes 的分工 / 现有清单 | 各原型的说明文档按约定抽进 `specs/prototypes/` |
 | [`../review/README.md`](../review/README.md) | **审计与评审件（入库）**：过程材料放什么 / 与 specs 的分工 / 索引 | 结论仍以 `docs/specs/` 为准 |
 

@@ -95,3 +95,9 @@ __pycache__/
 
 # Android 工具链（android-build / android-install）落在 cwd 的运行记录（不入库）
 /run/
+
+# 阴影教学视频拆解（2026-12-01）：报告与派生图入库（可复核），
+# 源视频 / 音频是二进制、可重新获取 —— 不入库（报告见 video_breakdown/拆解报告.md）。
+/video_breakdown/source.mp4
+/video_breakdown/audio.wav
+/video_breakdown/音频.m4a

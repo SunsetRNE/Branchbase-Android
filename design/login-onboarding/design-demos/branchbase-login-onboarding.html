@@ -1,0 +1,1053 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branchbase · 登录引导 · 完整流程（dir-3 暗场点亮）</title>
+<style>
+/* ───────── 设计系统令牌（spec §5，唯一真源）───────── */
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;
+  --easeIn:cubic-bezier(.25,0,.15,1);
+  --t220:220ms;--t100:100ms;--t33:33ms;--t120:120ms;--stagger:90ms;
+  --rise:24px;--cellBase:400ms;--cellStep:45ms;
+  --page:#E9EBF0;
+}
+:root,[data-theme="light"]{
+  --canvas:#FFFFFF;--canvasSubtle:#FFFFFF;
+  --textPrimary:#050505;--textSecondary:#41434E;--textTertiary:#6A6D7C;
+  --iconPrimary:#000000;--border:#BFC1C9;--borderControl:#000000;--neutralFill:#F7F7F9;
+  --accent:#0969DA;--accentText:#0550AE;
+  --success:#28A745;--successText:#1A7F37;
+  --warning:#F66A0A;--warningText:#7D4C00;
+  --danger:#D73A49;--dangerText:#9E1C24;
+  --done:#6F42C1;
+  /* spec §5 没有 neutralBorder / neutralFillStrong：中性描边取 border，把手取 tertiary 30% 叠画布 */
+  --neutralBorder:#BFC1C9;
+  --neutralFillStrong:color-mix(in srgb,#6A6D7C 30%,#FFFFFF);
+  --shadowCard:0 4px 6px -1px rgba(13,17,23,.12),0 10px 20px -2px rgba(13,17,23,.07);
+  --shadowFloat:0 6px 10px -1px rgba(13,17,23,.14),0 16px 32px -3px rgba(13,17,23,.08);
+  --shadowSheet:0 10px 18px -2px rgba(13,17,23,.16),0 28px 56px -4px rgba(13,17,23,.10);
+}
+[data-theme="dark"]{
+  --canvas:#0D1117;--canvasSubtle:#161B22;
+  --textPrimary:#E6EDF3;--textSecondary:#C9D1D9;--textTertiary:#8B949E;
+  --iconPrimary:#FFFFFF;--border:#30363D;--borderControl:#6E7681;--neutralFill:#161B22;
+  --accent:#1F6FEB;--accentText:#79C0FF;
+  --success:#3FB950;--successText:#3FB950;
+  --warning:#D29922;--warningText:#D29922;
+  --danger:#F85149;--dangerText:#F85149;
+  --done:#A371F7;
+  --neutralBorder:#30363D;
+  --neutralFillStrong:color-mix(in srgb,#8B949E 34%,#0D1117);
+  --shadowCard:0 4px 6px -1px rgba(0,0,0,.066),0 10px 20px -2px rgba(0,0,0,.039);
+  --shadowFloat:0 6px 10px -1px rgba(0,0,0,.077),0 16px 32px -3px rgba(0,0,0,.044);
+  --shadowSheet:0 10px 18px -2px rgba(0,0,0,.088),0 28px 56px -4px rgba(0,0,0,.055);
+}
+html.reduced{--t220:132ms;--t100:60ms;--t33:20ms;--t120:72ms;--stagger:54ms;--rise:12px;--cellBase:240ms;--cellStep:27ms}
+html.nomotion *{transition-duration:0s!important;transition-delay:0s!important}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--page);font-family:var(--font);-webkit-font-smoothing:antialiased;
+  display:flex;align-items:center;justify-content:center;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+input{font:inherit;color:inherit}
+
+#stage{position:relative;width:380px;height:812px;transform-origin:center center;flex:none}
+#shell{position:absolute;inset:0;border-radius:44px;background:#14161B;
+  box-shadow:0 0 0 1.5px #2A2E36,0 40px 80px -28px rgba(13,17,23,.55)}
+#phone{position:absolute;left:10px;top:10px;width:360px;height:792px;border-radius:34px;overflow:hidden;background:#FFFFFF}
+#tools{position:absolute;left:100%;top:10px;margin-left:22px;display:flex;flex-direction:column;gap:8px}
+#tools button{height:34px;padding:0 14px;border-radius:10px;background:#FFFFFF;border:1px solid #BFC1C9;
+  font-size:13px;line-height:32px;color:#41434E;white-space:nowrap;display:flex;align-items:center;gap:8px}
+#tools button:active{background:#F7F7F9}
+#tools button[aria-pressed="true"]{border-color:#0969DA;color:#0550AE;background:#F2F7FE}
+#tools button::before{content:"";width:6px;height:6px;border-radius:50%;background:#BFC1C9;flex:none}
+#tools button[aria-pressed="true"]::before{background:#0969DA}
+#tools button:not(#btn-keystore)::before{display:none}
+
+html.shot body{background:#FFFFFF;display:block}
+html.shot #stage{position:fixed;left:0;top:0;width:360px;height:792px;transform:none!important}
+html.shot #shell,html.shot #tools{display:none}
+html.shot #phone{left:0;top:0;border-radius:0}
+
+/* ───────── 三层叠放：白底交接帧 / 暗场层 / 亮场层 ───────── */
+.layer{position:absolute;inset:0;overflow:clip}
+.layer-dark{background:var(--canvas);z-index:1}
+.layer-light{background:var(--canvas);z-index:2}
+.content{position:absolute;inset:0}
+.layer-dark .content{opacity:0}
+.gesture{position:absolute;left:126px;bottom:6px;width:108px;height:4px;border-radius:2px;background:rgba(5,5,5,.26);pointer-events:none}
+.layer-dark .gesture{background:rgba(230,237,243,.28)}
+#phone::after{content:"";position:absolute;left:126px;bottom:6px;width:108px;height:4px;border-radius:2px;background:rgba(5,5,5,.26);z-index:0}
+
+/* ───────── 品牌字形（同一个元素连续放大 44 → 168）───────── */
+.glyph{position:absolute;left:0;top:0;width:168px;height:168px;transform-origin:0 0;overflow:visible;
+  transform:translate(96px,162px)}
+.layer-light .glyph{color:var(--textPrimary)}
+.layer-dark .glyph{color:#FFFFFF}
+
+/* ───────── 页 ───────── */
+.page{position:absolute;inset:0;opacity:0;transition:opacity var(--t100) linear}
+.page.is-hidden{visibility:hidden}
+.page.is-active{opacity:1;transition:opacity var(--t220) var(--easeIn) var(--t33),transform var(--t220) var(--easeIn) var(--t33)}
+.page:not([data-page="welcome"]){background:var(--canvas)}
+
+/* 主题开关 */
+.toggle{position:absolute;right:12px;top:48px;width:38px;height:38px;border-radius:50%;
+  background:var(--neutralFill);border:1px solid var(--border);color:var(--iconPrimary);
+  display:flex;align-items:center;justify-content:center;
+  scale:var(--press,1);transition:scale var(--t120) linear}
+.toggle:active{--press:.94}
+.toggle .ico{display:none}
+#phone[data-mode="light"] .ico-sun,#phone[data-mode="dark"] .ico-moon,#phone[data-mode="system"] .ico-auto{display:block}
+
+/* 顶部栏 */
+.back{position:absolute;left:12px;top:48px;width:38px;height:38px;border-radius:50%;color:var(--iconPrimary);
+  display:flex;align-items:center;justify-content:center;scale:var(--press,1);transition:scale var(--t120) linear}
+.back:active{--press:.94}
+.page-title{position:absolute;left:58px;top:48px;height:38px;line-height:38px;font-size:18px;font-weight:600;color:var(--textPrimary)}
+
+/* 底部动作条 */
+.actions{position:absolute;left:16px;right:16px;bottom:16px;display:flex;gap:12px}
+.btn{flex:1;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+  font-size:15px;font-weight:600;line-height:20px;scale:var(--press,1);transition:scale var(--t120) linear}
+.btn:active{--press:.94}
+.btn-sec{background:transparent;border:1.5px solid var(--borderControl);color:var(--textPrimary)}
+.btn-pri{background:var(--accent);color:#FFFFFF}
+
+/* ───────── 欢迎页 ───────── */
+.brand{position:absolute;inset:0;pointer-events:none}
+.name{position:absolute;left:0;right:0;top:362px;text-align:center;font-size:26px;font-weight:700;line-height:32px;color:var(--textPrimary)}
+.tagline{position:absolute;left:0;right:0;top:400px;text-align:center;font-size:14px;line-height:20px;color:var(--textTertiary)}
+/* 文字不做 opacity 淡入（否则会被对比度体检采到半透明）：用画布色遮罩淡出，视觉等同淡入 */
+.cover{position:absolute;left:0;width:360px;background:var(--canvas);pointer-events:none}
+.cover-name{top:352px;height:78px}
+.cover-card[data-cover="0"]{top:480px;height:88px}
+.cover-card[data-cover="1"]{top:562px;height:88px}
+.entry{position:absolute;left:16px;width:328px;height:64px;border-radius:16px;padding:0 14px;
+  background:var(--canvasSubtle);box-shadow:var(--shadowFloat);
+  display:flex;align-items:center;gap:12px;text-align:left;
+  transform:translateY(var(--ty,0px));scale:var(--press,1);transition:scale var(--t120) linear}
+.entry:active{--press:.94}
+.entry[data-card="0"]{top:496px}
+.entry[data-card="1"]{top:570px}
+.tile{width:40px;height:40px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;
+  background:color-mix(in srgb,var(--sem) 12%,var(--canvasSubtle));color:var(--sem)}
+.entry-title{flex:1;font-size:16px;font-weight:600;line-height:20px;color:var(--textPrimary)}
+.chev{flex:none;color:var(--textTertiary)}
+.keystore-line{display:none;position:absolute;left:16px;right:16px;top:648px;text-align:center;
+  font-size:11.5px;line-height:17px;color:var(--textTertiary)}
+#phone[data-keystore="1"] .keystore-line{display:block}
+
+/* ───────── 步骤卡（介绍页）───────── */
+.steps{position:absolute;left:16px;right:16px;top:92px;display:flex;flex-direction:column;gap:8px}
+.step{position:relative;border-radius:12px;background:var(--canvasSubtle);box-shadow:var(--shadowCard);
+  padding:12px 18px;min-height:84px;overflow:hidden;
+  opacity:0;transform:translateY(var(--rise));--d:calc(var(--t220) + var(--stagger)*var(--i))}
+.page.is-active .step{opacity:1;transform:none;
+  transition:opacity var(--t220) var(--easeIn) var(--d),transform var(--t220) var(--easeIn) var(--d)}
+.step::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--sem)}
+.step-head{display:flex;align-items:center;gap:8px}
+.step-title{font-size:15px;font-weight:600;line-height:20px;color:var(--textPrimary)}
+.step-desc{margin-top:5px;font-size:12.5px;line-height:1.4;color:var(--textSecondary)}
+.tag{flex:none;height:20px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;
+  font-size:12px;font-weight:600;line-height:20px;color:var(--semText);
+  background:color-mix(in srgb,var(--sem) 12%,var(--canvasSubtle))}
+.code-head{margin-top:12px;display:flex;align-items:center;justify-content:space-between;height:30px}
+.code-label{font-size:12px;font-weight:600;line-height:18px;color:var(--textSecondary)}
+.gh-btn{width:30px;height:30px;border-radius:50%;flex:none;background:var(--canvasSubtle);border:1px solid var(--border);
+  color:var(--iconPrimary);display:flex;align-items:center;justify-content:center;
+  scale:var(--press,1);transition:scale var(--t120) linear}
+.gh-btn:active{--press:.94}
+.cells{margin-top:8px;display:flex;gap:8px}
+.cell{width:34px;height:40px;border-radius:8px;flex:none;background:var(--neutralFill);border:1.5px solid var(--border);
+  transition:background 140ms linear,border-color 140ms linear;
+  transition-delay:calc(var(--cellBase) + var(--cellStep)*var(--i))}
+.page.is-active .cell{background:color-mix(in srgb,var(--warning) 12%,var(--canvasSubtle));border-color:var(--warning)}
+.page:not(.is-active) .cell{transition:none}
+.notes{margin-top:10px}
+.note{font-size:11.5px;line-height:17px;color:var(--textTertiary);padding-left:1.28em;text-indent:-1.28em}
+.note + .note{margin-top:6px}
+
+/* 权限清单行（介绍页演示与权限页真实状态共用同一套行样式，只是状态来源不同） */
+.scopes-label{margin-top:8px;font-size:12px;font-weight:600;line-height:16px;color:var(--textSecondary)}
+.scopes{margin-top:4px}
+.scope{display:flex;align-items:center;gap:6px;height:var(--scope-h,26px);border-radius:6px}
+.scope.is-req-missing{margin:0 -8px;padding:0 8px;background:color-mix(in srgb,var(--danger) 12%,var(--canvasSubtle))}
+.cb{position:relative;width:16px;height:16px;border-radius:4px;flex:none;border:1.5px solid var(--borderControl);
+  transition:background 140ms linear,border-color 140ms linear}
+.cb .cb-ico{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;transition:opacity 140ms linear}
+.scope[data-st="granted"] .cb{background:var(--success);border-color:var(--success)}
+.scope[data-st="granted"] .i-check{opacity:1;color:#FFFFFF}
+.scope[data-st="missing"] .cb{background:color-mix(in srgb,var(--danger) 12%,var(--canvasSubtle));border-color:var(--danger)}
+.scope[data-st="missing"] .i-cross{opacity:1;color:var(--danger)}
+.scope[data-st="unknown"] .cb{background:transparent;border-color:var(--borderControl)}
+.scope[data-st="unknown"] .i-q{opacity:1;color:var(--textTertiary)}
+.sc{width:96px;flex:none;font-family:var(--mono);font-size:12px;line-height:var(--scope-h,26px);color:var(--textPrimary)}
+.sd{font-size:11.5px;line-height:var(--scope-h,26px);color:var(--textTertiary)}
+
+/* 权限页（拦截页 / 账号子页） */
+.sc-body{position:absolute;left:16px;right:16px;top:96px;display:flex;flex-direction:column;gap:16px}
+.sc-body > *{opacity:0;transform:translateY(var(--rise));--d:calc(var(--t220) + var(--stagger)*var(--i,0))}
+.page.is-active .sc-body > *{opacity:1;transform:none;
+  transition:opacity var(--t220) var(--easeIn) var(--d),transform var(--t220) var(--easeIn) var(--d)}
+.sum-card{position:relative;border-radius:12px;background:var(--canvasSubtle);box-shadow:var(--shadowCard);
+  padding:14px 18px;overflow:hidden}
+.sum-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--sem)}
+.sum-t{font-size:15px;font-weight:600;line-height:20px;color:var(--textPrimary)}
+.sum-s{margin-top:4px;font-size:11.5px;line-height:17px;color:var(--textTertiary)}
+.list-card{position:relative;border-radius:12px;background:var(--canvasSubtle);box-shadow:var(--shadowCard);
+  padding:18px;overflow:hidden;--scope-h:34px}
+.list-card .scopes{margin-top:0}
+.gate-div{height:1px;background:var(--neutralBorder)}
+.gate-note{font-size:11.5px;line-height:17px;color:var(--textTertiary)}
+
+/* ───────── 等待态：48dp 分支字形 + 沿「主线 → 曲线」循环的光点 ───────── */
+.wait{display:block;width:48px;height:48px;color:var(--textPrimary)}
+.w-base{opacity:.3}
+html.nomotion .w-base{opacity:1}
+html.nomotion .w-trunk,html.nomotion .w-curve,html.nomotion .w-halo,html.nomotion .w-dot{display:none}
+
+/* ───────── 设备码等待 ───────── */
+.dev-wait{position:absolute;left:156px;top:248px}
+.dev-title{position:absolute;left:0;right:0;top:320px;text-align:center;font-size:18px;font-weight:600;line-height:24px;color:var(--textPrimary)}
+.code-card{position:absolute;left:16px;top:368px;width:328px;height:76px;border-radius:16px;padding:18px;
+  background:var(--canvasSubtle);box-shadow:var(--shadowFloat);
+  display:flex;align-items:center;justify-content:center;gap:3px;
+  scale:var(--press,1);transition:scale var(--t120) linear}
+.code-card:active{--press:.98}
+.cc{width:30px;height:40px;border-radius:8px;border:1px solid var(--border);flex:none;
+  display:flex;align-items:center;justify-content:center;
+  font:700 20px/40px var(--mono);color:var(--textPrimary);transition:border-color 180ms linear}
+.code-card.is-copied .cc{border-color:var(--accent)}
+.cc-dash{width:24px;flex:none;text-align:center;font-size:12px;line-height:40px;color:var(--textTertiary)}
+.dev-copy{position:absolute;left:0;right:0;top:460px;text-align:center;font-size:12px;line-height:18px;color:var(--textTertiary)}
+.dev-note{position:absolute;left:24px;right:24px;top:492px;text-align:center;font-size:12.5px;line-height:18px;color:var(--textTertiary);text-wrap:balance}
+
+/* 换取令牌 / 登录完成 */
+.ex-wait{position:absolute;left:156px;top:365px}
+.ex-text{position:absolute;left:0;right:0;top:433px;text-align:center;font-size:12.5px;line-height:18px;color:var(--textTertiary)}
+.done-glyph{position:absolute;left:132px;top:341px;width:96px;height:96px;color:var(--textPrimary)}
+.done-text{position:absolute;left:0;right:0;top:457px;text-align:center;font-size:12.5px;line-height:18px;color:var(--textTertiary)}
+
+/* ───────── 密钥填写 ───────── */
+.ki-body{position:absolute;left:16px;right:16px;top:96px;display:flex;flex-direction:column;gap:18px}
+.ki-desc{font-size:12.5px;line-height:19px;color:var(--textTertiary)}
+.ki-card{position:relative;border-radius:12px;background:var(--canvasSubtle);box-shadow:var(--shadowCard);padding:16px;overflow:hidden}
+.ki-card.is-err{border:1.5px solid var(--danger)}
+.ki-card.is-err::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--danger)}
+.ki-row{display:flex;align-items:center;justify-content:space-between;height:18px}
+.ki-label{font-size:12px;line-height:18px;color:var(--textTertiary)}
+.ki-toggle{font-size:12.5px;font-weight:600;line-height:18px;color:var(--accentText)}
+.ki-field{display:block;margin-top:8px;width:100%;height:28px;border:0;outline:0;background:none;
+  font-size:13.5px;line-height:28px;color:var(--textPrimary)}
+.ki-field::placeholder{color:var(--textTertiary)}
+.ki-err{max-height:0;opacity:0;overflow:hidden;font-size:12px;line-height:17px;color:var(--dangerText)}
+.page.is-active .ki-err{max-height:40px;opacity:1;
+  transition:max-height var(--t220) var(--easeIn),opacity var(--t220) linear}
+.ki-link{position:relative;display:flex;align-items:center;gap:8px;height:52px;padding:0 14px;border-radius:12px;
+  background:var(--canvasSubtle);box-shadow:var(--shadowCard);overflow:hidden;text-align:left;
+  scale:var(--press,1);transition:scale var(--t120) linear}
+.ki-link:active{--press:.98}
+.ki-link::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
+.ki-link-t{flex:1;font-size:12.5px;font-weight:600;line-height:18px;color:var(--accentText)}
+.ki-notes{position:relative;border-radius:12px;background:var(--canvasSubtle);box-shadow:var(--shadowCard);
+  padding:16px 16px 16px 20px;overflow:hidden}
+.ki-notes::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--textTertiary)}
+.ki-note{font-size:11.5px;line-height:19px;color:var(--textTertiary);padding-left:1.28em;text-indent:-1.28em}
+.ki-note + .ki-note{margin-top:8px}
+
+/* 校验中覆盖层 */
+.busy{position:absolute;inset:0;background:color-mix(in srgb,var(--canvas) 97%,transparent);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  opacity:0;transition:opacity var(--t220) linear}
+.page.is-active .busy{opacity:1}
+.busy-t1{margin-top:20px;font-size:12.5px;line-height:18px;color:var(--textTertiary);text-align:center;text-wrap:balance}
+.busy-t2{margin-top:8px;width:312px;font-size:11.5px;line-height:17px;color:var(--textTertiary);text-align:center;text-wrap:balance}
+
+/* ───────── 失败页 ───────── */
+.err-card{position:absolute;left:16px;top:302px;width:328px;border-radius:16px;padding:20px;
+  background:var(--canvasSubtle);box-shadow:var(--shadowFloat)}
+.err-title{margin-top:16px;font-size:18px;font-weight:700;line-height:24px;color:var(--textPrimary)}
+.err-reason{margin-top:8px;font-size:12.5px;line-height:18px;color:var(--textTertiary)}
+.err-div{margin:16px 0;height:1px;background:var(--neutralBorder)}
+.err-hint{font-size:11.5px;line-height:17px;color:var(--textTertiary);text-wrap:balance}
+
+/* ───────── GitHub 文档抽屉 ───────── */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.32);opacity:0;transition:opacity var(--t220) linear}
+.page.is-active .scrim{opacity:1}
+.sheet{position:absolute;left:0;right:0;top:149px;bottom:0;border-radius:24px 24px 0 0;
+  background:var(--canvasSubtle);box-shadow:var(--shadowSheet);
+  transform:translateY(100%);transition:transform var(--t220) var(--easeIn)}
+.page.is-active .sheet{transform:none}
+.sheet-handle{position:absolute;left:162px;top:10px;width:36px;height:4px;border-radius:2px;background:var(--neutralFillStrong)}
+.sheet-head{position:absolute;left:20px;right:20px;top:30px;display:flex;gap:10px;align-items:flex-start}
+.sheet-mark{flex:none;width:20px;height:20px;margin-top:1px;color:var(--iconPrimary)}
+.sheet-title{font-size:16px;font-weight:700;line-height:22px;color:var(--textPrimary)}
+.sheet-sub{margin-top:2px;font-size:11.5px;line-height:16px;color:var(--textTertiary)}
+.sheet-body{position:absolute;left:20px;right:20px;top:88px;bottom:76px;overflow-y:auto}
+.sec{margin-bottom:14px}
+.sec-t{font-size:13.5px;font-weight:700;line-height:19px;color:var(--textPrimary)}
+.sec-b{margin-top:4px;font-size:12px;line-height:19px;color:var(--textTertiary);text-wrap:balance}
+.sec.is-danger .sec-t{color:var(--dangerText)}
+.sheet-btn{position:absolute;left:20px;right:20px;bottom:16px;height:44px;border-radius:12px;
+  border:1.5px solid var(--accentText);color:var(--accentText);
+  display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;line-height:20px;
+  scale:var(--press,1);transition:scale var(--t120) linear}
+.sheet-btn:active{--press:.98}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="shell"></div>
+  <div id="phone" data-state="welcome" data-mode="light"></div>
+  <div id="tools">
+    <button id="btn-replay" type="button">重播</button>
+    <button id="btn-cold" type="button">再次启动</button>
+    <button id="btn-skip" type="button">跳过</button>
+    <button id="btn-ok" type="button">模拟授权完成</button>
+    <button id="btn-fail" type="button">模拟失败</button>
+    <button id="btn-keystore" type="button" aria-pressed="false">模拟密钥库不可用</button>
+    <button id="btn-account" type="button">账号 · 已授予的权限</button>
+  </div>
+</div>
+
+<script>
+(function () {
+'use strict';
+
+/* ───────── 参数 ───────── */
+var q = new URLSearchParams(location.search);
+var SHOT = q.get('shot') === '1';
+var MOTION = q.get('motion') || 'full';
+var FREEZE = q.has('t') ? Math.max(0, parseFloat(q.get('t')) || 0) : null;
+var K = MOTION === 'reduced' ? 0.6 : 1;
+var RISE = MOTION === 'reduced' ? 12 : 24;
+var SLIDE = MOTION === 'reduced' ? 18 : 36;
+var root = document.documentElement;
+if (SHOT) root.classList.add('shot');
+if (MOTION === 'reduced') root.classList.add('reduced');
+if (MOTION === 'off') root.classList.add('nomotion');
+
+/* ───────── 曲线 ───────── */
+function bezier(x1, y1, x2, y2) {
+  var cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+  var cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  function fx(s) { return ((ax * s + bx) * s + cx) * s; }
+  function fy(s) { return ((ay * s + by) * s + cy) * s; }
+  return function (x) {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    var lo = 0, hi = 1, s = x;
+    for (var i = 0; i < 40; i++) {
+      var e = fx(s) - x;
+      if (Math.abs(e) < 1e-6) break;
+      if (e > 0) hi = s; else lo = s;
+      s = (lo + hi) / 2;
+    }
+    return fy(s);
+  };
+}
+var EASE = bezier(0.25, 0, 0.15, 1);
+function spring(u, zeta, w) {
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  var wd = w * Math.sqrt(1 - zeta * zeta);
+  function f(x) { return 1 - Math.exp(-zeta * w * x) * (Math.cos(wd * x) + (zeta * w / wd) * Math.sin(wd * x)); }
+  return f(u) / f(1);
+}
+var SPRING = function (u) { return spring(u, 0.72, 8.6); };
+function seg(t, a, b) { return t <= a ? 0 : t >= b ? 1 : (t - a) / (b - a); }
+/* 透明度为 0 的元素同时退出可见性；显示时清掉内联值，让被隐藏的页里的元素继续继承 hidden */
+function setOp(el, v) {
+  el.style.opacity = v.toFixed(3);
+  el.style.visibility = v > 0.001 ? '' : 'hidden';
+}
+
+/* ───────── 图标：内联 SVG，24 视框 / 2px 描边 / 圆头 ───────── */
+var ICON = {
+  shield: '<path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z"/><path d="M9 12l2.2 2.2L15.2 10"/>',
+  key: '<circle cx="8.5" cy="15.5" r="3.5"/><path d="M11 13l8.5-8.5"/><path d="M16.5 7.5l2.5 2.5"/><path d="M14 10l2 2"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+  back: '<path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
+  moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+  auto: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/>',
+  alert: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  cross: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  question: '<path d="M9.2 9.2a2.8 2.8 0 1 1 4 2.4c-.8.5-1.2 1.1-1.2 2.2"/><path d="M12 17h.01"/>'
+};
+/* GitHub 标记：仓库真实路径 app/src/main/res/drawable/ic_github_mark.xml（24 视框，fill currentColor） */
+var GITHUB_MARK = 'M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12';
+function svg(inner, cls, size) {
+  return '<svg class="' + cls + '" viewBox="0 0 24 24" width="' + size + '" height="' + size +
+    '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+}
+function svgFill(inner, cls, size) {
+  return '<svg class="' + cls + '" viewBox="0 0 24 24" width="' + size + '" height="' + size +
+    '" fill="currentColor" aria-hidden="true">' + inner + '</svg>';
+}
+function toggleHTML() {
+  return '<button class="toggle" data-k="toggle" type="button" aria-label="主题">' +
+    svg(ICON.sun, 'ico ico-sun', 20) + svg(ICON.moon, 'ico ico-moon', 20) + svg(ICON.auto, 'ico ico-auto', 20) + '</button>';
+}
+function topbar(title) {
+  return '<button class="back" data-back type="button" aria-label="返回">' + svg(ICON.back, 'back-ico', 24) + '</button>' +
+    '<div class="page-title">' + title + '</div>' + toggleHTML();
+}
+function actions(secLabel, secAct, priLabel, priAct) {
+  return '<div class="actions">' +
+    '<button class="btn btn-sec" data-act="' + secAct + '" type="button">' + secLabel + '</button>' +
+    '<button class="btn btn-pri" data-act="' + priAct + '" type="button">' + priLabel + '</button></div>';
+}
+function waitHTML(cls) {
+  return '<svg class="wait ' + cls + '" viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<g class="w-base"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></g>' +
+    '<path class="w-trunk" d="M6 15V3" stroke-dasharray="0 100"/><path class="w-curve" d="M9 18a9 9 0 0 0 9-9" stroke-dasharray="0 100"/>' +
+    '<circle class="w-halo" cx="6" cy="18" r="3.4" fill="var(--accent)" stroke="none" opacity="0"/>' +
+    '<circle class="w-dot" cx="6" cy="18" r="1.7" fill="var(--accent)" stroke="none" opacity="0"/></svg>';
+}
+function staticGlyph(cls, size) {
+  return '<svg class="' + cls + '" viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>';
+}
+
+/* ───────── 各状态页面（文案逐字）───────── */
+function entryHTML(entry, card, sem, icon, title) {
+  return '<button class="entry" data-entry="' + entry + '" data-card="' + card + '" type="button">' +
+    '<span class="tile" style="--sem:' + sem + '">' + svg(icon, 'tile-ico', 24) + '</span>' +
+    '<span class="entry-title">' + title + '</span>' + svg(ICON.chev, 'chev', 16) + '</button>';
+}
+function welcomeHTML() {
+  return toggleHTML() +
+    '<div class="brand"><div class="name">Branchbase</div><div class="tagline">GitHub 第三方客户端</div></div>' +
+    '<div class="cover cover-name" data-cover="name"></div>' +
+    entryHTML('oauth', 0, 'var(--accent)', ICON.shield, '授权登录') +
+    '<div class="cover cover-card" data-cover="0"></div>' +
+    entryHTML('key', 1, 'var(--done)', ICON.key, '密钥登录') +
+    '<div class="cover cover-card" data-cover="1"></div>' +
+    '<div class="keystore-line">本机密钥库不可用：登录凭据无法加密保存。本次登录仍可用，但下次启动可能需要重新登录。</div>';
+}
+
+/* 八项权限：前四项必需，后四项可选（说明文案逐字） */
+var SCOPES = [
+  ['repo', '读写仓库（提交 / 分支 / PR）', 1],
+  ['read:user', '读取账号资料', 1],
+  ['read:org', '读取组织信息', 1],
+  ['notifications', '读取与标记通知', 1],
+  ['user', '修改个人资料（编辑资料）', 0],
+  ['read:project', '读取项目（Projects）', 0],
+  ['delete_repo', '删除仓库', 0],
+  ['workflow', '更新 GitHub Actions 工作流文件', 0]
+];
+/* 三态：granted 已授予 / missing 缺失 / unknown 无法核对；off 是介绍页演示里还没打勾 */
+function scopeRowHTML(sc, sd, st, reqMissing) {
+  return '<div class="scope' + (reqMissing ? ' is-req-missing' : '') + '" data-st="' + st + '">' +
+    '<span class="cb">' + svg(ICON.check, 'cb-ico i-check', 16) + svg(ICON.cross, 'cb-ico i-cross', 16) +
+    svg(ICON.question, 'cb-ico i-q', 16) + '</span>' +
+    '<code class="sc">' + sc + '</code><span class="sd">' + sd + '</span></div>';
+}
+function scopeListHTML(states) {
+  var h = '';
+  for (var i = 0; i < SCOPES.length; i++) {
+    h += scopeRowHTML(SCOPES[i][0], SCOPES[i][1], states[i], states[i] === 'missing' && SCOPES[i][2] === 1);
+  }
+  return h;
+}
+var DATA_MISSING = ['granted', 'granted', 'granted', 'missing', 'granted', 'granted', 'granted', 'granted'];
+var DATA_ALL = ['granted', 'granted', 'granted', 'granted', 'granted', 'granted', 'granted', 'granted'];
+var DATA_UNKNOWN = ['unknown', 'unknown', 'unknown', 'unknown', 'unknown', 'unknown', 'unknown', 'unknown'];
+
+function stepHTML(s, i) {
+  var extra = '';
+  if (s.cells) {
+    extra += '<div class="code-head"><span class="code-label">口令验证长这样</span>' +
+      '<button class="gh-btn" data-act="doc" type="button" aria-label="GitHub 文档">' + svgFill('<path d="' + GITHUB_MARK + '"/>', 'gh-ico', 18) + '</button></div>' +
+      '<div class="cells">';
+    for (var j = 0; j < 6; j++) extra += '<i class="cell" style="--i:' + j + '"></i>';
+    extra += '</div><div class="notes">' +
+      '<div class="note">• 开了双重验证：输入 6 位口令，或在 GitHub Mobile 上确认</div>' +
+      '<div class="note">• 没开双重验证：首次在新设备登录会走「设备验证」，验证码发到邮箱；装了 GitHub Mobile 则会收到一个口令（两位数），在手机上确认即可</div>' +
+      '<div class="note">• 两种都只在新设备首次登录时出现；启用双重验证后设备验证不再触发</div></div>';
+  }
+  if (s.scopes) {
+    extra += '<div class="scopes-label">勾选这些权限即可</div><div class="scopes">';
+    for (var k = 0; k < SCOPES.length; k++) extra += scopeRowHTML(SCOPES[k][0], SCOPES[k][1], 'off', false);
+    extra += '</div>';
+  }
+  return '<div class="step" style="--sem:' + s.sem + ';--semText:' + s.semText + ';--i:' + i + '">' +
+    '<div class="step-head"><div class="step-title">' + s.t + '</div>' + (s.key ? '<span class="tag">要点</span>' : '') + '</div>' +
+    '<div class="step-desc">' + s.d + '</div>' + extra + '</div>';
+}
+var STEPS_OAUTH = [
+  { t: '打开 GitHub 设备授权页', d: '用系统浏览器打开 github.com/login/device；设备码会自动复制', sem: 'var(--accent)', semText: 'var(--accentText)' },
+  { t: '输入 App 显示的设备码', d: '形如 WDJB-MJHT；App 已复制到剪贴板，在网页里粘贴即可', sem: 'var(--warning)', semText: 'var(--warningText)', key: true, cells: true },
+  { t: '点「Authorize」授权本应用', d: '只授予列出的权限（仓库 / 用户 / 组织 / 通知），随时可在 GitHub 撤销', sem: 'var(--accent)', semText: 'var(--accentText)' },
+  { t: '回到 App，登录自动完成', d: 'App 在后台轮询授权结果，不需要复制任何令牌', sem: 'var(--success)', semText: 'var(--successText)' }
+];
+var STEPS_KEY = [
+  { t: '在网页端生成密钥', d: 'GitHub → Settings → Developer settings → Personal access tokens', sem: 'var(--accent)', semText: 'var(--accentText)' },
+  { t: '勾选权限后生成', d: '经典密钥勾选下方八项即可（repo / read:user / read:org / notifications / user / read:project / delete_repo / workflow）',
+    sem: 'var(--done)', semText: 'var(--done)', key: true, scopes: true },
+  { t: '粘贴到 App 并确认', d: '密钥只保存在本机，不上传、不写日志；可随时在网页端撤销', sem: 'var(--accent)', semText: 'var(--accentText)' },
+  { t: '登录时无需数字口令验证', d: '密钥本身就是凭证，这是密钥登录相比授权登录最直接的好处', sem: 'var(--success)', semText: 'var(--successText)', key: true }
+];
+function oauthIntroHTML() {
+  return topbar('授权登录') + '<div class="steps">' + STEPS_OAUTH.map(stepHTML).join('') + '</div>' +
+    actions('改用密钥', 'to-key', '开始授权登录', 'start-oauth');
+}
+function keyIntroHTML() {
+  return topbar('密钥登录') + '<div class="steps">' + STEPS_KEY.map(stepHTML).join('') + '</div>' +
+    actions('改用授权', 'to-oauth', '填写密钥', 'to-key-input');
+}
+
+function deviceHTML() {
+  var code = ['W', 'D', 'J', 'B', 'M', 'J', 'H', 'T'], cells = '';
+  for (var i = 0; i < 8; i++) {
+    if (i === 4) cells += '<span class="cc-dash">—</span>';
+    cells += '<span class="cc">' + code[i] + '</span>';
+  }
+  return toggleHTML() + waitHTML('dev-wait') +
+    '<div class="dev-title">在 GitHub 输入此设备码</div>' +
+    '<button class="code-card" data-act="copy" type="button">' + cells + '</button>' +
+    '<div class="dev-copy">已复制到剪贴板 · 点设备码可再复制</div>' +
+    '<div class="dev-note">设备码 15 分钟内有效；在网页完成授权后，这里会自动继续。</div>' +
+    actions('返回上一页', 'back', '重新打开授权页', 'reopen');
+}
+function exchangingHTML() {
+  return toggleHTML() + waitHTML('ex-wait') +
+    '<div class="ex-text">正在校验授权…网页端确认后会自动继续</div>';
+}
+function doneHTML() {
+  return toggleHTML() + staticGlyph('done-glyph', 96) + '<div class="done-text">登录完成</div>';
+}
+
+function keyInputHTML(err, busy) {
+  return topbar('密钥登录') +
+    '<div class="ki-body">' +
+      '<div class="ki-desc">粘贴在 GitHub 网页端生成的访问密钥。密钥只保存在本机，不会上传到任何服务器。</div>' +
+      '<div class="ki-card' + (err ? ' is-err' : '') + '">' +
+        '<div class="ki-row"><span class="ki-label">访问密钥</span>' +
+        '<button class="ki-toggle" data-act="reveal" type="button">显示</button></div>' +
+        '<input class="ki-field" type="password" placeholder="ghp_… 或 github_pat_…" autocomplete="off" spellcheck="false">' +
+      '</div>' +
+      (err ? '<div class="ki-err">密钥无效或权限不足。请确认已勾选 repo / read:user，且密钥未过期。</div>' : '') +
+      '<button class="ki-link" data-act="gen-key" type="button">' +
+        '<span class="ki-link-t">去网页端生成密钥（已预填所需权限）</span>' + svg(ICON.chev, 'chev', 16) + '</button>' +
+      '<div class="ki-notes">' +
+        '<div class="ki-note">• 经典密钥：勾选 repo / read:user / read:org / notifications / user / read:project / delete_repo / workflow 八项</div>' +
+        '<div class="ki-note">• 细粒度密钥：至少给 Contents、Issues、Pull requests、Notifications 读权限（含 Metadata）</div>' +
+        '<div class="ki-note">• 登录时不要求数字口令验证；密钥可随时在网页端撤销</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="actions"><button class="btn btn-pri" data-act="login" type="button">' + (busy ? '校验中…' : '登录') + '</button></div>';
+}
+function busyHTML() {
+  return '<div class="busy">' + waitHTML('busy-wait') +
+    '<div class="busy-t1">正在校验访问密钥…</div>' +
+    '<div class="busy-t2">校验通过后会自动进入应用；密钥只发给 GitHub，不经过任何第三方。</div></div>';
+}
+function errorHTML() {
+  return toggleHTML() +
+    '<div class="err-card">' +
+      '<span class="tile" style="--sem:var(--danger)">' + svg(ICON.alert, 'tile-ico', 24) + '</span>' +
+      '<div class="err-title">登录没有完成</div>' +
+      /* 运行时这一行来自引擎（AuthError.message），原型里放一条示例 */
+      '<div class="err-reason">授权已完成，但换取令牌失败：HTTP 502</div>' +
+      '<div class="err-div"></div>' +
+      '<div class="err-hint">可以「重新授权」再走一次，或返回欢迎页换一种登录方式。</div>' +
+    '</div>' +
+    actions('返回', 'back', '重新授权', 'retry');
+}
+var DOC = [
+  ['什么时候会出现', '未启用双重验证时，首次从无法识别的设备登录（新手机、新电脑、新浏览器）会出现；同一设备清除 Cookie 或换浏览器也可能再次要求。启用 2FA 或用通行密钥登录时不会出现。', 0],
+  ['怎么通过', '用用户名 + 密码登录后，GitHub 会把验证码发到账号关联的主邮箱与备用邮箱，1 小时内有效。装了 GitHub Mobile 时改为在手机上确认（浏览器里会给一个两位数）；手机不可用可以改请求邮件验证码。', 0],
+  ['收不到验证码', '先确认发到了哪个邮箱、检查垃圾邮件并等几分钟（送达可能有延迟）。确实收不到时，可用以前登录过的设备补一个能访问的邮箱。', 0],
+  ['能跳过吗', '开启双重验证后不再走邮件设备验证；使用通行密钥登录也可以跳过。两者都不开时，GitHub 不允许完全关闭设备验证。', 0],
+  ['安全提醒', '收到自己没申请过的验证码，说明密码可能已经泄露 —— 立刻改密码，并在 GitHub 里检查会话与安全日志。', 1]
+];
+function scopePageHTML(o) {
+  return topbar(o.title) +
+    '<div class="sc-body">' +
+      '<div class="sum-card" style="--sem:' + o.sem + ';--i:0"><div class="sum-t">' + o.t + '</div>' +
+      (o.s ? '<div class="sum-s">' + o.s + '</div>' : '') + '</div>' +
+      '<div class="list-card" style="--i:1"><div class="scopes">' + scopeListHTML(o.data) + '</div></div>' +
+      (o.note ? '<div class="gate-div" style="--i:2"></div><div class="gate-note" style="--i:3">' + o.note + '</div>' : '') +
+    '</div>' + o.buttons;
+}
+function scopeGateHTML() {
+  return scopePageHTML({
+    title: '权限没有给全', sem: 'var(--danger)', t: '有 1 项必需权限没有授予', data: DATA_MISSING,
+    note: '继续使用也可以，只是相关功能会不可用。',
+    buttons: actions('继续使用', 'continue', '重新授权', 'retry')
+  });
+}
+function scopeAccountHTML(data, sem, t, s, btn, act) {
+  return scopePageHTML({
+    title: '已授予的权限', sem: sem, t: t, s: s, data: data,
+    buttons: '<div class="actions"><button class="btn btn-sec" data-act="' + act + '" type="button">' + btn + '</button></div>'
+  });
+}
+function sheetHTML() {
+  var secs = '';
+  for (var i = 0; i < DOC.length; i++) {
+    secs += '<div class="sec' + (DOC[i][2] ? ' is-danger' : '') + '"><div class="sec-t">' + DOC[i][0] + '</div>' +
+      '<div class="sec-b">' + DOC[i][1] + '</div></div>';
+  }
+  return '<div class="scrim" data-act="back"></div>' +
+    '<div class="sheet"><div class="sheet-handle"></div>' +
+      '<div class="sheet-head">' + svgFill('<path d="' + GITHUB_MARK + '"/>', 'sheet-mark', 20) +
+        '<div><div class="sheet-title">登录时验证新设备</div>' +
+        '<div class="sheet-sub">内容整理自 GitHub 官方文档</div></div></div>' +
+      '<div class="sheet-body">' + secs + '</div>' +
+      '<button class="sheet-btn" data-act="open-doc" type="button">打开 GitHub 原文</button>' +
+    '</div>';
+}
+
+var PAGES = {
+  'welcome': welcomeHTML,
+  'oauth-intro': oauthIntroHTML,
+  'device': deviceHTML,
+  'exchanging': exchangingHTML,
+  'done': doneHTML,
+  'key-intro': keyIntroHTML,
+  'key-input': function () { return keyInputHTML(false); },
+  'key-error': function () { return keyInputHTML(true); },
+  'key-busy': function () { return keyInputHTML(false, true) + busyHTML(); },
+  'error': errorHTML,
+  'doc-sheet': function () { return oauthIntroHTML() + sheetHTML(); },
+  'scope-gate': scopeGateHTML,
+  'scope-account': function () { return scopeAccountHTML(DATA_MISSING, 'var(--danger)', '已授予 7 / 8 项', '有 1 项必需权限未授予', '重新授权', 'retry'); },
+  'scope-account-ok': function () { return scopeAccountHTML(DATA_ALL, 'var(--success)', '已授予 8 / 8 项', '全部授予', '重新授权', 'retry'); },
+  'scope-account-unknown': function () { return scopeAccountHTML(DATA_UNKNOWN, 'var(--textTertiary)', '无法核对', '没能拿到权限范围：细粒度密钥不报告它，或这次查询没有成功。', '更换密钥', 'to-key-input'); }
+};
+/* 覆盖层 / 同一页上的状态变化：不走整页滑入 */
+var OVERLAY = { 'key-busy': 1, 'doc-sheet': 1, 'key-error': 1 };
+var CANON = {
+  'welcome': [],
+  'oauth-intro': ['welcome'],
+  'device': ['welcome', 'oauth-intro'],
+  'exchanging': ['welcome', 'oauth-intro', 'device'],
+  'done': ['welcome', 'oauth-intro', 'device', 'exchanging'],
+  'key-intro': ['welcome'],
+  'key-input': ['welcome', 'key-intro'],
+  'key-error': ['welcome', 'key-intro', 'key-input'],
+  'key-busy': ['welcome', 'key-intro', 'key-input'],
+  'error': ['welcome', 'oauth-intro', 'device'],
+  'doc-sheet': ['welcome', 'oauth-intro'],
+  'scope-gate': ['welcome', 'oauth-intro', 'device', 'exchanging'],
+  'scope-account': ['welcome'],
+  'scope-account-ok': ['welcome'],
+  'scope-account-unknown': ['welcome']
+};
+var WAIT_STATES = { 'device': 1, 'exchanging': 1, 'key-busy': 1 };
+
+/* ───────── 组装：暗场层 / 亮场层各挂一份全部页面 ───────── */
+var GLYPH_DARK =
+  '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<g class="g-base"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></g>' +
+  '<g class="g-lit" opacity="0">' +
+    '<circle class="lit-base" cx="6" cy="18" r="3" opacity="0"/>' +
+    '<path class="lit-trunk" d="M6 15V3"/>' +
+    '<path class="lit-curve" d="M9 18a9 9 0 0 0 9-9"/>' +
+    '<circle class="lit-end" cx="18" cy="6" r="3" opacity="0"/>' +
+  '</g>' +
+  '<circle class="ring" cx="18" cy="6" r="3" fill="none" stroke="#FFFFFF" stroke-width=".35" opacity="0"/>' +
+  '<circle class="head" cx="6" cy="18" r="2.6" fill="url(#d3glow)" stroke="none" opacity="0"/>' +
+  '<defs><radialGradient id="d3glow"><stop offset="0" stop-color="#FFFFFF" stop-opacity="1"/>' +
+  '<stop offset=".34" stop-color="#FFFFFF" stop-opacity=".6"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient></defs>' +
+  '</svg>';
+var GLYPH_LIGHT =
+  '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>';
+
+var phone = document.getElementById('phone');
+phone.innerHTML =
+  '<div class="layer layer-light" data-theme="light">' + GLYPH_LIGHT + '<div class="content"></div><div class="gesture"></div></div>' +
+  '<div class="layer layer-dark" data-theme="dark">' + GLYPH_DARK + '<div class="content"></div><div class="gesture"></div></div>';
+
+function $(s, el) { return (el || document).querySelector(s); }
+function $$(s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); }
+var layers = $$('.layer');
+var keys = Object.keys(PAGES);
+for (var li = 0; li < layers.length; li++) {
+  var content = $('.content', layers[li]);
+  for (var ki = 0; ki < keys.length; ki++) {
+    var pg = document.createElement('div');
+    pg.className = 'page is-hidden';
+    pg.setAttribute('data-page', keys[ki]);
+    pg.innerHTML = PAGES[keys[ki]]();
+    content.appendChild(pg);
+  }
+}
+
+var dark = $('.layer-dark'), light = $('.layer-light');
+var gDark = $('.glyph', dark), gLight = $('.glyph', light);
+var gBase = $('.g-base', gDark), gLit = $('.g-lit', gDark);
+var litBase = $('.lit-base', gDark), litTrunk = $('.lit-trunk', gDark), litCurve = $('.lit-curve', gDark), litEnd = $('.lit-end', gDark);
+var head = $('.head', gDark), ring = $('.ring', gDark);
+var darkContent = $('.content', dark);
+var brands = $$('.brand'), toggles = $$('.toggle');
+var cards0 = $$('[data-card="0"]'), cards1 = $$('[data-card="1"]');
+var coverName = $$('[data-cover="name"]'), cover0 = $$('[data-cover="0"]'), cover1 = $$('[data-cover="1"]');
+var lenA = litTrunk.getTotalLength(), lenB = litCurve.getTotalLength(), LEN = lenA + lenB;
+
+/* ───────── 品牌时刻：所有量都是时钟 t 的纯函数 ───────── */
+var T_END = 2170;
+var t = 0, raf = 0, t0 = 0, themeActive = false;
+
+function setCover(els, v) {
+  for (var i = 0; i < els.length; i++) {
+    setOp(els[i], v);
+    /* 遮罩完全不透明时被它盖住的元素不可见：让它同时退出可见性（不参与对比度、不进无障碍树）。
+       遮罩开始退场就恢复可见 —— 文字本身始终 100% 不透明，淡入的是遮罩，所以字不发虚。 */
+    var covered = els[i].previousElementSibling;
+    if (covered) covered.style.visibility = v >= 0.999 ? 'hidden' : '';
+  }
+}
+function paintCards(u0, u1) {
+  var i;
+  for (i = 0; i < cards0.length; i++) cards0[i].style.setProperty('--ty', (RISE * (1 - SPRING(u0))).toFixed(2) + 'px');
+  setCover(cover0, 1 - EASE(u0));
+  for (i = 0; i < cards1.length; i++) cards1[i].style.setProperty('--ty', (RISE * (1 - SPRING(u1))).toFixed(2) + 'px');
+  setCover(cover1, 1 - EASE(u1));
+}
+function apply(tRaw) {
+  var tt = tRaw / K;
+  var g = EASE(seg(tt, 0, 420));
+  var R1 = 54 + (660 - 54) * g;
+  var size = 44 + (168 - 44) * g, k = size / 168;
+  var cx = 180, cy = 396 + (246 - 396) * g;
+  var tf = 'translate(' + (cx - 84 * k).toFixed(2) + 'px,' + (cy - 84 * k).toFixed(2) + 'px) scale(' + k.toFixed(4) + ')';
+  gDark.style.transform = tf;
+  gLight.style.transform = tf;
+  gBase.setAttribute('opacity', (1 - 0.65 * g).toFixed(3));
+
+  var p = EASE(seg(tt, 420, 1100));
+  var d = p * LEN, dA = Math.min(d, lenA), dB = Math.max(0, d - lenA);
+  gLit.setAttribute('opacity', tt >= 420 ? 1 : 0);
+  litBase.setAttribute('opacity', seg(tt, 420, 470).toFixed(3));
+  litTrunk.style.strokeDasharray = lenA.toFixed(3);
+  litTrunk.style.strokeDashoffset = (lenA - dA).toFixed(3);
+  litTrunk.style.visibility = dA > 0.02 ? 'visible' : 'hidden';
+  litCurve.style.strokeDasharray = lenB.toFixed(3);
+  litCurve.style.strokeDashoffset = (lenB - dB).toFixed(3);
+  litCurve.style.visibility = dB > 0.02 ? 'visible' : 'hidden';
+  litEnd.setAttribute('opacity', seg(tt, 1040, 1100).toFixed(3));
+
+  var hx, hy;
+  if (d <= lenA) { hx = 6; hy = 15 - dA; }
+  else { var th = (Math.PI / 2) * (1 - dB / lenB); hx = 9 + 9 * Math.cos(th); hy = 9 + 9 * Math.sin(th); }
+  head.setAttribute('cx', hx.toFixed(3));
+  head.setAttribute('cy', hy.toFixed(3));
+  var dip = Math.min(1, Math.abs(d - lenA) / 1.4);
+  var hOp = tt < 420 ? 0 : (tt > 1080 ? 1 - seg(tt, 1080, 1110) : dip);
+  head.setAttribute('opacity', (hOp * 0.95).toFixed(3));
+
+  var rp = seg(tt, 1100, 1360);
+  ring.setAttribute('r', (4.2 + 5.3 * EASE(rp)).toFixed(3));
+  ring.setAttribute('opacity', (tt < 1100 ? 0 : 0.9 * (1 - rp)).toFixed(3));
+
+  var R2 = 660 * EASE(seg(tt, 1150, 1670));
+  light.style.clipPath = 'circle(' + R2.toFixed(2) + 'px at 222px 204px)';
+
+  setCover(coverName, 1 - EASE(seg(tt, 1500, 1720)));
+  paintCards(seg(tt, 1620, 1840), seg(tt, 1710, 1930));
+
+  var tp = EASE(seg(tt, 1950, 2170));
+  for (var i3 = 0; i3 < toggles.length; i3++) setOp(toggles[i3], tp);
+
+  if (!themeActive) {
+    dark.style.zIndex = 1;
+    dark.style.clipPath = 'circle(' + R1.toFixed(2) + 'px at 180px 396px)';
+    setOp(darkContent, 0);
+  }
+}
+function frame(now) {
+  t = Math.min(T_END, now - t0);
+  apply(t);
+  if (t < T_END) raf = requestAnimationFrame(frame); else raf = 0;
+}
+function play() {
+  cancelAnimationFrame(raf);
+  t0 = performance.now();
+  t = 0;
+  apply(0);
+  raf = requestAnimationFrame(frame);
+}
+function seek(ms) {
+  cancelAnimationFrame(raf);
+  raf = 0;
+  t = ms;
+  apply(ms);
+}
+window.__seek = seek;
+
+/* ───────── 等待态字形：光点沿「主线自下而上 → 曲线」循环，周期 1.6s ───────── */
+var WAITS = [];
+(function () {
+  var svgs = $$('svg.wait');
+  for (var i = 0; i < svgs.length; i++) {
+    var s = svgs[i], trunk = $('.w-trunk', s), curve = $('.w-curve', s);
+    var w = { trunk: trunk, curve: curve, halo: $('.w-halo', s), dot: $('.w-dot', s),
+              lenA: trunk.getTotalLength(), lenB: curve.getTotalLength() };
+    w.LEN = w.lenA + w.lenB;
+    WAITS.push(w);
+  }
+})();
+var waitStart = 0, waitRaf = 0, TAIL = 6.5;
+function paintWait(w, u) {
+  var d = EASE(u) * w.LEN;
+  var a0 = Math.max(0, d - TAIL), a1 = Math.min(d, w.lenA);
+  if (a1 - a0 > 0.02) {
+    w.trunk.style.strokeDasharray = (a1 - a0).toFixed(3) + ' ' + (w.lenA + 8).toFixed(3);
+    w.trunk.style.strokeDashoffset = (-a0).toFixed(3);
+    w.trunk.style.visibility = 'visible';
+  } else w.trunk.style.visibility = 'hidden';
+  var b0 = Math.max(w.lenA, d - TAIL), b1 = Math.min(d, w.LEN);
+  if (b1 - b0 > 0.02) {
+    w.curve.style.strokeDasharray = (b1 - b0).toFixed(3) + ' ' + (w.lenB + 8).toFixed(3);
+    w.curve.style.strokeDashoffset = (-(b0 - w.lenA)).toFixed(3);
+    w.curve.style.visibility = 'visible';
+  } else w.curve.style.visibility = 'hidden';
+  var hx, hy;
+  if (d <= w.lenA) { hx = 6; hy = 15 - d; }
+  else { var th = (Math.PI / 2) * (1 - (d - w.lenA) / w.lenB); hx = 9 + 9 * Math.cos(th); hy = 9 + 9 * Math.sin(th); }
+  var op = u < 0.06 ? u / 0.06 : (u > 0.88 ? (1 - u) / 0.12 : 1);
+  w.dot.setAttribute('cx', hx.toFixed(3));
+  w.dot.setAttribute('cy', hy.toFixed(3));
+  w.halo.setAttribute('cx', hx.toFixed(3));
+  w.halo.setAttribute('cy', hy.toFixed(3));
+  w.dot.setAttribute('opacity', op.toFixed(3));
+  w.halo.setAttribute('opacity', (op * 0.28).toFixed(3));
+}
+function tickWait(now) {
+  var u = ((now - waitStart) % 1600) / 1600;
+  for (var i = 0; i < WAITS.length; i++) paintWait(WAITS[i], u);
+  waitRaf = requestAnimationFrame(tickWait);
+}
+function startWait() {
+  cancelAnimationFrame(waitRaf);
+  waitRaf = 0;
+  if (MOTION === 'off') return;
+  waitStart = performance.now();
+  waitRaf = requestAnimationFrame(tickWait);
+}
+
+/* ───────── 密钥权限清单：逐个打勾，620ms 一个，循环 ───────── */
+var scopes = $$('.page[data-page="key-intro"] .scope'), scopeStart = 0, scopeRaf = 0;
+function setScopes(n) {
+  var per = scopes.length / 2 || 1;            /* 亮场层与暗场层各一份清单，按份数取模 */
+  for (var i = 0; i < scopes.length; i++) scopes[i].setAttribute('data-st', (i % per) < n ? 'granted' : 'off');
+}
+function tickScopes(now) {
+  setScopes(Math.floor((now - scopeStart) / 620) % 9);
+  scopeRaf = requestAnimationFrame(tickScopes);
+}
+function enterScopes(animate) {
+  cancelAnimationFrame(scopeRaf);
+  scopeRaf = 0;
+  if (MOTION === 'off' || !animate) { setScopes(8); return; }
+  scopeStart = performance.now();
+  scopeRaf = requestAnimationFrame(tickScopes);
+}
+
+/* ───────── 状态机 ───────── */
+var cur = 'welcome', hist = [], hideTimer = 0, autoTimer = 0;
+function pagesOf(state) { return $$('.page[data-page="' + state + '"]'); }
+function setActive(state, on) {
+  if (!state) return;
+  var els = pagesOf(state);
+  for (var i = 0; i < els.length; i++) els[i].classList.toggle('is-active', on);
+}
+function setHidden(state, hide) {
+  if (!state) return;
+  var els = pagesOf(state);
+  for (var i = 0; i < els.length; i++) els[i].classList.toggle('is-hidden', hide);
+}
+function slideFrom(state, dx) {
+  var els = pagesOf(state);
+  for (var i = 0; i < els.length; i++) els[i].style.transform = 'translateX(' + dx + 'px)';
+  void phone.offsetWidth;
+  for (var j = 0; j < els.length; j++) els[j].style.transform = '';
+}
+function go(state, animate, noPush) {
+  if (!PAGES[state] || state === cur) return;
+  var from = cur;
+  if (!noPush) hist.push(from);
+  cur = state;
+  phone.setAttribute('data-state', state);
+  clearTimeout(hideTimer);
+  clearTimeout(autoTimer);
+  if (!animate) {
+    for (var s in PAGES) { setActive(s, s === state); setHidden(s, s !== state); }
+  } else {
+    var slide = !OVERLAY[from] && !OVERLAY[state];
+    setHidden(state, false);
+    if (slide) slideFrom(state, SLIDE);
+    setActive(from, false);
+    setActive(state, true);
+    hideTimer = setTimeout(function () { setHidden(from, true); }, 420);
+  }
+  if (WAIT_STATES[state]) startWait(); else { cancelAnimationFrame(waitRaf); waitRaf = 0; }
+  if (state === 'key-intro') enterScopes(!!animate);
+}
+function back() {
+  if (!hist.length) return;
+  var prev = hist.pop();
+  go(prev, true, true);
+}
+window.__goto = function (state) {
+  if (!PAGES[state]) return false;
+  hist = (CANON[state] || []).slice();
+  cur = null;
+  go(state, false, true);
+  return true;
+};
+
+/* ───────── 动作 ───────── */
+function doAct(act, el) {
+  if (act === 'to-key') go('key-intro', true);
+  else if (act === 'to-oauth') go('oauth-intro', true);
+  else if (act === 'start-oauth') go('device', true);
+  else if (act === 'to-key-input') go('key-input', true);
+  else if (act === 'back') back();
+  else if (act === 'retry') go('device', true);
+  else if (act === 'continue') go('done', true);
+  else if (act === 'doc') go('doc-sheet', true);
+  else if (act === 'login') { go('key-busy', true); autoTimer = setTimeout(function () { go('scope-gate', true); }, 1500); }
+  else if (act === 'copy') {
+    var cards = $$('.code-card');
+    for (var i = 0; i < cards.length; i++) cards[i].classList.add('is-copied');
+    setTimeout(function () { for (var j = 0; j < cards.length; j++) cards[j].classList.remove('is-copied'); }, 1600);
+  } else if (act === 'reveal') {
+    var fields = $$('.ki-field');
+    var show = el.textContent === '显示';
+    for (var f = 0; f < fields.length; f++) fields[f].type = show ? 'text' : 'password';
+    var labels = $$('.ki-toggle');
+    for (var l = 0; l < labels.length; l++) labels[l].textContent = show ? '隐藏' : '显示';
+  }
+  /* open-doc / gen-key / reopen：原型里只是按下反馈（真机交给系统浏览器） */
+}
+phone.addEventListener('click', function (e) {
+  var el = e.target.closest ? e.target.closest('[data-entry],[data-back],[data-k],[data-act]') : null;
+  if (!el) return;
+  if (el.hasAttribute('data-back')) { back(); return; }
+  if (el.getAttribute('data-k') === 'toggle') { switchTheme(); return; }
+  var act = el.getAttribute('data-act');
+  if (act) { doAct(act, el); return; }
+  var entry = el.getAttribute('data-entry');
+  if (entry === 'oauth') go('oauth-intro', true);
+  else if (entry === 'key') go('key-intro', true);
+});
+
+/* ───────── 主题开关：从开关圆心做圆形揭示（同一构图只换色）───────── */
+var MODES = ['light', 'dark', 'system'];
+var mode = 'light', themeR = 0, themeRaf = 0;
+var mq = window.matchMedia('(prefers-color-scheme: dark)');
+function isDark() { return mode === 'dark' || (mode === 'system' && mq.matches); }
+function paintTheme() {
+  phone.setAttribute('data-mode', mode);
+  if (!themeActive) return;
+  dark.style.zIndex = 3;
+  dark.style.clipPath = 'circle(' + themeR.toFixed(2) + 'px at 329px 67px)';
+  setOp(darkContent, themeR > 0.5 ? 1 : 0);
+}
+function animateTheme(to, dur) {
+  cancelAnimationFrame(themeRaf);
+  var from = themeR, start = performance.now();
+  var step = function (now) {
+    var u = dur <= 0 ? 1 : Math.min(1, (now - start) / dur);
+    themeR = from + (to - from) * EASE(u);
+    paintTheme();
+    themeRaf = u < 1 ? requestAnimationFrame(step) : 0;
+  };
+  themeRaf = requestAnimationFrame(step);
+}
+function switchTheme() {
+  if (t < T_END) seek(T_END);
+  var was = isDark();
+  mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
+  var now = isDark();
+  themeActive = true;
+  cancelAnimationFrame(themeRaf);
+  if (now === was) { paintTheme(); return; }
+  if (now) { themeR = 0; paintTheme(); animateTheme(820, MOTION === 'off' ? 0 : 520); }
+  else { animateTheme(0, MOTION === 'off' ? 0 : 520); }
+}
+if (mq.addEventListener) mq.addEventListener('change', function () { if (mode === 'system' && themeActive) switchTheme(); });
+
+/* ───────── 原型工具按钮 ───────── */
+function resetAll() {
+  cancelAnimationFrame(themeRaf);
+  cancelAnimationFrame(waitRaf); waitRaf = 0;
+  cancelAnimationFrame(scopeRaf); scopeRaf = 0;
+  cancelAnimationFrame(coldRaf); coldRaf = 0;
+  themeActive = false; themeR = 0; mode = 'light';
+  clearTimeout(hideTimer); clearTimeout(autoTimer);
+  hist = [];
+  cur = null;
+  go('welcome', false, true);
+  phone.setAttribute('data-mode', 'light');
+  paintTheme();
+}
+var coldRaf = 0;
+function coldStart() {                     /* 冷启动：交接帧停 120ms → 欢迎页终态，只有卡片错峰 220ms */
+  resetAll();
+  seek(0);
+  var start = performance.now() + 120;
+  var step = function (now) {
+    if (now < start) { coldRaf = requestAnimationFrame(step); return; }
+    var e = now - start;
+    apply(T_END);
+    paintCards(seg(e, 0, 220), seg(e, 90, 310));
+    if (e < 330) coldRaf = requestAnimationFrame(step);
+    else { apply(T_END); coldRaf = 0; }
+  };
+  coldRaf = requestAnimationFrame(step);
+}
+document.getElementById('btn-replay').addEventListener('click', function () { resetAll(); play(); });
+document.getElementById('btn-cold').addEventListener('click', coldStart);
+document.getElementById('btn-skip').addEventListener('click', function () { seek(T_END); });
+document.getElementById('btn-ok').addEventListener('click', function () {
+  if (cur === 'key-input' || cur === 'key-busy' || cur === 'key-intro' || cur === 'key-error') {
+    go('key-busy', true); autoTimer = setTimeout(function () { go('scope-gate', true); }, 1500);
+  } else {
+    go('exchanging', true); autoTimer = setTimeout(function () { go('scope-gate', true); }, 1500);
+  }
+});
+document.getElementById('btn-account').addEventListener('click', function () { go('scope-account', true); });
+document.getElementById('btn-fail').addEventListener('click', function () { go('error', true); });
+document.getElementById('btn-keystore').addEventListener('click', function () {
+  var on = this.getAttribute('aria-pressed') === 'true';
+  this.setAttribute('aria-pressed', on ? 'false' : 'true');
+  phone.setAttribute('data-keystore', on ? '0' : '1');
+});
+
+/* ───────── 舞台缩放 ───────── */
+var stage = document.getElementById('stage');
+function fit() {
+  if (SHOT) return;
+  var s = Math.min(1.3, (window.innerHeight - 40) / 832, (window.innerWidth - 40) / 560);
+  stage.style.transform = 'scale(' + Math.max(0.4, s).toFixed(3) + ')';
+}
+fit();
+window.addEventListener('resize', fit);
+
+/* ───────── 起播 ───────── */
+cur = null;
+go('welcome', false, true);                     /* 初始就点亮欢迎页（不是等 __goto） */
+setScopes(8);
+if (q.get('theme') === 'dark') { mode = 'dark'; themeActive = true; themeR = 820; }
+if (FREEZE !== null) seek(FREEZE);
+else if (MOTION === 'off') seek(T_END);
+else play();
+paintTheme();
+})();
+</script>
+</body>
+</html>

@@ -18,7 +18,8 @@
 > （A 主卡 + 方块 / B 全方块 + 归因条 / C 全宽卡）。
 > 截图由 headless Chromium 生成：`preview-light.png` / `preview-dark.png` / `preview-paused.png`（方案 A，双屏）、
 > `variants-light.png` / `variants-dark.png` / `variants-slow.png` / `variants-largefont.png`（三方向对照）。
-> 状态：**设计稿 v3**（A / B / C 三方向 + D 试做；推荐 D 的骨架 + A 的入口，待拍板）；代码待落地。
+> 状态：**已落地（427）**：入口用 A 的位置（设置 → 关于与诊断 → 诊断组首行），面板用 D 的骨架
+> （8 段通道条 / 60s 超预算柱 / sparkline 方块 / 事件 / 暂停 / 复制摘要）；原型保留作历史对照。
 
 ---
 
@@ -532,7 +533,7 @@ internal fun tileColumns(screenWidthDp: Int, fontScale: Float): Int =
 | 5 条序列 | 每条约 240B，5 条 < 2KB | 可忽略；但**不能**顺手加 24h 历史（那是日志的事） |
 | 深色机体 | 参考稿是深色，App 跟随系统 | 浅色版用同一套 1px 线与等宽数字，不用投影（已出图验证） |
 
-### 11.5 结论（待拍板）
+### 11.5 结论（已落地，427）
 
 D 比 A 更像「监控」，也更贵：多 5 条内存序列、一张每秒重绘的图、一个事件列表。
 如果目标是「点进来 30 秒内判断要不要抓日志」，D 的信息效率更高；

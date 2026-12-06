@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branchbase · 架构变更单</title>
+<style>
+  :root{
+    --paper:#121513;
+    --paper-2:#1C211D;
+    --ink:#E8EAE4;
+    --graphite:#B8BEB7;
+    --steel:#8E978F;
+    --line:#2A302B;
+    --line-strong:#3E463F;
+    --green:#63C98F;
+    --green-bg:#15281D;
+    --red:#F07A6E;
+    --red-bg:#2B1715;
+    --amber:#D9AE62;
+    --amber-bg:#2A2314;
+    --mono:"DejaVu Sans Mono","Noto Sans Mono CJK SC",monospace;
+    --serif:"Noto Serif CJK SC","Noto Serif SC",serif;
+    --sans:"Noto Sans CJK SC","Noto Sans SC",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  html{color-scheme:dark}
+  body{
+    background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.65;
+    -webkit-font-smoothing:antialiased;
+    background-image:linear-gradient(to bottom, transparent 0 27px, rgba(232,234,228,.028) 27px 28px);
+    background-size:100% 28px;
+  }
+  .wrap{min-height:100vh;display:flex;flex-direction:column;padding:0 32px}
+  /* header */
+  header.top{display:flex;align-items:center;gap:18px;height:62px;flex:0 0 62px;border-bottom:1px solid var(--ink);background:var(--paper)}
+  .brand{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12px;letter-spacing:.14em}
+  .brand b{letter-spacing:.2em}
+  .brand .sub{color:var(--steel)}
+  .h-title{font-family:var(--serif);font-size:20px;font-weight:700;letter-spacing:.04em;margin-left:8px}
+  .h-note{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--steel);letter-spacing:.04em}
+  .h-note b{color:var(--ink);font-weight:400}
+  /* phases */
+  .phases{padding:16px 0 12px;border-bottom:1px solid var(--line-strong);background:var(--paper)}
+  .rail{display:grid;grid-template-columns:repeat(6,1fr);position:relative}
+  .rail::before{content:"";position:absolute;left:0;right:0;top:13px;height:1px;background:var(--line-strong)}
+  .rail .fill{position:absolute;left:0;top:13px;height:1px;background:var(--ink);transition:width .35s ease;width:0}
+  .step{position:relative;text-align:left;padding-top:26px;background:none;border:0;cursor:pointer;font-family:var(--sans);color:var(--steel);text-align:left}
+  .step .dot{position:absolute;top:7px;left:0;width:13px;height:13px;border:1px solid var(--line-strong);background:var(--paper);border-radius:50%;z-index:1;transition:.2s}
+  .step.done .dot{border-color:var(--ink);background:var(--ink)}
+  .step.on .dot{background:var(--paper);border:2px solid var(--ink);width:15px;height:15px;top:6px}
+  .step .no{position:absolute;top:-16px;left:0;font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--steel)}
+  .step b{display:block;font-size:13px;font-weight:700;color:var(--graphite);letter-spacing:.02em}
+  .step.on b{color:var(--ink)}
+  .step span{display:block;font-size:11px;line-height:1.4;margin-top:1px}
+  .step.on span{color:var(--graphite)}
+  .step:hover b{color:var(--ink)}
+  /* main */
+  main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 392px;gap:30px;padding:18px 0 12px;align-items:start}
+  /* tree */
+  .tree-panel{border:1px solid var(--line-strong);background:rgba(255,255,255,.025);min-width:0}
+  .tree-head{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line-strong);padding:8px 12px;font-family:var(--mono);font-size:10px;color:var(--steel);letter-spacing:.08em;background:var(--paper)}
+  .tree-head b{color:var(--ink);font-weight:400;letter-spacing:.1em}
+  .tree-head .tag{margin-left:auto;border:1px solid var(--line-strong);padding:1px 5px;color:var(--graphite)}
+  .tree-head .tag.added{color:var(--green);border-color:var(--green)}
+  .tree{padding:8px 0 9px;font-family:var(--mono);font-size:14px;line-height:1.36}
+  .row{display:flex;align-items:baseline;gap:8px;padding:0 14px 0 0;position:relative;cursor:default;min-height:20px;line-height:1.42}
+  .row:hover{background:rgba(232,234,228,.05)}
+  .row .gut{flex:0 0 26px;text-align:center;font-size:11px;color:var(--steel);user-select:none}
+  .row .guide{color:var(--line-strong);white-space:pre;flex:0 0 auto}
+  .row .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .mt{margin-left:auto;flex:0 0 auto;color:var(--steel);font-size:10px;text-align:right}
+  .row .note{color:var(--steel);font-size:10px;margin-left:6px;white-space:nowrap}
+  .row.root .nm{font-weight:700;letter-spacing:.12em}
+  .row.root .gut{color:var(--ink)}
+  .row.d0 .nm{color:var(--ink)}
+  .row.d1 .nm{color:var(--graphite)}
+  .row.added{background:var(--green-bg)}
+  .row.added .gut{color:var(--green);font-weight:700}
+  .row.added .nm{color:var(--green)}
+  .row.removed{background:var(--red-bg)}
+  .row.removed .gut{color:var(--red);font-weight:700}
+  .row.removed .nm{color:var(--red);text-decoration:line-through;text-decoration-thickness:1px}
+  .row.changed{background:var(--amber-bg)}
+  .row.changed .gut{color:var(--amber);font-weight:700}
+  .row.flash{animation:flash .8s ease}
+  @keyframes flash{0%{background:#FFF3B8}100%{background:inherit}}
+  .row[hidden]{display:none}
+  .legend{display:flex;gap:14px;padding:8px 12px;border-top:1px solid var(--line);font-family:var(--mono);font-size:10px;color:var(--steel);flex-wrap:wrap;background:var(--paper)}
+  .legend i{display:inline-block;width:9px;height:9px;margin-right:4px;vertical-align:-1px}
+  /* commit panel */
+  .commit{position:sticky;top:14px}
+  .c-kicker{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--steel);margin:0 0 2px;display:flex;align-items:center;gap:8px}
+  .c-kicker::after{content:"";flex:1;height:1px;background:var(--line-strong)}
+  .c-top{display:flex;align-items:flex-end;gap:12px;margin:0 0 2px}
+  .c-top .pn{font-family:var(--serif);font-size:58px;line-height:.9;font-weight:700;letter-spacing:-.02em}
+  .c-top h2{font-family:var(--serif);font-size:19px;line-height:1.3;margin:0 0 4px;font-weight:700;letter-spacing:.02em}
+  .c-status{font-family:var(--mono);font-size:10px;color:var(--steel);letter-spacing:.06em;margin:0 0 10px}
+  .c-status b{color:var(--red);font-weight:400}
+  .why{font-size:14px;line-height:1.85;color:var(--graphite);margin:0 0 11px}
+  .why b{color:var(--ink);font-weight:700}
+  .diff{
+    font-family:var(--mono);font-size:11px;line-height:1.7;background:#171B18;border:1px solid var(--line);
+    margin:0 0 10px;padding:7px 0;overflow:hidden;
+  }
+  .diff div{display:flex;gap:8px;padding:0 9px;white-space:pre-wrap;word-break:break-word}
+  .diff .g{flex:0 0 9px;text-align:center;font-weight:700}
+  .diff .a{background:var(--green-bg)}
+  .diff .a .g{color:var(--green)}
+  .diff .d{background:var(--red-bg)}
+  .diff .d .g{color:var(--red)}
+  .diff .m{background:var(--amber-bg)}
+  .diff .m .g{color:var(--amber)}
+  .diff .x{color:var(--steel)}
+  .stat{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:10px;margin:0 0 11px;color:var(--steel)}
+  .stat .p{color:var(--green)}
+  .stat .m{color:var(--red)}
+  .stat .bar{display:flex;gap:2px;margin-left:4px}
+  .stat .bar i{width:9px;height:9px;background:var(--green)}
+  .stat .bar i.d{background:var(--red)}
+  .inv{border-top:1px solid var(--line);padding-top:8px;margin:0 0 10px}
+  .inv h4{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--steel);margin:0 0 5px;font-weight:400}
+  .inv p{font-size:11px;line-height:1.75;color:var(--graphite);margin:0 0 3px}
+  .inv code{font-family:var(--mono);font-size:10px;color:var(--ink);background:var(--paper-2);padding:0 3px}
+  .src{font-family:var(--mono);font-size:10px;color:var(--steel);line-height:1.6;border-top:1px solid var(--line);padding-top:7px}
+  .recap{border-top:1px solid var(--line);margin-top:9px;padding-top:6px}
+  .recap h4{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--steel);margin:0 0 4px;font-weight:400}
+  .recap div{display:flex;gap:7px;font-size:10px;line-height:1.65;padding:1px 0}
+  .recap span{flex:0 0 26px;color:var(--steel);font-family:var(--mono)}
+  .recap b{font-weight:400;color:var(--graphite)}
+  .nav{display:flex;gap:8px;margin-top:11px}
+  .nav button{
+    appearance:none;border:1px solid var(--ink);background:transparent;color:var(--ink);
+    font-family:var(--mono);font-size:11px;letter-spacing:.06em;padding:6px 10px;cursor:pointer;flex:1;
+  }
+  .nav button:hover:not(:disabled){background:var(--ink);color:var(--paper)}
+  .nav button:disabled{opacity:.32;cursor:default}
+  /* readability floor */
+  .h-note,.step .no,.step span,.tree-head,.tree-head .tag,.row .mt,.row .note,
+  .legend,.c-kicker,.c-status,.diff,.stat,.inv h4,.inv p,.src,.recap h4,
+  .recap div,.nav button,footer,.tip,.detail .s{font-size:12px}
+  .row .note{font-size:11px}
+  .tree-head .tag{line-height:1.5}
+  .diff{line-height:1.6}
+  /* footer */
+  footer{flex:0 0 auto;border-top:1px solid var(--line-strong);display:flex;align-items:center;gap:16px;padding:8px 0 11px;font-family:var(--mono);font-size:10px;color:var(--steel)}
+  footer .k{color:var(--graphite)}
+  footer .r{margin-left:auto;text-align:right}
+  /* tip */
+  .tip{
+    position:fixed;z-index:20;background:var(--ink);color:var(--paper);padding:7px 9px;font-family:var(--mono);
+    font-size:10px;line-height:1.55;max-width:260px;pointer-events:none;opacity:0;transition:opacity .12s;
+  }
+  .tip.on{opacity:1}
+  .tip b{color:var(--paper);font-weight:700}
+  @media(max-width:1120px){
+    main{grid-template-columns:1fr}
+    .commit{position:static}
+    .c-top .pn{font-size:46px}
+  }
+  @media(max-width:820px){
+    .wrap{padding:0 16px}
+    .h-title{display:none}
+    .h-note{display:none}
+    .rail{grid-template-columns:repeat(3,1fr);row-gap:14px}
+    .rail::before,.rail .fill{display:none}
+    .step{padding-top:16px}
+    .step .dot{top:0}
+    .step .no{display:none}
+    .tree{font-size:11px}
+    .row .mt,.row .note{display:none}
+    main{gap:18px}
+    footer .r{display:none}
+  }
+  @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+  /* readability floor · final */
+  .h-note,.step .no,.step span,.tree-head,.tree-head .tag,.row .mt,.row .note,.row .gut,
+  .legend,.c-kicker,.c-status,.diff,.stat,.inv h4,.inv p,.src,.recap h4,
+  .recap div,.nav button,footer,.tip{font-size:12px}
+  .row .guide{color:var(--steel);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
+      <rect x="1" y="1" width="30" height="30" rx="7" fill="#E8EAE4"/>
+      <path d="M12 9v11" stroke="#121513" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M12 20c4.5 0 4.5-6 9-6" stroke="#FAFAF6" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <circle cx="12" cy="22.5" r="3.1" fill="#E8EAE4" stroke="#121513" stroke-width="2.2"/>
+      <circle cx="22.5" cy="13.5" r="3.1" fill="#E8EAE4" stroke="#121513" stroke-width="2.2"/>
+    </svg>
+    <b>BRANCHBASE</b><span class="sub">/ 变更单</span>
+  </div>
+  <div class="h-title">架构的下一步，写在 diff 里</div>
+  <div class="h-note">2.0.0 &nbsp;·&nbsp; main <b>392</b> &nbsp;·&nbsp; 计划 4 步</div>
+</header>
+
+<div class="phases">
+  <div class="rail" id="rail" role="tablist" aria-label="阶段">
+    <div class="fill" id="fill"></div>
+    <button class="step" data-phase="0" role="tab" aria-selected="false"><span class="no">00</span><span class="dot"></span><b>现状</b><span>2.0.0 / 392</span></button>
+    <button class="step" data-phase="2" role="tab" aria-selected="false"><span class="no">P2</span><span class="dot"></span><b>发布链路</b><span>publish ← 注册表</span></button>
+    <button class="step" data-phase="3" role="tab" aria-selected="false"><span class="no">P3</span><span class="dot"></span><b>轻量版</b><span>:appLite + :feature-browse</span></button>
+    <button class="step" data-phase="4" role="tab" aria-selected="false"><span class="no">P4</span><span class="dot"></span><b>主题</b><span>:theme-api</span></button>
+    <button class="step" data-phase="5" role="tab" aria-selected="false"><span class="no">P5</span><span class="dot"></span><b>客户参数</b><span>config/customers</span></button>
+    <button class="step" data-phase="6" role="tab" aria-selected="false"><span class="no">P6</span><span class="dot"></span><b>企业</b><span>:feature-enterprise</span></button>
+  </div>
+</div>
+
+<main>
+  <section class="tree-panel">
+    <div class="tree-head">
+      <b>累计结构</b>
+      <span id="treePhase">P6 · 四步之后</span>
+      <span class="tag" id="treeTag">计划</span>
+    </div>
+    <div class="tree" id="tree"></div>
+    <div class="legend">
+      <span><i style="background:var(--green)"></i>新增</span>
+      <span><i style="background:var(--red)"></i>移出 / 不包含</span>
+      <span><i style="background:var(--amber)"></i>改变</span>
+      <span>点击行看说明 · ← → 切换阶段</span>
+    </div>
+  </section>
+
+  <aside class="commit" id="commit" aria-live="polite"></aside>
+</main>
+
+<footer>
+  <span class="k">读法：左边是结构，右边是这一步的理由与代价。</span>
+  <span>虚线 = 计划；实线 = 已在 2.0.0</span>
+  <span class="r">来源：PLAN.md §二 · BUILD-NOTES §10.6 · variants.json</span>
+</footer>
+</div>
+
+<div class="tip" id="tip" role="status"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  var PHASES = {
+    0: {
+      title:"今天：一条缝，五个可拆模块",
+      status:"已落地 · 2.0.0 / 392",
+      why:"界面在 Kotlin，业务在 Rust，中间只有 105 个 JNI 导出。五个功能模块各自有移除契约，依赖方向只有 <b>:app → :&lt;module&gt;</b>。",
+      diff:[
+        ["x","  :app / ui/            86,469 行"],
+        ["x","  :editor :translate :downloader :imageviewer :joblogs"],
+        ["x","  JNI 缝                105 个导出"],
+        ["x","  branchbase-core       12,585 行"],
+        ["x","  variants.json         5 个渠道"]
+      ],
+      stat:[0,0],
+      inv:"这张图不是计划，是现在。下面四步都从它出发。",
+      source:"仓库 2.0.0 / main 392"
+    },
+    2: {
+      title:"发布链路：最后一段也交给注册表",
+      status:"计划 · P2 · 接线，不拆墙",
+      why:"compile 与 package 已经由 <b>variants.json</b> 生成，但 publish 的附件清单和发布页渠道表还是手写。这一步只把最后一截接上：以后加 edition，不改 workflow。",
+      diff:[
+        ["a","+ build/publish.files   ← publishMatrix"],
+        ["a","+ release 渠道表       ← 注册表"],
+        ["m","~ tools/build/*.sh     少两处手写"],
+        ["x","  :app / 模块          不动"]
+      ],
+      stat:[2,1],
+      inv:"模块边界不动；JNI 不动；五个渠道的产物不变。",
+      source:"PLAN.md §二.2 · BUILD-NOTES §10.6"
+    },
+    3: {
+      title:"轻量版：第一次真的拆壳",
+      status:"计划 · P3 · 最大的一刀",
+      why:"把浏览 / 搜索 / README / Issue 从 <b>:app</b> 抽成 <b>:feature-browse</b>，再起一个独立壳 <b>:appLite</b>。重功能不删，只是不装进轻量壳 —— 两个壳共享同一个 <b>:core</b>。",
+      diff:[
+        ["a","+ :appLite              独立壳"],
+        ["a","+ :feature-browse       共享浏览"],
+        ["m","~ :app                  浏览能力外移"],
+        ["d","- :appLite 不含编辑 / 下载 / Git / 翻译"],
+        ["x","  JNI 105 / :core        原样"]
+      ],
+      stat:[2,1],
+      inv:"不是 flavor，是独立模块；否则满屏 <code>if (lite)</code>。",
+      source:"PLAN.md §二.3 · BUILD-NOTES §10.6"
+    },
+    4: {
+      title:"主题：从 if 变成一个接口",
+      status:"计划 · P4 · 先抽接口，再做覆盖",
+      why:"把 Primer / ThemePalette 的令牌抽成 <b>:theme-api</b>，edition 提供默认主题；只换色、圆角、字体时用资源覆盖。高对比色板已经是「主题按 profile 选」的雏形。",
+      diff:[
+        ["a","+ :theme-api             令牌接口"],
+        ["m","~ :app                  主题判定改接口"],
+        ["x","  :theme-*              需要独立品牌时才拆"],
+        ["x","  accessible profile    已有"]
+      ],
+      stat:[1,1],
+      inv:"主题是「怎么显示」，不是 edition；运行时切换保留。",
+      source:"PLAN.md §二.4 · BUILD-NOTES §10.6"
+    },
+    5: {
+      title:"客户：差异是参数，不是 flavor",
+      status:"计划 · P5 · 等第一个真实客户",
+      why:"一个 <b>custom</b> edition + <b>config/customers/&lt;id&gt;.json</b> + <b>-Pcustomer=&lt;id&gt;</b>。功能开关、UI 参数、品牌都从这份 JSON 注入；注册表里每个客户一条，共用同一个 Gradle 变体。",
+      diff:[
+        ["a","+ config/customers/<id>.json   参数"],
+        ["a","+ custom edition               共用 customRelease"],
+        ["m","~ 构建                          生成期读 JSON"],
+        ["x","  :app / :core                  不动"]
+      ],
+      stat:[2,1],
+      inv:"客户差异是参数，不是「一客户一个 flavor」。",
+      source:"PLAN.md §二.5 · BUILD-NOTES §10.6"
+    },
+    6: {
+      title:"企业：有环境才做的那一块",
+      status:"计划 · P6 · 后置",
+      why:"<b>:feature-enterprise</b> 承载 MDM / AppConfig、SSO、审计、策略、GHES 适配。同壳加模块，独立包名；注册表是 allowlist，没有真实客户与环境就不开工。",
+      diff:[
+        ["a","+ :feature-enterprise    MDM / SSO / 审计"],
+        ["a","+ enterprise flavor      同壳加模块"],
+        ["m","~ 发布矩阵               多一条 allowlist"],
+        ["x","  JNI 105 / 依赖方向     不变"]
+      ],
+      stat:[2,1],
+      inv:"不是 GitHub Enterprise 订阅；没有客户就不做。",
+      source:"PLAN.md §二.6 · BUILD-NOTES §10.6"
+    }
+  };
+
+  // rows: [id, depth, name, meta, note, minPhase, state]
+  var ROWS = [
+    ["root",0,"BRANCHBASE","2.0.0 / 392","",0,"root"],
+    ["app",0,":app","86,469 行","Compose 壳",0,""],
+    ["ui",1,"ui/","76,985 行","188 个文件",0,""],
+    ["bridge",1,"RustBridge.kt","JNI 调用方","105 个声明",0,""],
+    ["inject",1,"注入点","5 个模块","单向依赖",0,""],
+    ["appB",1,"浏览能力外移","→ :feature-browse","",3,"changed"],
+    ["appT",1,"主题判定改接口","→ :theme-api","",4,"changed"],
+    ["editor",0,":editor","669 行","Sora 0.23.6",0,""],
+    ["translate",0,":translate","5,858 行","5 种协议",0,""],
+    ["downloader",0,":downloader","2,433 行","前台服务",0,""],
+    ["imageviewer",0,":imageviewer","477 行","",0,""],
+    ["joblogs",0,":joblogs","532 行","",0,""],
+    ["seam",0,"JNI 缝","105","JSON ↔ JSON",0,""],
+    ["core",0,"branchbase-core","12,585 行","cdylib",0,""],
+    ["api",1,"api","1,808","GitHub",0,""],
+    ["git",1,"git","4,891","libgit2",0,""],
+    ["rest",1,"auth / html / translate / workflow","3,203","",0,""],
+    ["build",0,"build / variants.json","5 渠道","单槽",0,""],
+    ["publish",1,"publish.files","注册表","P2",2,"added"],
+    ["applite",0,":appLite","新壳","P3",3,"added"],
+    ["litecaps",1,"浏览 / 搜索 / README / Issue","轻量界面","P3",3,"added"],
+    ["liteoff",1,"不含编辑器 / 下载 / Git / 翻译","P3","",3,"removed"],
+    ["browse",0,":feature-browse","共享","P3",3,"added"],
+    ["theme",0,":theme-api","令牌接口","P4",4,"added"],
+    ["customers",0,"config/customers/<id>.json","参数","P5",5,"added"],
+    ["custom",1,"custom edition + -Pcustomer","共用变体","P5",5,"added"],
+    ["enterprise",0,":feature-enterprise","MDM / SSO","P6",6,"added"],
+    ["entflavor",1,"enterprise flavor","同壳加模块","P6",6,"added"]
+  ];
+
+  var tree = document.getElementById('tree');
+  var commit = document.getElementById('commit');
+  var rail = document.getElementById('rail');
+  var fill = document.getElementById('fill');
+  var tip = document.getElementById('tip');
+  var current = 6;
+
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+
+  function renderTree(phase){
+    tree.innerHTML = '';
+    var shown = ROWS.filter(function(r){ return r[5] <= phase; });
+    shown.forEach(function(r){
+      var row = document.createElement('div');
+      row.className = 'row d' + r[1] + ' ' + r[6];
+      row.dataset.id = r[0];
+      row.dataset.name = r[2];
+      row.dataset.meta = r[3];
+      row.dataset.note = r[4] || '';
+      var guide = r[1] === 1 ? '├─ ' : '';
+      var sign = r[6]==='added' ? '+' : r[6]==='removed' ? '−' : r[6]==='changed' ? '~' : '·';
+      var note = r[4] ? '<span class="note">' + esc(r[4]) + '</span>' : '';
+      row.innerHTML =
+        '<span class="gut">' + sign + '</span>' +
+        '<span class="guide">' + guide + '</span>' +
+        '<span class="nm">' + esc(r[2]) + note + '</span>' +
+        '<span class="mt">' + esc(r[3]) + '</span>';
+      tree.appendChild(row);
+    });
+  }
+
+  function renderCommit(phase){
+    var p = PHASES[phase];
+    var added = 0, removed = 0;
+    p.diff.forEach(function(d){ if(d[0]==='a') added++; else if(d[0]==='d') removed++; });
+    var diffHtml = p.diff.map(function(d){
+      var cls = d[0]==='a'?'a':d[0]==='d'?'d':d[0]==='m'?'m':'x';
+      var g = d[0]==='a'?'+':d[0]==='d'?'−':d[0]==='m'?'~':' ';
+      return '<div class="'+cls+'"><span class="g">'+g+'</span><span>'+esc(d[1])+'</span></div>';
+    }).join('');
+    var navDisabledPrev = phase <= 0;
+    var navDisabledNext = phase >= 6;
+    commit.innerHTML =
+      '<p class="c-kicker">CHANGESET / ' + (phase===0?'2.0.0':'P'+phase) + '</p>' +
+      '<div class="c-top"><div class="pn">' + (phase===0?'0':'P'+phase) + '</div><div><h2>' + esc(p.title) + '</h2></div></div>' +
+      '<p class="c-status">' + esc(p.status) + '</p>' +
+      '<p class="why">' + p.why + '</p>' +
+      '<div class="diff">' + diffHtml + '</div>' +
+      '<div class="stat">' +
+        '<span class="p">+' + added + '</span><span class="m">−' + removed + '</span>' +
+        '<span class="bar">' + Array(added).fill('<i></i>').join('') + Array(removed).fill('<i class="d"></i>').join('') + '</span>' +
+        '<span style="margin-left:auto">本步 · 累计 ' + tree.querySelectorAll('.row').length + ' 项结构</span>' +
+      '</div>' +
+      '<div class="inv"><h4>不变的部分</h4><p>' + p.inv + '</p></div>' +
+      '<div class="src">来源：' + esc(p.source) + '</div>' +
+      '<div class="recap"><h4>四步之后的终点</h4>' +
+        '<div><span>新增</span><b>:appLite · :feature-browse · :theme-api · :feature-enterprise</b></div>' +
+        '<div><span>新增</span><b>config/customers/&lt;id&gt;.json</b></div>' +
+        '<div><span>改变</span><b>:app 浏览外移 · 主题改接口 · 发布读注册表</b></div>' +
+        '<div><span>不变</span><b>JNI 105 · 依赖方向 · 移除契约</b></div>' +
+      '</div>' +
+      '<div class="nav"><button id="prev" ' + (navDisabledPrev?'disabled':'') + '>← 上一步</button><button id="next" ' + (navDisabledNext?'disabled':'') + '>下一步 →</button></div>';
+    document.getElementById('prev').addEventListener('click', function(){ go(current===6?5:current-1); });
+    document.getElementById('next').addEventListener('click', function(){ go(current+1); });
+  }
+
+  function renderRail(phase){
+    var steps = Array.prototype.slice.call(rail.querySelectorAll('.step'));
+    var order = [0,2,3,4,5,6];
+    var idx = order.indexOf(phase);
+    steps.forEach(function(s, i){
+      s.classList.toggle('on', +s.dataset.phase === phase);
+      s.classList.toggle('done', i < idx);
+      s.setAttribute('aria-selected', String(+s.dataset.phase === phase));
+    });
+    var pct = idx / (steps.length - 1) * 100;
+    fill.style.width = pct + '%';
+    document.getElementById('treePhase').textContent = phase===0 ? '2.0.0 · 现在' : 'P'+phase + (phase===6?' · 四步之后':' · 累计');
+    var tag = document.getElementById('treeTag');
+    tag.textContent = phase===0 ? '已落地' : '计划';
+    tag.classList.toggle('added', phase!==0);
+  }
+
+  function go(phase){
+    if (!PHASES[phase]) return;
+    current = phase;
+    renderTree(phase);
+    renderCommit(phase);
+    renderRail(phase);
+    // flash rows added at this phase
+    Array.prototype.forEach.call(tree.querySelectorAll('.row'), function(r){
+      var def = ROWS.find(function(x){return x[0]===r.dataset.id;});
+      if (def && def[5] === phase && phase !== 0) {
+        r.classList.add('flash');
+        setTimeout(function(){ r.classList.remove('flash'); }, 900);
+      }
+    });
+    commit.scrollTop = 0;
+  }
+
+  Array.prototype.forEach.call(rail.querySelectorAll('.step'), function(s){
+    s.addEventListener('click', function(){ go(+s.dataset.phase); });
+  });
+
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'ArrowLeft') { var p = current; if(p>0){ p = p===6?5:(p===5?4:(p===4?3:(p===3?2:0))); go(p); } }
+    if (e.key === 'ArrowRight') { var n = current===0?2:(current===6?6:current+1); go(n); }
+  });
+
+  // tooltip
+  tree.addEventListener('mousemove', function(e){
+    var row = e.target.closest('.row');
+    if (!row) { tip.classList.remove('on'); return; }
+    tip.innerHTML = '<b>' + esc(row.dataset.name) + '</b>  ' + esc(row.dataset.meta) + (row.dataset.note ? '<br>' + esc(row.dataset.note) : '');
+    tip.style.left = Math.min(window.innerWidth - 280, e.clientX + 14) + 'px';
+    tip.style.top = (e.clientY + 14) + 'px';
+    tip.classList.add('on');
+  });
+  tree.addEventListener('mouseleave', function(){ tip.classList.remove('on'); });
+
+  go(6);
+})();
+</script>
+</body>
+</html>

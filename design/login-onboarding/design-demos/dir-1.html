@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branchbase · 登录引导 · dir-1 一笔分叉</title>
+<style>
+/* ───────── spec §5 设计令牌（唯一真源） ───────── */
+#phone{
+  --canvas:#FFFFFF;
+  --canvasSubtle:#FFFFFF;
+  --textPrimary:#050505;
+  --textSecondary:#41434E;
+  --textTertiary:#6A6D7C;
+  --iconPrimary:#000000;
+  --border:#BFC1C9;
+  --borderControl:#000000;
+  --neutralFill:#F7F7F9;
+  --accent:#0969DA;
+  --accentText:#0550AE;
+  --success:#28A745;
+  --successText:#1A7F37;
+  --warning:#F66A0A;
+  --warningText:#7D4C00;
+  --danger:#D73A49;
+  --dangerText:#9E1C24;
+  --done:#6F42C1;
+  /* 卡片阴影：四参数双层，只有 y 偏移，每层 alpha ≤ 20% */
+  --shadowSubtle:0 2px 3px -1px rgba(13,17,23,.10),0 5px 10px -2px rgba(13,17,23,.05);
+  --shadowCard:0 4px 6px -1px rgba(13,17,23,.12),0 10px 20px -2px rgba(13,17,23,.07);
+  --shadowFloat:0 6px 10px -1px rgba(13,17,23,.14),0 16px 32px -3px rgba(13,17,23,.08);
+  --shadowSheet:0 10px 18px -2px rgba(13,17,23,.16),0 28px 56px -4px rgba(13,17,23,.10);
+  --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif;
+}
+#phone[data-theme="dark"]{
+  --canvas:#0D1117;
+  --canvasSubtle:#161B22;
+  --textPrimary:#E6EDF3;
+  --textSecondary:#C9D1D9;
+  --textTertiary:#8B949E;
+  --iconPrimary:#FFFFFF;
+  --border:#30363D;
+  --borderControl:#6E7681;
+  --neutralFill:#161B22;
+  --accent:#1F6FEB;
+  --accentText:#79C0FF;
+  --success:#3FB950;
+  --successText:#3FB950;
+  --warning:#D29922;
+  --warningText:#D29922;
+  --danger:#F85149;
+  --dangerText:#F85149;
+  --done:#A371F7;
+  --shadowSubtle:0 2px 3px -1px rgba(0,0,0,.055),0 5px 10px -2px rgba(0,0,0,.0275);
+  --shadowCard:0 4px 6px -1px rgba(0,0,0,.066),0 10px 20px -2px rgba(0,0,0,.0385);
+  --shadowFloat:0 6px 10px -1px rgba(0,0,0,.077),0 16px 32px -3px rgba(0,0,0,.044);
+  --shadowSheet:0 10px 18px -2px rgba(0,0,0,.088),0 28px 56px -4px rgba(0,0,0,.055);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:#E9EBF0;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+#stage{position:relative;width:360px;height:792px;flex:none;transform-origin:50% 50%}
+#bezel{position:absolute;inset:-10px;border-radius:44px;background:#111318;box-shadow:0 24px 60px -12px rgba(13,17,23,.35)}
+#phone{
+  position:relative;width:360px;height:792px;overflow:hidden;
+  background:var(--canvas);color:var(--textPrimary);font-family:var(--font);
+  border-radius:34px;
+}
+/* 截图模式：屏在视口 (0,0)、scale=1、不画外壳与工具按钮 */
+body.shot{background:#FFFFFF;display:block}
+body.shot #stage{transform:none!important}
+body.shot #phone{border-radius:0}
+body.shot #bezel,body.shot #tools{display:none}
+
+/* 原型工具按钮（不属于产品 UI） */
+#tools{position:absolute;left:100%;top:0;margin-left:26px;display:flex;flex-direction:column;gap:10px}
+#tools button{
+  width:76px;height:34px;border-radius:9px;border:1px solid #C6C9D2;background:#FFFFFF;color:#41434E;
+  font:500 13px/1 var(--font);cursor:pointer;
+}
+#tools button:hover{border-color:#8A8E9B}
+
+/* ───────── 通用形：圆（节点）· 线（分支）· 方（卡片） ───────── */
+.page{position:absolute;inset:0}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+.node{
+  position:absolute;left:54px;width:14px;height:14px;margin:-7px 0 0 -7px;
+  border-radius:50%;background:var(--canvas);border:2px solid var(--borderControl);
+}
+.conn{position:absolute;left:61px;height:2px;margin-top:-1px;width:0;background:var(--borderControl)}
+.spine{position:absolute;left:53px;top:232px;width:2px;height:0;background:var(--borderControl)}
+
+.card{
+  position:absolute;left:76px;width:262px;height:64px;
+  border-radius:12px;isolation:isolate;
+  cursor:pointer;transition:transform 120ms cubic-bezier(.25,0,.15,1);
+}
+.surf{
+  position:absolute;inset:0;z-index:-1;border-radius:12px;opacity:0;
+  background:var(--canvasSubtle);box-shadow:var(--shadowCard);
+  will-change:clip-path,opacity;
+}
+.card .in{position:absolute;inset:0;padding:14px;display:flex;align-items:center;gap:12px;will-change:transform,clip-path}
+.card.press,.btn.press{transform:scale(.94)}
+.tile{
+  flex:none;width:36px;height:36px;border-radius:10px;
+  display:flex;align-items:center;justify-content:center;
+  background:color-mix(in srgb,var(--c) 12%,var(--canvasSubtle));color:var(--c);
+}
+.tile svg{width:24px;height:24px}
+.card b{flex:1;font-size:15px;font-weight:600;line-height:21px;color:var(--textPrimary)}
+.card .go{flex:none;width:16px;height:16px;color:var(--textTertiary)}
+.card .go svg{width:16px;height:16px}
+
+/* ───────── 欢迎页 ───────── */
+#icon{
+  position:absolute;display:flex;align-items:center;justify-content:center;
+  background:#0D1117;overflow:visible;
+}
+#phone[data-theme="dark"] #icon{box-shadow:0 0 0 1px var(--border)}
+#icon svg{width:56.25%;height:56.25%;color:#FFFFFF}
+#ring{
+  position:absolute;display:none;border-radius:50%;
+  border:2px solid #FFFFFF;pointer-events:none;
+}
+#brand{
+  position:absolute;left:100px;top:168px;height:64px;
+  display:flex;flex-direction:column;justify-content:center;
+}
+#brand h1{margin:0;font-size:24px;font-weight:700;line-height:30px;letter-spacing:0;color:var(--textPrimary)}
+#brand p{margin:0;font-size:14px;line-height:20px;color:var(--textTertiary)}
+
+#theme{
+  position:absolute;right:12px;top:48px;width:38px;height:38px;border-radius:50%;
+  background:var(--canvasSubtle);border:1px solid var(--border);color:var(--iconPrimary);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;
+  transition:transform 120ms cubic-bezier(.25,0,.15,1);
+}
+#theme.press{transform:scale(.94)}
+#theme svg{width:24px;height:24px}
+#theme .i-sun,#theme .i-moon,#theme .i-auto{display:none}
+#theme[data-mode="light"] .i-sun,
+#theme[data-mode="dark"] .i-moon,
+#theme[data-mode="auto"] .i-auto{display:block}
+#theme .i-auto .fill{fill:currentColor;stroke:none}
+
+#gesture{position:absolute;left:126px;top:776px;width:108px;height:4px;border-radius:2px;background:var(--border)}
+
+/* ───────── 介绍页 ───────── */
+#intro{visibility:hidden}
+#intro .head{position:absolute;left:22px;top:55px;height:24px;display:flex;align-items:center;gap:10px}
+#back{
+  width:24px;height:24px;padding:0;border:0;background:none;color:var(--iconPrimary);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+}
+#back svg{width:24px;height:24px}
+#intro h2{margin:0;font-size:19px;font-weight:600;line-height:24px;color:var(--textPrimary)}
+#intro .steps{position:absolute;left:56px;top:166px;width:282px;display:flex;flex-direction:column;gap:10px}
+.step{
+  padding:14px 12px;background:var(--canvasSubtle);border-radius:12px;box-shadow:var(--shadowCard);
+}
+.step h3{
+  margin:0;display:flex;align-items:center;gap:8px;
+  font-size:15px;font-weight:600;line-height:21px;color:var(--textPrimary);
+}
+.step p{margin:4px 0 0;font-size:12.5px;line-height:1.4;color:var(--textSecondary);text-wrap:balance}
+.tag{
+  flex:none;font-size:12px;font-weight:600;line-height:16px;padding:1px 6px;border-radius:6px;
+  color:var(--warningText);background:color-mix(in srgb,var(--warning) 12%,var(--canvasSubtle));
+}
+.cells{display:flex;gap:8px;margin-top:10px}
+.cell{
+  position:relative;width:34px;height:40px;border-radius:8px;
+  background:var(--neutralFill);border:1px solid var(--border);
+}
+.cell i{
+  position:absolute;inset:-1px;border-radius:8px;border:2px solid var(--warning);
+  background:color-mix(in srgb,var(--warning) 12%,var(--canvasSubtle));opacity:0;
+}
+#intro .actions{position:absolute;left:16px;right:16px;top:708px;display:flex;gap:10px}
+.btn{
+  flex:1;height:44px;border-radius:12px;padding:0;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--font);font-size:15px;font-weight:600;
+  transition:transform 120ms cubic-bezier(.25,0,.15,1);
+}
+.btn.ghost{background:none;border:1.5px solid var(--borderControl);color:var(--textPrimary)}
+.btn.primary{background:var(--accent);border:1.5px solid var(--accent);color:#FFFFFF}
+#intro .node{left:34px}
+#intro .conn{left:41px}
+#intro .spine{left:33px;top:79px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bezel" data-lint-skip></div>
+
+  <div id="phone" data-theme="light">
+
+    <!-- ═══ 欢迎页 ═══ -->
+    <section id="welcome" class="page">
+      <div id="icon">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="6" cy="18" r="3"/>
+          <path d="M6,15 L6,3"/>
+          <path d="M9,18 a9,9 0 0 0 9,-9"/>
+          <circle cx="18" cy="6" r="3"/>
+        </svg>
+        <div id="ring"></div>
+      </div>
+
+      <div id="brand">
+        <h1>Branchbase</h1>
+        <p>GitHub 第三方客户端</p>
+      </div>
+
+      <div class="spine" id="spine"></div>
+      <div class="node" id="node1" style="top:488px"></div>
+      <div class="node" id="node2" style="top:564px"></div>
+      <div class="conn" id="conn1" style="top:488px"></div>
+      <div class="conn" id="conn2" style="top:564px"></div>
+
+      <div class="card" id="card1" data-entry="oauth" style="top:456px;--c:var(--accent)">
+        <span class="surf"></span>
+        <div class="in">
+        <span class="tile">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </span>
+        <b>授权登录</b>
+        <span class="go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></span>
+        </div>
+      </div>
+
+      <div class="card" id="card2" data-entry="key" style="top:532px;--c:var(--done)">
+        <span class="surf"></span>
+        <div class="in">
+        <span class="tile">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>
+          </svg>
+        </span>
+        <b>密钥登录</b>
+        <span class="go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ 授权登录介绍页 ═══ -->
+    <section id="intro" class="page">
+      <div class="head">
+        <button id="back" data-back aria-label="返回">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        </button>
+        <h2>授权登录</h2>
+      </div>
+
+      <div class="spine" id="ispine"></div>
+      <div id="inodes"></div>
+
+      <div class="steps" id="steps">
+        <div class="step" data-sem="accent">
+          <h3>打开 GitHub 设备授权页</h3>
+          <p>用系统浏览器打开 github.com/login/device；设备码会自动复制</p>
+        </div>
+        <div class="step" data-sem="warning">
+          <h3>输入 App 显示的设备码<span class="tag">要点</span></h3>
+          <p>形如 WDJB-MJHT；App 已复制到剪贴板，在网页里粘贴即可</p>
+          <div class="cells">
+            <span class="cell"><i></i></span><span class="cell"><i></i></span><span class="cell"><i></i></span>
+            <span class="cell"><i></i></span><span class="cell"><i></i></span><span class="cell"><i></i></span>
+          </div>
+        </div>
+        <div class="step" data-sem="accent">
+          <h3>点「Authorize」授权本应用</h3>
+          <p>只授予列出的权限（仓库 / 用户 / 组织 / 通知），随时可在 GitHub 撤销</p>
+        </div>
+        <div class="step" data-sem="success">
+          <h3>回到 App，登录自动完成</h3>
+          <p>App 在后台轮询授权结果，不需要复制任何令牌</p>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn ghost" data-entry="key">改用密钥</button>
+        <button class="btn primary">开始授权登录</button>
+      </div>
+    </section>
+
+    <!-- 主题开关：欢迎页与介绍页都在 -->
+    <button id="theme" data-mode="light" aria-label="主题">
+      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"/>
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+      </svg>
+      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+      </svg>
+      <svg class="i-auto" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M12 3v18"/>
+        <path class="fill" d="M12 3a9 9 0 0 1 0 18z"/>
+      </svg>
+    </button>
+
+    <div id="gesture"></div>
+  </div>
+
+  <div id="tools" data-lint-skip>
+    <button id="btn-replay">重播</button>
+    <button id="btn-skip">跳过</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var q = new URLSearchParams(location.search);
+  var SHOT = q.get('shot') === '1';
+  var MOTION = q.get('motion') === 'off' ? 'off' : (q.get('motion') === 'reduced' ? 'reduced' : 'full');
+  var FREEZE = q.has('t') ? Math.max(0, parseFloat(q.get('t')) || 0) : null;
+  var $ = function (s) { return document.querySelector(s); };
+  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+
+  if (SHOT) document.body.classList.add('shot');
+
+  /* 动效档位：关闭 = 当帧到位；减弱 = 位移减半、时长 60% */
+  var K = MOTION === 'reduced' ? 0.6 : 1;   // 时长系数
+  var D = MOTION === 'reduced' ? 0.5 : 1;   // 位移系数
+
+  function clamp01(p) { return p < 0 ? 0 : (p > 1 ? 1 : p); }
+  function lerp(a, b, p) { return a + (b - a) * p; }
+
+  /* 进场曲线 cubic-bezier(0.25, 0, 0.15, 1)：两端速度为 0 */
+  var BX1 = 0.25, BX2 = 0.15;
+  function enter(p) {
+    if (p <= 0) return 0;
+    if (p >= 1) return 1;
+    var lo = 0, hi = 1, s = 0;
+    for (var i = 0; i < 40; i++) {
+      s = (lo + hi) / 2;
+      var x = 3 * (1 - s) * (1 - s) * s * BX1 + 3 * (1 - s) * s * s * BX2 + s * s * s;
+      if (x < p) lo = s; else hi = s;
+    }
+    s = (lo + hi) / 2;
+    return 3 * (1 - s) * s * s + s * s * s;
+  }
+
+  /* 弹簧闭式解（ζ≈0.65，ω0≈22，欠阻尼）：不用 CSS linear() 近似 */
+  function spring(ms, zeta, w0) {
+    if (ms <= 0) return 0;
+    zeta = zeta === undefined ? 0.65 : zeta;
+    w0 = w0 === undefined ? 22 : w0;
+    var t = ms / 1000;
+    var wd = w0 * Math.sqrt(1 - zeta * zeta);
+    return 1 - Math.exp(-zeta * w0 * t) * (Math.cos(wd * t) + (zeta * w0 / wd) * Math.sin(wd * t));
+  }
+
+  /* ───────── 品牌时刻时间表（毫秒） ───────── */
+  var T_MORPH = [0, 520];      // 图标：交接帧圆 → 品牌位方牌
+  var T_RING = [420, 680];     // 基点放环（260ms）
+  var T_SPINE = [520, 1040];   // 脊线 trim
+  var D_CARD = 260;            // 入口卡展开
+  var D_CONN = 120;            // 节点 → 卡左沿的横向短线
+  var D_TEXT = 220;            // 名称 / 标语 / 主题开关淡入
+  var SPINE_Y0 = 232, SPINE_Y1 = 564, NODE_Y = [488, 564];
+  var CARD_W = 262;
+
+  /* 脊线到达某个 y 的时刻（解进场曲线），节点与卡片由它触发 */
+  function arriveAt(y) {
+    var target = (y - SPINE_Y0) / (SPINE_Y1 - SPINE_Y0);
+    var lo = 0, hi = 1;
+    for (var i = 0; i < 40; i++) { var m = (lo + hi) / 2; if (enter(m) < target) lo = m; else hi = m; }
+    return T_SPINE[0] + (lo + hi) / 2 * (T_SPINE[1] - T_SPINE[0]);
+  }
+  var T1 = arriveAt(NODE_Y[0]);        // ≈ 751
+  var T2 = T_SPINE[1];                 // 1040
+  var T_NAME = T2 + D_CARD + 60;       // 落位后 +60（入口卡 2 展开完）
+  var T_THEME = T_NAME + 90;           // 主题开关最后，错峰 90ms
+  var END = T_THEME + D_TEXT;          // ≈ 1580
+  var HOLD = 2200;                     // 播完停在终态
+
+  var icon = $('#icon'), ring = $('#ring'), spine = $('#spine'), themeBtn = $('#theme');
+  var nodes = [$('#node1'), $('#node2')], conns = [$('#conn1'), $('#conn2')];
+  var cards = [$('#card1'), $('#card2')];
+  var surfs = cards.map(function (c) { return c.querySelector('.surf'); });
+  var ins = cards.map(function (c) { return c.querySelector('.in'); });
+  var brandParts = [$('#brand h1'), $('#brand p')];
+
+  /* 所有品牌时刻的动画量都是时钟 t 的纯函数 */
+  function renderBrand(tl) {
+    /* 0–520 图标连续变形：位置 / 尺寸 / 圆角一起插值 */
+    var pm = enter((tl - T_MORPH[0]) / (T_MORPH[1] - T_MORPH[0]));
+    var size = lerp(108, 64, pm), rad = lerp(54, 18, pm);
+    var cx = lerp(180, 54, pm), cy = lerp(396, 200, pm);
+    var ix = cx - size / 2, iy = cy - size / 2;
+    icon.style.left = ix + 'px';
+    icon.style.top = iy + 'px';
+    icon.style.width = size + 'px';
+    icon.style.height = size + 'px';
+    icon.style.borderRadius = rad + 'px';
+
+    /* 420–680 基点（字形左下节点）放出一圈环：r 3→9，线性淡出 */
+    var pr = (tl - T_RING[0]) / (T_RING[1] - T_RING[0]);
+    if (pr > 0 && pr < 1) {
+      var r = lerp(3, 3 + 6 * D, enter(pr));
+      var bx = size * 0.359375, by = size * 0.640625;   /* 字形基点在图标框内的位置 */
+      ring.style.display = 'block';
+      ring.style.left = (bx - r) + 'px';
+      ring.style.top = (by - r) + 'px';
+      ring.style.width = (2 * r) + 'px';
+      ring.style.height = (2 * r) + 'px';
+      ring.style.opacity = String(1 - pr);
+    } else {
+      ring.style.display = 'none';
+    }
+
+    /* 520–1040 脊线从图标底边 trim 到节点 2 */
+    var ps = enter((tl - T_SPINE[0]) / (T_SPINE[1] - T_SPINE[0]));
+    spine.style.height = (ps * (SPINE_Y1 - SPINE_Y0)) + 'px';
+
+    /* 到达节点 → 节点弹出（弹簧）+ 入口卡从节点向右展开（clip-path 收右边） */
+    for (var i = 0; i < 2; i++) {
+      var t0 = i === 0 ? T1 : T2;
+      var sn = spring(tl - t0);
+      nodes[i].style.transform = 'scale(' + (D + (1 - D) * sn) + ')';
+      nodes[i].style.opacity = tl >= t0 ? '1' : '0';
+      conns[i].style.width = (enter((tl - t0) / D_CONN) * 15) + 'px';
+      var pc = enter((tl - t0) / D_CARD);
+      /* 卡面与阴影：clip 从左向右擦除 + 淡入；内容：100% 不透明，translateX(-24→0) 滑入，
+         与卡面套同一条 clip 右边 —— 内容不会露到卡面之外，文字全程不发虚 */
+      var right = ((1 - pc) * CARD_W) + 'px';
+      surfs[i].style.opacity = String(pc);
+      surfs[i].style.clipPath = pc >= 1 ? 'none' : 'inset(-24px ' + right + ' -24px -24px round 12px)';
+      ins[i].style.clipPath = pc >= 1 ? 'none' : 'inset(0 ' + right + ' 0 0)';
+      ins[i].style.transform = 'translateX(' + ((1 - pc) * -24 * D) + 'px)';
+    }
+
+    /* 落位后 +60：名称 / 标语淡入；主题开关最后淡入 */
+    var pb = String(enter((tl - T_NAME) / D_TEXT));
+    for (var j = 0; j < brandParts.length; j++) brandParts[j].style.opacity = pb;
+    themeBtn.style.opacity = String(enter((tl - T_THEME) / D_TEXT));
+  }
+
+  /* ───────── 介绍页：脊线 + 4 节点 + 4 卡，节点按语义着色 ───────── */
+  var intro = $('#intro'), welcome = $('#welcome');
+  var steps = $$('#steps .step');
+  var cells = $$('.cell i');
+  var ispine = $('#ispine'), inodes = $('#inodes');
+
+  function layoutIntro() {
+    var base = intro.getBoundingClientRect();
+    var k = base.width / 360;
+    var cys = steps.map(function (s) {
+      var r = s.getBoundingClientRect();
+      return (r.top - base.top) / k + (r.height / k) / 2;
+    });
+    inodes.innerHTML = '';
+    steps.forEach(function (s, i) {
+      var n = document.createElement('div');
+      n.className = 'node';
+      n.style.top = cys[i] + 'px';
+      n.style.borderColor = 'var(--' + s.dataset.sem + ')';
+      inodes.appendChild(n);
+      var c = document.createElement('div');
+      c.className = 'conn';
+      c.style.top = cys[i] + 'px';
+      c.style.width = '15px';
+      inodes.appendChild(c);
+    });
+    ispine.style.height = (cys[cys.length - 1] - 79) + 'px';
+  }
+
+  /* ───────── 换页：只让一页动（新页滑入 36px + 淡入 220ms，延迟 33ms；旧页淡出 100ms 线性） ───────── */
+  var P_FADE = 100, P_DELAY = 33, P_SLIDE = 220, P_DIST = 36;
+  var DIGIT_T0 = 300, DIGIT_STEP = 55, DIGIT_FADE = 120;
+  var pageFrom = 'welcome', pageTo = 'welcome', pageT0 = 0, pageRaf = 0;
+
+  function applyPage(pt) {
+    var from = pageFrom === 'welcome' ? welcome : intro;
+    var to = pageTo === 'welcome' ? welcome : intro;
+    var fo = clamp01(pt / P_FADE);
+    from.style.opacity = String(1 - fo);
+    from.style.visibility = fo >= 1 ? 'hidden' : 'visible';
+    var p = enter((pt - P_DELAY) / P_SLIDE);
+    var dir = pageTo === 'intro' ? 1 : -1;
+    to.style.visibility = 'visible';
+    to.style.opacity = String(p);
+    to.style.transform = 'translateX(' + ((1 - p) * P_DIST * D * dir) + 'px)';
+    /* 第 2 步的 6 个数字格依次点亮 */
+    for (var i = 0; i < cells.length; i++) {
+      cells[i].style.opacity = String(clamp01((pt - (DIGIT_T0 + i * DIGIT_STEP)) / DIGIT_FADE));
+    }
+  }
+  function pageTick(now) {
+    var pt = (now - pageT0) / K;
+    applyPage(pt);
+    if (pt < 1200) pageRaf = requestAnimationFrame(pageTick);
+  }
+  function go(target) {
+    if (target === pageTo) return;
+    pageFrom = pageTo; pageTo = target;
+    if (MOTION === 'off') { applyPage(1e9); return; }
+    pageT0 = performance.now();
+    cancelAnimationFrame(pageRaf);
+    pageRaf = requestAnimationFrame(pageTick);
+  }
+
+  /* ───────── 主题开关：浅 → 深 → 自动 ───────── */
+  var MODES = ['light', 'dark', 'auto'];
+  var mode = MODES.indexOf(q.get('theme')) >= 0 ? q.get('theme') : 'light';
+  function applyTheme() {
+    $('#phone').dataset.theme = mode === 'dark' ? 'dark' : 'light';
+    themeBtn.dataset.mode = mode;
+  }
+  themeBtn.addEventListener('click', function () {
+    mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
+    applyTheme();
+  });
+  applyTheme();
+
+  /* ───────── 按下反馈：120ms 缩到 0.94 ───────── */
+  function press(el) {
+    if (!el) return;
+    el.classList.add('press');
+    setTimeout(function () { el.classList.remove('press'); }, 120);
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var el = e.target.closest('.card,.btn,#theme');
+    if (el) press(el);
+  });
+
+  /* ───────── 交互 ───────── */
+  $$('[data-entry="oauth"]').forEach(function (el) { el.addEventListener('click', function () { go('intro'); }); });
+  $$('[data-entry="key"]').forEach(function (el) { el.addEventListener('click', function () { /* 密钥介绍页不在本轮切片 */ }); });
+  $$('[data-back]').forEach(function (el) { el.addEventListener('click', function () { go('welcome'); }); });
+
+  /* ───────── 时钟 ───────── */
+  var frozen = false, t0 = 0, raf = 0;
+  function render(wall) {
+    renderBrand(MOTION === 'off' ? 1e9 : wall / K);
+  }
+  function tick(now) {
+    if (frozen) return;
+    if (t0 === null) t0 = now;          /* 首帧即 t=0：交接帧先画出来 */
+    var wall = now - t0;
+    render(wall);
+    if (wall < HOLD) raf = requestAnimationFrame(tick); else render(HOLD);
+  }
+  function play() {
+    cancelAnimationFrame(raf);
+    frozen = false;
+    t0 = null;
+    render(0);
+    raf = requestAnimationFrame(tick);
+  }
+  window.__seek = function (ms) {
+    frozen = true;
+    cancelAnimationFrame(raf);
+    render(Math.max(0, +ms || 0));
+  };
+
+  $('#btn-replay').addEventListener('click', function () {
+    pageFrom = pageTo = 'welcome';
+    cancelAnimationFrame(pageRaf);
+    welcome.style.visibility = 'visible'; welcome.style.opacity = '1'; welcome.style.transform = 'none';
+    intro.style.visibility = 'hidden';
+    play();
+  });
+  $('#btn-skip').addEventListener('click', function () { window.__seek(HOLD); });
+
+  /* ───────── 启动 ───────── */
+  layoutIntro();
+  applyPage(1e9);
+  welcome.style.visibility = 'visible'; welcome.style.opacity = '1';
+
+  function fit() {
+    if (SHOT) return;
+    var s = Math.max(0.5, Math.min(1.25, Math.round(((innerHeight - 72) / 792) * 20) / 20));
+    $('#stage').style.transform = 'scale(' + s + ')';
+  }
+  fit();
+  addEventListener('resize', fit);
+
+  if (MOTION === 'off') render(1e9);
+  else if (FREEZE !== null) window.__seek(FREEZE);
+  else if (document.readyState === 'complete') play();
+  else {
+    var started = false;
+    var start = function () { if (!started) { started = true; play(); } };
+    addEventListener('load', start);
+    setTimeout(start, 600);          /* load 迟迟不来时的兜底 */
+  }
+})();
+</script>
+</body>
+</html>

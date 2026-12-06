@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branchbase · 登录引导 · dir-3 暗场点亮</title>
+<style>
+/* ───────── 设计系统令牌（spec §5，唯一真源）───────── */
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --easeIn:cubic-bezier(.25,0,.15,1);          /* 进场曲线 */
+  --t220:220ms;--t100:100ms;--t33:33ms;--t120:120ms;--stagger:90ms;
+  --rise:24px;--cellBase:400ms;--cellStep:45ms;
+  --page:#E9EBF0;
+}
+:root,[data-theme="light"]{
+  --canvas:#FFFFFF;--canvasSubtle:#FFFFFF;
+  --textPrimary:#050505;--textSecondary:#41434E;--textTertiary:#6A6D7C;
+  --iconPrimary:#000000;--border:#BFC1C9;--borderControl:#000000;--neutralFill:#F7F7F9;
+  --accent:#0969DA;--accentText:#0550AE;
+  --success:#28A745;--successText:#1A7F37;
+  --warning:#F66A0A;--warningText:#7D4C00;
+  --danger:#D73A49;--dangerText:#9E1C24;
+  --done:#6F42C1;
+  --shadowCard:0 4px 6px -1px rgba(13,17,23,.12),0 10px 20px -2px rgba(13,17,23,.07);
+  --shadowFloat:0 6px 10px -1px rgba(13,17,23,.14),0 16px 32px -3px rgba(13,17,23,.08);
+}
+[data-theme="dark"]{
+  --canvas:#0D1117;--canvasSubtle:#161B22;
+  --textPrimary:#E6EDF3;--textSecondary:#C9D1D9;--textTertiary:#8B949E;
+  --iconPrimary:#FFFFFF;--border:#30363D;--borderControl:#6E7681;--neutralFill:#161B22;
+  --accent:#1F6FEB;--accentText:#79C0FF;
+  --success:#3FB950;--successText:#3FB950;
+  --warning:#D29922;--warningText:#D29922;
+  --danger:#F85149;--dangerText:#F85149;
+  --done:#A371F7;
+  --shadowCard:0 4px 6px -1px rgba(0,0,0,.066),0 10px 20px -2px rgba(0,0,0,.039);
+  --shadowFloat:0 6px 10px -1px rgba(0,0,0,.077),0 16px 32px -3px rgba(0,0,0,.044);
+}
+html.reduced{--t220:132ms;--t100:60ms;--t33:20ms;--t120:72ms;--stagger:54ms;--rise:12px;--cellBase:240ms;--cellStep:27ms}
+html.nomotion *{transition-duration:0s!important;transition-delay:0s!important}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--page);font-family:var(--font);-webkit-font-smoothing:antialiased;
+  display:flex;align-items:center;justify-content:center;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+
+/* ───────── 舞台 / 手机壳 / 工具按钮 ───────── */
+#stage{position:relative;width:380px;height:812px;transform-origin:center center;flex:none}
+#shell{position:absolute;inset:0;border-radius:44px;background:#14161B;
+  box-shadow:0 0 0 1.5px #2A2E36,0 40px 80px -28px rgba(13,17,23,.55)}
+#phone{position:absolute;left:10px;top:10px;width:360px;height:792px;border-radius:34px;overflow:hidden;background:#FFFFFF}
+#tools{position:absolute;left:100%;top:10px;margin-left:22px;display:flex;flex-direction:column;gap:8px}
+#tools button{height:34px;padding:0 16px;border-radius:10px;background:#FFFFFF;border:1px solid #BFC1C9;
+  font-size:13px;line-height:32px;color:#41434E;white-space:nowrap}
+#tools button:active{background:#F7F7F9}
+
+html.shot body{background:#FFFFFF;display:block}
+html.shot #stage{position:fixed;left:0;top:0;width:360px;height:792px;transform:none!important}
+html.shot #shell,html.shot #tools{display:none}
+html.shot #phone{left:0;top:0;border-radius:0}
+
+/* ───────── 三层叠放：白底交接帧 / 暗场层 / 亮场层 ───────── */
+.layer{position:absolute;inset:0;overflow:clip}
+.layer-dark{background:var(--canvas);z-index:1}
+.layer-light{background:var(--canvas);z-index:2}
+.content{position:absolute;inset:0}
+.layer-dark .content{opacity:0}
+.gesture{position:absolute;left:126px;bottom:6px;width:108px;height:4px;border-radius:2px;background:rgba(5,5,5,.26);pointer-events:none}
+.layer-dark .gesture{background:rgba(230,237,243,.28)}
+#phone::after{content:"";position:absolute;left:126px;bottom:6px;width:108px;height:4px;border-radius:2px;background:rgba(5,5,5,.26);z-index:0}
+
+/* ───────── 字形（同一个元素连续放大 44 → 168）───────── */
+.glyph{position:absolute;left:0;top:0;width:168px;height:168px;transform-origin:0 0;overflow:visible;
+  transform:translate(96px,162px)}
+.layer-light .glyph{color:var(--textPrimary)}
+.layer-dark .glyph{color:#FFFFFF}
+
+/* ───────── 页 ───────── */
+.page{position:absolute;inset:0}
+.page-intro{background:var(--canvas)}
+.page.is-hidden{visibility:hidden}
+
+/* 主题开关 */
+.toggle{position:absolute;right:12px;top:48px;width:38px;height:38px;border-radius:50%;
+  background:var(--neutralFill);border:1px solid var(--border);color:var(--iconPrimary);
+  display:flex;align-items:center;justify-content:center;opacity:0;
+  scale:var(--press,1);transition:scale var(--t120) linear}
+.toggle:active{--press:.94}
+.toggle .ico{display:none}
+#phone[data-mode="light"] .ico-sun,#phone[data-mode="dark"] .ico-moon,#phone[data-mode="system"] .ico-auto{display:block}
+
+/* 欢迎页 */
+.brand{position:absolute;inset:0;opacity:0;pointer-events:none}
+.name{position:absolute;left:0;right:0;top:362px;text-align:center;font-size:26px;font-weight:700;line-height:32px;color:var(--textPrimary)}
+.tagline{position:absolute;left:0;right:0;top:400px;text-align:center;font-size:14px;line-height:20px;color:var(--textTertiary)}
+
+.entry{position:absolute;left:16px;width:328px;height:64px;border-radius:16px;padding:0 14px;
+  background:var(--canvasSubtle);box-shadow:var(--shadowFloat);
+  display:flex;align-items:center;gap:12px;text-align:left;
+  transform:translateY(var(--ty,0px));scale:var(--press,1);opacity:0;
+  transition:scale var(--t120) linear}
+.entry:active{--press:.94}
+.entry[data-card="0"]{top:496px}
+.entry[data-card="1"]{top:570px}
+.tile{width:40px;height:40px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;
+  background:color-mix(in srgb,var(--sem) 12%,var(--canvasSubtle));color:var(--sem)}
+.entry-title{flex:1;font-size:16px;font-weight:600;line-height:20px;color:var(--textPrimary)}
+.chev{flex:none;color:var(--textTertiary)}
+
+/* 介绍页 */
+.back{position:absolute;left:12px;top:48px;width:38px;height:38px;border-radius:50%;color:var(--iconPrimary);
+  display:flex;align-items:center;justify-content:center;scale:var(--press,1);transition:scale var(--t120) linear}
+.back:active{--press:.94}
+.page-title{position:absolute;left:58px;top:48px;height:38px;line-height:38px;font-size:18px;font-weight:600;color:var(--textPrimary)}
+
+.steps{position:absolute;left:16px;right:16px;top:100px;display:flex;flex-direction:column;gap:16px}
+.step{position:relative;border-radius:16px;background:var(--canvasSubtle);box-shadow:var(--shadowCard);
+  padding:20px 24px;min-height:104px;overflow:hidden;
+  opacity:0;transform:translateY(var(--rise));
+  --d:calc(var(--t220) + var(--stagger)*var(--i))}
+.step::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--sem)}
+.step-head{display:flex;align-items:center;gap:8px}
+.step-title{font-size:15px;font-weight:600;line-height:20px;color:var(--textPrimary)}
+.step-desc{margin-top:6px;font-size:13px;line-height:1.45;color:var(--textSecondary)}
+.tag{flex:none;height:20px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;
+  font-size:12px;font-weight:600;line-height:20px;color:var(--warningText);
+  background:color-mix(in srgb,var(--warning) 12%,var(--canvasSubtle))}
+.cells{margin-top:14px;display:flex;gap:8px}
+.cell{width:36px;height:44px;border-radius:8px;flex:none;
+  background:var(--neutralFill);border:1.5px solid var(--border);
+  transition:background 140ms linear,border-color 140ms linear;
+  transition-delay:calc(var(--cellBase) + var(--cellStep)*var(--i))}
+
+.actions{position:absolute;left:16px;right:16px;bottom:16px;display:flex;gap:12px;
+  opacity:0;transform:translateY(var(--rise));
+  --d:calc(var(--t220) + var(--stagger)*4)}
+.btn{flex:1;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;
+  font-size:15px;font-weight:600;line-height:20px;scale:var(--press,1);transition:scale var(--t120) linear}
+.btn:active{--press:.94}
+.btn-sec{background:transparent;border:1.5px solid var(--borderControl);color:var(--textPrimary)}
+.btn-pri{background:var(--accent);color:#FFFFFF}
+
+/* ───────── 换页：只让一页动（spec §6）───────── */
+/* 静止态两页都在原位（不产生屏外溢出）；进场位移由 JS 在翻页前写入内联 transform 作起点 */
+.page-welcome{opacity:1;transform:none}
+.page-intro{opacity:0;transform:none}
+#phone[data-page="intro"] .page-welcome{opacity:0;transition:opacity var(--t100) linear}
+#phone[data-page="intro"] .page-intro{opacity:1;transform:none;
+  transition:opacity var(--t220) var(--easeIn) var(--t33),transform var(--t220) var(--easeIn) var(--t33)}
+#phone[data-page="welcome"] .page-welcome{opacity:1;transform:none;
+  transition:opacity var(--t220) var(--easeIn) var(--t33),transform var(--t220) var(--easeIn) var(--t33)}
+#phone[data-page="welcome"] .page-intro{opacity:0;transition:opacity var(--t100) linear}
+/* 介绍页内容：换页后错峰上浮 */
+#phone[data-page="intro"] .step,#phone[data-page="intro"] .actions{opacity:1;transform:none;
+  transition:opacity var(--t220) var(--easeIn) var(--d),transform var(--t220) var(--easeIn) var(--d)}
+#phone[data-page="intro"] .cell{background:color-mix(in srgb,var(--warning) 12%,var(--canvasSubtle));border-color:var(--warning)}
+#phone[data-page="welcome"] .step,#phone[data-page="welcome"] .actions,#phone[data-page="welcome"] .cell{transition:none}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="shell"></div>
+  <div id="phone" data-page="welcome" data-mode="light"></div>
+  <div id="tools">
+    <button id="btn-replay" type="button">重播</button>
+    <button id="btn-skip" type="button">跳过</button>
+  </div>
+</div>
+
+<script>
+(function () {
+'use strict';
+
+/* ───────── 参数 ───────── */
+var q = new URLSearchParams(location.search);
+var SHOT = q.get('shot') === '1';
+var MOTION = q.get('motion') || 'full';                 // full | reduced | off
+var FREEZE = q.has('t') ? Math.max(0, parseFloat(q.get('t')) || 0) : null;
+var K = MOTION === 'reduced' ? 0.6 : 1;                 // 「减弱」时长 60%
+var RISE = MOTION === 'reduced' ? 12 : 24;              // 「减弱」位移减半
+var root = document.documentElement;
+if (SHOT) root.classList.add('shot');
+if (MOTION === 'reduced') root.classList.add('reduced');
+if (MOTION === 'off') root.classList.add('nomotion');
+
+/* ───────── 曲线 ───────── */
+function bezier(x1, y1, x2, y2) {
+  var cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+  var cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  function fx(s) { return ((ax * s + bx) * s + cx) * s; }
+  function fy(s) { return ((ay * s + by) * s + cy) * s; }
+  return function (x) {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    var lo = 0, hi = 1, s = x;
+    for (var i = 0; i < 40; i++) {
+      var e = fx(s) - x;
+      if (Math.abs(e) < 1e-6) break;
+      if (e > 0) hi = s; else lo = s;
+      s = (lo + hi) / 2;
+    }
+    return fy(s);
+  };
+}
+var EASE = bezier(0.25, 0, 0.15, 1);                    // 进场曲线
+function spring(u, zeta, w) {                           // ζ≈0.72 的落位弹簧
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  var wd = w * Math.sqrt(1 - zeta * zeta);
+  function f(x) { return 1 - Math.exp(-zeta * w * x) * (Math.cos(wd * x) + (zeta * w / wd) * Math.sin(wd * x)); }
+  return f(u) / f(1);
+}
+var SPRING = function (u) { return spring(u, 0.72, 8.6); };
+function seg(t, a, b) { return t <= a ? 0 : t >= b ? 1 : (t - a) / (b - a); }
+/* 透明度为 0 的元素同时退出可见性：不可见的东西不参与对比度、不进无障碍树。
+   只在需要隐藏时写 hidden，显示时清掉内联值 —— 让被隐藏的页里的元素继续继承页面的 hidden */
+function setOp(el, v) {
+  el.style.opacity = v.toFixed(3);
+  el.style.visibility = v > 0.001 ? '' : 'hidden';
+}
+
+/* ───────── 图标：内联 SVG，24 视框 / 2px 描边 / 圆头 ───────── */
+var ICON = {
+  shield: '<path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z"/><path d="M9 12l2.2 2.2L15.2 10"/>',
+  key: '<circle cx="8.5" cy="15.5" r="3.5"/><path d="M11 13l8.5-8.5"/><path d="M16.5 7.5l2.5 2.5"/><path d="M14 10l2 2"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+  back: '<path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
+  moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+  auto: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/>'
+};
+function svg(inner, cls, size) {
+  return '<svg class="' + cls + '" viewBox="0 0 24 24" width="' + size + '" height="' + size +
+    '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+}
+function toggleHTML() {
+  return '<button class="toggle" data-k="toggle" type="button" aria-label="主题">' +
+    svg(ICON.sun, 'ico ico-sun', 20) + svg(ICON.moon, 'ico ico-moon', 20) + svg(ICON.auto, 'ico ico-auto', 20) + '</button>';
+}
+
+/* ───────── 屏内容（spec §7 文案逐字）───────── */
+var WELCOME =
+  '<div class="page page-welcome">' + toggleHTML() +
+  '<div class="brand"><div class="name">Branchbase</div><div class="tagline">GitHub 第三方客户端</div></div>' +
+  '<button class="entry" data-entry="oauth" data-card="0" type="button">' +
+    '<span class="tile" style="--sem:var(--accent)">' + svg(ICON.shield, 'tile-ico', 24) + '</span>' +
+    '<span class="entry-title">授权登录</span>' + svg(ICON.chev, 'chev', 16) + '</button>' +
+  '<button class="entry" data-entry="key" data-card="1" type="button">' +
+    '<span class="tile" style="--sem:var(--done)">' + svg(ICON.key, 'tile-ico', 24) + '</span>' +
+    '<span class="entry-title">密钥登录</span>' + svg(ICON.chev, 'chev', 16) + '</button>' +
+  '</div>';
+
+var STEPS = [
+  { t: '打开 GitHub 设备授权页', d: '用系统浏览器打开 github.com/login/device；设备码会自动复制', sem: 'var(--accent)' },
+  { t: '输入 App 显示的设备码', d: '形如 WDJB-MJHT；App 已复制到剪贴板，在网页里粘贴即可', sem: 'var(--warning)', key: true },
+  { t: '点「Authorize」授权本应用', d: '只授予列出的权限（仓库 / 用户 / 组织 / 通知），随时可在 GitHub 撤销', sem: 'var(--accent)' },
+  { t: '回到 App，登录自动完成', d: 'App 在后台轮询授权结果，不需要复制任何令牌', sem: 'var(--success)' }
+];
+function stepHTML(s, i) {
+  var cells = '';
+  if (s.key) {
+    cells = '<div class="cells">';
+    for (var j = 0; j < 6; j++) cells += '<i class="cell" style="--i:' + j + '"></i>';
+    cells += '</div>';
+  }
+  return '<div class="step" style="--sem:' + s.sem + ';--i:' + i + '">' +
+    '<div class="step-head"><div class="step-title">' + s.t + '</div>' + (s.key ? '<span class="tag">要点</span>' : '') + '</div>' +
+    '<div class="step-desc">' + s.d + '</div>' + cells + '</div>';
+}
+var INTRO =
+  '<div class="page page-intro is-hidden">' +
+  '<button class="back" data-back type="button" aria-label="返回">' + svg(ICON.back, 'back-ico', 20) + '</button>' +
+  '<div class="page-title">授权登录</div>' + toggleHTML() +
+  '<div class="steps">' + STEPS.map(stepHTML).join('') + '</div>' +
+  '<div class="actions"><button class="btn btn-sec" type="button">改用密钥</button>' +
+  '<button class="btn btn-pri" type="button">开始授权登录</button></div>' +
+  '</div>';
+
+/* 字形：暗场层带「35% 白底 + 光走过变 100% 白」的叠层；亮场层是同一个字形的 #050505 版本 */
+var GLYPH_DARK =
+  '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<g class="g-base"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></g>' +
+  '<g class="g-lit" opacity="0">' +
+    '<circle class="lit-base" cx="6" cy="18" r="3" opacity="0"/>' +
+    '<path class="lit-trunk" d="M6 15V3"/>' +
+    '<path class="lit-curve" d="M9 18a9 9 0 0 0 9-9"/>' +
+    '<circle class="lit-end" cx="18" cy="6" r="3" opacity="0"/>' +
+  '</g>' +
+  '<circle class="ring" cx="18" cy="6" r="3" fill="none" stroke="#FFFFFF" stroke-width=".35" opacity="0"/>' +
+  '<circle class="head" cx="6" cy="18" r="2.6" fill="url(#d3glow)" stroke="none" opacity="0"/>' +
+  '<defs><radialGradient id="d3glow"><stop offset="0" stop-color="#FFFFFF" stop-opacity="1"/>' +
+  '<stop offset=".34" stop-color="#FFFFFF" stop-opacity=".6"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient></defs>' +
+  '</svg>';
+var GLYPH_LIGHT =
+  '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>';
+
+var phone = document.getElementById('phone');
+/* 亮场层在前（默认主题下它在上、可点），暗场层靠 z-index 在品牌时刻垫底、主题揭示时盖上 */
+phone.innerHTML =
+  '<div class="layer layer-light" data-theme="light">' + GLYPH_LIGHT +
+    '<div class="content">' + WELCOME + INTRO + '</div><div class="gesture"></div></div>' +
+  '<div class="layer layer-dark" data-theme="dark">' + GLYPH_DARK +
+    '<div class="content">' + WELCOME + INTRO + '</div><div class="gesture"></div></div>';
+
+function $(s, el) { return (el || document).querySelector(s); }
+function $$(s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); }
+
+var dark = $('.layer-dark'), light = $('.layer-light');
+var gDark = $('.glyph', dark), gLight = $('.glyph', light);
+var gBase = $('.g-base', gDark), gLit = $('.g-lit', gDark);
+var litBase = $('.lit-base', gDark), litTrunk = $('.lit-trunk', gDark), litCurve = $('.lit-curve', gDark), litEnd = $('.lit-end', gDark);
+var head = $('.head', gDark), ring = $('.ring', gDark);
+var darkContent = $('.content', dark);
+var brands = $$('.brand'), toggles = $$('.toggle');
+var cards0 = $$('[data-card="0"]'), cards1 = $$('[data-card="1"]');
+var lenA = litTrunk.getTotalLength(), lenB = litCurve.getTotalLength(), LEN = lenA + lenB;
+
+/* ───────── 品牌时刻：所有量都是时钟 t 的纯函数 ─────────
+   0        交接帧：白底 + 居中 108dp 圆图标
+   0–420    图标圆放大成全屏暗场（圆心不动 180,396；半径 54→660），同一个字形 44→168
+   420–1100 暗场里字形 35% 白；一道光从基点沿「主线 → 曲线」走到分支端点，走过的部分 100% 白
+   1100     端点放出一圈环
+   1150–1670 光从分支端点 (222,204) 亮起：圆形揭示 0→660，暗场变浅色画布
+   1500     名称、标语淡入
+   1620/1710 两张入口卡从下方 24px 升起 + 淡入
+   1950     主题开关淡入                                        */
+var T_END = 2170;
+var t = 0, raf = 0, t0 = 0, themeActive = false;
+
+function apply(tRaw) {
+  var tt = tRaw / K;
+
+  /* 暗场圆 + 字形连续放大 */
+  var g = EASE(seg(tt, 0, 420));
+  var R1 = 54 + (660 - 54) * g;
+  var size = 44 + (168 - 44) * g, k = size / 168;
+  var cx = 180, cy = 396 + (246 - 396) * g;
+  var tf = 'translate(' + (cx - 84 * k).toFixed(2) + 'px,' + (cy - 84 * k).toFixed(2) + 'px) scale(' + k.toFixed(4) + ')';
+  gDark.style.transform = tf;
+  gLight.style.transform = tf;
+  gBase.setAttribute('opacity', (1 - 0.65 * g).toFixed(3));
+
+  /* 一道光：基点 → 主线（自下而上）→ 曲线 → 分支端点，按路径长度算 dashoffset */
+  var p = EASE(seg(tt, 420, 1100));
+  var d = p * LEN, dA = Math.min(d, lenA), dB = Math.max(0, d - lenA);
+  gLit.setAttribute('opacity', tt >= 420 ? 1 : 0);
+  litBase.setAttribute('opacity', seg(tt, 420, 470).toFixed(3));
+  litTrunk.style.strokeDasharray = lenA.toFixed(3);
+  litTrunk.style.strokeDashoffset = (lenA - dA).toFixed(3);
+  litTrunk.style.visibility = dA > 0.02 ? 'visible' : 'hidden';
+  litCurve.style.strokeDasharray = lenB.toFixed(3);
+  litCurve.style.strokeDashoffset = (lenB - dB).toFixed(3);
+  litCurve.style.visibility = dB > 0.02 ? 'visible' : 'hidden';
+  litEnd.setAttribute('opacity', seg(tt, 1040, 1100).toFixed(3));
+
+  var hx, hy;
+  if (d <= lenA) { hx = 6; hy = 15 - dA; }
+  else { var th = (Math.PI / 2) * (1 - dB / lenB); hx = 9 + 9 * Math.cos(th); hy = 9 + 9 * Math.sin(th); }
+  head.setAttribute('cx', hx.toFixed(3));
+  head.setAttribute('cy', hy.toFixed(3));
+  var dip = Math.min(1, Math.abs(d - lenA) / 1.4);            /* 主线顶端 → 曲线起点交接时淡出再淡入 */
+  var hOp = tt < 420 ? 0 : (tt > 1080 ? 1 - seg(tt, 1080, 1110) : dip);
+  head.setAttribute('opacity', (hOp * 0.95).toFixed(3));
+
+  var rp = seg(tt, 1100, 1360);
+  ring.setAttribute('r', (4.2 + 5.3 * EASE(rp)).toFixed(3));
+  ring.setAttribute('opacity', (tt < 1100 ? 0 : 0.9 * (1 - rp)).toFixed(3));
+
+  /* 亮场揭示：圆心在分支端点 (222,204) */
+  var R2 = 660 * EASE(seg(tt, 1150, 1670));
+  light.style.clipPath = 'circle(' + R2.toFixed(2) + 'px at 222px 204px)';
+
+  /* 名称 / 标语 */
+  var np = EASE(seg(tt, 1500, 1720));
+  for (var i = 0; i < brands.length; i++) setOp(brands[i], np);
+
+  /* 两张入口卡：下方 24px 升起 + 淡入（ζ≈0.72） */
+  var u0 = seg(tt, 1620, 1840), u1 = seg(tt, 1710, 1930);
+  var i2;
+  for (i2 = 0; i2 < cards0.length; i2++) {
+    cards0[i2].style.setProperty('--ty', (RISE * (1 - SPRING(u0))).toFixed(2) + 'px');
+    setOp(cards0[i2], EASE(u0));
+  }
+  for (i2 = 0; i2 < cards1.length; i2++) {
+    cards1[i2].style.setProperty('--ty', (RISE * (1 - SPRING(u1))).toFixed(2) + 'px');
+    setOp(cards1[i2], EASE(u1));
+  }
+
+  /* 主题开关最后淡入 */
+  var tp = EASE(seg(tt, 1950, 2170));
+  for (var i3 = 0; i3 < toggles.length; i3++) setOp(toggles[i3], tp);
+
+  /* 暗场层（主题揭示接管后由主题动画画 clip） */
+  if (!themeActive) {
+    dark.style.zIndex = 1;
+    dark.style.clipPath = 'circle(' + R1.toFixed(2) + 'px at 180px 396px)';
+    setOp(darkContent, 0);
+  }
+}
+
+function frame(now) {
+  t = Math.min(T_END, now - t0);
+  apply(t);
+  if (t < T_END) raf = requestAnimationFrame(frame); else raf = 0;
+}
+function play() {
+  cancelAnimationFrame(raf);
+  t0 = performance.now();
+  t = 0;
+  apply(0);
+  raf = requestAnimationFrame(frame);
+}
+function seek(ms) {
+  cancelAnimationFrame(raf);
+  raf = 0;
+  t = ms;
+  apply(ms);
+}
+window.__seek = seek;
+
+/* ───────── 主题开关：从开关圆心做圆形揭示（同一构图只换色）───────── */
+var MODES = ['light', 'dark', 'system'];
+var mode = 'light', themeR = 0, themeRaf = 0;
+var mq = window.matchMedia('(prefers-color-scheme: dark)');
+function isDark() { return mode === 'dark' || (mode === 'system' && mq.matches); }
+function paintTheme() {
+  phone.setAttribute('data-mode', mode);
+  if (!themeActive) return;
+  dark.style.zIndex = 3;
+  dark.style.clipPath = 'circle(' + themeR.toFixed(2) + 'px at 329px 67px)';
+  setOp(darkContent, themeR > 0.5 ? 1 : 0);
+}
+function animateTheme(to, dur) {
+  cancelAnimationFrame(themeRaf);
+  var from = themeR, start = performance.now();
+  var step = function (now) {
+    var u = dur <= 0 ? 1 : Math.min(1, (now - start) / dur);
+    themeR = from + (to - from) * EASE(u);
+    paintTheme();
+    themeRaf = u < 1 ? requestAnimationFrame(step) : 0;
+  };
+  themeRaf = requestAnimationFrame(step);
+}
+function switchTheme() {
+  if (t < T_END) seek(T_END);                            /* 品牌时刻没播完先到位 */
+  var was = isDark();
+  mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
+  var now = isDark();
+  themeActive = true;
+  cancelAnimationFrame(themeRaf);
+  if (now === was) { paintTheme(); return; }             /* 只换图标（自动 = 跟随系统） */
+  if (now) { themeR = 0; paintTheme(); animateTheme(820, MOTION === 'off' ? 0 : 520); }
+  else { animateTheme(0, MOTION === 'off' ? 0 : 520); }
+}
+if (mq.addEventListener) mq.addEventListener('change', function () { if (mode === 'system' && themeActive) switchTheme(); });
+
+/* ───────── 换页 ───────── */
+var hideTimer = 0;
+var SLIDE = MOTION === 'reduced' ? 18 : 36;            /* 新页滑入 1/10 屏 */
+function setHidden(cls, hide) {
+  var list = $$('.' + cls);
+  for (var i = 0; i < list.length; i++) list[i].classList.toggle('is-hidden', hide);
+}
+function slideFrom(cls, dx) {                          /* 写入进场起点，随后交给 CSS 过渡 */
+  var list = $$('.' + cls);
+  for (var i = 0; i < list.length; i++) list[i].style.transform = 'translateX(' + dx + 'px)';
+  void phone.offsetWidth;
+  for (var j = 0; j < list.length; j++) list[j].style.transform = '';
+}
+function goIntro() {
+  if (phone.getAttribute('data-page') === 'intro') return;
+  clearTimeout(hideTimer);
+  setHidden('page-intro', false);
+  slideFrom('page-intro', SLIDE);
+  phone.setAttribute('data-page', 'intro');
+  hideTimer = setTimeout(function () { setHidden('page-welcome', true); }, 420);
+}
+function goWelcome() {
+  if (phone.getAttribute('data-page') === 'welcome') return;
+  clearTimeout(hideTimer);
+  setHidden('page-welcome', false);
+  slideFrom('page-welcome', -SLIDE);
+  phone.setAttribute('data-page', 'welcome');
+  hideTimer = setTimeout(function () { setHidden('page-intro', true); }, 420);
+}
+phone.addEventListener('click', function (e) {
+  var el = e.target.closest ? e.target.closest('[data-entry],[data-back],[data-k]') : null;
+  if (!el) return;
+  if (el.getAttribute('data-entry') === 'oauth') goIntro();
+  else if (el.hasAttribute('data-back')) goWelcome();
+  else if (el.getAttribute('data-k') === 'toggle') switchTheme();
+});
+
+/* ───────── 原型工具按钮 ───────── */
+function resetAll() {
+  cancelAnimationFrame(themeRaf);
+  themeActive = false; themeR = 0; mode = 'light';
+  clearTimeout(hideTimer);
+  phone.setAttribute('data-page', 'welcome');
+  phone.setAttribute('data-mode', 'light');
+  setHidden('page-intro', true);
+  setHidden('page-welcome', false);
+  paintTheme();
+}
+document.getElementById('btn-replay').addEventListener('click', function () { resetAll(); play(); });
+document.getElementById('btn-skip').addEventListener('click', function () { seek(T_END); });
+
+/* ───────── 舞台缩放 ───────── */
+var stage = document.getElementById('stage');
+function fit() {
+  if (SHOT) return;
+  var s = Math.min(1.3, (window.innerHeight - 40) / 832, (window.innerWidth - 40) / 560);
+  stage.style.transform = 'scale(' + Math.max(0.4, s).toFixed(3) + ')';
+}
+fit();
+window.addEventListener('resize', fit);
+
+/* ───────── 起播 ───────── */
+if (FREEZE !== null) seek(FREEZE);
+else if (MOTION === 'off') seek(T_END);
+else play();
+})();
+</script>
+</body>
+</html>

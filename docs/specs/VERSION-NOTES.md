@@ -167,6 +167,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    登记在本地排单 task-12 / task-13（`.local-plan/` 不入库，不占版本号）。
    只改 `PLAN.md` / `VERSION-NOTES.md` / `version.properties`，**无 Kotlin / Rust 源码变化**。
 
+④ **设计原型与核验件收编**（2026-12-06，versionCode 472）：把工作区里长期未跟踪的设计 / 核验材料入库 ——
+   `design/{login-onboarding,home-redesign,arch-viz,app-monitor/polish-log.md,app-monitor/polish/}`
+   （用户 2026-12-06 决定：截图全量入库；arch-viz 作为「未采用的历史原型」入库）、
+   `docs/specs/prototypes/home-redesign.md`、`review/issues-2-4-verification-2026-11-30.md`（70 条核验 + 索引）、
+   以及并发会话的 `modules-design.md` / `BUILD-NOTES.md` / `AGENTS.md` / 模块 skill 基线指针；
+   `design/README` 与 `review/README` 补索引，`app-monitor-design.md` 状态改为「已落地（427）」。
+   `video_breakdown/` 只入库报告与派生图，源视频 / 音频进 `.gitignore`。
+   只改文档、原型与索引，**无 Kotlin / Rust 源码变化**。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -1802,7 +1811,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：471 → 424）
+## 三、`versionCode` 流水（当前：472 → 424）
+
+- **472**：设计原型与核验件收编 —— `design/` 四套原型 + `docs/specs/prototypes/home-redesign.md` +
+  `review/issues-2-4-verification-2026-11-30.md` + 并发会话的模块化文档入库；`video_breakdown/` 只收报告与派生图；
+  `design/README` / `review/README` 补索引，`app-monitor-design.md` 改为已落地（427）。
+  只改文档 / 原型，**无 Kotlin / Rust 源码变化**。为什么只 +1：同 §一.4。见 §二 2.0.2 ④。
 
 - **471**：排单与计划回写 —— `PLAN.md` 头（`main` 471 / `v2.0.2` / 下一单 472）与 §二.3 补记 467–470；
   冷启动手感四项与搜索预填登记在本地排单（`.local-plan/` 不入库）。只改文档，**无 Kotlin / Rust 源码变化**。

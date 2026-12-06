@@ -768,6 +768,7 @@ CI 不需要为每个模块单开 job：编 `:app` 的变体时，Gradle 会按�
 | **最小轻量** | edition + UI shell | **独立 app 模块 `:appLite`**，共享 `:feature-browse` / `:core` | 以可访问为准：大触控、高对比、TalkBack 语义、减少动效、去掉编辑器/下载/Git/翻译等重功能；UI 差异大到不适合用 flavor 塞回 `:app`。抽取边界、lite 能力范围与 B1–B7 批次见 [`feature-browse-extraction.md`](feature-browse-extraction.md)（434） |
 | **自定义功能扩展** | customer profile | 一个 `custom` edition + `config/customers/<id>.json` + `-Pcustomer=<id>` | 不是“每个客户一个 flavor”；客户差异是**参数**（功能开关 / UI 参数 / 品牌），由生成代码或资源注入 |
 | **UI 主题更换** | theme module | `:theme-api` + `:theme-*` 或 flavor 资源覆盖 | 主题是“怎么显示”，不是 edition；默认每个 edition 一套主题，只有需要独立 APK 的品牌才拆 theme 维度 |
+| **入口落点（可选）** | edition（模块集合） | 常驻的能力本体模块 + 可选的落点模块 | 本体常驻、落点可选；壳不 import 落点模块的任何类型，落点由注册表解析；落点模块缺席时回到默认落点，且不留开关 |
 
 **三条边界**：
 
@@ -777,6 +778,10 @@ CI 不需要为每个模块单开 job：编 `:app` 的变体时，Gradle 会按�
    满屏 `if (lite)`。独立 `:appLite` + 共享 feature 模块更干净。
 3. **custom 不按客户乘 channel**：一个 `customRelease` 变体，靠 `-Pcustomer` 生成不同 APK；
    注册表里用 `id` 区分客户（`customReleaseAcme`），`gradleVariant` 仍指向 `customRelease`。
+
+**落点模块**：一个能力可以「本体常驻 + 落点可选」—— 不带落点模块的 edition 里能力回到默认落点，
+不留入口也不留开关；接法（接口 + 运行时注册 / 变体源集 / edition flavor 的变体依赖）待定，
+基线见 [`modules-design.md`](modules-design.md) §0。
 
 **注册表未来要加的字段**（当前 5 个 standard 变体不需要）：
 

@@ -27,6 +27,8 @@ whenToUse: 要动 settings.gradle.kts、任一模块的 build.gradle.kts，或�
 
 ## 铁律
 
+- **先读基线**：`docs/specs/modules-design.md` §0（能力成模块 / 条目由能力声明 / 能力缺席是 edition 的事 /
+  行为开关 ≠ 能力移除 / 本体与落点分开 / 可选模块不进门牌）。下面几条是它的落地细则。
 - **依赖方向单向**：`:app / :appLite → :feature-browse → :ui-kit → :theme-api`；`:app / :feature-browse → :core-json`；
   `:app → :editor / :translate / :downloader / :imageviewer / :joblogs`。
 - **模块禁项**：不 import `:app` 任何类型、不碰 `R`（`nonTransitiveRClass=true`）、不读设置、

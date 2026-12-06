@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branchbase · 架构立面 A–A</title>
+<style>
+  :root{
+    --paper:#ECEFEA;
+    --paper-2:#E2E6E0;
+    --ink:#14181A;
+    --graphite:#454E52;
+    --steel:#5A6467;
+    --hair:rgba(20,24,26,.16);
+    --hair-strong:rgba(20,24,26,.34);
+    --rust:#A34A2A;
+    --rust-weak:rgba(163,74,42,.10);
+    --plan:#6C7A76;
+    --green:#4E6B4A;
+    --gap:12px;
+    --mono:"DejaVu Sans Mono","Noto Sans Mono CJK SC",monospace;
+    --sans:"Noto Sans CJK SC","Noto Sans SC",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:15px;
+    line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+    background-image:
+      linear-gradient(to right, rgba(20,24,26,.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(20,24,26,.035) 1px, transparent 1px);
+    background-size:72px 72px;
+  }
+  .wrap{min-height:100%;display:flex;flex-direction:column;padding:0 32px}
+  /* ---------- header ---------- */
+  header.top{
+    display:flex;align-items:center;gap:24px;
+    height:60px;flex:0 0 60px;
+    border-bottom:1px solid var(--hair);
+  }
+  .brand{display:flex;align-items:center;gap:11px;font-family:var(--mono);font-size:12px;letter-spacing:.16em}
+  .brand svg{display:block}
+  .brand b{font-weight:700;letter-spacing:.2em}
+  .brand .sub{color:var(--steel);letter-spacing:.12em}
+  .meta{margin-left:auto;font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--steel)}
+  .meta b{color:var(--ink);font-weight:400}
+  .switch{display:flex;border:1px solid var(--hair-strong);padding:2px;gap:2px}
+  .switch button{
+    appearance:none;border:0;background:transparent;color:var(--graphite);
+    font-family:var(--mono);font-size:12px;letter-spacing:.14em;
+    padding:7px 14px;cursor:pointer;transition:background .18s,color .18s;
+  }
+  .switch button:hover{background:rgba(20,24,26,.06)}
+  .switch button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+  /* ---------- main ---------- */
+  main{
+    flex:1;display:grid;
+    grid-template-columns:264px minmax(0,1fr) 312px;
+    gap:32px;padding:20px 0 12px;align-items:start;
+  }
+  .rail{padding-top:4px}
+  .kicker{
+    font-family:var(--mono);font-size:12px;letter-spacing:.22em;color:var(--steel);
+    margin:0 0 18px;display:flex;align-items:center;gap:10px;
+  }
+  .kicker::after{content:"";height:1px;background:var(--hair-strong);flex:1}
+  h1{
+    font-size:40px;line-height:1.18;font-weight:300;letter-spacing:.01em;
+    margin:0 0 20px;
+  }
+  h1 em{font-style:normal;color:var(--rust)}
+  .lead{font-size:14px;line-height:1.85;color:var(--graphite);margin:0 0 24px;max-width:30em}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--hair);border:1px solid var(--hair);margin:0 0 22px}
+  .stat{background:var(--paper);padding:11px 12px}
+  .stat b{display:block;font-family:var(--mono);font-weight:400;font-size:21px;letter-spacing:.02em;line-height:1.2}
+  .stat span{display:block;font-size:12px;color:var(--steel);margin-top:3px;letter-spacing:.04em}
+  .hint{font-size:12px;color:var(--steel);line-height:1.8;margin:0;border-left:1px solid var(--hair-strong);padding-left:12px}
+  .hint kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--hair-strong);padding:1px 4px;border-radius:2px}
+  /* ---------- stage ---------- */
+  .stage{position:relative;min-width:0;padding:6px 0 0}
+  .seam-label{
+    position:absolute;left:50%;transform:translateX(-50%);top:-14px;
+    font-family:var(--mono);font-size:12px;letter-spacing:.2em;color:var(--steel);
+  }
+  .figure{
+    width:100%;max-width:560px;margin:0 auto;position:relative;
+    display:flex;flex-direction:column;gap:var(--gap);
+    transition:gap .35s cubic-bezier(.2,.8,.2,1);
+    padding:12px 0 6px;
+  }
+  .figure::before,.figure::after{
+    content:"";position:absolute;top:0;bottom:0;width:1px;background:var(--hair-strong);
+  }
+  .figure::before{left:-18px}
+  .figure::after{right:-18px}
+  .dim{
+    position:absolute;left:-52px;top:0;bottom:0;width:26px;
+    display:flex;flex-direction:column;justify-content:space-between;
+    font-family:var(--mono);font-size:11px;color:var(--steel);letter-spacing:.05em;
+  }
+  .dim::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--hair)}
+  .dim span{background:var(--paper);padding:2px 0;text-align:right;position:relative;z-index:1}
+  /* floors */
+  .floor{
+    position:relative;border:1px solid var(--hair-strong);
+    background:rgba(255,255,255,.28);
+    cursor:pointer;transition:border-color .2s,background .2s,transform .2s;
+    outline:none;
+  }
+  .floor:hover,.floor:focus-visible{border-color:var(--ink);background:rgba(255,255,255,.55)}
+  .floor.selected{border-color:var(--rust);background:rgba(255,255,255,.62);box-shadow:inset 3px 0 0 var(--rust)}
+  .floor .no{
+    position:absolute;right:-34px;top:7px;
+    width:20px;height:20px;border:1px solid var(--hair-strong);border-radius:50%;
+    font-family:var(--mono);font-size:10px;display:grid;place-items:center;color:var(--steel);
+    background:var(--paper);transition:.2s;
+  }
+  .floor:hover .no,.floor.selected .no{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .floor-head{
+    display:flex;align-items:baseline;gap:12px;
+    padding:7px 12px;border-bottom:1px solid var(--hair);
+  }
+  .floor-head .name{font-size:14px;font-weight:700;letter-spacing:.04em}
+  .floor-head .tag{font-family:var(--mono);font-size:11px;color:var(--steel);letter-spacing:.06em}
+  .floor-head .num{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--graphite)}
+  .floor-body{padding:8px 12px 9px}
+  /* UI floor */
+  .shells{display:grid;grid-template-columns:1fr;gap:6px}
+  body.future .shells{grid-template-columns:1fr 1fr;align-items:start}
+  .shell{border:1px solid var(--hair);padding:6px 9px 8px;background:rgba(255,255,255,.32)}
+  .shell .sh-head{display:flex;align-items:center;gap:8px;min-width:0;font-family:var(--mono);font-size:11px;color:var(--graphite);margin-bottom:7px}
+  .shell .sh-head b{color:var(--ink);font-weight:400;letter-spacing:.06em;flex:0 0 auto}
+  .shell .sh-head span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .shell .sh-head .badge{margin-left:auto;font-size:10px;color:var(--steel);border:1px solid var(--hair);padding:0 4px}
+  .chips{display:flex;flex-wrap:wrap;gap:4px}
+  .chip{font-size:11px;line-height:1.6;padding:1px 6px;border:1px solid var(--hair);color:var(--graphite);background:rgba(255,255,255,.45)}
+  .free{flex:1}
+  .future-only{display:none}
+  body:not(.future) .future-only{display:none!important}
+  body.future .future-only{display:block}
+  body.future .band-thin.future-only{display:flex}
+  body.future .future-only.inline{display:inline-flex}
+  body.future .shell.future{border-style:dashed;border-color:var(--plan);background:rgba(108,122,118,.05)}
+  body.future .shell:not(.future) .chip:nth-child(n+5){display:none}
+  body.future .shell:not(.future) .chips::after{content:"+4";font-size:12px;line-height:1.6;padding:1px 6px;border:1px dashed var(--plan);color:var(--plan)}
+  body.future .shell.future .chip:nth-child(n+5){display:none}
+  body.future .shell.future .chips::after{content:"+1";font-size:12px;line-height:1.6;padding:1px 6px;border:1px dashed var(--plan);color:var(--plan)}
+  .shared{
+    margin-top:6px;border:1px dashed var(--plan);background:rgba(108,122,118,.06);
+    padding:6px 10px;display:flex;align-items:center;gap:8px;
+    font-family:var(--mono);font-size:11px;color:var(--graphite);
+  }
+  .shared b{font-weight:400;color:var(--ink)}
+  .shared .plus{color:var(--plan);font-size:12px}
+  /* modules */
+  .mods{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+  body.future .mods{grid-template-columns:repeat(6,1fr)}
+  .mod{
+    border:1px solid var(--hair);background:rgba(255,255,255,.4);
+    padding:6px 5px 7px;text-align:center;transition:.18s;
+  }
+  .mod:hover{background:#fff;border-color:var(--hair-strong)}
+  .mod b{display:block;font-family:var(--mono);font-size:11px;font-weight:400;letter-spacing:-.02em}
+  .mod span{display:block;font-size:10px;color:var(--steel);margin-top:2px}
+  .mod.planned{border-style:dashed;border-color:var(--plan);background:rgba(108,122,118,.05)}
+  .mod.planned b{color:var(--plan)}
+  /* theme band */
+  .band-thin{
+    display:flex;align-items:center;gap:9px;padding:4px 13px;
+    border:1px dashed var(--plan);background:rgba(108,122,118,.05);
+    font-family:var(--mono);font-size:11px;color:var(--graphite);
+  }
+  .band-thin b{font-weight:400;color:var(--plan)}
+  /* bridge */
+  .bridge{background:rgba(20,24,26,.035)}
+  .bridge .floor-body{display:flex;align-items:center;gap:14px;padding:0 12px;height:27px}
+  .ticks{display:flex;gap:1px;align-items:flex-end;height:16px;flex:0 0 auto}
+  .ticks i{display:block;width:1px;height:7px;background:var(--steel)}
+  .ticks i:nth-child(5n){height:13px;background:var(--ink)}
+  .bridge .txt{font-family:var(--mono);font-size:11px;color:var(--graphite);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bridge .txt b{color:var(--rust);font-weight:400}
+  /* core */
+  .floor[data-key="core"]{background-image:repeating-linear-gradient(45deg, transparent 0 7px, rgba(163,74,42,.045) 7px 8px)}
+  .core-body{display:flex;flex-direction:column;gap:6px}
+  .core-bar{display:flex;gap:2px;height:40px;align-items:stretch}
+  .seg{
+    position:relative;border:1px solid var(--hair);background:rgba(163,74,42,.07);
+    display:flex;flex-direction:column;justify-content:space-between;padding:4px 5px;
+    min-width:0;transition:.18s;cursor:pointer;
+  }
+  .seg:hover,.seg.on{background:rgba(163,74,42,.16);border-color:var(--rust)}
+  .seg b{font-family:var(--mono);font-size:10px;font-weight:400;letter-spacing:-.02em;white-space:nowrap;overflow:hidden}
+  .seg span{font-family:var(--mono);font-size:9px;color:var(--steel);white-space:nowrap}
+  .core-note{display:flex;justify-content:space-between;gap:10px;font-family:var(--mono);font-size:10px;color:var(--steel);white-space:nowrap;overflow:hidden}
+  .core-legend{display:flex;flex-wrap:wrap;gap:1px 12px;font-family:var(--mono);font-size:12px;color:var(--steel);line-height:1.6}
+  .seg.tiny b,.seg.tiny span{display:none}
+  .seg.tiny{background:rgba(163,74,42,.22);border-color:transparent;min-width:2px}
+  /* platform + external */
+  .rows{display:flex;flex-wrap:wrap;gap:4px 10px;font-family:var(--mono);font-size:11px;color:var(--graphite)}
+  .rows span::before{content:"";display:inline-block;width:4px;height:4px;background:var(--steel);margin-right:6px;vertical-align:2px}
+  /* pulse */
+  .pulse{
+    position:absolute;width:9px;height:9px;border-radius:50%;background:var(--rust);
+    box-shadow:0 0 0 4px rgba(163,74,42,.18);pointer-events:none;opacity:0;z-index:5;
+    transition:opacity .2s;
+  }
+  .pulse.on{opacity:1}
+  .floor.flow{border-color:var(--rust)}
+  /* ---------- detail ---------- */
+  .detail{
+    border:1px solid var(--hair-strong);background:rgba(255,255,255,.38);
+    padding:16px 18px;min-height:420px;position:sticky;top:16px;
+  }
+  .detail .d-kicker{font-family:var(--mono);font-size:11px;letter-spacing:.2em;color:var(--steel);display:flex;align-items:center;gap:8px;margin:0 0 12px}
+  .detail .d-kicker::after{content:"";flex:1;height:1px;background:var(--hair)}
+  .detail h2{font-size:19px;font-weight:700;margin:0 0 2px;letter-spacing:.02em}
+  .detail .d-sub{font-family:var(--mono);font-size:11px;color:var(--steel);margin:0 0 14px}
+  .detail p{font-size:14px;line-height:1.8;color:var(--graphite);margin:0 0 12px}
+  .facts{list-style:none;margin:0 0 12px;padding:0;border-top:1px solid var(--hair)}
+  .facts li{display:flex;gap:10px;justify-content:space-between;border-bottom:1px solid var(--hair);padding:6px 0;font-size:12px}
+  .facts li span{color:var(--steel);flex:0 0 auto}
+  .facts li b{font-family:var(--mono);font-weight:400;text-align:right}
+  .contract{border-left:2px solid var(--rust);padding:2px 0 2px 10px;font-size:12px;color:var(--graphite);line-height:1.7;margin:0}
+  .contract em{font-style:normal;font-family:var(--mono);font-size:12px;color:var(--rust)}
+  .note-list{list-style:none;margin:0;padding:0}
+  .note-list li{
+    display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--hair);
+    cursor:pointer;font-size:12px;line-height:1.6;color:var(--graphite);
+  }
+  .note-list li:hover{color:var(--ink)}
+  .note-list li i{font-family:var(--mono);font-style:normal;font-size:10px;color:var(--steel);border:1px solid var(--hair);width:18px;height:18px;display:grid;place-items:center;flex:0 0 18px;margin-top:1px}
+  .note-list li b{font-weight:400;color:var(--ink)}
+  .future-note{display:none;border:1px dashed var(--plan);background:rgba(108,122,118,.06);padding:8px 10px;font-size:12px;line-height:1.65;color:var(--graphite);margin:0 0 12px}
+  body.future .future-note{display:block}
+  .back{border:0;background:none;padding:0;font-family:var(--mono);font-size:12px;color:var(--steel);cursor:pointer;border-bottom:1px solid var(--hair-strong);margin-bottom:12px}
+  .back:hover{color:var(--ink)}
+  /* ---------- footer ---------- */
+  footer{
+    flex:0 0 auto;border-top:1px solid var(--hair);
+    display:flex;align-items:center;gap:22px;padding:8px 0 10px;
+    font-family:var(--mono);font-size:11px;color:var(--steel);letter-spacing:.05em;
+  }
+  .cut{display:flex;align-items:center;gap:10px;color:var(--graphite)}
+  .cut input{
+    -webkit-appearance:none;appearance:none;width:132px;height:1px;background:var(--hair-strong);outline:none;cursor:ew-resize;
+  }
+  .cut input::-webkit-slider-thumb{
+    -webkit-appearance:none;width:11px;height:11px;border-radius:50%;background:var(--ink);border:2px solid var(--paper);box-shadow:0 0 0 1px var(--ink);
+  }
+  .cut output{font-size:11px;color:var(--steel);width:56px}
+  .legend{display:flex;gap:16px;align-items:center;margin-left:auto}
+  .legend i{display:inline-block;width:18px;height:0;border-top:1px solid var(--ink);vertical-align:4px;margin-right:5px}
+  .legend .dash i{border-top-style:dashed;border-color:var(--plan)}
+  .run{
+    appearance:none;border:1px solid var(--ink);background:transparent;color:var(--ink);
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;padding:7px 12px;cursor:pointer;
+  }
+  .run:hover{background:var(--ink);color:var(--paper)}
+  .run:disabled{opacity:.4;cursor:default}
+  .src{font-size:10px;letter-spacing:.02em;max-width:360px;line-height:1.5;text-align:right}
+  /* ---------- readability floor ---------- */
+  .floor-head .tag,.floor-head .num,.shell .sh-head,.shell .sh-head .badge,.chip,
+  .mod b,.mod span,.bridge .txt,.core-note,.detail .d-sub,.detail .d-kicker,
+  .facts li,.contract,.note-list li,.note-list li i,.legend,.run,.cut output,.src,
+  .hint,.seam-label,.stat span,.floor .no,.seg b,.seg span,.back,.switch button,.meta{font-size:12px}
+  .seg b,.seg span{line-height:1.25}
+  .src{max-width:380px}
+  /* ---------- responsive ---------- */
+  @media(max-width:1180px){
+    main{grid-template-columns:230px minmax(0,1fr)}
+    .detail{grid-column:1 / -1;position:static;min-height:0}
+    .detail .note-list{columns:2;column-gap:24px}
+  }
+  @media(max-width:820px){
+    .wrap{padding:0 18px}
+    header.top{flex-wrap:wrap;height:auto;flex:0 0 auto;padding:12px 0;gap:12px}
+    .meta{display:none}
+    main{grid-template-columns:1fr;gap:20px;padding-top:18px}
+    .rail{display:grid;grid-template-columns:1fr;gap:0}
+    h1{font-size:30px}
+    .stats{grid-template-columns:repeat(4,1fr)}
+    .stat b{font-size:15px}
+    .figure{max-width:100%}
+    .dim,.seam-label{display:none}
+    .floor .no{right:6px;top:6px}
+    .floor-head{padding-right:34px}
+    .mods{grid-template-columns:repeat(3,1fr)}
+    .floor-head{flex-wrap:wrap}
+    .floor-head .name{white-space:nowrap}
+    .floor-head .tag{order:3;flex-basis:100%;padding-top:2px}
+    .shell .sh-head span:not(.badge){display:none}
+    body.future .mods{grid-template-columns:repeat(3,1fr)}
+    footer{flex-wrap:wrap;gap:10px}
+    .legend{display:none}
+    .src{text-align:left;max-width:none}
+  }
+  @media(prefers-reduced-motion:reduce){
+    *{transition:none!important;animation:none!important}
+  }
+  /* readability floor · final */
+  .floor-head .tag,.floor-head .num,.shell .sh-head,.shell .sh-head .badge,.chip,
+  .mod b,.mod span,.bridge .txt,.core-note,.detail .d-sub,.detail .d-kicker,
+  .facts li,.contract,.note-list li,.note-list li i,.legend,.run,.cut output,.src,
+  .hint,.seam-label,.stat span,.floor .no,.seg b,.seg span,.back,.switch button,.meta,
+  .rows,.hint kbd,.cut,.shared,.band-thin,.plus{font-size:12px}
+  .shell .sh-head span:not(.badge){font-size:14px}
+  .seg b,.seg span{line-height:1.25}
+  .src{max-width:380px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand" aria-label="Branchbase">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="1" y="1" width="30" height="30" rx="7" fill="#14181A"/>
+        <path d="M12 9v11" stroke="#ECEFEA" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M12 20c4.5 0 4.5-6 9-6" stroke="#ECEFEA" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        <circle cx="12" cy="22.5" r="3.1" fill="#14181A" stroke="#ECEFEA" stroke-width="2.2"/>
+        <circle cx="22.5" cy="13.5" r="3.1" fill="#14181A" stroke="#ECEFEA" stroke-width="2.2"/>
+      </svg>
+      <b>BRANCHBASE</b><span class="sub">/ 架构立面</span>
+    </div>
+    <div class="meta">2.0.0 &nbsp;·&nbsp; main <b>392</b> &nbsp;·&nbsp; 2026</div>
+    <div class="switch" role="group" aria-label="视图">
+      <button id="btn-now" aria-pressed="true">现状</button>
+      <button id="btn-future" aria-pressed="false">未来</button>
+    </div>
+  </header>
+
+  <main>
+    <aside class="rail">
+      <p class="kicker">SECTION A–A</p>
+      <h1>一处壳，<br>一条缝，<br><em>一颗内核。</em></h1>
+      <p class="lead">
+        Branchbase 把界面留在 Kotlin，把业务全部沉进 Rust。两者之间只有一条缝：
+        105 个 JNI 函数，JSON 进、JSON 出。五个功能模块可以整块拆掉，依赖方向永远只有一条。
+      </p>
+      <dl class="stats">
+        <div class="stat"><b>86,469</b><span>Kotlin 行</span></div>
+        <div class="stat"><b>12,585</b><span>Rust 行</span></div>
+        <div class="stat"><b>105</b><span>JNI 导出</span></div>
+        <div class="stat"><b>5 / 5</b><span>模块 / 渠道</span></div>
+      </dl>
+      <p class="hint">
+        点任意一层看它的职责与契约；拖动下方的「剖开」把层拉开；
+        <kbd>Tab</kbd> 选择，<kbd>Esc</kbd> 收起。
+      </p>
+    </aside>
+
+    <section class="stage" id="stage">
+      <p class="seam-label">剖面 A–A · 从上到下</p>
+
+      <div class="figure" id="figure">
+
+        <!-- 01 UI -->
+        <div class="floor" data-key="ui" tabindex="0" role="button" aria-label="界面壳">
+          <span class="no">01</span>
+          <div class="floor-head">
+            <span class="name">界面壳</span><span class="tag">:app · Compose</span>
+            <span class="num">86,469 行</span>
+          </div>
+          <div class="floor-body">
+            <div class="shells">
+              <div class="shell">
+                <div class="sh-head"><b>:app</b><span>Jetpack Compose · Material 3</span><span class="badge">standard</span></div>
+                <div class="chips">
+                  <span class="chip">首页</span><span class="chip">仓库</span><span class="chip">搜索</span>
+                  <span class="chip">个人</span><span class="chip">通知</span><span class="chip">设置</span>
+                  <span class="chip">决策页</span><span class="chip">Git 工作台</span>
+                </div>
+              </div>
+              <div class="shell future future-only">
+                <div class="sh-head"><b>:appLite</b><span>轻量壳 · 独立模块</span><span class="badge">计划</span></div>
+                <div class="chips">
+                  <span class="chip">浏览</span><span class="chip">搜索</span><span class="chip">README</span>
+                  <span class="chip">Issue</span><span class="chip">无账号可用</span>
+                </div>
+              </div>
+            </div>
+            <div class="shared future-only">
+              <span class="plus">+</span><b data-key="theme" tabindex="0" role="button">:theme-api</b><span>主题接口</span>
+              <span class="plus" style="margin-left:10px">+</span><b>:feature-browse</b>
+              <span>浏览 / 搜索 / README / Issue 共享</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 02 modules -->
+        <div class="floor" data-key="modules" tabindex="0" role="button" aria-label="可拆模块">
+          <span class="no">02</span>
+          <div class="floor-head">
+            <span class="name">可拆模块</span><span class="tag">依赖 :app → :&lt;module&gt;</span>
+            <span class="num">5 块 · 9,969 行</span>
+          </div>
+          <div class="floor-body">
+            <div class="mods">
+              <div class="mod"><b>:editor</b><span>669</span></div>
+              <div class="mod"><b>:translate</b><span>5,858</span></div>
+              <div class="mod"><b>:downloader</b><span>2,433</span></div>
+              <div class="mod"><b>:imageviewer</b><span>477</span></div>
+              <div class="mod"><b>:joblogs</b><span>532</span></div>
+              <div class="mod planned future-only"><b>:feature-enterprise</b><span>计划</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 03 bridge -->
+        <div class="floor bridge" data-key="bridge" tabindex="0" role="button" aria-label="JNI 桥">
+          <span class="no">03</span>
+          <div class="floor-body">
+            <div class="ticks" aria-hidden="true" id="ticks"></div>
+            <div class="txt">JNI 缝 · <b>105</b> 个导出 · JSON ↔ JSON</div>
+          </div>
+        </div>
+
+        <!-- 04 core -->
+        <div class="floor" data-key="core" tabindex="0" role="button" aria-label="Rust 内核">
+          <span class="no">04</span>
+          <div class="floor-head">
+            <span class="name">Rust 内核</span><span class="tag">libbranchbase_core.so</span>
+            <span class="num">12,585 行</span>
+          </div>
+          <div class="floor-body core-body">
+            <div class="core-bar" id="corebar">
+              <div class="seg" data-key="api" style="flex:1808" tabindex="0" role="button"><b>api</b><span>1,808</span></div>
+              <div class="seg" data-key="auth" style="flex:432" tabindex="0" role="button"><b>auth</b><span>432</span></div>
+              <div class="seg" data-key="git" style="flex:4891" tabindex="0" role="button"><b>git</b><span>4,891</span></div>
+              <div class="seg" data-key="html" style="flex:575" tabindex="0" role="button"><b>html</b><span>575</span></div>
+              <div class="seg" data-key="translate" style="flex:1685" tabindex="0" role="button"><b>tr</b><span>1,685</span></div>
+              <div class="seg" data-key="workflow" style="flex:250" tabindex="0" role="button"><b>wf</b><span>250</span></div>
+              <div class="seg" data-key="bridge" style="flex:2711" tabindex="0" role="button"><b>jni</b><span>2,711</span></div>
+              <div class="seg" data-key="models" style="flex:121" tabindex="0" role="button"><b>md</b><span>121</span></div>
+            </div>
+            <div class="core-note"><span>宽度 = 源码行数</span><span>合计 12,585</span></div>
+            <div class="core-legend"><span>api 1,808</span><span>auth 432</span><span>git 4,891</span><span>html 575</span><span>tr 1,685</span><span>wf 250</span><span>jni 2,711</span><span>md 121</span></div>
+          </div>
+        </div>
+
+        <!-- 05 platform -->
+        <div class="floor" data-key="platform" tabindex="0" role="button" aria-label="平台">
+          <span class="no">05</span>
+          <div class="floor-head">
+            <span class="name">平台与存储</span><span class="tag">Android</span>
+            <span class="num">minSdk 24 · target 35</span>
+          </div>
+          <div class="floor-body">
+            <div class="rows">
+              <span>Room 2.8.4</span><span>WebView 正文</span><span>前台服务</span>
+              <span>通知</span><span>SAF</span><span>预测性返回</span><span>Coil 图片</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 06 external -->
+        <div class="floor" data-key="external" tabindex="0" role="button" aria-label="外部">
+          <span class="no">06</span>
+          <div class="floor-head">
+            <span class="name">外部边界</span><span class="tag">网络与远端</span>
+            <span class="num">reqwest + rustls</span>
+          </div>
+          <div class="floor-body">
+            <div class="rows">
+              <span>GitHub REST</span><span>GraphQL</span><span>OAuth Device Flow</span>
+              <span>Git 远端 libgit2 1.7.x</span><span>5 家 LLM 方言</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+      <div class="pulse" id="pulse" aria-hidden="true"></div>
+    </section>
+
+    <aside class="detail" id="detail" aria-live="polite">
+      <!-- filled by JS -->
+    </aside>
+  </main>
+
+  <footer>
+    <div class="cut">
+      <span>剖开</span>
+      <input id="cut" type="range" min="0" max="100" value="0" aria-label="剖开程度">
+      <output id="cutval">0</output>
+    </div>
+    <button class="run" id="run">走一次请求</button>
+    <div class="legend">
+      <span><i></i>现状</span>
+      <span class="dash"><i></i>计划中</span>
+    </div>
+    <div class="src">
+      数据：仓库 2.0.0 / main 392 · 行数为 wc -l 口径 · 未来来自 PLAN.md 与 BUILD-NOTES §10.6
+    </div>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // 105 tick marks for the JNI seam
+  var ticks = document.getElementById('ticks');
+  for (var i = 0; i < 105; i++) ticks.appendChild(document.createElement('i'));
+
+  var DETAILS = {
+    ui: {
+      tag: "LAYER 01",
+      title: "界面壳 :app",
+      sub: "Kotlin · Jetpack Compose · Material 3",
+      body: "所有用户可见的东西。首页、仓库、搜索、个人、通知、设置、决策页与 Git 工作台都在这一层。它不直接发网络请求，只通过 RustBridge 调内核。",
+      facts: [["代码", "86,469 行 Kotlin"], ["界面文件", "188 个"], ["状态", "Compose + ViewModel"], ["渠道", "5 个独立包名"]],
+      contract: "页面只做展示与交互；业务判定在 Rust。返回键统一走 <em>PageBackHandler</em>，不在页面里各写一套。"
+    },
+    modules: {
+      tag: "LAYER 02",
+      title: "五个可整块拆掉的模块",
+      sub: ":editor :translate :downloader :imageviewer :joblogs",
+      body: "它们共享同一个契约：只依赖 :app 注入的接口，不反向认识 App 的类型。移除一个模块只要四步：删目录、删 include、删依赖、删一行 install。",
+      facts: [[":editor", "669 行 · Sora 0.23.6"], [":translate", "5,858 行 · 5 种协议"], [":downloader", "2,433 行 · 前台服务"], [":imageviewer", "477 行"], [":joblogs", "532 行"]],
+      contract: "依赖方向只有 <em>:app → :&lt;module&gt;</em>。模块内不引用任何 App 类型；凭据、图标、日志来源都由 App 注入。"
+    },
+    bridge: {
+      tag: "THE SEAM",
+      title: "JNI 缝",
+      sub: "RustBridge.kt ↔ core/src/bridge/jni.rs",
+      body: "整张图里唯一同时属于两个世界的东西。105 个导出函数，参数与返回值都是 JSON 字符串；失败时返回 ERROR:<CODE>:<message>，界面按稳定码换文案。",
+      facts: [["导出", "105 个"], ["传输", "JSON 字符串"], ["错误", "ERROR:<CODE>"], ["加载", "System.loadLibrary"]],
+      contract: "native 缺失时统一返回 <em>ERROR:ENGINE_UNAVAILABLE</em>；Kotlin 侧只判前缀，不在桥里写中文文案。"
+    },
+    core: {
+      tag: "LAYER 04",
+      title: "Rust 内核",
+      sub: "12,585 行 · cdylib → arm64 .so",
+      body: "认证、GitHub API、Git、HTML 解析、翻译、工作流全部在这里。界面换一套，内核可以不动；内核升级，界面只跟着 JNI 契约走。",
+      facts: [["总行数", "12,585"], ["最大块", "git 4,891"], ["网络", "reqwest + rustls"], ["Git", "libgit2 1.7.x"]],
+      contract: "错误带稳定码；core 只做业务，不认识 Compose。JNI 层只做编解码，不藏业务判断。"
+    },
+    platform: {
+      tag: "LAYER 05",
+      title: "平台与存储",
+      sub: "Android 7.0+ · minSdk 24",
+      body: "界面之下、网络之上的一层：本地数据库、正文 WebView、下载前台服务、通知、文件选择、预测性返回。它们都通过 Kotlin 侧注入给需要的模块。",
+      facts: [["数据库", "Room 2.8.4"], ["图片", "Coil 2.7"], ["下载", "前台服务"], ["返回", "PredictiveBack"]],
+      contract: "平台能力是<em>被注入</em>的，不是被模块直接依赖的；所以模块可以整块拿走。"
+    },
+    external: {
+      tag: "BOUNDARY",
+      title: "外部边界",
+      sub: "GitHub · Git 远端 · LLM",
+      body: "只有 Rust 内核直接面对网络。GitHub REST 与 GraphQL 各走各的通道；Git 远端由 vendored libgit2 负责；翻译支持 5 种方言。",
+      facts: [["GitHub", "REST + GraphQL"], ["Git", "libgit2 1.7.x"], ["翻译", "5 种方言"], ["TLS", "rustls"]],
+      contract: "外部错误先归一成 <em>ERROR:&lt;CODE&gt;</em> 再穿过 JNI；界面不解析第三方原文。"
+    },
+    api: { tag:"RUST · api", title:"api", sub:"1,808 行", body:"GitHub REST 与 GraphQL 客户端。分页、速率限制、错误映射都在这里。", facts:[["行数","1,808"],["通道","REST + GraphQL"]], contract:"只回数据模型，不拼界面文案。" },
+    auth: { tag:"RUST · auth", title:"auth", sub:"432 行", body:"OAuth Device Flow、PAT 校验、token 生命周期。", facts:[["行数","432"],["方式","Device Flow / PAT"]], contract:"凭据不穿过 JNI 到界面层。" },
+    git: { tag:"RUST · git", title:"git", sub:"4,891 行", body:"libgit2 之上的本地 Git 引擎：浅 clone、pull、commit、push、合并与冲突。", facts:[["行数","4,891"],["上游","libgit2 1.7.x"],["错误","nff: 归一"]], contract:"写操作返回原因，不返回裸布尔值。" },
+    html: { tag:"RUST · html", title:"html", sub:"575 行", body:"把 README 与正文里的链接归一化成站内跳转目标。", facts:[["行数","575"],["规则","§3 规则表"]], contract:"站内 / 站外由规则表决定，不在界面里猜。" },
+    translate: { tag:"RUST · translate", title:"translate", sub:"1,685 行", body:"沉浸式翻译的后端：分片、占位符保护、缓存、5 种协议。", facts:[["行数","1,685"],["协议","5 种"]], contract:"协议差异收在 Rust，界面只认统一结果。" },
+    workflow: { tag:"RUST · workflow", title:"workflow", sub:"250 行", body:"GitHub Actions 运行轮询。", facts:[["行数","250"]], contract:"轮询在 Rust，界面只收状态。" },
+    models: { tag:"RUST · models", title:"models", sub:"121 行", body:"跨 JNI 的数据模型。", facts:[["行数","121"]], contract:"serde 序列化，字段只增不改。" },
+    theme: { tag:"PLANNED", title:":theme-api", sub:"计划 · P4", body:"把 Primer / ThemePalette 的令牌抽成接口，edition 提供默认主题；只换色、圆角、字体时用资源覆盖。", facts:[["阶段","P4"],["状态","未开工"]], contract:"主题是「怎么显示」，不是 edition；只有独立品牌才拆主题维度。" }
+  };
+
+  var PLANNED = {
+    appLite: { tag:"PLANNED", title:":appLite", sub:"计划 · P3", body:"以可访问为准的独立壳：去掉编辑器 / 下载 / Git / 翻译，保留浏览 / 搜索 / README / Issue。共享 :feature-browse 与 :core。", facts:[["阶段","P3"],["依赖",":feature-browse + :core"]], contract:"不塞进 :app 的 flavor，否则满屏 if (lite)。" },
+    enterprise: { tag:"PLANNED", title:":feature-enterprise", sub:"计划 · P6", body:"MDM / AppConfig、SSO、审计、策略、GHES 适配。独立包名 + 模块，是同壳加模块，不是 GitHub Enterprise 订阅。", facts:[["阶段","P6"],["前提","真实客户 / 环境"]], contract:"注册表是 allowlist；没有环境就不做。" }
+  };
+
+  var detail = document.getElementById('detail');
+  var figure = document.getElementById('figure');
+  var stage = document.getElementById('stage');
+  var selected = null;
+
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+  function renderHome(){
+    selected = null;
+    Array.prototype.forEach.call(document.querySelectorAll('.floor.selected'), function(el){ el.classList.remove('selected'); });
+    Array.prototype.forEach.call(document.querySelectorAll('.seg.on'), function(el){ el.classList.remove('on'); });
+    detail.innerHTML =
+      '<p class="d-kicker">图纸注释</p>' +
+      '<div class="future-note">未来视图：虚线 = PLAN.md 里已写下的计划，不在 2.0.0 内。实线仍是今天的样子。</div>' +
+      '<ul class="note-list">' +
+        '<li data-go="ui"><i>01</i><div><b>界面壳</b>：86,469 行 Kotlin，188 个界面文件。</div></li>' +
+        '<li data-go="modules"><i>02</i><div><b>五个可拆模块</b>：每个都有四步移除契约。</div></li>' +
+        '<li data-go="bridge"><i>03</i><div><b>JNI 缝</b>：105 个导出，JSON 进、JSON 出。</div></li>' +
+        '<li data-go="core"><i>04</i><div><b>Rust 内核</b>：12,585 行，业务全在这里。</div></li>' +
+        '<li data-go="platform"><i>05</i><div><b>平台与存储</b>：Room、WebView、前台服务。</div></li>' +
+        '<li data-go="external"><i>06</i><div><b>外部边界</b>：GitHub、Git 远端、5 家 LLM。</div></li>' +
+        '<li class="future-only" style="border-bottom:0"><i>07</i><div><b>计划新增</b>：:appLite · :feature-browse · :theme-api · :feature-enterprise。</div></li>' +
+      '</ul>' +
+      '<p style="margin-top:14px;font-size:11px;color:var(--steel);font-family:var(--mono);line-height:1.7">' +
+      '一条不变的规则：<br>表现 → 能力 → 平台 → 网络，<br>箭头只向下。</p>';
+    Array.prototype.forEach.call(detail.querySelectorAll('[data-go]'), function(li){
+      li.addEventListener('click', function(){ select(li.getAttribute('data-go')); });
+    });
+  }
+
+  function renderDetail(key, planned){
+    var d = (planned ? PLANNED[key] : DETAILS[key]) || DETAILS[key] || PLANNED[key];
+    if (!d) return;
+    detail.innerHTML =
+      '<button class="back" id="back">← 返回注释</button>' +
+      '<p class="d-kicker">' + esc(d.tag) + '</p>' +
+      '<h2>' + esc(d.title) + '</h2>' +
+      '<p class="d-sub">' + esc(d.sub) + '</p>' +
+      '<p>' + esc(d.body) + '</p>' +
+      '<ul class="facts">' + d.facts.map(function(f){ return '<li><span>'+esc(f[0])+'</span><b>'+esc(f[1])+'</b></li>'; }).join('') + '</ul>' +
+      '<p class="contract">' + d.contract + '</p>';
+    document.getElementById('back').addEventListener('click', renderHome);
+  }
+
+  function select(key){
+    var planned = !!PLANNED[key] || key === 'theme';
+    if (key === 'appLite' || key === 'enterprise') planned = true;
+    selected = key;
+    Array.prototype.forEach.call(document.querySelectorAll('.floor.selected'), function(el){ el.classList.remove('selected'); });
+    var el = document.querySelector('[data-key="' + key + '"]');
+    if (el) { el.classList.add('selected'); }
+    renderDetail(key, planned);
+    if (el && el.scrollIntoView) { el.scrollIntoView({block:'nearest'}); }
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-key]'), function(el){
+    var key = el.getAttribute('data-key');
+    el.addEventListener('click', function(e){
+      e.stopPropagation();
+      if (e.target.closest && e.target.closest('.seg') && e.target.closest('.seg') !== el) return;
+      if (key === 'bridge') { select('bridge'); return; }
+      select(key);
+    });
+    el.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(key); }
+    });
+  });
+
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') renderHome(); });
+
+  // future toggle
+  var bNow = document.getElementById('btn-now');
+  var bFut = document.getElementById('btn-future');
+  function setFuture(on){
+    document.body.classList.toggle('future', on);
+    bNow.setAttribute('aria-pressed', String(!on));
+    bFut.setAttribute('aria-pressed', String(on));
+    renderHome();
+  }
+  bNow.addEventListener('click', function(){ setFuture(false); });
+  bFut.addEventListener('click', function(){ setFuture(true); });
+
+  // explode slider
+  var cut = document.getElementById('cut');
+  var out = document.getElementById('cutval');
+  cut.addEventListener('input', function(){
+    var v = +cut.value;
+    out.value = v;
+    document.documentElement.style.setProperty('--gap', (12 + v * 0.26) + 'px');
+  });
+
+  // request pulse
+  var pulse = document.getElementById('pulse');
+  var runBtn = document.getElementById('run');
+  var running = false;
+
+  function center(el, rel){
+    var r = el.getBoundingClientRect();
+    var rr = rel.getBoundingClientRect();
+    return { x: r.left - rr.left + r.width / 2, y: r.top - rr.top + r.height / 2 };
+  }
+
+  function wait(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
+
+  async function runFlow(){
+    if (running) return;
+    running = true; runBtn.disabled = true;
+    var seq = ['ui','bridge','core','external'];
+    var pts = [];
+    seq.forEach(function(k){
+      var el = document.querySelector('[data-key="' + k + '"]');
+      var p = center(el, stage);
+      if (k === 'core') { var seg = document.querySelector('.seg[data-key="api"]'); p = center(seg, stage); }
+      pts.push(p);
+    });
+    pts.push(pts[0]);
+
+    pulse.classList.add('on');
+    var start = performance.now();
+    var dur = 2600;
+    var legDur = dur / (pts.length - 1);
+    var legs = [];
+    for (var i=0;i<seq.length;i++){ legs.push(document.querySelector('[data-key="'+seq[i]+'"]')); }
+
+    function frame(t){
+      var e = Math.max(0, Math.min(1, (t - start) / dur));
+      var f = e * (pts.length - 1);
+      var idx = Math.min(pts.length - 2, Math.floor(f));
+      var local = f - idx;
+      var a = pts[idx], b = pts[idx+1];
+      var ease = local < .5 ? 2*local*local : 1 - Math.pow(-2*local+2,2)/2;
+      pulse.style.left = (a.x + (b.x-a.x)*ease - 4) + 'px';
+      pulse.style.top  = (a.y + (b.y-a.y)*ease - 4) + 'px';
+      var active = Math.min(seq.length-1, idx);
+      legs.forEach(function(el, i){ el.classList.toggle('flow', i === active); });
+      if (e < 1) requestAnimationFrame(frame);
+      else {
+        legs.forEach(function(el){ el.classList.remove('flow'); });
+        pulse.classList.remove('on');
+        running = false; runBtn.disabled = false;
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  runBtn.addEventListener('click', runFlow);
+
+  function fitSegs(){
+    Array.prototype.forEach.call(document.querySelectorAll('.seg'), function(el){
+      el.classList.toggle('tiny', el.offsetWidth < 56);
+      if (el.scrollWidth > el.clientWidth + 1) el.classList.add('tiny');
+    });
+  }
+  window.addEventListener('resize', fitSegs);
+  fitSegs();
+
+  renderHome();
+})();
+</script>
+</body>
+</html>

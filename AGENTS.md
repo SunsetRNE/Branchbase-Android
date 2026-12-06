@@ -12,6 +12,12 @@
 - 颜色 / 深色主题 / 动效：`ui-design.md` §1–§3；卡片阴影唯一正文：`docs/specs/card-shadow-baseline.md`；
   页面结构：`docs/specs/screens-design.md`。
 
+## 改模块 / 加功能之前
+
+- 基线见 [`docs/specs/modules-design.md`](docs/specs/modules-design.md) §0：**能力成模块** ——
+  一个用户可感知的能力，实现、状态与界面同属一个模块；条目由能力声明、缺席不留痕；
+  本体与落点分开、可选模块不进门牌；壳只做接线。
+
 ## 快速上手（按领域）
 
 项目内 skill 放在 [`.agents/skills/`](.agents/skills/)，**随仓库走**（换机器 / 换 Agent 工具都在）。按领域加载：
