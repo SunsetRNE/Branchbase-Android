@@ -296,7 +296,9 @@ interface BrowseEnhancements {
 | **B6c（459）** ✅ 已落地 | 搜索页只读内容 | 模块新文件 `ui/search/SearchRows.kt`（结果项行 / 骨架 / 页脚 / 计数条 / 搜索卡与徽标条 + 6 个结果模型 + 5 个 `parse*`）+ 新文件 `ui/search/SearchOptionsContent.kt`（选项抽屉 + `optionBadges` + 两张纯表）；`SearchScreen` 取数容器、`SearchOptions` / `SearchOptionStore` / `SearchViewModel` 留 `:app`（2,257 → 493 行） | 46 个独占键（其中 10 个原本是共享键）成对搬进模块 `res`（各 80 → 126 条）+ 5 个共享键进 `BrowseTextKey`（只有壳在读的 6 个空态键不进表）；`:app` 新增 `SearchRowsShellWiringTest` 4 条、`SearchTypeRoleTest` 随代码搬进模块、`ImeInsetsTest` / `MorphWiringTest` / `LargeTextLayoutTest` / `I18nUiTextTest` 改根或改断言 | 逐件移回 |
 | **B6d（460）** ✅ 已落地 | 首页 / 常用仓库页只读内容 | 模块新文件 `ui/home/FrequentRepoRows.kt`（常用仓库页 5 个组件）+ `ui/home/HomeRows.kt`（`RepoBadges` / `ActivityItem` / `langColor` / `RepoSummary` / `Activity` / `parseRepoList` / `parseActivities`）+ `TodoState.kt` 整文件；`HomeScreen` 本体（1,167 → 984 行）与 `FrequentReposScreen` 本体（565 → 226 行）与两个 store 留 `:app` | 13 个独占键成对搬进模块 `res`（各 126 → 139 条）+ 2 个共享键进 `BrowseTextKey`；**本单没有独占复数键**（`home_todo_pending` 的唯一引用点在留壳的折叠头里，模块零调用方，按 §6 不建表）；`:app` 新增 `HomeRowsShellWiringTest` 4 条 | 逐件移回 |
 | **B6e（461）** ✅ 已落地 | 文件查看器只读块 | 模块新文件 `ui/repository/FileViewerReadOnly.kt`：`FeedbackBar`（转 public）+ `parseLineRange` + 函数级拆出的只读正文 `FileViewerReadOnlyBody` 与顶栏 `FileViewerTopBar`；`FileViewerScreen` 本体（编辑器 / 草稿 / 提交 / 13 个决策页）留 `:app`（1,530 → 1,419 行） | `:app` 新增 `FileViewerReadOnlyShellWiringTest` 4 条；`FileEditorDraftTest` / `FileViewerThemeTest` / `EmphasisSurfaceColorTest` 改读模块文件（`FileEditorWiringTest` 钉的本体留壳，一行未改） | 逐件移回 |
-| **B7（462）** | `:app` 依赖倒置 + 删除重复；`PLAN` 推进到 `:appLite` 壳 | `:app` 的接线、接口实现 | 两个壳共用同一模块；APK 体积与类数对比；注册表加 `appModule` 时再开 `:appLite` 单 | 恢复 `:app` 直接引用 |
+| **B7a（462）** ✅ 已落地 | 模块不再向壳要它自己已经有的东西 + 模块内删重复（**B7 由本会话按授权拆成 B7a / B7b / B7c**） | 三个内容页的 `relativeTime` 形参；`ResultCountBar` 的 `unit` / `role`；`SearchRows` 的私有 `langColor` / `formatCount`；`SearchOptionsContent` 的 9 个颜色字面量 | 两颗壳接线钉子改成反向断言（壳不许再注入相对时间 / 不许自己算语义色）；`SearchRowsShellWiringTest` 钉「模块不许再抄一份语言色与计数格式化」；八项单测条数与 461 逐条相同 | 恢复形参与两份私有函数 |
+| **B7b（463）** | `ui/theme/morph/` 整包搬进 `:ui-kit` + 收回 `toggleIcon` 插槽 | 6 文件 / 1,576 行 + 7 个测试文件 | `SearchRowsShellWiringTest` 的禁词与插槽断言、`MorphWiringTest` 的路径与「壳里恰好一处」断言 | 文件移回 |
+| **B7c（464）** | 包名收敛：`:ui-kit` → `com.branchbase.uikit*`、`:theme-api` → 扁平 `com.branchbase.theme`；`PLAN` 推进到 `:appLite` 壳 | 130 文件 / 545 条 import + 21 个同包非限定引用 + `baseline-prof.txt` 6 条 + `tools/icons/generate.py` 两处 | 21 颗按路径钉子改根；`ThemeConvergenceTest` 先补存在性断言（否则改名后静默空过）；两个包 `aapt2` 与 `apk-stats` 四项 | 改回原包名 |
 
 **每批的共同门禁**：`cargo test`（未改 Rust 时只跑基线）→ `:app:testDebugUnitTest` + 相关模块测试 →
 `assembleDebug` + `assemblePerfBeta`（分开跑）→ `aapt2` versionCode → `apk-stats.py` →
@@ -884,3 +886,45 @@ Beta 的 `package · perfBeta` 抬 JVM 内存（实验，实测 R8 段 4.5m → 
    `CacheIoSourceTest` 钉的都是留壳的本体，一行未改。baseline profile 补 `FileViewerReadOnlyKt` 一条。
 6. **本批改变了模块 ABI**：新增 `FileViewerReadOnly.kt` 的全部符号（`FeedbackBar` 转 public）、
    `BrowseTextKey` +1。
+
+**B7 拆成三单**（本会话按授权拆；B7a 已在 `versionCode 462` 落地）—— 审计结论：壳里**已经没有死封装**
+（B5c / B6c 删干净了），真正剩下的倒置债只有两处，加上模块内部三处重复：
+
+1. **删掉三个内容页的 `relativeTime: (String) -> LocalizedText` 形参**（`IssueDetailContent` /
+   `PullDetailContent` / `CommitDetailContent`）：模块自己的 `RelativeTime.kt` 早就是相对时间的真源
+   （`relativeTimeOf` 出键、`@Composable relativeTimeText` 读键），B6b 起的行卡与首页活动都直接读它，
+   三个详情页却还在收壳注入的「资源 ID + 参数」形态的函数。删形参后 7 处 `.resolve()` 改成
+   `relativeTimeText(...)`，壳的 3 处 `relativeTime = ::shortTime` 注入点随之删掉；阈值与资源逐条相同，
+   两条读法最终都落到 `pluralStringResource(key.res(), quantity, *args)`，**行为零变化**。
+   模块主源集里 `LocalizedText` 的**代码引用归零**（只剩 5 处既有 KDoc 提到 `:ui-kit` 的那个模型）。
+   壳的 `shortTime` 保留（工作流页 / 发布页 / 凭据页仍需「资源 ID + 参数」形态）。
+2. **计数条的语义色与结果单位改由模块按类型自己算**：`ResultCountBar(shown, total, unit, role)` →
+   `ResultCountBar(type, shown, total)`；原来 5 处调用点每一处都在传模块自己的 `searchTypeRole(type)`
+   与壳里用模块的键拼出来的 `unit`。两个结果单位键（`LABEL_RESULTS` / `LABEL_CODE_RESULTS`）因此只剩模块渲染，
+   按「谁独占谁拥有」转成**独占键**：`BrowseTextKey` 54 → **52**、`BrowseOwnedKey` 139 → **141**、
+   模块 `res` 各 139 → **141** 条、`:app` 的 `res` 各 −2。
+3. **模块内删重复**：`SearchRows.kt` 的私有 `langColor`（与 `:theme-api` 的 `LanguageColors.of` 逐条相同）
+   与私有 `formatCount`（与 `OverviewContent.formatCount` 逐字相同）删掉；`SearchOptionsContent.kt` 的
+   `languages` 从 9 个「名字 + 颜色字面量」改成 9 个名字，颜色取 `LanguageColors.of`。
+   **`HomeRows.langColor` 保留** —— 它的 `Dart` 是 `0xFF00B4AB`，`LanguageColors.of` 会退回灰色。
+4. **经审计保留**：`friendlySearchError`（`SearchTextShell.kt` 唯一符号，2 处主源集 + 两个测试文件按编译期调用）、
+   `RepoPage.labelRes` / `RepoRelation.labelRes` / `ThemeMode.labelRes` / `MotionLevel.labelRes`（壳 UI 要
+   `@StringRes Int`）、`ReadmeShell.kt` 的 `ReadmeWebView` 薄封装（5 处调用点的能力装配点）、
+   `RepoAccessHint.kt`（那 4 个键在 `:app` 里没有第二个引用点，其实是**独占**的，而壳的
+   `BrowseText.toLocalizedText()` 对独占键 `require` 失败、模块的 `browseText` 是 `internal` ——
+   B6b 的裁决复核后仍成立）、`BrowseContracts` 的 5 个零调用方接口（444 的记录，留给 `:appLite` 定）。
+5. **本批改变了模块 ABI**：三个内容页各少一个形参、`ResultCountBar` 换签名、`BrowseTextKey` −2 /
+   `BrowseOwnedKey` +2。
+
+**B7b（463，待做）**：`ui/theme/morph/` 整包（6 文件 / 1,576 行）搬进 `:ui-kit` —— 它的全部 import 只有
+`kotlin.math` + Compose + `:ui-kit` 的 `AnimatedStateIcon` 与 `BranchbaseIcons`，零 `:app` 耦合、零 `R`、
+零硬编码颜色；7 个用了 `internal` 符号的测试文件随搬，`MorphWiringTest` 的三条路径要改；搬完收回 B6c 接的
+`toggleIcon` 插槽（`SearchOptionsSheet` → `AdvancedOptionRow` → 壳的调用点），并改三颗钉子
+（`SearchRowsShellWiringTest` 的禁词与插槽断言、`MorphWiringTest` 的「壳里恰好一处 `MorphIcons.PlusMinus`」）。
+
+**B7c（464，待做）**：包名收敛 —— `:ui-kit` 的 4 个包 → `com.branchbase.uikit` / `.icons` / `.navigation` /
+`.theme`，`:theme-api` 的 5 个文件 → **扁平 `com.branchbase.theme`**（不是按子路径镜像推出来的
+`com.branchbase.theme.theme`）。130 文件 / 545 条 import + 21 个靠同包解析的引用 + `baseline-prof.txt` 6 条 +
+`tools/icons/generate.py` 两处 + 21 颗按路径钉模块的钉子；**改名前先给 `ThemeConvergenceTest` 的 `:ui-kit`
+扫描根加存在性断言**（它现在没有，改名后两条断言会静默空过）。`:feature-browse` / `:core-json` 的 split package
+留到 `:appLite` 那一单。之后才建 `:appLite` 壳（§5：注册表加 `appModule` 时再开）。

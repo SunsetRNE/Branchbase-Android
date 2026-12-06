@@ -58,9 +58,7 @@ import com.branchbase.browse.BrowseKey
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.ui.LocalizedText
 import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.selectionColor
 
@@ -143,8 +141,6 @@ data class IssueDetailView(
 /**
  * Issue 详情页的只读内容（页头 + 主帖 + 时间线）。
  *
- * @param relativeTime ISO 时间 → 相对时间文案。相对时间带复数（`LocalizedText.plural`），模块不碰资源，
- *   所以由壳注入；默认原样透出 ISO（lite 不接也能跑）。
  * @param listBottomPadding 时间线列表的底部留白（壳按悬浮栏实测占高算好后传进来）。
  * @param scrollToEnd 提交评论成功后滚到时间线末尾；滚完调 [onScrollToEndHandled] 复位。
  * @param richBody 主帖富文本插槽（WebView 那一套能力由壳装配）；不给 = 退回 MarkdownBody。
@@ -155,7 +151,6 @@ data class IssueDetailView(
 fun IssueDetailContent(
     view: IssueDetailView,
     onBack: () -> Unit,
-    relativeTime: (String) -> LocalizedText = { LocalizedText(raw = it) },
     listBottomPadding: Dp = 12.dp,
     scrollToEnd: Boolean = false,
     onScrollToEndHandled: () -> Unit = {},
@@ -206,7 +201,7 @@ fun IssueDetailContent(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(bottom = listBottomPadding),
                 ) {
-                    item(key = "head") { IssueHead(detail, relativeTime) }
+                    item(key = "head") { IssueHead(detail) }
 
                     // 主帖：与评论同构（网页版也是把正文作为时间线的第一张卡）
                     item(key = "body") {
@@ -225,7 +220,6 @@ fun IssueDetailContent(
                                 isAuthor = true,
                                 createdAt = detail.createdAt,
                                 edited = false,
-                                relativeTime = relativeTime,
                             ) {}
                             if (detail.body.isNotBlank()) {
                                 Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -329,10 +323,9 @@ fun IssueDetailContent(
                                             { task: MdBlock.Task -> a.toggleTask(entry.comment, task) }
                                         },
                                         linkBusy = view.reactionsBusy,
-                                        relativeTime = relativeTime,
                                     )
                                 }
-                                is TimelineEntry.Event -> EventRow(entry, relativeTime)
+                                is TimelineEntry.Event -> EventRow(entry)
                             }
                         }
                     }
@@ -438,7 +431,7 @@ private fun statePillOf(d: IssueDetail): StatePill = when {
 }
 
 @Composable
-private fun IssueHead(d: IssueDetail, relativeTime: (String) -> LocalizedText) {
+private fun IssueHead(d: IssueDetail) {
     val pill = statePillOf(d)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -465,7 +458,7 @@ private fun IssueHead(d: IssueDetail, relativeTime: (String) -> LocalizedText) {
                 browseText(
                     BrowseOwnedKey.LABEL_ISSUE_META,
                     d.author,
-                    relativeTime(d.createdAt).resolve(),
+                    relativeTimeText(d.createdAt),
                     d.commentsCount,
                 ),
                 fontSize = 12.sp,
@@ -575,7 +568,6 @@ private fun CommentHeader(
     isAuthor: Boolean,
     createdAt: String,
     edited: Boolean,
-    relativeTime: (String) -> LocalizedText,
     trailing: @Composable () -> Unit,
 ) {
     Row(
@@ -611,7 +603,7 @@ private fun CommentHeader(
         }
         Spacer(Modifier.width(6.dp))
         Text(
-            browseText(BrowseOwnedKey.LABEL_COMMENTED_AT, relativeTime(createdAt).resolve()),
+            browseText(BrowseOwnedKey.LABEL_COMMENTED_AT, relativeTimeText(createdAt)),
             fontSize = 11.5.sp,
             color = Primer.TextTertiary,
         )
@@ -641,7 +633,6 @@ private fun CommentCard(
     onDelete: (() -> Unit)?,
     onToggleTask: ((MdBlock.Task) -> Unit)?,
     linkBusy: Boolean,
-    relativeTime: (String) -> LocalizedText,
 ) {
     var menu by remember { mutableStateOf(false) }
     // 长评折叠：超过 [COLLAPSE_CHARS] 先折起来，避免一条贴满日志的评论把时间线顶走
@@ -669,7 +660,6 @@ private fun CommentCard(
             isAuthor = comment.isIssueAuthor,
             comment.createdAt,
             comment.isEdited,
-            relativeTime = relativeTime,
         ) {
             Box {
                 Icon(
@@ -814,7 +804,7 @@ private fun ReactionRow(
 // ───────────────────────────────── 事件行 ─────────────────────────────────
 
 @Composable
-private fun EventRow(entry: TimelineEntry.Event, relativeTime: (String) -> LocalizedText) {
+private fun EventRow(entry: TimelineEntry.Event) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -847,7 +837,7 @@ private fun EventRow(entry: TimelineEntry.Event, relativeTime: (String) -> Local
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(8.dp))
-        Text(relativeTime(entry.createdAt).resolve(), fontSize = 11.sp, color = Primer.TextTertiary)
+        Text(relativeTimeText(entry.createdAt), fontSize = 11.sp, color = Primer.TextTertiary)
     }
 }
 

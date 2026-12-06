@@ -430,7 +430,6 @@ fun IssueDetailScreen(
             reactionsBusy = reactionsBusy.values.any { it },
         ),
         onBack = onBack,
-        relativeTime = ::shortTime,
         // 悬浮栏可见时列表尾部要让位（与拆之前的 BranchbaseLazyColumn 同一口径）
         listBottomPadding = barAwareBottomPadding(12.dp, LocalFloatingBarReservedHeight.current),
         scrollToEnd = pendingScrollToEnd,

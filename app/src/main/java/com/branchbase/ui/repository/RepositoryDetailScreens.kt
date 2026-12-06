@@ -312,7 +312,6 @@ fun PullDetailScreen(
             onBack = onBack,
             onLoadMoreFiles = { loadMoreFiles() },
             onLoadMoreComments = { loadMoreComments() },
-            relativeTime = ::shortTime,
             // 悬浮栏可见时列表尾部要让位（与拆之前的 BranchbaseLazyColumn 同一口径：原底部留白是 0）
             listBottomPadding = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current),
             actions = actions,
@@ -397,7 +396,6 @@ fun CommitDetailScreen(
     CommitDetailContent(
         view = CommitDetailView(sha = sha, detail = detail, loading = loading),
         onBack = onBack,
-        relativeTime = ::shortTime,
         // 悬浮栏可见时列表尾部要让位（与拆之前的 BranchbaseLazyColumn 同一口径：原底部留白是 0）
         listBottomPadding = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current),
     )

@@ -141,6 +141,8 @@ internal val BrowseOwnedKey.res: Int get() = when (this) {
     BrowseOwnedKey.ADVANCED_FILTER_VISIBILITY -> R.string.advanced_filter_visibility
     BrowseOwnedKey.STATE_LOADING_ELLIPSIS -> R.string.state_loading_ellipsis
     BrowseOwnedKey.STATE_END_OF_RESULTS -> R.string.state_end_of_results
+    BrowseOwnedKey.LABEL_RESULTS -> R.string.label_results
+    BrowseOwnedKey.LABEL_CODE_RESULTS -> R.string.label_code_results
     BrowseOwnedKey.LABEL_PULL_RESULTS -> R.string.label_pull_results
     BrowseOwnedKey.LABEL_COMMIT_RESULTS -> R.string.label_commit_results
     BrowseOwnedKey.LABEL_TOPIC_RESULTS -> R.string.label_topic_results

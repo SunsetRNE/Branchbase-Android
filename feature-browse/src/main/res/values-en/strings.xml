@@ -149,6 +149,8 @@
     <!-- Result count bar and paging footer (ui/search/SearchRows.kt) -->
     <string name="state_loading_ellipsis">Loading…</string>
     <string name="state_end_of_results">End of results</string>
+    <string name="label_results">results</string>
+    <string name="label_code_results">code results</string>
     <string name="label_pull_results">pull request results</string>
     <string name="label_commit_results">commit results</string>
     <string name="label_topic_results">topic results</string>

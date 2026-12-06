@@ -73,7 +73,6 @@ class IssueDetailShellWiringTest {
             "actions = actions",
             "richBody = { html ->",
             "composer = {",
-            "relativeTime = ::shortTime",
             "listBottomPadding = barAwareBottomPadding(",
             "scrollToEnd = pendingScrollToEnd",
             // 写端点仍然只在壳里
@@ -89,6 +88,12 @@ class IssueDetailShellWiringTest {
         )
         val missing = required.filterNot { src.contains(it) }
         assertTrue("壳漏接了这些：$missing", missing.isEmpty())
+        // 相对时间由模块自己算（`relativeTimeText`），壳不再注入
+        assertFalse("壳不许再注入相对时间", src.contains("relativeTime"))
+        assertFalse(
+            "模块的入口不许再带相对时间注入参数",
+            source(moduleContent).contains("relativeTime: (String) -> LocalizedText"),
+        )
     }
 
     @Test

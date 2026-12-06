@@ -95,12 +95,16 @@ class SearchRowsShellWiringTest {
             "private fun MatchCountPill(", "fun PullCard(", "private fun StatusBadge(",
             "fun CommitCard(", "fun TopicCard(", "private fun fileIcon(",
             "private fun buildCodeText(", "private fun findStringEnd(", "private val codeKeywords",
-            "internal fun typeIcon(", "private fun formatCount(", "private fun langColor(",
+            "internal fun typeIcon(",
             "data class SearchItem(", "data class CodeResult(", "data class MatchRange(",
             "data class PullResult(", "data class CommitResult(", "data class TopicResult(",
             "fun parseResults(", "fun parseCodeResults(", "fun parsePullResults(",
             "fun parseCommitResults(", "fun parseTopicResults(", "fun SearchPagingFooter(",
         ).forEach { assertTrue("模块里缺这个行卡：$it", rows.contains(it)) }
+        // 语言色与计数格式化各有唯一一份（`:theme-api` 的 `LanguageColors` / 仓库侧的 `formatCount`）
+        assertFalse("模块里不许再抄一份语言色映射", rows.contains("private fun langColor("))
+        assertFalse("模块里不许再抄一份计数格式化", rows.contains("private fun formatCount("))
+        assertTrue("语言色要走 theme-api 的唯一一份", rows.contains("LanguageColors.of("))
         val options = source(moduleOptions)
         listOf(
             "fun optionBadges(", "private enum class SearchOptionsTab", "fun SearchOptionsSheet(",
@@ -120,7 +124,7 @@ class SearchRowsShellWiringTest {
             "CodeResultCard(code)", "PullCard(pull)", "CommitCard(commit)",
             "TopicCard(topicResults)", "SearchItemCard(item, type)",
             // 选项抽屉与徽标
-            "SearchOptionsSheet(", "optionBadges(", "searchTypeRole(type)",
+            "SearchOptionsSheet(", "optionBadges(",
             // 五个解析函数（模块的纯函数，壳只管把 JSON 喂进去）
             "parseResults(json, type0, me = login)", "parseCodeResults(json)", "parsePullResults(json)",
             "parseCommitResults(json)", "parseTopicResults(json)",
@@ -132,6 +136,12 @@ class SearchRowsShellWiringTest {
         )
         val missing = required.filterNot { src.contains(it) }
         assertTrue("壳漏接了这些（或取数不再在壳里）：$missing", missing.isEmpty())
+        // 计数条的语义色与结果单位都由模块按类型自己算（`ResultCountBar(type, …)`），壳不再传
+        assertFalse("壳不许再自己算计数条的语义色", src.contains("searchTypeRole("))
+        assertTrue(
+            "计数条由模块按类型自己取语义色与单位",
+            source(moduleRows).contains("fun ResultCountBar(type: SearchType"),
+        )
     }
 
     @Test

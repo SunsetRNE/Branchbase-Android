@@ -74,7 +74,6 @@ class PullDetailShellWiringTest {
             "view = PullDetailView(",
             "actions = actions",
             "body = { html ->",
-            "relativeTime = ::shortTime",
             "listBottomPadding = barAwareBottomPadding(",
             "onLoadMoreFiles = {",
             "onLoadMoreComments = {",
@@ -95,6 +94,12 @@ class PullDetailShellWiringTest {
         assertTrue("壳漏接了这些：$missing", missing.isEmpty())
         // 合并本身仍然不在这一页跑
         assertFalse("PR 详情页只给出口，不自己跑合并", src.contains("RustBridge.gitMerge("))
+        // 相对时间由模块自己算（`relativeTimeText`），壳不再注入
+        assertFalse("壳不许再注入相对时间", src.contains("relativeTime"))
+        assertFalse(
+            "模块的入口不许再带相对时间注入参数",
+            source(moduleContent).contains("relativeTime: (String) -> LocalizedText"),
+        )
     }
 
     @Test

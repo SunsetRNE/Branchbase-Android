@@ -7,8 +7,8 @@ package com.branchbase.browse
  *
  * | 族 | 字符串在哪 | 谁解析 |
  * |---|---|---|
- * | [BrowseTextKey]（共享键，54 个） | `:app` 的 `res` | 壳（唯一映射点 `:app` 的 `browse/BrowseTextShell.kt`，穷尽 `when`）|
- * | [BrowseOwnedKey]（独占键，139 个） | **模块自己的 `res`**（`values` / `values-en`）| 模块（`browse/BrowseOwnedText.kt` 的穷尽 `when` → 模块自己的 `R`）|
+ * | [BrowseTextKey]（共享键，52 个） | `:app` 的 `res` | 壳（唯一映射点 `:app` 的 `browse/BrowseTextShell.kt`，穷尽 `when`）|
+ * | [BrowseOwnedKey]（独占键，141 个） | **模块自己的 `res`**（`values` / `values-en`）| 模块（`browse/BrowseOwnedText.kt` 的穷尽 `when` → 模块自己的 `R`）|
  *
  * ## 为什么是两张表而不是一个枚举加一个「归属」标志
  *
@@ -48,10 +48,6 @@ enum class BrowseTextKey : BrowseKey {
     SEARCH_ERROR_UNAUTHORIZED,
     SEARCH_ERROR_NO_RESPONSE,
     SEARCH_ERROR_RAW,
-    /** 结果单位（`searchResultCountText` 的嵌套参数）：通用「结果」。 */
-    LABEL_RESULTS,
-    /** 结果单位：代码搜索的「代码结果」。 */
-    LABEL_CODE_RESULTS,
     // versionCode 459 / B6c：搜索页的只读渲染搬进模块，下面 5 句是 `:app` 的页面与模块共用的同一句
     // （模块经 `browseText` 拿，壳自己也读资源）。搜索页**独占**的那批键见 [BrowseOwnedKey]；
     // 搜索页五种空态与「输入关键词」那 6 句只有壳的取数容器在读，不进这张表（没有模块调用方，规格 §6）。
@@ -159,7 +155,8 @@ enum class BrowsePluralKey {
 
 /**
  * **独占键**：字符串在模块自己的 `res` 里（versionCode 456 / B5c 搬进来 62 个，457 / B6a 再搬 14 个，
- * 458 / B6b 再搬 4 个，459 / B6c 再搬 46 个，460 / B6d 再搬 13 个）。
+ * 458 / B6b 再搬 4 个，459 / B6c 再搬 46 个，460 / B6d 再搬 13 个，462 / B7a 再搬 2 个
+ * —— 计数条的「结果」与「代码结果」两个单位改由模块按类型自己取）。
  *
  * 只被模块里的只读页面 / 模型渲染，`:app` 的页面不再引用 —— 模块读自己的 `R`
  * （`browse/BrowseOwnedText.kt` 的穷尽 `when`，漏映射编译不过）。命名口径同 [BrowseTextKey]：
@@ -313,7 +310,11 @@ enum class BrowseOwnedKey : BrowseKey {
     STATE_LOADING_ELLIPSIS,
     /** 页脚的「已到底」。 */
     STATE_END_OF_RESULTS,
-    /** 结果单位：PR / 提交 / 话题三类（通用「结果」与「代码结果」是共享键）。 */
+    /** 结果单位（`searchResultCountText` 的嵌套参数）：通用「结果」。 */
+    LABEL_RESULTS,
+    /** 结果单位：代码搜索的「代码结果」。 */
+    LABEL_CODE_RESULTS,
+    /** 结果单位：PR / 提交 / 话题三类。 */
     LABEL_PULL_RESULTS,
     LABEL_COMMIT_RESULTS,
     LABEL_TOPIC_RESULTS,

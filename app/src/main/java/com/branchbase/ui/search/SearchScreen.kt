@@ -26,9 +26,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.branchbase.R
-import com.branchbase.browse.BrowseOwnedKey
-import com.branchbase.browse.BrowseText
-import com.branchbase.browse.BrowseTextKey
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
@@ -394,7 +391,7 @@ fun SearchScreen(
                 }
             } else {
                 Column {
-                    ResultCountBar(codeResults.size, total, BrowseText(BrowseTextKey.LABEL_CODE_RESULTS), searchTypeRole(type))
+                    ResultCountBar(type, codeResults.size, total)
                     BranchbaseLazyColumn {
                         items(codeResults) { code -> CodeResultCard(code) { openTarget(code.target) } }
                         pagingFooter(codeResults.size)
@@ -408,7 +405,7 @@ fun SearchScreen(
                 }
             } else {
                 Column {
-                    ResultCountBar(pullResults.size, total, BrowseText(BrowseOwnedKey.LABEL_PULL_RESULTS), searchTypeRole(type))
+                    ResultCountBar(type, pullResults.size, total)
                     BranchbaseLazyColumn {
                         items(pullResults) { pull -> PullCard(pull) { openTarget(pull.target) } }
                         pagingFooter(pullResults.size)
@@ -422,7 +419,7 @@ fun SearchScreen(
                 }
             } else {
                 Column {
-                    ResultCountBar(commitResults.size, total, BrowseText(BrowseOwnedKey.LABEL_COMMIT_RESULTS), searchTypeRole(type))
+                    ResultCountBar(type, commitResults.size, total)
                     BranchbaseLazyColumn {
                         items(commitResults) { commit -> CommitCard(commit) { openTarget(commit.target) } }
                         pagingFooter(commitResults.size)
@@ -436,7 +433,7 @@ fun SearchScreen(
                 }
             } else {
                 Column {
-                    ResultCountBar(topicResults.size, total, BrowseText(BrowseOwnedKey.LABEL_TOPIC_RESULTS), searchTypeRole(type))
+                    ResultCountBar(type, topicResults.size, total)
                     BranchbaseLazyColumn {
                         item { TopicCard(topicResults) { openTarget(it.target) } }
                         pagingFooter(topicResults.size)
@@ -449,7 +446,7 @@ fun SearchScreen(
             }
         } else {
             Column {
-                ResultCountBar(results.size, total, BrowseText(BrowseTextKey.LABEL_RESULTS), searchTypeRole(type))
+                ResultCountBar(type, results.size, total)
                 BranchbaseLazyColumn {
                     items(results) { item -> SearchItemCard(item, type) { openTarget(item.target) } }
                     pagingFooter(results.size)

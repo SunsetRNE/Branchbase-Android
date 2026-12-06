@@ -1467,9 +1467,87 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
      ⑤ **模块 KDoc 不许写实现符号名**（源码扫描按字面量命中）—— 新文件的 KDoc 里只写「壳那个包装容器」，
      不写它的类名；⑥ `BrowseTextKey` / `BrowseTextShell.kt` 文件头里过期的条数（53）已按实测改成 **54**。
 
+     ㊲ **B7a：模块不再向壳要它自己已经有的东西 + 模块内删重复（相对时间形参、计数条的语义色与单位、模块里抄的第二份语言色与计数格式化）**
+     （2026-12-06，versionCode 462）：
+     B7（`:app` 依赖倒置 + 删重复 + 包名收敛）按本会话的授权拆成三单：**B7a = 462（本条）**、
+     **B7b = 463**（`ui/theme/morph/` 整包搬进 `:ui-kit` 并收回 `toggleIcon` 插槽）、
+     **B7c = 464**（`:ui-kit` / `:theme-api` 包名收敛）。B7a 先按符号把「壳还在给模块什么」审了一遍，
+     结论是**壳里已经没有死封装**（B5c / B6c 删干净了），真正剩下的倒置债只有两处，加上模块内部三处重复。
+
+     - **① 删掉三个内容页的 `relativeTime: (String) -> LocalizedText` 形参**（`IssueDetailContent` /
+       `PullDetailContent` / `CommitDetailContent`）。模块自己的 `RelativeTime.kt` 早就是相对时间的真源
+       （`relativeTimeOf` 出键、`@Composable relativeTimeText` 读键），B6b 起的行卡与首页活动都直接读它；
+       三个详情页却还在收壳注入的「资源 ID + 参数」形态的函数。删形参后 7 处 `.resolve()` 改成
+       `relativeTimeText(...)`，壳的 3 处 `relativeTime = ::shortTime` 注入点随之删掉。
+       阈值与资源逐条相同（`relative_just_now` + `relative_minutes|hours|days`，解析失败原样透出），
+       两条读法最终都落到 `pluralStringResource(key.res(), quantity, *args)`，**行为零变化**。
+       顺带把 `LocalizedText` 彻底赶出模块公开面 —— 那两个文件里 `LocalizedText` / `resolve` 的 import
+       只为这个形参而存在，删完模块主源集里 `LocalizedText` 的**代码引用归零**（只剩 5 处既有 KDoc 提到
+       `:ui-kit` 的那个模型）。壳的 `shortTime` 保留：工作流页 / 发布页 / 凭据页（嵌进另一句话里）
+       三个调用点仍需要「资源 ID + 参数」这个形态。
+     - **② 计数条的语义色与结果单位改由模块按类型自己算**：`ResultCountBar(shown, total, unit, role)`
+       → `ResultCountBar(type, shown, total)`。原来 5 处调用点每一处都在传 `role = searchTypeRole(type)`
+       —— 那是模块自己的函数 —— 以及壳里用模块的键拼出来的 `unit`；现在模块内部按 `type` 取两者
+       （新私有 `resultUnitOf`：代码 / PR / 提交 / 主题各一句，其余共用通用的「结果」），条的画法逐字未动。
+     - **③ 模块内删重复**：`SearchRows.kt` 的私有 `langColor`（16 个分支 + `else` 与 `:theme-api` 的
+       `LanguageColors.of` 逐条相同）与私有 `formatCount`（与 `OverviewContent.formatCount` 逐字相同）删掉，
+       改走那两份唯一真源；`SearchOptionsContent.kt` 的 `languages` 从 9 个「名字 + 颜色字面量」改成 9 个名字，
+       颜色取 `LanguageColors.of`。**`HomeRows.langColor` 保留** —— 它的 `Dart` 是 `0xFF00B4AB`，
+       `LanguageColors.of` 会退回灰色，是真实行为差异，不是抄错。
+     - **文案**：`LABEL_RESULTS` / `LABEL_CODE_RESULTS` 两个结果单位改由模块渲染（壳不再拼 `unit`），
+       按「谁独占谁拥有」转成**独占键**：`BrowseTextKey` 54 → **52**、`BrowseOwnedKey` 139 → **141**、
+       `BrowsePluralKey` **4** 不变；两条字符串成对搬进模块 `res`（各 139 → **141** 条，zh / en 逐字照搬），
+       `:app` 的 `res` 同步删掉（2,159 → **2,157** / 2,156 → **2,154**）；壳的 `BrowseTextShell.kt` 删两臂、
+       模块的 `BrowseOwnedText.kt` 加两臂。
+     - **测试**：`:app` 的 `IssueDetailShellWiringTest` / `PullDetailShellWiringTest` 把「壳必须注入
+       `relativeTime = ::shortTime`」改成「壳不许再注入、模块入口不许再带这个形参」；
+       `SearchRowsShellWiringTest` 把「壳必须传 `searchTypeRole(type)`」「模块必须有私有 `formatCount` /
+       `langColor`」改成反向断言（壳不许自己算语义色、模块不许再抄一份语言色与计数格式化、
+       语言色必须走 `LanguageColors.of`）；模块的 `SearchQueryTextTest` 跟着改成独占键。条数不变。
+     - **与交接单的出入**：交接单把 `friendlySearchError`（`SearchTextShell.kt`）列为待清理的壳侧薄封装 ——
+       审完**保留**：它有 2 处主源集调用点，`:app` 的 `SearchQueryTest` / `SearchPagingTest` 还按编译期调它，
+       内联掉只会让取数容器更吵，不减任何耦合。`RepoAccessHint.kt` 仍不搬（B6b 的裁决复核后仍成立：
+       它那 4 个键在 `:app` 里没有第二个引用点，其实是独占的，而壳解析不了模块独占键）；
+       `BrowseContracts` 的 5 个零调用方接口也不删（那是 444 的记录，留给 `:appLite` 那一单定）。
+
+     **本批改变了模块 ABI**（规格 §4.3）：三个内容页各少一个形参、`ResultCountBar` 换签名、
+     `BrowseTextKey` −2 / `BrowseOwnedKey` +2。
+     验证：本机 `:app:testDebugUnitTest` **1669 / 0 / 1 skipped**、`:feature-browse` **152 / 0 / 0**、
+     `:ui-kit` 12、`:core-json` 14、`:editor` 17、`:joblogs` 22、`:downloader` 47、`:imageviewer` 10
+     （八项与 461 逐条相同）；`assembleDebug`（7m34s）与 `assemblePerfBeta`（16m54s）分开跑，
+     两个包 `aapt2` 都是 **versionCode 462**；debug **34,650,233 B**、perfBeta **17,625,720 B**；
+     `apk-stats` class_defs **6,307**（461 是 6,309，−2 随 R8 输出变化，未逐类核对）、icons 0、
+     `Lcom/branchbase/*` 11、`baseline.prof` 6,053 B / profm 721 B（`baseline-prof.txt` 一行未改），
+     四项断言通过；模块源码扫描（`:ui-kit/src` + `:feature-browse/src` + `:core-json/src`）
+     0 处 `com.branchbase.R` / `AppPrefs` / `SessionRepository` / `RustBridge`，`:ui-kit` 与 `:core-json` 里
+     `TranslateHost` / `ImageHost` / `ImageViewerDialog` / `TranslateRuntime` 0 处，`:feature-browse` 的
+     `src/main` 里只有 `BrowseOwnedText.kt` 引用 `R.string.`（141 处 = 141 个独占键）；
+     `check-i18n.py --root .`（`:app` 2,157 条 / 模块 141 条，3 条提示）、`check-commit-en.sh --since 2026-12-01`
+     （68 个提交）、`variants-test.sh`、`variant-matrix.py --check` 四道门禁通过；未改 Rust（cargo test 未跑）。
+     **真机冒烟未验**（本会话未获授权操作实体手机）。
+     **踩点**：① **「壳传给模块的东西」要先问模块是不是已经自己有** —— 相对时间与语义色都是模块早就有的真源，
+     壳的注入参数只是历史遗留；② **删重复前要逐条比对**（`HomeRows.langColor` 的 `Dart` 就是不能合的那一处）；
+     ③ **键的归属跟着「谁渲染」走**：壳不再拼 `unit` 之后那两个单位键就只剩模块读，按判据必须转独占并搬 `res`，
+     否则 `:appLite` 会白背两句；④ 461 的 debug APK 比 460 大 16,388 B，本单回到 **34,650,233 B**（与 460 逐字节同体积）
+     —— 印证「签名块 / zip 噪声」的判断；⑤ 文件头 / KDoc 里的键数与「为什么壳还留着薄封装」的理由要跟着改
+     （`BrowseText.kt` 54 → 52 / 139 → 141、`BrowseTextShell.kt` 54 → 52、`RelativeTime.kt` 的注入理由已删）。
+
 ---
 
-## 三、`versionCode` 流水（当前：461 → 424）
+## 三、`versionCode` 流水（当前：462 → 424）
+
+- **462**：B7a —— 模块不再向壳要它自己已经有的东西 + 模块内删重复：三个内容页
+  （`IssueDetailContent` / `PullDetailContent` / `CommitDetailContent`）的
+  `relativeTime: (String) -> LocalizedText` 形参删掉、改读模块自己的 `relativeTimeText`，
+  壳的 3 处 `relativeTime = ::shortTime` 注入点随之删掉，模块主源集里 `LocalizedText` 的代码引用归零；
+  `ResultCountBar(shown, total, unit, role)` → `ResultCountBar(type, shown, total)`，语义色与结果单位由模块按类型自己算；
+  `SearchRows.kt` 的私有 `langColor` / `formatCount` 与 `SearchOptionsContent.kt` 的 9 个颜色字面量删掉，
+  改走 `LanguageColors.of` 与仓库侧那份 `formatCount`（`HomeRows.langColor` 因 `Dart` 一色不同而保留）。
+  2 个结果单位键转独占（`BrowseTextKey` 54 → 52、`BrowseOwnedKey` 139 → 141、模块 `res` 各 139 → 141、
+  `:app` 的 `res` 各 −2）。`friendlySearchError` / `shortTime` / `RepoAccessHint.kt` / `BrowseContracts` 经审计保留。
+  **改变了模块 ABI**；两个包 `aapt2` 都是 462 —— 见 §二 2.0.1 ㊲（一次提交，故 +1）。
+  **B7 拆三单**：B7a = 462（本条）、B7b = 463（`ui/theme/morph/` 搬进 `:ui-kit` + 收回 `toggleIcon` 插槽）、
+  B7c = 464（`:ui-kit` / `:theme-api` 包名收敛）。
 
 - **461**：B6e —— 文件查看器的只读块搬进 `:feature-browse`：新文件 `FileViewerReadOnly.kt`
   （结果条 `FeedbackBar` 转 public + 行号锚点解析 `parseLineRange` + 函数级拆出的只读正文

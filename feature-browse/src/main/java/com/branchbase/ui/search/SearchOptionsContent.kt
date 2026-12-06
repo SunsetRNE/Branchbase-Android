@@ -58,6 +58,7 @@ import com.branchbase.ui.TintChip
 import com.branchbase.ui.cardSurface
 import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.theme.CardShadowLevel
+import com.branchbase.ui.theme.LanguageColors
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.TintRole
 
@@ -248,12 +249,12 @@ fun SearchOptionsSheet(
                                     )
                                 },
                             )
-                            languages.forEach { (lang, langColor) ->
+                            languages.forEach { lang ->
                                 OptionRow(
                                     label = lang,
                                     selected = language == lang,
                                     onClick = { onLanguageChange(lang) },
-                                    leading = { LanguageDot(langColor) },
+                                    leading = { LanguageDot(LanguageColors.of(lang)) },
                                 )
                             }
                         }
@@ -457,15 +458,15 @@ private fun sortLabelKey(key: String): BrowseOwnedKey =
     sortOptions.firstOrNull { it.first == key }?.second ?: BrowseOwnedKey.SEARCH_SORT_BEST
 
 private val languages = listOf(
-    "JavaScript" to Color(0xFFF1E05A),
-    "Python" to Color(0xFF3572A5),
-    "TypeScript" to Color(0xFF3178C6),
-    "Java" to Color(0xFFB07219),
-    "Kotlin" to Color(0xFFA97BFF),
-    "Go" to Color(0xFF00ADD8),
-    "Rust" to Color(0xFFDEA584),
-    "C++" to Color(0xFFF34B7D),
-    "PHP" to Color(0xFF4F5D95),
+    "JavaScript",
+    "Python",
+    "TypeScript",
+    "Java",
+    "Kotlin",
+    "Go",
+    "Rust",
+    "C++",
+    "PHP",
 )
 
 /**

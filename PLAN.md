@@ -1,6 +1,6 @@
 # Branchbase 后续计划（唯一入口）
 
-> **最后更新**：2026-12-06 · `main` 到 **461** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
+> **最后更新**：2026-12-06 · `main` 到 **462** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
 > **当前状态**：**已解除「暂缓」**。382–422 已全部落在 `main` 并通过 CI / Beta；M2 418 完成
 > `v2.0.1` 的签收归档（已验 / 未验见 `docs/specs/VERSION-NOTES.md` §二 ⓬）；426 落地 Phase 2
 > （`publish` 附件清单与发布页渠道表读 `tools/build/variants.json`）；427–433 是应用监控、OAuth
@@ -16,7 +16,7 @@
 > **437 / 438 / 439 / 440 是四单构建提速**（交接清单改推导、`r8-floor` 与 `rust` 门禁改条件触发、
 > `dev` / `trial` 编译腿改只读缓存、本地快循环、perfBeta 抬内存、Beta 两段式发布、
 > `package-perf` 只读缓存、规格 §4.3 模块 ABI 口径）；**441 / 442 是登录引导重构与其真机修复八处**。
-> `versionName` **2.0.1**、`versionCode` **461**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
+> `versionName` **2.0.1**、`versionCode` **462**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
 > （run `47284429356`，tag `v2.0.1`，8 附件）。**446 落地 B4a**（`MarkdownBody` 纯渲染搬进 `:feature-browse`，
 > 模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` 依赖，两处文案改走 `LocalBrowseStrings`）。
 > **B4 由用户裁决拆成三单**：B4a = 446 + 447 修复（已落地）、**B4b = 448（已落地：`ReadmeWebView` 能力注入 +
@@ -46,8 +46,12 @@
 > 没有独占复数键）。
 > **461 落地 B6e**（文件查看器的四个只读块搬进 `:feature-browse`：新文件 `FileViewerReadOnly.kt` ——
 > 结果条 / 行号锚点解析 / 只读正文 / 顶栏；`FileViewerScreen` 整页本体留 `:app`（1,530 → 1,419 行）；
-> 1 个共享键 `action_edit` 进 `BrowseTextKey`、**没有独占键**）。**B6 五单到此全部落地**；
-> **下一单 = 462 = B7**（`:app` 依赖倒置 + 包名收敛）。
+> 1 个共享键 `action_edit` 进 `BrowseTextKey`、**没有独占键**）。**B6 五单到此全部落地**。
+> **B7 由本会话按授权自行拆成 B7a–B7c**：**462 落地 B7a**（模块不再向壳要它自己已经有的东西 + 模块内删重复：
+> 三个内容页的 `relativeTime` 形参删掉、`ResultCountBar` 的语义色与结果单位改由模块按类型自己算、
+> `SearchRows` / `SearchOptionsContent` 里抄的第二份语言色与计数格式化删掉；2 个结果单位键转独占）；
+> **下一单 = 463 = B7b**（`ui/theme/morph/` 整包搬进 `:ui-kit` + 收回 `toggleIcon` 插槽），
+> 之后 **464 = B7c**（`:ui-kit` / `:theme-api` 包名收敛），然后才是 `:appLite` 壳。
 > 449 插了一单登录引导真机修复二；450 空号（并发会话的 451 先落地，版本码只涨不退）。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
@@ -323,8 +327,31 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
       `:app` 新增 `FileViewerReadOnlyShellWiringTest`（4 条）、三颗路径钉子改读模块文件；
       `:app` 1669 / 0 / 1、`:feature-browse` 152 / 0 / 0。**改变了模块 ABI**。
       **B6 五单到此全部落地。**
-  12. **B7** ⬜（462，B6 拆五单后顺延）`:app` 依赖倒置并删重复 + **包名收敛**
-      （`com.branchbase.uikit` / `com.branchbase.theme`）；之后才建 `:appLite` 壳。
+  12. **B7a** ✅ **已落地（462）** 模块不再向壳要它自己已经有的东西 + 模块内删重复
+      （**B7 由本会话按授权拆成 B7a / B7b / B7c**）：
+      - 三个内容页（`IssueDetailContent` / `PullDetailContent` / `CommitDetailContent`）的
+        `relativeTime: (String) -> LocalizedText` 形参删掉、改读模块自己的 `relativeTimeText`，
+        壳的 3 处 `relativeTime = ::shortTime` 注入点随之删掉；模块主源集里 `LocalizedText` 的代码引用归零。
+      - `ResultCountBar(shown, total, unit, role)` → `ResultCountBar(type, shown, total)`：
+        语义色（模块自己的 `searchTypeRole`）与结果单位都由模块按类型自己算；两个结果单位键
+        （`LABEL_RESULTS` / `LABEL_CODE_RESULTS`）因此转**独占**（`BrowseTextKey` 54 → 52、
+        `BrowseOwnedKey` 139 → 141、模块 `res` 各 139 → 141、`:app` 的 `res` 各 −2）。
+      - 模块内删重复：`SearchRows` 的私有 `langColor` / `formatCount` 与 `SearchOptionsContent` 的
+        9 个颜色字面量删掉，改走 `:theme-api` 的 `LanguageColors.of` 与仓库侧那份 `formatCount`
+        （`HomeRows.langColor` 因 `Dart` 一色不同而保留）。
+      - 经审计**保留**：`friendlySearchError`（2 处主源集 + 两个测试文件按编译期调用）、
+        `shortTime`（3 处壳调用点仍需「资源 ID + 参数」形态）、`RepoAccessHint.kt`（那 4 个键其实是独占的，
+        壳解析不了模块独占键）、`BrowseContracts` 的 5 个零调用方接口（留给 `:appLite` 那一单定）。
+      **改变了模块 ABI**；`:app` 1669 / 0 / 1、`:feature-browse` 152 / 0 / 0（与 461 逐条相同）。
+  12b. **B7b** ⬜（463）`ui/theme/morph/` 整包（6 文件 / 1,576 行 + 7 个测试文件随搬）搬进 `:ui-kit`
+      （它只依赖 `:ui-kit` 的 `AnimatedStateIcon` 与 `BranchbaseIcons`，零 `:app` 耦合），
+      搬完收回 B6c 接的 `toggleIcon` 插槽。**会改变模块 ABI**。
+  12c. **B7c** ⬜（464）包名收敛：`:ui-kit` 的 4 个包 → `com.branchbase.uikit` / `.icons` / `.navigation` /
+      `.theme`，`:theme-api` 的 5 个文件 → **扁平 `com.branchbase.theme`**；130 文件 / 545 条 import +
+      21 个同包非限定引用 + `baseline-prof.txt` 6 条 + `tools/icons/generate.py` 两处 +
+      21 颗按路径钉模块的钉子；**改名前先给 `ThemeConvergenceTest` 的 `:ui-kit` 扫描根加存在性断言**
+      （它现在没有，改名后会静默空过）。`:feature-browse` / `:core-json` 的 split package 留到 `:appLite` 那一单。
+      之后才建 `:appLite` 壳（规格 §5：注册表加 `appModule` 时再开）。
 - 每批验收：`:app:testDebugUnitTest` + 相关模块测试 + `assembleDebug` / `assemblePerfBeta` +
   `apk-stats.py` + i18n / EN 门禁 + 真机冒烟，CI / Beta 全绿再进下一批（细节见规格 §5 / §6）。
   **另记两项（437 起）**：本批是否改变了模块 ABI；CI / Beta 的关键路径耗时

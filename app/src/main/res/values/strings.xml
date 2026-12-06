@@ -1478,10 +1478,8 @@
     <string name="state_no_pull_results">未找到匹配的拉取请求</string>
     <string name="state_no_topic_results">未找到匹配的主题</string>
     <string name="hint_type_keyword">输入关键词搜索</string>
-    <string name="label_code_results">代码结果</string>
     <string name="label_language">语言</string>
     <string name="state_no_commit_results">未找到匹配的提交</string>
-    <string name="label_results">结果</string>
     <string name="label_advanced">高级</string>
     <string name="state_no_results">未找到匹配结果</string>
     <string name="state_no_code_results">未找到匹配的代码</string>

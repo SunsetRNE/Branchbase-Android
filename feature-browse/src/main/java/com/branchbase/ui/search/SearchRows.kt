@@ -75,9 +75,11 @@ import com.branchbase.ui.TintChip
 import com.branchbase.ui.cardSurface
 import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.repository.RepoRelation
+import com.branchbase.ui.repository.formatCount
 import com.branchbase.ui.repository.repoRelationOf
 import com.branchbase.ui.theme.CodeSyntax
 import com.branchbase.ui.theme.ElementMotion
+import com.branchbase.ui.theme.LanguageColors
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.ProvideShimmer
 import com.branchbase.ui.theme.TintRole
@@ -96,7 +98,7 @@ import org.json.JSONObject
  * 搬进来的是「给一条数据就能画出来」的那一半：顶部搜索卡与选项入口、选项徽标条、结果计数条、
  * 加载骨架、仓库 / 用户 / 议题行卡、代码结果卡（含语法高亮与匹配词黄底）、PR / 提交 / 主题卡、
  * 底部三态分页页脚，以及它们用到的声明与纯函数（`searchTypeRole` / `fileIcon` / `typeIcon` /
- * `buildCodeText` / `findStringEnd` / `codeKeywords` / `formatCount` / `langColor`）、
+ * `buildCodeText` / `findStringEnd` / `codeKeywords`）、
  * 六个结果模型与五个 `parse*`（把接口返回的 JSON 翻成模型，只依赖 `org.json`）。
  *
  * 留在壳里的是**取数**（规格 §1.4：这一页是「只读写混装」，只能函数级拆）：会话解析、
@@ -376,7 +378,9 @@ fun searchTypeRole(type: SearchType): TintRole = when (type) {
  * 需要看的时候页脚还有「加载更多（已显示 30 / 共 196）」。
  */
 @Composable
-fun ResultCountBar(shown: Int, total: Long, unit: BrowseText, role: TintRole) {
+fun ResultCountBar(type: SearchType, shown: Int, total: Long) {
+    val role = searchTypeRole(type)
+    val unit = resultUnitOf(type)
     val label = browseText(searchResultCountText(total, shown, unit))
     Box(
         Modifier
@@ -387,6 +391,15 @@ fun ResultCountBar(shown: Int, total: Long, unit: BrowseText, role: TintRole) {
             .background(role.color().copy(alpha = 0.12f))
             .semantics { contentDescription = label },
     )
+}
+
+/** 结果计数条的单位：代码 / PR / 提交 / 主题各一句，其余（仓库 / 议题 / 用户）共用通用的「结果」。 */
+private fun resultUnitOf(type: SearchType): BrowseText = when (type) {
+    SearchType.CODE -> BrowseText(BrowseOwnedKey.LABEL_CODE_RESULTS)
+    SearchType.PULLS -> BrowseText(BrowseOwnedKey.LABEL_PULL_RESULTS)
+    SearchType.COMMITS -> BrowseText(BrowseOwnedKey.LABEL_COMMIT_RESULTS)
+    SearchType.TOPICS -> BrowseText(BrowseOwnedKey.LABEL_TOPIC_RESULTS)
+    else -> BrowseText(BrowseOwnedKey.LABEL_RESULTS)
 }
 
 /**
@@ -742,7 +755,7 @@ private fun LanguagePill(language: String) {
             .padding(horizontal = 6.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(langColor(language)))
+        Box(Modifier.size(7.dp).clip(CircleShape).background(LanguageColors.of(language)))
         Spacer(Modifier.width(4.dp))
         Text(language, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary, maxLines = 1)
     }
@@ -1240,31 +1253,6 @@ fun parseTopicResults(json: String): Pair<List<TopicResult>, Long> {
         }
         items to total
     }.getOrDefault(emptyList<TopicResult>() to 0L)
-}
-
-private fun formatCount(n: Long): String = when {
-    n >= 1000 -> "%.1fk".format(n / 1000.0)
-    else -> n.toString()
-}
-
-private fun langColor(lang: String?): Color = when (lang) {
-    "Kotlin" -> Color(0xFFA97BFF)
-    "Rust" -> Color(0xFFDEA584)
-    "Java" -> Color(0xFFB07219)
-    "Python" -> Color(0xFF3572A5)
-    "JavaScript" -> Color(0xFFF1E05A)
-    "TypeScript" -> Color(0xFF3178C6)
-    "Go" -> Color(0xFF00ADD8)
-    "Swift" -> Color(0xFFF05138)
-    "C++" -> Color(0xFFF34B7D)
-    "C" -> Color(0xFF555555)
-    "PHP" -> Color(0xFF4F5D95)
-    "Markdown" -> Color(0xFF083FA1)
-    "Text" -> Color(0xFF8B949E)
-    "HTML" -> Color(0xFFE34C26)
-    "CSS" -> Color(0xFF663399)
-    "Shell" -> Color(0xFF89E051)
-    else -> Color(0xFF8B949E)
 }
 
 data class SearchItem(

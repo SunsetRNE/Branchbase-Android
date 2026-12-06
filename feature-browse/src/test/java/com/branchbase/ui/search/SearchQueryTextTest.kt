@@ -70,7 +70,7 @@ class SearchQueryTextTest {
 
     @Test
     fun `结果计数两种形态与嵌套单位`() {
-        val unit = BrowseText(BrowseTextKey.LABEL_CODE_RESULTS)
+        val unit = BrowseText(BrowseOwnedKey.LABEL_CODE_RESULTS)
         val all = searchResultCountText(total = 12, shown = 12, unit = unit)
         assertEquals(BrowseOwnedKey.RESULT_COUNT_ALL, all.key)
         assertEquals(listOf(12L, unit), all.args)

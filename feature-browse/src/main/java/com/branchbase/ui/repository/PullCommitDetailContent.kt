@@ -44,9 +44,7 @@ import coil.compose.AsyncImage
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.ui.LocalizedText
 import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.Primer
 import com.branchbase.ui.theme.iconTap
 
@@ -132,8 +130,6 @@ data class PullDetailView(
 /**
  * PR 详情页的只读内容（页头 + 合并反馈 + 正文 + 文件变更 + 评审 + 对话评论）。
  *
- * @param relativeTime ISO 时间 → 相对时间文案。相对时间带复数（`LocalizedText.plural`），模块不碰资源，
- *   所以由壳注入；默认原样透出 ISO（lite 不接也能跑）。
  * @param listBottomPadding 列表的底部留白（壳按悬浮栏实测占高算好后传进来）。
  * @param actions 写入口（合并 / 拉到本地解决）；null = 只读页，两个入口都不出现。
  * @param body 描述正文的富文本插槽（WebView 那一套能力由壳装配）；不给 = 退回纯文本渲染。
@@ -144,7 +140,6 @@ fun PullDetailContent(
     onBack: () -> Unit,
     onLoadMoreFiles: () -> Unit,
     onLoadMoreComments: () -> Unit,
-    relativeTime: (String) -> LocalizedText = { LocalizedText(raw = it) },
     listBottomPadding: Dp = 0.dp,
     actions: PullDetailActions? = null,
     body: (@Composable (String) -> Unit)? = null,
@@ -206,7 +201,7 @@ fun PullDetailContent(
                 // 描述正文：富文本插槽优先（壳装配 WebView），否则退回纯文本
                 val html = view.bodyHtml
                 if (html != null && body != null) item { body(html) }
-                else if (d.body.isNotBlank()) item { CommentBody(d.body, d.author, d.createdAt, relativeTime) }
+                else if (d.body.isNotBlank()) item { CommentBody(d.body, d.author, d.createdAt) }
 
                 // ── 文件变更：每条可展开看 diff ──
                 item {
@@ -239,7 +234,7 @@ fun PullDetailContent(
                         modifier = Modifier.padding(16.dp, 14.dp, 16.dp, 2.dp),
                     )
                 }
-                items(view.reviews, key = { "review:${it.id}" }) { r -> ReviewCard(r, relativeTime) }
+                items(view.reviews, key = { "review:${it.id}" }) { r -> ReviewCard(r) }
 
                 // ── 对话评论 ──
                 item {
@@ -261,7 +256,7 @@ fun PullDetailContent(
                         )
                     }
                 }
-                items(view.comments, key = { "comment:${it.id}" }) { c -> PullCommentCard(c, relativeTime) }
+                items(view.comments, key = { "comment:${it.id}" }) { c -> PullCommentCard(c) }
                 item(key = "comments-paging") {
                     ListPagingFooter(
                         shown = view.comments.size,
@@ -292,14 +287,12 @@ data class CommitDetailView(
  *
  * 这一页**整页都是只读**（取数在壳里：缓存 + 引擎），所以壳只剩取数与这个调用。
  *
- * @param relativeTime ISO 时间 → 相对时间文案（带复数，模块不碰资源，由壳注入）。
  * @param listBottomPadding 列表的底部留白（壳按悬浮栏实测占高算好后传进来）。
  */
 @Composable
 fun CommitDetailContent(
     view: CommitDetailView,
     onBack: () -> Unit,
-    relativeTime: (String) -> LocalizedText = { LocalizedText(raw = it) },
     listBottomPadding: Dp = 0.dp,
 ) {
     Column(
@@ -314,7 +307,7 @@ fun CommitDetailContent(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = listBottomPadding),
             ) {
-                item { CommitHead(d, relativeTime) }
+                item { CommitHead(d) }
                 items(d.files) { f -> CommitFileBlock(f) }
             }
         }
@@ -480,14 +473,13 @@ private fun CommentBody(
     body: String,
     author: String,
     createdAt: String,
-    relativeTime: (String) -> LocalizedText,
 ) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(6.dp)).background(Primer.Gray150).padding(12.dp),
     ) {
         Text(body, fontSize = 13.sp, color = Primer.TextPrimary, lineHeight = 20.sp)
         Spacer(Modifier.height(6.dp))
-        Text("$author · ${relativeTime(createdAt).resolve()}", fontSize = 11.5.sp, color = Primer.TextTertiary)
+        Text("$author · ${relativeTimeText(createdAt)}", fontSize = 11.5.sp, color = Primer.TextTertiary)
     }
 }
 
@@ -498,7 +490,7 @@ private fun CommentBody(
  * 是**两个不同的组件**（那边有徽章 / ⋮ 菜单 / 长评折叠 / 反应行），同模块同包里同名会互相遮蔽。
  */
 @Composable
-private fun PullCommentCard(c: CommentItem, relativeTime: (String) -> LocalizedText) {
+private fun PullCommentCard(c: CommentItem) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
         Box(Modifier.size(28.dp).clip(CircleShape).background(Primer.Blue500), contentAlignment = Alignment.Center) {
             if (c.avatarUrl != null) AsyncImage(model = c.avatarUrl, contentDescription = c.author, modifier = Modifier.size(28.dp).clip(CircleShape))
@@ -512,7 +504,7 @@ private fun PullCommentCard(c: CommentItem, relativeTime: (String) -> LocalizedT
             Spacer(Modifier.height(3.dp))
             Text(c.body, fontSize = 13.sp, color = Primer.TextPrimary, lineHeight = 19.sp)
             Spacer(Modifier.height(4.dp))
-            Text(relativeTime(c.createdAt).resolve(), fontSize = 11.sp, color = Primer.TextTertiary)
+            Text(relativeTimeText(c.createdAt), fontSize = 11.sp, color = Primer.TextTertiary)
         }
     }
 }
@@ -567,7 +559,7 @@ private fun PullFileBlock(f: PullFile) {
 
 /** 一条评审：作者 + 结论徽章 + 正文（APPROVED 也可能没有正文，不能因此隐藏结论）。 */
 @Composable
-private fun ReviewCard(r: PullReview, relativeTime: (String) -> LocalizedText) {
+private fun ReviewCard(r: PullReview) {
     val key = reviewStateKey(r.state)
     val color = when (key) {
         BrowseOwnedKey.STATE_REVIEW_APPROVED -> Primer.Green500
@@ -592,7 +584,7 @@ private fun ReviewCard(r: PullReview, relativeTime: (String) -> LocalizedText) {
                 Text(r.body, fontSize = 13.sp, color = Primer.TextPrimary, lineHeight = 19.sp)
             }
             Spacer(Modifier.height(4.dp))
-            Text(relativeTime(r.submittedAt).resolve(), fontSize = 11.sp, color = Primer.TextTertiary)
+            Text(relativeTimeText(r.submittedAt), fontSize = 11.sp, color = Primer.TextTertiary)
         }
     }
 }
@@ -612,11 +604,11 @@ private fun CenterText(text: String) {
 }
 
 @Composable
-private fun CommitHead(d: CommitDetail, relativeTime: (String) -> LocalizedText) {
+private fun CommitHead(d: CommitDetail) {
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
         Text(d.message, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary, lineHeight = 22.sp)
         Spacer(Modifier.height(6.dp))
-        Text("${d.author} · ${d.sha} · ${relativeTime(d.date).resolve()}", fontSize = 12.sp, color = Primer.TextTertiary)
+        Text("${d.author} · ${d.sha} · ${relativeTimeText(d.date)}", fontSize = 12.sp, color = Primer.TextTertiary)
     }
 }
 

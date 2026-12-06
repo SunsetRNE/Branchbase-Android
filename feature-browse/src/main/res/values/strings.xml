@@ -149,6 +149,8 @@
     <!-- 结果计数条与分页页脚（ui/search/SearchRows.kt） -->
     <string name="state_loading_ellipsis">加载中…</string>
     <string name="state_end_of_results">已到底</string>
+    <string name="label_results">结果</string>
+    <string name="label_code_results">代码结果</string>
     <string name="label_pull_results">拉取请求结果</string>
     <string name="label_commit_results">提交结果</string>
     <string name="label_topic_results">主题结果</string>

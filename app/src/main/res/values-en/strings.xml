@@ -1468,10 +1468,8 @@
     <string name="state_no_pull_results">No matching pull requests</string>
     <string name="state_no_topic_results">No matching topics</string>
     <string name="hint_type_keyword">Type a keyword to search</string>
-    <string name="label_code_results">code results</string>
     <string name="label_language">Language</string>
     <string name="state_no_commit_results">No matching commits</string>
-    <string name="label_results">results</string>
     <string name="label_advanced">Advanced</string>
     <string name="state_no_results">No matching results</string>
     <string name="state_no_code_results">No matching code</string>
