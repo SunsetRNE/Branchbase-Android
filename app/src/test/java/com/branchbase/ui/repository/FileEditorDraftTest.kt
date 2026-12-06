@@ -209,6 +209,11 @@ class FileEditorDraftTest {
         // 读取点：唯一的渲染出口
         assertTrue("feedback 必须被渲染出来", text.contains("feedback?.let { fb ->"))
         assertTrue("必须使用产生方给出的语气（ok），不按文案猜", text.contains("ok = fb.ok"))
-        assertTrue("反馈条本身要存在", text.contains("private fun FeedbackBar("))
+        // B6e（versionCode 461）起反馈条搬进了 :feature-browse 的 FileViewerReadOnly.kt（private → public）
+        assertTrue(
+            "反馈条本身要存在",
+            source("../feature-browse/src/main/java/com/branchbase/ui/repository/FileViewerReadOnly.kt")
+                .contains("fun FeedbackBar("),
+        )
     }
 }

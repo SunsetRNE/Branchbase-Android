@@ -63,6 +63,9 @@ HSPLcom/branchbase/ui/repository/OverviewContentKt;->**(**)
 HSPLcom/branchbase/ui/repository/CommitGraphPanelKt;->**(**)
 HSPLcom/branchbase/ui/repository/ReadmeWebViewKt;->**(**)
 HSPLcom/branchbase/ui/repository/RepositoryFileViewerKt;->**(**)
+# versionCode 461 / B6e：文件查看器的四个只读块（结果条 / 行号解析 / 只读正文 / 顶栏）搬进 :feature-browse
+# 的 FileViewerReadOnly.kt，facade 类名跟着变，规则补一条保持文件页的覆盖。
+HSPLcom/branchbase/ui/repository/FileViewerReadOnlyKt;->**(**)
 
 # ── 搜索与设置 ───────────────────────────────────────────────────────────
 # B6c（versionCode 459）起搜索页的只读渲染在 :feature-browse 的两个文件里（facade 类名跟着文件走）；

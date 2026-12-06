@@ -295,7 +295,7 @@ interface BrowseEnhancements {
 | **B6b（458）** ✅ 已落地 | 仓库列表行卡 + 文件树渲染 + 分页纯函数 | 模块新文件 `ListRows.kt`（`IssueRow` / `PullRow` / `CommitRow` / `WorkflowRow` / `ReleaseRow` / `UserRow` / `ForkRow` / `FileTreeRow` / `BreadcrumbBar` / `CrumbFlow` / `ParentFolderRow` / `ListLoading` / `ListEmpty` / `AccessAction` / `stateLabelKeyOrNull`）+ 新文件 `RelativeTime.kt`（相对时间的真源；壳里的 `shortTime` 变成键 → 壳资源的薄封装）+ `ListPaging.kt` 整文件 + `DetailScaffold.kt` + `RepoAccessKind.kt`；8 个取数页与失败卡 `ListError` 留 `:app` | `PullDetailShellWiringTest` 第四条改成钉模块；`SystemBarInsetsTest` / `BreadcrumbWiringSourceTest` / `CodeFolderBackTest` 的扫描路径改读模块；`StateLabelTest` 随代码搬并改断键；`:app` 新增 `ListRowsShellWiringTest` 4 条 | 逐件移回 |
 | **B6c（459）** ✅ 已落地 | 搜索页只读内容 | 模块新文件 `ui/search/SearchRows.kt`（结果项行 / 骨架 / 页脚 / 计数条 / 搜索卡与徽标条 + 6 个结果模型 + 5 个 `parse*`）+ 新文件 `ui/search/SearchOptionsContent.kt`（选项抽屉 + `optionBadges` + 两张纯表）；`SearchScreen` 取数容器、`SearchOptions` / `SearchOptionStore` / `SearchViewModel` 留 `:app`（2,257 → 493 行） | 46 个独占键（其中 10 个原本是共享键）成对搬进模块 `res`（各 80 → 126 条）+ 5 个共享键进 `BrowseTextKey`（只有壳在读的 6 个空态键不进表）；`:app` 新增 `SearchRowsShellWiringTest` 4 条、`SearchTypeRoleTest` 随代码搬进模块、`ImeInsetsTest` / `MorphWiringTest` / `LargeTextLayoutTest` / `I18nUiTextTest` 改根或改断言 | 逐件移回 |
 | **B6d（460）** ✅ 已落地 | 首页 / 常用仓库页只读内容 | 模块新文件 `ui/home/FrequentRepoRows.kt`（常用仓库页 5 个组件）+ `ui/home/HomeRows.kt`（`RepoBadges` / `ActivityItem` / `langColor` / `RepoSummary` / `Activity` / `parseRepoList` / `parseActivities`）+ `TodoState.kt` 整文件；`HomeScreen` 本体（1,167 → 984 行）与 `FrequentReposScreen` 本体（565 → 226 行）与两个 store 留 `:app` | 13 个独占键成对搬进模块 `res`（各 126 → 139 条）+ 2 个共享键进 `BrowseTextKey`；**本单没有独占复数键**（`home_todo_pending` 的唯一引用点在留壳的折叠头里，模块零调用方，按 §6 不建表）；`:app` 新增 `HomeRowsShellWiringTest` 4 条 | 逐件移回 |
-| **B6e（461）** ⬜ | 文件查看器只读块 | `RepositoryFileViewer` 的 `FeedbackBar` / `parseLineRange` / 只读代码行；1,232 行的 `FileViewerScreen` 本体（编辑器 / 草稿 / 提交 / 13 个决策页）留 `:app` | `FileEditorDraftTest` / `FileEditorWiringTest` / `FileViewerThemeTest` 的扫描路径 | 逐件移回 |
+| **B6e（461）** ✅ 已落地 | 文件查看器只读块 | 模块新文件 `ui/repository/FileViewerReadOnly.kt`：`FeedbackBar`（转 public）+ `parseLineRange` + 函数级拆出的只读正文 `FileViewerReadOnlyBody` 与顶栏 `FileViewerTopBar`；`FileViewerScreen` 本体（编辑器 / 草稿 / 提交 / 13 个决策页）留 `:app`（1,530 → 1,419 行） | `:app` 新增 `FileViewerReadOnlyShellWiringTest` 4 条；`FileEditorDraftTest` / `FileViewerThemeTest` / `EmphasisSurfaceColorTest` 改读模块文件（`FileEditorWiringTest` 钉的本体留壳，一行未改） | 逐件移回 |
 | **B7（462）** | `:app` 依赖倒置 + 删除重复；`PLAN` 推进到 `:appLite` 壳 | `:app` 的接线、接口实现 | 两个壳共用同一模块；APK 体积与类数对比；注册表加 `appModule` 时再开 `:appLite` 单 | 恢复 `:app` 直接引用 |
 
 **每批的共同门禁**：`cargo test`（未改 Rust 时只跑基线）→ `:app:testDebugUnitTest` + 相关模块测试 →
@@ -853,3 +853,34 @@ Beta 的 `package · perfBeta` 抬 JVM 内存（实验，实测 R8 段 4.5m → 
 7. **本批改变了模块 ABI**：新增 `FrequentRepoRows.kt` / `HomeRows.kt` / `TodoState.kt` 的全部符号
    （12 个符号转 public）、`BrowseTextKey` +2、`BrowseOwnedKey` +13；`Activity.text` 的类型由 `LocalizedText`
    变成 `BrowseText`。
+
+**B6e 已在 `versionCode 461` 落地**（文件查看器的只读块搬进 `:feature-browse`）—— **B6 五单到此全部落地**：
+
+1. **搬进模块**（新文件 `ui/repository/FileViewerReadOnly.kt`，与壳的 `RepositoryFileViewer.kt` **不同文件名**）：
+   - `FeedbackBar`（结果条，`private` → **public**，签名零改：只收 `text` / `ok` / `onDismiss` / `modifier`，
+     不认识壳那个反馈类型、不碰资源、不读 `Context`）；
+   - `parseLineRange`（行号锚点解析，纯函数；唯一调用点在模块的只读正文里，保持 `private`）；
+   - `FileViewerReadOnlyBody`（转圈 / 失败文案 / 带行号的代码行列表）与 `FileViewerTopBar`
+     （返回 + 文件名 + 可选「编辑」入口 + `actions` 插槽）—— 这两块原本是 `FileViewerScreen` 函数体里的
+     **内联代码**，按「函数级拆分而非整文件移动」拆成具名组合函数，壳在原位调它们。
+2. **列表容器换成裸 `LazyColumn` + `itemsIndexed`**（`:app` 那个带悬浮栏清障的包装容器模块不能用），
+   **但「给悬浮底栏留白」这个行为不丢**：壳算好 `contentPadding` 传进去
+   （`PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current))`，
+   与包装容器的默认口径一致）。行渲染逐字照搬（高亮底 / 行号 / 正文色 / 等宽 / 空行占位）。
+3. **留在 `:app`**（`RepositoryFileViewer.kt` 1,530 → 1,419 行）：`FileViewerScreen` 整页本体 —— 取数与缓存、
+   编辑面、草稿与防抖落盘、敏感扫描、三条提交路、本地 git 工作台、13 个决策页、提交模式弹窗、返回守卫；
+   全部反馈写入（都在非组合回调里用 `context.getString`）、反馈条的停留时长与自动收起、
+   编辑态顶栏的「保存」（经 `actions` 插槽放回去）、草稿恢复检测那几步（经 `onEdit` 回调）。
+   四个 `internal` 纯函数（`stagedDraftPaths` / `contentSha` / `putContentSha` / `shouldAutosaveDraft`）
+   被 `:app` 的 `FileEditorDraftTest` 直接调用，必须留 `:app`。
+4. **文案**：**本单没有独占键** —— 四个只读块里只有「返回」（已有的共享键）与「编辑」；
+   **共享键 +1**（`action_edit`，壳的发布页与本页的 git 气泡还在用同一句）→ `BrowseTextKey` 53 → **54**
+   + 壳 `BrowseTextShell.kt` 的穷尽 `when`。其余 40 来个键只在留壳的写链路 / 取数里用，不进任何表。
+   `RepoAccessHint.kt` 仍不搬（B6b 的裁决：不为它预先公开「壳解析模块独占键」的入口，规格 §6）。
+5. **测试**：`:app` 新增 `FileViewerReadOnlyShellWiringTest`（4 条）；`FileEditorDraftTest` 的「反馈条本身要存在」
+   改读模块文件；`FileViewerThemeTest` 两条改根（色值那条同时扫壳与模块）；`EmphasisSurfaceColorTest` 的
+   结果条断言改读模块文件（壳里已无 `Primer.Gray900`）；`FileEditorWiringTest` / `GitBubbleModeTest` /
+   `GitWorkbenchWiringTest` / `GitPanelStageTest` / `SystemBarInsetsTest` / `BackConsumptionTest` /
+   `CacheIoSourceTest` 钉的都是留壳的本体，一行未改。baseline profile 补 `FileViewerReadOnlyKt` 一条。
+6. **本批改变了模块 ABI**：新增 `FileViewerReadOnly.kt` 的全部符号（`FeedbackBar` 转 public）、
+   `BrowseTextKey` +1。

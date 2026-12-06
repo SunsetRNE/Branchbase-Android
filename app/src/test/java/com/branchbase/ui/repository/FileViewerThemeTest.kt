@@ -19,18 +19,26 @@ class FileViewerThemeTest {
 
     private val viewerPath = "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt"
 
-    private fun source(): String {
-        val file = File(viewerPath)
+    /**
+     * B6e（versionCode 461）起只读正文搬进了 `:feature-browse` 的 `FileViewerReadOnly.kt`
+     * （Kotlin 包名不变），源码钉子改读模块源码；单测工作目录仍是 app 模块根。
+     */
+    private val moduleBodyPath = "../feature-browse/src/main/java/com/branchbase/ui/repository/FileViewerReadOnly.kt"
+
+    private fun source(path: String): String {
+        val file = File(path)
         assertTrue("找不到源文件：${file.absolutePath}（单测工作目录应为 app 模块根）", file.exists())
         return file.readText()
     }
 
     @Test
     fun `只读预览正文不得硬编码浅色主题的文字色`() {
-        assertTrue(
-            "只读预览正文必须跟随主题，不能再出现硬编码的 0xFF24292F —— 深色模式下它就是「深灰字压深色底」",
-            !source().contains("0xFF24292F"),
-        )
+        listOf(viewerPath, moduleBodyPath).forEach { path ->
+            assertTrue(
+                "只读预览正文必须跟随主题，不能再出现硬编码的 0xFF24292F —— 深色模式下它就是「深灰字压深色底」（$path）",
+                !source(path).contains("0xFF24292F"),
+            )
+        }
     }
 
     @Test
@@ -40,7 +48,7 @@ class FileViewerThemeTest {
         assertTrue(
             "只读预览正文必须用 Primer.TextPrimary（随三档主题切换，与搜索页代码块同一约定）",
             Regex("line\\.ifEmpty \\{ \" \" \\}[\\s\\S]{0,400}?color\\s*=\\s*Primer\\.TextPrimary")
-                .containsMatchIn(source()),
+                .containsMatchIn(source(moduleBodyPath)),
         )
     }
 }

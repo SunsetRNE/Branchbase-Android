@@ -2,26 +2,18 @@ package com.branchbase.ui.repository
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,10 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
@@ -68,8 +57,9 @@ import com.branchbase.ui.decision.parseSensitiveHits
 import com.branchbase.ui.icons.BranchbaseIcons
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.navigation.PageBackHandler
+import com.branchbase.ui.navigation.barAwareBottomPadding
 import com.branchbase.ui.profile.CommitMode
 import com.branchbase.ui.profile.CommitModePickerDialog
 import com.branchbase.ui.profile.commitMode
@@ -78,7 +68,6 @@ import com.branchbase.ui.resolve
 import com.branchbase.ui.theme.CodeSyntax
 import com.branchbase.ui.theme.LocalIsDarkTheme
 import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -713,25 +702,23 @@ fun FileViewerScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        // 头部（返回 + 文件名 + 编辑）
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(Primer.BackgroundPrimary)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { if (editing) requestExitEdit() else onBack() })
-            Spacer(Modifier.width(8.dp))
-            Text(
-                path.substringAfterLast('/'),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Primer.TextPrimary,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-            if (editing) {
+        // 头部（返回 + 文件名 + 编辑）—— 只读形态搬进了 :feature-browse 的 FileViewerReadOnly.kt；
+        // 编辑态的「保存」经 actions 插槽放回去，草稿恢复检测那几步留在壳的 onEdit 回调里。
+        FileViewerTopBar(
+            title = path.substringAfterLast('/'),
+            onBack = { if (editing) requestExitEdit() else onBack() },
+            onEdit = if (!editing && error == null && !loading) ({
+                editing = true
+                draft = content
+                // 草稿恢复检测（P2-1）：存在未提交草稿且与远端不同 → 决策页
+                val saved = loadDraft()
+                if (saved != null && saved != content) {
+                    page = FilePage.Draft(listOf(DraftInfo(path, context.getString(R.string.label_local_draft), saved.lines().size, draftRemoteChanged())))
+                }
+            }) else {
+                null
+            },
+            actions = if (editing) ({
                 // D-v：编辑态只有「保存」一个出口（顶栏右上），底部整块下线
                 Text(
                     stringResource(R.string.action_save),
@@ -740,18 +727,10 @@ fun FileViewerScreen(
                     color = if (submitting) Primer.TextTertiary else Primer.Blue500,
                     modifier = Modifier.clickable(enabled = !submitting) { openCommitPage() },
                 )
-            } else if (error == null && !loading) {
-                Text(stringResource(R.string.action_edit), fontSize = 14.sp, color = Primer.Blue500, modifier = Modifier.clickable {
-                    editing = true
-                    draft = content
-                    // 草稿恢复检测（P2-1）：存在未提交草稿且与远端不同 → 决策页
-                    val saved = loadDraft()
-                    if (saved != null && saved != content) {
-                        page = FilePage.Draft(listOf(DraftInfo(path, context.getString(R.string.label_local_draft), saved.lines().size, draftRemoteChanged())))
-                    }
-                })
-            }
-        }
+            }) else {
+                null
+            },
+        )
 
         if (editing) {
             // 编辑模式
@@ -772,49 +751,16 @@ fun FileViewerScreen(
                 )
             }
         } else {
-            when {
-                loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Primer.Blue500)
-                }
-                error != null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(error!!, fontSize = 13.sp, color = Primer.TextTertiary)
-                }
-                else -> {
-                    val highlightRange = remember(highlightLines) { parseLineRange(highlightLines) }
-                    BranchbaseLazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                        itemsIndexed(content.lines()) { i, line ->
-                            val lineNo = i + 1
-                            val highlighted = highlightRange?.contains(lineNo) == true
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .then(if (highlighted) Modifier.background(CodeSyntax.MatchBg) else Modifier),
-                            ) {
-                                Text(
-                                    lineNo.toString(),
-                                    fontSize = 11.sp,
-                                    // 行高与正文同一条：行号列不跟着正文的 16sp 走，数字会浮在半空
-                                    lineHeight = 16.sp,
-                                    color = CodeSyntax.LineNo,
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier.width(30.dp).padding(end = 8.dp),
-                                )
-                                // 正文色必须跟随主题：此前是硬编码的 `#24292F`（浅色主题的取值），
-                                // 深色下就成了「深灰字压深色底」，几乎读不出来。与搜索页代码块同一约定。
-                                Text(
-                                    line.ifEmpty { " " },
-                                    color = Primer.TextPrimary,
-                                    fontSize = 12.sp,
-                                    // 行高显式写死（2026-11-29 行密度定版：12 / 16，与编辑态一致）
-                                    lineHeight = 16.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            // 只读正文（转圈 / 失败文案 / 代码行列表）在 :feature-browse 的 FileViewerReadOnly.kt。
+            // 模块用裸 LazyColumn —— 「给悬浮底栏留白」由壳算好传进去（口径同 BranchbaseLazyColumn 的默认值）。
+            FileViewerReadOnlyBody(
+                content = content,
+                loading = loading,
+                error = error,
+                highlightLines = highlightLines,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current)),
+            )
         }
     }
 
@@ -1341,49 +1287,6 @@ internal const val DRAFT_AUTOSAVE_MS = 500L
 internal fun shouldAutosaveDraft(editing: Boolean, draft: String, content: String): Boolean =
     editing && draft != content
 
-/**
- * 文件页的反馈条：一次性动作的结果（成功 / 失败 / 中性说明）。
- *
- * 语气**由产生方给出的 `ok` 决定**（见 `Feedback` 的注释），不按文案猜 ——
- * 文案切成英文后 `contains("失败")` 永不成立，成功会被画成红色。
- * 点一下即收起，[FEEDBACK_DWELL_MS] 之后也会自动收起。
- */
-@Composable
-private fun FeedbackBar(
-    text: String,
-    ok: Boolean,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth().clickable(onClick = onDismiss),
-        color = Primer.Gray900,
-        shape = RoundedCornerShape(10.dp),
-        shadowElevation = 8.dp,
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .size(6.dp)
-                    .background(if (ok) Primer.Green500 else Primer.Red500, RoundedCornerShape(3.dp)),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text,
-                fontSize = 12.5.sp,
-                // 同 `NotificationScreen` 的浮层：底是强调底，字必须成对反色。
-                color = Primer.OnEmphasis,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
 /** 文件查看器页内决策状态机。 */
 private sealed interface FilePage {
     data object None : FilePage
@@ -1513,19 +1416,4 @@ internal fun putContentSha(json: String?): String? {
     return runCatching {
         JSONObject(json).optJSONObject("content")?.optNonNullString("sha")
     }.getOrNull()?.takeIf { it.isNotBlank() }
-}
-
-/** 解析行号锚点（如 "L12-L34"、"L12"）为闭区间 [start..end]，非法返回 null。 */
-private fun parseLineRange(s: String?): IntRange? {
-    if (s.isNullOrBlank()) return null
-    val t = s.removePrefix("L").removePrefix("l")
-    if (t.isBlank()) return null
-    return if (t.contains('-')) {
-        val parts = t.split('-', limit = 2)
-        val a = parts[0].trim().toIntOrNull() ?: return null
-        val b = parts[1].trim().toIntOrNull() ?: return null
-        minOf(a, b)..maxOf(a, b)
-    } else {
-        t.trim().toIntOrNull()?.let { it..it }
-    }
 }

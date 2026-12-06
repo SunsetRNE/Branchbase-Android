@@ -65,7 +65,8 @@ class EmphasisSurfaceColorTest {
             notify.contains("color = Primer.InverseAccent"),
         )
 
-        val viewer = source("$ui/repository/RepositoryFileViewer.kt")
+        // B6e（versionCode 461）起文件查看器的结果条搬进了 :feature-browse 的 FileViewerReadOnly.kt
+        val viewer = source("../feature-browse/src/main/java/com/branchbase/ui/repository/FileViewerReadOnly.kt")
         assertTrue(
             "文件查看器的状态条字必须用 Primer.OnEmphasis",
             Regex("color = Primer\\.Gray900[\\s\\S]{0,800}?color = Primer\\.OnEmphasis").containsMatchIn(viewer),

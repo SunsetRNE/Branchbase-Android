@@ -1398,9 +1398,87 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
     当违规的字面量**（写上 `.optString(` / `Regex(` 会被 `JsonNullConventionTest` / `RegexHoistTest` 自触发）；
     ⑤ **禁词要按整词比**（头像组件 / 系统提示 / 任务记录三个词是整词禁）；⑥ `git mv` 之后必须重新 `git add`。
 
+     ㊱ **B6e：文件查看器的只读块搬进 `:feature-browse`（结果条 + 行号锚点解析 + 只读正文 + 顶栏；`FileViewerScreen` 整页本体留壳）**
+     （2026-12-06，versionCode 461）：
+     B6 的最后一单。`RepositoryFileViewer.kt`（1,530 行）里 `FileViewerScreen` 是一个 1,232 行的函数体：
+     取数与缓存、编辑面、草稿与防抖落盘、敏感扫描、三条提交路、本地 git 工作台、13 个决策页、
+     提交模式弹窗与返回守卫全在函数体里（规格 §1.4 的「只读写混装」），所以只搬**四块只读内容**。
+
+     - **搬进模块**（新文件 `ui/repository/FileViewerReadOnly.kt`，与壳的 `RepositoryFileViewer.kt` **不同文件名**）：
+       - 结果条 `FeedbackBar`（`private` → **public**，签名零改：只收 `text` / `ok` / `onDismiss` / `modifier` ——
+         它本来就只吃文案与语气，不认识壳那个反馈类型、不碰资源、不读 `Context`）；
+       - 行号锚点解析 `parseLineRange`（纯函数；唯一调用点在模块的只读正文里，保持 `private`，壳里那份删掉）；
+       - 只读正文 `FileViewerReadOnlyBody`（转圈 / 失败文案 / 带行号的代码行列表）与顶栏 `FileViewerTopBar`
+         （返回 + 文件名 + 可选「编辑」入口 + `actions` 插槽）—— 这两块原本是函数体里的**内联代码**，
+         按「函数级拆分而非整文件移动」拆成具名组合函数，壳在原位调它们。
+     - **列表容器换成裸 `LazyColumn` + `itemsIndexed`**（`:app` 那个带悬浮栏清障的包装容器模块不能用），
+       **但「给悬浮底栏留白」这个行为不丢**：壳算好 `contentPadding` 传进去
+       （`PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current))`，
+       与包装容器的默认口径一致）。行渲染逐字照搬（高亮底 `CodeSyntax.MatchBg` / 行号 `CodeSyntax.LineNo` /
+       正文 `Primer.TextPrimary` / 等宽 / `line.ifEmpty { " " }`）。
+     - **留在 `:app`**（`RepositoryFileViewer.kt` 1,530 → **1,419** 行）：`FileViewerScreen` 整页本体 —— 取数与缓存、
+       编辑面、草稿与防抖落盘、敏感扫描、三条提交路、本地 git 工作台、13 个决策页、提交模式弹窗、返回守卫；
+       全部反馈写入（28 处 `feedback = Feedback(`，都在非组合回调里用 `context.getString`）、
+       反馈条的停留时长与自动收起、编辑态顶栏的「保存」（经 `actions` 插槽放回去）、
+       草稿恢复检测那几步（经 `onEdit` 回调）。四个 `internal` 纯函数（`stagedDraftPaths` / `contentSha` /
+       `putContentSha` / `shouldAutosaveDraft`）被 `:app` 的 `FileEditorDraftTest` 直接调用，必须留 `:app`。
+       壳那一处 `FeedbackBar` 调用点保留 `Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(...)`
+       （`align` 需要壳的 `BoxScope`）。
+     - **文案**：**本单没有独占键** —— 四个只读块里只有「返回」（已有的共享键）与「编辑」；
+       **共享键 +1**（`action_edit`，壳的发布页与本页的 git 气泡还在用同一句）→ `BrowseTextKey` 53 → **54**
+       + 壳 `BrowseTextShell.kt` 的穷尽 `when`。其余 40 来个键只在留壳的写链路 / 取数里用，模块不渲染，
+       按规格 §6 不进任何表。`RepoAccessHint.kt` 仍不搬（B6b 的裁决：不为它预先公开「壳解析模块独占键」的入口）。
+     - **与交接单的出入**（都是落地时按事实定的）：① 交接单说「只读代码行块与顶栏只读形态」可直接搬 ——
+       它们是**内联代码**，只能函数级拆出（`FileViewerReadOnlyBody` / `FileViewerTopBar`）；
+       ② 交接单把列表容器写成「换裸 `LazyColumn`」—— 落地成「裸容器 + 壳算 `contentPadding`」，
+       否则「给悬浮底栏留白」这个行为会丢；③ 交接单说「29 处 `Feedback(...)` 写入」—— 实测是 **28 处**
+       `feedback = Feedback(`（30 处 `Feedback(` 构造），一个字都没动。
+     - **测试**：`:app` 新增 `FileViewerReadOnlyShellWiringTest`（4 条：模块不许碰编辑器 / 写链路 / 资源符号 +
+       整词禁词、壳必须把四块都接上且写链路仍在壳里、模块与壳不同文件名、只读块搬走后壳里不留第二份）；
+       `FileEditorDraftTest` 的「反馈条本身要存在」改成读模块文件；`FileViewerThemeTest` 两条改根
+       （色值那条同时扫壳与模块）；`EmphasisSurfaceColorTest` 的结果条断言改读模块文件
+       （壳里已无 `Primer.Gray900`，原断言会红）；`FileEditorWiringTest` / `GitBubbleModeTest` /
+       `GitWorkbenchWiringTest` / `GitPanelStageTest` / `SystemBarInsetsTest` / `BackConsumptionTest` /
+       `CacheIoSourceTest` 钉的都是留壳的本体，一行未改。baseline profile 补 `FileViewerReadOnlyKt` 一条。
+
+     **本批改变了模块 ABI**（规格 §4.3）：新增 `FileViewerReadOnly.kt` 的全部符号（`FeedbackBar` 转 public）、
+     `BrowseTextKey` +1（53 → 54）。
+     验证：本机 `:app:testDebugUnitTest` **1669 / 0 / 1 skipped**（1665 + 新增 4）、`:feature-browse` **152 / 0 / 0**、
+     `:ui-kit` 12、`:core-json` 14、`:editor` 17、`:joblogs` 22、`:downloader` 47、`:imageviewer` 10；
+     `assembleDebug`（5m41s）与 `assemblePerfBeta`（14m53s）分开跑，两个包 `aapt2` 都是
+     **versionCode 461**；debug **34,666,617 B**、perfBeta **17,625,720 B**；`apk-stats` class_defs
+     **6,309**、icons 0、`Lcom/branchbase/*` 11、`baseline.prof` 6,095 B /
+     profm 728 B，四项断言通过；模块源码扫描（`:ui-kit/src` + `:feature-browse/src` + `:core-json/src`）
+     0 处 `com.branchbase.R`、0 处 `AppPrefs` / `SessionRepository` / `RustBridge`、`:feature-browse` 的 `src/main`
+     里只有 `BrowseOwnedText.kt` 引用 `R.string.`；新文件 `FileViewerReadOnly.kt` 里
+     `BranchbaseLazyColumn` / `BranchbaseCodeEditor` / `FilePage` / `DraftInfo` / `Feedback`（整词）/ `Logger` /
+     `PageCache` 全部 0 处（按整词口径扫整个模块时，另有 5 行**既有**命中在别的文件里：
+     `PullCommitDetailContent.kt` 的 `mergeFeedback` ×2、`SearchRows.kt` 的 `rememberPressFeedback` ×2、
+     `SearchQuery.kt` KDoc 里的 `PageCache`，都不是本单改的文件）；`check-i18n.py --root .`
+     （`:app` 2,159 条 / 模块 139 条，3 条提示）、`variants-test.sh`、`variant-matrix.py --check` 三项门禁通过；
+     未改 Rust（cargo test 未跑）。**真机冒烟未验**（识屏不可用）。
+     **踩点**：① **内联代码要函数级拆出时，插槽比「搬一半」稳** —— 顶栏的编辑态「保存」用
+     `actions` 插槽放回壳、草稿恢复检测留在壳的 `onEdit` 回调里，模块一个写符号都不沾；
+     ② **「模块不能用的容器」不等于「行为可以丢」** —— 包装容器里的悬浮栏清障改由壳算 `contentPadding`
+     传进来，口径逐字对齐它的默认值；③ **搬走一块后，按路径钉它的断言会红** ——
+     `EmphasisSurfaceColorTest` 那条钉的是结果条（`Primer.Gray900`），搬走后壳里一个都不剩，必须改读模块文件；
+     ④ **可空组合插槽的写法**：`actions = if (editing) ({ … }) else { null }`
+     （带括号的 lambda，期望类型 `(@Composable () -> Unit)?`）；
+     ⑤ **模块 KDoc 不许写实现符号名**（源码扫描按字面量命中）—— 新文件的 KDoc 里只写「壳那个包装容器」，
+     不写它的类名；⑥ `BrowseTextKey` / `BrowseTextShell.kt` 文件头里过期的条数（53）已按实测改成 **54**。
+
 ---
 
-## 三、`versionCode` 流水（当前：460 → 424）
+## 三、`versionCode` 流水（当前：461 → 424）
+
+- **461**：B6e —— 文件查看器的只读块搬进 `:feature-browse`：新文件 `FileViewerReadOnly.kt`
+  （结果条 `FeedbackBar` 转 public + 行号锚点解析 `parseLineRange` + 函数级拆出的只读正文
+  `FileViewerReadOnlyBody` 与顶栏 `FileViewerTopBar`）；列表容器换成裸 `LazyColumn`，
+  「给悬浮底栏留白」由壳算 `contentPadding` 传进去；`FileViewerScreen` 整页本体留在 `:app`
+  （1,530 → 1,419 行）。1 个共享键 `action_edit` 进 `BrowseTextKey`（53 → 54）、**没有独占键**；
+  `RepoAccessHint.kt` 仍不搬。`:app` 新增 4 条接线钉子、三颗路径钉子改读模块文件。
+  **改变了模块 ABI**；两个包 `aapt2` 都是 461 —— 见 §二 2.0.1 ㊱（一次提交，故 +1）。
+  **B6 五单到此全部落地**，下一单 B7 = 462。
 
 - **460**：B6d —— 首页 / 常用仓库页的只读内容搬进 `:feature-browse`：新文件 `FrequentRepoRows.kt`
   （常用仓库页 5 个组件）+ 新文件 `HomeRows.kt`（`RepoSummary` / `Activity` 两个模型、`parseRepoList` /

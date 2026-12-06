@@ -1,6 +1,6 @@
 # Branchbase 后续计划（唯一入口）
 
-> **最后更新**：2026-12-06 · `main` 到 **460** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
+> **最后更新**：2026-12-06 · `main` 到 **461** · 正式版 [`v2.0.1`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.1)（已发布，latest，8 附件）
 > **当前状态**：**已解除「暂缓」**。382–422 已全部落在 `main` 并通过 CI / Beta；M2 418 完成
 > `v2.0.1` 的签收归档（已验 / 未验见 `docs/specs/VERSION-NOTES.md` §二 ⓬）；426 落地 Phase 2
 > （`publish` 附件清单与发布页渠道表读 `tools/build/variants.json`）；427–433 是应用监控、OAuth
@@ -16,7 +16,7 @@
 > **437 / 438 / 439 / 440 是四单构建提速**（交接清单改推导、`r8-floor` 与 `rust` 门禁改条件触发、
 > `dev` / `trial` 编译腿改只读缓存、本地快循环、perfBeta 抬内存、Beta 两段式发布、
 > `package-perf` 只读缓存、规格 §4.3 模块 ABI 口径）；**441 / 442 是登录引导重构与其真机修复八处**。
-> `versionName` **2.0.1**、`versionCode` **460**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
+> `versionName` **2.0.1**、`versionCode` **461**；正式版 `v2.0.1` 已由 `build-release.yml` 发布
 > （run `47284429356`，tag `v2.0.1`，8 附件）。**446 落地 B4a**（`MarkdownBody` 纯渲染搬进 `:feature-browse`，
 > 模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` 依赖，两处文案改走 `LocalBrowseStrings`）。
 > **B4 由用户裁决拆成三单**：B4a = 446 + 447 修复（已落地）、**B4b = 448（已落地：`ReadmeWebView` 能力注入 +
@@ -43,7 +43,11 @@
 > **460 落地 B6d**（首页 / 常用仓库页只读内容搬进 `:feature-browse`：新文件 `FrequentRepoRows.kt` +
 > `HomeRows.kt` + `TodoState.kt` 整文件；`HomeScreen.kt` 1,167 → 984 行、`FrequentReposScreen.kt` 565 → 226 行
 > 只剩取数与页面骨架；13 个独占键搬进模块 `res`（各 126 → 139 条）、2 个共享键进 `BrowseTextKey`；
-> 没有独占复数键）。**下一单 = 461 = B6e**（文件查看器只读块）；**B7 顺延到 462**。
+> 没有独占复数键）。
+> **461 落地 B6e**（文件查看器的四个只读块搬进 `:feature-browse`：新文件 `FileViewerReadOnly.kt` ——
+> 结果条 / 行号锚点解析 / 只读正文 / 顶栏；`FileViewerScreen` 整页本体留 `:app`（1,530 → 1,419 行）；
+> 1 个共享键 `action_edit` 进 `BrowseTextKey`、**没有独占键**）。**B6 五单到此全部落地**；
+> **下一单 = 462 = B7**（`:app` 依赖倒置 + 包名收敛）。
 > 449 插了一单登录引导真机修复二；450 空号（并发会话的 451 先落地，版本码只涨不退）。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
 
@@ -305,6 +309,20 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
       `langColor` 原样搬（不换 `LanguageColors.of` —— 两者不是逐分支相同）。
       `:app` 新增 `HomeRowsShellWiringTest`（4 条）；`:app` 1665 / 0 / 1、`:feature-browse` 152 / 0 / 0。
       **改变了模块 ABI**。
+  11e. **B6e** ✅ **已落地（461）** 文件查看器的**只读块**搬进 `:feature-browse`：
+      新文件 `FileViewerReadOnly.kt`（与壳的 `RepositoryFileViewer.kt` 不同文件名）——
+      结果条 `FeedbackBar`（`private` → public，签名零改：只收文案与语气两个参数）、
+      行号锚点解析 `parseLineRange`（纯函数，唯一调用点在模块里）、只读正文 `FileViewerReadOnlyBody`
+      与顶栏 `FileViewerTopBar`（两块原本都是 `FileViewerScreen` 函数体里的**内联代码**，函数级拆出）。
+      列表容器换成模块能用的裸 `LazyColumn`，「给悬浮底栏留白」由壳算好 `contentPadding` 传进去；
+      编辑态顶栏的「保存」经 `actions` 插槽放回壳、草稿恢复检测留在壳的 `onEdit` 回调里。
+      `FileViewerScreen` 整页本体（编辑器 / 草稿与防抖落盘 / 敏感扫描 / 三条提交路 / 本地 git 工作台 /
+      13 个决策页 / 提交模式弹窗 / 返回守卫 / 全部反馈写入）留在 `:app`（1,530 → 1,419 行）。
+      1 个共享键 `action_edit` 进 `BrowseTextKey` + 壳映射（53 → 54）、**没有独占键**；
+      `RepoAccessHint.kt` 仍不搬（B6b 的裁决，规格 §6）。
+      `:app` 新增 `FileViewerReadOnlyShellWiringTest`（4 条）、三颗路径钉子改读模块文件；
+      `:app` 1669 / 0 / 1、`:feature-browse` 152 / 0 / 0。**改变了模块 ABI**。
+      **B6 五单到此全部落地。**
   12. **B7** ⬜（462，B6 拆五单后顺延）`:app` 依赖倒置并删重复 + **包名收敛**
       （`com.branchbase.uikit` / `com.branchbase.theme`）；之后才建 `:appLite` 壳。
 - 每批验收：`:app:testDebugUnitTest` + 相关模块测试 + `assembleDebug` / `assemblePerfBeta` +

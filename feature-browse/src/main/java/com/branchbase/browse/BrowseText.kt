@@ -7,7 +7,7 @@ package com.branchbase.browse
  *
  * | 族 | 字符串在哪 | 谁解析 |
  * |---|---|---|
- * | [BrowseTextKey]（共享键，53 个） | `:app` 的 `res` | 壳（唯一映射点 `:app` 的 `browse/BrowseTextShell.kt`，穷尽 `when`）|
+ * | [BrowseTextKey]（共享键，54 个） | `:app` 的 `res` | 壳（唯一映射点 `:app` 的 `browse/BrowseTextShell.kt`，穷尽 `when`）|
  * | [BrowseOwnedKey]（独占键，139 个） | **模块自己的 `res`**（`values` / `values-en`）| 模块（`browse/BrowseOwnedText.kt` 的穷尽 `when` → 模块自己的 `R`）|
  *
  * ## 为什么是两张表而不是一个枚举加一个「归属」标志
@@ -127,6 +127,12 @@ enum class BrowseTextKey : BrowseKey {
     // 子页的「此项目暂无描述」。这两个页面独占的那批键见 [BrowseOwnedKey]。
     ACTION_REMOVE,
     STATE_NO_REPO_DESCRIPTION,
+
+    // ── 文件查看器只读块（ui/repository/FileViewerReadOnly.kt，versionCode 461 / B6e） ──
+    // 命名口径不变：枚举名小写 = 资源键（`action_edit` → `ACTION_EDIT`）。
+    // 这一页**没有独占键**：四个只读块里只有「返回」（上面已有的共享键）与这一句；
+    // 壳的发布页与本页的 git 气泡还在用同一句，所以它是共享键。
+    ACTION_EDIT,
 }
 
 /**

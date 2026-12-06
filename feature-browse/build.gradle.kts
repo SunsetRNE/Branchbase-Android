@@ -215,6 +215,28 @@ plugins {
  * `langColor` / `TodoState` 与四个纯函数转 public）、`BrowseTextKey` +2、`BrowseOwnedKey` +13；
  * `Activity.text` 的类型由 `LocalizedText` 变成 `BrowseText`。
  *
+ * ## B6e（versionCode 461）搬了什么
+ *
+ * - `ui/repository/FileViewerReadOnly.kt`（新文件，与壳的 `RepositoryFileViewer.kt` **不同文件名**）：
+ *   文件查看器的**四个只读块** —— 结果条 `FeedbackBar`（`private` → **public**，壳在页内浮层那一处调它）、
+ *   行号锚点解析 `parseLineRange`（纯函数，唯一调用点在模块的只读正文里，保持 `private`）、
+ *   只读正文 `FileViewerReadOnlyBody`（转圈 / 失败文案 / 带行号的代码行列表；**内联代码，函数级拆出**）、
+ *   顶栏 `FileViewerTopBar`（返回 + 文件名 + 可选「编辑」入口 + `actions` 插槽；同样是**内联代码，函数级拆出**）；
+ * - 列表容器换成模块能用的裸 `LazyColumn` + `itemsIndexed`（`:app` 那个带悬浮栏清障的包装容器模块不能用）——
+ *   「给悬浮底栏留白」这个行为不丢：**壳算好 `contentPadding` 传进来**（`barAwareBottomPadding(0.dp, 栏高)`，
+ *   与包装容器的默认口径一致）；
+ * - `browse/BrowseText.kt`：共享键 +1（`action_edit` —— 壳的发布页与本页的 git 气泡还在用同一句）。
+ *   **本单没有独占键**：四个只读块里只有「返回」（已有的共享键）与「编辑」两句。
+ *
+ * 留在 `:app`（`RepositoryFileViewer.kt` 1,530 → 1,419 行）：`FileViewerScreen` 整页本体 —— 取数与缓存、
+ * 编辑面、草稿与防抖落盘、敏感扫描、三条提交路、本地 git 工作台、13 个决策页、提交模式弹窗、返回守卫；
+ * 全部反馈写入（`Feedback` 类型与它在非组合回调里的构造）、反馈条的停留时长与自动收起、
+ * 编辑态顶栏的「保存」（经 `actions` 插槽放回去）、草稿恢复检测那几步（经 `onEdit` 回调）。
+ * `RepoAccessHint.kt` 仍不搬（B6b 的裁决：不为它预先公开「壳解析模块独占键」的入口，规格 §6）。
+ *
+ * **本批改变了模块 ABI**：新增 `FileViewerReadOnly.kt` 的全部符号（`FeedbackBar` 转 public）、
+ * `BrowseTextKey` +1（53 → 54）。
+ *
  * ## 包名口径（与 B1 / B2a / B2b 相同）
  * 搬来的文件保持 `com.branchbase.ui.repository` / `com.branchbase.ui.search`（跨模块 split package，
  * `:app` 的 import 一行未改；**包名收敛统一放到 B7**）；新接口用干净的 `com.branchbase.browse`。
