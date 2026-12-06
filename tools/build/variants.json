@@ -67,6 +67,10 @@
         ":translate",
         ":downloader",
         ":imageviewer",
+        ":theme-api",
+        ":ui-kit",
+        ":feature-browse",
+        ":core-json",
         ":joblogs"
       ],
       "engine": "rust-core"
@@ -94,6 +98,10 @@
         ":translate",
         ":downloader",
         ":imageviewer",
+        ":theme-api",
+        ":ui-kit",
+        ":feature-browse",
+        ":core-json",
         ":joblogs"
       ],
       "engine": "rust-core"
@@ -121,6 +129,10 @@
         ":translate",
         ":downloader",
         ":imageviewer",
+        ":theme-api",
+        ":ui-kit",
+        ":feature-browse",
+        ":core-json",
         ":joblogs"
       ],
       "engine": "rust-core"
@@ -148,6 +160,10 @@
         ":translate",
         ":downloader",
         ":imageviewer",
+        ":theme-api",
+        ":ui-kit",
+        ":feature-browse",
+        ":core-json",
         ":joblogs"
       ],
       "engine": "rust-core"
@@ -175,6 +191,10 @@
         ":translate",
         ":downloader",
         ":imageviewer",
+        ":theme-api",
+        ":ui-kit",
+        ":feature-browse",
+        ":core-json",
         ":joblogs"
       ],
       "engine": "rust-core"

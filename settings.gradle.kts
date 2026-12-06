@@ -66,11 +66,12 @@ include(":ui-kit")
 // + 规格 §4.1 的接口 `BrowseContracts`（**versionCode 466 已删**：零实现 / 零调用方，形状也不合插件化；
 //   模块真正在用的注入契约是 448 起的 `BrowseServices` / `BrowseEnhancements` / `TranslateHost` / `ImageHost` / `BrowseFonts`）。
 // 取数留在壳里、模块只渲染（规格 §4.2）；可选增强与字体经注入接口由壳装配。
-// 模块不 import :app 任何类型、不碰 R、不读设置。
+// 模块不 import :app 任何类型、不碰壳的 R（自己的 R 只给独占键）、不读设置。
 // 依赖方向单向：`:app / :appLite → :feature-browse → :ui-kit → :theme-api`（B4 起才会真依赖 :ui-kit）。
 // **本批不搬** SearchQuery / SearchTarget / RepositoryModels 其余（分别被 R.string、
 // `optNonNullString` / `engineErrorStatus` 单一真源、`RepoDeepLink` 的归属钉住 —— 待裁决，见规格 §5 / §8）。
-// 移除步骤：删本目录 + 本行 include + :app 的依赖，再把两个文件移回 app 的 ui/repository/。
+// 移除步骤：删本目录 + 本行 include + :app 的依赖，再把模块现有文件按包移回 app 的同名包
+// （ui/repository、ui/search、ui/home、ui/theme、browse）。
 include(":feature-browse")
 
 // core 收口函数的共享位置（D6 裁决 ②，versionCode 445）：

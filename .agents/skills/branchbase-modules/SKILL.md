@@ -18,12 +18,12 @@ whenToUse: 要动 settings.gradle.kts、任一模块的 build.gradle.kts，或�
 | `:joblogs` | job 日志取数 / 单飞 / 分段 / 缓存（纯逻辑） | coroutines | `:app` |
 | `:theme-api` | 纯令牌：色板 / 角色 / `UiProfile`（5 文件） | compose | `:ui-kit` / `:feature-browse` / `:app` |
 | `:ui-kit` | 共享 UI 底座：`CardSurface` / `CardShadow*` / `Motion` / `LoadState` / `LocalizedText*` / 图标清单 | `:theme-api` | `:feature-browse` / `:app` |
-| `:feature-browse` | 只读浏览：守卫 / 面包屑 / 模型 / 搜索 / Markdown / README 渲染 + 接口 | `:core-json` / `:theme-api` / `:ui-kit` | `:app`（未来 `:appLite`） |
+| `:feature-browse` | 只读浏览：守卫 / 面包屑 / 模型 / 搜索 / Markdown / README 渲染 + 注入接口 | `:core-json` / `:theme-api` / `:ui-kit` | `:app`（未来 `:appLite`） |
 | `:core-json` | 单一真源：`optNonNullString` + 认码 / `engineErrorStatus` | 无 | `:app` / `:feature-browse` |
 
 每个模块的职责、依赖方向与**移除步骤**写在 `settings.gradle.kts` 的 `include` 注释里；
 模块的真源是各自 `build.gradle.kts` 文件头 + `docs/specs/feature-browse-extraction.md` §8
-（`settings.gradle.kts` 里 `:ui-kit` / `:feature-browse` 的注释已滞后于 443 / 445 的落地）。
+（`settings.gradle.kts` 的 include 注释若滞后，以本表与各模块 `build.gradle.kts` 文件头为准）。
 
 ## 铁律
 
@@ -31,14 +31,18 @@ whenToUse: 要动 settings.gradle.kts、任一模块的 build.gradle.kts，或�
   行为开关 ≠ 能力移除 / 本体与落点分开 / 可选模块不进门牌）。下面几条是它的落地细则。
 - **依赖方向单向**：`:app / :appLite → :feature-browse → :ui-kit → :theme-api`；`:app / :feature-browse → :core-json`；
   `:app → :editor / :translate / :downloader / :imageviewer / :joblogs`。
-- **模块禁项**：不 import `:app` 任何类型、不碰 `R`（`nonTransitiveRClass=true`）、不读设置、
-  不 import `RustBridge` / `SessionRepository` / `SearchCacheManager` / `:translate` / `:imageviewer` / `:editor`。
-- **接口在模块侧、实现在壳**：`feature-browse/.../browse/BrowseContracts.kt`（`BrowseEngine` / `BrowseCache` /
-  `BrowsePrefs` / `BrowseNavigator` / `BrowseEnhancements` / `TranslateHost` / `ImageHost` / `BrowseServices` /
-  `BrowseFonts` / `BrowseFontPick`）。
-- **字符串只返回 key**：模型层返回 `BrowseTextKey` / `BrowseText`，唯一映射点在壳
-  `app/.../browse/BrowseTextShell.kt`（穷尽 `when`，漏 key 编译不过）；组合函数走 `BrowseStrings` +
-  `LocalBrowseStrings`（默认 `error(...)`，宁可崩也不显示 key 名），壳在根组合 provide 一次。
+- **模块禁项**：不 import `:app` 任何类型、不碰**壳的** `R`（`nonTransitiveRClass=true`；模块可以用自己的 `R`
+  读**独占**字符串，见下）、不读设置、不 import `RustBridge` / `SessionRepository` / `SearchCacheManager` /
+  `:translate` / `:imageviewer` / `:editor`。
+- **接口在模块侧、实现在壳**：`feature-browse/.../browse/BrowseEnhancements.kt`（`BrowseEnhancements` /
+  `TranslateHost` / `TranslateBubbleSession` / `ImageHost` / `BrowseServices` / `BrowseFonts` / `BrowseFontPick`）
+  与三个只读页的写入口回调（`IssueDetailActions` / `PullDetailActions` / `OverviewActions`）；`:ui-kit` 的
+  `MotionSettings` / `ThemeSettings` / `ThemeFonts`。**§4.1 的 `BrowseEngine` / `BrowseCache` / `BrowsePrefs` /
+  `BrowseNavigator` 已在 466 整组删除**（零调用方），不要按那份草案实现。
+- **字符串只返回 key**：模型层返回 `BrowseTextKey`（共享，壳映射）/ `BrowseOwnedKey`（独占，模块读自己的 `R`）/
+  `BrowseText`；模块读文案的唯一入口是 `browseText(key, …)` / `browseTextPlural(...)`（按族分派）。
+  共享键的唯一映射点在壳 `app/.../browse/BrowseTextShell.kt`（穷尽 `when`，漏 key 编译不过）；
+  组合函数走 `BrowseStrings` + `LocalBrowseStrings`（只剩带参数的那个重载，默认 `error(...)`）。
 - **安全策略注入而不是搬**：`authorizationFor` 留在壳 `core/AuthHeaders.kt`。
 
 ## 「对 `:app` 零耦合」怎么审
@@ -49,7 +53,9 @@ whenToUse: 要动 settings.gradle.kts、任一模块的 build.gradle.kts，或�
   （实例：`Crumb.target`、`IssueDetail.milestone`）。
 - **壳薄封装必须换文件名**（同包同名会生成重复 facade 类），钉子 `ReadmeShellWiringTest`。
 - 源码扫描钉子**按字面量命中 KDoc** —— 注释里也不能出现被禁的符号名。
-- namespace 与 Kotlin 包名可以不同；split package 是临时状态，包名收敛统一放 B7。
+- namespace 与 Kotlin 包名可以不同；split package 是临时状态：`:ui-kit` / `:theme-api` 已在 B7c 收敛，
+  `:feature-browse` 的 `ui.repository` / `ui.search` / `ui.home` 与 `:core-json` 的 `com.branchbase.core`
+  仍是 split（收敛单独立项，见本地排单 §六十六）。
 
 ## 新建 / 抽取模块的标准步骤
 

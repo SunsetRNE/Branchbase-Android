@@ -26,7 +26,6 @@ import com.branchbase.theme.DarkPrimerPalette
 import com.branchbase.theme.LightHighContrastPalette
 import com.branchbase.theme.LightPrimerPalette
 import com.branchbase.theme.LocalPrimerPalette
-import com.branchbase.theme.Primer
 import com.branchbase.theme.PrimerPalette
 import com.branchbase.theme.UiProfileRuntime
 import kotlinx.coroutines.flow.Flow

@@ -14,7 +14,7 @@
 #   tools/build/fast-check.sh --tests    # 再加「本次改动涉及的模块」的单测（按 git 推导）
 #   tools/build/fast-check.sh --apk      # 再加 :app:assembleDebug（要装机时才用）
 #   tools/build/fast-check.sh --perf     # 再加 :app:assemblePerfBeta（量性能时才用，R8 12–17 分钟）
-#   tools/build/fast-check.sh --all      # 完整验收：5 个模块单测 + 两个 APK（分开跑）
+#   tools/build/fast-check.sh --all      # 完整验收：全部模块单测 + 两个 APK（分开跑）
 #   tools/build/fast-check.sh --print    # 只打印将要执行的任务，不跑
 #
 # ## 口径
@@ -25,7 +25,7 @@
 # - `assembleDebug` 与 `assemblePerfBeta` **分开两次调用**（同一个 Gradle 进程里塞两个变体会在
 #   Compose 代码生成 / R8 阶段 OOM，2026-11-24 实测）；
 # - `--tests` 的模块清单从 `settings.gradle.kts` 的 `include(":x")` 推导，再与本次改动求交；
-#   没有单测的模块（`:theme-api` / `:ui-kit`）自动跳过。
+#   没有单测的模块（`:theme-api`）自动跳过。
 
 set -euo pipefail
 
@@ -66,13 +66,16 @@ modules=$(grep -oE '^[[:space:]]*include\(":[A-Za-z0-9_-]+"\)' settings.gradle.k
 # 模块 → 单测任务（没有单测的模块留空）
 test_task_of() {
   case "$1" in
-    app)         echo ":app:testDebugUnitTest" ;;
-    editor)      echo ":editor:test" ;;
-    joblogs)     echo ":joblogs:test" ;;
-    downloader)  echo ":downloader:test" ;;
-    imageviewer) echo ":imageviewer:test" ;;
-    translate)   echo ":translate:testDebugUnitTest" ;;
-    *)           echo "" ;;
+    app)            echo ":app:testDebugUnitTest" ;;
+    editor)         echo ":editor:test" ;;
+    joblogs)        echo ":joblogs:test" ;;
+    downloader)     echo ":downloader:test" ;;
+    imageviewer)    echo ":imageviewer:test" ;;
+    translate)      echo ":translate:testDebugUnitTest" ;;
+    feature-browse) echo ":feature-browse:testDebugUnitTest" ;;
+    ui-kit)         echo ":ui-kit:testDebugUnitTest" ;;
+    core-json)      echo ":core-json:testDebugUnitTest" ;;
+    *)              echo "" ;;
   esac
 }
 

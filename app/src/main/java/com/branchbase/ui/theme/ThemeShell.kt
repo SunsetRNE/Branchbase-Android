@@ -7,13 +7,12 @@ import com.branchbase.core.AppPrefs
 import com.branchbase.ui.settings.FontRuntime
 import com.branchbase.uikit.theme.ThemeFonts
 import com.branchbase.uikit.theme.ThemeMode
-import com.branchbase.uikit.theme.ThemeRuntime
 import com.branchbase.uikit.theme.ThemeSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * `:app` 的主题档位落盘 —— `:ui-kit` 的 [ThemeRuntime] 经 [ThemeSettings] 注入（B4c2）。
+ * `:app` 的主题档位落盘 —— `:ui-kit` 的 [com.branchbase.uikit.theme.ThemeRuntime] 经 [ThemeSettings] 注入（B4c2）。
  *
  * 键（`ui.theme.mode`）与存储仍是 `AppPrefs` 那一处；模块只认接口，不碰资源类、也不碰偏好存储。
  * `MainActivity` 在 `ThemeRuntime.init` **之前**装上，于是启动时的读与设置页 / 太阳图标的写
@@ -38,7 +37,7 @@ object AppThemeSettings : ThemeSettings {
 }
 
 /**
- * `:app` 的字体家族 —— `:ui-kit` 的 [ThemeRuntime] 经 [ThemeFonts] 注入（B4c2）。
+ * `:app` 的字体家族 —— `:ui-kit` 的 [com.branchbase.uikit.theme.ThemeRuntime] 经 [ThemeFonts] 注入（B4c2）。
  *
  * 档位与字体字节都在这一侧（`FontRuntime` + `composeFamily`）：模块只问「此刻是哪个家族」
  * 与「什么时候变了」。变化流**不带值**（`Flow<Unit>`）：家族要按 `Context` 解析，

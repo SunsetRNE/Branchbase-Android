@@ -94,8 +94,12 @@ python3 tools/i18n/check-i18n.py
 
 **`--list` 是最常用的入口**：它按文件列出候选，用序号编翻译表可以避免手抄中文出错。
 
-**`extract.py` 只写 `:app` 的资源**（`VALUES` / `VALUES_EN` 两个常量写死）。库模块
-（`:downloader` / `:imageviewer`）的资源要手工建 —— 见 §五 的「库模块资源命名」。
+**`extract.py` 的资源跟着源码所属模块走**：`feature-browse/src/main/java/…` 写
+`feature-browse/src/main/res/…`，`:app` 写 `app/src/main/res/…`；R 的包名取该模块的 `namespace`。
+新模块要同时建 `values/` 与 `values-en/`（`check-i18n.py` 按模块逐对校验键集合与覆盖率）——
+见 §五 的「库模块资源命名」。
+翻译表仍以**字面量**为键、一个 literal 一行：同一字面量在不同模块用了不同资源名时，
+表只能管其中一个名字（当前已知：`私有` / `我的`），新模块起名时优先复用已有名字。
 
 ## 五、已确立的范式
 

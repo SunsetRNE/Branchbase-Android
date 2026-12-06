@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.core.AvatarCache
 import com.branchbase.core.AvatarMemory
 import com.branchbase.theme.Primer
-import com.branchbase.uikit.theme.iconTap
 
 /**
  * 统一头像组件（首页入口 / 个人页 / 账号管理 / 仓库贡献者共用）。
@@ -48,7 +47,7 @@ import com.branchbase.uikit.theme.iconTap
  * 缓存按 login 隔离，切换账号不会串头像；网页端换头像后用
  * [AvatarCache.refresh] 手动刷新（个人主页长按头像触发，`version` 递增 → 键随之变化）。
  *
- * ## 需要点击反馈时，用 [iconTap] 而不是直接传 clickable
+ * ## 需要点击反馈时，用 `iconTap` 而不是直接传 clickable
  *
  * 本组件是 `modifier.size(size).clip(CircleShape)` —— 调用方传进来的 modifier 排在 clip
  * **之前**，所以 `Modifier.clickable {}` 的点击节点落在圆形裁剪**外面**，水波纹会是正方形。

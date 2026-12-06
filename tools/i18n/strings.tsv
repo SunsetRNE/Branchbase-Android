@@ -841,7 +841,6 @@ ${snapshot.chars} 字符 · ${(fraction * 100).roundToInt()}%	%1$s characters ·
 常用仓库	Frequent repositories	label_frequent_repos
 暂无可用的仓库	No repositories available	state_no_my_repos
 暂无星标仓库	No starred repositories yet	state_no_starred_repos
-私有	Private	label_repo_private
 暂无最近活动	No recent activity yet	state_no_recent_activity
 搜索 GitHub	Search GitHub	hint_search_github
 夜深了	Working late	greet_late_night
@@ -888,7 +887,6 @@ PUT /contents 成功	PUT /contents succeeded	state_put_contents_ok
 未找到匹配结果	No matching results	state_no_results
 结果	results	label_results
 搜索或跳转	Search or jump to	hint_search_or_jump
-我的	Mine	label_mine
 仅显示包含此内容的部分文件路径。优化搜索以查看更多。	Only partial file paths containing this content are shown. Refine the search to see more.	note_paths_truncated
 匹配 $count 处	%1$s matches	label_match_count
 筛选	Filter	label_filter
@@ -942,7 +940,6 @@ $name（$syntax）	%1$s (%2$s)	label_name_syntax
 对比失败：无法读取 $base...$head	Comparison failed: cannot read %1$s...%2$s	error_compare_failed
 分支对比	Compare branches	label_branch_compare
 比较基准	Compare against	label_compare_base
-分支	Branches	label_branch_section
 远端	Remote	label_branch_remote
 领先	Ahead	label_compare_ahead
 落后	Behind	label_compare_behind
@@ -1383,8 +1380,6 @@ $count 个只在远端	%1$s remote-only	label_refs_remote_only_count
 读取中…	Loading…	home_todo_loading
 暂时取不到	Can't load	home_todo_failed
 网络似乎不通，数字可能不是最新的	The numbers may be out of date	home_todo_failed_hint
-展开	Expand	home_todo_expand
-收起	Collapse	home_todo_collapse
 已折叠	Collapsed	home_todo_state_collapsed
 已展开	Expanded	home_todo_state_expanded
 默认行为管理	Default behavior	settings_default_behavior
@@ -1424,9 +1419,7 @@ Git 基础解释	Git basics	action_git_basics
 协作仓库	Collaborations	label_collab_repos
 他人仓库	Others	label_other_repos
 搜索 owner 或仓库名	Search owner or repository	label_search_repos
-全部	All	action_filter_all
 我的	Mine	action_filter_mine
-协作	Shared	action_filter_collab
 他人	Others	action_filter_others
 共 %1$d 个 · 按最近推送排序	%1$d repositories · most recently pushed first	label_repos_total
 %1$d 个匹配	%1$d matches	label_repos_match
@@ -1440,10 +1433,6 @@ Git 基础解释	Git basics	action_git_basics
 GIT 入门 · 8 张卡	GIT BASICS · 8 CARDS	git_basics_eyebrow
 这一页只做统筹	This page only coordinates	git_basics_title
 真正的版本管理在仓库内的 Git 面板 —— 点仓库卡进入。这里只回答：拉了哪些、各在什么状态，以及这些词是什么意思。	Real version control lives in the Git panel inside a repository — tap a card to enter. Here we only answer: what you have, its state, and what these words mean.	git_basics_intro
-本地仓库	Local repository	topic_local_repo
-提交	Commit	topic_commit
-分支	Branch	topic_branch
-上游	Upstream	topic_upstream
 更新与推送	Pull & push	topic_sync
 撤销 / 删除	Undo / delete	topic_undo
 浅克隆	Shallow clone	topic_shallow
@@ -1459,7 +1448,6 @@ GIT 入门 · 8 张卡	GIT BASICS · 8 CARDS	git_basics_eyebrow
 分支（branch）	Branch	git_basics_card_3_title
 一条独立的提交线，main 只是当前所在的这一条。切分支不会丢掉未提交改动（脏工作区会先确认再切）；main / master 受保护，页内不提供删除。	An independent line of commits; main is just the one you are on. Switching never silently drops uncommitted changes (dirty trees ask first); main / master are protected and cannot be deleted here.	git_basics_card_3_body
 不要直接往 main 推 —— 建分支、推送、再合并进 main。main 只保留能发布的历史，回退和 review 都有地方落。	Do not push straight to main — branch, push, then merge into main. Keep main releasable so rollback and review have a place to land.	git_basics_card_3_tip
-团队开发推荐	Recommended for teams	git_basics_card_3_tip_label
 上游（upstream）	Upstream	git_basics_card_4_title
 这条本地分支对应哪个远端分支。第一次推送前必须指定；指定之后「领先 N / 落后 N」才有参照。	Which remote branch this local branch tracks. It must be set before the first push; only then do ahead/behind numbers mean anything.	git_basics_card_4_body
 第一次推送前先把上游设好；之后别用强制推送去绕开「落后」。	Set the upstream before the first push, and do not force-push your way around being behind.	git_basics_card_4_tip
@@ -1475,14 +1463,12 @@ GIT 入门 · 8 张卡	GIT BASICS · 8 CARDS	git_basics_eyebrow
 浅克隆与「加深」	Shallow clones and deepening	git_basics_card_8_title
 拉取默认只带最近一条历史（省流量）。提交图、文件历史读不全时会退到远端接口；需要完整历史时用「加深」，它在本地补齐、不消耗接口限额。	Cloning keeps only the latest history by default to save data. Graph and file history fall back to the API when incomplete; “deepen” fills history locally without using API quota.	git_basics_card_8_body
 只在需要完整历史时加深；平时浅克隆更省流量，提交图也会自动退到远端接口。	Deepen only when you need full history; shallow clones save data and the graph falls back automatically.	git_basics_card_8_tip
-刚刚	just now	time_just_now
 %1$d 分钟前	%1$d min ago	time_minutes_ago
 %1$d 小时前	%1$d h ago	time_hours_ago
 %1$d 天前	%1$d d ago	time_days_ago
 %1$d 个月前	%1$d mo ago	time_months_ago
 拉取远端提交	Pull remote commits	sub_update
 上传本地提交	Upload local commits	sub_push
-工作区改动	Working tree changes	sub_commit
 撤回最近一次提交	Drop the last commit	sub_undo
 未推送时升级确认	Confirms harder with unpushed commits	sub_delete
 去拉一个仓库	Clone one	action_start_clone
@@ -1492,10 +1478,8 @@ GIT 入门 · 8 张卡	GIT BASICS · 8 CARDS	git_basics_eyebrow
 协助者身份仓库	As a collaborator	label_collab_repos_v2
 团队身份仓库	Through a team	label_team_repos
 只读可访问	Read-only access	label_readonly_repos
-账号	Mine	action_filter_owner
 团队	Teams	action_filter_team
 只读	Read-only	action_filter_readonly
-复刻	Fork	label_fork
 不含复刻	Hide forks	action_hide_forks
 没有符合条件的仓库	No repositories match these filters	state_no_repo_filtered
 正在读取你的仓库…	Loading your repositories…	state_loading_repos

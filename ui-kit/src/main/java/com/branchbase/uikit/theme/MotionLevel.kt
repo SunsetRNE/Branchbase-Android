@@ -2,7 +2,6 @@ package com.branchbase.uikit.theme
 
 import android.content.Context
 import android.provider.Settings
-import com.branchbase.theme.UiProfile
 import com.branchbase.theme.UiProfileRuntime
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -13,11 +12,11 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * 用户可选的**动效档位**（运行时设置，设置 → 主题 → 动效）。
  *
- * ## 与 `UiProfile.motionEnabled` 的分工（两者不是一回事）
+ * ## 与 `UiProfile.tokens.motionEnabled` 的分工（两者不是一回事）
  *
  * | 来源 | 谁决定 | 作用 |
  * |------|--------|------|
- * | [UiProfile.Tokens.motionEnabled] | **构建期**（`-PuiProfile=accessible`） | 这个 APK 是不是「以可访问为准」的包 |
+ * | `UiProfileTokens.motionEnabled` | **构建期**（`-PuiProfile=accessible`） | 这个 APK 是不是「以可访问为准」的包 |
  * | [MotionLevel] | **运行时**（设置页，存 `SharedPreferences`） | 用户在同一个包里自己选 |
  * | 系统「动画缩放 / 移除动画」 | 系统设置 | 用户在系统层面的统一偏好，App 必须跟随 |
  *

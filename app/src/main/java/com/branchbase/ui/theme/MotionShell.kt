@@ -5,11 +5,10 @@ import com.branchbase.R
 import com.branchbase.ui.settings.motionLevel
 import com.branchbase.ui.settings.setMotionLevel
 import com.branchbase.uikit.theme.MotionLevel
-import com.branchbase.uikit.theme.MotionRuntime
 import com.branchbase.uikit.theme.MotionSettings
 
 /**
- * `:app` 的动效档位落盘 —— `:ui-kit` 的 [MotionRuntime] 经 [MotionSettings] 注入（B4c1）。
+ * `:app` 的动效档位落盘 —— `:ui-kit` 的 [com.branchbase.uikit.theme.MotionRuntime] 经 [MotionSettings] 注入（B4c1）。
  *
  * 键与存储仍是 `SettingsKeys` 那一处（`AppPrefs`，设置项落盘键的唯一声明处）；模块只认接口，
  * 不碰资源类、也不碰偏好存储。`MainActivity` 在 `MotionRuntime.init` **之前**装上，

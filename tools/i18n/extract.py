@@ -21,8 +21,11 @@
     # 先空跑，看会改什么
     python3 tools/i18n/extract.py --file app/src/main/java/.../Foo.kt
 
-    # 真改（同时写 strings.xml / strings-en.xml）
+    # 真改（资源写进该文件所属模块的 res/values 与 res/values-en）
     python3 tools/i18n/extract.py --file ... --apply
+
+资源跟着源码所属模块走（`feature-browse/src/main/java/…` 的文案写进
+`feature-browse/src/main/res/…`），R 的包名取该模块 `build.gradle.kts` 的 `namespace`。
 
 翻译表格式（TSV，`#` 开头是注释）：
 
@@ -44,8 +47,41 @@ _spec = importlib.util.spec_from_file_location('sc', SCANNER)
 sc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sc)
 
-VALUES = os.path.join(ROOT, 'app', 'src', 'main', 'res', 'values', 'strings.xml')
-VALUES_EN = os.path.join(ROOT, 'app', 'src', 'main', 'res', 'values-en', 'strings.xml')
+def module_of(src_path):
+    """Kotlin 文件所属的模块目录名（`app` / `feature-browse` …）。"""
+    parts = os.path.relpath(src_path, ROOT).split(os.sep)
+    return parts[0] if len(parts) > 2 and parts[1:3] == ['src', 'main'] else 'app'
+
+
+def res_paths_for(src_path):
+    """该文件所属模块的 (values/strings.xml, values-en/strings.xml)。
+
+    资源**跟着代码走**（「谁独占谁拥有」，见 feature-browse/src/main/res/values/strings.xml
+    的文件头注释）：`feature-browse/src/main/java/…` 的文案写进
+    `feature-browse/src/main/res/…`，`:app` 的写进 `app/src/main/res/…`。
+    旧实现把这两个路径写死成 :app，模块的 res 永远抽不进去。
+    """
+    module = module_of(src_path)
+    res = os.path.join(ROOT, module, 'src', 'main', 'res')
+    paths = (os.path.join(res, 'values', 'strings.xml'),
+             os.path.join(res, 'values-en', 'strings.xml'))
+    if not os.path.isfile(paths[0]):
+        raise SystemExit('%s 没有 res/values/strings.xml —— 模块要抽文案得先建资源目录' % module)
+    if not os.path.isfile(paths[1]):
+        raise SystemExit('%s 缺 res/values-en/strings.xml —— 英文镜像必须与默认语言同键' % module)
+    return paths
+
+
+def module_namespace(src_path):
+    """模块 R 的包名（各模块 build.gradle.kts 的 namespace）；取不到退回 :app 的 com.branchbase。"""
+    module = module_of(src_path)
+    gradle = os.path.join(ROOT, module, 'build.gradle.kts')
+    if os.path.isfile(gradle):
+        with open(gradle, encoding='utf-8') as fh:
+            m = re.search(r'^\s*namespace\s*=\s*"([^"]+)"', fh.read(), re.M)
+        if m:
+            return m.group(1)
+    return 'com.branchbase'
 
 # Kotlin 模板里的两段：${expr} 与 $ident（后者只吃标识符）
 TEMPLATE_RE = re.compile(r'\$\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}|\$([A-Za-z_]\w*)')
@@ -357,8 +393,8 @@ def apply_edits(src, edits):
     return src
 
 
-def ensure_imports(src):
-    """补 stringResource 与 R 的 import（已存在则不动）。"""
+def ensure_imports(src, src_path):
+    """补 stringResource 与 R 的 import（已存在则不动；R 的包名按模块 namespace）。"""
     if 'import androidx.compose.ui.res.stringResource' not in src:
         anchor = 'import androidx.compose.runtime.Composable'
         if anchor in src:
@@ -366,16 +402,18 @@ def ensure_imports(src):
         else:
             src = re.sub(r'^(import .*\n)', r'\1import androidx.compose.ui.res.stringResource\n',
                          src, count=1, flags=re.M)
-    if re.search(r'^import com\.branchbase\.R$', src, re.M) is None:
+    r_import = 'import %s.R' % module_namespace(src_path)
+    if re.search(r'^%s$' % re.escape(r_import), src, re.M) is None:
         m = re.search(r'^import com\.branchbase\.', src, re.M)
         if m:
-            src = src[:m.start()] + 'import com.branchbase.R\n' + src[m.start():]
+            src = src[:m.start()] + r_import + '\n' + src[m.start():]
         else:
-            src = re.sub(r'^(import .*\n)', r'\1import com.branchbase.R\n', src, count=1, flags=re.M)
+            src = re.sub(r'^(import .*\n)', lambda x: x.group(1) + r_import + '\n',
+                         src, count=1, flags=re.M)
     return src
 
 
-def write_resources(table, used):
+def write_resources(table, used, paths):
     """把本次用到的条目写进两个 strings.xml（追加在 </resources> 前）。
 
     ⚠️ 两边的处理**必须不同**：
@@ -384,7 +422,7 @@ def write_resources(table, used):
       对它再跑一遍 to_format 会把 `%1$s` 里的 `$s` 当模板吃掉，写成 `%1%1$s`
       （运行时会少一个参数、`String.format` 直接抛异常）。
     """
-    for path, idx in ((VALUES, 0), (VALUES_EN, 1)):
+    for path, idx in zip(paths, (0, 1)):
         src = open(path, encoding='utf-8').read()
         add = []
         for literal in used:
@@ -398,12 +436,12 @@ def write_resources(table, used):
             open(path, 'w', encoding='utf-8').write(src)
 
 
-def resync_resources(table):
+def resync_resources(table, paths):
     """按翻译表**重写**两个 strings.xml 里由表管理的条目（幂等，用于修表后回灌）。
 
     只碰表里有的资源名，手写的条目（如 settings_language）不受影响。
     """
-    for path, idx in ((VALUES, 0), (VALUES_EN, 1)):
+    for path, idx in zip(paths, (0, 1)):
         src = open(path, encoding='utf-8').read()
         for literal, (english, name) in table.items():
             text = to_format(literal)[0] if idx == 0 else english
@@ -453,10 +491,13 @@ def main():
         print('\n（空跑，未写盘；加 --apply 才生效）')
         return 0
 
-    out = ensure_imports(apply_edits(src, edits))
+    paths = res_paths_for(path)
+    out = ensure_imports(apply_edits(src, edits), path)
     open(path, 'w', encoding='utf-8').write(out)
-    write_resources(table, {e[4] for e in edits})
-    print('\n已写入 %s，并更新 values/strings.xml 与 values-en/strings.xml' % os.path.relpath(path, ROOT))
+    write_resources(table, {e[4] for e in edits}, paths)
+    print('\n已写入 %s，并更新 %s 与 %s'
+          % (os.path.relpath(path, ROOT), os.path.relpath(paths[0], ROOT),
+             os.path.relpath(paths[1], ROOT)))
     return 0
 
 

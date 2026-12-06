@@ -10,8 +10,12 @@
 #
 # 覆盖范围（手写、无 Macrobenchmark）：冷启动入口 + 首屏导航 + 三个顶层列表 + 仓库/搜索/
 # 设置这些高频页 + 首页依赖的缓存与 JSON 工具。规则按**类**给，避免把某个方法改名后失效。
-# 口径：宁少勿错 —— 不存在的类会让 `compile*ArtProfile` 失败，所以每一条都对着
-# `build/intermediates/built_in_kotlinc/perfBeta/.../classes` 核过类名。
+# 口径：宁少勿错 —— 但不存在的类**不会**让 `compile*ArtProfile` 失败：AGP 9.0.0 的 `**(**)`
+# 通配规则由 `com.android.tools.profgen.HumanReadableProfile.expandWildcards` 对着实际编译出的
+# class 文件展开，类不存在就匹配 0 个方法、整条规则被静默丢弃（465 删 `NavigationBar.kt` 后
+# 那条 `NavigationBarKt` 规则一直没报错，即此）。所以每条仍要对着
+# `build/intermediates/built_in_kotlinc/perfBeta/.../classes` 核过类名 —— 悬空规则只会让
+# profile 悄悄少一块，不会让构建变红。
 
 # ── 冷启动：Application → Activity → 根组合 ──────────────────────────────
 HSPLcom/branchbase/BranchbaseApp;-><init>()V
@@ -31,7 +35,6 @@ HSPLcom/branchbase/ui/settings/SettingsKeysKt;->**(**)
 # ── 根导航与页面切换（首帧之后立刻走到的路径）────────────────────────────
 HSPLcom/branchbase/ui/main/MainScreenKt;->**(**)
 HSPLcom/branchbase/ui/navigation/NavigationShellKt;->**(**)
-HSPLcom/branchbase/ui/navigation/NavigationBarKt;->**(**)
 HSPLcom/branchbase/ui/navigation/PageTransitionsKt;->**(**)
 HSPLcom/branchbase/ui/navigation/ImeInsetsKt;->**(**)
 HSPLcom/branchbase/uikit/LocalizedTextComposeKt;->**(**)

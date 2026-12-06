@@ -3,7 +3,7 @@ package com.branchbase.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * 高对比色板（`-PuiProfile=accessible` 时由 [BranchbaseTheme] 选中）。
+ * 高对比色板（`-PuiProfile=accessible` 时由 `:ui-kit` 的宿主主题 `BranchbaseTheme` 选中）。
  *
  * ## 只抬「读」的角色，不改品牌/语义填充
  *

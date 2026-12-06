@@ -645,7 +645,8 @@ UTC+8 把它算进 2026-11-30 的截止线。
   "publish": { "stable": true, "beta": false },
   "workflows": ["stable"],
   "signatureProbe": "release",
-  "modules": [":editor", ":translate", ":downloader", ":imageviewer", ":joblogs"],
+  "modules": [":editor", ":translate", ":downloader", ":imageviewer", ":theme-api",
+              ":ui-kit", ":feature-browse", ":core-json", ":joblogs"],
   "engine": "rust-core"
 }
 ```
@@ -1061,7 +1062,7 @@ sora-editor + TextMate + Gson / JCodings / 栈行号）。**没有 `-dontobfusca
 `baseline-prof.txt` 同名，少一层「source set 目录」概念。**不要**为了这个去建
 `baselineProf/` 目录。
 
-内容：40 条 `HSPL` 类级规则（`**(**)`），覆盖 Application/Activity、根组合与主题、根导航、
+内容：48 条 `HSPL` 类级规则（`**(**)`；473 删掉 1 条指向已删类的悬空规则后），覆盖 Application/Activity、根组合与主题、根导航、
 首页/通知/个人页三个顶层列表、仓库概览/提交图/README/代码页、搜索/设置、任务页，以及
 `PageCache` / `SearchCacheManager` / `RustBridge`。没有 Macrobenchmark 模块，本单**不硬造**
 （计划也没要求）。
@@ -1070,6 +1071,14 @@ sora-editor + TextMate + Gson / JCodings / 栈行号）。**没有 `-dontobfusca
 （R8 重写成人读文本）→ `expandPerfBetaArtProfileWildcards`。真实产物里
 `baseline.prof` 5,969 B + `baseline.profm` 729 B（perfBeta）。钉子：`BaselineProfileTest`（5 例）
 钉路径/入口/条数；CI 的 `apk-stats --require-baseline-profile` 钉产物。
+
+**悬空规则不会让构建失败（2026-12-06 核实，versionCode 473）**：`**(**)` 通配规则由
+`expand*ArtProfileWildcards` 对着实际编译出的 class 文件展开（AGP 9.0.0 内置的
+`com.android.tools.profgen.HumanReadableProfile.expandWildcards`）；类不存在时匹配 0 个方法，
+整条规则被**静默丢弃**，既不报错也不告警 —— 两个任务里唯一的失败分支是 `baseline-prof.txt`
+**语法解析错误**。465 删掉 `NavigationBar.kt` 后，`baseline-prof.txt`
+里那条 `NavigationBarKt` 规则一直没让 CI 变红，就是这条行为。所以别把「构建绿」当成「规则有效」；
+删类时顺手删规则（473 已删）。
 
 ### 11.3 1GB JVM 参数：实测下限不是 640m
 

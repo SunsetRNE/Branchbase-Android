@@ -176,6 +176,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `video_breakdown/` 只入库报告与派生图，源视频 / 音频进 `.gitignore`。
    只改文档、原型与索引，**无 Kotlin / Rust 源码变化**。
 
+⑤ **baseline 悬空规则 + 卫生三件**（2026-12-06，versionCode 473）：
+   ① 删 `baseline-prof.txt` 里指向已删类 `NavigationBarKt` 的规则，并把 AGP 9.0.0 的实际行为写进
+   `BUILD-NOTES` §11.2（通配规则对着实际 class 展开，类不存在静默丢弃，不报错）；
+   ② 模块 skill 三条过期口径（模块自己的 `R` / `browseText` 两族键 / 466 已删的 §4.1 接口）；
+   ③ `tools/` 三件：`extract.py` 改成按源码所属模块写 res 并按 `namespace` 取 `R`、`strings.tsv`
+   删 16 行重复字面量（表原本会让抽取工具 `SystemExit`）、`variants.json` 的 `modules` 补到 9 个库模块、
+   `fast-check.sh` 补 3 个有单测的模块；
+   ④ 4 处注释 / KDoc + 10 行未使用 import（`Avatar.kt` 的 `Primer` 实际在用，保留）。
+   只改文档 / 工具 / 注释，**无业务源码行为变化**。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -1811,7 +1821,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：472 → 424）
+## 三、`versionCode` 流水（当前：473 → 424）
+
+- **473**：baseline 悬空规则 + 卫生三件 —— 删 `NavigationBarKt` 规则并记录 AGP 行为；模块 skill 三条口径；
+  `tools/` 三件（extract.py 模块化 / strings.tsv 去重 / variants modules / fast-check 映射）；KDoc 与未使用 import。
+  只改文档 / 工具 / 注释，**无业务源码行为变化**。见 §二 2.0.2 ⑤。
 
 - **472**：设计原型与核验件收编 —— `design/` 四套原型 + `docs/specs/prototypes/home-redesign.md` +
   `review/issues-2-4-verification-2026-11-30.md` + 并发会话的模块化文档入库；`video_breakdown/` 只收报告与派生图；
