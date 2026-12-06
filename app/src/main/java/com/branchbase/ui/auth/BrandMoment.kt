@@ -100,7 +100,7 @@ import kotlin.math.sqrt
  */
 @Composable
 fun BrandLaunch(
-    /** 交接帧的窗口底色是否深色（系统深色；与 App 主题无关）。 */
+    /** 交接帧的窗口底色是否深色（启动窗口按系统 / 应用级夜间模式解析；App 深色档会把它设为 YES）。 */
     handoffDark: Boolean,
     /** API < 31：没有系统启动图标，图标圆与字形自己出现。 */
     iconAppears: Boolean,

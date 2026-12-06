@@ -73,10 +73,10 @@ class MainActivity : ComponentActivity() {
         ThemeRuntime.settings = AppThemeSettings
         ThemeRuntime.fonts = AppThemeFonts
         ThemeRuntime.init(applicationContext)
-        // 深色冷启动白闪（2026-11-24）：系统启动窗口用 manifest 主题画，里面是浅色底；
-        // 首帧之前先把 decor 底色改成**已存档位**对应的底色，避免深色用户看到一帧白。
-        // 真正兜住首帧的是 `Theme.kt` 的 SideEffect（Compose 一上屏就同步）；这里只是让
-        // 「从窗口创建到首帧」这段尽量短。values-night 的主题负责系统深色那一档的启动窗口。
+        // 深色冷启动白闪：系统启动窗口用 manifest 主题画，而系统只知道「系统深色」。
+        // `BranchbaseApp` 已把 App 档位同步成应用级夜间模式（`AppNightMode`，API 31+），
+        // 下一次启动窗口会按 App 档位解析；这里再把 decor 底色改成**已存档位**对应的底色，
+        // 让「窗口创建 → 首帧」这段尽量短。真正兜住首帧的是 `Theme.kt` 的 SideEffect。
         run {
             val systemDark = (resources.configuration.uiMode and
                 android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==

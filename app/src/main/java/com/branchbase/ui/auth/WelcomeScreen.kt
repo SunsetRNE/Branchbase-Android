@@ -161,25 +161,31 @@ private fun WelcomeContent(
             )
         }
 
-        // 品牌名 + 标语
-        Box(Modifier.offset(y = top + NameOffset).fillMaxWidth().padding(horizontal = WelcomePadding)) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    stringResource(R.string.app_name),
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Primer.TextPrimary,
-                    lineHeight = 32.sp,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.app_tagline),
-                    fontSize = 14.sp,
-                    color = Primer.TextTertiary,
-                    lineHeight = 20.sp,
-                )
+        // 品牌名 + 标语：**交接帧阶段不组合**。
+        // 它下面那枚 `RevealCover` 是 58dp 高的整块同色矩形（32 + 6 + 20），位置正好压在
+        // 160dp 交接图标的中段 —— 停在交接帧时会把字形啃成一张「脸」（2026-12-05 录屏
+        // 193–227 帧，`.local-plan/coldstart-20261205-2107/REPORT.md` B）。
+        // name 进度 > 0 才组合；此时遮罩 alpha ≈ 1，文字仍被完全盖住，淡入行为不变。
+        if (progress.name > 0f) {
+            Box(Modifier.offset(y = top + NameOffset).fillMaxWidth().padding(horizontal = WelcomePadding)) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        stringResource(R.string.app_name),
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Primer.TextPrimary,
+                        lineHeight = 32.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        stringResource(R.string.app_tagline),
+                        fontSize = 14.sp,
+                        color = Primer.TextTertiary,
+                        lineHeight = 20.sp,
+                    )
+                }
+                RevealCover(1f - progress.name)
             }
-            RevealCover(1f - progress.name)
         }
 
         // ① 授权登录（OAuth）② 密钥登录（PAT）

@@ -1,6 +1,6 @@
 # Branchbase 后续计划（唯一入口）
 
-> **最后更新**：2026-12-06 · `main` 到 **473** · 正式版 [`v2.0.2`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.2)（已发布，latest，8 附件）
+> **最后更新**：2026-12-06 · `main` 到 **474** · 正式版 [`v2.0.2`](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.0.2)（已发布，latest，8 附件）
 > **当前状态**：**已解除「暂缓」**。382–422 已全部落在 `main` 并通过 CI / Beta；M2 418 完成
 > `v2.0.1` 的签收归档（已验 / 未验见 `docs/specs/VERSION-NOTES.md` §二 ⓬）；426 落地 Phase 2
 > （`publish` 附件清单与发布页渠道表读 `tools/build/variants.json`）；427–433 是应用监控、OAuth
@@ -16,7 +16,7 @@
 > **437 / 438 / 439 / 440 是四单构建提速**（交接清单改推导、`r8-floor` 与 `rust` 门禁改条件触发、
 > `dev` / `trial` 编译腿改只读缓存、本地快循环、perfBeta 抬内存、Beta 两段式发布、
 > `package-perf` 只读缓存、规格 §4.3 模块 ABI 口径）；**441 / 442 是登录引导重构与其真机修复八处**。
-> `versionName` **2.0.2**、`versionCode` **473**（排单同步 + 材料收编 + 卫生修账）；正式版 `v2.0.2` 已由 `build-release.yml` 发布
+> `versionName` **2.0.2**、`versionCode` **474**（排单 + 收编 + 卫生 + 冷启动 A/B）；正式版 `v2.0.2` 已由 `build-release.yml` 发布
 > （tag `v2.0.2`，8 附件）。**446 落地 B4a**（`MarkdownBody` 纯渲染搬进 `:feature-browse`，
 > 模块挂 compose 编译器插件 + `:theme-api` / `:ui-kit` 依赖，两处文案改走 `LocalBrowseStrings`）。
 > **B4 由用户裁决拆成三单**：B4a = 446 + 447 修复（已落地）、**B4b = 448（已落地：`ReadmeWebView` 能力注入 +
@@ -60,7 +60,7 @@
 > **467–470 是热修与发版**：467 正文页鉴权委派自我递归（`ReadmeShell` 的 `StackOverflowError`，限定名 + 行为钉子）、
 > 468 Git TLS 初始化三态（`CertStoreState` + libgit2 原文 + E36 显式回退；`Passthrough` 放行缺口未改）、
 > 469 `v2.0.2` 发版准备、470 正式包真机复验（TLS callback-only、clone / push、README 无闪退）。
-> **471 是排单同步、472 是设计 / 核验材料收编、473 是 baseline 悬空 + 卫生三件**（都无业务行为变化）；**下一单从 474 起**：冷启动 A/B，
+> **471 排单同步 / 472 材料收编 / 473 卫生修账 / 474 冷启动 A、B**；**下一单从 475 起**：冷启动 C、D + 搜索预填，
 > 之后才谈 `:appLite` 壳（插件化双路是长期方向，见 §五.8；lite 前置见 BACKLOG task-7）。
 > 449 插了一单登录引导真机修复二；450 空号（并发会话的 451 先落地，版本码只涨不退）。
 > **给后续 Agent**：先读这份文件。计划只写在这里，细节用文末指针跳转，不要在别处再拆一份计划。
@@ -381,12 +381,13 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
       B5a 明确不落实现 —— 到本单仍零实现 / 零调用方 / 零测试；形状也是页面时代的快照，对插件化两条路都不合用。
       契约按真实调用重新定义（见 §五.8）。`:app` 零改动；**改变了模块 ABI**（少 5 个公开类型）。
       之后才建 `:appLite` 壳（规格 §5：注册表加 `appModule` 时再开）。
-  14. **467–473** ✅ **467–470 已落地；471 = 排单同步、472 = 材料收编、473 = 卫生修账**：467 正文页鉴权委派自我递归
+  14. **467–474** ✅ **467–470 已落地；471 = 排单同步、472 = 材料收编、473 = 卫生修账、474 = 冷启动 A/B**：467 正文页鉴权委派自我递归
       （`ReadmeShell` 限定名 + 行为钉子，真机 `StackOverflowError` 修复）、468 Git TLS 初始化三态
       （`CertStoreState` + libgit2 原文 + E36 显式回退；`Passthrough` 放行缺口未改，另立单）、
       469 `v2.0.2` 发版准备、470 正式包真机复验（TLS callback-only、clone / push、README 无闪退）、
-      471 文档回写、472 收编设计原型与核对件、473 删 baseline 悬空规则 + 模块 skill / tools / KDoc 卫生（无业务行为变化）。
-      **下一单 474**：冷启动 A（深色启动白屏）/ B（交接帧遮罩），见本地排单 §六十六 D 表；
+      471 文档回写、472 收编设计原型与核对件、473 删 baseline 悬空规则 + 卫生三件、
+      474 冷启动 A（应用级夜间模式）/ B（交接帧品牌名遮罩）。
+      **下一单 475**：冷启动 C（首帧右移）/ D（假空态）+ 搜索预填，见本地排单 §六十六 D 表；
       **`:appLite` 仍未开**：前置是变体注册表加 `appModule` 与本地排单 task-7 的三问（取数路线 / 注册表时机 / split package）。
 - 每批验收：`:app:testDebugUnitTest` + 相关模块测试 + `assembleDebug` / `assemblePerfBeta` +
   `apk-stats.py` + i18n / EN 门禁 + 真机冒烟，CI / Beta 全绿再进下一批（细节见规格 §5 / §6）。

@@ -33,6 +33,9 @@ object AppThemeSettings : ThemeSettings {
     override fun write(context: Context, mode: ThemeMode) {
         AppPrefs.get(context).edit().putString(KEY_MODE, mode.storageKey).apply()
         cached = mode
+        // 下一次冷启动的启动窗口由系统按应用级夜间模式解析（API 31+）——改档位时同步过去，
+        // 否则深色档用户下次启动仍会先白一下（见 AppNightMode）。
+        AppNightMode.apply(context, mode)
     }
 }
 

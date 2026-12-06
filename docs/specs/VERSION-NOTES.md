@@ -186,6 +186,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    ④ 4 处注释 / KDoc + 10 行未使用 import（`Avatar.kt` 的 `Primer` 实际在用，保留）。
    只改文档 / 工具 / 注释，**无业务源码行为变化**。
 
+⑥ **冷启动 A / B**（2026-12-06，versionCode 474）：
+   ① **深色冷启动白屏**：新增 `AppNightMode`（API 31+，`UiModeManager.setApplicationNightMode`），
+   `BranchbaseApp.onCreate` 按已存档位同步一次、`AppThemeSettings.write` 改档位时再同步一次 ——
+   系统在**下一次**冷启动按 `values-night` 解析启动窗口（本次启动的启动窗口在进程起来前已画好，
+   改不了；首帧后仍由 `Theme.kt` 的 SideEffect 兜底）。API < 31 无此入口，不做兜底。
+   ② **交接帧被品牌名遮罩啃掉中段**：`WelcomeContent` 的品牌名块改为 `progress.name > 0f` 才组合 ——
+   58dp 同色 `RevealCover` 不再压在 160dp 交接图标中段（2026-12-05 录屏 193–227 帧的「脸」）。
+   新增 `AppNightModeTest` 4 条（三档映射 / 启动同步 / 改档同步 / 交接帧不组合）。
+   真机复验未做（装 474 beta 后看第二次冷启动的 system splash）。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -1821,7 +1831,10 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：473 → 424）
+## 三、`versionCode` 流水（当前：474 → 424）
+
+- **474**：冷启动 A / B —— 应用级夜间模式（启动窗口按 App 档位，API 31+）+ 交接帧品牌名遮罩
+  改为 name 进度 > 0 才组合；新增 `AppNightModeTest` 4 条。见 §二 2.0.2 ⑥。
 
 - **473**：baseline 悬空规则 + 卫生三件 —— 删 `NavigationBarKt` 规则并记录 AGP 行为；模块 skill 三条口径；
   `tools/` 三件（extract.py 模块化 / strings.tsv 去重 / variants modules / fast-check 映射）；KDoc 与未使用 import。

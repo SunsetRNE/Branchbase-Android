@@ -22,6 +22,8 @@ import com.branchbase.ui.log.CrashCapture
 import com.branchbase.ui.log.ExitWatch
 import com.branchbase.ui.log.LogManager
 import com.branchbase.ui.log.Logger
+import com.branchbase.ui.theme.AppNightMode
+import com.branchbase.ui.theme.AppThemeSettings
 import com.branchbase.translate.TranslateSettings
 
 /**
@@ -54,6 +56,12 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
         // 基线，而整份 907 行日志里 `[Reach]` 只出现过 1 次。init 幂等，`MainActivity` 那次是兜底。
         Logger.startupOnce("log-init", "启动 ▸ 日志初始化（建目录 / 清历史）")
         LogManager.init(this)
+
+        // 应用级夜间模式（API 31+）：把已存档位同步给系统，**下一次**冷启动的启动窗口才会
+        // 按 App 档位解析。深色档 + 系统浅色时，旧行为是 system splash 与 App 交接帧一起白 ≈1.8 s
+        // （2026-12-05 录屏）；本行让系统在下一个启动窗口就取到深色主题。
+        AppNightMode.apply(this, AppThemeSettings.read(this))
+        Logger.startupOnce("app-night-mode", "启动 ▸ 应用级夜间模式（API 31+，按已存档位）")
 
         // Rust 引擎（`.so` 10.74 MiB + CA 186 KiB + 代理重放）在后台单飞启动：
         // 416 里这一串同步压在 MainActivity 的首帧前，任何一次慢 IO 都会直接推迟首帧。
