@@ -161,6 +161,12 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `git push main`（auto-green）**成功**；正文页 README 装载 53,905 B、无 `StackOverflowError`。
    只改文档（NOTES §10.5 / §11.剩余 / 引擎文档 note），**无 Kotlin / Rust 源码变化**。
 
+③ **排单与计划回写**（2026-12-06，versionCode 471）：`PLAN.md` 头与 §二.3 回写到 **471**（含 `v2.0.2`
+   发版与 467–470 的落地记录）/ 下一单 **472**，并补记 467–470（正文页递归 / TLS 三态 / 发版 / 真机复验）；同步 `version.properties` 注释。
+   冷启动手感四项（深色启动白屏 / 交接帧遮罩 / 首页首帧右移 / 假空态）与「搜索预填」（首页落地的必要条件）
+   登记在本地排单 task-12 / task-13（`.local-plan/` 不入库，不占版本号）。
+   只改 `PLAN.md` / `VERSION-NOTES.md` / `version.properties`，**无 Kotlin / Rust 源码变化**。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -1796,7 +1802,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：470 → 424）
+## 三、`versionCode` 流水（当前：471 → 424）
+
+- **471**：排单与计划回写 —— `PLAN.md` 头（`main` 471 / `v2.0.2` / 下一单 472）与 §二.3 补记 467–470；
+  冷启动手感四项与搜索预填登记在本地排单（`.local-plan/` 不入库）。只改文档，**无 Kotlin / Rust 源码变化**。
+  为什么只 +1：文档同步也算一次提交（§一.4）。见 §二 2.0.2 ③。
 
 - **470**：`v2.0.2` 正式包真机复验记录（TLS 三态 + clone + push）—— 正式包 `com.branchbase`（`7b82744`）
   18:53 日志包：TLS 启动为 callback-only WARN 带 libgit2 原文 `x509 certificate routines::BIO lib`；
