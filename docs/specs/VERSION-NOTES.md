@@ -1745,11 +1745,44 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
        在单槽 20 分钟上限被杀（exit 124，本机限制，不是用例失败）。
      - **未做**：真机复验（纯 Kotlin 逻辑，单测已直接覆盖委派目标）。
 
+     ㊸ **TLS 证书初始化三态 + libgit2 原文 + GitHub 中间证书显式回退**
+     （2026-12-06，versionCode 468）：
+     Android 上 vendored OpenSSL 被 `openssl-src` 强制 `no-stdio`（真机证据见
+     `docs/specs/git-tls-ca-NOTES.md` §3 / §10），`SSL_CTX_load_verify_locations(文件)` 必然失败
+     → `GIT_OPT_SET_SSL_CERT_LOCATIONS` 恒失败。旧实现把它当 `Err`，并用 `.is_ok()` 丢掉
+     libgit2 原文 —— 启动日志既说谎又无法归因。
+
+     - **取证 D**：`set_ssl_cert_file` 失败保留 `git2::Error` 原文；`init_ssl_certs` 返回
+       `Result<CertStoreState>`（`StoreApplied` / `StoreUnavailable(detail)` / `Err`），
+       只有证书文件写失败才是真 `Err`。
+     - **语义 A**：JNI 状态串 `""` / `callback-only:<原文>` / `ERROR:…`（签名不变）；
+       Kotlin 新增 `GitSslInit` 三态解析，`RustRuntime` 改为如实日志（callback-only 是成功，
+       只有真失败才 ERROR；旧「HTTPS 可能失败」误报删除）。`awaitReady()` 语义不变。
+     - **证书链**：`ca_certs()` 把 `sectigo-e36.pem` 接成显式回退（subject+issuer 去重）。
+       **事实更正**：`cacert.pem` 自 `b26d684` 起已含 E36（121 根 + E36），GitHub 链**基线就能验通**，
+       本单不是「从不验通变能验通」；**没有**把 `Passthrough` 改成拒绝（那会打断所有未收录中间证书的
+       站点）。`Passthrough` 放行是**已知安全缺口**，单独立项（NOTES §5.2 / §11.E）。
+     - **测试**：Rust `LD_PRELOAD=/tmp/link_shim.so cargo test --offline` → **154 lib + 35 集成**
+       （含新增 6 条：判定矩阵 / 三态 / 幂等 / 写失败 / E36 链）；Kotlin 窄跑 `GitSslInitTest`（5）+
+       `JniSignatureTest`（3）= **8/8 绿**（JNI 签名未变）。真链离线核对用 `openssl s_client`
+       （动态证书未入库）。
+     - **未做**：CI 重建 `.so` 后的真机复验（预期 callback-only WARN 带 libgit2 原文、旧失败日志消失）；
+       方案 B（升 libgit2 + `GIT_OPT_ADD_SSL_X509_CERT` + `SSL_VERIFY_PEER` + 中间证书管理）未做。
+
+
 
 
 ---
 
-## 三、`versionCode` 流水（当前：467 → 424）
+## 三、`versionCode` 流水（当前：468 → 424）
+
+- **468**：TLS 证书初始化三态 + 保留 libgit2 原文 + GitHub 中间证书显式回退 ——
+  `init_ssl_certs` 返回 `Result<CertStoreState>`（store 应用 / Android `no-stdio` 降级 / 证书文件写失败），
+  JNI 状态串 `""` / `callback-only:<原文>` / `ERROR:`（签名不变），Kotlin 新增 `GitSslInit` 三态解析、
+  `RustRuntime` 如实打日志（旧「HTTPS 可能失败」误报删除）；`ca_certs()` 把 `sectigo-e36.pem` 接成
+  显式回退（bundle 自 `b26d684` 已含 E36，GitHub 链基线可验通，行为不变）；`Passthrough` 放行缺口未改，
+  单独立项。验证：Rust 154 lib + 35 集成（新增 6 条）、Kotlin `GitSslInitTest` 5 + `JniSignatureTest` 3
+  全绿。见 §二 2.0.1 ㊸。为什么只 +1：初始化/日志语义 + 一处显式回退，`versionName` 不动。
 
 - **467**：正文页鉴权委派自我递归 —— `ReadmeShell.kt` 的 `AppBrowseServices.authorizationFor`
   写成不带限定名的同名调用（同名成员遮蔽顶部 `import com.branchbase.core.authorizationFor`）→ 无限递归；

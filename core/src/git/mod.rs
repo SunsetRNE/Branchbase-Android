@@ -859,13 +859,34 @@ use std::sync::OnceLock;
 use openssl::nid::Nid;
 use openssl::x509::X509;
 
-/// 内置 Mozilla CA bundle 解析（一次性，include_bytes 打包）
+/// 内置证书链解析（一次性，include_bytes 打包）。
+///
+/// 内容 = `cacert.pem`（Mozilla 根 121 张 + `b26d684` 追加在末尾的 **E36 中间证书**）
+/// 再加独立文件 `sectigo-e36.pem` 作为**显式回退**（去重；内容与 bundle 末尾那张逐字节相同）。
+/// 为什么需要中间证书：Mozilla roots 包只有根，真 GitHub 链是
+/// `github.com` → `Sectigo Public Server Authentication CA DV E36`（中间）→
+/// `Sectigo Public Server Authentication Root E46`（bundle 里有根）。[`verify_cert_chain`]
+/// 逐级按 issuer 找，列表里没有 E36 就找不到 issuer → GitHub 链验不通
+/// （b26d684 之前就是靠 `Passthrough` 放行才没坏，见 NOTES §5.2）。
 static CA_CERTS: OnceLock<Vec<X509>> = OnceLock::new();
 
 fn ca_certs() -> &'static Vec<X509> {
     CA_CERTS.get_or_init(|| {
-        let bundle = include_bytes!("../certs/cacert.pem");
-        X509::stack_from_pem(bundle).unwrap_or_default()
+        let mut certs =
+            X509::stack_from_pem(include_bytes!("../certs/cacert.pem")).unwrap_or_default();
+        if let Ok(intermediate) = X509::from_pem(include_bytes!("../certs/sectigo-e36.pem")) {
+            // 去重：bundle 哪天自己也带上中间证书时不重复进列表
+            let already = certs.iter().any(|c| {
+                c.subject_name().try_cmp(intermediate.subject_name()).ok()
+                    == Some(std::cmp::Ordering::Equal)
+                    && c.issuer_name().try_cmp(intermediate.issuer_name()).ok()
+                        == Some(std::cmp::Ordering::Equal)
+            });
+            if !already {
+                certs.push(intermediate);
+            }
+        }
+        certs
     })
 }
 
@@ -970,8 +991,39 @@ fn verify_cert_chain(leaf: &X509) -> bool {
     false
 }
 
-/// libgit2 certificate_check 回调：验证通过 → Ok；否则交还 libgit2（其 openssl 后端会失败，
-/// 不会静默放行不安全的连接）
+/// `check_cert` 的判定：**主机名匹配 + 链验证通过，两项都满足才 `Accept`**。
+///
+/// 抽成纯函数是为了把矩阵钉死（四条路径各有单测）。⚠ 但要清楚 `Passthrough` 的真实语义：
+/// libgit2 1.7.2 的 OpenSSL 后端以 `SSL_VERIFY_NONE` 建连、`check_certificate()` 对
+/// `GIT_PASSTHROUGH` 只在 `is_valid == false` 时拒绝 —— 于是「主机名匹配、链不可信」的证书
+/// 会被**当成通过**（`docs/specs/git-tls-ca-NOTES.md` §5.2）。也就是说：
+///
+/// - `Accept`（链在 bundle 里走得通）是**真校验**；
+/// - `Passthrough` 是**已知安全缺口**，不是「拿不准就让 libgit2 再验一次」。
+///
+/// 为什么这一版不把 `Passthrough` 直接换成 `Err`：任何「中间证书不在 bundle 里」的站点
+/// （GitHub 轮换中间证书、其他站点、企业 CA）都会被一刀切打断。全量修复需要中间证书管理 /
+/// `SSL_VERIFY_PEER` / `GIT_OPT_ADD_SSL_X509_CERT` 的配套设计，另立单，见 NOTES §5.2 / §11。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CertDecision {
+    /// 两项都过：`CertificateOk`（真校验通过）。
+    Accept,
+    /// 否则交还 libgit2 —— 在 1.7.2 下等价于**放行**（已知缺口，见上）。
+    Passthrough,
+}
+
+fn certificate_decision(hostname_ok: bool, chain_ok: bool) -> CertDecision {
+    if hostname_ok && chain_ok {
+        CertDecision::Accept
+    } else {
+        CertDecision::Passthrough
+    }
+}
+
+/// libgit2 certificate_check 回调：两项都过 → `CertificateOk`；否则 `CertificatePassthrough`。
+///
+/// ⚠ `Passthrough` 在 libgit2 1.7.2 下**等于放行**（§5.2 的已知安全缺口），本单不改这个形状
+/// （改了会打断当前 HTTPS 链，理由见 [`certificate_decision`]）。非 X509 证书同样 `Passthrough`。
 fn check_cert(
     cert: &git2::cert::Cert<'_>,
     host: &str,
@@ -982,11 +1034,10 @@ fn check_cert(
     let Ok(leaf) = X509::from_der(x509_cert.data()) else {
         return Ok(git2::CertificateCheckStatus::CertificatePassthrough);
     };
-    if hostname_matches(&leaf, host) && verify_cert_chain(&leaf) {
-        Ok(git2::CertificateCheckStatus::CertificateOk)
-    } else {
-        Ok(git2::CertificateCheckStatus::CertificatePassthrough)
-    }
+    Ok(match certificate_decision(hostname_matches(&leaf, host), verify_cert_chain(&leaf)) {
+        CertDecision::Accept => git2::CertificateCheckStatus::CertificateOk,
+        CertDecision::Passthrough => git2::CertificateCheckStatus::CertificatePassthrough,
+    })
 }
 
 // ── 决策页面支持 API（对齐 docs/specs/decision-pages-design.md §6） ──
@@ -1771,10 +1822,53 @@ pub fn libgit2_proxy_url(configured: Option<&str>) -> Option<String> {
     }
 }
 
-/// 初始化 TLS 证书信任：把内置 Mozilla CA bundle 写入 {dir}/branchbase-cacert.pem，
-/// 并注入 libgit2（openssl 后端）。Android 系统无 OpenSSL 兼容的 CA 路径，必须自备。
-/// 全局生效一次，供 clone/pull/push 所有 HTTPS 连接使用。
-pub fn init_ssl_certs(dir: &str) -> Result<()> {
+/// `init_ssl_certs` 里「CA 装进 libgit2/OpenSSL store」这一步的结果（**三态里的前两态**；
+/// 第三态是 [`init_ssl_certs`] 的 `Err`）。
+///
+/// 为什么不是 `bool`：Android 上 vendored OpenSSL 被 `openssl-src` 强制 `no-stdio` 编译，
+/// `SSL_CTX_load_verify_locations(文件)` 必然失败（根因与真机证据见
+/// `docs/specs/git-tls-ca-NOTES.md` §3 / §10）；而真正生效的信任是 [`check_cert`] 用内存里
+/// 的内置 bundle 自验链。把这件事记成「初始化失败」会让启动日志说谎，也会把**真正**的失败
+/// （证书文件写不进）淹没在同一行里。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CertStoreState {
+    /// CA bundle 已装进 libgit2/OpenSSL 的全局 store（host / 桌面平台走这条）。
+    StoreApplied,
+    /// 装不进 store（Android `no-stdio`）；信任走 [`check_cert`] 回调。
+    /// `detail` 是 libgit2 的**原文**（曾经被 `.is_ok()` 丢掉，导致这条旧账多年无法归因）。
+    StoreUnavailable(String),
+}
+
+impl CertStoreState {
+    /// JNI 状态串契约（`nativeGitInitSsl` 的返回值）：
+    ///
+    /// - `""` —— store 已装载（与旧成功形状相同，旧 `.so` 兼容）；
+    /// - `"callback-only:<libgit2 原文>"` —— store 不可用，信任改由证书回调校验；
+    /// - 真失败不在这里：`Err` 由 `into_jstring` 统一折成既有 `ERROR:<CODE>:<message>` 约定。
+    pub fn status_token(&self) -> String {
+        match self {
+            CertStoreState::StoreApplied => String::new(),
+            CertStoreState::StoreUnavailable(detail) => format!("callback-only:{detail}"),
+        }
+    }
+}
+
+/// 把 `set_ssl_cert_file` 的结果映射成 [`CertStoreState`]（纯函数，可单测）。
+///
+/// 泛型只为了让单测能不碰 libgit2 全局状态：真实调用传 `git2::Error`，测试传 `String`。
+fn cert_store_state_from<E: std::fmt::Display>(
+    result: std::result::Result<(), E>,
+) -> CertStoreState {
+    match result {
+        Ok(()) => CertStoreState::StoreApplied,
+        Err(e) => CertStoreState::StoreUnavailable(e.to_string()),
+    }
+}
+
+/// 把内置 Mozilla CA bundle 写到 `{dir}/branchbase-cacert.pem`（内容幂等），返回文件路径。
+///
+/// 写失败是**真错误**（`Err`），不是「Android 上装不进 store」那一类可接受的降级。
+fn ensure_bundle_file(dir: &str) -> Result<std::path::PathBuf> {
     use std::io::Write;
 
     let bundle: &[u8] = include_bytes!("../certs/cacert.pem");
@@ -1794,6 +1888,24 @@ pub fn init_ssl_certs(dir: &str) -> Result<()> {
         f.write_all(bundle)
             .map_err(|e| CoreError::Other(format!("写证书失败: {e}")))?;
     }
+    Ok(path)
+}
+
+/// 初始化 TLS 证书信任：把内置 Mozilla CA bundle 写入 {dir}/branchbase-cacert.pem，
+/// 并尝试注入 libgit2（openssl 后端）。Android 系统无 OpenSSL 兼容的 CA 路径，必须自备。
+/// 全局生效一次，供 clone/pull/push 所有 HTTPS 连接使用。
+///
+/// ## 返回三态（D 取证 + A 修复，2026-12-06）
+///
+/// 1. `Ok(StoreApplied)` —— CA 已装进 OpenSSL store；
+/// 2. `Ok(StoreUnavailable(detail))` —— **成功但降级**：Android `no-stdio` 下
+///    `GIT_OPT_SET_SSL_CERT_LOCATIONS` 必然失败（根因见 `git-tls-ca-NOTES.md` §3），
+///    信任由 [`check_cert`] 回调完成；`detail` 保留 libgit2 原文，供日志归因；
+/// 3. `Err(...)` —— **证书文件写失败**（目录不可建 / 文件不可写），真错误。
+///
+/// 之前把第 2 种当 `Err`，还 `.is_ok()` 丢掉了 libgit2 的原文 —— 启动日志因此既撒谎又无法排障。
+pub fn init_ssl_certs(dir: &str) -> Result<CertStoreState> {
+    let path = ensure_bundle_file(dir)?;
 
     // 把 CA bundle 装进 libgit2/OpenSSL 的全局校验库（`GIT_OPT_SET_SSL_CERT_LOCATIONS`）。
     //
@@ -1809,16 +1921,15 @@ pub fn init_ssl_certs(dir: &str) -> Result<()> {
     //
     // 只做一次：这是 libgit2 的进程级全局状态，路径在进程内固定；重复写没有意义，
     // 并发调用反而要自己负责同步（`std::sync::OnceLock` 顺手把这件事办了）。
-    static APPLIED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let applied = *APPLIED.get_or_init(|| {
-        // SAFETY: `git2::opts::set_ssl_cert_file` 会先 `git_libgit2_init`，且这里在
-        // 任何 fetch/push 之前、由 `OnceLock` 保证只执行一次 —— 满足「外部同步」的要求。
-        unsafe { git2::opts::set_ssl_cert_file(path.as_path()).is_ok() }
-    });
-    if !applied {
-        return Err(CoreError::Other("加载内置 CA 证书失败".into()));
-    }
-    Ok(())
+    static APPLIED: std::sync::OnceLock<CertStoreState> = std::sync::OnceLock::new();
+    let state = APPLIED
+        .get_or_init(|| {
+            // SAFETY: `git2::opts::set_ssl_cert_file` 会先 `git_libgit2_init`，且这里在
+            // 任何 fetch/push 之前、由 `OnceLock` 保证只执行一次 —— 满足「外部同步」的要求。
+            cert_store_state_from(unsafe { git2::opts::set_ssl_cert_file(path.as_path()) })
+        })
+        .clone();
+    Ok(state)
 }
 
 /// 设置/清除本地 git 的 HTTP 代理（立刻对之后的 fetch / push / clone 生效）。
@@ -3239,6 +3350,95 @@ mod tests {
         assert!(cert_is_currently_valid(&good), "有效期内的证书应判为有效");
     }
 
+    // ───────────── check_cert 的判定矩阵（NOTES §5.2：Passthrough 仍是缺口） ─────────────
+
+    /// 钉住判定矩阵：只有 `(主机名 ✓, 链 ✓)` 才 `Accept`；其余三格都是 `Passthrough`。
+    ///
+    /// ⚠ 这条**不是**「拒绝」的钉子：`Passthrough` 在 libgit2 1.7.2 下等于放行（§5.2）。
+    /// 本单的收敛范围是「复核 GitHub 链（bundle 自 b26d684 起已含 E36）+ 把独立文件接成显式回退
+    /// + 把缺口写清楚」，不是全局 reject（那会打断未收录中间证书的所有站点）。
+    #[test]
+    fn certificate_decision_accepts_only_when_both_checks_pass() {
+        assert_eq!(
+            certificate_decision(true, true),
+            CertDecision::Accept,
+            "主机名与链都通过才 Accept"
+        );
+        for (hostname_ok, chain_ok) in [(false, true), (true, false), (false, false)] {
+            assert_eq!(
+                certificate_decision(hostname_ok, chain_ok),
+                CertDecision::Passthrough,
+                "主机名={hostname_ok}、链={chain_ok} 时交还 libgit2（1.7.2 下=放行，见 §5.2）"
+            );
+        }
+    }
+
+    // ───────────── init_ssl_certs 的三态（NOTES §6 D + A） ─────────────
+
+    /// store 装上了 → `StoreApplied`，JNI 状态串为空串（旧成功形状）。
+    #[test]
+    fn cert_store_applied_has_empty_status_token() {
+        let state = cert_store_state_from::<String>(Ok(()));
+        assert_eq!(state, CertStoreState::StoreApplied);
+        assert_eq!(state.status_token(), "", "store 已装载时返回空串");
+    }
+
+    /// store 装不上 → **成功但降级**，且 libgit2 原文必须带出来（旧实现丢弃了它）。
+    #[test]
+    fn cert_store_unavailable_keeps_libgit2_detail() {
+        let detail = "OpenSSL error: failed to load certificates: BIO_new_file failed";
+        let state = cert_store_state_from::<String>(Err(detail.to_string()));
+        assert_eq!(
+            state,
+            CertStoreState::StoreUnavailable(detail.to_string()),
+            "降级状态必须保留 libgit2 原文"
+        );
+        assert_eq!(
+            state.status_token(),
+            format!("callback-only:{detail}"),
+            "JNI 状态串要带上原文，Kotlin 侧据此写日志"
+        );
+    }
+
+    /// 证书文件写入幂等：内容与内置 bundle 逐字节一致，第二次调用不重写也不报错。
+    #[test]
+    fn ensure_bundle_file_writes_exact_bundle_idempotently() {
+        let dir = std::env::temp_dir().join(format!("bb-ssl-ca-write-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let path = ensure_bundle_file(dir.to_str().unwrap()).expect("写证书文件");
+        assert_eq!(path, dir.join("branchbase-cacert.pem"));
+        let written = std::fs::read(&path).expect("读回证书文件");
+        let expected = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/src/certs/cacert.pem"))
+            .expect("读内置 bundle");
+        assert_eq!(written, expected, "落盘内容应与内置 bundle 逐字节一致");
+
+        // 内容一致 ⇒ 跳过写入，返回同一路径（幂等）
+        let again = ensure_bundle_file(dir.to_str().unwrap()).expect("第二次写证书文件");
+        assert_eq!(again, path, "幂等调用返回同一路径");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 证书文件写不进 → `Err`（真错误），**不能**被当成「Android 上装不进 store」的降级。
+    #[test]
+    fn init_ssl_certs_reports_bundle_write_failure() {
+        // 父路径是个普通文件 ⇒ create_dir_all 必然失败（比 chmod 可靠：root 也挡得住）
+        let base = std::env::temp_dir().join(format!("bb-ssl-ca-fail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::write(&base, b"not a directory").expect("造一个普通文件占位");
+        let dir = base.join("ca-v1");
+
+        let err = init_ssl_certs(dir.to_str().unwrap())
+            .expect_err("证书文件写失败必须是真错误（不是 callback-only 降级）");
+        assert!(
+            matches!(err, CoreError::Other(_)),
+            "写失败应归到 CoreError::Other，实际 {err:?}"
+        );
+
+        let _ = std::fs::remove_file(&base);
+    }
+
     // ───────────────────── map_push_error：nff 归一 ─────────────────────
 
     /// 取错误里的**文案**（不含 `未知错误: ` 那层 Display 前缀）。
@@ -3449,6 +3649,46 @@ mod tests {
         if let Some(ca) = intermediate {
             assert!(verify_cert_chain(ca), "中间证书应能链到内置根");
         }
+    }
+
+    /// 读证书的 CN（bundle 内的名字足够唯一，测试用）。
+    fn common_name(cert: &X509) -> String {
+        cert.subject_name()
+            .entries_by_nid(Nid::COMMONNAME)
+            .find_map(|e| e.data().to_string().ok())
+            .unwrap_or_default()
+    }
+
+    /// GitHub 真链的中间段：`github.com` → **Sectigo E36**（中间）→ **Sectigo E46**（根，bundle 有）。
+    ///
+    /// 背景：Mozilla roots 包只有根（121 张）；`b26d684` 把 E36 追加进 `cacert.pem` 后 GitHub 链才
+    /// 验得通（此前靠 `Passthrough` 放行，§5.2）。本单又把独立文件 `sectigo-e36.pem` 接成显式回退，
+    /// 这条测试钉住「E36 在 `ca_certs()` 里、能按 issuer 找到 E46 根、链走得通」——没有它，
+    /// 下一次重新生成 Mozilla bundle 就可能把中间证书丢掉，表现是「GitHub 的链又验不通」。
+    #[test]
+    fn ca_certs_includes_sectigo_e36_intermediate_chaining_to_root() {
+        let certs = ca_certs();
+        let e36 = certs
+            .iter()
+            .find(|c| common_name(c).contains("Sectigo Public Server Authentication CA DV E36"))
+            .expect("ca_certs 必须包含 GitHub 链的中间证书 E36（否则 github.com 的链验不通）");
+
+        let issuer = certs
+            .iter()
+            .find(|c| {
+                c.subject_name().try_cmp(e36.issuer_name()).ok() == Some(std::cmp::Ordering::Equal)
+            })
+            .expect("E36 的 issuer（Sectigo ... Root E46）必须在 bundle 里");
+        assert!(
+            issuer.subject_name().try_cmp(issuer.issuer_name()).ok()
+                == Some(std::cmp::Ordering::Equal),
+            "E36 的 issuer 应是一张自签名根，实际 CN={}",
+            common_name(issuer)
+        );
+        assert!(
+            verify_cert_chain(e36),
+            "E36 → E46 的中间段必须走通（这是 github.com 真链的中间段）"
+        );
     }
 
     // ───────────────────── repo_status：事实区字段 ─────────────────────

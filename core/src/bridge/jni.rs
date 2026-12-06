@@ -1883,7 +1883,14 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeScanSensitive<'
     })
 }
 
-/// 初始化 TLS 证书信任（返回空串=成功；ERROR:=失败）
+/// 初始化 TLS 证书信任。
+///
+/// 返回状态串（签名为兼容旧 `.so` 不变，仍是 `String`）：
+/// - `""` —— CA 已装进 OpenSSL store（host / 桌面平台）；
+/// - `"callback-only:<libgit2 原文>"` —— store 不可用（Android `no-stdio`），
+///   信任改由 Rust 侧 `check_cert` 回调校验，**不是失败**；
+/// - `"ERROR:<CODE>:<message>"` —— 真失败（证书文件写不进等），与既有错误约定一致。
+///
 /// 参数：dir（可写目录，如 App cacheDir）
 #[no_mangle]
 pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitInitSsl<'local>(
@@ -1893,8 +1900,8 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitInitSsl<'loc
 ) -> jstring {
     jni_guard_string!(env, {
         let dir = jstr(&mut env, &dir);
-        let result: crate::error::Result<String> =
-            crate::git::init_ssl_certs(&dir).map(|_| String::new());
+        let result: crate::error::Result<String> = crate::git::init_ssl_certs(&dir)
+            .map(|state| state.status_token());
         into_jstring(&mut env, result)
     })
 }

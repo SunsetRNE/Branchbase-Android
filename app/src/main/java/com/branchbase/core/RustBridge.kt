@@ -1373,16 +1373,21 @@ object RustBridge {
     /**
      * 初始化 git 引擎 TLS 证书信任（App 启动时调用一次）。
      *
-     * 把内置 Mozilla CA bundle 写入 `{dir}/branchbase-cacert.pem`，再交给 libgit2 的
+     * 把内置 Mozilla CA bundle 写入 `{dir}/branchbase-cacert.pem`，再尝试交给 libgit2 的
      * `GIT_OPT_SET_SSL_CERT_LOCATIONS`（进程级全局，只做一次），之后所有 HTTPS 连接都用它。
+     * **Android 上这份 store 装不上**（vendored OpenSSL 被强制 `no-stdio`），信任实际由
+     * Rust 侧 `check_cert` 回调完成 —— 所以这里返回三态，而不是 Boolean：
+     * 见 [GitSslInit]（`StoreApplied` / `CallbackOnly` / `Failed`）与
+     * `docs/specs/git-tls-ca-NOTES.md` §3 / §11。
      *
      * 2.0.0 / 403 起**不再改环境变量**：多线程下 `setenv` 是 UB，而且旧写法真正生效的只有
      * `SSL_CERT_FILE`（vendored libgit2 1.7.2 根本不读 `http.sslCAInfo`）。
      */
-    fun gitInitSsl(dir: String): Boolean = try {
-        !nativeGitInitSsl(dir).startsWith("ERROR:")
+    fun gitInitSsl(dir: String): GitSslInit = try {
+        GitSslInit.parse(nativeGitInitSsl(dir))
     } catch (e: Throwable) {
-        false // .so 未重编译时优雅降级
+        // .so 未重编译 / 加载失败：按「真失败」处理（旧行为是返回 false），原因写进日志
+        GitSslInit.Failed("引擎不可用（native 库未加载或调用失败：${e.javaClass.simpleName}）")
     }
 
     /**

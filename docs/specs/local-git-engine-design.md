@@ -38,9 +38,18 @@
 | `git2` 0.18 + `vendored-libgit2` + `vendored-openssl` | Android 交叉编译不能依赖系统 libgit2 / OpenSSL | `core/Cargo.toml:36-37` |
 | HTTPS 走 vendored OpenSSL，**自验证书链** | Android 系统没有 OpenSSL 兼容的 CA 路径，必须自备 bundle | `init_ssl_certs:924`、`:478-484`（证书验证段：内置 Mozilla CA bundle） |
 | 通配符匹配是**自实现**的 | 早期实现把 `xgithub.com` 误判为匹配 `*.github.com`；现在要求 `.<suffix>` 前恰好一段主机名 | `dns_matches:501`（要求见 `:496-500`） |
-| 验证失败**不静默放行** | 交还 libgit2，其 openssl 后端会失败 | `check_cert:563-568` |
+| 验证失败**不静默放行** | ⚠ **部分成立（2026-12-06 复核 + 收敛）**：`check_cert` 只对「主机名匹配 + 链验证通过」返回 `CertificateOk`（真校验）；其余返回 `CertificatePassthrough`，而 libgit2 1.7.2 的 `SSL_VERIFY_NONE` 下 `Passthrough` + `is_valid=true` **等于放行** —— 所以「验证失败 = 拒绝」这句**不成立**，是已知安全缺口。本单把 GitHub 链的中间证书 E36 接入 `ca_certs()`（GitHub 链因此**真验通**），但**没有**改成全局 reject（那会打断所有 HTTPS）。缺口全量修复见 [`git-tls-ca-NOTES.md`](git-tls-ca-NOTES.md) §5.2 / §11.E，单独立项 | `check_cert` / `certificate_decision`（`core/src/git/mod.rs`） |
 | 浅 clone（`depth(1)`） | 减体积；代价是本地只有 HEAD 一条提交 —— 要查历史得先 `fetch_deepen`（见 §3 与 §7.1） | `:37`（`fo.remote_callbacks(callbacks).depth(1); // 浅 clone，减体积`） |
 | 与 REST 通道**不共用连接池** | 两条通道的凭据与生命周期不同（Git 走 HTTPS+token，REST 走 reqwest 客户端） | [`reachability-design.md`](reachability-design.md) §五 |
+
+> **证书初始化（2026-12-06：代码已修 · 待 CI beta 真机复验）**：Android 上 vendored OpenSSL 由
+> `openssl-src` 强制 `no-stdio` 编译，`SSL_CTX_load_verify_locations(文件)` 必然失败 →
+> `GIT_OPT_SET_SSL_CERT_LOCATIONS` 在真机上恒失败（与路径 / 内容 / 权限无关）。现在 `init_ssl_certs`
+> 把它记成 **`StoreUnavailable`（成功但降级，信任走证书回调）**，不再当失败；只有证书文件写失败才是 `Err`。
+> 证书链侧：`cacert.pem` 自 `b26d684` 起已含 GitHub 中间证书 E36，GitHub 链本来就验得通；
+> 本单把独立文件 `sectigo-e36.pem` 接成 `ca_certs()` 的**显式回退**并加钉子（当前行为不变）。
+> `Passthrough` 放行语义未改（已知缺口，单独立项）。根因链、真机证据、三态契约与修复记录见
+> [`git-tls-ca-NOTES.md`](git-tls-ca-NOTES.md) §3 / §6 / §11；本节不重复。
 
 ## 3. 稳定接口（`core/src/git/mod.rs` 的 36 个 `pub fn`）
 
@@ -57,7 +66,7 @@
 | 本地分支 | `local_branches:173` · `checkout_branch:349` · `create_branch_local:383` · `delete_branch_local:414` | `local_branches` 输出 `name/is_head/upstream/ahead/behind`，**当前分支排最前**；`create_branch_local` **新建后立即切换** |
 | 远端跟踪 | `fetch_remote:229` · `remote_branches:268` | `fetch_remote` **只刷新 `refs/remotes/origin/*`**，不合并、不动工作区（「先看清再决定」原语）；`remote_branches` 的跟踪匹配**先看 upstream 配置、同名兜底** |
 | 撤销 / 丢弃 | `discard_all_changes:433` | 恢复已跟踪文件 + 删除未跟踪文件；**只在用户确认后调用** |
-| 证书 / 代理 | `init_ssl_certs:924` · `set_git_proxy:979` | `init_ssl_certs` 全局生效一次；`set_git_proxy` 写全局 gitconfig 的 `[http] proxy`（空串 = 清除） |
+| 证书 / 代理 | `init_ssl_certs` · `set_git_proxy` | `init_ssl_certs` 全局生效一次，返回 `Result<CertStoreState>`：`StoreApplied`（CA 进了 OpenSSL store）/ `StoreUnavailable(detail)`（Android `no-stdio` 装不上，**成功但降级**，信任走 `check_cert` 回调，`detail` 是 libgit2 原文）/ `Err`（仅证书文件写失败）。JNI 状态串 `""` / `callback-only:<detail>` / `ERROR:…`；Kotlin 侧 `GitSslInit` 三态。`set_git_proxy` 只写进程内槽位（**不落盘**；旧 gitconfig 明文顺手删掉），空串 = 清除。根因见 [`git-tls-ca-NOTES.md`](git-tls-ca-NOTES.md) |
 | 决策页面支持 | `repo_status` · `reset_soft` · `reset_hard_to_remote` · `amend_message` · `revert_commit` · `push_set_upstream` · `scan_sensitive`（同一段注释之下，按名字找） | 条款写在 [`decision-pages-design.md`](decision-pages-design.md) §6，本文不重复 |
 | **工作台本地读接口**（阶段 3，**全部只读**） | `log_graph` · `list_tags` · `log_file` · `diff_worktree` · `diff_commit`（同一段注释之下） | 输出是**扁平 native JSON**（不是 GitHub REST 那份嵌套结构）；分页一律 `limit` / `skip`；空仓库给 `[]` 而不是报错。`log_graph` 逐条带 `unpushed`（**HEAD 可达、上游不可达**，与 `repo_status` 的 `ahead` 同口径；没有上游时一条都不标 —— 见 `unpushed_oids`）；`list_tags` 按 D-f 取全字段、轻量 tag **留空不编值**；`diff_*` 的 `patch` 超 200 KB 截断并置 `truncated`；`diff_worktree` 里**未跟踪文件也带内容**（`show_untracked_content`：不给内容的话，「新增一个文件」点开就是一片空白），且 `files[i]` 与 patch 的第 i 段**同序**——上层按下标对齐，不解析路径 |
 | **本地合并与冲突解决**（阶段 5，1.0.102；只有 `merge_state` / `analyze_conflicts` 只读） | `merge_branch(dir, branch, token, author_name, author_email)` · `merge_state(dir)` · `analyze_conflicts(dir)` · `resolve_conflict(dir, path, side)` · `write_resolved(dir, path, content)` · `merge_continue(dir, message, author_name, author_email)` · `merge_abort(dir)` | **只新增提交，不改写历史**（D11 拆分后的 D-g）。`merge_branch` 四条出口：`up_to_date` / `fast_forward`（不产生提交）/ `merged`（落**两父**提交）/ `conflict`（**不是错误**：仓库停在合并中，返回未解决的冲突清单）；`branch` 三种写法：**裸名**（先 `refs/heads/{x}`、再 `refs/remotes/origin/{x}`）/ **显式远端名** `origin/{x}`（1.1.1 起先按 `refs/remotes/{x}` 解析 —— 分叉场景两边**同名**，裸名会解析成本地那条 = HEAD 自己，判成 `up_to_date` 的静默空动作）/ 带斜杠的本地分支名（不被显式规则抢走）；目标分支本地没有时引擎自己 `fetch` 一次。三条前置：浅克隆（`is_shallow()`）/ 已在合并中 / 工作区脏 —— 都提前拒绝并给出路。`analyze_conflicts` 另给三方内容（`ours` / `theirs` / `worktree`，单份上限 64 KB → `content_truncated`；`worktree` 是**带冲突标记**的那一份，即手工编辑的初值），base 只给 sha 与大小（界面要做的决定是「用我方还是用对方」，base 不参与，真要看走 patch）；`resolve_conflict` 的「用某一侧」读的是**索引三方条目**，不是带冲突标记的工作区那份；`merge_abort` 敢 hard reset 正因为入口要求了工作区干净。`repo_status` 另加只增字段 `merging` |
@@ -186,11 +195,19 @@ ext4（容器里 `/tmp`）与 `/sdcard/Download`（**同一个 FUSE、另一棵�
 ## 6. 证书与代理
 
 - **首次使用前必须初始化证书**：`RustBridge` 在开工前调 `nativeGitInitSsl`，
-  把内置 Mozilla CA bundle 写到 `{dir}/branchbase-cacert.pem` 并注入 libgit2（`RustBridge.kt:1024`）。
-  没做这一步 → 所有 HTTPS Git 操作失败在证书上。
-- **代理是全局 gitconfig**：`set_git_proxy` 写 `[http] proxy`，重启后由 `init_ssl_certs` 保留（`:976-979`）；
+  把内置 Mozilla CA bundle 写到 `{dir}/branchbase-cacert.pem`，再尝试装进 libgit2
+  （`GIT_OPT_SET_SSL_CERT_LOCATIONS`）。**Android 上这一步必然装不上**（`no-stdio`），
+  所以返回值是三态 `CertStoreState`（见 §3）：装不上是 `StoreUnavailable(detail)`（成功但降级），
+  只有证书文件写不进才是 `Err`；信任实际由 `check_cert` 回调完成。
+- **代理是进程内槽位，不落盘**：`set_git_proxy` 只改内存，启动时由 `RustRuntime.init`
+  从密文库读一次并重放；旧版写在 `{dir}/branchbase-gitconfig` 的代理明文会被顺手删掉。
   取值语义见 [`settings-design.md`](settings-design.md) §8.1（空串 = 不使用代理）。
-- 证书链验证是**自实现**的：SAN 优先 → CN 兜底（`hostname_matches:519`）、逐级找 issuer 走到自签名根（`verify_cert_chain:541`）。
+- 证书链验证是**自实现**的：SAN 优先 → CN 兜底（`hostname_matches`）、逐级找 issuer 走到自签名根
+  （`verify_cert_chain`）。`ca_certs()` = Mozilla **根** bundle + `sectigo-e36.pem`（GitHub 当前链的
+  中间证书；`cacert.pem` 自 `b26d684` 起已含这一张，独立文件是显式回退，单测钉住）。**已知缺口**：
+  不在 bundle 里能走通的链仍 `Passthrough`（1.7.2 下=放行）；GitHub 链是真 `CertificateOk`，
+  但「验不通就放行」对其他站点仍然成立。全量收紧见
+  [`git-tls-ca-NOTES.md`](git-tls-ca-NOTES.md) §5.2 / §11.E。
 
 ## 7. 已知边界
 
