@@ -208,6 +208,25 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `assignee:@me state:open`），不再落到空白搜索页（issue #3 P1-6）。
    新增 `ColdStartSwitchTest` 3 条；`:app` 全量单测通过。真机复验待 475 beta。
 
+⑧ **475 真机复验后的三处修复**（2026-12-06，versionCode 476）：
+   475 的 beta 包真机复验（23:12 录屏）：A / B / **C 首跳瞬切** / **D 首帧骨架** / 搜索预填全部通过，
+   同时抓到三处问题，本单修：
+   ① **「待我审查」拿到的是 issue 而不是 PR**：预填串自带 `type:pr` 却传 `SearchType.ISSUES`，
+   `buildSearchQuery` 又无条件追加 `type:issue`，生效串成了 `type:pr type:issue`；GitHub 取**最后一个**
+   `type:` 限定符（真机实测：议题类型下搜 `repo:… type:pr` 仍返回 issue）。现在串里不写类型、
+   类型交给 `SearchType.PULLS` 追加；两行入口收成 `reviewSearchEntry()` / `assignedSearchEntry()`，
+   由 `HomeSearchEntryTest` 按**生效查询串**钉（不再钉源码字符串）。
+   ② **取数失败不再冒充空态**：`loadRepos` / `loadEvents` 记录这一轮有没有拿到可显示的数据，
+   没缓存且回源失败时显示「暂时取不到 + 重试」，不再落「暂无星标仓库 / 暂无最近活动」
+   （断网时首页曾同时说「网络似乎不通」和「暂无最近活动」）；判定收成纯函数 `homeListStateOf`
+   （加载 / 失败 / 空 / 就绪；失败但手里有数据算就绪）。
+   ③ **首页搜索条进的是空搜索页**：`SearchViewModel.startNewSession` 清掉上一次的词与「已搜过」、
+   选项矩阵回到落盘那份、序号 +1 作废在飞响应；`SearchScreen` 新增 `freshEntry` /
+   `onFreshEntryHandled`，`MainScreen` 两个入口标记、搜索页处理完收回；预填不再 `persistOptions()`
+   （预填是这一次导航的意图，不该改用户的默认矩阵）。
+   新增 `HomeSearchEntryTest` 6 条 + `SearchSessionTest` 2 条，`ColdStartSwitchTest` 三条改为钉新结构。
+   不改变模块 ABI。真机复验待 476 beta。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -1843,7 +1862,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：475 → 424）
+## 三、`versionCode` 流水（当前：476 → 424）
+
+- **476**：475 真机复验后的三处修复 —— 「待我审查」改传 `SearchType.PULLS`（串里不再自带 `type:pr`，
+  生效串由 `HomeSearchEntryTest` 钉）；取数失败与空态分开（`homeListStateOf` + `HomeListFailRow`）；
+  首页搜索条进空搜索页（`SearchViewModel.startNewSession` + `SearchScreen(freshEntry)`，预填不落盘）。
+  新增 `HomeSearchEntryTest` 6 条 / `SearchSessionTest` 2 条。见 §二 2.0.2 ⑧。
 
 - **475**：冷启动 C / D + 搜索预填 —— `PageSwitcher.jumpWhen`（冷启动首跳瞬切）+ 首页首轮骨架 +
   `SearchScreen(initialQuery, initialType)` 与两个入口的查询词；`ColdStartSwitchTest` 3 条。见 §二 2.0.2 ⑦。

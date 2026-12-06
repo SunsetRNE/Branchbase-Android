@@ -109,6 +109,9 @@ fun MainScreen(
     // 搜索页的预填（«待我审查 / 分配给我» 用）；null = 空搜索页
     var searchQuery by remember { mutableStateOf<String?>(null) }
     var searchType by remember { mutableStateOf<SearchType?>(null) }
+    // 这次进搜索页是不是「新开的一页」：搜索条 / 预填入口进来都算，搜索页处理完就收回去。
+    // 不带它的话，ViewModel 里上一次的词、类型和结果会跟着进「空搜索页」（475 真机）。
+    var searchFresh by remember { mutableStateOf(false) }
     // 「常用仓库」置顶管理页（首页长按标题 / 点管理图标进入；见 FrequentReposScreen）
     var showFrequent by remember { mutableStateOf(false) }
     // 仓库页的返回栈（不是单个 `showRepo`）：仓库 A 里点开仓库 B（README 链接 / 复刻结果）
@@ -180,6 +183,7 @@ fun MainScreen(
                 showSearch = false
                 searchQuery = null
                 searchType = null
+                searchFresh = false
             }
             MainRoute.FrequentRepos -> showFrequent = false
             is MainRoute.Repo -> closeRepo()
@@ -280,10 +284,13 @@ fun MainScreen(
                         sessionJson = sessionJson,
                         initialQuery = searchQuery,
                         initialType = searchType,
+                        freshEntry = searchFresh,
+                        onFreshEntryHandled = { searchFresh = false },
                         onBack = {
                             showSearch = false
                             searchQuery = null
                             searchType = null
+                            searchFresh = false
                         },
                         // 结果点进仓库/issue/PR/提交/文件：与通知深链接同一条路由，
                         // 返回时回到搜索页（搜索词与结果由 SearchViewModel + 缓存保留）
@@ -331,11 +338,13 @@ fun MainScreen(
                                     onSearchClick = {
                                         searchQuery = null
                                         searchType = null
+                                        searchFresh = true
                                         showSearch = true
                                     },
                                     onOpenSearch = { query, type ->
                                         searchQuery = query
                                         searchType = type
+                                        searchFresh = true
                                         showSearch = true
                                     },
                                     onRepoClick = { fullName ->

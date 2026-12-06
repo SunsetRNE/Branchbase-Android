@@ -132,6 +132,10 @@ fun HomeScreen(
     // （2026-12-05 录屏 228–237 帧）。骨架 vs 空态是两件事。
     var reposLoading by remember { mutableStateOf(true) }
     var eventsLoading by remember { mutableStateOf(true) }
+    // 首轮取数**失败且手里没有可显示的数据**：与「确实为空」是两件事（见 [homeListStateOf]）。
+    // 475 之前失败也落「暂无…」，断网时首页会同时说「网络似乎不通」和「暂无最近活动」。
+    var reposFailed by remember { mutableStateOf(false) }
+    var eventsFailed by remember { mutableStateOf(false) }
 
     // 置顶选择（本地、按账号）：`null` = 从没自定义过 → 走接口顺序。
     // 初始值在组合期读一次盘（prefs 已加载过，代价可忽略），effect 里每次回前台再重读。
@@ -153,6 +157,8 @@ fun HomeScreen(
     // 于是「跳缓存」这条路径再没有调用方 —— 留着它就是一段没人走的死代码。
     // 真要强制刷新：进管理页，那里右上角有刷新按钮。
     suspend fun loadRepos(): List<RepoSummary> {
+        // 这一轮有没有拿到**可显示的数据**（缓存直出、回源成功都算）。失败不再静默成空态。
+        var gotData = false
         try {
             val cacheKey = FrequentRepoSource.cacheKeyFor(pinned)
             // 大 JSON 缓存：文件读写与解析都不在主线程（417 起从 SharedPreferences 拆出）。
@@ -160,28 +166,33 @@ fun HomeScreen(
             val cached = PrefsJsonCache.readEntry(context, cacheKey)
             if (cached != null) {
                 repos = withContext(Dispatchers.Default) { parseRepoList(cached.json) }
+                gotData = true
                 if (PrefsJsonCache.isFresh(cached.savedAtMs, System.currentTimeMillis())) return repos
             }
             RustBridge.getJson(host, token, FrequentRepoSource.pathFor(pinned))?.let { json ->
                 if (!json.startsWith("ERROR:")) {
                     repos = withContext(Dispatchers.Default) { parseRepoList(json) }
                     PrefsJsonCache.write(context, cacheKey, json)
+                    gotData = true
                 }
             }
             return repos
         } finally {
-            // 失败也算「这一轮结束了」：继续显示空态，而不是永远骨架（旧行为是静默空态）
             reposLoading = false
+            // 没有缓存、回源又失败 → 这一栏显示「暂时取不到 + 重试」，不是「暂无…」。
+            reposFailed = !gotData
         }
     }
 
     // 加载最近活动（先读缓存，再网络刷新）
     suspend fun loadEvents(refresh: Boolean) {
+        var gotData = false
         try {
             if (!refresh) {
                 val cached = PrefsJsonCache.readEntry(context, "recent_events")
                 if (cached != null) {
                     events = withContext(Dispatchers.Default) { parseActivities(cached.json) }
+                    gotData = true
                     if (PrefsJsonCache.isFresh(cached.savedAtMs, System.currentTimeMillis())) return
                 }
             }
@@ -191,10 +202,13 @@ fun HomeScreen(
                 if (!json.startsWith("ERROR:")) {
                     events = withContext(Dispatchers.Default) { parseActivities(json) }
                     PrefsJsonCache.write(context, "recent_events", json)
+                    gotData = true
                 }
             }
         } finally {
             eventsLoading = false
+            // 手动刷新失败但手里还有上一轮的数据 → 不算失败（[homeListStateOf] 按「有没有数据」判）。
+            eventsFailed = !gotData
         }
     }
 
@@ -393,27 +407,44 @@ fun HomeScreen(
                     onLongClick = onEditFrequent,
                 )
             }
-            if (reposLoading) {
-                // 首轮取数中：骨架，不写空态（见上方 reposLoading 的注释）
-                item { HomeListSkeleton(rows = 3) }
-            } else if (repos.isEmpty()) {
-                // 是哪个源空了就说哪个源的话：默认态（收藏仓库为空）和「置顶了但候选集为空」不是一回事
-                item {
-                    EmptyState(
-                        stringResource(
-                            if (pinned.isNullOrEmpty()) R.string.state_no_starred_repos
-                            else R.string.state_no_my_repos,
-                        ),
-                    )
+            when (homeListStateOf(reposLoading, reposFailed, repos.isNotEmpty())) {
+                HomeListState.Loading -> {
+                    // 首轮取数中：骨架，不写空态（见上方 reposLoading 的注释）
+                    item { HomeListSkeleton(rows = 3) }
                 }
-            } else if (shownRepos.isEmpty()) {
-                // 勾过、但勾的那些都不在候选集里了（被移出协作者、组织权限变更、仓库转移）：空态 + 说明书。
-                // **不要**在这里回落收藏仓库 —— 用户确实置顶了，静默换成另一份列表等于选择被无声覆盖；
-                // 回落只发生在「一个都没置顶」（含把置顶全取消）时，规则见 [FrequentRepoSource]。
-                item { EmptyState(stringResource(R.string.state_no_pinned_repos)) }
-                item { EmptyState(stringResource(R.string.note_frequent_repos_empty_hint)) }
-            } else {
-                items(shownRepos) { repo -> RepoCard(repo, onClick = { onRepoClick(repo.fullName) }) }
+                HomeListState.Failed -> {
+                    // 没缓存、回源又失败：给原因与出口，不冒充「暂无…」
+                    item {
+                        HomeListFailRow(
+                            onRetry = {
+                                reposLoading = true
+                                scope.launch { loadRepos() }
+                            },
+                        )
+                    }
+                }
+                HomeListState.Empty -> {
+                    // 是哪个源空了就说哪个源的话：默认态（收藏仓库为空）和「置顶了但候选集为空」不是一回事
+                    item {
+                        EmptyState(
+                            stringResource(
+                                if (pinned.isNullOrEmpty()) R.string.state_no_starred_repos
+                                else R.string.state_no_my_repos,
+                            ),
+                        )
+                    }
+                }
+                HomeListState.Ready -> {
+                    if (shownRepos.isEmpty()) {
+                        // 勾过、但勾的那些都不在候选集里了（被移出协作者、组织权限变更、仓库转移）：空态 + 说明书。
+                        // **不要**在这里回落收藏仓库 —— 用户确实置顶了，静默换成另一份列表等于选择被无声覆盖；
+                        // 回落只发生在「一个都没置顶」（含把置顶全取消）时，规则见 [FrequentRepoSource]。
+                        item { EmptyState(stringResource(R.string.state_no_pinned_repos)) }
+                        item { EmptyState(stringResource(R.string.note_frequent_repos_empty_hint)) }
+                    } else {
+                        items(shownRepos) { repo -> RepoCard(repo, onClick = { onRepoClick(repo.fullName) }) }
+                    }
+                }
             }
 
             // ④ 最近活动（只留 3 条，完整列表在个人主页的动态页）
@@ -425,12 +456,20 @@ fun HomeScreen(
                     onAction = { scope.launch { loadEvents(true) } },
                 )
             }
-            if (eventsLoading) {
-                item { HomeListSkeleton(rows = 3) }
-            } else if (events.isEmpty()) {
-                item { EmptyState(stringResource(R.string.state_no_recent_activity)) }
-            } else {
-                items(events.take(3)) { act -> ActivityItem(act) }
+            when (homeListStateOf(eventsLoading, eventsFailed, events.isNotEmpty())) {
+                HomeListState.Loading -> item { HomeListSkeleton(rows = 3) }
+                HomeListState.Failed -> {
+                    item {
+                        HomeListFailRow(
+                            onRetry = {
+                                eventsLoading = true
+                                scope.launch { loadEvents(true) }
+                            },
+                        )
+                    }
+                }
+                HomeListState.Empty -> item { EmptyState(stringResource(R.string.state_no_recent_activity)) }
+                HomeListState.Ready -> items(events.take(3)) { act -> ActivityItem(act) }
             }
         }
     }
@@ -582,7 +621,8 @@ private fun TodoGroup(
                             iconFg = Primer.Green500,
                             enabled = (reviews ?: 0) > 0,
                             onClick = {
-                                onOpenSearch("review-requested:@me state:open type:pr", SearchType.ISSUES)
+                                val (query, type) = reviewSearchEntry()
+                                onOpenSearch(query, type)
                             },
                         )
                         TodoDivider()
@@ -593,7 +633,8 @@ private fun TodoGroup(
                             iconFg = Primer.WarningTextStrong,
                             enabled = (assigned ?: 0) > 0,
                             onClick = {
-                                onOpenSearch("assignee:@me state:open", SearchType.ISSUES)
+                                val (query, type) = assignedSearchEntry()
+                                onOpenSearch(query, type)
                             },
                         )
                     }
@@ -759,7 +800,26 @@ private fun TodoSkeleton() {
  * 这一态会被 [todoCollapsed] 强制展开 —— 把唯一的恢复入口藏在折叠里，等于让用户没有出路。
  */
 @Composable
-private fun TodoFailRow(onRetry: () -> Unit) {
+private fun TodoFailRow(onRetry: () -> Unit) = HomeFailRow(
+    title = stringResource(R.string.home_todo_failed),
+    hint = stringResource(R.string.home_todo_failed_hint),
+    onRetry = onRetry,
+)
+
+/**
+ * 「常用仓库 / 最近活动」两栏的失败行：同一套视觉，只是不带那句「数字可能不是最新的」
+ * （那句话说给计数听，对列表不成立）。文案复用 [R.string.home_todo_failed]（「暂时取不到」）——
+ * 首页三处失败态说同一句话，不为同一句字面量另起资源名（i18n 表以字面量为键）。
+ */
+@Composable
+private fun HomeListFailRow(onRetry: () -> Unit) = HomeFailRow(
+    title = stringResource(R.string.home_todo_failed),
+    onRetry = onRetry,
+)
+
+/** 失败行本体：警示图标 + 一句话（+ 可选原因）+ 重试。首页三处失败态共用。 */
+@Composable
+private fun HomeFailRow(title: String, hint: String? = null, onRetry: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -768,18 +828,20 @@ private fun TodoFailRow(onRetry: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                stringResource(R.string.home_todo_failed),
+                title,
                 fontSize = 13.sp,
                 lineHeight = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Primer.TextSecondary,
             )
-            Text(
-                stringResource(R.string.home_todo_failed_hint),
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                color = Primer.TextTertiary,
-            )
+            if (hint != null) {
+                Text(
+                    hint,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = Primer.TextTertiary,
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         Text(

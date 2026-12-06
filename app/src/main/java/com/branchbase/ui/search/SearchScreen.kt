@@ -54,6 +54,15 @@ fun SearchScreen(
     initialQuery: String? = null,
     /** 预填类型；与 [initialQuery] 一起用。 */
     initialType: SearchType? = null,
+    /**
+     * 这次是不是**新开的一页**（从首页搜索条 / 预填入口进来）。
+     *
+     * `true` → 清掉 ViewModel 里上一次的词与「已搜过」，给一个空搜索页；
+     * `false`（默认）→ 从结果详情返回，ViewModel 里的会话要保留、按缓存直出。
+     * 处理完由 [onFreshEntryHandled] 回报，调用方把标记收回去。
+     */
+    freshEntry: Boolean = false,
+    onFreshEntryHandled: () -> Unit = {},
 ) {
     LaunchedEffect(Unit) { Logger.ui("进入搜索页", "Compose") }
     val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optNonNullString("access_token") }.getOrNull() ?: ""
@@ -208,16 +217,40 @@ fun SearchScreen(
     // 从结果进详情再返回：搜索词与条件还在（ViewModel），这里按缓存直出结果。
     // 带预填进来时由下面的 effect 接手，避免同一次进入搜两遍。
     LaunchedEffect(Unit) {
-        if (initialQuery.isNullOrBlank() && vm.hasPendingSession()) doSearch()
+        when {
+            // 预填：词与类型由下面那个 effect 写，这里不重搜。
+            !initialQuery.isNullOrBlank() -> Unit
+            // 新开的一页（首页搜索条）：空搜索页 —— 不带着上一次的词、类型和结果进来。
+            freshEntry -> {
+                vm.startNewSession(optionStore.load())
+                // 组合期 `loading` 是按「有没有待恢复的会话」初始化的；新会话没有，
+                // 这里必须手动收掉，否则页面会一直停在加载态（没有任何请求会把它置回 false）。
+                loading = false
+                searchError = null
+                pagingError = null
+                results = emptyList()
+                codeResults = emptyList()
+                pullResults = emptyList()
+                commitResults = emptyList()
+                topicResults = emptyList()
+                total = 0L
+                page = 1
+            }
+            // 从结果详情返回：按缓存直出，不吃网络。
+            vm.hasPendingSession() -> doSearch()
+        }
+        if (freshEntry) onFreshEntryHandled()
     }
 
     // 站内入口的预填（«待我审查 / 分配给我»）：把词与类型写进同一份 ViewModel 状态，
     // 再走正常搜索路径（缓存命中就直出，不吃网络）。搜索页已在场时改入口也能生效。
+    //
+    // **不落盘**（475 之前会 `persistOptions()`）：预填是这一次导航的意图，
+    // 把它写进用户的默认矩阵，等于替用户把「议题」选成了下次进来时的默认类型。
     LaunchedEffect(initialQuery, initialType) {
         val q = initialQuery?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         query = q
         initialType?.let { type = it }
-        persistOptions()
         doSearch(forceRefresh = false)
     }
 

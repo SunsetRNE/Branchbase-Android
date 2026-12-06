@@ -1,6 +1,7 @@
 package com.branchbase.ui.auth
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -53,9 +54,14 @@ class ColdStartSwitchTest {
         assertTrue("最近活动要有首轮加载标记", home.contains("eventsLoading"))
         assertTrue(
             "加载中必须走骨架而不是空态分支（否则首帧先断言「暂无…」）",
-            home.contains("if (reposLoading)") && home.contains("if (eventsLoading)"),
+            home.contains("homeListStateOf(reposLoading, reposFailed") &&
+                home.contains("homeListStateOf(eventsLoading, eventsFailed"),
         )
         assertTrue("骨架组件必须存在", home.contains("HomeListSkeleton"))
+        assertTrue(
+            "失败态必须存在（476 起失败不再落「暂无…」）",
+            home.contains("HomeListState.Failed") && home.contains("HomeListFailRow"),
+        )
     }
 
     @Test
@@ -67,18 +73,24 @@ class ColdStartSwitchTest {
             "预填进来要写进 ViewModel 状态并走正常搜索（缓存命中就直出）",
             search.contains("LaunchedEffect(initialQuery, initialType)"),
         )
+        val prefill = search
+            .substringAfter("LaunchedEffect(initialQuery, initialType)")
+            .substringBefore("doSearch(forceRefresh = false)")
+        assertFalse(
+            "预填不能落盘成用户的默认矩阵（预填是这一次导航的意图）",
+            prefill.contains("persistOptions()"),
+        )
+        assertTrue(
+            "新开的一页要清掉上一次的会话（首页搜索条 = 空搜索页）",
+            search.contains("vm.startNewSession(optionStore.load())"),
+        )
 
         val main = source("src/main/java/com/branchbase/ui/main/MainScreen.kt")
         assertTrue("路由要把预填传给搜索页", main.contains("initialQuery = searchQuery"))
-
-        val home = source("src/main/java/com/branchbase/ui/home/HomeScreen.kt")
         assertTrue(
-            "「待我审查」要带 review-requested 查询词，不能落到空白搜索页",
-            home.contains("review-requested:@me state:open type:pr"),
+            "两个入口都要标记「新开的一页」，搜索页处理完收回",
+            main.contains("freshEntry = searchFresh") && main.contains("onFreshEntryHandled = { searchFresh = false }"),
         )
-        assertTrue(
-            "「分配给我」要带 assignee 查询词",
-            home.contains("assignee:@me state:open"),
-        )
+        // 「待我审查 / 分配给我」带什么词与类型，改由 HomeSearchEntryTest 按生效查询串钉（行为钉子）。
     }
 }

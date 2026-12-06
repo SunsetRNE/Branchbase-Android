@@ -54,6 +54,28 @@ class SearchViewModel internal constructor(restored: SearchOptions? = null) : Vi
     /** 返回页面时是否需要自动重搜（有搜索词且搜过）。 */
     fun hasPendingSession(): Boolean = searchedState.value && queryState.value.isNotBlank()
 
+    /**
+     * 新开一页（从首页搜索条进来）：清掉上一次的词与「已搜过」，选项矩阵回到落盘的那份。
+     *
+     * ## 为什么要有它
+     *
+     * ViewModel 是 Activity 作用域的：它为「点进结果再返回时不用重输」而存在，
+     * 但也顺带让「退出搜索页 → 从首页搜索条再进来」带着上一次的词、类型和结果
+     * （475 真机：点搜索条进去仍是 `assignee:@me state:open` + 3 个结果）。
+     * 预填只是**这一次导航**的意图，不该改用户的默认矩阵，所以预填也不再落盘（见 SearchScreen）。
+     *
+     * 序号同时 +1：上一轮还在飞的响应回来时不是最新序号，会被 [isCurrent] 丢掉。
+     */
+    internal fun startNewSession(restored: SearchOptions?) {
+        queryState.value = ""
+        searchedState.value = false
+        typeState.value = restored?.type ?: SearchType.REPOS
+        sortKeyState.value = restored?.sortKey ?: ""
+        languageState.value = restored?.language
+        advancedState.value = restored?.advanced ?: emptyMap()
+        nextSeq()
+    }
+
     companion object {
         /**
          * 带记忆的工厂。`viewModel(factory = …)` 只在**没有现成实例**时用这个工厂，
