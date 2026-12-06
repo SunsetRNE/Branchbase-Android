@@ -42,14 +42,14 @@
 | 浅 clone（`depth(1)`） | 减体积；代价是本地只有 HEAD 一条提交 —— 要查历史得先 `fetch_deepen`（见 §3 与 §7.1） | `:37`（`fo.remote_callbacks(callbacks).depth(1); // 浅 clone，减体积`） |
 | 与 REST 通道**不共用连接池** | 两条通道的凭据与生命周期不同（Git 走 HTTPS+token，REST 走 reqwest 客户端） | [`reachability-design.md`](reachability-design.md) §五 |
 
-> **证书初始化（2026-12-06：代码已修 · 待 CI beta 真机复验）**：Android 上 vendored OpenSSL 由
+> **证书初始化（2026-12-06：代码已修 · v2.0.2 正式包已真机复验）**：Android 上 vendored OpenSSL 由
 > `openssl-src` 强制 `no-stdio` 编译，`SSL_CTX_load_verify_locations(文件)` 必然失败 →
 > `GIT_OPT_SET_SSL_CERT_LOCATIONS` 在真机上恒失败（与路径 / 内容 / 权限无关）。现在 `init_ssl_certs`
 > 把它记成 **`StoreUnavailable`（成功但降级，信任走证书回调）**，不再当失败；只有证书文件写失败才是 `Err`。
 > 证书链侧：`cacert.pem` 自 `b26d684` 起已含 GitHub 中间证书 E36，GitHub 链本来就验得通；
 > 本单把独立文件 `sectigo-e36.pem` 接成 `ca_certs()` 的**显式回退**并加钉子（当前行为不变）。
 > `Passthrough` 放行语义未改（已知缺口，单独立项）。根因链、真机证据、三态契约与修复记录见
-> [`git-tls-ca-NOTES.md`](git-tls-ca-NOTES.md) §3 / §6 / §11；本节不重复。
+> [`git-tls-ca-NOTES.md`](git-tls-ca-NOTES.md) §3 / §6 / §10.5 / §11；本节不重复。
 
 ## 3. 稳定接口（`core/src/git/mod.rs` 的 36 个 `pub fn`）
 

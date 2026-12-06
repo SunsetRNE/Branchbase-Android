@@ -153,6 +153,14 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    待真机复验：467 的正文页闪退（进仓库详情页含图片的 README 不再崩）、468 的 TLS 日志三态
    （预期 `callback-only` WARN 带 libgit2 原文，旧「HTTPS 可能失败」不再出现）——以 v2.0.2 正式包为准。
 
+② **v2.0.2 正式包真机复验（TLS + 正文页）**（2026-12-06，versionCode 470）：
+   正式包 `com.branchbase`（`7b82744`）18:53 日志包（18:40–18:53 共 251 行，**ERROR 0**）：
+   启动为 `git TLS 证书初始化完成（CA 存储不可用，改用证书回调校验）` + 一条 WARN 带 libgit2 原文
+   `x509 certificate routines::BIO lib`（旧失败两行只存在于升级前历史会话）；HTTPS `git clone` 两次完成
+   （`SunsetRNE/Branchbase-Android` / `SunsetRNE/auto-green`）、Git 工作台 / 提交图 / 敏感扫描正常、
+   `git push main`（auto-green）**成功**；正文页 README 装载 53,905 B、无 `StackOverflowError`。
+   只改文档（NOTES §10.5 / §11.剩余 / 引擎文档 note），**无 Kotlin / Rust 源码变化**。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -1788,7 +1796,13 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：469 → 424）
+## 三、`versionCode` 流水（当前：470 → 424）
+
+- **470**：`v2.0.2` 正式包真机复验记录（TLS 三态 + clone + push）—— 正式包 `com.branchbase`（`7b82744`）
+  18:53 日志包：TLS 启动为 callback-only WARN 带 libgit2 原文 `x509 certificate routines::BIO lib`；
+  HTTPS clone ×2、Git 工作台 / 提交图 / 敏感扫描正常、`git push main` 成功；正文页 README 无
+  `StackOverflowError`。只改文档（NOTES §10.5 / §11.剩余 / 引擎文档 note），无源码变化。
+  见 §二 2.0.2 ②。为什么只 +1：文档记录也要 +1（§一.4）。
 
 - **469**：`v2.0.2` 发版准备 —— `versionName` 2.0.1 → 2.0.2、`versionCode` 468 → 469；只改版本与文档，
   无 Kotlin / Rust 源码变化。正式版由 release 流水线构建（release 签名），tag `v2.0.2`。

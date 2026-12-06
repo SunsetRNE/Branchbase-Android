@@ -7,7 +7,8 @@
 > **谁该读**：改 `core/src/git/mod.rs`（`init_ssl_certs` / `ca_certs` / `check_cert`）、
 > `app/src/main/java/com/branchbase/core/{RustRuntime,RustBridge,GitSslInit}.kt`、CI `.so` 构建的人。
 >
-> **状态（2026-12-06）**：**已修（代码）· 待 CI 重建 `.so` 后 beta 真机复验**。
+> **状态（2026-12-06）**：**已修（代码）· v2.0.2 正式包已真机复验（§10.5：TLS 三态如实、clone / push 通过）**；
+> 剩余 B（中间证书管理 / `SSL_VERIFY_PEER`）与 §5.2 的 `Passthrough` 缺口未闭环。
 > D（取证）+ A（三态）+ E（E36 显式回退）已落地（见 §11「修复记录」）；
 > §5.2 的 `Passthrough` 安全缺口**未闭环**，单独立项（本单只复核了 GitHub 链、没有改放行语义）。
 > Android 上的 store 失败仍是**预期行为**（不是 bug），host `cargo test` 复现不了。
@@ -311,7 +312,7 @@ libgit2 官方文档已列出该选项（§7 #6）；**1.7.2 没有**这个选�
 ## 10. 真机验证（2026-12-06，日志包 + 安装包 `.so`）
 
 > 结论：**机制在真机二进制上闭合** —— 安装包里那个 OpenSSL 的文件 BIO 就是 `no-stdio` 桩。
-> 仍缺的只有「libgit2 原文」一项（§6 D），它不影响根因判定。
+> v2.0.2 正式包上已复验 TLS 三态与 clone / push（§10.5）。
 
 ### 10.1 日志包（`/data/data/com.branchbase.beta/cache/log-export/`）
 
@@ -359,16 +360,51 @@ sha256 `3ce5d198fca35a1f233ea24f14432245a4fb313533382cc233bd927659aea8dd` ——
 → `X509_STORE_load_locations` → `by_file_ctrl` → `X509_load_cert_file_ex` → `BIO_read_filename`
 → `file_ctrl` 桩返回 0 → **加载 0 张证书 → 返回 0**。这与 §3 的根因链一致，且在**实际安装的 `.so`** 上成立。
 
+### 10.5 v2.0.2 正式包复验（2026-12-06 18:40–18:53）
+
+安装包：`com.branchbase` **v2.0.2 正式版**（Release；标准版本 `2.0.2-20261206-1816-7b82744`，tag `v2.0.2`）。
+日志包：`branchbase-logs-20261206-185335.zip`（18:53:35 导出）；18:40–18:53 这段 251 行，**ERROR 0**、WARN 2。
+
+**TLS 三态（预期行为落地）**：
+
+```text
+18:40:03.313 [UI] [SSL] INFO git TLS 证书初始化完成（CA 存储不可用，改用证书回调校验）
+18:40:03.313 [本地] [SSL] WARN CA 存储不可用，改用证书回调校验
+     （OpenSSL error: failed to load certificates:
+      error:05880020:x509 certificate routines::BIO lib; class=Ssl (16)）
+```
+
+- libgit2 原文里的 `BIO lib` 与 §10.3 的 `no-stdio` 文件 BIO 桩直接对应 ——
+  **根因、取证、语义三件事在同一份真机日志里闭合**；
+- 旧的 `git TLS 证书初始化失败` /「HTTPS 可能失败」两条只出现在 01:12 / 15:00 的**升级前历史会话**，
+  新会话不再出现。
+
+**真实 git 操作（上次缺的那块）**：
+
+| 时间 | 事件 |
+|---|---|
+| 18:43:45 | `git clone SunsetRNE/Branchbase-Android 完成`（HTTPS） |
+| 18:43:51 | `git clone SunsetRNE/auto-green 完成`（HTTPS） |
+| 18:43:56 | Git 工作台 设置列表进入 + 深链接进入（面板开 Workspace） |
+| 18:44:45 / 18:50:09 | 提交图 `auto-green@main` 100 条（来源 REST；浅克隆下的预期口径） |
+| 18:49:16 | 敏感扫描未命中，继续提交（`REFACTOR.md`） |
+| **18:50:33** | **`git push main (SunsetRNE/auto-green) → 成功`** |
+| 18:40:08 | 正文页 README 装载 53,905 B、高度 16,935，**无 StackOverflowError** |
+
+结论：**CA store 装不上不妨碍 HTTPS** —— 证书回调自验这条路在正式包上跑通了 clone 与 push；
+正文页闪退也已在同一正式包上复验不再出现。没单独跑的是 `pull` / `fetch`（clone 覆盖取数、
+push 覆盖鉴权 + TLS），之后再补一条即可。
+
 ### 10.4 顺带发现（独立缺陷，已另记排单）
 
 同一日志包里有一个**与本问题无关的闪退**：15:37:22 进入 `SunsetRNE/Branchbase-Android` 仓库详情页、
 正文装载后 `main` 线程 `StackOverflowError`，栈是
 `com.branchbase.ui.repository.AppBrowseServices.authorizationFor(ReadmeShell.kt:107)` 的无限自我递归。
-这是已提交代码（B4b / 448 引入）里的一个**真 bug**，不是 TLS 问题；已记入 `.local-plan/BACKLOG.md` §六十三。
+这是已提交代码（B4b / 448 引入）里的一个**真 bug**，不是 TLS 问题；已记入 `.local-plan/BACKLOG.md` §六十四。
 
 ---
 
-## 11. 修复记录（2026-12-06，代码已落地 · 待 CI beta 真机复验）
+## 11. 修复记录（2026-12-06，代码已落地 · v2.0.2 正式包已真机复验）
 
 > 范围：D（取证）+ A（三态/日志）+ E（E36 显式回退）+ §5.2 的定性（不改放行语义）。
 > **不包含**：B（升 libgit2 用 `GIT_OPT_ADD_SSL_X509_CERT` + `SSL_VERIFY_PEER`，中间证书管理）——
@@ -429,7 +465,8 @@ bundle 里」的站点（GitHub 换中间证书、其他站点、企业 CA）都
 
 ### 11.剩余
 
-1. **CI 重建 `.so` → beta 真机复验**（§8）：日志三态 + GitHub clone/pull/push 回归。
+1. **~~CI 重建 `.so` → beta 真机复验~~ 已做**（§10.5，v2.0.2 正式包）：TLS 三态 + clone + push 均通过；
+   `pull` / `fetch` 未单独跑（clone 覆盖取数、push 覆盖鉴权 + TLS）。
 2. **B 未做**：升 libgit2 / `GIT_OPT_ADD_SSL_X509_CERT` / `SSL_VERIFY_PEER` / 中间证书管理，
    全量收紧 §5.2 的 `Passthrough` 放行。
 3. bundle 里只有 E36 这一张中间证书（`b26d684` 追加）：GitHub 轮换或换站点后会退回 `Passthrough`（放行，不断连），
