@@ -37,8 +37,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.ui.theme.CodeSyntax
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.CodeSyntax
+import com.branchbase.theme.Primer
 
 /**
  * 发布说明编辑器：**行标识槽 + 无框正文**。

@@ -1,6 +1,6 @@
 package com.branchbase.ui.navigation
 
-import com.branchbase.ui.theme.UiProfileRuntime
+import com.branchbase.theme.UiProfileRuntime
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -37,12 +37,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.ui.TintTag
-import com.branchbase.ui.theme.PlaceholderSwap
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
-import com.branchbase.ui.theme.ProfileColors
-import com.branchbase.ui.theme.skeletonBlock
+import com.branchbase.uikit.TintTag
+import com.branchbase.uikit.theme.PlaceholderSwap
+import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
+import com.branchbase.theme.ProfileColors
+import com.branchbase.uikit.theme.skeletonBlock
 
 /** 单格尺寸与间距（贡献墙的设计取值，改这里即改全局）。 */
 private val CELL = 10.dp

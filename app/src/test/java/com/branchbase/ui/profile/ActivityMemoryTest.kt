@@ -1,6 +1,6 @@
 package com.branchbase.ui.profile
 
-import com.branchbase.ui.LocalizedText
+import com.branchbase.uikit.LocalizedText
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

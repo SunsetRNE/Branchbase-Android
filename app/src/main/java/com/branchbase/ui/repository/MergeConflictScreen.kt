@@ -47,9 +47,9 @@ import com.branchbase.ui.decision.FactRow
 import com.branchbase.ui.decision.parseSensitiveHits
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.theme.CodeSyntax
-import com.branchbase.ui.theme.LocalIsDarkTheme
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.CodeSyntax
+import com.branchbase.uikit.theme.LocalIsDarkTheme
+import com.branchbase.theme.Primer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

@@ -419,19 +419,19 @@ dependencies {
     implementation(project(":joblogs"))
 
     // 主题纯令牌独立模块（Primer 色板 / 色板角色 / UiProfile / TintRole，745 行）
-    // 包名仍是 com.branchbase.ui.theme（B1 的临时口径，B7 起收敛到 com.branchbase.theme）
+    // 包名已收敛到 com.branchbase.theme（B7c；B1 的临时口径到此结束）
     implementation(project(":theme-api"))
 
     // 共享 UI 底座独立模块（B2a：BranchbaseIcons 3,714 行 + TintChip / TintTag / LoadState /
-    // LocalizedText(+Compose) 294 行）；包名仍是 com.branchbase.ui / com.branchbase.ui.icons
+    // LocalizedText(+Compose) 294 行）；包名已收敛到 com.branchbase.uikit / com.branchbase.uikit.icons（B7c）
     implementation(project(":ui-kit"))
 
     // 只读浏览功能模块（B3：外跳守卫 + 面包屑纯函数 + §4.1 的四组接口）；
-    // 搬来的两个文件包名仍是 com.branchbase.ui.repository（split package，B7 收敛）
+    // 搬来的两个文件包名仍是 com.branchbase.ui.repository（split package，推迟到 :appLite 批收敛）
     implementation(project(":feature-browse"))
 
     // core 收口函数的共享位置（versionCode 445）：optNonNullString + engineErrorStatus / 认码。
-    // 包名仍是 com.branchbase.core（split package，B7 收敛），:app 的 import 一行未改。
+    // 包名仍是 com.branchbase.core（split package，推迟到 :appLite 批收敛），:app 的 import 一行未改。
     implementation(project(":core-json"))
 
     // core library desugaring：Sora Editor 的 language-textmate 要求

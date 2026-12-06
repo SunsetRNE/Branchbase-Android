@@ -42,7 +42,7 @@ import com.branchbase.R
 import com.branchbase.core.fonts.ImportedFont
 import com.branchbase.core.fonts.UserFonts
 import com.branchbase.ui.profile.SubPageHeader
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 import com.branchbase.ui.theme.composeFamily
 import com.branchbase.core.fonts.BuiltinFont
 import kotlinx.coroutines.Dispatchers

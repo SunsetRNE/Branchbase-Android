@@ -2,7 +2,7 @@ package com.branchbase.ui.repository
 
 import com.branchbase.R
 import com.branchbase.core.engineErrorStatus
-import com.branchbase.ui.LocalizedText
+import com.branchbase.uikit.LocalizedText
 
 /**
  * 仓库打不开时，从引擎的错误串里读出**该怎么理解**（纯函数，可单测）。

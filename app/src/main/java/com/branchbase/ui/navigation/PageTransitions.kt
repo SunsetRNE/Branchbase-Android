@@ -41,7 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.branchbase.ui.theme.MotionRuntime
+import com.branchbase.uikit.theme.MotionRuntime
 import kotlinx.coroutines.CoroutineScope
 
 /**

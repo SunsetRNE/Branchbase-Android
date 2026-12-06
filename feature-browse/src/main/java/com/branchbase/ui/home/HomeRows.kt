@@ -26,13 +26,13 @@ import com.branchbase.browse.BrowseText
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
 import com.branchbase.core.optNonNullString
-import com.branchbase.ui.TintChip
-import com.branchbase.ui.cardSurface
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.TintChip
+import com.branchbase.uikit.cardSurface
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.repository.formatCount
 import com.branchbase.ui.repository.relativeTimeText
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
+import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
 
 /**
  * 首页的**模型 + 解析 + 两枚只读小件**（versionCode 460 / B6d）。

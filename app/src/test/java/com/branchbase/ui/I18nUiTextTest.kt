@@ -90,8 +90,9 @@ class I18nUiTextTest {
      * 所以一个一个加，不要图省事整目录扫。
      */
     private val localizedFiles = listOf(
-        // B4c2：主题层搬进 `:ui-kit`（包名不变），路径跟着搬 —— 承诺不变：这个文件里不许再有界面中文。
-        "../ui-kit/src/main/java/com/branchbase/ui/theme/Theme.kt",
+        // B4c2：主题层搬进 `:ui-kit`（B7c 起包名收敛到 `com.branchbase.uikit.theme`），路径跟着搬 ——
+        // 承诺不变：这个文件里不许再有界面中文。
+        "../ui-kit/src/main/java/com/branchbase/uikit/theme/Theme.kt",
         "src/main/java/com/branchbase/ui/theme/AppIcon.kt",
         "src/main/java/com/branchbase/ui/navigation/NavDestination.kt",
         "src/main/java/com/branchbase/ui/navigation/NavigationBar.kt",

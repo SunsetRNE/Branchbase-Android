@@ -33,10 +33,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.iconTap
 
 /**
  * 决策页面通用组件（决策页四要素 + 事实与决策分离）。

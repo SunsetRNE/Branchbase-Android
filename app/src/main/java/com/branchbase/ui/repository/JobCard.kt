@@ -29,8 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.iconTap
 
 /**
  * 任务卡片：一个 job 一张卡。

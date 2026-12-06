@@ -1,5 +1,6 @@
 package com.branchbase.ui.theme
 
+import com.branchbase.uikit.theme.ProvideShimmer
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,7 +26,7 @@ class ShimmerLazyStartTest {
 
     @Test
     fun `ProvideShimmer 支持 active 且关闭时不创建无限动画`() {
-        val src = src("../ui-kit/src/main/java/com/branchbase/ui/theme/Motion.kt")
+        val src = src("../ui-kit/src/main/java/com/branchbase/uikit/theme/Motion.kt")
         assertTrue("ProvideShimmer 必须带 active 参数", src.contains("fun ProvideShimmer(active: Boolean = true"))
         assertTrue(
             "active 为 false 时不能调 shimmerAlpha()，否则无限动画照样挂着",

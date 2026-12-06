@@ -42,7 +42,7 @@ class BrowseStringsWiringTest {
             main.contains("LocalBrowseStrings provides AppBrowseStrings"),
         )
         // 主题层（:ui-kit）里不许再出现这处 provide：底座不能反过来依赖 :feature-browse。
-        val theme = source("../ui-kit/src/main/java/com/branchbase/ui/theme/Theme.kt")
+        val theme = source("../ui-kit/src/main/java/com/branchbase/uikit/theme/Theme.kt")
         assertFalse(
             "BranchbaseTheme 不许再 provide 模块的文案入口（:ui-kit 不能依赖 :feature-browse）",
             theme.contains("LocalBrowseStrings"),

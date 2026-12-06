@@ -4,6 +4,9 @@ import android.content.Context
 import com.branchbase.R
 import com.branchbase.ui.settings.motionLevel
 import com.branchbase.ui.settings.setMotionLevel
+import com.branchbase.uikit.theme.MotionLevel
+import com.branchbase.uikit.theme.MotionRuntime
+import com.branchbase.uikit.theme.MotionSettings
 
 /**
  * `:app` 的动效档位落盘 —— `:ui-kit` 的 [MotionRuntime] 经 [MotionSettings] 注入（B4c1）。

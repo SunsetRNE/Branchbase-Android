@@ -52,11 +52,11 @@ import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.engineErrorText
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.barAwareBottomPadding
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch

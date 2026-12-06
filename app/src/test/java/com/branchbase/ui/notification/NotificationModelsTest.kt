@@ -4,7 +4,7 @@ import com.branchbase.R
 import com.branchbase.cache.PrefetchPlan
 import com.branchbase.cache.PrefetchReason
 import com.branchbase.cache.planPrefetch
-import com.branchbase.ui.LocalizedText
+import com.branchbase.uikit.LocalizedText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

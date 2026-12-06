@@ -39,12 +39,12 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.profile.SubPageHeader
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject

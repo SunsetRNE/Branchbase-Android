@@ -44,8 +44,8 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.theme.Primer
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.theme.Primer
 
 /**
  * 评论正文的 Markdown 渲染（对标 github.com issue 评论的排版）。

@@ -27,7 +27,7 @@ class ThemeConvergenceTest {
         File("../feature-browse/src/main/java/com/branchbase/ui"),
         // versionCode 453 起主题层（Theme.kt / ThemeRuntime.kt / TypographyFamily.kt）住在 :ui-kit；
         // 只扫前两个根的话，模块会成为绕过这条收敛的盲区。
-        File("../ui-kit/src/main/java/com/branchbase/ui"),
+        File("../ui-kit/src/main/java/com/branchbase/uikit"),
     )
 
     /**
@@ -61,6 +61,11 @@ class ThemeConvergenceTest {
      */
 
     private fun uiSources(): List<File> = uiRoots
+        // walkTopDown() 对不存在的目录静默返回空序列 —— 根写错（比如包名收敛后忘了改路径）
+        // 会让下面两条钉子全部空过，比不扫更危险，所以先把三个根钉死。
+        .onEach { root ->
+            assertTrue("${root.path} 不存在，扫描会静默空过", root.isDirectory)
+        }
         .flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" } }
         // 色板定义（ThemePalette / Color.kt）就是「写死色值」的地方，本就不该拦
         .filter { it.parentFile?.name != "theme" }

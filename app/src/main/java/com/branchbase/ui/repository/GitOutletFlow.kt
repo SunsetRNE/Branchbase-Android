@@ -21,7 +21,7 @@ import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.task.TaskKind
 import com.branchbase.ui.task.TaskStore
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 

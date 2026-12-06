@@ -15,16 +15,13 @@ plugins {
  * 2. 这一层只有 Compose 的 `Color` / `CompositionLocal`：**不碰 `R`、不碰设置、不碰窗口、
  *    不碰头像**，所以它能独立编译、独立被未来的 `:appLite` 复用；
  * 3. 移除步骤：删本目录 + settings.gradle.kts 的 include + :app 的依赖，
- *    再把 5 个文件移回 `app/src/main/java/com/branchbase/ui/theme/`。
+ *    再把 5 个文件移回 `app/src/main/java/com/branchbase/theme/`。
  *
- * ## B1 的两条临时口径（下一批收敛）
+ * ## 包名口径（B7c 已收敛）
  *
- * - **Kotlin 包名仍是 `com.branchbase.ui.theme`**（与 `:app` 里剩下的 `Theme.kt` / `Motion.kt`
- *   等同包）：95 个文件 import 这些符号，改包名会一次性改动上千处调用点，
- *   留到 B2 / B7 与 `:ui-kit` 一起统一做。**模块 namespace 是 `com.branchbase.theme`，
- *   与 Kotlin 包名不同是允许的**；
- * - 因此当前是 **split package**（同一个包名跨两个模块），B1 接受这个临时状态，
- *   **B2 起把包名收敛到 `com.branchbase.theme`**。
+ * - **Kotlin 包名已收敛到 `com.branchbase.theme`**，与模块 namespace 一致。B1 ~ B7b 期间为了
+ *   不一次性改动上千处调用点，一直借 `:app` 的 `com.branchbase.ui.theme`（跨模块 split package）；
+ *   B7c 按符号改写 import 后**不再与 `:app` 同包**。
  *
  * 搬进来的 5 个文件（745 行，全部 public、无 `internal`）：
  * `Color.kt`（Primer / CodeSyntax / ProfileColors / LanguageColors）、

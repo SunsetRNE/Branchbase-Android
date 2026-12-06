@@ -37,8 +37,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.branchbase.R
 import com.branchbase.core.GithubWebSession
 import com.branchbase.ui.navigation.PageBackHandler
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.iconTap
 
 /**
  * GitHub 网页会话登录页（内嵌 WebView）。

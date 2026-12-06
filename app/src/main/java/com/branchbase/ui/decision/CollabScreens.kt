@@ -50,11 +50,11 @@ import com.branchbase.ui.repository.headBranchDeleteTarget
 import com.branchbase.ui.repository.encodePath
 import com.branchbase.ui.repository.encodeRef
 import com.branchbase.ui.repository.parseFileContent
-import com.branchbase.ui.LocalizedText
+import com.branchbase.uikit.LocalizedText
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.resolve
-import com.branchbase.ui.theme.Primer
+import com.branchbase.uikit.resolve
+import com.branchbase.theme.Primer
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

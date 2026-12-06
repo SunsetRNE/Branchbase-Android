@@ -36,7 +36,7 @@ import com.branchbase.ui.decision.DecisionScreenShell
 import com.branchbase.ui.decision.FactCard
 import com.branchbase.ui.decision.FactRow
 import com.branchbase.ui.decision.OptionTag
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

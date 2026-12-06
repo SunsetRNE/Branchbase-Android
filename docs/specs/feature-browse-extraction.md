@@ -298,7 +298,7 @@ interface BrowseEnhancements {
 | **B6e（461）** ✅ 已落地 | 文件查看器只读块 | 模块新文件 `ui/repository/FileViewerReadOnly.kt`：`FeedbackBar`（转 public）+ `parseLineRange` + 函数级拆出的只读正文 `FileViewerReadOnlyBody` 与顶栏 `FileViewerTopBar`；`FileViewerScreen` 本体（编辑器 / 草稿 / 提交 / 13 个决策页）留 `:app`（1,530 → 1,419 行） | `:app` 新增 `FileViewerReadOnlyShellWiringTest` 4 条；`FileEditorDraftTest` / `FileViewerThemeTest` / `EmphasisSurfaceColorTest` 改读模块文件（`FileEditorWiringTest` 钉的本体留壳，一行未改） | 逐件移回 |
 | **B7a（462）** ✅ 已落地 | 模块不再向壳要它自己已经有的东西 + 模块内删重复（**B7 由本会话按授权拆成 B7a / B7b / B7c**） | 三个内容页的 `relativeTime` 形参；`ResultCountBar` 的 `unit` / `role`；`SearchRows` 的私有 `langColor` / `formatCount`；`SearchOptionsContent` 的 9 个颜色字面量 | 两颗壳接线钉子改成反向断言（壳不许再注入相对时间 / 不许自己算语义色）；`SearchRowsShellWiringTest` 钉「模块不许再抄一份语言色与计数格式化」；八项单测条数与 461 逐条相同 | 恢复形参与两份私有函数 |
 | **B7b（463）** ✅ 已落地 | `ui/theme/morph/` 整包搬进 `:ui-kit` + 收回 `toggleIcon` 插槽 | 6 文件 / 1,576 行（逐字节搬）+ 8 个测试文件 / 52 条随搬 | `SearchRowsShellWiringTest` 的禁词与插槽断言翻面、`MorphWiringTest` 的路径改读 `../ui-kit/…` 且「壳里恰好一处」翻成「模块里必须有一处、壳里不许有」；`:app` 1669 → 1617、`:ui-kit` 12 → 64 | 文件移回 |
-| **B7c（464）** | 包名收敛：`:ui-kit` → `com.branchbase.uikit*`、`:theme-api` → 扁平 `com.branchbase.theme`；`PLAN` 推进到 `:appLite` 壳 | 130 文件 / 545 条 import + 21 个同包非限定引用 + `baseline-prof.txt` 6 条 + `tools/icons/generate.py` 两处 | 21 颗按路径钉子改根；`ThemeConvergenceTest` 先补存在性断言（否则改名后静默空过）；两个包 `aapt2` 与 `apk-stats` 四项 | 改回原包名 |
+| **B7c（464）** ✅ 已落地 | 包名收敛：`:ui-kit` → `com.branchbase.uikit*`、`:theme-api` → 扁平 `com.branchbase.theme`；`PLAN` 推进到 `:appLite` 壳 | 42 个文件搬目录 + 42 个 `package` 改写；547 条 import / 130 个文件按**符号**改写；40 条补的 import；`baseline-prof.txt` 6 条、`tools/icons/generate.py` 3 处 | 21 颗按路径钉子（15 个测试文件）改根；`ThemeConvergenceTest` 先补三个根的存在性断言（否则改名后静默空过）；八项单测与 463 逐条相同；两个包 `aapt2` 与 `apk-stats` 四项 | 改回原包名 |
 
 **每批的共同门禁**：`cargo test`（未改 Rust 时只跑基线）→ `:app:testDebugUnitTest` + 相关模块测试 →
 `assembleDebug` + `assemblePerfBeta`（分开跑）→ `aapt2` versionCode → `apk-stats.py` →
@@ -942,9 +942,32 @@ Beta 的 `package · perfBeta` 抬 JVM 内存（实验，实测 R8 段 4.5m → 
    `baseline-prof.txt`（没有形变条目）。
 6. **本批改变了模块 ABI**：`SearchOptionsSheet` 少一个形参、`:ui-kit` 新增 6 个文件的全部符号。
 
-**B7c（464，待做）**：包名收敛 —— `:ui-kit` 的 4 个包 → `com.branchbase.uikit` / `.icons` / `.navigation` /
-`.theme`，`:theme-api` 的 5 个文件 → **扁平 `com.branchbase.theme`**（不是按子路径镜像推出来的
-`com.branchbase.theme.theme`）。130 文件 / 545 条 import + 21 个靠同包解析的引用 + `baseline-prof.txt` 6 条 +
-`tools/icons/generate.py` 两处 + 21 颗按路径钉模块的钉子；**改名前先给 `ThemeConvergenceTest` 的 `:ui-kit`
-扫描根加存在性断言**（它现在没有，改名后两条断言会静默空过）。`:feature-browse` / `:core-json` 的 split package
-留到 `:appLite` 那一单。之后才建 `:appLite` 壳（§5：注册表加 `appModule` 时再开）。
+**B7c 已在 `versionCode 464` 落地**（`:ui-kit` / `:theme-api` 包名收敛）—— **B7 三单到此全部落地**：
+
+1. **映射**：`:ui-kit` 的 `com.branchbase.ui` → `com.branchbase.uikit`（10 文件）、`.icons` → `com.branchbase.uikit.icons`（1）、
+   `.navigation` → `com.branchbase.uikit.navigation`（1）、`.theme` → `com.branchbase.uikit.theme`（9 主 + 2 测试）、
+   `.theme.morph` → `com.branchbase.uikit.theme.morph`（B7b 搬进去的 6 主 + 8 测试）；`:theme-api` 的
+   `com.branchbase.ui.theme` → **扁平 `com.branchbase.theme`**（5 文件，不是 `com.branchbase.theme.theme`）。
+   共 **42 个文件搬目录 + 42 个 `package` 声明改写**。
+2. **按符号改 import**：`com.branchbase.ui.theme` 这个包**仍然存在**（`:app` 的 5 个主源集 + 11 个测试，
+   以及 `:feature-browse` 的 `ReadmeFontWeb.kt`），所以先从两个模块的 42 个文件里抽出 **143 个顶层声明**，
+   只改写命中这些 FQN 的 `import` 与全限定内联引用：**547 条 import / 130 个文件**（`:app` 445 / 104、
+   `:feature-browse` 78 / 16、`:ui-kit` 24 / 10）+ 9 处全限定内联引用。`:app` 自己的
+   `Avatar` / `AppIcon` / `composeFamily` / `MotionLevel.labelRes` / `ThemeMode.labelRes` 与 `:feature-browse` 的
+   `WENKAI_*` / `userFontWebUrl` 等 import 一条都没动。
+3. **补 40 条「同包解析」消失后缺的 import**：`:app` 主源集的 `MotionShell` / `ThemeShell` / `Avatar` /
+   `ImeInsets` / `NavigationShell`；`:app` 测试里 `com.branchbase.ui.theme` 那 11 个文件中的 6 个
+   （其余 5 个只在字符串字面量里提到符号）、`LoadStateTest`、`BranchbaseIconsInventoryTest`、`MorphWiringTest`；
+   `:ui-kit` 自己的 4 个 theme 文件（补 `:theme-api` 的 `Primer` / `UiProfileRuntime` 等）。
+4. **非 Kotlin 引用**：`baseline-prof.txt` 6 条（漏一条就是 `compile*ArtProfile` 失败）、`tools/icons/generate.py` 3 处、
+   21 颗按路径钉模块的钉子（15 个测试文件 / 25 处路径，含 `ImeInsetsTest` 的精确列表断言）、
+   6 个 Gradle 文件里 16 处现在说谎的注释（只改注释）、5 处 KDoc `[FQN]` 链接。
+5. **先修盲区再改名**：`ThemeConvergenceTest` 的 `:ui-kit` 扫描根原来没有存在性断言，
+   `walkTopDown()` 遇到不存在的路径静默返回空、两条断言空过；改名前给三个根各加
+   `assertTrue(root.isDirectory)`，再把 `:ui-kit` 根改成 `../ui-kit/src/main/java/com/branchbase/uikit`。
+6. **本轮不收敛**（留给 `:appLite`）：`:feature-browse` 的 `com.branchbase.ui.repository` / `.search` / `.home`
+   与 `:core-json` 的 `com.branchbase.core`；`com.branchbase.ui` 与 `com.branchbase.ui.icons` 现在是
+   只有 `:app` 测试源的包，`com.branchbase.ui.theme` 仍由 `:app` 与 `:feature-browse` 共用。
+7. **本批改变了模块 ABI**：两个模块全部公开符号的 FQN 变了（签名一个没动）。八项单测与 463 逐条相同。
+
+之后才建 `:appLite` 壳（§5：注册表加 `appModule` 时再开）。

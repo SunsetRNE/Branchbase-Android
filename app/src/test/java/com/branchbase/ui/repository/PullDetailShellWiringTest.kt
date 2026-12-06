@@ -141,7 +141,7 @@ class PullDetailShellWiringTest {
 
         // ④ iconTap 在 :ui-kit（共享 UI 底座）
         assertTrue(
-            source("../ui-kit/src/main/java/com/branchbase/ui/theme/IconTap.kt").contains("fun Modifier.iconTap("),
+            source("../ui-kit/src/main/java/com/branchbase/uikit/theme/IconTap.kt").contains("fun Modifier.iconTap("),
         )
         assertFalse(File("src/main/java/com/branchbase/ui/theme/IconTap.kt").exists())
     }

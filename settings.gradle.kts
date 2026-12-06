@@ -51,14 +51,14 @@ include(":imageviewer")
 // 只放「颜色角色 + 色板 + UI profile + 着色角色」五个文件（745 行），
 // 只依赖 Compose 的 Color / CompositionLocal —— 不碰 R、不碰设置、不碰窗口、不碰头像。
 // 依赖方向单向：`:app → :theme-api`（未来 `:ui-kit` / `:feature-browse` 也只依赖它）。
-// 移除步骤：删本目录 + 本行 include + :app 的依赖，再把 5 个文件移回 app 的 ui/theme/。
+// 移除步骤：删本目录 + 本行 include + :app 的依赖，再把 5 个文件移回 app 的 theme/（com.branchbase.theme）。
 include(":theme-api")
 
 // 共享 UI 底座独立模块（:feature-browse / :appLite 与 :app 共用），本批 B2a：
 // 图标清单 BranchbaseIcons（3,714 行）+ TintChip / TintTag / LoadState / LocalizedText(+Compose)（294 行）
 // = 6 个文件 / 4,008 行，全部 public、无 internal、不碰 R、不读设置。
 // 依赖方向单向：`:app → :ui-kit → :theme-api`。
-// 移除步骤：删本目录 + 本行 include + :app 的依赖，再把 6 个文件移回 app 的 ui/（含 icons/）。
+// 移除步骤：删本目录 + 本行 include + :app 的依赖，再把 6 个文件移回 app 的 uikit/（含 icons/）。
 include(":ui-kit")
 
 // 只读浏览功能模块（:app 与未来的 :appLite 共用），本批 B3 的可落地子集：

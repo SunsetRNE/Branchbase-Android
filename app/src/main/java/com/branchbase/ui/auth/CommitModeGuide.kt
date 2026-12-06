@@ -42,7 +42,7 @@ import com.branchbase.ui.navigation.rememberTopLevelBackAction
 import com.branchbase.ui.main.MainScreen
 import com.branchbase.ui.profile.CommitMode
 import com.branchbase.ui.settings.SettingsKeys
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 
 /**
  * 登录成功后的「提交模式」引导门（LoggedInGate）。

@@ -3,6 +3,7 @@ package com.branchbase.ui.icons
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.VectorGroup
 import androidx.compose.ui.graphics.vector.VectorPath
+import com.branchbase.uikit.icons.BranchbaseIcons
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

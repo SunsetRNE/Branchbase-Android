@@ -48,7 +48,7 @@ import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.profile.ModeOptionRow
 import com.branchbase.ui.profile.SubPageHeader
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 import com.branchbase.ui.theme.composeFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

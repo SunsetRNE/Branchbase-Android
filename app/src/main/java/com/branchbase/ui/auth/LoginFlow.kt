@@ -16,7 +16,7 @@ import com.branchbase.core.CredentialVault
 import com.branchbase.core.SessionRepository
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageSwitcher
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 
 /**
  * 登录流程入口：根据 [LoginState] 渲染对应界面，串联整个状态机。

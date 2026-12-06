@@ -1,6 +1,6 @@
 package com.branchbase.ui.search
 
-import com.branchbase.ui.theme.TintRole
+import com.branchbase.theme.TintRole
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

@@ -1,6 +1,8 @@
 package com.branchbase.ui
 
-import com.branchbase.ui.theme.skeletonRowsFor
+import com.branchbase.uikit.LoadState
+import com.branchbase.uikit.loadStateOf
+import com.branchbase.uikit.theme.skeletonRowsFor
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

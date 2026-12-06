@@ -115,7 +115,7 @@ class MotionLevelWiringTest {
     @Test
     fun `模块侧的档位不含资源`() {
         // 枚举在 :ui-kit（不带 labelRes）；:app 这边不许再出现第二份 MotionLevel 声明。
-        val module = source("../ui-kit/src/main/java/com/branchbase/ui/theme/MotionLevel.kt")
+        val module = source("../ui-kit/src/main/java/com/branchbase/uikit/theme/MotionLevel.kt")
         assertFalse("枚举不许再带 labelRes（模块不引用 R）", module.contains("val labelRes"))
         assertTrue("落盘读写走注入接口", module.contains("interface MotionSettings"))
     }
@@ -125,7 +125,7 @@ class MotionLevelWiringTest {
         // 枚举搬进 :ui-kit 时带了 `@StringRes labelRes` 与 ui.settings 的两个读写口；B4c1 把它们换成
         // 壳侧的扩展属性 + `MotionSettings` 注入接口。源码扫描按字面量命中，KDoc 里也不能写
         // （443 / 448 都踩过）—— 所以这条钉子留在 :app，扫模块的 main 源。
-        val module = source("../ui-kit/src/main/java/com/branchbase/ui/theme/MotionLevel.kt")
+        val module = source("../ui-kit/src/main/java/com/branchbase/uikit/theme/MotionLevel.kt")
         listOf("com.branchbase.R", "AppPrefs", "SessionRepository", "RustBridge", "ui.settings")
             .forEach { assertFalse("MotionLevel.kt 不许出现 $it（模块只认 MotionSettings 注入接口）", module.contains(it)) }
     }

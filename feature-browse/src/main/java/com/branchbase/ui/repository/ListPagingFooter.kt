@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 
 /**
  * 列表底部的分页页脚（四种状态：已到底 / 可加载 / 加载中 / 失败可重试）—— versionCode 455 / B5b。

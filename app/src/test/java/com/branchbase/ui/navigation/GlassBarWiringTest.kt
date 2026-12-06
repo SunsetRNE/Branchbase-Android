@@ -1,6 +1,6 @@
 package com.branchbase.ui.navigation
 
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.R
 import java.io.File
 import org.junit.Assert.assertEquals

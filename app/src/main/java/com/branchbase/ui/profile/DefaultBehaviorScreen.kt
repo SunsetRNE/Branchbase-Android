@@ -14,13 +14,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.branchbase.R
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.settings.SettingsSection
 import com.branchbase.ui.settings.SwitchRow
 import com.branchbase.ui.settings.setWorkflowDefaultHistory
 import com.branchbase.ui.settings.workflowDefaultHistory
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
+import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
 
 /**
  * 「默认行为管理」：一页只回答「进某个列表时先落在哪一档」。

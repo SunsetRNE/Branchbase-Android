@@ -36,13 +36,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.theme.ElementMotion
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.bubbleEnter
-import com.branchbase.ui.theme.bubbleExit
-import com.branchbase.ui.theme.rememberPressFeedback
-import com.branchbase.ui.theme.selectionColor
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.theme.ElementMotion
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.bubbleEnter
+import com.branchbase.uikit.theme.bubbleExit
+import com.branchbase.uikit.theme.rememberPressFeedback
+import com.branchbase.uikit.theme.selectionColor
 
 /**
  * 侧边隐藏 + 弹出气泡导航栏（基础形态 ④）。

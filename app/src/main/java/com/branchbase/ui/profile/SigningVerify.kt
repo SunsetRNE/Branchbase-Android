@@ -5,7 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.StringRes
 import com.branchbase.R
-import com.branchbase.ui.LocalizedText
+import com.branchbase.uikit.LocalizedText
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest

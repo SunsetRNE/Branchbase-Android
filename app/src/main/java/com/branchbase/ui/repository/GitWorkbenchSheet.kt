@@ -44,12 +44,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.theme.CardShadowLevel
-import com.branchbase.ui.theme.LocalIsDarkTheme
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.cardShadow
+import com.branchbase.uikit.theme.CardShadowLevel
+import com.branchbase.uikit.theme.LocalIsDarkTheme
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.cardShadow
 
 /**
  * Git 工作台 —— **贴底抽屉**（2026-11-29 定版，`git-mode-design.md` D-s）。

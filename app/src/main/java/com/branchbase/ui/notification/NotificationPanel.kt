@@ -52,21 +52,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.ui.CardDrawer
-import com.branchbase.ui.CardElevation
-import com.branchbase.ui.CardSegments
-import com.branchbase.ui.DrawerOptionRow
-import com.branchbase.ui.FloatCardShape
-import com.branchbase.ui.FloatingCardButton
-import com.branchbase.ui.TintChip
-import com.branchbase.ui.cardSurface
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.resolve
-import com.branchbase.ui.theme.AnimatedStateIcon
-import com.branchbase.ui.theme.CardShadowLevel
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
-import com.branchbase.ui.theme.color
+import com.branchbase.uikit.CardDrawer
+import com.branchbase.uikit.CardElevation
+import com.branchbase.uikit.CardSegments
+import com.branchbase.uikit.DrawerOptionRow
+import com.branchbase.uikit.FloatCardShape
+import com.branchbase.uikit.FloatingCardButton
+import com.branchbase.uikit.TintChip
+import com.branchbase.uikit.cardSurface
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.resolve
+import com.branchbase.uikit.theme.AnimatedStateIcon
+import com.branchbase.uikit.theme.CardShadowLevel
+import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
+import com.branchbase.theme.color
 
 /**
  * 消息页的**入口层与抽屉层**（1.4.99 风格统一）。

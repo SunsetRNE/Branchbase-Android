@@ -39,7 +39,7 @@ import com.branchbase.browse.BrowseFontPick
 import com.branchbase.browse.BrowseFonts
 import com.branchbase.browse.BrowseServices
 import com.branchbase.browse.TranslateAssets
-import com.branchbase.ui.theme.LocalIsDarkTheme
+import com.branchbase.uikit.theme.LocalIsDarkTheme
 import com.branchbase.ui.theme.WENKAI_FONT_FAMILY
 import com.branchbase.ui.theme.WENKAI_WEB_HOST
 import com.branchbase.ui.theme.WENKAI_WEB_PATH

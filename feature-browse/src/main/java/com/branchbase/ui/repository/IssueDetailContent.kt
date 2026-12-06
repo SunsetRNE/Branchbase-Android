@@ -58,9 +58,9 @@ import com.branchbase.browse.BrowseKey
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.selectionColor
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.selectionColor
 
 /**
  * Issue 详情页的**只读部分**（versionCode 454 / B5a）。

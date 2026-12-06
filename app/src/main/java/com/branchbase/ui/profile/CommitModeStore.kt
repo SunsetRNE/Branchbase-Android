@@ -37,9 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.ui.settings.SettingsKeys
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.cardShadow
-import com.branchbase.ui.theme.CardShadowLevel
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.cardShadow
+import com.branchbase.uikit.theme.CardShadowLevel
 
 /**
  * 提交模式统一封装（对齐 commit-mode-decision-tree.md）。

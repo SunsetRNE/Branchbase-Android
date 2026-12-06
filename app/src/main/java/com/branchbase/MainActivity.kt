@@ -20,13 +20,13 @@ import com.branchbase.ui.translate.LocalTranslateBubbleHost
 import com.branchbase.ui.translate.TranslateBubble
 import com.branchbase.ui.translate.TranslateBubbleHost
 import com.branchbase.ui.notification.NotifLayoutRuntime
-import com.branchbase.ui.theme.LocalUiProfile
+import com.branchbase.theme.LocalUiProfile
 import com.branchbase.ui.theme.AppMotionSettings
 import com.branchbase.ui.theme.AppThemeFonts
 import com.branchbase.ui.theme.AppThemeSettings
-import com.branchbase.ui.theme.MotionRuntime
-import com.branchbase.ui.theme.ThemeRuntime
-import com.branchbase.ui.theme.UiProfileRuntime
+import com.branchbase.uikit.theme.MotionRuntime
+import com.branchbase.uikit.theme.ThemeRuntime
+import com.branchbase.theme.UiProfileRuntime
 import com.branchbase.core.NetworkWatch
 import com.branchbase.ui.auth.LoginFlow
 import com.branchbase.ui.navigation.ImeContentHost
@@ -36,7 +36,7 @@ import com.branchbase.ui.log.LogManager
 import com.branchbase.ui.settings.FontRuntime
 import com.branchbase.ui.settings.frameWatchEnabled
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.theme.BranchbaseTheme
+import com.branchbase.uikit.theme.BranchbaseTheme
 
 /**
  * 应用入口 Activity。
@@ -84,8 +84,8 @@ class MainActivity : ComponentActivity() {
             val dark = ThemeRuntime.mode.value.resolveDark(systemDark)
             window.setBackgroundDrawable(
                 android.graphics.drawable.ColorDrawable(
-                    (if (dark) com.branchbase.ui.theme.DarkPrimerPalette
-                    else com.branchbase.ui.theme.LightPrimerPalette).canvas.toArgb(),
+                    (if (dark) com.branchbase.theme.DarkPrimerPalette
+                    else com.branchbase.theme.LightPrimerPalette).canvas.toArgb(),
                 ),
             )
         }

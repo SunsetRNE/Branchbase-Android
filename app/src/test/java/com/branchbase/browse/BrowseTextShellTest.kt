@@ -1,6 +1,6 @@
 package com.branchbase.browse
 
-import com.branchbase.ui.LocalizedText
+import com.branchbase.uikit.LocalizedText
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

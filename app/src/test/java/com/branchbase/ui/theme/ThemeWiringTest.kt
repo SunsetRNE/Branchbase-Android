@@ -114,7 +114,7 @@ class ThemeWiringTest {
     @Test
     fun `模块侧的枚举不含资源`() {
         // 枚举在 :ui-kit（不带 labelRes）；:app 这边不许再出现第二份 ThemeMode 声明。
-        val module = source("../ui-kit/src/main/java/com/branchbase/ui/theme/Theme.kt")
+        val module = source("../ui-kit/src/main/java/com/branchbase/uikit/theme/Theme.kt")
         assertFalse("枚举不许再带 labelRes（模块不引用 R）", module.contains("val labelRes"))
         assertTrue("落盘读写走注入接口", module.contains("interface ThemeSettings"))
         assertTrue("字体家族走注入接口", module.contains("interface ThemeFonts"))
@@ -130,9 +130,9 @@ class ThemeWiringTest {
         // B4c2 把它们换成壳侧的扩展属性 + `ThemeSettings` / `ThemeFonts` 注入接口。
         // 源码扫描按字面量命中，KDoc 里也不能写（443 / 448 / 452 都踩过）—— 所以这条钉子留在 :app。
         listOf(
-            "../ui-kit/src/main/java/com/branchbase/ui/theme/Theme.kt",
-            "../ui-kit/src/main/java/com/branchbase/ui/theme/ThemeRuntime.kt",
-            "../ui-kit/src/main/java/com/branchbase/ui/theme/TypographyFamily.kt",
+            "../ui-kit/src/main/java/com/branchbase/uikit/theme/Theme.kt",
+            "../ui-kit/src/main/java/com/branchbase/uikit/theme/ThemeRuntime.kt",
+            "../ui-kit/src/main/java/com/branchbase/uikit/theme/TypographyFamily.kt",
         ).forEach { path ->
             val module = source(path)
             listOf(

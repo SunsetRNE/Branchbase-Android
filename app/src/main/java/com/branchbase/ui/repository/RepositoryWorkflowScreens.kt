@@ -53,18 +53,18 @@ import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.joblogs.JobLogStore
-import com.branchbase.ui.TintChip
-import com.branchbase.ui.cardSurface
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.TintChip
+import com.branchbase.uikit.cardSurface
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
-import com.branchbase.ui.resolve
+import com.branchbase.uikit.resolve
 import com.branchbase.ui.settings.workflowDefaultHistory
-import com.branchbase.ui.theme.CodeSyntax
-import com.branchbase.ui.theme.ElementMotion
+import com.branchbase.theme.CodeSyntax
+import com.branchbase.uikit.theme.ElementMotion
 import kotlinx.coroutines.launch
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
+import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 

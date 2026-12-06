@@ -124,7 +124,7 @@ class CacheIoSourceTest {
 
     @Test
     fun `卡片面不再重复 clip`() {
-        val source = readUiKit("ui/CardSurface.kt")
+        val source = readUiKit("uikit/CardSurface.kt")
         assertFalse(
             "cardShadow 默认已经 clip(shape)，再写一次就是重复裁剪",
             source.contains(".clip(shape)"),

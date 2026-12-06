@@ -31,7 +31,7 @@ import com.branchbase.R
 import com.branchbase.core.RustBridge
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

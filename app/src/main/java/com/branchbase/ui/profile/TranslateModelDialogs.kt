@@ -56,7 +56,7 @@ import com.branchbase.R
 import com.branchbase.translate.ApiAddress
 import com.branchbase.translate.TranslateProtocol
 import com.branchbase.translate.TranslateThinking
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 
 /**
  * 翻译页「凭据与模型」块用到的两个弹窗与小控件（2026-11 第六轮）。

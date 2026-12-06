@@ -20,7 +20,7 @@ plugins {
  * Kotlin 包名保持 `com.branchbase.core`（跨模块 split package），所以 `:app` 的 507 处
  * `import com.branchbase.core.optNonNullString` 与 23 处 `engineErrorStatus` **一行都不用改**；
  * 模块 `namespace = "com.branchbase.corejson"`（与 Kotlin 包名不同是允许的）。
- * 包名收敛统一放到 B7。
+ * 包名收敛推迟到 `:appLite` 批（`:ui-kit` / `:theme-api` 已在 B7c 收敛）。
  *
  * ## 本模块放什么 / 不放什么
  *

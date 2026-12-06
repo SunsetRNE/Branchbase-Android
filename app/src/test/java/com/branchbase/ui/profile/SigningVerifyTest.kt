@@ -1,7 +1,7 @@
 package com.branchbase.ui.profile
 
 import com.branchbase.R
-import com.branchbase.ui.LocalizedText
+import com.branchbase.uikit.LocalizedText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -37,10 +37,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import com.branchbase.R
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.SkeletonBar
-import com.branchbase.ui.theme.SkeletonRows
-import com.branchbase.ui.theme.skeletonRowsFor
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.SkeletonBar
+import com.branchbase.uikit.theme.SkeletonRows
+import com.branchbase.uikit.theme.skeletonRowsFor
 
 /** 面板视图的统一宽度：气泡贴着屏幕角落，再宽就顶到正文了。 */
 private val PANEL_WIDTH = 268.dp

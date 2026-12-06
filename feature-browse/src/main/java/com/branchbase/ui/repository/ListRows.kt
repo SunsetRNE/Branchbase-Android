@@ -39,12 +39,12 @@ import com.branchbase.browse.BrowseKey
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.ui.TintChip
-import com.branchbase.ui.cardSurface
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.theme.LanguageColors
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
+import com.branchbase.uikit.TintChip
+import com.branchbase.uikit.cardSurface
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.theme.LanguageColors
+import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
 
 /**
  * 仓库列表页的**行 / 卡级只读渲染**（versionCode 458 / B6b）。

@@ -54,7 +54,7 @@ import com.branchbase.ui.decision.UnpushedCommit
 import com.branchbase.ui.decision.UpstreamSetupScreen
 import com.branchbase.ui.decision.parseGitStatus
 import com.branchbase.ui.decision.parseSensitiveHits
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
@@ -64,10 +64,10 @@ import com.branchbase.ui.profile.CommitMode
 import com.branchbase.ui.profile.CommitModePickerDialog
 import com.branchbase.ui.profile.commitMode
 import com.branchbase.ui.profile.saveCommitMode
-import com.branchbase.ui.resolve
-import com.branchbase.ui.theme.CodeSyntax
-import com.branchbase.ui.theme.LocalIsDarkTheme
-import com.branchbase.ui.theme.Primer
+import com.branchbase.uikit.resolve
+import com.branchbase.theme.CodeSyntax
+import com.branchbase.uikit.theme.LocalIsDarkTheme
+import com.branchbase.theme.Primer
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

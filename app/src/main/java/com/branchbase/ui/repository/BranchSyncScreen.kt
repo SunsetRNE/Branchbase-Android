@@ -53,10 +53,10 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.engineErrorStatus
 import com.branchbase.core.optNonNullString
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

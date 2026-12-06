@@ -29,7 +29,7 @@ class FontWiringTest {
     fun `主题按档位替换 Typography 的每个角色`() {
         // B4c2：主题层搬进 `:ui-kit`，字体家族经注入接口 `ThemeFonts` 给（初值同步取 + 变化流当重算信号）；
         // 「档位 → 家族」的解析与字体字节留在壳的 `ThemeShell.kt`。两边都要钉。
-        val theme = source("../ui-kit/src/main/java/com/branchbase/ui/theme/Theme.kt")
+        val theme = source("../ui-kit/src/main/java/com/branchbase/uikit/theme/Theme.kt")
         assertTrue(theme.contains("ThemeRuntime.fonts"))
         assertTrue(theme.contains("fonts.family(fontContext)"))
         assertTrue(theme.contains("typography = typography"))

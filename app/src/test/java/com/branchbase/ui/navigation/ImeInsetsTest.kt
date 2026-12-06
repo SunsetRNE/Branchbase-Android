@@ -94,8 +94,9 @@ class ImeInsetsTest {
 
     @Test
     fun `ime visibility is derived instead of read in composition`() {
-        // B4c1 起 rememberImeVisible 搬进 :ui-kit（CardDrawer 在那边），包名与签名没变。
-        val text = source("../ui-kit/src/main/java/com/branchbase/ui/navigation/ImeVisibility.kt")
+        // B4c1 起 rememberImeVisible 搬进 :ui-kit（CardDrawer 在那边）；签名没变，B7c 起包名收敛到
+        // `com.branchbase.uikit.navigation`。
+        val text = source("../ui-kit/src/main/java/com/branchbase/uikit/navigation/ImeVisibility.kt")
         assertTrue("IME 可见性必须收在 derivedStateOf 里", text.contains("derivedStateOf"))
         assertTrue("只把「底边 > 0」暴露出去", text.contains("ime.getBottom(density) > 0"))
         assertFalse(
@@ -122,7 +123,7 @@ class ImeInsetsTest {
             .sorted()
             .toList()
         assertEquals(
-            listOf("../ui-kit/src/main/java/com/branchbase/ui/navigation/ImeVisibility.kt"),
+            listOf("../ui-kit/src/main/java/com/branchbase/uikit/navigation/ImeVisibility.kt"),
             moduleReaders,
         )
     }
@@ -158,7 +159,7 @@ class ImeInsetsTest {
     @Test
     fun `dialog windows pad themselves`() {
         // 对话框是独立窗口，拿不到 Activity 根的 imePadding：容器必须自己补。
-        val drawer = source("../ui-kit/src/main/java/com/branchbase/ui/CardDrawer.kt")
+        val drawer = source("../ui-kit/src/main/java/com/branchbase/uikit/CardDrawer.kt")
         assertTrue("CardDrawer 的对话框窗口必须自己 imePadding()", drawer.contains("imePadding()"))
         assertTrue(
             "CardDrawer 在键盘可见时要收掉 navigationBars（与根宿主同一条口径）",

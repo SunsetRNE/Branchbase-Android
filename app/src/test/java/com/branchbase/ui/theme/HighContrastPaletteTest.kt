@@ -1,6 +1,10 @@
 package com.branchbase.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.branchbase.theme.DarkHighContrastPalette
+import com.branchbase.theme.DarkPrimerPalette
+import com.branchbase.theme.LightHighContrastPalette
+import com.branchbase.theme.LightPrimerPalette
 import kotlin.math.pow
 import org.junit.Assert.assertTrue
 import org.junit.Test

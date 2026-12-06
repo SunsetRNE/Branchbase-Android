@@ -3,8 +3,8 @@ package com.branchbase.ui.profile
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.branchbase.R
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.theme.TintRole
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.theme.TintRole
 
 /**
  * 仓库「语言」筛选的**大类**。

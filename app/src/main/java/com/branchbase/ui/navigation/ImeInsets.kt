@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.branchbase.uikit.navigation.rememberImeVisible
 
 /**
  * 全仓的 IME（软键盘）收口（issue #3 P0-3）。

@@ -29,11 +29,11 @@ class ThemeContrastTest {
     private val uiDir = "src/main/java/com/branchbase/ui"
 
     /**
-     * B1（versionCode 435）起色板与颜色门面搬进了 `:theme-api`（Kotlin 包名不变，仍是
-     * `com.branchbase.ui.theme`），源码钉子改读模块源码。单测工作目录仍是 **app 模块根**，
+     * B1（versionCode 435）起色板与颜色门面搬进了 `:theme-api`（B7c 起 Kotlin 包名收敛到
+     * `com.branchbase.theme`），源码钉子改读模块源码。单测工作目录仍是 **app 模块根**，
      * 所以用 `../theme-api` 回到仓库根。
      */
-    private val themeApiDir = "../theme-api/src/main/java/com/branchbase/ui/theme"
+    private val themeApiDir = "../theme-api/src/main/java/com/branchbase/theme"
     private val palettePath = "$themeApiDir/ThemePalette.kt"
     private val colorPath = "$themeApiDir/Color.kt"
 

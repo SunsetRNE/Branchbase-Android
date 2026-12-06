@@ -31,7 +31,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.branchbase.R
 import com.branchbase.core.CloneProgress
 import com.branchbase.downloader.DownloadPaths
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 
 /**
  * 长任务（clone / 加深历史）的模态进度弹窗。

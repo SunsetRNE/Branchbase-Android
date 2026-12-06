@@ -50,19 +50,19 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.ui.CardDrawer
-import com.branchbase.ui.CardSegments
-import com.branchbase.ui.FloatCardShape
-import com.branchbase.ui.FloatingCardButton
-import com.branchbase.ui.TintChip
-import com.branchbase.ui.cardSurface
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.theme.CardShadowLevel
-import com.branchbase.ui.theme.LanguageColors
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
-import com.branchbase.ui.theme.morph.AnimatedMorphIcon
-import com.branchbase.ui.theme.morph.MorphIcons
+import com.branchbase.uikit.CardDrawer
+import com.branchbase.uikit.CardSegments
+import com.branchbase.uikit.FloatCardShape
+import com.branchbase.uikit.FloatingCardButton
+import com.branchbase.uikit.TintChip
+import com.branchbase.uikit.cardSurface
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.theme.CardShadowLevel
+import com.branchbase.theme.LanguageColors
+import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
+import com.branchbase.uikit.theme.morph.AnimatedMorphIcon
+import com.branchbase.uikit.theme.morph.MorphIcons
 
 /**
  * 搜索选项抽屉的**只读渲染**（versionCode 459 / B6c）。

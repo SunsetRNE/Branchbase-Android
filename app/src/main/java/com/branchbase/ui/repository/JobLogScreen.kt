@@ -62,11 +62,11 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
 import com.branchbase.joblogs.JobLogStore
 import com.branchbase.joblogs.LogSegment
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
-import com.branchbase.ui.theme.CodeSyntax
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.theme.CodeSyntax
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch

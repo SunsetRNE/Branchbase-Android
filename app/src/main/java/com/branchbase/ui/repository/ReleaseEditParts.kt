@@ -51,10 +51,10 @@ import com.branchbase.R
 import com.branchbase.core.AttachmentStatus
 import com.branchbase.core.DraftAttachment
 import com.branchbase.downloader.DownloadPaths
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.theme.ElementMotion
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.theme.ElementMotion
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.iconTap
 import java.io.File
 
 /**

@@ -2,7 +2,7 @@ package com.branchbase.ui.repository
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 
 /**
  * 工作流页面共用的**展示层小工具**（纯映射 / 纯格式化，无状态）。

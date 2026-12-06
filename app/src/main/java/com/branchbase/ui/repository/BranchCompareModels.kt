@@ -3,7 +3,7 @@ package com.branchbase.ui.repository
 import org.json.JSONArray
 import org.json.JSONObject
 import com.branchbase.R
-import com.branchbase.ui.LocalizedText
+import com.branchbase.uikit.LocalizedText
 import com.branchbase.core.optNonNullString
 
 /**

@@ -44,9 +44,9 @@ import coil.compose.AsyncImage
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.iconTap
 
 /**
  * PR 详情与提交详情的**只读部分**（versionCode 455 / B5b）。

@@ -78,19 +78,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.core.OwnerAvatarCache
-import com.branchbase.ui.CardElevation
-import com.branchbase.ui.FloatCardRowHeight
-import com.branchbase.ui.FloatCardShape
-import com.branchbase.ui.TintChip
-import com.branchbase.ui.cardSurface
+import com.branchbase.uikit.CardElevation
+import com.branchbase.uikit.FloatCardRowHeight
+import com.branchbase.uikit.FloatCardShape
+import com.branchbase.uikit.TintChip
+import com.branchbase.uikit.cardSurface
 import com.branchbase.ui.decision.GitStatus
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.repository.RepoAccessKind
 import com.branchbase.ui.repository.RepoRelation
 import com.branchbase.ui.theme.Avatar
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
+import com.branchbase.uikit.theme.iconTap
 import java.time.OffsetDateTime
 
 /**

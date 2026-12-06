@@ -50,15 +50,15 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.ui.CardElevation
-import com.branchbase.ui.CardShape
-import com.branchbase.ui.cardSurface
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.theme.CardShadowLevel
-import com.branchbase.ui.theme.ElementMotion
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.cardShadow
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.uikit.CardElevation
+import com.branchbase.uikit.CardShape
+import com.branchbase.uikit.cardSurface
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.theme.CardShadowLevel
+import com.branchbase.uikit.theme.ElementMotion
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.cardShadow
+import com.branchbase.uikit.theme.iconTap
 
 /**
  * 「常用仓库」管理页的**行 / 卡级只读渲染**（versionCode 460 / B6d）。

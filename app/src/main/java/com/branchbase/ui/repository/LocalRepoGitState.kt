@@ -9,7 +9,7 @@ import com.branchbase.core.AccountStore
 import com.branchbase.R
 import com.branchbase.core.LocalRepos
 import com.branchbase.core.RustBridge
-import com.branchbase.ui.LocalizedText
+import com.branchbase.uikit.LocalizedText
 import com.branchbase.ui.decision.DirtyFile
 import com.branchbase.ui.decision.GitStatus
 import com.branchbase.ui.decision.parseGitStatus

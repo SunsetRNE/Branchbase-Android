@@ -23,15 +23,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.branchbase.R
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.profile.ModeOptionRow
 import com.branchbase.ui.profile.SubPageHeader
-import com.branchbase.ui.theme.MotionLevel
-import com.branchbase.ui.theme.MotionRuntime
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.ThemeMode
-import com.branchbase.ui.theme.ThemeRuntime
+import com.branchbase.uikit.theme.MotionLevel
+import com.branchbase.uikit.theme.MotionRuntime
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.ThemeMode
+import com.branchbase.uikit.theme.ThemeRuntime
 import com.branchbase.ui.theme.labelRes
 
 /**

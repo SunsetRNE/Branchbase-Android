@@ -28,9 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.iconTap
 
 /**
  * 仓库详情类页面的**共享脚手架**：顶栏 + 加载/失败/空态。

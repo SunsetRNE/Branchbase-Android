@@ -33,14 +33,14 @@ import com.branchbase.R
 import com.branchbase.core.AccountStore
 import com.branchbase.core.RepoCredential
 import com.branchbase.core.RepoCredentialStore
-import com.branchbase.ui.LocalizedText
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.LocalizedText
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.profile.SubPageHeader
 import com.branchbase.ui.repository.JUST_NOW_MS
 import com.branchbase.ui.repository.shortTime
-import com.branchbase.ui.resolve
-import com.branchbase.ui.theme.Primer
+import com.branchbase.uikit.resolve
+import com.branchbase.theme.Primer
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 

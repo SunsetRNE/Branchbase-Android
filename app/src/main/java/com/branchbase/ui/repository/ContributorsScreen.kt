@@ -34,14 +34,14 @@ import com.branchbase.R
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorStatus
 import com.branchbase.core.engineErrorText
-import com.branchbase.ui.LocalizedText
-import com.branchbase.ui.cardSurface
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.LocalizedText
+import com.branchbase.uikit.cardSurface
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
-import com.branchbase.ui.resolve
+import com.branchbase.uikit.resolve
 import com.branchbase.ui.theme.Avatar
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.launch
 
 /**

@@ -57,9 +57,9 @@ import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
 import com.branchbase.ui.adaptive.AdaptiveLayoutPolicy
 import com.branchbase.ui.adaptive.LocalLayoutPlan
-import com.branchbase.ui.theme.LocalIsDarkTheme
-import com.branchbase.ui.theme.MotionRuntime
-import com.branchbase.ui.theme.Primer
+import com.branchbase.uikit.theme.LocalIsDarkTheme
+import com.branchbase.uikit.theme.MotionRuntime
+import com.branchbase.theme.Primer
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop

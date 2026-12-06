@@ -5,10 +5,10 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.branchbase.R
 import com.branchbase.core.optNonNullString
-import com.branchbase.ui.LocalizedText
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.LocalizedText
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.settings.SettingsKeys
-import com.branchbase.ui.theme.TintRole
+import com.branchbase.theme.TintRole
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

@@ -30,8 +30,8 @@ import com.branchbase.core.optNonNullString
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.repository.RepoDeepLink
-import com.branchbase.ui.resolve
-import com.branchbase.ui.theme.Primer
+import com.branchbase.uikit.resolve
+import com.branchbase.theme.Primer
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 /**

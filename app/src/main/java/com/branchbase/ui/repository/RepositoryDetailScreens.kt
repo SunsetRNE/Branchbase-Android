@@ -25,7 +25,7 @@ import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.barAwareBottomPadding
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

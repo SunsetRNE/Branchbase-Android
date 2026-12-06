@@ -44,18 +44,18 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.settings.brandMomentPlayed
-import com.branchbase.ui.theme.AnimatedStateIcon
-import com.branchbase.ui.theme.MotionLevel
-import com.branchbase.ui.theme.MotionRuntime
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.ThemeMode
-import com.branchbase.ui.theme.ThemeRuntime
-import com.branchbase.ui.theme.TintRole
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.uikit.theme.AnimatedStateIcon
+import com.branchbase.uikit.theme.MotionLevel
+import com.branchbase.uikit.theme.MotionRuntime
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.ThemeMode
+import com.branchbase.uikit.theme.ThemeRuntime
+import com.branchbase.theme.TintRole
+import com.branchbase.uikit.theme.iconTap
 import com.branchbase.ui.theme.labelRes
-import com.branchbase.ui.theme.rememberPressFeedback
+import com.branchbase.uikit.theme.rememberPressFeedback
 
 /**
  * 欢迎页与主题开关。

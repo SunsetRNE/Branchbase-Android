@@ -3,7 +3,7 @@ package com.branchbase.ui.home
 /**
  * 首页「待处理」的四种界面状态。
  *
- * ## 为什么不复用 [com.branchbase.ui.LoadState]
+ * ## 为什么不复用 [com.branchbase.uikit.LoadState]
  *
  * `LoadState` 的契约是「三态 + 容器固定高」，`loadStateOf` 的调用点铺在仓库页、面板、弹窗一堆地方；
  * 而这里的「失败」还带一个**动作**（重试），不是纯状态枚举该装的东西。新造一个局部枚举，

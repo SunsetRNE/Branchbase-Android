@@ -62,11 +62,11 @@ import com.branchbase.translate.TranslatePageSnapshot
 import com.branchbase.translate.TranslateProvider
 import com.branchbase.translate.TranslateRuntime
 import com.branchbase.translate.TranslateSettings
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.profile.addressLabelRes
-import com.branchbase.ui.theme.CardShadowLevel
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.cardShadow
+import com.branchbase.uikit.theme.CardShadowLevel
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.cardShadow
 import kotlin.math.roundToInt
 
 /**

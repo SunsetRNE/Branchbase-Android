@@ -50,22 +50,22 @@ import com.branchbase.core.AccountStore
 import com.branchbase.core.AuthKind
 import com.branchbase.core.LocalRepos
 import com.branchbase.core.SessionRepository
-import com.branchbase.ui.CardDrawer
-import com.branchbase.ui.TintChip
+import com.branchbase.uikit.CardDrawer
+import com.branchbase.uikit.TintChip
 import com.branchbase.ui.auth.AccountScopesScreen
-import com.branchbase.ui.cardSurface
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.cardSurface
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.navigation.PageSwitcher
 import com.branchbase.ui.theme.Avatar
-import com.branchbase.ui.theme.CardShadowLevel
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
-import com.branchbase.ui.theme.cardShadow
-import com.branchbase.ui.theme.color
-import com.branchbase.ui.theme.textColor
+import com.branchbase.uikit.theme.CardShadowLevel
+import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
+import com.branchbase.uikit.theme.cardShadow
+import com.branchbase.theme.color
+import com.branchbase.theme.textColor
 import kotlinx.coroutines.launch
 
 /**

@@ -2,7 +2,7 @@ package com.branchbase.ui.repository
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 
 /**
  * GitHub 的 `state` 字段 → 状态点的颜色（versionCode 455 / B5b）。

@@ -27,8 +27,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
-import com.branchbase.ui.theme.MotionLevel
-import com.branchbase.ui.theme.MotionRuntime
+import com.branchbase.uikit.theme.MotionLevel
+import com.branchbase.uikit.theme.MotionRuntime
 import kotlin.math.ceil
 import kotlin.math.ln
 import kotlin.math.sqrt
@@ -62,7 +62,7 @@ import kotlin.math.sqrt
  *
  * 现在标准档过冲降到 0.3%（1264px 上 4px，低于一个图标描边），落定从 550ms 降到 ~320ms；
  * 仍然欠阻尼（不是 tween），所以「盖上来」的手感还在，但看不出回弹。
- * 「想更弹」的人不该改这里 —— 那是运行时 [com.branchbase.ui.theme.MotionLevel] 的事，
+ * 「想更弹」的人不该改这里 —— 那是运行时 [com.branchbase.uikit.theme.MotionLevel] 的事，
  * 而这三档里**没有**「更弹」：多一档回弹就是多一处要真机复验的抖。
  *
  * **不要**直接抄 `ElementMotion.PANEL_SPRING_ZETA`：那个的行程只有几十 dp，用在**整页**上

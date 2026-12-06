@@ -1,5 +1,7 @@
 package com.branchbase.ui.theme.morph
 
+import com.branchbase.uikit.theme.morph.MorphExpectation
+import com.branchbase.uikit.theme.morph.MorphIcons
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,9 +24,9 @@ class MorphWiringTest {
     private val searchScreen = File(appRoot, "ui/search/SearchScreen.kt")
     private val moreBubble = File(appRoot, "ui/navigation/MoreBubble.kt")
 
-    /** B7b 起形变台账（6 个文件）搬进 `:ui-kit`，包名不变 —— 源码扫描的路径跟着搬。 */
+    /** B7b 起形变台账（6 个文件）搬进 `:ui-kit`；B7c 起包名收敛到 `com.branchbase.uikit` —— 源码扫描的路径跟着搬。 */
     private val uiKitRoot = File("../ui-kit/src/main/java/com/branchbase")
-    private val morphIcon = File(uiKitRoot, "ui/theme/morph/MorphIcon.kt")
+    private val morphIcon = File(uiKitRoot, "uikit/theme/morph/MorphIcon.kt")
 
     /**
      * B6c（versionCode 459）起搜索页的只读渲染搬进 `:feature-browse`：抽屉 / 分段 / 浮层卡 /
@@ -84,7 +86,7 @@ class MorphWiringTest {
     fun `按钮按下反馈接在点击源上`() {
         // 搜索页的选项入口与搜索卡改走共享 FloatingCardButton：按压原语与 interactionSource
         // 的接线收在那一份实现里，任何调用点都不会再自己写一份 tween 把反馈分家
-        val shared = source(File("../ui-kit/src/main/java/com/branchbase", "ui/FloatingCard.kt"))
+        val shared = source(File("../ui-kit/src/main/java/com/branchbase", "uikit/FloatingCard.kt"))
         assertTrue(
             "浮层卡必须复用全 App 唯一的按压原语",
             shared.contains("rememberPressFeedback()"),

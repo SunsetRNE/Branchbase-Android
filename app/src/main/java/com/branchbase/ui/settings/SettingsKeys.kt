@@ -76,7 +76,7 @@ object SettingsKeys {
     const val GLASS_NAVIGATION = "glass_navigation"
 
     /**
-     * 动效档位，值为 [com.branchbase.ui.theme.MotionLevel] 的 `storageKey`
+     * 动效档位，值为 [com.branchbase.uikit.theme.MotionLevel] 的 `storageKey`
      * （`standard` / `reduced` / `off`）；缺失 = 标准档。
      *
      * 只存**用户选的那一档**：系统「移除动画」与构建期 `accessible` profile 由
@@ -199,13 +199,13 @@ fun setFrameWatchEnabled(context: Context, enabled: Boolean) {
 }
 
 /** 读取动效档位；缺失 = 标准档（只读**用户选择**，系统 / 构建期的收紧由 `MotionRuntime` 现算）。 */
-fun motionLevel(context: Context): com.branchbase.ui.theme.MotionLevel =
-    com.branchbase.ui.theme.MotionLevel.fromKey(
+fun motionLevel(context: Context): com.branchbase.uikit.theme.MotionLevel =
+    com.branchbase.uikit.theme.MotionLevel.fromKey(
         SettingsKeys.prefs(context).getString(SettingsKeys.MOTION_LEVEL, null),
     )
 
 /** 写入动效档位（调用方紧接着要同步 `MotionRuntime.set`，它负责通知 UI）。 */
-fun setMotionLevel(context: Context, level: com.branchbase.ui.theme.MotionLevel) {
+fun setMotionLevel(context: Context, level: com.branchbase.uikit.theme.MotionLevel) {
     SettingsKeys.prefs(context).edit().putString(SettingsKeys.MOTION_LEVEL, level.storageKey).apply()
 }
 

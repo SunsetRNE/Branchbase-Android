@@ -25,8 +25,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.ui.theme.CodeSyntax
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.CodeSyntax
+import com.branchbase.theme.Primer
 
 /**
  * 运行头部卡：**三段式**，让第一屏就能答四个问题

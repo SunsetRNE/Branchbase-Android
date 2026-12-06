@@ -65,7 +65,7 @@ import com.branchbase.ui.log.LogManager
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.profile.SubPageHeader
 import com.branchbase.ui.settings.setFrameWatchEnabled
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

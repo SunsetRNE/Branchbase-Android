@@ -1,7 +1,7 @@
 package com.branchbase.ui.search
 
 import com.branchbase.browse.toLocalizedText
-import com.branchbase.ui.LocalizedText
+import com.branchbase.uikit.LocalizedText
 
 /**
  * 搜索文案的**壳封装**（D6 裁决 ①，versionCode 445；B6c / versionCode 459 收窄）。

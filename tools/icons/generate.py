@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""重新生成 `ui-kit/src/main/java/com/branchbase/ui/icons/BranchbaseIcons.kt`。
+"""重新生成 `ui-kit/src/main/java/com/branchbase/uikit/icons/BranchbaseIcons.kt`。
 
 ## 为什么需要它
 
@@ -76,7 +76,7 @@ HEADER = '''/*
  * 原样保留几何数据、未做子集化或重绘；声明在 `THIRD-PARTY-NOTICES.md`。
  * 图标清单由 `BranchbaseIconsInventoryTest` 钉住：新增/删除图标必须同步那份名单。
  */
-package com.branchbase.ui.icons
+package com.branchbase.uikit.icons
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
@@ -255,7 +255,7 @@ def main():
     parser.add_argument("--scan", default="app/src/main", help="扫描 BranchbaseIcons.* 引用的根目录（引用变多时要把新模块一起传进来）")
     parser.add_argument(
         "--out",
-        default="ui-kit/src/main/java/com/branchbase/ui/icons/BranchbaseIcons.kt",
+        default="ui-kit/src/main/java/com/branchbase/uikit/icons/BranchbaseIcons.kt",
         help="输出路径（versionCode 436 起图标清单在 :ui-kit 模块）",
     )
     parser.add_argument(

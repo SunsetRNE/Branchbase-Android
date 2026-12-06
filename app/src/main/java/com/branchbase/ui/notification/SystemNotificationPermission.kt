@@ -36,8 +36,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.branchbase.R
 import com.branchbase.downloader.NotificationPermission
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.theme.Primer
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.theme.Primer
 
 /**
  * 系统通知权限（API 33+ 的 `POST_NOTIFICATIONS`）与通知总开关的 Compose 侧状态。

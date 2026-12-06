@@ -3,7 +3,7 @@ package com.branchbase.ui.navigation
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.branchbase.R
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 
 /**
  * 底部导航目标（2 个 Tab）。

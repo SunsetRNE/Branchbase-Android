@@ -33,7 +33,7 @@ class LargeTextLayoutTest {
 
     @Test
     fun `分段控件_胶囊用 matchParentSize_文字行用 heightIn`() {
-        val segments = source("../ui-kit/src/main/java/com/branchbase/ui/CardSegments.kt")
+        val segments = source("../ui-kit/src/main/java/com/branchbase/uikit/CardSegments.kt")
         assertTrue("CardSegments 的选中胶囊必须 matchParentSize（与文字行同高）", segments.contains("matchParentSize()"))
         assertTrue("CardSegments 的文字行必须 heightIn(min = 30.dp)", segments.contains("heightIn(min = 30.dp)"))
         assertFalse("CardSegments 不许再退回定高胶囊 / 定高文字行", segments.contains(".height(30.dp)"))

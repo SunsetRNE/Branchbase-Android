@@ -43,9 +43,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.navigation.rememberImeVisible
-import com.branchbase.ui.theme.Primer
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.navigation.rememberImeVisible
+import com.branchbase.theme.Primer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

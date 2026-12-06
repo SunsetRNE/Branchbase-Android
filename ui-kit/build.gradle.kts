@@ -36,7 +36,8 @@ plugins {
  *
  * **新增 `theme/IsDarkTheme.kt`**：`LocalIsDarkTheme` 的**声明**从 `:app` 的 `Theme.kt` 搬过来 ——
  * 阴影引擎要读它（深色下换 `ShadowTintDark` 并按 `DARK_ALPHA_SCALE` 压一档），
- * 跨模块读不到 `:app` 的声明。包名 / 默认值 / FQN 都没变，`:app` 的 provide 点与 8 处引用一行未改，
+ * 跨模块读不到 `:app` 的声明。包名 / 默认值 / FQN 都没变（B2b 当时；B7c 起包名收敛到
+ * `com.branchbase.uikit.theme`），`:app` 的 provide 点与 8 处引用一行未改，
  * `:app` 侧只删掉那一行声明（**这是本批唯一一处 `:app` 源码改动**；434 / 436 的「零耦合」审计漏了它）。
  *
  * **本批改变了模块 ABI**：新增两个公开符号（`sigmaToMaskFilterRadius`、`DrawerOptionRow`）+
@@ -46,7 +47,7 @@ plugins {
  * ## B4c1 搬了什么（5 个文件 / 1,216 行 + 1 个函数级拆出 + 1 个注入接口，行为零变化）
  *
  * - `FloatingCard.kt`（108）/ `CardSegments.kt`（113）/ `CardDrawer.kt`（167）：读设置的 3 个组件
- *   （包名仍是 `com.branchbase.ui`）；`CardDrawer` 读的 `rememberImeVisible` 从 `:app` 的
+ *   （B7c 起包名是 `com.branchbase.uikit`）；`CardDrawer` 读的 `rememberImeVisible` 从 `:app` 的
  *   `ImeInsets.kt` **函数级拆出**到 `navigation/ImeVisibility.kt`（同包同签名、换了文件名）。
  * - `theme/Motion.kt`（629）：元素级动效规格（`ElementMotion` / `selectionColor` / `revealEnter` …），
  *   零 `:app` import；它读的 `MotionRuntime.animates` / `duration()` 8 处。
@@ -57,7 +58,7 @@ plugins {
  * - 依赖新增 `kotlinx-coroutines`（`delay` / `StateFlow`）与 `testImplementation(junit)`。
  *
  * **本批改变了模块 ABI**（规格 §4.3）：新增 `MotionSettings`（公开接口）+ `MotionLevel` 少一个属性；
- * `MotionRuntime.settings` 是新的公开可写属性。`:app` 的 import 一行未改（包名不变）。
+ * `MotionRuntime.settings` 是新的公开可写属性。`:app` 的 import 一行未改（B4c1 当时；B7c 起包名收敛）。
  *
  * ## B4c2 搬了什么（2 个文件 / 281 行 + 1 个函数级拆出 + 2 个注入接口，行为零变化）
  *
@@ -74,7 +75,7 @@ plugins {
  *
  * **本批改变了模块 ABI**（规格 §4.3）：新增公开接口 `ThemeSettings` / `ThemeFonts` +
  * `ThemeRuntime.settings` / `ThemeRuntime.fonts`（公开可写属性）+ 公开扩展 `Typography.withFamily`；
- * `ThemeMode` 少一个属性（`labelRes` 改壳侧扩展）。`:app` 的 import 一行未改（包名不变）。
+ * `ThemeMode` 少一个属性（`labelRes` 改壳侧扩展）。`:app` 的 import 一行未改（B4c2 当时；B7c 起包名收敛）。
  *
  * ## 明确不搬（后续批次，理由写在 docs/specs/feature-browse-extraction.md §5）
  *
@@ -82,13 +83,14 @@ plugins {
  * - 「字体档位 → 家族」的解析（`BranchbaseFonts.kt`）与字体字节：留 `:app`，经 `ThemeFonts` 注入；
  * - 主题档位的落盘键与存储：留 `:app`，经 `ThemeSettings` 注入。
  *
- * ## 包名口径（与 :theme-api 的 B1 相同）
+ * ## 包名口径（B7c 已收敛）
  *
- * Kotlin 包名保持 `com.branchbase.ui` / `com.branchbase.ui.icons` / `com.branchbase.ui.theme` /
- * `com.branchbase.ui.navigation` 不变（`:app` 里还剩同包的其余文件），
- * 所以当前是**跨模块 split package**，`:app` 的 import 一行都不用改；
- * **包名收敛（`com.branchbase.uikit` / `com.branchbase.theme`）统一放到 B7（`:app` 依赖倒置）**。
- * 模块 `namespace = "com.branchbase.uikit"`，与 Kotlin 包名不同是允许的。
+ * Kotlin 包名已收敛到 `com.branchbase.uikit` / `com.branchbase.uikit.icons` /
+ * `com.branchbase.uikit.theme` / `com.branchbase.uikit.navigation` /
+ * `com.branchbase.uikit.theme.morph`：B2a ~ B7b 期间借 `:app` 的 `com.branchbase.ui*`
+ * （跨模块 split package），B7c 按符号改写 import 后**不再与 `:app` 同包**；
+ * `:theme-api` 同步收敛到 `com.branchbase.theme`。
+ * 模块 `namespace = "com.branchbase.uikit"`，与 Kotlin 包名一致。
  */
 android {
     namespace = "com.branchbase.uikit"

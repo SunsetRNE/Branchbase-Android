@@ -24,10 +24,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.branchbase.R
 import com.branchbase.core.RustBridge
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.profile.SubPageHeader
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 
 /**
  * Git 代理（设置 → 网络 → Git 代理）—— 二级输入页。

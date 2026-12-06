@@ -37,11 +37,11 @@ import com.branchbase.R
 import com.branchbase.core.RustBridge
 import com.branchbase.ui.navigation.PageMotion
 import com.branchbase.ui.repository.sessionInfo
-import com.branchbase.ui.theme.ElementMotion
-import com.branchbase.ui.theme.MotionLevel
-import com.branchbase.ui.theme.MotionRuntime
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
+import com.branchbase.uikit.theme.ElementMotion
+import com.branchbase.uikit.theme.MotionLevel
+import com.branchbase.uikit.theme.MotionRuntime
+import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
 
 /**
  * 权限核对的两屏：**登录流程里的拦截页**与**账号页的「已授予的权限」子页**。

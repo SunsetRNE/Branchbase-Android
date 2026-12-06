@@ -58,10 +58,10 @@ import com.branchbase.downloader.DownloaderRuntime
 import com.branchbase.downloader.resolve
 import com.branchbase.joblogs.JobLog
 import com.branchbase.joblogs.JobLogStore
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope

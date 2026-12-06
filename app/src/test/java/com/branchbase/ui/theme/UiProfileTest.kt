@@ -1,5 +1,6 @@
 package com.branchbase.ui.theme
 
+import com.branchbase.theme.UiProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

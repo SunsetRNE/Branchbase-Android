@@ -32,9 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.ui.adaptive.AdaptiveLayoutPolicy
 import com.branchbase.ui.adaptive.LocalLayoutPlan
-import com.branchbase.ui.theme.ElementMotion
-import com.branchbase.ui.theme.MotionRuntime
-import com.branchbase.ui.theme.Primer
+import com.branchbase.uikit.theme.ElementMotion
+import com.branchbase.uikit.theme.MotionRuntime
+import com.branchbase.theme.Primer
 
 /**
  * 普通底部导航栏（基础形态 ①）—— Material3 `NavigationBar` 的**压缩版**。

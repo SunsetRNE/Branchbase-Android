@@ -237,9 +237,10 @@ plugins {
  * **本批改变了模块 ABI**：新增 `FileViewerReadOnly.kt` 的全部符号（`FeedbackBar` 转 public）、
  * `BrowseTextKey` +1（53 → 54）。
  *
- * ## 包名口径（与 B1 / B2a / B2b 相同）
- * 搬来的文件保持 `com.branchbase.ui.repository` / `com.branchbase.ui.search`（跨模块 split package，
- * `:app` 的 import 一行未改；**包名收敛统一放到 B7**）；新接口用干净的 `com.branchbase.browse`。
+ * ## 包名口径
+ * 搬来的文件仍是 `com.branchbase.ui.repository` / `com.branchbase.ui.search`（跨模块 split package，
+ * `:app` 的 import 一行未改；**包名收敛推迟到 `:appLite` 批** —— `:ui-kit` / `:theme-api` 已在 B7c 收敛）；
+ * 新接口用干净的 `com.branchbase.browse`。
  * 模块 `namespace = "com.branchbase.browse"`。
  */
 android {
@@ -258,7 +259,7 @@ android {
 
 dependencies {
     // core 收口函数的共享位置（versionCode 445 / D6 裁决 ②）：`optNonNullString` 与 `engineErrorStatus` / 认码。
-    // 包名仍是 com.branchbase.core（split package，B7 收敛）。
+    // 包名仍是 com.branchbase.core（split package，推迟到 :appLite 批收敛）。
     implementation(project(":core-json"))
 
     // `LabelChip.onColor` / `color` 用 `androidx.compose.ui.graphics.Color`（纯值类，不带 `@Composable`，

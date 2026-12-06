@@ -1,7 +1,7 @@
 package com.branchbase.browse
 
 import com.branchbase.R
-import com.branchbase.ui.LocalizedText
+import com.branchbase.uikit.LocalizedText
 
 /**
  * 壳映射：`:feature-browse` 的**共享键** [BrowseTextKey] → `:app` 的 `R.string`

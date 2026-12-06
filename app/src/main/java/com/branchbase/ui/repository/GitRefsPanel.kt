@@ -36,15 +36,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.branchbase.ui.LoadState
-import com.branchbase.ui.loadStateOf
+import com.branchbase.uikit.LoadState
+import com.branchbase.uikit.loadStateOf
 import com.branchbase.ui.navigation.PageResumeEffect
-import com.branchbase.ui.theme.SkeletonRows
-import com.branchbase.ui.theme.skeletonRowsFor
+import com.branchbase.uikit.theme.SkeletonRows
+import com.branchbase.uikit.theme.skeletonRowsFor
 import com.branchbase.R
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.theme.Primer
+import com.branchbase.theme.Primer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

@@ -1585,9 +1585,78 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
      （本单 5 个），本来就未使用的那些仍不夹带；⑤ 钉子要**翻面**而不是删掉 ——
      「壳里恰好一处」变成「模块里必须有一处、壳里不许有」，否则回退成插槽时没人拦。
 
+     ㊴ **B7c：`:ui-kit` / `:theme-api` 包名收敛（`:ui-kit` → `com.branchbase.uikit*`、`:theme-api` → 扁平 `com.branchbase.theme`）**
+     （2026-12-06，versionCode 464）：
+     B7 的最后一单。B1 / B2a / B2b 起，模块搬走了代码却留着 `:app` 的 Kotlin 包名，于是 `com.branchbase.ui.theme`
+     等包在两三个模块里同时存在（split package）。本单把两个共享底座的包名收敛到它们自己的 namespace 上。
+
+     - **映射（决策）**：`:ui-kit` 的 `com.branchbase.ui` → `com.branchbase.uikit`（10 个文件）、
+       `.icons` → `com.branchbase.uikit.icons`（1）、`.navigation` → `com.branchbase.uikit.navigation`（1）、
+       `.theme` → `com.branchbase.uikit.theme`（9 个主源集 + 2 个测试）、
+       `.theme.morph` → `com.branchbase.uikit.theme.morph`（B7b 搬进去的 6 个主源集 + 8 个测试）；
+       `:theme-api` 的 `com.branchbase.ui.theme` → **扁平 `com.branchbase.theme`**（5 个文件）——
+       不是按「子路径镜像」机械推出来的 `com.branchbase.theme.theme`。**共 42 个文件搬目录、42 个 `package` 声明改写。**
+     - **按符号改 import，不按包前缀改**：`com.branchbase.ui.theme` 这个包**仍然存在**（`:app` 的
+       `AppIcon` / `Avatar` / `BranchbaseFonts` / `MotionShell` / `ThemeShell` 5 个主源集 + 11 个测试，
+       以及 `:feature-browse` 的 `ReadmeFontWeb.kt`），所以机械替换会打断 `:app` 自己的符号
+       （`Avatar` / `AppIcon` / `composeFamily` / `MotionLevel.labelRes` / `ThemeMode.labelRes` /
+       `WENKAI_*` / `userFontWebUrl` 等）。做法是**先从两个模块的 42 个文件里抽出 143 个顶层声明**，
+       再只改写命中这些 FQN 的 `import` 与全限定内联引用：**547 条 import / 130 个文件**
+       （`:app` 445 条 / 104 文件、`:feature-browse` 78 / 16、`:ui-kit` 24 / 10）+ 9 处全限定内联引用
+       （`MainActivity.kt:87,88`、`SettingsKeys.kt:79,202,203,208`、两处 KDoc 链接）。
+     - **补上「同包解析」消失后的 import（40 条）**：这些文件原来靠「同包」白拿模块的符号，改名后必须显式 import ——
+       `:app` 主源集的 `MotionShell.kt` / `ThemeShell.kt` / `Avatar.kt` / `ImeInsets.kt` / `NavigationShell.kt`，
+       `:app` 测试里 `com.branchbase.ui.theme` 那 11 个文件中的 6 个（其余 5 个只在字符串字面量里提到符号，
+       不需要 import）、`com.branchbase.ui` 的 `LoadStateTest`、`com.branchbase.ui.icons` 的
+       `BranchbaseIconsInventoryTest`、`com.branchbase.ui.theme.morph` 的 `MorphWiringTest`，
+       以及 `:ui-kit` 自己的 4 个 theme 文件（要补 `:theme-api` 的 `Primer` / `UiProfileRuntime` 等）。
+     - **非 Kotlin 引用**：`app/src/main/baseline-prof.txt` **6 条**（`ThemeKt` / `ThemePaletteKt` / `MotionKt` /
+       `TypographyFamilyKt` / `LocalizedTextComposeKt` / `CardDrawerKt` —— 文件头写明「不存在的类会让
+       `compile*ArtProfile` 失败」，所以漏一条就是构建失败）；`tools/icons/generate.py` 3 处
+       （生成的 `package` 行、默认输出路径、文件头路径）；**21 颗按路径钉模块的钉子**（15 个测试文件、25 处路径字符串，
+       含 `ImeInsetsTest` 那条「只有 `ImeVisibility.kt` 碰 `WindowInsets.ime`」的精确列表断言）；
+       6 个 Gradle 文件里 16 处现在说谎的注释（**只改注释**，没碰 `namespace` 与依赖）；5 处 KDoc `[FQN]` 链接。
+     - **先修盲区再改名**：`ThemeConvergenceTest` 的 `:ui-kit` 扫描根原来**没有存在性断言** ——
+       `walkTopDown()` 遇到不存在的路径会静默返回空，它那两条断言（「浅色专属取值」「6 位十六进制」）会**空过**，
+       `:ui-kit` 就成了没人扫的盲区。改名前先给三个根各加一条 `assertTrue(root.isDirectory)`，再把 `:ui-kit` 根改成
+       `../ui-kit/src/main/java/com/branchbase/uikit`。
+     - **本轮不收敛的**（留给 `:appLite` 那一单）：`:feature-browse` 的 `com.branchbase.ui.repository` / `.search` /
+       `.home` 与 `:core-json` 的 `com.branchbase.core` —— 它们要动的是 `:app` 里 63 个 `ui.repository` 文件的
+       **同包非限定引用**，风险与本轮不同量级。`com.branchbase.ui` 与 `com.branchbase.ui.icons` 现在是
+       **只有 `:app` 测试源**的包（5 + 1 个文件），`com.branchbase.ui.theme` 仍由 `:app` 与 `:feature-browse` 共用。
+
+     **本批改变了模块 ABI**（规格 §4.3）：两个模块全部公开符号的 FQN 变了（签名一个没动）。
+     验证：本机 `:app:testDebugUnitTest` **1617 / 0 / 1 skipped**、`:feature-browse` **152 / 0 / 0**、
+     `:ui-kit` **64 / 0 / 0**、`:core-json` 14、`:editor` 17、`:joblogs` 22、`:downloader` 47、`:imageviewer` 10
+     —— 八项与 463 逐条相同（改名不改行为，21 颗路径钉子全绿）；`assembleDebug`（4m59s）与 `assemblePerfBeta`（8m46s）
+     分开跑，两个包 `aapt2` 都是 **versionCode 464**；debug **34,650,292 B**、perfBeta **17,625,720 B**
+     （与 462 / 463 逐字节同体积）；`apk-stats` class_defs **6,309**（463 是 6,307）、icons 0、`Lcom/branchbase/*` 11、
+     `baseline.prof` 6,042 B / profm 744 B，四项断言通过；模块源码扫描 0 处 `com.branchbase.R` / `AppPrefs` /
+     `SessionRepository` / `RustBridge`，`:feature-browse` 的 `src/main` 里只有 `BrowseOwnedText.kt` 引用 `R.string.`；
+     `check-i18n.py --root .`（3 条提示）、`variants-test.sh`、`variant-matrix.py --check` 通过；未改 Rust。
+     **真机冒烟未验**（本会话未获授权操作实体手机）。
+     **踩点**：① **split package 收敛必须按符号改 import** —— 只要目标包名还存在于别的模块（`com.branchbase.ui.theme`
+     就还在），按包前缀的机械替换就会打断那些模块自己的符号；② **「同包解析」是 import 改写工具的盲区**，
+     40 条要补的 import 全在这里，最容易被误诊成「模块坏了」；③ **baseline profile 的条目跟 facade 类名走** ——
+     6 条漏改一条就是 `compile*ArtProfile` 失败；④ **按目录扫源码的钉子先补存在性断言再改路径**，
+     否则它从「拦得住」退化成「静默空过」；⑤ **两个新根包已经作为 namespace 存在**（各有生成的 `R` / `BuildConfig`），
+     两个模块的源码里 0 处 `R` / `BuildConfig` 引用，所以搬进去不会撞，但搬完要复核。
+
 ---
 
-## 三、`versionCode` 流水（当前：463 → 424）
+## 三、`versionCode` 流水（当前：464 → 424）
+
+- **464**：B7c —— `:ui-kit` / `:theme-api` 包名收敛：`:ui-kit` 的 5 个包 → `com.branchbase.uikit` / `.icons` /
+  `.navigation` / `.theme` / `.theme.morph`，`:theme-api` 的 5 个文件 → **扁平 `com.branchbase.theme`**
+  （42 个文件搬目录 + 42 个 `package` 改写）；按**符号**改写 547 条 import / 130 个文件 + 9 处全限定内联引用
+  （143 个顶层声明的 FQN 映射；`com.branchbase.ui.theme` 仍存在于 `:app` 与 `:feature-browse`，
+  所以不能按包前缀机械替换）；补 40 条因「同包解析」消失而缺的 import；`baseline-prof.txt` 6 条、
+  `tools/icons/generate.py` 3 处、21 颗按路径钉模块的钉子（15 个测试文件 / 25 处路径）、6 个 Gradle 文件的
+  16 处注释、5 处 KDoc 链接；**改名前先给 `ThemeConvergenceTest` 的三个扫描根补存在性断言**（否则静默空过）。
+  `:feature-browse` / `:core-json` 的 split package 留给 `:appLite` 那一单。
+  **改变了模块 ABI**（FQN 变、签名未变）；八项单测与 463 逐条相同；两个包 `aapt2` 都是 464 ——
+  见 §二 2.0.1 ㊴（一次提交，故 +1）。**B7 三单（B7a 462 / B7b 463 / B7c 464）到此全部落地**，
+  下一单从 465 起（`:appLite` 壳 + 变体注册表加 `appModule`）。
 
 - **463**：B7b —— `ui/theme/morph/` 整包（6 文件 / 1,576 行）**逐字节**搬进 `:ui-kit`
   （包名与文件名不变；它只依赖 `:ui-kit` 的 `AnimatedStateIcon` 与 `BranchbaseIcons`，零 `:app` 耦合）；

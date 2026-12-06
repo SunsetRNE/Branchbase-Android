@@ -18,13 +18,13 @@ HSPLcom/branchbase/BranchbaseApp;-><init>()V
 HSPLcom/branchbase/BranchbaseApp;->**(**)
 HSPLcom/branchbase/MainActivity;-><init>()V
 HSPLcom/branchbase/MainActivity;->**(**)
-HSPLcom/branchbase/ui/theme/ThemeKt;->**(**)
-HSPLcom/branchbase/ui/theme/ThemePaletteKt;->**(**)
-HSPLcom/branchbase/ui/theme/MotionKt;->**(**)
+HSPLcom/branchbase/uikit/theme/ThemeKt;->**(**)
+HSPLcom/branchbase/theme/ThemePaletteKt;->**(**)
+HSPLcom/branchbase/uikit/theme/MotionKt;->**(**)
 HSPLcom/branchbase/ui/theme/BranchbaseFontsKt;->**(**)
 # versionCode 453 / B4c2：`Typography.withFamily` 从 BranchbaseFonts.kt 函数级拆到 :ui-kit 的
 # TypographyFamily.kt（主题层搬进模块后要用它），facade 类名跟着变，规则补一条保持冷启覆盖。
-HSPLcom/branchbase/ui/theme/TypographyFamilyKt;->**(**)
+HSPLcom/branchbase/uikit/theme/TypographyFamilyKt;->**(**)
 HSPLcom/branchbase/ui/settings/AppLanguageKt;->**(**)
 HSPLcom/branchbase/ui/settings/SettingsKeysKt;->**(**)
 
@@ -34,8 +34,8 @@ HSPLcom/branchbase/ui/navigation/NavigationShellKt;->**(**)
 HSPLcom/branchbase/ui/navigation/NavigationBarKt;->**(**)
 HSPLcom/branchbase/ui/navigation/PageTransitionsKt;->**(**)
 HSPLcom/branchbase/ui/navigation/ImeInsetsKt;->**(**)
-HSPLcom/branchbase/ui/LocalizedTextComposeKt;->**(**)
-HSPLcom/branchbase/ui/CardDrawerKt;->**(**)
+HSPLcom/branchbase/uikit/LocalizedTextComposeKt;->**(**)
+HSPLcom/branchbase/uikit/CardDrawerKt;->**(**)
 
 # ── 顶层三个列表：首页 / 通知 / 个人页 ───────────────────────────────────
 HSPLcom/branchbase/ui/home/HomeScreenKt;->**(**)

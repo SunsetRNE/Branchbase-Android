@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.core.AvatarCache
 import com.branchbase.core.AvatarMemory
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.iconTap
 
 /**
  * 统一头像组件（首页入口 / 个人页 / 账号管理 / 仓库贡献者共用）。

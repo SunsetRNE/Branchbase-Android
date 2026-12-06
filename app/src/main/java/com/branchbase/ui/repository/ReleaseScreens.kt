@@ -72,10 +72,10 @@ import com.branchbase.downloader.DownloadStatus
 import com.branchbase.downloader.DownloadTask
 import com.branchbase.downloader.DownloaderRuntime
 import com.branchbase.downloader.resolve
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.resolve
-import com.branchbase.ui.theme.Primer
+import com.branchbase.uikit.resolve
+import com.branchbase.theme.Primer
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

@@ -29,10 +29,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.ui.icons.BranchbaseIcons
-import com.branchbase.ui.theme.CodeSyntax
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.iconTap
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.theme.CodeSyntax
+import com.branchbase.theme.Primer
+import com.branchbase.uikit.theme.iconTap
 
 /**
  * 文件查看器的**只读块**（versionCode 461 / B6e）。

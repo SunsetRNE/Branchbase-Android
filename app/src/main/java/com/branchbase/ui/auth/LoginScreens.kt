@@ -48,22 +48,22 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.ui.CardShape
-import com.branchbase.ui.cardSurface
-import com.branchbase.ui.icons.BranchbaseIcons
+import com.branchbase.uikit.CardShape
+import com.branchbase.uikit.cardSurface
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.PageMotion
-import com.branchbase.ui.theme.CardShadowLevel
-import com.branchbase.ui.theme.ElementMotion
-import com.branchbase.ui.theme.MotionLevel
-import com.branchbase.ui.theme.MotionRuntime
-import com.branchbase.ui.theme.Primer
-import com.branchbase.ui.theme.TintRole
-import com.branchbase.ui.theme.cardShadow
-import com.branchbase.ui.theme.color
-import com.branchbase.ui.theme.rememberPressFeedback
-import com.branchbase.ui.theme.revealEnter
-import com.branchbase.ui.theme.revealExit
-import com.branchbase.ui.theme.selectionColor
+import com.branchbase.uikit.theme.CardShadowLevel
+import com.branchbase.uikit.theme.ElementMotion
+import com.branchbase.uikit.theme.MotionLevel
+import com.branchbase.uikit.theme.MotionRuntime
+import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
+import com.branchbase.uikit.theme.cardShadow
+import com.branchbase.theme.color
+import com.branchbase.uikit.theme.rememberPressFeedback
+import com.branchbase.uikit.theme.revealEnter
+import com.branchbase.uikit.theme.revealExit
+import com.branchbase.uikit.theme.selectionColor
 import kotlinx.coroutines.delay
 
 /**
