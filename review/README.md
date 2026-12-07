@@ -26,4 +26,5 @@
 | [`log-2026-11-30-perf.md`](log-2026-11-30-perf.md) | 动态页首屏 592.6 → 132.6ms 的两次归因 |
 | [`feedback-2026-11-30-beta-390.md`](feedback-2026-11-30-beta-390.md) | 390 beta 两份反馈的逐条核对：四条体感全部成立、两处机理不精确；日志证明不是掉帧（结论进 `frame-perf-design.md` §11） |
 | [`issues-2-4-verification-2026-11-30.md`](issues-2-4-verification-2026-11-30.md) | issue #2 / #3 / #4 的 **70 条断言逐条核验**（2026-11-30，基线 390 / 8073150）：哪条成立、哪条机理不准、哪条已被 391 修掉；后续 395–420 排单的事实基础（本地排单里多处引用） |
+| [`side-rail-interaction-audit-2026-12-07.md`](side-rail-interaction-audit-2026-12-07.md) | 三段式侧边工作栏（480，**代码未落地**）的交互审计：翻译悬浮球 + Git 贴底抽屉的现状测绘、**15 条不能带进侧栏的做法**、三段式下的交互建议、落地影响面（钉子 / 契约 / `LOG_ANCHORS` / 模块边界 / 动作段改造）；**结论以 [`docs/specs/side-rail-design.md`](../docs/specs/side-rail-design.md) 为准** |
 | （待补） | `01-契约审计.md` 等历史审计尚未迁入 |

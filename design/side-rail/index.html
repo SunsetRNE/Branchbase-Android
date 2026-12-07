@@ -1,0 +1,2425 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>三段式侧边工作栏 · 原型（翻译悬浮球 / Git 工作台）</title>
+<!--
+  ⚠️ 一次性草图（不是产品 UI，也不是验收依据）。口径来源：
+     .local-plan/SIDE-RAIL-BRIEF-2026-12-07.md（唯一共同口径）· AGENTS.md 硬规则
+     · docs/specs/ui-design.md §0–§3 · docs/specs/card-shadow-baseline.md §3
+     · docs/specs/git-mode-design.md §3.1 / D-s · 源码里的真实文案（strings.xml / TranslateBubble.kt /
+       GitWorkspacePanel.kt / GitWorkbenchSheet.kt / CommitGraphPanel.kt / GitRefsPanel.kt）。
+  本轮只做设计：不改 Kotlin / Rust / 资源，不落代码。
+
+  原型里**不属于被设计界面**的部分（顶部工具条 / 右侧读数与自检 / 画布底部的「模拟返回」）：
+  它们是原型自己的控件，用来把 12 条交互口径逐条点出来。
+
+  颜色：全部走 CSS 变量，浅 / 深两套逐值对齐 theme-api 的 PrimerPalette（LightPrimerPalette /
+  DarkPrimerPalette），不写死 6 位十六进制当 Compose 色值。阴影只用 card-shadow-baseline §3 的
+  五档取值（Flat / Subtle / Card / Float / Sheet），深色按 §5 每层 alpha × 0.55。
+  字号：画布内一律用 em（.device 的 font-size = 16px × 字号档），对应 Compose 的 fontScale；
+  图标 / 间距 / 命中区是 dp，不随字号放大。
+-->
+<style>
+  :root {
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+    --page-bg: #E9EBF0;
+    --page-ink: #050505;
+    --page-ink-2: #41434E;
+    --page-ink-3: #6A6D7C;
+    --page-line: #DFE1E7;
+    --page-card: #FFFFFF;
+    --enter: cubic-bezier(.25, 0, .15, 1);   /* ui-design.md §3 · EnterEasing */
+    --exit: linear;                            /* ui-design.md §3 · ExitEasing（只用于淡化） */
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    padding: 24px 16px 56px;
+    background: var(--page-bg);
+    color: var(--page-ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; }
+  button:focus-visible, [tabindex]:focus-visible { outline: 2px solid #0969DA; outline-offset: 2px; }
+
+  /* ───────── 原型页头 / 工具条（不是产品 UI） ───────── */
+  .masthead { max-width: 1180px; margin: 0 auto 12px; }
+  .eyebrow {
+    margin: 0 0 6px; font-size: 10px; font-weight: 800; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--page-ink-3);
+  }
+  .masthead h1 { margin: 0 0 6px; font-size: 24px; line-height: 1.18; letter-spacing: -.02em; }
+  .lede { margin: 0; max-width: 760px; font-size: 12.5px; line-height: 19px; color: var(--page-ink-2); }
+  .lede code {
+    font-family: var(--mono); font-size: 10.5px; padding: 1px 4px; border-radius: 4px;
+    background: rgba(0, 0, 0, .055);
+  }
+
+  .toolbar {
+    max-width: 1180px; margin: 0 auto 18px; padding: 10px 12px;
+    display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+    background: var(--page-card); border: 1px solid var(--page-line); border-radius: 14px;
+  }
+  .tgroup { display: flex; align-items: center; gap: 6px; }
+  .tgroup .tl { font-size: 11px; font-weight: 700; color: var(--page-ink-3); white-space: nowrap; }
+  .seg {
+    display: inline-flex; padding: 2px; border-radius: 9px;
+    background: #F1F2F5; border: 1px solid var(--page-line);
+  }
+  .seg button {
+    appearance: none; border: 0; background: transparent; height: 26px; padding: 0 9px;
+    border-radius: 7px; font-size: 11.5px; font-weight: 650; color: var(--page-ink-2);
+    cursor: pointer; white-space: nowrap;
+  }
+  .seg button[aria-pressed="true"] {
+    background: #fff; color: var(--page-ink); box-shadow: 0 1px 2px rgba(16, 24, 40, .10);
+  }
+
+  /* ───────── 舞台 ───────── */
+  .stage {
+    max-width: 1180px; margin: 0 auto; display: flex; gap: 26px; align-items: flex-start;
+  }
+  .canvas-col { flex: 0 0 auto; }
+  .frame {
+    position: relative;
+    width: calc(var(--W, 390px) * var(--s, 1));
+    height: calc(var(--H, 844px) * var(--s, 1));
+  }
+  .device {
+    position: absolute; top: 0; left: 0;
+    width: var(--W, 390px); height: var(--H, 844px);
+    transform: scale(var(--s, 1)); transform-origin: top left;
+    border-radius: 34px; overflow: hidden;
+    background: var(--canvas); color: var(--text-1);
+    font-size: calc(16px * var(--fs, 1));
+    box-shadow: 0 22px 54px rgba(16, 24, 40, .18);
+    border: 1px solid rgba(0, 0, 0, .10);
+  }
+  /* 画布内字号档（em 只挂在叶子文字节点上，祖先不再设 font-size，避免层层相乘） */
+  .t10 { font-size: .625em } .t105 { font-size: .65625em } .t11 { font-size: .6875em }
+  .t115 { font-size: .71875em } .t12 { font-size: .75em } .t125 { font-size: .78125em }
+  .t13 { font-size: .8125em } .t14 { font-size: .875em } .t16 { font-size: 1em }
+  .t18 { font-size: 1.125em } .t20 { font-size: 1.25em } .t22 { font-size: 1.375em }
+  .mono { font-family: var(--mono); }
+
+  /* ───────── 主题令牌（逐值对齐 PrimerPalette；浅 / 深两套） ───────── */
+  .device[data-theme="light"] {
+    color-scheme: light;
+    --canvas: #FFFFFF; --canvas-subtle: #FFFFFF;
+    --text-1: #050505; --text-2: #41434E; --text-3: #6A6D7C;
+    --icon-1: #000000; --icon-2: #9194A1;
+    --border: #BFC1C9; --border-control: #000000; --border-emphasis: #000000;
+    --fill: #F7F7F9; --fill-strong: #EFF0F5; --neutral-border: #E3E4E8; --neutral-muted: #BFC1C9;
+    --neutral-text: #525560; --emphasis-fill: #17181C; --on-emphasis: #FFFFFF;
+    --accent: #0969DA; --accent-strong: #005CC5; --accent-soft: #2188FF; --link: #0969DA;
+    --success: #28A745; --success-subtle: #DCFFE4; --danger: #D73A49; --danger-subtle: #FFDCE0;
+    --purple-500: #6F42C1;   /* Primer.Purple500（提交模式「多文件」色点，D-t 的三档色：蓝 / 紫 / 绿） */
+    --warning: #F66A0A; --warning-subtle: #FFF1E0; --done: #6F42C1;
+    --success-surface: #F0FFF4; --danger-surface: #FFEBEC; --info-surface: #F0F7FF;
+    --info-surface-strong: #E3F0FF; --selected-row: #F6FAFF; --warning-surface: #FFF1E0; --done-surface: #F3EEFF;
+    --success-text: #1A7F37; --success-text-strong: #176F2C; --accent-text: #0550AE;
+    --warning-text: #9A6700; --warning-text-strong: #7D4C00; --danger-text: #9E1C24;
+    --inverse-surface: #17181C; --inverse-on-surface: #FFFFFF; --inverse-accent: #2188FF;
+    --code-bg: #F6F8FA; --code-border: #D0D7DE; --code-keyword: #CF222E; --code-string: #0A3069;
+    --code-comment: #6A737D; --code-function: #8250DF; --code-number: #0550AE; --code-line-no: #C0C6CC;
+    /* 侧栏底：正文 canvas 是纯白，侧栏取 neutralFillStrong（浅 #EFF0F5）与之拉开一层 */
+    --rail-bg: #EFF0F5; --rail-edge: #E3E4E8;
+    --sel-bg: #E3F0FF; --sel-ink: #0550AE;
+    --handle: #BFC1C9; --handle-strong: #525560;
+    --glass: rgba(255, 255, 255, .72); --glass-sel: rgba(9, 105, 218, .13);
+    --scrim: rgba(0, 0, 0, .28); --press: rgba(0, 0, 0, .05); --on-accent: #FFFFFF; --hairline: #E3E4E8;
+    /* card-shadow-baseline §3 五档（浅色画布色调深 #0D1117） */
+    --sh-subtle: 0 2px 3px -1px rgba(13, 17, 23, .10), 0 5px 10px -2px rgba(13, 17, 23, .05);
+    --sh-card: 0 4px 6px -1px rgba(13, 17, 23, .12), 0 10px 20px -2px rgba(13, 17, 23, .07);
+    --sh-float: 0 6px 10px -1px rgba(13, 17, 23, .14), 0 16px 32px -3px rgba(13, 17, 23, .08);
+    --sh-sheet: 0 10px 18px -2px rgba(13, 17, 23, .16), 0 28px 56px -4px rgba(13, 17, 23, .10);
+  }
+  .device[data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #0D1117; --canvas-subtle: #161B22;
+    --text-1: #E6EDF3; --text-2: #C9D1D9; --text-3: #8B949E;
+    --icon-1: #FFFFFF; --icon-2: #8B949E;
+    --border: #30363D; --border-control: #6E7681; --border-emphasis: #30363D;
+    --fill: #161B22; --fill-strong: #21262D; --neutral-border: #30363D; --neutral-muted: #484F58;
+    --neutral-text: #B1BAC4; --emphasis-fill: #E6EDF3; --on-emphasis: #0D1117;
+    --accent: #1F6FEB; --accent-strong: #388BFD; --accent-soft: #2F81F7; --link: #2F81F7;
+    --success: #3FB950; --success-subtle: #12261E; --danger: #F85149; --danger-subtle: #2D1418;
+    --purple-500: #A475F9;   /* 深色档的紫色角色（落地取 Primer 主题色板，原型仅示意） */
+    --warning: #D29922; --warning-subtle: #2A2113; --done: #A371F7;
+    --success-surface: #12261E; --danger-surface: #2D1418; --info-surface: #0D2440;
+    --info-surface-strong: #12304F; --selected-row: #161B22; --warning-surface: #2A2113; --done-surface: #221F38;
+    --success-text: #3FB950; --success-text-strong: #3FB950; --accent-text: #79C0FF;
+    --warning-text: #D29922; --warning-text-strong: #D29922; --danger-text: #F85149;
+    --inverse-surface: #E6EDF3; --inverse-on-surface: #0D1117; --inverse-accent: #0550AE;
+    --code-bg: #161B22; --code-border: #30363D; --code-keyword: #FF7B72; --code-string: #A5D6FF;
+    --code-comment: #8B949E; --code-function: #D2A8FF; --code-number: #79C0FF; --code-line-no: #6E7681;
+    /* 深色：侧栏取 canvasSubtle（#161B22），正文 canvas 是 #0D1117 —— 靠色板自带的这层差分层 */
+    --rail-bg: #161B22; --rail-edge: #30363D;
+    --sel-bg: #12304F; --sel-ink: #79C0FF;
+    --handle: #484F58; --handle-strong: #B1BAC4;
+    --glass: rgba(22, 27, 34, .74); --glass-sel: rgba(31, 111, 235, .22);
+    --scrim: rgba(0, 0, 0, .56); --press: rgba(255, 255, 255, .07); --on-accent: #FFFFFF; --hairline: #21262D;
+    /* 深色按 card-shadow-baseline §5：纯黑 + 每层 alpha × 0.55 */
+    --sh-subtle: 0 2px 3px -1px rgba(0, 0, 0, .055), 0 5px 10px -2px rgba(0, 0, 0, .0275);
+    --sh-card: 0 4px 6px -1px rgba(0, 0, 0, .066), 0 10px 20px -2px rgba(0, 0, 0, .0385);
+    --sh-float: 0 6px 10px -1px rgba(0, 0, 0, .077), 0 16px 32px -3px rgba(0, 0, 0, .044);
+    --sh-sheet: 0 10px 18px -2px rgba(0, 0, 0, .088), 0 28px 56px -4px rgba(0, 0, 0, .055);
+  }
+
+  /* ───────── 画布内部：状态栏 / 顶栏 / 正文 / 悬浮底栏 ───────── */
+  .statusbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 44px; z-index: 5;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 22px 0 26px; font-size: 12.5px; font-weight: 650;
+  }
+  .statusbar .sb-r { display: flex; align-items: center; gap: 5px; }
+  .sb-ic { width: 13px; height: 13px; fill: var(--icon-1); }
+  .sb-batt { width: 18px; height: 10px; border: 1px solid var(--icon-1); border-radius: 2.5px; padding: 1.5px; }
+  .sb-batt i { display: block; width: 72%; height: 100%; border-radius: 1px; background: var(--icon-1); }
+
+  .appbar {
+    position: absolute; top: 44px; left: 0; right: 0; height: 44px; z-index: 1;
+    display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px;
+  }
+  .iconbtn {
+    appearance: none; border: 0; background: transparent; display: inline-grid; place-items: center;
+    width: 32px; height: 32px; border-radius: 50%; color: var(--icon-1); cursor: pointer; flex: 0 0 32px; padding: 0;
+  }
+  .iconbtn:hover { background: var(--press); }
+  .iconbtn .ic { width: 22px; height: 22px; fill: currentColor; }
+  .appbar .titles { flex: 1; min-width: 0; }
+  .appbar .titles span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+  .branch-chip {
+    appearance: none; border: 1px solid var(--neutral-border); background: var(--canvas);
+    height: 28px; padding: 0 8px; border-radius: 9px; display: inline-flex; align-items: center; gap: 4px;
+    color: var(--text-2); cursor: pointer; flex: 0 0 auto;
+  }
+  .branch-chip .ic { width: 14px; height: 14px; fill: currentColor; }
+  .branch-chip .caret { width: 12px; height: 12px; }
+
+  .content {
+    position: absolute; top: 88px; left: 0; right: 0; bottom: 0; z-index: 1;
+    overflow-y: auto; scrollbar-width: none;
+    padding: 12px 16px 120px;
+    transition: padding-right 220ms var(--enter), padding-left 220ms var(--enter);
+  }
+  .content::-webkit-scrollbar { display: none; }
+  /* 推挤让位：正文右（或左）边界收到侧栏内缘 —— 代价是 WebView 重排（表格 / 代码块会跳） */
+  .device[data-rail="on"][data-yield="push"][data-dock="right"] .content { padding-right: 72px; }
+  .device[data-rail="on"][data-yield="push"][data-dock="left"] .content { padding-left: 72px; }
+
+  .doc h1 { margin: 2px 0 8px; font-weight: 800; letter-spacing: -.01em; }
+  .doc h2 { margin: 16px 0 6px; font-weight: 700; }
+  .doc p { margin: 0 0 10px; line-height: 1.62; }
+  .doc .meta { color: var(--text-3); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 10px; }
+  .chip {
+    display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 9px;
+    background: var(--fill); border: 1px solid var(--neutral-border); color: var(--text-2); white-space: nowrap;
+  }
+  .chip--accent { background: var(--info-surface); border-color: var(--info-surface-strong); color: var(--accent-text); }
+  .chip--warn { background: var(--warning-surface); border-color: transparent; color: var(--warning-text); }
+  .chip--ok { background: var(--success-surface); border-color: transparent; color: var(--success-text); }
+  .chip--danger { background: var(--danger-surface); border-color: transparent; color: var(--danger-text); }
+  .chip--done { background: var(--done-surface); border-color: transparent; color: var(--done); }
+  .codeblock {
+    margin: 0 0 12px; padding: 10px; border-radius: 8px; background: var(--code-bg);
+    border: 1px solid var(--code-border); overflow-x: auto; line-height: 1.55; white-space: pre;
+  }
+  .codeblock .kw { color: var(--code-keyword); }
+  .codeblock .st { color: var(--code-string); }
+  .codeblock .cm { color: var(--code-comment); }
+  .codeblock .fn { color: var(--code-function); }
+  .codeblock .nu { color: var(--code-number); }
+  .table { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
+  .table th, .table td { border: 1px solid var(--neutral-border); padding: 6px 8px; text-align: left; }
+  .table th { background: var(--fill); font-weight: 700; }
+  .imgph {
+    height: 96px; border-radius: 8px; border: 1px solid var(--neutral-border); margin: 0 0 12px;
+    background: linear-gradient(135deg, var(--fill) 0%, var(--fill-strong) 100%);
+    display: grid; place-items: center; color: var(--icon-2);
+  }
+  .imgph .ic { width: 26px; height: 26px; fill: currentColor; }
+  .ul { margin: 0 0 12px; padding-left: 18px; }
+  .ul li { margin: 0 0 5px; line-height: 1.55; }
+
+  /* 译文块（样式三档对齐 translate.css 的 card / underline / plain） */
+  .tr { margin: -2px 0 12px; line-height: 1.62; }
+  .tr--card { border: 1px solid var(--accent-soft); background: var(--fill); border-radius: 8px; padding: 7px 9px; }
+  .tr--underline { border-bottom: 1px dashed var(--accent-soft); padding-bottom: 2px; }
+  .tr--plain { color: var(--text-3); }
+  .doc--only .orig { display: none; }
+
+  /* 代码页 / 文件页 */
+  .crumb {
+    display: flex; align-items: center; gap: 6px; padding: 8px 10px; margin: 0 0 8px;
+    border-radius: 10px; background: var(--canvas); border: 1px solid var(--neutral-border);
+    box-shadow: var(--sh-subtle); color: var(--text-2);
+  }
+  .tree { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; }
+  .trow {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;
+    background: var(--canvas); border: 1px solid var(--neutral-border); box-shadow: var(--sh-subtle);
+  }
+  .trow .ic { width: 16px; height: 16px; fill: var(--icon-2); flex: 0 0 16px; }
+  .trow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .trow .sz { color: var(--text-3); flex: 0 0 auto; }
+  .diff { margin: 0 0 12px; border: 1px solid var(--code-border); border-radius: 8px; overflow: hidden; }
+  .diff .dh {
+    display: flex; align-items: center; gap: 6px; padding: 6px 9px; background: var(--fill);
+    border-bottom: 1px solid var(--code-border);
+  }
+  .diff .dl { display: flex; gap: 8px; padding: 1px 9px; font-family: var(--mono); white-space: pre; overflow-x: auto; }
+  .diff .dl .ln { color: var(--code-line-no); flex: 0 0 22px; text-align: right; }
+  .diff .dl.add { background: var(--success-surface); }
+  .diff .dl.del { background: var(--danger-surface); }
+  .diff .dl .sg { flex: 0 0 10px; color: var(--text-3); }
+  .filehead {
+    display: flex; align-items: center; gap: 6px; padding: 8px 10px; margin: 0 0 8px;
+    border-radius: 10px; background: var(--canvas); border: 1px solid var(--neutral-border); box-shadow: var(--sh-subtle);
+  }
+  .filehead .ic { width: 16px; height: 16px; fill: var(--icon-2); }
+
+  /* 悬浮底栏占位（GlassRepoBar：5 项 + ⋮，48dp 项高） */
+  .floatbar {
+    position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); z-index: 5;
+    height: var(--bar-h, 56px); padding: 0 6px; display: flex; align-items: center; gap: 2px;
+    border-radius: 999px; background: var(--glass); border: 1px solid var(--neutral-border);
+    box-shadow: var(--sh-float); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+  .fb-item {
+    appearance: none; border: 0; background: transparent; width: 48px; height: 48px; border-radius: 999px;
+    display: grid; place-items: center; color: var(--icon-2); cursor: pointer; padding: 0;
+  }
+  .fb-item .ic { width: 20px; height: 20px; fill: currentColor; }
+  .fb-item.is-on { background: var(--glass-sel); color: var(--accent-text); }
+  .home-ind {
+    position: absolute; left: 50%; bottom: 10px; width: 134px; height: 5px; border-radius: 3px;
+    background: var(--icon-1); opacity: .85; transform: translateX(-50%); z-index: 6;
+  }
+
+  /* ───────── 三段式侧栏 ───────── */
+  .rail {
+    /* 底边 = 量出来的让位线（--bar-reserved：悬浮底栏上沿到设备底边的距离）+ 8dp 缝 —— 不写死、不靠 z 序压住底栏 */
+    position: absolute; top: 0; bottom: calc(var(--bar-reserved, 102px) + 8px); width: 60px; z-index: 10;
+    background: var(--rail-bg);
+    display: flex; flex-direction: column; align-items: center;
+    padding: 44px 0 6px;
+    transition: transform 220ms var(--enter), opacity 160ms var(--exit);
+  }
+  .device[data-dock="right"] .rail { right: 0; border-left: 1px solid var(--rail-edge); }
+  .device[data-dock="left"] .rail { left: 0; border-right: 1px solid var(--rail-edge); }
+  .device[data-dock="right"] .rail.is-collapsed { transform: translateX(100%); opacity: 0; pointer-events: none; }
+  .device[data-dock="left"] .rail.is-collapsed { transform: translateX(-100%); opacity: 0; pointer-events: none; }
+  .device[data-rail="off"] .rail { display: none; }
+
+  .rseg-top, .rseg-mid, .rseg-bot { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; }
+  .rseg-top { flex: 0 0 auto; padding-bottom: 14px; }      /* ① 握柄段：宿主固定件 + 收起 */
+  /* ② 组件段：**shrink-to-content** —— 内容不足一屏时不留可滚动的空白区（③ 段紧随其后，14dp 缝），
+     剩余空间是侧栏底色；只有真超过一屏才滚动（flex-shrink + min-height:0 保证 ① ③ 两段位置不动、③ 段始终可见） */
+  .rseg-mid { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+  .rseg-mid::-webkit-scrollbar { display: none; }
+  /* 内容超过一屏时的滚动提示：下一枚图标在渐隐里露出半截（滚动条隐藏，否则看不出还有内容） */
+  .rseg-mid.has-more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent 100%); mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent 100%); }
+  .rseg-mid.has-more-above { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 30px); mask-image: linear-gradient(to bottom, transparent 0, #000 30px); }
+  .rseg-mid.has-more-above.has-more-below { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 30px, #000 calc(100% - 34px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 30px, #000 calc(100% - 34px), transparent 100%); }
+  .rseg-bot { flex: 0 0 auto; padding-top: 14px; }         /* ③ 动作段：必须在悬浮底栏之上 */
+
+  .rail-item {
+    appearance: none; border: 0; background: transparent; position: relative;
+    width: 48px; height: 48px; flex: 0 0 48px; padding: 0; border-radius: 12px;
+    display: grid; place-items: center; color: var(--icon-1); cursor: pointer;
+  }
+  .rail-item:hover { background: var(--press); }
+  .rail-item::before {
+    content: ''; position: absolute; width: 36px; height: 36px; border-radius: 10px;
+    background: transparent; transition: background 180ms linear;
+  }
+  .rail-item .ic { position: relative; width: 20px; height: 20px; fill: currentColor; }
+  .rail-item .glyph { position: relative; font-weight: 800; line-height: 1; }
+  /* 组件页型：选中态 = 36×36 方形高亮底（参考录屏 6.0 s 的方形底） */
+  .rail-item[aria-selected="true"]::before { background: var(--sel-bg); }
+  .rail-item[aria-selected="true"] { color: var(--sel-ink); }
+
+  /* 「本页翻译」是开关态：强调色图标 + 右上角状态点；与组件页型的方形选中底**不共用高亮**。
+     （关掉本页翻译时侧栏整体消失，所以「关」这一档只在重新开启前不存在于屏上） */
+  .rail-switch { color: var(--icon-2); transition: color 180ms linear; }
+  .rail-switch[aria-checked="true"] { color: var(--accent-text); }
+  .rail-switch .state {
+    position: absolute; top: 11px; right: 11px; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--text-3); box-shadow: 0 0 0 2px var(--rail-bg);
+    transition: background 180ms linear;
+  }
+  .rail-switch[aria-checked="true"] .state { background: var(--accent); }
+
+  /* Git 宿主固定件：状态胶囊 —— **两行以内、高度 ≤ 52dp**（不做多行卡片）：
+     ① 分支图标（12dp）+ 分支名（10px 等宽、单行省略） ② 一行计数 ●3 ↑0 ↓0（9px，零值也保留）
+     提交模式徽标 = 胶囊**右上角一枚 6dp 色点**（当前模式的颜色，不占行）；点**胶囊**开提交模式切换弹层。
+     文字用固定 px：胶囊是 48dp 定宽控件，随 fontScale 放大就放不下两行（读屏名读全）。 */
+  .gcapsule {
+    appearance: none; position: relative; width: 48px; min-height: 48px; max-height: 52px;
+    padding: 5px 1px; border-radius: 12px; background: var(--canvas); border: 1px solid var(--neutral-border);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    box-shadow: var(--sh-subtle); cursor: pointer; overflow: hidden;
+  }
+  .gcapsule:hover { border-color: var(--border-control); }
+  .gc-row1 { display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%; min-width: 0; }
+  .gcapsule .ic { width: 12px; height: 12px; fill: var(--icon-2); flex: 0 0 12px; }
+  .gcapsule .bname {
+    font-family: var(--mono); font-size: 10px; line-height: 1.2; color: var(--text-1); font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 30px;
+  }
+  .gc-row2 {
+    display: flex; align-items: center; justify-content: center; gap: 2px;
+    font-size: 9px; font-weight: 700; line-height: 1.1; white-space: nowrap; max-width: 100%;
+  }
+  .gc-row2 .dirty { display: inline-flex; align-items: center; gap: 2px; color: var(--warning-text-strong); }
+  .gc-row2 .dirty i { width: 4px; height: 4px; border-radius: 50%; background: var(--warning); flex: 0 0 4px; }
+  .gc-row2 .ab.up { color: var(--success-text-strong); }
+  .gc-row2 .ab.down { color: var(--danger-text); }
+  .gc-row2 .ab.zero { color: var(--text-3); }
+  .mode-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+
+  /* 入场 / 退场：组件段图标自上而下错峰淡入（间隔 28ms），收起时反向 */
+  .rail.is-entering .rseg-mid .rail-item {
+    animation: rail-in 180ms var(--enter) both;
+    animation-delay: calc(var(--i, 0) * 28ms + 80ms);
+  }
+  .rail.is-leaving .rseg-mid .rail-item {
+    animation: rail-out 140ms var(--exit) both;
+    animation-delay: calc((var(--n, 1) - 1 - var(--i, 0)) * 28ms);
+  }
+  @keyframes rail-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  @keyframes rail-out { from { opacity: 1; } to { opacity: 0; } }
+
+  /* 动作进行中（拉取 / 推送）：按钮自己给出进行中态，不进页面状态 */
+  .rail-item[aria-busy="true"] { color: var(--accent); }
+  .rail-item[aria-busy="true"]::after {
+    content: ''; position: absolute; bottom: 6px; left: 14px; right: 14px; height: 2px; border-radius: 1px;
+    background: var(--accent); animation: busy-bar 900ms ease-in-out infinite;
+  }
+  @keyframes busy-bar { 0%, 100% { opacity: .25; transform: scaleX(.4); } 50% { opacity: 1; transform: scaleX(1); } }
+  .rail-item:disabled { cursor: default; }
+  /* 长按（≥450ms）要能触发二级展开：禁掉选择 / 触摸长按菜单，别让系统手势抢走 */
+  .rail-item { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+
+  /* ③ 段固定槽位：「重试」失败态才出现，但槽位常驻 —— 不出现 / 不消失，③ 段高度不变
+     （空槽不画占位、不进无障碍树，只占高度） */
+  .rail-slot { display: block; width: 48px; height: 48px; flex: 0 0 48px; }
+
+  /* 提交模式切换弹层（贴着胶囊；当前档选中） */
+  .modepop {
+    position: absolute; z-index: 12; top: 96px; width: 184px;
+    background: var(--canvas); border: 1px solid var(--neutral-border); border-radius: 14px;
+    box-shadow: var(--sh-float); padding: 4px;
+    opacity: 0; pointer-events: none; transform: translateY(-6px);
+    transition: opacity 160ms var(--exit), transform 220ms var(--enter);
+  }
+  .modepop.is-on { opacity: 1; pointer-events: auto; transform: none; }
+  .device[data-dock="right"] .modepop { right: 68px; }
+  .device[data-dock="left"] .modepop { left: 68px; }
+  .mrow[aria-checked="true"] { font-weight: 700; }
+  .mrow[aria-checked="true"] .ic { fill: var(--accent); }
+
+  /* 「推送」的二级展开（进一步行为）：与「更多」同一个出口样式，贴着推送那枚按钮 */
+  .pmenu { bottom: auto; }
+
+  /* 底部反馈条：提示 + 一枚主动作按钮（无写权限的补全出口走这里；不给假出口时不画按钮） */
+  .fbar {
+    position: absolute; z-index: 12; bottom: calc(var(--bar-reserved, 102px) + 8px);
+    display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 12px;
+    background: var(--inverse-surface); color: var(--inverse-on-surface); box-shadow: var(--sh-float);
+    opacity: 0; pointer-events: none; transition: opacity 160ms var(--exit);
+  }
+  .fbar.is-on { opacity: 1; pointer-events: auto; }
+  .device[data-dock="right"] .fbar { left: 12px; right: 68px; }
+  .device[data-dock="left"] .fbar { left: 68px; right: 12px; }
+  .fbar .msg { flex: 1; min-width: 0; font-size: 11.5px; line-height: 1.45; }
+  .fbar .fbtn {
+    appearance: none; border: 0; background: var(--inverse-accent); color: #FFFFFF;
+    min-height: 48px; padding: 0 12px; border-radius: 10px; font-size: 11.5px; font-weight: 700;
+    cursor: pointer; flex: 0 0 auto;
+  }
+  .device[data-fbar="1"] .toast { bottom: calc(var(--bar-reserved, 102px) + 86px); }
+
+  /* 复刻弹窗（既有复刻弹窗的原型替身）与禁用原因弹层 */
+  .dlg-note { color: var(--text-2); margin: 0 2px 8px; line-height: 1.45; }
+  /* 改名弹窗的校验反馈：红 = 仍与已有仓库同名；绿 = 可用；灰 = 检查中（§11.2） */
+  .dlg-hint { margin: 6px 2px 0; line-height: 1.4; font-weight: 600; }
+  .dlg-hint.is-conflict, .dlg-hint.is-empty { color: var(--danger-text); }
+  .dlg-hint.is-ok { color: var(--success-text); }
+  .dlg-hint.is-checking { color: var(--text-3); }
+  .dlg-input--line.is-conflict { border-color: var(--danger); }
+  .dlg-input--line.is-ok { border-color: var(--success); }
+  .dlg-field { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 0 2px; }
+  .dlg-field > span { flex: 0 0 auto; color: var(--text-2); }
+  .dlg-input--line { min-height: 48px; flex: 1; min-width: 0; resize: none; }
+
+  /* 握柄：视觉 6×44dp 竖胶囊；命中区 48×56dp（视觉尺寸 ≠ 命中区，调试开关里能看出）；拖动中加粗 + 高亮 */
+  .handle {
+    position: absolute; z-index: 6; width: 48px; height: 56px;
+    display: grid; place-items: center; cursor: grab; touch-action: none;
+  }
+  .handle .cap {
+    width: 6px; height: 44px; border-radius: 3px; background: var(--handle);
+    transition: width 120ms linear, background 120ms linear;
+  }
+  .handle[data-hmode="expanded"] .cap { background: var(--handle-strong); }
+  .device[data-dock="right"] .handle { justify-items: end; }
+  .device[data-dock="left"] .handle { justify-items: start; }
+  .handle.is-dragging { cursor: grabbing; }
+  .handle.is-dragging .cap { width: 8px; background: var(--accent); }
+  .device[data-rail="off"] .handle { display: none; }
+
+  /* 收起态：握柄上带两个宿主的状态徽标（Git 改动数 / 翻译失败态），不额外占位 ——
+     画在握柄命中区（48×56）内部的空档里，pointer-events:none，不改命中区也不改胶囊尺寸 */
+  .hbadges {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none;
+  }
+  .device[data-dock="right"] .hbadges { right: 9px; }
+  .device[data-dock="left"] .hbadges { left: 9px; }
+  .handle[data-hmode="expanded"] .hbadges { display: none; }   /* 展开态由 ① 段固定件自己说 */
+  .hbadge {
+    min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; box-sizing: border-box;
+    font-size: 9px; font-weight: 800; line-height: 15px; text-align: center; color: var(--on-accent);
+  }
+  .hbadge--git { background: var(--warning); }
+  .hbadge--tr { width: 8px; min-width: 8px; height: 8px; padding: 0; border-radius: 50%; background: var(--danger); }
+
+  /* ───────── 组件页（覆盖正文 + 遮罩） ───────── */
+  .scrim {
+    position: absolute; inset: 0; z-index: 7; background: var(--scrim);
+    opacity: 0; pointer-events: none; transition: opacity 160ms var(--exit);
+  }
+  .scrim.is-on { opacity: 1; pointer-events: auto; }
+  .sheet {
+    position: absolute; top: 44px; bottom: calc(var(--bar-reserved, 102px) + 8px); width: var(--sheet-w, 268px); z-index: 9;
+    background: var(--canvas); display: flex; flex-direction: column;
+    box-shadow: var(--sh-sheet);
+    transition: transform 220ms var(--enter), opacity 160ms var(--exit);
+  }
+  .device[data-dock="right"] .sheet { right: 60px; border-left: 1px solid var(--neutral-border); }
+  .device[data-dock="left"] .sheet { left: 60px; border-right: 1px solid var(--neutral-border); }
+  .device[data-dock="right"] .sheet.is-off { transform: translateX(26px); opacity: 0; pointer-events: none; }
+  .device[data-dock="left"] .sheet.is-off { transform: translateX(-26px); opacity: 0; pointer-events: none; }
+
+  .sheet-head {
+    flex: 0 0 48px; height: 48px; display: flex; align-items: center; gap: 4px;
+    padding: 0 2px 0 6px; border-bottom: 1px solid var(--hairline);
+  }
+  .hbtn {
+    appearance: none; border: 0; background: transparent; width: 48px; height: 48px; flex: 0 0 48px;
+    display: grid; place-items: center; color: var(--icon-1); cursor: pointer; border-radius: 12px; padding: 0;
+  }
+  .hbtn:hover { background: var(--press); }
+  .hbtn .ic { width: 18px; height: 18px; fill: currentColor; }
+  .sheet-title { font-weight: 700; padding-left: 6px; }
+  .sheet-head .sp { flex: 1; }
+  .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 6px 12px 14px; }
+  .sheet-body::-webkit-scrollbar { display: none; }
+  .sheet-body.is-swap { display: grid; }
+  .sheet-body.is-swap > * { grid-area: 1 / 1; }
+
+  /* 设置行（6 种行型里的 4 种：NavRow / SwitchRow / ChoiceRow / ActionRow） */
+  .row {
+    appearance: none; border: 0; background: transparent; width: 100%; min-height: 48px;
+    display: flex; align-items: center; gap: 10px; padding: 6px 4px; text-align: left; cursor: pointer;
+    border-radius: 8px;
+  }
+  .row:hover { background: var(--press); }
+  .row + .row { border-top: 1px solid var(--hairline); border-radius: 0; }
+  .row .lbl { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+  .row .val { color: var(--text-3); flex: 0 0 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .chev { width: 16px; height: 16px; fill: var(--icon-2); flex: 0 0 16px; }
+  .row .ic { width: 18px; height: 18px; fill: var(--icon-2); flex: 0 0 18px; }
+  .minisw {
+    width: 40px; height: 22px; border-radius: 11px; background: var(--neutral-muted); position: relative; flex: 0 0 40px;
+    transition: background 180ms linear;
+  }
+  .minisw[aria-checked="true"] { background: var(--accent); }
+  .row[aria-checked="true"] .minisw { background: var(--accent); }
+  .minisw i {
+    position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
+    background: #FFFFFF; box-shadow: var(--sh-subtle); transition: transform 180ms var(--enter);
+  }
+  .minisw[aria-checked="true"] i { transform: translateX(18px); }
+  .row[aria-checked="true"] .minisw i { transform: translateX(18px); }
+  .radio {
+    width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--border-control); flex: 0 0 18px;
+    display: grid; place-items: center;
+  }
+  .radio::after { content: ''; width: 9px; height: 9px; border-radius: 50%; background: transparent; }
+  .row[aria-checked="true"] .radio { border-color: var(--accent); }
+  .row[aria-checked="true"] .radio::after { background: var(--accent); }
+  .row[aria-checked="true"] .lbl { font-weight: 700; }
+
+  .grp { margin-top: 14px; }            /* 分组靠留白，不加小标题 */
+  .grp:first-child { margin-top: 0; }
+
+  /* 数据行 / 列表行（非交互，不占触控目标） */
+  .kv { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 5px 4px; color: var(--text-3); }
+  .kv > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .kv > span:last-child { flex: 0 0 auto; text-align: right; }
+  .prog { height: 6px; border-radius: 3px; background: var(--fill-strong); margin: 8px 4px 6px; overflow: hidden; }
+  .prog i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+  .frow, .refrow, .crow { display: flex; align-items: center; gap: 8px; padding: 6px 4px; }
+  .frow .fst { width: 12px; flex: 0 0 12px; color: var(--warning); font-weight: 800; font-family: var(--mono); }
+  .frow .fpath { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+  .refrow .ic { width: 16px; height: 16px; fill: var(--icon-2); flex: 0 0 16px; }
+  .refrow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crow .lane { flex: 0 0 30px; height: 34px; }
+  .crow .lane svg { display: block; }
+  .crow .cbody { flex: 1; min-width: 0; }
+  .crow .ct { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crow .cm { color: var(--text-3); display: flex; gap: 5px; align-items: center; }
+  .crow .cm .sha { font-family: var(--mono); }
+  .foot { padding: 10px 4px 2px; color: var(--text-3); }
+  .imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px; }
+  .imgbtn {
+    appearance: none; border: 1px solid var(--neutral-border); background: var(--fill); border-radius: 8px;
+    height: 72px; display: grid; place-items: center; color: var(--icon-2); cursor: pointer; padding: 0;
+  }
+  .imgbtn .ic { width: 22px; height: 22px; fill: currentColor; }
+  .chunk { padding: 6px 4px; }
+  .chunk .ch { display: flex; justify-content: space-between; gap: 8px; color: var(--text-3); }
+  .chunk .prog { margin: 5px 0 0; }
+
+  /* 三态：骨架 / 空 / 失败（失败给原地重试） */
+  .sk-row { display: flex; align-items: center; gap: 10px; padding: 10px 4px; }
+  .sk {
+    display: block; height: 10px; border-radius: 5px; background: var(--fill-strong);
+    animation: sk-shimmer 1.2s ease-in-out infinite;
+  }
+  @keyframes sk-shimmer { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+  .empty { padding: 28px 8px; text-align: center; color: var(--text-3); }
+  .err { padding: 22px 8px; text-align: center; }
+  .err .msg { color: var(--text-2); margin-bottom: 10px; }
+  .retry-btn {
+    appearance: none; border: 1px solid var(--border-control); background: var(--canvas); color: var(--accent-text);
+    min-height: 48px; padding: 0 18px; border-radius: 10px; font-weight: 700; cursor: pointer;
+  }
+  /* PlaceholderSwap：延迟 120ms → 骨架 120ms 退 → 内容 160ms 进（就地替换，不做 Crossfade） */
+  .sheet-body.is-swap .skeleton { animation: sk-out 120ms var(--exit) 120ms both; }
+  .sheet-body.is-swap .ready { animation: content-in 160ms var(--enter) 240ms both; }
+  @keyframes sk-out { from { opacity: 1; } to { opacity: 0; visibility: hidden; } }
+  @keyframes content-in { from { opacity: 0; } to { opacity: 1; } }
+
+  /* ───────── 画布底部的原型控件（不是产品 UI） ───────── */
+  .simbar { position: absolute; bottom: 8px; z-index: 10; display: flex; gap: 6px; }
+  .device[data-dock="right"] .simbar { left: 10px; }
+  .device[data-dock="left"] .simbar { right: 10px; }
+  .simbtn {
+    appearance: none; height: 30px; padding: 0 10px; border-radius: 8px; cursor: pointer;
+    background: var(--canvas); color: var(--text-2); font-size: 11px; font-weight: 700;
+    border: 1px dashed var(--border-control);
+  }
+  .toast {
+    position: absolute; left: 50%; bottom: calc(var(--bar-reserved, 102px) + 8px); transform: translateX(-50%); z-index: 11;
+    max-width: 78%; padding: 9px 12px; border-radius: 10px;
+    background: var(--inverse-surface); color: var(--inverse-on-surface);
+    font-size: 11.5px; line-height: 1.45; box-shadow: var(--sh-float);
+    opacity: 0; pointer-events: none; transition: opacity 160ms var(--exit);
+  }
+  .toast.is-on { opacity: 1; }
+
+  /* 「更多」出口菜单（动作型：不带选中态） */
+  .menu {
+    position: absolute; z-index: 12; bottom: calc(var(--bar-reserved, 102px) + 8px); width: 208px;
+    background: var(--canvas); border: 1px solid var(--neutral-border); border-radius: 14px;
+    box-shadow: var(--sh-float); padding: 4px;
+    opacity: 0; pointer-events: none; transform: translateY(6px);
+    transition: opacity 160ms var(--exit), transform 220ms var(--enter);
+  }
+  .menu.is-on { opacity: 1; pointer-events: auto; transform: none; }
+  .device[data-dock="right"] .menu { right: 68px; }
+  .device[data-dock="left"] .menu { left: 68px; }
+  .mrow {
+    appearance: none; border: 0; background: transparent; width: 100%; min-height: 48px;
+    display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 10px;
+    text-align: left; cursor: pointer; color: var(--text-1);
+  }
+  .mrow:hover { background: var(--press); }
+  .mrow .ic { width: 18px; height: 18px; fill: var(--icon-2); flex: 0 0 18px; }
+
+  /* 「提交」弹层：提交信息输入 + 确认（按下动作段不等于直接提交） */
+  .dialog {
+    position: absolute; inset: 0; z-index: 13; display: grid; place-items: center;
+    background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity 160ms var(--exit);
+  }
+  .dialog.is-on { opacity: 1; pointer-events: auto; }
+  .dlg-card {
+    width: 300px; max-width: 86%; padding: 14px; border-radius: 16px;
+    background: var(--canvas); border: 1px solid var(--neutral-border); box-shadow: var(--sh-sheet);
+    transform: translateY(8px); transition: transform 220ms var(--enter);
+  }
+  .dialog.is-on .dlg-card { transform: none; }
+  .dlg-title { font-weight: 700; margin: 0 2px 10px; }
+  .dlg-input {
+    display: block; width: 100%; min-height: 76px; resize: none; padding: 8px 10px; border-radius: 10px;
+    border: 1px solid var(--border-control); background: var(--canvas); color: var(--text-1);
+    font-family: var(--sans); line-height: 1.45;
+  }
+  .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  .dlg-btn {
+    appearance: none; min-height: 48px; padding: 0 16px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--border-control); background: var(--canvas); color: var(--text-1); font-weight: 700;
+  }
+  .dlg-btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .dlg-btn:disabled { opacity: .45; cursor: default; }
+
+  /* 命中区调试：虚线框 = 触控目标（≥ 48×48） */
+  .device[data-hit="1"] .rail-item,
+  .device[data-hit="1"] .rail-slot,
+  .device[data-hit="1"] .gcapsule,
+  .device[data-hit="1"] .fbtn,
+  .device[data-hit="1"] .row,
+  .device[data-hit="1"] .hbtn,
+  .device[data-hit="1"] .handle,
+  .device[data-hit="1"] .fb-item,
+  .device[data-hit="1"] .retry-btn,
+  .device[data-hit="1"] .imgbtn,
+  .device[data-hit="1"] .mrow,
+  .device[data-hit="1"] .dlg-btn { outline: 1px dashed var(--accent); outline-offset: -1px; }
+
+  /* 动效关：全部瞬切（MotionLevel.OFF） */
+  .device[data-motion="0"] *,
+  .device[data-motion="0"] *::before,
+  .device[data-motion="0"] *::after { animation: none !important; transition: none !important; }
+
+  /* 大字体：图标 / 间距 / 命中区是 dp 不放大；只有文字放大 */
+  .device[data-fs="130"] .row--choice .lbl,
+  .device[data-fs="200"] .row--choice .lbl { flex: 0 0 auto; }
+  .device[data-fs="200"] .kv { flex-wrap: wrap; }
+  .device[data-fs="200"] .kv > span:last-child { text-align: left; }
+
+  /* ───────── 右侧：读数 / 声明表 / 自检（不是产品 UI） ───────── */
+  .notes { flex: 1 1 380px; min-width: 320px; display: flex; flex-direction: column; gap: 14px; }
+  .card {
+    background: var(--page-card); border: 1px solid var(--page-line); border-radius: 14px; padding: 12px 14px;
+  }
+  .card h2 { margin: 0 0 8px; font-size: 13px; font-weight: 800; }
+  .card h3 { margin: 12px 0 6px; font-size: 11.5px; font-weight: 800; color: var(--page-ink-2); }
+  .card p, .card li { font-size: 11.5px; line-height: 17px; color: var(--page-ink-2); }
+  .card p { margin: 0 0 6px; }
+  .card ul, .card ol { margin: 0; padding-left: 18px; }
+  .card li { margin: 0 0 4px; }
+  .card code {
+    font-family: var(--mono); font-size: 10.5px; padding: 1px 4px; border-radius: 4px; background: rgba(0, 0, 0, .055);
+  }
+  .readout { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 11.5px; }
+  .readout dt { color: var(--page-ink-3); font-weight: 700; }
+  .readout dd { margin: 0; color: var(--page-ink); }
+  .dtable { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .dtable th, .dtable td { border: 1px solid var(--page-line); padding: 4px 6px; text-align: left; vertical-align: top; }
+  .dtable th { background: #F7F7F9; font-weight: 700; }
+  .dtable td.absent { color: var(--page-ink-3); }
+  .ok { color: #1A7F37; font-weight: 700; }
+  .no { color: #9E1C24; font-weight: 700; }
+
+  @media (max-width: 900px) {
+    .stage { flex-direction: column; }
+    .notes { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">SIDE RAIL · PROTOTYPE 01</p>
+  <h1>三段式侧边工作栏（翻译悬浮球 / Git 工作台）</h1>
+  <p class="lede">
+    ① 握柄段（握柄 + 宿主固定件）· ② 组件段（页面声明的组件，缺席不留痕）· ③ 动作段（无选中态的常驻动作，在悬浮底栏之上）。
+    口径见 <code>.local-plan/SIDE-RAIL-BRIEF-2026-12-07.md</code>；文案取自 <code>strings.xml</code> 与
+    <code>TranslateBubble.kt</code> / <code>GitWorkspacePanel.kt</code> / <code>GitWorkbenchSheet.kt</code>；
+    颜色逐值对齐 <code>PrimerPalette</code>；阴影只取 <code>card-shadow-baseline</code> §3 的档位。
+  </p>
+</header>
+
+<div class="toolbar" id="toolbar" role="group" aria-label="原型控件（不是被设计界面）">
+  <div class="tgroup"><span class="tl">宿主（调试：观察单宿主形态）</span><div class="seg" data-key="host">
+    <button type="button" data-v="both">同页双宿主</button>
+    <button type="button" data-v="translate">翻译</button>
+    <button type="button" data-v="git">Git 工作台</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">页面</span><div class="seg" data-key="page">
+    <button type="button" data-v="readme">README</button>
+    <button type="button" data-v="issue">Issue</button>
+    <button type="button" data-v="pr">PR</button>
+    <button type="button" data-v="release">发布说明</button>
+    <button type="button" data-v="code">代码页</button>
+    <button type="button" data-v="file">文件页</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">提交模式</span><div class="seg" data-key="mode">
+    <button type="button" data-v="git">本地仓库（Git）</button>
+    <button type="button" data-v="single">单文件</button>
+    <button type="button" data-v="multi">多文件</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">仓库关系 / 写权限</span><div class="seg" data-key="relation">
+    <button type="button" data-v="writable">可写</button>
+    <button type="button" data-v="nowrite">无写权限（可复刻）</button>
+    <button type="button" data-v="forked">无写权限（已有自己的复刻）</button>
+    <button type="button" data-v="orgdisabled">组织禁用复刻</button>
+    <button type="button" data-v="verifyfail">判定失败</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">同名仓库（创建 fork 前）</span><div class="seg" data-key="sameName">
+    <button type="button" data-v="none">无</button>
+    <button type="button" data-v="conflict">同名非 fork（冲突）</button>
+    <button type="button" data-v="isfork">同名且是本仓库的 fork</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">推送被拒 403</span><div class="seg" data-key="rejected">
+    <button type="button" data-v="0">关</button>
+    <button type="button" data-v="1">开（判定有权、远端拒绝）</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">底栏高度（调试：验证让位线是量出来的）</span><div class="seg" data-key="barH">
+    <button type="button" data-v="56">56</button>
+    <button type="button" data-v="72">72</button>
+    <button type="button" data-v="96">96</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">本地仓库</span><div class="seg" data-key="local">
+    <button type="button" data-v="1">有</button>
+    <button type="button" data-v="0">无</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">主题</span><div class="seg" data-key="theme">
+    <button type="button" data-v="light">浅</button>
+    <button type="button" data-v="dark">深</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">数据态</span><div class="seg" data-key="data">
+    <button type="button" data-v="ready">就绪</button>
+    <button type="button" data-v="loading">加载中</button>
+    <button type="button" data-v="empty">空</button>
+    <button type="button" data-v="error">失败</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">让位</span><div class="seg" data-key="yield">
+    <button type="button" data-v="overlay">覆盖</button>
+    <button type="button" data-v="push">推挤（备选）</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">停靠</span><div class="seg" data-key="dock">
+    <button type="button" data-v="right">右</button>
+    <button type="button" data-v="left">左</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">动效</span><div class="seg" data-key="motion">
+    <button type="button" data-v="1">开</button>
+    <button type="button" data-v="0">关</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">大字体</span><div class="seg" data-key="fs">
+    <button type="button" data-v="1">100%</button>
+    <button type="button" data-v="1.3">130%</button>
+    <button type="button" data-v="2">200%</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">画布</span><div class="seg" data-key="canvas">
+    <button type="button" data-v="390">390×844</button>
+    <button type="button" data-v="360">360×792</button>
+  </div></div>
+  <div class="tgroup"><span class="tl">调试</span><div class="seg" data-key="hit">
+    <button type="button" data-v="0">命中区 关</button>
+    <button type="button" data-v="1">显示命中区</button>
+  </div></div>
+</div>
+
+<main class="stage">
+  <div class="canvas-col">
+    <div class="frame" id="frame">
+      <div class="device" id="device" data-theme="light" data-dock="right" data-yield="overlay"
+           data-motion="1" data-fs="1" data-hit="0" data-rail="on">
+        <div class="statusbar">
+          <span class="t125">10:24</span>
+          <span class="sb-r">
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-signal"/></svg>
+            <svg class="sb-ic" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span class="sb-batt"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar" id="appbar"></div>
+        <div class="content" id="content" aria-label="正文"></div>
+
+        <div class="rail is-collapsed" id="rail" role="toolbar" aria-orientation="vertical" aria-label="侧边工作栏"></div>
+        <div class="handle" id="handle" role="button" tabindex="0" aria-label="展开侧栏" aria-expanded="false"
+             data-hmode="collapsed" data-dock="right"><span class="cap"></span><span class="hbadges" id="hbadges" aria-hidden="true"></span></div>
+
+        <div class="scrim" id="scrim"></div>
+        <div class="sheet is-off" id="sheet" role="tabpanel"></div>
+        <div class="menu" id="menu" role="menu" aria-label="更多"></div>
+        <div class="menu pmenu" id="pmenu" role="menu" aria-label="推送的进一步行为"></div>
+        <div class="modepop" id="modepop" role="menu" aria-label="提交模式"></div>
+        <div class="fbar" id="fbar" role="status" aria-live="polite"></div>
+        <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-label="提交"></div>
+
+        <div class="floatbar" id="floatbar" aria-label="悬浮底栏占位"></div>
+        <div class="home-ind" aria-hidden="true"></div>
+
+        <div class="simbar">
+          <button class="simbtn" type="button" id="simBack">模拟返回</button>
+          <button class="simbtn" type="button" id="simReopen" hidden>重新开启本页翻译</button>
+          <button class="simbtn" type="button" id="simBackToGit" hidden>切回 Git 模式</button>
+        </div>
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="notes">
+    <section class="card">
+      <h2>当前状态读数</h2>
+      <dl class="readout" id="readout"></dl>
+    </section>
+
+    <section class="card">
+      <h2>组件声明表（组件缺席不留痕）</h2>
+      <p>宿主与组件都由页面声明；声明里没有的，<b>不画占位</b>。翻译宿主仍只在正文页四类；
+        <b>Git 宿主扩到所有仓库页</b>（§7 第 5 条），模式门控（只在「本地仓库（Git）」）与权限都不决定侧栏是否存在。</p>
+      <h3>翻译宿主</h3>
+      <table class="dtable">
+        <tr><th>页面</th><th>② 组件段</th></tr>
+        <tr><td>README</td><td>数据 · 设置 · 操作 · 看图 · 代码保护 · 分片进度</td></tr>
+        <tr><td>Issue</td><td>数据 · 设置 · 操作</td></tr>
+        <tr><td>PR</td><td>数据 · 设置 · 操作 · 代码保护</td></tr>
+        <tr><td>发布说明</td><td>数据 · 设置 · 操作 · 看图</td></tr>
+        <tr><td>代码页 / 文件页</td><td class="absent">宿主缺席 —— 侧栏整体不出现</td></tr>
+      </table>
+      <h3>Git 宿主（六种页面都出现）</h3>
+      <table class="dtable">
+        <tr><th>页面</th><th>② 组件段</th></tr>
+        <tr><td>README / Issue / PR / 发布说明</td><td>提交图 · 引用树</td></tr>
+        <tr><td>代码页</td><td>工作区 · 提交图 · 引用树 · 文件历史</td></tr>
+        <tr><td>文件页</td><td>工作区 · 提交图 · 引用树 · 文件历史</td></tr>
+        <tr><td>提交模式＝单文件 / 多文件</td><td class="absent">Git 部分整体消失（翻译部分不受影响）</td></tr>
+      </table>
+      <h3>同页双宿主（合并后）</h3>
+      <table class="dtable">
+        <tr><th>页面（Git 模式）</th><th>② 组件段（按注册顺序、去重）</th></tr>
+        <tr><td>README</td><td>数据 · 设置 · 操作 · 看图 · 代码保护 · 分片进度 · 提交图 · 引用树（8 枚，可滚）</td></tr>
+        <tr><td>Issue</td><td>数据 · 设置 · 操作 · 提交图 · 引用树</td></tr>
+        <tr><td>PR</td><td>数据 · 设置 · 操作 · 代码保护 · 提交图 · 引用树</td></tr>
+        <tr><td>发布说明</td><td>数据 · 设置 · 操作 · 看图 · 提交图 · 引用树</td></tr>
+        <tr><td>代码页 / 文件页</td><td>Git 四枚（翻译宿主缺席）</td></tr>
+      </table>
+      <p style="margin-top:8px">「文件历史」要有文件上下文（<code>note_file_history_needs_file</code>）→ 只在代码页 / 文件页；
+        「工作区」要有本地工作区 → 只在代码页 / 文件页，且「本地仓库＝无」时全部页面缺席。两者都<b>缺席不留痕</b>。</p>
+    </section>
+
+    <section class="card">
+      <h2>同页两个宿主共存（§10）</h2>
+      <ul>
+        <li><b>一条侧栏</b>：不做宿主切换、不做互斥。工具条的「宿主」档只是<b>观察单宿主形态的调试开关</b>；
+          默认「同页双宿主」。</li>
+        <li><b>① 握柄段</b>：两个宿主的固定件<b>按注册顺序</b>（翻译在前、Git 在后），<b>收起永远在最下</b>。
+          「本页翻译」关掉 → 翻译的固定件 / 组件 / 动作<b>整体消失（缺席不留痕）</b>，Git 部分不受影响；
+          切到单文件 / 多文件 → Git 部分整体消失，翻译部分不受影响。</li>
+        <li><b>② 组件段</b>：两个宿主的组件<b>按注册表排序去重</b>（同一 id 只画一次），合并后<b>可滚动</b>；
+          错峰入场按<b>合并后的序号</b>；两个宿主各自的缺席不留痕仍成立。选中项自动滚回可见区。</li>
+        <li><b>③ 动作段</b>：两个宿主的动作合并；<b>超过 4 枚时低频动作收进「更多」</b>
+          （「更多」是宿主级的一枚，承载两个宿主的低频动作；Git 的推送二级展开仍挂在「推送」上）。
+          「重试」的<b>固定槽位</b>规则在合并后仍成立。</li>
+        <li><b>收起态</b>：握柄上带<b>两个宿主的状态徽标</b>（Git 改动数 / 翻译失败态），画在握柄命中区内部，
+          不额外占位、不改命中区与胶囊尺寸；读屏名里带上这两个状态。</li>
+        <li><b>选中态</b>：两个宿主的组件页型<b>共用一套选中态</b>（同一时刻只开一个组件页）；
+          外部关闭（遮罩 / 返回 / 收起 / 宿主整体消失）必须同步清掉。返回顺序不变。</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>「推送」二级展开（§7 第 2 条）</h2>
+      <ul>
+        <li><b>一下 = 推当前分支这一次</b>：进行中 → 结果反馈（成功「已推送 N 个提交」，失败给失败反馈，不吞）。</li>
+        <li><b>展开 = 进一步行为</b>：设置上游分支 / <code>reset --hard origin/main</code> / 合并远端 / 加深历史。
+          每条点下去只给原型反馈，不直接改状态。</li>
+        <li><b>触发</b>：长按（≥450ms）+ <code>contextmenu</code>（右键 / 键盘菜单键）；按钮带
+          <code>aria-haspopup="menu"</code> + <code>aria-expanded</code>。</li>
+        <li><b>关闭</b>：点外面 / 模拟返回 / Esc / 再点一次「推送」（此时不误推）/ 选中某条。</li>
+        <li><b>待落地</b>：TalkBack 需要非手势出口（无障碍动作菜单）—— 落地单定。</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>无写权限（§8 / §9）</h2>
+      <ul>
+        <li><b>侧栏照常出现</b>：权限不再决定侧栏是否存在；② 段四枚只读照常（组件页里没有写出口）。</li>
+        <li><b>拉取</b>：只读操作，无写权限照常拉；没有本地仓库 → 提示先克隆。</li>
+        <li><b>提交（本地）</b>：不受远端权限影响，照常走提交弹层 → 确认 → 本地状态变化，不弹权限提示。</li>
+        <li><b>推送</b>：发推送之前<b>再判定一次</b>（不能只信侧栏出现时那一次）→「正在确认权限…」→
+          ① 确认无权限 → <b>确认弹窗</b>（<code>role=dialog aria-modal</code>：没有写权限 + 本次推送将默认创建
+          <code>&lt;你的账号&gt;/&lt;repo&gt;</code> 并推送到那里 + 取消＝不推送不创建）→ 确认后才执行
+          （创建 fork → 推送目标改为该复刻 → 推送 → 状态胶囊 / 提交图的未推送标记变化）。<b>不做静默自动 fork。</b></li>
+        <li>② 已有自己的复刻 → 同一弹窗的变体（目标写成「你已有的复刻」，不重复创建）；
+          ③ 组织禁用复刻 → <b>不弹框</b>，如实给禁用原因，推送不可执行；
+          ④ 二次判定失败 → <b>不弹 fork 框</b>，报「无法确认权限，请重试」；
+          ⑤ 判定说有权但被远端拒绝（403）→ 也进 ① 的确认弹窗（不留死路）。</li>
+        <li><b>其它写出口</b>（更多里的撤销 / 合并分支… / 上游 / 分支管理 / 文件页编辑 / 设置上游分支）：不是推送，
+          <b>不走自动 fork</b> —— 提示 + 「复刻到自己的仓库」出口（已有复刻时出口变「切到自己的复刻」；
+          组织禁用时如实给原因，不给假出口）。</li>
+        <li><b>§11.1 fork 之后 origin 自动改指向</b>（不再问用户）：fork 创建成功后本地仓库的 <code>origin</code> 自动指向
+          <code>&lt;你的账号&gt;/&lt;新仓库名&gt;</code>，推送目标随之改变；原来的远端不删（沿用现有跨复刻合并流程的远端约定，
+          侧栏不新造 remote 语义）。<b>结果反馈里写清</b>「本地仓库的 origin 已指向 …」，不让用户事后才发现远端变了。</li>
+        <li><b>§11.2 同名但非 fork 的仓库已存在 → 改名弹窗</b>：要创建 fork 时发现当前账号下已有同名仓库、且它不是本仓库的 fork
+          → 弹窗 + 输入框（<b>预填仓库名称</b>）+ <b>红色醒目提示</b>（<code>error_name_taken_owner</code>）；
+          改成不冲突的名字后提示<b>变绿</b>（带一个很短的「检查中…」态）；<b>确认按钮只在名称可用时可点</b>；
+          确认后用<b>新名字</b>创建 fork → origin 自动改指向 → 推送。<b>取消 = 不推送、不创建、不改 origin。</b>
+          不静默改名、不替用户猜名字。<b>同名且是本仓库的 fork</b> → 不是冲突，走「已有自己的复刻」变体（不重复创建）。</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>12 条交互口径 · 怎么点出来</h2>
+      <ol>
+        <li><b>选中态混合</b>：点组件 → 方形高亮底（<code>aria-selected</code>）；再点一次收起。动作段没有选中态；
+          「本页翻译」是开关：强调色图标 + 右上角状态点（关掉它侧栏整体消失）。点遮罩 / 模拟返回 / 收起侧栏都会同步清掉选中态；开子页时父组件保持选中。</li>
+        <li><b>返回顺序</b>：画布底部「模拟返回」—— 弹层 → 推送的进一步行为 → 更多菜单 → 提交模式弹层 → 底部提示 →
+          子页 → 组件页 → 侧栏收起 → 页面返回。</li>
+        <li><b>入场 / 退场</b>：点握柄展开，② 段图标自上而下错峰淡入；收起时反向。动效关 → 瞬切。</li>
+        <li><b>握柄</b>：拖动（上下钳制在窗口内、拖过中线换边），拖动中加粗 + 高亮；单击 = 展开 / 收起。
+          视觉 6×44dp，命中区 48×56dp（调试 → 显示命中区能看出两者不等）。</li>
+        <li><b>三态</b>：数据态切「加载中 / 空 / 失败」；骨架 → 内容走 <code>PlaceholderSwap</code>（延迟 120ms +
+          骨架 120ms 退 + 内容 160ms 进，不做 Crossfade），失败给原地重试。③ 段的「重试」占<b>固定槽位</b>
+          （失败态才出现，槽位常驻，③ 段高度不变）。</li>
+        <li><b>触控目标 / 大字体</b>：调试 → 显示命中区（虚线框 ≥ 48×48）；大字体 130% / 200% 下图标列不折行、
+          组件页文字不溢出。</li>
+        <li><b>深色</b>：主题 → 深；侧栏底（<code>canvasSubtle</code>）与正文底（<code>canvas</code>）可区分。</li>
+        <li><b>IME</b>：只有「提交」弹层有输入（提交信息）；键盘弹起时的让位沿用 <code>ImeContentHost</code> 契约，
+          原型不模拟键盘（弹层居中、底部留白足够）。</li>
+        <li><b>底栏</b>：③ 动作段底边在悬浮底栏顶边之上（侧栏底边 = 量出来的让位线 + 8dp；原型里对应
+          <code>LocalFloatingBarReservedHeight</code>，不写死 80dp）。</li>
+        <li><b>页面切换</b>：切页面类型，② 段按声明增减；宿主未声明 / 非 Git 提交模式时侧栏整体消失。</li>
+        <li><b>TalkBack</b>：侧栏 <code>role=toolbar</code>；组件段 <code>role=tablist</code> + 组件 <code>role=tab</code> +
+          <code>aria-selected</code>（读「已选中」，与「选中 = 该组件页正开着」一致）；开关 <code>role=switch</code> +
+          <code>aria-checked</code>；组件页打开时正文 <code>inert</code>（焦点不逃）。</li>
+        <li><b>不加辅助文案</b>：侧栏与组件页里没有分组小标题 / 解释性副标题 / 按钮下说明 / 空态长教程；
+          分组靠留白与顺序，层级靠字号与色阶。组件页的开关行只留标签 + 开关（不带「关掉会怎样」）。</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>原型里做的取舍（细节见交付说明）</h2>
+      <ul>
+        <li>栏宽 <b>60dp</b>、图标字形 <b>20dp</b>、格高 <b>52dp</b>（48dp 命中区 + 4dp 缝）、握柄视觉 <b>6×44dp</b>
+        而命中区 <b>48×56dp</b>。</li>
+        <li>组件页宽 = <code>max(268dp, min(360dp, 屏宽 × 2/3))</code>（390 / 360 屏上都是 268dp），贴着侧栏内缘展开，
+          <b>不盖侧栏</b>（否则选中态看不见）。</li>
+        <li>动效：侧栏 / 组件页 220ms <code>EnterEasing</code>；图标错峰 <b>28ms</b>、每枚 180ms；收起反向同间隔。</li>
+        <li>侧栏底色不新造色值：浅色取 <code>neutralFillStrong</code>、深色取 <code>canvasSubtle</code>。</li>
+        <li>侧边组件页的阴影仍按底线「只向下投」，靠内缘 1dp 描边与正文分开。</li>
+        <li>Git 状态胶囊压到<b>两行以内、高度 ≤ 52dp</b>：① 分支图标（12dp）+ 分支名（10px 等宽、单行省略）
+          ② 一行计数 <code>●3 ↑0 ↓0</code>（9px，零值也保留）。<b>提交模式徽标收成胶囊右上角一枚 6dp 色点</b>
+          （当前模式的颜色，不占行）；点<b>胶囊</b>开提交模式切换弹层，读屏名读全（分支 · 改动数 · 领先 / 落后 · 当前提交模式）。
+          胶囊文字用固定 px —— 48dp 定宽控件随 fontScale 放大就放不下两行。</li>
+        <li>② 组件段 <b>shrink-to-content</b>（<code>flex: 0 1 auto</code>）：内容不足一屏时不留可滚动的空白区，
+          ③ 段紧随其后（14dp 缝），剩余空间是侧栏底色；只有真超过一屏才滚动（<code>min-height: 0</code> 保证
+          ① ③ 两段位置不动、③ 段始终可见）。选中项自动滚回可见区。</li>
+        <li><b>底栏让位线是量出来的</b>：渲染后量悬浮底栏上沿到设备底边的距离写进 <code>--bar-reserved</code>，
+          侧栏 / 组件页 / 反馈条 / toast / 菜单的 bottom 全部 = <code>calc(var(--bar-reserved) + 8px)</code> ——
+          不写死数字、不靠 z 序压住底栏。底栏高度变了（调试档 56 / 72 / 96）侧栏跟着变。</li>
+        <li>Git 动作段（拉取 / 推送 / 提交 / 更多）：<b>提交按下不等于提交</b> —— 先弹「提交」弹层要提交信息 + 确认
+          （空信息时确认禁用），确认后才落提交；拉取 / 推送给「进行中 → 结果」反馈（按钮 <code>aria-busy</code> + 反馈条），
+          失败态给失败反馈。「更多」里不再放与推送重复的条目（本地分支同步已去掉）。</li>
+        <li>「重置悬浮球」不再出现（位置与停靠边记在会话里）。</li>
+      </ul>
+    </section>
+  </aside>
+</main>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></symbol>
+  <symbol id="i-translate" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7 1.62-4.33L19.12 17h-3.24z"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4h-6zm-4 0H4v6l2.29-2.29 4.71 4.7V20h2v-7.59l-5.29-5.3L10 4z"/></symbol>
+  <symbol id="i-commit" viewBox="0 0 24 24"><path d="M16.9 11a5 5 0 0 0-9.8 0H2v2h5.1a5 5 0 0 0 9.8 0H22v-2h-5.1zM12 15a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></symbol>
+  <symbol id="i-more-h" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.7 6.7a1 1 0 0 0 0 1.4l3.9 3.9-3.9 3.9a1 1 0 1 0 1.4 1.4l4.6-4.6a1 1 0 0 0 0-1.4L11.1 6.7a1 1 0 0 0-1.4 0z"/></symbol>
+  <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="M12 16l6-6-1.41-1.41L12 13.17 7.41 8.59 6 10z"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 4l-7 7h4v9h6v-9h4l-7-7z"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 20l7-7h-4V4h-6v9H5l7 7z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/></symbol>
+  <symbol id="i-issue" viewBox="0 0 24 24"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M17.63 5.84C17.27 5.33 16.67 5 16 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h11c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16z"/></symbol>
+  <symbol id="i-signal" viewBox="0 0 24 24"><path d="M2 22h4V10H2v12zM8 22h4V6H8v16zM14 22h4V2h-4v20z"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3a4.24 4.24 0 0 0-6 0zm-4-4l2 2a7.07 7.07 0 0 1 10 0l2-2C15.14 8.14 8.87 8.14 5 13z"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4a7.48 7.48 0 0 0-6.64 4.04A6 6 0 0 0 6 20h13a5 5 0 0 0 .35-9.96z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16v-2H4v2zM6 16h3V9H6v7zm5 0h3V5h-3v11zm5 0h3v-5h-3v5z"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M11 21h-1l1-7H7.5c-.88 0-.33-.75-.31-.78C8.48 10.94 10.42 7.54 13.01 3h1l-1 7h3.51c.4 0 .62.19.5.66C12.97 17.55 11 21 11 21z"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A8.96 8.96 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></symbol>
+  <symbol id="i-graph" viewBox="0 0 24 24"><path d="M22 11V3h-7v3H9V3H2v8h7V8h2v10h4v3h7v-8h-7v3h-2V8h2v3h7z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></symbol>
+  <!-- 「清空本页译文」：橡皮语义（§7 第 9 条 —— 垃圾桶容易读成删除） -->
+  <symbol id="i-eraser" viewBox="0 0 24 24">
+    <g transform="rotate(-45 12 12)" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+      <rect x="4" y="9" width="16" height="6" rx="1.6"/>
+      <path d="M10 9v6"/>
+    </g>
+    <path d="M4 22h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></symbol>
+  <symbol id="i-compare" viewBox="0 0 24 24"><path d="M9.01 14H2v2h7.01v3L13 15l-3.99-4v3zm5.98-1v-3H22V8h-7.01V5L11 9l3.99 4z"/></symbol>
+</svg>
+
+<script>
+/* ════════════════════════════════════════════════════════════════════
+   三段式侧栏原型 · 状态机 + 渲染 + 交互
+   状态只有一份（S）；渲染是「把 S 画到 DOM」，交互只改 S 再 render()。
+   ════════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var device = $('#device'), frame = $('#frame'), railEl = $('#rail'), handle = $('#handle'),
+      sheetEl = $('#sheet'), scrim = $('#scrim'), contentEl = $('#content'), appbarEl = $('#appbar'),
+      floatbarEl = $('#floatbar'), toastEl = $('#toast'), readoutEl = $('#readout'),
+      menuEl = $('#menu'), pmenuEl = $('#pmenu'), modepopEl = $('#modepop'), fbarEl = $('#fbar'),
+      hbadgesEl = $('#hbadges'), dialogEl = $('#dialog');
+
+  /* 用户拍板（2026-12-07）：栏宽 60dp、图标 20dp、格高 52dp（48dp 命中区 + 4dp 缝）、
+     握柄视觉 6×44dp 而命中区 48×56dp */
+  var RAIL_W = 60, TOP_SAFE = 44, ITEM = 48, HANDLE_W = 48, HANDLE_H = 56;
+  /* 让位线是**量出来的**：悬浮底栏上沿到设备底边的距离（对应 LocalFloatingBarReservedHeight 的原型取值）。
+     侧栏 / 组件页 / 反馈条 / toast 的 bottom 全部 = calc(var(--bar-reserved) + 8px)，不写死数字。 */
+  var barReserved = 102;
+  /* 「推送」二级展开：长按 ≥450ms（§7.2 第一条）+ contextmenu（右键 / 键盘菜单键） */
+  var LP_MS = 450;
+
+  var S = {
+    host: 'both',                 /* 调试开关：both（同页双宿主，默认）/ translate / git —— 侧栏本身不做宿主切换（§10） */
+    page: 'readme', theme: 'light', data: 'ready', yield: 'overlay',
+    dock: 'right', motion: 1, fs: 1, canvas: '390', hit: 0, barH: 56,
+    mode: 'git',                   /* 提交模式：git（本地仓库）/ single（单文件）/ multi（多文件） */
+    relation: 'writable',          /* 仓库关系 / 写权限：writable / nowrite / forked / orgdisabled / verifyfail */
+    rejected: 0,                   /* 「推送被拒 403」：判定说有权、实际被远端拒绝（§9 ⑤） */
+    sameName: 'none',              /* 创建 fork 前的同名仓库：none / conflict（同名非 fork）/ isfork（同名且是本仓库的 fork） */
+    renameName: '', renameChecking: false,   /* 改名弹窗的输入与「检查中…」态 */
+    local: true,                   /* 本地仓库：有 / 无（无 → 工作区缺席、拉取提示先克隆） */
+    forkCreated: false,            /* 复刻弹窗确认后：自己的复刻已存在（出口变「切到自己的复刻」） */
+    switched: false,               /* 已切到自己的复刻（owner/repo 换成当前账号） */
+    verify: null,                  /* 推送前的二次判定：'checking' */
+    forkVariant: 'create',         /* 确认弹窗变体：'create'（默认创建 fork）/ 'existing'（已有复刻） */
+    pageTranslate: true,           /* 「本页翻译」开关：关掉 → 侧栏整体消失 */
+    expanded: false, leaving: false,
+    handleY: 104,                  /* 握柄纵向位置（会话内记住；换页面不丢）；默认放在顶栏之下，徽标不压顶栏按钮 */
+    selected: null, sub: null,     /* 选中的组件 / 打开的子页 */
+    menu: false, pushMenu: false, modePop: false,   /* 「更多」/ 推送的进一步行为 / 提交模式弹层 */
+    dialog: null,                  /* 'commit' | 'fork' | 'forkDisabled' */
+    fbar: null,                    /* 底部反馈条 { msg, btn, act } */
+    busy: null,                    /* 进行中的动作（拉取 / 推送） */
+    msg: '',                       /* 提交信息草稿 */
+    forkOwner: 'SunsetRNE', forkName: 'Branchbase-Android', forkDefaultOnly: true,
+    cleared: false,                /* 「清空本页译文」之后正文不再画译文块 */
+    dual: '1', style: 'card', target: 'zh-CN', auto: true, persist: true, protect: true
+  };
+  var lastData = S.data;
+
+  var W = function () { return +S.canvas; };
+  var H = function () { return S.canvas === '390' ? 844 : 792; };
+
+  /* ───────── 声明表：宿主与组件都由页面声明，缺席不留痕 ─────────
+     §7 第 5 条：翻译宿主仍只在正文页四类；Git 宿主**页面维度扩到所有仓库页**，
+     模式门控（只在「本地仓库（Git）」）与权限都不再决定侧栏是否存在（§8）。 */
+  var HOSTS = {
+    translate: { label: '翻译', declared: function (p) { return ['readme', 'issue', 'pr', 'release'].indexOf(p) >= 0; } },
+    git: { label: 'Git 工作台', declared: function () { return true; } }
+  };
+  var PAGES = {
+    readme: { label: 'README' }, issue: { label: 'Issue' }, pr: { label: 'PR' },
+    release: { label: '发布说明' }, code: { label: '代码页' }, file: { label: '文件页' }
+  };
+  /* 提交模式三档（真实文案见 strings.xml 的 commit_mode_*；短名给 60dp 栏里的徽标用） */
+  var MODES = {
+    /* 色点按 git-mode-design.md D-t 的三档色：蓝 / 紫 / 绿（与提交模式的色描边同源） */
+    git: { label: '本地仓库（Git）', dot: 'var(--success)' },
+    single: { label: '单文件', dot: 'var(--accent)' },
+    multi: { label: '多文件', dot: 'var(--purple-500)' }
+  };
+  /* 仓库关系 / 写权限五档（沿用 RepoRelation + relation?.canWrite，不新造判定）；
+     「判定失败」= 推送前二次判定本身失败（§9：此时不弹 fork 框，避免误建 fork） */
+  var RELATIONS = {
+    writable: { label: '可写', canWrite: true, owner: 'SunsetRNE', rel: '账号仓库' },
+    nowrite: { label: '无写权限（可复刻）', canWrite: false, owner: 'branchbase', rel: '非协作仓库' },
+    forked: { label: '无写权限（已有自己的复刻）', canWrite: false, owner: 'branchbase', rel: '非协作仓库' },
+    orgdisabled: { label: '组织禁用复刻', canWrite: false, owner: 'branchbase', rel: '非协作仓库' },
+    verifyfail: { label: '判定失败', canWrite: false, owner: 'branchbase', rel: '非协作仓库' }
+  };
+  function canWrite() { return RELATIONS[S.relation].canWrite; }
+  function repoOwner() { return RELATIONS[S.relation].owner; }
+  function repoName() { return S.switched ? S.forkName : 'Branchbase-Android'; }
+  function repoFull() { return repoOwner() + '/' + repoName(); }
+  /* forkDecision 的三形态：DIALOG 可复刻 / LIST_ONLY 已有自己的复刻 / DISABLED 组织禁用 + 原因 */
+  function forkOutlet() {
+    /* 同名且是本仓库的 fork → 不是冲突：自己已经有复刻了 */
+    if (S.forkCreated || S.relation === 'forked' || S.sameName === 'isfork') return 'switch';
+    if (S.relation === 'orgdisabled') return 'disabled';
+    return 'fork';
+  }
+  /* 推送补全要创建 fork 时的变体：同名且是本仓库的 fork → 不是冲突，走「已有自己的复刻」（不重复创建） */
+  function pushForkVariant() {
+    return (S.relation === 'forked' || S.sameName === 'isfork') ? 'existing' : 'create';
+  }
+  function forkTarget() { return S.forkOwner + '/' + S.forkName; }
+  /* 改名弹窗的名称校验（§11.2）：红 = 仍与已有仓库同名；绿 = 可用；空 = 不能为空 */
+  function nameState(n) {
+    var v = (n || '').trim();
+    if (!v) return 'empty';
+    if (S.sameName === 'conflict' && v === S.conflictName) return 'conflict';
+    return 'ok';
+  }
+  /* 侧栏是否出现：翻译看页面 + 本页翻译开关；Git 只看提交模式（页面维度已扩到全部仓库页） */
+  function railDeclared() {
+    return activeHosts().length > 0;
+  }
+  /* ───────── §10：同页两个宿主共存 —— 一条侧栏、按注册表合并 ─────────
+     注册顺序：翻译在前、Git 在后（① 段固定件、② 段组件、③ 段动作都按这个顺序合并）。
+     「宿主」工具条档只是观察单宿主形态的调试开关，侧栏本身不做宿主切换、不做互斥。 */
+  var HOST_ORDER = ['translate', 'git'];
+  function hostWanted(h) { return S.host === 'both' || S.host === h; }
+  function activeHosts() {
+    return HOST_ORDER.filter(function (h) {
+      if (!hostWanted(h)) return false;
+      if (h === 'translate') return HOSTS.translate.declared(S.page) && S.pageTranslate;
+      return S.mode === 'git';   /* Git：模式门控；权限不决定侧栏是否存在（§8 / §9） */
+    });
+  }
+  function hostLabel(list) {
+    return list.map(function (h) { return HOSTS[h].label; }).join(' + ') || '—';
+  }
+
+  /* ───────── 真实文案（strings.xml / 源码） ───────── */
+  var T = {
+    r1: { src: 'en', en: 'A third-party GitHub client for Android. Jetpack Compose UI on top of a Rust core (OAuth, the GitHub API, libgit2, HTML parsing) over JNI.', zh: '第三方 GitHub Android 客户端。界面用 Jetpack Compose，业务核心是 Rust（OAuth、GitHub API、libgit2、HTML 解析），经 JNI 桥接。' },
+    r2: { src: 'en', en: 'Chinese is the authoritative language. The full documentation is written in Chinese, maintained first, and wins whenever the two differ.', zh: '中文是权威语言。完整文档用中文撰写、优先维护，两种语言不一致时以中文为准。' },
+    r3: { src: 'en', en: 'Self-built APKs need your own GitHub OAuth App with Device Flow enabled; PAT sign-in needs no app.', zh: '自行构建的 APK 需要你自己的 GitHub OAuth App 并开启设备流；用 PAT 登录则不需要。' },
+    i1: { src: 'zh', zh: '深色模式下 README 的代码块底色和页面底色几乎一样，代码块边界看不出来。', en: 'In dark mode the README code block background is almost the same as the page background, so the block has no visible edge.' },
+    i2: { src: 'zh', zh: '复现：设置 → 主题 → 深色，打开任意带代码块的 README。', en: 'Steps: Settings → Theme → Dark, then open any README that has a code block.' },
+    i3: { src: 'zh', zh: '期望：代码块用 canvasSubtle，与页面底拉开一层。', en: 'Expected: the code block uses canvasSubtle so it separates from the page background.' },
+    p1: { src: 'en', en: 'This PR replaces the floating translate bubble with a three-segment side rail. The translation protocol itself is unchanged.', zh: '这个 PR 把翻译悬浮球换成三段式侧边工作栏，翻译协议本身不变。' },
+    p2: { src: 'en', en: 'The rail is declared per page: a page that does not declare a component renders no placeholder.', zh: '侧栏按页面声明：没有声明组件的页面不画占位。' },
+    p3: { src: 'en', en: 'Closes #1234.', zh: '关闭 #1234。' },
+    l1: { src: 'zh', zh: 'Git 工作台改成贴底抽屉：收起态胶囊、状态卡、四段内容与常驻动作条。', en: 'The Git workbench is now a bottom sheet: collapsed pill, status card, four segments and a persistent action bar.' },
+    l2: { src: 'zh', zh: '提交模式收成一个组件的三种形态：页面行、提交时的 compact 行、抽屉徽标。', en: 'Commit mode is now one component in three shapes: page row, compact row while committing, drawer badge.' },
+    l3: { src: 'zh', zh: '修复：深色下代码块底色与页面底一致。', en: 'Fixed: in dark mode the code block background matched the page background.' }
+  };
+
+  var GIT = {
+    branch: 'main', upstream: 'origin/main', ahead: 2, behind: 0, dirtyCount: 3,
+    originRepo: '',   /* §11.1：fork 创建成功后本地 origin 自动指向自己的复刻；空 = 仍是源仓库 */
+    dirty: [
+      { s: 'M', p: 'app/src/main/java/com/branchbase/ui/repository/GitBubblePanel.kt' },
+      { s: 'M', p: 'app/src/main/java/com/branchbase/ui/profile/CommitModeScreen.kt' },
+      { s: 'A', p: 'app/src/main/java/com/branchbase/ui/repository/GitWorkbenchSheet.kt' }
+    ],
+    commits: [
+      { sha: 'a13f9c2', subject: 'feat(git): 工作台改贴底抽屉', author: 'SunsetRNE', lane: 0, unpushed: true },
+      { sha: '7d0be41', subject: 'fix(editor): 行号列对齐基线', author: 'SunsetRNE', lane: 0, unpushed: true },
+      { sha: '31ac0f7', subject: 'docs: 第三方声明补 libgit2 例外', author: 'SunsetRNE', lane: 1, fork: true },
+      { sha: '0e91b3d', subject: 'refactor(theme): 色板按角色拆开', author: 'SunsetRNE', lane: 0 },
+      { sha: '1f0a9de', subject: '初始提交', author: 'SunsetRNE', lane: 0 }
+    ]
+  };
+
+  /* ───────── 行型（settings-design §4 的 6 种里用了 4 种） ───────── */
+  function sw(label, key) {
+    return '<button class="row row--switch" type="button" role="switch" aria-checked="' + S[key] + '" data-set="' + key + '">' +
+      '<span class="lbl t13">' + label + '</span><span class="minisw" aria-hidden="true"><i></i></span></button>';
+  }
+  function choice(key, val, label) {
+    return '<button class="row row--choice" type="button" role="radio" aria-checked="' + (String(S[key]) === val) + '" data-set="' + key + '" data-val="' + val + '">' +
+      '<span class="lbl t13">' + label + '</span><span class="radio" aria-hidden="true"></span></button>';
+  }
+  function nav(label, value, sub) {
+    return '<button class="row row--nav" type="button" data-sub="' + sub + '">' +
+      '<span class="lbl t13">' + label + '</span><span class="val t12">' + value + '</span>' +
+      '<svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></button>';
+  }
+  function act(label, id, icon) {
+    return '<button class="row row--action" type="button" data-act="' + id + '">' +
+      '<svg class="ic" aria-hidden="true"><use href="#i-' + icon + '"/></svg><span class="lbl t13">' + label + '</span></button>';
+  }
+  function targetLabel() { return S.target === 'zh-CN' ? '中文' : 'English'; }
+  function styleLabel() { return { card: '卡片', underline: '下划线', plain: '淡灰' }[S.style]; }
+  function synced() {
+    if (GIT.ahead > 0 && GIT.behind > 0) return '已分叉';
+    if (GIT.ahead > 0) return '↑' + GIT.ahead;
+    if (GIT.behind > 0) return '↓' + GIT.behind;
+    return '';
+  }
+
+  /* ───────── 组件注册表（不是枚举：页面声明什么就画什么） ───────── */
+  var COMPONENTS = {
+    /* 翻译宿主 */
+    data: {
+      host: 'translate', label: '数据', icon: 'chart', states: true, sk: 3,
+      declared: function () { return true; },
+      empty: '这一页没有可译的段落', error: '翻译失败',
+      body: function () {
+        return '<div class="prog"><i style="width:38%"></i></div>' +
+          '<div class="kv"><span class="t115">已译 128 / 候选 340 段</span><span class="t115">4,812 字符 · 38%</span></div>' +
+          '<div class="kv"><span class="t115">服务：MyMemory（免费）</span><span class="t115">目标：' + targetLabel() + ' · ' + styleLabel() + '</span></div>';
+      }
+    },
+    settings: {
+      host: 'translate', label: '设置', icon: 'tune', states: false,
+      declared: function () { return true; },
+      body: function () {
+        return '<div class="grp" role="radiogroup" aria-label="显示方式">' +
+            choice('dual', '1', '原文 + 译文对照') + choice('dual', '0', '仅显示译文') +
+          '</div><div class="grp" role="radiogroup" aria-label="译文样式">' +
+            choice('style', 'card', '卡片') + choice('style', 'underline', '下划线') + choice('style', 'plain', '淡灰') +
+          '</div><div class="grp">' + nav('目标语言', targetLabel(), 'target') + '</div>' +
+          '<div class="grp">' + sw('自动翻译正文', 'auto') + sw('本地缓存', 'persist') + sw('保护代码与链接', 'protect') + '</div>';
+      }
+    },
+    ops: {
+      host: 'translate', label: '操作', icon: 'bolt', states: false,
+      declared: function () { return true; },
+      body: function () {
+        return '<div class="grp">' + act('翻译当前视口', 'scanVisible', 'bolt') + act('翻译全文', 'scanAll', 'layers') + '</div>';
+      }
+    },
+    images: {
+      host: 'translate', label: '看图', icon: 'image', states: true, sk: 2,
+      declared: function (p) { return p === 'readme' || p === 'release'; },
+      empty: '这一页没有图片', error: '图片读取失败',
+      body: function () {
+        var h = '<div class="imgs">';
+        for (var i = 0; i < 4; i++) {
+          h += '<button class="imgbtn" type="button" aria-label="查看图片" data-act="openImage">' +
+            '<svg class="ic" aria-hidden="true"><use href="#i-image"/></svg></button>';
+        }
+        return h + '</div>';
+      }
+    },
+    guard: {
+      host: 'translate', label: '代码保护', icon: 'code', states: true, sk: 4,
+      declared: function (p) { return ['readme', 'pr', 'code', 'file'].indexOf(p) >= 0; },
+      empty: '这一页没有需要保护的代码与链接', error: '读取页面占位失败',
+      body: function () {
+        var toks = ['@SunsetRNE', '#1234', 'a13f9c2', 'https://github.com/SunsetRNE/Branchbase-Android', 'docs/specs/side-rail-design.md'];
+        return '<div class="grp">' + sw('保护代码与链接', 'protect') + '</div><div class="grp">' +
+          toks.map(function (t) { return '<div class="frow"><span class="fpath mono t11">' + t + '</span></div>'; }).join('') +
+          '</div>';
+      }
+    },
+    chunks: {
+      host: 'translate', label: '分片进度', icon: 'layers', states: true, sk: 4,
+      declared: function (p) { return p === 'readme' || p === 'file'; },
+      empty: '这一页不到 5000 字符，一次翻完', error: '分片进度读取失败',
+      body: function () {
+        var rows = [[1, '已完成', 100], [2, '已完成', 100], [3, '翻译中…', 46], [4, '待翻', 0], [5, '待翻', 0], [6, '待翻', 0]];
+        return '<div class="grp">' + rows.map(function (r) {
+          return '<div class="chunk"><div class="ch"><span class="t12">第 ' + r[0] + ' 片</span><span class="t12">' + r[1] + '</span></div>' +
+            '<div class="prog"><i style="width:' + r[2] + '%"></i></div></div>';
+        }).join('') + '</div>';
+      }
+    },
+    /* Git 宿主 */
+    workspace: {
+      host: 'git', label: '工作区', icon: 'folder', states: true, sk: 4,
+      /* §7.2 第二条：没有本地工作区就缺席 —— 代码页 / 文件页有；README / Issue / PR / 发布说明没有；
+         「本地仓库＝无」时全部页面都没有 */
+      declared: function (p) { return S.local && (p === 'code' || p === 'file'); },
+      empty: '工作区干净 · 没有未提交改动', error: '读取工作区失败：本地对象库不可用',
+      body: function () {
+        var head = '<div class="grp"><div class="kv"><span class="t12 mono">' + GIT.branch + '</span><span class="t115">' + synced() + '</span></div>' +
+          '<div class="kv"><span class="t105">' + (GIT.originRepo ? 'origin：' + GIT.originRepo : GIT.upstream) + '</span></div></div>';
+        if (!GIT.dirty.length) return head + '<div class="empty t13">工作区干净 · 没有未提交改动</div>';
+        return head + '<div class="grp">' + GIT.dirty.map(function (f) {
+          return '<div class="frow"><span class="fst t105">' + f.s + '</span><span class="fpath mono t11">' + f.p + '</span></div>';
+        }).join('') + '</div>';
+      }
+    },
+    graph: {
+      host: 'git', label: '提交图', icon: 'graph', states: true, sk: 5,
+      declared: function () { return true; },
+      empty: '这个分支还没有提交', error: '提交图加载失败：本地与远端都读不到',
+      body: function () {
+        return '<div class="grp">' +
+          '<div class="crow"><span class="lane">' + laneSVG('wt') + '</span><div class="cbody">' +
+            '<div class="ct t13">工作区 · ' + GIT.dirtyCount + ' 处改动</div><div class="cm t10">未提交（HEAD 之上）</div></div></div>' +
+          GIT.commits.map(commitRow).join('') + '</div>' +
+          '<div class="foot t105">已加载 42 条 · 更早历史未加载</div>' +
+          '<div class="grp">' + act('加载更多', 'loadMore', 'chev-down') + act('加深历史', 'deepen', 'layers') + '</div>';
+      }
+    },
+    refs: {
+      host: 'git', label: '引用树', icon: 'branch', states: true, sk: 5,
+      declared: function () { return true; },
+      empty: '这个仓库还没有任何引用。', error: '读取引用失败：仓库不存在或引擎不可用。',
+      body: function () {
+        return '<div class="grp">' + refRow('branch', 'main', '当前', 'chip--accent') + refRow('branch', 'release', '↑2', '') + '</div>' +
+          '<div class="grp">' + refRow('cloud', 'origin/main', '', '') + refRow('cloud', 'origin/beta', '只在远端', 'chip--warn') + '</div>' +
+          '<div class="grp">' + refRow('tag', 'v2.0.0', '轻量', '') + refRow('tag', 'v1.4.97', '', '') + '</div>';
+      }
+    },
+    history: {
+      host: 'git', label: '文件历史', icon: 'history', states: true, sk: 4,
+      /* §7.2 第二条：要有文件上下文（note_file_history_needs_file）→ 代码页 / 文件页；
+         README / Issue / PR / 发布说明缺席不留痕 */
+      declared: function (p) { return p === 'code' || p === 'file'; },
+      empty: '这个文件还没有提交历史', error: '文件历史加载失败：本地与远端都读不到',
+      body: function () {
+        return '<div class="grp">' + GIT.commits.slice(0, 4).map(commitRow).join('') + '</div>' +
+          '<div class="foot t105">已加载 12 条 · 更早历史未加载</div>';
+      }
+    }
+  };
+
+  var SUBPAGES = {
+    target: {
+      title: '目标语言',
+      body: function () {
+        return '<div class="grp" role="radiogroup" aria-label="目标语言">' +
+          choice('target', 'zh-CN', '中文（简体）') + choice('target', 'en', 'English') + '</div>';
+      }
+    }
+  };
+
+  /* ③ 动作段：常驻、无选中态。
+     「重试」占**固定槽位**（§7 第 12 条）：失败态才出现，但槽位常驻，③ 段高度不变。
+     Git 宿主（用户拍板）：拉取 / 推送 / 提交 / 更多 —— 提交**不直接提交**，先进弹层要提交信息 + 确认；
+     「推送」一下 = 推当前分支这一次；长按 / contextmenu = 二级展开（进一步行为）。 */
+  var ACTIONS = {
+    translate: [
+      { id: 'retry', label: '重试', icon: 'refresh', slot: true, when: function () { return S.data === 'error'; } },
+      { id: 'clear', label: '清空本页译文', icon: 'eraser', low: true }
+    ],
+    git: [
+      { id: 'pull', label: '拉取', icon: 'down', run: true },
+      { id: 'push', label: '推送', icon: 'up', run: true },
+      { id: 'commit', label: '提交', icon: 'check' },
+      { id: 'more', label: '更多', icon: 'more' }
+    ]
+  };
+  /* 「更多」：不再放与推送重复的条目（本地分支同步已去掉，§7 第 2 条）；
+     文件页 edit / 代码页 compare 也收在这里（§7 第 16 条）。
+     write:true = 需要远端写权限 —— 无写权限时按下给提示 + 补全出口，不做静默置灰（§8）。 */
+  var MENU_ITEMS = [
+    { id: 'mBranch', label: '分支管理', icon: 'branch', write: true },
+    { id: 'mCompare', label: '对比分支', icon: 'compare' },
+    { id: 'mUndo', label: '撤销', icon: 'history', write: true },
+    { id: 'mUpstream', label: '上游', icon: 'cloud', write: true },
+    { id: 'mMerge', label: '合并分支…', icon: 'graph', write: true },
+    { id: 'deepen', label: '加深历史', icon: 'layers' },
+    { id: 'mEdit', label: '编辑', icon: 'edit', write: true, when: function (p) { return p === 'file'; } },
+    { id: 'mCompareFile', label: '对比', icon: 'compare', when: function (p) { return p === 'code'; } }
+  ];
+  /* 「推送」的二级展开 = 进一步行为（§7 第 2 条）：每条点下去只给原型反馈，不直接改状态 */
+  var PUSH_MORE = [
+    { id: 'pUpstream', label: '设置上游分支', icon: 'cloud', write: true },
+    { id: 'pReset', label: 'reset --hard origin/' + GIT.branch, icon: 'refresh' },
+    { id: 'pMergeRemote', label: '合并远端', icon: 'graph' },
+    { id: 'deepen', label: '加深历史', icon: 'layers' }
+  ];
+
+  function componentsFor(hosts, page) {
+    /* 跨宿主去重：同一 id 只画一次；顺序按注册表（翻译 → Git），稳定 */
+    var seen = {}, out = [];
+    hosts.forEach(function (h) {
+      Object.keys(COMPONENTS).forEach(function (k) {
+        if (COMPONENTS[k].host === h && COMPONENTS[k].declared(page) && !seen[k]) { seen[k] = 1; out.push(k); }
+      });
+    });
+    return out;
+  }
+  function actionsFor(hosts) {
+    var all = [];
+    hosts.forEach(function (h) { all = all.concat(ACTIONS[h]); });
+    return all.filter(function (a) { return !a.when || a.when(); });
+  }
+  function menuItems() {
+    return MENU_ITEMS.filter(function (m) { return !m.when || m.when(S.page); });
+  }
+  /* §10：两个宿主的动作合并；**超过 4 枚时低频动作收进「更多」**
+     （「更多」是宿主级的一枚，承载两个宿主的低频动作；「重试」的固定槽位规则仍成立）。 */
+  function actionPlan(hosts) {
+    var all = [];
+    hosts.forEach(function (h) { all = all.concat(ACTIONS[h]); });
+    var hasMore = all.some(function (a) { return a.id === 'more'; });
+    var folded = [];
+    if (hasMore && all.length > 4) {
+      folded = all.filter(function (a) { return a.low; });
+      all = all.filter(function (a) { return !a.low; });
+    }
+    return { visible: all, folded: folded };
+  }
+  function menuList(hosts) {
+    /* 「更多」= 收进来的低频动作（按注册顺序）+ Git 自己的低频条目；平铺 + 图标区分，不加分组小标题 */
+    var folded = actionPlan(hosts).folded.map(function (a) { return { id: a.id, label: a.label, icon: a.icon }; });
+    return folded.concat(menuItems());
+  }
+
+  /* ───────── 提交图泳道（Primer.GraphLanes：accent / success / warning / done / danger / link） ───────── */
+  var LANES = ['var(--accent)', 'var(--success)', 'var(--warning)', 'var(--done)', 'var(--danger)', 'var(--link)'];
+  function laneSVG(c) {
+    if (c === 'wt') {
+      return '<svg width="30" height="34" viewBox="0 0 30 34" aria-hidden="true">' +
+        '<circle cx="15" cy="17" r="6" fill="none" stroke="var(--text-3)" stroke-width="1.6" stroke-dasharray="3 3"/></svg>';
+    }
+    var col = LANES[c.lane % LANES.length], x = 15;
+    return '<svg width="30" height="34" viewBox="0 0 30 34" aria-hidden="true">' +
+      '<line x1="' + x + '" y1="0" x2="' + x + '" y2="34" stroke="' + col + '" stroke-width="1.6"/>' +
+      (c.fork ? '<line x1="' + x + '" y1="17" x2="30" y2="34" stroke="' + LANES[(c.lane + 1) % LANES.length] + '" stroke-width="1.6"/>' : '') +
+      '<circle cx="' + x + '" cy="17" r="4.2" fill="' + col + '"/><circle cx="' + x + '" cy="17" r="1.8" fill="var(--canvas)"/></svg>';
+  }
+  function commitRow(c) {
+    return '<div class="crow"><span class="lane">' + laneSVG(c) + '</span><div class="cbody">' +
+      '<div class="ct t13">' + c.subject + '</div>' +
+      '<div class="cm t10"><span class="sha">' + c.sha + '</span><span>·</span><span>' + c.author + '</span>' +
+      (c.unpushed ? '<span style="color:var(--warning-text);font-weight:600">未推送</span>' : '') + '</div></div></div>';
+  }
+  function refRow(icon, name, chip, cls) {
+    return '<div class="refrow"><svg class="ic" aria-hidden="true"><use href="#i-' + icon + '"/></svg>' +
+      '<span class="nm mono t12">' + name + '</span>' +
+      (chip ? '<span class="chip ' + cls + ' t10">' + chip + '</span>' : '') + '</div>';
+  }
+
+  /* ───────── 正文（真实感内容；翻译宿主开启时画译文块） ───────── */
+  function para(key) {
+    var e = T[key];
+    var src = e.src === 'zh' ? e.zh : e.en;
+    var html = '<p class="orig t14">' + src + '</p>';
+    var showTr = activeHosts().indexOf('translate') >= 0 && S.data === 'ready' && !S.cleared;
+    if (showTr) {
+      html += '<div class="tr tr--' + S.style + ' t14">' + (S.target === 'zh-CN' ? e.zh : e.en) + '</div>';
+    }
+    return html;
+  }
+  function docClass() { return 'doc' + (S.dual === '0' ? ' doc--only' : ''); }
+
+  var DOC = {
+    readme: function () {
+      return '<div class="' + docClass() + '">' +
+        '<h1 class="t22">Branchbase</h1>' +
+        '<div class="chips"><span class="chip chip--accent t105">release 2.0.0</span><span class="chip chip--ok t105">CI passing</span>' +
+        '<span class="chip t105">MIT</span><span class="chip t105">Android 7.0+</span></div>' +
+        para('r1') + para('r2') +
+        '<h2 class="t16">Download</h2>' +
+        '<table class="table t12"><tr><th>Channel</th><th>Package</th><th>Signing</th></tr>' +
+        '<tr><td>Stable</td><td class="mono">com.branchbase</td><td>release key</td></tr>' +
+        '<tr><td>Beta</td><td class="mono">com.branchbase.beta</td><td>shared beta key</td></tr>' +
+        '<tr><td>Dev</td><td class="mono">com.branchbase.dev</td><td>shared dev key</td></tr></table>' +
+        '<div class="codeblock t115 mono"><span class="cm"># 构建走单槽；JDK 21</span>\n' +
+        '$ git clone https://github.com/SunsetRNE/Branchbase-Android\n' +
+        '$ ./gradlew :app:assembleDebug</div>' +
+        para('r3') +
+        '<div class="imgph"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg></div>' +
+        '</div>';
+    },
+    issue: function () {
+      return '<div class="' + docClass() + '">' +
+        '<h1 class="t18">深色下 README 代码块与页面底分不开</h1>' +
+        '<p class="meta t12">SunsetRNE opened · 2 小时前 · 3 条评论</p>' +
+        '<div class="chips"><span class="chip chip--accent t105">bug</span><span class="chip t105">dark theme</span></div>' +
+        para('i1') + para('i2') + para('i3') + '</div>';
+    },
+    pr: function () {
+      return '<div class="' + docClass() + '">' +
+        '<h1 class="t18">feat(side-rail): 翻译悬浮球重绘成三段式侧边工作栏</h1>' +
+        '<p class="meta t12">SunsetRNE wants to merge 3 commits into main</p>' +
+        para('p1') + para('p2') + para('p3') +
+        '<h2 class="t16">Files changed</h2>' +
+        '<table class="table t12"><tr><th>File</th><th>+ / −</th></tr>' +
+        '<tr><td class="mono">app/…/translate/TranslateBubble.kt</td><td>+268 −96</td></tr>' +
+        '<tr><td class="mono">app/…/repository/GitWorkbenchSheet.kt</td><td>+112 −24</td></tr>' +
+        '<tr><td class="mono">docs/specs/side-rail-design.md</td><td>+180</td></tr></table></div>';
+    },
+    release: function () {
+      return '<div class="' + docClass() + '">' +
+        '<h1 class="t22">2.0.0</h1>' +
+        '<p class="meta t12">2026-11-29 · SunsetRNE</p>' +
+        para('l1') + para('l2') + para('l3') +
+        '<div class="imgph"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg></div></div>';
+    },
+    code: function () {
+      var rows = [['folder', 'app/', ''], ['folder', 'core/', ''], ['folder', 'docs/', ''], ['folder', 'ui-kit/', ''],
+                  ['folder', 'feature-browse/', ''], ['file', 'README.md', '12.4 KB'], ['file', 'settings.gradle.kts', '3.1 KB']];
+      return '<div class="crumb t12"><svg class="ic" style="width:14px;height:14px;fill:currentColor" aria-hidden="true"><use href="#i-folder"/></svg>' +
+        '<span>SunsetRNE / Branchbase-Android</span></div>' +
+        '<div class="tree">' + rows.map(function (r) {
+          return '<div class="trow"><svg class="ic" aria-hidden="true"><use href="#i-' + r[0] + '"/></svg>' +
+            '<span class="nm mono t12">' + r[1] + '</span><span class="sz t105">' + r[2] + '</span></div>';
+        }).join('') + '</div>' +
+        '<div class="diff"><div class="dh t115"><span class="chip chip--warn t10">M</span>' +
+        '<span class="mono">app/…/repository/GitBubblePanel.kt</span></div>' +
+        '<div class="dl del t11"><span class="ln">41</span><span class="sg">−</span><span>internal fun showGitBubble(mode: CommitMode?): Boolean =</span></div>' +
+        '<div class="dl del t11"><span class="ln">42</span><span class="sg">−</span><span>    mode == CommitMode.LOCAL_REPO</span></div>' +
+        '<div class="dl add t11"><span class="ln">41</span><span class="sg">+</span><span>internal fun showGitBubble(mode: CommitMode?, relation: RepoRelation?): Boolean =</span></div>' +
+        '<div class="dl add t11"><span class="ln">42</span><span class="sg">+</span><span>    mode == CommitMode.LOCAL_REPO &amp;&amp; relation?.canWrite == true</span></div>' +
+        '</div>';
+    },
+    file: function () {
+      return '<div class="filehead t12"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg>' +
+        '<span class="mono">GitWorkspacePanel.kt</span><span class="chip t10">12.4 KB</span></div>' +
+        '<div class="codeblock t115 mono"><span class="kw">@Composable</span>\n' +
+        '<span class="kw">internal fun</span> <span class="fn">PanelChip</span>(label: String, enabled: Boolean, onClick: () -&gt; Unit) {\n' +
+        '    <span class="kw">val</span> bg = <span class="kw">if</span> (enabled) Primer.Gray150 <span class="kw">else</span> Primer.Gray100\n' +
+        '    <span class="kw">val</span> fg = <span class="kw">if</span> (enabled) Primer.TextPrimary <span class="kw">else</span> Primer.TextTertiary\n' +
+        '    Row(\n' +
+        '        Modifier\n' +
+        '            .clip(RoundedCornerShape(<span class="nu">8</span>.dp))\n' +
+        '            .background(bg)\n' +
+        '            .clickable(enabled = enabled, onClick = onClick)\n' +
+        '            .padding(horizontal = <span class="nu">9</span>.dp, vertical = <span class="nu">5</span>.dp),\n' +
+        '    ) { Text(label, fontSize = <span class="nu">11</span>.sp, color = fg) }\n' +
+        '}</div>' +
+        '<div class="diff"><div class="dh t115"><span class="chip chip--warn t10">M</span><span class="mono">工作区改动</span></div>' +
+        '<div class="dl del t11"><span class="ln">632</span><span class="sg">−</span><span>private val PANEL_PADDING = 10.dp</span></div>' +
+        '<div class="dl add t11"><span class="ln">632</span><span class="sg">+</span><span>private val PANEL_PADDING = 9.dp</span></div>' +
+        '</div>';
+    }
+  };
+
+  function renderAppbar() {
+    appbarEl.innerHTML =
+      '<button class="iconbtn" type="button" aria-label="返回" data-act="simBack"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>' +
+      '<div class="titles"><span class="t14">' + repoFull() + '</span></div>' +
+      '<button class="branch-chip" type="button" aria-label="分支 main"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>' +
+      '<span class="t115 mono">main</span><svg class="ic caret" aria-hidden="true"><use href="#i-chev-down"/></svg></button>' +
+      '<button class="iconbtn" type="button" aria-label="刷新"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button>';
+  }
+  function renderFloatbar() {
+    var items = [['info', 'readme', '自述'], ['code', 'code', '代码'], ['issue', 'issue', '议题'], ['play', 'pr', '拉取请求'], ['tag', 'release', '发布']];
+    var on = { readme: 'readme', issue: 'issue', pr: 'pr', release: 'release', code: 'code', file: 'code' }[S.page];
+    floatbarEl.innerHTML = items.map(function (it) {
+      return '<button class="fb-item' + (it[1] === on ? ' is-on' : '') + '" type="button" aria-label="' + it[2] + '">' +
+        '<svg class="ic" aria-hidden="true"><use href="#i-' + it[0] + '"/></svg></button>';
+    }).join('') + '<button class="fb-item" type="button" aria-label="更多"><svg class="ic" aria-hidden="true"><use href="#i-more-h"/></svg></button>';
+  }
+
+  /* ───────── 三段式侧栏 ───────── */
+  function gcapsuleHTML() {
+    /* §7 第 3 条：提交模式徽标（抽屉徽标的归宿）—— 收成胶囊右上角一枚 6dp 色点，不占行；
+       点**胶囊**开提交模式切换弹层；读屏名读全（分支 · 改动数 · 领先 / 落后 · 当前提交模式）。 */
+    return '<button class="gcapsule" type="button" aria-haspopup="menu" aria-expanded="' + S.modePop + '" ' +
+      'aria-label="' + GIT.branch + ' · ' + GIT.dirtyCount + ' 处改动 · 领先 ' + GIT.ahead + ' · 落后 ' + GIT.behind +
+      ' · 当前提交模式：' + MODES[S.mode].label + '。点按切换" data-act="modeBadge">' +
+      '<span class="gc-row1"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>' +
+      '<span class="bname">' + GIT.branch + '</span></span>' +
+      '<span class="gc-row2"><span class="dirty"><i></i>' + GIT.dirtyCount + '</span>' +
+      '<span class="ab up">↑' + GIT.ahead + '</span>' +
+      '<span class="ab ' + (GIT.behind ? 'down' : 'zero') + '">↓' + GIT.behind + '</span></span>' +
+      '<span class="mode-dot" aria-hidden="true" style="background:' + MODES[S.mode].dot + '"></span></button>';
+  }
+  function actHTML(a) {
+    if (a.slot && a.when && !a.when()) {
+      /* 固定槽位：空着也占 48dp，不画占位、不进无障碍树 */
+      return '<span class="rail-slot" data-slot="' + a.id + '" aria-hidden="true"></span>';
+    }
+    var busy = S.busy === a.id || (a.id === 'push' && S.verify === 'checking');
+    var extra = a.id === 'push' ? ' aria-haspopup="menu" aria-expanded="' + S.pushMenu + '"' : '';
+    return '<button class="rail-item" type="button" aria-label="' + a.label + '" data-act="' + a.id + '"' + extra +
+      (busy ? ' aria-busy="true"' : '') + (S.busy || (a.id === 'push' && S.verify) ? ' disabled' : '') + '>' +
+      '<svg class="ic" aria-hidden="true"><use href="#i-' + a.icon + '"/></svg></button>';
+  }
+  function railHTML(hosts) {
+    /* ① 握柄段：两个宿主的固定件按注册顺序排列（翻译在前、Git 在后），收起永远在最下 */
+    var top = hosts.map(function (h) {
+      return h === 'translate'
+        ? '<button class="rail-item rail-switch" type="button" role="switch" aria-checked="' + S.pageTranslate + '" aria-label="本页翻译" data-act="pageTranslate">' +
+          '<svg class="ic" aria-hidden="true"><use href="#i-translate"/></svg><span class="state" aria-hidden="true"></span></button>'
+        : gcapsuleHTML();
+    }).join('');
+    var comps = componentsFor(hosts, S.page).map(function (id, i) {
+      var c = COMPONENTS[id];
+      return '<button class="rail-item" type="button" role="tab" id="tab-' + id + '" aria-selected="' + (S.selected === id) + '" ' +
+        'aria-controls="sheet" aria-label="' + c.label + '" data-comp="' + id + '" style="--i:' + i + '">' +
+        '<svg class="ic" aria-hidden="true"><use href="#i-' + c.icon + '"/></svg></button>';
+    }).join('');
+    var acts = actionPlan(hosts).visible.map(actHTML).join('');
+    return '<div class="rseg rseg-top">' + top +
+        '<button class="rail-item" type="button" aria-label="收起侧栏" data-act="collapse">' +
+        '<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button></div>' +
+      '<div class="rseg rseg-mid" role="tablist" aria-orientation="vertical" aria-label="组件">' + comps + '</div>' +
+      '<div class="rseg rseg-bot" role="group" aria-label="操作">' + acts + '</div>';
+  }
+  function renderRail() {
+    var hosts = activeHosts();
+    if (device.dataset.rail !== 'on') { railEl.innerHTML = ''; renderHandleBadges([]); return; }
+    railEl.innerHTML = railHTML(hosts);
+    railEl.classList.toggle('is-collapsed', !S.expanded);
+    railEl.style.setProperty('--n', String(componentsFor(hosts, S.page).length));
+    railEl.setAttribute('aria-label', '侧边工作栏（' + hostLabel(hosts) + '）');
+    handle.setAttribute('aria-expanded', String(S.expanded));
+    handle.setAttribute('aria-label', (S.expanded ? '收起侧栏' : '展开侧栏') + handleBadgeText(hosts));
+    handle.dataset.hmode = S.expanded ? 'expanded' : 'collapsed';
+    handle.dataset.dock = S.dock;
+    renderHandleBadges(hosts);
+    /* ② 段可滚：选中项自动滚回可见区（§10.1 建议） */
+    var mid = railEl.querySelector('.rseg-mid'), sel = railEl.querySelector('[aria-selected="true"]');
+    if (mid && sel) {
+      var mr = mid.getBoundingClientRect(), sr = sel.getBoundingClientRect();
+      if (sr.top < mr.top) mid.scrollTop -= (mr.top - sr.top);
+      else if (sr.bottom > mr.bottom) mid.scrollTop += (sr.bottom - mr.bottom);
+    }
+    updateMidFade();
+  }
+  /* ② 段滚动提示：内容超过一屏时，底部 / 顶部渐隐，露出半截下一枚（滚动条是隐藏的） */
+  function updateMidFade() {
+    var mid = railEl.querySelector('.rseg-mid'); if (!mid) return;
+    var over = mid.scrollHeight - mid.clientHeight;
+    mid.classList.toggle('has-more-below', over > 1 && mid.scrollTop < over - 1);
+    mid.classList.toggle('has-more-above', over > 1 && mid.scrollTop > 1);
+  }
+  railEl.addEventListener('scroll', updateMidFade, true);
+  /* 收起态：握柄上带两个宿主的状态徽标（Git 改动数 / 翻译失败态），不额外占位 */
+  function handleBadges(hosts) {
+    var out = [];
+    if (hosts.indexOf('git') >= 0 && GIT.dirtyCount > 0) out.push({ cls: 'hbadge--git', text: String(GIT.dirtyCount), say: 'Git ' + GIT.dirtyCount + ' 处改动' });
+    if (hosts.indexOf('translate') >= 0 && S.data === 'error') out.push({ cls: 'hbadge--tr', text: '', say: '翻译失败' });
+    return out;
+  }
+  function handleBadgeText(hosts) {
+    var b = handleBadges(hosts);
+    return b.length ? '（' + b.map(function (x) { return x.say; }).join(' · ') + '）' : '';
+  }
+  function renderHandleBadges(hosts) {
+    hbadgesEl.innerHTML = handleBadges(hosts).map(function (b) {
+      return '<span class="hbadge ' + b.cls + '">' + b.text + '</span>';
+    }).join('');
+  }
+
+  /* ───────── 组件页 ───────── */
+  function skeleton(n) {
+    var h = '';
+    for (var i = 0; i < n; i++) {
+      h += '<div class="sk-row"><span class="sk" style="width:22px;height:22px;border-radius:7px;flex:0 0 22px"></span>' +
+        '<span style="flex:1"><span class="sk" style="width:' + [78, 64, 86, 70][i % 4] + '%"></span>' +
+        '<span class="sk" style="width:42%;margin-top:8px"></span></span></div>';
+    }
+    return h;
+  }
+  function statusChip() {
+    var m = { ready: ['已完成', 'chip--ok'], loading: ['翻译中…', 'chip--accent'], empty: ['空闲', ''], error: ['翻译失败', 'chip--danger'] }[S.data];
+    return '<span class="chip ' + m[1] + ' t105">' + m[0] + '</span>';
+  }
+  function sheetBody(swap) {
+    if (S.sub) return '<div class="ready">' + SUBPAGES[S.sub].body() + '</div>';
+    var c = COMPONENTS[S.selected], st = S.data;
+    if (c.states && st === 'loading') return '<div class="skeleton">' + skeleton(c.sk || 4) + '</div>';
+    if (c.states && st === 'empty') return '<div class="ready"><div class="empty t13">' + c.empty + '</div></div>';
+    if (c.states && st === 'error') {
+      return '<div class="ready"><div class="err"><div class="msg t13">' + c.error + '</div>' +
+        '<button class="retry-btn t13" type="button" data-act="retry">重试</button></div></div>';
+    }
+    if (swap) return '<div class="skeleton">' + skeleton(c.sk || 4) + '</div><div class="ready">' + c.body() + '</div>';
+    return '<div class="ready">' + c.body() + '</div>';
+  }
+  function renderSheet(swap) {
+    if (!S.selected) {
+      sheetEl.classList.add('is-off'); sheetEl.innerHTML = '';
+      scrim.classList.remove('is-on');
+      contentEl.inert = false; contentEl.removeAttribute('aria-hidden');
+      return;
+    }
+    var c = COMPONENTS[S.selected];
+    var title = S.sub ? SUBPAGES[S.sub].title : c.label;
+    sheetEl.setAttribute('aria-labelledby', 'tab-' + S.selected);
+    sheetEl.innerHTML =
+      '<div class="sheet-head">' +
+        (S.sub ? '<button class="hbtn" type="button" aria-label="返回" data-act="subBack"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>' : '') +
+        '<span class="sheet-title t14">' + title + '</span>' +
+        (S.selected === 'data' && !S.sub ? statusChip() : '') +
+        '<span class="sp"></span>' +
+        '<button class="hbtn" type="button" aria-label="关闭" data-act="closeSheet"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>' +
+      '</div><div class="sheet-body' + (swap ? ' is-swap' : '') + '">' + sheetBody(swap) + '</div>';
+    sheetEl.classList.remove('is-off');
+    scrim.classList.add('is-on');
+    /* 组件页打开时正文不可聚焦：焦点不逃到正文（TalkBack 口径） */
+    contentEl.inert = true; contentEl.setAttribute('aria-hidden', 'true');
+  }
+
+  /* ───────── 「更多」出口菜单 / 「推送」的进一步行为 / 提交模式弹层 / 反馈条 / 弹层 ───────── */
+  function menuRow(m) {
+    return '<button class="mrow" type="button" role="menuitem" data-act="' + m.id + '">' +
+      '<svg class="ic" aria-hidden="true"><use href="#i-' + m.icon + '"/></svg><span class="t13">' + m.label + '</span></button>';
+  }
+  function renderMenu() {
+    if (!S.menu) { menuEl.classList.remove('is-on'); return; }
+    menuEl.innerHTML = menuList(activeHosts()).map(menuRow).join('');
+    menuEl.classList.add('is-on');
+  }
+  function renderPushMenu() {
+    if (!S.pushMenu) { pmenuEl.classList.remove('is-on'); return; }
+    pmenuEl.innerHTML = PUSH_MORE.map(menuRow).join('');
+    pmenuEl.classList.add('is-on');
+    /* 贴着「推送」那枚按钮定位（按钮在 ③ 段，菜单底边对齐按钮中线） */
+    var btn = railEl.querySelector('[data-act="push"]');
+    if (btn) {
+      var dr = device.getBoundingClientRect(), br = btn.getBoundingClientRect(), s = scale();
+      pmenuEl.style.bottom = Math.round(H() - (br.top - dr.top) / s - br.height / s / 2) + 'px';
+    }
+  }
+  function renderModePop() {
+    if (!S.modePop) { modepopEl.classList.remove('is-on'); modepopEl.innerHTML = ''; return; }
+    modepopEl.innerHTML = Object.keys(MODES).map(function (k) {
+      var cur = S.mode === k;
+      return '<button class="mrow" type="button" role="menuitemradio" aria-checked="' + cur + '" data-mode="' + k + '">' +
+        (cur ? '<svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>' : '<span class="ic" aria-hidden="true"></span>') +
+        '<span class="t13">' + MODES[k].label + '</span></button>';
+    }).join('');
+    modepopEl.classList.add('is-on');
+    var badge = railEl.querySelector('.gcapsule');
+    if (badge) {
+      var dr = device.getBoundingClientRect(), br = badge.getBoundingClientRect(), s = scale();
+      modepopEl.style.top = Math.round((br.top - dr.top) / s) + 'px';
+    }
+  }
+  function renderFbar() {
+    device.dataset.fbar = S.fbar ? '1' : '0';
+    if (!S.fbar) { fbarEl.classList.remove('is-on'); fbarEl.innerHTML = ''; return; }
+    fbarEl.innerHTML = '<span class="msg">' + S.fbar.msg + '</span>' +
+      (S.fbar.btn ? '<button class="fbtn" type="button" data-act="' + S.fbar.act + '">' + S.fbar.btn + '</button>' : '');
+    fbarEl.classList.add('is-on');
+  }
+  /* 改名弹窗的即时校验（不整页重渲染，保住焦点与光标）：红 / 绿 / 检查中 + 确认按钮可用态 */
+  var renameTimer = null;
+  function updateRenameUI() {
+    var hint = dialogEl.querySelector('#dlgHint'), btn = dialogEl.querySelector('[data-act="renameConfirm"]'),
+        inp = dialogEl.querySelector('#dlgRename'), tgt = dialogEl.querySelector('#dlgTarget');
+    if (!hint || !btn) return;
+    var st = S.renameChecking ? 'checking' : nameState(S.renameName);
+    hint.className = 'dlg-hint t12 is-' + st;
+    hint.textContent = st === 'conflict' ? S.forkOwner + ' 下已存在同名仓库，换个名字，或直接打开那一个。'
+      : st === 'checking' ? '正在检查 ' + S.forkOwner + ' 下是否已有同名仓库…'
+      : st === 'empty' ? '名称不能为空'
+      : '名称可用';
+    if (inp) inp.className = 'dlg-input dlg-input--line t13' + (st === 'ok' ? ' is-ok' : st === 'conflict' || st === 'empty' ? ' is-conflict' : '');
+    if (tgt) tgt.textContent = S.forkOwner + '/' + (S.renameName.trim() || '…');
+    btn.disabled = st !== 'ok';
+  }
+  function renderDialog() {
+    if (!S.dialog) { dialogEl.classList.remove('is-on'); dialogEl.innerHTML = ''; return; }
+    dialogEl.setAttribute('aria-label',
+      S.dialog === 'fork' ? '新建复刻' : S.dialog === 'forkDisabled' ? '无法复刻'
+      : S.dialog === 'pushFork' ? '确认推送目标' : S.dialog === 'rename' ? '新建复刻（改名）' : '提交');
+    if (S.dialog === 'fork') {
+      /* 既有复刻弹窗的原型替身（侧栏只给出口，不在侧栏里发复刻请求） */
+      dialogEl.innerHTML = '<div class="dlg-card">' +
+        '<div class="dlg-title t14">新建复刻</div>' +
+        '<div class="dlg-note t12">从 ' + repoFull() + ' 复刻一份到你自己的账户或组织。</div>' +
+        '<div class="grp" role="radiogroup" aria-label="所属账户">' +
+          choice('forkOwner', 'SunsetRNE', 'SunsetRNE · 你的账户') +
+          choice('forkOwner', 'Branchbase-Org', 'Branchbase-Org · 组织') +
+        '</div>' +
+        '<label class="dlg-field"><span class="t12">仓库名</span>' +
+        '<textarea class="dlg-input dlg-input--line t13" id="dlgForkName" rows="1">' + S.forkName + '</textarea></label>' +
+        '<div class="grp">' + sw('只复制默认分支', 'forkDefaultOnly') + '</div>' +
+        '<div class="dlg-actions">' +
+          '<button class="dlg-btn t13" type="button" data-act="dlgCancel">取消</button>' +
+          '<button class="dlg-btn pri t13" type="button" data-act="forkConfirm">创建复刻</button>' +
+        '</div></div>';
+    } else if (S.dialog === 'pushFork') {
+      /* §9 确认提示弹窗：① 没有写权限 ② 本次推送将默认创建对应的 fork 仓库并推送到那里
+         ③ 取消 = 不推送、不创建 ④ 确认后才执行（不做静默自动 fork）。已有复刻 = 同一弹窗的变体。 */
+      var ex = S.forkVariant === 'existing';
+      var tgt = S.forkOwner + '/' + S.forkName;
+      dialogEl.innerHTML = '<div class="dlg-card">' +
+        '<div class="dlg-title t14">当前账号对这个仓库没有写权限</div>' +
+        '<div class="dlg-note t13">' + (ex
+          ? '本次推送的目标：你已有的复刻 ' + tgt + '（不重复创建）。取消则不推送。'
+          : '本次推送将默认创建对应的 fork 仓库 ' + tgt + '，并推送到那里。取消则不推送、不创建。') + '</div>' +
+        '<div class="dlg-actions">' +
+          '<button class="dlg-btn t13" type="button" data-act="dlgCancel">取消</button>' +
+          '<button class="dlg-btn pri t13" type="button" data-act="pushForkConfirm">' + (ex ? '推送到复刻' : '创建并推送') + '</button>' +
+        '</div></div>';
+    } else if (S.dialog === 'rename') {
+      /* §11.2 改名弹窗：输入框预填仓库名称；红 = 仍同名；绿 = 可用；确认按钮只在名称可用时可点 */
+      var tgtName = forkTarget();
+      dialogEl.innerHTML = '<div class="dlg-card">' +
+        '<div class="dlg-title t14">新建复刻</div>' +
+        '<div class="dlg-note t13">本次推送将默认创建对应的 fork 仓库 <span id="dlgTarget">' + tgtName + '</span>，并推送到那里。取消则不推送、不创建。</div>' +
+        '<label class="dlg-field"><span class="t12">仓库名</span>' +
+        '<textarea class="dlg-input dlg-input--line t13" id="dlgRename" rows="1">' + S.renameName + '</textarea></label>' +
+        '<div class="dlg-hint t12" id="dlgHint"></div>' +
+        '<div class="dlg-actions">' +
+          '<button class="dlg-btn t13" type="button" data-act="dlgCancel">取消</button>' +
+          '<button class="dlg-btn pri t13" type="button" data-act="renameConfirm">创建并推送</button>' +
+        '</div></div>';
+      updateRenameUI();
+    } else if (S.dialog === 'forkDisabled') {
+      /* 组织禁用复刻：如实给原因，不给假出口 */
+      dialogEl.innerHTML = '<div class="dlg-card">' +
+        '<div class="dlg-title t14">这个仓库你没有写权限</div>' +
+        '<div class="dlg-note t13">该仓库已关闭复刻</div>' +
+        '<div class="dlg-actions"><button class="dlg-btn pri t13" type="button" data-act="dlgCancel">知道了</button></div></div>';
+    } else {
+      dialogEl.innerHTML = '<div class="dlg-card">' +
+        '<div class="dlg-title t14">提交</div>' +
+        '<textarea class="dlg-input t13" id="dlgInput" placeholder="提交信息">' + S.msg + '</textarea>' +
+        '<div class="dlg-actions">' +
+          '<button class="dlg-btn t13" type="button" data-act="dlgCancel">取消</button>' +
+          '<button class="dlg-btn pri t13" type="button" data-act="dlgConfirm"' + (S.msg.trim() ? '' : ' disabled') + '>确认提交</button>' +
+        '</div></div>';
+    }
+    dialogEl.classList.add('is-on');
+  }
+
+  /* ───────── 握柄 ───────── */
+  function clampY(y) {
+    var min = TOP_SAFE + 4, max = H() - barReserved - 8 - HANDLE_H - 4;
+    return Math.max(min, Math.min(max, y));
+  }
+  /* 渲染后量一次底栏上沿 → 写进 --bar-reserved（画布 / 字号 / 底栏高度变了都会重新量） */
+  function measureBar() {
+    var dr = device.getBoundingClientRect(), br = floatbarEl.getBoundingClientRect(), s = scale();
+    if (!s || !br.height) return barReserved;
+    barReserved = Math.round(H() - (br.top - dr.top) / s);
+    device.style.setProperty('--bar-reserved', barReserved + 'px');
+    return barReserved;
+  }
+  function placeHandle() {
+    var w = W(), x;
+    if (!S.expanded) x = S.dock === 'right' ? w - HANDLE_W : 0;
+    else x = S.dock === 'right' ? w - RAIL_W - HANDLE_W : RAIL_W;
+    S.handleY = clampY(S.handleY);
+    handle.style.left = x + 'px';
+    handle.style.top = S.handleY + 'px';
+  }
+  function scale() { return device.getBoundingClientRect().width / W(); }
+
+  /* ───────── 读数 ───────── */
+  function nextBack() {
+    if (S.dialog) return (S.dialog === 'fork' ? '复刻弹窗' : S.dialog === 'forkDisabled' ? '禁用原因弹层'
+      : S.dialog === 'pushFork' ? '推送确认弹窗' : S.dialog === 'rename' ? '改名弹窗' : '提交弹层') + ' → 关闭';
+    if (S.pushMenu) return '推送的进一步行为 → 关闭';
+    if (S.menu) return '更多菜单 → 子页 / 组件页';
+    if (S.modePop) return '提交模式弹层 → 关闭';
+    if (S.fbar) return '底部提示 → 收起';
+    if (S.sub) return '子页 → 组件页';
+    if (S.selected) return '组件页 → 侧栏收起';
+    if (S.expanded) return '侧栏收起 → 页面返回';
+    return '页面返回（PageBackHandler）';
+  }
+  function renderReadout() {
+    var declared = device.dataset.rail === 'on';
+    var hosts = activeHosts();
+    var comps = componentsFor(hosts, S.page);
+    var plan = actionPlan(hosts);
+    var rows = [
+      ['宿主 / 页面', hostLabel(hosts) + ' · ' + PAGES[S.page].label],
+      ['提交模式', MODES[S.mode].label + (S.mode !== 'git' ? '（侧栏不出现）' : '')],
+      ['仓库 / 写权限', repoFull() + ' · ' + RELATIONS[S.relation].label + '（' + RELATIONS[S.relation].rel + '）· 本地仓库' + (S.local ? '有' : '无') +
+        (S.rejected ? ' · 推送被拒 403＝开' : '') + (S.sameName !== 'none' ? ' · 同名仓库＝' + { conflict: '同名非 fork', isfork: '同名且是 fork' }[S.sameName] : '')],
+      ['origin', GIT.originRepo ? '已指向 ' + GIT.originRepo : '仍是源仓库 ' + repoFull()],
+      ['侧栏', !declared ? '缺席（该页面未声明此宿主 / 本页翻译已关 / 非 Git 提交模式）' : (S.expanded ? '展开' : '收起（只剩贴边握柄，正文满宽）')],
+      ['② 组件段', declared ? (comps.map(function (id) { return COMPONENTS[id].label; }).join(' · ') || '—') : '—'],
+      ['③ 动作段', declared ? plan.visible.map(function (a) { return a.label; }).join(' · ') +
+        (plan.folded.length ? '（收进「更多」：' + plan.folded.map(function (a) { return a.label; }).join(' · ') + '）' : '') : '—'],
+      ['选中组件', S.selected ? COMPONENTS[S.selected].label + (S.sub ? '（子页：' + SUBPAGES[S.sub].title + '）' : '') : '无'],
+      ['弹层 / 进行中', (S.dialog ? (S.dialog === 'fork' ? '复刻弹窗' : S.dialog === 'forkDisabled' ? '禁用原因弹层'
+        : S.dialog === 'pushFork' ? '推送确认弹窗（默认创建 fork）' : S.dialog === 'rename' ? '改名弹窗（同名非 fork）' : '提交弹层（要提交信息 + 确认）')
+        : S.pushMenu ? '推送的进一步行为' : S.menu ? '更多菜单' : S.modePop ? '提交模式弹层' : '无') +
+        (S.verify ? ' · 二次判定中（正在确认权限…）' : '') + (S.busy ? ' · ' + (S.busy === 'pull' ? '拉取' : '推送') + '进行中' : '')],
+      ['返回下一步', nextBack()],
+      ['让位 / 停靠', (S.yield === 'overlay' ? '覆盖' : '推挤') + ' · ' + (S.dock === 'right' ? '右' : '左') + ' · 握柄 y=' + Math.round(S.handleY)],
+      ['底栏让位线', '量出来 ' + barReserved + 'px（底栏上沿到设备底边）· 侧栏 / 组件页 / 反馈条底边 = 让位线 + 8px'],
+      ['数据态', { ready: '就绪', loading: '加载中', empty: '空', error: '失败' }[S.data] + (S.cleared ? '（本页译文已清空）' : '')],
+      ['主题 / 字号 / 动效', (S.theme === 'light' ? '浅' : '深') + ' · ' + Math.round(S.fs * 100) + '% · ' + (S.motion ? '开' : '关')]
+    ];
+    readoutEl.innerHTML = rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('');
+  }
+
+  function renderToolbar() {
+    Array.prototype.forEach.call(document.querySelectorAll('#toolbar .seg'), function (seg) {
+      var key = seg.dataset.key;
+      Array.prototype.forEach.call(seg.querySelectorAll('button'), function (b) {
+        b.setAttribute('aria-pressed', String(String(S[key]) === b.dataset.v));
+      });
+    });
+  }
+
+  /* ───────── 总渲染 ───────── */
+  function render() {
+    var swap = lastData === 'loading' && S.data === 'ready';
+    var w = W(), h = H();
+    var declared = railDeclared();
+    /* 两个宿主共用一套选中态：选中的组件不再被声明（宿主整体消失 / 换页面）→ 同步清掉，否则侧栏说谎 */
+    if (S.selected && componentsFor(activeHosts(), S.page).indexOf(S.selected) < 0) { S.selected = null; S.sub = null; }
+    device.dataset.theme = S.theme;
+    device.dataset.dock = S.dock;
+    device.dataset.yield = S.yield;
+    device.dataset.motion = String(S.motion);
+    device.dataset.fs = String(S.fs);
+    device.dataset.hit = String(S.hit);
+    device.dataset.rail = declared ? 'on' : 'off';
+    device.style.setProperty('--W', w + 'px');
+    device.style.setProperty('--H', h + 'px');
+    device.style.setProperty('--fs', String(S.fs));
+    /* 组件页宽度（用户拍板）：max(268dp, min(360dp, 屏宽 × 2/3)) —— 360dp 屏上实际 268dp */
+    device.style.setProperty('--sheet-w', Math.max(268, Math.min(360, Math.round(w * 2 / 3))) + 'px');
+    frame.style.setProperty('--W', w + 'px');
+    frame.style.setProperty('--H', h + 'px');
+
+    device.style.setProperty('--bar-h', S.barH + 'px');
+    renderToolbar();
+    renderAppbar();
+    contentEl.innerHTML = DOC[S.page]();
+    renderFloatbar();
+    measureBar();
+    if (!S.leaving) renderRail();
+    placeHandle();
+    renderSheet(swap);
+    renderMenu();
+    renderPushMenu();
+    renderModePop();
+    renderFbar();
+    renderDialog();
+    renderReadout();
+    $('#simReopen').hidden = !(hostWanted('translate') && HOSTS.translate.declared(S.page) && !S.pageTranslate);
+    $('#simBackToGit').hidden = !(hostWanted('git') && S.mode !== 'git');
+    lastData = S.data;
+  }
+
+  /* ───────── 展开 / 收起（组件段图标自上而下错峰淡入，收起反向） ───────── */
+  var enterTimer = null, collapseTimer = null;
+  function expand() {
+    clearTimeout(collapseTimer);
+    S.leaving = false;
+    railEl.classList.remove('is-leaving');
+    S.expanded = true;
+    render();
+    if (S.motion) {
+      railEl.classList.add('is-entering');
+      clearTimeout(enterTimer);
+      enterTimer = setTimeout(function () { railEl.classList.remove('is-entering'); },
+        80 + componentsFor(activeHosts(), S.page).length * 28 + 220);
+    }
+  }
+  function collapse() {
+    if (!S.expanded) return;
+    S.selected = null; S.sub = null; S.menu = false;   /* 外部关闭必须同步清掉选中态 */
+    if (!S.motion) { S.expanded = false; render(); return; }
+    S.leaving = true;
+    railEl.classList.remove('is-entering');
+    railEl.classList.add('is-leaving');
+    var n = componentsFor(activeHosts(), S.page).length;
+    clearTimeout(collapseTimer);
+    collapseTimer = setTimeout(function () {
+      railEl.classList.remove('is-leaving');
+      S.leaving = false; S.expanded = false; render();
+    }, Math.max(0, (n - 1) * 28) + 150);
+    render();
+  }
+  function toggleRail() { if (S.expanded) collapse(); else expand(); }
+
+  var toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('is-on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('is-on'); }, 2800);
+  }
+
+  /* 原地重试：失败 → 加载（骨架）→ 就绪（PlaceholderSwap） */
+  var retryTimer = null;
+  function retry() {
+    clearTimeout(retryTimer);
+    S.data = 'loading';
+    render();
+    retryTimer = setTimeout(function () { S.data = 'ready'; S.cleared = false; render(); }, 900);
+  }
+
+  /* 无写权限（其它写出口，§8）：提示 + 补全出口 —— 不做静默置灰的死按钮，读屏可读原因。
+     「推送」不走这里：它走 §9 的「二次判定 → 确认弹窗（默认创建 fork）」。 */
+  function writePrompt(what) {
+    var o = forkOutlet();
+    S.pushMenu = false; S.menu = false; S.modePop = false;
+    if (o === 'disabled') { S.dialog = 'forkDisabled'; render(); return; }
+    S.fbar = {
+      msg: '这个仓库你没有写权限（' + RELATIONS[S.relation].rel + '）· ' + what + '需要写权限',
+      btn: o === 'switch' ? '切到自己的复刻' : '复刻到自己的仓库',
+      act: o === 'switch' ? 'switchFork' : 'openFork'
+    };
+    render();
+  }
+  /* 没有本地仓库：提示先克隆（拉取是只读操作，但没仓库可拉） */
+  function clonePrompt() {
+    S.fbar = { msg: '本地仓库未拉取 · 点击「拉取仓库」将仓库克隆到本地', btn: null, act: null };
+    render();
+  }
+  /* 二次判定本身失败：不弹 fork 框（避免误建 fork），如实报「无法确认权限」并让用户重试 */
+  function verifyFailPrompt(retryAct) {
+    S.pushMenu = false; S.menu = false; S.modePop = false;
+    S.fbar = { msg: '无法确认权限，请重试', btn: retryAct ? '重试' : null, act: retryAct || null };
+    render();
+  }
+  function needWrite(what) {
+    if (canWrite()) return false;
+    if (S.relation === 'verifyfail') { verifyFailPrompt(null); return true; }
+    writePrompt(what); return true;
+  }
+  function needLocal() { if (S.local) return false; clonePrompt(); return true; }
+
+  /* 拉取 / 推送：进行中 → 结果反馈（失败态给失败反馈，不吞掉；走任务中心 + 拒推进决策页那条链路的口径） */
+  var runTimer = null;
+  function runAction(id, target, originChanged) {
+    var tgt = target || ('origin/' + GIT.branch);
+    clearTimeout(runTimer);
+    S.busy = id;
+    toast(id === 'pull' ? '正在拉取 origin/main…' : '正在推送到 ' + tgt + '…');
+    render();
+    runTimer = setTimeout(function () {
+      S.busy = null;
+      var ok = S.data !== 'error';
+      if (id === 'pull') {
+        if (ok) { GIT.behind = 0; toast('已拉取 · 领先 ' + GIT.ahead + ' · 落后 ' + GIT.behind); }
+        else toast('拉取失败：远端读不到（原型：数据态＝失败）');
+      } else {
+        var pushed = GIT.ahead;
+        if (ok) {
+          GIT.ahead = 0;
+          GIT.commits.forEach(function (c) { c.unpushed = false; });   /* 提交图里的「未推送」标记随之变化 */
+          toast('已推送 ' + pushed + ' 个提交 · ' + tgt);
+          /* §11.1：结果反馈里必须写清 origin 已经改指向（不让用户事后才发现远端变了） */
+          if (originChanged) S.fbar = { msg: '本地仓库的 origin 已指向 ' + tgt, btn: null, act: null };
+        } else toast('推送被拒（远端领先）· 原型：数据态＝失败（进 Fork 决策页）');
+      }
+      render();
+    }, 900);
+  }
+
+  /* 「推送」一下 = 推当前分支这一次（§9）：
+     真的发推送之前**再判定一次**权限（不能只信侧栏出现时那一次）→ 判定结果分五种：
+     ① 确认无权限 → 确认弹窗（默认创建 fork）；② 已有自己的复刻 → 同一弹窗的变体；
+     ③ 组织禁用复刻 → 不弹框、如实给原因；④ 判定失败 → 不弹框、报「无法确认权限」；
+     ⑤ 判定说有权但被远端拒绝（403）→ 也进 ① 的确认弹窗（不留死路）。 */
+  var verifyTimer = null;
+  function pushFlow() {
+    if (S.pushMenu) { S.pushMenu = false; render(); return; }   /* 菜单开着时再点一下 = 收起，不误推 */
+    if (needLocal()) return;
+    clearTimeout(verifyTimer);
+    S.verify = 'checking';
+    toast('正在确认权限…');
+    render();
+    verifyTimer = setTimeout(function () {
+      S.verify = null;
+      var r = S.relation;
+      if (r === 'verifyfail') { verifyFailPrompt('pushRetry'); return; }
+      if (r === 'orgdisabled') {
+        S.fbar = { msg: '该仓库已关闭复刻 · 推送不可执行', btn: null, act: null };
+        render(); return;
+      }
+      if (r === 'writable' && !S.rejected) { runAction('push'); return; }
+      if (r === 'writable') {
+        /* ⑤：判定说有权，实际被远端拒绝（403）—— 先真的发一次，被拒后进同一个确认弹窗 */
+        S.busy = 'push';
+        toast('正在推送到 origin/' + GIT.branch + '…');
+        render();
+        verifyTimer = setTimeout(function () {
+          S.busy = null;
+          toast('推送被拒（远端拒绝 403）');
+          S.dialog = 'pushFork'; S.forkVariant = 'create';
+          render();
+        }, 500);
+        return;
+      }
+      /* ① / ②：确认无权限 → 确认提示弹窗（不做静默自动 fork） */
+      S.dialog = 'pushFork';
+      S.forkVariant = pushForkVariant();
+      render();
+    }, 450);
+  }
+
+  /* 返回顺序：弹层 → 推送的进一步行为 → 更多菜单 → 提交模式弹层 → 底部提示 → 子页 → 组件页 → 侧栏收起 → 页面返回 */
+  function simBack() {
+    if (S.dialog) { S.dialog = null; toast('返回：关闭弹层'); }
+    else if (S.pushMenu) { S.pushMenu = false; toast('返回：关闭推送的进一步行为'); }
+    else if (S.menu) { S.menu = false; toast('返回：关闭更多菜单'); }
+    else if (S.modePop) { S.modePop = false; toast('返回：关闭提交模式弹层'); }
+    else if (S.fbar) { S.fbar = null; toast('返回：收起底部提示'); }
+    else if (S.sub) { S.sub = null; toast('返回：收起子页'); }
+    else if (S.selected) { S.selected = null; toast('返回：收起组件页'); }
+    else if (S.expanded) { collapse(); toast('返回：侧栏收起'); return; }
+    else { toast('返回：页面返回（PageBackHandler）'); }
+    render();
+  }
+
+  /* 提交模式切换（工具条 / ① 段徽标弹层共用）：非 Git 模式 → 侧栏整体不出现 */
+  function setMode(m) {
+    S.modePop = false;
+    if (S.mode === m) { render(); return; }
+    S.mode = m;
+    S.menu = false; S.pushMenu = false; S.modePop = false; S.fbar = null; S.dialog = null;
+    S.verify = null; S.busy = null; clearTimeout(verifyTimer); clearTimeout(runTimer);
+    /* §10：Git 部分整体消失（缺席不留痕），翻译部分不受影响 —— 选中态由 render() 的守卫同步清掉 */
+    if (m !== 'git') toast('开启需先将「提交模式」设为「本地仓库（Git）」。');
+    render();
+  }
+
+  function onComp(id) {
+    if (S.selected === id) { S.selected = null; S.sub = null; }
+    else { S.selected = id; S.sub = null; }
+    render();
+  }
+  function onSet(key, val) {
+    if (key === 'dual' || key === 'style' || key === 'target' || key === 'forkOwner') S[key] = val;
+    else if (key === 'auto') {
+      S.auto = !S.auto;
+      if (!S.auto) {   /* 总开关立刻作用到当前页：关掉就把本页翻译一起关掉（TranslateBubble.kt） */
+        S.pageTranslate = false;
+        toast('已关闭本页翻译，悬浮球已收起；重新开启：设置 → 沉浸式翻译 → 自动翻译正文');
+      }
+    } else if (key === 'persist' || key === 'protect' || key === 'forkDefaultOnly') S[key] = !S[key];
+    render();
+  }
+  function onAct(act) {
+    switch (act) {
+      case 'pageTranslate':
+        /* §10：翻译的固定件 / 组件 / 动作整体消失（缺席不留痕），Git 部分不受影响 */
+        S.pageTranslate = false; S.menu = false; S.pushMenu = false; S.modePop = false;
+        toast('已关闭本页翻译，悬浮球已收起；重新开启：设置 → 沉浸式翻译 → 自动翻译正文');
+        break;
+      case 'collapse': collapse(); return;
+      case 'closeSheet': S.selected = null; S.sub = null; break;
+      case 'subBack': S.sub = null; break;
+      case 'retry': S.menu = false; retry(); return;
+      case 'clear': S.menu = false; S.cleared = true; toast('已清空本页译文'); break;
+      case 'scanVisible': toast('原型：页面命令 SCAN_VISIBLE（翻译当前视口）'); break;
+      case 'scanAll': toast('原型：页面命令 SCAN_ALL（翻译全文）'); break;
+      case 'openImage': toast('原型：打开图片查看器'); break;
+      /* 提交模式徽标 → 小弹层列三档 */
+      case 'modeBadge': S.modePop = !S.modePop; S.menu = false; S.pushMenu = false; break;
+      /* Git 动作段（用户拍板的四枚） */
+      case 'pull':
+        /* 只读操作：无写权限照常从远端拉；没有本地仓库 → 提示先克隆 */
+        if (needLocal()) return;
+        runAction('pull'); return;
+      case 'push': pushFlow(); return;
+      case 'pushRetry': S.fbar = null; pushFlow(); return;
+      case 'commit':
+        /* 按下不等于提交：先要提交信息 + 确认；**本地提交不受远端权限影响**（§9），不弹权限提示 */
+        if (needLocal()) return;
+        S.dialog = 'commit'; S.menu = false; S.pushMenu = false; S.msg = '';
+        render();
+        var inp = $('#dlgInput'); if (inp) inp.focus();
+        return;
+      case 'dlgCancel': S.dialog = null; break;
+      case 'dlgConfirm':
+        S.dialog = null;
+        var n = GIT.dirty.length;
+        GIT.dirty = []; GIT.dirtyCount = 0; GIT.ahead += 1;
+        GIT.commits.unshift({ sha: 'e4b7d10', subject: S.msg.trim().split('\n')[0], author: 'SunsetRNE', lane: 0, unpushed: true });
+        toast('已提交 ' + n + ' 个文件到 ' + GIT.branch + '（未推送）');
+        break;
+      /* 推送确认弹窗：确认后才执行（创建 fork → 推送目标改为该复刻 → 推送） */
+      case 'pushForkConfirm':
+        S.dialog = null;
+        if (S.forkVariant === 'create' && S.sameName === 'conflict') {
+          /* §11.2：要创建 fork 时发现同名非 fork 仓库 → 改名弹窗（不静默改名、不替用户猜名字） */
+          S.dialog = 'rename'; S.renameName = S.forkName; S.conflictName = S.forkName; S.renameChecking = false;
+          render();
+          var rn = $('#dlgRename'); if (rn) { rn.focus(); rn.select(); }
+          return;
+        }
+        if (S.forkVariant === 'create') S.forkCreated = true;
+        GIT.originRepo = forkTarget();          /* §11.1：fork 之后 origin 自动改指向 */
+        runAction('push', GIT.originRepo, true);
+        return;
+      case 'renameConfirm':
+        if (S.renameChecking || nameState(S.renameName) !== 'ok') return;   /* 名称不可用时点确认也不发起创建 */
+        S.dialog = null;
+        S.forkName = S.renameName.trim();       /* 用新名字创建 fork */
+        S.forkCreated = true;
+        GIT.originRepo = forkTarget();
+        runAction('push', GIT.originRepo, true);
+        return;
+      /* 复刻补全（§8）：侧栏只给出口，不在侧栏里发复刻请求 */
+      case 'openFork': S.fbar = null; S.dialog = 'fork'; break;
+      case 'forkConfirm':
+        S.dialog = null;
+        S.forkCreated = true;
+        GIT.originRepo = forkTarget();
+        S.fbar = { msg: '已复刻到 ' + forkTarget() + ' · 本地仓库的 origin 已指向它', btn: '切到自己的复刻', act: 'switchFork' };
+        break;
+      case 'switchFork':
+        S.fbar = null; S.forkCreated = false; S.switched = true; S.relation = 'writable';
+        GIT.originRepo = forkTarget();
+        toast('本地仓库的 origin 已指向 ' + forkTarget() + '（沿用现有流程）');
+        break;
+      case 'more': S.menu = !S.menu; S.pushMenu = false; S.modePop = false; break;
+      case 'mBranch': case 'mCompare': case 'mUndo': case 'mUpstream': case 'mMerge':
+      case 'deepen': case 'mEdit': case 'mCompareFile': case 'pUpstream': case 'pReset': case 'pMergeRemote':
+        var it = MENU_ITEMS.concat(PUSH_MORE).filter(function (m) { return m.id === act; })[0];
+        S.menu = false; S.pushMenu = false;
+        if (it && it.write && needWrite(it.label)) return;
+        if (act === 'deepen') toast('原型：加深历史（浅克隆 → 取更早历史）');
+        else if (it) toast('原型：' + it.label);
+        break;
+      case 'loadMore': toast('原型：加载更多（提交图分页）'); break;
+      case 'simBack': simBack(); return;
+    }
+    render();
+  }
+
+  /* ───────── 事件 ───────── */
+  device.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act],[data-comp],[data-set],[data-sub],[data-mode]');
+    if (!t) return;
+    if (t.dataset.act === 'push' && lpFired) { lpFired = false; return; }   /* 长按已展开：不触发「一下 = 推送」 */
+    S.fbar = null;                                                          /* 新动作开始，旧提示退场 */
+    if (t.dataset.mode) return setMode(t.dataset.mode);
+    if (t.dataset.comp) return onComp(t.dataset.comp);
+    if (t.dataset.sub) { S.sub = t.dataset.sub; render(); return; }
+    if (t.dataset.set) return onSet(t.dataset.set, t.dataset.val);
+    onAct(t.dataset.act);
+  });
+  scrim.addEventListener('click', function () { S.selected = null; S.sub = null; S.menu = false; S.pushMenu = false; render(); });
+
+  /* 提交弹层 / 复刻弹窗：输入时只更新确认按钮的可用态，不整页重渲染（保住焦点与光标） */
+  dialogEl.addEventListener('input', function (e) {
+    if (e.target.id === 'dlgForkName') { S.forkName = e.target.value; return; }
+    if (e.target.id === 'dlgRename') {
+      S.renameName = e.target.value;
+      S.renameChecking = true;
+      updateRenameUI();
+      clearTimeout(renameTimer);
+      renameTimer = setTimeout(function () { S.renameChecking = false; updateRenameUI(); }, 300);
+      return;
+    }
+    if (e.target.id !== 'dlgInput') return;
+    S.msg = e.target.value;
+    var btn = dialogEl.querySelector('[data-act="dlgConfirm"]');
+    if (btn) btn.disabled = !S.msg.trim();
+  });
+  dialogEl.addEventListener('click', function (e) {
+    if (e.target === dialogEl) { S.dialog = null; render(); }
+  });
+  /* 出口菜单 / 弹层：点外面收起 */
+  document.addEventListener('click', function (e) {
+    if (S.menu) {
+      if (!e.target.closest('#menu') && !e.target.closest('[data-act="more"]')) { S.menu = false; render(); }
+    } else if (S.pushMenu) {
+      if (!e.target.closest('#pmenu') && !e.target.closest('[data-act="push"]')) { S.pushMenu = false; render(); }
+    } else if (S.modePop) {
+      if (!e.target.closest('#modepop') && !e.target.closest('[data-act="modeBadge"]')) { S.modePop = false; render(); }
+    }
+  });
+
+  $('#toolbar').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-v]');
+    if (!b) return;
+    var key = b.parentElement.dataset.key, v = b.dataset.v;
+    if (key === 'mode') { setMode(v); return; }
+    if (key === 'motion' || key === 'fs' || key === 'hit' || key === 'rejected' || key === 'barH') S[key] = +v; else S[key] = v;
+    if (key === 'local') S.local = v === '1';
+    if (key === 'sameName') {
+      S.sameName = v; S.fbar = null; S.dialog = null;
+    }
+    if (key === 'relation') {
+      /* 换关系档：复刻状态回到该档的初始形态（不夹带上一档的「已复刻 / 已切到」） */
+      S.forkCreated = false; S.switched = false; S.fbar = null; S.dialog = null; S.menu = false; S.pushMenu = false; S.modePop = false;
+      S.verify = null; clearTimeout(verifyTimer); S.busy = null; clearTimeout(runTimer);
+    }
+    if (key === 'local') {
+      S.fbar = null;
+      if (S.selected === 'workspace') { S.selected = null; S.sub = null; }
+    }
+    if (key === 'page' || key === 'host') {
+      /* 离开页面：侧栏收起、选中清掉；位置与停靠边留在会话里（沿用悬浮球的口径） */
+      clearTimeout(collapseTimer); clearTimeout(enterTimer);
+      railEl.classList.remove('is-entering', 'is-leaving');
+      S.leaving = false; S.expanded = false; S.selected = null; S.sub = null; S.cleared = false;
+      S.menu = false; S.pushMenu = false; S.modePop = false; S.dialog = null; S.fbar = null; S.busy = null;
+      S.verify = null; clearTimeout(verifyTimer); clearTimeout(runTimer);
+      contentEl.scrollTop = 0;
+    }
+    render();
+  });
+
+  $('#simBack').addEventListener('click', simBack);
+  $('#simReopen').addEventListener('click', function () {
+    S.pageTranslate = true; S.auto = true;
+    toast('原型：设置 → 沉浸式翻译 → 自动翻译正文（已重新开启）');
+    render();
+  });
+  $('#simBackToGit').addEventListener('click', function () {
+    setMode('git');
+    toast('原型：设置 → 提交模式 → 本地仓库（Git）（已切回）');
+  });
+
+  /* 「推送」二级展开：长按（≥450ms）+ contextmenu（右键 / 键盘菜单键）。
+     TalkBack 还需要一个非手势出口（无障碍动作菜单）—— 落地单定。 */
+  var lpTimer = null, lpFired = false;
+  railEl.addEventListener('pointerdown', function (e) {
+    lpFired = false;
+    clearTimeout(lpTimer);
+    var b = e.target.closest('[data-act="push"]');
+    if (!b || S.busy) return;
+    lpTimer = setTimeout(function () { lpFired = true; openPushMenu(); }, LP_MS);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) {
+    railEl.addEventListener(t, function () { clearTimeout(lpTimer); });
+  });
+  railEl.addEventListener('contextmenu', function (e) {
+    var b = e.target.closest('[data-act="push"]');
+    if (!b) return;
+    e.preventDefault();
+    if (S.busy) return;
+    if (!S.pushMenu) openPushMenu();   /* 长按已经开过就不重复开 */
+  });
+  function openPushMenu() {
+    if (S.busy || S.verify) return;
+    S.pushMenu = true; S.menu = false; S.modePop = false;
+    render();
+  }
+  /* 键盘触发（Enter / 空格）不经过 pointerdown：长按标记必须清掉，否则会吞掉下一次键盘点击 */
+  document.addEventListener('keydown', function () { lpFired = false; }, true);
+
+  /* 握柄：拖动（上下钳制、拖过中线换边）+ 单击展开 / 收起 */
+  handle.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+    var s = scale();
+    var st = { x0: e.clientX, y0: e.clientY, x: parseFloat(handle.style.left) || 0, y: S.handleY, moved: false };
+    function move(ev) {
+      var dx = (ev.clientX - st.x0) / s, dy = (ev.clientY - st.y0) / s;
+      if (!st.moved && Math.hypot(dx, dy) > 6) { st.moved = true; handle.classList.add('is-dragging'); }
+      if (!st.moved) return;
+      S.handleY = clampY(st.y + dy);
+      handle.style.top = S.handleY + 'px';
+      handle.style.left = Math.max(0, Math.min(W() - ITEM, st.x + dx)) + 'px';
+    }
+    function up(ev) {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      handle.classList.remove('is-dragging');
+      if (!st.moved) { toggleRail(); return; }
+      var px = (ev.clientX - device.getBoundingClientRect().left) / s;
+      var nd = px < W() / 2 ? 'left' : 'right';
+      if (nd !== S.dock) { S.dock = nd; toast('停靠换到' + (nd === 'left' ? '左' : '右') + '侧（位置与停靠边记在会话里）'); }
+      render();
+    }
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  });
+  handle.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleRail(); }
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') simBack(); });
+
+  function fit() {
+    var s = Math.min(1, (window.innerWidth - 32) / W());
+    frame.style.setProperty('--s', String(Math.max(0.5, s)));
+    measureBar();
+  }
+  window.addEventListener('resize', fit);
+
+  renderAppbar();
+  fit();
+  render();
+})();
+</script>
+</body>
+</html>
