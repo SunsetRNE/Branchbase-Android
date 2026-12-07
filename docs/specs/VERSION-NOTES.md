@@ -427,6 +427,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       `check-i18n --min-coverage 100` / `variants-test.sh` / `variant-matrix.py --check` 通过；perfBeta 本机**未跑完**（R8 阶段 20 分钟超时，CI Beta 覆盖）。
       **真机未验**（`gitPushToFork` 的回滚与 `upstream` 保留、403 的真实错误文本形状、重组循环、268–360 dp 组件页里四档视图在英文界面、TalkBack 下长按 / 自定义动作）。
 
+⑮ **482 的 CI 红：`push_to_fork` 回滚会抹掉「没有 url 的 origin 配置」**（2026-12-07，versionCode 483）：482 推送后 CI 的 rust 门禁红了
+   （`cargo test` **163 通过 / 1 失败**：`git::tests::push_to_fork_never_deletes_an_origin_that_had_no_url`）—— 正是本机跑不了、只能由 CI 验的那一类。
+   ① **根因**：libgit2 对**没有 url** 的远端配置 `find_remote("origin")` 查不到（配置里只有 `remote.origin.fetch` 之类的键），
+      `OriginBefore::read` 因此判成「原本没有 origin」→ 失败回滚走 `remote_delete("origin")`，把用户原有的 `remote.origin.*` 配置**整节抹掉**。
+   ② **修法**：`OriginBefore::read` 再问一次配置里有没有 `remote.origin.*` 这一节（有就算「原本有」）；回滚时若原本有配置但没有 url，
+      **只把这一趟加的 `remote.origin.url` 键去掉**（`Config::remove`），别的键原样留着，**绝不 `remote_delete`**。
+   ③ **钉子**：该单测的断言改成按**配置节**断言（`remote.origin.fetch` 必须在、`remote.origin.url` 必须不在）——
+      原来那条 `find_remote("origin").is_ok()` 的前提在这个 libgit2 版本下本就不成立。
+   ④ **实测**：`cargo check --all-targets` 绿；clippy 我的文件零告警（`api/web.rs:227` 的 `needless_borrow` 是基线既有、CI 的 clippy 不阻塞）；
+      `cargo test` 本机跑不了（`Repository::init` 在本机 tmpfs 上失败）→ 由 CI 验。Kotlin 侧零改动。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -2062,8 +2073,10 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：482 → 424）
+## 三、`versionCode` 流水（当前：483 → 424）
 
+- **483**：482 的 CI 红修复 —— `push_to_fork` 的失败回滚不再抹掉「没有 url 的 origin 配置」（`OriginBefore` 改按配置节判定、回滚只去掉这一趟加的 url 键）；
+  core 单测断言同步；`cargo check` 绿；Kotlin 零改动。
 - **482**：三段式侧边工作栏的 **Git 宿主换载体 + 无写权限补全 + 最小 Rust 远端能力** —— 贴底抽屉整块删除、门控改「只模式」、
   推送走「二次判定 → 确认弹窗 → 同名判定 → 改名弹窗 → `createFork` → `gitPushToFork`」、core 新增 `push_to_fork`（原远端保留为 `upstream`、
   `origin` 改指向、失败回滚、设上游失败不回滚）与 `REMOTE_DENIED` 稳定码；`:app` 1707 / 0 / 1、`assembleDebug` 34,844,736 B、

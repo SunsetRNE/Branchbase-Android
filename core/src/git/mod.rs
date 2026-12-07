@@ -1853,13 +1853,25 @@ struct OriginBefore {
 
 impl OriginBefore {
     fn read(repo: &git2::Repository) -> Self {
+        // 「有没有 origin」不能只问 `find_remote`：libgit2 对**没有 url** 的远端配置查不到
+        // （`remote.origin.fetch` 这类键还在，但 `find_remote("origin")` 失败）。那种配置是用户
+        // 手工留下的，回滚时绝不能连它一起 `remote_delete` 掉 —— 所以再问一次配置里有没有这一节。
+        let has_section = repo
+            .config()
+            .ok()
+            .map(|cfg| {
+                cfg.entries(Some("remote.origin.*"))
+                    .map(|mut entries| entries.next().is_some())
+                    .unwrap_or(false)
+            })
+            .unwrap_or(false);
         match repo.find_remote("origin") {
             Ok(remote) => Self {
                 had: true,
                 url: remote.url().map(|u| u.to_string()),
                 pushurl: remote.pushurl().map(|u| u.to_string()),
             },
-            Err(_) => Self { had: false, url: None, pushurl: None },
+            Err(_) => Self { had: has_section, url: None, pushurl: None },
         }
     }
 }
@@ -1918,6 +1930,14 @@ fn rollback_origin(repo: &git2::Repository, before: &OriginBefore, fork_url: &st
             repo.remote_set_url("origin", old)
                 .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "回滚 origin URL 失败"))?;
         }
+    } else if before.had {
+        // 原本有 `origin` 配置但**没有 url**（`find_remote` 查不到，只剩 `fetch` 之类的键）：
+        // 这一趟给它加上了 url —— 只把加的那条 url 键去掉，别的配置原样留着（绝不 `remote_delete`）。
+        let mut cfg = repo
+            .config()
+            .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "读取仓库配置失败"))?;
+        cfg.remove("remote.origin.url")
+            .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "回滚 origin URL 失败"))?;
     }
     if before.pushurl.is_some() && before.pushurl.as_deref() != Some(fork_url) {
         repo.remote_set_pushurl("origin", before.pushurl.as_deref())
@@ -5433,7 +5453,7 @@ mod tests {
 
     #[test]
     fn push_to_fork_never_deletes_an_origin_that_had_no_url() {
-        // 有人手工配过 origin 但没给地址（find_remote 成功、url() 为 None）：
+        // 有人手工配过 origin 但没给地址（配置里有 `remote.origin.fetch`，但 `find_remote` 查不到）：
         // 回滚时绝不能 remote_delete 掉用户原有的远端配置
         let (dir, repo) = temp_repo("push-to-fork-origin-without-url");
         commit_file(&repo, "a.txt", "one\n", "基线", "Alice");
@@ -5452,16 +5472,16 @@ mod tests {
         );
 
         let repo = git2::Repository::open(&dir).unwrap();
+        let cfg = repo.config().unwrap();
+        // libgit2 对没有 url 的远端配置 `find_remote` 查不到，所以「留着」要按**配置节**断言：
+        // 用户原来的 `remote.origin.fetch` 必须还在，而这一趟加的 `remote.origin.url` 必须去掉。
         assert!(
-            repo.find_remote("origin").is_ok(),
-            "原本存在的 origin 配置（哪怕没有 url）必须留着"
+            cfg.get_string("remote.origin.fetch").is_ok(),
+            "fetch 配置不许被回滚抹掉（原本存在的 origin 配置必须留着）"
         );
         assert!(
-            repo.config()
-                .unwrap()
-                .get_string("remote.origin.fetch")
-                .is_ok(),
-            "fetch 配置不许被回滚抹掉"
+            cfg.get_string("remote.origin.url").is_err(),
+            "这一趟加的 url 键要去掉（原本没有 url）"
         );
     }
 
