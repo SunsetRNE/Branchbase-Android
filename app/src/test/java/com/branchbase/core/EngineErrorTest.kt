@@ -99,6 +99,13 @@ class EngineErrorTest {
 
         val auth = parseEngineError("ERROR:AUTH_FAILED:push 失败: authentication required") as EngineError.Coded
         assertEquals(R.string.engine_error_auth_failed, auth.res)
+
+        // 远端以 403 拒绝：与 401 / 凭据失效分开（壳侧据此重查权限，才决定要不要走复刻补全）
+        val denied = parseEngineError("ERROR:REMOTE_DENIED:push 被远端拒绝（403）: unexpected HTTP status code: 403") as EngineError.Coded
+        assertEquals(EngineCodes.REMOTE_DENIED, denied.code)
+        assertEquals(R.string.engine_error_remote_denied, denied.res)
+        val deniedNoPrefix = parseEngineError("REMOTE_DENIED:去掉 ERROR 前缀后的写法") as EngineError.Coded
+        assertEquals(EngineCodes.REMOTE_DENIED, deniedNoPrefix.code)
     }
 
     @Test

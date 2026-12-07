@@ -46,6 +46,42 @@ internal fun engineErrorOrNull(raw: String): String? =
  */
 data class GitWriteResult(val sha: String? = null, val error: String? = null)
 
+/**
+ * `gitPushToFork` 的结果。
+ *
+ * 为什么不是 `String?` 三态：这次推送要如实告诉用户 **upstream 到底留没留成** 与
+ * **分支上游设没设上** —— 两者都是「成功之后才知道」的事实，塞进可空字符串里表达不了。
+ */
+sealed interface GitPushToForkResult {
+
+    /** 推送成功（`origin` 现在指向复刻）。 */
+    data class Pushed(val upstream: UpstreamOutcome, val upstreamSet: Boolean) : GitPushToForkResult
+
+    /** 远端领先（非快进）：`origin` 已回滚，进分叉决策页。 */
+    data object Diverged : GitPushToForkResult
+
+    /** 失败（`origin` 已回滚）。`raw` 是不带 `ERROR:` 前缀的 `<CODE>:<msg>`。 */
+    data class Failed(val raw: String) : GitPushToForkResult
+
+    /** 原远端留作 `upstream` 的结局。 */
+    enum class UpstreamOutcome {
+        /** `upstream` 原本不存在，这一趟建出来的（= 原 `origin` 地址）。 */
+        Created,
+
+        /** `upstream` 原本就指向原 `origin`。 */
+        Same,
+
+        /** `upstream` 已存在且指向别处 —— **没动它**，原远端**没有**被保留下来。 */
+        Conflict,
+
+        /** 原本没有 `origin`（或它已经指向复刻），没有可保留的东西。 */
+        None,
+    }
+}
+
+/** 引擎侧 `push_to_fork` 成功时回传串的前缀（`FORKPUSH upstream=… upstream_set=…`）。 */
+private const val FORK_PUSH_MARKER = "FORKPUSH"
+
 internal const val GIT_DIVERGED = "nff"
 
 internal fun gitTriState(raw: String): String? = when {
@@ -325,6 +361,8 @@ object RustBridge {
     private external fun nativeGitRevert(dir: String, sha: String, message: String, authorName: String, authorEmail: String): String
 
     private external fun nativeGitPushSetUpstream(dir: String, remoteUrl: String, branch: String, token: String): String
+
+    private external fun nativeGitPushToFork(dir: String, forkUrl: String, branch: String, token: String): String?
 
     private external fun nativeScanSensitive(text: String): String
 
@@ -1359,6 +1397,64 @@ object RustBridge {
                 gitTriState(nativeGitPushSetUpstream(dir, remoteUrl, branch, token))
             } catch (e: Throwable) {
                 ENGINE_UNAVAILABLE
+            }
+        }
+    }
+
+    /**
+     * 复刻补全推送（`push_to_fork`）：**原远端保留为 `upstream`**、`origin` 改指向复刻、推送当前分支；
+     * **推送失败时把 `origin` 改回原样**（`upstream` 保留）。
+     *
+     * 与 [gitPushSetUpstream] 各管各的：那个是「首次推送」（只保证 `origin` 指向给定地址），
+     * 这个是「建完复刻之后的那一次推送」—— 用户点的是「推送」，不是「把我的远端改掉」。
+     *
+     * 结果是 [GitPushToForkResult]（不再用 `gitTriState`）：成功时引擎回传
+     * `FORKPUSH upstream=<created|same|conflict|none> upstream_set=<ok|failed>` ——
+     * **`conflict`（`upstream` 已指向别处，原远端**没有**被保留）与 `none`（原本没有 `origin`）
+     * 不许说「原远端已保留为 upstream」**；`upstream_set=failed` = 推送已成功、只是本地没设上上游
+     * （不回滚 `origin`，用户不会看到「成功却报失败」）。失败时 `raw` 是不带 `ERROR:` 前缀的
+     * `<CODE>:<msg>`（`REMOTE_DENIED` = 远端以 403 拒绝；`NFF` 单独折成 [GitPushToForkResult.Diverged]）。
+     *
+     * ⚠️ 旧 `.so` 没有这个符号（本地 `assembleDebug` 带的是旧库）：调用会 `UnsatisfiedLinkError`，
+     * 这里折成 `ENGINE_UNAVAILABLE` —— 真机验收一律装 CI 的 beta 包。
+     */
+    suspend fun gitPushToFork(
+        dir: String,
+        forkUrl: String,
+        branch: String,
+        token: String = "",
+    ): GitPushToForkResult {
+        awaitReady()
+        return withContext(Dispatchers.IO) {
+            // JNI 侧 `new_string` 失败会回一个 null jstring：声明成 `String?`，别让 NPE 掀掉协程
+            val raw: String? = try {
+                nativeGitPushToFork(dir, forkUrl, branch, token)
+            } catch (e: Throwable) {
+                null
+            }
+            when {
+                // 空串 / blank / 旧 `.so` 没有这个符号：统一按「引擎不可用」，不给出「推送失败：」这种空原因
+                raw.isNullOrBlank() -> GitPushToForkResult.Failed(ENGINE_UNAVAILABLE.removePrefix("ERROR:"))
+                raw.startsWith(FORK_PUSH_MARKER) -> {
+                    val fields = raw.removePrefix(FORK_PUSH_MARKER).trim().split(" ")
+                        .associate { it.substringBefore("=") to it.substringAfter("=", "") }
+                    val upstream = when (fields["upstream"]) {
+                        "created" -> GitPushToForkResult.UpstreamOutcome.Created
+                        "same" -> GitPushToForkResult.UpstreamOutcome.Same
+                        "conflict" -> GitPushToForkResult.UpstreamOutcome.Conflict
+                        "none" -> GitPushToForkResult.UpstreamOutcome.None
+                        // 未知结局：**不许静默落 None**（那会让文案说「没有 upstream」而事实未知）——
+                        // 按失败处理并原样带出引擎串
+                        else -> null
+                    }
+                    if (upstream == null) {
+                        GitPushToForkResult.Failed(raw.take(300))
+                    } else {
+                        GitPushToForkResult.Pushed(upstream, upstreamSet = fields["upstream_set"] == "ok")
+                    }
+                }
+                raw.startsWith("ERROR:NFF") || raw.startsWith("ERROR:nff") -> GitPushToForkResult.Diverged
+                else -> GitPushToForkResult.Failed(raw.removePrefix("ERROR:").take(300))
             }
         }
     }

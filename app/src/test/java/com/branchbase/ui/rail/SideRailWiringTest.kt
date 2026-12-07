@@ -67,10 +67,22 @@ class SideRailWiringTest {
             1,
             Regex("""\bSideRail\(""").findAll(host).count(),
         )
-        assertTrue("宿主必须把各宿主的声明交给容器", host.contains("contributions = listOf(contribution)"))
+        assertTrue(
+            "宿主必须把各宿主的声明交给容器（一条侧栏、两个宿主共存）",
+            host.contains("contributions = contributions") &&
+                host.contains("listOfNotNull(translateContribution, gitContribution)"),
+        )
         assertTrue(
             "翻译宿主的段内容必须由 :translate 提供（宿主只做接线）",
             host.contains("TranslateRailContribution("),
+        )
+        assertTrue(
+            "Git 宿主的段内容必须由 ui/repository 提供（宿主只做接线）",
+            host.contains("GitRailContribution("),
+        )
+        assertTrue(
+            "注册顺序：翻译在前、Git 在后（§7.6.1 第 1 条）",
+            host.indexOf("TranslateRailContribution(") < host.indexOf("GitRailContribution("),
         )
     }
 
@@ -112,7 +124,15 @@ class SideRailWiringTest {
         val host = code(hostPath)
         assertTrue(
             "pageToken 变化要整体收起",
-            host.contains("LaunchedEffect(pageToken) { stage = RailStage.Collapsed }"),
+            host.contains("LaunchedEffect(pageToken) {") &&
+                host.contains("stage = RailStage.Collapsed"),
+        )
+        assertTrue(
+            "深链接例外：先挂起，等那枚组件**真的声明出来**再开（首帧 localGit 未加载时当帧开会被声明收敛立刻收掉）",
+            host.contains("pendingDeepLink = gitRailHost.consumeDeepLink()?.componentId") &&
+                host.contains("LaunchedEffect(pendingDeepLink, declaredIds)") &&
+                host.contains("if (want in declaredIds)") &&
+                host.contains("stage = RailStage.Sheet(want)"),
         )
         assertTrue(
             "选中组件不再声明时要收起（条件件消失时组件页必须跟着收起）",

@@ -62,6 +62,15 @@ object EngineCodes {
     // ── git 层（1.4.20 起：只给「用户能据此行动」的情况配码） ──
     const val NFF = "NFF"
     const val AUTH_FAILED = "AUTH_FAILED"
+
+    /**
+     * 远端以 **HTTP 403** 拒绝了这次请求（没有写权限 / 被限流）。
+     *
+     * 与 [AUTH_FAILED]（401 / 凭据失效）**分开**：壳侧靠这个码决定「推送被拒后重查一次权限、
+     * 确认无写权限才走复刻补全」，以前两者同落 `AUTH_FAILED`、壳拿不到状态码，只能去猜文本。
+     * 引擎侧：`core/src/git/mod.rs` 的 `is_remote_denied` / `map_push_error` / `rejection_error`。
+     */
+    const val REMOTE_DENIED = "REMOTE_DENIED"
     const val LOCKED = "LOCKED"
     const val NOT_GIT_REPO = "NOT_GIT_REPO"
     const val REPO_OPEN_FAILED = "REPO_OPEN_FAILED"
@@ -119,7 +128,7 @@ object EngineCodes {
      */
     val known: Set<String> = setOf(
         ENGINE_UNAVAILABLE, NETWORK,
-        NFF, AUTH_FAILED, LOCKED, NOT_GIT_REPO, REPO_OPEN_FAILED, CLONE_TARGET_NOT_EMPTY,
+        NFF, AUTH_FAILED, REMOTE_DENIED, LOCKED, NOT_GIT_REPO, REPO_OPEN_FAILED, CLONE_TARGET_NOT_EMPTY,
         DIRTY_WORKTREE, CHECKOUT_BLOCKED, BRANCH_EXISTS, BRANCH_NOT_FOUND, CURRENT_BRANCH,
         MERGE_IN_PROGRESS, NO_MERGE_IN_PROGRESS, CONFLICTS_REMAIN, NO_PARENT_COMMIT,
         REMOTE_REF_MISSING, SHALLOW_CLONE, NO_COMMON_ANCESTOR, NOT_IN_CONFLICT,

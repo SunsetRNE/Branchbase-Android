@@ -335,6 +335,71 @@ object RepoActions {
     data class ForkResult(val fullName: String? = null, val error: String? = null)
 
     /**
+     * 「当前账号下有没有同名仓库、它是不是本仓库的复刻」的**四态**（§7.4.1 第 5 条 / §7.7.1 第 1 条）。
+     *
+     * 一次精确查询 `GET /repos/{login}/{name}`，**保留响应体**（现状 [repoExists] 把响应体丢了，
+     * 分不出「同名且是本仓库的复刻」与「同名但不是」）。
+     */
+    sealed interface MyRepoState {
+        /** 404：不存在，可以创建。 */
+        data object Absent : MyRepoState
+
+        /** 存在，且它就是 `sourceFullName` 的复刻 → **已有自己的复刻**（推送到它，不重复创建）。 */
+        data class ForkOf(val fullName: String) : MyRepoState
+
+        /** 存在，但不是本仓库的复刻 → **同名冲突**（改名弹窗）。 */
+        data class Conflict(val fullName: String) : MyRepoState
+
+        /** 查询失败（网络 / 403 限流 / 401）→ **不可确认**：绝不当成「可用」或「没有」。 */
+        data object Unknown : MyRepoState
+    }
+
+    /**
+     * 当前账号下 `login/name` 的四态（[MyRepoState]）。
+     *
+     * `fork == true` 且 `parent.full_name` 或 `source.full_name` 等于 `sourceFullName` 才算
+     * 「已有自己的复刻」—— 名字相同但不是本仓库的 fork 是**冲突**，不是复刻。
+     */
+    suspend fun myRepoState(
+        host: String,
+        token: String,
+        login: String,
+        name: String,
+        sourceFullName: String,
+    ): MyRepoState {
+        if (login.isBlank() || name.isBlank()) return MyRepoState.Unknown
+        // `RustBridge.getJson` 不吞 `UnsatisfiedLinkError`（本地 `assembleDebug` 带的是旧 `.so`）：
+        // 判定链路上的任何异常都按「不可确认」处理，绝不让它掀掉整棵组合树
+        val raw = runCatching { RustBridge.getJson(host, token, "/repos/$login/$name") }.getOrNull()
+            ?: return MyRepoState.Unknown
+        if (raw.startsWith("ERROR:")) {
+            // 404 = 不存在；403（限流与无权限同码）/ 401 / 网络一律「不可确认」
+            return if (engineErrorStatus(raw) == 404) MyRepoState.Absent else MyRepoState.Unknown
+        }
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return MyRepoState.Unknown
+        val full = json.optNonNullString("full_name").ifBlank { "$login/$name" }
+        val isFork = json.optBoolean("fork", false)
+        val parent = json.optJSONObject("parent")?.optNonNullString("full_name").orEmpty()
+        val source = json.optJSONObject("source")?.optNonNullString("full_name").orEmpty()
+        val ofThisRepo = isFork &&
+            (parent.equals(sourceFullName, ignoreCase = true) ||
+                source.equals(sourceFullName, ignoreCase = true))
+        return if (ofThisRepo) MyRepoState.ForkOf(full) else MyRepoState.Conflict(full)
+    }
+
+    /**
+     * **现查**一次仓库详情（§7.8 第 7 条）：推送前判写权限、复刻可用性都吃这一份，
+     * **不吃** [loadRelation] 的 5 分钟缓存。`null` = 读不到（不可确认）。
+     */
+    suspend fun repoInfoNow(host: String, token: String, owner: String, repo: String): RepoInfo? {
+        // 同上：异常按「读不到（不可确认）」处理
+        val raw = runCatching { RustBridge.getJson(host, token, "/repos/$owner/$repo") }.getOrNull()
+            ?: return null
+        if (raw.startsWith("ERROR:")) return null
+        return parseRepoInfo(raw)
+    }
+
+    /**
      * 创建复刻（`POST /repos/{o}/{r}/forks`）。
      *
      * `default_branch_only` 是网页版复刻弹窗里的「只复刻默认分支」勾选；
@@ -355,7 +420,8 @@ object RepoActions {
             .put("default_branch_only", defaultBranchOnly)
             .apply { if (organization.isNotBlank()) put("organization", organization) }
             .toString()
-        val res = RustBridge.postJson(host, token, "/repos/$owner/$repo/forks", body)
+        // 旧 `.so` 下 `postJson` 会抛 `UnsatisfiedLinkError`：按「创建失败」处理，不掀掉协程
+        val res = runCatching { RustBridge.postJson(host, token, "/repos/$owner/$repo/forks", body) }.getOrNull()
             ?: return ForkResult(error = context.getString(R.string.error_fork_no_response))
         if (res.startsWith("ERROR:")) {
             val msg = res.removePrefix("ERROR:").let { raw ->

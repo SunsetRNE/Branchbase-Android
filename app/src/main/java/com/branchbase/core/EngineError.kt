@@ -143,6 +143,7 @@ private val CODE_TABLE: Map<String, Int> = mapOf(
     EngineCodes.NETWORK to R.string.engine_error_network,
     EngineCodes.NFF to R.string.engine_error_nff,
     EngineCodes.AUTH_FAILED to R.string.engine_error_auth_failed,
+    EngineCodes.REMOTE_DENIED to R.string.engine_error_remote_denied,
     EngineCodes.LOCKED to R.string.engine_error_locked,
     EngineCodes.NOT_GIT_REPO to R.string.engine_error_not_git_repo,
     EngineCodes.REPO_OPEN_FAILED to R.string.engine_error_repo_open_failed,

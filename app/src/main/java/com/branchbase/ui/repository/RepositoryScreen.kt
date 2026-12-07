@@ -31,11 +31,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,6 +73,7 @@ import com.branchbase.uikit.LoadState
 import com.branchbase.ui.auth.keyTokenCreateUrl
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
+import com.branchbase.ui.decision.ForkDecisionScreen
 import com.branchbase.ui.decision.PatInputScreen
 import com.branchbase.ui.decision.StageCommitScreen
 import com.branchbase.ui.decision.StageFile
@@ -84,6 +89,7 @@ import com.branchbase.ui.navigation.GlassBar
 import com.branchbase.ui.navigation.FloatingBar
 import com.branchbase.ui.navigation.GlassBarItem
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
+import com.branchbase.ui.navigation.LocalPageActive
 import com.branchbase.ui.navigation.MoreBubbleHandle
 import com.branchbase.ui.navigation.MoreBubbleItem
 import com.branchbase.ui.navigation.NavigationShell
@@ -292,6 +298,13 @@ fun RepositoryScreen(
     // 直接复用路由类型当状态：路由是由它推出来的，两处各写一份字段迟早会漂
     var diffTarget by remember { mutableStateOf<RepoRoute.LocalDiff?>(null) }
     var showLocalSync by rememberSaveable { mutableStateOf(false) }
+    // 动作段「拉取 / 推送」走 A 链路：拒推（`nff`）与上游缺失要进**既有**的分叉决策页 /
+    // 上游引导页（§7.8 第 3 条）。它们原本只长在「设置 → 本地仓库」的子页状态机里，
+    // 仓库页宿主经这两条新增路由打开同一批页面（不另写一份）。
+    var showForkDecision by rememberSaveable { mutableStateOf(false) }
+    var showUpstreamSetup by rememberSaveable { mutableStateOf(false) }
+    // 分叉页里「合并远端」返回冲突后自增：那一页据此重读事实（与设置那条路同一个键）
+    var mergeReloadKey by remember { mutableIntStateOf(0) }
 
     // 代码页当前所在的目录（面包屑 / 「上一层」/ 返回键）。
     // **必须住在页面级**，两个理由：
@@ -317,15 +330,13 @@ fun RepositoryScreen(
 
     // ── 四个写出口：后果弹窗 + 四个目的地（`git-mode-design.md` §3.6） ──────────
     //
-    // 面板那一族源码里不出现任何 git 写方法（`GitWorkbenchWiringTest` 执法）：面板画胶囊，
+    // 侧栏那一族源码里不出现任何 git 写方法（`GitWorkbenchWiringTest` 执法）：侧栏只给出口，
     // **宿主**负责「先说清后果、再送进决策页」。弹窗住在这边是有理由的 —— 提交页要的
     // message、撤销页要的 sha / 已推送与否、上游页要的 token，全都在页面上；在弹窗里把它们
     // 收齐等于把决策页重写一遍（§3.6 ③）。
     //
-    // 面板档位（§8 阶段 2 剩余 ③）**上提到这里**：面板长在 PageSwitcher 的 Tab 分支里，
-    // 进决策页时那一支离开组合，`remember` 在面板内部的话档位就丢了 —— 用户从「提交…」回来，
-    // 面板又躺平成收起的球。放在页面级能穿过这些决策页（文件页早就是这么做的）
-    var gitPanelStage by remember { mutableStateOf(initialGitPanelStage(initial?.openGitPanel == true)) }
+    // 侧栏档位（收起 / 展开 / 组件页 / 子页）由**根层宿主**持有（§6.2.1 ⑦）：侧栏挂在根层，
+    // 进决策页时那一支不离开组合，档位不会丢。
     val outletFlow = rememberGitOutletFlowState()
     // 「提交」出口要用哪几行改动：在**弹窗确认之后**现读一次快照，而不是吃面板里那份
     // （面板那份可能已经过期几十秒 —— 拿它去提交，用户看到的清单与实际提交的不是一回事）
@@ -496,7 +507,7 @@ fun RepositoryScreen(
     // 「Git 工具气泡球」的账号门控（2026-09-26 规则）：非团队、非协同、非仓库管理员 → 不显示。
     // 判定与星标 / 发布页的写权限同一套口径（owner / permissions.push，见 repoRelationOf）；
     // 仓库信息还没到（repoCanPush 默认 false、repoInfo 为 null）时按「无写权限」保守处理 ——
-    // 只读账号全程看不到球，写账号在 info 回来那一帧才出现。判定见 showGitBubble。
+    // 只读账号也看得见侧栏（§5.3）：这个关系态只决定「写动作给不给提示」，不再决定出不出现。
     val gitBallRelation = repoRelationOf(
         ownerLogin = owner,
         me = sessionLogin,
@@ -656,6 +667,8 @@ fun RepositoryScreen(
         showMergeConflict -> RepoRoute.MergeConflict
         showMerge -> RepoRoute.Merge
         showLocalSync -> RepoRoute.LocalSync
+        showForkDecision -> RepoRoute.ForkDecision
+        showUpstreamSetup -> RepoRoute.UpstreamSetup
         // 四个写出口的目的地（§3.6）：身份页压在最上面 —— 它只在「提交」那条路上出现，
         // 回退（返回键）时落回提交页，用户写好的信息还在 `outletIdentityMessage` 里
         outletIdentityMessage != null -> RepoRoute.OutletIdentity
@@ -788,6 +801,8 @@ fun RepositoryScreen(
                     RepoRoute.BranchSync -> showBranchSync = false
                     RepoRoute.BranchManage -> showBranchManage = false
                     RepoRoute.LocalSync -> showLocalSync = false
+                    RepoRoute.ForkDecision -> showForkDecision = false
+                    RepoRoute.UpstreamSetup -> showUpstreamSetup = false
                     RepoRoute.WebLogin -> showWebLogin = false
                     RepoRoute.PatInput -> showPatInput = false
                     // 四个写出口（§3.6）：身份页的返回落回**提交页**而不是面板 ——
@@ -910,6 +925,61 @@ fun RepositoryScreen(
                             token = sessionToken,
                             onBack = { showLocalSync = false },
                             onChanged = { refreshTick++ },
+                        )
+                    }
+
+                    // 分叉决策页（动作段「拉取 / 推送」被远端拒推后进这里）：与设置那条路同一个页面
+                    RepoRoute.ForkDecision -> {
+                        ForkDecisionScreen(
+                            repoName = repo,
+                            repoDir = localRepoDir(context, owner, repo),
+                            token = sessionToken,
+                            onBack = { showForkDecision = false },
+                            onResolved = { msg ->
+                                msg?.takeIf { it.isNotBlank() }?.let { toast(it) }
+                                refreshTick++
+                                showForkDecision = false
+                            },
+                            // 第三条出口「合并远端」：跑动作的是宿主（同一个运行器）
+                            onMergeRemote = { target ->
+                                scope.runMerge(
+                                    context = context,
+                                    flow = mergeFlow,
+                                    repoDir = localRepoDir(context, owner, repo),
+                                    repoName = repo,
+                                    target = target,
+                                    token = sessionToken,
+                                    onFeedback = { text, ok ->
+                                        toast(text)
+                                        if (ok) showForkDecision = false
+                                    },
+                                    onChanged = {
+                                        refreshTick++
+                                        mergeReloadKey++
+                                    },
+                                )
+                            },
+                            mergeRunning = mergeFlow.running,
+                            reloadKey = mergeReloadKey,
+                        )
+                    }
+
+                    // 上游引导页（当前分支没有上游时，推送先进这里）：与设置那条路同一个页面
+                    RepoRoute.UpstreamSetup -> {
+                        UpstreamSetupScreen(
+                            repoName = repo,
+                            repoDir = localRepoDir(context, owner, repo),
+                            token = sessionToken,
+                            upstream = upstreamRel,
+                            repoFullName = repoInfo?.fullName,
+                            onBack = { showUpstreamSetup = false },
+                            onResolved = { msg, fork ->
+                                // 推上去被拒（远端领先）→ 进分叉决策页（仓库页宿主有这一页）
+                                if (fork) showForkDecision = true
+                                else msg?.takeIf { it.isNotBlank() }?.let { toast(it) }
+                                refreshTick++
+                                showUpstreamSetup = false
+                            },
                         )
                     }
 
@@ -1167,10 +1237,13 @@ fun RepositoryScreen(
                             highlightLines = file.second,
                             defaultBranch = branch ?: "main",
                             branches = branches.map { it.name },
-                            // 文件页那枚球与代码页同一套账号门控（2026-09-26 规则）
+                            // 关系态只用于「写动作给不给提示」（§5.3），不再决定侧栏出不出现
                             gitBallRelation = gitBallRelation,
                             onOpenBranchManage = { showBranchManage = true },
                             onOpenLocalSync = { showLocalSync = true },
+                            // 无写权限提示的两个补全出口：导航到自己的复刻 / 打开既有的复刻弹窗
+                            onOpenRepo = onOpenRepo,
+                            onForkToMyAccount = { onForkClick() },
                             onBack = { filePage = null },
                         )
                     }
@@ -1402,65 +1475,6 @@ fun RepositoryScreen(
                                     }
                                 }
 
-                                // Git 悬浮球（代码页覆盖层）：**模式 + 账号关系**双重门控 ——
-                                // 只在「本地仓库（Git）」模式，且账号与仓库有关系时显示
-                                // （非团队 / 非协同 / 非仓库管理员看不到，判定见 showGitBubble）。
-                                if (page == RepoPage.Code && showGitBubble(mode, gitBallRelation)) {
-                                    CodePageGitPanel(
-                                        repo = repo,
-                                        owner = owner,
-                                        host = sessionInfo(sessionJson).first,
-                                        token = sessionInfo(sessionJson).second,
-                                        branches = branches.map { it.name },
-                                        defaultBranch = branch ?: branches.firstOrNull()?.name ?: "main",
-                                        refreshTick = refreshTick,
-                                        // 档位住在页面级（§8 剩余 ③）：进决策页回来还是原来那一档
-                                        stage = gitPanelStage,
-                                        onStageChange = { gitPanelStage = it },
-                                        modeLabel = mode?.let { stringResource(it.labelRes) },
-                                        onPickMode = { showCommitMode = true },
-                                        onOpenBranchManage = { showBranchManage = true },
-                                        onOpenCompare = { b, h -> comparePair = b to h },
-                                        onOpenLocalSync = { showLocalSync = true },
-                                        onRefresh = { refreshTick++ },
-                                        // 面板里的出口：分支管理（有后果的动作在那边走决策流程）、
-                                        // 加深历史（长任务）、以及两个**只读**的 diff 入口 ——
-                                        // 改动清单的一行 → 那个文件的本地 diff；提交图的一行 → 那次提交的 diff
-                                        onOpenBranches = { showBranchManage = true },
-                                        onOpenDiff = { path -> diffTarget = RepoRoute.LocalDiff(path = path) },
-                                        onOpenCommitDiff = { sha -> diffTarget = RepoRoute.LocalDiff(sha = sha) },
-                                        // 合并（阶段 5）：面板只给三枚出口，动作全在宿主 ——
-                                        // 「合并分支…」去决策页；合并中时「继续 / 放弃」两条出路
-                                        onMerge = { mergePreselect = null; showMerge = true },
-                                        onResumeMerge = { showMergeConflict = true },
-                                        onAbortMerge = {
-                                            scope.launch {
-                                                runMergeAbort(
-                                                    context = context,
-                                                    flow = mergeFlow,
-                                                    repoDir = localRepoDir(context, owner, repo),
-                                                    repoName = repo,
-                                                    onFeedback = { text, _ -> toast(text) },
-                                                    onChanged = { refreshTick++ },
-                                                )
-                                            }
-                                        },
-                                        // 四个写出口（§3.6）：面板只画胶囊，点下去是**这里的**后果弹窗，
-                                        // 确认之后才由 openOutletDestination 送进对应的决策页
-                                        onCommit = { outletFlow.pending = GitOutlet.Commit },
-                                        onUndo = { outletFlow.pending = GitOutlet.Undo },
-                                        // 自持仓库没有「上游」这件事：传 null 整枚不画（1.1.5 起自动探测，
-                                        // 结论见 upstreamRel 与 UpstreamRelation.showsEntry）。
-                                        // 面板的约定正是 null = 不画那枚胶囊，而不是「点了给一句提示」。
-                                        onUpstream = if (upstreamRel?.showsEntry == false) {
-                                            null
-                                        } else {
-                                            ({ outletFlow.pending = GitOutlet.Upstream })
-                                        },
-                                        // 上游探测结果也管工作区那行「未设置上游」：自持仓库不画那行
-                                        upstream = upstreamRel,
-                                    )
-                                }
                             }
                         }
 
@@ -1469,6 +1483,116 @@ fun RepositoryScreen(
             }
         }
     }
+
+    // ── Git 侧栏宿主上报（§6.2.1 ⑦）：页面 → 根层 ────────────────────────────────
+    //
+    // 侧栏挂在根层：这里把「我是哪一页、现在什么状态、这些出口往哪走」报给宿主对象，
+    // 根层的 `GitRailContribution` 按它算声明。文件页（`RepoRoute.File`）自己报 ——
+    // 它有 `filePath` 与自己的编辑 / diff 状态，这一层不重复报。
+    val gitRailHost = LocalGitRailHost.current
+    // 加深历史的长任务运行器：动作段「推送」的二级展开里那枚出口（与 clone 同一套进度弹窗）
+    val deepen = rememberLocalDeepenRunner(
+        repo = repo,
+        repoDir = localRepoDir(context, owner, repo),
+        token = sessionToken,
+        onDone = { refreshTick++ },
+    )
+    // 身份**必须含仓库**（`owner/repo`）：否则 A 仓库的代码页与 B 仓库的代码页 token 相同 ——
+    // 根层不会收起、组件页带着 A 的选中态留在 B 上；换页过渡期旧页的 `onDispose` 还会把新页
+    // 刚报上来的上下文清成 null（侧栏整体消失）。
+    val railToken = "$owner/$repo|" + if (route is RepoRoute.Tab) "tab:${page.name}" else route.saveableKey()
+    val railPresence = route.gitRailPresence()
+    // 「这一页是不是可见」：宿主一层读切换器下发的值（拿不到时它默认为 true）
+    val railActive = LocalPageActive.current
+    val railPage = if (railPresence == GitRailPresence.Present) {
+        GitRailPage(
+            pageToken = railToken,
+            owner = owner,
+            repo = repo,
+            host = sessionHost,
+            token = sessionToken,
+            login = sessionLogin,
+            mode = mode,
+            // 关系态只用于「写动作给不给提示」：参数没有默认值，漏传编不过
+            relation = gitBallRelation,
+            active = railActive,
+            openGitPanel = initial?.openGitPanel == true,
+            refreshTick = refreshTick,
+            viewerRelation = relation,
+            repoInfo = repoInfo,
+            upstream = upstreamRel,
+            defaultBranch = branch ?: branches.firstOrNull()?.name ?: "main",
+            otherBranch = branches.firstOrNull { it.name != branch }?.name,
+            onRefresh = { refreshTick++ },
+            onPickMode = { showCommitMode = true },
+            onOpenBranchManage = { showBranchManage = true },
+            onOpenCompare = { b, h -> comparePair = b to h },
+            onOpenLocalSync = { showLocalSync = true },
+            // 「提交」只是入口：后果弹窗 → StageCommitScreen（不直发）
+            onCommit = { outletFlow.pending = GitOutlet.Commit },
+            onOpenForkDecision = { showForkDecision = true },
+            onOpenUpstreamSetup = { showUpstreamSetup = true },
+            onOpenRepo = onOpenRepo,
+            // 无写权限时的补全出口：打开既有的复刻弹窗（它自己会做重名校验与改名）
+            onForkToMyAccount = { onForkClick() },
+            // 只读的 diff 入口：改动清单的一行 / 提交图的一行
+            onOpenDiff = { path -> diffTarget = RepoRoute.LocalDiff(path = path) },
+            onOpenCommitDiff = { sha -> diffTarget = RepoRoute.LocalDiff(sha = sha) },
+            // 合并（阶段 5）：侧栏只给三枚出口，动作全在宿主
+            onMerge = { mergePreselect = null; showMerge = true },
+            onResumeMerge = { showMergeConflict = true },
+            onAbortMerge = {
+                scope.launch {
+                    runMergeAbort(
+                        context = context,
+                        flow = mergeFlow,
+                        repoDir = localRepoDir(context, owner, repo),
+                        repoName = repo,
+                        onFeedback = { text, _ -> toast(text) },
+                        onChanged = { refreshTick++ },
+                    )
+                }
+            },
+            onUndo = { outletFlow.pending = GitOutlet.Undo },
+            // 自持仓库没有「上游」这件事：传 null 整枚不画（1.1.5 起自动探测）
+            onUpstream = if (upstreamRel?.showsEntry == false) {
+                null
+            } else {
+                ({ outletFlow.pending = GitOutlet.Upstream })
+            },
+            onDeepen = deepen::start,
+        )
+    } else {
+        null
+    }
+    // 「这一页上一次上报的身份」：Absent 路由上要**按身份**退场 —— 不比身份的话，换页过渡期旧页
+    // 再重组一次会把新页刚报上来的上下文清成 null（侧栏整体消失）。
+    val lastReported = remember { RailTokenHolder() }
+    // 每次重组都把**最新**的上下文报给宿主（回调闭包必须是最新的）；宿主按摘要判断要不要写 state，
+    // 上下文没变时根层不会因此重组。
+    SideEffect {
+        val host = gitRailHost ?: return@SideEffect
+        when (railPresence) {
+            GitRailPresence.Present -> railPage?.let {
+                lastReported.value = it.pageToken
+                host.report(it)
+            }
+            // 决策 / 登录类路由：这一层自己不再报任何东西，按上次上报的身份退场
+            GitRailPresence.Absent -> host.absent(lastReported.value)
+            GitRailPresence.Delegated -> Unit
+        }
+    }
+    // 路由变化：只收声明（不复位深链接武装、不清提示、不取消在途流程）
+    DisposableEffect(gitRailHost, railToken) {
+        onDispose { gitRailHost?.release(railToken) }
+    }
+    // 页面离开组合：连深链接武装状态 / 提示 / 在途的推送流程一起清
+    val leavingToken = rememberUpdatedState(railToken)
+    DisposableEffect(gitRailHost) {
+        onDispose { gitRailHost?.clear(lastReported.value ?: leavingToken.value) }
+    }
+    // 加深的进度弹窗：与 clone 同一只（同一套进度与终态），标题是「加深历史」
+    LocalDeepenDialog(runner = deepen, repoFullName = "$owner/$repo")
 
     // Watch 控制面板（点击「关注」）——四档 + Watch settings，与网页版下拉一一对应
     if (showWatchPanel) {
@@ -1624,6 +1748,19 @@ private sealed interface RepoRoute : PageLevel {
     }
 
     data object LocalSync : RepoRoute {
+        override val depth: Int get() = 1
+    }
+
+    /**
+     * 分叉决策页（动作段「拉取 / 推送」的 `nff` 出路）：与「设置 → 本地仓库」那条路同一个页面，
+     * 仓库页宿主经这条路由打开它（§7.8 第 3 条）。
+     */
+    data object ForkDecision : RepoRoute {
+        override val depth: Int get() = 1
+    }
+
+    /** 上游引导页（当前分支没有上游时推送先进这里）：与「设置 → 本地仓库」那条路同一个页面。 */
+    data object UpstreamSetup : RepoRoute {
         override val depth: Int get() = 1
     }
 
@@ -1791,175 +1928,6 @@ private fun RepoRoute.saveableKey(): String = when (this) {
     else -> javaClass.simpleName
 }
 
-/**
- * 代码页 Git 悬浮球（**仅本地仓库模式**，调用点已按提交模式门控）。
- *
- * 把原本只在「设置 → 本地仓库」里才有的入口挂到代码页：
- * 提交模式（就地切换，可切到别的模式后球自动收起）、分支管理、分支对比、
- * 本地分支同步、刷新。
- * 徽标显示当前本地仓库的待推送/待拉取/改动数，一眼看出是否需要同步。
- */
-@Composable
-private fun CodePageGitPanel(
-    repo: String,
-    owner: String,
-    host: String,
-    token: String,
-    branches: List<String>,
-    defaultBranch: String,
-    refreshTick: Int,
-    // 档位由调用方持有（§8 阶段 2 剩余 ③）：面板自己 `remember` 的话，进出决策页
-    // （那一支离开组合）会把它丢掉，用户回来看到的是收起的球
-    stage: GitPanelStage,
-    onStageChange: (GitPanelStage) -> Unit,
-    modeLabel: String?,
-    onPickMode: () -> Unit,
-    onOpenBranchManage: () -> Unit,
-    onOpenCompare: (String, String) -> Unit,
-    onOpenLocalSync: () -> Unit,
-    onRefresh: () -> Unit,
-    onOpenBranches: (() -> Unit)? = null,
-    onOpenDiff: ((String) -> Unit)? = null,
-    onOpenCommitDiff: ((String) -> Unit)? = null,
-    onMerge: (() -> Unit)? = null,
-    onResumeMerge: (() -> Unit)? = null,
-    onAbortMerge: (() -> Unit)? = null,
-    onCommit: (() -> Unit)? = null,
-    onUndo: (() -> Unit)? = null,
-    onUpstream: (() -> Unit)? = null,
-    upstream: UpstreamRelation? = null,
-) {
-    val localGit = rememberLocalRepoGitState(owner, repo, refreshTick)
-    val otherBranch = branches.firstOrNull { it != defaultBranch }
-    // 「加深历史」（提交图档底部的出口）：长任务在**这里**跑（任务中心 + 进度弹窗），
-    // 面板只拿到一个 onDeepen 回调 —— 面板这一族源码里不许出现任何 git 写操作
-    val deepen = rememberLocalDeepenRunner(
-        repo = repo,
-        repoDir = localRepoDir(LocalContext.current, owner, repo),
-        token = token,
-        // 加深成功后刷新：refreshTick 一变，提交图重读一遍（含重新判定浅克隆）→ 换回本地来源
-        onDone = onRefresh,
-    )
-
-    // 提交图预缓存（1.1.7）：本地副本是**浅克隆**时，提交图注定退回 REST —— 可此前是「用户点开
-    // 那一档」才第一次发请求，于是每次打开都在等一次网络（观感：本地明明有副本，提交图还是慢）。
-    // 仓库页一打开就先把首页暖进 PageCache（与提交图自己取数用的是同一把键），点开即直出。
-    // 只在浅克隆时暖：完整副本由本地引擎回答，那比网络快，无脑预热只是多打一次没用的请求。
-    val graphWarmContext = LocalContext.current
-    LaunchedEffect(host, token, owner, repo, refreshTick, localGit.exists, localGit.branch) {
-        if (!localGit.exists || host.isBlank() || token.isBlank()) return@LaunchedEffect
-        val dir = localRepoDir(graphWarmContext, owner, repo)
-        if (!withContext(Dispatchers.IO) { isShallowClone(dir) }) return@LaunchedEffect
-        CommitGraphCache.warm(graphWarmContext, host, token, owner, repo, localGit.branch)
-    }
-
-    // 展开态铺了一层全屏透明遮罩（点空白收起）：返回键要消费的是「收起面板」，
-    // 而不是把整个仓库页关掉（遮罩挡着正文时，用户按返回的意图一定是不看了）。
-    // 面板三档的返回：视图 → 动作列表 → 收起（与文件页同一条规则，见 panelBack）
-    PageBackHandler(stage != GitPanelStage.Collapsed) {
-        val next = panelBack(stage)
-        Logger.ui(
-            "Git 工作台 ▸ 返回退档 ${gitPanelStageLogName(stage)} → ${gitPanelStageLogName(next)}",
-            GIT_WORKBENCH_LOG_TAG,
-        )
-        onStageChange(next)
-    }
-
-    // 动作条：3 枚宿主动作 + 固定的「更多」（D-u）。提交模式进头部徽标、工作区成默认段、
-    // 刷新进状态卡与「更多」—— 原来那 6 枚一枚不少，只是各归其位。
-    val barActions = listOf(
-        GitBubbleAction(
-            key = "branch",
-            label = stringResource(R.string.nav_branch_manage),
-            icon = BranchbaseIcons.Filled.AccountTree,
-            onClick = onOpenBranchManage,
-        ),
-        GitBubbleAction(
-            key = "compare",
-            label = stringResource(R.string.action_compare_branches),
-            icon = BranchbaseIcons.Filled.CompareArrows,
-            enabled = otherBranch != null,
-            onClick = { otherBranch?.let { onOpenCompare(defaultBranch, it) } },
-        ),
-        GitBubbleAction(
-            key = "sync",
-            // 动作条只有一格宽：这里永远用短标签，缺副本时靠置灰表达（长句留给状态卡）
-            label = when {
-                localGit.exists && localGit.needsPush -> stringResource(R.string.action_push_local_branch)
-                localGit.exists && localGit.needsPull -> stringResource(R.string.action_pull_remote_branch)
-                else -> stringResource(R.string.nav_local_branch_sync)
-            },
-            icon = BranchbaseIcons.Filled.Sync,
-            enabled = localGit.exists,
-            onClick = onOpenLocalSync,
-        ),
-    )
-
-    val moreActions = listOf(
-        GitBubbleAction(
-            key = "refresh",
-            label = stringResource(R.string.action_refresh),
-            icon = BranchbaseIcons.Filled.Refresh,
-            onClick = onRefresh,
-        ),
-    )
-
-    // 抽屉底部要让开多少：**读壳子量出来的值**，不再按「悬浮 / 占位」写死 72 / 8（issue #3 P1-5）。
-    //
-    // 悬浮形态下栏是覆盖层（页面铺到屏底），抽屉贴底时动作条会落在栏后面。写死 72dp 的
-    // 那份账和实际差一截：栏自己带着 `navigationBarsPadding()`（手势条 24dp 上下）+
-    // 上下各 8dp 留白 + 48dp 栏高 ≈ 88dp（360dp 机 / 三键导航下还会变），
-    // 于是动作条永远被压住最后十几 dp。现在改读 `LocalFloatingBarReservedHeight`
-    // （栏实测高度，首帧退回名义值；**占位形态下发 0**），与消息页多选条 / 撤销条、
-    // 决策页贴底按钮是同一个数。
-    //
-    // 占位形态下抽屉本来就止于栏上方，仍留 [NonFloatingSheetGap] 的贴边留白，
-    // 与改动前视觉一致。
-    val barReserved = LocalFloatingBarReservedHeight.current
-    val sheetBottomInset = if (barReserved > 0.dp) barReserved else NonFloatingSheetGap
-
-    GitWorkbenchSheet(
-        stage = stage,
-        onStageChange = onStageChange,
-        git = localGit,
-        subtitle = "$owner/$repo",
-        modeLabel = modeLabel ?: stringResource(R.string.state_not_set),
-        onOpenMode = onPickMode,
-        onRefresh = onRefresh,
-        actions = barActions,
-        more = moreActions,
-        bottomInset = sheetBottomInset,
-        content = { kind, height ->
-            GitPanelContent(
-                kind = kind,
-                onSelect = { onStageChange(GitPanelStage.Expanded(it)) },
-                git = localGit,
-                refreshTick = refreshTick,
-                host = host,
-                token = token,
-                owner = owner,
-                repo = repo,
-                onRefresh = onRefresh,
-                onOpenSync = onOpenLocalSync,
-                onOpenBranches = onOpenBranches,
-                onDeepen = deepen::start,
-                onOpenDiff = onOpenDiff,
-                onOpenCommitDiff = onOpenCommitDiff,
-                onMerge = onMerge,
-                onResumeMerge = onResumeMerge,
-                onAbortMerge = onAbortMerge,
-                onCommit = onCommit,
-                onUndo = onUndo,
-                onUpstream = onUpstream,
-                upstream = upstream,
-                height = height,
-            )
-        },
-    )
-
-    // 加深的进度弹窗：与 clone 同一只（同一套进度与终态），标题是「加深历史」
-    LocalDeepenDialog(runner = deepen, repoFullName = "$owner/$repo")
-}
 
 /** README 链接路由（blob 直接打开文件 + 行号高亮；tree 进代码页；issue/pull/commit 映射到列表页） */
 private fun handleLink(
@@ -2241,15 +2209,6 @@ private const val BRANCH_LIST_HEIGHT_DP = 240
 private val BRANCH_ROW_HEIGHT = 40.dp
 private const val BRANCH_ROW_HEIGHT_DP = 40
 
-/**
- * **占位形态**（非悬浮底栏）下 Git 抽屉的贴边留白。
- *
- * 占位形态的页面本来就止于栏上方，抽屉不需要躲栏；这 8dp 只是「抽屉底边不贴死屏幕底」的呼吸位，
- * 与改动前的观感一致。悬浮形态不用它 —— 那时让位高度由壳子量出来
- * （见 `GitWorkbenchSheet(bottomInset = …)` 调用点）。
- */
-private val NonFloatingSheetGap = 8.dp
-
 private val branchPages = setOf(
     RepoPage.Overview, RepoPage.Code, RepoPage.Workflows,
     RepoPage.Commits, RepoPage.PullRequests,
@@ -2413,4 +2372,58 @@ private fun RepoCredentialBanner(login: String?, onUseAccount: () -> Unit) {
                 .clickable { onUseAccount() },
         )
     }
+}
+
+/**
+ * Git 侧栏在一条路由上是**在场**、**不在场**还是**由子页自己报**。
+ *
+ * `when` 穷尽（`RepoRoute` 是 sealed）⇒ 新增路由时编译器会强制在这里表态 ——
+ * 与 `leavePage` 同一条规矩，漏表态的表现是「进了新页面侧栏还挂着上一页的状态」。
+ */
+private enum class GitRailPresence { Present, Absent, Delegated }
+
+/** 记住「这一页上一次上报的身份」（非 state：只在 `SideEffect` / `onDispose` 里读写）。 */
+private class RailTokenHolder {
+    var value: String? = null
+}
+
+private fun RepoRoute.gitRailPresence(): GitRailPresence = when (this) {
+    // 仓库页（概览 / 代码 / Issue / PR / 发布说明 / 分支对比…）：侧栏在场
+    RepoRoute.Tab,
+    is RepoRoute.BranchCompare,
+    is RepoRoute.ReleaseDetail,
+    is RepoRoute.ReleaseEdit,
+    is RepoRoute.People,
+    RepoRoute.Contributors,
+    is RepoRoute.Issue,
+    is RepoRoute.Pull,
+    is RepoRoute.Commit,
+    is RepoRoute.WorkflowRuns,
+    is RepoRoute.Dispatch,
+    is RepoRoute.RunDetail,
+    is RepoRoute.JobDetail,
+    -> GitRailPresence.Present
+
+    // 文件页自己报（它有 filePath 与自己的编辑 / diff 状态）
+    is RepoRoute.File -> GitRailPresence.Delegated
+
+    // 决策 / 登录类全屏页：不是仓库页，侧栏不在场（页面切换时整体收起，§4.13）。
+    // 分支同步 / 分支管理 / 本地分支同步 / 分叉决策 / 上游引导都属于这一类 —— 进全屏决策页时
+    // 侧栏整体退场（否则动作段的「推送」在分叉决策页上仍可点，确认弹窗会压在决策页上）。
+    RepoRoute.BranchSync,
+    RepoRoute.BranchManage,
+    RepoRoute.LocalSync,
+    RepoRoute.ForkDecision,
+    RepoRoute.UpstreamSetup,
+    RepoRoute.PatInput,
+    RepoRoute.WebLogin,
+    is RepoRoute.LocalDiff,
+    RepoRoute.Merge,
+    RepoRoute.MergeConflict,
+    RepoRoute.OutletCommit,
+    RepoRoute.OutletIdentity,
+    RepoRoute.OutletUndo,
+    RepoRoute.OutletUpstream,
+    is RepoRoute.OutletDeleteWarn,
+    -> GitRailPresence.Absent
 }

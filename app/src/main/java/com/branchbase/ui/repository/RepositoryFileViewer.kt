@@ -15,7 +15,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +44,7 @@ import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
 import com.branchbase.ui.decision.DraftInfo
 import com.branchbase.ui.decision.DraftRecoverScreen
+import com.branchbase.ui.decision.ForkDecisionScreen
 import com.branchbase.ui.decision.OfflineConflictScreen
 import com.branchbase.ui.decision.SensitiveWarningScreen
 import com.branchbase.ui.decision.StageCommitScreen
@@ -55,6 +58,7 @@ import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
+import com.branchbase.ui.navigation.LocalPageActive
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.barAwareBottomPadding
 import com.branchbase.ui.profile.CommitMode
@@ -88,12 +92,17 @@ fun FileViewerScreen(
     defaultBranch: String = "main",
     branches: List<String> = emptyList(),
     /**
-     * 当前账号与这个仓库的关系 —— 文件页那枚 Git 工具气泡球的账号门控（判定见 [showGitBubble]）。
-     * **没有默认值**：宿主忘了传就编不过，不会出现「代码页有门控、文件页没有」这种一半生效。
+     * 当前账号与这个仓库的关系 —— 侧栏「写动作给不给提示」的输入（判定见 [showGitRail]）。
+     * **不再决定侧栏出不出现**（§5.3）；**没有默认值**：宿主忘了传就编不过，
+     * 不会出现「代码页有门控、文件页没有」这种一半生效。
      */
     gitBallRelation: RepoRelation,
     onOpenBranchManage: () -> Unit = {},
     onOpenLocalSync: () -> Unit = {},
+    /** 无写权限提示里的「打开我的复刻」：跳到自己的复刻仓库页（导航出口，不改远端）。 */
+    onOpenRepo: (String, String) -> Unit,
+    /** 无写权限提示里的「复刻到自己的仓库」：打开宿主既有的复刻弹窗（它自己会判重名与改名）。 */
+    onForkToMyAccount: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -584,7 +593,6 @@ fun FileViewerScreen(
     // 后者的可见性由 [rememberLocalRepoGitState] 自己在 effect 里观察（不在组合期读），
     // 所以这里不再有 resumeTick —— 从子页回来时整页不会重组一次。
     val localGit = rememberLocalRepoGitState(owner, repo, gitTick)
-    var gitPanelStage by remember { mutableStateOf<GitPanelStage>(GitPanelStage.Collapsed) }
 
     // ── 四个写出口：后果弹窗 + 目的地（`git-mode-design.md` §3.6） ──
     // 与代码页同一套：面板只画胶囊，**宿主**负责「先说清后果，再送进决策页」。
@@ -635,7 +643,7 @@ fun FileViewerScreen(
     // 1. 决策页（敏感内容 / 暂存提交 / 身份 / 草稿恢复 / 离线冲突）—— 叠在正文之上的全屏层，
     //    它们的返回箭头都是「回编辑态」；
     // 2. Git 悬浮球（工作台）—— 铺了全屏透明遮罩；面板本身还有两档（动作列表 ⇄ 视图），
-    //    返回键按 panelBack 逐档退：视图 → 动作列表 → 收起。
+    //    （侧栏那一层由根层宿主按 railBack 逐档退：子页 → 组件页 → 展开 → 收起。）
     // 3. 编辑态 —— 底部有「取消」，返回键同样应该是取消编辑。
     // 以前这一页没有 handler：决策页按系统返回会把**整个文件页**一起关掉，
     // 与页面内的返回箭头不是同一条路径（用户刚做的选择随页面一起消失）。
@@ -644,21 +652,10 @@ fun FileViewerScreen(
         if (draft != content) showDraftGuard = true else editing = false
     }
 
-    PageBackHandler(
-        page != FilePage.None || gitPanelStage != GitPanelStage.Collapsed || editing,
-    ) {
-        when {
-            page != FilePage.None -> page = FilePage.None
-            gitPanelStage != GitPanelStage.Collapsed -> {
-                val next = panelBack(gitPanelStage)
-                Logger.ui(
-                    "Git 工作台 ▸ 返回退档 ${gitPanelStageLogName(gitPanelStage)} → ${gitPanelStageLogName(next)}",
-                    GIT_WORKBENCH_LOG_TAG,
-                )
-                gitPanelStage = next
-            }
-            else -> requestExitEdit()
-        }
+    // 侧栏的返回键由**根层宿主**消费（`railBack`：子页 → 组件页 → 展开 → 收起）；
+    // 本页只消费自己的两层：决策页（覆盖在正文之上）与编辑态。
+    PageBackHandler(page != FilePage.None || editing) {
+        if (page != FilePage.None) page = FilePage.None else requestExitEdit()
     }
 
     // ── 草稿 500ms 防抖落盘 ────────────────────────────────────────────────
@@ -761,125 +758,6 @@ fun FileViewerScreen(
         }
     }
 
-        // Git 工作台抽屉：**模式 + 账号关系**双重门控（判定见 showGitBubble）。
-        // **编辑态不出**（D-v）：顶栏已有「保存」、返回即取消，抽屉只会盖住编辑面。
-        if (!editing && showGitBubble(effectiveMode, gitBallRelation)) {
-            GitWorkbenchSheet(
-                stage = gitPanelStage,
-                onStageChange = { gitPanelStage = it },
-                git = localGit,
-                subtitle = "$owner/$repo",
-                modeLabel = effectiveMode?.let { stringResource(it.labelRes) }
-                    ?: stringResource(R.string.state_not_set),
-                onOpenMode = {
-                    modePickerForCommit = false
-                    showModePicker = true
-                },
-                onRefresh = { gitTick++ },
-                actions = buildList {
-                    if (!loading && error == null) {
-                        add(
-                            GitBubbleAction("edit", stringResource(R.string.action_edit), BranchbaseIcons.Filled.Edit) {
-                                editing = true
-                                draft = content
-                                // 草稿恢复检测（P2-1）：存在未提交草稿且与远端不同 → 决策页
-                                val saved = loadDraft()
-                                if (saved != null && saved != content) {
-                                    page = FilePage.Draft(
-                                        listOf(
-                                            DraftInfo(
-                                                path,
-                                                context.getString(R.string.label_local_draft),
-                                                saved.lines().size,
-                                                draftRemoteChanged(),
-                                            ),
-                                        ),
-                                    )
-                                }
-                            },
-                        )
-                    }
-                    add(
-                        GitBubbleAction(
-                            "branch",
-                            stringResource(R.string.nav_branch_manage),
-                            BranchbaseIcons.Filled.AccountTree,
-                        ) { onOpenBranchManage() },
-                    )
-                    add(
-                        GitBubbleAction(
-                            "sync",
-                            // 动作条只有一格宽：短标签 + 置灰，长句留给状态卡
-                            stringResource(R.string.nav_local_branch_sync),
-                            BranchbaseIcons.Filled.Sync,
-                            enabled = localGit.exists,
-                        ) { onOpenLocalSync() },
-                    )
-                },
-                more = listOf(
-                    GitBubbleAction(
-                        "refresh",
-                        stringResource(R.string.action_refresh),
-                        BranchbaseIcons.Filled.Refresh,
-                    ) { gitTick++ },
-                ),
-                // 文件页没有底部导航栏：只留手势条
-                bottomInset = 24.dp,
-                content = { kind, height ->
-                    GitPanelContent(
-                        kind = kind,
-                        onSelect = { gitPanelStage = GitPanelStage.Expanded(it) },
-                        git = localGit,
-                        refreshTick = gitTick,
-                        host = host,
-                        token = token,
-                        owner = owner,
-                        repo = repo,
-                        onRefresh = { gitTick++ },
-                        onOpenSync = onOpenLocalSync,
-                        // 分支管理出口 —— 那正是「有后果的动作落既有页面」的出口
-                        onOpenBranches = onOpenBranchManage,
-                        // 加深出口：真正的长任务在本页跑（与代码页同一份运行器）
-                        onDeepen = deepen::start,
-                        // 只读的 diff 出口：改动清单一行 / 提交图一行 / 文件历史一行
-                        onOpenDiff = { p -> page = FilePage.LocalDiff(path = p) },
-                        onOpenCommitDiff = { sha -> page = FilePage.LocalDiff(sha = sha) },
-                        // 合并（阶段 5）：三个出口与代码页一一对应；动作在本页跑（面板零写操作）
-                        onMerge = { page = FilePage.Merge },
-                        onResumeMerge = { page = FilePage.MergeConflict },
-                        onAbortMerge = {
-                            scope.launch {
-                                runMergeAbort(
-                                    context = context,
-                                    flow = mergeFlow,
-                                    repoDir = localRepoDir(context, owner, repo),
-                                    repoName = repo,
-                                    onFeedback = { text, ok -> feedback = Feedback(text, ok) },
-                                    onChanged = { gitTick++ },
-                                )
-                            }
-                        },
-                        // 「文件历史」档要看的就是正在看的这个文件 ——
-                        // 漏了它这一档会退化成「请去文件里看」，而这一页**就是**那个文件页
-                        filePath = path,
-                        // 四个写出口（§3.6）：与代码页一一对应。面板只画胶囊，
-                        // 后果弹窗与四个目的地都由本页承担（`outletFlow`）
-                        onCommit = { outletFlow.pending = GitOutlet.Commit },
-                        onUndo = { outletFlow.pending = GitOutlet.Undo },
-                        // 自持仓库没有「上游」这件事：传 null 整枚不画（判定见 upstreamRel）
-                        onUpstream = if (upstreamRel?.showsEntry == false) {
-                            null
-                        } else {
-                            ({ outletFlow.pending = GitOutlet.Upstream })
-                        },
-                        // 上游探测结果也管工作区那行「未设置上游」：自持仓库不画那行
-                        upstream = upstreamRel,
-                        height = height,
-                    )
-                },
-            )
-        }
-
         // ── 反馈条（本页的 28 处 `feedback = Feedback(...)` 唯一的读取点）──
         // 此前这些写入没有任何界面承接：提交成功/失败、草稿保存、提交模式切换、冲突另存、
         // 工作台各动作的结果全都静默消失 —— 用户只能靠列表有没有变来猜。
@@ -915,6 +793,104 @@ fun FileViewerScreen(
     // 四个写出口的「后果弹窗」（§3.6）：与代码页同一个位置、同一个理由 ——
     // 它是在工作台里点出来的，而那一档随时可能因为换页而不在组合里；
     // 弹窗只负责说清后果，真正的动作交给 openOutletDestination 送去的决策页
+    // ── Git 侧栏宿主上报（§6.2.1 ⑦）：页面 → 根层 ────────────────────────────────
+    //
+    // 文件页是唯一有**文件上下文**的页面（「文件历史」组件只在有 `filePath` 时声明），
+    // 所以它自己向根层报上下文。编辑态与决策页覆盖时**不在场**（侧栏会盖住编辑面 / 决策页）。
+    val gitRailHost = LocalGitRailHost.current
+    // 身份**必须含仓库**：否则换仓库时新旧两页的 token 相同，旧页的 `onDispose` 会把新页清掉
+    val railToken = "$owner/$repo|file:$path"
+    val railPresent = page == FilePage.None && !editing
+    val railActive = LocalPageActive.current
+    val railPage = if (railPresent) {
+        GitRailPage(
+            pageToken = railToken,
+            owner = owner,
+            repo = repo,
+            host = host,
+            token = token,
+            login = com.branchbase.core.AccountStore.currentLogin(context),
+            mode = effectiveMode,
+            relation = gitBallRelation,
+            filePath = path,
+            active = railActive,
+            refreshTick = gitTick,
+            upstream = upstreamRel,
+            defaultBranch = defaultBranch,
+            onRefresh = { gitTick++ },
+            onPickMode = {
+                modePickerForCommit = false
+                showModePicker = true
+            },
+            onOpenBranchManage = onOpenBranchManage,
+            // 文件页没有分支对比的落点（不给这一枚：`otherBranch` 留空，「更多」里就不画）
+            onOpenCompare = { _, _ -> },
+            onOpenLocalSync = onOpenLocalSync,
+            onCommit = { outletFlow.pending = GitOutlet.Commit },
+            onOpenForkDecision = { page = FilePage.ForkDecision },
+            onOpenUpstreamSetup = { page = FilePage.OutletUpstream },
+            onOpenRepo = onOpenRepo,
+            onForkToMyAccount = onForkToMyAccount,
+            onOpenDiff = { p -> page = FilePage.LocalDiff(path = p) },
+            onOpenCommitDiff = { sha -> page = FilePage.LocalDiff(sha = sha) },
+            onMerge = { page = FilePage.Merge },
+            onResumeMerge = { page = FilePage.MergeConflict },
+            onAbortMerge = {
+                scope.launch {
+                    runMergeAbort(
+                        context = context,
+                        flow = mergeFlow,
+                        repoDir = localRepoDir(context, owner, repo),
+                        repoName = repo,
+                        onFeedback = { text, ok -> feedback = Feedback(text, ok) },
+                        onChanged = { gitTick++ },
+                    )
+                }
+            },
+            onUndo = { outletFlow.pending = GitOutlet.Undo },
+            // 自持仓库没有「上游」这件事：传 null 整枚不画（判定见 upstreamRel）
+            onUpstream = if (upstreamRel?.showsEntry == false) {
+                null
+            } else {
+                ({ outletFlow.pending = GitOutlet.Upstream })
+            },
+            onDeepen = deepen::start,
+            // 「编辑」出口（原动作条第一枚）：草稿恢复检测与原来一字不差
+            onEditFile = if (!loading && error == null) {
+                {
+                    editing = true
+                    draft = content
+                    val saved = loadDraft()
+                    if (saved != null && saved != content) {
+                        page = FilePage.Draft(
+                            listOf(
+                                DraftInfo(
+                                    path,
+                                    context.getString(R.string.label_local_draft),
+                                    saved.lines().size,
+                                    draftRemoteChanged(),
+                                ),
+                            ),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+        )
+    } else {
+        null
+    }
+    // 每次重组都重报（回调闭包保持最新）；决策页 / 编辑态时按这一页的身份退场
+    SideEffect {
+        val railHost = gitRailHost ?: return@SideEffect
+        if (railPage != null) railHost.report(railPage) else railHost.absent(railToken)
+    }
+    // 文件页的 token 在这一页里不变：离开组合时连深链接武装状态 / 提示 / 在途流程一起清
+    DisposableEffect(gitRailHost) {
+        onDispose { gitRailHost?.clear(railToken) }
+    }
+
     outletFlow.pending?.let { outlet ->
         GitOutletDialog(
             outlet = outlet,
@@ -982,6 +958,35 @@ fun FileViewerScreen(
 
     // ── 决策页分发（覆盖主界面，处理完回主流程） ──
     when (val p = page) {
+        // 分叉决策页（动作段「拉取 / 推送」的 `nff` 出路）：与代码页 / 设置那条路同一屏
+        FilePage.ForkDecision -> {
+            ForkDecisionScreen(
+                repoName = repo,
+                repoDir = localRepoDir(context, owner, repo),
+                token = token,
+                onBack = { page = FilePage.None },
+                onResolved = { msg ->
+                    msg?.takeIf { it.isNotBlank() }?.let { feedback = Feedback(it, true) }
+                    gitTick++
+                    page = FilePage.None
+                },
+                onMergeRemote = { target ->
+                    scope.runMerge(
+                        context = context,
+                        flow = mergeFlow,
+                        repoDir = localRepoDir(context, owner, repo),
+                        repoName = repo,
+                        target = target,
+                        token = token,
+                        onFeedback = { text, ok -> feedback = Feedback(text, ok) },
+                        onChanged = { gitTick++ },
+                    )
+                },
+                mergeRunning = mergeFlow.running,
+                reloadKey = gitTick,
+            )
+            return
+        }
         // 本地 diff 页（只读）：与本页的编辑 / 草稿 / 提交完全无关，看完就回
         is FilePage.LocalDiff -> {
             LocalDiffScreen(
@@ -1344,6 +1349,11 @@ private sealed interface FilePage {
 
     /** 上游设置（首次 push）。 */
     data object OutletUpstream : FilePage
+
+    /**
+     * 分叉决策页（动作段「拉取 / 推送」被远端拒推后进这里）：与代码页 / 设置那条路同一个页面。
+     */
+    data object ForkDecision : FilePage
 
     /** 「删除整个仓库」的收尾页（回退的选项 ②）；带上没推送的提交。 */
     data class OutletDeleteWarn(val unpushed: List<UnpushedCommit>) : FilePage

@@ -307,6 +307,21 @@ object RepoRelationRules {
     /** 星标点击后的目标态（乐观更新的依据）。 */
     fun starredAfterToggle(current: Boolean): Boolean = !current
 
+    /**
+     * 仓库名是否合 GitHub 的命名规则（§7.7.1 第 2 条）：
+     * **不超过 100 个字符**，且**只能包含 ASCII 字母、数字与 `.` `-` `_`**（再加非空）。
+     *
+     * [GitHub Docs · Creating a new repository](https://docs.github.com/en/enterprise-cloud@latest/repositories/creating-and-managing-repositories/creating-a-new-repository)：
+     * 「The repository name must not exceed 100 characters, and can only contain ASCII letters,
+     * digits, and the characters ., -, and _.」
+     *
+     * 只做这两条 + 非空，**不自己发明**额外规则；服务端仍可能 422（保留名），那时如实报错。
+     */
+    fun isValidRepoName(name: String): Boolean =
+        name.isNotEmpty() && name.length <= 100 && name.all {
+            it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '.' || it == '-' || it == '_'
+        }
+
     /** 星标计数在切换后的增量。 */
     fun starDelta(after: Boolean): Long = if (after) 1L else -1L
 

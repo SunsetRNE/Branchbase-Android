@@ -69,7 +69,7 @@ internal data class CompareInfo(val aheadBy: Int, val behindBy: Int, val status:
 /**
  * 某个同步模式在当前预览结论下是否可选。
  *
- * 抽成纯函数（不碰 Compose 状态）以便单测 —— 与 `showGitBubble` / `pageIsCurrent` 同一套做法。
+ * 抽成纯函数（不碰 Compose 状态）以便单测 —— 与 `showGitRail` / `pageIsCurrent` 同一套做法。
  */
 internal data class SyncModeAvailability(
     /** 「合并」：只要源确实领先就有意义。 */

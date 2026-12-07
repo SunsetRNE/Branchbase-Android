@@ -617,7 +617,7 @@
     <string name="state_commit_no_subject">(no commit message)</string>
     <string name="state_file_history_empty">No commits for this file yet</string>
     <string name="error_file_history_load_failed">Failed to load file history: %1$s</string>
-    <string name="note_file_history_needs_file">File history needs a file — open one from the code page and the Git bubble there shows its history.</string>
+    <string name="note_file_history_needs_file">File history needs a file — open one from the code page.</string>
     <string name="note_file_history_remote">The local clone is shallow, so this is the remote history — deepen it to browse offline and open each change</string>
     <string name="label_git_graph">Commit graph</string>
     <string name="state_git_view_pending">Soon</string>
@@ -1985,6 +1985,32 @@
     <string name="fork_error_not_logged_in">Sign in to fork this repository</string>
     <string name="fork_error_own_repository">You cannot fork your own repository</string>
     <string name="fork_error_already_forked">You have already forked this repository</string>
+    <!-- Side-rail Git host: no-write hint / push re-check -> confirm -> rename -> origin retarget. -->
+    <string name="note_no_write_permission">You don\'t have write access to this repository.</string>
+    <string name="action_fork_to_my_account">Fork to my account</string>
+    <string name="action_open_my_fork">Open my fork</string>
+    <string name="note_open_my_fork">You already have your own fork, %1$s.</string>
+    <string name="state_nothing_to_push">Nothing to push</string>
+    <string name="confirm_push_fork_title">No write access — create a fork for this push?</string>
+    <string name="confirm_push_fork_body">Your account has no write access to %1$s. Confirming creates the fork %2$s and pushes there; the local repository\'s origin will point at it and the previous remote is kept as upstream. Cancel to push nothing and create nothing.</string>
+    <string name="confirm_push_existing_fork_body">Your account has no write access to %1$s. You already have the fork %2$s, so this push goes there; the local repository\'s origin will point at it and the previous remote is kept as upstream. Cancel to push nothing and create nothing.</string>
+    <string name="action_push_to_fork">Create fork and push</string>
+    <string name="action_push_to_existing_fork">Push to my fork</string>
+    <string name="error_cannot_confirm_permission">Couldn\'t confirm your access (network or service error). Try again.</string>
+    <string name="error_cannot_check_name">Couldn\'t check whether this name is available. Try again.</string>
+    <string name="error_name_invalid">The name can only contain letters, digits and . - _ , and must be at most 100 characters.</string>
+    <string name="rename_fork_title">You already have a repository with this name</string>
+    <string name="note_name_taken_not_fork">%2$s under %1$s is not a fork of this repository; pick another name to continue.</string>
+    <string name="state_origin_now_points_to">The local repository\'s origin now points at %1$s; the previous remote is kept as upstream.</string>
+    <string name="state_checking_push_permission">Checking push access…</string>
+    <string name="state_origin_upstream_conflict">The local repository\'s origin now points at %1$s; the previous remote (%2$s) could not be kept as upstream — an upstream already points elsewhere and was left untouched.</string>
+    <string name="state_origin_no_upstream">The local repository\'s origin now points at %1$s; upstream was left untouched this time — there was no remote to begin with, or origin already pointed at this fork.</string>
+    <string name="state_fork_created_not_pushed">The fork was created but nothing was pushed; push again when you need it.</string>
+    <string name="note_upstream_not_set_after_push">The branch upstream wasn\'t set automatically; you can set it under \"Set upstream\".</string>
+    <string name="error_fork_failed">Couldn\'t create the fork: %1$s</string>
+    <string name="cd_git_status_capsule">Branch %1$s, %2$s changed files, %3$s ahead, %4$s behind</string>
+    <string name="cd_current_commit_mode">Current commit mode: %1$s</string>
+    <string name="cd_git_dirty_badge">%1$s changed files in the working tree</string>
 
     <!-- Star / watch / fork write failures (`RepoActions` returns `String?`, null = success).
          Resolved in the execution layer, which already holds a Context. -->
@@ -2153,6 +2179,7 @@
     <!-- git-layer stable codes (`EngineError.kt` CODE_TABLE, 1.4.20). -->
     <string name="engine_error_nff">The remote has new commits (diverged): pull and merge first, then push.</string>
     <string name="engine_error_auth_failed">Authentication failed: invalid token, no access to this repository, or sign in again.</string>
+    <string name="engine_error_remote_denied">The remote rejected this request (403): no write access, or rate-limited.</string>
     <string name="engine_error_locked">The repository is locked (a lock file was not released): try again later.</string>
     <string name="engine_error_not_git_repo">This is not a git repository (or the directory is gone).</string>
     <string name="engine_error_repo_open_failed">The local repository cannot be opened: it may have been moved or deleted; clone it again.</string>

@@ -1868,6 +1868,32 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitPushSetUpstr
     })
 }
 
+/// 复刻补全推送：原远端保留为 `upstream`、`origin` 改指向复刻、推送；失败回滚 `origin`。
+/// （返回空串=成功；`ERROR:NFF`=远端领先被拒；`ERROR:REMOTE_DENIED`=403；其余为失败原因）
+/// 参数：dir, forkUrl, branch, token(可空)
+#[no_mangle]
+pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGitPushToFork<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    dir: JString<'local>,
+    fork_url: JString<'local>,
+    branch: JString<'local>,
+    token: JString<'local>,
+) -> jstring {
+    jni_guard_string!(env, {
+        let dir = jstr(&mut env, &dir);
+        let fork_url = jstr(&mut env, &fork_url);
+        let branch = jstr(&mut env, &branch);
+        let token = jstr(&mut env, &token);
+        let token_opt = if token.is_empty() { None } else { Some(token.as_str()) };
+        // 成功时原样回传结果串（`FORKPUSH upstream=… upstream_set=…`）：壳侧据此选文案，
+        // 不再无条件说「原远端已保留为 upstream」
+        let result: crate::error::Result<String> =
+            crate::git::push_to_fork(&dir, &fork_url, &branch, token_opt);
+        into_jstring(&mut env, result)
+    })
+}
+
 /// 敏感信息本地扫描（返回 JSON 数组 [{line,kind,mask}]；不上传任何内容）
 /// 参数：text
 #[no_mangle]

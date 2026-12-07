@@ -167,6 +167,14 @@ class ImeInsetsTest {
         )
         val fork = source("src/main/java/com/branchbase/ui/repository/RepoRelationSheets.kt")
         assertTrue("复刻名称所在的 ModalBottomSheet 必须自己 imePadding()", fork.contains("imePadding()"))
+        val rename = source("src/main/java/com/branchbase/ui/repository/GitRailPushFlow.kt")
+        val renameAt = rename.indexOf("private fun GitRailRenameDialog(")
+        assertTrue("找不到改名弹窗", renameAt >= 0)
+        val renameBody = rename.substring(renameAt)
+        assertTrue(
+            "改名弹窗用系统 AlertDialog（窗口自己 resize / pan，不叠 imePadding）",
+            renameBody.contains("AlertDialog(") && !renameBody.contains("imePadding("),
+        )
     }
 
     // ── ⑤ 覆盖：每个输入框文件都要有归属 ───────────────────────────────────────
@@ -226,6 +234,7 @@ class ImeInsetsTest {
             "src/main/java/com/branchbase/ui/repository/ReleaseEditParts.kt",
             "src/main/java/com/branchbase/ui/repository/ReleaseNotesEditor.kt",
             "src/main/java/com/branchbase/ui/repository/RepoRelationSheets.kt",
+            "src/main/java/com/branchbase/ui/repository/GitRailPushFlow.kt",
             "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt",
             "src/main/java/com/branchbase/ui/repository/WorkflowDispatchScreen.kt",
             "src/main/java/com/branchbase/ui/settings/SettingsRow.kt",
@@ -279,6 +288,7 @@ class ImeInsetsTest {
          */
         val SYSTEM_DIALOG_FILES = setOf(
             "src/main/java/com/branchbase/ui/repository/BranchManageScreen.kt",
+            "src/main/java/com/branchbase/ui/repository/GitRailPushFlow.kt",
             "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt",
         )
     }

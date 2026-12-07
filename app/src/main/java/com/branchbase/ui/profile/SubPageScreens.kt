@@ -119,6 +119,9 @@ import com.branchbase.ui.notification.rememberSystemNotificationState
 import com.branchbase.ui.repository.CloneDialogState
 import com.branchbase.ui.repository.CloneProgressDialog
 import com.branchbase.ui.repository.GIT_WORKBENCH_LOG_TAG
+import com.branchbase.ui.repository.LocalSyncOutcome
+import com.branchbase.ui.repository.runLocalPull
+import com.branchbase.ui.repository.runLocalPush
 import com.branchbase.ui.repository.RepoDeepLink
 import com.branchbase.ui.repository.RepoRelation
 import com.branchbase.ui.repository.labelRes
@@ -1394,41 +1397,33 @@ fun LocalRepoScreen(
         onOpenInApp(RepoDeepLink(owner, repoName, openGitPanel = true))
     }
 
-    /** pull 三态：成功 / 分叉（→ Fork 决策页）/ 失败。 */
+    /** pull 三态：成功 / 分叉（→ Fork 决策页）/ 失败。运行逻辑在 [runLocalPull]（A 链路共用）。 */
     fun doPull(name: String) {
         scope.launch {
             feedback = null
-            val taskId = TaskStore.start(context, TaskKind.PULL, context.getString(R.string.action_update_repo, name))
-            val pullResult = withContext(Dispatchers.IO) { RustBridge.gitPullDetailed(dirOf(name), token) }
-            // 错误同时落日志：UI 的 feedback 一闪而过无法回看，日志才能事后定位
-            Logger.net("git pull ($name) → ${pullResult ?: "成功"}", "LocalGit")
-            when (pullResult) {
-                null -> { TaskStore.success(context, taskId, context.getString(R.string.state_updated)); feedback = context.getString(R.string.toast_updated, name) }
-                "nff" -> { TaskStore.fail(context, taskId, context.getString(R.string.state_diverged_needs_decision)); page = LocalPage.Fork(name) }
-                else -> {
-                    TaskStore.fail(context, taskId, context.engineErrorOrRaw(pullResult))
-                    feedback = context.getString(R.string.error_update_failed, context.engineErrorOrRaw(pullResult))
-                }
+            when (val outcome = runLocalPull(context, dirOf(name), name, token)) {
+                LocalSyncOutcome.Success -> feedback = context.getString(R.string.toast_updated, name)
+                LocalSyncOutcome.Diverged -> page = LocalPage.Fork(name)
+                LocalSyncOutcome.NeedsUpstream -> Unit
+                is LocalSyncOutcome.Failed ->
+                    feedback = context.getString(R.string.error_update_failed, outcome.reason)
             }
         }
     }
 
-    /** push 三态：无 upstream 先引导设置（P2-2），被拒 → Fork 决策页。 */
+    /** push 三态：无 upstream 先引导设置（P2-2），被拒 → Fork 决策页。运行逻辑在 [runLocalPush]。 */
     fun doPush(name: String) {
         scope.launch {
             feedback = null
-            val st = withContext(Dispatchers.IO) { RustBridge.gitStatus(dirOf(name))?.let { parseGitStatus(it) } }
-            if (st == null) { feedback = context.getString(R.string.error_repo_status_engine_unavailable); return@launch }
-            if (!st.hasUpstream) { page = LocalPage.Upstream(name); return@launch }
-            val taskId = TaskStore.start(context, TaskKind.PUSH, context.getString(R.string.action_push_repo, name))
-            val pushResult = withContext(Dispatchers.IO) { RustBridge.gitPushDetailed(dirOf(name), token, st.branch) }
-            Logger.net("git push ${st.branch} ($name) → ${pushResult ?: "成功"}", "LocalGit")
-            when (pushResult) {
-                null -> { TaskStore.success(context, taskId, context.getString(R.string.toast_pushed_branch, st.branch)); feedback = context.getString(R.string.toast_pushed, name) }
-                "nff" -> { TaskStore.fail(context, taskId, context.getString(R.string.state_push_rejected)); page = LocalPage.Fork(name) }
-                else -> {
-                    TaskStore.fail(context, taskId, context.engineErrorOrRaw(pushResult))
-                    feedback = context.getString(R.string.error_push_failed, context.engineErrorOrRaw(pushResult))
+            when (val outcome = runLocalPush(context, dirOf(name), name, token)) {
+                LocalSyncOutcome.Success -> feedback = context.getString(R.string.toast_pushed, name)
+                LocalSyncOutcome.Diverged -> page = LocalPage.Fork(name)
+                LocalSyncOutcome.NeedsUpstream -> page = LocalPage.Upstream(name)
+                // 状态读不到（raw 为空）时沿用原来那句「引擎不可用」，不包成「推送失败」
+                is LocalSyncOutcome.Failed -> feedback = if (outcome.raw.isBlank()) {
+                    outcome.reason
+                } else {
+                    context.getString(R.string.error_push_failed, outcome.reason)
                 }
             }
         }

@@ -85,30 +85,29 @@ class FloatingLayeringTest {
     }
 
     @Test
-    fun `Git 抽屉与消息页贴底件读同一个让位值`() {
-        val repo = code(repoPath)
+    fun `侧栏提示条与消息页贴底件读同一个让位值`() {
+        // 贴底抽屉（GitWorkbenchSheet）已删除：它那份 `barReserved` / `NonFloatingSheetGap`
+        // 随载体一起退场（侧栏在根层，让位由容器读同一个 `LocalFloatingBarReservedHeight`）。
+        // 留在根层的 Git 覆盖物是**提示条**（无写权限提示 / 推拉结果），它不许写死 dp。
+        val rail = code("src/main/java/com/branchbase/ui/repository/GitRailContribution.kt")
         assertTrue(
-            "Git 抽屉必须读壳子实测的让位高度（415 起是 compositionLocalOf）",
-            repo.contains("val barReserved = LocalFloatingBarReservedHeight.current"),
-        )
-        assertTrue(
-            "让位值要真的传给抽屉（占位形态下发 0 时退回贴边留白）",
-            repo.contains("bottomInset = sheetBottomInset") &&
-                repo.contains("if (barReserved > 0.dp) barReserved else NonFloatingSheetGap"),
+            "提示条必须读壳子实测的让位高度（与侧栏 / 组件页同一条让位线）",
+            rail.contains("LocalFloatingBarReservedHeight.current"),
         )
         assertFalse(
-            "不许再按「悬浮 / 占位」写死抽屉让位（72dp 与实测的 ≈88dp 差一截，动作条被压住）",
-            repo.contains("if (floatingBar) 72.dp else 8.dp") ||
-                repo.contains("bottomInset = if (floatingBar)"),
+            "不许写死让位高度",
+            rail.contains("padding(bottom = 80.dp)") || rail.contains("padding(bottom = 72.dp)"),
         )
-        assertTrue(
-            "占位形态的贴边留白要有名字（不许再散落一个裸 8dp）",
-            repo.contains("private val NonFloatingSheetGap = 8.dp"),
+        val repo = code(repoPath)
+        assertFalse(
+            "贴底抽屉已删除：仓库页不再持有它那份让位值",
+            repo.contains("val barReserved = LocalFloatingBarReservedHeight.current") ||
+                repo.contains("NonFloatingSheetGap"),
         )
 
         val notif = code(notifScreenPath)
         assertTrue(
-            "消息页多选条 / 撤销条仍按同一个值让位（与 Git 抽屉同一条契约）",
+            "消息页多选条 / 撤销条仍按同一个值让位（与侧栏同一条契约）",
             notif.contains("barReserved = LocalFloatingBarReservedHeight.current") &&
                 notif.contains("padding(bottom = barReserved)"),
         )

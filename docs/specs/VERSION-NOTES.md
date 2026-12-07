@@ -390,6 +390,43 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       `:feature-browse` 的 `TranslateBubbleSession` 多一个带默认值的方法）。**真机未验**（根层 `PageBackHandler` 优先级、
       modal 组件页 + tablist 的焦点顺序、`hiddenLayerIsolation` 盖住整棵正文子树、握柄拖动 vs 系统侧滑返回、让位线在真机三壳切换下的稳定性）。
 
+⑭ **三段式侧边工作栏：Git 宿主换载体 + 无写权限补全 + 最小 Rust 远端能力**（2026-12-07，versionCode 482）：480 设计单落代码的**第二半** ——
+   贴底抽屉 `GitWorkbenchSheet.kt`（562 行）整块删除，Git 工作台换成侧栏的四枚组件 + 组件页；门控从「模式 **且** 可写」改成「**只模式**」；
+   无写权限从「整枚球不出现」改成「提示 + 复刻补全」。**本单改了 core → `.so` 只能 CI 交叉编译，真机验收一律装 CI 的 beta 包。**
+   ① **宿主接线**：`GitRailHost`（页面经 `LocalGitRailHost` 上报上下文）+ `GitRailContribution`（三段声明 + 根层提示条 + 弹窗）；
+      一条侧栏两个宿主共存（注册表合并，翻译在前、Git 在后）；侧栏身份 token **带仓库**（`$owner/$repo|…`，换仓库整体收起）；
+      深链接（设置 → 本地仓库的「进入」）**等「工作区」组件真的声明出来再开**（首帧 `localGit` 未加载，当帧开会被声明收敛立刻收掉）且只武装一次；
+      决策 / 登录类全屏页不在场（§4.13）；上报**只在上下文摘要变了时才写 state**（回调走非 state 的最新上下文，避免根层重组循环）。
+   ② **② 段四枚的声明规则**：提交图 / 引用树 = 仓库级（所有仓库页都声明）；文件历史只在有 `filePath` 的页面；工作区只在本地工作区存在时。
+      `GitPanelContent` 签名一字未动，`panelViewAreaHeight` 按组件页实测高度重算；`GitPanelStage` 降级为兼容映射（`panelDepth` / `panelBack` /
+      `panelDirection` 保留给旧调用点）；两档拖动取消。
+   ③ **③ 段四枚**：拉取 / 推送走 A 链路（`LocalRepoPushPull.kt` 共用运行器：任务中心 `TaskKind.PULL` / `PUSH` + `nff` → Fork 决策页 + 上游引导；
+      仓库页新增 `RepoRoute.ForkDecision` / `UpstreamSetup`）；「提交」只触发 `outletFlow.pending = GitOutlet.Commit`（后果弹窗 → `StageCommitScreen`）；
+      「推送」长按 / 无障碍自定义动作展开二级（set-upstream / `reset --hard origin` / 合并远端分支 / 加深历史，仍是入口）；分叉态两枚都不静默置灰；
+      「刷新」进「更多」（§7.8 第 13 条：胶囊的点击已被提交模式切换占用）。
+   ④ **无写权限**（§5.3）：侧栏仍出现、拉取照常、本地提交照常不弹提示；推送走「二次判定（现查 `GET /repos/{o}/{r}` → `canPush`，
+      判定对象是**本地 `origin` 指向的仓库**，不是页面仓库）→ 确认弹窗（默认创建 fork / 已有复刻变体 / 组织禁用不弹框只给原因 /
+      判定失败不弹框给重试 / `LIST_ONLY` 不弹创建框）→ 同名四态（`GET /repos/{login}/{name}` 保留响应体）→ 改名弹窗（预填、红色、可用变绿、
+      确认按钮只在可用时可点、输入时 450 ms 防抖查 + 确认时再查一次、命名规则对齐 GitHub）→ `createFork` → `gitPushToFork` → 反馈按 upstream 结局如实写」；
+      403 = Rust 稳定码 `REMOTE_DENIED` + 壳侧重查权限，确认无写权限才进同一弹窗；**取消 / 离开页面 / 换页都会取消在途流程**（`job.cancel()` +
+      `cancelled` 闸门在 `createFork` 与 `pushToFork` 之前）；其它写出口统一「提示 + 复刻 / 打开我的复刻」。
+   ⑤ **Rust（core）**：`push_to_fork(dir, fork_url, branch, token) -> Result<String>` —— 原远端**只在 `upstream` 不存在时创建**
+      （已存在且指向别处绝不动它）、`origin`（含 `pushurl`）改指向复刻、推送成功后设上游、**任何失败都回滚 `origin`**
+      （原本没有 origin 时删掉加的那一个；原本存在但没有 url 的 origin 配置绝不删）；**设上游失败不回滚**（推送已进复刻，返回 `upstream_set=failed`）；
+      返回 `FORKPUSH upstream=<created|same|conflict|none> upstream_set=<ok|failed>`。`push_set_upstream` 一字未改。
+      新增稳定码 `REMOTE_DENIED`（403 与 401 / 凭据失效分开，排在 NFF 判定之前；`is_remote_denied` 收紧上下文词）。新增 JNI `nativeGitPushToFork`
+      （形参个数未变，`JniSignatureTest` 绿）；`EngineError.kt` / `core-json` 加码与中英文案。
+   ⑥ **走查与修复（两轮）**：第一轮找出 8 条 🔴 —— 取消不会停掉在途协程（仍会建 fork / 改 `origin` / 推送）、`upstream` 已存在且指向别处被静默覆盖、
+      `set_upstream` 失败也回滚 `origin` 并报失败、反馈文案无条件声称「已保留为 upstream」、`railToken` 不含仓库、深链接武装永不复位、
+      决策页被判成 Present、「取消 = 什么都没发生」是假绿 —— 全部已修并补钉子。第二轮复审确认这些都落地，又找出 1 条新的 🔴
+      （`SideEffect` 重报 → 根层重组 / 可能帧帧循环）、离页不取消在途流程、`none` 结局文案在 2/3 情形下不实 —— 也已修
+      （`report()` 只在摘要变时写 state、回调走最新上下文；`pushFlow.pageToken` 身份比对；`none` 文案改成三种情况都成立的说法）。
+   ⑦ **实测**：`:app` **1707 / 0 / 1**（481 基线 1698 / 0 / 1）；`assembleDebug` 成功（**34,844,736 B**，`versionCode=482`，
+      class_defs 26,212、`Lcom/branchbase/*` 7,542）；`cargo check --all-targets` 绿（**`cargo test` 本机跑不了** ——
+      `git2::Repository::init` 在本机 tmpfs 上失败，基线 HEAD 同样失败；`push_to_fork` 的 4 条集成测试由 CI 验）；
+      `check-i18n --min-coverage 100` / `variants-test.sh` / `variant-matrix.py --check` 通过；perfBeta 本机**未跑完**（R8 阶段 20 分钟超时，CI Beta 覆盖）。
+      **真机未验**（`gitPushToFork` 的回滚与 `upstream` 保留、403 的真实错误文本形状、重组循环、268–360 dp 组件页里四档视图在英文界面、TalkBack 下长按 / 自定义动作）。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -2025,8 +2062,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：481 → 424）
+## 三、`versionCode` 流水（当前：482 → 424）
 
+- **482**：三段式侧边工作栏的 **Git 宿主换载体 + 无写权限补全 + 最小 Rust 远端能力** —— 贴底抽屉整块删除、门控改「只模式」、
+  推送走「二次判定 → 确认弹窗 → 同名判定 → 改名弹窗 → `createFork` → `gitPushToFork`」、core 新增 `push_to_fork`（原远端保留为 `upstream`、
+  `origin` 改指向、失败回滚、设上游失败不回滚）与 `REMOTE_DENIED` 稳定码；`:app` 1707 / 0 / 1、`assembleDebug` 34,844,736 B、
+  `cargo check` 绿（`cargo test` 本机环境跑不了，集成测试由 CI 验）；**改了 core，真机验收装 CI 的 beta 包**；真机未验。
 - **481**：三段式侧边工作栏的**容器（`:ui-kit` 新包 `com.branchbase.uikit.rail`）+ 翻译宿主（`:translate` 依赖升级 + `:app` 根层宿主）落地** ——
   480 设计单落代码的第一半；旧翻译悬浮球 / 工具面板整块替换；契约先行（规格 §6.2.1），九条待答全部落地（§7.3.2 / §7.4.1 /
   §7.5.1 / §7.6.1 / §7.7.1 + §7.8 默认 12 条）；`:app` 1698 / 0 / 1、`:ui-kit` 92 / 0 / 0、`:translate` 179（9 条已知红测）、

@@ -26,6 +26,9 @@ import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.hiddenLayerIsolation
 import com.branchbase.ui.profile.addressLabelRes
+import com.branchbase.ui.repository.GitRailContribution
+import com.branchbase.ui.repository.LocalGitRailHost
+import com.branchbase.ui.repository.rememberGitRailHost
 import com.branchbase.ui.translate.AppTranslateRailStrings
 import com.branchbase.ui.translate.TranslateRailHost
 import com.branchbase.uikit.rail.RailDock
@@ -56,7 +59,7 @@ import com.branchbase.uikit.rail.railDepth
  * ## 它不负责什么
  *
  * 容器本身（握柄 / 三段 / 组件页 / 遮罩 / 状态机 / 注册表）在 `:ui-kit`；每个宿主只提供一个
- * `RailContribution`（`null` = 这个宿主此刻不在场）。481 只有翻译宿主；482 起 Git 宿主追加一行。
+ * `RailContribution`（`null` = 这个宿主此刻不在场）。481 是翻译宿主；482 起 Git 宿主并入同一条侧栏（注册表合并，§7.6）。
  */
 @Composable
 fun SideRailHost(
@@ -92,7 +95,7 @@ fun SideRailHost(
             stringResource(R.string.translate_provider_mymemory_label)
         }
 
-        val contribution = TranslateRailContribution(
+        val translateContribution = TranslateRailContribution(
             pageKey = translateHost.pageKey,
             pageBound = translateHost.pageBound,
             pageActive = translateHost.pageActive,
@@ -101,23 +104,55 @@ fun SideRailHost(
             onCommand = { command, arg -> translateHost.command(command, arg) },
         )
 
+        // Git 宿主（482）：页面经 `LocalGitRailHost` 把上下文报上来；这一枚**必须无条件调用** ——
+        // 它除了返回声明，还渲染根层的提示条与推送弹窗（`GitRailOverlays`）。
+        val gitRailHost = rememberGitRailHost()
+        val gitContribution = GitRailContribution(gitRailHost)
+
+        // 一条侧栏、两个宿主共存：按注册顺序（翻译在前、Git 在后）合并，容器自己跨宿主去重（§7.6）。
+        val contributions = listOfNotNull(translateContribution, gitContribution)
+
         // 页面切换（离开宿主页 / 换了一页）→ 侧栏整体收起；回来是收起态（§2.1 / §4.13）。
-        val pageToken = contribution?.pageToken ?: ""
-        LaunchedEffect(pageToken) { stage = RailStage.Collapsed }
+        // 深链接（设置 → 本地仓库的「进入」）例外：这一页第一次报上来时**要开「工作区」组件页** ——
+        // 但不能当帧就开：首帧 `localGit` 还没加载（`exists = false` → `git.workspace` 尚未声明），
+        // 当帧开会被下面的「声明变化收敛」立刻收成 `Expanded`，深链接就只剩「展开」。所以先挂起，
+        // 等那枚组件**真的声明出来**再开（见下面那个 effect）。
+        var pendingDeepLink by remember { mutableStateOf<String?>(null) }
+        val pageToken = contributions.joinToString("|") { it.pageToken }
+        LaunchedEffect(pageToken) {
+            pendingDeepLink = gitRailHost.consumeDeepLink()?.componentId
+            stage = RailStage.Collapsed
+        }
+        // 兜底：同一页上重复深链接（页面身份没变，只有深链接序号变了）。
+        LaunchedEffect(gitRailHost.deepLink?.seq) {
+            gitRailHost.consumeDeepLink()?.let { pendingDeepLink = it.componentId }
+        }
 
         // 声明变化 → 选中组件不再声明的那一枚收起（条件件消失时组件页必须跟着收起，§3.5）。
-        val declaredIds = contribution?.components?.map { it.id }?.toSet() ?: emptySet()
-        LaunchedEffect(declaredIds) { stage = railAfterDeclarationChange(stage, declaredIds) }
+        val declaredIds = contributions.flatMap { it.components }.map { it.id }.toSet()
+        LaunchedEffect(pendingDeepLink, declaredIds) {
+            val want = pendingDeepLink ?: return@LaunchedEffect
+            if (want in declaredIds) {
+                stage = RailStage.Sheet(want)
+                pendingDeepLink = null
+            }
+        }
+        LaunchedEffect(declaredIds) {
+            // 深链接在途的那一帧不参与收敛（否则会把刚要开的组件页收掉）。
+            if (pendingDeepLink == null) stage = railAfterDeclarationChange(stage, declaredIds)
+        }
 
         // 根层只挂这一个返回处理器：Collapsed 时不拦，交给页面自己的链路。
         PageBackHandler(enabled = railDepth(stage) > 0) { stage = railBack(stage) }
 
+        // 页面（仓库页 / 文件页）经它把 Git 上下文报给宿主；拿不到时页面不报 = 侧栏不在场。
+        CompositionLocalProvider(LocalGitRailHost provides gitRailHost) {
         Box(modifier) {
             // 组件页是 modal：遮罩挡住触摸，就该同样挡住读屏焦点（§4.11）。
             Box(Modifier.fillMaxSize().hiddenLayerIsolation(isCurrent = railDepth(stage) < 2)) {
                 content()
             }
-            if (contribution != null) {
+            if (contributions.isNotEmpty()) {
                 SideRail(
                     stage = stage,
                     onStageChange = { stage = it },
@@ -126,7 +161,7 @@ fun SideRailHost(
                         if (next.side != side) setSideRailDockSide(context, next.side)
                         yFraction = next.yFraction
                     },
-                    contributions = listOf(contribution),
+                    contributions = contributions,
                     bottomReserved = LocalFloatingBarReservedHeight.current,
                     collapseLabel = stringResource(R.string.action_collapse),
                     expandLabel = stringResource(R.string.rail_expand),
@@ -134,6 +169,7 @@ fun SideRailHost(
                     onLog = { event -> Logger.ui(railLogMessage(event), SIDE_RAIL_LOG_TAG) },
                 )
             }
+        }
         }
     }
 }

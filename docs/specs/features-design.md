@@ -203,7 +203,7 @@
 ## 5. 提交与本地仓库
 
 - **三种提交模式**：单文件 / 多文件 / 本地仓库（对齐 GitHub 官方行为）。
-- **Git 悬浮球只在「本地仓库（Git）」模式显示**：判定收在 `showGitBubble(mode)`（`ui/repository/GitBubblePanel.kt:58`），
+- **Git 侧栏只在「本地仓库（Git）」模式出现**（482 起载体换成三段式侧边工作栏）：判定收在 `showGitRail(mode, relation)`（`ui/repository/GitBubblePanel.kt`，**只模式**；`relation` 只用于「写动作给不给提示」），
   三种模式都有单测 —— 另外两种直接调远端 API、本地没有工作树，球不显示。
 - 本地仓库模式下，球里给的是：就地切换提交模式、分支管理 / 对比、本地分支同步与刷新；
   徽标是本地工作树的**改动数 / 领先落后**。

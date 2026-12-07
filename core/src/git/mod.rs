@@ -22,18 +22,55 @@ fn classify_git_error(e: &git2::Error) -> Option<&'static str> {
     classify_git_message(e.message())
 }
 
+/// 远端是不是以 **HTTP 403** 拒绝了这次请求（没有写权限 / 被限流）。
+///
+/// 与 401 / 凭据失效（`AUTH_FAILED`）**分开**：壳侧要靠这个码决定「推送被拒后要不要
+/// 重新查一次权限、再决定要不要走复刻补全」（§5.3.3 的 ⑥）。以前两者同落 `AUTH_FAILED`，
+/// 壳拿不到状态码，只能去猜错误文本里有没有 "403"。
+///
+/// libgit2 在不同路径上吐的文本不一样，认得出来的形状：
+/// - `unexpected HTTP status code: 403` / `The requested URL returned error: 403` / `HTTP 403`；
+/// - GitHub smart HTTP 的原话：`remote: Permission to owner/repo.git denied to user.`、
+///   `remote: Write access to repository not granted.`。
+///
+/// 只认「`403` 作为独立词」**且**上下文里有 http / status / url / forbidden ——
+/// 避免把对象 id 里的 `403`（`object not found - no match for id (4031a5)`）、
+/// 以及「只是恰好提到 remote / push 的普通失败」误判成被拒。
+/// `permission to … denied` 那一支同样要求同现 `remote` 或 `.git`（GitHub smart HTTP 的原话
+/// 两者都有），本地的 `Permission denied`（写文件失败）不含 `permission to`，不会撞上。
+fn is_remote_denied(msg: &str) -> bool {
+    let m = msg.to_ascii_lowercase();
+    if m.contains("write access to repository not granted") {
+        return true;
+    }
+    if m.contains("permission to") && m.contains("denied") && (m.contains("remote") || m.contains(".git"))
+    {
+        return true;
+    }
+    let contextual = m.contains("http")
+        || m.contains("status")
+        || m.contains("url")
+        || m.contains("forbidden");
+    contextual
+        && m.split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|token| token == "403")
+}
+
 /// 把一段错误文本归到稳定码（`git2::Error` 与 push / pull 的 `&str` 共用这一份）。
 ///
-/// **顺序就是优先级**：认证 → 锁 → 远端缺失 → 未合并索引 → 签名缺失 → 数据损坏 → 写入失败 →
-/// 不是仓库 → 检出被挡。认不出返回 `None`（调用点再用自己的默认码，或保留原文）。
+/// **顺序就是优先级**：被远端拒绝（403）→ 认证 → 锁 → 远端缺失 → 未合并索引 → 签名缺失 →
+/// 数据损坏 → 写入失败 → 不是仓库 → 检出被挡。认不出返回 `None`（调用点再用自己的默认码，
+/// 或保留原文）。
 fn classify_git_message(msg: &str) -> Option<&'static str> {
     let m = msg.to_ascii_lowercase();
+    if is_remote_denied(&m) {
+        return Some("REMOTE_DENIED");
+    }
     if m.contains("authentication")
         || m.contains("invalid credentials")
         || m.contains("could not read username")
         || m.contains("could not read password")
         || m.contains("401")
-        || m.contains("403")
     {
         return Some("AUTH_FAILED");
     }
@@ -1704,6 +1741,204 @@ pub fn push_set_upstream(
     Ok(())
 }
 
+/// 复刻补全：把**原远端保留为 `upstream`**、`origin` 改指向复刻、推送当前分支；
+/// **推送失败**时把 `origin` 改回原样（`upstream` 保留），不留半截。
+///
+/// 与 [`push_set_upstream`] 的差别（两条都保留，各管各的）：
+/// - `push_set_upstream` 是「首次推送」：只保证 `origin` 指向给定地址并设上游，**没有**第二个远端；
+/// - 本函数是「建完复刻之后的那一次推送」：原远端**不删**，留作 `upstream`（跨复刻合并要用），
+///   并且推送失败时回滚 `origin` —— 用户点的是「推送」，不是「把我的远端改掉」。
+///
+/// 步骤：
+/// 1. 读改之前的 `origin`（是否存在 / `url` / `pushurl`）；
+/// 2. 旧 URL 存在且与 `fork_url` 不同 → **只在 `upstream` 不存在时创建它**（= 旧 URL）；
+///    已存在且就指向旧 URL → `same`；已存在且指向别处 → **绝不动它**（`conflict`，如实回传）；
+/// 3. `origin` 改指向 `fork_url`（`url` 与 `pushurl` 一起 —— libgit2 推送优先用 `pushurl`）；
+/// 4. 走与 [`push_repo`] 相同的推送与拒收分类（`nff` / `REMOTE_DENIED` / 其它）；
+/// 5. 成功 → `set_upstream("origin/{branch}")`。**这一步不在回滚范围内**：推送已经进了复刻，
+///    远端没理由因为「本地没设上上游」而改回去（用户会再点一次、再改一遍远端）；
+/// 6. **第 4 步失败** → 把 `origin` 改回原样（原本没有 `origin` 就删掉我们加的那一个），
+///    `upstream` 保留，返回原错误（分类码不变）。
+///
+/// 返回值（成功时）：`FORKPUSH upstream=<created|same|conflict|none> upstream_set=<ok|failed>`
+/// —— 壳侧据此选文案（**不**能无条件说「原远端已保留为 upstream」：原本没有 `origin`、或
+/// `upstream` 已指向别处时这句话是假的）。
+///
+/// 注意：`upstream` 目前**没有任何现有流程读取**（fetch / pull / push / reset / merge 全部只看
+/// `origin`）—— 它是「原远端不删」这条裁决的落点，不是新造一套远端语义。
+pub fn push_to_fork(
+    dir: &str,
+    fork_url: &str,
+    branch: &str,
+    token: Option<&str>,
+) -> Result<String> {
+    use git2::{BranchType, Repository};
+
+    let repo =
+        Repository::open(dir).map_err(|e| git_error(e, "REPO_OPEN_FAILED", "打开仓库失败"))?;
+    let before = OriginBefore::read(&repo);
+
+    let outcome = (|| -> Result<(UpstreamOutcome, bool)> {
+        // ② 原远端保留为 upstream：只创建、不覆盖（见上面的第 2 条）
+        let upstream = match before.url.as_deref() {
+            Some(old) if old != fork_url => preserve_as_upstream(&repo, old)?,
+            _ => UpstreamOutcome::None,
+        };
+        // ③ origin 改指向复刻（url + pushurl）
+        retarget_origin(&repo, &before, fork_url)?;
+
+        // ④ 推送（与 push_repo 同一份 refspec 与拒收分类）
+        let mut remote = repo
+            .find_remote("origin")
+            .map_err(|e| git_error(e, "REMOTE_MISSING", "找不到 origin"))?;
+        let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
+        push_and_check_rejections(&mut remote, &refspec, net_callbacks(token))?;
+        drop(remote);
+
+        // ⑤ 设上游（尽力而为：失败只回传 upstream_set=failed，不回滚 origin）
+        let upstream_set = match repo.find_branch(branch, BranchType::Local) {
+            Ok(mut local_branch) => local_branch
+                .set_upstream(Some(&format!("origin/{branch}")))
+                .is_ok(),
+            Err(_) => false,
+        };
+        Ok((upstream, upstream_set))
+    })();
+
+    match outcome {
+        Ok((upstream, upstream_set)) => Ok(format!(
+            "FORKPUSH upstream={} upstream_set={}",
+            upstream.as_str(),
+            if upstream_set { "ok" } else { "failed" },
+        )),
+        Err(e) => match rollback_origin(&repo, &before, fork_url) {
+            Ok(()) => Err(e),
+            // 回滚也失败：把这件事说清楚（码沿用原错误的，壳侧的分类不变）
+            Err(rb) => Err(with_appended(e, &format!("（回滚 origin 失败：{rb}）"))),
+        },
+    }
+}
+
+/// `upstream` 这一趟的结局（壳侧选文案用；`conflict` 与 `none` 时**不许**说「原远端已保留为 upstream」）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UpstreamOutcome {
+    /// `upstream` 原本不存在，这一趟建出来的（= 原 `origin` 地址）。
+    Created,
+    /// `upstream` 原本就指向原 `origin`，无需动。
+    Same,
+    /// `upstream` 已存在且指向别处 —— **没动它**，原远端**没有**被保留下来。
+    Conflict,
+    /// 原本没有 `origin`（或它已经指向复刻），没有可保留的东西。
+    None,
+}
+
+impl UpstreamOutcome {
+    fn as_str(self) -> &'static str {
+        match self {
+            UpstreamOutcome::Created => "created",
+            UpstreamOutcome::Same => "same",
+            UpstreamOutcome::Conflict => "conflict",
+            UpstreamOutcome::None => "none",
+        }
+    }
+}
+
+/// `push_to_fork` 动手之前 `origin` 的样子（回滚要照它还原）。
+struct OriginBefore {
+    /// 改之前有没有 `origin`（**存在但 `url()` 为 None 也算有** —— 回滚时绝不能把它删掉）。
+    had: bool,
+    url: Option<String>,
+    pushurl: Option<String>,
+}
+
+impl OriginBefore {
+    fn read(repo: &git2::Repository) -> Self {
+        match repo.find_remote("origin") {
+            Ok(remote) => Self {
+                had: true,
+                url: remote.url().map(|u| u.to_string()),
+                pushurl: remote.pushurl().map(|u| u.to_string()),
+            },
+            Err(_) => Self { had: false, url: None, pushurl: None },
+        }
+    }
+}
+
+/// 把原远端地址留作 `upstream`：**只创建、不覆盖**。
+///
+/// 已存在且指向别处时什么都不做（用户的第二个远端不是我们这次推送的牺牲品），并如实回传
+/// [`UpstreamOutcome::Conflict`] —— 壳侧据此说明「原远端未能保留为 upstream」。
+fn preserve_as_upstream(repo: &git2::Repository, old_url: &str) -> Result<UpstreamOutcome> {
+    match repo.find_remote("upstream") {
+        Ok(existing) => Ok(if existing.url() == Some(old_url) {
+            UpstreamOutcome::Same
+        } else {
+            UpstreamOutcome::Conflict
+        }),
+        Err(_) => repo
+            .remote("upstream", old_url)
+            .map(|_| UpstreamOutcome::Created)
+            .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "添加 upstream 失败")),
+    }
+}
+
+/// 让 `origin` 指向复刻（`url` 与 `pushurl` 一起）。
+///
+/// `pushurl` 只在**原本就配了**的时候跟着改 —— 不替用户新造一条；否则 libgit2 推送时
+/// 优先用 `pushurl`，会把这次推送送回原远端。
+fn retarget_origin(repo: &git2::Repository, before: &OriginBefore, fork_url: &str) -> Result<()> {
+    if before.url.as_deref() != Some(fork_url) {
+        repo.remote_set_url("origin", fork_url)
+            .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "更新 origin URL 失败"))?;
+    }
+    if before.pushurl.is_some() && before.pushurl.as_deref() != Some(fork_url) {
+        repo.remote_set_pushurl("origin", Some(fork_url))
+            .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "更新 origin pushurl 失败"))?;
+    }
+    Ok(())
+}
+
+/// 把 `origin` 恢复到 `push_to_fork` 之前的样子。
+///
+/// - `origin` 现在不存在（③ 步就失败、它从没被创建）→ 没什么可回滚；
+/// - 原本有 `origin` → `url` / `pushurl` 改回原样（**绝不 `remote_delete`**：包括原本存在但
+///   `url()` 为 None 的那种配置，删掉等于毁掉用户原有的远端配置）；
+/// - 原本没有 `origin` → 删掉我们刚加的那一个（否则「失败却留下一个远端」也是半截）。
+fn rollback_origin(repo: &git2::Repository, before: &OriginBefore, fork_url: &str) -> Result<()> {
+    if repo.find_remote("origin").is_err() {
+        return Ok(());
+    }
+    if !before.had {
+        return repo
+            .remote_delete("origin")
+            .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "回滚 origin 失败"));
+    }
+    if let Some(old) = before.url.as_deref() {
+        if old != fork_url {
+            repo.remote_set_url("origin", old)
+                .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "回滚 origin URL 失败"))?;
+        }
+    }
+    if before.pushurl.is_some() && before.pushurl.as_deref() != Some(fork_url) {
+        repo.remote_set_pushurl("origin", before.pushurl.as_deref())
+            .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "回滚 origin pushurl 失败"))?;
+    }
+    Ok(())
+}
+
+/// 在错误文案后面补一句（**码不变**）：回滚失败时用，免得用户只看到「推送失败」，
+/// 事后才发现远端也没回到原样。
+fn with_appended(e: CoreError, extra: &str) -> CoreError {
+    match e {
+        CoreError::Coded { code, message } => CoreError::Coded {
+            code,
+            message: format!("{message}{extra}"),
+        },
+        CoreError::Other(s) => CoreError::Other(format!("{s}{extra}")),
+        other => CoreError::Other(format!("{other}{extra}")),
+    }
+}
+
 /// 敏感信息本地扫描（提交前警告，对齐 P0-4）。
 /// 返回 JSON 数组：[{line, kind, mask}]；完整值仅取前 4 字符打码，绝不上传。
 pub fn scan_sensitive(text: &str) -> Result<String> {
@@ -1979,9 +2214,15 @@ fn nff_error(msg: &str) -> CoreError {
     CoreError::coded("NFF", format!("nff: 推送被拒（远端领先）: {msg}"))
 }
 
-/// 推送错误归一：被拒（非快进/锁 ref/rejected）→ `NFF`，供上层触发分叉决策页；
-/// 其余原样透出为 `push 失败:`。
+/// 推送错误归一：**被远端以 403 拒绝 → `REMOTE_DENIED`（排在最前）**；被拒（非快进/锁 ref/
+/// rejected）→ `NFF`，供上层触发分叉决策页；其余原样透出为 `push 失败:`。
+///
+/// 403 必须排在 `NFF` 之前：GitHub 的「没有写权限」原文里也常带 `rejected` / `denied`，
+/// 落在 `NFF` 上会被送进分叉决策页 —— 那是「远端领先」的出路，对无写权限是死路。
 fn map_push_error(msg: &str) -> CoreError {
+    if is_remote_denied(msg) {
+        return CoreError::coded("REMOTE_DENIED", format!("push 被远端拒绝（403）: {msg}"));
+    }
     if is_non_fast_forward(msg) || msg.contains("cannot lock ref") || msg.contains("rejected") {
         nff_error(msg)
     } else if let Some(code) = classify_git_message(msg) {
@@ -2006,9 +2247,16 @@ fn map_push_git_error(e: &git2::Error) -> CoreError {
 /// `push_update_reference` 回调拿到的逐 ref 拒收原因 → 错误。
 ///
 /// 服务端说「非快进」时同样要进分叉决策页（用户能据此拉取后重推）；
+/// 服务端说「403 / 没有写权限」时给 `REMOTE_DENIED`（壳据此重查权限）；
 /// pre-receive 钩子 / 分支保护等其它拒收保留服务端原文 —— 那才是唯一可行动的线索，
 /// 硬套 `NFF` 只会让用户白折腾。
 fn rejection_error(detail: &str) -> CoreError {
+    if is_remote_denied(detail) {
+        return CoreError::coded(
+            "REMOTE_DENIED",
+            format!("服务端以 403 拒绝了这次推送 —— {detail}"),
+        );
+    }
     if is_non_fast_forward(detail) {
         nff_error(detail)
     } else {
@@ -3561,6 +3809,80 @@ mod tests {
         assert_eq!(Some("LOCKED"), classify_git_error(&e));
     }
 
+    // ───────────────────── 推送四类结局：403 / 401 / 非快进 / 锁 ref ─────────────────────
+    //
+    // 壳侧靠**码**决定出路（§5.3.3 的 ⑥）：403 → 重查权限、可能走复刻补全；401 / 凭据失效 →
+    // 重新登录；非快进 / 锁 ref → 分叉决策页。所以四类必须各归各的码，且 403 排在 NFF 之前
+    // （GitHub 的「没有写权限」原文里也常带 `rejected`）。
+
+    #[test]
+    fn push_error_classifies_403_as_remote_denied_before_nff() {
+        for msg in [
+            "unexpected HTTP status code: 403",
+            "The requested URL returned error: 403",
+            "remote: Permission to owner/repo.git denied to user.",
+            "remote rejected: Write access to repository not granted.",
+        ] {
+            let e = map_push_error(msg);
+            assert_eq!(Some("REMOTE_DENIED"), e.code(), "msg={msg}；实际: {e:?}");
+            assert!(
+                error_text(&e).starts_with("push 被远端拒绝（403）: "),
+                "msg={msg}；实际: {}",
+                error_text(&e)
+            );
+        }
+        // 逐 ref 拒收（`push_update_reference`）走同一份分类
+        let per_ref = rejection_error("refs/heads/main（remote: Permission to o/r.git denied to u）");
+        assert_eq!(Some("REMOTE_DENIED"), per_ref.code(), "实际: {per_ref:?}");
+        // 结构化错误（libgit2 给 `ErrorCode::Auth` 但文本是 403）同样归这一码
+        let structured = git2::Error::new(
+            git2::ErrorCode::Auth,
+            git2::ErrorClass::Net,
+            "unexpected HTTP status code: 403",
+        );
+        assert_eq!(Some("REMOTE_DENIED"), map_push_git_error(&structured).code());
+    }
+
+    #[test]
+    fn push_error_keeps_401_nff_and_lock_ref_apart() {
+        // 401 / 凭据失效：仍是 AUTH_FAILED（与 403 分开）
+        for msg in [
+            "authentication failed for 'https://github.com/...'",
+            "could not read Username for 'https://github.com': terminal prompts disabled",
+            "unexpected HTTP status code: 401",
+        ] {
+            assert_eq!(Some("AUTH_FAILED"), map_push_error(msg).code(), "msg={msg}");
+        }
+        // 非快进 / 锁 ref：仍是 NFF（403 的判定不许把它们吃掉）
+        for msg in [
+            "remote rejected (non-fast-forward)",
+            "cannot lock ref 'refs/heads/main'",
+        ] {
+            assert_eq!(Some("NFF"), map_push_error(msg).code(), "msg={msg}");
+        }
+    }
+
+    /// `403` 只在「独立词 + 有上下文」时才算被拒：对象 id 里的 `4031a5` 不许误判。
+    #[test]
+    fn remote_denied_does_not_match_bare_numbers_or_local_permission_errors() {
+        assert!(!is_remote_denied(
+            "object not found - no match for id (4031a5) in the repository"
+        ));
+        // 本地写文件失败（`Permission denied`）是 REPO_WRITE_FAILED，不是被远端拒绝
+        assert!(!is_remote_denied("failed to write new index file: Permission denied"));
+        // 上下文收紧（2026-12-07 走查）：只是恰好提到 remote / push 的普通失败、或者
+        // 与远端无关的「permission to … denied」，都不许算成被远端拒绝
+        assert!(!is_remote_denied("remote: 403"));
+        assert!(!is_remote_denied("push failed: permission to ref denied"));
+        assert!(is_remote_denied("remote: Permission to owner/repo.git denied to user."));
+        assert_eq!(
+            Some("REPO_WRITE_FAILED"),
+            classify_git_message("failed to write new index file: Permission denied")
+        );
+        // 通用分类里 403 也归 REMOTE_DENIED（fetch / clone 的 403 同一码）
+        assert_eq!(Some("REMOTE_DENIED"), classify_git_message("HTTP 403 Forbidden"));
+    }
+
     /// `读取 HEAD 失败` 的默认码是 `EMPTY_REPO`（空仓库 / unborn 分支）—— 认不出别的原因时用它。
     #[test]
     fn head_missing_defaults_to_empty_repo() {
@@ -4912,5 +5234,259 @@ mod tests {
         );
         assert!(err.contains("找不到远端分支 origin/根本不存在"), "实际：{err}");
         assert!(err.contains("没有 origin 远端"), "实际：{err}");
+    }
+
+    // ───────────────────── push_to_fork：原远端保留为 upstream + 失败回滚 ─────────────────────
+    //
+    // 这几条是「建完复刻之后的那一次推送」的取证：成功时 origin 指向复刻、原远端留作 upstream、
+    // 分支上游设成 origin/{branch}、提交真的进了复刻；失败时 **origin 必须回到原样**
+    // （用户点的是「推送」，不是「把我的远端改掉」）。只有把仓库真的建出来才验得到。
+
+    /// 造一个「原远端 + 本地副本（有未推送提交）+ 空的复刻（bare）」的现场。
+    ///
+    /// 返回 `(本地副本目录, 原远端目录, 复刻目录, 分支名, 本地那笔未推送提交)`。
+    fn fork_push_fixture(
+        tag: &str,
+    ) -> (
+        std::path::PathBuf,
+        std::path::PathBuf,
+        std::path::PathBuf,
+        String,
+        git2::Oid,
+    ) {
+        let (origin_dir, origin) = temp_repo(&format!("push-to-fork-origin-{tag}"));
+        commit_file(&origin, "a.txt", "one\n", "基线", "Alice");
+        let branch = current_branch(&origin);
+        drop(origin);
+
+        let into = std::env::temp_dir().join(format!("bb-git-push-to-fork-clone-{tag}"));
+        let _ = std::fs::remove_dir_all(&into);
+        clone_repo(origin_dir.to_str().unwrap(), into.to_str().unwrap(), None, None).unwrap();
+        let local = git2::Repository::open(&into).unwrap();
+        let unpushed = commit_file(&local, "b.txt", "bee\n", "本地改动", "Bob");
+        drop(local);
+
+        let fork_dir = std::env::temp_dir().join(format!("bb-git-push-to-fork-fork-{tag}"));
+        let _ = std::fs::remove_dir_all(&fork_dir);
+        git2::Repository::init_bare(&fork_dir).unwrap();
+
+        (into, origin_dir, fork_dir, branch, unpushed)
+    }
+
+    #[test]
+    fn push_to_fork_retargets_origin_and_keeps_old_remote_as_upstream() {
+        let (into, origin_dir, fork_dir, branch, unpushed) = fork_push_fixture("ok");
+
+        let marker =
+            push_to_fork(into.to_str().unwrap(), fork_dir.to_str().unwrap(), &branch, None).unwrap();
+        assert_eq!(
+            marker, "FORKPUSH upstream=created upstream_set=ok",
+            "成功时回传 upstream 的结局与上游是否设上（壳侧据此选文案）"
+        );
+
+        let repo = git2::Repository::open(&into).unwrap();
+        assert_eq!(
+            repo.find_remote("origin").unwrap().url(),
+            Some(fork_dir.to_str().unwrap()),
+            "origin 必须指向复刻"
+        );
+        assert_eq!(
+            repo.find_remote("upstream").unwrap().url(),
+            Some(origin_dir.to_str().unwrap()),
+            "原远端必须留作 upstream（不删）"
+        );
+        let upstream = repo
+            .find_branch(&branch, git2::BranchType::Local)
+            .unwrap()
+            .upstream()
+            .unwrap();
+        assert_eq!(
+            upstream.name().unwrap(),
+            Some(format!("origin/{branch}").as_str()),
+            "分支上游设成 origin/{{branch}}（与 push_set_upstream 同）"
+        );
+        // 提交真的进了复刻
+        let fork = git2::Repository::open_bare(&fork_dir).unwrap();
+        let tip = fork
+            .find_reference(&format!("refs/heads/{branch}"))
+            .unwrap()
+            .peel_to_commit()
+            .unwrap()
+            .id();
+        assert_eq!(tip, unpushed, "复刻上必须是本地那笔未推送提交");
+    }
+
+    #[test]
+    fn push_to_fork_rolls_origin_back_when_push_fails() {
+        let (into, origin_dir, _fork, branch, _) = fork_push_fixture("fail");
+        let missing = std::env::temp_dir().join("bb-git-push-to-fork-does-not-exist");
+        let _ = std::fs::remove_dir_all(&missing);
+
+        let err = push_to_fork(into.to_str().unwrap(), missing.to_str().unwrap(), &branch, None)
+            .expect_err("推到不存在的地址必须失败");
+
+        let repo = git2::Repository::open(&into).unwrap();
+        assert_eq!(
+            repo.find_remote("origin").unwrap().url(),
+            Some(origin_dir.to_str().unwrap()),
+            "失败后 origin 必须回到原远端（不留半截）；错误：{}",
+            error_text(&err)
+        );
+        assert_eq!(
+            repo.find_remote("upstream").unwrap().url(),
+            Some(origin_dir.to_str().unwrap()),
+            "upstream 保留"
+        );
+    }
+
+    #[test]
+    fn push_to_fork_removes_the_origin_it_added_when_push_fails() {
+        // 原本**没有** origin（本地新建的仓库）：失败时不能留下我们刚加的那一个
+        let (dir, repo) = temp_repo("push-to-fork-no-origin");
+        commit_file(&repo, "a.txt", "one\n", "基线", "Alice");
+        let branch = current_branch(&repo);
+        drop(repo);
+        let missing = std::env::temp_dir().join("bb-git-push-to-fork-no-origin-missing");
+        let _ = std::fs::remove_dir_all(&missing);
+
+        assert!(
+            push_to_fork(dir.to_str().unwrap(), missing.to_str().unwrap(), &branch, None).is_err()
+        );
+
+        let repo = git2::Repository::open(&dir).unwrap();
+        assert!(
+            repo.find_remote("origin").is_err(),
+            "原本没有 origin：失败后必须删掉我们加的那一个"
+        );
+        assert!(
+            repo.find_remote("upstream").is_err(),
+            "原本没有原远端：不该凭空多出一个 upstream"
+        );
+    }
+
+    #[test]
+    fn push_to_fork_does_not_overwrite_an_existing_upstream() {
+        // 用户的 `upstream` 已经指向别处：一次「推送」不许改坏他的第二个远端
+        let (into, _origin_dir, fork_dir, branch, _) = fork_push_fixture("upstream-conflict");
+        let elsewhere = "https://example.invalid/someone/else.git";
+        {
+            let repo = git2::Repository::open(&into).unwrap();
+            repo.remote("upstream", elsewhere).unwrap();
+        }
+
+        let marker =
+            push_to_fork(into.to_str().unwrap(), fork_dir.to_str().unwrap(), &branch, None).unwrap();
+        assert_eq!(
+            marker, "FORKPUSH upstream=conflict upstream_set=ok",
+            "冲突要如实回传（壳侧写「原远端未能保留为 upstream」）"
+        );
+
+        let repo = git2::Repository::open(&into).unwrap();
+        assert_eq!(
+            repo.find_remote("upstream").unwrap().url(),
+            Some(elsewhere),
+            "upstream 已存在且指向别处：绝不动它"
+        );
+        assert_eq!(
+            repo.find_remote("origin").unwrap().url(),
+            Some(fork_dir.to_str().unwrap()),
+            "origin 仍然指向复刻（推送照做）"
+        );
+    }
+
+    #[test]
+    fn push_to_fork_keeps_origin_when_set_upstream_fails() {
+        // 推送**已经进了复刻**，只是本地没设上上游（tracking ref 不存在）——
+        // 这时把 origin 改回去 + 报「推送失败」是最坏的组合：用户会再点一次。
+        let (into, _origin_dir, fork_dir, branch, unpushed) = fork_push_fixture("no-upstream-set");
+        {
+            let repo = git2::Repository::open(&into).unwrap();
+            let mut cfg = repo.config().unwrap();
+            // 把 fetch refspec 收窄成「只跟别的分支」：libgit2 推完就不会更新
+            // refs/remotes/origin/{branch}，于是 set_upstream 失败
+            cfg.set_str("remote.origin.fetch", "+refs/heads/other:refs/remotes/origin/other")
+                .unwrap();
+        }
+
+        let marker =
+            push_to_fork(into.to_str().unwrap(), fork_dir.to_str().unwrap(), &branch, None).unwrap();
+        assert_eq!(
+            marker, "FORKPUSH upstream=created upstream_set=failed",
+            "推送成功 + 上游未设：可辨识、**不是**错误"
+        );
+
+        let repo = git2::Repository::open(&into).unwrap();
+        assert_eq!(
+            repo.find_remote("origin").unwrap().url(),
+            Some(fork_dir.to_str().unwrap()),
+            "推送已成功：origin 不回滚"
+        );
+        let fork = git2::Repository::open_bare(&fork_dir).unwrap();
+        let tip = fork
+            .find_reference(&format!("refs/heads/{branch}"))
+            .unwrap()
+            .peel_to_commit()
+            .unwrap()
+            .id();
+        assert_eq!(tip, unpushed, "提交确实进了复刻");
+    }
+
+    #[test]
+    fn push_to_fork_never_deletes_an_origin_that_had_no_url() {
+        // 有人手工配过 origin 但没给地址（find_remote 成功、url() 为 None）：
+        // 回滚时绝不能 remote_delete 掉用户原有的远端配置
+        let (dir, repo) = temp_repo("push-to-fork-origin-without-url");
+        commit_file(&repo, "a.txt", "one\n", "基线", "Alice");
+        let branch = current_branch(&repo);
+        {
+            let mut cfg = repo.config().unwrap();
+            cfg.set_str("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+                .unwrap();
+        }
+        drop(repo);
+        let missing = std::env::temp_dir().join("bb-git-push-to-fork-no-url-missing");
+        let _ = std::fs::remove_dir_all(&missing);
+
+        assert!(
+            push_to_fork(dir.to_str().unwrap(), missing.to_str().unwrap(), &branch, None).is_err()
+        );
+
+        let repo = git2::Repository::open(&dir).unwrap();
+        assert!(
+            repo.find_remote("origin").is_ok(),
+            "原本存在的 origin 配置（哪怕没有 url）必须留着"
+        );
+        assert!(
+            repo.config()
+                .unwrap()
+                .get_string("remote.origin.fetch")
+                .is_ok(),
+            "fetch 配置不许被回滚抹掉"
+        );
+    }
+
+    #[test]
+    fn push_to_fork_does_not_touch_upstream_when_origin_already_points_at_fork() {
+        // origin 已经指向复刻（第二次走这条路）：原远端早已留作 upstream，不许把它改成复刻
+        let (into, origin_dir, fork_dir, branch, _) = fork_push_fixture("again");
+        push_to_fork(into.to_str().unwrap(), fork_dir.to_str().unwrap(), &branch, None).unwrap();
+        // 再推一次（本地没有新提交：远端已包含，libgit2 仍会成功）
+        let marker =
+            push_to_fork(into.to_str().unwrap(), fork_dir.to_str().unwrap(), &branch, None).unwrap();
+        assert_eq!(
+            marker, "FORKPUSH upstream=none upstream_set=ok",
+            "origin 已经指向复刻：没有可保留的原远端，壳侧不许说「原远端已保留为 upstream」"
+        );
+
+        let repo = git2::Repository::open(&into).unwrap();
+        assert_eq!(
+            repo.find_remote("upstream").unwrap().url(),
+            Some(origin_dir.to_str().unwrap()),
+            "upstream 必须仍是原远端"
+        );
+        assert_eq!(
+            repo.find_remote("origin").unwrap().url(),
+            Some(fork_dir.to_str().unwrap())
+        );
     }
 }

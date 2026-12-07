@@ -627,7 +627,7 @@
     <string name="state_commit_no_subject">（无提交信息）</string>
     <string name="state_file_history_empty">这个文件还没有提交历史</string>
     <string name="error_file_history_load_failed">文件历史加载失败：%1$s</string>
-    <string name="note_file_history_needs_file">文件历史要在一个文件里看 —— 从代码页点开一个文件，那里的 Git 球能看到它的历史。</string>
+    <string name="note_file_history_needs_file">文件历史要在一个文件里看 —— 从代码页点开一个文件。</string>
     <string name="note_file_history_remote">本地是浅克隆，这里显示的是远端历史 · 加深后可离线查看，并点开每一条改动</string>
     <string name="label_git_graph">提交图</string>
     <string name="state_git_view_pending">待接入</string>
@@ -2021,6 +2021,32 @@
     <string name="fork_error_not_logged_in">需要登录后才能复刻</string>
     <string name="fork_error_own_repository">不能复刻自己的仓库</string>
     <string name="fork_error_already_forked">你已经复刻过这个仓库</string>
+    <!-- ── 侧栏 Git 宿主：无写权限提示 / 推送二次判定 → 确认弹窗 → 改名弹窗 → origin 改指向 ── -->
+    <string name="note_no_write_permission">你对这个仓库没有写权限。</string>
+    <string name="action_fork_to_my_account">复刻到自己的仓库</string>
+    <string name="action_open_my_fork">打开我的复刻</string>
+    <string name="note_open_my_fork">你已经有自己的复刻 %1$s。</string>
+    <string name="state_nothing_to_push">没有可推送的提交</string>
+    <string name="confirm_push_fork_title">没有写权限，本次推送将创建复刻？</string>
+    <string name="confirm_push_fork_body">当前账号对 %1$s 没有写权限。确认后会创建复刻 %2$s，把这次推送推到那里；本地仓库的 origin 会指向它，原远端保留为 upstream。取消则不推送、不创建。</string>
+    <string name="confirm_push_existing_fork_body">当前账号对 %1$s 没有写权限。你已有复刻 %2$s，这次推送会推到那里；本地仓库的 origin 会指向它，原远端保留为 upstream。取消则不推送、不创建。</string>
+    <string name="action_push_to_fork">创建复刻并推送</string>
+    <string name="action_push_to_existing_fork">推送到已有复刻</string>
+    <string name="error_cannot_confirm_permission">无法确认权限（网络或服务异常），请重试。</string>
+    <string name="error_cannot_check_name">无法确认这个名字是否可用，请重试。</string>
+    <string name="error_name_invalid">名称只能包含字母、数字与 . - _，且不超过 100 个字符</string>
+    <string name="rename_fork_title">当前账号下已有同名仓库</string>
+    <string name="note_name_taken_not_fork">%1$s 下的 %2$s 不是这个仓库的复刻，换个名字才能创建。</string>
+    <string name="state_origin_now_points_to">本地仓库的 origin 已指向 %1$s，原远端已保留为 upstream。</string>
+    <string name="state_checking_push_permission">正在确认推送权限…</string>
+    <string name="state_origin_upstream_conflict">本地仓库的 origin 已指向 %1$s；原远端（%2$s）未能保留为 upstream —— 已有一个 upstream 指向别处，没有动它。</string>
+    <string name="state_origin_no_upstream">本地仓库的 origin 已指向 %1$s；这一趟没有动 upstream —— 原本没有远端，或 origin 本来就指向这个复刻。</string>
+    <string name="state_fork_created_not_pushed">复刻已创建，但没有推送；需要时再点一次推送。</string>
+    <string name="note_upstream_not_set_after_push">分支上游没有自动设上，可在「设置上游」里补。</string>
+    <string name="error_fork_failed">创建复刻失败：%1$s</string>
+    <string name="cd_git_status_capsule">分支 %1$s，改动 %2$s 个文件，领先 %3$s，落后 %4$s</string>
+    <string name="cd_current_commit_mode">当前提交模式：%1$s</string>
+    <string name="cd_git_dirty_badge">工作区有 %1$s 个改动</string>
 
     <!-- 星标 / 关注 / 复刻的写入失败提示（`RepoActions` 的 `String?` 返回值，null = 成功）。
          这些是**执行层直接解析**的：它本来就拿着 Context，没必要绕一圈枚举再回来。 -->
@@ -2191,6 +2217,7 @@
          `message`（旧文案）里保留中文与 libgit2 原话，只进日志；这里只写界面上那一句。 -->
     <string name="engine_error_nff">远端有新的提交（分叉）：先拉取并合并，再推送</string>
     <string name="engine_error_auth_failed">认证失败：令牌无效、没有该仓库的权限，或需要重新登录</string>
+    <string name="engine_error_remote_denied">远端拒绝了这次请求（403）：没有写权限，或被限流</string>
     <string name="engine_error_locked">仓库正被占用（锁文件未释放）：稍后重试</string>
     <string name="engine_error_not_git_repo">这里不是 git 仓库（或目录已被删除）</string>
     <string name="engine_error_repo_open_failed">本地仓库打不开：可能已被移动或删除，重新拉取一次</string>

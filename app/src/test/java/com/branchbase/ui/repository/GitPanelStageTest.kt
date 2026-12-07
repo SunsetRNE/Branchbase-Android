@@ -2,23 +2,20 @@ package com.branchbase.ui.repository
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Git 工作台**两态**的钉子（`GitPanelStage`，2026-11-29 定版：三档 → 两态）。
+ * `GitPanelStage` 的钉子 —— **它已降级为兼容映射**（`docs/specs/side-rail-design.md` §6.1 单 2）。
  *
- * ## 为什么这些纯函数值得单独钉
+ * 侧栏换载体后，档位由根层宿主的 `RailStage`（收起 / 展开 / 组件页 / 子页）持有；
+ * `GitPanelStage` 保留给「四档内容宿主 `GitPanelContent(kind)`」这一层语义：
+ * `Expanded(kind)` ↔ 组件页开在某一档、`Collapsed` ↔ 收起。`panelDepth` / `panelBack` /
+ * `panelDirection` / `initialGitPanelStage` 在生产代码里**已无调用点**（最后一条断言钉的就是这个）。
  *
- * 1. **返回键的层序**：展开 → 收起 → 页面。写错的表现是「在抽屉里按返回，整个仓库页一下子没了」，
- *    或者「按返回没反应」—— 只有真机连按才试得出来；
- * 2. **方向**：方向只由层级差决定，写反了动画照播、方向却是反的（用户说不出哪里别扭）；
- * 3. **未落地的档不许装成能用**：`available = false` 的档若被渲染成可点，就是「点了没反应」的假入口。
- *    反过来的那次事故也记在这里：阶段 1 把「提交图」接上了，`available` 却留在 `false` ——
- *    标签条一直标「待接入」，点进去却是一张能用的图。
- *
- * 外加一条**源码级钉子**：两个宿主（代码页 / 文件页）必须都用 `panelBack` 退档，
- * 只改一边会出现「代码页正常、文件页一按返回抽屉全没」——与 `GitBubbleModeTest` 同一手法。
+ * 纯函数本身留着并继续钉：它们写错的表现是「在浮层里按返回，整个仓库页一下子没了」——
+ * 只有真机连按才试得出来；`available` 那条同理（「待接入」标在已落地的档上）。
  */
 class GitPanelStageTest {
 
@@ -43,7 +40,7 @@ class GitPanelStageTest {
             GitPanelStage.Collapsed,
             panelBack(GitPanelStage.Expanded(GitPanelKind.Graph)),
         )
-        // 否则「收起状态下按返回」会把抽屉重新弹开，比没反应更糟
+        // 否则「收起状态下按返回」会把浮层重新弹开，比没反应更糟
         assertEquals(GitPanelStage.Collapsed, panelBack(GitPanelStage.Collapsed))
     }
 
@@ -91,8 +88,7 @@ class GitPanelStageTest {
     @Test
     fun `宿主真的渲染的档不许标成待接入`() {
         // 源码级钉子：`available` 与「宿主里有没有那个分支」是同一件事的两处写法，
-        // 分开维护过一次就漏了（阶段 1 的提交图）。2026-11-29 起 `when (kind)` 搬进了
-        // `GitPanelContent`（抽屉与卡片共用同一份内容），所以对着新函数查一遍。
+        // 分开维护过一次就漏了（阶段 1 的提交图）。对着四档内容宿主查一遍。
         val host = functionBody(
             source("src/main/java/com/branchbase/ui/repository/GitWorkspacePanel.kt"),
             "fun GitPanelContent(",
@@ -103,7 +99,7 @@ class GitPanelStageTest {
         assertTrue("没在内容宿主里找到任何已渲染的档，正则或函数签名变了", rendered.isNotEmpty())
         val stale = GitPanelKind.entries.filter { it.name in rendered && !it.available }
         assertEquals(
-            "宿主已经渲染这些档，available 却还是 false —— 标签条会一直标「待接入」：$stale",
+            "宿主已经渲染这些档，available 却还是 false —— 组件页会一直标「待接入」：$stale",
             emptyList<GitPanelKind>(),
             stale,
         )
@@ -111,7 +107,9 @@ class GitPanelStageTest {
 
     @Test
     fun `深链接带 openGitPanel 时直接展开在工作区`() {
-        // 设置 → 本地仓库 的「进入」：落点是工作台，不是收起态（少点一次）
+        // 设置 → 本地仓库 的「进入」：落点是工作台，不是收起态（少点一次）。
+        // 换载体后由根层宿主消费 `GitRailHost.deepLink` 打开「工作区」组件页，
+        // 这条纯函数保留为兼容映射（`Expanded(Workspace)` ↔ 组件页 `git.workspace`）。
         assertEquals(
             GitPanelStage.Expanded(GitPanelKind.Workspace),
             initialGitPanelStage(openGitPanel = true),
@@ -120,17 +118,26 @@ class GitPanelStageTest {
     }
 
     @Test
-    fun `两个宿主都用 panelBack 退档`() {
-        val hosts = listOf(
-            "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt" to "代码页",
-            "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt" to "文件页",
+    fun `已降级为兼容映射：抽屉删了，生产代码里没有调用点`() {
+        // 贴底抽屉整块删除（`GitWorkbenchSheet.kt`）；档位与返回退档改由根层的 `RailStage` 持有。
+        // 这条钉子防「有人以为旧函数还在用、于是又接回一个半截的抽屉」。
+        assertFalse(
+            "贴底抽屉已删除：src/main/java/com/branchbase/ui/repository/GitWorkbenchSheet.kt",
+            File("src/main/java/com/branchbase/ui/repository/GitWorkbenchSheet.kt").exists(),
         )
-        val missing = hosts.filter { (path, _) ->
-            val f = File(path)
-            assertTrue("找不到源文件：${f.absolutePath}", f.exists())
-            !f.readText().contains("panelBack(")
-        }
-        assertEquals("这两个宿主都必须用 panelBack 退档：$missing", emptyList<Pair<String, String>>(), missing)
+        val stageFile = File("src/main/java/com/branchbase/ui/repository/GitPanelStage.kt")
+        val mainSources = File("src/main/java").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.canonicalPath != stageFile.canonicalPath }
+            .toList()
+        val callers = listOf("panelBack(", "panelDepth(", "panelDirection(", "initialGitPanelStage(")
+            .flatMap { token -> mainSources.filter { it.readText().contains(token) } }
+            .map { it.name }
+            .distinct()
+        assertEquals(
+            "这些函数已降级为兼容映射，生产代码里不该再有调用点（注释里也别提）：$callers",
+            emptyList<String>(),
+            callers,
+        )
     }
 
     private fun source(relative: String): String {
