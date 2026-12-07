@@ -111,6 +111,10 @@ plugins {
  * （容器不认识翻译与 Git，不 import 上层模块、不碰资源类、不接返回键、不打日志）。
  * 依赖不变：`foundation` 仍由 `material3` 传递（`CardDrawer` 已是先例），不需要新加依赖。
  * 口径见 `docs/specs/side-rail-design.md` §6.2.1。
+ *
+ * **492 改了容器签名**：`SideRail` 加两个参数 `moreOpen: Boolean` / `onMoreOpenChange: (Boolean) -> Unit` ——
+ * 「更多」浮层是根层自绘的一层（不是独立窗口，返回键到不了它），开合状态因此上提到宿主。
+ * 调用点只有 `:app` 的根层宿主一处，同单跟着改。
  */
 android {
     namespace = "com.branchbase.uikit"

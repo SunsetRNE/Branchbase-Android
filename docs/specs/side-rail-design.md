@@ -274,7 +274,7 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
 | **让位值要送到根层**（**2026-12-07 落地核已定做法**） | `LocalFloatingBarReservedHeight` 现在的 Provider 在 `FloatingNavigationShell` **内部**，而根层在它**之外** → 根层读到的恒是默认 `0.dp`（审计 §2.5 第 1 点）。**定稿做法（不搬声明、不搬壳内 Provider）**：① **声明与壳内那行 `provides if (imeVisible) 0.dp else reservedBottom` 一个字不动**；② 壳内在**当前页活跃**时把同一个合成值写进进程级 `FloatingBarReservedRuntime`（照 `LiveBackdropGate` / `GlassNavigationRuntime` 的先例）；③ **根层另下发一份同名 local**（`LocalFloatingBarReservedHeight provides FloatingBarReservedRuntime.reserved`，初值 = 名义值 `FloatingBarReservedHeight`，避免首帧读 0）；④ 侧栏宿主在根层读它、作为 `bottomReserved` 传给容器。**不许**因此退化成写死 dp（§4.9 / `liquid-glass-nav-design.md` §九）。**为什么选「另下发」而不是「把 Provider 搬上根」**：搬 Provider 要给三个壳的调用点加回调并改三支源码级钉子，而另下发一支钉子都不撞（下一行） |
 | **组件页打开时底栏不可点** | 用户失去「切 Tab 走开」这条出路；底栏被遮罩压暗，**不要**让它读成「底栏坏了」—— 遮罩的语义是「这一层是 modal」，与组件页盖住正文是同一条（§2.3） |
 | **根层覆盖层必须自己穿透** | 根层的覆盖层容器**不许**挂 `pointerInput` / `clickable`：只有**握柄、图标格、组件页**接指针，其余完全穿透。否则根层会把**正文与底栏的触摸全吃掉**（收起态必须完全穿透） |
-| **返回键要自己收敛** | 根层拿不到页面级的 `LocalPageActive`（默认 `true`），侧栏这一层**只挂一个** `InterceptingBackHandler(enabled = depth > 0)`（§4.2；**启用那一刻才注册**，485），`Collapsed` 时不拦；**不许**因为挂在根层就永远抢返回键 |
+| **返回键要自己收敛** | 根层拿不到页面级的 `LocalPageActive`（默认 `true`），侧栏这一层**只挂一个** `InterceptingBackHandler(enabled = depth > 0)`（§4.2；**启用那一刻才注册**，485），`Collapsed` 时不拦；**不许**因为挂在根层就永远抢返回键。**492**：「更多」浮层是根层自绘的一层、不是独立窗口，返回键到不了它 —— 那一个处理器里**先收浮层、再退侧轨**（浮层的开合状态因此住在宿主） |
 | **可见性要宿主显式下发** | 根层不知道「当前页是不是宿主页」：保活 Tab 下 `bind` / `unbind` 不随可见性变（审计 §2.13），侧栏会**继续画在别的 Tab 上**。所以宿主要显式下发页面身份与页面活跃（§4.10 的带默认值页面身份方法 + §2.1 的两条存在条件） |
 | **三支源码级钉子：按定稿做法一支都不撞**（2026-12-07 落地核） | 上一版写「改 Provider 位置会碰 `FloatingLayeringTest`、`GlassBackdropTest` 第十三条、`ImeInsetsTest`」。**核过源码后：只要不搬声明、壳内那行 `provides` 原样保留，三支的断言（都是 `NavigationShell.kt` / `RepositoryScreen.kt` / `NotificationScreen.kt` 里的字面量 `contains`）全部原样成立**。壳内新增的「写入 `FloatingBarReservedRuntime`」那一行必须放在 `FloatingNavigationShell` **内部**，且不许在 public 段出现 `navigationBarsPadding()` / `vertical = FloatingSlotVertical` / `floating: Boolean`（`FloatingLayeringTest` 的负向清单与 `GlassBackdropTest` 第四条的「恰好 1 处」）。**仍然要新增的断言**归 `SideRailWiringTest`：侧栏宿主读同一个 local、容器源码里没有写死的 bottom dp（§6.3） |
 
@@ -459,7 +459,7 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
 
 - 每格是一枚 **28 dp 图标牌**（圆角 9 dp、图标 16 dp）；命中区是整格 **52×40 dp**（§4.6）。
 - **状态牌角标**用 M3 `Badge`；**状态浮层** = M3 `DropdownMenu`（状态行是只读 `Text`，主动作是 `DropdownMenuItem`）。
-- 「更多」与二级展开仍是 `DropdownMenu`；菜单项 `leadingIcon` 用 `entry.tone.color()`。
+- 「更多」是**根层自绘的浮层**（贴轨、底对齐让位线、无大白底、带底色图标牌，见 §6.2.1）；**二级展开**仍是 `DropdownMenu`，菜单项 `leadingIcon` 用 `entry.tone.color()`。
 - **颜色只走 `Primer` / `TintRole`**（§4.8）；`RailBadge` / `RailComponent` / `RailAction` / `RailMoreEntry` 一律传 `tone: TintRole`，
   **不再传裸 `Color`**（§6.2.1）。
 
@@ -490,6 +490,7 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
   用户原话是「点握柄是『收起整个侧栏』，轨里又有一个重复的叉『完全销毁』，而不是返回上一步」。
 - 侧栏这一层**只挂一个** `InterceptingBackHandler`（`enabled = depth > 0`，启用那一刻才注册），不裸用 `BackHandler`
   （`NAVIGATION-NOTES.md` §二.1 / §五）；`Collapsed` 时 `enabled = false`，返回键原样交给页面；
+  **492**：「更多」浮层开着时**先收浮层**（`moreOpen = false`）、再按深度退侧轨 —— 浮层不是独立窗口，返回键到不了它；
 - **状态必须住在页面级**（`RepositoryScreen` 的 `gitPanelStage` 已经是这条口径的先例）：住在内容组件内部的话，
   一进全屏子页（打开文件、进决策页）那一支就离开组合，层级会被**静默重置**（`NAVIGATION-NOTES.md` §三 那一行）。
 
@@ -1216,6 +1217,8 @@ fun SideRail(
     bottomReserved: Dp,                        // 让位：宿主注入（根层读 LocalFloatingBarReservedHeight），容器不写死 dp
     handleLabel: @Composable (RailStage) -> String,        // 484：握柄的**逐档**读屏名（Collapsed = 展开；其余 = 退一步）；容器无 R
     moreLabel: String,                         // ③ 段「更多」那一枚的读屏名（必填，同上）
+    moreOpen: Boolean,                         // 492：「更多」浮层开没开（宿主持有 —— 浮层不是独立窗口，返回键到不了它）
+    onMoreOpenChange: (Boolean) -> Unit,       // 492：浮层开 / 合
     onLog: (RailLogEvent) -> Unit = {},        // 容器不 import :app 的 Logger
     modifier: Modifier = Modifier,
 )
@@ -1246,9 +1249,18 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
   （纵向不动）；命中区挂 `Modifier.systemGestureExclusion()`（**全仓第一次用**）；按下 / 拖动中加粗到 8 dp、
   拖动中换强调色；触觉：抓取成功 `LongPress`、点按 `TextHandleMove`、换边 `LongPress`（`LocalHapticFeedback`）；
   收起态徽标画在握柄顶端内侧（`RailBadge.tone.color()`）。
-- **③ 段**：最多 **4 个动作位**（pinned 算一位）+ **1 枚「更多」**；「更多」是宿主级的一枚（`DropdownMenu`，**里面不许放输入框**），
-  内容 = 各宿主 `more` + 槽位溢出的动作，**平铺 + 图标区分、不加分组小标题**（§7.6.1 第 3 条；菜单项 `leadingIcon` 用 `entry.tone.color()`）；
-  `secondary` 是**另一份**菜单（挂在动作自己的长按 / 无障碍动作上）。
+- **③ 段**：最多 **4 个动作位**（pinned 算一位）+ **1 枚「更多」**；「更多」是宿主级的一枚（**里面不许放输入框**），
+  内容 = 各宿主 `more` + 槽位溢出的动作，**平铺 + 图标区分、不加分组小标题**（§7.6.1 第 3 条）；
+  `secondary` 是**另一份**菜单（挂在动作自己的长按 / 无障碍动作上，仍是 `DropdownMenu`）。
+- **「更多」浮层**（2026-12-08 真机自验后改）：**不再是 `DropdownMenu`** —— Material 菜单从「更多」那一格往左上长出
+  一整块白底，正好把 ③ 段动作与握柄全盖住。改成**根层自绘的一层浮层**（`RailMoreMenuHost`，不是 `Popup`）：
+  **贴侧轨内侧**（停右 → 本体左侧，停左镜像；留白 = `RailWidth + RailEdgeGap`）、**底对齐让位线**；
+  **无大白底**：每一行是一枚独立的小浮层卡（`cardShadow(Float)` + `Primer.BackgroundPrimary` + 1 dp `Primer.Border` + 12 dp 圆角，
+  行间 4 dp），行首是**带底色的图标牌**（`RailChip`：功能色字形 + 同色 12% 底，与侧轨里那一枚同一套）；
+  透明遮罩只负责「点外面收起」，**不压暗正文**；行高 40 dp（与侧轨格高同档）、宽由内容撑开且各行等宽（120–280 dp，译文更长省略）；
+  进场 / 退场从靠侧轨的那个下角缩放 + 淡入（`railBubbleLayer`）。
+  **开合状态由宿主持有**（`moreOpen` / `onMoreOpenChange`）：浮层不是独立窗口，返回键到不了它 —— 根层那一个返回处理器
+  先收浮层、再按深度退侧轨。
 - **根层穿透**：容器自身的根 Box **不挂 `pointerInput` / `clickable`**；只有握柄、图标格、组件页、遮罩接指针。
   组件页的遮罩在根层自绘（盖住悬浮底栏，§2.6）；遮罩色不许写 8 位十六进制（用 `Primer` 角色或 `Color.Black.copy(alpha = …)` 并在 KDoc 说明）。
 - **让位**：侧栏底边 = `bottomReserved` + 具名留白；组件页 / 容器内的提示条走**同一条**让位线；容器源码里**不出现写死的 bottom dp**。
@@ -1273,8 +1285,10 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
 **⑦ 宿主侧（`:app` 根层，B 写 481；C 在 482 只加一行 `gitRailContribution(...)`）**
 
 根层宿主（`app/.../ui/rail/SideRailHost.kt`，B 的文件）负责：`stage` / `dock` 两个 state（`dock.side` 落 `AppPrefs`，与设置项同源）、
-`InterceptingBackHandler(enabled = railDepth(stage) > 0, reRegisterKey = stage) { onStageChange(railBack(stage)) }`（**只挂这一个**）、
-`LaunchedEffect(pageToken) { 收起 }` 与 `LaunchedEffect(declaredIds) { onStageChange(railAfterDeclarationChange(stage, declaredIds)) }`、
+**492 起再加 `moreOpen` 一个 state**（「更多」浮层的开合：浮层是根层自绘的一层、不是独立窗口，返回键到不了它）、
+`InterceptingBackHandler(enabled = railDepth(stage) > 0, reRegisterKey = stage) { if (moreOpen) moreOpen = false else stage = railBack(stage) }`
+（**只挂这一个**；浮层开着时先收浮层、再按深度退侧轨）、`LaunchedEffect(pageToken) { 收起（含 moreOpen = false） }` 与
+`LaunchedEffect(declaredIds) { onStageChange(railAfterDeclarationChange(stage, declaredIds)) }`、
 `bottomReserved = LocalFloatingBarReservedHeight.current`（根层那份）、`onLog` → `Logger.ui(…, SIDE_RAIL_LOG_TAG)`、
 组件页打开时给正文子树加 `Modifier.hiddenLayerIsolation(isCurrent = railDepth(stage) < 2)`（§4.11「焦点不逃到正文」）。
 **每个宿主只提供一个 `@Composable fun XxxRailContribution(...): RailContribution?`**（`null` = 这个宿主此刻不在场），宿主侧自己按页面身份算起步集与条件件。
@@ -1288,7 +1302,7 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
 | `SideRailStageTest` | 状态机纯函数：`railDepth` 四档、`railBack` 逐层退、**`railHandleTap` 逐档退**（`Collapsed → Expanded`；`Sheet` / `SubSheet` 只退一档，**不再一次收起到底**）、**`RailDock()` 默认 `Right`**、选中态在**每一条**外部关闭路径上被清掉、子页打开时父组件保持选中；**共存时两个宿主共用一套选中态**（点翻译的组件再点 Git 的组件 → 选中态换到另一枚，同一时刻只开一个组件页；一个宿主的条件件消失**不误清**另一宿主开着的组件页，§4.1）。**484：删掉 `railCollapse` / `clampRailHandleY` / `yFraction` 相关用例** |
 | `SideRailShapeTest` | 本体容器圆角的纯函数（**490**）：贴屏幕边一侧的上下两角恒为 **0**、朝正文一侧的上下两角 = `RailBodyCorner`；LTR 下停右 → 屏幕左圆 / 停左 → 屏幕右圆；**RTL 下镜像依据仍是屏幕上的停靠边**（§2.7） |
 | `SideRailRegistryTest` | 注册表：去重、排序稳定（新组件追加在列尾）、**内容条件件缺席不留痕**、`available = false` 不装死也不装活（**置灰 + 原因，仍可点**）、条件件消失 → 组件页收起；**跨宿主去重**（同一 `id` 只画一次）、**合并后顺序稳定**（新组件追加在列尾、不打乱另一个宿主已有的图标）、**两个宿主各自的缺席 / 置灰**（一方整体退场时另一方不受影响；功能关掉只置灰、不撤声明，§3.5）、**合并后 ② 段仍可滚**、**合并后 ③ 段仍 ≤ 4 枚 + 「更多」**（§3.1 / §3.5 / §7.6） |
-| `SideRailWiringTest` | 源码级：两个宿主接**同一个**容器；`:translate` 不 import 任何 `:app` 类型；时长过 `MotionRuntime.duration`；动画值在 `graphicsLayer {}` 里读；全仓侧栏源码里 `Modifier.shadow(` 归零；让位读 `LocalFloatingBarReservedHeight` 且**不写死 dp**；组件页不是 `Dialog` / `Popup`；无辅助文案（不出现分组小标题 / 解释性副标题）；**根层覆盖层的容器不挂 `pointerInput` / `clickable`**（只有握柄 / 图标格 / 组件页接指针）；**组件页的遮罩盖住悬浮底栏**（§2.6）；**组件页里的开关行只有标签 + 开关**（不带「关掉会怎样」，§4.12）；**无写权限时侧栏源码里不许出现静默置灰的写动作**（§5.3）；**「提交」在侧栏源码里不弹权限提示**（本地提交不受远端权限影响，§5.3.2）；**推送不许静默自动 fork**、**二次判定失败不弹 fork 框**、**`DISABLED` 不弹框只给原因**、**403 也进同一确认弹窗**（§5.3.3）；**同名判定与改名弹窗**（第六轮，§7.7 第 21 条）：**不静默改名**、**名字仍冲突时确认按钮不可点**（且**点确认前不许发起创建**）、**取消后 `origin` 不变**（不推送 / 不创建 / 不改 `origin`）、**同名查询失败不当成「可用」**（按不可确认处理给重试）；**fork 成功后 `origin` 自动改指向**且**结果反馈写清「`origin` 已指向 …」**（§5.3.3 的 ⑤）；**共存时**：固定件按注册顺序（翻译在前、Git 在后，**不再有「收起」那一枚**）、**③ 段超过 4 枚时低频动作进「更多」**、**「更多」是宿主级的一枚**（不出现第二个「更多」）、**错峰入场按合并后的序号**（§7.6）；**484 新增两条**：**握柄必须挂 `systemGestureExclusion`**（§4.4）、**`railScrollFade(` 必须出现在 `verticalScroll(` 之前**（渐隐挂错层就是用户截图里那粒黑点，§4.3）；**484 的 `tween` 白名单加 `railSelectionMs()`**（选中态颜色过渡，§4.1）；**486 改写「组件页里的开关行只有标签 + 开关」那条** —— 钉 `RailSwitchRow(` + `Switch(` + `onCheckedChange = onChange`，并新增「不许挂 `supportingContent`」（那会变成解释性副标题，§4.12） |
+| `SideRailWiringTest` | 源码级：两个宿主接**同一个**容器；`:translate` 不 import 任何 `:app` 类型；时长过 `MotionRuntime.duration`；动画值在 `graphicsLayer {}` 里读；全仓侧栏源码里 `Modifier.shadow(` 归零；让位读 `LocalFloatingBarReservedHeight` 且**不写死 dp**；组件页不是 `Dialog` / `Popup`；无辅助文案（不出现分组小标题 / 解释性副标题）；**根层覆盖层的容器不挂 `pointerInput` / `clickable`**（只有握柄 / 图标格 / 组件页接指针）；**组件页的遮罩盖住悬浮底栏**（§2.6）；**组件页里的开关行只有标签 + 开关**（不带「关掉会怎样」，§4.12）；**无写权限时侧栏源码里不许出现静默置灰的写动作**（§5.3）；**「提交」在侧栏源码里不弹权限提示**（本地提交不受远端权限影响，§5.3.2）；**推送不许静默自动 fork**、**二次判定失败不弹 fork 框**、**`DISABLED` 不弹框只给原因**、**403 也进同一确认弹窗**（§5.3.3）；**同名判定与改名弹窗**（第六轮，§7.7 第 21 条）：**不静默改名**、**名字仍冲突时确认按钮不可点**（且**点确认前不许发起创建**）、**取消后 `origin` 不变**（不推送 / 不创建 / 不改 `origin`）、**同名查询失败不当成「可用」**（按不可确认处理给重试）；**fork 成功后 `origin` 自动改指向**且**结果反馈写清「`origin` 已指向 …」**（§5.3.3 的 ⑤）；**共存时**：固定件按注册顺序（翻译在前、Git 在后，**不再有「收起」那一枚**）、**③ 段超过 4 枚时低频动作进「更多」**、**「更多」是宿主级的一枚**（不出现第二个「更多」）、**错峰入场按合并后的序号**（§7.6）；**484 新增两条**：**握柄必须挂 `systemGestureExclusion`**（§4.4）、**`railScrollFade(` 必须出现在 `verticalScroll(` 之前**（渐隐挂错层就是用户截图里那粒黑点，§4.3）；**484 的 `tween` 白名单加 `railSelectionMs()`**（选中态颜色过渡，§4.1）；**486 改写「组件页里的开关行只有标签 + 开关」那条** —— 钉 `RailSwitchRow(` + `Switch(` + `onCheckedChange = onChange`，并新增「不许挂 `supportingContent`」（那会变成解释性副标题，§4.12）；**492 改写「返回键」那条并新增四条**：返回键先收浮层再退侧轨（`{ if (moreOpen) moreOpen = false else stage = railBack(stage) }`）、浮层开合状态由宿主持有、浮层贴轨且随停靠边镜像（`RailWidth + RailMenuGap`）+ 底边走让位线（不写死 bottom dp）、浮层容器不铺整块底色且行首是 `RailChip`、`RailMoreCell` 里不再出现 `DropdownMenu(` |
 | `SideRailInsetsTest`（或并入 `SystemBarInsetsTest`） | 侧栏与组件页消费系统栏内边距的方式；组件页登记进「消费了系统栏内边距」的清单 |
 | `TranslateHostSeamTest` | `TranslateHost.bubble` 的**既有**签名与 KDoc 指针；**新增的页面身份方法带默认值**（没实现它的宿主照旧编译）；lite 传 `null` 仍编译、页面状态只留在页面里 |
 

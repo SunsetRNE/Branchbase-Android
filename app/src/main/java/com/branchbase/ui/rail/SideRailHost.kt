@@ -70,6 +70,8 @@ fun SideRailHost(
     // `LocalTranslateRailStrings.current`，Provider 放在调用点之后只覆盖它自己的子树 → 一开翻译就崩。
     CompositionLocalProvider(LocalTranslateRailStrings provides AppTranslateRailStrings) {
         var stage by remember { mutableStateOf<RailStage>(RailStage.Collapsed) }
+        // 「更多」浮层的开合（容器不接返回键：返回键先收浮层、再退侧轨，所以这一份必须住在宿主）
+        var moreOpen by remember { mutableStateOf(false) }
         // 停靠边：进程级 state（设置页写它、这里读它）+ 落盘，与「设置 → 侧边工作栏 → 停靠边」同一份。
         // 读 state 而不是首次组合读一次 prefs —— 否则设置页改了同一进程内不生效。
         // 484：纵向位置没了（握柄固定在可用区的垂直中线），所以不再有 yFraction。
@@ -115,6 +117,7 @@ fun SideRailHost(
         LaunchedEffect(pageToken) {
             pendingDeepLink = gitRailHost.consumeDeepLink()?.componentId
             stage = RailStage.Collapsed
+            moreOpen = false
         }
         // 兜底：同一页上重复深链接（页面身份没变，只有深链接序号变了）。
         LaunchedEffect(gitRailHost.deepLink?.seq) {
@@ -163,11 +166,16 @@ fun SideRailHost(
                         }
                     },
                     moreLabel = stringResource(R.string.action_more),
+                    moreOpen = moreOpen,
+                    onMoreOpenChange = { moreOpen = it },
                     onLog = { event -> Logger.ui(railLogMessage(event), SIDE_RAIL_LOG_TAG) },
                 )
             }
         }
         // 根层只挂这一个返回处理器：Collapsed 时不拦，交给页面自己的链路。
+        //
+        // 浮层开着时**先收浮层**（`moreOpen = false`），再按深度退侧轨 —— 与组件页开着时先退组件页同一条口径：
+        // 浮层是根层自绘的一层（不是独立窗口），返回键到不了它，只能在这里先判。
         //
         // **必须用 `InterceptingBackHandler`（启用那一刻才注册），不能用 `PageBackHandler`**
         // （485 真机复验修）：`OnBackPressedDispatcher` 的优先级是注册顺序，而这一层在应用启动
@@ -178,7 +186,7 @@ fun SideRailHost(
         InterceptingBackHandler(
             enabled = railDepth(stage) > 0,
             reRegisterKey = stage,
-        ) { stage = railBack(stage) }
+        ) { if (moreOpen) moreOpen = false else stage = railBack(stage) }
         }
     }
 }

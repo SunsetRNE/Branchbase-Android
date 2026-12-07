@@ -624,6 +624,32 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       不新造第二套形状常量）；§6.3 钉子表加 `SideRailShapeTest`，「测试放哪」同步。
    **只改文档，无 Kotlin / Rust 源码变化**；未跑构建。
 
+㉔ **「更多」浮层：贴轨不盖轨、无大白底、带底色图标**（2026-12-08，versionCode 492）：
+   ① **用户裁决**：真机截图里 Material `DropdownMenu` 从「更多」那一格往左上长出**一整块白底**，正好把 ③ 段动作与握柄全盖住
+      （实测菜单右边缘贴到屏幕边、底边贴着那一格的顶边）。用户 2026-12-08 定稿改成：「**贴侧轨内侧、底对齐让位线**的浮层；
+      每一行一枚独立小卡、**无大白底**；行首**带底色图标**；侧轨在左就镜像」（两张标注截图：位置 = 侧轨内侧 8 dp、底边与侧轨底边齐平；
+      样式 = 四行各自一枚小卡）。
+   ② **实现**：`RailMoreMenuHost`（**根层自绘，不是 `Popup`**）—— 停右 `Alignment.BottomEnd` + `padding(end = RailWidth + RailMenuGap)`、
+      停左镜像；底边 `.padding(bottom = bottomInset)`（宿主给的让位线，容器里不写死 dp）。
+      `RailMenuRow`：行高 **40 dp**（与侧轨格高同档）+ `cardShadow(Float)` + `Primer.BackgroundPrimary` + 1 dp `Primer.Border` + **12 dp** 圆角，
+      行首 `RailChip`（功能色字形 + 同色 12% 底，与侧轨里那一枚同一套），行间 **4 dp**。
+      宽度按**最宽那句文案**用 `TextMeasurer` 量一次（各行等宽，夹在 120–280 dp，译文更长省略）——
+      **不用 `IntrinsicSize`**：行上有 `clip` / 阴影那一串修饰符，intrinsic 测量穿不过去。
+      透明遮罩只拦点击、不压暗（`indication = null`，否则整屏一圈涟漪）；进场 / 退场 `railBubbleLayer`（从靠侧轨的那个下角缩放 + 淡入）。
+   ③ **返回键链路**：浮层不是独立窗口，返回键到不了它 —— 开合状态**上提到宿主**（`moreOpen` / `onMoreOpenChange`），
+      根层那一个 `InterceptingBackHandler` 先收浮层、再按深度退侧轨；换页（`pageToken` 变）时一并收起；
+      侧轨收起 / 条目全没了时容器把状态交回宿主。
+   ④ **焦点**：浮层打开时焦点进第一行；关掉后回到「更多」那一格（与「关闭组件页后焦点回到触发它的组件按钮」同一条规矩）。
+   ⑤ **钉子**：`SideRailWiringTest` 改「返回键」那条（先收浮层、再退侧轨），**新增 4 条** —— 宿主持有开合状态 /
+      贴轨镜像 + 底边走让位线 / 浮层容器不铺整块底色且行首是 `RailChip` / `RailMoreCell` 里不再出现 `DropdownMenu(`。
+      既有钉子原样通过（容器里仍无 `Popup(` / `Dialog(`、无裸 `shadow(`、无写死 bottom dp）。
+   ⑥ **范围**：只改「更多」；**推送长按的二级展开**与**状态牌浮层**仍是 `DropdownMenu`（同样会盖住侧轨，待用户决定是否一起换）。
+   ⑦ **实测**：`:app` **1722 / 0 / 1**（1718 + 本次 4 条新钉子）、`:ui-kit` **93 / 0 / 0**、`:translate` **180**（9 条中文方法名红测是基线已知）、
+      `:feature-browse` **160 / 0 / 0**；`check-i18n --min-coverage 100` 通过；`assembleDebug` 通过；**无 Rust 改动**。
+      **真机已验**（2026-12-08，用户安装后批准识别验收）：浮层在侧轨内侧 8 dp、底边与侧轨底边齐平；四行各自一枚小卡、图标牌带底色、
+      侧轨本体与 ③ 段全程可见；点浮层外只收浮层（正文不动）；返回键先收浮层、再收侧轨；侧轨拖到左边后浮层镜像到右侧（验完已拖回右边）。
+      **未验**：深色主题、英文长文案的省略、不可用项的原因提示条压在浮层上的效果、TalkBack。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -2259,7 +2285,15 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：491 → 424）
+## 三、`versionCode` 流水（当前：492 → 424）
+
+- **492**：**「更多」浮层：贴轨不盖轨、无大白底、带底色图标**（用户 2026-12-08 定稿）—— Material `DropdownMenu` 从「更多」那一格往左上长出
+  一整块白底、把 ③ 段动作与握柄全盖住；改成根层自绘的浮层 `RailMoreMenuHost`：贴侧轨内侧（`RailWidth + RailEdgeGap`）、底对齐让位线、
+  停靠边镜像；每行一枚独立小卡（40 dp + `cardShadow(Float)` + 12 dp 圆角，行间 4 dp）、行首 `RailChip` 带底色图标、**无整块白底**；
+  宽度按最宽文案用 `TextMeasurer` 量（各行等宽，120–280 dp）；透明遮罩只拦点击不压暗；开合状态上提到宿主（返回键先收浮层、再退侧轨）；
+  `SideRailWiringTest` 改 1 条 + 新增 4 条；`:app` **1722 / 0 / 1**、`:ui-kit` **93 / 0 / 0**、`:translate` 180（9 条已知红测）、
+  `:feature-browse` 160 / 0 / 0、`check-i18n` 通过、`assembleDebug` 通过；无 Rust 改动；**真机已验**（位置 / 样式 / 点外面收起 / 返回键两级 /
+  停左镜像，验完已拖回右边；深色与英文未验）。见 §二 2.0.2 ㉔。**只 +1**：单条 UI 改造，不抬 `versionName`。
 
 - **491**：**规格同步** —— `side-rail-design.md` 补上 490 的本体容器圆角：§2.7 结构树 + 新增条目（裁决 / 两个被否选项 /
   为什么按屏幕左右镜像 / 为什么 `clip`）、§2.5 与 §6.2.1 ⑥ 的取值清单加 `RailBodyCorner` 14 dp、§6.2.1 ⑥ 新增「本体形状」一条、

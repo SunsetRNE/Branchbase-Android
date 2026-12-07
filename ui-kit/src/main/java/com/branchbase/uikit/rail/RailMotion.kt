@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import com.branchbase.uikit.theme.ElementMotion
 import com.branchbase.uikit.theme.MotionRuntime
@@ -129,6 +130,24 @@ internal fun Modifier.railRevealLayer(state: RailRevealState, travelPx: Float): 
 /** 只画透明度（遮罩用）。 */
 internal fun Modifier.railFadeLayer(state: RailRevealState): Modifier =
     this.graphicsLayer { alpha = state.progress.value }
+
+/**
+ * 「更多」浮层：**从锚点角落**缩放 + 淡入（与 `Motion.kt` 的 `bubbleEnter` / `bubbleExit` 同一条曲线：
+ * 初始 / 收尾缩放 0.86、时长过 [MotionRuntime]，关闭档当帧到位）。
+ *
+ * 为什么在这里而不是直接用 `bubbleEnter()`：`AnimatedVisibility` 的退场要靠「内容先留在组合里」，
+ * 而浮层的可见性由 `visible || composed` 决定（与本体 / 组件页同一条规矩），自己拿进度更直接。
+ * 缩放原点 = **靠侧轨的那个下角**（停右 = 右下、停左 = 左下）：看起来像从那枚「更多」里冒出来。
+ */
+internal fun Modifier.railBubbleLayer(state: RailRevealState, origin: TransformOrigin): Modifier =
+    this.graphicsLayer {
+        val progress = state.progress.value
+        alpha = progress
+        val scale = 0.86f + 0.14f * progress
+        scaleX = scale
+        scaleY = scale
+        transformOrigin = origin
+    }
 
 /**
  * 上一次的层级（用于「先合组件页、再收本体」的排序）。

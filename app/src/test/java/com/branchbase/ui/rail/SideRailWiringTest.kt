@@ -110,11 +110,12 @@ class SideRailWiringTest {
             Regex("""InterceptingBackHandler\(""").findAll(host).count(),
         )
         assertTrue(
-            "返回键必须按深度收敛：enabled = railDepth(stage) > 0",
+            "返回键必须按深度收敛：enabled = railDepth(stage) > 0；「更多」浮层开着时先收浮层、再退侧轨" +
+                "（浮层是根层自绘的一层、不是独立窗口，返回键到不了它）",
             host.contains("InterceptingBackHandler(") &&
                 host.contains("enabled = railDepth(stage) > 0,") &&
                 host.contains("reRegisterKey = stage,") &&
-                host.contains("{ stage = railBack(stage) }"),
+                host.contains("{ if (moreOpen) moreOpen = false else stage = railBack(stage) }"),
         )
         assertFalse(
             "宿主不许裸用 BackHandler（绕过 LocalPageActive）",
@@ -498,6 +499,84 @@ class SideRailWiringTest {
         assertTrue(
             "railScrollFade( 必须写在 verticalScroll( 之前（外层）：挂在里面时 size 是内容高度，渐隐位置全错",
             fadeAt < scrollAt,
+        )
+    }
+
+    // ── ⑨ 「更多」浮层（2026-12-08）：贴轨不盖轨、无大白底、带底色图标 ───────────
+
+    private val containerPath = "../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt"
+
+    /** 容器里某一段（从 [from] 到下一个 `private fun` 之前）的代码。 */
+    private fun segment(rail: String, from: String): String {
+        val start = rail.indexOf(from)
+        assertTrue("找不到 $from（SideRail.kt 的结构变了）", start >= 0)
+        val end = rail.indexOf("\nprivate fun ", start + from.length)
+        return if (end < 0) rail.substring(start) else rail.substring(start, end)
+    }
+
+    @Test
+    fun `更多浮层的开合状态由宿主持有`() {
+        val host = code(hostPath)
+        assertTrue(
+            "浮层开合必须住在宿主（容器不接返回键，返回键先收浮层、再退侧轨）",
+            host.contains("var moreOpen by remember { mutableStateOf(false) }") &&
+                host.contains("moreOpen = moreOpen,") &&
+                host.contains("onMoreOpenChange = { moreOpen = it },"),
+        )
+        assertTrue("换页 / 离开宿主页时浮层也要收起", host.contains("moreOpen = false"))
+        val rail = code(containerPath)
+        assertTrue(
+            "容器必须声明这两个参数并渲染浮层",
+            rail.contains("moreOpen: Boolean,") &&
+                rail.contains("onMoreOpenChange: (Boolean) -> Unit,") &&
+                rail.contains("RailMoreMenuHost("),
+        )
+    }
+
+    @Test
+    fun `更多浮层贴轨不盖轨且随停靠边镜像`() {
+        val body = segment(code(containerPath), "private fun BoxScope.RailMoreMenuHost(")
+        assertTrue(
+            "停右贴本体左侧、停左镜像（留白 = RailWidth + RailMenuGap，不写死 dp）",
+            body.contains("Alignment.BottomEnd") &&
+                body.contains("Alignment.BottomStart") &&
+                body.contains("Modifier.padding(end = RailWidth + RailMenuGap)") &&
+                body.contains("Modifier.padding(start = RailWidth + RailMenuGap)"),
+        )
+        assertTrue(
+            "底边走宿主给的让位线（不写死 bottom dp）",
+            body.contains(".padding(bottom = bottomInset)"),
+        )
+    }
+
+    @Test
+    fun `更多浮层无大白底且带底色图标`() {
+        val rail = code(containerPath)
+        val hostBody = segment(rail, "private fun BoxScope.RailMoreMenuHost(")
+        assertFalse(
+            "浮层容器不许铺整块底色（无大白底：每一行各自一枚小卡）",
+            hostBody.contains("background("),
+        )
+        val rowBody = segment(rail, "private fun RailMenuRow(")
+        assertTrue(
+            "每行一枚独立小卡：cardShadow 档位 + 白面 + 1dp 描边",
+            rowBody.contains(".cardShadow(CardShadowLevel.Float, RailMenuRowShape)") &&
+                rowBody.contains("Primer.BackgroundPrimary") &&
+                rowBody.contains("Primer.Border"),
+        )
+        assertTrue("行首用带底色的图标牌（RailChip：功能色字形 + 同色 12% 底）", rowBody.contains("RailChip("))
+    }
+
+    @Test
+    fun `更多那一格不再挂 Material 菜单`() {
+        val rail = code(containerPath)
+        assertFalse(
+            "「更多」不再是 DropdownMenu（它从那一格往左上长出一整块白底，把 ③ 段与握柄全盖住）",
+            segment(rail, "private fun RailMoreCell(").contains("DropdownMenu("),
+        )
+        assertTrue(
+            "二级展开（长按）仍走 DropdownMenu —— 这次只改「更多」",
+            rail.contains("DropdownMenu(expanded = secondaryExpanded"),
         )
     }
 }
