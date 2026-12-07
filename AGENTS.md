@@ -11,6 +11,8 @@
   不顺手加文案式标签，不夹带无关重构。确有歧义时先改布局，仍不行才补一个词。
 - 颜色 / 深色主题 / 动效：`ui-design.md` §1–§3；卡片阴影唯一正文：`docs/specs/card-shadow-baseline.md`；
   页面结构：`docs/specs/screens-design.md`。
+- 要「和现有风格一致」、换风格主题（皮肤）、加语言，或把偏离风格的页面往回对齐：加载 `branchbase-style`
+  （风格令牌 + 硬参数表 + 禁止清单 + 门禁）。
 
 ## 改模块 / 加功能之前
 
@@ -25,6 +27,7 @@
 | 领域 | skill |
 |---|---|
 | 改界面 / 主题 / 动效 / 设置页 / 文案 | `branchbase-ui` |
+| 视觉风格一致 / 换皮肤 / 多语言版式 / 对齐偏离 | `branchbase-style` |
 | 改 `core/`（Rust）、JNI 桥接 | `branchbase-core-rust` |
 | 构建 / 变体 / CI / 发版 | `branchbase-build-release` |
 | 模块边界与抽取 | `branchbase-modules` |

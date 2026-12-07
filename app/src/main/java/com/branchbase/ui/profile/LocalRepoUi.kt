@@ -1279,7 +1279,6 @@ internal fun LocalRepoDeleteDialog(
 ) {
     val ahead = status?.ahead ?: 0
     val dirty = status?.dirty?.size ?: 0
-    val dark = isSystemInDarkTheme()
     Box(Modifier.fillMaxSize()) {
         SheetScrim(onDismiss)
         Column(
@@ -1341,12 +1340,13 @@ internal fun LocalRepoDeleteDialog(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(9.dp))
-                    .background(if (dark) Color(0xFFDA3633) else Primer.Red500)
+                    // 危险按钮的填充走 `DangerEmphasis`（浅 #D73A49 / 深 #DA3633）：深色 `Red500` 上压白字只有 3.37。
+                    .background(Primer.DangerEmphasis)
                     .clickable(onClick = onDelete)
                     .padding(vertical = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(stringResource(R.string.action_delete_anyway), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(stringResource(R.string.action_delete_anyway), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Primer.Gray000)
             }
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onDismiss).padding(vertical = 8.dp),

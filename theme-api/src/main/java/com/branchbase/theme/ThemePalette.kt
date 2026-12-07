@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
  * | [neutralFill]/[neutralFillStrong]/[neutralBorder] | 浅灰阶 | 深灰阶 | chip / 代码底 / 未选中底 |
  * | [emphasisFill] + [onEmphasis] | 深底 + 白字 | **浅底 + 深字** | 高强调胶囊（注意是成对翻转的） |
  * | [accent]/[link] | #0969DA | #1F6FEB / #2F81F7 | 填充用蓝 / 文字链接用蓝（分开！） |
+ * | [dangerEmphasis] | #D73A49 | #DA3633 | 危险**按钮**填充（上面压白字；深色不用 [danger]，白字只有 3.37） |
  *
  * ## 为什么要区分 [accent] 与 [link]
  *
@@ -115,6 +116,16 @@ data class PrimerPalette(
     val successSubtle: Color,
     val danger: Color,
     val dangerSubtle: Color,
+    /**
+     * 危险**按钮**的填充（上面压白字）。
+     *
+     * 与 [danger] 的差别**只在深色**：`danger` 深色是 `#F85149`，白字压上去只有 **3.37**，低于 AA；
+     * 这里取 `#DA3633`（GitHub dark 的 danger emphasis），白字 **4.63**。浅色两者同值（`#D73A49`，白字 4.61）。
+     *
+     * 只在「白字压在红底上」时用它；红色**文字**仍然用 [dangerText]。488 起收进色板 ——
+     * 此前 `LocalRepoUi.kt` 的删除确认按钮在深色下写死 `Color(0xFFDA3633)`（色板外的第二套红）。
+     */
+    val dangerEmphasis: Color,
     val warning: Color,
     val warningSubtle: Color,
     val done: Color,
@@ -202,6 +213,7 @@ val LightPrimerPalette = PrimerPalette(
     successSubtle = Color(0xFFDCFFE4),
     danger = Color(0xFFD73A49),
     dangerSubtle = Color(0xFFFFDCE0),
+    dangerEmphasis = Color(0xFFD73A49),
     warning = Color(0xFFF66A0A),
     warningSubtle = Color(0xFFFFF1E0),
     done = Color(0xFF6F42C1),
@@ -283,6 +295,7 @@ val DarkPrimerPalette = PrimerPalette(
     successSubtle = Color(0xFF12261E),
     danger = Color(0xFFF85149),
     dangerSubtle = Color(0xFF2D1418),
+    dangerEmphasis = Color(0xFFDA3633),
     warning = Color(0xFFD29922),
     warningSubtle = Color(0xFF2A2113),
     done = Color(0xFFA371F7),

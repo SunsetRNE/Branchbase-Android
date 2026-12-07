@@ -172,8 +172,13 @@ Canvas 绘制 lambda），它们改用 `TintRole` 角色表 / 在 composable 里
 
 - 启动瞬间（Compose 首帧前）窗口底色仍是系统主题，深色用户可能看到一帧浅色 —— 要彻底消除需要
   在 `values-night` 里再放一份主题，代价是「用户手动锁浅色而系统是深色」时会反过来闪一下；
-- `LogScreen`（应用内日志查看器）的「原始日志」卡片是**固定深色**的：浅色主题下它是一块黑卡片，
-  这是有意的终端观感，未纳入角色化；
+- 代码面（原始日志 / Job 日志 / 分支对比 / 合并冲突 / 文件预览）走 `CodeSyntax.CodeBg` + `CodeSyntax.CardBorder`
+  （浅 `#F6F8FA` / 深 `#161B22`），**不是** `cardSurface()` 的白面 —— 5 个文件共用的代码面约定，跟随主题。
+  （2026-12-07 更正：此前这里写的是「`LogScreen` 的原始日志卡**固定深色**，未纳入角色化」——
+  日志页 2.0.0 重写（versionCode 364）后已不成立，`ui/log/` 下已无任何写死色值。）
+- 危险**按钮**的填充用 `Primer.DangerEmphasis`（浅 `#D73A49` / 深 `#DA3633`），不用 `danger`：
+  深色 `danger`（`#F85149`）上压白字只有 **3.37**，低于 AA；本角色两套都 ≥ 4.6，`ThemeContrastTest` 钉住。
+  （488 收进色板；此前 `LocalRepoUi.kt` 的删除确认按钮在深色下写死 `Color(0xFFDA3633)`。）
 - 语言品牌色（`LanguageColors`）主题无关（GitHub 两种主题用的是同一套），所以写死是对的；
   但**真源有三份** —— `Color.kt` 的 `LanguageColors.of()` 与 `SearchScreen` / `HomeScreen`
   里的两份副本。这属于「单一真源」问题，尚未收敛；

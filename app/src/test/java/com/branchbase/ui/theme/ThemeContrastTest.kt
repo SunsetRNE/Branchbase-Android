@@ -299,4 +299,36 @@ class ThemeContrastTest {
                 .containsMatchIn(src),
         )
     }
+
+    // ── 六、危险按钮的填充必须过 AA（488） ──────────────────────────────────
+
+    /**
+     * 488：删除本地副本的确认按钮此前在深色下写死 `Color(0xFFDA3633)` —— 色板外的第二套红，
+     * 浅色走 `Primer.Red500`，深色走字面量，两条路。收进色板后叫 `dangerEmphasis`。
+     *
+     * 这里钉两件事：两套板都提供这个角色，且**白字压上去 ≥ 4.5** ——
+     * 深色若图省事用 `danger`（`#F85149`），白字只有 3.37。
+     */
+    @Test
+    fun `危险按钮填充 dangerEmphasis 压白字在浅深两套都过 AA`() {
+        listOf("浅色" to lightPalette(), "深色" to darkPalette()).forEach { (mode, palette) ->
+            val fill = palette["dangerEmphasis"]
+            assertTrue("$mode 板缺角色：dangerEmphasis", fill != null)
+            val r = ratio(fill!!, 0xFFFFFF)
+            assertTrue("$mode 下白字压 dangerEmphasis 只有 %.2f，低于 4.5".format(r), r >= 4.5)
+        }
+    }
+
+    @Test
+    fun `删除本地副本的确认按钮用 DangerEmphasis 而不是写死色值`() {
+        val src = source("$uiDir/profile/LocalRepoUi.kt")
+        assertTrue(
+            "确认按钮的填充必须用 Primer.DangerEmphasis（浅深两套都过 AA 的危险按钮底）",
+            src.contains("Primer.DangerEmphasis"),
+        )
+        assertTrue(
+            "LocalRepoUi.kt 里不许再有色板外的写死色值（Color(0x…)）",
+            !src.contains("Color(0x"),
+        )
+    }
 }

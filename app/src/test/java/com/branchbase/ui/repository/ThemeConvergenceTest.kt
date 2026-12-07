@@ -101,4 +101,40 @@ class ThemeConvergenceTest {
             offenders.isEmpty(),
         )
     }
+
+    /**
+     * 白名单：色板定义之外**任何** `Color(0x…)` 都必须落在显式许可清单里（488）。
+     *
+     * 上面两条是**黑名单**（只拦 29 个已知浅色取值 + 6 位写法），全新的写死色值拦不住 ——
+     * `LocalRepoUi.kt` 的 `Color(0xFFDA3633)`（深色危险按钮底）就是这么漏进来的：
+     * 它既不在那 29 个值里，也是 8 位写法，两条都放行。颜色写错编译不报、单测不红，
+     * 只有真机深色下肉眼能发现，所以补一条白名单。
+     *
+     * 许可清单只放**主题无关**的东西：语言品牌色（GitHub 浅/深同一套，本来就该写死，
+     * 见 `ui-design.md` §2「已知取舍」）。清单之外的偏离要么收进色板，要么在这里登记原因。
+     */
+    private val hexAllowedFiles = setOf(
+        // 语言品牌色的一份副本（`LanguageColors` 的三份真源之一）
+        "HomeRows.kt",
+        // 语言品牌色 + 「该配深字还是白字」的亮度自适应算法（算法本身需要具体色值）
+        "RepositoryModels.kt",
+    )
+
+    @Test
+    fun `色板定义之外不许出现写死色值（白名单）`() {
+        val hex = Regex("Color\\(0x[0-9A-Fa-f]{6,8}\\)")
+        val offenders = uiSources()
+            .filter { it.name !in hexAllowedFiles }
+            .filter { hex.containsMatchIn(stripComments(it.readText())) }
+            .map { it.name }
+        assertTrue(
+            "这些文件在色板定义之外写了 Color(0x…)：$offenders\n" +
+                "收进 Primer 色板（先找角色，没有再加成对角色），或确认它主题无关后登记进 hexAllowedFiles 并写明理由。",
+            offenders.isEmpty(),
+        )
+    }
+
+    /** 去掉块注释与行注释 —— 注释里提到上游色值（如 `Backdrop.kt` 的 KDoc）不算写死。 */
+    private fun stripComments(src: String): String =
+        src.replace(Regex("/\\*[\\s\\S]*?\\*/"), "").replace(Regex("//[^\\n]*"), "")
 }

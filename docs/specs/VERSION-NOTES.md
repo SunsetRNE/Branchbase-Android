@@ -560,6 +560,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       `:feature-browse` **160 / 0 / 0**；`check-i18n --min-coverage 100` 通过；`assembleDebug` 见提交正文；**无 Rust 改动**；真机复验见提交正文。
    ⑥ **仍未验**：Git 改名弹窗的文字色（要走到「同名但不是本仓库的 fork」链路）、翻译条件件（看图 / 代码保护 / 分片进度，这一页没触发）、TalkBack、英文界面。
 
+⑳ **风格 skill `branchbase-style` 落地 + 深色危险按钮底收进色板**（2026-12-07，versionCode 488）：
+   ① **skill**：把「和现有风格一致」从一段提示词提炼成项目内 skill `.agents/skills/branchbase-style/SKILL.md` ——
+      风格令牌（`Primer` 角色 / `cardSurface` / `TintChip` / `SettingsDensity` / `Motion` 原语）、两档密度硬参数表、
+      换风格主题（皮肤）六步、多语言版式交叉点、**对齐偏离的判据与审计表**（偏离只有「待对齐」与「已登记的有意例外」两种合法状态，
+      不许新增第三套写法）、禁止清单、门禁。`branchbase-ui` 加一句分工、`AGENTS.md` 的 skill 表加一行。
+   ② **色板收口**：`LocalRepoUi.kt`「删除本地副本」确认按钮在深色下写死 `Color(0xFFDA3633)`（色板外的第二套红，浅色走 `Primer.Red500`）——
+      新增角色 `dangerEmphasis`（浅 `#D73A49` / 深 `#DA3633`）+ 门面 `Primer.DangerEmphasis`；按钮文字 `Color.White` → `Primer.Gray000`。
+      取值理由：深色 `danger`（`#F85149`）上压白字只有 **3.37**，低于 AA；新角色两套都过线（浅 **4.61** / 深 **4.63**）。
+   ③ **钉子**：`ThemeContrastTest` 两条（两套板都提供 `dangerEmphasis` 且白字 ≥ 4.5；`LocalRepoUi.kt` 不得再有 `Color(0x…)`）；
+      `ThemeConvergenceTest` 补**白名单**「色板定义之外不许出现写死色值」—— 此前两条都是黑名单（29 个已知浅色取值 + 6 位写法），
+      这个 `0xFFDA3633` 两条都放行；许可清单只放语言品牌色（`HomeRows.kt` / `RepositoryModels.kt`，主题无关），注释先剥掉再匹配。
+   ④ **文档更正**：`ui-design.md` §2「已知取舍」里「`LogScreen` 原始日志卡**固定深色**」已不成立（日志页 2.0.0 / versionCode 364 重写，
+      `ui/log/` 下已无写死色值）→ 改成「代码面走 `CodeSyntax.CodeBg` + `CardBorder`，5 个文件共用」；并补 `DangerEmphasis` 一条。
+   ⑤ **实测**：`:app` **1715 / 0 / 1**（1712 + 本次 3 条新钉子；`check-i18n --min-coverage 100` 通过）；
+      **无 Rust 改动**；**真机未验**（深色下该按钮的观感按色值推演，等下一次真机走查顺带看）。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -2195,8 +2211,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：487 → 424）
+## 三、`versionCode` 流水（当前：488 → 424）
 
+- **488**：**风格 skill `branchbase-style` 落地 + 色板收口** —— 深色危险按钮底 `Color(0xFFDA3633)` 收进色板（新角色 `dangerEmphasis`，
+  浅 `#D73A49` / 深 `#DA3633`；深色 `danger` 上压白字只有 3.37，新角色浅 4.61 / 深 4.63）；`ThemeConvergenceTest` 补「色板外写死色值」白名单、
+  `ThemeContrastTest` 补两条；`ui-design.md` §2 更正「原始日志卡固定深色」（日志页 2.0.0 已重写）；新增 `.agents/skills/branchbase-style/SKILL.md`，
+  `branchbase-ui` / `AGENTS.md` 各加指针；`:app` **1715 / 0 / 1**、`check-i18n --min-coverage 100` 通过；无 Rust 改动；真机未验。见 §二 2.0.2 ⑳。
 - **487**：**486 真机走查后的修正** —— 数据页的键值行退回紧凑 `Row`：M3 `ListItem` 自带 16 dp 左右内边距 + trailing 前 16 dp 间距，
   组件页内容宽只有 244 dp，名称实测只剩约 102 dp，「服务：MyMemory（免费）」被挤成「服务：MyM…」（中文界面下 486 新引入的回归，
   不是英文那条已知欠账）；状态 / 开关 / 操作三类行仍是 `ListItem`；`:app` 1712 / 0 / 1、`:ui-kit` 91 / 0 / 0、`:translate` 180（9 条已知红测）、

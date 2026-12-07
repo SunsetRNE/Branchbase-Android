@@ -130,6 +130,14 @@ object Primer {
      * 低于 WCAG AA。文字一律用这个角色（浅 `#9E1C24` / 深 `#F85149`）。
      */
     val DangerText: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.dangerText
+
+    /**
+     * 危险**按钮**的填充（上面压白字）：浅 `#D73A49` / 深 `#DA3633`。
+     *
+     * 深色不用 [Red500]（`#F85149`）：白字压上去只有 3.37，低于 AA；本角色两套都 ≥ 4.6。
+     * 红色**文字**仍然用 [DangerText]，别拿它当文字、也别拿 [Red500] 当按钮底。
+     */
+    val DangerEmphasis: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.dangerEmphasis
 }
 
 /**
