@@ -35,8 +35,9 @@ class LargeTextLayoutTest {
     fun `分段控件_胶囊用 matchParentSize_文字行用 heightIn`() {
         val segments = source("../ui-kit/src/main/java/com/branchbase/uikit/CardSegments.kt")
         assertTrue("CardSegments 的选中胶囊必须 matchParentSize（与文字行同高）", segments.contains("matchParentSize()"))
-        assertTrue("CardSegments 的文字行必须 heightIn(min = 30.dp)", segments.contains("heightIn(min = 30.dp)"))
-        assertFalse("CardSegments 不许再退回定高胶囊 / 定高文字行", segments.contains(".height(30.dp)"))
+        // 486：命中区从 30dp 提到 48dp（Material 最小触控目标），仍然是**下限**不是定高。
+        assertTrue("CardSegments 的文字行必须 heightIn(min = 48.dp)", segments.contains("heightIn(min = 48.dp)"))
+        assertFalse("CardSegments 不许再退回定高胶囊 / 定高文字行", segments.contains(".height(48.dp)"))
 
         val workflow = source("$ui/repository/RepositoryWorkflowScreens.kt")
         assertTrue("WorkflowTabSwitch 的胶囊必须 matchParentSize", workflow.contains("matchParentSize()"))
@@ -55,14 +56,25 @@ class LargeTextLayoutTest {
             "$ui/log/LogScreen.kt" to "heightIn(min = 28.dp)",
             // B6c（versionCode 459）起搜索选项抽屉搬进 :feature-browse（那一行在模块的 SearchOptionsContent.kt）
             "../feature-browse/src/main/java/com/branchbase/ui/search/SearchOptionsContent.kt" to "heightIn(min = 28.dp)",
-            // 481 / 侧边工作栏：组件页里的开关行与操作行只定下限（48dp 触控目标，字体放大时一起长）
-            "../translate/src/main/java/com/branchbase/translate/rail/TranslateRailContribution.kt" to "heightIn(min = 48.dp)",
             // 484：侧轨的 ① 段不再是文字胶囊（改成语义色图标牌 + 角标），那条「不许换行」的钉子随之作废；
             // 侧轨上现在只有图标牌（版式尺寸，不随字体长高）与浮层里的状态行（maxLines = 2 省略）。
         )
         cases.forEach { (path, expected) ->
             assertTrue("$path 缺 $expected（大字体下会裁字）", source(path).contains(expected))
         }
+    }
+
+    /**
+     * 486：组件页里的行换成 M3 `ListItem` / `SegmentedButton` —— 行高下限由 M3 自己守
+     * （`ListItem` 单行 56dp、`SegmentedButton` 40dp + 最小交互尺寸 48dp，都是下限），
+     * 所以这里钉的是「没有退回自制定高」，而不是某个 `heightIn(min = …)` 字面量。
+     */
+    @Test
+    fun `组件页里的行交给 M3 定下限`() {
+        val rail = source("../translate/src/main/java/com/branchbase/translate/rail/TranslateRailContribution.kt")
+        assertTrue("组件页的行必须是 M3 ListItem", rail.contains("ListItem("))
+        assertTrue("组件页的分段必须是 M3 SegmentedButton", rail.contains("SegmentedButton("))
+        assertFalse("组件页里的行不许退回自制定高（大字体下会裁字）", Regex("""\.height\(\d+\.dp\)""").containsMatchIn(rail))
     }
 
     @Test

@@ -393,9 +393,14 @@ class SideRailWiringTest {
             contribution.contains("desc =") || contribution.contains("sub ="),
         )
         assertTrue(
-            "开关行只有标签 + 开关",
+            "开关行只有标签 + 开关（486 起是 M3 ListItem + Switch）",
             contribution.contains("RailSwitchRow(") &&
-                contribution.contains("Switch(checked = checked, onCheckedChange = onChange)"),
+                contribution.contains("Switch(") &&
+                contribution.contains("onCheckedChange = onChange"),
+        )
+        assertFalse(
+            "开关行不许挂 supportingContent（那会变成一行解释性副标题，§4.12）",
+            contribution.contains("supportingContent"),
         )
     }
 

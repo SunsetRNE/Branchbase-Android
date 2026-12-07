@@ -516,6 +516,34 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       握柄 y 带不变（中心仍 384 dp）；验完拖回右侧。
       仍未验：TalkBack、英文界面。
 
+⑱ **组件页内容 M3 化（翻译侧 + Git 两处点名缺陷）**（2026-12-07，versionCode 486）：484 把侧轨容器砍小之后，组件页里还留着一整套**自绘小件**
+   （裸 `Row` 的键值行 / 开关行、裸 `Box` 的状态胶囊与进度条、`CardSegments` 分段），与走查清单「组件页里的控件尽量换成 M3」不符；
+   另有两处**颜色用错角色**。范围由用户 2026-12-07 裁决：**翻译侧 + Git 两处点名缺陷，Git 四档面板内容不动**。
+   ① **翻译组件页**（`:translate` 的 `rail/TranslateRailContribution.kt`）：行统一换成 M3 `ListItem`（键值 / 开关 / 操作 / 状态四类），
+      分段换成单选 `SegmentedButton`（描边走 `Primer.BorderControl` —— 可交互控件的边界要过 WCAG 1.4.11 的 3:1），
+      进度换成 `LinearProgressIndicator`（去掉轨道末端那枚会读成刻度的「终点」圆点），开关轨道色与设置页同一份
+      `SwitchDefaults.colors(checkedTrackColor = Primer.Blue500)`，操作行加 `TintChip` 图标。
+      **状态行进错误态**：Key 无效 / 翻译失败 → `DangerSurface` + `DangerText`，额度用尽 → `WarningSurface` + `WarningTextStrong`
+      （此前三档与「翻译中 / 已完成」一样是中性灰，失败在组件页里读不出来）。
+      **为什么状态不用 `AssistChip` / `FilterChip`**：M3 的 chip 全部带 `onClick`（读屏会读成「按钮」），而这一行是只读的，
+      用 `ListItem` 才读得成「一行文字」。
+   ② **`CardSegments` 全局改**（`:ui-kit`，用户裁决「全局改」）：文字行下限 **30 → 48 dp** —— 每一段的命中区就是这一行的整格高度，
+      30 dp 低于 Material 最小触控目标，按偏一点就落到隔壁段上；选中文字从 `Color.White` 字面量换成 `Primer.Gray000`
+      （「彩色填充上的文字」那个角色，值不变）。日志页 ×2 / 消息面板 / 个人页 / 分支对比页 / 搜索选项抽屉与翻译组件页一起变
+      （翻译组件页本身已改用 `SegmentedButton`，不再用它）。
+   ③ **Git 改名弹窗**（`GitRailPushFlow.kt`）：提示文字此前直接用 `Primer.Green500` / `Primer.Red500` —— 两者都是**填充色**，
+      压在弹窗白底上低于 WCAG AA 的 4.5（`ui-design.md` §2「文字色 ≠ 填充色」），改成 `SuccessText` / `DangerText`。
+   ④ **行高口径**：`ListItem` 单行下限 **56 dp**（`ListItemTokens` 实测：单行 56 / 双行 72 / 三行 88）、
+      `SegmentedButton` 40 dp + 最小交互尺寸 48 dp —— 都只定下限，不低于规格的 48 dp 底线（§4.6），字体放大时一起长。
+   ⑤ **钉子**：`LargeTextLayoutTest` 三条（`CardSegments` 下限改 48 dp、组件页那条改成「M3 `ListItem` / `SegmentedButton` + 不许退回自制定高」、
+      新增「组件页里的行交给 M3 定下限」）、`SideRailWiringTest`「组件页里的开关行只有标签与开关」改写并加「不许挂 `supportingContent`」、
+      `ThemeContrastTest` 新增「改名弹窗的提示文字必须用文字角色」；规格 §6.1 补 486 那一行、§4.6 / §4.7 / §6.3 同步。
+   ⑥ **实测**：`:app` **1712 / 0 / 1**（新增两条钉子）、`:ui-kit` **91 / 0 / 0**、`:translate` **180**（9 条中文方法名红测是基线已知）、
+      `:feature-browse` **160 / 0 / 0**；`check-i18n --min-coverage 100` 通过（无新文案）；`assembleDebug` 见提交正文；**无 Rust 改动**。
+   ⑦ **未验 / 已知代价**：真机未验（组件页是浮层，需真机走查）；**英文界面**下分段标签（如 `Original + translation`）在 268 dp 组件页里
+      会省略 —— 这条欠账本来就在（§8），本单没有引入新的截断口径，但换成 `SegmentedButton` 后标签的宽度预算比 `CardSegments`
+      少一枚对勾图标的位置。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -2151,8 +2179,14 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：485 → 424）
+## 三、`versionCode` 流水（当前：486 → 424）
 
+- **486**：**组件页内容 M3 化**（翻译侧 + Git 两处点名缺陷；用户裁决范围，Git 四档面板不动）—— 翻译组件页的行换 M3 `ListItem`
+  （键值 / 开关 / 操作 / 状态）、分段换单选 `SegmentedButton`、进度换 `LinearProgressIndicator`、开关轨道色与设置页同一份、
+  操作行加 `TintChip`、状态行进错误态（`DangerSurface` + `DangerText` / `WarningSurface` + `WarningTextStrong`）；
+  `CardSegments` 全局改命中区 30 → **48 dp** + 选中文字走 `Primer.Gray000`；Git 改名弹窗提示文字改 `SuccessText` / `DangerText`；
+  `LargeTextLayoutTest` 三条 + `SideRailWiringTest` 一条改写、`ThemeContrastTest` 新增一条；规格 §6.1 补 486 那一行、§4.6 / §4.7 / §6.3 同步；
+  `:app` 1712 / 0 / 1、`:ui-kit` 91 / 0 / 0、`:translate` 180（9 条已知红测）、`:feature-browse` 160 / 0 / 0；无 Rust 改动；真机未验。见 §二 2.0.2 ⑱。
 - **484**：侧轨**重设计**（用户判 481 / 482「设计上的失败」后的七条裁决，规格 §7.9）—— 两区 + 居中握柄（握柄固定中线、点按逐档退、
   删掉重复的「收起」叉、`systemGestureExclusion` + 触觉）、版式砍小（52 / 40 / 16 / 28 dp 图标牌；格高 44 是首版取值，自验后改 40）、功能固定色 + 全轨图标唯一、
   功能关掉置灰不消失、状态牌 + 浮层取代文字胶囊、渐隐挂错层修掉；`:app` 1709 / 0 / 1、`:ui-kit` 91 / 0 / 0、`:translate` 180（9 条已知红测）、

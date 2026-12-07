@@ -234,6 +234,28 @@ class ThemeContrastTest {
         }
     }
 
+    /**
+     * 486：推送链路的**改名弹窗**提示（名字可用 / 被占用 / 非法 / 查不了）此前直接拿
+     * `Primer.Green500` / `Primer.Red500` 当文字色 —— 两者都是**填充色**，压在弹窗白底上低于 AA。
+     * 与第二节同一类错误，钉在同一个文件里。
+     */
+    @Test
+    fun `改名弹窗的提示文字必须用文字角色`() {
+        val src = source("$uiDir/repository/GitRailPushFlow.kt")
+        assertTrue(
+            "「名字可用」必须用 Primer.SuccessText（Green500 是填充色）",
+            src.contains("to Primer.SuccessText"),
+        )
+        assertTrue(
+            "冲突 / 非法 / 查不了三档必须用 Primer.DangerText（Red500 是填充色，白底上只有 4.0）",
+            src.contains("to Primer.DangerText"),
+        )
+        assertTrue(
+            "提示文字不许再拿填充色顶替",
+            !Regex("""to Primer\.(Red500|Green500)""").containsMatchIn(src),
+        )
+    }
+
     // ── 三、警告文字配 WarningSurface 时必须用 Strong 那一档 ─────────────────
 
     @Test

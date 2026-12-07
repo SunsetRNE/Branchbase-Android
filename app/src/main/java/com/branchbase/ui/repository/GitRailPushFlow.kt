@@ -503,15 +503,17 @@ internal fun GitRailPushDialogs(flow: GitRailPushFlow) {
 @Composable
 private fun GitRailRenameDialog(flow: GitRailPushFlow) {
     LaunchedEffect(flow.renameName) { flow.recheckRename() }
+    // 提示是**文字**：用文字角色（`SuccessText` / `DangerText`），不拿填充色 `Green500` / `Red500` 顶替
+    // —— 后者压在弹窗白底上只有 4.0 左右，低于 WCAG AA 的 4.5（`ui-design.md` §2「文字色 ≠ 填充色」）。
     val (message, color) = when (flow.renameCheck) {
         GitRailPushFlow.RenameCheck.Idle, GitRailPushFlow.RenameCheck.Checking ->
             stringResource(R.string.state_checking_name, flow.page.login) to Primer.TextTertiary
         GitRailPushFlow.RenameCheck.Available ->
-            stringResource(R.string.state_name_available, flow.page.login) to Primer.Green500
+            stringResource(R.string.state_name_available, flow.page.login) to Primer.SuccessText
         GitRailPushFlow.RenameCheck.Taken ->
-            stringResource(R.string.note_name_taken_not_fork, flow.page.login, flow.renameName.trim()) to Primer.Red500
-        GitRailPushFlow.RenameCheck.Invalid -> stringResource(R.string.error_name_invalid) to Primer.Red500
-        GitRailPushFlow.RenameCheck.Unknown -> stringResource(R.string.error_cannot_check_name) to Primer.Red500
+            stringResource(R.string.note_name_taken_not_fork, flow.page.login, flow.renameName.trim()) to Primer.DangerText
+        GitRailPushFlow.RenameCheck.Invalid -> stringResource(R.string.error_name_invalid) to Primer.DangerText
+        GitRailPushFlow.RenameCheck.Unknown -> stringResource(R.string.error_cannot_check_name) to Primer.DangerText
     }
     AlertDialog(
         onDismissRequest = { if (!flow.busy) flow.cancel() },

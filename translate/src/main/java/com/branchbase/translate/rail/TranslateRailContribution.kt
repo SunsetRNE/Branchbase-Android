@@ -1,29 +1,32 @@
 package com.branchbase.translate.rail
 
 import android.widget.Toast
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.theme.Primer
@@ -32,7 +35,7 @@ import com.branchbase.translate.TranslateConfig
 import com.branchbase.translate.TranslatePageCommands
 import com.branchbase.translate.TranslatePageSnapshot
 import com.branchbase.translate.TranslateSettings
-import com.branchbase.uikit.CardSegments
+import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.uikit.rail.RailAction
 import com.branchbase.uikit.rail.RailBadge
@@ -194,10 +197,16 @@ private fun translateRailComponent(
         subs = emptyList(),
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                RailTapRow(strings.text(TranslateRailText.ACTION_TRANSLATE_VIEWPORT)) {
+                RailTapRow(
+                    BranchbaseIcons.Filled.Visibility,
+                    strings.text(TranslateRailText.ACTION_TRANSLATE_VIEWPORT),
+                ) {
                     onCommand(TranslatePageCommands.SCAN_VISIBLE, "")
                 }
-                RailTapRow(strings.text(TranslateRailText.ACTION_TRANSLATE_ALL)) {
+                RailTapRow(
+                    BranchbaseIcons.Filled.SelectAll,
+                    strings.text(TranslateRailText.ACTION_TRANSLATE_ALL),
+                ) {
                     onCommand(TranslatePageCommands.SCAN_ALL, "")
                 }
             }
@@ -265,7 +274,7 @@ private fun TranslateDataSheet(snapshot: TranslatePageSnapshot, serviceLabel: St
     val fraction = if (total > 0) snapshot.translated.toFloat() / total else 0f
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        RailStatusChip(statusText(strings, snapshot.status))
+        RailStatusItem(statusText(strings, snapshot.status), snapshot.status)
         TranslateProgressBar(snapshot)
         RailKeyValue(
             strings.text(TranslateRailText.LABEL_TRANSLATED_OF_TOTAL, snapshot.translated, total),
@@ -394,66 +403,155 @@ private fun styleLabel(strings: TranslateRailStrings, style: String): String = w
     else -> strings.text(TranslateRailText.LABEL_STYLE_CARD)
 }
 
-// ───────────────────────── 组件页里的小件（触控目标 ≥ 48dp；文字不写死色值） ─────────────────────────
+// ───────────────────────── 组件页里的小件（M3 控件；颜色只走 Primer 角色） ─────────────────────────
+//
+// 486：组件页里的控件统一换成 M3 原生件 —— `ListItem`（行）/ `SegmentedButton`（分段）/
+// `LinearProgressIndicator`（进度）/ `Switch`（开关，轨道色与设置页同一份）。
+// 行高下限由 M3 自己守：`ListItem` 单行 56dp、`SegmentedButton` 40dp + 最小交互尺寸 48dp，
+// 都是下限 —— 字体放大时一起长，不会切字（`LargeTextLayoutTest` 登记）。
 
+/** 进度条：M3 `LinearProgressIndicator`，填充 `Blue500`、轨道 `Gray150`。 */
 @Composable
 private fun TranslateProgressBar(snapshot: TranslatePageSnapshot) {
     val total = maxOf(snapshot.candidates, snapshot.translated)
     val fraction = if (total > 0) (snapshot.translated.toFloat() / total).coerceIn(0f, 1f) else 0f
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(6.dp)
-            .clip(RoundedCornerShape(3.dp))
-            .background(Primer.Gray150),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth(fraction)
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(Primer.Blue500),
-        )
-    }
+    LinearProgressIndicator(
+        progress = { fraction },
+        modifier = Modifier.fillMaxWidth(),
+        color = Primer.Blue500,
+        trackColor = Primer.Gray150,
+        // 轨道末端的「终点」圆点会读成一枚刻度（这一条没有目标值），去掉。
+        drawStopIndicator = {},
+    )
 }
 
+/** 键值行：`ListItem` 的 headline + trailing（trailing 先量、headline 拿剩下的，与旧的 `Row` + `weight(1f)` 同一套分配）。 */
 @Composable
 private fun RailKeyValue(left: String, right: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(left, fontSize = 13.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
-        if (right.isNotEmpty()) {
-            Text(right, fontSize = 13.sp, color = Primer.TextSecondary, maxLines = 1)
-        }
-    }
+    ListItem(
+        headlineContent = {
+            Text(
+                left,
+                fontSize = 13.sp,
+                color = Primer.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = {
+            if (right.isNotEmpty()) {
+                Text(
+                    right,
+                    fontSize = 13.sp,
+                    color = Primer.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
+/** 一行状态的语义：图标 / 图标牌角色 / 行底 / 文字色。 */
+private data class RailStatusLook(
+    val icon: ImageVector,
+    val role: TintRole,
+    val container: Color,
+    val content: Color,
+)
+
+/**
+ * 状态行（`ListItem` + `TintChip`）：失败 / Key 无效 / 额度用尽三档进**错误态**
+ * （语义浅底 + 文字角色），其余是中性底。
+ *
+ * 为什么不用 `AssistChip` / `FilterChip` 画状态：M3 的 chip 全部带 `onClick`
+ * （读屏会读成「按钮」），而这一行是**只读**的 —— 用 `ListItem` 才读得成「一行文字」。
+ */
 @Composable
-private fun RailStatusChip(text: String) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(Primer.Gray100)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    ) {
-        Text(text, fontSize = 12.sp, color = Primer.TextSecondary, maxLines = 1)
+private fun RailStatusItem(text: String, status: String) {
+    val look = when (status) {
+        TranslatePageSnapshot.STATUS_AUTH -> RailStatusLook(
+            BranchbaseIcons.Filled.Key,
+            TintRole.DANGER,
+            Primer.DangerSurface,
+            Primer.DangerText,
+        )
+        TranslatePageSnapshot.STATUS_QUOTA -> RailStatusLook(
+            BranchbaseIcons.Filled.Warning,
+            TintRole.WARNING,
+            Primer.WarningSurface,
+            Primer.WarningTextStrong,
+        )
+        TranslatePageSnapshot.STATUS_FAILED -> RailStatusLook(
+            BranchbaseIcons.Filled.ErrorOutline,
+            TintRole.DANGER,
+            Primer.DangerSurface,
+            Primer.DangerText,
+        )
+        TranslatePageSnapshot.STATUS_TRANSLATING -> RailStatusLook(
+            BranchbaseIcons.Filled.Sync,
+            TintRole.ACCENT,
+            Primer.Gray100,
+            Primer.TextPrimary,
+        )
+        TranslatePageSnapshot.STATUS_DONE -> RailStatusLook(
+            BranchbaseIcons.Filled.CheckCircle,
+            TintRole.SUCCESS,
+            Primer.Gray100,
+            Primer.TextPrimary,
+        )
+        else -> RailStatusLook(
+            BranchbaseIcons.Filled.Schedule,
+            TintRole.NEUTRAL_SUBTLE,
+            Primer.Gray100,
+            Primer.TextSecondary,
+        )
     }
+    ListItem(
+        leadingContent = { TintChip(look.icon, look.role) },
+        headlineContent = {
+            Text(
+                text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = look.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = look.container),
+        modifier = Modifier.clip(RoundedCornerShape(10.dp)),
+    )
 }
 
-/** 开关行：只有标签 + 开关（§4.12）；行高下限 48dp（§4.6）。 */
+/** 开关行：只有标签 + 开关（§4.12）；轨道色与设置页同一份（`SwitchDefaults.colors`）。 */
 @Composable
 private fun RailSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, fontSize = 14.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
+    ListItem(
+        headlineContent = {
+            Text(
+                label,
+                fontSize = 14.sp,
+                color = Primer.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = {
+            Switch(
+                checked = checked,
+                onCheckedChange = onChange,
+                colors = SwitchDefaults.colors(checkedTrackColor = Primer.Blue500),
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
-/** 分段行：标签 + 等分分段（`:ui-kit` 的 CardSegments）。 */
+/** 分段行：标签 + M3 单选 `SegmentedButton`（选中态由主题映射的 `secondaryContainer` 承担）。 */
 @Composable
 private fun RailSegmentRow(
     label: String,
@@ -463,23 +561,50 @@ private fun RailSegmentRow(
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, fontSize = 13.sp, color = Primer.TextSecondary)
-        CardSegments(labels = labels, selectedIndex = selectedIndex, onSelect = onSelect)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            labels.forEachIndexed { i, text ->
+                SegmentedButton(
+                    selected = i == selectedIndex,
+                    onClick = { onSelect(i) },
+                    shape = SegmentedButtonDefaults.itemShape(index = i, count = labels.size),
+                    // 描边是**可交互控件**的边界：走 `BorderControl`（过 WCAG 1.4.11 的 3:1），
+                    // 不用装饰性的 `Border`。
+                    colors = SegmentedButtonDefaults.colors(
+                        activeBorderColor = Primer.Blue500,
+                        inactiveBorderColor = Primer.BorderControl,
+                    ),
+                    label = {
+                        Text(
+                            text,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                )
+            }
+        }
     }
 }
 
-/** 一枚可点的整行（组件页里的操作）：命中区整行、行高下限 48dp。 */
+/** 一枚可点的整行（组件页里的操作）：命中区整行。 */
 @Composable
-private fun RailTapRow(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
+private fun RailTapRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    ListItem(
+        leadingContent = { TintChip(icon, TintRole.ACCENT) },
+        headlineContent = {
+            Text(
+                label,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = Primer.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Primer.Gray100),
+        modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(Primer.Gray100)
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Primer.TextPrimary)
-    }
+            .clickable { onClick() },
+    )
 }

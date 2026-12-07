@@ -23,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +42,12 @@ import com.branchbase.uikit.theme.CardShadowLevel
  *
  * 整块控件本身是一张 10dp / 2dp 阴影的浮层卡：它常驻在抽屉内部，比页面卡降两档，
  * 免得与抽屉里一行一行的卡抢同一层。
+ *
+ * ## 命中区 48dp（486 起）
+ *
+ * 文字行只定下限 **48dp**：每一段的命中区就是这一行的整格高度，30dp 时低于 Material 的最小触控目标
+ * （手指按偏一点就落到隔壁段上）。48dp 是下限不是定高 —— 字体放大时行盒长高，胶囊跟着长
+ * （`matchParentSize`），不会切字。
  */
 @Composable
 fun CardSegments(
@@ -80,14 +85,16 @@ fun CardSegments(
                 )
             }
             Row(
-                Modifier.heightIn(min = 30.dp),
+                Modifier.heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 labels.forEachIndexed { i, label ->
                     if (i > 0) Spacer(Modifier.width(gap))
                     val on = i == index
                     val color by animateColorAsState(
-                        targetValue = if (on) Color.White else Primer.TextSecondary,
+                        // 选中文字压在 `Blue500` 填充上：用 `Gray000`（「彩色填充上的文字」那个角色），
+                        // 不写 `Color.White` 字面量 —— 两者的值一样，角色化之后换填充色时文字跟着走。
+                        targetValue = if (on) Primer.Gray000 else Primer.TextSecondary,
                         animationSpec = tween(ElementMotion.COLOR_MS),
                         label = "card-segment-text",
                     )

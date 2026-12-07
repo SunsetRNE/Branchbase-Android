@@ -546,6 +546,8 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
 - 握柄：命中区 **48×56 dp**（视觉 6×40 dp；56 dp 同时是**居中保留带**的高度，§2.7）。
 - 动作段按钮：同图标格。
 - 组件页里的行：沿用 `settings-design.md` §四 的 48 dp 最小行高（主页 Compact 44 dp 那档不适用）—— **484 不改组件页**。
+  **486 起翻译组件页的行换成 M3 `ListItem`（单行下限 56 dp）与 `SegmentedButton`（40 dp + 最小交互尺寸 48 dp）**：
+  两者都只定**下限**，不低于 48 dp；Git 四档面板仍是既有实现（§6.1 的 486 那一行）。
 - **为什么格高不再守 48 dp**：用户裁决「触控按钮整体视觉膨胀，需要砍小」，**lead 的落地选择是格高 40 dp**（§7.9；44 → 40 是真机自验后补的：双宿主同页时上区 8 格，第 8 枚在 44 dp 下整枚掉出可视区）；
   命中区仍是**整格**（52×40 = 2080 dp²，比旧 60×52 = 3120 dp² 小，但远大于 28 dp 的图标牌），
   侧栏在屏幕边缘、误触成本高这件事由**整格命中 + 握柄保留带**兜住，不由格高兜。
@@ -560,7 +562,10 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
   旧口径（胶囊两行 ≤ 52 dp、文字不随 fontScale、200% 只留徽标 + 图标）**已被 §7.9 第 2、7 条取代**，
   历史见 §7.3.1。
 - **组件页文字不溢出**：行高固定 48 dp 的行里名称与值都单行省略；组件页内部可滚动。
-- 钉子：`LargeTextLayoutTest` 登记侧栏两处（**状态牌角标不随 fontScale**、组件页行不溢出）。
+  **486 起**：翻译组件页的行是 M3 `ListItem`（下限 56 dp，字体放大时一起长）+ 名称 / 值都 `maxLines = 1` + 省略，
+  分段是 `SegmentedButton`（标签 `maxLines = 1` + 省略）。
+- 钉子：`LargeTextLayoutTest` 登记侧栏两处（**状态牌角标不随 fontScale**、组件页行不溢出；
+  **486** 把组件页那条从「`heightIn(min = 48.dp)` 字面量」改成「M3 `ListItem` / `SegmentedButton` + 不许退回自制定高」）。
 
 ### 4.8 深色
 
@@ -1054,12 +1059,13 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
   四档视图在 268 dp 组件页里的宽度是新风险；
 - 单 3 不必等单 2（翻译条件件与 Git 无关），排在其后只是为了让前两单先稳定。
 
-**484 / 485（2026-12-07 重设计；用户排单「484 容器 → 485 宿主」）**：
+**484 / 485 / 486（2026-12-07 重设计；用户排单「484 容器 → 485 宿主」）**：
 
 | 单 | 内容 | 交付判据 | 回滚 |
 |---|---|---|---|
 | **484 · 容器重设计** | `:ui-kit` 的 `rail` 包：版式砍小（52 / 44 / 16 / 28 dp，§2.5）、**两区 + 居中握柄**（§2.7）、握柄**固定中线 + 横向换边 + `systemGestureExclusion` + 触觉**（§4.4）、**点按逐档退**（`railHandleTap`，删 `railCollapse` / ① 段收起叉）、**图标牌 + 功能固定色**（`tone`，§4.1 / §5.4）、契约改 `Switch(tone)` / `Status` / `RailComponent.tone` / `RailAction.tone` / `RailMoreEntry.tone` / `RailBadge.tone` / `RailDock(side)` / `handleLabel`（§6.2.1）、**渐隐挂 `verticalScroll` 外层**、错峰封顶 5 | 握柄展开 / 收起**位置不动**；点握柄在 `Sheet` / `SubSheet` 只退一档；全轨图标唯一（§5.4）；功能关掉时条目置灰 + 原因、**不撤声明**；钉子全绿（含 `SideRailWiringTest` 的两条新钉子） | 回到 481 / 482 的容器版本（版式常量、契约与握柄行为都是容器内的，宿主只跟着改签名） |
 | **485 · 两个宿主适配** | 翻译：在场条件 `pageBound && pageActive`、三个基础组件 + `retry` **恒声明**、`available` / `enabled` + `NOTE_TRANSLATION_OFF`、徽标 `tone = DANGER`（§5.1）；Git：在场条件 `host.page != null && page.active`、不是本地仓库模式 → 全部置灰（`rail_git_mode_off`）、`git.workspace` 恒声明 + `available = localGit.exists`、**状态牌取代 `Capsule`**（`lines` / `actionLabel` / `actionIcon` / `onAction`）、`push` 补 `secondaryLabel`（`rail_push_secondary`）、徽标 `tone = WARNING`（§5.2） | 关掉「本页翻译」后翻译那部分**置灰而不是消失**；不是本地仓库模式时 Git 条目**置灰而不是消失**；点状态牌弹出浮层（状态行 + 「切换提交模式」）；文案中英两份、`check-i18n --min-coverage 100` | 恢复 481 / 482 的宿主声明（容器不动） |
+| **486 · 组件页内容 M3 化（翻译侧 + Git 两处点名缺陷）** | 翻译组件页（`:translate` 的 `rail/TranslateRailContribution.kt`）：行 → M3 `ListItem`（键值 / 开关 / 操作 / 状态）、分段 → 单选 `SegmentedButton`（描边走 `BorderControl`）、进度 → `LinearProgressIndicator`、开关轨道色与设置页同一份 `SwitchDefaults.colors(checkedTrackColor = Primer.Blue500)`、操作行加 `TintChip` 图标、**状态行进错误态**（Key 无效 / 额度用尽 / 翻译失败 → `DangerSurface`·`WarningSurface` + `DangerText`·`WarningTextStrong`）；`CardSegments` **全局**改命中区 48 dp + 选中文字走 `Primer.Gray000`（日志 / 消息面板 / 个人页 / 分支对比页 / 搜索选项抽屉一起变）；Git 改名弹窗的提示文字改 `SuccessText` / `DangerText`（不再拿填充色当文字）。**Git 四档面板内容不动**（用户 2026-12-07 裁决范围） | 组件页里没有自绘的行 / 分段 / 进度 / 状态胶囊；`CardSegments` 命中区 ≥ 48 dp；弹窗提示文字不再用 `Red500` / `Green500`；钉子全绿（`LargeTextLayoutTest` 三条、`SideRailWiringTest` 开关行那条、`ThemeContrastTest` 新增改名弹窗那条） | 翻译组件页回到 485 的自绘小件（`RailKeyValue` / `RailStatusChip` / `RailTapRow` / `CardSegments`）+ `CardSegments` 回到 30 dp + 改名弹窗回到 `Red500` / `Green500`；容器与宿主声明不动 |
 
 ### 6.2 模块归属与依赖方向
 
@@ -1268,7 +1274,7 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
 |---|---|
 | `SideRailStageTest` | 状态机纯函数：`railDepth` 四档、`railBack` 逐层退、**`railHandleTap` 逐档退**（`Collapsed → Expanded`；`Sheet` / `SubSheet` 只退一档，**不再一次收起到底**）、**`RailDock()` 默认 `Right`**、选中态在**每一条**外部关闭路径上被清掉、子页打开时父组件保持选中；**共存时两个宿主共用一套选中态**（点翻译的组件再点 Git 的组件 → 选中态换到另一枚，同一时刻只开一个组件页；一个宿主的条件件消失**不误清**另一宿主开着的组件页，§4.1）。**484：删掉 `railCollapse` / `clampRailHandleY` / `yFraction` 相关用例** |
 | `SideRailRegistryTest` | 注册表：去重、排序稳定（新组件追加在列尾）、**内容条件件缺席不留痕**、`available = false` 不装死也不装活（**置灰 + 原因，仍可点**）、条件件消失 → 组件页收起；**跨宿主去重**（同一 `id` 只画一次）、**合并后顺序稳定**（新组件追加在列尾、不打乱另一个宿主已有的图标）、**两个宿主各自的缺席 / 置灰**（一方整体退场时另一方不受影响；功能关掉只置灰、不撤声明，§3.5）、**合并后 ② 段仍可滚**、**合并后 ③ 段仍 ≤ 4 枚 + 「更多」**（§3.1 / §3.5 / §7.6） |
-| `SideRailWiringTest` | 源码级：两个宿主接**同一个**容器；`:translate` 不 import 任何 `:app` 类型；时长过 `MotionRuntime.duration`；动画值在 `graphicsLayer {}` 里读；全仓侧栏源码里 `Modifier.shadow(` 归零；让位读 `LocalFloatingBarReservedHeight` 且**不写死 dp**；组件页不是 `Dialog` / `Popup`；无辅助文案（不出现分组小标题 / 解释性副标题）；**根层覆盖层的容器不挂 `pointerInput` / `clickable`**（只有握柄 / 图标格 / 组件页接指针）；**组件页的遮罩盖住悬浮底栏**（§2.6）；**组件页里的开关行只有标签 + 开关**（不带「关掉会怎样」，§4.12）；**无写权限时侧栏源码里不许出现静默置灰的写动作**（§5.3）；**「提交」在侧栏源码里不弹权限提示**（本地提交不受远端权限影响，§5.3.2）；**推送不许静默自动 fork**、**二次判定失败不弹 fork 框**、**`DISABLED` 不弹框只给原因**、**403 也进同一确认弹窗**（§5.3.3）；**同名判定与改名弹窗**（第六轮，§7.7 第 21 条）：**不静默改名**、**名字仍冲突时确认按钮不可点**（且**点确认前不许发起创建**）、**取消后 `origin` 不变**（不推送 / 不创建 / 不改 `origin`）、**同名查询失败不当成「可用」**（按不可确认处理给重试）；**fork 成功后 `origin` 自动改指向**且**结果反馈写清「`origin` 已指向 …」**（§5.3.3 的 ⑤）；**共存时**：固定件按注册顺序（翻译在前、Git 在后，**不再有「收起」那一枚**）、**③ 段超过 4 枚时低频动作进「更多」**、**「更多」是宿主级的一枚**（不出现第二个「更多」）、**错峰入场按合并后的序号**（§7.6）；**484 新增两条**：**握柄必须挂 `systemGestureExclusion`**（§4.4）、**`railScrollFade(` 必须出现在 `verticalScroll(` 之前**（渐隐挂错层就是用户截图里那粒黑点，§4.3）；**484 的 `tween` 白名单加 `railSelectionMs()`**（选中态颜色过渡，§4.1） |
+| `SideRailWiringTest` | 源码级：两个宿主接**同一个**容器；`:translate` 不 import 任何 `:app` 类型；时长过 `MotionRuntime.duration`；动画值在 `graphicsLayer {}` 里读；全仓侧栏源码里 `Modifier.shadow(` 归零；让位读 `LocalFloatingBarReservedHeight` 且**不写死 dp**；组件页不是 `Dialog` / `Popup`；无辅助文案（不出现分组小标题 / 解释性副标题）；**根层覆盖层的容器不挂 `pointerInput` / `clickable`**（只有握柄 / 图标格 / 组件页接指针）；**组件页的遮罩盖住悬浮底栏**（§2.6）；**组件页里的开关行只有标签 + 开关**（不带「关掉会怎样」，§4.12）；**无写权限时侧栏源码里不许出现静默置灰的写动作**（§5.3）；**「提交」在侧栏源码里不弹权限提示**（本地提交不受远端权限影响，§5.3.2）；**推送不许静默自动 fork**、**二次判定失败不弹 fork 框**、**`DISABLED` 不弹框只给原因**、**403 也进同一确认弹窗**（§5.3.3）；**同名判定与改名弹窗**（第六轮，§7.7 第 21 条）：**不静默改名**、**名字仍冲突时确认按钮不可点**（且**点确认前不许发起创建**）、**取消后 `origin` 不变**（不推送 / 不创建 / 不改 `origin`）、**同名查询失败不当成「可用」**（按不可确认处理给重试）；**fork 成功后 `origin` 自动改指向**且**结果反馈写清「`origin` 已指向 …」**（§5.3.3 的 ⑤）；**共存时**：固定件按注册顺序（翻译在前、Git 在后，**不再有「收起」那一枚**）、**③ 段超过 4 枚时低频动作进「更多」**、**「更多」是宿主级的一枚**（不出现第二个「更多」）、**错峰入场按合并后的序号**（§7.6）；**484 新增两条**：**握柄必须挂 `systemGestureExclusion`**（§4.4）、**`railScrollFade(` 必须出现在 `verticalScroll(` 之前**（渐隐挂错层就是用户截图里那粒黑点，§4.3）；**484 的 `tween` 白名单加 `railSelectionMs()`**（选中态颜色过渡，§4.1）；**486 改写「组件页里的开关行只有标签 + 开关」那条** —— 钉 `RailSwitchRow(` + `Switch(` + `onCheckedChange = onChange`，并新增「不许挂 `supportingContent`」（那会变成解释性副标题，§4.12） |
 | `SideRailInsetsTest`（或并入 `SystemBarInsetsTest`） | 侧栏与组件页消费系统栏内边距的方式；组件页登记进「消费了系统栏内边距」的清单 |
 | `TranslateHostSeamTest` | `TranslateHost.bubble` 的**既有**签名与 KDoc 指针；**新增的页面身份方法带默认值**（没实现它的宿主照旧编译）；lite 传 `null` 仍编译、页面状态只留在页面里 |
 
@@ -1287,9 +1293,9 @@ C 在 482 扩 Git 那几条）；`TranslateHostSeamTest` 放 **`:feature-browse`
 | `GitBubbleModeTest` | **判定实现原文那条必须改**（第三轮裁决，§5.3；**484 再改一次**）：`showGitBubble` 从「模式 **且** 可写」→（第三轮）「**只模式**」→（484）**「是不是仓库页 + 页面活跃」**（`host.page != null && page.active`，不再要求本地仓库模式，§7.9 第 5 条）；「只有这两个调用点」那条要跟着扩到所有仓库页的接线 |
 | `FloatingLayeringTest` / `GlassBackdropTest` 第十三条 / `ImeInsetsTest` | **`LocalFloatingBarReservedHeight` 的 Provider 提到根**会撞这三支（§2.6 / §4.9），**同单改**；`NonFloatingSheetGap` 那条死分支与它的字面量钉子留到落地单一起处理（§4.9） |
 | `LogAnchorsTest`（双向） | 新增锚点登记（§6.4） |
-| `LargeTextLayoutTest` | 登记侧栏两处（**484：状态牌角标不随 fontScale**，组件页行不溢出；旧口径的「状态胶囊不换行」已随胶囊删除，§4.7） |
+| `LargeTextLayoutTest` | 登记侧栏两处（**484：状态牌角标不随 fontScale**，组件页行不溢出；旧口径的「状态胶囊不换行」已随胶囊删除，§4.7）。**486**：`CardSegments` 的文字行下限 30 → **48 dp**（命中区），组件页那条从「`heightIn(min = 48.dp)` 字面量」改成「M3 `ListItem` / `SegmentedButton` + 不许退回自制定高」 |
 | `LoadStateTest` | 组件页三态；浮层 `skeletonDelayMs = 0` |
-| `ThemeConvergenceTest` / `ThemeContrastTest` | 侧栏底与正文底可区分（底色用既有角色 `neutralFillStrong` / `canvasSubtle`，§4.8）；不写死色值 / 无 6 位十六进制；文字不用填充色角色 |
+| `ThemeConvergenceTest` / `ThemeContrastTest` | 侧栏底与正文底可区分（底色用既有角色 `neutralFillStrong` / `canvasSubtle`，§4.8）；不写死色值 / 无 6 位十六进制；文字不用填充色角色。**486 新增一条**：`GitRailPushFlow.kt` 的改名弹窗提示必须是 `SuccessText` / `DangerText`，不许再拿 `Green500` / `Red500` 顶替 |
 | `I18nUiTextTest` / `UiTextResourcesTest` + `check-i18n --min-coverage 100` | 新文案走 `values/strings.xml` + `values-en/`；`tools/i18n/strings.tsv` 一条字面量只能一行。**优先复用既有 key**（动作段四枚的标签 `action_commit` / `action_more` 等；无写权限提示与「复刻到自己的仓库」优先复用既有复刻文案）；**「重置悬浮球」已删掉，因此不再需要「重置侧栏位置」这个新 key**（§5.1） |
 
 ### 6.4 `LOG_ANCHORS`：**加**一个锚点，不改旧 tag
