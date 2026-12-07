@@ -21,7 +21,7 @@ import com.branchbase.theme.color
  * 底色永远是 `图标色 × 12%`（alpha 合成），而不是另配一个不透明的浅色 —— 这样换卡片面、
  * 换主题时不用重新取值：它叠在什么面上就自动变成那个面的 12% 版本。
  */
-private const val ChipTintAlpha = 0.12f
+internal const val ChipTintAlpha = 0.12f
 
 /**
  * 图标牌：**纯色图标 + 同色 12% 的圆角底**。

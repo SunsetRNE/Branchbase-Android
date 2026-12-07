@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.uikit.rail.RailAction
@@ -43,7 +44,9 @@ import kotlinx.coroutines.delay
 /**
  * Git 宿主在当前页的侧栏声明（**契约见 `docs/specs/side-rail-design.md` §6.2.1**）。
  *
- * 返回 `null` = 这个宿主此刻不在场：不在仓库页 / 不是「本地仓库（Git）」模式 / 页面不活跃。
+ * 返回 `null` = 这个宿主此刻不在场：不在仓库页 / 页面不活跃。
+ * **提交模式不再决定在场**（484 §6）：不是「本地仓库（Git）」模式时侧栏照样声明，
+ * 只是条目**全部置灰**并如实给原因（`rail_git_mode_off`）—— 功能关掉不等于消失。
  * **写权限不门控**（§5.3）：无写权限时侧栏仍然出现，只是写动作给提示与补全出口。
  *
  * 根层宿主把返回值并进 `contributions`（翻译在前、Git 在后）。
@@ -55,11 +58,16 @@ import kotlinx.coroutines.delay
 fun GitRailContribution(host: GitRailHost): RailContribution? {
     GitRailOverlays(host)
     val page = host.page ?: return null
-    if (!page.active || !showGitRail(page.mode, page.relation)) return null
+    if (!page.active) return null
 
     val context = LocalContext.current
     val localGit = rememberLocalRepoGitState(page.owner, page.repo, page.refreshTick)
     val dir = remember(page.owner, page.repo) { localRepoDir(context, page.owner, page.repo) }
+
+    // 提交模式这一条**只决定置灰**，不再决定在场（484 §6）；门控仍只在这一处调用。
+    val localMode = showGitRail(page.mode, page.relation)
+    val modeOffNote = stringResource(R.string.rail_git_mode_off)
+    val repoMissingNote = stringResource(R.string.state_local_repo_missing)
 
     // 回调一律从**最新**的上下文取（`host.latestPage` 不是 state：页面每次重组都重报，
     // 写 state 会让根层失效 → `content()` 重跑 → 页面再重组，帧帧循环）。声明字段读 `page`
@@ -117,25 +125,34 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
     // ── ② 组件段：按规则增减，不写 `when (页面类型)` ──────────────────────────
     // 提交图 / 引用树是仓库级组件（只要 owner/repo）→ 所有仓库页都声明；
     // 工作区要本地工作区（localGit.exists）；文件历史要文件上下文（filePath）。
+    // 484：三个基础组件**恒声明**，不可用只置灰 + 给原因（缺席不留痕 → 改为「在场但如实置灰」）。
     val components = buildList {
-        if (localGit.exists) {
-            add(
-                RailComponent(
-                    id = GIT_RAIL_WORKSPACE_ID,
-                    icon = BranchbaseIcons.Filled.Folder,
-                    label = stringResource(R.string.label_git_workspace),
-                    content = { panel(GitPanelKind.Workspace) { } },
-                ),
-            )
-        }
+        add(
+            RailComponent(
+                id = GIT_RAIL_WORKSPACE_ID,
+                icon = BranchbaseIcons.Filled.Folder,
+                label = stringResource(R.string.label_git_workspace),
+                tone = TintRole.WARNING,
+                available = localMode && localGit.exists,
+                unavailableNote = when {
+                    !localMode -> modeOffNote
+                    !localGit.exists -> repoMissingNote
+                    else -> ""
+                },
+                content = { panel(GitPanelKind.Workspace) { } },
+            ),
+        )
         add(
             RailComponent(
                 id = "git.graph",
                 icon = BranchbaseIcons.Filled.History,
                 label = stringResource(R.string.label_git_graph),
+                tone = TintRole.DONE,
+                available = localMode,
+                unavailableNote = if (localMode) "" else modeOffNote,
                 // 提交图顶部那行「工作区」虚节点的去处：同一组件页里的子页（父组件保持选中），
-                // 不做「点了没反应」的死行。
-                subs = if (localGit.exists) {
+                // 不做「点了没反应」的死行。工作区此刻不可用时不给这一行（那会是死行）。
+                subs = if (localMode && localGit.exists) {
                     listOf(
                         RailSubPage(
                             id = GIT_RAIL_WORKSPACE_ID,
@@ -158,6 +175,9 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
                 id = "git.refs",
                 icon = BranchbaseIcons.Filled.AccountTree,
                 label = stringResource(R.string.label_git_refs),
+                tone = TintRole.SUCCESS,
+                available = localMode,
+                unavailableNote = if (localMode) "" else modeOffNote,
                 content = { panel(GitPanelKind.Refs) { } },
             ),
         )
@@ -167,6 +187,9 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
                     id = "git.filehistory",
                     icon = BranchbaseIcons.Filled.Description,
                     label = stringResource(R.string.label_git_file_history),
+                    tone = TintRole.ACCENT,
+                    available = localMode,
+                    unavailableNote = if (localMode) "" else modeOffNote,
                     content = { panel(GitPanelKind.FileHistory) { } },
                 ),
             )
@@ -179,8 +202,13 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
             id = "pull",
             icon = BranchbaseIcons.Filled.Download,
             label = stringResource(R.string.action_pull),
-            enabled = localGit.exists,
-            unavailableReason = if (localGit.exists) "" else stringResource(R.string.state_local_repo_missing),
+            tone = TintRole.ACCENT,
+            enabled = localMode && localGit.exists,
+            unavailableReason = when {
+                !localMode -> modeOffNote
+                !localGit.exists -> repoMissingNote
+                else -> ""
+            },
             onClick = {
                 // 分叉态：不静默置灰，按下直接进既有的分叉决策页（§7.8 第 2 条）
                 latest { p ->
@@ -192,9 +220,12 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
             id = "push",
             icon = BranchbaseIcons.Filled.Upload,
             label = stringResource(R.string.action_push),
-            enabled = localGit.exists && (localGit.diverged || localGit.ahead > 0 || !localGit.hasUpstream),
+            tone = TintRole.SUCCESS,
+            enabled = localMode && localGit.exists &&
+                (localGit.diverged || localGit.ahead > 0 || !localGit.hasUpstream),
             unavailableReason = when {
-                !localGit.exists -> stringResource(R.string.state_local_repo_missing)
+                !localMode -> modeOffNote
+                !localGit.exists -> repoMissingNote
                 else -> stringResource(R.string.state_nothing_to_push)
             },
             onClick = {
@@ -206,21 +237,32 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
             // 二级展开（set-upstream / reset --hard origin / 合并远端分支 / 加深历史）由容器挂在
             // 长按与无障碍自定义动作上（`secondary` 非空时容器自己开菜单，**不会**调 `onLongClick` ——
             // 那里原先有一条永远打不出来的日志，已删）。
+            secondaryLabel = stringResource(R.string.rail_push_secondary),
             secondary = listOfNotNull(
                 RailMoreEntry(
                     id = "set-upstream",
-                    icon = BranchbaseIcons.Filled.Upload,
+                    icon = BranchbaseIcons.Filled.CloudDone,
                     label = stringResource(R.string.action_set_upstream),
-                    enabled = localGit.exists,
-                    unavailableReason = if (localGit.exists) "" else stringResource(R.string.state_local_repo_missing),
+                    tone = TintRole.SUCCESS,
+                    enabled = localMode && localGit.exists,
+                    unavailableReason = when {
+                        !localMode -> modeOffNote
+                        !localGit.exists -> repoMissingNote
+                        else -> ""
+                    },
                     onClick = { latest { p -> host.requireWrite(p, context, p.onOpenUpstreamSetup) } },
                 ),
                 RailMoreEntry(
                     id = "reset-hard-origin",
-                    icon = BranchbaseIcons.Filled.Sync,
+                    icon = BranchbaseIcons.Filled.SwapHoriz,
                     label = stringResource(R.string.label_discard_align_remote, localGit.branch),
-                    enabled = localGit.exists,
-                    unavailableReason = if (localGit.exists) "" else stringResource(R.string.state_local_repo_missing),
+                    tone = TintRole.DANGER,
+                    enabled = localMode && localGit.exists,
+                    unavailableReason = when {
+                        !localMode -> modeOffNote
+                        !localGit.exists -> repoMissingNote
+                        else -> ""
+                    },
                     // 后果在既有的分叉决策页里二次确认（放弃本地 = reset --hard origin/{branch}）
                     onClick = { latest { it.onOpenForkDecision() } },
                 ),
@@ -231,18 +273,28 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
                         id = "merge-remote",
                         icon = BranchbaseIcons.Filled.Merge,
                         label = stringResource(R.string.action_merge_remote_short),
-                        enabled = localGit.exists,
-                        unavailableReason = if (localGit.exists) "" else stringResource(R.string.state_local_repo_missing),
+                        tone = TintRole.DONE,
+                        enabled = localMode && localGit.exists,
+                        unavailableReason = when {
+                            !localMode -> modeOffNote
+                            !localGit.exists -> repoMissingNote
+                            else -> ""
+                        },
                         onClick = { latest { p -> p.onMerge?.let { host.requireWrite(p, context, it) } } },
                     )
                 } else null,
                 if (page.onDeepen != null) {
                     RailMoreEntry(
                         id = "deepen",
-                        icon = BranchbaseIcons.Filled.History,
+                        icon = BranchbaseIcons.Filled.ExpandMore,
                         label = stringResource(R.string.action_deepen_history),
-                        enabled = localGit.exists,
-                        unavailableReason = if (localGit.exists) "" else stringResource(R.string.state_local_repo_missing),
+                        tone = TintRole.NEUTRAL,
+                        enabled = localMode && localGit.exists,
+                        unavailableReason = when {
+                            !localMode -> modeOffNote
+                            !localGit.exists -> repoMissingNote
+                            else -> ""
+                        },
                         onClick = { latest { it.onDeepen?.invoke() } },
                     )
                 } else null,
@@ -252,10 +304,12 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
             id = "commit",
             icon = BranchbaseIcons.Filled.Commit,
             label = stringResource(R.string.action_commit),
+            tone = TintRole.WARNING,
             // 本地提交不受远端写权限影响 —— 不弹权限提示（§5.3.2）
-            enabled = localGit.exists && localGit.dirty.isNotEmpty() && !localGit.merging,
+            enabled = localMode && localGit.exists && localGit.dirty.isNotEmpty() && !localGit.merging,
             unavailableReason = when {
-                !localGit.exists -> stringResource(R.string.state_local_repo_missing)
+                !localMode -> modeOffNote
+                !localGit.exists -> repoMissingNote
                 localGit.merging -> stringResource(R.string.state_merging_in_panel, localGit.mergeConflicts)
                 else -> stringResource(R.string.error_nothing_to_commit)
             },
@@ -265,12 +319,15 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
     )
 
     // 「更多」：分支管理 / 对比分支 / 文件页编辑 / 刷新。**不再放与推送重复的条目**（§5.2.1）。
+    // 这四枚走的是 GitHub API / 页面本身，**不依赖本地仓库模式** —— 模式不是本地仓库时照常可点
+    // （484：只有真正依赖本地 git 的条目才置灰）。
     val more = buildList {
         add(
             RailMoreEntry(
                 id = "branch-manage",
-                icon = BranchbaseIcons.Filled.AccountTree,
+                icon = BranchbaseIcons.AutoMirrored.Filled.CallMerge,
                 label = stringResource(R.string.nav_branch_manage),
+                tone = TintRole.DONE,
                 onClick = { latest { p -> host.requireWrite(p, context, p.onOpenBranchManage) } },
             ),
         )
@@ -280,6 +337,7 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
                     id = "compare",
                     icon = BranchbaseIcons.Filled.CompareArrows,
                     label = stringResource(R.string.action_compare_branches),
+                    tone = TintRole.ACCENT,
                     onClick = { latest { p -> p.onOpenCompare(p.defaultBranch, other) } },
                 ),
             )
@@ -290,6 +348,7 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
                     id = "edit",
                     icon = BranchbaseIcons.Filled.Edit,
                     label = stringResource(R.string.action_edit),
+                    tone = TintRole.NEUTRAL,
                     onClick = { latest { p -> p.onEditFile?.let { host.requireWrite(p, context, it) } } },
                 ),
             )
@@ -297,40 +356,61 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
         add(
             RailMoreEntry(
                 id = "refresh",
-                icon = BranchbaseIcons.Filled.Refresh,
+                icon = BranchbaseIcons.Filled.Sync,
                 label = stringResource(R.string.action_refresh),
+                tone = TintRole.NEUTRAL,
                 onClick = { latest { it.onRefresh() } },
             ),
         )
     }
 
-    // ── ① 握柄段：状态胶囊（分支 · 改动数 · 领先 / 落后）+ 提交模式徽标 ────────
+    // ── ① 握柄段：状态牌（分支 · 改动数 · 领先 / 落后）+ 提交模式那句 ──────────
     val modeLabel = page.mode?.let { stringResource(it.labelRes) } ?: stringResource(R.string.state_not_set)
     val branchLabel = localGit.branch.ifBlank { stringResource(R.string.label_default_branch) }
+    val statusLine = stringResource(
+        R.string.cd_git_status_capsule,
+        branchLabel,
+        localGit.dirtyCount,
+        localGit.ahead,
+        localGit.behind,
+    )
+    val modeLine = stringResource(R.string.cd_current_commit_mode, modeLabel)
+    // 语义色按优先级（484 §5）：合并中 / 分叉 → DANGER；有改动 → WARNING；领先 → ACCENT；
+    // 干净同步 → SUCCESS；**不是本地仓库模式 / 本地仓库不存在 → NEUTRAL（置灰）**，它盖过上面四档。
+    val statusTone = when {
+        !localMode || !localGit.exists -> TintRole.NEUTRAL
+        localGit.merging || localGit.diverged -> TintRole.DANGER
+        localGit.dirtyCount > 0 -> TintRole.WARNING
+        localGit.ahead > 0 -> TintRole.ACCENT
+        else -> TintRole.SUCCESS
+    }
+    // 角标与握柄徽标跟着「置灰」一起收口：模式不是本地仓库时状态牌整枚是灰的，不该再挂一个橙色数
+    val statusBadge = when {
+        !localMode || !localGit.exists -> ""
+        localGit.dirtyCount > 0 -> localGit.dirtyCount.toString()
+        localGit.ahead > 0 -> localGit.ahead.toString()
+        else -> ""
+    }
     val fixed = listOf(
-        RailFixedItem.Capsule(
+        RailFixedItem.Status(
             id = "git.status",
             icon = BranchbaseIcons.AutoMirrored.Filled.CallSplit,
-            primary = branchLabel,
-            secondary = localGit.summary().resolve(context),
-            // 提交模式徽标：胶囊角上的一枚 6 dp 色点（本地仓库 = 绿）；点整枚胶囊开模式切换
-            dotColor = Primer.Green500,
-            description = stringResource(
-                R.string.cd_git_status_capsule,
-                branchLabel,
-                localGit.dirtyCount,
-                localGit.ahead,
-                localGit.behind,
-            ) + " · " + stringResource(R.string.cd_current_commit_mode, modeLabel),
-            onClick = { latest { it.onPickMode() } },
+            label = branchLabel,
+            tone = statusTone,
+            badge = statusBadge,
+            description = "$statusLine · $modeLine",
+            lines = listOf(statusLine, modeLine),
+            actionLabel = stringResource(R.string.rail_status_switch_commit_mode),
+            actionIcon = BranchbaseIcons.Filled.Settings,
+            onAction = { latest { it.onPickMode() } },
         ),
     )
 
-    val badges = if (localGit.dirtyCount > 0) {
+    val badges = if (localMode && localGit.dirtyCount > 0) {
         listOf(
             RailBadge(
                 id = "git.dirty",
-                color = Primer.Orange500,
+                tone = TintRole.WARNING,
                 description = stringResource(R.string.cd_git_dirty_badge, localGit.dirtyCount),
             ),
         )

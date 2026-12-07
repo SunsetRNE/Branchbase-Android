@@ -315,6 +315,11 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 ⑫ **三段式侧边工作栏：设计与规格（代码未落地）**（2026-12-07，versionCode 480）：翻译悬浮球与 Git 工作台贴底抽屉
    都重绘为**三段式侧边工作栏**（① 握柄段 / ② 组件段 / ③ 动作段）。本单**只出设计与规格**，
    不改任何 Kotlin / Rust / 资源 / Gradle。**用户六轮裁决共 27 条**（逐条见规格 §7.1–§7.7）：
+   > **【历史记录 · 部分已被 484 取代】** 本条记的是 480 当时的口径。**484 重设计（2026-12-07）**之后：
+   > 本体 60→52 dp、格高 52→44 dp、图标 20→16 dp、每格改 28 dp 图标牌；**握柄固定在可用区垂直中线**（取消纵向拖动与 `yFraction`）、
+   > 点按改成**逐档退**（① 段「收起」叉删除）；**功能关掉 → 条目置灰 + 原因，不撤声明**（覆盖「关掉本页翻译 / 非 Git 模式 → 整体消失」）；
+   > **状态胶囊 → 状态牌**（点按弹浮层）；配色改**功能固定色**、全轨**图标唯一**；② 上区顶对齐 / ③ 下区底对齐。
+   > 逐条见规格 **§7.9**；下面正文保留原样，不改写历史。
    ① 第一轮六条：展开态**覆盖**（推挤备选）/ 组件页宽 `max(268 dp, min(360 dp, 屏宽 × 2/3))` /
       **Git 工作台本轮就换载体** / 两个宿主**共用容器**放 `:ui-kit` / Git 动作段 **拉取 · 推送 · 提交 · 更多** / 停靠**默认右**；
    ② 第二轮 16 条：**侧栏挂根层**（组件页遮罩盖住悬浮底栏）/ **「推送」二级展开**（不另开页）/ 「抽屉徽标」进 ① 段状态胶囊 /
@@ -347,6 +352,11 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 ⑬ **三段式侧边工作栏：容器 + 翻译宿主落地**（2026-12-07，versionCode 481）：480 的设计单落到代码的**第一半** ——
    侧栏容器进 `:ui-kit`，`:translate` 升级成带界面的模块并接上翻译宿主，`:app` 新增根层宿主；
    旧的翻译悬浮球 / 工具面板**整块替换**（不是搬）。**Git 宿主换载体在 482**（与本单同批 / 紧接）。
+   > **【历史记录 · 部分已被 484 取代】** 本条记的是 481 当时落地的形态。**484（容器重设计）与 485（宿主适配）**会改掉：
+   > 版式常量（60 / 20 / 52 dp → 52 / 16 / 44 dp + 28 dp 图标牌）、`railCollapse` / `clampRailHandleY` / `yFraction` 删除、
+   > 新增 `railHandleTap` / `RailFixedItem.Status` / 各注册项的 `tone` / `RailDock(side)` / `handleLabel`、
+   > 状态胶囊删除、握柄挂 `systemGestureExclusion`、渐隐挂 `verticalScroll` 外层。
+   > 逐条见规格 **§7.9 / §6.2.1**；下面正文保留原样，不改写历史。
    ① **契约先行**：规格 §6.2.1 定稿容器公开 API —— 状态机纯函数（`railDepth` / `railBack` / `railCollapse` / `railSelect` /
       `railOpenSub` / `railCloseSheet` / `railAfterDeclarationChange` / `selectedComponentOf` / `railDirection` / `railStageLogName`）、
       注册项（`RailFixedItem.Switch / Capsule` / `RailComponent` / `RailSubPage` / `RailSheetScope` / `RailAction` / `RailMoreEntry` /
@@ -391,6 +401,10 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       modal 组件页 + tablist 的焦点顺序、`hiddenLayerIsolation` 盖住整棵正文子树、握柄拖动 vs 系统侧滑返回、让位线在真机三壳切换下的稳定性）。
 
 ⑭ **三段式侧边工作栏：Git 宿主换载体 + 无写权限补全 + 最小 Rust 远端能力**（2026-12-07，versionCode 482）：480 设计单落代码的**第二半** ——
+   > **【历史记录 · 部分已被 484 取代】** 本条记的是 482 当时落地的形态。**485（宿主适配）**会改掉：
+   > 门控从「只模式」再改成「`host.page != null && page.active`」（不再要求本地仓库模式，不是本地仓库模式时全部条目**置灰 + `rail_git_mode_off`**，
+   > 而不是不出现）；**「工作区只在本地工作区存在时声明」改成恒声明 + `available = localGit.exists`（置灰）**；
+   > **状态胶囊（`RailFixedItem.Capsule` / `dotColor`）换成状态牌（`Status`）**；徽标改传 `tone`。逐条见规格 **§7.9 / §5.2**；下面正文保留原样，不改写历史。
    贴底抽屉 `GitWorkbenchSheet.kt`（562 行）整块删除，Git 工作台换成侧栏的四枚组件 + 组件页；门控从「模式 **且** 可写」改成「**只模式**」；
    无写权限从「整枚球不出现」改成「提示 + 复刻补全」。**本单改了 core → `.so` 只能 CI 交叉编译，真机验收一律装 CI 的 beta 包。**
    ① **宿主接线**：`GitRailHost`（页面经 `LocalGitRailHost` 上报上下文）+ `GitRailContribution`（三段声明 + 根层提示条 + 弹窗）；
@@ -437,6 +451,40 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       原来那条 `find_remote("origin").is_ok()` 的前提在这个 libgit2 版本下本就不成立。
    ④ **实测**：`cargo check --all-targets` 绿；clippy 我的文件零告警（`api/web.rs:227` 的 `needless_borrow` 是基线既有、CI 的 clippy 不阻塞）；
       `cargo test` 本机跑不了（`Repository::init` 在本机 tmpfs 上失败）→ 由 CI 验。Kotlin 侧零改动。
+
+⑯ **侧轨重设计：两区 + 居中握柄 + 图标牌 + 功能固定色**（2026-12-07，versionCode 484）：用户看过 481 / 482 的真机截图后判「**这是设计上的失败**」，
+   给了七条裁决（规格 **§7.9**）。本单改**容器**（`:ui-kit` 的 `com.branchbase.uikit.rail`）+ 两个宿主的**声明**；组件页内容留给 485。
+   ① **版式砍小**（§2.5）：本体 60 → **52 dp**、格高 52 → **40 dp**（44 是首版取值；真机自验发现双宿主同页 8 格时第 8 枚整枚掉出可视区，
+      改 40 后露出上半截落在渐隐里；命中区仍是整格 52×40）、图标 20 → **16 dp**；
+      每格是一枚 **28 dp 图标牌**（圆角 9 dp，与 `TintChip` 同一套规则：`tone.color()` × 12% 底 + 填充色字形；选中 24% 底 + 1.5 dp 同色描边；
+      置灰 = `Gray200` / `Gray500`）。
+   ② **两区 + 居中握柄**（§2.7）：握柄**固定在可用区的垂直中线**、贴停靠边、收起 / 展开**都不动**（`RailDock(side)`，`yFraction` /
+      `clampRailHandleY` 删除）；② 上区顶对齐（固定件钉住不滚 + 组件区自己滚）、③ 下区**底对齐**（动作槽 + 「更多」）；两区各占一半可用高，
+      握柄保留带 56 dp 居中 —— **一个宿主撤声明或置灰都不动另一个的位置**。
+   ③ **握柄 = 逐档退**：点按走 `railHandleTap`（收起态展开；其余 `railBack`：子页 → 组件页 → 展开 → 收起），**删掉 ① 段那枚重复的「收起」叉**
+      与 `railCollapse`；横向拖动过中线换边；命中区挂 **`systemGestureExclusion`**（全仓第一处：手势导航下右缘同样是返回区）；
+      按下 / 拖动加粗 + 拖动换强调色 + 三档触觉（抓取 / 换边 `LongPress`、点按 `TextHandleMove`）；读屏名由宿主逐档给（`handleLabel`）。
+   ④ **功能关掉 → 置灰不消失**（§3.5 拆成两支）：宿主在场就声明，`available = false` / `enabled = false` + 原因；读屏读 `stateDescription`、
+      点击给瞬时提示。翻译宿主在场条件去掉 `snapshot.on`（开关关着也留着，可从侧轨再打开）；Git 宿主在场条件去掉「本地仓库模式」
+      （依赖本地 git 的条目置灰，分支管理 / 对比 / 编辑 / 刷新这四枚走 API 的照常可点）。
+   ⑤ **状态牌取代文字胶囊**（§4.1 / §5.2）：语义色图标牌 + M3 `Badge` 角标；点按弹 `DropdownMenu` 浮层（状态行 + 「切换提交模式」）。
+      颜色按状态（合并中 / 分叉 → DANGER、有改动 → WARNING、领先 → ACCENT、干净 → SUCCESS、不适用 → NEUTRAL 置灰）。
+   ⑥ **全轨图标唯一 + 功能固定色**（§5.4）：26 枚条目各有唯一图标（消掉 `AccountTree` / `Refresh` / `History` / `Upload` 的四处重复；
+      浮层主动作用 `Filled.Settings`）；注册项一律传 `tone: TintRole`（`RailBadge` 不再传裸 `Color`）。
+   ⑦ **触控与渲染的两处硬修**：**滚动渐隐挂错层**（481 把它挂在 `verticalScroll` 里面，`size` 是内容高度 → 渐隐画在内容末尾，
+      可视区底边那枚图标被硬裁成几像素，就是用户截图里 ②③ 段之间那粒黑点）→ 改挂外层；**错峰封顶第 5 枚**
+      （`RailStaggerMaxIndex` = 5，末枚不再等 0.1–0.2 s）；瞬时提示加进出场。
+   ⑧ **真机自验（本地 debug 包，versionCode 484）**：截图量过 —— 本体 52 dp、格距 44 dp、握柄在可用区垂直中线（中心 y = 384 dp）且贴边不动、
+      握柄命中区 48×56、上区顶对齐 / 下区底对齐 5 格、功能固定色与置灰态、组件页选中描边、**握柄点按逐档退**（组件页 → 展开）、读屏名逐档。
+      自验另发现并修掉三条：① **返回键优先级**（481 起的旧账：侧轨的 `PageBackHandler` 写在 `content()` 之前，页面那个后注册、优先级更高，
+      侧轨展开着按返回键直接回上一页）→ 挪到 `content()` 之后；② **列序不确定**（同一页每次启动 Git 在前 / 翻译在前取决于谁先报上来）→
+      宿主集合变化时按注册顺序重排；③ 用户裁决「更多」**换汉堡图标**（`Filled.MoreVert` → `Filled.Menu`，与悬浮底栏那枚横三点撞脸；
+      图标清单 115 → **116** 枚，`BranchbaseIconsInventoryTest` 同步）。
+      未验：收起态握柄与徽标、状态浮层、「更多」菜单、翻译关掉后的置灰、横向拖动换边与 `systemGestureExclusion`、TalkBack、英文界面。
+   ⑨ **实测**：`:app` **1710 / 0 / 1**、`:ui-kit` **91 / 0 / 0**、`:translate` **180**（9 条中文方法名红测是基线已知）、
+      `:feature-browse` **160 / 0 / 0**；`check-i18n --min-coverage 100` / `variants-test.sh` / `variant-matrix.py --check` 通过；
+      `assembleDebug` 见提交正文；**改变了模块 ABI**（`RailFixedItem.Capsule` → `Status`、`RailDock` / `SideRail` 签名、注册项加 `tone`）；
+      **真机自验**：装本地 debug 包截图核对（侧轨是纯 Kotlin，本地包够用）。
 
 ### 2.0.1
 
@@ -2073,8 +2121,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：483 → 424）
+## 三、`versionCode` 流水（当前：484 → 424）
 
+- **484**：侧轨**重设计**（用户判 481 / 482「设计上的失败」后的七条裁决，规格 §7.9）—— 两区 + 居中握柄（握柄固定中线、点按逐档退、
+  删掉重复的「收起」叉、`systemGestureExclusion` + 触觉）、版式砍小（52 / 44 / 16 / 28 dp 图标牌）、功能固定色 + 全轨图标唯一、
+  功能关掉置灰不消失、状态牌 + 浮层取代文字胶囊、渐隐挂错层修掉；`:app` 1709 / 0 / 1、`:ui-kit` 91 / 0 / 0、`:translate` 180（9 条已知红测）、
+  `:feature-browse` 160 / 0 / 0；**改变了模块 ABI**；真机装本地 debug 包自验。
 - **483**：482 的 CI 红修复 —— `push_to_fork` 的失败回滚不再抹掉「没有 url 的 origin 配置」（`OriginBefore` 改按配置节判定、回滚只去掉这一趟加的 url 键）；
   core 单测断言同步；`cargo check` 绿；Kotlin 零改动。
 - **482**：三段式侧边工作栏的 **Git 宿主换载体 + 无写权限补全 + 最小 Rust 远端能力** —— 贴底抽屉整块删除、门控改「只模式」、

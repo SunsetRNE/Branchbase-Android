@@ -32,11 +32,22 @@ import com.branchbase.uikit.theme.MotionRuntime
  * 两个宿主共存时按合并后的序号算 —— 各自从 0 开始会让同一列里出现两段重叠的错峰。
  */
 
+/**
+ * 错峰封顶的序号：超过它的图标不再加延迟。
+ *
+ * 两个宿主共存时一列有十几枚，按 `index × 28ms` 算末枚要等近半秒 —— 展开读起来像「一枚枚慢慢出来」。
+ * 封顶之后前六枚仍错峰（一次出现），其余当帧跟上。
+ */
+internal const val RailStaggerMaxIndex = 5
+
 /** 第 [index] 枚的入场延迟（毫秒）：调用处不写数字。 */
-fun railStaggerDelayMs(index: Int): Int = index * ElementMotion.STAGGER_MS
+fun railStaggerDelayMs(index: Int): Int = minOf(index, RailStaggerMaxIndex) * ElementMotion.STAGGER_MS
 
 /** 单枚图标的入场 / 退场时长（关闭档为 0）。 */
 fun railCellFadeMs(): Int = MotionRuntime.duration(ElementMotion.BUBBLE_MS)
+
+/** 选中态颜色过渡的时长（关闭档为 0；`selectionColor` 的默认 `tween(COLOR_MS)` 不过档位，这里替它过）。 */
+fun railSelectionMs(): Int = MotionRuntime.duration(ElementMotion.COLOR_MS)
 
 /** 本体展开 / 收起的时长。 */
 fun railBodyRevealMs(): Int = MotionRuntime.duration(ElementMotion.REVEAL_MS)

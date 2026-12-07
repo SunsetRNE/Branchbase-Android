@@ -266,6 +266,15 @@
     <string name="rail_a11y_translation_failed">侧边工作栏：翻译失败</string>
     <string name="rail_settings_title">侧边工作栏</string>
     <string name="rail_expand">展开侧栏</string>
+    <!-- 484：握柄逐档返回的读屏名（收起态用 rail_expand）+ 置灰原因与状态浮层的主动作 -->
+    <string name="rail_handle_collapse">收起侧栏</string>
+    <string name="rail_handle_close_sheet">关闭组件页</string>
+    <string name="rail_handle_back_to_sheet">返回组件页</string>
+    <string name="rail_note_translation_off">本页翻译未开启</string>
+    <string name="rail_note_retry_not_needed">当前没有需要重试的失败</string>
+    <string name="rail_git_mode_off">当前提交模式不是本地仓库</string>
+    <string name="rail_push_secondary">更多推送操作</string>
+    <string name="rail_status_switch_commit_mode">切换提交模式</string>
     <string name="rail_dock_side">停靠边</string>
     <string name="rail_dock_left">左侧</string>
     <string name="rail_dock_right">右侧</string>
@@ -1332,7 +1341,7 @@
     <string name="label_translation_only">仅译文</string>
     <string name="label_translate_this_page">本页翻译</string>
     <string name="action_clear_page_translations">清空本页译文</string>
-    <string name="note_page_translation_off">已关闭本页翻译，侧边工作栏已收起；重新开启：设置 → 沉浸式翻译 → 自动翻译正文</string>
+    <string name="note_page_translation_off">已关闭本页翻译；重新开启：侧边工作栏的翻译开关，或设置 → 沉浸式翻译 → 自动翻译正文</string>
     <string name="state_translation_failed">翻译失败</string>
     <string name="action_translate_all">翻译全文</string>
     <string name="state_paused">已暂停</string>

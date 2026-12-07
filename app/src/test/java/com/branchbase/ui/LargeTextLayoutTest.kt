@@ -57,8 +57,8 @@ class LargeTextLayoutTest {
             "../feature-browse/src/main/java/com/branchbase/ui/search/SearchOptionsContent.kt" to "heightIn(min = 28.dp)",
             // 481 / 侧边工作栏：组件页里的开关行与操作行只定下限（48dp 触控目标，字体放大时一起长）
             "../translate/src/main/java/com/branchbase/translate/rail/TranslateRailContribution.kt" to "heightIn(min = 48.dp)",
-            // 481 / 侧边工作栏：状态胶囊（① 段）不许换行 —— 单行省略（§1 / §6.3 的两处之一）
-            "../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt" to "maxLines = 1",
+            // 484：侧轨的 ① 段不再是文字胶囊（改成语义色图标牌 + 角标），那条「不许换行」的钉子随之作废；
+            // 侧轨上现在只有图标牌（版式尺寸，不随字体长高）与浮层里的状态行（maxLines = 2 省略）。
         )
         cases.forEach { (path, expected) ->
             assertTrue("$path 缺 $expected（大字体下会裁字）", source(path).contains(expected))

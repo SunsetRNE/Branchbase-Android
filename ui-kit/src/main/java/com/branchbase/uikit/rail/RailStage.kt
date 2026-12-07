@@ -60,8 +60,14 @@ fun railBack(stage: RailStage): RailStage = when (stage) {
     is RailStage.SubSheet -> RailStage.Sheet(stage.componentId)
 }
 
-/** 点握柄 / ① 段「收起」：**一次收起到底**，不逐层退。 */
-fun railCollapse(stage: RailStage): RailStage = RailStage.Collapsed
+/**
+ * 点握柄：收起态 → 展开；其余**逐档退一层**（与返回键同一条链路）。
+ *
+ * 484：握柄不再是「一次收起到底」的销毁键，① 段那枚重复的「收起」叉也删掉了 ——
+ * 侧轨上只剩这一条「展开 / 退一步」的出口（另一条是系统返回键）。
+ */
+fun railHandleTap(stage: RailStage): RailStage =
+    if (railDepth(stage) == 0) RailStage.Expanded else railBack(stage)
 
 /**
  * 点一枚组件型按钮。
@@ -154,15 +160,16 @@ fun railStageLogName(stage: RailStage): String = when (stage) {
     is RailStage.SubSheet -> "SubSheet(${stage.componentId},${stage.subId})"
 }
 
-/** 停靠边。默认右：左侧是系统预测性返回的边缘手势区，停左会与侧滑返回抢同一条边。 */
+/** 停靠边。默认右（用户裁决「停靠默认右」）。 */
 enum class RailSide { Left, Right }
 
 /**
- * 停靠与纵向位置：位置按**窗口高度归一化**存（`0f..1f`），换机型 / 转屏不会漂。
+ * 停靠：只有**边**。
  *
- * 默认纵向位置由**宿主**按「页面顶栏之下」算初值（§4.4）；容器只管钳制与绘制。
+ * 484：握柄**固定在可用区的垂直中线**（DSH-Sugar 的形态），纵向不再可拖、不再记位置 ——
+ * 展开 / 收起时握柄也不动（原先展开会被钉到顶栏下面，用户报「按动会往上跑」）。
  */
-data class RailDock(val side: RailSide = RailSide.Right, val yFraction: Float = 0f)
+data class RailDock(val side: RailSide = RailSide.Right)
 
 /**
  * 握柄松手后停在哪一边：**过中线换边**。
@@ -173,6 +180,3 @@ fun railSideAfterDrag(releaseX: Float, width: Float, current: RailSide): RailSid
     if (width <= 0f) return current
     return if (releaseX < width / 2f) RailSide.Left else RailSide.Right
 }
-
-/** 纵向位置的钳制（归一化值，握柄不许被拖到窗口外）。 */
-fun clampRailHandleY(yFraction: Float): Float = yFraction.coerceIn(0f, 1f)

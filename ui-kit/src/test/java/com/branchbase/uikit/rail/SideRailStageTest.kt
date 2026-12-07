@@ -36,11 +36,12 @@ class SideRailStageTest {
     }
 
     @Test
-    fun `点握柄一次收起到底`() {
-        assertEquals(RailStage.Collapsed, railCollapse(RailStage.Collapsed))
-        assertEquals(RailStage.Collapsed, railCollapse(RailStage.Expanded))
-        assertEquals(RailStage.Collapsed, railCollapse(RailStage.Sheet("data")))
-        assertEquals(RailStage.Collapsed, railCollapse(RailStage.SubSheet("data", "detail")))
+    fun `点握柄_收起态展开_其余逐档退`() {
+        // 484：握柄不再是「一次收起到底」的销毁键（那一枚重复的叉也删了）
+        assertEquals(RailStage.Expanded, railHandleTap(RailStage.Collapsed))
+        assertEquals(RailStage.Collapsed, railHandleTap(RailStage.Expanded))
+        assertEquals(RailStage.Expanded, railHandleTap(RailStage.Sheet("data")))
+        assertEquals(RailStage.Sheet("data"), railHandleTap(RailStage.SubSheet("data", "detail")))
     }
 
     // ── 选中态：派生值，每一条外部关闭路径都清掉 ──
@@ -52,9 +53,10 @@ class SideRailStageTest {
         // 点遮罩 / 收起侧栏 / 页面切换（宿主统一走 railCloseSheet）
         assertNull(selectedComponentOf(railCloseSheet(sheet)))
         assertNull(selectedComponentOf(railCloseSheet(sub)))
-        // 收起侧栏
-        assertNull(selectedComponentOf(railCollapse(sheet)))
-        assertNull(selectedComponentOf(railCollapse(sub)))
+        // 握柄逐档退：组件页点一下回到展开（清选中）；子页点一下回到组件页（父组件保持选中），再点一下才清
+        assertNull(selectedComponentOf(railHandleTap(sheet)))
+        assertEquals("data", selectedComponentOf(railHandleTap(sub)))
+        assertNull(selectedComponentOf(railHandleTap(railHandleTap(sub))))
         // 返回键逐层退到底
         assertNull(selectedComponentOf(railBack(railBack(railBack(sub)))))
         // 条件件消失
@@ -158,10 +160,9 @@ class SideRailStageTest {
     // ── 停靠 ──
 
     @Test
-    fun `默认停右_纵向位置按窗口高度归一化`() {
-        val dock = RailDock()
-        assertEquals(RailSide.Right, dock.side)
-        assertEquals(0f, dock.yFraction, 0f)
+    fun `默认停右_只有停靠边`() {
+        // 484：握柄固定在可用区的垂直中线，纵向不再记位置
+        assertEquals(RailSide.Right, RailDock().side)
     }
 
     @Test
@@ -170,12 +171,5 @@ class SideRailStageTest {
         assertEquals(RailSide.Right, railSideAfterDrag(releaseX = 90f, width = 100f, current = RailSide.Left))
         assertEquals(RailSide.Right, railSideAfterDrag(releaseX = 50f, width = 100f, current = RailSide.Right))
         assertEquals(RailSide.Left, railSideAfterDrag(releaseX = 0f, width = 0f, current = RailSide.Left))
-    }
-
-    @Test
-    fun `纵向位置钳制在窗口内`() {
-        assertEquals(0f, clampRailHandleY(-0.5f), 0f)
-        assertEquals(1f, clampRailHandleY(1.5f), 0f)
-        assertEquals(0.25f, clampRailHandleY(0.25f), 0f)
     }
 }

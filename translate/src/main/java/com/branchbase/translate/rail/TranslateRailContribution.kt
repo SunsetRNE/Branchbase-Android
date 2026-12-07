@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
 import com.branchbase.translate.TranslateConfig
 import com.branchbase.translate.TranslatePageCommands
 import com.branchbase.translate.TranslatePageSnapshot
@@ -40,7 +41,7 @@ import com.branchbase.uikit.rail.RailContribution
 import com.branchbase.uikit.rail.RailFixedItem
 
 /**
- * 翻译宿主在当前页的声明；`null` = 这个宿主此刻不在场（没绑正文页 / 页面不活跃 / 本页翻译关着）。
+ * 翻译宿主在当前页的声明；`null` = 这个宿主此刻不在场（没绑正文页 / 页面不活跃）。
  *
  * 宿主侧（`:app` 根层）把这一份交给容器；容器按 `contributions` 的顺序画固定件与组件，
  * 并在 `pageToken` 变化时整体收起。
@@ -61,13 +62,23 @@ fun TranslateRailContribution(
     serviceLabel: String,
     onCommand: (command: String, arg: String) -> Unit,
 ): RailContribution? {
-    // 存在条件（§2.1）：宿主能力开着（本页翻译）+ 当前页是宿主页（绑着且活跃）。
-    if (!pageBound || !pageActive || !snapshot.on) return null
+    // 存在条件（484 §6）：只看「当前页是宿主页」—— 绑着且活跃。
+    // **不再要求 `snapshot.on`**：本页翻译关掉时宿主照旧在场，条目置灰 + 给原因，
+    // 而不是整块消失（用户裁决第 5 条：关掉功能 → 置灰，不是消失）。
+    if (!pageBound || !pageActive) return null
 
     val strings = LocalTranslateRailStrings.current
     val context = LocalContext.current
     // 关掉本页翻译的提示在**组合期**取好：回调里不是 @Composable 上下文，不能在那里解析文案。
     val offNote = strings.text(TranslateRailText.NOTE_PAGE_TRANSLATION_OFF)
+    // 置灰原因（组件与动作共用）：本页翻译没开。
+    val translationOffNote = strings.text(TranslateRailText.NOTE_TRANSLATION_OFF)
+    // 「重试」不可用的两种原因：关着 → 翻译没开；开着但没有失败 → 没有可重试的。
+    val retryReason = if (snapshot.on) {
+        strings.text(TranslateRailText.NOTE_RETRY_NOT_NEEDED)
+    } else {
+        translationOffNote
+    }
 
     return RailContribution(
         hostId = TRANSLATE_HOST_ID,
@@ -79,15 +90,15 @@ fun TranslateRailContribution(
                 icon = BranchbaseIcons.Filled.Language,
                 label = strings.text(TranslateRailText.LABEL_TRANSLATE_THIS_PAGE),
                 checked = snapshot.on,
+                tone = TintRole.ACCENT,
                 onCheckedChange = { next ->
                     if (next) {
-                        // 当前形态下这一支走不到：宿主在 `!snapshot.on` 时整体不出现，
-                        // 所以这枚开关只在「开」时存在、只能关。保留给深链接 /
-                        // 未来「从别处把本页翻译拉起来」的入口。
+                        // 宿主在场后这一支是真的入口：关着时把本页翻译重新拉起来。
                         onCommand(TranslatePageCommands.ON, "")
                     } else {
                         onCommand(TranslatePageCommands.OFF, "")
-                        // 关掉之后翻译那部分整体消失：告诉用户「怎么再开回来」（设置里只有一个入口）。
+                        // 关掉之后条目只是置灰、宿主仍在场：告诉用户「怎么再开回来」
+                        // （设置里只有一个入口，侧栏里这枚开关是第二个）。
                         Toast.makeText(context, offNote, Toast.LENGTH_LONG).show()
                     }
                 },
@@ -100,6 +111,10 @@ fun TranslateRailContribution(
                 snapshot = snapshot,
                 serviceLabel = serviceLabel,
                 onCommand = onCommand,
+            ).copy(
+                // 本页翻译关着 → 组件照样声明，置灰给原因（484 §6）。
+                available = snapshot.on,
+                unavailableNote = translationOffNote,
             )
         },
         actions = listOf(
@@ -107,9 +122,13 @@ fun TranslateRailContribution(
                 id = ACTION_RETRY,
                 icon = BranchbaseIcons.Filled.Refresh,
                 label = strings.text(TranslateRailText.ACTION_RETRY),
-                // 失败态才画出来；固定槽位：present=false 也留位，不重播错峰、不重排（§4.3）。
-                present = snapshot.blocked,
+                tone = TintRole.DANGER,
+                // 恒声明 + 固定槽位：关着 / 没失败都留着这一格，置灰给原因，
+                // 不重播错峰、不重排其它图标（§4.3 / 484 §6）。
+                present = true,
                 pinned = true,
+                enabled = snapshot.on && snapshot.blocked,
+                unavailableReason = retryReason,
                 onClick = { onCommand(TranslatePageCommands.RETRY, "") },
             ),
             RailAction(
@@ -117,8 +136,11 @@ fun TranslateRailContribution(
                 // 「清空 / 橡皮」语义图标（第二轮裁决第 9 条：垃圾桶容易读成删除）。
                 icon = BranchbaseIcons.Filled.Clear,
                 label = strings.text(TranslateRailText.ACTION_CLEAR_PAGE),
+                tone = TintRole.NEUTRAL,
                 // 低频：与另一个宿主共存、槽位不够时先进「更多」。
                 overflow = true,
+                enabled = snapshot.on,
+                unavailableReason = translationOffNote,
                 onClick = { onCommand(TranslatePageCommands.CLEAR, "") },
             ),
         ),
@@ -127,8 +149,7 @@ fun TranslateRailContribution(
             listOf(
                 RailBadge(
                     id = BADGE_FAILED,
-                    // 徽标用**文字角色**而不是填充色（§4.8）
-                    color = Primer.DangerText,
+                    tone = TintRole.DANGER,
                     description = strings.text(TranslateRailText.BADGE_TRANSLATION_FAILED),
                 ),
             )
@@ -138,7 +159,7 @@ fun TranslateRailContribution(
     )
 }
 
-/** 一枚组件的声明（图标 / 读屏名 / 组件页内容）。 */
+/** 一枚组件的声明（图标 / 读屏名 / 功能色 / 组件页内容）。 */
 @Composable
 private fun translateRailComponent(
     id: String,
@@ -151,6 +172,8 @@ private fun translateRailComponent(
         id = id,
         icon = BranchbaseIcons.Filled.DataObject,
         label = strings.text(TranslateRailText.COMPONENT_DATA),
+        tone = TintRole.ACCENT,
+        subs = emptyList(),
         content = { TranslateDataSheet(snapshot, serviceLabel) },
     )
 
@@ -158,6 +181,8 @@ private fun translateRailComponent(
         id = id,
         icon = BranchbaseIcons.Filled.Tune,
         label = strings.text(TranslateRailText.COMPONENT_SETTINGS),
+        tone = TintRole.NEUTRAL,
+        subs = emptyList(),
         content = { TranslateSettingsSheet(onCommand) },
     )
 
@@ -165,6 +190,8 @@ private fun translateRailComponent(
         id = id,
         icon = BranchbaseIcons.Filled.Checklist,
         label = strings.text(TranslateRailText.COMPONENT_ACTIONS),
+        tone = TintRole.DONE,
+        subs = emptyList(),
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 RailTapRow(strings.text(TranslateRailText.ACTION_TRANSLATE_VIEWPORT)) {
@@ -181,6 +208,8 @@ private fun translateRailComponent(
         id = id,
         icon = BranchbaseIcons.Filled.Visibility,
         label = strings.text(TranslateRailText.COMPONENT_IMAGES),
+        tone = TintRole.DONE,
+        subs = emptyList(),
         content = {
             RailKeyValue(
                 strings.text(TranslateRailText.LABEL_IMAGES_COUNT, snapshot.images),
@@ -193,6 +222,8 @@ private fun translateRailComponent(
         id = id,
         icon = BranchbaseIcons.Filled.Code,
         label = strings.text(TranslateRailText.COMPONENT_CODE_GUARD),
+        tone = TintRole.SUCCESS,
+        subs = emptyList(),
         // 「保护代码与链接」开关的快捷入口（§3.3）；开关行只有标签 + 开关（§4.12）。
         content = { TranslateGuardSwitch() },
     )
@@ -201,6 +232,8 @@ private fun translateRailComponent(
         id = id,
         icon = BranchbaseIcons.Filled.Timeline,
         label = strings.text(TranslateRailText.COMPONENT_SHARDS),
+        tone = TintRole.ACCENT,
+        subs = emptyList(),
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TranslateProgressBar(snapshot)

@@ -12,14 +12,14 @@ import org.junit.Test
 
 /**
  * 图标裁剪的钉子（issue #4 P0-1 的 (b)：`material-icons-extended` 给两个 APK 各塞了
- * **10,660 个 icon 类**，而 App 只用到 115 个）。
+ * **10,660 个 icon 类**，而 App 只用到 116 个）。
  *
  * ## 钉什么
  *
  * 1. **依赖真的没了**：`:app` 的构建脚本不许再声明 `material-icons-extended`
  *    （`:imageviewer` 仍用它家的 `material-icons-core` —— 那是另一个模块的图标，与本单无关）；
  * 2. **源码里没有残留的上游引用**：`app/src/main` 0 处 `androidx.compose.material.icons`；
- * 3. **本地清单是封闭的**：[inventory] 冻结 115 个 `(档位, 名字)`；源码里出现的每一次
+ * 3. **本地清单是封闭的**：[inventory] 冻结 116 个 `(档位, 名字)`；源码里出现的每一次
  *    `BranchbaseIcons.*` 都必须在名单里，名单里的每一项都必须真的能构建出 24×24 的向量；
  * 4. **几何没被手改**：每个图标的路径节点数钉死（几何逐字取自 AndroidX 1.7.8 的同一份源码，
  *    搬迁时做过逐字段对照；名单里加图标必须同步这里的数字）。
@@ -101,6 +101,7 @@ class BranchbaseIconsInventoryTest {
         "Filled.MarkEmailUnread" to BranchbaseIcons.Filled.MarkEmailUnread,
         "Filled.Memory" to BranchbaseIcons.Filled.Memory,
         "Filled.Merge" to BranchbaseIcons.Filled.Merge,
+        "Filled.Menu" to BranchbaseIcons.Filled.Menu,
         "Filled.MoreHoriz" to BranchbaseIcons.Filled.MoreHoriz,
         "Filled.MoreVert" to BranchbaseIcons.Filled.MoreVert,
         "Filled.NewReleases" to BranchbaseIcons.Filled.NewReleases,
@@ -160,7 +161,7 @@ class BranchbaseIconsInventoryTest {
         "AutoMirrored.Filled.Logout" to 22,
         "AutoMirrored.Filled.OpenInNew" to 26,
         "AutoMirrored.Filled.Sort" to 18,
-// 115 个图标
+// 116 个图标
 
         "Filled.AccountTree" to 23,
         "Filled.Add" to 14,
@@ -221,6 +222,7 @@ class BranchbaseIconsInventoryTest {
         "Filled.MarkEmailUnread" to 24,
         "Filled.Memory" to 60,
         "Filled.Merge" to 18,
+        "Filled.Menu" to 18,
         "Filled.MoreHoriz" to 18,
         "Filled.MoreVert" to 18,
         "Filled.NewReleases" to 34,
@@ -268,8 +270,8 @@ class BranchbaseIconsInventoryTest {
     )
 
     @Test
-    fun `inventory is frozen at 115 icons`() {
-        assertEquals(115, inventory.size)
+    fun `inventory is frozen at 116 icons`() {
+        assertEquals(116, inventory.size)
         assertEquals(inventory.size, inventory.map { it.first }.toSet().size)
         assertEquals(inventory.size, expectedNodes.size)
         assertEquals(inventory.map { it.first }.toSet(), expectedNodes.keys)

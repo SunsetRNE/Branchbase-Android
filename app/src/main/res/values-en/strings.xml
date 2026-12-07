@@ -257,6 +257,15 @@
     <string name="rail_a11y_translation_failed">Side rail: translation failed</string>
     <string name="rail_settings_title">Side rail</string>
     <string name="rail_expand">Expand the side rail</string>
+    <!-- 484: per-level handle labels (collapsed uses rail_expand), dimmed reasons, status overlay action -->
+    <string name="rail_handle_collapse">Collapse the side rail</string>
+    <string name="rail_handle_close_sheet">Close the panel</string>
+    <string name="rail_handle_back_to_sheet">Back to the panel</string>
+    <string name="rail_note_translation_off">Translation is off for this page</string>
+    <string name="rail_note_retry_not_needed">Nothing failed that needs a retry</string>
+    <string name="rail_git_mode_off">The current commit mode is not local repository</string>
+    <string name="rail_push_secondary">More push actions</string>
+    <string name="rail_status_switch_commit_mode">Switch commit mode</string>
     <string name="rail_dock_side">Dock side</string>
     <string name="rail_dock_left">Left</string>
     <string name="rail_dock_right">Right</string>
@@ -1324,7 +1333,7 @@
     <string name="label_translation_only">Translation only</string>
     <string name="label_translate_this_page">Translate this page</string>
     <string name="action_clear_page_translations">Clear this page\'s translations</string>
-    <string name="note_page_translation_off">Translation for this page is off and the side rail is hidden. To turn it back on: Settings → Immersive translation → Auto-translate article text</string>
+    <string name="note_page_translation_off">Translation for this page is off. To turn it back on: the translation switch in the side rail, or Settings → Immersive translation → Auto-translate article text</string>
     <string name="state_translation_failed">Translation failed</string>
     <string name="action_translate_all">Translate all</string>
     <string name="state_paused">Paused</string>

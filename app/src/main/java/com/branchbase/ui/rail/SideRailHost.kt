@@ -6,16 +6,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.branchbase.R
 import com.branchbase.translate.TranslateProvider
 import com.branchbase.translate.TranslateSettings
@@ -47,7 +43,7 @@ import com.branchbase.uikit.rail.railDepth
  * ## 它负责什么
  *
  * - `stage` / `dock` 两个 state（`dock.side` 落 [com.branchbase.core.AppPrefs]，与设置项同源；
- *   `dock.yFraction` 只记会话）；
+ *   484 起只有停靠边，握柄固定在可用区的垂直中线）；
  * - **只挂一个** `PageBackHandler(enabled = railDepth(stage) > 0)`（`Collapsed` 时不拦，
  *   不因为挂在根层就永远抢返回键）；
  * - `pageToken` 变化 → 整体收起（§4.13）；声明变化 → 选中组件不再声明的那一枚收起（§3.5）；
@@ -68,21 +64,17 @@ fun SideRailHost(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
-    val windowHeight = LocalConfiguration.current.screenHeightDp.dp
 
     // 文案解析器必须**先** provide：段内容（TranslateRailContribution）在下面才读
     // `LocalTranslateRailStrings.current`，Provider 放在调用点之后只覆盖它自己的子树 → 一开翻译就崩。
     CompositionLocalProvider(LocalTranslateRailStrings provides AppTranslateRailStrings) {
         var stage by remember { mutableStateOf<RailStage>(RailStage.Collapsed) }
-        // 停靠边：进程级 state（设置页写它、这里读它）+ 落盘，与「设置 → 侧边工作栏 → 停靠边」同一份；
-        // 纵向位置只记会话。读 state 而不是首次组合读一次 prefs —— 否则设置页改了同一进程内不生效。
+        // 停靠边：进程级 state（设置页写它、这里读它）+ 落盘，与「设置 → 侧边工作栏 → 停靠边」同一份。
+        // 读 state 而不是首次组合读一次 prefs —— 否则设置页改了同一进程内不生效。
+        // 484：纵向位置没了（握柄固定在可用区的垂直中线），所以不再有 yFraction。
         remember { SideRailDockRuntime.init(context) }
         val side = SideRailDockRuntime.side
-        var yFraction by remember {
-            mutableFloatStateOf(with(density) { RailHandleTopOffset.toPx() / windowHeight.toPx() })
-        }
-        val dock = RailDock(side = side, yFraction = yFraction)
+        val dock = RailDock(side = side)
 
         // 翻译服务的显示名：地址行的文案在 :app 的 res 里（模块不碰 R），所以在这里算好传下去。
         val settings = TranslateSettings.read(context)
@@ -114,9 +106,9 @@ fun SideRailHost(
 
         // 页面切换（离开宿主页 / 换了一页）→ 侧栏整体收起；回来是收起态（§2.1 / §4.13）。
         // 深链接（设置 → 本地仓库的「进入」）例外：这一页第一次报上来时**要开「工作区」组件页** ——
-        // 但不能当帧就开：首帧 `localGit` 还没加载（`exists = false` → `git.workspace` 尚未声明），
-        // 当帧开会被下面的「声明变化收敛」立刻收成 `Expanded`，深链接就只剩「展开」。所以先挂起，
-        // 等那枚组件**真的声明出来**再开（见下面那个 effect）。
+        // 但不能当帧就开：首帧 `localGit` 还没加载（`exists = false` → `git.workspace` 置灰），
+        // 当帧开的是一个打不开的组件页。所以先挂起，等那枚组件**真的可用**再开（见下面那个 effect）。
+        // 484：`git.workspace` 改成恒声明（置灰不消失），所以判据从「声明出来」换成「可用」。
         var pendingDeepLink by remember { mutableStateOf<String?>(null) }
         val pageToken = contributions.joinToString("|") { it.pageToken }
         LaunchedEffect(pageToken) {
@@ -130,9 +122,10 @@ fun SideRailHost(
 
         // 声明变化 → 选中组件不再声明的那一枚收起（条件件消失时组件页必须跟着收起，§3.5）。
         val declaredIds = contributions.flatMap { it.components }.map { it.id }.toSet()
-        LaunchedEffect(pendingDeepLink, declaredIds) {
+        val availableIds = contributions.flatMap { it.components }.filter { it.available }.map { it.id }.toSet()
+        LaunchedEffect(pendingDeepLink, availableIds) {
             val want = pendingDeepLink ?: return@LaunchedEffect
-            if (want in declaredIds) {
+            if (want in availableIds) {
                 stage = RailStage.Sheet(want)
                 pendingDeepLink = null
             }
@@ -141,9 +134,6 @@ fun SideRailHost(
             // 深链接在途的那一帧不参与收敛（否则会把刚要开的组件页收掉）。
             if (pendingDeepLink == null) stage = railAfterDeclarationChange(stage, declaredIds)
         }
-
-        // 根层只挂这一个返回处理器：Collapsed 时不拦，交给页面自己的链路。
-        PageBackHandler(enabled = railDepth(stage) > 0) { stage = railBack(stage) }
 
         // 页面（仓库页 / 文件页）经它把 Git 上下文报给宿主；拿不到时页面不报 = 侧栏不在场。
         CompositionLocalProvider(LocalGitRailHost provides gitRailHost) {
@@ -159,26 +149,35 @@ fun SideRailHost(
                     dock = dock,
                     onDockChange = { next ->
                         if (next.side != side) setSideRailDockSide(context, next.side)
-                        yFraction = next.yFraction
                     },
                     contributions = contributions,
                     bottomReserved = LocalFloatingBarReservedHeight.current,
-                    collapseLabel = stringResource(R.string.action_collapse),
-                    expandLabel = stringResource(R.string.rail_expand),
+                    // 握柄逐档给读屏名：收起态是「展开」，其余三档各自一句（点按 = 退一步）
+                    handleLabel = { current ->
+                        when (railDepth(current)) {
+                            0 -> stringResource(R.string.rail_expand)
+                            1 -> stringResource(R.string.rail_handle_collapse)
+                            2 -> stringResource(R.string.rail_handle_close_sheet)
+                            else -> stringResource(R.string.rail_handle_back_to_sheet)
+                        }
+                    },
                     moreLabel = stringResource(R.string.action_more),
                     onLog = { event -> Logger.ui(railLogMessage(event), SIDE_RAIL_LOG_TAG) },
                 )
             }
         }
+        // 根层只挂这一个返回处理器：Collapsed 时不拦，交给页面自己的链路。
+        //
+        // **必须在 `content()` 之后组合**（484 真机自验修）：`BackHandler` 按注册顺序进
+        // `OnBackPressedDispatcher`，后注册的先被调用。写在 `content()` 之前时，页面自己那个
+        // 返回处理器后注册、优先级更高 —— 侧轨展开着按返回键直接回上一页，侧轨根本没机会逐档退。
+        PageBackHandler(enabled = railDepth(stage) > 0) { stage = railBack(stage) }
         }
     }
 }
 
 /** 侧栏日志锚点（稳定中文短词；`LogAnchorsTest` 双向钉住：表里有、源码里也真的用过）。 */
 const val SIDE_RAIL_LOG_TAG = "侧边栏"
-
-/** 握柄的默认纵向位置：页面顶栏之下 104 dp（§4.4；容器只管钳制与绘制）。 */
-private val RailHandleTopOffset = 104.dp
 
 /** 一条侧栏日志的正文：发生了什么 + 关键参数（不记凭据；不在重组里打）。 */
 private fun railLogMessage(event: RailLogEvent): String {

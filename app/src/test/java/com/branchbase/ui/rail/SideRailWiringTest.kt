@@ -128,10 +128,10 @@ class SideRailWiringTest {
                 host.contains("stage = RailStage.Collapsed"),
         )
         assertTrue(
-            "深链接例外：先挂起，等那枚组件**真的声明出来**再开（首帧 localGit 未加载时当帧开会被声明收敛立刻收掉）",
+            "深链接例外：先挂起，等那枚组件**真的可用**再开（484 起 workspace 恒声明但首帧置灰，判据从「声明出来」换成「可用」）",
             host.contains("pendingDeepLink = gitRailHost.consumeDeepLink()?.componentId") &&
-                host.contains("LaunchedEffect(pendingDeepLink, declaredIds)") &&
-                host.contains("if (want in declaredIds)") &&
+                host.contains("LaunchedEffect(pendingDeepLink, availableIds)") &&
+                host.contains("if (want in availableIds)") &&
                 host.contains("stage = RailStage.Sheet(want)"),
         )
         assertTrue(
@@ -332,7 +332,13 @@ class SideRailWiringTest {
     @Test
     fun `每个 tween 的时长都过 MotionRuntime`() {
         val motion = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/RailMotion.kt")
-        val allowed = setOf("railCellFadeMs()", "railBodyRevealMs()", "railSheetRevealMs()", "durationMs")
+        val allowed = setOf(
+            "railCellFadeMs()",
+            "railBodyRevealMs()",
+            "railSheetRevealMs()",
+            "railSelectionMs()",
+            "durationMs",
+        )
         val firstArgs = tweenFirstArgs(motion)
         assertTrue("一个 tween( 都没扫到，判据写歪了", firstArgs.isNotEmpty())
         val offenders = firstArgs.filterNot { it in allowed }
@@ -408,5 +414,61 @@ class SideRailWiringTest {
         val container = containerSources().joinToString("\n") { code(it.path) }
         assertTrue("容器的时长必须过 MotionRuntime.duration", container.contains("MotionRuntime.duration("))
         assertTrue("动画值必须在 graphicsLayer 里读", container.contains("graphicsLayer"))
+    }
+
+    /**
+     * 侧轨的返回处理器必须在 `content()` **之后**组合。
+     *
+     * `BackHandler` 按注册顺序进 `OnBackPressedDispatcher`，后注册的先被调用。写在 `content()` 之前时，
+     * 页面自己那个返回处理器后注册、优先级更高 —— 侧轨展开着按返回键直接回上一页（484 真机自验复现）。
+     */
+    @Test
+    fun `侧轨的返回处理器在 content 之后组合`() {
+        val host = code(hostPath)
+        val handlerAt = host.indexOf("PageBackHandler(enabled = railDepth(stage) > 0)")
+        val contentAt = host.indexOf("content()")
+        assertTrue("找不到侧轨的返回处理器或 content()（SideRailHost.kt 的结构变了）", handlerAt >= 0 && contentAt >= 0)
+        assertTrue(
+            "PageBackHandler( 必须在 content() 之后组合（后注册 = 优先级高，侧轨先逐档退）",
+            handlerAt > contentAt,
+        )
+    }
+
+    // ── ⑧ 484：触控与滚动渐隐的两条硬修 ─────────────────────────────────────
+
+    /**
+     * 握柄命中区必须挂 `systemGestureExclusion`。
+     *
+     * 手势导航下左右两缘**都是**系统返回区；握柄贴着停靠边，不排除的话横向拖动（换边）会被系统
+     * 当成返回 —— 481 / 482 全仓 0 处排除，用户的原话是「触控体验比较差」。
+     */
+    @Test
+    fun `握柄命中区排除系统手势`() {
+        val rail = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt")
+        assertTrue(
+            "握柄必须挂 systemGestureExclusion()（否则横向拖动与系统侧滑返回抢同一条边）",
+            rail.contains(".systemGestureExclusion()"),
+        )
+        val handleAt = rail.indexOf("private fun RailHandle(")
+        val exclusionAt = rail.indexOf(".systemGestureExclusion()")
+        assertTrue("排除区必须挂在握柄上（RailHandle 之后）", handleAt in 0 until exclusionAt)
+    }
+
+    /**
+     * 滚动渐隐必须挂在 `verticalScroll` **外层**。
+     *
+     * 481 把它挂在里面：`drawWithContent` 拿到的 `size` 是内容高度，渐隐画在内容末尾而不是可视区末尾，
+     * 可视区底边那枚图标被硬裁成几像素（用户截图里 ②③ 段之间那粒黑点）。
+     */
+    @Test
+    fun `滚动渐隐挂在 verticalScroll 外层`() {
+        val rail = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt")
+        val fadeAt = rail.indexOf(".railScrollFade(")
+        val scrollAt = rail.indexOf(".verticalScroll(")
+        assertTrue("找不到渐隐或滚动（SideRail.kt 的结构变了）", fadeAt >= 0 && scrollAt >= 0)
+        assertTrue(
+            "railScrollFade( 必须写在 verticalScroll( 之前（外层）：挂在里面时 size 是内容高度，渐隐位置全错",
+            fadeAt < scrollAt,
+        )
     }
 }

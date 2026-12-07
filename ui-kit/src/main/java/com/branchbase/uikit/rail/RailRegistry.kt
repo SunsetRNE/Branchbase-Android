@@ -1,9 +1,9 @@
 package com.branchbase.uikit.rail
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
+import com.branchbase.theme.TintRole
 
 /**
  * 侧栏的**注册项**与合并 / 槽位纯函数。
@@ -21,39 +21,55 @@ import androidx.compose.ui.unit.Dp
  * 测试就能用几个带 `id` 的小数据类钉住全部规则（去重、顺序稳定、缺席不留痕、槽位溢出）。
  */
 
-/** ① 握柄段的宿主固定件（「我是谁、现在什么状态」）。 */
+/** 上区的宿主固定件（「我是谁、现在什么状态」；排在组件之前）。 */
 sealed interface RailFixedItem {
 
     /** 稳定标识（与界面语言无关）。 */
     val id: String
 
     /**
-     * 开关型（翻译宿主的「本页翻译」）：它决定**翻译那部分**是否存在，所以不能藏在组件页里。
+     * 开关型（翻译宿主的「本页翻译」）：它决定**翻译那部分**是否生效，所以不能藏在组件页里。
      *
      * 读屏走开关语义（开 / 关），**不与组件页型的选中态共用一套高亮**。
+     * 关掉时这一枚**不消失**，只是置灰（484：功能关掉 → 变灰暗，不撤声明）。
      */
     data class Switch(
         override val id: String,
         val icon: ImageVector,
         val label: String,
         val checked: Boolean,
+        /** 功能色（图标牌的颜色）；默认强调蓝。 */
+        val tone: TintRole = TintRole.ACCENT,
         val onCheckedChange: (Boolean) -> Unit,
     ) : RailFixedItem
 
     /**
-     * 状态胶囊型（Git 宿主）：两行以内 —— ① 分支图标 + 分支名（单行省略）；② 一行计数。
+     * 状态牌（Git 宿主）：**语义色图标牌 + 角标计数**，点按弹一层浮层。
      *
-     * 容器只管版式（定宽、两行上限、文字不随字体缩放放大）；内容与读屏名由宿主给。
-     * [dotColor] 是胶囊角上的一枚小色点（提交模式徽标），点胶囊走 [onClick]。
+     * 484 取代旧的文字胶囊：48 dp 里塞两行字实际只剩「默认…」「未拉取到…」，
+     * 完整状态只有读屏能读到。现在颜色说状态（[tone]）、角标说数量（[badge]）、
+     * 浮层说全文（[lines]）+ 给一枚主动作（[actionLabel] / [onAction]）。
+     *
+     * [tone] 为 [TintRole.NEUTRAL] 时容器按**置灰**画（这一档只用于「此刻不适用」：
+     * 不是本地仓库模式 / 本地仓库不存在）。
      */
-    data class Capsule(
+    data class Status(
         override val id: String,
         val icon: ImageVector,
-        val primary: String,
-        val secondary: String,
-        val dotColor: Color?,
+        /** 读屏短名（图标牌的 contentDescription 由 [description] 承担，这里只进日志 / 兜底）。 */
+        val label: String,
+        /** 状态语义色（成功 / 注意 / 危险 / 强调 / 中性置灰）。 */
+        val tone: TintRole,
+        /** 角标短计数（空串 = 不画）。 */
+        val badge: String = "",
+        /** 读屏完整状态。 */
         val description: String,
-        val onClick: () -> Unit,
+        /** 浮层里的状态行（已解析文案；只读，不是入口）。 */
+        val lines: List<String> = emptyList(),
+        /** 浮层里那一枚主动作的文案（空串 = 不画）。 */
+        val actionLabel: String = "",
+        val actionIcon: ImageVector? = null,
+        val onAction: () -> Unit = {},
     ) : RailFixedItem
 }
 
@@ -62,7 +78,9 @@ sealed interface RailFixedItem {
  *
  * @param id 稳定标识、可进日志、与界面语言无关；跨宿主去重就按它。
  * @param label 读屏名，兼作组件页的 `paneTitle`。
- * @param available 是否已落地：`false` 时图标置灰 + [unavailableNote] 如实说明（不装死也不装活）。
+ * @param tone 功能固定色（图标牌的颜色；用户裁决「功能固定色」）。
+ * @param available 是否已生效：`false` 时图标牌置灰 + [unavailableNote] 如实说明（不装死也不装活）。
+ *   **功能被关掉时宿主照样声明**（置灰），不撤声明 —— 位置不因此变动。
  * @param subs 组件页里能开的子页。
  * @param content 组件页内容；通过 [RailSheetScope] 开子页 / 关闭。
  */
@@ -70,6 +88,7 @@ data class RailComponent(
     val id: String,
     val icon: ImageVector,
     val label: String,
+    val tone: TintRole = TintRole.NEUTRAL,
     val available: Boolean = true,
     val unavailableNote: String = "",
     val subs: List<RailSubPage> = emptyList(),
@@ -99,10 +118,11 @@ interface RailSheetScope {
  * ③ 动作段的注册项（动作型，**无**选中态：点了就是执行入口）。
  *
  * @param id 日志 key（一次定好，改 key 等于改日志检索词）。
+ * @param tone 功能固定色（图标牌的颜色）。
  * @param present 此刻画不画（「重试」只在失败态画出来）。
  * @param pinned 固定槽位：`present = false` 也留位，出现 / 消失都不重播错峰、不重排其它图标。
  * @param overflow 低频：槽位不够时**先进**「更多」（放得下就照常占槽）。
- * @param enabled 不可用时**不做成静默的死按钮**：读屏能读到 [unavailableReason]，按下给提示。
+ * @param enabled 不可用时**不做成静默的死按钮**：图标牌置灰、读屏能读到 [unavailableReason]，按下给提示。
  * @param onLongClick 「二级展开」的触发（长按；读屏走同一个长按动作）。
  *   **`secondary` 非空时由容器自己开菜单，这个回调不会被调用** —— 菜单内容由 [secondary] 声明，
  *   容器负责展开与关闭；只有没有 [secondary]、纯粹想自己处理长按时才用它。
@@ -114,6 +134,7 @@ data class RailAction(
     val id: String,
     val icon: ImageVector,
     val label: String,
+    val tone: TintRole = TintRole.NEUTRAL,
     val present: Boolean = true,
     val pinned: Boolean = false,
     val overflow: Boolean = false,
@@ -130,6 +151,7 @@ data class RailMoreEntry(
     val id: String,
     val icon: ImageVector,
     val label: String,
+    val tone: TintRole = TintRole.NEUTRAL,
     val enabled: Boolean = true,
     val unavailableReason: String = "",
     val onClick: () -> Unit,
@@ -138,7 +160,8 @@ data class RailMoreEntry(
 /** 收起态握柄上的状态徽标（不额外占位；[description] 折进握柄的读屏名）。 */
 data class RailBadge(
     val id: String,
-    val color: Color,
+    /** 语义色角色（宿主不传裸色值）。 */
+    val tone: TintRole,
     val description: String,
 )
 
@@ -147,11 +170,14 @@ data class RailBadge(
  *
  * @param hostId 宿主标识（进日志）。
  * @param pageToken 页面身份；变了宿主就整体收起（进全屏页 / 页面切换 / 离开宿主页）。
- * @param fixed ① 段固定件（按 [contributions][SideRail] 顺序画；「收起」由容器画在最下）。
- * @param components ② 段组件（跨宿主去重、排序稳定）。
- * @param actions ③ 段动作（合并后最多 4 个动作位 + 1 枚「更多」）。
+ * @param fixed 上区的固定件（按 [contributions][SideRail] 顺序画，排在组件之前）。
+ * @param components ② 上区组件（跨宿主去重、排序稳定）。
+ * @param actions ③ 下区动作（合并后最多 4 个动作位 + 1 枚「更多」；整段锚定底部）。
  * @param more 宿主级的低频动作（「更多」是**一枚**，承载两个宿主）。
  * @param badges 收起态握柄上的徽标。
+ *
+ * **功能被关掉时宿主仍要声明**（条目置灰 + 原因），不撤声明：位置因此稳定，
+ * 另一个宿主的图标不会上浮（484 裁决）。
  */
 data class RailContribution(
     val hostId: String,

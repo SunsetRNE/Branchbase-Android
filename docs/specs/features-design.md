@@ -205,8 +205,9 @@
 - **三种提交模式**：单文件 / 多文件 / 本地仓库（对齐 GitHub 官方行为）。
 - **Git 侧栏只在「本地仓库（Git）」模式出现**（482 起载体换成三段式侧边工作栏）：判定收在 `showGitRail(mode, relation)`（`ui/repository/GitBubblePanel.kt`，**只模式**；`relation` 只用于「写动作给不给提示」），
   三种模式都有单测 —— 另外两种直接调远端 API、本地没有工作树，球不显示。
+  **【484 修订（2026-12-07）：在场条件改成 `host.page != null && page.active`，不再要求本地仓库模式 —— 不是本地仓库模式时侧栏仍然出现、全部条目置灰 + 原因（`rail_git_mode_off`），而不是不出现；见 [`side-rail-design.md`](side-rail-design.md) §2.1 / §5.2 / §7.9 第 5 条】**
 - 本地仓库模式下，球里给的是：就地切换提交模式、分支管理 / 对比、本地分支同步与刷新；
-  徽标是本地工作树的**改动数 / 领先落后**。
+  徽标是本地工作树的**改动数 / 领先落后**。**【484：切换提交模式改成状态牌浮层里的主动作，状态牌取代状态胶囊】**
 - **能力边界**（libgit2 浅 clone / pull（fast-forward）/ commit / push / **三方 merge（1.0.102 起允许，
   只新增提交、不改写已推送历史）**）与「不 rebase / 不强推、不隐式 stash」等
   硬边界见 [`local-git-engine-design.md`](local-git-engine-design.md) §1 / §7。

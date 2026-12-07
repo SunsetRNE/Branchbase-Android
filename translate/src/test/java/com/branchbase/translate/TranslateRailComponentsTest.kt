@@ -27,10 +27,16 @@ import org.junit.Test
 class TranslateRailComponentsTest {
 
     private fun snapshot(
+        on: Boolean = true,
         images: Int = 0,
         codeRatio: Float = 0f,
         longPage: Boolean = false,
-    ) = TranslatePageSnapshot(on = true, images = images, codeRatio = codeRatio, longPage = longPage)
+    ) = TranslatePageSnapshot(
+        on = on,
+        images = images,
+        codeRatio = codeRatio,
+        longPage = longPage,
+    )
 
     @Test
     fun `正文三页声明数据_设置_操作三枚`() {
@@ -104,5 +110,23 @@ class TranslateRailComponentsTest {
             listOf(COMPONENT_DATA, COMPONENT_IMAGES),
             translateRailComponentIds(PAGE_RELEASE, snapshot(images = 2)),
         )
+    }
+
+    /**
+     * 484 §6：本页翻译关掉时宿主**仍在场**，基础件恒声明（界面侧置灰 + 给原因）。
+     *
+     * 条件件不看 `on`：关着时页面推上来的快照本来就没数据（图片 0 / 代码占比 0 / 非长文），
+     * 一枚都不声明 —— 那是内容条件，不是功能开关。
+     */
+    @Test
+    fun `翻译关着时基础件照样声明`() {
+        val ids = translateRailComponentIds(PAGE_README, snapshot(on = false))
+        assertEquals(
+            listOf(COMPONENT_DATA, COMPONENT_SETTINGS, COMPONENT_ACTIONS),
+            ids,
+        )
+        assertFalse(ids.contains(COMPONENT_IMAGES))
+        assertFalse(ids.contains(COMPONENT_CODE_GUARD))
+        assertFalse(ids.contains(COMPONENT_SHARDS))
     }
 }

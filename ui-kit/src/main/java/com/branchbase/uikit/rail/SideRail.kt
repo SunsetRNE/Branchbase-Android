@@ -1,15 +1,19 @@
 package com.branchbase.uikit.rail
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,20 +23,23 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,15 +63,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
+import com.branchbase.theme.color
+import com.branchbase.uikit.ChipTintAlpha
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.uikit.theme.LocalIsDarkTheme
 import com.branchbase.uikit.theme.selectionColor
@@ -73,30 +86,40 @@ import kotlinx.coroutines.delay
 
 // ───────────────────────── 版式常量（具名，调用处不散落数字） ─────────────────────────
 
-/** 侧栏本体宽。 */
-internal val RailWidth = 60.dp
+/** 侧轨本体宽（484：60 → 52，用户裁决「触控按钮视觉膨胀，砍小」）。 */
+internal val RailWidth = 52.dp
 
-/** 图标格高（命中区 = 整格 `RailWidth × RailCellHeight`，视觉只有一枚图标）。 */
-internal val RailCellHeight = 52.dp
+/**
+ * 格高（命中区 = 整格 `RailWidth × RailCellHeight`，视觉只有一枚 28 dp 的图标牌）。
+ *
+ * 44 → 40（484 真机自验再砍一档）：双宿主同页时上区有 8 格（2 固定件 + 6 组件），
+ * 44 dp × 8 = 352 dp 超过上区高度（≈ 308 dp），第 8 枚整枚掉到可视区外 —— 既看不见也没有滚动提示。
+ * 40 dp 时第 8 枚露出上半截（落在底部渐隐里），读作「下面还有」。
+ */
+internal val RailCellHeight = 40.dp
 
-/** 图标视觉尺寸。 */
-internal val RailIconSize = 20.dp
+/** 图标牌尺寸 / 圆角 / 牌内图标（比例同 `TintChip`：图标 ≈ 0.57 牌宽、圆角 ≈ 0.32）。 */
+internal val RailChipSize = 28.dp
+internal val RailChipCorner = 9.dp
+internal val RailIconSize = 16.dp
 
-/** 握柄视觉宽 / 拖动中加粗后的宽。 */
+/** 选中态：牌底抬到 24% + 一圈同色描边（「这枚组件页正开着」）。 */
+internal const val RailChipSelectedAlpha = 0.24f
+internal val RailChipRingWidth = 1.5.dp
+
+/** 握柄视觉宽 / 按下或拖动中加粗后的宽 / 视觉高。 */
 internal val RailHandleVisualWidth = 6.dp
 internal val RailHandleDragWidth = 8.dp
+internal val RailHandleVisualHeight = 40.dp
 
-/** 握柄视觉高。 */
-internal val RailHandleVisualHeight = 44.dp
-
-/** 握柄命中区（视觉尺寸 ≠ 命中区；命中区做成整条边会把正文右缘一整列的滚动与点击全吃掉）。 */
+/** 握柄命中区（视觉尺寸 ≠ 命中区；56 dp 同时是**居中保留带**的高度，两区内容都不进这条带）。 */
 internal val RailHandleHitWidth = 48.dp
 internal val RailHandleHitHeight = 56.dp
 
-/** 段与段之间的留白（② 段不足一屏时 ③ 段紧随其后）。 */
-internal val RailSectionGap = 14.dp
+/** 握柄视觉离屏幕边的距离（收起 / 展开同一条边、同一位置，**不移动**）。 */
+internal val RailHandleInset = 4.dp
 
-/** 侧栏上下边缘的具名留白（底边 = 宿主给的让位值 + 这一档）。 */
+/** 侧轨上下边缘的具名留白（底边 = 宿主给的让位值 + 这一档）。 */
 internal val RailEdgeGap = 8.dp
 
 /** 组件页宽度：`max(268, min(360, 屏宽 × 2/3))` —— 下限保证内容不窄于现状。 */
@@ -110,26 +133,25 @@ internal val RailSheetShape = RoundedCornerShape(14.dp)
 /** 遮罩的压暗程度（黑色加具名透明度，见 `RailSheet.kt` 的说明）。 */
 internal const val RailScrimAlpha = 0.32f
 
-/** 状态胶囊：定宽、两行上限、文字不随字体缩放放大。 */
-internal val RailCapsuleWidth = 48.dp
-internal val RailCapsuleMaxHeight = 52.dp
-internal val RailCapsulePrimarySize = 10.dp
-internal val RailCapsuleSecondarySize = 9.dp
-internal val RailCapsuleIconSize = 14.dp
-internal val RailCapsuleDotSize = 6.dp
-internal const val RailCapsuleLargeFontScale = 2f
+/** 状态牌角标：相对图标牌右上角的偏移（角标中心压在牌的角上）与字号。 */
+internal val RailStatusBadgeNudgeX = 6.dp
+internal val RailStatusBadgeNudgeY = (-6).dp
+internal val RailStatusBadgeTextSize = 9.sp
 
-/** 图标格 / 握柄 / 提示条的形状。 */
-internal val RailCellShape = RoundedCornerShape(10.dp)
-internal val RailHandleShape = RoundedCornerShape(999.dp)
-internal val RailHintShape = RoundedCornerShape(10.dp)
+/** 状态浮层里的状态行。 */
+internal val RailStatusLinePadding = 16.dp
+internal val RailStatusLineGap = 6.dp
+internal val RailStatusLineSize = 13.sp
 
 /** 收起态握柄上的徽标。 */
 internal val RailBadgeSize = 6.dp
 internal val RailBadgeGap = 2.dp
 
-/** ② 段滚动时边缘渐隐的高度（滚动条隐藏，所以必须有滚动提示）。 */
-internal val RailScrollFadeHeight = 24.dp
+/** 徽标相对握柄命中区顶边的距离（压在握柄顶端内侧 2 dp）。 */
+internal val RailBadgeTop = 4.dp
+
+/** 上区滚动时边缘渐隐的高度（滚动条隐藏，所以必须有滚动提示）。 */
+internal val RailScrollFadeHeight = 20.dp
 
 /** 不可用项被按下时的瞬时提示。 */
 internal val RailHintMaxWidth = 220.dp
@@ -138,24 +160,33 @@ internal val RailHintLift = 24.dp
 internal val RailHintTextSize = 12.sp
 internal const val RailHintMillis = 2400L
 
+/** 图标牌 / 握柄 / 提示条的形状。 */
+internal val RailCellShape = RoundedCornerShape(RailChipCorner)
+internal val RailHandleShape = RoundedCornerShape(999.dp)
+internal val RailHintShape = RoundedCornerShape(10.dp)
+
 /**
- * 三段式侧边工作栏的**容器**。
+ * 三段式侧边工作栏（侧轨）的**容器**。
  *
  * ## 容器做什么、不做什么
  *
  * - **状态上提**：[stage] 与 [dock] 都由宿主持有，容器只渲染并把意图回传（[onStageChange] / [onDockChange]）。
  *   状态必须住在页面级：住在内容组件内部的话，一进全屏子页那一支就离开组合，层级会被静默重置。
  * - **不接返回键**：容器所在的模块没有 activity 依赖，物理上挂不了；宿主挂**一个**返回处理器
- *   （`enabled = railDepth(stage) > 0`），逐层退用 [railBack]。
+ *   （`enabled = railDepth(stage) > 0`），逐层退用 [railBack]。握柄点按走同一条链路（[railHandleTap]）。
  * - **不打日志**：[onLog] 把事件交给宿主落盘（容器的模块里没有日志门面）。
- * - **不碰资源类**：文案全部由宿主传已解析的 [String]；图标只用既有图标清单。
+ * - **不碰资源类**：文案全部由宿主传已解析的 [String]（[handleLabel] 逐档给）；图标只用既有图标清单。
  * - **不认识宿主**：只认识 [RailContribution]（固定件 / 组件 / 动作 / 「更多」/ 徽标）。
  *
- * ## 三段
+ * ## 三段（484 重设计）
  *
- * ① 握柄段（握柄 → 各宿主固定件按 [contributions] 顺序 → 「收起」永远在最下）；
- * ② 组件段（页面声明的组件，不足一屏不拉伸；超过一屏才滚、隐藏滚动条、边缘渐隐、选中项自动滚回可见区）；
- * ③ 动作段（最多 4 个动作位，含固定槽位的空槽；放不下的与各宿主的低频动作进**一枚**「更多」）。
+ * ① 握柄：固定在**可用区的垂直中线**、贴着停靠边；收起态唯一的元素，展开态也不动。
+ *    点按 = 展开 / 逐档退一层；横向拖动 = 换边；纵向不可拖。
+ * ② 上区（顶对齐）：宿主固定件（开关 / 状态牌）→ 页面声明的组件；超过一屏才滚（边缘渐隐、选中项自动滚回可见区）。
+ * ③ 下区（**底对齐**）：最多 4 个动作位（含固定槽位的空槽）+ 1 枚「更多」；放不下的与各宿主的低频动作进「更多」。
+ *
+ * 两区各占一半可用高、互不挤压：一个宿主撤声明或置灰，另一个宿主的图标**不会上浮**。
+ * ① 段原先那枚「收起」叉已删 —— 握柄是唯一的「展开 / 退一步」出口（另一条是系统返回键）。
  *
  * ## 根层穿透
  *
@@ -164,19 +195,18 @@ internal const val RailHintMillis = 2400L
  *
  * ## 让位
  *
- * 侧栏底边 = [bottomReserved] + 具名留白；组件页与提示条走**同一条**让位线。
+ * 侧轨底边 = [bottomReserved] + 具名留白；组件页与提示条走**同一条**让位线。
  * 让位值由宿主注入（根层读壳子实测的那个值），容器里不写死任何让位高度。
  *
  * @param stage 当前状态（收起 / 展开 / 组件页 / 子页）。
  * @param onStageChange 状态迁移（宿主据此更新自己的 state）。
- * @param dock 停靠边与纵向位置（会话里记住，离开页面再回来仍是原位）。
+ * @param dock 停靠边（会话里记住，离开页面再回来仍是原边）。
  * @param onDockChange 握柄拖动松手后的新停靠。
- * @param contributions 各宿主在当前页的声明，按注册顺序；**空列表 = 侧栏整体不出现**。
+ * @param contributions 各宿主在当前页的声明，按注册顺序；**空列表 = 侧轨整体不出现**。
  * @param bottomReserved 底部让位高度（宿主从根层读到的实测值）。
- * @param collapseLabel ① 段「收起」的读屏名（展开态握柄也用它）。
- * @param expandLabel 收起态握柄的读屏名（**必填**：容器无资源类，文案一律由宿主传）。
+ * @param handleLabel 握柄的读屏名，**逐档**给（收起 / 展开 / 组件页 / 子页各一句；必填：容器无资源类）。
  * @param moreLabel ③ 段「更多」那一枚的读屏名（**必填**，同上）。
- * @param onLog 事件回调（宿主落盘；[RailEvent.Back] 由宿主自己产出）。
+ * @param onLog 事件回调（宿主落盘）。
  */
 @Composable
 fun SideRail(
@@ -186,8 +216,7 @@ fun SideRail(
     onDockChange: (RailDock) -> Unit,
     contributions: List<RailContribution>,
     bottomReserved: Dp,
-    collapseLabel: String,
-    expandLabel: String,
+    handleLabel: @Composable (RailStage) -> String,
     moreLabel: String,
     onLog: (RailLogEvent) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -203,9 +232,20 @@ fun SideRail(
     if (contributions.isEmpty()) return
 
     // ── 合并：跨宿主去重 + 顺序稳定（previousIds 由容器记住） ──
+    //
+    // 「顺序稳定」= 新声明的追加在列尾，不打乱已有顺序（条件件出现 / 消失时别的图标不跳）。
+    // 但**宿主集合变了**（页面刚绑上翻译宿主 / 离开正文页）时要按注册顺序重排一次：否则谁先到谁在前 ——
+    // Git 宿主先报页面上下文、翻译宿主要等 WebView 绑好才来，同一页每次启动的列序都可能不同
+    // （484 真机自验：同一页先后出现过「Git 在前」与「翻译在前」两种列序）。
+    val hostKey = contributions.map { it.hostId }
+    val previousHosts = remember { mutableStateOf<List<String>>(emptyList()) }
     val previousIds = remember { ArrayList<String>() }
-    val components = mergeRailItems(previousIds, contributions.map { it.components }) { it.id }
+    val components = mergeRailItems(
+        if (previousHosts.value == hostKey) previousIds else emptyList(),
+        contributions.map { it.components },
+    ) { it.id }
     SideEffect {
+        previousHosts.value = hostKey
         previousIds.clear()
         previousIds.addAll(components.map { it.id })
     }
@@ -224,6 +264,7 @@ fun SideRail(
             id = action.id,
             icon = action.icon,
             label = action.label,
+            tone = action.tone,
             enabled = action.enabled,
             unavailableReason = action.unavailableReason,
             onClick = action.onClick,
@@ -240,6 +281,9 @@ fun SideRail(
     // tick 作键：同一句原因连点两次也要重新计时（值不变时以 hint 作键不会重启 effect）
     var hint by remember { mutableStateOf<String?>(null) }
     var hintTick by remember { mutableIntStateOf(0) }
+    // 退场动画期间还要留着上一句：提示条读它，而不是读已经变成 null 的 hint
+    var hintText by remember { mutableStateOf("") }
+    SideEffect { hint?.let { hintText = it } }
     LaunchedEffect(hintTick) {
         if (hint == null) return@LaunchedEffect
         delay(RailHintMillis)
@@ -324,7 +368,7 @@ fun SideRail(
     val sheetStage = if (depth >= 2) stage else (lastSheetStage.value ?: stage)
 
     val handleDescription = buildString {
-        append(if (bodyVisible) collapseLabel else expandLabel)
+        append(handleLabel(stage))
         if (!bodyVisible) {
             badges.forEach { badge ->
                 if (badge.description.isNotBlank()) {
@@ -343,6 +387,8 @@ fun SideRail(
         val topInsetPx = with(density) { topInset.toPx() }
         val bottomInsetPx = with(density) { bottomInset.toPx() }
         val bodyTravelPx = with(density) { RailWidth.toPx() } * (if (dock.side == RailSide.Right) 1f else -1f)
+        // 握柄固定在可用区（状态栏之下 ↔ 让位线之上）的垂直中线
+        val handleCenterYpx = (topInsetPx + (containerHeightPx - bottomInsetPx)) / 2f
 
         // 遮罩 + 组件页（层级 ≥ 2）：遮罩在根层，盖住正文与悬浮底栏
         if (sheetVisible || sheetReveal.composed) {
@@ -364,7 +410,7 @@ fun SideRail(
             )
         }
 
-        // 本体（层级 ≥ 1）：① 握柄段 → ② 组件段 → ③ 动作段
+        // 本体（层级 ≥ 1）：② 上区（顶对齐）→ 握柄保留带 → ③ 下区（底对齐）
         if (bodyVisible || bodyReveal.composed) {
             Column(
                 modifier = Modifier
@@ -376,18 +422,8 @@ fun SideRail(
                     .background(railBackground),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // ① 握柄段：握柄是浮动件（画在本体之上），这里给它留位；「收起」永远在最下
-                Spacer(Modifier.height(RailHandleHitHeight))
-                fixedItems.forEach { item -> RailFixedCell(item = item, interactive = bodyVisible) }
-                RailCollapseCell(
-                    label = collapseLabel,
-                    interactive = bodyVisible,
-                    onClick = { onStageChange(railCollapse(stage)) },
-                )
-                Spacer(Modifier.height(RailSectionGap))
-
-                // ② 组件段：不足一屏不拉伸（weight 不 fill），超过一屏才滚
-                RailComponentsSection(
+                RailTopZone(
+                    fixedItems = fixedItems,
                     components = components,
                     selectedId = selectedId,
                     interactive = bodyVisible,
@@ -395,57 +431,61 @@ fun SideRail(
                     focusRequesters = focusRequesters,
                     onSelect = { component -> onStageChange(railSelect(stage, component.id)) },
                     onUnavailable = { reason -> showHint(reason) },
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.height(RailSectionGap))
-
-                // ③ 动作段：最多 4 个动作位（含固定槽位的空槽）+ 1 枚「更多」
-                RailActionsSection(
+                Spacer(Modifier.height(RailHandleHitHeight))
+                RailBottomZone(
                     slots = actionLayout.slots,
                     moreEntries = moreEntries,
                     moreLabel = moreLabel,
                     interactive = bodyVisible,
+                    background = railBackground,
                     onUnavailable = { reason -> showHint(reason) },
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
 
-        // 握柄：收起态唯一的元素；展开态在本体顶部（① 段第一枚）
+        // 握柄：收起态唯一的元素；展开态在保留带里（位置不变）
         RailHandle(
             side = dock.side,
-            yFraction = dock.yFraction,
-            expanded = bodyVisible,
             description = handleDescription,
             badges = badges,
             containerWidthPx = containerWidthPx,
-            containerHeightPx = containerHeightPx,
-            topInsetPx = topInsetPx,
-            bottomInsetPx = bottomInsetPx,
+            centerYpx = handleCenterYpx,
             depth = depth,
-            onToggle = {
-                onStageChange(if (depth >= 1) railCollapse(stage) else RailStage.Expanded)
+            onActivate = {
+                if (depth >= 1) {
+                    onLog(RailLogEvent(RailEvent.Back, selectedId, null, depth))
+                }
+                onStageChange(railHandleTap(stage))
             },
             onDockChange = onDockChange,
             onLog = onLog,
         )
 
         // 瞬时提示：走同一条让位线
-        val currentHint = hint
-        if (currentHint != null) {
+        AnimatedVisibility(
+            visible = hint != null,
+            modifier = Modifier
+                .align(if (dock.side == RailSide.Right) Alignment.BottomEnd else Alignment.BottomStart)
+                .padding(bottom = bottomInset + RailHintLift)
+                .then(
+                    if (dock.side == RailSide.Right) Modifier.padding(end = RailWidth + RailEdgeGap)
+                    else Modifier.padding(start = RailWidth + RailEdgeGap),
+                ),
+            enter = fadeIn(tween(railCellFadeMs())),
+            exit = fadeOut(tween(railCellFadeMs())),
+            label = "rail-hint",
+        ) {
             Box(
                 Modifier
-                    .align(if (dock.side == RailSide.Right) Alignment.BottomEnd else Alignment.BottomStart)
-                    .padding(bottom = bottomInset + RailHintLift)
-                    .then(
-                        if (dock.side == RailSide.Right) Modifier.padding(end = RailWidth + RailEdgeGap)
-                        else Modifier.padding(start = RailWidth + RailEdgeGap),
-                    )
                     .widthIn(max = RailHintMaxWidth)
                     .clip(RailHintShape)
                     .background(Primer.Gray900)
                     .padding(RailHintPadding),
             ) {
-                Text(currentHint, color = Primer.OnEmphasis, fontSize = RailHintTextSize)
+                Text(hintText, color = Primer.OnEmphasis, fontSize = RailHintTextSize)
             }
         }
     }
@@ -486,285 +526,98 @@ private fun rememberFreshIds(ids: List<String>): FreshIdsState {
     return state
 }
 
-// ───────────────────────── ① 握柄段 ─────────────────────────
+// ───────────────────────── 图标牌（与 TintChip 同一套规则，多三态） ─────────────────────────
 
-/** 宿主固定件：开关型读「开 / 关」，状态胶囊型读一句完整状态。 */
+/**
+ * 一枚图标牌：**功能色字形 + 同色 12% 圆角底**（规则与 `TintChip` 相同，不另配底色）。
+ *
+ * - 常态：底 = `tone.color()` × 12%，字形 = `tone.color()`（填充色）；
+ * - 选中（组件页正开着）：底抬到 24% + 一圈同色描边，颜色过渡过 `MotionRuntime`；
+ * - 置灰（功能关掉 / 此刻不适用）：底 `Gray200`、字形 `Gray500` —— **仍可点**，按下给原因。
+ */
 @Composable
-private fun RailFixedCell(item: RailFixedItem, interactive: Boolean) {
-    when (item) {
-        is RailFixedItem.Switch -> {
-            val tint = if (item.checked) Primer.AccentText else Primer.IconSecondary
-            Box(
-                Modifier
-                    .size(RailWidth, RailCellHeight)
-                    .clip(RailCellShape)
-                    .then(
-                        if (interactive) Modifier.railSwitch(item.checked, item.onCheckedChange)
-                        else Modifier,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    item.icon,
-                    contentDescription = item.label,
-                    tint = tint,
-                    modifier = Modifier.size(RailIconSize),
-                )
-            }
-        }
-        is RailFixedItem.Capsule -> {
-            val capsuleDensity = LocalDensity.current
-            val largeFont = capsuleDensity.fontScale >= RailCapsuleLargeFontScale
-            val primarySize = with(capsuleDensity) { RailCapsulePrimarySize.toSp() }
-            val secondarySize = with(capsuleDensity) { RailCapsuleSecondarySize.toSp() }
-            Box(
-                Modifier
-                    .width(RailCapsuleWidth)
-                    .heightIn(max = RailCapsuleMaxHeight)
-                    .clip(RailCellShape)
-                    .railDescription(item.description)
-                    .then(if (interactive) Modifier.railActionClick(item.onClick) else Modifier),
-                contentAlignment = Alignment.Center,
-            ) {
-                // 图标与两行字是纯装饰：完整状态由读屏名给出，不让读屏把同一件事念两遍。
-                // **两行以内**（§7.3.1）：① 分支图标 + 分支名一行（单行省略）；② 一行计数；
-                // 提交模式徽标是**胶囊右上角的一枚色点**，叠在角上、不占行。
-                Column(
-                    Modifier.railDecorative(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(RailBadgeGap),
-                    ) {
-                        Icon(
-                            item.icon,
-                            contentDescription = null,
-                            tint = Primer.IconPrimary,
-                            modifier = Modifier.size(RailCapsuleIconSize),
-                        )
-                        if (!largeFont && item.primary.isNotBlank()) {
-                            Text(
-                                item.primary,
-                                fontSize = primarySize,
-                                color = Primer.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    if (item.secondary.isNotBlank()) {
-                        Text(
-                            item.secondary,
-                            fontSize = secondarySize,
-                            color = Primer.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                // 色点：叠在胶囊右上角（不占行、不进读屏树）
-                val dot = item.dotColor
-                if (dot != null) {
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .railDecorative()
-                            .size(RailCapsuleDotSize)
-                            .clip(CircleShape)
-                            .background(dot),
-                    )
-                }
-            }
-        }
+private fun RailChip(
+    icon: ImageVector,
+    tone: TintRole,
+    selected: Boolean,
+    dimmed: Boolean,
+    contentDescription: String?,
+) {
+    val tint = tone.color()
+    val fill = if (dimmed) {
+        Primer.Gray200
+    } else {
+        selectionColor(
+            selected = selected,
+            on = tint.copy(alpha = RailChipSelectedAlpha),
+            off = tint.copy(alpha = ChipTintAlpha),
+            animationSpec = tween(railSelectionMs()),
+        )
     }
-}
-
-/** ① 段最下的「收起」：与握柄单击是两条等价路径。 */
-@Composable
-private fun RailCollapseCell(label: String, interactive: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(RailWidth, RailCellHeight)
+            .size(RailChipSize)
             .clip(RailCellShape)
-            .then(if (interactive) Modifier.railActionClick(onClick) else Modifier),
+            .background(fill)
+            .then(
+                if (selected && !dimmed) Modifier.border(RailChipRingWidth, tint, RailCellShape)
+                else Modifier,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            BranchbaseIcons.Filled.Close,
-            contentDescription = label,
-            tint = Primer.IconSecondary,
+            icon,
+            contentDescription = contentDescription,
+            tint = if (dimmed) Primer.Gray500 else tint,
             modifier = Modifier.size(RailIconSize),
         )
     }
 }
 
-/**
- * 握柄：拖动跟手（上下位置 / 左右换边）+ 单击展开 / 收起。
- *
- * - 命中区只有 `RailHandleHitWidth × RailHandleHitHeight`，不抢正文右缘的滚动与点击；
- * - 越过 `viewConfiguration.touchSlop` 才算拖动，之后消费位移；
- * - 松手时纵向位置钳制在「状态栏之下 ↔ 让位线之上」，横向过中线换边；
- * - 读屏下拖动不可用：激活走语义动作，换边的非拖动出口由宿主放在设置项里。
- */
+/** 一格：整格是命中区，视觉只有居中的一枚图标牌。 */
 @Composable
-private fun RailHandle(
-    side: RailSide,
-    yFraction: Float,
-    expanded: Boolean,
-    description: String,
-    badges: List<RailBadge>,
-    containerWidthPx: Float,
-    containerHeightPx: Float,
-    topInsetPx: Float,
-    bottomInsetPx: Float,
-    depth: Int,
-    onToggle: () -> Unit,
-    onDockChange: (RailDock) -> Unit,
-    onLog: (RailLogEvent) -> Unit,
+private fun RailChipCell(
+    icon: ImageVector,
+    tone: TintRole,
+    label: String,
+    selected: Boolean,
+    dimmed: Boolean,
+    interactive: Boolean,
+    interaction: Modifier,
+    cellModifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit = {},
 ) {
-    val handleDensity = LocalDensity.current
-    val hitWidthPx = with(handleDensity) { RailHandleHitWidth.toPx() }
-    val hitHeightPx = with(handleDensity) { RailHandleHitHeight.toPx() }
-    val railWidthPx = with(handleDensity) { RailWidth.toPx() }
-    val minY = topInsetPx
-    val maxY = (containerHeightPx - bottomInsetPx - hitHeightPx).coerceAtLeast(minY)
-    val maxX = (containerWidthPx - hitWidthPx).coerceAtLeast(0f)
-    // 展开态：握柄在 60dp 本体里**居中**（不贴内缘偏 6dp）；收起态：贴屏幕边
-    val centeredInBody = (railWidthPx - hitWidthPx) / 2f
-    val restXTarget = (
-        when {
-            expanded && side == RailSide.Right -> containerWidthPx - railWidthPx + centeredInBody
-            expanded -> centeredInBody
-            side == RailSide.Right -> containerWidthPx - hitWidthPx
-            else -> 0f
-        }
-        ).coerceIn(0f, maxX)
-    val restYTarget = if (expanded) minY else clampRailHandleY(yFraction) * containerHeightPx
-
-    // 展开 / 收起时握柄跟着本体一起走（本体有位移，握柄 0ms 会读成闪一下）。
-    // 值只在这里取对象，`.value` 在 `offset {}`（布局期）里读 —— 不进组合期。
-    val restXState = animateFloatAsState(
-        targetValue = restXTarget,
-        animationSpec = tween(railBodyRevealMs()),
-        label = "rail-handle-x",
-    )
-    val restYState = animateFloatAsState(
-        targetValue = restYTarget,
-        animationSpec = tween(railBodyRevealMs()),
-        label = "rail-handle-y",
-    )
-    val sideState = rememberUpdatedState(side)
-    val toggleState = rememberUpdatedState(onToggle)
-    val dockChangeState = rememberUpdatedState(onDockChange)
-    val logState = rememberUpdatedState(onLog)
-    val depthState = rememberUpdatedState(depth)
-    val maxXState = rememberUpdatedState(maxX)
-    val minYState = rememberUpdatedState(minY)
-    val maxYState = rememberUpdatedState(maxY)
-
-    var dragOffset by remember { mutableStateOf<Offset?>(null) }
-    var dragging by remember { mutableStateOf(false) }
-
     Box(
-        Modifier
-            .offset {
-                val drag = dragOffset
-                val x = (drag?.x ?: restXState.value).coerceIn(0f, maxXState.value)
-                val y = (drag?.y ?: restYState.value).coerceIn(minYState.value, maxYState.value)
-                IntOffset(x.roundToInt(), y.roundToInt())
-            }
-            .size(RailHandleHitWidth, RailHandleHitHeight)
-            .railHandleSemantics(description) { toggleState.value() }
-            .pointerInput(containerWidthPx, containerHeightPx, topInsetPx, bottomInsetPx, expanded) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    var moved = false
-                    var currentX = restXState.value
-                    var currentY = restYState.value
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) {
-                            if (!moved) {
-                                toggleState.value()
-                            } else {
-                                val newSide = railSideAfterDrag(
-                                    releaseX = currentX + hitWidthPx / 2f,
-                                    width = containerWidthPx,
-                                    current = sideState.value,
-                                )
-                                val newFraction = clampRailHandleY(
-                                    if (containerHeightPx > 0f) currentY / containerHeightPx else 0f,
-                                )
-                                dockChangeState.value(RailDock(side = newSide, yFraction = newFraction))
-                                if (newSide != sideState.value) {
-                                    logState.value(
-                                        RailLogEvent(RailEvent.DockSideChange, null, null, depthState.value),
-                                    )
-                                }
-                            }
-                            dragging = false
-                            dragOffset = null
-                            break
-                        }
-                        if (!moved &&
-                            (change.position - down.position).getDistance() > viewConfiguration.touchSlop
-                        ) {
-                            moved = true
-                            dragging = true
-                        }
-                        if (moved) {
-                            val delta = change.positionChange()
-                            if (delta.x != 0f || delta.y != 0f) {
-                                currentX = (currentX + delta.x).coerceIn(0f, maxXState.value)
-                                currentY = (currentY + delta.y).coerceIn(minYState.value, maxYState.value)
-                                dragOffset = Offset(currentX, currentY)
-                                change.consume()
-                            }
-                        }
-                    }
-                }
-            },
+        cellModifier
+            .size(RailWidth, RailCellHeight)
+            .clip(RailCellShape)
+            .then(if (interactive) interaction else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        // 视觉：竖向胶囊；拖动中加粗 + 换成强调色（「我正在拖它」的确认）
-        Box(
-            Modifier
-                .size(
-                    width = if (dragging) RailHandleDragWidth else RailHandleVisualWidth,
-                    height = RailHandleVisualHeight,
-                )
-                .clip(RailHandleShape)
-                .background(if (dragging) Primer.Blue500 else Primer.BorderEmphasis),
+        RailChip(
+            icon = icon,
+            tone = tone,
+            selected = selected,
+            dimmed = dimmed,
+            contentDescription = label,
         )
-        if (!expanded && badges.isNotEmpty()) {
-            Row(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = RailBadgeGap, end = RailBadgeGap),
-                horizontalArrangement = Arrangement.spacedBy(RailBadgeGap),
-            ) {
-                badges.forEach { badge ->
-                    Box(Modifier.size(RailBadgeSize).clip(CircleShape).background(badge.color))
-                }
-            }
-        }
+        content()
     }
 }
 
-// ───────────────────────── ② 组件段 ─────────────────────────
+// ───────────────────────── ② 上区：固定件 → 组件（顶对齐） ─────────────────────────
 
 /**
- * ② 组件段：页面声明的组件（注册表，不是枚举）。
+ * ② 上区：宿主固定件（开关 / 状态牌）→ 页面声明的组件。
  *
- * - 不足一屏**不拉伸**（`weight` 不 fill），超过一屏才滚；
- * - 滚动条隐藏，所以边缘渐隐露出半截作为滚动提示；
+ * - 顶对齐；固定件**不随组件滚**（「我是谁、现在什么状态」永远看得见），组件区吃掉剩下的高度；
+ * - 组件超过一屏才滚；滚动条隐藏，所以边缘渐隐露出半截作为滚动提示；
  * - 组件页开着时**选中项自动滚回可见区**（高亮被滚出屏幕读起来像侧栏在说谎）；
- * - 错峰入场按**合并去重后的序号**算，且只对新出现的那几枚播。
+ * - 错峰入场按**合并去重后的序号**算，且只对新出现的那几枚播（固定件不参与错峰）。
  */
 @Composable
-private fun RailComponentsSection(
+private fun RailTopZone(
+    fixedItems: List<RailFixedItem>,
     components: List<RailComponent>,
     selectedId: String?,
     interactive: Boolean,
@@ -774,16 +627,15 @@ private fun RailComponentsSection(
     onUnavailable: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (components.isEmpty()) return
     val ids = components.map { it.id }
     val freshState = rememberFreshIds(ids)
     val scrollState = rememberScrollState()
-    val sectionDensity = LocalDensity.current
+    val zoneDensity = LocalDensity.current
 
     LaunchedEffect(selectedId, ids) {
         val index = ids.indexOf(selectedId ?: "")
         if (index < 0) return@LaunchedEffect
-        val cellPx = with(sectionDensity) { RailCellHeight.toPx() }
+        val cellPx = with(zoneDensity) { RailCellHeight.toPx() }
         val viewport = scrollState.viewportSize
         if (viewport <= 0) return@LaunchedEffect
         val top = (index * cellPx).toInt()
@@ -796,27 +648,133 @@ private fun RailComponentsSection(
         if (target != null) scrollState.animateScrollTo(target.coerceIn(0, scrollState.maxValue))
     }
 
-    Column(
-        modifier
-            .selectableGroup()
-            .verticalScroll(scrollState)
-            .railScrollFade(scrollState, background),
-    ) {
-        components.forEachIndexed { index, component ->
-            val requester = focusRequesters.getOrPut(component.id) { FocusRequester() }
-            RailComponentCell(
-                component = component,
-                index = index,
-                selected = component.id == selectedId,
-                batch = freshState.batch,
-                replay = component.id in freshState.fresh,
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        // 固定件**不随组件滚**（「我是谁、现在什么状态」永远看得见）；组件区吃掉剩下的高度
+        fixedItems.forEach { item -> RailFixedCell(item = item, interactive = interactive) }
+        // 渐隐必须挂在 `verticalScroll` **外层**：挂在里面时 `size` 是内容高度，渐隐画在内容末尾而不是可视区末尾
+        // （481 的 bug：可视区底边那枚图标被硬裁成几像素，读起来像一粒黑点）。
+        Column(
+            Modifier
+                .weight(1f)
+                .railScrollFade(scrollState, background)
+                .verticalScroll(scrollState),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.selectableGroup()) {
+                components.forEachIndexed { index, component ->
+                    val requester = focusRequesters.getOrPut(component.id) { FocusRequester() }
+                    RailComponentCell(
+                        component = component,
+                        index = index,
+                        selected = component.id == selectedId,
+                        batch = freshState.batch,
+                        replay = component.id in freshState.fresh,
+                        interactive = interactive,
+                        focusRequester = requester,
+                        onClick = { onSelect(component) },
+                        onUnavailable = {
+                            onUnavailable(component.unavailableNote.ifBlank { component.label })
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 固定件：开关型读「开 / 关」（关着也留着，置灰）；状态牌点按弹浮层。 */
+@Composable
+private fun RailFixedCell(item: RailFixedItem, interactive: Boolean) {
+    when (item) {
+        is RailFixedItem.Switch -> {
+            RailChipCell(
+                icon = item.icon,
+                tone = item.tone,
+                label = item.label,
+                selected = false,
+                dimmed = !item.checked,
                 interactive = interactive,
-                focusRequester = requester,
-                onClick = { onSelect(component) },
-                onUnavailable = {
-                    onUnavailable(component.unavailableNote.ifBlank { component.label })
-                },
+                interaction = Modifier.railSwitch(item.checked, item.onCheckedChange),
             )
+        }
+        is RailFixedItem.Status -> RailStatusCell(item = item, interactive = interactive)
+    }
+}
+
+/**
+ * 状态牌：语义色图标牌 + 角标计数；点按弹一层浮层（状态行 + 一枚主动作）。
+ *
+ * 读屏：整格合并成一个节点、读 [RailFixedItem.Status.description]；牌里的图标、角标与浮层里的
+ * 状态行是纯装饰（完整状态由读屏名给出，不让读屏把同一件事念两遍）。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RailStatusCell(item: RailFixedItem.Status, interactive: Boolean) {
+    var overlayOpen by remember { mutableStateOf(false) }
+    // NEUTRAL 这一档只用于「此刻不适用」（不是本地仓库模式 / 本地仓库不存在）→ 置灰
+    val dimmed = item.tone == TintRole.NEUTRAL
+    Box(
+        Modifier
+            .size(RailWidth, RailCellHeight)
+            .clip(RailCellShape)
+            .railDescription(item.description)
+            .then(if (interactive) Modifier.railActionClick { overlayOpen = true } else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.railDecorative().size(RailChipSize)) {
+            RailChip(
+                icon = item.icon,
+                tone = item.tone,
+                selected = overlayOpen,
+                dimmed = dimmed,
+                contentDescription = null,
+            )
+            if (item.badge.isNotBlank()) {
+                Badge(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = RailStatusBadgeNudgeX, y = RailStatusBadgeNudgeY),
+                    containerColor = if (dimmed) Primer.Gray500 else item.tone.color(),
+                    contentColor = Primer.OnEmphasis,
+                ) {
+                    Text(item.badge, fontSize = RailStatusBadgeTextSize)
+                }
+            }
+        }
+        DropdownMenu(expanded = overlayOpen, onDismissRequest = { overlayOpen = false }) {
+            item.lines.forEach { line ->
+                Text(
+                    line,
+                    modifier = Modifier.padding(
+                        horizontal = RailStatusLinePadding,
+                        vertical = RailStatusLineGap,
+                    ),
+                    color = Primer.TextSecondary,
+                    fontSize = RailStatusLineSize,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (item.actionLabel.isNotBlank()) {
+                if (item.lines.isNotEmpty()) HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(item.actionLabel) },
+                    leadingIcon = item.actionIcon?.let { icon ->
+                        {
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                tint = item.tone.color(),
+                                modifier = Modifier.size(RailIconSize),
+                            )
+                        }
+                    },
+                    onClick = {
+                        overlayOpen = false
+                        item.onAction()
+                    },
+                )
+            }
         }
     }
 }
@@ -834,42 +792,25 @@ private fun RailComponentCell(
     onClick: () -> Unit,
     onUnavailable: () -> Unit,
 ) {
-    val cellBackground = selectionColor(selected, on = Primer.SelectedRow, off = Color.Transparent)
-    val tint = when {
-        !component.available -> Primer.Gray500
-        selected -> Primer.AccentText
-        else -> Primer.IconPrimary
-    }
-    Box(
-        Modifier
-            .size(RailWidth, RailCellHeight)
+    RailChipCell(
+        icon = component.icon,
+        tone = component.tone,
+        label = component.label,
+        selected = selected,
+        dimmed = !component.available,
+        interactive = interactive,
+        cellModifier = Modifier
             .railStaggeredCell(index = index, batch = batch, replay = replay)
-            .clip(RailCellShape)
-            .background(cellBackground)
             .focusRequester(focusRequester)
-            .then(
-                if (interactive) {
-                    Modifier.railTab(
-                        selected = selected,
-                        onClick = if (component.available) onClick else onUnavailable,
-                    )
-                } else {
-                    Modifier
-                },
-            )
             .railUnavailableReason(if (component.available) "" else component.unavailableNote),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            component.icon,
-            contentDescription = component.label,
-            tint = tint,
-            modifier = Modifier.size(RailIconSize),
-        )
-    }
+        interaction = Modifier.railTab(
+            selected = selected,
+            onClick = if (component.available) onClick else onUnavailable,
+        ),
+    )
 }
 
-/** ② 段滚动时的边缘渐隐：滚到头时顶部渐隐、没滚到底时底部渐隐（让下一枚露出半截）。 */
+/** 滚动时的边缘渐隐：滚到头时顶部渐隐、没滚到底时底部渐隐（让下一枚露出半截）。 */
 @Composable
 private fun Modifier.railScrollFade(scrollState: ScrollState, background: Color): Modifier {
     val fadePx = with(LocalDensity.current) { RailScrollFadeHeight.toPx() }
@@ -902,57 +843,65 @@ private fun Modifier.railScrollFade(scrollState: ScrollState, background: Color)
         }
 }
 
-// ───────────────────────── ③ 动作段 ─────────────────────────
+// ───────────────────────── ③ 下区：动作槽 + 「更多」（底对齐） ─────────────────────────
 
 /**
- * ③ 动作段：最多 4 个动作位（含固定槽位的空槽）+ 1 枚「更多」。
+ * ③ 下区：最多 4 个动作位（含固定槽位的空槽）+ 1 枚「更多」，整段**锚定底部**。
  *
  * 「更多」是**宿主级的一枚**，内容 = 各宿主的低频动作 + 槽位放不下的动作：
  * **平铺 + 图标区分，不加分组小标题**，里面不放输入框。
  */
 @Composable
-private fun RailActionsSection(
+private fun RailBottomZone(
     slots: List<RailAction?>,
     moreEntries: List<RailMoreEntry>,
     moreLabel: String,
     interactive: Boolean,
+    background: Color,
     onUnavailable: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    if (slots.isEmpty() && moreEntries.isEmpty()) return
     val freshState = rememberFreshIds(slots.mapNotNull { it?.id })
     var moreExpanded by remember { mutableStateOf(false) }
     var secondaryFor by remember { mutableStateOf<String?>(null) }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        slots.forEachIndexed { index, action ->
-            if (action == null) {
-                // 固定槽位此刻空着：占位不画图标，段高不变、不重排
-                Spacer(Modifier.size(RailWidth, RailCellHeight))
-            } else {
-                RailActionCell(
-                    action = action,
-                    index = index,
-                    batch = freshState.batch,
-                    replay = !action.pinned && action.id in freshState.fresh,
+    val scrollState = rememberScrollState()
+    // 渐隐挂在 `verticalScroll` 外层（见 [RailTopZone] 的说明）
+    Box(modifier.railScrollFade(scrollState, background), contentAlignment = Alignment.BottomCenter) {
+        Column(
+            Modifier.verticalScroll(scrollState),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            slots.forEachIndexed { index, action ->
+                if (action == null) {
+                    // 固定槽位此刻空着：占位不画图标，段高不变、不重排
+                    Spacer(Modifier.size(RailWidth, RailCellHeight))
+                } else {
+                    RailActionCell(
+                        action = action,
+                        index = index,
+                        batch = freshState.batch,
+                        replay = !action.pinned && action.id in freshState.fresh,
+                        interactive = interactive,
+                        secondaryExpanded = secondaryFor == action.id,
+                        onSecondaryOpen = { secondaryFor = action.id },
+                        onSecondaryDismiss = { secondaryFor = null },
+                        onUnavailable = { reason ->
+                            onUnavailable(reason.ifBlank { action.label })
+                        },
+                    )
+                }
+            }
+            if (moreEntries.isNotEmpty()) {
+                RailMoreCell(
+                    label = moreLabel,
+                    entries = moreEntries,
+                    expanded = moreExpanded,
                     interactive = interactive,
-                    secondaryExpanded = secondaryFor == action.id,
-                    onSecondaryOpen = { secondaryFor = action.id },
-                    onSecondaryDismiss = { secondaryFor = null },
-                    onUnavailable = { reason ->
-                        onUnavailable(reason.ifBlank { action.label })
-                    },
+                    onExpand = { moreExpanded = true },
+                    onDismiss = { moreExpanded = false },
+                    onUnavailable = onUnavailable,
                 )
             }
-        }
-        if (moreEntries.isNotEmpty()) {
-            RailMoreCell(
-                label = moreLabel,
-                entries = moreEntries,
-                expanded = moreExpanded,
-                interactive = interactive,
-                onExpand = { moreExpanded = true },
-                onDismiss = { moreExpanded = false },
-                onUnavailable = onUnavailable,
-            )
         }
     }
 }
@@ -971,44 +920,38 @@ private fun RailActionCell(
     onSecondaryDismiss: () -> Unit,
     onUnavailable: (String) -> Unit,
 ) {
-    val tint = if (action.enabled) Primer.IconPrimary else Primer.Gray500
     val onActivate: () -> Unit = {
         if (action.enabled) action.onClick() else onUnavailable(action.unavailableReason)
     }
     val hasSecondary = action.secondary.isNotEmpty() || action.onLongClick != null
     // 长按 / 读屏自定义动作的名字：宿主没给就回落到 label（此时读屏里长按与点按同名）
     val longPressLabel = action.secondaryLabel.ifBlank { action.label }
-    Box(
-        Modifier
-            .size(RailWidth, RailCellHeight)
-            .railStaggeredCell(index = index, batch = batch, replay = replay)
-            .clip(RailCellShape)
-            .then(
-                when {
-                    !interactive -> Modifier
-                    hasSecondary -> Modifier.combinedClickable(
-                        onLongClickLabel = longPressLabel,
-                        onLongClick = {
-                            if (action.secondary.isNotEmpty()) {
-                                onSecondaryOpen()
-                            } else {
-                                action.onLongClick?.invoke()
-                            }
-                        },
-                        onClick = onActivate,
-                    )
-                    else -> Modifier.railActionClick(onActivate)
-                },
-            )
-            .railUnavailableReason(if (action.enabled) "" else action.unavailableReason),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            action.icon,
-            contentDescription = action.label,
-            tint = tint,
-            modifier = Modifier.size(RailIconSize),
+    val interaction = when {
+        hasSecondary -> Modifier.combinedClickable(
+            onLongClickLabel = longPressLabel,
+            onLongClick = {
+                if (action.secondary.isNotEmpty()) {
+                    onSecondaryOpen()
+                } else {
+                    action.onLongClick?.invoke()
+                }
+            },
+            onClick = onActivate,
         )
+        else -> Modifier.railActionClick(onActivate)
+    }
+    RailChipCell(
+        icon = action.icon,
+        tone = action.tone,
+        label = action.label,
+        selected = false,
+        dimmed = !action.enabled,
+        interactive = interactive,
+        cellModifier = Modifier
+            .railStaggeredCell(index = index, batch = batch, replay = replay)
+            .railUnavailableReason(if (action.enabled) "" else action.unavailableReason),
+        interaction = interaction,
+    ) {
         if (action.secondary.isNotEmpty()) {
             DropdownMenu(expanded = secondaryExpanded, onDismissRequest = onSecondaryDismiss) {
                 action.secondary.forEach { entry ->
@@ -1023,7 +966,12 @@ private fun RailActionCell(
     }
 }
 
-/** 「更多」那一枚：内容平铺，不分组、不加小标题。 */
+/**
+ * 「更多」那一枚：内容平铺，不分组、不加小标题。
+ *
+ * 图标是**汉堡**（`Filled.Menu`）而不是竖三点（484 真机自验，用户裁决）：竖三点与悬浮底栏那枚
+ * 「更多」（横三点）语义撞脸，同一屏出现两枚「点」读起来像同一个入口。
+ */
 @Composable
 private fun RailMoreCell(
     label: String,
@@ -1034,19 +982,15 @@ private fun RailMoreCell(
     onDismiss: () -> Unit,
     onUnavailable: (String) -> Unit,
 ) {
-    Box(
-        Modifier
-            .size(RailWidth, RailCellHeight)
-            .clip(RailCellShape)
-            .then(if (interactive) Modifier.railActionClick(onExpand) else Modifier),
-        contentAlignment = Alignment.Center,
+    RailChipCell(
+        icon = BranchbaseIcons.Filled.Menu,
+        tone = TintRole.NEUTRAL,
+        label = label,
+        selected = expanded,
+        dimmed = false,
+        interactive = interactive,
+        interaction = Modifier.railActionClick(onExpand),
     ) {
-        Icon(
-            BranchbaseIcons.Filled.MoreVert,
-            contentDescription = label,
-            tint = Primer.IconSecondary,
-            modifier = Modifier.size(RailIconSize),
-        )
         DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
             entries.forEach { entry ->
                 RailMenuEntry(
@@ -1072,7 +1016,7 @@ private fun RailMenuEntry(
             Icon(
                 entry.icon,
                 contentDescription = null,
-                tint = if (entry.enabled) Primer.IconPrimary else Primer.Gray500,
+                tint = if (entry.enabled) entry.tone.color() else Primer.Gray500,
                 modifier = Modifier.size(RailIconSize),
             )
         },
@@ -1086,4 +1030,143 @@ private fun RailMenuEntry(
         },
         modifier = Modifier.railUnavailableReason(if (entry.enabled) "" else entry.unavailableReason),
     )
+}
+
+// ───────────────────────── ① 握柄（居中固定，逐档返回） ─────────────────────────
+
+/**
+ * 握柄：固定在可用区的垂直中线、贴着停靠边；收起态唯一的元素，展开态也不动。
+ *
+ * - 点按 = 展开 / **逐档退一层**（子页 → 组件页 → 展开 → 收起），与返回键同一条链路；
+ * - 横向拖动跟手（过中线换边），纵向不动；越过 `viewConfiguration.touchSlop` 才算拖动，之后消费位移；
+ * - 命中区挂 `systemGestureExclusion`：手势导航下左右两缘都是系统返回区，不排除的话横向拖动会被系统当返回；
+ * - 反馈：按下 / 拖动中加粗，拖动中换强调色；抓取与换边给 `LongPress` 触觉，点按给一下轻触觉；
+ * - 读屏下拖动不可用：激活走语义动作，换边的非拖动出口由宿主放在设置项里。
+ */
+@Composable
+private fun RailHandle(
+    side: RailSide,
+    description: String,
+    badges: List<RailBadge>,
+    containerWidthPx: Float,
+    centerYpx: Float,
+    depth: Int,
+    onActivate: () -> Unit,
+    onDockChange: (RailDock) -> Unit,
+    onLog: (RailLogEvent) -> Unit,
+) {
+    val handleDensity = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val hitWidthPx = with(handleDensity) { RailHandleHitWidth.toPx() }
+    val hitHeightPx = with(handleDensity) { RailHandleHitHeight.toPx() }
+    val maxX = (containerWidthPx - hitWidthPx).coerceAtLeast(0f)
+    val restX = if (side == RailSide.Right) maxX else 0f
+    val restY = centerYpx - hitHeightPx / 2f
+
+    val sideState = rememberUpdatedState(side)
+    val activateState = rememberUpdatedState(onActivate)
+    val dockChangeState = rememberUpdatedState(onDockChange)
+    val logState = rememberUpdatedState(onLog)
+    val depthState = rememberUpdatedState(depth)
+    val maxXState = rememberUpdatedState(maxX)
+
+    var dragOffset by remember { mutableStateOf<Offset?>(null) }
+    var dragging by remember { mutableStateOf(false) }
+    var pressed by remember { mutableStateOf(false) }
+
+    Box(
+        Modifier
+            .offset {
+                val drag = dragOffset
+                IntOffset(
+                    (drag?.x ?: restX).coerceIn(0f, maxXState.value).roundToInt(),
+                    restY.roundToInt(),
+                )
+            }
+            .size(RailHandleHitWidth, RailHandleHitHeight)
+            .systemGestureExclusion()
+            .railHandleSemantics(description) { activateState.value() }
+            .pointerInput(containerWidthPx) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    pressed = true
+                    var moved = false
+                    var currentX = restX
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                if (!moved) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    activateState.value()
+                                } else {
+                                    val newSide = railSideAfterDrag(
+                                        releaseX = currentX + hitWidthPx / 2f,
+                                        width = containerWidthPx,
+                                        current = sideState.value,
+                                    )
+                                    if (newSide != sideState.value) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        logState.value(
+                                            RailLogEvent(RailEvent.DockSideChange, null, null, depthState.value),
+                                        )
+                                    }
+                                    dockChangeState.value(RailDock(side = newSide))
+                                }
+                                break
+                            }
+                            if (!moved &&
+                                (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+                            ) {
+                                moved = true
+                                dragging = true
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            if (moved) {
+                                val delta = change.positionChange()
+                                if (delta.x != 0f) {
+                                    currentX = (currentX + delta.x).coerceIn(0f, maxXState.value)
+                                    dragOffset = Offset(currentX, restY)
+                                    change.consume()
+                                }
+                            }
+                        }
+                    } finally {
+                        pressed = false
+                        dragging = false
+                        dragOffset = null
+                    }
+                }
+            },
+        contentAlignment = if (side == RailSide.Right) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        // 视觉：竖向胶囊，贴停靠边；按下 / 拖动中加粗，拖动中换成强调色（「我正在拖它」的确认）
+        Box(
+            Modifier
+                .padding(horizontal = RailHandleInset)
+                .size(
+                    width = if (pressed || dragging) RailHandleDragWidth else RailHandleVisualWidth,
+                    height = RailHandleVisualHeight,
+                )
+                .clip(RailHandleShape)
+                .background(if (dragging) Primer.Blue500 else Primer.BorderEmphasis),
+        )
+        if (depth == 0 && badges.isNotEmpty()) {
+            Row(
+                Modifier
+                    .align(if (side == RailSide.Right) Alignment.TopEnd else Alignment.TopStart)
+                    .padding(
+                        start = if (side == RailSide.Right) 0.dp else RailHandleInset + RailHandleVisualWidth + RailBadgeGap,
+                        end = if (side == RailSide.Right) RailHandleInset + RailHandleVisualWidth + RailBadgeGap else 0.dp,
+                        top = RailBadgeTop,
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(RailBadgeGap),
+            ) {
+                badges.forEach { badge ->
+                    Box(Modifier.size(RailBadgeSize).clip(CircleShape).background(badge.tone.color()))
+                }
+            }
+        }
+    }
 }

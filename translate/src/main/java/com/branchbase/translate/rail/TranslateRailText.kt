@@ -72,6 +72,12 @@ enum class TranslateRailText {
     // ── 收起态徽标 / 关掉本页翻译的提示 ──
     BADGE_TRANSLATION_FAILED,
     NOTE_PAGE_TRANSLATION_OFF,
+
+    // ── 484：条目置灰的原因（宿主在场但功能不可用）──
+    /** 本页翻译没开（组件与动作置灰时给的原因）。 */
+    NOTE_TRANSLATION_OFF,
+    /** 翻译开着但当前没有失败需要重试。 */
+    NOTE_RETRY_NOT_NEEDED,
 }
 
 /**
