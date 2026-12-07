@@ -597,6 +597,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       —— 内容均已在 main（没有任何「分支有而 main 没有」的文件），远端无对应分支；删前逐个核过工作区干净、无 `.local-plan` / 密钥 / 报告。
    ⑦ **实测**：`:app` **1718 / 0 / 1**（1715 + 本次 3 条）；`check-i18n --min-coverage 100` 通过；**无 Rust 改动**；真机未验。
 
+㉒ **侧轨本体容器圆角：按停靠边镜像**（2026-12-07，versionCode 490）：
+   ① **用户裁决**：截图里侧轨本体是一条**纯矩形色块**、硬切在屏幕边上 → 改成「**贴屏幕边的那一侧保持直角，
+      朝正文的那一侧上下两角倒圆角**，握柄拖到另一边时圆角跟着换边」（用户 2026-12-07 定的就是「按靠边停镜像处理」；
+      另两个被否的选项是「四角全圆 + 离边留缝的悬浮胶囊」与「随展开 / 组件页状态变圆角」）。
+   ② **实现**：`RailBodyCorner = 14.dp`（与组件页 `RailSheetShape` 同一档）+ 纯函数 `railBodyShape(side, layoutDirection)`；
+      本体 `Column` 由 `.background(railBackground)` 改为 `.clip(bodyShape).background(railBackground)`。
+      **为什么是 clip 而不是只让底色走形状**：最顶 / 最底那格的按下涟漪是整格 `52×40`（自带 9 dp 圆角），
+      只给底色倒角的话，涟漪会从容器圆角外沿漏出去一小块。
+   ③ **镜像按屏幕左右算，不跟布局方向走**：本工程的 Compose 版本里 `RoundedCornerShape` 只有 start / end 角
+      （没有 `topLeft` / `topRight`），而清单里 `supportsRtl="true"` —— 直接拿 start 当左，RTL 下会把圆角倒到贴屏幕边那一侧；
+      所以函数里把「屏幕上的左右」换算成 start / end（停右 + LTR、停左 + RTL → start；其余 → end）。
+   ④ **钉子**：新增 `SideRailShapeTest` 两条 —— LTR 下停右圆角在屏幕左 / 停左在屏幕右；RTL 下镜像依据仍是屏幕上的停靠边。
+      `SideRailWiringTest` / `SideRailInsetsTest` 原样通过（形状改动不碰任何源码级字面量）。
+   ⑤ **实测**：`:ui-kit` **93 / 0 / 0**（91 + 本次 2 条）；`:app` 侧栏包 `SideRailWiringTest` 22 / `SideRailInsetsTest` 7，**0 失败**；
+      **无 Rust 改动**；**真机已验**：用户 2026-12-08 走查本地 debug 包（versionCode 490），停右 / 停左两侧圆角都按预期镜像。
+   ⑥ **范围**：只改容器形状，不动版式常量（52 / 40 / 28 dp）、握柄、图标牌与组件页；未加阴影（阴影仍只走 `cardShadow`）。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -2232,7 +2249,14 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：489 → 424）
+## 三、`versionCode` 流水（当前：490 → 424）
+
+- **490**：**侧轨本体容器圆角：按停靠边镜像**（用户 2026-12-07 裁决「按靠边停镜像处理」）—— 本体由纯矩形色块改为
+  「贴屏幕边一侧直角、朝正文一侧上下两角 14 dp」（`RailBodyCorner` + 纯函数 `railBodyShape(side, layoutDirection)`，
+  容器 `.clip(bodyShape).background(...)`；clip 是为了让最顶 / 最底那格的整格涟漪不漏出圆角外沿）；
+  镜像按**屏幕左右**算（此版 Compose 的 `RoundedCornerShape` 只有 start / end 角，清单 `supportsRtl="true"`）；
+  新增 `SideRailShapeTest` 两条；`:ui-kit` **93 / 0 / 0**、`:app` 侧栏包 29 条 **0 失败**；无 Rust 改动；
+  真机已验（用户 2026-12-08 走查本地 debug 包：停右 / 停左两侧圆角都对）。见 §二 2.0.2 ㉒。**只 +1**：单条 UI 修正，不抬 `versionName`。
 
 - **489**：**文档欠账收口 + `TintRole` 对比度钉子落地** —— `.gitignore` 显式忽略三个第三方参考素材目录（7.2 MB，口径本就是「仅本地」）；
   `docs/README.md` §五 补 9 行索引；`ui-design.md` §2 的「约 30 处 `Red500`」更正为 23 处；`TintRole.kt` 引用了多年的 `TintRoleContrastTest` 补成真的

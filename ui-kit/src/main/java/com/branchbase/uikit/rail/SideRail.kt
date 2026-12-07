@@ -69,9 +69,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.theme.Primer
@@ -164,6 +166,26 @@ internal const val RailHintMillis = 2400L
 internal val RailCellShape = RoundedCornerShape(RailChipCorner)
 internal val RailHandleShape = RoundedCornerShape(999.dp)
 internal val RailHintShape = RoundedCornerShape(10.dp)
+
+/** 本体容器朝正文一侧的圆角（与组件页 `RailSheetShape` 同一档）。 */
+internal val RailBodyCorner = 14.dp
+
+/**
+ * 本体容器的形状：**贴屏幕边的那一侧保持直角**，朝向正文的上下两角倒 [RailBodyCorner]。
+ *
+ * 按停靠边镜像：停右 → 朝正文的一侧是屏幕左；停左 → 朝正文的一侧是屏幕右。
+ * `RoundedCornerShape` 的角只有 start / end（跟着布局方向走），所以这里把「屏幕上的左右」换算成
+ * start / end —— RTL 下 start 是右，直接拿 start 当左会把圆角倒到贴屏幕边那一侧。
+ */
+internal fun railBodyShape(side: RailSide, layoutDirection: LayoutDirection): RoundedCornerShape {
+    // 朝正文的那一侧落在 start 的两种情形：停右 + LTR、停左 + RTL
+    val innerAtStart = (side == RailSide.Right) == (layoutDirection == LayoutDirection.Ltr)
+    return if (innerAtStart) {
+        RoundedCornerShape(topStart = RailBodyCorner, bottomStart = RailBodyCorner)
+    } else {
+        RoundedCornerShape(topEnd = RailBodyCorner, bottomEnd = RailBodyCorner)
+    }
+}
 
 /**
  * 三段式侧边工作栏（侧轨）的**容器**。
@@ -352,6 +374,8 @@ fun SideRail(
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + RailEdgeGap
     val bottomInset = bottomReserved + RailEdgeGap
     val railBackground = if (LocalIsDarkTheme.current) Primer.BackgroundSecondary else Primer.Gray150
+    // 本体容器的圆角随停靠边镜像（贴屏幕边一侧保持直角）
+    val bodyShape = railBodyShape(dock.side, LocalLayoutDirection.current)
 
     // 同一时刻只有一个运动体：本体退场排在组件页退场之后
     val previousDepth = rememberRailPreviousDepth(depth)
@@ -419,6 +443,9 @@ fun SideRail(
                     .fillMaxHeight()
                     .padding(top = topInset, bottom = bottomInset)
                     .railRevealLayer(bodyReveal, bodyTravelPx)
+                    // 先 clip 再铺底色：最顶 / 最底那格的按下涟漪是整格（52×40、自带 9 dp 圆角），
+                    // 只让底色走形状的话，涟漪会从容器圆角外沿漏出去一小块
+                    .clip(bodyShape)
                     .background(railBackground),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
