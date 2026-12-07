@@ -614,6 +614,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       **无 Rust 改动**；**真机已验**：用户 2026-12-08 走查本地 debug 包（versionCode 490），停右 / 停左两侧圆角都按预期镜像。
    ⑥ **范围**：只改容器形状，不动版式常量（52 / 40 / 28 dp）、握柄、图标牌与组件页；未加阴影（阴影仍只走 `cardShadow`）。
 
+㉓ **规格同步：本体容器圆角写进 `side-rail-design.md`**（2026-12-08，versionCode 491）：
+   490 的容器形状此前只存在于代码与版本记录里，**规格（侧轨的唯一真源）没提** —— 本单补齐：
+   ① §2.7 结构树的「本体 Column」一行加「圆角随停靠边镜像」，并新增一条条目（用户裁决 / 两个被否的选项 /
+      为什么镜像按屏幕左右算而不跟布局方向 / 为什么容器用 `clip` 再铺底色 / 钉子）；
+   ② §2.5 取值表与 §6.2.1 ⑥ 的版式常量清单加 `RailBodyCorner` **14 dp**（只倒朝正文一侧上下两角，贴屏幕边一侧直角）；
+      §0 的「本规格取值」示例同步;
+   ③ §6.2.1 ⑥ 新增「本体形状」一条（`railBodyShape(dock.side, LocalLayoutDirection.current)` + `.clip(shape).background(...)`，
+      不新造第二套形状常量）；§6.3 钉子表加 `SideRailShapeTest`，「测试放哪」同步。
+   **只改文档，无 Kotlin / Rust 源码变化**；未跑构建。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -2249,7 +2259,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：490 → 424）
+## 三、`versionCode` 流水（当前：491 → 424）
+
+- **491**：**规格同步** —— `side-rail-design.md` 补上 490 的本体容器圆角：§2.7 结构树 + 新增条目（裁决 / 两个被否选项 /
+  为什么按屏幕左右镜像 / 为什么 `clip`）、§2.5 与 §6.2.1 ⑥ 的取值清单加 `RailBodyCorner` 14 dp、§6.2.1 ⑥ 新增「本体形状」一条、
+  §6.3 钉子表加 `SideRailShapeTest`；**只改文档，无 Kotlin / Rust 源码变化**，未跑构建。见 §二 2.0.2 ㉓。
+  **只 +1**：文档欠账，不抬 `versionName`。
 
 - **490**：**侧轨本体容器圆角：按停靠边镜像**（用户 2026-12-07 裁决「按靠边停镜像处理」）—— 本体由纯矩形色块改为
   「贴屏幕边一侧直角、朝正文一侧上下两角 14 dp」（`RailBodyCorner` + 纯函数 `railBodyShape(side, layoutDirection)`，

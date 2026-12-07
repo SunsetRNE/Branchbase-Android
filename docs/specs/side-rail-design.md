@@ -64,7 +64,7 @@
 | 类别 | 含义 | 例子 |
 |---|---|---|
 | **参考实测** | 从参考帧量出来的第三方 App 的取值，只用来说明「这类形态大致多大」，**不是 Branchbase 的定值** | 栏宽 ≈183 px ≈ 61 dp；图标字形 ≈54 px ≈ 18 dp；纵向间距 ≈156 px ≈ 52 dp；握柄 ≈17×132 px ≈ 6×44 dp；正文右边界从 1080 收到 ≈897 px（推挤让位）；入场是图标自上而下错峰淡入 |
-| **本规格取值** | 本文定下、落地时要照做的值（**484 重设计后的版本**，旧值 60 / 20 / 52 dp 已被 §7.9 第 2 条取代） | 侧栏本体宽 **52 dp**；图标 **16 dp**；每格是一枚 **28 dp 图标牌**（圆角 **9 dp**）；格高 **40 dp**（命中区 52×40）；握柄视觉 **6×40 dp**（按下 / 拖动中 8 dp）、命中区 **48×56 dp**；错峰间隔 `ElementMotion.STAGGER_MS`（28 ms，**封顶第 5 枚**）；滚动渐隐 **20 dp** |
+| **本规格取值** | 本文定下、落地时要照做的值（**484 重设计后的版本**，旧值 60 / 20 / 52 dp 已被 §7.9 第 2 条取代） | 侧栏本体宽 **52 dp**；图标 **16 dp**；每格是一枚 **28 dp 图标牌**（圆角 **9 dp**）；格高 **40 dp**（命中区 52×40）；握柄视觉 **6×40 dp**（按下 / 拖动中 8 dp）、命中区 **48×56 dp**；错峰间隔 `ElementMotion.STAGGER_MS`（28 ms，**封顶第 5 枚**）；滚动渐隐 **20 dp**；本体容器朝正文一侧的圆角 **14 dp**（贴屏幕边一侧直角，随停靠边镜像，§2.7） |
 
 ---
 
@@ -231,6 +231,7 @@
 | 项 | 取值 | 类别 |
 |---|---|---|
 | 侧栏本体宽 `RailWidth` | **52 dp**（旧 60 dp） | 本规格取值 |
+| 本体容器圆角 `RailBodyCorner` | **14 dp**，只倒**朝正文一侧**的上下两角；**贴屏幕边一侧保持直角**，随停靠边镜像（§2.7，490） | 本规格取值 |
 | 格高 `RailCellHeight` | **40 dp**（旧 52 dp）→ 命中区 = 整格 **52×40 dp** | 本规格取值 |
 | 图标牌 `RailChipSize` / 圆角 `RailChipCorner` / 图标 `RailIconSize` | **28 / 9 / 16 dp**（比例同 `TintChip`：图标 ≈ 0.57 牌宽、圆角 ≈ 0.32） | 本规格取值 |
 | 图标 | **16 dp**（旧 20 dp；参考实测 ≈18 dp） | 本规格取值 |
@@ -289,7 +290,7 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
 ```
 根 BoxWithConstraints（不接指针）
 ├─ 遮罩 + 组件页（depth ≥ 2；遮罩先于面板组合、fillMaxSize）
-├─ 本体 Column（宽 52 dp、撑满高、上下让位、底色 Gray150 / 深色 BackgroundSecondary）
+├─ 本体 Column（宽 52 dp、撑满高、上下让位、底色 Gray150 / 深色 BackgroundSecondary、圆角随停靠边镜像）
 │   ├─ ② 上区 weight(1f)：顶对齐；固定件（按 contributions 顺序）→ 组件（selectableGroup）
 │   │                    超过一屏才滚（渐隐 + 选中项自动滚回可见区）
 │   ├─ 握柄保留带 Spacer(RailHandleHitHeight)
@@ -304,6 +305,15 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
 - **① 段那枚「收起」叉删除**（§7.9 第 4 条）；握柄是唯一的「展开 / 退一步」出口（另一条是系统返回键）。
 - **滚动渐隐必须挂在 `verticalScroll` 外层**（`RailScrollFadeHeight` = 20 dp）—— 挂错层就是用户截图里那粒黑点
   （§4.3 / §6.2.1 ⑥ / §6.3 的钉子）。
+- **本体容器圆角**（用户 2026-12-08 裁决，versionCode 490 落地）：**贴屏幕边的那一侧保持直角**，朝向正文的上下两角倒
+  **14 dp**（`RailBodyCorner`，与组件页 `RailSheetShape` 同一档）；握柄横向拖到另一边时圆角跟着换边。
+  两个被否的选项：**四角全圆 + 离边留缝的悬浮胶囊**、**随展开 / 组件页状态变圆角**。
+  - **镜像按屏幕左右算，不跟布局方向走**：`RoundedCornerShape` 只有 start / end 角（没有 `topLeft` / `topRight`），
+    而清单里 `supportsRtl="true"` —— 直接拿 start 当左，RTL 下会把圆角倒到贴屏幕边那一侧；
+    所以 `railBodyShape(side, layoutDirection)` 先把「屏幕上的左右」换算成 start / end（停右 + LTR、停左 + RTL → start）。
+  - **容器用 `clip(shape)` 再铺底色**（不是只让底色走形状）：最顶 / 最底那格的按下涟漪是整格 52×40（自带 9 dp 圆角），
+    只给底色倒角的话，涟漪会从容器圆角外沿漏出去一小块。
+  - 钉子：`SideRailShapeTest` 两条（LTR 停右 / 停左；RTL 镜像依据仍是屏幕上的停靠边），§6.3。
 
 ---
 
@@ -1221,6 +1231,7 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
   图标牌 **28 dp** / 圆角 **9 dp** / 图标 **16 dp**、握柄视觉 **6×40 dp**（按下 / 拖动中 **8 dp**）/ 命中区 **48×56 dp**
   （56 dp 同时是**居中保留带**的高度）、握柄离边 **4 dp**、上下边缘留白 **8 dp**、选中态 **24% + 1.5 dp** 描边、
   收起态徽标 **6 / 2 dp**、滚动渐隐 **20 dp**（**必须挂在 `verticalScroll` 外层**）、错峰封顶 **5**、
+  本体容器圆角 **14 dp**（只倒朝正文一侧的上下两角，贴屏幕边一侧直角，随停靠边镜像，§2.7）、
   组件页宽 `max(268.dp, min(360.dp, 屏宽 × 2/3))`（**484 不变**）、组件页高固定（= 窗口可用高，扣状态栏与让位线）；
   **② 上区顶对齐 / ③ 下区底对齐、中间是握柄保留带**（§2.7）；上区不足一屏**不拉伸**、超过一屏才滚 + 隐藏滚动条 +
   边缘渐隐露出半截 + **选中项自动滚回可见区**（§7.6.1 第 2 条）；固定件顺序 = 各宿主固定件（按 `contributions` 顺序），
@@ -1254,6 +1265,8 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
   （容器内一条瞬时提示，不新开页）。
 - **底色**：侧栏底 = `if (LocalIsDarkTheme.current) Primer.BackgroundSecondary else Primer.Gray150`（§4.8，两个都是既有角色）；
   组件页 = `Primer.BackgroundPrimary` + 描边 + `cardShadow(CardShadowLevel.Sheet)`；阴影只走 `cardShadow`。
+- **本体形状**：`railBodyShape(dock.side, LocalLayoutDirection.current)` + `.clip(shape).background(railBackground)`
+  （贴屏幕边一侧直角、朝正文一侧上下两角 14 dp，§2.7）；**不新造第二套形状常量**。
 - **KDoc 禁字面量**（写进注释就红）：`WindowInsets.ime`、裸 `BackHandler(`、`BlurMaskFilter`、`shadow(`（非 `cardShadow`）、
   8 位色值与 `Color(0x……)`、任何 `"侧栏"` / `"Git工作台"` 这样的日志 tag 字面量、`const val … LOG_TAG = "…"`。
 
@@ -1273,12 +1286,13 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
 | 钉子 | 钉什么 |
 |---|---|
 | `SideRailStageTest` | 状态机纯函数：`railDepth` 四档、`railBack` 逐层退、**`railHandleTap` 逐档退**（`Collapsed → Expanded`；`Sheet` / `SubSheet` 只退一档，**不再一次收起到底**）、**`RailDock()` 默认 `Right`**、选中态在**每一条**外部关闭路径上被清掉、子页打开时父组件保持选中；**共存时两个宿主共用一套选中态**（点翻译的组件再点 Git 的组件 → 选中态换到另一枚，同一时刻只开一个组件页；一个宿主的条件件消失**不误清**另一宿主开着的组件页，§4.1）。**484：删掉 `railCollapse` / `clampRailHandleY` / `yFraction` 相关用例** |
+| `SideRailShapeTest` | 本体容器圆角的纯函数（**490**）：贴屏幕边一侧的上下两角恒为 **0**、朝正文一侧的上下两角 = `RailBodyCorner`；LTR 下停右 → 屏幕左圆 / 停左 → 屏幕右圆；**RTL 下镜像依据仍是屏幕上的停靠边**（§2.7） |
 | `SideRailRegistryTest` | 注册表：去重、排序稳定（新组件追加在列尾）、**内容条件件缺席不留痕**、`available = false` 不装死也不装活（**置灰 + 原因，仍可点**）、条件件消失 → 组件页收起；**跨宿主去重**（同一 `id` 只画一次）、**合并后顺序稳定**（新组件追加在列尾、不打乱另一个宿主已有的图标）、**两个宿主各自的缺席 / 置灰**（一方整体退场时另一方不受影响；功能关掉只置灰、不撤声明，§3.5）、**合并后 ② 段仍可滚**、**合并后 ③ 段仍 ≤ 4 枚 + 「更多」**（§3.1 / §3.5 / §7.6） |
 | `SideRailWiringTest` | 源码级：两个宿主接**同一个**容器；`:translate` 不 import 任何 `:app` 类型；时长过 `MotionRuntime.duration`；动画值在 `graphicsLayer {}` 里读；全仓侧栏源码里 `Modifier.shadow(` 归零；让位读 `LocalFloatingBarReservedHeight` 且**不写死 dp**；组件页不是 `Dialog` / `Popup`；无辅助文案（不出现分组小标题 / 解释性副标题）；**根层覆盖层的容器不挂 `pointerInput` / `clickable`**（只有握柄 / 图标格 / 组件页接指针）；**组件页的遮罩盖住悬浮底栏**（§2.6）；**组件页里的开关行只有标签 + 开关**（不带「关掉会怎样」，§4.12）；**无写权限时侧栏源码里不许出现静默置灰的写动作**（§5.3）；**「提交」在侧栏源码里不弹权限提示**（本地提交不受远端权限影响，§5.3.2）；**推送不许静默自动 fork**、**二次判定失败不弹 fork 框**、**`DISABLED` 不弹框只给原因**、**403 也进同一确认弹窗**（§5.3.3）；**同名判定与改名弹窗**（第六轮，§7.7 第 21 条）：**不静默改名**、**名字仍冲突时确认按钮不可点**（且**点确认前不许发起创建**）、**取消后 `origin` 不变**（不推送 / 不创建 / 不改 `origin`）、**同名查询失败不当成「可用」**（按不可确认处理给重试）；**fork 成功后 `origin` 自动改指向**且**结果反馈写清「`origin` 已指向 …」**（§5.3.3 的 ⑤）；**共存时**：固定件按注册顺序（翻译在前、Git 在后，**不再有「收起」那一枚**）、**③ 段超过 4 枚时低频动作进「更多」**、**「更多」是宿主级的一枚**（不出现第二个「更多」）、**错峰入场按合并后的序号**（§7.6）；**484 新增两条**：**握柄必须挂 `systemGestureExclusion`**（§4.4）、**`railScrollFade(` 必须出现在 `verticalScroll(` 之前**（渐隐挂错层就是用户截图里那粒黑点，§4.3）；**484 的 `tween` 白名单加 `railSelectionMs()`**（选中态颜色过渡，§4.1）；**486 改写「组件页里的开关行只有标签 + 开关」那条** —— 钉 `RailSwitchRow(` + `Switch(` + `onCheckedChange = onChange`，并新增「不许挂 `supportingContent`」（那会变成解释性副标题，§4.12） |
 | `SideRailInsetsTest`（或并入 `SystemBarInsetsTest`） | 侧栏与组件页消费系统栏内边距的方式；组件页登记进「消费了系统栏内边距」的清单 |
 | `TranslateHostSeamTest` | `TranslateHost.bubble` 的**既有**签名与 KDoc 指针；**新增的页面身份方法带默认值**（没实现它的宿主照旧编译）；lite 传 `null` 仍编译、页面状态只留在页面里 |
 
-**测试放哪 / 谁写**（2026-12-07 定）：`SideRailStageTest` / `SideRailRegistryTest` 放 **`:ui-kit` 的 `src/test`**（纯函数，A 写）；
+**测试放哪 / 谁写**（2026-12-07 定）：`SideRailStageTest` / `SideRailRegistryTest` / `SideRailShapeTest` 放 **`:ui-kit` 的 `src/test`**（纯函数，A 写）；
 `SideRailWiringTest` / `SideRailInsetsTest` 放 **`:app` 的 `src/test`**（要扫 `:app` + `:translate` + `:ui-kit` 三处源码，B 写 481 的范围，
 C 在 482 扩 Git 那几条）；`TranslateHostSeamTest` 放 **`:feature-browse` 的 `src/test`**（B 写）。
 `SideRailWiringTest` 里「让位」那条按定稿做法写成：**侧栏宿主读 `LocalFloatingBarReservedHeight.current` 并作为 `bottomReserved` 传给容器；
