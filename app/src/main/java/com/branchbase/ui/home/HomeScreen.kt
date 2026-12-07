@@ -71,8 +71,8 @@ import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageResumeEffect
+import com.branchbase.ui.notification.MessageGuardian
 import com.branchbase.ui.notification.Notification
-import com.branchbase.ui.notification.NotificationPrefetcher
 import com.branchbase.ui.notification.NotifSnapshot
 import com.branchbase.ui.notification.reasonLabelResOf
 import com.branchbase.ui.repository.RepoDeepLink
@@ -234,17 +234,18 @@ fun HomeScreen(
     }
 
     /**
-     * 通知那一路：读 [NotificationPrefetcher.warmUp] 已填好的快照，首页**不新增请求**。
+     * 通知那一路：交给 [MessageGuardian]（消息首屏取数的唯一入口），首页**不新增请求** ——
+     * 它与消息页首屏共用同一个缓存键。
      *
-     * `warmUp` 返回 `null` = 被策略跳过（计费网络 / 关了预加载开关）或失败：手里还有上一轮的快照
-     * 就照旧显示（已知条目），快照也空才算「这一路没取到」。
+     * 守护返回的 `source` 决定这一路的口径：**拿到了一份可下结论的数据**（快照 / 缓存 / 回源 /
+     * 401 续期重试 / 过期兜底）就是「明确为空或有条目」；只是跳过或失败、且手里一条已知条目都没有，
+     * 才算「这一路没取到」（`null`）—— 477 起失败不许冒充空态。
      */
-    suspend fun loadUnreadTodo(): TodoWay? {
-        val n = NotificationPrefetcher.warmUp(context, host, token)
-        val snapshot = NotifSnapshot.value
-        if (n == null && snapshot.isEmpty()) return null
-        val unread = snapshot.filter { it.unread }
-        return TodoWay(count = n ?: unread.size, items = unread.map { it.toTodoItem() })
+    suspend fun loadUnreadTodo(force: Boolean): TodoWay? {
+        val fetched = MessageGuardian.refreshFirstScreen(context, host, token, force)
+        val unread = NotifSnapshot.value.filter { it.unread }
+        if (!fetched.source.authoritative && unread.isEmpty()) return null
+        return TodoWay(count = unread.size, items = unread.map { it.toTodoItem() })
     }
 
     /**
@@ -252,10 +253,13 @@ fun HomeScreen(
      *
      * 单独抽成函数，是为了让「失败态的重试」能只重跑这一段，不必连带重拉常用仓库。
      * 某一轮失败时**保留上一轮已知的条目**（`?: way`）—— 只有手里一条都没有才算没取到。
+     *
+     * @param force 「重试」按钮：通知那一路跳过开关 / 窗口 / 快照直奔回源
+     *              （否则刚失败 5 秒内点重试只会再读一遍缓存）
      */
-    suspend fun loadTodoCounts() {
+    suspend fun loadTodoCounts(force: Boolean = false) {
         coroutineScope {
-            launch { unreadWay = loadUnreadTodo() ?: unreadWay }
+            launch { unreadWay = loadUnreadTodo(force) ?: unreadWay }
             launch {
                 reviewWay = loadSearchTodo("review", TodoKind.REVIEW, "review-requested:@me state:open type:pr")
                     ?: reviewWay
@@ -272,7 +276,11 @@ fun HomeScreen(
     // 计数会静默变旧。挂上「重新可见」的 effect：切回首页时重新校验一遍
     // （每个计数各自走 PageCache：TTL 内直接命中，不联网）。
     // 可见性只在 [PageResumeEffect] 的 effect 里读 —— 不再返回组合期状态，切页不会让首页重组。
-    PageResumeEffect {
+    //
+    // `sessionJson` 是键（478）：令牌续期 / 资料回写会换掉会话，**换完必须重跑一轮** ——
+    // 之前没有这个键，冷启动时用过期令牌取数失败的那三路，在续期成功之后不会自己补回来，
+    // 用户只能点「重试」（`MessageGuardian` 的 401 自愈只救得了它自己那一路）。
+    PageResumeEffect(sessionJson) {
         // 阶段标记：首帧取数这一段（L2 缓存冷开 + 星标 13.8KB / 通知归档 12.3KB 的 JSON 解析）
         // 与启动慢帧的「等待」段同刻发生，但此前在日志里完全看不见（见 frame-perf-design.md §9）。
         //
@@ -355,7 +363,7 @@ fun HomeScreen(
                         // 刚点开的「重试」顺手收起来。只影响本轮会话，不改盘上的记忆。
                         todoRemembered = false
                         todoLoading = true
-                        scope.launch { loadTodoCounts() }
+                        scope.launch { loadTodoCounts(force = true) }
                     },
                     onOpenNotifications = onOpenNotifications,
                     onOpenSearch = onOpenSearch,

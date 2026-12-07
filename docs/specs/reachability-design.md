@@ -73,9 +73,11 @@ VPN 挂上时默认网络句柄也会变，两个条件会同时成立。原因�
    一次丢掉**两份**进程级客户端（JSON/网页用的共享客户端 + 上传专用客户端，见
    `core/src/api/client.rs` 的 `SHARED_HTTP` / `UPLOAD_HTTP` 两个槽）。
    在途请求各自持有 `reqwest::Client` 的引用计数，不会被掐断；丢掉的只是「以后新建请求要用的那一份」。
-2. **清两个预取去重窗口**：`RepoPrefetcher.forgetDedupe()` / `NotificationPrefetcher.forgetDedupe()`。
+2. **清两个预取去重窗口**：`RepoPrefetcher.forgetDedupe()` / `MessageGuardian.forgetDedupe()`。
    窗口是在**发起预取时**记的，失败那次同样占着它 —— 不清就会出现「梯子连上了，页面还是空的」。
    `inFlight` 标志不动：那些是真的还在跑，清掉会让同一仓库并发两份。
+   （478 起消息那一路的窗口口径变了：成功占 45s、**失败只退避 5s**，见
+   [`message-guardian-design.md`](message-guardian-design.md) §3。）
 3. **重探账号**：`AccountChecks.checkAll()`（IO 线程）。启动时那次 `UNREACHABLE` 就是这样被覆盖掉的。
 
 ## 四、安装时机与防抖

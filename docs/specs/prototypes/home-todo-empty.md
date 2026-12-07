@@ -61,7 +61,7 @@
 | [`HomeScreen.kt:196-200`](../../../app/src/main/java/com/branchbase/ui/home/HomeScreen.kt#L196-L200) | `resumeTick`：切回首页重算（Tab 保活） | TTL 过期那一轮会先落到空态再跳回三行 |
 | [`PageCache.kt:81`](../../../app/src/main/java/com/branchbase/cache/PageCache.kt#L81) | 键 `home:unread` / `home:review` / `home:assigned` | 无 host / 账号前缀（见 §七） |
 | [`SearchCacheManager.kt:123`](../../../app/src/main/java/com/branchbase/cache/SearchCacheManager.kt#L123) | `"首页" -> 5 分钟` | 失效窗口 5 分钟，切回前台时正好撞上 |
-| [`NotificationPrefetcher.kt:88-93`](../../../app/src/main/java/com/branchbase/ui/notification/NotificationPrefetcher.kt#L88-L93) | `warmUp` 返回 `Int?`，**null = 被策略跳过或失败** | 调用点用 `?:` 回退，失败信息丢在这里 |
+| ~~`NotificationPrefetcher.kt:88-93`~~（文件已在 478 由 `MessageGuardian.kt` 取代） | `warmUp` 返回 `Int?`，**null = 被策略跳过或失败** | 调用点用 `?:` 回退，失败信息丢在这里 |
 | [`strings.xml:976-992`](../../../app/src/main/res/values/strings.xml#L976-L992) | 「没有待办」「需要你处理的 PR / 讨论 / 通知会出现在这里」 | 断言式否定 + 说明书式副文案 |
 | [`LoadState.kt`](../../../ui-kit/src/main/java/com/branchbase/ui/LoadState.kt) | 项目自己的三态契约：「拿 `isEmpty()` 当加载判据 = 把『还没加载』和『确实没有』写成同一句话」 | 首页这块**没有**遵守 |
 
@@ -69,7 +69,7 @@
 
 ### 1. 三态被压成两态（功能）
 
-三个计数都是 `Int`，失败落到 `0`；`unread` 那路先试 `NotificationPrefetcher.warmUp(...)`，返回 `null`（计费网络策略跳过 / 失败）时再回退到 `loadCachedCount`，同样失败即 `0`。于是：
+三个计数都是 `Int`，失败落到 `0`；`unread` 那路先试 `NotificationPrefetcher.warmUp(...)`（该文件 478 起由 `MessageGuardian.kt` 取代），返回 `null`（计费网络策略跳过 / 失败）时再回退到 `loadCachedCount`，同样失败即 `0`。于是：
 
 | 真实情况 | 界面 |
 |---|---|

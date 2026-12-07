@@ -143,7 +143,7 @@ import kotlinx.coroutines.withContext
  * | 点分组头 | 展开 / 收起 | 整组选中 / 取消（半选显示横杠） |
  *
  * **③ 预渲染 / 预加载提前到首页阶段**
- * 首帧同步读取 [NotifSnapshot]（首页渲染时已由 [NotificationPrefetcher] 填好），
+ * 首帧同步读取 [NotifSnapshot]（首页渲染时已由 [MessageGuardian] 填好），
  * 因此进入本页**没有骨架屏这一帧**；网络回源在后台静默进行。
  *
  * **④ 列表重绘（1.0.76）：CI 通知折叠 + 卡片盒改行形态**
@@ -596,12 +596,19 @@ fun NotificationScreen(
                 hasMore = items.size >= 50
                 loadState = LoadState.Content
             }
-            // 回源并写回（未过期时直接返回缓存内容，失败返回 null，且不覆盖旧缓存）
-            val json = PageCache.refresh(cacheManager, key, PageCache.TYPE_NOTIFICATION, force) {
-                withContext(Dispatchers.IO) {
-                    RustBridge.getJson(host, token, path)
-                }
-            }
+            // 回源并写回（未过期时直接返回缓存内容，失败返回 null，且不覆盖旧缓存）。
+            // 478 起走 [MessageGuardian]：401 会单飞续期后重试一次，失败按 `staleOnFailure`
+            // 决定要不要用过期缓存兜底（手动刷新不兜底 —— 用户明确要求「真的回源」）。
+            val json = MessageGuardian.fetch(
+                context = context,
+                host = host,
+                token = token,
+                path = path,
+                key = key,
+                type = PageCache.TYPE_NOTIFICATION,
+                force = force,
+                staleOnFailure = !force,
+            ).json
             if (json == null || json.startsWith("ERROR:")) {
                 // 回源失败：只有「本次确实直出了缓存」时才静默保留旧内容；
                 // 首次进入（无缓存、无快照）仍按原语义落到错误态。
@@ -630,11 +637,16 @@ fun NotificationScreen(
             val key = PageCache.notificationKey(path)
             // 分页（`before` 游标）也走缓存：同一游标 == 同一页，
             // force = true：分页只在滚动触达时调用一次，这里必须真的能拿到下一页。
-            val json = PageCache.refresh(cacheManager, key, PageCache.TYPE_NOTIFICATION, force = true) {
-                withContext(Dispatchers.IO) {
-                    RustBridge.getJson(host, token, path)
-                }
-            }
+            val json = MessageGuardian.fetch(
+                context = context,
+                host = host,
+                token = token,
+                path = path,
+                key = key,
+                type = PageCache.TYPE_NOTIFICATION,
+                force = true,
+                staleOnFailure = false,
+            ).json
             if (json == null || json.startsWith("ERROR:")) {
                 hasMore = false
             } else {
@@ -666,9 +678,14 @@ fun NotificationScreen(
                     runCatching { parseNotifications(cached) }.getOrNull()?.let { applyRemote(it) }
                 }?.let { participatingItems = it }
             }
-            val json = PageCache.refresh(cacheManager, key, PageCache.TYPE_NOTIFICATION) {
-                withContext(Dispatchers.IO) { RustBridge.getJson(host, token, path) }
-            }
+            val json = MessageGuardian.fetch(
+                context = context,
+                host = host,
+                token = token,
+                path = path,
+                key = key,
+                type = PageCache.TYPE_NOTIFICATION,
+            ).json
             if (json != null && !json.startsWith("ERROR:")) {
                 participatingItems = parseAndApply(json)
             }

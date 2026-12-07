@@ -244,6 +244,40 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    钉子：`TodoStateTest` 9 条、`TodoItemsTest` 4 条（模块）、`HomeStructureTest` 3 条、
    `HomeRowsShellWiringTest` / `ColdStartSwitchTest` / `LargeTextLayoutTest` 同步。真机复验待 477 beta。
 
+⑩ **消息守护模块 `MessageGuardian`**（2026-12-07，versionCode 478）：用户提出「消息获取不稳定，得，单开一个守护模块」
+   之后的定位与落地。
+   **定位**（真机日志 + 代码走读；材料在本机 `.local-plan/MESSAGES-INSTABILITY-2026-12-07.md`）：不是接口时好时坏，
+   而是五条成因叠在同一条链路上 ——
+   ① **计费网络下首页通知一路永不取数、且无日志**（旧口径 `planPrefetch` 的 `notifications = userOptIn && !metered`，
+      而这台设备的默认网络是 **VPN + 计费**；`warmUp` 在读缓存之前就 `return null`，连 L2 里新鲜的缓存都不读）；
+   ② **令牌 8 小时过期，数据请求遇 401 不重试**（只有 `/user` 健康检查会自愈；`PageCache.refresh` 把
+      `ERROR:HTTP_401…` 收敛成 null 就完了）；
+   ③ **每次冷启动无条件续期**（`LoginViewModel.init` → `AccountRenewal.renew`），而 GitHub 在 refresh 之后
+      **旧 access token 同时失效** ⇒ 与首页并行取数抢跑，是否命中看时序 —— 天然间歇；
+   ④ **失败不吃过期缓存**：首页三路只吃新鲜缓存（消息页相反：先 `cachedFirst` 含过期、再回源），磁盘上有数据也判失败；
+   ⑤ **失败被 45s 去重窗口钉住**（窗口记在**发起**时刻），且「策略跳过 / 去重 / 单飞」三种 null 一行日志都没有 ——
+      现场只能靠 `/user` 那条 401 反推。
+   **用户裁决两条**：守护做成**进程内守护对象**（不新建 Gradle 模块）；计费网络下**首页可见就取**（只受「预加载」开关约束）。
+   ① **新增 `ui/notification/MessageGuardian.kt`**（消息首屏取数的唯一入口）：口径 `speculativeAllowed(userOptIn)`；
+      窗口 `gateOf`（成功 45s、**失败只退避 5s**，单飞不动）；401 → 按账号单飞续期（账号表里已是另一枚就直接用，
+      不再消耗一次性的 refresh token）→ **重试一次**（不无限重试）；回源失败用**过期缓存兜底**（`STALE_FALLBACK`，
+      带失败状态码；手动刷新不兜底 —— 与 `force` 是两个独立参数）；九种结局各一行日志
+      （tag `消息守护`，登记进 `LOG_ANCHORS`）。`NotificationPrefetcher.kt` 删除（它的 `warmUpAsync` 本就 0 调用方），
+      `PrefetchPlan.notifications` 随之删除（不留没人读的字段）。
+   ② **接线**：首页通知那一路改走 `refreshFirstScreen`，按 `Source.authoritative` 区分「明确为空」与「没取到」
+      （477 的四态判据不变）；首页「重试」传 `force`（否则刚失败 5 秒内点重试只会再读一遍缓存）；
+      首页 `PageResumeEffect(sessionJson)` 把会话作为键 —— 续期成功后自动重跑一轮（此前没有这个键，
+      冷启动用过期令牌失败的那三路不会自己补回来）；消息页首屏 / 分页 / 「我参与的」三处回源改走 `fetch`
+      （同样拿到 401 自愈与统一日志）；`NetworkWatch` 清窗口改调 `MessageGuardian.forgetDedupe()`。
+   ③ **钉子**：`MessageGuardianTest` 15 条（口径 / 窗口 / 新鲜缓存零请求 / 401 续期重试 / 只重试一次 /
+      续不回来不重试 / 兜底 / 手动刷新不兜底 / 首页重试仍兜底 / 空列表也是明确为空）；
+      `NotificationModelsTest` 的四条预取策略用例迁走（口径已变）。`:app` **1655 / 0 / 1**。
+   ④ **文档**：新增 [`message-guardian-design.md`](message-guardian-design.md)（登记进 `docs/README.md` §五）；
+      `features-design.md` §9、`reachability-design.md` §三 与三份原型里指向已删文件的引用同步更新。
+   ⑤ **已知缺口**：首页另两路（待我审查 / 分配给我）仍无 401 自愈与过期兜底 —— 是否把 `fetchWith` 提升成
+      通用取数口触及全部取数路径的回归面，**需单独裁决**；消息页失败态 / 过期兜底未真机走查；本机无 NDK，`.so` 未变。
+   不改变模块 ABI。真机复验待 478 beta。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -1879,7 +1913,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：477 → 424）
+## 三、`versionCode` 流水（当前：478 → 424）
+
+- **478**：消息守护模块 `MessageGuardian` —— 消息首屏取数的唯一入口（口径只看「预加载」开关、不看计费标记 /
+  窗口成功 45s 失败 5s / 401 按账号单飞续期后重试一次 / 回源失败用过期缓存兜底 / 九种结局各一行日志 tag `消息守护`）；
+  `NotificationPrefetcher.kt` 与 `PrefetchPlan.notifications` 删除；首页通知那一路、消息页三处回源与 `NetworkWatch` 接线；
+  首页 `PageResumeEffect(sessionJson)`（续期后自动重跑）。见 §二 2.0.2 ⑩。
 
 - **477**：首页重设计落地 —— 大标题 + 整行搜索 + 待处理条目（三路合并取前 3，其余收成一行）+ 我的工作三行 +
   本机两行（单独一块）+ 常用仓库清单；删问候语与最近活动（模块的活动模型 / 解析 / 行卡与 6 个独占键随之删除，

@@ -36,7 +36,7 @@
 ### 落地清单
 
 1. **`HomeScreen.kt`**：删 `GreetingRow` 与最近活动段；`SearchBarRow` 改整行 48dp；`TodoGroup` 展开体改条目；新增「我的工作」卡（三行）与「本机」卡（两行，单独一块）；`RepoCard` 改清单行。
-2. **待处理的数据**：`loadTodoCounts` 现在只取三个计数，要改成同时取条目 —— 通知用 `NotificationPrefetcher.warmUp` 已解析的快照（`Notification` 已有 `title` / `repoFullName` / `reason` / `updatedAtMs`）；待审 / 指派要把 `RustBridge.searchIssues` 返回的 `items` 前几条解析出来（`title` / `html_url` / `repository_url` / `number`）。三路合并后按时间倒序取前 3。
+2. **待处理的数据**：`loadTodoCounts` 现在只取三个计数，要改成同时取条目 —— 通知用 `NotificationPrefetcher.warmUp` 已解析的快照（`Notification` 已有 `title` / `repoFullName` / `reason` / `updatedAtMs`；该文件 478 起由 `MessageGuardian.kt` 取代）；待审 / 指派要把 `RustBridge.searchIssues` 返回的 `items` 前几条解析出来（`title` / `html_url` / `repository_url` / `number`）。三路合并后按时间倒序取前 3。
 3. **`TodoState.kt`**：四态判定从「三个计数」改成「三路条目」—— `null` = 这一路没取到；三路都明确为空才是空态；任一路失败且没有已知条目 → 失败态。`TodoStateTest` 跟着改。
 4. **搜索预填（必要条件，已就绪）**：475 已给 `SearchScreen(initialQuery, initialType)` 与 `MainScreen` 的路由参数；476 修了「待我审查」的类型（改 `SearchType.PULLS`，串里不再自带 `type:pr`）、失败不再冒充空态、首页搜索条进空搜索页。落地时条目与「我的工作」两行直接复用这两个入口（`reviewSearchEntry()` / `assignedSearchEntry()`）。
 5. **钉子与文档**：`features-design.md` §9（首页四段 → 三段）、`TodoStateTest`、`UiTextResourcesTest` / `I18nUiTextTest`（新增文案：`我的工作` / `待我审查的 PR` / `分配给我的议题` / `我的仓库` / `本地仓库` / `工作台` / `还有 N 个…`；`greet_*` 与 `state_no_recent_activity` 的首页用法删除）、根 README 功能一览里的首页一行。
@@ -116,7 +116,7 @@
 - 待处理从「三个计数」换成**带标题的条目**：未读通知 / 待我审查 / 分配给我三组各取前两条，标题最多两行，第二行是仓库与时间，整条可点。
 - 常用仓库退到第二屏（第一屏底部能看到标题行）；最近活动不再出现。
 
-改动面：`HomeScreen.kt` 的 `TodoGroup` 展开体；通知首屏已被 `NotificationPrefetcher.warmUp` 预取（零额外请求）；待审 / 指派要把 `RustBridge.searchIssues` 返回的 `items` 也解析出来（同一请求，只是多解析）。代价：真实标题很长（见原型里的 #4 / #3 / #2），两行标题 + 一行副信息 ≈ 58dp 一条，整张卡约 470dp；全 0 时首页只剩仓库。
+改动面：`HomeScreen.kt` 的 `TodoGroup` 展开体；通知首屏已被消息预取填好快照（零额外请求；478 起那一路是 `MessageGuardian`）；待审 / 指派要把 `RustBridge.searchIssues` 返回的 `items` 也解析出来（同一请求，只是多解析）。代价：真实标题很长（见原型里的 #4 / #3 / #2），两行标题 + 一行副信息 ≈ 58dp 一条，整张卡约 470dp；全 0 时首页只剩仓库。
 
 **E · 仓库动态**
 

@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * 消息首屏**内存快照**（③ 预渲染的落点）。
  *
- * 需求链条：首页渲染阶段已经预取了 `/notifications` 首屏（见 [NotificationPrefetcher]），
+ * 需求链条：首页渲染阶段已经预取了 `/notifications` 首屏（见 [MessageGuardian]），
  * 但「缓存里有 JSON」并不等于「消息页首帧就能出内容」——页面仍要等一次协程、一次解析，
  * 这一帧就是骨架屏。这里把**解析后的 `Notification` 列表**放在进程内存里，
  * 消息页首帧同步读取即可渲染，网络回源在后台进行。
@@ -38,7 +38,7 @@ object NotifSnapshot {
     @Volatile
     private var atMs: Long = 0L
 
-    /** threadId → 首屏内容预览（首页阶段一并预取，见 [NotificationPrefetcher]）。 */
+    /** threadId → 首屏内容预览（首页阶段一并预取，见 [MessageGuardian]）。 */
     @Volatile
     private var previews: Map<String, NotificationPreview> = emptyMap()
 

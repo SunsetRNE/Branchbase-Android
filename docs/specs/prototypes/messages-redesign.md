@@ -146,7 +146,9 @@
 
 1. **`cache/PrefetchPolicy.kt`**：`PrefetchPlan` 增加 `notifications: Boolean`；
    `PrefetchReason.AppStart` 场景返回该项，取值仍是 `userOptIn && !metered`（对齐 `RepoPrefetcher.enabled/metered`）。
-2. **`ui/notification/NotificationPrefetcher.kt`（新）**：结构与 `cache/RepoPrefetcher.kt` 一致（`SupervisorJob` + 去重窗口 + fire-and-forget），
+   ⚠️ 478 起这一项**已从 `PrefetchPlan` 删除**：消息首屏的口径改成「只看预加载开关、不看计费标记」，
+   判定搬到 `MessageGuardian.speculativeAllowed`（见 [`../message-guardian-design.md`](../message-guardian-design.md) §2）。
+2. **`ui/notification/NotificationPrefetcher.kt`（新）**（478 起由 `MessageGuardian.kt` 取代）：结构与 `cache/RepoPrefetcher.kt` 一致（`SupervisorJob` + 去重窗口 + fire-and-forget），
    写缓存必须复用 `PageCache.notificationKey(path)`，`path` 与页面 `listPath()` **完全一致**。
    ⚠️ 建议把 `NotificationScreen.kt:185-189` 的 `listPath()` 抽成顶层函数（如 `notifListPath(participating, before)`）供两侧共用 ——
    键少一个 `&all=true` 就会永远不命中，这类 bug 在 README 里已经出现过一次（`PreloadStore.readmeKey` 的分支问题）。

@@ -9,7 +9,7 @@ import android.os.Looper
 import android.os.SystemClock
 import com.branchbase.cache.RepoPrefetcher
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.notification.NotificationPrefetcher
+import com.branchbase.ui.notification.MessageGuardian
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -151,7 +151,7 @@ object NetworkWatch {
         RustBridge.resetHttpClient()
         // ② 清掉两个预取去重窗口：失败那次已经把窗口记账了，见类注释成因 2
         RepoPrefetcher.forgetDedupe()
-        NotificationPrefetcher.forgetDedupe()
+        MessageGuardian.forgetDedupe()
         // ③ 重新探账号：启动时那次「无法连接」的结论还留在账号状态里
         scope.launch {
             runCatching { AccountChecks.checkAll(app) }

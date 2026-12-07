@@ -1,9 +1,6 @@
 package com.branchbase.ui.notification
 
 import com.branchbase.R
-import com.branchbase.cache.PrefetchPlan
-import com.branchbase.cache.PrefetchReason
-import com.branchbase.cache.planPrefetch
 import com.branchbase.uikit.LocalizedText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,10 +11,11 @@ import org.junit.Test
 /**
  * 消息页改造相关单测。
  *
- * 覆盖三处「改错了不会崩、但会静默变慢或静默失效」的地方：
+ * 覆盖两处「改错了不会崩、但会静默变慢或静默失效」的地方：
  * 1. **缓存键**：预取器与页面必须拼出完全一致的 `/notifications` 路径，差一个参数就是永不命中；
- * 2. **相对时间**：快照/缓存会让解析期算好的相对时间失真，因此必须由原始时间戳在渲染期算；
- * 3. **预取策略**：计费网络 / 关闭开关时绝不能投机预取（用户流量账单是硬约束）。
+ * 2. **相对时间**：快照/缓存会让解析期算好的相对时间失真，因此必须由原始时间戳在渲染期算。
+ *
+ * 消息首屏的**取数口径**（开关 / 窗口 / 401 自愈 / 兜底）478 起在 `MessageGuardianTest`。
  */
 class NotificationModelsTest {
 
@@ -140,31 +138,8 @@ class NotificationModelsTest {
     }
 
     // ───────────────── 预取策略 ─────────────────
-
-    @Test
-    fun `首页场景在非计费网络且用户开启预加载时预取通知`() {
-        val plan: PrefetchPlan = planPrefetch(PrefetchReason.AppStart, metered = false, userOptIn = true, overviewFresh = true)
-        assertTrue("非计费 + 已开启 → 应预取消息首屏", plan.notifications)
-    }
-
-    @Test
-    fun `计费网络绝不投机预取通知`() {
-        val plan = planPrefetch(PrefetchReason.AppStart, metered = true, userOptIn = true, overviewFresh = true)
-        assertFalse("移动数据下不应预取", plan.notifications)
-    }
-
-    @Test
-    fun `用户关闭预加载开关后不预取通知`() {
-        val plan = planPrefetch(PrefetchReason.AppStart, metered = false, userOptIn = false, overviewFresh = true)
-        assertFalse(plan.notifications)
-    }
-
-    @Test
-    fun `打开仓库的场景不预取通知`() {
-        val plan = planPrefetch(PrefetchReason.OpenRepo, metered = false, userOptIn = true, overviewFresh = false)
-        assertFalse(plan.notifications)
-        assertTrue("仓库信息该预取还是要预取", plan.overview)
-    }
+    // 消息首屏的取数口径 478 起搬到 `MessageGuardian`（只看「预加载」开关、不看计费标记），
+    // 钉子在 `MessageGuardianTest`；这里不再重复。
 
     @Test
     fun `归档条目可以还原成与网络同构的行`() {

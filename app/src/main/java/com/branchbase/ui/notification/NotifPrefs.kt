@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
  * 收益不抵风险；独立 prefs 已达到本单的两个目标：**出冷启动文件** + **不进备份**。
  * 若将来归档真的涨到拖慢消息页，再迁 Room（届时按表 + 主键 id 做）。
  *
- * 迁移：`ensureMigrated()` 只在 IO 线程调用（`StartupWork` / `NotificationPrefetcher`），
+ * 迁移：`ensureMigrated()` 只在 IO 线程调用（`StartupWork` / `MessageGuardian`），
  * 把旧 `branchbase` 里的四个键抄过来；旧键由 `StartupWork` 统一清理，读路径不碰 legacy。
  */
 object NotifPrefs {
