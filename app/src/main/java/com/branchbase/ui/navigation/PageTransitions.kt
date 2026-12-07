@@ -1,7 +1,9 @@
 package com.branchbase.ui.navigation
 
-import androidx.compose.animation.AnimatedContent
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
@@ -23,6 +25,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -652,6 +655,53 @@ fun PageResumeEffect(
 @Composable
 fun PageBackHandler(enabled: Boolean = true, onBack: () -> Unit) {
     BackHandler(enabled = shouldHandleBack(enabled, LocalPageActive.current), onBack = onBack)
+}
+
+/**
+ * 根层拦截器专用：**启用那一刻才注册**的返回处理器（侧边工作栏用；485）。
+ *
+ * ## 为什么不能直接用 [PageBackHandler]
+ *
+ * `OnBackPressedDispatcher` 的优先级是**注册顺序**（后注册的先被调用），而「组合顺序」只在
+ * **同一次组合**里等于注册顺序。根层拦截器在应用启动那一帧就组合完了，它那个回调从此排在
+ * 最底下；页面自己的处理器是**之后**（进页面那一帧）才注册的，于是排在后面、优先级更高 ——
+ * 根层永远抢不到返回键。
+ *
+ * 484 真机复验（2026-12-07）：侧轨展开着按返回键**直接回上一页**，侧轨根本没机会逐档退；
+ * 481 起就错着。484 的修法是「把 `PageBackHandler` 挪到 `content()` 之后组合」，但那一刻
+ * `content()` 里只有首页，救不了这个场景。
+ *
+ * ## 做法
+ *
+ * `handle` 由 false 翻成 true 的那一帧**才** `addOnBackPressedCallback`（此刻它排在最后 =
+ * 优先级最高），翻回 false 时 `remove`。于是：
+ *
+ * - 侧栏收起时不注册，返回键原样交给页面（与 [PageBackHandler] 的语义一致）；
+ * - 侧栏一打开就排到最后，压过所有**已经**注册的页面处理器；
+ * - 侧栏开着时**后出现**的处理器（浮层 / 菜单 / 弹窗）仍然优先 —— 先关自己，正是想要的；
+ * - [reRegisterKey] 变化时重新注册一次：组件页 / 子页在同一次组合里新注册的处理器
+ *   （组件页内容在拦截器之前组合）不会因为「键没变、effect 不重跑」而排到拦截器后面。
+ */
+@Composable
+fun InterceptingBackHandler(
+    enabled: Boolean = true,
+    reRegisterKey: Any? = null,
+    onBack: () -> Unit,
+) {
+    val handle = shouldHandleBack(enabled, LocalPageActive.current)
+    val currentOnBack by rememberUpdatedState(onBack)
+    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher ?: return
+    val callback = remember {
+        object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                currentOnBack()
+            }
+        }
+    }
+    DisposableEffect(dispatcher, handle, reRegisterKey) {
+        if (handle) dispatcher.addCallback(callback) else callback.remove()
+        onDispose { callback.remove() }
+    }
 }
 
 /**

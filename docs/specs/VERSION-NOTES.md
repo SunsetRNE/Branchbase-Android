@@ -477,14 +477,44 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    ⑧ **真机自验（本地 debug 包，versionCode 484）**：截图量过 —— 本体 52 dp、格距 44 dp、握柄在可用区垂直中线（中心 y = 384 dp）且贴边不动、
       握柄命中区 48×56、上区顶对齐 / 下区底对齐 5 格、功能固定色与置灰态、组件页选中描边、**握柄点按逐档退**（组件页 → 展开）、读屏名逐档。
       自验另发现并修掉三条：① **返回键优先级**（481 起的旧账：侧轨的 `PageBackHandler` 写在 `content()` 之前，页面那个后注册、优先级更高，
-      侧轨展开着按返回键直接回上一页）→ 挪到 `content()` 之后；② **列序不确定**（同一页每次启动 Git 在前 / 翻译在前取决于谁先报上来）→
+      侧轨展开着按返回键直接回上一页）→ 挪到 `content()` 之后（**485 真机复验证明无效**，见 ⑰）；② **列序不确定**（同一页每次启动 Git 在前 / 翻译在前取决于谁先报上来）→
       宿主集合变化时按注册顺序重排；③ 用户裁决「更多」**换汉堡图标**（`Filled.MoreVert` → `Filled.Menu`，与悬浮底栏那枚横三点撞脸；
       图标清单 115 → **116** 枚，`BranchbaseIconsInventoryTest` 同步）。
       未验：收起态握柄与徽标、状态浮层、「更多」菜单、翻译关掉后的置灰、横向拖动换边与 `systemGestureExclusion`、TalkBack、英文界面。
+      **其中「返回键优先级」那条修法在 485 的真机复验里被证明无效**（见 ⑰）。
    ⑨ **实测**：`:app` **1710 / 0 / 1**、`:ui-kit` **91 / 0 / 0**、`:translate` **180**（9 条中文方法名红测是基线已知）、
       `:feature-browse` **160 / 0 / 0**；`check-i18n --min-coverage 100` / `variants-test.sh` / `variant-matrix.py --check` 通过；
       `assembleDebug` 见提交正文；**改变了模块 ABI**（`RailFixedItem.Capsule` → `Status`、`RailDock` / `SideRail` 签名、注册项加 `tone`）；
       **真机自验**：装本地 debug 包截图核对（侧轨是纯 Kotlin，本地包够用）。
+
+⑰ **侧轨返回键优先级的真机复验与修复**（2026-12-07，versionCode 485）：484 的**第二版**（格高 40 dp + 汉堡「更多」+ 列序固定 + 返回键挪序）
+   在真机上逐项复验，返回键这一项**不通过** —— 侧轨展开着按返回键仍然**直接回上一页**（README 页与讨论页各复现一次）。
+   ① **根因**：`OnBackPressedDispatcher` 的优先级是**注册顺序**（后注册的先被调用），而「组合顺序」只在**同一次组合**里等于注册顺序。
+      根层宿主在应用启动那一帧就组合完了，它的回调从此排在最底下；页面自己的处理器是**之后**（进页面那一帧）注册的，优先级更高。
+      484 的修法（把 `PageBackHandler` 挪到 `content()` 之后组合）只对同一次组合里的处理器成立 —— 那一刻 `content()` 里只有首页。
+   ② **修法**：新增 `InterceptingBackHandler`（`PageTransitions.kt`）：`handle` 由 false 翻成 true 的那一帧**才** `addCallback`
+      （此刻排在最后 = 优先级最高），翻回 false 时 `remove`；`reRegisterKey = stage` 让组件页 / 子页打开时重新注册一次。
+      侧轨开着时**后出现**的处理器（浮层 / 菜单 / 弹窗）仍然优先 —— 先关自己，正是想要的（真机已验：状态浮层开着按返回只关浮层）。
+   ③ **钉子**：`SideRailWiringTest` 两条改写 —— 「根层只挂一个返回处理器且不裸用 BackHandler」（钉 `InterceptingBackHandler`、禁 `PageBackHandler`）
+      与「侧轨的返回处理器启用时才注册」（钉 `DisposableEffect(dispatcher, handle, reRegisterKey)` +
+      `if (handle) dispatcher.addCallback(callback) else callback.remove()` + `onDispose { callback.remove() }` + 判定仍走 `shouldHandleBack`）。
+   ④ **口径同步**：`side-rail-design.md` §7.9.1 第 9 条改写（七处「只挂一个 `PageBackHandler`」一并改成 `InterceptingBackHandler`）、
+      `NAVIGATION-NOTES.md` §三 加一行坑（根层拦截器为什么不能用 `PageBackHandler`）。
+   ⑤ **实测**：`:app` **1710 / 0 / 1**、`:ui-kit` **91 / 0 / 0**、`:translate` **180**（9 条中文方法名红测是基线已知）、
+      `:feature-browse` **160 / 0 / 0**；四道门禁通过；`assembleDebug` 见提交正文；**无 Rust 改动**。
+   ⑥ **485 真机复验结论**（本地 debug 包，versionCode 485，OnePlus PJD110 / Android 16，360×792 dp @ 640dpi）：
+      **返回键两档都通过** —— 侧轨展开着按返回键**只收侧轨**、人还在仓库页（正文宽度 1232 → 1376 px），再按一次才回首页；
+      组件页打开着按返回键**只关组件页**（握柄读屏名「关闭组件页」→「收起侧栏」），侧轨仍展开、页面不动。
+      握柄点按逐档退（展开 → 收起）、收起态握柄 48×56 dp / 中心 **384 dp** / 读屏名带徽标（「展开侧栏 侧边工作栏：翻译失败」）、
+      **徽标红点**（收起态握柄顶端内侧）都核过。
+      **e-1 翻译关掉**：开关本身 + 数据 / 设置 / 操作 / 看图 + 重试全部**置灰不消失**，Git 那几枚的位置与配色都不动；
+      点置灰项给原因提示（提示条只停 2.4 s、截图链路约 3 s，**文字没截到**；同一机制在 e-2 已验到文字）。
+      **e-2 Git 非本地仓库模式**（状态牌浮层 →「切换提交模式」→ 选「单次提交」）：状态牌 / 三个组件 / 拉取·推送·提交全部置灰，
+      「更多」里走 API 的那几枚不变；点置灰的「工作区」→ 提示条 **「当前提交模式不是本地仓库」**，组件页不打开。
+      验完把提交模式恢复成「本地管理 · git本地」。
+      **f 横向拖握柄过中线**：右 → 左、左 → 右两个方向都换边成功，**都没有触发系统返回**（`systemGestureExclusion` 生效），
+      握柄 y 带不变（中心仍 384 dp）；验完拖回右侧。
+      仍未验：TalkBack、英文界面。
 
 ### 2.0.1
 
@@ -2121,12 +2151,17 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：484 → 424）
+## 三、`versionCode` 流水（当前：485 → 424）
 
 - **484**：侧轨**重设计**（用户判 481 / 482「设计上的失败」后的七条裁决，规格 §7.9）—— 两区 + 居中握柄（握柄固定中线、点按逐档退、
-  删掉重复的「收起」叉、`systemGestureExclusion` + 触觉）、版式砍小（52 / 44 / 16 / 28 dp 图标牌）、功能固定色 + 全轨图标唯一、
+  删掉重复的「收起」叉、`systemGestureExclusion` + 触觉）、版式砍小（52 / 40 / 16 / 28 dp 图标牌；格高 44 是首版取值，自验后改 40）、功能固定色 + 全轨图标唯一、
   功能关掉置灰不消失、状态牌 + 浮层取代文字胶囊、渐隐挂错层修掉；`:app` 1709 / 0 / 1、`:ui-kit` 91 / 0 / 0、`:translate` 180（9 条已知红测）、
-  `:feature-browse` 160 / 0 / 0；**改变了模块 ABI**；真机装本地 debug 包自验。
+  `:feature-browse` 160 / 0 / 0；**改变了模块 ABI**；真机装本地 debug 包自验（返回键优先级那条修法无效，由 485 重做）。
+- **485**：484 第二版真机复验的**返回键优先级修复** —— 侧轨展开着按返回键仍直接回上一页（根因：`OnBackPressedDispatcher` 按注册顺序取优先级，
+  根层在启动那一帧就注册完了，页面后注册的处理器优先级更高；484 的「挪到 `content()` 之后组合」只对同一次组合成立）；新增 `InterceptingBackHandler`
+  （启用那一刻才 `addCallback`、翻回 false 时 `remove`、`reRegisterKey = stage` 重新注册），侧轨宿主改用它；`SideRailWiringTest` 两条钉子改写；
+  规格 §7.9.1 第 9 条与 `NAVIGATION-NOTES.md` §三 同步；`:app` 1710 / 0 / 1、`:ui-kit` 91 / 0 / 0、`:translate` 180（9 条已知红测）、
+  `:feature-browse` 160 / 0 / 0；无 Rust 改动；真机装本地 debug 包复验。见 §二 2.0.2 ⑰。
 - **483**：482 的 CI 红修复 —— `push_to_fork` 的失败回滚不再抹掉「没有 url 的 origin 配置」（`OriginBefore` 改按配置节判定、回滚只去掉这一趟加的 url 键）；
   core 单测断言同步；`cargo check` 绿；Kotlin 零改动。
 - **482**：三段式侧边工作栏的 **Git 宿主换载体 + 无写权限补全 + 最小 Rust 远端能力** —— 贴底抽屉整块删除、门控改「只模式」、

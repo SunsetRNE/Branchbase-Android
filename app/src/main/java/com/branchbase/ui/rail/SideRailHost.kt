@@ -19,7 +19,7 @@ import com.branchbase.translate.rail.LocalTranslateRailStrings
 import com.branchbase.translate.rail.TranslateRailContribution
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
-import com.branchbase.ui.navigation.PageBackHandler
+import com.branchbase.ui.navigation.InterceptingBackHandler
 import com.branchbase.ui.navigation.hiddenLayerIsolation
 import com.branchbase.ui.profile.addressLabelRes
 import com.branchbase.ui.repository.GitRailContribution
@@ -44,8 +44,9 @@ import com.branchbase.uikit.rail.railDepth
  *
  * - `stage` / `dock` 两个 state（`dock.side` 落 [com.branchbase.core.AppPrefs]，与设置项同源；
  *   484 起只有停靠边，握柄固定在可用区的垂直中线）；
- * - **只挂一个** `PageBackHandler(enabled = railDepth(stage) > 0)`（`Collapsed` 时不拦，
- *   不因为挂在根层就永远抢返回键）；
+ * - **只挂一个** `InterceptingBackHandler(enabled = railDepth(stage) > 0)`（`Collapsed` 时不拦，
+ *   不因为挂在根层就永远抢返回键；**启用那一刻才注册**，否则页面后注册的处理器优先级更高 ——
+ *   485 真机复验修，详见那个 composable 的 KDoc）；
  * - `pageToken` 变化 → 整体收起（§4.13）；声明变化 → 选中组件不再声明的那一枚收起（§3.5）；
  * - `bottomReserved` 读根层那份 `LocalFloatingBarReservedHeight`（见 [FloatingBarReservedRuntime]）；
  * - `onLog` → `Logger.ui(…, SIDE_RAIL_LOG_TAG)`（容器不 import `:app` 的 Logger）；
@@ -168,10 +169,16 @@ fun SideRailHost(
         }
         // 根层只挂这一个返回处理器：Collapsed 时不拦，交给页面自己的链路。
         //
-        // **必须在 `content()` 之后组合**（484 真机自验修）：`BackHandler` 按注册顺序进
-        // `OnBackPressedDispatcher`，后注册的先被调用。写在 `content()` 之前时，页面自己那个
-        // 返回处理器后注册、优先级更高 —— 侧轨展开着按返回键直接回上一页，侧轨根本没机会逐档退。
-        PageBackHandler(enabled = railDepth(stage) > 0) { stage = railBack(stage) }
+        // **必须用 `InterceptingBackHandler`（启用那一刻才注册），不能用 `PageBackHandler`**
+        // （485 真机复验修）：`OnBackPressedDispatcher` 的优先级是注册顺序，而这一层在应用启动
+        // 那一帧就组合完了 —— 用 `PageBackHandler` 的话它的回调永远排在最底下，页面之后注册的
+        // 处理器优先级更高，侧轨展开着按返回键直接回上一页（484 真机复验复现；484 试过「挪到
+        // `content()` 之后组合」，但那一刻 `content()` 里只有首页，救不了）。`reRegisterKey = stage`
+        // 让组件页 / 子页打开时重新注册一次，保持排在最后。详见 `InterceptingBackHandler` 的 KDoc。
+        InterceptingBackHandler(
+            enabled = railDepth(stage) > 0,
+            reRegisterKey = stage,
+        ) { stage = railBack(stage) }
         }
     }
 }

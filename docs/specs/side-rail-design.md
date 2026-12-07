@@ -273,7 +273,7 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
 | **让位值要送到根层**（**2026-12-07 落地核已定做法**） | `LocalFloatingBarReservedHeight` 现在的 Provider 在 `FloatingNavigationShell` **内部**，而根层在它**之外** → 根层读到的恒是默认 `0.dp`（审计 §2.5 第 1 点）。**定稿做法（不搬声明、不搬壳内 Provider）**：① **声明与壳内那行 `provides if (imeVisible) 0.dp else reservedBottom` 一个字不动**；② 壳内在**当前页活跃**时把同一个合成值写进进程级 `FloatingBarReservedRuntime`（照 `LiveBackdropGate` / `GlassNavigationRuntime` 的先例）；③ **根层另下发一份同名 local**（`LocalFloatingBarReservedHeight provides FloatingBarReservedRuntime.reserved`，初值 = 名义值 `FloatingBarReservedHeight`，避免首帧读 0）；④ 侧栏宿主在根层读它、作为 `bottomReserved` 传给容器。**不许**因此退化成写死 dp（§4.9 / `liquid-glass-nav-design.md` §九）。**为什么选「另下发」而不是「把 Provider 搬上根」**：搬 Provider 要给三个壳的调用点加回调并改三支源码级钉子，而另下发一支钉子都不撞（下一行） |
 | **组件页打开时底栏不可点** | 用户失去「切 Tab 走开」这条出路；底栏被遮罩压暗，**不要**让它读成「底栏坏了」—— 遮罩的语义是「这一层是 modal」，与组件页盖住正文是同一条（§2.3） |
 | **根层覆盖层必须自己穿透** | 根层的覆盖层容器**不许**挂 `pointerInput` / `clickable`：只有**握柄、图标格、组件页**接指针，其余完全穿透。否则根层会把**正文与底栏的触摸全吃掉**（收起态必须完全穿透） |
-| **返回键要自己收敛** | 根层拿不到页面级的 `LocalPageActive`（默认 `true`），侧栏这一层**只挂一个** `PageBackHandler(enabled = depth > 0)`（§4.2），`Collapsed` 时不拦；**不许**因为挂在根层就永远抢返回键 |
+| **返回键要自己收敛** | 根层拿不到页面级的 `LocalPageActive`（默认 `true`），侧栏这一层**只挂一个** `InterceptingBackHandler(enabled = depth > 0)`（§4.2；**启用那一刻才注册**，485），`Collapsed` 时不拦；**不许**因为挂在根层就永远抢返回键 |
 | **可见性要宿主显式下发** | 根层不知道「当前页是不是宿主页」：保活 Tab 下 `bind` / `unbind` 不随可见性变（审计 §2.13），侧栏会**继续画在别的 Tab 上**。所以宿主要显式下发页面身份与页面活跃（§4.10 的带默认值页面身份方法 + §2.1 的两条存在条件） |
 | **三支源码级钉子：按定稿做法一支都不撞**（2026-12-07 落地核） | 上一版写「改 Provider 位置会碰 `FloatingLayeringTest`、`GlassBackdropTest` 第十三条、`ImeInsetsTest`」。**核过源码后：只要不搬声明、壳内那行 `provides` 原样保留，三支的断言（都是 `NavigationShell.kt` / `RepositoryScreen.kt` / `NotificationScreen.kt` 里的字面量 `contains`）全部原样成立**。壳内新增的「写入 `FloatingBarReservedRuntime`」那一行必须放在 `FloatingNavigationShell` **内部**，且不许在 public 段出现 `navigationBarsPadding()` / `vertical = FloatingSlotVertical` / `floating: Boolean`（`FloatingLayeringTest` 的负向清单与 `GlassBackdropTest` 第四条的「恰好 1 处」）。**仍然要新增的断言**归 `SideRailWiringTest`：侧栏宿主读同一个 local、容器源码里没有写死的 bottom dp（§6.3） |
 
@@ -478,7 +478,7 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
 - **握柄点按 = 逐档退**（**484**，§7.9 第 4 条）：`railHandleTap(stage)` —— `Collapsed → Expanded`；其余档位 = `railBack(stage)`
   （`SubSheet → Sheet → Expanded → Collapsed`）。**`railCollapse`（一次收起到底）已删除**，① 段那枚「收起」叉也一并删除：
   用户原话是「点握柄是『收起整个侧栏』，轨里又有一个重复的叉『完全销毁』，而不是返回上一步」。
-- 侧栏这一层**只挂一个** `PageBackHandler`（`enabled = depth > 0`），不裸用 `BackHandler`
+- 侧栏这一层**只挂一个** `InterceptingBackHandler`（`enabled = depth > 0`，启用那一刻才注册），不裸用 `BackHandler`
   （`NAVIGATION-NOTES.md` §二.1 / §五）；`Collapsed` 时 `enabled = false`，返回键原样交给页面；
 - **状态必须住在页面级**（`RepositoryScreen` 的 `gitPanelStage` 已经是这条口径的先例）：住在内容组件内部的话，
   一进全屏子页（打开文件、进决策页）那一支就离开组合，层级会被**静默重置**（`NAVIGATION-NOTES.md` §三 那一行）。
@@ -675,7 +675,7 @@ tablist 又要在遮罩之上可点（否则「再点一次收起」点不到）
 
 | 当前状态 | 触发 | 迁移到 | 返回键落点（该状态下按返回） |
 |---|---|---|---|
-| `Collapsed` | 点握柄 | `Expanded` | **不拦**：`PageBackHandler(enabled = false)`，交给页面（页面返回 / 顶层双击退出） |
+| `Collapsed` | 点握柄 | `Expanded` | **不拦**：`InterceptingBackHandler(enabled = false)`（不注册），交给页面（页面返回 / 顶层双击退出） |
 | `Collapsed` | 宿主能力关掉 / 离开宿主页 | 侧栏整体消失 | 同上（本来就没有侧栏） |
 | `Expanded` | 点握柄 | `Collapsed` | 侧栏收起 → `Collapsed`（`railBack(Expanded)`） |
 | `Expanded` | 点组件型按钮 `c` | `Sheet(c)`（该按钮选中） | 关组件页 → `Expanded`（清选中） |
@@ -1069,7 +1069,7 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
 | **翻译侧栏的段内容**（三个组件 + 动作 + 「本页翻译」） | **`:translate`**（Compose 覆盖层） | `modules-design.md` §1「为什么仍在原生层」对侧栏同样成立：页面内 `position: fixed` 钉的是整篇文章、会被 WebView 边界裁掉 |
 | **Git 侧栏的段内容**（四枚组件 + 组件页内容 + 动作段四枚 + **状态牌**） | **`:app`**（`ui/repository/`），**不新建模块** | Git 工作台的现有实现全在 `:app`；为换载体新建模块属于「为没有调用方的抽象提前发明」（`modules-design.md` §0 末条）。真要抽模块是另一件事（阶段 6 之后） |
 | **宿主缝** | `:feature-browse` 的 `TranslateHost.bubble: TranslateBubbleSession?` —— **既有签名一个字不动，只换实现**；**另加一个带默认值的页面身份方法**（第二轮裁决第 11 条，§4.10） | `modules-design.md` §1 已定；lite 版传 `null` 的行为不变。落地时把两处 KDoc 里的「悬浮球 / 工具面板」改成侧栏。**为什么是「加带默认值的方法」而不是改签名**：改签名会牵动所有调用点，带默认值的新方法既让组件段拿得到页面类型、又让没实现它的宿主照旧编译 |
-| **挂载层** | **应用根层**（与应用根上**原来的悬浮球**同层，§2.6）；`LocalFloatingBarReservedHeight` 的 Provider **提到根** | 第二轮裁决第 1 条。根层覆盖层的容器**不挂 `pointerInput`**（只有握柄 / 图标格 / 组件页接指针）；侧栏这一层**只挂一个** `PageBackHandler(enabled = depth > 0)`，不因为在根层就永远抢返回键 |
+| **挂载层** | **应用根层**（与应用根上**原来的悬浮球**同层，§2.6）；`LocalFloatingBarReservedHeight` 的 Provider **提到根** | 第二轮裁决第 1 条。根层覆盖层的容器**不挂 `pointerInput`**（只有握柄 / 图标格 / 组件页接指针）；侧栏这一层**只挂一个** `InterceptingBackHandler(enabled = depth > 0)`（启用那一刻才注册），不因为在根层就永远抢返回键 |
 | **`:translate` 的依赖升级** | `translate/build.gradle.kts` 加 Compose + `:ui-kit` + `:theme-api` | 方向仍单向：`:app → :translate → :ui-kit → :theme-api`。`translate/build.gradle.kts` 文件头与 `settings.gradle.kts` 的 `include` 注释要记「从纯逻辑变成带界面」+ 移除步骤 |
 
 **注意**：`:translate` 一旦依赖 `:ui-kit`，它的 `testImplementation` 与 JVM 单测要复查一遍 ——
@@ -1254,7 +1254,7 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
 **⑦ 宿主侧（`:app` 根层，B 写 481；C 在 482 只加一行 `gitRailContribution(...)`）**
 
 根层宿主（`app/.../ui/rail/SideRailHost.kt`，B 的文件）负责：`stage` / `dock` 两个 state（`dock.side` 落 `AppPrefs`，与设置项同源）、
-`PageBackHandler(enabled = railDepth(stage) > 0) { onStageChange(railBack(stage)) }`（**只挂这一个**）、
+`InterceptingBackHandler(enabled = railDepth(stage) > 0, reRegisterKey = stage) { onStageChange(railBack(stage)) }`（**只挂这一个**）、
 `LaunchedEffect(pageToken) { 收起 }` 与 `LaunchedEffect(declaredIds) { onStageChange(railAfterDeclarationChange(stage, declaredIds)) }`、
 `bottomReserved = LocalFloatingBarReservedHeight.current`（根层那份）、`onLog` → `Logger.ui(…, SIDE_RAIL_LOG_TAG)`、
 组件页打开时给正文子树加 `Modifier.hiddenLayerIsolation(isCurrent = railDepth(stage) < 2)`（§4.11「焦点不逃到正文」）。
@@ -1368,7 +1368,7 @@ C 在 482 扩 Git 那几条）；`TranslateHostSeamTest` 放 **`:feature-browse`
 - **同批两单的风险叠加**（裁决 3）：单 1 与单 2 各自一个 versionCode、同批交付 —— 单 2 出问题可单独回滚，
   但**同一批的验收面是「翻译侧栏 + Git 四档视图」一起**，英文界面与真机走查都不能省（§8）；
 - **【第二轮裁决新带出】根层的两个副作用**（§2.6）：① 根层拿不到页面级的 `LocalPageActive`（默认 `true`），
-  侧栏的 `PageBackHandler` **必须** `enabled = depth > 0`，否则会永远抢返回键；② 保活 Tab 下 `bind` / `unbind`
+  侧栏的 `InterceptingBackHandler` **必须** `enabled = depth > 0`，否则会永远抢返回键；② 保活 Tab 下 `bind` / `unbind`
   不随可见性变，侧栏的可见性**必须**由宿主显式下发（页面身份 + 页面活跃），否则会继续画在别的 Tab 上。
   两条都**没有现成钉子**，落地时要新增断言；
 - **【第二轮裁决带出 → 第五轮已裁决】同一页两个宿主**：Git 侧栏扩到**所有仓库页**（第 5 条）之后，
@@ -1564,7 +1564,7 @@ C 在 482 扩 Git 那几条）；`TranslateHostSeamTest` 放 **`:feature-browse`
 | # | 用户原话 | 落地 |
 |---|---|---|
 | 8 | 「被框选的那一部分更适合换为汉堡王图标，因为它和悬浮的那个部分太相似了」 | 侧轨「更多」由 `Filled.MoreVert`（竖三点）换成 **`Filled.Menu`（汉堡）** —— 悬浮底栏那枚「更多」是横三点，同屏两枚「点」像同一个入口。图标清单 +1（116 枚，`BranchbaseIconsInventoryTest` 同步） |
-| 9 | （lead 自验发现并修，用户未提）侧轨展开时按返回键**直接回上一页**，侧轨没机会逐档退 | 根层的 `PageBackHandler` 挪到 `content()` **之后**组合（后注册 = 优先级高）—— 481 起就错着，真机才暴露 |
+| 9 | （lead 自验发现，用户未提）侧轨展开时按返回键**直接回上一页**，侧轨没机会逐档退 | 根层改用 `InterceptingBackHandler`（**启用那一刻才注册**，`reRegisterKey = stage`；`NAVIGATION-NOTES.md` §三）—— 481 起就错着；484 试过「把 `PageBackHandler` 挪到 `content()` 之后组合」，**2026-12-07 真机复验证明无效**：根层在应用启动那一帧就组合完了，页面之后（进页面那一帧）注册的处理器优先级更高，挪顺序只对同一次组合里的处理器成立 |
 | 10 | （lead 自验发现）同一页每次启动的**列序不同**（Git 在前 / 翻译在前，取决于谁先报上来）；双宿主同页 8 格时**第 8 枚整枚掉出可视区** | 宿主集合变化时按注册顺序重排（§3.1）；格高 44 → **40 dp**，第 8 枚露出上半截落在渐隐里 |
 
 #### 7.9.2 lead 的落地选择（口径文件没写死、由 lead 定的部分）
@@ -1588,7 +1588,7 @@ C 在 482 扩 Git 那几条）；`TranslateHostSeamTest` 放 **`:feature-browse`
   `railScrollFade(` 必须出现在 `verticalScroll(` 之前）；`LargeTextLayoutTest` 删掉「`SideRail.kt` 必须含 `maxLines = 1`」那条（状态牌不再画文字；侧轨上只剩图标牌与浮层里的状态行）。
 - **不变**（写下来，免得被当成该改的）：组件页 268–360 dp、**不是 `Dialog` / `Popup`**、遮罩先于面板且铺满；阴影只走 `cardShadow`；
   动效过 `MotionRuntime`；颜色只走 `Primer` / `TintRole`；不加辅助文案；TalkBack 语义（tab / switch / `paneTitle` / 焦点回触发按钮）；
-  让位线（读 `LocalFloatingBarReservedHeight`，不写死 dp）；**只挂一个 `PageBackHandler`**；日志事件与 `LOG_ANCHORS`；
+  让位线（读 `LocalFloatingBarReservedHeight`，不写死 dp）；**只挂一个 `InterceptingBackHandler`**（启用那一刻才注册）；日志事件与 `LOG_ANCHORS`；
   Git 无写权限链路与推送链路（§5.3 整节）；「更多」平铺不加小标题；深链接；设置里的停靠边。
 
 #### 7.9.4 口径里没写死的地方（规格代理核口径时发现 → **lead 已逐条裁决**，2026-12-07）

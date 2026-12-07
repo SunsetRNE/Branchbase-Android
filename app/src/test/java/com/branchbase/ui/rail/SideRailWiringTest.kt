@@ -105,17 +105,24 @@ class SideRailWiringTest {
     fun `根层只挂一个返回处理器且不裸用 BackHandler`() {
         val host = code(hostPath)
         assertEquals(
-            "根层只挂一个 PageBackHandler（Collapsed 时不拦，不因为挂在根层就永远抢返回键）",
+            "根层只挂一个 InterceptingBackHandler（Collapsed 时不拦，不因为挂在根层就永远抢返回键）",
             1,
-            Regex("""PageBackHandler\(""").findAll(host).count(),
+            Regex("""InterceptingBackHandler\(""").findAll(host).count(),
         )
         assertTrue(
             "返回键必须按深度收敛：enabled = railDepth(stage) > 0",
-            host.contains("PageBackHandler(enabled = railDepth(stage) > 0) { stage = railBack(stage) }"),
+            host.contains("InterceptingBackHandler(") &&
+                host.contains("enabled = railDepth(stage) > 0,") &&
+                host.contains("reRegisterKey = stage,") &&
+                host.contains("{ stage = railBack(stage) }"),
         )
         assertFalse(
             "宿主不许裸用 BackHandler（绕过 LocalPageActive）",
             Regex("""\bBackHandler\(""").containsMatchIn(host),
+        )
+        assertFalse(
+            "宿主不许再用 PageBackHandler：它的回调在应用启动那一帧就注册，永远排在页面后面（485 真机复验）",
+            host.contains("PageBackHandler("),
         )
     }
 
@@ -417,20 +424,37 @@ class SideRailWiringTest {
     }
 
     /**
-     * 侧轨的返回处理器必须在 `content()` **之后**组合。
+     * 侧轨的返回处理器必须**启用那一刻才注册**（485）。
      *
-     * `BackHandler` 按注册顺序进 `OnBackPressedDispatcher`，后注册的先被调用。写在 `content()` 之前时，
-     * 页面自己那个返回处理器后注册、优先级更高 —— 侧轨展开着按返回键直接回上一页（484 真机自验复现）。
+     * `OnBackPressedDispatcher` 的优先级是**注册顺序**（后注册的先被调用），而「组合顺序」只在同一次
+     * 组合里等于注册顺序。根层这一层在应用启动那一帧就组合完了：用 `PageBackHandler` 的话它的回调永远
+     * 排在最底下，页面之后（进页面那一帧）注册的处理器优先级更高 —— 侧轨展开着按返回键直接回上一页
+     * （484 真机复验复现；484 试过「挪到 `content()` 之后组合」，但那一刻 `content()` 里只有首页）。
      */
     @Test
-    fun `侧轨的返回处理器在 content 之后组合`() {
+    fun `侧轨的返回处理器启用时才注册`() {
         val host = code(hostPath)
-        val handlerAt = host.indexOf("PageBackHandler(enabled = railDepth(stage) > 0)")
-        val contentAt = host.indexOf("content()")
-        assertTrue("找不到侧轨的返回处理器或 content()（SideRailHost.kt 的结构变了）", handlerAt >= 0 && contentAt >= 0)
         assertTrue(
-            "PageBackHandler( 必须在 content() 之后组合（后注册 = 优先级高，侧轨先逐档退）",
-            handlerAt > contentAt,
+            "宿主必须用 InterceptingBackHandler（启用那一刻才注册），并让组件页 / 子页打开时重新注册",
+            host.contains("InterceptingBackHandler(") && host.contains("reRegisterKey = stage,"),
+        )
+        val nav = code("src/main/java/com/branchbase/ui/navigation/PageTransitions.kt")
+        assertTrue(
+            "找不到 InterceptingBackHandler（PageTransitions.kt 的结构变了）",
+            nav.contains("fun InterceptingBackHandler("),
+        )
+        assertTrue(
+            "必须按 handle 决定注册 / 摘掉（启用那一刻才 addCallback，排在最后 = 优先级最高）",
+            nav.contains("DisposableEffect(dispatcher, handle, reRegisterKey)") &&
+                nav.contains("if (handle) dispatcher.addCallback(callback) else callback.remove()"),
+        )
+        assertTrue(
+            "摘掉必须写在 onDispose 里（重组换键 / 离开组合都要摘）",
+            nav.contains("onDispose { callback.remove() }"),
+        )
+        assertTrue(
+            "判定仍要走 shouldHandleBack（根层拿不到页面级 LocalPageActive，但语义要一致）",
+            nav.contains("val handle = shouldHandleBack(enabled, LocalPageActive.current)"),
         )
     }
 
