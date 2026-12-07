@@ -2,6 +2,7 @@ package com.branchbase.ui.log
 
 import android.content.Context
 import com.branchbase.ui.notification.MessageGuardian
+import com.branchbase.ui.rail.SIDE_RAIL_LOG_TAG
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FileOutputStream
@@ -222,6 +223,7 @@ internal val LOG_ANCHORS: List<Pair<String, String>> = listOf(
     "私有仓库" to "仓库打不开（404/403）时的判定与用户选择的出路",
     "草稿" to "草稿落盘与「远端已变化」判定",
     "Git工作台" to "Git 面板：进 / 退档与返回退档、动作点击（记稳定的 action.key）、三档取数条数与失败原因、深链接与设置列表的进入",
+    SIDE_RAIL_LOG_TAG to "侧栏：展开 / 收起、组件页开合与选中态清除、返回退档（记 railDepth）、握柄换边、组件段重算（页面类型 + 条件件增减）",
     "合并" to "本地合并：合的是哪个分支、四条出口的结果、冲突文件数与「仓库停在合并中」、放弃合并",
     "代码页文件树" to "代码页每次列目录：项数、目录数与渲染顺序（前 6 项名字）—— 排序规则（文件夹优先 / `.` 开头最前 / A→Z）是否生效看这一条",
     MessageGuardian.LOG_TAG to "消息首屏取数与首页「待处理」另两路（待我审查 / 分配给我）的取数：这一轮的结局（快照 / 缓存 / 回源 / 401 续期重试 / 过期兜底 / 跳过原因 / 没取到 / 凭据不全）、条数与未读数、HTTP 状态码；消息页的分页与「我参与的」也记在这里",

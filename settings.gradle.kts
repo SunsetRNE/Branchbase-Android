@@ -33,6 +33,12 @@ include(":editor")
 // 沉浸式翻译独立模块：
 // 「设置 / 分片 / 占位符保护 / 缓存 / 调度重试 / 页面脚本」都收进这一个模块，
 // 翻译后端以接口注入（:app 提供 Rust 实现），换服务商或整体移除只动它。
+// 481 起**从纯逻辑变成带界面**：侧边工作栏的翻译宿主段内容（三个组件 + 条件件 + 动作段 +
+// ① 段「本页翻译」开关）也住在这里（`rail/` 包），依赖方向仍是单向
+// `:app → :translate → :ui-kit → :theme-api`；模块不建 res、不碰 R，文案由壳经
+// `LocalTranslateRailStrings` 注入。
+// 移除步骤：删本目录 + 本行 include + :app 的依赖与 `TranslateRuntime.install` 一行 +
+// :app 根层那两处 provide（`LocalTranslateRailStrings` / 侧栏宿主里的段内容调用）。
 include(":translate")
 
 // 内建下载模块：
@@ -59,6 +65,9 @@ include(":theme-api")
 // = 6 个文件 / 4,008 行，全部 public、无 internal、不碰 R、不读设置。
 // 依赖方向单向：`:app → :ui-kit → :theme-api`。
 // 移除步骤：删本目录 + 本行 include + :app 的依赖，再把 6 个文件移回 app 的 uikit/（含 icons/）。
+// **481 起**本模块另含 `com.branchbase.uikit.rail`（三段式侧边工作栏的容器，6 个文件）：
+// 状态机纯函数 + 注册表 + 容器 composable + 组件页 / 动效 / 语义入口，
+// 两个宿主（翻译 / Git）共用同一容器；容器不 import 上层模块、不碰 R、不接返回键、不打日志。
 include(":ui-kit")
 
 // 只读浏览功能模块（:app 与未来的 :appLite 共用），本批 B3 的可落地子集：

@@ -1,0 +1,452 @@
+package com.branchbase.translate.rail
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.branchbase.theme.Primer
+import com.branchbase.translate.TranslateConfig
+import com.branchbase.translate.TranslatePageCommands
+import com.branchbase.translate.TranslatePageSnapshot
+import com.branchbase.translate.TranslateSettings
+import com.branchbase.uikit.CardSegments
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.rail.RailAction
+import com.branchbase.uikit.rail.RailBadge
+import com.branchbase.uikit.rail.RailComponent
+import com.branchbase.uikit.rail.RailContribution
+import com.branchbase.uikit.rail.RailFixedItem
+
+/**
+ * 翻译宿主在当前页的声明；`null` = 这个宿主此刻不在场（没绑正文页 / 页面不活跃 / 本页翻译关着）。
+ *
+ * 宿主侧（`:app` 根层）把这一份交给容器；容器按 `contributions` 的顺序画固定件与组件，
+ * 并在 `pageToken` 变化时整体收起。
+ *
+ * @param pageKey 页面身份（[PAGE_README] / [PAGE_ISSUE] / …；`null` = 未知页面）。
+ * @param pageBound 有没有正文页绑着（离开正文页即 false）。
+ * @param pageActive 当前页是否活跃（保活 Tab 下 `bind` / `unbind` 不随可见性变，必须单独跟踪）。
+ * @param snapshot 页面推上来的状态快照（**不可信输入**已由壳解析过）。
+ * @param serviceLabel 翻译服务的显示名（壳侧算好传进来 —— 地址行的文案在 `:app` 的 res 里）。
+ * @param onCommand 原生 → 页面的一条命令（`window.__bbIT.command`）。
+ */
+@Composable
+fun TranslateRailContribution(
+    pageKey: String?,
+    pageBound: Boolean,
+    pageActive: Boolean,
+    snapshot: TranslatePageSnapshot,
+    serviceLabel: String,
+    onCommand: (command: String, arg: String) -> Unit,
+): RailContribution? {
+    // 存在条件（§2.1）：宿主能力开着（本页翻译）+ 当前页是宿主页（绑着且活跃）。
+    if (!pageBound || !pageActive || !snapshot.on) return null
+
+    val strings = LocalTranslateRailStrings.current
+    val context = LocalContext.current
+    // 关掉本页翻译的提示在**组合期**取好：回调里不是 @Composable 上下文，不能在那里解析文案。
+    val offNote = strings.text(TranslateRailText.NOTE_PAGE_TRANSLATION_OFF)
+
+    return RailContribution(
+        hostId = TRANSLATE_HOST_ID,
+        // 页面身份变了就整体收起（§4.13）；未知页面给一个稳定 token。
+        pageToken = pageKey ?: "unknown",
+        fixed = listOf(
+            RailFixedItem.Switch(
+                id = FIXED_TRANSLATE_THIS_PAGE,
+                icon = BranchbaseIcons.Filled.Language,
+                label = strings.text(TranslateRailText.LABEL_TRANSLATE_THIS_PAGE),
+                checked = snapshot.on,
+                onCheckedChange = { next ->
+                    if (next) {
+                        // 当前形态下这一支走不到：宿主在 `!snapshot.on` 时整体不出现，
+                        // 所以这枚开关只在「开」时存在、只能关。保留给深链接 /
+                        // 未来「从别处把本页翻译拉起来」的入口。
+                        onCommand(TranslatePageCommands.ON, "")
+                    } else {
+                        onCommand(TranslatePageCommands.OFF, "")
+                        // 关掉之后翻译那部分整体消失：告诉用户「怎么再开回来」（设置里只有一个入口）。
+                        Toast.makeText(context, offNote, Toast.LENGTH_LONG).show()
+                    }
+                },
+            ),
+        ),
+        components = translateRailComponentIds(pageKey, snapshot).map { id ->
+            translateRailComponent(
+                id = id,
+                strings = strings,
+                snapshot = snapshot,
+                serviceLabel = serviceLabel,
+                onCommand = onCommand,
+            )
+        },
+        actions = listOf(
+            RailAction(
+                id = ACTION_RETRY,
+                icon = BranchbaseIcons.Filled.Refresh,
+                label = strings.text(TranslateRailText.ACTION_RETRY),
+                // 失败态才画出来；固定槽位：present=false 也留位，不重播错峰、不重排（§4.3）。
+                present = snapshot.blocked,
+                pinned = true,
+                onClick = { onCommand(TranslatePageCommands.RETRY, "") },
+            ),
+            RailAction(
+                id = ACTION_CLEAR,
+                // 「清空 / 橡皮」语义图标（第二轮裁决第 9 条：垃圾桶容易读成删除）。
+                icon = BranchbaseIcons.Filled.Clear,
+                label = strings.text(TranslateRailText.ACTION_CLEAR_PAGE),
+                // 低频：与另一个宿主共存、槽位不够时先进「更多」。
+                overflow = true,
+                onClick = { onCommand(TranslatePageCommands.CLEAR, "") },
+            ),
+        ),
+        more = emptyList(),
+        badges = if (snapshot.blocked) {
+            listOf(
+                RailBadge(
+                    id = BADGE_FAILED,
+                    // 徽标用**文字角色**而不是填充色（§4.8）
+                    color = Primer.DangerText,
+                    description = strings.text(TranslateRailText.BADGE_TRANSLATION_FAILED),
+                ),
+            )
+        } else {
+            emptyList()
+        },
+    )
+}
+
+/** 一枚组件的声明（图标 / 读屏名 / 组件页内容）。 */
+@Composable
+private fun translateRailComponent(
+    id: String,
+    strings: TranslateRailStrings,
+    snapshot: TranslatePageSnapshot,
+    serviceLabel: String,
+    onCommand: (command: String, arg: String) -> Unit,
+): RailComponent = when (id) {
+    COMPONENT_DATA -> RailComponent(
+        id = id,
+        icon = BranchbaseIcons.Filled.DataObject,
+        label = strings.text(TranslateRailText.COMPONENT_DATA),
+        content = { TranslateDataSheet(snapshot, serviceLabel) },
+    )
+
+    COMPONENT_SETTINGS -> RailComponent(
+        id = id,
+        icon = BranchbaseIcons.Filled.Tune,
+        label = strings.text(TranslateRailText.COMPONENT_SETTINGS),
+        content = { TranslateSettingsSheet(onCommand) },
+    )
+
+    COMPONENT_ACTIONS -> RailComponent(
+        id = id,
+        icon = BranchbaseIcons.Filled.Checklist,
+        label = strings.text(TranslateRailText.COMPONENT_ACTIONS),
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                RailTapRow(strings.text(TranslateRailText.ACTION_TRANSLATE_VIEWPORT)) {
+                    onCommand(TranslatePageCommands.SCAN_VISIBLE, "")
+                }
+                RailTapRow(strings.text(TranslateRailText.ACTION_TRANSLATE_ALL)) {
+                    onCommand(TranslatePageCommands.SCAN_ALL, "")
+                }
+            }
+        },
+    )
+
+    COMPONENT_IMAGES -> RailComponent(
+        id = id,
+        icon = BranchbaseIcons.Filled.Visibility,
+        label = strings.text(TranslateRailText.COMPONENT_IMAGES),
+        content = {
+            RailKeyValue(
+                strings.text(TranslateRailText.LABEL_IMAGES_COUNT, snapshot.images),
+                "",
+            )
+        },
+    )
+
+    COMPONENT_CODE_GUARD -> RailComponent(
+        id = id,
+        icon = BranchbaseIcons.Filled.Code,
+        label = strings.text(TranslateRailText.COMPONENT_CODE_GUARD),
+        // 「保护代码与链接」开关的快捷入口（§3.3）；开关行只有标签 + 开关（§4.12）。
+        content = { TranslateGuardSwitch() },
+    )
+
+    COMPONENT_SHARDS -> RailComponent(
+        id = id,
+        icon = BranchbaseIcons.Filled.Timeline,
+        label = strings.text(TranslateRailText.COMPONENT_SHARDS),
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TranslateProgressBar(snapshot)
+                RailKeyValue(
+                    strings.text(
+                        TranslateRailText.LABEL_TRANSLATED_OF_TOTAL,
+                        snapshot.translated,
+                        maxOf(snapshot.candidates, snapshot.translated),
+                    ),
+                    strings.text(TranslateRailText.LABEL_SHARDS_PENDING, snapshot.pending),
+                )
+            }
+        },
+    )
+
+    else -> error("未声明的翻译组件 id：$id（translateRailComponentIds 与这里必须一一对应）")
+}
+
+// ───────────────────────── 组件页内容 ─────────────────────────
+
+/** 「数据」组件页：状态 + 进度 + 服务 + 目标语言与样式（不画分组小标题，§4.12）。 */
+@Composable
+private fun TranslateDataSheet(snapshot: TranslatePageSnapshot, serviceLabel: String) {
+    val strings = LocalTranslateRailStrings.current
+    // 设置在这里**读时取**：设置页改了值回到正文页，组件页打开时读到的就是新的
+    // （`TranslateSettings` 有进程内缓存、写时失效；旧的「bind 一次性镜像」会把旧值一直留着）。
+    val config = TranslateSettings.read(LocalContext.current)
+    val total = maxOf(snapshot.candidates, snapshot.translated)
+    val fraction = if (total > 0) snapshot.translated.toFloat() / total else 0f
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        RailStatusChip(statusText(strings, snapshot.status))
+        TranslateProgressBar(snapshot)
+        RailKeyValue(
+            strings.text(TranslateRailText.LABEL_TRANSLATED_OF_TOTAL, snapshot.translated, total),
+            strings.text(
+                TranslateRailText.LABEL_CHARS_PERCENT,
+                snapshot.chars,
+                (fraction.coerceIn(0f, 1f) * 100).toInt(),
+            ),
+        )
+        RailKeyValue(
+            strings.text(TranslateRailText.LABEL_SERVICE, serviceLabel),
+            strings.text(
+                TranslateRailText.LABEL_TARGET_LANGUAGE_STYLE,
+                if (config.target == TranslateConfig.EN) "English" else strings.text(TranslateRailText.LABEL_CHINESE),
+                styleLabel(strings, config.style),
+            ),
+        )
+    }
+}
+
+/** 「设置」组件页：显示方式 / 译文样式 / 目标语言 + 三枚开关（只留标签 + 开关，§4.12）。 */
+@Composable
+private fun TranslateSettingsSheet(onCommand: (command: String, arg: String) -> Unit) {
+    val strings = LocalTranslateRailStrings.current
+    val context = LocalContext.current
+    // 组件页自己的 tick：写完设置后重读一次（写盘本身不会触发重组）。
+    var tick by remember { mutableIntStateOf(0) }
+    val config = remember(tick) { TranslateSettings.read(context) }
+    // 与 ① 段开关同一条提示：关掉之后翻译那部分整体消失，要告诉用户怎么再开回来。
+    val offNote = strings.text(TranslateRailText.NOTE_PAGE_TRANSLATION_OFF)
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        RailSegmentRow(
+            label = strings.text(TranslateRailText.LABEL_DISPLAY_MODE),
+            labels = listOf(
+                strings.text(TranslateRailText.LABEL_ORIGINAL_PLUS_TRANSLATION),
+                strings.text(TranslateRailText.LABEL_TRANSLATION_ONLY),
+            ),
+            selectedIndex = if (config.dual) 0 else 1,
+        ) { index ->
+            val value = if (index == 0) "1" else "0"
+            TranslateSettings.setDual(context, value == "1")
+            tick++
+            onCommand(TranslatePageCommands.DUAL, value)
+        }
+        RailSegmentRow(
+            label = strings.text(TranslateRailText.LABEL_STYLE_SECTION),
+            labels = listOf(
+                strings.text(TranslateRailText.LABEL_STYLE_CARD),
+                strings.text(TranslateRailText.LABEL_STYLE_UNDERLINE),
+                strings.text(TranslateRailText.LABEL_STYLE_PLAIN),
+            ),
+            selectedIndex = TranslateConfig.STYLES.indexOf(config.style).coerceAtLeast(0),
+        ) { index ->
+            val value = TranslateConfig.STYLES[index]
+            TranslateSettings.setStyle(context, value)
+            tick++
+            onCommand(TranslatePageCommands.STYLE, value)
+        }
+        RailSegmentRow(
+            label = strings.text(TranslateRailText.LABEL_TARGET_LANGUAGE),
+            labels = listOf(strings.text(TranslateRailText.LABEL_CHINESE), "English"),
+            selectedIndex = if (config.target == TranslateConfig.EN) 1 else 0,
+        ) { index ->
+            val value = if (index == 0) TranslateConfig.ZH else TranslateConfig.EN
+            TranslateSettings.setTarget(context, value)
+            tick++
+            onCommand(TranslatePageCommands.TARGET, value)
+        }
+        RailSwitchRow(
+            label = strings.text(TranslateRailText.LABEL_AUTO_TOGGLE),
+            checked = config.enabled,
+        ) { next ->
+            TranslateSettings.setEnabled(context, next)
+            tick++
+            // 总开关要**立刻**作用到当前页：只落盘不通知页面的话，会出现「开关显示已关、
+            // 页面还在翻、侧栏还在」—— 那正是用户报过的「不受控制」。
+            onCommand(if (next) TranslatePageCommands.ON else TranslatePageCommands.OFF, "")
+            if (!next) Toast.makeText(context, offNote, Toast.LENGTH_LONG).show()
+        }
+        RailSwitchRow(
+            label = strings.text(TranslateRailText.LABEL_CACHE_DISK_TOGGLE),
+            checked = config.persist,
+        ) { next ->
+            TranslateSettings.setPersist(context, next)
+            tick++
+        }
+        RailSwitchRow(
+            label = strings.text(TranslateRailText.LABEL_GUARD_TOGGLE),
+            checked = config.protect,
+        ) { next ->
+            TranslateSettings.setProtect(context, next)
+            tick++
+        }
+    }
+}
+
+/** 「代码保护」条件件的组件页：只有那一枚开关（快捷入口）。 */
+@Composable
+private fun TranslateGuardSwitch() {
+    val strings = LocalTranslateRailStrings.current
+    val context = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    val protect = remember(tick) { TranslateSettings.read(context).protect }
+    RailSwitchRow(strings.text(TranslateRailText.LABEL_GUARD_TOGGLE), protect) { next ->
+        TranslateSettings.setProtect(context, next)
+        tick++
+    }
+}
+
+@Composable
+private fun statusText(strings: TranslateRailStrings, status: String): String = when (status) {
+    TranslatePageSnapshot.STATUS_TRANSLATING -> strings.text(TranslateRailText.STATE_TRANSLATING)
+    TranslatePageSnapshot.STATUS_DONE -> strings.text(TranslateRailText.STATE_COMPLETED)
+    TranslatePageSnapshot.STATUS_AUTH -> strings.text(TranslateRailText.STATE_KEY_INVALID)
+    TranslatePageSnapshot.STATUS_QUOTA -> strings.text(TranslateRailText.STATE_QUOTA_EXHAUSTED)
+    TranslatePageSnapshot.STATUS_PAUSED -> strings.text(TranslateRailText.STATE_PAUSED)
+    TranslatePageSnapshot.STATUS_FAILED -> strings.text(TranslateRailText.STATE_TRANSLATION_FAILED)
+    else -> strings.text(TranslateRailText.STATE_IDLE)
+}
+
+@Composable
+private fun styleLabel(strings: TranslateRailStrings, style: String): String = when (style) {
+    TranslateConfig.STYLE_UNDERLINE -> strings.text(TranslateRailText.LABEL_STYLE_UNDERLINE)
+    TranslateConfig.STYLE_PLAIN -> strings.text(TranslateRailText.LABEL_STYLE_PLAIN)
+    else -> strings.text(TranslateRailText.LABEL_STYLE_CARD)
+}
+
+// ───────────────────────── 组件页里的小件（触控目标 ≥ 48dp；文字不写死色值） ─────────────────────────
+
+@Composable
+private fun TranslateProgressBar(snapshot: TranslatePageSnapshot) {
+    val total = maxOf(snapshot.candidates, snapshot.translated)
+    val fraction = if (total > 0) (snapshot.translated.toFloat() / total).coerceIn(0f, 1f) else 0f
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(Primer.Gray150),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(fraction)
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(Primer.Blue500),
+        )
+    }
+}
+
+@Composable
+private fun RailKeyValue(left: String, right: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(left, fontSize = 13.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
+        if (right.isNotEmpty()) {
+            Text(right, fontSize = 13.sp, color = Primer.TextSecondary, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun RailStatusChip(text: String) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(Primer.Gray100)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text(text, fontSize = 12.sp, color = Primer.TextSecondary, maxLines = 1)
+    }
+}
+
+/** 开关行：只有标签 + 开关（§4.12）；行高下限 48dp（§4.6）。 */
+@Composable
+private fun RailSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 14.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** 分段行：标签 + 等分分段（`:ui-kit` 的 CardSegments）。 */
+@Composable
+private fun RailSegmentRow(
+    label: String,
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, fontSize = 13.sp, color = Primer.TextSecondary)
+        CardSegments(labels = labels, selectedIndex = selectedIndex, onSelect = onSelect)
+    }
+}
+
+/** 一枚可点的整行（组件页里的操作）：命中区整行、行高下限 48dp。 */
+@Composable
+private fun RailTapRow(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Primer.Gray100)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Primer.TextPrimary)
+    }
+}

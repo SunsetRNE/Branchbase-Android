@@ -231,8 +231,8 @@
     <string name="translate_notes_title">关于沉浸式翻译</string>
     <string name="translate_notes_badge">翻译说明</string>
     <string name="translate_notes_scope">生效范围：自述文件、议题 / PR 主帖、发布说明等正文页；评论区暂不译。</string>
-    <string name="translate_notes_entry">开启入口只有本页的「自动翻译正文」：开启后正文页出现可移动悬浮球，单击展开翻译工具菜单。</string>
-    <string name="translate_notes_panel">菜单里有进度、常用开关、翻译全文 / 清空本页译文；「本页翻译」一关悬浮球立刻收起，要再开回本页开总开关。</string>
+    <string name="translate_notes_entry">开启入口只有本页的「自动翻译正文」：开启后正文页侧边出现工作栏，展开后是翻译的组件与操作。</string>
+    <string name="translate_notes_panel">工作栏里有进度、常用开关、翻译全文 / 清空本页译文；「本页翻译」一关翻译那部分立刻收起，要再开回本页开总开关。</string>
     <string name="translate_notes_batch">整页候选文本少于 5000 字符时一次翻完，更长时按视口滚动逐段翻译（省额度）。</string>
     <string name="translate_notes_service">MyMemory 免费匿名（约 5000 词 / 天）；外部模型接入需填写密钥、按 token 计费。额度用尽 / Key 无效 / 连续失败会自动暂停并提示。</string>
     <string name="translate_notes_mix">中英混排：只翻外语片段最省额度；整段一起翻会把中文再翻一遍、质量更差；混排不翻最保守。</string>
@@ -246,7 +246,7 @@
     <string name="translate_testing">测试中…</string>
     <string name="translate_guard_toggle">保护代码与链接</string>
     <string name="translate_cache_section">译文缓存</string>
-    <string name="translate_auto_toggle_desc">关闭后正文页停止翻译，悬浮球收起</string>
+    <string name="translate_auto_toggle_desc">关闭后正文页停止翻译，侧边工作栏收起</string>
     <string name="action_show">显示</string>
     <string name="translate_cache_clear">清空译文缓存</string>
     <string name="translate_service_section">翻译服务</string>
@@ -255,6 +255,20 @@
     <string name="translate_quality_section">翻译质量</string>
     <string name="translate_guard_toggle_desc">URL、@提及、#编号译后原样还原</string>
     <string name="translate_title">沉浸式翻译</string>
+    <!-- ── 侧边工作栏（481）：组件名 / 条件件 / 读屏 / 设置入口 ── -->
+    <string name="rail_component_data">数据</string>
+    <string name="rail_component_actions">操作</string>
+    <string name="rail_component_images">看图</string>
+    <string name="rail_component_code_guard">代码保护</string>
+    <string name="rail_component_shards">分片进度</string>
+    <string name="rail_images_count">本页图片 %1$s 张</string>
+    <string name="rail_shards_pending">待译 %1$s 段</string>
+    <string name="rail_a11y_translation_failed">侧边工作栏：翻译失败</string>
+    <string name="rail_settings_title">侧边工作栏</string>
+    <string name="rail_expand">展开侧栏</string>
+    <string name="rail_dock_side">停靠边</string>
+    <string name="rail_dock_left">左侧</string>
+    <string name="rail_dock_right">右侧</string>
     <string name="translate_mode_only">仅显示译文</string>
     <string name="translate_style_card_desc">蓝边框 + 浅灰底（默认）</string>
     <string name="translate_cache_with_status" translatable="false">%1$s · %2$s</string>
@@ -1309,11 +1323,8 @@
     <string name="confirm_clear_finished_body">将清理 %1$s 条已结束记录，保留 %2$s 个运行中任务。</string>
     <string name="label_task_details">任务详情</string>
     <string name="action_delete_record">删除记录</string>
-    <string name="label_quick_settings">快捷设置</string>
-    <string name="label_actions">操作</string>
     <string name="label_service">服务：%1$s</string>
     <string name="label_chars_percent">%1$s 字符 · %2$s%%</string>
-    <string name="action_reset_bubble">重置悬浮球</string>
     <string name="label_original_plus_translation">原文+译文</string>
     <string name="state_idle">空闲</string>
     <string name="state_key_invalid">Key 无效</string>
@@ -1321,15 +1332,13 @@
     <string name="label_translation_only">仅译文</string>
     <string name="label_translate_this_page">本页翻译</string>
     <string name="action_clear_page_translations">清空本页译文</string>
-    <string name="note_page_translation_off">已关闭本页翻译，悬浮球已收起；重新开启：设置 → 沉浸式翻译 → 自动翻译正文</string>
+    <string name="note_page_translation_off">已关闭本页翻译，侧边工作栏已收起；重新开启：设置 → 沉浸式翻译 → 自动翻译正文</string>
     <string name="state_translation_failed">翻译失败</string>
-    <string name="label_page_progress">本页进度</string>
     <string name="action_translate_all">翻译全文</string>
     <string name="state_paused">已暂停</string>
     <string name="label_chinese">中文</string>
     <string name="label_target_language_style">目标：%1$s · %2$s</string>
     <string name="state_translating">翻译中…</string>
-    <string name="note_more_settings_path">更多设置：App「设置 → 沉浸式翻译」</string>
     <string name="state_quota_exhausted">额度用尽</string>
     <string name="action_translate_viewport">翻译当前视口</string>
     <string name="state_no_matching_logs">（无匹配日志）</string>
@@ -1834,7 +1843,6 @@
     <string name="weekday_fri_short">五</string>
     <string name="weekday_wed_short">三</string>
     <string name="weekday_mon_short">一</string>
-    <string name="bubble_translate_char">译</string>
     <!--
         「星标」在本项目里有三种**不同**语义，共用一条会译错，故拆成三条：
         - nav_starred  页面标题（与 nav_projects 配对）

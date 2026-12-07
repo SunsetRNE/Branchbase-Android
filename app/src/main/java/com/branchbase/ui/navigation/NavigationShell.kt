@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.branchbase.theme.Primer
 import com.branchbase.ui.adaptive.AdaptiveContent
 import com.branchbase.ui.adaptive.LocalLayoutPlan
+import com.branchbase.ui.rail.FloatingBarReservedRuntime
 import com.branchbase.uikit.navigation.rememberImeVisible
 import com.branchbase.uikit.theme.ElementMotion
 import com.branchbase.uikit.theme.MotionRuntime
@@ -211,6 +213,17 @@ private fun FloatingNavigationShell(
     val reservedBottom = with(density) {
         if (barHeightPx > 0) barHeightPx.toDp() else navPlan.height + navPlan.verticalSlot * 2
     }
+
+    // 侧边工作栏挂在**根层**（在壳子之外），读不到下面那个 Provider —— 同一个合成值另写一份
+    // 进进程级运行时，根层再下发一份同名 local（`FloatingBarReservedRuntime` 的注释）。
+    // 声明与下面那行 `provides` 一个字不动：三支源码级钉子因此一支都不撞。
+    // ⚠️ 合成值必须与下面那行 `provides` **完全同值**（只按 imeVisible 翻 0）：三个壳
+    // （主界面 / 仓库页 / 个人页）同时在组合树里，谁最后重组谁写进进程级 state；多带一个
+    // `!barVisible` 条件的话，外层壳（仓库页是 MainScreen 的 PageSwitcher 里的一页，外层
+    // `barVisible` 恒为 false）单独重组一次就把值写成 0 —— 根层读到 0，侧栏底边掉到屏幕底、
+    // 从底栏底下穿过去。三个壳的栏几何一致，所以不需要按页面活跃门控。
+    val railReserved = if (imeVisible) 0.dp else reservedBottom
+    SideEffect { FloatingBarReservedRuntime.reserved = railReserved }
 
     Box(modifier = modifier.fillMaxSize().background(containerColor)) {
         Box(

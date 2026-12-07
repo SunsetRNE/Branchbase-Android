@@ -344,6 +344,52 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       **留给落地单**：规格 §7.3.2 / §7.4.1 / §7.5.1 / §7.6.1 / §7.7.1 各节的待答（① 段注册顺序、② 段滚动与选中项可见性、
       「更多」分组、「已有自己的复刻」的数据源、提示形态、二次判定时机、同名仓库查询口径与防抖、改名弹窗命名规则等）。
 
+⑬ **三段式侧边工作栏：容器 + 翻译宿主落地**（2026-12-07，versionCode 481）：480 的设计单落到代码的**第一半** ——
+   侧栏容器进 `:ui-kit`，`:translate` 升级成带界面的模块并接上翻译宿主，`:app` 新增根层宿主；
+   旧的翻译悬浮球 / 工具面板**整块替换**（不是搬）。**Git 宿主换载体在 482**（与本单同批 / 紧接）。
+   ① **契约先行**：规格 §6.2.1 定稿容器公开 API —— 状态机纯函数（`railDepth` / `railBack` / `railCollapse` / `railSelect` /
+      `railOpenSub` / `railCloseSheet` / `railAfterDeclarationChange` / `selectedComponentOf` / `railDirection` / `railStageLogName`）、
+      注册项（`RailFixedItem.Switch / Capsule` / `RailComponent` / `RailSubPage` / `RailSheetScope` / `RailAction` / `RailMoreEntry` /
+      `RailBadge` / `RailContribution`）、合并与槽位纯函数（`mergeRailItems` / `layoutRailActions` / `railComponentsNeedScroll`）、
+      `SideRail(...)`（**状态上提；容器零返回键代码、零日志、无 `R`、不 import 任何 `:app` / `:translate` 类型**）。
+      九条待答全部落地：能默认的写回 §7.3.2 / §7.4.1 / §7.6.1 / §7.7.1 的「落地单答案」，两条由**用户补充裁决**
+      （§7.7 第 20 条：新增最小 Rust 远端能力保留原远端为 `upstream` + 失败回滚；§7.5.1 第 3 条：403 = Rust 稳定码 + 壳侧重查权限），
+      落地单默认收在 **§7.8**（12 条）。
+   ② **容器**（`:ui-kit` 新包 `com.branchbase.uikit.rail`，6 个文件）：三段版式（本体 60 dp / 图标 20 dp / 格高 52 dp /
+      握柄视觉 6×44 dp 命中区 48×56 dp / 组件页宽 `max(268, min(360, 屏宽 × 2/3))` / 状态胶囊两行 ≤ 52 dp、文字不随 fontScale）、
+      组件页 + 遮罩（根层自绘、盖住悬浮底栏、**不是 Dialog / Popup**）、② 段不足一屏不拉伸 + 超过一屏才滚 + 边缘渐隐 +
+      **选中项自动滚回可见区**、③ 段 4 个动作位（含 pinned 空槽）+ 1 枚宿主级「更多」、错峰入场走
+      `ElementMotion.BUBBLE_MS` + `index × STAGGER_MS`（`STAGGER_MS` 第一次有消费者，**只改注释不改数值**）、
+      语义 `selectableGroup()` + `Role.Tab`（**Compose 1.10.3 没有 `Role.TabList`**，规格 §4.11 已改）、底色用既有角色
+      （浅 `Primer.Gray150` / 深 `Primer.BackgroundSecondary`）。
+   ③ **翻译宿主**：`:translate` 依赖升级（Compose + `:ui-kit` + `:theme-api`，方向仍单向）；三组件（数据 / 设置 / 操作）+
+      三个条件件（看图 / 代码保护 / 分片进度；`TranslatePageSnapshot` 加 4 个带默认值字段、页面脚本补统计与上报）+
+      动作段（「重试」固定槽位 / 「清空本页译文」）+ ① 段「本页翻译」开关；文案经 `TranslateRailText` / `TranslateRailStrings`
+      由壳**穷尽 `when`** 映射到 `:app` 的 `R.string`（模块不建 res、不复制文案）；宿主缝 `TranslateBubbleSession`
+      **只加带默认值的 `pageKey(owner)`**，既有签名一个字未动；页面活跃由壳侧单独跟踪（保活 Tab 下 `bind` / `unbind` 不随可见性）。
+   ④ **根层宿主**（`:app`）：`ui/rail/SideRailHost.kt` 挂根层（**只挂一个** `PageBackHandler(enabled = railDepth(stage) > 0)`、
+      组件页打开时正文子树 `hiddenLayerIsolation`、`pageToken` 变化整体收起）、让位值经进程级 `FloatingBarReservedRuntime`
+      送到根层再下发一份同名 local（**声明与壳内 `provides` 一个字未动 → `FloatingLayeringTest` / `GlassBackdropTest` 第十三条 /
+      `ImeInsetsTest` 三支一支不撞**）、日志锚点 `侧边栏`（`LOG_ANCHORS` 双向）、设置 → 侧边工作栏 → 停靠边；
+      `ui/translate/TranslateBubble.kt`（651 行）整块替换为 `TranslateRailHost.kt` + `TranslateRailStrings.kt`。
+   ⑤ **钉子**：新增 `SideRailStageTest` / `SideRailRegistryTest`（`:ui-kit`）、`SideRailWiringTest` / `SideRailInsetsTest`（`:app`）、
+      `TranslateHostSeamTest`（`:feature-browse`）、`TranslateRailComponentsTest`（`:translate`）；改 `UiTextResourcesTest`（源文件路径）、
+      `I18nUiTextTest` / `LargeTextLayoutTest`（登记新文件）、`SettingsSpecTest`（新设置页）、`TranslatePageProtocolTest`（+2 例）；
+      `tools/i18n/strings.tsv` 同步（删 6 条陈旧行、补 13 条）。
+   ⑥ **走查**：一只只读走查代理审过 481 的全部改动，三处**会崩 / 会错行为**的已修 ——
+      `LocalTranslateRailStrings` 的 Provider 必须在段内容调用点**之前**（否则正文页一开翻译就崩）、
+      让位值必须与壳内 `provides` **同值**（外层壳 `barVisible` 恒 false 会把它写成 0 → 侧栏从底栏底下穿过去）、
+      保活 Tab 切回已翻译页时宿主快照被清空且页面不再上报（`AppBubbleSession` 缓存并重放最后一次快照）；
+      另修：设置页改停靠边同进程不生效（`SideRailDockRuntime`）、错峰被下一次重组腰斩、握柄展开 / 收起瞬移、
+      不可用项点击可能无事发生、退场期 `onDeclaredMissing` 回头改状态。
+   ⑦ **实测**：`:app` **1698 / 0 / 1**（479 基线 1672 / 0 / 1）、`:ui-kit` **92 / 0 / 0**（基线 64）、
+      `:translate` **179 条**（9 条中文方法名红测是已知问题）、`:feature-browse` **160 / 0 / 0**；
+      `assembleDebug` 成功（**34,780,964 B**，`versionCode=481`，class_defs 26,068、`Lcom/branchbase/*` 7,372）；
+      `check-i18n.py --min-coverage 100` / `variants-test.sh` / `variant-matrix.py --check` 通过；
+      perfBeta 本机**未跑**（CI Beta 覆盖）。**改变了模块 ABI**（`:ui-kit` 新增 `rail` 包；`:translate` 新增公开 Compose API；
+      `:feature-browse` 的 `TranslateBubbleSession` 多一个带默认值的方法）。**真机未验**（根层 `PageBackHandler` 优先级、
+      modal 组件页 + tablist 的焦点顺序、`hiddenLayerIsolation` 盖住整棵正文子树、握柄拖动 vs 系统侧滑返回、让位线在真机三壳切换下的稳定性）。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -1979,8 +2025,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：480 → 424）
+## 三、`versionCode` 流水（当前：481 → 424）
 
+- **481**：三段式侧边工作栏的**容器（`:ui-kit` 新包 `com.branchbase.uikit.rail`）+ 翻译宿主（`:translate` 依赖升级 + `:app` 根层宿主）落地** ——
+  480 设计单落代码的第一半；旧翻译悬浮球 / 工具面板整块替换；契约先行（规格 §6.2.1），九条待答全部落地（§7.3.2 / §7.4.1 /
+  §7.5.1 / §7.6.1 / §7.7.1 + §7.8 默认 12 条）；`:app` 1698 / 0 / 1、`:ui-kit` 92 / 0 / 0、`:translate` 179（9 条已知红测）、
+  `:feature-browse` 160 / 0 / 0；`assembleDebug` 34,780,964 B；**改变了模块 ABI**；真机未验。Git 宿主换载体在 **482**（同批 / 紧接）。
 - **480**：三段式侧边工作栏的**设计与规格（代码未落地）** —— 翻译悬浮球与 Git 贴底抽屉都重绘为
   ① 握柄段 / ② 组件段 / ③ 动作段；**用户六轮裁决共 27 条**（覆盖 / 组件页宽 `max(268, min(360, 屏宽 × 2/3))` /
   Git 本轮就换载体 / 容器共用放 `:ui-kit` / 动作段 拉取·推送·提交·更多 / 停靠默认右；侧栏挂根层 / 「推送」二级展开 /

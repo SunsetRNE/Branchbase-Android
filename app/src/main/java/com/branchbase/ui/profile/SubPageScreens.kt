@@ -196,6 +196,8 @@ enum class SubPage(val label: String) {
     Theme("主题"),
     Monitor("应用监控"),
     DefaultBehavior("默认行为"),
+    // 侧边工作栏（481）：停靠边的非手势出口（TalkBack 下握柄拖不动）。
+    SideRail("侧边工作栏"),
 }
 
 // ───────────────────────── 缓存机制（内存缓存 + TTL 过期） ─────────────────────────
@@ -644,6 +646,7 @@ fun SettingsScreen(
     onOpenLanguage: () -> Unit,
     onOpenTheme: () -> Unit,
     onOpenMonitor: () -> Unit,
+    onOpenSideRail: () -> Unit,
     onLogout: () -> Unit,
 ) {
     LaunchedEffect(Unit) { Logger.ui("进入设置页", "Compose") }
@@ -817,6 +820,19 @@ fun SettingsScreen(
                         tint = TintRole.ACCENT,
                         name = stringResource(R.string.translate_title),
                         onClick = onOpenTranslate,
+                        divider = false,
+                    )
+                }
+            }
+
+            // ── ④′ 侧边工作栏：停靠边的非手势出口（TalkBack 下握柄拖不动）──
+            item {
+                SettingsSection {
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.Dashboard,
+                        tint = TintRole.ACCENT,
+                        name = stringResource(R.string.rail_settings_title),
+                        onClick = onOpenSideRail,
                         divider = false,
                     )
                 }

@@ -56,6 +56,10 @@
     // 本页候选统计（段数 + 字符数）：决定「一次翻完还是视口优先」，也是面板进度的来源
     candidates: { count: 0, chars: 0 },
     longPage: false,
+    // 条件件三量（481）：图片数 / 候选里代码与链接的字符占比；长文标记用上面的 longPage。
+    // 统计失败时保持 0 —— 原生侧按「条件不成立」处理，缺席不留痕。
+    images: 0,
+    codeRatio: 0,
     seq: 0,
     callbacks: {},
     queue: [],
@@ -238,7 +242,12 @@
       status: deriveStatus(),
       translated: state.count || 0,
       candidates: (state.candidates && state.candidates.count) || 0,
-      chars: (state.candidates && state.candidates.chars) || 0
+      chars: (state.candidates && state.candidates.chars) || 0,
+      // 条件件（看图 / 代码保护 / 分片进度）的判据；原生侧按不可信输入解析，缺字段走默认。
+      images: state.images || 0,
+      codeRatio: state.codeRatio || 0,
+      longPage: state.longPage === true,
+      pending: (state.queue && state.queue.length) || 0
     };
   }
 

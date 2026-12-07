@@ -2,6 +2,7 @@ package com.branchbase.ui.repository
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.branchbase.browse.BrowseEnhancements
@@ -25,11 +26,12 @@ import com.branchbase.translate.TranslatePageSnapshot
 import com.branchbase.translate.TranslateRuntime
 import com.branchbase.translate.TranslateSettings
 import com.branchbase.ui.log.Logger
+import com.branchbase.ui.navigation.LocalPageActive
 import com.branchbase.ui.navigation.LiveBackdropGate
 import com.branchbase.ui.settings.FontPick
 import com.branchbase.ui.settings.FontRuntime
-import com.branchbase.ui.translate.LocalTranslateBubbleHost
-import com.branchbase.ui.translate.TranslateBubbleHost
+import com.branchbase.ui.translate.LocalTranslateRailHost
+import com.branchbase.ui.translate.TranslateRailHost
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -64,14 +66,26 @@ fun ReadmeWebView(
     token: String,
     onLinkClick: (Destination) -> Unit,
     holder: ReadmeViewHolder? = null,
+    /**
+     * 页面身份（侧栏的组件段按页面类型声明需要它；`null` = 未知页面）。
+     *
+     * 带默认值，所以 5 处调用点不传也照旧编译；`:feature-browse` 的宿主缝只多了一个
+     * 带默认值的 `pageKey` 方法（`TranslateBubbleSession`），既有签名一个字没动。
+     */
+    pageKey: String? = null,
 ) {
-    // 悬浮球宿主是 CompositionLocal（MainActivity 建、TranslateBubble 渲染），按组合取值；
-    // Context 只用来读翻译设置（bind 时要一份设置镜像），取 applicationContext 免得跟着页面泄漏
-    val bubble = LocalTranslateBubbleHost.current
+    // 侧栏宿主是 CompositionLocal（MainActivity 建、SideRailHost 渲染），按组合取值；
+    // Context 只用来读翻译设置，取 applicationContext 免得跟着页面泄漏
+    val bubble = LocalTranslateRailHost.current
     val context = LocalContext.current
-    val enhancements = remember(bubble, context) {
-        AppBrowseEnhancements(bubble, context.applicationContext)
+    val enhancements = remember(bubble, context, pageKey) {
+        AppBrowseEnhancements(bubble, context.applicationContext, pageKey)
     }
+    // 保活 Tab 下 `bind` / `unbind` 不随可见性变（模块的 DisposableEffect 键里没有可见性），
+    // 所以「当前页是不是可见页」由壳在这里显式推给宿主 —— 否则侧栏会继续画在别的 Tab 上。
+    val pageActive = LocalPageActive.current
+    val session = remember(enhancements) { enhancements.translate.bubble as? AppBubbleSession }
+    LaunchedEffect(session, pageActive) { session?.setPageActive(pageActive) }
     com.branchbase.ui.repository.ReadmeWebView(
         html = html,
         host = host,
@@ -142,19 +156,21 @@ private fun FontPick.toBrowse(): BrowseFontPick = when (this) {
 
 /** 标准版的增强：真实翻译 + 应用内看图。 */
 internal class AppBrowseEnhancements(
-    bubble: TranslateBubbleHost?,
+    bubble: TranslateRailHost?,
     context: Context,
+    pageKey: String? = null,
 ) : BrowseEnhancements {
 
-    override val translate: TranslateHost = AppTranslateHost(bubble, context)
+    override val translate: TranslateHost = AppTranslateHost(bubble, context, pageKey)
 
     override val images: ImageHost = AppImageHost
 }
 
-/** `:translate` 的全部接线：资产装载 / 桥 / 命令 JS / 快照解析 / 悬浮球会话。 */
+/** `:translate` 的全部接线：资产装载 / 桥 / 命令 JS / 快照解析 / 侧栏宿主会话。 */
 private class AppTranslateHost(
-    bubble: TranslateBubbleHost?,
+    bubble: TranslateRailHost?,
     private val context: Context,
+    pageKey: String?,
 ) : TranslateHost {
 
     // 设置在这里读（模块不需要知道翻译怎么实现）；首次装载会读盘，调用点已在 IO 上
@@ -178,28 +194,70 @@ private class AppTranslateHost(
 
     override fun commandJs(command: String, arg: String): String = TranslatePageCommands.js(command, arg)
 
-    override val bubble: TranslateBubbleSession? = bubble?.let { AppBubbleSession(it, context) }
+    override val bubble: TranslateBubbleSession? = bubble?.let { AppBubbleSession(it, pageKey) }
 }
 
-/** 悬浮球宿主（原生 Compose）→ 模块侧的会话接口。 */
-private class AppBubbleSession(
-    private val host: TranslateBubbleHost,
-    private val context: Context,
+/** 侧栏宿主（原生 Compose）→ 模块侧的会话接口。 */
+internal class AppBubbleSession(
+    private val host: TranslateRailHost,
+    private val key: String?,
 ) : TranslateBubbleSession {
 
+    /** 这一页的 WebView 实例与命令通道（`setPageActive` 重新接管绑定时要用）。 */
+    private var boundOwner: Any? = null
+    private var boundSend: ((command: String, arg: String) -> Unit)? = null
+
+    /**
+     * 这一页最后一次上报的快照。
+     *
+     * 「重新接管绑定」会把宿主快照重置成默认（`bind` 里 `snapshot = TranslatePageSnapshot()`），
+     * 而页面脚本既没有 `visibilitychange` 重报、也没有周期上报 —— 不补回去的话，切回一个
+     * 保活的已翻译 Tab 之后侧栏**再也出不来**（`snapshot.on` 恒为 false）。`unbind` 时清空：
+     * 那一页的 WebView 已经销毁，旧快照不该被下一任页面拿去冒充。
+     */
+    private var lastSnapshot: TranslatePageSnapshot? = null
+
+    /** 最近一次下发的页面活跃（`bind` 里重新应用一次，与「模块先 bind、外层后跑」的顺序解耦）。 */
+    private var lastActive: Boolean = false
+
     override fun bind(owner: Any, send: (command: String, arg: String) -> Unit) {
-        host.bind(
-            owner = owner,
-            settings = TranslateSettings.read(context),
-            send = send,
-        )
+        boundOwner = owner
+        boundSend = send
+        host.bind(owner = owner, pageKey = key, send = send)
+        // 模块的 DisposableEffect 先 bind、外层 LaunchedEffect 后跑：把最近一次活跃重新应用一次，
+        // 不依赖两边的执行顺序。
+        if (lastActive) host.setPageActive(owner = owner, active = true, pageKey = key, send = send)
     }
 
-    override fun unbind(owner: Any) = host.unbind(owner)
+    override fun unbind(owner: Any) {
+        if (boundOwner !== owner) return
+        boundOwner = null
+        boundSend = null
+        lastSnapshot = null
+        host.unbind(owner)
+    }
 
     override fun update(owner: Any, snapshotJson: String) {
         // 页面是 GitHub 的 HTML（可能被第三方脚本影响）：快照一律按不可信输入解析，失败保留上一次
-        TranslatePageSnapshot.parse(snapshotJson)?.let { host.update(owner, it) }
+        TranslatePageSnapshot.parse(snapshotJson)?.let {
+            lastSnapshot = it
+            host.update(owner, it)
+        }
+    }
+
+    override fun pageKey(owner: Any): String? = key
+
+    /**
+     * 这一页的可见性变了（保活 Tab）：活跃时**重新接管**绑定 —— 上一任 owner 的页面解绑后
+     * 宿主会空出来，不接管的话「从子页回来侧栏就消失了」。
+     */
+    fun setPageActive(active: Boolean) {
+        val owner = boundOwner ?: return
+        val send = boundSend ?: return
+        lastActive = active
+        host.setPageActive(owner = owner, active = active, pageKey = key, send = send)
+        // 重新接管绑定会把宿主快照清空：把这一页最后上报的快照补回去（页面不会自己重报）。
+        if (active) lastSnapshot?.let { host.update(owner, it) }
     }
 }
 

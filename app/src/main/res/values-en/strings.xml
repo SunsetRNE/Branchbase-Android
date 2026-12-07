@@ -222,8 +222,8 @@
     <string name="translate_notes_title">About immersive translation</string>
     <string name="translate_notes_badge">Translation help</string>
     <string name="translate_notes_scope">Applies to README, issue / PR bodies and release notes; comments are not covered yet.</string>
-    <string name="translate_notes_entry">The only entry point is “Auto-translate article text” here: article pages then show a draggable button that opens the translation tools.</string>
-    <string name="translate_notes_panel">The panel has progress, common switches and translate all / clear this page. Turning off “Translate this page” hides the button; turn the master switch back on here to bring it back.</string>
+    <string name="translate_notes_entry">The only entry point is “Auto-translate article text” here: article pages then show a side rail that expands to the translation components and actions.</string>
+    <string name="translate_notes_panel">The rail has progress, common switches and translate all / clear this page. Turning off “Translate this page” hides the translation part; turn the master switch back on here to bring it back.</string>
     <string name="translate_notes_batch">Pages under 5000 candidate characters are translated in one go; longer pages are translated segment by segment as you scroll (to save quota).</string>
     <string name="translate_notes_service">MyMemory is free and anonymous (about 5000 words/day); external models need your key and are billed per token. Quota, key or repeated failures pause translation with a hint.</string>
     <string name="translate_notes_mix">Mixed text: snippets only saves the most quota; whole paragraph translates Chinese again with worse quality; skipping mixed paragraphs is the most conservative.</string>
@@ -237,7 +237,7 @@
     <string name="translate_testing">Testing…</string>
     <string name="translate_guard_toggle">Protect code and links</string>
     <string name="translate_cache_section">Translation cache</string>
-    <string name="translate_auto_toggle_desc">Off: pages stop translating, button hides</string>
+    <string name="translate_auto_toggle_desc">Off: pages stop translating, side rail hides</string>
     <string name="action_show">Show</string>
     <string name="translate_cache_clear">Clear translation cache</string>
     <string name="translate_service_section">Translation service</string>
@@ -246,6 +246,20 @@
     <string name="translate_quality_section">Translation quality</string>
     <string name="translate_guard_toggle_desc">URLs, @mentions, #numbers restored</string>
     <string name="translate_title">Immersive translation</string>
+    <!-- ── Side rail (481): component names / conditional items / screen reader / settings entry ── -->
+    <string name="rail_component_data">Data</string>
+    <string name="rail_component_actions">Actions</string>
+    <string name="rail_component_images">View images</string>
+    <string name="rail_component_code_guard">Code protection</string>
+    <string name="rail_component_shards">Shard progress</string>
+    <string name="rail_images_count">%1$s images on this page</string>
+    <string name="rail_shards_pending">%1$s segments queued</string>
+    <string name="rail_a11y_translation_failed">Side rail: translation failed</string>
+    <string name="rail_settings_title">Side rail</string>
+    <string name="rail_expand">Expand the side rail</string>
+    <string name="rail_dock_side">Dock side</string>
+    <string name="rail_dock_left">Left</string>
+    <string name="rail_dock_right">Right</string>
     <string name="translate_mode_only">Translation only</string>
     <string name="translate_style_card_desc">Blue border + light grey fill (default)</string>
     <string name="translate_status_auth_failed">API key invalid or not configured</string>
@@ -1301,11 +1315,8 @@
     <string name="confirm_clear_finished_body">This clears %1$s finished records and keeps %2$s running tasks.</string>
     <string name="label_task_details">Task details</string>
     <string name="action_delete_record">Delete record</string>
-    <string name="label_quick_settings">Quick settings</string>
-    <string name="label_actions">Actions</string>
     <string name="label_service">Service: %1$s</string>
     <string name="label_chars_percent">%1$s characters · %2$s%%</string>
-    <string name="action_reset_bubble">Reset the floating button</string>
     <string name="label_original_plus_translation">Original + translation</string>
     <string name="state_idle">Idle</string>
     <string name="state_key_invalid">Invalid key</string>
@@ -1313,15 +1324,13 @@
     <string name="label_translation_only">Translation only</string>
     <string name="label_translate_this_page">Translate this page</string>
     <string name="action_clear_page_translations">Clear this page\'s translations</string>
-    <string name="note_page_translation_off">Translation for this page is off and the floating button is hidden. To turn it back on: Settings → Immersive translation → Auto-translate article text</string>
+    <string name="note_page_translation_off">Translation for this page is off and the side rail is hidden. To turn it back on: Settings → Immersive translation → Auto-translate article text</string>
     <string name="state_translation_failed">Translation failed</string>
-    <string name="label_page_progress">This page\'s progress</string>
     <string name="action_translate_all">Translate all</string>
     <string name="state_paused">Paused</string>
     <string name="label_chinese">Chinese</string>
     <string name="label_target_language_style">Target: %1$s · %2$s</string>
     <string name="state_translating">Translating…</string>
-    <string name="note_more_settings_path">More settings: app Settings → Immersive translation</string>
     <string name="state_quota_exhausted">Quota exhausted</string>
     <string name="action_translate_viewport">Translate the current viewport</string>
     <string name="state_no_matching_logs">(no matching logs)</string>
@@ -1834,7 +1843,6 @@
     <string name="weekday_fri_short">Fri</string>
     <string name="weekday_wed_short">Wed</string>
     <string name="weekday_mon_short">Mon</string>
-    <string name="bubble_translate_char">Tr</string>
     <!--
         "星标" carries three distinct senses in this project; sharing one entry would mistranslate,
         so it is split three ways:

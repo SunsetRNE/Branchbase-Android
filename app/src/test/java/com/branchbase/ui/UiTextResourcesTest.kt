@@ -76,8 +76,19 @@ class UiTextResourcesTest {
 
     @Test
     fun `翻译样式_任务默认详情_安装提示走资源`() {
-        val translate = source("src/main/java/com/branchbase/ui/translate/TranslateBubble.kt")
-        assertFalse("翻译样式标签不许写死中文", translate.contains("-> \"下划线\""))
+        // 481：悬浮球 + 工具面板整块换成了侧边工作栏，宿主文件改名（TranslateBubble.kt →
+        // TranslateRailHost.kt / TranslateRailStrings.kt）。样式标签现在由 :translate 的侧栏段内容
+        // 经 `TranslateRailText` 出 key、壳侧穷尽 when 映射到 R.string —— 判据从「源码里不许写死
+        // 中文」改成「映射表里不许把 key 映到别的东西」，文件也指向新的映射表。
+        val strings = source("src/main/java/com/branchbase/ui/translate/TranslateRailStrings.kt")
+        assertFalse("翻译样式标签不许写死中文", strings.contains("-> \"下划线\""))
+        listOf(
+            "TranslateRailText.LABEL_STYLE_UNDERLINE -> stringResource(R.string.translate_style_underline)",
+            "TranslateRailText.LABEL_STYLE_CARD -> stringResource(R.string.translate_style_card)",
+            "TranslateRailText.LABEL_STYLE_PLAIN -> stringResource(R.string.translate_style_plain)",
+        ).forEach { mapping ->
+            assertTrue("样式标签必须映射到既有资源：$mapping", strings.contains(mapping))
+        }
 
         val taskStore = source("src/main/java/com/branchbase/ui/task/TaskStore.kt")
         listOf(

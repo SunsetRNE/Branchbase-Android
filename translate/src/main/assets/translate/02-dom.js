@@ -268,6 +268,36 @@
   }
 
   /**
+   * 条件件要用的统计（481）：本页图片数 + 候选文本里「代码与链接」的字符数。
+   *
+   * 为什么单独一个函数：`candidates()` 只算「值得翻的段落」，而条件件要的是
+   * 「这一页有没有图片」「代码占多少」—— 两件事的扫描范围不同，混在一起会让
+   * 进度条与条件件互相污染。纯查询、无副作用。
+   */
+  function pageStats() {
+    var imgs = document.querySelectorAll('img');
+    var images = 0;
+    for (var i = 0; i < imgs.length; i++) {
+      var img = imgs[i];
+      if (img.getAttribute('src') || img.getAttribute('data-src')) images++;
+    }
+    var nodes = document.querySelectorAll(SELECTOR);
+    var chars = 0, codeChars = 0;
+    for (var j = 0; j < nodes.length; j++) {
+      if (isSkipped(nodes[j])) continue;
+      var text = candidateText(nodes[j]);
+      if (!text) continue;
+      chars += text.length;
+      // 行内代码与链接：占位符保护最容易出错的两类内容
+      var marks = nodes[j].querySelectorAll('code, a');
+      for (var k = 0; k < marks.length; k++) {
+        codeChars += IT.util.normalize(marks[k].textContent || '').length;
+      }
+    }
+    return { images: images, chars: chars, codeChars: codeChars };
+  }
+
+  /**
    * 清空本页译文（面板上的「清空本页译文」）。
    *
    * 与「关闭翻译」不同：关只是用 CSS 藏起来（元素还在，重开秒出）；
@@ -308,6 +338,7 @@
     disconnect: disconnect,
     insert: insert,
     candidates: candidates,
+    pageStats: pageStats,
     clear: clear,
     selector: SELECTOR,
     skipSelector: SKIP_SELECTOR

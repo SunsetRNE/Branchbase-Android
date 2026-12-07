@@ -117,6 +117,13 @@ class I18nUiTextTest {
         "src/main/java/com/branchbase/ui/auth/BrandMoment.kt",
         "src/main/java/com/branchbase/ui/auth/ScopeCheck.kt",
         "src/main/java/com/branchbase/ui/auth/ScopeScreens.kt",
+        // 481 / 侧边工作栏：这四个文件里没有界面中文（文案全部走资源或经 key 映射）。
+        // `SideRailHost.kt` / `SideRailScreen.kt` **不在**这份清单里 —— 它们带固定中文的
+        // 日志（tag 与日志正文按约定固定中文，见规范 §7），登记进来要先放宽 `logLabel` 那个例外。
+        "src/main/java/com/branchbase/ui/translate/TranslateRailHost.kt",
+        "src/main/java/com/branchbase/ui/translate/TranslateRailStrings.kt",
+        "src/main/java/com/branchbase/ui/rail/FloatingBarReservedRuntime.kt",
+        "src/main/java/com/branchbase/ui/rail/SideRailDock.kt",
     )
 
     @Test

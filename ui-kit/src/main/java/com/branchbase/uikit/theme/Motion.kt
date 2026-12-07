@@ -119,7 +119,13 @@ object ElementMotion {
     /** 气泡弹层（从锚点角落缩放 + 淡入）的时长。 */
     const val BUBBLE_MS = 180
 
-    /** 气泡内多个条目逐条入场的间隔。 */
+    /**
+     * 图标列**自上而下错峰入场**的间隔（侧栏组件段 / 动作段是它的消费者）：
+     * 第 `index` 枚的延迟 = `index × STAGGER_MS`。
+     *
+     * 单枚时长配 [BUBBLE_MS]；调用处不写数字。数值按「几枚图标读完仍是一次出现」推的，
+     * 真机上要按观感与帧率复核（`docs/specs/side-rail-design.md` §4.3 / §8）。
+     */
     const val STAGGER_MS = 28
 
     /**

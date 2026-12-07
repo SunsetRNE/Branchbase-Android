@@ -1,6 +1,6 @@
 # 三段式侧边工作栏（侧栏 / 组件页 / 动作）· 设计与规格
 
-> **状态（2026-12-07）：只出设计与规格，代码未落地。** 本文件是这一形态的**唯一正文**；
+> **状态（2026-12-07）：设计已定；代码分两单落地 —— 481（容器 + 翻译宿主）已落地，482（Git 宿主换载体 + 无写权限补全）紧接。** 本文件是这一形态的**唯一正文**；
 > `docs/specs/modules-design.md` §1 与 `docs/specs/git-mode-design.md` §12 只留指针，不重复正文。
 >
 > **裁决（2026-12-07，六轮）**：第一轮**六条已全部拍板**（展开态覆盖 / 组件页宽度 / Git 本轮换载体 /
@@ -11,13 +11,15 @@
 > **拉取照常 / 本地提交照常 / 推送二次判定 → 确认弹窗默认创建 fork**（§7.5 / §5.3.2 / §5.3.3）；
 > 第五轮追加**同一页两个宿主 → 共存（注册表合并），不做宿主切换、不做互斥**（§7.6 / §1 / §3.1 / §3.5 / §4.1 / §4.3 / §4.13）；
 > 第六轮答掉第四轮的两条待答：**fork 之后 `origin` 自动改指向**、**同名非 fork → 改名弹窗**（§7.7 / §5.3.3 的 ④ ④′ ⑤）。
-> **代码仍未落地**，拍板只改口径、不改实现状态。上一版 §7.2 登记的两张待裁决表**已全部裁决**，
-> 现保留为索引（逐条指向 §7.3）；仍然没有答案的只有 **§7.3.2 / §7.4.1 / §7.5.1 第 3 条 / §7.6.1 / §7.7.1** 那几条 —— 它们由这几轮裁决带出，**留给落地单回答**。
+> **裁决当时代码未落地**（拍板只改口径）；**481 已落地容器 + 翻译宿主**，482 紧接。上一版 §7.2 登记的两张待裁决表**已全部裁决**，
+> 现保留为索引（逐条指向 §7.3）；这几轮裁决带出的待答（**§7.3.2 / §7.4.1 / §7.5.1 第 3 条 / §7.6.1 / §7.7.1**）
+> **已全部回答** —— 答案写回各节的「落地单答案」，能默认的默认、两条由用户补充裁决（§7.7 第 20 条的修订 / §7.5.1 第 3 条）；落地单默认见 **§7.8**。
 >
-> **可回滚**：本轮没有任何代码改动。所有结论都来自
-> `.local-plan/SIDE-RAIL-BRIEF-2026-12-07.md`（本机，不入库）、用户提供的真机参考帧
-> （`design/side-rail/references/`，**仅本地参考、不入库**）与 2026-12-07 的用户裁决；
-> 与用户口味不符时改简报与本文件即可，不存在「已经写进代码、要先拆掉」的东西。
+> **可回滚**：481 的回滚 = 撤掉 `:ui-kit` 的 `rail` 包 + `:translate` 的依赖升级与 `rail/` 包 + `:app` 的 `ui/rail/`、
+> `ui/translate/TranslateRailHost.kt`（`TranslateBubble.kt` 的整块替换）与设置页「侧边工作栏」；
+> **宿主缝只多一个带默认值的方法**（`TranslateBubbleSession.pageKey`），`:feature-browse` 的既有签名一个字未动。
+> 所有结论都来自 `.local-plan/SIDE-RAIL-BRIEF-2026-12-07.md`（本机，不入库）、用户提供的真机参考帧
+> （`design/side-rail/references/`，**仅本地参考、不入库**）与 2026-12-07 的用户裁决。
 >
 > **配套产出**（并行，本文件不依赖它们的内容）：可交互原型 `design/side-rail/index.html`；
 > 既有实现的交互审计 `review/side-rail-interaction-audit-2026-12-07.md`（过程材料，**结论以本文件为准**）。
@@ -30,7 +32,7 @@
 
 | 做 | 不做 |
 |---|---|
-| 定义三段式侧边工作栏的形态、组件声明、交互口径、两个宿主的映射、落地清单、钉子与待裁决 | 不改任何 Kotlin / Rust / 资源 / Gradle；不建模块；不落代码；不 `git add` |
+| 定义三段式侧边工作栏的形态、组件声明、交互口径、两个宿主的映射、落地清单、钉子与待裁决 | （480 设计单的边界）不改任何 Kotlin / Rust / 资源 / Gradle；不建模块；不落代码；不 `git add`。**481 起按 §6 落地**：容器 + 翻译宿主已实现，Git 宿主在 482 |
 | 把 `modules-design.md` §1 与 `git-mode-design.md` 里已定的结论**原样承接**（不丢） | 不推翻已定结论；要改的先列为待裁决，由用户拍板（2026-12-07 六轮共 27 条已全部拍板，见 §7.1 / §7.3 / §7.4 / §7.5 / §7.6 / §7.7） |
 | 给出可执行的落地清单（拆单、模块归属、钉子、日志锚点、baseline-prof） | 不写实现代码、不给具体函数签名当契约（签名归落地单） |
 
@@ -236,12 +238,12 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
 
 | 成本 | 具体 |
 |---|---|
-| **让位 Provider 要提到根** | `LocalFloatingBarReservedHeight` 现在的 Provider 在 `FloatingNavigationShell` **内部**，而根层在它**之外** → 根层读到的恒是默认 `0.dp`（审计 §2.5 第 1 点）。落地时必须把 Provider **提到根**（或在根层另下发一份同名 local），否则侧栏只能像悬浮球那样**写死 dp** —— 那正是 §4.9 与 `liquid-glass-nav-design.md` §九 明文禁止的 |
+| **让位值要送到根层**（**2026-12-07 落地核已定做法**） | `LocalFloatingBarReservedHeight` 现在的 Provider 在 `FloatingNavigationShell` **内部**，而根层在它**之外** → 根层读到的恒是默认 `0.dp`（审计 §2.5 第 1 点）。**定稿做法（不搬声明、不搬壳内 Provider）**：① **声明与壳内那行 `provides if (imeVisible) 0.dp else reservedBottom` 一个字不动**；② 壳内在**当前页活跃**时把同一个合成值写进进程级 `FloatingBarReservedRuntime`（照 `LiveBackdropGate` / `GlassNavigationRuntime` 的先例）；③ **根层另下发一份同名 local**（`LocalFloatingBarReservedHeight provides FloatingBarReservedRuntime.reserved`，初值 = 名义值 `FloatingBarReservedHeight`，避免首帧读 0）；④ 侧栏宿主在根层读它、作为 `bottomReserved` 传给容器。**不许**因此退化成写死 dp（§4.9 / `liquid-glass-nav-design.md` §九）。**为什么选「另下发」而不是「把 Provider 搬上根」**：搬 Provider 要给三个壳的调用点加回调并改三支源码级钉子，而另下发一支钉子都不撞（下一行） |
 | **组件页打开时底栏不可点** | 用户失去「切 Tab 走开」这条出路；底栏被遮罩压暗，**不要**让它读成「底栏坏了」—— 遮罩的语义是「这一层是 modal」，与组件页盖住正文是同一条（§2.3） |
 | **根层覆盖层必须自己穿透** | 根层的覆盖层容器**不许**挂 `pointerInput` / `clickable`：只有**握柄、图标格、组件页**接指针，其余完全穿透。否则根层会把**正文与底栏的触摸全吃掉**（收起态必须完全穿透） |
 | **返回键要自己收敛** | 根层拿不到页面级的 `LocalPageActive`（默认 `true`），侧栏这一层**只挂一个** `PageBackHandler(enabled = depth > 0)`（§4.2），`Collapsed` 时不拦；**不许**因为挂在根层就永远抢返回键 |
 | **可见性要宿主显式下发** | 根层不知道「当前页是不是宿主页」：保活 Tab 下 `bind` / `unbind` 不随可见性变（审计 §2.13），侧栏会**继续画在别的 Tab 上**。所以宿主要显式下发页面身份与页面活跃（§4.10 的带默认值页面身份方法 + §2.1 的两条存在条件） |
-| **撞三支源码级钉子** | 改 Provider 位置会碰 `FloatingLayeringTest`、`GlassBackdropTest` 第十三条、`ImeInsetsTest`（`navigation shell composes bar visibility with ime`）—— **同单改**，见 §6.3 |
+| **三支源码级钉子：按定稿做法一支都不撞**（2026-12-07 落地核） | 上一版写「改 Provider 位置会碰 `FloatingLayeringTest`、`GlassBackdropTest` 第十三条、`ImeInsetsTest`」。**核过源码后：只要不搬声明、壳内那行 `provides` 原样保留，三支的断言（都是 `NavigationShell.kt` / `RepositoryScreen.kt` / `NotificationScreen.kt` 里的字面量 `contains`）全部原样成立**。壳内新增的「写入 `FloatingBarReservedRuntime`」那一行必须放在 `FloatingNavigationShell` **内部**，且不许在 public 段出现 `navigationBarsPadding()` / `vertical = FloatingSlotVertical` / `floating: Boolean`（`FloatingLayeringTest` 的负向清单与 `GlassBackdropTest` 第四条的「恰好 1 处」）。**仍然要新增的断言**归 `SideRailWiringTest`：侧栏宿主读同一个 local、容器源码里没有写死的 bottom dp（§6.3） |
 
 **不做的事**：侧栏挂根层**不等于**变成全局悬浮件。它仍然只在**宿主页面**出现（§2.1 的两条存在条件），
 离开宿主页即消失；根层只是**z 序与遮罩**的落点。
@@ -488,11 +490,11 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
   让位值是**量出来的**（栏高 / 手势条 / 大字体 / 机型都会变），写死任何 dp 都会出现「从底栏底下穿过」。
   钉子：`SideRailWiringTest` 补一条 —— 侧栏 / 组件页 / 反馈条三处的 bottom **读同一个 CompositionLocal**，
   侧栏源码里**不出现写死的 bottom dp**（现状 `TranslateBubble.kt` 的 `BOTTOM_SAFE_EXTRA = 76.dp` 就是反例）。
-- **侧栏挂根层 → Provider 必须提到根**（2026-12-07 第二轮裁决第 1 条，§2.6）：`LocalFloatingBarReservedHeight`
+- **侧栏挂根层 → 让位值必须送到根层**（2026-12-07 第二轮裁决第 1 条，§2.6）：`LocalFloatingBarReservedHeight`
   今天的 Provider 在 `FloatingNavigationShell` **内部**，根层在它之外、读到的是默认 `0.dp`。
-  落地时**把 Provider 提到根**（或在根层另下发一份同名 local），**不许**因此退化成写死 dp。
-  改 Provider 位置会撞三支源码级钉子（`FloatingLayeringTest` / `GlassBackdropTest` 第十三条 /
-  `ImeInsetsTest`），**同单改**（§6.3）。
+  **定稿做法**：声明与壳内 Provider 不动；壳内在当前页活跃时把合成值写进进程级 `FloatingBarReservedRuntime`；
+  **根层另下发一份同名 local**（初值 = 名义值 `FloatingBarReservedHeight`）；侧栏宿主读它并作为 `bottomReserved` 传给容器。
+  **不许**因此退化成写死 dp。**按这个做法三支源码级钉子一支都不撞**（§2.6 的表）。
 - **`NonFloatingSheetGap` 侧栏不沿用**（2026-12-07 第二轮裁决第 15 条）：现状代码页那条
   `if (barReserved > 0) … else NonFloatingSheetGap`（8 dp）是**死分支**（占位形态已删，它只在 IME 可见时命中），
   侧栏**不沿用这条 `if/else`**；`NonFloatingSheetGap` 这个常量与 `FloatingLayeringTest` 钉着它的字面量
@@ -535,8 +537,11 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
 
 **组件页的语义角色：`tablist` / `tab` + `aria-selected`**（2026-12-07 第二轮裁决第 10 条）：
 组件段的四枚（或三枚）组件用 **tablist / tab** 的语义，读屏读「已选中」—— 与「选中 = 该组件页正开着」
-（§4.1）**是同一句话**，不会出现「视觉上有高亮、读屏说没选中」。Compose 侧对应 `Role.TabList` / `Role.Tab`
-加 `Modifier.selectable(selected = …)`（`aria-selected` 在 Compose 里就是 `selectable` 的 selected 语义）。
+（§4.1）**是同一句话**，不会出现「视觉上有高亮、读屏说没选中」。**Compose 侧的落法（2026-12-07 落地核，已实测 Compose 1.10.3）**：
+**`androidx.compose.ui.semantics.Role` 里没有 `TabList`**（只有 `Button / Checkbox / Switch / RadioButton / Tab / Image / DropdownList / ValuePicker / Carousel`）——
+上一版写的 `Role.TabList` **不存在**；tablist 的语义用 **`Modifier.selectableGroup()`**（`androidx.compose.foundation.selection`，已核存在），
+每枚用 `Role.Tab` + `Modifier.selectable(selected = …)`（`aria-selected` 在 Compose 里就是 `selectable` 的 selected 语义）。
+`Role.TabList` 这个说法**只保留在文档里解释意图**，代码里不许出现。
 **未验**：modal 组件页 + tablist 的**焦点顺序**必须真机验（§8）—— modal 遮罩挡住正文焦点、
 tablist 又要在遮罩之上可点（否则「再点一次收起」点不到），这两条叠在一起的焦点顺序**没有先例**。
 
@@ -796,21 +801,24 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
 | ④′ **改名弹窗**（同名非 fork 时） | **弹窗 + 输入框**：输入框**预填仓库名称**（`<repo>`）；**红色醒目提示**「当前账号下已有同名仓库」；用户**改了名字并确认**后才能继续 | 名字**仍冲突**（红） | **确认按钮不可点**；**不许**替用户猜一个名字、**不许**静默改名 |
 | | | 名字**不再冲突**（提示变**绿**） | **确认按钮可点** → 用**新名字**创建 fork |
 | | | 用户**取消** | **不推送、不创建、不改 `origin`** |
-| ⑤ **创建 fork → `origin` 自动改指向 → 推送**（第六轮裁决，§7.7 第 20 条） | fork 创建成功后，本地仓库的 **`origin` 自动指向自己的复刻**（`<你的账号>/<新仓库名>`），**推送目标随之改变**，**不需要用户手动改远端**；**原来的远端不删** —— 沿用现有「跨复刻合并」流程里已有的远端约定（若现有流程用 `upstream` 承接就沿用），**侧栏不新造 remote 语义** | 成功 / 失败 | 走既有任务与反馈链路（任务中心记一条；失败给原因与出路）。**结果反馈必须写清「本地仓库的 `origin` 已指向 `<你的账号>/<新仓库名>`」** —— 不让用户事后才发现远端变了 |
-| ⑥ **被远端拒绝（403）** | 即使 ② 判成「有权限」，推送也可能被远端拒（403） | —— | **同样进 ③ 的确认弹窗** —— 不留「判定说有权、实际被拒」的死路 |
+| ⑤ **创建 fork → 原远端保留为 `upstream` → `origin` 自动改指向 → 推送**（第六轮裁决，§7.7 第 20 条 + 2026-12-07 用户补充裁决） | fork 创建成功后：① **原远端保留为 `upstream`**（不删）；② 本地仓库的 **`origin` 自动指向自己的复刻**（`<你的账号>/<新仓库名>`），**推送目标随之改变**，**不需要用户手动改远端**；③ **推送失败（`nff` / 403 / 网络）时回滚 `origin`**（不留半截）。**这需要新增最小 Rust 远端能力**（现有实现只有 `origin`、且改远端与推送绑死、失败不回滚）→ `.so` 只能 CI 交叉编译，**本机不能编、不能验** | 成功 / 失败 | 走既有任务与反馈链路（任务中心记一条；失败给原因与出路）。**结果反馈必须写清「本地仓库的 `origin` 已指向 `<你的账号>/<新仓库名>`」与「原远端已保留为 `upstream`」** —— 不让用户事后才发现远端变了 |
+| ⑥ **被远端拒绝（403）** | 即使 ② 判成「有权限」，推送也可能被远端拒（403） | —— | **同样进 ③ 的确认弹窗** —— 不留「判定说有权、实际被拒」的死路。**识别口径（2026-12-07 用户裁决「重查权限加稳定码」）**：推送失败先看 **Rust 新增的稳定码**（403 单独一码，与 401 / 凭据失效分开；现状两者同落 `AUTH_FAILED`、壳拿不到状态码），再**重新主动查一次权限**（`GET /repos/{o}/{r}` → `canPush`）：**确认无写权限** → 进 ③；查到有权限（多半是限流）或查不到 → 如实报错。**不靠错误文本里有没有「403」判定** |
 
 **为什么 `origin` 自动改指向、不让用户手动改**（第六轮裁决第 20 条）：fork 建好之后，用户**真正想去的地方**是自己的复刻；
 让用户自己去设置里改远端，等于把「补全逻辑」的最后一步推回给用户 —— 那就回到了「只提示、不给出路」的老问题。
-**原来的远端不删**是因为跨复刻合并（把上游的更新拉回来）仍然需要它；**沿用现有流程的远端约定**（若现有流程用 `upstream`
-承接就沿用）是为了**不新造 remote 语义** —— 落地单核现有实现。
+**原来的远端不删**是因为跨复刻合并（把上游的更新拉回来）仍然需要它。**2026-12-07 落地核的结论**：现有实现只有 `origin`
+一个远端（全部操作硬编码 `origin`、没有 `upstream`），「沿用现有约定」落不了；**用户裁决新增最小 Rust 远端能力**
+（原远端保留为 `upstream` + `origin` 改指向 + 推送失败回滚），代价是 `.so` 只能 CI 编、482 真机验收装 CI 的 beta 包
+（§7.7 第 20 条）。
 
 **为什么同名非 fork 要弹改名框、而不是静默改名**（第六轮裁决第 21 条）：仓库名是**用户自己的资产**
 （它会出现在 URL、克隆地址、别人看到的链接里）。静默加后缀会让用户事后发现「我的仓库叫什么 `repo-1`」；
 替用户猜名字更是把一个**只有用户能做的决定**抢走了。所以：**红色说清冲突、绿色说清可用、确认按钮只在可用时可点**，
 名字由用户自己定；**取消 = 什么都没发生**（不推送、不创建、不改 `origin`）。
 
-**判定时机：先主动查，被拒再走同一弹窗**（第四轮建议「两者都要」，**落地单定**，见 §7.5.1 第 3 条）：
-先主动查一次能**省一次失败请求**；被拒（403）时**走同一个弹窗**，两条路径的终点一致。
+**判定时机：先主动查，被拒再走同一弹窗**（**已定：两者都要**，2026-12-07 用户裁决「重查权限加稳定码」，§7.5.1 第 3 条）：
+先主动查一次能**省一次失败请求**；被拒（403）时**先认 Rust 的稳定码、再重查一次权限**，确认无写权限才**走同一个弹窗**，
+两条路径的终点一致。
 
 **弹窗为什么是「确认」而不是「通知」**：创建 fork 是一次**有后果的写操作**（在别人的仓库下建一个自己的仓库、
 产生一个自己的远端）。「静默自动 fork」把一个建仓库的决定塞进了「点一下推送」里 ——
@@ -828,7 +836,9 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
 **复刻之后**：切到自己的复刻（`owner/repo` 换成自己的），侧栏写出口随之可用；本地仓库的 `origin` 指向自己的复刻 ——
 **沿用现有复刻 / 跨复刻合并口径，不新造语义**。
 **`origin` 是否自动改指向已裁决**（第六轮第 20 条，§7.7 / §5.3.3 的 ⑤）：**fork 创建成功后自动改指向**，
-推送目标随之改变，**不需要用户手动改远端**；**原来的远端不删**，沿用现有流程的远端约定（落地单核现有实现）。
+推送目标随之改变，**不需要用户手动改远端**；**原来的远端不删** —— **2026-12-07 用户补充裁决：新增最小 Rust 远端能力，
+原远端保留为 `upstream`、推送失败回滚 `origin`**（`.so` 只能 CI 编，见 §7.7 第 20 条）。
+注意这条只发生在**「推送」**那条链路里（用户确认后）；**其它写出口**的「切到自己的复刻」是**导航出口、不改远端**（§7.4.1 第 2 条）。
 
 **要跟着改的既有实现与钉子**：
 
@@ -843,7 +853,7 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
 
 ---
 
-## 6. 落地清单（代码未落地；这里写清怎么落）
+## 6. 落地清单（481 容器 + 翻译宿主已落地；482 Git 宿主紧接）
 
 ### 6.1 拆成四单（每单一个 versionCode；单 1 与单 2 **同批 / 紧接**，2026-12-07 裁决）
 
@@ -880,6 +890,158 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
 **注意**：`:translate` 一旦依赖 `:ui-kit`，它的 `testImplementation` 与 JVM 单测要复查一遍 ——
 现有单测是纯 JVM（`org.json` 注入），加 Compose 依赖后仍应保持可跑（Compose 的 `androidTest` 才需要设备）。
 
+#### 6.2.1 容器公开 API（**契约，2026-12-07 定稿**；A / B / C 三路都照这份写）
+
+> **契约先行**：这份 API 是三路并行的唯一共同口径。放 `:ui-kit` 的**新包 `com.branchbase.uikit.rail`**
+> （**不能**放 `uikit/theme/` —— `ThemeConvergenceTest` 排除那一层）。容器**不认识**翻译与 Git，
+> **不 import 任何 `:app` / `:translate` 类型**、**不碰 `R`**、**不接返回键**（`:ui-kit` 没有 `androidx.activity` 依赖）、
+> **不打日志**（`Logger` 在 `:app`）。文案一律由宿主传**已解析的 `String`**。
+
+**① 状态与纯函数**（`RailStage.kt`，零 import，JVM 可单测）
+
+```kotlin
+sealed interface RailStage {
+    data object Collapsed : RailStage
+    data object Expanded : RailStage
+    data class Sheet(val componentId: String) : RailStage
+    data class SubSheet(val componentId: String, val subId: String) : RailStage
+}
+fun railDepth(stage: RailStage): Int                 // 0 / 1 / 2 / 3
+fun railBack(stage: RailStage): RailStage            // 穷尽 when：SubSheet→Sheet→Expanded→Collapsed→Collapsed
+fun railCollapse(stage: RailStage): RailStage        // 点握柄 / ①段「收起」：一次收起到底
+fun railSelect(stage: RailStage, componentId: String): RailStage
+//   Expanded→Sheet(c)；Sheet(c) 再点同一枚→Expanded；Sheet(c′)/SubSheet(c′,·)→Sheet(c)（选中态换到 c）
+fun railOpenSub(stage: RailStage, subId: String): RailStage      // Sheet(c)→SubSheet(c, subId)；父组件保持选中
+fun railCloseSheet(stage: RailStage): RailStage      // 外部关闭（遮罩 / 收起 / 页面切换）统一入口：Sheet/SubSheet→Expanded
+fun railAfterDeclarationChange(stage: RailStage, declared: Set<String>): RailStage
+//   Sheet(c)/SubSheet(c,·) 且 c ∉ declared → Expanded；否则原样（只清自己那一枚，不误清另一宿主开着的组件页）
+fun selectedComponentOf(stage: RailStage): String?  // 派生值，不是独立 state
+fun railDirection(from: RailStage, to: RailStage): Int   // +1 / -1 / 0（与 panelDirection 同形但不共用）
+fun railStageLogName(stage: RailStage): String       // 稳定、与界面语言无关（照 gitPanelStageLogName）
+```
+
+**② 停靠**（同文件）：`enum class RailSide { Left, Right }`（**默认 `Right`**）、
+`data class RailDock(val side: RailSide, val yFraction: Float)`（纵向按**窗口高度归一化**存，`0f..1f`）、
+`fun railSideAfterDrag(releaseX: Float, width: Float, current: RailSide): RailSide`（过中线换边）、
+`fun clampRailHandleY(yFraction: Float): Float = yFraction.coerceIn(0f, 1f)`。
+默认纵向位置由**宿主**按「页面顶栏之下 104 dp ÷ 窗口高」算初值（§4.4）；容器只管钳制与绘制。
+
+**③ 注册项**（`RailRegistry.kt`；数据类带 `ImageVector` / `@Composable` 槽，**合并纯函数做成泛型**以便单测不碰图标）
+
+```kotlin
+sealed interface RailFixedItem {                       // ① 握柄段的宿主固定件
+    val id: String
+    data class Switch(override val id: String, val icon: ImageVector, val label: String,
+                      val checked: Boolean, val onCheckedChange: (Boolean) -> Unit) : RailFixedItem
+    data class Capsule(override val id: String, val icon: ImageVector,
+                       val primary: String, val secondary: String,      // 两行：分支名（单行省略）/ 一行计数
+                       val dotColor: Color?,                            // 角上 6dp 色点（提交模式徽标）
+                       val description: String,                         // 读屏拼出的完整状态
+                       val onClick: () -> Unit) : RailFixedItem
+}
+data class RailComponent(                                // ② 组件段（组件页型，有选中态）
+    val id: String,                                      // 稳定标识、可进日志、与语言无关
+    val icon: ImageVector, val label: String,            // label 兼作组件页 paneTitle
+    val available: Boolean = true,
+    val unavailableNote: String = "",                    // available=false 时如实说明（不装死也不装活）
+    val subs: List<RailSubPage> = emptyList(),
+    val content: @Composable RailSheetScope.() -> Unit,
+)
+data class RailSubPage(val id: String, val title: String, val content: @Composable RailSheetScope.() -> Unit)
+interface RailSheetScope { val availableHeight: Dp; fun openSub(subId: String); fun close() }
+data class RailAction(                                   // ③ 动作段（动作型，无选中态）
+    val id: String,                                      // 日志 key（pull / push / commit / more / retry / clear）
+    val icon: ImageVector, val label: String,
+    val present: Boolean = true,                         // 此刻画不画（「重试」失败态才画）
+    val pinned: Boolean = false,                         // 固定槽位：present=false 也留位、不重播错峰、不重排
+    val overflow: Boolean = false,                       // 低频：槽位不够时先进「更多」
+    val enabled: Boolean = true,
+    val unavailableReason: String = "",                  // 不可用时读屏能读到的原因（不许静默置灰）
+    val onClick: () -> Unit,
+    val onLongClick: (() -> Unit)? = null,               // 「推送」二级展开的触发；secondary 非空时由容器自己开菜单，这个回调不会被调用
+    val secondary: List<RailMoreEntry> = emptyList(),    // 二级展开的内容（不另开页；仍是入口）
+    val secondaryLabel: String = "",                     // 长按 / 读屏自定义动作的名字；空串回落到 label（宿主应传可区分的名字，如「更多推送操作」）
+)
+data class RailMoreEntry(val id: String, val icon: ImageVector, val label: String,
+                         val enabled: Boolean = true, val unavailableReason: String = "",
+                         val onClick: () -> Unit)
+data class RailBadge(val id: String, val color: Color, val description: String)   // 收起态握柄上的状态徽标
+data class RailContribution(                             // 一个宿主在当前页的声明；null = 这个宿主此刻不在场
+    val hostId: String,                                  // "translate" / "git"
+    val pageToken: String,                               // 页面身份；变了就整体收起（§4.13「进全屏页 / 页面切换」）
+    val fixed: List<RailFixedItem> = emptyList(),
+    val components: List<RailComponent> = emptyList(),
+    val actions: List<RailAction> = emptyList(),
+    val more: List<RailMoreEntry> = emptyList(),         // 宿主级的低频动作（「更多」是**一枚**，承载两个宿主）
+    val badges: List<RailBadge> = emptyList(),
+)
+```
+
+**④ 注册表合并 / 槽位纯函数**（同文件；`previousIds` 由容器 `remember` 住）
+
+```kotlin
+fun <T> mergeRailItems(previousIds: List<String>, sources: List<List<T>>, idOf: (T) -> String): List<T>
+//   跨宿主去重（同 id 只留第一次出现）；previous 里仍在声明的保持原顺序，新 id 追加在列尾；缺席不留痕
+fun <T> layoutRailActions(sources: List<List<T>>, idOf: (T) -> String, pinnedOf: (T) -> Boolean,
+                          presentOf: (T) -> Boolean, overflowOf: (T) -> Boolean, maxSlots: Int = 4): RailActionLayout<T>
+//   data class RailActionLayout<T>(val slots: List<T?>, val overflow: List<T>)
+//   pinned 恒占位（present=false 留空槽）；非 pinned 按声明顺序填到 maxSlots；放不下的先进 overflow（先 overflow=true 的，再按顺序）
+fun railComponentsNeedScroll(count: Int, cellHeightDp: Int, availableDp: Int): Boolean
+```
+
+**⑤ 容器 composable**（`SideRail.kt` / `RailSheet.kt` / `RailMotion.kt` / `RailSemantics.kt`；**状态上提，容器零返回键代码**）
+
+```kotlin
+@Composable
+fun SideRail(
+    stage: RailStage,
+    onStageChange: (RailStage) -> Unit,
+    dock: RailDock,
+    onDockChange: (RailDock) -> Unit,
+    contributions: List<RailContribution>,     // 按注册顺序（翻译在前、Git 在后）；空列表 = 侧栏整体不出现
+    bottomReserved: Dp,                        // 让位：宿主注入（根层读 LocalFloatingBarReservedHeight），容器不写死 dp
+    collapseLabel: String,                     // ① 段「收起」的读屏名（展开态握柄也用它；容器无 R）
+    expandLabel: String,                       // 收起态握柄的读屏名（必填：容器无 R，文案一律由宿主传）
+    moreLabel: String,                         // ③ 段「更多」那一枚的读屏名（必填，同上）
+    onLog: (RailLogEvent) -> Unit = {},        // 容器不 import :app 的 Logger
+    modifier: Modifier = Modifier,
+)
+data class RailLogEvent(val event: RailEvent, val componentId: String? = null, val hostId: String? = null, val depth: Int)
+enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, SubOpen, SubClose, Back, DockSideChange, Recompute, Unavailable }
+```
+
+**⑥ 容器内部的硬约束（钉子与验收都按这些写）**
+
+- **版式常量**（具名，不散落数字）：本体宽 60 dp、图标 20 dp、格高 52 dp（命中区 60×52）、握柄视觉 6×44 dp / 命中区 48×56 dp、
+  组件页宽 `max(268.dp, min(360.dp, 屏宽 × 2/3))`、组件页高固定（= 窗口可用高，扣状态栏与让位线）、
+  状态胶囊 ≤ 52 dp 两行上限且**文字不随 fontScale**（§4.7）；② 段不足一屏**不拉伸**、超过一屏才滚 + 隐藏滚动条 + 边缘渐隐露出半截 +
+  **选中项自动滚回可见区**（§7.6.1 第 2 条）；① 段顺序 = 握柄 → 各宿主固定件（按 `contributions` 顺序）→ **「收起」永远在最下**。
+- **③ 段**：最多 **4 个动作位**（pinned 算一位）+ **1 枚「更多」**；「更多」是宿主级的一枚（`DropdownMenu`，**里面不许放输入框**），
+  内容 = 各宿主 `more` + 槽位溢出的动作，**平铺 + 图标区分、不加分组小标题**（§7.6.1 第 3 条）；`secondary` 是**另一份**菜单（挂在动作自己的长按 / 无障碍动作上）。
+- **根层穿透**：容器自身的根 Box **不挂 `pointerInput` / `clickable`**；只有握柄、图标格、组件页、遮罩接指针。
+  组件页的遮罩在根层自绘（盖住悬浮底栏，§2.6）；遮罩色不许写 8 位十六进制（用 `Primer` 角色或 `Color.Black.copy(alpha = …)` 并在 KDoc 说明）。
+- **让位**：侧栏底边 = `bottomReserved` + 具名留白；组件页 / 容器内的提示条走**同一条**让位线；容器源码里**不出现写死的 bottom dp**。
+- **IME**：组件页**不是 `Dialog` / `Popup`**（留在 `ImeContentHost` 组合树内）；容器源码（含 KDoc）**绝不出现** `WindowInsets.ime` 字面量。
+- **动效**：时长过 `MotionRuntime.duration`、开关档读 `MotionRuntime.animates`；错峰 = `ElementMotion.BUBBLE_MS` + `index × ElementMotion.STAGGER_MS`
+  （`index` 是**合并去重后**的列序，调用处不写数字）；动画值在 `graphicsLayer {}` 里读；本体展开 `REVEAL_MS`、组件页 `SHEET_MS`；
+  同一时刻只有一个运动体（本体与组件页不同时播位移）；pinned 空槽出现 / 消失**不重播错峰**。
+- **语义**：② 段 `Modifier.selectableGroup()` + 每枚 `Role.Tab` + `Modifier.selectable(selected = …)`；动作型 `Modifier.clickable`（**不加** selected）；
+  固定件 `Switch` 用 `toggleable(role = Role.Switch)`；握柄 `Role.Button` + 随状态换的 `contentDescription`；组件页 `paneTitle = label`；
+  关闭后焦点回到触发它的组件按钮；不可用项（`available = false` / `enabled = false`）**读屏能读到原因**且**点击必须有事发生**（容器内一条瞬时提示，不新开页）。
+- **底色**：侧栏底 = `if (LocalIsDarkTheme.current) Primer.BackgroundSecondary else Primer.Gray150`（§4.8，两个都是既有角色）；
+  组件页 = `Primer.BackgroundPrimary` + 描边 + `cardShadow(CardShadowLevel.Sheet)`；阴影只走 `cardShadow`。
+- **KDoc 禁字面量**（写进注释就红）：`WindowInsets.ime`、裸 `BackHandler(`、`BlurMaskFilter`、`shadow(`（非 `cardShadow`）、
+  8 位色值与 `Color(0x……)`、任何 `"侧栏"` / `"Git工作台"` 这样的日志 tag 字面量、`const val … LOG_TAG = "…"`。
+
+**⑦ 宿主侧（`:app` 根层，B 写 481；C 在 482 只加一行 `gitRailContribution(...)`）**
+
+根层宿主（`app/.../ui/rail/SideRailHost.kt`，B 的文件）负责：`stage` / `dock` 两个 state（`dock.side` 落 `AppPrefs`，与设置项同源）、
+`PageBackHandler(enabled = railDepth(stage) > 0) { onStageChange(railBack(stage)) }`（**只挂这一个**）、
+`LaunchedEffect(pageToken) { 收起 }` 与 `LaunchedEffect(declaredIds) { onStageChange(railAfterDeclarationChange(stage, declaredIds)) }`、
+`bottomReserved = LocalFloatingBarReservedHeight.current`（根层那份）、`onLog` → `Logger.ui(…, SIDE_RAIL_LOG_TAG)`、
+组件页打开时给正文子树加 `Modifier.hiddenLayerIsolation(isCurrent = railDepth(stage) < 2)`（§4.11「焦点不逃到正文」）。
+**每个宿主只提供一个 `@Composable fun XxxRailContribution(...): RailContribution?`**（`null` = 这个宿主此刻不在场），宿主侧自己按页面身份算起步集与条件件。
+
 ### 6.3 钉子测试清单
 
 **新增**
@@ -891,6 +1053,12 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
 | `SideRailWiringTest` | 源码级：两个宿主接**同一个**容器；`:translate` 不 import 任何 `:app` 类型；时长过 `MotionRuntime.duration`；动画值在 `graphicsLayer {}` 里读；全仓侧栏源码里 `Modifier.shadow(` 归零；让位读 `LocalFloatingBarReservedHeight` 且**不写死 dp**；组件页不是 `Dialog` / `Popup`；无辅助文案（不出现分组小标题 / 解释性副标题）；**根层覆盖层的容器不挂 `pointerInput` / `clickable`**（只有握柄 / 图标格 / 组件页接指针）；**组件页的遮罩盖住悬浮底栏**（§2.6）；**组件页里的开关行只有标签 + 开关**（不带「关掉会怎样」，§4.12）；**无写权限时侧栏源码里不许出现静默置灰的写动作**（§5.3）；**「提交」在侧栏源码里不弹权限提示**（本地提交不受远端权限影响，§5.3.2）；**推送不许静默自动 fork**、**二次判定失败不弹 fork 框**、**`DISABLED` 不弹框只给原因**、**403 也进同一确认弹窗**（§5.3.3）；**同名判定与改名弹窗**（第六轮，§7.7 第 21 条）：**不静默改名**、**名字仍冲突时确认按钮不可点**（且**点确认前不许发起创建**）、**取消后 `origin` 不变**（不推送 / 不创建 / 不改 `origin`）、**同名查询失败不当成「可用」**（按不可确认处理给重试）；**fork 成功后 `origin` 自动改指向**且**结果反馈写清「`origin` 已指向 …」**（§5.3.3 的 ⑤）；**共存时**：① 段固定件按注册顺序（翻译在前、Git 在后）且**「收起」永远在最下**、**③ 段超过 4 枚时低频动作进「更多」**、**「更多」是宿主级的一枚**（不出现第二个「更多」）、**错峰入场按合并后的序号**（§7.6） |
 | `SideRailInsetsTest`（或并入 `SystemBarInsetsTest`） | 侧栏与组件页消费系统栏内边距的方式；组件页登记进「消费了系统栏内边距」的清单 |
 | `TranslateHostSeamTest` | `TranslateHost.bubble` 的**既有**签名与 KDoc 指针；**新增的页面身份方法带默认值**（没实现它的宿主照旧编译）；lite 传 `null` 仍编译、页面状态只留在页面里 |
+
+**测试放哪 / 谁写**（2026-12-07 定）：`SideRailStageTest` / `SideRailRegistryTest` 放 **`:ui-kit` 的 `src/test`**（纯函数，A 写）；
+`SideRailWiringTest` / `SideRailInsetsTest` 放 **`:app` 的 `src/test`**（要扫 `:app` + `:translate` + `:ui-kit` 三处源码，B 写 481 的范围，
+C 在 482 扩 Git 那几条）；`TranslateHostSeamTest` 放 **`:feature-browse` 的 `src/test`**（B 写）。
+`SideRailWiringTest` 里「让位」那条按定稿做法写成：**侧栏宿主读 `LocalFloatingBarReservedHeight.current` 并作为 `bottomReserved` 传给容器；
+容器源码（`:ui-kit/.../rail/`）里不出现写死的 bottom dp**（§2.6 / §4.9）。
 
 **要改**
 
@@ -1040,9 +1208,9 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
 
 | # | 问题 | 已定的部分 | 留给落地单的部分 |
 |---|---|---|---|
-| **1** | **「推送」的二级展开在 60 dp 图标列里怎么触发** | 原型先用**长按 + `contextmenu`**；**TalkBack 必须有非手势出口（无障碍动作菜单）**，这条登记为待办 | 最终的触发契约（长按 / `contextmenu` / 无障碍动作菜单怎么组合、展开出来的进一步行为怎么排）—— **本文件不发明新的手势契约** |
-| **2** | Git 侧栏扩到所有仓库页后，② 段四枚组件在「没有文件上下文」的页面怎么声明 | **「文件历史」需要文件上下文（`note_file_history_needs_file`）→ 那些页面缺席不留痕；「工作区」在没有本地工作区时同理**（§3.2 / §3.5）；缺席**不**导致侧栏消失 | 另两枚（提交图 / 引用树）在这些页面各自怎么声明。**「同一页两个宿主怎么共存」已由第五轮裁决定死**（一条侧栏、按注册表合并，§7.6），不再是待答 |
-| **3** | 提交模式徽标点在 ① 段胶囊里 → 切换到单文件 / 多文件后侧栏消失（与第 5 条一致），**要不要二次确认** | 徽标本身在 ① 段（§5.2.2）；切换后侧栏消失是第 5 条的直接结果 | **是否二次确认**由落地单定 |
+| **1** | **「推送」的二级展开在 60 dp 图标列里怎么触发** | 原型先用**长按 + `contextmenu`**；**TalkBack 必须有非手势出口（无障碍动作菜单）**，这条登记为待办 | **落地单答案（2026-12-07）**：**长按**（`RailAction.onLongClick`）触发，**同一份菜单同时挂成无障碍自定义动作**（`semantics { customActions = … }` → TalkBack 的动作菜单）—— **不新造手势**（长按是既有手势），读屏用户走动作菜单这条非手势出口。展开出来的四项（`set-upstream` / `reset --hard origin` / 合并远端分支 / 加深历史）**仍是入口**，各自的后果仍在既有弹窗 / 决策页里确认 |
+| **2** | Git 侧栏扩到所有仓库页后，② 段四枚组件在「没有文件上下文」的页面怎么声明 | **「文件历史」需要文件上下文（`note_file_history_needs_file`）→ 那些页面缺席不留痕；「工作区」在没有本地工作区时同理**（§3.2 / §3.5）；缺席**不**导致侧栏消失 | **落地单答案（2026-12-07）**：**提交图 / 引用树是仓库级组件 → 所有仓库页都声明**（它们只需要 `owner/repo`，不需要文件上下文）；**文件历史**只在有 `filePath` 的页面声明（文件页）；**工作区**只在 `localGit.exists`（本地工作区存在）时声明。注册表按这四条规则增减，**不写 `when (页面类型)` 枚举分支**。**「同一页两个宿主怎么共存」已由第五轮裁决定死**（一条侧栏、按注册表合并，§7.6） |
+| **3** | 提交模式徽标点在 ① 段胶囊里 → 切换到单文件 / 多文件后侧栏消失（与第 5 条一致），**要不要二次确认** | 徽标本身在 ① 段（§5.2.2）；切换后侧栏消失是第 5 条的直接结果 | **落地单答案（2026-12-07）**：**不加二次确认**。切换提交模式沿用既有 `CommitModePickerDialog` 的语义（可随时切回，本地仓库不丢）；「侧栏消失」是第 5 条的直接结果而不是副作用；只在侧栏在场时多一次确认会与其它入口（设置页、提交页）不一致 |
 
 ### 7.4 第三轮裁决（2026-12-07）：无写权限 → 提示 +「复刻到自己仓库」的补全逻辑
 
@@ -1062,11 +1230,11 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
 
 | # | 问题 | 建议方向（**建议，不是裁决**） |
 |---|---|---|
-| **1** | **提示的形态**：底部反馈条还是弹层？ | **建议反馈条 + 一枚主动作按钮**（「复刻到自己的仓库」），**弹层留给「组织禁用复刻」那种需要读原因的情况**。现状的 `FeedbackBar` 是文件页只读视图里的结果条（`feature-browse`），能不能复用、要不要带主动作按钮由落地单定。**注意**：这条只管**非推送**的写出口；「推送」的确认弹窗第四轮已经定死（§5.3.3），不在这里 |
-| **2** | **「切到自己的复刻」是导航还是只改远端（`origin`）？** | **建议先给导航出口**（跳到自己的复刻仓库页），远端改写沿用现有流程 |
-| **3** | **复刻成功后是否自动把本地仓库的 `origin` 指向自己的复刻？** | **已裁决（第六轮第 20 条，§7.7）**：**自动改指向**，推送目标随之改变、不需要用户手动改远端；**原远端不删**，沿用现有「跨复刻合并」流程的远端约定（落地单核现有实现，**侧栏不新造 remote 语义**）；结果反馈要写清「本地仓库的 `origin` 已指向 …」。正文 §5.3.3 的 ⑤ / §5.3.4 末段 |
-| **4** | **无权限时「更多」里那些写出口**（撤销 / 合并分支 / 上游…）怎么枚举、怎么给提示 | 同样按「提示 + 补全出口」处理，**不做静默置灰**、**不走自动 fork**；具体枚举与文案由落地单定 |
-| **5** | **「已有自己的复刻」这条判定从哪来** | `forkDecision` 的 `LIST_ONLY` 判的是「自己的仓库 / 网页不允许复刻自己」，**不判定是否已复刻过** —— 落地单要核现有数据源（**不新造判定**） |
+| **1** | **提示的形态**：底部反馈条还是弹层？ | **落地单答案（2026-12-07）**：**反馈条 + 一枚主动作按钮**（「复刻到自己的仓库」/「打开我的复刻」），**弹层只留给「组织禁用复刻」那种需要读原因的情况**（`forkDecision` = `DISABLED` → 弹层如实给 `forkDecision.reason`，不给假出口）。反馈条与侧栏 / 组件页走**同一条让位线**（读同一个 `LocalFloatingBarReservedHeight`，§4.9）。现状 `feature-browse` 的 `FeedbackBar` 能不能复用由 C 定（复用优先，不为它新造一套）。**注意**：这条只管**非推送**的写出口；「推送」的确认弹窗第四轮已经定死（§5.3.3），不在这里 |
+| **2** | **「切到自己的复刻」是导航还是只改远端（`origin`）？** | **落地单答案（2026-12-07）**：**先给导航出口**（跳到自己的复刻仓库页 `owner/repo` 换成自己的）；**不改远端** —— 远端改写只发生在「推送」那条链路里（§5.3.3 的 ⑤，用户确认后） |
+| **3** | **复刻成功后是否自动把本地仓库的 `origin` 指向自己的复刻？** | **已裁决（第六轮第 20 条，§7.7）**：**自动改指向**，推送目标随之改变、不需要用户手动改远端；**原远端不删** —— **2026-12-07 用户补充裁决：新增最小 Rust 远端能力保留原远端（`upstream`）+ 推送失败回滚 `origin`**（见 §7.7 第 20 条的修订）；结果反馈要写清「本地仓库的 `origin` 已指向 …」。正文 §5.3.3 的 ⑤ / §5.3.4 末段 |
+| **4** | **无权限时「更多」里那些写出口**（撤销 / 合并分支 / 上游…）怎么枚举、怎么给提示 | **落地单答案（2026-12-07）**：**所有需要远端写权限的出口**（撤销 / 合并分支 / 设置上游 / 分支管理里的写操作 / 文件页 `edit`…）统一走**同一个**「无写权限」提示（反馈条 + 补全出口），**不做静默置灰**、**不走自动 fork**、**不逐个另写一套文案**；只读 / 本地出口（拉取 / 对比 / 加深历史 / 合并远端 / `reset --hard origin`）照常 |
+| **5** | **「已有自己的复刻」这条判定从哪来** | **落地单答案（2026-12-07）**：**壳侧一次精确查询** `GET /repos/{login}/{repo}`（`RustBridge.getJson` 已在 `.so` 里，**不需要新 Rust 端点**）→ 解析 `fork` / `parent.full_name`（`parseRepoInfo` 已读）/ `source.full_name`（读原始 JSON）→ **四态**：① 404 不存在；② 存在且 `fork == true` 且 `parent.full_name == owner/repo` → **已有自己的复刻**；③ 存在但不是本仓库的 fork → **同名冲突**（§7.7 第 21 条）；④ 查询失败（网络 / 403 限流 / 401）→ **不可确认**（绝不当成「可用」或「没有」）。`forkDecision` 的 `LIST_ONLY` 与网页的 `already_forked` **都不当这条判定用**（前者判不出，后者只有网页会话才有、无真机记录） |
 
 ### 7.5 第四轮裁决（2026-12-07）：拉取照常 / 本地提交照常 / 推送二次判定 → 确认弹窗默认创建 fork
 
@@ -1085,7 +1253,7 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
 |---|---|---|
 | **1** | **fork 创建后本地仓库的 `origin` 是否自动改指向自己的复刻** | **已裁决（第六轮第 20 条，§7.7）**：**自动改指向**，推送目标随之改变，不需要用户手动改远端；原远端**不删**，沿用现有「跨复刻合并」流程的远端约定（落地单核现有实现）；结果反馈要写清「本地仓库的 `origin` 已指向 …」。正文 §5.3.3 的 ⑤ / §5.3.4 末段 |
 | **2** | **同名仓库已存在但不是这个仓库的 fork**（GitHub 会拒绝创建）怎么办 | **已裁决（第六轮第 21 条，§7.7）**：弹**改名弹窗**（弹窗 + 输入框，预填仓库名；红色醒目提示「当前账号下已有同名仓库」；名称不再冲突时提示变绿；**确认按钮只在名称可用时可点**），确认后用**新名字**创建 fork → `origin` 自动改指向 → 推送；**取消 = 不推送、不创建、不改 `origin`**；**不静默改名、不替用户猜名字**。正文 §5.3.3 的 ④ / ④′ |
-| **3** | **二次判定用「推送前主动查一次」还是「直接推、被拒后再判」** | **仍待落地单**：**建议两者都要** —— 先主动查（省一次失败请求），被拒（403）时**再走同一弹窗**；两条路径的终点一致（§5.3.3 的 ② 与 ⑥） |
+| **3** | **二次判定用「推送前主动查一次」还是「直接推、被拒后再判」** | **落地单答案（2026-12-07，用户裁决「重查权限加稳定码」）**：**两者都要** —— ① **推送前主动查一次**（省一次失败请求）；② **被拒后再判**：推送失败时先看 **Rust 新增的稳定码**（403 → 新码，与 401 / 凭据失效分开；见 §5.3.3 的 ⑥），再**重新主动查一次权限**（`GET /repos/{o}/{r}` → `canPush`）—— **确认无写权限**才进同一个 fork 确认弹窗；查到有权限（多半是限流）或查不到 → 如实报错。两条路径的终点一致 |
 
 ### 7.6 第五轮裁决（2026-12-07）：同一页两个宿主 → **共存（注册表合并）**
 
@@ -1101,9 +1269,9 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
 
 | # | 问题 | 建议方向（**建议，不是裁决**） |
 |---|---|---|
-| **1** | **两个宿主的固定件在 ① 段的注册顺序谁定** | **建议按模块注册顺序**（翻译先注册则在前）；**顺序变了要同步钉子**（`SideRailWiringTest` 盯的就是「翻译在前、Git 在后、收起永远在最下」） |
-| **2** | **合并后 ② 段超过一屏时，滚动与「组件页打开」的交互**（滚走后选中态仍可见？） | **建议选中项自动滚回可见区** —— 否则会出现「组件页开着、侧栏里那枚高亮被滚出屏幕」，读起来像侧栏说谎（与 §4.1 同一条底线） |
-| **3** | **「更多」承载两个宿主的低频动作时怎么分组**（按宿主分组 vs 平铺） | **建议平铺 + 图标区分**，**不加分组小标题**（`AGENTS.md` 硬规则「不为版式加辅助标签与说明文字」，与 §4.12 同一条） |
+| **1** | **两个宿主的固定件在 ① 段的注册顺序谁定** | **落地单答案（2026-12-07）**：**按模块注册顺序** —— 翻译宿主 481 先落地、Git 宿主 482 后接 → **翻译在前、Git 在后**；容器按 `contributions` 列表顺序画固定件，**「收起」永远在最下**；**顺序变了要同步钉子**（`SideRailWiringTest` 盯「翻译在前、Git 在后、收起永远在最下」） |
+| **2** | **合并后 ② 段超过一屏时，滚动与「组件页打开」的交互**（滚走后选中态仍可见？） | **落地单答案（2026-12-07）**：**选中项自动滚回可见区** —— 组件页开着时侧栏里那枚高亮**不许**被滚出屏幕（否则读起来像侧栏说谎，与 §4.1 同一条底线）；滚动不触发错峰重播；① ③ 两段位置不动 |
+| **3** | **「更多」承载两个宿主的低频动作时怎么分组**（按宿主分组 vs 平铺） | **落地单答案（2026-12-07）**：**平铺 + 图标区分**，**不加分组小标题**（`AGENTS.md` 硬规则「不为版式加辅助标签与说明文字」，与 §4.12 同一条）；「更多」是**宿主级的一枚**，不出现第二个 |
 
 ### 7.7 第六轮裁决（2026-12-07）：第四轮两条待答的裁决 —— `origin` 自动改指向 / 同名非 fork → 改名弹窗
 
@@ -1112,17 +1280,36 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
 
 | # | 事项 | 裁决 | 落在正文 | 承担的成本 |
 |---|---|---|---|---|
-| **20** | **fork 之后本地 `origin` 是否自动改指向** | **自动改指向**：fork 创建成功后本地仓库的 **`origin` 自动指向自己的复刻**（`<你的账号>/<新仓库名>`），**推送目标随之改变**，**不需要用户手动改远端**；**原来的远端不删** —— 沿用现有「跨复刻合并」流程里已有的远端约定（若现有流程用 `upstream` 承接就沿用），**侧栏不新造 remote 语义**（落地单核现有实现）。**结果反馈必须写清「本地仓库的 `origin` 已指向 `<你的账号>/<新仓库名>`」** —— 不让用户事后才发现远端变了 | **§5.3.3 的 ⑤**（时序表新增「创建 fork → `origin` 自动改指向 → 推送」一行 + 「为什么自动改指向」段）、**§5.3.4 末段**（从「留给落地单」改成已裁决）、§6.3（钉子：反馈写清 `origin` 已指向） | 远端在用户不知情时被改写 —— 所以**结果反馈必须写清**（这条不可省）；原远端不删意味着本地会同时有两个 remote，**沿用现有约定**（`upstream` 之类）由落地单核现有实现，**侧栏不新造语义**；「已有自己的复刻」变体下 `origin` 的处理同样要走这条 |
+| **20** | **fork 之后本地 `origin` 是否自动改指向** | **自动改指向**：fork 创建成功后本地仓库的 **`origin` 自动指向自己的复刻**（`<你的账号>/<新仓库名>`），**推送目标随之改变**，**不需要用户手动改远端**；**原来的远端不删** —— **2026-12-07 落地核 + 用户补充裁决（选了「新增最小 Rust 远端能力」）**：现有实现**只有 `origin` 一个远端**（fetch / pull / reset / merge 全部硬编码 `origin`，**没有 `upstream`**，也没有「只改远端不推」的能力），所以「沿用现有约定」这条**落不了**。用户裁决：**新增最小 Rust 远端能力** —— ① fork 创建成功后把**原远端保留为 `upstream`**（不删）；② `origin` 改指向自己的复刻；③ **推送失败（`nff` / 403 / 网络）时回滚 `origin`**（不留半截，与「取消 = 什么都没发生」同级）；④ 结果反馈写清「`origin` 已指向 …」**与**「原远端已保留为 `upstream`」。**代价（写下来）**：core 要改 → `.so` 只能 CI 交叉编译，**本机不能编、不能验**（本地 `assembleDebug` 打的是旧 `.so`，点新 JNI 符号会 `UnsatisfiedLinkError`）→ **482 的真机验收一律装 CI 的 beta 包**；`upstream` 暂时**没有现有流程读取**（现有操作只看 `origin`），这是用户知情下的取舍。**结果反馈必须写清「本地仓库的 `origin` 已指向 `<你的账号>/<新仓库名>`」** —— 不让用户事后才发现远端变了 | **§5.3.3 的 ⑤**（时序表新增「创建 fork → `origin` 自动改指向 → 推送」一行 + 「为什么自动改指向」段）、**§5.3.4 末段**（从「留给落地单」改成已裁决）、§6.3（钉子：反馈写清 `origin` 已指向） | 远端在用户不知情时被改写 —— 所以**结果反馈必须写清**（这条不可省）；原远端不删意味着本地会同时有两个 remote，**沿用现有约定**（`upstream` 之类）由落地单核现有实现，**侧栏不新造语义**；「已有自己的复刻」变体下 `origin` 的处理同样要走这条 |
 | **21** | **同名但非 fork 的仓库已存在** | **改名弹窗**（弹窗 + 输入框）：输入框**预填仓库名称**（`<repo>`）；**红色醒目提示**「当前账号下已有同名仓库」；名称**不再冲突时提示变成绿色**；**确认按钮只在名称可用时可点**（点确认前**不许**发起创建）；确认后用**新名字**创建 fork → `origin` 自动改指向（第 20 条）→ 推送；**取消 = 不推送、不创建、不改 `origin`**。**同名且是本仓库的 fork 不是冲突** → 走「已有自己的复刻」变体（推送到已有复刻，不重复创建）。**不做**：不静默改名；不在名字仍冲突时替用户猜一个名字；不把「同名」当成「已有复刻」 | **§5.3.3 的 ④ / ④′**（时序表新增「创建 fork 前先判同名」与「改名弹窗」两行 + 「为什么同名非 fork 要弹改名框」段）、**§5.3.1**（「不做」一栏补三条）、§6.3（四条钉子） | 多一次「当前账号下是否已有同名仓库」的查询（口径与防抖未定，§7.7.1 第 1 条）；**查询失败不许当成「可用」**（按不可确认处理给重试）—— 这条会让网络抖动时用户多一次重试，代价是**不误判成可用、不建出冲突的仓库**；命名规则校验要对齐 GitHub（§7.7.1 第 2 条）；「变绿」是否需要两次查询未定（§7.7.1 第 3 条） |
 
 #### 7.7.1 由第六轮裁决带出、**留给落地单回答**的三条
 
 | # | 问题 | 建议方向（**建议，不是裁决**） |
 |---|---|---|
-| **1** | **「当前账号下是否已有同名仓库」的查询口径与防抖**（REST 列仓库 / 一次精确查询） | 口径与防抖由落地单定；**查询失败时绝不许当成「可用」** —— 按**不可确认**处理并给重试（与「二次判定失败不弹 fork 框」同一条底线：不确定的时候不许替用户做决定） |
-| **2** | **改名弹窗的命名规则校验**（字符集 / 长度 / 合法名） | **对齐 GitHub 的命名规则**（落地单引 GitHub 规则），**不自己发明**一套 |
-| **3** | **输入框「变绿」是否需要一次真实查询**（实时查 vs 提交时再查一次兜底） | **建议两者都要**：输入时查（给即时反馈）+ **确认时再查一次**（防竞态 —— 用户看到绿色之后、点确认之前，名字可能被别人占掉） |
+| **1** | **「当前账号下是否已有同名仓库」的查询口径与防抖**（REST 列仓库 / 一次精确查询） | **落地单答案（2026-12-07）**：**一次精确查询** `GET /repos/{login}/{name}`（`RustBridge.getJson`，**保留响应体**以分清「同名且是本仓库的 fork」与「同名非 fork」；现状 `RepoActions.repoExists` 丢响应体，落地要新写一个保留 body 的函数）；**防抖 450 ms**（沿用既有 `ForkSheet` 的 `delay(450)` 口径，不新造数字）；**查询失败时绝不许当成「可用」** —— 按**不可确认**处理并给重试（与「二次判定失败不弹 fork 框」同一条底线：不确定的时候不许替用户做决定）。403 在 REST 侧同时是限流与无权限，一律按不可确认处理 |
+| **2** | **改名弹窗的命名规则校验**（字符集 / 长度 / 合法名） | **落地单答案（2026-12-07）**：**对齐 GitHub 的命名规则** —— 仓库名**不超过 100 个字符**，且**只能包含 ASCII 字母、数字与 `.` `-` `_`**（[GitHub Docs · Creating a new repository](https://docs.github.com/en/enterprise-cloud@latest/repositories/creating-and-managing-repositories/creating-a-new-repository)：「The repository name must not exceed 100 characters, and can only contain ASCII letters, digits, and the characters ., -, and _.」）。本地校验只做这两条 + 非空；**不自己发明**额外规则；服务端仍可能 422（如保留名），那时如实报错 |
+| **3** | **输入框「变绿」是否需要一次真实查询**（实时查 vs 提交时再查一次兜底） | **落地单答案（2026-12-07）**：**两者都要** —— 输入时防抖查（给即时反馈）+ **点确认时再查一次**（防竞态 —— 用户看到绿色之后、点确认之前，名字可能被别人占掉）；第二次查询失败 → 按不可确认处理，**不发起创建** |
 
+
+---
+
+### 7.8 落地单默认（2026-12-07，lead 定；不是用户裁决 —— 改它说明理由即可）
+
+| # | 事项 | 默认 | 理由 |
+|---|---|---|---|
+| 1 | **未配置提交模式**（`mode == null`）时侧栏出不出现 | **不出现**（保持现状 `showGitBubble(null, …) == false`） | 模式门控是「只在本地仓库（Git）模式」；未配置就是没选模式 |
+| 2 | **分叉态**（`ahead > 0` 且 `behind > 0`，`needsPush` / `needsPull` 都为 false）时动作段怎么画 | **拉取 / 推送两枚都不静默置灰**：按下给原因（「本地与远端已分叉」）+ 出路（进既有分叉决策页 `ForkDecisionScreen`） | §1.1 判据 5「不可用时不做成静默的死按钮」；两枚都灰会让用户以为坏了（审计 §4.7.4 第 3 条） |
+| 3 | **A 链路在仓库页的落点** | 把 `doPush` / `doPull` 的运行逻辑抽成**可复用的共用运行器**（任务中心 `TaskKind.PUSH` / `PULL` + `nff` → Fork 决策页 + 上游缺失引导），仓库页宿主经**新增路由**打开既有的 `ForkDecisionScreen` / `UpstreamSetupScreen`；**同步页（B）保持原样**并在文档里写明「动作段走 A、同步页走 B」 | §5.2.1 已定动作段走 A；现状 `doPush` / `doPull` 是设置页局部函数、`LocalPage.Fork` / `Upstream` 是设置页子页状态机，仓库页没有落点 |
+| 4 | **fork / 复刻之后落在哪一页** | **留在当前页**；反馈条写清 `origin` 已指向 + 主动作「打开我的复刻」（导航）。本地目录键 `repos/{login}/{owner}/{repo}` **不搬**（复刻页没有本地副本时按现状提示先克隆） | 搬目录 = 新造一套本地仓库迁移语义；导航出口已由 §7.4.1 第 2 条定为「先给导航」 |
+| 5 | `note_file_history_needs_file` 的文案 | **改值**（不再提「Git 球」） | 换载体后英文界面仍在说 bubble 就是说谎 |
+| 6 | 动作段「提交」按下的第一落点 | 仍是 `outletFlow.pending = GitOutlet.Commit`（后果弹窗 → `StageCommitScreen`），**不直发** | 审计 §4.7.4 第 2 条建议保留后果弹窗（D-l） |
+| 7 | 推送二次判定的取数 | `GET /repos/{o}/{r}` **现查**（`RustBridge.getRepoInfo` / `getJson` + `parseRepoInfo().canPush`），**不吃** `RepoActions.loadRelation` 的 5 分钟缓存；403（限流与无权限同码）按**不可确认**处理 | 「不能只信侧栏出现时那一次判定」；403 分不清就不替用户建 fork |
+| 8 | 条件件三个量的来源 | 页面脚本统计后随快照上报（图片数 / 代码块候选占比 / 长文或分片进度），Kotlin 侧加**带默认值**的字段 + 解析容错（缺字段走默认、坏 JSON 保留上一次） | §3.3；现状 `02-dom.js` 的 `candidates()` 只回 `{count, chars}`、`03-boot.js` 有 `state.longPage` 但不上报 |
+| 9 | 改名弹窗的载体 | `AlertDialog`（Dialog 窗口）→ 登记进 `ImeInsetsTest` 的 `dialog windows pad themselves`；**组件页里不放输入框**（提交信息仍在 `StageCommitScreen`） | 组件页是根布局内的覆盖层、不做 Dialog；输入框留在既有决策页 / 弹窗里省掉组件页的 IME 契约 |
+| 10 | 图标 | 「清空本页译文」用 `BranchbaseIcons.Filled.Clear`（**没有橡皮图标，不为它新造**）；「看图」条件件用 `Visibility` | 图标清单是既有真源；为一个语义近似的新图标扩 3,700 行清单不值 |
+| 11 | 钉子条数 | 按**实测**：`GitPanelStageTest` **8** 例、`GitWorkbenchWiringTest` **19** 例、`GitBubbleModeTest` **7** 例（规格正文里的 9 / 14 / 6 是旧数字） | 数字以自己跑出来的为准 |
+| 12 | 482 的真机验收 | 482 改了 core → **一律装 CI 的 beta 包**验（本地 `assembleDebug` 带的是旧 `.so`） | `branchbase-core-rust` 的硬约束 |
 
 ---
 
@@ -1130,7 +1317,7 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
 
 | 缺口 | 说明 |
 |---|---|
-| **代码未落地** | 本轮只出设计与规格。所有「已定」的交互口径都还没有实现，也没有编译验证 |
+| **代码未落地**（480 的状态；481 已改） | 480 只出设计与规格。**481 已落地容器 + 翻译宿主**（`:ui-kit` 的 `rail` 包、`:translate` 的依赖升级与 `rail/` 包、`:app` 的根层宿主与设置页），编译与单测已过、**真机未验**；**482（Git 宿主）未落地** |
 | **真机未验** | 没有任何一条口径在真机上跑过；60 dp / 52 dp / 6×44 dp 这些取值来自参考实测 + 本规格推算，**未做真机走查** |
 | **动效未逐帧** | 错峰 28 ms、位移 220 / 240 ms 是按既有元素级原语推的取值，**没有帧率数据**（`frame-perf-design.md` 的口径：只认 `FrameWatch` 日志）。落地后要按「≥100 ms 条数降、超 16 ms 比例降、慢帧均值不回升」验收。`ElementMotion.STAGGER_MS` 今天**没有调用点**，侧栏是第一个消费者（§4.3 的注） |
 | **无障碍未验** | TalkBack 语义（§4.11）全部未验：组件页 modal 语义、`tablist` / `tab` + `aria-selected` 与 `Role.Switch` / `selectable` 的读法、**modal 组件页 + tablist 的焦点顺序**、焦点回到触发按钮、**无写权限时读屏能否读到原因** —— 都需要真机 TalkBack 走一遍 |

@@ -8,10 +8,9 @@ import org.json.JSONObject
  *
  * ## 为什么快照由页面推、界面在原生
  *
- * 悬浮球与工具面板必须钉在**屏幕**右下角（导航栏上方），面板要能用满屏幕高度 ——
- * 而正文 WebView 的高度等于整篇内容高度（滚动在外层原生列表），页面里的
- * `position: fixed` 钉的是整篇文章、绝对定位又会被 WebView 的边界裁掉：
- * 正文比屏幕短时，面板就永远长不过正文。把界面搬到原生 Compose 层是唯一能做到
+ * 侧栏（组件页）必须钉在**屏幕**一侧、组件页要能用满屏幕高度 —— 而正文 WebView 的高度等于
+ * 整篇内容高度（滚动在外层原生列表），页面里的 `position: fixed` 钉的是整篇文章、绝对定位又会被
+ * WebView 的边界裁掉：正文比屏幕短时，组件页就永远长不过正文。把界面搬到原生 Compose 层是唯一能做到
  * 「不受正文约束」的做法，代价就是页面要把它那份状态（开关 / 进度 / 熔断）推上来。
  *
  * ## 容错
@@ -21,7 +20,7 @@ import org.json.JSONObject
  * 解析失败返回 null，调用方保持上一次快照（宁可显示旧数据，也不要让界面崩掉）。
  */
 data class TranslatePageSnapshot(
-    /** 本页翻译是否开着（悬浮球只在开着时出现）。 */
+    /** 本页翻译是否开着（侧栏只在开着时出现）。 */
     val on: Boolean = false,
     /** 页面视角的状态字：idle / translating / done / failed / paused / quota / auth。 */
     val status: String = STATUS_IDLE,
@@ -30,6 +29,23 @@ data class TranslatePageSnapshot(
     /** 本页候选段落数 / 候选字符数（面板的进度与体量）。 */
     val candidates: Int = 0,
     val chars: Int = 0,
+    /**
+     * 本页图片数（条件件「看图」：> 0 才声明）。
+     *
+     * 481 起随快照上报；老页面脚本 / 缺字段一律走默认值 0（**不可信输入**的容错口径不变）。
+     */
+    val images: Int = 0,
+    /**
+     * 候选文本里**代码与链接**的字符占比（0..1；条件件「代码保护」的判据）。
+     *
+     * 页面上代码块一多，占位符保护（URL / @提及 / #编号 / SHA / 行内代码）就越关键 ——
+     * 占比高到 [com.branchbase.translate.rail.CODE_GUARD_RATIO] 才声明那枚组件。
+     */
+    val codeRatio: Float = 0f,
+    /** 长文（候选字符数超过「一次翻完」的阈值；条件件「分片进度」的判据）。 */
+    val longPage: Boolean = false,
+    /** 队列里还没翻完的段数（分片 / 视口进度的「待译」那一半）。 */
+    val pending: Int = 0,
 ) {
 
     val busy: Boolean get() = status == STATUS_TRANSLATING
@@ -65,19 +81,24 @@ data class TranslatePageSnapshot(
                 translated = o.optInt("translated", 0).coerceAtLeast(0),
                 candidates = o.optInt("candidates", 0).coerceAtLeast(0),
                 chars = o.optInt("chars", 0).coerceAtLeast(0),
+                // 条件件三量：缺字段 / 类型不对 / 越界一律走「条件不成立」，不许把界面带进未知态
+                images = o.optInt("images", 0).coerceAtLeast(0),
+                codeRatio = o.optDouble("codeRatio", 0.0).toFloat().coerceIn(0f, 1f),
+                longPage = o.optBoolean("longPage", false),
+                pending = o.optInt("pending", 0).coerceAtLeast(0),
             )
         }.getOrNull()
     }
 }
 
 /**
- * 原生 → 页面的命令（工具面板上的开关与操作）。
+ * 原生 → 页面的命令（侧栏上的开关与操作）。
  *
  * 全部走一条 `window.__bbIT.command(name, arg)`，参数用 `JSONObject.quote` 转义 ——
  * 不拼裸字符串，避免将来某个参数变成用户输入时出现 JS 注入。
  */
 object TranslatePageCommands {
-    /** 打开 / 关闭本页翻译（关闭后悬浮球整层消失，见 [TranslatePageSnapshot.on]）。 */
+    /** 打开 / 关闭本页翻译（关闭后翻译那部分整体消失，见 [TranslatePageSnapshot.on]）。 */
     const val ON = "on"
     const val OFF = "off"
 

@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -16,9 +15,11 @@ import androidx.compose.ui.unit.Density
 import com.branchbase.browse.AppBrowseStrings
 import com.branchbase.browse.LocalBrowseStrings
 import com.branchbase.ui.adaptive.ProvideAdaptiveLayout
-import com.branchbase.ui.translate.LocalTranslateBubbleHost
-import com.branchbase.ui.translate.TranslateBubble
-import com.branchbase.ui.translate.TranslateBubbleHost
+import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
+import com.branchbase.ui.rail.FloatingBarReservedRuntime
+import com.branchbase.ui.rail.SideRailHost
+import com.branchbase.ui.translate.LocalTranslateRailHost
+import com.branchbase.ui.translate.TranslateRailHost
 import com.branchbase.ui.notification.NotifLayoutRuntime
 import com.branchbase.theme.LocalUiProfile
 import com.branchbase.ui.theme.AppMotionSettings
@@ -133,17 +134,21 @@ class MainActivity : ComponentActivity() {
                         // 窗口尺寸在这里收敛成一份 LayoutPlan，下面所有页面/导航栏只消费它；
                         // 页面不再各自读 screenWidthDp 写断点（见 ui/adaptive/AdaptiveLayout.kt）。
                         ProvideAdaptiveLayout {
-                            // 沉浸式翻译的悬浮球 / 工具面板是**原生覆盖层**（见 ui/translate/TranslateBubble.kt）：
-                            // 会话在这里建一次，正文页（ReadmeWebView）通过 CompositionLocal 绑上来，
-                            // 控件画在最上层 —— 位置锚定窗口，不受正文 WebView 高度影响。
-                            val translateHost = remember { TranslateBubbleHost() }
-                            CompositionLocalProvider(LocalTranslateBubbleHost provides translateHost) {
+                            // 沉浸式翻译的侧栏宿主是**原生覆盖层**（见 ui/translate/TranslateRailHost.kt）：
+                            // 会话在这里建一次，正文页（ReadmeWebView）通过 CompositionLocal 绑上来；
+                            // 侧栏本体与组件页由 ui/rail/SideRailHost.kt 画在根层（遮罩要盖住悬浮底栏）。
+                            val translateHost = remember { TranslateRailHost() }
+                            CompositionLocalProvider(
+                                LocalTranslateRailHost provides translateHost,
+                                // 根层在壳子的 Provider 之外，读不到实测让位高度 —— 这里另下发一份
+                                // 同名 local（壳子把同一个合成值写进进程级运行时，见 FloatingBarReservedRuntime）。
+                                LocalFloatingBarReservedHeight provides FloatingBarReservedRuntime.reserved,
+                            ) {
                                 // 全仓唯一的 IME 宿主：键盘升降只改这里的布局 padding，
                                 // 页面不必各自读 insets（理由见 ImeInsets.kt）。
                                 ImeContentHost {
-                                    Box(Modifier.fillMaxSize()) {
+                                    SideRailHost(translateHost, Modifier.fillMaxSize()) {
                                         LoginFlow()
-                                        TranslateBubble(translateHost)
                                     }
                                 }
                             }

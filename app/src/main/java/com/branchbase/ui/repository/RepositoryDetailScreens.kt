@@ -28,6 +28,7 @@ import com.branchbase.ui.navigation.barAwareBottomPadding
 import com.branchbase.theme.Primer
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import com.branchbase.translate.rail.PAGE_PULL
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -317,7 +318,13 @@ fun PullDetailScreen(
             actions = actions,
             // 描述正文富文本：分支传空串 = 用 HEAD 兜底（这里拿不到默认分支，
             // 写死 "main" 在 master 仓库上会 404）
-            body = { html -> ReadmeWebView(html, host, owner, repo, "", login, token, onLinkClick = {}) },
+            body = { html ->
+                ReadmeWebView(
+                    html, host, owner, repo, "", login, token,
+                    onLinkClick = {},
+                    pageKey = PAGE_PULL,
+                )
+            },
         )
 
         /**

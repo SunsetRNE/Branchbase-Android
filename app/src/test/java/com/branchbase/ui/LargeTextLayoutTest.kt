@@ -55,6 +55,10 @@ class LargeTextLayoutTest {
             "$ui/log/LogScreen.kt" to "heightIn(min = 28.dp)",
             // B6c（versionCode 459）起搜索选项抽屉搬进 :feature-browse（那一行在模块的 SearchOptionsContent.kt）
             "../feature-browse/src/main/java/com/branchbase/ui/search/SearchOptionsContent.kt" to "heightIn(min = 28.dp)",
+            // 481 / 侧边工作栏：组件页里的开关行与操作行只定下限（48dp 触控目标，字体放大时一起长）
+            "../translate/src/main/java/com/branchbase/translate/rail/TranslateRailContribution.kt" to "heightIn(min = 48.dp)",
+            // 481 / 侧边工作栏：状态胶囊（① 段）不许换行 —— 单行省略（§1 / §6.3 的两处之一）
+            "../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt" to "maxLines = 1",
         )
         cases.forEach { (path, expected) ->
             assertTrue("$path 缺 $expected（大字体下会裁字）", source(path).contains(expected))

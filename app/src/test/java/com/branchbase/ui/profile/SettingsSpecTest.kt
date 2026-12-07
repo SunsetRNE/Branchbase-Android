@@ -83,6 +83,9 @@ class SettingsSpecTest {
         "src/main/java/com/branchbase/ui/profile/CommitModeStore.kt",
         "src/main/java/com/branchbase/ui/profile/TranslateSettingsScreen.kt",
         "src/main/java/com/branchbase/ui/profile/TranslateModelDialogs.kt",
+        // 481：设置 → 侧边工作栏（停靠边的非手势出口）。加进清单 = 承诺它同样守设置树的几条硬规则
+        // （不写死色值 / 不存 ordinal / 键只引 SettingsKeys / 不 provide 密度）。
+        "src/main/java/com/branchbase/ui/settings/SideRailScreen.kt",
     )
 
     private val rowComponentsPath = "src/main/java/com/branchbase/ui/settings/SettingsRow.kt"

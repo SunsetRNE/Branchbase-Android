@@ -91,6 +91,26 @@ plugins {
  * （跨模块 split package），B7c 按符号改写 import 后**不再与 `:app` 同包**；
  * `:theme-api` 同步收敛到 `com.branchbase.theme`。
  * 模块 `namespace = "com.branchbase.uikit"`，与 Kotlin 包名一致。
+ *
+ * ## 481 新增 `rail/`：三段式侧边工作栏的容器（6 个文件 / 2 个纯函数钉子）
+ *
+ * - `rail/RailStage.kt`：四档状态（收起 / 展开 / 组件页 / 子页）+ 全部纯函数
+ *   （`railDepth` / `railBack` / `railCollapse` / `railSelect` / `railOpenSub` / `railCloseSheet` /
+ *   `railAfterDeclarationChange` / `selectedComponentOf` / `railDirection` / `railStageLogName`）+
+ *   停靠（`RailSide` / `RailDock` / `railSideAfterDrag` / `clampRailHandleY`）—— **零 import**；
+ * - `rail/RailRegistry.kt`：注册项（`RailFixedItem.Switch/Capsule` / `RailComponent` / `RailSubPage` /
+ *   `RailSheetScope` / `RailAction` / `RailMoreEntry` / `RailBadge` / `RailContribution`）+
+ *   泛型合并与槽位纯函数（`mergeRailItems` / `layoutRailActions` / `railComponentsNeedScroll`）+
+ *   `RailLogEvent` / `RailEvent`；
+ * - `rail/SideRail.kt`：容器 composable（状态上提、无返回键代码、无日志、无资源类）；
+ * - `rail/RailSheet.kt`：组件页 + 子页 + 遮罩（**不是** `Dialog` / `Popup`）；
+ * - `rail/RailMotion.kt`：错峰入场 / 本体与组件页的位移（走 `MotionRuntime` 与 `ElementMotion`）；
+ * - `rail/RailSemantics.kt`：读屏语义入口。
+ *
+ * **本批改变了模块 ABI**：新增 `com.branchbase.uikit.rail` 包与其中的全部公开符号
+ * （容器不认识翻译与 Git，不 import 上层模块、不碰资源类、不接返回键、不打日志）。
+ * 依赖不变：`foundation` 仍由 `material3` 传递（`CardDrawer` 已是先例），不需要新加依赖。
+ * 口径见 `docs/specs/side-rail-design.md` §6.2.1。
  */
 android {
     namespace = "com.branchbase.uikit"

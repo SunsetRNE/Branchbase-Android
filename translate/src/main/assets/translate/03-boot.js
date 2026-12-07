@@ -12,15 +12,15 @@
  *      · 超过 → **视口优先**：先把当前看得见的翻出来，其余等滚动到视口再翻
  *        （长页面/长 issue 一次几百个请求会把免费额度烧光，也会让首屏卡住）。
  *
- * **总开关只有一处**：设置里的「自动翻译正文」。页内开关（工具面板上的「本页翻译」）
+ * **总开关只有一处**：设置里的「自动翻译正文」。页内开关（侧栏上的「本页翻译」）
  * 只对当前页面有效、**不写 localStorage** —— 一旦持久化，用户「在设置里关掉」之后
  * 再次打开正文页时，上次留下的 `bb_translate_on=1` 会把翻译重新拉起来，
- * 表现为「设置里关了，仓库页的悬浮球还在」。
+ * 表现为「设置里关了，仓库页的侧栏还在」。
  *
  * ## command()：原生工具面板的唯一入口
  *
- * 悬浮球与工具面板是**原生 Compose 控件**（app 的 ui/translate/TranslateBubble.kt），
- * 面板上的开关与操作都通过 `window.__bbIT.command(name, arg)` 打进来 ——
+ * 侧边工作栏是**原生 Compose 控件**（app 的 ui/translate/TranslateRailHost.kt），
+ * 侧栏上的开关与操作都通过 `window.__bbIT.command(name, arg)` 打进来 ——
  * 页面只负责执行并回推状态，不参与界面。设置类的键（显示方式 / 样式 / 目标语言 /
  * 自动翻译）由原生侧落盘，这里只应用当前效果，所以页面**没有任何写设置的通道**。
  */
@@ -39,10 +39,20 @@
     try { return fn(); } catch (e) { return null; }
   }
 
-  /** 重数候选段数：面板的进度（已译 / 候选）读它，打开面板与重扫后各刷一次。 */
+  /** 重数候选段数：侧栏「数据」的进度（已译 / 候选）读它，打开与重扫后各刷一次。 */
   function refreshCandidates() {
     try {
       state.candidates = IT.dom.candidates();
+    } catch (e) { /* 统计失败不影响翻译本身 */ }
+    refreshStats();
+  }
+
+  /** 条件件三量里的两个（图片数 / 代码占比）；失败时保持 0 —— 原生侧按「条件不成立」处理。 */
+  function refreshStats() {
+    try {
+      var s = IT.dom.pageStats();
+      state.images = s.images;
+      state.codeRatio = s.chars > 0 ? Math.min(1, s.codeChars / s.chars) : 0;
     } catch (e) { /* 统计失败不影响翻译本身 */ }
   }
 
@@ -146,6 +156,7 @@
     var c = IT.dom.candidates();
     state.candidates = c;
     state.longPage = c.chars > RULES.immediateLimit;
+    refreshStats();
 
     // 视口内的先翻：点一下立刻能看到结果
     IT.enqueue(IT.dom.scan(true));
@@ -176,7 +187,7 @@
     document.body.setAttribute('data-bb-style', state.style || 'card');
     document.body.classList.toggle('bb-dark', IT.cfg.dark === true);
     // ⚠️ 只有总开关（设置里的「自动翻译正文」）能决定进页面时开不开。
-    // 别在这里加回「上次的页内开关」：那正是「设置里关掉后悬浮球仍出现在仓库页」的原因。
+    // 别在这里加回「上次的页内开关」：那正是「设置里关掉后侧栏仍出现在仓库页」的原因。
     if (state.auto) on();
     else IT.report();
     // 原生侧的熔断状态（额度用尽 / 连续失败）在启动时同步一次，面板直接显示正确文案

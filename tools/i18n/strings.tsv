@@ -3,6 +3,19 @@
 # 原文列必须与源码里的字符串**逐字一致**（含 \n 这类转义），否则工具会跳过它。
 
 沉浸式翻译	Immersive translation	translate_title
+数据	Data	rail_component_data
+操作	Actions	rail_component_actions
+看图	View images	rail_component_images
+代码保护	Code protection	rail_component_code_guard
+分片进度	Shard progress	rail_component_shards
+本页图片 %1$s 张	%1$s images on this page	rail_images_count
+待译 %1$s 段	%1$s segments queued	rail_shards_pending
+侧边工作栏：翻译失败	Side rail: translation failed	rail_a11y_translation_failed
+侧边工作栏	Side rail	rail_settings_title
+展开侧栏	Expand the side rail	rail_expand
+停靠边	Dock side	rail_dock_side
+左侧	Left	rail_dock_left
+右侧	Right	rail_dock_right
 自动翻译正文	Auto-translate article text	translate_auto_toggle
 沉浸式翻译的总开关：开启后进入自述文件等正文页会自动开始翻译，页面上出现可移动悬浮球（点开是翻译工具菜单）；关闭后不进正文页翻译，页面上的悬浮球也会收起。	Master switch for immersive translation: when on, article pages such as README start translating automatically and a draggable floating button appears (tap it for the translation tools). When off, article pages are not translated and the floating button is hidden.	translate_auto_toggle_desc
 翻译服务	Translation service	translate_service_section
@@ -812,25 +825,20 @@ $source 领先 $target ${c.aheadBy} 个提交	%1$s is %3$s commits ahead of %2$s
 合并 $source → $target	Merge %1$s → %2$s	action_merge_branches
 确认覆盖 $target？	Force %1$s?	confirm_force_title
 覆盖会把 $target 强制指向 $source 的最新提交，$target 上独有的提交将不再被分支引用（仍可通过 reflog 找回，但界面上看不到）。	Forcing points %1$s at the latest commit of %2$s; commits unique to %3$s are no longer referenced (they can still be found through the reflog, but are not visible in the UI).	confirm_force_body
-快捷设置	Quick settings	label_quick_settings
 本页翻译	Translate this page	label_translate_this_page
 已关闭本页翻译，悬浮球已收起；重新开启：设置 → 沉浸式翻译 → 自动翻译正文	Translation for this page is off and the floating button is hidden. To turn it back on: Settings → Immersive translation → Auto-translate article text	note_page_translation_off
 原文+译文	Original + translation	label_original_plus_translation
 仅译文	Translation only	label_translation_only
 中文	Chinese	label_chinese
-操作	Actions	label_actions
 翻译当前视口	Translate the current viewport	action_translate_viewport
 翻译全文	Translate all	action_translate_all
 清空本页译文	Clear this page's translations	action_clear_page_translations
-重置悬浮球	Reset the floating button	action_reset_bubble
-更多设置：App「设置 → 沉浸式翻译」	More settings: app Settings → Immersive translation	note_more_settings_path
 翻译中…	Translating…	state_translating
 Key 无效	Invalid key	state_key_invalid
 额度用尽	Quota exhausted	state_quota_exhausted
 已暂停	Paused	state_paused
 翻译失败	Translation failed	state_translation_failed
 空闲	Idle	state_idle
-本页进度	This page's progress	label_page_progress
 已译 ${snapshot.translated} / 候选 $total 段	Translated %1$s / %2$s candidate segments	label_translated_of_total
 ${snapshot.chars} 字符 · ${(fraction * 100).roundToInt()}%	%1$s characters · %2$s%%	label_chars_percent
 服务：${if (settings.providerKind == TranslateProvider.DEEPSEEK) "DeepSeek" else "MyMemory"}	Service: %1$s	label_service
@@ -1234,7 +1242,6 @@ http://127.0.0.1:7890 或 socks5://127.0.0.1:1080	http://127.0.0.1:7890 or socks
 一	Mon	weekday_mon_short
 三	Wed	weekday_wed_short
 五	Fri	weekday_fri_short
-译	Tr	bubble_translate_char
 正在准备…	Preparing…	clone_phase_preparing
 正在连接远端…	Connecting…	clone_phase_connecting
 正在接收对象 $count	Receiving objects %1$s	clone_phase_receiving

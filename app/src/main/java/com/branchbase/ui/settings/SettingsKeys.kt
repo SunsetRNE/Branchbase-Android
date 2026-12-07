@@ -138,6 +138,15 @@ object SettingsKeys {
     const val BRAND_MOMENT_PLAYED = "brand_moment_played"
 
     /**
+     * 侧边工作栏的**停靠边**，值为 [com.branchbase.uikit.rail.RailSide] 的 `name`
+     * （`Left` / `Right`）；缺失 = 默认右。
+     *
+     * 握柄换边与「设置 → 侧边工作栏 → 停靠边」写的是同一份（`ui/rail/SideRailDock.kt`）；
+     * 纵向位置不落盘（它跟着窗口高度走，只记会话）。
+     */
+    const val SIDE_RAIL_DOCK = "side_rail_dock"
+
+    /**
      * 统一的 SharedPreferences 句柄。
      *
      * 优先用 `applicationContext`：设置页可能在 Activity 重建的瞬间读写，

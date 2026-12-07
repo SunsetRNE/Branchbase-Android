@@ -51,6 +51,33 @@ class TranslatePageProtocolTest {
         assertEquals(0, snap.translated)
         assertEquals(0, snap.candidates)
         assertEquals(0, snap.chars)
+        // 481 的条件件三量：老页面脚本不上报时必须走「条件不成立」，不许把界面带进未知态
+        assertEquals(0, snap.images)
+        assertEquals(0f, snap.codeRatio, 0f)
+        assertFalse(snap.longPage)
+        assertEquals(0, snap.pending)
+    }
+
+    @Test
+    fun `条件件三量按字段解析并夹到合法区间`() {
+        val snap = TranslatePageSnapshot.parse(
+            """{"on":true,"images":7,"codeRatio":0.42,"longPage":true,"pending":13}""",
+        )!!
+        assertEquals(7, snap.images)
+        assertEquals(0.42f, snap.codeRatio, 0.001f)
+        assertTrue(snap.longPage)
+        assertEquals(13, snap.pending)
+
+        // 越界 / 负数 / 类型不对一律夹住（不可信输入）
+        val dirty = TranslatePageSnapshot.parse(
+            """{"images":-3,"codeRatio":7.5,"pending":-1}""",
+        )!!
+        assertEquals(0, dirty.images)
+        assertEquals(1f, dirty.codeRatio, 0f)
+        assertEquals(0, dirty.pending)
+        val wrongType = TranslatePageSnapshot.parse("""{"images":"很多","codeRatio":"高"}""")!!
+        assertEquals(0, wrongType.images)
+        assertEquals(0f, wrongType.codeRatio, 0f)
     }
 
     @Test

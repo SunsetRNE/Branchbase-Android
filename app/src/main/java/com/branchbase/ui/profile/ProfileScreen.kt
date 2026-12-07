@@ -374,7 +374,7 @@ fun ProfileScreen(
                     is ProfileRoute.Sub -> when (r.page) {
                         SubPage.Stars -> StarsScreen(sessionJson, onBack = { backSubPage() }, onOpenRepo = onOpenRepo)
                         SubPage.Projects -> ProjectsScreen(sessionJson, onBack = { backSubPage() })
-                        SubPage.Settings -> SettingsScreen(onBack = { backSubPage() }, onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenAbout = { openSubPage(SubPage.About) }, onOpenLog = { openSubPage(SubPage.Log) }, onOpenNotificationSettings = { openSubPage(SubPage.NotificationSettings) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenAccounts = { openSubPage(SubPage.Accounts) }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) }, onOpenRepoCredentials = { openSubPage(SubPage.RepoCredentials) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onOpenMonitor = { openSubPage(SubPage.Monitor) }, onLogout = onLogout)
+                        SubPage.Settings -> SettingsScreen(onBack = { backSubPage() }, onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenAbout = { openSubPage(SubPage.About) }, onOpenLog = { openSubPage(SubPage.Log) }, onOpenNotificationSettings = { openSubPage(SubPage.NotificationSettings) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenAccounts = { openSubPage(SubPage.Accounts) }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) }, onOpenRepoCredentials = { openSubPage(SubPage.RepoCredentials) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onOpenMonitor = { openSubPage(SubPage.Monitor) }, onOpenSideRail = { openSubPage(SubPage.SideRail) }, onLogout = onLogout)
                         // 返回目标必须与其它二级页一致（`SettingsSpecTest` 逐行钉着这一条）——
                         // 所以这句调用保持单行：拆行会让那条源码级钉子假红
                         SubPage.LocalRepo -> LocalRepoScreen(sessionJson, onBack = { backSubPage() }, onOpenInApp = onOpenRepoDeepLink)
@@ -396,6 +396,7 @@ fun ProfileScreen(
                         SubPage.GitProxy -> GitProxyScreen(onBack = { backSubPage() })
                         SubPage.Language -> LanguageScreen(onBack = { backSubPage() })
                         SubPage.Theme -> com.branchbase.ui.settings.ThemeScreen(onBack = { backSubPage() })
+                        SubPage.SideRail -> com.branchbase.ui.settings.SideRailScreen(onBack = { backSubPage() })
                         SubPage.Monitor -> com.branchbase.ui.monitor.AppMonitorScreen(onBack = { backSubPage() }, onOpenLog = { openSubPage(SubPage.Log) })
                         // 返回目标不写死：弹到设置页（本页 depth = 2；栈里通常就有设置）。
                         // 与系统返回键同一条规则（规范 §3.1）
@@ -542,7 +543,7 @@ internal fun subPageDepth(page: SubPage): Int = when (page) {
     SubPage.LocalRepo, SubPage.About, SubPage.Log, SubPage.NotificationSettings,
     SubPage.Translate, SubPage.Accounts, SubPage.CommitMode, SubPage.GitProxy,
     SubPage.RepoCredentials, SubPage.Language, SubPage.Theme, SubPage.DefaultBehavior,
-    SubPage.Monitor,
+    SubPage.Monitor, SubPage.SideRail,
     -> 2
 
     // ⚠️ `else -> 1` 是**默认，不是许可证**：任何从「设置」里打开的页都必须显式列在上面，

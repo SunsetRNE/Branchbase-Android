@@ -13,7 +13,7 @@ import kotlinx.coroutines.CoroutineScope
  * ## 为什么翻译要包这么厚
  *
  * 正文渲染器原本直接用 `:translate` 的 7 个符号（`@JavascriptInterface` 的桥、页面资产装载、
- * 快照解析、命令 JS、设置读取、运行时 translator）**加上** `:app` 的悬浮球宿主。模块不能依赖
+ * 快照解析、命令 JS、设置读取、运行时 translator）**加上** `:app` 的侧栏宿主。模块不能依赖
  * `:translate` / `:app`，所以这些全部收进 [TranslateHost]：模块只描述「我要什么能力」，
  * 协议与实现留在壳里。
  */
@@ -59,24 +59,33 @@ interface TranslateHost {
     /** 原生 → 页面的一行命令 JS（开关 / 重扫 / 清空…）。 */
     fun commandJs(command: String, arg: String): String
 
-    /** 悬浮球 / 工具面板会话；`null` = 本壳没有原生悬浮控件（页面状态只留在页面里）。 */
+    /** 侧栏宿主会话；`null` = 本壳没有原生侧栏宿主（页面状态只留在页面里）。 */
     val bubble: TranslateBubbleSession?
 }
 
 /**
- * 悬浮控件与正文页的会话（原生 Compose 侧）。
+ * 侧栏宿主与正文页的会话（原生 Compose 侧）。
  *
  * `owner` 用 WebView 实例：多页面切换时旧页面迟到的上报会被丢掉，不会污染新页面。
  */
 interface TranslateBubbleSession {
 
-    /** 绑定当前正文页：把命令通道交给悬浮控件，离开页面时 [unbind]。 */
+    /** 绑定当前正文页：把命令通道交给侧栏宿主，离开页面时 [unbind]。 */
     fun bind(owner: Any, send: (command: String, arg: String) -> Unit)
 
     fun unbind(owner: Any)
 
     /** 页面推上来的状态快照（**不可信输入**，由壳按自己的协议解析；解析失败保持上一次快照）。 */
     fun update(owner: Any, snapshotJson: String)
+
+    /**
+     * 这一页的**页面身份**（稳定 id，与界面语言无关；侧栏的组件段按页面类型声明需要它）。
+     *
+     * 带默认值 `null` = 「未知页面」：没实现它的宿主**照旧编译、照旧跑**，侧栏宿主据此
+     * 退化成「不按页面类型增减组件」。既有三个方法与 [TranslateHost.bubble] 的类型一个字不动
+     * （改签名会牵动所有调用点，见 `docs/specs/side-rail-design.md` §4.10）。
+     */
+    fun pageKey(owner: Any): String? = null
 }
 
 /**

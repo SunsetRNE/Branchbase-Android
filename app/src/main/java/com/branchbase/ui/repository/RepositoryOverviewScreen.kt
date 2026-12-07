@@ -18,6 +18,7 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.navigation.barAwareBottomPadding
+import com.branchbase.translate.rail.PAGE_README
 import com.branchbase.ui.theme.Avatar
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -262,6 +263,7 @@ fun RepositoryOverviewContent(
                 onLinkClick = onLinkClick,
                 // 页面级持有：滚到底再往回滚不重建、不跳回顶部（见 [ReadmeViewHolder]）
                 holder = readmeHolder,
+                pageKey = PAGE_README,
             )
         }
     }

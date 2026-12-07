@@ -57,6 +57,7 @@ import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.barAwareBottomPadding
 import com.branchbase.theme.Primer
+import com.branchbase.translate.rail.PAGE_ISSUE
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -437,7 +438,13 @@ fun IssueDetailScreen(
         actions = actions,
         // 主帖富文本：分支传空串 = 用 HEAD 兜底（这里拿不到仓库默认分支，
         // 写死 "main" 会让默认分支是 master 的仓库图片/相对链接全 404）
-        richBody = { html -> ReadmeWebView(html, host, owner, repo, "", login, token, onLinkClick = {}) },
+        richBody = { html ->
+            ReadmeWebView(
+                html, host, owner, repo, "", login, token,
+                onLinkClick = {},
+                pageKey = PAGE_ISSUE,
+            )
+        },
         composer = {
             CommentComposer(
                 draft = draft,

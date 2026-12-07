@@ -78,6 +78,8 @@ import com.branchbase.uikit.resolve
 import com.branchbase.theme.Primer
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import com.branchbase.translate.rail.PAGE_RELEASE
+import com.branchbase.translate.rail.PAGE_RELEASE_PREVIEW
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -272,6 +274,7 @@ fun ReleaseDetailScreen(
                         login = "",
                         token = token,
                         onLinkClick = {},
+                        pageKey = PAGE_RELEASE,
                     )
                 }
                 Spacer(Modifier.height(24.dp))
@@ -926,6 +929,7 @@ fun ReleaseEditScreen(
                         login = "",
                         token = token,
                         onLinkClick = {},
+                        pageKey = PAGE_RELEASE_PREVIEW,
                     )
                 }
             }
