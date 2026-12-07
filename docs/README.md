@@ -166,6 +166,15 @@ README.zh.md                       ← 项目门面（中文原文；**中文内
 | [`specs/prototypes/home-redesign.md`](specs/prototypes/home-redesign.md) | 首页重设计：九个方向里 **G / H / I 被否决**，**选定方向已拍板**（GitHub 骨架 + 收件箱式待处理 + 本地仓库 / 工作台，删问候语与最近活动），落地清单见 §〇；九个方向：A 收敛 / B 以仓库为骨架 / C 启动台 / D 要做的三件事 / E 仓库动态 / F 搜索优先（守现有基线）；G 绿墙主视觉 / H 大字报 / I 霓虹终端（离开基线，已否决）；**方向已拍板（2026-12-06），原型待验收，代码未落地** | `ui/home/HomeScreen.kt`、`design/home-redesign/`（三块草图板） |
 | [`../design/README.md`](../design/README.md) | **原型草图目录（入库）**：放什么 / 命名 / 与 specs/prototypes 的分工 / 现有清单 | 各原型的说明文档按约定抽进 `specs/prototypes/` |
 | [`../review/README.md`](../review/README.md) | **审计与评审件（入库）**：过程材料放什么 / 与 specs 的分工 / 索引 | 结论仍以 `docs/specs/` 为准 |
+| [`specs/app-monitor-design.md`](specs/app-monitor-design.md) | **应用监控（入口 + 只读现场仪表）**：设置「关于与诊断」多一行入口，面板四张卡（帧 / 内存 / 运行 / 日志）全部取自既有守望（`FrameWatch` / `HangWatch` / `LogManager` / `DeviceProfile`），不新增线程、不上报、不落盘；含取数口径与空态出路 | `ui/monitor/MonitorModels.kt`、`ui/profile/SubPageScreens.kt`、`design/app-monitor/` |
+| [`specs/card-shadow-baseline.md`](specs/card-shadow-baseline.md) | **卡片阴影底线（唯一正文）**：四参数 + 层数（偏移只有 y、模糊 ≥ 1.5× 偏移、扩散 ≤ 0、每层 α ≤ 20%、2 层）+ 五档档位表；`ui-design.md` §1 与 `CardSurface.kt` 都只指到这里 | `ui-kit/.../theme/CardShadow*.kt`、`ui-kit/.../CardSurface.kt`、`CardShadowSpecTest` / `CardShadowSourceTest`、根 `AGENTS.md`、`.agents/skills/branchbase-{ui,style}/SKILL.md` |
+| [`specs/exit-report-design.md`](specs/exit-report-design.md) | **异常退出上报**（「上一程是怎么结束的」，1.1.12 / 218）：起因、判定口径、落盘与展示 | `ui/log/ExitReport.kt`、`ExitReportTest`、`Logging.kt` 的 `LOG_ANCHORS`（`异常退出`）、`hang-watch-design.md` |
+| [`specs/feature-browse-extraction.md`](specs/feature-browse-extraction.md) | **`:feature-browse` 抽取规格**（`:appLite` 的第一步，434 起）：能不能抽 / 按什么边界抽 / 每批怎么验收；B1 `:theme-api`、B2 `:ui-kit`、B3… 的进度在本文回写 | `modules-design.md`、`PLAN.md`、`BUILD-NOTES.md`、`.agents/skills/branchbase-modules/SKILL.md` |
+| [`specs/font-formats-and-packages.md`](specs/font-formats-and-packages.md) | **字体格式与分发包规范（normative）**：设置 → 语言 → 字体的导入路径（裸字体与 `.zip` 分发包）；实现与本文不一致即视为 bug | `core/fonts/FontPackage.kt`、`FontWiringTest`、根 `README.md` / `README.zh.md` |
+| [`specs/hang-watch-design.md`](specs/hang-watch-design.md) | **主线程卡顿守望 HangWatch**（1.1.13 / 219）：慢帧日志在「卡死」面前是瞎的；判定、恢复时补真实时长与落盘 | `ui/log/HangWatch.kt`、`exit-report-design.md` |
+| [`specs/liquid-glass-nav-design.md`](specs/liquid-glass-nav-design.md) | **液态玻璃导航栏**（移植 Kyant0/AndroidLiquidGlass，Apache-2.0，固定 commit）：三层结构 + 四个弹簧 + 参数唯一真源 + 降级与已知边界 | `ui/navigation/{GlassBar,LiquidGlassDrag,Backdrop,NavigationShell}.kt`、`GlassBackdropTest`、`bottom-bar-design.md` |
+| [`specs/local-repo-access.md`](specs/local-repo-access.md) | **本地仓库来源分类与过滤**：「拉取仓库」列表里为什么会有「别人的私有复刻」、怎么分类与过滤（2026-11-28 落地） | `ui/repository/RepoAccessKind.kt`（`repoAccessKindOf()` 纯函数）、`RepoItem.access` |
+| [`specs/notification-review-state.md`](specs/notification-review-state.md) | **消息页「我的评审」状态轴**：「待我审批」不是一种状态而是多条轴；怎么派生「我的下一步」、分几期落地 | 落地分期见本文；旧版本条目见 `docs/archive/VERSION-NOTES-1.x.md` |
 
 ---
 

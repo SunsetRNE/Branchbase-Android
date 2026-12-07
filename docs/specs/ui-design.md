@@ -188,7 +188,7 @@ Canvas 绘制 lambda），它们改用 `TintRole` 角色表 / 在 composable 里
   `Primer.Gray900` + `Primer.OnEmphasis`（浅色深底白字 / 深色浅底深字，两端都在 16 以上）——
   例如 `NotificationPanel.kt:100`（选中态填充）、`RepoRelationSheets.kt:260`（绿底勾选图标）、
   `GithubWebLoginScreen.kt:158`（绿底按钮文字），角色表里也把 `TintRole.EMPHASIS` 映射到它（`TintRole.kt:59`）；
-- 全项目仍有约 30 处 `color = Primer.Red500`（拿填充色当文字）。其中绝大多数压在 canvas 上
+- 全项目仍有 23 处 `color = Primer.Red500`（拿填充色当文字；2026-12-07 按生产代码 grep 复核）。其中绝大多数压在 canvas 上
   （浅色 4.57 / 深色 5.65，**达标**），属于「语义不够准但不影响可读」；收敛只处理了
   压在 `*Surface` 浅底上、对比度低于 AA 的那几处。下一轮可用「文字不得用填充色角色」这条
   规则统一扫一遍；

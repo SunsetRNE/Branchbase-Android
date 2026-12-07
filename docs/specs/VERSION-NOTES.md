@@ -576,6 +576,27 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    ⑤ **实测**：`:app` **1715 / 0 / 1**（1712 + 本次 3 条新钉子；`check-i18n --min-coverage 100` 通过）；
       **无 Rust 改动**；**真机未验**（深色下该按钮的观感按色值推演，等下一次真机走查顺带看）。
 
+㉑ **文档欠账收口 + `TintRole` 对比度钉子落地**（2026-12-07，versionCode 489）：
+   ① **`.gitignore`**：`design/{arch-viz/refs,home-redesign/references,side-rail/references}` 三个**第三方参考素材**目录
+      （App Store 截图 / 别人 App 的真机帧 / 录屏，合计 7.2 MB）显式忽略 —— 口径本来就在 `design/README.md` 与各原型文档里写着
+      「仅本地参考、不入库」，但此前只靠人记（`git status` 一直列三条 `??`），现在由机制保证；自己的原型预览照常入库。
+   ② **`docs/README.md` §五** 补 9 行索引（`app-monitor-design` / `card-shadow-baseline` / `exit-report-design` /
+      `feature-browse-extraction` / `font-formats-and-packages` / `hang-watch-design` / `liquid-glass-nav-design` /
+      `local-repo-access` / `notification-review-state`），每行写清「一句话 + 真源 / 引用者」——
+      `branchbase-docs` 记着的「9 份 specs 未进索引」缺口清零。
+   ③ **`ui-design.md` §2**：「约 30 处 `color = Primer.Red500`」按生产代码 grep 更正为 **23 处**。
+   ④ **`TintRoleContrastTest` 补成真的**：`TintRole.kt` 的 KDoc 引用了它多年，但它从不存在 —— 注释指向一个不存在的文件，
+      而那组数字是整张 `textColor()` 映射表的依据。新测试**解析源码**（色板 / `Primer` 门面 / 两个 `when`，不硬编码映射）钉三条：
+      两个 `when` 覆盖全部枚举项；`textColor()` 压 `canvas` ≥ 4.5；`color()` 压 `canvas` ≥ 3.0（1.4.11），浅深两套都跑。
+   ⑤ **KDoc 数字更正 + 新发现**：旧 KDoc 的「ACCENT 6.25 · SUCCESS 5.08 · DANGER 6.44 · WARNING 6.03 · NEUTRAL_SUBTLE 4.80」
+      口径是「`textColor()` 压**自己**的 12% 底」（ACCENT 逐位对得上），但 SUCCESS / NEUTRAL_SUBTLE 与当前色板不符。
+      按可复算口径重列九档 × 浅深全表后：**浅色下 `LINK` 4.38 / `SUCCESS` 4.30 / `NEUTRAL_SUBTLE` 4.39 低于 4.5**
+      —— 小字标签压在同色 12% 浅底上（消息页原因标签的形态）会掉出 AA。已登记为**待裁决**：调深这三档文字色，还是确认它们不会用在这种形态。
+   ⑥ **本机清理（不入库）**：删除五个遗留 worktree（`/root/worktrees/branchbase-481{,a,b,c}` / `-482`，3.8 GB）与五条本地分支
+      （`unit-481` / `unit-481a` / `unit-481b` / `unit-481c` / `unit-482`，tip 依次 `754ec74` / `12607f6` / `9dec860` / `d41fbfe` / `7203a0b`）
+      —— 内容均已在 main（没有任何「分支有而 main 没有」的文件），远端无对应分支；删前逐个核过工作区干净、无 `.local-plan` / 密钥 / 报告。
+   ⑦ **实测**：`:app` **1718 / 0 / 1**（1715 + 本次 3 条）；`check-i18n --min-coverage 100` 通过；**无 Rust 改动**；真机未验。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -2211,8 +2232,14 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：488 → 424）
+## 三、`versionCode` 流水（当前：489 → 424）
 
+- **489**：**文档欠账收口 + `TintRole` 对比度钉子落地** —— `.gitignore` 显式忽略三个第三方参考素材目录（7.2 MB，口径本就是「仅本地」）；
+  `docs/README.md` §五 补 9 行索引；`ui-design.md` §2 的「约 30 处 `Red500`」更正为 23 处；`TintRole.kt` 引用了多年的 `TintRoleContrastTest` 补成真的
+  （两个 `when` 覆盖全部角色 / `textColor()` 压 canvas ≥ 4.5 / `color()` 压 canvas ≥ 3.0，浅深两套），并按可复算口径重列 KDoc 数字 ——
+  **新发现：浅色下 `LINK` 4.38 / `SUCCESS` 4.30 / `NEUTRAL_SUBTLE` 4.39 压自己 12% 底低于 4.5，待裁决**；
+  本机另清掉五个遗留 worktree（3.8 GB）与五条本地分支（内容已在 main）；`:app` **1718 / 0 / 1**、`check-i18n --min-coverage 100` 通过；
+  无 Rust 改动；真机未验。见 §二 2.0.2 ㉑。
 - **488**：**风格 skill `branchbase-style` 落地 + 色板收口** —— 深色危险按钮底 `Color(0xFFDA3633)` 收进色板（新角色 `dangerEmphasis`，
   浅 `#D73A49` / 深 `#DA3633`；深色 `danger` 上压白字只有 3.37，新角色浅 4.61 / 深 4.63）；`ThemeConvergenceTest` 补「色板外写死色值」白名单、
   `ThemeContrastTest` 补两条；`ui-design.md` §2 更正「原始日志卡固定深色」（日志页 2.0.0 已重写）；新增 `.agents/skills/branchbase-style/SKILL.md`，

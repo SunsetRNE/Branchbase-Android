@@ -101,3 +101,11 @@ __pycache__/
 /video_breakdown/source.mp4
 /video_breakdown/audio.wav
 /video_breakdown/音频.m4a
+
+# 第三方参考素材（App Store 截图 / 别人 App 的真机帧 / 录屏）：**仅本地参考，不入库**。
+# 口径见 design/README.md（home-redesign / side-rail 两行）与各原型的 directions.md / direction-approved.md；
+# 被跟踪的文档只用文字提到这些路径、没有链接指向它们，所以忽略它们不会造成断链。
+# 自己的原型预览（design/**/preview-*.png、shot-*.png）照常入库 —— 政策只针对「别人的截图」。
+/design/arch-viz/refs/
+/design/home-redesign/references/
+/design/side-rail/references/

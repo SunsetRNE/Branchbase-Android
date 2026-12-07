@@ -74,11 +74,34 @@ fun TintRole.color(): Color = when (this) {
  *
  * 真源里本来就有对应的「文字色」角色（`Primer.XXXText`，见 `docs/specs/ui-design.md` 的
  * 「别拿 Red500 当文字用」），这里只是把它们接进 `TintRole`。
- * 实测（`TintRoleContrastTest`，阈值 4.5 / 图形 3.0，浅深两套都跑）：
- * ACCENT 6.25 · SUCCESS 5.08 · DANGER 6.44 · WARNING 6.03 · NEUTRAL_SUBTLE 4.80。
+ *
+ * ## 钉子与实测（489 起 `TintRoleContrastTest` 真实存在）
+ *
+ * 那个测试钉三条（浅深两套都跑）：两个 `when` 覆盖全部枚举项；`textColor()` 压 `canvas` ≥ 4.5（AA 正文）；
+ * `color()` 压 `canvas` ≥ 3.0（1.4.11 非文本）。**改色板角色取值时以测试为准**，下面的数字只是抄录。
+ *
+ * 「压自己的 12% 底」（= 该色 × 12% 叠在 `canvas` 上，与 `TintChip` 的 `ChipTintAlpha` 同一算法），浅 / 深：
+ *
+ * | 角色 | `textColor()` 压自己 12% 底 | `color()` 压自己 12% 底 |
+ * |---|---|---|
+ * | ACCENT | 6.25 / 7.91 | 4.38 / 3.69 |
+ * | LINK | 4.38 / 4.47 | 4.38 / 4.47 |
+ * | SUCCESS | 4.30 / 6.31 | 2.75 / 6.31 |
+ * | DANGER | 6.40 / 5.04 | 3.85 / 5.04 |
+ * | WARNING | 5.99 / 6.37 | 2.63 / 6.37 |
+ * | DONE | 5.42 / 4.94 | 5.42 / 4.94 |
+ * | NEUTRAL | 15.59 / 12.04 | 15.91 / 13.82 |
+ * | NEUTRAL_SUBTLE | 4.39 / 5.31 | 4.39 / 5.31 |
+ * | EMPHASIS | 13.82 / 12.04 | 13.82 / 12.04 |
+ *
+ * ⚠️ **浅色下 `LINK` 4.38 / `SUCCESS` 4.30 / `NEUTRAL_SUBTLE` 4.39 低于 4.5** —— 小字标签压在**自己**的 12% 底上
+ * （消息页原因标签的做法：`background(textColor().copy(alpha = 0.12f))`）时这三档掉到 AA 以下。
+ * 旧版这里写的是「ACCENT 6.25 · SUCCESS 5.08 · DANGER 6.44 · WARNING 6.03 · NEUTRAL_SUBTLE 4.80」——
+ * 口径与上表一致（ACCENT 逐位相同），但 SUCCESS / NEUTRAL_SUBTLE 与当前色板对不上，489 按上表复算后更正。
+ * **待裁决**：调深这三档文字色，还是确认它们不会作为小字压在同色浅底上。
  *
  * [TintRole.DONE] 是**唯一**直接塌回填充色的一档：真源里没有 `doneText` 角色，
- * 而 `Purple500 #6F42C1` 压在 12% 自色底上是 **5.44**（深色 4.89），已过线 —— 就不为它新造色值了。
+ * 而 `Purple500 #6F42C1` 压在 12% 自色底上是 **5.42**（深色 4.94），已过线 —— 就不为它新造色值了。
  */
 @Composable
 @ReadOnlyComposable
