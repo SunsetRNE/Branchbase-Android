@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
@@ -20,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -405,10 +407,11 @@ private fun styleLabel(strings: TranslateRailStrings, style: String): String = w
 
 // ───────────────────────── 组件页里的小件（M3 控件；颜色只走 Primer 角色） ─────────────────────────
 //
-// 486：组件页里的控件统一换成 M3 原生件 —— `ListItem`（行）/ `SegmentedButton`（分段）/
+// 486：组件页里的控件换成 M3 原生件 —— `ListItem`（状态 / 开关 / 操作三类行）/ `SegmentedButton`（分段）/
 // `LinearProgressIndicator`（进度）/ `Switch`（开关，轨道色与设置页同一份）。
 // 行高下限由 M3 自己守：`ListItem` 单行 56dp、`SegmentedButton` 40dp + 最小交互尺寸 48dp，
 // 都是下限 —— 字体放大时一起长，不会切字（`LargeTextLayoutTest` 登记）。
+// 487：键值行退回紧凑 `Row`（`ListItem` 的内边距把「名称 + 值」两段挤到省略，见 [RailKeyValue]）。
 
 /** 进度条：M3 `LinearProgressIndicator`，填充 `Blue500`、轨道 `Gray150`。 */
 @Composable
@@ -425,33 +428,22 @@ private fun TranslateProgressBar(snapshot: TranslatePageSnapshot) {
     )
 }
 
-/** 键值行：`ListItem` 的 headline + trailing（trailing 先量、headline 拿剩下的，与旧的 `Row` + `weight(1f)` 同一套分配）。 */
+/**
+ * 键值行：紧凑 `Row`，**不是** `ListItem`（487 真机走查后改回）。
+ *
+ * 为什么这一行不能用 `ListItem`：它自带 16 dp 左右内边距 + trailing 前 16 dp 间距，而组件页内容宽只有 244 dp ——
+ * 名称实测只剩约 102 dp，「服务：MyMemory（免费）」被挤成「服务：MyM…」（486 真机走查发现）。
+ * 紧凑 `Row` 不吃这 32 dp：值先量、名称拿剩下的（`weight(1f)`），两者都放得下。
+ * 状态 / 开关 / 操作三类行仍是 `ListItem`（它们只有一个 headline，没有「名称 + 值」两段要挤）。
+ */
 @Composable
 private fun RailKeyValue(left: String, right: String) {
-    ListItem(
-        headlineContent = {
-            Text(
-                left,
-                fontSize = 13.sp,
-                color = Primer.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        trailingContent = {
-            if (right.isNotEmpty()) {
-                Text(
-                    right,
-                    fontSize = 13.sp,
-                    color = Primer.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(left, fontSize = 13.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
+        if (right.isNotEmpty()) {
+            Text(right, fontSize = 13.sp, color = Primer.TextSecondary, maxLines = 1)
+        }
+    }
 }
 
 /** 一行状态的语义：图标 / 图标牌角色 / 行底 / 文字色。 */

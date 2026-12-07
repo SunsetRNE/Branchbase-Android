@@ -544,6 +544,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       会省略 —— 这条欠账本来就在（§8），本单没有引入新的截断口径，但换成 `SegmentedButton` 后标签的宽度预算比 `CardSegments`
       少一枚对勾图标的位置。
 
+⑲ **486 真机走查后的修正：数据页键值行退回紧凑 `Row`**（2026-12-07，versionCode 487）：486 装本地 debug 包真机走查（OnePlus PJD110 / Android 16，360×792 dp），
+   M3 控件本身都对 —— 状态行 + `TintChip` + **错误态**（当时是「额度用尽」，浅色 / 深色各看过一遍）、`LinearProgressIndicator`、
+   三组 `SegmentedButton`（每段命中区实测 192 px = 48 dp）、三行开关、两行操作行（224 px = 56 dp）、
+   `CardSegments` 在消息页抽屉里实测 192 px = 48 dp、返回键仍逐层退（485 的修复没被破坏）。
+   **但数据页两行键值被挤到省略**：`已译 0 / 候选 7…`、`服务：MyM…`。
+   ① **根因**：M3 `ListItem` 自带 **16 dp 左右内边距 + trailing 前 16 dp 间距**，而组件页内容宽只有 244 dp（268 − 12×2）——
+      名称实测只剩 **407 px ≈ 101.75 dp**（`ListItem` 先量 trailing、headline 拿剩下的）。改前的紧凑 `Row` 没有这 32 dp，
+      「服务：MyMemory（免费）」放得下。**这不是英文界面那条已知欠账，是中文界面下 486 新引入的回归。**
+   ② **修法**：`RailKeyValue` 退回紧凑 `Row`（值先量、名称 `weight(1f)` 拿剩下的）；状态 / 开关 / 操作三类行仍是 `ListItem`
+      —— 它们只有一个 headline，没有「名称 + 值」两段要挤。KDoc 写明为什么这一行不能用 `ListItem`，免得下次又被换回去。
+   ③ **范围**：用户 2026-12-07 裁决「键值行退回紧凑 `Row`」（另两个选项是「负内边距抵消」与「接受省略」）。
+   ④ **口径同步**：`side-rail-design.md` §6.1 的 486 那一行补上 487 的修正；`version.properties` 注释。
+   ⑤ **实测**：`:app` **1712 / 0 / 1**、`:ui-kit` **91 / 0 / 0**、`:translate` **180**（9 条中文方法名红测是基线已知）、
+      `:feature-browse` **160 / 0 / 0**；`check-i18n --min-coverage 100` 通过；`assembleDebug` 见提交正文；**无 Rust 改动**；真机复验见提交正文。
+   ⑥ **仍未验**：Git 改名弹窗的文字色（要走到「同名但不是本仓库的 fork」链路）、翻译条件件（看图 / 代码保护 / 分片进度，这一页没触发）、TalkBack、英文界面。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -2179,8 +2195,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：486 → 424）
+## 三、`versionCode` 流水（当前：487 → 424）
 
+- **487**：**486 真机走查后的修正** —— 数据页的键值行退回紧凑 `Row`：M3 `ListItem` 自带 16 dp 左右内边距 + trailing 前 16 dp 间距，
+  组件页内容宽只有 244 dp，名称实测只剩约 102 dp，「服务：MyMemory（免费）」被挤成「服务：MyM…」（中文界面下 486 新引入的回归，
+  不是英文那条已知欠账）；状态 / 开关 / 操作三类行仍是 `ListItem`；`:app` 1712 / 0 / 1、`:ui-kit` 91 / 0 / 0、`:translate` 180（9 条已知红测）、
+  `:feature-browse` 160 / 0 / 0；无 Rust 改动。见 §二 2.0.2 ⑲。
 - **486**：**组件页内容 M3 化**（翻译侧 + Git 两处点名缺陷；用户裁决范围，Git 四档面板不动）—— 翻译组件页的行换 M3 `ListItem`
   （键值 / 开关 / 操作 / 状态）、分段换单选 `SegmentedButton`、进度换 `LinearProgressIndicator`、开关轨道色与设置页同一份、
   操作行加 `TintChip`、状态行进错误态（`DangerSurface` + `DangerText` / `WarningSurface` + `WarningTextStrong`）；
