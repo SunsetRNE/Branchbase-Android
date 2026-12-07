@@ -574,8 +574,8 @@ fun NotificationScreen(
     /** 远端缓存失效（全部已读 / 单条已读共用） */
     suspend fun invalidateOnRead() {
         cacheManager.delete(PageCache.notificationKey(notifListPath()))
-        // 首页「未读通知」计数是另一个键，一并失效，避免回首页看到旧数字
-        cacheManager.delete(PageCache.homeKey("unread"))
+        // 首页那一路与这里**共用同一个键**（`notifListPath()` 是唯一真源），删掉它首页自然回源；
+        // 478 起首页不再有独立的「未读通知」计数键（`home:unread` 已无读取方），这里不再删它。
         NotifSnapshot.invalidate()
     }
 
@@ -599,7 +599,7 @@ fun NotificationScreen(
             // 回源并写回（未过期时直接返回缓存内容，失败返回 null，且不覆盖旧缓存）。
             // 478 起走 [MessageGuardian]：401 会单飞续期后重试一次，失败按 `staleOnFailure`
             // 决定要不要用过期缓存兜底（手动刷新不兜底 —— 用户明确要求「真的回源」）。
-            val json = MessageGuardian.fetch(
+            val fetched = MessageGuardian.fetch(
                 context = context,
                 host = host,
                 token = token,
@@ -608,22 +608,40 @@ fun NotificationScreen(
                 type = PageCache.TYPE_NOTIFICATION,
                 force = force,
                 staleOnFailure = !force,
-            ).json
-            if (json == null || json.startsWith("ERROR:")) {
-                // 回源失败：只有「本次确实直出了缓存」时才静默保留旧内容；
-                // 首次进入（无缓存、无快照）仍按原语义落到错误态。
-                if (cached == null && items.isEmpty()) loadState = LoadState.Failed(context.getString(R.string.error_messages_load_failed))
-            } else {
-                items = parseAndApply(json)
-                before = items.lastOrNull()?.updatedAt
-                hasMore = items.size >= 50
-                loadState = LoadState.Content
-                // 写快照时剔除本地已「完成」的会话：它们已经从收件箱移出，
-                // 若照原样写进去，首页徽标会把它们重新算成未读（远端仍是 unread）。
-                NotifSnapshot.update(items.filterNot { it.id in doneIds })
-                Logger.net("GET /notifications → 200（${items.size} 条）", "GitHubAPI")
+            )
+            val json = fetched.json
+            // `finally`：解析 / 落快照万一抛了，下拉指示器不能一直转下去（失败态要能收场）。
+            try {
+                if (json == null || json.startsWith("ERROR:")) {
+                    // 回源失败：只有「本次确实直出了缓存」时才静默保留旧内容；
+                    // 首次进入（无缓存、无快照）仍按原语义落到错误态。
+                    if (cached == null && items.isEmpty()) {
+                        loadState = LoadState.Failed(context.getString(R.string.error_messages_load_failed))
+                    } else if (force) {
+                        // 手动刷新失败：屏幕上还是旧数据，一个字都不说等于骗人
+                        // （规格 §5「静默给旧数据等于骗人」）—— 给一条提示，用户知道这次没刷上。
+                        toast(context, context.getString(R.string.error_messages_load_failed))
+                    }
+                } else {
+                    items = parseAndApply(json)
+                    before = items.lastOrNull()?.updatedAt
+                    hasMore = items.size >= 50
+                    loadState = LoadState.Content
+                    // 写快照时剔除本地已「完成」的会话：它们已经从收件箱移出，
+                    // 若照原样写进去，首页徽标会把它们重新算成未读（远端仍是 unread）。
+                    NotifSnapshot.update(items.filterNot { it.id in doneIds })
+                    // 只有**真的回源成功**才记 200：缓存命中与过期兜底也走这个分支，
+                    // 照记 200 会把「一个请求都没发」和「回源失败、给的是旧数据」都写成成功
+                    // （479 走查：日志说谎）。结局本身由 `MessageGuardian` 记在 `消息守护` tag 下。
+                    if (fetched.source == MessageGuardian.Source.NETWORK ||
+                        fetched.source == MessageGuardian.Source.RETRY_AFTER_RENEW
+                    ) {
+                        Logger.net("GET /notifications → 200（${items.size} 条）", "GitHubAPI")
+                    }
+                }
+            } finally {
+                refreshing = false
             }
-            refreshing = false
         }
     }
 
@@ -633,36 +651,41 @@ fun NotificationScreen(
         if (b == null || loadingMore || !hasMore) return
         scope.launch {
             loadingMore = true
-            val path = notifListPath(before = b)
-            val key = PageCache.notificationKey(path)
-            // 分页（`before` 游标）也走缓存：同一游标 == 同一页，
-            // force = true：分页只在滚动触达时调用一次，这里必须真的能拿到下一页。
-            val json = MessageGuardian.fetch(
-                context = context,
-                host = host,
-                token = token,
-                path = path,
-                key = key,
-                type = PageCache.TYPE_NOTIFICATION,
-                force = true,
-                staleOnFailure = false,
-            ).json
-            if (json == null || json.startsWith("ERROR:")) {
-                hasMore = false
-            } else {
-                val newItems = parseAndApply(json)
-                if (newItems.isEmpty()) {
-                    hasMore = false
+            try {
+                val path = notifListPath(before = b)
+                val key = PageCache.notificationKey(path)
+                // 分页（`before` 游标）也走缓存：同一游标 == 同一页，
+                // force = true：分页只在滚动触达时调用一次，这里必须真的能拿到下一页。
+                val json = MessageGuardian.fetch(
+                    context = context,
+                    host = host,
+                    token = token,
+                    path = path,
+                    key = key,
+                    type = PageCache.TYPE_NOTIFICATION,
+                    force = true,
+                    staleOnFailure = false,
+                ).json
+                if (json == null || json.startsWith("ERROR:")) {
+                    // 失败**不是**「没有更早的了」：footer 是列表里唯一承诺「还有内容」的位置，
+                    // 把它收掉等于谎称到底，而且用户再没有重试的入口（479 走查）。
+                    // 保持 `hasMore`：footer 仍是一个能点的按钮，滚回来时也会自动再试一次。
                 } else {
-                    val existing = items.map { it.id }.toSet()
-                    val dedup = newItems.filter { it.id !in existing }
-                    items = items + dedup
-                    before = newItems.last().updatedAt
-                    hasMore = newItems.size >= 50 && dedup.isNotEmpty()
-                    NotifSnapshot.update(items.filterNot { it.id in doneIds })
+                    val newItems = parseAndApply(json)
+                    if (newItems.isEmpty()) {
+                        hasMore = false
+                    } else {
+                        val existing = items.map { it.id }.toSet()
+                        val dedup = newItems.filter { it.id !in existing }
+                        items = items + dedup
+                        before = newItems.last().updatedAt
+                        hasMore = newItems.size >= 50 && dedup.isNotEmpty()
+                        NotifSnapshot.update(items.filterNot { it.id in doneIds })
+                    }
                 }
+            } finally {
+                loadingMore = false
             }
-            loadingMore = false
         }
     }
 
@@ -671,25 +694,28 @@ fun NotificationScreen(
         if (participatingLoading) return
         participatingLoading = true
         scope.launch {
-            val path = notifListPath(participating = true)
-            val key = PageCache.notificationKey(path)
-            PageCache.cachedFirst(cacheManager, key, PageCache.TYPE_NOTIFICATION)?.let { cached ->
-                withContext(Dispatchers.Default) {
-                    runCatching { parseNotifications(cached) }.getOrNull()?.let { applyRemote(it) }
-                }?.let { participatingItems = it }
+            try {
+                val path = notifListPath(participating = true)
+                val key = PageCache.notificationKey(path)
+                PageCache.cachedFirst(cacheManager, key, PageCache.TYPE_NOTIFICATION)?.let { cached ->
+                    withContext(Dispatchers.Default) {
+                        runCatching { parseNotifications(cached) }.getOrNull()?.let { applyRemote(it) }
+                    }?.let { participatingItems = it }
+                }
+                val json = MessageGuardian.fetch(
+                    context = context,
+                    host = host,
+                    token = token,
+                    path = path,
+                    key = key,
+                    type = PageCache.TYPE_NOTIFICATION,
+                ).json
+                if (json != null && !json.startsWith("ERROR:")) {
+                    participatingItems = parseAndApply(json)
+                }
+            } finally {
+                participatingLoading = false
             }
-            val json = MessageGuardian.fetch(
-                context = context,
-                host = host,
-                token = token,
-                path = path,
-                key = key,
-                type = PageCache.TYPE_NOTIFICATION,
-            ).json
-            if (json != null && !json.startsWith("ERROR:")) {
-                participatingItems = parseAndApply(json)
-            }
-            participatingLoading = false
         }
     }
 

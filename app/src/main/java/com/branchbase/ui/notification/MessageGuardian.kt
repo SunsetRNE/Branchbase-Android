@@ -40,8 +40,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * ## 边界（不做什么）
  *
- * - 只管**消息**（`/notifications` 及其缓存键）。首页另两路（待我审查 / 分配给我）不在这里 ——
- *   它们的 401 自愈与兜底是另一单（见 `docs/specs/message-guardian-design.md` §5）；
+ * - 只管**消息**（`/notifications` 及其缓存键）与**首页「待处理」的另两路搜索**
+ *   （待我审查的 PR / 分配给我的议题，479 起接进来，见 [fetchSearch]）——
+ *   它们与消息同一套 401 自愈 / 过期兜底 / 结局日志，但**不是通用取数口**：
+ *   其它取数路径（仓库页、搜索页、详情页…）一律不经过这里，回归面只有这两路；
  * - 不改 [NotifSnapshot] 的语义：它仍是「进程内已解析快照」，本地改动（已读 / 完成 / 撤销）
  *   照旧走 `mutate`；这里只负责**取数**并在拿到整份列表时按版本号写入；
  * - 不做无限重试：401 只重试一次，失败就落到兜底 / 失败；
@@ -179,6 +181,9 @@ object MessageGuardian {
         /** 一次 GET；失败返回 `ERROR:…` 或 null。 */
         suspend fun get(host: String, token: String, path: String): String?
 
+        /** 一次搜索（`GET /search/issues`）；失败返回 `ERROR:…` 或 null。 */
+        suspend fun search(host: String, token: String, query: String): String?
+
         /**
          * 按账号单飞续期，返回**新的 access token**；续不了返回 null（PAT / 失败 / 没有账号）。
          *
@@ -203,6 +208,9 @@ object MessageGuardian {
         override suspend fun get(host: String, token: String, path: String): String? =
             RustBridge.getJson(host, token, path)
 
+        override suspend fun search(host: String, token: String, query: String): String? =
+            RustBridge.searchIssues(host, token, query)
+
         override suspend fun renew(seenToken: String): String? {
             val id = SessionRepository.active.value?.accountId ?: return null
             val account = AccountStore.byId(app, id) ?: return null
@@ -222,8 +230,9 @@ object MessageGuardian {
      * @param force 手动刷新：跳过新鲜缓存、真的回源
      * @param staleOnFailure 回源失败时是否允许用过期缓存兜底。
      *   **与 [force] 是两件事**：消息页的手动刷新（用户明确要求「真的回源」）传 `false` ——
-     *   静默给旧数据等于骗人；首页的「重试」传 `true` —— 首页宁可给旧数据，
-     *   也不因为一次抖动把整块打进失败态。`fetch` 的默认值是 `!force`（按页面语义取）。
+     *   静默给旧数据等于骗人；首页通知那一路的「重试」传 `true` —— 首页宁可给旧数据，
+     *   也不因为一次抖动把整块打进失败态。`fetch` 的默认值是 `!force`（按页面语义取）；
+     *   479 起的首页另两路（[fetchSearch]）用同一个默认值。
      */
     internal suspend fun fetchWith(
         io: IO,
@@ -233,17 +242,48 @@ object MessageGuardian {
         key: String,
         force: Boolean = false,
         staleOnFailure: Boolean = true,
+    ): Fetched = fetchCore(io, token, key, force, staleOnFailure) { used ->
+        io.get(host, used, path)
+    }
+
+    /**
+     * 首页「待我审查的 PR / 分配给我的议题」两路的取数核心（479）：与 [fetchWith] **同一套**
+     * 401 自愈 / 过期兜底 / 结局，只是把「发什么请求」换成了搜索。
+     *
+     * 单独一个入口而不是把 [fetchWith] 提成通用取数口：回归面只有这两路，
+     * 其它取数路径一行都不经过这里。
+     */
+    internal suspend fun fetchSearchWith(
+        io: IO,
+        host: String,
+        token: String,
+        query: String,
+        key: String,
+        force: Boolean = false,
+        staleOnFailure: Boolean = true,
+    ): Fetched = fetchCore(io, token, key, force, staleOnFailure) { used ->
+        io.search(host, used, query)
+    }
+
+    /** 取数链路的唯一实现：新鲜缓存 → 回源（401 则单飞续期后**重试一次**）→ 过期缓存兜底。 */
+    private suspend fun fetchCore(
+        io: IO,
+        token: String,
+        key: String,
+        force: Boolean,
+        staleOnFailure: Boolean,
+        request: suspend (String) -> String?,
     ): Fetched {
         if (!force) io.fresh(key)?.let { return Fetched(it, Source.FRESH_CACHE) }
 
         var usedToken = token
-        var raw = io.get(host, usedToken, path)
+        var raw = request(usedToken)
         var source = Source.NETWORK
         if (is401(raw)) {
             val renewed = io.renew(usedToken)
             if (renewed != null && renewed != usedToken) {
                 usedToken = renewed
-                raw = io.get(host, usedToken, path)
+                raw = request(usedToken)
                 source = Source.RETRY_AFTER_RENEW
             }
         }
@@ -280,7 +320,10 @@ object MessageGuardian {
         force: Boolean = false,
         staleOnFailure: Boolean = !force,
     ): Fetched {
-        if (host.isBlank() || token.isBlank()) return Fetched(null, Source.FAILED)
+        if (blankCredentials(host, token)) {
+            Logger.net("取数 ▸ $path ▸ ${Source.FAILED.label}（凭据不全，不发请求）", LOG_TAG)
+            return Fetched(null, Source.FAILED)
+        }
         val fetched = runCatching {
             fetchWith(AndroidIO(context, type), host, token, path, key, force, staleOnFailure)
         }.getOrElse { e ->
@@ -290,6 +333,53 @@ object MessageGuardian {
         Logger.net("取数 ▸ $path ▸ ${fetched.source.label}" + fetched.statusSuffix(), LOG_TAG)
         return fetched
     }
+
+    /**
+     * 首页「待处理」另两路的取数（479）：**待我审查的 PR / 分配给我的议题**。
+     *
+     * 与 [fetch] 同口径（401 → 按账号单飞续期 → 重试一次；回源失败用过期缓存兜底；每轮一行日志），
+     * 只是发的是搜索请求、缓存键与类型由调用方给（`PageCache.homeKey(name)` / `PageCache.TYPE_HOME`）。
+     *
+     * **不做窗口 / 开关判定**：这两路本来就有自己的 5 分钟 TTL（未过期零请求），首页「重试」传
+     * `force = true` 跳过它 —— 否则 5 分钟内点重试只是再读一遍缓存。
+     *
+     * @param staleOnFailure 默认 `true`：**首页三路口径一致** —— 通知那一路（[refreshFirstScreen] 的
+     *   `fetchWith(..., staleOnFailure = true)`）在首页「重试」时也允许过期兜底，这两路必须一样：
+     *   首页宁可给旧数据，也不因为一次抖动把整块「待处理」打进失败态。
+     *   **不兜底的只有消息页的手动刷新**（用户明确要求「真的回源」，静默给旧数据等于骗人）——
+     *   那是 [fetch] 的默认值 `!force`，与这里无关。
+     */
+    suspend fun fetchSearch(
+        context: Context,
+        host: String,
+        token: String,
+        query: String,
+        key: String,
+        type: String = PageCache.TYPE_HOME,
+        force: Boolean = false,
+        staleOnFailure: Boolean = true,
+    ): Fetched {
+        if (blankCredentials(host, token)) {
+            Logger.net("待办取数 ▸ $query ▸ ${Source.FAILED.label}（凭据不全，不发请求）", LOG_TAG)
+            return Fetched(null, Source.FAILED)
+        }
+        val fetched = runCatching {
+            fetchSearchWith(AndroidIO(context, type), host, token, query, key, force, staleOnFailure)
+        }.getOrElse { e ->
+            Logger.net("待办取数异常 ▸ $query ▸ ${e.message}", LOG_TAG)
+            Fetched(null, Source.FAILED)
+        }
+        Logger.net("待办取数 ▸ $query ▸ ${fetched.source.label}" + fetched.statusSuffix(), LOG_TAG)
+        return fetched
+    }
+
+    /**
+     * 凭据不全（host / token 有一个是空的）：一个请求都不该发。
+     *
+     * 单独抽出来是因为它**也是九种结局之外的一种**（`FAILED`），以前在这里早退时一行日志都没有 ——
+     * 「每一种结局一行日志」在这一点上是破的（479 补上）。**不记 token 本身**。
+     */
+    private fun blankCredentials(host: String, token: String): Boolean = host.isBlank() || token.isBlank()
 
     /**
      * 首页那一路：策略 → 窗口 / 单飞 → 取数 → 写快照（+ 网络成功时预取预览）→ 一行日志。
@@ -306,7 +396,10 @@ object MessageGuardian {
         token: String,
         force: Boolean = false,
     ): Fetched {
-        if (host.isBlank() || token.isBlank()) return Fetched(null, Source.FAILED)
+        if (blankCredentials(host, token)) {
+            Logger.net("消息首屏 ▸ ${Source.FAILED.label}（凭据不全，不发请求）", LOG_TAG)
+            return Fetched(null, Source.FAILED)
+        }
         val app = context.applicationContext
         val now = System.currentTimeMillis()
 

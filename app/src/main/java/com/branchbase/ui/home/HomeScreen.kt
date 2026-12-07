@@ -60,8 +60,6 @@ import com.branchbase.cache.PrefsJsonCache
 import com.branchbase.R
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.RepoPrefetcher
-import com.branchbase.cache.SearchCacheDatabase
-import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.AccountStore
 import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
@@ -212,22 +210,31 @@ fun HomeScreen(
     var todoLoading by remember { mutableStateOf(true) }
     var runningTasks by remember { mutableStateOf<List<com.branchbase.ui.task.TaskRecord>>(emptyList()) }
 
-    // 待处理三路的缓存（TTL 5 分钟）。常用仓库走 PrefsJsonCache（文件 + 5 分钟 TTL），互不影响。
-    val cacheManager = remember(context) {
-        SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
-    }
+    // 待处理三路的缓存（TTL 5 分钟）由 `MessageGuardian` 自己持有（按 type 建 manager），
+    // 479 起壳里不再另建一份。常用仓库走 PrefsJsonCache（文件 + 5 分钟 TTL），互不影响。
 
     /**
      * 搜索那一路（待我审查 / 分配给我）：**同一份缓存 JSON** 里读 `total_count` 与 `items` 前几条。
      *
-     * 不新增请求：计数与条目走同一个 [PageCache] 键与 TTL；回源前先读缓存，未过期（5 分钟）时
-     * [PageCache.refresh] 直接返回缓存、不再发请求。失败返回 `null` —— 由调用方决定
-     * 「手里还有已知条目就照旧显示，没有才算这一路没取到」。
+     * 479 起取数交给 [MessageGuardian.fetchSearch]（与消息那一路**同口径**）：401 → 按账号单飞续期 →
+     * 重试一次；回源失败用**过期缓存兜底**（**首页「重试」也兜底** —— 与通知那一路一致：首页宁可给旧数据，
+     * 也不因为一次抖动把整块打进失败态）；每轮结局一行日志（tag 见 `MessageGuardian.LOG_TAG`）。
+     *
+     * 不新增请求：计数与条目走同一个 [PageCache] 键与 TTL（`PageCache.homeKey(name)` / 5 分钟）；
+     * 未过期时守护直接返回缓存、一次网络都不发。
      */
-    suspend fun loadSearchTodo(name: String, kind: TodoKind, query: String): TodoWay? {
-        val json = PageCache.refresh(cacheManager, PageCache.homeKey(name), PageCache.TYPE_HOME) {
-            withContext(Dispatchers.IO) { RustBridge.searchIssues(host, token, query) }
-        } ?: return null
+    suspend fun loadSearchTodo(name: String, kind: TodoKind, query: String, force: Boolean): TodoWay? {
+        val json = MessageGuardian.fetchSearch(
+            context = context,
+            host = host,
+            token = token,
+            query = query,
+            key = PageCache.homeKey(name),
+            type = PageCache.TYPE_HOME,
+            force = force,
+            // 首页三路一致：回源失败都允许过期兜底（含「重试」）；不兜底的只有消息页的手动刷新。
+            staleOnFailure = true,
+        ).json ?: return null
         val count = runCatching { JSONObject(json).optInt("total_count", 0) }.getOrNull() ?: return null
         val items = withContext(Dispatchers.Default) { parseTodoItems(json, kind) }
         return TodoWay(count, items)
@@ -254,18 +261,18 @@ fun HomeScreen(
      * 单独抽成函数，是为了让「失败态的重试」能只重跑这一段，不必连带重拉常用仓库。
      * 某一轮失败时**保留上一轮已知的条目**（`?: way`）—— 只有手里一条都没有才算没取到。
      *
-     * @param force 「重试」按钮：通知那一路跳过开关 / 窗口 / 快照直奔回源
-     *              （否则刚失败 5 秒内点重试只会再读一遍缓存）
+     * @param force 「重试」按钮：三路都跳过缓存 / 开关 / 窗口 / 快照直奔回源
+     *              （否则刚失败 5 秒内点重试只会再读一遍缓存；搜索两路在 5 分钟 TTL 内也一样）
      */
     suspend fun loadTodoCounts(force: Boolean = false) {
         coroutineScope {
             launch { unreadWay = loadUnreadTodo(force) ?: unreadWay }
             launch {
-                reviewWay = loadSearchTodo("review", TodoKind.REVIEW, "review-requested:@me state:open type:pr")
+                reviewWay = loadSearchTodo("review", TodoKind.REVIEW, "review-requested:@me state:open type:pr", force)
                     ?: reviewWay
             }
             launch {
-                assignedWay = loadSearchTodo("assigned", TodoKind.ASSIGNED, "assignee:@me state:open")
+                assignedWay = loadSearchTodo("assigned", TodoKind.ASSIGNED, "assignee:@me state:open", force)
                     ?: assignedWay
             }
         }
@@ -274,12 +281,12 @@ fun HomeScreen(
 
     // Tab 保活（`TabSwitcher` 不再销毁切走的页）⇒ `LaunchedEffect(Unit)` 一辈子只跑一次，
     // 计数会静默变旧。挂上「重新可见」的 effect：切回首页时重新校验一遍
-    // （每个计数各自走 PageCache：TTL 内直接命中，不联网）。
+    // （三路各自走缓存：TTL 内直接命中，不联网）。
     // 可见性只在 [PageResumeEffect] 的 effect 里读 —— 不再返回组合期状态，切页不会让首页重组。
     //
     // `sessionJson` 是键（478）：令牌续期 / 资料回写会换掉会话，**换完必须重跑一轮** ——
-    // 之前没有这个键，冷启动时用过期令牌取数失败的那三路，在续期成功之后不会自己补回来，
-    // 用户只能点「重试」（`MessageGuardian` 的 401 自愈只救得了它自己那一路）。
+    // 之前没有这个键，冷启动时用过期令牌取数失败的那三路，在续期成功之后不会自己补回来。
+    // 479 起三路都走 `MessageGuardian`：撞 401 的那一路自己会单飞续期后重试一次。
     PageResumeEffect(sessionJson) {
         // 阶段标记：首帧取数这一段（L2 缓存冷开 + 星标 13.8KB / 通知归档 12.3KB 的 JSON 解析）
         // 与启动慢帧的「等待」段同刻发生，但此前在日志里完全看不见（见 frame-perf-design.md §9）。

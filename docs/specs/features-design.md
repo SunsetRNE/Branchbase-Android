@@ -262,9 +262,10 @@
 477 重设计：删掉问候语与最近活动；规格与原型见 [`prototypes/home-redesign.md`](prototypes/home-redesign.md) §〇。
 
 - **待处理是三路条目**（通知 / 待我审查的 PR / 分配给我的议题）：合并后按时间倒序取前 3 条，
-  其余按路计数收成 44dp 一行「还有 N 个…」。通知那一路交给 `MessageGuardian`（消息首屏取数的唯一入口，
-  478 起：只看「预加载」开关、401 单飞续期重试一次、失败用过期缓存兜底，见
-  [`message-guardian-design.md`](message-guardian-design.md)）；待审 / 指派在
+  其余按路计数收成 44dp 一行「还有 N 个…」。三路取数都交给 `MessageGuardian`（479 起）：
+  通知那一路是消息首屏取数的唯一入口（478：只看「预加载」开关、401 单飞续期重试一次、失败用过期缓存兜底），
+  待审 / 指派走 `fetchSearch`（同口径的 401 自愈 / 过期兜底 / 结局日志；键与 TTL 不变），
+  见 [`message-guardian-design.md`](message-guardian-design.md) §5 / §7；两路在
   同一个 `PageCache` JSON 里多解析 `items`（**不新增请求**，计数与条目同源同 TTL）。
   四态与合并都是模块里的纯函数（`ui/home/TodoState.kt` / `TodoItems.kt`）：
   `null` = 这一路没取到（失败且手里没有已知条目）；三路都明确为空才是空态；失败但手里有条目算就绪。

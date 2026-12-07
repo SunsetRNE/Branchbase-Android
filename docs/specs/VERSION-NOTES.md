@@ -278,6 +278,40 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       通用取数口触及全部取数路径的回归面，**需单独裁决**；消息页失败态 / 过期兜底未真机走查；本机无 NDK，`.so` 未变。
    不改变模块 ABI。真机复验待 478 beta。
 
+⑪ **守护的缺口 + 消息欠账**（2026-12-07，versionCode 479）：478 的两处欠账一次收掉 —— 首页另两路接进守护，
+   消息页自身的失败态 / 过期兜底逐项走查。
+   **用户裁决三条**：把首页另两路接上与消息一路**同口径**的守护；**不**把 `fetchWith` 提成通用取数口
+   （回归面只有这两路，其它取数路径一行都不经过守护）；首页「重试」的兜底口径**三路统一** ——
+   通知那一路（478 已上线）force 时仍允许过期兜底，这两路必须一样，不兜底的只有消息页手动刷新。
+   ① **首页另两路（待我审查的 PR / 分配给我的议题）接进 `MessageGuardian`**：`IO` 增一个 `search`
+      （`RustBridge.searchIssues`），`fetchWith` / `fetchSearchWith` 共用同一个 `fetchCore`
+      （新鲜缓存 → 回源 → 401 单飞续期后**重试一次** → 过期缓存兜底），新增对外入口 `fetchSearch`
+      （日志 `待办取数 ▸ <查询串> ▸ <结局>`，同一个 tag `消息守护`）。键与 TTL 不变
+      （`PageCache.homeKey("review" / "assigned")` + `TYPE_HOME` 5 分钟）；兜底 `staleOnFailure = true` ——
+      **与通知那一路一致**：回前台 / 首帧 / 首页「重试」都允许过期兜底（同一个「待处理」块里三路不许两种口径；
+      不兜底的只有消息页手动刷新）。
+      壳 `HomeScreen.loadSearchTodo` 不再自己调 `PageCache.refresh`；`loadTodoCounts(force)` 把 `force`
+      同时给三路（此前只有通知那一路；现在搜索两路在 5 分钟 TTL 内点重试不再只是再读一遍缓存）。
+   ② **凭据不全的早退也记一行**：`fetch` / `fetchSearch` / `refreshFirstScreen` 三个入口的
+      `host` / `token` 空判定收成 `blankCredentials(host, token)`，早退时各记一行（只说「凭据不全」，
+      不记 token 本身）—— 478 的「每一种结局一行日志」在这一点上是破的。
+   ③ **消息页失败态 / 过期兜底走查（代码级）四修**：
+      · **手动刷新失败一个信号都没有**（列表照旧显示旧数据）—— 规格 §5 写的是「静默给旧数据等于骗人」，
+        现在下拉刷新失败给一条提示（`error_messages_load_failed`）；
+      · **`GET /notifications → 200` 在缓存命中 / 过期兜底时也照打** —— 把「一个请求都没发」和
+        「回源失败、给的是旧数据」都写成成功；现在只在 `NETWORK` / `RETRY_AFTER_RENEW` 时打；
+      · **分页失败被当成「没有更早的了」**（`hasMore = false` → footer 消失、且再没有重试入口）——
+        现在失败保持 footer（可点，滚回来时自动再试一次），只有真的取到空页才收；
+      · **三个加载指示器遇异常不复位**（`refreshing` / `loadingMore` / `participatingLoading`）—— 收进 `finally`。
+      另删掉 `invalidateOnRead` 里对 `home:unread` 的失效（478 起已无读取方，死代码）。
+   ④ **钉子**：`MessageGuardianTest` 15 → **23** 条（新增搜索那一腿 7 条 + 凭据不全记日志 1 条）；
+      新增 `NotificationFailureStateTest` **6** 条（消息页失败态源码钉）与 `HomeTodoGuardianWiringTest` **3** 条
+      （壳真的接上守护、键与类型没变、`force` 传下去、兜底口径与通知那一路一致）。`:app` **1672 / 0 / 1**（478 基线 1655 / 0 / 1）。
+   ⑤ **文档**：[`message-guardian-design.md`](message-guardian-design.md) §1 / §5 / §6 写清 479 口径、
+      §7 新增「首页另两路」、§8 已知缺口（划掉已修的两条）；`features-design.md` §9 与 `docs/README.md` §五 同步。
+   ⑥ **实测**：`assembleDebug` 成功（34,678,576 B，badging `versionCode=479`）；`check-i18n.py` 通过；
+      perfBeta 本机内存紧张**未跑**（CI Beta 覆盖）。不改变模块 ABI。真机复验待 479 beta。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -1913,7 +1947,14 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：478 → 424）
+## 三、`versionCode` 流水（当前：479 → 424）
+
+- **479**：守护的缺口 + 消息欠账 —— 首页另两路（待我审查 / 分配给我）接进 `MessageGuardian`
+  （`fetchSearch`：401 按账号单飞续期后重试一次 / 回源失败用过期缓存兜底 / 结局一行日志；「重试」传 `force` 真的回源、**仍兜底**（与通知那一路同口径）；
+  **不**把 `fetchWith` 提成通用取数口）；凭据不全的早退也记一行；消息页失败态走查四修
+  （手动刷新失败给提示 / `200` 日志只在真回源时打 / 分页失败不收 footer / 三个加载指示器 `finally` 复位）
+  + 删掉已无人读的 `home:unread` 失效。新增 `NotificationFailureStateTest` 6 条 / `HomeTodoGuardianWiringTest` 3 条，
+  `MessageGuardianTest` 15 → 23。见 §二 2.0.2 ⑪。
 
 - **478**：消息守护模块 `MessageGuardian` —— 消息首屏取数的唯一入口（口径只看「预加载」开关、不看计费标记 /
   窗口成功 45s 失败 5s / 401 按账号单飞续期后重试一次 / 回源失败用过期缓存兜底 / 九种结局各一行日志 tag `消息守护`）；
