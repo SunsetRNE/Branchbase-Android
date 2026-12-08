@@ -51,6 +51,18 @@ internal class GitRailPage(
     val defaultBranch: String = "main",
     val otherBranch: String? = null,
     val onRefresh: () -> Unit,
+    /**
+     * 动作段「刷新」：页面级的**强制刷新**（顶栏那颗刷新按钮挪到导轨后的落点）。
+     *
+     * 与 [onRefresh] 分开：后者是宿主内部（拉取成功 / 面板里的刷新）只想让页面重载一次，
+     * 这一枚要按顶栏按钮的原语义**先清缓存再重载**。参数没有默认值 —— 漏传要编不过。
+     */
+    val onForceRefresh: () -> Unit,
+    /**
+     * 动作段「分支切换」：打开既有的分支切换弹层。`null` = 这一页没有分支切换的落点（文件页），
+     * 导轨上就不声明这一枚。
+     */
+    val onOpenBranchSwitch: (() -> Unit)? = null,
     val onPickMode: () -> Unit,
     val onOpenBranchManage: () -> Unit,
     val onOpenCompare: (String, String) -> Unit,

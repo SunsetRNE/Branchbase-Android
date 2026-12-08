@@ -196,8 +196,31 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
         }
     }
 
-    // ── ③ 动作段：拉取 / 推送 / 提交（+ 宿主级的「更多」） ─────────────────────
-    val actions = listOf(
+    // ── ③ 动作段：分支切换 / 刷新 / 拉取 / 推送 / 提交（+ 宿主级的「更多」） ─────
+    //
+    // 前两枚是**页面级动作**，从顶部栏挪过来的：分支切换（顶栏的分支胶囊 → 这里开同一个
+    // [BranchSwitchDialog]）与刷新（顶栏的刷新按钮 → 强制刷新，先清缓存再重载）。它们不依赖本地
+    // 仓库模式，所以**所有仓库页签都照常可点**。页面没给落点就不声明（文件页没有分支切换弹层）。
+    val branchSwitch = latestUnit { it.onOpenBranchSwitch }
+    val actions = listOfNotNull(
+        branchSwitch?.let { onSwitch ->
+            RailAction(
+                id = "branch-switch",
+                icon = BranchbaseIcons.AutoMirrored.Filled.CallSplit,
+                label = stringResource(R.string.action_switch_branch),
+                tone = TintRole.NEUTRAL,
+                onClick = onSwitch,
+            )
+        },
+        RailAction(
+            id = "refresh",
+            // 不用 `Filled.Refresh`：翻译宿主那枚固定槽位「重试」就是它，同一条轨上两枚同图标会读成同一个入口
+            // （§7.9 第 1 条「全轨图标唯一」）。`Sync` 是「更多」里那条刷新原本的图标。
+            icon = BranchbaseIcons.Filled.Sync,
+            label = stringResource(R.string.action_refresh),
+            tone = TintRole.NEUTRAL,
+            onClick = { latest { it.onForceRefresh() } },
+        ),
         RailAction(
             id = "pull",
             icon = BranchbaseIcons.Filled.Download,
@@ -318,9 +341,10 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
         ),
     )
 
-    // 「更多」：分支管理 / 对比分支 / 文件页编辑 / 刷新。**不再放与推送重复的条目**（§5.2.1）。
-    // 这四枚走的是 GitHub API / 页面本身，**不依赖本地仓库模式** —— 模式不是本地仓库时照常可点
+    // 「更多」：分支管理 / 对比分支 / 文件页编辑。**不再放与推送重复的条目**（§5.2.1）。
+    // 这几枚走的是 GitHub API / 页面本身，**不依赖本地仓库模式** —— 模式不是本地仓库时照常可点
     // （484：只有真正依赖本地 git 的条目才置灰）。
+    // 「刷新」原先在这里，现在**挪进动作段**（顶栏的刷新按钮挪到导轨后的落点）：同一件事只摆一处。
     val more = buildList {
         add(
             RailMoreEntry(
@@ -353,15 +377,6 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
                 ),
             )
         }
-        add(
-            RailMoreEntry(
-                id = "refresh",
-                icon = BranchbaseIcons.Filled.Sync,
-                label = stringResource(R.string.action_refresh),
-                tone = TintRole.NEUTRAL,
-                onClick = { latest { it.onRefresh() } },
-            ),
-        )
     }
 
     // ── ① 握柄段：状态牌（分支 · 改动数 · 领先 / 落后）+ 提交模式那句 ──────────

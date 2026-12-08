@@ -818,6 +818,8 @@ fun FileViewerScreen(
             upstream = upstreamRel,
             defaultBranch = defaultBranch,
             onRefresh = { gitTick++ },
+            // 动作段「刷新」：文件页没有顶栏那颗按钮，强制刷新就是重载一次
+            onForceRefresh = { gitTick++ },
             onPickMode = {
                 modePickerForCommit = false
                 showModePicker = true

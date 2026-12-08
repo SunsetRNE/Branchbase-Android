@@ -102,7 +102,7 @@ class SideRailRegistryTest {
     }
 
     @Test
-    fun `超过四个动作位时_低频的先进更多`() {
+    fun `超过槽位上限时_低频的先进更多`() {
         val pull = Item("pull")
         val push = Item("push")
         val commit = Item("commit")
@@ -114,9 +114,26 @@ class SideRailRegistryTest {
             pinnedOf = { it.pinned },
             presentOf = { it.present },
             overflowOf = { it.overflow },
+            maxSlots = 4,
         )
         assertEquals(listOf(pull, push, commit, clear), layout.slots)
         assertEquals(listOf(refresh), layout.overflow)
+    }
+
+    @Test
+    fun `默认上限是六个动作位`() {
+        // 495：仓库页把顶栏的「分支切换」「刷新」挪进动作段后，Git 的 5 枚 + 翻译宿主那一枚固定槽位
+        // 都要放得下 —— 默认上限从 4 改成 6（规则本身一个字没改）。
+        val items = (1..7).map { Item("a$it") }
+        val layout = layoutRailActions(
+            sources = listOf(items),
+            idOf = { it.id },
+            pinnedOf = { it.pinned },
+            presentOf = { it.present },
+            overflowOf = { it.overflow },
+        )
+        assertEquals(items.take(6), layout.slots)
+        assertEquals(listOf(items[6]), layout.overflow)
     }
 
     @Test
@@ -151,6 +168,7 @@ class SideRailRegistryTest {
             pinnedOf = { it.pinned },
             presentOf = { it.present },
             overflowOf = { it.overflow },
+            maxSlots = 4,
         )
         assertEquals("pinned 算一个位", 4, layout.slots.size)
         assertEquals(listOf(null, a, b, c), layout.slots)

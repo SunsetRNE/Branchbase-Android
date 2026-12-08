@@ -172,7 +172,7 @@ data class RailBadge(
  * @param pageToken 页面身份；变了宿主就整体收起（进全屏页 / 页面切换 / 离开宿主页）。
  * @param fixed 上区的固定件（按 [contributions][SideRail] 顺序画，排在组件之前）。
  * @param components ② 上区组件（跨宿主去重、排序稳定）。
- * @param actions ③ 下区动作（合并后最多 4 个动作位 + 1 枚「更多」；整段锚定底部）。
+ * @param actions ③ 下区动作（合并后最多 6 个动作位 + 1 枚「更多」；整段锚定底部）。
  * @param more 宿主级的低频动作（「更多」是**一枚**，承载两个宿主）。
  * @param badges 收起态握柄上的徽标。
  *
@@ -230,6 +230,10 @@ data class RailActionLayout<T>(
  * - 其余按声明顺序填进剩余槽位，**高频优先**（`overflow = false` 的先占）；
  * - 放不下的进 [RailActionLayout.overflow]：先 `overflow = true` 的，再按声明顺序；
  * - pinned 超过 [maxSlots] 的部分同样进 overflow（它没有槽位可占）。
+ *
+ * 默认上限 **6**（495：仓库页把顶栏的「分支切换」「刷新」两枚页面级动作挪进动作段，
+ * 加上 Git 的拉取 / 推送 / 提交三枚与翻译宿主那一枚固定槽位「重试」，4 个位已经放不下）。
+ * 下区本身可滚（[SideRail] 的 `RailBottomZone`），超出一屏时放不下的仍按上面的规则进「更多」。
  */
 fun <T> layoutRailActions(
     sources: List<List<T>>,
@@ -237,7 +241,7 @@ fun <T> layoutRailActions(
     pinnedOf: (T) -> Boolean,
     presentOf: (T) -> Boolean,
     overflowOf: (T) -> Boolean,
-    maxSlots: Int = 4,
+    maxSlots: Int = 6,
 ): RailActionLayout<T> {
     val unique = LinkedHashMap<String, T>()
     sources.forEach { source ->

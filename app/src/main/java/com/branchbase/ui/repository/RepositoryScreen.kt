@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -67,9 +66,11 @@ import com.branchbase.core.RepoCredentialStore
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
+import com.branchbase.uikit.FloatCardRowHeight
 import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.LoadState
+import com.branchbase.uikit.cardSurface
 import com.branchbase.ui.auth.keyTokenCreateUrl
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
@@ -109,7 +110,6 @@ import com.branchbase.uikit.theme.CardShadowLevel
 import com.branchbase.theme.Primer
 import com.branchbase.uikit.theme.SkeletonRows
 import com.branchbase.theme.TintRole
-import com.branchbase.uikit.theme.iconTap
 import com.branchbase.uikit.theme.skeletonRowsFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -262,7 +262,7 @@ fun RepositoryScreen(
     // 悬浮玻璃导航栏（设置 → 外观）：与主界面**同一个开关、同一份运行时状态**，
     // 开关一动这里立刻跟着换栏，不需要退出重进。
     val glassNavigation by GlassNavigationRuntime.enabled.collectAsState()
-    // 分支切换弹窗（原先是一条占满整行的分支横条，现收进顶部栏胶囊）
+    // 分支切换弹窗（入口在侧边导轨的动作段「分支切换」；原先是顶部栏的分支胶囊）
     var showBranchDialog by remember { mutableStateOf(false) }
     // 改分支：null = 默认分支；分支列表懒加载；refreshTick 触发强制刷新
     var branch by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1363,23 +1363,11 @@ fun RepositoryScreen(
                                 // 这里只管状态栏 —— 两处都取会叠成两层
                                 .statusBarsPadding(),
                         ) {
-                            RepoHeaderRow(
-                                title = "$owner/$repo",
-                                branch = branch,
-                                showBranch = page in branchPages,
+                            RepoHeaderCards(
+                                repo = repo,
                                 // 左上角返回箭头与系统返回键**同一个目标**（folderUp）：在子目录里
                                 // 先回上一层，根目录才真的离开这个仓库页 —— 两条路径不许给出两个结果。
                                 onBack = { if (folderUp != null) codePath = folderUp else onBack() },
-                                onOpenBranches = { showBranchDialog = true },
-                                onRefresh = {
-                                    // 强制刷新（bypass cache）：清除分支缓存 + README 缓存，再触发重载
-                                    scope.launch {
-                                        val cacheManager = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
-                                        cacheManager.delete("$owner/$repo")                 // 分支缓存
-                                        cacheManager.delete("$owner/$repo@${branch ?: ""}") // README 缓存
-                                    }
-                                    refreshTick++
-                                },
                             )
 
                             // 身份可见性：回退 / 覆盖后，这个仓库里的**写操作**不再以当前账号执行。
@@ -1411,7 +1399,6 @@ fun RepositoryScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     label = "repo-tab",
                                 ) { p ->
-                                    // 分支选择器已移到顶部栏（刷新按钮左侧），不再占用一整行
                                     CompositionLocalProvider(LocalRepoAccessActions provides repoAccessActions) {
                                         when (p) {
                                             RepoPage.Overview -> RepositoryOverviewContent(
@@ -1504,6 +1491,16 @@ fun RepositoryScreen(
     val railPresence = route.gitRailPresence()
     // 「这一页是不是可见」：宿主一层读切换器下发的值（拿不到时它默认为 true）
     val railActive = LocalPageActive.current
+    // 强制刷新（bypass cache）：清除分支缓存 + README 缓存，再触发重载。
+    // 原先是顶部栏的刷新按钮；按钮砍掉后由侧边导轨的动作段「刷新」触发（`GitRailPage.onForceRefresh`）。
+    val forceRefresh: () -> Unit = {
+        scope.launch {
+            val cacheManager = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
+            cacheManager.delete("$owner/$repo")                 // 分支缓存
+            cacheManager.delete("$owner/$repo@${branch ?: ""}") // README 缓存
+        }
+        refreshTick++
+    }
     val railPage = if (railPresence == GitRailPresence.Present) {
         GitRailPage(
             pageToken = railToken,
@@ -1524,6 +1521,9 @@ fun RepositoryScreen(
             defaultBranch = branch ?: branches.firstOrNull()?.name ?: "main",
             otherBranch = branches.firstOrNull { it.name != branch }?.name,
             onRefresh = { refreshTick++ },
+            // 导轨动作段的两枚页面级动作：分支切换（开既有的分支切换弹层）与强制刷新
+            onOpenBranchSwitch = { showBranchDialog = true },
+            onForceRefresh = forceRefresh,
             onPickMode = { showCommitMode = true },
             onOpenBranchManage = { showBranchManage = true },
             onOpenCompare = { b, h -> comparePair = b to h },
@@ -1687,7 +1687,7 @@ fun RepositoryScreen(
         )
     }
 
-    // 分支切换弹窗（顶部栏分支胶囊触发）
+    // 分支切换弹窗（侧边导轨的动作段「分支切换」触发）
     if (showBranchDialog) {        BranchSwitchDialog(
             branches = branches,
             current = branch,
@@ -1954,88 +1954,61 @@ private fun handleLink(
 
 // ── 顶部导航 ──
 
+/**
+ * 仓库页顶部：**返回**与**仓库名**两枚浮层小卡。
+ *
+ * 原先这里是一条通栏白底顶栏，四个元素挤在一行：返回箭头、`owner/repo` 标题、分支胶囊、刷新按钮。
+ * 现在整条白底砍掉，只留两枚各自成块的小卡浮在页面上（与列表卡同一套阴影分层）：
+ * - **返回**：浮层小卡按钮，按下缩放走全 App 唯一的那份原语（[FloatingCardButton]）；
+ * - **仓库名**：同一套小卡形状，**只显示仓库名**（持有者名在仓库身份卡里仍然可见）。
+ *   暂时不可点（没有动作），所以不套 [FloatingCardButton]（那会让读屏把它念成按钮）、只借
+ *   [cardSurface] 的卡面 —— 形状与阴影与返回那枚完全一致。
+ *
+ * 分支切换与刷新是**页面级动作**，已挪到侧边导轨的动作段（见 [GitRailContribution]）。
+ */
 @Composable
-private fun RepoHeaderRow(
-    title: String,
-    branch: String?,
-    showBranch: Boolean,
+private fun RepoHeaderCards(
+    repo: String,
     onBack: () -> Unit,
-    onRefresh: () -> Unit,
-    onOpenBranches: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = stringResource(R.string.action_back),
-            tint = Primer.IconPrimary,
-            modifier = Modifier.size(24.dp).iconTap { onBack() },
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            title,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Primer.TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (showBranch) {
-            BranchChip(branch = branch, onClick = onOpenBranches)
-            Spacer(Modifier.width(2.dp))
-        }
-        Icon(
-            BranchbaseIcons.Filled.Refresh,
-            contentDescription = stringResource(R.string.action_refresh),
-            tint = Primer.IconPrimary,
-            modifier = Modifier.size(22.dp).iconTap { onRefresh() },
-        )
-    }
-}
-
-/**
- * 当前分支胶囊（顶部栏，刷新按钮左侧）。
- *
- * 取代了原先占满整行的灰色横条：横条把内容整体下压一行、下拉菜单与横条同宽，
- * 分支名长了会截断、分支多了只能滚。现在入口是一枚可点胶囊，点开走 [BranchSwitchDialog]。
- * 名称限宽 96dp（超出省略），避免长分支名把刷新按钮挤出去。
- */
-@Composable
-private fun BranchChip(branch: String?, onClick: () -> Unit) {
-    // 1.4.95：`Gray150` 灰底胶囊 → 28dp 浮层小卡（9dp 圆角 / 3dp 阴影）。
-    // 「这是一块可点的面」由阴影与圆角表达，与编辑资料页右上角那颗小卡同一形状；
-    // 灰底只解决浅色，深色下它与卡面同色，读不出边界。
-    FloatingCardButton(
-        onClick = onClick,
-        modifier = Modifier.height(28.dp),
-        shape = FloatCardShape,
-        level = CardShadowLevel.Subtle,
-        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        FloatingCardButton(
+            onClick = onBack,
+            modifier = Modifier.size(FloatCardRowHeight),
+            shape = FloatCardShape,
+            level = CardShadowLevel.Subtle,
+            contentPadding = PaddingValues(0.dp),
+        ) {
             Icon(
-                BranchbaseIcons.AutoMirrored.Filled.CallSplit,
-                contentDescription = null,
-                tint = Primer.IconSecondary,
-                modifier = Modifier.size(13.dp),
+                BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.action_back),
+                tint = Primer.IconPrimary,
+                modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(5.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                // 卡宽跟着仓库名走，但不许超过剩余宽度：名字太长时由文字自己省略
+                .weight(1f, fill = false)
+                .cardSurface(shape = FloatCardShape, level = CardShadowLevel.Subtle)
+                .height(FloatCardRowHeight)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
             Text(
-                branch?.takeIf { it.isNotBlank() } ?: stringResource(R.string.label_default_branch),
-                fontSize = 11.5.sp,
+                repo,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Primer.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 96.dp),
             )
-            Spacer(Modifier.width(3.dp))
-            Text("\u2304", fontSize = 11.sp, color = Primer.TextTertiary)
         }
     }
 }
@@ -2208,11 +2181,6 @@ private val BRANCH_LIST_HEIGHT = 240.dp
 private const val BRANCH_LIST_HEIGHT_DP = 240
 private val BRANCH_ROW_HEIGHT = 40.dp
 private const val BRANCH_ROW_HEIGHT_DP = 40
-
-private val branchPages = setOf(
-    RepoPage.Overview, RepoPage.Code, RepoPage.Workflows,
-    RepoPage.Commits, RepoPage.PullRequests,
-)
 
 // ── 底部导航（5 项 + ⋮ 气泡） ──
 
