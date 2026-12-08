@@ -1,16 +1,10 @@
 package com.branchbase.ui.profile
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.branchbase.R
@@ -20,7 +14,6 @@ import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.AccountStore
 import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
-import com.branchbase.theme.Primer
 import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.PageResumeEffect
@@ -91,16 +84,18 @@ fun MyReposTab(
         loading = false
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            // 覆盖式切换要求每一层都不透明（下面那页会从上层卡片之间的空隙里透出来）
-            .background(Primer.BackgroundPrimary),
-    ) {
-        // 顶栏：统一顶栏（标题小卡）。原先是与首页同一套的 28sp 大标题，2026-12-08 起全 App 顶栏收口成小卡。
-        PageHeaderCards(title = stringResource(R.string.profile_tab_repositories))
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            ProfileRepositories(repos, loading, onOpenRepo)
-        }
-    }
+    // 顶栏交给列表容器：搜索行随内容上抬时是**同一组节点**一路收进顶栏、落在标题卡右侧
+    // （见 ProfileRepositories 的「形变」）。所以顶栏不放在流里，而是画在搜索行之上，
+    // 由它把标题卡的实测宽度报回来。标题小卡本身仍是全 App 统一的那一份。
+    ProfileRepositories(
+        repos = repos,
+        loading = loading,
+        onOpenRepo = onOpenRepo,
+        header = { onTitleWidth ->
+            PageHeaderCards(
+                title = stringResource(R.string.profile_tab_repositories),
+                onTitleWidth = onTitleWidth,
+            )
+        },
+    )
 }

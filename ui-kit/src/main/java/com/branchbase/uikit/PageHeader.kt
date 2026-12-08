@@ -57,6 +57,10 @@ import com.branchbase.uikit.theme.CardShadowLevel
  *               宽度 = 两者之间剩下的空位，要多少自己拿（`layout` / `fillMaxWidth(fraction)`）；
  *               默认空槽量出来是 0×0，其余页面的顶栏与以前逐像素相同。
  * @param actions 右侧动作，原样渲染、钉在右缘。
+ * @param onTitleWidth 标题卡**实测宽度**（px）。给「收起态要落在标题卡右侧空位里」的浮层用
+ *        （主界面「仓库」Tab 的搜索行：它展开时比 `center` 槽宽，只能画在顶栏之上、
+ *        按标题卡的右缘算自己的左边距）。回调在**量标题卡时**触发（量阶段），
+ *        宿主只在值变化时写状态；默认空实现 —— 其余顶栏不受影响。
  */
 @Composable
 fun PageHeaderCards(
@@ -71,6 +75,7 @@ fun PageHeaderCards(
     contentPadding: PaddingValues = PageHeaderPadding,
     center: @Composable () -> Unit = {},
     actions: @Composable () -> Unit = {},
+    onTitleWidth: (Int) -> Unit = {},
 ) {
     Row(
         modifier = modifier.fillMaxWidth().padding(contentPadding),
@@ -98,6 +103,7 @@ fun PageHeaderCards(
                     maxWidth = (constraints.maxWidth - actionsWidth - gap).coerceAtLeast(0),
                 ),
             )
+            onTitleWidth(titlePlaceable.width)
             // 中间槽：吃标题卡与右侧动作之间剩下的空位（标题卡跟文字走、动作钉右缘，两者都不会被它挤动）。
             // 空槽量出来是 0×0，放在标题卡右侧 8dp 处 —— 与没有这个槽时逐像素相同。
             val centerGap = PageHeaderGap.roundToPx()

@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -76,8 +79,14 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -90,6 +99,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.branchbase.R
@@ -109,6 +119,7 @@ import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.LocalizedText
 import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderPadding
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
@@ -155,6 +166,7 @@ import com.branchbase.theme.textColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -798,6 +810,16 @@ private val RepoHeaderTopGap = 6.dp
 private val RepoHeaderContentPadding =
     PaddingValues(top = RepoHeaderTopGap + RepoFilterRowHeight + 6.dp)
 
+/** 搜索行（展开态）与列表共用的左右边距：14dp。 */
+private val RepoRowInset = 14.dp
+
+/** 搜索行里两枚卡的卡距：展开态 6dp（与列表卡距同），收起态 8dp（与顶栏卡距同）。 */
+private val RepoRowGap = 6.dp
+private val RepoRowCollapsedGap = 8.dp
+
+/** 收起态的左边距 = 顶栏左边距 12dp + 标题卡实测宽度 + 顶栏卡距 8dp（[PageHeaderCards] 的口径）。 */
+private val RepoRowCollapsedStartGap = 8.dp
+
 /**
  * 单行浮层小卡的圆角：**9dp**，比页面卡片的 12dp 小一档。
  *
@@ -848,9 +870,39 @@ private val RepoMiniCardShape: Shape = FloatCardShape
  * `filter == "全部"` 在英文界面下永不成立，筛选会**静默失效**（不崩溃，只是点了没反应）。
  * [query] / [filter] 都用 `rememberSaveable`：Tab 保活之外，进程被杀后重建也能回到原样
  * （[com.branchbase.ui.navigation.SpringCoverSwitcher] 的 `rememberSaveableStateHolder`）。
+ *
+ * ## 搜索行随内容上抬，抬到与标题卡平齐（形变，2026-12-09）
+ *
+ * 宿主给了 [header]（主界面「仓库」Tab）时，搜索行不再只是「浮在列表上面的一行」：
+ * **内容上抬时它先吃掉这段位移（1:1），一路抬进顶栏、落在标题卡右侧的空位里**
+ * （搜索卡吃满空位、语言入口钉在右缘），与「仓库」标题卡同一行、同为 32dp。
+ *
+ * - **同一枚组件连续形变**，不是「展开态淡出 + 收起态淡入」：搜索卡与语言入口自始至终
+ *   是同一个节点，只改**左边距 / 右边距 / 卡距 / 纵向位置**四个量 —— 展开态（14dp 边距、
+ *   6dp 卡距、标题下面一行）到收起态（标题卡右缘起、12dp 右边距、8dp 卡距）之间线性插值。
+ *   所以中途任何一帧都是一张完整的卡，没有两枚卡叠在一起的半透明段。
+ * - **折叠量是手势位移的函数**（`NestedScrollConnection`：上滑先由这一截吃掉、吃完列表才滚；
+ *   下滑列表先回到顶、剩下的位移才把它放回来），规则见 `docs/specs/ui-design.md` §3
+ *   「滚动驱动的折叠」。进度只在**量阶段**读（[RepoFilterRow] 的 `Layout`），滚动时零重组。
+ * - **顶栏画在搜索行之上**：搜索卡是斜着收进去的，中途会从标题卡底下穿过 ——
+ *   标题卡被遮住一截读作「卡片乱飞」，从底下穿过去才读作「收进顶栏」。
+ * - 收起态的落点按**实测值**算：顶栏高度（`onGloballyPositioned`）与标题卡宽度
+ *   （[PageHeaderCards] 的 `onTitleWidth`）。展开态那一行比 `center` 槽宽，
+ *   塞进槽里会把标题卡挤走，所以它不占槽、只按槽的起点算自己的左边距。
+ *
+ * 没给 [header]（个人页的「仓库」Tab：它上面是「← 用户名」那一行，没有可收进去的空位）时
+ * 行程为 0，搜索行与以前逐像素相同。
+ *
+ * @param header 顶栏（[PageHeaderCards]）。给它，搜索行才形变；参数是「标题卡宽度的回报」，
+ *        宿主把它转给 `PageHeaderCards(onTitleWidth = …)`。
  */
 @Composable
-internal fun ProfileRepositories(repos: List<RepoItem>, loading: Boolean, onOpenRepo: (String) -> Unit) {
+internal fun ProfileRepositories(
+    repos: List<RepoItem>,
+    loading: Boolean,
+    onOpenRepo: (String) -> Unit,
+    header: (@Composable (onTitleWidth: (Int) -> Unit) -> Unit)? = null,
+) {
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     // 抽屉是瞬时浮层，不进 Saveable：重建后自动弹出一个半屏面板不是「恢复」，是打扰
@@ -861,45 +913,93 @@ internal fun ProfileRepositories(repos: List<RepoItem>, loading: Boolean, onOpen
     val counts = remember(repos) { repoLanguageCounts(repos) }
     val shown = remember(repos, query, filter) { filterRepos(repos, query, filter) }
 
-    Box(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-        // 列表**铺满整块内容区**（头部高度由 contentPadding 让出来），头部最后画、压在列表之上：
+    // ── 形变：搜索行从「标题下面那一行」抬到「与标题卡平齐」 ──
+    // 顶栏高度与标题卡宽度都是**实测**的（首帧量出来之前是 0，量完同一帧内重排）。
+    val density = LocalDensity.current
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    var titleWidthPx by remember { mutableIntStateOf(0) }
+    // 行程 = 展开态的顶（顶栏高 + 6dp）到收起态的顶（顶栏上边距 8dp）
+    val travelPx = if (header == null) 0f else with(density) {
+        (headerHeightPx + RepoHeaderTopGap.roundToPx() - PageHeaderPadding.calculateTopPadding().roundToPx())
+            .toFloat().coerceAtLeast(0f)
+    }
+    // 折叠量只在这个连接里读写；读取点都在量阶段（[RepoFilterRow] 的 Layout），滚动时**零重组**。
+    var collapsedPx by remember { mutableFloatStateOf(0f) }
+    val collapseConnection = remember(travelPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y >= 0f) return Offset.Zero
+                val room = travelPx - collapsedPx
+                if (room <= 0f) return Offset.Zero
+                val consumed = (-available.y).coerceAtMost(room)
+                collapsedPx += consumed
+                return Offset(0f, -consumed)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y <= 0f || collapsedPx <= 0f) return Offset.Zero
+                val give = available.y.coerceAtMost(collapsedPx)
+                collapsedPx -= give
+                return Offset(0f, give)
+            }
+        }
+    }
+    val progress = { if (travelPx <= 0f) 0f else (collapsedPx / travelPx).coerceIn(0f, 1f) }
+
+    Box(Modifier.fillMaxSize().background(Primer.BackgroundPrimary)) {
+        // 列表**铺满整块内容区**（头部高度由 contentPadding 让出来），搜索行浮在它上面：
         // 滚动的卡从搜索卡底下穿过去，而不是在搜索卡下方 6dp 处被硬切一刀。
-        when {
-            loading -> {
-                // 骨架屏：搜索卡与筛选入口是**不依赖数据**的静态结构，照常渲染（用户能先看清这页有什么）；
-                // 只把下面的列表换成与 [RepoCard] 同构的占位卡，数据到达时列表在原位长出来。
-                ProvideShimmer {
-                    BranchbaseLazyColumn(contentPadding = RepoHeaderContentPadding) {
-                        items(PROFILE_REPO_SKELETON_COUNT) { RepoCardSkeleton() }
+        Column(Modifier.fillMaxSize()) {
+            // 顶栏让出的高度（实测）。顶栏自己画在最后（见下），这里只占位。
+            Spacer(Modifier.height(with(density) { headerHeightPx.toDp() }))
+            Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = RepoRowInset)) {
+                when {
+                    loading -> {
+                        // 骨架屏：搜索卡与筛选入口是**不依赖数据**的静态结构，照常渲染（用户能先看清这页有什么）；
+                        // 只把下面的列表换成与 [RepoCard] 同构的占位卡，数据到达时列表在原位长出来。
+                        ProvideShimmer {
+                            BranchbaseLazyColumn(
+                                modifier = Modifier.fillMaxSize().nestedScroll(collapseConnection),
+                                contentPadding = RepoHeaderContentPadding,
+                            ) {
+                                items(PROFILE_REPO_SKELETON_COUNT) { RepoCardSkeleton() }
+                            }
+                        }
+                    }
+                    // 空结果只在**有筛选条件**时才是「没匹配到」：仓库本来就是空的时候，
+                    // 画一句「没有匹配的仓库」等于指向一个用户没做过的动作
+                    shown.isEmpty() && (query.isNotBlank() || filter != null) -> RepoNoMatch(
+                        onClear = {
+                            query = ""
+                            filter = null
+                        },
+                    )
+                    else -> BranchbaseLazyColumn(
+                        modifier = Modifier.fillMaxSize().nestedScroll(collapseConnection),
+                        contentPadding = RepoHeaderContentPadding,
+                    ) {
+                        items(shown) { repo ->
+                            RepoCard(repo, onClick = { onOpenRepo(repo.fullName) })
+                        }
                     }
                 }
             }
-            // 空结果只在**有筛选条件**时才是「没匹配到」：仓库本来就是空的时候，
-            // 画一句「没有匹配的仓库」等于指向一个用户没做过的动作
-            shown.isEmpty() && (query.isNotBlank() || filter != null) -> RepoNoMatch(
-                onClear = {
-                    query = ""
-                    filter = null
-                },
-            )
-            else -> BranchbaseLazyColumn(contentPadding = RepoHeaderContentPadding) {
-                items(shown) { repo ->
-                    RepoCard(repo, onClick = { onOpenRepo(repo.fullName) })
-                }
-            }
         }
-        // 头部浮层：上边 6dp 呼吸 + 32dp 卡 + 下边 6dp 缝（高度见 [RepoHeaderContentPadding]）。
-        // 不透明的那层「白底」到这里为止 —— 再往上就是标题行本身，滚动的卡会从「← 用户名」
-        // 下面直接穿过，那才是真的怪。
-        Row(
-            Modifier.fillMaxWidth().padding(top = RepoHeaderTopGap),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            RepoSearchCard(query = query, onQueryChange = { query = it }, modifier = Modifier.weight(1f))
-            // 入口只说「现在筛的是什么」（未筛选时是「语言」二字），把全集留给点开的抽屉：
-            // 页面顶部不再预告一行胶囊
-            RepoFilterEntry(selected = filter, onClick = { drawerOpen = true })
+        // 搜索行：展开态是「上边 6dp 呼吸 + 32dp 卡」那一行；随内容上抬一路收进顶栏（见 KDoc）。
+        RepoFilterRow(
+            progress = progress,
+            headerHeightPx = headerHeightPx,
+            titleWidthPx = titleWidthPx,
+            query = query,
+            onQueryChange = { query = it },
+            selected = filter,
+            onFilterClick = { drawerOpen = true },
+        )
+        // 顶栏画在搜索行**之上**：搜索卡是斜着收进去的，中途从标题卡底下穿过。
+        if (header != null) {
+            Box(Modifier.onGloballyPositioned { headerHeightPx = it.size.height }) {
+                header { width -> if (width != titleWidthPx) titleWidthPx = width }
+            }
         }
     }
 
@@ -912,6 +1012,56 @@ internal fun ProfileRepositories(repos: List<RepoItem>, loading: Boolean, onOpen
             onSelect = { filter = it },
             onDismiss = { drawerOpen = false },
         )
+    }
+}
+
+/**
+ * 搜索行：搜索卡 + 语言入口，**展开态与收起态是同一组节点**。
+ *
+ * 四个量随 [progress]（0 = 展开，1 = 收进顶栏）线性插值，全在量阶段算：
+ * 左边距（14dp → 标题卡右缘）、右边距（14dp → 12dp）、卡距（6dp → 8dp）、
+ * 顶（顶栏高 + 6dp → 顶栏上边距 8dp）。两枚卡的高度 / 圆角 / 阴影都不变 ——
+ * 变的是它占的位置与宽度，所以中途每一帧都是一张完整的卡。
+ *
+ * 节点自己占满整块内容区（子节点按绝对坐标摆），这样收起态落在顶栏那一行时，
+ * 触控命中区也跟着落在那里。
+ */
+@Composable
+private fun RepoFilterRow(
+    progress: () -> Float,
+    headerHeightPx: Int,
+    titleWidthPx: Int,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    selected: String?,
+    onFilterClick: () -> Unit,
+) {
+    Layout(
+        contents = listOf(
+            { RepoSearchCard(query = query, onQueryChange = onQueryChange) },
+            { RepoFilterEntry(selected = selected, onClick = onFilterClick) },
+        ),
+        modifier = Modifier.fillMaxSize(),
+    ) { (search, entry), constraints ->
+        val p = progress()
+        fun mix(expanded: Float, collapsed: Float) = lerp(expanded, collapsed, p).roundToInt()
+        val start = mix(RepoRowInset.toPx(), PageHeaderPadding.calculateStartPadding(layoutDirection).toPx() + titleWidthPx + RepoRowCollapsedStartGap.toPx())
+        val end = mix(RepoRowInset.toPx(), PageHeaderPadding.calculateEndPadding(layoutDirection).toPx())
+        val gap = mix(RepoRowGap.toPx(), RepoRowCollapsedGap.toPx())
+        val top = mix((headerHeightPx + RepoHeaderTopGap.toPx()), PageHeaderPadding.calculateTopPadding().toPx())
+        // 语言入口先量（它钉右缘、宽度随内容走），剩下的宽度全给搜索卡
+        val entryPlaceable = entry.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val searchMax = (constraints.maxWidth - start - end - gap - entryPlaceable.width).coerceAtLeast(0)
+        val searchPlaceable = search.first().measure(
+            constraints.copy(minWidth = 0, minHeight = 0, maxWidth = searchMax),
+        )
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            searchPlaceable.place(start, top + (RepoFilterRowHeight.toPx() - searchPlaceable.height).toInt() / 2)
+            entryPlaceable.place(
+                constraints.maxWidth - end - entryPlaceable.width,
+                top + (RepoFilterRowHeight.toPx() - entryPlaceable.height).toInt() / 2,
+            )
+        }
     }
 }
 
