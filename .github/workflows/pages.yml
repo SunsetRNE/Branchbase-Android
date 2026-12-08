@@ -22,6 +22,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read   # 「等产物可见」那一步要查本次运行的产物列表
 
 # Pages 只允许一个部署同时在跑；新的一次直接取代旧的。
 concurrency:
@@ -44,6 +45,26 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: site
+
+      # deploy-pages 紧跟着上传去查产物，偶尔会查到 0 个（刚上传的产物还没进 API 的列表）：
+      # 2026-11-24、11-25、11-29 三次都是这样红的，前两次手动重跑就好。这里先等它出现再部署，
+      # 最多等 60 秒；查不到就按失败处理，不让它带着「没有产物」进部署步骤。
+      - name: Wait for the artifact to be listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 30); do
+            # gh api 出错时会把错误 JSON 打到 stdout，所以不能只看「有没有输出」，要认纯数字的 id
+            id=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+                   --jq '.artifacts[] | select(.name == "github-pages") | .id' 2>/dev/null) || id=""
+            if [[ "$id" =~ ^[0-9]+$ ]]; then
+              echo "artifact github-pages is listed (id $id, try $i)"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "artifact github-pages is still not listed after 60s" >&2
+          exit 1
 
       - name: Deploy to GitHub Pages
         id: deployment

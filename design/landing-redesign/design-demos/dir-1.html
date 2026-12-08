@@ -1,0 +1,461 @@
+<!doctype html>
+<!--
+  方向 1 · 提交图 —— 页面是一条 git log --graph。
+  一条主干贯穿全页；五个渠道画成五条并列泳道，从同一个应用图标分出去。
+  颜色只做一件事：标出「哪个渠道」。没有流体背景、没有玻璃卡。
+-->
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>Branchbase — a third-party GitHub client for Android</title>
+<meta name="description" content="Branchbase: an Android GitHub client built with Jetpack Compose over a Rust core. Five channel builds, five application ids, all installable side by side." />
+<link rel="icon" href="data:image/png;base64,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" />
+<script>
+  (function () {
+    try {
+      var q = /[?&#]lang=(zh|en)/.exec(location.search + location.hash);
+      var saved = localStorage.getItem('bb-lang');
+      var nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+      var lang = (q && q[1]) || saved || (/^zh/i.test(nav) ? 'zh' : 'en');
+      var root = document.documentElement;
+      root.setAttribute('data-lang', lang);
+      root.setAttribute('lang', lang === 'zh' ? 'zh-Hans' : 'en');
+    } catch (e) {}
+  })();
+</script>
+<style>
+  @font-face {
+    font-family: 'Outfit';
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('fonts/outfit-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+                   U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+                   U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+
+  :root {
+    --bg: #0b0d10;
+    --ink: #e8eaed;
+    --ink-2: #b6bcc6;
+    --muted: #8f97a3;
+    --line: rgba(255, 255, 255, .13);
+    --line-hi: rgba(255, 255, 255, .28);
+    --panel: rgba(255, 255, 255, .035);
+
+    /* 渠道色：全站唯一的一组彩色，只用来回答「哪个渠道」 */
+    --stable: #3fb950;
+    --beta: #4493f8;
+    --perf: #d29922;
+    --dev: #a371f7;      /* 深底上的紫 / 灰用 Primer 深色主题的变体，保证小字对比度 */
+    --test: #8b949e;
+
+    --rail: 56px;          /* 主干线到内容左缘的距离 */
+    --node: 11px;
+    --sans: 'Outfit', "Noto Sans CJK SC", "Noto Sans", "Droid Sans", "SysSans-Hans", -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 72px; overflow-x: clip; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+  a { color: inherit; text-decoration: none; }
+  ul, ol { margin: 0; padding: 0; list-style: none; }
+  h1, h2, h3, p { margin: 0; }
+  code { font-family: var(--mono); font-size: .92em; font-variant-numeric: tabular-nums; }
+  :where(a, button):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  ::selection { background: rgba(255, 255, 255, .22); }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
+
+  html[data-lang="en"] .zh { display: none !important; }
+  html[data-lang="zh"] .en { display: none !important; }
+
+  /* ============ 顶栏 ============ */
+  .top {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 20px;
+    height: 64px; padding: 0 20px;
+    background: rgba(11, 13, 16, .86);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -.01em; }
+  .brand img { width: 26px; height: 26px; border-radius: 7px; }
+  .top nav { margin-left: auto; display: none; gap: 26px; font-size: 14px; color: var(--muted); }
+  .top nav a:hover { color: var(--ink); }
+  @media (min-width: 860px) { .top { padding: 0 40px; } .top nav { display: flex; } }
+
+  .lang { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; margin-left: auto; }
+  .top nav + .lang { margin-left: 0; }
+  .lang button {
+    appearance: none; border: 0; cursor: pointer; font: inherit;
+    min-width: 44px; min-height: 34px; padding: 0 10px; border-radius: 6px;
+    font-size: 13px; font-weight: 600; color: var(--muted); background: transparent;
+  }
+  .lang button:hover { color: var(--ink); }
+  html[data-lang="en"] .lang button[data-set="en"],
+  html[data-lang="zh"] .lang button[data-set="zh"] { color: var(--bg); background: var(--ink); }
+
+  /* ============ 主干：整页左侧一条线 ============ */
+  .log { position: relative; max-width: 1160px; margin: 0 auto; padding: 0 20px 0 var(--rail); }
+  .log::before {
+    content: ""; position: absolute; left: calc(var(--rail) - 29px); top: 0; bottom: 0; width: 1.5px;
+    background: linear-gradient(180deg, var(--line-hi) 0, var(--line) 160px, var(--line) calc(100% - 160px), transparent 100%);
+  }
+  @media (min-width: 860px) { .log { padding: 0 40px 0 96px; } .log::before { left: 67px; } }
+
+  /* 每个内容块 = 主干上的一个提交 */
+  .commit { position: relative; padding: 64px 0 0; }
+  .commit::before {
+    content: ""; position: absolute; left: calc(-28.25px - var(--node) / 2); top: 72px;
+    width: var(--node); height: var(--node); border-radius: 50%;
+    background: var(--bg); border: 1.5px solid var(--ink);
+  }
+  .commit > .tag { display: block; font-family: var(--mono); font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+  .commit h2 { font-size: clamp(26px, 3.2vw, 38px); font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
+  .commit .lead { margin-top: 12px; max-width: 62ch; color: var(--ink-2); }
+
+  /* ============ 首屏 ============ */
+  .hero { padding-top: 44px; }
+  .hero .root { display: flex; align-items: center; gap: 14px; }
+  .hero .root img { width: 48px; height: 48px; border-radius: 12px; margin-left: calc(-28.25px - 24px); }
+  .hero .root .tag { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  .hero h1 {
+    margin-top: 28px;
+    font-size: clamp(38px, 5vw, 68px); font-weight: 600; letter-spacing: -.03em; line-height: 1.04;
+    text-wrap: balance;
+  }
+  .hero .sub { margin-top: 22px; max-width: 54ch; font-size: 18px; color: var(--ink-2); text-wrap: pretty; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    min-height: 52px; padding: 0 22px; border-radius: 10px;
+    border: 1px solid var(--line-hi); font-weight: 500;
+    transition: background .18s ease, border-color .18s ease;
+  }
+  .btn:hover { background: var(--panel); border-color: var(--ink-2); }
+  .btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+  .btn.primary:hover { background: #fff; }
+  .btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 26px; font-size: 14px; color: var(--muted); }
+  .facts b { color: var(--ink); font-weight: 500; }
+
+  /* ---- 首屏主角：一个图标分出五条渠道泳道 ---- */
+  .fork { position: relative; height: 348px; margin-top: 44px; max-width: 560px; }
+  .fork .stub { position: absolute; left: 23.25px; top: 48px; width: 1.5px; height: 86px; background: var(--line-hi); }
+  .lane { position: absolute; inset: 0; }
+  .lane .elbow { position: absolute; left: 23.25px; top: var(--y); width: calc(var(--x) - 23.25px); height: 22px;
+                 border-top: 1.5px solid var(--c); border-right: 1.5px solid var(--c); border-top-right-radius: 22px; }
+  .lane .run { position: absolute; left: calc(var(--x) - .75px); top: calc(var(--y) + 22px); width: 1.5px; height: calc(258px - var(--y) - 22px); background: var(--c); }
+  .lane .dot { position: absolute; left: calc(var(--x) - 3.5px); width: 7px; height: 7px; border-radius: 50%; background: var(--bg); border: 1.5px solid var(--c); }
+  .lane img { position: absolute; left: calc(var(--x) - 17px); top: 258px; width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--line-hi); }
+  .lane .name { position: absolute; left: calc(var(--x) - 10%); width: 20%; top: 300px; text-align: center; font-size: 14px; font-weight: 600; }
+  .lane .id { position: absolute; left: calc(var(--x) - 12%); width: 24%; top: 322px; text-align: center; font-family: var(--mono); font-size: 12px; line-height: 1.35; color: var(--muted); display: none; }
+  .lane .id em { font-style: normal; color: var(--c); }
+  @media (min-width: 720px) { .lane .id { display: block; } }
+  @media (min-width: 1040px) {
+    .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); column-gap: 56px; align-items: start; padding-top: 72px; }
+    .fork { margin-top: 6px; justify-self: end; width: 100%; }
+    .hero .root { grid-column: 1 / -1; }
+  }
+
+  /* ============ 渠道：五条泳道的明细 ============ */
+  .chans { margin-top: 28px; border-top: 1px solid var(--line); }
+  .chan {
+    position: relative;
+    display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 16px; align-items: center;
+    padding: 18px 0; border-bottom: 1px solid var(--line);
+  }
+  .chan::before { content: ""; position: absolute; left: calc(-28.25px - 3.5px); top: calc(50% - 3.5px); width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+  .chan .badge {
+    grid-row: span 2; width: 44px; height: 44px; border-radius: 11px; display: grid; place-items: center;
+    font-weight: 700; color: var(--bg); background: var(--c);
+  }
+  .chan .name { font-weight: 600; }
+  .chan .meta { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+  .chan .meta code { color: var(--ink-2); }
+  .chan .meta .note { margin-left: 10px; }
+  .chan .go { grid-column: 2; font-size: 14px; color: var(--muted); }
+  .chan:hover .go { color: var(--ink); }
+  .chan:hover .name { text-decoration: underline; text-underline-offset: 3px; }
+  @media (min-width: 720px) {
+    .chan { grid-template-columns: 44px 120px minmax(0, 1fr) auto; }
+    .chan .badge { grid-row: auto; }
+    .chan .go { grid-column: auto; }
+  }
+
+  /* ============ 能力：每条一行「提交」 ============ */
+  .feats { margin-top: 28px; border-top: 1px solid var(--line); }
+  .feat { position: relative; display: grid; gap: 6px 24px; padding: 22px 0; border-bottom: 1px solid var(--line); }
+  .feat::before { content: ""; position: absolute; left: calc(-28.25px - 3.5px); top: calc(50% - 3.5px); width: 7px; height: 7px; border-radius: 50%; background: var(--bg); border: 1.5px solid var(--line-hi); }
+  .feat .tag { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  .feat h3 { font-size: 19px; font-weight: 600; }
+  .feat p { color: var(--ink-2); max-width: 60ch; }
+  @media (min-width: 720px) { .feat { grid-template-columns: 150px minmax(0, 1fr); } .feat .tag { grid-row: span 2; padding-top: 4px; } .feat p { grid-column: 2; } }
+
+  /* ============ 架构：主干分出的三层 ============ */
+  .stack { margin-top: 28px; display: grid; gap: 0; }
+  .layer { position: relative; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .layer + .layer { margin-top: 26px; }
+  .layer + .layer::before {
+    content: ""; position: absolute; left: 28px; top: -27px; width: 1.5px; height: 26px; background: var(--line-hi);
+  }
+  .layer .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+  .layer .head b { font-size: 19px; font-weight: 600; }
+  .layer .head span { font-family: var(--mono); font-size: 14px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .chips span { font-family: var(--mono); font-size: 13px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink-2); }
+  .chips span.mod { border-color: var(--line-hi); color: var(--ink); }
+
+  /* ============ 说明 / 链接 ============ */
+  .notes { margin-top: 28px; display: grid; gap: 18px; }
+  @media (min-width: 860px) { .notes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; } }
+  .note h3 { font-size: 16px; font-weight: 600; }
+  .note p { margin-top: 6px; font-size: 15px; color: var(--ink-2); }
+
+  .flat { display: flex; flex-wrap: wrap; gap: 14px 28px; margin-top: 24px; }
+  .flat a { padding: 8px 0; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line-hi); }
+  .flat a:hover { border-color: var(--ink); }
+  .flat a::after { content: "↗"; font-size: 13px; color: var(--muted); }
+
+  footer { max-width: 1160px; margin: 72px auto 0; padding: 32px 20px 56px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+  @media (min-width: 860px) { footer { padding: 32px 40px 56px 96px; } }
+  footer p + p { margin-top: 10px; }
+  footer a { text-decoration: underline; text-underline-offset: 2px; }
+  footer a:hover { color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="#top"><img src="data:image/png;base64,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" alt="" />Branchbase</a>
+  <nav>
+    <a href="#channels"><span class="en">Channels</span><span class="zh">渠道</span></a>
+    <a href="#does"><span class="en">What it does</span><span class="zh">功能</span></a>
+    <a href="#hood"><span class="en">Under the hood</span><span class="zh">架构</span></a>
+    <a href="#links"><span class="en">Links</span><span class="zh">链接</span></a>
+  </nav>
+  <div class="lang" role="group" aria-label="Language / 语言">
+    <button type="button" data-set="en" aria-pressed="true">EN</button>
+    <button type="button" data-set="zh" lang="zh-Hans" aria-pressed="false">中文</button>
+  </div>
+</header>
+
+<main class="log" id="top">
+
+  <section class="hero">
+    <div class="root">
+      <img src="data:image/png;base64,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" alt="Branchbase icon" />
+      <span class="tag">init · main</span>
+    </div>
+
+    <div>
+      <h1>
+        <span class="en">A third-party GitHub client for Android.</span>
+        <span class="zh">Android 上的第三方 GitHub 客户端。</span>
+      </h1>
+      <p class="sub">
+        <span class="en">Jetpack Compose on top of a Rust core: OAuth, the GitHub API, libgit2 and HTML parsing live in Rust and reach the UI over JNI.</span>
+        <span class="zh">Jetpack Compose 界面之下是 Rust 内核：OAuth、GitHub API、libgit2 与 HTML 解析都在 Rust 里，经 JNI 交给界面。</span>
+      </p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/SunsetRNE/Branchbase-Android/releases/latest">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></svg>
+          <span class="en">Download latest release</span><span class="zh">下载最新正式版</span>
+        </a>
+        <a class="btn" href="https://github.com/SunsetRNE/Branchbase-Android/releases">
+          <span class="en">All releases</span><span class="zh">全部版本</span>
+        </a>
+        <a class="btn" href="https://github.com/SunsetRNE/Branchbase-Android">
+          <span class="en">Source</span><span class="zh">源代码</span>
+        </a>
+      </div>
+      <p class="facts">
+        <span><b>Android 7.0+</b> · <span class="en">phones &amp; tablets</span><span class="zh">手机与平板</span></span>
+        <span><b>5</b> <span class="en">channels</span><span class="zh">个渠道</span></span>
+        <span><b>Rust</b> <span class="en">core</span><span class="zh">内核</span></span>
+        <span><b>MIT</b></span>
+      </p>
+    </div>
+
+    <figure class="fork" aria-label="One app icon branching into five channels: Stable, Beta, Perf, Dev, Test">
+      <span class="stub" aria-hidden="true"></span>
+      <div class="lane" style="--c:var(--stable); --x:10%; --y:56px"><span class="elbow"></span><span class="run"></span><span class="dot" style="top:170px"></span><span class="dot" style="top:214px"></span><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAAJVUlEQVR42u2dv2tsVRDH7z8QyKtsLLaysXALKwsJlmKxlmJjKRa2IlikEsFaBJttROxSiLYLonXgYb88/4G8/yDuN++u7AubZM+ve+7MfA58i4SXl9yz8zl3Zs6cOcMw8Th79sZip9VOlztd7bTZabvTLQql7fjZX422IJtYDB7H+HBrDB2dCIZsZWXd6Jfjg9zwoaJM3Yw2tLS22m/48FBlbWb9Vtj9cRcYPpoIhIs5Gf75GMjw4aApJZs7n4O7g4+PesYIq16r/poPAM1E68neBqPxXzPpaGa6bg7BmNrE5UFzdomWGD8CAowfAUE9nx/jRxYhOCfgRQTGBQCQ6kTmU6Qlm1xMIPKgFX4/Ih5IAIDaHuSudiilqpMJQx51cQoAlDQjt6XUBL6IgJjVH/EWOF7uwAShCFqy6YXYHLsHAHl/FGZfgOAXEQzj/iDcoFcAbJkQFEzbw16dTAiKqAX+P4odB5y96szLZKCIuqTyE8WuEKX8AYUuiyADhEJngpgEFFkAgAAAIQBACAAQAgCEAMCj3nv/g9uff/n19uXLl7caL178e/f12++8G+L59Zxfff3N3TP/+dff/8/D4dD3f/v9j7t/p/kCACf6/Isvbx8aMgSvH/abi7duv/3u+zvYc4Z+7ocff3K7SIQA4MOPPn7ygxYEnj5kPYtW+ppDbwZvIIQAQK/1U4YMxsPzyn055t7UGnoj6M0CAEZcgJTXvfVnPRX20qG58uA2Drg/rw/LAX7LVf8ht1GxFQAAQDjjPxyWIQAA4wD0Nn7rEACAYQDk8+emN1u4QxZjAgAwDIDSknMagtFadggAjALw2MZez6EUKQAAQHPXp8Tv189qz0P7BZqfvQSVDLjUrbK0WQYABgFQaUOu4cvoT3FTBEMuCHLNAAAAmiln9dcGWY5/nltOYeUtAADGAMjx/UtLPHJ+p5VYAACMAZCa+Xn+/J8qvzf1TWClrAQAjAGQ6vPXdEVSYwIL+wIAYAiA1GdRsNzT/VLADQAA0C370yIQTXkLWMgGAYAhAFL88Fq+/30puE3JPAEAAEx+sKdlFibVDQIAAOgCQG3/32tSAQAAAAAAAAAAAACIAU48cJ+yDwEAANAlA9MqC5SSiSILBADdVt8WO7GpZdgW2swAgCEAZNBTFsGVAshOMAB0L4XW8/c6hGOhJBoAjAGQU5VZ45xuasMtqkEBoIk++fSz5Np8BcQlEOQcimmVhgUAToRlHVXUz6S6Q3JhBE/OsNIdAgAMAlDSEUKr+VPZIRm+VvDcg/eWmgwDgNG2KKWdG7Sya19Bhr6Xvs5d8VsdwgEAAKjyXFMNC6lPAHDSGS5lZ3iKYWHnFwAcASCVuiw1e4NavDQDAIwDIKPrDYHlO9YAwDgAvSGwfsEgADgAoBcEHq5JAgAnAEwdGKvjg4eL8gDAGQD7Z251cYaHe8EAwDkAhzvGtUCQ4WuzzMv1qAAQAIDDAjqVJ+SUNsjV8bTiA0BAAJgLAOBDf5bWWrHVmWIAAAATGSKLZQ0AAACzb6sCAADQTZ6rOgEAAKp2lKh1mB4AAMBkT6EIxg8AgT74lLvFomSAACAIANq99XqmFwAAoPohes87vwAQEIDUq1W91fsAQGAAUt2fSP4/AAQAIPVmySj5fwAIAkBqObSlnj4AAABVg99o7g8AOAcgdfWPlP0BAOcApK7+Vvv6AAAAHM38pK7+Uao/ASAAAKmZn4jBLwA4BSC16jNa6QMAOAcgpzlW1NUfAJwBkOP6RF79AcARADl3h0Vf/QHACQDy+3N6/li5yA4AMvPgqVWQ+3y43AKtqFZSnjl+f63rUwFgZsZQcrnbMSOZ8+5oSUfoKGd+wwAgQ61l+MdAmKPBpF5efdjuEON3AoBWwRxXJ2fMZbdUz5xr/Lg+jgBQ8NeqDfhjFZM9Daj0IgxcHycA5GY+LEOgZy4x/miHXdwC0NP4e0GgrFTJM0ff8HIDgIyut/FPfYAkZ4d3Tm4bAMwg82ExMC51eQh6nQGQ2t5vqlE7sNzvZ9S41sj6LY4AMEo1K6Wuj1ZTrdgyrr30dY1VtuZ+Ro3MFsbvDAAFcSWXuz1V9CVjyf0dNc7T1r7QDuN3BEBqc6fDFT+12jH3itGct8De1am5l+Hh8moA6FznnrvZdEoBnf7v3EI9sj1BAUhdIWvcb5VzsPwh6LQiK4BvWbKh343xOwRALkyv9h6pZwn0u/Uz++B6qpQtO7yOAUhNfdY2hpLAuPWYa5UqAHQywBbNnXK6LEwx5E7h8gQAIMWNaFXvUrpPwKoPANlK2fxq5QunXDDdcii2YNUPBsAcat1rlCWUZniid28AgIAAYPgAEA4AuXxyuTB8AEgGoFUHhyliAAXa+vvx8QEgOwvUqja/VRZI/68Cd1Z7AHhQKeUDNcuSc3einzJ4+fWs9ADQbCe4thuU4//L0PXm0htJfz95ewCYbCe25lsg5xAORgUA3atBa+0Ip/r+dFwDgNlkYUpdoZwiuIi3LALADEuiS94EuW0H5SphUAAwi2zQ/ZjglJVZhq+ANffgPb32AWCWb4FDEORKCQZlZfaS0etNUdJxIuoduwBgIBaYYuD7A8Bk3SGm7gZN5gcAZrcvMJfeoLQdBIAuksvRe9B8CgDCQoDxA8BsIJjaHcL4AWB2McFUgbE2yPD5AWCW2aGWKVKt+jSfAgATm2W12w9yLhcATIKgN0Kua6SfowUJALjQYWPaY0Vucm/0fa30HE8EAIQAACEAQAgAEAIAhAAAIa8AbJkIFFRbAbBhIlBQbQTAFROBgupKAFwyESioLgXAiolAQbUSAAsmAgXVYtAgE4RCZoD2Y/fFmglBwbQ+BIA4AMXz/w/H7hs3TAoKopvh/sANQiHdnwMAlkwMCqLlcGxQFoFClD88NAiGUbjgl7cAYvV/HYALJgo51cVwyqBCFLms/Dx17P7xOfsCyFPeXzY9pAwCYhQm8H0EAjbHkL9Nr0RX6JpJREZ1nez6EA+gsH7/IxAsgQAZM/7lUHMAAQpr/ECAwhs/gTFyH/AmQkCKFM0m1TmZ8R/ZLMMlQj1dntXQc4xvA2qH0OS1PV1W/SeqSCmlRs1Lmk+u6uwEwgoQUCPDXw1WxpgyXRMjoEIff908tTnRW0EPsuVDRU9oO9rKavA4zl71IhUQl2MgswGMsIa+GW3gcrSJxdT2+B/Hth+y7+ioSgAAAABJRU5ErkJggg==" alt="" /><span class="name">Stable</span><span class="id">com.branchbase</span></div>
+      <div class="lane" style="--c:var(--beta); --x:30%; --y:74px"><span class="elbow"></span><span class="run"></span><span class="dot" style="top:190px"></span><img src="data:image/png;base64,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" alt="" /><span class="name">Beta</span><span class="id"><em>.beta</em></span></div>
+      <div class="lane" style="--c:var(--perf); --x:50%; --y:92px"><span class="elbow"></span><span class="run"></span><span class="dot" style="top:168px"></span><span class="dot" style="top:226px"></span><img src="data:image/png;base64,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" alt="" /><span class="name">Perf</span><span class="id"><em>.perf</em></span></div>
+      <div class="lane" style="--c:var(--dev); --x:70%; --y:110px"><span class="elbow"></span><span class="run"></span><span class="dot" style="top:202px"></span><img src="data:image/png;base64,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" alt="" /><span class="name">Dev</span><span class="id"><em>.dev</em></span></div>
+      <div class="lane" style="--c:var(--test); --x:90%; --y:128px"><span class="elbow"></span><span class="run"></span><span class="dot" style="top:180px"></span><img src="data:image/png;base64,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" alt="" /><span class="name">Test</span><span class="id"><em>.test</em></span></div>
+    </figure>
+  </section>
+
+  <section class="commit" id="channels">
+    <span class="tag">feat(channels)</span>
+    <h2><span class="en">Five channels, five application ids</span><span class="zh">五个渠道，五个 applicationId</span></h2>
+    <p class="lead">
+      <span class="en">Every channel installs side by side — data, sign-in state and notifications stay isolated, so trying one never means uninstalling another. Stable keeps <code>com.branchbase</code> so existing installs are not replaced by a “new app”.</span>
+      <span class="zh">每个渠道都能并排安装 —— 数据、登录态与通知互相隔离，试一个渠道不必先卸载另一个。正式版保留 <code>com.branchbase</code>，不让已装用户“换成一个新应用”。</span>
+    </p>
+    <div class="chans">
+      <a class="chan" style="--c:var(--stable)" href="https://github.com/SunsetRNE/Branchbase-Android/releases/latest">
+        <span class="badge">S</span>
+        <span class="name">Stable</span>
+        <span class="meta"><code>com.branchbase</code><span class="note"><span class="en">release key</span><span class="zh">正式签名</span></span></span>
+        <span class="go"><span class="en">Latest release ↗</span><span class="zh">最新正式版 ↗</span></span>
+      </a>
+      <a class="chan" style="--c:var(--beta)" href="https://github.com/SunsetRNE/Branchbase-Android/releases">
+        <span class="badge">B</span>
+        <span class="name">Beta</span>
+        <span class="meta"><code>com.branchbase.beta</code><span class="note"><span class="en">shared beta key</span><span class="zh">统一 beta 签名</span></span></span>
+        <span class="go"><span class="en">Pre-releases ↗</span><span class="zh">Pre-release ↗</span></span>
+      </a>
+      <a class="chan" style="--c:var(--perf)" href="https://github.com/SunsetRNE/Branchbase-Android/releases">
+        <span class="badge">P</span>
+        <span class="name">Perf</span>
+        <span class="meta"><code>com.branchbase.perf</code><span class="note"><span class="en">non-debuggable, for performance work</span><span class="zh">不可调试，评性能用</span></span></span>
+        <span class="go"><span class="en">Pre-releases ↗</span><span class="zh">Pre-release ↗</span></span>
+      </a>
+      <a class="chan" style="--c:var(--dev)" href="https://github.com/SunsetRNE/Branchbase-Android/releases">
+        <span class="badge">D</span>
+        <span class="name">Dev</span>
+        <span class="meta"><code>com.branchbase.dev</code><span class="note"><span class="en">shared beta key</span><span class="zh">统一 beta 签名</span></span></span>
+        <span class="go"><span class="en">Pre-releases ↗</span><span class="zh">Pre-release ↗</span></span>
+      </a>
+      <a class="chan" style="--c:var(--test)" href="https://github.com/SunsetRNE/Branchbase-Android/releases">
+        <span class="badge">T</span>
+        <span class="name">Test</span>
+        <span class="meta"><code>com.branchbase.test</code><span class="note"><span class="en">shared beta key</span><span class="zh">统一 beta 签名</span></span></span>
+        <span class="go"><span class="en">Pre-releases ↗</span><span class="zh">Pre-release ↗</span></span>
+      </a>
+    </div>
+  </section>
+
+  <section class="commit" id="does">
+    <span class="tag">feat(app)</span>
+    <h2><span class="en">What it does</span><span class="zh">功能</span></h2>
+    <div class="feats">
+      <div class="feat">
+        <span class="tag">feat(auth)</span>
+        <h3><span class="en">Sign in</span><span class="zh">登录</span></h3>
+        <p><span class="en">OAuth device flow or a personal access token; multiple accounts with their own state.</span><span class="zh">OAuth 设备流或个人访问令牌；多账号，状态各自独立。</span></p>
+      </div>
+      <div class="feat">
+        <span class="tag">feat(browse)</span>
+        <h3><span class="en">Browse</span><span class="zh">浏览</span></h3>
+        <p><span class="en">Repositories, README rendering, language stats, contributors, seven kinds of search, notifications.</span><span class="zh">仓库、README 渲染、语言统计、贡献者、七类搜索、通知。</span></p>
+      </div>
+      <div class="feat">
+        <span class="tag">feat(git)</span>
+        <h3><span class="en">Write</span><span class="zh">写入</span></h3>
+        <p><span class="en">Three commit modes — single file, multiple files, local repository. libgit2 clone, pull, commit and push on the device; pull request, issue and release flows.</span><span class="zh">三种提交模式 —— 单文件、多文件、本地仓库。libgit2 在手机上克隆、拉取、提交、推送；PR、Issue 与 Release 流程。</span></p>
+      </div>
+      <div class="feat">
+        <span class="tag">feat(modules)</span>
+        <h3><span class="en">Extras, as five modules</span><span class="zh">扩展，五个独立模块</span></h3>
+        <p><span class="en">Immersive translation, resumable downloader, image viewer, code editor, job logs. Each one is a separate module that can be swapped out whole.</span><span class="zh">沉浸式翻译、断点续传下载器、图片查看器、代码编辑器、作业日志。每个都是独立模块，可整体换掉。</span></p>
+      </div>
+      <div class="feat">
+        <span class="tag">feat(type)</span>
+        <h3><span class="en">Type</span><span class="zh">字体</span></h3>
+        <p><span class="en">LXGW WenKai is bundled and off by default; import your own TTF/OTF and switch in Settings. UI and prose change together, code stays monospace.</span><span class="zh">内置霞鹜文楷，默认关闭；也可导入自己的 TTF/OTF，在设置里即点即换。界面与正文一起换，代码仍用等宽。</span></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="commit" id="hood">
+    <span class="tag">refactor(core)</span>
+    <h2><span class="en">Under the hood</span><span class="zh">架构</span></h2>
+    <p class="lead">
+      <span class="en">Three layers. The UI never talks to the network or to Git directly; it calls into Rust.</span>
+      <span class="zh">三层。界面不直接碰网络与 Git，而是调用 Rust。</span>
+    </p>
+    <div class="stack">
+      <div class="layer">
+        <div class="head"><b>UI</b><span>Kotlin · Jetpack Compose · Material 3</span></div>
+        <div class="chips">
+          <span class="mod">:translate</span><span class="mod">:downloader</span><span class="mod">:imageviewer</span><span class="mod">:editor</span><span class="mod">:joblogs</span>
+        </div>
+      </div>
+      <div class="layer">
+        <div class="head"><b>Bridge</b><span>JNI</span></div>
+      </div>
+      <div class="layer">
+        <div class="head"><b>Core</b><span>Rust · branchbase-core · libbranchbase_core.so</span></div>
+        <div class="chips">
+          <span>auth</span><span>api</span><span>git</span><span>html</span><span>translate</span><span>workflow</span>
+          <span>libgit2</span><span>reqwest · rustls-tls</span><span>tokio</span><span>serde</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="commit" id="notes">
+    <span class="tag">docs(readme)</span>
+    <h2><span class="en">Before you install</span><span class="zh">装之前先知道</span></h2>
+    <div class="notes">
+      <div class="note">
+        <h3><span class="en">Android only</span><span class="zh">只做 Android</span></h3>
+        <p><span class="en">Phones and tablets, Android 7.0+ (minSdk 24). No desktop, web or iOS build is planned.</span><span class="zh">手机与平板，Android 7.0+（minSdk 24）。桌面、Web、iOS 都不在计划内。</span></p>
+      </div>
+      <div class="note">
+        <h3><span class="en">No client secret in the APK</span><span class="zh">安装包里没有 client_secret</span></h3>
+        <p><span class="en">OAuth uses the public client_id only. Self-built APKs need your own GitHub OAuth App with Device Flow enabled — or sign in with a PAT.</span><span class="zh">OAuth 只用公开的 client_id。自己出包需要自己的 GitHub OAuth App（启用 Device Flow），或直接用 PAT 登录。</span></p>
+      </div>
+      <div class="note">
+        <h3><span class="en">Chinese is authoritative</span><span class="zh">中文是权威版本</span></h3>
+        <p><span class="en">The specs are written in Chinese first; English is a translation and loses where the two differ.</span><span class="zh">文档先以中文维护；英文是译本，两者冲突时以中文为准。</span></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="commit" id="links">
+    <span class="tag">docs(links)</span>
+    <h2><span class="en">Links</span><span class="zh">链接</span></h2>
+    <div class="flat">
+      <a href="https://github.com/SunsetRNE/Branchbase-Android#readme"><span class="en">README</span><span class="zh">项目说明</span></a>
+      <a href="https://github.com/SunsetRNE/Branchbase-Android/blob/main/docs/specs/features-design.md"><span class="en">Feature spec</span><span class="zh">功能设计</span></a>
+      <a href="https://github.com/SunsetRNE/Branchbase-Android/blob/main/docs/specs/VERSION-NOTES.md"><span class="en">Release notes</span><span class="zh">版本说明</span></a>
+      <a href="https://github.com/SunsetRNE/Branchbase-Android/issues"><span class="en">Report an issue</span><span class="zh">反馈问题</span></a>
+      <a href="https://github.com/SunsetRNE/Branchbase-Android/blob/main/THIRD-PARTY-NOTICES.md"><span class="en">Third-party notices</span><span class="zh">第三方声明</span></a>
+      <a href="https://github.com/SunsetRNE/Branchbase-Android/blob/main/LICENSE"><span class="en">License</span><span class="zh">许可证</span></a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>
+    <span class="en">© 2026 SunsetRNE · MIT licensed (the “Branchbase” name and icon are not covered by MIT). Third-party components are declared separately: Sora Editor (LGPL-2.1) and libgit2 (GPL-2.0 with linking exception).</span>
+    <span class="zh">© 2026 SunsetRNE · MIT 协议（“Branchbase” 名称与图标不在 MIT 范围内）。第三方组件单独声明：Sora Editor（LGPL-2.1）与 libgit2（GPL-2.0，附 linking exception）。</span>
+  </p>
+  <p>
+    <span class="en">Branchbase is not affiliated with, endorsed by, or sponsored by GitHub, Inc. GitHub® is a registered trademark of GitHub, Inc.</span>
+    <span class="zh">Branchbase 与 GitHub, Inc. 无关联，未获其背书或赞助。GitHub® 是 GitHub, Inc. 的注册商标。</span>
+  </p>
+  <p>
+    <span class="en">Typeface: Outfit (SIL Open Font License 1.1), self-hosted latin subset.</span>
+    <span class="zh">字体：Outfit（SIL Open Font License 1.1），自托管拉丁子集。</span>
+  </p>
+</footer>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var buttons = document.querySelectorAll('.lang button');
+  function apply(lang, persist) {
+    if (lang !== 'zh' && lang !== 'en') lang = 'en';
+    root.setAttribute('data-lang', lang);
+    root.setAttribute('lang', lang === 'zh' ? 'zh-Hans' : 'en');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].setAttribute('aria-pressed', String(buttons[i].getAttribute('data-set') === lang));
+    }
+    if (persist) { try { localStorage.setItem('bb-lang', lang); } catch (e) {} }
+  }
+  for (var i = 0; i < buttons.length; i++) {
+    buttons[i].addEventListener('click', function () { apply(this.getAttribute('data-set'), true); });
+  }
+  apply(root.getAttribute('data-lang') || 'en', false);
+})();
+</script>
+</body>
+</html>

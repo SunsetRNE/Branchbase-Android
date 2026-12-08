@@ -1,39 +1,35 @@
 <!doctype html>
 <!--
-  字体说明（重要）：
-  这台设备（以及不少国产 ROM）的浏览器会按 <html lang> 去挑字体 —— lang="en" 时它用被主题
-  替换成宋体的"英文标准字体"渲染，作者 CSS 里的 font-family 完全压不住（实测：同一份清单，
-  lang=zh-CN 得黑体、lang=en 得宋体）。唯一能越过这条规则的是 @font-face 内嵌字体。
-  所以正文改用内嵌的 Outfit（拉丁子集，32 KB 可变字体），CJK 回落到系统中文字体，
-  lang 属性保持正确，两不误。
+  Branchbase 落地页（2026-12-08 重设计，三方向里的「撞色模块」）。
+  - 每个信息单元是一个有粗描边和硬偏移阴影的模块；颜色只做分类：五个渠道色 = 五个渠道。
+  - 拉丁字体用内嵌的 Outfit 子集：不少国产 ROM 的浏览器会按 <html lang> 换字体，
+    只有 @font-face 内嵌字体能压住（见旧版注释）；CJK 回落到系统中文字体。
+  - 链接一律指向 releases/latest 与仓库，不写死版本号；无构建步骤、无 CDN、无外链脚本。
+  - 旧版的 WebGL 流体背景（fluid.js）已随本次重设计移除。
 -->
 <html lang="en" data-lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="color-scheme" content="dark" />
+<meta name="color-scheme" content="light" />
+<meta name="theme-color" content="#ffffff" />
 <title>Branchbase — a third-party GitHub client for Android</title>
-<meta name="description" content="Branchbase: an Android GitHub client built with Jetpack Compose over a Rust core. Five channel builds install side by side." />
-<meta property="og:type" content="website" />
-<meta property="og:title" content="Branchbase — a third-party GitHub client for Android" />
-<meta property="og:description" content="Jetpack Compose over a Rust core. Five channel builds install side by side." />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' rx='24' fill='%230d1117'/%3E%3Cg transform='translate(28.8,28.8) scale(2.1)' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3v12'/%3E%3Ccircle cx='18' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M18 9a9 9 0 0 1-9 9'/%3E%3C/g%3E%3C/svg%3E" />
+<meta name="description" content="Branchbase: an Android GitHub client built with Jetpack Compose over a Rust core. Five channel builds, five application ids, all installable side by side." />
+<link rel="icon" href="data:image/png;base64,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" />
 <script>
-  /* 在首次绘制之前决定语言，避免闪一下英文再切成中文 */
   (function () {
     try {
+      var q = /[?&#]lang=(zh|en)/.exec(location.search + location.hash);
       var saved = localStorage.getItem('bb-lang');
       var nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
-      var lang = saved || (/^zh/i.test(nav) ? 'zh' : 'en');
+      var lang = (q && q[1]) || saved || (/^zh/i.test(nav) ? 'zh' : 'en');
       var root = document.documentElement;
       root.setAttribute('data-lang', lang);
       root.setAttribute('lang', lang === 'zh' ? 'zh-Hans' : 'en');
-    } catch (e) { /* 私密模式禁 localStorage 时保持英文默认 */ }
+    } catch (e) {}
   })();
 </script>
 <style>
-  /* 内嵌字体：Outfit 可变字体，仅 latin 子集（32 KB），OFL 1.1。
-     它同时解决了"设备按 lang 换字体"和"不同设备字形不一致"两个问题。 */
   @font-face {
     font-family: 'Outfit';
     font-style: normal;
@@ -46,529 +42,359 @@
   }
 
   :root {
-    --bg: #0d1117;
-    --panel: rgba(255, 255, 255, .045);
-    --panel-hi: rgba(255, 255, 255, .085);
-    --border: rgba(255, 255, 255, .09);
-    --border-hi: rgba(255, 255, 255, .19);
-    --text: #e6edf3;
-    --muted: #8b949e;
-    --accent: #4493f8;
+    --paper: #ffffff;
+    --ink: #0a0a0a;
+    --ink-2: #333333;
+    --muted: #5f5f5f;
+    --soft: #e4e4e4;
 
-    /* 字号阶梯：5 档，中英共用同一档，禁止按语言覆盖（一覆盖切换就会跳） */
-    --fs-display: 27px;
-    --fs-title: 20px;
-    --fs-body: 14px;
-    --fs-sm: 13px;
-    --fs-xs: 11.5px;   /* 下限，不得更小 */
-    --fs-root: 16px;
-    --fs-display-compact: 23px;   /* 矮屏变体，不占阶梯档位 */
+    --stable: #3fb950;
+    --beta: #4493f8;
+    --perf: #d29922;
+    --dev: #a371f7;      /* 色块上压黑字：紫 / 灰用深色主题的浅一档变体，保证对比度 */
+    --test: #8b949e;
 
-    /* 行高：只命名，不改值 —— CJK 字形占满字面，行高宁松勿紧 */
-    --lh-body: 1.6;
-    --lh-ui: 1.55;
-    --lh-tight: 1.5;
-    --lh-loose: 1.7;
+    --bw: 2px;
+    --shadow: 6px 6px 0 var(--ink);
+    --shadow-sm: 4px 4px 0 var(--ink);
+    --gap: 16px;
 
-    /* 间距阶梯：--sp-N = N × 4px */
-    --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px;
-    --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px;
-    --sp-12: 48px; --sp-14: 56px; --sp-16: 64px; --sp-18: 72px; --sp-20: 80px;
-
-    /* 圆角阶梯：3 档；内层控件 = calc(--r-sm − --sp-1) */
-    --r-lg: 20px; --r-md: 14px; --r-sm: 10px;
-
-    /* 旧名保留为别名，现有 6 处 var() 引用不用改写 */
-    --radius: var(--r-lg);
-    --pill: var(--r-md);
+    --sans: 'Outfit', "Noto Sans CJK SC", "Noto Sans", "Droid Sans", "SysSans-Hans", -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
   }
   * { box-sizing: border-box; }
-  html {
-    -webkit-text-size-adjust: 100%;
-    overflow-x: clip;
-    scroll-behavior: smooth;
-    scroll-padding-top: var(--sp-4);
-  }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    /* Outfit 只覆盖拉丁，CJK 自动落到后面的中文字体族 */
-    font-family: 'Outfit', "Noto Sans CJK SC", "Noto Sans", "Droid Sans", "SysSans-Hans",
-                 -apple-system, "Segoe UI", sans-serif;
-    font-size: var(--fs-root);
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-    overflow-x: clip;
-  }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 76px; overflow-x: clip; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; overflow-x: clip; }
   a { color: inherit; text-decoration: none; }
-  ul { margin: 0; padding: 0; list-style: none; }
-  h1, h2, h3 { letter-spacing: -.02em; }
-  svg { display: block; }
-  button { font-family: inherit; }
+  h1, h2, h3, p { margin: 0; }
+  code { font-family: var(--mono); font-size: .92em; font-variant-numeric: tabular-nums; }
+  :where(a, button):focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .get :where(a):focus-visible { outline-color: var(--paper); }
+  ::selection { background: var(--ink); color: var(--paper); }
 
-  /* 深色底上浏览器默认的焦点框几乎看不见，键盘和辅助功能用户会迷路 */
-  :where(a, button):focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
-  }
-  ::selection { background: rgba(68, 147, 248, .38); color: #fff; }
-
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-
-  footer a { text-underline-offset: 2px; }
-
-  /* ============ 语言切换（纯 CSS 显隐，无需 JS 也能读到英文） ============ */
   html[data-lang="en"] .zh { display: none !important; }
   html[data-lang="zh"] .en { display: none !important; }
 
-  /* ============ HERO ============ */
-  .hero {
-    position: relative;
-    overflow: hidden;
-    min-height: 100vh;
-    min-height: 100svh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: var(--sp-14) var(--sp-5) var(--sp-20);
-    /* no-JS / no-WebGL 时的静态兜底 */
-    background:
-      radial-gradient(ellipse 70% 55% at 12% 8%, rgba(68, 147, 248, .20), transparent 62%),
-      radial-gradient(ellipse 65% 50% at 88% 22%, rgba(137, 87, 229, .18), transparent 62%),
-      radial-gradient(ellipse 80% 50% at 50% 100%, rgba(63, 185, 80, .08), transparent 60%),
-      linear-gradient(180deg, #0d1117 0%, #0f1420 55%, #0d1117 100%);
-  }
-  #fluid {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    width: 100%;
-    height: 100%;
-    display: block;
-    opacity: 0;
-    transition: opacity .9s ease;
-  }
-  #fluid.on { opacity: 1; }
-  .wash {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-    opacity: .5;
-    background:
-      radial-gradient(ellipse 60% 45% at 15% 10%, rgba(68, 147, 248, .22), transparent 60%),
-      radial-gradient(ellipse 55% 45% at 90% 25%, rgba(137, 87, 229, .20), transparent 60%);
-  }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 0 18px; }
+  @media (min-width: 860px) { .wrap { padding: 0 32px; } }
 
-  /* ============ CARD ============ */
-  .card {
-    position: relative;
-    z-index: 2;
-    width: 100%;
-    max-width: 420px;
-    padding: var(--sp-10) var(--sp-6) var(--sp-6);
-    border-radius: var(--r-lg);
-    text-align: center;
-    background: linear-gradient(170deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .025) 62%);
-    border: 1px solid var(--border);
-    backdrop-filter: blur(14px) saturate(125%);
-    -webkit-backdrop-filter: blur(14px) saturate(125%);
-    box-shadow: 0 24px 60px -28px rgba(0, 0, 0, .85);
-  }
-  /* 上沿 1px 品牌渐变，呼应流体里的蓝紫光 */
-  .card::after {
-    content: ""; position: absolute; left: var(--sp-6); right: var(--sp-6); top: 0; height: 1px;
-    background: linear-gradient(90deg, transparent,
-                rgba(68, 147, 248, .55) 28%, rgba(137, 87, 229, .45) 72%, transparent);
-    pointer-events: none;
-  }
-  /* 真·应用图标：底色 = adaptive-icon 背景层 #0d1117，图形 = git-branch 前景层。
-     图形按 46.7% 居中（真图标里前景占 50.4/108），不依赖内联 SVG 的尺寸解析。 */
-  .mark {
-    width: 64px; height: 64px;
-    margin: 0 auto var(--sp-4);
-    border-radius: var(--r-md);
-    background-color: #0d1117;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3v12'/%3E%3Ccircle cx='18' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M18 9a9 9 0 0 1-9 9'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: center;
-    background-size: 46.7%;
-    border: 1px solid rgba(255, 255, 255, .13);
-    box-shadow: 0 0 30px -6px rgba(68, 147, 248, .7), 0 8px 20px -12px rgba(0, 0, 0, .9);
-  }
-  .card h1 { font-size: var(--fs-display); margin: 0; font-weight: 600; text-shadow: 0 2px 16px rgba(13, 17, 23, .6); }
-  .tagline { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); line-height: var(--lh-ui); color: var(--muted); text-shadow: 0 1px 12px rgba(13, 17, 23, .55); }
+  /* ============ 模块 ============ */
+  .mod { border: var(--bw) solid var(--ink); background: var(--paper); box-shadow: var(--shadow); }
+  .lift { transition: transform .12s ease, box-shadow .12s ease; }
+  .lift:hover { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 var(--ink); }
+  .lift:active { transform: translate(3px, 3px); box-shadow: 2px 2px 0 var(--ink); }
+  @media (prefers-reduced-motion: reduce) { .lift { transition: none; } }
 
-  /* ============ 语言切换按钮（卡片右上角） ============ */
-  .lang {
-    position: absolute; top: var(--sp-3); right: var(--sp-3);
-    display: flex; gap: var(--sp-1); padding: var(--sp-1);
-    border-radius: var(--r-sm);
-    background: rgba(255, 255, 255, .05);
-    border: 1px solid var(--border);
-  }
-  .lang button {
-    appearance: none; border: 0; cursor: pointer;
-    position: relative;
-    padding: var(--sp-1) var(--sp-2); border-radius: calc(var(--r-sm) - var(--sp-1));
-    font-size: var(--fs-xs); font-weight: 600; letter-spacing: .02em;
-    color: var(--muted); background: transparent;
-    transition: color .18s ease, background .18s ease;
-  }
-  .lang button:hover { color: var(--text); }
-  /* 视觉尺寸不变，只把竖直命中区扩到 44px；横向保持原宽（≥24px，满足 WCAG 2.5.8 AA），
-     因为再往外扩会和卡片中央的图标在 320px 屏上重叠 */
-  .lang button::before {
-    content: ""; position: absolute; left: 0; right: 0; top: 50%;
-    height: 44px; transform: translateY(-50%);
-  }
-
+  /* ============ 顶栏 ============ */
+  .top { position: sticky; top: 0; z-index: 10; background: var(--paper); border-bottom: var(--bw) solid var(--ink); }
+  .top .wrap { display: flex; align-items: center; gap: 18px; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: -.01em; }
+  .brand img { width: 26px; height: 26px; border-radius: 6px; }
+  .top nav { margin-left: auto; display: none; gap: 24px; font-size: 15px; font-weight: 500; }
+  .top nav a { padding: 8px 0; border-bottom: 2px solid transparent; }
+  .top nav a:hover { border-color: var(--ink); }
+  @media (min-width: 860px) { .top nav { display: flex; } }
+  .lang { display: flex; margin-left: auto; border: var(--bw) solid var(--ink); box-shadow: var(--shadow-sm); }
+  .top nav + .lang { margin-left: 0; }
+  .lang button { appearance: none; border: 0; cursor: pointer; font: inherit; min-width: 48px; min-height: 36px; padding: 0 12px; font-size: 13px; font-weight: 700; color: var(--ink); background: var(--paper); }
+  .lang button + button { border-left: var(--bw) solid var(--ink); }
   html[data-lang="en"] .lang button[data-set="en"],
-  html[data-lang="zh"] .lang button[data-set="zh"] {
-    color: #0d1117; background: var(--text);
+  html[data-lang="zh"] .lang button[data-set="zh"] { background: var(--ink); color: var(--paper); }
+
+  /* ============ 首屏 ============ */
+  .hero { padding-top: 28px; }
+  .hero-grid { display: grid; gap: var(--gap); }
+  @media (min-width: 1040px) { .hero-grid { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); } }
+  .headline { display: flex; flex-direction: column; justify-content: center; padding: 24px 22px 26px; }
+  @media (min-width: 860px) { .headline { padding: 34px 34px 38px; } }
+  .headline h1 { font-size: clamp(34px, 4.9vw, 66px); font-weight: 800; line-height: 1.02; letter-spacing: -.035em; text-wrap: balance; }
+  .headline p { margin-top: 18px; max-width: 52ch; font-size: 18px; color: var(--ink-2); }
+  .headline .facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
+  .headline .facts span { font-family: var(--mono); font-size: 13px; font-weight: 600; padding: 4px 10px; border: var(--bw) solid var(--ink); }
+
+  .get { display: flex; flex-direction: column; background: var(--ink); color: var(--paper); }
+  .get .btn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 0 20px; font-size: 18px; font-weight: 700; background: var(--paper); color: var(--ink); border-bottom: var(--bw) solid var(--ink); }
+  .get .btn:hover { background: var(--soft); }
+  .get .btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .get ul { margin: 0; padding: 6px 20px 12px; list-style: none; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+  .get li + li { border-top: 1px solid rgba(255, 255, 255, .28); }
+  .get li a { display: flex; align-items: center; justify-content: space-between; min-height: 46px; font-weight: 500; }
+  .get li a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .get li a::after { content: "↗"; }
+  @media (max-width: 620px) {
+    .get ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 0; padding: 4px 20px 8px; }
+    .get li:nth-child(odd) { padding-right: 12px; }
+    .get li:nth-child(even) { padding-left: 12px; }
+    .get li + li { border-top: 0; }
+    .get li:nth-child(n+3) { border-top: 1px solid rgba(255, 255, 255, .28); }
   }
 
-  /* ============ LINKS ============ */
-  .links { margin-top: var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-2); }
-  .links .pair { display: flex; gap: var(--sp-2); }
-  .links .pair > a { flex: 1; min-width: 0; }
-  .links a {
-    display: flex; align-items: center; justify-content: center; gap: var(--sp-2);
-    min-height: 52px; padding: 0 var(--sp-4);
-    border-radius: var(--r-md);
-    background: var(--panel);
-    border: 1px solid var(--border);
-    font-size: var(--fs-body); font-weight: 500;
-    transition: background .22s ease, border-color .22s ease, transform .22s ease;
-  }
-  .links a:hover { background: var(--panel-hi); border-color: var(--border-hi); transform: translateY(-2px); }
-  .links a:active { transform: scale(.985); }
-  .links a svg { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
-  .links a .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* 主按钮做成"按得下去"的实体：顶向内高光 + 底部压深，避免成为一个纯色矩形 */
-  .links a.primary {
-    color: #fff; font-weight: 600;
-    border-color: rgba(255, 255, 255, .16);
-    background-color: var(--accent);
-    background-image: linear-gradient(180deg, #5da6ff 0%, #2f7fe0 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .30),
-                0 10px 26px -12px rgba(68, 147, 248, .95);
-  }
-  .links a.primary:hover {
-    background-image: linear-gradient(180deg, #74b4ff 0%, #3a8bea 100%);
-    transform: translateY(-2px);
-  }
-  .links a.primary svg { opacity: 1; }
+  /* ---- 五个渠道：一排色块 ---- */
+  .chans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); margin-top: var(--gap); }
+  .chans .chan:last-child { grid-column: 1 / -1; }
+  @media (min-width: 1040px) { .chans { grid-template-columns: repeat(5, minmax(0, 1fr)); } .chans .chan:last-child { grid-column: auto; } }
+  .chan { display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 18px; background: var(--c); }
+  .chan img { width: 40px; height: 40px; border-radius: 9px; border: var(--bw) solid var(--ink); margin-bottom: 8px; }
+  .chan b { font-size: 24px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+  .chan code { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+  .chan .sign { font-size: 14px; }
+  .chan .go { margin-top: auto; padding-top: 10px; font-size: 14px; font-weight: 700; }
+  .chan .go::after { content: " ↗"; }
+  @media (min-width: 1040px) { .chan { padding: 18px 18px 20px; } .chan img { width: 48px; height: 48px; border-radius: 11px; } .chan b { font-size: 28px; } }
+  @media (max-width: 420px) { .chan { padding: 14px; } .chan code { font-size: 12px; } }
 
-  /* ============ LEGAL CHIP ============ */
-  .legal {
-    display: flex; align-items: center; justify-content: center; gap: var(--sp-2);
-    margin: var(--sp-4) 0 0;
-    font-size: var(--fs-xs); line-height: var(--lh-tight); color: var(--muted);
-    opacity: .8;
+  .strip { margin-top: var(--gap); padding: 16px 20px; font-size: 17px; font-weight: 500; }
+  .strip code { font-weight: 600; }
+
+  /* ============ 每一节：黑条标题 + 模块 ============ */
+  .band { margin-top: 44px; }
+  .band > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; padding: 12px 20px 14px; background: var(--ink); color: var(--paper); }
+  .band h2 { font-size: clamp(24px, 2.6vw, 34px); font-weight: 800; letter-spacing: -.025em; line-height: 1.1; }
+  .band .note { font-family: var(--mono); font-size: 14px; }
+  .band .body { display: grid; gap: var(--gap); margin-top: var(--gap); }
+
+  .feats { grid-template-columns: 1fr; }
+  @media (min-width: 760px) { .feats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 1100px) { .feats { grid-template-columns: repeat(6, minmax(0, 1fr)); } .feats .feat { grid-column: span 2; } .feats .feat:nth-child(4), .feats .feat:nth-child(5) { grid-column: span 3; } }
+  .feat { padding: 20px 20px 22px; }
+  .feat h3 { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+  .feat p { margin-top: 8px; color: var(--ink-2); }
+
+  .layer { display: grid; grid-template-columns: 1fr; }
+  @media (min-width: 760px) { .layer { grid-template-columns: 200px minmax(0, 1fr); } }
+  .layer .name { display: flex; align-items: center; padding: 14px 20px; font-size: 22px; font-weight: 800; letter-spacing: -.02em; background: var(--ink); color: var(--paper); }
+  .layer .tech { padding: 16px 20px 18px; }
+  .layer .tech .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .layer .tech .chips code { font-size: 14px; font-weight: 600; padding: 4px 10px; border: var(--bw) solid var(--ink); }
+  .layer .tech .chips code.mod { background: var(--ink); color: var(--paper); }
+  .arrow { justify-self: center; font-size: 22px; font-weight: 800; line-height: 1; }
+
+  .cols { grid-template-columns: 1fr; }
+  @media (min-width: 860px) { .cols { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .cols .mod { padding: 20px; }
+  @media (max-width: 859px) {
+    .cols { border: var(--bw) solid var(--ink); box-shadow: var(--shadow); gap: 0; }
+    .cols .mod { border: 0; box-shadow: none; padding: 18px 20px; }
+    .cols .mod + .mod { border-top: var(--bw) solid var(--ink); }
   }
-  .legal svg { width: 13px; height: 13px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; }
+  .cols h3 { font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
+  .cols p { margin-top: 8px; color: var(--ink-2); }
 
-  /* ============ SCROLL CUE ============ */
-  .cue {
-    position: absolute; left: 50%; bottom: var(--sp-6); transform: translateX(-50%);
-    z-index: 2;
-    width: 44px; height: 44px; border-radius: 50%;
-    display: grid; place-items: center;
-    border: 1px solid var(--border);
-    background: rgba(255, 255, 255, .04);
-    animation: bob 2.6s ease-in-out infinite;
+  .links { padding: 8px 20px; display: flex; flex-wrap: wrap; gap: 4px 26px; }
+  .links a { display: inline-flex; align-items: center; min-height: 46px; font-weight: 600; border-bottom: 2px solid transparent; }
+  .links a:hover { border-color: var(--ink); }
+  .links a::after { content: " ↗"; font-weight: 400; }
+  @media (max-width: 620px) {
+    .links { display: block; padding: 2px 20px 6px; }
+    .links a { display: flex; justify-content: space-between; min-height: 48px; border-bottom: 0; }
+    .links a + a { border-top: 1px solid var(--soft); }
   }
-  .cue:hover { border-color: var(--border-hi); background: rgba(255, 255, 255, .09); }
-  .cue svg { width: 18px; height: 18px; stroke: var(--text); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
-  @keyframes bob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 7px); } }
 
-  /* ============ SECTIONS ============ */
-  .section { max-width: 900px; margin: 0 auto; padding: var(--sp-18) var(--sp-5) 0; }
-  .section h2 { font-size: var(--fs-title); margin: 0 0 var(--sp-2); font-weight: 600; text-wrap: balance; }
-  .lead { margin: 0 0 var(--sp-6); color: var(--muted); font-size: var(--fs-body);
-          text-wrap: balance; }
-  .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
-
-  /* ============ CHANNELS ============ */
-  .grid { display: grid; gap: var(--sp-3); }
-  .grid > * { min-width: 0; }
-  @media (min-width: 620px) { .grid { grid-template-columns: 1fr 1fr; } }
-
-  .chan {
-    display: flex; align-items: center; gap: var(--sp-3);
-    padding: var(--sp-4);
-    border-radius: var(--r-md);
-    background: var(--panel);
-    border: 1px solid var(--border);
-    transition: background .22s ease, border-color .22s ease, transform .22s ease;
-  }
-  .chan:hover { background: var(--panel-hi); border-color: var(--border-hi); transform: translateY(-2px); }
-  .chan-badge {
-    flex: none; width: 40px; height: 40px; border-radius: var(--r-sm);
-    display: grid; place-items: center;
-    font-size: var(--fs-body); font-weight: 700; color: #0d1117;
-    background: var(--c, var(--accent));
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .20),
-                0 8px 18px -8px var(--c, var(--accent));
-  }
-  .chan-body { flex: 1; min-width: 0; text-align: left; }
-  .chan-name { display: block; font-size: var(--fs-body); font-weight: 600; }
-  /* 等宽字体只用于包名——把中文也塞进等宽会显得生硬，而且更容易撑破卡片。
-     不再 nowrap：放不下就换行，好过把右箭头挤出卡片。 */
-  .chan-meta { display: block; font-size: var(--fs-xs); line-height: var(--lh-ui); color: var(--muted);
-               margin-top: var(--sp-1); overflow-wrap: break-word; }
-  .chan-meta .id {
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-    font-variant-numeric: tabular-nums;
-    font-size: .95em;
-    margin-right: .18em;
-  }
-  .chan-arrow { flex: none; width: 18px; height: 18px; stroke: var(--muted); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .chan:hover .chan-arrow { stroke: var(--text); }
-
-  /* ============ FEATURES ============ */
-  .feats { display: grid; gap: var(--sp-3); }
-  .feats > * { min-width: 0; }
-  @media (min-width: 620px) { .feats { grid-template-columns: 1fr 1fr; } }
-  .feat { padding: var(--sp-4); border-radius: var(--r-md); border: 1px solid var(--border);
-          background: rgba(255, 255, 255, .025); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035); }
-  .feat h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-body); font-weight: 600; }
-  .feat p { margin: 0; font-size: var(--fs-sm); color: var(--muted); line-height: var(--lh-ui); text-wrap: pretty; }
-
-  /* ============ LINKS LIST ============ */
-  .flat { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-4); font-size: var(--fs-body); }
-  .flat a { color: var(--accent); }
-  .flat a:hover { text-decoration: underline; }
-  .flat a::after { content: " ↗"; font-size: var(--fs-xs); color: var(--muted); }
-
-  /* ============ FOOTER ============ */
-  footer {
-    max-width: 900px; margin: 0 auto;
-    padding: var(--sp-14) var(--sp-5) var(--sp-12);
-    font-size: var(--fs-sm); line-height: var(--lh-loose); color: var(--muted);
-    border-top: 1px solid var(--border);
-  }
-  footer p { margin: 0 0 var(--sp-3); text-wrap: pretty; }
-  footer a { color: var(--muted); text-decoration: underline; text-decoration-color: rgba(139, 148, 158, .45); }
-  footer a:hover { color: var(--text); }
-
-  /* ============ 中文排版：不再做任何语言相关调整 ============
-     字号、行高、字距全部与英文一致。1px 的差异在快速切换时也会被察觉，
-     所以这里连 h1/h2 的字距覆盖都去掉了。 */
-
-  @media (prefers-reduced-motion: reduce) {
-    .cue { animation: none; }
-    #fluid { transition: none; }
-    * { transition-duration: .001ms !important; }
-  }
-  /* 矮屏（横屏手机 / 小屏）收紧，保证首屏不滚动就能看到主按钮 */
-  @media (max-height: 720px) {
-    .hero { padding: var(--sp-8) var(--sp-4) var(--sp-16); }
-    .card { padding: var(--sp-6) var(--sp-5) var(--sp-4); }
-    .mark { width: 54px; height: 54px; margin-bottom: var(--sp-3); border-radius: var(--r-md); }
-    .card h1 { font-size: var(--fs-display-compact); }
-    .tagline { font-size: var(--fs-xs); }
-    .links { margin-top: var(--sp-4); gap: var(--sp-2); }
-    .links a { min-height: 46px; font-size: var(--fs-sm); }
-    .legal { margin-top: var(--sp-3); }
-    .cue { bottom: var(--sp-4); width: 44px; height: 44px; }
-  }
+  footer { margin-top: 44px; border-top: var(--bw) solid var(--ink); }
+  footer .wrap { padding-top: 20px; padding-bottom: 56px; font-size: 14px; color: var(--muted); }
+  footer p { max-width: 86ch; }
+  footer p + p { margin-top: 10px; }
 </style>
 </head>
 <body>
 
-<section class="hero" id="top">
-  <canvas id="fluid"></canvas>
-  <div class="wash" aria-hidden="true"></div>
-
-  <div class="card">
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="data:image/png;base64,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" alt="" />Branchbase</a>
+    <nav>
+      <a href="#channels"><span class="en">Channels</span><span class="zh">渠道</span></a>
+      <a href="#does"><span class="en">What it does</span><span class="zh">功能</span></a>
+      <a href="#hood"><span class="en">Under the hood</span><span class="zh">架构</span></a>
+      <a href="#links"><span class="en">Links</span><span class="zh">链接</span></a>
+    </nav>
     <div class="lang" role="group" aria-label="Language / 语言">
       <button type="button" data-set="en" aria-pressed="true">EN</button>
       <button type="button" data-set="zh" lang="zh-Hans" aria-pressed="false">中文</button>
     </div>
+  </div>
+</header>
 
-    <div class="mark" aria-hidden="true"></div>
-
-    <h1>Branchbase</h1>
-    <p class="tagline">
-      <span class="en">A third-party GitHub client for Android<br />Jetpack Compose over a Rust core</span>
-      <span class="zh">Android 上的第三方 GitHub 客户端<br />Jetpack Compose 之上，Rust 内核</span>
-    </p>
-
-    <ul class="links">
-      <li>
-        <a class="primary" href="https://github.com/SunsetRNE/Branchbase-Android/releases/latest">
+<main class="wrap" id="top">
+  <section class="hero">
+    <div class="hero-grid">
+      <div class="mod headline">
+        <h1>
+          <span class="en">A third-party GitHub client for Android.</span>
+          <span class="zh">Android 上的第三方 GitHub 客户端。</span>
+        </h1>
+        <p>
+          <span class="en">Jetpack Compose on top of a Rust core: OAuth, the GitHub API, libgit2 and HTML parsing live in Rust and reach the UI over JNI.</span>
+          <span class="zh">Jetpack Compose 界面之下是 Rust 内核：OAuth、GitHub API、libgit2 与 HTML 解析都在 Rust 里，经 JNI 交给界面。</span>
+        </p>
+        <div class="facts">
+          <span>Android 7.0+</span><span><span class="en">5 channels</span><span class="zh">5 个渠道</span></span><span><span class="en">Rust core</span><span class="zh">Rust 内核</span></span><span>MIT</span>
+        </div>
+      </div>
+      <div class="mod get">
+        <a class="btn" href="https://github.com/SunsetRNE/Branchbase-Android/releases/latest">
           <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></svg>
-          <span class="label"><span class="en">Download latest release</span><span class="zh">下载最新正式版</span></span>
+          <span class="en">Download latest release</span><span class="zh">下载最新正式版</span>
         </a>
-      </li>
-      <li class="pair">
-        <a href="https://github.com/SunsetRNE/Branchbase-Android/releases">
-          <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-          <span class="label"><span class="en">All releases</span><span class="zh">全部版本</span></span>
-        </a>
-        <a href="https://github.com/SunsetRNE/Branchbase-Android">
-          <svg viewBox="0 0 24 24"><path d="m8 6-5 6 5 6M16 6l5 6-5 6"/></svg>
-          <span class="label"><span class="en">Source</span><span class="zh">源代码</span></span>
-        </a>
-      </li>
-      <li>
-        <a href="https://github.com/SunsetRNE/Branchbase-Android/blob/main/docs/specs/">
-          <svg viewBox="0 0 24 24"><path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5"/></svg>
-          <span class="label"><span class="en">Docs</span><span class="zh">文档</span></span>
-        </a>
-      </li>
-      <li>
-        <a href="https://github.com/SunsetRNE/Branchbase-Android/issues">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
-          <span class="label"><span class="en">Report an issue</span><span class="zh">反馈问题</span></span>
-        </a>
-      </li>
-    </ul>
+        <ul>
+          <li><a href="https://github.com/SunsetRNE/Branchbase-Android/releases"><span class="en">All releases</span><span class="zh">全部版本</span></a></li>
+          <li><a href="https://github.com/SunsetRNE/Branchbase-Android"><span class="en">Source</span><span class="zh">源代码</span></a></li>
+          <li><a href="https://github.com/SunsetRNE/Branchbase-Android/blob/main/docs/specs/"><span class="en">Docs</span><span class="zh">文档</span></a></li>
+          <li><a href="https://github.com/SunsetRNE/Branchbase-Android/issues"><span class="en">Report an issue</span><span class="zh">反馈问题</span></a></li>
+        </ul>
+      </div>
+    </div>
 
-    <p class="legal">
-      <svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>
-      <span class="en">Not affiliated with GitHub, Inc. · MIT licensed</span>
-      <span class="zh">与 GitHub, Inc. 无关联 · MIT 协议</span>
+    <div class="chans" id="channels">
+      <a class="mod chan lift" style="--c:var(--stable)" href="https://github.com/SunsetRNE/Branchbase-Android/releases/latest">
+        <img src="data:image/png;base64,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" alt="" /><b>Stable</b><code>com.branchbase</code>
+        <span class="sign"><span class="en">release key</span><span class="zh">正式钥匙</span></span>
+        <span class="go"><span class="en">Latest release</span><span class="zh">最新正式版</span></span>
+      </a>
+      <a class="mod chan lift" style="--c:var(--beta)" href="https://github.com/SunsetRNE/Branchbase-Android/releases">
+        <img src="data:image/png;base64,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" alt="" /><b>Beta</b><code>com.branchbase.beta</code>
+        <span class="sign"><span class="en">shared beta key</span><span class="zh">统一 beta 钥匙</span></span>
+        <span class="go"><span class="en">Pre-releases</span><span class="zh">Pre-release</span></span>
+      </a>
+      <a class="mod chan lift" style="--c:var(--perf)" href="https://github.com/SunsetRNE/Branchbase-Android/releases">
+        <img src="data:image/png;base64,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" alt="" /><b>Perf</b><code>com.branchbase.perf</code>
+        <span class="sign"><span class="en">non-debuggable</span><span class="zh">不可调试</span></span>
+        <span class="go"><span class="en">Pre-releases</span><span class="zh">Pre-release</span></span>
+      </a>
+      <a class="mod chan lift" style="--c:var(--dev)" href="https://github.com/SunsetRNE/Branchbase-Android/releases">
+        <img src="data:image/png;base64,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" alt="" /><b>Dev</b><code>com.branchbase.dev</code>
+        <span class="sign"><span class="en">shared beta key</span><span class="zh">统一 beta 钥匙</span></span>
+        <span class="go"><span class="en">Pre-releases</span><span class="zh">Pre-release</span></span>
+      </a>
+      <a class="mod chan lift" style="--c:var(--test)" href="https://github.com/SunsetRNE/Branchbase-Android/releases">
+        <img src="data:image/png;base64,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" alt="" /><b>Test</b><code>com.branchbase.test</code>
+        <span class="sign"><span class="en">shared beta key</span><span class="zh">统一 beta 钥匙</span></span>
+        <span class="go"><span class="en">Pre-releases</span><span class="zh">Pre-release</span></span>
+      </a>
+    </div>
+
+    <p class="mod strip">
+      <span class="en">Five channels, five application ids — all install side by side. Data, sign-in state and notifications stay isolated, so trying one never means uninstalling another. Stable keeps <code>com.branchbase</code> so existing installs are not replaced by a “new app”.</span>
+      <span class="zh">五个渠道，五个 applicationId —— 全部可以并排安装。数据、登录态与通知互相隔离，试一个渠道不必先卸载另一个。正式版保留 <code>com.branchbase</code>，不让已装用户“换成一个新应用”。</span>
     </p>
-  </div>
+  </section>
 
-  <a class="cue" href="#channels" aria-label="Jump to channels">
-    <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-  </a>
-</section>
+  <section class="band" id="does">
+    <header>
+      <h2><span class="en">What it does</span><span class="zh">功能</span></h2>
+      <span class="note"><span class="en">5 areas</span><span class="zh">5 组</span></span>
+    </header>
+    <div class="body feats">
+      <div class="mod feat">
+        <h3><span class="en">Sign in</span><span class="zh">登录</span></h3>
+        <p><span class="en">OAuth device flow or a personal access token; multiple accounts with their own state.</span><span class="zh">OAuth 设备流或个人访问令牌；多账号，状态各自独立。</span></p>
+      </div>
+      <div class="mod feat">
+        <h3><span class="en">Browse</span><span class="zh">浏览</span></h3>
+        <p><span class="en">Repositories, README rendering, language stats, contributors, seven kinds of search, notifications.</span><span class="zh">仓库、README 渲染、语言统计、贡献者、七类搜索、通知。</span></p>
+      </div>
+      <div class="mod feat">
+        <h3><span class="en">Write</span><span class="zh">写入</span></h3>
+        <p><span class="en">Three commit modes — single file, multiple files, local repository. libgit2 clone, pull, commit and push on the device; pull request, issue and release flows.</span><span class="zh">三种提交模式 —— 单文件、多文件、本地仓库。libgit2 在手机上克隆、拉取、提交、推送；PR、Issue 与 Release 流程。</span></p>
+      </div>
+      <div class="mod feat">
+        <h3><span class="en">Extras, as five modules</span><span class="zh">扩展，五个独立模块</span></h3>
+        <p><span class="en">Immersive translation, resumable downloader, image viewer, code editor, job logs. Each one is a separate module that can be swapped out whole.</span><span class="zh">沉浸式翻译、断点续传下载器、图片查看器、代码编辑器、作业日志。每个都是独立模块，可整体换掉。</span></p>
+      </div>
+      <div class="mod feat">
+        <h3><span class="en">Type</span><span class="zh">字体</span></h3>
+        <p><span class="en">LXGW WenKai is bundled and off by default; import your own TTF/OTF and switch in Settings. UI and prose change together, code stays monospace.</span><span class="zh">内置霞鹜文楷，默认关闭；也可导入自己的 TTF/OTF，在设置里即点即换。界面与正文一起换，代码仍用等宽。</span></p>
+      </div>
+    </div>
+  </section>
 
-<section class="section" id="channels">
-  <h2><span class="en">Channels</span><span class="zh">渠道</span></h2>
-  <p class="lead">
-    <span class="en">Five independent application ids&nbsp;— every channel installs side by side.</span>
-    <span class="zh">五个独立的 applicationId —— 每个渠道都能共存安装。</span>
-  </p>
-  <div class="grid">
-    <a class="chan" href="https://github.com/SunsetRNE/Branchbase-Android/releases/latest">
-      <span class="chan-badge" style="--c:#3fb950">S</span>
-      <span class="chan-body">
-        <span class="chan-name">Stable</span>
-        <span class="chan-meta en"><span class="id">com.branchbase</span> · release key</span>
-        <span class="chan-meta zh"><span class="id">com.branchbase</span> · 正式签名</span>
-      </span>
-      <svg class="chan-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></svg>
-    </a>
-    <a class="chan" href="https://github.com/SunsetRNE/Branchbase-Android/releases">
-      <span class="chan-badge" style="--c:#4493f8">B</span>
-      <span class="chan-body">
-        <span class="chan-name">Beta</span>
-        <span class="chan-meta en"><span class="id">com.branchbase.beta</span> · beta key</span>
-        <span class="chan-meta zh"><span class="id">com.branchbase.beta</span> · 共用签名</span>
-      </span>
-      <svg class="chan-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></svg>
-    </a>
-    <a class="chan" href="https://github.com/SunsetRNE/Branchbase-Android/releases">
-      <span class="chan-badge" style="--c:#d29922">P</span>
-      <span class="chan-body">
-        <span class="chan-name">Perf</span>
-        <span class="chan-meta en"><span class="id">com.branchbase.perf</span> · no debug</span>
-        <span class="chan-meta zh"><span class="id">com.branchbase.perf</span> · 不可调试</span>
-      </span>
-      <svg class="chan-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></svg>
-    </a>
-    <a class="chan" href="https://github.com/SunsetRNE/Branchbase-Android/releases">
-      <span class="chan-badge" style="--c:#8957e5">D</span>
-      <span class="chan-body">
-        <span class="chan-name">Dev</span>
-        <span class="chan-meta en"><span class="id">com.branchbase.dev</span> · side by side</span>
-        <span class="chan-meta zh"><span class="id">com.branchbase.dev</span> · 共存安装</span>
-      </span>
-      <svg class="chan-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></svg>
-    </a>
-    <a class="chan" href="https://github.com/SunsetRNE/Branchbase-Android/releases">
-      <span class="chan-badge" style="--c:#6e7681">T</span>
-      <span class="chan-body">
-        <span class="chan-name">Test</span>
-        <span class="chan-meta en"><span class="id">com.branchbase.test</span> · side by side</span>
-        <span class="chan-meta zh"><span class="id">com.branchbase.test</span> · 共存安装</span>
-      </span>
-      <svg class="chan-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></svg>
-    </a>
-  </div>
-</section>
+  <section class="band" id="hood">
+    <header>
+      <h2><span class="en">Under the hood</span><span class="zh">架构</span></h2>
+      <span class="note"><span class="en">3 layers</span><span class="zh">三层</span></span>
+    </header>
+    <div class="body">
+      <div class="mod layer">
+        <div class="name">UI</div>
+        <div class="tech">
+          Kotlin · Jetpack Compose · Material 3
+          <div class="chips"><code class="mod">:translate</code><code class="mod">:downloader</code><code class="mod">:imageviewer</code><code class="mod">:editor</code><code class="mod">:joblogs</code></div>
+        </div>
+      </div>
+      <div class="arrow" aria-hidden="true">↓</div>
+      <div class="mod layer">
+        <div class="name">Bridge</div>
+        <div class="tech">JNI</div>
+      </div>
+      <div class="arrow" aria-hidden="true">↓</div>
+      <div class="mod layer">
+        <div class="name">Core</div>
+        <div class="tech">
+          <span class="en">Rust · <code>branchbase-core</code> · <code>libbranchbase_core.so</code></span><span class="zh">Rust · <code>branchbase-core</code> · <code>libbranchbase_core.so</code></span>
+          <div class="chips"><code>auth</code><code>api</code><code>git</code><code>html</code><code>translate</code><code>workflow</code><code>libgit2</code><code>reqwest · rustls-tls</code><code>tokio</code><code>serde</code></div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-<section class="section" id="features">
-  <h2><span class="en">What it does</span><span class="zh">功能</span></h2>
-  <div class="feats">
-    <div class="feat">
-      <h3><span class="en">Sign-in</span><span class="zh">登录</span></h3>
-      <p>
-        <span class="en">OAuth (code + PKCE) or a personal access token; multiple accounts.</span>
-        <span class="zh">OAuth（code + PKCE）或个人访问令牌；支持多账号。</span>
-      </p>
+  <section class="band" id="notes">
+    <header>
+      <h2><span class="en">Before you install</span><span class="zh">装之前先知道</span></h2>
+      <span class="note"><span class="en">3 notes</span><span class="zh">3 条</span></span>
+    </header>
+    <div class="body cols">
+      <div class="mod">
+        <h3><span class="en">Android only</span><span class="zh">只做 Android</span></h3>
+        <p><span class="en">Phones and tablets, Android 7.0+ (minSdk 24). No desktop, web or iOS build is planned.</span><span class="zh">手机与平板，Android 7.0+（minSdk 24）。桌面、Web、iOS 都不在计划内。</span></p>
+      </div>
+      <div class="mod">
+        <h3><span class="en">No client secret in the APK</span><span class="zh">安装包里没有 client_secret</span></h3>
+        <p><span class="en">OAuth uses the public client_id only. Self-built APKs need your own GitHub OAuth App with Device Flow enabled — or sign in with a PAT.</span><span class="zh">OAuth 只用公开的 client_id。自己出包需要自己的 GitHub OAuth App（启用 Device Flow），或直接用 PAT 登录。</span></p>
+      </div>
+      <div class="mod">
+        <h3><span class="en">Chinese is authoritative</span><span class="zh">中文是权威版本</span></h3>
+        <p><span class="en">The specs are written in Chinese first; English is a translation and loses where the two differ.</span><span class="zh">文档先以中文维护；英文是译本，两者冲突时以中文为准。</span></p>
+      </div>
     </div>
-    <div class="feat">
-      <h3><span class="en">Browse</span><span class="zh">浏览</span></h3>
-      <p>
-        <span class="en">Repositories, README rendering, languages, contributors, search, notifications.</span>
-        <span class="zh">仓库、README 渲染、语言统计、贡献者、搜索、通知。</span>
-      </p>
-    </div>
-    <div class="feat">
-      <h3><span class="en">Write</span><span class="zh">写入</span></h3>
-      <p>
-        <span class="en">Three commit modes, libgit2 clone / pull / commit / push, PR · issue · release flows.</span>
-        <span class="zh">三种提交模式，libgit2 克隆 / 拉取 / 提交 / 推送，PR · Issue · Release 流程。</span>
-      </p>
-    </div>
-    <div class="feat">
-      <h3><span class="en">Extras</span><span class="zh">扩展</span></h3>
-      <p>
-        <span class="en">Resumable downloader, image viewer, code editor, immersive translation, job logs.</span>
-        <span class="zh">断点续传下载器、图片查看器、代码编辑器、沉浸式翻译、Job 日志。</span>
-      </p>
-    </div>
-  </div>
-</section>
+  </section>
 
-<section class="section" id="more">
-  <h2><span class="en">Links</span><span class="zh">链接</span></h2>
-  <p class="lead">
-    <span class="en">English first, Chinese authoritative&nbsp;— <span class="mono">docs/specs/</span> is maintained first and wins where the two differ.</span>
-    <span class="zh">英文优先，中文权威 —— 文档先以中文维护，两者冲突时以中文为准。</span>
-  </p>
-  <div class="flat">
-    <a href="https://github.com/SunsetRNE/Branchbase-Android#readme"><span class="en">README</span><span class="zh">项目说明</span></a>
-    <a href="https://github.com/SunsetRNE/Branchbase-Android/blob/main/docs/specs/features-design.md"><span class="en">Feature spec</span><span class="zh">功能设计</span></a>
-    <a href="https://github.com/SunsetRNE/Branchbase-Android/blob/main/docs/specs/VERSION-NOTES.md"><span class="en">Release notes</span><span class="zh">版本说明</span></a>
-    <a href="https://github.com/SunsetRNE/Branchbase-Android/blob/main/THIRD-PARTY-NOTICES.md"><span class="en">Third-party notices</span><span class="zh">第三方声明</span></a>
-    <a href="https://github.com/SunsetRNE/Branchbase-Android/blob/main/LICENSE"><span class="en">License</span><span class="zh">许可证</span></a>
-  </div>
-</section>
+  <section class="band" id="links">
+    <header>
+      <h2><span class="en">Links</span><span class="zh">链接</span></h2>
+      <span class="note">docs/specs/</span>
+    </header>
+    <div class="body">
+      <div class="mod links">
+        <a href="https://github.com/SunsetRNE/Branchbase-Android#readme"><span class="en">README</span><span class="zh">项目说明</span></a>
+        <a href="https://github.com/SunsetRNE/Branchbase-Android/blob/main/docs/specs/features-design.md"><span class="en">Feature spec</span><span class="zh">功能设计</span></a>
+        <a href="https://github.com/SunsetRNE/Branchbase-Android/blob/main/docs/specs/VERSION-NOTES.md"><span class="en">Release notes</span><span class="zh">版本说明</span></a>
+        <a href="https://github.com/SunsetRNE/Branchbase-Android/issues"><span class="en">Report an issue</span><span class="zh">反馈问题</span></a>
+        <a href="https://github.com/SunsetRNE/Branchbase-Android/blob/main/THIRD-PARTY-NOTICES.md"><span class="en">Third-party notices</span><span class="zh">第三方声明</span></a>
+        <a href="https://github.com/SunsetRNE/Branchbase-Android/blob/main/LICENSE"><span class="en">License</span><span class="zh">许可证</span></a>
+      </div>
+    </div>
+  </section>
+</main>
 
 <footer>
-  <p>
-    <span class="en">© 2026 SunsetRNE · MIT licensed (the “Branchbase” name and icon are not covered by MIT).</span>
-    <span class="zh">© 2026 SunsetRNE · MIT 协议（“Branchbase” 名称与图标不在 MIT 范围内）。</span>
-  </p>
-  <p>
-    <span class="en">Branchbase is not affiliated with, endorsed by, or sponsored by GitHub, Inc. GitHub® is a registered trademark of GitHub, Inc.</span>
-    <span class="zh">Branchbase 与 GitHub, Inc. 无关联，未获其背书或赞助。GitHub® 是 GitHub, Inc. 的注册商标。</span>
-  </p>
-  <p>
-    <span class="en">Typeface: Outfit (SIL Open Font License 1.1), self-hosted latin subset.</span>
-    <span class="zh">字体：Outfit（SIL Open Font License 1.1），自托管拉丁子集。</span>
-  </p>
-  <p>
-    <span class="en">Hero background: WebGL Fluid Simulation © 2017 Pavel Dobryakov, MIT — <a href="https://github.com/PavelDoGreat/WebGL-Fluid-Simulation">source</a>. Rendering pauses whenever the hero leaves the viewport.</span>
-    <span class="zh">首屏背景：WebGL Fluid Simulation © 2017 Pavel Dobryakov，MIT —— <a href="https://github.com/PavelDoGreat/WebGL-Fluid-Simulation">源码</a>。首屏滚出视野后立即暂停渲染。</span>
-  </p>
+  <div class="wrap">
+    <p>
+      <span class="en">© 2026 SunsetRNE · MIT licensed (the “Branchbase” name and icon are not covered by MIT). Third-party components are declared separately: Sora Editor (LGPL-2.1) and libgit2 (GPL-2.0 with linking exception).</span>
+      <span class="zh">© 2026 SunsetRNE · MIT 协议（“Branchbase” 名称与图标不在 MIT 范围内）。第三方组件单独声明：Sora Editor（LGPL-2.1）与 libgit2（GPL-2.0，附 linking exception）。</span>
+    </p>
+    <p>
+      <span class="en">Branchbase is not affiliated with, endorsed by, or sponsored by GitHub, Inc. GitHub® is a registered trademark of GitHub, Inc.</span>
+      <span class="zh">Branchbase 与 GitHub, Inc. 无关联，未获其背书或赞助。GitHub® 是 GitHub, Inc. 的注册商标。</span>
+    </p>
+    <p>
+      <span class="en">Typeface: Outfit (SIL Open Font License 1.1), self-hosted latin subset.</span>
+      <span class="zh">字体：Outfit（SIL Open Font License 1.1），自托管拉丁子集。</span>
+    </p>
+  </div>
 </footer>
 
 <script>
 (function () {
   var root = document.documentElement;
-
-  /* ---- 语言切换：只改 data-lang，文案显隐交给 CSS ---- */
   var buttons = document.querySelectorAll('.lang button');
   function apply(lang, persist) {
     if (lang !== 'zh' && lang !== 'en') lang = 'en';
@@ -583,57 +409,6 @@
     buttons[i].addEventListener('click', function () { apply(this.getAttribute('data-set'), true); });
   }
   apply(root.getAttribute('data-lang') || 'en', false);
-})();
-
-(function () {
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
-  if (reduce && reduce.matches) return;              // 系统开了"减弱动态效果"就完全不上流体
-
-  var probe = document.createElement('canvas');
-  if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) return;  // 无 WebGL 只留 CSS 渐变
-
-  var hero = document.getElementById('top');
-  var canvas = document.getElementById('fluid');
-  var visible = true;
-
-  var s = document.createElement('script');
-  s.src = 'fluid.js';
-  s.defer = true;
-  s.onload = function () {
-    var F = window.BranchbaseFluid;
-    if (!F) return;
-
-    var sync = function () {
-      if (visible && !document.hidden) F.resume(); else F.pause();
-    };
-
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (entries) {
-        visible = entries[0].isIntersecting;
-        sync();
-      }, { threshold: 0.02 }).observe(hero);
-    }
-    document.addEventListener('visibilitychange', sync);
-    window.addEventListener('pagehide', function () { F.pause(); });
-    window.addEventListener('pageshow', sync);
-
-    F.resume();
-
-    /* 首帧之后淡入，避免"先看到静态渐变、再突然出现流体" */
-    requestAnimationFrame(function () {
-      requestAnimationFrame(function () { canvas.classList.add('on'); });
-    });
-
-    /* 低频自动泼溅：静态页没人碰屏幕时也不会渐渐变成一块死黑 */
-    (function tick() {
-      setTimeout(function () {
-        if (visible && !document.hidden) F.splat(1 + Math.floor(Math.random() * 2));
-        tick();
-      }, 2400 + Math.random() * 2800);
-    })();
-  };
-  s.onerror = function () { /* 加载失败就保持 CSS 渐变，不打扰用户 */ };
-  document.head.appendChild(s);
 })();
 </script>
 </body>
