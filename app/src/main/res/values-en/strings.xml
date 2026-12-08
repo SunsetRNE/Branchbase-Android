@@ -1470,6 +1470,7 @@
     <string name="label_followers_list">Followers</string>
     <string name="label_following_list">Following</string>
     <string name="state_empty_directory">Empty directory</string>
+    <string name="state_no_path_match">No entries match “%1$s”</string>
     <string name="action_create_repo_token">Create a token with the repo scope</string>
     <string name="suffix_own_credentials_note">: used for both reads and writes; the acting identity differs from the current account.</string>
     <string name="action_push_local_branch">Push the local branch</string>

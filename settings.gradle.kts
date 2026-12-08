@@ -71,7 +71,8 @@ include(":theme-api")
 include(":ui-kit")
 
 // 只读浏览功能模块（:app 与未来的 :appLite 共用），本批 B3 的可落地子集：
-// 外跳守卫 `UriSchemeGuard`（19 行）+ 面包屑纯函数 `BreadcrumbPath`（109 行，从 RepositoryModels 函数级拆出）
+// 外跳守卫 `UriSchemeGuard`（19 行）+ 路径条纯函数 `PathMatch`（原面包屑纯函数 `BreadcrumbPath`；
+// 代码页路径条改成可编辑输入后那套没有调用方，已删除并由 `PathMatch.kt` 取代）
 // + 规格 §4.1 的接口 `BrowseContracts`（**versionCode 466 已删**：零实现 / 零调用方，形状也不合插件化；
 //   模块真正在用的注入契约是 448 起的 `BrowseServices` / `BrowseEnhancements` / `TranslateHost` / `ImageHost` / `BrowseFonts`）。
 // 取数留在壳里、模块只渲染（规格 §4.2）；可选增强与字体经注入接口由壳装配。

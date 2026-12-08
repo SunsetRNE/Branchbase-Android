@@ -509,12 +509,14 @@ fun joinPath(parent: String, name: String): String = if (parent.isEmpty()) name 
 fun parentPath(path: String): String =
     path.split("/").filter { it.isNotBlank() }.dropLast(1).joinToString("/")
 
-// ── 代码页面包屑（路径显示面板） ──
+// ── 代码页路径条（输入 + 列表匹配） ──
 //
-// B3 起这一块（`Crumb` / `CrumbLayer` / `breadcrumbLayers` / `CrumbLine` / `wrapCrumbs` /
-// `CrumbRow` / `crumbRows`）搬进 `:feature-browse` 的 `ui/repository/BreadcrumbPath.kt` ——
-// 全是纯函数（无 R / 无 Context / 无 core 收口函数），包名不变，调用点（`RepositoryListScreens.kt`）
-// 一行未改。本文件不再保留副本。
+// 这一块（`PathMatchMode` / `pathSegments` / `pathDisplay` / `matchName` / `filterBySegment` /
+// `DrillStep` / `drillStep` / `PathMatch`）在同目录的 `PathMatch.kt` —— 全是纯函数（无 R / 无 Context /
+// 无 core 收口函数）。本文件不再保留副本。
+//
+// 这里原先是面包屑的纯函数（`BreadcrumbPath.kt`）：路径条改成可编辑的输入框之后，面包屑那套
+// 「拆层 + 整层折行 + 行尾挂 `…`」不再有调用方，随之删除。
 
 /** URL 编码路径（逐段编码，保留 '/' 分隔；空格编码为 `%20` 而非 `+`，路径里 `+` 是字面加号） */
 fun encodePath(path: String): String = path.split("/").joinToString("/") {

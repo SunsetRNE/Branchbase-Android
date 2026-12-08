@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.theme.Primer
 import com.branchbase.uikit.theme.iconTap
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -246,6 +248,7 @@ fun RepositoryCodeContent(
 ) {
     val (host, token, _) = sessionInfo(sessionJson)
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     // 缓存键先于状态声明：key 变化（切仓库/目录/分支）时列表自动清空，
     // 避免新请求失败时静默显示上一页内容
     val cacheKey = ListCache.key(owner, repo, ListCache.PAGE_CODE, ListCache.codeParams(path, branch))
@@ -303,22 +306,122 @@ fun RepositoryCodeContent(
         logFileTree(owner, repo, path, items)
     }
 
+    // ── 路径输入 / 列表匹配 ──
+    //
+    // 输入框的文本、档位与「解析到哪」是这一页的状态；解析要逐级取数，所以留在壳里
+    // （模块只出纯函数 `drillStep` / `filterBySegment` 与那张路径条）。
+    var focused by remember(owner, repo) { mutableStateOf(false) }
+    var query by remember(owner, repo) { mutableStateOf(pathDisplay(path)) }
+    var mode by remember(owner, repo) { mutableStateOf(PathMatchMode.STRICT) }
+    var match by remember(owner, repo) { mutableStateOf<PathMatch?>(null) }
+    var drill by remember(owner, repo) { mutableStateOf<Job?>(null) }
+    // 下钻是异步的：协程里要比对的「当前目录」必须是最新那一帧的，否则会把同一目录再导航一次
+    val currentPath by rememberUpdatedState(path)
+
+    /** 某一层目录的条目：先读缓存（新鲜或过期都先用），没有再回源；取不到返回 null。 */
+    suspend fun entriesAt(dir: String): List<FileTreeItem>? {
+        val key = ListCache.key(owner, repo, ListCache.PAGE_CODE, ListCache.codeParams(dir, branch))
+        val manager = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
+        ListCache.readCached(manager, key)?.let { cached ->
+            val parsed = parseFileTree(cached.data)
+            if (parsed.isNotEmpty() || cached.fresh) return parsed
+        }
+        val encoded = if (dir.isEmpty()) "" else "/${encodePath(dir)}"
+        val ref = branch?.takeIf { it.isNotBlank() }?.let { b -> "?ref=${encodeRef(b)}" } ?: ""
+        val json = RustBridge.getJson(host, token, "/repos/$owner/$repo/contents$encoded$ref")
+        if (json == null || json.startsWith("ERROR:")) return null
+        ListCache.write(manager, key, json)
+        return parseFileTree(json)
+    }
+
+    /**
+     * 把输入解析成「下钻到哪个目录 + 停在那一层时用哪一段过滤」：从仓库根起逐级取数，
+     * 每一段唯一命中目录就进去（`drillStep`），否则停在那层。取不到数就整个作废（返回 null）——
+     * 宁可停在原地，也不要把用户带进一个没取到内容的目录。
+     */
+    suspend fun resolve(text: String): PathMatch? {
+        var dir = ""
+        var rest = pathSegments(text)
+        while (rest.isNotEmpty()) {
+            val entries = entriesAt(dir) ?: return null
+            when (val step = drillStep(entries, rest, mode)) {
+                is DrillStep.Into -> {
+                    dir = joinPath(dir, step.name)
+                    rest = step.rest
+                }
+                is DrillStep.Stop -> return PathMatch(dir, step.segment)
+                // 一格都没走进去（第一段在根就全不命中）⇒ 标记「什么都没命中」，由调用方决定不导航
+                is DrillStep.None -> return PathMatch(dir, step.segment, nothingMatched = dir.isEmpty())
+            }
+        }
+        return PathMatch(dir, null)
+    }
+
+    /** 输入变了：重新解析；解析出的目录与当前不同就自动下钻过去。 */
+    fun onQueryChange(next: String) {
+        query = next
+        drill?.cancel()
+        // 空 = 不过滤、留在当前目录（不回到根）
+        if (pathSegments(next).isEmpty()) {
+            match = null
+            return
+        }
+        drill = scope.launch {
+            val result = resolve(next) ?: return@launch
+            // 第一段在仓库根就一个都没命中：**不导航**（输错一个字不该把用户踢回根目录），
+            // 留在当前目录按这一段过滤 —— 照样显示「没有匹配」。
+            val target = if (result.nothingMatched) currentPath else result.dir
+            match = result.copy(dir = target)
+            if (target != currentPath) onNavigate(target)
+        }
+    }
+
+    /** 点了列表里的目录 / 「上一层」：这是用户明确的选择，已解析的过滤作废。 */
+    fun go(target: String) {
+        drill?.cancel()
+        match = null
+        query = pathDisplay(target)
+        onNavigate(target)
+    }
+
+    // 过滤只对「解析出来的那个目录」生效：目录被别处改掉（返回键、「上一层」）时过滤自动失效
+    val segment = match?.takeIf { it.dir == path }?.segment
+    val visible = remember(items, segment, mode) { filterBySegment(items, segment.orEmpty(), mode) }
+
     Column(Modifier.fillMaxSize()) {
-        BreadcrumbBar(path, onNavigate)
+        PathFilterBar(
+            text = if (focused) query else pathDisplay(path),
+            onTextChange = { onQueryChange(it) },
+            mode = mode,
+            onModeChange = { picked ->
+                mode = picked
+                // 换档位要按新档位重新解析一次，否则列表还是上一档的结果
+                if (focused) onQueryChange(query)
+            },
+            onFocusChange = { nowFocused ->
+                focused = nowFocused
+                // 进出输入框都回到「当前路径」：进来时接着当前路径往下打，离开时文本自动填回当前路径
+                drill?.cancel()
+                match = null
+                query = pathDisplay(path)
+            },
+        )
         when {
             loading -> ListLoading()
             error != null -> ListError(error!!) { retryTick++ }
             items.isEmpty() -> ListEmpty(stringResource(R.string.state_empty_directory))
+            visible.isEmpty() -> ListEmpty(stringResource(R.string.state_no_path_match, segment.orEmpty()))
             else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
-                // 「上一层」是列表首行的 `..`（不是只靠面包屑那段蓝字）：点进任意子目录后总有一个
-                // 明确、整行可点的回退入口 —— 返回键也走同一个目标（见 codeFolderBackTarget）
-                if (path.isNotBlank()) {
-                    item(key = PARENT_ROW_KEY) { ParentFolderRow { onNavigate(parentPath(path)) } }
+                // 「上一层」是列表首行的 `..`（不是只靠路径条那段文字）：点进任意子目录后总有一个
+                // 明确、整行可点的回退入口 —— 返回键也走同一个目标（见 codeFolderBackTarget）。
+                // 过滤时不画它：它不是匹配项。
+                if (path.isNotBlank() && segment == null) {
+                    item(key = PARENT_ROW_KEY) { ParentFolderRow { go(parentPath(path)) } }
                 }
                 // 同一目录内文件名唯一（GitHub contents API 保证），name 可作稳定 key
-                items(items, key = { it.name }) { f ->
+                items(visible, key = { it.name }) { f ->
                     FileTreeRow(f) {
-                        if (f.type == "dir") onNavigate(joinPath(path, f.name))
+                        if (f.type == "dir") go(joinPath(path, f.name))
                         else onOpenFile(joinPath(path, f.name))
                     }
                 }

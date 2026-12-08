@@ -103,6 +103,11 @@
     <!-- ── 列表行卡（ui/repository/ListRows.kt） ── -->
     <string name="nav_up_one_level">上一层</string>
     <string name="suffix_asset_count"> · %1$s 个附件</string>
+    <!-- 代码页路径条：倒金字塔菜单的三档与它的读屏标签。 -->
+    <string name="label_path_match_mode">列表匹配方式</string>
+    <string name="path_match_strict">严格</string>
+    <string name="path_match_ignore_case">忽略大小写</string>
+    <string name="path_match_rough">粗略</string>
     <!-- Issue / PR 的状态标签里只在模块渲染的两档；未知状态不猜，原样透出。 -->
     <string name="state_open">开启</string>
     <string name="state_draft">草稿</string>

@@ -90,7 +90,7 @@ Compose 的返回键是「**最后注册且启用者胜**」。`PageSwitcher` �
 | **根层拦截器用 `PageBackHandler`**（侧边工作栏，2026-12-07 真机复验） | 根层在**应用启动那一帧**就组合完了，它的回调从此排在 `OnBackPressedDispatcher` 最底下；页面自己的处理器是之后（进页面那一帧）注册的，排在后面、优先级更高 → 侧轨展开着按返回键**直接回上一页**，侧轨没机会逐档退。「把 handler 挪到 `content()` 之后组合」救不了：组合顺序只在**同一次组合**里等于注册顺序，而那一刻 `content()` 里只有首页 | 根层拦截器用 `InterceptingBackHandler`（`PageTransitions.kt`）：`handle` 由 false 翻成 true 的那一帧**才** `addOnBackPressedCallback`（此刻排在最后 = 优先级最高），翻回 false 时 `remove`；`reRegisterKey` 变化时重新注册一次。侧轨开着时**后出现**的处理器（浮层 / 菜单 / 弹窗）仍然优先 —— 先关自己，正是想要的 |
 | 把 busy/error 塞进页面状态（如密钥填写页） | 状态值一变就被当成换页：多播一次动画 + 重建内容丢输入 | 页面身份与请求态分开（页面态存 `data object`，请求态用独立 `StateFlow`） |
 | **把 Tab 目的地塞进外层路由**（`MainRoute.Tabs(selected)` / `RepoRoute.Tab(page)` / `ProfileRoute.Main(tab)`） | 切一次 Tab 就等于换一次路由 → 外层 `PageSwitcher` 把整块内容播同级动效（淡入淡出 + 2% 垂直位移），**底部导航栏跟着一起上移/上浮、两栏错位叠着**（用户反馈「切页面时导航栏上下跳」）；内层 `TabSwitcher` 还会再播一次，位移叠加成 4% | Tab 是**内容区自己的维度**，不进外层路由（三个路由都改成 `data object`）；切 Tab 由内容区自己的 `TabSwitcher` 负责；导航栏归 `NavigationShell`（在 `PageSwitcher` 外面），`barVisible` 由路由决定 |
-| **一行里塞一组数量可变的短文本**（面包屑 / 路径 / 标签条）而容器是 `Row` | `Row` 既不换行也不报错，只把每个 `Text` 压到最窄的一列：仓库页的面包屑把 `Branchbase` 竖排成 `bra`/`nch`/`bas`/`e`，且**它自己的上级还会把整条 `owner/repo` 画进路径里**，长仓库名一占满，真正要看的目录链直接挤出屏幕 | 显示的是**相对仓库根的目录链**（根 = `/`，仓库名归顶栏），并把「哪几段落在第几行」交给纯函数（`breadcrumbLayers` / `wrapCrumbs` / `crumbRows`，`RepositoryModels.kt:501,528,568`）+ 自定义 `Layout`（`CrumbFlow`，`RepositoryListScreens.kt:474`）：**整层**折行、折行处行尾挂 `…`、每枚 `Text` 都 `maxLines = 1`，且**每个可能的折行点各备一枚 `…`**（`breaks = layers.size - 1` 枚，用不到的不摆、不上屏、不进读屏 —— 一枚 `Placeable` 只有一个摆放位置，摆第二次是把它从上一行**挪走**，共用一枚的话多行折行时只有最后一行还留着 `…`）。只用 `FlowRow` 不够 —— 它换行但补不出那枚 `…`，看不出「这是上一行接着排的」 |
+| **一行里塞一组数量可变的短文本**（面包屑 / 路径 / 标签条）而容器是 `Row` | `Row` 既不换行也不报错，只把每个 `Text` 压到最窄的一列：仓库页的面包屑把 `Branchbase` 竖排成 `bra`/`nch`/`bas`/`e`，且**它自己的上级还会把整条 `owner/repo` 画进路径里**，长仓库名一占满，真正要看的目录链直接挤出屏幕 | 显示的是**相对仓库根的目录链**（根 = `/`，仓库名归顶栏），并把「哪几段落在第几行」交给纯函数（`breadcrumbLayers` / `wrapCrumbs` / `crumbRows`，`RepositoryModels.kt:501,528,568`）+ 自定义 `Layout`（`CrumbFlow`，`RepositoryListScreens.kt:474`）：**整层**折行、折行处行尾挂 `…`、每枚 `Text` 都 `maxLines = 1`，且**每个可能的折行点各备一枚 `…`**（`breaks = layers.size - 1` 枚，用不到的不摆、不上屏、不进读屏 —— 一枚 `Placeable` 只有一个摆放位置，摆第二次是把它从上一行**挪走**，共用一枚的话多行折行时只有最后一行还留着 `…`）。只用 `FlowRow` 不够 —— 它换行但补不出那枚 `…`，看不出「这是上一行接着排的」。**versionCode 494 起**代码页那条路径行已改成可编辑的输入框（`PathFilterBar`），面包屑与它的折行纯函数（`breadcrumbLayers` / `wrapCrumbs` / `crumbRows` / `CrumbFlow`）随之下线；这条教训本身仍成立 —— 一行里塞数量可变的短文本别用 `Row` |
 
 ## 四、当前行为（用户可见的契约）
 
@@ -138,6 +138,7 @@ Compose 的返回键是「**最后注册且启用者胜**」。`PageSwitcher` �
       （`Branchbase` → `bra`/`nch`/`bas`/`e`）—— 换行要**整段挪行**（不裁切、不省略任何一段），
       折行处行尾补一枚 `…`（`breadcrumbLayers` / `wrapCrumbs` 有单测），每枚 `Text` 都 `maxLines = 1`；
       **写自定义 `Layout` 时记住一枚 `Placeable` 只能摆一次** —— 摆第二次是把它挪到新位置，不是再画一份。
+      （仓库页那条面包屑已在 versionCode 494 换成可编辑的路径输入框，`breadcrumbLayers` / `wrapCrumbs` 不再存在；这里的判据照旧适用于别的「数量可变的短文本」一行。）
 - [ ] 新页面**消费了系统栏内边距**？（edge-to-edge 是强制的：要么自己 `statusBarsPadding()` +
       `navigationBarsPadding()`，要么走 `DetailScaffold` / `FullScreen` / `DecisionScreenShell` 这些已经取过的壳。
       仓库树里进详情页时底部导航栏会收起（`barVisible = route is RepoRoute.Tab`），**没有人为子页兜底底部**）

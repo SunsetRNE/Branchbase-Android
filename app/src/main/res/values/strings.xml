@@ -1478,6 +1478,7 @@
     <string name="label_followers_list">关注者</string>
     <string name="label_following_list">正在关注</string>
     <string name="state_empty_directory">空目录</string>
+    <string name="state_no_path_match">没有匹配「%1$s」的条目</string>
     <string name="action_create_repo_token">建一个带 repo 的令牌</string>
     <string name="suffix_own_credentials_note">：读与写都用它，操作身份与当前账号不同。</string>
     <string name="action_push_local_branch">推送本地分支</string>

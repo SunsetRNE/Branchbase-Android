@@ -17,7 +17,7 @@ plugins {
  * 3. 引擎、缓存、偏好、导航、可选增强全部由壳注入（§4.1 的接口），模块不 import `:app` 任何类型、
  *    不 import `RustBridge` / `SessionRepository` / `SearchCacheManager` / `:translate` / `:imageviewer` / `:editor`；
  * 4. 移除步骤：删本目录 + settings.gradle.kts 的 include + :app 的依赖，
- *    再把 `UriSchemeGuard.kt` 与 `BreadcrumbPath.kt` 移回 `app/src/main/java/com/branchbase/ui/repository/`。
+ *    再把 `UriSchemeGuard.kt` 与 `PathMatch.kt` 移回 `app/src/main/java/com/branchbase/ui/repository/`。
  *
  * ## B3（本批）搬了什么
  *
@@ -25,7 +25,10 @@ plugins {
  *   （`:app` 的 `ReadmeWebView` 两处调用点跨模块读不到 `internal`）；
  * - `ui/repository/BreadcrumbPath.kt`（109 行）：面包屑纯函数 `Crumb` / `CrumbLayer` / `breadcrumbLayers` /
  *   `CrumbLine` / `wrapCrumbs` / `CrumbRow` / `crumbRows` —— 从 `RepositoryModels.kt` **函数级**拆出
- *   （无 `R` / 无 `Context` / 无 core 收口函数），调用点 `RepositoryListScreens.kt` 一行未改；
+ *   （无 `R` / 无 `Context` / 无 core 收口函数），调用点 `RepositoryListScreens.kt` 一行未改。
+ *   **已删除**：代码页路径条从只读面包屑改成可编辑的输入 + 列表匹配之后，这套折行没有调用方了，
+ *   取而代之的是同目录的 `PathMatch.kt`（`PathMatchMode` / `pathSegments` / `pathDisplay` / `matchName` /
+ *   `filterBySegment` / `DrillStep` / `drillStep` / `PathMatch`）；
  * - ~~`browse/BrowseContracts.kt`~~：规格 §4.1 的接口 —— `BrowseEngine` / `BrowseCache` / `BrowsePrefs` /
  *   `BrowseNavigator` + `CachedJson`。**接口在模块侧、实现由壳注入**（与 `:joblogs` / `:imageviewer` 同做法）。
  *   **已在 versionCode 466 删除**（零实现 / 零调用方 / 零测试；形状是页面时代的快照，对插件化两条路都不合用），

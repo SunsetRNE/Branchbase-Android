@@ -257,6 +257,15 @@ enum class BrowseOwnedKey : BrowseKey {
     NAV_UP_ONE_LEVEL,
     /** 发布行尾的附件数。 */
     SUFFIX_ASSET_COUNT,
+    // 代码页路径条（ui/repository/ListRows.kt 的 `PathFilterBar`）：倒金字塔菜单的三档与它的读屏标签。
+    /** 路径条右端那枚倒金字塔的读屏标签。 */
+    LABEL_PATH_MATCH_MODE,
+    /** 严格：按前缀、区分大小写。 */
+    PATH_MATCH_STRICT,
+    /** 忽略大小写。 */
+    PATH_MATCH_IGNORE_CASE,
+    /** 粗略：子串命中即可。 */
+    PATH_MATCH_ROUGH,
     // 状态短名里只在模块里渲染的两档（「已关闭 / 已合并」壳里另有调用点，见 [BrowseTextKey]）。
     STATE_OPEN,
     STATE_DRAFT,

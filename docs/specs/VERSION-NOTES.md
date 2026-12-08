@@ -678,6 +678,37 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       **真机已验**（用户截图 + 本会话截图）：角标是完整圆、数字在圆心、抽屉升起时筛选图标换 ✕ 且牌色降档、
       长按气泡落在被按的那颗图标正上方且不压图标牌。**未验**：深色主题、英文、`99+` 胶囊形态、TalkBack。
 
+㉖ **代码页路径条：只读面包屑 → 可编辑路径 + 列表匹配（倒金字塔）**（2026-12-08，versionCode 494）：
+   ① **用户裁决**（截图 + 四条回答）：框选那条路径行改成**输入框**，右端加一枚**倒金字塔**按钮，点开三选一
+      （严格 / 忽略大小写 / 粗略）；过滤范围 = **当前目录**（不引全仓库递归）；按 `/` 分段逐段匹配，
+      输 `app/src` 直接**自动逐级下钻**并把输入框填成该路径；严格档也按**前缀**算（`ap` 命中 `app`，`pp` 不命中）；
+      空输入 = 不过滤、留在当前目录；离开输入框自动填回当前路径；点中目录 → 进入，点中文件 → 打开文件页。
+   ② **实现**：模块新增 `ui/repository/PathMatch.kt`（`PathMatchMode` / `pathSegments` / `pathDisplay` / `matchName` /
+      `filterBySegment` / `DrillStep` / `drillStep` / `PathMatch`，全是纯函数）；`ListRows.kt` 的 `BreadcrumbBar` + `CrumbFlow`
+      （自定义 `Layout` 整层折行）换成 `PathFilterBar`（`BasicTextField` + 28 dp 命中区的 `FilterList` 图标牌 + 自绘弹窗）；
+      面包屑纯函数 `BreadcrumbPath.kt` 与 `BreadcrumbPathTest`（14 条）**随之下线**（没有调用方）。
+      壳侧 `RepositoryCodeContent` 持有文本 / 档位 / 解析结果，`resolve()` 从仓库根逐级取数（先缓存、过期也先用，再回源），
+      `drillStep` **唯一**命中目录才进。三档口径：严格 = 前缀区分大小写、忽略大小写 = 前缀不区分、粗略 = 子串不区分。
+   ③ **两处行为裁决**（都是真机验出来的）：
+      - **输错一个字会跳回仓库根**：第一段在根目录全不命中时解析停在根、触发导航（在 `app` 里输 `zzz` 会被踢回 `/`）→
+        加 `DrillStep.None` 与 `PathMatch.nothingMatched`，这种情形**不导航**，留在当前目录按这一段过滤（照样显示无匹配）。
+      - **聚焦期间不改写输入框文本**：自动下钻只改目录，不把 `ap` 补成 `app`（否则再敲一个 `p` 就成 `appp`）；
+        文本只在失焦时回到当前路径。
+   ④ **弹窗风格**（用户截图定稿）：对齐侧轨「更多」浮层的 `RailMenuRow` —— **无整块白底**、每行一枚独立小浮层卡
+      （40 dp 高 / 12 dp 圆角 / 1 dp `Primer.Border` / `cardShadow(Float)` / 28 dp 图标牌 / 14 sp / 行间 4 dp），
+      三档图标 `Checklist`（ACCENT）/ `Language`（DONE）/ `Tune`（NEUTRAL），当前档位在行尾挂蓝勾；
+      进出走 `bubbleEnter/Exit`（缩放原点右上角）。先做过一版「整块白底 + 单选圆点」被用户否掉。
+   ⑤ **钉子与文案**：新增 `PathMatchTest` **16 条**（拆段 / 三档匹配 / 过滤不重排 / 下钻每一步）与接线钉子
+      `PathFilterWiringSourceTest` **4 条**（模块只画与转发 / 面包屑不留调用方 / 判定只有模块一个真源 / 壳接线与「不导航」分支）；
+      `ListRowsShellWiringTest` 与 `CodeFolderBackTest` 各改 1 条（面包屑 → 路径条）；模块独占键 +4
+      （`label_path_match_mode` / `path_match_strict` / `path_match_ignore_case` / `path_match_rough`），壳 +1（`state_no_path_match`）。
+   ⑥ **实测**：`:feature-browse` + `:app` 单测全绿（`PathMatchTest` 16 / `PathFilterWiringSourceTest` 4）、
+      `check-i18n --min-coverage 100` 通过、`assembleDebug` 通过；**无 Rust 改动**。
+      **真机已验**（虚拟屏 · `com.branchbase.beta` debug 包，11 项）：未聚焦显示当前路径 / 菜单三档 / `app/src` 与唯一前缀自动下钻 /
+      多候选停在原地过滤 / 无匹配空态 / 忽略大小写与粗略两档 / 空输入不过滤 / 离开输入框回到当前路径 /
+      目录行进入与文件行打开文件页 / 输错不跳根。
+      **未验**：深色主题、英文长文案省略、实体主屏、IME「完成」收键盘（虚拟屏不弹软键盘）、TalkBack、帧率。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -2313,7 +2344,16 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：493 → 424）
+## 三、`versionCode` 流水（当前：494 → 424）
+
+- **494**：**代码页路径条：只读面包屑 → 可编辑路径 + 列表匹配（倒金字塔）**（用户 2026-12-08 裁决 + 真机验收）——
+  框选那条路径行改成输入框，右端加倒金字塔三选一（严格 / 忽略大小写 / 粗略）；过滤范围 = 当前目录，按 `/` 分段逐段匹配，
+  唯一命中目录自动逐级下钻；空输入不过滤、离开输入框填回当前路径；面包屑那套（`BreadcrumbPath.kt` / `CrumbFlow` 整层折行）无调用方随之下线。
+  真机验出「输错一个字跳回仓库根」→ 加 `DrillStep.None` / `PathMatch.nothingMatched`，第一段全不命中时不导航；
+  弹窗按用户截图对齐侧轨「更多」浮层（无整块白底、每行独立小卡）。新增 `PathMatchTest` 16 条 + `PathFilterWiringSourceTest` 4 条，
+  `ListRowsShellWiringTest` / `CodeFolderBackTest` 各改 1 条；模块独占键 +4、壳 +1；`:feature-browse` + `:app` 单测全绿、`check-i18n` 通过、
+  `assembleDebug` 通过；无 Rust 改动；**虚拟屏真机已验**（11 项），深色 / 英文 / 实体主屏 / TalkBack 未验。见 §二 2.0.2 ㉖。
+  **只 +1**：单条 UI 改造，不抬 `versionName`。
 
 - **493**：**消息页顶栏收成一行：三枚图标按钮 + 圆形徽标 + 长按提示气泡**（用户 2026-12-08 六条裁决）——
   标题行下面那行三张等宽文字卡（34 dp）压成纯图标按钮并进标题行右侧，整行让给列表；消息数量提示与底栏角标都改**圆**

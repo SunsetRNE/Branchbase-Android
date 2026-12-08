@@ -1,5 +1,7 @@
 package com.branchbase.ui.repository
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,8 +17,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -25,15 +31,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import coil.compose.AsyncImage
 import com.branchbase.browse.BrowseKey
 import com.branchbase.browse.BrowseOwnedKey
@@ -45,6 +59,10 @@ import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.theme.LanguageColors
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
+import com.branchbase.uikit.theme.CardShadowLevel
+import com.branchbase.uikit.theme.bubbleEnter
+import com.branchbase.uikit.theme.bubbleExit
+import com.branchbase.uikit.theme.cardShadow
 
 /**
  * 仓库列表页的**行 / 卡级只读渲染**（versionCode 458 / B6b）。
@@ -167,152 +185,214 @@ fun ParentFolderRow(onClick: () -> Unit) {
     }
 }
 
+/**
+ * 代码页的路径条：左边是**可编辑的路径**，右边是列表匹配档位（倒金字塔）。
+ *
+ * 1.4.79 起这一行就是卡片（与下面每一行同形：16dp 外距 + 12dp 内边距 + 12dp 圆角 + 4dp 阴影），
+ * 于是「我在哪」与「这里有什么」读成同一列。现在它同时是「我要找什么」的入口：聚焦后直接打字，
+ * 路径按 `/` 分段逐段解析 —— 唯一命中的目录自动逐级下钻，停在某一段时列表只留匹配的条目。
+ * 离开输入框时文本回到当前路径（由调用方在 [onFocusChange] 里同步）。
+ *
+ * 文本与档位都由调用方持有：这个条只负责画与转发，解析与取数在壳里。
+ */
 @Composable
-fun BreadcrumbBar(path: String, onNavigate: (String) -> Unit) {
-    // 仓库名不进面包屑：顶栏已经写着 `owner/repo`，路径这一行只画目录链（根 = `/`）
-    val layers = remember(path) { breadcrumbLayers(path) }
-    // 1.4.79：路径行本身也做成卡片（与下面每一行同形：16dp 外距 + 12dp 内边距 + 12dp 圆角 + 4dp 阴影），
-    // 于是「我在哪」与「这里有什么」读成同一列，而不是一行飘在列表上方的裸文字。
-    // 竖向 7dp 让它的高度与 22dp 图标牌的行对齐（约 32dp）。
-    Box(
+fun PathFilterBar(
+    text: String,
+    onTextChange: (String) -> Unit,
+    mode: PathMatchMode,
+    onModeChange: (PathMatchMode) -> Unit,
+    onFocusChange: (Boolean) -> Unit,
+) {
+    // 弹窗的显隐走 MutableTransitionState（与底栏「更多」气泡同一套）：收起动画播完才卸载，
+    // 卸载后不留一个透明窗口吃点击。
+    val popupState = remember { MutableTransitionState(false) }
+    val focusManager = LocalFocusManager.current
+    val density = LocalDensity.current
+    Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
             .cardSurface()
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        CrumbFlow(layers = layers, onNavigate = onNavigate, modifier = Modifier.fillMaxWidth())
+        BasicTextField(
+            value = text,
+            onValueChange = onTextChange,
+            singleLine = true,
+            textStyle = TextStyle(fontSize = 12.5.sp, color = Primer.TextPrimary),
+            cursorBrush = SolidColor(Primer.Blue500),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+            modifier = Modifier
+                .weight(1f)
+                .onFocusChanged { onFocusChange(it.isFocused) },
+        )
+        Spacer(Modifier.width(6.dp))
+        Box {
+            // 牌本身 22dp，外面再垫 3dp：这一行的密度与目录行一致（整行约 32dp），不另起大按钮
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(9.dp))
+                    .clickable { popupState.targetState = true }
+                    .padding(3.dp),
+            ) {
+                TintChip(
+                    BranchbaseIcons.Filled.FilterList,
+                    TintRole.DONE,
+                    contentDescription = browseText(BrowseOwnedKey.LABEL_PATH_MATCH_MODE),
+                )
+            }
+            if (popupState.currentState || popupState.targetState) {
+                // 弹窗贴着倒金字塔**下方、右对齐**；缩放原点取右上角 —— 看起来是从这枚牌里冒出来的。
+                Popup(
+                    alignment = Alignment.TopEnd,
+                    offset = IntOffset(0, with(density) { MENU_ANCHOR_HEIGHT.roundToPx() }),
+                    onDismissRequest = { popupState.targetState = false },
+                    properties = PopupProperties(focusable = true),
+                ) {
+                    // 外层 Column：给 AnimatedVisibility 一个明确的 ColumnScope 接收者
+                    // （弹窗内容本身在 Row 里，直接调会解析到 RowScope 的重载而编不过）。
+                    Column {
+                        AnimatedVisibility(
+                            visibleState = popupState,
+                            enter = bubbleEnter(TransformOrigin(1f, 0f)),
+                            exit = bubbleExit(TransformOrigin(1f, 0f)),
+                        ) {
+                            // **没有整块白底**：每一行是一枚独立的小浮层卡，行间留白就是阴影的呼吸位
+                            // （与侧轨「更多」浮层同一套口径）。
+                            Column(
+                                Modifier
+                                    .padding(MENU_SHADOW_ROOM)
+                                    .widthIn(min = MENU_MIN_WIDTH, max = MENU_MAX_WIDTH),
+                                verticalArrangement = Arrangement.spacedBy(MENU_ROW_GAP),
+                            ) {
+                                PathMatchMode.entries.forEach { option ->
+                                    MatchModeRow(
+                                        label = browseText(matchModeLabelKey(option)),
+                                        icon = matchModeIcon(option),
+                                        tone = matchModeTone(option),
+                                        selected = option == mode,
+                                        onClick = {
+                                            popupState.targetState = false
+                                            onModeChange(option)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
-/** 折行处那枚「…」：它不是文案（不进资源表、不翻译），也不会和任何一段目录名重名 */
-private const val CRUMB_ELLIPSIS = "…"
+// ── 档位弹窗：每一行一枚独立小浮层卡（没有整块白底）—— 参数与侧轨「更多」浮层同档 ──
 
-/** 「…」与它前面那层之间的间距 —— 路径里本来就是紧挨着的斜杠，不给间距会读成目录名的一部分 */
-private val CRUMB_ELLIPSIS_GAP = 3.dp
+/** 行的形状：卡片圆角 12dp。 */
+private val MenuRowShape = RoundedCornerShape(12.dp)
 
-private val CRUMB_FONT_SIZE = 12.5.sp
+/** 每行的高：与侧轨的格高同档（40dp）。 */
+private val MENU_ROW_HEIGHT = 40.dp
+
+/** 行与行之间的留白（每行各自投影，留白就是阴影的呼吸位）。 */
+private val MENU_ROW_GAP = 4.dp
+
+/** 行内左 / 右内边距、图标牌与文字的间距。 */
+private val MENU_ROW_PAD_START = 8.dp
+private val MENU_ROW_PAD_END = 14.dp
+private val MENU_ROW_ICON_GAP = 10.dp
+
+/** 图标牌：与侧轨那一枚一样大（28dp / 9dp 圆角 / 16dp 图标）。 */
+private val MENU_CHIP_SIZE = 28.dp
+private val MENU_CHIP_CORNER = 9.dp
+private val MENU_CHIP_ICON_SIZE = 16.dp
+
+/** 行内文字（与设置行同档：14sp）。 */
+private val MENU_TEXT_SIZE = 14.sp
+
+/** 浮层宽度：内容撑开（各行等宽），夹在两档之间 —— 译文更长时省略，不许把路径条挤出去。 */
+private val MENU_MIN_WIDTH = 120.dp
+private val MENU_MAX_WIDTH = 280.dp
+
+/** 弹窗外圈留给阴影的边距（弹窗窗口比内容大一圈，阴影不被裁）。 */
+private val MENU_SHADOW_ROOM = 8.dp
+
+/** 锚点（倒金字塔牌 + 3dp 垫）的高度 + 与弹窗之间 4dp 的缝：弹窗顶边落在牌的下方。 */
+private val MENU_ANCHOR_HEIGHT = 32.dp
 
 /**
- * 面包屑本体：**整层**折行，折行处行尾挂 `…`，下一行接着往下显示。
+ * 档位弹窗里的一行：**图标牌 + 名字**，整行是一枚独立的小浮层卡。
  *
- * 为什么不用 `Row`：`Row` 不换行也不报错，路径一长每个 `Text` 都被压成最窄的列，
- * 于是 `Branchbase` 会竖着排成 `bra/nch/bas/e`（用户 2026-09-27 真机截图）；
- * 也不用 `FlowRow`：它能换行，但没法在**被换上去的那一层之前**补一枚 `…`，
- * 用户就看不出「上一行还剩着、这是接着排的」。
- *
- * 这里用 [Layout] 自己量、自己摆：宽度由 Compose 量（跟字体缩放走），
- * 「哪一层落在第几行」（[wrapCrumbs]）与「摆哪些子项、行尾用哪枚 `…`」（[crumbRows]）
- * 都交给纯函数（可以脱离真机单测）。
+ * 当前档位在行尾挂一枚蓝勾 —— 行本身的形状与配色三档完全一样，不靠底色区分。
+ * 名字一行省略：译文比中文长时由它自己收，不去挤图标牌。
  */
 @Composable
-private fun CrumbFlow(layers: List<CrumbLayer>, onNavigate: (String) -> Unit, modifier: Modifier) {
-    // 折行最多发生 layers.size - 1 次，所以预先备好这么多枚「…」。为什么不是共用一枚：
-    // Placeable 的摆放位置只是节点上的一个字段，**摆第二次等于把它挪过去**，
-    // 多行折行时就只有最后一行还留着「…」了（详见 wrapCrumbs 上方的说明）
-    val breaks = (layers.size - 1).coerceAtLeast(0)
-    Layout(
-        modifier = modifier,
-        content = {
-            // 先用掉 breaks 个子项做「…」的位子：Layout 里每个子项都必须量到，所以它们**都参与测量**，
-            // 但没被折行用到的位子不摆、不上屏（不摆放的子项既不画、也不进读屏、也点不到）
-            repeat(breaks) {
-                Text(CRUMB_ELLIPSIS, fontSize = CRUMB_FONT_SIZE, color = Primer.TextTertiary, maxLines = 1)
-            }
-            layers.forEach { layer ->
-                layer.crumbs.forEach { crumb ->
-                    // B3 起 `Crumb` 在 `:feature-browse`：Kotlin 不对**别模块**的公开属性做智能转换
-                    // （属性可能带自定义 getter），所以先绑到局部 val 再判空 —— 行为与原来一致。
-                    val target = crumb.target
-                    Text(
-                        crumb.label,
-                        fontSize = CRUMB_FONT_SIZE,
-                        color = when {
-                            target == null -> Primer.TextTertiary
-                            crumb.current -> Primer.TextPrimary
-                            else -> Primer.Blue500
-                        },
-                        fontWeight = if (crumb.current) FontWeight.SemiBold else FontWeight.Normal,
-                        // 单行：一层就是一枚不可再折的 token，绝不把目录名按字符竖排
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = if (target != null) {
-                            Modifier.clickable { onNavigate(target) }
-                        } else {
-                            Modifier
-                        },
-                    )
-                }
-            }
-        },
-    ) { measurables, constraints ->
-        val maxPx = constraints.maxWidth
-        val bounded = maxPx != Constraints.Infinity
-        // 前 breaks 个子项是「…」的位子（不属于任何层）；同一层里已量过的宽度要扣掉，
-        // 免得一层（如「根 + 一个超长目录名」）加起来超出整行、被父级裁掉右边
-        val layerOfChild = IntArray(measurables.size) { -1 }
-        val firstOfLayer = BooleanArray(measurables.size)
-        run {
-            var child = breaks
-            layers.forEachIndexed { li, layer ->
-                layer.crumbs.indices.forEach { ci ->
-                    layerOfChild[child] = li
-                    firstOfLayer[child] = ci == 0
-                    child++
-                }
-            }
-        }
-        val placeables = ArrayList<Placeable>(measurables.size)
-        val layerWidths = FloatArray(layers.size)
-        var consumed = 0
-        measurables.forEachIndexed { i, measurable ->
-            if (i < breaks) {
-                placeables += measurable.measure(Constraints(maxWidth = maxPx))
-            } else {
-                if (firstOfLayer[i]) consumed = 0
-                val room = if (bounded) (maxPx - consumed).coerceAtLeast(0) else Constraints.Infinity
-                val p = measurable.measure(Constraints(maxWidth = room))
-                placeables += p
-                consumed += p.width
-                layerWidths[layerOfChild[i]] = consumed.toFloat()
-            }
-        }
-
-        val gapPx = CRUMB_ELLIPSIS_GAP.roundToPx()
-        // 只有一层时折不了行，也就不需要给「…」留宽度（此时一枚位子都没有）
-        val ellipsisWidth = if (breaks > 0) (placeables[0].width + gapPx).toFloat() else 0f
-        val lines = if (bounded) {
-            wrapCrumbs(layerWidths.toList(), ellipsisWidth, maxPx.toFloat())
-        } else {
-            listOf(CrumbLine(0, layers.size, continued = false))
-        }
-        // 折行方案 → 落位表：摆哪些子项、行尾用哪枚「…」。逐枚 placeable 只摆一次这件事由它保证
-        val rows = crumbRows(layers.map { it.crumbs.size }, lines)
-        val lineHeight = placeables.maxOfOrNull { it.height } ?: 0
-        val height = lineHeight * lines.size
-        // 宽度不受约束时（横向滚动里）按内容撑开；正常是 fillMaxWidth 给的定宽
-        val width = if (bounded) maxPx else layerWidths.sum().toInt()
-
-        layout(width, height) {
-            var y = 0
-            rows.forEach { row ->
-                var x = 0
-                row.children.forEach { ci ->
-                    placeables[ci].place(x, y)
-                    x += placeables[ci].width
-                }
-                row.ellipsisSlot?.let { slot ->
-                    val ellipsisX = x + gapPx
-                    // 一整层就比整行宽时（极长的目录名）行尾已经由框架自己裁出「…」了，
-                    // 再挂一枚会叠在它上面、而且必然溢出到屏幕右边 —— 那就只留框架那一枚
-                    if (!bounded || ellipsisX + placeables[slot].width <= maxPx) {
-                        placeables[slot].place(ellipsisX, y)
-                    }
-                }
-                y += lineHeight
-            }
+private fun MatchModeRow(
+    label: String,
+    icon: ImageVector,
+    tone: TintRole,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(MENU_ROW_HEIGHT)
+            .cardShadow(CardShadowLevel.Float, MenuRowShape)
+            .background(Primer.BackgroundPrimary, MenuRowShape)
+            .border(1.dp, Primer.Border, MenuRowShape)
+            .clickable(onClick = onClick)
+            .padding(start = MENU_ROW_PAD_START, end = MENU_ROW_PAD_END),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TintChip(
+            icon,
+            tone,
+            size = MENU_CHIP_SIZE,
+            corner = MENU_CHIP_CORNER,
+            iconSize = MENU_CHIP_ICON_SIZE,
+        )
+        Spacer(Modifier.width(MENU_ROW_ICON_GAP))
+        Text(
+            label,
+            fontSize = MENU_TEXT_SIZE,
+            color = Primer.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(
+                BranchbaseIcons.Filled.Check,
+                contentDescription = null,
+                tint = Primer.Blue500,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
+}
+
+/** 档位 → 图标（只用现有图标集，不新造图形）。 */
+private fun matchModeIcon(mode: PathMatchMode): ImageVector = when (mode) {
+    PathMatchMode.STRICT -> BranchbaseIcons.Filled.Checklist
+    PathMatchMode.IGNORE_CASE -> BranchbaseIcons.Filled.Language
+    PathMatchMode.ROUGH -> BranchbaseIcons.Filled.Tune
+}
+
+/** 档位 → 图标牌的角色色（一屏三枚，与侧轨「更多」同一档配色）。 */
+private fun matchModeTone(mode: PathMatchMode): TintRole = when (mode) {
+    PathMatchMode.STRICT -> TintRole.ACCENT
+    PathMatchMode.IGNORE_CASE -> TintRole.DONE
+    PathMatchMode.ROUGH -> TintRole.NEUTRAL
+}
+
+/** 档位 → 展示名（模块独占键：这三句只在路径条里出现）。 */
+private fun matchModeLabelKey(mode: PathMatchMode): BrowseOwnedKey = when (mode) {
+    PathMatchMode.STRICT -> BrowseOwnedKey.PATH_MATCH_STRICT
+    PathMatchMode.IGNORE_CASE -> BrowseOwnedKey.PATH_MATCH_IGNORE_CASE
+    PathMatchMode.ROUGH -> BrowseOwnedKey.PATH_MATCH_ROUGH
 }
 
 /**

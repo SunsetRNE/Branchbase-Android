@@ -115,7 +115,7 @@ class CodeFolderBackTest {
             "目录状态不该再留在列表里（页面级才是真源）",
             list.contains("var path by remember { mutableStateOf(\"\") }"),
         )
-        assertTrue("子目录里要有「上一层」首行", list.contains("item(key = PARENT_ROW_KEY) { ParentFolderRow { onNavigate(parentPath(path)) } }"))
+        assertTrue("子目录里要有「上一层」首行", list.contains("item(key = PARENT_ROW_KEY) { ParentFolderRow { go(parentPath(path)) } }"))
         assertTrue("「上一层」行要整行可点", rows.contains("fun ParentFolderRow(onClick: () -> Unit)"))
         // 渲染口径：文件管理器那套「文件夹 + `..`」（2026-09-26 用户拍板，替换掉原先的上箭头 + 「上一层」文案）
         assertTrue("上一层用 `..` 当名字（文件管理器的老约定）", rows.contains("private const val PARENT_ENTRY_NAME = \"..\""))

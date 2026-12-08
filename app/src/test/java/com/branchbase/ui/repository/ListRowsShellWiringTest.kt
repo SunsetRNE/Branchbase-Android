@@ -68,7 +68,7 @@ class ListRowsShellWiringTest {
         listOf(
             "fun ListLoading(", "fun ListEmpty(", "fun AccessAction(",
             "fun stateLabelKeyOrNull(", "fun stateLabelOf(",
-            "const val PARENT_ROW_KEY", "fun ParentFolderRow(", "fun BreadcrumbBar(", "private fun CrumbFlow(",
+            "const val PARENT_ROW_KEY", "fun ParentFolderRow(", "fun PathFilterBar(",
             "fun FileTreeRow(", "private fun formatBytes(",
             "fun IssueRow(", "fun PullRow(", "fun CommitRow(", "fun WorkflowRow(",
             "fun NewReleaseButton(", "fun ReleaseRow(", "fun ReleaseChip(", "fun ReleaseTagChip(",
@@ -85,9 +85,9 @@ class ListRowsShellWiringTest {
     fun `壳把每种行卡都接上且取数仍然只在壳里`() {
         val src = source(shell)
         val required = listOf(
-            // 文件树：面包屑 / 「上一层」/ 目录行
-            "BreadcrumbBar(path, onNavigate)",
-            "item(key = PARENT_ROW_KEY) { ParentFolderRow { onNavigate(parentPath(path)) } }",
+            // 文件树：路径条 / 「上一层」/ 目录行
+            "PathFilterBar(",
+            "item(key = PARENT_ROW_KEY) { ParentFolderRow { go(parentPath(path)) } }",
             "FileTreeRow(f) {",
             // 五个分页列表的行卡
             "IssueRow(it) { onItemClick(it) }",
@@ -134,8 +134,8 @@ class ListRowsShellWiringTest {
             "fun ListLoading(", "fun ListEmpty(", "fun AccessAction(",
             "fun stateLabelKeyOrNull(", "fun stateLabelOf(", "fun stateLabelResOrNull(",
             "const val JUST_NOW_MS", "const val PARENT_ROW_KEY",
-            "private const val PARENT_ENTRY_NAME", "private const val CRUMB_ELLIPSIS",
-            "fun ParentFolderRow(", "fun BreadcrumbBar(", "private fun CrumbFlow(",
+            "private const val PARENT_ENTRY_NAME",
+            "fun ParentFolderRow(", "fun PathFilterBar(",
             "fun FileTreeRow(", "private fun formatBytes(",
             "fun IssueRow(", "fun PullRow(", "fun CommitRow(", "fun WorkflowRow(",
             "fun NewReleaseButton(", "fun ReleaseRow(", "fun ReleaseChip(", "fun ReleaseTagChip(",

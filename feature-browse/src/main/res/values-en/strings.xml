@@ -103,6 +103,11 @@
     <!-- ── List rows (ui/repository/ListRows.kt) ── -->
     <string name="nav_up_one_level">Up one level</string>
     <string name="suffix_asset_count"> · %1$s assets</string>
+    <!-- Code tab path bar: the three match modes of the filter menu and its a11y label. -->
+    <string name="label_path_match_mode">List match mode</string>
+    <string name="path_match_strict">Strict</string>
+    <string name="path_match_ignore_case">Ignore case</string>
+    <string name="path_match_rough">Rough</string>
     <!-- The two Issue / PR state labels rendered only in the module; unknown states pass through. -->
     <string name="state_open">Open</string>
     <string name="state_draft">Draft</string>

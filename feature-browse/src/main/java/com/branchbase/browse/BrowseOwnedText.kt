@@ -105,6 +105,10 @@ internal val BrowseOwnedKey.res: Int get() = when (this) {
 
     BrowseOwnedKey.NAV_UP_ONE_LEVEL -> R.string.nav_up_one_level
     BrowseOwnedKey.SUFFIX_ASSET_COUNT -> R.string.suffix_asset_count
+    BrowseOwnedKey.LABEL_PATH_MATCH_MODE -> R.string.label_path_match_mode
+    BrowseOwnedKey.PATH_MATCH_STRICT -> R.string.path_match_strict
+    BrowseOwnedKey.PATH_MATCH_IGNORE_CASE -> R.string.path_match_ignore_case
+    BrowseOwnedKey.PATH_MATCH_ROUGH -> R.string.path_match_rough
     BrowseOwnedKey.STATE_OPEN -> R.string.state_open
     BrowseOwnedKey.STATE_DRAFT -> R.string.state_draft
 
