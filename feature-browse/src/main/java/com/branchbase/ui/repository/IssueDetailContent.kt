@@ -58,6 +58,7 @@ import com.branchbase.browse.BrowseKey
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.theme.Primer
 import com.branchbase.uikit.theme.selectionColor
@@ -352,70 +353,57 @@ private fun IssueAppBar(
     val linkCopied = browseText(BrowseTextKey.TOAST_LINK_COPIED)
     val noBrowser = browseText(BrowseTextKey.ERROR_NO_BROWSER)
     val shareIssue = browseText(BrowseOwnedKey.ACTION_SHARE_ISSUE)
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-                browseText(BrowseTextKey.ACTION_BACK),
-                tint = Primer.IconPrimary,
-            )
-        }
-        Column(Modifier.weight(1f)) {
-            Text("#$number", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
-            Text(
-                repoFullName,
-                fontSize = 12.sp,
-                color = Primer.TextTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        IconButton(
-            onClick = { copyToClipboard(context, issueUrl, linkCopied) },
-            modifier = Modifier.size(38.dp),
-        ) {
-            Icon(
-                BranchbaseIcons.Filled.ContentCopy,
-                browseText(BrowseTextKey.ACTION_COPY_LINK),
-                tint = Primer.IconPrimary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.size(38.dp)) {
+    // 统一顶栏：返回小卡 + 标题卡（`#号` + 仓库名做副标题）；复制链接与「更多」原样钉在右缘
+    PageHeaderCards(
+        title = "#$number",
+        onBack = onBack,
+        backLabel = browseText(BrowseTextKey.ACTION_BACK),
+        subtitle = repoFullName,
+        actions = {
+            IconButton(
+                onClick = { copyToClipboard(context, issueUrl, linkCopied) },
+                modifier = Modifier.size(38.dp),
+            ) {
                 Icon(
-                    BranchbaseIcons.Filled.MoreVert,
-                    browseText(BrowseTextKey.ACTION_MORE),
+                    BranchbaseIcons.Filled.ContentCopy,
+                    browseText(BrowseTextKey.ACTION_COPY_LINK),
                     tint = Primer.IconPrimary,
+                    modifier = Modifier.size(18.dp),
                 )
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text(browseText(BrowseTextKey.ACTION_OPEN_IN_BROWSER), fontSize = 13.sp) },
-                    onClick = {
-                        menu = false
-                        openLink(context, issueUrl, noBrowser)
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(browseText(BrowseTextKey.ACTION_SHARE), fontSize = 13.sp) },
-                    onClick = {
-                        menu = false
-                        runCatching {
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, issueUrl)
+            Box {
+                IconButton(onClick = { menu = true }, modifier = Modifier.size(38.dp)) {
+                    Icon(
+                        BranchbaseIcons.Filled.MoreVert,
+                        browseText(BrowseTextKey.ACTION_MORE),
+                        tint = Primer.IconPrimary,
+                    )
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(browseText(BrowseTextKey.ACTION_OPEN_IN_BROWSER), fontSize = 13.sp) },
+                        onClick = {
+                            menu = false
+                            openLink(context, issueUrl, noBrowser)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(browseText(BrowseTextKey.ACTION_SHARE), fontSize = 13.sp) },
+                        onClick = {
+                            menu = false
+                            runCatching {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, issueUrl)
+                                }
+                                context.startActivity(Intent.createChooser(send, shareIssue))
                             }
-                            context.startActivity(Intent.createChooser(send, shareIssue))
-                        }
-                    },
-                )
+                        },
+                    )
+                }
             }
-        }
-    }
+        },
+    )
 }
 
 // ───────────────────────────────── 头部 ─────────────────────────────────

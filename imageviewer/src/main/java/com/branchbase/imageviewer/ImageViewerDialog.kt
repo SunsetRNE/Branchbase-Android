@@ -13,7 +13,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,10 +44,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.branchbase.uikit.PageHeaderCards
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
@@ -279,39 +277,29 @@ private class ViewerState {
     }
 }
 
-/** 顶栏：标题 + 用浏览器打开 + 关闭。 */
+/**
+ * 顶栏：统一顶栏（[PageHeaderCards]）—— 关闭小卡（这一屏的「返回」）+ 标题小卡；
+ * 「用浏览器打开」保持原样、钉在右缘。
+ */
 @Composable
 private fun ViewerTopBar(title: String?, onOpenInBrowser: () -> Unit, onClose: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.imageviewer_image),
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            stringResource(R.string.imageviewer_open_in_browser),
-            color = Color(0xFF8AB4F8),
-            fontSize = 12.5.sp,
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .clickable { onOpenInBrowser() }
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Icon(
-            ImageViewerCloseIcon,
-            contentDescription = stringResource(R.string.imageviewer_close),
-            tint = Color.White,
-            modifier = Modifier.size(22.dp).clickable { onClose() },
-        )
-    }
+    PageHeaderCards(
+        title = title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.imageviewer_image),
+        onBack = onClose,
+        backLabel = stringResource(R.string.imageviewer_close),
+        backIcon = ImageViewerCloseIcon,
+        actions = {
+            Text(
+                stringResource(R.string.imageviewer_open_in_browser),
+                color = Color(0xFF8AB4F8),
+                fontSize = 12.5.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onOpenInBrowser() }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+        },
+    )
 }
 
 /**

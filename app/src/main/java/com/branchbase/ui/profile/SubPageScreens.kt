@@ -88,6 +88,7 @@ import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.optNonNullString
 import com.branchbase.core.parseOwnerRepo
 import com.branchbase.uikit.LoadState
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.ui.decision.AuthorIdentityScreen
@@ -287,19 +288,15 @@ internal fun parseProjects(json: String): List<ProjectItem> {
 
 // ───────────────────────── 公共组件 ─────────────────────────
 
-/** 子页面顶部返回导航（返回箭头 + 标题 + 可选右侧操作） */
+/** 子页面顶栏：统一走 [PageHeaderCards]（返回小卡 + 标题小卡），右侧动作原样钉在右缘。 */
 @Composable
 internal fun SubPageHeader(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(BranchbaseIcons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { onBack() })
-        Spacer(Modifier.width(8.dp))
-        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-        Spacer(Modifier.weight(1f))
-        trailing()
-    }
+    PageHeaderCards(
+        title = title,
+        onBack = onBack,
+        backLabel = stringResource(R.string.action_back),
+        actions = trailing,
+    )
 }
 
 /** 强制刷新按钮（Material Refresh 图标，无 emoji） */

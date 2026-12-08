@@ -37,6 +37,8 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.material3)
+    // 顶栏走全 App 统一的那一份浮层小卡（:ui-kit 不含业务；方向仍是 :app → :imageviewer → :ui-kit → :theme-api）
+    implementation(project(":ui-kit"))
     // 图片加载复用主应用配置的 Coil 单例（内存/磁盘缓存、SVG 支持都在 :app 里声明）
     implementation(libs.coil.compose)
 

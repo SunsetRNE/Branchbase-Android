@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,9 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
@@ -26,6 +21,7 @@ import com.branchbase.core.AccountStore
 import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
 import com.branchbase.theme.Primer
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.PageResumeEffect
 import org.json.JSONObject
@@ -101,15 +97,8 @@ fun MyReposTab(
             // 覆盖式切换要求每一层都不透明（下面那页会从上层卡片之间的空隙里透出来）
             .background(Primer.BackgroundPrimary),
     ) {
-        // 大标题与首页同一套（28sp Bold），主界面的三格读起来才是同一种页面
-        Text(
-            stringResource(R.string.profile_tab_repositories),
-            fontSize = 28.sp,
-            lineHeight = 34.sp,
-            fontWeight = FontWeight.Bold,
-            color = Primer.TextPrimary,
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp),
-        )
+        // 顶栏：统一顶栏（标题小卡）。原先是与首页同一套的 28sp 大标题，2026-12-08 起全 App 顶栏收口成小卡。
+        PageHeaderCards(title = stringResource(R.string.profile_tab_repositories))
         Box(Modifier.fillMaxWidth().weight(1f)) {
             ProfileRepositories(repos, loading, onOpenRepo)
         }

@@ -63,6 +63,7 @@ import com.branchbase.cache.RepoPrefetcher
 import com.branchbase.core.AccountStore
 import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -512,33 +513,23 @@ fun HomeScreen(
     }
 }
 
-/** 顶栏：大标题「首页」28sp Bold + 头像 40dp。 */
+/** 顶栏：统一顶栏（标题小卡）+ 头像（32dp，与小卡一行同高）。 */
 @Composable
 private fun HomeTitleBar(login: String, avatarUrl: String?, onProfileClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(R.string.nav_home),
-            fontSize = 28.sp,
-            lineHeight = 34.sp,
-            fontWeight = FontWeight.Bold,
-            color = Primer.TextPrimary,
-            modifier = Modifier.weight(1f),
-        )
-        // 头像（40dp 圆）—— 统一组件：本地缓存优先 + 按尺寸取图 + 首字母占位
-        Avatar(
-            url = avatarUrl,
-            login = login,
-            size = 40.dp,
-            // 反馈必须是圆形：Avatar 内部的 clip 在调用方 modifier **之后**，
-            // 直接传 clickable 会让水波纹溢成正方形（iconTap 把 clip 提到点击之前）
-            modifier = Modifier.iconTap { onProfileClick() },
-        )
-    }
+    PageHeaderCards(
+        title = stringResource(R.string.nav_home),
+        actions = {
+            // 头像（32dp 圆）—— 统一组件：本地缓存优先 + 按尺寸取图 + 首字母占位
+            Avatar(
+                url = avatarUrl,
+                login = login,
+                size = 32.dp,
+                // 反馈必须是圆形：Avatar 内部的 clip 在调用方 modifier **之后**，
+                // 直接传 clickable 会让水波纹溢成正方形（iconTap 把 clip 提到点击之前）
+                modifier = Modifier.iconTap { onProfileClick() },
+            )
+        },
+    )
 }
 
 /** 整行搜索入口：48dp、圆角 12dp、中性填充底、占位 15sp（不再像一个列表行）。 */

@@ -41,8 +41,9 @@ class RepoTopBarTest {
         assertFalse("顶栏不再拼 owner/repo", repo.contains("title = \"\$owner/\$repo\""))
 
         val body = topLevelBody(repo, "private fun RepoHeaderCards(")
-        assertTrue("返回要包成浮层小卡按钮", body.contains("FloatingCardButton("))
-        assertTrue("仓库名卡用同一套小卡形状与阴影", body.contains("cardSurface(shape = FloatCardShape, level = CardShadowLevel.Subtle)"))
+        // 小卡参数（9dp / Subtle / 32dp / 18dp 图标）已收进 :ui-kit 的 PageHeaderCards，
+        // 这里只钉「仓库页走的是那一份」；参数本身由 PageHeaderUnificationTest 钉。
+        assertTrue("仓库页顶栏走全 App 统一的那一份（返回小卡 + 标题小卡）", body.contains("PageHeaderCards("))
         assertFalse("仓库名卡里不许再出现持有者", body.contains("owner"))
         assertFalse("顶栏里不许再有刷新按钮", body.contains("BranchbaseIcons.Filled.Refresh"))
         assertFalse("顶栏里不许再有分支入口", body.contains("onOpenBranches"))

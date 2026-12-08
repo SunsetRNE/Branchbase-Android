@@ -81,6 +81,7 @@ import com.branchbase.uikit.CardSegments
 import com.branchbase.uikit.DrawerOptionRow
 import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -91,7 +92,6 @@ import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
 import com.branchbase.uikit.theme.cardShadow
 import com.branchbase.theme.color
-import com.branchbase.uikit.theme.iconTap
 import com.branchbase.uikit.theme.revealEnter
 import com.branchbase.uikit.theme.revealExit
 import com.branchbase.theme.textColor
@@ -274,28 +274,22 @@ fun LogScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        // 标题行：日志 + 总数胶囊（旧版这里是「导出 / 清空」两颗文字按钮，已下沉成动作卡 / 抽屉）
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-                stringResource(R.string.action_back),
-                tint = Primer.IconPrimary,
-                modifier = Modifier.size(24.dp).iconTap { onBack() },
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.nav_logs), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "${stringResource(R.string.label_total)} ${logs.size}",
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Primer.TextTertiary,
-                modifier = Modifier.clip(CircleShape).background(Primer.Gray150).padding(horizontal = 7.dp, vertical = 2.dp),
-            )
-        }
+        // 标题行：统一顶栏（返回小卡 + 标题小卡），条数胶囊跟标题同卡（旧版这里是「导出 / 清空」两颗文字按钮，已下沉成动作卡 / 抽屉）
+        PageHeaderCards(
+            title = stringResource(R.string.nav_logs),
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+            titleAccessory = {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "${stringResource(R.string.label_total)} ${logs.size}",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Primer.TextTertiary,
+                    modifier = Modifier.clip(CircleShape).background(Primer.Gray150).padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+            },
+        )
 
         // 三语义图标动作条：筛选 / 搜索 / 导出（与消息页的「筛选 / 刷新 / 已读」同构）
         Row(

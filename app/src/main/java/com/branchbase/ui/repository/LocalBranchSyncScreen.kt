@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,11 +46,10 @@ import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.gitOutcomeText
 import com.branchbase.ui.decision.GitStatus
 import com.branchbase.ui.decision.parseGitStatus
-import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.theme.Primer
-import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -245,26 +243,20 @@ fun LocalBranchSyncScreen(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
             .statusBarsPadding().navigationBarsPadding(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary,
-                modifier = Modifier.size(24.dp).iconTap { onBack() },
-            )
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.nav_branch_sync), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-                Text(repoName, fontSize = 11.sp, color = Primer.TextTertiary, maxLines = 1)
-            }
-            Text(
-                stringResource(R.string.action_refresh_remote), fontSize = 12.5.sp, color = if (busy) Primer.TextTertiary else Primer.Blue500,
-                modifier = Modifier.clickable(enabled = !busy) {
-                    scope.launch { refresh(fetch = true) }
-                },
-            )
-        }
+        PageHeaderCards(
+            title = stringResource(R.string.nav_branch_sync),
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+            subtitle = repoName,
+            actions = {
+                Text(
+                    stringResource(R.string.action_refresh_remote), fontSize = 12.5.sp, color = if (busy) Primer.TextTertiary else Primer.Blue500,
+                    modifier = Modifier.clickable(enabled = !busy) {
+                        scope.launch { refresh(fetch = true) }
+                    },
+                )
+            },
+        )
 
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

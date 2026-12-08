@@ -43,9 +43,9 @@ import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.AccountStore
 import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.theme.Primer
-import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -133,15 +133,12 @@ fun SecurityAlertScreen(
     Column(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        // 顶部返回栏
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { onBack() })
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.nav_security_alerts), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-        }
+        // 顶部返回栏：统一顶栏（返回小卡 + 标题小卡）
+        PageHeaderCards(
+            title = stringResource(R.string.nav_security_alerts),
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+        )
 
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),

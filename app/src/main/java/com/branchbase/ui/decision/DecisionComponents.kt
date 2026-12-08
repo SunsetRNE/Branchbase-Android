@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,10 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.theme.Primer
-import com.branchbase.uikit.theme.iconTap
 
 /**
  * 决策页面通用组件（决策页四要素 + 事实与决策分离）。
@@ -296,28 +294,13 @@ fun DecisionScreenShell(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        // 头部
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(Primer.BackgroundPrimary)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-                stringResource(R.string.action_back),
-                tint = Primer.IconPrimary,
-                modifier = Modifier.size(24.dp).iconTap { onBack() },
-            )
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-                if (subtitle.isNotBlank()) {
-                    Text(subtitle, fontSize = 11.sp, color = Primer.TextTertiary)
-                }
-            }
-        }
+        // 头部：统一顶栏（返回小卡 + 标题小卡），副标题在标题卡内第二行
+        PageHeaderCards(
+            title = title,
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+            subtitle = subtitle.takeIf { it.isNotBlank() },
+        )
         // 滚动内容
         Column(
             Modifier

@@ -75,12 +75,15 @@ fun FloatingCardButton(
     /** 长按回调：给了才启用长按（读屏会念 [onLongClickLabel]）。 */
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
+    /** 不可点时卡面仍在、只是不响应（提交中 / 忙碌态的返回卡）。 */
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val press = rememberPressFeedback()
     // indication 跟随手势的节点：卡面已 clip，水波纹不会溢出圆角
     val gestures = if (onLongClick != null) {
         Modifier.combinedClickable(
+            enabled = enabled,
             interactionSource = press.interaction,
             indication = LocalIndication.current,
             onLongClickLabel = onLongClickLabel,
@@ -89,6 +92,7 @@ fun FloatingCardButton(
         )
     } else {
         Modifier.clickable(
+            enabled = enabled,
             interactionSource = press.interaction,
             indication = LocalIndication.current,
             onClick = onClick,

@@ -161,6 +161,26 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `check-i18n --min-coverage 100` 通过；无 Rust 改动；
    **真机已验**（用户 2026-12-08 自行安装两版：卡片版式、居中标题、点卡片即生效）。英文界面 / TalkBack 未验。
 
+⑤ **全 App 顶栏收口成一种写法：返回小卡 + 标题小卡**（2026-12-08，versionCode 500，用户裁决「照仓库页框选的样子全局统一」）：
+   495 只把仓库页顶栏改成两枚浮层小卡，其余页面各抄一份「裸 `Row` + 24dp 箭头 + 8dp + 16sp 标题」
+   （字号在 15 / 16 / 17sp 之间漂、内边距在 12 / 16dp 之间漂、`DetailTopBar` 还带一条 1dp 通栏分隔线）。
+   现在真源只有一处 —— `:ui-kit` 的 `PageHeaderCards`（返回 = `FloatingCardButton` 32dp / `FloatCardShape` 9dp /
+   `CardShadowLevel.Subtle` / 箭头 18dp；标题卡同一套卡面、16sp SemiBold、**不可点**；副标题与标题附件在卡内；
+   右侧动作原样渲染、由 `SubcomposeLayout` 钉在右缘，标题卡最多占剩下的宽度）。口径见 `ui-design.md` §4。
+   落地 25 处：`SubPageHeader`（17 个调用点）、`DetailTopBar`、`FileViewerTopBar`、`RepoHeaderCards`、
+   约 16 处页面里手抄的裸顶栏，以及主界面三格（首页 / 仓库 / 消息 —— 仓库 Tab 的 28sp 大标题是第一版漏掉、
+   真机截图核对时补上的）。形态不同的四类按同一裁决重做：搜索页返回换成小卡、issue 详情 `#号` + 仓库名进标题卡、
+   图片查看器关闭图标做「返回卡」（`:imageviewer` 因此新增 `implementation(project(":ui-kit"))`，方向仍单向）、
+   消息页标题进卡。代价：首页大标题（28sp + 40dp 头像）变成标题小卡 + 32dp 头像；顶栏左右一律 12dp，不跟各页 16dp 内容列走。
+   验收：`:app:compileDebugKotlin` 与 `assembleDebug` 通过、`:app:testDebugUnitTest` **1739 / 0 / 1**、
+   `:ui-kit` / `:feature-browse` / `:imageviewer` 单测全绿、`check-i18n --min-coverage 100` 通过；无 Rust 改动；
+   新增 `PageHeaderUnificationTest` 5 条（扫全仓：任何页面再手抄返回箭头 / 28sp 页面级大标题就红）；
+   `RepoTopBarTest` 改为钉「仓库页走的是那一份」，`NotificationHeaderWiringTest` 改为钉「动作交给 actions 槽」。
+   **真机已验**（2026-12-08 读屏核验，debug 包 `2.1.2-20261208-2117` / OnePlus PJD110 / Android 16）：
+   浅色 9 页（首页、仓库 Tab、消息、个人页、设置、主题、仓库详情、issue 详情、分支同步）+ 深色 2 页（主题、个人页）——
+   全部是「返回小卡 + 标题小卡」，副标题在卡内第二行，右侧动作钉右缘，无通栏白底与分隔线；
+   核验后主题已恢复为「跟随系统」。**未验**：图片查看器、日志页（标题附件胶囊）、搜索页返回卡、其余同参数页面、英文界面 / TalkBack。
+
 ### 2.1.0
 
 `v2.1.0` 正式版：把 v2.0.2 之后（**470–496**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
@@ -2437,7 +2457,19 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：499 → 424）
+## 三、`versionCode` 流水（当前：500 → 424）
+
+- **500**：**全 App 顶栏收口成一种写法 —— 返回小卡 + 标题小卡**（用户 2026-12-08 裁决「照仓库页框选的样子全局统一」）——
+  495 只改了仓库页，其余 20 多处各抄一份裸顶栏（字号 15 / 16 / 17sp、内边距 12 / 16dp、还有一条 1dp 通栏分隔线）。
+  真源收进 `:ui-kit` 的 `PageHeaderCards`（返回 `FloatingCardButton` 32dp / 9dp / `Subtle` / 箭头 18dp；标题卡同一套卡面、
+  16sp SemiBold、不可点；副标题与标题附件在卡内；右侧动作原样钉右缘），落地 25 处：三个顶栏函数 + `RepoHeaderCards` +
+  约 16 处手抄行 + 主界面三格（首页 / 仓库 / 消息；**仓库 Tab 的 28sp 大标题第一版漏掉、真机截图核对时补上**）+
+  形态不同的四类（搜索页返回卡 / issue 详情标题卡 / 图片查看器关闭卡 + 新增 `:ui-kit` 依赖 / 消息页标题卡）。
+  代价：首页大标题降级为标题小卡 + 32dp 头像；顶栏左右一律 12dp，不跟各页 16dp 内容列走。
+  验收：`:app` **1739 / 0 / 1**、`:ui-kit` / `:feature-browse` / `:imageviewer` 全绿、`check-i18n` 通过、`assembleDebug` 通过；
+  无 Rust 改动；新增 `PageHeaderUnificationTest` 5 条，`RepoTopBarTest` / `NotificationHeaderWiringTest` 各改 1 条；
+  **真机已验**（读屏核验：浅色 9 页 + 深色 2 页，核验后主题恢复「跟随系统」；图片查看器 / 日志页 / 搜索页等未验）。见 §二 2.1.2 ⑤。
+  **只 +1**：单条全局 UI 收口，不抬 `versionName`。
 
 - **499**：**提交模式引导页重绘为入口卡 + 标题居中 + 点卡片即生效**（用户 2026-12-08 三轮真机走查后的裁决）——
   三行单选圆点换成三张 `LoginEntryCard`（与欢迎页「授权登录 / 密钥登录」同一张卡：40dp 图标牌 + 名称 + 12sp 说明 + 箭头），

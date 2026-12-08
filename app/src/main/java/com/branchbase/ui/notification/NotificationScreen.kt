@@ -89,6 +89,7 @@ import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.RoundCountBadge
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
@@ -1520,34 +1521,34 @@ private fun TopBar(
     onRefresh: () -> Unit,
     onMarkAllRead: () -> Unit,
 ) {
-    Row(
-        // 右侧只留 10dp：图标命中区 34dp 里牌占 22dp（左右各留 6dp），10 + 6 = 16dp，
-        // 牌的右边缘与标题的左内边距对齐
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(stringResource(R.string.nav_messages), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
-        // 未读徽标：0 时不显示
-        if (unread > 0) {
-            Spacer(Modifier.width(8.dp))
-            RoundCountBadge(
-                count = unread,
-                containerColor = Primer.Blue500,
-                contentColor = Color.White,
-                size = 18.dp,
-                fontSize = 11.sp,
+    // 统一顶栏：标题卡（未读徽标跟标题同卡）+ 三枚图标动作钉在右缘。
+    // 动作条自己不再取外边距 —— 顶栏的左右 12dp 由 [PageHeaderCards] 一处给。
+    PageHeaderCards(
+        title = stringResource(R.string.nav_messages),
+        titleAccessory = {
+            // 未读徽标：0 时不显示
+            if (unread > 0) {
+                Spacer(Modifier.width(8.dp))
+                RoundCountBadge(
+                    count = unread,
+                    containerColor = Primer.Blue500,
+                    contentColor = Color.White,
+                    size = 18.dp,
+                    fontSize = 11.sp,
+                )
+            }
+        },
+        actions = {
+            NotifActionRow(
+                unread = unread,
+                activeDims = activeDims,
+                filterOpen = filterOpen,
+                onFilter = onFilter,
+                onRefresh = onRefresh,
+                onMarkAllRead = onMarkAllRead,
             )
-        }
-        Spacer(Modifier.weight(1f))
-        NotifActionRow(
-            unread = unread,
-            activeDims = activeDims,
-            filterOpen = filterOpen,
-            onFilter = onFilter,
-            onRefresh = onRefresh,
-            onMarkAllRead = onMarkAllRead,
-        )
-    }
+        },
+    )
 }
 
 /** 预加载提示条：首帧由首页阶段的快照直出时短暂出现，4 秒后自动收起。 */

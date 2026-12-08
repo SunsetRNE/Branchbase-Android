@@ -53,6 +53,7 @@ import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.joblogs.JobLogStore
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -353,22 +354,12 @@ private fun FullScreen(
     Column(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { onBack() })
-            Spacer(Modifier.width(8.dp))
-            Text(
-                title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Primer.TextPrimary,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-            actions()
-        }
+        PageHeaderCards(
+            title = title,
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+            actions = actions,
+        )
         content()
     }
 }

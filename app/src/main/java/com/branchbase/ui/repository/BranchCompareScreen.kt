@@ -59,6 +59,7 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.CardDrawer
 import com.branchbase.uikit.CardSegments
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
@@ -70,7 +71,6 @@ import com.branchbase.theme.CodeSyntax
 import com.branchbase.uikit.theme.ElementMotion
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
-import com.branchbase.uikit.theme.iconTap
 import com.branchbase.theme.textColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -198,25 +198,19 @@ fun BranchCompareScreen(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
             .statusBarsPadding().navigationBarsPadding(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary,
-                modifier = Modifier.size(24.dp).iconTap { onBack() },
-            )
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.label_branch_compare), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-                Text("$owner/$repo", fontSize = 11.sp, color = Primer.TextTertiary, maxLines = 1)
-            }
-            Text(
-                stringResource(R.string.action_refresh), fontSize = 12.5.sp, color = Primer.Blue500,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = !loading) { reloadKey++ }
-                    .padding(horizontal = 4.dp, vertical = 5.dp),
-            )
-        }
+        PageHeaderCards(
+            title = stringResource(R.string.label_branch_compare),
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+            subtitle = "$owner/$repo",
+            actions = {
+                Text(
+                    stringResource(R.string.action_refresh), fontSize = 12.5.sp, color = Primer.Blue500,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = !loading) { reloadKey++ }
+                        .padding(horizontal = 4.dp, vertical = 5.dp),
+                )
+            },
+        )
 
         // 选择器：一张 48dp 浮层卡（比较基准 ⇄ 对比分支）
         Row(

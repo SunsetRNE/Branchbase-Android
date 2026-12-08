@@ -421,6 +421,10 @@ Android 16 使用公开 API，低版本保持普通进度通知：
 | `ImageViewerDialog.kt` | 全屏 Dialog：手势、加载/失败态、「用浏览器打开」、顶栏 |
 | `ImageViewerMath.kt` | 纯计算：缩放钳制（1×–8×）、双击目标、平移边界、下拉关闭判定（可 JVM 单测） |
 
+顶栏自 2026-12-08 起走全 App 统一的那一份浮层小卡（`:ui-kit` 的 `PageHeaderCards`），
+所以本模块多一条依赖 `implementation(project(":ui-kit"))`；方向仍单向
+（`:app → :imageviewer → :ui-kit → :theme-api`），模块内仍不引用任何 App 类型、不碰 `R`。
+
 两条入口，覆盖两种标记方式：
 
 - **图片没被链接包住** → 注入脚本的点击监听调用 `BBImage.openImage()` 桥（< 240×120 的小图不弹，

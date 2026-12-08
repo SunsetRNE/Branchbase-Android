@@ -10,7 +10,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,11 +65,8 @@ import com.branchbase.core.RepoCredentialStore
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
-import com.branchbase.uikit.FloatCardRowHeight
-import com.branchbase.uikit.FloatCardShape
-import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.LoadState
-import com.branchbase.uikit.cardSurface
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.ui.auth.keyTokenCreateUrl
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
@@ -106,7 +102,6 @@ import com.branchbase.ui.profile.saveCommitMode
 import com.branchbase.uikit.resolve
 import com.branchbase.ui.settings.GlassNavigationRuntime
 import com.branchbase.ui.settings.workflowDefaultHistory
-import com.branchbase.uikit.theme.CardShadowLevel
 import com.branchbase.theme.Primer
 import com.branchbase.uikit.theme.SkeletonRows
 import com.branchbase.theme.TintRole
@@ -1955,62 +1950,22 @@ private fun handleLink(
 // ── 顶部导航 ──
 
 /**
- * 仓库页顶部：**返回**与**仓库名**两枚浮层小卡。
+ * 仓库页顶部：统一顶栏（[PageHeaderCards]）—— 返回小卡 + **只显示仓库名**的标题小卡。
  *
- * 原先这里是一条通栏白底顶栏，四个元素挤在一行：返回箭头、`owner/repo` 标题、分支胶囊、刷新按钮。
- * 现在整条白底砍掉，只留两枚各自成块的小卡浮在页面上（与列表卡同一套阴影分层）：
- * - **返回**：浮层小卡按钮，按下缩放走全 App 唯一的那份原语（[FloatingCardButton]）；
- * - **仓库名**：同一套小卡形状，**只显示仓库名**（持有者名在仓库身份卡里仍然可见）。
- *   暂时不可点（没有动作），所以不套 [FloatingCardButton]（那会让读屏把它念成按钮）、只借
- *   [cardSurface] 的卡面 —— 形状与阴影与返回那枚完全一致。
- *
- * 分支切换与刷新是**页面级动作**，已挪到侧边导轨的动作段（见 [GitRailContribution]）。
+ * 495 的裁决在这里定稿：通栏白底顶栏砍掉，返回与仓库名各自成块、浮在页面上；
+ * 持有者名在仓库身份卡里仍然可见，所以标题不再拼 `owner/repo`。
+ * 分支切换与刷新是**页面级动作**，在侧边导轨的动作段（见 [GitRailContribution]）。
  */
 @Composable
 private fun RepoHeaderCards(
     repo: String,
     onBack: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FloatingCardButton(
-            onClick = onBack,
-            modifier = Modifier.size(FloatCardRowHeight),
-            shape = FloatCardShape,
-            level = CardShadowLevel.Subtle,
-            contentPadding = PaddingValues(0.dp),
-        ) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.action_back),
-                tint = Primer.IconPrimary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            modifier = Modifier
-                // 卡宽跟着仓库名走，但不许超过剩余宽度：名字太长时由文字自己省略
-                .weight(1f, fill = false)
-                .cardSurface(shape = FloatCardShape, level = CardShadowLevel.Subtle)
-                .height(FloatCardRowHeight)
-                .padding(horizontal = 10.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Text(
-                repo,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Primer.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    PageHeaderCards(
+        title = repo,
+        onBack = onBack,
+        backLabel = stringResource(R.string.action_back),
+    )
 }
 
 /**

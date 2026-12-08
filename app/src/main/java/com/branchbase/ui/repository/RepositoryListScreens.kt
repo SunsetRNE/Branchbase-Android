@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,15 +46,14 @@ import com.branchbase.core.engineErrorStatus
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.LocalizedText
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.ui.decision.FeedbackLine
-import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.theme.Primer
-import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -1122,19 +1119,11 @@ fun PeopleListScreen(
     Column(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-                stringResource(R.string.action_back),
-                tint = Primer.IconPrimary,
-                modifier = Modifier.size(24.dp).iconTap { onBack() },
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-        }
+        PageHeaderCards(
+            title = title,
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+        )
         when {
             loading -> ListLoading()
             error != null -> ListError(error!!, onRetry = { tick++ })
@@ -1192,19 +1181,11 @@ internal fun UserPeopleScreen(
     Column(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-                stringResource(R.string.action_back),
-                tint = Primer.IconPrimary,
-                modifier = Modifier.size(24.dp).iconTap { onBack() },
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-        }
+        PageHeaderCards(
+            title = title,
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+        )
         when {
             loading -> ListLoading()
             error != null -> ListError(error!!, onRetry = { tick++ })

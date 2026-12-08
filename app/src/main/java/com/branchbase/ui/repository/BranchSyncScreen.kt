@@ -24,7 +24,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,10 +52,9 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.engineErrorStatus
 import com.branchbase.core.optNonNullString
-import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.ui.log.Logger
 import com.branchbase.theme.Primer
-import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -310,20 +308,13 @@ fun BranchSyncScreen(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
             .statusBarsPadding().navigationBarsPadding(),
     ) {
-        // 头部
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary,
-                modifier = Modifier.size(24.dp).iconTap { onBack() },
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.nav_branch_sync), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-            Spacer(Modifier.weight(1f))
-            Text("$owner/$repo", fontSize = 12.sp, color = Primer.TextTertiary)
-        }
+        // 头部：统一顶栏（返回小卡 + 标题小卡），仓库名做标题卡内的副标题
+        PageHeaderCards(
+            title = stringResource(R.string.nav_branch_sync),
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+            subtitle = "$owner/$repo",
+        )
 
         if (loading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

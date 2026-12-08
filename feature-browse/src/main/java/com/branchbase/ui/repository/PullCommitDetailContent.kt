@@ -44,9 +44,9 @@ import coil.compose.AsyncImage
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.theme.Primer
-import com.branchbase.uikit.theme.iconTap
 
 /**
  * PR 详情与提交详情的**只读部分**（versionCode 455 / B5b）。
@@ -434,19 +434,11 @@ private fun MergeResultBanner(message: String, partial: Boolean) {
 
 @Composable
 private fun DetailHeader(title: String, onBack: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-            browseText(BrowseTextKey.ACTION_BACK),
-            tint = Primer.IconPrimary,
-            modifier = Modifier.size(24.dp).iconTap { onBack() },
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-    }
+    PageHeaderCards(
+        title = title,
+        onBack = onBack,
+        backLabel = browseText(BrowseTextKey.ACTION_BACK),
+    )
 }
 
 @Composable

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,13 +34,12 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorStatus
 import com.branchbase.core.engineErrorText
 import com.branchbase.uikit.LocalizedText
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.cardSurface
-import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.uikit.resolve
 import com.branchbase.ui.theme.Avatar
 import com.branchbase.theme.Primer
-import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.launch
 
 /**
@@ -125,37 +123,25 @@ internal fun ContributorsScreen(
     Column(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-                stringResource(R.string.action_back),
-                tint = Primer.IconPrimary,
-                modifier = Modifier.size(24.dp).iconTap { onBack() },
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                stringResource(R.string.label_contributors),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Primer.TextPrimary,
-            )
-            Spacer(Modifier.weight(1f))
-            // 总数放在标题行右侧：这是**已加载**多少（分页之后不再等于「一共多少」）
-            if (!loading && error == null && contributors.isNotEmpty()) {
-                Text(
-                    pluralStringResource(
-                        R.plurals.stat_contributors,
-                        contributors.size,
-                        contributors.size.toString(),
-                    ),
-                    fontSize = 11.5.sp,
-                    color = Primer.TextTertiary,
-                )
-            }
-        }
+        PageHeaderCards(
+            title = stringResource(R.string.label_contributors),
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+            actions = {
+                // 总数放在标题行右侧：这是**已加载**多少（分页之后不再等于「一共多少」）
+                if (!loading && error == null && contributors.isNotEmpty()) {
+                    Text(
+                        pluralStringResource(
+                            R.plurals.stat_contributors,
+                            contributors.size,
+                            contributors.size.toString(),
+                        ),
+                        fontSize = 11.5.sp,
+                        color = Primer.TextTertiary,
+                    )
+                }
+            },
+        )
         when {
             loading -> ListLoading()
             error != null -> ListError(error!!, onRetry = { tick++ })

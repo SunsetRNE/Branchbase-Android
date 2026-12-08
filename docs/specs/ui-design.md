@@ -441,6 +441,64 @@ More 菜单（个人页 / 仓库页底栏的「更多」）自 2026-11 起是**�
 
 ---
 
+## 4. 顶栏：只有一种写法（2026-12-08，用户裁决「照仓库页框选的样子全局统一」）
+
+**真源**：`:ui-kit` 的 `PageHeaderCards`（`ui-kit/src/main/java/com/branchbase/uikit/PageHeader.kt`）。
+形状来自仓库页 495 的裁决（[`side-rail-design.md`](side-rail-design.md) §7.10）：通栏白底顶栏砍掉，
+返回与标题各自成块、浮在页面上。
+
+| 元素 | 参数 | 说明 |
+|---|---|---|
+| 返回卡 | `FloatingCardButton` + `FloatCardShape`（9dp）+ `CardShadowLevel.Subtle` + `FloatCardRowHeight`（32dp），图标 18dp | 可点；按下缩放走全 App 唯一的原语 |
+| 标题卡 | 同一套 `cardSurface(FloatCardShape, Subtle)`，16sp SemiBold `TextPrimary`，单行省略 | **不可点** —— 没有动作，套按钮会被读屏念成按钮 |
+| 副标题 | 11sp `TextTertiary`，标题卡**内**第二行 | 卡高跟着两行撑高 |
+| 标题附件 | 标题卡**内**、标题右侧（未读徽标 / 条数胶囊） | |
+| 右侧动作 | 原样渲染、钉在右缘 | **不进卡**：形态与命中区由各页自己负责 |
+| 外边距 | 左右 12dp / 上下 8dp | 仓库页 495 的口径 |
+
+三条硬约定：
+
+1. 页面顶栏只许调 `PageHeaderCards`（中间不是标题的搜索页只借 `PageHeaderBackCard`），
+   **不许再手抄裸 `Row` + 箭头 + 标题** —— `PageHeaderUnificationTest` 扫全仓
+   （含 `:feature-browse` / `:imageviewer`）拦。
+2. 右侧动作先量、标题卡最多占剩下的宽度（`SubcomposeLayout`），两者不会互相挤出屏幕；
+   **不用两个 `weight`**（各分一半剩余空间，短标题时动作会停在半路而不是右缘）。
+3. **不画通栏分隔线**（`DetailTopBar` 原先那条 1dp `Gray150` 已删）。
+
+### 4.1 落地范围与取舍
+
+- **已收口**：`SubPageHeader`（17 个调用点）、`DetailTopBar`、`FileViewerTopBar`、`RepoHeaderCards`，
+  以及约 16 处页面里手抄的裸顶栏（个人主页 / 编辑资料 / 任务 / 安全告警 / 工作流 / 贡献者 /
+  用户列表 / 日志 / 决策壳 / 5 个分支页 / PR·提交详情 / issue 详情）。
+- **形态不同的四类按同一套小卡重做**（用户 2026-12-08 裁决）：
+  搜索页返回入口换成小卡（中间搜索卡不动）；issue 详情 `IconButton` 返回换成小卡、`#号` + 仓库名进标题卡；
+  图片查看器的关闭图标做「返回卡」（依赖方向 `:app → :imageviewer → :ui-kit → :theme-api`）；
+  消息页标题进标题卡（三枚图标动作原样钉右缘）。
+- **首页大标题**（28sp Bold + 40dp 头像）按同一裁决改成标题小卡 + 32dp 头像 —— 这是本次改动里
+  最偏离原设计的一处（[`prototypes/home-redesign.md`](prototypes/home-redesign.md) 的大标题层级不再成立），
+  要退回只需改 `HomeTitleBar` 一个函数。
+- **主界面「仓库」Tab 的 28sp 大标题**同样收口成标题小卡（`MyReposTab.kt`；第一版漏了这一处，
+  真机截图核对时补上）。主界面三格（首页 / 仓库 / 消息）现在都是同一份顶栏。
+- 顶栏卡片的左右 12dp **不跟各页内容列走**：多数页面的内容列是 16dp，卡片会比内容列外扩 4dp
+  （编辑资料页「保存」胶囊的右缘因此不再与卡片列对齐）。统一优先于逐页对齐；某页必须对齐时传 `contentPadding`。
+- 多选态的 `NotifSelectionTopBar` 不是页面顶栏（是覆盖在顶栏上的上下文操作条），未纳入。
+
+### 4.2 真机验收（2026-12-08，读屏核验）
+
+包 `com.branchbase.beta` 2.1.2-20261208-2117（versionCode 499 的 debug 包，本地 `assembleDebug`，无 Rust 改动）·
+设备 OnePlus PJD110 / Android 16 · 逐页读屏 + 截图。
+
+- **浅色 9 页**：首页、仓库 Tab、消息、个人页、设置、主题、仓库详情、issue 详情、分支同步 ——
+  全部是「返回小卡 + 标题小卡」；issue 详情与分支同步的副标题在标题卡内第二行；消息页未读徽标在卡内、三枚图标钉右缘；
+  全程无通栏白底、无 1dp 分隔线。
+- **深色 2 页**：主题、个人页 —— 卡片底 `#161B22` 压在 `#0D1117` 上，返回箭头与标题文字都读得出。
+- **核验后已把主题恢复为「跟随系统」**（核验中途临时切到深色）。
+- **未验**：图片查看器（要进 README 点图）、日志页（标题附件胶囊）、搜索页返回卡、其余同参数页面
+  （任务 / 安全告警 / 工作流 / 贡献者 / 用户列表 / 编辑资料 / 决策壳 / 另外 4 个分支页）、英文界面、TalkBack。
+  这些与已验页面共用同一份组件与参数，但**没有逐页看过**，不算「已验」。
+
+---
+
 > **相关文档**：[`screens-design.md`](screens-design.md)（页面重绘里引用了本规格）·
 > [`prototypes/theme-neutral-preview.md`](prototypes/theme-neutral-preview.md)（中性色「去灰」的取值与结论）·
 > [`settings-design.md`](settings-design.md) §14（对比度审计的完整账目）。

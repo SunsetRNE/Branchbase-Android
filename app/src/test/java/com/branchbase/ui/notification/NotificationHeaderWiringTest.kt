@@ -69,11 +69,12 @@ class NotificationHeaderWiringTest {
     // ── ① 顶栏只有一行：三枚动作在标题行右侧 ──────────────────────────────────
 
     @Test
-    fun `顶栏只有一行_动作被 weight 推到右侧`() {
-        val weightAt = topBar.indexOf("Spacer(Modifier.weight(1f))")
+    fun `顶栏只有一行_动作钉在右缘`() {
+        // 顶栏改走统一组件后，「把动作推到右侧」由 PageHeaderCards 的 actions 槽负责（不再手写 weight）。
+        val slotAt = topBar.indexOf("actions = {")
         val actionsAt = topBar.indexOf("NotifActionRow(")
-        assertTrue("标题与动作之间必须有一个 weight 把动作推到右侧", weightAt > 0)
-        assertTrue("三枚动作必须在 weight 之后（否则会被标题挤在左边）", actionsAt > weightAt)
+        assertTrue("三枚动作必须交给统一顶栏的 actions 槽（由它钉在右缘）", slotAt > 0)
+        assertTrue("三枚动作必须在 actions 槽里（否则会被标题挤在左边）", actionsAt > slotAt)
         assertFalse(
             "顶栏不许再套一层 Column：那正是「标题行下面还有一整行」的形状",
             topBar.contains("Column("),

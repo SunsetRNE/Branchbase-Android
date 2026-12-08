@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -22,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,9 +48,8 @@ import com.branchbase.R
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.engineErrorStatus
-import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.theme.Primer
-import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -172,24 +169,14 @@ fun WorkflowDispatchScreen(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
             .statusBarsPadding().navigationBarsPadding(),
     ) {
-        // 顶部：返回 + 标题
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary,
-                modifier = Modifier.size(24.dp).iconTap(enabled = !submitting) { onBack() },
-            )
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.label_run_workflow, workflow.name.ifBlank { stringResource(R.string.label_unnamed_workflow) }),
-                    fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary, maxLines = 1,
-                )
-                Text("$owner/$repo", fontSize = 11.sp, color = Primer.TextTertiary, maxLines = 1)
-            }
-        }
+        // 顶部：统一顶栏（返回小卡 + 标题小卡），仓库名做标题卡内的副标题
+        PageHeaderCards(
+            title = stringResource(R.string.label_run_workflow, workflow.name.ifBlank { stringResource(R.string.label_unnamed_workflow) }),
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+            backEnabled = !submitting,
+            subtitle = "$owner/$repo",
+        )
 
         val loadedSpec = spec
         when {

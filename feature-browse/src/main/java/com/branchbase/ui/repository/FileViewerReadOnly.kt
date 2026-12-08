@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,17 +21,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.theme.CodeSyntax
 import com.branchbase.theme.Primer
-import com.branchbase.uikit.theme.iconTap
 
 /**
  * 文件查看器的**只读块**（versionCode 461 / B6e）。
@@ -174,7 +171,7 @@ fun FileViewerReadOnlyBody(
 }
 
 /**
- * 文件页顶栏：返回 + 文件名 + 可选的右侧操作位。
+ * 文件页顶栏：统一顶栏（[PageHeaderCards]：返回小卡 + 文件名小卡 + 可选的右侧操作位）。
  *
  * [onEdit] 非空时右侧画「编辑」入口；编辑态由壳经 [actions] 放它自己的那一枚（`onEdit` 传 null）。
  */
@@ -186,36 +183,21 @@ fun FileViewerTopBar(
     onEdit: (() -> Unit)? = null,
     actions: (@Composable () -> Unit)? = null,
 ) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(Primer.BackgroundPrimary)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = browseText(BrowseTextKey.ACTION_BACK),
-            tint = Primer.IconPrimary,
-            modifier = Modifier.size(24.dp).iconTap { onBack() },
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            title,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Primer.TextPrimary,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
-        if (onEdit != null) {
-            Text(
-                browseText(BrowseTextKey.ACTION_EDIT),
-                fontSize = 14.sp,
-                color = Primer.Blue500,
-                modifier = Modifier.clickable { onEdit() },
-            )
-        }
-        actions?.invoke()
-    }
+    PageHeaderCards(
+        title = title,
+        onBack = onBack,
+        backLabel = browseText(BrowseTextKey.ACTION_BACK),
+        modifier = modifier,
+        actions = {
+            if (onEdit != null) {
+                Text(
+                    browseText(BrowseTextKey.ACTION_EDIT),
+                    fontSize = 14.sp,
+                    color = Primer.Blue500,
+                    modifier = Modifier.clickable { onEdit() },
+                )
+            }
+            actions?.invoke()
+        },
+    )
 }

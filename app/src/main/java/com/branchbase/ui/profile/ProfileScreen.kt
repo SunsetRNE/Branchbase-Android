@@ -108,6 +108,7 @@ import com.branchbase.uikit.FloatCardRowHeight
 import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.LocalizedText
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
@@ -430,15 +431,12 @@ fun ProfileScreen(
                             // 这里只管状态栏 —— 两处都取会叠成两层
                             .statusBarsPadding(),
                     ) {
-                        // 顶部导航
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(BranchbaseIcons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Primer.IconPrimary, modifier = Modifier.size(24.dp).iconTap { onBack() })
-                            Spacer(Modifier.width(4.dp))
-                            Text(login, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-                        }
+                        // 顶部导航：统一顶栏（返回小卡 + 标题小卡）
+                        PageHeaderCards(
+                            title = login,
+                            onBack = onBack,
+                            backLabel = stringResource(R.string.action_back),
+                        )
 
                         // 内容（随底部气泡导航栏切换，weight 占据剩余空间）。
                         // 切 Tab 的动效只作用在这里：顶部导航与底部导航栏都不参与（壳子不动）

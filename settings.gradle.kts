@@ -50,6 +50,8 @@ include(":downloader")
 // 图片查看器独立模块（正文页点图放大查看）：
 // 只认「URL + 可选请求头 + 关闭回调」，不认识 GitHub / Token；
 // 正文渲染器（ReadmeWebView）用它弹一个全屏可缩放查看器。
+// 顶栏走全 App 统一的浮层小卡（ui-kit 的 PageHeaderCards），所以依赖 :ui-kit；
+// 方向仍是单向：`:app → :imageviewer → :ui-kit → :theme-api`。
 // 移除步骤：删本目录 + 本行 include + :app 的依赖 + ReadmeWebView 里那一处调用。
 include(":imageviewer")
 

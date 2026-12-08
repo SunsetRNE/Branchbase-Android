@@ -71,6 +71,7 @@ import com.branchbase.uikit.CardElevation
 import com.branchbase.uikit.FloatCardRowHeight
 import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
+import com.branchbase.uikit.PageHeaderBackCard
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -138,16 +139,12 @@ fun SearchHeader(
     onOpenOptions: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(
-            BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = browseText(BrowseTextKey.ACTION_BACK),
-            tint = Primer.IconPrimary,
-            modifier = Modifier.size(24.dp).iconTap { onBack() },
-        )
+        // 返回入口与全 App 顶栏同一份小卡（中间是搜索卡，不是标题，所以不整套走 PageHeaderCards）
+        PageHeaderBackCard(onBack = onBack, backLabel = browseText(BrowseTextKey.ACTION_BACK))
         SearchCard(
             query = query,
             onQueryChange = onQueryChange,

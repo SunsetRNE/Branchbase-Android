@@ -55,6 +55,7 @@ import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.FloatingCardButton
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
@@ -280,24 +281,18 @@ fun BranchManageScreen(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
             .statusBarsPadding().navigationBarsPadding(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Primer.IconPrimary,
-                modifier = Modifier.size(24.dp).iconTap { onBack() },
-            )
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.nav_branch_manage), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-                Text("$owner/$repo", fontSize = 11.sp, color = Primer.TextTertiary, maxLines = 1)
-            }
-            Icon(
-                BranchbaseIcons.Filled.Refresh, stringResource(R.string.action_refresh), tint = Primer.IconPrimary,
-                modifier = Modifier.size(22.dp).iconTap(enabled = !busy) { reloadKey++ },
-            )
-        }
+        PageHeaderCards(
+            title = stringResource(R.string.nav_branch_manage),
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+            subtitle = "$owner/$repo",
+            actions = {
+                Icon(
+                    BranchbaseIcons.Filled.Refresh, stringResource(R.string.action_refresh), tint = Primer.IconPrimary,
+                    modifier = Modifier.size(22.dp).iconTap(enabled = !busy) { reloadKey++ },
+                )
+            },
+        )
 
         BranchCompareEntry(
             enabled = branches.size >= 2,

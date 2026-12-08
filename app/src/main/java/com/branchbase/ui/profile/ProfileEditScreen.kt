@@ -56,6 +56,7 @@ import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.CardElevation
 import com.branchbase.uikit.CardShape
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
@@ -66,7 +67,6 @@ import com.branchbase.ui.task.TaskStore
 import com.branchbase.uikit.theme.CardShadowLevel
 import com.branchbase.theme.Primer
 import com.branchbase.uikit.theme.cardShadow
-import com.branchbase.uikit.theme.iconTap
 import com.branchbase.uikit.theme.rememberPressFeedback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -205,21 +205,13 @@ fun ProfileEditScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        // 页头：返回 + 标题 + 常驻保存（右缘与卡片同一条 16dp 竖线，纵向与标题居中）
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back),
-                tint = Primer.IconPrimary,
-                modifier = Modifier.size(24.dp).iconTap { attemptBack() },
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.action_edit_profile), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-            Spacer(Modifier.weight(1f))
-            SavePill(saving = saving, onClick = { save() })
-        }
+        // 页头：统一顶栏（返回小卡 + 标题小卡）+ 常驻保存（钉在右缘）。
+        PageHeaderCards(
+            title = stringResource(R.string.action_edit_profile),
+            onBack = { attemptBack() },
+            backLabel = stringResource(R.string.action_back),
+            actions = { SavePill(saving = saving, onClick = { save() }) },
+        )
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             // 页头是裸的、下面是卡：留 4dp 把卡面的阴影和标题隔开，否则第一张卡像贴在页头下沿

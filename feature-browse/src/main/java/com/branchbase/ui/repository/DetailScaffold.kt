@@ -12,12 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,9 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.theme.Primer
-import com.branchbase.uikit.theme.iconTap
 
 /**
  * 仓库详情类页面的**共享脚手架**：顶栏 + 加载/失败/空态。
@@ -48,37 +44,19 @@ import com.branchbase.uikit.theme.iconTap
  * （`:app` 的页面还在用同一句），经 `browseText` 由壳映射，字符串不搬。
  */
 
-/** 详情页顶栏：返回 + 单行标题 + 可选的右侧操作位。 */
+/** 详情页顶栏：统一顶栏（[PageHeaderCards]：返回小卡 + 标题小卡 + 可选的右侧操作位）。 */
 @Composable
 fun DetailTopBar(
     title: String,
     onBack: () -> Unit,
     actions: @Composable () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = browseText(BrowseTextKey.ACTION_BACK),
-                tint = Primer.IconPrimary,
-                modifier = Modifier.size(24.dp).iconTap { onBack() },
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Primer.TextPrimary,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-            actions()
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Primer.Gray150))
-    }
+    PageHeaderCards(
+        title = title,
+        onBack = onBack,
+        backLabel = browseText(BrowseTextKey.ACTION_BACK),
+        actions = actions,
+    )
 }
 
 /** 分节标题（左对齐，上下留白；右侧可挂计数或分段控件）。 */

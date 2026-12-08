@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.branchbase.R
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -56,7 +56,6 @@ import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.navigation.PageSwitcher
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
-import com.branchbase.uikit.theme.iconTap
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -153,21 +152,15 @@ fun TaskScreen(onBack: () -> Unit) {
                         .statusBarsPadding()
                         .navigationBarsPadding(),
                 ) {
-                    // 头部
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back),
-                            tint = Primer.IconPrimary,
-                            modifier = Modifier.size(24.dp).iconTap { onBack() },
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.nav_tasks), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-                        Spacer(Modifier.weight(1f))
-                        Text(pluralStringResource(R.plurals.label_record_count, tasks.size, tasks.size), fontSize = 12.sp, color = Primer.TextTertiary)
-                    }
+                    // 头部：统一顶栏（返回小卡 + 标题小卡），右侧条数原样钉在右缘
+                    PageHeaderCards(
+                        title = stringResource(R.string.nav_tasks),
+                        onBack = onBack,
+                        backLabel = stringResource(R.string.action_back),
+                        actions = {
+                            Text(pluralStringResource(R.plurals.label_record_count, tasks.size, tasks.size), fontSize = 12.sp, color = Primer.TextTertiary)
+                        },
+                    )
 
                     // 筛选 chips
                     Row(
@@ -428,20 +421,12 @@ private fun TaskDetailScreen(task: TaskRecord, onBack: () -> Unit, onDelete: () 
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                BranchbaseIcons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back),
-                tint = Primer.IconPrimary,
-                modifier = Modifier.size(24.dp).iconTap { onBack() },
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.label_task_details), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-            Spacer(Modifier.weight(1f))
-            Text("#${task.id}", fontSize = 12.sp, color = Primer.TextTertiary)
-        }
+        PageHeaderCards(
+            title = stringResource(R.string.label_task_details),
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+            actions = { Text("#${task.id}", fontSize = 12.sp, color = Primer.TextTertiary) },
+        )
 
         Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
             DetailCard(stringResource(R.string.label_basic_info)) {
