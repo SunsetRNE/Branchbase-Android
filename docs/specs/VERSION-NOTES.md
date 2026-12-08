@@ -137,7 +137,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.0.2）
+## 二、`versionName` 条目（当前：2.1.0）
+
+### 2.1.0
+
+`v2.1.0` 正式版：把 v2.0.2 之后（**470–496**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
+生成 tag `v2.1.0`）。
+
+① **发版准备**（2026-12-08，versionCode 497）：`versionName` 2.0.2 → **2.1.0**、`versionCode` 496 → 497；
+   只改版本与文档，**无 Kotlin / Rust 源码变化**。抬次版本是用户 2026-12-08 的裁决（「按 2.1.0 发」）——
+   v2.0.2 正式版已在 12-06 发布且是 Latest，不能用同一个 tag 再发一次。
+   正式版 APK 由 release 流水线在 CI 上用 release 签名构建；发布页为完整双语 + 8 附件
+   （release / debug / dev / test / perfBeta APK、release / beta 两个签名指纹、源码包）。
+   本版内容范围：470–496 —— 冷启动四项与搜索预填（474–476）、首页重设计落地（477）、消息守护模块 `MessageGuardian`（478–479）、
+   三段式侧边工作栏从设计到重设计再到返回键优先级修复（480–485）、组件页 M3 化与风格 skill / 色板收口（486–488）、
+   `TintRole` 对比度钉子（489）、侧轨圆角镜像与「更多」浮层（490–492）、消息页顶栏 / 代码页路径条 / 仓库页顶栏（493–495）、
+   落地页重设计与 Pages 部署等待（496）。逐条见下文 `### 2.0.2` 的 ②–㉘ 与 §三 470–496。
 
 ### 2.0.2
 
@@ -2389,7 +2404,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：496 → 424）
+## 三、`versionCode` 流水（当前：497 → 424）
+
+- **497**：**v2.1.0 发版准备** —— `versionName` 2.0.2 → 2.1.0、`versionCode` 496 → 497（用户 2026-12-08 裁决按次版本发：
+  v2.0.2 已在 12-06 发布且是 Latest，不能用同一个 tag 再发）。把 v2.0.2 之后的 470–496 收束为正式版；
+  只改版本与文档，**无 Kotlin / Rust 源码变化**。正式版由 `build-release.yml` 构建：release 签名、tag `v2.1.0`、8 附件、完整双语发布页。见 §二 2.1.0 ①。
+  **只 +1**：发版准备单。
 
 - **496**：**落地页重设计为「撞色模块」+ Pages 部署前等产物可见**（用户 2026-12-08 拍板第三版）——
   旧页换成粗描边 + 硬偏移阴影的模块网格：首屏五个渠道色块并排（图标 / 渠道名 / applicationId / 签名），往下是功能 5 块、
@@ -2862,8 +2882,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 | 找什么 | 在哪 |
 |---|---|
-| 2.0.2（当前） | 本文 §二（条目）· §三（469） |
-| 2.0.1（历史，未归档） | 本文 §二（条目）· §三（424 → 468） |
+| 2.1.0（当前） | 本文 §二（条目）· §三（497） |
+| 2.0.2（历史，未归档） | 本文 §二（条目）· §三（496 → 469） |
+| 2.0.1（历史，未归档） | 本文 §二（条目）· §三（468 → 424） |
 | 2.0.0 条目（versionCode 129–423 的主体） | [`docs/archive/VERSION-NOTES-2.0.0.md`](archive/VERSION-NOTES-2.0.0.md) |
 | 1.4.100 → 1.0.22 条目 | [`docs/archive/VERSION-NOTES-1.x.md`](archive/VERSION-NOTES-1.x.md) |
 | versionCode 423 → 129 流水 | [`docs/archive/VERSION-CODE-423-129.md`](archive/VERSION-CODE-423-129.md) |
