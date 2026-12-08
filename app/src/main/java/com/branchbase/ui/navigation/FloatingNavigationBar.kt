@@ -19,9 +19,16 @@ fun FloatingNavigationBar(
     modifier: Modifier = Modifier,
     /** 各 Tab 的角标数字（未读数）。与玻璃栏 `GlassNavigationBar(badgeCounts = …)` 同一份语义。 */
     badgeCounts: Map<NavDestination, Int> = emptyMap(),
+    /**
+     * 这次渲染哪几格（顺序即左右次序）。
+     *
+     * 「仓库」Tab 按开关出现（默认行为管理）：关掉时调用方传 `NavDestination.entries` 去掉它的两格，
+     * 栏宽、格宽与滑块都会跟着少一格重新算 —— 栏自己不去读设置。
+     */
+    destinations: List<NavDestination> = NavDestination.entries,
 ) {
     FloatingBar(
-        items = NavDestination.entries.map { dest ->
+        items = destinations.map { dest ->
             GlassBarItem(
                 icon = dest.icon,
                 labelRes = dest.labelRes,

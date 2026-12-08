@@ -154,6 +154,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `TintRole` 对比度钉子（489）、侧轨圆角镜像与「更多」浮层（490–492）、消息页顶栏 / 代码页路径条 / 仓库页顶栏（493–495）、
    落地页重设计与 Pages 部署等待（496）。逐条见下文 `### 2.0.2` 的 ②–㉘ 与 §三 470–496。
 
+② **仓库列表搬到主 Tab + 「默认行为管理」加落点开关**（2026-12-08，versionCode 498）：
+   个人页「仓库」Tab 的列表（搜索浮层卡 + 语言筛选抽屉 + 仓库卡）搬到主底栏，新增「仓库」Tab（首页 / 仓库 / 消息）；
+   列表本体 `ProfileRepositories` 由个人页与主界面（新增 `ui/profile/MyReposTab.kt`）**共用**，数据仍是**当前登录账号**的
+   `/user/repos`，缓存键与个人页同一份（`profile:<login>:repos`），两边切换不多打请求。
+   「设置 → 默认行为管理」新增开关「主 Tab 显示仓库列表」，默认**开**；关掉 = 恢复原状（主底栏两格、列表回个人页）。
+   两处底栏读同一份运行时状态 `ReposTabRuntime`（`ui/settings/SettingsKeys.kt`，键 `repos_on_main_tab`），
+   在设置里改完退回立刻生效；首页「我的工作 · 我的仓库」与个人页概览的「仓库」统计卡按开关决定落点。
+   `docs/specs/modules-design.md` §0.1 从「方向已定，未落地」改为已落地（长期方向仍是本体抽模块 + 可选落点模块）。
+   验收：`:app` 单测 **1734 / 0 / 1**、`check-i18n --min-coverage 100` 通过、`assembleDebug` 通过；无 Rust 改动；
+   **真机已验**（用户 2026-12-08 自行安装：仓库 Tab 页、开关开 / 关、深色）。英文界面 / TalkBack 未验。
+
 ### 2.0.2
 
 `v2.0.2` 正式版：把 v2.0.1 之后（**425–469**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
@@ -2404,7 +2415,15 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：497 → 424）
+## 三、`versionCode` 流水（当前：498 → 424）
+
+- **498**：**仓库列表搬到主 Tab + 「默认行为管理」加落点开关**（用户 2026-12-08 需求 + 真机验收）——
+  主底栏新增「仓库」Tab（首页 / 仓库 / 消息），内容就是个人页那页列表（搜索卡 + 语言筛选 + 仓库卡，数据 = 当前登录账号 `/user/repos`）；
+  开关「主 Tab 显示仓库列表」在设置 → 默认行为管理，默认开，关掉恢复原状（两格底栏 + 列表回个人页），两处底栏订阅同一份 `ReposTabRuntime`。
+  列表本体 `ProfileRepositories` 由个人页与主界面共用（新增 `ui/profile/MyReposTab.kt`）；`modules-design.md` §0.1 改为已落地。
+  验收：`:app` **1734 / 0 / 1**、`check-i18n` 通过、`assembleDebug` 通过；无 Rust 改动；
+  **真机已验**（用户自行安装：页面 / 开关 / 深色），英文 / TalkBack 未验。见 §二 2.1.0 ②。
+  **只 +1**：单条功能，不抬 `versionName`。
 
 - **497**：**v2.1.0 发版准备** —— `versionName` 2.0.2 → 2.1.0、`versionCode` 496 → 497（用户 2026-12-08 裁决按次版本发：
   v2.0.2 已在 12-06 发布且是 Latest，不能用同一个 tag 再发）。把 v2.0.2 之后的 470–496 收束为正式版；

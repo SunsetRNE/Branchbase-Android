@@ -22,9 +22,14 @@ fun GlassNavigationBar(
      * 两种栏**必须**都能显示未读数，否则「开了玻璃栏就看不到未读」（issue #3 P1-1）。
      */
     badgeCounts: Map<NavDestination, Int> = emptyMap(),
+    /**
+     * 这次渲染哪几格（顺序即左右次序）。与实心悬浮栏 `FloatingNavigationBar(destinations = …)`
+     * 同一份语义：「仓库」Tab 按开关出现，两种材质必须是同一组格子。
+     */
+    destinations: List<NavDestination> = NavDestination.entries,
 ) {
     GlassBar(
-        items = NavDestination.entries.map { dest ->
+        items = destinations.map { dest ->
             GlassBarItem(
                 icon = dest.icon,
                 labelRes = dest.labelRes,

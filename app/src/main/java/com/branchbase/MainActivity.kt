@@ -91,6 +91,9 @@ class MainActivity : ComponentActivity() {
             )
         }
         com.branchbase.ui.settings.GlassNavigationRuntime.init(applicationContext)
+        // 「仓库列表落在主 Tab」同理：主界面底栏与个人页底栏都读这一份运行时状态，
+        // 开关在「设置 → 默认行为管理」里改，两处栏形要立刻跟着换。
+        com.branchbase.ui.settings.ReposTabRuntime.init(applicationContext)
         // 通知显示模式同理：消息页与「设置 → 通知」是两个入口，靠同一份运行时状态收口。
         // 与主题一样要在 setContent **之前**同步 —— 否则存了「按仓库分组」的用户会先闪一帧平铺
         NotifLayoutRuntime.init(applicationContext)

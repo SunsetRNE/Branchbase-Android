@@ -2264,6 +2264,8 @@
     <string name="settings_default_behavior">默认行为管理</string>
     <string name="label_workflow_default_history">工作流页默认打开运行历史</string>
     <string name="note_workflow_default_history">关闭后，进入工作流页会落在「工作流」列表而不是运行记录。</string>
+    <string name="label_repos_on_main_tab">主 Tab 显示仓库列表</string>
+    <string name="note_repos_on_main_tab">关闭后，主底栏不再有「仓库」Tab，列表回到个人页。</string>
     <string name="label_run_history">历史</string>
     <string name="local_repo_clone_sub">从你的 GitHub 仓库克隆到本机</string>
     <string name="label_local_copies">本地副本</string>

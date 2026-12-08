@@ -36,20 +36,22 @@ Branchbase 把「自成一体、可整体换掉」的能力都收进独立模块
 **不适用**：抽取过程中的临时状态（按 [`feature-browse-extraction.md`](feature-browse-extraction.md) 的批次表与回滚走）；
 不为模块化预先发明没有调用方的 API。
 
-### 0.1 范例：仓库列表搬到主 Tab（方向已定，未落地）
+### 0.1 范例：仓库列表搬到主 Tab（已按运行期开关落地）
 
-- 性质是**搬迁**：默认形态里列表从个人主页移到主 Tab 单列。
-- **本体**（列表 UI + 取数）抽到新的**常驻模块**（名字待定）。个人主页概览页那张统计卡是**默认落点**
-  —— 现状是 `app/src/main/java/com/branchbase/ui/profile/ProfileScreen.kt` 里的私有 `ProfileTab` /
-  `ProfileRepositories`，入口只有 `onOpenRepositories`，全仓没有别的跳转指向它。
-- **主 Tab 落点**由一个**可选模块**提供（名字待定），默认编译带它；保守派的工作流不带这个模块
-  → 没有 Tab、没有开关、列表仍在个人主页。
-- **落点开关**（默认开）由落点模块声明：关掉回到个人主页落点；模块缺席时这行开关也不出现。
-  档位是否含「两处并存」待定。
+- 性质是**搬迁**：默认形态里列表从个人主页移到主 Tab 单列。**已落地**（先在 `:app` 内，未抽模块）：
+  - **本体**是 `ProfileRepositories`（`app/src/main/java/com/branchbase/ui/profile/ProfileScreen.kt`），
+    个人页 Tab 与主界面 Tab（`app/src/main/java/com/branchbase/ui/profile/MyReposTab.kt`）**共用这一份**；
+    取数仍是 `/user/repos`（当前登录账号），缓存键与个人页同一份（`profile:<login>:repos`）。
+  - **落点开关**「主 Tab 显示仓库列表」在**设置 → 默认行为管理**，默认**开**；
+    关掉 = 恢复原状：主底栏没有「仓库」Tab，列表回到个人页的「仓库」Tab（不做两处并存）。
+  - 开关的运行时单一真源是 `ReposTabRuntime`（`app/src/main/java/com/branchbase/ui/settings/SettingsKeys.kt`），
+    主界面底栏与个人页底栏都订阅它 —— 在设置里改完退回，两处栏形立刻跟着换。
+- **长期方向不变**：本体抽常驻模块、主 Tab 落点由可选模块提供（§0 第 8 / 9 条）；
+  届时这行开关从「默认行为管理」迁到「模块 / 插件」分组，模块缺席则开关也不出现。
 
 ### 0.2 现状与缺口
 
-- 第 5 条还没做到：「默认行为管理」是手写的一行 `SwitchRow`（`DefaultBehaviorScreen.kt`），
+- 第 5 条还没做到：「默认行为管理」是手写的两行 `SwitchRow`（`DefaultBehaviorScreen.kt`），
   主 Tab 是 `MainNavMemory.MainTab` 枚举 + `onProfile` 布尔。
 - 第 9 条没有先例：现有的是反方向 —— 能力模块缺席时壳给常驻接口传 `null`（lite 的 `TranslateHost` / `ImageHost`）。
 - `:translate` 的界面还在 `:app`（悬浮球），待替换为**三段式侧边工作栏**（正文在

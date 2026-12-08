@@ -39,6 +39,7 @@ import com.branchbase.ui.notification.NotifTarget
 import com.branchbase.ui.notification.SecurityAlertScreen
 import com.branchbase.ui.profile.ProfileScreen
 import com.branchbase.ui.profile.ProfileTab
+import com.branchbase.ui.profile.MyReposTab
 import com.branchbase.ui.profile.SubPage
 import com.branchbase.ui.repository.RepoDeepLink
 import com.branchbase.ui.repository.RepoDeepLinkSaver
@@ -47,6 +48,7 @@ import com.branchbase.ui.repository.RepositoryScreen
 import com.branchbase.ui.search.SearchScreen
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.settings.GlassNavigationRuntime
+import com.branchbase.ui.settings.ReposTabRuntime
 import androidx.compose.ui.platform.LocalContext
 
 /**
@@ -84,6 +86,18 @@ fun MainScreen(
     var selected by remember { mutableStateOf(NavDestination.Home) }
     var showProfile by remember { mutableStateOf(false) }
     val glassNavigation by GlassNavigationRuntime.enabled.collectAsState()
+    // 「主 Tab 显示仓库列表」（设置 → 默认行为管理）：开 = 主底栏多一枚「仓库」Tab、列表从个人页搬过来；
+    // 关 = 恢复原状（两枚 Tab，列表回个人页）。两处栏都读这一份运行时状态。
+    val reposOnMainTab by ReposTabRuntime.enabled.collectAsState()
+    val navDestinations = if (reposOnMainTab) {
+        NavDestination.entries
+    } else {
+        NavDestination.entries.filter { it != NavDestination.Repositories }
+    }
+    // 在设置里把这枚 Tab 关掉时别停在已经不存在的那一格上 —— 落回首页
+    LaunchedEffect(reposOnMainTab) {
+        if (!reposOnMainTab && selected == NavDestination.Repositories) selected = NavDestination.Home
+    }
 
     // 「添加账号」的登录页整屏接管时，state 一变这棵子树会被销毁；返回时重建，
     // 导航状态全丢 —— 用户从「设置 → 账号管理」进去的，回来却落在别处。
@@ -208,12 +222,14 @@ fun MainScreen(
                     onSelect = { selected = it },
                     // 与下面实心栏同一个来源（`NotifSnapshot.unreadFlow`），两种栏都显示未读数
                     badgeCounts = mapOf(NavDestination.Notifications to notifUnread),
+                    destinations = navDestinations,
                 )
             } else {
                 FloatingNavigationBar(
                     selected = selected,
                     onSelect = { selected = it },
                     badgeCounts = mapOf(NavDestination.Notifications to notifUnread),
+                    destinations = navDestinations,
                 )
             }
         },
@@ -273,6 +289,11 @@ fun MainScreen(
                         initialSubPageConsumed = { pendingSubPage = null },
                         initialTab = pendingProfileTab,
                         initialTabConsumed = { pendingProfileTab = null },
+                        // 列表在主 Tab 时：概览页的「仓库」统计卡退出个人页、落到主界面的「仓库」Tab
+                        onOpenReposTab = {
+                            showProfile = false
+                            selected = NavDestination.Repositories
+                        },
                         onBack = { showProfile = false },
                         onLogout = onLogout,
                         onOpenRepo = { fullName ->
@@ -365,10 +386,24 @@ fun MainScreen(
                                         showProfile = true
                                         pendingSubPage = SubPage.LocalRepo
                                     },
-                                    // 我的工作 · 我的仓库：个人页的仓库列表
+                                    // 我的工作 · 我的仓库：列表在主 Tab 时就地切过去，否则进个人页的仓库列表
                                     onOpenMyRepos = {
-                                        showProfile = true
-                                        pendingProfileTab = ProfileTab.Repositories
+                                        if (reposOnMainTab) {
+                                            selected = NavDestination.Repositories
+                                        } else {
+                                            showProfile = true
+                                            pendingProfileTab = ProfileTab.Repositories
+                                        }
+                                    },
+                                )
+
+                                // 「仓库」Tab：当前登录账号的仓库列表（与个人页那一格同一份 UI / 同一份缓存）。
+                                // 开关关掉时这一格不会被渲染（栏里没有它、选中态也会被上面的 effect 拉回首页）。
+                                NavDestination.Repositories -> MyReposTab(
+                                    sessionJson = sessionJson,
+                                    onOpenRepo = { fullName ->
+                                        val parts = fullName.split("/")
+                                        if (parts.size >= 2) openRepo(RepoDeepLink(parts[0], parts[1]))
                                     },
                                 )
 

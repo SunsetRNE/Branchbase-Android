@@ -38,6 +38,27 @@ object GlassNavigationRuntime {
     }
 }
 
+/**
+ * 「仓库列表落在主 Tab」的**运行时单一真源**（与 [GlassNavigationRuntime] 同一个模式）。
+ *
+ * 为什么要有它：开关在「设置 → 默认行为管理」，而读它的是**主界面底栏**与**个人页底栏**两处 ——
+ * 各自 `remember { readPrefs() }` 的话，用户在设置里关掉、退回来看到的还是旧栏形
+ * （「选了关，Tab 还在」）。设置页写盘时顺手把这份状态推一遍，两处栏立刻跟着换。
+ */
+object ReposTabRuntime {
+    private val _enabled = MutableStateFlow(true)
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    fun init(context: Context) {
+        _enabled.value = reposOnMainTab(context)
+    }
+
+    fun set(context: Context, enabled: Boolean) {
+        setReposOnMainTab(context, enabled)
+        _enabled.value = enabled
+    }
+}
+
 object SettingsKeys {
 
     /**
@@ -87,6 +108,15 @@ object SettingsKeys {
 
     /** 工作流页（Actions）默认落在「运行历史」而不是「工作流列表」；缺失 = true（用户拍板默认开）。 */
     const val WORKFLOW_DEFAULT_HISTORY = "workflow_default_history"
+
+    /**
+     * 仓库列表是否落在**主 Tab**（主底栏多一枚「仓库」Tab）；缺失 = true（默认开）。
+     *
+     * 开 = 列表在主 Tab（个人页那枚 Tab 不出现 —— 同一能力只在一处）；
+     * 关 = 恢复原状：主底栏没有这枚 Tab，列表回到个人页的「仓库」Tab。
+     * 读它的两处（主界面底栏 / 个人页底栏）都走 [ReposTabRuntime]，不在组合期各自读盘。
+     */
+    const val REPOS_ON_MAIN_TAB = "repos_on_main_tab"
 
     /**
      * 慢帧日志开关（`FrameWatch`）。
@@ -163,6 +193,15 @@ fun workflowDefaultHistory(context: Context): Boolean =
 /** 写入「工作流页默认打开运行历史」。 */
 fun setWorkflowDefaultHistory(context: Context, enabled: Boolean) {
     SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.WORKFLOW_DEFAULT_HISTORY, enabled).apply()
+}
+
+/** 仓库列表是否落在主 Tab；缺失 = true（默认开）。 */
+fun reposOnMainTab(context: Context): Boolean =
+    SettingsKeys.prefs(context).getBoolean(SettingsKeys.REPOS_ON_MAIN_TAB, true)
+
+/** 写入「仓库列表落在主 Tab」（调用方紧接着要同步 [ReposTabRuntime.set]）。 */
+fun setReposOnMainTab(context: Context, enabled: Boolean) {
+    SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.REPOS_ON_MAIN_TAB, enabled).apply()
 }
 
 /** 读取是否启用悬浮玻璃导航栏；默认关闭，保持旧版行为。 */

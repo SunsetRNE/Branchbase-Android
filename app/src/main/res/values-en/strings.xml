@@ -2224,6 +2224,8 @@
     <string name="settings_default_behavior">Default behavior</string>
     <string name="label_workflow_default_history">Open run history by default on the Actions page</string>
     <string name="note_workflow_default_history">When off, the Actions page opens the workflow list instead of run history.</string>
+    <string name="label_repos_on_main_tab">Show the repository list on the main tab</string>
+    <string name="note_repos_on_main_tab">When off, the Repositories tab leaves the main bar and the list goes back to your profile.</string>
     <string name="label_run_history">History</string>
     <string name="local_repo_clone_sub">Clone a repository from your GitHub to this device</string>
     <string name="label_local_copies">Local copies</string>

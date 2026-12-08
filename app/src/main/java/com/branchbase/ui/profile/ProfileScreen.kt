@@ -135,6 +135,7 @@ import com.branchbase.ui.settings.GitProxyScreen
 import com.branchbase.ui.settings.GlassNavigationRuntime
 import com.branchbase.ui.settings.LanguageScreen
 import com.branchbase.ui.settings.RepoCredentialsScreen
+import com.branchbase.ui.settings.ReposTabRuntime
 import com.branchbase.ui.theme.Avatar
 import com.branchbase.uikit.theme.CardShadowLevel
 import com.branchbase.uikit.theme.ElementMotion
@@ -193,6 +194,12 @@ fun ProfileScreen(
     initialTab: ProfileTab? = null,
     /** 消费掉初始 Tab 后回调，宿主据此清空寄存点。 */
     initialTabConsumed: () -> Unit = {},
+    /**
+     * 仓库列表**在主 Tab** 时，概览页那张「仓库」统计卡点了去哪：退出个人页、落到主界面的「仓库」Tab。
+     *
+     * 与 [initialTab] 互斥：列表搬走后个人页没有这一格，再在页内切 Tab 等于切到一个不存在的落点。
+     */
+    onOpenReposTab: () -> Unit = {},
 ) {
     val loggedProfile = remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -275,6 +282,12 @@ fun ProfileScreen(
     val publicRepos = user?.optLong("public_repos") ?: 0L
 
     var tab by remember { mutableStateOf(ProfileTab.Overview) }
+    // 「主 Tab 显示仓库列表」（设置 → 默认行为管理）：开着时列表住在主界面，个人页不再有这一格。
+    val reposOnMainTab by ReposTabRuntime.enabled.collectAsState()
+    // 开关刚被打开（或宿主仍带着旧的 initialTab 进来）时别停在一个没有入口的 Tab 上 —— 落回概览。
+    LaunchedEffect(reposOnMainTab) {
+        if (reposOnMainTab && tab == ProfileTab.Repositories) tab = ProfileTab.Overview
+    }
     // 宿主带过来的初始 Tab（「首页 → 我的仓库」）：只生效一次，消费后由宿主清空。
     LaunchedEffect(initialTab) {
         initialTab?.let {
@@ -353,6 +366,8 @@ fun ProfileScreen(
                 onLogout = onLogout,
                 onNavigate = { openSubPage(it); Logger.ui("打开「${it.label}」", "Compose") },
                 glass = glassNavigation,
+                // 列表搬去主 Tab 时这一格不在个人页出现（同一能力只在一处）
+                tabs = ProfileTab.entries.filter { it != ProfileTab.Repositories || !reposOnMainTab },
             )
         },
         // 只有个人主页有底部导航；星标 / 设置 / 任务等子页都是全屏页
@@ -448,8 +463,11 @@ fun ProfileScreen(
                                             onEdit = { openSubPage(SubPage.EditProfile) },
                                             onOpenFollowers = { openSubPage(SubPage.Followers) },
                                             onOpenFollowing = { openSubPage(SubPage.Following) },
-                                            // 仓库卡只切 Tab，不新开页：同一份仓库列表已经在下一页里了
-                                            onOpenRepositories = { tab = ProfileTab.Repositories },
+                                            // 仓库卡只切 Tab，不新开页：同一份仓库列表已经在下一页里了；
+                                            // 列表搬去主 Tab 时那一格不在本页，改为交给宿主落到主界面的「仓库」Tab
+                                            onOpenRepositories = {
+                                                if (reposOnMainTab) onOpenReposTab() else tab = ProfileTab.Repositories
+                                            },
                                         )
                                         ProfileTab.Repositories -> ProfileRepositories(repos, reposLoading, onOpenRepo)
                                         ProfileTab.Activity -> ProfileActivity(host, token, login, onOpenRepo)
@@ -800,6 +818,9 @@ private val RepoMiniCardShape: Shape = FloatCardShape
 /**
  * 「仓库」Tab：**搜索是浮层卡、语言筛选收进抽屉**。
  *
+ * 个人页的「仓库」Tab 与主界面的「仓库」Tab（[MyReposTab]）**共用这一份**：
+ * 「主 Tab 显示仓库列表」开着时它由主界面渲染、个人页那枚 Tab 不出现；关掉时回到个人页。
+ *
  * ## 这一版改了什么（1.4.88）
  *
  * | 原状 | 现在 | 为什么 |
@@ -831,7 +852,7 @@ private val RepoMiniCardShape: Shape = FloatCardShape
  * （[com.branchbase.ui.navigation.SpringCoverSwitcher] 的 `rememberSaveableStateHolder`）。
  */
 @Composable
-private fun ProfileRepositories(repos: List<RepoItem>, loading: Boolean, onOpenRepo: (String) -> Unit) {
+internal fun ProfileRepositories(repos: List<RepoItem>, loading: Boolean, onOpenRepo: (String) -> Unit) {
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     // 抽屉是瞬时浮层，不进 Saveable：重建后自动弹出一个半屏面板不是「恢复」，是打扰
@@ -3223,7 +3244,8 @@ private fun profileMoreItems(
 )
 
 /**
- * Profile 页底部导航：3 个主项 + 右侧 ⋮ 手柄，点手柄从**手柄上方**弹出 More 面板。
+ * Profile 页底部导航：主项（概览 / 仓库 / 动态；列表搬去主 Tab 时是 2 项）+ 右侧 ⋮ 手柄，
+ * 点手柄从**手柄上方**弹出 More 面板。
  *
  * 两种材质共用同一份槽位与同一份手柄，只在最后一步分叉：
  * - `glass = true`（设置 → 外观开了「悬浮玻璃导航栏」）：[GlassBar] —— 液态玻璃 + 折射滑块；
@@ -3239,6 +3261,8 @@ private fun ProfileNavigationBar(
     onLogout: () -> Unit,
     onNavigate: (SubPage) -> Unit,
     glass: Boolean = false,
+    /** 这次渲染哪几格：列表搬去主 Tab 时调用方把「仓库」那一格去掉。 */
+    tabs: List<ProfileTab> = ProfileTab.entries,
 ) {
     // 用户意图（手柄图标、日志用它）；面板的进出场由 MoreBubbleHandle 自己托管到动画结束
     var moreExpanded by remember { mutableStateOf(false) }
@@ -3256,7 +3280,7 @@ private fun ProfileNavigationBar(
         )
     }
 
-    val items = ProfileTab.entries.map { t ->
+    val items = tabs.map { t ->
         GlassBarItem(
             icon = t.icon,
             labelRes = t.labelRes,
