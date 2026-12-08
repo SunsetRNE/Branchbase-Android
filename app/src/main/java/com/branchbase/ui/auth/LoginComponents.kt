@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -264,10 +265,15 @@ fun KeyPointTag(role: TintRole, modifier: Modifier = Modifier) {
 }
 
 /**
- * 欢迎页的入口卡：语义牌 + 名称 + 箭头（整卡可点）。
+ * 入口卡：语义牌 + 名称 + 箭头（整卡可点）。
+ *
+ * 欢迎页用它放「授权登录 / 密钥登录」；登录成功后的「提交模式」引导页（`CommitModeGuide.kt`）
+ * 用同一张卡放三档 —— 同一个视觉问题只有这一种写法，调用处只挑语义、不定参数。
  *
  * @param shadowAlpha 阴影层的不透明度。品牌时刻里只有这一层淡入，卡面与内容恒为不透明
  *   （文字不发虚，也不会被对比度体检采到半透明的字）。
+ * @param subtitle 名称下的一行短说明（12sp）。40dp 的牌 + 两行字正好装进 64dp 的卡高，
+ *   所以它不撑高卡片；不用就传 `null`（欢迎页的入口名已经说清是什么）。
  */
 @Composable
 fun LoginEntryCard(
@@ -277,6 +283,7 @@ fun LoginEntryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     shadowAlpha: Float = 1f,
+    subtitle: String? = null,
 ) {
     val press = rememberPressFeedback()
     val shape = RoundedCornerShape(16.dp)
@@ -302,7 +309,11 @@ fun LoginEntryCard(
                 .heightIn(min = 64.dp)
                 .clip(shape)
                 .background(Primer.BackgroundSecondary)
-                .clickable(interactionSource = press.interaction, indication = LocalIndication.current, onClick = onClick)
+                .clickable(
+                    interactionSource = press.interaction,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                )
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -313,13 +324,26 @@ fun LoginEntryCard(
                 Icon(icon, contentDescription = null, tint = role.color(), modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(14.dp))
-            Text(
-                title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Primer.TextPrimary,
-                modifier = Modifier.weight(1f),
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Primer.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        subtitle,
+                        fontSize = 12.sp,
+                        color = Primer.TextTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             Icon(
                 BranchbaseIcons.Filled.ChevronRight,
                 contentDescription = null,
