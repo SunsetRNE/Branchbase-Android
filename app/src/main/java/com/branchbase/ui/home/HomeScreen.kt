@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,9 +43,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.collapse
@@ -63,6 +73,9 @@ import com.branchbase.cache.RepoPrefetcher
 import com.branchbase.core.AccountStore
 import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
+import com.branchbase.uikit.FloatCardRowHeight
+import com.branchbase.uikit.FloatCardShape
+import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
@@ -78,15 +91,27 @@ import com.branchbase.ui.repository.RepoDeepLink
 import com.branchbase.ui.theme.Avatar
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
+import com.branchbase.uikit.theme.CardShadowLevel
 import com.branchbase.uikit.theme.PlaceholderSwap
 import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import org.json.JSONObject
 
 /* 卡片容器语言见 `ui/CardSurface.kt`（1.4.63 抽成共用：首页 + 常用仓库管理页）。 */
+
+/**
+ * 整行搜索的两个尺寸：顶距 10dp + 卡高 48dp。
+ *
+ * 两者之和 [HomeSearchRowHeight] 就是**折叠行程**：内容上抬多少像素，搜索行就让出多少像素
+ * （见 [HomeScreen] 里的 `searchCollapseConnection`），所以行程必须等于这一行真实占的高度。
+ */
+private val HomeSearchRowTopPadding = 10.dp
+private val HomeSearchRowMinHeight = 48.dp
+private val HomeSearchRowHeight = HomeSearchRowTopPadding + HomeSearchRowMinHeight
 
 /** 待处理的一路：这一路一共多少条 + 已解析出来的条目（两者同源同请求）。 */
 private data class TodoWay(val count: Int, val items: List<TodoItem>)
@@ -339,17 +364,52 @@ fun HomeScreen(
     var todoRemembered by remember(bucket) { mutableStateOf(TodoFoldStore.collapsed(context, bucket)) }
     val todoFolded = todoCollapsed(todoState, todoRemembered)
 
+    // 搜索行折叠：**内容上抬时搜索行先吃这段位移（1:1），吃完列表才开始滚**；下拉时反过来 ——
+    // 列表先回到顶，剩下的位移才把搜索行放回来。折叠量是手势位移的函数，所以收缩跟手、不用补间。
+    //
+    // 折叠量只在这个连接里读写；读取点都在布局 / 绘制阶段（[HomeSearchRow] 的 `layout`、
+    // [HomeCompactSearchCard] 的 `layout` + `graphicsLayer`），滚动时**零重组**。
+    val searchRowHeightPx = with(LocalDensity.current) { HomeSearchRowHeight.roundToPx() }
+    var searchCollapsedPx by remember { mutableFloatStateOf(0f) }
+    val searchCollapseConnection = remember(searchRowHeightPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y >= 0f) return Offset.Zero
+                val room = searchRowHeightPx - searchCollapsedPx
+                if (room <= 0f) return Offset.Zero
+                val consumed = (-available.y).coerceAtMost(room)
+                searchCollapsedPx += consumed
+                return Offset(0f, -consumed)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y <= 0f || searchCollapsedPx <= 0f) return Offset.Zero
+                val give = available.y.coerceAtMost(searchCollapsedPx)
+                searchCollapsedPx -= give
+                return Offset(0f, give)
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary),
     ) {
-        // 顶部：大标题 + 头像、整行搜索
-        HomeTitleBar(login = login, avatarUrl = avatarUrl, onProfileClick = onProfileClick)
-        HomeSearchRow(onSearchClick = onSearchClick)
+        // 顶部：大标题 + 头像（收起态的 32dp 小搜索卡也落在这一行）+ 整行搜索（随内容上抬收进顶栏）
+        HomeTitleBar(
+            login = login,
+            avatarUrl = avatarUrl,
+            searchProgress = { (searchCollapsedPx / searchRowHeightPx).coerceIn(0f, 1f) },
+            onProfileClick = onProfileClick,
+            onSearchClick = onSearchClick,
+        )
+        HomeSearchRow(collapsePx = { searchCollapsedPx }, onSearchClick = onSearchClick)
 
         // 内容：待处理 → 进行中 → 我的工作 → 本机 → 常用仓库
-        BranchbaseLazyColumn(modifier = Modifier.fillMaxSize()) {
+        BranchbaseLazyColumn(
+            modifier = Modifier.fillMaxSize().nestedScroll(searchCollapseConnection),
+        ) {
             // ① 待处理：需要你动手的（折叠头 + 展开体在同一个容器里，头就是原来的区块标题）
             item {
                 TodoGroup(
@@ -513,11 +573,25 @@ fun HomeScreen(
     }
 }
 
-/** 顶栏：统一顶栏（标题小卡）+ 头像（32dp，与小卡一行同高）。 */
+/**
+ * 顶栏：统一顶栏（标题小卡）+ 头像（32dp，与小卡一行同高）。
+ *
+ * 中间槽放的是**收起态的小搜索卡**（[HomeCompactSearchCard]）：整行搜索被内容顶进顶栏之后，
+ * 它在这一行里长出来，与标题小卡、头像同高（32dp）。进度 0 时宽度为 0，顶栏与以前一样。
+ */
 @Composable
-private fun HomeTitleBar(login: String, avatarUrl: String?, onProfileClick: () -> Unit) {
+private fun HomeTitleBar(
+    login: String,
+    avatarUrl: String?,
+    searchProgress: () -> Float,
+    onProfileClick: () -> Unit,
+    onSearchClick: () -> Unit,
+) {
     PageHeaderCards(
         title = stringResource(R.string.nav_home),
+        center = {
+            HomeCompactSearchCard(progress = searchProgress, onClick = onSearchClick)
+        },
         actions = {
             // 头像（32dp 圆）—— 统一组件：本地缓存优先 + 按尺寸取图 + 首字母占位
             Avatar(
@@ -532,29 +606,92 @@ private fun HomeTitleBar(login: String, avatarUrl: String?, onProfileClick: () -
     )
 }
 
-/** 整行搜索入口：48dp、圆角 12dp、中性填充底、占位 15sp（不再像一个列表行）。 */
+/**
+ * 收起态的小搜索卡：**与标题小卡、头像同一行、同样 32dp 高**（[FloatCardRowHeight] / [FloatCardShape]）。
+ *
+ * 宽度吃满「首页」小卡与头像之间的空位（两侧各留 8dp，与顶栏其它卡距一致）；
+ * 宽度与不透明度都跟着折叠进度走（0 → 1），进度在**布局与绘制阶段**读，滚动时零重组。
+ * 卡面与搜索页那枚搜索卡同构：语义图标牌（蓝）+ 占位文案 13sp。
+ */
 @Composable
-private fun HomeSearchRow(onSearchClick: () -> Unit) {
-    Row(
+private fun HomeCompactSearchCard(progress: () -> Float, onClick: () -> Unit) {
+    FloatingCardButton(
+        onClick = onClick,
+        modifier = Modifier
+            .layout { measurable, constraints ->
+                val p = progress().coerceIn(0f, 1f)
+                val target = if (constraints.hasBoundedWidth) (constraints.maxWidth * p).roundToInt() else 0
+                val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = target))
+                layout(target, placeable.height) { placeable.place(0, 0) }
+            }
+            // 卡面自己也要吃满这段宽度：只给上限的话，卡会按内容收缩、右边留一条空白带
+            .fillMaxWidth()
+            .graphicsLayer { alpha = progress().coerceIn(0f, 1f) },
+        shape = FloatCardShape,
+        level = CardShadowLevel.Subtle,
+        contentPadding = PaddingValues(horizontal = 9.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(FloatCardRowHeight),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TintChip(BranchbaseIcons.Filled.Search, role = TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
+            Spacer(Modifier.width(7.dp))
+            Text(
+                stringResource(R.string.hint_search_github),
+                fontSize = 13.sp,
+                color = Primer.TextTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * 整行搜索入口：48dp、圆角 12dp、中性填充底、占位 15sp（不再像一个列表行）。
+ *
+ * 折叠：`collapsePx` 是「已经被内容顶上去多少像素」。容器高度 = 整行高度 − 折叠量，
+ * 内容**跟着底边一起往上走**（被内容顶着滑进顶栏下面），容器按自己的边界裁切；
+ * 同时整体按进度淡出，末段只剩一条细边时不至于像被硬切。
+ * 折叠量在布局 / 绘制阶段读，滚动时零重组。
+ */
+@Composable
+private fun HomeSearchRow(collapsePx: () -> Float, onSearchClick: () -> Unit) {
+    val fullPx = with(LocalDensity.current) { HomeSearchRowHeight.roundToPx() }
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(top = 10.dp)
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Primer.Gray100)
-            .clickable { onSearchClick() }
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clipToBounds()
+            .graphicsLayer { alpha = 1f - (collapsePx() / fullPx).coerceIn(0f, 1f) }
+            .layout { measurable, constraints ->
+                val shown = (fullPx - collapsePx()).roundToInt().coerceIn(0, fullPx)
+                // 内容按**整行**量（不压扁），只把容器收矮并裁掉上半
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, shown) { placeable.place(0, shown - placeable.height) }
+            },
     ) {
-        Icon(
-            BranchbaseIcons.Filled.Search,
-            contentDescription = stringResource(R.string.action_search),
-            tint = Primer.IconSecondary,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(stringResource(R.string.hint_search_github), fontSize = 15.sp, color = Primer.TextTertiary)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = HomeSearchRowTopPadding)
+                .heightIn(min = HomeSearchRowMinHeight)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Primer.Gray100)
+                .clickable { onSearchClick() }
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                BranchbaseIcons.Filled.Search,
+                contentDescription = stringResource(R.string.action_search),
+                tint = Primer.IconSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(stringResource(R.string.hint_search_github), fontSize = 15.sp, color = Primer.TextTertiary)
+        }
     }
 }
 

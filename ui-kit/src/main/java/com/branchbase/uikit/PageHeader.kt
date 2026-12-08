@@ -53,6 +53,9 @@ import com.branchbase.uikit.theme.CardShadowLevel
  * @param titleAccessory 紧跟标题的附件（未读徽标 / 条数胶囊），画在标题卡**内部**、标题右侧。
  * @param backIcon 返回图标；图片查看器这类「关闭即返回」的页面换成自己的关闭图标。
  * @param backEnabled 返回是否可点（提交中 / 忙碌态用），不可点时卡面仍在、不响应。
+ * @param center 标题卡与右侧动作之间的「中间卡」槽（首页：随列表上抬收进来的小搜索卡）。
+ *               宽度 = 两者之间剩下的空位，要多少自己拿（`layout` / `fillMaxWidth(fraction)`）；
+ *               默认空槽量出来是 0×0，其余页面的顶栏与以前逐像素相同。
  * @param actions 右侧动作，原样渲染、钉在右缘。
  */
 @Composable
@@ -66,6 +69,7 @@ fun PageHeaderCards(
     backIcon: ImageVector = BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
     backEnabled: Boolean = true,
     contentPadding: PaddingValues = PageHeaderPadding,
+    center: @Composable () -> Unit = {},
     actions: @Composable () -> Unit = {},
 ) {
     Row(
@@ -94,10 +98,25 @@ fun PageHeaderCards(
                     maxWidth = (constraints.maxWidth - actionsWidth - gap).coerceAtLeast(0),
                 ),
             )
-            val height = maxOf(titlePlaceable.height, actionsHeight)
-            val width = if (constraints.hasBoundedWidth) constraints.maxWidth else titlePlaceable.width + actionsWidth + gap
+            // 中间槽：吃标题卡与右侧动作之间剩下的空位（标题卡跟文字走、动作钉右缘，两者都不会被它挤动）。
+            // 空槽量出来是 0×0，放在标题卡右侧 8dp 处 —— 与没有这个槽时逐像素相同。
+            val centerGap = PageHeaderGap.roundToPx()
+            val centerMax = (constraints.maxWidth - titlePlaceable.width - actionsWidth - gap - centerGap)
+                .coerceAtLeast(0)
+            val centerPlaceables = subcompose(PageHeaderSlot.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically) { center() }
+            }.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = centerMax)) }
+            val centerWidth = centerPlaceables.maxOfOrNull { it.width } ?: 0
+            val centerHeight = centerPlaceables.maxOfOrNull { it.height } ?: 0
+            val height = maxOf(titlePlaceable.height, actionsHeight, centerHeight)
+            val width = if (constraints.hasBoundedWidth) {
+                constraints.maxWidth
+            } else {
+                titlePlaceable.width + centerGap + centerWidth + actionsWidth + gap
+            }
             layout(width, height) {
                 titlePlaceable.placeRelative(0, (height - titlePlaceable.height) / 2)
+                centerPlaceables.forEach { it.placeRelative(titlePlaceable.width + centerGap, (height - it.height) / 2) }
                 actionPlaceables.forEach { it.placeRelative(width - it.width, (height - it.height) / 2) }
             }
         }
@@ -141,8 +160,8 @@ fun PageHeaderBackCard(
 /** 返回卡与标题卡之间、标题卡与右侧动作之间的间距：8dp。 */
 private val PageHeaderGap = 8.dp
 
-/** [SubcomposeLayout] 的两个槽位。 */
-private enum class PageHeaderSlot { Title, Actions }
+/** [SubcomposeLayout] 的三个槽位。 */
+private enum class PageHeaderSlot { Title, Center, Actions }
 
 /**
  * 标题卡：与返回卡同一套小卡形状与阴影，**不可点**（没有动作，套按钮会被读屏念成按钮）。
