@@ -304,13 +304,13 @@ Canvas 绘制 lambda），它们改用 `TintRole` 角色表 / 在 composable 里
 |------|------|------|--------|
 | 选中态颜色 | `selectionColor(selected, on, off)` | 180ms | 底部导航（普通 / 玻璃球 / 侧边气泡 / 仓库底栏）、个人页气泡 Tab、筛选 chip、分段控件、日志过滤按钮、设置单选行、Issue 筛选胶囊、反应 chip |
 | 出现 / 消失 | `revealEnter()` / `revealExit()` | 220ms 展开 + 淡入 | 多选工具栏、撤销条、分组展开、阶段预取横幅 |
-| 气泡弹层 | `bubbleEnter()` / `bubbleExit(origin)` | 180ms 锚点缩放 + 淡入 | 个人页 More 气泡、侧边气泡导航 |
+| 气泡弹层 | `bubbleEnter()` / `bubbleExit(origin)` | 180ms 锚点缩放 + 淡入 | 个人页 More 气泡、侧边气泡导航、消息页图标长按提示气泡（`HintTooltip`） |
 | 按下反馈 | `rememberPressFeedback()` | 120ms 缩到 0.94 | 个人页气泡手柄与主项、气泡条目、侧边气泡手柄、Git 气泡手柄、**登录页主 / 次按钮** |
 | **异步动作挂起态** | `AsyncActionLabel(busy, …)` | 旧标签 80ms 退干净 → 新标签延迟 80ms、160ms 进 | 登录页主 / 次按钮、密钥提交按钮 |
 | **异步结果提示** | `revealEnter()` / `revealExit()`（复用出现/消失） | 220ms 展开 + 淡入 | 密钥校验失败原因（输入框同时 `isError = true`） |
 | 图标形态切换 | `AnimatedStateIcon(icon, …)` | 200ms 交叉淡入 + 缩放 | 筛选 ↔ 关闭、全选 ↔ 取消、Git 手柄 ↔ 关闭 |
 | 图标形态切换（**结构可对应**） | `AnimatedMorphIcon(pair, target, …)` | 弹簧（默认 ζ=1.00，不过冲） | 检索页：下拉箭头 ↓⇄↑、高级筛选 +/−、过滤按钮（后者按台账降级回上一行） |
-| 数量徽标 | `CountBadge(count, …)` | 220ms 缩放淡入 | 底部导航未读数（含清零时的淡出） |
+| 数量徽标 | `CountBadge(count, …)`（形状与 `99+` 规则走 `:ui-kit` 的 `RoundCountBadge` / `countBadgeLabel`） | 220ms 缩放淡入 | 底部导航未读数（含清零时的淡出） |
 | 骨架屏微光 | `shimmerAlpha()` | 700ms 呼吸 | 通知骨架、搜索骨架（此前通知页是死灰块） |
 | **骨架 → 内容替换**（页面级） | `PlaceholderSwap(loading, skeleton, content)` | 延迟 120ms 现身 + 骨架 120ms 退 / 内容 160ms 进 | 动态页五个分区（统计卡 / 类型分布 / 热力 / 时间线）、贡献墙 |
 | **浮层占位**（面板 / 弹窗） | `PlaceholderSwap(…, skeletonDelayMs = 0)` 或直接 `SkeletonRows(rows, rowHeight)` | **不延迟**；容器高度固定，骨架/空态/内容同尺寸 | Git 气泡面板四档、提交图 / 引用树 / 文件历史、本地仓库「＋拉取仓库」与分支选择弹窗 |

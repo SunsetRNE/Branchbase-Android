@@ -89,6 +89,7 @@ import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
+import com.branchbase.uikit.RoundCountBadge
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -124,8 +125,8 @@ import kotlinx.coroutines.withContext
  * 退回一版：上一版用右下角悬浮球 + 锚定弹窗承载全部筛选维度，球与面板之间靠一枚 45° 小箭头
  * 互相指认，而列表被它们反复遮挡。现在改用全 App 已经收敛的原语重建：
  *
- * - 顶栏下面一行**三张语义图标小卡**（筛选 / 刷新 / 已读，[NotifActionRow]），
- *   与仓库页「星标 / 复刻 / 关注」同构 → 悬浮球删除；
+ * - 标题行右侧**三枚纯图标按钮**（筛选 / 刷新 / 已读，[NotifActionRow]；点击做动作、长按出提示气泡），
+ *   图标牌与仓库页「星标 / 复刻 / 关注」同源 → 悬浮球删除；
  * - 点「筛选」升起 `CardDrawer` 抽屉（[NotifFilterDrawer]），里面是
  *   `CardSegments` 分段弹簧控件 + 搜索卡 + 方块标签 + 高密度浮层行；
  * - 搜索（标题 / 仓库名）常驻抽屉顶部，改一个字列表就变（只过滤**渲染**，不过滤操作口径）；
@@ -1501,14 +1502,14 @@ fun NotificationScreen(
 // ───────────────────────────────── 顶部栏 ─────────────────────────────────
 
 /**
- * 消息页顶部：**标题行 + 三语义图标动作条**。
+ * 消息页顶部：**只有一行** —— 左边「消息」标题 + 未读徽标，右边筛选 / 刷新 / 已读三枚图标。
  *
- * 标题行只留「消息 + 未读胶囊」（与首页「晚上好，xxx」同一条视觉基线）；
- * 三个动作（筛选 / 刷新 / 已读）下移到一行语义图标小卡里 —— 它们不再是「顶栏右侧的两个
- * 灰图标」，而是与仓库页「星标 / 复刻 / 关注」同一种可点卡片，点哪里一目了然，也顺手
- * 顶掉了原先右下角那颗悬浮球。
+ * 标题行下面原先还有一行三张等宽的动作卡（[NotifActionRow]，34dp 高），整行让给了列表：
+ * 三枚动作压成纯图标并进标题行右侧，与标题、未读徽标同一条基线。
  *
- * 已读卡上带未读数：这是「还剩多少条要清」的即时读数，比顶栏一颗纯文字按钮更有信息量。
+ * 未读徽标是**圆形**的（1~2 位正圆、`99+` 退化成胶囊，见 `RoundCountBadge`），0 时不显示；
+ * 三枚图标各自的计数在右上角角标上（筛选 = 生效维度数、已读 = 未读数），点击做动作、
+ * 长按出提示气泡。
  */
 @Composable
 private fun TopBar(
@@ -1519,31 +1520,25 @@ private fun TopBar(
     onRefresh: () -> Unit,
     onMarkAllRead: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.nav_messages), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
-            // 未读胶囊徽标：0 时不显示
-            if (unread > 0) {
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Primer.Blue500)
-                        .padding(horizontal = 7.dp, vertical = 1.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        if (unread > 99) "99+" else "$unread",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                }
-            }
+    Row(
+        // 右侧只留 10dp：图标命中区 34dp 里牌占 22dp（左右各留 6dp），10 + 6 = 16dp，
+        // 牌的右边缘与标题的左内边距对齐
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.nav_messages), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
+        // 未读徽标：0 时不显示
+        if (unread > 0) {
+            Spacer(Modifier.width(8.dp))
+            RoundCountBadge(
+                count = unread,
+                containerColor = Primer.Blue500,
+                contentColor = Color.White,
+                size = 18.dp,
+                fontSize = 11.sp,
+            )
         }
+        Spacer(Modifier.weight(1f))
         NotifActionRow(
             unread = unread,
             activeDims = activeDims,
@@ -1552,7 +1547,6 @@ private fun TopBar(
             onRefresh = onRefresh,
             onMarkAllRead = onMarkAllRead,
         )
-        Spacer(Modifier.height(6.dp))
     }
 }
 

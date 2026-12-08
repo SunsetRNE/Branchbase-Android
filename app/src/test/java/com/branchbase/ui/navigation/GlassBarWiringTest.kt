@@ -1,5 +1,6 @@
 package com.branchbase.ui.navigation
 
+import com.branchbase.uikit.countBadgeLabel
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.R
 import java.io.File
@@ -128,6 +129,8 @@ class GlassBarWiringTest {
 
     @Test
     fun `角标数字 99 以上收成 99+`() {
+        // 规则本身收在 :ui-kit 的 `RoundCountBadge.kt`（消息页标题徽标与图标角标共用同一份），
+        // 这里仍然钉行为：底栏角标与那两处必须写出同一个字。
         assertEquals("1", countBadgeLabel(1))
         assertEquals("12", countBadgeLabel(12))
         assertEquals("99", countBadgeLabel(99))

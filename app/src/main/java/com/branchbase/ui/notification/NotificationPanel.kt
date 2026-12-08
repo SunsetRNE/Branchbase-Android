@@ -16,12 +16,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,6 +59,8 @@ import com.branchbase.uikit.CardSegments
 import com.branchbase.uikit.DrawerOptionRow
 import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
+import com.branchbase.uikit.HintTooltip
+import com.branchbase.uikit.RoundCountBadge
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -78,7 +81,7 @@ import com.branchbase.theme.color
  *
  * | 旧 | 新 | 复用的既有组件 |
  * |---|---|---|
- * | 悬浮球（Tune ✕ 两态） | 顶栏下面一行**三张语义图标小卡**（筛选 / 刷新 / 已读） | `FloatingCardButton` + `TintChip`（= 仓库页「星标 / 复刻 / 关注」三连） |
+ * | 悬浮球（Tune ✕ 两态） | **标题行右侧三枚纯图标按钮**（筛选 / 刷新 / 已读；点击做动作、长按出提示气泡） | `TintChip` + `HintTooltip` + `RoundCountBadge`（= 仓库页「星标 / 复刻 / 关注」三连的图标牌那一半） |
  * | 锚定弹窗（`NotifScrim` + `NotifPanelAnimated` + 圆角卡片 + 箭头） | **贴底抽屉** | `CardDrawer`（个人页语言筛选、搜索页选项同一份） |
  * | 面板里的自定义分段控件 `CategorySegment` | **分段弹簧控件** | `CardSegments`（ζ=0.72 / 420 的滑动胶囊） |
  * | 面板里的胶囊芯片 `PanelChip` | **方块标签** | 仓库选择抽屉的筛选标签（6dp 圆角 / 10sp / 12% 底） |
@@ -92,20 +95,23 @@ import com.branchbase.theme.color
  * 不随「卡片化」一起被抹掉。
  */
 
-// ───────────────────────────── 顶栏：三语义图标动作条 ─────────────────────────────
+// ───────────────────────────── 顶栏：标题行右侧的三枚图标动作 ─────────────────────────────
 
 /**
- * 筛选 / 刷新 / 已读 三连：三张等宽浮层小卡，每张一枚语义图标牌。
+ * 筛选 / 刷新 / 已读 三连：**三枚纯图标按钮**，并排放在标题行右侧（与「消息」标题、
+ * 未读徽标同一条基线），把标题行下面那一整行让给列表。
  *
- * 布局与仓库页的「星标 / 复刻 / 关注」完全同构（`Row` + `spacedBy(6.dp)` + 每张 `weight(1f)`），
- * 因为这一行承担的是**同一种东西**：这个页面上最常用的三个动作。
+ * 上一版是标题行下面一行三张等宽的浮层小卡（`FloatingCardButton` + 18dp 图标牌 + 10.5sp 文案），
+ * 它与仓库页「星标 / 复刻 / 关注」同构，但在这个页面上要占掉 34dp 的整行。压成图标后：
  *
- * - 卡高 34dp：与仓库页动作卡的 36dp 只差 2dp，是因为这里还要在标题行下面留出列表的空间，
- *   而图标牌 + 一行 10.5sp 的字实际只要 30dp；
- * - 筛选卡带**生效维度数**（取代旧悬浮球右上角的角标）：0 时不显示，免得三张卡看起来不一样高；
- * - 打开抽屉时筛选卡换成 ✕ 且牌色降为 `EMPHASIS`（与列表的「关掉我」呼应）；
- * - 已读在未读为 0 时整张卡变灰且点不动（`enabled = false`），不隐藏 —— 隐藏会让这一行
- *   在两态之间重新排版。
+ * - 图标牌回到全 App 的标准尺寸（22dp / 圆角 7dp / 图标 13dp，`TintChip` 默认值），
+ *   命中区 34dp（牌外留 6dp，三枚并排时牌与牌之间自然留 12dp，不用再写间距）；
+ * - **点击做动作、长按看提示**（[HintTooltip]）：图标没有文字标签了，「这颗是干什么的」
+ *   靠长按气泡补 —— 与仓库页三连「点击做动作、长按看列表」是同一种两层交互；
+ * - 计数从卡片上的小字挪到**图标右上角的圆形角标**（[RoundCountBadge]）：
+ *   筛选带生效维度数（0 不显示），已读带未读数（0 不显示 —— 角标写「0」是噪声，
+ *   「已经没有未读了」由点击后的 toast 说明，见 `NotificationScreen` 的 `onMarkAllRead`）；
+ * - 打开抽屉时筛选图标换成 ✕ 且牌色降为 `EMPHASIS`（与列表的「关掉我」呼应）。
  */
 @Composable
 fun NotifActionRow(
@@ -117,79 +123,98 @@ fun NotifActionRow(
     onMarkAllRead: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        ActionCard(
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        NotifIconAction(
             icon = if (filterOpen) BranchbaseIcons.Filled.Close else BranchbaseIcons.Filled.Tune,
             role = if (filterOpen) TintRole.EMPHASIS else TintRole.ACCENT,
-            label = stringResource(R.string.label_filter),
+            hint = stringResource(R.string.label_filter),
             count = activeDims.takeIf { it > 0 },
+            // 筛选生效是「有口径在起作用」，不是告警 → 主色
+            badgeColor = Primer.Blue500,
             onClick = onFilter,
         )
-        ActionCard(
+        NotifIconAction(
             icon = BranchbaseIcons.Filled.Refresh,
             role = TintRole.NEUTRAL,
-            label = stringResource(R.string.action_refresh),
+            hint = stringResource(R.string.action_refresh),
             count = null,
+            badgeColor = Primer.Blue500,
             onClick = onRefresh,
         )
-        ActionCard(
+        NotifIconAction(
             icon = BranchbaseIcons.Filled.DoneAll,
             role = TintRole.DONE,
-            label = stringResource(R.string.state_read),
-            // 计数**恒显示**（含 0）：上一版 0 时连徽标一起藏起来、卡还变灰点不动，
-            // 用户看到的是「这颗按钮坏了」而不是「已经没有未读了」。
-            count = unread,
+            hint = stringResource(R.string.action_mark_read),
+            count = unread.takeIf { it > 0 },
+            // 未读数与底栏角标同一个角色（红 = 还有没读的）
+            badgeColor = Primer.Red500,
             onClick = onMarkAllRead,
         )
     }
 }
 
-/** 一枚动作卡：`cardSurface` + 语义图标牌 + 文案（+ 计数），整张卡是点击目标。 */
+/**
+ * 一枚图标动作：语义图标牌（22dp）+ 右上角计数角标；点击做动作，长按出提示气泡。
+ *
+ * ## 角标为什么不是 `HintTooltip` 的 `content` 的一部分
+ *
+ * `HintTooltip` 的锚点为了把按压反馈裁成圆，在手势节点之前挂了 `clip(CircleShape)`（34dp 的圆）。
+ * 角标压在 22dp 牌的右上角上、中心落在牌的角上，它的外侧角点离圆心约 21dp —— 超出半径 17dp 的
+ * 裁剪圆，于是被削成**水滴形**（真机截图：筛选生效时的蓝色角标）。所以角标必须画在
+ * **被裁剪的锚点之外**（[NotifIconBadge]），这一层盒子不裁剪。
+ *
+ * 读屏：图标带 [hint] 作为 `contentDescription`（有角标时把数字一起念）；长按动作由
+ * `onLongClickLabel` 暴露成同一个名字。
+ */
 @Composable
-private fun RowScope.ActionCard(
+private fun NotifIconAction(
     icon: ImageVector,
     role: TintRole,
-    label: String,
+    hint: String,
     count: Int?,
+    badgeColor: Color,
     onClick: () -> Unit,
-    enabled: Boolean = true,
 ) {
-    FloatingCardButton(
-        onClick = { if (enabled) onClick() },
-        shape = FloatCardShape,
-        level = CardElevation,
-        modifier = Modifier.weight(1f).height(34.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(34.dp)) {
+        HintTooltip(
+            hint = hint,
+            onClick = onClick,
+            modifier = Modifier.matchParentSize(),
+        ) {
             TintChip(
                 icon = icon,
-                role = if (enabled) role else TintRole.NEUTRAL_SUBTLE,
-                size = 18.dp,
-                corner = 6.dp,
-                iconSize = 11.dp,
+                role = role,
+                size = 22.dp,
+                corner = 7.dp,
+                iconSize = 13.dp,
+                contentDescription = count?.let { "$hint $it" } ?: hint,
             )
-            Spacer(Modifier.width(5.dp))
-            Text(
-                label,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (enabled) Primer.TextPrimary else Primer.TextTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        }
+        if (count != null) NotifIconBadge(count = count, color = badgeColor)
+    }
+}
+
+/**
+ * 右上角计数角标：与牌同大的一层盒子里、压在牌的右上角上。
+ *
+ * **不要**把它挪进 `HintTooltip` 的 `content` 里 —— 那个锚点被 `clip(CircleShape)` 裁成圆，
+ * 压在牌角上的角标会被削成水滴形（理由见 [NotifIconAction]）。这一层不接手势，
+ * 点在角标上的触摸会穿过它落到下面的锚点上。
+ */
+@Composable
+private fun BoxScope.NotifIconBadge(count: Int, color: Color) {
+    // 与牌同大、同样在命中区里居中 —— 角标因此仍以「牌的角」为基准，不用写死命中区里的偏移
+    Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(22.dp)) {
+            RoundCountBadge(
+                count = count,
+                containerColor = color,
+                contentColor = Color.White,
+                size = 14.dp,
+                fontSize = 9.sp,
+                // 角标中心压在牌的角上：(22 − 14) / 2 = 4dp
+                modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp),
             )
-            if (count != null) {
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    if (count > 99) "99+" else "$count",
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (enabled) Primer.TextTertiary else Primer.Gray300,
-                )
-            }
         }
     }
 }

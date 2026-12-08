@@ -650,6 +650,34 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       侧轨本体与 ③ 段全程可见；点浮层外只收浮层（正文不动）；返回键先收浮层、再收侧轨；侧轨拖到左边后浮层镜像到右侧（验完已拖回右边）。
       **未验**：深色主题、英文长文案的省略、不可用项的原因提示条压在浮层上的效果、TalkBack。
 
+㉕ **消息页顶栏收成一行：三枚图标按钮 + 圆形徽标 + 长按提示气泡**（2026-12-08，versionCode 493）：
+   ① **用户裁决**（真机截图 + 六条回答）：消息数量提示从胶囊改**圆**；筛选 / 刷新 / 已读从标题行下面一行三张等宽文字卡
+      压成**纯图标按钮**、挪到右上角与标题平齐；**长按出气泡提示**、点击做动作或召唤抽屉；计数做成图标右上角小角标；
+      1~2 位保持正圆、`99+` 退化成胶囊；底栏红点一起改圆；抽屉打开时筛选图标保留 ✕；多选态顶栏不动。
+   ② **实现**：`TopBar` 收成一行（标题 + `RoundCountBadge` 在左、三枚 `NotifIconAction` 在右），
+      原来那行 34 dp 的动作卡整行让给列表；图标牌回到标准 22 dp / 圆角 7 dp / 图标 13 dp，命中区 34 dp。
+      新增 `:ui-kit` 两个原语：`RoundCountBadge`（1~2 位正圆、`99+` 胶囊；数字按**字形墨迹**居中）与
+      `HintTooltip`（长按气泡：点击做动作、长按给一句说明，驻留 1.5 s；`Primer.Gray900` + `Primer.OnEmphasis`，
+      进出走 `bubbleEnter/Exit`）。底栏 `CountBadge` 改走同一个 `RoundCountBadge`（形状与 `99+` 规则收成一份）。
+   ③ **两处真机缺陷与修法**（都是用户截图指出来的）：
+      - **角标被削成水滴形**：锚点为把按压反馈裁成圆挂了 `clip(CircleShape)`（34 dp 的圆），压在牌角上的角标
+        外侧角点（约 21 dp）超出半径 17 dp 的裁剪圆 → 角标拆成 `NotifIconBadge` 画在**被裁剪的锚点之外**。
+      - **气泡位置两版都不对**：其一，`Popup` 的锚点是「`Popup` 调用所在的布局节点」，写成锚点的兄弟时以**整行**为锚
+        （长按最左那颗、气泡出现在中间那颗头顶）；其二，改用 `onGloballyPositioned` + `boundsInWindow()` 显式给锚点后
+        水平对上了、垂直仍偏低约 24 dp（`Popup` 是独立窗口，`params.y` 与 `boundsInWindow()` 不在同一坐标系，
+        且首帧传进来的 `popupContentSize` 可能只有内边距那么高）→ 气泡改画在**本组合里**
+        （锚点外层盒子的子项 + `offset`，尺寸用 `TextMeasurer` 自己量），不跨窗口、不换坐标系。
+      - 数字**偏下**：`Box(contentAlignment = Center)` 居中的是行盒不是墨迹，行盒上方要为汉字与声调留一截，
+        11 sp 的 `1` 于是落在 18 dp 圆的底边 → 排版后取字形轮廓的包围盒（`getPathForRange`）把它挪到圆心，与字体无关。
+   ④ **钉子**：新增 `NotificationHeaderWiringTest` 9 条（顶栏只有一行 / 徽标走圆形原语 / 三枚都是图标按钮 /
+      筛选保留 ✕ / 角标画在裁剪圈之外 / 0 不画 / 气泡不跨窗口且自己量尺寸 / 底栏共用同一个徽标）与
+      `RoundCountBadgeTest` 4 条（`99+` 规则 / 圆与胶囊的分界 / 墨迹居中）；`GlassBarWiringTest` 的
+      `countBadgeLabel` 改从 `:ui-kit` 取（实现搬了，行为钉子不动）。
+   ⑤ **实测**：`:app` + `:ui-kit` 单测全绿（`RoundCountBadgeTest` 4 / `NotificationHeaderWiringTest` 9）、
+      `check-i18n --min-coverage 100` 通过、`assembleDebug` 通过；**无 Rust 改动**。
+      **真机已验**（用户截图 + 本会话截图）：角标是完整圆、数字在圆心、抽屉升起时筛选图标换 ✕ 且牌色降档、
+      长按气泡落在被按的那颗图标正上方且不压图标牌。**未验**：深色主题、英文、`99+` 胶囊形态、TalkBack。
+
 ### 2.0.1
 
 `v2.0.1` 正式版：把 382–423 的 beta 线收束为正式版（`build-release.yml` 按 `versionName` 生成 tag `v2.0.1`）。
@@ -2285,7 +2313,16 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：492 → 424）
+## 三、`versionCode` 流水（当前：493 → 424）
+
+- **493**：**消息页顶栏收成一行：三枚图标按钮 + 圆形徽标 + 长按提示气泡**（用户 2026-12-08 六条裁决）——
+  标题行下面那行三张等宽文字卡（34 dp）压成纯图标按钮并进标题行右侧，整行让给列表；消息数量提示与底栏角标都改**圆**
+  （1~2 位正圆、`99+` 胶囊，数字按字形墨迹居中 —— 行盒居中会让数字贴着圆底）；计数做图标右上角角标（筛选蓝 / 已读红，0 不画）；
+  长按出气泡提示（**本组合自绘，不开 `Popup` 窗口** —— 它的锚点与坐标系两次都算错：先是以整行为锚，再是垂直偏低约 24 dp）；
+  新增 `:ui-kit` 的 `RoundCountBadge` / `HintTooltip` 与 `NotificationHeaderWiringTest` 9 条 / `RoundCountBadgeTest` 4 条；
+  `:app` + `:ui-kit` 单测全绿、`check-i18n` 通过、`assembleDebug` 通过；无 Rust 改动；**真机已验**
+  （角标圆 / 数字居中 / 抽屉 ✕ / 气泡在被按图标正上方），深色与英文未验。见 §二 2.0.2 ㉕。
+  **只 +1**：单条 UI 改造，不抬 `versionName`。
 
 - **492**：**「更多」浮层：贴轨不盖轨、无大白底、带底色图标**（用户 2026-12-08 定稿）—— Material `DropdownMenu` 从「更多」那一格往左上长出
   一整块白底、把 ③ 段动作与握柄全盖住；改成根层自绘的浮层 `RailMoreMenuHost`：贴侧轨内侧（`RailWidth + RailEdgeGap`）、底对齐让位线、

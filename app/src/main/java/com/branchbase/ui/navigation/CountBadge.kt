@@ -6,35 +6,22 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.branchbase.theme.Primer
+import com.branchbase.uikit.RoundCountBadge
 import com.branchbase.uikit.theme.ElementMotion
 import com.branchbase.uikit.theme.MotionRuntime
 
 /**
- * 角标上的字（纯函数，便于单测）：三位数起收成 `99+`。
- *
- * 16dp 高的胶囊里放 4 个字符就会撑破圆角，而 `1000+` 与 `99+` 对用户是同一个意思。
- * 实心悬浮栏与玻璃栏共用这一个（[CountBadge]），两处各写一份迟早会一个 `99+`、一个 `100+`。
- */
-internal fun countBadgeLabel(count: Int): String = if (count > 99) "99+" else "$count"
-
-/**
  * 数量 badge（通用组件，可叠加到任意导航变体）。
  *
- * 规格：16dp 高胶囊，红底白字 10sp。出现/消失带缩放淡入淡出 ——
- * 未读数从 0 变 1 是很高频的事件，硬切会显得整条导航栏「抖了一下」。
+ * 规格：16dp 的**圆**（1~2 位；`99+` 退化成胶囊，见 `RoundCountBadge`），红底白字 10sp。
+ * 出现/消失带缩放淡入淡出 —— 未读数从 0 变 1 是很高频的事件，硬切会显得整条导航栏「抖了一下」。
+ *
+ * 形状与「三位数起收成 `99+`」都由 `:ui-kit` 的 `RoundCountBadge` / `countBadgeLabel` 承担：
+ * 消息页标题徽标与图标角标用的是同一份，底栏不再自己写一遍。
  */
 @Composable
 fun CountBadge(
@@ -52,18 +39,10 @@ fun CountBadge(
             fadeOut(tween(badgeMs)),
         modifier = modifier,
     ) {
-        Box(
-            modifier = Modifier
-                .background(Primer.Red500, RoundedCornerShape(8.dp))
-                .padding(horizontal = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                countBadgeLabel(count),
-                color = Color.White,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
+        RoundCountBadge(
+            count = count,
+            containerColor = Primer.Red500,
+            contentColor = Color.White,
+        )
     }
 }
