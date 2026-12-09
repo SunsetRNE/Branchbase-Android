@@ -304,7 +304,7 @@ Canvas 绘制 lambda），它们改用 `TintRole` 角色表 / 在 composable 里
 |------|------|------|--------|
 | 选中态颜色 | `selectionColor(selected, on, off)` | 180ms | 底部导航（普通 / 玻璃球 / 侧边气泡 / 仓库底栏）、个人页气泡 Tab、筛选 chip、分段控件、日志过滤按钮、设置单选行、Issue 筛选胶囊、反应 chip |
 | 出现 / 消失 | `revealEnter()` / `revealExit()` | 220ms 展开 + 淡入 | 多选工具栏、撤销条、分组展开、阶段预取横幅 |
-| 气泡弹层 | `bubbleEnter()` / `bubbleExit(origin)` | 180ms 锚点缩放 + 淡入 | 个人页 More 气泡、侧边气泡导航、消息页图标长按提示气泡（`HintTooltip`） |
+| 气泡弹层 | `bubbleEnter()` / `bubbleExit(origin)` | 180ms 锚点缩放 + 淡入 | 个人页 More 气泡、侧边气泡导航、消息页图标长按提示气泡（`HintTooltip`；由根层 `BubbleHost` 画，落位自适应：上方放不下翻下方、横向夹进窗口，原点随落位翻转） |
 | 按下反馈 | `rememberPressFeedback()` | 120ms 缩到 0.94 | 个人页气泡手柄与主项、气泡条目、侧边气泡手柄、Git 气泡手柄、**登录页主 / 次按钮** |
 | **异步动作挂起态** | `AsyncActionLabel(busy, …)` | 旧标签 80ms 退干净 → 新标签延迟 80ms、160ms 进 | 登录页主 / 次按钮、密钥提交按钮 |
 | **异步结果提示** | `revealEnter()` / `revealExit()`（复用出现/消失） | 220ms 展开 + 淡入 | 密钥校验失败原因（输入框同时 `isError = true`） |

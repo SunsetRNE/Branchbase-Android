@@ -218,6 +218,27 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    502 的形变口径真源在 `ui-design.md` §3 / §4，那份功能规格里原本连仓库 Tab 本身都没有索引（498 落地时漏了），
    这次一并补上：共用一份列表本体 + 落点开关一行、形变一行并指向真源。只改文档，无源码变化。
 
+⑨ **长按提示气泡改成自适应，并移到根层宿主**（2026-12-09，versionCode 504，用户裁决「根层宿主 / 只做上下翻转 + 横向夹窗口 +
+   尺寸不受锚点约束 / 宿主缺失就崩 / 长文案换别的组件」）：
+   真机截图（`2.1.2-20261209-0144-f9ac9d7-Beta` / OnePlus PJD110 / Android 16）量出两处错：
+   ① 气泡**永远画在锚点正上方**，而消息页顶栏的锚点离页面内容上沿（状态栏内缩那条线）只有 8dp，气泡整段越过去被内容区裁掉，
+      只剩底部约 6dp 露出来、**文字一个字看不到**；
+   ② 气泡盒子用 `Modifier.size`（默认 `enforceIncoming = true`），被锚点那 34dp 夹住 —— 量出来 148px 的气泡渲染成 129px，
+      还因为横向 offset 用的是未夹住的宽度而整体左移 9px（「标记已读」这类 4 字提示会被夹得更狠）。
+   现在：气泡由**根层宿主** `BubbleHost` 画（`MainActivity` 里包在 `SideRailHost` 外面，气泡层在内容之后 = 最上层；
+   仍不开 `Popup` —— 493 记的两次真机失败仍然算数）；落位抽成三个纯函数 `bubbleSide` / `bubbleX` / `bubbleY`
+   （上方放不下翻下方、横向夹进窗口留 8dp、纵向夹回窗口），尺寸自己量且不再继承锚点约束；
+   `HintTooltip` 只管手势 + 上报锚点在窗口里的包围盒与所在窗口。
+   三条 fail-fast（不静默降级）：没 provide 宿主当场 `error`；锚点不在宿主所在窗口（Dialog / Popup / 另一个 Activity）
+   由宿主 `require`；提示比安全区还宽由宿主 `require`（长文案换别的提示组件）。
+   钉子：`NotificationHeaderWiringTest` 的「气泡画在本组合里」改成「由根层宿主绘制 + 宿主包在侧轨外面」；
+   新增 `:ui-kit` 的 `BubblePlacementTest`（落位纯函数 7 条）。
+   **真机两轮**：第一轮（504 首版）确认尺寸与横向居中已修好（2 字气泡 37dp、4 字 60dp，右缘贴边时夹在 8dp 边距上，
+   文字完整），但**落位仍在上方** —— 根层能画进状态栏区域，而落位是按整窗算的，顶栏三枚图标的气泡全压在状态栏上。
+   第二轮把气泡层的容器改成**安全区**（`WindowInsets.systemBars` 之内）：顶栏只有 8dp → 上方放不下 → 翻到下方。
+   验收：`:ui-kit:testDebugUnitTest` **105 / 0 / 0**、`:app:testDebugUnitTest` **1740 / 0 / 1**、`assembleDebug` 通过；无 Rust 改动。
+   **未验**：深色、英文界面、TalkBack；图标角标（数字被 `Text` 节点自身的 overflow clip 切掉底横）**本单未动**。
+
 ### 2.1.0
 
 `v2.1.0` 正式版：把 v2.0.2 之后（**470–496**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
@@ -2494,7 +2515,15 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：503 → 424）
+## 三、`versionCode` 流水（当前：504 → 424）
+
+- **504**：**长按提示气泡自适应 + 移到根层宿主**（用户 2026-12-09 裁决「根层宿主 / 只做上下翻转 + 横向夹窗口 + 尺寸不受锚点约束 /
+  宿主缺失就崩 / 长文案换别的组件」）—— 气泡从「锚点自己的组合里、永远在上方」改成由根层 `BubbleHost` 画
+  （`MainActivity` 包在 `SideRailHost` 外面，气泡层在内容之后），落位走 `bubbleSide` / `bubbleX` / `bubbleY` 三个纯函数
+  （上方放不下翻下方 / 横向夹进窗口 / 纵向夹回窗口），尺寸不再被锚点 34dp 夹住；
+  宿主缺失、跨窗口、提示比窗口宽都当场报错。新增 `:ui-kit` 的 `BubblePlacementTest` 7 条；`NotificationHeaderWiringTest` 改 2 条。
+  见 §二 2.1.2 ⑨。
+  **只 +1**：一处交互缺陷的修复（气泡落位与尺寸），不抬 `versionName`。
 
 - **503**：**规格索引补一行**——`features-design.md` 新增 §10「主界面『仓库』Tab」：502 的形变口径真源在 `ui-design.md` §3 / §4，
   那份功能规格里原本连仓库 Tab 本身都没有索引（498 落地时漏了），这次一并补上（共用列表本体 + 落点开关一行、形变一行并指向真源）。

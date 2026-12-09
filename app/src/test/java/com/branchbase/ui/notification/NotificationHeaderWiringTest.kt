@@ -38,6 +38,8 @@ class NotificationHeaderWiringTest {
     private val panelPath = "src/main/java/com/branchbase/ui/notification/NotificationPanel.kt"
     private val navBadgePath = "src/main/java/com/branchbase/ui/navigation/CountBadge.kt"
     private val hintPath = "../ui-kit/src/main/java/com/branchbase/uikit/HintTooltip.kt"
+    private val hostPath = "../ui-kit/src/main/java/com/branchbase/uikit/BubbleHost.kt"
+    private val mainActivityPath = "src/main/java/com/branchbase/MainActivity.kt"
 
     private val topBar: String by lazy {
         val body = code(screenPath).substringAfter("private fun TopBar(").substringBefore("\n}\n")
@@ -139,26 +141,42 @@ class NotificationHeaderWiringTest {
     // ── ③ 提示气泡与圆形徽标只有一份实现 ─────────────────────────────────────
 
     @Test
-    fun `提示气泡画在本组合里_以被长按的那颗图标为锚`() {
+    fun `提示气泡由根层宿主绘制_锚点只上报坐标`() {
         val hint = code(hintPath)
-        assertTrue(
-            "气泡必须相对锚点摆放（读锚点尺寸 + offset），不跨窗口、不换坐标系",
-            hint.contains("onSizeChanged") && hint.contains(".offset {"),
-        )
+        val host = code(hostPath)
+        // ── 锚点侧：只管手势与上报 ──
+        assertTrue("气泡必须交给根层宿主（画在锚点自己的组合里会被列表盖住 / 落进状态栏 / 被 34dp 夹住）", hint.contains("LocalBubbleHost.current"))
+        assertTrue("宿主缺失必须当场报错，不许静默不画", hint.contains("?: error("))
+        assertTrue("锚点必须上报自己在窗口里的包围盒", hint.contains("boundsInWindow()"))
+        assertTrue("点击与离开组合都要收起气泡", hint.contains("host.dismiss(") && hint.contains("DisposableEffect("))
+        // ── 宿主侧：落位 / 尺寸 / 动效 ──
+        assertTrue("气泡必须相对宿主层摆放（offset 的 lambda 版本：布局阶段读）", host.contains(".offset {"))
+        assertTrue("落位必须走纯函数（可 JVM 单测，见 BubblePlacementTest）", host.contains("bubbleSide(") && host.contains("bubbleX(") && host.contains("bubbleY("))
+        assertTrue("气泡尺寸必须自己量（盒子与偏移用同一个值）", host.contains("rememberTextMeasurer()"))
+        assertTrue("跨窗口必须 fail-fast（Dialog / Popup / 另一个 Activity 各自是独立窗口）", host.contains("require("))
+        assertTrue("进场必须走 bubbleEnter（受动效三档管）", host.contains("bubbleEnter("))
+        assertTrue("气泡底色与文字必须成对取高强调角色", host.contains("Primer.Gray900") && host.contains("Primer.OnEmphasis"))
+        // ── 两边都不许再开窗口 ──
         assertFalse(
             "不许再开 Popup 窗口：它的锚点是「调用所在的布局节点」，且 params.y 与 boundsInWindow() 不在同一坐标系（真机偏低约 24dp）",
-            hint.contains("Popup("),
-        )
-        assertTrue(
-            "气泡尺寸必须自己量（盒子与偏移用同一个值）",
-            hint.contains("rememberTextMeasurer()"),
+            hint.contains("Popup(") || host.contains("Popup("),
         )
         assertFalse(
             "不许改用 M3 的 TooltipBox：它的进出场不受 MotionRuntime 管、底色走 M3 默认容器色",
-            hint.contains("TooltipBox("),
+            hint.contains("TooltipBox(") || host.contains("TooltipBox("),
         )
-        assertTrue("进场必须走 bubbleEnter（受动效三档管）", hint.contains("bubbleEnter("))
-        assertTrue("气泡底色与文字必须成对取高强调角色", hint.contains("Primer.Gray900") && hint.contains("Primer.OnEmphasis"))
+    }
+
+    @Test
+    fun `根层宿主包在侧轨外面`() {
+        val main = code(mainActivityPath)
+        val hostAt = main.indexOf("BubbleHost(")
+        val railAt = main.indexOf("SideRailHost(")
+        assertTrue("MainActivity 必须提供根层气泡宿主（HintTooltip 拿不到宿主会当场报错）", hostAt > 0)
+        assertTrue(
+            "气泡层要画在侧轨之上：宿主必须包在 SideRailHost 外面，否则侧轨按钮自己的长按提示会被侧轨盖住",
+            hostAt < railAt,
+        )
     }
 
     @Test

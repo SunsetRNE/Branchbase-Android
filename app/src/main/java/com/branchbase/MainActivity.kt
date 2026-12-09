@@ -25,6 +25,7 @@ import com.branchbase.theme.LocalUiProfile
 import com.branchbase.ui.theme.AppMotionSettings
 import com.branchbase.ui.theme.AppThemeFonts
 import com.branchbase.ui.theme.AppThemeSettings
+import com.branchbase.uikit.BubbleHost
 import com.branchbase.uikit.theme.MotionRuntime
 import com.branchbase.uikit.theme.ThemeRuntime
 import com.branchbase.theme.UiProfileRuntime
@@ -137,21 +138,25 @@ class MainActivity : ComponentActivity() {
                         // 窗口尺寸在这里收敛成一份 LayoutPlan，下面所有页面/导航栏只消费它；
                         // 页面不再各自读 screenWidthDp 写断点（见 ui/adaptive/AdaptiveLayout.kt）。
                         ProvideAdaptiveLayout {
-                            // 沉浸式翻译的侧栏宿主是**原生覆盖层**（见 ui/translate/TranslateRailHost.kt）：
-                            // 会话在这里建一次，正文页（ReadmeWebView）通过 CompositionLocal 绑上来；
-                            // 侧栏本体与组件页由 ui/rail/SideRailHost.kt 画在根层（遮罩要盖住悬浮底栏）。
-                            val translateHost = remember { TranslateRailHost() }
-                            CompositionLocalProvider(
-                                LocalTranslateRailHost provides translateHost,
-                                // 根层在壳子的 Provider 之外，读不到实测让位高度 —— 这里另下发一份
-                                // 同名 local（壳子把同一个合成值写进进程级运行时，见 FloatingBarReservedRuntime）。
-                                LocalFloatingBarReservedHeight provides FloatingBarReservedRuntime.reserved,
-                            ) {
-                                // 全仓唯一的 IME 宿主：键盘升降只改这里的布局 padding，
-                                // 页面不必各自读 insets（理由见 ImeInsets.kt）。
-                                ImeContentHost {
-                                    SideRailHost(translateHost, Modifier.fillMaxSize()) {
-                                        LoginFlow()
+                            // 根层气泡宿主（`HintTooltip` 的另一半）：气泡层画在内容之后 = 最上层，
+                            // 所以要包在侧轨 / IME 宿主**外面** —— 侧轨按钮自己的长按提示也不能被侧轨盖住。
+                            BubbleHost(Modifier.fillMaxSize()) {
+                                // 沉浸式翻译的侧栏宿主是**原生覆盖层**（见 ui/translate/TranslateRailHost.kt）：
+                                // 会话在这里建一次，正文页（ReadmeWebView）通过 CompositionLocal 绑上来；
+                                // 侧栏本体与组件页由 ui/rail/SideRailHost.kt 画在根层（遮罩要盖住悬浮底栏）。
+                                val translateHost = remember { TranslateRailHost() }
+                                CompositionLocalProvider(
+                                    LocalTranslateRailHost provides translateHost,
+                                    // 根层在壳子的 Provider 之外，读不到实测让位高度 —— 这里另下发一份
+                                    // 同名 local（壳子把同一个合成值写进进程级运行时，见 FloatingBarReservedRuntime）。
+                                    LocalFloatingBarReservedHeight provides FloatingBarReservedRuntime.reserved,
+                                ) {
+                                    // 全仓唯一的 IME 宿主：键盘升降只改这里的布局 padding，
+                                    // 页面不必各自读 insets（理由见 ImeInsets.kt）。
+                                    ImeContentHost {
+                                        SideRailHost(translateHost, Modifier.fillMaxSize()) {
+                                            LoginFlow()
+                                        }
                                     }
                                 }
                             }
