@@ -1,5 +1,6 @@
-package com.branchbase.ui.notification
+package com.branchbase.messages.ui
 
+import com.branchbase.messages.model.NotifLayout
 import com.branchbase.messages.model.notificationOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

@@ -1,4 +1,4 @@
-package com.branchbase.ui.notification
+package com.branchbase.messages.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -54,7 +55,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -77,30 +77,38 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.branchbase.R
-import com.branchbase.cache.PageCache
-import com.branchbase.cache.SearchCacheDatabase
-import com.branchbase.cache.SearchCacheManager
-import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.messages.MessageKeys
+import com.branchbase.messages.MessagePrefs
+import com.branchbase.messages.NotifOwnedKey
+import com.branchbase.messages.NotifTextKey
+import com.branchbase.messages.model.NotifCategory
+import com.branchbase.messages.model.NotifFocus
 import com.branchbase.messages.model.NotifFold
+import com.branchbase.messages.model.NotifLayout
+import com.branchbase.messages.model.NotifList
+import com.branchbase.messages.model.NotifRange
+import com.branchbase.messages.model.NotifSort
 import com.branchbase.messages.model.NotifTarget
 import com.branchbase.messages.model.Notification
 import com.branchbase.messages.model.collapseCiRuns
+import com.branchbase.messages.model.matchesAnyFocus
+import com.branchbase.messages.model.matchesFocus
+import com.branchbase.messages.model.matchesList
 import com.branchbase.messages.model.notifListPath
 import com.branchbase.messages.model.parseCheckSuiteTitle
 import com.branchbase.messages.model.parseNotifications
 import com.branchbase.messages.model.resolveTarget
+import com.branchbase.messages.mutation.NotifMutation
 import com.branchbase.messages.preview.NotificationPreview
 import com.branchbase.messages.review.NotifPrMeta
 import com.branchbase.messages.review.NotifPrRef
@@ -110,27 +118,24 @@ import com.branchbase.messages.review.prRefsOf
 import com.branchbase.messages.review.stageOf
 import com.branchbase.messages.review.waitingOnMe
 import com.branchbase.messages.source.FetchSource
+import com.branchbase.messages.source.MessageSources
 import com.branchbase.messages.state.ArchivedThread
+import com.branchbase.messages.state.NotifFilterStore
+import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
+import com.branchbase.theme.color
+import com.branchbase.theme.textColor
+import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.RoundCountBadge
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
-import com.branchbase.ui.log.Logger
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
-import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
-import com.branchbase.ui.navigation.PageBackHandler
-import com.branchbase.ui.navigation.PageResumeEffect
-import com.branchbase.uikit.resolve
 import com.branchbase.uikit.theme.CardShadowLevel
-import com.branchbase.theme.Primer
 import com.branchbase.uikit.theme.ProvideShimmer
-import com.branchbase.theme.TintRole
-import com.branchbase.theme.color
 import com.branchbase.uikit.theme.rememberPressFeedback
 import com.branchbase.uikit.theme.revealEnter
 import com.branchbase.uikit.theme.revealExit
 import com.branchbase.uikit.theme.skeletonBlock
-import com.branchbase.theme.textColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -165,7 +170,7 @@ import kotlinx.coroutines.withContext
  * | 点分组头 | 展开 / 收起 | 整组选中 / 取消（半选显示横杠） |
  *
  * **③ 预渲染 / 预加载提前到首页阶段**
- * 首帧同步读取 [NotifSnapshot]（首页渲染时已由 [MessageGuardian] 填好），
+ * 首帧同步读取 `sources.snapshot`（首页渲染时已由 [MessageSources] 填好），
  * 因此进入本页**没有骨架屏这一帧**；网络回源在后台静默进行。
  *
  * **④ 列表重绘（1.0.76）：CI 通知折叠 + 卡片盒改行形态**
@@ -176,8 +181,16 @@ import kotlinx.coroutines.withContext
  * 卡片只靠灰边撑着），原因标签只在 [Notification.reasonHighSignal] 时渲染。
  * 设计依据：`docs/specs/screens-design.md` §3、`docs/archive/VERSION-NOTES-1.x.md` 的 `### 1.0.76`。
  *
- * 数据读取走 `:messages` 的消息守护（`MessageGuardian`：401 按账号单飞续期后重试一次、过期兜底、每轮一行日志），
- * 未新增读接口；M4 起安全告警 / run 解析 / 四种写操作也经模块的薄封装走，不再由本页直连引擎。
+ * 数据读取走本模块的消息守护（[MessageSources]：401 按账号单飞续期后重试一次、过期兜底、每轮一行日志），
+ * 未新增读接口；M4 起安全告警 / run 解析 / 四种写操作也在模块里。
+ *
+ * ## M6：整页搬进 `:messages`（versionCode 513）
+ *
+ * 页面、页面上的乐观更新 / 回滚状态机、三个加载入口、多选态一起搬进来。三个加载入口的**调用路径**
+ * 由壳薄封装改指向模块的 L1（`sources.fetch` / `sources.cache.stale`），**策略一个字没动**。
+ * 壳只提供它才知道的东西：[NotifPageHost]（返回键链路、重新可见、系统通知横幅、两行日志）、
+ * [MessageSources] 与筛选任务那份 [MessagePrefs]（落在壳的设置偏好）、显示模式（[layout] / [onLayout]）
+ * 与悬浮栏让位高度（[barReserved]）。壳的薄封装是 `ui/notification/NotificationScreenShell.kt`。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -185,21 +198,25 @@ fun NotificationScreen(
     sessionJson: String,
     onOpenTarget: (NotifTarget) -> Unit,
     onUnreadCountChange: (Int) -> Unit,
+    /** 消息的取数 / 本地状态 / 写操作（壳只建一个实例）。 */
+    sources: MessageSources,
+    /** 筛选任务（`notif_filters:<账号>` / `notif_views:<账号>`）落的那份偏好；与已读 / 归档的 `notif_state` 不是同一份。 */
+    filterPrefs: MessagePrefs,
+    /** 通知显示模式（壳的 `NotifLayoutRuntime` 是单一真源：消息页抽屉与「设置 → 通知」两个入口）。 */
+    layout: NotifLayout,
+    onLayout: (NotifLayout) -> Unit,
+    /** 悬浮玻璃栏的让位高度（占位形态下为 0）：贴底浮动件与列表尾部按它让位。 */
+    barReserved: Dp,
+    host: NotifPageHost,
 ) {
     val logged = remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (!logged.value) {
             logged.value = true
-            Logger.ui("进入消息页", "Compose")
+            host.logUi("进入消息页")
         }
     }
 
-    val host = remember(sessionJson) {
-        runCatching { org.json.JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
-    }
-    val token = remember(sessionJson) {
-        runCatching { org.json.JSONObject(sessionJson).getJSONObject("token").optNonNullString("access_token") }.getOrNull() ?: ""
-    }
     /**
      * 账号桶键：`host|login`。
      *
@@ -219,29 +236,25 @@ fun NotificationScreen(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    // 系统通知状态（权限 + 总开关）：没开时在列表上方给一条可关闭的横幅。
-    // 注意：这只影响「能不能弹系统通知」，与站内通知列表无关 —— 列表永远照常工作。
-    val systemNotification = rememberSystemNotificationState()
-    var notifBannerDismissed by remember { mutableStateOf(isNotificationBannerDismissed(context)) }
-    // 通知列表缓存（TTL 2 分钟，兼顾「未读」时效性）：返回上一层再进来先直出，再后台回源
-    val cacheManager = remember(context) {
-        SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
-    }
+    // 共享键的解析器：回调里（非组合期）按 Context 解析文案要靠它，所以在这里捕获进闭包。
+    val strings = LocalNotifStrings.current
+    // 评审富化 / 未解决讨论的缓存按**账号**分桶（thread id 在不同账号之间会撞）。
+    val storeAccount = sources.session.accountKey
 
     // ── 首帧：同步吃快照（③ 的落点）──
     // 有快照 = 直接进 Content，不经过 Loading，因此不会闪一帧骨架
-    val fromSnapshot = remember { NotifSnapshot.isFresh() && NotifSnapshot.value.isNotEmpty() }
-    var items by remember { mutableStateOf(if (fromSnapshot) NotifSnapshot.value else emptyList()) }
+    val fromSnapshot = remember { sources.snapshot.isFresh() && sources.snapshot.value.isNotEmpty() }
+    var items by remember { mutableStateOf(if (fromSnapshot) sources.snapshot.value else emptyList()) }
     var loadState by remember { mutableStateOf(if (fromSnapshot) LoadState.Content else LoadState.Loading) }
     var refreshing by remember { mutableStateOf(false) }
-    var before by remember { mutableStateOf(if (fromSnapshot) NotifSnapshot.value.lastOrNull()?.updatedAt else null) }
+    var before by remember { mutableStateOf(if (fromSnapshot) sources.snapshot.value.lastOrNull()?.updatedAt else null) }
     var loadingMore by remember { mutableStateOf(false) }
-    var hasMore by remember { mutableStateOf(fromSnapshot && NotifSnapshot.value.size >= 50) }
+    var hasMore by remember { mutableStateOf(fromSnapshot && sources.snapshot.value.size >= 50) }
 
     // ── 筛选 / 视图维度（全部由「筛选与视图」抽屉驱动）──
     // 初值取**该账号**上一次的口径（[NotifFilterStore]）：换账号/重启后仍是「我上次怎么看的」，
     // 不会再出现「切到 B 号结果列表一片空」（A 号的类型筛选被继承过来）。
-    val savedFilters = remember(accountKey) { NotifFilterStore.load(context, accountKey) }
+    val savedFilters = remember(accountKey) { NotifFilterStore.load(filterPrefs, accountKey) }
     var category by remember(accountKey) { mutableStateOf(savedFilters.category) }
     /** 关注点（与分类正交的多选并集，空集 = 不筛）。 */
     var focus by remember(accountKey) { mutableStateOf(savedFilters.focus) }
@@ -252,19 +265,18 @@ fun NotificationScreen(
      */
     var appliedList by remember(accountKey) { mutableStateOf(savedFilters.list) }
     /** 存下的待办任务（同一账号桶）。 */
-    var tasks by remember(accountKey) { mutableStateOf(NotifFilterStore.tasks(context, accountKey)) }
+    var tasks by remember(accountKey) { mutableStateOf(NotifFilterStore.tasks(filterPrefs, accountKey)) }
     /** 轨道上应用中的**待办任务**的名字；与 [appliedList] 互斥。存的任务已被删掉时回落成「没有应用」。 */
     var appliedTask by remember(accountKey) {
-        mutableStateOf(savedFilters.task?.takeIf { n -> NotifFilterStore.tasks(context, accountKey).any { it.name == n } })
+        mutableStateOf(savedFilters.task?.takeIf { n -> NotifFilterStore.tasks(filterPrefs, accountKey).any { it.name == n } })
     }
     /** 轨道按钮展开中（全部列表图标露出）；应用某个列表后自动收起。 */
     var railOpen by remember { mutableStateOf(false) }
     /** 正在改名的任务（轨道上长按 → 改名）；null = 没有弹窗。 */
     var renamingTask by remember { mutableStateOf<String?>(null) }
-    // 显示模式的**单一真源**（`NotifLayoutRuntime`）：设置 → 通知 那个入口也在写同一份，
+    // 显示模式的**单一真源**在壳（`NotifLayoutRuntime`）：设置 → 通知 那个入口也在写同一份，
     // 各页各持一份 `remember { readNotifLayout() }` 的话，在设置页改成「平铺」后退回这里
-    // 仍是旧布局 —— 用户看到的是「选了平铺，列表还是按仓库分组」。
-    val layout = NotifLayoutRuntime.layout.collectAsState()
+    // 仍是旧布局 —— 用户看到的是「选了平铺，列表还是按仓库分组」。这里只收 [layout] / [onLayout]。
     /**
      * 标签 / 里程碑筛选：**只存在当前会话**，不进 [NotifFilterStore]。
      *
@@ -281,7 +293,7 @@ fun NotificationScreen(
     // 首次组合也会写一次 —— 等于「第一次进入时把默认值记下来」，无害。
     LaunchedEffect(accountKey, category, focus, types, range, sort, appliedList, appliedTask) {
         NotifFilterStore.save(
-            context,
+            filterPrefs,
             accountKey,
             NotifFilterStore.State(
                 category = category,
@@ -301,7 +313,7 @@ fun NotificationScreen(
      * 没拿到的 thread 在这里**没有条目**，上层按 `NotifReviewStage.UNKNOWN` 处理 ——
      * 绝不能用「默认没在等我」去补空，否则「没核对完」会显示成「没有待办」。
      */
-    var prMeta by remember(accountKey) { mutableStateOf(NotifPrMetaStore.snapshot()) }
+    var prMeta by remember(accountKey) { mutableStateOf(sources.prMetaStore.snapshot(storeAccount)) }
 
     /**
      * 「未解决讨论」扫描结果（按需：只有选中该关注点之后才扫，TTL 5 分钟）。
@@ -309,7 +321,7 @@ fun NotificationScreen(
      * 与 [prMeta] 分开存：它的成本高一个量级，生命周期也不同（评审状态 90 秒就会变，
      * resolved 状态几分钟不变），各自一条缓存与退避。
      */
-    var threadScans by remember(accountKey) { mutableStateOf(NotifPrMetaStore.threadScansSnapshot()) }
+    var threadScans by remember(accountKey) { mutableStateOf(sources.prMetaStore.threadScansSnapshot(storeAccount)) }
     var drawerOpen by remember { mutableStateOf(false) }
     /**
      * 列表内的搜索词（标题 / 仓库名本地过滤）。
@@ -331,12 +343,12 @@ fun NotificationScreen(
 
     // ── 本地归档（已完成 / 过往 Issue）──
     var archiveVersion by remember { mutableStateOf(0) }
-    val archive = remember(archiveVersion) { NotifArchive.entries(context) }
+    val archive = remember(archiveVersion) { sources.archive.entries() }
     val doneIds = remember(archive) { archive.filter { it.isDone }.map { it.id }.toSet() }
 
     // ── 本地「已丢弃」（见 NotifDiscard：不再出现在任何分类，但不动远端与归档）──
     var discardVersion by remember { mutableStateOf(0) }
-    val discardedIds = remember(discardVersion) { NotifDiscard.ids(context) }
+    val discardedIds = remember(discardVersion) { sources.discard.ids() }
 
     // ── 多选状态机 ──
     // 只以「选中集合」为状态本身，进入/退出都由它推导，避免两个状态不同步
@@ -351,7 +363,7 @@ fun NotificationScreen(
 
     // issue/PR 内容预览：threadId → 最新评论（作者 + 正文），见 `:messages` 的 `preview/NotificationPreviewLoader.kt`。
     // 首页阶段的预取已经把首屏预览填进快照，这里只补增量。
-    var previews by remember { mutableStateOf(NotifSnapshot.previewMap) }
+    var previews by remember { mutableStateOf(sources.snapshot.previewMap) }
 
     // ── 可见数据（**按数据键重算，不随每次重组重算**，review #4 P1-9a）──
     // ⚠️ 从这里到 [categoryCounts] 这一整段必须在 [markReadRemote] / [runBulk] 等函数**之前**：
@@ -483,25 +495,25 @@ fun NotificationScreen(
     // ── 富化：只为「当前可见的 PR 行」补评审状态 ──
     // 换账号先清缓存：store 是进程内单例，不带账号维度，不清的话会把 A 号的评审状态挂到 B 号。
     LaunchedEffect(accountKey) {
-        NotifPrMetaStore.clear()
+        sources.prMetaStore.clear(storeAccount)
         prMeta = emptyMap()
     }
     // 可见集合变化时补拉：`listRowIds` 作为 key（滚动 / 筛选 / 下拉刷新都会变），
     // TTL 与失败退避都在 [NotifPrMetaStore] 里，所以这里不必自己做节流。
     LaunchedEffect(accountKey, listRowIds) {
-        val refs = prRefsOf(listRows).filter { NotifPrMetaStore.needsFetch(it.threadId, System.currentTimeMillis()) }
+        val refs = prRefsOf(listRows).filter { sources.prMetaStore.needsFetch(storeAccount, it.threadId, System.currentTimeMillis()) }
         if (refs.isEmpty()) return@LaunchedEffect
-        fetchPrMeta(host, token, refs)
-        prMeta = NotifPrMetaStore.snapshot()
+        sources.fetchPrMeta(refs)
+        prMeta = sources.prMetaStore.snapshot(storeAccount)
     }
 
     // ── 未解决讨论：**按需**扫描（只有选中该关注点才发起；TTL 5 分钟、失败退避 10 分钟）──
     LaunchedEffect(accountKey, focus.contains(NotifFocus.UNRESOLVED), listRowIds) {
         if (!focus.contains(NotifFocus.UNRESOLVED)) return@LaunchedEffect
-        val refs = prRefsOf(listRows).filter { NotifPrMetaStore.needsThreadScan(it.threadId, System.currentTimeMillis()) }
+        val refs = prRefsOf(listRows).filter { sources.prMetaStore.needsThreadScan(storeAccount, it.threadId, System.currentTimeMillis()) }
         if (refs.isEmpty()) return@LaunchedEffect
-        fetchThreadScans(host, token, refs)
-        threadScans = NotifPrMetaStore.threadScansSnapshot()
+        sources.fetchThreadScans(refs)
+        threadScans = sources.prMetaStore.threadScansSnapshot(storeAccount)
     }
 
     val visibleIds = remember(listRowIds) { listRowIds.toSet() }
@@ -509,7 +521,7 @@ fun NotificationScreen(
     val allVisibleSelected = isAllVisibleSelected(selectedIds, visibleIds)
 
     // 渲染顺序（区间 / 刷选依赖它）：与 [NotificationList] 的分组顺序保持一致
-    val renderOrder = remember(listRows, layout.value) { renderOrderIds(listRows, layout.value) }
+    val renderOrder = remember(listRows, layout) { renderOrderIds(listRows, layout) }
 
     // 未读数上报（驱动底部导航 badge）：始终基于「全部」列表，不受当前筛选与折叠影响。
     // 按**行**数而不是条数：折叠行在屏幕上就是一个未读点，报 8 会让底部徽标与眼睛看到的对不上。
@@ -624,7 +636,7 @@ fun NotificationScreen(
     val listState = rememberLazyListState()
 
     /** 远端结果 + 本地已读覆盖（唯一入口，保证「已读」口径只有一份） */
-    fun applyRemote(list: List<Notification>): List<Notification> = NotifReadStore.apply(context, list)
+    fun applyRemote(list: List<Notification>): List<Notification> = sources.readStore.apply(list)
 
     /**
      * 解析 + 合入本地已读：**放到后台线程**。
@@ -644,10 +656,10 @@ fun NotificationScreen(
             before = null
             hasMore = true
             val path = notifListPath()
-            val key = PageCache.notificationKey(path)
+            val key = MessageKeys.notificationsKey(path)
             // 先直出缓存（含过期数据）：返回上一层再进来不再空转一圈转圈。
             // 首帧已有快照时这里通常命中同一份数据，等于零成本。
-            val cached = PageCache.cachedFirst(cacheManager, key, PageCache.TYPE_NOTIFICATION, force)
+            val cached = if (force) null else sources.cache.stale(key)?.body
             if (cached != null) {
                 items = parseAndApply(cached)
                 before = items.lastOrNull()?.updatedAt
@@ -655,18 +667,9 @@ fun NotificationScreen(
                 loadState = LoadState.Content
             }
             // 回源并写回（未过期时直接返回缓存内容，失败返回 null，且不覆盖旧缓存）。
-            // 478 起走 [MessageGuardian]：401 会单飞续期后重试一次，失败按 `staleOnFailure`
+            // 478 起走消息守护（[MessageSources]）：401 会单飞续期后重试一次，失败按 `staleOnFailure`
             // 决定要不要用过期缓存兜底（手动刷新不兜底 —— 用户明确要求「真的回源」）。
-            val fetched = MessageGuardian.fetch(
-                context = context,
-                host = host,
-                token = token,
-                path = path,
-                key = key,
-                type = PageCache.TYPE_NOTIFICATION,
-                force = force,
-                staleOnFailure = !force,
-            )
+            val fetched = sources.fetch(path, key, force = force, staleOnFailure = !force)
             val json = fetched.json
             // `finally`：解析 / 落快照万一抛了，下拉指示器不能一直转下去（失败态要能收场）。
             try {
@@ -674,7 +677,7 @@ fun NotificationScreen(
                     // 回源失败：只有「本次确实直出了缓存」时才静默保留旧内容；
                     // 首次进入（无缓存、无快照）仍按原语义落到错误态。
                     if (cached == null && items.isEmpty()) {
-                        loadState = LoadState.Failed(context.getString(R.string.error_messages_load_failed))
+                        loadState = LoadState.Failed(strings.resolve(context, NotifOwnedKey.ERROR_MESSAGES_LOAD_FAILED))
                     } else if (force) {
                         // 手动刷新失败：屏幕上还是旧数据，一个字都不说等于骗人
                         // （规格 §5「静默给旧数据等于骗人」）—— 给一条提示，用户知道这次没刷上。
@@ -684,9 +687,9 @@ fun NotificationScreen(
                         toast(
                             context,
                             if (limited && wait != null) {
-                                context.getString(R.string.error_messages_rate_limited, wait)
+                                strings.resolve(context, NotifTextKey.ERROR_MESSAGES_RATE_LIMITED, wait)
                             } else {
-                                context.getString(R.string.error_messages_load_failed)
+                                strings.resolve(context, NotifOwnedKey.ERROR_MESSAGES_LOAD_FAILED)
                             },
                         )
                     }
@@ -697,16 +700,16 @@ fun NotificationScreen(
                     loadState = LoadState.Content
                     // 写快照时剔除本地已「完成」的会话：它们已经从收件箱移出，
                     // 若照原样写进去，首页徽标会把它们重新算成未读（远端仍是 unread）。
-                    NotifSnapshot.update(items.filterNot { it.id in doneIds })
+                    sources.snapshot.update(items.filterNot { it.id in doneIds })
                     // 只有**真的回源**才记：缓存命中与过期兜底也走这个分支，
                     // 照记 200 会把「一个请求都没发」和「回源失败、给的是旧数据」都写成成功
                     // （479 走查：日志说谎）。结局本身由模块记在 `消息守护` tag 下。
                     // M5：304 也是真的回源（请求发出去了、服务器说没变），只是不能写成 200。
                     when (fetched.source) {
                         FetchSource.NETWORK, FetchSource.RETRY_AFTER_RENEW ->
-                            Logger.net("GET /notifications → 200（${items.size} 条）", "GitHubAPI")
+                            host.logNet("GET /notifications → 200（${items.size} 条）")
                         FetchSource.NOT_MODIFIED ->
-                            Logger.net("GET /notifications → 304（${items.size} 条，未变）", "GitHubAPI")
+                            host.logNet("GET /notifications → 304（${items.size} 条，未变）")
                         else -> Unit
                     }
                 }
@@ -724,19 +727,10 @@ fun NotificationScreen(
             loadingMore = true
             try {
                 val path = notifListPath(before = b)
-                val key = PageCache.notificationKey(path)
+                val key = MessageKeys.notificationsKey(path)
                 // 分页（`before` 游标）也走缓存：同一游标 == 同一页，
                 // force = true：分页只在滚动触达时调用一次，这里必须真的能拿到下一页。
-                val json = MessageGuardian.fetch(
-                    context = context,
-                    host = host,
-                    token = token,
-                    path = path,
-                    key = key,
-                    type = PageCache.TYPE_NOTIFICATION,
-                    force = true,
-                    staleOnFailure = false,
-                ).json
+                val json = sources.fetch(path, key, force = true, staleOnFailure = false).json
                 if (json == null || json.startsWith("ERROR:")) {
                     // 失败**不是**「没有更早的了」：footer 是列表里唯一承诺「还有内容」的位置，
                     // 把它收掉等于谎称到底，而且用户再没有重试的入口（479 走查）。
@@ -751,7 +745,7 @@ fun NotificationScreen(
                         items = items + dedup
                         before = newItems.last().updatedAt
                         hasMore = newItems.size >= 50 && dedup.isNotEmpty()
-                        NotifSnapshot.update(items.filterNot { it.id in doneIds })
+                        sources.snapshot.update(items.filterNot { it.id in doneIds })
                     }
                 }
             } finally {
@@ -767,20 +761,13 @@ fun NotificationScreen(
         scope.launch {
             try {
                 val path = notifListPath(participating = true)
-                val key = PageCache.notificationKey(path)
-                PageCache.cachedFirst(cacheManager, key, PageCache.TYPE_NOTIFICATION)?.let { cached ->
+                val key = MessageKeys.notificationsKey(path)
+                sources.cache.stale(key)?.body?.let { cached ->
                     withContext(Dispatchers.Default) {
                         runCatching { parseNotifications(cached) }.getOrNull()?.let { applyRemote(it) }
                     }?.let { participatingItems = it }
                 }
-                val json = MessageGuardian.fetch(
-                    context = context,
-                    host = host,
-                    token = token,
-                    path = path,
-                    key = key,
-                    type = PageCache.TYPE_NOTIFICATION,
-                ).json
+                val json = sources.fetch(path, key).json
                 if (json != null && !json.startsWith("ERROR:")) {
                     participatingItems = parseAndApply(json)
                 }
@@ -793,7 +780,7 @@ fun NotificationScreen(
     // Tab 保活 ⇒ `LaunchedEffect(Unit)` 只跑一次；挂上「重新可见」的 effect，
     // 切回消息页时重新校验（`load()` 内部是 cachedFirst → refresh：TTL 2 分钟内不联网）。
     // 可见性只在 effect 里读，切页不会让消息页重组。
-    PageResumeEffect { load() }
+    host.ResumeEffect { load() }
 
     // 首次切到「参与」时补一次服务端口径的查询（切回来不重复请求）
     LaunchedEffect(category) {
@@ -819,10 +806,7 @@ fun NotificationScreen(
     // 「这条 thread 已经发起过」的去重 M5 起在模块里（按账号，首页预取与页面预取共用一份）。
     LaunchedEffect(previewCandidates) {
         scope.launch {
-            prefetchPreviews(
-                context = context,
-                host = host,
-                token = token,
+            sources.prefetchPreviews(
                 threadIds = previewCandidates,
                 commentUrlOf = { id -> previewUrlById[id] },
             ) { p -> previews = previews + (p.threadId to p) }
@@ -860,34 +844,33 @@ fun NotificationScreen(
         // 折叠行代表组内 N 条：本地集合也要写全，否则只读集合里只留代表那条，
         // 刷新后组内其余几条仍是未读、又凑出一折（表现成「标了已读没生效」）
         val ids = list.flatMap { it.allIds }
-        NotifReadStore.add(context, ids)
+        sources.readStore.add(ids)
         items = items.map { if (it.id in ids) it.copy(unread = false) else it }
-        NotifSnapshot.mutate { snap -> snap.map { if (it.id in ids) it.copy(unread = false) else it } }
+        sources.snapshot.mutate { snap -> snap.map { if (it.id in ids) it.copy(unread = false) else it } }
         // issue/PR 读过后留档，供面板「过往 Issue」回看
-        NotifArchive.put(
-            context,
-            NotifArchive.of(list.filter { it.issueLike && it.targetNumber != null }, ArchivedThread.STATE_READ),
+        sources.archive.put(
+            sources.archive.of(list.filter { it.issueLike && it.targetNumber != null }, ArchivedThread.STATE_READ),
         )
         archiveVersion++
     }
 
     fun markUnreadLocal(list: List<Notification>) {
         val ids = list.map { it.id }
-        NotifReadStore.remove(context, ids)
-        NotifArchive.remove(context, ids)
+        sources.readStore.remove(ids)
+        sources.archive.remove(ids)
         archiveVersion++
         items = items.map { if (it.id in ids) it.copy(unread = true) else it }
-        NotifSnapshot.mutate { snap -> snap.map { if (it.id in ids) it.copy(unread = true) else it } }
+        sources.snapshot.mutate { snap -> snap.map { if (it.id in ids) it.copy(unread = true) else it } }
     }
 
     fun markDoneLocal(list: List<Notification>) {
         if (list.isEmpty()) return
         val ids = list.map { it.id }
-        NotifArchive.put(context, NotifArchive.of(list, ArchivedThread.STATE_DONE))
-        NotifReadStore.add(context, ids)
+        sources.archive.put(sources.archive.of(list, ArchivedThread.STATE_DONE))
+        sources.readStore.add(ids)
         archiveVersion++
         items = items.map { if (it.id in ids) it.copy(unread = false) else it }
-        NotifSnapshot.mutate { snap -> snap.filterNot { it.id in ids } }
+        sources.snapshot.mutate { snap -> snap.filterNot { it.id in ids } }
     }
 
     /**
@@ -904,18 +887,18 @@ fun NotificationScreen(
         // 折叠行整折丢弃：只丢代表那条的话，刷新后组内剩下的会重新冒出来
         val ids = list.flatMap { it.allIds }
         if (ids.isEmpty()) return
-        NotifDiscard.add(context, ids)
+        sources.discard.add(ids)
         discardVersion++
         // 列表态也同步一下：丢弃只挂在「已完成」，但同一条若还在收件箱态里被渲染
         // （例如刚做过「恢复未读」），不能让它继续留在 `items` 里
         items = items.filterNot { it.id in ids }
-        NotifSnapshot.mutate { snap -> snap.filterNot { it.id in ids } }
+        sources.snapshot.mutate { snap -> snap.filterNot { it.id in ids } }
     }
 
     /** 带撤销的丢弃：5 秒内可撤回。 */
     fun discardWithUndo(list: List<Notification>) {
         if (list.isEmpty()) return
-        val before = NotifDiscard.ids(context)
+        val before = sources.discard.ids()
         val ids = list.flatMap { it.allIds }.toSet()
         // 回滚素材：被丢掉这批在各自列表里的**原位置与内容**。
         // `discardLocal` 会把它们从 items / 快照里删掉；撤销时只把 id 从「丢弃集合」里去掉
@@ -923,18 +906,18 @@ fun NotificationScreen(
         // 归档（归档本来就没删），而「全部 / 未读 / 参与」三个分类都会静默不恢复
         // （issue #3 P1-3）。
         val itemsBefore = items
-        val snapshotBefore = NotifSnapshot.value
+        val snapshotBefore = sources.snapshot.value
         val participatingBefore = participatingItems
         discardLocal(list)
-        val label = if (list.size == 1) list.first().title else context.getString(R.string.label_selected_messages, list.size)
-        undo = UndoState(context.getString(R.string.state_discarded, label)) {
-            NotifDiscard.replace(context, before)
+        val label = if (list.size == 1) list.first().title else strings.resolve(context, NotifOwnedKey.LABEL_SELECTED_MESSAGES, list.size)
+        undo = UndoState(strings.resolve(context, NotifOwnedKey.STATE_DISCARDED, label)) {
+            sources.discard.replace(before)
             discardVersion++
             items = restoreDiscardedRows(items, itemsBefore, ids)
             participatingItems = participatingItems?.let {
                 restoreDiscardedRows(it, participatingBefore.orEmpty(), ids)
             }
-            NotifSnapshot.mutate { snap -> restoreDiscardedRows(snap, snapshotBefore, ids) }
+            sources.snapshot.mutate { snap -> restoreDiscardedRows(snap, snapshotBefore, ids) }
         }
     }
 
@@ -952,14 +935,14 @@ fun NotificationScreen(
         val ids = n.allIds
         scope.launch {
             // 远端写经模块（串行 + 120ms 间隔；成功后模块失效缓存与快照）
-            val ok = NotifWrites.markRead(context, ids)
+            val ok = sources.mutations.markRead(ids)
             if (!ok && n.unread) {
                 // 同一 thread 的其它行不受影响：按 id 精确回滚。折叠行整体回滚 ——
                 // 半读的折叠行会让「连续失败 N 次」这句话与视觉状态自相矛盾。
-                NotifReadStore.remove(context, ids)
+                sources.readStore.remove(ids)
                 items = items.map { if (it.id in ids) it.copy(unread = true) else it }
-                NotifSnapshot.mutate { snap -> snap.map { if (it.id in ids) it.copy(unread = true) else it } }
-                toast(context, context.getString(R.string.error_mark_read_failed))
+                sources.snapshot.mutate { snap -> snap.map { if (it.id in ids) it.copy(unread = true) else it } }
+                toast(context, strings.resolve(context, NotifOwnedKey.ERROR_MARK_READ_FAILED))
             }
         }
     }
@@ -982,11 +965,11 @@ fun NotificationScreen(
             val hint = parseCheckSuiteTitle(n.title)
             // run 解析在模块里（`workflow/`：一次 `/actions/runs` 请求 + 配对，401 单飞续期后重试一次）；
             // 配对不上就返回 null —— 绝不猜一个编号去开一个无关的 run（1.0.29 修过「把 check id 当 run id」）。
-            val runId = hint?.let { resolveWorkflowRunId(context, n.owner, n.repo, it, n.updatedAtMs) }
+            val runId = hint?.let { sources.workflow.resolve(n.owner, n.repo, it, n.updatedAtMs) }
             if (runId != null) {
                 onOpenTarget(NotifTarget.Run(n.owner, n.repo, runId))
             } else {
-                if (hint != null) toast(context, context.getString(R.string.note_run_not_located))
+                if (hint != null) toast(context, strings.resolve(context, NotifOwnedKey.NOTE_RUN_NOT_LOCATED))
                 onOpenTarget(target)
             }
         }
@@ -997,24 +980,24 @@ fun NotificationScreen(
         // 「恢复未读」的撤销：必须把 entry **原样**放回归档（read 就回 read）。
         // 硬编码 done 会把只读过的条目从「过往 Issue」升级进「已完成」——
         // 状态被永久改写，而且这不是任何用户操作的结果。
-        NotifArchive.put(context, listOf(entry))
-        NotifReadStore.add(context, listOf(entry.id))
+        sources.archive.put(listOf(entry))
+        sources.readStore.add(listOf(entry.id))
         archiveVersion++
         items = items.map { if (it.id == entry.id) it.copy(unread = false) else it }
-        NotifSnapshot.mutate { snap -> snap.filterNot { it.id == entry.id } }
+        sources.snapshot.mutate { snap -> snap.filterNot { it.id == entry.id } }
     }
 
     /** 恢复未读：从归档取回、插回列表顶部（远端没有「标记未读」接口，本地覆盖层负责） */
     fun restoreFromArchive(entry: ArchivedThread) {
-        NotifArchive.remove(context, listOf(entry.id))
-        NotifReadStore.remove(context, listOf(entry.id))
+        sources.archive.remove(listOf(entry.id))
+        sources.readStore.remove(listOf(entry.id))
         archiveVersion++
         val restored = entry.toNotification().copy(unread = true)
         items = if (items.none { it.id == entry.id }) listOf(restored) + items
         else items.map { if (it.id == entry.id) it.copy(unread = true) else it }
-        NotifSnapshot.mutate { snap -> listOf(restored) + snap.filterNot { it.id == entry.id } }
+        sources.snapshot.mutate { snap -> listOf(restored) + snap.filterNot { it.id == entry.id } }
         category = NotifCategory.UNREAD
-        undo = UndoState(context.getString(R.string.toast_restored_unread, entry.title)) { unsendToInbox(entry) }
+        undo = UndoState(strings.resolve(context, NotifOwnedKey.TOAST_RESTORED_UNREAD, entry.title)) { unsendToInbox(entry) }
     }
 
     /**
@@ -1061,7 +1044,7 @@ fun NotificationScreen(
         items = items.map { n -> unreadBefore[n.id]?.let { unread -> n.copy(unread = unread) } ?: n }
 
         // ② 快照：同样只动这些 id；被 markDoneLocal 移出快照的条目补回来（否则徽标会少算）
-        NotifSnapshot.mutate { snapshot ->
+        sources.snapshot.mutate { snapshot ->
             val known = snapshot.map { n -> unreadBefore[n.id]?.let { unread -> n.copy(unread = unread) } ?: n }
             val missing = targets.filter { t -> snapshot.none { it.id == t.id } }
                 .map { t -> t.copy(unread = unreadBefore[t.id] ?: false) }
@@ -1071,14 +1054,13 @@ fun NotificationScreen(
         // ③ 已读集合：按 id 恢复成员关系（而不是整表替换 —— 期间的其它已读不该被抹掉）
         val wasRead = targets.filter { it.id in readBefore }.map { it.id }
         val wasUnread = targets.filterNot { it.id in readBefore }.map { it.id }
-        if (wasRead.isNotEmpty()) NotifReadStore.add(context, wasRead)
-        if (wasUnread.isNotEmpty()) NotifReadStore.remove(context, wasUnread)
+        if (wasRead.isNotEmpty()) sources.readStore.add(wasRead)
+        if (wasUnread.isNotEmpty()) sources.readStore.remove(wasUnread)
 
         // ④ 归档：以当前表为底，把这些 id 强制写回操作前的状态（put 的「done 不可降级」会挡住撤销）
         val beforeById = archiveBefore.associateBy { it.id }
-        NotifArchive.replace(
-            context,
-            NotifArchive.entries(context).filterNot { it.id in ids } + targets.mapNotNull { beforeById[it.id] },
+        sources.archive.replace(
+            sources.archive.entries().filterNot { it.id in ids } + targets.mapNotNull { beforeById[it.id] },
         )
         archiveVersion++
     }
@@ -1094,16 +1076,16 @@ fun NotificationScreen(
     fun markDoneRemote(n: Notification) {
         val ids = n.allIds
         val unreadBefore = n.allIds.associateWith { n.unread }
-        val archiveBefore = NotifArchive.entries(context)
-        val readBefore = NotifReadStore.ids(context)
+        val archiveBefore = sources.archive.entries()
+        val readBefore = sources.readStore.ids()
         markDoneLocal(listOf(n))
         scope.launch {
             // 折叠行整体写：远端逐条 DELETE（GitHub 的 done 是 per-thread 的）——
             // 串行与间隔由模块的写操作层管，成功后模块失效缓存与快照。
-            val ok = NotifWrites.markDone(context, ids)
+            val ok = sources.mutations.markDone(ids)
             if (!ok) {
                 rollbackLocal(listOf(n), unreadBefore, archiveBefore, readBefore)
-                toast(context, context.getString(R.string.error_mark_done_failed))
+                toast(context, strings.resolve(context, NotifOwnedKey.ERROR_MARK_DONE_FAILED))
             }
         }
     }
@@ -1125,8 +1107,8 @@ fun NotificationScreen(
         if (targets.isEmpty()) return
 
         val unreadBefore = targets.associate { it.id to it.unread }
-        val archiveBefore = NotifArchive.entries(context)
-        val readBefore = NotifReadStore.ids(context)
+        val archiveBefore = sources.archive.entries()
+        val readBefore = sources.readStore.ids()
         val seq = ++bulkSeq
 
         bulkRunning = true
@@ -1137,7 +1119,7 @@ fun NotificationScreen(
         val reps = rows.filter { it.id in targetIds }
         when (op) {
             BulkOp.READ -> {
-                NotifReadStore.add(context, targets.map { it.id })
+                sources.readStore.add(targets.map { it.id })
                 items = items.map { if (it.id in targetIdList) it.copy(unread = false) else it }
                 markReadLocal(reps)
             }
@@ -1148,7 +1130,7 @@ fun NotificationScreen(
         scope.launch {
             // ② 远端顺序执行：串行 + 每条之间 120ms（模块的限流保护），单条失败不影响后续；
             //    全部成功时模块顺手失效缓存与快照，这里只拿回失败的那些 id。
-            val failedIds = NotifWrites.bulk(context, op, targets.map { it.id })
+            val failedIds = sources.mutations.bulk(op.toMutation(), targets.map { it.id })
             val failed = targets.filter { it.id in failedIds }
             // ③ 终态：**只回滚失败的那些**（规则见 [bulkRollbackTargets]，纯函数、有单测）；
             // 折叠行按**整行**回滚（[rollingBackRows]）—— 一折里 8 条只失败 2 条时，
@@ -1161,19 +1143,19 @@ fun NotificationScreen(
                 rollbackLocal(rollbackItems, unreadBefore, archiveBefore, readBefore)
             }
             val what = when (op) {
-                BulkOp.READ -> context.getString(R.string.action_mark_read)
-                BulkOp.DONE -> context.getString(R.string.action_mark_done)
-                BulkOp.MUTE -> context.getString(R.string.action_mute)
+                BulkOp.READ -> strings.resolve(context, NotifOwnedKey.ACTION_MARK_READ)
+                BulkOp.DONE -> strings.resolve(context, NotifOwnedKey.ACTION_MARK_DONE)
+                BulkOp.MUTE -> strings.resolve(context, NotifOwnedKey.ACTION_MUTE)
             }
             // 计数一律按**行**（折叠行算一条）：界面上一折就是一行，
             // 报「成功 8 条」而屏幕上只动了一行，会让人以为误伤了别的消息
             if (failed.isNotEmpty()) {
-                toast(context, context.getString(R.string.toast_batch_result, what, reps.size - rowsDone.size, rowsDone.size))
+                toast(context, strings.resolve(context, NotifOwnedKey.TOAST_BATCH_RESULT, what, reps.size - rowsDone.size, rowsDone.size))
             } else {
                 // 静音在本地没有任何可见状态可回退（远端也没有 subscribe 接口），
                 // 因此不给撤销 —— 给一个按下去什么都不变的「撤销」比不给更糟。
                 if (op != BulkOp.MUTE) {
-                    undo = UndoState(context.getString(R.string.toast_batch_summary, reps.size, what)) {
+                    undo = UndoState(strings.resolve(context, NotifOwnedKey.TOAST_BATCH_SUMMARY, reps.size, what)) {
                         rollbackLocal(targets, unreadBefore, archiveBefore, readBefore)
                     }
                 }
@@ -1202,7 +1184,7 @@ fun NotificationScreen(
         (if (labelFilter.isNotEmpty()) 1 else 0) +
         (if (milestoneFilter != null) 1 else 0) +
         (if (types.isNotEmpty()) 1 else 0) +
-        (if (layout.value != NotifLayout.FLAT) 1 else 0) +
+        (if (layout != NotifLayout.FLAT) 1 else 0) +
         (if (range != NotifRange.ALL) 1 else 0) +
         (if (sort != NotifSort.NEWEST) 1 else 0) +
         (if (query.isNotBlank()) 1 else 0) +
@@ -1213,7 +1195,7 @@ fun NotificationScreen(
 
     // 多选态下返回键 = 退出多选（而不是退出页面）：多选时不看内容，返回键留给「取消选择」更符合预期。
     // 抽屉是 Dialog（`CardDrawer`），返回键由它自己收；这里只管「快捷动作面板 / 多选」。
-    PageBackHandler(enabled = inSelection || sheetTarget != null) {
+    host.PageBackKey(enabled = inSelection || sheetTarget != null) {
         when {
             sheetTarget != null -> sheetTarget = null
             else -> exitSelection()
@@ -1228,9 +1210,8 @@ fun NotificationScreen(
         }
     }
 
-    // 悬浮玻璃栏是**覆盖层**：页面里贴底的浮动件要按壳子下发的高度让位（占位形态下为 0）。
+    // 悬浮玻璃栏是**覆盖层**：页面里贴底的浮动件要按壳下发的高度 [barReserved] 让位（占位形态下为 0）。
     // 不让位就会被栏压住 —— 2026-10-08 用户报告：消息页筛选悬浮球被悬浮导航栏遮挡。
-    val barReserved = LocalFloatingBarReservedHeight.current
 
     Box(Modifier.fillMaxSize().background(Primer.BackgroundPrimary)) {
         Column(Modifier.fillMaxSize()) {
@@ -1290,9 +1271,9 @@ fun NotificationScreen(
                     onDeleteTask = { name ->
                         val next = tasks.filterNot { it.name == name }
                         tasks = next
-                        NotifFilterStore.saveTasks(context, accountKey, next)
+                        NotifFilterStore.saveTasks(filterPrefs, accountKey, next)
                         if (appliedTask == name) appliedTask = null
-                        toast(context, context.getString(R.string.toast_task_deleted, name))
+                        toast(context, strings.resolve(context, NotifOwnedKey.TOAST_TASK_DELETED, name))
                     },
                     onMarkAllRead = {
                         // ⚠️ 作用范围是**整个收件箱**，不是当前视图的 `rows`：
@@ -1306,28 +1287,28 @@ fun NotificationScreen(
                             // 否则读起来就是「这颗按钮坏了」。这里只做一次**只读**刷新，
                             // 让本地与服务端口径对齐（换设备 / 撤销过时能自愈）；
                             // 绝不能拿「当前视图 0 未读」去换一次服务端整表清空。
-                            toast(context, context.getString(R.string.state_no_unread_messages))
+                            toast(context, strings.resolve(context, NotifOwnedKey.STATE_NO_UNREAD_MESSAGES))
                             load(force = true)
                             return@TopBar
                         }
                         val ids = targets.flatMap { it.allIds }
                         // 这些条目操作前都是未读；回滚要按 id 精确恢复，不能整表替换
                         val unreadBefore = ids.associateWith { true }
-                        val readBefore = NotifReadStore.ids(context)
-                        val archiveBefore = NotifArchive.entries(context)
+                        val readBefore = sources.readStore.ids()
+                        val archiveBefore = sources.archive.entries()
                         markReadLocal(targets)
                         scope.launch {
                             // 远端整表清空一次请求；成功后模块失效缓存与快照。
-                            val ok = NotifWrites.markAllRead(context)
+                            val ok = sources.mutations.markAllRead()
                             if (ok) {
                                 // 计数按**行**（折叠行算一条）：与动作卡上的数字同口径，
                                 // 报「已将 8 条标记为已读」而屏幕上只动了 1 行会让人以为误伤
-                                undo = UndoState(context.getString(R.string.toast_marked_read_count, unread)) {
+                                undo = UndoState(strings.resolve(context, NotifOwnedKey.TOAST_MARKED_READ_COUNT, unread)) {
                                     rollbackLocal(targets, unreadBefore, archiveBefore, readBefore)
                                 }
                             } else {
                                 rollbackLocal(targets, unreadBefore, archiveBefore, readBefore)
-                                toast(context, context.getString(R.string.error_mark_all_read_failed))
+                                toast(context, strings.resolve(context, NotifOwnedKey.ERROR_MARK_ALL_READ_FAILED))
                             }
                         }
                     },
@@ -1337,16 +1318,8 @@ fun NotificationScreen(
             // ── 预加载提示（③ 的可见证据）：仅在首帧确实吃了快照时出现，4 秒后自动收起 ──
             if (fromSnapshot) PrefetchHint()
 
-            // ── 系统通知权限横幅：只在真的收不到通知、且用户没点过「不再提示」时出现 ──
-            if (!systemNotification.granted && !notifBannerDismissed && !inSelection) {
-                NotificationPermissionBanner(
-                    state = systemNotification,
-                    onDismiss = {
-                        notifBannerDismissed = true
-                        dismissNotificationBanner(context)
-                    },
-                )
-            }
+            // ── 系统通知权限横幅：只在真的收不到通知、且用户没点过「不再提示」时出现（判定与落盘都在壳里）──
+            if (!inSelection) host.SystemNotificationBanner()
 
             // 整页下拉刷新：只包住列表。
             // ⚠️ 必须用 weight(1f)：在 Column 里用 fillMaxSize() 会让它去占满「父容器整高」，
@@ -1358,13 +1331,14 @@ fun NotificationScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
                 NotificationList(
+                    barReserved = barReserved,
                     state = loadState,
                     rows = listRows,
                     prMeta = prMeta,
                     threadScans = threadScans,
                     scanningThreads = scanningThreads,
                     category = category,
-                    layout = layout.value,
+                    layout = layout,
                     expandedGroups = expandedGroups.value,
                     onToggleGroup = { key ->
                         expandedGroups.value = if (key in expandedGroups.value) {
@@ -1422,8 +1396,8 @@ fun NotificationScreen(
                 typeCounts = typeCounts,
                 selectedTypes = types,
                 onToggleType = { t -> types = if (t in types) types - t else types + t },
-                layout = layout.value,
-                onLayout = { NotifLayoutRuntime.set(context, it) },
+                layout = layout,
+                onLayout = { onLayout(it) },
                 range = range,
                 onRange = { range = it },
                 sort = sort,
@@ -1440,7 +1414,7 @@ fun NotificationScreen(
                     category = NotifCategory.UNREAD
                     focus = emptySet()
                     types = emptySet()
-                    NotifLayoutRuntime.set(context, NotifLayout.FLAT)
+                    onLayout(NotifLayout.FLAT)
                     range = NotifRange.ALL
                     sort = NotifSort.NEWEST
                     labelFilter = emptySet()
@@ -1452,7 +1426,7 @@ fun NotificationScreen(
                     val trimmed = name.trim()
                     if (trimmed.isEmpty()) {
                         // 空名字在抽屉里长得和「保存成功」一样（按钮只是变灰），必须明说
-                        toast(context, context.getString(R.string.error_task_name_empty))
+                        toast(context, strings.resolve(context, NotifOwnedKey.ERROR_TASK_NAME_EMPTY))
                         false
                     } else {
                         // 同名覆盖：用户改名重存时不该堆出两条一样的任务
@@ -1468,8 +1442,8 @@ fun NotificationScreen(
                                 milestone = milestoneFilter,
                             )
                         tasks = next
-                        NotifFilterStore.saveTasks(context, accountKey, next)
-                        toast(context, context.getString(R.string.toast_task_saved, trimmed))
+                        NotifFilterStore.saveTasks(filterPrefs, accountKey, next)
+                        toast(context, strings.resolve(context, NotifOwnedKey.TOAST_TASK_SAVED, trimmed))
                         true
                     }
                 },
@@ -1484,7 +1458,7 @@ fun NotificationScreen(
                 onDismissRequest = { renamingTask = null },
                 title = {
                     Text(
-                        stringResource(R.string.action_rename),
+                        notifText(NotifOwnedKey.ACTION_RENAME),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = Primer.TextPrimary,
@@ -1505,26 +1479,26 @@ fun NotificationScreen(
                         onClick = {
                             val newName = draft.trim()
                             when {
-                                newName.isEmpty() -> toast(context, context.getString(R.string.error_task_name_empty))
+                                newName.isEmpty() -> toast(context, strings.resolve(context, NotifOwnedKey.ERROR_TASK_NAME_EMPTY))
                                 newName == old -> renamingTask = null
                                 else -> {
                                     // 同名覆盖（与保存同一条规则）：先去掉目标名的那条，再把这条改名
                                     val next = tasks.filterNot { it.name == newName }
                                         .map { if (it.name == old) it.copy(name = newName) else it }
                                     tasks = next
-                                    NotifFilterStore.saveTasks(context, accountKey, next)
+                                    NotifFilterStore.saveTasks(filterPrefs, accountKey, next)
                                     if (appliedTask == old) appliedTask = newName
                                     renamingTask = null
                                 }
                             }
                         },
                     ) {
-                        Text(stringResource(R.string.action_save), color = Primer.Blue500)
+                        Text(notifText(NotifTextKey.ACTION_SAVE), color = Primer.Blue500)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { renamingTask = null }) {
-                        Text(stringResource(R.string.action_cancel), color = Primer.TextSecondary)
+                        Text(notifText(NotifTextKey.ACTION_CANCEL), color = Primer.TextSecondary)
                     }
                 },
             )
@@ -1607,18 +1581,18 @@ fun NotificationScreen(
                 val ids = expandFoldIds(if (bulkMode) selected else setOf(target.id))
                 scope.launch {
                     // 远端写经模块（串行 + 120ms 间隔；静音不改列表内容，成功后不做失效）
-                    val ok = NotifWrites.mute(context, ids)
-                    if (ok) toast(context, context.getString(R.string.toast_conversation_muted)) else toast(context, context.getString(R.string.error_mute_failed))
+                    val ok = sources.mutations.mute(ids)
+                    if (ok) toast(context, strings.resolve(context, NotifOwnedKey.TOAST_CONVERSATION_MUTED)) else toast(context, strings.resolve(context, NotifOwnedKey.ERROR_MUTE_FAILED))
                 }
                 sheetTarget = null
             },
             onCopyLink = {
-                if (bulkMode) copyLinks(context, items.filter { it.id in expandFoldIds(selected).toSet() })
-                else copyLinks(context, items.filter { it.id in target.allIds.toSet() })
+                if (bulkMode) copyLinks(strings, context, items.filter { it.id in expandFoldIds(selected).toSet() })
+                else copyLinks(strings, context, items.filter { it.id in target.allIds.toSet() })
                 sheetTarget = null
             },
-            onOpenBrowser = { openInBrowser(context, target); sheetTarget = null },
-            onShare = { shareThread(context, target); sheetTarget = null },
+            onOpenBrowser = { openInBrowser(strings, context, target); sheetTarget = null },
+            onShare = { shareThread(strings, context, target); sheetTarget = null },
             onMultiSelect = { enterSelection(target) },
             onExitSelection = { exitSelection(); sheetTarget = null },
         )
@@ -1658,7 +1632,7 @@ private fun TopBar(
     // 统一顶栏：标题卡（未读徽标跟标题同卡）+ 扩展常驻槽（中间槽）+ 三枚图标动作钉在右缘。
     // 动作条自己不再取外边距 —— 顶栏的左右 12dp 由 [PageHeaderCards] 一处给。
     PageHeaderCards(
-        title = stringResource(R.string.nav_messages),
+        title = notifText(NotifTextKey.NAV_MESSAGES),
         titleAccessory = {
             // 未读徽标：0 时不显示
             if (unread > 0) {
@@ -1719,7 +1693,7 @@ private fun PrefetchHint() {
             Box(Modifier.size(6.dp).clip(CircleShape).background(Primer.Blue500))
             Spacer(Modifier.width(6.dp))
             Text(
-                stringResource(R.string.note_prefetched_first_frame),
+                notifText(NotifOwnedKey.NOTE_PREFETCHED_FIRST_FRAME),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Primer.Blue600,
@@ -1763,7 +1737,7 @@ private fun UndoBar(state: UndoState?, modifier: Modifier = Modifier, onDismiss:
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    stringResource(R.string.action_undo),
+                    notifText(NotifTextKey.ACTION_UNDO),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     // 浮层反色：深色下底是浅的，亮蓝会掉到 3.4，必须换 `inverseAccent`。
@@ -1785,6 +1759,8 @@ private fun UndoBar(state: UndoState?, modifier: Modifier = Modifier, onDismiss:
 
 @Composable
 private fun NotificationList(
+    /** 悬浮栏让位高度：列表尾部留白按它抬到「栏高 + 16dp」（见 [NotificationScreen] 的 `barReserved`）。 */
+    barReserved: Dp,
     state: LoadState,
     rows: List<Notification>,
     category: NotifCategory,
@@ -1877,7 +1853,10 @@ private fun NotificationList(
         }
     }
 
-    BranchbaseLazyColumn(
+    // 壳的 `BranchbaseLazyColumn` 在模块里没有（它是壳的包装容器）；这里用裸 `LazyColumn`，
+    // 尾部留白按同一条规则算：栏可见时至少「栏高 + 16dp」，原留白（110dp）更大则保留。
+    val listBottom = if (barReserved > 0.dp) maxOf(110.dp, barReserved + 16.dp) else 110.dp
+    LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
@@ -1887,7 +1866,7 @@ private fun NotificationList(
             .then(if (selectionEnabled) Modifier.selectableGroup() else Modifier),
         // 列表改为**浮层卡**（1.4.99 风格统一）：每行自己带 `padding(horizontal = 12dp)`
         // 与 `cardSurface()`，容器只管上下 —— 否则会变成「卡里再套一层内边距」，左右各多 24dp。
-        contentPadding = PaddingValues(top = 4.dp, bottom = 110.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = listBottom),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         if (pastIssueRows != null) {
@@ -2294,7 +2273,7 @@ private fun NotificationRow(
                             if (n.reasonHighSignal) {
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    stringResource(n.reasonLabelRes),
+                                    notifText(n.reasonLabelKey),
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     // 用**文字色**角色而不是填充色：填充色压在自己的 12% 浅底上
@@ -2330,11 +2309,11 @@ private fun NotificationRow(
                             // 分不清是谁打回的 —— 它放在长按面板里。
                             val reviewBadge = when (stageOf(review)) {
                                 NotifReviewStage.WAITING_ME ->
-                                    stringResource(R.string.label_review_waiting) to TintRole.ACCENT
+                                    notifText(NotifOwnedKey.LABEL_REVIEW_WAITING) to TintRole.ACCENT
                                 NotifReviewStage.WAITING_ME_AGAIN ->
-                                    stringResource(R.string.label_review_recheck) to TintRole.WARNING
+                                    notifText(NotifOwnedKey.LABEL_REVIEW_RECHECK) to TintRole.WARNING
                                 NotifReviewStage.AWAITING_AUTHOR ->
-                                    stringResource(R.string.label_review_awaiting_author) to TintRole.NEUTRAL_SUBTLE
+                                    notifText(NotifOwnedKey.LABEL_REVIEW_AWAITING_AUTHOR) to TintRole.NEUTRAL_SUBTLE
                                 else -> null
                             }
                             if (reviewBadge != null) {
@@ -2346,8 +2325,8 @@ private fun NotificationRow(
                             if (scan != null && scan.unresolved > 0) {
                                 Spacer(Modifier.width(6.dp))
                                 TintTag(
-                                    stringResource(
-                                        R.string.label_unresolved_count,
+                                    notifText(
+                                        NotifOwnedKey.LABEL_UNRESOLVED_COUNT,
                                         if (scan.truncated) "${scan.unresolved}+" else "${scan.unresolved}",
                                     ),
                                     TintRole.DANGER,
@@ -2361,18 +2340,18 @@ private fun NotificationRow(
                         val foldForTitle = n.fold
                         val rowTitle = when {
                             n.isFolded && foldForTitle != null && foldForTitle.ids.size > 1 ->
-                                stringResource(
-                                    R.string.notification_ci_folded_title,
+                                notifText(
+                                    NotifOwnedKey.NOTIFICATION_CI_FOLDED_TITLE,
                                     foldForTitle.workflowName,
                                     foldForTitle.branch,
                                 )
                             n.isFolded && foldForTitle != null ->
-                                stringResource(
-                                    R.string.notification_ci_title,
+                                notifText(
+                                    NotifOwnedKey.NOTIFICATION_CI_TITLE,
                                     foldForTitle.workflowName,
                                     foldForTitle.branch,
                                 )
-                            else -> n.title.ifBlank { stringResource(R.string.notification_untitled) }
+                            else -> n.title.ifBlank { notifText(NotifOwnedKey.NOTIFICATION_UNTITLED) }
                         }
                         Text(
                             rowTitle,
@@ -2413,7 +2392,7 @@ private fun NotificationRow(
                                     Spacer(Modifier.width(4.dp))
                                 }
                                 Text(
-                                    if (preview.author.isBlank()) preview.body else stringResource(R.string.label_preview_author_body, preview.author, preview.body),
+                                    if (preview.author.isBlank()) preview.body else notifText(NotifOwnedKey.LABEL_PREVIEW_AUTHOR_BODY, preview.author, preview.body),
                                     fontSize = 12.sp,
                                     color = Primer.TextSecondary,
                                     maxLines = 2,
@@ -2425,7 +2404,7 @@ private fun NotificationRow(
                     Spacer(Modifier.width(8.dp))
                     Column(horizontalAlignment = Alignment.End) {
                         // 相对时间在**渲染期**由原始时间戳算出：快照 / 缓存里的时间不会失真
-                        Text(relativeTimeOf(n.updatedAtMs).resolve(), fontSize = 11.sp, color = Primer.TextTertiary)
+                        Text(relativeTimeText(n.updatedAtMs), fontSize = 11.sp, color = Primer.TextTertiary)
                         if (n.unread && !selectionEnabled) {
                             Spacer(Modifier.height(5.dp))
                             Box(Modifier.size(8.dp).clip(CircleShape).background(unreadBar))
@@ -2475,7 +2454,7 @@ private fun FoldExpandRow(fold: NotifFold, open: Boolean, onToggle: () -> Unit) 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (open) stringResource(R.string.action_collapse) else stringResource(R.string.action_expand_remaining_runs, fold.count - 1),
+                if (open) notifText(NotifTextKey.ACTION_COLLAPSE) else notifText(NotifOwnedKey.ACTION_EXPAND_REMAINING_RUNS, fold.count - 1),
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Primer.AccentText,
@@ -2516,7 +2495,7 @@ private fun FoldExpandRow(fold: NotifFold, open: Boolean, onToggle: () -> Unit) 
                             modifier = Modifier.weight(1f),
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(relativeTimeOf(run.updatedAtMs).resolve(), fontSize = 11.sp, color = Primer.TextTertiary)
+                        Text(relativeTimeText(run.updatedAtMs), fontSize = 11.sp, color = Primer.TextTertiary)
                     }
                 }
             }
@@ -2680,7 +2659,7 @@ private fun SwipeToReadRow(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        stringResource(if (discarding) R.string.action_discard else R.string.state_read),
+                        notifText(if (discarding) NotifTextKey.ACTION_DISCARD else NotifOwnedKey.STATE_READ),
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = tint,
@@ -2777,7 +2756,7 @@ private fun NotifGroupHeader(
             val rotation by animateFloatAsState(if (expanded) 90f else 0f, label = "arrow")
             Icon(
                 BranchbaseIcons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = if (expanded) stringResource(R.string.action_collapse_group) else stringResource(R.string.action_expand_group),
+                contentDescription = if (expanded) notifText(NotifOwnedKey.ACTION_COLLAPSE_GROUP) else notifText(NotifOwnedKey.ACTION_EXPAND_GROUP),
                 tint = Primer.IconSecondary,
                 modifier = Modifier.size(18.dp).rotate(rotation),
             )
@@ -2808,7 +2787,7 @@ private fun LoadMoreFooter(loading: Boolean, onLoadMore: () -> Unit) {
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    stringResource(R.string.state_loading_earlier),
+                    notifText(NotifOwnedKey.STATE_LOADING_EARLIER),
                     fontSize = 11.5.sp,
                     color = Primer.TextTertiary,
                 )
@@ -2829,7 +2808,7 @@ private fun LoadMoreFooter(loading: Boolean, onLoadMore: () -> Unit) {
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    stringResource(R.string.action_load_earlier),
+                    notifText(NotifOwnedKey.ACTION_LOAD_EARLIER),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Primer.TextSecondary,
@@ -2888,7 +2867,7 @@ private fun PastIssueRow(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    relativeTimeOf(n.updatedAtMs).resolve(),
+                    relativeTimeText(n.updatedAtMs),
                     fontSize = 10.5.sp,
                     color = Primer.TextTertiary,
                 )
@@ -2896,7 +2875,7 @@ private fun PastIssueRow(
         }
         Spacer(Modifier.width(6.dp))
         Text(
-            stringResource(R.string.action_restore_unread),
+            notifText(NotifOwnedKey.ACTION_RESTORE_UNREAD),
             fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = Primer.Blue500,
@@ -2933,16 +2912,16 @@ private fun EmptyState(
             Spacer(Modifier.height(12.dp))
             Text(
                 when {
-                    pastIssues -> stringResource(R.string.state_no_past_issues)
+                    pastIssues -> notifText(NotifOwnedKey.STATE_NO_PAST_ISSUES)
                     // 扫描中优先：还没核对完就说「没有」，是这个功能最不该撒的谎
-                    scanningThreads -> stringResource(R.string.state_scanning_threads)
+                    scanningThreads -> notifText(NotifOwnedKey.STATE_SCANNING_THREADS)
                     // 搜索优先：此时「该筛选下没有消息」与「全部读完了」都会误导，
                     // 因为用户刚刚明确输入了一个词
-                    searching -> stringResource(R.string.state_no_message_match)
-                    typeFiltered && category != NotifCategory.UNREAD -> stringResource(R.string.state_no_messages_in_filter)
-                    category == NotifCategory.DONE -> stringResource(R.string.state_no_completed_messages)
-                    category == NotifCategory.UNREAD -> stringResource(R.string.state_no_unread_messages)
-                    else -> stringResource(R.string.state_no_messages)
+                    searching -> notifText(NotifOwnedKey.STATE_NO_MESSAGE_MATCH)
+                    typeFiltered && category != NotifCategory.UNREAD -> notifText(NotifOwnedKey.STATE_NO_MESSAGES_IN_FILTER)
+                    category == NotifCategory.DONE -> notifText(NotifOwnedKey.STATE_NO_COMPLETED_MESSAGES)
+                    category == NotifCategory.UNREAD -> notifText(NotifOwnedKey.STATE_NO_UNREAD_MESSAGES)
+                    else -> notifText(NotifOwnedKey.STATE_NO_MESSAGES)
                 },
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -2951,12 +2930,12 @@ private fun EmptyState(
             Spacer(Modifier.height(4.dp))
             Text(
                 when {
-                    pastIssues -> stringResource(R.string.note_no_past_issues)
-                    scanningThreads -> stringResource(R.string.note_scanning_threads)
-                    searching -> stringResource(R.string.note_no_message_match)
-                    category == NotifCategory.DONE -> stringResource(R.string.note_archived_here)
-                    category == NotifCategory.UNREAD -> stringResource(R.string.state_all_caught_up)
-                    else -> stringResource(R.string.note_when_messages_arrive)
+                    pastIssues -> notifText(NotifOwnedKey.NOTE_NO_PAST_ISSUES)
+                    scanningThreads -> notifText(NotifOwnedKey.NOTE_SCANNING_THREADS)
+                    searching -> notifText(NotifOwnedKey.NOTE_NO_MESSAGE_MATCH)
+                    category == NotifCategory.DONE -> notifText(NotifOwnedKey.NOTE_ARCHIVED_HERE)
+                    category == NotifCategory.UNREAD -> notifText(NotifOwnedKey.STATE_ALL_CAUGHT_UP)
+                    else -> notifText(NotifOwnedKey.NOTE_WHEN_MESSAGES_ARRIVE)
                 },
                 fontSize = 12.5.sp,
                 color = Primer.TextTertiary,
@@ -2973,7 +2952,7 @@ private fun ErrorState(message: String, onRetry: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Text(message, fontSize = 13.sp, color = Primer.TextTertiary)
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry), color = Primer.Blue500) }
+            TextButton(onClick = onRetry) { Text(notifText(NotifTextKey.ACTION_RETRY), color = Primer.Blue500) }
         }
     }
 }
@@ -3060,7 +3039,7 @@ private fun NotifActionSheet(
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (bulkMode) stringResource(R.string.label_selected_messages, selectionCount) else target.title,
+                        if (bulkMode) notifText(NotifOwnedKey.LABEL_SELECTED_MESSAGES, selectionCount) else target.title,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = Primer.TextPrimary,
@@ -3068,9 +3047,9 @@ private fun NotifActionSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        if (bulkMode) stringResource(R.string.note_bulk_scope)
+                        if (bulkMode) notifText(NotifOwnedKey.NOTE_BULK_SCOPE)
                         else target.repoFullName + (target.targetNumber?.let { " #$it" } ?: "") +
-                            " · " + relativeTimeOf(target.updatedAtMs).resolve(),
+                            " · " + relativeTimeText(target.updatedAtMs),
                         fontSize = 11.5.sp,
                         color = Primer.TextTertiary,
                     )
@@ -3079,38 +3058,38 @@ private fun NotifActionSheet(
             Box(Modifier.fillMaxWidth().height(1.dp).background(Primer.Gray150))
 
             if (bulkMode) {
-                SheetAction(BranchbaseIcons.Filled.Done, stringResource(R.string.action_complete_selected, selectionCount), onMarkDone, hint = stringResource(R.string.action_move_to_done))
-                SheetAction(BranchbaseIcons.Filled.MarkEmailUnread, stringResource(R.string.action_mark_all_unread), onMarkUnread, hint = stringResource(R.string.label_local_only))
-                SheetAction(BranchbaseIcons.Filled.ContentCopy, stringResource(R.string.action_copy_selected_links), onCopyLink)
-                SheetAction(BranchbaseIcons.Filled.Share, stringResource(R.string.action_share_first), onShare)
+                SheetAction(BranchbaseIcons.Filled.Done, notifText(NotifOwnedKey.ACTION_COMPLETE_SELECTED, selectionCount), onMarkDone, hint = notifText(NotifOwnedKey.ACTION_MOVE_TO_DONE))
+                SheetAction(BranchbaseIcons.Filled.MarkEmailUnread, notifText(NotifOwnedKey.ACTION_MARK_ALL_UNREAD), onMarkUnread, hint = notifText(NotifOwnedKey.LABEL_LOCAL_ONLY))
+                SheetAction(BranchbaseIcons.Filled.ContentCopy, notifText(NotifOwnedKey.ACTION_COPY_SELECTED_LINKS), onCopyLink)
+                SheetAction(BranchbaseIcons.Filled.Share, notifText(NotifOwnedKey.ACTION_SHARE_FIRST), onShare)
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().height(1.dp).background(Primer.Gray150))
-                SheetAction(BranchbaseIcons.Filled.SelectAll, stringResource(R.string.action_exit_multiselect), onExitSelection)
+                SheetAction(BranchbaseIcons.Filled.SelectAll, notifText(NotifOwnedKey.ACTION_EXIT_MULTISELECT), onExitSelection)
             } else {
                 if (target.unread) {
-                    SheetAction(BranchbaseIcons.Filled.MarkEmailRead, stringResource(R.string.action_mark_as_read), onMarkRead, hint = stringResource(R.string.hint_swipe_right_same))
+                    SheetAction(BranchbaseIcons.Filled.MarkEmailRead, notifText(NotifOwnedKey.ACTION_MARK_AS_READ), onMarkRead, hint = notifText(NotifOwnedKey.HINT_SWIPE_RIGHT_SAME))
                 } else {
-                    SheetAction(BranchbaseIcons.Filled.MarkEmailUnread, stringResource(R.string.action_mark_as_unread), onMarkUnread)
+                    SheetAction(BranchbaseIcons.Filled.MarkEmailUnread, notifText(NotifOwnedKey.ACTION_MARK_AS_UNREAD), onMarkUnread)
                 }
-                SheetAction(BranchbaseIcons.Filled.Done, stringResource(R.string.action_mark_done), onMarkDone, hint = stringResource(R.string.action_move_to_done))
+                SheetAction(BranchbaseIcons.Filled.Done, notifText(NotifOwnedKey.ACTION_MARK_DONE), onMarkDone, hint = notifText(NotifOwnedKey.ACTION_MOVE_TO_DONE))
                 if (showDiscard) {
                     SheetAction(
                         BranchbaseIcons.Filled.Delete,
-                        stringResource(R.string.action_discard),
+                        notifText(NotifTextKey.ACTION_DISCARD),
                         onDiscard,
-                        hint = stringResource(R.string.hint_discard_hidden),
+                        hint = notifText(NotifOwnedKey.HINT_DISCARD_HIDDEN),
                         danger = true,
                     )
                 }
-                SheetAction(BranchbaseIcons.Filled.VolumeOff, stringResource(R.string.action_mute_conversation), onMute, hint = stringResource(R.string.note_mute_thread))
+                SheetAction(BranchbaseIcons.Filled.VolumeOff, notifText(NotifOwnedKey.ACTION_MUTE_CONVERSATION), onMute, hint = notifText(NotifOwnedKey.NOTE_MUTE_THREAD))
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().height(1.dp).background(Primer.Gray150))
-                SheetAction(BranchbaseIcons.Filled.ContentCopy, stringResource(R.string.action_copy_link), onCopyLink)
-                SheetAction(BranchbaseIcons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.action_open_in_browser), onOpenBrowser)
-                SheetAction(BranchbaseIcons.Filled.Share, stringResource(R.string.action_share), onShare)
+                SheetAction(BranchbaseIcons.Filled.ContentCopy, notifText(NotifTextKey.ACTION_COPY_LINK), onCopyLink)
+                SheetAction(BranchbaseIcons.AutoMirrored.Filled.OpenInNew, notifText(NotifTextKey.ACTION_OPEN_IN_BROWSER), onOpenBrowser)
+                SheetAction(BranchbaseIcons.Filled.Share, notifText(NotifTextKey.ACTION_SHARE), onShare)
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().height(1.dp).background(Primer.Gray150))
-                SheetAction(BranchbaseIcons.Filled.SelectAll, stringResource(R.string.label_multi_select), onMultiSelect, hint = stringResource(R.string.hint_long_press_range))
+                SheetAction(BranchbaseIcons.Filled.SelectAll, notifText(NotifOwnedKey.LABEL_MULTI_SELECT), onMultiSelect, hint = notifText(NotifOwnedKey.HINT_LONG_PRESS_RANGE))
             }
             Text(
-                stringResource(R.string.note_multiselect_help),
+                notifText(NotifOwnedKey.NOTE_MULTISELECT_HELP),
                 fontSize = 11.5.sp,
                 color = Primer.Blue600,
                 lineHeight = 17.sp,
@@ -3162,6 +3141,13 @@ private sealed interface LoadState {
 
 /** 多选批量操作 */
 internal enum class BulkOp { READ, DONE, MUTE }
+
+/** 页面的批量动作 → 模块写操作层的动作（搬进模块前由壳的 `NotifWrites.bulk` 映射）。 */
+private fun BulkOp.toMutation(): NotifMutation = when (this) {
+    BulkOp.READ -> NotifMutation.READ
+    BulkOp.DONE -> NotifMutation.DONE
+    BulkOp.MUTE -> NotifMutation.MUTE
+}
 
 /**
  * 批量结束后**要回滚**的条目（纯函数，有单测）。
@@ -3427,13 +3413,13 @@ private fun threadUrlOf(n: Notification): String {
     }
 }
 
-private fun copyThreadLink(context: Context, n: Notification) {
-    copyToClipboard(context, threadUrlOf(n), context.getString(R.string.toast_link_copied))
+private fun copyThreadLink(strings: NotifStrings, context: Context, n: Notification) {
+    copyToClipboard(context, threadUrlOf(n), strings.resolve(context, NotifTextKey.TOAST_LINK_COPIED))
 }
 
-private fun copyLinks(context: Context, list: List<Notification>) {
+private fun copyLinks(strings: NotifStrings, context: Context, list: List<Notification>) {
     if (list.isEmpty()) return
-    copyToClipboard(context, list.joinToString("\n") { threadUrlOf(it) }, context.getString(R.string.toast_links_copied, list.size))
+    copyToClipboard(context, list.joinToString("\n") { threadUrlOf(it) }, strings.resolve(context, NotifOwnedKey.TOAST_LINKS_COPIED, list.size))
 }
 
 private fun copyToClipboard(context: Context, text: String, okMessage: String) {
@@ -3444,23 +3430,25 @@ private fun copyToClipboard(context: Context, text: String, okMessage: String) {
     }.onFailure { toast(context, text) }
 }
 
-private fun openInBrowser(context: Context, n: Notification) {
+private fun openInBrowser(strings: NotifStrings, context: Context, n: Notification) {
     runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(threadUrlOf(n))))
-    }.onFailure { toast(context, context.getString(R.string.error_no_browser)) }
+    }.onFailure { toast(context, strings.resolve(context, NotifTextKey.ERROR_NO_BROWSER)) }
 }
 
-private fun shareThread(context: Context, n: Notification) {
+private fun shareThread(strings: NotifStrings, context: Context, n: Notification) {
     runCatching {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, "${n.title}\n${threadUrlOf(n)}")
         }
-        context.startActivity(Intent.createChooser(send, context.getString(R.string.title_share_message)))
-    }.onFailure { toast(context, context.getString(R.string.error_share_failed)) }
+        context.startActivity(Intent.createChooser(send, strings.resolve(context, NotifOwnedKey.TITLE_SHARE_MESSAGE)))
+    }.onFailure { toast(context, strings.resolve(context, NotifTextKey.ERROR_SHARE_FAILED)) }
 }
 
 private fun toast(context: Context, text: String) {
-    // 提示边界：失败的原始错误串在这里翻成当前界面语言，成功提示原样经过。
-    Toast.makeText(context, engineErrorText(context, text) ?: text, Toast.LENGTH_SHORT).show()
+    // 搬进模块前这里还有一层 `engineErrorText`（提示边界：把引擎错误串翻成当前界面语言）。
+    // 本页所有调用点传的都是**已解析的文案**（资源串或一条链接），没有一个传引擎错误串 ——
+    // 那一层对它们恒为原样透出；模块读不到壳的 `R`，所以不再经过它。
+    Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 }

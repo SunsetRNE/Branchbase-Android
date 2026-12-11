@@ -46,8 +46,8 @@ class FloatingLayeringTest {
 
     private val shellPath = "src/main/java/com/branchbase/ui/navigation/NavigationShell.kt"
     private val repoPath = "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt"
-    private val notifPanelPath = "src/main/java/com/branchbase/ui/notification/NotificationPanel.kt"
-    private val notifScreenPath = "src/main/java/com/branchbase/ui/notification/NotificationScreen.kt"
+    private val notifPanelPath = "../messages/src/main/java/com/branchbase/messages/ui/NotificationPanel.kt"
+    private val notifScreenPath = "../messages/src/main/java/com/branchbase/messages/ui/NotificationScreen.kt"
 
     @Test
     fun `悬浮槽位留白只属于悬浮形态`() {
@@ -105,11 +105,12 @@ class FloatingLayeringTest {
                 repo.contains("NonFloatingSheetGap"),
         )
 
+        // M6：消息页搬进模块，让位高度由壳薄封装经参数传进去（页面仍按它让位）。
         val notif = code(notifScreenPath)
         assertTrue(
             "消息页多选条 / 撤销条仍按同一个值让位（与侧栏同一条契约）",
-            notif.contains("barReserved = LocalFloatingBarReservedHeight.current") &&
-                notif.contains("padding(bottom = barReserved)"),
+            notif.contains("padding(bottom = barReserved)") &&
+                code("src/main/java/com/branchbase/ui/notification/NotificationScreenShell.kt").contains("barReserved = LocalFloatingBarReservedHeight.current"),
         )
     }
 
@@ -131,8 +132,8 @@ class FloatingLayeringTest {
         )
         assertTrue(
             "顶部多选栏必须还在显示两个数 —— 底部那条去掉的前提就是「信息没丢」",
-            panel.contains("stringResource(R.string.label_selected, selectedCount)") &&
-                panel.contains("stringResource(R.string.suffix_of_total, visibleCount)"),
+            panel.contains("notifText(NotifOwnedKey.LABEL_SELECTED, selectedCount)") &&
+                panel.contains("notifText(NotifOwnedKey.SUFFIX_OF_TOTAL, visibleCount)"),
         )
         assertTrue(
             "顶部多选栏仍接收选中数 / 可见数",

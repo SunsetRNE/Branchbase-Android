@@ -19,15 +19,17 @@ import org.junit.Test
  * 3. 可见列表的关键计算必须进 `derivedStateOf`，且根组合里不再有 `val now = System.currentTimeMillis()`。
  *
  * 工作目录是模块目录（`app/`），与同目录其它源码钉子一致。
+ *
+ * M6（versionCode 513）：页面搬进了 `:messages` 的 `ui/NotificationScreen.kt`，路径跟着改。
  */
 class NotificationVirtualizedListTest {
 
-    private val path = "src/main/java/com/branchbase/ui/notification/NotificationScreen.kt"
+    private val path = "../messages/src/main/java/com/branchbase/messages/ui/NotificationScreen.kt"
     private val source = File(path).readText()
 
-    /** 列表注册区（`BranchbaseLazyColumn { … }` 到分页 footer 之前）。 */
+    /** 列表注册区（`LazyColumn { … }` 到分页 footer 之前；M6 起模块里用裸 `LazyColumn`）。 */
     private val listScope: String by lazy {
-        val start = source.indexOf("BranchbaseLazyColumn(")
+        val start = source.indexOf("LazyColumn(")
         val end = source.indexOf("// 分页 footer", start)
         assertTrue("找不到列表注册区", start >= 0 && end > start)
         source.substring(start, end)

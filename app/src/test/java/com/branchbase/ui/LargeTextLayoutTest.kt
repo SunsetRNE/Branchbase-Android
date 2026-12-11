@@ -49,7 +49,7 @@ class LargeTextLayoutTest {
         val cases = listOf(
             "$ui/auth/LoginScreens.kt" to "heightIn(min = 44.dp)",
             "$ui/home/HomeScreen.kt" to "heightIn(min = 48.dp)",
-            "$ui/notification/NotificationPanel.kt" to "heightIn(min = 54.dp)",
+            "../messages/src/main/java/com/branchbase/messages/ui/NotificationPanel.kt" to "heightIn(min = 54.dp)",
             "$ui/profile/ProfileScreen.kt" to "modifier.heightIn(min = 36.dp)",
             "$ui/repository/IssueDetailScreen.kt" to "heightIn(min = 34.dp)",
             "$ui/profile/LocalRepoUi.kt" to "heightIn(min = 34.dp)",

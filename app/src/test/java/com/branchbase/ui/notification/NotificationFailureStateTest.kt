@@ -34,10 +34,12 @@ import org.junit.Test
  * 结局枚举 `Source` 成了模块的顶层 `FetchSource`（嵌套类型没法在薄封装里原名转出）。
  * M4：写操作后的「删列表缓存键 + 让快照失效」搬进了模块的 `mutation/NotifMutations.kt`，
  * 所以最后一条改成扫模块源码（页面不再自己删键）。
+ * M6：页面本体搬进了 `:messages`（`ui/NotificationScreen.kt`），路径与几处字面量跟着改
+ * （壳薄封装 `MessageGuardian.fetch` → 模块的 `sources.fetch`；`Logger.net` → `host.logNet`；`R.string` → 文案 key）。
  */
 class NotificationFailureStateTest {
 
-    private val path = "src/main/java/com/branchbase/ui/notification/NotificationScreen.kt"
+    private val path = "../messages/src/main/java/com/branchbase/messages/ui/NotificationScreen.kt"
     private val source = File(path).readText()
 
     private val loadBody: String by lazy {
@@ -67,7 +69,7 @@ class NotificationFailureStateTest {
         // 照记 200 会把「一个请求都没发」和「回源失败、给的是旧数据」都写成成功。
         // M5：结局判定改成 `when (fetched.source)`（304 要单记一行，不能写成 200）。
         val guard = loadBody.indexOf("when (fetched.source)")
-        val log = loadBody.indexOf("Logger.net(\"GET /notifications → 200")
+        val log = loadBody.indexOf("host.logNet(\"GET /notifications → 200")
         assertTrue("200 那行日志必须先判结局（只认 NETWORK / RETRY_AFTER_RENEW）", guard >= 0)
         assertTrue("200 那行日志必须写在结局判定之后", log > guard)
         assertTrue(
@@ -77,11 +79,11 @@ class NotificationFailureStateTest {
         assertTrue(
             "304 也是真的回源（请求发出去了、服务器说没变），要单记一行而不是 200",
             loadBody.contains("FetchSource.NOT_MODIFIED") &&
-                loadBody.contains("Logger.net(\"GET /notifications → 304"),
+                loadBody.contains("host.logNet(\"GET /notifications → 304"),
         )
         assertFalse(
             "200 那行不许挂在 `else` 兜底上（缓存命中 / 兜底都要落空）",
-            loadBody.contains("else -> Logger.net"),
+            loadBody.contains("else -> host.logNet"),
         )
     }
 
@@ -91,18 +93,18 @@ class NotificationFailureStateTest {
         assertTrue(
             "手动刷新失败（手里还有内容）必须给提示，不能静默保留旧内容",
             loadBody.contains("else if (force)") &&
-                loadBody.contains("R.string.error_messages_load_failed"),
+                loadBody.contains("NotifOwnedKey.ERROR_MESSAGES_LOAD_FAILED"),
         )
         // M5：撞上限流退避时一个请求都没发，提示要说清「约 N 秒后再试」
         assertTrue(
             "手动刷新撞限流要告知还要等多少秒",
             loadBody.contains("FetchSource.SKIPPED_BACKOFF") &&
-                loadBody.contains("R.string.error_messages_rate_limited"),
+                loadBody.contains("NotifTextKey.ERROR_MESSAGES_RATE_LIMITED"),
         )
         // 首次进入（无缓存、无快照）仍按原语义落到错误态
         assertTrue(
             "首次进入失败仍要落到错误态（带重试）",
-            loadBody.contains("loadState = LoadState.Failed(context.getString(R.string.error_messages_load_failed))"),
+            loadBody.contains("loadState = LoadState.Failed(strings.resolve(context, NotifOwnedKey.ERROR_MESSAGES_LOAD_FAILED))"),
         )
     }
 
@@ -141,7 +143,7 @@ class NotificationFailureStateTest {
         // 页面不再自己删键，模块里删的必须仍是首屏那一个键（否则回消息页直出旧数据）+ 让快照失效。
         assertFalse(
             "页面不该再自己删列表缓存键（已搬进模块）",
-            source.contains("cacheManager.delete(PageCache.notificationKey(notifListPath()))"),
+            source.contains("cache.delete("),
         )
         val mutations = File("../messages/src/main/java/com/branchbase/messages/mutation/NotifMutations.kt").readText()
         assertTrue(
@@ -158,9 +160,9 @@ class NotificationFailureStateTest {
     fun `消息页三处回源仍走守护`() {
         // 401 自愈 / 过期兜底 / 统一日志都在 `MessageGuardian` 里，页面不许绕开它自己发请求。
         assertEquals(
-            "消息页应恰好三处走 MessageGuardian.fetch（首屏 / 分页 / 我参与的）",
+            "消息页应恰好三处走 sources.fetch（首屏 / 分页 / 我参与的）",
             3,
-            Regex("""MessageGuardian\.fetch\(""").findAll(source).count(),
+            Regex("""sources\.fetch\(""").findAll(source).count(),
         )
         assertTrue("首屏：手动刷新不兜底", loadBody.contains("staleOnFailure = !force"))
         assertTrue("分页：不兜底（给旧的一页只会重复条目）", loadMoreBody.contains("staleOnFailure = false"))

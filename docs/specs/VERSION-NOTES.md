@@ -416,6 +416,32 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    ⑩ 已知缺口 / 未验：**未验真机**（本机不能编 `.so`：响应头 / 304 / 限流退避的真机行为只能靠 CI 的 beta 包）；老 `.so` 回退老导出那一路拿不到任何响应头，
    限流退避 / 304 / 能力发现在那一路上都不成立（已知能力差）；`notif_state` 的一次性迁移仍在壳里；`NotifFilterStore` 仍在壳里（M6）；`MessageCapabilities` 的页面级降级留 M6。
 
+⑱ **消息权威源 M6：UI 搬入 —— 三件页面 / 六个 UI 枚举 / `NotifFilterStore` 进 `:messages`，161 个键分「114 独占 / 47 共享」**（2026-12-12，versionCode 513）：
+   规格是唯一真源：[`docs/specs/messages-module-design.md`](messages-module-design.md) §1 / §5 / §8。
+   开工前问过三条待裁决 —— 用户 2026-12-12 裁决：① 加 Compose 依赖整单搬完；② 字符串按 B5c 口径分「独占 / 共享」；③ `NotifFilterStore` 随枚举搬、落在壳新增的第二个 `MessagePrefs` 实例。
+   ① **页面搬入**：`NotificationScreen`（3,466 行）/ `NotificationPanel`（860）/ `NotifListRail`（341）搬进 `ui/`，页面上的乐观更新 / 回滚状态机、三个加载入口、多选态一起搬；
+   模块第一次带 Compose（`kotlin.compose` 插件 + BOM + material3 + `:theme-api` + `:ui-kit` + coil-compose），依据 `modules-design.md` §0 第 1 条「同一能力的界面、状态、逻辑、数据在同一个模块」。
+   三个加载入口的**调用路径**由壳薄封装改指向模块 L1（`sources.fetch(path, key, force, staleOnFailure)` + `sources.cache.stale(key)`），**策略一个字没动**。壳留页面薄封装 `NotificationScreenShell.kt`，`MainScreen` 的调用点零改动。
+   ② **壳只提供它才知道的东西**：`NotifPageHost`（页面级返回键 / 重新可见 / 系统通知横幅 / 两行日志，每个方法一个调用方）、`MessageSources`、筛选任务那份 `MessagePrefs`、
+   显示模式 `layout` / `onLayout`（`NotifLayoutRuntime` 留壳：消息页与「设置 → 通知」两个入口共享）、悬浮栏让位高度 `barReserved`。列表容器由壳的 `BranchbaseLazyColumn` 换成裸 `LazyColumn`，尾部留白按同一条规则算（栏可见时至少「栏高 + 16dp」）。
+   ③ **字符串**：三件页面 + 六个枚举一共 161 个键，逐键按 B5c 判据分 —— **114 独占**成对搬进 `messages/src/main/res/values{,-en}/strings.xml`（模块读自己的 `R`）；
+   **47 共享**（`:app` 其它页面还在用同一句，含经壳映射渲染的原因标签 11 / 显示模式 8 / 相对时间 4）只出 key，由壳 `ui/notification/NotifTextShell.kt` 一处穷尽映射。
+   模块读文案的唯一入口是 `notifText(key, …)` / `notifTextPlural(…)` / 回调里的 `strings.resolve(context, key, …)`。
+   ④ **六个 UI 枚举与 `NotifFilterStore`**：枚举改成带文案 key 后搬进 `model/NotifFilters.kt`（`matchesFocus` / `matchesAnyFocus` / `matchesList` 同搬）；
+   图标 / 语义色 / 原因 / 类型短名 / 相对时间的映射搬进 `ui/NotifPresentation.kt`（模型层仍只出 key，不依赖 `:ui-kit` / `:theme-api`）；
+   `NotifFilterStore` 搬进 `state/`、收 `MessagePrefs` 端口，键 `notif_filters:<账号>` / `notif_views:<账号>` 一个字没改。
+   ⑤ **两处适配**（都不改行为）：`toast` 不再过壳的 `engineErrorText`（本页所有调用点传的都是已解析的文案，那一层恒为原样透出）；
+   相对时间的月 / 日由 `java.time` 改 `java.util.Calendar`（模块没开 core library desugaring，`java.time` 在 minSdk 24 上不可用）。
+   ⑥ **钉子**：`:app` 新增 `NotifTextShellTest` 6 条（key → 非 0 且互不重复资源、中英值不同、复数键、独占键不归壳、原因标签）/ `NotifStringsWiringTest` 4 条（根组合 provide / 薄封装接线 / 模块不碰壳的 `R` / 筛选任务端口）；
+   `:messages` 新增 `NotifOwnedTextTest` 3 / `NotifPresentationTest` 11 / `NotifFilterStoreTest` 6，边界钉子按目录分层（`ui/` 之外仍禁 Android API / Compose）3 → 4；随代码搬 65 条纯函数断言（跨模块读不到 `internal`）；
+   `:app` 侧 11 个源码扫描钉子改路径或字面量，`ThemeConvergenceTest` / `BranchbaseIconsInventoryTest` 扫描根加 `../messages`，`baseline-prof.txt` 两条规则改类名。
+   ⑦ **验收**：`:messages:testDebugUnitTest` **269 / 0 / 0 / 0**（M5 是 183，+86：搬入 65 + 新增 21）；`:app:testDebugUnitTest` **1592 / 0 / 0 / 1**（M5 是 1657，−65：搬走的纯函数断言）；
+   `assembleDebug` 通过；`check-i18n.py --root . --min-coverage 100` 通过（4 条提示都是既有的库模块声明）。
+   **是否改变模块 ABI：是** —— 模块第一次带 Compose 与 `res`；新增 `NotifKey` / `NotifOwnedKey` / `NotifTextKey` / `NotifPluralKey` / `NotifStrings` / `LocalNotifStrings` / `notifText` / `NotifPageHost` /
+   六个筛选枚举 / `NotifFilterStore` 与三件页面的全部符号。壳侧新增 `NotificationScreenShell.kt` / `NotifTextShell.kt` / `NotifLayoutRuntime.kt`，`MessageShell` 多 `filterPrefs(context)`，`NotifWrites.bulk` 随页面搬走（零调用方，已删）。
+   ⑧ 已知缺口 / 未验：**未验真机**（M1–M6 全部）；搬完后五个壳薄封装零调用方（`NotifStateFacade` / `NotifReviewFacade` / `NotifMutationFacade` / `NotificationPreviewFacade` / `WorkflowRunFacade`），
+   本批按交接单「搬完后壳只留这些」保留，建议下一单按 466 的教训整组删；`notif_state` 的一次性迁移仍在壳里；页面级的能力降级（`MessageCapabilities`）仍无调用方。
+
 ### 2.1.0
 
 `v2.1.0` 正式版：把 v2.0.2 之后（**470–496**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
@@ -2692,7 +2718,13 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：512 → 424）
+## 三、`versionCode` 流水（当前：513 → 424）
+
+- **513**：**消息权威源 M6：UI 搬入** —— `NotificationScreen` / `NotificationPanel` / `NotifListRail`、六个 UI 枚举、`NotifFilterStore` 搬进 `:messages`（模块第一次带 Compose 与自己的 `res`）；
+  161 个键按 B5c 口径分 **114 独占**（成对搬进模块 `res`、模块读自己的 `R`）/ **47 共享**（key + 壳 `ui/notification/NotifTextShell.kt` 一处穷尽映射）；
+  壳留页面薄封装 `NotificationScreenShell.kt`（调用点零改动）与显示模式运行时。用户 2026-12-12 裁决三条：加 Compose 依赖整单搬完 / 按 B5c 口径分独占共享 / `NotifFilterStore` 落壳新增的第二个 `MessagePrefs` 实例。
+  三个加载入口的调用路径改指向模块 L1，策略未动。钉子：`:app` 新增 `NotifTextShellTest` 6 / `NotifStringsWiringTest` 4；`:messages` **269 / 0 / 0 / 0**（+86）、`:app` **1592 / 0 / 0 / 1**（−65）。见 §二 2.1.2 ⑱。
+  **只 +1**：搬代码（不改 UI 版式、不动取数策略），不抬 `versionName`。
 
 - **512**：**消息权威源 M5：重试强化 + 能力字段** —— 读策略层 `source/ReadPolicy.kt`（六类数据源共用一份）：403/429 限流退避（`Retry-After` 优先，
   否则 `x-ratelimit-reset − now`，钳 `[5s, 15min]`，默认 60s；窗口按账号全局，退避期内全读路不发请求；403 要有证据才算限流）、5xx / 传输层有限重试（仅幂等 GET，

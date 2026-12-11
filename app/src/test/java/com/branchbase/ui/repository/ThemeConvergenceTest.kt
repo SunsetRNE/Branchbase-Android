@@ -28,6 +28,8 @@ class ThemeConvergenceTest {
         // versionCode 453 起主题层（Theme.kt / ThemeRuntime.kt / TypographyFamily.kt）住在 :ui-kit；
         // 只扫前两个根的话，模块会成为绕过这条收敛的盲区。
         File("../ui-kit/src/main/java/com/branchbase/uikit"),
+        // versionCode 513 / M6 起消息页三件住在 :messages 的 ui/ —— 不加根就是盲区
+        File("../messages/src/main/java/com/branchbase/messages/ui"),
     )
 
     /**
@@ -62,7 +64,7 @@ class ThemeConvergenceTest {
 
     private fun uiSources(): List<File> = uiRoots
         // walkTopDown() 对不存在的目录静默返回空序列 —— 根写错（比如包名收敛后忘了改路径）
-        // 会让下面两条钉子全部空过，比不扫更危险，所以先把三个根钉死。
+        // 会让下面两条钉子全部空过，比不扫更危险，所以先把四个根钉死。
         .onEach { root ->
             assertTrue("${root.path} 不存在，扫描会静默空过", root.isDirectory)
         }

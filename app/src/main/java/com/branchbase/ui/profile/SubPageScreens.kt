@@ -113,7 +113,8 @@ import com.branchbase.ui.log.LogManager
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageBackHandler
-import com.branchbase.ui.notification.NotifLayout
+import com.branchbase.messages.model.NotifLayout
+import com.branchbase.ui.notification.res
 import com.branchbase.ui.notification.NotifLayoutRuntime
 import com.branchbase.ui.notification.SystemNotificationState
 import com.branchbase.ui.notification.rememberSystemNotificationState
@@ -1039,8 +1040,8 @@ fun NotificationSettingsScreen(onBack: () -> Unit) {
         SettingsSection(stringResource(R.string.label_notification_display_mode)) {
             NotifLayout.entries.forEachIndexed { i, l ->
                 ModeOptionRow(
-                    label = stringResource(l.labelRes),
-                    desc = stringResource(l.descRes),
+                    label = stringResource(l.labelKey.res()),
+                    desc = stringResource(l.descKey.res()),
                     selected = layout == l,
                     divider = i != 0,
                 ) {

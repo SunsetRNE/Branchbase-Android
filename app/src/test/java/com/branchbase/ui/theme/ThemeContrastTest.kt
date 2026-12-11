@@ -146,7 +146,7 @@ class ThemeContrastTest {
      */
     @Test
     fun `通知原因标签的文字必须是文字角色`() {
-        val src = source("$uiDir/notification/NotificationScreen.kt")
+        val src = source("../messages/src/main/java/com/branchbase/messages/ui/NotificationScreen.kt")
         assertTrue(
             "原因标签的文字必须用 textColor()（color() 是填充色，压 12% 同色底过不了 AA）",
             Regex("color = n\\.reasonColor\\.textColor\\(\\)").containsMatchIn(src),

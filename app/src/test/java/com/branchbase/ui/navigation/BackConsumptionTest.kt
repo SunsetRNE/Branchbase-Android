@@ -77,11 +77,12 @@ class BackConsumptionTest {
             "src/main/java/com/branchbase/ui/task/TaskScreen.kt" to "任务详情页",
             "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt" to "文件页决策页 + 编辑态",
             "src/main/java/com/branchbase/ui/repository/IssueDetailScreen.kt" to "Issue 评论编辑态",
-            "src/main/java/com/branchbase/ui/notification/NotificationScreen.kt" to "通知多选 / 筛选面板",
+            "../messages/src/main/java/com/branchbase/messages/ui/NotificationScreen.kt" to "通知多选 / 筛选面板",
         )
         val missing = pagesWithInnerLayer.filter { (path, _) ->
             val text = source(path)
-            !text.contains("PageBackHandler") && !text.contains("onBack =")
+            // M6：消息页搬进模块后返回键经壳注入的 `NotifPageHost.PageBackKey`（壳薄封装里才是 PageBackHandler）
+            !text.contains("PageBackHandler") && !text.contains("host.PageBackKey") && !text.contains("onBack =")
         }
         assertEquals(
             "这些页面必须消费自己的下一层（PageBackHandler 或 PageSwitcher(onBack = …)），" +

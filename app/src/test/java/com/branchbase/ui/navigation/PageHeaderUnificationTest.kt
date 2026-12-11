@@ -100,7 +100,7 @@ class PageHeaderUnificationTest {
         assertTrue("首页顶栏要走统一顶栏（标题小卡）", titleBar.contains("PageHeaderCards("))
         assertFalse("首页又写回了 28sp 大标题", home.contains("fontSize = 28.sp"))
 
-        val notif = source("src/main/java/com/branchbase/ui/notification/NotificationScreen.kt")
+        val notif = source("../messages/src/main/java/com/branchbase/messages/ui/NotificationScreen.kt")
         val topBar = notif.substringAfter("private fun TopBar(").substringBefore("\n}\n")
         assertTrue("消息页顶栏要走统一顶栏（标题小卡）", topBar.contains("PageHeaderCards("))
 

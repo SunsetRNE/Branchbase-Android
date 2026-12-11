@@ -82,7 +82,7 @@ object SettingsKeys {
      */
     const val GIT_PROXY = CredentialVault.ID_GIT_PROXY
 
-    /** 通知列表显示模式，值为 [com.branchbase.ui.notification.NotifLayout] 的 `name`。 */
+    /** 通知列表显示模式，值为 [com.branchbase.messages.model.NotifLayout] 的 `name`。 */
     const val NOTIF_LAYOUT = "notif_layout"
 
     /**

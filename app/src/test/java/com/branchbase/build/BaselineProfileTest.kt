@@ -44,7 +44,7 @@ class BaselineProfileTest {
         // 顶层三个列表 + 仓库/搜索/设置 + 缓存层，各抽一个。
         listOf(
             "com/branchbase/ui/home/HomeScreenKt",
-            "com/branchbase/ui/notification/NotificationScreenKt",
+            "com/branchbase/messages/ui/NotificationScreenKt",
             "com/branchbase/ui/profile/ProfileScreenKt",
             "com/branchbase/ui/repository/RepositoryScreenKt",
             "com/branchbase/ui/search/SearchScreenKt",

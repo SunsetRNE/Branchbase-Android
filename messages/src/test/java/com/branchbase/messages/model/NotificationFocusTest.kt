@@ -1,4 +1,4 @@
-package com.branchbase.ui.notification
+package com.branchbase.messages.model
 
 import com.branchbase.messages.model.collapseCiRuns
 import com.branchbase.messages.model.notificationOf

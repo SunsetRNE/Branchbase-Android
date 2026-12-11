@@ -1,13 +1,17 @@
-package com.branchbase.ui.notification
+package com.branchbase.messages.state
 
-import android.content.Context
 import com.branchbase.core.optNonNullString
-import com.branchbase.ui.settings.SettingsKeys
+import com.branchbase.messages.MessagePrefs
+import com.branchbase.messages.model.NotifCategory
+import com.branchbase.messages.model.NotifFocus
+import com.branchbase.messages.model.NotifList
+import com.branchbase.messages.model.NotifRange
+import com.branchbase.messages.model.NotifSort
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 消息页「筛选与视图」抽屉里那几维**筛选口径**的持久化，且**按账号分桶**。
+ * 消息页「筛选与视图」抽屉里那几维**筛选口径**的持久化，且**按账号分桶**（versionCode 513 / M6 从壳搬进来）。
  *
  * ## 为什么要分账号
  *
@@ -17,11 +21,17 @@ import org.json.JSONObject
  *
  * ## 为什么只存这几维，不存「显示模式」
  *
- * 显示模式有**两个入口**（本页抽屉、设置 → 通知），真源是 `NotifLayoutRuntime`（全局偏好，
+ * 显示模式有**两个入口**（本页抽屉、设置 → 通知），真源是壳的 `NotifLayoutRuntime`（全局偏好，
  * 与账号无关）。这里再存一份就会有两个真源 —— 设置页选「平铺」、退回消息页还是分组，
  * 正是那个「设置不生效」的老 bug。所以本 store 只管抽屉里**只影响这一页**的几维，外加顶栏轨道上应用中的功能列表（它同样只影响这一页）。
  *
  * 搜索词（`query`）也不存：它是**临时动作**，下次进来还带上次的关键词会让人以为消息丢了。
+ *
+ * ## 落在哪个端口实例
+ *
+ * 与已读 / 归档 / 丢弃（`notif_state` 文件）**不是同一份**：筛选任务一直落在壳的设置偏好
+ * （`SettingsKeys.prefs`，用户 2026-12-12 裁决：壳加第二个 `MessagePrefs` 实例）。
+ * **键名一个都不能改**（`notif_filters:<账号>` / `notif_views:<账号>`），改了就是丢用户数据。
  */
 object NotifFilterStore {
 
@@ -56,13 +66,11 @@ object NotifFilterStore {
         val milestone: String? = null,
     )
 
-    private fun prefs(context: Context) = SettingsKeys.prefs(context)
-
     /** 桶键带账号：`notif_filters:github.com|octocat`（登录名可能为空，此时就是「匿名桶」）。 */
     private fun key(account: String) = "notif_filters:$account"
 
-    fun load(context: Context, account: String): State {
-        val raw = prefs(context).getString(key(account), null) ?: return State()
+    fun load(prefs: MessagePrefs, account: String): State {
+        val raw = prefs.getString(key(account)) ?: return State()
         return runCatching {
             val o = JSONObject(raw)
             val types = o.optJSONArray("types")?.let { arr ->
@@ -96,7 +104,7 @@ object NotifFilterStore {
         }.getOrDefault(State())
     }
 
-    fun save(context: Context, account: String, state: State) {
+    fun save(prefs: MessagePrefs, account: String, state: State) {
         val o = JSONObject()
             .put("category", state.category.name)
             .put("focus", JSONArray(state.focus.map { it.name }))
@@ -105,22 +113,22 @@ object NotifFilterStore {
             .put("sort", state.sort.name)
             .put("list", state.list?.name)
             .put("task", state.task)
-        prefs(context).edit().putString(key(account), o.toString()).apply()
+        prefs.putString(key(account), o.toString())
     }
 
     // ── 待办任务（同一账号桶，单独一把键；沿用旧「保存视图」的键，已存的视图会变成任务）──
 
     private fun tasksKey(account: String) = "notif_views:$account"
 
-    fun tasks(context: Context, account: String): List<SavedTask> {
-        val raw = prefs(context).getString(tasksKey(account), null) ?: return emptyList()
+    fun tasks(prefs: MessagePrefs, account: String): List<SavedTask> {
+        val raw = prefs.getString(tasksKey(account)) ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).mapNotNull { i -> parseTask(arr.optJSONObject(i)) }
         }.getOrDefault(emptyList())
     }
 
-    fun saveTasks(context: Context, account: String, tasks: List<SavedTask>) {
+    fun saveTasks(prefs: MessagePrefs, account: String, tasks: List<SavedTask>) {
         val arr = JSONArray()
         tasks.forEach { v ->
             arr.put(
@@ -135,7 +143,7 @@ object NotifFilterStore {
                     .put("milestone", v.milestone),
             )
         }
-        prefs(context).edit().putString(tasksKey(account), arr.toString()).apply()
+        prefs.putString(tasksKey(account), arr.toString())
     }
 
     /** 解析单条任务；名字为空或枚举认不出时**整条丢掉**（宁缺勿错，不做半份还原）。 */

@@ -199,7 +199,9 @@ class I18nUiTextTest {
             "action_open_settings", "nav_home", "nav_messages",
             "account_status_ok", "account_status_token_invalid", "auth_kind_oauth",
             "release_variant_release", "confirm_default_title", "label_app_icon",
-            "action_discard", "hint_discard_hidden",
+            "action_discard",
+            // M6（versionCode 513）起消息页独占的键搬进了 `:messages` 的 res（hint_discard_hidden 等），不再钉 :app 的两份；
+            // 模块那一份由 `:messages` 的 NotifOwnedTextTest 钉。
             // 2026-11-24 这一批：星标 / 关注 / 复刻的写入失败提示（RepoActions 直接解析）
             "error_web_no_response", "error_write_failed", "error_fork_no_response",
             "watch_error_custom_needs_web_login", "watch_error_limit_exceeded", "watch_error_forbidden",

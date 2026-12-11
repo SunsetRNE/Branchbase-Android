@@ -39,19 +39,20 @@ sealed class NotifTarget {
 /**
  * 通知行的**图标 key**。
  *
- * 模块是纯逻辑层，不认 Compose 的图标类型：这里只给「哪一种」，壳把它映射成具体图标
- * （`NotificationPresentation.kt` 的 `Notification.icon`）。新增类型时两边一起加。
+ * 模型层不认 Compose 的图标类型：这里只给「哪一种」，由 `ui/NotifPresentation.kt` 映射成具体图标
+ * （`Notification.icon`；M6 之前映射在壳的 `NotificationPresentation.kt`）。新增类型时两边一起加。
  */
 enum class NotifIcon { ISSUE, PULL_REQUEST, DISCUSSION, RELEASE, COMMIT, WORKFLOW, SECURITY, GENERIC }
 
-/** 通知行的**语义色 key**（壳映射成主题角色；模块不依赖主题模块）。 */
+/** 通知行的**语义色 key**（`ui/NotifPresentation.kt` 映射成主题角色；模型层不依赖主题模块）。 */
 enum class NotifTint { ACCENT, SUCCESS, DANGER, WARNING, DONE, NEUTRAL, NEUTRAL_SUBTLE }
 
 /**
  * 触发动因（`reason`）的**归一化 key**。
  *
- * 模型层不给文案资源（模块读不到壳的 `R`）：壳按这个枚举映射到 `R.string`
- * （`reasonLabelResOf(NotifReason)`，穷尽 `when`）。[OTHER] 是「后端新增 / 认不出」的兜底，
+ * 模型层不给文案：消息页按这个枚举取文案 key（`ui/NotifPresentation.kt` 的 `reasonLabelKeyOf`，
+ * 穷尽 `when`），首页「为什么找你」经壳的 `reasonLabelResOf` 读同一组共享键。
+ * [OTHER] 是「后端新增 / 认不出」的兜底，
  * [MANUAL] 与 [SUBSCRIBED] 共用同一条文案（历史上就是同一句）。
  */
 enum class NotifReason {

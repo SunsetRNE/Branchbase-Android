@@ -13,7 +13,7 @@ import com.branchbase.messages.state.ArchivedThread
  *
  * 落盘文件与键名一个字没改：壳给这三份接的是 `notif_state`（`NotifPrefs.get`），
  * 键仍是 `notif_read_order` / `notif_read_ids` / `notif_archive` / `notif_discarded`。
- * 「筛选与视图」（`NotifFilterStore`）落在 `branchbase`、依赖壳里的六个 UI 枚举，留在 `NotifFilterStore.kt`。
+ * 「筛选与视图」（`NotifFilterStore`）M6 起也在模块里（`state/NotifFilterStore.kt`），落在壳的设置偏好那份端口实例上。
  */
 
 /** 本地「已读」thread 集合。 */

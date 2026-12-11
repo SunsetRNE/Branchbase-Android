@@ -1,4 +1,4 @@
-package com.branchbase.ui.notification
+package com.branchbase.messages.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -45,13 +45,14 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.branchbase.R
+import com.branchbase.messages.NotifOwnedKey
+import com.branchbase.messages.NotifTextKey
+import com.branchbase.messages.model.NotifList
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
 import com.branchbase.theme.color
@@ -88,7 +89,7 @@ import com.branchbase.uikit.theme.MotionRuntime
  * 差很多，自适应宽度 + 滚动渐隐让同一条轨在四种屏上都成立。
  */
 @Composable
-fun NotifListRail(
+internal fun NotifListRail(
     appliedList: NotifList?,
     appliedTask: String?,
     tasks: List<String>,
@@ -150,7 +151,7 @@ fun NotifListRail(
                             fadeOut(tween(MotionRuntime.duration(RAIL_FADE_MS))),
                     ) {
                         RailSlot(
-                            hint = stringResource(list.labelRes),
+                            hint = notifText(list.labelKey),
                             icon = listIcon(list),
                             role = listRole(list),
                             applied = list == appliedList,
@@ -161,7 +162,7 @@ fun NotifListRail(
             }
             // 轨道按钮钉在右端（紧贴筛选图标），不参与滚动
             RailSlot(
-                hint = stringResource(R.string.label_notif_list_rail),
+                hint = notifText(NotifOwnedKey.LABEL_NOTIF_LIST_RAIL),
                 icon = BranchbaseIcons.Filled.Dashboard,
                 role = if (expanded) TintRole.EMPHASIS else TintRole.NEUTRAL_SUBTLE,
                 applied = false,
@@ -309,14 +310,14 @@ private fun TaskSlot(
             )
             HorizontalDivider(color = Primer.Gray200)
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_rename), fontSize = 13.sp, color = Primer.TextPrimary) },
+                text = { Text(notifText(NotifOwnedKey.ACTION_RENAME), fontSize = 13.sp, color = Primer.TextPrimary) },
                 leadingIcon = {
                     Icon(BranchbaseIcons.Filled.Edit, contentDescription = null, tint = Primer.TextSecondary, modifier = Modifier.size(16.dp))
                 },
                 onClick = { menuOpen = false; onRename() },
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_delete), fontSize = 13.sp, color = Primer.Red500) },
+                text = { Text(notifText(NotifTextKey.ACTION_DELETE), fontSize = 13.sp, color = Primer.Red500) },
                 leadingIcon = {
                     Icon(BranchbaseIcons.Filled.Delete, contentDescription = null, tint = Primer.Red500, modifier = Modifier.size(16.dp))
                 },

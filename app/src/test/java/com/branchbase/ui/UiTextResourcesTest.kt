@@ -124,9 +124,9 @@ class UiTextResourcesTest {
 
     @Test
     fun `通知标题与 Git 代理校验走资源`() {
-        val notify = source("src/main/java/com/branchbase/ui/notification/NotificationScreen.kt")
-        assertTrue("折叠行汇总必须走 notification_ci_folded_title", notify.contains("R.string.notification_ci_folded_title"))
-        assertTrue("无标题兜底必须走 notification_untitled", notify.contains("R.string.notification_untitled"))
+        val notify = source("../messages/src/main/java/com/branchbase/messages/ui/NotificationScreen.kt")
+        assertTrue("折叠行汇总必须走 notification_ci_folded_title", notify.contains("NotifOwnedKey.NOTIFICATION_CI_FOLDED_TITLE"))
+        assertTrue("无标题兜底必须走 notification_untitled", notify.contains("NotifOwnedKey.NOTIFICATION_UNTITLED"))
 
         val proxy = source("src/main/java/com/branchbase/ui/settings/GitProxy.kt")
         assertFalse("Git 代理校验是纯函数，不许返回 UI 文案", proxy.contains("ProxyValidation(true, \""))
@@ -140,11 +140,20 @@ class UiTextResourcesTest {
     fun `新增的中英条目都在`() {
         val zh = source("src/main/res/values/strings.xml")
         val en = source("src/main/res/values-en/strings.xml")
+        // M6（versionCode 513）：消息页独占的三条搬进了 `:messages` 的 res（`:app` 的两份里已经没有）
+        val modZh = source("../messages/src/main/res/values/strings.xml")
+        val modEn = source("../messages/src/main/res/values-en/strings.xml")
         newKeys.forEach { key ->
-            assertTrue("values/strings.xml 缺 $key", zh.contains("name=\"$key\""))
-            assertTrue("values-en/strings.xml 缺 $key", en.contains("name=\"$key\""))
+            val inModule = key in movedToMessages
+            val (z, e) = if (inModule) modZh to modEn else zh to en
+            val where = if (inModule) ":messages" else ":app"
+            assertTrue("$where 的 values/strings.xml 缺 $key", z.contains("name=\"$key\""))
+            assertTrue("$where 的 values-en/strings.xml 缺 $key", e.contains("name=\"$key\""))
         }
     }
+
+    /** M6 起住在 `:messages` 的 `res` 里的键（独占字符串）。 */
+    private val movedToMessages = setOf("notification_untitled", "notification_ci_folded_title", "notification_ci_title")
 
     private val newKeys = listOf(
         "error_key_invalid",

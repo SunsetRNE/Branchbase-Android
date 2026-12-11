@@ -1,16 +1,16 @@
-package com.branchbase.ui.notification
+package com.branchbase.messages.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,13 +43,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.branchbase.R
+import com.branchbase.messages.NotifOwnedKey
+import com.branchbase.messages.NotifTextKey
+import com.branchbase.messages.model.NotifCategory
+import com.branchbase.messages.model.NotifFocus
+import com.branchbase.messages.model.NotifLayout
+import com.branchbase.messages.model.NotifList
+import com.branchbase.messages.model.NotifRange
+import com.branchbase.messages.model.NotifSort
+import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
+import com.branchbase.theme.color
 import com.branchbase.uikit.CardDrawer
 import com.branchbase.uikit.CardElevation
 import com.branchbase.uikit.FloatCardShape
@@ -61,9 +70,6 @@ import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.uikit.theme.AnimatedStateIcon
 import com.branchbase.uikit.theme.CardShadowLevel
-import com.branchbase.theme.Primer
-import com.branchbase.theme.TintRole
-import com.branchbase.theme.color
 
 /**
  * 消息页的**入口层与抽屉层**（1.4.99 风格统一）。
@@ -110,7 +116,7 @@ import com.branchbase.theme.color
  * - 打开抽屉时筛选图标换成 ✕ 且牌色降为 `EMPHASIS`（与列表的「关掉我」呼应）。
  */
 @Composable
-fun NotifActionRow(
+internal fun NotifActionRow(
     unread: Int,
     activeDims: Int,
     filterOpen: Boolean,
@@ -123,7 +129,7 @@ fun NotifActionRow(
         NotifIconAction(
             icon = if (filterOpen) BranchbaseIcons.Filled.Close else BranchbaseIcons.Filled.Tune,
             role = if (filterOpen) TintRole.EMPHASIS else TintRole.ACCENT,
-            hint = stringResource(R.string.label_filter),
+            hint = notifText(NotifTextKey.LABEL_FILTER),
             count = activeDims.takeIf { it > 0 },
             // 筛选生效是「有口径在起作用」，不是告警 → 主色
             badgeColor = Primer.Blue500,
@@ -132,7 +138,7 @@ fun NotifActionRow(
         NotifIconAction(
             icon = BranchbaseIcons.Filled.Refresh,
             role = TintRole.NEUTRAL,
-            hint = stringResource(R.string.action_refresh),
+            hint = notifText(NotifTextKey.ACTION_REFRESH),
             count = null,
             badgeColor = Primer.Blue500,
             onClick = onRefresh,
@@ -140,7 +146,7 @@ fun NotifActionRow(
         NotifIconAction(
             icon = BranchbaseIcons.Filled.DoneAll,
             role = TintRole.DONE,
-            hint = stringResource(R.string.action_mark_read),
+            hint = notifText(NotifOwnedKey.ACTION_MARK_READ),
             count = unread.takeIf { it > 0 },
             // 未读数与底栏角标同一个角色（红 = 还有没读的）
             badgeColor = Primer.Red500,
@@ -230,7 +236,7 @@ private fun BoxScope.NotifIconBadge(count: Int, color: Color) {
  * 右上角的书签按钮把**当前这套手动参数**存成一条待办任务（[onSaveTask]），存下的任务在轨道上多一枚图标。
  */
 @Composable
-fun NotifFilterDrawer(
+internal fun NotifFilterDrawer(
     category: NotifCategory,
     categoryCounts: Map<NotifCategory, Int>,
     onCategory: (NotifCategory) -> Unit,
@@ -269,14 +275,14 @@ fun NotifFilterDrawer(
     // 展开命名行时预填的名字（`clickable` 的 lambda 不是 @Composable，不能在里面算）
     val suggestedTaskName = defaultTaskName(category, focus, allTypes, range)
     CardDrawer(
-        title = stringResource(R.string.label_filters_and_views),
+        title = notifText(NotifOwnedKey.LABEL_FILTERS_AND_VIEWS),
         onDismiss = onDismiss,
         trailing = { close ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // 存为待办任务：抽屉是 Dialog，气泡宿主不在这个窗口，所以只给图标（点了会展开命名行）
                 Icon(
                     BranchbaseIcons.Filled.Bookmark,
-                    contentDescription = stringResource(R.string.action_save_task),
+                    contentDescription = notifText(NotifOwnedKey.ACTION_SAVE_TASK),
                     tint = if (naming) Primer.Blue500 else Primer.TextSecondary,
                     modifier = Modifier
                         .size(28.dp)
@@ -293,7 +299,7 @@ fun NotifFilterDrawer(
                 )
                 Spacer(Modifier.width(2.dp))
                 Text(
-                    stringResource(R.string.action_reset),
+                    notifText(NotifTextKey.ACTION_RESET),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Primer.TextSecondary,
@@ -311,7 +317,7 @@ fun NotifFilterDrawer(
                     contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
                     Text(
-                        stringResource(R.string.state_done),
+                        notifText(NotifTextKey.STATE_DONE),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Primer.Blue500,
@@ -349,7 +355,7 @@ fun NotifFilterDrawer(
                 ) {
                     NotifCategory.entries.forEach { c ->
                         CategoryPill(
-                            label = stringResource(c.labelRes),
+                            label = notifText(c.labelKey),
                             icon = if (withIcons) categoryIcon(c) else null,
                             count = categoryCounts[c] ?: 0,
                             selected = c == category,
@@ -360,10 +366,10 @@ fun NotifFilterDrawer(
             }
 
             // ── 下段：参数（怎么挑）──
-            ParamAxis(stringResource(R.string.label_focus)) {
+            ParamAxis(notifText(NotifOwnedKey.LABEL_FOCUS)) {
                 NotifFocus.entries.forEach { f ->
                     SquareTag(
-                        text = stringResource(f.labelRes),
+                        text = notifText(f.labelKey),
                         // 需要富化 / 扫描的关注点要等核对完才算得准：没核对完不显示数字，
                         // 否则会读成「你没有待审的 PR」——这个功能最不该撒的谎
                         count = if (f in countsKnown) focusCounts[f] else null,
@@ -371,7 +377,7 @@ fun NotifFilterDrawer(
                     ) { onToggleFocus(f) }
                 }
             }
-            ParamAxis(stringResource(R.string.label_type)) {
+            ParamAxis(notifText(NotifTextKey.LABEL_TYPE)) {
                 allTypes.forEach { t ->
                     SquareTag(typeShortLabel(t), typeCounts[t], t in selectedTypes) { onToggleType(t) }
                 }
@@ -379,36 +385,36 @@ fun NotifFilterDrawer(
             // 标签 / 里程碑的候选来自富化结果：没有 PR 富化到就没有这一行，
             // 而不是给一排点了必然空的标签
             if (labelOptions.isNotEmpty()) {
-                ParamAxis(stringResource(R.string.label_tag)) {
+                ParamAxis(notifText(NotifTextKey.LABEL_TAG)) {
                     labelOptions.forEach { l ->
                         SquareTag(l, null, l in selectedLabels) { onToggleLabel(l) }
                     }
                 }
             }
             if (milestones.isNotEmpty()) {
-                ParamAxis(stringResource(R.string.label_milestone)) {
+                ParamAxis(notifText(NotifOwnedKey.LABEL_MILESTONE)) {
                     milestones.forEach { m ->
                         SquareTag(m, null, selectedMilestone == m) { onMilestone(m) }
                     }
                 }
             }
-            ParamAxis(stringResource(R.string.label_time)) {
+            ParamAxis(notifText(NotifOwnedKey.LABEL_TIME)) {
                 NotifRange.entries.forEach { r ->
-                    SquareTag(stringResource(r.labelRes), null, range == r) { onRange(r) }
+                    SquareTag(notifText(r.labelKey), null, range == r) { onRange(r) }
                 }
             }
 
             // ── 呈现（怎么摆）：不是筛选，分隔线之后、选中态走中性强调色 ──
             Spacer(Modifier.height(14.dp))
             HorizontalDivider(color = Primer.Gray200, thickness = 1.dp)
-            ParamAxis(stringResource(R.string.label_sort)) {
+            ParamAxis(notifText(NotifOwnedKey.LABEL_SORT)) {
                 NotifSort.entries.forEach { s ->
-                    SquareTag(stringResource(s.labelRes), null, sort == s, emphasis = true) { onSort(s) }
+                    SquareTag(notifText(s.labelKey), null, sort == s, emphasis = true) { onSort(s) }
                 }
             }
-            ParamAxis(stringResource(R.string.label_group)) {
+            ParamAxis(notifText(NotifOwnedKey.LABEL_GROUP)) {
                 NotifLayout.entries.forEach { l ->
-                    SquareTag(stringResource(l.labelRes), null, layout == l, emphasis = true) { onLayout(l) }
+                    SquareTag(notifText(l.labelKey), null, layout == l, emphasis = true) { onLayout(l) }
                 }
             }
         }
@@ -517,8 +523,8 @@ private fun categoryIcon(c: NotifCategory): ImageVector = when (c) {
  */
 @Composable
 internal fun typeShortLabel(subjectType: String): String =
-    // `let` 是 inline 函数，所以这里可以调 stringResource（普通 lambda 里不行）
-    typeShortNameResOrNull(subjectType)?.let { stringResource(it) } ?: subjectType
+    // `let` 是 inline 函数，所以这里可以调 notifText（普通 lambda 里不行）
+    typeShortNameKeyOrNull(subjectType)?.let { notifText(it) } ?: subjectType
 
 /**
  * 默认任务名：`未读 · 待我处理` / `全部 · 2 类型`。
@@ -533,14 +539,14 @@ private fun defaultTaskName(
     types: List<String>,
     range: NotifRange,
 ): String {
-    val parts = mutableListOf(stringResource(category.labelRes))
+    val parts = mutableListOf(notifText(category.labelKey))
     if (focus.isNotEmpty()) {
-        // `map` 是 inline 函数，所以 lambda 里可以调 stringResource；
+        // `map` 是 inline 函数，所以 lambda 里可以调 notifText；
         // `joinToString` 不是 inline（走普通函数引用），在里面调会编译不过
-        parts += focus.sortedBy { it.ordinal }.map { stringResource(it.labelRes) }.joinToString("·")
+        parts += focus.sortedBy { it.ordinal }.map { notifText(it.labelKey) }.joinToString("·")
     }
-    if (types.isNotEmpty()) parts += stringResource(R.string.notif_summary_type_count, types.size)
-    if (range != NotifRange.ALL) parts += stringResource(range.labelRes)
+    if (types.isNotEmpty()) parts += notifText(NotifOwnedKey.NOTIF_SUMMARY_TYPE_COUNT, types.size)
+    if (range != NotifRange.ALL) parts += notifText(range.labelKey)
     return parts.joinToString(" · ").take(24)
 }
 
@@ -573,7 +579,7 @@ private fun SaveTaskRow(
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (name.isEmpty()) {
                         Text(
-                            stringResource(R.string.hint_task_name),
+                            notifText(NotifOwnedKey.HINT_TASK_NAME),
                             fontSize = 12.5.sp,
                             color = Primer.TextTertiary,
                         )
@@ -583,7 +589,7 @@ private fun SaveTaskRow(
             },
         )
         Text(
-            stringResource(R.string.action_save),
+            notifText(NotifTextKey.ACTION_SAVE),
             fontSize = 11.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (name.isBlank()) Primer.Gray300 else Primer.Blue500,
@@ -593,7 +599,7 @@ private fun SaveTaskRow(
                 .padding(horizontal = 7.dp, vertical = 4.dp),
         )
         Text(
-            stringResource(R.string.action_cancel),
+            notifText(NotifTextKey.ACTION_CANCEL),
             fontSize = 11.5.sp,
             color = Primer.TextSecondary,
             modifier = Modifier
@@ -632,7 +638,7 @@ private fun DrawerSearchCard(query: String, onQueryChange: (String) -> Unit) {
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
                         Text(
-                            stringResource(R.string.hint_search_notifications),
+                            notifText(NotifOwnedKey.HINT_SEARCH_NOTIFICATIONS),
                             fontSize = 13.sp,
                             color = Primer.TextTertiary,
                         )
@@ -644,7 +650,7 @@ private fun DrawerSearchCard(query: String, onQueryChange: (String) -> Unit) {
         if (query.isNotEmpty()) {
             Icon(
                 BranchbaseIcons.Filled.Close,
-                contentDescription = stringResource(R.string.action_clear_search),
+                contentDescription = notifText(NotifTextKey.ACTION_CLEAR_SEARCH),
                 tint = Primer.IconSecondary,
                 modifier = Modifier
                     .size(18.dp)
@@ -736,7 +742,7 @@ private fun SquareTag(
  * （留白由 weight 吸收，动作仍靠右，与改动前的视觉重心一致）。
  */
 @Composable
-fun NotifSelectionBar(
+internal fun NotifSelectionBar(
     selectedCount: Int,
     running: Boolean,
     onRead: () -> Unit,
@@ -762,15 +768,15 @@ fun NotifSelectionBar(
                     strokeWidth = 2.dp,
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.state_processing), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
+                Text(notifText(NotifOwnedKey.STATE_PROCESSING), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
             }
             // 动作一律靠右：计数已由顶部多选栏承担，这里只负责吸收剩余宽度
             Spacer(Modifier.weight(1f))
-            SelectionAction(BranchbaseIcons.Filled.MarkEmailRead, stringResource(R.string.state_read), !running && selectedCount > 0, onRead)
-            SelectionAction(BranchbaseIcons.Filled.Done, stringResource(R.string.state_done), !running && selectedCount > 0, onDone)
-            SelectionAction(BranchbaseIcons.Filled.VolumeOff, stringResource(R.string.action_mute), !running && selectedCount > 0, onMute)
-            SelectionAction(BranchbaseIcons.Filled.MoreHoriz, stringResource(R.string.action_more), !running && selectedCount > 0, onMore)
-            SelectionAction(BranchbaseIcons.Filled.Close, stringResource(R.string.action_exit), true, onExit)
+            SelectionAction(BranchbaseIcons.Filled.MarkEmailRead, notifText(NotifOwnedKey.STATE_READ), !running && selectedCount > 0, onRead)
+            SelectionAction(BranchbaseIcons.Filled.Done, notifText(NotifTextKey.STATE_DONE), !running && selectedCount > 0, onDone)
+            SelectionAction(BranchbaseIcons.Filled.VolumeOff, notifText(NotifOwnedKey.ACTION_MUTE), !running && selectedCount > 0, onMute)
+            SelectionAction(BranchbaseIcons.Filled.MoreHoriz, notifText(NotifTextKey.ACTION_MORE), !running && selectedCount > 0, onMore)
+            SelectionAction(BranchbaseIcons.Filled.Close, notifText(NotifOwnedKey.ACTION_EXIT), true, onExit)
         }
     }
 }
@@ -810,7 +816,7 @@ private fun SelectionAction(
 
 /** 多选上下文操作栏（覆盖顶部栏）：✕ + 计数 + 全选。 */
 @Composable
-fun NotifSelectionTopBar(
+internal fun NotifSelectionTopBar(
     selectedCount: Int,
     visibleCount: Int,
     allSelected: Boolean,
@@ -829,12 +835,12 @@ fun NotifSelectionTopBar(
             Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).clickable { onExit() },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(BranchbaseIcons.Filled.Close, stringResource(R.string.action_exit_multiselect), tint = Primer.TextSecondary, modifier = Modifier.size(18.dp))
+            Icon(BranchbaseIcons.Filled.Close, notifText(NotifOwnedKey.ACTION_EXIT_MULTISELECT), tint = Primer.TextSecondary, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(4.dp))
-        Text(stringResource(R.string.label_selected, selectedCount), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
+        Text(notifText(NotifOwnedKey.LABEL_SELECTED, selectedCount), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
         Spacer(Modifier.width(4.dp))
-        Text(stringResource(R.string.suffix_of_total, visibleCount), fontSize = 12.sp, color = Primer.TextSecondary)
+        Text(notifText(NotifOwnedKey.SUFFIX_OF_TOTAL, visibleCount), fontSize = 12.sp, color = Primer.TextSecondary)
         Spacer(Modifier.weight(1f))
         Row(
             Modifier.clip(RoundedCornerShape(8.dp)).clickable { onToggleAll() }.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -850,7 +856,7 @@ fun NotifSelectionTopBar(
             )
             Spacer(Modifier.width(4.dp))
             Text(
-                if (allSelected) stringResource(R.string.action_deselect_all) else stringResource(R.string.action_select_all),
+                if (allSelected) notifText(NotifOwnedKey.ACTION_DESELECT_ALL) else notifText(NotifOwnedKey.ACTION_SELECT_ALL),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Primer.Blue500,

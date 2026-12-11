@@ -18,6 +18,9 @@ import org.junit.Test
  * 谁和谁在同一行、谁走哪个原语、哪些写法不许回来。
  *
  * 工作目录是模块目录（`app/`），与同目录其它源码钉子一致。
+ *
+ * M6（versionCode 513）：顶栏与三枚动作搬进了 `:messages` 的 `ui/`，两个路径跟着改；
+ * 提示文案由 `stringResource(R.string…)` 变成 `notifText(Notif…Key…)`。
  */
 class NotificationHeaderWiringTest {
 
@@ -34,8 +37,8 @@ class NotificationHeaderWiringTest {
         .filterNot { it.trimStart().startsWith("//") }
         .joinToString("\n")
 
-    private val screenPath = "src/main/java/com/branchbase/ui/notification/NotificationScreen.kt"
-    private val panelPath = "src/main/java/com/branchbase/ui/notification/NotificationPanel.kt"
+    private val screenPath = "../messages/src/main/java/com/branchbase/messages/ui/NotificationScreen.kt"
+    private val panelPath = "../messages/src/main/java/com/branchbase/messages/ui/NotificationPanel.kt"
     private val navBadgePath = "src/main/java/com/branchbase/ui/navigation/CountBadge.kt"
     private val hintPath = "../ui-kit/src/main/java/com/branchbase/uikit/HintTooltip.kt"
     private val hostPath = "../ui-kit/src/main/java/com/branchbase/uikit/BubbleHost.kt"
@@ -100,9 +103,9 @@ class NotificationHeaderWiringTest {
         assertFalse("动作条又退回成 FloatingCardButton 文字卡", actionRow.contains("FloatingCardButton("))
         assertFalse("动作条又退回成 34dp 定高卡片", actionRow.contains(".height(34.dp)"))
         assertEquals(
-            "三枚动作的提示文案都必须走资源（不在 Kotlin 里写死中文）",
+            "三枚动作的提示文案都必须走文案 key（不在 Kotlin 里写死中文）",
             3,
-            Regex("hint = stringResource\\(").findAll(actionRow).count(),
+            Regex("hint = notifText\\(").findAll(actionRow).count(),
         )
     }
 

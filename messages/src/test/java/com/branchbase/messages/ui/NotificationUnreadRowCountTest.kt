@@ -1,4 +1,4 @@
-package com.branchbase.ui.notification
+package com.branchbase.messages.ui
 
 import com.branchbase.messages.model.notificationOf
 import java.util.Calendar

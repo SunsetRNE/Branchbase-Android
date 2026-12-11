@@ -55,7 +55,7 @@ class EmphasisSurfaceColorTest {
 
     @Test
     fun `强调底上的字必须成对反色`() {
-        val notify = source("$ui/notification/NotificationScreen.kt")
+        val notify = source("../messages/src/main/java/com/branchbase/messages/ui/NotificationScreen.kt")
         assertTrue(
             "消息页撤销条的字必须用 Primer.OnEmphasis（白色压 Gray900 在深色下不可见）",
             Regex("color = Primer\\.Gray900[\\s\\S]{0,800}?color = Primer\\.OnEmphasis").containsMatchIn(notify),

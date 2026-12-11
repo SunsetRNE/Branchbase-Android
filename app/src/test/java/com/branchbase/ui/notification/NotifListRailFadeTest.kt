@@ -22,6 +22,8 @@ import org.junit.Test
  *    所以「该保留」的那一侧端点必须是不透明的 `background` —— 端点色写反，整层都被擦掉。
  *
  * 工作目录是模块目录（`app/`），与同目录其它源码钉子一致。
+ *
+ * M6（versionCode 513）：轨道搬进了 `:messages` 的 `ui/NotifListRail.kt`，路径跟着改。
  */
 class NotifListRailFadeTest {
 
@@ -35,7 +37,7 @@ class NotifListRailFadeTest {
             .joinToString("\n")
     }
 
-    private val rail: String by lazy { code("src/main/java/com/branchbase/ui/notification/NotifListRail.kt") }
+    private val rail: String by lazy { code("../messages/src/main/java/com/branchbase/messages/ui/NotifListRail.kt") }
     private val sideRail: String by lazy { code("../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt") }
 
     /** 轨道渐隐函数的函数体（去掉注释）。 */

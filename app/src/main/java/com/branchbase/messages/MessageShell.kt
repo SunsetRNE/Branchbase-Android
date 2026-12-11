@@ -15,6 +15,7 @@ import com.branchbase.messages.source.MessageSources
 import com.branchbase.messages.source.ReadPolicy
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.notification.NotifPrefs
+import com.branchbase.ui.settings.SettingsKeys
 
 /**
  * 壳装配：把 `:messages` 的端口接到 App 侧的实现上（规格 `docs/specs/messages-module-design.md` §2「装配」）。
@@ -51,6 +52,9 @@ object MessageShell {
     @Volatile
     private var policy: ReadPolicy? = null
 
+    @Volatile
+    private var filterPrefsInstance: MessagePrefs? = null
+
     /** `Application.onCreate` 里**最先**调一次：建好单例（只建端口，不发请求、不读设置）。 */
     fun init(context: Context) {
         sources(context)
@@ -64,6 +68,18 @@ object MessageShell {
     fun sources(context: Context): MessageSources =
         instance ?: synchronized(this) {
             instance ?: build(context.applicationContext, PageCache.TYPE_NOTIFICATION).also { instance = it }
+        }
+
+    /**
+     * 筛选任务（`notif_filters:<账号>` / `notif_views:<账号>`）落的那份偏好（M6）。
+     *
+     * 与已读 / 归档 / 丢弃的 `notif_state` **不是同一个文件**：筛选任务一直落在壳的设置偏好里
+     * （`SettingsKeys.prefs`），搬进模块时只把读写换成端口，文件与键名一个字没改
+     * （用户 2026-12-12 裁决：壳加第二个 `MessagePrefs` 实例）。
+     */
+    fun filterPrefs(context: Context): MessagePrefs =
+        filterPrefsInstance ?: synchronized(this) {
+            filterPrefsInstance ?: SettingsPrefs(context.applicationContext).also { filterPrefsInstance = it }
         }
 
     /** 首页「待处理」另两路搜索用的实例：缓存类型 `PageCache.TYPE_HOME`（5 分钟 TTL）。 */
@@ -259,7 +275,7 @@ private class RoomCache(app: Context, private val type: String) : MessageCache {
  * 本地偏好端口：`notif_state` 文件（已读 / 归档 / 丢弃的用户数据）。
  *
  * 一次性迁移（`NotifPrefs.ensureMigrated`，把旧 `branchbase` 里的四个键抄过来）仍在壳里、仍是调用方的事 ——
- * 端口只有同步读写，模块碰不到 Android API。筛选任务（`NotifFilterStore`）落在 `branchbase`，不经过这个端口。
+ * 端口只有同步读写，模块碰不到 Android API。筛选任务（`NotifFilterStore`）走另一份实例 [SettingsPrefs]。
  */
 private class NotifStatePrefs(app: Context) : MessagePrefs {
 
@@ -270,6 +286,25 @@ private class NotifStatePrefs(app: Context) : MessagePrefs {
      * 懒开之后，第一次真的读本地状态（进消息页 / 首页首屏取数）时才打开，与搬动前同一时刻。
      */
     private val prefs by lazy { NotifPrefs.get(app) }
+
+    override fun getString(key: String): String? = prefs.getString(key, null)
+
+    override fun getStringSet(key: String): Set<String>? = prefs.getStringSet(key, null)
+
+    override fun putString(key: String, value: String?) {
+        prefs.edit().putString(key, value).apply()
+    }
+}
+
+/**
+ * 本地偏好端口的**第二份实例**：筛选任务（`NotifFilterStore`）落在壳的设置偏好（`SettingsKeys.prefs`）。
+ *
+ * 两份实例的差别只有「哪个文件」：`NotifStatePrefs` → `notif_state`（已读 / 归档 / 丢弃的用户数据），
+ * 本类 → 设置偏好（筛选口径与待办任务，按账号分桶）。懒开：与 [NotifStatePrefs] 同一条理由。
+ */
+private class SettingsPrefs(app: Context) : MessagePrefs {
+
+    private val prefs by lazy { SettingsKeys.prefs(app) }
 
     override fun getString(key: String): String? = prefs.getString(key, null)
 

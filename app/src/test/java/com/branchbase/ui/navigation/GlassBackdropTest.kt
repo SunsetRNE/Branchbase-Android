@@ -610,10 +610,10 @@ class GlassBackdropTest {
                 shell.contains("LocalFloatingBarReservedHeight provides"),
         )
 
-        val notif = code("src/main/java/com/branchbase/ui/notification/NotificationScreen.kt")
+        val notif = code("../messages/src/main/java/com/branchbase/messages/ui/NotificationScreen.kt")
         assertTrue(
-            "消息页必须读壳子下发的让位高度（不许自己写 80dp）",
-            notif.contains("LocalFloatingBarReservedHeight.current"),
+            "消息页必须读壳子下发的让位高度（不许自己写 80dp）—— M6 起由壳薄封装读、经参数传给模块的页面",
+            code("src/main/java/com/branchbase/ui/notification/NotificationScreenShell.kt").contains("LocalFloatingBarReservedHeight.current"),
         )
         assertTrue(
             "多选操作条与撤销条必须让位（壳子是覆盖层，它们还贴在页面上）",

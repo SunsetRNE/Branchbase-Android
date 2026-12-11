@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    :messages 的**独占**字符串（versionCode 513 / M6）。
+
+    「谁独占谁拥有」（与 :feature-browse 的 B5c 同一口径）：这些键只被模块里的消息页面 / 筛选枚举渲染，
+    `:app` 的页面不再引用它们，所以成对搬进模块的 `res`（`values` = 简体中文，与 `:app` 的默认语言一致；
+    `values-en` 逐条镜像）。模块组合函数读自己的 `com.branchbase.messages.R`；
+    共享键（`:app` 的其它页面还在用同一句，含经壳映射渲染的原因标签 / 显示模式 / 相对时间）仍留在 `:app` 的 `res`，
+    模块经 `LocalNotifStrings` 拿。
+
+    库模块不跑 `generateLocaleConfig`（`:downloader` / `:imageviewer` / `:feature-browse` 同款），所以这里没有
+    `resources.properties`；加语言时 `:app` 与本模块要一起加。
+-->
+<resources>
+
+    <!-- ── NotificationScreen ── -->
+    <string name="action_collapse_group">收起分组</string>
+    <string name="action_complete_selected">完成所选（%1$s 条）</string>
+    <string name="action_copy_selected_links">复制所选链接</string>
+    <string name="action_exit_multiselect">退出多选</string>
+    <string name="action_expand_group">展开分组</string>
+    <string name="action_expand_remaining_runs">展开其余 %1$s 次</string>
+    <string name="action_load_earlier">加载更早的消息</string>
+    <string name="action_mark_all_unread">全部标记为未读</string>
+    <string name="action_mark_as_read">标记为已读</string>
+    <string name="action_mark_as_unread">标记为未读</string>
+    <string name="action_mark_done">标记完成</string>
+    <string name="action_mark_read">标记已读</string>
+    <string name="action_move_to_done">移入「已完成」</string>
+    <string name="action_mute">静音</string>
+    <string name="action_mute_conversation">静音该会话</string>
+    <string name="action_rename">改名</string>
+    <string name="action_restore_unread">恢复未读</string>
+    <string name="action_share_first">分享第一条</string>
+    <string name="error_mark_all_read_failed">全部已读失败，请重试</string>
+    <string name="error_mark_done_failed">标记完成失败，请重试</string>
+    <string name="error_mark_read_failed">标记已读失败，请重试</string>
+    <string name="error_messages_load_failed">消息加载失败</string>
+    <string name="error_mute_failed">静音失败，请重试</string>
+    <string name="error_task_name_empty">先给这个任务起个名字</string>
+    <string name="hint_discard_hidden">从「已完成」移除，不再显示</string>
+    <string name="hint_long_press_range">长按另一条可区间选择</string>
+    <string name="hint_swipe_right_same">右滑同效</string>
+    <string name="label_local_only">仅本地</string>
+    <string name="label_multi_select">多选</string>
+    <string name="label_preview_author_body">%1$s：%2$s</string>
+    <string name="label_review_awaiting_author">等作者</string>
+    <string name="label_review_recheck">待复审</string>
+    <string name="label_review_waiting">待审批</string>
+    <string name="label_selected_messages">已选 %1$s 条消息</string>
+    <string name="label_unresolved_count">未解决 %1$s</string>
+    <string name="note_archived_here">批量「完成」后的消息会归档到这里。</string>
+    <string name="note_bulk_scope">批量操作作用于当前筛选下的选中项</string>
+    <string name="note_multiselect_help">长按唤出本面板；进入多选后，长按另一条可从锚点整段选择，按住横向划过可连续刷选。</string>
+    <string name="note_mute_thread">不再收到此 thread</string>
+    <string name="note_no_message_match">换个关键词，或在筛选抽屉里清空搜索</string>
+    <string name="note_no_past_issues">标记完成的 Issue / PR 会收在这里。</string>
+    <string name="note_prefetched_first_frame">首页阶段已预取 · 首帧直出，后台正在回源</string>
+    <string name="note_run_not_located">未能定位到具体这次运行，已打开工作流列表</string>
+    <string name="note_scanning_threads">只对 PR 拉取，大约一两秒；没核对完不会显示「没有」</string>
+    <string name="note_when_messages_arrive">当有人提及、评论或请求审查时，会在这里收到消息。</string>
+    <string name="notification_ci_folded_title">%1$s 连续失败 · %2$s</string>
+    <string name="notification_ci_title">%1$s · %2$s</string>
+    <string name="notification_untitled">（无标题）</string>
+    <string name="state_all_caught_up">你已看完所有消息 🎉</string>
+    <string name="state_discarded">已丢弃「%1$s」</string>
+    <string name="state_loading_earlier">正在加载更早的消息…</string>
+    <string name="state_no_completed_messages">暂无已完成消息</string>
+    <string name="state_no_message_match">没有匹配的消息</string>
+    <string name="state_no_messages">暂无消息</string>
+    <string name="state_no_messages_in_filter">该筛选下没有消息</string>
+    <string name="state_no_past_issues">没有过往 Issue</string>
+    <string name="state_no_unread_messages">没有未读消息</string>
+    <string name="state_read">已读</string>
+    <string name="state_scanning_threads">正在核对未解决讨论…</string>
+    <string name="title_share_message">分享消息</string>
+    <string name="toast_batch_result">%1$s：成功 %2$s 条，失败 %3$s 条</string>
+    <string name="toast_batch_summary">%1$s 条已%2$s</string>
+    <string name="toast_conversation_muted">已静音该会话</string>
+    <string name="toast_links_copied">已复制 %1$s 条链接</string>
+    <string name="toast_marked_read_count">已将 %1$s 条标记为已读</string>
+    <string name="toast_restored_unread">已把「%1$s」恢复为未读</string>
+    <string name="toast_task_deleted">已删除待办任务「%1$s」</string>
+    <string name="toast_task_saved">已存为待办任务「%1$s」</string>
+
+    <!-- ── NotificationPanel ── -->
+    <string name="action_deselect_all">取消全选</string>
+    <string name="action_exit">退出</string>
+    <string name="action_save_task">存为待办任务</string>
+    <string name="action_select_all">全选</string>
+    <string name="hint_search_notifications">搜索标题 / 仓库 / 编号</string>
+    <string name="hint_task_name">任务名称（如「待我审批」）</string>
+    <string name="label_filters_and_views">筛选与视图</string>
+    <string name="label_focus">关注点</string>
+    <string name="label_group">分组</string>
+    <string name="label_milestone">里程碑</string>
+    <string name="label_selected">已选 %1$s</string>
+    <string name="label_sort">排序</string>
+    <string name="label_time">时间</string>
+    <string name="notif_summary_type_count">%1$s 个类型</string>
+    <string name="state_processing">处理中…</string>
+    <string name="suffix_of_total">/ 共 %1$s</string>
+
+    <!-- ── NotifListRail ── -->
+    <string name="label_notif_list_rail">扩展常驻槽</string>
+
+    <!-- ── NotificationPresentation ── -->
+    <string name="label_past_issues">过往 Issue</string>
+    <string name="notif_category_all">全部</string>
+    <string name="notif_category_done">已完成</string>
+    <string name="notif_category_participating">参与</string>
+    <string name="notif_category_unread">未读</string>
+    <string name="notif_focus_action">待我处理</string>
+    <string name="notif_focus_ci">CI / 构建</string>
+    <string name="notif_focus_release">发布</string>
+    <string name="notif_focus_reply">有人回复</string>
+    <string name="notif_focus_review">待我审批</string>
+    <string name="notif_focus_security">安全</string>
+    <string name="notif_focus_unresolved">未解决讨论</string>
+    <string name="notif_list_assigned_issue">被分派给我的议题</string>
+    <string name="notif_list_pr">PR 列表</string>
+    <string name="notif_list_subscribed">订阅通知</string>
+    <string name="notif_range_all">全部</string>
+    <string name="notif_range_three_days">近 3 天</string>
+    <string name="notif_range_today">今天</string>
+    <string name="notif_range_week">近 7 天</string>
+    <string name="notif_sort_newest">最新在前</string>
+    <string name="notif_sort_oldest">最早在前</string>
+    <string name="notif_sort_review_first">等我审批优先</string>
+    <string name="notif_sort_unread_first">未读优先</string>
+    <string name="notif_type_short_commit">提交</string>
+    <string name="notif_type_short_discussion">讨论</string>
+    <string name="notif_type_short_pr">PR</string>
+    <string name="notif_type_short_release">版本</string>
+    <string name="notif_type_short_security">安全</string>
+    <string name="notif_type_short_workflow">工作流</string>
+</resources>

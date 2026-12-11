@@ -14,6 +14,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import com.branchbase.browse.AppBrowseStrings
 import com.branchbase.browse.LocalBrowseStrings
+import com.branchbase.messages.ui.LocalNotifStrings
+import com.branchbase.ui.notification.AppNotifStrings
 import com.branchbase.ui.adaptive.ProvideAdaptiveLayout
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.rail.FloatingBarReservedRuntime
@@ -119,7 +121,11 @@ class MainActivity : ComponentActivity() {
             // 模块组合函数的文案入口（B4a 起）：key → 本壳资源。B4c2 把主题层搬进 `:ui-kit` 之后，
             // 这处 provide 必须挑到 `:app` 的根 —— 放在这一层，登录引导里那两份嵌套的
             // `BranchbaseTheme`（主题揭示）也一样读得到。漏 provide = 进页面当场崩（不静默显示 key 名）。
-            CompositionLocalProvider(LocalBrowseStrings provides AppBrowseStrings) {
+            // `:messages` 的共享键入口（M6 起）：与 `LocalBrowseStrings` 同一处、同一理由 —— 漏 provide = 进页面当场崩。
+            CompositionLocalProvider(
+                LocalBrowseStrings provides AppBrowseStrings,
+                LocalNotifStrings provides AppNotifStrings,
+            ) {
                 BranchbaseTheme(mode = themeMode) {
                     // UI profile 只改字体缩放（在系统 fontScale 之上再乘一档），不改 density；
                     // accessible 的 1.25× 是「大字号」的第一刀，色板/动效/触控目标后续再接。
