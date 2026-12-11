@@ -31,6 +31,12 @@ import com.branchbase.ui.notification.NotifPrefs
  *
  * 首页「待处理」另两路搜索走 [homeSearch]：同一套端口实现，只是缓存落库类型换成 `PageCache.TYPE_HOME`
  * （5 分钟 TTL，与通知的 2 分钟不同 —— 换了类型等于把那份缓存丢了）。
+ *
+ * ## M4：旁路与写操作也走这里
+ *
+ * 安全告警取数、工作流 run 解析、四种写操作在 M4 收进模块（`security/` / `workflow/` / `mutation/`），
+ * 页面经 `ui/notification/` 下的三个薄封装（`SecurityAlertFacade` / `WorkflowRunFacade` / `NotifMutationFacade`）
+ * 走同一个单例。写端口因此收敛成「一次一条」（串行 + 120ms 间隔是模块的限流保护）。
  */
 object MessageShell {
 
@@ -170,40 +176,31 @@ private fun HttpMetaResult.toMessageHeaders(): HttpHeaders = HttpHeaders(
 )
 
 /**
- * 网络写端口：逐条交给引擎的四个写导出。
+ * 网络写端口：把模块的四种写操作逐条交给引擎的四个写导出。
  *
- * 这里**不带批量间隔** —— 串行 + 120ms 间隔是模块的限流保护（规格 §1「写操作」一行，M4 搬 `runBulk` 时接）。
- * 第一个失败就停并如实回 `false`（不把「一半成功」说成成功，也不继续硬打远端）。
+ * M4 起端口一次只收一条（规格 §2 的草案收的是一组）：**串行与 120ms 间隔是模块的限流保护**
+ * （`messages/mutation/NotifMutations.kt`），批量路径还要逐条知道谁失败了 —— 循环在模块里，这里只管发一次。
+ * 凭据每次调用现取（401 续期后的新令牌立刻生效）；凭据不全时一个请求都不发，如实回 `false`。
  */
 private class BridgeWrites(private val session: MessageSession) : MessageRemoteWrites {
 
-    override suspend fun markRead(threadIds: List<String>): Boolean =
-        each(threadIds) { host, token, id -> RustBridge.markNotificationRead(host, token, id) }
+    override suspend fun markRead(threadId: String): Boolean =
+        call { host, token -> RustBridge.markNotificationRead(host, token, threadId) }
 
-    override suspend fun markDone(threadIds: List<String>): Boolean =
-        each(threadIds) { host, token, id -> RustBridge.markNotificationDone(host, token, id) }
+    override suspend fun markDone(threadId: String): Boolean =
+        call { host, token -> RustBridge.markNotificationDone(host, token, threadId) }
 
-    override suspend fun mute(threadIds: List<String>): Boolean =
-        each(threadIds) { host, token, id -> RustBridge.unsubscribeThread(host, token, id) }
+    override suspend fun mute(threadId: String): Boolean =
+        call { host, token -> RustBridge.unsubscribeThread(host, token, threadId) }
 
-    override suspend fun markAllRead(): Boolean {
+    override suspend fun markAllRead(): Boolean =
+        call { host, token -> RustBridge.markAllNotificationsRead(host, token) }
+
+    private suspend fun call(block: suspend (host: String, token: String) -> Boolean): Boolean {
         val host = session.host
         val token = session.token
         if (host.isBlank() || token.isBlank()) return false
-        return RustBridge.markAllNotificationsRead(host, token)
-    }
-
-    private suspend fun each(
-        threadIds: List<String>,
-        call: suspend (host: String, token: String, threadId: String) -> Boolean,
-    ): Boolean {
-        val host = session.host
-        val token = session.token
-        if (host.isBlank() || token.isBlank()) return false
-        for (id in threadIds) {
-            if (!call(host, token, id)) return false
-        }
-        return true
+        return block(host, token)
     }
 }
 

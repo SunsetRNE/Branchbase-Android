@@ -131,10 +131,10 @@ class MessageGuardianTest {
             logs += line
         }
 
-        // ── 写（这批不搬，端口先原样持有） ──
-        override suspend fun markRead(threadIds: List<String>) = true
-        override suspend fun markDone(threadIds: List<String>) = true
-        override suspend fun mute(threadIds: List<String>) = true
+        // ── 写（M4 起一次一条；这里不验写操作，交给 mutation 包的钉子） ──
+        override suspend fun markRead(threadId: String) = true
+        override suspend fun markDone(threadId: String) = true
+        override suspend fun mute(threadId: String) = true
         override suspend fun markAllRead() = true
     }
 

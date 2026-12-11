@@ -12,6 +12,7 @@ import com.branchbase.messages.MessageSearch
 import com.branchbase.messages.MessageSession
 import com.branchbase.messages.model.notifListPath
 import com.branchbase.messages.model.parseNotifications
+import com.branchbase.messages.mutation.NotifMutations
 import com.branchbase.messages.preview.NotificationPreview
 import com.branchbase.messages.preview.prefetchPreviews as prefetchPreviewBatch
 import com.branchbase.messages.review.NotifPrMeta
@@ -24,6 +25,8 @@ import com.branchbase.messages.state.MessageSnapshot
 import com.branchbase.messages.state.NotifArchive
 import com.branchbase.messages.state.NotifDiscard
 import com.branchbase.messages.state.NotifReadStore
+import com.branchbase.messages.security.SecurityAlertSource
+import com.branchbase.messages.workflow.WorkflowRunResolver
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -110,7 +113,9 @@ enum class Gate { GO, WINDOW_SUCCESS, WINDOW_BACKOFF, IN_FLIGHT }
  * - 不改 [MessageSnapshot] 的语义：它仍是「进程内已解析快照」，本地改动（已读 / 完成 / 撤销）
  *   照旧走 `mutate`；这里只负责**取数**并在拿到整份列表时按版本号写入；
  * - 不做无限重试：401 只重试一次，失败就落到兜底 / 失败；
- * - 消息页的分页 / 「我参与的」也走 [fetch]，因此同样拿到 401 自愈与统一日志。
+ * - 消息页的分页 / 「我参与的」也走 [fetch]，因此同样拿到 401 自愈与统一日志；
+ * - M4 起另外三路旁路也收在这里、各自一个实例字段：[security]（安全告警取数）、[workflow]（run 解析）、
+ *   [mutations]（远端写操作）—— 401 自愈与 `消息守护` 日志因此对六类数据源都成立。
  *
  * ## 壳只建一个实例
  *
@@ -190,6 +195,15 @@ class MessageSources(
     /** 评审富化的内存缓存（按账号分桶）。 */
     val prMetaStore: NotifPrMetaStore = NotifPrMetaStore()
 
+    /** 安全告警详情取数（M4：旁路收口，缓存键仍由壳给）。 */
+    val security: SecurityAlertSource = SecurityAlertSource(http, cache, session, env)
+
+    /** 工作流通知 → 具体 run 的解析（M4：旁路收口，不进缓存）。 */
+    val workflow: WorkflowRunResolver = WorkflowRunResolver(http, session, env)
+
+    /** 远端写操作（M4：串行 + 120ms 间隔的限流保护、成功后的失效都在这里）。 */
+    val mutations: NotifMutations = NotifMutations(writes, cache, session, env, snapshot)
+
     // ───────────────────────── 窗口 ─────────────────────────
 
     /**
@@ -220,16 +234,9 @@ class MessageSources(
     ): Fetched {
         if (!force) cache.fresh(key)?.let { return Fetched(it.body, FetchSource.FRESH_CACHE) }
 
-        val seenToken = session.token
-        var result = request()
-        var source = FetchSource.NETWORK
-        if (result.status == 401) {
-            val renewed = session.renew(seenToken)
-            if (renewed != null && renewed != seenToken) {
-                result = request()
-                source = FetchSource.RETRY_AFTER_RENEW
-            }
-        }
+        // 401 自愈只有一份实现（`RequestRenewal.kt`）：安全告警 / run 解析两路旁路也走它。
+        val (result, retried) = requestWithRenew(session, request)
+        val source = if (retried) FetchSource.RETRY_AFTER_RENEW else FetchSource.NETWORK
         val json = result.body?.takeIf { it.isNotBlank() }
         if (json != null) {
             cache.put(key, CacheEntry(body = json, storedAtMs = env.nowMs()))

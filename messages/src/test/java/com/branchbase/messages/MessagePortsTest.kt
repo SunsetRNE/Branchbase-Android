@@ -75,9 +75,9 @@ class MessagePortsTest {
     }
 
     private class FakeWrites : MessageRemoteWrites {
-        override suspend fun markRead(threadIds: List<String>) = true
-        override suspend fun markDone(threadIds: List<String>) = true
-        override suspend fun mute(threadIds: List<String>) = true
+        override suspend fun markRead(threadId: String) = true
+        override suspend fun markDone(threadId: String) = true
+        override suspend fun mute(threadId: String) = true
         override suspend fun markAllRead() = true
     }
 

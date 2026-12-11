@@ -90,11 +90,9 @@ import com.branchbase.R
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
-import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.PageHeaderCards
-import com.branchbase.messages.model.CheckSuiteHint
 import com.branchbase.messages.model.NotifFold
 import com.branchbase.messages.model.NotifTarget
 import com.branchbase.messages.model.Notification
@@ -102,8 +100,6 @@ import com.branchbase.messages.model.collapseCiRuns
 import com.branchbase.messages.model.notifListPath
 import com.branchbase.messages.model.parseCheckSuiteTitle
 import com.branchbase.messages.model.parseNotifications
-import com.branchbase.messages.model.parseRunCandidates
-import com.branchbase.messages.model.pickRunId
 import com.branchbase.messages.model.resolveTarget
 import com.branchbase.messages.preview.NotificationPreview
 import com.branchbase.messages.review.NotifPrMeta
@@ -135,7 +131,6 @@ import com.branchbase.uikit.theme.revealEnter
 import com.branchbase.uikit.theme.revealExit
 import com.branchbase.uikit.theme.skeletonBlock
 import com.branchbase.theme.textColor
-import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -181,7 +176,8 @@ import kotlinx.coroutines.withContext
  * 卡片只靠灰边撑着），原因标签只在 [Notification.reasonHighSignal] 时渲染。
  * 设计依据：`docs/specs/screens-design.md` §3、`docs/archive/VERSION-NOTES-1.x.md` 的 `### 1.0.76`。
  *
- * 数据读取复用 `RustBridge.getJson(host, token, "/notifications")`，未新增读接口。
+ * 数据读取走 `:messages` 的消息守护（`MessageGuardian`：401 按账号单飞续期后重试一次、过期兜底、每轮一行日志），
+ * 未新增读接口；M4 起安全告警 / run 解析 / 四种写操作也经模块的薄封装走，不再由本页直连引擎。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -643,14 +639,6 @@ fun NotificationScreen(
     suspend fun parseAndApply(json: String): List<Notification> =
         withContext(Dispatchers.Default) { applyRemote(parseNotifications(json)) }
 
-    /** 远端缓存失效（全部已读 / 单条已读共用） */
-    suspend fun invalidateOnRead() {
-        cacheManager.delete(PageCache.notificationKey(notifListPath()))
-        // 首页那一路与这里**共用同一个键**（`notifListPath()` 是唯一真源），删掉它首页自然回源；
-        // 478 起首页不再有独立的「未读通知」计数键（`home:unread` 已无读取方），这里不再删它。
-        NotifSnapshot.invalidate()
-    }
-
     fun load(force: Boolean = false) {
         scope.launch {
             // 下拉刷新时骨架屏让位给顶部指示器，避免「骨架 + 转圈」双加载态叠加
@@ -836,7 +824,7 @@ fun NotificationScreen(
         anchorId = null
         // 这里**不能**重置 [bulkRunning]：批量是仍在跑的远端长任务，用户中途退出多选
         // 只是收起选择 UI，不等于那批请求停了。旧实现把它置 false 有两个后果 ——
-        // ① 退出后能再触发一批，两批并发打远端（每条间隔 [NOTIF_BULK_GAP_MS] 的限流保护失效）；
+        // ① 退出后能再触发一批，两批并发打远端（每条之间 120ms 的限流保护失效）；
         // ② 旧批次收尾时调用本函数，会把用户**新选的一批**一起清掉。
         // 批次是否在跑只由 [runBulk] 自己管，收尾是否清选择由 [bulkSeq] + 选择是否被改过共同决定。
     }
@@ -953,10 +941,9 @@ fun NotificationScreen(
     fun markReadRemote(n: Notification) {
         val ids = n.allIds
         scope.launch {
-            val ok = ids.all { RustBridge.markNotificationRead(host, token, it) }
-            if (ok) {
-                invalidateOnRead()
-            } else if (n.unread) {
+            // 远端写经模块（串行 + 120ms 间隔；成功后模块失效缓存与快照）
+            val ok = NotifWrites.markRead(context, ids)
+            if (!ok && n.unread) {
                 // 同一 thread 的其它行不受影响：按 id 精确回滚。折叠行整体回滚 ——
                 // 半读的折叠行会让「连续失败 N 次」这句话与视觉状态自相矛盾。
                 NotifReadStore.remove(context, ids)
@@ -965,22 +952,6 @@ fun NotificationScreen(
                 toast(context, context.getString(R.string.error_mark_read_failed))
             }
         }
-    }
-
-    /**
-     * 工作流通知 → 具体 run id；拿不到返回 null（调用方退回工作流列表）。
-     *
-     * GitHub **不在通知里给 run id**（CheckSuite 的 `subject.url` 常常就是 null，
-     * 给了也只是 check 域的编号，见 [CheckSuiteHint] 的注释），只能拿标题里的
-     * 「工作流名 + 分支」去 `GET /repos/{o}/{r}/actions/runs?branch=…` 配对。
-     * 一次请求；配对不上就返回 null —— 绝不猜一个编号去开一个无关的 run
-     * （1.0.29 修过「把 check id 当 run id」的那次就是这么错的）。
-     */
-    suspend fun resolveWorkflowRunId(n: Notification, hint: CheckSuiteHint): Long? {
-        val branch = runCatching { URLEncoder.encode(hint.branch, "UTF-8") }.getOrNull() ?: return null
-        val path = "/repos/${n.owner}/${n.repo}/actions/runs?branch=$branch&per_page=50"
-        val json = RustBridge.getJson(host, token, path) ?: return null
-        return pickRunId(parseRunCandidates(json), hint, n.updatedAtMs)
     }
 
     /** 点击通知：本地标记已读 + 跳转；工作流通知要先解析出具体这次 run。 */
@@ -999,7 +970,9 @@ fun NotificationScreen(
         // 解析不出来就按原样落到工作流列表 —— 并说明原因，而不是让用户以为自己点错了。
         scope.launch {
             val hint = parseCheckSuiteTitle(n.title)
-            val runId = hint?.let { resolveWorkflowRunId(n, it) }
+            // run 解析在模块里（`workflow/`：一次 `/actions/runs` 请求 + 配对，401 单飞续期后重试一次）；
+            // 配对不上就返回 null —— 绝不猜一个编号去开一个无关的 run（1.0.29 修过「把 check id 当 run id」）。
+            val runId = hint?.let { resolveWorkflowRunId(context, n.owner, n.repo, it, n.updatedAtMs) }
             if (runId != null) {
                 onOpenTarget(NotifTarget.Run(n.owner, n.repo, runId))
             } else {
@@ -1059,7 +1032,7 @@ fun NotificationScreen(
      * 批量操作失败 / 撤销时的**本地回滚**。
      *
      * 只回滚本次操作涉及的那些 id，**不整体替换 `items` / 快照**：
-     * 批量操作要串行打远端（每条之间还有 [NOTIF_BULK_GAP_MS] 间隔），这段时间里用户完全可能
+     * 批量操作要串行打远端（每条之间还有 120ms 间隔），这段时间里用户完全可能
      * 下拉刷新或翻页成功 —— 整体替换会把刚落地的**新数据一起扔掉**，
      * 回首页看到的还是被回滚过的旧未读数。
      *
@@ -1105,7 +1078,7 @@ fun NotificationScreen(
      *
      * 为什么必须打远端：完成在本地只是「加进 [NotifArchive] + 从快照移出」，服务端完全不知情。
      * 不打远端的话，下拉刷新（或下次进页面）时这条又会原样回来 —— 用户会认为「完成没生效」。
-     * 这里曾经只在 [runBulk] 里调用过 [RustBridge.markNotificationDone]：
+     * 这里曾经只在 [runBulk] 里调用过远端的「标记完成」写操作：
      * 长按面板的单条「标记完成」是纯本地的空操作（且因为长按接线错，那个按钮当时还点不到）。
      */
     fun markDoneRemote(n: Notification) {
@@ -1115,11 +1088,10 @@ fun NotificationScreen(
         val readBefore = NotifReadStore.ids(context)
         markDoneLocal(listOf(n))
         scope.launch {
-            // 折叠行整体写：远端逐条 DELETE（GitHub 的 done 是 per-thread 的）
-            val ok = ids.all { RustBridge.markNotificationDone(host, token, it) }
-            if (ok) {
-                invalidateOnRead()
-            } else {
+            // 折叠行整体写：远端逐条 DELETE（GitHub 的 done 是 per-thread 的）——
+            // 串行与间隔由模块的写操作层管，成功后模块失效缓存与快照。
+            val ok = NotifWrites.markDone(context, ids)
+            if (!ok) {
                 rollbackLocal(listOf(n), unreadBefore, archiveBefore, readBefore)
                 toast(context, context.getString(R.string.error_mark_done_failed))
             }
@@ -1127,8 +1099,8 @@ fun NotificationScreen(
     }
 
     /**
-     * 批量操作：先本地乐观更新，再**按顺序**逐条调用远端（每条之间 [NOTIF_BULK_GAP_MS] 间隔，不并发，
-     * 避免触发二级速率限制）；失败逐条回滚并在结束时 Toast 汇总；全部结束退出多选模式。
+     * 批量操作：先本地乐观更新，再**按顺序**逐条调用远端（每条之间 120ms 间隔，不并发，
+     * 避免触发二级速率限制 —— 限流保护在模块的写操作层）；失败逐条回滚并在结束时 Toast 汇总；全部结束退出多选模式。
      *
      * 撤销：本地状态按 id 回到操作前（[rollbackLocal]）。远端不可逆 —— GitHub 没有「标记未读」接口，
      * 已读 / 已 done 的线程无法在服务端回滚，因此这里只承诺本地可见状态可撤销。
@@ -1164,21 +1136,13 @@ fun NotificationScreen(
         }
 
         scope.launch {
-            // ② 远端顺序执行：串行 for + delay，单条失败不影响后续
-            val failed = mutableListOf<Notification>()
-            targets.forEachIndexed { index, n ->
-                val ok = when (op) {
-                    BulkOp.READ -> RustBridge.markNotificationRead(host, token, n.id)
-                    BulkOp.DONE -> RustBridge.markNotificationDone(host, token, n.id)
-                    BulkOp.MUTE -> RustBridge.unsubscribeThread(host, token, n.id)
-                }
-                if (!ok) failed += n
-                if (index != targets.lastIndex) delay(NOTIF_BULK_GAP_MS)
-            }
+            // ② 远端顺序执行：串行 + 每条之间 120ms（模块的限流保护），单条失败不影响后续；
+            //    全部成功时模块顺手失效缓存与快照，这里只拿回失败的那些 id。
+            val failedIds = NotifWrites.bulk(context, op, targets.map { it.id })
+            val failed = targets.filter { it.id in failedIds }
             // ③ 终态：**只回滚失败的那些**（规则见 [bulkRollbackTargets]，纯函数、有单测）；
             // 折叠行按**整行**回滚（[rollingBackRows]）—— 一折里 8 条只失败 2 条时，
             // 把折叠行显示成「已读」而其中两条还挂着未读，行状态与「连续失败 N 次」的表述自相矛盾。
-            val failedIds = failed.map { it.id }.toSet()
             // 要回滚的**行**：折叠行只要有一条失败就整行回滚（判据见 [rollingBackRows]）
             val rowsDone = rollingBackRows(rows, if (op == BulkOp.MUTE) emptySet() else failedIds)
             // 要回滚的**条目**：折叠行整行回滚，普通行只有自己
@@ -1196,7 +1160,6 @@ fun NotificationScreen(
             if (failed.isNotEmpty()) {
                 toast(context, context.getString(R.string.toast_batch_result, what, reps.size - rowsDone.size, rowsDone.size))
             } else {
-                invalidateOnRead()
                 // 静音在本地没有任何可见状态可回退（远端也没有 subscribe 接口），
                 // 因此不给撤销 —— 给一个按下去什么都不变的「撤销」比不给更糟。
                 if (op != BulkOp.MUTE) {
@@ -1344,9 +1307,9 @@ fun NotificationScreen(
                         val archiveBefore = NotifArchive.entries(context)
                         markReadLocal(targets)
                         scope.launch {
-                            val ok = RustBridge.markAllNotificationsRead(host, token)
+                            // 远端整表清空一次请求；成功后模块失效缓存与快照。
+                            val ok = NotifWrites.markAllRead(context)
                             if (ok) {
-                                invalidateOnRead()
                                 // 计数按**行**（折叠行算一条）：与动作卡上的数字同口径，
                                 // 报「已将 8 条标记为已读」而屏幕上只动了 1 行会让人以为误伤
                                 undo = UndoState(context.getString(R.string.toast_marked_read_count, unread)) {
@@ -1633,7 +1596,8 @@ fun NotificationScreen(
                 // 折叠行代表 N 条，逐条静音 —— 只静音代表那条，其余几条下次仍会推送
                 val ids = expandFoldIds(if (bulkMode) selected else setOf(target.id))
                 scope.launch {
-                    val ok = ids.all { RustBridge.unsubscribeThread(host, token, it) }
+                    // 远端写经模块（串行 + 120ms 间隔；静音不改列表内容，成功后不做失效）
+                    val ok = NotifWrites.mute(context, ids)
                     if (ok) toast(context, context.getString(R.string.toast_conversation_muted)) else toast(context, context.getString(R.string.error_mute_failed))
                 }
                 sheetTarget = null
@@ -3219,9 +3183,6 @@ internal fun bulkRollbackTargets(
 internal fun rollingBackRows(rows: List<Notification>, failedIds: Set<String>): List<Notification> =
     if (failedIds.isEmpty()) emptyList()
     else rows.filter { row -> row.allIds.any { it in failedIds } }
-
-/** 批量操作顺序执行时每条之间的间隔（毫秒）：避免同一秒内连发多次写请求触发二级速率限制 */
-private const val NOTIF_BULK_GAP_MS = 120L
 
 /** 一次最多预取多少条 issue/PR 内容预览（每条一次额外请求，宁少勿多，避免二级速率限制） */
 private const val NOTIF_PREVIEW_MAX = 12

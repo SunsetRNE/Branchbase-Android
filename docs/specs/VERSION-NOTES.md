@@ -355,6 +355,35 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `notif_state` 的一次性迁移仍在壳里（首页首屏那一路进模块前调一次，页面那一路照旧）；规格 §4 的「手动刷新撞限流是否尊重 `Retry-After`」**已裁决（2026-12-12，用户）：尊重** —— M5 落地。
    **未验**：真机（本机不能编 `.so`；本单不改策略口径，但取数链路换成了新导出，真机行为要靠 CI 的 beta 包验）。
 
+⑯ **消息权威源 M4：旁路与写操作收口 —— 安全告警 / run 解析 / 四种写操作进 `:messages`，六类数据源统一走 `消息守护`**（2026-12-12，versionCode 511）：
+   规格是唯一真源：[`docs/specs/messages-module-design.md`](messages-module-design.md) §1 / §2 / §3 / §5 / §8。
+   ① 搬进模块的三路：`security/SecurityAlertSource.kt`（先直出缓存（含过期）再回源；键仍由页面给 `PageCache.profileKey(login, "security:<path>")`、
+   落库类型仍是通知那一档 2 分钟；回源失败不覆盖旧缓存）、`workflow/WorkflowRunResolver.kt`（请求一字未改 `GET /repos/{o}/{r}/actions/runs?branch=…&per_page=50`、
+   分支 URL 编码，配对不上返回 null 绝不猜编号；原先没有缓存键，不新造）、`mutation/NotifMutations.kt`（串行 + 120ms 间隔 `NOTIF_BULK_GAP_MS`、
+   成功后删首屏列表缓存键并让快照失效、每轮一行日志）。解析与配对判据 M3 已在 `model/` 里，没有重复搬。
+   ② 401 自愈抽成 `source/RequestRenewal.kt` 的**一份**实现（按账号单飞续期 → 重试一次；续回来还是同一枚令牌不重试），守护的 `fetchCore` 与两路旁路共用 ——
+   冷启动无条件续期撞 401 时，安全告警不再静默回退骨架、run 解析不再静默退回工作流列表。写操作**不走**这条（规格 §4「写操作不重试」）。
+   ③ 写端口按真实调用收敛：`MessageRemoteWrites` 的 `markRead` / `markDone` / `mute` 由 `List<String>` 改成单条 `String` ——
+   串行与间隔是模块的限流保护，批量还要逐条知道谁失败了。失败口径逐条照搬：单条路径第一个失败即停并回 `false`；
+   批量路径单条失败不影响后续并回报失败的 id（页面只回滚它们）。**行为差异（写出来，不装作零变化）**：单条路径（折叠行会打散成组内 N 条）
+   现在也有 120ms 间隔；单条静音成功后仍不做失效、批量静音全部成功时仍失效（沿用搬动前的口径）。
+   ④ 页面只留状态机：`NotificationScreen` 的乐观更新 / 回滚（`bulkRollbackTargets` / `rollingBackRows` / `BulkOp` / `bulkSeq` / `exitSelection`）与
+   `SecurityAlertScreen` 的 `detail` / `loading` 两态都没动；`ui/notification/` 与 `:messages` 里不再出现 `RustBridge.`（含注释）。
+   ⑤ 壳薄封装（都换文件名，避免同包同名生成重复 facade）：`SecurityAlertFacade.kt` / `WorkflowRunFacade.kt` / `NotifMutationFacade.kt`；
+   页面的 `BulkOp` 在薄封装里映射成模块的 `NotifMutation`（模块不认壳的类型）。
+   ⑥ 钉子：新增 `:app` 的 `MessageEngineBoundaryTest` 3 条（消息模块与 `ui/notification/` 里不许出现 `RustBridge.`，壳桥接文件 `MessageShell.kt` 除外；按字面量命中，注释也算）；
+   `:messages` 新增 `SecurityAlertSourceTest` 7 / `WorkflowRunResolverTest` 6 / `NotifMutationsTest` 11；改 3 条旧钉子 ——
+   `NotificationFailureStateTest` 的「已读失效不再删没人读的键」改成扫模块（页面不再自己删键）、`NotificationUndoAndMarkAllTest` 的 mark-all-read 改成钉薄封装、
+   `MessageShellWiringTest` 补三个薄封装都接在单例上。
+   ⑦ 验收：`:messages:testDebugUnitTest` **169 / 0 / 0 / 0**（M3 是 145，+24）；`:app:testDebugUnitTest` 全量 **1653 / 0 / 0 / 1**
+   （M3 是 1650，+3；**没有测试随代码搬走** —— 搬的是页面里的取数段与写调用，原先没有对应的单测）；`assembleDebug` 通过；
+   `check-i18n.py --root . --min-coverage 100` 通过（3 条提示都是既有的库模块声明）。
+   **是否改变模块 ABI：是** —— `MessageRemoteWrites` 三个方法收敛成单条；`MessageSources` 多三个实例字段 `security` / `workflow` / `mutations`；
+   新增模块顶层 `NOTIF_BULK_GAP_MS` 与 `NotifMutation` 枚举。
+   ⑧ 已知缺口（不是本单引入）：壳的缓存适配仍只能回 body（`storedAtMs` 取读取时刻、`etag` / `lastModified` 恒为 `null`、`touch` 靠「读旧 body 再写回」）；
+   `notif_state` 的一次性迁移仍在壳里；限流退避 / 304 策略 / 按 key 单飞仍是 M5 的事。
+   **未验**：真机（本机不能编 `.so`；安全告警与 run 解析现在走 M1 的新导出）。
+
 ### 2.1.0
 
 `v2.1.0` 正式版：把 v2.0.2 之后（**470–496**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
@@ -2631,7 +2660,13 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：510 → 424）
+## 三、`versionCode` 流水（当前：511 → 424）
+
+- **511**：**消息权威源 M4：旁路与写操作收口** —— 安全告警取数（`security/`）/ 工作流 run 解析（`workflow/`）/ 四种写操作（`mutation/`：串行 + 120ms 间隔、
+  成功后失效缓存与快照）搬进 `:messages`；401 自愈抽成 `source/RequestRenewal.kt` 的一份实现，六类数据源都走它、每轮都记一行 `消息守护`；
+  写端口 `MessageRemoteWrites` 收敛成「一次一条」；页面的乐观更新与回滚状态机留在页面，`ui/notification/` 与模块里不再出现 `RustBridge.`。
+  钉子：`:app` 新增 `MessageEngineBoundaryTest` 3 条（**1653 / 0 / 0 / 1**，+3，没有测试随代码搬走）；`:messages` 新增 24 条（**169 / 0 / 0 / 0**）；改 3 条旧钉子。见 §二 2.1.2 ⑯。
+  **只 +1**：搬代码（策略口径不变），不抬 `versionName`。
 
 - **510**：**消息权威源 M3：搬逻辑层** —— 守护 / 快照 / 模型 / 本地状态（已读·丢弃·归档）/ 富化 / 预览搬进 `:messages`，IO 改端口注入；
   展示类型换成模块内枚举 key（`NotifIcon` / `NotifTint` / `NotifReason`）由壳映射（用户裁决，模块仍无 Compose）；首页两路搜索的策略同搬、取数经 `MessageSearch` 注入；

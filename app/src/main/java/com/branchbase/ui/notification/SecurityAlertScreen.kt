@@ -40,26 +40,23 @@ import com.branchbase.R
 import com.branchbase.cache.PageCache
 import com.branchbase.messages.model.SecurityDetail
 import com.branchbase.messages.model.extractPathFromUrl
-import com.branchbase.messages.model.parseSecurityDetail
-import com.branchbase.cache.SearchCacheDatabase
-import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.AccountStore
-import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.theme.Primer
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
  * 安全警报落地页。
  *
  * 通知 `RepositoryVulnerabilityAlert` / `RepositoryAdvisory` 类型点击后直达本页；
- * 通过 subject.url 提取 path，复用 `RustBridge.getJson` 拉取 Dependabot alerts /
- * security-advisories 详情，展示严重级别 / 受影响范围 / 发现时间 / CVE / 描述。
+ * 通过 subject.url 提取 path，拉取 Dependabot alerts / security-advisories 详情，
+ * 展示严重级别 / 受影响范围 / 发现时间 / CVE / 描述。
  * 拉取失败或无权限时优雅回退到「横幅 + 仓库归属」骨架。
+ *
+ * M4 起**取数段搬进 `:messages` 的 `security/`**（壳薄封装 [SecurityAlerts]）：401 按账号单飞续期后重试一次、
+ * 每轮一行 `消息守护` 日志都在模块里；本页只留 `detail` / `loading` 两个状态与失败时的骨架回退。
  */
 @Composable
 fun SecurityAlertScreen(
@@ -71,20 +68,10 @@ fun SecurityAlertScreen(
     onBack: () -> Unit,
     onOpenRepo: () -> Unit,
 ) {
-    val host = remember(sessionJson) {
-        runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
-    }
-    val token = remember(sessionJson) {
-        runCatching { JSONObject(sessionJson).getJSONObject("token").optNonNullString("access_token") }.getOrNull() ?: ""
-    }
-
     var detail by remember { mutableStateOf<SecurityDetail?>(null) }
     var loading by remember { mutableStateOf(true) }
 
     val context = LocalContext.current
-    val cacheManager = remember(context) {
-        SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
-    }
     // subject.url → 告警接口路径（如 `/repos/o/r/dependabot/alerts/1`）；null = 无法从 URL 提取
     val path = remember(subjectUrl) { extractPathFromUrl(subjectUrl) }
     // 键选 profileKey 而非 notificationKey：同一告警路径的结果受**令牌权限**影响
@@ -108,24 +95,21 @@ fun SecurityAlertScreen(
             loading = false
             return@LaunchedEffect
         }
-        // force 恒为 false：本页没有下拉刷新/重试入口（未新增 UI），直出 + 回源即可
-        val force = false
+        // 本页没有下拉刷新 / 重试入口（未新增 UI），所以没有 force：直出 + 回源即可。
 
         // ① 先直出缓存（含过期）：从通知列表点同一条告警不再空转
         // 注意 parseSecurityDetail 恒非空（失败时返回空 SecurityDetail），所以用「本次是否直出成功」的标志位判定
-        val cached = PageCache.cachedFirst(cacheManager, cacheKey, PageCache.TYPE_NOTIFICATION, force)
+        val cached = SecurityAlerts.cached(context, cacheKey)
         val shown = cached != null
-        cached?.let {
-            detail = parseSecurityDetail(it)
+        if (cached != null) {
+            detail = cached
             loading = false
         }
 
-        // ② 回源并写回（未过期时 refresh 直接返回缓存，不发请求；失败返回 null 且不覆盖旧缓存）
-        val json = PageCache.refresh(cacheManager, cacheKey, PageCache.TYPE_NOTIFICATION, force) {
-            withContext(Dispatchers.IO) { RustBridge.getJson(host, token, path) }
-        }
-        if (json != null && !json.startsWith("ERROR:")) {
-            detail = parseSecurityDetail(json)
+        // ② 回源并写回（未过期时零请求；失败返回 null 且不覆盖旧缓存）
+        val fresh = SecurityAlerts.refresh(context, path, cacheKey)
+        if (fresh != null) {
+            detail = fresh
         } else if (!shown) {
             // 无缓存可直出时才保留原有的「回退骨架」语义（detail 保持 null）
             detail = null

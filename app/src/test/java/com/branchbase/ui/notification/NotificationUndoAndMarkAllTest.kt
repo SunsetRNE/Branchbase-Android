@@ -101,7 +101,7 @@ class NotificationUndoAndMarkAllTest {
         val guard = text.indexOf("val targets = markAllReadTargets(liveItems)")
         val emptyBranch = text.indexOf("if (targets.isEmpty())", guard)
         val earlyReturn = text.indexOf("return@TopBar", emptyBranch)
-        val remoteWrite = text.indexOf("RustBridge.markAllNotificationsRead(host, token)", guard)
+        val remoteWrite = text.indexOf("NotifWrites.markAllRead(context)", guard)
         assertTrue("必须按整个收件箱算目标", guard > 0)
         assertTrue("必须有 0 目标守卫", emptyBranch > guard)
         assertTrue("守卫分支必须先 return", earlyReturn > emptyBranch)
@@ -109,16 +109,16 @@ class NotificationUndoAndMarkAllTest {
         // 守卫分支里（isEmpty → return 之间）一次远端写都不能有
         assertFalse(
             "0 未读分支不得再发 mark-all-read",
-            text.substring(emptyBranch, earlyReturn).contains("markAllNotificationsRead"),
+            text.substring(emptyBranch, earlyReturn).contains("markAllRead"),
         )
         assertTrue(
             "0 未读时只做只读刷新",
             text.substring(emptyBranch, earlyReturn).contains("load(force = true)"),
         )
-        // 全文件只有一个调用点（不再有两处各自发请求）
+        // 全文件只有一个调用点（不再有两处各自发请求）；M4 起远端写经模块的薄封装，不再由页面直连引擎
         assertEquals(
             1,
-            Regex("RustBridge\\.markAllNotificationsRead\\(").findAll(text).count(),
+            Regex("NotifWrites\\.markAllRead\\(").findAll(text).count(),
         )
     }
 

@@ -87,5 +87,13 @@ class MessageShellWiringTest {
 
         val review = source("src/main/java/com/branchbase/ui/notification/NotifReviewFacade.kt")
         assertTrue("富化缓存要按当前账号分桶", review.contains("MessageShell.sources().session.accountKey"))
+
+        // M4 的三个薄封装（都换了文件名，避免同包同名生成重复 facade）
+        val security = source("src/main/java/com/branchbase/ui/notification/SecurityAlertFacade.kt")
+        assertTrue("安全告警取数要经单例转手", security.contains("MessageShell.sources(context).security"))
+        val workflow = source("src/main/java/com/branchbase/ui/notification/WorkflowRunFacade.kt")
+        assertTrue("run 解析要经单例转手", workflow.contains("MessageShell.sources(context).workflow"))
+        val mutation = source("src/main/java/com/branchbase/ui/notification/NotifMutationFacade.kt")
+        assertTrue("写操作要经单例转手", mutation.contains("MessageShell.sources(context).mutations"))
     }
 }

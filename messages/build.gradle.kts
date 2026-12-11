@@ -4,7 +4,7 @@ plugins {
 }
 
 /**
- * `:messages` —— 消息能力的**逻辑层常驻模块**（规格 [`docs/specs/messages-module-design.md`](../docs/specs/messages-module-design.md)，M3 搬逻辑层）。
+ * `:messages` —— 消息能力的**逻辑层常驻模块**（规格 [`docs/specs/messages-module-design.md`](../docs/specs/messages-module-design.md)，M3 搬逻辑层 / M4 旁路与写操作收口）。
  *
  * ## 为什么单独一个模块
  *
@@ -13,15 +13,16 @@ plugins {
  * 与**本地状态**（已读 / 归档 / 丢弃 / 筛选任务 / 进程内快照）收进这一个模块，取数实现（网络 / 缓存 / 凭据 / 偏好 / 时钟 / 日志）
  * 一律由壳经**端口**注入 —— `docs/specs/modules-design.md` §0 第 3 条不改。
  *
- * ## 本批（M3）放什么 / 不搬什么
+ * ## 本批（M4）放什么 / 不搬什么
  *
- * - 放：规格 §1 表里的**逻辑层** —— 守护（`source/MessageSources.kt`，`object` → `class`，进程级状态变实例字段）、
- *   快照（`state/MessageSnapshot.kt`）、本地状态（`state/NotifLocalState.kt`：已读 / 丢弃 / 归档，`Context` → `MessagePrefs` 端口）、
- *   模型（`model` 包：原始字段 + 解析 + `notifListPath` + 折叠 + 跳转目标 + 安全详情解析）、评审富化（`review` 包，缓存按账号分桶）、
- *   内容预览（`preview` 包）；缓存键的唯一真源 `MessageKeys`；首页两路搜索的取数注入点 `MessageSearch`。
+ * - 放：规格 §1 表里的**三路旁路** —— 安全告警取数（`security/SecurityAlertSource.kt`：先直出缓存再回源，键由壳给）、
+ *   工作流 run 解析（`workflow/WorkflowRunResolver.kt`：一次 `/actions/runs` + 配对，不进缓存）、
+ *   远端写操作（`mutation/NotifMutations.kt`：串行 + 120ms 间隔、成功后失效缓存与快照、每轮一行日志）；
+ *   401 自愈抽成 `source/RequestRenewal.kt` 的**一份**实现，六类数据源共用。
+ *   M3 已放：守护（`source/MessageSources.kt`）、快照、本地状态、模型、评审富化、内容预览、`MessageKeys`、`MessageSearch`。
  * - 不搬：壳里的六个带 `@StringRes` 的 UI 枚举与 `matchesFocus` / `matchesList` / `relativeTimeOf` / `typeShortNameRes`
  *   （读壳的 `R`，M6 改 key 后再搬）、`NotifFilterStore`（依赖那六个枚举 + 落在 `branchbase` 偏好）、`NotifPrefs`（`SharedPreferences` 是 Android API）、
- *   系统通知权限、页面（`NotificationScreen` / `Panel` / `Rail`）与安全告警 / run 解析的**取数段**（M4）、写操作（M4）。
+ *   系统通知权限、页面（`NotificationScreen` / `Panel` / `Rail`）与页面上的乐观更新 / 回滚状态机（M6）。
  *   **不预先发明没有调用方的 API**（434 造了 5 个接口、466 整组删的教训）。
  *
  * ## 依赖方向与包名口径
@@ -35,6 +36,8 @@ plugins {
  *
  * M2 是新增模块；M3 把壳里的 `object` 换成模块的 `class`（跨模块读不到 `internal` → 纯函数钉子随代码搬进模块），
  * 壳保留**同名薄封装**（`MessageGuardian` / `NotifSnapshot` / 四个 store / `NotifPrMetaStore`）让调用点零改动。
+ * M4：`MessageRemoteWrites` 三个方法由 `List<String>` 收敛成单条 `String`；`MessageSources` 多 `security` / `workflow` / `mutations`
+ * 三个实例字段；壳新增三个薄封装（`SecurityAlerts` / `resolveWorkflowRunId` / `NotifWrites`）。
  *
  * ## 移除步骤
  *

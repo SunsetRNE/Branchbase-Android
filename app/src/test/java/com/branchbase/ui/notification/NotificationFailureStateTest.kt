@@ -32,6 +32,8 @@ import org.junit.Test
  *
  * M3：守护的实现搬进了 `:messages`（`MessageSources`），页面仍调壳的薄封装 `MessageGuardian.fetch(...)`；
  * 结局枚举 `Source` 成了模块的顶层 `FetchSource`（嵌套类型没法在薄封装里原名转出）。
+ * M4：写操作后的「删列表缓存键 + 让快照失效」搬进了模块的 `mutation/NotifMutations.kt`，
+ * 所以最后一条改成扫模块源码（页面不再自己删键）。
  */
 class NotificationFailureStateTest {
 
@@ -119,9 +121,20 @@ class NotificationFailureStateTest {
             "还在删 `home:unread`（478 之后已无读取方，是死代码）",
             source.contains("""PageCache.homeKey("unread")"""),
         )
+        // M4 起「写成功后失效缓存与快照」搬进了模块的写操作层（`mutation/NotifMutations.kt`）：
+        // 页面不再自己删键，模块里删的必须仍是首屏那一个键（否则回消息页直出旧数据）+ 让快照失效。
+        assertFalse(
+            "页面不该再自己删列表缓存键（已搬进模块）",
+            source.contains("cacheManager.delete(PageCache.notificationKey(notifListPath()))"),
+        )
+        val mutations = File("../messages/src/main/java/com/branchbase/messages/mutation/NotifMutations.kt").readText()
         assertTrue(
             "消息列表的键仍要失效（否则回消息页直出旧数据）",
-            source.contains("cacheManager.delete(PageCache.notificationKey(notifListPath()))"),
+            mutations.contains("cache.delete(MessageKeys.notificationsKey(notifListPath()))"),
+        )
+        assertTrue(
+            "进程内快照也要一起失效（首页徽标与消息页同源）",
+            mutations.contains("snapshot.invalidate()"),
         )
     }
 
