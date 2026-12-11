@@ -1,11 +1,12 @@
-package com.branchbase.ui.notification
+package com.branchbase.messages.preview
 
-import android.content.Context
-import com.branchbase.cache.PageCache
-import com.branchbase.cache.SearchCacheDatabase
-import com.branchbase.cache.SearchCacheManager
-import com.branchbase.core.RustBridge
-import com.branchbase.ui.log.Logger
+import com.branchbase.core.optNonNullString
+import com.branchbase.messages.CacheEntry
+import com.branchbase.messages.MessageCache
+import com.branchbase.messages.MessageEnv
+import com.branchbase.messages.MessageHttp
+import com.branchbase.messages.MessageKeys
+import com.branchbase.messages.model.extractPathFromUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -13,7 +14,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import com.branchbase.core.optNonNullString
 
 /**
  * 通知内容预览加载器（`subject.latest_comment_url` → 评论正文）。
@@ -34,7 +34,7 @@ import com.branchbase.core.optNonNullString
  * 一旦被限流，**整个页面的通知列表也跟着拉不到**。所以这里做了两件事：
  *
  * - **并发上限**（[prefetchPreviews] 的 `maxConcurrent`，默认 2）：把突发摊平成串行小流量；
- * - **缓存**（复用 [SearchCacheManager] + [PageCache.TYPE_NOTIFICATION]，TTL 2 分钟）：
+ * - **缓存**（走壳注入的 [MessageCache]，与通知列表同一种落库类型、TTL 2 分钟）：
  *   上下滚动、退出再进、`LazyColumn` 重组都不会重复请求同一条评论。
  *
  * 预览是**纯增强信息**：任何一条失败都只影响它自己不显示，绝不影响列表、绝不抛异常
@@ -75,12 +75,7 @@ private val MD_DIVIDER = Regex("^\\s*([-*_])\\1{2,}\\s*$", setOf(RegexOption.MUL
 private val BLANK_RUN = Regex("\\s+")
 
 /**
- * 从完整 API URL 提取 path（复用同包 [extractPathFromUrl]）。解析失败返回 null。
- *
- * **签名说明**：入参是 URL 字符串而不是 `Notification` —— 当前 `NotificationModels.kt` 里
- * 还没有 `subject.latest_comment_url` 字段（该字段由模型侧补充），本文件若按 `Notification`
- * 取字段会编译不过。调用方在模型侧字段落地后传 `n.latestCommentUrl` 即可，
- * 那边加一个 `val latestCommentUrl: String?` 本文件不需要改动。
+ * 从完整 API URL 提取 path（复用同包 model 里的 [extractPathFromUrl]）。解析失败返回 null。
  *
  * 校验比 [extractPathFromUrl] 严一档（那个是安全警报详情的通用入口，这里是预览专用）：
  * 1. URL 必须含 `/repos/`，取其后的 path，并丢掉 `?`/`#` 之后的查询串与锚点；
@@ -88,7 +83,7 @@ private val BLANK_RUN = Regex("\\s+")
  *    issue/PR 本体（`/repos/o/r/issues/42`）或指向 commit/discussion，
  *    那些都不该被当成评论去解析。
  *
- * @return 可直接喂给 `RustBridge.getJson(host, token, path)` 的 path；非评论 URL 则 null。
+ * @return 可直接喂给壳的网络端口（[MessageHttp.get]）的 path；非评论 URL 则 null。
  */
 fun latestCommentPath(commentUrl: String): String? {
     val path = extractPathFromUrl(commentUrl)
@@ -193,8 +188,6 @@ fun parsePreview(threadId: String, json: String?): NotificationPreview? = runCat
  * @param threadIds 只处理这些 thread（调用方已按「未读 + 类型 Issue/PullRequest + 前 N 条」筛过）
  * @param commentUrlOf 把 threadId 映射到 `subject.latest_comment_url`，**调用方必须提供**：
  *        `threadIds` 里只有通知 id，而拉预览需要的是 URL，两者之间的桥梁只有模型侧知道。
- *        模型侧 `latestCommentUrl` 字段落地后，调用点写
- *        `{ id -> byId[id]?.latestCommentUrl }` 即可。
  *        默认值返回 null（一条都解析不出 URL 时整批跳过），
  *        这种情况会打一条告警日志，不会静默失败、也不会抛异常。
  * @param maxConcurrent 并发上限，默认 2（避免触发二级速率限制）
@@ -206,18 +199,18 @@ fun parsePreview(threadId: String, json: String?): NotificationPreview? = runCat
  *
  * 执行流程（每条 thread 独立，互不阻塞）：
  * 1. 缓存命中（未过期）→ 直接 [parsePreview] + [onEach]，**不发请求、不占并发许可**；
- * 2. 未命中 → `Semaphore` 取许可（超出 [maxConcurrent] 的排队等待）→ 回源
- *    [PageCache.refresh]（成功后写回缓存；TTL 2 分钟，过期自动回源，失败不覆盖旧缓存）；
- * 3. 单条失败（null / `ERROR:` 前缀 / 解析失败 / 空正文 / URL 非评论）静默跳过，不影响其它条目；
+ * 2. 未命中 → `Semaphore` 取许可（超出 [maxConcurrent] 的排队等待）→ 经 [MessageHttp] 回源
+ *    （只有 2xx 才写回缓存；TTL 由壳的缓存实现管，过期自动回源，失败不覆盖旧缓存）；
+ * 3. 单条失败（状态码非 2xx / 解析失败 / 空正文 / URL 非评论）静默跳过，不影响其它条目；
  * 4. 本函数从不抛异常（整体 `runCatching` 兜底）。
  *
  * 注意：本函数**挂起到全部子任务结束**（`coroutineScope` 语义），`onEach` 在过程中逐条回调；
  * 需要「边取边渲染」就在调用点 `launch` 它，不要阻塞 UI 线程。
  */
 suspend fun prefetchPreviews(
-    context: android.content.Context,
-    host: String,
-    token: String,
+    http: MessageHttp,
+    cache: MessageCache,
+    env: MessageEnv,
     threadIds: List<String>,
     commentUrlOf: (String) -> String? = { null },
     maxConcurrent: Int = 2,
@@ -228,15 +221,14 @@ suspend fun prefetchPreviews(
     runCatching {
         // maxConcurrent <= 0 会造出「永不发许可」的信号量，整批请求被挂死 —— 兜到 1
         val semaphore = Semaphore(if (maxConcurrent < 1) 1 else maxConcurrent)
-        val manager = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
 
         // threadId → 评论 URL。解析不出 URL 的条目直接不参与（不是错误：该 thread 本来就没有评论）
         val targets = ids.mapNotNull { id ->
             commentUrlOf(id)?.takeIf { it.isNotBlank() }?.let { id to it }
         }
         if (targets.isEmpty()) {
-            // 一条都没解析出 URL ⇒ 多半是没传 commentUrlOf（模型侧字段尚未接入）
-            Logger.net("通知预览未发起：${ids.size} 条 thread 都没解析出评论 URL", "GitHubAPI")
+            // 一条都没解析出 URL ⇒ 多半是没传 commentUrlOf
+            env.log("通知预览未发起：${ids.size} 条 thread 都没解析出评论 URL")
             return@runCatching
         }
 
@@ -245,28 +237,25 @@ suspend fun prefetchPreviews(
                 launch {
                     runCatching {
                         val path = latestCommentPath(commentUrl) ?: return@runCatching
-                        val key = PageCache.notificationKey("preview:$commentUrl")
+                        val key = MessageKeys.previewKey(commentUrl)
 
                         // ① 先查缓存：命中就直接用，既不发请求也不占并发许可
-                        val cached = withContext(Dispatchers.IO) {
-                            manager.get(key, PageCache.TYPE_NOTIFICATION)
-                        }
-                        // ② 未命中才走限流回源（refresh 内部写回缓存，失败返回 null 且不覆盖旧值）
+                        val cached = withContext(Dispatchers.IO) { cache.fresh(key)?.body }
+                        // ② 未命中才走限流回源（只有 2xx 才写回缓存，失败不覆盖旧值）
                         val json = cached ?: semaphore.withPermit {
-                            PageCache.refresh(manager, key, PageCache.TYPE_NOTIFICATION) {
-                                RustBridge.getJson(host, token, path)
-                            }
+                            val body = http.get(path).body ?: return@withPermit null
+                            cache.put(key, CacheEntry(body = body, storedAtMs = env.nowMs()))
+                            body
                         } ?: return@runCatching
 
-                        if (json.startsWith("ERROR:")) return@runCatching
                         val preview = parsePreview(threadId, json) ?: return@runCatching
                         withContext(Dispatchers.Main) { onEach(preview) }
                     }.onFailure {
                         // 单条失败静默跳过：预览是增强信息，不该影响其它条目
-                        Logger.net("通知预览单条失败（$threadId）：${it.message}", "GitHubAPI")
+                        env.log("通知预览单条失败（$threadId）：${it.message}")
                     }
                 }
             }
         }
-    }.onFailure { Logger.net("通知预览预取整体失败：${it.message}", "GitHubAPI") }
+    }.onFailure { env.log("通知预览预取整体失败：${it.message}") }
 }

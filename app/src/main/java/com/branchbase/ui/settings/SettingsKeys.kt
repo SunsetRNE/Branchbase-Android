@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * 设置项落盘键的**唯一声明处**（设计规范 `docs/specs/settings-design.md` §8.1）。
  *
  * 为什么要把 key 集中：这些键原先散在三个文件里（`commit_mode` 在 `SubPageScreens.kt`、
- * `git_proxy` 同文件、`notif_layout` 在 `NotificationModels.kt`），于是
+ * `git_proxy` 同文件、`notif_layout` 在 `NotificationPresentation.kt`），于是
  * 「这个键还有谁在写」只能靠全仓 grep 猜。集中之后，改一个键名只需要动这一个文件，
  * 也能被 `SettingsSpecTest` 钉住（「key 常量必须在唯一文件里声明」）。
  *

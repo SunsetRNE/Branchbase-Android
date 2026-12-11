@@ -1,5 +1,7 @@
-package com.branchbase.ui.notification
+package com.branchbase.messages.state
 
+import com.branchbase.messages.model.Notification
+import com.branchbase.messages.preview.NotificationPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -7,30 +9,37 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * 消息首屏**内存快照**（③ 预渲染的落点）。
  *
- * 需求链条：首页渲染阶段已经预取了 `/notifications` 首屏（见 [MessageGuardian]），
+ * 需求链条：首页渲染阶段已经预取了 `/notifications` 首屏（见 `source/MessageSources`），
  * 但「缓存里有 JSON」并不等于「消息页首帧就能出内容」——页面仍要等一次协程、一次解析，
  * 这一帧就是骨架屏。这里把**解析后的 `Notification` 列表**放在进程内存里，
  * 消息页首帧同步读取即可渲染，网络回源在后台进行。
  *
  * 三条约束：
  * 1. **只做加速，不做事实来源**：快照过期（[TTL_MS]）或为空时，页面照旧走原有加载路径；
- * 2. **原始时间戳**：快照存的是 `Notification.updatedAtMs`，相对时间在渲染期计算
- *    （见 [relativeTimeOf]）—— 否则「3 分钟前」会在快照里被冻结成常量；
+ * 2. **原始时间戳**：快照存的是 `Notification.updatedAtMs`，相对时间在渲染期计算 ——
+ *    否则「3 分钟前」会在快照里被冻结成常量；
  * 3. **线程安全**：预取在 `Dispatchers.Default` 写、页面在主线程读，字段用 `@Volatile`，
  *    列表整体替换而不是原地修改，读取方永远看到一份自洽的 List。
+ *
+ * ## 为什么是 class 而不是 object
+ *
+ * 进程级状态挂在实例上（壳只建一份 `MessageSources`，快照是它的字段）：换账号 / 换壳
+ * （未来的 `:appLite`）时不会出现两份互不相干的静态状态。
  */
-object NotifSnapshot {
+class MessageSnapshot {
 
-    /** 快照有效期：与 `PageCache` 的通知 TTL（2 分钟）一致，保持「同一份数据两种读法」不打架。 */
-    private const val TTL_MS = 2 * 60 * 1000L
+    companion object {
+        /** 快照有效期：与壳里通知缓存的 TTL（2 分钟）一致，保持「同一份数据两种读法」不打架。 */
+        private const val TTL_MS = 2 * 60 * 1000L
 
-    /**
-     * 首屏内容预览的条数上限（419）。
-     *
-     * 预览按 threadId **只增不减**；通知流滚动 / 多次预取后 map 会一直涨。预览只是一层
-     * 加速信息，超过上限按插入序丢最旧的即可 —— 对应通知再从远端取一次预览，不影响未读口径。
-     */
-    private const val MAX_PREVIEWS = 200
+        /**
+         * 首屏内容预览的条数上限（419）。
+         *
+         * 预览按 threadId **只增不减**；通知流滚动 / 多次预取后 map 会一直涨。预览只是一层
+         * 加速信息，超过上限按插入序丢最旧的即可 —— 对应通知再从远端取一次预览，不影响未读口径。
+         */
+        private const val MAX_PREVIEWS = 200
+    }
 
     @Volatile
     private var items: List<Notification> = emptyList()
@@ -38,7 +47,7 @@ object NotifSnapshot {
     @Volatile
     private var atMs: Long = 0L
 
-    /** threadId → 首屏内容预览（首页阶段一并预取，见 [MessageGuardian]）。 */
+    /** threadId → 首屏内容预览（首页阶段一并预取，见 `MessageSources.refreshFirstScreen`）。 */
     @Volatile
     private var previews: Map<String, NotificationPreview> = emptyMap()
 

@@ -16,8 +16,13 @@ import org.junit.Test
  */
 class LogAnchorsTest {
 
+    /**
+     * 扫描根：`:app` + `:messages`（M3 起 `消息守护` 的 tag 常量与每轮一行日志搬进了模块 ——
+     * 不加根就会误判成「只在表里、代码里没人用」）。
+     */
     private fun sourceFiles(): List<File> =
-        File("src/main/java").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        listOf("src/main/java", "../messages/src/main/java")
+            .flatMap { root -> File(root).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }
 
     @Test
     fun `锚点表里的每个_tag_都真的被用过`() {

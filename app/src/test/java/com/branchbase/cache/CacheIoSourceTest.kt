@@ -30,6 +30,15 @@ class CacheIoSourceTest {
         return file.readText()
     }
 
+    /** M3：通知的富化缓存与快照搬进了 `:messages`（单测工作目录是 `app/`，所以要往上一级）。 */
+    private val messagesRoot = File("../messages/src/main/java/com/branchbase/messages")
+
+    private fun readMessages(relative: String): String {
+        val file = File(messagesRoot, relative)
+        assertTrue("找不到 :messages 源码：${file.absolutePath}", file.isFile)
+        return file.readText()
+    }
+
     private fun readUiKit(relative: String): String {
         val file = File(uiKitRoot, relative)
         assertTrue("找不到 :ui-kit 源码：${file.absolutePath}", file.isFile)
@@ -160,7 +169,7 @@ class CacheIoSourceTest {
 
     @Test
     fun `内存缓存有容量上限且串行化`() {
-        val notif = read("ui/notification/NotifReviewFetcher.kt")
+        val notif = readMessages("review/NotifReviewFetcher.kt")
         assertTrue("NotifPrMetaStore 要有上限", notif.contains("const val MAX_ENTRIES"))
         assertTrue("多线程读写要串行化", notif.contains("@Synchronized"))
 
@@ -168,7 +177,7 @@ class CacheIoSourceTest {
         assertTrue("ProfileCache 要有上限", profile.contains("private const val MAX_ENTRIES"))
         assertTrue("ProfileCache 用可淘汰的 LinkedHashMap", profile.contains("java.util.LinkedHashMap"))
 
-        val snapshot = read("ui/notification/NotifSnapshot.kt")
+        val snapshot = readMessages("state/MessageSnapshot.kt")
         assertTrue("previews 要有上限", snapshot.contains("private const val MAX_PREVIEWS"))
         assertTrue("putPreview 要串行化", snapshot.contains("@Synchronized\n    fun putPreview("))
     }

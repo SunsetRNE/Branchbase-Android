@@ -9,10 +9,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 端口数据类的模块侧钉子（M2 骨架）。
+ * 端口数据类的模块侧钉子（M2 骨架起）。
  *
- * M2 没有业务逻辑可钉（守护 / 快照 / 模型都还在 M3），这里只钉**端口自己的口径**：
- * 304 是正常结局、缺失的头是 `null` 而不是空串 / 0、无条件请求与空头是单例默认值。
+ * 钉**端口自己的口径**：304 是正常结局、缺失的头是 `null` 而不是空串 / 0、无条件请求与空头是单例默认值，
+ * 以及装配点原样持有注入的端口（M3 起多一个搜索取数端口 `MessageSearch`）。
  */
 class MessagePortsTest {
 
@@ -55,7 +55,8 @@ class MessagePortsTest {
         val session = FakeSession()
         val prefs = FakePrefs()
         val env = FakeEnv()
-        val sources = MessageSources(http, writes, cache, session, prefs, env)
+        val search = FakeSearch()
+        val sources = MessageSources(http, writes, cache, session, prefs, env, search)
 
         assertSame(http, sources.http)
         assertSame(writes, sources.writes)
@@ -63,6 +64,7 @@ class MessagePortsTest {
         assertSame(session, sources.session)
         assertSame(prefs, sources.prefs)
         assertSame(env, sources.env)
+        assertSame(search, sources.search)
     }
 
     // ── 假实现（只为钉「装配点没有偷偷加工端口」）────────────────────────────
@@ -93,6 +95,10 @@ class MessagePortsTest {
         override val token = "t"
         override suspend fun renew(seenToken: String): String? = null
         override suspend fun scopes(): String? = null
+    }
+
+    private class FakeSearch : MessageSearch {
+        override suspend fun search(query: String) = HttpResult(200, """{"total_count":0,"items":[]}""")
     }
 
     private class FakePrefs : MessagePrefs {

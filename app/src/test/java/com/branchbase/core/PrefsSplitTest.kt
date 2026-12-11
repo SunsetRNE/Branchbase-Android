@@ -182,9 +182,9 @@ class PrefsSplitTest {
         assertEquals("notif_state", readConst(notif, "FILE"))
         assertTrue("要有一次性迁移", notif.contains("suspend fun ensureMigrated"))
         assertTrue(
-            "通知 Store 必须读独立文件",
-            source("src/main/java/com/branchbase/ui/notification/NotifLocalState.kt")
-                .contains("NotifPrefs.get(context)"),
+            "通知 Store 必须读独立文件（M3 起经 `MessagePrefs` 端口：壳的适配要绑到 `NotifPrefs.get`）",
+            source("src/main/java/com/branchbase/messages/MessageShell.kt")
+                .contains("NotifPrefs.get(app)"),
         )
     }
 

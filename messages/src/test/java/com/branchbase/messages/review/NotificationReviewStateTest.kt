@@ -1,4 +1,4 @@
-package com.branchbase.ui.notification
+package com.branchbase.messages.review
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

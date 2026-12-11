@@ -477,7 +477,7 @@ L1 设置（唯一入口）
 
 - 每个 key 都有**显式默认值**，且默认值写在**读取函数内部**（`?: DEFAULT`），不让调用方兜底；
 - 读到**非法值**（老版本残留、手改、枚举改名）**必须**回落到默认值，**禁止**抛异常 ——
-  `readNotifLayout()`（`NotificationModels.kt:470`）的 `firstOrNull { } ?: FLAT` 是正确写法；
+  `readNotifLayout()`（`NotificationPresentation.kt`）的 `firstOrNull { } ?: FLAT` 是正确写法；
 - 枚举落盘用 `name`（如 `"LOCAL_REPO"`），**禁止**用 `ordinal`（顺序一变就串档）。
   > 例外：`ThemeMode.storageKey` 存的是小写短名（`"system"`），这是历史约定 ——
   > **不要**为了统一而迁移它（会读不到老用户的设置），新增项一律存 `name`。
@@ -525,7 +525,7 @@ L1 设置（唯一入口）
 
 | # | 钉子 | 断言 |
 |---|---|---|
-| 1 | **无写死色值** | `SubPageScreens.kt` / `CommitModeScreen.kt` / `NotificationModels.kt` 的设置相关段落里，不得出现 `Color(0xFF` |
+| 1 | **无写死色值** | `SubPageScreens.kt` / `CommitModeScreen.kt` / `NotificationPresentation.kt` 的设置相关段落里，不得出现 `Color(0xFF` |
 | 2 | **无裸行** | 设置页面里不得出现「自制的 `Row` + `clickable` + `ChevronRight`」组合（行必须来自 §4.1 的 6 个组件） |
 | 3 | **开关无保存按钮** | 含 `Switch(` 的设置行所在文件里，不得出现文案 `"保存"` |
 | 4 | **危险行有确认** | `DangerRow` 的 `onClick` 必须打开确认，不得直接调用删除/清空 |

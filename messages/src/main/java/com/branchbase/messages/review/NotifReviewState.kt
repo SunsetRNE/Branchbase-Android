@@ -1,8 +1,9 @@
-package com.branchbase.ui.notification
+package com.branchbase.messages.review
 
+import com.branchbase.core.optNonNullString
+import com.branchbase.messages.model.parseIsoMs
 import org.json.JSONArray
 import org.json.JSONObject
-import com.branchbase.core.optNonNullString
 
 /**
  * 「这条通知对应的 PR，现在到底卡在谁那儿」—— **P1 纯逻辑层**（不接 UI、不发请求）。
@@ -205,7 +206,7 @@ fun prMetaQuery(refs: List<NotifPrRef>): String {
  */
 fun parsePrMeta(responseJson: String, refs: List<NotifPrRef>, nowMs: Long = 0L): Map<String, NotifPrMeta> {
     val root = runCatching { JSONObject(responseJson) }.getOrNull() ?: return emptyMap()
-    // `RustBridge.graphQL` 返回的已经是 `data` 部分；单测夹具用的是完整响应 —— 两种都认，
+    // 壳的 GraphQL 端口返回的已经是 `data` 部分；单测夹具用的是完整响应 —— 两种都认，
     // 免得「解析器在真机上永远拿不到」这种只有联调才会发现的错。
     val data = root.optJSONObject("data") ?: root
     val out = LinkedHashMap<String, NotifPrMeta>()

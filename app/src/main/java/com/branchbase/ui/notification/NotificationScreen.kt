@@ -94,6 +94,27 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.messages.model.CheckSuiteHint
+import com.branchbase.messages.model.NotifFold
+import com.branchbase.messages.model.NotifTarget
+import com.branchbase.messages.model.Notification
+import com.branchbase.messages.model.collapseCiRuns
+import com.branchbase.messages.model.notifListPath
+import com.branchbase.messages.model.parseCheckSuiteTitle
+import com.branchbase.messages.model.parseNotifications
+import com.branchbase.messages.model.parseRunCandidates
+import com.branchbase.messages.model.pickRunId
+import com.branchbase.messages.model.resolveTarget
+import com.branchbase.messages.preview.NotificationPreview
+import com.branchbase.messages.review.NotifPrMeta
+import com.branchbase.messages.review.NotifPrRef
+import com.branchbase.messages.review.NotifReviewStage
+import com.branchbase.messages.review.NotifThreadScan
+import com.branchbase.messages.review.prRefsOf
+import com.branchbase.messages.review.stageOf
+import com.branchbase.messages.review.waitingOnMe
+import com.branchbase.messages.source.FetchSource
+import com.branchbase.messages.state.ArchivedThread
 import com.branchbase.uikit.RoundCountBadge
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
@@ -332,7 +353,7 @@ fun NotificationScreen(
     var sheetTarget by remember { mutableStateOf<Notification?>(null) }
     var undo by remember { mutableStateOf<UndoState?>(null) }
 
-    // issue/PR 内容预览：threadId → 最新评论（作者 + 正文），见 NotificationPreviewLoader.kt。
+    // issue/PR 内容预览：threadId → 最新评论（作者 + 正文），见 `:messages` 的 `preview/NotificationPreviewLoader.kt`。
     // 首页阶段的预取已经把首屏预览填进快照，这里只补增量。
     var previews by remember { mutableStateOf(NotifSnapshot.previewMap) }
 
@@ -684,8 +705,8 @@ fun NotificationScreen(
                     // 只有**真的回源成功**才记 200：缓存命中与过期兜底也走这个分支，
                     // 照记 200 会把「一个请求都没发」和「回源失败、给的是旧数据」都写成成功
                     // （479 走查：日志说谎）。结局本身由 `MessageGuardian` 记在 `消息守护` tag 下。
-                    if (fetched.source == MessageGuardian.Source.NETWORK ||
-                        fetched.source == MessageGuardian.Source.RETRY_AFTER_RENEW
+                    if (fetched.source == FetchSource.NETWORK ||
+                        fetched.source == FetchSource.RETRY_AFTER_RENEW
                     ) {
                         Logger.net("GET /notifications → 200（${items.size} 条）", "GitHubAPI")
                     }

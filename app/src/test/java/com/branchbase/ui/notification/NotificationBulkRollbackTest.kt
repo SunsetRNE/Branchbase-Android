@@ -1,5 +1,8 @@
 package com.branchbase.ui.notification
 
+import com.branchbase.messages.model.Notification
+import com.branchbase.messages.model.collapseCiRuns
+import com.branchbase.messages.model.notificationOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

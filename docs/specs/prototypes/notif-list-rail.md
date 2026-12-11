@@ -2,7 +2,7 @@
 > **来源**：原型本体 [`design/notif-list-rail/index.html`](../../../design/notif-list-rail/index.html)（HTML / CSS / JS 全在一个文件里，无外部依赖，双击即开）；拍板记录 [`design/notif-list-rail/direction-approved.md`](../../../design/notif-list-rail/direction-approved.md)；逐轮修正 [`design/notif-list-rail/polish-log.md`](../../../design/notif-list-rail/polish-log.md)。
 > **为什么正文放这儿**：原型是一次性草图；**裁决、规格与落地位置**是跨时间有效的结论。
 > **维护**：改原型时把这份一并更新，别让两边分叉；落地之后代码才是真源，原型只作历史对照。
-> **状态**：**已落地（2.1.2 / versionCode 505；507 补上「过往 Issue」与「存为待办任务」）**。代码是真源：`ui/notification/NotifListRail.kt`（轨道）、`NotificationPanel.kt` 的 `NotifFilterDrawer`（三段抽屉）、`NotificationModels.kt` 的 `NotifList` / `matchesList`（列表判定）、`NotifLocalState.kt` 的 `NotifFilterStore.SavedTask`（待办任务）。
+> **状态**：**已落地（2.1.2 / versionCode 505；507 补上「过往 Issue」与「存为待办任务」）**。代码是真源：`ui/notification/NotifListRail.kt`（轨道）、`NotificationPanel.kt` 的 `NotifFilterDrawer`（三段抽屉）、`NotificationPresentation.kt` 的 `NotifList` / `matchesList`（列表判定）、`NotifFilterStore.kt` 的 `SavedTask`（待办任务）。
 
 # 消息页筛选重设计：顶栏扩展常驻槽 + 三段抽屉 · 设计说明
 
@@ -65,10 +65,10 @@
 | 东西 | 在哪 |
 |---|---|
 | 轨道 | `app/src/main/java/com/branchbase/ui/notification/NotifListRail.kt`（新增） |
-| 列表与判定 | `NotificationModels.kt` 的 `NotifList` / `matchesList`（新增） |
+| 列表与判定 | `NotificationPresentation.kt` 的 `NotifList` / `matchesList`（新增） |
 | 管线、计数、状态、顶栏接线 | `NotificationScreen.kt`（`matchesFilters` / `matchesFiltersExceptType` / `matchesTypeAndTime` 加 `list` 参数） |
 | 三段抽屉 | `NotificationPanel.kt` 的 `NotifFilterDrawer`（重写；`CardSegments`、存为视图、过往 Issue 的界面删除，底层存储未动） |
-| 持久化 | `NotifLocalState.kt` 的 `NotifFilterStore.State.list` / `State.task`；待办任务 `SavedTask` / `tasks` / `saveTasks`（`SavedView` 改名并补上标签 / 里程碑两维） |
+| 持久化 | `NotifFilterStore.kt` 的 `State.list` / `State.task`；待办任务 `SavedTask` / `tasks` / `saveTasks`（`SavedView` 改名并补上标签 / 里程碑两维） |
 | 过往 Issue 行 / 恢复未读 | `NotificationScreen.kt` 的 `pastIssueRows` / `PastIssueRow` / `restoreFromArchive` |
 | 任务改名弹窗 | `NotificationScreen.kt`（系统 `AlertDialog`；`ImeInsetsTest` 把它归到 `SYSTEM_DIALOG_FILES`） |
 | 文案 | `strings.xml` / `values-en/strings.xml` / `tools/i18n/strings.tsv` 各 8 条；轨道上那一枚的名字沿用 `label_past_issues`（中文由「过往讨论」改成「过往 Issue」，与 `strings.tsv` 里那一行一致） |

@@ -84,7 +84,7 @@ import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.ui.notification.MessageGuardian
-import com.branchbase.ui.notification.Notification
+import com.branchbase.messages.model.Notification
 import com.branchbase.ui.notification.NotifSnapshot
 import com.branchbase.ui.notification.reasonLabelResOf
 import com.branchbase.ui.repository.RepoDeepLink

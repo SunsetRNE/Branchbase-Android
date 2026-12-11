@@ -1,6 +1,6 @@
 # 消息模块（`:messages`）设计 —— 权威源、端口与批次
 
-> **状态：规格，未落地**（2026-12-11 起草）。落地进度回写在 §5 批次表；每批一个 versionCode。
+> **状态：规格，M1–M3 已落地**（2026-12-11 起草；M1 = 508、M2 = 509、M3 = 510）。落地进度回写在 §5 批次表；每批一个 versionCode。
 > **取数路线不变**：模块只持**策略与状态**，取数实现（引擎 / 缓存 / 凭据 / 偏好）一律由壳经**端口**注入 ——
 > `docs/specs/modules-design.md` §0 第 3 条不改；`:appLite` 的共享层裁决（`.local-plan/BACKLOG.md` C.2「抽 `:core-api`」）不受影响、不依赖它先落地。
 > 引擎侧的字段与 API 暴露另见 [`github-api-ports.md`](github-api-ports.md)；本模块的 `MessageHttp` 按那份的字段表实现。
@@ -33,11 +33,13 @@
 
 ```
 :app ──▶ :messages ──▶ :core-json            （optNonNullString / engineErrorStatus）
-                     └─▶ :ui-kit ──▶ :theme-api   （仅模型层的 ImageVector / TintRole，见 §8 风险 1）
 ```
 
 - 纯 Kotlin + coroutines，**无 Android API、无 Compose**（与 `:joblogs` 同口径）；包名 `com.branchbase.messages`
   （与 `:app` 的 `com.branchbase.ui.notification` **不 split**）。
+  **M3 裁决（2026-12-12，用户）**：§8 风险 1 的两处口径统一到这一条 —— 模型层**不依赖** `:ui-kit` / `:theme-api`，
+  `icon` / `tint` / `reasonColor` / `reasonLabelRes` 换成模块内枚举 key（`NotifIcon` / `NotifTint` / `NotifReason`），
+  壳在 `NotificationPresentation.kt` 一处映射成 `ImageVector` / `TintRole` / `R.string`；`MessageModuleBoundaryTest` 不动。
 - `org.json` 主源集由 `android.jar` 提供（解析代码大量用 `JSONObject` / `optNonNullString`），
   JVM 单测补 `testImplementation(libs.org.json)` —— 与 `:core-json` 同款（它的文件头写明了原因）。
 - 移除步骤、职责、依赖方向写进 `settings.gradle.kts` 的 `include(":messages")` 注释（与既有九个模块一致）。
@@ -46,12 +48,12 @@
 
 | 现在（`:app` 的 `ui/notification/`） | 去向 | 备注 |
 |---|---|---|
-| `MessageGuardian.kt`（529 行） | `messages/source/MessageSources.kt` | `object` → **class**，进程级状态（`inFlight` / `lastAtMs` / `lastOk`）变实例字段；壳只建一个实例 |
-| `NotifSnapshot.kt` | `messages/state/MessageSnapshot.kt` | 语义不变（只做加速、不做事实来源；版本号防旧结果覆盖） |
-| `NotifLocalState.kt`（`NotifReadStore` / `NotifDiscard` / `NotifArchive` / `NotifFilterStore`） | `messages/state/*` | `Context` → `MessagePrefs` 端口；**键名一律不改**（`notif_read_order` / `notif_read_ids` / `notif_archive` / `notif_views:<账号>` / `SettingsKeys.NOTIF_DISCARDED` 的字面量），否则丢用户数据 |
-| `NotificationModels.kt`（849 行） | `messages/model/*`（原始字段 + 解析 + `notifListPath` + 折叠）+ 壳留 UI 枚举 | 带 `@StringRes` 的枚举（`NotifCategory` / `NotifFocus` / `NotifList` / `NotifRange` / `NotifSort` / `NotifLayout`）与 `Notification.reasonLabelRes` 见 §8 风险 1 |
-| `NotifReviewState.kt` / `NotifReviewFetcher.kt` | `messages/review/*` | `NotifPrMetaStore` 的内存缓存**按 `accountKey` 隔离**（现在不带账号维度，靠调用方 `clear()`） |
-| `NotificationPreviewLoader.kt` | `messages/preview/*` | 并发 2、缓存键 `notifications:preview:<url>`、失败静默 —— 全部保留 |
+| `MessageGuardian.kt`（529 行） | `messages/source/MessageSources.kt` ✅ M3 | `object` → **class**，进程级状态（`inFlight` / `lastAtMs` / `lastOk`）变实例字段；壳只建一个实例。首页两路搜索的**策略**同搬，取数经 `MessageSearch` 端口注入（用户 2026-12-12 裁决） |
+| `NotifSnapshot.kt` | `messages/state/MessageSnapshot.kt` ✅ M3 | 语义不变（只做加速、不做事实来源；版本号防旧结果覆盖） |
+| `NotifLocalState.kt`（`NotifReadStore` / `NotifDiscard` / `NotifArchive` / `NotifFilterStore`） | `messages/state/NotifLocalState.kt`（前三个）✅ M3；`NotifFilterStore` **留壳**（`NotifFilterStore.kt`） | `Context` → `MessagePrefs` 端口；**键名一律不改**（`notif_read_order` / `notif_read_ids` / `notif_archive` / `notif_discarded` 的字面量），否则丢用户数据。`NotifFilterStore` 的 `State` / `SavedTask` 依赖壳里的六个 UI 枚举（按裁决留壳），且落在 `branchbase` 而不是 `notif_state` —— M6 与枚举一起搬 |
+| `NotificationModels.kt`（849 行） | `messages/model/*` ✅ M3（原始字段 + 解析 + `notifListPath` + 折叠 + 跳转目标 + 安全详情解析）+ 壳 `NotificationPresentation.kt` | 六个带 `@StringRes` 的 UI 枚举、`matchesFocus` / `matchesList`、`relativeTimeOf` / `typeShortNameRes`（读壳的 `R`）、显示模式运行时留壳；`Notification` 的展示字段换成 key，见 §8 风险 1 |
+| `NotifReviewState.kt` / `NotifReviewFetcher.kt` | `messages/review/*` ✅ M3 | `NotifPrMetaStore` 的内存缓存**按 `accountKey` 隔离**（原实现不带账号维度，靠调用方 `clear()`）；壳薄封装补当前账号 |
+| `NotificationPreviewLoader.kt` | `messages/preview/*` ✅ M3 | 并发 2、缓存键 `notifications:preview:<url>`（`MessageKeys.previewKey`）、失败静默 —— 全部保留；日志从 `GitHubAPI` 并到 `消息守护` |
 | `SecurityAlertScreen.kt` 的取数段（`extractPathFromUrl` / `parseSecurityDetail` 所在那半） | `messages/security/*` | Composable 留壳；缓存键仍用 `profileKey(login, "security:<path>")` |
 | `NotificationScreen.kt` 的 `resolveWorkflowRunId` / `pickRunId` / `parseRunCandidates` / `parseCheckSuiteTitle` | `messages/workflow/*` | 页面状态机留壳 |
 | 写操作（`markNotificationRead` / `markNotificationDone` / `unsubscribeThread` / `markAllNotificationsRead` + 批量间隔 `NOTIF_BULK_GAP_MS`） | `messages/mutation/*` | 串行 + 120ms 间隔的限流保护进模块；乐观更新与回滚的**界面状态机**留页面 |
@@ -153,8 +155,18 @@ interface MessageEnv {
 }
 ```
 
-**装配**：壳在根组合 / `Application` 建**一个** `MessageSources(http, writes, cache, session, prefs, env)`；
-换账号时调 `onAccountChanged()`（= 现在的 `NotifSnapshot.clear()` + `NotifPrMetaStore.clear()` + 清窗口）。
+**M3 收敛出的第七个端口**（首页两路搜索的取数注入；策略与消息同一份实现，不构成 L1 能力）：
+
+```kotlin
+interface MessageSearch {
+    suspend fun search(query: String): HttpResult      // 只有 2xx 才带 body
+}
+```
+
+**装配**（M3 已落地）：壳在 `Application` 建**一个** `MessageSources(http, writes, cache, session, prefs, env, search)`
+（`MessageShell.sources`，缓存类型 `PageCache.TYPE_NOTIFICATION`），首页两路搜索另建一份只换缓存类型的实例
+（`MessageShell.homeSearch`，`PageCache.TYPE_HOME` —— 5 分钟 TTL，与通知的 2 分钟不同）;
+换账号时壳调 `NotifSnapshot.clear()`（快照）+ `NotifPrMetaStore.clear()`（按账号桶）+ 清窗口。
 `MessageHttp` / `MessageRemoteWrites` 的实现是 `RustBridge` 的薄封装（壳文件，**换文件名**避免同包同名 facade ——
 `branchbase-modules` skill 里 B2b / 445 踩过）。
 
@@ -193,7 +205,7 @@ interface MessageEnv {
 | 5xx / 传输层 | 没有重试 | **仅幂等 GET**：最多再试 2 次（1s、3s + 抖动）；写操作不重试；401 不走这条 | 避免 hammering；写操作重放有副作用 |
 | 304 | 现在会被引擎折成 `HTTP_304` 错误（`!status.is_success()`） | 正常结局：零 body，`touch` 续期缓存，结局 `NOT_MODIFIED`（authoritative） | 条件请求命中 304 **不计入 primary rate limit**（见 [`github-api-ports.md`](github-api-ports.md) §4） |
 | 轮询间隔 | 成功窗口写死 45s | 成功窗口 = `max(45s, pollIntervalSec)`，上限 5 分钟；**手动刷新（force）不受窗口约束** | GitHub 用 `X-Poll-Interval` 指示允许的轮询间隔，并要求遵守 |
-| 手动刷新撞限流 | 无 | **建议尊重 `Retry-After`：不发请求，直接告知「被限流，约 N 秒后再试」** —— 持续硬打可能被封集成。**待用户裁决** | 479 的口径是「手动刷新真的回源」，但限流不是「回源失败」，是「不该发」 |
+| 手动刷新撞限流 | 无 | **已裁决（2026-12-12，用户）：尊重 `Retry-After`** —— 不发请求，直接告知「被限流，约 N 秒后再试」；持续硬打可能被封集成 | 479 的口径是「手动刷新真的回源」，但限流不是「回源失败」，是「不该发」 |
 | 单飞 | 只有首页一路有 `inFlight` 布尔 | **按 key 单飞**（路径 / 线程 id），列表 / 预览 / 富化各自合并在飞的同一请求 | 现有 `previewRequested` 集合是页面级去重，进模块后统一 |
 | 兜底 | 首页三路 `staleOnFailure = true`；消息页手动刷新不兜底；分页不兜底 | 不变 | 静默给旧数据等于骗人 |
 | 日志 | 每轮一行，tag `消息守护` | 全部六类数据源都记一行：`<能力> ▸ <结局>｜<条数 / 未读>｜HTTP <status>｜限流 <remaining>/<reset>｜request-id` | 收到日志的人 grep 一个词就能看到全部结局 |
@@ -214,9 +226,9 @@ interface MessageEnv {
 |---|---|---|---|---|---|
 | **M1** 引擎侧响应头与条件请求 | 508 | ✅ **已落地（2026-12-11，本机验证；未提交、未真机验）**：`nativeGetJsonWithMeta`（新导出，老导出一个不动）+ 条件请求 + 304 + Kotlin `RustBridge.getJsonWithMeta` + `:core-json` 信封解析 + Room `search_cache` 3→4 加 `etag` / `lastModified` 两列（可空）。**不改任何调用点**。实况与偏差见 [`github-api-ports.md`](github-api-ports.md) §9 | — | `cargo test`（信封 / 304 / 头小写 / 缺头不出现 / 旧 `.so` 缺符号）；`core/tests/jni_panic_boundary.rs`（新导出必须套 `jni_guard_string!`）；`JniSignatureTest`；Room 迁移测试（索引名口径同 419） | 删新导出与新 Kotlin 函数；Room 列留着无害（不降级） |
 | **M2** `:messages` 骨架 | 509 | ✅ **已落地（2026-12-11，本机验证；无行为变化）**：`include(":messages")` + `build.gradle.kts`（文件头写「为什么 / 不搬什么 / 移除步骤 / ABI / 包名」）+ §2 六个端口接口与数据类 + `source/MessageSources.kt` 空实现（**零业务方法**）+ 壳装配 `app/src/main/java/com/branchbase/messages/MessageShell.kt`（引擎 / Room + L1 / 账号表 + 单飞续期 / `notif_state` / `消息守护`）；`:app` 行为零变化、不接任何页面。端口签名仍是 §2 草案，M3 / M4 按真实调用收敛。**是否改变模块 ABI：新增模块，无既有 ABI 变化** | — | `:messages:testDebugUnitTest`（`MessagePortsTest` 4 + `MessageModuleBoundaryTest` 3）绿；`:app` 全量单测数不变；`assembleDebug` 通过 | 删 `include` + 目录 + 壳装配 |
-| **M3** 搬逻辑层 | 510 | 守护 / 快照 / 模型 / 本地状态 / 富化 / 预览搬进模块，IO 改注入；壳薄封装换文件名；UI 调用点零改动 | M2 | `MessageGuardianTest` / `NotificationModelsTest` / `NotificationPreviewLoaderTest` / `NotificationReviewStateTest` 等随搬；壳留接线钉子（`NotificationFailureStateTest` / `HomeTodoGuardianWiringTest` / `NotifSnapshotCapTest`）并把路径改成 `../messages/...` | 文件移回 `:app` |
+| **M3** 搬逻辑层 | 510 | ✅ **已落地（2026-12-12，本机验证；未真机验）**：守护 / 快照 / 模型 / 本地状态（已读·丢弃·归档）/ 富化 / 预览搬进模块，IO 改端口注入；壳薄封装换文件名（`MessageGuardianFacade` / `NotifSnapshotFacade` / `NotifStateFacade` / `NotifReviewFacade` / `NotificationPreviewFacade`）；页面调用点零改动（只改 import 与 `MessageGuardian.Source` → `FetchSource` 两处限定名）。用户裁决三条：展示类型用枚举 key 不进模块、`NotifReason` + 壳穷尽 `when`、首页两路搜索的取数由壳注入。**是否改变模块 ABI：是** —— 壳里的 `object` 换成模块的 `class`（跨模块读不到 `internal` → 纯函数钉子随代码搬）；嵌套类型 `Source` / `Fetched` / `Gate` 成模块顶层声明 | M2 | 随搬：`:messages` 的 `MessageGuardianTest` 31 / `NotificationModelsTest` 7 / `NotificationCiFoldTest` 17 / `NotificationReviewStateTest` 24 / `NotificationPreviewLoaderTest` 23 / `NotificationWorkflowDeepLinkTest` 18；新增 `NotifLocalStateTest` 7 / `MessageSnapshotTest` 4 / `NotifPrMetaStoreTest` 5 / `MessageKeysTest` 2。壳留：`NotificationFailureStateTest` / `HomeTodoGuardianWiringTest` / `NotifSnapshotCapTest` / `NotificationUnreadRowCountTest` 5 + 新增 `NotificationPresentationTest` 5 / `MessageShellWiringTest` 6；`JsonNullConventionTest` / `RegexHoistTest` / `LogAnchorsTest` / `ThemeContrastTest` / `CacheIoSourceTest` / `PrefsSplitTest` 的扫描根加 `../messages` | 文件移回 `:app` |
 | **M4** 旁路与写操作收口 | 511 | 安全告警取数 / run 解析 / 四种写操作进模块；六类数据源统一走 `消息守护` 日志 | M3 | 新增源码扫描钉子：「消息模块与 `ui/notification/` 里不许出现 `RustBridge.`（壳桥接文件除外）」 | 逐条回退接线 |
-| **M5** 重试强化 + 能力字段 | 512 | 403/429 退避、5xx 有限重试、304 策略、按 key 单飞、poll interval、`MessageCapabilities`（§6） | M1 + M4 | `MessageSourcesTest` 新增：限流退避 / 304 续期 / 只重试一次 / 写不重试 / 能力降级与恢复 | 策略常量回退到 M4 口径 |
+| **M5** 重试强化 + 能力字段 | 512 | 403/429 退避、5xx 有限重试、304 策略、按 key 单飞、poll interval、手动刷新撞限流尊重 `Retry-After`（§4，用户 2026-12-12 裁决）、`MessageCapabilities`（§6） | M1 + M4 | `MessageSourcesTest` 新增：限流退避 / 304 续期 / 只重试一次 / 写不重试 / 能力降级与恢复 | 策略常量回退到 M4 口径 |
 | **M6** UI 搬入 | 513 | `NotificationScreen` / `Panel` / `Rail` 搬入；180 个 `R` 引用按 B5c 口径分「独占 / 共享」；`@StringRes` 枚举与 `reasonLabelRes` 改成 key + 壳映射 | M5 | key → `R` 映射钉子（参照 `BrowseTextShellTest`）；`check-i18n --min-coverage 100`；EN 门禁 | 逐文件移回 |
 | **M7** 插件面（L2） | — | 序列化 / IPC / 权限 / 版本化 | task-8 宿主模型拍板 | — | — |
 
@@ -275,15 +287,19 @@ enum class CapabilitySource { SCOPES_HEADER, PROBED, UNKNOWN }
 
 **风险**
 
-1. **模型层已耦合展示类型**：`Notification` 带 `icon: ImageVector`、`tint: TintRole`、`@StringRes reasonLabelRes: Int`
-   （`NotificationModels.kt`）。`ImageVector` / `TintRole` 来自 `:ui-kit` / `:theme-api`（底座，可依赖）；
-   `@StringRes Int` 才是硬伤 —— 模块读不到 `:app` 的 `R`。M3 要把 `reasonLabelRes` 换成模块内枚举 / key，壳映射成 `R.string`；
-   带 `@StringRes` 的六个 UI 枚举留壳。**这是 M3 的主要工作量**，不是搬文件。
+1. ~~**模型层已耦合展示类型**~~ **M3 已解决（2026-12-12，用户裁决）**：`Notification` 的 `icon` / `tint` / `reasonColor` / `reasonLabelRes`
+   换成模块内枚举 key `NotifIcon` / `NotifTint` / `NotifReason`（`iconKey` / `tintKey` / `reasonColorKey` / `reasonKind`），
+   壳在 `NotificationPresentation.kt` 一处穷尽 `when` 映射成 `ImageVector` / `TintRole` / `R.string`，并用**扩展属性**
+   （`Notification.icon` / `.tint` / `.reasonColor` / `.reasonLabelRes`）让页面读法零改动。模块不依赖 `:ui-kit` / `:theme-api`，
+   `MessageModuleBoundaryTest` 不动；带 `@StringRes` 的六个 UI 枚举留壳（M6 改 key 后再搬）。
 2. **落库键与 type 字符串不能跟着搬家改**：`notifications:<path>`、`"通知"`（`SearchCacheManager.ttlFor` 的键）、`profile:<login>:security:<path>`。
-3. **本地状态键名不能改**（丢用户数据）；`NotifLocalState.kt` 文件头仍写「落在 `branchbase` SharedPreferences」，
-   417 起实际是 `notif_state` —— 搬动时一并订正注释。
-4. **`NotifPrMetaStore` 不带账号维度**：进模块后按 `accountKey` 隔离，或 `onAccountChanged()` 清空。
+3. ~~**本地状态键名不能改**~~ **M3 已订正**：已读 / 丢弃 / 归档三份落在 `notif_state`（壳的 `NotifPrefs.get`），键名逐字未改
+   （`notif_read_order` / `notif_read_ids` / `notif_archive` / `notif_discarded`；壳的 `MessageShellWiringTest` 对拍 `SettingsKeys.NOTIF_DISCARDED`）；
+   **`NotifFilterStore` 例外**：它落在 `branchbase`（`SettingsKeys.prefs`）、键 `notif_filters:<账号>` / `notif_views:<账号>`，
+   留在壳里没动（依赖六个 UI 枚举）。
+4. ~~**`NotifPrMetaStore` 不带账号维度**~~ **M3 已解决**：模块里按 `accountKey` 分桶（`NotifPrMetaStoreTest` 钉住同名 thread 互不可见），
+   壳薄封装补当前账号；`clear()` 只清当前账号的桶。
 5. **Room 3→4 迁移**：索引名必须与 Room 推导的默认名一致（419 踩过）。
 6. **本机不能编 `.so`**（无 NDK）：M1 只能本机写代码 + `cargo test`；304 / 响应头 / 限流退避的真机行为只能靠 CI 的 beta 包验。
 
-**未验**：本规格所有批次**未落地、未真机验**；§4 的限流退避与「手动刷新撞限流」两条是**建议口径**，落地前需用户裁决。
+**未验**：本规格所有批次**未落地、未真机验**；§4 的限流退避是**建议口径**，落地前需用户裁决；「手动刷新撞限流」已裁决（2026-12-12：尊重 `Retry-After`）。

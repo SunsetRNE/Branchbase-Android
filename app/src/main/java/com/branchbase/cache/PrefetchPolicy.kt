@@ -51,7 +51,7 @@ const val PREFETCH_LIST_LIMIT = 5
  * - 已经新鲜（TTL 内）的资源不重复预取。
  *
  * **消息首屏不在这里**（478）：它有自己的一条口径 —— 只受「预加载」开关约束、不看计费标记，
- * 判定与实现都在 `ui/notification/MessageGuardian.kt`（`speculativeAllowed`）。
+ * 判定与实现都在 `:messages` 的 `source/MessageSources.kt`（`speculativeAllowed`，壳的薄封装是 `MessageGuardian`）。
  * 原因见 `docs/specs/message-guardian-design.md` §2：旧口径在这台设备（VPN + 计费）上
  * 让首页通知一路**永不取数**，而且日志里一个字都没有。
  */

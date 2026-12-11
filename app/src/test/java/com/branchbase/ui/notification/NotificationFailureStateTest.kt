@@ -29,6 +29,9 @@ import org.junit.Test
  * | 已读后失效 `home:unread` 键 | 478 后已无读取方（死代码） | 删除 |
  *
  * 工作目录是模块目录（`app/`），与同目录其它源码钉子一致。
+ *
+ * M3：守护的实现搬进了 `:messages`（`MessageSources`），页面仍调壳的薄封装 `MessageGuardian.fetch(...)`；
+ * 结局枚举 `Source` 成了模块的顶层 `FetchSource`（嵌套类型没法在薄封装里原名转出）。
  */
 class NotificationFailureStateTest {
 
@@ -60,13 +63,13 @@ class NotificationFailureStateTest {
     fun `回源成功日志只在真的回源时打`() {
         // 缓存命中（FRESH_CACHE）与过期兜底（STALE_FALLBACK）也走「成功」分支；
         // 照记 200 会把「一个请求都没发」和「回源失败、给的是旧数据」都写成成功。
-        val guard = loadBody.indexOf("fetched.source == MessageGuardian.Source.NETWORK")
+        val guard = loadBody.indexOf("fetched.source == FetchSource.NETWORK")
         val log = loadBody.indexOf("""Logger.net("GET /notifications → 200""")
         assertTrue("200 那行日志必须先判结局（只认 NETWORK / RETRY_AFTER_RENEW）", guard >= 0)
         assertTrue("200 那行日志必须写在结局判定之后", log > guard)
         assertTrue(
             "401 续期后重试成功也是真的回源，要一起认",
-            loadBody.contains("MessageGuardian.Source.RETRY_AFTER_RENEW"),
+            loadBody.contains("FetchSource.RETRY_AFTER_RENEW"),
         )
     }
 

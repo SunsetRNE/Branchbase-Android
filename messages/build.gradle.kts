@@ -4,7 +4,7 @@ plugins {
 }
 
 /**
- * `:messages` —— 消息能力的**逻辑层常驻模块**（规格 [`docs/specs/messages-module-design.md`](../docs/specs/messages-module-design.md)，M2 骨架）。
+ * `:messages` —— 消息能力的**逻辑层常驻模块**（规格 [`docs/specs/messages-module-design.md`](../docs/specs/messages-module-design.md)，M3 搬逻辑层）。
  *
  * ## 为什么单独一个模块
  *
@@ -13,28 +13,33 @@ plugins {
  * 与**本地状态**（已读 / 归档 / 丢弃 / 筛选任务 / 进程内快照）收进这一个模块，取数实现（网络 / 缓存 / 凭据 / 偏好 / 时钟 / 日志）
  * 一律由壳经**端口**注入 —— `docs/specs/modules-design.md` §0 第 3 条不改。
  *
- * ## 本批（M2）放什么 / 不搬什么
+ * ## 本批（M3）放什么 / 不搬什么
  *
- * - 放：规格 §2 的**六个端口接口**（网络读 / 网络写 / 缓存 / 会话 / 本地偏好 / 环境）与它们的数据类，
- *   以及 `source/MessageSources.kt` 的**空实现**（只持有六个端口，没有任何业务方法）；
- * - 不搬：守护 / 快照 / 模型 / 本地状态 / 富化 / 预览 / 安全告警取数 / run 解析 / 写操作 / 页面 —— 一行都不搬，
- *   M3–M6 逐批搬；**不预先发明没有调用方的 API**（业务方法随 M3 搬代码时一起长出来）。
+ * - 放：规格 §1 表里的**逻辑层** —— 守护（`source/MessageSources.kt`，`object` → `class`，进程级状态变实例字段）、
+ *   快照（`state/MessageSnapshot.kt`）、本地状态（`state/NotifLocalState.kt`：已读 / 丢弃 / 归档，`Context` → `MessagePrefs` 端口）、
+ *   模型（`model` 包：原始字段 + 解析 + `notifListPath` + 折叠 + 跳转目标 + 安全详情解析）、评审富化（`review` 包，缓存按账号分桶）、
+ *   内容预览（`preview` 包）；缓存键的唯一真源 `MessageKeys`；首页两路搜索的取数注入点 `MessageSearch`。
+ * - 不搬：壳里的六个带 `@StringRes` 的 UI 枚举与 `matchesFocus` / `matchesList` / `relativeTimeOf` / `typeShortNameRes`
+ *   （读壳的 `R`，M6 改 key 后再搬）、`NotifFilterStore`（依赖那六个枚举 + 落在 `branchbase` 偏好）、`NotifPrefs`（`SharedPreferences` 是 Android API）、
+ *   系统通知权限、页面（`NotificationScreen` / `Panel` / `Rail`）与安全告警 / run 解析的**取数段**（M4）、写操作（M4）。
+ *   **不预先发明没有调用方的 API**（434 造了 5 个接口、466 整组删的教训）。
  *
  * ## 依赖方向与包名口径
  *
  * 单向 `:app → :messages → :core-json`（`optNonNullString` / `engineErrorStatus` / 信封解析的单一真源）。
  * 包名 `com.branchbase.messages`，与 `:app` 的 `com.branchbase.ui.notification` **不 split**（规格 §1）。
- * 端口里只有 `suspend`，M2 不引协程库；主源集的 `org.json` 由 android.jar 提供，JVM 单测补真实实现（同 `:core-json`）。
+ * **无 Android API、无 Compose**：展示类型（图标 / 语义色 / 原因文案）一律是模块内枚举 key，壳映射成 `ImageVector` / `TintRole` / `R.string`。
+ * 主源集的 `org.json` 由 android.jar 提供，JVM 单测补真实实现（同 `:core-json`）。
  *
  * ## ABI
  *
- * 本批是**新增模块**，不改变任何既有模块的 ABI。端口签名是规格 §2 的草案，M3 起按真实调用收敛
- * （跨模块读不到 `internal` → 测试随代码搬或转 public）。
+ * M2 是新增模块；M3 把壳里的 `object` 换成模块的 `class`（跨模块读不到 `internal` → 纯函数钉子随代码搬进模块），
+ * 壳保留**同名薄封装**（`MessageGuardian` / `NotifSnapshot` / 四个 store / `NotifPrMetaStore`）让调用点零改动。
  *
  * ## 移除步骤
  *
  * 删本目录 + `settings.gradle.kts` 的 include + `:app` 的依赖 + 壳装配 `app/src/main/java/com/branchbase/messages/MessageShell.kt`；
- * 没有清单、权限、资源、Room 迁移要清理（缓存实现始终在壳）。
+ * 把 `notif_state` 的读写退回壳。没有清单、权限、资源、Room 迁移要清理（缓存实现始终在壳）。
  */
 android {
     namespace = "com.branchbase.messages"
@@ -51,8 +56,10 @@ android {
 }
 
 dependencies {
-    // 解析单一真源（规格 §1）：M2 的端口还没有解析代码，M3 搬进来时即用。
+    // 解析单一真源（规格 §1）：`optNonNullString` / `engineErrorStatus` / 信封解析。
     implementation(project(":core-json"))
+    // 快照的 `StateFlow`、预览的 `Semaphore` / `Dispatchers`、富化批间的 `delay`（与 `:joblogs` 同款）。
+    implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
     // JVM 单测里 android.jar 的 org.json 是空壳（方法抛 not mocked），补真实实现（与 :core-json 同款）。

@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.cache.PageCache
+import com.branchbase.messages.model.SecurityDetail
+import com.branchbase.messages.model.extractPathFromUrl
+import com.branchbase.messages.model.parseSecurityDetail
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.AccountStore

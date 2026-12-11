@@ -98,13 +98,13 @@ include(":core-json")
 // 移除步骤：删本目录 + 本行 include + :app 的依赖 + JobLogWiring.kt 与两处 store 调用。
 include(":joblogs")
 
-// 消息能力的逻辑层常驻模块（规格 docs/specs/messages-module-design.md，本批 M2 骨架）：
+// 消息能力的逻辑层常驻模块（规格 docs/specs/messages-module-design.md，M2 骨架 / M3 搬逻辑层）：
 // 模块只持策略（开关 / 窗口 / 单飞 / 重试 / 兜底 / 每轮一行日志）与本地状态（已读 / 归档 / 丢弃 /
-// 筛选任务 / 进程内快照）；网络、缓存、凭据、偏好、时钟、日志六类取数实现一律由 :app 经**端口**注入 ——
+// 进程内快照 / 富化缓存）；网络、缓存、凭据、偏好、时钟、日志、搜索取数一律由 :app 经**端口**注入 ——
 // 模块不持有凭据、不发 HTTP、不碰 R、不读设置。纯 Kotlin（无 Android API、无 Compose）。
 // 依赖方向单向：`:app → :messages → :core-json`（optNonNullString / engineErrorStatus / 信封解析的单一真源）。
-// **本批只建骨架**：六个端口接口 + `MessageSources` 空实现 + 壳装配 `MessageShell.kt`；`:app` 行为零变化
-// （守护 / 快照 / 模型 / 富化 / 预览 / 安全告警取数 / run 解析 / 写操作 / 页面一行都不搬，M3–M6 逐批搬）。
-// 移除步骤：删本目录 + 本行 include + :app 的依赖 + 壳装配 `MessageShell.kt`
-// （没有清单、权限、资源、Room 迁移要清理 —— 缓存实现始终在壳）。
+// **M3 已搬**：守护（`source/MessageSources.kt`）/ 快照 / 本地状态 / 模型 / 富化 / 预览；壳留同名薄封装让页面零改动。
+// 还没搬：安全告警取数 / run 解析 / 写操作（M4）、重试强化与能力字段（M5）、页面与六个 UI 枚举（M6）。
+// 移除步骤：删本目录 + 本行 include + :app 的依赖 + 壳装配 `MessageShell.kt` 与 `ui/notification/` 下的薄封装
+// （没有清单、权限、Room 迁移要清理 —— 缓存实现始终在壳）。
 include(":messages")

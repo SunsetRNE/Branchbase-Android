@@ -133,7 +133,7 @@ class JsonNullConventionTest {
     // ── ④ 唯一性：全仓不得再有裸 optString ────────────────────────────
 
     /**
-     * 执法者。扫描范围：`:app`、`:core-json`、`:feature-browse`、`:translate` 的 main/test 源码
+     * 执法者。扫描范围：`:app`、`:core-json`、`:feature-browse`、`:translate`、`:messages` 的 main/test 源码
      * （versionCode 445 起 `JsonExt.kt` 住在 `:core-json`，`RepositoryModels` / `SearchQuery`
      * 搬进了 `:feature-browse` —— 扫描根跟着搬，否则新模块会成为盲区）。
      *
@@ -149,6 +149,8 @@ class JsonNullConventionTest {
             "../core-json/src/main/java", "../core-json/src/test/java",
             "../feature-browse/src/main/java", "../feature-browse/src/test/java",
             "../translate/src/main/java", "../translate/src/test/java",
+            // 510 / M3 起通知的解析代码住在 `:messages` —— 不加根就是扫描盲区
+            "../messages/src/main/java", "../messages/src/test/java",
         )
         val bareCall = "." + "optString("
         val allowed = setOf("JsonExt.kt")

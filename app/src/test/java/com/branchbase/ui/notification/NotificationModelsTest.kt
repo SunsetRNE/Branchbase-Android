@@ -3,19 +3,18 @@ package com.branchbase.ui.notification
 import com.branchbase.R
 import com.branchbase.uikit.LocalizedText
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 消息页改造相关单测。
+ * 通知**展示口径**里读壳 `R` 的那几条（类型短名 / 相对时间）。
  *
- * 覆盖两处「改错了不会崩、但会静默变慢或静默失效」的地方：
- * 1. **缓存键**：预取器与页面必须拼出完全一致的 `/notifications` 路径，差一个参数就是永不命中；
+ * M3 起模型层（原始字段 + 解析 + 查询串 + 折叠 + 派生规则）搬进了 `:messages`，那部分钉子跟着走了
+ * （模块的 `NotificationModelsTest`）；这里只剩必须读 `:app` 的 `R` 的两条口径：
+ * 1. **类型短名**：未知类型必须原样透出（没有资源 → `null`），不吞掉后端新增类型；
  * 2. **相对时间**：快照/缓存会让解析期算好的相对时间失真，因此必须由原始时间戳在渲染期算。
  *
- * 消息首屏的**取数口径**（开关 / 窗口 / 401 自愈 / 兜底）478 起在 `MessageGuardianTest`。
+ * 消息首屏的**取数口径**（开关 / 窗口 / 401 自愈 / 兜底）在模块的 `MessageGuardianTest`。
  */
 class NotificationModelsTest {
 
@@ -58,42 +57,7 @@ class NotificationModelsTest {
         assertNull("空串同样没有专属资源", typeShortNameResOrNull(""))
     }
 
-    // ───────────────── 查询串（预取器与页面共用） ─────────────────
-
-    @Test
-    fun `首屏路径固定为 per_page 50 且 all=true`() {
-        assertEquals("/notifications?per_page=50&all=true", notifListPath())
-    }
-
-    @Test
-    fun `参与筛选与游标参数按约定拼接`() {
-        assertEquals("/notifications?per_page=50&all=true&participating=true", notifListPath(participating = true))
-        // before 里的时间戳含 `+` 与 `:`，必须 URL 编码，否则分页会拿到错误页
-        val path = notifListPath(before = "2026-09-11T10:00:00+08:00")
-        assertTrue(path.startsWith("/notifications?per_page=50&all=true&before="))
-        assertTrue(path.contains("%3A"))
-    }
-
-    // ───────────────── 解析 ─────────────────
-
-    @Test
-    fun `解析通知时保留原始时间戳`() {
-        val json = """
-            [{"id":"1","unread":true,"reason":"mention","updated_at":"2026-09-11T00:00:00Z",
-              "subject":{"type":"Issue","title":"标题","url":"https://api.github.com/repos/a/b/issues/42"},
-              "repository":{"full_name":"a/b"}}]
-        """.trimIndent()
-        val list = parseNotifications(json)
-        assertEquals(1, list.size)
-        val n = list[0]
-        assertEquals("a/b", n.repoFullName)
-        assertEquals("a", n.owner)
-        assertEquals("b", n.repo)
-        assertEquals(42L, n.targetNumber)
-        assertTrue(n.issueLike)
-        assertEquals(parseIsoMs("2026-09-11T00:00:00Z"), n.updatedAtMs)
-        assertTrue(n.updatedAtMs > 0)
-    }
+    // ───────────────── 相对时间（渲染期） ─────────────────
 
     /**
      * 钉住一档相对时间用的是**哪条资源、什么数量、按什么顺序传参**，而不是文案本身。
@@ -122,50 +86,5 @@ class NotificationModelsTest {
         // 时间戳缺失时不显示「1970 年」这类噪声：res=0 + raw="" ⇒ 解析为空串
         assertEquals(0, relativeTimeOf(0, now).res)
         assertEquals("", relativeTimeOf(0, now).raw)
-    }
-
-    @Test
-    fun `通知构造器派生字段一致`() {
-        val n = notificationOf(
-            id = "t1", unread = true, reason = "review_requested", subjectType = "PullRequest",
-            title = "标题", url = "https://api.github.com/repos/a/b/pulls/9",
-            latestCommentUrl = null, repoFullName = "a/b", updatedAtMs = 1L,
-        )
-        assertEquals(9L, n.targetNumber)
-        assertEquals(R.string.notif_reason_review_requested, n.reasonLabelRes)
-        assertTrue(n.issueLike)
-        assertTrue(n.copy(unread = false).unread.not())
-    }
-
-    // ───────────────── 预取策略 ─────────────────
-    // 消息首屏的取数口径 478 起搬到 `MessageGuardian`（只看「预加载」开关、不看计费标记），
-    // 钉子在 `MessageGuardianTest`；这里不再重复。
-
-    @Test
-    fun `归档条目可以还原成与网络同构的行`() {
-        val entry = ArchivedThread(
-            id = "t9", title = "标题", repoFullName = "a/b", number = 7L,
-            subjectType = "PullRequest", reason = "review_requested",
-            updatedAtMs = 123L, state = ArchivedThread.STATE_DONE, archivedAtMs = 456L,
-        )
-        val n = entry.toNotification()
-        assertEquals("t9", n.id)
-        assertEquals("a", n.owner)
-        assertEquals("b", n.repo)
-        assertEquals(7L, n.targetNumber)
-        assertFalse("归档行必须是已读", n.unread)
-        assertTrue(n.issueLike)
-        // 派生字段与网络解析一致（同一套派生规则）
-        assertEquals(R.string.notif_reason_review_requested, n.reasonLabelRes)
-    }
-
-    @Test
-    fun `未读计数只统计未读项`() {
-        val list = listOf(
-            notificationOf("1", true, "mention", "Issue", "a", "", null, "a/b", 1L),
-            notificationOf("2", false, "comment", "Issue", "b", "", null, "a/b", 2L),
-        )
-        assertEquals(1, list.count { it.unread })
-        assertNull(list.first { it.id == "2" }.targetNumber)
     }
 }

@@ -195,14 +195,15 @@ class ThemeContrastTest {
     fun `低信号原因在列表行里不挂标签`() {
         // 一屏 8 个「CI 运行结果」只是重复占位，结论已经在标题里。
         // 文案本身不丢：长按动作面板仍读 reasonLabel。
-        val src = source("$uiDir/notification/NotificationModels.kt")
+        // M3：原因表随模型搬进了 `:messages`（`model/Notification.kt`）
+        val src = source("../messages/src/main/java/com/branchbase/messages/model/Notification.kt")
         assertTrue(
             "Notification 必须有 reasonHighSignal 字段（行渲染据此决定挂不挂标签）",
             src.contains("val reasonHighSignal: Boolean"),
         )
         listOf("ci_activity", "subscribed", "comment", "state_change", "manual", "author").forEach { reason ->
             val entry = Regex("\"$reason\" to ReasonMeta\\([^)]*\\)").find(src)?.value
-            assertTrue("NotificationModels.kt 里找不到 reason=$reason 的条目", entry != null)
+            assertTrue("模块的 model/Notification.kt 里找不到 reason=$reason 的条目", entry != null)
             assertTrue(
                 "reason=$reason 是低信号，不该带 highSignal = true（实测：$entry）",
                 !entry!!.contains("highSignal = true"),

@@ -35,7 +35,7 @@ import com.branchbase.ui.navigation.SpringCoverSwitcher
 import com.branchbase.ui.navigation.rememberTopLevelBackAction
 import com.branchbase.ui.notification.NotificationScreen
 import com.branchbase.ui.notification.NotifSnapshot
-import com.branchbase.ui.notification.NotifTarget
+import com.branchbase.messages.model.NotifTarget
 import com.branchbase.ui.notification.SecurityAlertScreen
 import com.branchbase.ui.profile.ProfileScreen
 import com.branchbase.ui.profile.ProfileTab

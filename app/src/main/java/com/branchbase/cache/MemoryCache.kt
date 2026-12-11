@@ -14,7 +14,7 @@ package com.branchbase.cache
  * 3. 读出来的是**字符串**，页面还得再解析一次（`JSONObject` / `JSONArray`）。
  *
  * 这一层把 1、2 压成一次哈希查找（同帧返回，零 IO）。第 3 点不归它管：解析结果的记忆化
- * 留在页面自己手里（例如消息页按原文记忆化 [com.branchbase.ui.notification.NotifArchive]）。
+ * 留在页面自己手里（例如消息页按原文记忆化 [com.branchbase.messages.state.NotifArchive]）。
  *
  * ## 两条预算，都要
  *

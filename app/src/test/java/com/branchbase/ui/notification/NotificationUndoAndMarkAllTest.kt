@@ -1,5 +1,6 @@
 package com.branchbase.ui.notification
 
+import com.branchbase.messages.model.notificationOf
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

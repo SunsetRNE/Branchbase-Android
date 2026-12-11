@@ -13,6 +13,7 @@ import com.branchbase.core.NetworkWatch
 import com.branchbase.core.RustRuntime
 import com.branchbase.core.RustTranslateEngine
 import com.branchbase.downloader.AuthProvider
+import com.branchbase.messages.MessageShell
 import com.branchbase.downloader.DownloaderConfig
 import com.branchbase.downloader.DownloaderRuntime
 import com.branchbase.downloader.VendorIslandExtensions
@@ -50,6 +51,10 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // 消息逻辑层的单例（`MessageShell`）**最先**建：守护的快照 / 窗口 / 本地状态都挂在它身上，
+        // 页面侧的薄封装（`NotifSnapshot` / `MessageGuardian` / 四个 store）只转手，不各自持状态。
+        // 这里只建端口，不发请求、不读设置、不碰磁盘。
+        MessageShell.init(this)
         // 日志管理器**最先**起：`LogManager.init` 里的建目录 / 清历史是启动路径上第一笔磁盘 IO，
         // 而它此前在 `MainActivity.onCreate` 里 —— Application 阶段的日志只进内存环形缓冲、
         // 永远进不了文件（导出读的是文件）。真机证据：`NetworkWatch.install` 每次启动都会打一行

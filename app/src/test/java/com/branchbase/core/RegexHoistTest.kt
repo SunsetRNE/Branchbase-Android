@@ -22,11 +22,12 @@ class RegexHoistTest {
 
     private val sourceRoot = File("src/main/java/com/branchbase")
 
-    /** 扫描根：`:app` + `:core-json` + `:feature-browse`（versionCode 445 起后两者也有解析代码）。 */
+    /** 扫描根：`:app` + `:core-json` + `:feature-browse`（versionCode 445 起后两者也有解析代码）+ `:messages`（510 起）。 */
     private val scanRoots = listOf(
         sourceRoot,
         File("../core-json/src/main/java/com/branchbase"),
         File("../feature-browse/src/main/java/com/branchbase"),
+        File("../messages/src/main/java/com/branchbase"),
     )
 
     /** 去掉 Kotlin 注释（同时跳过字符串字面量，避免把字符串里的 `//` 当注释）。 */
@@ -98,8 +99,9 @@ class RegexHoistTest {
 
     @Test
     fun `通知预览与通知解析的正则已提到顶层`() {
-        val preview = File(sourceRoot, "ui/notification/NotificationPreviewLoader.kt")
-        val models = File(sourceRoot, "ui/notification/NotificationModels.kt")
+        // M3：预览加载器与通知解析搬进了 `:messages`（`preview` / `model` 两个包）
+        val preview = File("../messages/src/main/java/com/branchbase/messages/preview/NotificationPreviewLoader.kt")
+        val models = File("../messages/src/main/java/com/branchbase/messages/model/Notification.kt")
         for (file in listOf(preview, models)) {
             assertTrue("找不到源码：$file", file.isFile)
         }

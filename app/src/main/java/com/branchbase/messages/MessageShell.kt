@@ -12,11 +12,10 @@ import com.branchbase.core.SessionRepository
 import com.branchbase.core.engineErrorStatus
 import com.branchbase.messages.source.MessageSources
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.notification.MessageGuardian
 import com.branchbase.ui.notification.NotifPrefs
 
 /**
- * 壳装配：把 `:messages` 的六个端口接到 App 侧的实现上（规格 `docs/specs/messages-module-design.md` §2「装配」）。
+ * 壳装配：把 `:messages` 的端口接到 App 侧的实现上（规格 `docs/specs/messages-module-design.md` §2「装配」）。
  *
  * ## 为什么是这个文件
  *
@@ -24,28 +23,54 @@ import com.branchbase.ui.notification.NotifPrefs
  * 文件名刻意叫 `MessageShell`（模块里没有同名文件）：同包同名会生成重复的 facade 类
  * （B2b / 445 踩过，见 `branchbase-modules` skill）。
  *
- * ## M2 的边界
+ * ## M3：壳只建一个实例
  *
- * 本批**不接任何页面、不改任何现有调用点** —— 现有的守护 / 预览 / 富化 / 安全告警 / 写操作照旧各走各的路，
- * 这里只是把「将来要注入的东西」先摆好；`:app` 行为零变化。端口签名是规格 §2 的草案，M3 / M4 按真实调用收敛。
+ * 守护的进程级状态（单飞 / 窗口 / 快照 / 本地状态 / 富化缓存）都是 `MessageSources` 的**实例字段**，
+ * 所以这里缓存一份单例（[sources]），在 `BranchbaseApp.onCreate` 最先调 [init] 建好；
+ * 页面侧的同名薄封装（`MessageGuardian` / `NotifSnapshot` / 四个 store / `NotifPrMetaStore`）都只是转手。
+ *
+ * 首页「待处理」另两路搜索走 [homeSearch]：同一套端口实现，只是缓存落库类型换成 `PageCache.TYPE_HOME`
+ * （5 分钟 TTL，与通知的 2 分钟不同 —— 换了类型等于把那份缓存丢了）。
  */
 object MessageShell {
 
-    /**
-     * 建一份装配好的 [MessageSources]（壳只建一个实例，进程级状态将来挂在它身上）。
-     *
-     * 不读任何设置、不发任何请求：六个端口都是「调用时才去问」的实现。
-     */
-    fun sources(context: Context): MessageSources {
-        val app = context.applicationContext
+    @Volatile
+    private var instance: MessageSources? = null
+
+    @Volatile
+    private var homeInstance: MessageSources? = null
+
+    /** `Application.onCreate` 里**最先**调一次：建好单例（只建端口，不发请求、不读设置）。 */
+    fun init(context: Context) {
+        sources(context)
+    }
+
+    /** 消息那一路的单例（无 Context 版本：给 `NotifSnapshot.unreadFlow` 这类拿不到 Context 的调用点用）。 */
+    fun sources(): MessageSources = instance
+        ?: error("MessageShell 尚未初始化：Application.onCreate 里先调 MessageShell.init(this)")
+
+    /** 消息那一路的单例（已在 [init] 建好时不再重复建）。 */
+    fun sources(context: Context): MessageSources =
+        instance ?: synchronized(this) {
+            instance ?: build(context.applicationContext, PageCache.TYPE_NOTIFICATION).also { instance = it }
+        }
+
+    /** 首页「待处理」另两路搜索用的实例：缓存类型 `PageCache.TYPE_HOME`（5 分钟 TTL）。 */
+    fun homeSearch(context: Context): MessageSources =
+        homeInstance ?: synchronized(this) {
+            homeInstance ?: build(context.applicationContext, PageCache.TYPE_HOME).also { homeInstance = it }
+        }
+
+    private fun build(app: Context, cacheType: String): MessageSources {
         val session = ShellSession(app)
         return MessageSources(
             http = BridgeHttp(session),
             writes = BridgeWrites(session),
-            cache = RoomCache(app),
+            cache = RoomCache(app, cacheType),
             session = session,
             prefs = NotifStatePrefs(app),
             env = ShellEnv(app),
+            search = BridgeSearch(session),
         )
     }
 }
@@ -117,6 +142,19 @@ private class BridgeHttp(private val session: MessageSession) : MessageHttp {
     }
 }
 
+/** 搜索取数端口（首页「待处理」另两路）：与 [BridgeHttp] 同一套失败口径，只有 2xx 才带 body。 */
+private class BridgeSearch(private val session: MessageSession) : MessageSearch {
+
+    override suspend fun search(query: String): HttpResult {
+        val host = session.host
+        val token = session.token
+        if (host.isBlank() || token.isBlank()) return HttpResult(status = null, body = null)
+        val raw = RustBridge.searchIssues(host, token, query) ?: return HttpResult(status = null, body = null)
+        if (raw.startsWith("ERROR:")) return HttpResult(status = engineErrorStatus(raw), body = null)
+        return HttpResult(status = 200, body = raw)
+    }
+}
+
 /** 信封里的响应头（名统一小写、缺失不出现）→ 端口的十个字段。 */
 private fun HttpMetaResult.toMessageHeaders(): HttpHeaders = HttpHeaders(
     etag = header("etag"),
@@ -172,29 +210,31 @@ private class BridgeWrites(private val session: MessageSession) : MessageRemoteW
 /**
  * 缓存端口：Room + 进程内 L1（账号命名空间由缓存管理器统一加前缀）。
  *
- * ## M2 骨架的三个已知缺口（M5 接校验值读写时一并补）
+ * [type] 决定 TTL 与落库类型：消息（列表 / 预览）用 `PageCache.TYPE_NOTIFICATION`（「通知」，2 分钟），
+ * 首页两路搜索用 `PageCache.TYPE_HOME`（「首页」，5 分钟）—— **换了类型，旧缓存全成孤儿**。
+ * 缓存管理器**懒建**：薄封装（如 `NotifArchive.entries`）会在组合期触发单例创建，那一帧不该顺手打开数据库。
  *
- * - 落库 type 固定用 [PageCache.TYPE_NOTIFICATION]（「通知」，TTL 2 分钟）—— 今天消息相关的键
- *   （列表 / 预览 / 安全告警）落的就是这一种；
+ * ## 三个已知缺口（M5 接校验值读写时一并补）
+ *
  * - 缓存管理器目前只回 body：`createdAt` 与两列校验值不外露，所以 [CacheEntry.storedAtMs] 只能取**读取时刻**、
  *   `etag` / `lastModified` 恒为 `null`（M1 只加了列，读写口径留给 M5）；
  * - [touch] 只能「读出旧 body 再写回」来续期（条目已被淘汰时什么也不做）。
  */
-private class RoomCache(app: Context) : MessageCache {
+private class RoomCache(app: Context, private val type: String) : MessageCache {
 
-    private val manager = SearchCacheManager(SearchCacheDatabase.getInstance(app).searchCacheDao())
+    private val manager by lazy { SearchCacheManager(SearchCacheDatabase.getInstance(app).searchCacheDao()) }
 
-    override suspend fun fresh(key: String): CacheEntry? = entryOf(manager.get(key, PageCache.TYPE_NOTIFICATION))
+    override suspend fun fresh(key: String): CacheEntry? = entryOf(manager.get(key, type))
 
-    override suspend fun stale(key: String): CacheEntry? = entryOf(manager.getStale(key, PageCache.TYPE_NOTIFICATION))
+    override suspend fun stale(key: String): CacheEntry? = entryOf(manager.getStale(key, type))
 
     override suspend fun put(key: String, entry: CacheEntry) {
-        manager.put(key, PageCache.TYPE_NOTIFICATION, entry.body)
+        manager.put(key, type, entry.body)
     }
 
     override suspend fun touch(key: String, nowMs: Long) {
-        val body = manager.getStale(key, PageCache.TYPE_NOTIFICATION) ?: return
-        manager.put(key, PageCache.TYPE_NOTIFICATION, body)
+        val body = manager.getStale(key, type) ?: return
+        manager.put(key, type, body)
     }
 
     override suspend fun delete(key: String) {
@@ -206,14 +246,20 @@ private class RoomCache(app: Context) : MessageCache {
 }
 
 /**
- * 本地偏好端口：`notif_state` 文件（已读 / 归档 / 丢弃 / 筛选任务的用户数据）。
+ * 本地偏好端口：`notif_state` 文件（已读 / 归档 / 丢弃的用户数据）。
  *
  * 一次性迁移（`NotifPrefs.ensureMigrated`，把旧 `branchbase` 里的四个键抄过来）仍在壳里、仍是调用方的事 ——
- * 端口只有同步读写，模块碰不到 Android API。
+ * 端口只有同步读写，模块碰不到 Android API。筛选任务（`NotifFilterStore`）落在 `branchbase`，不经过这个端口。
  */
 private class NotifStatePrefs(app: Context) : MessagePrefs {
 
-    private val prefs = NotifPrefs.get(app)
+    /**
+     * **懒开**：`notif_state` 是 417 专门拆出来的独立文件，图的就是「冷启动不打开它」
+     * （归档最多 300 条、已读 / 丢弃各 500 个 id，重度用户上百 KB）。单例在 `Application.onCreate`
+     * 最先建，这里若写成 `val prefs = NotifPrefs.get(app)` 就把那份解析又压回启动路径上；
+     * 懒开之后，第一次真的读本地状态（进消息页 / 首页首屏取数）时才打开，与搬动前同一时刻。
+     */
+    private val prefs by lazy { NotifPrefs.get(app) }
 
     override fun getString(key: String): String? = prefs.getString(key, null)
 
@@ -232,6 +278,6 @@ private class ShellEnv(private val app: Context) : MessageEnv {
     override fun prefetchEnabled(): Boolean = com.branchbase.cache.prefetchEnabled(app)
 
     override fun log(line: String) {
-        Logger.net(line, MessageGuardian.LOG_TAG)
+        Logger.net(line, MessageSources.LOG_TAG)
     }
 }
