@@ -335,7 +335,7 @@ object NotifArchive {
  *
  * 显示模式有**两个入口**（本页抽屉、设置 → 通知），真源是 `NotifLayoutRuntime`（全局偏好，
  * 与账号无关）。这里再存一份就会有两个真源 —— 设置页选「平铺」、退回消息页还是分组，
- * 正是那个「设置不生效」的老 bug。所以本 store 只管抽屉里**只影响这一页**的四维。
+ * 正是那个「设置不生效」的老 bug。所以本 store 只管抽屉里**只影响这一页**的几维，外加顶栏轨道上应用中的功能列表（它同样只影响这一页）。
  *
  * 搜索词（`query`）也不存：它是**临时动作**，下次进来还带上次的关键词会让人以为消息丢了。
  */
@@ -349,6 +349,8 @@ object NotifFilterStore {
         val types: Set<String> = emptySet(),
         val range: NotifRange = NotifRange.ALL,
         val sort: NotifSort = NotifSort.NEWEST,
+        /** 顶栏轨道上应用中的功能列表（自带判定，与上面几维是两层）；`null` = 没有应用。 */
+        val list: NotifList? = null,
     )
 
     /**
@@ -396,6 +398,9 @@ object NotifFilterStore {
                 sort = o.optNonNullString("sort").takeIf { it.isNotBlank() }
                     ?.let { n -> NotifSort.entries.firstOrNull { it.name == n } }
                     ?: NotifSort.NEWEST,
+                // 认不出的列表名回落到「没有应用」，不整份作废
+                list = o.optNonNullString("list").takeIf { it.isNotBlank() }
+                    ?.let { n -> NotifList.entries.firstOrNull { it.name == n } },
             )
         }.getOrDefault(State())
     }
@@ -407,6 +412,7 @@ object NotifFilterStore {
             .put("types", JSONArray(state.types.toList()))
             .put("range", state.range.name)
             .put("sort", state.sort.name)
+            .put("list", state.list?.name)
         prefs(context).edit().putString(key(account), o.toString()).apply()
     }
 

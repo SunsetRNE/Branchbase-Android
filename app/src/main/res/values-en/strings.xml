@@ -1374,6 +1374,8 @@
     <string name="hint_search_notifications">Search title / repository / number</string>
     <string name="action_exit">Exit</string>
     <string name="label_sort">Sort</string>
+    <string name="label_group">Group</string>
+    <string name="label_time">Time</string>
     <string name="action_close_panel">Close panel</string>
     <string name="action_close_filter_panel">Close the filter panel</string>
     <string name="action_reset">Reset</string>
@@ -1724,6 +1726,10 @@
     <string name="notif_category_all">All</string>
     <string name="notif_category_participating">Participating</string>
     <string name="notif_category_done">Done</string>
+    <string name="notif_list_pr">Pull requests</string>
+    <string name="notif_list_subscribed">Subscriptions</string>
+    <string name="notif_list_assigned_issue">Issues assigned to me</string>
+    <string name="label_notif_list_rail">Pinned lists</string>
     <string name="notif_range_today">Today</string>
     <string name="notif_range_three_days">Last 3 days</string>
     <string name="notif_range_week">Last 7 days</string>

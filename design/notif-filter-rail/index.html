@@ -1,0 +1,893 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>消息页筛选 · 侧轨 + 胶囊值条（原型）</title>
+<!--
+  原型草图：消息页「筛选与视图」抽屉换成「侧轨（SideRail 第三个宿主）+ 留缝胶囊值条」。
+  草图看观感，结论写 docs/specs/prototypes/；落地后代码才是真源。
+  尺寸单位：1 CSS px = 1 dp。画布 390×844。
+  令牌逐值对齐 PrimerPalette（与 design/side-rail/index.html 同一份）。
+-->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: #12151A; color: #D9DCE3;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  svg { display: block; }
+
+  .stage { display: grid; grid-template-columns: 292px 1fr; gap: 40px; padding: 28px 36px 36px; align-items: start; max-width: 1000px; margin: 0 auto; }
+  @media (max-width: 860px) { .stage { grid-template-columns: 1fr; gap: 20px; padding: 16px; } .device-wrap { order: -1; } }
+
+  /* ───────── 左侧：变体开关与读数（原型工具，不是产品 UI） ───────── */
+  .panel h1 { font-size: 17px; line-height: 24px; font-weight: 700; margin: 0 0 6px; color: #F2F4F7; }
+  .panel .lede { font-size: 12.5px; line-height: 19px; color: #98A0AE; margin: 0 0 18px; }
+  .ctl { margin: 0 0 14px; }
+  .ctl > span { display: block; font-size: 12px; color: #8A93A3; margin-bottom: 6px; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg button { font-size: 12px; line-height: 1; padding: 7px 10px; border-radius: 8px; color: #C3C8D2; background: #1C2027; box-shadow: inset 0 0 0 1px #2A303A; }
+  .seg button[aria-pressed="true"] { color: #0D1117; background: #E6E9EE; box-shadow: none; font-weight: 600; }
+  .seg button:focus-visible, .go:focus-visible { outline: 2px solid #6CB6FF; outline-offset: 2px; }
+  .go { font-size: 12px; padding: 8px 12px; border-radius: 8px; color: #E6E9EE; background: #1C2027; box-shadow: inset 0 0 0 1px #2A303A; }
+  .readout { margin-top: 18px; padding-top: 14px; border-top: 1px solid #262B34; font-size: 12px; line-height: 20px; color: #8A93A3; }
+  .readout b { color: #E6E9EE; font-weight: 600; }
+  .how { margin: 14px 0 0; padding: 0; list-style: none; font-size: 12px; line-height: 20px; color: #8A93A3; }
+  .how li { padding-left: 14px; position: relative; }
+  .how li::before { content: ""; position: absolute; left: 2px; top: 8px; width: 4px; height: 4px; border-radius: 50%; background: #4A5262; }
+
+  .device-wrap { display: flex; justify-content: center; }
+  .device-scale { transform-origin: top center; }
+
+  /* ───────── 主题令牌（PrimerPalette，浅 / 深两套） ───────── */
+  .device[data-theme="light"] {
+    color-scheme: light;
+    --canvas: #FFFFFF; --canvas-subtle: #FFFFFF;
+    --text-1: #050505; --text-2: #41434E; --text-3: #6A6D7C;
+    --icon-1: #000000; --icon-2: #9194A1;
+    --border: #BFC1C9; --border-control: #000000;
+    --fill: #F7F7F9; --fill-strong: #EFF0F5; --neutral-border: #E3E4E8; --neutral-muted: #BFC1C9;
+    --neutral-text: #525560; --emphasis-fill: #17181C; --on-emphasis: #FFFFFF;
+    --accent: #0969DA; --accent-text: #0550AE;
+    --success: #28A745; --success-text: #1A7F37;
+    --danger: #D73A49; --danger-text: #9E1C24;
+    --warning: #F66A0A; --warning-text: #9A6700;
+    --purple: #6F42C1; --purple-text: #6F42C1;
+    --rail-bg: #EFF0F5; --rail-edge: #E3E4E8;
+    --handle: #BFC1C9; --handle-strong: #525560;
+    --glass: rgba(255, 255, 255, .78); --glass-edge: rgba(0, 0, 0, .08); --bar-bg: rgba(255, 255, 255, .95);
+    --scrim: rgba(0, 0, 0, .32); --press: rgba(0, 0, 0, .05);
+    --sh-subtle: 0 2px 3px -1px rgba(13, 17, 23, .10), 0 5px 10px -2px rgba(13, 17, 23, .05);
+    --sh-card: 0 4px 6px -1px rgba(13, 17, 23, .12), 0 10px 20px -2px rgba(13, 17, 23, .07);
+    --sh-float: 0 6px 10px -1px rgba(13, 17, 23, .14), 0 16px 32px -3px rgba(13, 17, 23, .08);
+    --sh-sheet: 0 10px 18px -2px rgba(13, 17, 23, .16), 0 28px 56px -4px rgba(13, 17, 23, .10);
+  }
+  .device[data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #0D1117; --canvas-subtle: #161B22;
+    --text-1: #E6EDF3; --text-2: #C9D1D9; --text-3: #8B949E;
+    --icon-1: #FFFFFF; --icon-2: #8B949E;
+    --border: #30363D; --border-control: #6E7681;
+    --fill: #161B22; --fill-strong: #21262D; --neutral-border: #30363D; --neutral-muted: #484F58;
+    --neutral-text: #B1BAC4; --emphasis-fill: #E6EDF3; --on-emphasis: #0D1117;
+    --accent: #1F6FEB; --accent-text: #79C0FF;
+    --success: #3FB950; --success-text: #3FB950;
+    --danger: #F85149; --danger-text: #F85149;
+    --warning: #D29922; --warning-text: #D29922;
+    --purple: #A475F9; --purple-text: #A475F9;
+    --rail-bg: #161B22; --rail-edge: #30363D;
+    --handle: #484F58; --handle-strong: #B1BAC4;
+    --glass: rgba(22, 27, 34, .80); --glass-edge: rgba(255, 255, 255, .08); --bar-bg: rgba(22, 27, 34, .95);
+    --scrim: rgba(0, 0, 0, .56); --press: rgba(255, 255, 255, .07);
+    --sh-subtle: 0 2px 3px -1px rgba(0, 0, 0, .055), 0 5px 10px -2px rgba(0, 0, 0, .0275);
+    --sh-card: 0 4px 6px -1px rgba(0, 0, 0, .066), 0 10px 20px -2px rgba(0, 0, 0, .0385);
+    --sh-float: 0 6px 10px -1px rgba(0, 0, 0, .077), 0 16px 32px -3px rgba(0, 0, 0, .044);
+    --sh-sheet: 0 10px 18px -2px rgba(0, 0, 0, .088), 0 28px 56px -4px rgba(0, 0, 0, .055);
+  }
+
+  /* 语义角色：--tc 是填充色，--tt 是文字色（文字色 ≠ 填充色） */
+  .tone-accent   { --tc: var(--accent);  --tt: var(--accent-text); }
+  .tone-warning  { --tc: var(--warning); --tt: var(--warning-text); }
+  .tone-success  { --tc: var(--success); --tt: var(--success-text); }
+  .tone-danger   { --tc: var(--danger);  --tt: var(--danger-text); }
+  .tone-done     { --tc: var(--purple);  --tt: var(--purple-text); }
+  .tone-neutral  { --tc: var(--neutral-muted); --tt: var(--neutral-text); }
+  .tone-subtle   { --tc: var(--neutral-muted); --tt: var(--text-3); }
+
+  /* ───────── 画布 ───────── */
+  .device {
+    position: relative; width: 390px; height: 844px; flex: 0 0 auto;
+    background: var(--canvas); color: var(--text-1); overflow: hidden;
+    border-radius: 46px; box-shadow: 0 0 0 10px #07090C, 0 34px 90px rgba(0, 0, 0, .55);
+    --statusbar: 44px; --topbar: 52px; --nav-reserved: 76px; --rail-w: 52px;
+  }
+  .statusbar { position: absolute; inset: 0 0 auto 0; height: var(--statusbar); z-index: 3; display: flex; align-items: center; justify-content: space-between; padding: 0 26px 0 30px; font-size: 13px; font-weight: 650; }
+  .statusbar .sb-r { display: flex; align-items: center; gap: 6px; }
+  .statusbar svg { width: 16px; height: 16px; }
+
+  .topbar { position: absolute; top: var(--statusbar); left: 0; right: 0; height: var(--topbar); z-index: 3; display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 16px; }
+  .topbar h2 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: .2px; display: flex; align-items: center; gap: 8px; }
+  .unread-pill { font-size: 11px; font-weight: 700; color: #fff; background: var(--danger); border-radius: 999px; padding: 2px 7px; }
+  .actions { display: flex; align-items: center; gap: 12px; }
+  .act { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; }
+  .act:active { background: var(--press); }
+  .act .chip { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: color-mix(in srgb, var(--tc) 12%, transparent); color: var(--tt); }
+  .act .chip svg { width: 13px; height: 13px; }
+  .badge { position: absolute; top: 1px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 9px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--canvas); }
+  .badge.red { background: var(--danger); }
+
+  /* ───────── 列表 ───────── */
+  .list { position: absolute; top: calc(var(--statusbar) + var(--topbar)); left: 0; right: 0; bottom: 0; overflow-y: auto; padding: 0 12px calc(var(--nav-reserved) + 12px); scrollbar-width: none; }
+  .list::-webkit-scrollbar { display: none; }
+  .device[data-fit="push"][data-rail="open"] .list { padding-right: calc(var(--rail-w) + 12px); }
+  .device[data-bar="bottom"][data-bar-on="1"] .list { padding-bottom: calc(var(--nav-reserved) + 66px); }
+  .device[data-bar="top"][data-bar-on="1"] .list { padding-top: 52px; }
+
+  .ghead { display: flex; align-items: center; gap: 6px; padding: 12px 2px 5px; font-size: 12px; font-weight: 700; color: var(--text-2); }
+  .ghead span { color: var(--text-3); font-weight: 600; }
+
+  .row { position: relative; display: flex; gap: 10px; padding: 9px 12px; margin: 3px 0; background: var(--canvas-subtle); border-radius: 12px; box-shadow: var(--sh-card); overflow: hidden; cursor: pointer; }
+  .row:active { transform: scale(.985); }
+  .row .lead { flex: 0 0 32px; height: 32px; display: grid; place-items: center; color: var(--tt); }
+  .row .lead svg { width: 18px; height: 18px; }
+  .row .body { flex: 1; min-width: 0; }
+  .row .meta { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+  .row .repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .row .title { margin: 4px 0 0; font-size: 13.5px; line-height: 19px; font-weight: 600; color: var(--text-1); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .row.unread .title { font-weight: 700; }
+  .row .preview { margin: 4px 0 0; display: flex; gap: 4px; align-items: flex-start; font-size: 12px; line-height: 17px; color: var(--text-2); }
+  .row .preview span:last-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .row .tail { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; font-size: 11px; color: var(--text-3); white-space: nowrap; }
+  .row .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-text); }
+  .row .ubar { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--accent-text); }
+  .tag { flex: 0 0 auto; font-size: 10.5px; font-weight: 600; line-height: 15px; padding: 1px 7px; border-radius: 9px; background: color-mix(in srgb, var(--tc) 12%, transparent); color: var(--tt); white-space: nowrap; }
+  .avatar { flex: 0 0 14px; width: 14px; height: 14px; margin-top: 1px; border-radius: 50%; background: var(--tc); color: #fff; font-size: 9px; font-weight: 700; display: grid; place-items: center; }
+  .fold-link { margin-top: 6px; font-size: 11.5px; font-weight: 600; color: var(--accent-text); display: inline-flex; align-items: center; gap: 3px; }
+  .fold-link svg { width: 13px; height: 13px; transition: transform 160ms; }
+  .fold-link.open svg { transform: rotate(180deg); }
+  .fold-runs { margin: 5px 0 0; padding: 0 0 0 9px; list-style: none; border-left: 2px solid var(--neutral-border); font-size: 11px; line-height: 17px; color: var(--text-3); }
+  .fold-runs li { display: flex; justify-content: space-between; gap: 8px; }
+  .fold-runs li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .empty { padding: 96px 24px 0; text-align: center; }
+  .empty .eic { width: 44px; height: 44px; margin: 0 auto 14px; border-radius: 14px; display: grid; place-items: center; background: var(--fill-strong); color: var(--icon-2); }
+  .empty .eic svg { width: 22px; height: 22px; }
+  .empty p { margin: 0 0 10px; font-size: 13px; color: var(--text-2); }
+  .link { font-size: 12.5px; font-weight: 600; color: var(--accent-text); }
+  .spin { width: 18px; height: 18px; margin: 0 auto 12px; border-radius: 50%; border: 2px solid var(--neutral-border); border-top-color: var(--accent); animation: spin 800ms linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ───────── 悬浮底栏（示意） ───────── */
+  .navbar { position: absolute; left: 18px; right: 18px; bottom: 10px; height: 56px; z-index: 6; display: flex; align-items: center; justify-content: space-around; border-radius: 28px; background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--sh-float); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+  .nav-i { position: relative; width: 56px; height: 44px; display: grid; place-items: center; border-radius: 22px; color: var(--icon-2); }
+  .nav-i svg { width: 22px; height: 22px; }
+  .nav-i.on { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 13%, transparent); }
+  .nav-i i { position: absolute; top: 6px; right: 13px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+
+  /* ───────── 侧轨（SideRail 的第三个宿主） ───────── */
+  .rail { position: absolute; top: calc(var(--statusbar) + var(--topbar) + 8px); bottom: calc(var(--nav-reserved) + 8px); right: 0; width: var(--rail-w); z-index: 10; display: flex; flex-direction: column; background: var(--rail-bg); border-left: 1px solid var(--rail-edge); border-radius: 14px 0 0 14px; transform: translateX(calc(100% + 2px)); transition: transform 220ms cubic-bezier(.2, 0, 0, 1); }
+  .device[data-rail="open"] .rail { transform: none; }
+  .rail-top { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; align-items: center; padding-top: 6px; }
+  .rail-band { flex: 0 0 56px; }
+  .rail-bottom { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 6px; }
+  .cell { position: relative; flex: 0 0 auto; width: var(--rail-w); height: 40px; display: grid; place-items: center; }
+  .cell .chip { position: relative; width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; background: color-mix(in srgb, var(--tc) 12%, transparent); color: var(--tt); transition: background 180ms linear; }
+  .cell .chip svg { width: 16px; height: 16px; }
+  .cell[aria-selected="true"] .chip { background: color-mix(in srgb, var(--tc) 24%, transparent); box-shadow: inset 0 0 0 1.5px var(--tc); }
+  .cell.has-active .chip::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--rail-bg); }
+  .cell:disabled { opacity: .0; pointer-events: none; }
+
+  .handle { position: absolute; right: 4px; top: calc(var(--statusbar) + var(--topbar) + 8px + (100% - var(--statusbar) - var(--topbar) - 8px - var(--nav-reserved) - 8px) / 2); width: 6px; height: 40px; margin-top: -20px; z-index: 12; border-radius: 999px; background: var(--handle); transition: width 120ms linear, background 120ms linear; }
+  .handle::before { content: ""; position: absolute; top: -8px; bottom: -8px; left: -21px; right: -21px; }
+  .handle:hover, .handle:active { background: var(--handle-strong); }
+  .device[data-rail="open"] .handle { right: 4px; }
+
+  /* ───────── 值条：留缝胶囊 ───────── */
+  .valuebar { position: absolute; left: 8px; right: calc(var(--rail-w) + 8px); bottom: calc(var(--nav-reserved) + 6px); height: 46px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 16px; background: var(--bar-bg); border: 1px solid var(--glass-edge); box-shadow: var(--sh-float); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity 180ms linear, transform 180ms cubic-bezier(.2, 0, 0, 1); }
+  .device[data-bar-on="1"] .valuebar { opacity: 1; transform: none; pointer-events: auto; }
+  .device[data-bar="top"] .valuebar { bottom: auto; top: calc(var(--statusbar) + var(--topbar) + 6px); }
+  .device[data-bar="rail"] .valuebar { bottom: auto; top: var(--bar-y, 300px); }
+  .bar-chip { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; background: color-mix(in srgb, var(--tc) 12%, transparent); color: var(--tt); }
+  .bar-chip svg { width: 16px; height: 16px; }
+  .bar-scroll { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px 4px 4px 0; }
+  .bar-scroll.more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+  .bar-scroll::-webkit-scrollbar { display: none; }
+  .bar-clear { flex: 0 0 auto; font-size: 12px; font-weight: 600; color: var(--accent-text); padding: 6px 4px; }
+
+  .cap { flex: 0 0 auto; height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--text-2); background: var(--canvas); box-shadow: inset 0 0 0 1px var(--neutral-border); white-space: nowrap; transition: background 180ms linear, color 180ms linear; }
+  .cap .n { font-size: 11px; font-weight: 600; color: var(--text-3); }
+  .cap[aria-pressed="true"] { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+  .cap[aria-pressed="true"] .n { color: var(--accent-text); opacity: .75; }
+  .device[data-shape="square"] .cap { border-radius: 7px; }
+  .device[data-shape="square"] .cap[aria-pressed="true"] { box-shadow: none; }
+
+  /* ───────── 「更多」组件页：modal 侧页 + 遮罩（遮罩盖住底栏） ───────── */
+  .scrim { position: absolute; inset: 0; z-index: 9; background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity 220ms linear; }
+  .device[data-sheet="open"] .scrim { opacity: 1; pointer-events: auto; }
+  .sheet { position: absolute; top: 0; bottom: 0; right: var(--rail-w); width: 268px; z-index: 11; display: flex; flex-direction: column; background: var(--canvas); border-left: 1px solid var(--border); border-radius: 14px 0 0 14px; box-shadow: var(--sh-sheet); transform: translateX(calc(100% + var(--rail-w) + 6px)); transition: transform 220ms cubic-bezier(.2, 0, 0, 1); }
+  .device[data-sheet="open"] .sheet { transform: none; }
+  .device[data-sheet="closed"] .sheet, .device[data-drawer="closed"] .drawer { pointer-events: none; }
+  .sheet-body { flex: 1 1 auto; overflow-y: auto; padding: calc(var(--statusbar) + 6px) 12px calc(var(--nav-reserved) + 12px); scrollbar-width: none; }
+  .sheet-body::-webkit-scrollbar { display: none; }
+  .search { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 9px; border-radius: 10px; background: var(--canvas-subtle); box-shadow: var(--sh-subtle); }
+  .search .s-ic { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-text); }
+  .search .s-ic svg { width: 12px; height: 12px; }
+  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text-1); font: inherit; font-size: 13px; }
+  .search input::placeholder { color: var(--text-3); }
+  .sec { margin-top: 14px; }
+  .sec-h { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 7px; font-size: 11px; font-weight: 700; color: var(--text-3); }
+  .sec-h button { font-size: 11px; font-weight: 600; color: var(--accent-text); }
+  .flow { display: flex; flex-wrap: wrap; gap: 8px; }
+  .save-row { display: flex; align-items: center; gap: 7px; padding: 6px 9px; border-radius: 10px; background: var(--canvas-subtle); box-shadow: var(--sh-subtle); }
+  .save-row input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text-1); font: inherit; font-size: 12.5px; }
+  .save-row button { font-size: 11.5px; font-weight: 600; color: var(--accent-text); }
+  .save-row button.ghost { color: var(--text-2); font-weight: 500; }
+  .vchip { height: 28px; padding: 0 4px 0 10px; display: inline-flex; align-items: center; gap: 3px; border-radius: 7px; font-size: 11.5px; font-weight: 600; color: var(--accent-text); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .vchip svg { width: 14px; height: 14px; padding: 3px; box-sizing: content-box; opacity: .7; }
+  .hrow { display: flex; align-items: center; gap: 8px; padding: 7px 10px; margin-bottom: 4px; border-radius: 10px; background: var(--canvas-subtle); box-shadow: var(--sh-subtle); cursor: pointer; }
+  .hrow .hbox { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: var(--fill-strong); font-size: 9px; font-weight: 700; color: var(--text-2); }
+  .hrow .hb { flex: 1; min-width: 0; }
+  .hrow .hb b { display: block; font-size: 13px; font-weight: 500; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hrow .hb span { display: block; font-size: 10.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hrow .hr { flex: 0 0 auto; font-size: 10.5px; font-weight: 600; color: var(--accent-text); padding: 3px 7px; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--neutral-border); }
+  .note { font-size: 11.5px; line-height: 17px; color: var(--text-3); padding: 4px 2px; }
+
+  /* ───────── 老抽屉（对照用，按真机截图重画） ───────── */
+  .dscrim { position: absolute; inset: 0; z-index: 11; background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity 240ms linear; }
+  .device[data-drawer="open"] .dscrim { opacity: 1; pointer-events: auto; }
+  .drawer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 12; display: flex; flex-direction: column; padding: 14px 14px 12px; border-radius: 20px 20px 0 0; background: var(--canvas); box-shadow: var(--sh-sheet); transform: translateY(calc(100% + 4px)); transition: transform 240ms cubic-bezier(.2, 0, 0, 1); }
+  .device[data-drawer="open"] .drawer { transform: none; }
+  .d-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .d-head h3 { flex: 1; margin: 0; font-size: 15px; font-weight: 700; }
+  .d-reset { font-size: 12px; font-weight: 600; color: var(--text-2); padding: 6px 8px; }
+  .d-done { height: 28px; padding: 0 10px; border-radius: 9px; font-size: 12px; font-weight: 600; color: var(--accent-text); background: var(--canvas-subtle); box-shadow: var(--sh-subtle); }
+  .d-save { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 4px; }
+  .d-save button { font-size: 11px; font-weight: 600; color: var(--accent-text); padding: 5px 8px; }
+  .d-save button.ghost { color: var(--text-3); font-weight: 500; }
+  .d-segs { display: grid; grid-template-columns: 1.3fr 1fr 1.15fr 1fr; gap: 4px; padding: 4px; margin: 4px 0 6px; border-radius: 14px; background: var(--canvas-subtle); box-shadow: var(--sh-card); }
+  .d-segs button { height: 30px; border-radius: 10px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+  .d-segs button[aria-selected="true"] { background: var(--accent); color: #fff; }
+  .d-body { max-height: 400px; overflow-y: auto; scrollbar-width: none; }
+  .d-body::-webkit-scrollbar { display: none; }
+  .opt { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; margin: 3px 0; border-radius: 12px; background: var(--canvas-subtle); box-shadow: var(--sh-card); text-align: left; }
+  .opt .chip { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: color-mix(in srgb, var(--tc) 12%, transparent); color: var(--tt); }
+  .opt .chip svg { width: 13px; height: 13px; }
+  .opt .lbl { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 500; color: var(--text-1); }
+  .opt .lbl small { display: block; font-size: 11.5px; color: var(--text-3); margin-top: 1px; }
+  .opt .cnt { font-size: 12px; color: var(--text-3); }
+  .opt[aria-checked="true"] .lbl { color: var(--accent-text); font-weight: 700; }
+  .opt[aria-checked="true"] .cnt { color: var(--accent-text); font-weight: 700; }
+  .opt .ck { width: 16px; height: 16px; color: var(--accent-text); display: none; }
+  .opt[aria-checked="true"] .ck { display: block; }
+  .sq { height: 22px; padding: 0 9px; display: inline-flex; align-items: center; gap: 4px; border-radius: 6px; font-size: 10px; font-weight: 600; color: var(--text-2); box-shadow: inset 0 0 0 .5px var(--neutral-border); white-space: nowrap; }
+  .sq .n { font-size: 9px; color: var(--text-3); }
+  .sq[aria-pressed="true"] { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: none; }
+  .sq[aria-pressed="true"] .n { color: var(--accent-text); opacity: .7; }
+  .sq:disabled { color: var(--text-3); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <aside class="panel">
+    <h1>消息页筛选 · 侧轨 + 留缝胶囊值条</h1>
+    <p class="lede">点握柄展开侧轨，点格子换轴，点胶囊即生效；背后列表实时变化，没有遮罩。左侧开关是还没拍板的变体。</p>
+
+    <div class="ctl"><span>主题</span><div class="seg" data-ctl="theme">
+      <button data-v="light" aria-pressed="true">浅色</button><button data-v="dark" aria-pressed="false">深色</button></div></div>
+    <div class="ctl"><span>值条位置</span><div class="seg" data-ctl="bar">
+      <button data-v="bottom" aria-pressed="true">贴底</button><button data-v="top" aria-pressed="false">顶栏下</button><button data-v="rail" aria-pressed="false">从轨伸出</button></div></div>
+    <div class="ctl"><span>值条形态</span><div class="seg" data-ctl="shape">
+      <button data-v="capsule" aria-pressed="true">胶囊留缝</button><button data-v="square" aria-pressed="false">方块</button></div></div>
+    <div class="ctl"><span>轨展开时列表</span><div class="seg" data-ctl="fit">
+      <button data-v="overlay" aria-pressed="true">覆盖</button><button data-v="push" aria-pressed="false">推挤</button></div></div>
+    <div class="ctl"><span>单选后自动收起</span><div class="seg" data-ctl="autoClose">
+      <button data-v="1" aria-pressed="true">开</button><button data-v="0" aria-pressed="false">关</button></div></div>
+    <div class="ctl"><span>数据</span><div class="seg" data-ctl="data">
+      <button data-v="full" aria-pressed="true">满载</button><button data-v="sparse" aria-pressed="false">稀疏</button></div></div>
+    <div class="ctl"><span>富化 / 扫描</span><div class="seg" data-ctl="enriched">
+      <button data-v="1" aria-pressed="true">已核对完</button><button data-v="0" aria-pressed="false">未核对完</button></div></div>
+    <div class="ctl"><span>对照</span><div class="seg"><button class="go" id="openOld">打开老抽屉</button></div></div>
+
+    <div class="readout" id="readout"></div>
+    <ul class="how">
+      <li>握柄：收起 → 展开（带出上次的轴）→ 收值条 → 收起</li>
+      <li>分类 / 视图是单选，关注 / 类型是多选并集</li>
+      <li>「更多」是 modal 侧页：时间 / 排序 / 标签 / 里程碑 / 视图 / 搜索 / 过往 Issue</li>
+      <li>底栏为示意，不参与本单</li>
+    </ul>
+  </aside>
+
+  <div class="device-wrap"><div class="device-scale" id="scale">
+    <div class="device" id="device" data-theme="light" data-bar="bottom" data-shape="capsule" data-fit="overlay" data-rail="closed" data-bar-on="0" data-sheet="closed" data-drawer="closed">
+      <div class="statusbar"><span>01:49</span><span class="sb-r" id="sb"></span></div>
+      <header class="topbar">
+        <h2>消息 <span class="unread-pill" id="unreadPill"></span></h2>
+        <div class="actions" id="actions"></div>
+      </header>
+      <main class="list" id="list"></main>
+      <nav class="navbar" id="navbar"></nav>
+      <div class="valuebar" id="valuebar"></div>
+      <div class="rail" id="rail"></div>
+      <div class="handle" id="handle" role="button" tabindex="0" aria-label="展开筛选轨"></div>
+      <div class="scrim" id="scrim"></div>
+      <aside class="sheet" id="sheet" aria-label="更多筛选"></aside>
+      <div class="dscrim" id="dscrim"></div>
+      <section class="drawer" id="drawer" aria-label="筛选与视图"></section>
+    </div>
+  </div></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var device = $('#device');
+
+  /* ───────── 图标：BranchbaseIcons 用的是 Material 填充图标，这里取同名的标准路径 ───────── */
+  var P = {
+    inbox: 'M19 3H4.99c-1.11 0-1.98.89-1.98 2L3 19c0 1.1.88 2 1.99 2H19c1.1 0 2-.9 2-2V5c0-1.11-.9-2-2-2zm0 12h-4c0 1.66-1.35 3-3 3s-3-1.34-3-3H4.99V5H19v10z',
+    focus: 'M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm-7 7H3v4c0 1.1.9 2 2 2h4v-2H5v-4zM5 5h4V3H5c-1.1 0-2 .9-2 2v4h2V5zm14-2h-4v2h4v4h2V5c0-1.1-.9-2-2-2zm0 16h-4v2h4c1.1 0 2-.9 2-2v-4h-2v4z',
+    category: 'M12 2l-5.5 9h11L12 2zM17.5 17.5m-4.5 0a4.5 4.5 0 1 0 9 0 4.5 4.5 0 1 0-9 0M3 13.5h8v8H3v-8z',
+    agenda: 'M19 13H5c-1.1 0-2 .9-2 2v4c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-4c0-1.1-.9-2-2-2zM19 3H5c-1.1 0-2 .9-2 2v4c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z',
+    menu: 'M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z',
+    replay: 'M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z',
+    tune: 'M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z',
+    refresh: 'M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z',
+    doneAll: 'M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41zM.41 13.41L6 19l1.41-1.41L1.83 12 .41 13.41z',
+    search: 'M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
+    close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+    check: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
+    tag: 'M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58.55 0 1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41 0-.55-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z',
+    warn: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z',
+    play: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z',
+    adjust: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm0-14c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm0 10c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4z',
+    code: 'M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z',
+    forum: 'M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z',
+    history: 'M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z',
+    bookmark: 'M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z',
+    home: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',
+    person: 'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
+    bell: 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z',
+    unread: 'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z',
+    archive: 'M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z',
+    checklist: 'M22 7h-9v2h9V7zm0 8h-9v2h9v-2zM5.54 11L2 7.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L5.54 11zm0 8L2 15.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L5.54 19z',
+    expand: 'M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z'
+  };
+  function ic(name) {
+    if (name === 'merge') {
+      // PR：git-merge 字形（两枚节点在左、一枚在右，弧线从上节点分出）
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">' +
+        '<circle cx="7" cy="5.5" r="2.4"/><circle cx="7" cy="18.5" r="2.4"/><circle cx="17" cy="15.5" r="2.4"/>' +
+        '<path d="M7 7.9v8.2M17 13.1V11a4 4 0 0 0-4-4H9.4"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" fill="currentColor"><path d="' + P[name] + '"/></svg>';
+  }
+
+  /* ───────── 轴与取值（与 NotificationModels.kt 同名同口径） ───────── */
+  var AXES = {
+    category: { label: '分类', icon: 'inbox', tone: 'accent', multi: false },
+    focus:    { label: '关注', icon: 'focus', tone: 'warning', multi: true },
+    type:     { label: '类型', icon: 'category', tone: 'success', multi: true },
+    layout:   { label: '视图', icon: 'agenda', tone: 'neutral', multi: false },
+    more:     { label: '更多', icon: 'menu', tone: 'neutral', multi: false }
+  };
+  var CATS = [['UNREAD', '未读', 'unread'], ['ALL', '全部', 'bell'], ['PARTICIPATING', '参与', 'checklist'], ['DONE', '已完成', 'archive']];
+  var FOCUS = [['REVIEW', '待我审批'], ['ACTION', '待我处理'], ['REPLY', '有人回复'], ['CI', 'CI / 构建'], ['RELEASE', '发布'], ['SECURITY', '安全'], ['UNRESOLVED', '未解决讨论']];
+  var LAYOUTS = [['FLAT', '平铺', '每条通知独立展示'], ['REPO', '按仓库分组', '同一仓库的通知折叠为一组'], ['THREAD', '按主题合并', '同一讨论/PR 的多条更新折叠'], ['TWO', '两级折叠', '仓库分组 + 主题合并']];
+  var RANGES = [['TODAY', '今天'], ['D3', '近 3 天'], ['D7', '近 7 天'], ['ALL', '全部']];
+  var SORTS = [['NEWEST', '最新在前'], ['OLDEST', '最早在前'], ['UNREAD_FIRST', '未读优先'], ['REVIEW_FIRST', '等我审批优先']];
+  var RANGE_MIN = { TODAY: 1440, D3: 4320, D7: 10080 };
+  var TYPE_LABEL = { PullRequest: 'PR', Issue: 'Issue', Discussion: '讨论', Release: '版本', Commit: '提交', WorkflowRun: '工作流', CheckSuite: '工作流', CheckRun: '工作流', RepositoryVulnerabilityAlert: '安全', RepositoryAdvisory: '安全' };
+  var TYPE_ICON = { PullRequest: 'merge', Issue: 'adjust', Discussion: 'code', Release: 'tag', Commit: 'history', WorkflowRun: 'play', CheckSuite: 'play', CheckRun: 'play', RepositoryVulnerabilityAlert: 'warn', RepositoryAdvisory: 'warn' };
+  var TYPE_TONE = { PullRequest: 'done', Issue: 'success', Discussion: 'accent', Release: 'accent', Commit: 'neutral', WorkflowRun: 'danger', CheckSuite: 'danger', CheckRun: 'danger', RepositoryVulnerabilityAlert: 'danger', RepositoryAdvisory: 'danger' };
+  var REASON = {
+    mention: ['提到了你', 'accent', 1], team_mention: ['提到了你的团队', 'accent', 1], review_requested: ['请求你审查', 'done', 1],
+    assign: ['分配给了你', 'warning', 1], security_alert: ['安全警报', 'danger', 1], ci_activity: ['CI 运行结果', 'warning', 0],
+    state_change: ['状态更新', 'success', 0], comment: ['评论了', 'subtle', 0], subscribed: ['你订阅的', 'subtle', 0], author: ['你创建的', 'subtle', 0]
+  };
+  var REVIEW = { WAITING_ME: ['待审批', 'accent'], WAITING_ME_AGAIN: ['待复审', 'warning'], AWAITING_AUTHOR: ['等作者', 'subtle'] };
+  var ACTION_REASONS = { review_requested: 1, assign: 1, mention: 1, team_mention: 1 };
+
+  /* ───────── 假数据：形状照真实通知，内容是编的 ───────── */
+  var ROWS = [
+    { id: 1, repo: 'branchbase/branchbase-android', num: 482, type: 'PullRequest', reason: 'review_requested', title: 'fix(notif): 关注点计数在切换分类后不刷新', min: 2, unread: true, review: 'WAITING_ME', unresolved: 2, labels: ['bug', '通知'], milestone: '2.1.0', participating: true, preview: ['linwei', '计数口径我按你说的改成只套类型和时间了，帮我看下'] },
+    { id: 2, repo: 'branchbase/branchbase-android', num: 479, type: 'PullRequest', reason: 'comment', title: 'feat(rail): 握柄固定在可用区中线，取消纵向拖动', min: 9, unread: true, review: 'WAITING_ME_AGAIN', unresolved: 0, labels: ['ui'], milestone: '2.1.0', participating: true, preview: ['mika', '上拉之后第二段没有跟着动，再确认一下'] },
+    { id: 3, repo: 'octocat/hello-world', num: 12, type: 'Issue', reason: 'mention', title: '登录页在深色模式下状态栏图标看不见', min: 23, unread: true, labels: ['bug'], participating: true, preview: ['chenyu', '@you 能复现吗？我这边 14 上一直是这样'] },
+    { id: 4, repo: 'branchbase/branchbase-android', type: 'WorkflowRun', reason: 'ci_activity', title: 'CI · Android CI / main', min: 31, unread: true, fold: { count: 4, runs: [['Android CI / main', 31], ['Android CI / main', 44], ['Android CI / main', 52], ['Android CI / main', 58]] }, participating: false },
+    { id: 5, repo: 'branchbase/docs', num: 88, type: 'PullRequest', reason: 'review_requested', title: 'docs: 补 side-rail 规格的落地清单与钉子', min: 47, unread: false, review: 'AWAITING_AUTHOR', unresolved: 0, labels: ['docs'], milestone: '2.1.0', participating: true },
+    { id: 6, repo: 'branchbase/branchbase-android', num: 471, type: 'PullRequest', reason: 'assign', title: 'perf(list): 通知列表虚拟化与稳定 key', min: 75, unread: true, labels: ['perf'], participating: true, preview: ['zhou', '已分配给你，这周内合'] },
+    { id: 7, repo: 'branchbase/branchbase-android', type: 'Release', reason: 'subscribed', title: 'v2.1.0-beta.3', min: 110, unread: false, participating: false },
+    { id: 8, repo: 'branchbase/branchbase-android', type: 'RepositoryVulnerabilityAlert', reason: 'security_alert', title: '依赖 axios 存在原型链污染风险', min: 140, unread: true, participating: false },
+    { id: 9, repo: 'octocat/Spoon-Knife', num: 3, type: 'Issue', reason: 'comment', title: 'README 里的示例命令跑不通', min: 200, unread: false, participating: true, preview: ['ada', '第二条命令少了 --depth'] },
+    { id: 10, repo: 'branchbase/branchbase-android', type: 'WorkflowRun', reason: 'ci_activity', title: 'CI · Release / v2.1.0', min: 260, unread: false, participating: false },
+    { id: 11, repo: 'branchbase/branchbase-android', num: 465, type: 'PullRequest', reason: 'comment', title: 'refactor(theme): 抽出高对比色板', min: 420, unread: false, review: 'WAITING_ME', unresolved: 5, labels: ['ui'], participating: true, preview: ['linwei', '还有两处写死色值没清'] },
+    { id: 12, repo: 'branchbase/site', num: 21, type: 'Issue', reason: 'team_mention', title: '落地页在 360dp 上首屏按钮被折行', min: 640, unread: false, labels: ['ui'], participating: true },
+    { id: 13, repo: 'branchbase/branchbase-android', num: 460, type: 'PullRequest', reason: 'author', title: 'chore: 升级 Gradle 到 9.1', min: 900, unread: false, participating: true, done: true },
+    { id: 14, repo: 'branchbase/branchbase-android', num: 455, type: 'PullRequest', reason: 'review_requested', title: 'feat(notif): 未解决讨论按需扫描', min: 1500, unread: false, review: 'AWAITING_AUTHOR', done: true },
+    { id: 15, repo: 'octocat/hello-world', num: 7, type: 'Discussion', reason: 'subscribed', title: '大家平时怎么组织多仓库的 CI？', min: 1800, unread: false, participating: false },
+    { id: 16, repo: 'branchbase/branchbase-android', num: 449, type: 'PullRequest', reason: 'state_change', title: 'fix(backup): O_DIRECTORY 常量与路径归一化', min: 2600, unread: false, done: true }
+  ];
+  var HISTORY = [
+    { type: 'PR', title: 'feat(theme): 运行时壁纸取色', repo: 'branchbase/branchbase-android', num: 431, min: 4200, done: true },
+    { type: 'Issue', title: '侧轨在横屏下遮住正文', repo: 'branchbase/branchbase-android', num: 418, min: 6100, done: false },
+    { type: 'PR', title: 'docs: 归档 1.x 版本记录', repo: 'branchbase/docs', num: 64, min: 9800, done: true }
+  ];
+  var AVATAR_TONES = ['accent', 'success', 'warning', 'done', 'danger'];
+
+  /* ───────── 状态 ───────── */
+  var state = {
+    category: 'UNREAD', focus: new Set(), types: new Set(), layout: 'FLAT',
+    range: 'ALL', sort: 'NEWEST', labels: new Set(), milestone: null, query: '',
+    views: [{ name: '未读 · 待我审批', category: 'UNREAD', focus: ['REVIEW'], types: [], range: 'ALL', sort: 'REVIEW_FIRST' }],
+    railOpen: false, axis: null, lastAxis: 'category', sheetOpen: false, naming: false,
+    drawerOpen: false, drawerTab: 'category',
+    autoClose: true, data: 'full', enriched: true,
+    openFolds: {}, restore: {}
+  };
+  var closeTimer = null;
+
+  function rows() { return state.data === 'sparse' ? ROWS.filter(function (r) { return r.id <= 3 || r.id === 7; }) : ROWS; }
+  function typeKey(r) { return TYPE_LABEL[r.type] || r.type; }
+  function reviewOf(r) { return state.enriched && r.type === 'PullRequest' ? (r.review || null) : null; }
+  function unresolvedOf(r) { return state.enriched && r.type === 'PullRequest' && r.unresolved != null ? r.unresolved : null; }
+
+  function catMatch(r, c) {
+    if (c === 'DONE') return !!r.done;
+    if (r.done) return false;
+    if (c === 'UNREAD') return r.unread;
+    if (c === 'PARTICIPATING') return !!r.participating;
+    return true;
+  }
+  function focusMatch(r, f) {
+    if (f === 'REVIEW') { var s = reviewOf(r); return s === 'WAITING_ME' || s === 'WAITING_ME_AGAIN'; }
+    if (f === 'UNRESOLVED') return (unresolvedOf(r) || 0) > 0;
+    if (f === 'ACTION') return !!ACTION_REASONS[r.reason];
+    if (f === 'REPLY') return r.reason === 'comment';
+    if (f === 'CI') return r.reason === 'ci_activity';
+    if (f === 'RELEASE') return r.type === 'Release';
+    if (f === 'SECURITY') return r.type === 'RepositoryVulnerabilityAlert' || r.type === 'RepositoryAdvisory';
+    return false;
+  }
+  /* skip = 这次算计数时不算进去的那条轴（口径与 NotificationScreen.kt 一致） */
+  function passes(r, skip) {
+    if (skip !== 'category' && !catMatch(r, state.category)) return false;
+    if (skip !== 'focus' && state.focus.size && !Array.from(state.focus).some(function (f) { return focusMatch(r, f); })) return false;
+    if (skip !== 'type' && state.types.size && !state.types.has(typeKey(r))) return false;
+    if (skip !== 'more') {
+      if (state.range !== 'ALL' && r.min > RANGE_MIN[state.range]) return false;
+      if (state.labels.size && !(r.labels || []).some(function (l) { return state.labels.has(l); })) return false;
+      if (state.milestone && r.milestone !== state.milestone) return false;
+    }
+    if (state.query) {
+      var hay = (r.title + ' ' + r.repo + ' ' + (r.num || '')).toLowerCase();
+      if (hay.indexOf(state.query.toLowerCase()) < 0) return false;
+    }
+    return true;
+  }
+  function visible() {
+    var list = rows().filter(function (r) { return passes(r, null); });
+    var s = state.sort;
+    return list.sort(function (a, b) {
+      if (s === 'OLDEST') return b.min - a.min;
+      if (s === 'UNREAD_FIRST') return (b.unread - a.unread) || (a.min - b.min);
+      if (s === 'REVIEW_FIRST') return (rank(b) - rank(a)) || (a.min - b.min);
+      return a.min - b.min;
+    });
+  }
+  function rank(r) { var s = reviewOf(r); return s === 'WAITING_ME' ? 2 : s === 'WAITING_ME_AGAIN' ? 1 : 0; }
+  function countWith(skip, test) { return rows().filter(function (r) { return passes(r, skip) && test(r); }).length; }
+  function countFmt(n) { return n > 99 ? '99+' : String(n); }
+  function activeDims() {
+    return (state.category !== 'UNREAD' ? 1 : 0) + (state.focus.size ? 1 : 0) + (state.labels.size ? 1 : 0) + (state.milestone ? 1 : 0) +
+      (state.types.size ? 1 : 0) + (state.layout !== 'FLAT' ? 1 : 0) + (state.range !== 'ALL' ? 1 : 0) + (state.sort !== 'NEWEST' ? 1 : 0) + (state.query ? 1 : 0);
+  }
+  function axisActive(ax) {
+    if (ax === 'category') return state.category !== 'UNREAD';
+    if (ax === 'focus') return state.focus.size > 0;
+    if (ax === 'type') return state.types.size > 0;
+    if (ax === 'layout') return state.layout !== 'FLAT';
+    return state.range !== 'ALL' || state.sort !== 'NEWEST' || state.labels.size > 0 || !!state.milestone || !!state.query;
+  }
+  function rel(min) { return min < 60 ? min + ' 分钟前' : min < 1440 ? Math.round(min / 60) + ' 小时前' : Math.round(min / 1440) + ' 天前'; }
+  function allLabels() { var s = {}; rows().forEach(function (r) { (r.labels || []).forEach(function (l) { s[l] = 1; }); }); return Object.keys(s); }
+  function allMilestones() { var s = {}; rows().forEach(function (r) { if (r.milestone) s[r.milestone] = 1; }); return Object.keys(s); }
+  function allTypes() { var s = {}; rows().forEach(function (r) { s[typeKey(r)] = 1; }); return Object.keys(s); }
+
+  /* ───────── 渲染：列表 ───────── */
+  function renderList() {
+    var v = visible();
+    var html = '';
+    var scanning = state.focus.has('UNRESOLVED') && !state.enriched && state.category !== 'DONE';
+    if (scanning) {
+      html = '<div class="empty"><div class="spin"></div><p>正在核对未解决讨论…</p></div>';
+    } else if (!v.length) {
+      html = '<div class="empty"><div class="eic">' + ic('inbox') + '</div><p>没有匹配的消息</p>' +
+        (activeDims() ? '<button class="link" data-act="reset">重置筛选</button>' : '') + '</div>';
+    } else {
+      var groups = null;
+      if (state.layout === 'REPO' || state.layout === 'TWO') {
+        groups = []; var idx = {};
+        v.forEach(function (r) { if (!idx[r.repo]) { idx[r.repo] = groups.length; groups.push({ key: r.repo, rows: [] }); } groups[idx[r.repo]].rows.push(r); });
+      } else if (state.layout === 'THREAD') {
+        groups = []; var t = {};
+        v.forEach(function (r) { var k = r.repo + '#' + (r.num || r.id); if (!t[k]) { t[k] = groups.length; groups.push({ key: r.repo + (r.num ? ' #' + r.num : ''), rows: [] }); } groups[t[k]].rows.push(r); });
+      }
+      if (groups) {
+        groups.forEach(function (g) {
+          html += '<div class="ghead">' + g.key + ' <span>' + g.rows.length + '</span></div>';
+          g.rows.forEach(function (r) { html += rowHtml(r); });
+        });
+      } else {
+        v.forEach(function (r) { html += rowHtml(r); });
+      }
+    }
+    $('#list').innerHTML = html;
+  }
+  function rowHtml(r) {
+    var rm = REASON[r.reason] || REASON.subscribed;
+    var rv = reviewOf(r), un = unresolvedOf(r);
+    var h = '<article class="row' + (r.unread ? ' unread' : '') + '" data-row="' + r.id + '">';
+    h += '<div class="lead tone-' + (TYPE_TONE[r.type] || 'neutral') + '">' + ic(TYPE_ICON[r.type] || 'adjust') + '</div>';
+    h += '<div class="body"><div class="meta"><span class="repo">' + r.repo + (r.num ? ' #' + r.num : '') + '</span>';
+    if (rm[2]) h += '<span class="tag tone-' + rm[1] + '">' + rm[0] + '</span>';
+    if (r.fold) h += '<span class="tag tone-accent">×' + r.fold.count + '</span>';
+    if (rv && REVIEW[rv]) h += '<span class="tag tone-' + REVIEW[rv][1] + '">' + REVIEW[rv][0] + '</span>';
+    if (un > 0) h += '<span class="tag tone-danger">未解决 ' + un + '</span>';
+    h += '</div>';
+    h += '<h3 class="title">' + r.title + '</h3>';
+    if (r.fold) {
+      var open = !!state.openFolds[r.id];
+      h += '<span class="fold-link' + (open ? ' open' : '') + '" data-fold="' + r.id + '">' + (open ? '收起' : '展开其余 ' + (r.fold.count - 1) + ' 次') + ic('expand') + '</span>';
+      if (open) h += '<ul class="fold-runs">' + r.fold.runs.map(function (x) { return '<li><span>' + x[0] + '</span><span>' + rel(x[1]) + '</span></li>'; }).join('') + '</ul>';
+    }
+    if (r.preview) {
+      var tone = AVATAR_TONES[r.preview[0].charCodeAt(0) % AVATAR_TONES.length];
+      h += '<p class="preview"><span class="avatar tone-' + tone + '">' + r.preview[0].charAt(0).toUpperCase() + '</span><span>' + r.preview[0] + '：' + r.preview[1] + '</span></p>';
+    }
+    h += '</div>';
+    h += '<div class="tail"><span>' + rel(r.min) + '</span>' + (r.unread ? '<i class="dot"></i>' : '') + '</div>';
+    if (r.unread) h += '<i class="ubar"></i>';
+    return h + '</article>';
+  }
+
+  /* ───────── 渲染：顶栏 ───────── */
+  function renderTop() {
+    var unread = rows().filter(function (r) { return r.unread && !r.done; }).length;
+    var pill = $('#unreadPill');
+    pill.textContent = unread; pill.style.display = unread ? '' : 'none';
+    var dims = activeDims();
+    $('#actions').innerHTML =
+      '<button class="act tone-' + (state.railOpen ? 'neutral' : 'accent') + '" data-act="toggleRail" aria-label="筛选">' +
+        '<span class="chip">' + ic(state.railOpen ? 'close' : 'tune') + '</span>' + (dims ? '<span class="badge">' + dims + '</span>' : '') + '</button>' +
+      '<button class="act tone-neutral" data-act="refresh" aria-label="刷新"><span class="chip">' + ic('refresh') + '</span></button>' +
+      '<button class="act tone-success" data-act="markAll" aria-label="全部标为已读"><span class="chip">' + ic('doneAll') + '</span>' + (unread ? '<span class="badge red">' + countFmt(unread) + '</span>' : '') + '</button>';
+  }
+
+  /* ───────── 渲染：侧轨 ───────── */
+  function renderRail() {
+    var top = '', bottom = '';
+    Object.keys(AXES).forEach(function (ax) {
+      var a = AXES[ax];
+      var sel = (ax === 'more' && state.sheetOpen) || (ax !== 'more' && state.axis === ax);
+      top += '<button class="cell tone-' + a.tone + (axisActive(ax) ? ' has-active' : '') + '" data-axis="' + ax + '" aria-selected="' + sel + '" aria-label="' + a.label + '">' +
+        '<span class="chip">' + ic(a.icon) + '</span></button>';
+    });
+    var dirty = activeDims() > 0;
+    bottom = '<button class="cell tone-neutral" data-act="reset" aria-label="重置筛选"' + (dirty ? '' : ' disabled') + '><span class="chip">' + ic('replay') + '</span></button>';
+    $('#rail').innerHTML = '<div class="rail-top">' + top + '</div><div class="rail-band"></div><div class="rail-bottom">' + bottom + '</div>';
+    $('#handle').setAttribute('aria-label', state.railOpen ? '收起筛选轨' : '展开筛选轨');
+  }
+
+  /* ───────── 渲染：值条 ───────── */
+  function numHtml(n) { return n == null || n <= 0 ? '' : '<span class="n">' + countFmt(n) + '</span>'; }
+  function capHtml(v, label, n, on) {
+    return '<button class="cap" data-v="' + v + '" aria-pressed="' + !!on + '"><span>' + label + '</span>' + numHtml(n) + '</button>';
+  }
+  function renderBar() {
+    var ax = state.axis, a = AXES[ax];
+    var on = state.railOpen && !!a && ax !== 'more';
+    device.dataset.barOn = on ? '1' : '0';
+    if (!on) return;
+    var caps = '', clearable = false;
+    if (ax === 'category') {
+      caps = CATS.map(function (c) { return capHtml(c[0], c[1], countWith('category', function (r) { return catMatch(r, c[0]); }), state.category === c[0]); }).join('');
+    } else if (ax === 'focus') {
+      caps = FOCUS.map(function (f) {
+        var known = state.enriched || (f[0] !== 'REVIEW' && f[0] !== 'UNRESOLVED');
+        return capHtml(f[0], f[1], known ? countWith('focus', function (r) { return focusMatch(r, f[0]); }) : null, state.focus.has(f[0]));
+      }).join('');
+      clearable = state.focus.size > 0;
+    } else if (ax === 'type') {
+      caps = allTypes().map(function (t) { return capHtml(t, t, countWith('type', function (r) { return typeKey(r) === t; }), state.types.has(t)); }).join('');
+      clearable = state.types.size > 0;
+    } else if (ax === 'layout') {
+      caps = LAYOUTS.map(function (l) { return capHtml(l[0], l[1], null, state.layout === l[0]); }).join('');
+    }
+    // 值条里不再放轴图标：侧轨上被选中的那一格已经说明了「这是哪条轴」，图标在这里是重复信息，
+    // 还会把四个分类挤出 390dp 的一屏。
+    $('#valuebar').innerHTML = '<div class="bar-scroll" id="barScroll">' + caps + '</div>' +
+      (clearable ? '<button class="bar-clear" data-act="clearAxis">清除</button>' : '');
+    var sc = $('#barScroll');
+    if (state.bar !== ax) { if (sc) sc.scrollLeft = 0; state.bar = ax; }
+    if (sc) sc.classList.toggle('more', sc.scrollWidth - sc.clientWidth - sc.scrollLeft > 2);
+    if (device.dataset.bar === 'rail') {
+      // 从轨伸出：值条贴着被选中的那一格
+      var cell = $('.cell[data-axis="' + ax + '"]');
+      if (cell) {
+        var y = device.getBoundingClientRect().top, cy = cell.getBoundingClientRect().top;
+        var scale = device.getBoundingClientRect().height / 844;
+        var py = (cy - y) / scale + 20 - 23;
+        device.style.setProperty('--bar-y', Math.max(104, Math.min(844 - 76 - 60, py)) + 'px');
+      }
+    }
+  }
+
+  /* ───────── 渲染：「更多」组件页 ───────── */
+  function renderSheet() {
+    device.dataset.sheet = state.sheetOpen ? 'open' : 'closed';
+    if (!state.sheetOpen) return;
+    var h = '<div class="sheet-body">';
+    h += '<div class="search"><span class="s-ic">' + ic('search') + '</span><input id="q" type="text" placeholder="搜索标题 / 仓库 / 编号" value="' + state.query.replace(/"/g, '&quot;') + '"></div>';
+    h += '<div class="sec"><div class="sec-h"><span>视图</span><button data-act="naming">' + (state.naming ? '' : '存为视图') + '</button></div>';
+    if (state.naming) {
+      h += '<div class="save-row"><span class="bar-chip tone-accent" style="width:20px;height:20px;border-radius:6px">' + ic('bookmark') + '</span>' +
+        '<input id="vname" type="text" placeholder="视图名" value="' + defaultViewName().replace(/"/g, '&quot;') + '">' +
+        '<button data-act="saveView">保存</button><button class="ghost" data-act="cancelNaming">取消</button></div>';
+    }
+    h += '<div class="flow">' + state.views.map(function (v, i) {
+      return '<span class="vchip" data-view="' + i + '">' + v.name + '<span data-delview="' + i + '">' + ic('close') + '</span></span>';
+    }).join('') + '</div></div>';
+    h += '<div class="sec"><div class="sec-h"><span>时间范围</span></div><div class="flow">' +
+      RANGES.map(function (r) { return capHtml(r[0], r[1], null, state.range === r[0]); }).join('') + '</div></div>';
+    h += '<div class="sec"><div class="sec-h"><span>排序</span></div><div class="flow">' +
+      SORTS.map(function (s) { return capHtml(s[0], s[1], null, state.sort === s[0]); }).join('') + '</div></div>';
+    var labels = allLabels();
+    if (labels.length) {
+      h += '<div class="sec"><div class="sec-h"><span>标签</span>' + (state.labels.size ? '<button data-act="clearLabels">清除</button>' : '') + '</div><div class="flow">' +
+        labels.map(function (l) { return capHtml(l, l, null, state.labels.has(l)); }).join('') + '</div></div>';
+    }
+    var ms = allMilestones();
+    if (ms.length) {
+      h += '<div class="sec"><div class="sec-h"><span>里程碑</span>' + (state.milestone ? '<button data-act="clearMilestone">清除</button>' : '') + '</div><div class="flow">' +
+        ms.map(function (m) { return capHtml(m, m, null, state.milestone === m); }).join('') + '</div></div>';
+    }
+    h += '<div class="sec"><div class="sec-h"><span>过往 Issue</span></div>';
+    h += HISTORY.map(function (x, i) {
+      var rest = !!state.restore[i];
+      return '<div class="hrow" data-hist="' + i + '"><span class="hbox">' + x.type + '</span><span class="hb"><b>' + x.title + '</b><span>' + x.repo + ' #' + x.num + ' · ' + rel(x.min) + '</span></span>' +
+        '<button class="hr" data-restore="' + i + '">' + (rest ? '已恢复' : '恢复未读') + '</button></div>';
+    }).join('') + '</div>';
+    h += '</div>';
+    $('#sheet').innerHTML = h;
+  }
+  function defaultViewName() {
+    var parts = [CATS.filter(function (c) { return c[0] === state.category; })[0][1]];
+    if (state.focus.size) parts.push(FOCUS.filter(function (f) { return state.focus.has(f[0]); }).map(function (f) { return f[1]; }).join('·'));
+    if (state.types.size) parts.push(state.types.size + ' 类型');
+    if (state.range !== 'ALL') parts.push(RANGES.filter(function (r) { return r[0] === state.range; })[0][1]);
+    return parts.join(' · ').slice(0, 24);
+  }
+
+  /* ───────── 渲染：老抽屉（对照） ───────── */
+  function sqHtml(v, label, n, on) {
+    return '<button class="sq" data-v="' + v + '" aria-pressed="' + !!on + '"><span>' + label + '</span>' + numHtml(n) + '</button>';
+  }
+  function optHtml(id, label, desc, count, sel, icon, tone) {
+    return '<button class="opt" role="radio" aria-checked="' + sel + '" data-opt="' + id + '"><span class="chip tone-' + tone + '">' + ic(icon) + '</span>' +
+      '<span class="lbl">' + label + (desc ? '<small>' + desc + '</small>' : '') + '</span>' + (count == null ? '' : '<span class="cnt">' + countFmt(count) + '</span>') +
+      '<span class="ck">' + ic('check') + '</span></button>';
+  }
+  function renderDrawer() {
+    device.dataset.drawer = state.drawerOpen ? 'open' : 'closed';
+    if (!state.drawerOpen) return;
+    var tab = state.drawerTab, body = '';
+    if (tab === 'category') {
+      body = CATS.map(function (c) {
+        return optHtml(c[0], c[1], null, countWith('category', function (r) { return catMatch(r, c[0]); }), state.category === c[0], c[2], state.category === c[0] ? 'accent' : 'subtle');
+      }).join('');
+      body += '<div class="sec-h" style="padding:10px 2px 7px"><span>关注点</span>' + (state.focus.size ? '<button data-act="clearAxis">清除选择</button>' : '') + '</div><div class="flow">' +
+        FOCUS.map(function (f) {
+          var known = state.enriched || (f[0] !== 'REVIEW' && f[0] !== 'UNRESOLVED');
+          return sqHtml(f[0], f[1], known ? countWith('focus', function (r) { return focusMatch(r, f[0]); }) : null, state.focus.has(f[0]));
+        }).join('') + '</div>';
+    } else if (tab === 'type') {
+      body = '<div class="sec-h" style="padding:4px 2px 7px"><span>类型</span>' + (state.types.size ? '<button data-act="clearAxis">清除选择</button>' : '') + '</div><div class="flow">' +
+        allTypes().map(function (t) { return sqHtml(t, t, countWith('type', function (r) { return typeKey(r) === t; }), state.types.has(t)); }).join('') + '</div>';
+    } else if (tab === 'layout') {
+      body = LAYOUTS.map(function (l) { return optHtml(l[0], l[1], l[2], null, state.layout === l[0], 'tune', state.layout === l[0] ? 'accent' : 'subtle'); }).join('');
+    } else {
+      body = '<div class="sec-h" style="padding:4px 2px 7px"><span>时间范围</span></div><div class="flow">' + RANGES.map(function (r) { return sqHtml(r[0], r[1], null, state.range === r[0]); }).join('') + '</div>';
+      body += '<div class="sec-h" style="padding:10px 2px 7px"><span>排序</span></div><div class="flow">' + SORTS.map(function (s) { return sqHtml(s[0], s[1], null, state.sort === s[0]); }).join('') + '</div>';
+      var labels = allLabels();
+      if (labels.length) body += '<div class="sec-h" style="padding:10px 2px 7px"><span>标签</span></div><div class="flow">' + labels.map(function (l) { return sqHtml(l, l, null, state.labels.has(l)); }).join('') + '</div>';
+      var ms = allMilestones();
+      if (ms.length) body += '<div class="sec-h" style="padding:10px 2px 7px"><span>里程碑</span></div><div class="flow">' + ms.map(function (m) { return sqHtml(m, m, null, state.milestone === m); }).join('') + '</div>';
+      body += '<div class="sec-h" style="padding:10px 2px 7px"><span>过往 Issue</span></div>' + HISTORY.map(function (x) {
+        return '<div class="hrow"><span class="hbox">' + x.type + '</span><span class="hb"><b>' + x.title + '</b><span>' + x.repo + ' #' + x.num + ' · ' + rel(x.min) + '</span></span><span class="hr">恢复未读</span></div>';
+      }).join('');
+    }
+    var segs = [['category', '分类'], ['type', '类型'], ['layout', '视图模式'], ['more', '更多']].map(function (s) {
+      return '<button role="tab" aria-selected="' + (tab === s[0]) + '" data-dtab="' + s[0] + '">' + s[1] + '</button>';
+    }).join('');
+    var dirty = state.focus.size || state.types.size || state.range !== 'ALL';
+    $('#drawer').innerHTML =
+      '<div class="d-head"><h3>筛选与视图</h3><button class="d-reset" data-act="reset">重置</button><button class="d-done" data-act="closeDrawer">完成</button></div>' +
+      '<div class="search"><span class="s-ic">' + ic('search') + '</span><input id="q" type="text" placeholder="搜索标题 / 仓库 / 编号" value="' + state.query.replace(/"/g, '&quot;') + '"></div>' +
+      '<div class="d-save"><button data-act="naming">存为视图</button>' + (dirty ? '<button class="ghost" data-act="clearFilters">清除筛选</button>' : '') + '</div>' +
+      '<div class="d-segs" role="tablist">' + segs + '</div><div class="d-body">' + body + '</div>';
+  }
+
+  function renderReadout() {
+    var v = visible().length;
+    $('#readout').innerHTML = '可见 <b>' + v + '</b> 条 · 生效维度 <b>' + activeDims() + '</b>' +
+      (state.axis ? ' · 当前轴 <b>' + AXES[state.axis].label + '</b>' : '') +
+      (state.naming ? ' · <b>正在命名视图</b>' : '');
+  }
+  function renderAll() {
+    device.dataset.rail = state.railOpen ? 'open' : 'closed';
+    device.dataset.axis = state.axis || '';
+    renderTop(); renderList(); renderRail(); renderBar(); renderSheet(); renderDrawer(); renderReadout();
+  }
+
+  /* ───────── 交互 ───────── */
+  function cancelAuto() { if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; } }
+  function handleTap() {
+    cancelAuto();
+    if (state.sheetOpen) state.sheetOpen = false;
+    else if (state.railOpen && state.axis) state.axis = null;
+    else if (state.railOpen) state.railOpen = false;
+    else { state.railOpen = true; state.axis = state.lastAxis || 'category'; }
+    renderAll();
+  }
+  function tapCell(ax) {
+    cancelAuto();
+    if (ax === 'more') {
+      state.sheetOpen = !(state.sheetOpen && state.axis === 'more');
+      state.axis = state.sheetOpen ? 'more' : null;
+      if (state.sheetOpen) state.railOpen = true;
+    } else {
+      state.sheetOpen = false;
+      if (state.axis === ax) state.axis = null; else { state.axis = ax; state.lastAxis = ax; }
+    }
+    renderAll();
+  }
+  function tapValue(v) {
+    cancelAuto();
+    var ax = state.axis;
+    if (state.sheetOpen) {
+      // 组件页里的多组取值：按当前上下文分派
+      if (RANGES.some(function (r) { return r[0] === v; })) state.range = v;
+      else if (SORTS.some(function (s) { return s[0] === v; })) state.sort = v;
+      else if (allLabels().indexOf(v) >= 0) toggle(state.labels, v);
+      else if (allMilestones().indexOf(v) >= 0) state.milestone = state.milestone === v ? null : v;
+    } else if (ax === 'category') state.category = v;
+    else if (ax === 'layout') state.layout = v;
+    else if (ax === 'focus') toggle(state.focus, v);
+    else if (ax === 'type') toggle(state.types, v);
+    if (!state.sheetOpen && AXES[ax] && !AXES[ax].multi && state.autoClose) {
+      // 单选「选完就走」：先落状态，再收起
+      closeTimer = setTimeout(function () { closeTimer = null; state.railOpen = false; state.axis = null; renderAll(); }, 240);
+    }
+    renderAll();
+  }
+  function toggle(set, v) { if (set.has(v)) set.delete(v); else set.add(v); }
+  function resetAll() {
+    cancelAuto();
+    state.category = 'UNREAD'; state.focus.clear(); state.types.clear(); state.layout = 'FLAT';
+    state.range = 'ALL'; state.sort = 'NEWEST'; state.labels.clear(); state.milestone = null; state.query = '';
+    state.naming = false;
+  }
+  function applyView(i) {
+    var v = state.views[i]; if (!v) return;
+    state.category = v.category; state.focus = new Set(v.focus); state.types = new Set(v.types); state.range = v.range; state.sort = v.sort;
+  }
+  function saveView(name) {
+    var n = (name || '').trim(); if (!n) return false;
+    state.views = state.views.filter(function (v) { return v.name !== n; });
+    state.views.push({ name: n, category: state.category, focus: Array.from(state.focus), types: Array.from(state.types), range: state.range, sort: state.sort });
+    return true;
+  }
+
+  device.addEventListener('scroll', function (e) {
+    if (e.target && e.target.id === 'barScroll') e.target.classList.toggle('more', e.target.scrollWidth - e.target.clientWidth - e.target.scrollLeft > 2);
+  }, true);
+  device.addEventListener('click', function (e) {
+    var t = e.target;
+    var el;
+    if ((el = t.closest('[data-act]'))) {
+      var act = el.dataset.act;
+      if (act === 'reset') { resetAll(); renderAll(); }
+      else if (act === 'toggleRail') handleTap();
+      else if (act === 'refresh') { renderAll(); }
+      else if (act === 'markAll') { rows().forEach(function (r) { if (!r.done) r.unread = false; }); renderAll(); }
+      else if (act === 'clearAxis') {
+        if (state.sheetOpen) { state.labels.clear(); state.milestone = null; }
+        else if (state.axis === 'focus') state.focus.clear();
+        else if (state.axis === 'type') state.types.clear();
+        renderAll();
+      }
+      else if (act === 'clearFilters') { state.focus.clear(); state.types.clear(); state.range = 'ALL'; renderAll(); }
+      else if (act === 'clearLabels') { state.labels.clear(); renderAll(); }
+      else if (act === 'clearMilestone') { state.milestone = null; renderAll(); }
+      else if (act === 'naming') { state.naming = true; renderAll(); var i = $('#vname'); if (i) i.focus(); }
+      else if (act === 'cancelNaming') { state.naming = false; renderAll(); }
+      else if (act === 'saveView') { saveView(($('#vname') || {}).value); state.naming = false; renderAll(); }
+      else if (act === 'closeDrawer') { state.drawerOpen = false; renderAll(); }
+      return;
+    }
+    if ((el = t.closest('.cell[data-axis]'))) { tapCell(el.dataset.axis); return; }
+    if ((el = t.closest('[data-v]'))) { tapValue(el.dataset.v); return; }
+    if ((el = t.closest('[data-delview]'))) { state.views.splice(+el.dataset.delview, 1); renderAll(); return; }
+    if ((el = t.closest('[data-view]'))) { applyView(+el.dataset.view); state.sheetOpen = false; state.axis = null; renderAll(); return; }
+    if ((el = t.closest('[data-restore]'))) { state.restore[el.dataset.restore] = true; renderAll(); return; }
+    if ((el = t.closest('[data-hist]'))) { return; }
+    if ((el = t.closest('[data-opt]'))) {
+      var id = el.dataset.opt;
+      if (CATS.some(function (c) { return c[0] === id; })) state.category = id;
+      else if (LAYOUTS.some(function (l) { return l[0] === id; })) state.layout = id;
+      renderAll(); return;
+    }
+    if ((el = t.closest('[data-dtab]'))) { state.drawerTab = el.dataset.dtab; renderAll(); return; }
+    if ((el = t.closest('[data-fold]'))) { var id2 = el.dataset.fold; state.openFolds[id2] = !state.openFolds[id2]; renderAll(); return; }
+    if ((el = t.closest('.row[data-row]'))) {
+      var r = ROWS.filter(function (x) { return String(x.id) === el.dataset.row; })[0];
+      if (r) { r.unread = !r.unread; renderAll(); }
+      return;
+    }
+    if (t === $('#handle')) { handleTap(); return; }
+    if (t === $('#scrim')) { state.sheetOpen = false; state.axis = null; renderAll(); return; }
+    if (t === $('#dscrim')) { state.drawerOpen = false; renderAll(); return; }
+  });
+  $('#handle').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleTap(); } });
+  device.addEventListener('input', function (e) {
+    if (e.target.id === 'q') { state.query = e.target.value; var pos = e.target.selectionStart; renderTop(); renderList(); renderRail(); renderReadout(); if (state.drawerOpen) renderDrawer(); if (state.sheetOpen) { renderSheet(); var q = $('#q'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } } }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (state.drawerOpen) { state.drawerOpen = false; renderAll(); }
+    else if (state.sheetOpen) { state.sheetOpen = false; state.axis = null; renderAll(); }
+    else if (state.railOpen) handleTap();
+  });
+
+  /* 左侧变体开关 */
+  document.querySelectorAll('.seg[data-ctl]').forEach(function (seg) {
+    seg.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      var key = seg.dataset.ctl, v = b.dataset.v;
+      seg.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+      if (key === 'theme') device.dataset.theme = v;
+      else if (key === 'bar') { device.dataset.bar = v; state.bar = null; }
+      else if (key === 'shape') device.dataset.shape = v;
+      else if (key === 'fit') device.dataset.fit = v;
+      else if (key === 'autoClose') state.autoClose = v === '1';
+      else if (key === 'data') state.data = v;
+      else if (key === 'enriched') state.enriched = v === '1';
+      renderAll();
+    });
+  });
+  $('#openOld').addEventListener('click', function () { state.drawerOpen = true; state.sheetOpen = false; state.railOpen = false; state.axis = null; renderAll(); });
+
+  /* 窄视口（原型预览面板按手机预设打开时）把画布缩到放得下 */
+  function fit() {
+    var wrap = $('.device-wrap'), box = $('#scale');
+    // 基准用视口宽度而不是 wrap.clientWidth：网格刚建立那一帧它还没扣内边距，会算大
+    var s = Math.min(1, (document.documentElement.clientWidth - 44) / 410);
+    box.style.transform = s < 1 ? 'scale(' + s + ')' : '';
+    box.style.height = s < 1 ? (844 * s + 20) + 'px' : '';
+  }
+  window.addEventListener('resize', fit);
+
+  /* 状态栏与底栏：静态示意 */
+  $('#sb').innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 20h20V4L2 20z"/></svg><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 20h20V4L2 20z" opacity=".35"/><path d="M2 20h12V9L2 20z"/></svg><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4z"/></svg><span>61%</span>';
+  $('#navbar').innerHTML = '<button class="nav-i" aria-label="首页">' + ic('home') + '</button><button class="nav-i on" aria-label="消息">' + ic('bell') + '<i></i></button><button class="nav-i" aria-label="个人">' + ic('person') + '</button>';
+
+  fit();
+  renderAll();
+})();
+</script>
+</body>
+</html>

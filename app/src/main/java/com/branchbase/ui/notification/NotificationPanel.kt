@@ -1,20 +1,14 @@
 package com.branchbase.ui.notification
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
@@ -27,36 +21,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.uikit.CardDrawer
 import com.branchbase.uikit.CardElevation
-import com.branchbase.uikit.CardSegments
-import com.branchbase.uikit.DrawerOptionRow
 import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.HintTooltip
@@ -64,7 +55,6 @@ import com.branchbase.uikit.RoundCountBadge
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
-import com.branchbase.uikit.resolve
 import com.branchbase.uikit.theme.AnimatedStateIcon
 import com.branchbase.uikit.theme.CardShadowLevel
 import com.branchbase.theme.Primer
@@ -83,9 +73,11 @@ import com.branchbase.theme.color
  * |---|---|---|
  * | 悬浮球（Tune ✕ 两态） | **标题行右侧三枚纯图标按钮**（筛选 / 刷新 / 已读；点击做动作、长按出提示气泡） | `TintChip` + `HintTooltip` + `RoundCountBadge`（= 仓库页「星标 / 复刻 / 关注」三连的图标牌那一半） |
  * | 锚定弹窗（`NotifScrim` + `NotifPanelAnimated` + 圆角卡片 + 箭头） | **贴底抽屉** | `CardDrawer`（个人页语言筛选、搜索页选项同一份） |
- * | 面板里的自定义分段控件 `CategorySegment` | **分段弹簧控件** | `CardSegments`（ζ=0.72 / 420 的滑动胶囊） |
  * | 面板里的胶囊芯片 `PanelChip` | **方块标签** | 仓库选择抽屉的筛选标签（6dp 圆角 / 10sp / 12% 底） |
- * | 面板里的「过往 Issue」灰底行 | **抽屉内高密度浮层行** | `cardSurface(10dp, 2dp)` + `TintChip` + `›`/✓ |
+ *
+ * 抽屉后来又换过一版（2026-12-11，用户拍板）：四段（分类 / 类型 / 视图模式 / 更多）的**分段控件删掉**，
+ * 改成「上段分类 / 下段参数 / 呈现」一屏看全；排序与分组归呈现。顶栏多了一条「扩展常驻槽」
+ * （[NotifListRail]）：预设的功能列表住在那里，自带判定，与抽屉里的手动参数是两层。
  *
  * 还新增了一维：**搜索**（标题 / 仓库名本地过滤）。它落在抽屉顶部，与「仓库」Tab、
  * 搜索页、仓库选择抽屉同一张搜索卡（浮层卡 + 语义搜索牌 + 真输入框），不再各写一套。
@@ -221,18 +213,15 @@ private fun BoxScope.NotifIconBadge(count: Int, color: Color) {
 
 // ───────────────────────────── 抽屉：筛选与视图 ─────────────────────────────
 
-/** 抽屉内的四段：分类 / 类型 / 视图 / 更多。 */
-private enum class NotifDrawerTab { CATEGORY, TYPE, VIEW, MORE }
-
 /**
- * 筛选与视图抽屉（`CardDrawer`）。
+ * 筛选与视图抽屉（`CardDrawer`）：**上段分类 / 下段参数 / 呈现**。
  *
- * 与旧弹窗的差别不只是容器：
- * - **搜索**在顶部常驻（标题 / 仓库名），改了立即过滤列表，不需要滑到「过往 Issue」那一段；
- * - 四个维度按**分段**收拢（`CardSegments`），换段只换下面那一块内容，抽屉不关；
- * - 维度本身从「胶囊芯片」换成**方块标签**（6dp 圆角），与仓库选择抽屉、设置页的标签是同一套；
- * - 分类与视图模式是**单选行**（高密度浮层卡 + 图标牌 + ✓），时间 / 排序是多选标签；
- * - 「重置 / 完成」在标题行（旧版是底部通栏两颗按钮，占掉一屏里最后 46dp）。
+ * 四段（分类 / 类型 / 视图模式 / 更多）的分段控件已删：一屏看全，每一维一行（行首一个词），
+ * 取值一次铺开；抽屉自己只管**手动参数**。排序与分组归**呈现**（不是筛选），放在分隔线之后，
+ * 选中态走中性强调色，不占主色。
+ *
+ * 顶栏轨道上的功能列表（[NotifList]）**不在这里**：它自带判定、与抽屉参数是两层，
+ * 状态只在顶栏图标上表示，「重置」也不动它。
  */
 @Composable
 fun NotifFilterDrawer(
@@ -244,16 +233,10 @@ fun NotifFilterDrawer(
     /** 哪些关注点的计数已可信（富化 / 扫描完成）；不在集合里的 chip 不显示数字。 */
     countsKnown: Set<NotifFocus>,
     onToggleFocus: (NotifFocus) -> Unit,
-    onClearFocus: () -> Unit,
-    views: List<NotifFilterStore.SavedView>,
-    onApplyView: (NotifFilterStore.SavedView) -> Unit,
-    onDeleteView: (NotifFilterStore.SavedView) -> Unit,
-    onSaveView: (String) -> Unit,
     allTypes: List<String>,
     typeCounts: Map<String, Int>,
     selectedTypes: Set<String>,
     onToggleType: (String) -> Unit,
-    onClearTypes: () -> Unit,
     layout: NotifLayout,
     onLayout: (NotifLayout) -> Unit,
     range: NotifRange,
@@ -269,18 +252,9 @@ fun NotifFilterDrawer(
     onMilestone: (String?) -> Unit,
     query: String,
     onQuery: (String) -> Unit,
-    history: List<ArchivedThread>,
-    onOpenHistory: (ArchivedThread) -> Unit,
-    onRestoreHistory: (ArchivedThread) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var tab by remember { mutableStateOf(NotifDrawerTab.CATEGORY) }
-    // 「存为视图」的内联输入：不弹第二个 Dialog —— 抽屉本身就是一个 Dialog 窗口，
-    // 在它上面再叠一个 Dialog 在部分 ROM 上会掉到遮罩后面（点不到输入框）。
-    var naming by remember { mutableStateOf(false) }
-    var draftName by remember { mutableStateOf("") }
-
     CardDrawer(
         title = stringResource(R.string.label_filters_and_views),
         onDismiss = onDismiss,
@@ -317,283 +291,173 @@ fun NotifFilterDrawer(
         // 搜索卡：与「仓库」Tab / 搜索页 / 仓库选择抽屉同一张（浮层卡 + 语义牌 + 真输入框）
         DrawerSearchCard(query = query, onQueryChange = onQuery)
 
-        // ── 已保存的视图（专精查看的入口）──
-        if (views.isNotEmpty() || naming) {
-            Spacer(Modifier.height(8.dp))
-            if (naming) {
-                SaveViewRow(
-                    name = draftName,
-                    onName = { draftName = it },
-                    onCancel = { naming = false; draftName = "" },
-                    onConfirm = {
-                        if (draftName.isBlank()) return@SaveViewRow
-                        onSaveView(draftName.trim())
-                        naming = false
-                        draftName = ""
-                    },
-                )
-            }
-            if (views.isNotEmpty()) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+        // 抽屉最高到「屏幕高 − 状态栏与顶栏那一截」；再高就在段内滚动，不顶掉标题行
+        val maxBody = (LocalConfiguration.current.screenHeightDp - DRAWER_RESERVED_DP).dp
+        Column(
+            Modifier
+                .heightIn(max = maxBody)
+                .verticalScroll(rememberScrollState())
+                .padding(top = 10.dp),
+        ) {
+            // ── 上段：分类（看哪一堆）──
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // 窄屏（360dp 一类）放不下四颗带图标牌的胶囊：去掉图标牌，保证四类始终一行
+                val withIcons = maxWidth >= CategoryIconsMinWidth
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(if (withIcons) 5.dp else 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    views.forEach { v ->
-                        ViewChip(
-                            name = v.name,
-                            onApply = { onApplyView(v) },
-                            onDelete = { onDeleteView(v) },
+                    NotifCategory.entries.forEach { c ->
+                        CategoryPill(
+                            label = stringResource(c.labelRes),
+                            icon = if (withIcons) categoryIcon(c) else null,
+                            count = categoryCounts[c] ?: 0,
+                            selected = c == category,
+                            onClick = { onCategory(c) },
                         )
                     }
                 }
             }
-        }
-        if (!naming) {
-            Spacer(Modifier.height(8.dp))
-            // 组合期算好默认名：`clickable` 的 lambda 不是可组合上下文，里面调 stringResource 会编译失败
-            val defaultName = defaultViewName(category, focus, types = selectedTypes, range = range)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.action_save_view),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Primer.Blue500,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            draftName = defaultName
-                            naming = true
-                        }
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                )
-                Spacer(Modifier.weight(1f))
-                if (focus.isNotEmpty() || selectedTypes.isNotEmpty() || range != NotifRange.ALL) {
-                    Text(
-                        stringResource(R.string.action_clear_filters),
-                        fontSize = 11.sp,
-                        color = Primer.TextTertiary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onClearFocus(); onClearTypes(); onRange(NotifRange.ALL) }
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                    )
+
+            // ── 下段：参数（怎么挑）──
+            ParamAxis(stringResource(R.string.label_focus)) {
+                NotifFocus.entries.forEach { f ->
+                    SquareTag(
+                        text = stringResource(f.labelRes),
+                        // 需要富化 / 扫描的关注点要等核对完才算得准：没核对完不显示数字，
+                        // 否则会读成「你没有待审的 PR」——这个功能最不该撒的谎
+                        count = if (f in countsKnown) focusCounts[f] else null,
+                        selected = f in focus,
+                    ) { onToggleFocus(f) }
                 }
             }
-        }
-
-        Spacer(Modifier.height(4.dp))
-        CardSegments(
-            labels = listOf(
-                stringResource(R.string.label_category),
-                stringResource(R.string.label_type),
-                stringResource(R.string.label_view_mode),
-                stringResource(R.string.action_more),
-            ),
-            selectedIndex = tab.ordinal,
-            onSelect = { tab = NotifDrawerTab.entries[it] },
-        )
-        Spacer(Modifier.height(6.dp))
-
-        // 兜底滚动：类型标签 / 过往讨论都可能超过一屏，抽屉不能长到顶掉标题与分段控件
-        Box(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
-            AnimatedContent(
-                targetState = tab,
-                // 段与段之间是「同一张清单换了内容」：弹簧滑入 + 短暂淡出，
-                // 与滑动胶囊一起读成「换了一格」，而不是整块被替换
-                transitionSpec = {
-                    (
-                        fadeIn(tween(160)) +
-                            slideInVertically(
-                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
-                                initialOffsetY = { it / 4 },
-                            )
-                        ) togetherWith fadeOut(tween(90))
-                },
-                label = "notif-drawer-rows",
-            ) { current ->
-                Column(Modifier.fillMaxWidth()) {
-                    when (current) {
-                        NotifDrawerTab.CATEGORY -> {
-                            NotifCategory.entries.forEach { c ->
-                            DrawerOptionRow(
-                                label = stringResource(c.labelRes),
-                                secondary = null,
-                                count = categoryCounts[c] ?: 0,
-                                selected = c == category,
-                                onClick = { onCategory(c) },
-                                leading = {
-                                    TintChip(
-                                        categoryIcon(c),
-                                        role = if (c == category) TintRole.ACCENT else TintRole.NEUTRAL_SUBTLE,
-                                        size = 22.dp,
-                                        corner = 7.dp,
-                                        iconSize = 13.dp,
-                                    )
-                                },
-                            )
-                            }
-                            // 关注点：与状态**正交**的第二条轴（多选并集，空 = 不筛）。
-                            // 放在分类段里而不是新开第 5 段：四段已经占满宽度，再加一段每段只剩 70dp。
-                            DrawerSection(
-                                title = stringResource(R.string.label_focus),
-                                action = if (focus.isNotEmpty()) {
-                                    stringResource(R.string.action_clear_selection) to onClearFocus
-                                } else {
-                                    null
-                                },
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                NotifFocus.entries.forEach { f ->
-                                    SquareTag(
-                                        text = stringResource(f.labelRes),
-                                        // 需要富化 / 扫描的关注点要等核对完才算得准：没核对完不显示数字，
-                                        // 否则会读成「你没有待审的 PR」——这个功能最不该撒的谎
-                                        count = if (f in countsKnown) focusCounts[f] else null,
-                                        selected = f in focus,
-                                    ) { onToggleFocus(f) }
-                                }
-                            }
-                        }
-
-                        NotifDrawerTab.TYPE -> {
-                            DrawerSection(
-                                title = stringResource(R.string.label_type),
-                                action = if (selectedTypes.isNotEmpty()) {
-                                    stringResource(R.string.action_clear_selection) to onClearTypes
-                                } else {
-                                    null
-                                },
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                allTypes.forEach { t ->
-                                    SquareTag(
-                                        text = typeShortLabel(t),
-                                        count = typeCounts[t],
-                                        selected = t in selectedTypes,
-                                    ) { onToggleType(t) }
-                                }
-                            }
-                        }
-
-                        NotifDrawerTab.VIEW -> NotifLayout.entries.forEach { l ->
-                            DrawerOptionRow(
-                                label = stringResource(l.labelRes),
-                                secondary = stringResource(l.descRes),
-                                count = null,
-                                selected = layout == l,
-                                onClick = { onLayout(l) },
-                                leading = {
-                                    TintChip(
-                                        BranchbaseIcons.Filled.Tune,
-                                        role = if (layout == l) TintRole.ACCENT else TintRole.NEUTRAL_SUBTLE,
-                                        size = 22.dp,
-                                        corner = 7.dp,
-                                        iconSize = 13.dp,
-                                    )
-                                },
-                            )
-                        }
-
-                        NotifDrawerTab.MORE -> {
-                            DrawerSection(stringResource(R.string.label_time_range))
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                NotifRange.entries.forEach { r ->
-                                    SquareTag(
-                                        text = stringResource(r.labelRes),
-                                        count = null,
-                                        selected = range == r,
-                                    ) { onRange(r) }
-                                }
-                            }
-                            DrawerSection(stringResource(R.string.label_sort))
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                NotifSort.entries.forEach { s ->
-                                    SquareTag(
-                                        text = stringResource(s.labelRes),
-                                        count = null,
-                                        selected = sort == s,
-                                    ) { onSort(s) }
-                                }
-                            }
-                            // 标签 / 里程碑的候选来自富化结果：没有 PR 富化到就没有这一段，
-                            // 而不是给一排点了必然空的标签
-                            if (labelOptions.isNotEmpty()) {
-                                DrawerSection(
-                                    title = stringResource(R.string.label_tag),
-                                    action = if (selectedLabels.isNotEmpty()) {
-                                        stringResource(R.string.action_clear_selection) to { selectedLabels.forEach { onToggleLabel(it) } }
-                                    } else {
-                                        null
-                                    },
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    labelOptions.forEach { l ->
-                                        SquareTag(
-                                            text = l,
-                                            count = null,
-                                            selected = l in selectedLabels,
-                                        ) { onToggleLabel(l) }
-                                    }
-                                }
-                            }
-                            if (milestones.isNotEmpty()) {
-                                DrawerSection(
-                                    title = stringResource(R.string.label_milestone),
-                                    action = if (selectedMilestone != null) {
-                                        stringResource(R.string.action_clear_selection) to { onMilestone(null) }
-                                    } else {
-                                        null
-                                    },
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    milestones.forEach { m ->
-                                        SquareTag(
-                                            text = m,
-                                            count = null,
-                                            selected = selectedMilestone == m,
-                                        ) { onMilestone(m) }
-                                    }
-                                }
-                            }
-                            DrawerSection(
-                                title = stringResource(R.string.label_past_issues),
-                                action = null,
-                            )
-                            if (history.isEmpty()) {
-                                Text(
-                                    stringResource(R.string.note_past_issues_hint),
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 17.sp,
-                                    color = Primer.TextTertiary,
-                                    modifier = Modifier.padding(vertical = 6.dp),
-                                )
-                            } else {
-                                history.forEach { h ->
-                                    DrawerHistoryRow(
-                                        item = h,
-                                        onClick = { onOpenHistory(h) },
-                                        onRestore = { onRestoreHistory(h) },
-                                    )
-                                }
-                            }
-                        }
+            ParamAxis(stringResource(R.string.label_type)) {
+                allTypes.forEach { t ->
+                    SquareTag(typeShortLabel(t), typeCounts[t], t in selectedTypes) { onToggleType(t) }
+                }
+            }
+            // 标签 / 里程碑的候选来自富化结果：没有 PR 富化到就没有这一行，
+            // 而不是给一排点了必然空的标签
+            if (labelOptions.isNotEmpty()) {
+                ParamAxis(stringResource(R.string.label_tag)) {
+                    labelOptions.forEach { l ->
+                        SquareTag(l, null, l in selectedLabels) { onToggleLabel(l) }
                     }
-                    Spacer(Modifier.height(6.dp))
+                }
+            }
+            if (milestones.isNotEmpty()) {
+                ParamAxis(stringResource(R.string.label_milestone)) {
+                    milestones.forEach { m ->
+                        SquareTag(m, null, selectedMilestone == m) { onMilestone(m) }
+                    }
+                }
+            }
+            ParamAxis(stringResource(R.string.label_time)) {
+                NotifRange.entries.forEach { r ->
+                    SquareTag(stringResource(r.labelRes), null, range == r) { onRange(r) }
+                }
+            }
+
+            // ── 呈现（怎么摆）：不是筛选，分隔线之后、选中态走中性强调色 ──
+            Spacer(Modifier.height(14.dp))
+            HorizontalDivider(color = Primer.Gray200, thickness = 1.dp)
+            ParamAxis(stringResource(R.string.label_sort)) {
+                NotifSort.entries.forEach { s ->
+                    SquareTag(stringResource(s.labelRes), null, sort == s, emphasis = true) { onSort(s) }
+                }
+            }
+            ParamAxis(stringResource(R.string.label_group)) {
+                NotifLayout.entries.forEach { l ->
+                    SquareTag(stringResource(l.labelRes), null, layout == l, emphasis = true) { onLayout(l) }
                 }
             }
         }
+    }
+}
+
+/** 抽屉面板自己的开销（上下内边距 + 标题行 + 搜索卡）与留给状态栏 / 顶栏的那一截，dp。 */
+private const val DRAWER_RESERVED_DP = 206
+
+/** 抽屉内容宽达到这个值才给分类胶囊带图标牌（再窄就放不下四颗，见 [CategoryPill]）。 */
+private val CategoryIconsMinWidth = 350.dp
+
+/**
+ * 分类胶囊（抽屉上段）：名称 + 计数，单选；宽度够时前面带一枚图标牌。
+ *
+ * 四类必须**始终一行** —— 「已完成」单独掉到第二行会读成它被排在了下面。所以分两档：
+ * - 抽屉内容宽 ≥ [CategoryIconsMinWidth]：18dp 图标牌 + 12sp 名称 + 10sp 计数（四颗 `99+` 在 390dp 上也放得下）；
+ * - 更窄（360dp 一类）：去掉图标牌，只留名称 + 计数。
+ *
+ * 仍然放不下时整颗换行（`FlowRow`），不挤成省略号 —— 分类是这一屏最常切的一维，名字必须读得全。
+ */
+@Composable
+private fun CategoryPill(
+    label: String,
+    icon: ImageVector?,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .height(if (icon != null) 32.dp else 34.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
+            .background(if (selected) Primer.Blue500.copy(alpha = 0.10f) else Color.Transparent)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(start = if (icon != null) 5.dp else 9.dp, end = if (icon != null) 7.dp else 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            TintChip(
+                icon = icon,
+                role = if (selected) TintRole.ACCENT else TintRole.NEUTRAL_SUBTLE,
+                size = 18.dp,
+                corner = 6.dp,
+                iconSize = 11.dp,
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(
+            label,
+            fontSize = if (icon != null) 12.sp else 12.5.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Primer.Blue500 else Primer.TextPrimary,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(if (icon != null) 3.dp else 4.dp))
+        Text(
+            if (count > 99) "99+" else "$count",
+            fontSize = if (icon != null) 10.sp else 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (selected) Primer.Blue500.copy(alpha = 0.8f) else Primer.TextTertiary,
+        )
+    }
+}
+
+/** 参数 / 呈现的一行：行首一个词（11sp 加粗三级灰，与第一排标签对齐）+ 右侧铺开的标签。 */
+@Composable
+private fun ParamAxis(label: String, content: @Composable FlowRowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 22.sp,
+            color = Primer.TextTertiary,
+            maxLines = 1,
+            modifier = Modifier.width(42.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            content = content,
+        )
     }
 }
 
@@ -615,38 +479,6 @@ private fun categoryIcon(c: NotifCategory): ImageVector = when (c) {
 private fun typeShortLabel(subjectType: String): String =
     // `let` 是 inline 函数，所以这里可以调 stringResource（普通 lambda 里不行）
     typeShortNameResOrNull(subjectType)?.let { stringResource(it) } ?: subjectType
-
-/** 抽屉里的小节标题（11sp / 加粗 / 三级灰）。 */
-@Composable
-private fun DrawerSection(
-    title: String,
-    action: Pair<String, () -> Unit>? = null,
-) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 2.dp, top = 10.dp, bottom = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            title,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = Primer.TextTertiary,
-        )
-        Spacer(Modifier.weight(1f))
-        if (action != null) {
-            Text(
-                action.first,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Primer.Blue500,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { action.second() }
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-            )
-        }
-    }
-}
 
 /**
  * 搜索卡：**浮层卡 + 语义搜索牌 + 真输入框**，与仓库 Tab / 搜索页 / 仓库选择抽屉同构。
@@ -713,13 +545,24 @@ private fun SquareTag(
     count: Int?,
     selected: Boolean,
     role: TintRole = TintRole.ACCENT,
+    /** 呈现类（排序 / 分组）：选中态走中性强调色，不占主色 —— 它不是筛选。 */
+    emphasis: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val ink = if (selected) role.color() else Primer.TextSecondary
+    val ink = when {
+        !selected -> Primer.TextSecondary
+        emphasis -> Primer.OnEmphasis
+        else -> role.color()
+    }
+    val fill = when {
+        !selected -> Color.Transparent
+        emphasis -> Primer.Gray900
+        else -> role.color().copy(alpha = 0.12f)
+    }
     Row(
         Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(if (selected) role.color().copy(alpha = 0.12f) else Color.Transparent)
+            .background(fill)
             .border(
                 0.5.dp,
                 if (selected) Color.Transparent else Primer.Border.copy(alpha = 0.5f),
@@ -744,212 +587,6 @@ private fun SquareTag(
                 color = if (selected) ink.copy(alpha = 0.7f) else Primer.TextTertiary,
             )
         }
-    }
-}
-
-/** 过往讨论一行：类型方块 + 标题 + `仓库 #号 · 时间` + 「恢复未读」（高密度，h8·v7）。 */
-@Composable
-private fun DrawerHistoryRow(
-    item: ArchivedThread,
-    onClick: () -> Unit,
-    onRestore: () -> Unit,
-) {
-    // 不再需要 runCatching：typeShortLabel 自己就带「未知类型原样透出」的兜底
-    val meta = typeShortLabel(item.subjectType)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp)
-            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(Primer.Gray150),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                meta.take(2),
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                color = Primer.TextSecondary,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                item.title,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = Primer.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    item.repoFullName + (item.number?.let { " #$it" } ?: ""),
-                    fontSize = 10.5.sp,
-                    color = Primer.TextTertiary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    relativeTimeOf(item.updatedAtMs).resolve(),
-                    fontSize = 10.5.sp,
-                    color = Primer.TextTertiary,
-                )
-                if (item.isDone) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        stringResource(R.string.state_completed),
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Primer.Green500,
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.width(6.dp))
-        Text(
-            stringResource(R.string.action_restore_unread),
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Primer.Blue500,
-            modifier = Modifier
-                .clip(RoundedCornerShape(7.dp))
-                .border(1.dp, Primer.Gray200, RoundedCornerShape(7.dp))
-                .clickable { onRestore() }
-                .padding(horizontal = 7.dp, vertical = 3.dp),
-        )
-    }
-}
-
-/**
- * 默认视图名：`未读 · 待我处理` / `全部 · 2 类型`。
- *
- * 预填而不是留空：保存视图时用户要的是「这把口径」，命名只是给这把口径起个标签 ——
- * 让他从空白框开始想名字，多数人会直接放弃。
- */
-@Composable
-private fun defaultViewName(
-    category: NotifCategory,
-    focus: Set<NotifFocus>,
-    types: Set<String>,
-    range: NotifRange,
-): String {
-    val parts = mutableListOf(stringResource(category.labelRes))
-    if (focus.isNotEmpty()) {
-        // `map` 是 inline 函数，所以 lambda 里可以调 stringResource；
-        // `joinToString` 不是 inline（走普通函数引用），在里面调会编译不过
-        parts += focus.sortedBy { it.ordinal }.map { stringResource(it.labelRes) }.joinToString("·")
-    }
-    if (types.isNotEmpty()) parts += stringResource(R.string.notif_summary_type_count, types.size)
-    if (range != NotifRange.ALL) parts += stringResource(range.labelRes)
-    return parts.joinToString(" · ").take(24)
-}
-
-/**
- * 一枚保存视图：名字 + 删除 ✕。
- *
- * 删除用**常驻的 ✕** 而不是长按：长按删除在这个抽屉里已经被消息行占用了语义
- * （长按 = 快捷动作），同一个手势在两处干不同的事最容易点错。
- */
-@Composable
-private fun ViewChip(
-    name: String,
-    onApply: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(Primer.Blue500.copy(alpha = 0.12f))
-            .border(0.5.dp, Color.Transparent, RoundedCornerShape(6.dp))
-            .clickable { onApply() }
-            .padding(start = 9.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            name,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Primer.Blue500,
-            maxLines = 1,
-        )
-        Spacer(Modifier.width(3.dp))
-        Icon(
-            BranchbaseIcons.Filled.Close,
-            contentDescription = stringResource(R.string.action_delete),
-            tint = Primer.Blue500.copy(alpha = 0.7f),
-            modifier = Modifier
-                .size(14.dp)
-                .clip(CircleShape)
-                .clickable { onDelete() }
-                .padding(3.dp),
-        )
-    }
-}
-
-/** 保存视图的内联命名行：浮层卡 + 输入框 + 保存 / 取消（不弹第二个 Dialog）。 */
-@Composable
-private fun SaveViewRow(
-    name: String,
-    onName: (String) -> Unit,
-    onConfirm: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 6.dp)
-            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
-            .padding(horizontal = 9.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TintChip(BranchbaseIcons.Filled.Bookmark, TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
-        Spacer(Modifier.width(7.dp))
-        BasicTextField(
-            value = name,
-            onValueChange = onName,
-            singleLine = true,
-            textStyle = TextStyle(fontSize = 12.5.sp, color = Primer.TextPrimary),
-            cursorBrush = SolidColor(Primer.Blue500),
-            modifier = Modifier.weight(1f),
-            decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (name.isEmpty()) {
-                        Text(
-                            stringResource(R.string.hint_view_name),
-                            fontSize = 12.5.sp,
-                            color = Primer.TextTertiary,
-                        )
-                    }
-                    inner()
-                }
-            },
-        )
-        Text(
-            stringResource(R.string.action_save),
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (name.isBlank()) Primer.Gray300 else Primer.Blue500,
-            modifier = Modifier
-                .clip(RoundedCornerShape(7.dp))
-                .clickable { onConfirm() }
-                .padding(horizontal = 7.dp, vertical = 4.dp),
-        )
-        Text(
-            stringResource(R.string.action_cancel),
-            fontSize = 11.5.sp,
-            color = Primer.TextSecondary,
-            modifier = Modifier
-                .clip(RoundedCornerShape(7.dp))
-                .clickable { onCancel() }
-                .padding(horizontal = 7.dp, vertical = 4.dp),
-        )
     }
 }
 

@@ -536,6 +536,32 @@ fun matchesAnyFocus(
     unresolvedThreads: Int? = null,
 ): Boolean = focus.isEmpty() || focus.any { matchesFocus(n, it, meta, unresolvedThreads) }
 
+/**
+ * 顶栏「扩展常驻槽」上的**功能列表**：提前预设好的一套口径，自带判定。
+ *
+ * 与抽屉里的参数是**两层**：列表判定 ∧ 分类 ∧ 参数 同时成立，列表不写任何抽屉状态。
+ * 判据只读 [Notification.reason] / [Notification.subjectType] 两个原始字段，
+ * 不依赖富化，后端新增 reason / 类型时最坏只是「不落进这个列表」。
+ */
+enum class NotifList(@StringRes val labelRes: Int) {
+    /** 全部 PR（不分 reason）。 */
+    PR(R.string.notif_list_pr),
+
+    /** 订阅仓库产生的通知（没有直接参与）。 */
+    SUBSCRIBED(R.string.notif_list_subscribed),
+
+    /** 被指派给我的 Issue（`assign` ∧ `Issue`）。 */
+    ASSIGNED_ISSUE(R.string.notif_list_assigned_issue),
+}
+
+/** 一条通知是否落在某个功能列表里（纯函数，钉子见 `NotificationListTest`）。`null` = 没有应用列表。 */
+fun matchesList(n: Notification, list: NotifList?): Boolean = when (list) {
+    null -> true
+    NotifList.PR -> n.subjectType == "PullRequest"
+    NotifList.SUBSCRIBED -> n.reason == "subscribed"
+    NotifList.ASSIGNED_ISSUE -> n.reason == "assign" && n.subjectType == "Issue"
+}
+
 /** 时间范围（客户端过滤，基于 `updated_at`）。 */
 enum class NotifRange(@StringRes val labelRes: Int, val maxAgeMs: Long?) {
     TODAY(R.string.notif_range_today, 24 * 60 * 60 * 1000L),

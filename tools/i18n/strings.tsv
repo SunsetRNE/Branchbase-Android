@@ -1539,3 +1539,9 @@ CI / 构建	CI / builds	notif_focus_ci
 无法核对	Can't verify	login_scopes_unknown
 没能拿到权限范围：细粒度密钥不报告它，或这次查询没有成功。	Couldn't retrieve the permission scope: fine-grained keys don't report it, or the check failed.	login_scopes_unknown_note
 更换密钥	Replace key	action_replace_key
+分组	Group	label_group
+时间	Time	label_time
+PR 列表	Pull requests	notif_list_pr
+订阅通知	Subscriptions	notif_list_subscribed
+被分派给我的议题	Issues assigned to me	notif_list_assigned_issue
+扩展常驻槽	Pinned lists	label_notif_list_rail

@@ -163,8 +163,13 @@ fun PageHeaderBackCard(
     }
 }
 
-/** 返回卡与标题卡之间、标题卡与右侧动作之间的间距：8dp。 */
-private val PageHeaderGap = 8.dp
+/**
+ * 返回卡与标题卡之间、标题卡与右侧动作之间的间距：8dp。
+ *
+ * 公开出来给「中间槽里的东西想紧贴右侧动作」的调用点用（消息页的扩展常驻槽：轨道按钮与
+ * 筛选 / 刷新 / 已读是同一排图标，间距要一样）。
+ */
+val PageHeaderGap = 8.dp
 
 /** [SubcomposeLayout] 的三个槽位。 */
 private enum class PageHeaderSlot { Title, Center, Actions }

@@ -101,7 +101,7 @@ class NotificationVirtualizedListTest {
         // 列表与计数走同一个判定
         assertTrue(
             "分类计数必须与列表共用 matchesFilters",
-            source.contains("matchesFilters(it, focus, prMeta, threadScans, labelFilter, milestoneFilter, types, cutoff)") &&
+            source.contains("matchesFilters(it, appliedList, focus, prMeta, threadScans, labelFilter, milestoneFilter, types, cutoff)") &&
                 source.contains(".count {"),
         )
     }

@@ -225,8 +225,13 @@ fun NotificationScreen(
     /** 关注点（与分类正交的多选并集，空集 = 不筛）。 */
     var focus by remember(accountKey) { mutableStateOf(savedFilters.focus) }
     var types by remember(accountKey) { mutableStateOf(savedFilters.types) }
-    /** 保存视图（同一账号桶）。 */
-    var savedViews by remember(accountKey) { mutableStateOf(NotifFilterStore.views(context, accountKey)) }
+    /**
+     * 顶栏「扩展常驻槽」上应用中的功能列表：**自带判定**，与抽屉里的参数是两层
+     * （列表判定 ∧ 分类 ∧ 参数 同时成立），`null` = 没有应用。
+     */
+    var appliedList by remember(accountKey) { mutableStateOf(savedFilters.list) }
+    /** 轨道按钮展开中（全部列表图标露出）；应用某个列表后自动收起。 */
+    var railOpen by remember { mutableStateOf(false) }
     // 显示模式的**单一真源**（`NotifLayoutRuntime`）：设置 → 通知 那个入口也在写同一份，
     // 各页各持一份 `remember { readNotifLayout() }` 的话，在设置页改成「平铺」后退回这里
     // 仍是旧布局 —— 用户看到的是「选了平铺，列表还是按仓库分组」。
@@ -245,7 +250,7 @@ fun NotificationScreen(
     // 落盘：任何一维变化都写回**当前账号**那一桶。用 LaunchedEffect 而不是在每个 setter 里写，
     // 是因为写入点有 6 处（抽屉各段 + 重置），分散写迟早漏一处。
     // 首次组合也会写一次 —— 等于「第一次进入时把默认值记下来」，无害。
-    LaunchedEffect(accountKey, category, focus, types, range, sort) {
+    LaunchedEffect(accountKey, category, focus, types, range, sort, appliedList) {
         NotifFilterStore.save(
             context,
             accountKey,
@@ -255,6 +260,7 @@ fun NotificationScreen(
                 types = types,
                 range = range,
                 sort = sort,
+                list = appliedList,
             ),
         )
     }
@@ -358,12 +364,12 @@ fun NotificationScreen(
         }
     }
 
-    /** 类型 / 时间 / 关注点 / 标签 / 里程碑五条轴过滤后的可见列表（未排序）。 */
+    /** 轨道列表 / 类型 / 时间 / 关注点 / 标签 / 里程碑过滤后的可见列表（未排序）。 */
     val dimensionedState = remember(categoryBaseState) {
         derivedStateOf {
             val cutoff = range.maxAgeMs?.let { System.currentTimeMillis() - it }
             categoryBaseState.value.filter {
-                matchesFilters(it, focus, prMeta, threadScans, labelFilter, milestoneFilter, types, cutoff)
+                matchesFilters(it, appliedList, focus, prMeta, threadScans, labelFilter, milestoneFilter, types, cutoff)
             }
         }
     }
@@ -474,18 +480,33 @@ fun NotificationScreen(
     val allTypes = remember(items.map { it.subjectType }) {
         items.map { it.subjectType }.distinct().filter { it.isNotBlank() }
     }
-    val typeCounts = remember(dimensioned, types) { dimensioned.groupingBy { it.subjectType }.eachCount() }
+    /**
+     * 类型计数的底：套用列表 / 关注点 / 标签 / 里程碑 / 时间，**不套用类型自己**。
+     *
+     * 套了自己的话，勾上「PR」之后其余类型会全部变成 0（口径同关注点计数那条）。
+     */
+    val typeCountBaseState = remember(categoryBaseState) {
+        derivedStateOf {
+            val cutoff = range.maxAgeMs?.let { System.currentTimeMillis() - it }
+            categoryBaseState.value.filter {
+                matchesFiltersExceptType(it, appliedList, focus, prMeta, threadScans, labelFilter, milestoneFilter, cutoff)
+            }
+        }
+    }
+    val typeCounts = remember(typeCountBaseState.value) {
+        typeCountBaseState.value.groupingBy { it.subjectType }.eachCount()
+    }
 
     // 计数与列表走**同一个**判定（[matchesFilters]）：各写一遍过滤是这个页面出过 bug 的地方
     // （已丢弃的条目若只从列表里滤掉、没从计数里滤掉，面板上就会出现「全部 12」但只有 11 行）。
-    /** 分类计数：套用**另外几条轴**（关注点 / 标签 / 里程碑 / 类型 / 时间），与列表里看到的条数一致 */
+    /** 分类计数：套用**另外几条轴**（轨道列表 / 关注点 / 标签 / 里程碑 / 类型 / 时间），与列表里看到的条数一致 */
     val categoryCountsState = remember(archiveVersion, discardVersion) {
         derivedStateOf {
             val cutoff = range.maxAgeMs?.let { System.currentTimeMillis() - it }
             NotifCategory.entries.associateWith { c ->
                 notifCategoryBase(c, items, doneItems, participatingItems, doneIds, discardedIds)
                     .count {
-                        matchesFilters(it, focus, prMeta, threadScans, labelFilter, milestoneFilter, types, cutoff)
+                        matchesFilters(it, appliedList, focus, prMeta, threadScans, labelFilter, milestoneFilter, types, cutoff)
                     }
             }
         }
@@ -504,7 +525,7 @@ fun NotificationScreen(
     }
 
     /**
-     * 关注点计数的底：只套用类型 / 时间，**不套用关注点自己**。
+     * 关注点计数的底：只套用列表 / 类型 / 时间，**不套用关注点自己**。
      *
      * 套了自己的话，勾上「CI」之后其余五个的计数会全部变成 0（因为并集里只剩 CI 的那些），
      * 读起来像「别的关注点没有消息」，而用户其实只是还没取消 CI。
@@ -512,7 +533,7 @@ fun NotificationScreen(
     val focusCountBaseState = remember(categoryBaseState) {
         derivedStateOf {
             val cutoff = range.maxAgeMs?.let { System.currentTimeMillis() - it }
-            categoryBaseState.value.filter { matchesTypeAndTime(it, types, cutoff) }
+            categoryBaseState.value.filter { matchesTypeAndTime(it, appliedList, types, cutoff) }
         }
     }
     val focusCountBase = focusCountBaseState.value
@@ -773,6 +794,7 @@ fun NotificationScreen(
 
     fun enterSelection(n: Notification) {
         drawerOpen = false
+        railOpen = false
         sheetTarget = null
         selectedIds = setOf(n.id)
         anchorId = n.id
@@ -948,19 +970,6 @@ fun NotificationScreen(
         archiveVersion++
         items = items.map { if (it.id == entry.id) it.copy(unread = false) else it }
         NotifSnapshot.mutate { snap -> snap.filterNot { it.id == entry.id } }
-    }
-
-    /** 恢复未读：从归档取回、插回列表顶部（远端没有「标记未读」接口，本地覆盖层负责） */
-    fun restoreFromArchive(entry: ArchivedThread) {
-        NotifArchive.remove(context, listOf(entry.id))
-        NotifReadStore.remove(context, listOf(entry.id))
-        archiveVersion++
-        val restored = entry.toNotification().copy(unread = true)
-        items = if (items.none { it.id == entry.id }) listOf(restored) + items
-        else items.map { if (it.id == entry.id) it.copy(unread = true) else it }
-        NotifSnapshot.mutate { snap -> listOf(restored) + snap.filterNot { it.id == entry.id } }
-        category = NotifCategory.UNREAD
-        undo = UndoState(context.getString(R.string.toast_restored_unread, entry.title)) { unsendToInbox(entry) }
     }
 
     /**
@@ -1161,7 +1170,8 @@ fun NotificationScreen(
         (if (layout.value != NotifLayout.FLAT) 1 else 0) +
         (if (range != NotifRange.ALL) 1 else 0) +
         (if (sort != NotifSort.NEWEST) 1 else 0) +
-        (if (query.isNotBlank()) 1 else 0)
+        (if (query.isNotBlank()) 1 else 0) +
+        (if (appliedList != null) 1 else 0)
 
     // 多选态只看「可见的选中项」：筛选把最后一条也滤掉时自动退出（不会留下一个空的多选条）
     val inSelection = selected.isNotEmpty()
@@ -1208,8 +1218,16 @@ fun NotificationScreen(
                     unread = unread,
                     activeDims = activeDims,
                     filterOpen = drawerOpen,
-                    onFilter = { drawerOpen = true },
+                    onFilter = { drawerOpen = true; railOpen = false },
                     onRefresh = { load(force = true) },
+                    appliedList = appliedList,
+                    railOpen = railOpen,
+                    onToggleRail = { railOpen = !railOpen },
+                    onSelectList = { l ->
+                        // 再点一次已应用的图标 = 取消；应用后轨道收起，只留这一枚
+                        appliedList = if (appliedList == l) null else l
+                        railOpen = false
+                    },
                     onMarkAllRead = {
                         // ⚠️ 作用范围是**整个收件箱**，不是当前视图的 `rows`：
                         // 服务端 `mark-all-read` 一次清空整表，而 `rows` 已经被分类 / 关注点 /
@@ -1331,48 +1349,10 @@ fun NotificationScreen(
                 focusCounts = focusCounts,
                 countsKnown = countsKnown,
                 onToggleFocus = { f -> focus = if (f in focus) focus - f else focus + f },
-                onClearFocus = { focus = emptySet() },
-                views = savedViews,
-                onApplyView = { v ->
-                    // 视图 = 一套口径：6 维一起换（显示模式仍归全局真源，不动）
-                    category = v.category
-                    focus = v.focus
-                    types = v.types
-                    range = v.range
-                    sort = v.sort
-                },
-                onDeleteView = { v ->
-                    val next = savedViews.filterNot { it.name == v.name }
-                    savedViews = next
-                    NotifFilterStore.saveViews(context, accountKey, next)
-                    toast(context, context.getString(R.string.toast_view_deleted, v.name))
-                },
-                onSaveView = { name ->
-                    val trimmed = name.trim()
-                    if (trimmed.isEmpty()) {
-                        // 空名字在抽屋里长得和「保存成功」一样（按钮只是变灰），必须明说
-                        toast(context, context.getString(R.string.error_view_name_empty))
-                    } else {
-                        // 同名覆盖：用户改名重存时不该堆出两条一样的标签
-                        val next = savedViews.filterNot { it.name == trimmed } +
-                            NotifFilterStore.SavedView(
-                                name = trimmed,
-                                category = category,
-                                focus = focus,
-                                types = types,
-                                range = range,
-                                sort = sort,
-                            )
-                        savedViews = next
-                        NotifFilterStore.saveViews(context, accountKey, next)
-                        toast(context, context.getString(R.string.toast_view_saved, trimmed))
-                    }
-                },
                 allTypes = allTypes,
                 typeCounts = typeCounts,
                 selectedTypes = types,
                 onToggleType = { t -> types = if (t in types) types - t else types + t },
-                onClearTypes = { types = emptySet() },
                 layout = layout.value,
                 onLayout = { NotifLayoutRuntime.set(context, it) },
                 range = range,
@@ -1387,9 +1367,6 @@ fun NotificationScreen(
                 onMilestone = { m -> milestoneFilter = if (milestoneFilter == m) null else m },
                 query = query,
                 onQuery = { query = it },
-                history = archive.filter { it.isIssueLike && it.id !in discardedIds },
-                onOpenHistory = { h -> onOpenTarget(issueTargetOf(h)) },
-                onRestoreHistory = { h -> restoreFromArchive(h) },
                 onReset = {
                     category = NotifCategory.UNREAD
                     focus = emptySet()
@@ -1520,8 +1497,12 @@ private fun TopBar(
     onFilter: () -> Unit,
     onRefresh: () -> Unit,
     onMarkAllRead: () -> Unit,
+    appliedList: NotifList?,
+    railOpen: Boolean,
+    onToggleRail: () -> Unit,
+    onSelectList: (NotifList) -> Unit,
 ) {
-    // 统一顶栏：标题卡（未读徽标跟标题同卡）+ 三枚图标动作钉在右缘。
+    // 统一顶栏：标题卡（未读徽标跟标题同卡）+ 扩展常驻槽（中间槽）+ 三枚图标动作钉在右缘。
     // 动作条自己不再取外边距 —— 顶栏的左右 12dp 由 [PageHeaderCards] 一处给。
     PageHeaderCards(
         title = stringResource(R.string.nav_messages),
@@ -1537,6 +1518,14 @@ private fun TopBar(
                     fontSize = 11.sp,
                 )
             }
+        },
+        center = {
+            NotifListRail(
+                applied = appliedList,
+                expanded = railOpen,
+                onToggleExpanded = onToggleRail,
+                onSelect = onSelectList,
+            )
         },
         actions = {
             NotifActionRow(
@@ -3058,15 +3047,16 @@ internal fun notifCategoryBase(
 }
 
 /**
- * 一条通知是否通过「关注点 / 标签 / 里程碑 / 类型 / 时间」这五条轴。
+ * 一条通知是否通过「轨道列表 / 关注点 / 标签 / 里程碑 / 类型 / 时间」。
  *
- * 列表与三个计数（分类 / 关注点 / 已核对）都走**同一个判定** —— 以前列表与计数各写一遍
- * 同样的五条 `filter { }`，加一条轴就要改三处，而且已经出现过「计数与列表口径不一致」。
+ * 列表与三个计数（分类 / 关注点 / 类型）都走**同一个判定** —— 以前列表与计数各写一遍
+ * 同样的几条 `filter { }`，加一条轴就要改三处，而且已经出现过「计数与列表口径不一致」。
  *
  * @param cutoffMs 时间下限（包含）；`null` = 不限时间
  */
 private fun matchesFilters(
     n: Notification,
+    list: NotifList?,
     focus: Set<NotifFocus>,
     prMeta: Map<String, NotifPrMeta>,
     threadScans: Map<String, NotifThreadScan>,
@@ -3075,17 +3065,35 @@ private fun matchesFilters(
     types: Set<String>,
     cutoffMs: Long?,
 ): Boolean {
+    if (!matchesFiltersExceptType(n, list, focus, prMeta, threadScans, labelFilter, milestoneFilter, cutoffMs)) return false
+    if (types.isNotEmpty() && n.subjectType !in types) return false
+    return true
+}
+
+/** [matchesFilters] 去掉「类型」这一条：类型计数的底（类型计数不套用自己）。 */
+private fun matchesFiltersExceptType(
+    n: Notification,
+    list: NotifList?,
+    focus: Set<NotifFocus>,
+    prMeta: Map<String, NotifPrMeta>,
+    threadScans: Map<String, NotifThreadScan>,
+    labelFilter: Set<String>,
+    milestoneFilter: String?,
+    cutoffMs: Long?,
+): Boolean {
+    // 轨道列表是**第 0 条轴**（预设的一套口径），接在状态基准之后、抽屉那几条轴之前
+    if (!matchesList(n, list)) return false
     // 关注点是**第二条轴**（要我做什么），接在状态基准之后、类型/时间之前
     if (!matchesAnyFocus(n, focus, prMeta[n.id], threadScans[n.id]?.unresolved)) return false
     if (labelFilter.isNotEmpty() && prMeta[n.id]?.labels?.any { l -> l.name in labelFilter } != true) return false
     if (milestoneFilter != null && prMeta[n.id]?.milestone != milestoneFilter) return false
-    if (types.isNotEmpty() && n.subjectType !in types) return false
     if (cutoffMs != null && n.updatedAtMs < cutoffMs) return false
     return true
 }
 
-/** 「关注点计数」的底：只套用类型 / 时间（关注点自己不能参与，见 `focusCountBaseState`）。 */
-private fun matchesTypeAndTime(n: Notification, types: Set<String>, cutoffMs: Long?): Boolean {
+/** 「关注点计数」的底：只套用列表 / 类型 / 时间（关注点自己不能参与，见 `focusCountBaseState`）。 */
+private fun matchesTypeAndTime(n: Notification, list: NotifList?, types: Set<String>, cutoffMs: Long?): Boolean {
+    if (!matchesList(n, list)) return false
     if (types.isNotEmpty() && n.subjectType !in types) return false
     if (cutoffMs != null && n.updatedAtMs < cutoffMs) return false
     return true
@@ -3142,16 +3150,6 @@ internal fun renderKeyToIds(list: List<Notification>, layout: NotifLayout): Map<
         }
     }
     return headers + rows
-}
-
-/** 归档条目是否属于「过往 Issue」区块（issue / PR）。 */
-private val ArchivedThread.isIssueLike: Boolean
-    get() = subjectType == "Issue" || subjectType == "PullRequest"
-
-
-private fun issueTargetOf(entry: ArchivedThread): NotifTarget = when (entry.subjectType) {
-    "PullRequest" -> NotifTarget.Pull(entry.owner, entry.repo, entry.number ?: 0)
-    else -> NotifTarget.Issue(entry.owner, entry.repo, entry.number ?: 0)
 }
 
 /**
