@@ -1,7 +1,7 @@
 package com.branchbase.messages.review
 
-import com.branchbase.messages.MessageHttp
 import com.branchbase.messages.model.Notification
+import com.branchbase.messages.source.ReadPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -162,13 +162,16 @@ class NotifPrMetaStore {
 /**
  * 拉一批 PR 的富化信息。
  *
+ * 取数经 [ReadPolicy]：401 自愈 / 按 key 单飞 / 限流退避 / 能力降级都在那一层。
+ * GraphQL 是 POST，**不重试**（规格 §4：只有幂等 GET 走有限重试）。
+ *
  * @return 成功拿到的那些（**失败 / 缺节点的不在返回值里**）
  *
  * 批次之间 `delay(150)`：GraphQL 没有 REST 那样的二级限流提示，但短时间内打多个
  * 复杂查询同样会被判定为滥用。150ms × 3 批 = 450ms，肉眼不可感，够稳妥。
  */
 suspend fun fetchPrMeta(
-    http: MessageHttp,
+    policy: ReadPolicy,
     store: NotifPrMetaStore,
     accountKey: String,
     refs: List<NotifPrRef>,
@@ -179,7 +182,7 @@ suspend fun fetchPrMeta(
     val chunks = chunkPrRefs(refs)
     chunks.forEachIndexed { index, chunk ->
         // 端口约定：只有 2xx 才带 body；401 / 限流 / 网络失败都是 `body == null`（状态码在 `status` 里）。
-        val response = runCatching { http.graphQl(prMetaQuery(chunk)).body }.getOrNull()
+        val response = runCatching { policy.graphQl(prMetaQuery(chunk)).result.body }.getOrNull()
         if (response != null) {
             // 解析放到后台：一屏 20 个节点的 JSON 在滚动中读主线程会掉帧
             val parsed = withContext(Dispatchers.Default) { parsePrMeta(response, chunk, nowMs) }
@@ -203,10 +206,10 @@ suspend fun fetchPrMeta(
  * **只在用户显式选择「未解决讨论」之后调用**：这条每 PR 是一次 50 节点的 connection，
  * 成本约为评审富化的 3~5 倍。常驻拉取会让滚动变成配额黑洞，而「未解决」不是每次看消息都需要的维度。
  *
- * 与 [fetchPrMeta] 同一套纪律：批间 delay、解析在后台、失败退避。
+ * 与 [fetchPrMeta] 同一套纪律：批间 delay、解析在后台、失败退避、取数经 [ReadPolicy]。
  */
 suspend fun fetchThreadScans(
-    http: MessageHttp,
+    policy: ReadPolicy,
     store: NotifPrMetaStore,
     accountKey: String,
     refs: List<NotifPrRef>,
@@ -216,7 +219,7 @@ suspend fun fetchThreadScans(
     val out = LinkedHashMap<String, NotifThreadScan>()
     val chunks = chunkThreadRefs(refs)
     chunks.forEachIndexed { index, chunk ->
-        val response = runCatching { http.graphQl(prThreadsQuery(chunk)).body }.getOrNull()
+        val response = runCatching { policy.graphQl(prThreadsQuery(chunk)).result.body }.getOrNull()
         if (response != null) {
             val parsed = withContext(Dispatchers.Default) { parseThreadScans(response, chunk, nowMs) }
             out.putAll(parsed)

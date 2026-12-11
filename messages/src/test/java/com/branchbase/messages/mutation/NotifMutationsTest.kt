@@ -6,6 +6,7 @@ import com.branchbase.messages.MessageEnv
 import com.branchbase.messages.MessageRemoteWrites
 import com.branchbase.messages.MessageSession
 import com.branchbase.messages.model.notificationOf
+import java.io.File
 import com.branchbase.messages.state.MessageSnapshot
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -181,6 +182,28 @@ class NotifMutationsTest {
         val io = World()
         io.mutations().bulk(NotifMutation.DONE, listOf("a"))
         assertEquals(listOf("done:a"), io.calls)
+    }
+
+    // ───────────────────────── 写不重试（M5 的钉子） ─────────────────────────
+
+    /**
+     * 规格 §4「写操作不重试」：重放有副作用。读侧的 5xx 有限重试与 401 续期都只在读策略里，
+     * 写这一层连它们的符号都不该出现。
+     */
+    @Test
+    fun a_failed_write_is_sent_exactly_once_and_never_retried() = runBlocking {
+        val io = World(failing = setOf("a"))
+        assertFalse(io.mutations().markRead(listOf("a")))
+        assertEquals("批量路径同样只发一次", setOf("a"), io.mutations().bulk(NotifMutation.DONE, listOf("a")))
+        assertEquals("每条只发一次，失败也不重发", listOf("read:a", "done:a"), io.calls)
+    }
+
+    @Test
+    fun `写操作层不接读策略的重试与续期`() {
+        val src = File("src/main/java/com/branchbase/messages/mutation/NotifMutations.kt").readText()
+        assertFalse("写操作不许经过读策略（重试 / 单飞 / 退避）", src.contains("ReadPolicy"))
+        assertFalse("写操作不许走 401 续期自愈", src.contains("requestWithRenew"))
+        assertFalse("写操作不许引用读侧的单飞", src.contains("SingleFlight"))
     }
 
     // ───────────────────────── 全部已读 / 凭据 / 日志 ─────────────────────────

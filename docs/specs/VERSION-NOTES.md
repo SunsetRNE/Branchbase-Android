@@ -384,6 +384,38 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `notif_state` 的一次性迁移仍在壳里；限流退避 / 304 策略 / 按 key 单飞仍是 M5 的事。
    **未验**：真机（本机不能编 `.so`；安全告警与 run 解析现在走 M1 的新导出）。
 
+⑰ **消息权威源 M5：重试强化 + 能力字段 —— 限流退避 / 有限重试 / 304 条件请求 / 按 key 单飞 / 轮询间隔 / `MessageCapabilities`**（2026-12-12，versionCode 512）：
+   规格是唯一真源：[`docs/specs/messages-module-design.md`](messages-module-design.md) §4 / §5 / §6 / §8。
+   开工前问过一条待裁决（§4 的 403/429 退避其余口径）—— 用户 2026-12-12 裁决「**照建议口径，全读路退避**」。
+   ① **限流退避**（403 / 429）：等待时长 `Retry-After` 优先，否则 `x-ratelimit-reset − now`，钳在 `[5s, 15min]`，两个头都没有时默认 60s；
+   窗口**按账号全局一个**，退避期内列表 / 首页两路搜索 / 预览 / 富化 / 安全告警 / run 解析都不发请求（写操作不受它挡）。首页一路只读缓存，结局 `SKIPPED_BACKOFF`。
+   **403 要有证据才当限流**（带 `Retry-After` 或剩余配额为 0）—— 裸 403 是「没权限」，进能力层，否则一次「这个仓库你没权限」会把整个账号退避 15 分钟。
+   手动刷新（消息页下拉 / 首页「重试」）撞退避：一个请求都不发、不静默给旧数据，结局带剩余秒数，页面提示「被限流，约 N 秒后再试」（新字符串 `error_messages_rate_limited`，中英各一条）。
+   ② **有限重试**：只有**幂等 GET** 在 5xx / 传输层失败后最多再试两次（1s、3s + 抖动）；401 仍只走「单飞续期 → 重试一次」；GraphQL 是 POST 不重试；
+   写操作不重试 —— `mutation/NotifMutations.kt` 连 `ReadPolicy` / `requestWithRenew` / `SingleFlight` 的符号都不引用（扫源码钉住）。
+   ③ **304 条件请求**：条件头取缓存条目的 `etag` / `lastModified`（两个都没有就不带）；命中 304 是正常结局 —— 零 body、`touch` 续期、结局 `NOT_MODIFIED`（authoritative）；
+   304 但缓存行已被淘汰 → 当 miss 无条件重取一次。壳侧把 M1 只加了 schema 的两列接上读写口径：`SearchCacheManager.put` 带两列写、`entry` 带两列与 `createdAt` 读（L2 命中回填 L1 时一并带上）、
+   `touch` 只推 `createdAt` / `expireAt`（body 与校验值一个字不动，`SearchCacheDao` 因此多一个 UPDATE）；`MessageShell.RoomCache` 不再靠「读旧 body 再写回」续期。
+   消息页的 `GET /notifications → 200` 日志改成按结局分派：304 单记一行 `→ 304（n 条，未变）`，不写成 200。
+   ④ **按 key 单飞**（`source/SingleFlight.kt`）：同一路径 / 查询串 / 预览缓存键 / GraphQL 查询的并发请求合并成一次；页面级的 `previewRequested` 集合搬进模块（按账号），
+   首页预取与页面预取共用一份（手动刷新与网络跃迁时清空，失败过的预览可以再试）。
+   ⑤ **轮询间隔**：成功窗口 = `max(45s, X-Poll-Interval)`，上限 5 分钟；手动刷新（force）不受它约束。
+   ⑥ **能力字段** `MessageCapabilities`（§6）+ `capability/CapabilityTracker.kt`：按账号缓存；**连续两次** 403 / 404 才降级并退避 10 分钟，窗口过去放一次探测、成功即恢复（不永久拉黑）；
+   401 续期后全部重取；`x-oauth-scopes` 见过时按 scope 表推（实测 2xx 优先于响应头）；`scopesKnown = false` 时按 `true` 试探。调用方在模块内部（读策略发请求前查 `allows`），
+   降级时如实落 `FAILED` 并带上那次的状态码；对外快照目前没有壳侧调用方（页面降级留 M6），所以**没有造壳薄封装**。
+   ⑦ 每轮日志补上规格 §4 早就要求的两段：`限流 <remaining>/<reset>` 与 `request-id`（没有就都不写），退避时带「约 N 秒后再试」。
+   ⑧ 钉子：`:messages` 的 `MessageGuardianTest` 31 → **43**（规格里叫 `MessageSourcesTest`，按仓库里的实际文件加：限流退避 / 钳制 / 手动刷新撞限流 / 退避期只读缓存 /
+   304 续期 / 304 无缓存行重取 / 校验值写回 / 只重试两次 / 轮询间隔与上限 / 同路径单飞 / 能力降级与恢复 / scope 表）；「写不重试」钉在 `NotifMutationsTest` 11 → **13**；
+   `:app` 改 2 条（`NotificationFailureStateTest` 的结局判定与限流提示）、新增 4 条（`MessageShellWiringTest` 两份实例共用策略 / 缓存端口三件套、`SearchCacheManagerTest` 校验值两层往返 / `touch` 只推窗口）。
+   ⑨ 验收：`:messages:testDebugUnitTest` **183 / 0 / 0 / 0**（M4 是 169，+14）；`:app:testDebugUnitTest` **1657 / 0 / 0 / 1**（M4 是 1653，+4）；
+   `assembleDebug` 通过；`check-i18n.py --root . --min-coverage 100` 通过（3 条提示都是既有的库模块声明）。
+   **是否改变模块 ABI：是** —— `FetchSource` 多 `NOT_MODIFIED` / `SKIPPED_BACKOFF`；`Fetched` 多 `retryAfterSec` / `headers`；
+   `MessageSources` 多一个带默认值的构造参数 `policy: ReadPolicy`（壳让消息与首页两路共用一份）与 `capabilities()`；`gateOf` 多一个带默认值的 `successWindowMs`；
+   `preview/prefetchPreviews` 与 `review/fetchPrMeta` / `fetchThreadScans` 由收 `MessageHttp` 改成收 `ReadPolicy`；`SecurityAlertSource` / `WorkflowRunResolver` 多一个带默认值的 `policy`；
+   新增顶层 `ReadPolicy` / `ReadOutcome` / `SkipReason` / `SingleFlight`（内部）/ `MessageCapabilities` / `CapabilitySource` / `Capability` / `CapabilityTracker`。壳的薄封装与页面调用点签名一个没改，只多了 `MessageGuardian.backoffRemainingSec()`。
+   ⑩ 已知缺口 / 未验：**未验真机**（本机不能编 `.so`：响应头 / 304 / 限流退避的真机行为只能靠 CI 的 beta 包）；老 `.so` 回退老导出那一路拿不到任何响应头，
+   限流退避 / 304 / 能力发现在那一路上都不成立（已知能力差）；`notif_state` 的一次性迁移仍在壳里；`NotifFilterStore` 仍在壳里（M6）；`MessageCapabilities` 的页面级降级留 M6。
+
 ### 2.1.0
 
 `v2.1.0` 正式版：把 v2.0.2 之后（**470–496**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
@@ -2660,7 +2692,15 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：511 → 424）
+## 三、`versionCode` 流水（当前：512 → 424）
+
+- **512**：**消息权威源 M5：重试强化 + 能力字段** —— 读策略层 `source/ReadPolicy.kt`（六类数据源共用一份）：403/429 限流退避（`Retry-After` 优先，
+  否则 `x-ratelimit-reset − now`，钳 `[5s, 15min]`，默认 60s；窗口按账号全局，退避期内全读路不发请求；403 要有证据才算限流）、5xx / 传输层有限重试（仅幂等 GET，
+  最多再试两次；写操作与 GraphQL 不重试）、按 key 单飞（`source/SingleFlight.kt`）、轮询间隔（成功窗口 `max(45s, X-Poll-Interval)`，上限 5 分钟）；
+  304 条件请求（条件头取缓存条目的 `etag` / `lastModified`，命中即 `touch` 续期、结局 `NOT_MODIFIED`）；能力字段 `MessageCapabilities`（按账号缓存、连续两次 403/404 降级并退避、窗口过去放一次探测、401 续期后重取）。
+  壳侧接上缓存校验值的读写与真正的 `touch`、304 单记一行日志、限流提示（消息页下拉 + 首页「重试」）。用户 2026-12-12 裁决：退避口径照建议、**全读路退避**；手动刷新撞限流尊重 `Retry-After`。
+  钉子：`:messages` `MessageGuardianTest` 31 → 43、`NotifMutationsTest` 11 → 13（**183 / 0 / 0 / 0**，+14）；`:app` 改 2 条 + 新增 4 条（**1657 / 0 / 0 / 1**，+4）。见 §二 2.1.2 ⑰。
+  **只 +1**：给策略加东西（不搬代码、不改 UI 版式），不抬 `versionName`。
 
 - **511**：**消息权威源 M4：旁路与写操作收口** —— 安全告警取数（`security/`）/ 工作流 run 解析（`workflow/`）/ 四种写操作（`mutation/`：串行 + 120ms 间隔、
   成功后失效缓存与快照）搬进 `:messages`；401 自愈抽成 `source/RequestRenewal.kt` 的一份实现，六类数据源都走它、每轮都记一行 `消息守护`；

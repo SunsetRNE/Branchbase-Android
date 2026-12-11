@@ -7,6 +7,7 @@ import com.branchbase.messages.MessageCache
 import com.branchbase.messages.MessageEnv
 import com.branchbase.messages.MessageHttp
 import com.branchbase.messages.MessageSession
+import com.branchbase.messages.source.ReadPolicy
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -45,7 +46,10 @@ class SecurityAlertSourceTest {
         val logs = mutableListOf<String>()
         var renewCalls = 0
 
-        fun source(): SecurityAlertSource = SecurityAlertSource(this, this, this, this)
+        fun source(): SecurityAlertSource = SecurityAlertSource(
+            this, this, this, this,
+            policy = ReadPolicy(this, this, this).apply { sleep = {}; jitter = { 0L } },
+        )
 
         override suspend fun get(path: String, conditional: Conditional): HttpResult {
             gets += token

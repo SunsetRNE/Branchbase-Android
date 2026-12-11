@@ -19,6 +19,12 @@ internal class FakeSearchCacheDao : SearchCacheDao {
     override suspend fun getStale(key: String, type: String): SearchCacheEntity? =
         rows[key]?.takeIf { it.type == type }
 
+    override suspend fun touch(key: String, type: String, now: Long, expireAt: Long): Int {
+        val row = rows[key]?.takeIf { it.type == type } ?: return 0
+        rows[key] = row.copy(createdAt = now, expireAt = expireAt)
+        return 1
+    }
+
     override suspend fun insert(entity: SearchCacheEntity) {
         insertCalls++
         rows[entity.key] = entity

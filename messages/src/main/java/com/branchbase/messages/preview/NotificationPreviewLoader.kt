@@ -4,9 +4,10 @@ import com.branchbase.core.optNonNullString
 import com.branchbase.messages.CacheEntry
 import com.branchbase.messages.MessageCache
 import com.branchbase.messages.MessageEnv
-import com.branchbase.messages.MessageHttp
 import com.branchbase.messages.MessageKeys
+import com.branchbase.messages.capability.Capability
 import com.branchbase.messages.model.extractPathFromUrl
+import com.branchbase.messages.source.ReadPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -83,7 +84,7 @@ private val BLANK_RUN = Regex("\\s+")
  *    issue/PR 本体（`/repos/o/r/issues/42`）或指向 commit/discussion，
  *    那些都不该被当成评论去解析。
  *
- * @return 可直接喂给壳的网络端口（[MessageHttp.get]）的 path；非评论 URL 则 null。
+ * @return 可直接喂给读策略（[ReadPolicy.get]）的 path；非评论 URL 则 null。
  */
 fun latestCommentPath(commentUrl: String): String? {
     val path = extractPathFromUrl(commentUrl)
@@ -185,7 +186,8 @@ fun parsePreview(threadId: String, json: String?): NotificationPreview? = runCat
 /**
  * 批量预取预览（带缓存与并发限制）。
  *
- * @param threadIds 只处理这些 thread（调用方已按「未读 + 类型 Issue/PullRequest + 前 N 条」筛过）
+ * @param threadIds 只处理这些 thread（调用方已按「未读 + 类型 Issue/PullRequest + 前 N 条」筛过，
+ *        并在模块里按账号去掉了「已经发起过」的那些）
  * @param commentUrlOf 把 threadId 映射到 `subject.latest_comment_url`，**调用方必须提供**：
  *        `threadIds` 里只有通知 id，而拉预览需要的是 URL，两者之间的桥梁只有模型侧知道。
  *        默认值返回 null（一条都解析不出 URL 时整批跳过），
@@ -199,8 +201,9 @@ fun parsePreview(threadId: String, json: String?): NotificationPreview? = runCat
  *
  * 执行流程（每条 thread 独立，互不阻塞）：
  * 1. 缓存命中（未过期）→ 直接 [parsePreview] + [onEach]，**不发请求、不占并发许可**；
- * 2. 未命中 → `Semaphore` 取许可（超出 [maxConcurrent] 的排队等待）→ 经 [MessageHttp] 回源
- *    （只有 2xx 才写回缓存；TTL 由壳的缓存实现管，过期自动回源，失败不覆盖旧缓存）；
+ * 2. 未命中 → `Semaphore` 取许可（超出 [maxConcurrent] 的排队等待）→ 经 [ReadPolicy] 回源
+ *    （401 自愈 / 5xx 有限重试 / 限流退避 / 按 key 单飞都在那一层；只有 2xx 才写回缓存；
+ *    TTL 由壳的缓存实现管，过期自动回源，失败不覆盖旧缓存）；
  * 3. 单条失败（状态码非 2xx / 解析失败 / 空正文 / URL 非评论）静默跳过，不影响其它条目；
  * 4. 本函数从不抛异常（整体 `runCatching` 兜底）。
  *
@@ -208,9 +211,9 @@ fun parsePreview(threadId: String, json: String?): NotificationPreview? = runCat
  * 需要「边取边渲染」就在调用点 `launch` 它，不要阻塞 UI 线程。
  */
 suspend fun prefetchPreviews(
-    http: MessageHttp,
     cache: MessageCache,
     env: MessageEnv,
+    policy: ReadPolicy,
     threadIds: List<String>,
     commentUrlOf: (String) -> String? = { null },
     maxConcurrent: Int = 2,
@@ -243,8 +246,17 @@ suspend fun prefetchPreviews(
                         val cached = withContext(Dispatchers.IO) { cache.fresh(key)?.body }
                         // ② 未命中才走限流回源（只有 2xx 才写回缓存，失败不覆盖旧值）
                         val json = cached ?: semaphore.withPermit {
-                            val body = http.get(path).body ?: return@withPermit null
-                            cache.put(key, CacheEntry(body = body, storedAtMs = env.nowMs()))
+                            val outcome = policy.get(path, capability = Capability.PREVIEWS, flightKey = key)
+                            val body = outcome.result.body ?: return@withPermit null
+                            cache.put(
+                                key,
+                                CacheEntry(
+                                    body = body,
+                                    etag = outcome.result.headers.etag,
+                                    lastModified = outcome.result.headers.lastModified,
+                                    storedAtMs = env.nowMs(),
+                                ),
+                            )
                             body
                         } ?: return@runCatching
 

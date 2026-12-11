@@ -65,23 +65,39 @@ class NotificationFailureStateTest {
     fun `回源成功日志只在真的回源时打`() {
         // 缓存命中（FRESH_CACHE）与过期兜底（STALE_FALLBACK）也走「成功」分支；
         // 照记 200 会把「一个请求都没发」和「回源失败、给的是旧数据」都写成成功。
-        val guard = loadBody.indexOf("fetched.source == FetchSource.NETWORK")
-        val log = loadBody.indexOf("""Logger.net("GET /notifications → 200""")
+        // M5：结局判定改成 `when (fetched.source)`（304 要单记一行，不能写成 200）。
+        val guard = loadBody.indexOf("when (fetched.source)")
+        val log = loadBody.indexOf("Logger.net(\"GET /notifications → 200")
         assertTrue("200 那行日志必须先判结局（只认 NETWORK / RETRY_AFTER_RENEW）", guard >= 0)
         assertTrue("200 那行日志必须写在结局判定之后", log > guard)
         assertTrue(
             "401 续期后重试成功也是真的回源，要一起认",
             loadBody.contains("FetchSource.RETRY_AFTER_RENEW"),
         )
+        assertTrue(
+            "304 也是真的回源（请求发出去了、服务器说没变），要单记一行而不是 200",
+            loadBody.contains("FetchSource.NOT_MODIFIED") &&
+                loadBody.contains("Logger.net(\"GET /notifications → 304"),
+        )
+        assertFalse(
+            "200 那行不许挂在 `else` 兜底上（缓存命中 / 兜底都要落空）",
+            loadBody.contains("else -> Logger.net"),
+        )
     }
 
     @Test
     fun `手动刷新失败要给出信号`() {
-        // 规格 §5：手动刷新不兜底 ——「静默给旧数据等于骗人」。列表上还是旧数据时必须说一句。
+        // 规格 §5：手动刷新不兜底 ——「静默给旧数据等于骗人」。列表上还是旧内容时必须说一句。
         assertTrue(
             "手动刷新失败（手里还有内容）必须给提示，不能静默保留旧内容",
             loadBody.contains("else if (force)") &&
-                loadBody.contains("toast(context, context.getString(R.string.error_messages_load_failed))"),
+                loadBody.contains("R.string.error_messages_load_failed"),
+        )
+        // M5：撞上限流退避时一个请求都没发，提示要说清「约 N 秒后再试」
+        assertTrue(
+            "手动刷新撞限流要告知还要等多少秒",
+            loadBody.contains("FetchSource.SKIPPED_BACKOFF") &&
+                loadBody.contains("R.string.error_messages_rate_limited"),
         )
         // 首次进入（无缓存、无快照）仍按原语义落到错误态
         assertTrue(

@@ -2,7 +2,11 @@ package com.branchbase.messages.source
 
 import com.branchbase.messages.CacheEntry
 import com.branchbase.messages.Conditional
+import com.branchbase.messages.HttpHeaders
 import com.branchbase.messages.HttpResult
+import com.branchbase.messages.capability.CapabilitySource
+import com.branchbase.messages.capability.CapabilityTracker
+import com.branchbase.messages.review.NotifPrRef
 import com.branchbase.messages.MessageCache
 import com.branchbase.messages.MessageEnv
 import com.branchbase.messages.MessageHttp
@@ -11,7 +15,12 @@ import com.branchbase.messages.MessageRemoteWrites
 import com.branchbase.messages.MessageSearch
 import com.branchbase.messages.MessageSession
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -59,46 +68,73 @@ class MessageGuardianTest {
     private class World(
         private val fresh: String? = null,
         private val stale: String? = null,
+        private val staleEtag: String? = null,
+        private val staleLastModified: String? = null,
         private val responses: List<HttpResult> = listOf(HttpResult(200, "[]")),
         private val renewed: String? = "tok-new",
         override val host: String = "github.com",
         override var token: String = "tok",
         private val prefetch: Boolean = true,
+        /** 单飞用例用：让第一次 GET 挂住，等第二个人也到了再放行。 */
+        private val gate: CompletableDeferred<Unit>? = null,
         var now: Long = 1_000_000L,
     ) : MessageHttp, MessageSearch, MessageCache, MessageSession, MessagePrefs, MessageEnv, MessageRemoteWrites {
 
         val gets = java.util.Collections.synchronizedList(mutableListOf<String>())
         val searches = java.util.Collections.synchronizedList(mutableListOf<String>())
         val puts = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val putEntries = java.util.Collections.synchronizedList(mutableListOf<CacheEntry>())
+        val conditionals = java.util.Collections.synchronizedList(mutableListOf<Conditional>())
+        val touches = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val graphQls = java.util.Collections.synchronizedList(mutableListOf<String>())
         val logs = java.util.Collections.synchronizedList(mutableListOf<String>())
         private val prefs = HashMap<String, String>()
         var renewCalls = 0
 
-        fun sources(): MessageSources = MessageSources(this, this, this, this, this, this, this)
+        /** M5：策略层接上之后，单测里的重试间隔 / 抖动都要换成「不等」。 */
+        fun sources(): MessageSources = MessageSources(
+            this, this, this, this, this, this, this,
+            policy = ReadPolicy(this, this, this).apply {
+                sleep = {}
+                jitter = { 0L }
+            },
+        )
 
         // ── 网络读 / 搜索：记录**这一轮实际用的令牌**（续期后第二次必须换新） ──
         override suspend fun get(path: String, conditional: Conditional): HttpResult {
             gets += token
+            conditionals += conditional
+            gate?.await()
             return responses.getOrElse(gets.size - 1) { HttpResult(status = null, body = null) }
         }
 
         override suspend fun search(query: String): HttpResult {
             searches += token
+            gate?.await()
             return responses.getOrElse(searches.size - 1) { HttpResult(status = null, body = null) }
         }
 
-        override suspend fun graphQl(query: String): HttpResult = HttpResult(200, "{}")
+        override suspend fun graphQl(query: String): HttpResult {
+            graphQls += query
+            return HttpResult(200, "{}")
+        }
 
         // ── 缓存 ──
-        override suspend fun fresh(key: String): CacheEntry? = fresh?.let { CacheEntry(it, storedAtMs = now) }
+        private fun entryOf(body: String): CacheEntry =
+            CacheEntry(body = body, etag = staleEtag, lastModified = staleLastModified, storedAtMs = now)
 
-        override suspend fun stale(key: String): CacheEntry? = stale?.let { CacheEntry(it, storedAtMs = now) }
+        override suspend fun fresh(key: String): CacheEntry? = fresh?.let(::entryOf)
+
+        override suspend fun stale(key: String): CacheEntry? = stale?.let(::entryOf)
 
         override suspend fun put(key: String, entry: CacheEntry) {
             puts += entry.body
+            putEntries += entry
         }
 
-        override suspend fun touch(key: String, nowMs: Long) = Unit
+        override suspend fun touch(key: String, nowMs: Long) {
+            touches += key
+        }
 
         override suspend fun delete(key: String) = Unit
 
@@ -183,12 +219,14 @@ class MessageGuardianTest {
             FetchSource.FRESH_CACHE,
             FetchSource.NETWORK,
             FetchSource.RETRY_AFTER_RENEW,
+            FetchSource.NOT_MODIFIED,
             FetchSource.STALE_FALLBACK,
         ).forEach { assertTrue("$it 应算拿到数据", it.authoritative) }
         listOf(
             FetchSource.SKIPPED_SWITCH_OFF,
             FetchSource.SKIPPED_WINDOW,
             FetchSource.SKIPPED_INFLIGHT,
+            FetchSource.SKIPPED_BACKOFF,
             FetchSource.FAILED,
         ).forEach { assertFalse("$it 不算拿到数据（首页要判成「没取到」而不是空态）", it.authoritative) }
     }
@@ -498,6 +536,259 @@ class MessageGuardianTest {
         assertEquals(listOf("2", "3"), sources.snapshot.value.map { it.id })
         assertEquals("本地已读要盖住远端的未读", listOf(false, true), sources.snapshot.value.map { it.unread })
         assertEquals(1, sources.snapshot.unreadCount())
+    }
+
+    // ───────────────────────── ⑥ M5：限流退避 / 有限重试 / 304 / 单飞 / 轮询间隔 / 能力 ─────────────────────────
+
+    private fun rateLimited(
+        retryAfterSec: Int? = null,
+        remaining: Int? = 0,
+        resetEpochSec: Long? = null,
+    ) = HttpResult(
+        status = 429,
+        body = null,
+        headers = HttpHeaders(
+            retryAfterSec = retryAfterSec,
+            rateRemaining = remaining,
+            rateResetEpochSec = resetEpochSec,
+            requestId = "ABCD:1234",
+        ),
+    )
+
+    /** 403 且没有任何限流证据（没有 `Retry-After`、剩余配额不为 0）= 权限问题，不是限流。 */
+    private val permissionDenied = HttpResult(status = 403, body = null)
+
+    @Test
+    fun rate_limit_backs_off_and_the_next_round_sends_nothing() = runBlocking {
+        val io = World(responses = listOf(rateLimited(retryAfterSec = 30)))
+        val sources = io.sources()
+        val first = sources.fetch(path, key)
+        assertEquals("撞限流如实落 FAILED", FetchSource.FAILED, first.source)
+        assertEquals(429, first.status)
+        assertTrue("日志要带上限流 <remaining>/<reset>", io.logs.first().contains("限流 0/-"))
+        assertTrue("日志要带上 request-id", io.logs.first().contains("request-id ABCD:1234"))
+
+        val second = sources.fetch(path, key)
+        assertEquals(FetchSource.SKIPPED_BACKOFF, second.source)
+        assertEquals("Retry-After 优先", 30, second.retryAfterSec)
+        assertEquals("退避期内一个请求都不该再发", 1, io.gets.size)
+
+        // 全读路退避（用户 2026-12-12 裁决）：首页两路搜索也在同一个窗口里
+        val search = sources.fetchSearch(query, homeKey)
+        assertEquals(FetchSource.SKIPPED_BACKOFF, search.source)
+        assertTrue("搜索那一路同样不发请求", io.searches.isEmpty())
+    }
+
+    @Test
+    fun backoff_uses_the_reset_header_when_retry_after_is_missing_and_is_clamped() = runBlocking {
+        // 只有 x-ratelimit-reset：离现在 1 小时 → 钳到 15 分钟
+        val far = World(responses = listOf(rateLimited(resetEpochSec = 1_000L + 3_600L)))
+        val farSources = far.sources()
+        farSources.fetch(path, key)
+        assertEquals(900, farSources.fetch(path, key).retryAfterSec)
+
+        // Retry-After 只有 1 秒 → 钳到 5 秒（再短就是 hammering）
+        val near = World(responses = listOf(rateLimited(retryAfterSec = 1)))
+        val nearSources = near.sources()
+        nearSources.fetch(path, key)
+        assertEquals(5, nearSources.fetch(path, key).retryAfterSec)
+    }
+
+    @Test
+    fun manual_refresh_during_backoff_sends_nothing_and_reports_the_wait() = runBlocking {
+        val io = World(stale = """[{"id":"old"}]""", responses = listOf(rateLimited(retryAfterSec = 45)))
+        val sources = io.sources()
+        sources.fetch(path, key)
+        val forced = sources.fetch(path, key, force = true, staleOnFailure = false)
+        assertEquals(FetchSource.SKIPPED_BACKOFF, forced.source)
+        assertNull("手动刷新不静默给旧数据", forced.json)
+        assertEquals("要说清约多少秒后再试", 45, forced.retryAfterSec)
+        assertEquals(1, io.gets.size)
+    }
+
+    @Test
+    fun backoff_window_lets_the_home_route_read_cache_only() = runBlocking {
+        val io = World(stale = "[${notif("1")}]", responses = listOf(rateLimited(retryAfterSec = 60)))
+        val sources = io.sources()
+        sources.refreshFirstScreen()
+        sources.snapshot.invalidate()
+        val second = sources.refreshFirstScreen()
+        assertEquals("退避期内只读缓存", FetchSource.STALE_FALLBACK, second.source)
+        assertEquals(listOf("1"), sources.snapshot.value.map { it.id })
+        assertEquals(1, io.gets.size)
+
+        // 什么都没有时如实说「退避中」，并带上剩余秒数
+        val empty = World(responses = listOf(rateLimited(retryAfterSec = 60)))
+        val emptySources = empty.sources()
+        emptySources.refreshFirstScreen()
+        empty.now += 6_000L // 过了 5s 的失败退避窗口，但限流窗口还在
+        val skipped = emptySources.refreshFirstScreen()
+        assertEquals(FetchSource.SKIPPED_BACKOFF, skipped.source)
+        assertEquals(54, skipped.retryAfterSec)
+        assertEquals(1, empty.gets.size)
+    }
+
+    @Test
+    fun not_modified_touches_the_cache_and_is_authoritative() = runBlocking {
+        val io = World(
+            stale = """[{"id":"old"}]""",
+            staleEtag = "W/\"abc\"",
+            responses = listOf(HttpResult(304, null)),
+        )
+        val out = io.sources().fetch(path, key, force = true, staleOnFailure = false)
+        assertEquals(FetchSource.NOT_MODIFIED, out.source)
+        assertEquals("304 的零 body 由缓存那份补上", """[{"id":"old"}]""", out.json)
+        assertTrue("304 也算可下结论", out.source.authoritative)
+        assertEquals("304 命中要续期缓存", listOf(key), io.touches)
+        assertEquals("304 不重写 body", 0, io.puts.size)
+        assertEquals("条件头取缓存条目的 etag", "W/\"abc\"", io.conditionals.single().ifNoneMatch)
+    }
+
+    @Test
+    fun not_modified_without_a_cache_row_refetches_unconditionally() = runBlocking {
+        val io = World(responses = listOf(HttpResult(304, null), HttpResult(200, """[{"id":"1"}]""")))
+        val out = io.sources().fetch(path, key)
+        assertEquals(FetchSource.NETWORK, out.source)
+        assertEquals(2, io.gets.size)
+        assertEquals("第二次不带条件头", Conditional.NONE, io.conditionals[1])
+    }
+
+    @Test
+    fun validators_from_the_response_are_written_back() = runBlocking {
+        val io = World(
+            responses = listOf(
+                HttpResult(200, "[]", HttpHeaders(etag = "W/\"x\"", lastModified = "Thu, 25 Oct 2012 15:16:27 GMT")),
+            ),
+        )
+        io.sources().fetch(path, key)
+        val entry = io.putEntries.single()
+        assertEquals("W/\"x\"", entry.etag)
+        assertEquals("Thu, 25 Oct 2012 15:16:27 GMT", entry.lastModified)
+    }
+
+    @Test
+    fun server_errors_are_retried_twice_and_then_give_up() = runBlocking {
+        val dead = World(responses = listOf(HttpResult(503, null), HttpResult(503, null), HttpResult(503, null)))
+        val out = dead.sources().fetch(path, key)
+        assertEquals(FetchSource.FAILED, out.source)
+        assertEquals("首发 + 两次重试", 3, dead.gets.size)
+        assertEquals(503, out.status)
+
+        val recovers = World(responses = listOf(HttpResult(500, null), HttpResult(200, "[]")))
+        assertEquals(FetchSource.NETWORK, recovers.sources().fetch(path, key).source)
+        assertEquals(2, recovers.gets.size)
+
+        // 传输层失败（status == null）同样最多再试两次
+        val flaky = World(responses = listOf(HttpResult(null, null), HttpResult(null, null), HttpResult(200, "[]")))
+        assertEquals(FetchSource.NETWORK, flaky.sources().fetch(path, key).source)
+        assertEquals(3, flaky.gets.size)
+
+        // 4xx 不重试（401 走续期那条，404 / 403 不是传输层问题）
+        val missing = World(responses = listOf(HttpResult(404, null)))
+        missing.sources().fetch(path, key)
+        assertEquals(1, missing.gets.size)
+    }
+
+    @Test
+    fun success_window_follows_the_poll_interval_and_is_capped() = runBlocking {
+        val io = World(
+            responses = listOf(
+                HttpResult(200, "[${notif("1")}]", HttpHeaders(pollIntervalSec = 120)),
+                HttpResult(200, "[${notif("2")}]"),
+            ),
+        )
+        val sources = io.sources()
+        assertEquals(FetchSource.NETWORK, sources.refreshFirstScreen().source)
+        sources.snapshot.invalidate()
+        io.now += 60_000L // 过了写死的 45s，但没到服务器要求的 120s
+        assertEquals(FetchSource.SKIPPED_WINDOW, sources.refreshFirstScreen().source)
+        assertEquals(1, io.gets.size)
+        io.now += 61_000L
+        assertEquals(FetchSource.NETWORK, sources.refreshFirstScreen().source)
+        assertEquals(2, io.gets.size)
+
+        // 服务器要 10 分钟：上限 5 分钟
+        val capped = World(
+            responses = listOf(
+                HttpResult(200, "[${notif("1")}]", HttpHeaders(pollIntervalSec = 600)),
+                HttpResult(200, "[${notif("2")}]"),
+            ),
+        )
+        val cappedSources = capped.sources()
+        cappedSources.refreshFirstScreen()
+        cappedSources.snapshot.invalidate()
+        capped.now += 299_000L
+        assertEquals(FetchSource.SKIPPED_WINDOW, cappedSources.refreshFirstScreen().source)
+        capped.now += 2_000L
+        assertEquals(FetchSource.NETWORK, cappedSources.refreshFirstScreen().source)
+    }
+
+    @Test
+    fun concurrent_fetches_of_the_same_path_are_merged_into_one_request() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val io = World(responses = listOf(HttpResult(200, "[]")), gate = gate)
+        val sources = io.sources()
+        coroutineScope {
+            val first = async { sources.fetch(path, key) }
+            while (io.gets.isEmpty()) yield()
+            val second = async { sources.fetch(path, key) }
+            // 第一趟还挂在 `gate` 上、没从单飞表里摘掉；第二个人此刻只能搭车。
+            // 这里给调度器一点时间让第二个人真的走到单飞入口（它不会自己发请求）。
+            delay(50)
+            gate.complete(Unit)
+            assertEquals(FetchSource.NETWORK, first.await().source)
+            assertEquals(FetchSource.NETWORK, second.await().source)
+        }
+        assertEquals("同一路径的并发只发一次", 1, io.gets.size)
+    }
+
+    @Test
+    fun two_consecutive_403s_degrade_the_capability_and_it_recovers_after_the_backoff() = runBlocking {
+        val io = World(responses = listOf(permissionDenied, permissionDenied, HttpResult(200, "[]")))
+        val sources = io.sources()
+        assertEquals(FetchSource.FAILED, sources.fetch(path, key).source)
+        assertEquals(FetchSource.FAILED, sources.fetch(path, key).source)
+        assertEquals(2, io.gets.size)
+
+        val denied = sources.fetch(path, key)
+        assertEquals("降级后不再发请求", 2, io.gets.size)
+        assertEquals(FetchSource.FAILED, denied.source)
+        assertEquals("带上那次的状态码", 403, denied.status)
+        assertEquals(CapabilitySource.PROBED, sources.capabilities().source)
+        assertFalse(sources.capabilities().list)
+        assertFalse("没见过的 scope 头不许说「知道」", sources.capabilities().scopesKnown)
+
+        // 退避窗口过去：放一次探测；成功即恢复（不永久拉黑）
+        io.now += CapabilityTracker.PROBE_BACKOFF_MS + 1
+        assertEquals(FetchSource.NETWORK, sources.fetch(path, key).source)
+        assertEquals(3, io.gets.size)
+        assertTrue(sources.capabilities().list)
+        assertEquals(CapabilitySource.UNKNOWN, sources.capabilities().source)
+    }
+
+    @Test
+    fun scopes_header_seeds_the_capabilities_and_blocks_the_missing_ones() = runBlocking {
+        val rich = World(responses = listOf(HttpResult(200, "[]", HttpHeaders(scopes = "repo, notifications"))))
+        val richSources = rich.sources()
+        richSources.fetch(path, key)
+        val full = richSources.capabilities()
+        assertTrue(full.scopesKnown)
+        assertEquals(CapabilitySource.SCOPES_HEADER, full.source)
+        assertTrue(full.list)
+        assertTrue(full.review)
+        assertTrue("安全告警没有统一 scope：只能探测", full.securityAlerts)
+
+        val poor = World(responses = listOf(HttpResult(200, "[]", HttpHeaders(scopes = "read:user"))))
+        val poorSources = poor.sources()
+        poorSources.fetch(path, key)
+        val thin = poorSources.capabilities()
+        assertTrue("实测成功过的那一项优先于响应头", thin.list)
+        assertFalse("没在 scope 表里的评审富化按头降级", thin.review)
+        assertEquals(CapabilitySource.SCOPES_HEADER, thin.source)
+
+        // 降级之后：整批富化一个请求都不发（也不编造）
+        assertTrue(poorSources.fetchPrMeta(listOf(NotifPrRef("t1", "o", "r", 1L))).isEmpty())
+        assertEquals(0, poor.graphQls.size)
     }
 
     // ───────────────────────── ⑤ 源码钉子 ─────────────────────────

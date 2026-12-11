@@ -917,6 +917,7 @@
     <string name="action_refresh_messages">Refresh messages</string>
     <string name="action_complete_selected">Mark selected as done (%1$s)</string>
     <string name="error_messages_load_failed">Failed to load messages</string>
+    <string name="error_messages_rate_limited">Rate limited; try again in about %1$d seconds</string>
     <string name="note_archived_here">Messages completed in bulk are archived here.</string>
     <string name="action_mark_as_read">Mark as read</string>
     <string name="hint_swipe_right_same">Swiping right does the same</string>

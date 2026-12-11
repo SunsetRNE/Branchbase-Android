@@ -31,6 +31,14 @@ object MessageGuardian {
     /** 清掉去重 / 退避窗口（网络跃迁时由 `NetworkWatch` 调）。 */
     fun forgetDedupe() = MessageShell.sources().forgetDedupe()
 
+    /**
+     * 限流退避还要多少秒（不在退避中 = `null`）。
+     *
+     * M5：用户手动触发（消息页下拉 / 首页「重试」）撞上退避窗口时**一个请求都不发**，
+     * 调用方据此告知「被限流，约 N 秒后再试」。
+     */
+    fun backoffRemainingSec(): Int? = MessageShell.sources().policy.backoffRemainingSec()
+
     /** 通用取数（消息页首屏 / 分页 / 「我参与的」共用）。 */
     @Suppress("UNUSED_PARAMETER")
     suspend fun fetch(

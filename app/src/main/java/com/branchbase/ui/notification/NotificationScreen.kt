@@ -353,8 +353,6 @@ fun NotificationScreen(
     // 首页阶段的预取已经把首屏预览填进快照，这里只补增量。
     var previews by remember { mutableStateOf(NotifSnapshot.previewMap) }
 
-    val previewRequested = remember { mutableSetOf<String>() }
-
     // ── 可见数据（**按数据键重算，不随每次重组重算**，review #4 P1-9a）──
     // ⚠️ 从这里到 [categoryCounts] 这一整段必须在 [markReadRemote] / [runBulk] 等函数**之前**：
     //    Kotlin 的局部变量不能被声明在它上面的函数前向引用，而那些函数要读 [rows]
@@ -680,7 +678,17 @@ fun NotificationScreen(
                     } else if (force) {
                         // 手动刷新失败：屏幕上还是旧数据，一个字都不说等于骗人
                         // （规格 §5「静默给旧数据等于骗人」）—— 给一条提示，用户知道这次没刷上。
-                        toast(context, context.getString(R.string.error_messages_load_failed))
+                        // M5：撞上限流退避时一个请求都没发，提示要说清「约 N 秒后再试」而不是「加载失败」。
+                        val limited = fetched.source == FetchSource.SKIPPED_BACKOFF
+                        val wait = fetched.retryAfterSec
+                        toast(
+                            context,
+                            if (limited && wait != null) {
+                                context.getString(R.string.error_messages_rate_limited, wait)
+                            } else {
+                                context.getString(R.string.error_messages_load_failed)
+                            },
+                        )
                     }
                 } else {
                     items = parseAndApply(json)
@@ -690,13 +698,16 @@ fun NotificationScreen(
                     // 写快照时剔除本地已「完成」的会话：它们已经从收件箱移出，
                     // 若照原样写进去，首页徽标会把它们重新算成未读（远端仍是 unread）。
                     NotifSnapshot.update(items.filterNot { it.id in doneIds })
-                    // 只有**真的回源成功**才记 200：缓存命中与过期兜底也走这个分支，
+                    // 只有**真的回源**才记：缓存命中与过期兜底也走这个分支，
                     // 照记 200 会把「一个请求都没发」和「回源失败、给的是旧数据」都写成成功
-                    // （479 走查：日志说谎）。结局本身由 `MessageGuardian` 记在 `消息守护` tag 下。
-                    if (fetched.source == FetchSource.NETWORK ||
-                        fetched.source == FetchSource.RETRY_AFTER_RENEW
-                    ) {
-                        Logger.net("GET /notifications → 200（${items.size} 条）", "GitHubAPI")
+                    // （479 走查：日志说谎）。结局本身由模块记在 `消息守护` tag 下。
+                    // M5：304 也是真的回源（请求发出去了、服务器说没变），只是不能写成 200。
+                    when (fetched.source) {
+                        FetchSource.NETWORK, FetchSource.RETRY_AFTER_RENEW ->
+                            Logger.net("GET /notifications → 200（${items.size} 条）", "GitHubAPI")
+                        FetchSource.NOT_MODIFIED ->
+                            Logger.net("GET /notifications → 304（${items.size} 条，未变）", "GitHubAPI")
+                        else -> Unit
                     }
                 }
             } finally {
@@ -804,16 +815,15 @@ fun NotificationScreen(
     // ① key 只取「候选集合」，**不能**包含「已取到的预览」—— 否则第一条结果回流就改变 key、
     //    触发 LaunchedEffect 重启并取消整批预取，剩下 11 条永远发不出去（表现为只出 1 条预览）；
     // ② 真正的请求放进页面级 scope 而不是 LaunchedEffect 自己的协程：候选集合因刷新 / 标记已读
-    //    变化时 effect 会被重启，但在跑的这批请求不该跟着被掐断（去重交给 previewRequested）。
+    //    变化时 effect 会被重启，但在跑的这批请求不该跟着被掐断。
+    // 「这条 thread 已经发起过」的去重 M5 起在模块里（按账号，首页预取与页面预取共用一份）。
     LaunchedEffect(previewCandidates) {
-        val fresh = previewCandidates.filter { previewRequested.add(it) }
-        if (fresh.isEmpty()) return@LaunchedEffect
         scope.launch {
             prefetchPreviews(
                 context = context,
                 host = host,
                 token = token,
-                threadIds = fresh,
+                threadIds = previewCandidates,
                 commentUrlOf = { id -> previewUrlById[id] },
             ) { p -> previews = previews + (p.threadId to p) }
         }

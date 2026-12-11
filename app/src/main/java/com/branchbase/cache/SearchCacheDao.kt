@@ -25,6 +25,15 @@ interface SearchCacheDao {
     @Query("SELECT * FROM search_cache WHERE key = :key AND type = :type")
     suspend fun getStale(key: String, type: String): SearchCacheEntity?
 
+    /**
+     * 304 续期：只把 `createdAt` / `expireAt` 推到新窗口，**body 与两列校验值一个字不动**。
+     *
+     * 条件请求命中 304 时零 body（`docs/specs/github-api-ports.md` §4）：不能走「读旧 body 再写回」，
+     * 否则 `etag` / `lastModified` 会被写丢，下一轮又变成无条件请求。返回更新了几行（0 = 条目已被淘汰）。
+     */
+    @Query("UPDATE search_cache SET createdAt = :now, expireAt = :expireAt WHERE key = :key AND type = :type")
+    suspend fun touch(key: String, type: String, now: Long, expireAt: Long): Int
+
     /** 插入或替换缓存 */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: SearchCacheEntity)

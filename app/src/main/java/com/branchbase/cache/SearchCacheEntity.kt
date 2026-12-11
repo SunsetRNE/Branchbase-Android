@@ -35,9 +35,9 @@ data class SearchCacheEntity(
     /**
      * 上一次响应的 `etag` / `last-modified`（条件请求的校验值）。
      *
-     * M1（`docs/specs/github-api-ports.md` §4）只加列：旧行与现有写入路径都是 `null`，
-     * 读/写校验值的口径在 M5（重试强化）接上 —— 带 `If-None-Match` 命中 304 时零 body、
-     * 不计入 primary rate limit。
+     * M1（`docs/specs/github-api-ports.md` §4）只加列；**M5 起读写口径接上**：
+     * `SearchCacheManager.put` 带这两列写、`entry` 带这两列读、`touch`（304 续期）只推窗口不动它们。
+     * 旧行没有就是 `null`，照常读（下一轮不带条件头）。
      */
     val etag: String? = null,
     val lastModified: String? = null,

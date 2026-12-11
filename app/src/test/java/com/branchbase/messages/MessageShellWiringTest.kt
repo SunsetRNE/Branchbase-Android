@@ -71,11 +71,31 @@ class MessageShellWiringTest {
     }
 
     @Test
+    fun `两份实例共用一份读策略`() {
+        // 限流退避按账号全局（用户 2026-12-12 裁决「全读路退避」）：消息与首页两路各自建实例，
+        // 退避窗口与能力降级必须落在同一份策略上，否则首页搜索会在通知被限流时照发请求。
+        assertTrue("两个实例都要传同一份策略", shell.contains("policy = sharedPolicy(app)"))
+        assertTrue("策略要按账号单例", shell.contains("private fun sharedPolicy(app: Context): ReadPolicy"))
+    }
+
+    @Test
+    fun `缓存端口带上校验值与真正的续期`() {
+        // M1 只加了两列 schema；M5 起条件请求靠这三处：读带校验值、写带校验值、304 只推窗口。
+        assertTrue("读要带校验值与落库时刻", shell.contains("manager.entry(key, type"))
+        assertTrue("写要带两列校验值", shell.contains("manager.put(key, type, entry.body, entry.etag, entry.lastModified)"))
+        assertTrue("304 续期不许再靠「读旧 body 再写回」", shell.contains("manager.touch(key, type, nowMs)"))
+    }
+
+    @Test
     fun `薄封装都接到单例上而不是各自持状态`() {
         val guardian = source("src/main/java/com/branchbase/ui/notification/MessageGuardianFacade.kt")
         assertTrue(guardian.contains("MessageShell.sources(context).fetch("))
         assertTrue(guardian.contains("MessageShell.homeSearch(context).fetchSearch("))
         assertTrue("首页首屏进模块前要先做 notif_state 的一次性迁移", guardian.contains("NotifPrefs.ensureMigrated(context)"))
+        assertTrue(
+            "限流退避的剩余秒数要经薄封装给页面（手动刷新据此告知「约 N 秒后再试」）",
+            guardian.contains("MessageShell.sources().policy.backoffRemainingSec()"),
+        )
 
         val snapshot = source("src/main/java/com/branchbase/ui/notification/NotifSnapshotFacade.kt")
         assertTrue(snapshot.contains("MessageShell.sources().snapshot"))

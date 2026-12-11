@@ -1,6 +1,6 @@
 # GitHub API 端口与字段暴露（引擎 → JNI → Kotlin → 模块）
 
-> **状态：M1 已落地（2026-12-11，本机验证；未提交、未真机验）**。对应 [`messages-module-design.md`](messages-module-design.md) §5 的 **M1**；落地实况与偏差见 §9。
+> **状态：M1 已落地（2026-12-11，本机验证；未真机验）**；校验值的读写口径在 **M5（2026-12-12）** 接上（§9 偏差 2）。对应 [`messages-module-design.md`](messages-module-design.md) §5 的 **M1**；落地实况与偏差见 §9。
 > **范围**：只讲「数据端口」这一层 —— Rust 引擎 → JNI → `RustBridge` → 端口接口。不含 OAuth 设备码、不含 git 操作、不含网页会话。
 > **为什么单开一份**：消息模块要成为「可信的权威源」，前提是引擎能把**响应头**交出来 —— 现在 `get_json` 只带 body 回来，
 > 条件请求（304）、限流退避（`Retry-After` / `x-ratelimit-*`）、能力发现（`x-oauth-scopes`）三件事都做不了。
@@ -272,7 +272,11 @@ L1 = [`messages-module-design.md`](messages-module-design.md) §3 的内部 API�
 
 1. **panic 不走信封**：仍由 `jni_guard_string!` 折成旧格式 `ERROR:INTERNAL_PANIC:<payload>`，Kotlin `httpMetaOf` 折成 `code = INTERNAL_PANIC`。
    理由：不为一个导出再开一个守卫宏（panic 边界钉子只认两个宏），旧格式本来就有解析器。
-2. **Room 两列在 M1 只有 schema**：读 / 写校验值的口径在 M5 接上，M1 期间两列恒为 `NULL`（`SearchCacheManager.put` 未改）。
+2. **Room 两列在 M1 只有 schema**：读 / 写校验值的口径留给 M5 —— **M5（2026-12-12）已接上**：
+   `SearchCacheManager.put(key, type, data, etag, lastModified)` 带两列写、`entry(key, type, freshOnly)` 带两列与 `createdAt` 读（先 L1 后 L2，L2 命中回填 L1 时一并带上）、
+   `touch(key, type, now)` 只推 `createdAt` / `expireAt`（body 与两列一个字不动，条目已被淘汰时什么也不做）；`SearchCacheDao` 因此多一个 `UPDATE … SET createdAt / expireAt`。
+   壳的 `MessageShell.RoomCache` 随之把 `CacheEntry.etag` / `lastModified` / `storedAtMs` 如实带出，`touch` 不再靠「读旧 body 再写回」。
+   钉子：`SearchCacheManagerTest` 的「校验值两层往返」与「`touch` 只推窗口」两条。
 
 **本机已知、与本单无关**：`cargo test` 全量有 **40 条 `git::tests` 失败**（libgit2 在本机 proot 下 `rename lockfile → /tmp/…/.git/config` 失败）——
 在**干净的 HEAD worktree** 上跑同一组是同样的 44 通过 / 40 失败，属环境既有，不是本单引入。

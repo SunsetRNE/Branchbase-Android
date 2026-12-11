@@ -1,6 +1,6 @@
 # 消息模块（`:messages`）设计 —— 权威源、端口与批次
 
-> **状态：规格，M1–M4 已落地**（2026-12-11 起草；M1 = 508、M2 = 509、M3 = 510、M4 = 511）。落地进度回写在 §5 批次表；每批一个 versionCode。
+> **状态：规格，M1–M5 已落地**（2026-12-11 起草；M1 = 508、M2 = 509、M3 = 510、M4 = 511、M5 = 512）。落地进度回写在 §5 批次表；每批一个 versionCode。
 > **取数路线不变**：模块只持**策略与状态**，取数实现（引擎 / 缓存 / 凭据 / 偏好）一律由壳经**端口**注入 ——
 > `docs/specs/modules-design.md` §0 第 3 条不改；`:appLite` 的共享层裁决（`.local-plan/BACKLOG.md` C.2「抽 `:core-api`」）不受影响、不依赖它先落地。
 > 引擎侧的字段与 API 暴露另见 [`github-api-ports.md`](github-api-ports.md)；本模块的 `MessageHttp` 按那份的字段表实现。
@@ -202,12 +202,12 @@ interface MessageSearch {
 | 场景 | 现在 | 目标 | 依据 |
 |---|---|---|---|
 | 401 | 按账号单飞续期 → **重试一次**（[message-guardian-design.md](message-guardian-design.md) §4） | 不变；**M4 起六类数据源共用同一份实现**（`source/RequestRenewal.kt` 的 `requestWithRenew`），不再只对 `/notifications` 成立 | 冷启动无条件续期，旧令牌立刻作废，撞 401 是常态 |
-| 403 / 429（限流） | **没有**：落到 `FAILED` | `Retry-After` 优先，否则 `x-ratelimit-reset − now`，钳在 `[5s, 15min]`；退避期内首页一路只读缓存（`SKIPPED_BACKOFF`）；每轮日志带上 `限流 <remaining>/<reset>` | 代码里反复提到 GitHub 二级限流（预览并发 2、富化批间 `delay(150/200)`、批量写间隔 120ms） |
-| 5xx / 传输层 | 没有重试 | **仅幂等 GET**：最多再试 2 次（1s、3s + 抖动）；写操作不重试；401 不走这条 | 避免 hammering；写操作重放有副作用 |
-| 304 | 现在会被引擎折成 `HTTP_304` 错误（`!status.is_success()`） | 正常结局：零 body，`touch` 续期缓存，结局 `NOT_MODIFIED`（authoritative） | 条件请求命中 304 **不计入 primary rate limit**（见 [`github-api-ports.md`](github-api-ports.md) §4） |
-| 轮询间隔 | 成功窗口写死 45s | 成功窗口 = `max(45s, pollIntervalSec)`，上限 5 分钟；**手动刷新（force）不受窗口约束** | GitHub 用 `X-Poll-Interval` 指示允许的轮询间隔，并要求遵守 |
-| 手动刷新撞限流 | 无 | **已裁决（2026-12-12，用户）：尊重 `Retry-After`** —— 不发请求，直接告知「被限流，约 N 秒后再试」；持续硬打可能被封集成 | 479 的口径是「手动刷新真的回源」，但限流不是「回源失败」，是「不该发」 |
-| 单飞 | 只有首页一路有 `inFlight` 布尔 | **按 key 单飞**（路径 / 线程 id），列表 / 预览 / 富化各自合并在飞的同一请求 | 现有 `previewRequested` 集合是页面级去重，进模块后统一 |
+| 403 / 429（限流） | **没有**：落到 `FAILED` | ✅ **M5 已落地（用户 2026-12-12 裁决：全读路退避）**：`Retry-After` 优先，否则 `x-ratelimit-reset − now`，钳在 `[5s, 15min]`，两个头都没有时默认 60s；退避窗口**按账号全局一个**，列表 / 首页两路搜索 / 预览 / 富化 / 安全告警 / run 解析都不发请求（首页一路只读缓存，结局 `SKIPPED_BACKOFF`；写操作不受它挡）；每轮日志带上 `限流 <remaining>/<reset>` 与 `request-id`。**403 要有证据才当限流**（带 `Retry-After` 或剩余配额为 0），否则它只是「没权限」，不能把整个账号退避 15 分钟 | 代码里反复提到 GitHub 二级限流（预览并发 2、富化批间 `delay(150/200)`、批量写间隔 120ms） |
+| 5xx / 传输层 | 没有重试 | ✅ **M5 已落地**：**仅幂等 GET** 最多再试 2 次（1s、3s + 抖动）；写操作不重试（`NotifMutations` 连读策略的符号都不引用，钉子扫源码）；401 不走这条；GraphQL 是 POST，也不重试 | 避免 hammering；写操作重放有副作用 |
+| 304 | 现在会被引擎折成 `HTTP_304` 错误（`!status.is_success()`） | ✅ **M5 已落地**：正常结局 —— 零 body、`touch` 续期缓存、结局 `NOT_MODIFIED`（authoritative）；条件头取缓存条目的 `etag` / `lastModified`；304 但缓存行已被淘汰时当 miss 无条件重取一次；壳的 `SearchCacheManager` 读写这两列的口径一并接上 | 条件请求命中 304 **不计入 primary rate limit**（见 [`github-api-ports.md`](github-api-ports.md) §4） |
+| 轮询间隔 | 成功窗口写死 45s | ✅ **M5 已落地**：成功窗口 = `max(45s, pollIntervalSec)`，上限 5 分钟；**手动刷新（force）不受窗口约束** | GitHub 用 `X-Poll-Interval` 指示允许的轮询间隔，并要求遵守 |
+| 手动刷新撞限流 | 无 | ✅ **M5 已落地（已裁决 2026-12-12，用户：尊重 `Retry-After`）** —— 不发请求、不静默给旧数据，结局 `SKIPPED_BACKOFF` 带 `retryAfterSec`，页面与首页「重试」告知「被限流，约 N 秒后再试」；持续硬打可能被封集成 | 479 的口径是「手动刷新真的回源」，但限流不是「回源失败」，是「不该发」 |
+| 单飞 | 只有首页一路有 `inFlight` 布尔 | ✅ **M5 已落地**：**按 key 单飞**（路径 / 查询串 / 线程 id），列表 / 预览 / 富化各自合并在飞的同一请求；页面级的 `previewRequested` 集合搬进模块（按账号），首页预取与页面预取共用一份 | 现有 `previewRequested` 集合是页面级去重，进模块后统一 |
 | 兜底 | 首页三路 `staleOnFailure = true`；消息页手动刷新不兜底；分页不兜底 | 不变 | 静默给旧数据等于骗人 |
 | 日志 | 每轮一行，tag `消息守护` | 全部六类数据源都记一行：`<能力> ▸ <结局>｜<条数 / 未读>｜HTTP <status>｜限流 <remaining>/<reset>｜request-id`。**M4 已落地**：安全告警 / run 解析 / 写操作各记一行（限流与 request-id 两段随 M5 的响应头策略接上） | 收到日志的人 grep 一个词就能看到全部结局 |
 
@@ -229,7 +229,7 @@ interface MessageSearch {
 | **M2** `:messages` 骨架 | 509 | ✅ **已落地（2026-12-11，本机验证；无行为变化）**：`include(":messages")` + `build.gradle.kts`（文件头写「为什么 / 不搬什么 / 移除步骤 / ABI / 包名」）+ §2 六个端口接口与数据类 + `source/MessageSources.kt` 空实现（**零业务方法**）+ 壳装配 `app/src/main/java/com/branchbase/messages/MessageShell.kt`（引擎 / Room + L1 / 账号表 + 单飞续期 / `notif_state` / `消息守护`）；`:app` 行为零变化、不接任何页面。端口签名仍是 §2 草案，M3 / M4 按真实调用收敛。**是否改变模块 ABI：新增模块，无既有 ABI 变化** | — | `:messages:testDebugUnitTest`（`MessagePortsTest` 4 + `MessageModuleBoundaryTest` 3）绿；`:app` 全量单测数不变；`assembleDebug` 通过 | 删 `include` + 目录 + 壳装配 |
 | **M3** 搬逻辑层 | 510 | ✅ **已落地（2026-12-12，本机验证；未真机验）**：守护 / 快照 / 模型 / 本地状态（已读·丢弃·归档）/ 富化 / 预览搬进模块，IO 改端口注入；壳薄封装换文件名（`MessageGuardianFacade` / `NotifSnapshotFacade` / `NotifStateFacade` / `NotifReviewFacade` / `NotificationPreviewFacade`）；页面调用点零改动（只改 import 与 `MessageGuardian.Source` → `FetchSource` 两处限定名）。用户裁决三条：展示类型用枚举 key 不进模块、`NotifReason` + 壳穷尽 `when`、首页两路搜索的取数由壳注入。**是否改变模块 ABI：是** —— 壳里的 `object` 换成模块的 `class`（跨模块读不到 `internal` → 纯函数钉子随代码搬）；嵌套类型 `Source` / `Fetched` / `Gate` 成模块顶层声明 | M2 | 随搬：`:messages` 的 `MessageGuardianTest` 31 / `NotificationModelsTest` 7 / `NotificationCiFoldTest` 17 / `NotificationReviewStateTest` 24 / `NotificationPreviewLoaderTest` 23 / `NotificationWorkflowDeepLinkTest` 18；新增 `NotifLocalStateTest` 7 / `MessageSnapshotTest` 4 / `NotifPrMetaStoreTest` 5 / `MessageKeysTest` 2。壳留：`NotificationFailureStateTest` / `HomeTodoGuardianWiringTest` / `NotifSnapshotCapTest` / `NotificationUnreadRowCountTest` 5 + 新增 `NotificationPresentationTest` 5 / `MessageShellWiringTest` 6；`JsonNullConventionTest` / `RegexHoistTest` / `LogAnchorsTest` / `ThemeContrastTest` / `CacheIoSourceTest` / `PrefsSplitTest` 的扫描根加 `../messages` | 文件移回 `:app` |
 | **M4** 旁路与写操作收口 | 511 | ✅ **已落地（2026-12-12，本机验证；未真机验）**：安全告警取数（`security/`）/ run 解析（`workflow/`）/ 四种写操作（`mutation/`）进模块；401 自愈抽成 `source/RequestRenewal.kt` 的**一份**实现，六类数据源都经它；写端口收敛成「一次一条」（串行 + 120ms 间隔在模块）；三个壳薄封装 `SecurityAlertFacade` / `WorkflowRunFacade` / `NotifMutationFacade`；页面的乐观更新与回滚状态机留页面。**是否改变模块 ABI：是** —— `MessageRemoteWrites` 的三个方法由 `List<String>` 收敛成单条 `String`；`MessageSources` 多三个实例字段 `security` / `workflow` / `mutations` | M3 | 新增 `:app` 的 `MessageEngineBoundaryTest` 3 条（「消息模块与 `ui/notification/` 里不许出现 `RustBridge.`，壳桥接文件 `MessageShell.kt` 除外」—— 按字面量命中、注释也算）；`:messages` 新增 `SecurityAlertSourceTest` 7 / `WorkflowRunResolverTest` 6 / `NotifMutationsTest` 11；改 3 条旧钉子（`NotificationFailureStateTest` 的「已读失效」改成扫模块、`NotificationUndoAndMarkAllTest` 的 mark-all-read 改成钉薄封装、`MessageShellWiringTest` 补三个薄封装） | 逐条回退接线 |
-| **M5** 重试强化 + 能力字段 | 512 | 403/429 退避、5xx 有限重试、304 策略、按 key 单飞、poll interval、手动刷新撞限流尊重 `Retry-After`（§4，用户 2026-12-12 裁决）、`MessageCapabilities`（§6） | M1 + M4 | `MessageSourcesTest` 新增：限流退避 / 304 续期 / 只重试一次 / 写不重试 / 能力降级与恢复 | 策略常量回退到 M4 口径 |
+| **M5** 重试强化 + 能力字段 | 512 | ✅ **已落地（2026-12-12，本机验证；未真机验）**：读策略层 `source/ReadPolicy.kt`（403/429 退避 —— 用户裁决「全读路退避」；5xx / 传输层有限重试仅幂等 GET；按 key 单飞 `source/SingleFlight.kt`；轮询间隔；条件请求）+ 能力层 `capability/`（`MessageCapabilities` / `CapabilityTracker`）+ `FetchSource` 多 `NOT_MODIFIED` / `SKIPPED_BACKOFF`；壳侧接上缓存校验值读写与真正的 `touch`、304 单记一行日志、限流提示（页面下拉 + 首页「重试」）。**是否改变模块 ABI：是** —— `FetchSource` 多两个枚举值、`Fetched` 多 `retryAfterSec` / `headers`、`MessageSources` 多 `policy` 构造参数与 `capabilities()`、`gateOf` 多一个带默认值的窗口参数、预览 / 富化的顶层函数改收 `ReadPolicy` | M1 + M4 | 规格里叫 `MessageSourcesTest`，仓库里实际是 `:messages` 的 `source/MessageGuardianTest.kt`：31 → **43**（限流退避 / 钳制 / 手动刷新撞限流 / 退避期只读缓存 / 304 续期 / 304 无缓存行重取 / 校验值写回 / 只重试两次 / 轮询间隔与上限 / 同路径单飞 / 能力降级与恢复 / scope 表）；「写不重试」钉在 `mutation/NotifMutationsTest.kt`：11 → **13**（含一条扫源码：写操作层不许出现 `ReadPolicy` / `requestWithRenew` / `SingleFlight`）；`:app` 改 2 条（`NotificationFailureStateTest` 的结局判定与限流提示）+ 新增 4 条（`MessageShellWiringTest` 共用策略 / 缓存端口三件套、`SearchCacheManagerTest` 校验值往返 / `touch` 只推窗口） | 策略常量回退到 M4 口径 |
 | **M6** UI 搬入 | 513 | `NotificationScreen` / `Panel` / `Rail` 搬入；180 个 `R` 引用按 B5c 口径分「独占 / 共享」；`@StringRes` 枚举与 `reasonLabelRes` 改成 key + 壳映射 | M5 | key → `R` 映射钉子（参照 `BrowseTextShellTest`）；`check-i18n --min-coverage 100`；EN 门禁 | 逐文件移回 |
 | **M7** 插件面（L2） | — | 序列化 / IPC / 权限 / 版本化 | task-8 宿主模型拍板 | — | — |
 
@@ -283,6 +283,12 @@ enum class CapabilitySource { SCOPES_HEADER, PROBED, UNKNOWN }
 **ABI 口径**：每批记录是否改变模块 ABI。跨模块读不到 `internal` → 测试随代码搬或转 public；
 跨模块智能转换失效 → 调用点绑局部 `val`；源码扫描钉子**按字面量命中 KDoc**（注释里也不能出现被禁符号名）。
 
+**M5 的 ABI 变化**：`FetchSource` 多 `NOT_MODIFIED`（authoritative）与 `SKIPPED_BACKOFF`；`Fetched` 多 `retryAfterSec` / `headers`；
+`MessageSources` 多一个带默认值的构造参数 `policy: ReadPolicy`（壳让消息与首页两路**共用一份**，退避窗口才按账号全局）与 `capabilities()`；
+`gateOf` 多一个带默认值的 `successWindowMs`；`preview/prefetchPreviews` 与 `review/fetchPrMeta` / `fetchThreadScans` 由收 `MessageHttp` 改成收 `ReadPolicy`；
+`SecurityAlertSource` / `WorkflowRunResolver` 多一个带默认值的 `policy`；新增顶层 `ReadOutcome` / `SkipReason` / `ReadPolicy` / `SingleFlight`（内部）/ `Capability` / `CapabilitySource` / `MessageCapabilities` / `CapabilityTracker`。
+M3 / M4 之前的调用点（壳的薄封装与页面）**一个都没改签名**，除了 `MessageGuardianFacade` 新增的 `backoffRemainingSec()`。
+
 **M4 的 ABI 变化**：`MessageRemoteWrites` 的 `markRead` / `markDone` / `mute` 由 `List<String>` 收敛成单条 `String`
 （串行与间隔是模块的事，批量要逐条成败）；`MessageSources` 多三个实例字段 `security` / `workflow` / `mutations`
 （都在装配点按同一批端口建，壳仍只建一个实例）；新增模块顶层 `NOTIF_BULK_GAP_MS`（120ms）与 `NotifMutation` 枚举。
@@ -308,4 +314,10 @@ M4 之前 `messages/mutation/` 里没有同名声明，所以壳侧只改了私�
 5. **Room 3→4 迁移**：索引名必须与 Room 推导的默认名一致（419 踩过）。
 6. **本机不能编 `.so`**（无 NDK）：M1 只能本机写代码 + `cargo test`；304 / 响应头 / 限流退避的真机行为只能靠 CI 的 beta 包验。
 
-**未验**：本规格所有批次**未落地、未真机验**；§4 的限流退避是**建议口径**，落地前需用户裁决；「手动刷新撞限流」已裁决（2026-12-12：尊重 `Retry-After`）。
+**未验**：M1–M5 全部**未真机验**（本机不能编 `.so`，响应头 / 304 / 限流退避的真机行为只能靠 CI 的 beta 包）。§4 的限流退避已裁决并落地（2026-12-12，用户：建议口径 + **全读路退避**）；「手动刷新撞限流」同批裁决（尊重 `Retry-After`）。
+
+**M5 落地时补的三条口径**（规格原本没写、落地时按判据定的，写在这里免得下一个人重新猜）：
+
+1. **403 要有证据才当限流** —— 只有带 `Retry-After` 或 `x-ratelimit-remaining == 0` 的 403 才退避；裸 403 是「没权限」，进能力层（`CapabilityTracker`）而不是退避层。
+2. **两个头都没有时默认退避 60s**（仍钳在 `[5s, 15min]`）。
+3. **`MessageCapabilities` 的调用方在模块内部**：读策略在发请求前查 `allows(capability)`，降级时一个请求都不发、如实落 `FAILED`（带上那次 403 / 404）；对外快照 `capabilities()` 目前没有壳侧调用方（页面降级留 M6），所以**没有造壳薄封装**。

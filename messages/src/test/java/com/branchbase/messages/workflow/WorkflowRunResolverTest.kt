@@ -5,6 +5,7 @@ import com.branchbase.messages.HttpResult
 import com.branchbase.messages.MessageEnv
 import com.branchbase.messages.MessageHttp
 import com.branchbase.messages.MessageSession
+import com.branchbase.messages.source.ReadPolicy
 import com.branchbase.messages.model.CheckSuiteHint
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -44,7 +45,10 @@ class WorkflowRunResolverTest {
         val logs = mutableListOf<String>()
         var renewCalls = 0
 
-        fun resolver(): WorkflowRunResolver = WorkflowRunResolver(this, this, this)
+        fun resolver(): WorkflowRunResolver = WorkflowRunResolver(
+            this, this, this,
+            policy = ReadPolicy(this, this, this).apply { sleep = {}; jitter = { 0L } },
+        )
 
         override suspend fun get(path: String, conditional: Conditional): HttpResult {
             paths += path

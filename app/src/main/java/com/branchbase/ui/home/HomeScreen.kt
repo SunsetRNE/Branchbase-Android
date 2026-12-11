@@ -1,5 +1,6 @@
 package com.branchbase.ui.home
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -300,6 +301,13 @@ fun HomeScreen(
             launch {
                 assignedWay = loadSearchTodo("assigned", TodoKind.ASSIGNED, "assignee:@me state:open", force)
                     ?: assignedWay
+            }
+        }
+        // M5：手动「重试」撞上限流退避窗口时三路**一个请求都不发**（尊重 `Retry-After`）——
+        // 说清「约 N 秒后再试」，而不是让用户对着旧数字干点。
+        if (force) {
+            MessageGuardian.backoffRemainingSec()?.let {
+                Toast.makeText(context, context.getString(R.string.error_messages_rate_limited, it), Toast.LENGTH_SHORT).show()
             }
         }
         todoLoading = false

@@ -163,6 +163,63 @@ class SearchCacheManagerTest {
         assertNull("没有缓存时返回 null", mgr.getCached("miss", PageCache.TYPE_PROFILE))
     }
 
+    /** M5：条件请求的校验值要能写进去、读出来（两层都带着），否则消息那一路永远发不出条件头。 */
+    @Test
+    fun validatorsRoundTripThroughBothLayers() = runBlocking {
+        val dao = FakeSearchCacheDao()
+        val memory = MemoryCache()
+        val mgr = SearchCacheManager(dao, memory, scope = { "" })
+        mgr.put("k", PageCache.TYPE_NOTIFICATION, "JSON", etag = "W/\"abc\"", lastModified = "Thu, 25 Oct 2012 15:16:27 GMT")
+
+        val fromL2 = mgr.entry("k", PageCache.TYPE_NOTIFICATION)
+        assertEquals("W/\"abc\"", fromL2?.etag)
+        assertEquals("Thu, 25 Oct 2012 15:16:27 GMT", fromL2?.lastModified)
+        assertEquals("JSON", fromL2?.data)
+        assertTrue("落库时刻要带出来（模块的 CacheEntry.storedAtMs）", (fromL2?.createdAt ?: 0L) > 0L)
+
+        // 第二次读走 L1：回填时不能把校验值弄丢
+        val fromL1 = mgr.entry("k", PageCache.TYPE_NOTIFICATION)
+        assertEquals("W/\"abc\"", fromL1?.etag)
+        assertEquals("Thu, 25 Oct 2012 15:16:27 GMT", fromL1?.lastModified)
+
+        dao.rows["old"] = row("old", PageCache.TYPE_NOTIFICATION, "OLD", expireAt = System.currentTimeMillis() - 1)
+        assertNull("只要未过期的：过期条目 freshOnly 读不到", mgr.entry("old", PageCache.TYPE_NOTIFICATION, freshOnly = true))
+        assertEquals("忽略 TTL 时仍读得到", "OLD", mgr.entry("old", PageCache.TYPE_NOTIFICATION)?.data)
+    }
+
+    /** M5：304 续期只推窗口，body 与两列校验值一个字都不动（否则下一轮又变成无条件请求）。 */
+    @Test
+    fun touchRenewsTheWindowWithoutTouchingBodyOrValidators() = runBlocking {
+        val dao = FakeSearchCacheDao()
+        val memory = MemoryCache()
+        val mgr = SearchCacheManager(dao, memory, scope = { "" })
+        val staleAt = System.currentTimeMillis() - 3_600_000L
+        dao.rows["k"] = SearchCacheEntity(
+            key = "k",
+            type = PageCache.TYPE_NOTIFICATION,
+            data = "JSON",
+            createdAt = staleAt,
+            expireAt = staleAt,
+            etag = "W/\"abc\"",
+            lastModified = "Thu, 25 Oct 2012 15:16:27 GMT",
+        )
+
+        val now = System.currentTimeMillis()
+        mgr.touch("k", PageCache.TYPE_NOTIFICATION, now)
+
+        val row = dao.rows.getValue("k")
+        assertEquals("body 不动", "JSON", row.data)
+        assertEquals("etag 不动", "W/\"abc\"", row.etag)
+        assertEquals("lastModified 不动", "Thu, 25 Oct 2012 15:16:27 GMT", row.lastModified)
+        assertEquals(now, row.createdAt)
+        assertEquals(now + SearchCacheManager.ttlFor(PageCache.TYPE_NOTIFICATION), row.expireAt)
+        assertEquals("L1 也要一起续期", "W/\"abc\"", memory.getStale("k", PageCache.TYPE_NOTIFICATION)?.etag)
+
+        // 条目已被淘汰：什么也不做（调用方把 304 当 miss 重新无条件取一次）
+        mgr.touch("gone", PageCache.TYPE_NOTIFICATION, now)
+        assertNull(dao.rows["gone"])
+    }
+
     /**
      * 写入 + 计数 + LRU 淘汰要落在 DAO 的同一次调用里（`@Transaction insertAndTrim`）。
      * 只断言条数：假 DAO 没有真事务，事务性由 `CacheIoSourceTest` 的源码钉子保证。

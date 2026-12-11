@@ -1,6 +1,7 @@
 package com.branchbase.messages
 
 import android.content.Context
+import com.branchbase.cache.CacheRow
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
@@ -11,6 +12,7 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.SessionRepository
 import com.branchbase.core.engineErrorStatus
 import com.branchbase.messages.source.MessageSources
+import com.branchbase.messages.source.ReadPolicy
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.notification.NotifPrefs
 
@@ -46,6 +48,9 @@ object MessageShell {
     @Volatile
     private var homeInstance: MessageSources? = null
 
+    @Volatile
+    private var policy: ReadPolicy? = null
+
     /** `Application.onCreate` 里**最先**调一次：建好单例（只建端口，不发请求、不读设置）。 */
     fun init(context: Context) {
         sources(context)
@@ -77,8 +82,16 @@ object MessageShell {
             prefs = NotifStatePrefs(app),
             env = ShellEnv(app),
             search = BridgeSearch(session),
+            // 消息与首页两路**共用一份读策略**：限流退避窗口按账号全局（用户 2026-12-12 裁决「全读路退避」）
+            policy = sharedPolicy(app),
         )
     }
+
+    /** 两份实例（通知 / 首页搜索）共用的读策略：限流退避 / 能力降级各只有一份状态。 */
+    private fun sharedPolicy(app: Context): ReadPolicy = policy
+        ?: synchronized(this) {
+            policy ?: ReadPolicy(BridgeHttp(ShellSession(app)), ShellSession(app), ShellEnv(app)).also { policy = it }
+        }
 }
 
 /** 会话端口：账号表在进程内的唯一投影 + 按账号单飞续期。 */
@@ -211,35 +224,35 @@ private class BridgeWrites(private val session: MessageSession) : MessageRemoteW
  * 首页两路搜索用 `PageCache.TYPE_HOME`（「首页」，5 分钟）—— **换了类型，旧缓存全成孤儿**。
  * 缓存管理器**懒建**：薄封装（如 `NotifArchive.entries`）会在组合期触发单例创建，那一帧不该顺手打开数据库。
  *
- * ## 三个已知缺口（M5 接校验值读写时一并补）
+ * ## M5：条件请求的三件套接上了
  *
- * - 缓存管理器目前只回 body：`createdAt` 与两列校验值不外露，所以 [CacheEntry.storedAtMs] 只能取**读取时刻**、
- *   `etag` / `lastModified` 恒为 `null`（M1 只加了列，读写口径留给 M5）；
- * - [touch] 只能「读出旧 body 再写回」来续期（条目已被淘汰时什么也不做）。
+ * M1 只加了 `etag` / `lastModified` 两列（schema），读写口径留给 M5。现在：
+ * [put] 带校验值写、[fresh] / [stale] 带校验值与落库时刻读、[touch] 只推窗口不动 body 与校验值
+ * （`SearchCacheManager.entry` / `put` / `touch`）。304 续期因此不再靠「读旧 body 再写回」。
  */
 private class RoomCache(app: Context, private val type: String) : MessageCache {
 
     private val manager by lazy { SearchCacheManager(SearchCacheDatabase.getInstance(app).searchCacheDao()) }
 
-    override suspend fun fresh(key: String): CacheEntry? = entryOf(manager.get(key, type))
+    override suspend fun fresh(key: String): CacheEntry? = entryOf(manager.entry(key, type, freshOnly = true))
 
-    override suspend fun stale(key: String): CacheEntry? = entryOf(manager.getStale(key, type))
+    override suspend fun stale(key: String): CacheEntry? = entryOf(manager.entry(key, type))
 
     override suspend fun put(key: String, entry: CacheEntry) {
-        manager.put(key, type, entry.body)
+        manager.put(key, type, entry.body, entry.etag, entry.lastModified)
     }
 
     override suspend fun touch(key: String, nowMs: Long) {
-        val body = manager.getStale(key, type) ?: return
-        manager.put(key, type, body)
+        manager.touch(key, type, nowMs)
     }
 
     override suspend fun delete(key: String) {
         manager.delete(key)
     }
 
-    private fun entryOf(body: String?): CacheEntry? =
-        body?.let { CacheEntry(body = it, storedAtMs = System.currentTimeMillis()) }
+    private fun entryOf(row: CacheRow?): CacheEntry? = row?.let {
+        CacheEntry(body = it.data, etag = it.etag, lastModified = it.lastModified, storedAtMs = it.createdAt)
+    }
 }
 
 /**

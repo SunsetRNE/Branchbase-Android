@@ -14,6 +14,20 @@ import com.branchbase.ui.log.Logger
 data class CachedValue(val data: String, val fresh: Boolean)
 
 /**
+ * 一条缓存的**完整行**（M5）：body + 条件请求的两列校验值 + 落库时刻。
+ *
+ * 消息模块的缓存端口要靠 `etag` / `lastModified` 发条件请求（`docs/specs/github-api-ports.md` §4）；
+ * `SearchCacheManager` 的老方法只回 body，所以另开这一个。
+ */
+data class CacheRow(
+    val data: String,
+    val etag: String?,
+    val lastModified: String?,
+    val createdAt: Long,
+    val expireAt: Long,
+)
+
+/**
  * 搜索缓存管理器：**两级**（进程内 L1 + Room L2）+ LRU 淘汰 + 分类型过期时间（TTL）。
  *
  * 使用方式（在协程中）：
@@ -170,7 +184,7 @@ class SearchCacheManager(
             Logger.debug(LogCategory.NETWORK, "缓存", "未命中 $k（type=$type）")
             return null
         }
-        memory.put(row.key, row.type, row.data, row.expireAt)
+        backfill(row)
         Logger.debug(LogCategory.NETWORK, "缓存", "L2 命中 $k（已回填 L1）")
         return row.data
     }
@@ -192,7 +206,7 @@ class SearchCacheManager(
             Logger.debug(LogCategory.NETWORK, "缓存", "无缓存可直出 $k（type=$type）")
             return null
         }
-        memory.put(row.key, row.type, row.data, row.expireAt)
+        backfill(row)
         Logger.debug(LogCategory.NETWORK, "缓存", "L2 直出（含过期）$k（已回填 L1）")
         return row.data
     }
@@ -211,7 +225,7 @@ class SearchCacheManager(
             return CachedValue(it.data, it.expireAt > now)
         }
         val row = dao.getStale(k, type) ?: return null
-        memory.put(row.key, row.type, row.data, row.expireAt)
+        backfill(row)
         Logger.debug(LogCategory.NETWORK, "缓存", "L2 直出（${if (row.expireAt > now) "新鲜" else "已过期"}）$k（已回填 L1）")
         return CachedValue(row.data, row.expireAt > now)
     }
@@ -222,16 +236,16 @@ class SearchCacheManager(
         val k = scoped(key)
         if (memory.get(k, type, now) != null) return true
         val row = dao.get(k, type, now) ?: return false
-        memory.put(row.key, row.type, row.data, row.expireAt)
+        backfill(row)
         return true
     }
 
     /** 写入缓存：L1 与 L2 同时写，并按需做 LRU 淘汰 / 过期清理。 */
-    suspend fun put(key: String, type: String, data: String) {
+    suspend fun put(key: String, type: String, data: String, etag: String? = null, lastModified: String? = null) {
         val now = System.currentTimeMillis()
         val expireAt = now + ttlFor(type)
         val k = scoped(key)
-        memory.put(k, type, data, expireAt)
+        memory.put(k, type, data, expireAt, etag, lastModified, now)
         // 写入 + 计数 + 淘汰在 DAO 的 @Transaction 里一次完成（419：此前是三次独立事务）
         dao.insertAndTrim(
             SearchCacheEntity(
@@ -240,10 +254,53 @@ class SearchCacheManager(
                 data = data,
                 createdAt = now,
                 expireAt = expireAt,
+                etag = etag,
+                lastModified = lastModified,
             ),
             MAX_ENTRIES,
         )
         sweepIfDue(now)
+    }
+
+    /**
+     * 读一条**完整行**（含 `etag` / `lastModified` / `createdAt`）：L1 → L2，L2 命中回填 L1。
+     *
+     * @param freshOnly `true` = 只要未过期的（等同 [get]）；`false` = 忽略 TTL（等同 [getStale]）。
+     */
+    suspend fun entry(key: String, type: String, freshOnly: Boolean = false): CacheRow? {
+        val now = System.currentTimeMillis()
+        val k = scoped(key)
+        val cached = if (freshOnly) memory.get(k, type, now) else memory.getStale(k, type)
+        if (cached != null) {
+            return CacheRow(cached.data, cached.etag, cached.lastModified, cached.createdAt, cached.expireAt)
+        }
+        val row = (if (freshOnly) dao.get(k, type, now) else dao.getStale(k, type)) ?: return null
+        backfill(row)
+        return CacheRow(row.data, row.etag, row.lastModified, row.createdAt, row.expireAt)
+    }
+
+    /**
+     * 304 续期：把这一条的 TTL 窗口推到 `now + ttlFor(type)`，**body 与两列校验值不动**。
+     *
+     * 条目已被淘汰时什么也不做（调用方把 304 当 miss 重新无条件取一次）。
+     */
+    suspend fun touch(key: String, type: String, now: Long = System.currentTimeMillis()) {
+        val k = scoped(key)
+        val cached = memory.getStale(k, type)
+        val expireAt = now + ttlFor(type)
+        if (cached != null) {
+            memory.put(k, type, cached.data, expireAt, cached.etag, cached.lastModified, now)
+            dao.touch(k, type, now, expireAt)
+            return
+        }
+        val row = dao.getStale(k, type) ?: return
+        memory.put(k, type, row.data, expireAt, row.etag, row.lastModified, now)
+        dao.touch(k, type, now, expireAt)
+    }
+
+    /** L2 命中后回填 L1（校验值与落库时刻一并带上，否则 L1 会把条件请求的校验值弄丢）。 */
+    private fun backfill(row: SearchCacheEntity) {
+        memory.put(row.key, row.type, row.data, row.expireAt, row.etag, row.lastModified, row.createdAt)
     }
 
     /**

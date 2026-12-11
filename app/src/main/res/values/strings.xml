@@ -931,6 +931,7 @@
     <string name="action_refresh_messages">刷新消息</string>
     <string name="action_complete_selected">完成所选（%1$s 条）</string>
     <string name="error_messages_load_failed">消息加载失败</string>
+    <string name="error_messages_rate_limited">被限流，约 %1$d 秒后再试</string>
     <string name="note_archived_here">批量「完成」后的消息会归档到这里。</string>
     <string name="action_mark_as_read">标记为已读</string>
     <string name="hint_swipe_right_same">右滑同效</string>

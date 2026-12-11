@@ -49,7 +49,18 @@ class MemoryCache(
         private fun bytesOf(data: String): Long = data.length * 2L
     }
 
-    class Entry(val type: String, val data: String, val expireAt: Long) {
+    /**
+     * 一条 L1 条目。`etag` / `lastModified` / `createdAt` 是 M5 接上的条件请求三件套
+     * （L2 的 `search_cache` 表早就有前两列，M1 只加了 schema）。
+     */
+    class Entry(
+        val type: String,
+        val data: String,
+        val expireAt: Long,
+        val etag: String? = null,
+        val lastModified: String? = null,
+        val createdAt: Long = 0L,
+    ) {
         internal val bytes: Long = bytesOf(data)
     }
 
@@ -82,10 +93,18 @@ class MemoryCache(
     }
 
     /** 写入（含覆盖）：同时维护字节计数与 LRU 顺序。 */
-    fun put(key: String, type: String, data: String, expireAt: Long) {
+    fun put(
+        key: String,
+        type: String,
+        data: String,
+        expireAt: Long,
+        etag: String? = null,
+        lastModified: String? = null,
+        createdAt: Long = 0L,
+    ) {
         synchronized(this) {
             map.remove(key)?.let { bytes -= it.bytes }
-            val e = Entry(type, data, expireAt)
+            val e = Entry(type, data, expireAt, etag, lastModified, createdAt)
             map[key] = e
             bytes += e.bytes
             trim()

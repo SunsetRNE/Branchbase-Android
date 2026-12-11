@@ -17,7 +17,8 @@ import com.branchbase.messages.MessageSession
  *
  * - 只在 401 时续期，**最多重试一次**（续期后仍 401 = 令牌被吊销，再打只是 hammering）；
  * - 续回来的还是同一枚令牌时不重试（那只会再 401 一次）；
- * - 写操作不走这里（重放有副作用 —— 规格 §4「写操作不重试」）。
+ * - 写操作不走这里（重放有副作用 —— 规格 §4「写操作不重试」）；
+ * - 5xx / 传输层的有限重试也不在这里：它在 [ReadPolicy] 里、且**只对幂等 GET** 生效（401 不走那条）。
  */
 internal data class RenewedRequest(val result: HttpResult, val retried: Boolean)
 
