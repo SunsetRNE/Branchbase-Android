@@ -313,21 +313,6 @@ object BranchbaseIcons {
                 }
             }
         }
-        val Bookmark: ImageVector by lazy {
-            materialIcon(name = "Filled.Bookmark") {
-                materialPath {
-                    moveTo(17.0f, 3.0f)
-                    horizontalLineTo(7.0f)
-                    curveToRelative(-1.1f, 0.0f, -1.99f, 0.9f, -1.99f, 2.0f)
-                    lineTo(5.0f, 21.0f)
-                    lineToRelative(7.0f, -3.0f)
-                    lineToRelative(7.0f, 3.0f)
-                    verticalLineTo(5.0f)
-                    curveToRelative(0.0f, -1.1f, -0.9f, -2.0f, -2.0f, -2.0f)
-                    close()
-                }
-            }
-        }
         val BrightnessAuto: ImageVector by lazy {
             materialIcon(name = "Filled.BrightnessAuto") {
                 materialPath {
@@ -1824,30 +1809,6 @@ object BranchbaseIcons {
                 }
             }
         }
-        val Merge: ImageVector by lazy {
-            materialIcon(name = "Filled.Merge") {
-                materialPath {
-                    moveTo(6.41f, 21.0f)
-                    lineTo(5.0f, 19.59f)
-                    lineToRelative(4.83f, -4.83f)
-                    curveToRelative(0.75f, -0.75f, 1.17f, -1.77f, 1.17f, -2.83f)
-                    verticalLineToRelative(-5.1f)
-                    lineTo(9.41f, 8.41f)
-                    lineTo(8.0f, 7.0f)
-                    lineToRelative(4.0f, -4.0f)
-                    lineToRelative(4.0f, 4.0f)
-                    lineToRelative(-1.41f, 1.41f)
-                    lineTo(13.0f, 6.83f)
-                    verticalLineToRelative(5.1f)
-                    curveToRelative(0.0f, 1.06f, 0.42f, 2.08f, 1.17f, 2.83f)
-                    lineTo(19.0f, 19.59f)
-                    lineTo(17.59f, 21.0f)
-                    lineTo(12.0f, 15.41f)
-                    lineTo(6.41f, 21.0f)
-                    close()
-                }
-            }
-        }
         val Menu: ImageVector by lazy {
             materialIcon(name = "Filled.Menu") {
                 materialPath {
@@ -1868,6 +1829,30 @@ object BranchbaseIcons {
                     horizontalLineToRelative(18.0f)
                     lineTo(21.0f, 6.0f)
                     lineTo(3.0f, 6.0f)
+                    close()
+                }
+            }
+        }
+        val Merge: ImageVector by lazy {
+            materialIcon(name = "Filled.Merge") {
+                materialPath {
+                    moveTo(6.41f, 21.0f)
+                    lineTo(5.0f, 19.59f)
+                    lineToRelative(4.83f, -4.83f)
+                    curveToRelative(0.75f, -0.75f, 1.17f, -1.77f, 1.17f, -2.83f)
+                    verticalLineToRelative(-5.1f)
+                    lineTo(9.41f, 8.41f)
+                    lineTo(8.0f, 7.0f)
+                    lineToRelative(4.0f, -4.0f)
+                    lineToRelative(4.0f, 4.0f)
+                    lineToRelative(-1.41f, 1.41f)
+                    lineTo(13.0f, 6.83f)
+                    verticalLineToRelative(5.1f)
+                    curveToRelative(0.0f, 1.06f, 0.42f, 2.08f, 1.17f, 2.83f)
+                    lineTo(19.0f, 19.59f)
+                    lineTo(17.59f, 21.0f)
+                    lineTo(12.0f, 15.41f)
+                    lineTo(6.41f, 21.0f)
                     close()
                 }
             }

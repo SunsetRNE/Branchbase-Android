@@ -253,6 +253,12 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    **真机已验**（用户 2026-12-11 自行安装 `2.1.2-20261211-1757-7d9bb8a-Beta`：轨道三种状态、抽屉、长按提示）。**未验**：轨道溢出滚动渐隐、抽屉段内滚动（这台机触发不了）、深色、英文界面、TalkBack。
    按批准稿，「过往 Issue」与「存为视图」入口不在抽屉里（底层存储与已存数据未动），去向待定。规格见 [`docs/specs/prototypes/notif-list-rail.md`](prototypes/notif-list-rail.md)。
 
+⑪ **图标清单同步：删掉已无引用的 `Filled.Bookmark`**（2026-12-11，versionCode 506）：
+   505 把「存为视图」入口从抽屉移走，`Filled.Bookmark` 失去最后一个引用，`BranchbaseIconsInventoryTest` 的「名单里的图标没有任何引用」在 CI 上拦住
+   （`android` 门禁红；本地当时只跑了消息页那几支钉子，没跑到它）。按钉子给的出路处理：用 `tools/icons/generate.py`（扫 `app` + `:ui-kit` + `:feature-browse` 三处源码）
+   重新生成 `BranchbaseIcons.kt`（116 → 115 个），inventory / `expectedNodes` 各删一行、冻结数改 115。生成脚本按名字排序，`Filled.Merge` 的位置随之挪了一段，图标本身逐字不变。
+   验收：`BranchbaseIconsInventoryTest` 本地全绿。
+
 ### 2.1.0
 
 `v2.1.0` 正式版：把 v2.0.2 之后（**470–496**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
@@ -2529,7 +2535,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：505 → 424）
+## 三、`versionCode` 流水（当前：506 → 424）
+
+- **506**：**图标清单同步：删掉已无引用的 `Filled.Bookmark`** —— 505 把「存为视图」入口移走后它失去最后一个引用，`BranchbaseIconsInventoryTest` 在 CI 拦住（`android` 门禁红）；
+  用 `tools/icons/generate.py` 重新生成 `BranchbaseIcons.kt`（116 → 115 个）并同步 inventory / `expectedNodes` / 冻结数。见 §二 2.1.2 ⑪。
+  **只 +1**：一处钉子同步，不抬 `versionName`。
 
 - **505**：**消息页筛选重设计：顶栏扩展常驻槽（横轨）+ 三段抽屉**（用户 2026-12-11 裁决「四段合成一个抽屉、砍掉分段控件 / 排序与分组算呈现 /
   顶栏加扩展常驻槽 / 轨道列表是预设口径，与抽屉两层 / 溢出横向滚动渐隐 / 只做一版最佳原型」）——
