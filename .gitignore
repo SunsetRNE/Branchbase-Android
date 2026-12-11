@@ -37,6 +37,7 @@ local.properties
 /ui-kit/build/
 /feature-browse/build/
 /core-json/build/
+/messages/build/
 # .so 原生库产物（CI 交叉编译后提交到 beta 分支，main 不保留）
 /app/src/main/jniLibs/
 

@@ -50,17 +50,20 @@ fun parseHttpMetaEnvelope(raw: String?): HttpMetaResult? {
         val o = JSONObject(text)
         if (!o.has("status")) return@runCatching null
         val status = if (o.isNull("status")) null else o.optInt("status").takeIf { it > 0 }
-        val body = if (o.isNull("body")) null else o.optString("body")
+        // 四个字符串字段一律走 optNonNullString（JSON null 约定的唯一入口，`:app` 的
+        // JsonNullConventionTest 扫「全仓 0 处裸 optString」）：JSON null 时给空串而不是字面量 "null"。
+        // 三个有 isNull 守卫的字段结果与原先逐字相同；headers 里若真出现 null 值，从 "null" 变成 ""。
+        val body = if (o.isNull("body")) null else o.optNonNullString("body")
         val headers = LinkedHashMap<String, String>()
         o.optJSONObject("headers")?.let { h ->
-            h.keys().forEach { k -> headers[k.lowercase()] = h.optString(k) }
+            h.keys().forEach { k -> headers[k.lowercase()] = h.optNonNullString(k) }
         }
         HttpMetaResult(
             status = status,
             body = body,
             headers = headers,
-            code = if (o.isNull("code")) null else o.optString("code").takeIf { it.isNotEmpty() },
-            message = if (o.isNull("message")) null else o.optString("message").takeIf { it.isNotEmpty() },
+            code = if (o.isNull("code")) null else o.optNonNullString("code").takeIf { it.isNotEmpty() },
+            message = if (o.isNull("message")) null else o.optNonNullString("message").takeIf { it.isNotEmpty() },
         )
     }.getOrNull()
 }

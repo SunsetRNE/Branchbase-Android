@@ -301,6 +301,28 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    在干净 HEAD worktree 上同样 44 通过 / 40 失败（libgit2 在本机 proot 下 `rename lockfile` 失败），与本单无关。
    规格里留了一条待裁决：手动刷新撞限流时是否尊重 `Retry-After`（不发请求、直接告知约 N 秒后再试）。
 
+⑭ **消息权威源 M2：`:messages` 模块骨架 —— 六个注入端口 + 壳装配，不搬代码**（2026-12-11，versionCode 509）：
+   本单只建骨架（搬代码是 M3），`:app` **行为零变化**。规格是唯一真源：[`docs/specs/messages-module-design.md`](messages-module-design.md) §1 / §2 / §5 / §8。
+   ① 模块与依赖：`settings.gradle.kts` 加 `include(":messages")` + 注释（职责 / 依赖方向 / 移除步骤，与既有九个模块同格式）；`messages/build.gradle.kts`
+   用 `alias(libs.plugins.android.library)`（AGP 9 内置 Kotlin，不挂 compose 编译器插件）、`namespace = "com.branchbase.messages"`、compileSdk 36 / minSdk 24 与 `:core-json` 对齐、
+   依赖 `:core-json`、单测补 junit + 真实 `org.json`（android.jar 里的 `org.json` 在 JVM 单测是空壳）；`.gitignore` 加 `/messages/build/`。包名 `com.branchbase.messages`，与 `:app` 的 `com.branchbase.ui.notification` 不 split。
+   ② 端口：规格 §2 的六个接口原样落地 —— `MessageHttp`（`HttpResult` / 十个头的 `HttpHeaders` / `Conditional`；**304 是正常结局**）+ `MessageRemoteWrites`（与读分开，将来 L2 按读 / 写授权）+
+   `MessageCache`（`fresh` / `stale` / `put` / `touch` / `delete`）+ `MessageSession`（`accountKey` / `host` / `token` / `renew(seenToken)` / `scopes()`）+ `MessagePrefs` + `MessageEnv`；
+   `source/MessageSources.kt` 只持有六个端口、**没有任何业务方法** —— 不预先发明没有调用方的 API（434 造了 5 个接口、466 整组删的教训）。
+   ③ 壳装配 `app/src/main/java/com/branchbase/messages/MessageShell.kt`（文件名与模块不同名，避免同包同名生成重复 facade —— B2b / 445 踩过）：网络读写接引擎桥接（读走 M1 的新导出，
+   老 `.so` 缺符号时回退老导出，那一路**拿不到任何响应头**）、缓存接 Room + 进程内 L1、会话接账号表 + 按账号单飞续期、偏好接 `notif_state`、环境接系统时钟 / 「预加载」开关 / `消息守护` 日志锚点。
+   **不接任何页面、不改任何现有调用点。**
+   ④ 顺带修 M1 留下的红灯：M1 落在 `:core-json` 的 `HttpMetaEnvelope.kt` 有 4 处裸 `optString`，被 `:app` 的 `JsonNullConventionTest`「全仓 0 处裸 `optString`」扫描抓住
+   （508 只跑过定向五支，没暴露）。改成 `optNonNullString`：三个有 `isNull` 守卫的字段结果逐字相同；`headers` 里若真出现 JSON `null`，从字面量 `"null"` 变成空串（引擎不会发 null 头值）。
+   ⑤ 钉子：`:messages` 新增 `MessagePortsTest` 4 条（304 是正常结局 / 缺失的头是 `null` / 默认值 / 装配点原样持有六个端口）与 `MessageModuleBoundaryTest` 3 条
+   （模块源码不出现实现符号 —— 按字面量命中，注释也算；不 import Android / Compose / 壳的包；扫描根非空）。
+   ⑥ 验收：`:messages:testDebugUnitTest` **7 / 0**；`:core-json:testDebugUnitTest` **25 / 0**（与 M1 同数）；`:app:testDebugUnitTest` 全量 **1750 / 0 / 1**
+   （508 时是 1750 / **1** / 1，红的就是 ④ 那条；`app/src/test` 与 508 逐字节相同）；`assembleDebug` 通过。
+   **是否改变模块 ABI**：新增模块，**无既有 ABI 变化**；端口签名是规格 §2 的草案，M3 / M4 按真实调用收敛。
+   ⑦ 已知缺口（不是本单引入）：壳的缓存适配目前只能回 body —— `CacheEntry.storedAtMs` 取读取时刻、`etag` / `lastModified` 恒为 `null`、`touch` 靠「读旧 body 再写回」续期
+   （缓存管理器不外露 `createdAt` 与两列校验值，读写口径留给 M5）；写操作适配**不带批量间隔**（串行 + 120ms 是模块的限流保护，M4 接）；`notif_state` 的一次性迁移仍在壳里、仍是调用方的事。
+   **未验**：真机（本单无行为变化，不涉及）。规格里仍留一条待裁决：手动刷新撞限流时是否尊重 `Retry-After`。
+
 ### 2.1.0
 
 `v2.1.0` 正式版：把 v2.0.2 之后（**470–496**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
@@ -2577,7 +2599,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：508 → 424）
+## 三、`versionCode` 流水（当前：509 → 424）
+
+- **509**：**消息权威源 M2：`:messages` 模块骨架** —— `include` + `build.gradle.kts` + 规格 §2 的六个端口接口与数据类 + `MessageSources` 空实现（零业务方法）
+  + 壳装配 `MessageShell.kt`（网络 / 缓存 / 会话 / 偏好 / 环境五个适配；`:app` 行为零变化，不接任何页面、不改任何现有调用点）；顺带修掉 M1 落在 `:core-json` 的 4 处裸 `optString`
+  （`JsonNullConventionTest` 扫到的红灯，508 只跑定向五支没暴露）。新增 `:messages` 的 `MessagePortsTest` 4 条 + `MessageModuleBoundaryTest` 3 条。见 §二 2.1.2 ⑭。
+  **只 +1**：模块骨架（不搬代码），不抬 `versionName`。
 
 - **508**：**消息权威源 M1：引擎侧响应头透出与条件请求** —— 新增 `nativeGetJsonWithMeta`（JSON 信封：状态码 / body / 十个响应头白名单 / 稳定码；**304 是正常结局**），
   老导出零改动、不改任何调用点；`:core-json` 新增信封解析，`RustBridge.getJsonWithMeta` 老 `.so` 缺符号返回 `null`；`search_cache` 3 → 4 加 `etag` / `lastModified` 两列（显式迁移，不清库）。

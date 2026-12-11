@@ -434,6 +434,10 @@ dependencies {
     // 包名仍是 com.branchbase.core（split package，推迟到 :appLite 批收敛），:app 的 import 一行未改。
     implementation(project(":core-json"))
 
+    // 消息能力的逻辑层常驻模块（M2 骨架：规格 §2 的六个注入端口 + MessageSources 空实现）：
+    // :app 只提供端口实现（网络 / 写操作 / 缓存 / 会话 / 偏好 / 环境），见 messages/MessageShell.kt。
+    implementation(project(":messages"))
+
     // core library desugaring：Sora Editor 的 language-textmate 要求
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
