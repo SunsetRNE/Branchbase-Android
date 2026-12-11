@@ -1387,7 +1387,7 @@
     <string name="action_close_panel">关闭面板</string>
     <string name="action_close_filter_panel">关闭筛选面板</string>
     <string name="action_reset">重置</string>
-    <string name="label_past_issues">过往讨论</string>
+    <string name="label_past_issues">过往 Issue</string>
     <string name="label_time_range">时间范围</string>
     <string name="label_selected">已选 %1$s</string>
     <string name="action_select_all">全选</string>
@@ -1736,6 +1736,14 @@
     <string name="notif_list_subscribed">订阅通知</string>
     <string name="notif_list_assigned_issue">被分派给我的议题</string>
     <string name="label_notif_list_rail">扩展常驻槽</string>
+    <string name="action_save_task">存为待办任务</string>
+    <string name="hint_task_name">任务名称（如「待我审批」）</string>
+    <string name="toast_task_saved">已存为待办任务「%1$s」</string>
+    <string name="toast_task_deleted">已删除待办任务「%1$s」</string>
+    <string name="error_task_name_empty">先给这个任务起个名字</string>
+    <string name="action_rename">改名</string>
+    <string name="state_no_past_issues">没有过往 Issue</string>
+    <string name="note_no_past_issues">标记完成的 Issue / PR 会收在这里。</string>
     <string name="notif_range_today">今天</string>
     <string name="notif_range_three_days">近 3 天</string>
     <string name="notif_range_week">近 7 天</string>

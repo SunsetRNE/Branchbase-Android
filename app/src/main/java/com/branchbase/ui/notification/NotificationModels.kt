@@ -552,6 +552,14 @@ enum class NotifList(@StringRes val labelRes: Int) {
 
     /** 被指派给我的 Issue（`assign` ∧ `Issue`）。 */
     ASSIGNED_ISSUE(R.string.notif_list_assigned_issue),
+
+    /**
+     * 过往 Issue：本地归档里处理过的 Issue / PR。
+     *
+     * 它**不是一条判定**，而是另一套数据源（主列表换成归档条目，抽屉的分类与参数不参与），
+     * 所以 [matchesList] 对它恒真 —— 走普通管线的旁路（计数等）不会因此出错。
+     */
+    PAST_ISSUE(R.string.label_past_issues),
 }
 
 /** 一条通知是否落在某个功能列表里（纯函数，钉子见 `NotificationListTest`）。`null` = 没有应用列表。 */
@@ -560,6 +568,8 @@ fun matchesList(n: Notification, list: NotifList?): Boolean = when (list) {
     NotifList.PR -> n.subjectType == "PullRequest"
     NotifList.SUBSCRIBED -> n.reason == "subscribed"
     NotifList.ASSIGNED_ISSUE -> n.reason == "assign" && n.subjectType == "Issue"
+    // 另一套数据源，见 [NotifList.PAST_ISSUE]
+    NotifList.PAST_ISSUE -> true
 }
 
 /** 时间范围（客户端过滤，基于 `updated_at`）。 */

@@ -58,10 +58,18 @@ class NotificationListTest {
     }
 
     @Test
-    fun `未知 reason 与未知类型不落进任何列表`() {
+    fun `未知 reason 与未知类型不落进任何按判定筛的列表`() {
         val unknown = n(reason = "future_reason", type = "FutureType")
-        NotifList.entries.forEach { list ->
+        // 「过往 Issue」不是判定（另一套数据源），不参与这条
+        NotifList.entries.filter { it != NotifList.PAST_ISSUE }.forEach { list ->
             assertFalse(list.name, matchesList(unknown, list))
         }
+    }
+
+    @Test
+    fun `过往 Issue 不是判定：任何通知都算通过`() {
+        // 它是另一套数据源（主列表换成归档条目），matchesList 恒真只为让计数等旁路不出错
+        assertTrue(matchesList(n(), NotifList.PAST_ISSUE))
+        assertTrue(matchesList(n(reason = "future_reason", type = "FutureType"), NotifList.PAST_ISSUE))
     }
 }

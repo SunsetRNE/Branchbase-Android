@@ -22,7 +22,7 @@ import org.junit.Test
  *
  * ## 输入框文件的三个归属（[@Test] `everyInputFileDeclaresItsImeOwner`）
  *
- * 全仓 22 个含输入框的文件，按「输入框落在哪个窗口」分三类：
+ * 全仓 23 个含输入框的文件，按「输入框落在哪个窗口」分三类：
  * 1. [HOSTED_PAGES]：Activity 组合树里的页面 → 根宿主 `ImeContentHost` 统一 `imePadding()`；
  * 2. [DIALOG_WINDOW_FILES]：自绘对话框窗口（`CardDrawer` / `ModalBottomSheet`）→ 容器自己补；
  * 3. [SYSTEM_DIALOG_FILES]：Material `AlertDialog` 里的输入（窗口 `decorFitsSystemWindows=true`，
@@ -214,7 +214,7 @@ class ImeInsetsTest {
         /** 输入框调用：排除 `innerTextField(`（那是 BasicTextField 的 decorationBox 回调，不是输入框）。 */
         val TEXT_FIELD = Regex("""(?<!inner)(?:OutlinedTextField|BasicTextField|TextField)\(""")
 
-        /** 21 个含输入框的源文件（相对 `src/main` 的路径）。 */
+        /** 23 个含输入框的源文件（相对 `src/main` 的路径）。 */
         val EXPECTED_INPUT_FILES = listOf(
             "src/main/java/com/branchbase/ui/auth/LoginScreens.kt",
             "src/main/java/com/branchbase/ui/decision/CollabScreens.kt",
@@ -222,6 +222,7 @@ class ImeInsetsTest {
             "src/main/java/com/branchbase/ui/decision/SyncDecisionScreens.kt",
             "src/main/java/com/branchbase/ui/log/LogScreen.kt",
             "src/main/java/com/branchbase/ui/notification/NotificationPanel.kt",
+            "src/main/java/com/branchbase/ui/notification/NotificationScreen.kt",
             "src/main/java/com/branchbase/ui/profile/LocalRepoUi.kt",
             "src/main/java/com/branchbase/ui/profile/ProfileEditScreen.kt",
             "src/main/java/com/branchbase/ui/profile/ProfileScreen.kt",
@@ -287,6 +288,8 @@ class ImeInsetsTest {
          * 再叠加 `imePadding()` 会和系统的位移重复。
          */
         val SYSTEM_DIALOG_FILES = setOf(
+            // 消息页的「任务改名」弹窗（NotificationScreen.kt）
+            "src/main/java/com/branchbase/ui/notification/NotificationScreen.kt",
             "src/main/java/com/branchbase/ui/repository/BranchManageScreen.kt",
             "src/main/java/com/branchbase/ui/repository/GitRailPushFlow.kt",
             "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt",

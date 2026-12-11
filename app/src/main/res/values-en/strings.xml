@@ -1730,6 +1730,14 @@
     <string name="notif_list_subscribed">Subscriptions</string>
     <string name="notif_list_assigned_issue">Issues assigned to me</string>
     <string name="label_notif_list_rail">Pinned lists</string>
+    <string name="action_save_task">Save as task</string>
+    <string name="hint_task_name">Task name (e.g. Awaiting my review)</string>
+    <string name="toast_task_saved">Saved as task "%1$s"</string>
+    <string name="toast_task_deleted">Deleted task "%1$s"</string>
+    <string name="error_task_name_empty">Give this task a name first</string>
+    <string name="action_rename">Rename</string>
+    <string name="state_no_past_issues">No past issues</string>
+    <string name="note_no_past_issues">Completed issues and PRs are collected here.</string>
     <string name="notif_range_today">Today</string>
     <string name="notif_range_three_days">Last 3 days</string>
     <string name="notif_range_week">Last 7 days</string>

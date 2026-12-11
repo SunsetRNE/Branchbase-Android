@@ -259,6 +259,26 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    重新生成 `BranchbaseIcons.kt`（116 → 115 个），inventory / `expectedNodes` 各删一行、冻结数改 115。生成脚本按名字排序，`Filled.Merge` 的位置随之挪了一段，图标本身逐字不变。
    验收：`BranchbaseIconsInventoryTest` 本地全绿。
 
+⑫ **扩展常驻槽补上「过往 Issue」与「存为待办任务」，并修掉溢出时整条轨道被擦成空白**（2026-12-11，versionCode 507，用户裁决「保存入口放抽屉右上角 / 任务图标是名字首字 / 长按出改名删除 / 过往 Issue 主列表直接列归档、抽屉参数不参与」）：
+   轨道从右往左变成三段：预设列表 → 过往 Issue → 待办任务。**待办任务**是一套手动参数的快照（分类 / 关注点 / 类型 / 标签 / 里程碑 / 时间 / 排序），
+   沿用旧「保存视图」的键 `notif_views:<账号>`（已存的视图变成任务）；抽屉右上角多一枚书签按钮，点开在抽屉里展开一行命名框（预填当前口径、空名提示、同名覆盖），
+   轨道上是名字首字的文字牌，长按出「改名 / 删除」（系统 `AlertDialog` 改名）。**过往 Issue** 是另一套数据源：主列表换成 `NotifArchive` 里 Issue / PR 的条目（按时间倒序，
+   行上只有「打开」与「恢复未读」），`matchesList` 对它恒真、抽屉的分类与参数不参与，空态是「没有过往 Issue」。
+   轨道上那一枚的名字沿用 `label_past_issues`，中文由「过往讨论」改成「过往 Issue」（与 `tools/i18n/strings.tsv` 里那一行一致；这个键现在只有轨道在用，没有另加新键）。
+   **真机复验时发现并修掉的 bug**：轨道一展开图标闪一下就没了、整条空白（按钮其实一直是展开态）。用户录屏逐帧：第 95–96 帧五枚都在，
+   第 97 帧起内容宽度超过可见区、滚动开始，3 帧内被擦光 —— 505 那版只有三枚、360dp 上正好放得下，**溢出渐隐第一次真正生效**。
+   两处写反：① 渐隐写在 `horizontalScroll` **里面**，它量到的是内容宽度（170dp）而不是可见区（124dp），渐隐贴在内容两端；
+   ② 两端渐变的端点色也写反了 —— `DstIn` 是把整层乘上源 alpha、矩形之外取渐变的**端点色**，该保留的那一侧端点透明，整层都被擦掉。
+   修法：渐隐移到滚动外面、端点色写正（与 `SideRail` 的竖向渐隐逐字同一套写法）。
+   钉子：新增 `NotifListRailFadeTest` 3 条（渐隐在滚动外面 / 两端端点色 / 与侧轨同一套）；`NotificationListTest` +1 条；`ImeInsetsTest` 的输入框清单加 `NotificationScreen.kt`（归系统 `AlertDialog`）；
+   `Filled.Bookmark` 重新被引用，图标生成文件与清单回到 116 个。
+   验收：全量 `:app:testDebugUnitTest` **1749 / 0 / 1**（汇总里那 9 条失败是 `:translate` 模块 12-07 的旧报告，不在本次运行内）、`check-i18n --min-coverage 100` 通过、`assembleDebug` 通过；无 Rust 改动。
+   **真机已验**（debug 包 `2.1.2-20261211-1955-f5cdede`，360×792dp，4px = 1dp）：展开后五枚图标全部画出、停在最右、左端 32dp 渐隐，滚到最左任务牌完整而右端渐隐；
+   各槽命中区 136px = **34dp 一格**（轨道按钮 ↔ 筛选仍是 34dp）；应用任务后只剩任务牌、筛选角标 2 → 3，再点取消角标回 2；长按出菜单；改名弹窗预填并全选、改名后牌上的首字跟着变；删除后轨道回到四枚预设；
+   过往 Issue 应用后主列表换成归档数据源（本账号无归档 → 空态），再点取消回到普通列表。
+   **未验**：过往 Issue 的行（点行进详情 / 行内恢复未读 —— 这台机的账号没有归档的 Issue / PR，只验到空态）、深色、英文界面、TalkBack。
+   规格见 [`docs/specs/prototypes/notif-list-rail.md`](prototypes/notif-list-rail.md)。
+
 ### 2.1.0
 
 `v2.1.0` 正式版：把 v2.0.2 之后（**470–496**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
@@ -2535,7 +2555,14 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：506 → 424）
+## 三、`versionCode` 流水（当前：507 → 424）
+
+- **507**：**扩展常驻槽补上「过往 Issue」与「存为待办任务」，并修掉溢出时整条轨道被擦成空白**（用户 2026-12-11 裁决「保存入口放抽屉右上角 / 任务图标是名字首字 / 长按出改名删除 /
+  过往 Issue 主列表直接列归档、抽屉参数不参与」）—— 轨道从右往左变成预设列表 → 过往 Issue → 待办任务；任务是一套手动参数的快照（沿用 `notif_views:<账号>`），
+  抽屉右上角书签按钮存、轨道上长按改名 / 删除；过往 Issue 换成归档数据源（`matchesList` 恒真），轨道名由「过往讨论」改成「过往 Issue」。
+  真机复验发现轨道一展开图标闪一下就整条空白：渐隐写在 `horizontalScroll` 里面（量到内容宽度而不是可见区）且两端渐变的端点色写反（`DstIn` 把整层擦掉），
+  505 只有三枚放得下所以从未触发。已移到滚动外面并写正，新增 `NotifListRailFadeTest` 3 条。见 §二 2.1.2 ⑫。
+  **只 +1**：505 那条轨道的补完 + 一处它带出来的修复，不抬 `versionName`。
 
 - **506**：**图标清单同步：删掉已无引用的 `Filled.Bookmark`** —— 505 把「存为视图」入口移走后它失去最后一个引用，`BranchbaseIconsInventoryTest` 在 CI 拦住（`android` 门禁红）；
   用 `tools/icons/generate.py` 重新生成 `BranchbaseIcons.kt`（116 → 115 个）并同步 inventory / `expectedNodes` / 冻结数。见 §二 2.1.2 ⑪。

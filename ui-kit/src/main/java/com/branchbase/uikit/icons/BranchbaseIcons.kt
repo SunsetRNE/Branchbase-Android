@@ -313,6 +313,21 @@ object BranchbaseIcons {
                 }
             }
         }
+        val Bookmark: ImageVector by lazy {
+            materialIcon(name = "Filled.Bookmark") {
+                materialPath {
+                    moveTo(17.0f, 3.0f)
+                    horizontalLineTo(7.0f)
+                    curveToRelative(-1.1f, 0.0f, -1.99f, 0.9f, -1.99f, 2.0f)
+                    lineTo(5.0f, 21.0f)
+                    lineToRelative(7.0f, -3.0f)
+                    lineToRelative(7.0f, 3.0f)
+                    verticalLineTo(5.0f)
+                    curveToRelative(0.0f, -1.1f, -0.9f, -2.0f, -2.0f, -2.0f)
+                    close()
+                }
+            }
+        }
         val BrightnessAuto: ImageVector by lazy {
             materialIcon(name = "Filled.BrightnessAuto") {
                 materialPath {

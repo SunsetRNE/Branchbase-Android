@@ -351,20 +351,25 @@ object NotifFilterStore {
         val sort: NotifSort = NotifSort.NEWEST,
         /** 顶栏轨道上应用中的功能列表（自带判定，与上面几维是两层）；`null` = 没有应用。 */
         val list: NotifList? = null,
+        /** 顶栏轨道上应用中的**待办任务**（存下的一整套抽屉参数）的名字；`null` = 没有应用。与 [list] 互斥。 */
+        val task: String? = null,
     )
 
     /**
-     * 一条**保存视图**：把抽屉里那 6 维整套存下来，点一下就换过去。
+     * 一条**待办任务**：把抽屉里那几维整套存下来，轨道上多一枚图标，点一下就换过去。
      *
-     * 不含显示模式（`NotifLayoutRuntime` 是全局真源，见上）与搜索词（临时动作）。
+     * 不含显示模式（`NotifLayoutRuntime` 是全局真源，见上）与搜索词（临时动作），
+     * 也不含轨道上的预设列表（任务只存手动参数，应用任务会取消预设列表）。
      */
-    data class SavedView(
+    data class SavedTask(
         val name: String,
         val category: NotifCategory,
         val focus: Set<NotifFocus>,
         val types: Set<String>,
         val range: NotifRange,
         val sort: NotifSort,
+        val labels: Set<String> = emptySet(),
+        val milestone: String? = null,
     )
 
     private fun prefs(context: Context) = SettingsKeys.prefs(context)
@@ -401,6 +406,8 @@ object NotifFilterStore {
                 // 认不出的列表名回落到「没有应用」，不整份作废
                 list = o.optNonNullString("list").takeIf { it.isNotBlank() }
                     ?.let { n -> NotifList.entries.firstOrNull { it.name == n } },
+                // 任务不在这里校验存不存在：存的任务被删了也只是一枚指向空任务的图标，交给页面回落
+                task = o.optNonNullString("task").takeIf { it.isNotBlank() },
             )
         }.getOrDefault(State())
     }
@@ -413,24 +420,25 @@ object NotifFilterStore {
             .put("range", state.range.name)
             .put("sort", state.sort.name)
             .put("list", state.list?.name)
+            .put("task", state.task)
         prefs(context).edit().putString(key(account), o.toString()).apply()
     }
 
-    // ── 保存视图（同一账号桶，单独一把键）──
+    // ── 待办任务（同一账号桶，单独一把键；沿用旧「保存视图」的键，已存的视图会变成任务）──
 
-    private fun viewsKey(account: String) = "notif_views:$account"
+    private fun tasksKey(account: String) = "notif_views:$account"
 
-    fun views(context: Context, account: String): List<SavedView> {
-        val raw = prefs(context).getString(viewsKey(account), null) ?: return emptyList()
+    fun tasks(context: Context, account: String): List<SavedTask> {
+        val raw = prefs(context).getString(tasksKey(account), null) ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
-            (0 until arr.length()).mapNotNull { i -> parseView(arr.optJSONObject(i)) }
+            (0 until arr.length()).mapNotNull { i -> parseTask(arr.optJSONObject(i)) }
         }.getOrDefault(emptyList())
     }
 
-    fun saveViews(context: Context, account: String, views: List<SavedView>) {
+    fun saveTasks(context: Context, account: String, tasks: List<SavedTask>) {
         val arr = JSONArray()
-        views.forEach { v ->
+        tasks.forEach { v ->
             arr.put(
                 JSONObject()
                     .put("name", v.name)
@@ -438,14 +446,16 @@ object NotifFilterStore {
                     .put("focus", JSONArray(v.focus.map { it.name }))
                     .put("types", JSONArray(v.types.toList()))
                     .put("range", v.range.name)
-                    .put("sort", v.sort.name),
+                    .put("sort", v.sort.name)
+                    .put("labels", JSONArray(v.labels.toList()))
+                    .put("milestone", v.milestone),
             )
         }
-        prefs(context).edit().putString(viewsKey(account), arr.toString()).apply()
+        prefs(context).edit().putString(tasksKey(account), arr.toString()).apply()
     }
 
-    /** 解析单条视图；名字为空或枚举认不出时**整条丢掉**（宁缺勿错，不做半份还原）。 */
-    private fun parseView(o: JSONObject?): SavedView? {
+    /** 解析单条任务；名字为空或枚举认不出时**整条丢掉**（宁缺勿错，不做半份还原）。 */
+    private fun parseTask(o: JSONObject?): SavedTask? {
         if (o == null) return null
         val name = o.optNonNullString("name").takeIf { it.isNotBlank() } ?: return null
         fun names(key: String): Set<String> = o.optJSONArray(key)?.let { arr ->
@@ -455,13 +465,16 @@ object NotifFilterStore {
         val range = NotifRange.entries.firstOrNull { it.name == o.optNonNullString("range") } ?: return null
         val sort = NotifSort.entries.firstOrNull { it.name == o.optNonNullString("sort") } ?: return null
         val focus = names("focus").mapNotNull { n -> NotifFocus.entries.firstOrNull { it.name == n } }.toSet()
-        return SavedView(
+        return SavedTask(
             name = name,
             category = category,
             focus = focus,
             types = names("types"),
             range = range,
             sort = sort,
+            // 标签 / 里程碑是后来加的两维：旧数据里没有就当「不筛」
+            labels = names("labels"),
+            milestone = o.optNonNullString("milestone").takeIf { it.isNotBlank() },
         )
     }
 }

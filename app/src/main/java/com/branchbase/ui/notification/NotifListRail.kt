@@ -9,19 +9,30 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +46,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
@@ -56,11 +71,15 @@ import com.branchbase.uikit.theme.MotionRuntime
  * | 状态 | 轨道上有什么 |
  * |---|---|
  * | 闲置 | 只有轨道按钮 |
- * | 点轨道按钮 | 全部列表图标展开，靠右排 |
- * | 点某个列表图标 | 应用该列表，其余收起，只留它 |
+ * | 点轨道按钮 | 全部图标展开，靠右排 |
+ * | 点某个图标 | 应用它，其余收起，只留它 |
  * | 再点轨道按钮 | 全部图标再展开，已应用的那枚高亮 |
  *
- * 再点一次已应用的图标 = 取消（由调用点判断，[onSelect] 每次都报）。
+ * 再点一次已应用的图标 = 取消（由调用点判断，[onSelectList] / [onSelectTask] 每次都报）。
+ *
+ * 轨道上住着三种东西，从右往左（离轨道按钮由近到远）：预设列表（[NotifList]，自带判定）、
+ * 「过往 Issue」（另一套数据源）、用户存下的**待办任务**（一套抽屉参数的快照，图标是名字的首字）。
+ * 待办任务长按出「改名 / 删除」菜单；预设列表长按出名字气泡。
  *
  * ## 为什么是横轨而不是 SideRail 的第三个宿主
  *
@@ -70,10 +89,15 @@ import com.branchbase.uikit.theme.MotionRuntime
  */
 @Composable
 fun NotifListRail(
-    applied: NotifList?,
+    appliedList: NotifList?,
+    appliedTask: String?,
+    tasks: List<String>,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
-    onSelect: (NotifList) -> Unit,
+    onSelectList: (NotifList) -> Unit,
+    onSelectTask: (String) -> Unit,
+    onRenameTask: (String) -> Unit,
+    onDeleteTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scroll = rememberScrollState()
@@ -93,14 +117,33 @@ fun NotifListRail(
             Row(
                 Modifier
                     .widthIn(max = stripMax)
-                    .horizontalScroll(scroll)
-                    .railScrollFadeX(scroll, Primer.BackgroundPrimary),
+                    // 渐隐必须在滚动**外面**（写在 `horizontalScroll` 之前）：它按自己的 `size` 画，
+                    // 写在里面量到的是**内容**宽度（放不下时比可见区宽），渐隐会贴在内容两端而不是可见区两端。
+                    .railScrollFadeX(scroll, Primer.BackgroundPrimary)
+                    .horizontalScroll(scroll),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 逆序画：第 1 个列表紧贴轨道按钮（这一列靠右排）
+                // 逆序画：第 1 个列表紧贴轨道按钮（这一列靠右排），待办任务排在最左
+                tasks.asReversed().forEach { name ->
+                    AnimatedVisibility(
+                        visible = expanded || name == appliedTask,
+                        enter = expandHorizontally(tween(MotionRuntime.duration(RAIL_EXPAND_MS))) +
+                            fadeIn(tween(MotionRuntime.duration(RAIL_FADE_MS))),
+                        exit = shrinkHorizontally(tween(MotionRuntime.duration(RAIL_EXPAND_MS))) +
+                            fadeOut(tween(MotionRuntime.duration(RAIL_FADE_MS))),
+                    ) {
+                        TaskSlot(
+                            name = name,
+                            applied = name == appliedTask,
+                            onClick = { onSelectTask(name) },
+                            onRename = { onRenameTask(name) },
+                            onDelete = { onDeleteTask(name) },
+                        )
+                    }
+                }
                 NotifList.entries.reversed().forEach { list ->
                     AnimatedVisibility(
-                        visible = expanded || list == applied,
+                        visible = expanded || list == appliedList,
                         enter = expandHorizontally(tween(MotionRuntime.duration(RAIL_EXPAND_MS))) +
                             fadeIn(tween(MotionRuntime.duration(RAIL_FADE_MS))),
                         exit = shrinkHorizontally(tween(MotionRuntime.duration(RAIL_EXPAND_MS))) +
@@ -110,8 +153,8 @@ fun NotifListRail(
                             hint = stringResource(list.labelRes),
                             icon = listIcon(list),
                             role = listRole(list),
-                            applied = list == applied,
-                            onClick = { onSelect(list) },
+                            applied = list == appliedList,
+                            onClick = { onSelectList(list) },
                         )
                     }
                 }
@@ -140,7 +183,15 @@ private val RailSlotSize = 34.dp
 private const val RAIL_EXPAND_MS = 200
 private const val RAIL_FADE_MS = 160
 
-/** 滚动时的两端渐隐：滚到头的那一端不渐隐（与 SideRail 的竖向渐隐同一套写法）。 */
+/**
+ * 滚动时的两端渐隐：滚到头的那一端不渐隐（与 SideRail 的竖向渐隐同一套写法）。
+ *
+ * 两处别写反（写反一处，溢出时整条轨道会被擦成空白）：
+ * ① **渐隐要在滚动外面**（调用点 `railScrollFadeX(...)` 写在 `horizontalScroll` 之前），
+ *    否则量到的是内容宽度而不是可见区宽度；
+ * ② 渐变色**两端都从边缘起算**：`DstIn` 把整层乘上源 alpha，矩形之外的区域取渐变的**端点色**，
+ *    所以「该保留」的那一侧端点必须是不透明的 [background]，否则整层都被擦掉。
+ */
 @Composable
 private fun Modifier.railScrollFadeX(scrollState: ScrollState, background: Color): Modifier {
     val fadePx = with(LocalDensity.current) { RailFadeWidth.toPx() }
@@ -151,9 +202,10 @@ private fun Modifier.railScrollFadeX(scrollState: ScrollState, background: Color
             val fade = fadePx.coerceAtMost(size.width)
             if (fade <= 0f) return@drawWithContent
             if (scrollState.canScrollForward) {
+                // 右端还有内容：右缘擦掉、往左 32dp 处保留
                 drawRect(
                     brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, background),
+                        colors = listOf(background, Color.Transparent),
                         startX = size.width - fade,
                         endX = size.width,
                     ),
@@ -161,9 +213,10 @@ private fun Modifier.railScrollFadeX(scrollState: ScrollState, background: Color
                 )
             }
             if (scrollState.canScrollBackward) {
+                // 左端还有内容：左缘擦掉、往右 32dp 处保留
                 drawRect(
                     brush = Brush.horizontalGradient(
-                        colors = listOf(background, Color.Transparent),
+                        colors = listOf(Color.Transparent, background),
                         startX = 0f,
                         endX = fade,
                     ),
@@ -175,7 +228,24 @@ private fun Modifier.railScrollFadeX(scrollState: ScrollState, background: Color
 
 private val RailFadeWidth = 32.dp
 
-/** 一枚轨道图标：点击做动作、长按出提示气泡；应用中的那一枚底色加深并带一圈描边。 */
+/** 图标牌本体（22dp / 7dp 圆角 / 13dp 图标）；应用中的那一枚底色加深并带一圈描边。 */
+@Composable
+private fun RailChip(role: TintRole, applied: Boolean, content: @Composable () -> Unit) {
+    val tint = role.color()
+    Box(
+        Modifier
+            .size(22.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(tint.copy(alpha = if (applied) 0.24f else 0.12f))
+            .then(
+                if (applied) Modifier.border(1.5.dp, tint, RoundedCornerShape(7.dp)) else Modifier,
+            ),
+        contentAlignment = Alignment.Center,
+        content = { content() },
+    )
+}
+
+/** 一枚轨道图标（预设列表 / 轨道按钮）：点击做动作、长按出提示气泡。 */
 @Composable
 private fun RailSlot(
     hint: String,
@@ -190,19 +260,68 @@ private fun RailSlot(
             onClick = onClick,
             modifier = Modifier.matchParentSize(),
         ) {
-            val tint = role.color()
-            Box(
-                Modifier
-                    .size(22.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(tint.copy(alpha = if (applied) 0.24f else 0.12f))
-                    .then(
-                        if (applied) Modifier.border(1.5.dp, tint, RoundedCornerShape(7.dp)) else Modifier,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, contentDescription = hint, tint = tint, modifier = Modifier.size(13.dp))
+            RailChip(role = role, applied = applied) {
+                Icon(icon, contentDescription = hint, tint = role.color(), modifier = Modifier.size(13.dp))
             }
+        }
+    }
+}
+
+/**
+ * 一枚**待办任务**：图标牌里是名字的首字（一眼能认出是哪条），点击应用、长按出「改名 / 删除」。
+ *
+ * 不用 [HintTooltip]：它长按出的是名字气泡，而任务的长按要出菜单；名字放在菜单的第一行。
+ */
+@Composable
+private fun TaskSlot(
+    name: String,
+    applied: Boolean,
+    onClick: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val tint = TintRole.NEUTRAL.color()
+    Box(Modifier.size(RailSlotSize)) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .clip(CircleShape)
+                .combinedClickable(onClick = onClick, onLongClick = { menuOpen = true })
+                .semantics(mergeDescendants = true) { contentDescription = name },
+            contentAlignment = Alignment.Center,
+        ) {
+            RailChip(role = TintRole.NEUTRAL, applied = applied) {
+                Text(
+                    name.trim().take(1).uppercase(),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = tint,
+                )
+            }
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            Text(
+                name,
+                fontSize = 12.sp,
+                color = Primer.TextTertiary,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+            HorizontalDivider(color = Primer.Gray200)
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.action_rename), fontSize = 13.sp, color = Primer.TextPrimary) },
+                leadingIcon = {
+                    Icon(BranchbaseIcons.Filled.Edit, contentDescription = null, tint = Primer.TextSecondary, modifier = Modifier.size(16.dp))
+                },
+                onClick = { menuOpen = false; onRename() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.action_delete), fontSize = 13.sp, color = Primer.Red500) },
+                leadingIcon = {
+                    Icon(BranchbaseIcons.Filled.Delete, contentDescription = null, tint = Primer.Red500, modifier = Modifier.size(16.dp))
+                },
+                onClick = { menuOpen = false; onDelete() },
+            )
         }
     }
 }
@@ -211,10 +330,12 @@ private fun listIcon(list: NotifList): ImageVector = when (list) {
     NotifList.PR -> BranchbaseIcons.Filled.Merge
     NotifList.SUBSCRIBED -> BranchbaseIcons.Filled.Notifications
     NotifList.ASSIGNED_ISSUE -> BranchbaseIcons.Filled.PersonAdd
+    NotifList.PAST_ISSUE -> BranchbaseIcons.Filled.Archive
 }
 
 private fun listRole(list: NotifList): TintRole = when (list) {
     NotifList.PR -> TintRole.ACCENT
     NotifList.SUBSCRIBED -> TintRole.NEUTRAL
     NotifList.ASSIGNED_ISSUE -> TintRole.WARNING
+    NotifList.PAST_ISSUE -> TintRole.NEUTRAL
 }

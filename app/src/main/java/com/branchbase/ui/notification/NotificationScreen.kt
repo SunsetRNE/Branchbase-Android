@@ -37,6 +37,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -68,6 +70,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -77,6 +80,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -230,8 +234,16 @@ fun NotificationScreen(
      * （列表判定 ∧ 分类 ∧ 参数 同时成立），`null` = 没有应用。
      */
     var appliedList by remember(accountKey) { mutableStateOf(savedFilters.list) }
+    /** 存下的待办任务（同一账号桶）。 */
+    var tasks by remember(accountKey) { mutableStateOf(NotifFilterStore.tasks(context, accountKey)) }
+    /** 轨道上应用中的**待办任务**的名字；与 [appliedList] 互斥。存的任务已被删掉时回落成「没有应用」。 */
+    var appliedTask by remember(accountKey) {
+        mutableStateOf(savedFilters.task?.takeIf { n -> NotifFilterStore.tasks(context, accountKey).any { it.name == n } })
+    }
     /** 轨道按钮展开中（全部列表图标露出）；应用某个列表后自动收起。 */
     var railOpen by remember { mutableStateOf(false) }
+    /** 正在改名的任务（轨道上长按 → 改名）；null = 没有弹窗。 */
+    var renamingTask by remember { mutableStateOf<String?>(null) }
     // 显示模式的**单一真源**（`NotifLayoutRuntime`）：设置 → 通知 那个入口也在写同一份，
     // 各页各持一份 `remember { readNotifLayout() }` 的话，在设置页改成「平铺」后退回这里
     // 仍是旧布局 —— 用户看到的是「选了平铺，列表还是按仓库分组」。
@@ -250,7 +262,7 @@ fun NotificationScreen(
     // 落盘：任何一维变化都写回**当前账号**那一桶。用 LaunchedEffect 而不是在每个 setter 里写，
     // 是因为写入点有 6 处（抽屉各段 + 重置），分散写迟早漏一处。
     // 首次组合也会写一次 —— 等于「第一次进入时把默认值记下来」，无害。
-    LaunchedEffect(accountKey, category, focus, types, range, sort, appliedList) {
+    LaunchedEffect(accountKey, category, focus, types, range, sort, appliedList, appliedTask) {
         NotifFilterStore.save(
             context,
             accountKey,
@@ -261,6 +273,7 @@ fun NotificationScreen(
                 range = range,
                 sort = sort,
                 list = appliedList,
+                task = appliedTask,
             ),
         )
     }
@@ -349,6 +362,21 @@ fun NotificationScreen(
     // 可能得出不同结果，反而更难解释）。
     // 归档条目还原成与网络同构的行；「已丢弃」的在 [notifCategoryBase] 里统一滤掉
     val doneItems = remember(archive) { archive.filter { it.isDone }.map { it.toNotification() } }
+
+    /**
+     * 「过往 Issue」轨道列表的行：本地归档里处理过的 Issue / PR，按时间倒序；`null` = 当前不是这个列表。
+     *
+     * 另一套数据源：抽屉的分类与参数不参与，行上只有「打开」与「恢复未读」两个动作。
+     */
+    val pastIssueRows = remember(archive, discardedIds, appliedList) {
+        if (appliedList != NotifList.PAST_ISSUE) {
+            null
+        } else {
+            archive.filter { it.isIssueLike && it.id !in discardedIds }
+                .sortedByDescending { it.updatedAtMs }
+                .map { it.toNotification() }
+        }
+    }
 
     /** 分类基准（纯函数 `notifCategoryBase`：三条本地覆盖 × 四个分类的矩阵有单测钉住）。 */
     val categoryBaseState = remember(archiveVersion, discardVersion) {
@@ -972,6 +1000,19 @@ fun NotificationScreen(
         NotifSnapshot.mutate { snap -> snap.filterNot { it.id == entry.id } }
     }
 
+    /** 恢复未读：从归档取回、插回列表顶部（远端没有「标记未读」接口，本地覆盖层负责） */
+    fun restoreFromArchive(entry: ArchivedThread) {
+        NotifArchive.remove(context, listOf(entry.id))
+        NotifReadStore.remove(context, listOf(entry.id))
+        archiveVersion++
+        val restored = entry.toNotification().copy(unread = true)
+        items = if (items.none { it.id == entry.id }) listOf(restored) + items
+        else items.map { if (it.id == entry.id) it.copy(unread = true) else it }
+        NotifSnapshot.mutate { snap -> listOf(restored) + snap.filterNot { it.id == entry.id } }
+        category = NotifCategory.UNREAD
+        undo = UndoState(context.getString(R.string.toast_restored_unread, entry.title)) { unsendToInbox(entry) }
+    }
+
     /**
      * 锚点 → 目标：按当前渲染顺序整段选中。
      * 长按（含按住拖动）刷选与「长按另一条」共用这一个原语。
@@ -1171,7 +1212,7 @@ fun NotificationScreen(
         (if (range != NotifRange.ALL) 1 else 0) +
         (if (sort != NotifSort.NEWEST) 1 else 0) +
         (if (query.isNotBlank()) 1 else 0) +
-        (if (appliedList != null) 1 else 0)
+        (if (appliedList != null || appliedTask != null) 1 else 0)
 
     // 多选态只看「可见的选中项」：筛选把最后一条也滤掉时自动退出（不会留下一个空的多选条）
     val inSelection = selected.isNotEmpty()
@@ -1221,12 +1262,43 @@ fun NotificationScreen(
                     onFilter = { drawerOpen = true; railOpen = false },
                     onRefresh = { load(force = true) },
                     appliedList = appliedList,
+                    appliedTask = appliedTask,
+                    tasks = tasks.map { it.name },
                     railOpen = railOpen,
                     onToggleRail = { railOpen = !railOpen },
                     onSelectList = { l ->
                         // 再点一次已应用的图标 = 取消；应用后轨道收起，只留这一枚
                         appliedList = if (appliedList == l) null else l
+                        appliedTask = null
                         railOpen = false
+                    },
+                    onSelectTask = { name ->
+                        if (appliedTask == name) {
+                            // 再点一次 = 取消应用；抽屉参数留在原样
+                            appliedTask = null
+                        } else {
+                            tasks.firstOrNull { it.name == name }?.let { t ->
+                                category = t.category
+                                focus = t.focus
+                                types = t.types
+                                range = t.range
+                                sort = t.sort
+                                labelFilter = t.labels
+                                milestoneFilter = t.milestone
+                            }
+                            appliedTask = name
+                            // 任务只存手动参数：应用任务即取消预设列表
+                            appliedList = null
+                        }
+                        railOpen = false
+                    },
+                    onRenameTask = { renamingTask = it },
+                    onDeleteTask = { name ->
+                        val next = tasks.filterNot { it.name == name }
+                        tasks = next
+                        NotifFilterStore.saveTasks(context, accountKey, next)
+                        if (appliedTask == name) appliedTask = null
+                        toast(context, context.getString(R.string.toast_task_deleted, name))
                     },
                     onMarkAllRead = {
                         // ⚠️ 作用范围是**整个收件箱**，不是当前视图的 `rows`：
@@ -1335,6 +1407,9 @@ fun NotificationScreen(
                     onRetry = { load() },
                     onRangeSelect = { id -> selectRangeTo(id, renderOrder) },
                     renderOrder = renderOrder,
+                    pastIssueRows = pastIssueRows,
+                    onOpenPastIssue = { n -> onOpenTarget(resolveTarget(n)) },
+                    onRestorePastIssue = { n -> archive.firstOrNull { it.id == n.id }?.let { restoreFromArchive(it) } },
                 )
             }
         }
@@ -1379,7 +1454,85 @@ fun NotificationScreen(
                     query = ""
                     expandedGroups.value = emptySet()
                 },
+                onSaveTask = { name ->
+                    val trimmed = name.trim()
+                    if (trimmed.isEmpty()) {
+                        // 空名字在抽屉里长得和「保存成功」一样（按钮只是变灰），必须明说
+                        toast(context, context.getString(R.string.error_task_name_empty))
+                        false
+                    } else {
+                        // 同名覆盖：用户改名重存时不该堆出两条一样的任务
+                        val next = tasks.filterNot { it.name == trimmed } +
+                            NotifFilterStore.SavedTask(
+                                name = trimmed,
+                                category = category,
+                                focus = focus,
+                                types = types,
+                                range = range,
+                                sort = sort,
+                                labels = labelFilter,
+                                milestone = milestoneFilter,
+                            )
+                        tasks = next
+                        NotifFilterStore.saveTasks(context, accountKey, next)
+                        toast(context, context.getString(R.string.toast_task_saved, trimmed))
+                        true
+                    }
+                },
                 onDismiss = { drawerOpen = false },
+            )
+        }
+
+        // ── 任务改名（轨道上长按任务图标 → 改名）──
+        renamingTask?.let { old ->
+            var draft by remember(old) { mutableStateOf(old) }
+            AlertDialog(
+                onDismissRequest = { renamingTask = null },
+                title = {
+                    Text(
+                        stringResource(R.string.action_rename),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Primer.TextPrimary,
+                    )
+                },
+                text = {
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        singleLine = true,
+                        textStyle = TextStyle(fontSize = 14.sp, color = Primer.TextPrimary),
+                        cursorBrush = SolidColor(Primer.Blue500),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val newName = draft.trim()
+                            when {
+                                newName.isEmpty() -> toast(context, context.getString(R.string.error_task_name_empty))
+                                newName == old -> renamingTask = null
+                                else -> {
+                                    // 同名覆盖（与保存同一条规则）：先去掉目标名的那条，再把这条改名
+                                    val next = tasks.filterNot { it.name == newName }
+                                        .map { if (it.name == old) it.copy(name = newName) else it }
+                                    tasks = next
+                                    NotifFilterStore.saveTasks(context, accountKey, next)
+                                    if (appliedTask == old) appliedTask = newName
+                                    renamingTask = null
+                                }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.action_save), color = Primer.Blue500)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { renamingTask = null }) {
+                        Text(stringResource(R.string.action_cancel), color = Primer.TextSecondary)
+                    }
+                },
             )
         }
 
@@ -1498,9 +1651,14 @@ private fun TopBar(
     onRefresh: () -> Unit,
     onMarkAllRead: () -> Unit,
     appliedList: NotifList?,
+    appliedTask: String?,
+    tasks: List<String>,
     railOpen: Boolean,
     onToggleRail: () -> Unit,
     onSelectList: (NotifList) -> Unit,
+    onSelectTask: (String) -> Unit,
+    onRenameTask: (String) -> Unit,
+    onDeleteTask: (String) -> Unit,
 ) {
     // 统一顶栏：标题卡（未读徽标跟标题同卡）+ 扩展常驻槽（中间槽）+ 三枚图标动作钉在右缘。
     // 动作条自己不再取外边距 —— 顶栏的左右 12dp 由 [PageHeaderCards] 一处给。
@@ -1521,10 +1679,15 @@ private fun TopBar(
         },
         center = {
             NotifListRail(
-                applied = appliedList,
+                appliedList = appliedList,
+                appliedTask = appliedTask,
+                tasks = tasks,
                 expanded = railOpen,
                 onToggleExpanded = onToggleRail,
-                onSelect = onSelectList,
+                onSelectList = onSelectList,
+                onSelectTask = onSelectTask,
+                onRenameTask = onRenameTask,
+                onDeleteTask = onDeleteTask,
             )
         },
         actions = {
@@ -1662,6 +1825,10 @@ private fun NotificationList(
     onRetry: () -> Unit,
     onRangeSelect: (String) -> Unit,
     renderOrder: List<String>,
+    /** 「过往 Issue」轨道列表的行（按时间倒序）；null = 普通消息列表。 */
+    pastIssueRows: List<Notification>?,
+    onOpenPastIssue: (Notification) -> Unit,
+    onRestorePastIssue: (Notification) -> Unit,
 ) {
     // 多选态的「长按 → 区间 / 按住划过刷选」放在列表容器上统一处理，而不是每行各写一份 ——
     // 手指跨行时只有容器能看到完整位移。普通态直接 return（不挂手势检测器），
@@ -1728,7 +1895,20 @@ private fun NotificationList(
         contentPadding = PaddingValues(top = 4.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        when (state) {
+        if (pastIssueRows != null) {
+            // 「过往 Issue」：另一套数据源（本地归档），行上只有「打开」与「恢复未读」
+            if (pastIssueRows.isEmpty()) {
+                item(key = "__empty_past__") {
+                    EmptyState(category, typeFiltered, searching, scanningThreads, pastIssues = true)
+                }
+            } else {
+                items(pastIssueRows, key = { it.id }) { n ->
+                    Box(Modifier.animateItem()) {
+                        PastIssueRow(n = n, onClick = { onOpenPastIssue(n) }, onRestore = { onRestorePastIssue(n) })
+                    }
+                }
+            }
+        } else when (state) {
             LoadState.Loading -> {
                 // 一整格装 6 行骨架，而不是 `items(6) { NotificationSkeleton() }`：
                 // ProvideShimmer 只在这一格里存在 —— 一条动画驱动 6 行。
@@ -2664,17 +2844,93 @@ private fun LoadMoreFooter(loading: Boolean, onLoadMore: () -> Unit) {
     }
 }
 
+/** 「过往 Issue」一行：类型方块 + 标题 + `仓库 #号 · 时间` + 「恢复未读」。 */
+@Composable
+private fun PastIssueRow(
+    n: Notification,
+    onClick: () -> Unit,
+    onRestore: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            // 与普通消息行同一套留白与卡面（[NotifRowPadH] / [NotifRowPadV] / [NotifRowShape]）
+            .padding(horizontal = NotifRowPadH, vertical = NotifRowPadV)
+            .cardSurface(shape = NotifRowShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(Primer.Gray150),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                typeShortLabel(n.subjectType).take(2),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                color = Primer.TextSecondary,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                n.title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = Primer.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    n.repoFullName + (n.targetNumber?.let { " #$it" } ?: ""),
+                    fontSize = 10.5.sp,
+                    color = Primer.TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    relativeTimeOf(n.updatedAtMs).resolve(),
+                    fontSize = 10.5.sp,
+                    color = Primer.TextTertiary,
+                )
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            stringResource(R.string.action_restore_unread),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Primer.Blue500,
+            modifier = Modifier
+                .clip(RoundedCornerShape(7.dp))
+                .border(1.dp, Primer.Gray200, RoundedCornerShape(7.dp))
+                .clickable { onRestore() }
+                .padding(horizontal = 7.dp, vertical = 3.dp),
+        )
+    }
+}
+
 @Composable
 private fun EmptyState(
     category: NotifCategory,
     typeFiltered: Boolean,
     searching: Boolean,
     scanningThreads: Boolean = false,
+    /** 「过往 Issue」轨道列表的空态（另一套数据源，文案与普通消息不同）。 */
+    pastIssues: Boolean = false,
 ) {
     Box(Modifier.fillMaxWidth().padding(vertical = 64.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
-                if (searching) BranchbaseIcons.Filled.Search else BranchbaseIcons.Filled.CheckCircle,
+                when {
+                    pastIssues -> BranchbaseIcons.Filled.Archive
+                    searching -> BranchbaseIcons.Filled.Search
+                    else -> BranchbaseIcons.Filled.CheckCircle
+                },
                 contentDescription = null,
                 tint = Primer.Gray300,
                 modifier = Modifier.size(48.dp),
@@ -2682,6 +2938,7 @@ private fun EmptyState(
             Spacer(Modifier.height(12.dp))
             Text(
                 when {
+                    pastIssues -> stringResource(R.string.state_no_past_issues)
                     // 扫描中优先：还没核对完就说「没有」，是这个功能最不该撒的谎
                     scanningThreads -> stringResource(R.string.state_scanning_threads)
                     // 搜索优先：此时「该筛选下没有消息」与「全部读完了」都会误导，
@@ -2699,6 +2956,7 @@ private fun EmptyState(
             Spacer(Modifier.height(4.dp))
             Text(
                 when {
+                    pastIssues -> stringResource(R.string.note_no_past_issues)
                     scanningThreads -> stringResource(R.string.note_scanning_threads)
                     searching -> stringResource(R.string.note_no_message_match)
                     category == NotifCategory.DONE -> stringResource(R.string.note_archived_here)
@@ -3151,6 +3409,10 @@ internal fun renderKeyToIds(list: List<Notification>, layout: NotifLayout): Map<
     }
     return headers + rows
 }
+
+/** 归档条目是否属于「过往 Issue」列表（issue / PR）。 */
+private val ArchivedThread.isIssueLike: Boolean
+    get() = subjectType == "Issue" || subjectType == "PullRequest"
 
 /**
  * 通知对应的网页地址（复制链接 / 在浏览器打开 / 分享共用）。

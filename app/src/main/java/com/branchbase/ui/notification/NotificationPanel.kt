@@ -32,6 +32,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -222,6 +226,8 @@ private fun BoxScope.NotifIconBadge(count: Int, color: Color) {
  *
  * 顶栏轨道上的功能列表（[NotifList]）**不在这里**：它自带判定、与抽屉参数是两层，
  * 状态只在顶栏图标上表示，「重置」也不动它。
+ *
+ * 右上角的书签按钮把**当前这套手动参数**存成一条待办任务（[onSaveTask]），存下的任务在轨道上多一枚图标。
  */
 @Composable
 fun NotifFilterDrawer(
@@ -253,13 +259,39 @@ fun NotifFilterDrawer(
     query: String,
     onQuery: (String) -> Unit,
     onReset: () -> Unit,
+    /** 存为待办任务：返回 false = 名字为空（抽屉里的命名行保持打开，由调用点提示）。 */
+    onSaveTask: (String) -> Boolean,
     onDismiss: () -> Unit,
 ) {
+    // 「存为待办任务」的命名行：点书签图标展开，再点一次收起
+    var naming by remember { mutableStateOf(false) }
+    var taskName by remember { mutableStateOf("") }
+    // 展开命名行时预填的名字（`clickable` 的 lambda 不是 @Composable，不能在里面算）
+    val suggestedTaskName = defaultTaskName(category, focus, allTypes, range)
     CardDrawer(
         title = stringResource(R.string.label_filters_and_views),
         onDismiss = onDismiss,
         trailing = { close ->
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // 存为待办任务：抽屉是 Dialog，气泡宿主不在这个窗口，所以只给图标（点了会展开命名行）
+                Icon(
+                    BranchbaseIcons.Filled.Bookmark,
+                    contentDescription = stringResource(R.string.action_save_task),
+                    tint = if (naming) Primer.Blue500 else Primer.TextSecondary,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            if (naming) {
+                                naming = false
+                            } else {
+                                taskName = suggestedTaskName
+                                naming = true
+                            }
+                        }
+                        .padding(6.dp),
+                )
+                Spacer(Modifier.width(2.dp))
                 Text(
                     stringResource(R.string.action_reset),
                     fontSize = 12.sp,
@@ -290,6 +322,14 @@ fun NotifFilterDrawer(
     ) { _ ->
         // 搜索卡：与「仓库」Tab / 搜索页 / 仓库选择抽屉同一张（浮层卡 + 语义牌 + 真输入框）
         DrawerSearchCard(query = query, onQueryChange = onQuery)
+        if (naming) {
+            SaveTaskRow(
+                name = taskName,
+                onName = { taskName = it },
+                onConfirm = { if (onSaveTask(taskName)) naming = false },
+                onCancel = { naming = false },
+            )
+        }
 
         // 抽屉最高到「屏幕高 − 状态栏与顶栏那一截」；再高就在段内滚动，不顶掉标题行
         val maxBody = (LocalConfiguration.current.screenHeightDp - DRAWER_RESERVED_DP).dp
@@ -476,9 +516,93 @@ private fun categoryIcon(c: NotifCategory): ImageVector = when (c) {
  * 那种情况原样透出 `subjectType`，不吞掉后端新增的类型。
  */
 @Composable
-private fun typeShortLabel(subjectType: String): String =
+internal fun typeShortLabel(subjectType: String): String =
     // `let` 是 inline 函数，所以这里可以调 stringResource（普通 lambda 里不行）
     typeShortNameResOrNull(subjectType)?.let { stringResource(it) } ?: subjectType
+
+/**
+ * 默认任务名：`未读 · 待我处理` / `全部 · 2 类型`。
+ *
+ * 预填而不是留空：存任务时用户要的是「这把口径」，命名只是给这把口径起个标签 ——
+ * 让他从空白框开始想名字，多数人会直接放弃。
+ */
+@Composable
+private fun defaultTaskName(
+    category: NotifCategory,
+    focus: Set<NotifFocus>,
+    types: List<String>,
+    range: NotifRange,
+): String {
+    val parts = mutableListOf(stringResource(category.labelRes))
+    if (focus.isNotEmpty()) {
+        // `map` 是 inline 函数，所以 lambda 里可以调 stringResource；
+        // `joinToString` 不是 inline（走普通函数引用），在里面调会编译不过
+        parts += focus.sortedBy { it.ordinal }.map { stringResource(it.labelRes) }.joinToString("·")
+    }
+    if (types.isNotEmpty()) parts += stringResource(R.string.notif_summary_type_count, types.size)
+    if (range != NotifRange.ALL) parts += stringResource(range.labelRes)
+    return parts.joinToString(" · ").take(24)
+}
+
+/** 存为待办任务的内联命名行：浮层卡 + 输入框 + 保存 / 取消（不弹第二个 Dialog）。 */
+@Composable
+private fun SaveTaskRow(
+    name: String,
+    onName: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .cardSurface(shape = RoundedCornerShape(10.dp), level = CardShadowLevel.Subtle)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TintChip(BranchbaseIcons.Filled.Bookmark, TintRole.ACCENT, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
+        Spacer(Modifier.width(7.dp))
+        BasicTextField(
+            value = name,
+            onValueChange = onName,
+            singleLine = true,
+            textStyle = TextStyle(fontSize = 12.5.sp, color = Primer.TextPrimary),
+            cursorBrush = SolidColor(Primer.Blue500),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (name.isEmpty()) {
+                        Text(
+                            stringResource(R.string.hint_task_name),
+                            fontSize = 12.5.sp,
+                            color = Primer.TextTertiary,
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+        Text(
+            stringResource(R.string.action_save),
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (name.isBlank()) Primer.Gray300 else Primer.Blue500,
+            modifier = Modifier
+                .clip(RoundedCornerShape(7.dp))
+                .clickable { onConfirm() }
+                .padding(horizontal = 7.dp, vertical = 4.dp),
+        )
+        Text(
+            stringResource(R.string.action_cancel),
+            fontSize = 11.5.sp,
+            color = Primer.TextSecondary,
+            modifier = Modifier
+                .clip(RoundedCornerShape(7.dp))
+                .clickable { onCancel() }
+                .padding(horizontal = 7.dp, vertical = 4.dp),
+        )
+    }
+}
 
 /**
  * 搜索卡：**浮层卡 + 语义搜索牌 + 真输入框**，与仓库 Tab / 搜索页 / 仓库选择抽屉同构。
