@@ -1,6 +1,7 @@
 # 消息守护（`MessageGuardian`）设计
 
 > 真源实现：`app/src/main/java/com/branchbase/ui/notification/MessageGuardian.kt`；钉子 `MessageGuardianTest`。
+> **抽取与端口口径见 [`messages-module-design.md`](messages-module-design.md)（2026-12-11 起草，未落地）** —— 本文的口径不变，模块化时原样承接。
 > 起因：2026-12-07 用户提出「消息获取不稳定，得，单开一个守护模块」。定位材料（本机、不入库）：
 > `.local-plan/MESSAGES-INSTABILITY-2026-12-07.md`。
 > 479 起首页「待处理」的另两路（待我审查的 PR / 分配给我的议题）也接进同一个守护（见 §7）。

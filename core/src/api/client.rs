@@ -227,6 +227,41 @@ impl ApiClient {
         Ok(text)
     }
 
+    /// 带**响应头元数据**与条件请求的 GET（`docs/specs/github-api-ports.md` §2.1）。
+    ///
+    /// 与 [get_json](Self::get_json) 的差别（老函数一个字节都不改）：
+    /// - 4xx / 5xx / **304** 都算 `Ok`（带状态码与响应头），只有传输层失败才是 `Err`；
+    /// - 可带 `If-None-Match` / `If-Modified-Since`：命中 304 时零 body。
+    pub async fn get_with_meta(
+        &self,
+        path: &str,
+        if_none_match: Option<&str>,
+        if_modified_since: Option<&str>,
+        accept: Option<&str>,
+    ) -> Result<crate::api::meta::HttpMeta> {
+        let url = format!("{}{}", self.base_url(), path.trim_start_matches('/'));
+        let mut req = self
+            .http
+            .get(&url)
+            .header("Authorization", format!("token {}", self.token))
+            .header("Accept", accept.unwrap_or("application/json"))
+            .header("User-Agent", "Branchbase/0.1");
+        if let Some(v) = if_none_match {
+            req = req.header("If-None-Match", v);
+        }
+        if let Some(v) = if_modified_since {
+            req = req.header("If-Modified-Since", v);
+        }
+        let resp = req.send().await?;
+        let status = resp.status();
+        // 必须先读头再消费 body：`text()` 会吃掉整个响应，之后就拿不到头了（同 [oauth_scopes]）
+        let headers = resp.headers().clone();
+        let text = resp.text().await?;
+        Ok(crate::api::meta::HttpMeta::from_response(
+            status, &headers, text,
+        ))
+    }
+
     /// 带鉴权的 POST 请求，返回 JSON 字符串
     pub async fn post_json(&self, path: &str, body: &str) -> Result<String> {
         let url = format!("{}{}", self.base_url(), path.trim_start_matches('/'));

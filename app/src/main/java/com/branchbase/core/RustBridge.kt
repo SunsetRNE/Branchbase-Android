@@ -182,6 +182,9 @@ object RustBridge {
     /** 通用 GET（自定义 Accept）：timeline 等端点需要特定 media type。 */
     private external fun nativeGetJsonAccept(host: String, token: String, path: String, accept: String): String
 
+    /** 通用 GET（条件请求 + 响应头元数据）：返回 JSON 信封（`docs/specs/github-api-ports.md` §2.1）。 */
+    private external fun nativeGetJsonWithMeta(host: String, token: String, path: String, options: String): String
+
     /** 通用 POST：reactions 等尚未专门封装的小接口。 */
     private external fun nativePostJson(host: String, token: String, path: String, body: String): String
 
@@ -668,6 +671,40 @@ object RustBridge {
     suspend fun getJsonAccept(host: String, token: String, path: String, accept: String): String? =
         withContext(Dispatchers.IO) {
             nativeGetJsonAccept(host, token, path, accept).ifBlank { null }
+        }
+
+    /**
+     * 通用 GET（**条件请求 + 响应头元数据**）：[getJson] 的平行新入口，老函数一个字节都不改。
+     *
+     * 与 [getJson] 的差别：
+     * - 拿得到**响应头白名单**（`etag` / `last-modified` / `x-ratelimit-*` / `retry-after` /
+     *   `x-poll-interval` / `x-oauth-scopes` / `x-github-request-id`）—— 条件请求、限流退避、能力发现都靠它；
+     * - **304 是正常结局**（`notModified`、零 body），4xx / 5xx 带状态码与稳定码回来，不再折成一句 `ERROR:` 文案。
+     *
+     * @param ifNoneMatch 上一次响应的 `etag`；[ifModifiedSince] 上一次的 `last-modified`。
+     * @return `null` = **老 `.so` 没有这个符号**（`UnsatisfiedLinkError`）或引擎回空串 —— 调用方回退 [getJson]。
+     *   引擎失败（401 / 404 / 网络 / panic）**不是** `null`，而是带 `code` 的 [HttpMetaResult]。
+     *
+     * 契约真源：`docs/specs/github-api-ports.md` §2.2；信封解析在 `:core-json`（[httpMetaOf]）。
+     */
+    suspend fun getJsonWithMeta(
+        host: String,
+        token: String,
+        path: String,
+        ifNoneMatch: String? = null,
+        ifModifiedSince: String? = null,
+        accept: String? = null,
+    ): HttpMetaResult? =
+        withContext(Dispatchers.IO) {
+            val raw = try {
+                nativeGetJsonWithMeta(host, token, path, metaOptionsJson(ifNoneMatch, ifModifiedSince, accept))
+            } catch (e: Throwable) {
+                null // 老 `.so`：UnsatisfiedLinkError → 优雅降级，调用方回退 getJson
+            } ?: return@withContext null
+            httpMetaOf(raw)?.also {
+                // 与 getJson 同一口径：2xx 才给「这个 token 现在能用」记一笔证据
+                if (it.isSuccess) ApiEvidence.noteSuccess(host, token)
+            }
         }
 
     /**

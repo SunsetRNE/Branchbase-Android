@@ -24,8 +24,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * 只加索引、不动账号命名空间（401 的 `<accountId>:` 前缀仍由 `SearchCacheManager.scoped`
  * 负责）：2→3 走显式迁移建索引，**不清库**；1→3 没有迁移路径，仍按原策略整库重建
  * （v1 的行本来就永远读不到）。
+ *
+ * ## 版本 4（M1，`docs/specs/github-api-ports.md` §4）：补 `etag` / `lastModified` 两列
+ *
+ * 条件请求的校验值落库：带 `If-None-Match` / `If-Modified-Since` 命中 304 时零 body、
+ * 不计入 primary rate limit。3→4 走显式迁移加两列（可空，旧行是 `NULL`，照常读），**不清库**；
+ * 2→3 仍按上面的显式迁移走。
  */
-@Database(entities = [SearchCacheEntity::class], version = 3, exportSchema = false)
+@Database(entities = [SearchCacheEntity::class], version = 4, exportSchema = false)
 abstract class SearchCacheDatabase : RoomDatabase() {
 
     abstract fun searchCacheDao(): SearchCacheDao
@@ -44,6 +50,19 @@ abstract class SearchCacheDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v3 → v4：加 `etag` / `lastModified` 两列（可空）。
+         *
+         * 列名与类型必须与 Room 从实体推导的一致（`TEXT`，默认 `NULL`），否则打开数据库时
+         * schema 校验会判「列缺失 / 类型不符」并抛异常。
+         */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `search_cache` ADD COLUMN `etag` TEXT")
+                db.execSQL("ALTER TABLE `search_cache` ADD COLUMN `lastModified` TEXT")
+            }
+        }
+
         @Volatile
         private var instance: SearchCacheDatabase? = null
 
@@ -54,8 +73,8 @@ abstract class SearchCacheDatabase : RoomDatabase() {
                     SearchCacheDatabase::class.java,
                     "search_cache.db",
                 )
-                    // 2→3 建索引（保留缓存数据）；1→2 等没有迁移路径的仍整库重建
-                    .addMigrations(MIGRATION_2_3)
+                    // 2→3 建索引、3→4 加两列（都保留缓存数据）；1→2 等没有迁移路径的仍整库重建
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }

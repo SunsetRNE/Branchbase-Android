@@ -63,7 +63,7 @@ class CacheIoSourceTest {
     @Test
     fun `缓存库 2 到 3 迁移建索引且仍是显式账号前缀`() {
         val source = read("cache/SearchCacheDatabase.kt")
-        assertTrue("版本必须抬到 3", source.contains("version = 3"))
+        assertTrue("版本必须抬到 4", source.contains("version = 4"))
         assertTrue("2→3 要有显式迁移", source.contains("Migration(2, 3)"))
         assertTrue(
             "索引名必须与 Room 默认名一致",
@@ -75,6 +75,32 @@ class CacheIoSourceTest {
 
         val manager = read("cache/SearchCacheManager.kt")
         assertTrue("账号命名空间仍在 scoped() 里加前缀", manager.contains("private fun scoped("))
+    }
+
+    /**
+     * M1（`docs/specs/github-api-ports.md` §4）：条件请求的校验值要有地方落。
+     *
+     * 钉两件事：迁移是**显式**的（3→4 不清库），列名 / 类型与 Room 从实体推导的一致
+     * —— 写成别的类型或漏一列，打开数据库时 schema 校验直接抛异常，而这件事在单测里
+     * 不会发生（单测不建真库），只会在真机升级时炸。
+     */
+    @Test
+    fun `缓存库 3 到 4 迁移加条件请求的两列`() {
+        val source = read("cache/SearchCacheDatabase.kt")
+        assertTrue("3→4 要有显式迁移", source.contains("Migration(3, 4)"))
+        assertTrue(
+            "两列都要加，类型必须是 TEXT（与实体推导一致）",
+            source.contains("ADD COLUMN `etag` TEXT") &&
+                source.contains("ADD COLUMN `lastModified` TEXT"),
+        )
+        assertTrue("迁移要真的注册进 builder", source.contains("addMigrations(MIGRATION_2_3, MIGRATION_3_4)"))
+
+        val entity = read("cache/SearchCacheEntity.kt")
+        assertTrue(
+            "实体要有这两列（可空，旧行是 NULL）",
+            entity.contains("val etag: String? = null") &&
+                entity.contains("val lastModified: String? = null"),
+        )
     }
 
     @Test

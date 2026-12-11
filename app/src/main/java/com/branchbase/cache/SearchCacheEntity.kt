@@ -32,4 +32,13 @@ data class SearchCacheEntity(
     val data: String,
     val createdAt: Long,
     val expireAt: Long,
+    /**
+     * 上一次响应的 `etag` / `last-modified`（条件请求的校验值）。
+     *
+     * M1（`docs/specs/github-api-ports.md` §4）只加列：旧行与现有写入路径都是 `null`，
+     * 读/写校验值的口径在 M5（重试强化）接上 —— 带 `If-None-Match` 命中 304 时零 body、
+     * 不计入 primary rate limit。
+     */
+    val etag: String? = null,
+    val lastModified: String? = null,
 )

@@ -279,6 +279,28 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    **未验**：过往 Issue 的行（点行进详情 / 行内恢复未读 —— 这台机的账号没有归档的 Issue / PR，只验到空态）、深色、英文界面、TalkBack。
    规格见 [`docs/specs/prototypes/notif-list-rail.md`](prototypes/notif-list-rail.md)。
 
+⑬ **消息权威源 M1：引擎侧响应头透出与条件请求（`nativeGetJsonWithMeta`）**（2026-12-11，versionCode 508，用户裁决「按推荐方案做、从 M1 开始 / 先规格后落地 / 插件不接触凭据 / 官方 API 指 GitHub API」）：
+   起因：2026-12-11 走查发现 `MessageGuardian` 的「唯一入口」只对 `/notifications` 成立 —— 预览、评审富化、安全告警、工作流 run 解析四条旁路各自直连引擎，
+   401 自愈 / 过期兜底 / 统一日志只在主列表那一路成立。用户定下路线：消息源集成为一个模块（逻辑层）、取数实现经**端口注入**（`modules-design.md` §0 第 3 条不改）、
+   重试集中、GitHub 官方 API 的字段与能力按需暴露。本单只做**引擎侧地基**（规格 M1）。
+   现状的两个硬伤：`get_json` 只带 body、**响应头全丢**；`!status.is_success()` 把 **304 折成 `HTTP_304` 错误** —— 条件请求、限流退避（`retry-after` / `x-ratelimit-*`）、
+   能力发现（`x-oauth-scopes`）三件事都做不了。
+   新增导出 `nativeGetJsonWithMeta(host, token, path, options)`（`options` 是 JSON，以后加字段不动 JNI 签名），返回固定信封 `{status, body, headers, code, message}`：
+   2xx 与 **304** 无错误码（304 = 正常结局、零 body），4xx / 5xx 带 `HTTP_<status>` 与旧文案，传输层失败 `status = null` / `NETWORK`；
+   响应头走**十个头的白名单**（名小写、缺失不出现），错误 body 截到 8 KiB。**老导出（`nativeGetJson` / `nativeGetJsonAccept` / `nativeOauthScopes`）签名与行为一个字节未改，本单不改任何调用点。**
+   Kotlin：`:core-json` 新增 `HttpMetaResult` / `parseHttpMetaEnvelope` / `httpMetaOf` / `metaOptionsJson`（解析单一真源）；`RustBridge.getJsonWithMeta(...)`
+   老 `.so` 缺符号 → `null`（调用方回退 `getJson`），2xx 记 `ApiEvidence`。
+   Room：`search_cache` 3 → 4，`MIGRATION_3_4` 加 `etag` / `lastModified` 两列（可空、**不清库**）—— 校验值的读写口径在 M5 接上，本单只加 schema。
+   规格先行：[`docs/specs/messages-module-design.md`](messages-module-design.md)（模块边界 / 六个注入端口 / L1 能力 id 表 / 重试口径 / M1–M7 批次表 / 能力字段 / 插件面只留形状约束）
+   + [`docs/specs/github-api-ports.md`](github-api-ports.md)（引擎现状 / JNI 契约 / 字段表 / 304 语义 / 字段级暴露清单）。
+   钉子：`core/src/api/meta.rs` 单测 11 条；`HttpMetaEnvelopeTest` 11 条；`CacheIoSourceTest` 新增「3 到 4 迁移加条件请求的两列」1 条并把版本断言抬到 4；
+   panic 边界（`jni_panic_boundary`）与 JNI 签名（`JniSignatureTest`）两支源码扫描钉子自动覆盖新导出。
+   验收：`cargo check --all-targets` 通过、`cargo test --lib api::meta` **11 / 0**、`cargo test --test jni_panic_boundary` **3 / 0**、clippy 新代码零告警；
+   `:core-json:testDebugUnitTest` **25 / 0**；`:app:testDebugUnitTest` 定向五支 **42 / 0**；`assembleDebug` 通过。
+   **未验**：真机（本机不能编 `.so`，304 / 响应头 / 限流头的实际取值要装 CI 的 beta 包）。`cargo test` 全量有 40 条 `git::tests` 失败，
+   在干净 HEAD worktree 上同样 44 通过 / 40 失败（libgit2 在本机 proot 下 `rename lockfile` 失败），与本单无关。
+   规格里留了一条待裁决：手动刷新撞限流时是否尊重 `Retry-After`（不发请求、直接告知约 N 秒后再试）。
+
 ### 2.1.0
 
 `v2.1.0` 正式版：把 v2.0.2 之后（**470–496**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
@@ -2555,7 +2577,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：507 → 424）
+## 三、`versionCode` 流水（当前：508 → 424）
+
+- **508**：**消息权威源 M1：引擎侧响应头透出与条件请求** —— 新增 `nativeGetJsonWithMeta`（JSON 信封：状态码 / body / 十个响应头白名单 / 稳定码；**304 是正常结局**），
+  老导出零改动、不改任何调用点；`:core-json` 新增信封解析，`RustBridge.getJsonWithMeta` 老 `.so` 缺符号返回 `null`；`search_cache` 3 → 4 加 `etag` / `lastModified` 两列（显式迁移，不清库）。
+  规格先行：`docs/specs/messages-module-design.md` + `docs/specs/github-api-ports.md`。见 §二 2.1.2 ⑬。
+  **只 +1**：引擎侧地基 + 规格，不抬 `versionName`。
 
 - **507**：**扩展常驻槽补上「过往 Issue」与「存为待办任务」，并修掉溢出时整条轨道被擦成空白**（用户 2026-12-11 裁决「保存入口放抽屉右上角 / 任务图标是名字首字 / 长按出改名删除 /
   过往 Issue 主列表直接列归档、抽屉参数不参与」）—— 轨道从右往左变成预设列表 → 过往 Issue → 待办任务；任务是一套手动参数的快照（沿用 `notif_views:<账号>`），

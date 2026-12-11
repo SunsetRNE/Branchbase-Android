@@ -762,6 +762,52 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGetJson<'local>
     })
 }
 
+/// 通用 GET（条件请求 + 响应头元数据）。返回**固定 JSON 信封**（成功与失败都是信封）。
+///
+/// 参数：host, accessToken, path, options
+///   options = `{"ifNoneMatch":"…","ifModifiedSince":"…","accept":"…"}`
+///   —— 字段缺失 / JSON 损坏都退化成「不带该头」，不会失败（同 `nativeTranslate` 的 Options::parse）。
+///
+/// 与 `nativeGetJson` 的关系：**新增导出**，老导出的签名与行为一个字节都不改。
+/// 契约（信封字段 / 头白名单 / 304 是正常结局）见 `docs/specs/github-api-ports.md` §2.1。
+///
+/// panic 仍由 `jni_guard_string!` 折成 `ERROR:INTERNAL_PANIC:<payload>`（**非**信封串）——
+/// Kotlin 侧 `httpMetaOf` 认得这种旧格式并折成 `code = INTERNAL_PANIC`，不必为它再开一个守卫宏。
+#[no_mangle]
+pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeGetJsonWithMeta<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    host: JString<'local>,
+    token: JString<'local>,
+    path: JString<'local>,
+    options: JString<'local>,
+) -> jstring {
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let token = jstr(&mut env, &token);
+        let path = jstr(&mut env, &path);
+        let options = crate::api::meta::MetaOptions::parse(&jstr(&mut env, &options));
+
+        let result: crate::error::Result<crate::api::meta::HttpMeta> = block_on(async move {
+            let client = crate::api::ApiClient::new(&host, &token);
+            client
+                .get_with_meta(
+                    &path,
+                    options.if_none_match.as_deref(),
+                    options.if_modified_since.as_deref(),
+                    options.accept.as_deref(),
+                )
+                .await
+        });
+
+        let text = match result {
+            Ok(meta) => crate::api::meta::response_envelope(&meta),
+            Err(e) => crate::api::meta::failure_envelope(e.code(), &e.to_string()),
+        };
+        env.new_string(text).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+    })
+}
+
 /// 关闭/重新打开 issue 并指定原因（返回原始 JSON）
 /// 参数：host, token, owner, repo, number, state（open / closed）, stateReason（completed / not_planned / 空串）
 #[no_mangle]
