@@ -62,6 +62,7 @@
     <string name="state_all_caught_up">لقد قرأت كل الرسائل 🎉</string>
     <string name="state_discarded">تم تجاهل «%1$s»</string>
     <string name="state_loading_earlier">جارٍ تحميل الرسائل الأقدم…</string>
+    <string name="state_no_assigned_issues">لا توجد مشكلات معيّنة لي</string>
     <string name="state_no_completed_messages">لا توجد رسائل مكتملة بعد</string>
     <string name="state_no_message_match">لا توجد رسائل مطابقة</string>
     <string name="state_no_messages">لا توجد رسائل بعد</string>

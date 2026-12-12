@@ -133,6 +133,7 @@ internal val NotifOwnedKey.res: Int get() = when (this) {
     NotifOwnedKey.STATE_ALL_CAUGHT_UP -> R.string.state_all_caught_up
     NotifOwnedKey.STATE_DISCARDED -> R.string.state_discarded
     NotifOwnedKey.STATE_LOADING_EARLIER -> R.string.state_loading_earlier
+    NotifOwnedKey.STATE_NO_ASSIGNED_ISSUES -> R.string.state_no_assigned_issues
     NotifOwnedKey.STATE_NO_COMPLETED_MESSAGES -> R.string.state_no_completed_messages
     NotifOwnedKey.STATE_NO_MESSAGE_MATCH -> R.string.state_no_message_match
     NotifOwnedKey.STATE_NO_MESSAGES -> R.string.state_no_messages

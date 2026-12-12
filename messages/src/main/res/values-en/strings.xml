@@ -71,6 +71,7 @@
     <string name="state_all_caught_up">You have read everything 🎉</string>
     <string name="state_discarded">Discarded “%1$s”</string>
     <string name="state_loading_earlier">Loading earlier messages…</string>
+    <string name="state_no_assigned_issues">No issues assigned to me</string>
     <string name="state_no_completed_messages">No completed messages yet</string>
     <string name="state_no_message_match">No matching messages</string>
     <string name="state_no_messages">No messages yet</string>

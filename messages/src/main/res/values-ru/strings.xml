@@ -62,6 +62,7 @@
     <string name="state_all_caught_up">Вы прочитали все сообщения 🎉</string>
     <string name="state_discarded">Отброшено «%1$s»</string>
     <string name="state_loading_earlier">Загружаем более ранние сообщения…</string>
+    <string name="state_no_assigned_issues">Назначенных мне обсуждений нет</string>
     <string name="state_no_completed_messages">Завершённых сообщений пока нет</string>
     <string name="state_no_message_match">Подходящих сообщений нет</string>
     <string name="state_no_messages">Сообщений пока нет</string>

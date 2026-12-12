@@ -47,8 +47,8 @@ class NotificationEnrichBaseTest {
         // 同一个列表在 matchesList 里会把「没核对到」的行全滤掉；底里必须原样收进来
         assertTrue(matchesEnrichBase(n(), NotifList.REVIEW_PR, emptySet(), emptySet(), null, ""))
         // 不依赖富化的列表照常收窄
-        assertFalse(matchesEnrichBase(n(reason = "subscribed"), NotifList.ASSIGNED_ISSUE, emptySet(), emptySet(), null, ""))
-        assertTrue(matchesEnrichBase(n(reason = "assign", type = "Issue"), NotifList.ASSIGNED_ISSUE, emptySet(), emptySet(), null, ""))
+        assertFalse(matchesEnrichBase(n(reason = "assign"), NotifList.SUBSCRIBED, emptySet(), emptySet(), null, ""))
+        assertTrue(matchesEnrichBase(n(reason = "subscribed"), NotifList.SUBSCRIBED, emptySet(), emptySet(), null, ""))
     }
 
     @Test

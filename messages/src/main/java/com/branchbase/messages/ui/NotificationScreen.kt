@@ -3128,6 +3128,7 @@ private fun EmptyState(
                     NotifList.PAST_ISSUE -> BranchbaseIcons.Filled.Archive
                     NotifList.PAST_PR -> BranchbaseIcons.AutoMirrored.Filled.CallMerge
                     NotifList.PAST_HISTORY_ISSUE -> BranchbaseIcons.Filled.Adjust
+                    NotifList.ASSIGNED_ISSUE -> BranchbaseIcons.Filled.PersonAdd
                     else -> if (reviewList) BranchbaseIcons.Filled.RateReview else if (searching) BranchbaseIcons.Filled.Search else BranchbaseIcons.Filled.CheckCircle
                 },
                 contentDescription = null,
@@ -3140,6 +3141,7 @@ private fun EmptyState(
                     altList == NotifList.PAST_ISSUE -> notifText(NotifOwnedKey.STATE_NO_PAST_ISSUES)
                     altList == NotifList.PAST_PR -> notifText(NotifOwnedKey.STATE_NO_PAST_PRS)
                     altList == NotifList.PAST_HISTORY_ISSUE -> notifText(NotifOwnedKey.STATE_NO_PAST_HISTORY_ISSUES)
+                    altList == NotifList.ASSIGNED_ISSUE -> notifText(NotifOwnedKey.STATE_NO_ASSIGNED_ISSUES)
                     // 核对中优先：还没核对完就说「没有」，是这个功能最不该撒的谎
                     reviewList && verifyingReview -> notifText(NotifOwnedKey.STATE_VERIFYING_REVIEW)
                     // 搜索优先：此时「该筛选下没有消息」与「全部读完了」都会误导，
@@ -3156,23 +3158,28 @@ private fun EmptyState(
                 fontWeight = FontWeight.SemiBold,
                 color = Primer.TextSecondary,
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                when {
-                    altList == NotifList.PAST_ISSUE -> notifText(NotifOwnedKey.NOTE_NO_PAST_ISSUES)
-                    altList == NotifList.PAST_PR -> notifText(NotifOwnedKey.NOTE_NO_PAST_PRS)
-                    altList == NotifList.PAST_HISTORY_ISSUE -> notifText(NotifOwnedKey.NOTE_NO_PAST_HISTORY_ISSUES)
-                    reviewList && verifyingReview -> notifText(NotifOwnedKey.NOTE_VERIFYING_REVIEW)
-                    searching -> notifText(NotifOwnedKey.NOTE_NO_MESSAGE_MATCH)
-                    reviewList -> notifText(NotifOwnedKey.NOTE_NO_REVIEW_PRS)
-                    scanningThreads -> notifText(NotifOwnedKey.NOTE_SCANNING_THREADS)
-                    category == NotifCategory.DONE -> notifText(NotifOwnedKey.NOTE_ARCHIVED_HERE)
-                    category == NotifCategory.UNREAD -> notifText(NotifOwnedKey.STATE_ALL_CAUGHT_UP)
-                    else -> notifText(NotifOwnedKey.NOTE_WHEN_MESSAGES_ARRIVE)
-                },
-                fontSize = 12.5.sp,
-                color = Primer.TextTertiary,
-            )
+            // 副句只在它说得清「这里将来会出现什么」时才有；「没有指派给我的议题」一句已经说完，不补说明
+            val note = when {
+                altList == NotifList.ASSIGNED_ISSUE -> null
+                altList == NotifList.PAST_ISSUE -> notifText(NotifOwnedKey.NOTE_NO_PAST_ISSUES)
+                altList == NotifList.PAST_PR -> notifText(NotifOwnedKey.NOTE_NO_PAST_PRS)
+                altList == NotifList.PAST_HISTORY_ISSUE -> notifText(NotifOwnedKey.NOTE_NO_PAST_HISTORY_ISSUES)
+                reviewList && verifyingReview -> notifText(NotifOwnedKey.NOTE_VERIFYING_REVIEW)
+                searching -> notifText(NotifOwnedKey.NOTE_NO_MESSAGE_MATCH)
+                reviewList -> notifText(NotifOwnedKey.NOTE_NO_REVIEW_PRS)
+                scanningThreads -> notifText(NotifOwnedKey.NOTE_SCANNING_THREADS)
+                category == NotifCategory.DONE -> notifText(NotifOwnedKey.NOTE_ARCHIVED_HERE)
+                category == NotifCategory.UNREAD -> notifText(NotifOwnedKey.STATE_ALL_CAUGHT_UP)
+                else -> notifText(NotifOwnedKey.NOTE_WHEN_MESSAGES_ARRIVE)
+            }
+            if (note != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    note,
+                    fontSize = 12.5.sp,
+                    color = Primer.TextTertiary,
+                )
+            }
         }
     }
 }

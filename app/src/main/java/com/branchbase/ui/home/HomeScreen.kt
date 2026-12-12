@@ -490,7 +490,8 @@ fun HomeScreen(
                     }
                     TodoDivider()
                     DestRow(BranchbaseIcons.Filled.Checklist, TintRole.WARNING, stringResource(R.string.label_assigned_issues)) {
-                        // 落到消息页轨道上的「被分派给我的议题」列表（收件箱里 reason = assign 的 Issue），不再跳搜索页
+                        // 落到消息页轨道上的「被分派给我的议题」列表（搜索 `assignee:@me type:issue state:open`，
+                        // 与「待处理」里这一路同源），不再跳预填搜索页
                         onOpenNotifList(NotifList.ASSIGNED_ISSUE)
                     }
                     TodoDivider()

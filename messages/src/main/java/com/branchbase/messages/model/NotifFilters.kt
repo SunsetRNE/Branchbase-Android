@@ -128,11 +128,13 @@ fun matchesAnyFocus(
 ): Boolean = focus.isEmpty() || focus.any { matchesFocus(n, it, meta, unresolvedThreads) }
 
 /**
- * 顶栏「扩展常驻槽」上的**功能列表**：提前预设好的一套口径，自带判定。
+ * 顶栏「扩展常驻槽」上的**功能列表**：提前预设好的一套口径。
  *
  * 与抽屉里的参数是**两层**：列表判定 ∧ 分类 ∧ 参数 同时成立，列表不写任何抽屉状态。
- * 判据只读 [Notification.reason] / [Notification.subjectType] 两个原始字段，
- * 不依赖富化，后端新增 reason / 类型时最坏只是「不落进这个列表」。
+ * 自带判定的几枚（[PR] / [SUBSCRIBED] / [REVIEW_PR]）只读 [Notification.reason] /
+ * [Notification.subjectType] 两个原始字段，不依赖富化，后端新增 reason / 类型时最坏只是
+ * 「不落进这个列表」；另一套数据源的几枚（[ASSIGNED_ISSUE] / [PAST_ISSUE] / [PAST_PR] /
+ * [PAST_HISTORY_ISSUE]）不是判定，主列表整个换掉。
  */
 enum class NotifList(val labelKey: NotifOwnedKey) {
     /** 全部 PR（不分 reason）。 */
@@ -141,7 +143,15 @@ enum class NotifList(val labelKey: NotifOwnedKey) {
     /** 订阅仓库产生的通知（没有直接参与）。 */
     SUBSCRIBED(NotifOwnedKey.NOTIF_LIST_SUBSCRIBED),
 
-    /** 被指派给我的 Issue（`assign` ∧ `Issue`）。 */
+    /**
+     * 被指派给我的、**还开着**的 Issue（搜索 `assignee:@me type:issue state:open`，见 [searchQuery]）。
+     *
+     * 它是**另一套数据源**（搜索），不是判定：505 起按收件箱里的 `reason == assign` ∧ `Issue` 判，
+     * 528 改成搜索。通知只记「谁在什么时候指派过我」，**不等于**「现在有哪些议题指派给我」——
+     * 自己指派给自己的不产生通知、thread 被标 done 之后收件箱里也没有、翻出已加载的那几页之后更没有，
+     * 列表于是显示「没有」，而 GitHub 上明明挂着几条。指派的现状只存在于 issue 的 assignees 里，
+     * 所以口径与首页「待处理」那一路（`assignee:@me state:open`）对齐。
+     */
     ASSIGNED_ISSUE(NotifOwnedKey.NOTIF_LIST_ASSIGNED_ISSUE),
 
     /**
@@ -193,19 +203,21 @@ enum class NotifListSource {
 /** 这一枚列表的数据源。 */
 val NotifList.source: NotifListSource
     get() = when (this) {
-        NotifList.PR, NotifList.SUBSCRIBED, NotifList.ASSIGNED_ISSUE, NotifList.REVIEW_PR -> NotifListSource.INBOX
+        NotifList.PR, NotifList.SUBSCRIBED, NotifList.REVIEW_PR -> NotifListSource.INBOX
         NotifList.PAST_ISSUE -> NotifListSource.ARCHIVE
-        NotifList.PAST_PR, NotifList.PAST_HISTORY_ISSUE -> NotifListSource.SEARCH
+        NotifList.ASSIGNED_ISSUE, NotifList.PAST_PR, NotifList.PAST_HISTORY_ISSUE -> NotifListSource.SEARCH
     }
 
 /**
  * 搜索源列表的查询串（**唯一真源**：缓存键也从它拼）；非搜索源为 `null`。
  *
  * `involves:@me` = 我创建的 ∪ 被指派给我的 ∪ 被提及的 ∪ 我评论过的；`is:closed` 把范围收到
- * 「已经结束的」—— 这才是「过往」。搜索端口不带排序参数，结果按 `updated_at` 倒序在客户端排（见 `parseSearchItems`）。
+ * 「已经结束的」—— 这才是「过往」。`assignee:@me` 只看**现在还指派给我**的，`state:open` 去掉已关闭的。
+ * 搜索端口不带排序参数，结果按 `updated_at` 倒序在客户端排（见 `parseSearchItems`）。
  */
 val NotifList.searchQuery: String?
     get() = when (this) {
+        NotifList.ASSIGNED_ISSUE -> "assignee:@me type:issue state:open"
         NotifList.PAST_PR -> "involves:@me type:pr is:closed"
         NotifList.PAST_HISTORY_ISSUE -> "involves:@me type:issue"
         else -> null
@@ -233,10 +245,9 @@ fun matchesList(n: Notification, list: NotifList?, meta: NotifPrMeta? = null): B
     null -> true
     NotifList.PR -> n.subjectType == "PullRequest"
     NotifList.SUBSCRIBED -> n.reason == "subscribed"
-    NotifList.ASSIGNED_ISSUE -> n.reason == "assign" && n.subjectType == "Issue"
     NotifList.REVIEW_PR -> n.subjectType == "PullRequest" && stageOf(meta).waitingOnMe
-    // 另一套数据源，见 [NotifList.PAST_ISSUE] / [NotifList.PAST_PR]
-    NotifList.PAST_ISSUE, NotifList.PAST_PR, NotifList.PAST_HISTORY_ISSUE -> true
+    // 另一套数据源，见 [NotifList.ASSIGNED_ISSUE] / [NotifList.PAST_ISSUE] / [NotifList.PAST_PR] / [NotifList.PAST_HISTORY_ISSUE]
+    NotifList.ASSIGNED_ISSUE, NotifList.PAST_ISSUE, NotifList.PAST_PR, NotifList.PAST_HISTORY_ISSUE -> true
 }
 
 /** 时间范围（客户端过滤，基于 `updated_at`）。 */

@@ -215,6 +215,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    （收件箱里 `reason == assign` ∧ `Issue`）—— 与 523 的「待我审查的 PR」同一条路（`NotifListRequest` 带 `seq`）。
    「待处理」卡片里的单条条目仍按深链接进详情、解析不出仓库 / 编号时仍退回预填搜索（那一路没动）。
 
+⑩ **轨道「被分派给我的议题」改搜索源**（2026-12-13，versionCode 528，用户报告「列表与实际状态不符」）：
+   这一枚 505 起按收件箱里的 `reason == assign` ∧ `Issue` 判定，而通知只记「谁在什么时候指派过我」，
+   **不等于**「现在有哪些议题指派给我」—— 自己指派给自己的不产生通知、thread 被标 done 之后收件箱里没有、
+   翻出已加载的那几页之后也没有。真机上首页「待处理」有 3 条指派给我的议题，
+   从「我的工作 · 分配给我的议题」跳进来却是「该筛选下没有消息」。
+   现在它与「过往 PR」「过往历史 Issue」同属搜索源：`assignee:@me type:issue state:open`
+   （现在还指派给我、且没关闭的 Issue，与首页「待处理」那一路同源）；取数 / 缓存键 / 三态 / 行都沿用 524 那一套，
+   `matchesList` 恒真、抽屉的分类与参数不参与，空态是「没有被分派给我的议题」（一句说完，不带副句）。
+   钉子：`NotificationListTest` 三处改口径（不按 reason 判 / 数据源 `SEARCH` / 查询串），
+   `NotificationEnrichBaseTest` 里「不依赖富化的列表」的例子换成 `SUBSCRIBED`。
+   文案：模块独占键 +1（`state_no_assigned_issues`），10 个 locale 全覆盖。
+
 ④ **待复验 / 已知风险**：8 种译文全部是**机器翻译初稿**，未经母语者校对 —— 各语言的术语取舍与存疑条目在语料仓库
    `notes/<code>.md`；阿语 RTL 版式、非复数条目里带数量占位符的文案（俄 / 阿改写成「X: %1$s」式结构）、
    拼接片段（`suffix_*` / `label_*_short`）的真机效果均未逐条核对。繁体的用词取舍按用户裁决全权交给贡献者。
@@ -2917,7 +2929,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：527 → 424）
+## 三、`versionCode` 流水（当前：528 → 424）
+
+- **528**：**轨道「被分派给我的议题」改搜索源** —— `NotifList.ASSIGNED_ISSUE` 不再按收件箱的 `reason == assign` ∧ `Issue` 判定，
+  改为搜索 `assignee:@me type:issue state:open`（现在还指派给我、且没关闭的 Issue）；`matchesList` 恒真、抽屉参数不参与，
+  空态换成「没有被分派给我的议题」。见 §二 2.1.5 ⑩。
+  **只 +1**：一个列表的数据源（不动 `versionName`）。
 
 - **527**：**首页「分配给我的议题」跳进轨道列表** —— 「我的工作」这一行经 `NotifListRequest` 跳进消息页并应用
   `NotifList.ASSIGNED_ISSUE`（收件箱里 `reason == assign` ∧ `Issue`），不再落到预填搜索页；与 523 同一套路。见 §二 2.1.5 ⑨。

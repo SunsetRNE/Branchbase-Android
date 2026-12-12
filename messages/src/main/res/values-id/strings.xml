@@ -62,6 +62,7 @@
     <string name="state_all_caught_up">Anda sudah membaca semua pesan 🎉</string>
     <string name="state_discarded">“%1$s” dibuang</string>
     <string name="state_loading_earlier">Memuat pesan sebelumnya…</string>
+    <string name="state_no_assigned_issues">Tidak ada issue yang ditugaskan kepada saya</string>
     <string name="state_no_completed_messages">Belum ada pesan yang selesai</string>
     <string name="state_no_message_match">Tidak ada pesan yang cocok</string>
     <string name="state_no_messages">Belum ada pesan</string>

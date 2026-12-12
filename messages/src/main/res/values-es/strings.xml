@@ -62,6 +62,7 @@
     <string name="state_all_caught_up">Ya has leído todo 🎉</string>
     <string name="state_discarded">«%1$s» descartado</string>
     <string name="state_loading_earlier">Cargando mensajes anteriores…</string>
+    <string name="state_no_assigned_issues">No hay issues asignados a mí</string>
     <string name="state_no_completed_messages">Todavía no hay mensajes hechos</string>
     <string name="state_no_message_match">No hay mensajes que coincidan</string>
     <string name="state_no_messages">Todavía no hay mensajes</string>

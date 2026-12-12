@@ -62,6 +62,7 @@
     <string name="state_all_caught_up">你已看完所有訊息 🎉</string>
     <string name="state_discarded">已丟棄「%1$s」</string>
     <string name="state_loading_earlier">正在載入更早的訊息…</string>
+    <string name="state_no_assigned_issues">沒有被分派給我的議題</string>
     <string name="state_no_completed_messages">暫無已完成訊息</string>
     <string name="state_no_message_match">沒有匹配的訊息</string>
     <string name="state_no_messages">暫無訊息</string>

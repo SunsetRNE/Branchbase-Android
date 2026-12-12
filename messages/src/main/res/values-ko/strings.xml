@@ -62,6 +62,7 @@
     <string name="state_all_caught_up">모든 메시지를 확인했습니다 🎉</string>
     <string name="state_discarded">‘%1$s’을(를) 버렸습니다</string>
     <string name="state_loading_earlier">이전 메시지를 불러오는 중…</string>
+    <string name="state_no_assigned_issues">나에게 배정된 이슈가 없습니다</string>
     <string name="state_no_completed_messages">완료된 메시지가 없습니다</string>
     <string name="state_no_message_match">일치하는 메시지가 없습니다</string>
     <string name="state_no_messages">메시지가 없습니다</string>

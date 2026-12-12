@@ -39,7 +39,7 @@
 |---|---|---|
 | 所有 PR 列表（versionCode 526 起由「PR 列表」改名） | `subjectType == "PullRequest"` | `Filled.Merge` / `ACCENT` |
 | 订阅通知 | `reason == "subscribed"` | `Filled.Notifications` / `NEUTRAL` |
-| 被分派给我的议题 | `reason == "assign" && subjectType == "Issue"` | `Filled.PersonAdd` / `WARNING` |
+| 被分派给我的议题（versionCode 528 起） | 另一套数据源：搜索 `assignee:@me type:issue state:open`（现在还指派给我、且没关闭的 Issue，按 `updated_at` 倒序）。505–527 是收件箱判定 `reason == "assign" && subjectType == "Issue"`，528 改掉 —— 通知只记「谁在什么时候指派过我」，自己指派给自己的没有通知、thread 被标 done 或翻出已加载的那几页之后也没有，列表会显示「没有」而 GitHub 上明明挂着几条 | `Filled.PersonAdd` / `WARNING` |
 | 过往 Issue | 另一套数据源：本地归档里处理过的 Issue / PR（见 §2.3） | `Filled.Archive` / `NEUTRAL` |
 | 待我审查 PR（versionCode 523 起） | `subjectType == "PullRequest"` ∧ `stageOf(meta).waitingOnMe`（依赖评审富化；没核对到的行不匹配，空态显示「正在核对」） | `Filled.RateReview` / `SUCCESS` |
 | 过往 PR（versionCode 524 起） | 另一套数据源：搜索 `involves:@me type:pr is:closed`（我参与过、已关闭 / 已合并的 PR，按 `updated_at` 倒序） | `AutoMirrored.Filled.CallMerge` / `DONE` |
@@ -62,6 +62,7 @@
 - 应用中的列表按账号持久化（`NotifFilterStore.State.list`），与其它几维同一桶。
 - **待办任务** = 一套手动参数的快照（分类 / 关注点 / 类型 / 标签 / 里程碑 / 时间 / 排序），按账号存（沿用旧「保存视图」的键 `notif_views:<账号>`，已存的视图会变成任务）；应用它就是把这几维换过去并取消预设列表，再点一次取消应用（参数留在原样）。应用中的任务名随账号持久化（`State.task`），任务被删后回落成「没有应用」。
 - **过往 Issue** 是另一套数据源：主列表换成 `NotifArchive` 里 `Issue` / `PullRequest` 的条目（按时间倒序），行上只有「打开」与「恢复未读」；`matchesList` 对它恒真，普通管线（计数等旁路）照常算。
+- **被分派给我的议题**（versionCode 528 起）与「过往 PR」「过往历史 Issue」同属搜索源：取数、缓存键、三态与行都沿用 524 的那一套，`matchesList` 恒真，抽屉的分类与参数不参与。
 
 ## 三、落地位置
 

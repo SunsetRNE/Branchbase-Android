@@ -62,6 +62,7 @@
     <string name="state_all_caught_up">Vous avez tout lu 🎉</string>
     <string name="state_discarded">« %1$s » abandonné</string>
     <string name="state_loading_earlier">Chargement des messages précédents…</string>
+    <string name="state_no_assigned_issues">Aucune issue ne m’est assignée</string>
     <string name="state_no_completed_messages">Aucun message terminé</string>
     <string name="state_no_message_match">Aucun message correspondant</string>
     <string name="state_no_messages">Aucun message</string>

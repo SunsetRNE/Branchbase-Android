@@ -14,12 +14,15 @@ import org.junit.Test
  * 顶栏轨道「功能列表」的钉子（`matchesList`，纯函数）。
  *
  * 列表是**预设的一套口径**：判错一条的后果是「点了『订阅通知』却混进别的通知」或
- * 「点了『被分派给我的议题』却漏掉一条」—— 用户会以为这一类不存在。
+ * 「点了『待我审查 PR』却漏掉一条」—— 用户会以为这一类不存在。
  *
  * 这里钉三件事：
  * 1. 各列表的**边界**（哪些 reason / subjectType 落进来）；
  * 2. 没有应用列表（`null`）时全部通过 —— 列表与抽屉参数是两层，不应用就是「不筛」；
- * 3. 后端新增 reason / 类型时**不误判**：认不出的不落进任何列表。
+ * 3. 后端新增 reason / 类型时**不误判**：认不出的不落进任何按判定筛的列表。
+ *
+ * 「被分派给我的议题」528 起是**搜索源**（不是判定）：它的口径是 issue 现在的 assignees，
+ * 与收件箱里有没有一条 `assign` 通知无关 —— 见 [数据源按列表分三路] 与 [只有搜索源带查询串]。
  */
 class NotificationListTest {
 
@@ -57,10 +60,12 @@ class NotificationListTest {
     }
 
     @Test
-    fun `被分派给我的议题要同时满足 assign 与 Issue`() {
+    fun `被分派给我的议题不看收件箱里的 reason`() {
+        // 528 起它是搜索源（`assignee:@me type:issue state:open`）：收件箱里有没有 assign 通知都影响不到它，
+        // 所以判定恒真 —— 自己指派给自己的、thread 已 done 的都不该因为「没有通知」而被漏掉
         assertTrue(matchesList(n(reason = "assign", type = "Issue"), NotifList.ASSIGNED_ISSUE))
-        assertFalse(matchesList(n(reason = "assign", type = "PullRequest"), NotifList.ASSIGNED_ISSUE))
-        assertFalse(matchesList(n(reason = "mention", type = "Issue"), NotifList.ASSIGNED_ISSUE))
+        assertTrue(matchesList(n(reason = "subscribed", type = "Issue"), NotifList.ASSIGNED_ISSUE))
+        assertTrue(matchesList(n(reason = "future_reason", type = "FutureType"), NotifList.ASSIGNED_ISSUE))
     }
 
     /** 一条「现在还等我审批」的 PR 富化结果（`requestedOfMe` 且我还没给结论）。 */
@@ -114,7 +119,7 @@ class NotificationListTest {
     @Test
     fun `另一套数据源的列表不是判定：任何通知都算通过`() {
         // 主列表换成归档条目 / 搜索结果，matchesList 恒真只为让计数等旁路不出错
-        listOf(NotifList.PAST_ISSUE, NotifList.PAST_PR, NotifList.PAST_HISTORY_ISSUE).forEach { list ->
+        listOf(NotifList.ASSIGNED_ISSUE, NotifList.PAST_ISSUE, NotifList.PAST_PR, NotifList.PAST_HISTORY_ISSUE).forEach { list ->
             assertTrue(list.name, matchesList(n(), list))
             assertTrue(list.name, matchesList(n(reason = "future_reason", type = "FutureType"), list))
         }
@@ -124,19 +129,21 @@ class NotificationListTest {
     fun `数据源按列表分三路`() {
         assertEquals(NotifListSource.INBOX, NotifList.PR.source)
         assertEquals(NotifListSource.INBOX, NotifList.SUBSCRIBED.source)
-        assertEquals(NotifListSource.INBOX, NotifList.ASSIGNED_ISSUE.source)
         assertEquals(NotifListSource.INBOX, NotifList.REVIEW_PR.source)
         assertEquals(NotifListSource.ARCHIVE, NotifList.PAST_ISSUE.source)
+        assertEquals(NotifListSource.SEARCH, NotifList.ASSIGNED_ISSUE.source)
         assertEquals(NotifListSource.SEARCH, NotifList.PAST_PR.source)
         assertEquals(NotifListSource.SEARCH, NotifList.PAST_HISTORY_ISSUE.source)
     }
 
     @Test
     fun `只有搜索源带查询串`() {
+        // 指派的**现状**只在 issue 的 assignees 里：现在还指派给我、且没关闭的
+        assertEquals("assignee:@me type:issue state:open", NotifList.ASSIGNED_ISSUE.searchQuery)
         assertEquals("involves:@me type:pr is:closed", NotifList.PAST_PR.searchQuery)
         // 历史 Issue 不设状态限定：开着与关着的都在（`involves` 已含「我评论过的」）
         assertEquals("involves:@me type:issue", NotifList.PAST_HISTORY_ISSUE.searchQuery)
-        listOf(NotifList.PR, NotifList.SUBSCRIBED, NotifList.ASSIGNED_ISSUE, NotifList.PAST_ISSUE, NotifList.REVIEW_PR)
+        listOf(NotifList.PR, NotifList.SUBSCRIBED, NotifList.PAST_ISSUE, NotifList.REVIEW_PR)
             .forEach { assertNull(it.name, it.searchQuery) }
     }
 }
