@@ -230,7 +230,7 @@ fun RepositoryScreen(
     // 对象型的页面数据仍然用 remember —— 它们不该进 Bundle，重建后回退到根页。
     var page by rememberSaveable { mutableStateOf(initialRepoPage(initial?.openGitPanel == true, initial?.page)) }
     var peoplePage by rememberSaveable { mutableStateOf<String?>(null) } // "star"/"fork"/"watch"
-    // 贡献者完整列表（概览卡只列前 8 位）：独立全屏页，行是浮层卡
+    // 贡献者完整列表（概览卡只列前 5 位）：独立全屏页，行是浮层卡
     var contributorsPage by rememberSaveable { mutableStateOf(false) }
     // (文件路径, 高亮行号)；代码搜索结果会带 path 直达文件页
     var filePage by rememberSaveable { mutableStateOf<Pair<String, String?>?>(initial?.path?.let { it to null }) }
@@ -1176,7 +1176,7 @@ fun RepositoryScreen(
                         )
                     }
 
-                    // 贡献者完整列表（概览卡只列前 8 位，其余的人在这里）
+                    // 贡献者完整列表（概览卡只列前 5 位，其余的人在这里）
                     is RepoRoute.Contributors -> {
                         ContributorsScreen(
                             sessionJson = session,

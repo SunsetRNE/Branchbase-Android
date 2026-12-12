@@ -84,6 +84,9 @@ enum class BrowseTextKey : BrowseKey {
     ACTION_COPY_LINK,
     ACTION_OPEN_IN_BROWSER,
     ACTION_SHARE,
+    // 「展开 / 收起」这一对：Issue 详情在用，仓库概览的语言卡底（OverviewContent.kt）也用同一句；
+    // `:app` 的折叠头（关于页校验说明 / 分支对比 / 翻译设置）还在直接读这两个资源，所以是共享键。
+    ACTION_EXPAND,
     ACTION_COLLAPSE,
     FILTER_ALL,
     ERROR_LOAD_FAILED,
@@ -246,6 +249,7 @@ enum class BrowseOwnedKey : BrowseKey {
     ACTION_VIEW_ALL,
     STATE_LOADING_CONTRIBUTORS,
     LABEL_LANGUAGES,
+    LABEL_LANGUAGES_TOTAL,
     STATE_LOADING_LANGUAGES,
     STATE_NO_LANGUAGE_DATA,
     ACTION_WATCH,

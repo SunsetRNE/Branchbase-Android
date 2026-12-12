@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
  *
  * ## 为什么单独一页
  *
- * 仓库概览的贡献者卡只列前 8 位（[RepositoryOverviewScreen] 里的 `CONTRIBUTORS_PREVIEW`），
+ * 仓库概览的贡献者卡只列前 5 位（`OverviewContent.kt` 里的 `CONTRIBUTORS_PREVIEW`），
  * 因为卡是一个 LazyColumn item，100 位贡献者会在同一帧里排完 —— 「概览卡」不该为了
  * 一份完整名单牺牲掉懒加载。所以要「看全部」就走这一页：每行一张浮层卡，
  * 与 Releases / 星标列表同一套行卡密度。

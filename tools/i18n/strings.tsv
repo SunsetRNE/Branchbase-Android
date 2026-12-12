@@ -1086,6 +1086,7 @@ $lines 行	%1$s lines	label_lines_count_alt
 正在加载贡献者…	Loading contributors…	state_loading_contributors
 暂无贡献者	No contributors yet	state_no_contributors
 项目语言 Languages	Languages	label_languages
+共 %1$s 种	%1$s total	label_languages_total
 正在加载语言构成…	Loading language breakdown…	state_loading_languages
 已忽略	Ignored	state_ignored
 关注	Watch	action_watch

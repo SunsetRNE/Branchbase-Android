@@ -1,5 +1,8 @@
 package com.branchbase.ui.repository
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,11 +22,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,6 +48,9 @@ import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.theme.ElementMotion
+import com.branchbase.uikit.theme.revealEnter
+import com.branchbase.uikit.theme.revealExit
 import com.branchbase.theme.LanguageColors
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
@@ -452,12 +464,12 @@ private fun LicenseCard(license: String?) {
  * 贡献者卡里**最多列几个**。
  *
  * 卡是一次性组合的（一个列表 item），不像改造前那样一行一个懒 item ——
- * 100 个贡献者会在一帧里排完。取 8 是「一屏能看见的数量」，多出来的走卡底的「查看全部」，
+ * 100 个贡献者会在一帧里排完。取 5 是「一屏能看见的数量」，多出来的走卡底的「查看全部」，
  * 那个入口开的是独立全屏页（同样是浮层卡列表）。
  */
-private const val CONTRIBUTORS_PREVIEW = 8
+private const val CONTRIBUTORS_PREVIEW = 5
 
-/** 贡献者卡：前 8 位 + 卡底「共 N 位 · 查看全部」，整行可点。 */
+/** 贡献者卡：前 5 位 + 卡底「共 N 位 · 查看全部」，整行可点。 */
 @Composable
 private fun ContributorsCard(
     contributors: List<Contributor>,
@@ -531,6 +543,15 @@ private fun ContributorRow(
     }
 }
 
+/**
+ * 语言卡的图例里**默认列几条**。
+ *
+ * 比例条始终画完整的语言构成；图例默认只列前 5 条，其余的收在卡底那一行后面 ——
+ * 点一下原地展开（与贡献者卡「查看全部」进独立全屏页不同：语言条目短、没有分页，
+ * 展开后仍在这张卡里读完）。
+ */
+private const val LANGUAGES_PREVIEW = 5
+
 /** 语言卡：比例条 + 图例（数据到位之前显示分区加载态）。 */
 @Composable
 private fun LanguagesCard(langs: List<LanguageStat>, loading: Boolean) {
@@ -548,6 +569,8 @@ private fun LanguageSection(langs: List<LanguageStat>) {
         EmptyHint(browseText(BrowseOwnedKey.STATE_NO_LANGUAGE_DATA))
         return
     }
+    // 展开态只活在这一次组合里：卡被列表回收再挂回来就回到默认的 5 条
+    var expanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         // 比例条（占比 >= 0.5% 的语言才显示色块）
         Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))) {
@@ -561,22 +584,81 @@ private fun LanguageSection(langs: List<LanguageStat>) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        // 图例
-        langs.forEach { lang ->
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(LanguageColors.of(lang.name)))
-                Spacer(Modifier.width(8.dp))
-                Text(lang.name, fontSize = 12.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
-                Text(
-                    text = String.format("%.2f%%", lang.percent),
-                    fontSize = 12.sp,
-                    color = Primer.TextTertiary,
-                )
+        // 图例：默认前 5 条，其余的在卡底那一行后面原地展开
+        langs.take(LANGUAGES_PREVIEW).forEach { LanguageRow(it) }
+        AnimatedVisibility(visible = expanded, enter = revealEnter(), exit = revealExit()) {
+            Column(Modifier.fillMaxWidth()) {
+                langs.drop(LANGUAGES_PREVIEW).forEach { LanguageRow(it) }
             }
         }
+        if (langs.size > LANGUAGES_PREVIEW) {
+            LanguagesToggleRow(
+                total = langs.size,
+                expanded = expanded,
+                onToggle = { expanded = !expanded },
+            )
+        }
+    }
+}
+
+/** 图例行：色点 + 语言名 + 占比。 */
+@Composable
+private fun LanguageRow(lang: LanguageStat) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(LanguageColors.of(lang.name)))
+        Spacer(Modifier.width(8.dp))
+        Text(lang.name, fontSize = 12.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
+        Text(
+            text = String.format("%.2f%%", lang.percent),
+            fontSize = 12.sp,
+            color = Primer.TextTertiary,
+        )
+    }
+}
+
+/**
+ * 语言卡底那一行：「共 N 种 · 展开 / 收起」，整行可点。
+ *
+ * 形状与贡献者卡底那一行同款（左计数、右动作），区别只在动作本身：
+ * 这里不进新页面，箭头转 180°、多出来的条目在原地纵向展开。
+ */
+@Composable
+private fun LanguagesToggleRow(total: Int, expanded: Boolean, onToggle: () -> Unit) {
+    val chevron by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(ElementMotion.ICON_MS),
+        label = "languages-chevron",
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onToggle)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            browseText(BrowseOwnedKey.LABEL_LANGUAGES_TOTAL, total.toString()),
+            fontSize = 11.5.sp,
+            color = Primer.TextTertiary,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            browseText(if (expanded) BrowseTextKey.ACTION_COLLAPSE else BrowseTextKey.ACTION_EXPAND),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = Primer.Blue500,
+        )
+        Spacer(Modifier.width(2.dp))
+        Icon(
+            BranchbaseIcons.Filled.ExpandMore,
+            contentDescription = null,
+            tint = Primer.Blue500,
+            modifier = Modifier.size(14.dp).rotate(chevron),
+        )
     }
 }
 

@@ -5,13 +5,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 「滑到页面底部、再往上滑，自述文件整块白屏」的**源码级钉子**（1.4.96，真机 2026-11-28）。
+ * 「滑到页面底部、再往上滑，自述文件整块白屏」的**接线钉子**（1.4.96 立的，这次复发后重写）。
  *
  * ## 现场
  *
  * 仓库页滚到底（许可证 / 贡献者 / 语言）再往回滚，README 那片区域**持久白屏**：
- * 同一份文档、同一个 WebView、同一个高度都在（[ReadmeViewHolder] 的职责没丢），
- * 只是**画不出来**。返回上一页再进来反而正常 —— 新 WebView 会重新 `loadDataWithBaseURL`。
+ * 同一份文档、同一个 WebView、同一个高度都在（[ReadmeViewHolder] 的职责没丢），只是**画不出来**。
+ * 返回上一页再进来反而正常 —— 新 WebView 会重新 `loadDataWithBaseURL`。
  *
  * ## 机制（Chromium HWUI 渲染路径）
  *
@@ -21,11 +21,21 @@ import org.junit.Test
  * WebView 内部的修法是在 `ReturnUsedResources` 里 PostInvalidate（openwebview bugfix 114），
  * 应用侧只能自己补：挂回窗口后 invalidate 一次，让 `OnDrawHardware` 重跑。
  *
- * ## 钉住什么
+ * ## 为什么 1.4.96 那颗钉子没挡住复发
  *
- * 1. 必须监听 `OnAttachStateChangeListener`（不监听就没有「挂回」这个时机）；
- * 2. attach 回调里必须 `invalidate()`，且是 `post` 出去的（attach 当帧立刻重绘可能仍拿不到帧）；
- * 3. 只对**复用的** WebView 有意义，但新实例多一次 invalidate 无害 —— 不为此加分支。
+ * 那一版只钉了「有监听器、监听器里 `v.post { v.invalidate() }`」—— 源码一个字没少，bug 照样复发：
+ * item 就地组合时，Compose 先 `applyChanges`（视图已经挂上窗口）再派发 `DisposableEffect`
+ * （监听器才注册），**attach 事件那时已经发过，监听器收不到**。重绘只挂在事件上，就漏了这种时机。
+ *
+ * ## 现在钉什么
+ *
+ * 1. 监听器仍在，且收到 attach 时补重绘；
+ * 2. **效果开始时视图已经在窗口上，也必须补一次**（`redraw.onEntry()`）—— 上一版缺的就是这一条。
+ *
+ * 「补几次、排到哪一帧、没挂上不补」那几条是行为，在模块侧 `ReadmeRedrawTest` 里钉
+ * （时机逻辑收在 `ReadmeRedrawScheduler`，不碰 Android 类型，JVM 上跑得动）。
+ *
+ * 工作目录是模块目录（`app/`），与同目录其它源码钉子一致。
  */
 class ReadmeReattachTest {
 
@@ -40,17 +50,18 @@ class ReadmeReattachTest {
             src.contains("addOnAttachStateChangeListener"),
         )
         assertTrue(
-            "attach 回调必须触发 invalidate（这是让 OnDrawHardware 重跑的唯一应用侧手段）",
-            src.contains("override fun onViewAttachedToWindow(v: View)") && src.contains("invalidate()"),
+            "attach 回调必须触发重绘（这是让 OnDrawHardware 重跑的唯一应用侧手段）",
+            src.contains("override fun onViewAttachedToWindow(v: View)") && src.contains("redraw.onAttached()"),
         )
     }
 
     @Test
-    fun `重绘必须 post 到下一帧`() {
+    fun `效果进入时视图已在窗口上也必须补重绘`() {
         val src = source()
         assertTrue(
-            "attach 当帧立刻 invalidate 可能仍拿不到 compositor 的帧（白底会被再画一遍）",
-            src.contains("v.post { v.invalidate() }"),
+            "attach 事件可能先于监听器注册（就地组合：applyChanges 先挂上视图，DisposableEffect 后注册监听器）" +
+                "—— 那种情况下监听器收不到事件，效果体里必须自己补一次重绘（redraw.onEntry()）",
+            src.contains("redraw.onEntry()"),
         )
     }
 }

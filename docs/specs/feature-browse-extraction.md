@@ -732,7 +732,7 @@ Beta 的 `package · perfBeta` 抬 JVM 内存（实验，实测 R8 段 4.5m → 
 
 1. **搬进模块**（新文件 `ui/repository/OverviewContent.kt`，与壳的 `RepositoryOverviewScreen.kt` **不同文件名**）：
    整页框（底色 / 整屏转圈 / 失败态）、身份卡、星标 / 复刻 / 关注三连、README 区块标题与三态、许可证卡、
-   贡献者卡（+ 前 8 位与「共 N 位 · 查看全部」）、语言比例条，以及纯函数 `formatCount`（`internal`，模块单测用）。
+   贡献者卡（+ 前 5 位与「共 N 位 · 查看全部」）、语言比例条（+ 图例默认前 5 条、其余原地展开），以及纯函数 `formatCount`（`internal`，模块单测用）。
    这 15 个组合函数在壳里原本全是 `private`、只在页面函数内被调用 —— 搬走不需要留任何薄封装。
 2. **页面 API**：`OverviewContent(view: OverviewView, actions: OverviewActions?, onOpenContributors, readme, avatar, listBottomPadding)`。
    - `OverviewView`（数据）：仓库信息 / 星标显示值 / 语言 / 贡献者 / 四个加载态 / 整页失败文案 + **三个关系结论**

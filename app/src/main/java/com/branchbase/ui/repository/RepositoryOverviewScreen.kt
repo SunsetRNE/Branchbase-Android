@@ -60,7 +60,7 @@ fun RepositoryOverviewContent(
     onWatchClick: () -> Unit = {},
     onWatchLongClick: () -> Unit = {},
     onForkClick: () -> Unit = {},
-    /** 贡献者卡的「查看全部」：卡里只放前 8 位，完整列表在独立全屏页。 */
+    /** 贡献者卡的「查看全部」：卡里只放前 5 位，完整列表在独立全屏页。 */
     onOpenContributors: () -> Unit = {},
 ) {
     val session = remember(sessionJson) { runCatching { JSONObject(sessionJson) }.getOrNull() }

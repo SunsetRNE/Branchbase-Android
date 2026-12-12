@@ -137,7 +137,35 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.1.3）
+## 二、`versionName` 条目（当前：2.1.4）
+
+### 2.1.4
+
+`v2.1.4` 测试版线（2026-12-12 起）：仓库概览页的贡献者卡 / 语言卡默认显示条数收到 5，
+并修掉「滑到底再往上滑，自述文件整块白屏」的复发。
+
+① **贡献者卡默认 5 位**（2026-12-12，versionCode 521，用户裁决）：`CONTRIBUTORS_PREVIEW` 8 → 5
+   （`OverviewContent.kt`）。卡底「共 N 位 · 查看全部 ›」与独立全屏页 `ContributorsScreen` 原样不动。
+
+② **语言卡默认 5 条，其余原地展开**（同一次提交）：图例默认只列前 5 条（`LANGUAGES_PREVIEW = 5`），
+   超过 5 条时卡底出现「共 N 种 · 展开」—— 点一下，其余条目在卡内纵向展开 + 淡入
+   （`revealEnter` / `revealExit`，220ms），箭头转 180°、文案变「收起」。比例条仍画完整的语言构成。
+   展开态只活在该次组合里（卡被列表回收再挂回来就回到 5 条）。新增模块独占键 `label_languages_total`
+   （「共 %1$s 种」/ `%1$s total`）；「展开 / 收起」复用共享键 `action_expand` / `action_collapse`。
+   钉子：`BrowseOwnedTextTest` / `BrowseTextShellTest`（键集合与中英齐备）。
+
+③ **自述文件挂回窗口白屏的复发修复**（同一次提交）：1.4.96（versionCode 356）只把「补一次重绘」
+   挂在 `OnAttachStateChangeListener` 上；item 就地组合时 Compose 先 `applyChanges` 把视图挂上窗口、
+   再派发 `DisposableEffect` 注册监听器 —— attach 事件那时已经发过，监听器收不到，一次重绘都没发，
+   于是白屏复发，而源码钉子（监听器在、`v.post { v.invalidate() }` 在）一路是绿的。
+   现在把时机收进纯逻辑的 `ReadmeRedrawScheduler`：效果进入时视图已在窗口上（`onEntry`）与监听器
+   收到 attach（`onAttached`）都补重绘（下一帧一次 + 120ms 后一次，视图已摘下则跳过第二次）。
+   钉子：新增 `ReadmeRedrawTest` 4 条（行为）+ 重写 `ReadmeReattachTest` 2 条（接线）——
+   未接线时这两条都是红的。
+   **真机已验**（用户 2026-12-12，debug 包 2.1.3-20261212-2051）：贡献者卡 5 位、语言卡 5 条 +「共 7 种 · 展开」；
+   滑到底再往上滑不再白屏。
+
+④ `versionName` 2.1.3 → **2.1.4**、`versionCode` 520 → 521（用户 2026-12-12 裁决「版本号 2.1.4、测试版推送」）。
 
 ### 2.1.3
 
@@ -2809,7 +2837,13 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：520 → 424）
+## 三、`versionCode` 流水（当前：521 → 424）
+
+- **521**：**概览贡献者 / 语言默认各 5 条 + 自述文件挂回白屏复发修复** —— `CONTRIBUTORS_PREVIEW` 8 → 5；语言图例默认 5 条、
+  其余在卡内原地展开（新增独占键 `label_languages_total`）；白屏复发的原因是补重绘只挂在 attach 监听器上，
+  而 item 就地组合时 attach 事件先于监听器注册（`ReadmeRedrawScheduler.onEntry` 补上这个时机）。
+  钉子：新增 `ReadmeRedrawTest` 4 条 + 重写 `ReadmeReattachTest` 2 条。真机已验（debug 包 2.1.3-20261212-2051）。见 §二 2.1.4 ①②③。
+  **只 +1**：一次提交（`versionName` 按用户裁决 2.1.3 → 2.1.4）。
 
 - **520**：**v2.1.3 发版准备** —— `versionName` 2.1.2 → 2.1.3、`versionCode` 519 → 520
   （用户 2026-12-12 裁决「按正式版 2.1.3 推送」）；只改版本与文档，无 Kotlin / Rust 源码变化。把 516–519 的 beta 线收束为正式版。见 §二 2.1.3。
@@ -3450,7 +3484,8 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 | 找什么 | 在哪 |
 |---|---|
-| 2.1.3（当前） | 本文 §二（条目）· §三（520） |
+| 2.1.4（当前） | 本文 §二（条目）· §三（521） |
+| 2.1.3 | 本文 §二（条目）· §三（520） |
 | 2.1.2（beta 线，未发正式版） | 本文 §二（条目）· §三（519 → 499） |
 | 2.1.0（历史，未归档） | 本文 §二（条目）· §三（498 → 497） |
 | 2.0.2（历史，未归档） | 本文 §二（条目）· §三（496 → 469） |

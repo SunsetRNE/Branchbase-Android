@@ -94,6 +94,7 @@
     <string name="action_view_all">查看全部</string>
     <string name="state_loading_contributors">正在加载贡献者…</string>
     <string name="label_languages">项目语言 Languages</string>
+    <string name="label_languages_total">共 %1$s 种</string>
     <string name="state_loading_languages">正在加载语言构成…</string>
     <string name="state_no_language_data">暂无语言数据</string>
     <string name="action_watch">关注</string>

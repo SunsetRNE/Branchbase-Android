@@ -65,6 +65,7 @@ internal fun BrowseTextKey.res(): Int = when (this) {
     BrowseTextKey.ACTION_COPY_LINK -> R.string.action_copy_link
     BrowseTextKey.ACTION_OPEN_IN_BROWSER -> R.string.action_open_in_browser
     BrowseTextKey.ACTION_SHARE -> R.string.action_share
+    BrowseTextKey.ACTION_EXPAND -> R.string.action_expand
     BrowseTextKey.ACTION_COLLAPSE -> R.string.action_collapse
     BrowseTextKey.FILTER_ALL -> R.string.filter_all
     BrowseTextKey.ERROR_LOAD_FAILED -> R.string.error_load_failed

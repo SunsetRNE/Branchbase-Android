@@ -97,6 +97,7 @@ internal val BrowseOwnedKey.res: Int get() = when (this) {
     BrowseOwnedKey.ACTION_VIEW_ALL -> R.string.action_view_all
     BrowseOwnedKey.STATE_LOADING_CONTRIBUTORS -> R.string.state_loading_contributors
     BrowseOwnedKey.LABEL_LANGUAGES -> R.string.label_languages
+    BrowseOwnedKey.LABEL_LANGUAGES_TOTAL -> R.string.label_languages_total
     BrowseOwnedKey.STATE_LOADING_LANGUAGES -> R.string.state_loading_languages
     BrowseOwnedKey.STATE_NO_LANGUAGE_DATA -> R.string.state_no_language_data
     BrowseOwnedKey.ACTION_WATCH -> R.string.action_watch

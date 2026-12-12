@@ -127,6 +127,49 @@ private class WebViewRunGate {
     }
 }
 
+/** 第二次重绘落在多久之后：Chromium 交还资源的时刻可能晚于第一次 invalidate。 */
+internal const val README_REDRAW_RETRY_MS = 120L
+
+/**
+ * 「挂回窗口后补一次重绘」的**时机**（纯逻辑：不碰 Android 类型，JVM 上可单测，见 `ReadmeRedrawTest`）。
+ *
+ * 滚到页面底部（README 那 4~6 万 dp 的 item 离开视口被回收）再往回滚，README 区域会**整块持久白屏**：
+ * WebView detach 时 `ReleaseHardware()` 把「已渲染过帧」置 false 并往 DisplayList 里塞了一帧
+ * `drawColor(WHITE)`；re-attach 后 compositor 即使交还了新帧，也没有新的 `OnDrawHardware` 被触发，
+ * 那帧白色就一直重放。应用侧能做的等价动作只有「挂回后自己 invalidate 一次」。
+ *
+ * 补重绘有**两个时机**，缺一不可 —— 这正是 1.4.96 那版只接了第二个、于是后来又复发的原因：
+ *
+ * 1. [onAttached]：监听器注册**之后**视图才挂上窗口（item 是预组合的、真正进入视口时才挂）；
+ * 2. [onEntry]：效果开始时视图**已经**在窗口上 —— item 是在测量里就地组合的，
+ *    Compose 先 `applyChanges`（视图挂上窗口）再派发 `DisposableEffect`（监听器才注册），
+ *    attach 事件那时已经发过，监听器**收不到**。不补这一条就只剩白屏。
+ *
+ * [onEntry] 只在「已经在窗口上」时补：否则 attach 事件随后就到，交给 [onAttached]（不重复补）。
+ */
+internal class ReadmeRedrawScheduler(
+    private val isAttached: () -> Boolean,
+    private val post: (() -> Unit) -> Unit,
+    private val postDelayed: (() -> Unit, Long) -> Unit,
+    private val invalidate: () -> Unit,
+) {
+
+    /** 效果开始（进入组合）：视图已经在窗口上就补一次。 */
+    fun onEntry() {
+        if (isAttached()) schedule()
+    }
+
+    /** 监听器收到 attach 事件。 */
+    fun onAttached() = schedule()
+
+    private fun schedule() {
+        // post 到下一帧：attach 当帧立刻 invalidate 可能仍拿不到 compositor 的帧（白底会被再画一遍）。
+        post { invalidate() }
+        // 第二次落在 [README_REDRAW_RETRY_MS] 之后：Chromium 交还资源的时刻可能晚于第一次 invalidate。
+        postDelayed({ if (isAttached()) invalidate() }, README_REDRAW_RETRY_MS)
+    }
+}
+
 @androidx.compose.runtime.Stable
 class ReadmeViewHolder(
     /**
@@ -367,21 +410,26 @@ fun ReadmeWebView(
         }
     }
 
-    // ── 重新挂回窗口时主动触发一次重绘（1.4.96，真机 2026-11-28）──
+    // ── 重新挂回窗口时主动触发一次重绘（1.4.96，真机 2026-11-28；复发后补上「效果进入」这个时机）──
     //
-    // 现象：滚到页面底部（README 那 4~6 万 dp 的 item 离开视口被回收）再往回滚，
-    // README 区域**整块持久白屏**，不会自己恢复 —— 用户反馈「滑到底再往上滑就空白了」。
-    //
-    // 机制（Chromium HWUI 渲染路径）：WebView detach 时 `ReleaseHardware()` 把「已渲染过帧」置 false，
-    // 并把一帧 `drawColor(WHITE)` 塞进 DisplayList；re-attach 后 compositor 即使交还了新帧，
-    // 也**没有新的 OnDrawHardware 被触发** —— DisplayList 里那帧白色就一直重放。
-    // WebView 内部的修法是在 `ReturnUsedResources` 里 PostInvalidate（见 openwebview bugfix 114），
-    // 应用侧能做的等价动作只有一个：挂回窗口后自己 invalidate 一次，让 OnDrawHardware 重跑。
-    //
-    // 为什么两次：Chromium 交还资源的时刻可能晚于第一次 invalidate（第一次可能又画成白底）；
-    // 第二次落在 120ms 后，是一次空 invalidate 的代价。
-    DisposableEffect(webView, runGate) {
+    // 现象与机制见 [ReadmeRedrawScheduler]：挂回窗口后必须自己 invalidate 一次，
+    // 而「挂回」有两个时机 —— 监听器收到 attach 事件 / 效果开始时视图已经在窗口上。
+    // 上一版只接了前者；item 就地组合时 attach 事件先于监听器注册发过，监听器收不到，于是白屏复发。
+    val redraw = remember(webView) {
+        ReadmeRedrawScheduler(
+            isAttached = { webView.isAttachedToWindow },
+            post = { webView.post(it) },
+            postDelayed = { action, delay -> webView.postDelayed(action, delay) },
+            invalidate = { webView.invalidate() },
+        )
+    }
+    DisposableEffect(webView, runGate, redraw) {
+        // 先让运行开关按当前挂载态恢复（onResume），再补重绘
         runGate.setAttached(webView, webView.isAttachedToWindow)
+        if (webView.isAttachedToWindow) {
+            services.log("WebView 效果进入时已在窗口上 → 触发重绘", "正文")
+        }
+        redraw.onEntry()
         val listener = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
                 runGate.setAttached(webView, true)
@@ -389,8 +437,7 @@ fun ReadmeWebView(
                     if (holder != null) "WebView 挂回窗口 → 触发重绘" else "WebView 挂载 → 触发重绘",
                     "正文",
                 )
-                v.post { v.invalidate() }
-                v.postDelayed({ if (v.isAttachedToWindow) v.invalidate() }, 120L)
+                redraw.onAttached()
             }
 
             override fun onViewDetachedFromWindow(v: View) {
