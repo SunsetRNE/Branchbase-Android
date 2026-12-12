@@ -96,6 +96,7 @@ import com.branchbase.messages.model.NotifFocus
 import com.branchbase.messages.model.NotifFold
 import com.branchbase.messages.model.NotifLayout
 import com.branchbase.messages.model.NotifList
+import com.branchbase.messages.model.NotifListSource
 import com.branchbase.messages.model.NotifRange
 import com.branchbase.messages.model.NotifSort
 import com.branchbase.messages.model.NotifTarget
@@ -108,7 +109,10 @@ import com.branchbase.messages.model.needsPrMeta
 import com.branchbase.messages.model.notifListPath
 import com.branchbase.messages.model.parseCheckSuiteTitle
 import com.branchbase.messages.model.parseNotifications
+import com.branchbase.messages.model.parseSearchItems
 import com.branchbase.messages.model.resolveTarget
+import com.branchbase.messages.model.searchQuery
+import com.branchbase.messages.model.source
 import com.branchbase.messages.mutation.NotifMutation
 import com.branchbase.messages.preview.NotificationPreview
 import com.branchbase.messages.review.NotifPrMeta
@@ -351,6 +355,10 @@ fun NotificationScreen(
      * 切回其它分类时不重新请求；为 null 表示还没拉过（此时先用客户端近似口径兜底，避免白屏）。
      */
     var participatingItems by remember { mutableStateOf<List<Notification>?>(null) }
+    /** 轨道上「搜索源」列表（过往 PR / 过往历史 Issue）的行，按列表分桶；没有条目 = 还没取过。 */
+    var searchRows by remember(accountKey) { mutableStateOf<Map<NotifList, List<Notification>>>(emptyMap()) }
+    /** 搜索源列表的三态（加载中 / 失败 / 有数据），按列表分桶。 */
+    var searchStates by remember(accountKey) { mutableStateOf<Map<NotifList, LoadState>>(emptyMap()) }
     var participatingLoading by remember { mutableStateOf(false) }
     val expandedGroups = remember { mutableStateOf(setOf<String>()) }
 
@@ -410,18 +418,33 @@ fun NotificationScreen(
     // 归档条目还原成与网络同构的行；「已丢弃」的在 [notifCategoryBase] 里统一滤掉
     val doneItems = remember(archive) { archive.filter { it.isDone }.map { it.toNotification() } }
 
+    /** 本地归档里处理过的 Issue / PR（「过往 Issue」），按时间倒序。 */
+    val archiveRows = remember(archive, discardedIds) {
+        archive.filter { it.isIssueLike && it.id !in discardedIds }
+            .sortedByDescending { it.updatedAtMs }
+            .map { it.toNotification() }
+    }
+
     /**
-     * 「过往 Issue」轨道列表的行：本地归档里处理过的 Issue / PR，按时间倒序；`null` = 当前不是这个列表。
+     * 主列表换成「另一套数据源」时的内容；`null` = 普通消息列表。
      *
-     * 另一套数据源：抽屉的分类与参数不参与，行上只有「打开」与「恢复未读」两个动作。
+     * 归档（`ARCHIVE`）与搜索（`SEARCH`）的抽屉分类与参数都不参与；行上只有「打开」，
+     * 归档多一个「恢复未读」。
      */
-    val pastIssueRows = remember(archive, discardedIds, appliedList) {
-        if (appliedList != NotifList.PAST_ISSUE) {
-            null
-        } else {
-            archive.filter { it.isIssueLike && it.id !in discardedIds }
-                .sortedByDescending { it.updatedAtMs }
-                .map { it.toNotification() }
+    val altList: NotifList? = appliedList?.takeIf { it.source != NotifListSource.INBOX }
+    val altRows: List<Notification>? = when (val list = appliedList) {
+        null -> null
+        else -> when (list.source) {
+            NotifListSource.ARCHIVE -> archiveRows
+            NotifListSource.SEARCH -> searchRows[list]
+            NotifListSource.INBOX -> null
+        }
+    }
+    val altState: LoadState = when (val list = appliedList) {
+        null -> LoadState.Content
+        else -> when (list.source) {
+            NotifListSource.SEARCH -> searchStates[list] ?: LoadState.Loading
+            NotifListSource.ARCHIVE, NotifListSource.INBOX -> LoadState.Content
         }
     }
 
@@ -821,10 +844,83 @@ fun NotificationScreen(
         }
     }
 
+    /**
+     * 拉取轨道上的「搜索源」列表：与首屏同构（先直出缓存再回源），走消息守护的搜索那一路
+     * （401 单飞续期后重试一次；手动刷新不静默给旧数据）。
+     */
+    fun loadSearchList(list: NotifList, force: Boolean = false) {
+        val query = list.searchQuery ?: return
+        scope.launch {
+            if (force) {
+                refreshing = true
+            } else if (searchStates[list] == null) {
+                searchStates = searchStates + (list to LoadState.Loading)
+            }
+            val key = MessageKeys.searchListKey(query)
+            // 先直出缓存（含过期数据）：返回上一层再进来不再空转一圈转圈
+            val cached = if (force) null else sources.cache.stale(key)?.body
+            try {
+                if (cached != null) {
+                    val rows = withContext(Dispatchers.Default) { parseSearchItems(cached) }
+                    searchRows = searchRows + (list to rows)
+                    searchStates = searchStates + (list to LoadState.Content)
+                }
+                val fetched = sources.fetchSearch(query, key, force = force, staleOnFailure = !force)
+                val json = fetched.json
+                if (json == null || json.startsWith("ERROR:")) {
+                    if (cached == null && searchRows[list] == null) {
+                        searchStates = searchStates + (list to LoadState.Failed(strings.resolve(context, NotifOwnedKey.ERROR_LIST_LOAD_FAILED)))
+                    } else if (force) {
+                        // 手动刷新失败：屏幕上还是旧数据，一个字都不说等于骗人
+                        val limited = fetched.source == FetchSource.SKIPPED_BACKOFF
+                        val wait = fetched.retryAfterSec
+                        toast(
+                            context,
+                            if (limited && wait != null) {
+                                strings.resolve(context, NotifTextKey.ERROR_MESSAGES_RATE_LIMITED, wait)
+                            } else {
+                                strings.resolve(context, NotifOwnedKey.ERROR_LIST_LOAD_FAILED)
+                            },
+                        )
+                    }
+                } else {
+                    val rows = withContext(Dispatchers.Default) { parseSearchItems(json) }
+                    searchRows = searchRows + (list to rows)
+                    searchStates = searchStates + (list to LoadState.Content)
+                }
+            } finally {
+                refreshing = false
+            }
+        }
+    }
+
+    /** 重新可见：按当前主列表的数据源校验（收件箱 / 搜索源列表各自 cachedFirst → refresh）。 */
+    fun reload() {
+        val list = appliedList
+        if (list != null && list.source == NotifListSource.SEARCH) loadSearchList(list) else load()
+    }
+
+    /** 手动刷新（顶栏 / 下拉）：用户明确要求「真的回源」，不静默给旧数据。 */
+    fun refresh() {
+        val list = appliedList
+        if (list != null && list.source == NotifListSource.SEARCH) loadSearchList(list, force = true) else load(force = true)
+    }
+
     // Tab 保活 ⇒ `LaunchedEffect(Unit)` 只跑一次；挂上「重新可见」的 effect，
-    // 切回消息页时重新校验（`load()` 内部是 cachedFirst → refresh：TTL 2 分钟内不联网）。
+    // 切回消息页时重新校验（`reload()` 内部是 cachedFirst → refresh：TTL 内不联网）。
     // 可见性只在 effect 里读，切页不会让消息页重组。
-    host.ResumeEffect { load() }
+    host.ResumeEffect { reload() }
+
+    // 应用「搜索源」列表时取它（每个列表每个账号只自动取一次，切回来不重复请求）；
+    // 从另一套数据源切回收件箱、而收件箱那份还没取过时补一次。
+    LaunchedEffect(accountKey, appliedList) {
+        val list = appliedList
+        when {
+            list != null && list.source == NotifListSource.SEARCH ->
+                if (searchStates[list] == null) loadSearchList(list)
+            items.isEmpty() && loadState == LoadState.Content -> load()
+        }
+    }
 
     // 首次切到「参与」时补一次服务端口径的查询（切回来不重复请求）
     LaunchedEffect(category) {
@@ -1298,11 +1394,12 @@ fun NotificationScreen(
                 TopBar(
                     unread = unread,
                     filterActive = activeDims > 0,
-                    // 角标报的是**屏幕上这几行**的条数（含搜索词），与列表同一个口径
-                    resultCount = listRows.size,
+                    // 角标报的是**屏幕上这几行**的条数（含搜索词），与列表同一个口径；
+                    // 主列表换成另一套数据源（归档 / 搜索）时报它的行数
+                    resultCount = if (altList != null) altRows?.size ?: 0 else listRows.size,
                     filterOpen = drawerOpen,
                     onFilter = { drawerOpen = true; railOpen = false },
-                    onRefresh = { load(force = true) },
+                    onRefresh = { refresh() },
                     appliedList = appliedList,
                     appliedTask = appliedTask,
                     tasks = tasks.map { it.name },
@@ -1394,7 +1491,7 @@ fun NotificationScreen(
             //    超出部分会画到容器边界之外（压住底部导航栏），表现为内容下沉 / UI 挤占。
             PullToRefreshBox(
                 isRefreshing = refreshing,
-                onRefresh = { load(force = true) },
+                onRefresh = { refresh() },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
                 NotificationList(
@@ -1442,10 +1539,13 @@ fun NotificationScreen(
                     onRetry = { load() },
                     onRangeSelect = { id -> selectRangeTo(id, renderOrder) },
                     renderOrder = renderOrder,
-                    pastIssueRows = pastIssueRows,
+                    altList = altList,
+                    altRows = altRows,
+                    altState = altState,
                     reviewList = appliedList == NotifList.REVIEW_PR,
                     verifyingReview = verifyingReview,
-                    onOpenPastIssue = { n -> onOpenTarget(resolveTarget(n)) },
+                    onOpenAlt = { n -> onOpenTarget(resolveTarget(n)) },
+                    onRetryAlt = { appliedList?.let { loadSearchList(it, force = true) } },
                     onRestorePastIssue = { n -> archive.firstOrNull { it.id == n.id }?.let { restoreFromArchive(it) } },
                 )
             }
@@ -1867,13 +1967,19 @@ private fun NotificationList(
     onRetry: () -> Unit,
     onRangeSelect: (String) -> Unit,
     renderOrder: List<String>,
-    /** 「过往 Issue」轨道列表的行（按时间倒序）；null = 普通消息列表。 */
-    pastIssueRows: List<Notification>?,
+    /** 主列表换成「另一套数据源」（本地归档 / 搜索）时是哪一枚；null = 普通消息列表。 */
+    altList: NotifList?,
+    /** 另一套数据源的行；搜索源在加载完成前为 null。 */
+    altRows: List<Notification>?,
+    /** 另一套数据源的三态（只有搜索源会加载 / 失败）。 */
+    altState: LoadState,
     /** 轨道列表「待我审查 PR」应用中（空态要说这套口径的话，而不是「没有未读消息」）。 */
     reviewList: Boolean,
     /** 「待我审查 PR」还没核对完（空列表要显示「正在核对」而不是「没有」）。 */
     verifyingReview: Boolean,
-    onOpenPastIssue: (Notification) -> Unit,
+    onOpenAlt: (Notification) -> Unit,
+    /** 搜索源列表的失败重试。 */
+    onRetryAlt: () -> Unit,
     onRestorePastIssue: (Notification) -> Unit,
 ) {
     // 多选态的「长按 → 区间 / 按住划过刷选」放在列表容器上统一处理，而不是每行各写一份 ——
@@ -1944,16 +2050,40 @@ private fun NotificationList(
         contentPadding = PaddingValues(top = 4.dp, bottom = listBottom),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        if (pastIssueRows != null) {
-            // 「过往 Issue」：另一套数据源（本地归档），行上只有「打开」与「恢复未读」
-            if (pastIssueRows.isEmpty()) {
-                item(key = "__empty_past__") {
-                    EmptyState(category, typeFiltered, searching, scanningThreads, pastIssues = true)
+        if (altList != null) {
+            // 「另一套数据源」（本地归档 / 搜索）：行上只有「打开」，归档多一个「恢复未读」
+            when (altState) {
+                LoadState.Loading -> {
+                    item(key = "__alt_skeleton__") {
+                        ProvideShimmer {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                repeat(6) { NotificationSkeleton() }
+                            }
+                        }
+                    }
                 }
-            } else {
-                items(pastIssueRows, key = { it.id }) { n ->
-                    Box(Modifier.animateItem()) {
-                        PastIssueRow(n = n, onClick = { onOpenPastIssue(n) }, onRestore = { onRestorePastIssue(n) })
+                is LoadState.Failed -> {
+                    item(key = "__alt_error__") { ErrorState(altState.message, onRetryAlt) }
+                }
+                LoadState.Content -> {
+                    if (altRows.isNullOrEmpty()) {
+                        item(key = "__alt_empty__") {
+                            EmptyState(category, typeFiltered, searching, scanningThreads, altList = altList)
+                        }
+                    } else {
+                        items(altRows, key = { it.id }) { n ->
+                            Box(Modifier.animateItem()) {
+                                AltListRow(
+                                    n = n,
+                                    onClick = { onOpenAlt(n) },
+                                    onRestore = if (altList.source == NotifListSource.ARCHIVE) {
+                                        { onRestorePastIssue(n) }
+                                    } else {
+                                        null
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -2902,12 +3032,16 @@ private fun LoadMoreFooter(loading: Boolean, onLoadMore: () -> Unit) {
     }
 }
 
-/** 「过往 Issue」一行：类型方块 + 标题 + `仓库 #号 · 时间` + 「恢复未读」。 */
+/**
+ * 「另一套数据源」的一行：类型方块 + 标题 + `仓库 #号 · 时间`；归档多一个「恢复未读」。
+ *
+ * [onRestore] 为 null（搜索源）时不画那一枚：它不是本地状态，没有「恢复」这回事。
+ */
 @Composable
-private fun PastIssueRow(
+private fun AltListRow(
     n: Notification,
     onClick: () -> Unit,
-    onRestore: () -> Unit,
+    onRestore: (() -> Unit)?,
 ) {
     Row(
         Modifier
@@ -2957,18 +3091,20 @@ private fun PastIssueRow(
                 )
             }
         }
-        Spacer(Modifier.width(6.dp))
-        Text(
-            notifText(NotifOwnedKey.ACTION_RESTORE_UNREAD),
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Primer.Blue500,
-            modifier = Modifier
-                .clip(RoundedCornerShape(7.dp))
-                .border(1.dp, Primer.Gray200, RoundedCornerShape(7.dp))
-                .clickable { onRestore() }
-                .padding(horizontal = 7.dp, vertical = 3.dp),
-        )
+        if (onRestore != null) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                notifText(NotifOwnedKey.ACTION_RESTORE_UNREAD),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Primer.Blue500,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .border(1.dp, Primer.Gray200, RoundedCornerShape(7.dp))
+                    .clickable { onRestore() }
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            )
+        }
     }
 }
 
@@ -2978,8 +3114,8 @@ private fun EmptyState(
     typeFiltered: Boolean,
     searching: Boolean,
     scanningThreads: Boolean = false,
-    /** 「过往 Issue」轨道列表的空态（另一套数据源，文案与普通消息不同）。 */
-    pastIssues: Boolean = false,
+    /** 主列表换成了「另一套数据源」（归档 / 搜索）时的空态：文案与普通消息不同。 */
+    altList: NotifList? = null,
     /** 轨道列表「待我审查 PR」应用中。 */
     reviewList: Boolean = false,
     /** 「待我审查 PR」还没核对完：此时列表空着是「还没查完」，不是「没有」。 */
@@ -2988,11 +3124,10 @@ private fun EmptyState(
     Box(Modifier.fillMaxWidth().padding(vertical = 64.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
-                when {
-                    pastIssues -> BranchbaseIcons.Filled.Archive
-                    reviewList -> BranchbaseIcons.Filled.RateReview
-                    searching -> BranchbaseIcons.Filled.Search
-                    else -> BranchbaseIcons.Filled.CheckCircle
+                when (altList) {
+                    NotifList.PAST_ISSUE -> BranchbaseIcons.Filled.Archive
+                    NotifList.PAST_PR -> BranchbaseIcons.AutoMirrored.Filled.CallMerge
+                    else -> if (reviewList) BranchbaseIcons.Filled.RateReview else if (searching) BranchbaseIcons.Filled.Search else BranchbaseIcons.Filled.CheckCircle
                 },
                 contentDescription = null,
                 tint = Primer.Gray300,
@@ -3001,7 +3136,8 @@ private fun EmptyState(
             Spacer(Modifier.height(12.dp))
             Text(
                 when {
-                    pastIssues -> notifText(NotifOwnedKey.STATE_NO_PAST_ISSUES)
+                    altList == NotifList.PAST_ISSUE -> notifText(NotifOwnedKey.STATE_NO_PAST_ISSUES)
+                    altList == NotifList.PAST_PR -> notifText(NotifOwnedKey.STATE_NO_PAST_PRS)
                     // 核对中优先：还没核对完就说「没有」，是这个功能最不该撒的谎
                     reviewList && verifyingReview -> notifText(NotifOwnedKey.STATE_VERIFYING_REVIEW)
                     // 搜索优先：此时「该筛选下没有消息」与「全部读完了」都会误导，
@@ -3021,7 +3157,8 @@ private fun EmptyState(
             Spacer(Modifier.height(4.dp))
             Text(
                 when {
-                    pastIssues -> notifText(NotifOwnedKey.NOTE_NO_PAST_ISSUES)
+                    altList == NotifList.PAST_ISSUE -> notifText(NotifOwnedKey.NOTE_NO_PAST_ISSUES)
+                    altList == NotifList.PAST_PR -> notifText(NotifOwnedKey.NOTE_NO_PAST_PRS)
                     reviewList && verifyingReview -> notifText(NotifOwnedKey.NOTE_VERIFYING_REVIEW)
                     searching -> notifText(NotifOwnedKey.NOTE_NO_MESSAGE_MATCH)
                     reviewList -> notifText(NotifOwnedKey.NOTE_NO_REVIEW_PRS)

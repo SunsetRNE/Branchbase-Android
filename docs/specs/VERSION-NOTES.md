@@ -182,6 +182,20 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    文案：模块独占键 +5（`notif_list_review_pr` / `state_no_review_prs` / `note_no_review_prs` /
    `state_verifying_review` / `note_verifying_review`），10 个 locale 全覆盖。
 
+⑥ **轨道新增「过往 PR」列表（搜索源）**（2026-12-13，versionCode 524，用户裁决「只列已关闭 / 已合并的 PR」）：
+   轨道多一枚 `NotifList.PAST_PR`（`AutoMirrored.Filled.CallMerge` / `DONE`），数据源是搜索
+   `involves:@me type:pr is:closed` —— 我创建 / 被指派 / 被提及 / 评论过的 PR 里已经结束的。
+   轨道列表由此分成三路数据源（`NotifListSource`）：`INBOX`（自带判定）/ `ARCHIVE`（本地归档）/ `SEARCH`（搜索）；
+   主列表换成搜索结果时抽屉的分类与参数不参与，行上只有「打开」，三态走骨架 / 失败重试 / 空态。
+   取数走消息守护的搜索那一路（401 单飞续期后重试一次、先直出缓存再回源、手动刷新不静默给旧数据）；
+   缓存键 `notifications:search:<查询串>`（查询串是唯一真源）；搜索端口不带 `sort`，结果按 `updated_at`
+   在客户端倒序（`parseSearchItems`）。搜索结果的 id 是 issue/PR 的全局 id、与通知 thread id 不同域，
+   行 id 加 `search:` 前缀。顶栏筛选角标在另一套数据源下改报它的行数。
+   钉子：新增 `NotifSearchItemsTest` 5 条（PR / Issue 区分、id 前缀、倒序、缺仓库名或编号丢弃、坏输入）、
+   `NotificationListTest` +2（数据源三路 / 只有搜索源带查询串）、`MessageKeysTest` +1。
+   文案：模块独占键 +4（`notif_list_past_pr` / `state_no_past_prs` / `note_no_past_prs` / `error_list_load_failed`），
+   10 个 locale 全覆盖。
+
 ④ **待复验 / 已知风险**：8 种译文全部是**机器翻译初稿**，未经母语者校对 —— 各语言的术语取舍与存疑条目在语料仓库
    `notes/<code>.md`；阿语 RTL 版式、非复数条目里带数量占位符的文案（俄 / 阿改写成「X: %1$s」式结构）、
    拼接片段（`suffix_*` / `label_*_short`）的真机效果均未逐条核对。繁体的用词取舍按用户裁决全权交给贡献者。
@@ -2884,7 +2898,14 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：523 → 424）
+## 三、`versionCode` 流水（当前：524 → 424）
+
+- **524**：**轨道新增「过往 PR」列表（搜索源）** —— `NotifList.PAST_PR`（`involves:@me type:pr is:closed`，
+  我参与过且已关闭 / 已合并的 PR）；轨道列表分三路数据源（`NotifListSource`：收件箱 / 本地归档 / 搜索），
+  搜索源走消息守护的 `fetchSearch`（键 `notifications:search:<查询串>`），三态走骨架 / 失败重试 / 空态，
+  行 id 加 `search:` 前缀、结果按 `updated_at` 倒序。钉子：新增 `NotifSearchItemsTest` 5 条、
+  `NotificationListTest` +2、`MessageKeysTest` +1；模块独占键 +4（10 个 locale）。见 §二 2.1.5 ⑥。
+  **只 +1**：一个轨道列表（不动 `versionName`）。
 
 - **523**：**轨道新增「待我审查 PR」列表 + 首页该行跳进消息页** —— `NotifList.REVIEW_PR`（收件箱里现在还等我审批的
   PR，`PullRequest` ∧ `waitingOnMe`；没核对到的行不匹配，空态显示「正在核对」而不是「没有」）；首页「我的工作 ·

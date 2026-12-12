@@ -24,6 +24,7 @@
     <string name="action_restore_unread">恢復未讀</string>
     <string name="action_share_first">分享第一條</string>
     <string name="error_discard_sync_failed">GitHub 未標記為完成，本機已隱藏</string>
+    <string name="error_list_load_failed">清單載入失敗</string>
     <string name="error_mark_all_read_failed">全部已讀失敗，請重試</string>
     <string name="error_mark_done_failed">標記完成失敗，請重試</string>
     <string name="error_mark_read_failed">標記已讀失敗，請重試</string>
@@ -47,6 +48,7 @@
     <string name="note_mute_thread">不再收到此 thread</string>
     <string name="note_no_message_match">換個關鍵字，或在篩選抽屜裡清空搜尋</string>
     <string name="note_no_past_issues">標記完成的 Issue / PR 會收在這裡。</string>
+    <string name="note_no_past_prs">你參與過、已關閉或已合併的 PR 會收在這裡。</string>
     <string name="note_no_review_prs">收件匣裡現在沒有等你審批的 PR。</string>
     <string name="note_prefetched_first_frame">首頁階段已預取 · 首幀直出，背景正在回源</string>
     <string name="note_run_not_located">未能定位到具體這次執行，已開啟工作流清單</string>
@@ -64,6 +66,7 @@
     <string name="state_no_messages">暫無訊息</string>
     <string name="state_no_messages_in_filter">該篩選下沒有訊息</string>
     <string name="state_no_past_issues">沒有過往 Issue</string>
+    <string name="state_no_past_prs">沒有過往 PR</string>
     <string name="state_no_review_prs">沒有待我審查的 PR</string>
     <string name="state_no_unread_messages">沒有未讀訊息</string>
     <string name="state_read">已讀</string>
@@ -109,6 +112,7 @@
     <string name="notif_focus_unresolved">未解決討論</string>
     <string name="notif_list_assigned_issue">被分派給我的議題</string>
     <string name="notif_list_pr">PR 清單</string>
+    <string name="notif_list_past_pr">過往 PR</string>
     <string name="notif_list_review_pr">待我審查 PR</string>
     <string name="notif_list_subscribed">訂閱通知</string>
     <string name="notif_range_all">全部</string>

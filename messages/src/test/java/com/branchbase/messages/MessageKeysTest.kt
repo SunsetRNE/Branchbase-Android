@@ -18,6 +18,14 @@ class MessageKeysTest {
     }
 
     @Test
+    fun `搜索源列表键是 notifications search 加查询串`() {
+        assertEquals(
+            "notifications:search:involves:@me type:pr is:closed",
+            MessageKeys.searchListKey("involves:@me type:pr is:closed"),
+        )
+    }
+
+    @Test
     fun `预览键是 notifications preview 加评论 URL`() {
         assertEquals(
             "notifications:preview:https://api.github.com/repos/o/r/issues/comments/9",

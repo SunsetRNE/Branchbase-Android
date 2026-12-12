@@ -24,6 +24,7 @@
     <string name="action_restore_unread">읽지 않음으로 복원</string>
     <string name="action_share_first">첫 번째 항목 공유</string>
     <string name="error_discard_sync_failed">GitHub에서 완료로 표시되지 않아 이 기기에서만 숨겼습니다</string>
+    <string name="error_list_load_failed">목록을 불러오지 못했습니다</string>
     <string name="error_mark_all_read_failed">전체 읽음 처리 실패. 다시 시도하세요</string>
     <string name="error_mark_done_failed">완료 표시 실패. 다시 시도하세요</string>
     <string name="error_mark_read_failed">읽음 표시 실패. 다시 시도하세요</string>
@@ -47,6 +48,7 @@
     <string name="note_mute_thread">이 thread의 알림을 더 이상 받지 않음</string>
     <string name="note_no_message_match">다른 검색어를 쓰거나, 필터 드로어에서 검색을 지우세요</string>
     <string name="note_no_past_issues">완료로 표시한 Issue / PR이 여기에 모입니다.</string>
+    <string name="note_no_past_prs">내가参与了 닫혔거나 병합된 PR이 여기에 모입니다.</string>
     <string name="note_no_review_prs">받은편지함에 지금 내 리뷰를 기다리는 PR이 없습니다.</string>
     <string name="note_prefetched_first_frame">홈 단계에서 미리 가져옴 · 첫 프레임은 캐시로 바로 표시하고 백그라운드에서 갱신 중</string>
     <string name="note_run_not_located">이번 실행을 찾지 못해 워크플로 목록을 열었습니다</string>
@@ -64,6 +66,7 @@
     <string name="state_no_messages">메시지가 없습니다</string>
     <string name="state_no_messages_in_filter">이 필터에는 메시지가 없습니다</string>
     <string name="state_no_past_issues">지난 Issue가 없습니다</string>
+    <string name="state_no_past_prs">지난 PR이 없습니다</string>
     <string name="state_no_review_prs">내 리뷰를 기다리는 PR이 없습니다</string>
     <string name="state_no_unread_messages">읽지 않은 메시지가 없습니다</string>
     <string name="state_read">읽음</string>
@@ -109,6 +112,7 @@
     <string name="notif_focus_unresolved">미해결 대화</string>
     <string name="notif_list_assigned_issue">나에게 배정된 이슈</string>
     <string name="notif_list_pr">PR 목록</string>
+    <string name="notif_list_past_pr">지난 PR</string>
     <string name="notif_list_review_pr">내 리뷰를 기다리는 PR</string>
     <string name="notif_list_subscribed">구독 알림</string>
     <string name="notif_range_all">전체</string>

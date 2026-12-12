@@ -4,7 +4,9 @@ import com.branchbase.messages.model.notificationOf
 import com.branchbase.messages.review.NotifCiState
 import com.branchbase.messages.review.NotifMyReview
 import com.branchbase.messages.review.NotifPrMeta
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -103,16 +105,35 @@ class NotificationListTest {
     @Test
     fun `未知 reason 与未知类型不落进任何按判定筛的列表`() {
         val unknown = n(reason = "future_reason", type = "FutureType")
-        // 「过往 Issue」不是判定（另一套数据源），不参与这条
-        NotifList.entries.filter { it != NotifList.PAST_ISSUE }.forEach { list ->
+        // 「另一套数据源」的列表（归档 / 搜索）不是判定，不参与这条
+        NotifList.entries.filter { it.source == NotifListSource.INBOX }.forEach { list ->
             assertFalse(list.name, matchesList(unknown, list))
         }
     }
 
     @Test
-    fun `过往 Issue 不是判定：任何通知都算通过`() {
-        // 它是另一套数据源（主列表换成归档条目），matchesList 恒真只为让计数等旁路不出错
-        assertTrue(matchesList(n(), NotifList.PAST_ISSUE))
-        assertTrue(matchesList(n(reason = "future_reason", type = "FutureType"), NotifList.PAST_ISSUE))
+    fun `另一套数据源的列表不是判定：任何通知都算通过`() {
+        // 主列表换成归档条目 / 搜索结果，matchesList 恒真只为让计数等旁路不出错
+        listOf(NotifList.PAST_ISSUE, NotifList.PAST_PR).forEach { list ->
+            assertTrue(list.name, matchesList(n(), list))
+            assertTrue(list.name, matchesList(n(reason = "future_reason", type = "FutureType"), list))
+        }
+    }
+
+    @Test
+    fun `数据源按列表分三路`() {
+        assertEquals(NotifListSource.INBOX, NotifList.PR.source)
+        assertEquals(NotifListSource.INBOX, NotifList.SUBSCRIBED.source)
+        assertEquals(NotifListSource.INBOX, NotifList.ASSIGNED_ISSUE.source)
+        assertEquals(NotifListSource.INBOX, NotifList.REVIEW_PR.source)
+        assertEquals(NotifListSource.ARCHIVE, NotifList.PAST_ISSUE.source)
+        assertEquals(NotifListSource.SEARCH, NotifList.PAST_PR.source)
+    }
+
+    @Test
+    fun `只有搜索源带查询串`() {
+        assertEquals("involves:@me type:pr is:closed", NotifList.PAST_PR.searchQuery)
+        listOf(NotifList.PR, NotifList.SUBSCRIBED, NotifList.ASSIGNED_ISSUE, NotifList.PAST_ISSUE, NotifList.REVIEW_PR)
+            .forEach { assertNull(it.name, it.searchQuery) }
     }
 }

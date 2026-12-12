@@ -24,6 +24,7 @@
     <string name="action_restore_unread">Вернуть в непрочитанные</string>
     <string name="action_share_first">Поделиться первым</string>
     <string name="error_discard_sync_failed">GitHub не отметил как выполненное, на устройстве скрыто</string>
+    <string name="error_list_load_failed">Не удалось загрузить список</string>
     <string name="error_mark_all_read_failed">Не удалось отметить всё прочитанным, попробуйте снова</string>
     <string name="error_mark_done_failed">Не удалось отметить выполненным, попробуйте снова</string>
     <string name="error_mark_read_failed">Не удалось отметить прочитанным, попробуйте снова</string>
@@ -47,6 +48,7 @@
     <string name="note_mute_thread">Больше не получать эту ветку обсуждения</string>
     <string name="note_no_message_match">Попробуйте другое слово или очистите поиск в панели фильтров</string>
     <string name="note_no_past_issues">Завершённые Issue и PR собираются здесь.</string>
+    <string name="note_no_past_prs">Здесь собираются PR, в которых вы участвовали и которые уже закрыты или слиты.</string>
     <string name="note_no_review_prs">Сейчас во входящих нет PR, ожидающих вашего ревью.</string>
     <string name="note_prefetched_first_frame">Предзагружено при запуске · первый кадр из кэша, фоновое обновление идёт</string>
     <string name="note_run_not_located">Не удалось найти именно этот запуск, открыт список рабочих процессов</string>
@@ -64,6 +66,7 @@
     <string name="state_no_messages">Сообщений пока нет</string>
     <string name="state_no_messages_in_filter">В этом фильтре нет сообщений</string>
     <string name="state_no_past_issues">Прошлых Issue нет</string>
+    <string name="state_no_past_prs">Прошлых PR нет</string>
     <string name="state_no_review_prs">Нет PR, ожидающих вашего ревью</string>
     <string name="state_no_unread_messages">Непрочитанных сообщений нет</string>
     <string name="state_read">Прочитано</string>
@@ -109,6 +112,7 @@
     <string name="notif_focus_unresolved">Нерешённые обсуждения</string>
     <string name="notif_list_assigned_issue">Назначенные мне обсуждения</string>
     <string name="notif_list_pr">Список PR</string>
+    <string name="notif_list_past_pr">Прошлые PR</string>
     <string name="notif_list_review_pr">PR, ожидающие моего ревью</string>
     <string name="notif_list_subscribed">Подписки</string>
     <string name="notif_range_all">Все</string>

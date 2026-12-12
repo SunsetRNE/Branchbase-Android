@@ -24,6 +24,7 @@
     <string name="action_restore_unread">Restaurar como no leído</string>
     <string name="action_share_first">Compartir el primero</string>
     <string name="error_discard_sync_failed">GitHub no lo ha marcado como hecho; se ha ocultado en este dispositivo</string>
+    <string name="error_list_load_failed">No se ha podido cargar la lista</string>
     <string name="error_mark_all_read_failed">Error al marcar todo como leído; inténtalo de nuevo</string>
     <string name="error_mark_done_failed">Error al marcar como hecho; inténtalo de nuevo</string>
     <string name="error_mark_read_failed">Error al marcar como leído; inténtalo de nuevo</string>
@@ -47,6 +48,7 @@
     <string name="note_mute_thread">Dejar de recibir este hilo</string>
     <string name="note_no_message_match">Prueba otra palabra clave o borra la búsqueda en el panel de filtros</string>
     <string name="note_no_past_issues">Los issues y PR marcados como hechos se guardan aquí.</string>
+    <string name="note_no_past_prs">Los PR en los que has participado que están cerrados o fusionados se guardan aquí.</string>
     <string name="note_no_review_prs">Ahora mismo no hay nada en tu bandeja de entrada esperando tu revisión.</string>
     <string name="note_prefetched_first_frame">Precargado al iniciar · se muestra desde la caché en el primer fotograma mientras se actualiza en segundo plano</string>
     <string name="note_run_not_located">No se ha podido localizar esa ejecución concreta; se ha abierto la lista de flujos de trabajo</string>
@@ -64,6 +66,7 @@
     <string name="state_no_messages">Todavía no hay mensajes</string>
     <string name="state_no_messages_in_filter">No hay mensajes con este filtro</string>
     <string name="state_no_past_issues">No hay issues anteriores</string>
+    <string name="state_no_past_prs">No hay PR anteriores</string>
     <string name="state_no_review_prs">No hay PR pendientes de tu revisión</string>
     <string name="state_no_unread_messages">No hay mensajes sin leer</string>
     <string name="state_read">Leído</string>
@@ -109,6 +112,7 @@
     <string name="notif_focus_unresolved">Hilos sin resolver</string>
     <string name="notif_list_assigned_issue">Issues asignados a mí</string>
     <string name="notif_list_pr">Pull requests</string>
+    <string name="notif_list_past_pr">PR anteriores</string>
     <string name="notif_list_review_pr">PR pendientes de mi revisión</string>
     <string name="notif_list_subscribed">Suscripciones</string>
     <string name="notif_range_all">Todo</string>

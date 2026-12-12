@@ -160,8 +160,8 @@ class NotificationHeaderWiringTest {
             actionRow.contains("activeDims"),
         )
         assertTrue(
-            "结果条数必须与列表同一个口径（屏幕上这几行，含搜索词）",
-            code(screenPath).contains("resultCount = listRows.size"),
+            "结果条数必须与列表同一个口径（屏幕上这几行，含搜索词）；主列表换成另一套数据源（归档 / 搜索）时报它的行数",
+            code(screenPath).contains("resultCount = if (altList != null) altRows?.size ?: 0 else listRows.size"),
         )
         assertTrue("已读角标：未读为 0 时不显示（角标写「0」是噪声）", actionRow.contains("count = unread.takeIf { it > 0 }"))
     }

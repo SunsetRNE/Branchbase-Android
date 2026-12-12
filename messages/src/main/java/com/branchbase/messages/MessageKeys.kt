@@ -20,4 +20,11 @@ object MessageKeys {
 
     /** 内容预览：`notifications:preview:<评论 URL>`（与列表同一种落库类型，键不冲突）。 */
     fun previewKey(commentUrl: String): String = notificationsKey("preview:$commentUrl")
+
+    /**
+     * 轨道上「搜索源」列表（过往 PR / 过往历史 Issue）：`notifications:search:<查询串>`。
+     *
+     * 查询串是唯一真源（`NotifList.searchQuery`），键从它拼 —— 换了口径就是另一份数据，不会读到旧口径的结果。
+     */
+    fun searchListKey(query: String): String = notificationsKey("search:$query")
 }

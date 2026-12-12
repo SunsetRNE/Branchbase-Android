@@ -160,7 +160,47 @@ enum class NotifList(val labelKey: NotifOwnedKey) {
      * 列表因此在核对完成前是空的 —— 页面据此显示「正在核对」，不许把它显示成「没有」（见 [needsPrMeta]）。
      */
     REVIEW_PR(NotifOwnedKey.NOTIF_LIST_REVIEW_PR),
+
+    /**
+     * 过往 PR：我参与过、已经**关闭或已合并**的 PR。
+     *
+     * 另一套数据源（搜索 `involves:@me type:pr is:closed`，见 [searchQuery]）：主列表换成搜索结果，
+     * 抽屉的分类与参数不参与，所以 [matchesList] 对它恒真 —— 走普通管线的旁路（计数等）不会因此出错。
+     */
+    PAST_PR(NotifOwnedKey.NOTIF_LIST_PAST_PR),
 }
+
+/** 轨道列表的**数据源**（页面据此决定主列表画什么）。 */
+enum class NotifListSource {
+    /** 收件箱：自带判定，走普通管线（列表判定 ∧ 分类 ∧ 参数）。 */
+    INBOX,
+
+    /** 本地归档（`NotifArchive`）：处理过的 Issue / PR，行上可「恢复未读」。 */
+    ARCHIVE,
+
+    /** 搜索（`GET /search/issues`）：按 [searchQuery] 取一页，行上只有「打开」。 */
+    SEARCH,
+}
+
+/** 这一枚列表的数据源。 */
+val NotifList.source: NotifListSource
+    get() = when (this) {
+        NotifList.PR, NotifList.SUBSCRIBED, NotifList.ASSIGNED_ISSUE, NotifList.REVIEW_PR -> NotifListSource.INBOX
+        NotifList.PAST_ISSUE -> NotifListSource.ARCHIVE
+        NotifList.PAST_PR -> NotifListSource.SEARCH
+    }
+
+/**
+ * 搜索源列表的查询串（**唯一真源**：缓存键也从它拼）；非搜索源为 `null`。
+ *
+ * `involves:@me` = 我创建的 ∪ 被指派给我的 ∪ 被提及的 ∪ 我评论过的；`is:closed` 把范围收到
+ * 「已经结束的」—— 这才是「过往」。搜索端口不带排序参数，结果按 `updated_at` 倒序在客户端排（见 `parseSearchItems`）。
+ */
+val NotifList.searchQuery: String?
+    get() = when (this) {
+        NotifList.PAST_PR -> "involves:@me type:pr is:closed"
+        else -> null
+    }
 
 /**
  * 这个列表的判定是否**依赖评审富化**（[NotifPrMeta]）。
@@ -186,8 +226,8 @@ fun matchesList(n: Notification, list: NotifList?, meta: NotifPrMeta? = null): B
     NotifList.SUBSCRIBED -> n.reason == "subscribed"
     NotifList.ASSIGNED_ISSUE -> n.reason == "assign" && n.subjectType == "Issue"
     NotifList.REVIEW_PR -> n.subjectType == "PullRequest" && stageOf(meta).waitingOnMe
-    // 另一套数据源，见 [NotifList.PAST_ISSUE]
-    NotifList.PAST_ISSUE -> true
+    // 另一套数据源，见 [NotifList.PAST_ISSUE] / [NotifList.PAST_PR]
+    NotifList.PAST_ISSUE, NotifList.PAST_PR -> true
 }
 
 /** 时间范围（客户端过滤，基于 `updated_at`）。 */

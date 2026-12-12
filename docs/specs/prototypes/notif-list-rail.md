@@ -42,6 +42,7 @@
 | 被分派给我的议题 | `reason == "assign" && subjectType == "Issue"` | `Filled.PersonAdd` / `WARNING` |
 | 过往 Issue | 另一套数据源：本地归档里处理过的 Issue / PR（见 §2.3） | `Filled.Archive` / `NEUTRAL` |
 | 待我审查 PR（versionCode 523 起） | `subjectType == "PullRequest"` ∧ `stageOf(meta).waitingOnMe`（依赖评审富化；没核对到的行不匹配，空态显示「正在核对」） | `Filled.RateReview` / `SUCCESS` |
+| 过往 PR（versionCode 524 起） | 另一套数据源：搜索 `involves:@me type:pr is:closed`（我参与过、已关闭 / 已合并的 PR，按 `updated_at` 倒序） | `AutoMirrored.Filled.CallMerge` / `DONE` |
 
 ### 2.2 抽屉（`NotifFilterDrawer`）
 
@@ -72,6 +73,7 @@
 | 持久化 | `NotifFilterStore.kt` 的 `State.list` / `State.task`；待办任务 `SavedTask` / `tasks` / `saveTasks`（`SavedView` 改名并补上标签 / 里程碑两维） |
 | 过往 Issue 行 / 恢复未读 | `NotificationScreen.kt` 的 `pastIssueRows` / `PastIssueRow` / `restoreFromArchive` |
 | 富化的底（不跟着依赖富化的轴收窄） | `NotificationScreen.kt` 的 `matchesEnrichBase` / `enrichRowsState` |
+| 搜索源列表的取数与解析 | `NotifFilters.kt` 的 `NotifListSource` / `searchQuery`、`NotifSearchItems.kt` 的 `parseSearchItems`、`MessageKeys.searchListKey` |
 | 首页跳进某个轨道列表 | `NotifListRequest.kt` + `MainScreen.kt` 的 `openNotifList` + 壳薄封装 `NotificationScreenShell.kt` |
 | 任务改名弹窗 | `NotificationScreen.kt`（系统 `AlertDialog`；`ImeInsetsTest` 把它归到 `SYSTEM_DIALOG_FILES`） |
 | 文案 | `strings.xml` / `values-en/strings.xml` / `tools/i18n/strings.tsv` 各 8 条；轨道上那一枚的名字沿用 `label_past_issues`（中文由「过往讨论」改成「过往 Issue」，与 `strings.tsv` 里那一行一致） |
