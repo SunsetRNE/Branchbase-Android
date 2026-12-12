@@ -510,6 +510,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    **未验**：真机上「左滑丢弃 → 5 秒后远端 done」的整条链路没有跑过（只验了编译、单测与安装）。
    本地过滤为何挡不住刷新后复现，按代码读不出来（丢弃集合在四个分类里都参与过滤），远端 done 之后 GitHub 不再返回这条。
 
+㉔ **筛选角标改报当前筛选下的结果条数**（2026-12-12，versionCode 519）：
+   用户 2026-12-12 反馈「角标数字对不上」：原先报的是**生效的筛选维度数**（分类不是「未读」算一维、类型 / 排序 / 分组各算一维），
+   与列表里看到的条数无关。现在报 `listRows.size`（屏幕上这几行，含搜索词），与列表同一个口径；
+   只有筛选生效（至少一维非默认）时才显示 —— 默认视图下它就是未读数，与标题徽标、「已读」角标重复；
+   筛选生效但一条不剩时显示 0（角标同时说明「筛选在生效」）。计数按**行**（折叠行算一条），与未读数、批量操作的报数一致。
+   `NotifActionRow` / `TopBar` 的 `activeDims: Int` 换成 `filterActive: Boolean` + `resultCount: Int`。
+   钉子：`NotificationHeaderWiringTest` 的「角标计数为 0 时不画」改为「筛选角标报结果条数_没有筛选生效时不画」（含「不许退回维度数」）。
+   真机已验（versionCode 515 的 debug 包 2.1.2-20261212-1729，PJD110 / Android 16：列表 1 张卡 → 角标 1）。
+
 ### 2.1.0
 
 `v2.1.0` 正式版：把 v2.0.2 之后（**470–496**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
@@ -2786,7 +2795,13 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：518 → 424）
+## 三、`versionCode` 流水（当前：519 → 424）
+
+- **519**：**筛选角标改报当前筛选下的结果条数** —— 原先报的是生效的筛选维度数，与列表里看到的条数对不上（用户 2026-12-12 反馈）；
+  现在报 `listRows.size`（屏幕上这几行，含搜索词），筛选生效才显示、筛选生效但一条不剩时显示 0，计数按行（折叠行算一条）。
+  `NotifActionRow` / `TopBar` 的 `activeDims: Int` 换成 `filterActive: Boolean` + `resultCount: Int`。
+  钉子：`NotificationHeaderWiringTest` 改 1 条。真机已验（versionCode 515 的 debug 包 2.1.2-20261212-1729：1 张卡 → 角标 1）。见 §二 2.1.2 ㉔。
+  **只 +1**：单页角标口径变更（不动 `versionName`）。
 
 - **518**：**丢弃同步到 GitHub（标记为 done）** —— 用户 2026-12-12 裁决「丢弃时同步在 GitHub 标记为 done」。原先丢弃只写本地
   `notif_discarded`；远端只有 `DELETE /notifications/threads/{id}`（done，不可逆）能表达「别再让我看见它」，所以排队到 5 秒撤销窗口结束才发，

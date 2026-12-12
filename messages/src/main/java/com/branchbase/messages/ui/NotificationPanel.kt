@@ -111,14 +111,17 @@ import com.branchbase.uikit.theme.CardShadowLevel
  * - **点击做动作、长按看提示**（[HintTooltip]）：图标没有文字标签了，「这颗是干什么的」
  *   靠长按气泡补 —— 与仓库页三连「点击做动作、长按看列表」是同一种两层交互；
  * - 计数从卡片上的小字挪到**图标右上角的圆形角标**（[RoundCountBadge]）：
- *   筛选带生效维度数（0 不显示），已读带未读数（0 不显示 —— 角标写「0」是噪声，
+ *   筛选带**当前筛选下的结果条数**（[resultCount]；没有筛选生效时不显示 —— 那时它就是未读数，
+ *   与标题徽标、「已读」角标重复；筛选生效但一条都不剩时显示 0，角标同时说明「筛选在生效」）；
+ *   已读带未读数（0 不显示 —— 角标写「0」是噪声，
  *   「已经没有未读了」由点击后的 toast 说明，见 `NotificationScreen` 的 `onMarkAllRead`）；
  * - 打开抽屉时筛选图标换成 ✕ 且牌色降为 `EMPHASIS`（与列表的「关掉我」呼应）。
  */
 @Composable
 internal fun NotifActionRow(
     unread: Int,
-    activeDims: Int,
+    filterActive: Boolean,
+    resultCount: Int,
     filterOpen: Boolean,
     onFilter: () -> Unit,
     onRefresh: () -> Unit,
@@ -130,7 +133,7 @@ internal fun NotifActionRow(
             icon = if (filterOpen) BranchbaseIcons.Filled.Close else BranchbaseIcons.Filled.Tune,
             role = if (filterOpen) TintRole.EMPHASIS else TintRole.ACCENT,
             hint = notifText(NotifTextKey.LABEL_FILTER),
-            count = activeDims.takeIf { it > 0 },
+            count = resultCount.takeIf { filterActive },
             // 筛选生效是「有口径在起作用」，不是告警 → 主色
             badgeColor = Primer.Blue500,
             onClick = onFilter,
@@ -197,7 +200,7 @@ private fun NotifIconAction(
 }
 
 /**
- * 右上角计数角标：与牌同大的一层盒子里、压在牌的右上角上。
+ * 右上角计数角标：与牌同大的一层盒子里、**中心**压在牌的右上角上。
  *
  * **不要**把它挪进 `HintTooltip` 的 `content` 里 —— 那个锚点被 `clip(CircleShape)` 裁成圆，
  * 压在牌角上的角标会被削成水滴形（理由见 [NotifIconAction]）。这一层不接手势，

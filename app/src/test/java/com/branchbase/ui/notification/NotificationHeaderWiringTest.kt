@@ -150,8 +150,19 @@ class NotificationHeaderWiringTest {
     }
 
     @Test
-    fun `角标计数为 0 时不画`() {
-        assertTrue("筛选角标：生效维度数为 0 时不显示", actionRow.contains("count = activeDims.takeIf { it > 0 }"))
+    fun `筛选角标报结果条数_没有筛选生效时不画`() {
+        assertTrue(
+            "筛选角标：报当前筛选下的结果条数（含 0），没有筛选生效时不显示",
+            actionRow.contains("count = resultCount.takeIf { filterActive }"),
+        )
+        assertFalse(
+            "筛选角标又退回「生效维度数」：那个数与列表里看到的条数对不上（真机反馈）",
+            actionRow.contains("activeDims"),
+        )
+        assertTrue(
+            "结果条数必须与列表同一个口径（屏幕上这几行，含搜索词）",
+            code(screenPath).contains("resultCount = listRows.size"),
+        )
         assertTrue("已读角标：未读为 0 时不显示（角标写「0」是噪声）", actionRow.contains("count = unread.takeIf { it > 0 }"))
     }
 

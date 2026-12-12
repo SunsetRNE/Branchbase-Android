@@ -1205,7 +1205,7 @@ fun NotificationScreen(
 
 
 
-    /** 生效中的筛选维度数（三语义动作条里「筛选」卡上的计数） */
+    /** 生效中的筛选维度数（只当「筛选有没有在生效」用：> 0 时顶栏筛选角标才显示结果条数） */
     val activeDims = (if (category != NotifCategory.UNREAD) 1 else 0) +
         (if (focus.isNotEmpty()) 1 else 0) +
         (if (labelFilter.isNotEmpty()) 1 else 0) +
@@ -1260,7 +1260,9 @@ fun NotificationScreen(
             } else {
                 TopBar(
                     unread = unread,
-                    activeDims = activeDims,
+                    filterActive = activeDims > 0,
+                    // 角标报的是**屏幕上这几行**的条数（含搜索词），与列表同一个口径
+                    resultCount = listRows.size,
                     filterOpen = drawerOpen,
                     onFilter = { drawerOpen = true; railOpen = false },
                     onRefresh = { load(force = true) },
@@ -1636,13 +1638,14 @@ fun NotificationScreen(
  * 三枚动作压成纯图标并进标题行右侧，与标题、未读徽标同一条基线。
  *
  * 未读徽标是**圆形**的（1~2 位正圆、`99+` 退化成胶囊，见 `RoundCountBadge`），0 时不显示；
- * 三枚图标各自的计数在右上角角标上（筛选 = 生效维度数、已读 = 未读数），点击做动作、
+ * 三枚图标各自的计数在右上角角标上（筛选 = 当前筛选下的结果条数、已读 = 未读数），点击做动作、
  * 长按出提示气泡。
  */
 @Composable
 private fun TopBar(
     unread: Int,
-    activeDims: Int,
+    filterActive: Boolean,
+    resultCount: Int,
     filterOpen: Boolean,
     onFilter: () -> Unit,
     onRefresh: () -> Unit,
@@ -1690,7 +1693,8 @@ private fun TopBar(
         actions = {
             NotifActionRow(
                 unread = unread,
-                activeDims = activeDims,
+                filterActive = filterActive,
+                resultCount = resultCount,
                 filterOpen = filterOpen,
                 onFilter = onFilter,
                 onRefresh = onRefresh,
