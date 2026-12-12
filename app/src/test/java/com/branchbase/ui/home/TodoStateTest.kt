@@ -11,7 +11,7 @@ import org.junit.Test
  * 这里钉的都是**用户能直接感知、但错了不会崩**的边界：
  * - 断网不能显示成「都处理完了」（那正是改造前「失败静默为 0」的毛病）；
  * - 三路都明确为空才算空 —— 拿 `null`（没取到）当空表会让空态冒充失败，反过来也一样；
- * - 空态默认折叠，失败态**强制展开**（重试不能藏在折叠里）；
+ * - 默认折叠（空 / 加载中 / 有内容），失败态**强制展开**（重试不能藏在折叠里）；
  * - 手动收起要记住（按账号），但失败态临时覆盖记忆。
  */
 class TodoStateTest {
@@ -52,11 +52,11 @@ class TodoStateTest {
     }
 
     @Test
-    fun `空态与加载中默认折叠_失败与就绪默认展开`() {
+    fun `空态_加载中与就绪默认折叠_只有失败态默认展开`() {
         assertTrue(todoCollapsedByDefault(TodoState.Empty))
         assertTrue(todoCollapsedByDefault(TodoState.Loading))
+        assertTrue(todoCollapsedByDefault(TodoState.Ready))
         assertFalse(todoCollapsedByDefault(TodoState.Failed))
-        assertFalse(todoCollapsedByDefault(TodoState.Ready))
     }
 
     @Test
@@ -68,8 +68,10 @@ class TodoStateTest {
     @Test
     fun `手动收起的记忆在非失败态生效`() {
         assertTrue(todoCollapsed(TodoState.Ready, remembered = true))
+        // 手动展开也记住：默认是折叠，但用户点开过就一直开着
         assertFalse(todoCollapsed(TodoState.Ready, remembered = false))
-        assertFalse(todoCollapsed(TodoState.Ready, remembered = null))
+        // 没切过 → 走默认（就绪态默认折叠）
+        assertTrue(todoCollapsed(TodoState.Ready, remembered = null))
     }
 
     @Test

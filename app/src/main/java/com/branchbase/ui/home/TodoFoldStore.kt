@@ -20,7 +20,7 @@ import org.json.JSONObject
  *
  * ## 缺键 ≠ false
  *
- * 缺键 = 用户没手动切过 → 走状态默认（空 → 折叠，其余展开，见 `todoCollapsedByDefault`）；
+ * 缺键 = 用户没手动切过 → 走状态默认（只有失败态展开，其余折叠，见 `todoCollapsedByDefault`）；
  * 显式值 = 用户切过，之后以记忆为准（失败态除外）。
  */
 object TodoFoldStore {

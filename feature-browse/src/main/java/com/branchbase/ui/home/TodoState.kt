@@ -44,14 +44,15 @@ fun todoStateOf(
  *
  * - 空 → 折叠：空态就是折叠态，一句「都处理完了」占 44dp，不再为「没事了」画一张卡片；
  * - 失败 → **展开**：重试是唯一的恢复入口，不能藏在折叠里；
- * - 有内容 → 展开：待办要显眼，不能被收起藏掉；
+ * - 有内容 → **折叠**：首页默认只留 44dp 的一行「N 项待办」，条目不占首屏，想看再点开
+ *   （此前是「待办要显眼」的展开默认；用户 2026-12-13 裁决改成默认折叠）；
  * - 加载中 → **折叠**：首帧还不知道结果，先收起。否则空态用户每次启动都会先看到一屏骨架
  *   弹开、拿到「全 0」再收拢 —— 那一下比「晚 100ms 看到内容」难受得多。
- *   加载完若确实有待办，再带着回弹展开，反而是个「有东西了」的提示。
+ *   现在加载完也不再自己弹开：有没有待办由折叠头摘要上的数字说。
  */
 fun todoCollapsedByDefault(state: TodoState): Boolean = when (state) {
-    TodoState.Empty, TodoState.Loading -> true
-    TodoState.Failed, TodoState.Ready -> false
+    TodoState.Empty, TodoState.Loading, TodoState.Ready -> true
+    TodoState.Failed -> false
 }
 
 /**
