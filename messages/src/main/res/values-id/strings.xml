@@ -49,6 +49,7 @@
     <string name="note_no_message_match">Ganti kata kunci, atau kosongkan pencarian di laci filter</string>
     <string name="note_no_past_issues">Issue / PR yang ditandai selesai dikumpulkan di sini.</string>
     <string name="note_no_past_prs">PR yang Anda ikuti dan sudah ditutup atau digabung dikumpulkan di sini.</string>
+    <string name="note_no_past_history_issues">Semua issue yang Anda buat, yang ditugaskan kepada Anda, yang menyebut Anda, atau yang Anda komentari dikumpulkan di sini.</string>
     <string name="note_no_review_prs">Saat ini tidak ada di kotak masuk yang menunggu tinjauan Anda.</string>
     <string name="note_prefetched_first_frame">Diambil lebih awal saat mulai · frame pertama dari cache, sumber sedang disegarkan di latar belakang</string>
     <string name="note_run_not_located">Run spesifik itu tidak ditemukan; daftar workflow dibuka sebagai gantinya</string>
@@ -67,6 +68,7 @@
     <string name="state_no_messages_in_filter">Tidak ada pesan dalam filter ini</string>
     <string name="state_no_past_issues">Tidak ada issue terdahulu</string>
     <string name="state_no_past_prs">Tidak ada PR terdahulu</string>
+    <string name="state_no_past_history_issues">Tidak ada riwayat issue</string>
     <string name="state_no_review_prs">Tidak ada PR yang menunggu tinjauan Anda</string>
     <string name="state_no_unread_messages">Tidak ada pesan belum dibaca</string>
     <string name="state_read">Sudah dibaca</string>
@@ -113,6 +115,7 @@
     <string name="notif_list_assigned_issue">Issue yang ditugaskan kepada saya</string>
     <string name="notif_list_pr">Daftar PR</string>
     <string name="notif_list_past_pr">PR terdahulu</string>
+    <string name="notif_list_past_history_issue">Riwayat issue</string>
     <string name="notif_list_review_pr">PR yang menunggu tinjauan saya</string>
     <string name="notif_list_subscribed">Langganan notifikasi</string>
     <string name="notif_range_all">Semua</string>

@@ -49,6 +49,7 @@
     <string name="note_no_message_match">Essayez un autre mot-clé, ou effacez la recherche dans le tiroir de filtres</string>
     <string name="note_no_past_issues">Les issues et PR marquées comme terminées sont regroupées ici.</string>
     <string name="note_no_past_prs">Les PR auxquels vous avez participé et qui sont fermés ou fusionnés sont regroupés ici.</string>
+    <string name="note_no_past_history_issues">Les issues que vous avez créées, qui vous ont été assignées, où vous êtes mentionné ou que vous avez commentées sont regroupées ici.</string>
     <string name="note_no_review_prs">Rien dans votre boîte de réception n’attend votre revue pour le moment.</string>
     <string name="note_prefetched_first_frame">Préchargé au démarrage · première image affichée depuis le cache, actualisation en arrière-plan</string>
     <string name="note_run_not_located">Impossible de localiser cette exécution précise ; la liste des workflows a été ouverte à la place</string>
@@ -67,6 +68,7 @@
     <string name="state_no_messages_in_filter">Aucun message sous ce filtre</string>
     <string name="state_no_past_issues">Aucune issue passée</string>
     <string name="state_no_past_prs">Aucun PR passé</string>
+    <string name="state_no_past_history_issues">Aucun historique d’issue</string>
     <string name="state_no_review_prs">Aucun PR en attente de votre revue</string>
     <string name="state_no_unread_messages">Aucun message non lu</string>
     <string name="state_read">Lu</string>
@@ -113,6 +115,7 @@
     <string name="notif_list_assigned_issue">Issues qui me sont assignées</string>
     <string name="notif_list_pr">Liste de PR</string>
     <string name="notif_list_past_pr">PR passés</string>
+    <string name="notif_list_past_history_issue">Historique des issues</string>
     <string name="notif_list_review_pr">PR en attente de ma revue</string>
     <string name="notif_list_subscribed">Abonnements</string>
     <string name="notif_range_all">Tout</string>

@@ -43,6 +43,7 @@
 | 过往 Issue | 另一套数据源：本地归档里处理过的 Issue / PR（见 §2.3） | `Filled.Archive` / `NEUTRAL` |
 | 待我审查 PR（versionCode 523 起） | `subjectType == "PullRequest"` ∧ `stageOf(meta).waitingOnMe`（依赖评审富化；没核对到的行不匹配，空态显示「正在核对」） | `Filled.RateReview` / `SUCCESS` |
 | 过往 PR（versionCode 524 起） | 另一套数据源：搜索 `involves:@me type:pr is:closed`（我参与过、已关闭 / 已合并的 PR，按 `updated_at` 倒序） | `AutoMirrored.Filled.CallMerge` / `DONE` |
+| 过往历史 Issue（versionCode 525 起） | 另一套数据源：搜索 `involves:@me type:issue`（我创建 / 被指派 / 被提及 / 我评论过的 Issue，不设状态限定） | `Filled.Adjust` / `ACCENT` |
 
 ### 2.2 抽屉（`NotifFilterDrawer`）
 

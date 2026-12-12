@@ -88,6 +88,7 @@ internal val NotifOwnedKey.res: Int get() = when (this) {
     NotifOwnedKey.NOTE_NO_MESSAGE_MATCH -> R.string.note_no_message_match
     NotifOwnedKey.NOTE_NO_PAST_ISSUES -> R.string.note_no_past_issues
     NotifOwnedKey.NOTE_NO_PAST_PRS -> R.string.note_no_past_prs
+    NotifOwnedKey.NOTE_NO_PAST_HISTORY_ISSUES -> R.string.note_no_past_history_issues
     NotifOwnedKey.NOTE_NO_REVIEW_PRS -> R.string.note_no_review_prs
     NotifOwnedKey.NOTE_PREFETCHED_FIRST_FRAME -> R.string.note_prefetched_first_frame
     NotifOwnedKey.NOTE_RUN_NOT_LOCATED -> R.string.note_run_not_located
@@ -108,6 +109,7 @@ internal val NotifOwnedKey.res: Int get() = when (this) {
     NotifOwnedKey.NOTIF_LIST_ASSIGNED_ISSUE -> R.string.notif_list_assigned_issue
     NotifOwnedKey.NOTIF_LIST_PR -> R.string.notif_list_pr
     NotifOwnedKey.NOTIF_LIST_PAST_PR -> R.string.notif_list_past_pr
+    NotifOwnedKey.NOTIF_LIST_PAST_HISTORY_ISSUE -> R.string.notif_list_past_history_issue
     NotifOwnedKey.NOTIF_LIST_REVIEW_PR -> R.string.notif_list_review_pr
     NotifOwnedKey.NOTIF_LIST_SUBSCRIBED -> R.string.notif_list_subscribed
     NotifOwnedKey.NOTIF_RANGE_ALL -> R.string.notif_range_all
@@ -137,6 +139,7 @@ internal val NotifOwnedKey.res: Int get() = when (this) {
     NotifOwnedKey.STATE_NO_MESSAGES_IN_FILTER -> R.string.state_no_messages_in_filter
     NotifOwnedKey.STATE_NO_PAST_ISSUES -> R.string.state_no_past_issues
     NotifOwnedKey.STATE_NO_PAST_PRS -> R.string.state_no_past_prs
+    NotifOwnedKey.STATE_NO_PAST_HISTORY_ISSUES -> R.string.state_no_past_history_issues
     NotifOwnedKey.STATE_NO_REVIEW_PRS -> R.string.state_no_review_prs
     NotifOwnedKey.STATE_NO_UNREAD_MESSAGES -> R.string.state_no_unread_messages
     NotifOwnedKey.STATE_PROCESSING -> R.string.state_processing

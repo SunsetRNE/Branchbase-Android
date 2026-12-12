@@ -335,6 +335,8 @@ private fun listIcon(list: NotifList): ImageVector = when (list) {
     NotifList.REVIEW_PR -> BranchbaseIcons.Filled.RateReview
     // 与通知行上的 PR 图标同一枚（AutoMirrored.Filled.CallMerge），区别于「所有 PR 列表」的 Merge
     NotifList.PAST_PR -> BranchbaseIcons.AutoMirrored.Filled.CallMerge
+    // 与通知行上的 Issue 图标同一枚（Adjust）；「过往 Issue」那枚是归档（Archive），两者别混
+    NotifList.PAST_HISTORY_ISSUE -> BranchbaseIcons.Filled.Adjust
 }
 
 private fun listRole(list: NotifList): TintRole = when (list) {
@@ -345,4 +347,5 @@ private fun listRole(list: NotifList): TintRole = when (list) {
     // 与首页「待我审查的 PR」那一行同一枚图标牌（RateReview / SUCCESS）：从首页跳进来时认得出是同一件事
     NotifList.REVIEW_PR -> TintRole.SUCCESS
     NotifList.PAST_PR -> TintRole.DONE
+    NotifList.PAST_HISTORY_ISSUE -> TintRole.ACCENT
 }

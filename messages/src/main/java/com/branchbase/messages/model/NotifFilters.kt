@@ -168,6 +168,14 @@ enum class NotifList(val labelKey: NotifOwnedKey) {
      * 抽屉的分类与参数不参与，所以 [matchesList] 对它恒真 —— 走普通管线的旁路（计数等）不会因此出错。
      */
     PAST_PR(NotifOwnedKey.NOTIF_LIST_PAST_PR),
+
+    /**
+     * 过往历史 Issue：我参与过的 Issue（创建 / 被指派 / 被提及 / **我评论过的**都算）。
+     *
+     * 与 [PAST_ISSUE] 的区别：那一枚是**本地归档**（只收我在本机处理过的），这一枚是 GitHub 上的
+     * 全部历史（搜索 `involves:@me type:issue`，见 [searchQuery]），不设状态限定 —— 开着与关着的都在。
+     */
+    PAST_HISTORY_ISSUE(NotifOwnedKey.NOTIF_LIST_PAST_HISTORY_ISSUE),
 }
 
 /** 轨道列表的**数据源**（页面据此决定主列表画什么）。 */
@@ -187,7 +195,7 @@ val NotifList.source: NotifListSource
     get() = when (this) {
         NotifList.PR, NotifList.SUBSCRIBED, NotifList.ASSIGNED_ISSUE, NotifList.REVIEW_PR -> NotifListSource.INBOX
         NotifList.PAST_ISSUE -> NotifListSource.ARCHIVE
-        NotifList.PAST_PR -> NotifListSource.SEARCH
+        NotifList.PAST_PR, NotifList.PAST_HISTORY_ISSUE -> NotifListSource.SEARCH
     }
 
 /**
@@ -199,6 +207,7 @@ val NotifList.source: NotifListSource
 val NotifList.searchQuery: String?
     get() = when (this) {
         NotifList.PAST_PR -> "involves:@me type:pr is:closed"
+        NotifList.PAST_HISTORY_ISSUE -> "involves:@me type:issue"
         else -> null
     }
 
@@ -227,7 +236,7 @@ fun matchesList(n: Notification, list: NotifList?, meta: NotifPrMeta? = null): B
     NotifList.ASSIGNED_ISSUE -> n.reason == "assign" && n.subjectType == "Issue"
     NotifList.REVIEW_PR -> n.subjectType == "PullRequest" && stageOf(meta).waitingOnMe
     // 另一套数据源，见 [NotifList.PAST_ISSUE] / [NotifList.PAST_PR]
-    NotifList.PAST_ISSUE, NotifList.PAST_PR -> true
+    NotifList.PAST_ISSUE, NotifList.PAST_PR, NotifList.PAST_HISTORY_ISSUE -> true
 }
 
 /** 时间范围（客户端过滤，基于 `updated_at`）。 */

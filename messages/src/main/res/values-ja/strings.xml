@@ -49,6 +49,7 @@
     <string name="note_no_message_match">別のキーワードにするか、フィルタードロワーで検索をクリアしてください</string>
     <string name="note_no_past_issues">完了にした Issue / PR はここに集まります。</string>
     <string name="note_no_past_prs">あなたが関わった、クローズ済みまたはマージ済みの PR がここに集まります。</string>
+    <string name="note_no_past_history_issues">あなたが作成・割り当て・メンション・コメントした Issue がすべてここに集まります。</string>
     <string name="note_no_review_prs">受信箱に現在あなたのレビューを待っている PR はありません。</string>
     <string name="note_prefetched_first_frame">起動時にプリフェッチ済み · 初回フレームはキャッシュから表示し、バックグラウンドで再取得中</string>
     <string name="note_run_not_located">該当の実行を特定できなかったため、ワークフロー一覧を開きました</string>
@@ -67,6 +68,7 @@
     <string name="state_no_messages_in_filter">このフィルターに該当するメッセージはありません</string>
     <string name="state_no_past_issues">過去の Issue はありません</string>
     <string name="state_no_past_prs">過去の PR はありません</string>
+    <string name="state_no_past_history_issues">過去の Issue 履歴はありません</string>
     <string name="state_no_review_prs">レビュー待ちの PR はありません</string>
     <string name="state_no_unread_messages">未読メッセージはありません</string>
     <string name="state_read">既読</string>
@@ -113,6 +115,7 @@
     <string name="notif_list_assigned_issue">自分に割り当てられた Issue</string>
     <string name="notif_list_pr">PR 一覧</string>
     <string name="notif_list_past_pr">過去の PR</string>
+    <string name="notif_list_past_history_issue">過去の Issue 履歴</string>
     <string name="notif_list_review_pr">レビュー待ちの PR</string>
     <string name="notif_list_subscribed">サブスクリプション通知</string>
     <string name="notif_range_all">すべて</string>

@@ -58,6 +58,7 @@
     <string name="note_no_message_match">Try another keyword, or clear the search in the filter drawer</string>
     <string name="note_no_past_issues">Completed issues and PRs are collected here.</string>
     <string name="note_no_past_prs">PRs you took part in that are closed or merged are collected here.</string>
+    <string name="note_no_past_history_issues">Issues you created, were assigned, were mentioned in, or commented on are collected here.</string>
     <string name="note_no_review_prs">Nothing in your inbox is waiting for your review right now.</string>
     <string name="note_prefetched_first_frame">Prefetched during startup · rendered from cache on the first frame while refreshing in the background</string>
     <string name="note_run_not_located">Could not locate that specific run; the workflow list was opened instead</string>
@@ -76,6 +77,7 @@
     <string name="state_no_messages_in_filter">No messages under this filter</string>
     <string name="state_no_past_issues">No past issues</string>
     <string name="state_no_past_prs">No past PRs</string>
+    <string name="state_no_past_history_issues">No past issue history</string>
     <string name="state_no_review_prs">No PRs awaiting your review</string>
     <string name="state_no_unread_messages">No unread messages</string>
     <string name="state_read">Read</string>
@@ -128,6 +130,7 @@
     <string name="notif_list_assigned_issue">Issues assigned to me</string>
     <string name="notif_list_pr">Pull requests</string>
     <string name="notif_list_past_pr">Past PRs</string>
+    <string name="notif_list_past_history_issue">Past issue history</string>
     <string name="notif_list_review_pr">PRs awaiting my review</string>
     <string name="notif_list_subscribed">Subscriptions</string>
     <string name="notif_range_all">All</string>

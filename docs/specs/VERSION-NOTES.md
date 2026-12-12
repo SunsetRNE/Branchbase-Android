@@ -196,6 +196,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    文案：模块独占键 +4（`notif_list_past_pr` / `state_no_past_prs` / `note_no_past_prs` / `error_list_load_failed`），
    10 个 locale 全覆盖。
 
+⑦ **轨道新增「过往历史 Issue」列表（搜索源）**（2026-12-13，versionCode 525，用户裁决）：
+   轨道多一枚 `NotifList.PAST_HISTORY_ISSUE`（`Filled.Adjust` / `ACCENT`），搜索 `involves:@me type:issue` ——
+   我创建 / 被指派 / 被提及 / **我评论过的** Issue 都在，不设状态限定（开着与关着的都算历史）。
+   与轨道上原有的「过往 Issue」（本地归档，只收我在本机处理过的）不是一回事：那一枚是 `ARCHIVE`，
+   这一枚是 `SEARCH`，图标也分开（`Archive` / `Adjust`）。取数、缓存键、三态与行都沿用 524 的那一套。
+   钉子：`NotificationListTest` 三处补上这一枚（数据源 / 查询串 / 另一套数据源恒真）。
+   文案：模块独占键 +3（`notif_list_past_history_issue` / `state_no_past_history_issues` /
+   `note_no_past_history_issues`），10 个 locale 全覆盖。
+
 ④ **待复验 / 已知风险**：8 种译文全部是**机器翻译初稿**，未经母语者校对 —— 各语言的术语取舍与存疑条目在语料仓库
    `notes/<code>.md`；阿语 RTL 版式、非复数条目里带数量占位符的文案（俄 / 阿改写成「X: %1$s」式结构）、
    拼接片段（`suffix_*` / `label_*_short`）的真机效果均未逐条核对。繁体的用词取舍按用户裁决全权交给贡献者。
@@ -2898,7 +2907,13 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：524 → 424）
+## 三、`versionCode` 流水（当前：525 → 424）
+
+- **525**：**轨道新增「过往历史 Issue」列表（搜索源）** —— `NotifList.PAST_HISTORY_ISSUE`
+  （`involves:@me type:issue`：我创建 / 被指派 / 被提及 / 我评论过的 Issue，不设状态限定），
+  与本地归档那一枚「过往 Issue」分属 `SEARCH` / `ARCHIVE` 两路。钉子：`NotificationListTest` 三处补上这一枚；
+  模块独占键 +3（10 个 locale）。见 §二 2.1.5 ⑦。
+  **只 +1**：一个轨道列表（不动 `versionName`）。
 
 - **524**：**轨道新增「过往 PR」列表（搜索源）** —— `NotifList.PAST_PR`（`involves:@me type:pr is:closed`，
   我参与过且已关闭 / 已合并的 PR）；轨道列表分三路数据源（`NotifListSource`：收件箱 / 本地归档 / 搜索），

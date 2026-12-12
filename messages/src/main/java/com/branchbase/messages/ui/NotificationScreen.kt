@@ -3127,6 +3127,7 @@ private fun EmptyState(
                 when (altList) {
                     NotifList.PAST_ISSUE -> BranchbaseIcons.Filled.Archive
                     NotifList.PAST_PR -> BranchbaseIcons.AutoMirrored.Filled.CallMerge
+                    NotifList.PAST_HISTORY_ISSUE -> BranchbaseIcons.Filled.Adjust
                     else -> if (reviewList) BranchbaseIcons.Filled.RateReview else if (searching) BranchbaseIcons.Filled.Search else BranchbaseIcons.Filled.CheckCircle
                 },
                 contentDescription = null,
@@ -3138,6 +3139,7 @@ private fun EmptyState(
                 when {
                     altList == NotifList.PAST_ISSUE -> notifText(NotifOwnedKey.STATE_NO_PAST_ISSUES)
                     altList == NotifList.PAST_PR -> notifText(NotifOwnedKey.STATE_NO_PAST_PRS)
+                    altList == NotifList.PAST_HISTORY_ISSUE -> notifText(NotifOwnedKey.STATE_NO_PAST_HISTORY_ISSUES)
                     // 核对中优先：还没核对完就说「没有」，是这个功能最不该撒的谎
                     reviewList && verifyingReview -> notifText(NotifOwnedKey.STATE_VERIFYING_REVIEW)
                     // 搜索优先：此时「该筛选下没有消息」与「全部读完了」都会误导，
@@ -3159,6 +3161,7 @@ private fun EmptyState(
                 when {
                     altList == NotifList.PAST_ISSUE -> notifText(NotifOwnedKey.NOTE_NO_PAST_ISSUES)
                     altList == NotifList.PAST_PR -> notifText(NotifOwnedKey.NOTE_NO_PAST_PRS)
+                    altList == NotifList.PAST_HISTORY_ISSUE -> notifText(NotifOwnedKey.NOTE_NO_PAST_HISTORY_ISSUES)
                     reviewList && verifyingReview -> notifText(NotifOwnedKey.NOTE_VERIFYING_REVIEW)
                     searching -> notifText(NotifOwnedKey.NOTE_NO_MESSAGE_MATCH)
                     reviewList -> notifText(NotifOwnedKey.NOTE_NO_REVIEW_PRS)

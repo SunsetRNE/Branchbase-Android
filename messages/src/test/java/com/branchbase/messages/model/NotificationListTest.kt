@@ -114,7 +114,7 @@ class NotificationListTest {
     @Test
     fun `另一套数据源的列表不是判定：任何通知都算通过`() {
         // 主列表换成归档条目 / 搜索结果，matchesList 恒真只为让计数等旁路不出错
-        listOf(NotifList.PAST_ISSUE, NotifList.PAST_PR).forEach { list ->
+        listOf(NotifList.PAST_ISSUE, NotifList.PAST_PR, NotifList.PAST_HISTORY_ISSUE).forEach { list ->
             assertTrue(list.name, matchesList(n(), list))
             assertTrue(list.name, matchesList(n(reason = "future_reason", type = "FutureType"), list))
         }
@@ -128,11 +128,14 @@ class NotificationListTest {
         assertEquals(NotifListSource.INBOX, NotifList.REVIEW_PR.source)
         assertEquals(NotifListSource.ARCHIVE, NotifList.PAST_ISSUE.source)
         assertEquals(NotifListSource.SEARCH, NotifList.PAST_PR.source)
+        assertEquals(NotifListSource.SEARCH, NotifList.PAST_HISTORY_ISSUE.source)
     }
 
     @Test
     fun `只有搜索源带查询串`() {
         assertEquals("involves:@me type:pr is:closed", NotifList.PAST_PR.searchQuery)
+        // 历史 Issue 不设状态限定：开着与关着的都在（`involves` 已含「我评论过的」）
+        assertEquals("involves:@me type:issue", NotifList.PAST_HISTORY_ISSUE.searchQuery)
         listOf(NotifList.PR, NotifList.SUBSCRIBED, NotifList.ASSIGNED_ISSUE, NotifList.PAST_ISSUE, NotifList.REVIEW_PR)
             .forEach { assertNull(it.name, it.searchQuery) }
     }

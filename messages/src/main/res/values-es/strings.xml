@@ -49,6 +49,7 @@
     <string name="note_no_message_match">Prueba otra palabra clave o borra la búsqueda en el panel de filtros</string>
     <string name="note_no_past_issues">Los issues y PR marcados como hechos se guardan aquí.</string>
     <string name="note_no_past_prs">Los PR en los que has participado que están cerrados o fusionados se guardan aquí.</string>
+    <string name="note_no_past_history_issues">Aquí se guardan los issues que has creado, que te han asignado, en los que te han mencionado o que has comentado.</string>
     <string name="note_no_review_prs">Ahora mismo no hay nada en tu bandeja de entrada esperando tu revisión.</string>
     <string name="note_prefetched_first_frame">Precargado al iniciar · se muestra desde la caché en el primer fotograma mientras se actualiza en segundo plano</string>
     <string name="note_run_not_located">No se ha podido localizar esa ejecución concreta; se ha abierto la lista de flujos de trabajo</string>
@@ -67,6 +68,7 @@
     <string name="state_no_messages_in_filter">No hay mensajes con este filtro</string>
     <string name="state_no_past_issues">No hay issues anteriores</string>
     <string name="state_no_past_prs">No hay PR anteriores</string>
+    <string name="state_no_past_history_issues">No hay historial de issues</string>
     <string name="state_no_review_prs">No hay PR pendientes de tu revisión</string>
     <string name="state_no_unread_messages">No hay mensajes sin leer</string>
     <string name="state_read">Leído</string>
@@ -113,6 +115,7 @@
     <string name="notif_list_assigned_issue">Issues asignados a mí</string>
     <string name="notif_list_pr">Pull requests</string>
     <string name="notif_list_past_pr">PR anteriores</string>
+    <string name="notif_list_past_history_issue">Historial de issues</string>
     <string name="notif_list_review_pr">PR pendientes de mi revisión</string>
     <string name="notif_list_subscribed">Suscripciones</string>
     <string name="notif_range_all">Todo</string>

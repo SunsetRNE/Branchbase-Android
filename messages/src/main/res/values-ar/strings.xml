@@ -49,6 +49,7 @@
     <string name="note_no_message_match">جرّب كلمة أخرى، أو امسح البحث من درج التصفية</string>
     <string name="note_no_past_issues">تُجمع هنا عناصر Issue / PR التي حُدِّدت كمكتملة.</string>
     <string name="note_no_past_prs">تُجمع هنا طلبات السحب التي شاركت فيها وأُغلقت أو دُمجت.</string>
+    <string name="note_no_past_history_issues">تُجمع هنا كل عناصر Issue التي أنشأتها أو أُسندت إليك أو أُشير إليك فيها أو علّقت عليها.</string>
     <string name="note_no_review_prs">لا يوجد الآن في بريدك ما ينتظر مراجعتك.</string>
     <string name="note_prefetched_first_frame">جُلبت مسبقًا أثناء بدء التشغيل · تُعرض من الذاكرة المؤقتة في الإطار الأول مع التحديث في الخلفية</string>
     <string name="note_run_not_located">تعذّر تحديد هذا التشغيل بعينه؛ فُتحت قائمة سير العمل بدلًا من ذلك</string>
@@ -67,6 +68,7 @@
     <string name="state_no_messages_in_filter">لا توجد رسائل ضمن هذه التصفية</string>
     <string name="state_no_past_issues">لا توجد Issue سابقة</string>
     <string name="state_no_past_prs">لا توجد طلبات سحب سابقة</string>
+    <string name="state_no_past_history_issues">لا يوجد سجل لعناصر Issue</string>
     <string name="state_no_review_prs">لا توجد طلبات سحب تنتظر مراجعتك</string>
     <string name="state_no_unread_messages">لا توجد رسائل غير مقروءة</string>
     <string name="state_read">مقروءة</string>
@@ -113,6 +115,7 @@
     <string name="notif_list_assigned_issue">مشكلات معيّنة لي</string>
     <string name="notif_list_pr">قائمة PR</string>
     <string name="notif_list_past_pr">طلبات السحب السابقة</string>
+    <string name="notif_list_past_history_issue">سجل عناصر Issue السابقة</string>
     <string name="notif_list_review_pr">طلبات سحب تنتظر مراجعتي</string>
     <string name="notif_list_subscribed">الاشتراكات</string>
     <string name="notif_range_all">الكل</string>
