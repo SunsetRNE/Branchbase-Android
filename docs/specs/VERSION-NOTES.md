@@ -210,6 +210,11 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    「过往 PR」。只改文案：资源键 `notif_list_pr` 与枚举名 `NotifList.PR` 一个字没动
    （枚举按 `name` 落盘，改名就是丢用户数据），10 个 locale 同步，`tools/i18n/strings.tsv` 那一行跟着改。
 
+⑨ **首页「分配给我的议题」跳进轨道列表**（2026-12-13，versionCode 527，用户裁决）：
+   首页「我的工作」这一行不再落到预填搜索页，改为跳进消息页并应用轨道上的 `NotifList.ASSIGNED_ISSUE`
+   （收件箱里 `reason == assign` ∧ `Issue`）—— 与 523 的「待我审查的 PR」同一条路（`NotifListRequest` 带 `seq`）。
+   「待处理」卡片里的单条条目仍按深链接进详情、解析不出仓库 / 编号时仍退回预填搜索（那一路没动）。
+
 ④ **待复验 / 已知风险**：8 种译文全部是**机器翻译初稿**，未经母语者校对 —— 各语言的术语取舍与存疑条目在语料仓库
    `notes/<code>.md`；阿语 RTL 版式、非复数条目里带数量占位符的文案（俄 / 阿改写成「X: %1$s」式结构）、
    拼接片段（`suffix_*` / `label_*_short`）的真机效果均未逐条核对。繁体的用词取舍按用户裁决全权交给贡献者。
@@ -2912,7 +2917,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：526 → 424）
+## 三、`versionCode` 流水（当前：527 → 424）
+
+- **527**：**首页「分配给我的议题」跳进轨道列表** —— 「我的工作」这一行经 `NotifListRequest` 跳进消息页并应用
+  `NotifList.ASSIGNED_ISSUE`（收件箱里 `reason == assign` ∧ `Issue`），不再落到预填搜索页；与 523 同一套路。见 §二 2.1.5 ⑨。
+  **只 +1**：一处跳转（不动 `versionName`）。
 
 - **526**：**「PR 列表」改名「所有 PR 列表」** —— 与「待我审查 PR」「过往 PR」三枚分得开；只改文案
   （资源键 `notif_list_pr` 与枚举名 `NotifList.PR` 不动），10 个 locale + `tools/i18n/strings.tsv` 同步。见 §二 2.1.5 ⑧。

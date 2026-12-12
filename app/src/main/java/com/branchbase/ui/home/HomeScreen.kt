@@ -490,8 +490,8 @@ fun HomeScreen(
                     }
                     TodoDivider()
                     DestRow(BranchbaseIcons.Filled.Checklist, TintRole.WARNING, stringResource(R.string.label_assigned_issues)) {
-                        val entry = assignedSearchEntry()
-                        onOpenSearch(entry.first, entry.second)
+                        // 落到消息页轨道上的「被分派给我的议题」列表（收件箱里 reason = assign 的 Issue），不再跳搜索页
+                        onOpenNotifList(NotifList.ASSIGNED_ISSUE)
                     }
                     TodoDivider()
                     DestRow(BranchbaseIcons.Filled.Book, TintRole.ACCENT, stringResource(R.string.label_my_repos), onClick = onOpenMyRepos)
