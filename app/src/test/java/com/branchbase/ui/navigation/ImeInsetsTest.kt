@@ -215,7 +215,7 @@ class ImeInsetsTest {
         val TEXT_FIELD = Regex("""(?<!inner)(?:OutlinedTextField|BasicTextField|TextField)\(""")
 
         /**
-         * 21 个含输入框的源文件（相对 `src/main` 的路径）。
+         * 22 个含输入框的源文件（相对 `src/main` 的路径）。
          *
          * M6（versionCode 513）起消息页的 `NotificationPanel.kt` / `NotificationScreen.kt` 搬进了 `:messages`
          * （`../messages/src/main/java/com/branchbase/messages/ui/`）—— 本清单只扫 `:app` 的 `src/main`，
@@ -236,6 +236,7 @@ class ImeInsetsTest {
             "src/main/java/com/branchbase/ui/repository/BranchManageScreen.kt",
             "src/main/java/com/branchbase/ui/repository/IssueDetailScreen.kt",
             "src/main/java/com/branchbase/ui/repository/JobLogScreen.kt",
+            "src/main/java/com/branchbase/ui/repository/LocalEntryCreate.kt",
             "src/main/java/com/branchbase/ui/repository/MergeConflictScreen.kt",
             "src/main/java/com/branchbase/ui/repository/ReleaseEditParts.kt",
             "src/main/java/com/branchbase/ui/repository/ReleaseNotesEditor.kt",
@@ -291,6 +292,7 @@ class ImeInsetsTest {
         val SYSTEM_DIALOG_FILES = setOf(
             "src/main/java/com/branchbase/ui/repository/BranchManageScreen.kt",
             "src/main/java/com/branchbase/ui/repository/GitRailPushFlow.kt",
+            "src/main/java/com/branchbase/ui/repository/LocalEntryCreate.kt",
             "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt",
         )
     }

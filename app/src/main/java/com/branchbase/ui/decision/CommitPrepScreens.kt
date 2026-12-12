@@ -19,6 +19,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +40,8 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.core.RustBridge
 import com.branchbase.ui.profile.CommitMode
+import com.branchbase.ui.repository.emptyFolderNames
+import com.branchbase.ui.repository.emptyFoldersIn
 import com.branchbase.ui.profile.CommitModePickerDialog
 import com.branchbase.ui.profile.commitMode
 import com.branchbase.ui.profile.saveCommitMode
@@ -70,6 +74,11 @@ internal fun StageCommitScreen(
     onBack: () -> Unit,
     onPickMode: (CommitMode) -> Unit,
     onCommit: (message: String, selected: List<String>) -> Unit,
+    /**
+     * 本地仓库目录：**本地仓库档**才用 —— 提交前扫一遍工作树里「一个文件都没有」的文件夹并提示
+     * （git 不纳管它们，这次提交不会带上）。其余档传 null（也没有可扫的工作树）。
+     */
+    repoDir: String? = null,
 ) {
     val context = LocalContext.current
     var checks by remember(files) { mutableStateOf(files.map { it.checked }) }
@@ -83,6 +92,16 @@ internal fun StageCommitScreen(
     // 「取消了勾选、提交照样带上」这种静默失效。所以这一档把清单降级成**信息**：
     // 勾选只属于多文件合并模式（单文件模式 files 为空，本来也不勾）。
     val localRepo = mode == CommitMode.LOCAL_REPO
+
+    // 空文件夹：git 不纳管「一个文件都没有」的目录，这次提交不会带上它们 —— 提交前如实说清。
+    // 扫描是整树遍历，放 produceState 里在 IO 上跑；非本地仓库档 / 没给目录就不扫。
+    val emptyFolders by produceState(emptyList<String>(), repoDir, localRepo) {
+        value = if (localRepo && repoDir != null) {
+            withContext(Dispatchers.IO) { emptyFoldersIn(repoDir) }
+        } else {
+            emptyList()
+        }
+    }
 
     fun toggleCheck(i: Int) {
         checks = checks.toMutableList().also { it[i] = !it[i] }
@@ -168,6 +187,28 @@ internal fun StageCommitScreen(
             }
         } else {
             DecisionNote(stringResource(R.string.note_mode_single_file))
+        }
+
+        // 空文件夹不会被这次提交带上：列出来并说清「放内容进去再提交才会带路径」。
+        // 这是**动作的后果**，不是版式说明 —— 与上面「未配置提交模式」那条警示同一形态。
+        if (emptyFolders.isNotEmpty()) {
+            Text(
+                pluralStringResource(
+                    R.plurals.note_empty_folders_not_committed,
+                    emptyFolders.size,
+                    emptyFolders.size,
+                    emptyFolderNames(emptyFolders),
+                ),
+                fontSize = 12.sp,
+                color = Primer.WarningTextStrong,
+                lineHeight = 18.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Primer.WarningSurface)
+                    .padding(10.dp),
+            )
         }
 
         FactCard(stringResource(R.string.label_commit_message)) {

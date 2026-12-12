@@ -2307,4 +2307,17 @@
         <item>Wait</item><item>Input</item><item>Anim</item><item>Layout</item>
         <item>Draw</item><item>Sync</item><item>Issue</item><item>Swap</item>
     </string-array>
+
+    <!-- Code page: create in the current directory (local working tree; empty folders are not uploaded, the commit page says so) -->
+    <string name="title_new_entry">New</string>
+    <string name="label_entry_kind_file">File</string>
+    <string name="label_entry_kind_folder">Folder</string>
+    <string name="error_invalid_entry_name">The name cannot be empty, be . or .., or contain / or \</string>
+    <string name="error_entry_already_exists">An entry with this name already exists: %1$s</string>
+    <string name="error_local_dir_missing">This directory is not in the local working tree; sync first</string>
+    <string name="state_created_local_entry">Created %1$s locally</string>
+    <plurals name="note_empty_folders_not_committed">
+        <item quantity="one">%1$d folder has no content and will not be uploaded in this commit: %2$s. Add content to it and commit again to include it.</item>
+        <item quantity="other">%1$d folders have no content and will not be uploaded in this commit: %2$s. Add content to them and commit again to include them.</item>
+    </plurals>
 </resources>

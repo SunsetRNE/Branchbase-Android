@@ -1,0 +1,251 @@
+package com.branchbase.ui.repository
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 代码页「在当前目录新建」（落在**本地工作树**）的钉子：纯逻辑行为 + 源码级接线。
+ *
+ * ## 它守的是哪几条结论
+ *
+ * 1. **只建一层、只建在仓库里**：名字带 `/`、`.` / `..`、或目录跑出仓库根，一律不建；
+ * 2. **不覆盖**：同名的文件 / 文件夹已经存在就如实失败，不悄悄覆盖别人的东西；
+ * 3. **空文件夹不上传**：git 不纳管「一个文件都没有」的目录 —— [emptyFoldersIn] 就是提交页那句
+ *    提示的唯一数据源，所以「最外层才报」「`.git` 不算」「读不到不猜成空」这几条必须钉住；
+ * 4. **入口与提示真的接上了**：顶栏入口只在代码页出现、三个本地提交入口都把仓库目录交给了提交页。
+ */
+class LocalEntryCreateTest {
+
+    private fun repo(tag: String): File {
+        val dir = File(System.getProperty("java.io.tmpdir"), "bb-localcreate-$tag-${ProcessHandle.current().pid()}")
+        dir.deleteRecursively()
+        File(dir, ".git").mkdirs()
+        return dir
+    }
+
+    private fun failureOf(result: CreateEntryResult): CreateEntryFailure =
+        (result as CreateEntryResult.Failed).failure
+
+    private fun source(path: String): String {
+        val file = File(path)
+        assertTrue("找不到源文件：${file.absolutePath}（单测工作目录应为 app 模块根）", file.exists())
+        return file.readText()
+    }
+
+    // ── 名字规整 ──
+
+    @Test
+    fun `名字规整_去掉首尾空白_只收单层名字`() {
+        assertEquals("a.kt", normalizeEntryName("  a.kt "))
+        assertEquals("新建 文件", normalizeEntryName("新建 文件"))
+        assertNull("空串", normalizeEntryName(""))
+        assertNull("全空白", normalizeEntryName("   "))
+        assertNull("当前目录", normalizeEntryName("."))
+        assertNull("上一层", normalizeEntryName(".."))
+        assertNull("带正斜杠是路径不是名字", normalizeEntryName("a/b"))
+        assertNull("带反斜杠是路径不是名字", normalizeEntryName("a\\b"))
+        assertNull("NUL", normalizeEntryName("a\u0000b"))
+    }
+
+    // ── 新建 ──
+
+    @Test
+    fun `在仓库根与子目录里建文件_返回仓库内相对路径`() {
+        val root = repo("file")
+        File(root, "core").mkdirs()
+
+        val atRoot = createLocalEntryIn(root.path, "", "README.md", LocalEntryKind.FILE)
+        assertEquals(CreateEntryResult.Created("README.md"), atRoot)
+        assertTrue(File(root, "README.md").isFile)
+        assertEquals("新建的文件是空的", 0L, File(root, "README.md").length())
+
+        val inDir = createLocalEntryIn(root.path, "core", "Main.kt", LocalEntryKind.FILE)
+        assertEquals(CreateEntryResult.Created("core/Main.kt"), inDir)
+        assertTrue(File(root, "core/Main.kt").isFile)
+    }
+
+    @Test
+    fun `新建文件夹_是真的目录`() {
+        val root = repo("folder")
+        val result = createLocalEntryIn(root.path, "", "feature", LocalEntryKind.FOLDER)
+        assertEquals(CreateEntryResult.Created("feature"), result)
+        assertTrue(File(root, "feature").isDirectory)
+    }
+
+    @Test
+    fun `同名已存在_如实失败_不覆盖`() {
+        val root = repo("exists")
+        File(root, "a.txt").writeText("原有内容")
+        File(root, "docs").mkdirs()
+
+        assertEquals(
+            CreateEntryFailure.ALREADY_EXISTS,
+            failureOf(createLocalEntryIn(root.path, "", "a.txt", LocalEntryKind.FILE)),
+        )
+        assertEquals("不许覆盖", "原有内容", File(root, "a.txt").readText())
+        assertEquals(
+            "文件在、又要建同名文件夹",
+            CreateEntryFailure.ALREADY_EXISTS,
+            failureOf(createLocalEntryIn(root.path, "", "a.txt", LocalEntryKind.FOLDER)),
+        )
+        assertEquals(
+            "文件夹在、又要建同名文件",
+            CreateEntryFailure.ALREADY_EXISTS,
+            failureOf(createLocalEntryIn(root.path, "", "docs", LocalEntryKind.FILE)),
+        )
+    }
+
+    @Test
+    fun `名字不可用_不建任何东西`() {
+        val root = repo("invalid")
+        for (bad in listOf("", "  ", ".", "..", "a/b", "a\\b")) {
+            assertEquals(
+                "名字：$bad",
+                CreateEntryFailure.INVALID_NAME,
+                failureOf(createLocalEntryIn(root.path, "", bad, LocalEntryKind.FILE)),
+            )
+        }
+        assertEquals("根下只该有 .git", listOf(".git"), root.list()!!.sorted())
+    }
+
+    @Test
+    fun `目录跑出仓库根_不建`() {
+        val root = repo("escape")
+        val outside = File(root.parentFile, "bb-localcreate-outside-${ProcessHandle.current().pid()}")
+        outside.deleteRecursively()
+        outside.mkdirs()
+        try {
+            assertEquals(
+                CreateEntryFailure.INVALID_NAME,
+                failureOf(createLocalEntryIn(root.path, "../${outside.name}", "x", LocalEntryKind.FILE)),
+            )
+            assertFalse("仓库外不许多出文件", File(outside, "x").exists())
+        } finally {
+            outside.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `本地没有这个目录_如实失败`() {
+        val root = repo("parent")
+        assertEquals(
+            CreateEntryFailure.PARENT_MISSING,
+            failureOf(createLocalEntryIn(root.path, "not/there", "x", LocalEntryKind.FILE)),
+        )
+        assertFalse("不该顺手把缺的层级建出来", File(root, "not").exists())
+    }
+
+    @Test
+    fun `没有本地克隆_如实失败`() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "bb-localcreate-noclone-${ProcessHandle.current().pid()}")
+        dir.deleteRecursively()
+        dir.mkdirs()
+        assertEquals(
+            CreateEntryFailure.NO_LOCAL_REPO,
+            failureOf(createLocalEntryIn(dir.path, "", "x", LocalEntryKind.FILE)),
+        )
+        assertFalse(dir.list()!!.contains("x"))
+    }
+
+    // ── 空文件夹扫描 ──
+
+    @Test
+    fun `空文件夹扫描_只报最外层_有文件的目录不报`() {
+        val root = repo("scan")
+        File(root, ".git/HEAD").writeText("ref: refs/heads/main")
+        File(root, "README.md").writeText("x")
+        File(root, "docs").mkdirs()
+        File(root, "docs/guide.md").writeText("x")
+        File(root, "empty").mkdirs()
+        File(root, "nested/inner").mkdirs()
+        File(root, "build").mkdirs()
+
+        // `nested/inner` 也是空的，但报 `nested` 就够：在它里面任何一处放文件，整条路径都会跟着上传
+        assertEquals(listOf("build", "empty", "nested"), emptyFoldersIn(root.path))
+
+        // 放一个文件进去：那一支就不再是空文件夹
+        File(root, "empty/.gitkeep").writeText("")
+        assertEquals(listOf("build", "nested"), emptyFoldersIn(root.path))
+    }
+
+    @Test
+    fun `空文件夹扫描_没有本地克隆时什么都不报`() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "bb-localcreate-scan-noclone-${ProcessHandle.current().pid()}")
+        dir.deleteRecursively()
+        File(dir, "empty").mkdirs()
+        assertEquals(emptyList<String>(), emptyFoldersIn(dir.path))
+    }
+
+    @Test
+    fun `空文件夹扫描_新建的空文件夹会被报出来`() {
+        val root = repo("scan-new")
+        File(root, "README.md").writeText("x")
+        assertEquals(emptyList<String>(), emptyFoldersIn(root.path))
+        assertTrue(createLocalEntryIn(root.path, "", "feature", LocalEntryKind.FOLDER) is CreateEntryResult.Created)
+        assertEquals(listOf("feature"), emptyFoldersIn(root.path))
+    }
+
+    // ── 源码级接线 ──
+
+    @Test
+    fun `顶栏入口只在代码页出现_且走 actions 槽`() {
+        val repoPage = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
+        assertTrue("入口按 Tab 门控（顶栏是跨 Tab 的）", repoPage.contains("if (page == RepoPage.Code)"))
+        assertTrue("入口挂在顶栏上", repoPage.contains("CodeCreateEntryAction("))
+        val header = repoPage.substringAfter("private fun RepoHeaderCards(").substringBefore("\n}\n")
+        assertTrue("走顶栏的 actions 槽（钉右缘）", header.contains("actions = actions"))
+    }
+
+    @Test
+    fun `入口是与返回卡同一套浮层小卡`() {
+        // 裸图标离屏幕边只有 12dp，读起来像被挤出去；套上与返回卡同一套卡面后三枚卡同高同形
+        val create = source("src/main/java/com/branchbase/ui/repository/LocalEntryCreate.kt")
+        val body = create.substringAfter("internal fun CodeCreateEntryAction(").substringBefore("\n}\n")
+        assertTrue("走浮层小卡按钮", body.contains("FloatingCardButton("))
+        assertTrue("同高（32dp）", body.contains("Modifier.size(FloatCardRowHeight)"))
+        assertTrue("同圆角（9dp）", body.contains("shape = FloatCardShape"))
+        assertTrue("同阴影档位", body.contains("level = CardShadowLevel.Subtle"))
+        assertTrue("图标与返回卡同大（18dp）", body.contains("Modifier.size(18.dp)"))
+    }
+
+    @Test
+    fun `三个本地提交入口都把仓库目录交给提交页`() {
+        val callers = listOf(
+            "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt",
+            "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt",
+            "src/main/java/com/branchbase/ui/profile/SubPageScreens.kt",
+        )
+        for (path in callers) {
+            assertTrue(
+                "$path 的 StageCommitScreen 没传 repoDir（空文件夹提示会失效）",
+                Regex("StageCommitScreen\\([\\s\\S]*?repoDir =").containsMatchIn(source(path)),
+            )
+        }
+    }
+
+    @Test
+    fun `提交页真的扫空文件夹并提示`() {
+        val prep = source("src/main/java/com/branchbase/ui/decision/CommitPrepScreens.kt")
+        assertTrue("提交页扫工作树", prep.contains("emptyFoldersIn(repoDir)"))
+        assertTrue("只在本地仓库档扫", prep.contains("if (localRepo && repoDir != null)"))
+        assertTrue("提示走复数资源（计数）", prep.contains("R.plurals.note_empty_folders_not_committed"))
+        assertTrue("名字清单只有一处真源", prep.contains("emptyFolderNames(emptyFolders)"))
+    }
+
+    @Test
+    fun `只建了空文件夹时_提交出口要说清为什么没有可提交内容`() {
+        // 工作区「干净」+ 空文件夹：只说「没有可提交的东西」，用户会以为新建没生效
+        for (path in listOf(
+            "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt",
+            "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt",
+        )) {
+            val text = source(path)
+            assertTrue("$path：没有改动时先扫空文件夹", text.contains("emptyFoldersIn(dir)"))
+            assertTrue("$path：扫到了就说空文件夹那句", text.contains("emptyFoldersNote(context, empties)"))
+        }
+    }
+}

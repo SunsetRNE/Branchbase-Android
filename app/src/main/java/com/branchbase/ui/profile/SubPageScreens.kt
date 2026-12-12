@@ -1607,6 +1607,8 @@ fun LocalRepoScreen(
                 repoName = p.name,
                 files = dirtyFiles,
                 mode = CommitMode.LOCAL_REPO,
+                // 本地仓库档：提交前扫一遍「没有内容的文件夹」并提示（git 不会带上它们）
+                repoDir = dirOf(p.name),
                 onBack = { page = LocalPage.List },
                 onPickMode = { /* 已由弹窗固化 */ },
                 onCommit = { message, _ -> commitOrIdentity(p.name, message) },

@@ -33,7 +33,7 @@ class RepoTopBarTest {
     private val contribution = "src/main/java/com/branchbase/ui/repository/GitRailContribution.kt"
 
     @Test
-    fun `顶栏只剩返回与仓库名两枚小卡`() {
+    fun `顶栏是返回卡_标题卡_与代码页的新建入口`() {
         val repo = source(repoPage)
         assertTrue("顶栏入口是两枚小卡", repo.contains("RepoHeaderCards("))
         assertFalse("通栏顶栏已砍掉", repo.contains("RepoHeaderRow("))
@@ -44,6 +44,9 @@ class RepoTopBarTest {
         // 小卡参数（9dp / Subtle / 32dp / 18dp 图标）已收进 :ui-kit 的 PageHeaderCards，
         // 这里只钉「仓库页走的是那一份」；参数本身由 PageHeaderUnificationTest 钉。
         assertTrue("仓库页顶栏走全 App 统一的那一份（返回小卡 + 标题小卡）", body.contains("PageHeaderCards("))
+        // 495 的裁决是「顶栏只剩两枚小卡」；代码页的「新建」是之后加的**第三个槽**（actions，钉右缘、
+        // 不进卡），只由宿主在代码页传进来 —— 顶栏本体仍然只有返回与仓库名。
+        assertTrue("新建入口走顶栏的 actions 槽", body.contains("actions = actions"))
         assertFalse("仓库名卡里不许再出现持有者", body.contains("owner"))
         assertFalse("顶栏里不许再有刷新按钮", body.contains("BranchbaseIcons.Filled.Refresh"))
         assertFalse("顶栏里不许再有分支入口", body.contains("onOpenBranches"))

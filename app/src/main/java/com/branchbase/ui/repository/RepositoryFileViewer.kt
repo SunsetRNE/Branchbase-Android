@@ -628,7 +628,16 @@ fun FileViewerScreen(
                 }
                 val files = status?.dirty.orEmpty().map { StageFile(it.path, it.status) }
                 if (files.isEmpty()) {
-                    feedback = Feedback(context.getString(R.string.error_nothing_to_commit), false)
+                    // 只建了空文件夹时工作区是「干净」的：说清为什么什么都没有（与代码页同一条口径）
+                    val empties = withContext(Dispatchers.IO) { emptyFoldersIn(dir) }
+                    feedback = Feedback(
+                        if (empties.isEmpty()) {
+                            context.getString(R.string.error_nothing_to_commit)
+                        } else {
+                            emptyFoldersNote(context, empties)
+                        },
+                        false,
+                    )
                 } else {
                     // 清单只作展示（本地仓库档不勾选）：真正提交的是整个工作区
                     page = FilePage.Stage(files, CommitMode.LOCAL_REPO)
@@ -1053,6 +1062,8 @@ fun FileViewerScreen(
                 repoName = "$owner/$repo",
                 files = p.files,
                 mode = p.mode,
+                // 本地仓库档：提交前扫一遍「没有内容的文件夹」并提示（git 不会带上它们）
+                repoDir = localRepoDir(context, owner, repo),
                 onBack = { page = FilePage.None },
                 onPickMode = { /* 已固化 */ },
                 onCommit = { message, selected ->

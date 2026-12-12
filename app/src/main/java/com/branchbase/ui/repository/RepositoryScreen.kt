@@ -358,10 +358,17 @@ fun RepositoryScreen(
                 // 这里不调下面的局部 `toast()`：局部函数只能先声明后使用，而出口的状态与处理
                 // 必须跟其他状态声明在一起（它们在 toast 之前）
                 if (files.isEmpty()) {
+                    // 只建了空文件夹时工作区是「干净」的：这时要说清为什么什么都没有，
+                    // 而不是只丢一句「没有可提交的东西」让人以为新建没生效。
+                    val empties = withContext(Dispatchers.IO) { emptyFoldersIn(dir) }
                     Toast.makeText(
                         context,
-                        context.getString(R.string.error_nothing_to_commit),
-                        Toast.LENGTH_SHORT,
+                        if (empties.isEmpty()) {
+                            context.getString(R.string.error_nothing_to_commit)
+                        } else {
+                            emptyFoldersNote(context, empties)
+                        },
+                        if (empties.isEmpty()) Toast.LENGTH_SHORT else Toast.LENGTH_LONG,
                     ).show()
                 } else {
                     outletStageFiles = files
@@ -1036,6 +1043,8 @@ fun RepositoryScreen(
                             repoName = repo,
                             files = outletStageFiles,
                             mode = CommitMode.LOCAL_REPO,
+                            // 本地仓库档：提交前扫一遍「没有内容的文件夹」并提示（git 不会带上它们）
+                            repoDir = localRepoDir(context, owner, repo),
                             onBack = { showOutletCommit = false },
                             // 出口本身就是「本地仓库」这一档：不再问模式（问一遍也只是同一个答案）
                             onPickMode = { },
@@ -1363,6 +1372,22 @@ fun RepositoryScreen(
                                 // 左上角返回箭头与系统返回键**同一个目标**（folderUp）：在子目录里
                                 // 先回上一层，根目录才真的离开这个仓库页 —— 两条路径不许给出两个结果。
                                 onBack = { if (folderUp != null) codePath = folderUp else onBack() },
+                                // 代码页右缘的「新建」：在**本地工作树**的当前目录里建文件 / 文件夹，
+                                // 之后走既有的提交 → 推送（落在当前分支）。空文件夹不会被带上，提交页会提示。
+                                actions = {
+                                    if (page == RepoPage.Code) {
+                                        CodeCreateEntryAction(
+                                            owner = owner,
+                                            repo = repo,
+                                            path = codePath,
+                                            refreshTick = refreshTick,
+                                            onCreated = { created ->
+                                                refreshTick++
+                                                toast(context.getString(R.string.state_created_local_entry, created))
+                                            },
+                                        )
+                                    }
+                                },
                             )
 
                             // 身份可见性：回退 / 覆盖后，这个仓库里的**写操作**不再以当前账号执行。
@@ -1960,11 +1985,19 @@ private fun handleLink(
 private fun RepoHeaderCards(
     repo: String,
     onBack: () -> Unit,
+    /**
+     * 顶栏右缘的动作（`PageHeaderCards` 的 `actions` 槽，原样渲染、钉右缘）。
+     *
+     * 仓库页只在**代码页**往这里放东西（「新建」：见 [CodeCreateEntryAction]），其余 Tab 传空槽 ——
+     * 顶栏是跨 Tab 的，不门控的话每个 Tab 都会多出一枚与它无关的入口。
+     */
+    actions: @Composable () -> Unit = {},
 ) {
     PageHeaderCards(
         title = repo,
         onBack = onBack,
         backLabel = stringResource(R.string.action_back),
+        actions = actions,
     )
 }
 
