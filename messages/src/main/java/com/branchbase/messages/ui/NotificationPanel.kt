@@ -208,14 +208,17 @@ private fun BoxScope.NotifIconBadge(count: Int, color: Color) {
     // 与牌同大、同样在命中区里居中 —— 角标因此仍以「牌的角」为基准，不用写死命中区里的偏移
     Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
         Box(Modifier.size(22.dp)) {
+            val badgeSize = 14.dp
             RoundCountBadge(
                 count = count,
                 containerColor = color,
                 contentColor = Color.White,
-                size = 14.dp,
+                size = badgeSize,
                 fontSize = 9.sp,
-                // 角标中心压在牌的角上：(22 − 14) / 2 = 4dp
-                modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp),
+                // `TopEnd` 先让角标的右上角与牌的角重合，再往外挪**角标自己的半径** —— 中心才落在牌的角上。
+                // 写 `(牌 − 角标) / 2`（= 4dp）是把角标往牌里缩了 3dp：它会压住图标右上角的滑块，
+                // 同色的滑块从角标左下露一截，与角标连成一枚「对话气泡」（真机截图）。
+                modifier = Modifier.align(Alignment.TopEnd).offset(x = badgeSize / 2, y = -badgeSize / 2),
             )
         }
     }

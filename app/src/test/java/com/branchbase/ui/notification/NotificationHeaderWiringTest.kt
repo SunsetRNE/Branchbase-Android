@@ -136,6 +136,20 @@ class NotificationHeaderWiringTest {
     }
 
     @Test
+    fun `角标中心压在牌的角上_不许往牌里缩`() {
+        // 角标中心落在牌的角上 = TopEnd 对齐后往外挪「角标自己的半径」。
+        assertTrue(
+            "角标要按自己的半径往外挪（中心才落在牌的角上）",
+            Regex("""offset\(x = badgeSize / 2, y = -badgeSize / 2\)""").containsMatchIn(iconBadge),
+        )
+        assertFalse(
+            "角标又写死成 (22 − 14) / 2 = 4dp：角标往牌里缩 3dp，压住图标右上角的滑块，" +
+                "同色的滑块从角标左下露一截，与角标连成一枚「对话气泡」（真机截图）",
+            iconBadge.contains("offset(x = 4.dp"),
+        )
+    }
+
+    @Test
     fun `角标计数为 0 时不画`() {
         assertTrue("筛选角标：生效维度数为 0 时不显示", actionRow.contains("count = activeDims.takeIf { it > 0 }"))
         assertTrue("已读角标：未读为 0 时不显示（角标写「0」是噪声）", actionRow.contains("count = unread.takeIf { it > 0 }"))
