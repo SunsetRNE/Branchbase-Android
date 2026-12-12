@@ -128,7 +128,7 @@
     <string name="notif_focus_security">安全</string>
     <string name="notif_focus_unresolved">未解决讨论</string>
     <string name="notif_list_assigned_issue">被分派给我的议题</string>
-    <string name="notif_list_pr">PR 列表</string>
+    <string name="notif_list_pr">所有 PR 列表</string>
     <string name="notif_list_past_pr">过往 PR</string>
     <string name="notif_list_past_history_issue">过往历史 Issue</string>
     <string name="notif_list_review_pr">待我审查 PR</string>

@@ -205,6 +205,11 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    文案：模块独占键 +3（`notif_list_past_history_issue` / `state_no_past_history_issues` /
    `note_no_past_history_issues`），10 个 locale 全覆盖。
 
+⑧ **「PR 列表」改名「所有 PR 列表」**（2026-12-13，versionCode 526，用户裁决）：
+   轨道上三枚名字相近的 PR 列表现在分得开了 —— 「所有 PR 列表」（收件箱里全部 PR）/「待我审查 PR」/
+   「过往 PR」。只改文案：资源键 `notif_list_pr` 与枚举名 `NotifList.PR` 一个字没动
+   （枚举按 `name` 落盘，改名就是丢用户数据），10 个 locale 同步，`tools/i18n/strings.tsv` 那一行跟着改。
+
 ④ **待复验 / 已知风险**：8 种译文全部是**机器翻译初稿**，未经母语者校对 —— 各语言的术语取舍与存疑条目在语料仓库
    `notes/<code>.md`；阿语 RTL 版式、非复数条目里带数量占位符的文案（俄 / 阿改写成「X: %1$s」式结构）、
    拼接片段（`suffix_*` / `label_*_short`）的真机效果均未逐条核对。繁体的用词取舍按用户裁决全权交给贡献者。
@@ -2907,7 +2912,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：525 → 424）
+## 三、`versionCode` 流水（当前：526 → 424）
+
+- **526**：**「PR 列表」改名「所有 PR 列表」** —— 与「待我审查 PR」「过往 PR」三枚分得开；只改文案
+  （资源键 `notif_list_pr` 与枚举名 `NotifList.PR` 不动），10 个 locale + `tools/i18n/strings.tsv` 同步。见 §二 2.1.5 ⑧。
+  **只 +1**：一次改名（不动 `versionName`）。
 
 - **525**：**轨道新增「过往历史 Issue」列表（搜索源）** —— `NotifList.PAST_HISTORY_ISSUE`
   （`involves:@me type:issue`：我创建 / 被指派 / 被提及 / 我评论过的 Issue，不设状态限定），

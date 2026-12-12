@@ -113,7 +113,7 @@
     <string name="notif_focus_security">Sécurité</string>
     <string name="notif_focus_unresolved">Discussions non résolues</string>
     <string name="notif_list_assigned_issue">Issues qui me sont assignées</string>
-    <string name="notif_list_pr">Liste de PR</string>
+    <string name="notif_list_pr">Toutes les PR</string>
     <string name="notif_list_past_pr">PR passés</string>
     <string name="notif_list_past_history_issue">Historique des issues</string>
     <string name="notif_list_review_pr">PR en attente de ma revue</string>

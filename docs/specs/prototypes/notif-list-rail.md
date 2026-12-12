@@ -23,7 +23,7 @@
 | 项 | 口径 |
 |---|---|
 | 位置 | `PageHeaderCards` 的 `center` 槽；轨道按钮钉在右端、**紧贴筛选图标**，不参与滚动 |
-| 排布 | 图标在按钮左边、靠右排；预设列表从右往左按枚举序（PR 列表紧贴按钮），之后是「过往 Issue」，最左是待办任务；放不下向左溢出 |
+| 排布 | 图标在按钮左边、靠右排；预设列表从右往左按枚举序（所有 PR 列表紧贴按钮），之后是「过往 Issue」，最左是待办任务；放不下向左溢出 |
 | 尺寸 | 每枚 34dp 命中区 / 22dp 图标牌（7dp 圆角）/ 13dp 图标 —— 与筛选 / 刷新 / 已读同一档，整排 34dp 一格；待办任务的牌里是名字首字（12sp 加粗） |
 | 提示 | 预设列表长按出名字（`HintTooltip`）；待办任务长按出「改名 / 删除」菜单（菜单第一行是任务名）；点击做动作 |
 | 轨道按钮 | `Filled.Dashboard`；展开时 `EMPHASIS`，收起 `NEUTRAL_SUBTLE` |
@@ -37,7 +37,7 @@
 
 | 列表 | 判定 | 图标 / 色 |
 |---|---|---|
-| PR 列表 | `subjectType == "PullRequest"` | `Filled.Merge` / `ACCENT` |
+| 所有 PR 列表（versionCode 526 起由「PR 列表」改名） | `subjectType == "PullRequest"` | `Filled.Merge` / `ACCENT` |
 | 订阅通知 | `reason == "subscribed"` | `Filled.Notifications` / `NEUTRAL` |
 | 被分派给我的议题 | `reason == "assign" && subjectType == "Issue"` | `Filled.PersonAdd` / `WARNING` |
 | 过往 Issue | 另一套数据源：本地归档里处理过的 Issue / PR（见 §2.3） | `Filled.Archive` / `NEUTRAL` |

@@ -113,7 +113,7 @@
     <string name="notif_focus_security">Keamanan</string>
     <string name="notif_focus_unresolved">Thread belum selesai</string>
     <string name="notif_list_assigned_issue">Issue yang ditugaskan kepada saya</string>
-    <string name="notif_list_pr">Daftar PR</string>
+    <string name="notif_list_pr">Semua PR</string>
     <string name="notif_list_past_pr">PR terdahulu</string>
     <string name="notif_list_past_history_issue">Riwayat issue</string>
     <string name="notif_list_review_pr">PR yang menunggu tinjauan saya</string>

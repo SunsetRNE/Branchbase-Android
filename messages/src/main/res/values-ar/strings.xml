@@ -113,7 +113,7 @@
     <string name="notif_focus_security">الأمان</string>
     <string name="notif_focus_unresolved">سلاسل غير محلولة</string>
     <string name="notif_list_assigned_issue">مشكلات معيّنة لي</string>
-    <string name="notif_list_pr">قائمة PR</string>
+    <string name="notif_list_pr">كل طلبات السحب</string>
     <string name="notif_list_past_pr">طلبات السحب السابقة</string>
     <string name="notif_list_past_history_issue">سجل عناصر Issue السابقة</string>
     <string name="notif_list_review_pr">طلبات سحب تنتظر مراجعتي</string>

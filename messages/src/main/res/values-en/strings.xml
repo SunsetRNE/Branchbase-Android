@@ -128,7 +128,7 @@
     <string name="notif_focus_security">Security</string>
     <string name="notif_focus_unresolved">Unresolved threads</string>
     <string name="notif_list_assigned_issue">Issues assigned to me</string>
-    <string name="notif_list_pr">Pull requests</string>
+    <string name="notif_list_pr">All pull requests</string>
     <string name="notif_list_past_pr">Past PRs</string>
     <string name="notif_list_past_history_issue">Past issue history</string>
     <string name="notif_list_review_pr">PRs awaiting my review</string>

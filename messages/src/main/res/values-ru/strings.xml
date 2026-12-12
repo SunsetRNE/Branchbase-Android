@@ -113,7 +113,7 @@
     <string name="notif_focus_security">Безопасность</string>
     <string name="notif_focus_unresolved">Нерешённые обсуждения</string>
     <string name="notif_list_assigned_issue">Назначенные мне обсуждения</string>
-    <string name="notif_list_pr">Список PR</string>
+    <string name="notif_list_pr">Все PR</string>
     <string name="notif_list_past_pr">Прошлые PR</string>
     <string name="notif_list_past_history_issue">История Issue</string>
     <string name="notif_list_review_pr">PR, ожидающие моего ревью</string>

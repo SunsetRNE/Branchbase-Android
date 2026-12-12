@@ -113,7 +113,7 @@
     <string name="notif_focus_security">セキュリティ</string>
     <string name="notif_focus_unresolved">未解決のスレッド</string>
     <string name="notif_list_assigned_issue">自分に割り当てられた Issue</string>
-    <string name="notif_list_pr">PR 一覧</string>
+    <string name="notif_list_pr">すべての PR 一覧</string>
     <string name="notif_list_past_pr">過去の PR</string>
     <string name="notif_list_past_history_issue">過去の Issue 履歴</string>
     <string name="notif_list_review_pr">レビュー待ちの PR</string>
