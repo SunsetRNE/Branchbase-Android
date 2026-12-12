@@ -47,9 +47,11 @@
     <string name="note_mute_thread">Dejar de recibir este hilo</string>
     <string name="note_no_message_match">Prueba otra palabra clave o borra la búsqueda en el panel de filtros</string>
     <string name="note_no_past_issues">Los issues y PR marcados como hechos se guardan aquí.</string>
+    <string name="note_no_review_prs">Ahora mismo no hay nada en tu bandeja de entrada esperando tu revisión.</string>
     <string name="note_prefetched_first_frame">Precargado al iniciar · se muestra desde la caché en el primer fotograma mientras se actualiza en segundo plano</string>
     <string name="note_run_not_located">No se ha podido localizar esa ejecución concreta; se ha abierto la lista de flujos de trabajo</string>
     <string name="note_scanning_threads">Se consulta por cada PR y tarda uno o dos segundos; no diremos que «no hay» hasta que termine.</string>
+    <string name="note_verifying_review">Se consulta por cada PR; no diremos que «no hay» hasta que termine.</string>
     <string name="note_when_messages_arrive">Aquí recibirás mensajes cuando alguien te mencione, comente o pida una revisión.</string>
     <string name="notification_ci_folded_title">%1$s sigue fallando · %2$s</string>
     <string name="notification_ci_title">%1$s · %2$s</string>
@@ -62,9 +64,11 @@
     <string name="state_no_messages">Todavía no hay mensajes</string>
     <string name="state_no_messages_in_filter">No hay mensajes con este filtro</string>
     <string name="state_no_past_issues">No hay issues anteriores</string>
+    <string name="state_no_review_prs">No hay PR pendientes de tu revisión</string>
     <string name="state_no_unread_messages">No hay mensajes sin leer</string>
     <string name="state_read">Leído</string>
     <string name="state_scanning_threads">Comprobando los hilos sin resolver…</string>
+    <string name="state_verifying_review">Comprobando el estado de las revisiones…</string>
     <string name="title_share_message">Compartir el mensaje</string>
     <string name="toast_batch_result">%1$s: %2$s correctos, %3$s fallidos</string>
     <string name="toast_batch_summary">%1$s elementos · %2$s</string>
@@ -105,6 +109,7 @@
     <string name="notif_focus_unresolved">Hilos sin resolver</string>
     <string name="notif_list_assigned_issue">Issues asignados a mí</string>
     <string name="notif_list_pr">Pull requests</string>
+    <string name="notif_list_review_pr">PR pendientes de mi revisión</string>
     <string name="notif_list_subscribed">Suscripciones</string>
     <string name="notif_range_all">Todo</string>
     <string name="notif_range_three_days">Últimos 3 días</string>

@@ -332,6 +332,7 @@ private fun listIcon(list: NotifList): ImageVector = when (list) {
     NotifList.SUBSCRIBED -> BranchbaseIcons.Filled.Notifications
     NotifList.ASSIGNED_ISSUE -> BranchbaseIcons.Filled.PersonAdd
     NotifList.PAST_ISSUE -> BranchbaseIcons.Filled.Archive
+    NotifList.REVIEW_PR -> BranchbaseIcons.Filled.RateReview
 }
 
 private fun listRole(list: NotifList): TintRole = when (list) {
@@ -339,4 +340,6 @@ private fun listRole(list: NotifList): TintRole = when (list) {
     NotifList.SUBSCRIBED -> TintRole.NEUTRAL
     NotifList.ASSIGNED_ISSUE -> TintRole.WARNING
     NotifList.PAST_ISSUE -> TintRole.NEUTRAL
+    // 与首页「待我审查的 PR」那一行同一枚图标牌（RateReview / SUCCESS）：从首页跳进来时认得出是同一件事
+    NotifList.REVIEW_PR -> TintRole.SUCCESS
 }

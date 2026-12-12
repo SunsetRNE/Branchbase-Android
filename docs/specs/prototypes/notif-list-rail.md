@@ -41,6 +41,7 @@
 | 订阅通知 | `reason == "subscribed"` | `Filled.Notifications` / `NEUTRAL` |
 | 被分派给我的议题 | `reason == "assign" && subjectType == "Issue"` | `Filled.PersonAdd` / `WARNING` |
 | 过往 Issue | 另一套数据源：本地归档里处理过的 Issue / PR（见 §2.3） | `Filled.Archive` / `NEUTRAL` |
+| 待我审查 PR（versionCode 523 起） | `subjectType == "PullRequest"` ∧ `stageOf(meta).waitingOnMe`（依赖评审富化；没核对到的行不匹配，空态显示「正在核对」） | `Filled.RateReview` / `SUCCESS` |
 
 ### 2.2 抽屉（`NotifFilterDrawer`）
 
@@ -70,6 +71,8 @@
 | 三段抽屉 | `NotificationPanel.kt` 的 `NotifFilterDrawer`（重写；`CardSegments`、存为视图、过往 Issue 的界面删除，底层存储未动） |
 | 持久化 | `NotifFilterStore.kt` 的 `State.list` / `State.task`；待办任务 `SavedTask` / `tasks` / `saveTasks`（`SavedView` 改名并补上标签 / 里程碑两维） |
 | 过往 Issue 行 / 恢复未读 | `NotificationScreen.kt` 的 `pastIssueRows` / `PastIssueRow` / `restoreFromArchive` |
+| 富化的底（不跟着依赖富化的轴收窄） | `NotificationScreen.kt` 的 `matchesEnrichBase` / `enrichRowsState` |
+| 首页跳进某个轨道列表 | `NotifListRequest.kt` + `MainScreen.kt` 的 `openNotifList` + 壳薄封装 `NotificationScreenShell.kt` |
 | 任务改名弹窗 | `NotificationScreen.kt`（系统 `AlertDialog`；`ImeInsetsTest` 把它归到 `SYSTEM_DIALOG_FILES`） |
 | 文案 | `strings.xml` / `values-en/strings.xml` / `tools/i18n/strings.tsv` 各 8 条；轨道上那一枚的名字沿用 `label_past_issues`（中文由「过往讨论」改成「过往 Issue」，与 `strings.tsv` 里那一行一致） |
 | 钉子 | `NotificationListTest`（505 新增 5 条，507 加 1 条）；`NotificationVirtualizedListTest` 的判定字面量改 1 行；`BranchbaseIconsInventoryTest` 506 删 `Filled.Bookmark`、507 随它重新被引用回到 116 个；`ImeInsetsTest` 输入框文件清单 507 加 `NotificationScreen.kt`；`NotifListRailFadeTest`（507 新增 3 条：渐隐在滚动外面 / 两端端点色 / 与侧轨同一套） |

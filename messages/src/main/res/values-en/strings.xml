@@ -56,9 +56,11 @@
     <string name="note_mute_thread">Stop receiving this thread</string>
     <string name="note_no_message_match">Try another keyword, or clear the search in the filter drawer</string>
     <string name="note_no_past_issues">Completed issues and PRs are collected here.</string>
+    <string name="note_no_review_prs">Nothing in your inbox is waiting for your review right now.</string>
     <string name="note_prefetched_first_frame">Prefetched during startup · rendered from cache on the first frame while refreshing in the background</string>
     <string name="note_run_not_located">Could not locate that specific run; the workflow list was opened instead</string>
     <string name="note_scanning_threads">Fetched per PR; takes a second or two. We will not claim "none" before it finishes.</string>
+    <string name="note_verifying_review">Fetched per PR; we will not claim "none" before it finishes.</string>
     <string name="note_when_messages_arrive">You will get messages here when someone mentions you, comments, or requests a review.</string>
     <string name="notification_ci_folded_title">%1$s kept failing · %2$s</string>
     <string name="notification_ci_title">%1$s · %2$s</string>
@@ -71,9 +73,11 @@
     <string name="state_no_messages">No messages yet</string>
     <string name="state_no_messages_in_filter">No messages under this filter</string>
     <string name="state_no_past_issues">No past issues</string>
+    <string name="state_no_review_prs">No PRs awaiting your review</string>
     <string name="state_no_unread_messages">No unread messages</string>
     <string name="state_read">Read</string>
     <string name="state_scanning_threads">Checking unresolved threads…</string>
+    <string name="state_verifying_review">Checking review status…</string>
     <string name="title_share_message">Share message</string>
     <string name="toast_batch_result">%1$s: %2$s succeeded, %3$s failed</string>
     <string name="toast_batch_summary">%1$s items · %2$s</string>
@@ -120,6 +124,7 @@
     <string name="notif_focus_unresolved">Unresolved threads</string>
     <string name="notif_list_assigned_issue">Issues assigned to me</string>
     <string name="notif_list_pr">Pull requests</string>
+    <string name="notif_list_review_pr">PRs awaiting my review</string>
     <string name="notif_list_subscribed">Subscriptions</string>
     <string name="notif_range_all">All</string>
     <string name="notif_range_three_days">Last 3 days</string>

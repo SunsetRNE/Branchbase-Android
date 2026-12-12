@@ -47,9 +47,11 @@
     <string name="note_mute_thread">不再收到此 thread</string>
     <string name="note_no_message_match">換個關鍵字，或在篩選抽屜裡清空搜尋</string>
     <string name="note_no_past_issues">標記完成的 Issue / PR 會收在這裡。</string>
+    <string name="note_no_review_prs">收件匣裡現在沒有等你審批的 PR。</string>
     <string name="note_prefetched_first_frame">首頁階段已預取 · 首幀直出，背景正在回源</string>
     <string name="note_run_not_located">未能定位到具體這次執行，已開啟工作流清單</string>
     <string name="note_scanning_threads">只對 PR 拉取，大約一兩秒；沒核對完不會顯示「沒有」</string>
+    <string name="note_verifying_review">只對 PR 拉取；沒核對完不會顯示「沒有」</string>
     <string name="note_when_messages_arrive">當有人提及、評論或請求審查時，會在這裡收到訊息。</string>
     <string name="notification_ci_folded_title">%1$s 連續失敗 · %2$s</string>
     <string name="notification_ci_title">%1$s · %2$s</string>
@@ -62,9 +64,11 @@
     <string name="state_no_messages">暫無訊息</string>
     <string name="state_no_messages_in_filter">該篩選下沒有訊息</string>
     <string name="state_no_past_issues">沒有過往 Issue</string>
+    <string name="state_no_review_prs">沒有待我審查的 PR</string>
     <string name="state_no_unread_messages">沒有未讀訊息</string>
     <string name="state_read">已讀</string>
     <string name="state_scanning_threads">正在核對未解決討論…</string>
+    <string name="state_verifying_review">正在核對評審狀態…</string>
     <string name="title_share_message">分享訊息</string>
     <string name="toast_batch_result">%1$s：成功 %2$s 條，失敗 %3$s 條</string>
     <string name="toast_batch_summary">%1$s 條已%2$s</string>
@@ -105,6 +109,7 @@
     <string name="notif_focus_unresolved">未解決討論</string>
     <string name="notif_list_assigned_issue">被分派給我的議題</string>
     <string name="notif_list_pr">PR 清單</string>
+    <string name="notif_list_review_pr">待我審查 PR</string>
     <string name="notif_list_subscribed">訂閱通知</string>
     <string name="notif_range_all">全部</string>
     <string name="notif_range_three_days">近 3 天</string>

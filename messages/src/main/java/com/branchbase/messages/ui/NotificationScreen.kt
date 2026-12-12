@@ -104,6 +104,7 @@ import com.branchbase.messages.model.collapseCiRuns
 import com.branchbase.messages.model.matchesAnyFocus
 import com.branchbase.messages.model.matchesFocus
 import com.branchbase.messages.model.matchesList
+import com.branchbase.messages.model.needsPrMeta
 import com.branchbase.messages.model.notifListPath
 import com.branchbase.messages.model.parseCheckSuiteTitle
 import com.branchbase.messages.model.parseNotifications
@@ -208,6 +209,8 @@ fun NotificationScreen(
     /** 悬浮玻璃栏的让位高度（占位形态下为 0）：贴底浮动件与列表尾部按它让位。 */
     barReserved: Dp,
     host: NotifPageHost,
+    /** 外部请求应用轨道上的某个列表（首页「我的工作」跳进来）；`null` = 没有请求。 */
+    requestedList: NotifListRequest? = null,
 ) {
     val logged = remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -331,6 +334,16 @@ fun NotificationScreen(
      * 而服务端接口是整表清空，两边对不上。搜索是「看得更少」，不是「操作得更少」。
      */
     var query by remember { mutableStateOf("") }
+
+    // 从外面跳进来 = 用户明确要看这个列表：应用它（与点轨道图标同一条路），并收起轨道与抽屉。
+    // 键是 `seq` 而不是 `list`：消息页是 Tab 保活的，同一个列表连点两次也要重新应用。
+    LaunchedEffect(requestedList?.seq) {
+        val request = requestedList ?: return@LaunchedEffect
+        appliedList = request.list
+        appliedTask = null
+        railOpen = false
+        drawerOpen = false
+    }
     /**
      * 服务端口径的「我参与的」列表（`/notifications?participating=true`）。
      *
@@ -505,19 +518,35 @@ fun NotificationScreen(
         sources.prMetaStore.clear(storeAccount)
         prMeta = emptyMap()
     }
-    // 可见集合变化时补拉：`listRowIds` 作为 key（滚动 / 筛选 / 下拉刷新都会变），
+    /**
+     * 富化的**底**：只套用不依赖富化结果的轴（见 [matchesEnrichBase]）。
+     *
+     * 不能直接用可见行（`listRows`）：轨道列表「待我审查 PR」与关注点「待我审批 / 未解决讨论」、
+     * 标签 / 里程碑的判据都要先拿到富化结果，而富化只给可见行拉 —— 「没核对 → 不匹配 → 不可见 →
+     * 不去核对」会死锁，列表永远空。`listRowIds` 仍是渲染与多选的口径，这里只换「去核对谁」。
+     */
+    val enrichRowsState = remember(categoryBaseState) {
+        derivedStateOf {
+            val cutoff = range.maxAgeMs?.let { System.currentTimeMillis() - it }
+            categoryBaseState.value.filter { matchesEnrichBase(it, appliedList, focus, types, cutoff, query) }
+        }
+    }
+    val enrichRows = enrichRowsState.value
+    val enrichRowIdsState = remember(enrichRowsState) { derivedStateOf { enrichRowsState.value.map { it.id } } }
+    val enrichRowIds = enrichRowIdsState.value
+    // 底变化时补拉：`enrichRowIds` 作为 key（滚动 / 筛选 / 下拉刷新都会变），
     // TTL 与失败退避都在 [NotifPrMetaStore] 里，所以这里不必自己做节流。
-    LaunchedEffect(accountKey, listRowIds) {
-        val refs = prRefsOf(listRows).filter { sources.prMetaStore.needsFetch(storeAccount, it.threadId, System.currentTimeMillis()) }
+    LaunchedEffect(accountKey, enrichRowIds) {
+        val refs = prRefsOf(enrichRows).filter { sources.prMetaStore.needsFetch(storeAccount, it.threadId, System.currentTimeMillis()) }
         if (refs.isEmpty()) return@LaunchedEffect
         sources.fetchPrMeta(refs)
         prMeta = sources.prMetaStore.snapshot(storeAccount)
     }
 
     // ── 未解决讨论：**按需**扫描（只有选中该关注点才发起；TTL 5 分钟、失败退避 10 分钟）──
-    LaunchedEffect(accountKey, focus.contains(NotifFocus.UNRESOLVED), listRowIds) {
+    LaunchedEffect(accountKey, focus.contains(NotifFocus.UNRESOLVED), enrichRowIds) {
         if (!focus.contains(NotifFocus.UNRESOLVED)) return@LaunchedEffect
-        val refs = prRefsOf(listRows).filter { sources.prMetaStore.needsThreadScan(storeAccount, it.threadId, System.currentTimeMillis()) }
+        val refs = prRefsOf(enrichRows).filter { sources.prMetaStore.needsThreadScan(storeAccount, it.threadId, System.currentTimeMillis()) }
         if (refs.isEmpty()) return@LaunchedEffect
         sources.fetchThreadScans(refs)
         threadScans = sources.prMetaStore.threadScansSnapshot(storeAccount)
@@ -595,7 +624,7 @@ fun NotificationScreen(
     val focusCountBaseState = remember(categoryBaseState) {
         derivedStateOf {
             val cutoff = range.maxAgeMs?.let { System.currentTimeMillis() - it }
-            categoryBaseState.value.filter { matchesTypeAndTime(it, appliedList, types, cutoff) }
+            categoryBaseState.value.filter { matchesTypeAndTime(it, appliedList, prMeta, types, cutoff) }
         }
     }
     val focusCountBase = focusCountBaseState.value
@@ -639,6 +668,14 @@ fun NotificationScreen(
 
     /** 用户选中了「未解决讨论」，且还有 PR 没扫完 —— 列表要显示「正在核对」而不是「没有」 */
     val scanningThreads = focus.contains(NotifFocus.UNRESOLVED) && !unresolvedCountKnown
+
+    /**
+     * 轨道列表「待我审查 PR」还没核对完（这一屏还有 PR 行没拿到评审状态）。
+     *
+     * 与 [scanningThreads] 同一条纪律：富化是异步的，列表空着的时候说「没有」等于撒谎。
+     */
+    val verifyingReview = appliedList == NotifList.REVIEW_PR &&
+        enrichRows.any { it.subjectType == "PullRequest" && it.targetNumber != null && prMeta[it.id] == null }
 
     val listState = rememberLazyListState()
 
@@ -1406,6 +1443,8 @@ fun NotificationScreen(
                     onRangeSelect = { id -> selectRangeTo(id, renderOrder) },
                     renderOrder = renderOrder,
                     pastIssueRows = pastIssueRows,
+                    reviewList = appliedList == NotifList.REVIEW_PR,
+                    verifyingReview = verifyingReview,
                     onOpenPastIssue = { n -> onOpenTarget(resolveTarget(n)) },
                     onRestorePastIssue = { n -> archive.firstOrNull { it.id == n.id }?.let { restoreFromArchive(it) } },
                 )
@@ -1830,6 +1869,10 @@ private fun NotificationList(
     renderOrder: List<String>,
     /** 「过往 Issue」轨道列表的行（按时间倒序）；null = 普通消息列表。 */
     pastIssueRows: List<Notification>?,
+    /** 轨道列表「待我审查 PR」应用中（空态要说这套口径的话，而不是「没有未读消息」）。 */
+    reviewList: Boolean,
+    /** 「待我审查 PR」还没核对完（空列表要显示「正在核对」而不是「没有」）。 */
+    verifyingReview: Boolean,
     onOpenPastIssue: (Notification) -> Unit,
     onRestorePastIssue: (Notification) -> Unit,
 ) {
@@ -1932,7 +1975,16 @@ private fun NotificationList(
             }
             LoadState.Content -> {
                 if (rows.isEmpty()) {
-                    item(key = "__empty__") { EmptyState(category, typeFiltered, searching, scanningThreads) }
+                    item(key = "__empty__") {
+                        EmptyState(
+                            category,
+                            typeFiltered,
+                            searching,
+                            scanningThreads,
+                            reviewList = reviewList,
+                            verifyingReview = verifyingReview,
+                        )
+                    }
                 } else {
                     val rowContent: @Composable (Notification) -> Unit = { n ->
                         NotificationRow(
@@ -2928,12 +2980,17 @@ private fun EmptyState(
     scanningThreads: Boolean = false,
     /** 「过往 Issue」轨道列表的空态（另一套数据源，文案与普通消息不同）。 */
     pastIssues: Boolean = false,
+    /** 轨道列表「待我审查 PR」应用中。 */
+    reviewList: Boolean = false,
+    /** 「待我审查 PR」还没核对完：此时列表空着是「还没查完」，不是「没有」。 */
+    verifyingReview: Boolean = false,
 ) {
     Box(Modifier.fillMaxWidth().padding(vertical = 64.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
                 when {
                     pastIssues -> BranchbaseIcons.Filled.Archive
+                    reviewList -> BranchbaseIcons.Filled.RateReview
                     searching -> BranchbaseIcons.Filled.Search
                     else -> BranchbaseIcons.Filled.CheckCircle
                 },
@@ -2945,11 +3002,13 @@ private fun EmptyState(
             Text(
                 when {
                     pastIssues -> notifText(NotifOwnedKey.STATE_NO_PAST_ISSUES)
-                    // 扫描中优先：还没核对完就说「没有」，是这个功能最不该撒的谎
-                    scanningThreads -> notifText(NotifOwnedKey.STATE_SCANNING_THREADS)
+                    // 核对中优先：还没核对完就说「没有」，是这个功能最不该撒的谎
+                    reviewList && verifyingReview -> notifText(NotifOwnedKey.STATE_VERIFYING_REVIEW)
                     // 搜索优先：此时「该筛选下没有消息」与「全部读完了」都会误导，
                     // 因为用户刚刚明确输入了一个词
                     searching -> notifText(NotifOwnedKey.STATE_NO_MESSAGE_MATCH)
+                    reviewList -> notifText(NotifOwnedKey.STATE_NO_REVIEW_PRS)
+                    scanningThreads -> notifText(NotifOwnedKey.STATE_SCANNING_THREADS)
                     typeFiltered && category != NotifCategory.UNREAD -> notifText(NotifOwnedKey.STATE_NO_MESSAGES_IN_FILTER)
                     category == NotifCategory.DONE -> notifText(NotifOwnedKey.STATE_NO_COMPLETED_MESSAGES)
                     category == NotifCategory.UNREAD -> notifText(NotifOwnedKey.STATE_NO_UNREAD_MESSAGES)
@@ -2963,8 +3022,10 @@ private fun EmptyState(
             Text(
                 when {
                     pastIssues -> notifText(NotifOwnedKey.NOTE_NO_PAST_ISSUES)
-                    scanningThreads -> notifText(NotifOwnedKey.NOTE_SCANNING_THREADS)
+                    reviewList && verifyingReview -> notifText(NotifOwnedKey.NOTE_VERIFYING_REVIEW)
                     searching -> notifText(NotifOwnedKey.NOTE_NO_MESSAGE_MATCH)
+                    reviewList -> notifText(NotifOwnedKey.NOTE_NO_REVIEW_PRS)
+                    scanningThreads -> notifText(NotifOwnedKey.NOTE_SCANNING_THREADS)
                     category == NotifCategory.DONE -> notifText(NotifOwnedKey.NOTE_ARCHIVED_HERE)
                     category == NotifCategory.UNREAD -> notifText(NotifOwnedKey.STATE_ALL_CAUGHT_UP)
                     else -> notifText(NotifOwnedKey.NOTE_WHEN_MESSAGES_ARRIVE)
@@ -3350,7 +3411,7 @@ private fun matchesFiltersExceptType(
     cutoffMs: Long?,
 ): Boolean {
     // 轨道列表是**第 0 条轴**（预设的一套口径），接在状态基准之后、抽屉那几条轴之前
-    if (!matchesList(n, list)) return false
+    if (!matchesList(n, list, prMeta[n.id])) return false
     // 关注点是**第二条轴**（要我做什么），接在状态基准之后、类型/时间之前
     if (!matchesAnyFocus(n, focus, prMeta[n.id], threadScans[n.id]?.unresolved)) return false
     if (labelFilter.isNotEmpty() && prMeta[n.id]?.labels?.any { l -> l.name in labelFilter } != true) return false
@@ -3360,10 +3421,42 @@ private fun matchesFiltersExceptType(
 }
 
 /** 「关注点计数」的底：只套用列表 / 类型 / 时间（关注点自己不能参与，见 `focusCountBaseState`）。 */
-private fun matchesTypeAndTime(n: Notification, list: NotifList?, types: Set<String>, cutoffMs: Long?): Boolean {
-    if (!matchesList(n, list)) return false
+private fun matchesTypeAndTime(
+    n: Notification,
+    list: NotifList?,
+    prMeta: Map<String, NotifPrMeta>,
+    types: Set<String>,
+    cutoffMs: Long?,
+): Boolean {
+    if (!matchesList(n, list, prMeta[n.id])) return false
     if (types.isNotEmpty() && n.subjectType !in types) return false
     if (cutoffMs != null && n.updatedAtMs < cutoffMs) return false
+    return true
+}
+
+/**
+ * 富化的底（纯函数，钉子见模块的 `NotificationEnrichBaseTest`）：一条通知**值不值得去核对**。
+ *
+ * 只套用**不依赖富化结果**的轴：轨道列表（依赖富化的那一枚跳过判定）、关注点（依赖富化 / 扫描的
+ * 那两项跳过判定）、类型、时间、搜索词。标签与里程碑整条不参与 —— 它们的候选值本身就来自富化结果。
+ *
+ * 为什么必须这样切开：富化只给「底里的 PR 行」拉，而列表 / 关注点 / 标签 / 里程碑又要拿富化结果才判得动；
+ * 拿可见行当底，「没核对 → 不匹配 → 不可见 → 不去核对」会死锁（列表永远空）。
+ */
+internal fun matchesEnrichBase(
+    n: Notification,
+    list: NotifList?,
+    focus: Set<NotifFocus>,
+    types: Set<String>,
+    cutoffMs: Long?,
+    query: String,
+): Boolean {
+    if (list != null && !list.needsPrMeta && !matchesList(n, list)) return false
+    if (focus.isNotEmpty() && focus.none { it.needsPrMeta } && !matchesAnyFocus(n, focus)) return false
+    if (types.isNotEmpty() && n.subjectType !in types) return false
+    if (cutoffMs != null && n.updatedAtMs < cutoffMs) return false
+    val q = query.trim()
+    if (q.isNotEmpty() && !(n.title.contains(q, ignoreCase = true) || n.repoFullName.contains(q, ignoreCase = true))) return false
     return true
 }
 

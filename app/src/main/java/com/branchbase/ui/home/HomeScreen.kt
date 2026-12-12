@@ -85,6 +85,7 @@ import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.ui.notification.MessageGuardian
+import com.branchbase.messages.model.NotifList
 import com.branchbase.messages.model.Notification
 import com.branchbase.ui.notification.NotifSnapshot
 import com.branchbase.ui.notification.reasonLabelResOf
@@ -156,6 +157,8 @@ fun HomeScreen(
     onOpenLocalRepos: () -> Unit = {},
     /** 「我的工作 · 我的仓库」：个人页的仓库列表。 */
     onOpenMyRepos: () -> Unit = {},
+    /** 「我的工作」跳进消息页顶栏轨道上的某个列表（应用它，不再落到搜索页）。 */
+    onOpenNotifList: (NotifList) -> Unit = {},
 ) {
     val context = LocalContext.current
     val user = runCatching { JSONObject(sessionJson).getJSONObject("user") }.getOrNull()
@@ -482,8 +485,8 @@ fun HomeScreen(
             item {
                 HomeGroupCard {
                     DestRow(BranchbaseIcons.Filled.RateReview, TintRole.SUCCESS, stringResource(R.string.label_awaiting_review_pr)) {
-                        val entry = reviewSearchEntry()
-                        onOpenSearch(entry.first, entry.second)
+                        // 落到消息页轨道上的「待我审查 PR」列表（收件箱里现在还等我审批的 PR），不再跳搜索页
+                        onOpenNotifList(NotifList.REVIEW_PR)
                     }
                     TodoDivider()
                     DestRow(BranchbaseIcons.Filled.Checklist, TintRole.WARNING, stringResource(R.string.label_assigned_issues)) {

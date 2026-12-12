@@ -47,9 +47,11 @@
     <string name="note_mute_thread">Больше не получать эту ветку обсуждения</string>
     <string name="note_no_message_match">Попробуйте другое слово или очистите поиск в панели фильтров</string>
     <string name="note_no_past_issues">Завершённые Issue и PR собираются здесь.</string>
+    <string name="note_no_review_prs">Сейчас во входящих нет PR, ожидающих вашего ревью.</string>
     <string name="note_prefetched_first_frame">Предзагружено при запуске · первый кадр из кэша, фоновое обновление идёт</string>
     <string name="note_run_not_located">Не удалось найти именно этот запуск, открыт список рабочих процессов</string>
     <string name="note_scanning_threads">Загружается по каждому PR, это секунда-другая; пока не проверим, не напишем «нет»</string>
+    <string name="note_verifying_review">Загружается по каждому PR; пока не проверим, не напишем «нет»</string>
     <string name="note_when_messages_arrive">Здесь будут появляться сообщения, когда вас упомянут, прокомментируют или запросят ревью.</string>
     <string name="notification_ci_folded_title">%1$s стабильно падает · %2$s</string>
     <string name="notification_ci_title">%1$s · %2$s</string>
@@ -62,9 +64,11 @@
     <string name="state_no_messages">Сообщений пока нет</string>
     <string name="state_no_messages_in_filter">В этом фильтре нет сообщений</string>
     <string name="state_no_past_issues">Прошлых Issue нет</string>
+    <string name="state_no_review_prs">Нет PR, ожидающих вашего ревью</string>
     <string name="state_no_unread_messages">Непрочитанных сообщений нет</string>
     <string name="state_read">Прочитано</string>
     <string name="state_scanning_threads">Проверяем нерешённые обсуждения…</string>
+    <string name="state_verifying_review">Проверяем статус ревью…</string>
     <string name="title_share_message">Поделиться сообщением</string>
     <string name="toast_batch_result">%1$s: успешно %2$s, с ошибкой %3$s</string>
     <string name="toast_batch_summary">Записей: %1$s · %2$s</string>
@@ -105,6 +109,7 @@
     <string name="notif_focus_unresolved">Нерешённые обсуждения</string>
     <string name="notif_list_assigned_issue">Назначенные мне обсуждения</string>
     <string name="notif_list_pr">Список PR</string>
+    <string name="notif_list_review_pr">PR, ожидающие моего ревью</string>
     <string name="notif_list_subscribed">Подписки</string>
     <string name="notif_range_all">Все</string>
     <string name="notif_range_three_days">За 3 дня</string>

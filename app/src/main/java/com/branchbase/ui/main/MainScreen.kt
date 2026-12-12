@@ -35,7 +35,9 @@ import com.branchbase.ui.navigation.SpringCoverSwitcher
 import com.branchbase.ui.navigation.rememberTopLevelBackAction
 import com.branchbase.ui.notification.NotificationScreen
 import com.branchbase.ui.notification.NotifSnapshot
+import com.branchbase.messages.model.NotifList
 import com.branchbase.messages.model.NotifTarget
+import com.branchbase.messages.ui.NotifListRequest
 import com.branchbase.ui.notification.SecurityAlertScreen
 import com.branchbase.ui.profile.ProfileScreen
 import com.branchbase.ui.profile.ProfileTab
@@ -159,6 +161,14 @@ fun MainScreen(
     val snapshotUnread by NotifSnapshot.unreadFlow.collectAsState()
     var notifUnread by remember { mutableStateOf(snapshotUnread) }
     LaunchedEffect(snapshotUnread) { notifUnread = snapshotUnread }
+    // 首页「我的工作」跳进消息页某个轨道列表的请求：每次都换一个 `seq`，同一个列表连点两次也能重新应用。
+    var notifListRequest by remember { mutableStateOf<NotifListRequest?>(null) }
+    var notifListSeq by remember { mutableStateOf(0L) }
+    fun openNotifList(list: NotifList) {
+        notifListSeq += 1L
+        notifListRequest = NotifListRequest(list, notifListSeq)
+        selected = NavDestination.Notifications
+    }
 
     // 唯一路由（条件顺序与原「提前 return」一致，前者优先）
     val currentRepo = repoStack.current
@@ -378,6 +388,7 @@ fun MainScreen(
                                         if (parts.size >= 2) openRepo(RepoDeepLink(parts[0], parts[1]))
                                     },
                                     onOpenNotifications = { selected = NavDestination.Notifications },
+                                    onOpenNotifList = { openNotifList(it) },
                                     onEditFrequent = { showFrequent = true },
                                     // 待处理条目 / 工作台：与搜索结果、通知深链接同一条仓库路由
                                     onOpenRepoDeepLink = { openRepo(it) },
@@ -416,6 +427,7 @@ fun MainScreen(
                                         }
                                     },
                                     onUnreadCountChange = { notifUnread = it },
+                                    requestedList = notifListRequest,
                                 )
                             }
                         }

@@ -151,14 +151,41 @@ enum class NotifList(val labelKey: NotifOwnedKey) {
      * 所以 [matchesList] 对它恒真 —— 走普通管线的旁路（计数等）不会因此出错。
      */
     PAST_ISSUE(NotifOwnedKey.LABEL_PAST_ISSUES),
+
+    /**
+     * 待我审查的 PR：**收件箱里现在还等我审批**的 PR（`PullRequest` ∧ `waitingOnMe`）。
+     *
+     * 与抽屉里的关注点「待我审批」同一个判据，但它是轨道上的**预设列表**（第 0 条轴），
+     * 不写任何抽屉状态。判据依赖评审富化（[NotifPrMeta]）：没核对到的行**不匹配**，
+     * 列表因此在核对完成前是空的 —— 页面据此显示「正在核对」，不许把它显示成「没有」（见 [needsPrMeta]）。
+     */
+    REVIEW_PR(NotifOwnedKey.NOTIF_LIST_REVIEW_PR),
 }
 
-/** 一条通知是否落在某个功能列表里（纯函数，钉子见模块的 `NotificationListTest`）。`null` = 没有应用列表。 */
-fun matchesList(n: Notification, list: NotifList?): Boolean = when (list) {
+/**
+ * 这个列表的判定是否**依赖评审富化**（[NotifPrMeta]）。
+ *
+ * 依赖它的轴不能反过来决定「去富化谁」：否则「没核对 → 不匹配 → 不可见 → 不去核对」会死锁
+ * （列表永远空）。页面用它在**富化的底**里跳过这一条轴，见 `NotificationScreen` 的 `matchesEnrichBase`。
+ */
+val NotifList.needsPrMeta: Boolean get() = this == NotifList.REVIEW_PR
+
+/** 这个关注点的判定是否依赖富化 / 扫描结果（[NotifFocus.REVIEW] / [NotifFocus.UNRESOLVED]）。同 [needsPrMeta] 的用途。 */
+val NotifFocus.needsPrMeta: Boolean
+    get() = this == NotifFocus.REVIEW || this == NotifFocus.UNRESOLVED
+
+/**
+ * 一条通知是否落在某个功能列表里（纯函数，钉子见模块的 `NotificationListTest`）。`null` = 没有应用列表。
+ *
+ * @param meta 评审富化结果：只有 [NotifList.REVIEW_PR] 用得上；没传 / 没核对到时它不匹配任何行
+ *   （**不**退化成「reason 里带 `review_requested` 就算」—— 那一项存在的意义就是不近似）。
+ */
+fun matchesList(n: Notification, list: NotifList?, meta: NotifPrMeta? = null): Boolean = when (list) {
     null -> true
     NotifList.PR -> n.subjectType == "PullRequest"
     NotifList.SUBSCRIBED -> n.reason == "subscribed"
     NotifList.ASSIGNED_ISSUE -> n.reason == "assign" && n.subjectType == "Issue"
+    NotifList.REVIEW_PR -> n.subjectType == "PullRequest" && stageOf(meta).waitingOnMe
     // 另一套数据源，见 [NotifList.PAST_ISSUE]
     NotifList.PAST_ISSUE -> true
 }

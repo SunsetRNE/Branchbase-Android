@@ -47,9 +47,11 @@
     <string name="note_mute_thread">このスレッドの通知を停止</string>
     <string name="note_no_message_match">別のキーワードにするか、フィルタードロワーで検索をクリアしてください</string>
     <string name="note_no_past_issues">完了にした Issue / PR はここに集まります。</string>
+    <string name="note_no_review_prs">受信箱に現在あなたのレビューを待っている PR はありません。</string>
     <string name="note_prefetched_first_frame">起動時にプリフェッチ済み · 初回フレームはキャッシュから表示し、バックグラウンドで再取得中</string>
     <string name="note_run_not_located">該当の実行を特定できなかったため、ワークフロー一覧を開きました</string>
     <string name="note_scanning_threads">PR ごとに取得します。1〜2 秒ほどかかります。確認が終わるまで「なし」とは表示しません</string>
+    <string name="note_verifying_review">PR ごとに取得します。確認が終わるまで「なし」とは表示しません</string>
     <string name="note_when_messages_arrive">メンション、コメント、レビュー依頼があるとここにメッセージが届きます。</string>
     <string name="notification_ci_folded_title">%1$s が連続して失敗 · %2$s</string>
     <string name="notification_ci_title">%1$s · %2$s</string>
@@ -62,9 +64,11 @@
     <string name="state_no_messages">メッセージはまだありません</string>
     <string name="state_no_messages_in_filter">このフィルターに該当するメッセージはありません</string>
     <string name="state_no_past_issues">過去の Issue はありません</string>
+    <string name="state_no_review_prs">レビュー待ちの PR はありません</string>
     <string name="state_no_unread_messages">未読メッセージはありません</string>
     <string name="state_read">既読</string>
     <string name="state_scanning_threads">未解決のスレッドを確認中…</string>
+    <string name="state_verifying_review">レビュー状態を確認中…</string>
     <string name="title_share_message">メッセージを共有</string>
     <string name="toast_batch_result">%1$s：成功 %2$s 件、失敗 %3$s 件</string>
     <string name="toast_batch_summary">%1$s 件 · %2$s</string>
@@ -105,6 +109,7 @@
     <string name="notif_focus_unresolved">未解決のスレッド</string>
     <string name="notif_list_assigned_issue">自分に割り当てられた Issue</string>
     <string name="notif_list_pr">PR 一覧</string>
+    <string name="notif_list_review_pr">レビュー待ちの PR</string>
     <string name="notif_list_subscribed">サブスクリプション通知</string>
     <string name="notif_range_all">すべて</string>
     <string name="notif_range_three_days">直近 3 日</string>

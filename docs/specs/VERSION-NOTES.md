@@ -165,6 +165,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    正式版 APK 由 release 流水线在 CI 上用 release 签名构建；发布页为完整双语 + 8 附件
    （release / debug / dev / test / perfBeta APK、release / beta 两个签名指纹、源码包）。
 
+⑤ **轨道新增「待我审查 PR」列表，首页那一行直接跳进来**（2026-12-13，versionCode 523，用户裁决）：
+   轨道（`NotifListRail`）从四枚预设变五枚 —— 新增 `NotifList.REVIEW_PR`（`Filled.RateReview` / `SUCCESS`，
+   与首页「待我审查的 PR」同一枚图标牌），判据是**收件箱里现在还等我审批的 PR**
+   （`subjectType == PullRequest` ∧ `stageOf(meta).waitingOnMe`），与抽屉里的关注点「待我审批」同一个判据，
+   但它是轨道上的预设列表（第 0 条轴），不写任何抽屉状态。**没核对到的行不匹配**：列表在核对完成前是空的，
+   此时空态显示「正在核对评审状态…」而不是「没有」。
+   由此带出一处必须一起修的死锁：富化原先只给**可见行**拉，而这一枚（以及关注点「待我审批 / 未解决讨论」、
+   标签、里程碑）的判据要先拿到富化结果 —— 「没核对 → 不匹配 → 不可见 → 不去核对」会让列表永远空。
+   现在富化的底换成 `matchesEnrichBase`（只套用不依赖富化结果的轴：列表 / 关注点里依赖富化的那几项跳过判定，
+   类型 / 时间 / 搜索词照常）。
+   首页「我的工作 · 待我审查的 PR」不再落到预填搜索页，改为跳进消息页并应用这一枚（`NotifListRequest` 带 `seq`，
+   消息页是 Tab 保活的，同一枚连点两次也会重新应用）。
+   钉子：`NotificationListTest` 新增 2 条（待我审查 PR 的边界与「已审完 / 已合并 / 草稿」排除）、
+   新增 `NotificationEnrichBaseTest` 4 条（富化的底不许跟着依赖富化的轴收窄）。
+   文案：模块独占键 +5（`notif_list_review_pr` / `state_no_review_prs` / `note_no_review_prs` /
+   `state_verifying_review` / `note_verifying_review`），10 个 locale 全覆盖。
+
 ④ **待复验 / 已知风险**：8 种译文全部是**机器翻译初稿**，未经母语者校对 —— 各语言的术语取舍与存疑条目在语料仓库
    `notes/<code>.md`；阿语 RTL 版式、非复数条目里带数量占位符的文案（俄 / 阿改写成「X: %1$s」式结构）、
    拼接片段（`suffix_*` / `label_*_short`）的真机效果均未逐条核对。繁体的用词取舍按用户裁决全权交给贡献者。
@@ -2867,7 +2884,15 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：522 → 424）
+## 三、`versionCode` 流水（当前：523 → 424）
+
+- **523**：**轨道新增「待我审查 PR」列表 + 首页该行跳进消息页** —— `NotifList.REVIEW_PR`（收件箱里现在还等我审批的
+  PR，`PullRequest` ∧ `waitingOnMe`；没核对到的行不匹配，空态显示「正在核对」而不是「没有」）；首页「我的工作 ·
+  待我审查的 PR」经 `NotifListRequest`（带 `seq`）跳进消息页并应用这一枚，不再落到预填搜索页。
+  顺带修掉富化的死锁：富化的底由「可见行」换成 `matchesEnrichBase`（只套用不依赖富化结果的轴）。
+  钉子：`NotificationListTest` +2、新增 `NotificationEnrichBaseTest` 4 条；模块独占键 +5（10 个 locale）。
+  见 §二 2.1.5 ⑤。
+  **只 +1**：一个轨道列表 + 一处跳转（不动 `versionName`）。
 
 - **522**：**八种语言界面语料落地 + README 互引语料仓库** —— 新增 8 个 `values-*` 目录 × 5 个模块（`fr` / `es` / `ru` /
   `ar` / `ja` / `ko` / `id` / `zh-Hant`，各 100% 覆盖，复数按语言给全形态），语言清单由 AGP `generateLocaleConfig` 自动生成

@@ -1,6 +1,9 @@
 package com.branchbase.messages.model
 
 import com.branchbase.messages.model.notificationOf
+import com.branchbase.messages.review.NotifCiState
+import com.branchbase.messages.review.NotifMyReview
+import com.branchbase.messages.review.NotifPrMeta
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,6 +59,45 @@ class NotificationListTest {
         assertTrue(matchesList(n(reason = "assign", type = "Issue"), NotifList.ASSIGNED_ISSUE))
         assertFalse(matchesList(n(reason = "assign", type = "PullRequest"), NotifList.ASSIGNED_ISSUE))
         assertFalse(matchesList(n(reason = "mention", type = "Issue"), NotifList.ASSIGNED_ISSUE))
+    }
+
+    /** 一条「现在还等我审批」的 PR 富化结果（`requestedOfMe` 且我还没给结论）。 */
+    private fun waitingMeta(threadId: String = "t") = NotifPrMeta(
+        threadId = threadId,
+        state = "OPEN",
+        isDraft = false,
+        ci = NotifCiState.NONE,
+        myReview = NotifMyReview.NONE,
+        myReviewAtMs = 0L,
+        lastCommitAtMs = 0L,
+        reviewDecision = "REVIEW_REQUIRED",
+        requestedOfMe = true,
+        labels = emptyList(),
+        milestone = null,
+        fetchedAtMs = 0L,
+    )
+
+    @Test
+    fun `待我审查 PR 只认现在还等我审批的 PR`() {
+        val pr = n(reason = "review_requested", type = "PullRequest")
+        assertTrue(matchesList(pr, NotifList.REVIEW_PR, waitingMeta()))
+        // 没核对到（meta 为空）不匹配 —— 宁可先不显示，也不退化成「请求过审查就算」
+        assertFalse(matchesList(pr, NotifList.REVIEW_PR))
+        // Issue 再怎么「等我」也不是 PR
+        assertFalse(matchesList(n(reason = "assign", type = "Issue"), NotifList.REVIEW_PR, waitingMeta()))
+        // reason 说了不算：同一个列表不看 reason，只看富化出来的结论
+        assertTrue(matchesList(n(reason = "subscribed", type = "PullRequest"), NotifList.REVIEW_PR, waitingMeta()))
+    }
+
+    @Test
+    fun `待我审查 PR 排除了已审完的 PR`() {
+        val pr = n(reason = "review_requested", type = "PullRequest")
+        val approved = waitingMeta().copy(myReview = NotifMyReview.APPROVED, myReviewAtMs = 5_000L, lastCommitAtMs = 1_000L)
+        assertFalse(matchesList(pr, NotifList.REVIEW_PR, approved))
+        // 已合并 / 已关闭 / 草稿都不在等我
+        assertFalse(matchesList(pr, NotifList.REVIEW_PR, waitingMeta().copy(state = "MERGED")))
+        assertFalse(matchesList(pr, NotifList.REVIEW_PR, waitingMeta().copy(state = "CLOSED")))
+        assertFalse(matchesList(pr, NotifList.REVIEW_PR, waitingMeta().copy(isDraft = true)))
     }
 
     @Test

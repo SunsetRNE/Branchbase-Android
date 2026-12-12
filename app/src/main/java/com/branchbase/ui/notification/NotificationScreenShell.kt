@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.branchbase.messages.MessageShell
 import com.branchbase.messages.model.NotifLayout
 import com.branchbase.messages.model.NotifTarget
+import com.branchbase.messages.ui.NotifListRequest
 import com.branchbase.messages.ui.NotifPageHost
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
@@ -32,6 +33,7 @@ import com.branchbase.ui.navigation.PageResumeEffect
  * | `filterPrefs` | `MessageShell.filterPrefs(context)`（筛选任务落在设置偏好，与 `notif_state` 不是同一份） |
  * | `layout` / `onLayout` | `NotifLayoutRuntime`（显示模式的单一真源，两个入口共享） |
  * | `barReserved` | `LocalFloatingBarReservedHeight.current`（悬浮栏实测高度） |
+ * | `requestedList` | `MainScreen` 寄存的「首页跳进某个轨道列表」的请求（见 [NotifListRequest]） |
  * | `host` | [AppNotifPageHost]：返回键链路 / 重新可见 / 系统通知横幅 / 两行日志 |
  */
 @Composable
@@ -39,6 +41,8 @@ fun NotificationScreen(
     sessionJson: String,
     onOpenTarget: (NotifTarget) -> Unit,
     onUnreadCountChange: (Int) -> Unit,
+    /** 首页「我的工作」跳进某个轨道列表的请求；`null` = 没有请求。 */
+    requestedList: NotifListRequest? = null,
 ) {
     val context = LocalContext.current
     val layout by NotifLayoutRuntime.layout.collectAsState()
@@ -52,6 +56,7 @@ fun NotificationScreen(
         onLayout = { NotifLayoutRuntime.set(context, it) },
         barReserved = LocalFloatingBarReservedHeight.current,
         host = remember(context) { AppNotifPageHost() },
+        requestedList = requestedList,
     )
 }
 
