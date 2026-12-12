@@ -48,7 +48,19 @@ class RoundCountBadgeTest {
         assertTrue("必须取字形轮廓的包围盒（getPathForRange）", src.contains("getPathForRange("))
         assertTrue(
             "墨迹偏移只改摆放（offset 的 lambda 版本：布局阶段读，不重排文字、不自激）",
-            src.contains("Modifier.offset {"),
+            src.contains(".offset { inkShift }"),
+        )
+    }
+
+    @Test
+    fun `文字按自然尺寸量_不被徽标的小盒子夹住`() {
+        // 真机：角标里的 `3` 缺了底弧、`2` 缺了底横 —— Text 继承 LocalTextStyle 的 lineHeight（24sp），
+        // 行盒比 14dp 的徽标高，被父盒夹住后数字下半截落在布局盒之外被裁掉。
+        val src = java.io.File("src/main/java/com/branchbase/uikit/RoundCountBadge.kt").readText()
+        assertTrue("行高不许继承 LocalTextStyle（24sp 的行盒比徽标还高）", src.contains("lineHeight = TextUnit.Unspecified"))
+        assertTrue(
+            "文字必须按自然尺寸量（unbounded），不能被徽标高度夹住",
+            src.contains("wrapContentSize(") && src.contains("unbounded = true"),
         )
     }
 }

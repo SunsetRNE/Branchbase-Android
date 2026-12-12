@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,6 +65,14 @@ internal fun isRoundCountLabel(label: String): Boolean = label.length <= 2
  * 偏移只改**摆放**（`Modifier.offset {}` 在布局阶段读），不重排文字，所以不会自激；
  * 取整到像素是为了让字形栅格化保持锐利。
  *
+ * ## 文字必须按**自然尺寸**量，不能被徽标的小盒子夹住
+ *
+ * `Text` 默认继承 `LocalTextStyle` 的 `lineHeight`（Material3 的 `bodyLarge` = 24sp），
+ * 行盒比 14~18dp 的徽标还高。行盒被父盒夹到徽标那么高之后，数字的**下半截落在布局盒之外，
+ * 被裁掉**（真机：角标里的 `3` 缺了底弧、`2` 缺了底横，`1` 底是平的所以看不出来）。
+ * 所以这里把 `lineHeight` 交回字体自己的度量，并让文字按自然尺寸量（`unbounded`），
+ * 再由上面的墨迹偏移居中 —— 徽标的大小仍由 `size` 说了算，文字只是不再被它夹。
+ *
  * ## 为什么是 `background(color, shape)` 而不是 `clip(shape) + background(color)`
  *
  * 徽标是**版式尺寸**，不跟 `fontScale` 长高（`LargeTextLayoutTest` 的口径）。大字体下
@@ -93,6 +103,8 @@ fun RoundCountBadge(
     ) {
         Text(
             label,
+            // 行高不继承 LocalTextStyle（24sp 的行盒比徽标高，夹住后数字下半截会被裁，见 KDoc）
+            style = LocalTextStyle.current.copy(lineHeight = TextUnit.Unspecified),
             color = contentColor,
             fontSize = fontSize,
             fontWeight = FontWeight.Bold,
@@ -107,7 +119,10 @@ fun RoundCountBadge(
                     )
                 }
             },
-            modifier = Modifier.offset { inkShift },
+            modifier = Modifier
+                // 按自然尺寸量、在徽标里居中（不把行盒夹到徽标高度）；墨迹偏移在它之后
+                .wrapContentSize(Alignment.Center, unbounded = true)
+                .offset { inkShift },
         )
     }
 }

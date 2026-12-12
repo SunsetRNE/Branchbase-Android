@@ -491,6 +491,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    钉子：`NotificationHeaderWiringTest` 新增「角标中心压在牌的角上_不许往牌里缩」（按角标半径外挪、且不许再写死 `4.dp`）。
    真机已验（versionCode 515 的 debug 包 `com.branchbase.beta` 2.1.2-20261212-1651，PJD110 / Android 16）。
 
+㉒ **圆形计数徽标的数字不再被裁**（2026-12-12，versionCode 517）：
+   用户 2026-12-12 指出「角标那个数字内部被裁切」。真机复现：角标里的 `3` 缺了底弧、`2` 缺了底横（`1` 底是平的，看不出来）。
+   根因：`RoundCountBadge` 的 `Text` 只传了 `fontSize`（9~11sp），行高却继承 `LocalTextStyle`（Material3 `bodyLarge` 的 24sp）——
+   行盒比 14~18dp 的徽标高，被父盒夹到徽标高度之后，数字的下半截落在文字自己的布局盒之外被裁掉；墨迹居中的偏移只挪位置，裁切线跟着走。
+   改为 `lineHeight = TextUnit.Unspecified`（行高交回字体自己的度量）+ `wrapContentSize(Alignment.Center, unbounded = true)`
+   （文字按自然尺寸量、在徽标里居中），徽标大小仍由 `size` 说了算。三处共用（筛选角标 / 标题未读徽标 / 底栏角标）一起修好。
+   钉子：`RoundCountBadgeTest` 新增「文字按自然尺寸量_不被徽标的小盒子夹住」；既有钉子「数字按墨迹居中」的字面量同步。
+   真机已验（versionCode 515 的 debug 包 2.1.2-20261212-1709，PJD110 / Android 16：`3` 底弧完整且居中、`2` 底横回来了）。
+
 ### 2.1.0
 
 `v2.1.0` 正式版：把 v2.0.2 之后（**470–496**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
@@ -2767,7 +2776,13 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：516 → 424）
+## 三、`versionCode` 流水（当前：517 → 424）
+
+- **517**：**圆形计数徽标的数字不再被裁** —— `Text` 只传 `fontSize`、行高却继承 `LocalTextStyle` 的 24sp，行盒被 14~18dp 的徽标夹住后
+  数字下半截落在布局盒之外被裁掉（真机：角标里 `3` 缺底弧、`2` 缺底横）。改为 `lineHeight = TextUnit.Unspecified` +
+  `wrapContentSize(unbounded = true)`，文字按自然尺寸量。钉子：`RoundCountBadgeTest` 新增 1 条。
+  真机已验（versionCode 515 的 debug 包 2.1.2-20261212-1709）。见 §二 2.1.2 ㉒。
+  **只 +1**：单组件修复（不动 `versionName`）。
 
 - **516**：**消息页图标角标中心压在牌的角上** —— 原先写死 `(22 − 14) / 2 = 4dp` 把角标往牌里缩了 3dp，
   压住图标右上角的滑块、同色滑块从角标左下露一截，连成一枚「对话气泡」（用户 2026-12-12 真机截图）；
