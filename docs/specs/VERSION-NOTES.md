@@ -227,6 +227,20 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `NotificationEnrichBaseTest` 里「不依赖富化的列表」的例子换成 `SUBSCRIBED`。
    文案：模块独占键 +1（`state_no_assigned_issues`），10 个 locale 全覆盖。
 
+⑪ **轨道「过往 Issue」改远端搜索源**（2026-12-13，versionCode 529，用户裁决「符合预期，批准提交」）：
+   这一枚 507 起读**本地归档**（`NotifArchive`，只收我在本机点开 / 标记完成过的 Issue / PR），新装机或换设备时必然是空的 ——
+   真机上就是空态「没有过往 Issue」，而 GitHub 上明明有一堆已经结束的事（账号 SunsetRNE 实查：我参与的 Issue 47 条，
+   开 41 / 关 6；已关闭或已合并的 PR 18 条）。
+   现在它与「过往 PR」「过往历史 Issue」同属搜索源：`involves:@me is:closed` —— 我创建 / 被指派 / 被提及 / 评论过的
+   Issue / PR 里已经结束的，不限类型（实查 24 条 = 6 个已关闭 Issue + 18 个已关闭 / 已合并 PR）。取数 / 缓存键 / 三态 / 行
+   都沿用 524 那一套；`matchesList` 恒真、抽屉的分类与参数不参与。
+   代价与边界：行上只有「打开」（搜索源没有「恢复未读」）；本地归档里 `read` 留档不再进任何列表（「已完成」分类仍读 `done`
+   条目，不受影响）；与「过往 PR」重叠 18 条（同一批已结束的 PR）；空态副句「标记完成的 Issue / PR 会收在这里。」现在指远端
+   已关闭 / 已合并，文案未改（待裁决）；`NotifListSource.ARCHIVE` 暂时没有列表映射到它，管线原样保留，退回本地归档只需把
+   `source` 改回一行。
+   钉子：`NotificationListTest` 两处改口径（数据源 `SEARCH` / 查询串）。单测：`:messages` 283 条、`:app` 1610 条全绿；
+   真机已装 Beta 复验（`com.branchbase.beta` 2.1.5-20261213-0231）。
+
 ④ **待复验 / 已知风险**：8 种译文全部是**机器翻译初稿**，未经母语者校对 —— 各语言的术语取舍与存疑条目在语料仓库
    `notes/<code>.md`；阿语 RTL 版式、非复数条目里带数量占位符的文案（俄 / 阿改写成「X: %1$s」式结构）、
    拼接片段（`suffix_*` / `label_*_short`）的真机效果均未逐条核对。繁体的用词取舍按用户裁决全权交给贡献者。
@@ -2929,7 +2943,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：528 → 424）
+## 三、`versionCode` 流水（当前：529 → 424）
+
+- **529**：**轨道「过往 Issue」改远端搜索源** —— `NotifList.PAST_ISSUE` 不再读本地归档（`ARCHIVE`），改为搜索
+  `involves:@me is:closed`（我参与过且已关闭 / 已合并的 Issue / PR，不限类型；实查 24 条）；行上只有「打开」，
+  空态文案未改（待裁决）。见 §二 2.1.5 ⑪。
+  **只 +1**：一个列表的数据源（不动 `versionName`）。
 
 - **528**：**轨道「被分派给我的议题」改搜索源** —— `NotifList.ASSIGNED_ISSUE` 不再按收件箱的 `reason == assign` ∧ `Issue` 判定，
   改为搜索 `assignee:@me type:issue state:open`（现在还指派给我、且没关闭的 Issue）；`matchesList` 恒真、抽屉参数不参与，

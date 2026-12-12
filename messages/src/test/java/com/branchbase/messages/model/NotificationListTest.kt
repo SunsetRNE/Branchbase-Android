@@ -22,7 +22,7 @@ import org.junit.Test
  * 3. 后端新增 reason / 类型时**不误判**：认不出的不落进任何按判定筛的列表。
  *
  * 「被分派给我的议题」528 起是**搜索源**（不是判定）：它的口径是 issue 现在的 assignees，
- * 与收件箱里有没有一条 `assign` 通知无关 —— 见 [数据源按列表分三路] 与 [只有搜索源带查询串]。
+ * 与收件箱里有没有一条 `assign` 通知无关 —— 见 [数据源按列表分路] 与 [只有搜索源带查询串]。
  */
 class NotificationListTest {
 
@@ -126,11 +126,11 @@ class NotificationListTest {
     }
 
     @Test
-    fun `数据源按列表分三路`() {
+    fun `数据源按列表分路`() {
         assertEquals(NotifListSource.INBOX, NotifList.PR.source)
         assertEquals(NotifListSource.INBOX, NotifList.SUBSCRIBED.source)
         assertEquals(NotifListSource.INBOX, NotifList.REVIEW_PR.source)
-        assertEquals(NotifListSource.ARCHIVE, NotifList.PAST_ISSUE.source)
+        assertEquals(NotifListSource.SEARCH, NotifList.PAST_ISSUE.source)
         assertEquals(NotifListSource.SEARCH, NotifList.ASSIGNED_ISSUE.source)
         assertEquals(NotifListSource.SEARCH, NotifList.PAST_PR.source)
         assertEquals(NotifListSource.SEARCH, NotifList.PAST_HISTORY_ISSUE.source)
@@ -143,7 +143,9 @@ class NotificationListTest {
         assertEquals("involves:@me type:pr is:closed", NotifList.PAST_PR.searchQuery)
         // 历史 Issue 不设状态限定：开着与关着的都在（`involves` 已含「我评论过的」）
         assertEquals("involves:@me type:issue", NotifList.PAST_HISTORY_ISSUE.searchQuery)
-        listOf(NotifList.PR, NotifList.SUBSCRIBED, NotifList.PAST_ISSUE, NotifList.REVIEW_PR)
+        // 过往 Issue：远端的「已经结束」—— 我参与过的、关闭或已合并的 Issue / PR（不限类型）
+        assertEquals("involves:@me is:closed", NotifList.PAST_ISSUE.searchQuery)
+        listOf(NotifList.PR, NotifList.SUBSCRIBED, NotifList.REVIEW_PR)
             .forEach { assertNull(it.name, it.searchQuery) }
     }
 }

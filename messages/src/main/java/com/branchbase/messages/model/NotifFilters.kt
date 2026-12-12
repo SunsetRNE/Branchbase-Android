@@ -155,10 +155,14 @@ enum class NotifList(val labelKey: NotifOwnedKey) {
     ASSIGNED_ISSUE(NotifOwnedKey.NOTIF_LIST_ASSIGNED_ISSUE),
 
     /**
-     * 过往 Issue：本地归档里处理过的 Issue / PR。
+     * 过往 Issue：我参与过、已经**关闭或已合并**的 Issue / PR。
      *
-     * 它**不是一条判定**，而是另一套数据源（主列表换成归档条目，抽屉的分类与参数不参与），
-     * 所以 [matchesList] 对它恒真 —— 走普通管线的旁路（计数等）不会因此出错。
+     * 另一套数据源（搜索 `involves:@me is:closed`，见 [searchQuery]）：主列表换成搜索结果，
+     * 抽屉的分类与参数不参与，所以 [matchesList] 对它恒真 —— 走普通管线的旁路（计数等）不会因此出错。
+     *
+     * 原来这一枚读的是**本地归档**（`NotifArchive`，只收我在本机点开 / 标记完成过的），新装机或
+     * 换设备时必然是空的（空态「没有过往 Issue」），而 GitHub 上明明有一堆已经结束的事。
+     * 远端口径与空态那句「标记完成的 Issue / PR 会收在这里」一致：结束 = `is:closed`（合并的 PR 也算）。
      */
     PAST_ISSUE(NotifOwnedKey.LABEL_PAST_ISSUES),
 
@@ -182,8 +186,8 @@ enum class NotifList(val labelKey: NotifOwnedKey) {
     /**
      * 过往历史 Issue：我参与过的 Issue（创建 / 被指派 / 被提及 / **我评论过的**都算）。
      *
-     * 与 [PAST_ISSUE] 的区别：那一枚是**本地归档**（只收我在本机处理过的），这一枚是 GitHub 上的
-     * 全部历史（搜索 `involves:@me type:issue`，见 [searchQuery]），不设状态限定 —— 开着与关着的都在。
+     * 与 [PAST_ISSUE] 的区别：那一枚只看**已经结束**的（`is:closed`，含 PR），这一枚是 GitHub 上的
+     * 全部 Issue 历史（搜索 `involves:@me type:issue`，见 [searchQuery]），不设状态限定 —— 开着与关着的都在。
      */
     PAST_HISTORY_ISSUE(NotifOwnedKey.NOTIF_LIST_PAST_HISTORY_ISSUE),
 }
@@ -193,7 +197,12 @@ enum class NotifListSource {
     /** 收件箱：自带判定，走普通管线（列表判定 ∧ 分类 ∧ 参数）。 */
     INBOX,
 
-    /** 本地归档（`NotifArchive`）：处理过的 Issue / PR，行上可「恢复未读」。 */
+    /**
+     * 本地归档（`NotifArchive`）：处理过的 Issue / PR，行上可「恢复未读」。
+     *
+     * **现在没有列表映射到它**（「过往 Issue」已改走 [SEARCH]）；页面那一路管线原样留着，
+     * 要退回本地归档只需把 [NotifList.PAST_ISSUE] 的 [source] 改回这一枚。
+     */
     ARCHIVE,
 
     /** 搜索（`GET /search/issues`）：按 [searchQuery] 取一页，行上只有「打开」。 */
@@ -204,8 +213,7 @@ enum class NotifListSource {
 val NotifList.source: NotifListSource
     get() = when (this) {
         NotifList.PR, NotifList.SUBSCRIBED, NotifList.REVIEW_PR -> NotifListSource.INBOX
-        NotifList.PAST_ISSUE -> NotifListSource.ARCHIVE
-        NotifList.ASSIGNED_ISSUE, NotifList.PAST_PR, NotifList.PAST_HISTORY_ISSUE -> NotifListSource.SEARCH
+        NotifList.PAST_ISSUE, NotifList.ASSIGNED_ISSUE, NotifList.PAST_PR, NotifList.PAST_HISTORY_ISSUE -> NotifListSource.SEARCH
     }
 
 /**
@@ -217,6 +225,7 @@ val NotifList.source: NotifListSource
  */
 val NotifList.searchQuery: String?
     get() = when (this) {
+        NotifList.PAST_ISSUE -> "involves:@me is:closed"
         NotifList.ASSIGNED_ISSUE -> "assignee:@me type:issue state:open"
         NotifList.PAST_PR -> "involves:@me type:pr is:closed"
         NotifList.PAST_HISTORY_ISSUE -> "involves:@me type:issue"

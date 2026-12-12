@@ -362,7 +362,7 @@ fun NotificationScreen(
     var participatingLoading by remember { mutableStateOf(false) }
     val expandedGroups = remember { mutableStateOf(setOf<String>()) }
 
-    // ── 本地归档（已完成 / 过往 Issue）──
+    // ── 本地归档（「已完成」分类；「过往 Issue」已改走远端搜索）──
     var archiveVersion by remember { mutableStateOf(0) }
     val archive = remember(archiveVersion) { sources.archive.entries() }
     val doneIds = remember(archive) { archive.filter { it.isDone }.map { it.id }.toSet() }
@@ -418,7 +418,7 @@ fun NotificationScreen(
     // 归档条目还原成与网络同构的行；「已丢弃」的在 [notifCategoryBase] 里统一滤掉
     val doneItems = remember(archive) { archive.filter { it.isDone }.map { it.toNotification() } }
 
-    /** 本地归档里处理过的 Issue / PR（「过往 Issue」），按时间倒序。 */
+    /** 本地归档里处理过的 Issue / PR，按时间倒序（目前没有轨道列表用它：「过往 Issue」已改走搜索）。 */
     val archiveRows = remember(archive, discardedIds) {
         archive.filter { it.isIssueLike && it.id !in discardedIds }
             .sortedByDescending { it.updatedAtMs }
@@ -987,7 +987,7 @@ fun NotificationScreen(
         sources.readStore.add(ids)
         items = items.map { if (it.id in ids) it.copy(unread = false) else it }
         sources.snapshot.mutate { snap -> snap.map { if (it.id in ids) it.copy(unread = false) else it } }
-        // issue/PR 读过后留档，供面板「过往 Issue」回看
+        // issue/PR 读过后留档（本地归档；「过往 Issue」改走远端搜索后，这份 `read` 留档不再进任何列表）
         sources.archive.put(
             sources.archive.of(list.filter { it.issueLike && it.targetNumber != null }, ArchivedThread.STATE_READ),
         )
