@@ -15,7 +15,7 @@ import org.junit.Test
  *    从「丢弃集合」里去掉的话，行已经不在列表里 —— 「全部 / 未读 / 参与」三个分类都不恢复。
  *
  * M6（versionCode 513）：页面搬进了 `:messages` 的 `ui/NotificationScreen.kt`，路径与远端写的字面量跟着改
- * （`NotifWrites.markAllRead(context)` → `sources.mutations.markAllRead()`）；
+ * （原壳薄封装 `NotifWrites.markAllRead(context)` → `sources.mutations.markAllRead()`，那个薄封装 514 起已删）；
  * 两个纯函数（`restoreDiscardedRows` / `markAllReadTargets`）的断言随代码搬进了模块的同名测试。
  */
 class NotificationUndoAndMarkAllTest {

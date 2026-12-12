@@ -30,7 +30,8 @@ import com.branchbase.ui.settings.SettingsKeys
  *
  * 守护的进程级状态（单飞 / 窗口 / 快照 / 本地状态 / 富化缓存）都是 `MessageSources` 的**实例字段**，
  * 所以这里缓存一份单例（[sources]），在 `BranchbaseApp.onCreate` 最先调 [init] 建好；
- * 页面侧的同名薄封装（`MessageGuardian` / `NotifSnapshot` / 四个 store / `NotifPrMetaStore`）都只是转手。
+ * 壳里剩下的三个薄封装（`MessageGuardianFacade` / `NotifSnapshotFacade` / `SecurityAlertFacade`）都只是转手；
+ * M6 页面搬进模块后直接调 `MessageSources`，本地状态 / 富化 / 预览 / run 解析 / 写操作的薄封装零调用方，514 整组删掉。
  *
  * 首页「待处理」另两路搜索走 [homeSearch]：同一套端口实现，只是缓存落库类型换成 `PageCache.TYPE_HOME`
  * （5 分钟 TTL，与通知的 2 分钟不同 —— 换了类型等于把那份缓存丢了）。
@@ -38,8 +39,8 @@ import com.branchbase.ui.settings.SettingsKeys
  * ## M4：旁路与写操作也走这里
  *
  * 安全告警取数、工作流 run 解析、四种写操作在 M4 收进模块（`security/` / `workflow/` / `mutation/`），
- * 页面经 `ui/notification/` 下的三个薄封装（`SecurityAlertFacade` / `WorkflowRunFacade` / `NotifMutationFacade`）
- * 走同一个单例。写端口因此收敛成「一次一条」（串行 + 120ms 间隔是模块的限流保护）。
+ * 安全告警页经 `ui/notification/SecurityAlertFacade.kt` 走同一个单例；run 解析与写操作的薄封装随页面搬进模块
+ * （零调用方，514 删）。写端口因此收敛成「一次一条」（串行 + 120ms 间隔是模块的限流保护）。
  */
 object MessageShell {
 
@@ -238,7 +239,7 @@ private class BridgeWrites(private val session: MessageSession) : MessageRemoteW
  *
  * [type] 决定 TTL 与落库类型：消息（列表 / 预览）用 `PageCache.TYPE_NOTIFICATION`（「通知」，2 分钟），
  * 首页两路搜索用 `PageCache.TYPE_HOME`（「首页」，5 分钟）—— **换了类型，旧缓存全成孤儿**。
- * 缓存管理器**懒建**：薄封装（如 `NotifArchive.entries`）会在组合期触发单例创建，那一帧不该顺手打开数据库。
+ * 缓存管理器**懒建**：壳的薄封装（如 `NotifSnapshot.unreadFlow`）会在组合期触发单例创建，那一帧不该顺手打开数据库。
  *
  * ## M5：条件请求的三件套接上了
  *

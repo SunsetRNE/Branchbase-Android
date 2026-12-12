@@ -442,6 +442,27 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    ⑧ 已知缺口 / 未验：**未验真机**（M1–M6 全部）；搬完后五个壳薄封装零调用方（`NotifStateFacade` / `NotifReviewFacade` / `NotifMutationFacade` / `NotificationPreviewFacade` / `WorkflowRunFacade`），
    本批按交接单「搬完后壳只留这些」保留，建议下一单按 466 的教训整组删；`notif_state` 的一次性迁移仍在壳里；页面级的能力降级（`MessageCapabilities`）仍无调用方。
 
+⑲ **消息权威源 M6 后清理：删掉五个零调用方的壳薄封装**（2026-12-12，versionCode 514）：
+   规格是唯一真源：[`docs/specs/messages-module-design.md`](messages-module-design.md) §8「M6 落地时补的口径」第 5 条（514 整组删）。
+   ① **删了哪五个**：`ui/notification/` 下的 `NotifStateFacade.kt`（`NotifReadStore` / `NotifDiscard` / `NotifArchive`）、
+   `NotifReviewFacade.kt`（`NotifPrMetaStore` / `fetchPrMeta` / `fetchThreadScans`）、`NotifMutationFacade.kt`（`NotifWrites` 四个方法）、
+   `NotificationPreviewFacade.kt`（`prefetchPreviews`）、`WorkflowRunFacade.kt`（`resolveWorkflowRunId`）。
+   M6 页面搬进模块后这五个在 `:app` 主源集**零调用方**（`NotifDiscard` 唯一一处命中是 `SettingsKeys.kt` 的注释，不是调用）；
+   依据是 434 造 5 个接口、466 整组删的教训 —— 不留没有调用方的转手层。
+   ② **壳里还剩什么**：首页 / 底栏 / 安全告警页 / 网络跃迁仍在用的 `MessageGuardianFacade` / `NotifSnapshotFacade` / `SecurityAlertFacade`，
+   以及 `NotifPrefs` / `SystemNotificationPermission` / `SecurityAlertScreen` / `NotificationScreenShell` / `NotifTextShell` / `NotifLayoutRuntime`。
+   键名与落库口径一个都没动，**模块侧一个字没改**（页面本来就直接调 `MessageSources`）。
+   ③ **钉子**：`MessageShellWiringTest` 的「薄封装都接到单例上而不是各自持状态」删掉扫四个已删文件的 6 条断言
+   （state 3 / review 1 / workflow 1 / mutation 1），保留 `MessageGuardianFacade` 4 / `NotifSnapshotFacade` 1 / `SecurityAlertFacade` 1 ——
+   用户 2026-12-12 裁决「只删不补」（剩余三个薄封装本来就在这条钉子里）。「已丢弃的键名与设置里的常量是同一个字面量」那条直接用模块的 `NotifDiscard`，未动；
+   `NotificationPreviewFacade` 没有钉子扫它；`MessageEngineBoundaryTest`（扫整个目录 + 目录非空）不受影响。
+   ④ **注释同步**（源码扫描钉子按字面量命中 KDoc，过期的清单会骗下一个人）：`MessageShell.kt` 的 KDoc 三处薄封装清单、
+   `NotificationUndoAndMarkAllTest` 的历史注、`messages/build.gradle.kts` 文件头（用户裁决一并改）、规格 §1 表格与 §8 风险 4 的「壳薄封装补当前账号」。
+   ⑤ **验收**：`:app:testDebugUnitTest` **1592 / 0 / 0 / 1**（条数不变 —— 删的是用例内的断言，不是用例）；`:messages:testDebugUnitTest` **269 / 0 / 0 / 0**；
+   `assembleDebug` 通过；`check-i18n.py --root . --min-coverage 100` 通过（4 条提示都是既有的库模块声明）；EN 门禁。
+   **是否改变模块 ABI：否** —— 只删壳里的零调用方薄封装，模块的公开符号一个没动。
+   ⑥ 已知缺口 / 未验：**未验真机**（M1–M6 全部，本单无行为变化）；M7 插件面等 `.local-plan/BACKLOG.md` task-8 的宿主模型拍板后才另开规格。
+
 ### 2.1.0
 
 `v2.1.0` 正式版：把 v2.0.2 之后（**470–496**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
@@ -2718,7 +2739,13 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：513 → 424）
+## 三、`versionCode` 流水（当前：514 → 424）
+
+- **514**：**消息权威源 M6 后清理：删掉五个零调用方的壳薄封装** —— `ui/notification/` 下的 `NotifStateFacade` / `NotifReviewFacade` /
+  `NotifMutationFacade` / `NotificationPreviewFacade` / `WorkflowRunFacade` 整组删除（M6 页面搬进模块后 `:app` 主源集零调用方）；
+  壳里仍在用的薄封装只剩 `MessageGuardianFacade` / `NotifSnapshotFacade` / `SecurityAlertFacade`。模块侧一个字没改，键名与落库口径未动。
+  钉子：`MessageShellWiringTest` 删掉扫四个已删文件的 6 条断言、保留三个留存薄封装的 6 条（用户裁决「只删不补」）。`:app` **1592 / 0 / 0 / 1**、`:messages` **269 / 0 / 0 / 0**。见 §二 2.1.2 ⑲。
+  **只 +1**：纯清理（删零调用方转手层，无行为变化），不抬 `versionName`。
 
 - **513**：**消息权威源 M6：UI 搬入** —— `NotificationScreen` / `NotificationPanel` / `NotifListRail`、六个 UI 枚举、`NotifFilterStore` 搬进 `:messages`（模块第一次带 Compose 与自己的 `res`）；
   161 个键按 B5c 口径分 **114 独占**（成对搬进模块 `res`、模块读自己的 `R`）/ **47 共享**（key + 壳 `ui/notification/NotifTextShell.kt` 一处穷尽映射）；

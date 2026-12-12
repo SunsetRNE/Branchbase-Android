@@ -58,7 +58,7 @@
 | `NotifSnapshot.kt` | `messages/state/MessageSnapshot.kt` ✅ M3 | 语义不变（只做加速、不做事实来源；版本号防旧结果覆盖） |
 | `NotifLocalState.kt`（`NotifReadStore` / `NotifDiscard` / `NotifArchive` / `NotifFilterStore`） | `messages/state/NotifLocalState.kt`（前三个）✅ M3；`messages/state/NotifFilterStore.kt` ✅ M6 | `Context` → `MessagePrefs` 端口；**键名一律不改**（`notif_read_order` / `notif_read_ids` / `notif_archive` / `notif_discarded` 的字面量），否则丢用户数据。`NotifFilterStore` M6 随六个枚举搬进模块：落在**壳的第二个 `MessagePrefs` 实例**（`SettingsKeys.prefs`，不是 `notif_state`），键 `notif_filters:<账号>` / `notif_views:<账号>` 一个字没改（模块 `NotifFilterStoreTest` 钉键名与按账号分桶） |
 | `NotificationModels.kt`（849 行） | `messages/model/*` ✅ M3（原始字段 + 解析 + `notifListPath` + 折叠 + 跳转目标 + 安全详情解析）；六个 UI 枚举 ✅ M6 `messages/model/NotifFilters.kt`；展示映射 ✅ M6 `messages/ui/NotifPresentation.kt`；壳 `ui/notification/NotifTextShell.kt` | M6：六个带 `@StringRes` 的枚举改成带**文案 key**（`matchesFocus` / `matchesAnyFocus` / `matchesList` 同搬）；`relativeTimeOf` / `typeShortName` 改成 key（`NotifRelativeTime`），图标 / 语义色 / 原因标签的映射随页面搬进 `ui/`；显示模式**运行时**（`NotifLayoutRuntime`）留壳，页面经 `layout` / `onLayout` 参数收；壳只剩「共享 key → 壳的 `R`」一处穷尽映射。`Notification` 的展示字段仍是 key，见 §8 风险 1 |
-| `NotifReviewState.kt` / `NotifReviewFetcher.kt` | `messages/review/*` ✅ M3 | `NotifPrMetaStore` 的内存缓存**按 `accountKey` 隔离**（原实现不带账号维度，靠调用方 `clear()`）；壳薄封装补当前账号 |
+| `NotifReviewState.kt` / `NotifReviewFetcher.kt` | `messages/review/*` ✅ M3 | `NotifPrMetaStore` 的内存缓存**按 `accountKey` 隔离**（原实现不带账号维度，靠调用方 `clear()`）；M6 起页面直接调 `MessageSources`，当前账号由它补（壳薄封装 514 删） |
 | `NotificationPreviewLoader.kt` | `messages/preview/*` ✅ M3 | 并发 2、缓存键 `notifications:preview:<url>`（`MessageKeys.previewKey`）、失败静默 —— 全部保留；日志从 `GitHubAPI` 并到 `消息守护` |
 | `SecurityAlertScreen.kt` 的取数段（`extractPathFromUrl` / `parseSecurityDetail` 所在那半） | `messages/security/SecurityAlertSource.kt` ✅ M4 | Composable 与 `detail` / `loading` 状态留壳；缓存键仍由页面给 `profileKey(login, "security:<path>")`，落库类型仍是通知那一档（2 分钟）。解析函数 M3 已在 `model/SecurityDetail.kt`，不重复搬 |
 | `NotificationScreen.kt` 的 `resolveWorkflowRunId` / `pickRunId` / `parseRunCandidates` / `parseCheckSuiteTitle` | `messages/workflow/WorkflowRunResolver.kt` ✅ M4（配对判据 M3 已在 `model/NotificationTarget.kt`） | 页面状态机留壳；请求一字未改（`/repos/{o}/{r}/actions/runs?branch=…&per_page=50`），**不进缓存**（原先没有键，不新造） |
@@ -327,7 +327,7 @@ M4 之前 `messages/mutation/` 里没有同名声明，所以壳侧只改了私�
    M6 随六个枚举搬进模块（`state/NotifFilterStore.kt`，收 `MessagePrefs` 端口），键名逐字未改；壳在 `MessageShell` 里加了
    第二个端口实例 `SettingsPrefs`（用户裁决）。
 4. ~~**`NotifPrMetaStore` 不带账号维度**~~ **M3 已解决**：模块里按 `accountKey` 分桶（`NotifPrMetaStoreTest` 钉住同名 thread 互不可见），
-   壳薄封装补当前账号；`clear()` 只清当前账号的桶。
+   M6 起由 `MessageSources` 补当前账号（壳薄封装 514 删）；`clear()` 只清当前账号的桶。
 5. **Room 3→4 迁移**：索引名必须与 Room 推导的默认名一致（419 踩过）。
 6. **本机不能编 `.so`**（无 NDK）：M1 只能本机写代码 + `cargo test`；304 / 响应头 / 限流退避的真机行为只能靠 CI 的 beta 包验。
 
@@ -352,5 +352,6 @@ M4 之前 `messages/mutation/` 里没有同名声明，所以壳侧只改了私�
 4. **相对时间的月 / 日改用 `java.util.Calendar`**：模块没有开 core library desugaring（只有 `:app` 为 Sora Editor 开了），
    `java.time` 在 minSdk 24 上不可用；两者都按系统默认时区取同一个值。
 5. **搬完后五个壳薄封装零调用方**（`NotifStateFacade` / `NotifReviewFacade` / `NotifMutationFacade` / `NotificationPreviewFacade` /
-   `WorkflowRunFacade`：只有页面在用，页面搬走后没有第二个调用点）—— 本批按交接单「搬完后壳只留这些」**保留**，
-   建议下一单按 466 的教训整组删掉（`NotifWrites.bulk` 因为引用页面的 `BulkOp`、编不过，已先删）。
+   `WorkflowRunFacade`：只有页面在用，页面搬走后没有第二个调用点）—— M6 按交接单「搬完后壳只留这些」保留；
+   **514 已整组删掉**（`:app` 主源集零调用方，模块侧一个字没改，ABI 不变）。`NotifWrites.bulk` 因为引用页面的 `BulkOp`、编不过，M6 已先删。
+   壳里仍在用的薄封装只剩 `MessageGuardianFacade` / `NotifSnapshotFacade` / `SecurityAlertFacade`（首页 / 底栏 / 安全告警页 / 网络跃迁）。

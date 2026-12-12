@@ -100,20 +100,10 @@ class MessageShellWiringTest {
         val snapshot = source("src/main/java/com/branchbase/ui/notification/NotifSnapshotFacade.kt")
         assertTrue(snapshot.contains("MessageShell.sources().snapshot"))
 
-        val state = source("src/main/java/com/branchbase/ui/notification/NotifStateFacade.kt")
-        listOf("readStore", "discard", "archive").forEach {
-            assertTrue("$it 要经单例转手", state.contains("MessageShell.sources(context).$it"))
-        }
-
-        val review = source("src/main/java/com/branchbase/ui/notification/NotifReviewFacade.kt")
-        assertTrue("富化缓存要按当前账号分桶", review.contains("MessageShell.sources().session.accountKey"))
-
-        // M4 的三个薄封装（都换了文件名，避免同包同名生成重复 facade）
+        // 安全告警页的薄封装（M4 起；换了文件名，避免同包同名生成重复 facade）。
+        // 本地状态 / 富化 / run 解析 / 写操作 / 预览的薄封装 M6 页面搬进模块后零调用方，514 整组删掉，
+        // 页面直接调 `MessageSources`。
         val security = source("src/main/java/com/branchbase/ui/notification/SecurityAlertFacade.kt")
         assertTrue("安全告警取数要经单例转手", security.contains("MessageShell.sources(context).security"))
-        val workflow = source("src/main/java/com/branchbase/ui/notification/WorkflowRunFacade.kt")
-        assertTrue("run 解析要经单例转手", workflow.contains("MessageShell.sources(context).workflow"))
-        val mutation = source("src/main/java/com/branchbase/ui/notification/NotifMutationFacade.kt")
-        assertTrue("写操作要经单例转手", mutation.contains("MessageShell.sources(context).mutations"))
     }
 }

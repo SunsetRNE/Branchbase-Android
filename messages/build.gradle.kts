@@ -32,8 +32,11 @@ plugins {
  *   **共享键**（`:app` 的其它页面还在用同一句）只出 key，由壳的 `ui/notification/NotifTextShell.kt` 一处穷尽映射。
  *
  * 仍留在壳里：`NotifPrefs`（`SharedPreferences` 是 Android API）、系统通知权限与它的横幅、`NotifLayoutRuntime`
- * （显示模式有两个入口、落盘是壳的偏好）、`MessageShell.kt`（端口实现）、`ui/notification/` 下九个薄封装
- * （首页 / 底栏 / 安全告警页 / 网络跃迁仍在用）、以及 `ui/notification/NotificationScreenShell.kt` 这个页面薄封装。
+ * （显示模式有两个入口、落盘是壳的偏好）、`MessageShell.kt`（端口实现）、`ui/notification/` 下仍在用的三个薄封装
+ * （`MessageGuardianFacade` / `NotifSnapshotFacade` / `SecurityAlertFacade`：首页 / 底栏 / 安全告警页 / 网络跃迁）、
+ * `ui/notification/NotificationScreenShell.kt` 这个页面薄封装与 `NotifTextShell.kt`（共享 key → 壳的 `R`）。
+ * M6 页面搬走后零调用方的五个薄封装（`NotifStateFacade` / `NotifReviewFacade` / `NotifMutationFacade` /
+ * `NotificationPreviewFacade` / `WorkflowRunFacade`）514 整组删掉。
  *
  * **不预先发明没有调用方的 API**（434 造了 5 个接口、466 整组删的教训）：页面要的壳能力（返回键链路、重新可见、
  * 系统通知横幅、两行日志）收成一个 `NotifPageHost`，每个方法都只有一个调用方。
@@ -50,13 +53,13 @@ plugins {
  * ## ABI
  *
  * M2 是新增模块；M3 把壳里的 `object` 换成模块的 `class`（跨模块读不到 `internal` → 纯函数钉子随代码搬进模块），
- * 壳保留**同名薄封装**（`MessageGuardian` / `NotifSnapshot` / 四个 store / `NotifPrMetaStore`）让调用点零改动。
+ * 壳保留**同名薄封装**让调用点零改动（M6 起只剩 `MessageGuardianFacade` / `NotifSnapshotFacade` / `SecurityAlertFacade`）。
  * M4：`MessageRemoteWrites` 三个方法由 `List<String>` 收敛成单条 `String`；`MessageSources` 多 `security` / `workflow` / `mutations`
- * 三个实例字段；壳新增三个薄封装（`SecurityAlerts` / `resolveWorkflowRunId` / `NotifWrites`）。
+ * 三个实例字段；壳新增三个薄封装（`SecurityAlertFacade` / `WorkflowRunFacade` / `NotifMutationFacade`；后两个 M6 后零调用方，514 删）。
  * M5：`FetchSource` 多两个值、`Fetched` 多两个字段、`MessageSources` 多 `policy` 与 `capabilities()`、预览 / 富化改收 `ReadPolicy`。
  * M6：模块第一次带 Compose 与 `res`；新增 `NotifKey` / `NotifOwnedKey` / `NotifTextKey` / `NotifPluralKey` / `NotifStrings` /
  * `LocalNotifStrings` / `notifText` / `NotifPageHost` / 六个筛选枚举 / `NotifFilterStore` 与三件页面的全部符号；
- * 模块的 `BulkOp` 不再由壳的 `NotifWrites.bulk` 引用（那一项随页面搬走、零调用方，已删）。
+ * 模块的 `BulkOp` 不再由壳的 `NotifWrites.bulk` 引用（那一项随页面搬走、零调用方，已删；`NotifWrites` 整个薄封装 514 删）。
  *
  * ## 移除步骤
  *
