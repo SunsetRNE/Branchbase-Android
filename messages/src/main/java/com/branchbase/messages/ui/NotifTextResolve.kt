@@ -51,6 +51,7 @@ internal val NotifOwnedKey.res: Int get() = when (this) {
     NotifOwnedKey.ACTION_SAVE_TASK -> R.string.action_save_task
     NotifOwnedKey.ACTION_SELECT_ALL -> R.string.action_select_all
     NotifOwnedKey.ACTION_SHARE_FIRST -> R.string.action_share_first
+    NotifOwnedKey.ERROR_DISCARD_SYNC_FAILED -> R.string.error_discard_sync_failed
     NotifOwnedKey.ERROR_MARK_ALL_READ_FAILED -> R.string.error_mark_all_read_failed
     NotifOwnedKey.ERROR_MARK_DONE_FAILED -> R.string.error_mark_done_failed
     NotifOwnedKey.ERROR_MARK_READ_FAILED -> R.string.error_mark_read_failed

@@ -346,9 +346,16 @@ fun NotificationScreen(
     val archive = remember(archiveVersion) { sources.archive.entries() }
     val doneIds = remember(archive) { archive.filter { it.isDone }.map { it.id }.toSet() }
 
-    // ── 本地「已丢弃」（见 NotifDiscard：不再出现在任何分类，但不动远端与归档）──
+    // ── 本地「已丢弃」（见 NotifDiscard：不再出现在任何分类；远端在撤销窗口结束后标记为 done）──
     var discardVersion by remember { mutableStateOf(0) }
     val discardedIds = remember(discardVersion) { sources.discard.ids() }
+    /**
+     * 已丢弃、但**还没写远端**的 thread id：撤销窗口结束后统一在 GitHub 标记为 done。
+     *
+     * 为什么不在丢弃当下就写：`DELETE /notifications/threads/{id}` 在 GitHub 侧没有反向操作，
+     * 而丢弃有 5 秒撤销 —— 当下就写，「撤销」就成了假承诺（卡片本地回来了，下次刷新又被远端收走）。
+     */
+    val pendingRemoteDone = remember { ArrayDeque<String>() }
 
     // ── 多选状态机 ──
     // 只以「选中集合」为状态本身，进入/退出都由它推导，避免两个状态不同步
@@ -874,12 +881,11 @@ fun NotificationScreen(
     }
 
     /**
-     * 丢弃（本地动作，**不打远端**）—— 「已完成」里的条目从此不再出现在任何分类里。
+     * 丢弃：**本地立即隐藏**（从此不再出现在任何分类里），撤销窗口结束后再在 GitHub 标记为 done。
      *
-     * 为什么不做远端写：GitHub 没有「永久隐藏 / 拉黑这条通知」的接口。可用的两个远端动作都不对：
-     * `DELETE /notifications/threads/{id}` 等于「完成」（它已经在「已完成」里了），
-     * `PUT .../subscription` 的 ignore 是**按仓库 / 会话永久静音**——那是「以后别再通知我」，
-     * 用户点「丢弃」要的是「这条别再显示」。所以它是一层本地覆盖（同 `NotifReadStore` 的口径）。
+     * 本地这一层是必须的：GitHub 没有「永久隐藏 / 拉黑这条通知」的接口，远端只有
+     * `DELETE /notifications/threads/{id}`（= done，移出收件箱）这一个动作能表达「别再让我看见它」。
+     * 它不可逆，所以等撤销窗口结束才写（见 [pendingRemoteDone]）；远端写失败时本地隐藏照旧生效。
      *
      * 归档条目**故意保留**：撤销只需要把 id 从丢弃集合里去掉；删了归档就找不回来了。
      */
@@ -909,8 +915,12 @@ fun NotificationScreen(
         val snapshotBefore = sources.snapshot.value
         val participatingBefore = participatingItems
         discardLocal(list)
+        // 远端写先排队：撤销窗口结束才发（见 [pendingRemoteDone]），撤销时把这批从队列里撤掉。
+        // 已在「已完成」里的（归档 state = done）远端早就是 done，再删一次只会吃到一个非 2xx。
+        pendingRemoteDone.addAll(ids - doneIds)
         val label = if (list.size == 1) list.first().title else strings.resolve(context, NotifOwnedKey.LABEL_SELECTED_MESSAGES, list.size)
         undo = UndoState(strings.resolve(context, NotifOwnedKey.STATE_DISCARDED, label)) {
+            pendingRemoteDone.removeAll(ids)
             sources.discard.replace(before)
             discardVersion++
             items = restoreDiscardedRows(items, itemsBefore, ids)
@@ -918,6 +928,23 @@ fun NotificationScreen(
                 restoreDiscardedRows(it, participatingBefore.orEmpty(), ids)
             }
             sources.snapshot.mutate { snap -> restoreDiscardedRows(snap, snapshotBefore, ids) }
+        }
+    }
+
+    /**
+     * 把已过撤销窗口的丢弃同步到 GitHub（标记为 done，移出远端收件箱）。
+     *
+     * 失败**不回滚本地隐藏、也不重试**（写操作不重试）：丢弃在本机已经生效，远端没跟上只意味着
+     * 这条在 GitHub 网页 / 其它端还看得到 —— 用一句提示说清，不悄悄把卡片放回来。
+     */
+    fun flushPendingRemoteDone() {
+        if (pendingRemoteDone.isEmpty()) return
+        val ids = pendingRemoteDone.toList()
+        pendingRemoteDone.clear()
+        scope.launch {
+            // 折叠行已按 allIds 打散；串行与间隔由模块的写操作层管，成功后模块失效缓存与快照。
+            val ok = sources.mutations.markDone(ids)
+            if (!ok) toast(context, strings.resolve(context, NotifOwnedKey.ERROR_DISCARD_SYNC_FAILED))
         }
     }
 
@@ -1202,12 +1229,13 @@ fun NotificationScreen(
         }
     }
 
-    // 撤销条的 5 秒倒计时
+    // 撤销条的 5 秒倒计时；窗口一结束（或用户撤销）就把待定的丢弃同步到远端
     LaunchedEffect(undo) {
         if (undo != null) {
             delay(UNDO_WINDOW_MS)
             undo = null
         }
+        flushPendingRemoteDone()
     }
 
     // 悬浮玻璃栏是**覆盖层**：页面里贴底的浮动件要按壳下发的高度 [barReserved] 让位（占位形态下为 0）。
@@ -2178,7 +2206,7 @@ private fun NotificationRow(
     //
     // 为什么不再只限「已完成」：卡片化之后，用户在任何一个分类里都期望「滑一下就清掉这张卡」，
     // 而右滑已读在「全部 / 参与」里不会让行消失（行还在，只是去掉未读标记）——
-    // 于是看起来像「滑了没用」。左滑丢弃在本地把 id 写进 `NotifDiscard`（不改远端、不动归档），
+    // 于是看起来像「滑了没用」。左滑丢弃在本地把 id 写进 `NotifDiscard`（不动归档；远端在撤销窗口结束后标记为 done），
     // 撤销只需把 id 撤掉，是这一屏里唯一「滑完真的少一张卡」的语义。
     val discardBelow = if (!selectionEnabled) onDiscard else null
     SwipeToReadRow(enabled = !selectionEnabled && n.unread, onRead = onSwipeRead, discard = discardBelow?.let { d -> { d(n) } }) {

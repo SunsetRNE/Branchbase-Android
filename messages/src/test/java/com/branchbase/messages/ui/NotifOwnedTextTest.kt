@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * 独占键的**模块侧**钉子（versionCode 513 / M6；与 `:feature-browse` 的 `BrowseOwnedTextTest` 同一套）。
  *
- * 114 个独占键的字符串搬进了模块自己的 `res`，模块读自己的 `R`。两件事单测钉得住：
+ * 115 个独占键的字符串搬进了模块自己的 `res`，模块读自己的 `R`。两件事单测钉得住：
  *
  * 1. 每个独占键在映射表（`NotifTextResolve.kt`）里都有一行 `NotifOwnedKey.X -> R.string.x`
  *    —— 映射是穷尽 `when`（漏一个编译不过），但「映射到哪个资源」写错不会崩，

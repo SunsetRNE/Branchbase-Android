@@ -32,13 +32,14 @@
     <string name="action_rename">改名</string>
     <string name="action_restore_unread">恢复未读</string>
     <string name="action_share_first">分享第一条</string>
+    <string name="error_discard_sync_failed">GitHub 未标记为完成，本机已隐藏</string>
     <string name="error_mark_all_read_failed">全部已读失败，请重试</string>
     <string name="error_mark_done_failed">标记完成失败，请重试</string>
     <string name="error_mark_read_failed">标记已读失败，请重试</string>
     <string name="error_messages_load_failed">消息加载失败</string>
     <string name="error_mute_failed">静音失败，请重试</string>
     <string name="error_task_name_empty">先给这个任务起个名字</string>
-    <string name="hint_discard_hidden">从「已完成」移除，不再显示</string>
+    <string name="hint_discard_hidden">从「已完成」移除，不再显示，并在 GitHub 标记为完成</string>
     <string name="hint_long_press_range">长按另一条可区间选择</string>
     <string name="hint_swipe_right_same">右滑同效</string>
     <string name="label_local_only">仅本地</string>

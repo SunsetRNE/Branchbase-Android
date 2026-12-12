@@ -73,4 +73,21 @@ class NotificationUndoAndMarkAllTest {
             Regex("restoreDiscardedRows\\(it, participatingBefore\\.orEmpty\\(\\), ids\\)").containsMatchIn(text),
         )
     }
+
+    @Test
+    fun `丢弃的远端写只在撤销窗口结束后发`() {
+        val text = code()
+        val queued = text.indexOf("pendingRemoteDone.addAll(ids - doneIds)")
+        val undoDrops = text.indexOf("pendingRemoteDone.removeAll(ids)")
+        val remoteWrite = text.indexOf("sources.mutations.markDone(ids)")
+        assertTrue("丢弃后要把 thread id 排进待同步队列（已在「已完成」里的不再排队）", queued > 0)
+        assertTrue("撤销必须把这一批从队列里撤掉（否则撤销后远端照样被标成 done）", undoDrops > queued)
+        assertTrue("写远端必须走模块的写操作层", remoteWrite > 0)
+        // 丢弃当下不得写远端：done 在 GitHub 侧没有反向操作，撤销窗口内写 = 「撤销」是假承诺
+        val local = text.substringAfter("fun discardLocal(").substringBefore("fun discardWithUndo(")
+        assertFalse("丢弃当下不得写远端（done 在 GitHub 侧不可撤销）", local.contains("mutations."))
+        // 撤销窗口结束（或用户撤销）时统一发出
+        val effect = text.substringAfter("LaunchedEffect(undo)").substringBefore("flushPendingRemoteDone()")
+        assertTrue("撤销窗口结束时必须把待定的丢弃同步到远端", effect.contains("delay(UNDO_WINDOW_MS)"))
+    }
 }

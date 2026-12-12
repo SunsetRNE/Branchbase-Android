@@ -500,6 +500,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    钉子：`RoundCountBadgeTest` 新增「文字按自然尺寸量_不被徽标的小盒子夹住」；既有钉子「数字按墨迹居中」的字面量同步。
    真机已验（versionCode 515 的 debug 包 2.1.2-20261212-1709，PJD110 / Android 16：`3` 底弧完整且居中、`2` 底横回来了）。
 
+㉓ **丢弃同步到 GitHub：撤销窗口结束后标记为 done**（2026-12-12，versionCode 518）：
+   用户 2026-12-12 反馈「丢弃后刷新又出现」并裁决「丢弃时同步在 GitHub 标记为 done」。原先丢弃只写本地 `notif_discarded`，远端不知情。
+   GitHub 没有「永久隐藏」接口，能表达「别再让我看见它」的只有 `DELETE /notifications/threads/{id}`（= done，移出收件箱），且不可逆 ——
+   所以远端写**排队到 5 秒撤销窗口结束才发**（`pendingRemoteDone`；撤销把这批从队列里撤掉），不在丢弃当下写；
+   已在「已完成」里的（归档 state = done）不再排队。写失败不回滚本地隐藏、不重试，只提示「GitHub 未标记为完成，本机已隐藏」。
+   新增 `NotifOwnedKey.ERROR_DISCARD_SYNC_FAILED`（中英各一条，`check-i18n.py --min-coverage 100` 通过）；面板里「丢弃」的说明同步。
+   钉子：`NotificationUndoAndMarkAllTest` 新增「丢弃的远端写只在撤销窗口结束后发」；`NotifOwnedTextTest` 的独占键计数 114 → 115。
+   **未验**：真机上「左滑丢弃 → 5 秒后远端 done」的整条链路没有跑过（只验了编译、单测与安装）。
+   本地过滤为何挡不住刷新后复现，按代码读不出来（丢弃集合在四个分类里都参与过滤），远端 done 之后 GitHub 不再返回这条。
+
 ### 2.1.0
 
 `v2.1.0` 正式版：把 v2.0.2 之后（**470–496**）的 beta 线收束为正式版（`build-release.yml` 按 `versionName`
@@ -2776,7 +2786,14 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：517 → 424）
+## 三、`versionCode` 流水（当前：518 → 424）
+
+- **518**：**丢弃同步到 GitHub（标记为 done）** —— 用户 2026-12-12 裁决「丢弃时同步在 GitHub 标记为 done」。原先丢弃只写本地
+  `notif_discarded`；远端只有 `DELETE /notifications/threads/{id}`（done，不可逆）能表达「别再让我看见它」，所以排队到 5 秒撤销窗口结束才发，
+  撤销从队列里撤掉；已在「已完成」里的不再排队；写失败不回滚本地隐藏、不重试，只提示。新增 `NotifOwnedKey.ERROR_DISCARD_SYNC_FAILED`。
+  钉子：`NotificationUndoAndMarkAllTest` 新增 1 条；`NotifOwnedTextTest` 独占键计数 114 → 115。
+  真机未验「丢弃 → 远端 done」链路。见 §二 2.1.2 ㉓。
+  **只 +1**：单页行为变更（不动 `versionName`）。
 
 - **517**：**圆形计数徽标的数字不再被裁** —— `Text` 只传 `fontSize`、行高却继承 `LocalTextStyle` 的 24sp，行盒被 14~18dp 的徽标夹住后
   数字下半截落在布局盒之外被裁掉（真机：角标里 `3` 缺底弧、`2` 缺底横）。改为 `lineHeight = TextUnit.Unspecified` +

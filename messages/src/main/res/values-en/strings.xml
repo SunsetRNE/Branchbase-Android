@@ -32,13 +32,14 @@
     <string name="action_rename">Rename</string>
     <string name="action_restore_unread">Restore unread</string>
     <string name="action_share_first">Share the first one</string>
+    <string name="error_discard_sync_failed">Not marked as done on GitHub; hidden on this device</string>
     <string name="error_mark_all_read_failed">Failed to mark all as read; try again</string>
     <string name="error_mark_done_failed">Failed to mark as done; try again</string>
     <string name="error_mark_read_failed">Failed to mark as read; try again</string>
     <string name="error_messages_load_failed">Failed to load messages</string>
     <string name="error_mute_failed">Failed to mute; try again</string>
     <string name="error_task_name_empty">Give this task a name first</string>
-    <string name="hint_discard_hidden">Remove from Done and hide it</string>
+    <string name="hint_discard_hidden">Remove from Done, hide it, and mark it as done on GitHub</string>
     <string name="hint_long_press_range">Long-press another one to select a range</string>
     <string name="hint_swipe_right_same">Swiping right does the same</string>
     <string name="label_local_only">Local only</string>
