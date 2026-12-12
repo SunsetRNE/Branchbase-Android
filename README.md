@@ -92,6 +92,7 @@ tools/build/build-core.sh         # Rust core → app/src/main/jniLibs/arm64-v8a
 | **Design / prototypes** | [`design/`](design/README.md) · [`docs/specs/prototypes/`](docs/specs/prototypes/) |
 | **Audits** | [`review/`](review/README.md) |
 | **What changed, and why** | [`docs/specs/VERSION-NOTES.md`](docs/specs/VERSION-NOTES.md) |
+| **UI strings / translations** | [`SunsetRNE/Branchbase-i18n`](https://github.com/SunsetRNE/Branchbase-i18n) — the string corpus for 8 more languages (machine-translated, **native-speaker review welcome**); its `tools/sync.py` drops the files into `res/values-*/` |
 
 ## License
 

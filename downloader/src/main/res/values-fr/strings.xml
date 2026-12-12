@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Français (fr) —— 机器翻译初稿，需母语者校对（见 README「状态」）。
+    源语言：简体中文（source/）；语义参考：reference-en/。
+    由 tools/assemble.py 生成；占位符与源语言同序号同类型，条目集合与源语言一致。
+-->
+<resources>
+    <string name="downloader_channel_name">Téléchargements</string>
+    <string name="downloader_channel_desc">Progression des téléchargements et alertes de fin</string>
+    <string name="downloader_error_bad_request">La requête de téléchargement a été rejetée (HTTP 400)</string>
+    <string name="downloader_error_unauthorized">Votre session a expiré, reconnectez-vous (HTTP 401)</string>
+    <string name="downloader_error_forbidden">Vous n\'avez pas l\'autorisation de télécharger ce fichier (HTTP 403)</string>
+    <string name="downloader_error_not_found">Le fichier n\'existe pas ou a été supprimé (HTTP 404)</string>
+    <string name="downloader_error_request_timeout">Le serveur a mis trop de temps à répondre (HTTP 408)</string>
+    <string name="downloader_error_gone">Le fichier a été retiré (HTTP 410)</string>
+    <string name="downloader_error_too_many_requests">Trop de requêtes, réessayez plus tard (HTTP 429)</string>
+    <string name="downloader_error_server">Erreur du serveur GitHub (HTTP %1$s), réessayez plus tard</string>
+    <string name="downloader_error_http_other">Échec du téléchargement (HTTP %1$s)</string>
+    <string name="downloader_error_redirect">Erreur de redirection (HTTP %1$s)</string>
+    <string name="downloader_error_range_invalid">Les informations de reprise ne sont plus valides, veuillez réessayer</string>
+    <string name="downloader_error_unknown_host">Réseau injoignable : impossible de résoudre l\'adresse du serveur</string>
+    <string name="downloader_error_connect_timeout">Délai de connexion dépassé, vérifiez le réseau puis réessayez</string>
+    <string name="downloader_error_tls">Échec de la connexion sécurisée (validation du certificat refusée)</string>
+    <string name="downloader_error_connect_failed">Impossible de joindre le serveur, vérifiez le réseau</string>
+    <string name="downloader_error_interrupted">Le téléchargement a été interrompu, veuillez réessayer</string>
+    <string name="downloader_error_file_not_found">Le fichier n\'existe pas ou a été supprimé</string>
+    <string name="downloader_error_io">La connexion a été interrompue, veuillez réessayer</string>
+    <string name="downloader_error_unknown">Échec du téléchargement (%1$s), veuillez réessayer</string>
+    <string name="downloader_finished">Téléchargement terminé</string>
+    <string name="downloader_failed">Échec du téléchargement</string>
+    <string name="downloader_failed_with_reason">Échec du téléchargement : %1$s</string>
+    <string name="downloader_placeholder_text">Préparation du téléchargement</string>
+    <string name="downloader_error_background_timeout">Le téléchargement en arrière-plan a expiré (limite système) ; réessayez pour reprendre</string>
+    <string name="downloader_error_foreground">Le système n\'autorise pas le téléchargement en arrière-plan (service au premier plan refusé)</string>
+    <string name="downloader_error_checksum">Échec de la vérification du fichier (sha256 non concordant)</string>
+</resources>

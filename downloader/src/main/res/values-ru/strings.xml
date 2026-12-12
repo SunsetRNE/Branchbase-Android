@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Русский (ru) —— 机器翻译初稿，需母语者校对（见 README「状态」）。
+    源语言：简体中文（source/）；语义参考：reference-en/。
+    由 tools/assemble.py 生成；占位符与源语言同序号同类型，条目集合与源语言一致。
+-->
+<resources>
+    <string name="downloader_channel_name">Скачивание</string>
+    <string name="downloader_channel_desc">Прогресс скачивания и уведомления о завершении</string>
+    <string name="downloader_error_bad_request">Запрос на скачивание отклонён (HTTP 400)</string>
+    <string name="downloader_error_unauthorized">Сессия истекла, войдите снова (HTTP 401)</string>
+    <string name="downloader_error_forbidden">Нет прав на скачивание этого файла (HTTP 403)</string>
+    <string name="downloader_error_not_found">Файл не существует или удалён (HTTP 404)</string>
+    <string name="downloader_error_request_timeout">Сервер не ответил вовремя (HTTP 408)</string>
+    <string name="downloader_error_gone">Файл удалён (HTTP 410)</string>
+    <string name="downloader_error_too_many_requests">Слишком много запросов, попробуйте позже (HTTP 429)</string>
+    <string name="downloader_error_server">Ошибка сервера GitHub (HTTP %1$s), попробуйте позже</string>
+    <string name="downloader_error_http_other">Ошибка скачивания (HTTP %1$s)</string>
+    <string name="downloader_error_redirect">Ошибка перенаправления (HTTP %1$s)</string>
+    <string name="downloader_error_range_invalid">Данные для докачки устарели, попробуйте снова</string>
+    <string name="downloader_error_unknown_host">Сеть недоступна: не удалось разрешить адрес сервера</string>
+    <string name="downloader_error_connect_timeout">Тайм-аут подключения, проверьте сеть и повторите</string>
+    <string name="downloader_error_tls">Не удалось установить защищённое соединение (проверка сертификата не пройдена)</string>
+    <string name="downloader_error_connect_failed">Не удалось подключиться к серверу, проверьте сеть</string>
+    <string name="downloader_error_interrupted">Скачивание прервано, попробуйте снова</string>
+    <string name="downloader_error_file_not_found">Файл не существует или удалён</string>
+    <string name="downloader_error_io">Связь прервалась, попробуйте снова</string>
+    <string name="downloader_error_unknown">Ошибка скачивания (%1$s), попробуйте снова</string>
+    <string name="downloader_finished">Скачивание завершено</string>
+    <string name="downloader_failed">Ошибка скачивания</string>
+    <string name="downloader_failed_with_reason">Ошибка скачивания: %1$s</string>
+    <string name="downloader_placeholder_text">Подготовка скачивания</string>
+    <string name="downloader_error_background_timeout">Фоновое скачивание превысило лимит времени (ограничение системы), повторите, чтобы продолжить</string>
+    <string name="downloader_error_foreground">Система не разрешает фоновое скачивание (служба переднего плана отклонена)</string>
+    <string name="downloader_error_checksum">Проверка файла не пройдена (sha256 не совпадает)</string>
+</resources>

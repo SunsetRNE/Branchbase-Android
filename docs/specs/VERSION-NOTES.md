@@ -137,7 +137,37 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.1.4）
+## 二、`versionName` 条目（当前：2.1.5）
+
+### 2.1.5
+
+`v2.1.5` 正式版：八种语言的界面文案落地（`fr` / `es` / `ru` / `ar` / `ja` / `ko` / `id` / `zh-Hant`），
+并把语料仓库 [SunsetRNE/Branchbase-i18n](https://github.com/SunsetRNE/Branchbase-i18n) 接进 App
+（`build-release.yml` 按 `versionName` 生成 tag `v2.1.5`）。
+
+① **八种语言界面语料落地**（2026-12-12，versionCode 522，用户裁决「工作树提交推送、以正式版 2.1.5 发布」）：
+   新增 8 个 `values-*` 目录 × 5 个模块（`:app` 2105 条 / `:downloader` 28 / `:feature-browse` 140 /
+   `:imageviewer` 6 / `:messages` 115），全部 **100% 覆盖**；语言清单由 AGP `generateLocaleConfig` 按目录自动生成，
+   APK 内 `_generated_res_locale_config.xml` 实测 10 个 locale（`zh-Hans` 默认 + ar / zh-Hant / en / es / fr / id / ja / ko / ru），
+   「设置 → 外观 → 语言」里直接多出这些选项，**无任何 Kotlin / Rust 源码改动**。
+   复数按语言给全形态（fr / es：one·many·other；ru：one·few·many·other；ar：zero·one·two·few·many·other；
+   ja / ko / id / zh-Hant：other）—— 缺形态会让那个数量回落成中文原文，界面中英混排。
+   繁体用 `values-b+zh+Hant`（BCP-47）；印尼语只用 `values-id`（Android 自 API 24 起把旧 `in` 归一到 `id`，
+   再加 `values-in` 会在语言页多出一行重复项）。
+   语言清单的取舍（10 个选项 / 阿拉伯语 RTL / 印尼语兼容旧 `in`）借鉴自
+   [Buddy-Further/hachimia](https://github.com/Buddy-Further/hachimia)；**译文语料与它无关**，全部针对本 App 的文案重新翻译。
+   门禁：`tools/i18n/check-i18n.py --min-coverage 100` 全绿；单测 `:app` 1610 + `:feature-browse` 166 + `:messages` 269 条全绿。
+
+② **README 互引语料仓库**（同一次提交）：两份 README 的文档入口各加一行，指向语料仓库 ——
+   语料的家在那边，本仓库只消费 `tools/sync.py` 落下来的 `res/values-*/strings.xml`。
+
+③ `versionName` 2.1.4 → **2.1.5**、`versionCode` 521 → 522（用户 2026-12-12 裁决「以正式版 2.1.5 版本发布」）。
+   正式版 APK 由 release 流水线在 CI 上用 release 签名构建；发布页为完整双语 + 8 附件
+   （release / debug / dev / test / perfBeta APK、release / beta 两个签名指纹、源码包）。
+
+④ **待复验 / 已知风险**：8 种译文全部是**机器翻译初稿**，未经母语者校对 —— 各语言的术语取舍与存疑条目在语料仓库
+   `notes/<code>.md`；阿语 RTL 版式、非复数条目里带数量占位符的文案（俄 / 阿改写成「X: %1$s」式结构）、
+   拼接片段（`suffix_*` / `label_*_short`）的真机效果均未逐条核对。繁体的用词取舍按用户裁决全权交给贡献者。
 
 ### 2.1.4
 
@@ -2837,7 +2867,14 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：521 → 424）
+## 三、`versionCode` 流水（当前：522 → 424）
+
+- **522**：**八种语言界面语料落地 + README 互引语料仓库** —— 新增 8 个 `values-*` 目录 × 5 个模块（`fr` / `es` / `ru` /
+  `ar` / `ja` / `ko` / `id` / `zh-Hant`，各 100% 覆盖，复数按语言给全形态），语言清单由 AGP `generateLocaleConfig` 自动生成
+  （APK 内实测 10 个 locale）；无 Kotlin / Rust 源码改动。译文是**机器翻译初稿**、未经母语者校对，
+  语料的家在独立仓库 [SunsetRNE/Branchbase-i18n](https://github.com/SunsetRNE/Branchbase-i18n)（`tools/sync.py` 集成）。
+  见 §二 2.1.5 ①②。
+  **只 +1**：一次提交（`versionName` 按用户裁决 2.1.4 → 2.1.5）。
 
 - **521**：**概览贡献者 / 语言默认各 5 条 + 自述文件挂回白屏复发修复** —— `CONTRIBUTORS_PREVIEW` 8 → 5；语言图例默认 5 条、
   其余在卡内原地展开（新增独占键 `label_languages_total`）；白屏复发的原因是补重绘只挂在 attach 监听器上，

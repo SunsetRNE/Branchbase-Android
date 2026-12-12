@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Русский (ru) —— 机器翻译初稿，需母语者校对（见 README「状态」）。
+    源语言：简体中文（source/）；语义参考：reference-en/。
+    由 tools/assemble.py 生成；占位符与源语言同序号同类型，条目集合与源语言一致。
+-->
+<resources>
+    <string name="imageviewer_image">Изображение</string>
+    <string name="imageviewer_hint">Масштаб двумя пальцами · двойное нажатие — увеличить · потяните вниз, чтобы закрыть</string>
+    <string name="imageviewer_open_in_browser">Открыть в браузере</string>
+    <string name="imageviewer_close">Закрыть</string>
+    <string name="imageviewer_load_failed">Не удалось загрузить изображение</string>
+    <string name="imageviewer_tap_to_retry">Нажмите, чтобы повторить</string>
+</resources>

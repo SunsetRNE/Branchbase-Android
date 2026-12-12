@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    日本語 (ja) —— 机器翻译初稿，需母语者校对（见 README「状态」）。
+    源语言：简体中文（source/）；语义参考：reference-en/。
+    由 tools/assemble.py 生成；占位符与源语言同序号同类型，条目集合与源语言一致。
+-->
+<resources>
+    <string name="downloader_channel_name">ダウンロード</string>
+    <string name="downloader_channel_desc">ダウンロードの進捗と完了通知</string>
+    <string name="downloader_error_bad_request">ダウンロード要求が拒否されました（HTTP 400）</string>
+    <string name="downloader_error_unauthorized">ログインの有効期限が切れました。再度ログインしてください（HTTP 401）</string>
+    <string name="downloader_error_forbidden">このファイルをダウンロードする権限がありません（HTTP 403）</string>
+    <string name="downloader_error_not_found">ファイルが存在しないか削除されました（HTTP 404）</string>
+    <string name="downloader_error_request_timeout">サーバーの応答がタイムアウトしました（HTTP 408）</string>
+    <string name="downloader_error_gone">ファイルは削除されました（HTTP 410）</string>
+    <string name="downloader_error_too_many_requests">リクエストが多すぎます。後でもう一度お試しください（HTTP 429）</string>
+    <string name="downloader_error_server">GitHub のサーバーエラー（HTTP %1$s）。後でもう一度お試しください</string>
+    <string name="downloader_error_http_other">ダウンロードに失敗しました（HTTP %1$s）</string>
+    <string name="downloader_error_redirect">リダイレクトエラー（HTTP %1$s）</string>
+    <string name="downloader_error_range_invalid">レジューム情報が無効になりました。もう一度お試しください</string>
+    <string name="downloader_error_unknown_host">ネットワークに到達できません：サーバーアドレスを解決できません</string>
+    <string name="downloader_error_connect_timeout">接続がタイムアウトしました。ネットワークを確認して再試行してください</string>
+    <string name="downloader_error_tls">安全な接続に失敗しました（証明書の検証に通過しませんでした）</string>
+    <string name="downloader_error_connect_failed">サーバーに接続できません。ネットワークを確認してください</string>
+    <string name="downloader_error_interrupted">ダウンロードが中断されました。もう一度お試しください</string>
+    <string name="downloader_error_file_not_found">ファイルが存在しないか削除されました</string>
+    <string name="downloader_error_io">ネットワークが切断されました。もう一度お試しください</string>
+    <string name="downloader_error_unknown">ダウンロードに失敗しました（%1$s）。もう一度お試しください</string>
+    <string name="downloader_finished">ダウンロード完了</string>
+    <string name="downloader_failed">ダウンロードに失敗しました</string>
+    <string name="downloader_failed_with_reason">ダウンロードに失敗：%1$s</string>
+    <string name="downloader_placeholder_text">ダウンロードを準備中</string>
+    <string name="downloader_error_background_timeout">バックグラウンドダウンロードがタイムアウトしました（システム制限）。再試行でレジュームできます</string>
+    <string name="downloader_error_foreground">システムがバックグラウンドダウンロードを許可しません（フォアグラウンドサービスが拒否されました）</string>
+    <string name="downloader_error_checksum">ファイルの検証に失敗しました（sha256 が一致しません）</string>
+</resources>

@@ -135,7 +135,10 @@ cd core && cargo build --release  # 生成 libbranchbase_core.so
 - 想**用**这个 App → 本文件 + [`features-design.md`](docs/specs/features-design.md)；
 - 想**改**某块实现 → 先读 [`docs/README.md`](docs/README.md)（按角色 / 主题找）；
 - 想**动设计** → `design/<原型名>/` 是可点草图，它的说明与落实方案入库在 [`docs/specs/prototypes/`](docs/specs/prototypes/)；
-- 想查**某一版改了什么、为什么** → [`docs/specs/VERSION-NOTES.md`](docs/specs/VERSION-NOTES.md)。
+- 想查**某一版改了什么、为什么** → [`docs/specs/VERSION-NOTES.md`](docs/specs/VERSION-NOTES.md)；
+- 想**改界面文案 / 参与翻译** → 语料在独立仓库 [**SunsetRNE/Branchbase-i18n**](https://github.com/SunsetRNE/Branchbase-i18n)：
+  法 / 西 / 俄 / 阿 / 日 / 韩 / 印尼 / 繁体 8 种语言目前都是**机器翻译初稿**，术语与语感由母语者定夺；
+  用它的 `tools/sync.py` 把语料落到本仓库的 `res/values-*/`，设置 → 外观 → 语言里就会多出这些选项。
 
 ## 💬 反馈与交流
 

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Español (es) —— 机器翻译初稿，需母语者校对（见 README「状态」）。
+    源语言：简体中文（source/）；语义参考：reference-en/。
+    由 tools/assemble.py 生成；占位符与源语言同序号同类型，条目集合与源语言一致。
+-->
+<resources>
+    <string name="downloader_channel_name">Descargas</string>
+    <string name="downloader_channel_desc">Progreso de las descargas y avisos de finalización</string>
+    <string name="downloader_error_bad_request">La petición de descarga fue rechazada (HTTP 400)</string>
+    <string name="downloader_error_unauthorized">La sesión ha caducado; inicia sesión de nuevo (HTTP 401)</string>
+    <string name="downloader_error_forbidden">No tienes permiso para descargar este archivo (HTTP 403)</string>
+    <string name="downloader_error_not_found">El archivo no existe o se ha eliminado (HTTP 404)</string>
+    <string name="downloader_error_request_timeout">El servidor ha tardado demasiado en responder (HTTP 408)</string>
+    <string name="downloader_error_gone">El archivo se ha eliminado (HTTP 410)</string>
+    <string name="downloader_error_too_many_requests">Demasiadas peticiones; inténtalo más tarde (HTTP 429)</string>
+    <string name="downloader_error_server">Error del servidor de GitHub (HTTP %1$s); inténtalo más tarde</string>
+    <string name="downloader_error_http_other">Error de descarga (HTTP %1$s)</string>
+    <string name="downloader_error_redirect">Error de redirección (HTTP %1$s)</string>
+    <string name="downloader_error_range_invalid">La información de reanudación ya no es válida; inténtalo de nuevo</string>
+    <string name="downloader_error_unknown_host">Red no disponible: no se puede resolver la dirección del servidor</string>
+    <string name="downloader_error_connect_timeout">Tiempo de conexión agotado; comprueba la red e inténtalo de nuevo</string>
+    <string name="downloader_error_tls">Error en la conexión segura (la validación del certificado ha fallado)</string>
+    <string name="downloader_error_connect_failed">No se puede conectar con el servidor; comprueba la red</string>
+    <string name="downloader_error_interrupted">La descarga se interrumpió; inténtalo de nuevo</string>
+    <string name="downloader_error_file_not_found">El archivo no existe o se ha eliminado</string>
+    <string name="downloader_error_io">La red se interrumpió; inténtalo de nuevo</string>
+    <string name="downloader_error_unknown">Error de descarga (%1$s); inténtalo de nuevo</string>
+    <string name="downloader_finished">Descarga completada</string>
+    <string name="downloader_failed">Error de descarga</string>
+    <string name="downloader_failed_with_reason">Error de descarga: %1$s</string>
+    <string name="downloader_placeholder_text">Preparando la descarga</string>
+    <string name="downloader_error_background_timeout">La descarga en segundo plano ha superado el tiempo límite (límite del sistema); reinténtalo para reanudarla</string>
+    <string name="downloader_error_foreground">El sistema no permite descargas en segundo plano (servicio en primer plano rechazado)</string>
+    <string name="downloader_error_checksum">Error al verificar el archivo (sha256 no coincide)</string>
+</resources>
