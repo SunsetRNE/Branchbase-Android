@@ -390,7 +390,7 @@ fun MainScreen(
                                     onOpenNotifications = { selected = NavDestination.Notifications },
                                     onOpenNotifList = { openNotifList(it) },
                                     onEditFrequent = { showFrequent = true },
-                                    // 待处理条目 / 工作台：与搜索结果、通知深链接同一条仓库路由
+                                    // 待处理条目（PR / issue）：与搜索结果、通知深链接同一条仓库路由
                                     onOpenRepoDeepLink = { openRepo(it) },
                                     // 本机 · 本地仓库：个人页的本地仓库子页（复用 pendingSubPage 这条通道）
                                     onOpenLocalRepos = {

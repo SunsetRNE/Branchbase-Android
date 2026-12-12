@@ -151,7 +151,7 @@ fun HomeScreen(
     onEditFrequent: () -> Unit = {},
     /** 带预填查询词的站内搜索（「待我审查 / 分配给我」用；空词入口仍走 [onSearchClick]）。 */
     onOpenSearch: (String, SearchType) -> Unit = { _, _ -> },
-    /** 待处理条目 / 工作台：按深链接进仓库页（PR、issue 或 Git 面板）。 */
+    /** 待处理条目：按深链接进仓库页（PR 或 issue）。 */
     onOpenRepoDeepLink: (RepoDeepLink) -> Unit = {},
     /** 「本机 · 本地仓库」：个人页的本地仓库子页。 */
     onOpenLocalRepos: () -> Unit = {},
@@ -499,24 +499,11 @@ fun HomeScreen(
                 }
             }
 
-            // ④ 本机：两行，单独一块（不另起小标题，靠 10dp 留白与卡片边界分组）
+            // ④ 本机：一行，单独一块（不另起小标题，靠 10dp 留白与卡片边界分组）
             item { Spacer(Modifier.height(10.dp)) }
             item {
                 HomeGroupCard {
                     DestRow(BranchbaseIcons.Filled.AccountTree, TintRole.DONE, stringResource(R.string.label_local_repos), onClick = onOpenLocalRepos)
-                    TodoDivider()
-                    DestRow(
-                        BranchbaseIcons.Filled.Terminal,
-                        TintRole.NEUTRAL,
-                        stringResource(R.string.label_workbench),
-                        // 工作台是「某个仓库的」Git 面板：没有常用仓库可进时这一行不可点。
-                        enabled = shownRepos.isNotEmpty(),
-                    ) {
-                        val fullName = shownRepos.first().fullName
-                        onOpenRepoDeepLink(
-                            RepoDeepLink(fullName.substringBefore('/'), fullName.substringAfter('/'), openGitPanel = true),
-                        )
-                    }
                 }
             }
 
@@ -934,21 +921,18 @@ private fun TodoHead(
 
 /**
  * 目的地行（我的工作 / 本机）：22dp 图标牌 + 名称 15sp + 箭头，48dp。
- *
- * 禁用行不画箭头（没有去处可去）。
  */
 @Composable
 private fun DestRow(
     icon: ImageVector,
     tint: TintRole,
     label: String,
-    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(enabled = enabled) { onClick() }
+            .clickable { onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -957,17 +941,15 @@ private fun DestRow(
         Text(
             label,
             fontSize = 15.sp,
-            color = if (enabled) Primer.TextPrimary else Primer.TextTertiary,
+            color = Primer.TextPrimary,
             modifier = Modifier.weight(1f),
         )
-        if (enabled) {
-            Icon(
-                BranchbaseIcons.Filled.ChevronRight,
-                contentDescription = null,
-                tint = Primer.IconSecondary,
-                modifier = Modifier.size(16.dp),
-            )
-        }
+        Icon(
+            BranchbaseIcons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = Primer.IconSecondary,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
