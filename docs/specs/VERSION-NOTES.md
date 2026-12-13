@@ -275,6 +275,25 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `assembleStandardPerfBeta` 单独跑通（`com.branchbase.perf` / 标签 `Branchbase perf` / 19,092,456 B / 16m28s）。
    `onnx` / `mlkit` 的 flavor、模块与注册表条目是 B3 / B4，本单不加。
 
+⑯ **实验性拆节点流水线 `compile-lab.yml`**（2026-12-14，versionCode 534，用户裁决「先拆 job」）：
+   把「编译 → 打包」拆成四波节点，用来量「拆细之后墙钟 / 失败隔离 / 重跑成本各变成什么」，再决定要不要搬进两条发版 workflow：
+   第 1 波 `1 meta` / `1 core` / `1 mod dbg` / `1 mod rel`（版本参数 / Rust `.so` / 库模块层 —— **每个 build type 一个节点**，
+   不是每个模块一个）、第 2 波 `2 int <变体>`（只编 `:app`）、第 3 波 `3 pkg <变体>`（dex / R8 / 资源链接 / 签名 / 出 APK）、
+   第 4 波 `4 verify`（apk-stats / mapping 在场 / 耗时报表；失败只重跑这一段，不重跑 R8）。
+   **非发布**：手动触发或 push 到 `lab/**` 才跑，push `main` 不跑；不发版、不碰 `beta` 分支、不用 secret（`release` 变体只做无签名打包）。
+   图上好点的三条（GitHub 的图按宽度自适应缩放，拆节点与「图上好点」本来冲突）：列数压到 4（meta / core / mod 同一波）、
+   不用矩阵（每个变体一个独立 job，名字短而唯一）、没有破坏性动作。
+   交接物仍是 `.gradle` + 各模块 `build/` 的 tar（新脚本 `tools/build/pack-build-state.sh`；节点体抽成 `.github/actions/lab-node`）。
+   试跑实测的四个坑：① 本地 action 要先 checkout（`uses: ./…` 相对工作区解析）；② 在 `lab/**` 分支上两条模块层节点同时
+   冷缓存下依赖，Maven Central 回 **429 Too Many Requests** —— 新 job id 没有历史缓存（setup-gradle 的缓存键带 job id，
+   非默认分支又只读），**拆节点会把「第一次冷启动」乘以节点数**；`lab-node` 现在只对疑似限流重试（最多两次）；
+   ③ 模块层不能用库模块的 `assemble<BT>` —— `:app` 的 `.so` 打包护栏按任务名判断「这次是不是要出 APK」，任何 `assemble*`
+   都命中，模块层节点手里没有 `.so` 就在配置期报错；模块层只编 `compile<BT>Kotlin`；④ 交接物输出目录要先建、任务名大小写要写对。
+   **首轮实测**（lab 分支试跑，debug + perfBeta，冷缓存）：整轮 **8m35s** —— `1 meta` 9s / `1 core` 59s / `1 mod dbg` 1m17s /
+   `1 mod rel` 1m11s / `2 int dbg` 2m17s / `2 int perf` 2m47s / `3 pkg dbg` 2m12s / `3 pkg perf` 4m03s / `4 verify` 24s；
+   对照 533 Build Beta 同样两条腿约 8m46s —— **拆细没有让墙钟变短**，换来的是失败隔离与图上好点。
+   设计与后续实测见 `BUILD-NOTES.md` §9.5。
+
 ⑮ **修 532：R8 mapping 的归档路径**（2026-12-14，versionCode 533）：
    532 把注册表 `outputSubdir` 改成 `standard/<buildType>` 之后，两个发版 workflow 里取 R8 mapping 的那行
    `cp app/build/outputs/mapping/${{ matrix.outDir }}/mapping.txt` 也跟着指到了不存在的目录 —— AGP 的 mapping
@@ -2988,7 +3007,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：533 → 424）
+## 三、`versionCode` 流水（当前：534 → 424）
+
+- **534**：**实验性拆节点流水线 `compile-lab.yml`** —— 模块层 → 集成 → 打包 → 核对 四波节点（非发布；手动触发或 push `lab/**`）；
+  节点体抽成 `.github/actions/lab-node`，交接打包抽成 `tools/build/pack-build-state.sh`；两条发版 workflow 一行未动。
+  见 §二 2.1.5 ⑯。
+  **只 +1**：一条实验流水线（不动 `versionName`）。
 
 - **533**：**修 532 的 R8 mapping 归档路径** —— 发版 workflow 取 mapping 的那行按 `matrix.outDir`（`standard/perfBeta`）
   找不到文件（AGP 的 mapping 目录是 Gradle 变体名 `standardPerfBeta`）；改为按 package 条目新带的 `gradleVariant` 取，

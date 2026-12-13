@@ -632,6 +632,42 @@ UTC+8 把它算进 2026-11-30 的截止线。
 
 所以顺序是：**先加 `timing` 报表 → 找到持续最慢的节点 → 只拆那一个**，而不是先拆后量。
 
+### 9.5 实验：拆节点的 `compile-lab.yml`（2026-12-14）
+
+§9.3 的结论是「按 variant × stage 拆，不按 module 拆」。2026-12-14 加了一条**实验性、非发布**的流水线
+`.github/workflows/compile-lab.yml`（手动触发或 push 到 `lab/**`；**push `main` 不跑它**），
+把「编译 → 打包」拆成四波，量「再拆细会怎样」，不预设结论：
+
+| 波 | 节点 | 做什么 |
+|---|---|---|
+| 1 | `1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` | 版本参数 / Rust `.so` / 库模块层（每 build type **一个**节点，任务清单从 `settings.gradle.kts` 推导） |
+| 2 | `2 int <变体>` | 集成：只编 `:app`（模块产物已就位，库任务应 `UP-TO-DATE`） |
+| 3 | `3 pkg <变体>` | 打包：dex / R8 / 资源链接 / 签名 / 出 APK（最重的一段，单独成节点） |
+| 4 | `4 verify` | 尾部：apk-stats / mapping 在场 / 耗时报表（失败只重跑这一段，不重跑 R8） |
+
+- 交接物仍是 `.gradle` + 各模块 `build/` 的 tar（`tools/build/pack-build-state.sh`），与现行 compile → package 同一套；
+  节点体抽成复合动作 `.github/actions/lab-node`（还原交接物 → 备环境 → 下载 `.so` → Gradle → 打包上传）。
+- 它**不发版、不碰 `beta` 分支、不用 secret**：`release` 变体只做无签名打包。
+- **图上好点**（手机网页）的三条约束 —— GitHub 的图按宽度自适应缩放，列越多、名字越长，节点越小，
+  「拆节点」与「图上好点」本来冲突：① 列数压到 4（meta / core / mod 互不依赖，放同一波）；② 不用矩阵，
+  每个变体是独立 job、名字短而唯一（`3 pkg perf`）；③ 没有破坏性动作。代价是变体子集要手写 `if:`。
+- **已踩到的四个坑**（试跑实测）：
+  - 本地 action 要先 `actions/checkout@v5`（`uses: ./…` 相对**工作区**解析，不能只写在复合动作里面）；
+  - 新 job id 没有历史缓存 —— setup-gradle 的缓存键带 job id，非默认分支又只读 —— 两条模块层节点同时冷缓存下依赖时
+    Maven Central 回 **429 Too Many Requests**。**拆节点会把「第一次冷启动」乘以节点数**，这是拆细的真实代价之一；
+    `lab-node` 现在只对「看着像网络 / 依赖下载」的失败重试（最多两次）；
+  - 模块层不能用库模块的 `assemble<BT>`：`:app` 的 `.so` 打包护栏按**任务名**判断「这次是不是要出 APK」
+    （`app/build.gradle.kts` 的 `requestsApkPackaging`，任何 `assemble*` 都命中），模块层节点手里没有 `.so` →
+    配置期直接报错。模块层只编 `compile<BT>Kotlin`，库模块的 jar / 资源 / manifest 由集成节点顺手做完；
+  - 两处粗心：交接物输出目录要先建（没有 `restore` 的节点没人建 `/tmp/node`）；任务名大小写要写对
+    （`compilereleaseKotlin` 被 Gradle 的大小写不敏感匹配救回来一次，但不该留）。
+- **首轮实测**（`lab/compile-lab` 分支试跑，versionCode 534，debug + perfBeta，新 job id 冷缓存）：
+  整轮 **8m35s** —— `1 meta` 9s ｜ `1 core` 59s ｜ `1 mod dbg` 1m17s ｜ `1 mod rel` 1m11s ｜ `2 int dbg` 2m17s ｜
+  `2 int perf` 2m47s ｜ `3 pkg dbg` 2m12s ｜ `3 pkg perf` 4m03s ｜ `4 verify` 24s。
+  对照 533 Build Beta 同样两条腿的关键路径（version 9s → core 43s → compile 约 3m03s → package-perf 4m34s → publish-perf 8s）
+  约 8m46s：**拆细没有让墙钟变短**（多出三段 job 启动 + tar 交接；`core` 与模块层并行抵掉一部分），
+  换来的是失败隔离（`3 pkg` / `4 verify` 单独重跑，不重跑上游）和图上好点。
+
 ---
 
 ## 十、变体注册表与未来安装包（2026-11-30，铺路）

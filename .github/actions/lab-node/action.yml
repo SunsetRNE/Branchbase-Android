@@ -1,0 +1,142 @@
+name: 'Lab node (restore → Gradle → handoff)'
+description: '实验流水线 compile-lab.yml 的节点体：还原上一段交接物 → 跑一段 Gradle 任务 → 打包交接物'
+
+# 为什么抽成复合动作：实验流水线把「编译 → 打包」拆成 模块层 / 集成 / 打包 三类节点共十二条腿，
+# 每条腿的步骤逐字相同（还原交接物 → 备环境 → 下载 .so → Gradle → 打包上传）。
+# 逐条抄十二遍的话，改一处要改十二处；抽到这里后加一个变体只多两行 `with:`。
+# 它只被 compile-lab.yml 用；两条发版 workflow 不碰。
+#
+# ⚠️ 调用它的 job 必须先 `actions/checkout@v5`：本地 action（`uses: ./…`）相对**工作区**解析，
+# 仓库不在工作区里时它自己还没被执行就已经找不到 action.yml（首次试跑就栽在这里）。
+
+inputs:
+  title:
+    description: '失败 annotation 的标题（mod / int / pkg）'
+    required: true
+  tasks:
+    description: '交给 tools/build/assemble.sh 的任务（空格分隔）；module-build-type 非空时忽略'
+    required: false
+    default: ''
+  module-build-type:
+    description: '非空时任务由它推导：settings.gradle.kts 里除 :app 外每个模块的 compile<BT>Kotlin（BT = Debug / Release，注意大小写）'
+    required: false
+    default: ''
+  restore:
+    description: '先下载并解包的交接物 artifact 名（留空 = 不还原）'
+    required: false
+    default: ''
+  upload:
+    description: '跑完后打包并上传的交接物文件名（留空 = 不交接）'
+    required: false
+    default: ''
+  needs-so:
+    description: 'true = 先下载 libbranchbase_core.so（集成与打包节点要）'
+    required: false
+    default: 'false'
+  git-hash:
+    description: 'BRANCHBASE_GIT_HASH（meta 节点钉住的值；留空则 assemble.sh 自己取）'
+    required: false
+    default: ''
+  build-time:
+    description: 'BRANCHBASE_BUILD_TIME'
+    required: false
+    default: ''
+  standard-version:
+    description: 'BRANCHBASE_STANDARD_VERSION'
+    required: false
+    default: ''
+  gradle-cache-read-only:
+    description: '传给 setup-branchbase-env：只读 Gradle 缓存'
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Download 上一段交接物
+      if: inputs.restore != ''
+      uses: actions/download-artifact@v8
+      with:
+        name: ${{ inputs.restore }}
+        path: /tmp/node
+
+    # 放在备环境之前：项目级 `.gradle` 与 `~/.gradle` 是两套，先后不影响正确性，
+    # 但先解包能保证配置阶段看到的就是上一段留下的状态。
+    - name: Restore 上一段交接物
+      if: inputs.restore != ''
+      shell: bash
+      run: |
+        set -euo pipefail
+        tar -xzf /tmp/node/${{ inputs.restore }} -C .
+        echo "已还原：$(du -sh .gradle 2>/dev/null | cut -f1) .gradle / $(du -sh app/build 2>/dev/null | cut -f1) app/build"
+
+    - uses: ./.github/actions/setup-branchbase-env
+      with:
+        gradle-cache-read-only: ${{ inputs.gradle-cache-read-only }}
+
+    - name: Download Rust core (.so)
+      if: inputs.needs-so == 'true'
+      uses: actions/download-artifact@v8
+      with:
+        name: libbranchbase_core.so
+        path: app/src/main/jniLibs/arm64-v8a/
+
+    - name: Gradle（${{ inputs.title }}）
+      shell: bash
+      env:
+        BRANCHBASE_GIT_HASH: ${{ inputs.git-hash }}
+        BRANCHBASE_BUILD_TIME: ${{ inputs.build-time }}
+        BRANCHBASE_STANDARD_VERSION: ${{ inputs.standard-version }}
+      run: |
+        set -o pipefail
+        tasks='${{ inputs.tasks }}'
+        if [ -n '${{ inputs.module-build-type }}' ]; then
+          tasks=""
+          for m in $(grep -oE '^[[:space:]]*include\(":[A-Za-z0-9_-]+"\)' settings.gradle.kts \
+            | sed -E 's/.*include\(":(.*)"\).*/\1/'); do
+            [ "$m" = app ] || tasks="$tasks :$m:compile${{ inputs.module-build-type }}Kotlin"
+          done
+          [ -n "$tasks" ] || { echo "::error title=${{ inputs.title }}::没推导出版本层任务"; exit 1; }
+        fi
+        echo "[${{ inputs.title }}] $tasks"
+        # 冷缓存时 Maven Central 会回 429（Too Many Requests）—— 新 job id 第一次跑必然冷缓存，
+        # 而拆节点让「第一次」变成好几条腿同时下依赖。只对这类**看着像网络/依赖下载**的失败重试，
+        # 编译错不重试（重试只会把真错拖成三倍时长）。
+        for attempt in 1 2 3; do
+          if bash tools/build/assemble.sh $tasks 2>&1 | tee /tmp/gradle.log; then
+            exit 0
+          fi
+          if ! grep -aqE "429|Too Many Requests|Could not GET|Could not download|Connection reset|Read timed out" /tmp/gradle.log; then
+            break
+          fi
+          if [ "$attempt" -lt 3 ]; then
+            echo "::warning title=${{ inputs.title }}::疑似依赖下载被限流（第 ${attempt} 次），60 秒后重试"
+            sleep 60
+          fi
+        done
+        echo "::error title=${{ inputs.title }}::节点失败，关键行如下"
+        {
+          grep -aE "^e: |^error:" /tmp/gradle.log | tail -12
+          awk '/^FAILURE:|What went wrong/{flag=1} flag{print; n++} n>=30{exit}' /tmp/gradle.log
+        } | tail -40 \
+          | while IFS= read -r line; do
+              safe=$(printf '%s' "$line" | tr -d '\r' | sed 's/::/%3A%3A/g' | cut -c1-400)
+              echo "::error title=${{ inputs.title }}::$safe"
+            done
+        exit 1
+
+    - name: 打包交接物
+      if: inputs.upload != ''
+      shell: bash
+      run: tools/build/pack-build-state.sh /tmp/node/${{ inputs.upload }}
+
+    # ⚠️ 不写 `name:`：`archive: false` 时 artifact 名直接取文件名，写了也会被忽略 ——
+    # 十二条腿都叫同一个名字就会互相覆盖。
+    - name: Upload 交接物
+      if: inputs.upload != ''
+      uses: actions/upload-artifact@v7
+      with:
+        path: /tmp/node/${{ inputs.upload }}
+        retention-days: 2
+        archive: false
+        if-no-files-found: error

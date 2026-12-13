@@ -1,0 +1,509 @@
+name: Compile Lab (split nodes)
+
+# 实验性、**非发布**的拆节点流水线（2026-12-14）。目的：把「编译 → 打包」拆细，量清楚
+# 墙钟 / 失败隔离 / 重跑成本各变成什么，再决定要不要搬进两条发版 workflow。
+#
+#   1 meta        —— 钉住版本参数（各节点共用同一个时间戳与哈希）
+#   1 core        —— Rust 核心 .so（core/** 没改就命中缓存）        ┐ 四条并行
+#   1 mod dbg/rel —— 模块层：除 :app 外 10 个库模块的 compileDebugKotlin / compileReleaseKotlin ┘
+#   2 int <变体>  —— 集成：只编 :app（模块产物已就位，库任务应 UP-TO-DATE）
+#   3 pkg <变体>  —— 打包：dex / R8 / 资源链接 / 签名 / 出 APK（最重的一段，单独成节点）
+#   4 verify      —— 尾部：体积 / 类数 / baseline / mapping 在场 + 耗时报表（失败不必重跑 3）
+#
+# 变体对照（短名只用于 job 名，注册表 id 不变）：
+#   debug → dbg ｜ dev → dev ｜ trial → test ｜ perfBeta → perf ｜ release → rel
+#   debug / dev / trial 用模块层的 debug 产物（matchingFallbacks），perfBeta / release 用 release 的。
+#
+# **不做的事**：不发版、不碰 `beta` 分支、不用任何 secret（release 变体只做无签名打包）、
+# 不改两条发版 workflow。触发只有两种：手动 `workflow_dispatch`，或 push 到 `lab/**`；
+# **push 到 main 不会跑它**。
+#
+# ## 图上好点（手机网页）的三条约束
+#
+# GitHub 的图按宽度自适应缩放：列越多、名字越长，节点越小 —— 「拆节点」与「图上好点」
+# 本来是冲突的。这里按下面三条取值，代价是变体子集要手写 `if:`（加一个变体 = 两段各加一条腿）：
+#   ① **列数压到 4**：meta / core / mod 放同一波（它们互不依赖），扇出只放在竖向；
+#   ② **不用矩阵**：每个变体是独立 job，名字短而唯一（`3 pkg perf`），点错了看 job 页标题就知道；
+#   ③ **没有破坏性动作**：误点最多浪费几分钟 runner。
+env:
+  TZ: Asia/Shanghai
+
+on:
+  workflow_dispatch:
+    inputs:
+      variants:
+        description: '要跑的变体（注册表 id，逗号分隔；默认 debug + perfBeta = 不开 R8 与开 R8 各一条）'
+        required: false
+        default: 'debug,perfBeta'
+        type: string
+  push:
+    branches: [ 'lab/**' ]
+
+# actions: write —— 与两条发版 workflow 同口径（保存 Gradle / Rust 缓存要它）；contents 只读。
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: compile-lab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── 第 1 波：四条并行 ──────────────────────────────────────────────────────
+  meta:
+    name: 1 meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      versionName: ${{ steps.ver.outputs.versionName }}
+      versionCode: ${{ steps.ver.outputs.versionCode }}
+      gitHash: ${{ steps.ver.outputs.gitHash }}
+      buildTime: ${{ steps.ver.outputs.buildTime }}
+      standardVersion: ${{ steps.ver.outputs.standardVersion }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # 与 build-beta.yml 的 version job 同一套算法：不钉住的话各节点各算一次时间戳，APK 名字对不上。
+      - name: 版本参数（各节点共用）
+        id: ver
+        run: |
+          set -euo pipefail
+          V=$(grep '^versionName=' version.properties | cut -d= -f2 | tr -d '[:space:]')
+          C=$(grep '^versionCode=' version.properties | cut -d= -f2 | tr -d '[:space:]')
+          H=$(git rev-parse --short=7 HEAD)
+          # UTC-8 是 POSIX 对 UTC+8 的写法（符号相反），不依赖 runner 是否装了 tzdata
+          T=$(TZ=UTC-8 date +%Y%m%d-%H%M)
+          S="${V}-${T}-${H}"
+          {
+            echo "versionName=$V"
+            echo "versionCode=$C"
+            echo "gitHash=$H"
+            echo "buildTime=$T"
+            echo "standardVersion=$S"
+          } >> "$GITHUB_OUTPUT"
+          echo "[meta] $S"
+
+      - name: 变体注册表自检
+        run: python3 tools/build/variant-matrix.py --check
+
+  core:
+    name: 1 core
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup-branchbase-env
+        with:
+          gradle-cache-read-only: 'false'
+
+      # 核心没改就复用上次的 .so（键只含 core/**）。
+      - name: Restore Rust core cache
+        id: so-cache
+        uses: actions/cache@v5
+        with:
+          path: app/src/main/jniLibs/arm64-v8a/libbranchbase_core.so
+          key: core-so-${{ runner.os }}-${{ hashFiles('core/**') }}
+
+      - name: Build Rust core (.so)
+        if: steps.so-cache.outputs.cache-hit != 'true'
+        run: bash tools/build/build-core.sh --mode=ci
+
+      - name: Upload artifact（libbranchbase_core.so，不打包）
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/src/main/jniLibs/arm64-v8a/libbranchbase_core.so
+          retention-days: 30
+          if-no-files-found: error
+          archive: false
+
+  # 模块层：**每个 build type 一个节点**（不是每个模块一个 —— 那是 BUILD-NOTES §9.3 明确不建议的粒度，
+  # 固定开销会乘以模块数）。任务清单由 lab-node 从 settings.gradle.kts 推导，不写死模块名。
+  #
+  # 为什么只编 `compile<BT>Kotlin`、不用库的 `assemble<BT>`：`:app` 的 `.so` 打包护栏按**任务名**判断
+  # 「这次是不是要出 APK」（`app/build.gradle.kts` 的 `requestsApkPackaging`），任何 `assemble*` 都会命中，
+  # 而模块层节点手里没有 `.so` → 配置期直接报错。库模块剩下的打包类任务（jar / 资源 / manifest）由集成节点顺手做完。
+  mod-dbg:
+    name: 1 mod dbg
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # 本地 action 要求工作区里已经有仓库（`uses: ./…` 相对工作区解析），
+      # 所以 checkout 必须在 lab-node 之前 —— 不能只写在 lab-node 里面。
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: mod
+          module-build-type: Debug
+          upload: mod-dbg.tgz
+
+  mod-rel:
+    name: 1 mod rel
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # 本地 action 要求工作区里已经有仓库（`uses: ./…` 相对工作区解析），
+      # 所以 checkout 必须在 lab-node 之前 —— 不能只写在 lab-node 里面。
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: mod
+          module-build-type: Release
+          upload: mod-rel.tgz
+
+  # ── 第 2 波：集成（只编 :app）──────────────────────────────────────────────
+  int-dbg:
+    name: 2 int dbg
+    runs-on: ubuntu-latest
+    needs: [meta, core, mod-dbg]
+    if: contains(format(',{0},', github.event.inputs.variants || 'debug,perfBeta'), ',debug,')
+    timeout-minutes: 30
+    steps:
+      # 本地 action 要求工作区里已经有仓库（`uses: ./…` 相对工作区解析），
+      # 所以 checkout 必须在 lab-node 之前 —— 不能只写在 lab-node 里面。
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: int
+          tasks: :app:compileStandardDebugKotlin :app:mergeStandardDebugResources :app:mergeStandardDebugJniLibFolders
+          restore: mod-dbg.tgz
+          upload: int-dbg.tgz
+          needs-so: 'true'
+          git-hash: ${{ needs.meta.outputs.gitHash }}
+          build-time: ${{ needs.meta.outputs.buildTime }}
+          standard-version: ${{ needs.meta.outputs.standardVersion }}
+
+  int-dev:
+    name: 2 int dev
+    runs-on: ubuntu-latest
+    needs: [meta, core, mod-dbg]
+    if: contains(format(',{0},', github.event.inputs.variants || 'debug,perfBeta'), ',dev,')
+    timeout-minutes: 30
+    steps:
+      # 本地 action 要求工作区里已经有仓库（`uses: ./…` 相对工作区解析），
+      # 所以 checkout 必须在 lab-node 之前 —— 不能只写在 lab-node 里面。
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: int
+          tasks: :app:compileStandardDevKotlin :app:mergeStandardDevResources :app:mergeStandardDevJniLibFolders
+          restore: mod-dbg.tgz
+          upload: int-dev.tgz
+          needs-so: 'true'
+          git-hash: ${{ needs.meta.outputs.gitHash }}
+          build-time: ${{ needs.meta.outputs.buildTime }}
+          standard-version: ${{ needs.meta.outputs.standardVersion }}
+
+  int-test:
+    name: 2 int test
+    runs-on: ubuntu-latest
+    needs: [meta, core, mod-dbg]
+    if: contains(format(',{0},', github.event.inputs.variants || 'debug,perfBeta'), ',trial,')
+    timeout-minutes: 30
+    steps:
+      # 本地 action 要求工作区里已经有仓库（`uses: ./…` 相对工作区解析），
+      # 所以 checkout 必须在 lab-node 之前 —— 不能只写在 lab-node 里面。
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: int
+          tasks: :app:compileStandardTrialKotlin :app:mergeStandardTrialResources :app:mergeStandardTrialJniLibFolders
+          restore: mod-dbg.tgz
+          upload: int-test.tgz
+          needs-so: 'true'
+          git-hash: ${{ needs.meta.outputs.gitHash }}
+          build-time: ${{ needs.meta.outputs.buildTime }}
+          standard-version: ${{ needs.meta.outputs.standardVersion }}
+
+  int-perf:
+    name: 2 int perf
+    runs-on: ubuntu-latest
+    needs: [meta, core, mod-rel]
+    if: contains(format(',{0},', github.event.inputs.variants || 'debug,perfBeta'), ',perfBeta,')
+    timeout-minutes: 30
+    steps:
+      # 本地 action 要求工作区里已经有仓库（`uses: ./…` 相对工作区解析），
+      # 所以 checkout 必须在 lab-node 之前 —— 不能只写在 lab-node 里面。
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: int
+          tasks: :app:compileStandardPerfBetaKotlin :app:mergeStandardPerfBetaResources :app:mergeStandardPerfBetaJniLibFolders
+          restore: mod-rel.tgz
+          upload: int-perf.tgz
+          needs-so: 'true'
+          git-hash: ${{ needs.meta.outputs.gitHash }}
+          build-time: ${{ needs.meta.outputs.buildTime }}
+          standard-version: ${{ needs.meta.outputs.standardVersion }}
+
+  int-rel:
+    name: 2 int rel
+    runs-on: ubuntu-latest
+    needs: [meta, core, mod-rel]
+    if: contains(format(',{0},', github.event.inputs.variants || 'debug,perfBeta'), ',release,')
+    timeout-minutes: 30
+    steps:
+      # 本地 action 要求工作区里已经有仓库（`uses: ./…` 相对工作区解析），
+      # 所以 checkout 必须在 lab-node 之前 —— 不能只写在 lab-node 里面。
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: int
+          tasks: :app:compileStandardReleaseKotlin :app:mergeStandardReleaseResources :app:mergeStandardReleaseJniLibFolders
+          restore: mod-rel.tgz
+          upload: int-rel.tgz
+          needs-so: 'true'
+          git-hash: ${{ needs.meta.outputs.gitHash }}
+          build-time: ${{ needs.meta.outputs.buildTime }}
+          standard-version: ${{ needs.meta.outputs.standardVersion }}
+
+  # ── 第 3 波：打包（R8 在这一段，最重的节点）────────────────────────────────
+  pkg-dbg:
+    name: 3 pkg dbg
+    runs-on: ubuntu-latest
+    needs: [meta, int-dbg]
+    if: contains(format(',{0},', github.event.inputs.variants || 'debug,perfBeta'), ',debug,')
+    timeout-minutes: 30
+    steps:
+      # 本地 action 要求工作区里已经有仓库（`uses: ./…` 相对工作区解析），
+      # 所以 checkout 必须在 lab-node 之前 —— 不能只写在 lab-node 里面。
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: pkg
+          tasks: assembleStandardDebug
+          restore: int-dbg.tgz
+          needs-so: 'true'
+          gradle-cache-read-only: 'true'
+          git-hash: ${{ needs.meta.outputs.gitHash }}
+          build-time: ${{ needs.meta.outputs.buildTime }}
+          standard-version: ${{ needs.meta.outputs.standardVersion }}
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/standard/debug/*.apk
+          retention-days: 7
+          archive: false
+          if-no-files-found: error
+
+  pkg-dev:
+    name: 3 pkg dev
+    runs-on: ubuntu-latest
+    needs: [meta, int-dev]
+    if: contains(format(',{0},', github.event.inputs.variants || 'debug,perfBeta'), ',dev,')
+    timeout-minutes: 30
+    steps:
+      # 本地 action 要求工作区里已经有仓库（`uses: ./…` 相对工作区解析），
+      # 所以 checkout 必须在 lab-node 之前 —— 不能只写在 lab-node 里面。
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: pkg
+          tasks: assembleStandardDev
+          restore: int-dev.tgz
+          needs-so: 'true'
+          gradle-cache-read-only: 'true'
+          git-hash: ${{ needs.meta.outputs.gitHash }}
+          build-time: ${{ needs.meta.outputs.buildTime }}
+          standard-version: ${{ needs.meta.outputs.standardVersion }}
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/standard/dev/*.apk
+          retention-days: 7
+          archive: false
+          if-no-files-found: error
+
+  pkg-test:
+    name: 3 pkg test
+    runs-on: ubuntu-latest
+    needs: [meta, int-test]
+    if: contains(format(',{0},', github.event.inputs.variants || 'debug,perfBeta'), ',trial,')
+    timeout-minutes: 30
+    steps:
+      # 本地 action 要求工作区里已经有仓库（`uses: ./…` 相对工作区解析），
+      # 所以 checkout 必须在 lab-node 之前 —— 不能只写在 lab-node 里面。
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: pkg
+          tasks: assembleStandardTrial
+          restore: int-test.tgz
+          needs-so: 'true'
+          gradle-cache-read-only: 'true'
+          git-hash: ${{ needs.meta.outputs.gitHash }}
+          build-time: ${{ needs.meta.outputs.buildTime }}
+          standard-version: ${{ needs.meta.outputs.standardVersion }}
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/standard/trial/*.apk
+          retention-days: 7
+          archive: false
+          if-no-files-found: error
+
+  pkg-perf:
+    name: 3 pkg perf
+    runs-on: ubuntu-latest
+    needs: [meta, int-perf]
+    if: contains(format(',{0},', github.event.inputs.variants || 'debug,perfBeta'), ',perfBeta,')
+    timeout-minutes: 30
+    steps:
+      # 本地 action 要求工作区里已经有仓库（`uses: ./…` 相对工作区解析），
+      # 所以 checkout 必须在 lab-node 之前 —— 不能只写在 lab-node 里面。
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: pkg
+          tasks: assembleStandardPerfBeta
+          restore: int-perf.tgz
+          needs-so: 'true'
+          gradle-cache-read-only: 'true'
+          git-hash: ${{ needs.meta.outputs.gitHash }}
+          build-time: ${{ needs.meta.outputs.buildTime }}
+          standard-version: ${{ needs.meta.outputs.standardVersion }}
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/standard/perfBeta/*.apk
+          retention-days: 7
+          archive: false
+          if-no-files-found: error
+
+      # mapping 的目录名是 **Gradle 变体名**（standardPerfBeta），不是 APK 的 standard/perfBeta（533 的教训）。
+      # 文件名带变体 id：archive: false 时 artifact 名取文件名，两条 R8 腿不能同名。
+      - name: 收 mapping
+        run: |
+          mkdir -p /tmp/node
+          cp app/build/outputs/mapping/standardPerfBeta/mapping.txt /tmp/node/mapping-perfBeta.txt
+
+      - name: Upload mapping
+        uses: actions/upload-artifact@v7
+        with:
+          path: /tmp/node/mapping-perfBeta.txt
+          retention-days: 7
+          archive: false
+          if-no-files-found: error
+
+  pkg-rel:
+    name: 3 pkg rel
+    runs-on: ubuntu-latest
+    needs: [meta, int-rel]
+    if: contains(format(',{0},', github.event.inputs.variants || 'debug,perfBeta'), ',release,')
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      # 实验里不注入 release 钥匙 → 这个 APK 是无签名的，只用来量 R8 与打包。
+      - uses: ./.github/actions/lab-node
+        with:
+          title: pkg
+          tasks: assembleStandardRelease
+          restore: int-rel.tgz
+          needs-so: 'true'
+          gradle-cache-read-only: 'true'
+          git-hash: ${{ needs.meta.outputs.gitHash }}
+          build-time: ${{ needs.meta.outputs.buildTime }}
+          standard-version: ${{ needs.meta.outputs.standardVersion }}
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/standard/release/*.apk
+          retention-days: 7
+          archive: false
+          if-no-files-found: error
+
+      - name: 收 mapping
+        run: |
+          mkdir -p /tmp/node
+          cp app/build/outputs/mapping/standardRelease/mapping.txt /tmp/node/mapping-release.txt
+
+      - name: Upload mapping
+        uses: actions/upload-artifact@v7
+        with:
+          path: /tmp/node/mapping-release.txt
+          retention-days: 7
+          archive: false
+          if-no-files-found: error
+
+  # ── 第 4 波：尾部核对（失败只重跑这一段，不重跑 R8）─────────────────────────
+  verify:
+    name: 4 verify
+    runs-on: ubuntu-latest
+    needs: [meta, int-dbg, int-dev, int-test, int-perf, int-rel, pkg-dbg, pkg-dev, pkg-test, pkg-perf, pkg-rel]
+    if: ${{ !cancelled() }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download APK 产物
+        uses: actions/download-artifact@v8
+        with:
+          pattern: Branchbase-*
+          merge-multiple: true
+          path: dist
+
+      - name: Download mapping 产物
+        uses: actions/download-artifact@v8
+        with:
+          pattern: mapping-*
+          merge-multiple: true
+          path: /tmp/node
+
+      - name: 逐个核对（体积 / 类数 / baseline / mapping）
+        env:
+          LAB_VARIANTS: ${{ github.event.inputs.variants || 'debug,perfBeta' }}
+          STANDARD_VERSION: ${{ needs.meta.outputs.standardVersion }}
+        run: |
+          set -uo pipefail
+          failed=0
+          for id in ${LAB_VARIANTS//,/ }; do
+            # APK 名 = Branchbase-<标准版本号><apkSuffix>.apk，apkSuffix 从注册表取，不在这里手抄
+            suffix=$(python3 -c 'import json, sys; d = json.load(open("tools/build/variants.json")); print(next(v["apkSuffix"] for v in d["variants"] if v["id"] == sys.argv[1]))' "$id") \
+              || { echo "::error title=verify::注册表里没有变体 ${id}"; failed=1; continue; }
+            apk="dist/Branchbase-${STANDARD_VERSION}${suffix}.apk"
+            echo "## ${id}" >> "$GITHUB_STEP_SUMMARY"
+            if [ ! -s "$apk" ]; then
+              echo "::error title=verify::${id} 没有产物：${apk}"
+              failed=1
+              continue
+            fi
+            args=(python3 tools/build/apk-stats.py "$apk")
+            case "$id" in
+              release|perfBeta)
+                # R8 变体的硬门禁：与两条发版 workflow 的 package 腿同一套口径
+                args+=(--require-baseline-profile --max-icons-classes 100 --min-total-classes 3000 --min-app-classes 8)
+                if [ ! -s "/tmp/node/mapping-${id}.txt" ]; then
+                  echo "::error title=verify::${id} 缺 mapping.txt"
+                  failed=1
+                fi
+                ;;
+            esac
+            "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY" || failed=1
+          done
+          exit "$failed"
+
+      - name: 耗时报表
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/build/ci-timing-report.py
