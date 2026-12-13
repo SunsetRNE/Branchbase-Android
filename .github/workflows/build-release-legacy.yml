@@ -1,0 +1,609 @@
+name: Build Release (Legacy · 手动回退)
+
+# ⚠️ 回退副本（versionCode 539 留）：这是换图**之前**的正式版流水线，原样保留，同样手动触发。
+#
+# 用途：新的 `build-release.yml`（波次图：meta → core / mod / lint → int → pkg → publish）第一次正式发版
+# 出问题、而你又要立刻发正式版时，手动跑本文件。两者都是 workflow_dispatch —— **别同时跑**（会抢同一个 tag）。
+# 新图发过一次正式版之后删掉本文件。
+#
+# 下面是原文件内容（除标题与这段说明外未改动）。
+env:
+  TZ: Asia/Shanghai
+
+on:
+  workflow_dispatch:
+    inputs:
+      default_font:
+        description: '默认字体：system = 系统字体（默认）；wenkai = 首启后台下载霞鹜文楷（验证包用，字体不再随包分发）'
+        type: choice
+        options: [ system, wenkai ]
+        default: system
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    # 版本参数在 prepare 钉住一次，后面的 compile / package 矩阵都引用同一份 ——
+    # 否则每个 leg 各自按当前时间算时间戳，APK 名字会差一分钟、发布页按名字取附件就取不到。
+    outputs:
+      versionName: ${{ steps.ver.outputs.versionName }}
+      versionCode: ${{ steps.ver.outputs.versionCode }}
+      gitHash: ${{ steps.ver.outputs.gitHash }}
+      buildTime: ${{ steps.ver.outputs.buildTime }}
+      standardVersion: ${{ steps.ver.outputs.standardVersion }}
+      compileMatrix: ${{ steps.matrix.outputs.compile }}
+      packageMatrix: ${{ steps.matrix.outputs.package }}
+      publishMatrix: ${{ steps.matrix.outputs.publish }}
+      publishFiles: ${{ steps.matrix.outputs.publishFiles }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # i18n 校验（结构 / 占位符 / translatable / 覆盖率）刻意排在环境准备**之前**：
+      # 它只解析 XML，几毫秒、不需要 Gradle 与 Android SDK —— 有问题就没必要再花几分钟拉工具链。
+      # 正式版这一关必须是 100：半成品翻译（中英混排）不能进正式包。
+      - name: i18n 校验
+        run: python3 tools/i18n/check-i18n.py --min-coverage 100
+
+      - name: 版本参数（五个渠道共用）
+        id: ver
+        run: |
+          set -euo pipefail
+          V=$(grep '^versionName=' version.properties | cut -d= -f2 | tr -d '[:space:]')
+          C=$(grep '^versionCode=' version.properties | cut -d= -f2 | tr -d '[:space:]')
+          H=$(git rev-parse --short=7 HEAD)
+          # 构建时间 = HEAD 的提交时间（versionCode 535 起；此前取运行时刻）——
+          # BuildConfig 带它，运行时刻每次都变 → `:app` 编译与 R8 每次必然重跑。见 tools/build/build-stamp.sh
+          T=$(tools/build/build-stamp.sh --time)
+          S="${V}-${T}-${H}"
+          {
+            echo "versionName=$V"
+            echo "versionCode=$C"
+            echo "gitHash=$H"
+            echo "buildTime=$T"
+            echo "standardVersion=$S"
+          } >> "$GITHUB_OUTPUT"
+          echo "[version] $S"
+
+      # 变体矩阵的唯一真源是 tools/build/variants.json；这里只生成，不在 YAML 里手写 include。
+      # 发布附件清单（APK 名 / 签名指纹 / 源码包）也从同一份注册表生成，见 BUILD-NOTES §10.2。
+      - name: 生成变体矩阵与发布附件清单（注册表）
+        id: matrix
+        env:
+          STANDARD_VERSION: ${{ steps.ver.outputs.standardVersion }}
+          VERSION_NAME: ${{ steps.ver.outputs.versionName }}
+        run: |
+          set -euo pipefail
+          python3 tools/build/variant-matrix.py --check
+          compile=$(python3 tools/build/variant-matrix.py --target compile --workflow stable)
+          package=$(python3 tools/build/variant-matrix.py --target package --workflow stable)
+          publish=$(python3 tools/build/variant-matrix.py --target publish --release stable)
+          files=$(python3 tools/build/variant-matrix.py --target publish --release stable --format files \
+            --standard-version "$STANDARD_VERSION" --version-name "$VERSION_NAME")
+          {
+            echo "compile=$compile"
+            echo "package=$package"
+            echo "publish=$publish"
+            echo "publishFiles<<EOF"
+            echo "$files"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "--- 发布附件清单（注册表）---"
+          echo "$files"
+
+      - name: 环境准备 / 检索资产 / 判定命中
+        uses: ./.github/actions/setup-branchbase-env
+        with:
+          gradle-cache-read-only: 'false'
+
+  # ① core —— Rust 核心 .so（与 beta 同一条缓存键，只含 core/**）
+  core:
+    runs-on: ubuntu-latest
+    needs: prepare
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-branchbase-env
+        with:
+          gradle-cache-read-only: 'false'
+
+      - name: Restore Rust core cache
+        id: so-cache
+        uses: actions/cache@v5
+        with:
+          path: app/src/main/jniLibs/arm64-v8a/libbranchbase_core.so
+          key: core-so-${{ runner.os }}-${{ hashFiles('core/**') }}
+
+      - name: Build Rust core (.so)
+        if: steps.so-cache.outputs.cache-hit != 'true'
+        run: bash tools/build/build-core.sh --mode=ci
+
+      - name: Upload artifact（libbranchbase_core.so，不打包）
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/src/main/jniLibs/arm64-v8a/libbranchbase_core.so
+          retention-days: 30
+          if-no-files-found: error
+          archive: false
+
+  # ② compile —— 编译节点矩阵（release + beta 签名的四个渠道）
+  #    每个 job 只做「编译 + 资源合并 + 合并 jniLibs」，不打包、不签名；
+  #    产物进 Gradle 构建缓存，供 package 节点复用。
+  # lint 门禁（versionCode 536 起挪出打包腿）：打包腿用 `-x lintVital<变体>` 排除它（及其独占的分析任务），
+  # 这里显式跑同一条任务（正式版发两个 R8 变体：release 与 perfBeta，两条都跑）。它与 compile / package 并行
+  # （不需要 .so、不需要 compile 交接物、不接触 keystore），只有 `publish` 的 needs 里有它（`package` 不等它，
+  # versionCode 537 起）—— 门禁语义不变（lint 红 → 不发版）。
+  # ⚠️ 试过 `lint { checkReleaseBuilds = false }`：AGP 那样**根本不创建** `lintVital<变体>` 任务，独立 job 就没东西可跑。
+  lint-gate:
+    name: lint-gate · release
+    runs-on: ubuntu-latest
+    needs: [prepare]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-branchbase-env
+        with:
+          gradle-cache-read-only: 'false'
+
+      - name: lintVital（release，只查 fatal 级问题）
+        env:
+          BRANCHBASE_GIT_HASH: ${{ needs.prepare.outputs.gitHash }}
+          BRANCHBASE_BUILD_TIME: ${{ needs.prepare.outputs.buildTime }}
+          BRANCHBASE_STANDARD_VERSION: ${{ needs.prepare.outputs.standardVersion }}
+          BRANCHBASE_DEFAULT_FONT: ${{ inputs.default_font || 'system' }}
+        run: bash tools/build/assemble.sh :app:lintVitalStandardRelease :app:lintVitalStandardPerfBeta
+
+  compile:
+    name: compile · ${{ matrix.id }}
+    runs-on: ubuntu-latest
+    needs: [prepare, core]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.compileMatrix) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-branchbase-env
+        with:
+          gradle-cache-read-only: 'false'
+
+      - name: Download Rust core (.so)
+        uses: actions/download-artifact@v8
+        with:
+          name: libbranchbase_core.so
+          path: app/src/main/jniLibs/arm64-v8a/
+
+      - name: Compile ${{ matrix.channel }}（只编译，不打包）
+        env:
+          BRANCHBASE_GIT_HASH: ${{ needs.prepare.outputs.gitHash }}
+          BRANCHBASE_BUILD_TIME: ${{ needs.prepare.outputs.buildTime }}
+          BRANCHBASE_STANDARD_VERSION: ${{ needs.prepare.outputs.standardVersion }}
+          BRANCHBASE_DEFAULT_FONT: ${{ inputs.default_font || 'system' }}
+        run: |
+          set -o pipefail
+          if ! bash tools/build/assemble.sh ${{ matrix.tasks }} 2>&1 | tee /tmp/compile.log; then
+            echo "::error title=compile::${{ matrix.channel }} 编译失败，关键行如下"
+            {
+              grep -aE "^e: |^error:" /tmp/compile.log | tail -12
+              awk '/^FAILURE:|What went wrong/{flag=1} flag{print; n++} n>=30{exit}' /tmp/compile.log
+            } | tail -40 \
+              | while IFS= read -r line; do
+                  safe=$(printf '%s' "$line" | tr -d '\r' | sed 's/::/%3A%3A/g' | cut -c1-400)
+                  echo "::error title=compile::$safe"
+                done
+            exit 1
+          fi
+
+      # 交接物：编译元数据 + 各模块 build/ 一起打 tar。
+      # ⚠️ 必须带上 `.gradle`（任务执行历史 / 文件哈希）——只带 app/build 的话 Gradle
+      #    看不到「这几个任务上次跑过」，仍会按 out-of-date 重编，交接就白做了。
+      - name: 打包编译产物（供 package 节点直接复用）
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/node
+          # 模块清单从 settings.gradle.kts 的 include(":x") 推导 —— 写死一份清单的话，
+          # 每加一个模块就会漏掉（:theme-api / :ui-kit 就是这么漏的），package 节点
+          # 拿不到它的产物只能重编，交接等于白做。
+          # `.gradle`（任务执行历史 / 文件哈希）与根 `build` 仍然必须带上。
+          modules=$(grep -oE '^[[:space:]]*include\(":[A-Za-z0-9_-]+"\)' settings.gradle.kts \
+            | sed -E 's/.*include\(":(.*)"\).*/\1/')
+          [ -n "$modules" ] || { echo "::error::settings.gradle.kts 里没解析出任何 include(\":x\")"; exit 1; }
+          paths=(.gradle build)
+          for m in $modules; do paths+=("$m/build"); done
+          existing=()
+          for p in "${paths[@]}"; do
+            [ -e "$p" ] && existing+=("$p")
+          done
+          [ "${#existing[@]}" -gt 0 ] || { echo "::error::没有可交接的构建产物"; exit 1; }
+          echo "[handoff] ${existing[*]}"
+          tar -czf /tmp/node/compiled-${{ matrix.id }}.tgz "${existing[@]}"
+          du -h /tmp/node/compiled-${{ matrix.id }}.tgz
+
+      - name: Upload compiled outputs（compile → package 的交接）
+        uses: actions/upload-artifact@v7
+        with:
+          # ⚠️ 不写 `name:`：`archive: false` 时 artifact 名直接取文件名，
+          # 写了也会被忽略 —— 四条腿都叫 compiled.tgz 就会互相覆盖、按渠道名取不到。
+          path: /tmp/node/compiled-${{ matrix.id }}.tgz
+          retention-days: 2
+          archive: false
+          if-no-files-found: error
+
+  # ③ package —— 合并打包节点矩阵：dex / 资源链接 / 签名 / 出 APK。
+  #    release 的 keystore 只在这一段注入（编译节点不接触签名材料）。
+  package:
+    name: package · ${{ matrix.id }}
+    runs-on: ubuntu-latest
+    # 不等 `lint-gate`（versionCode 537 起）：发版由 `publish` 等 lint-gate 拦住，这条腿照跑。
+    needs: [prepare, core, compile]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.packageMatrix) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # 解包 compile 节点的产物（含 .gradle 执行历史），让下面的 assembleX 直接 UP-TO-DATE。
+      # 放在 setup-branchbase-env 之前：项目级 .gradle 与 ~/.gradle 是两套，先后不影响正确性，
+      # 但先解包能保证配置阶段看到的就是编译节点留下的状态。
+      - name: Download compiled outputs（compile 节点产物）
+        uses: actions/download-artifact@v8
+        with:
+          name: compiled-${{ matrix.id }}.tgz
+          path: /tmp/node
+
+      - name: Restore compiled outputs
+        run: |
+          set -euo pipefail
+          tar -xzf /tmp/node/compiled-${{ matrix.id }}.tgz -C .
+          echo "已恢复 app/build：$(du -sh app/build 2>/dev/null | cut -f1)"
+
+      - uses: ./.github/actions/setup-branchbase-env
+        with:
+          gradle-cache-read-only: 'false'
+
+      - name: Download Rust core (.so)
+        uses: actions/download-artifact@v8
+        with:
+          name: libbranchbase_core.so
+          path: app/src/main/jniLibs/arm64-v8a/
+
+      - name: Package ${{ matrix.channel }}
+        env:
+          BRANCHBASE_GIT_HASH: ${{ needs.prepare.outputs.gitHash }}
+          BRANCHBASE_BUILD_TIME: ${{ needs.prepare.outputs.buildTime }}
+          BRANCHBASE_STANDARD_VERSION: ${{ needs.prepare.outputs.standardVersion }}
+          BRANCHBASE_DEFAULT_FONT: ${{ inputs.default_font || 'system' }}
+          # release 腿才用得到签名材料；其它腿由入库的固定 beta 钥匙签（不需要 secret）。
+          KEYSTORE_BASE64: ${{ matrix.signing == 'release' && secrets.KEYSTORE_BASE64 || '' }}
+          KEYSTORE_PASSWORD: ${{ matrix.signing == 'release' && secrets.KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ matrix.signing == 'release' && secrets.KEY_ALIAS || '' }}
+          KEY_PASSWORD: ${{ matrix.signing == 'release' && secrets.KEY_PASSWORD || '' }}
+        run: |
+          set -o pipefail
+          # lint 门禁挪出打包腿（versionCode 536）：只有 R8 腿（release / perfBeta）有 `lintVital<变体>`，
+          # 用 `-x` 排除它（及其独占的分析任务），门禁由并行 job `lint-gate` 跑同一条任务（发版仍等它）。
+          # 非 R8 腿没有这个任务，不传 `-x`。任务名匹配大小写不敏感。
+          extra=""
+          case "${{ matrix.gradleVariant }}" in
+            standardRelease|standardPerfBeta) extra="-x lintVital${{ matrix.gradleVariant }}" ;;
+          esac
+          if ! bash tools/build/assemble.sh ${{ matrix.task }} $extra 2>&1 | tee /tmp/package.log; then
+            echo "::error title=package::${{ matrix.channel }} 打包失败，关键行如下"
+            {
+              grep -aE "^e: |^error:" /tmp/package.log | tail -12
+              awk '/^FAILURE:|What went wrong/{flag=1} flag{print; n++} n>=30{exit}' /tmp/package.log
+            } | tail -40 \
+              | while IFS= read -r line; do
+                  safe=$(printf '%s' "$line" | tr -d '\r' | sed 's/::/%3A%3A/g' | cut -c1-400)
+                  echo "::error title=package::$safe"
+                done
+            exit 1
+          fi
+
+      - name: Collect artifacts (复制到非 gitignore 的 dist/)
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/${{ matrix.outDir }}/*.apk dist/ || true
+          # R8 之后崩溃栈是混淆名：mapping.txt 必须跟产物一起归档，否则线上崩溃没法还原。
+          # debug/dev/trial 不开 minify，没有 mapping，`|| true` 是有意的。
+          # 目录名是 **Gradle 变体名**（standardRelease / standardPerfBeta），不是 APK 的 `<edition>/<buildType>` 子目录。
+          cp app/build/outputs/mapping/${{ matrix.gradleVariant }}/mapping.txt "dist/mapping-${{ matrix.id }}.txt" || true
+          ls -la dist/
+
+      # 体积 / DEX 类数 / baseline.prof 的固定口径（本地同一份脚本，见 tools/build/apk-stats.py）。
+      - name: APK stats（体积 / 类数 / baseline）
+        run: |
+          set -o pipefail
+          APK=$(ls dist/*.apk | head -1)
+          python3 tools/build/apk-stats.py "$APK" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # R8 变体才有的硬门禁：icons 类 < 100（406 之后应为 0）、baseline.prof 在场、
+      # 混淆后类数不能塌到「App 被删空」。
+      - name: APK stats（R8 产物断言）
+        if: matrix.id == 'release' || matrix.id == 'perfBeta'
+        run: |
+          set -o pipefail
+          APK=$(ls dist/*.apk | head -1)
+          python3 tools/build/apk-stats.py "$APK" \
+            --require-baseline-profile \
+            --max-icons-classes 100 \
+            --min-total-classes 3000 \
+            --min-app-classes 8 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # 签名指纹必须从**实际产物**现算：写死的常量在换钥 / 配错钥时会继续「证明」旧指纹。
+      - name: Generate release signature file（现算指纹，仅 release）
+        if: matrix.signatureProbe == 'release'
+        run: |
+          set -uo pipefail
+          APKSIGNER=$(command -v apksigner || true)
+          if [ -z "$APKSIGNER" ]; then
+            APKSIGNER=$(ls "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"/build-tools/*/apksigner 2>/dev/null | tail -1 || true)
+          fi
+          echo "apksigner=${APKSIGNER:-<未找到>}"
+          APK=$(ls dist/*.apk | head -1)
+          # 不启用 -e：先把 apksigner 的实际输出打出来，再决定；否则失败时只剩下我们自己的一句话。
+          RAW=$("$APKSIGNER" verify --print-certs "$APK" 2>&1 || true)
+          echo "--- apksigner output（前 8 行）---"
+          printf '%s\n' "$RAW" | head -8
+          FPRINT=$(printf '%s\n' "$RAW" | grep -oE '[0-9a-fA-F]{64}' | head -1 \
+            | tr '[:lower:]' '[:upper:]' | sed -E 's/(..)/\1:/g; s/:$//')
+          if [ -z "$FPRINT" ]; then
+            echo "::error title=signature::无法从 $APK 读出签名指纹（见上面的 apksigner 输出）"
+            exit 1
+          fi
+          {
+            echo "variant=release"
+            echo "version=${{ needs.prepare.outputs.standardVersion }}"
+            echo "fingerprint=$FPRINT"
+          } > dist/signature.txt
+          cat dist/signature.txt
+
+      - name: Generate beta signature file（现算指纹，仅 debug）
+        if: matrix.signatureProbe == 'beta'
+        run: |
+          set -uo pipefail
+          APKSIGNER=$(command -v apksigner || true)
+          if [ -z "$APKSIGNER" ]; then
+            APKSIGNER=$(ls "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"/build-tools/*/apksigner 2>/dev/null | tail -1 || true)
+          fi
+          APK=$(ls dist/*.apk | head -1)
+          RAW=$("$APKSIGNER" verify --print-certs "$APK" 2>&1 || true)
+          printf '%s\n' "$RAW" | head -8
+          FPRINT=$(printf '%s\n' "$RAW" | grep -oE '[0-9a-fA-F]{64}' | head -1 \
+            | tr '[:lower:]' '[:upper:]' | sed -E 's/(..)/\1:/g; s/:$//')
+          if [ -z "$FPRINT" ]; then
+            echo "::error title=signature::无法从 $APK 读出 beta 签名指纹"
+            exit 1
+          fi
+          {
+            echo "variant=beta"
+            echo "version=${{ needs.prepare.outputs.standardVersion }}"
+            echo "fingerprint=$FPRINT"
+          } > dist/signature-beta.txt
+          cat dist/signature-beta.txt
+
+      - name: Upload artifact（APK，不打包）
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.apk
+          retention-days: 30
+          if-no-files-found: error
+          archive: false
+
+      - name: Upload artifact（signature.txt，不打包，仅 release）
+        if: matrix.signatureProbe == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/signature.txt
+          retention-days: 30
+          if-no-files-found: error
+          archive: false
+
+      - name: Upload artifact（signature-beta.txt，不打包，仅 debug）
+        if: matrix.signatureProbe == 'beta'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/signature-beta.txt
+          retention-days: 30
+          if-no-files-found: error
+          archive: false
+
+      # R8 崩溃栈还原材料：与 APK 同一次 run 归档，保留 30 天。
+      # `archive: false` 时 artifact 名 = 文件名，`mapping-<渠道>.txt` 不会互相覆盖。
+      - name: Upload artifact（mapping.txt，R8 变体）
+        if: matrix.id == 'release' || matrix.id == 'perfBeta'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/mapping-${{ matrix.id }}.txt
+          retention-days: 30
+          if-no-files-found: error
+          archive: false
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: [prepare, core, compile, package, lint-gate]
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # 取回 build 的产物。`@v8` 是 `archive: false` 的必要条件；
+      # `merge-multiple` 让它直接落在工作区根目录（不加会被放进以 artifact 命名的子目录，
+      # 下面的 `files:` 就找不到）。产物名就是文件名，取回来即 `Branchbase-<sv>.apk`。
+      # 只取发布需要的产物；`compiled-*` 是 compile→package 的中间交接物。
+      - name: Download APK artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: 'Branchbase-*'
+          merge-multiple: true
+
+      - name: Download signature artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: 'signature*'
+          merge-multiple: true
+
+      # 改动记录：锚定上一个**正式版**标签（排除 beta），逐条列出提交 + 完整对比链接。
+      # 原实现是 `git log -10`：没有链接、固定 10 条、且不知道上次发的是哪个版本。
+      #
+      # 2026-11-30 起发布页是**完整双语**（英文区 + 中文区各自含两类引用）：
+      # 英文区的逐条提交描述取自提交正文的 `EN:` 行，不做机器翻译；作者 @ 与贡献者：
+      # release-authors.tsv > noreply 邮箱 > GitHub API（--resolve-authors）。规则生效日之后的
+      # 提交缺这一行会在这里失败（exit 3），见 docs/specs/BUILD-NOTES.md §八。
+      - name: 生成改动记录（完整双语，锚定上一个正式版标签）
+        id: notes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          # 正文只含两个引用区；版本信息由最后一步追加到整页末尾
+          bash tools/build/release-notes.sh \
+            --repo "${{ github.repository }}" \
+            --tag "v${{ needs.prepare.outputs.versionName }}" \
+            --previous-pattern 'v*' \
+            --exclude-substring '-beta' \
+            --exclude-author 'github-actions[bot]' \
+            --require-en-since 2026-11-30 \
+            --en-map tools/build/release-en-summaries.tsv \
+            --resolve-authors \
+            --previous-out previous-tag.txt >> release-body.md
+          echo "previous=$(cat previous-tag.txt)" >> "$GITHUB_OUTPUT"
+          cat release-body.md
+
+      - name: 代码变更整合（生成源码包）
+        run: git archive --format=tar.gz -o "source-${{ needs.prepare.outputs.versionName }}.tar.gz" HEAD
+
+      # 附件清单由变体注册表生成（BUILD-NOTES §10.2 Phase 2）：APK → 签名指纹 → 源码包。
+      # 逐个 test -s 排在 action-gh-release **之前**是有意的：`fail_on_unmatched_files`
+      # 要到发布页已经建出来之后才失败；这里先拦，连发布页都不会建。
+      - name: 核对发布附件（清单由变体注册表生成）
+        env:
+          PUBLISH_FILES: ${{ needs.prepare.outputs.publishFiles }}
+        run: |
+          set -euo pipefail
+          missing=0
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            if [ ! -s "$file" ]; then
+              echo "::error::缺少发布附件：$file"
+              missing=1
+            fi
+          done <<< "$PUBLISH_FILES"
+          [ "$missing" -eq 0 ]
+          echo "✅ 发布附件（$(printf '%s\n' "$PUBLISH_FILES" | grep -c .) 个）："
+          printf '%s\n' "$PUBLISH_FILES"
+
+      - name: 类型判定发布（正式 Release）
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ needs.prepare.outputs.versionName }}
+          name: 正式版 / Stable · v${{ needs.prepare.outputs.versionName }}
+          body_path: release-body.md
+          # 不再拼接 GitHub 官方自动说明：它只有英文，会破坏「完整双语」。
+          # PR 分组的价值由脚本的提交清单覆盖（本项目多数改动直接推 main，官方那段常为空）。
+          # 分类配置 .github/release.yml 保留但当前不启用。
+          generate_release_notes: false
+          # ⚠️ 清单由 tools/build/variants.json 生成（不再是手写的 5 行 APK + 签名 + 源码包）：
+          # 加了变体只改注册表。`fail_on_unmatched_files` 仍保留 —— glob 一个都没匹配到时
+          # action-gh-release **默认仍算成功**（release 建出来了、附件一个没有、CI 全绿）；
+          # 正式版是用户实际下载的唯一来源，这种静默失败代价最大。上面的「核对发布附件」
+          # 已经先逐个 test -s 拦过一次，这里只是最后一道。
+          files: ${{ needs.prepare.outputs.publishFiles }}
+          fail_on_unmatched_files: true
+          prerelease: false
+          draft: false
+          # 正式版设为 latest（Beta 是 pre-release，不会抢占）
+          make_latest: true
+
+      # 版本信息排到整页末尾（在官方自动说明之后）
+      - name: 追加版本信息到发布页末尾
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ needs.prepare.outputs.versionName }}"
+          BODY=$(gh release view "$TAG" --repo "${{ github.repository }}" --json body -q .body)
+          {
+            printf '%s\n\n' "$BODY"
+            echo "---"
+            echo ""
+            echo "### Version info / 版本信息"
+            echo ""
+            echo "| Item / 项 | Value / 值 |"
+            echo "| --- | --- |"
+            echo "| Version / 版本 | \`$TAG\` |"
+            echo "| Version code / 版本码 | \`${{ needs.prepare.outputs.versionCode }}\` |"
+            echo "| Commit / 提交 | \`${{ needs.prepare.outputs.gitHash }}\` |"
+            echo "| Build time / 构建时间 | ${{ needs.prepare.outputs.buildTime }} |"
+            echo "| Signing / 签名 | Release 签名 / Release key |"
+          } > final-body.md
+          gh release edit "$TAG" --repo "${{ github.repository }}" --notes-file final-body.md
+          echo "✅ 版本信息已追加到发布页末尾"
+
+      # 附件数核对（**只报警，不阻断**）。理由与 build-beta.yml 同名步骤相同：
+      # GitHub 的 REST 接口被实测过会低报附件（列表端点返回空 assets，单体端点与发布页正常），
+      # 拿它做 exit 1 只会制造假红；真正的防线是上面那条 `fail_on_unmatched_files`。
+      - name: 核对发布附件数
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_FILES: ${{ needs.prepare.outputs.publishFiles }}
+        run: |
+          TAG="v${{ needs.prepare.outputs.versionName }}"
+          EXPECTED=$(printf '%s\n' "$PUBLISH_FILES" | grep -c .)
+          echo "期望附件（清单由变体注册表生成，$EXPECTED 个）："
+          printf '%s\n' "$PUBLISH_FILES"
+          echo "附件清单："
+          gh release view "$TAG" --repo "${{ github.repository }}" --json assets -q '.assets[].name'
+          N=$(gh release view "$TAG" --repo "${{ github.repository }}" --json assets -q '.assets | length' | tr -dc '0-9')
+          if [ "$N" != "$EXPECTED" ]; then
+            echo "::warning title=发布附件数异常::$TAG 期望 $EXPECTED 个附件（清单由变体注册表生成），接口返回 '${N:-取不到}' 个。⚠️ REST 接口有低报先例，请以发布页为准，不要据此判断构建失败"
+          else
+            echo "✅ 附件齐全（$N 个）"
+          fi
+
+  # 构建耗时汇总（节点级）：把本次 run 每个 job 的排队/运行时长写进 run 的 Summary。
+  # 它是**观测**不是门禁：API 抖动只跳过报表，不阻断发布；`always()` 保证失败/跳过的 run 也有表。
+  # 想看 Gradle task 级耗时，另开 `--profile`（见 docs/specs/BUILD-NOTES.md §九）。
+  timing:
+    runs-on: ubuntu-latest
+    needs: [prepare, core, compile, package, lint-gate, publish]
+    if: always()
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: 汇总构建耗时
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/build/ci-timing-report.py

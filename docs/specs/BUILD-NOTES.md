@@ -696,7 +696,14 @@ UTC+8 把它算进 2026-11-30 的截止线。
   mod / lint 都等它。`modLayer`（R8 变体 `rel`、其余 `dbg`）由 `variant-matrix.py` 生成，int 腿按它取模块层交接物，
   不在 YAML 里手写变体名；两个模块层 tgz 都带项目级 `.gradle`，**不能叠着解包**（会互相覆盖执行历史）。
   换图前的原样副本留在 `build-beta-legacy.yml`（仅 workflow_dispatch），新图连续绿 2–3 次后删。
-  正式版 `build-release.yml` 等 Beta 稳定后照搬（它要正式密钥、只能手动触发，搬完第一次正式发版才算实跑）。
+  **实测**（同一提交 `bf323d8` 连跑两次，run 49167535019 attempt 1 / 2）：首轮 541s（`1 lint` 196s、`2 int` 156–184s、
+  `3 pkg perfBeta` 215s、`4 publish` 33s），4 个 APK + 签名一次发布；重跑 `2 int` 72–89s（`:app` 的 ksp + compile 命中缓存）、
+  `3 pkg perfBeta` 64s、`1 lint` 64s，关键路径约 4 分钟 —— 535 的时间戳改动让「同一提交重跑」快了一倍左右，
+  换一个提交仍要从头编译。首轮墙钟与换图前同一档（480–586s）：换图买的是直观与隔离，不是速度。
+  正式版 `build-release.yml` 在 Beta 连续两轮绿之后照搬（versionCode 539）：同样加模块层、int 腿取模块层交接物、
+  `1 lint` 跑 release 与 perfBeta 两条；正式版特有的 keystore 注入 / 签名文件 / 源码包 / 改动记录一律没动。
+  它要正式密钥、只能手动触发，**这次只做了静态校验**，第一次正式发版才算实跑；回退副本 `build-release-legacy.yml`
+  留到那次之后删。
 
 ---
 

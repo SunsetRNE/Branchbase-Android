@@ -1,11 +1,16 @@
 name: Build Release (正式版)
 
-# 正式版：五段流水线（手动 workflow_dispatch 触发）—— 跑**全面测试矩阵**全部 5 条腿
-#   ① prepare —— i18n 门禁 + 钉住版本参数 + 环境准备 / 检索资产 / 判定缓存命中
-#   ② core    —— Rust 核心 .so（core/** 未改则命中缓存）
-#   ③ compile —— 编译节点矩阵（release + beta 签名的四个渠道），只编译不打包
-#   ④ package —— 合并打包矩阵：dex / 资源链接 / 签名 / 出 APK（release 签名材料只在这一段注入）
-#   ⑤ publish —— 收集产物 / 完整双语发布页 / 类型判定发布（正式 Release）/ 代码变更整合（源码包）
+# 正式版：手动 workflow_dispatch 触发 —— 跑**全面测试矩阵**全部 5 条腿
+#
+# versionCode 539 起与 Beta 同一套波次图（名字前缀 = 第几波）：
+#   1 meta            i18n 门禁 + 钉住版本参数 + 环境准备 / 检索资产 / 判定缓存命中
+#   1 core            Rust 核心 .so（core/** 未改则命中缓存）
+#   1 mod dbg / rel   模块层先编一次（每个 build type 一个节点），int 腿里模块任务直接 UP-TO-DATE
+#   1 lint            lintVital 门禁（release 与 perfBeta 两条都跑）；与 int / pkg 并行，只有 publish 等它
+#   2 int  ×5         集成节点矩阵（release + beta 签名的四个渠道）：只编 :app，不打包、不签名
+#   3 pkg  ×5         打包节点矩阵：dex / 资源链接 / 签名 / 出 APK（release 签名材料只在这一段注入）
+#   4 publish         收集产物 / 完整双语发布页 / 类型判定发布（正式 Release）/ 代码变更整合（源码包）
+# 换图前的原样副本在 build-release-legacy.yml（同样手动触发；两者别同时跑）。
 # 时间基准固定 UTC+8（runner 默认是 UTC）：版本时间戳 / 发布页日期 / 提交日期截止线
 # 一律按 +08:00 计算，不跟随 runner 或提交者本地时区。规则见 docs/specs/BUILD-NOTES.md §八。
 env:
@@ -22,6 +27,7 @@ on:
 
 jobs:
   prepare:
+    name: 1 meta
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -101,8 +107,9 @@ jobs:
         with:
           gradle-cache-read-only: 'false'
 
-  # ① core —— Rust 核心 .so（与 beta 同一条缓存键，只含 core/**）
+  # Rust 核心 .so（与 beta 同一条缓存键，只含 core/**）
   core:
+    name: 1 core
     runs-on: ubuntu-latest
     needs: prepare
     timeout-minutes: 30
@@ -137,16 +144,57 @@ jobs:
           if-no-files-found: error
           archive: false
 
-  # ② compile —— 编译节点矩阵（release + beta 签名的四个渠道）
-  #    每个 job 只做「编译 + 资源合并 + 合并 jniLibs」，不打包、不签名；
-  #    产物进 Gradle 构建缓存，供 package 节点复用。
+  # 模块层：每个 build type 一个节点（不是每个模块一个 —— 固定开销会乘以模块数）。
+  # 任务清单由 lab-node 从 settings.gradle.kts 推导，不写死模块名。
+  # 为什么只编 `compile<BT>Kotlin`、不用库的 `assemble<BT>`：`:app` 的 `.so` 打包护栏按**任务名**判断
+  # 「这次是不是要出 APK」，任何 `assemble*` 都会命中，而模块层节点手里没有 `.so` → 配置期直接报错。
+  mod-dbg:
+    name: 1 mod dbg
+    runs-on: ubuntu-latest
+    needs: prepare
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: mod
+          module-build-type: Debug
+          upload: mod-dbg.tgz
+          git-hash: ${{ needs.prepare.outputs.gitHash }}
+          build-time: ${{ needs.prepare.outputs.buildTime }}
+          standard-version: ${{ needs.prepare.outputs.standardVersion }}
+
+  mod-rel:
+    name: 1 mod rel
+    runs-on: ubuntu-latest
+    needs: prepare
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: mod
+          module-build-type: Release
+          upload: mod-rel.tgz
+          git-hash: ${{ needs.prepare.outputs.gitHash }}
+          build-time: ${{ needs.prepare.outputs.buildTime }}
+          standard-version: ${{ needs.prepare.outputs.standardVersion }}
+
   # lint 门禁（versionCode 536 起挪出打包腿）：打包腿用 `-x lintVital<变体>` 排除它（及其独占的分析任务），
-  # 这里显式跑同一条任务（正式版发两个 R8 变体：release 与 perfBeta，两条都跑）。它与 compile / package 并行
-  # （不需要 .so、不需要 compile 交接物、不接触 keystore），只有 `publish` 的 needs 里有它（`package` 不等它，
+  # 这里显式跑同一条任务（正式版发两个 R8 变体：release 与 perfBeta，两条都跑）。它与 int / pkg 并行
+  # （不需要 .so、不需要交接物、不接触 keystore），只有 `publish` 的 needs 里有它（`package` 不等它，
   # versionCode 537 起）—— 门禁语义不变（lint 红 → 不发版）。
   # ⚠️ 试过 `lint { checkReleaseBuilds = false }`：AGP 那样**根本不创建** `lintVital<变体>` 任务，独立 job 就没东西可跑。
   lint-gate:
-    name: lint-gate · release
+    name: 1 lint
     runs-on: ubuntu-latest
     needs: [prepare]
     timeout-minutes: 20
@@ -170,10 +218,12 @@ jobs:
           BRANCHBASE_DEFAULT_FONT: ${{ inputs.default_font || 'system' }}
         run: bash tools/build/assemble.sh :app:lintVitalStandardRelease :app:lintVitalStandardPerfBeta
 
+  # 集成节点矩阵（release + beta 签名的四个渠道）：每个 job 只做「编译 :app + 资源合并 + 合并 jniLibs」，
+  # 不打包、不签名；产物连同模块层一起打成交接物，供下一波 pkg 节点复用。
   compile:
-    name: compile · ${{ matrix.id }}
+    name: 2 int ${{ matrix.id }}
     runs-on: ubuntu-latest
-    needs: [prepare, core]
+    needs: [prepare, core, mod-dbg, mod-rel]
     timeout-minutes: 30
     permissions:
       contents: read
@@ -185,6 +235,22 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+
+      # 模块层交接物（versionCode 539）：只还原这条腿对应的那一层 —— 两个 tgz 都带项目级 `.gradle`
+      # （任务执行历史），叠着解包会互相覆盖，等于没还原。`modLayer` 由注册表生成（R8 变体 rel，其余 dbg）。
+      - name: Download 模块层交接物
+        uses: actions/download-artifact@v8
+        with:
+          name: mod-${{ matrix.modLayer }}.tgz
+          path: /tmp/node
+
+      # 放在备环境之前：项目级 .gradle 与 ~/.gradle 是两套，先后不影响正确性，
+      # 但先解包能保证配置阶段看到的就是模块层留下的状态。
+      - name: Restore 模块层交接物
+        run: |
+          set -euo pipefail
+          tar -xzf /tmp/node/mod-${{ matrix.modLayer }}.tgz -C .
+          echo "已还原模块层：mod-${{ matrix.modLayer }}.tgz"
 
       - uses: ./.github/actions/setup-branchbase-env
         with:
@@ -252,10 +318,10 @@ jobs:
           archive: false
           if-no-files-found: error
 
-  # ③ package —— 合并打包节点矩阵：dex / 资源链接 / 签名 / 出 APK。
-  #    release 的 keystore 只在这一段注入（编译节点不接触签名材料）。
+  # 打包节点矩阵：dex / 资源链接 / 签名 / 出 APK。
+  # release 的 keystore 只在这一段注入（集成节点不接触签名材料）。
   package:
-    name: package · ${{ matrix.id }}
+    name: 3 pkg ${{ matrix.id }}
     runs-on: ubuntu-latest
     # 不等 `lint-gate`（versionCode 537 起）：发版由 `publish` 等 lint-gate 拦住，这条腿照跑。
     needs: [prepare, core, compile]
@@ -449,8 +515,9 @@ jobs:
           archive: false
 
   publish:
+    name: 4 publish
     runs-on: ubuntu-latest
-    needs: [prepare, core, compile, package, lint-gate]
+    needs: [prepare, core, package, lint-gate]
     timeout-minutes: 20
     permissions:
       contents: write

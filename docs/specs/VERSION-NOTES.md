@@ -287,6 +287,12 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    （lab 实测 `task 'lintVitalStandardPerfBeta' not found in project ':app'`），独立 job 没东西可跑；构建逻辑保持默认。
    见 `BUILD-NOTES.md` §9.5。
 
+㉑ **正式版流水线换成波次图**（2026-12-14，versionCode 539）：Beta 新图连续两轮绿（首轮 + 同一提交重跑）之后，
+   `build-release.yml` 照搬同一套图：`1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×5` →
+   `3 pkg ×5` → `4 publish`。正式版特有的没动：release 腿的 keystore 注入、签名文件、源码包、锚定上一个正式版标签的
+   改动记录。回退副本 `build-release-legacy.yml`（同样手动触发，两者别同时跑）。**只做了静态校验**（YAML / needs /
+   bash -n），第一次正式发版才算实跑。Beta 新图实测见 `BUILD-NOTES.md` §9.5：首轮 541s，重跑关键路径约 4 分钟。
+
 ⑳ **Beta 发版流水线换成波次图（Compile Lab 合进发版）**（2026-12-14，versionCode 538，用户裁决）：
    `build-beta.yml` 改成 `1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×4` → `3 pkg ×4` → `4 publish`：
    新增模块层节点（每个 build type 一个，int 腿里模块任务直接 UP-TO-DATE）、打包矩阵合成 4 条腿、两段式发布合成一段
@@ -3043,7 +3049,10 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：538 → 424）
+## 三、`versionCode` 流水（当前：539 → 424）
+
+- **539**：**正式版流水线换成波次图** —— 与 Beta（538）同构，留 `build-release-legacy.yml` 作手动回退；只做了静态校验。
+  **只 +1**：不动 `versionName`。见 §二 2.1.5 ㉑。
 
 - **538**：**Beta 发版流水线换成波次图** —— 新增 `1 mod dbg` / `1 mod rel` 模块层节点，打包矩阵合成 4 条腿，
   两段式发布合成一段；留 `build-beta-legacy.yml`（仅手动触发）作回退。**只 +1**：不动 `versionName`。见 §二 2.1.5 ⑳。
