@@ -82,10 +82,15 @@ versionCode=103      # 工程版本码（整数，每次发布递增）
 |------------------|------|------|
 | `ENGINEERING_VERSION` | 工程版本号 | `1.0.3` |
 | `STANDARD_VERSION` | 标准版本号 | `1.0.3-20260902-2226-a1b2c3d` |
-| `BUILD_TIME` | 构建时间（年月日-时分，Asia/Shanghai） | `20260902-2226` |
+| `BUILD_TIME` | **HEAD 的提交时间**（年月日-时分，Asia/Shanghai；versionCode 535 起，不再取运行时刻） | `20260902-2226` |
 | `GIT_HASH` | 七位 git 哈希 | `a1b2c3d` |
 
 - 时间格式：`yyyyMMdd-HHmm`（固定 Asia/Shanghai 时区，避免本地与 CI 差异）
+- 时间戳由 `tools/build/build-stamp.sh --time` 给出（`TZ=UTC-8 git log -1 --format=%cd --date=format-local:…`）；
+  `assemble.sh` 与三条 workflow 的版本参数步骤都走它。**为什么不是运行时刻**：这三个字段进 `BuildConfig`，
+  而 BuildConfig 是 `:app` Kotlin 编译与 R8 的输入 —— 运行时刻每次都变，这三步每次必然重跑
+  （2026-12-14 lab 实测，缓存全在的热跑里 `2 int` 仍执行 generateBuildConfig → ksp → compile）。
+  局限：`GIT_HASH` 仍是提交哈希，换一个提交（哪怕只改文档）BuildConfig 照样变，跨提交复用要另做决定。
 - 哈希：`git rev-parse --short=7 HEAD`（失败回退 `unknown`）
 
 ### 3. Android `versionName` / `versionCode`
@@ -337,7 +342,8 @@ ping 通 ≠ HTTP 能下（ICMP 被禁或走 CDN 的镜像上两者没有稳定�
 而 `env-detect.sh` 的 7 项判定里根本没有它。同一支 aapt2 两边配置还相反：本地 `gradle.properties:31`
 关掉 daemon（proot 起不来），CI 由 `assemble.sh:58-62` 显式打开。
 
-**6. 版本参数注入与产物命名的衔接。** `assemble.sh:26-33` 算出唯一的 `standardVersion`（`TZ=Asia/Shanghai`），
+**6. 版本参数注入与产物命名的衔接。** `assemble.sh:26-33` 算出唯一的 `standardVersion`（`TZ=Asia/Shanghai`；
+时间戳取 HEAD 提交时间，见 §二 的 `BUILD_TIME` 行），
 `:35-40` 导出、`:43-51` 写 `$GITHUB_OUTPUT`。Gradle 侧只消费其中两个 —— `BRANCHBASE_BUILD_TIME`
 （`app/build.gradle.kts:36-37`）与 `BRANCHBASE_GIT_HASH`（`:46-47`）；**必须由脚本注入**是因为配置阶段
 不能起外部进程（`gradle.properties:17` 开着配置缓存），`git rev-parse` 会直接打挂它，IDE 直连构建只能
@@ -667,6 +673,12 @@ UTC+8 把它算进 2026-11-30 的截止线。
   对照 533 Build Beta 同样两条腿的关键路径（version 9s → core 43s → compile 约 3m03s → package-perf 4m34s → publish-perf 8s）
   约 8m46s：**拆细没有让墙钟变短**（多出三段 job 启动 + tar 交接；`core` 与模块层并行抵掉一部分），
   换来的是失败隔离（`3 pkg` / `4 verify` 单独重跑，不重跑上游）和图上好点。
+- **R8 变体的打包腿里有一道从没记过的 `lintVital`**（2026-12-14 实测）：`assembleStandardPerfBeta` /
+  `assembleStandardRelease` 会带上 `lintVital<变体>`（AGP 默认 `lint.checkReleaseBuilds = true`），debug / dev / trial 不带。
+  lab 的 `3 pkg perf` 里约 2 分钟（`lintVitalAnalyzeStandardPerfBeta` 56s + `lintVitalStandardPerfBeta` 31s +
+  库模块的 `lintVitalAnalyzeRelease` 30s）；**发版 workflow 的 `package-perf` 腿同样有**（Beta 534：81s + 41s + 30s + 13s
+  ≈ 2.7 分钟）。仓库里没有任何 lint 配置（无 `lint { }`、无 baseline、CI 无 lint job），所以它现在是唯一一道 lint 门禁，
+  而且只挂在发版路径上。怎么处理待裁决（关掉 / 挪成 CI 独立 job / 只留正式版）。
 
 ---
 

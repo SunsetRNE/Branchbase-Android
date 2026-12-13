@@ -126,12 +126,12 @@ fi
 
 # ── 钉住构建时间戳（只给「编译 / 单测」用）──
 #
-# `app/build.gradle.kts` 的 `buildTimestamp()` 默认取**当前时间**注入
-# `BuildConfig.STANDARD_VERSION`，而 BuildConfig 是 Kotlin 编译的输入 —— 于是本机每次构建都会
-# 重跑 `:app:generateStandardDebugBuildConfig` → `:app:kspStandardDebugKotlin` → `:app:compileStandardDebugKotlin`
-# （实测：源码零改动也要 4m44s–5m31s）。迭代时把时间戳钉在 HEAD 的提交时间上，BuildConfig 不再变，
+# `BuildConfig.STANDARD_VERSION` 带构建时间戳，而 BuildConfig 是 Kotlin 编译的输入 —— 时间戳一变，
+# `:app:generateStandardDebugBuildConfig` → `:app:kspStandardDebugKotlin` → `:app:compileStandardDebugKotlin`
+# 就全重跑（实测：源码零改动也要 4m44s–5m31s）。把时间戳钉在 HEAD 的提交时间上，BuildConfig 不再变，
 # 增量 / UP-TO-DATE 才有机会生效。
-# ⚠️ 打 APK 的那几次**不钉**（`pins=0`）：APK 名字里的时间戳必须刷新（PLAN.md §三）。
+# versionCode 535 起 `assemble.sh` 默认就取提交时间（`tools/build/build-stamp.sh`），这里的钉住成了
+# 「显式重申」；`pins=0` 的那几次只是不导出变量，交给 `assemble.sh` 自己取同一个提交时间。
 pin_build_time() {
   BRANCHBASE_GIT_HASH="${BRANCHBASE_GIT_HASH:-$(git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)}"
   BRANCHBASE_BUILD_TIME="${BRANCHBASE_BUILD_TIME:-$(TZ=UTC-8 git log -1 --format=%cd --date=format-local:%Y%m%d-%H%M 2>/dev/null || echo 00000000-0000)}"
@@ -146,7 +146,7 @@ for r in "${runs[@]}"; do
   if [ "${pins[$i]}" = 1 ]; then
     echo "  · $r（钉住时间戳）"
   else
-    echo "  · $r（时间戳取当前，APK 需要）"
+    echo "  · $r（时间戳由 assemble.sh 取提交时间）"
   fi
   i=$((i+1))
 done

@@ -71,8 +71,8 @@ jobs:
           V=$(grep '^versionName=' version.properties | cut -d= -f2 | tr -d '[:space:]')
           C=$(grep '^versionCode=' version.properties | cut -d= -f2 | tr -d '[:space:]')
           H=$(git rev-parse --short=7 HEAD)
-          # UTC-8 是 POSIX 对 UTC+8 的写法（符号相反），不依赖 runner 是否装了 tzdata
-          T=$(TZ=UTC-8 date +%Y%m%d-%H%M)
+          # 构建时间 = HEAD 的提交时间（与两条发版 workflow 同一套），见 tools/build/build-stamp.sh
+          T=$(tools/build/build-stamp.sh --time)
           S="${V}-${T}-${H}"
           {
             echo "versionName=$V"

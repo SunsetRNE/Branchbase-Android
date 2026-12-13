@@ -45,8 +45,12 @@ fi
 #
 # **允许外部钉住**（2026-11-24：渠道矩阵把四个变体拆成多个 job，各自算一次时间戳就会差一分钟，
 # APK 名字对不上、发布页挂不上）。矩阵流水线因此先算一次，再经环境变量下发给每个 leg。
+#
+# 时间戳取 **HEAD 的提交时间**（versionCode 535 起；此前取运行时刻）：BuildConfig 带它，
+# 运行时刻每次都变 → `:app` 编译与 R8 每次必然重跑；提交时间让同一个提交重跑时 BuildConfig 逐字相同。
+# 取不到 git（不是仓库 / 没有提交）才退回运行时刻。理由与局限见 tools/build/build-stamp.sh。
 GIT_HASH="${BRANCHBASE_GIT_HASH:-$(git rev-parse --short=7 HEAD 2>/dev/null || echo "unknown")}"
-BUILD_TIME="${BRANCHBASE_BUILD_TIME:-$(date +%Y%m%d-%H%M)}"
+BUILD_TIME="${BRANCHBASE_BUILD_TIME:-$(tools/build/build-stamp.sh --time 2>/dev/null || date +%Y%m%d-%H%M)}"
 STANDARD_VERSION="${BRANCHBASE_STANDARD_VERSION:-${VERSION_NAME}-${BUILD_TIME}-${GIT_HASH}}"
 
 # ── ① 注入环境变量（build.gradle.kts 优先读取）──

@@ -275,6 +275,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `assembleStandardPerfBeta` 单独跑通（`com.branchbase.perf` / 标签 `Branchbase perf` / 19,092,456 B / 16m28s）。
    `onnx` / `mlkit` 的 flavor、模块与注册表条目是 B3 / B4，本单不加。
 
+⑰ **构建时间戳从「运行时刻」改成「HEAD 提交时间」**（2026-12-14，versionCode 535，用户批准）：
+   `BUILD_TIME` / `STANDARD_VERSION` / `GIT_HASH` 会写进 `BuildConfig`，而 BuildConfig 是 `:app` Kotlin 编译与 R8 的输入 ——
+   运行时刻每次都变，`generateBuildConfig → ksp → compileStandard* Kotlin` 与下游 R8 每次必然重跑（lab 热跑实测：
+   `2 int` 仍执行这三步，`3 pkg perf` 仍执行 275 个任务含 `minifyStandardPerfBetaWithR8`）。
+   新增 `tools/build/build-stamp.sh`（`--time` / `--hash`），`assemble.sh` 与三条 workflow（build-beta / build-release /
+   compile-lab）的版本参数步骤统一走它；取不到 git 才退回运行时刻。
+   **影响**：APK 名、发版 tag、发布页「Build time」、关于页「构建时间」显示的是提交时间而不是构建时刻；同一个提交重跑时
+   这些值逐字相同。**局限**：`GIT_HASH` 仍是提交哈希，换一个提交（哪怕只改文档）BuildConfig 照样变，跨提交复用要另做决定
+   （会牵动发版 tag / 附件名的唯一性）。不经 `assemble.sh` 直接跑 gradlew（IDE）时仍取当前时间 —— 配置阶段不能起外部进程
+   （见 `BUILD-NOTES.md` §六.6）。设计见 `BUILD-NOTES.md` §二 `BUILD_TIME` 行。
+
 ⑯ **实验性拆节点流水线 `compile-lab.yml`**（2026-12-14，versionCode 534，用户裁决「先拆 job」）：
    把「编译 → 打包」拆成四波节点，用来量「拆细之后墙钟 / 失败隔离 / 重跑成本各变成什么」，再决定要不要搬进两条发版 workflow：
    第 1 波 `1 meta` / `1 core` / `1 mod dbg` / `1 mod rel`（版本参数 / Rust `.so` / 库模块层 —— **每个 build type 一个节点**，
@@ -3007,7 +3018,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：534 → 424）
+## 三、`versionCode` 流水（当前：535 → 424）
+
+- **535**：**构建时间戳改取 HEAD 提交时间** —— 新增 `tools/build/build-stamp.sh`，`assemble.sh` 与三条 workflow
+  （build-beta / build-release / compile-lab）的版本参数步骤统一走它；`BuildConfig` 在同一提交重跑时逐字相同。
+  **只 +1**：不动 `versionName`。见 §二 2.1.5 ⑰。
 
 - **534**：**实验性拆节点流水线 `compile-lab.yml`** —— 模块层 → 集成 → 打包 → 核对 四波节点（非发布；手动触发或 push `lab/**`）；
   节点体抽成 `.github/actions/lab-node`，交接打包抽成 `tools/build/pack-build-state.sh`；两条发版 workflow 一行未动。

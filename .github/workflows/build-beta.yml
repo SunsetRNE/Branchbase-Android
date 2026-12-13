@@ -57,8 +57,9 @@ jobs:
           V=$(grep '^versionName=' version.properties | cut -d= -f2 | tr -d '[:space:]')
           C=$(grep '^versionCode=' version.properties | cut -d= -f2 | tr -d '[:space:]')
           H=$(git rev-parse --short=7 HEAD)
-          # UTC-8 是 POSIX 对 UTC+8 的写法（符号相反），不依赖 runner 是否装了 tzdata
-          T=$(TZ=UTC-8 date +%Y%m%d-%H%M)
+          # 构建时间 = HEAD 的提交时间（versionCode 535 起；此前取运行时刻）——
+          # BuildConfig 带它，运行时刻每次都变 → `:app` 编译与 R8 每次必然重跑。见 tools/build/build-stamp.sh
+          T=$(tools/build/build-stamp.sh --time)
           S="${V}-${T}-${H}"
           {
             echo "versionName=$V"
