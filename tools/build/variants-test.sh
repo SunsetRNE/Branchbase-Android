@@ -58,6 +58,11 @@ for name, stem in want.items():
 PY
 rm -f /tmp/variants-compile-stable.json
 
+# 模块层交接物（versionCode 538）：R8 变体走 Release 模块层，其余走 Debug。
+python3 tools/build/variant-matrix.py --target compile --workflow stable \
+  | python3 -c 'import json,sys; jobs={j["id"]:j for j in json.load(sys.stdin)["include"]}; assert {k: v["modLayer"] for k, v in jobs.items()} == {"release":"rel","perfBeta":"rel","debug":"dbg","dev":"dbg","trial":"dbg"}, {k: v.get("modLayer") for k, v in jobs.items()}' \
+  || fail "modLayer 不符合预期（R8 变体 rel，其余 dbg）"
+
 # APK 输出目录：有 edition flavor 之后 = <edition>/<buildType>（standard/release …）。
 python3 tools/build/variant-matrix.py --target package --workflow stable \
   | python3 -c 'import json,sys; jobs={j["id"]:j for j in json.load(sys.stdin)["include"]}; assert jobs["release"]["outDir"]=="standard/release"; assert jobs["perfBeta"]["outDir"]=="standard/perfBeta"' \

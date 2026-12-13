@@ -4,7 +4,7 @@ description: '实验流水线 compile-lab.yml 的节点体：还原上一段交�
 # 为什么抽成复合动作：实验流水线把「编译 → 打包」拆成 模块层 / 集成 / 打包 三类节点共十二条腿，
 # 每条腿的步骤逐字相同（还原交接物 → 备环境 → 下载 .so → Gradle → 打包上传）。
 # 逐条抄十二遍的话，改一处要改十二处；抽到这里后加一个变体只多两行 `with:`。
-# 它只被 compile-lab.yml 用；两条发版 workflow 不碰。
+# 它被 compile-lab.yml 用；versionCode 538 起 build-beta.yml 的模块层节点（1 mod dbg / 1 mod rel）也用它。
 #
 # ⚠️ 调用它的 job 必须先 `actions/checkout@v5`：本地 action（`uses: ./…`）相对**工作区**解析，
 # 仓库不在工作区里时它自己还没被执行就已经找不到 action.yml（首次试跑就栽在这里）。

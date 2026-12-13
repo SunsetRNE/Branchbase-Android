@@ -287,6 +287,14 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    （lab 实测 `task 'lintVitalStandardPerfBeta' not found in project ':app'`），独立 job 没东西可跑；构建逻辑保持默认。
    见 `BUILD-NOTES.md` §9.5。
 
+⑳ **Beta 发版流水线换成波次图（Compile Lab 合进发版）**（2026-12-14，versionCode 538，用户裁决）：
+   `build-beta.yml` 改成 `1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×4` → `3 pkg ×4` → `4 publish`：
+   新增模块层节点（每个 build type 一个，int 腿里模块任务直接 UP-TO-DATE）、打包矩阵合成 4 条腿、两段式发布合成一段
+   （4 个 APK 一次发，去掉 `package-perf` / `publish-perf`）。门禁位置不动（apk-stats / 签名 / mapping 仍在 pkg 腿），
+   不另加 `verify` 节点。`variant-matrix.py` 的 compile 条目新增 `modLayer`（R8 变体 `rel`、其余 `dbg`），
+   `variants-test.sh` 加了对应钉子。换图前的原样副本留在 `build-beta-legacy.yml`（仅手动触发）作回退。
+   正式版等 Beta 连续绿 2–3 次后照搬。见 `BUILD-NOTES.md` §9.5。
+
 ⑲ **lint-gate 只卡发版、不卡打包腿**（2026-12-14，versionCode 537）：536 的实测里 lint-gate 独立跑要 231s，比
    compile·perfBeta（160s）慢，`package-perf` 等它多花约 70s。537 起 `package-perf`（beta）与 `package`（正式版）的
    `needs` 去掉 `lint-gate`，只有 `publish` 等它 —— lint 红照样不发版，打包腿照跑（APK 留在 run 里可查）。
@@ -3035,7 +3043,10 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：537 → 424）
+## 三、`versionCode` 流水（当前：538 → 424）
+
+- **538**：**Beta 发版流水线换成波次图** —— 新增 `1 mod dbg` / `1 mod rel` 模块层节点，打包矩阵合成 4 条腿，
+  两段式发布合成一段；留 `build-beta-legacy.yml`（仅手动触发）作回退。**只 +1**：不动 `versionName`。见 §二 2.1.5 ⑳。
 
 - **537**：**lint-gate 只卡发版、不卡打包腿** —— `package-perf` / `package` 的 `needs` 去掉 `lint-gate`（`publish` 仍等）。
   **只 +1**：不动 `versionName`。见 §二 2.1.5 ⑲。

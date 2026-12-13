@@ -689,6 +689,14 @@ UTC+8 把它算进 2026-11-30 的截止线。
   （冷 / 热编译缓存差不多：这段耗时主要是 lint 分析本身要的编译与扫描，不是缓存冷不冷）。
   ⚠️ 先试的是 `lint { checkReleaseBuilds = false }`：**不行** —— AGP 那样根本不创建 `lintVital<变体>` 任务
   （lab 实测：`task 'lintVitalStandardPerfBeta' not found in project ':app'`），独立 job 没东西可跑。构建逻辑保持默认。
+- **发版 workflow 换成波次图**（versionCode 538，用户裁决「Compile Lab 合进 Beta 和正式版」）：`build-beta.yml` 的节点改成
+  `1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×4` → `3 pkg ×4` → `4 publish`，与 compile-lab 同一套。
+  三处与 lab 不同、是有意的：① 门禁（apk-stats / 签名 / mapping）留在每条 pkg 腿里，不另加 `verify` 节点（省 30–60s）；
+  ② 两段式发布合成一段 —— 4 个 APK 一次发，不再有 `package-perf` / `publish-perf`；③ `1 meta` 仍是 i18n 门禁排最前，
+  mod / lint 都等它。`modLayer`（R8 变体 `rel`、其余 `dbg`）由 `variant-matrix.py` 生成，int 腿按它取模块层交接物，
+  不在 YAML 里手写变体名；两个模块层 tgz 都带项目级 `.gradle`，**不能叠着解包**（会互相覆盖执行历史）。
+  换图前的原样副本留在 `build-beta-legacy.yml`（仅 workflow_dispatch），新图连续绿 2–3 次后删。
+  正式版 `build-release.yml` 等 Beta 稳定后照搬（它要正式密钥、只能手动触发，搬完第一次正式发版才算实跑）。
 
 ---
 

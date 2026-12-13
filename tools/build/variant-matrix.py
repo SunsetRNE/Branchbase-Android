@@ -245,6 +245,9 @@ def compile_entry(variant):
             f":app:merge{stem}Resources "
             f":app:merge{stem}JniLibFolders"
         ),
+        # 模块层交接物（versionCode 538）：R8 变体（release / perfBeta）用 Release 模块层，其余用 Debug。
+        # 集成腿按它下载 `mod-<modLayer>.tgz`，不在 YAML 里手写变体名。
+        "modLayer": "rel" if variant["buildType"] in ("release", "perfBeta") else "dbg",
     }
 
 
