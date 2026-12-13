@@ -49,7 +49,7 @@ ERROR_RE = re.compile(r'^e: file://(?P<path>[^:]+):(?P<line>\d+):\d+ (?P<msg>.*)
 def compile_once():
     """跑一次编译，返回 [(相对路径, 行号, 报错文本)]。"""
     p = subprocess.run(
-        ['./gradlew', ':app:compileDebugKotlin', '--offline'],
+        ['./gradlew', ':app:compileStandardDebugKotlin', '--offline'],
         cwd=ROOT, capture_output=True, text=True,
     )
     out = []

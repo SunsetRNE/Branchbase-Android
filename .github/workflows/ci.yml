@@ -158,12 +158,14 @@ jobs:
       # 只编译、不打包：打包需要 Rust 的 .so（由发版流水线构建）。
       # **一个 job 只编一个变体**：四个 Compose 编译塞进同一个 Gradle 进程会在代码生成阶段 OOM
       # （2026-11-24 实测）。其余渠道由下面的 android-variants 矩阵各自编译。
+      # 变体名带 edition 段（B1 起的 `edition` flavor 维度）：`:app` 是 standardDebug；
+      # 库模块不带 flavor 维度，`:translate` 仍是 testDebugUnitTest。
       - name: Kotlin 编译（debug）+ JVM 单测
         run: |
           set -o pipefail
           ./gradlew --console=plain \
-            :app:compileDebugKotlin \
-            :app:testDebugUnitTest \
+            :app:compileStandardDebugKotlin \
+            :app:testStandardDebugUnitTest \
             :translate:testDebugUnitTest
 
   # 其余渠道各自一个 job（矩阵）：每个 job 只编一个变体，峰值内存回到单变体水平。
@@ -183,16 +185,16 @@ jobs:
           # 由上面 `android` 那条腿写；release / perfBeta 拥有 **release 变体**的模块产物，
           # 改成只读就没人写那份缓存了（每次都要重编模块）。
           - channel: release
-            task: compileReleaseKotlin
+            task: compileStandardReleaseKotlin
             cacheReadOnly: 'false'
           - channel: dev
-            task: compileDevKotlin
+            task: compileStandardDevKotlin
             cacheReadOnly: 'true'
           - channel: trial
-            task: compileTrialKotlin
+            task: compileStandardTrialKotlin
             cacheReadOnly: 'true'
           - channel: perfBeta
-            task: compilePerfBetaKotlin
+            task: compileStandardPerfBetaKotlin
             cacheReadOnly: 'false'
     steps:
       - uses: actions/checkout@v5
@@ -227,14 +229,14 @@ jobs:
           gradle-cache-read-only: 'false'
 
       - name: 预编译 perfBeta（默认内存；下限只约束 R8，见上方注释）
-        run: ./gradlew --console=plain :app:compilePerfBetaKotlin
+        run: ./gradlew --console=plain :app:compileStandardPerfBetaKotlin
 
       - name: 实测下限（1536m / 512m）跑 R8 + baseline profile
         run: |
           set -o pipefail
           ./gradlew --console=plain --no-daemon --max-workers=1 --no-build-cache \
             -Dorg.gradle.jvmargs="-Xmx1536m -XX:+UseSerialGC -XX:MaxMetaspaceSize=512m" \
-            :app:minifyPerfBetaWithR8 :app:compilePerfBetaArtProfile 2>&1 | tee /tmp/r8-floor.log
+            :app:minifyStandardPerfBetaWithR8 :app:compileStandardPerfBetaArtProfile 2>&1 | tee /tmp/r8-floor.log
           grep -E "BUILD SUCCESSFUL|max heap space" /tmp/r8-floor.log || true
 
   rust:

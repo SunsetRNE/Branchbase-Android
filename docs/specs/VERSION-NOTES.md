@@ -254,6 +254,27 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    删掉会让 `check-i18n` 的「译文有默认语言里不存在的键」变红。
    钉子：`HomeStructureTest` 的「已删内容不许回来」加 `label_workbench` / `openGitPanel`。
 
+⑭ **本地机器翻译三 edition · B1 变体骨架**（2026-12-14，versionCode 532，用户裁决「规格与 B0 记录并入 B1 一起提交」）：
+   端侧机器翻译要做成三套编译期 edition（standard / onnx / mlkit），本单只落**骨架**：`app/build.gradle.kts` 加
+   `edition` flavor 维度（**只有 `standard`**），五个渠道的真实 Gradle 变体名变成 `standardDebug` / `standardRelease` /
+   `standardDev` / `standardTrial` / `standardPerfBeta`，任务名随之带 edition 段（`assembleStandardDebug`、
+   `:app:compileStandardDebugKotlin`、`:app:testStandardDebugUnitTest`、`packageStandardDebug`）；库模块不带 flavor 维度，
+   `:translate:testDebugUnitTest` 不变。规格（十一条裁决 D1–D11）与 B0 实测记录同批入库：
+   `docs/specs/local-translation-editions-design.md`、`review/local-mt-spike-2026-12-13.md`。
+   **行为零变化**：包名 / versionName / APK 文件名 / 桌面标签 / 渠道数 / 发布附件清单与改动前逐字相同 ——
+   桌面标签占位符拆成 `${appLabel}${channelLabel}`（standard 的 `appLabel` 仍是 `Branchbase`，渠道词挪进 `channelLabel`），
+   APK 名的 edition 段对 standard 为空；注册表五条只加 `gradleVariant`（D2：`id` 不变，两个发版 workflow 的 `--only` /
+   `--exclude` 与 `matrix.id` 判断不用改）、`outputSubdir` 改 `standard/<buildType>`、`modules` 补上滞后的 `:messages`；
+   `variant-matrix.py` 的任务词干改用 `gradleVariant`。
+   钉子：`variants-test.sh`（outDir / `assembleStandardPerfBeta` / compile 词干 / 非法 `gradleVariant` exit 2；条数 5 / 4 / 8 / 5 不变）、
+   `variant-matrix.py --check`、`check-i18n --min-coverage 100`。
+   实测（改动前 `assembleDebug` 与改动后 `assembleStandardDebug` 各打一次，钉住同一组构建参数）：出包 `com.branchbase.beta`、
+   versionName `2.1.5-…-4930af2-Beta`、标签 `Branchbase beta`；APK 名逐字相同、体积**逐字节相同**（36,468,893 B；
+   900 个 zip 条目里 899 个 CRC 相同，只有 `classes19.dex` +24 B —— `BuildConfig` 多了 `FLAVOR` / `FLAVOR_DIMENSIONS` 两个常量）；
+   `:app` 单测 1610 / 0 / 1、`:translate` 180 条（9 条中文方法名红测是本机已知噪声），与 531 基线一致；
+   `assembleStandardPerfBeta` 单独跑通（`com.branchbase.perf` / 标签 `Branchbase perf` / 19,092,456 B / 16m28s）。
+   `onnx` / `mlkit` 的 flavor、模块与注册表条目是 B3 / B4，本单不加。
+
 ④ **待复验 / 已知风险**：8 种译文全部是**机器翻译初稿**，未经母语者校对 —— 各语言的术语取舍与存疑条目在语料仓库
    `notes/<code>.md`；阿语 RTL 版式、非复数条目里带数量占位符的文案（俄 / 阿改写成「X: %1$s」式结构）、
    拼接片段（`suffix_*` / `label_*_short`）的真机效果均未逐条核对。繁体的用词取舍按用户裁决全权交给贡献者。
@@ -2956,7 +2977,13 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：531 → 424）
+## 三、`versionCode` 流水（当前：532 → 424）
+
+- **532**：**本地机器翻译三 edition · B1 变体骨架** —— `edition` flavor 维度（只有 `standard`）+ 注册表 `gradleVariant` /
+  `outputSubdir=standard/<buildType>` + 任务改名（`assembleStandard*` / `compileStandard*Kotlin` / `:app:testStandardDebugUnitTest` /
+  `packageStandard*`）+ 标签占位符 `${appLabel}${channelLabel}`；规格与 B0 记录同批入库；包名 / APK 名 / 桌面标签 / 附件清单逐字不变。
+  见 §二 2.1.5 ⑭。
+  **只 +1**：变体骨架，行为零变化（不动 `versionName`）。
 
 - **531**：**首页移除「工作台」入口** —— 「本机」块两行变一行（只留「本地仓库」），`DestRow` 的 `enabled` 参数
   随之删除；Git 工作台仍从仓库页 / 「设置 → 本地仓库」进入。见 §二 2.1.5 ⑬。

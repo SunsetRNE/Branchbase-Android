@@ -4,16 +4,16 @@
 # ## 为什么需要它
 #
 # 本机是 aarch64 proot + 约 1 GB 内存 + 构建单槽。一次完整验收
-# （5 个模块单测 + assembleDebug + assemblePerfBeta）实测 30 分钟以上；而迭代时真正需要的只有
+# （5 个模块单测 + assembleStandardDebug + assembleStandardPerfBeta）实测 30 分钟以上；而迭代时真正需要的只有
 # 「我改的代码能不能编过 + 相关单测绿」。**打包交给 CI**（每次 push 都会出 5 个变体），
 # 本地只在要装机 / 量性能时才打 APK。
 #
 # ## 用法
 #
-#   tools/build/fast-check.sh            # 只编译：:app:compileDebugKotlin（保留配置缓存）
+#   tools/build/fast-check.sh            # 只编译：:app:compileStandardDebugKotlin（保留配置缓存）
 #   tools/build/fast-check.sh --tests    # 再加「本次改动涉及的模块」的单测（按 git 推导）
-#   tools/build/fast-check.sh --apk      # 再加 :app:assembleDebug（要装机时才用）
-#   tools/build/fast-check.sh --perf     # 再加 :app:assemblePerfBeta（量性能时才用，R8 12–17 分钟）
+#   tools/build/fast-check.sh --apk      # 再加 :app:assembleStandardDebug（要装机时才用）
+#   tools/build/fast-check.sh --perf     # 再加 :app:assembleStandardPerfBeta（量性能时才用，R8 12–17 分钟）
 #   tools/build/fast-check.sh --all      # 完整验收：全部模块单测 + 两个 APK（分开跑）
 #   tools/build/fast-check.sh --print    # 只打印将要执行的任务，不跑
 #
@@ -22,7 +22,7 @@
 # - 一律通过 `android-build`（单槽 + aapt2 覆盖），**不要**在脚本里直接调 gradle；
 # - 迭代构建**保留配置缓存**（`org.gradle.configuration-cache=true`）；只有打 APK 时才加
 #   `--no-configuration-cache`，否则 APK 名字里的时间戳不刷新（见 PLAN.md §三）；
-# - `assembleDebug` 与 `assemblePerfBeta` **分开两次调用**（同一个 Gradle 进程里塞两个变体会在
+# - `assembleStandardDebug` 与 `assembleStandardPerfBeta` **分开两次调用**（同一个 Gradle 进程里塞两个变体会在
 #   Compose 代码生成 / R8 阶段 OOM，2026-11-24 实测）；
 # - `--tests` 的模块清单从 `settings.gradle.kts` 的 `include(":x")` 推导，再与本次改动求交；
 #   没有单测的模块（`:theme-api`）自动跳过。
@@ -66,7 +66,7 @@ modules=$(grep -oE '^[[:space:]]*include\(":[A-Za-z0-9_-]+"\)' settings.gradle.k
 # 模块 → 单测任务（没有单测的模块留空）
 test_task_of() {
   case "$1" in
-    app)            echo ":app:testDebugUnitTest" ;;
+    app)            echo ":app:testStandardDebugUnitTest" ;;
     editor)         echo ":editor:test" ;;
     joblogs)        echo ":joblogs:test" ;;
     downloader)     echo ":downloader:test" ;;
@@ -90,7 +90,7 @@ done
 
 runs=()          # 每次单槽调用一组参数
 pins=()          # 该次调用是否钉住构建时间戳（1 = 钉住，0 = 取当前时间）
-compile_run=(":app:compileDebugKotlin")
+compile_run=(":app:compileStandardDebugKotlin")
 runs+=("${compile_run[*]}"); pins+=(1)
 
 if [ "$want_all" = 1 ]; then
@@ -100,8 +100,8 @@ if [ "$want_all" = 1 ]; then
     [ -n "$t" ] && all_tests+=("$t")
   done
   runs+=("${all_tests[*]}"); pins+=(1)
-  runs+=(":app:assembleDebug --no-configuration-cache"); pins+=(0)
-  runs+=(":app:assemblePerfBeta --no-configuration-cache"); pins+=(0)
+  runs+=(":app:assembleStandardDebug --no-configuration-cache"); pins+=(0)
+  runs+=(":app:assembleStandardPerfBeta --no-configuration-cache"); pins+=(0)
 else
   if [ "$want_tests" = 1 ]; then
     tests=()
@@ -117,10 +117,10 @@ else
     fi
   fi
   if [ "$want_apk" = 1 ]; then
-    runs+=(":app:assembleDebug --no-configuration-cache"); pins+=(0)
+    runs+=(":app:assembleStandardDebug --no-configuration-cache"); pins+=(0)
   fi
   if [ "$want_perf" = 1 ]; then
-    runs+=(":app:assemblePerfBeta --no-configuration-cache"); pins+=(0)
+    runs+=(":app:assembleStandardPerfBeta --no-configuration-cache"); pins+=(0)
   fi
 fi
 
@@ -128,7 +128,7 @@ fi
 #
 # `app/build.gradle.kts` 的 `buildTimestamp()` 默认取**当前时间**注入
 # `BuildConfig.STANDARD_VERSION`，而 BuildConfig 是 Kotlin 编译的输入 —— 于是本机每次构建都会
-# 重跑 `:app:generateDebugBuildConfig` → `:app:kspDebugKotlin` → `:app:compileDebugKotlin`
+# 重跑 `:app:generateStandardDebugBuildConfig` → `:app:kspStandardDebugKotlin` → `:app:compileStandardDebugKotlin`
 # （实测：源码零改动也要 4m44s–5m31s）。迭代时把时间戳钉在 HEAD 的提交时间上，BuildConfig 不再变，
 # 增量 / UP-TO-DATE 才有机会生效。
 # ⚠️ 打 APK 的那几次**不钉**（`pins=0`）：APK 名字里的时间戳必须刷新（PLAN.md §三）。

@@ -22,7 +22,10 @@
     --exclude perfBeta --standard-version 2.0.1-20261205-0358-2fae744
 
 字段约定：
-  id            Gradle 变体名（也是任务名的词干：compileReleaseKotlin / assembleRelease）
+  id            注册表主键：发版 workflow 的 `--only` / `--exclude` 与 `matrix.id` 判断都用它。
+                **不再是任务名的词干**（B1 起任务词干用 gradleVariant）
+  gradleVariant 真实 Gradle 变体名（缺省 = id）：任务词干 —— compile<GradleVariant>Kotlin /
+                assemble<GradleVariant>（如 standardRelease / standardDebug）
   channel       人读渠道名（stable / beta / dev / test / perf，对应 channels 注册表）
   edition       产品版本（standard / lite / enterprise；未来加差异模块时用）
   buildType     debug / release / dev / trial / perfBeta（Gradle build type）
@@ -43,11 +46,14 @@
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = ROOT / "tools" / "build" / "variants.json"
+# gradleVariant：字母开头、只含字母数字（standardDebug / onnxRelease …）；拼错会让任务名悄悄变成另一个变体
+GRADLE_VARIANT_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*")
 REQUIRED = [
     "id",
     "channel",
@@ -78,6 +84,11 @@ def fail(message):
 
 def cap(name):
     return name[:1].upper() + name[1:]
+
+
+def gradle_variant(variant):
+    """任务词干用的真实 Gradle 变体名（缺省 = id）。"""
+    return variant.get("gradleVariant") or variant["id"]
 
 
 def load_registry(path):
@@ -190,6 +201,11 @@ def validate(data):
         subdir = variant["outputSubdir"]
         if not isinstance(subdir, str) or not subdir or ".." in subdir:
             fail(f"{where} outputSubdir 非法：{subdir}")
+        gradle_name = variant.get("gradleVariant")
+        if gradle_name is not None and (
+            not isinstance(gradle_name, str) or not GRADLE_VARIANT_RE.fullmatch(gradle_name)
+        ):
+            fail(f"{where} gradleVariant 非法：{gradle_name}（只认字母开头的字母数字，如 standardDebug）")
         workflows = variant["workflows"]
         if not isinstance(workflows, list) or not workflows:
             fail(f"{where} workflows 必须是非空数组")
@@ -215,6 +231,7 @@ def validate(data):
 
 
 def compile_entry(variant):
+    stem = cap(gradle_variant(variant))
     return {
         "id": variant["id"],
         "channel": variant["channel"],
@@ -224,9 +241,9 @@ def compile_entry(variant):
         "apkSuffix": variant["apkSuffix"],
         "signatureProbe": variant["signatureProbe"],
         "tasks": (
-            f":app:compile{cap(variant['id'])}Kotlin "
-            f":app:merge{cap(variant['id'])}Resources "
-            f":app:merge{cap(variant['id'])}JniLibFolders"
+            f":app:compile{stem}Kotlin "
+            f":app:merge{stem}Resources "
+            f":app:merge{stem}JniLibFolders"
         ),
     }
 
@@ -240,7 +257,7 @@ def package_entry(variant):
         "applicationId": variant["applicationId"],
         "apkSuffix": variant["apkSuffix"],
         "signatureProbe": variant["signatureProbe"],
-        "task": f"assemble{cap(variant['id'])}",
+        "task": f"assemble{cap(gradle_variant(variant))}",
         "outDir": variant["outputSubdir"],
     }
 

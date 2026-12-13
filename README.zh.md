@@ -117,11 +117,11 @@
 
 ```bash
 ./setup_android_env.sh            # ARM64 环境一键准备（判定 → 准备 → 持久化，脚本解耦）
-./gradlew assembleDebug           # APK（版本号尾部附加 -Beta）
+./gradlew assembleStandardDebug    # APK（版本号尾部附加 -Beta）
 cd core && cargo build --release  # 生成 libbranchbase_core.so
 ```
 
-单测：`./gradlew :app:testDebugUnitTest :translate:testDebugUnitTest` · `cd core && cargo test`。
+单测：`./gradlew :app:testStandardDebugUnitTest :translate:testDebugUnitTest` · `cd core && cargo test`。
 
 > 容器 / proot 环境先 `source tools/env/env.rc`（其中导出了 UTF-8 locale —— JVM 的文件名编码取自 locale，
 > 非 UTF-8 时**中文命名的测试方法会编译失败**，见 [`BUILD-NOTES.md`](docs/specs/BUILD-NOTES.md)）。

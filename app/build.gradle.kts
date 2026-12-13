@@ -118,8 +118,13 @@ android {
         targetSdk = 35
         versionCode = engineeringVersionCode
         versionName = standardVersion
-        // 渠道标签（不同包名的渠道并排安装时，桌面/最近任务里能区分）。默认 = 正式名。
+        // 桌面标签 = `${appLabel}${channelLabel}`（manifest 两处 `android:label`）。
+        // `appLabel` 归 edition flavor（standard 不覆盖 → 落到这里的正式名），`channelLabel` 归
+        // build type（渠道词：` beta` / ` dev` / ` test` / ` perf`；正式版为空）。
+        // 拆成两个占位符，是为了让 flavor 与 build type 各管一段、互不覆盖
+        // （规格 docs/specs/local-translation-editions-design.md §2）。
         manifestPlaceholders["appLabel"] = "Branchbase"
+        manifestPlaceholders["channelLabel"] = ""
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -172,7 +177,7 @@ android {
             // 全面测试矩阵（2026-11-24 起）：五个渠道**各自独立的 applicationId**，
             // 同一台设备可并排安装、数据与登录态互相隔离。Beta 不再占用正式版的包名。
             applicationIdSuffix = ".beta"
-            manifestPlaceholders["appLabel"] = "Branchbase beta"
+            manifestPlaceholders["channelLabel"] = " beta"
             // Beta 版：标准版本号尾部附加 "-Beta"
             versionNameSuffix = "-Beta"
             buildConfigField("boolean", "FRAME_WATCH_DEFAULT", "true")
@@ -225,7 +230,7 @@ android {
          * 已经装了稳定版的用户「换成一个新应用」。
          *
          * - 标签：`Branchbase beta` / `Branchbase perf` / `Branchbase dev` / `Branchbase test`
-         *   （manifest 的 `${appLabel}` 占位符）；
+         *   （manifest 的 `${appLabel}${channelLabel}` 占位符：渠道词在 `channelLabel` 里）；
          * - 依赖的 library 模块只有 debug/release 两套变体 → matchingFallbacks 指回 debug/release
          *   （dev/test 本质是 debug 的可区分副本）。
          */
@@ -234,7 +239,7 @@ android {
             // initWith 会把 debug 的签名与 FRAME_WATCH_DEFAULT 一起复制过来，这里只改渠道差异
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
-            manifestPlaceholders["appLabel"] = "Branchbase dev"
+            manifestPlaceholders["channelLabel"] = " dev"
             matchingFallbacks += listOf("debug")
         }
         /**
@@ -247,7 +252,7 @@ android {
             initWith(getByName("debug"))
             applicationIdSuffix = ".test"
             versionNameSuffix = "-test"
-            manifestPlaceholders["appLabel"] = "Branchbase test"
+            manifestPlaceholders["channelLabel"] = " test"
             matchingFallbacks += listOf("debug")
         }
 
@@ -265,11 +270,30 @@ android {
             buildConfigField("boolean", "FRAME_WATCH_DEFAULT", "true")
             // 独立包名：性能包与 Beta 包并排安装，才能在同一台机器上做「改前 / 改后」对比
             applicationIdSuffix = ".perf"
-            manifestPlaceholders["appLabel"] = "Branchbase perf"
+            manifestPlaceholders["channelLabel"] = " perf"
             // 依赖的 library 模块只有 debug/release 两套变体，这里指回去
             matchingFallbacks += listOf("release")
         }
     }
+
+    // ── edition 维度（本地机器翻译三 edition，B1 骨架）──
+    //
+    // 规格：docs/specs/local-translation-editions-design.md §2 / §3.1。
+    // 现在只有 `standard`（= 现状，不带本地翻译），它与五个 build type 各自组合成
+    // `standardDebug` / `standardRelease` / `standardDev` / `standardTrial` / `standardPerfBeta`；
+    // `onnx` / `mlkit` 是 B3 / B4，届时各带一个 flavor 专属依赖
+    // （`onnxImplementation` / `mlkitImplementation`）。
+    //
+    // 库模块不带 flavor 维度，仍按 build type 匹配（上面的 matchingFallbacks 不变）。
+    // standard 不设 applicationIdSuffix / versionNameSuffix / 标签占位符，所以包名、版本名、
+    // APK 名、桌面标签与加 flavor 之前逐字相同。
+    flavorDimensions += "edition"
+    productFlavors {
+        create("standard") {
+            dimension = "edition"
+        }
+    }
+
     compileOptions {
         // Sora Editor 的 language-textmate 要求 app 启用 core library desugaring
         // （AAR 元数据检查会拦下来，见 :app:checkDebugAarMetadata）
@@ -288,13 +312,13 @@ android {
     }
 }
 
-// APK 输出文件名：Branchbase-工程版本号-年月日-时分-七位哈希[-debug|-perfBeta].apk
+// APK 输出文件名：Branchbase-工程版本号-年月日-时分-七位哈希[<edition 段>][-debug|-perfBeta|-dev|-test].apk
 // 例：Branchbase-1.0.3-20260902-2226-a1b2c3d-debug.apk / Branchbase-1.0.3-20260902-2226-a1b2c3d.apk
 androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
-            // 各个变体要在 dist/ 里能分辨：release 不带后缀，其余带自己的变体名
-            val suffix = when (variant.buildType) {
+            // 渠道段：各个变体要在 dist/ 里能分辨 —— release 不带后缀，其余带自己的渠道名
+            val channelSuffix = when (variant.buildType) {
                 "debug" -> "-debug"
                 "perfBeta" -> "-perfBeta"
                 "dev" -> "-dev"
@@ -302,7 +326,12 @@ androidComponents {
                 "trial" -> "-test"
                 else -> ""
             }
-            (output as VariantOutputImpl).outputFileName.set("Branchbase-${standardVersion}${suffix}.apk")
+            // edition 段：standard 不带（结果与加 flavor 之前逐字相同）；
+            // 其余 edition 取 `-<flavor 名>`（onnx / mlkit 是 B3 / B4）。
+            val editionSuffix = variant.flavorName?.takeIf { it != "standard" }?.let { "-$it" } ?: ""
+            (output as VariantOutputImpl).outputFileName.set(
+                "Branchbase-${standardVersion}${editionSuffix}${channelSuffix}.apk"
+            )
         }
     }
 }
@@ -341,11 +370,13 @@ androidComponents {
  *
  * ## 为什么只拦打包
  *
- * 改 Kotlin / UI、跑单测都不该被迫先编一遍 Rust（`compileDebugKotlin` / `testDebugUnitTest`
- * 不受影响）；但**产出一个装不上的 APK** 必须当场拦下 —— 那才是会流到用户手机上的东西。
+ * 改 Kotlin / UI、跑单测都不该被迫先编一遍 Rust（`compileStandardDebugKotlin` /
+ * `testStandardDebugUnitTest` 不受影响）；但**产出一个装不上的 APK** 必须当场拦下 ——
+ * 那才是会流到用户手机上的东西。
  */
 val coreSoFile = layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/libbranchbase_core.so").asFile
-val apkPackagingTaskNames = setOf("packageDebug", "packageRelease", "packagePerfBeta")
+// 打包任务名 = `package` + Gradle 变体名（edition 段在前、build type 段在后）：B1 起是 standard 那一套。
+val apkPackagingTaskNames = setOf("packageStandardDebug", "packageStandardRelease", "packageStandardPerfBeta")
 
 // ① 硬保证：`.so` 是打包任务的输入。缺文件 ⇒ Gradle 的执行前校验必然失败。
 tasks.configureEach {

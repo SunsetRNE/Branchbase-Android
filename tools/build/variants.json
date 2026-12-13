@@ -50,7 +50,8 @@
       "channel": "stable",
       "edition": "standard",
       "buildType": "release",
-      "outputSubdir": "release",
+      "gradleVariant": "standardRelease",
+      "outputSubdir": "standard/release",
       "applicationId": "com.branchbase",
       "signing": "release",
       "apkSuffix": "",
@@ -71,7 +72,8 @@
         ":ui-kit",
         ":feature-browse",
         ":core-json",
-        ":joblogs"
+        ":joblogs",
+        ":messages"
       ],
       "engine": "rust-core"
     },
@@ -80,7 +82,8 @@
       "channel": "beta",
       "edition": "standard",
       "buildType": "debug",
-      "outputSubdir": "debug",
+      "gradleVariant": "standardDebug",
+      "outputSubdir": "standard/debug",
       "applicationId": "com.branchbase.beta",
       "signing": "beta",
       "apkSuffix": "-debug",
@@ -102,7 +105,8 @@
         ":ui-kit",
         ":feature-browse",
         ":core-json",
-        ":joblogs"
+        ":joblogs",
+        ":messages"
       ],
       "engine": "rust-core"
     },
@@ -111,7 +115,8 @@
       "channel": "dev",
       "edition": "standard",
       "buildType": "dev",
-      "outputSubdir": "dev",
+      "gradleVariant": "standardDev",
+      "outputSubdir": "standard/dev",
       "applicationId": "com.branchbase.dev",
       "signing": "beta",
       "apkSuffix": "-dev",
@@ -133,7 +138,8 @@
         ":ui-kit",
         ":feature-browse",
         ":core-json",
-        ":joblogs"
+        ":joblogs",
+        ":messages"
       ],
       "engine": "rust-core"
     },
@@ -142,7 +148,8 @@
       "channel": "test",
       "edition": "standard",
       "buildType": "trial",
-      "outputSubdir": "trial",
+      "gradleVariant": "standardTrial",
+      "outputSubdir": "standard/trial",
       "applicationId": "com.branchbase.test",
       "signing": "beta",
       "apkSuffix": "-test",
@@ -164,7 +171,8 @@
         ":ui-kit",
         ":feature-browse",
         ":core-json",
-        ":joblogs"
+        ":joblogs",
+        ":messages"
       ],
       "engine": "rust-core"
     },
@@ -173,7 +181,8 @@
       "channel": "perf",
       "edition": "standard",
       "buildType": "perfBeta",
-      "outputSubdir": "perfBeta",
+      "gradleVariant": "standardPerfBeta",
+      "outputSubdir": "standard/perfBeta",
       "applicationId": "com.branchbase.perf",
       "signing": "beta",
       "apkSuffix": "-perfBeta",
@@ -195,7 +204,8 @@
         ":ui-kit",
         ":feature-browse",
         ":core-json",
-        ":joblogs"
+        ":joblogs",
+        ":messages"
       ],
       "engine": "rust-core"
     }

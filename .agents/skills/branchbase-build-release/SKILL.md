@@ -17,7 +17,12 @@ whenToUse: 要跑 android-build / android-test、改 app/build.gradle.kts 或 to
 | Test | `trial` | `com.branchbase.test` | beta（继承 debug） | `-test` | off |
 
 - 五个包名互相独立 → 可并排安装；`trial` 不能叫 `test`（AGP 保留 `test` 前缀）。
-- APK 名 = `Branchbase-{标准版本号}{suffix}.apk`，后缀**只看 `variant.buildType`**。
+- Gradle 变体名 = `<edition><BuildType>`（B1 起有 `edition` flavor 维度，目前只有 `standard`）：
+  `standardDebug` / `standardRelease` / `standardDev` / `standardTrial` / `standardPerfBeta` —— **任务名都带这一段**
+  （`assembleStandardDebug`、`:app:compileStandardDebugKotlin`、`:app:testStandardDebugUnitTest`、
+  `packageStandardDebug`）；库模块不带 flavor 维度，仍是 `:translate:testDebugUnitTest`。
+  注册表里任务词干取 `gradleVariant`（缺省 = `id`），APK 输出目录是 `outputs/apk/<edition>/<buildType>/`。
+- APK 名 = `Branchbase-{标准版本号}{edition 段}{suffix}.apk`；standard 的 edition 段为空，所以后缀现在仍**只看 `variant.buildType`**。
 - **加 / 改变体只改 `variants.json` + `app/build.gradle.kts`**，不要改两个发版 workflow 的矩阵
   （矩阵由 `tools/build/variant-matrix.py` 生成）。
 
@@ -26,10 +31,10 @@ whenToUse: 要跑 android-build / android-test、改 app/build.gradle.kts 或 to
 - **只走单槽**：`mcp__android__android_build` / `mcp__android__android_test` / `android-build` / `android-test`。
   **不要在 bash 里裸跑 `gradle` / `gradlew`**（本机约 1 GB 内存，会 OOM，且绕过队列）。
 - 本地快循环：`tools/build/fast-check.sh [--tests] [--apk] [--perf] [--all] [--print]`
-  （默认只 `:app:compileDebugKotlin`；`--tests` 按 `git diff` 推导受影响模块）。
+  （默认只 `:app:compileStandardDebugKotlin`；`--tests` 按 `git diff` 推导受影响模块）。
 - 坑：
-  - **打 APK 必须 `--no-configuration-cache`**，否则 APK 名里的时间戳不刷新；`assembleDebug` 与
-    `assemblePerfBeta` 要**分两次**调用（单槽 20 分钟上限）。
+  - **打 APK 必须 `--no-configuration-cache`**，否则 APK 名里的时间戳不刷新；`assembleStandardDebug` 与
+    `assembleStandardPerfBeta` 要**分两次**调用（单槽 20 分钟上限）。
   - 配置缓存开启 → 配置期不能起外部进程；`BRANCHBASE_BUILD_TIME` / `BRANCHBASE_GIT_HASH` 由
     `tools/build/assemble.sh` 注入，IDE 直连构建会退化成 `unknown`。
   - 缺 `app/src/main/jniLibs/arm64-v8a/libbranchbase_core.so` 时 `assemble*` 在配置期直接报错 →
@@ -37,7 +42,7 @@ whenToUse: 要跑 android-build / android-test、改 app/build.gradle.kts 或 to
   - 本机 `gradle.properties` 的 `-Xmx3072m` 被 `GRADLE_USER_HOME` 覆盖成 1536m；R8 实测下限 = 1536m 堆 + 512m 元空间。
 - `-P` 参数：`-PuiProfile=standard|accessible`、`-PdefaultFont=system|wenkai`（408 起只改首启默认，不改包体）、
   `-Pbranchbase.libgit2Version`；拼错直接 `require` 失败。
-- 单测任务：`:app:testDebugUnitTest`、`:translate:testDebugUnitTest`、`:editor:test`、`:joblogs:test`、
+- 单测任务：`:app:testStandardDebugUnitTest`、`:translate:testDebugUnitTest`、`:editor:test`、`:joblogs:test`、
   `:downloader:test`、`:imageviewer:test`（**新模块的单测目前不进 CI**，要本地显式跑）。
 - 本地钉子（秒级，不需 Gradle）：`bash tools/build/variants-test.sh`、`bash tools/build/release-notes-test.sh`、
   `python3 tools/build/variant-matrix.py --check`、`python3 tools/build/apk-stats.py --self-test`、
@@ -87,6 +92,6 @@ whenToUse: 要跑 android-build / android-test、改 app/build.gradle.kts 或 to
 - 构建与发布正文：`docs/specs/BUILD-NOTES.md`（§一 AGP 9 `outputFileName`、§二 命名与标准版本号、§六 / §七 流水线分段、
   §八 发布页双语契约、§九 耗时观测、§十 变体注册表、§十一 R8 / 内存口径）。
 - `BUILD-NOTES.md` §二 的命名代码片段只列 `debug` / `perfBeta`，实际还有 `dev` / `trial`（同节表格是对的）。
-- `variants.json` 每条的 `modules` 只列 5 个模块，而 `settings.gradle.kts` 实际 include 10 个（给人看的清单，已落后；
-  compile→package 的交接清单从 `settings.gradle.kts` 动态推导，不受影响）。
+- `variants.json` 每条的 `modules` 是给人看的清单（B1 起补上 `:messages`，与 `settings.gradle.kts` 的 10 个模块一致）；
+  compile→package 的交接清单从 `settings.gradle.kts` 动态推导，不受影响。
 - Beta 两段式：`package` 与 `package-perf` 步骤逐字相同、无 YAML 锚点 —— 改步骤要两处都改。

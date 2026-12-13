@@ -14,7 +14,7 @@ type_ids 指向字符串池里的类型描述符（`Lcom/foo/Bar;`），按前�
 是「这个 dex 定义了多少个类」，两者口径不同，输出里分开写。
 
 用法：
-  python3 tools/build/apk-stats.py app/build/outputs/apk/perfBeta/*.apk
+  python3 tools/build/apk-stats.py app/build/outputs/apk/standard/perfBeta/*.apk
   python3 tools/build/apk-stats.py <apk> --json
   python3 tools/build/apk-stats.py <apk> --require-baseline-profile \\
       --max-icons-classes 100 --min-total-classes 3000 --min-app-classes 8

@@ -103,7 +103,7 @@ buildTypes {
 ### 4. APK 产物命名
 
 ```
-Branchbase-{标准版本号}[-debug|-perfBeta].apk
+Branchbase-{标准版本号}[<edition 段>][-debug|-perfBeta].apk
 ```
 
 | 类型 | 产物名 |
@@ -114,10 +114,14 @@ Branchbase-{标准版本号}[-debug|-perfBeta].apk
 | Test（内部 build type 是 `trial`） | `Branchbase-1.0.3-20260902-2226-a1b2c3d-test.apk` |
 | Release | `Branchbase-1.0.3-20260902-2226-a1b2c3d.apk` |
 
-> 文件名后缀**只由 `variant.buildType` 决定**，与 `versionNameSuffix` 无关：`debug` 与 `perfBeta`
+> 文件名后缀 = **edition 段 + 渠道段**，与 `versionNameSuffix` 无关：`debug` 与 `perfBeta`
 > 的 `versionName` 都带 `-Beta`（`app/build.gradle.kts:128`、`:159`），但产物名里分别是 `-debug` /
 > `-perfBeta`，release 不带后缀。`perfBeta` 是「非 debuggable + 入库 beta 钥匙、可覆盖安装」那一档，
 > 定位见 `app/build.gradle.kts:142-155`。
+>
+> **edition 段**（B1 起的 `edition` flavor 维度，目前只有 `standard`）：standard 为空，所以上表五个
+> 产物名与加 flavor 之前**逐字相同**；其余 edition 取 `-<flavor 名>`。命名总表与派生规则见
+> [`local-translation-editions-design.md`](local-translation-editions-design.md) §2。
 
 实现（`app/build.gradle.kts`）：
 
@@ -125,12 +129,16 @@ Branchbase-{标准版本号}[-debug|-perfBeta].apk
 androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
-            val suffix = when (variant.buildType) {
+            val channelSuffix = when (variant.buildType) {
                 "debug" -> "-debug"
                 "perfBeta" -> "-perfBeta"
                 else -> ""
             }
-            (output as VariantOutputImpl).outputFileName.set("Branchbase-${standardVersion}${suffix}.apk")
+            // standard 不带 edition 段；其余 edition 取 `-<flavor 名>`
+            val editionSuffix = variant.flavorName?.takeIf { it != "standard" }?.let { "-$it" } ?: ""
+            (output as VariantOutputImpl).outputFileName.set(
+                "Branchbase-${standardVersion}${editionSuffix}${channelSuffix}.apk"
+            )
         }
     }
 }
@@ -150,6 +158,9 @@ androidComponents {
 
 - **五个包名互相独立 → 可并排安装**，数据 / 登录态 / 通知各自隔离。
   2026-11-24 之前 Beta 与正式版共用 `com.branchbase`，切换必须卸载；现在不用了。
+- 桌面标签 = `${appLabel}${channelLabel}`（manifest 两处 `android:label`，B1 起拆成两个占位符）：
+  `appLabel` 归 edition flavor（standard 不覆盖，用 `defaultConfig` 的 `Branchbase`），
+  `channelLabel` 归 build type（` beta` / ` perf` / ` dev` / ` test`；正式版为空）。
 - 正式版**保留** `com.branchbase`：改掉它等于把稳定版用户换成「另一个应用」，升级断档。
 - `debug` → `.beta` 是一次**有意的断档**：旧 Beta（`com.branchbase`）不会被新 Beta 覆盖，
   两个应用可同时存在；旧的可手动卸载。
@@ -628,6 +639,9 @@ UTC+8 把它算进 2026-11-30 的截止线。
 目标：以后加一个安装包（新渠道 / 新 edition / 带差异模块）时，**只改变体注册表与 Gradle 配置，
 不改两个发版 workflow 的矩阵**。
 
+> 已落地的一条 edition 线：**本地机器翻译三 edition**（B1 变体骨架，`edition` flavor 维度 + 注册表
+> `gradleVariant`），正文在 [`local-translation-editions-design.md`](local-translation-editions-design.md)。
+
 ### 10.1 单一真源：`tools/build/variants.json`
 
 当前 5 个变体已经收进 [`tools/build/variants.json`](../../tools/build/variants.json)：
@@ -638,7 +652,8 @@ UTC+8 把它算进 2026-11-30 的截止线。
   "channel": "stable",
   "edition": "standard",
   "buildType": "release",
-  "outputSubdir": "release",
+  "gradleVariant": "standardRelease",
+  "outputSubdir": "standard/release",
   "applicationId": "com.branchbase",
   "signing": "release",
   "apkSuffix": "",
@@ -646,18 +661,19 @@ UTC+8 把它算进 2026-11-30 的截止线。
   "workflows": ["stable"],
   "signatureProbe": "release",
   "modules": [":editor", ":translate", ":downloader", ":imageviewer", ":theme-api",
-              ":ui-kit", ":feature-browse", ":core-json", ":joblogs"],
+              ":ui-kit", ":feature-browse", ":core-json", ":joblogs", ":messages"],
   "engine": "rust-core"
 }
 ```
 
 | 字段 | 用途 |
 |---|---|
-| `id` | Gradle 变体名，也是任务词干：`compileReleaseKotlin` / `assembleRelease` |
+| `id` | 注册表主键；发版 workflow 的 `--only` / `--exclude` 与 `matrix.id` 判断都用它。**不是任务词干**（B1 起任务词干用 `gradleVariant`） |
+| `gradleVariant` | 真实 Gradle 变体名（缺省 = `id`），任务词干：`compile<GradleVariant>Kotlin` / `assemble<GradleVariant>`。五条 standard 变体是 `standardRelease` / `standardDebug` / `standardDev` / `standardTrial` / `standardPerfBeta`；`--check` 校验它是字母开头的字母数字 |
 | `channel` | 人读渠道（stable / beta / dev / test / perf） |
 | `edition` | 产品版本（standard / lite / enterprise；未来差异模块的维度） |
 | `buildType` | debug / release / dev / trial / perfBeta |
-| `outputSubdir` | APK 输出目录（`app/build/outputs/apk/<outputSubdir>`）；无 flavor 时 = buildType，有 flavor 时形如 `enterprise/release` |
+| `outputSubdir` | APK 输出目录（`app/build/outputs/apk/<outputSubdir>`）；B1 起有 edition flavor，形如 `standard/release`（`<edition>/<buildType>`） |
 | `applicationId` | 包名；同包名必须同签名（注册表校验会拦） |
 | `signing` | 签名组：release / beta / enterprise…；workflow 据此注入 secrets |
 | `apkSuffix` | APK 名后缀（`""` / `-debug` / `-dev` / `-test` / `-perfBeta`） |
@@ -707,7 +723,7 @@ prepare/version ──┬─► matrix 输出 compileMatrix / packageMatrix / pu
 **Phase 1（已落地）**：`compile` / `package` 的 `matrix.include` 已换成
 `fromJSON(needs.prepare.outputs.compileMatrix / packageMatrix)`；矩阵由注册表生成，
 `compiled-<id>.tgz` 与 APK 名保持原样。`signatureProbe` 决定哪条腿生成签名指纹文件，
-`outputSubdir` 决定 APK 输出目录（未来 flavor 变体用 `enterprise/release` 这种子目录）。
+`outputSubdir` 决定 APK 输出目录（flavor 变体用 `standard/release` 这种子目录）。
 **Phase 2（已落地，2026-12-04 / versionCode 426）**：
 - `prepare`（Beta 是 `version`）多输出一份 `publishFiles`，由
   `variant-matrix.py --target publish --release stable|beta --format files` 生成 ——
@@ -748,8 +764,8 @@ CI 不需要为每个模块单开 job：编 `:app` 的变体时，Gradle 会按�
 
 ### 10.5 添加一个变体的检查清单
 
-1. Gradle：加 build type / flavor / 独立 app 模块，确认 `assemble<Id>` 能出 APK；
-2. 注册表：加一条 `variants.json`，填 `id / applicationId / signing / apkSuffix / outputSubdir / publish / workflows / signatureProbe / modules`；
+1. Gradle：加 build type / flavor / 独立 app 模块，确认 `assemble<GradleVariant>` 能出 APK；
+2. 注册表：加一条 `variants.json`，填 `id / gradleVariant / applicationId / signing / apkSuffix / outputSubdir / publish / workflows / signatureProbe / modules`；
 3. 跑 `python3 tools/build/variant-matrix.py --check`；
 4. 跑 `python3 tools/build/variant-matrix.py --target compile|package|publish`，确认条目数；
 5. 如果签名组是新的：在 workflow 里补该组的 secrets 映射（不要动态拼 secret 名），
@@ -790,9 +806,10 @@ CI 不需要为每个模块单开 job：编 `:app` 的变体时，Gradle 会按�
 |---|---|
 | `theme` | 该变体默认主题（`standard` / `enterprise` / `lite` / 品牌名） |
 | `appModule` | 该变体的 app 模块；默认 `:app`，lite 用 `:appLite`（compile/package 的 `:app:` 前缀与 APK 路径跟着换） |
-| `gradleVariant` | 实际 Gradle 变体名；默认 = `id`，customer 场景下多个 `id` 共用一个（如 lite 的 `:appLite:assembleRelease` 对应 `gradleVariant=release`） |
 | `gradleArgs` | 额外 Gradle 参数（如 `-Pcustomer=acme`），矩阵生成时拼成空格串 |
 | `customer` / `uiProfile` | 自定义客户的标识与 UI 参数档（生成 `UiProfile` 用） |
+
+> `gradleVariant` 原先也在这张表里，**B1 已加进注册表**（字段说明见 §10.1）：任务词干取它，缺省 = `id`。
 
 **矩阵策略**：注册表是**白名单**，只列真实组合——标准 5 个 channel；企业 / 轻量各 stable + Beta；
 custom 按客户数；theme 只有“需要独立 APK”时才加变体。不要用 Cartesian product 自动展开。

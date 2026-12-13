@@ -74,14 +74,14 @@ workflow.
 ```bash
 ./setup_android_env.sh            # ARM64 one-shot environment setup
 tools/build/build-core.sh         # Rust core → app/src/main/jniLibs/arm64-v8a/libbranchbase_core.so
-./gradlew assembleDebug           # beta channel
-./gradlew assembleDev assembleTest  # side-by-side dev / test channels
+./gradlew assembleStandardDebug           # beta channel
+./gradlew assembleStandardDev assembleStandardTrial  # side-by-side dev / test channels
 ```
 
 - `main` does **not** keep `libbranchbase_core.so`; packaging tasks fail fast when it is missing,
   and the error message points to `tools/build/fetch-core.sh` (fetch a published Beta's `.so`) or
   `tools/build/build-core.sh` (rebuild). Compile and unit tests are unaffected.
-- Unit tests: `./gradlew :app:testDebugUnitTest :translate:testDebugUnitTest` · `cd core && cargo test`.
+- Unit tests: `./gradlew :app:testStandardDebugUnitTest :translate:testDebugUnitTest` · `cd core && cargo test`.
 
 ## Docs
 

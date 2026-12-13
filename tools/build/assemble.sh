@@ -8,8 +8,9 @@
 # 然后执行 ./gradlew <task> [task...]。
 #
 # 用法：tools/build/assemble.sh <task> [task...]
-#   tools/build/assemble.sh assembleDebug
-#   tools/build/assemble.sh assembleDebug assemblePerfBeta   # 一次跑多个变体
+#   tools/build/assemble.sh assembleStandardDebug
+#   tools/build/assemble.sh assembleStandardDebug assembleStandardPerfBeta   # 一次跑多个变体
+# （任务名带 edition 段：B1 起 `edition` flavor 维度只有 standard，见 app/build.gradle.kts）
 
 set -e
 
@@ -20,7 +21,7 @@ cd "$ROOT_DIR"
 # 不传任务时退回原来的默认值（既有调用点不受影响）
 TASKS=("$@")
 if [[ ${#TASKS[@]} -eq 0 ]]; then
-  TASKS=("assembleDebug")
+  TASKS=("assembleStandardDebug")
 fi
 
 # ── 读取工程版本 ──

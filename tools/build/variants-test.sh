@@ -2,7 +2,7 @@
 # variants-test.sh —— 变体注册表 / 矩阵生成器的行为钉子
 #
 # 钉住「当前 5 个变体」的矩阵形状；以后改变体时如果漏了 workflows / signatureProbe /
-# outputSubdir，或者生成器把矩阵算错，这里会先红，而不是等到发版才发现附件对不上。
+# gradleVariant / outputSubdir，或者生成器把矩阵算错，这里会先红，而不是等到发版才发现附件对不上。
 
 set -euo pipefail
 
@@ -40,9 +40,27 @@ for name in ("dev", "trial", "perfBeta"):
 PY
 rm -f /tmp/variants-stable.json
 
-# APK 输出目录：当前无 flavor 时 = buildType；未来 flavor 用 enterprise/release 这种子目录。
+# 任务词干取注册表的 gradleVariant（B1 起带 edition 段），不是 id。
+python3 tools/build/variant-matrix.py --target compile --workflow stable > /tmp/variants-compile-stable.json
+python3 - <<'PY' || fail "compile 任务词干不符合预期（应取 gradleVariant）"
+import json
+jobs = {j["id"]: j for j in json.load(open("/tmp/variants-compile-stable.json"))["include"]}
+want = {
+    "release": "StandardRelease",
+    "debug": "StandardDebug",
+    "dev": "StandardDev",
+    "trial": "StandardTrial",
+    "perfBeta": "StandardPerfBeta",
+}
+for name, stem in want.items():
+    expected = f":app:compile{stem}Kotlin :app:merge{stem}Resources :app:merge{stem}JniLibFolders"
+    assert jobs[name]["tasks"] == expected, (name, jobs[name]["tasks"])
+PY
+rm -f /tmp/variants-compile-stable.json
+
+# APK 输出目录：有 edition flavor 之后 = <edition>/<buildType>（standard/release …）。
 python3 tools/build/variant-matrix.py --target package --workflow stable \
-  | python3 -c 'import json,sys; jobs={j["id"]:j for j in json.load(sys.stdin)["include"]}; assert jobs["release"]["outDir"]=="release"; assert jobs["perfBeta"]["outDir"]=="perfBeta"' \
+  | python3 -c 'import json,sys; jobs={j["id"]:j for j in json.load(sys.stdin)["include"]}; assert jobs["release"]["outDir"]=="standard/release"; assert jobs["perfBeta"]["outDir"]=="standard/perfBeta"' \
   || fail "outDir 不符合预期"
 
 # 发布附件清单（Phase 2）：由注册表的 publish 矩阵 + signatureFiles + sourceArchive 生成。
@@ -77,7 +95,7 @@ EOF
 [ "$(count --target package --workflow beta --exclude perfBeta)" -eq 3 ] || fail "Beta 第一段 package 应为 3"
 [ "$(count --target package --workflow beta --only perfBeta)" -eq 1 ] || fail "Beta 第二段 package 应为 1"
 python3 tools/build/variant-matrix.py --target package --workflow beta --only perfBeta \
-  | python3 -c 'import json,sys; j=json.load(sys.stdin)["include"]; assert len(j)==1 and j[0]["id"]=="perfBeta" and j[0]["task"]=="assemblePerfBeta" and j[0]["outDir"]=="perfBeta"' \
+  | python3 -c 'import json,sys; j=json.load(sys.stdin)["include"]; assert len(j)==1 and j[0]["id"]=="perfBeta" and j[0]["task"]=="assembleStandardPerfBeta" and j[0]["outDir"]=="standard/perfBeta"' \
   || fail "Beta 第二段 package 矩阵不对"
 
 python3 tools/build/variant-matrix.py --target publish --release beta --format files \
@@ -138,7 +156,7 @@ set -e
 [ "$CODE" -eq 2 ] || fail "--format files 缺 --standard-version 应 exit 2，实际 $CODE"
 [ "$CODE2" -eq 2 ] || fail "--target channels 带 --format files 应 exit 2，实际 $CODE2"
 
-# --check 的负向钉子：渠道不在目录、签名附件缺失，都必须当场红（exit 2）。
+# --check 的负向钉子：渠道不在目录、签名附件缺失、gradleVariant 形态不对，都必须当场红（exit 2）。
 TMP_REG=$(mktemp -d)
 trap 'rm -rf "$TMP_REG"' EXIT
 python3 - "$TMP_REG" <<'PY'
@@ -153,14 +171,20 @@ bad_channel["variants"][0]["channel"] = "nope"
 bad_signature = json.loads(json.dumps(data))
 del bad_signature["signatureFiles"]["beta"]["beta"]
 (root / "bad-signature.json").write_text(json.dumps(bad_signature, ensure_ascii=False), encoding="utf-8")
+bad_gradle_variant = json.loads(json.dumps(data))
+bad_gradle_variant["variants"][0]["gradleVariant"] = "standard-release"
+(root / "bad-gradle-variant.json").write_text(json.dumps(bad_gradle_variant, ensure_ascii=False), encoding="utf-8")
 PY
 set +e
 python3 tools/build/variant-matrix.py --check --registry "$TMP_REG/bad-channel.json" >/dev/null 2>&1
 CODE=$?
 python3 tools/build/variant-matrix.py --check --registry "$TMP_REG/bad-signature.json" >/dev/null 2>&1
 CODE2=$?
+python3 tools/build/variant-matrix.py --check --registry "$TMP_REG/bad-gradle-variant.json" >/dev/null 2>&1
+CODE3=$?
 set -e
 [ "$CODE" -eq 2 ] || fail "未知渠道应 exit 2，实际 $CODE"
 [ "$CODE2" -eq 2 ] || fail "缺签名附件映射应 exit 2，实际 $CODE2"
+[ "$CODE3" -eq 2 ] || fail "非法 gradleVariant 应 exit 2，实际 $CODE3"
 
 echo "✅ variants.json / 矩阵生成器：5 个变体 / 4 个 Beta / 签名探针 / 输出目录 / 发布附件 / 渠道表 均通过"
