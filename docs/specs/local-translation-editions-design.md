@@ -1,5 +1,7 @@
 <!-- 状态：规格，**B1 已落地**（2026-12-14 / versionCode 532：`edition` flavor 维度 + 只有 `standard` 一个 flavor +
-     注册表 `gradleVariant` / `outputSubdir`，包名 / APK 名 / 桌面标签 / 附件清单逐字不变）；B2–B5 未落地。
+     注册表 `gradleVariant` / `outputSubdir`，包名 / APK 名 / 桌面标签 / 附件清单逐字不变）、
+     **B2 已落地**（2026-12-14 / versionCode 542：`:translate` 的 `TranslateBackend` 注册表 + `RoutingTranslateEngine` +
+     `NOT_READY` / `model` 状态字 + 探测经路由 + 侧栏与设置页按注册表渲染；标准版仍只有网络两档）；B3–B5 未落地。
      落地按 §6 的批次推进，每批回写进度。
      本文是「本地机器翻译三 edition」的唯一正文；BUILD-NOTES.md §十（变体注册表）与
      modules-design.md §0（模块化基线）只在落地时各加一行指针。 -->
@@ -147,7 +149,11 @@ interface TranslateBackend {
 }
 ```
 
-- 网络两档（MyMemory / 外部模型接入）由壳注册，`engine` 仍是 `RustTranslateEngine`。
+- **落地口径（B2）**：`configBlock` 默认 `null`（网络后端的凭据表单留在设置页，按 `requiresKey` 展开 —— 标准版行为逐字不变；
+  本地后端的模型管理块在 B3 / B4 落这个槽）；`label` / `desc` 是 `TranslateTextKey`，壳侧
+  `app/.../ui/translate/TranslateBackendText.kt` 穷尽 `when` 映射（现在只有网络两档的四个键，本地键随 flavor 源集加）；
+  `TranslateEngine.translate` 多一个 `config: TranslateConfig?` 参数（探测要测草稿），并新增默认实现的 `probe(...)`。
+- 网络两档（MyMemory / 外部模型接入）由壳注册，`engine` 仍是 `RustTranslateEngine`（`app/.../translate/TranslateBackends.kt`）。
 - 本地一档由 flavor 源集注册（`app/src/onnx/`、`app/src/mlkit/`），`app/src/standard/` 给空实现。壳只调 `TranslateRuntime.install(context, backends)`，**不 import 两个可选模块的任何类型**。
 - `TranslateProvider` 枚举保留为「网络后端的落盘码」或整体并入注册表，两种写法都要保证 **未知码回落 MyMemory**：用户在三个 edition 之间覆盖安装后，旧设置里的 `onnx` / `mlkit` 码必须安静降级，而不是卡死。
 
@@ -155,7 +161,9 @@ interface TranslateBackend {
 
 - `TranslateRuntime` 用一个 `RoutingTranslateEngine` 包住所有后端：每次调用读最新设置、按 `code` 选后端。
 - **本地码绝不能进 `RustBridge.translateOrError`**：Rust 的 `Provider::from_code` 对未知码**回落到 MyMemory 并真的发网络**（`core/src/translate/mod.rs` 的 `from_code`）。两道护栏：① 路由层只把网络码交给 `RustTranslateEngine`；② `RustTranslateEngine.translate` 开头判 `kind == NETWORK`，否则返回 `Fail(NOT_READY, …)` 而不是发请求。
-- 设置页的「测试翻译」现在硬编码 `provider = EXTERNAL` 并**直连 Rust**（`TranslateSettingsScreen.kt` 的 `probeTranslation`），必须改成经路由；新增 `Translator.probe(text, from, to)` —— **不要叫 `selfTest`**：`SettingsSpecTest` 有钉子断言它不出现。
+- 设置页的「测试翻译」原先硬编码 `provider = EXTERNAL` 并**直连 Rust**（`TranslateSettingsScreen.kt` 的 `probeTranslation`），B2 已改成经路由：
+  `Translator.probe(text, from, to, config = 草稿, strictThinking)` → 调度器 → `RoutingTranslateEngine` → 注册表选后端
+  （**不叫 `selfTest`**：`SettingsSpecTest` 有钉子断言它不出现）。
 
 ### 4.3 失败类别与状态字
 
@@ -262,7 +270,7 @@ OPUS 训练语料本身是混合许可（各语料库不同）；模型发布方
 |---|---|---|---|
 | **B0 预研**（已完成） | 三件 AGP 行为、两个 AAR 的 `minSdk`、ML Kit 真机下载与翻译、ORT 容器 + 真机计时、20 段文本质量对比 | 记录见 [`review/local-mt-spike-2026-12-13.md`](../../review/local-mt-spike-2026-12-13.md)；结论已回写 §3.1 / §5.1 / §5.2 / §7 | 删 `review/` 里的记录（实验工作区在仓库外） |
 | **B1 变体骨架** ✅ **已落地（2026-12-14 / versionCode 532）** | flavor 维度 + **只有 `standard`**；注册表 `gradleVariant` / `outputSubdir`；任务改名；CI 腿、`assemble.sh`、`fast-check.sh`、`.so` 护栏、APK 名、标签占位符 | `variants-test.sh` / `variant-matrix.py --check` / i18n 绿；`assembleStandardDebug` 出包，包名与 APK 名与改动前逐字相同 | 删 flavor 块与注册表新字段 |
-| **B2 后端注册表** | `:translate` 的 `TranslateBackend` / 路由 / `NOT_READY` / 缓存变体 / 侧栏与设置页按注册表渲染；**标准版行为逐字不变** | 现有钉子全绿（`SettingsSpecTest` / `TranslateEngineTest` / `TranslateSchedulerTest` / `TranslatorCacheVariantTest` / `SideRailWiringTest`）；新增「本地码不进 Rust」「未知码回落 MyMemory」两条钉子 | 恢复枚举遍历与单引擎 install |
+| **B2 后端注册表** ✅ **已落地（2026-12-14 / versionCode 542）** | `:translate` 的 `TranslateBackend` / 路由 / `NOT_READY` / 缓存变体 / 侧栏与设置页按注册表渲染；**标准版行为逐字不变** | 现有钉子全绿（`SettingsSpecTest` / `TranslateEngineTest` / `TranslateSchedulerTest` / `TranslatorCacheVariantTest` / `SideRailWiringTest`）；新增「本地码不进 Rust」「未知码回落 MyMemory」两条钉子 | 恢复枚举遍历与单引擎 install |
 | **B3 `onnx`** | flavor + `:translate-onnx` + flavor 源集接线 + 注册表两条（先 `publish` 全 false） | `:translate-onnx` 单测；`assembleOnnxDebug` 出包；真机并排（standard / onnx / mlkit 空壳） | 删 flavor 与模块 |
 | **B4 `mlkit`** | 同上，换 ML Kit | 同上 | 同上 |
 | **B5 收口** | 注册表 `publish` 打开、渠道表 Edition 列、发布页「三选一」说明、i18n 扫 flavor 源集、`THIRD-PARTY-NOTICES.md`、根 README 下载页、skill 与 `BUILD-NOTES.md` §10.6 / `modules-design.md` §0.9 指针 | `variants-test.sh` 新断言；`check-i18n --min-coverage 100`；CI 全绿 | 逐项回退 |

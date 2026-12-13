@@ -249,6 +249,8 @@
     <string name="translate_mode_only">번역문만 표시</string>
     <string name="translate_style_card_desc">파란 테두리 + 연한 회색 배경(기본)</string>
     <string name="translate_status_auth_failed">API Key가 유효하지 않거나 설정되지 않았습니다</string>
+    <string name="translate_status_not_ready">로컬 번역 모델이 준비되지 않았습니다</string>
+
     <string name="translate_status_quota_blocked">할당량 소진(세션 동안 일시 중지)</string>
     <string name="translate_status_paused">연속 실패로 일시 중지됨</string>
     <string name="translate_style_underline">밑줄</string>
@@ -1225,6 +1227,8 @@
     <string name="label_original_plus_translation">원문+번역문</string>
     <string name="state_idle">대기 중</string>
     <string name="state_key_invalid">Key가 유효하지 않음</string>
+    <string name="state_model_missing">모델 준비 안 됨</string>
+
     <string name="label_translated_of_total">%1$s / 후보 %2$s개 문단 번역됨</string>
     <string name="label_translation_only">번역문만</string>
     <string name="label_translate_this_page">이 페이지 번역</string>
@@ -2113,6 +2117,8 @@
     <string name="git_proxy_hint_ok">주소 형식이 올바릅니다. 로컬 저장소의 clone / pull / push에 사용됩니다.</string>
     <string name="translate_error_no_api_key">API Key가 설정되지 않았습니다</string>
     <string name="translate_error_no_model">모델이 설정되지 않았습니다: ‘설정 → 몰입형 번역 → 모델’에서 입력하거나, ‘모델 목록 가져오기’를 눌러 선택하세요</string>
+    <string name="translate_error_local_not_ready">로컬 번역 모델이 준비되지 않았습니다: ‘설정 → 몰입형 번역’에서 모델을 다운로드하거나 활성화하세요</string>
+
     <string name="translate_error_no_response">번역 서비스가 응답하지 않습니다</string>
     <string name="install_unknown_sources_hint">먼저 ‘알 수 없는 앱 설치’를 허용하세요. 설정 페이지를 열어 두었습니다</string>
     <string name="install_handed_to_installer">시스템 설치 프로그램에 전달했습니다</string>

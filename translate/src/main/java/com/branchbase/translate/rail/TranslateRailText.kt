@@ -61,6 +61,8 @@ enum class TranslateRailText {
     STATE_TRANSLATING,
     STATE_COMPLETED,
     STATE_KEY_INVALID,
+    /** 端侧模型未就绪（B2；本地后端专属）。 */
+    STATE_MODEL_MISSING,
     STATE_QUOTA_EXHAUSTED,
     STATE_PAUSED,
     STATE_TRANSLATION_FAILED,

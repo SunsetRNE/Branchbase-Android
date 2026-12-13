@@ -22,7 +22,7 @@ import org.json.JSONObject
 data class TranslatePageSnapshot(
     /** 本页翻译是否开着（侧栏只在开着时出现）。 */
     val on: Boolean = false,
-    /** 页面视角的状态字：idle / translating / done / failed / paused / quota / auth。 */
+    /** 页面视角的状态字：idle / translating / done / failed / paused / quota / auth / model。 */
     val status: String = STATUS_IDLE,
     /** 已插入的译文段数。 */
     val translated: Int = 0,
@@ -61,15 +61,17 @@ data class TranslatePageSnapshot(
         const val STATUS_PAUSED = "paused"
         const val STATUS_QUOTA = "quota"
         const val STATUS_AUTH = "auth"
+        /** 端侧模型未就绪（B2；本地后端专属）。 */
+        const val STATUS_MODEL = "model"
 
         /** 页面脚本会出现的状态字（多一个都当成 idle，避免把界面带进未知态）。 */
         val STATUSES: Set<String> = setOf(
             STATUS_IDLE, STATUS_TRANSLATING, STATUS_DONE,
-            STATUS_FAILED, STATUS_PAUSED, STATUS_QUOTA, STATUS_AUTH,
+            STATUS_FAILED, STATUS_PAUSED, STATUS_QUOTA, STATUS_AUTH, STATUS_MODEL,
         )
 
         val BLOCKED_STATUSES: Set<String> = setOf(
-            STATUS_FAILED, STATUS_PAUSED, STATUS_QUOTA, STATUS_AUTH,
+            STATUS_FAILED, STATUS_PAUSED, STATUS_QUOTA, STATUS_AUTH, STATUS_MODEL,
         )
 
         /** 解析快照；JSON 坏了返回 null（调用方保留上一次的快照）。 */

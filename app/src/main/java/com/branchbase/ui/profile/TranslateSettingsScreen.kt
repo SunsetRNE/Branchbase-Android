@@ -58,19 +58,18 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.branchbase.R
-import com.branchbase.core.RustBridge
 import com.branchbase.translate.CustomValueIssue
 import com.branchbase.translate.ModelProbe
 import com.branchbase.translate.PageRules
 import com.branchbase.translate.TranslateConfig
-import com.branchbase.translate.TranslateEngine
+import com.branchbase.translate.EngineResult
 import com.branchbase.translate.TranslateLang
 import com.branchbase.translate.TranslateProtocol
-import com.branchbase.translate.TranslateProvider
 import com.branchbase.translate.TranslateRuntime
 import com.branchbase.translate.TranslateSettings
 import com.branchbase.translate.TranslateStats
 import com.branchbase.translate.TranslateThinking
+import com.branchbase.ui.translate.res
 import com.branchbase.uikit.LocalizedText
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
@@ -148,6 +147,10 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
 
     var config by remember { mutableStateOf(TranslateSettings.read(context)) }
     var stats by remember { mutableStateOf(TranslateStats(0, 0, false, false, false)) }
+    // B2：后端来自注册表（网络两档由壳注册，本地一档由 flavor 源集注册；标准版只有网络两档）。
+    // 「当前选中」按注册表解析 —— 认不出来的落盘码回落到 MyMemory，与路由层同一口径。
+    val backends = TranslateRuntime.backends
+    val selectedBackend = TranslateRuntime.backendFor(config.provider)
     // 输入中的文本与「已保存的配置」分开：Key/模型/地址都是**失焦或点保存才落盘**，
     // 否则每敲一个字符都会写一次 SharedPreferences 并清一次熔断
     var keyDraft by remember { mutableStateOf(config.apiKey) }
@@ -195,7 +198,7 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
     // ── 凭据与模型（2026-11 第六轮） ──
     // 折叠态默认：还没填 Key 就展开（引导配置），已配置就收起（省高度）。
     var credentialsExpanded by remember {
-        mutableStateOf(config.providerKind.requiresKey && config.apiKey.isBlank())
+        mutableStateOf(selectedBackend?.requiresKey == true && config.apiKey.isBlank())
     }
     // 本机保存的模型列表（用户从探测结果里勾选出的子集）；只用于候选芯片，不参与翻译请求。
     // 1.4.54 起按「协议 + 地址」分桶：在 DeepSeek 下保存的列表不会飘到 Anthropic 档。
@@ -270,7 +273,8 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
         testingTranslation = true
         translationOutcome = null
         val base = TranslateSettings.read(context).copy(
-            provider = TranslateProvider.EXTERNAL.code,
+            // 走当前选中的后端（凭据块只在 requiresKey 的后端下展开；标准版就是外部模型接入）
+            provider = config.provider,
             protocol = protocolDraft.code,
             apiKey = keyDraft.trim(),
             model = modelDraft.trim(),
@@ -281,36 +285,34 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
         scope.launch {
             var supported: Boolean? = null
             val outcome = withContext(Dispatchers.IO) {
-                fun detail(raw: String): String =
-                    TranslateEngine.splitErrorCode(raw.removePrefix("ERROR:").trim()).second
-
-                // ① 翻译本身可用吗（关掉思维深度）
-                val plain = RustBridge.translateOrError(
+                // ① 翻译本身可用吗（关掉思维深度）—— **经路由**（translator.probe → 调度器 → 注册表选后端），
+                // 不再硬编码「外部模型 + 直连 Rust」：本地后端也测得到，本地码也不会进 Rust（规格 §4.2）。
+                val plain = translator.probe(
                     "Hello",
                     "en",
                     base.target,
-                    base.copy(thinking = TranslateThinking.OFF.code).engineOptionsJson(),
+                    base.copy(thinking = TranslateThinking.OFF.code),
                 )
-                if (plain.startsWith("ERROR:")) {
+                if (plain is EngineResult.Fail) {
                     TestOutcome(
-                        LocalizedText(R.string.translate_thinking_unavailable, listOf(detail(plain))),
+                        LocalizedText(R.string.translate_thinking_unavailable, listOf(plain.message)),
                         ok = false,
                     )
                 } else if (!level.isActive(custom)) {
                     TestOutcome(LocalizedText(R.string.translate_thinking_ok), ok = true)
                 } else {
                     // ② 服务商认不认这个字段（严格模式：失败不兜底，如实暴露）
-                    val strict = RustBridge.translateOrError(
+                    val strict = translator.probe(
                         "Hello",
                         "en",
                         base.target,
-                        base.copy(thinking = level.code, thinkingCustom = custom)
-                            .engineOptionsJson(strictThinking = true),
+                        base.copy(thinking = level.code, thinkingCustom = custom),
+                        strictThinking = true,
                     )
-                    if (strict.startsWith("ERROR:")) {
+                    if (strict is EngineResult.Fail) {
                         supported = false
                         TestOutcome(
-                            LocalizedText(R.string.translate_thinking_rejected, listOf(detail(strict))),
+                            LocalizedText(R.string.translate_thinking_rejected, listOf(strict.message)),
                             ok = false,
                         )
                     } else {
@@ -444,15 +446,15 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
 
                 // ── ② 翻译服务 ──
                 SettingsSection(stringResource(R.string.translate_service_section)) {
-                    TranslateProvider.entries.forEachIndexed { index, provider ->
+                    backends.forEachIndexed { index, backend ->
                         ModeOptionRow(
-                            label = stringResource(provider.labelRes),
-                            desc = stringResource(provider.descRes),
-                            selected = config.providerKind == provider,
+                            label = stringResource(backend.label.res),
+                            desc = stringResource(backend.desc.res),
+                            selected = selectedBackend?.code == backend.code,
                             divider = index != 0,
                         ) {
-                            config = config.copy(provider = provider.code)
-                            TranslateSettings.setProvider(context, provider.code)
+                            config = config.copy(provider = backend.code)
+                            TranslateSettings.setProvider(context, backend.code)
                             // 换后端后清掉上一次的熔断（例如从「Key 无效」切回免费接口）
                             translator.resetFailures()
                             probeOutcome = null
@@ -467,7 +469,7 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
 
                     // 外部模型的凭据块：只在选中时出现，且**默认可折叠**（决策二）。
                     // 折叠态只用一行 ActionRow 报「已配置 / 未配置 Key」；展开态才铺表单。
-                    if (config.providerKind.requiresKey) {
+                    if (selectedBackend?.requiresKey == true) {
                         ActionRow(
                             icon = BranchbaseIcons.Filled.Key,
                             name = stringResource(R.string.translate_credentials_toggle),
@@ -1084,6 +1086,7 @@ private data class TestOutcome(val text: LocalizedText, val ok: Boolean)
 private fun statusNote(stats: TranslateStats): LocalizedText? = when {
     stats.authFailed -> LocalizedText(R.string.translate_status_auth_failed)
     stats.quotaBlocked -> LocalizedText(R.string.translate_status_quota_blocked)
+    stats.notReady -> LocalizedText(R.string.translate_status_not_ready)
     stats.paused -> LocalizedText(R.string.translate_status_paused)
     else -> null
 }
@@ -1098,19 +1101,6 @@ private fun statusNote(stats: TranslateStats): LocalizedText? = when {
  */
 private fun carryOver(current: String, previousDefault: String, nextDefault: String): String =
     if (current.isBlank() || current.trim() == previousDefault) nextDefault else current
-
-/** 翻译后端的界面文案在 app 层（模块只留与语言无关的 `code`，UI 文案必须走资源）。 */
-private val TranslateProvider.labelRes: Int
-    get() = when (this) {
-        TranslateProvider.MYMEMORY -> R.string.translate_provider_mymemory_label
-        TranslateProvider.EXTERNAL -> R.string.translate_provider_external_label
-    }
-
-private val TranslateProvider.descRes: Int
-    get() = when (this) {
-        TranslateProvider.MYMEMORY -> R.string.translate_provider_mymemory_desc
-        TranslateProvider.EXTERNAL -> R.string.translate_provider_external_desc
-    }
 
 /** 判定 → 徽章文字（极短：徽章说不下原因，原因交给下面那行）。 */
 private val CustomValueIssue.badgeRes: Int

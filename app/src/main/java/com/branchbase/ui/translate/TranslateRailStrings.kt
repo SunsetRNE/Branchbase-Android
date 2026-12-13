@@ -58,6 +58,7 @@ internal object AppTranslateRailStrings : TranslateRailStrings {
         TranslateRailText.STATE_TRANSLATING -> stringResource(R.string.state_translating)
         TranslateRailText.STATE_COMPLETED -> stringResource(R.string.state_completed)
         TranslateRailText.STATE_KEY_INVALID -> stringResource(R.string.state_key_invalid)
+        TranslateRailText.STATE_MODEL_MISSING -> stringResource(R.string.state_model_missing)
         TranslateRailText.STATE_QUOTA_EXHAUSTED -> stringResource(R.string.state_quota_exhausted)
         TranslateRailText.STATE_PAUSED -> stringResource(R.string.state_paused)
         TranslateRailText.STATE_TRANSLATION_FAILED -> stringResource(R.string.state_translation_failed)

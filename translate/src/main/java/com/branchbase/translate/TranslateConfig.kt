@@ -269,7 +269,10 @@ object TranslateSettings {
                 ?.takeIf { it in TranslateConfig.STYLES } ?: TranslateConfig.STYLE_CARD,
             persist = p.getBoolean(KEY_PERSIST, true),
             protect = p.getBoolean(KEY_PROTECT, true),
-            provider = TranslateProvider.byCode(p.getString(KEY_PROVIDER, null)).code,
+            // 落盘码**原样读**（B2）：本地后端的码（onnx / mlkit）不能在这里被 byCode 折成 MyMemory，
+            // 否则注册表永远选不到它。「未知码回落 MyMemory」由 TranslateBackends.resolve 负责。
+            provider = p.getString(KEY_PROVIDER, null)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+                ?: TranslateProvider.MYMEMORY.code,
             apiKey = secretStore.read(context).orEmpty(),
             model = p.getString(KEY_MODEL, "") ?: "",
             baseUrl = migrateLegacyBaseUrl(
@@ -312,8 +315,9 @@ object TranslateSettings {
 
     fun setProtect(context: Context, protect: Boolean) = write(context, KEY_PROTECT, protect)
 
+    /** 保存后端码（B2 起原样落盘；写进来的只会是注册表里的码）。 */
     fun setProvider(context: Context, provider: String) =
-        write(context, KEY_PROVIDER, TranslateProvider.byCode(provider).code)
+        write(context, KEY_PROVIDER, provider.trim().lowercase())
 
     /** 保存 API Key（写入前 trim：从剪贴板粘贴常带空格/换行）。走注入的密文库实现。 */
     fun setApiKey(context: Context, key: String) {

@@ -229,6 +229,8 @@
   function deriveStatus() {
     if (state.engine === 'auth') return 'auth';
     if (state.engine === 'quota') return 'quota';
+    // 端侧模型未就绪（B2）：与 auth / quota / paused 一样是「要用户去处理」的阻断态
+    if (state.engine === 'model') return 'model';
     if (state.engine === 'paused') return 'paused';
     if (state.failed) return 'failed';
     if (state.busy || state.inflight) return 'translating';
@@ -287,7 +289,7 @@
   /** 失败态（原生推来的「Key 无效 / 额度用尽」或页面自己攒够空批次）。 */
   function fail(kind) {
     state.failed = (kind === 'failed');
-    if (kind === 'auth' || kind === 'quota' || kind === 'paused') state.engine = kind;
+    if (kind === 'auth' || kind === 'quota' || kind === 'model' || kind === 'paused') state.engine = kind;
     report();
   }
 
@@ -340,7 +342,7 @@
 
       // 整批都空：通常是断网 / 额度用尽 / Key 无效 / 服务异常，继续发只是浪费
       if (state.emptyRuns >= MAX_EMPTY_RUNS) {
-        var blocked = (state.engine === 'auth' || state.engine === 'quota' || state.engine === 'paused')
+        var blocked = (state.engine === 'auth' || state.engine === 'quota' || state.engine === 'model' || state.engine === 'paused')
           ? state.engine
           : 'failed';
         fail(blocked);

@@ -13,8 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.branchbase.R
-import com.branchbase.translate.TranslateProvider
+import com.branchbase.translate.TranslateRuntime
 import com.branchbase.translate.TranslateSettings
+import com.branchbase.translate.TranslateTextKey
 import com.branchbase.translate.rail.LocalTranslateRailStrings
 import com.branchbase.translate.rail.TranslateRailContribution
 import com.branchbase.ui.log.Logger
@@ -26,6 +27,7 @@ import com.branchbase.ui.repository.GitRailContribution
 import com.branchbase.ui.repository.LocalGitRailHost
 import com.branchbase.ui.repository.rememberGitRailHost
 import com.branchbase.ui.translate.AppTranslateRailStrings
+import com.branchbase.ui.translate.res
 import com.branchbase.ui.translate.TranslateRailHost
 import com.branchbase.uikit.rail.RailDock
 import com.branchbase.uikit.rail.RailEvent
@@ -79,15 +81,18 @@ fun SideRailHost(
         val side = SideRailDockRuntime.side
         val dock = RailDock(side = side)
 
-        // 翻译服务的显示名：地址行的文案在 :app 的 res 里（模块不碰 R），所以在这里算好传下去。
+        // 翻译服务的显示名（B2 起由注册表给，不再 `if (EXTERNAL) … else MyMemory` ——
+        // 那种写法漏枚举不报错、会静默显示成 MyMemory）：要 Key 的网络后端仍显示成「地址行」
+        // （与设置页的凭据块同口径，标准版行为逐字不变），其余显示后端自己的名称。
         val settings = TranslateSettings.read(context)
-        val serviceLabel = if (settings.providerKind == TranslateProvider.EXTERNAL) {
+        val backend = TranslateRuntime.backendFor(settings.provider)
+        val serviceLabel = if (backend?.requiresKey == true) {
             stringResource(
                 settings.protocolKind.addressOf(settings.baseUrl)?.addressLabelRes
                     ?: R.string.translate_address_custom,
             )
         } else {
-            stringResource(R.string.translate_provider_mymemory_label)
+            stringResource((backend?.label ?: TranslateTextKey.PROVIDER_MYMEMORY_LABEL).res)
         }
 
         val translateContribution = TranslateRailContribution(

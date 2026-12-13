@@ -11,13 +11,13 @@ import com.branchbase.core.CredentialVault
 import com.branchbase.core.authorizationFor
 import com.branchbase.core.NetworkWatch
 import com.branchbase.core.RustRuntime
-import com.branchbase.core.RustTranslateEngine
 import com.branchbase.downloader.AuthProvider
 import com.branchbase.messages.MessageShell
 import com.branchbase.downloader.DownloaderConfig
 import com.branchbase.downloader.DownloaderRuntime
 import com.branchbase.downloader.VendorIslandExtensions
 import com.branchbase.translate.TranslateRuntime
+import com.branchbase.translate.allTranslateBackends
 import com.branchbase.translate.TranslateSecretStore
 import com.branchbase.ui.log.CrashCapture
 import com.branchbase.ui.log.ExitWatch
@@ -118,7 +118,9 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
         })
         TranslateRuntime.install(
             this,
-            RustTranslateEngine(this) { TranslateSettings.read(this) },
+            // B2：注册表 = 网络两档（壳）+ 本地一档（flavor 源集；标准版为空）。
+            // 引擎是路由层，按最新设置选后端；本地码绝不进 Rust。
+            allTranslateBackends(this),
             // 每批一行汇总（命中 / 未命中 / 变体）：翻译缓存「有没有在干活」此前完全不可见 ——
             // 命中率低说明键对不上（后端 / 模型 / 保护开关变了，或原文归一化不一致），
             // 而不是「缓存没生效」。按批记一行，不按段落刷屏。

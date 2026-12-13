@@ -249,6 +249,8 @@
     <string name="translate_mode_only">Hanya terjemahan</string>
     <string name="translate_style_card_desc">Bingkai biru + latar abu-abu muda (bawaan)</string>
     <string name="translate_status_auth_failed">API Key tidak valid atau belum diatur</string>
+    <string name="translate_status_not_ready">Model terjemahan lokal belum siap</string>
+
     <string name="translate_status_quota_blocked">Kuota habis (dijeda dalam sesi ini)</string>
     <string name="translate_status_paused">Dijeda setelah gagal berulang</string>
     <string name="translate_style_underline">Garis bawah</string>
@@ -1225,6 +1227,8 @@
     <string name="label_original_plus_translation">Teks asli + terjemahan</string>
     <string name="state_idle">Siaga</string>
     <string name="state_key_invalid">Key tidak valid</string>
+    <string name="state_model_missing">Model belum siap</string>
+
     <string name="label_translated_of_total">%1$s diterjemahkan / %2$s segmen kandidat</string>
     <string name="label_translation_only">Hanya terjemahan</string>
     <string name="label_translate_this_page">Terjemahkan halaman ini</string>
@@ -2113,6 +2117,8 @@
     <string name="git_proxy_hint_ok">Format alamat benar. Akan dipakai untuk clone / pull / push repositori lokal.</string>
     <string name="translate_error_no_api_key">API Key belum dikonfigurasi</string>
     <string name="translate_error_no_model">Model belum dikonfigurasi: isi di Setelan → Terjemahan imersif → Model, atau ketuk “Ambil daftar model” untuk memilih</string>
+    <string name="translate_error_local_not_ready">Model terjemahan lokal belum siap: unduh atau aktifkan model di Setelan → Terjemahan imersif</string>
+
     <string name="translate_error_no_response">Layanan terjemahan tidak merespons</string>
     <string name="install_unknown_sources_hint">Izinkan dulu “Pasang aplikasi tidak dikenal” — halaman setelan sudah dibuka untuk Anda</string>
     <string name="install_handed_to_installer">Diserahkan ke pemasang sistem</string>

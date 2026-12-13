@@ -143,6 +143,7 @@ class Translator(
             diskCount = cache.diskCount(),
             quotaBlocked = state.quotaBlocked,
             authFailed = state.authFailed,
+            notReady = state.notReady,
             paused = state.paused,
             hits = hits.get(),
             misses = misses.get(),
@@ -325,19 +326,27 @@ class Translator(
     }
 
     /**
-     * 设置页的「测试连接」：**绕过缓存、判定与占位符保护**，直接请求一次固定文本。
+     * 设置页的「测试翻译」：**绕过缓存、判定与占位符保护**，按给定配置请求一次固定文本。
      *
      * 为什么走调度器而不是直连引擎：调度器才是「真实链路」——串行闸门、熔断与错误分类
      * 都在它里面；测出「Key 无效」时，页面侧的按钮也会同步变成可重试状态，信息是一致的。
      * 测试前先 [resetFailures]，否则上一次的熔断会让测试直接返回失败、看不出真实原因。
+     *
+     * **经路由**（B2）：以前设置页硬编码「外部模型」并直连 Rust，本地后端因此测不到；
+     * 现在按 `config.provider` 在注册表里选后端，本地码不会进 Rust（规格 §4.2）。
+     *
+     * @param config `null` = 用当前设置；非空 = 用草稿（设置页测还没保存的 Key / 模型 / 地址）。
+     * @param strictThinking 严格模式：思维深度字段被拒绝时如实失败（不做「去掉字段重试」的兜底）。
      */
-    suspend fun selfTest(
+    suspend fun probe(
         text: String = SELF_TEST_TEXT,
         from: String = LANG_EN,
         to: String = LANG_ZH,
+        config: TranslateConfig? = null,
+        strictThinking: Boolean = false,
     ): EngineResult {
         scheduler.reset()
-        return scheduler.call(text, from, to)
+        return scheduler.probe(text, from, to, config, strictThinking)
     }
 
     private companion object {
@@ -397,6 +406,8 @@ data class TranslateStats(
     val authFailed: Boolean,
     /** 连续失败过多，已暂停。 */
     val paused: Boolean,
+    /** 端侧后端还没准备好（模型未下载 / 下载中 / 引擎不可用）；B2 起。 */
+    val notReady: Boolean = false,
     /** 本进程内命中的段数。 */
     val hits: Int = 0,
     /** 本进程内未命中的段数（未命中才真的发请求）。 */
@@ -410,7 +421,7 @@ data class TranslateStats(
     /** 匹配性翻译产出的「片段 → 译文」对数。 */
     val parts: Int = 0,
 ) {
-    val blocked: Boolean get() = quotaBlocked || authFailed || paused
+    val blocked: Boolean get() = quotaBlocked || authFailed || notReady || paused
 
     /**
      * 命中率（0~1）。没查过任何一段时返回 null —— 显示 0% 会让人以为缓存坏了。

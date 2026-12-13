@@ -18,7 +18,7 @@ class TranslatorTest {
 
     private class RecordingEngine(private val handler: (String) -> EngineResult) : TranslateEngine {
         val calls = mutableListOf<String>()
-        override suspend fun translate(text: String, from: String, to: String): EngineResult {
+        override suspend fun translate(text: String, from: String, to: String, config: TranslateConfig?): EngineResult {
             calls += text
             return handler(text)
         }
@@ -307,14 +307,14 @@ class TranslatorTest {
         assertEquals(2, engine.calls.size)
     }
 
-    // ── 测试连接 ──
+    // ── 测试翻译（probe；经路由）──
 
     @Test
     fun `测试连接绕过缓存与段落判定`() = runBlocking {
         val engine = RecordingEngine { EngineResult.Ok("你好") }
         val t = translator(engine)
 
-        assertEquals(EngineResult.Ok("你好"), t.selfTest(from = LANG_EN, to = LANG_ZH))
+        assertEquals(EngineResult.Ok("你好"), t.probe(from = LANG_EN, to = LANG_ZH))
         assertEquals(1, engine.calls.size)
         // 测试文本不进缓存（否则「测试」会污染真实译文）
         assertEquals(0, t.stats().memoryCount)
@@ -328,13 +328,13 @@ class TranslatorTest {
         }
         val t = translator(engine)
 
-        t.selfTest()
+        t.probe()
         assertTrue(t.stats().authFailed)
         assertEquals("auth", t.engineState().pageStatus())
 
         // 用户去设置里改好了 Key：测试前先 reset，第二次就能测出真实结果
         authFails = false
-        assertEquals(EngineResult.Ok("好了"), t.selfTest())
+        assertEquals(EngineResult.Ok("好了"), t.probe())
         assertFalse(t.stats().authFailed)
         assertEquals("ok", t.engineState().pageStatus())
     }

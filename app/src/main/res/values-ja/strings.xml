@@ -249,6 +249,8 @@
     <string name="translate_mode_only">訳文のみ表示</string>
     <string name="translate_style_card_desc">青い枠 + 薄いグレー背景（デフォルト）</string>
     <string name="translate_status_auth_failed">API Key が無効か未設定です</string>
+    <string name="translate_status_not_ready">ローカル翻訳モデルが未準備です</string>
+
     <string name="translate_status_quota_blocked">枠を使い切りました（セッション中は一時停止）</string>
     <string name="translate_status_paused">連続失敗により一時停止</string>
     <string name="translate_style_underline">下線</string>
@@ -1225,6 +1227,8 @@
     <string name="label_original_plus_translation">原文+訳文</string>
     <string name="state_idle">待機中</string>
     <string name="state_key_invalid">Key が無効です</string>
+    <string name="state_model_missing">モデル未準備</string>
+
     <string name="label_translated_of_total">翻訳済み %1$s / 候補 %2$s 段落</string>
     <string name="label_translation_only">訳文のみ</string>
     <string name="label_translate_this_page">このページを翻訳</string>
@@ -2113,6 +2117,8 @@
     <string name="git_proxy_hint_ok">アドレスの形式は正しいです。ローカルリポジトリの clone / pull / push に使われます。</string>
     <string name="translate_error_no_api_key">API Key が未設定です</string>
     <string name="translate_error_no_model">モデルが未設定です。「設定 → 没入型翻訳 → モデル」で入力するか、「モデル一覧を取得」を押して選んでください</string>
+    <string name="translate_error_local_not_ready">ローカル翻訳モデルが未準備です。「設定 → 没入型翻訳」でモデルをダウンロードするか有効にしてください</string>
+
     <string name="translate_error_no_response">翻訳サービスから応答がありません</string>
     <string name="install_unknown_sources_hint">先に「不明なアプリのインストール」を許可してください。設定ページを開きました</string>
     <string name="install_handed_to_installer">システムインストーラーに渡しました</string>

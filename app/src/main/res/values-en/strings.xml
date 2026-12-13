@@ -272,6 +272,8 @@
     <string name="translate_mode_only">Translation only</string>
     <string name="translate_style_card_desc">Blue border + light grey fill (default)</string>
     <string name="translate_status_auth_failed">API key invalid or not configured</string>
+    <string name="translate_status_not_ready">Local translation model not ready</string>
+
     <string name="translate_status_quota_blocked">Quota exhausted (paused this session)</string>
     <string name="translate_status_paused">Paused after repeated failures</string>
     <string name="translate_style_underline">Underline</string>
@@ -1267,6 +1269,8 @@
     <string name="label_original_plus_translation">Original + translation</string>
     <string name="state_idle">Idle</string>
     <string name="state_key_invalid">Invalid key</string>
+    <string name="state_model_missing">Model not ready</string>
+
     <string name="label_translated_of_total">Translated %1$s / %2$s candidate segments</string>
     <string name="label_translation_only">Translation only</string>
     <string name="label_translate_this_page">Translate this page</string>
@@ -2263,6 +2267,8 @@
     <string name="git_proxy_hint_ok">Address looks valid. It will be used for clone / pull / push of local repos.</string>
     <string name="translate_error_no_api_key">No API key configured</string>
     <string name="translate_error_no_model">No model configured: fill one in Settings → Immersive translation → Model, or tap “Fetch models”.</string>
+    <string name="translate_error_local_not_ready">Local translation model is not ready: download or enable a model in Settings → Immersive translation</string>
+
     <string name="translate_error_no_response">The translation service did not respond</string>
     <string name="install_unknown_sources_hint">Allow “Install unknown apps” first — the settings page has been opened for you.</string>
     <string name="install_handed_to_installer">Handed to the system installer</string>

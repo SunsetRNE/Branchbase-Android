@@ -19,7 +19,7 @@ class TranslateSchedulerTest {
         var calls = 0
         val texts = mutableListOf<String>()
 
-        override suspend fun translate(text: String, from: String, to: String): EngineResult {
+        override suspend fun translate(text: String, from: String, to: String, config: TranslateConfig?): EngineResult {
             texts += text
             return script(calls++)
         }

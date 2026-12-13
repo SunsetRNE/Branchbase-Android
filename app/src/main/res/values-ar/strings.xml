@@ -249,6 +249,8 @@
     <string name="translate_mode_only">الترجمة فقط</string>
     <string name="translate_style_card_desc">إطار أزرق + خلفية رمادية فاتحة (افتراضي)</string>
     <string name="translate_status_auth_failed">مفتاح API غير صالح أو غير مُعدّ</string>
+    <string name="translate_status_not_ready">نموذج الترجمة المحلية غير جاهز</string>
+
     <string name="translate_status_quota_blocked">استُنفدت الحصة (متوقفة في هذه الجلسة)</string>
     <string name="translate_status_paused">متوقفة بعد فشل متكرر</string>
     <string name="translate_style_underline">تسطير</string>
@@ -1275,6 +1277,8 @@
     <string name="label_original_plus_translation">النص الأصلي + الترجمة</string>
     <string name="state_idle">خامل</string>
     <string name="state_key_invalid">المفتاح غير صالح</string>
+    <string name="state_model_missing">النموذج غير جاهز</string>
+
     <string name="label_translated_of_total">تُرجم %1$s / %2$s مقطع مرشّح</string>
     <string name="label_translation_only">الترجمة فقط</string>
     <string name="label_translate_this_page">ترجمة هذه الصفحة</string>
@@ -2238,6 +2242,8 @@
     <string name="git_proxy_hint_ok">صيغة العنوان صحيحة. سيُستخدم في clone / pull / push للمستودعات المحلية.</string>
     <string name="translate_error_no_api_key">لم يُهيّأ مفتاح API</string>
     <string name="translate_error_no_model">لم يُهيّأ نموذج: أدخله في الإعدادات ← الترجمة الغامرة ← النموذج، أو اضغط «جلب قائمة النماذج» لاختيار أحدها</string>
+    <string name="translate_error_local_not_ready">نموذج الترجمة المحلية غير جاهز: نزّل نموذجًا أو فعّله في «الإعدادات ← الترجمة الغامرة»</string>
+
     <string name="translate_error_no_response">لم تستجب خدمة الترجمة</string>
     <string name="install_unknown_sources_hint">اسمح أولًا بـ«تثبيت التطبيقات غير المعروفة» — فُتحت لك صفحة الإعدادات</string>
     <string name="install_handed_to_installer">سُلِّم إلى مثبِّت النظام</string>

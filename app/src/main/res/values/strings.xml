@@ -282,6 +282,8 @@
     <string name="translate_style_card_desc">蓝边框 + 浅灰底（默认）</string>
     <string name="translate_cache_with_status" translatable="false">%1$s · %2$s</string>
     <string name="translate_status_auth_failed">API Key 无效或未配置</string>
+    <string name="translate_status_not_ready">本地翻译模型尚未就绪</string>
+
     <string name="translate_status_quota_blocked">额度已用尽（会话内暂停）</string>
     <string name="translate_status_paused">连续失败已暂停</string>
     <string name="translate_style_underline">下划线</string>
@@ -1275,6 +1277,8 @@
     <string name="label_original_plus_translation">原文+译文</string>
     <string name="state_idle">空闲</string>
     <string name="state_key_invalid">Key 无效</string>
+    <string name="state_model_missing">模型未就绪</string>
+
     <string name="label_translated_of_total">已译 %1$s / 候选 %2$s 段</string>
     <string name="label_translation_only">仅译文</string>
     <string name="label_translate_this_page">本页翻译</string>
@@ -2303,6 +2307,8 @@
     <string name="git_proxy_hint_ok">地址格式正确。将用于本地仓库的 clone / pull / push。</string>
     <string name="translate_error_no_api_key">尚未配置 API Key</string>
     <string name="translate_error_no_model">尚未配置模型：请在「设置 → 沉浸式翻译 → 模型」里填写，或点「获取模型列表」选一个</string>
+    <string name="translate_error_local_not_ready">本地翻译模型尚未就绪：请到「设置 → 沉浸式翻译」下载或启用模型</string>
+
     <string name="translate_error_no_response">翻译服务无响应</string>
     <string name="install_unknown_sources_hint">请先允许「安装未知应用」，已为你打开设置页</string>
     <string name="install_handed_to_installer">已交给系统安装器</string>

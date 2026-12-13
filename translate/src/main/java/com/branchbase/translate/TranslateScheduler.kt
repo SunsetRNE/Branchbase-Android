@@ -23,17 +23,20 @@ import kotlinx.coroutines.sync.withLock
  * `base * 2^(n-1)` 指数退避（上限 [SchedulerConfig.maxBackoffMs]）。参数化 [sleep]
  * 是为了单测能零耗时地断言退避序列。
  *
- * ## 三种熔断（这才是「别让用户干等」的地方）
+ * ## 四种熔断（这才是「别让用户干等」的地方）
  *
  * 1. **额度熔断**（[FailKind.QUOTA]）：服务端说「额度用尽 / 余额不足 / 被限流」，
  *    继续发只会拿到同样的错误，还浪费剩余额度 → 停翻，直到用户主动重试（[reset]）；
  * 2. **凭据熔断**（[FailKind.AUTH]）：Key 没填或失效，请求全是 401。
  *    它和额度一样要停发（否则每段都白发一次，还会把「连续失败」计数打满），
  *    但状态单独标成 `auth`，页面提示「去设置里检查 API Key」而不是「等会儿再试」；
- * 3. **连续失败熔断**：非以上两类失败连续 [SchedulerConfig.maxConsecutiveFailures] 次
+ * 3. **未就绪熔断**（[FailKind.NOT_READY]，B2）：端侧模型没下载好 / 引擎不可用。
+ *    按 [FailKind.AUTH] 的方式处理（停发、不累计连续失败），但状态字单独是 `model`；
+ *    模型下载完成时由模型管理器调 [reset] 恢复，不必等用户点重试；
+ * 4. **连续失败熔断**：非以上三类失败连续 [SchedulerConfig.maxConsecutiveFailures] 次
  *    （默认 3 次，即连续 3 段都失败）也暂停 —— 通常是断网，继续每段都试一遍纯属浪费。
  *
- * 三者都通过 [state] 暴露给页面脚本，页面据此把按钮切成「额度用尽 / Key 无效 / 翻译失败」，
+ * 四者都通过 [state] 暴露给页面脚本，页面据此把按钮切成「额度用尽 / Key 无效 / 模型未就绪 / 翻译失败」，
  * 而不是默默什么都不发生（用户最讨厌的失败方式就是「没有反应」）。
  */
 class TranslateScheduler(
@@ -51,6 +54,9 @@ class TranslateScheduler(
     private var authFailed = false
 
     @Volatile
+    private var notReady = false
+
+    @Volatile
     private var consecutiveFailures = 0
 
     /** 熔断快照（页面脚本与设置页都会展示）。 */
@@ -59,14 +65,17 @@ class TranslateScheduler(
         val authFailed: Boolean,
         val consecutiveFailures: Int,
         val paused: Boolean,
+        /** 端侧后端还没准备好（模型未下载 / 下载中 / 引擎不可用）；B2 起。 */
+        val notReady: Boolean = false,
     ) {
         /** 是否还能继续翻译。 */
-        val usable: Boolean get() = !quotaBlocked && !authFailed && !paused
+        val usable: Boolean get() = !quotaBlocked && !authFailed && !notReady && !paused
 
         /** 传给页面脚本的状态字（再由 `report()` 原样推给原生的悬浮控件，见 `TranslatePageSnapshot`）。 */
         fun pageStatus(): String = when {
             authFailed -> "auth"
             quotaBlocked -> "quota"
+            notReady -> "model"
             paused -> "paused"
             else -> "ok"
         }
@@ -77,12 +86,14 @@ class TranslateScheduler(
         authFailed = authFailed,
         consecutiveFailures = consecutiveFailures,
         paused = consecutiveFailures >= config.maxConsecutiveFailures,
+        notReady = notReady,
     )
 
-    /** 用户主动重试 / 改了设置：清空熔断状态（是否真的恢复由下一次请求验证）。 */
+    /** 用户主动重试 / 改了设置 / 模型下载完成：清空熔断状态（是否真的恢复由下一次请求验证）。 */
     fun reset() {
         quotaBlocked = false
         authFailed = false
+        notReady = false
         consecutiveFailures = 0
     }
 
@@ -90,14 +101,44 @@ class TranslateScheduler(
      * 发一次翻译（含重试与熔断判定）。
      *
      * 熔断期内直接返回失败，**不碰网络**。
+     *
+     * @param config `null` = 用当前设置；非空 = 用调用方给的那份（设置页「测试翻译」测草稿）。
      */
-    suspend fun call(text: String, from: String, to: String): EngineResult {
+    suspend fun call(text: String, from: String, to: String, config: TranslateConfig? = null): EngineResult =
+        dispatch(text, from, to, config, useProbe = false, strictThinking = false)
+
+    /**
+     * 「测试翻译」：与 [call] 同一条真实链路（串行闸门、熔断、错误分类），只是按调用方给的
+     * 配置走 [TranslateEngine.probe]。`strictThinking` 见那个接口的说明。
+     */
+    suspend fun probe(
+        text: String,
+        from: String,
+        to: String,
+        config: TranslateConfig?,
+        strictThinking: Boolean,
+    ): EngineResult = dispatch(text, from, to, config, useProbe = true, strictThinking = strictThinking)
+
+    private suspend fun dispatch(
+        text: String,
+        from: String,
+        to: String,
+        config: TranslateConfig?,
+        useProbe: Boolean,
+        strictThinking: Boolean,
+    ): EngineResult {
         if (!state().usable) {
             return EngineResult.Fail(
-                if (authFailed) FailKind.AUTH else if (quotaBlocked) FailKind.QUOTA else FailKind.NETWORK,
+                when {
+                    authFailed -> FailKind.AUTH
+                    quotaBlocked -> FailKind.QUOTA
+                    notReady -> FailKind.NOT_READY
+                    else -> FailKind.NETWORK
+                },
                 when {
                     authFailed -> "API Key 无效或未配置，请到「设置 → 沉浸式翻译」检查"
                     quotaBlocked -> "翻译额度已用尽，请稍后再试"
+                    notReady -> "本地翻译模型尚未就绪，请到「设置 → 沉浸式翻译」处理"
                     else -> "连续多次翻译失败，已暂停本次翻译"
                 },
             )
@@ -110,7 +151,12 @@ class TranslateScheduler(
             if (state().usable) {
                 var attempt = 0
                 while (true) {
-                    when (val r = engine.translate(text, from, to)) {
+                    val r = if (useProbe && config != null) {
+                        engine.probe(text, from, to, config, strictThinking)
+                    } else {
+                        engine.translate(text, from, to, config)
+                    }
+                    when (r) {
                         is EngineResult.Ok -> {
                             consecutiveFailures = 0
                             result = r
@@ -130,10 +176,16 @@ class TranslateScheduler(
                                     authFailed = true
                                     result = r
                                 }
+                                // 模型未就绪：与 AUTH 同样停发且**不累计连续失败**，
+                                // 但状态字是 `model`（模型下载完成后由模型管理器 reset 恢复）
+                                FailKind.NOT_READY -> {
+                                    notReady = true
+                                    result = r
+                                }
                                 else -> {
                                     consecutiveFailures++
                                     val retryable = r.kind == FailKind.NETWORK
-                                    if (!retryable || attempt >= config.maxRetries) {
+                                    if (!retryable || attempt >= this.config.maxRetries) {
                                         result = r
                                     } else {
                                         attempt++

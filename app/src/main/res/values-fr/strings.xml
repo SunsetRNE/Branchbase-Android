@@ -249,6 +249,8 @@
     <string name="translate_mode_only">Traduction uniquement</string>
     <string name="translate_style_card_desc">Bordure bleue + fond gris clair (par défaut)</string>
     <string name="translate_status_auth_failed">Clé API invalide ou non configurée</string>
+    <string name="translate_status_not_ready">Modèle de traduction locale non prêt</string>
+
     <string name="translate_status_quota_blocked">Quota épuisé (en pause pour cette session)</string>
     <string name="translate_status_paused">En pause après des échecs répétés</string>
     <string name="translate_style_underline">Soulignement</string>
@@ -1245,6 +1247,8 @@
     <string name="label_original_plus_translation">Original + traduction</string>
     <string name="state_idle">Inactif</string>
     <string name="state_key_invalid">Clé invalide</string>
+    <string name="state_model_missing">Modèle non prêt</string>
+
     <string name="label_translated_of_total">%1$s traduits / %2$s segments candidats</string>
     <string name="label_translation_only">Traduction uniquement</string>
     <string name="label_translate_this_page">Traduire cette page</string>
@@ -2163,6 +2167,8 @@
     <string name="git_proxy_hint_ok">Le format de l\'adresse est correct. Elle sera utilisée pour les clone / pull / push des dépôts locaux.</string>
     <string name="translate_error_no_api_key">Aucune clé API configurée</string>
     <string name="translate_error_no_model">Aucun modèle configuré : renseignez-en un dans Paramètres → Traduction immersive → Modèle, ou touchez « Obtenir la liste des modèles »</string>
+    <string name="translate_error_local_not_ready">Le modèle de traduction locale n\'est pas prêt : téléchargez ou activez un modèle dans Paramètres → Traduction immersive</string>
+
     <string name="translate_error_no_response">Le service de traduction ne répond pas</string>
     <string name="install_unknown_sources_hint">Autorisez d\'abord « Installer des applications inconnues » ; la page des paramètres a été ouverte pour vous</string>
     <string name="install_handed_to_installer">Transmis au programme d\'installation du système</string>

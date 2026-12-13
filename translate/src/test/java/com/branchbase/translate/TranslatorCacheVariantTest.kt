@@ -20,7 +20,7 @@ class TranslatorCacheVariantTest {
     /** 只数调用次数的假引擎：每次返回可预测的译文。 */
     private class CountingEngine : TranslateEngine {
         var calls = 0
-        override suspend fun translate(text: String, from: String, to: String): EngineResult {
+        override suspend fun translate(text: String, from: String, to: String, config: TranslateConfig?): EngineResult {
             calls++
             // 前缀一个汉字，保证译文与原文**不是同一份东西** —— 判定引擎会把
             // 「与原文一致」的返回当成「没有可用译文」（见 Translator 的不变式 3），

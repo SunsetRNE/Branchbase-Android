@@ -302,6 +302,27 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    文件头加一行指向归档，并写明「不要在本文件里加逐版注释」；归档索引同步加行：本文 §四、`docs/archive/README.md`、
    `docs/README.md` §五。无 Kotlin / Rust 源码变化。
 
+㉔ **本地机器翻译三 edition · B2 后端注册表**（2026-12-14，versionCode 542，用户要求「继续推进三变体集成」）：
+   规格 §4 的常驻接口落地，**标准版行为逐字不变**（注册表里现在仍只有网络两档）。
+   ① `:translate` 新增 `TranslateBackend.kt`（`code` / `kind` / `requiresKey` / `requiresModel` / `label` / `desc` /
+   `engine` / 可空 `configBlock` / `cacheVariant`）与 `TranslateBackends.resolve`（**未知码回落 MyMemory**：覆盖安装换
+   edition 后旧设置里的 `onnx` / `mlkit` 安静降级）；`RoutingTranslateEngine` 每次调用按最新设置选后端。
+   ② `TranslateEngine.translate` 多一个 `config: TranslateConfig?`（探测要测草稿）并新增默认实现的 `probe(...)`；
+   `Translator.selfTest` 改名 `probe(text, from, to, config, strictThinking)`（`SettingsSpecTest` 钉住不许叫 `selfTest`）——
+   设置页「测试翻译」不再硬编码 `EXTERNAL` 直连 Rust，改为经路由，本地后端也测得到。
+   ③ `FailKind.NOT_READY` + 调度器 `notReady`（按 `AUTH` 的方式停发、不累计连续失败，状态字 `model`）+ 页面协议
+   `STATUS_MODEL`（进 `BLOCKED_STATUSES`）+ 页面脚本 + 侧栏 `STATE_MODEL_MISSING` + 设置页第四态；中英各加
+   `state_model_missing` / `translate_status_not_ready` / `translate_error_local_not_ready`（十个 locale 全覆盖）。
+   ④ 壳侧：`allTranslateBackends`（网络两档）+ `app/src/standard/` 的 `localTranslateBackends` 空实现；
+   `RustTranslateEngine` 开头判本地码 → `NOT_READY`（第二道护栏）；设置页遍历注册表、侧栏服务名由注册表给；
+   `TranslateSettings` 落盘码原样读写（本地码不再被 `byCode` 折成 MyMemory）。
+   钉子：`TranslateBackendRegistryTest` 9 条（未知码回落 / 本地码只进本地后端 / 探测经路由 / 网络变体键空间不变）、
+   `TranslateNotReadyTest` 5 条、`RustTranslateEngineGuardTest` 3 条（本地码不进 Rust）。
+   实测：`:translate` **194 条**（180 + 14；9 条中文方法名红测是基线已知）、`:app` **1613 / 0 / 0 / 1**（1610 + 3）、
+   `assembleStandardDebug` 出包 `com.branchbase.beta` / 标签 `Branchbase beta` / 36,489,141 B；
+   `variants-test.sh` / `variant-matrix.py --check` / `check-i18n --min-coverage 100` / `check-commit-en` 四道通过。
+   无 Rust 改动（`.so` 不变）。**真机未验**。下一单 B3 `onnx`。
+
 ㉑ **正式版流水线换成波次图**（2026-12-14，versionCode 539）：Beta 新图连续两轮绿（首轮 + 同一提交重跑）之后，
    `build-release.yml` 照搬同一套图：`1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×5` →
    `3 pkg ×5` → `4 publish`。正式版特有的没动：release 腿的 keystore 注入、签名文件、源码包、锚定上一个正式版标签的
@@ -3064,7 +3085,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：541 → 424）
+## 三、`versionCode` 流水（当前：542 → 424）
+
+- **542**：**本地机器翻译三 edition · B2 后端注册表** —— `:translate` 新增 `TranslateBackend` 注册表与
+  `RoutingTranslateEngine`（每次调用按最新设置选后端）、`FailKind.NOT_READY` 与 `model` 状态字、`Translator.probe` 经路由；
+  壳侧两档网络后端 + `app/src/standard/` 空实现；设置页与侧栏按注册表渲染；本地码绝不进 Rust（两道护栏）。
+  **只 +1**：不动 `versionName`。见 §二 2.1.5 ㉔。
 
 - **541**：**压缩 `version.properties`** —— 159 行 451–540 的逐版注记原样搬进
   `docs/archive/VERSION-CODE-540-451.md`，文件从 176 行 / 22,184 B 降到 18 行 / 1,299 B；两个键值不变。

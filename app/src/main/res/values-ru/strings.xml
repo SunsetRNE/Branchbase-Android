@@ -249,6 +249,8 @@
     <string name="translate_mode_only">Только перевод</string>
     <string name="translate_style_card_desc">Синяя рамка + светло-серый фон (по умолчанию)</string>
     <string name="translate_status_auth_failed">API Key недействителен или не задан</string>
+    <string name="translate_status_not_ready">Локальная модель перевода не готова</string>
+
     <string name="translate_status_quota_blocked">Лимит исчерпан (пауза на сеанс)</string>
     <string name="translate_status_paused">Пауза после повторных сбоев</string>
     <string name="translate_style_underline">Подчёркивание</string>
@@ -1255,6 +1257,8 @@
     <string name="label_original_plus_translation">Оригинал + перевод</string>
     <string name="state_idle">Ожидание</string>
     <string name="state_key_invalid">Key недействителен</string>
+    <string name="state_model_missing">Модель не готова</string>
+
     <string name="label_translated_of_total">Переведено %1$s / кандидатов %2$s сегментов</string>
     <string name="label_translation_only">Только перевод</string>
     <string name="label_translate_this_page">Перевод этой страницы</string>
@@ -2188,6 +2192,8 @@
     <string name="git_proxy_hint_ok">Адрес выглядит корректно. Он будет использоваться для clone / pull / push локальных репозиториев.</string>
     <string name="translate_error_no_api_key">API-ключ не настроен</string>
     <string name="translate_error_no_model">Модель не настроена: укажите её в Настройки → Иммерсивный перевод → Модель или нажмите «Получить список моделей»</string>
+    <string name="translate_error_local_not_ready">Локальная модель перевода не готова: скачайте или включите модель в Настройки → Иммерсивный перевод</string>
+
     <string name="translate_error_no_response">Сервис перевода не отвечает</string>
     <string name="install_unknown_sources_hint">Сначала разрешите «Установку неизвестных приложений» — страница настроек уже открыта</string>
     <string name="install_handed_to_installer">Передано системному установщику</string>

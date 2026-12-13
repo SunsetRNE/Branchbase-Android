@@ -17,15 +17,39 @@ package com.branchbase.translate
  */
 interface TranslateEngine {
 
-    /** 翻译一段（已由上层切片，长度符合后端上限）。 */
-    suspend fun translate(text: String, from: String, to: String): EngineResult
+    /**
+     * 翻译一段（已由上层切片，长度符合后端上限）。
+     *
+     * @param config `null` = 用当前设置；非空 = 用调用方给的那份（设置页「测试翻译」测草稿）。
+     *   路由层（[RoutingTranslateEngine]）按 `config.provider` 选后端后原样传下去。
+     */
+    suspend fun translate(text: String, from: String, to: String, config: TranslateConfig? = null): EngineResult
+
+    /**
+     * 「测试翻译」用的一次调用（**经路由**，不再直连 Rust；规格 §4.2）。
+     *
+     * 默认就是 [translate]：对后端来说「测试」与「真翻」没有区别。
+     * [strictThinking] 只对会带思维深度字段的协议有意义 —— 严格模式下失败要如实暴露
+     * （不做「去掉字段重试一次」的兜底），否则探测永远成功。
+     */
+    suspend fun probe(
+        text: String,
+        from: String,
+        to: String,
+        config: TranslateConfig,
+        strictThinking: Boolean = false,
+    ): EngineResult = translate(text, from, to, config)
 
     companion object {
 
         /** 未安装任何后端时的占位实现（返回可分类的失败，不会 NPE）。 */
         val NONE: TranslateEngine = object : TranslateEngine {
-            override suspend fun translate(text: String, from: String, to: String): EngineResult =
-                EngineResult.Fail(FailKind.NETWORK, "未安装翻译引擎")
+            override suspend fun translate(
+                text: String,
+                from: String,
+                to: String,
+                config: TranslateConfig?,
+            ): EngineResult = EngineResult.Fail(FailKind.NETWORK, "未安装翻译引擎")
         }
 
         /**
@@ -143,6 +167,15 @@ enum class FailKind {
 
     /** 语言对不支持等参数问题：重试无用，但不熔断（换一段可能就好了）。 */
     UNSUPPORTED,
+
+    /**
+     * 后端还没准备好（端侧模型未下载 / 下载中 / 存储不足 / 引擎不可用）。
+     *
+     * 与 [AUTH] 同样**停发且不累计连续失败**（重试只会拿到同一个答案），但状态字单独是 `model`：
+     * 用户要做的是「去设置里把模型弄好」，不是「等会儿再试」。模型下载完成时由模型管理器
+     * 调 `reset()` 恢复，不必等用户点重试（规格 §4.3）。
+     */
+    NOT_READY,
 
     /** 其它（含解析异常）：按单段失败处理。 */
     UNKNOWN,

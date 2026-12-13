@@ -249,6 +249,8 @@
     <string name="translate_mode_only">Solo la traducción</string>
     <string name="translate_style_card_desc">Borde azul + fondo gris claro (predeterminado)</string>
     <string name="translate_status_auth_failed">API Key no válida o sin configurar</string>
+    <string name="translate_status_not_ready">El modelo de traducción local no está listo</string>
+
     <string name="translate_status_quota_blocked">Cuota agotada (en pausa en esta sesión)</string>
     <string name="translate_status_paused">En pausa tras varios fallos</string>
     <string name="translate_style_underline">Subrayado</string>
@@ -1245,6 +1247,8 @@
     <string name="label_original_plus_translation">Original + traducción</string>
     <string name="state_idle">Inactivo</string>
     <string name="state_key_invalid">Clave no válida</string>
+    <string name="state_model_missing">Modelo no listo</string>
+
     <string name="label_translated_of_total">Traducidos %1$s / %2$s segmentos candidatos</string>
     <string name="label_translation_only">Solo la traducción</string>
     <string name="label_translate_this_page">Traducir esta página</string>
@@ -2163,6 +2167,8 @@
     <string name="git_proxy_hint_ok">El formato de la dirección es correcto. Se usará para clone / pull / push de los repositorios locales.</string>
     <string name="translate_error_no_api_key">Todavía no hay una API Key configurada</string>
     <string name="translate_error_no_model">Todavía no hay un modelo configurado: rellénalo en «Ajustes → Traducción inmersiva → Modelo» o pulsa «Obtener la lista de modelos» para elegir uno</string>
+    <string name="translate_error_local_not_ready">El modelo de traducción local no está listo: descarga o activa un modelo en «Ajustes → Traducción inmersiva»</string>
+
     <string name="translate_error_no_response">El servicio de traducción no responde</string>
     <string name="install_unknown_sources_hint">Permite primero «Instalar aplicaciones desconocidas»; hemos abierto la página de ajustes por ti</string>
     <string name="install_handed_to_installer">Entregado al instalador del sistema</string>

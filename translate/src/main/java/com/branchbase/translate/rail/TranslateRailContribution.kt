@@ -392,6 +392,7 @@ private fun statusText(strings: TranslateRailStrings, status: String): String = 
     TranslatePageSnapshot.STATUS_TRANSLATING -> strings.text(TranslateRailText.STATE_TRANSLATING)
     TranslatePageSnapshot.STATUS_DONE -> strings.text(TranslateRailText.STATE_COMPLETED)
     TranslatePageSnapshot.STATUS_AUTH -> strings.text(TranslateRailText.STATE_KEY_INVALID)
+    TranslatePageSnapshot.STATUS_MODEL -> strings.text(TranslateRailText.STATE_MODEL_MISSING)
     TranslatePageSnapshot.STATUS_QUOTA -> strings.text(TranslateRailText.STATE_QUOTA_EXHAUSTED)
     TranslatePageSnapshot.STATUS_PAUSED -> strings.text(TranslateRailText.STATE_PAUSED)
     TranslatePageSnapshot.STATUS_FAILED -> strings.text(TranslateRailText.STATE_TRANSLATION_FAILED)
