@@ -259,6 +259,9 @@ def package_entry(variant):
         "signatureProbe": variant["signatureProbe"],
         "task": f"assemble{cap(gradle_variant(variant))}",
         "outDir": variant["outputSubdir"],
+        # R8 mapping 的输出目录名 = Gradle 变体名（`outputs/mapping/<gradleVariant>/mapping.txt`），
+        # 与 APK 的 `<edition>/<buildType>` 子目录不是同一个口径，package 腿按它取 mapping.txt。
+        "gradleVariant": gradle_variant(variant),
     }
 
 

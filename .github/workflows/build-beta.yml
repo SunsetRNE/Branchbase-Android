@@ -308,7 +308,8 @@ jobs:
           cp app/build/outputs/apk/${{ matrix.outDir }}/*.apk dist/ || true
           # R8 之后崩溃栈是混淆名：mapping.txt 必须跟产物一起归档，否则线上崩溃没法还原。
           # debug/dev/trial 不开 minify，没有 mapping，`|| true` 是有意的。
-          cp app/build/outputs/mapping/${{ matrix.outDir }}/mapping.txt "dist/mapping-${{ matrix.id }}.txt" || true
+          # 目录名是 **Gradle 变体名**（standardPerfBeta），不是 APK 的 `<edition>/<buildType>` 子目录。
+          cp app/build/outputs/mapping/${{ matrix.gradleVariant }}/mapping.txt "dist/mapping-${{ matrix.id }}.txt" || true
           ls -la dist/
 
       # 体积 / DEX 类数 / baseline.prof 的固定口径（本地同一份脚本，见 tools/build/apk-stats.py）。
@@ -476,7 +477,8 @@ jobs:
           cp app/build/outputs/apk/${{ matrix.outDir }}/*.apk dist/ || true
           # R8 之后崩溃栈是混淆名：mapping.txt 必须跟产物一起归档，否则线上崩溃没法还原。
           # debug/dev/trial 不开 minify，没有 mapping，`|| true` 是有意的。
-          cp app/build/outputs/mapping/${{ matrix.outDir }}/mapping.txt "dist/mapping-${{ matrix.id }}.txt" || true
+          # 目录名是 **Gradle 变体名**（standardPerfBeta），不是 APK 的 `<edition>/<buildType>` 子目录。
+          cp app/build/outputs/mapping/${{ matrix.gradleVariant }}/mapping.txt "dist/mapping-${{ matrix.id }}.txt" || true
           ls -la dist/
 
       # 体积 / DEX 类数 / baseline.prof 的固定口径（本地同一份脚本，见 tools/build/apk-stats.py）。

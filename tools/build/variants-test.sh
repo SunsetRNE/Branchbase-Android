@@ -95,7 +95,7 @@ EOF
 [ "$(count --target package --workflow beta --exclude perfBeta)" -eq 3 ] || fail "Beta 第一段 package 应为 3"
 [ "$(count --target package --workflow beta --only perfBeta)" -eq 1 ] || fail "Beta 第二段 package 应为 1"
 python3 tools/build/variant-matrix.py --target package --workflow beta --only perfBeta \
-  | python3 -c 'import json,sys; j=json.load(sys.stdin)["include"]; assert len(j)==1 and j[0]["id"]=="perfBeta" and j[0]["task"]=="assembleStandardPerfBeta" and j[0]["outDir"]=="standard/perfBeta"' \
+  | python3 -c 'import json,sys; j=json.load(sys.stdin)["include"]; assert len(j)==1 and j[0]["id"]=="perfBeta" and j[0]["task"]=="assembleStandardPerfBeta" and j[0]["outDir"]=="standard/perfBeta" and j[0]["gradleVariant"]=="standardPerfBeta"' \
   || fail "Beta 第二段 package 矩阵不对"
 
 python3 tools/build/variant-matrix.py --target publish --release beta --format files \

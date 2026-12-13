@@ -275,6 +275,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `assembleStandardPerfBeta` 单独跑通（`com.branchbase.perf` / 标签 `Branchbase perf` / 19,092,456 B / 16m28s）。
    `onnx` / `mlkit` 的 flavor、模块与注册表条目是 B3 / B4，本单不加。
 
+⑮ **修 532：R8 mapping 的归档路径**（2026-12-14，versionCode 533）：
+   532 把注册表 `outputSubdir` 改成 `standard/<buildType>` 之后，两个发版 workflow 里取 R8 mapping 的那行
+   `cp app/build/outputs/mapping/${{ matrix.outDir }}/mapping.txt` 也跟着指到了不存在的目录 —— AGP 的 mapping
+   输出目录是 **Gradle 变体名**（`outputs/mapping/standardPerfBeta/`），与 APK 的 `<edition>/<buildType>` 子目录
+   不是同一个口径。`|| true` 让 `cp` 静默失败，随后的 `upload-artifact`（`if-no-files-found: error`）才把它拦下：
+   532 的 Build Beta 在 `package-perf · perfBeta` 这一步红（`No files were found … dist/mapping-perfBeta.txt`），
+   第一段三个渠道与签名已发布、perfBeta 附件没补上。
+   修法：`variant-matrix.py` 的 package 条目多带一个 `gradleVariant`，三处 `cp` 按它取 mapping
+   （`build-beta.yml` 的 package / package-perf 两处 + `build-release.yml` 一处）；钉子 `variants-test.sh`
+   的 Beta 第二段断言加 `gradleVariant == standardPerfBeta`。本机实测目录 `app/build/outputs/mapping/standardPerfBeta/mapping.txt`。
+
 ④ **待复验 / 已知风险**：8 种译文全部是**机器翻译初稿**，未经母语者校对 —— 各语言的术语取舍与存疑条目在语料仓库
    `notes/<code>.md`；阿语 RTL 版式、非复数条目里带数量占位符的文案（俄 / 阿改写成「X: %1$s」式结构）、
    拼接片段（`suffix_*` / `label_*_short`）的真机效果均未逐条核对。繁体的用词取舍按用户裁决全权交给贡献者。
@@ -2977,7 +2988,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：532 → 424）
+## 三、`versionCode` 流水（当前：533 → 424）
+
+- **533**：**修 532 的 R8 mapping 归档路径** —— 发版 workflow 取 mapping 的那行按 `matrix.outDir`（`standard/perfBeta`）
+  找不到文件（AGP 的 mapping 目录是 Gradle 变体名 `standardPerfBeta`）；改为按 package 条目新带的 `gradleVariant` 取，
+  三处 `cp` 一起改。见 §二 2.1.5 ⑮。
+  **只 +1**：一处路径修正（不动 `versionName`）。
 
 - **532**：**本地机器翻译三 edition · B1 变体骨架** —— `edition` flavor 维度（只有 `standard`）+ 注册表 `gradleVariant` /
   `outputSubdir=standard/<buildType>` + 任务改名（`assembleStandard*` / `compileStandard*Kotlin` / `:app:testStandardDebugUnitTest` /

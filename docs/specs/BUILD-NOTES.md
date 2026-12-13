@@ -669,7 +669,7 @@ UTC+8 把它算进 2026-11-30 的截止线。
 | 字段 | 用途 |
 |---|---|
 | `id` | 注册表主键；发版 workflow 的 `--only` / `--exclude` 与 `matrix.id` 判断都用它。**不是任务词干**（B1 起任务词干用 `gradleVariant`） |
-| `gradleVariant` | 真实 Gradle 变体名（缺省 = `id`），任务词干：`compile<GradleVariant>Kotlin` / `assemble<GradleVariant>`。五条 standard 变体是 `standardRelease` / `standardDebug` / `standardDev` / `standardTrial` / `standardPerfBeta`；`--check` 校验它是字母开头的字母数字 |
+| `gradleVariant` | 真实 Gradle 变体名（缺省 = `id`），任务词干：`compile<GradleVariant>Kotlin` / `assemble<GradleVariant>`。五条 standard 变体是 `standardRelease` / `standardDebug` / `standardDev` / `standardTrial` / `standardPerfBeta`；`--check` 校验它是字母开头的字母数字。它也是 R8 mapping 的输出目录名（`app/build/outputs/mapping/<gradleVariant>/mapping.txt`），package 腿按它取 mapping |
 | `channel` | 人读渠道（stable / beta / dev / test / perf） |
 | `edition` | 产品版本（standard / lite / enterprise；未来差异模块的维度） |
 | `buildType` | debug / release / dev / trial / perfBeta |
