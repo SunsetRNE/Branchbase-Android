@@ -25,6 +25,8 @@ soraEditor = "0.23.6"
 # 协程：:translate 不依赖 Compose，拿不到传递依赖，必须自己声明。
 # 版本与 :app 侧解析结果对齐，避免同一份 kotlinx-coroutines 出现两个版本。
 coroutines = "1.9.0"
+# ONNX Runtime（端侧推理；:translate-onnx 唯一的三方依赖，AAR 自带 arm64 预编译 .so）。
+onnxruntime = "1.32.0"
 # 液态玻璃（backdrop 采样 + AGSL 折射 / 高光）。选它的理由是**同源**：
 # 酷安 16.6.4 的 `com.coolapk.market.widget.compose.liquid` 就是基于它（着色器逐字相同，
 # 取证见 /root/Project-Integrated-Workspace/apk-lab/out/酷安-液态玻璃-取证报告.md）。
@@ -64,6 +66,8 @@ sora-editor-textmate = { group = "io.github.Rosemoe.sora-editor", name = "langua
 # 协程：:translate 的串行闸门 / 退避重试 / 磁盘缓存都要用（见 translate/build.gradle.kts）
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 # 液态玻璃：见 [versions] 里 kyantBackdrop 的说明（Apache-2.0，登记在 THIRD-PARTY-NOTICES.md §2.3）
+# ONNX Runtime：只被 :translate-onnx 引用 —— 换库或删除时只动那一个模块（MIT，登记在 THIRD-PARTY-NOTICES.md）
+onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
 kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "kyantBackdrop" }
 
 [plugins]

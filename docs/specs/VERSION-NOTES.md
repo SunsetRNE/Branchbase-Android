@@ -323,6 +323,25 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `variants-test.sh` / `variant-matrix.py --check` / `check-i18n --min-coverage 100` / `check-commit-en` 四道通过。
    无 Rust 改动（`.so` 不变）。**真机未验**。下一单 B3 `onnx`。
 
+㉕ **本地机器翻译三 edition · B3 第一刀：`:translate-onnx` 模块核心**（2026-12-14，versionCode 543）：
+   B3 按范围拆成两刀（本会话自行拆分）：本刀只落**模块**，不动 flavor / 注册表 / CI；下一刀接 `onnx` flavor、
+   flavor 源集、注册表两条与 CI 腿。
+   ① 新模块 `:translate-onnx`（`settings.gradle.kts` include + `libs.versions.toml` 的 `onnxruntime = 1.32.0`）：
+   `SentencePieceModel`（`.spm` protobuf 最小读取器 + unigram Viterbi，纯 Kotlin）、`OpusMtTokenizer`
+   （`source.spm` 出 piece → `vocab.json` 查 id；解码反查）、`OpusMtModel`（encoder + merged decoder、KV cache、贪心；
+   口径逐字取自 B0 真机探针）、`OnnxTranslateEngine`（只做中英两向；模型未就绪 → `NOT_READY`；推理在 `Dispatchers.Default`）、
+   `ModelStore`（`models.json` 清单、`Range` 断点续传、SHA-256 校验、`.ready` 指纹、删除）、`OnnxBackend`（缓存变体追加模型指纹）。
+   ② 分词口径的三处实测修正（都被真实模型比对钉住）：**NFKC**（模型是 `nmt_nfkc`，全角标点折成半角）；
+   未知节点产出**原字符**且**连续未知并成一片**；空白集合按实测（去掉 `U+000B` / `U+0085`，加上 `U+FEFF`）。
+   ③ `:translate` 的 `TranslateTextKey` 加两个本地键；主源集映射表把它们交给 flavor 源集的 `localTextRes`
+   （`app/src/standard/` 给出「不该被调到」的占位），标准版仍不带本地文案。
+   钉子：`:translate-onnx` **20 条**（合成模型 8 + 分词 / 解码 3 + 真实模型逐条比对 54 条 + 模型仓库 8）；
+   `:app` **1613 / 0 / 0 / 1** 不变。
+   实测：两个方向的 54 条语料 / 边界串，Kotlin 分词的 piece 与 id 与 Python `sentencepiece` **逐条一致**
+   （`-Dbranchbase.onnx.models=<模型目录>` 时才跑，模型不进仓库）。`THIRD-PARTY-NOTICES.md` 登记 ONNX Runtime 1.32.0（MIT）。
+   **未落地**（下一刀）：`onnx` flavor 与 `abiFilters`、`app/src/onnx/`、注册表两条、CI 腿、
+   `tools/models/export-opus-mt.py` 与 `models.json` / `NOTICE`（本机没有 torch / optimum，导出脚本写不了也验不了）、真机并排。
+
 ㉑ **正式版流水线换成波次图**（2026-12-14，versionCode 539）：Beta 新图连续两轮绿（首轮 + 同一提交重跑）之后，
    `build-release.yml` 照搬同一套图：`1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×5` →
    `3 pkg ×5` → `4 publish`。正式版特有的没动：release 腿的 keystore 注入、签名文件、源码包、锚定上一个正式版标签的
@@ -3085,7 +3104,10 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：542 → 424）
+## 三、`versionCode` 流水（当前：543 → 424）
+
+- **543**：**本地机器翻译三 edition · B3 第一刀（`:translate-onnx` 模块核心）** —— 新模块的分词 / 解码 / 推理 /
+  模型仓库 / 后端条目；flavor 与注册表是第二刀。**只 +1**：不动 `versionName`。见 §二 2.1.5 ㉕。
 
 - **542**：**本地机器翻译三 edition · B2 后端注册表** —— `:translate` 新增 `TranslateBackend` 注册表与
   `RoutingTranslateEngine`（每次调用按最新设置选后端）、`FailKind.NOT_READY` 与 `model` 状态字、`Translator.probe` 经路由；

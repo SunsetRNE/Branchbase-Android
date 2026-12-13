@@ -84,6 +84,16 @@ enum class TranslateTextKey {
     PROVIDER_MYMEMORY_DESC,
     PROVIDER_EXTERNAL_LABEL,
     PROVIDER_EXTERNAL_DESC,
+
+    /**
+     * 端侧后端（ONNX）的名称 / 说明。
+     *
+     * **标准版不带这两个字符串**：壳侧的映射表把本地键交给 flavor 源集的 `localTextRes`
+     * （`app/src/standard/` 给出「不该被调到」的占位，`app/src/onnx/` 才映射到自己的 `R.string`），
+     * 所以主源集的穷尽 `when` 不用为它们准备资源。
+     */
+    PROVIDER_ONNX_LABEL,
+    PROVIDER_ONNX_DESC,
 }
 
 /** 注册表的解析规则（纯函数，单测直接覆盖）。 */

@@ -30,6 +30,7 @@ local.properties
 /app/build/
 /editor/build/
 /translate/build/
+/translate-onnx/build/
 /downloader/build/
 /imageviewer/build/
 /joblogs/build/

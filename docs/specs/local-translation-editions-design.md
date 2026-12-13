@@ -1,7 +1,9 @@
 <!-- 状态：规格，**B1 已落地**（2026-12-14 / versionCode 532：`edition` flavor 维度 + 只有 `standard` 一个 flavor +
      注册表 `gradleVariant` / `outputSubdir`，包名 / APK 名 / 桌面标签 / 附件清单逐字不变）、
      **B2 已落地**（2026-12-14 / versionCode 542：`:translate` 的 `TranslateBackend` 注册表 + `RoutingTranslateEngine` +
-     `NOT_READY` / `model` 状态字 + 探测经路由 + 侧栏与设置页按注册表渲染；标准版仍只有网络两档）；B3–B5 未落地。
+     `NOT_READY` / `model` 状态字 + 探测经路由 + 侧栏与设置页按注册表渲染；标准版仍只有网络两档）、
+     **B3 第一刀已落地**（2026-12-14 / versionCode 543：`:translate-onnx` 模块核心 —— 分词 / 解码 / 推理 / 模型仓库 / 后端条目；
+     flavor、源集、注册表与 CI 腿是第二刀）；B3 余下与 B4–B5 未落地。
      落地按 §6 的批次推进，每批回写进度。
      本文是「本地机器翻译三 edition」的唯一正文；BUILD-NOTES.md §十（变体注册表）与
      modules-design.md §0（模块化基线）只在落地时各加一行指针。 -->
@@ -271,7 +273,7 @@ OPUS 训练语料本身是混合许可（各语料库不同）；模型发布方
 | **B0 预研**（已完成） | 三件 AGP 行为、两个 AAR 的 `minSdk`、ML Kit 真机下载与翻译、ORT 容器 + 真机计时、20 段文本质量对比 | 记录见 [`review/local-mt-spike-2026-12-13.md`](../../review/local-mt-spike-2026-12-13.md)；结论已回写 §3.1 / §5.1 / §5.2 / §7 | 删 `review/` 里的记录（实验工作区在仓库外） |
 | **B1 变体骨架** ✅ **已落地（2026-12-14 / versionCode 532）** | flavor 维度 + **只有 `standard`**；注册表 `gradleVariant` / `outputSubdir`；任务改名；CI 腿、`assemble.sh`、`fast-check.sh`、`.so` 护栏、APK 名、标签占位符 | `variants-test.sh` / `variant-matrix.py --check` / i18n 绿；`assembleStandardDebug` 出包，包名与 APK 名与改动前逐字相同 | 删 flavor 块与注册表新字段 |
 | **B2 后端注册表** ✅ **已落地（2026-12-14 / versionCode 542）** | `:translate` 的 `TranslateBackend` / 路由 / `NOT_READY` / 缓存变体 / 侧栏与设置页按注册表渲染；**标准版行为逐字不变** | 现有钉子全绿（`SettingsSpecTest` / `TranslateEngineTest` / `TranslateSchedulerTest` / `TranslatorCacheVariantTest` / `SideRailWiringTest`）；新增「本地码不进 Rust」「未知码回落 MyMemory」两条钉子 | 恢复枚举遍历与单引擎 install |
-| **B3 `onnx`** | flavor + `:translate-onnx` + flavor 源集接线 + 注册表两条（先 `publish` 全 false） | `:translate-onnx` 单测；`assembleOnnxDebug` 出包；真机并排（standard / onnx / mlkit 空壳） | 删 flavor 与模块 |
+| **B3 `onnx`**（本会话拆成两刀） | **第一刀 ✅ 已落地（543）**：`:translate-onnx` 模块核心（分词 / 解码 / 推理 / 模型仓库 / `OnnxBackend`）；<br>第二刀：flavor + `abiFilters` + flavor 源集接线（本地后端注册 / 模型管理块 / 文案）+ 注册表两条（先 `publish` 全 false）+ CI 腿 + 导出脚本与 `models.json` / `NOTICE` | `:translate-onnx` 单测；`assembleOnnxDebug` 出包；真机并排（standard / onnx / mlkit 空壳） | 删 flavor 与模块 |
 | **B4 `mlkit`** | 同上，换 ML Kit | 同上 | 同上 |
 | **B5 收口** | 注册表 `publish` 打开、渠道表 Edition 列、发布页「三选一」说明、i18n 扫 flavor 源集、`THIRD-PARTY-NOTICES.md`、根 README 下载页、skill 与 `BUILD-NOTES.md` §10.6 / `modules-design.md` §0.9 指针 | `variants-test.sh` 新断言；`check-i18n --min-coverage 100`；CI 全绿 | 逐项回退 |
 

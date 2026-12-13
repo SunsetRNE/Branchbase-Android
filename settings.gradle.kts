@@ -41,6 +41,14 @@ include(":editor")
 // :app 根层那两处 provide（`LocalTranslateRailStrings` / 侧栏宿主里的段内容调用）。
 include(":translate")
 
+// 端侧机器翻译引擎（ONNX Runtime + opus-mt，int8）：只被 `:app` 的 `onnx` flavor 依赖
+// （`onnxImplementation`），标准版不带它。依赖方向 `:app → :translate-onnx → :translate`；
+// 模型运行时下载、不进 APK；AAR 自带预编译 `.so`（不涉及 Rust 交叉编译）。
+// 移除步骤：删本目录 + 本行 include + `:app` 的 `onnx` flavor / 依赖 / `app/src/onnx/` 源集 +
+// `tools/build/variants.json` 的 `onnxRelease` / `onnxDebug` 两条。
+// 规格：docs/specs/local-translation-editions-design.md §5.1。
+include(":translate-onnx")
+
 // 内建下载模块：
 // 「下载引擎（断点 / 进度 / 重定向鉴权）/ 前台服务 / 通知进度 / 通知权限 / 安装与打开文件」
 // 收进这一个模块；凭据、通知小图标由 :app 注入，模块内不引用任何 App 类型。

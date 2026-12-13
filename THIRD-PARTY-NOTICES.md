@@ -101,6 +101,7 @@ Branchbase 自己的部分只有薄薄一层，落在 `ui/navigation/`：
 | shapes（上面的传递依赖：圆角形状） | `1.2.0` | Apache-2.0 | 同上 |
 | Coil（图片加载，含 SVG） | `2.7.0` | Apache-2.0 | [coil-kt/coil](https://github.com/coil-kt/coil) |
 | kotlinx-coroutines | `1.9.0` | Apache-2.0 | [Kotlin/kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) |
+| **ONNX Runtime（`onnxruntime-android`；只进 `onnx` edition 的 APK，标准版不带）** | `1.32.0` | **MIT** | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime) |
 | OpenSSL（随 `openssl` crate vendored 编译，供 HTTPS） | `3.6.3` | Apache-2.0 | [openssl/openssl](https://github.com/openssl/openssl) |
 | Rust crates（`core/`，含 git2 / jni / serde / reqwest / tokio / rustls 等，共 **197** 个） | 见 `core/Cargo.lock` | **MIT 或 Apache-2.0**（多数为双许可，rustls 为 `Apache-2.0 OR ISC OR MIT`） | 各自仓库，见 [crates.io](https://crates.io) 与 `core/Cargo.lock` |
 | JUnit 4 | `4.13.2` | EPL-1.0（**仅 JVM 单测**） | [junit-team/junit4](https://github.com/junit-team/junit4) |
