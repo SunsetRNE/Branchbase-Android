@@ -264,6 +264,22 @@ jobs:
           build-time: ${{ needs.meta.outputs.buildTime }}
           standard-version: ${{ needs.meta.outputs.standardVersion }}
 
+  # lint 门禁的独立腿（对应两条发版 workflow 的 `lint-gate`）：打包腿用 `-x lintVitalStandardPerfBeta`
+  # 排除它，这里显式跑同一条任务 —— 验证它不需要 .so / 交接物，并量出单独耗时。
+  lint-perf:
+    name: 2 lint perf
+    runs-on: ubuntu-latest
+    needs: [meta]
+    if: contains(format(',{0},', github.event.inputs.variants || 'debug,perfBeta'), ',perfBeta,')
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: lint
+          tasks: :app:lintVitalStandardPerfBeta
+
   # ── 第 3 波：打包（R8 在这一段，最重的节点）────────────────────────────────
   pkg-dbg:
     name: 3 pkg dbg
@@ -369,7 +385,8 @@ jobs:
       - uses: ./.github/actions/lab-node
         with:
           title: pkg
-          tasks: assembleStandardPerfBeta
+          # lint 门禁挪出打包腿（versionCode 536）：`-x` 排除 `lintVital` 及其独占的分析任务，门禁由 `2 lint perf` 跑。
+          tasks: assembleStandardPerfBeta -x lintVitalStandardPerfBeta
           restore: int-perf.tgz
           needs-so: 'true'
           gradle-cache-read-only: 'true'

@@ -275,6 +275,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `assembleStandardPerfBeta` 单独跑通（`com.branchbase.perf` / 标签 `Branchbase perf` / 19,092,456 B / 16m28s）。
    `onnx` / `mlkit` 的 flavor、模块与注册表条目是 B3 / B4，本单不加。
 
+⑱ **lint 门禁挪出打包腿：`lint-gate` 独立 job，与 compile / package 并行**（2026-12-14，versionCode 536，用户裁决）：
+   AGP 默认 `lint.checkReleaseBuilds = true`，`assemble` 一个 release 类变体会串行带上 `lintVital<变体>`；实测 lab 的
+   `3 pkg perf` 约 2 分钟、发版 `package-perf` 腿约 2.7 分钟（Beta 534：81s + 41s + 库 30s + 13s）。仓库里没有任何 lint 配置，
+   它原本是唯一一道 lint 门禁，且只挂在发版路径上。
+   改法：打包腿用 `-x lintVital<变体>` 排除它（及其独占的分析任务）；`build-beta.yml` / `build-release.yml` 各加
+   `lint-gate` job 显式跑同一条任务（beta 跑 `lintVitalStandardPerfBeta`，正式版跑 `lintVitalStandardRelease` 与
+   `lintVitalStandardPerfBeta`），与 compile / package 并行；`package-perf` / `package` / `publish` 的 `needs` 加上它 ——
+   **门禁语义不变**（lint 红 → 不发版），只是不再串在 R8 腿里。lab 加了 `2 lint perf` 腿做同样的事并量单独耗时。
+   ⚠️ 先试的是 `lint { checkReleaseBuilds = false }`：**不行** —— AGP 那样根本不创建 `lintVital<变体>` 任务
+   （lab 实测 `task 'lintVitalStandardPerfBeta' not found in project ':app'`），独立 job 没东西可跑；构建逻辑保持默认。
+   见 `BUILD-NOTES.md` §9.5。
+
 ⑰ **构建时间戳从「运行时刻」改成「HEAD 提交时间」**（2026-12-14，versionCode 535，用户批准）：
    `BUILD_TIME` / `STANDARD_VERSION` / `GIT_HASH` 会写进 `BuildConfig`，而 BuildConfig 是 `:app` Kotlin 编译与 R8 的输入 ——
    运行时刻每次都变，`generateBuildConfig → ksp → compileStandard* Kotlin` 与下游 R8 每次必然重跑（lab 热跑实测：
@@ -3018,7 +3030,10 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：535 → 424）
+## 三、`versionCode` 流水（当前：536 → 424）
+
+- **536**：**lint 门禁挪出打包腿** —— 打包腿 `-x lintVital<变体>` + 两条发版 workflow 各加 `lint-gate` 并行 job
+  （发版仍等它）；lab 加 `2 lint perf` 腿。**只 +1**：不动 `versionName`。见 §二 2.1.5 ⑱。
 
 - **535**：**构建时间戳改取 HEAD 提交时间** —— 新增 `tools/build/build-stamp.sh`，`assemble.sh` 与三条 workflow
   （build-beta / build-release / compile-lab）的版本参数步骤统一走它；`BuildConfig` 在同一提交重跑时逐字相同。

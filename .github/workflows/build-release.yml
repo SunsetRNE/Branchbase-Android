@@ -140,6 +140,35 @@ jobs:
   # ② compile —— 编译节点矩阵（release + beta 签名的四个渠道）
   #    每个 job 只做「编译 + 资源合并 + 合并 jniLibs」，不打包、不签名；
   #    产物进 Gradle 构建缓存，供 package 节点复用。
+  # lint 门禁（versionCode 536 起挪出打包腿）：打包腿用 `-x lintVital<变体>` 排除它（及其独占的分析任务），
+  # 这里显式跑同一条任务（正式版发两个 R8 变体：release 与 perfBeta，两条都跑）。它与 compile / package 并行
+  # （不需要 .so、不需要 compile 交接物、不接触 keystore），`package` 与 `publish` 的 needs 里有它 —— 门禁语义不变。
+  # ⚠️ 试过 `lint { checkReleaseBuilds = false }`：AGP 那样**根本不创建** `lintVital<变体>` 任务，独立 job 就没东西可跑。
+  lint-gate:
+    name: lint-gate · release
+    runs-on: ubuntu-latest
+    needs: [prepare]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-branchbase-env
+        with:
+          gradle-cache-read-only: 'false'
+
+      - name: lintVital（release，只查 fatal 级问题）
+        env:
+          BRANCHBASE_GIT_HASH: ${{ needs.prepare.outputs.gitHash }}
+          BRANCHBASE_BUILD_TIME: ${{ needs.prepare.outputs.buildTime }}
+          BRANCHBASE_STANDARD_VERSION: ${{ needs.prepare.outputs.standardVersion }}
+          BRANCHBASE_DEFAULT_FONT: ${{ inputs.default_font || 'system' }}
+        run: bash tools/build/assemble.sh :app:lintVitalStandardRelease :app:lintVitalStandardPerfBeta
+
   compile:
     name: compile · ${{ matrix.id }}
     runs-on: ubuntu-latest
@@ -227,7 +256,7 @@ jobs:
   package:
     name: package · ${{ matrix.id }}
     runs-on: ubuntu-latest
-    needs: [prepare, core, compile]
+    needs: [prepare, core, compile, lint-gate]
     timeout-minutes: 30
     permissions:
       contents: read
@@ -278,7 +307,14 @@ jobs:
           KEY_PASSWORD: ${{ matrix.signing == 'release' && secrets.KEY_PASSWORD || '' }}
         run: |
           set -o pipefail
-          if ! bash tools/build/assemble.sh ${{ matrix.task }} 2>&1 | tee /tmp/package.log; then
+          # lint 门禁挪出打包腿（versionCode 536）：只有 R8 腿（release / perfBeta）有 `lintVital<变体>`，
+          # 用 `-x` 排除它（及其独占的分析任务），门禁由并行 job `lint-gate` 跑同一条任务（发版仍等它）。
+          # 非 R8 腿没有这个任务，不传 `-x`。任务名匹配大小写不敏感。
+          extra=""
+          case "${{ matrix.gradleVariant }}" in
+            standardRelease|standardPerfBeta) extra="-x lintVital${{ matrix.gradleVariant }}" ;;
+          esac
+          if ! bash tools/build/assemble.sh ${{ matrix.task }} $extra 2>&1 | tee /tmp/package.log; then
             echo "::error title=package::${{ matrix.channel }} 打包失败，关键行如下"
             {
               grep -aE "^e: |^error:" /tmp/package.log | tail -12
@@ -412,7 +448,7 @@ jobs:
 
   publish:
     runs-on: ubuntu-latest
-    needs: [prepare, core, compile, package]
+    needs: [prepare, core, compile, package, lint-gate]
     timeout-minutes: 20
     permissions:
       contents: write
@@ -558,7 +594,7 @@ jobs:
   # 想看 Gradle task 级耗时，另开 `--profile`（见 docs/specs/BUILD-NOTES.md §九）。
   timing:
     runs-on: ubuntu-latest
-    needs: [prepare, core, compile, package, publish]
+    needs: [prepare, core, compile, package, lint-gate, publish]
     if: always()
     timeout-minutes: 5
     permissions:
