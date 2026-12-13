@@ -15,8 +15,8 @@ name: Compile Lab (split nodes)
 #   debug / dev / trial 用模块层的 debug 产物（matchingFallbacks），perfBeta / release 用 release 的。
 #
 # **不做的事**：不发版、不碰 `beta` 分支、不用任何 secret（release 变体只做无签名打包）、
-# 不改两条发版 workflow。触发只有两种：手动 `workflow_dispatch`，或 push 到 `lab/**`；
-# **push 到 main 不会跑它**。
+# 不改两条发版 workflow。触发只有手动 `workflow_dispatch`（versionCode 540 起不再对 `lab/**` 的 push
+# 自动跑：这套图已经搬进两条发版 workflow，推实验分支不该再白跑一轮）；**push 到 main 不会跑它**。
 #
 # ## 图上好点（手机网页）的三条约束
 #
@@ -36,8 +36,6 @@ on:
         required: false
         default: 'debug,perfBeta'
         type: string
-  push:
-    branches: [ 'lab/**' ]
 
 # actions: write —— 与两条发版 workflow 同口径（保存 Gradle / Rust 缓存要它）；contents 只读。
 permissions:

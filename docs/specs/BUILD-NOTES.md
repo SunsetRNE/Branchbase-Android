@@ -704,6 +704,15 @@ UTC+8 把它算进 2026-11-30 的截止线。
   `1 lint` 跑 release 与 perfBeta 两条；正式版特有的 keystore 注入 / 签名文件 / 源码包 / 改动记录一律没动。
   它要正式密钥、只能手动触发，**这次只做了静态校验**，第一次正式发版才算实跑；回退副本 `build-release-legacy.yml`
   留到那次之后删。
+- **门禁节点 `4 verify` + CI 按波次拆 + lab 停掉 push 触发**（versionCode 540，用户裁决三项一起做）：
+  ① Beta / 正式版新增 `4 verify`：apk-stats（体积 / 类数 / baseline + R8 断言）、mapping 在场、签名指纹现算
+  从每条 pkg 腿挪到这里，逻辑共用 `tools/build/verify-apks.sh`（变体清单 / apkSuffix / signatureProbe 都取自注册表；
+  找不到 apksigner 时用 sdkmanager 现装 build-tools）。`publish` 改名 `5 publish` 并等 verify。门禁口径不变，
+  门禁红只重跑这一段、不必重跑 R8。
+  ② `ci.yml` 同一套波次：`1 changes` / `1 i18n` / `1 commit-msg` / `1 mod dbg` / `1 mod rel` → `2 int debug` +
+  `2 int <渠道> ×4` → `3 test`（单测单独一波）；`2 int debug` 与 `3 test` 的版本参数按提交派生，两次 Gradle 调用里
+  BuildConfig 逐字相同，test 段不必重编 `:app`。代价：CI 关键路径比拆之前长约 1–1.5 分钟。
+  ③ `compile-lab.yml` 不再对 `lab/**` 的 push 自动跑，只留手动触发。
 
 ---
 

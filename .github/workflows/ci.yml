@@ -1,20 +1,26 @@
 name: CI
 
-# 每次 push / PR 的**快速编译与单测**（不发版、不签名、不打包 APK）：
-#   · i18n            —— 独立门禁：只解析 XML，几毫秒；失败时后面几条腿直接不启动
-#   · commit-msg      —— 独立门禁：2026-11-30 起的提交正文必须有 `EN:` 英文摘要（发布页要用）
-#   · android         —— debug 变体 Kotlin 编译 + JVM 单测（:app 与 :translate）
-#   · android-variants —— 矩阵：release / dev / trial / perfBeta 各自一个 job、只编译
-#   · rust            —— core/ 的 check / test / clippy（原 `build-core.yml` 并入这里）：
-#                        **只在 Rust 相关输入变化时跑**（`core/**`、`Cargo.toml` / `Cargo.lock`、
-#                        `RustBridge.kt`（JNI 签名契约）、`ci.yml` 自身、`setup-branchbase-env`），
-#                        外加每天 03:00 定时与手动触发。纯 Kotlin / 文档 push 不再跑它
-#                        （它原本是 CI 关键路径 3.9m）；Rust **编译**错误仍由 Beta 的 `core` job
-#                        每次 push 抓（它每次都编 `.so`），**测试**回归由定时与下次碰 Rust 的 push 兜。
-#   · r8-floor        —— R8 内存下限门禁：**只在 R8 相关输入（依赖 / 构建脚本 / keep 规则 /
-#                        baseline profile）变化时跑**，外加每天 03:00 定时与手动触发。
-#                        纯 Kotlin 改动不再每次都跑（它原本是 CI 的关键路径 5.2m）；
-#                        真跑 R8 的覆盖没丢 —— Beta 的 package·perfBeta 每次 push 都会跑。
+# 每次 push / PR 的**快速编译与单测**（不发版、不签名、不打包 APK）。versionCode 540 起按「波」拆节点
+# （与两条发版 workflow 同一套图；名字前缀 = 第几波）：
+#   1 changes        —— 判定下面两个条件门禁（r8-floor / rust）要不要跑
+#   1 i18n           —— 独立门禁：只解析 XML，几毫秒；失败时后面几条腿直接不启动
+#   1 commit-msg     —— 独立门禁：2026-11-30 起的提交正文必须有 `EN:` 英文摘要（发布页要用）+ 脚本自检
+#   1 mod dbg / rel  —— 模块层先编一次（每个 build type 一个节点），int 腿里模块任务直接 UP-TO-DATE
+#   2 int debug      —— debug 变体 Kotlin 编译（只编译），产物打成交接物给 `3 test`
+#   2 int <渠道> ×4  —— 矩阵：release / dev / trial / perfBeta 各自一个 job、只编译
+#   3 test           —— JVM 单测（:app 与 :translate），拿着 `2 int debug` 的交接物跑
+#   2 r8-floor       —— R8 内存下限门禁：**只在 R8 相关输入（依赖 / 构建脚本 / keep 规则 /
+#                       baseline profile）变化时跑**，外加每天 03:00 定时与手动触发。
+#                       纯 Kotlin 改动不再每次都跑（它原本是 CI 的关键路径 5.2m）；
+#                       真跑 R8 的覆盖没丢 —— Beta 的 `3 pkg perfBeta` 每次 push 都会跑。
+#   2 rust           —— core/ 的 check / test / clippy（原 `build-core.yml` 并入这里）：
+#                       **只在 Rust 相关输入变化时跑**（`core/**`、`Cargo.toml` / `Cargo.lock`、
+#                       `RustBridge.kt`（JNI 签名契约）、`ci.yml` 自身、`setup-branchbase-env`），
+#                       外加每天 03:00 定时与手动触发。纯 Kotlin / 文档 push 不再跑它
+#                       （它原本是 CI 关键路径 3.9m）；Rust **编译**错误仍由 Beta 的 `1 core`
+#                       每次 push 抓（它每次都编 `.so`），**测试**回归由定时与下次碰 Rust 的 push 兜。
+# 代价：多了一波模块层与一个单测节点，关键路径比拆之前长约 1–1.5 分钟；换来的是编译红 / 测试红分开看、
+# 每段可单独重跑。
 #
 # 发版仍然走两条完整矩阵：
 #   · build-beta.yml    —— 渠道矩阵（debug / dev / test / perfBeta），Pre-release
@@ -45,7 +51,7 @@ jobs:
   # ⚠️ 纯源码改动不触发：R8 是 whole-program，源码当然会改它的输入，但「加依赖 / 改 keep 规则 /
   #    改 R8 配置」才是把内存撑爆的那类变化；Beta 的 package·perfBeta 每次 push 仍会真跑一次 R8。
   changes:
-    name: 门禁触发判定（R8 / Rust）
+    name: 1 changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -103,6 +109,7 @@ jobs:
   # 门禁单独成一个节点：它不依赖 JDK/Gradle/SDK，失败时下面几条腿连队都不用排。
   # （原先是 android job 的第一步 —— 那样每个变体 leg 仍会重复跑一遍同样的 XML 解析。）
   i18n:
+    name: 1 i18n
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -115,6 +122,7 @@ jobs:
   # 等到发版才发现缺一行就晚了（已推送的提交不能改写）。规则见 docs/specs/BUILD-NOTES.md §八。
   # fetch-depth: 0 是必须的 —— `--since` 要看见当前 ref 上的全部提交，不能只拿 HEAD。
   commit-msg:
+    name: 1 commit-msg
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -143,7 +151,11 @@ jobs:
       - name: APK 统计脚本自检
         run: python3 tools/build/apk-stats.py --self-test
 
-  android:
+  # 模块层：每个 build type 一个节点（与发版 workflow 同一套 lab-node）。任务清单从 settings.gradle.kts 推导。
+  # 为什么只编 `compile<BT>Kotlin`、不用库的 `assemble<BT>`：`:app` 的 `.so` 打包护栏按**任务名**判断
+  # 「这次是不是要出 APK」，任何 `assemble*` 都会命中，而模块层节点手里没有 `.so` → 配置期直接报错。
+  mod-dbg:
+    name: 1 mod dbg
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     needs: i18n
@@ -151,28 +163,136 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - uses: ./.github/actions/lab-node
+        with:
+          title: mod
+          module-build-type: Debug
+          upload: mod-dbg.tgz
+
+  mod-rel:
+    name: 1 mod rel
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    needs: i18n
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/lab-node
+        with:
+          title: mod
+          module-build-type: Release
+          upload: mod-rel.tgz
+
+  android:
+    name: 2 int debug
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    needs: [i18n, mod-dbg]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      # 模块层交接物（versionCode 540）：两个 tgz 都带项目级 `.gradle`（任务执行历史），
+      # 一条腿只还原自己那一层 —— 叠着解包会互相覆盖，等于没还原。
+      - name: Download 模块层交接物
+        uses: actions/download-artifact@v8
+        with:
+          name: mod-dbg.tgz
+          path: /tmp/node
+
+      - name: Restore 模块层交接物
+        run: |
+          set -euo pipefail
+          tar -xzf /tmp/node/mod-dbg.tgz -C .
+
       - uses: ./.github/actions/setup-branchbase-env
         with:
           gradle-cache-read-only: 'false'
+
+      # 版本参数按**提交**派生（不是运行时刻）：`2 int debug` 与 `3 test` 是两次 Gradle 调用，
+      # BuildConfig 里的时间戳必须逐字相同，`3 test` 里的 :app 编译才会 UP-TO-DATE 而不是重编一遍。
+      # 同一个提交重跑时也逐字相同 → 编译产物可命中缓存（与发版流水线 535 的口径一致）。
+      - name: 版本参数（提交派生）
+        run: |
+          set -euo pipefail
+          T=$(tools/build/build-stamp.sh --time)
+          H=$(tools/build/build-stamp.sh --hash)
+          V=$(grep '^versionName=' version.properties | cut -d= -f2 | tr -d '[:space:]')
+          {
+            echo "BRANCHBASE_GIT_HASH=$H"
+            echo "BRANCHBASE_BUILD_TIME=$T"
+            echo "BRANCHBASE_STANDARD_VERSION=$V-$T-$H"
+          } >> "$GITHUB_ENV"
 
       # 只编译、不打包：打包需要 Rust 的 .so（由发版流水线构建）。
       # **一个 job 只编一个变体**：四个 Compose 编译塞进同一个 Gradle 进程会在代码生成阶段 OOM
       # （2026-11-24 实测）。其余渠道由下面的 android-variants 矩阵各自编译。
       # 变体名带 edition 段（B1 起的 `edition` flavor 维度）：`:app` 是 standardDebug；
-      # 库模块不带 flavor 维度，`:translate` 仍是 testDebugUnitTest。
-      - name: Kotlin 编译（debug）+ JVM 单测
+      # 库模块不带 flavor 维度，`:translate` 仍是 testDebugUnitTest（由 `3 test` 跑）。
+      - name: Kotlin 编译（debug）
+        run: ./gradlew --console=plain :app:compileStandardDebugKotlin
+
+      # 交接物：`.gradle`（任务执行历史 / 文件哈希）+ 各模块 build/ + app/build。缺 `.gradle` 的话
+      # `3 test` 看不到「这几个任务上次跑过」，仍会按 out-of-date 重编。
+      - name: 打包交接物（int → test）
+        run: tools/build/pack-build-state.sh /tmp/node/int-debug.tgz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: /tmp/node/int-debug.tgz
+          retention-days: 2
+          archive: false
+          if-no-files-found: error
+
+  # 单测单独一波（versionCode 540 起）：编译红与测试红分开看，测试挂了只重跑这一段。
+  test:
+    name: 3 test
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    needs: android
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download 集成交接物
+        uses: actions/download-artifact@v8
+        with:
+          name: int-debug.tgz
+          path: /tmp/node
+
+      # 放在备环境之前：项目级 .gradle 与 ~/.gradle 是两套，先后不影响正确性，
+      # 但先解包能保证配置阶段看到的就是 `2 int debug` 留下的状态。
+      - name: Restore 集成交接物
         run: |
-          set -o pipefail
-          ./gradlew --console=plain \
-            :app:compileStandardDebugKotlin \
-            :app:testStandardDebugUnitTest \
-            :translate:testDebugUnitTest
+          set -euo pipefail
+          tar -xzf /tmp/node/int-debug.tgz -C .
+
+      - uses: ./.github/actions/setup-branchbase-env
+        with:
+          gradle-cache-read-only: 'true'
+
+      - name: 版本参数（提交派生，与 2 int debug 逐字相同）
+        run: |
+          set -euo pipefail
+          T=$(tools/build/build-stamp.sh --time)
+          H=$(tools/build/build-stamp.sh --hash)
+          V=$(grep '^versionName=' version.properties | cut -d= -f2 | tr -d '[:space:]')
+          {
+            echo "BRANCHBASE_GIT_HASH=$H"
+            echo "BRANCHBASE_BUILD_TIME=$T"
+            echo "BRANCHBASE_STANDARD_VERSION=$V-$T-$H"
+          } >> "$GITHUB_ENV"
+
+      - name: JVM 单测（:app 与 :translate）
+        run: ./gradlew --console=plain :app:testStandardDebugUnitTest :translate:testDebugUnitTest
 
   # 其余渠道各自一个 job（矩阵）：每个 job 只编一个变体，峰值内存回到单变体水平。
   android-variants:
+    name: 2 int ${{ matrix.channel }}
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    needs: i18n
+    needs: [i18n, mod-dbg, mod-rel]
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -180,24 +300,40 @@ jobs:
         include:
           # release 变体此前没有任何快速编译覆盖：只有发正式版时才会第一次编译它。
           #
+          # mod：这条腿还原哪一层模块交接物（rel = release 模块层，dbg = debug 模块层；与注册表的 modLayer 同口径）。
+          #
           # cacheReadOnly：只读构建缓存（省掉每条腿末尾 1–2.7 分钟的 `~/.gradle` 上传）。
-          # **只有 dev / trial 能只读** —— 它们是 `initWith(debug)`，模块产物（debug 变体）
-          # 由上面 `android` 那条腿写；release / perfBeta 拥有 **release 变体**的模块产物，
-          # 改成只读就没人写那份缓存了（每次都要重编模块）。
+          # **只有 dev / trial 能只读** —— 它们是 `initWith(debug)`，模块产物由 `1 mod dbg` 写；
+          # release / perfBeta 的模块产物由 `1 mod rel` 写，但它们自己的 :app 产物下次要复用，所以仍可写。
           - channel: release
             task: compileStandardReleaseKotlin
+            mod: rel
             cacheReadOnly: 'false'
           - channel: dev
             task: compileStandardDevKotlin
+            mod: dbg
             cacheReadOnly: 'true'
           - channel: trial
             task: compileStandardTrialKotlin
+            mod: dbg
             cacheReadOnly: 'true'
           - channel: perfBeta
             task: compileStandardPerfBetaKotlin
+            mod: rel
             cacheReadOnly: 'false'
     steps:
       - uses: actions/checkout@v5
+
+      - name: Download 模块层交接物
+        uses: actions/download-artifact@v8
+        with:
+          name: mod-${{ matrix.mod }}.tgz
+          path: /tmp/node
+
+      - name: Restore 模块层交接物
+        run: |
+          set -euo pipefail
+          tar -xzf /tmp/node/mod-${{ matrix.mod }}.tgz -C .
 
       - uses: ./.github/actions/setup-branchbase-env
         with:
@@ -217,6 +353,7 @@ jobs:
   #     防止以后加依赖把 R8 输入重新撑爆；640m 已证伪，不写成门禁自欺。
   #   · `--no-build-cache` 是必须的：否则 R8 任务会 FROM-CACHE，等于没跑。
   r8-floor:
+    name: 2 r8-floor
     if: github.event_name == 'schedule' || needs.changes.outputs.r8 == 'true'
     runs-on: ubuntu-latest
     needs: [i18n, changes]
@@ -240,6 +377,7 @@ jobs:
           grep -E "BUILD SUCCESSFUL|max heap space" /tmp/r8-floor.log || true
 
   rust:
+    name: 2 rust
     if: github.event_name == 'schedule' || needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     needs: [changes]

@@ -8,8 +8,9 @@ name: Build Release (正式版)
 #   1 mod dbg / rel   模块层先编一次（每个 build type 一个节点），int 腿里模块任务直接 UP-TO-DATE
 #   1 lint            lintVital 门禁（release 与 perfBeta 两条都跑）；与 int / pkg 并行，只有 publish 等它
 #   2 int  ×5         集成节点矩阵（release + beta 签名的四个渠道）：只编 :app，不打包、不签名
-#   3 pkg  ×5         打包节点矩阵：dex / 资源链接 / 签名 / 出 APK（release 签名材料只在这一段注入）
-#   4 publish         收集产物 / 完整双语发布页 / 类型判定发布（正式 Release）/ 代码变更整合（源码包）
+#   3 pkg  ×5         打包节点矩阵：dex / 资源链接 / 签名 / 出 APK（release 签名材料只在这一段注入；门禁不在这里）
+#   4 verify          门禁节点：apk-stats（+ R8 断言）/ mapping 在场 / 签名指纹现算（versionCode 540 起）
+#   5 publish         收集产物 / 完整双语发布页 / 类型判定发布（正式 Release）/ 代码变更整合（源码包）
 # 换图前的原样副本在 build-release-legacy.yml（同样手动触发；两者别同时跑）。
 # 时间基准固定 UTC+8（runner 默认是 UTC）：版本时间戳 / 发布页日期 / 提交日期截止线
 # 一律按 +08:00 计算，不跟随 runner 或提交者本地时区。规则见 docs/specs/BUILD-NOTES.md §八。
@@ -405,100 +406,10 @@ jobs:
           cp app/build/outputs/mapping/${{ matrix.gradleVariant }}/mapping.txt "dist/mapping-${{ matrix.id }}.txt" || true
           ls -la dist/
 
-      # 体积 / DEX 类数 / baseline.prof 的固定口径（本地同一份脚本，见 tools/build/apk-stats.py）。
-      - name: APK stats（体积 / 类数 / baseline）
-        run: |
-          set -o pipefail
-          APK=$(ls dist/*.apk | head -1)
-          python3 tools/build/apk-stats.py "$APK" | tee -a "$GITHUB_STEP_SUMMARY"
-
-      # R8 变体才有的硬门禁：icons 类 < 100（406 之后应为 0）、baseline.prof 在场、
-      # 混淆后类数不能塌到「App 被删空」。
-      - name: APK stats（R8 产物断言）
-        if: matrix.id == 'release' || matrix.id == 'perfBeta'
-        run: |
-          set -o pipefail
-          APK=$(ls dist/*.apk | head -1)
-          python3 tools/build/apk-stats.py "$APK" \
-            --require-baseline-profile \
-            --max-icons-classes 100 \
-            --min-total-classes 3000 \
-            --min-app-classes 8 | tee -a "$GITHUB_STEP_SUMMARY"
-
-      # 签名指纹必须从**实际产物**现算：写死的常量在换钥 / 配错钥时会继续「证明」旧指纹。
-      - name: Generate release signature file（现算指纹，仅 release）
-        if: matrix.signatureProbe == 'release'
-        run: |
-          set -uo pipefail
-          APKSIGNER=$(command -v apksigner || true)
-          if [ -z "$APKSIGNER" ]; then
-            APKSIGNER=$(ls "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"/build-tools/*/apksigner 2>/dev/null | tail -1 || true)
-          fi
-          echo "apksigner=${APKSIGNER:-<未找到>}"
-          APK=$(ls dist/*.apk | head -1)
-          # 不启用 -e：先把 apksigner 的实际输出打出来，再决定；否则失败时只剩下我们自己的一句话。
-          RAW=$("$APKSIGNER" verify --print-certs "$APK" 2>&1 || true)
-          echo "--- apksigner output（前 8 行）---"
-          printf '%s\n' "$RAW" | head -8
-          FPRINT=$(printf '%s\n' "$RAW" | grep -oE '[0-9a-fA-F]{64}' | head -1 \
-            | tr '[:lower:]' '[:upper:]' | sed -E 's/(..)/\1:/g; s/:$//')
-          if [ -z "$FPRINT" ]; then
-            echo "::error title=signature::无法从 $APK 读出签名指纹（见上面的 apksigner 输出）"
-            exit 1
-          fi
-          {
-            echo "variant=release"
-            echo "version=${{ needs.prepare.outputs.standardVersion }}"
-            echo "fingerprint=$FPRINT"
-          } > dist/signature.txt
-          cat dist/signature.txt
-
-      - name: Generate beta signature file（现算指纹，仅 debug）
-        if: matrix.signatureProbe == 'beta'
-        run: |
-          set -uo pipefail
-          APKSIGNER=$(command -v apksigner || true)
-          if [ -z "$APKSIGNER" ]; then
-            APKSIGNER=$(ls "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"/build-tools/*/apksigner 2>/dev/null | tail -1 || true)
-          fi
-          APK=$(ls dist/*.apk | head -1)
-          RAW=$("$APKSIGNER" verify --print-certs "$APK" 2>&1 || true)
-          printf '%s\n' "$RAW" | head -8
-          FPRINT=$(printf '%s\n' "$RAW" | grep -oE '[0-9a-fA-F]{64}' | head -1 \
-            | tr '[:lower:]' '[:upper:]' | sed -E 's/(..)/\1:/g; s/:$//')
-          if [ -z "$FPRINT" ]; then
-            echo "::error title=signature::无法从 $APK 读出 beta 签名指纹"
-            exit 1
-          fi
-          {
-            echo "variant=beta"
-            echo "version=${{ needs.prepare.outputs.standardVersion }}"
-            echo "fingerprint=$FPRINT"
-          } > dist/signature-beta.txt
-          cat dist/signature-beta.txt
-
       - name: Upload artifact（APK，不打包）
         uses: actions/upload-artifact@v7
         with:
           path: dist/*.apk
-          retention-days: 30
-          if-no-files-found: error
-          archive: false
-
-      - name: Upload artifact（signature.txt，不打包，仅 release）
-        if: matrix.signatureProbe == 'release'
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist/signature.txt
-          retention-days: 30
-          if-no-files-found: error
-          archive: false
-
-      - name: Upload artifact（signature-beta.txt，不打包，仅 debug）
-        if: matrix.signatureProbe == 'beta'
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist/signature-beta.txt
           retention-days: 30
           if-no-files-found: error
           archive: false
@@ -514,10 +425,60 @@ jobs:
           if-no-files-found: error
           archive: false
 
-  publish:
-    name: 4 publish
+  # 门禁节点（versionCode 540 起从每条 pkg 腿挪到这里，与 Beta / compile-lab 的 `4 verify` 同构）：
+  # apk-stats（体积 / 类数 / baseline + R8 断言）、mapping 在场、签名指纹现算（release 腿与 debug 腿各一份），
+  # 逻辑在 tools/build/verify-apks.sh。门禁红只重跑这一段，不必重跑 R8；pkg 腿只剩「打包 + 上传产物」。
+  verify:
+    name: 4 verify
     runs-on: ubuntu-latest
-    needs: [prepare, core, package, lint-gate]
+    needs: [prepare, package]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+
+      # 只要 Android SDK（apksigner 验签要用）：这一段不跑 Gradle，所以不上 setup-branchbase-env
+      # （省掉 Java / Gradle / Rust 那一套）。镜像里没有 build-tools 时 verify-apks.sh 会用 sdkmanager 现装。
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 12266719
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: true
+
+      - name: Download APK 产物
+        uses: actions/download-artifact@v8
+        with:
+          pattern: 'Branchbase-*'
+          merge-multiple: true
+          path: dist
+
+      - name: Download mapping 产物
+        uses: actions/download-artifact@v8
+        with:
+          pattern: 'mapping-*'
+          merge-multiple: true
+          path: /tmp/node
+
+      - name: 逐个核对（体积 / 类数 / baseline / mapping / 签名指纹）
+        env:
+          STANDARD_VERSION: ${{ needs.prepare.outputs.standardVersion }}
+        run: tools/build/verify-apks.sh stable "$STANDARD_VERSION"
+
+      - name: Upload artifact（signature.txt / signature-beta.txt，不打包）
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/signature*.txt
+          retention-days: 30
+          archive: false
+          if-no-files-found: error
+
+  publish:
+    name: 5 publish
+    runs-on: ubuntu-latest
+    needs: [prepare, core, verify, lint-gate]
     timeout-minutes: 20
     permissions:
       contents: write
@@ -663,7 +624,7 @@ jobs:
   # 想看 Gradle task 级耗时，另开 `--profile`（见 docs/specs/BUILD-NOTES.md §九）。
   timing:
     runs-on: ubuntu-latest
-    needs: [prepare, core, compile, package, lint-gate, publish]
+    needs: [prepare, core, compile, package, lint-gate, verify, publish]
     if: always()
     timeout-minutes: 5
     permissions:

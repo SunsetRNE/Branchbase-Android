@@ -287,6 +287,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    （lab 实测 `task 'lintVitalStandardPerfBeta' not found in project ':app'`），独立 job 没东西可跑；构建逻辑保持默认。
    见 `BUILD-NOTES.md` §9.5。
 
+㉒ **门禁节点 `4 verify`、CI 按波次拆、lab 停掉 push 触发**（2026-12-14，versionCode 540，用户裁决）：
+   ① Beta / 正式版把 apk-stats（+ R8 断言）、mapping 在场、签名指纹现算从每条 pkg 腿挪到 `4 verify`
+   （共用 `tools/build/verify-apks.sh`），`publish` 改名 `5 publish` 并等它 —— 门禁口径不变，门禁红不必重跑 R8；
+   ② `ci.yml` 拆成同一套波次（`1 changes` / `1 i18n` / `1 commit-msg` / `1 mod dbg` / `1 mod rel` →
+   `2 int debug` + `2 int <渠道> ×4` → `3 test`），代价是关键路径长约 1–1.5 分钟；
+   ③ `compile-lab.yml` 只留手动触发。见 `BUILD-NOTES.md` §9.5。
+
 ㉑ **正式版流水线换成波次图**（2026-12-14，versionCode 539）：Beta 新图连续两轮绿（首轮 + 同一提交重跑）之后，
    `build-release.yml` 照搬同一套图：`1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×5` →
    `3 pkg ×5` → `4 publish`。正式版特有的没动：release 腿的 keystore 注入、签名文件、源码包、锚定上一个正式版标签的
@@ -3049,7 +3056,10 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：539 → 424）
+## 三、`versionCode` 流水（当前：540 → 424）
+
+- **540**：**门禁节点 `4 verify` + CI 按波次拆 + lab 停掉 push 触发** —— 门禁从 pkg 腿挪到 verify（Beta / 正式版），
+  `ci.yml` 拆成同一套波次，`compile-lab.yml` 只留手动触发。**只 +1**：不动 `versionName`。见 §二 2.1.5 ㉒。
 
 - **539**：**正式版流水线换成波次图** —— 与 Beta（538）同构，留 `build-release-legacy.yml` 作手动回退；只做了静态校验。
   **只 +1**：不动 `versionName`。见 §二 2.1.5 ㉑。
