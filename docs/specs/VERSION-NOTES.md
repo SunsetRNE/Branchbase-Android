@@ -294,6 +294,14 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `2 int debug` + `2 int <渠道> ×4` → `3 test`），代价是关键路径长约 1–1.5 分钟；
    ③ `compile-lab.yml` 只留手动触发。见 `BUILD-NOTES.md` §9.5。
 
+㉓ **压缩 `version.properties`：159 行逐版注记搬进归档**（2026-12-14，versionCode 541，用户要求）：
+   `version.properties` 的文件头写着「**这个文件只有下面两个值**」，注释里却攒了 451–540 的逐版一句话注记
+   （159 行 / 22,184 B）。**只搬不改**地挪到 `docs/archive/VERSION-CODE-540-451.md`（连行首的 `# ` 一起），
+   该文件从 176 行 / 22,184 B 变成 18 行 / 1,299 B；两个键值与行序不变（`assemble.sh` 的 `grep '^versionName='` /
+   `grep '^versionCode='` 与 `app/build.gradle.kts` 的 `Properties` 读取都只认键值行）。
+   文件头加一行指向归档，并写明「不要在本文件里加逐版注释」；归档索引同步加行：本文 §四、`docs/archive/README.md`、
+   `docs/README.md` §五。无 Kotlin / Rust 源码变化。
+
 ㉑ **正式版流水线换成波次图**（2026-12-14，versionCode 539）：Beta 新图连续两轮绿（首轮 + 同一提交重跑）之后，
    `build-release.yml` 照搬同一套图：`1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×5` →
    `3 pkg ×5` → `4 publish`。正式版特有的没动：release 腿的 keystore 注入、签名文件、源码包、锚定上一个正式版标签的
@@ -3056,7 +3064,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：540 → 424）
+## 三、`versionCode` 流水（当前：541 → 424）
+
+- **541**：**压缩 `version.properties`** —— 159 行 451–540 的逐版注记原样搬进
+  `docs/archive/VERSION-CODE-540-451.md`，文件从 176 行 / 22,184 B 降到 18 行 / 1,299 B；两个键值不变。
+  **只 +1**：不动 `versionName`。见 §二 2.1.5 ㉓。
 
 - **540**：**门禁节点 `4 verify` + CI 按波次拆 + lab 停掉 push 触发** —— 门禁从 pkg 腿挪到 verify（Beta / 正式版），
   `ci.yml` 拆成同一套波次，`compile-lab.yml` 只留手动触发。**只 +1**：不动 `versionName`。见 §二 2.1.5 ㉒。
@@ -3801,6 +3813,7 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 | 2.0.0 条目（versionCode 129–423 的主体） | [`docs/archive/VERSION-NOTES-2.0.0.md`](archive/VERSION-NOTES-2.0.0.md) |
 | 1.4.100 → 1.0.22 条目 | [`docs/archive/VERSION-NOTES-1.x.md`](archive/VERSION-NOTES-1.x.md) |
 | versionCode 423 → 129 流水 | [`docs/archive/VERSION-CODE-423-129.md`](archive/VERSION-CODE-423-129.md) |
+| `version.properties` 里的逐版注记 540 → 451（2026-12-14 搬出） | [`docs/archive/VERSION-CODE-540-451.md`](archive/VERSION-CODE-540-451.md) |
 | 129 之前（没有逐条留存） | `git log -p version.properties` |
 | 归档目录说明 | [`docs/archive/README.md`](archive/README.md) |
 

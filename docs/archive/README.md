@@ -19,6 +19,7 @@
 | [`VERSION-NOTES-2.0.0.md`](VERSION-NOTES-2.0.0.md) | `versionName` 2.0.0 条目（versionCode 129–423 的主体） | 1,492 |
 | [`VERSION-NOTES-1.x.md`](VERSION-NOTES-1.x.md) | `versionName` 1.4.100 → 1.0.22 条目 | 6,309 |
 | [`VERSION-CODE-423-129.md`](VERSION-CODE-423-129.md) | `versionCode` 423 → 129 流水（含当时的规则注记与写法样板） | 960 |
+| [`VERSION-CODE-540-451.md`](VERSION-CODE-540-451.md) | `version.properties` 注释块里的逐版注记 540 → 451（2026-12-14 压缩该文件时搬出，含行首 `# `） | 170 |
 
 ## 怎么查
 
