@@ -679,10 +679,14 @@ UTC+8 把它算进 2026-11-30 的截止线。
   `lintVitalStandardPerfBeta` 31s + 库模块的 `lintVitalAnalyzeRelease` 30s）；**发版 workflow 的 `package-perf` 腿同样有**
   （Beta 534：81s + 41s + 30s + 13s ≈ 2.7 分钟）。仓库里没有任何 lint 配置（无 `lint { }`、无 baseline、CI 无 lint job），
   所以它原本是唯一一道 lint 门禁，而且只挂在发版路径上。
-  **处理**（versionCode 536）：打包腿用 `-x lintVital<变体>` 排除它（`-x` 同时排除它独占的分析任务）；两条发版 workflow
+  **处理**（versionCode 536 / 537）：打包腿用 `-x lintVital<变体>` 排除它（`-x` 同时排除它独占的分析任务）；两条发版 workflow
   各加一个 `lint-gate` job 显式跑同一条任务（beta：`lintVitalStandardPerfBeta`；正式版：`lintVitalStandardRelease` +
-  `lintVitalStandardPerfBeta`），与 compile / package 并行，`package-perf` / `package` / `publish` 的 `needs` 里有它 ——
-  **门禁语义不变**（lint 红 → 不发版），只是不再串在 R8 腿里。
+  `lintVitalStandardPerfBeta`），与 compile / package 并行。**只有 `publish` 等它**（536 时 `package-perf` 也等，实测
+  lint-gate 231s 比 compile·perfBeta 的 160s 慢，等它多花约 70s；537 起打包腿不等）—— **门禁语义不变**（lint 红 → 不发版），
+  lint 真正出了关键路径。
+  实测（Beta 536，run 49163027511）：lint-gate 231s；package-perf 217s、255 个任务、无任何 lintVital（535 带 lint 时 371s）；
+  整条 run 480s（535：643s，且 535 当时与一轮 lab 并行跑，负载不同，只作参考）。lab 独立腿 `2 lint perf` 288s / 298s
+  （冷 / 热编译缓存差不多：这段耗时主要是 lint 分析本身要的编译与扫描，不是缓存冷不冷）。
   ⚠️ 先试的是 `lint { checkReleaseBuilds = false }`：**不行** —— AGP 那样根本不创建 `lintVital<变体>` 任务
   （lab 实测：`task 'lintVitalStandardPerfBeta' not found in project ':app'`），独立 job 没东西可跑。构建逻辑保持默认。
 

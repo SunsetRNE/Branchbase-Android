@@ -287,7 +287,12 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    （lab 实测 `task 'lintVitalStandardPerfBeta' not found in project ':app'`），独立 job 没东西可跑；构建逻辑保持默认。
    见 `BUILD-NOTES.md` §9.5。
 
-⑰ **构建时间戳从「运行时刻」改成「HEAD 提交时间」**（2026-12-14，versionCode 535，用户批准）：
+⑲ **lint-gate 只卡发版、不卡打包腿**（2026-12-14，versionCode 537）：536 的实测里 lint-gate 独立跑要 231s，比
+   compile·perfBeta（160s）慢，`package-perf` 等它多花约 70s。537 起 `package-perf`（beta）与 `package`（正式版）的
+   `needs` 去掉 `lint-gate`，只有 `publish` 等它 —— lint 红照样不发版，打包腿照跑（APK 留在 run 里可查）。
+   见 `BUILD-NOTES.md` §9.5。
+
+⑱ **lint 门禁挪出打包腿：`lint-gate` 独立 job，与 compile / package 并行**（2026-12-14，versionCode 536，用户裁决）：
    `BUILD_TIME` / `STANDARD_VERSION` / `GIT_HASH` 会写进 `BuildConfig`，而 BuildConfig 是 `:app` Kotlin 编译与 R8 的输入 ——
    运行时刻每次都变，`generateBuildConfig → ksp → compileStandard* Kotlin` 与下游 R8 每次必然重跑（lab 热跑实测：
    `2 int` 仍执行这三步，`3 pkg perf` 仍执行 275 个任务含 `minifyStandardPerfBetaWithR8`）。
@@ -3030,7 +3035,10 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：536 → 424）
+## 三、`versionCode` 流水（当前：537 → 424）
+
+- **537**：**lint-gate 只卡发版、不卡打包腿** —— `package-perf` / `package` 的 `needs` 去掉 `lint-gate`（`publish` 仍等）。
+  **只 +1**：不动 `versionName`。见 §二 2.1.5 ⑲。
 
 - **536**：**lint 门禁挪出打包腿** —— 打包腿 `-x lintVital<变体>` + 两条发版 workflow 各加 `lint-gate` 并行 job
   （发版仍等它）；lab 加 `2 lint perf` 腿。**只 +1**：不动 `versionName`。见 §二 2.1.5 ⑱。
