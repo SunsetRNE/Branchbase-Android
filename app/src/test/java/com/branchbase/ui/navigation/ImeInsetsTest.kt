@@ -168,12 +168,12 @@ class ImeInsetsTest {
         val fork = source("src/main/java/com/branchbase/ui/repository/RepoRelationSheets.kt")
         assertTrue("复刻名称所在的 ModalBottomSheet 必须自己 imePadding()", fork.contains("imePadding()"))
         val rename = source("src/main/java/com/branchbase/ui/repository/GitRailPushFlow.kt")
-        val renameAt = rename.indexOf("private fun GitRailRenameDialog(")
+        val renameAt = rename.indexOf("private fun BoxScope.GitRailRenameCard(")
         assertTrue("找不到改名弹窗", renameAt >= 0)
         val renameBody = rename.substring(renameAt)
         assertTrue(
-            "改名弹窗用系统 AlertDialog（窗口自己 resize / pan，不叠 imePadding）",
-            renameBody.contains("AlertDialog(") && !renameBody.contains("imePadding("),
+            "改名弹窗是根层自绘的贴轨弹窗卡（561）：留在 ImeContentHost 的组合树里，键盘让位由根宿主统一做，这里不叠 imePadding",
+            renameBody.contains("RailOverlayCard(") && !renameBody.contains("imePadding("),
         )
     }
 
@@ -269,6 +269,8 @@ class ImeInsetsTest {
             "src/main/java/com/branchbase/ui/profile/TranslateModelDialogs.kt",
             "src/main/java/com/branchbase/ui/repository/IssueDetailScreen.kt",
             "src/main/java/com/branchbase/ui/repository/JobLogScreen.kt",
+            // 561：推送链路的改名弹窗从系统 AlertDialog 改成根层自绘的贴轨弹窗卡，归属跟着变。
+            "src/main/java/com/branchbase/ui/repository/GitRailPushFlow.kt",
             "src/main/java/com/branchbase/ui/repository/MergeConflictScreen.kt",
             "src/main/java/com/branchbase/ui/repository/ReleaseEditParts.kt",
             "src/main/java/com/branchbase/ui/repository/ReleaseNotesEditor.kt",
@@ -291,7 +293,6 @@ class ImeInsetsTest {
          */
         val SYSTEM_DIALOG_FILES = setOf(
             "src/main/java/com/branchbase/ui/repository/BranchManageScreen.kt",
-            "src/main/java/com/branchbase/ui/repository/GitRailPushFlow.kt",
             "src/main/java/com/branchbase/ui/repository/LocalEntryCreate.kt",
             "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt",
         )

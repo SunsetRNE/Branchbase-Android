@@ -210,6 +210,9 @@ class GitWorkbenchWiringTest {
         val checks = Regex("RepoActions\\.myRepoState\\(").findAll(flow).count()
         assertTrue("输入时查 + 确认时再查一次（至少两处）", checks >= 2)
         assertTrue("冲突时如实说明它不是本仓库的复刻", flow.contains("note_name_taken_not_fork"))
+        // 561：改名弹窗也是根层自绘的贴轨弹窗卡，不再是独立窗口
+        assertFalse("推送链路的弹窗不许再是独立窗口（盖住侧轨、返回键到不了根层）", flow.contains("AlertDialog("))
+        assertTrue("改名弹窗走贴轨弹窗卡", flow.contains("private fun BoxScope.GitRailRenameCard("))
     }
 
     @Test

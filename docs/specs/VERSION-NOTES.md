@@ -276,6 +276,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1625 条 0 失败 1 skipped、
      `check-i18n.py --min-coverage 100` 通过。真机未验：根层自绘后的返回键与焦点回归（TalkBack）。**只 +1**：不动 `versionName`。
 
+⑭ **改名弹窗贴轨**（2026-12-14，versionCode 561）：推送链路的**改名弹窗**同样从 `AlertDialog` 换成根层自绘的贴轨弹窗卡
+   `RailOverlayCard(modal = true)`，输入框留在 `ImeContentHost` 的组合树里（键盘让位由根宿主统一做，卡内不补 `imePadding`）。
+   预填仓库名、冲突 / 非法 / 查不了三档的红色、名字可用变绿、**确认按钮只在名称可用时可点**、输入防抖 450 ms、
+   取消 = 不推送 / 不创建 / 不改 `origin`，逐字不变；确认按钮文字从填充色 `Blue500` 改成文字角色 `AccentText`。
+   - 返回键：`GitRailHost.modalOpen` / `onModalBack()` 把改名弹窗一起算进去（在途只吞不关）；弹窗打开时焦点落在输入框上。
+   - 钉子：`GitWorkbenchWiringTest` 的「改名弹窗」那条加「弹窗不许再是独立窗口」；`ImeInsetsTest` 的
+     `dialog windows pad themselves` 改钉 `RailOverlayCard(`，`GitRailPushFlow.kt` 从 `SYSTEM_DIALOG_FILES` 移到 `HOSTED_PAGES`。
+     规范：`side-rail-design.md` §6.2.1 ⑥ / §6.3 / §7.8 第 9 条。
+   - 验证：`:app:testStandardDebugUnitTest` 1625 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。
+     真机未验：改名弹窗的键盘让位。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3380,7 +3391,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：560 → 424）
+## 三、`versionCode` 流水（当前：561 → 424）
+
+- **561**：**改名弹窗贴轨** —— 改名弹窗从 `AlertDialog` 换成根层自绘的贴轨模态弹窗卡（带输入框，键盘让位交给根宿主）；返回键与读屏隔离与确认弹窗同一条。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑭。
 
 - **560**：**推送确认弹窗贴轨** —— 确认弹窗从 `AlertDialog` 换成根层自绘的贴轨模态弹窗卡 `RailOverlayCard(modal = true)`（压暗正文、让开侧轨）；返回键顺序变成 Git 模态弹窗 → 容器弹窗 → 退档，模态弹窗开着时正文与侧轨让出读屏与焦点。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑬。
 

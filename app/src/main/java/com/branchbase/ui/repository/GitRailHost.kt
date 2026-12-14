@@ -242,11 +242,15 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
     }
 
     /**
-     * 此刻有没有**根层自绘的模态弹窗**开着（560 起：推送确认弹窗）。
+     * 此刻有没有**根层自绘的模态弹窗**开着（560 推送确认弹窗 / 561 改名弹窗）。
      *
      * 根层宿主据此做两件事：返回键先给它（[onModalBack]）、正文子树与侧轨本体一起让出读屏与焦点。
      */
-    val modalOpen: Boolean get() = pushFlow?.step is GitRailPushFlow.Step.Confirm
+    val modalOpen: Boolean
+        get() {
+            val step = pushFlow?.step ?: return false
+            return step is GitRailPushFlow.Step.Confirm || step is GitRailPushFlow.Step.Rename
+        }
 
     /**
      * 返回键：模态弹窗开着时先给它。返回 `true` = 这次返回键已经被弹窗吃掉。
@@ -255,7 +259,8 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
      */
     internal fun onModalBack(): Boolean {
         val flow = pushFlow ?: return false
-        if (flow.step !is GitRailPushFlow.Step.Confirm) return false
+        val step = flow.step
+        if (step !is GitRailPushFlow.Step.Confirm && step !is GitRailPushFlow.Step.Rename) return false
         if (!flow.busy) flow.cancel()
         return true
     }

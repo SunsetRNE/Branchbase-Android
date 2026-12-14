@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
@@ -455,8 +453,8 @@ private fun remoteFullName(url: String): Pair<String, String>? {
 /**
  * 推送链路的两个弹窗（确认 / 改名）。`Checking` 阶段什么都不画（提示条在根层）。
  *
- * 560：确认弹窗从 `AlertDialog`（独立窗口，盖住侧轨本体、返回键到不了根层那一个处理器）改成
- * 根层自绘的贴轨弹窗卡 `RailOverlayCard(modal = true)` —— 压暗正文但让开侧轨那一列；
+ * 560 / 561：确认弹窗与改名弹窗都从 `AlertDialog`（独立窗口，盖住侧轨本体、返回键到不了根层那一个处理器）
+ * 改成根层自绘的贴轨弹窗卡 `RailOverlayCard(modal = true)` —— 压暗正文但让开侧轨那一列；
  * 返回键由根层宿主交给 `GitRailHost.onModalBack()`。
  */
 @Composable
@@ -464,7 +462,7 @@ internal fun BoxScope.GitRailPushDialogs(flow: GitRailPushFlow, geometry: RailOv
     when (val step = flow.step) {
         GitRailPushFlow.Step.Checking -> Unit
         is GitRailPushFlow.Step.Confirm -> GitRailConfirmCard(flow, step.existingFork, geometry)
-        GitRailPushFlow.Step.Rename -> GitRailRenameDialog(flow)
+        GitRailPushFlow.Step.Rename -> GitRailRenameCard(flow, geometry)
     }
 }
 
@@ -523,9 +521,12 @@ private fun BoxScope.GitRailConfirmCard(
 /**
  * 改名弹窗（同名但**不是**本仓库的 fork）：预填仓库名、红色说清冲突、名字可用时变绿、
  * **确认按钮只在名称可用时可点**。取消 = 不推送、不创建、不改 `origin`。
+ *
+ * 561：与确认弹窗一样从 `AlertDialog` 换成根层自绘的贴轨弹窗卡。输入框留在 `ImeContentHost` 的组合树里，
+ * 键盘让位由根宿主统一做（`imePadding()`），这里不再自己补。
  */
 @Composable
-private fun GitRailRenameDialog(flow: GitRailPushFlow) {
+private fun BoxScope.GitRailRenameCard(flow: GitRailPushFlow, geometry: RailOverlayGeometry) {
     LaunchedEffect(flow.renameName) { flow.recheckRename() }
     // 提示是**文字**：用文字角色（`SuccessText` / `DangerText`），不拿填充色 `Green500` / `Red500` 顶替
     // —— 后者压在弹窗白底上只有 4.0 左右，低于 WCAG AA 的 4.5（`ui-design.md` §2「文字色 ≠ 填充色」）。
@@ -539,46 +540,50 @@ private fun GitRailRenameDialog(flow: GitRailPushFlow) {
         GitRailPushFlow.RenameCheck.Invalid -> stringResource(R.string.error_name_invalid) to Primer.DangerText
         GitRailPushFlow.RenameCheck.Unknown -> stringResource(R.string.error_cannot_check_name) to Primer.DangerText
     }
-    AlertDialog(
-        onDismissRequest = { if (!flow.busy) flow.cancel() },
-        title = {
-            Text(
-                stringResource(R.string.rename_fork_title),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Primer.TextPrimary,
+    val title = stringResource(R.string.rename_fork_title)
+    // 弹窗打开时焦点落在输入框上（独立窗口的 AlertDialog 原本就做这件事：打开即可改名）。
+    val fieldFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { fieldFocus.requestFocus() } }
+    RailOverlayCard(
+        geometry = geometry,
+        anchor = RailOverlayAnchor.Bottom,
+        paneTitle = title,
+        onDismiss = { if (!flow.busy) flow.cancel() },
+        modal = true,
+    ) {
+        RailOverlayTitle(title)
+        Column(Modifier.padding(horizontal = RenameFieldPadH)) {
+            OutlinedTextField(
+                value = flow.renameName,
+                onValueChange = flow::onRenameName,
+                singleLine = true,
+                label = { Text(stringResource(R.string.fork_sheet_name)) },
+                modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus),
             )
-        },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = flow.renameName,
-                    onValueChange = flow::onRenameName,
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.fork_sheet_name)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    message,
-                    fontSize = 11.5.sp,
-                    lineHeight = 16.sp,
-                    color = color,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        },
-        confirmButton = {
+            Text(
+                message,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+                color = color,
+                modifier = Modifier.padding(top = RenameMessageGap),
+            )
+        }
+        RailOverlayActions {
             TextButton(
                 onClick = { flow.confirmRename() },
                 enabled = flow.renameCheck == GitRailPushFlow.RenameCheck.Available && !flow.busy,
             ) {
-                Text(stringResource(R.string.action_push_to_fork), color = Primer.Blue500)
+                Text(stringResource(R.string.action_push_to_fork), color = Primer.AccentText)
             }
-        },
-        dismissButton = {
             TextButton(onClick = { flow.cancel() }, enabled = !flow.busy) {
                 Text(stringResource(R.string.action_cancel))
             }
-        },
-    )
+        }
+    }
 }
+
+/** 改名弹窗里输入框块的左右内边距（与弹窗卡行的 16dp 同一档；`:app` 拿不到容器里的 internal 常量）。 */
+private val RenameFieldPadH = 16.dp
+
+/** 输入框与下面那行校验提示之间的留白。 */
+private val RenameMessageGap = 4.dp
