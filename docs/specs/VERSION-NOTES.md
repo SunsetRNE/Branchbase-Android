@@ -329,6 +329,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      另用一次性 node 夹具驱动 `01-core.js` 验过行为（失败段被重收 / 已译段不重复 / `forgetFailed` 后能重新扫到），夹具不进仓库。
      真机未验。**只 +1**：不动 `versionName`。
 
+⑲ **深链接只武装一次**（2026-12-14，versionCode 566）：仓库页的 `openGitPanel` 此前是常驻的 `initial` ——
+   页面离开组合再回来（切 Tab / 进程内重建）时宿主那边的武装状态被 `clear` 复位，页面再报一次就把「工作区」组件页
+   又弹开，而用户并没有第二次按「进入」。现在仓库页持有一个一次性标志 `deepLinkPending`（`rememberSaveable`）：
+   第一次「在场」上报（本地仓库模式 + 页面活跃）带 `true`，之后恒 `false`；新的一次「进入」是新的一页，照常直达。
+   - 钉子：`GitWorkbenchWiringTest` 的「根层消费深链接…」那条加页面侧的三条。规范：`side-rail-design.md` §6.2.1 ⑦。
+   - 验证：`:app:testStandardDebugUnitTest` 1627 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3433,7 +3440,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：565 → 424）
+## 三、`versionCode` 流水（当前：566 → 424）
+
+- **566**：**深链接只武装一次** —— 仓库页第一次「在场」上报才带 `openGitPanel`，之后恒 false（切 Tab / 页面重建不再把「工作区」组件页弹开）。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑲。
 
 - **565**：**「重试」真的重翻失败段落** —— 页面脚本把失败过的元素记进 `failedEls`，「重试」先重收它们再扫视口（此前失败段被 `seen` 挡住、永远不重翻）；关翻译 / 清空 / 换语言时忘掉失败段。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑱。
 

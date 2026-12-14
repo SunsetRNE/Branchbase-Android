@@ -35,6 +35,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -1521,6 +1522,11 @@ fun RepositoryScreen(
         }
         refreshTick++
     }
+    // 深链接只武装一次（566）：`initial.openGitPanel` 是常驻的 initial，页面离开组合再回来（切 Tab /
+    // 进程内重建）时宿主那边的武装状态会被 `clear` 复位，页面再报一次就把「工作区」组件页又弹开 ——
+    // 用户并没有第二次按「进入」。所以第一次「在场」上报带 true，之后恒 false。
+    // `rememberSaveable`：同一页重建时它还活着（不重复武装）；新的一次「进入」是新的一页，从 true 开始。
+    var deepLinkPending by rememberSaveable { mutableStateOf(initial?.openGitPanel == true) }
     val railPage = if (railPresence == GitRailPresence.Present) {
         GitRailPage(
             pageToken = railToken,
@@ -1533,7 +1539,7 @@ fun RepositoryScreen(
             // 关系态只用于「写动作给不给提示」：参数没有默认值，漏传编不过
             relation = gitBallRelation,
             active = railActive,
-            openGitPanel = initial?.openGitPanel == true,
+            openGitPanel = deepLinkPending,
             refreshTick = refreshTick,
             viewerRelation = relation,
             repoInfo = repoInfo,
@@ -1600,6 +1606,14 @@ fun RepositoryScreen(
             // 决策 / 登录类路由：这一层自己不再报任何东西，按上次上报的身份退场
             GitRailPresence.Absent -> host.absent(lastReported.value)
             GitRailPresence.Delegated -> Unit
+        }
+    }
+    // 宿主只在「在场」时才武装（本地仓库模式 + 页面活跃）：第一次在场上报之后就不许再武装。
+    SideEffect {
+        if (deepLinkPending && railPresence == GitRailPresence.Present && railActive &&
+            mode == CommitMode.LOCAL_REPO
+        ) {
+            deepLinkPending = false
         }
     }
     // 路由变化：只收声明（不复位深链接武装、不清提示、不取消在途流程）

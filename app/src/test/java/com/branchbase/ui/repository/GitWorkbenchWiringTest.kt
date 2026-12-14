@@ -583,6 +583,17 @@ class GitWorkbenchWiringTest {
             memberBody(hostFile, "internal fun clear(").contains("deepLinkArmedToken = null"),
         )
         // 路由变化 / 进决策页**不许**复位：否则从决策页返回会再武装一次、把组件页自动弹开
+        // 566：页面这一侧也只武装一次 —— 第一次「在场」上报带 openGitPanel，之后恒 false
+        val repo = source(repoPage)
+        assertTrue(
+            "页面侧的一次性标志（跨页面重建活着）",
+            repo.contains("var deepLinkPending by rememberSaveable { mutableStateOf(initial?.openGitPanel == true) }"),
+        )
+        assertTrue("上报的是一次性标志，不是常驻的 initial", repo.contains("openGitPanel = deepLinkPending,"))
+        assertTrue(
+            "第一次在场上报之后不再武装",
+            repo.contains("if (deepLinkPending && railPresence == GitRailPresence.Present && railActive &&"),
+        )
         val releaseBody = memberBody(hostFile, "internal fun release(")
         assertTrue("路由变化只收声明", releaseBody.contains("page = null"))
         assertFalse("路由变化不许复位武装状态", releaseBody.contains("deepLinkArmedToken"))
