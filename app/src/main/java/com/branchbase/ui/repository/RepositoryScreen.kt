@@ -35,7 +35,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -99,6 +98,7 @@ import com.branchbase.ui.profile.CommitMode
 import com.branchbase.ui.profile.CommitModePickerDialog
 import com.branchbase.ui.profile.SubPage
 import com.branchbase.ui.profile.commitMode
+import com.branchbase.ui.profile.CommitModeStore
 import com.branchbase.ui.profile.saveCommitMode
 import com.branchbase.uikit.resolve
 import com.branchbase.ui.settings.GlassNavigationRuntime
@@ -427,6 +427,11 @@ fun RepositoryScreen(
     // 打开弹窗时重读一次（模式也可能是在「设置 → 提交模式」里改的）
     LaunchedEffect(showCommitMode) {
         if (showCommitMode) mode = commitMode(context)
+    }
+    // 567：别处改了模式（文件页的选择器 / 设置页 / 提交准备页）也重读 ——
+    // 否则从那一页回来时，这一页的侧栏还按旧模式亮着或置灰着。
+    LaunchedEffect(CommitModeStore.revision) {
+        mode = commitMode(context)
     }
 
     /**

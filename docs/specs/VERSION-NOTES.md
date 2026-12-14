@@ -336,6 +336,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`GitWorkbenchWiringTest` 的「根层消费深链接…」那条加页面侧的三条。规范：`side-rail-design.md` §6.2.1 ⑦。
    - 验证：`:app:testStandardDebugUnitTest` 1627 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+⑳ **文件页改提交模式后仓库页不再吃旧值**（2026-12-14，versionCode 567）：页面把提交模式读进自己的 `remember` 之后，
+   **别处**改了模式它不知道 —— 在文件页用选择器改完模式回到仓库页，侧栏还按旧模式亮着或置灰着（要再开一次仓库页的
+   选择器才会重读）。现在 `CommitModeStore` 带一个进程级修订号（保存时自增），仓库页 / 文件页 / 设置页按它重读；
+   文件页的就地覆盖在别处改动后作废，回落到落盘的那一份。
+   - 钉子：`GitWorkbenchWiringTest` 新增「提交模式改动后各页按修订号重读」。规范：`side-rail-design.md` §6.2.1 ⑦。
+   - 验证：`:app:testStandardDebugUnitTest` 1628 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3440,7 +3447,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：566 → 424）
+## 三、`versionCode` 流水（当前：567 → 424）
+
+- **567**：**文件页改提交模式后仓库页不再吃旧值** —— `CommitModeStore` 加进程级修订号（保存时自增），仓库页 / 文件页 / 设置页按它重读。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑳。
 
 - **566**：**深链接只武装一次** —— 仓库页第一次「在场」上报才带 `openGitPanel`，之后恒 false（切 Tab / 页面重建不再把「工作区」组件页弹开）。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑲。
 

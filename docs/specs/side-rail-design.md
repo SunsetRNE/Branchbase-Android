@@ -1347,7 +1347,9 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
 `InterceptingBackHandler(enabled = railDepth(stage) > 0 || openPopup != null, reRegisterKey = stage) { if (openPopup != null) openPopup = null else stage = railBack(stage) }`
 （**只挂这一个**；弹窗开着时先收弹窗、再按深度退侧轨）、`LaunchedEffect(pageToken) { 收起（含 openPopup = null） }` 与
 **566：深链接在页面这一侧也只武装一次**（仓库页的 `deepLinkPending`：第一次「在场」上报带 `openGitPanel = true`，之后恒 false；
-切 Tab / 页面重建不再把「工作区」组件页弹开，新的一次「进入」照常直达）、与
+切 Tab / 页面重建不再把「工作区」组件页弹开，新的一次「进入」照常直达）、
+**567：提交模式带进程级修订号**（`CommitModeStore.revision`，保存时自增；仓库页 / 文件页 / 设置页按它重读 ——
+此前文件页的选择器改完模式，回到仓库页时侧栏还按旧模式亮着或置灰着）、与
 `LaunchedEffect(declaredIds) { onStageChange(railAfterDeclarationChange(stage, declaredIds)) }`、
 `bottomReserved = LocalFloatingBarReservedHeight.current`（根层那份）、`onLog` → `Logger.ui(…, SIDE_RAIL_LOG_TAG)`、
 **559 起** `hostOverlay = { geometry -> GitRailOverlays(gitRailHost, geometry) }`（Git 的根层覆盖物经容器的槽画在正文之上，§2.6 末段）、

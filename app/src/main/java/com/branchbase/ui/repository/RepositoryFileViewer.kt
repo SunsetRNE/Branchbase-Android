@@ -63,6 +63,7 @@ import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.barAwareBottomPadding
 import com.branchbase.ui.profile.CommitMode
 import com.branchbase.ui.profile.CommitModePickerDialog
+import com.branchbase.ui.profile.CommitModeStore
 import com.branchbase.ui.profile.commitMode
 import com.branchbase.ui.profile.saveCommitMode
 import com.branchbase.uikit.resolve
@@ -143,6 +144,10 @@ fun FileViewerScreen(
     var modePickerForCommit by remember { mutableStateOf(true) }
     // 本次编辑的提交模式覆盖（气泡面板就地切换，不必再进设置）
     var modeOverride by remember { mutableStateOf<CommitMode?>(null) }
+    // 567：别处改了模式（设置页 / 提交准备页）→ 作废本页的就地覆盖，回落到落盘的那一份
+    LaunchedEffect(CommitModeStore.revision) {
+        modeOverride = null
+    }
     var submitting by remember { mutableStateOf(false) }
     // 最近一次「保存」用的提交信息：离线冲突绕一圈回来后接着用它
     var pendingMessage by remember { mutableStateOf("") }

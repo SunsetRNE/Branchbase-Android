@@ -25,6 +25,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +58,22 @@ internal fun commitMode(context: Context): CommitMode? =
 /** 保存提交模式（固化到本地配置） */
 internal fun saveCommitMode(context: Context, mode: CommitMode) {
     SettingsKeys.prefs(context).edit().putString(SettingsKeys.COMMIT_MODE, mode.name).apply()
+    CommitModeStore.bump()
+}
+
+/**
+ * 进程级修订号（567）：每次 [saveCommitMode] 自增。
+ *
+ * 页面把模式读进自己的 `remember` 之后，**别处**改了模式（文件页的选择器 / 设置页 / 提交准备页）它不知道 ——
+ * 回到这一页时还在用旧值（侧栏按旧模式亮起或置灰）。页面按这个修订号重读一次。
+ */
+internal object CommitModeStore {
+    var revision by mutableIntStateOf(0)
+        private set
+
+    fun bump() {
+        revision++
+    }
 }
 
 /**

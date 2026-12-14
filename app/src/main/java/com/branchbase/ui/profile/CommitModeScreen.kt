@@ -114,6 +114,10 @@ fun CommitModeScreen(
 
     val context = LocalContext.current
     var mode by remember { mutableStateOf(commitMode(context)) }
+    // 567：别处改了模式（文件页 / 仓库页的选择器）也重读
+    LaunchedEffect(CommitModeStore.revision) {
+        mode = commitMode(context)
+    }
     var drawerOpen by remember { mutableStateOf(false) }
     // 仓库数量只在进入本页时数一次（本页不进保活）；数的是**当前账号**的目录，
     // 与本地仓库页 `LocalRepos.rootFor(context, login)` 同一套隔离规则。

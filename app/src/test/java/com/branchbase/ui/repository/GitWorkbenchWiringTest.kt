@@ -615,6 +615,25 @@ class GitWorkbenchWiringTest {
     }
 
     @Test
+    fun `提交模式改动后各页按修订号重读`() {
+        // 567：页面把模式读进自己的 remember 之后，别处改了模式它不知道 —— 回到这一页时还在用旧值。
+        val store = source("src/main/java/com/branchbase/ui/profile/CommitModeStore.kt")
+        assertTrue(
+            "进程级修订号",
+            store.contains("internal object CommitModeStore") && store.contains("var revision by mutableIntStateOf(0)"),
+        )
+        val saveAt = store.indexOf("internal fun saveCommitMode(")
+        assertTrue("找不到 saveCommitMode", saveAt >= 0)
+        assertTrue(
+            "保存时自增",
+            store.substring(saveAt, store.indexOf("\n}", saveAt)).contains("CommitModeStore.bump()"),
+        )
+        for (path in listOf(repoPage, filePage, "src/main/java/com/branchbase/ui/profile/CommitModeScreen.kt")) {
+            assertTrue("$path 必须按修订号重读", source(path).contains("LaunchedEffect(CommitModeStore.revision)"))
+        }
+    }
+
+    @Test
     fun `上报只在摘要变了时才写 state，回调走最新上下文`() {
         // 写一次 `host.page` = 根层失效一次 → `content()` 重跑 → 页面重组 → 再报 → 帧帧循环。
         // 所以页面每次重组都可以重报（回调闭包要最新的），但只有摘要变了才写 state。
