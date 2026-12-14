@@ -193,6 +193,9 @@ fun ParentFolderRow(onClick: () -> Unit) {
  * 路径按 `/` 分段逐段解析 —— 唯一命中的目录自动逐级下钻，停在某一段时列表只留匹配的条目。
  * 离开输入框时文本回到当前路径（由调用方在 [onFocusChange] 里同步）。
  *
+ * 「文件即路径」：整条输入零命中时它就是一条**全新路径**，此时输入框最右边出现「创建」
+ * （[onCreate] 非空才画）。有匹配、或只打到目录时不画 —— 判定在壳里（`newPathOf`）。
+ *
  * 文本与档位都由调用方持有：这个条只负责画与转发，解析与取数在壳里。
  */
 @Composable
@@ -202,6 +205,8 @@ fun PathFilterBar(
     mode: PathMatchMode,
     onModeChange: (PathMatchMode) -> Unit,
     onFocusChange: (Boolean) -> Unit,
+    /** 零命中时在输入框最右边画「创建」；`null` = 不画（没有可创建的全新路径）。 */
+    onCreate: (() -> Unit)? = null,
 ) {
     // 弹窗的显隐走 MutableTransitionState（与底栏「更多」气泡同一套）：收起动画播完才卸载，
     // 卸载后不留一个透明窗口吃点击。
@@ -227,6 +232,27 @@ fun PathFilterBar(
             modifier = Modifier
                 .weight(1f)
                 .onFocusChanged { onFocusChange(it.isFocused) },
+            // 「创建」长在输入框**里面**的最右边：它属于这条路径，不与右端的档位牌抢位置
+            decorationBox = { inner ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { inner() }
+                    if (onCreate != null) {
+                        // 与右端那枚档位牌同形（22dp 牌 + 3dp 垫），整行密度不变
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(9.dp))
+                                .clickable { onCreate() }
+                                .padding(3.dp),
+                        ) {
+                            TintChip(
+                                BranchbaseIcons.Filled.Add,
+                                TintRole.ACCENT,
+                                contentDescription = browseText(BrowseOwnedKey.LABEL_CREATE_PATH),
+                            )
+                        }
+                    }
+                }
+            },
         )
         Spacer(Modifier.width(6.dp))
         Box {

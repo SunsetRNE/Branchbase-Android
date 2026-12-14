@@ -76,6 +76,14 @@ class RegexHoistTest {
 
     private val declaration = Regex("""^\s*(private |internal |public )?val [A-Za-z0-9_]+ = Regex\(""")
 
+    /**
+     * 模式串**编译期不存在**的文件：那里的正则只能由运行时读到的文本拼出来，提不到顶层。
+     *
+     * - `LocalIgnore.kt`：模式来自磁盘上的 `.gitignore`。规则按「文件 + 修改时间 + 长度」缓存，
+     *   每个文件每个版本只编译一次（见 `LocalTree.kt` 的 `ignoreRulesOf`）。
+     */
+    private val dynamicPatternFiles = setOf("ui/repository/LocalIgnore.kt")
+
     @Test
     fun `正则常量在顶层声明，不在函数体里重建`() {
         val offenders = mutableListOf<String>()
@@ -83,6 +91,7 @@ class RegexHoistTest {
             .flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" } }
             .sortedBy { it.path }
             .forEach { file ->
+                if (dynamicPatternFiles.any { file.path.replace('\\', '/').endsWith(it) }) return@forEach
                 val lines = stripComments(file.readText()).lines()
                 lines.forEachIndexed { index, line ->
                     if (!line.contains("Regex(")) return@forEachIndexed

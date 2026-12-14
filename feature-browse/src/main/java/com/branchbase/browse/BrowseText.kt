@@ -270,6 +270,8 @@ enum class BrowseOwnedKey : BrowseKey {
     PATH_MATCH_IGNORE_CASE,
     /** 粗略：子串命中即可。 */
     PATH_MATCH_ROUGH,
+    /** 整条输入零命中时，输入框最右边那枚「创建」的读屏标签。 */
+    LABEL_CREATE_PATH,
     // 状态短名里只在模块里渲染的两档（「已关闭 / 已合并」壳里另有调用点，见 [BrowseTextKey]）。
     STATE_OPEN,
     STATE_DRAFT,

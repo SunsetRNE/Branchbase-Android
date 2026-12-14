@@ -88,6 +88,7 @@
     <string name="path_match_strict">صارم</string>
     <string name="path_match_ignore_case">تجاهل حالة الأحرف</string>
     <string name="path_match_rough">تقريبي</string>
+    <string name="label_create_path">إنشاء</string>
     <string name="state_open">مفتوح</string>
     <string name="state_draft">مسودة</string>
     <string name="hint_search_or_jump">ابحث أو انتقل</string>

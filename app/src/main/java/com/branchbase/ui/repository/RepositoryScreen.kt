@@ -235,6 +235,9 @@ fun RepositoryScreen(
     var contributorsPage by rememberSaveable { mutableStateOf(false) }
     // (文件路径, 高亮行号)；代码搜索结果会带 path 直达文件页
     var filePage by rememberSaveable { mutableStateOf<Pair<String, String?>?>(initial?.path?.let { it to null }) }
+    // 代码页路径条零命中时点「创建」的那条**全新路径**（文件页据此直接进编辑态）。
+    // 与 filePage 一起存：进程被杀后回来仍然是「尚未存在的新文件」，不会去远端白取一次 404。
+    var newFilePath by rememberSaveable { mutableStateOf<String?>(null) }
     var issuePage by rememberSaveable { mutableStateOf(initial?.issueNumber) }
     var pullPage by rememberSaveable { mutableStateOf(initial?.pullNumber) }
     var commitPage by rememberSaveable { mutableStateOf(initial?.commitSha) }
@@ -826,7 +829,7 @@ fun RepositoryScreen(
                     is RepoRoute.ReleaseEdit -> showReleaseEdit = false
                     is RepoRoute.People -> peoplePage = null
                     RepoRoute.Contributors -> contributorsPage = false
-                    is RepoRoute.File -> filePage = null
+                    is RepoRoute.File -> { filePage = null; newFilePath = null }
                     is RepoRoute.Issue -> issuePage = null
                     is RepoRoute.Pull -> pullPage = null
                     is RepoRoute.Commit -> commitPage = null
@@ -1254,7 +1257,11 @@ fun RepositoryScreen(
                             // 无写权限提示的两个补全出口：导航到自己的复刻 / 打开既有的复刻弹窗
                             onOpenRepo = onOpenRepo,
                             onForkToMyAccount = { onForkClick() },
-                            onBack = { filePage = null },
+                            // 路径条零命中时点「创建」进来的：这条路径还不存在，文件页直接进编辑态
+                            newFile = newFilePath == file.first,
+                            // 新文件真正落定（提交成功）之后才刷新代码页：列表要看到多出来的这一条
+                            onCreated = { refreshTick++ },
+                            onBack = { filePage = null; newFilePath = null },
                         )
                     }
 
@@ -1455,6 +1462,8 @@ fun RepositoryScreen(
                                                 path = codePath,
                                                 onNavigate = { codePath = it },
                                                 onOpenFile = { filePage = it to null },
+                                                // 「文件即路径」：零命中时点「创建」，这条路径交给文件页开成新文件
+                                                onCreateFile = { newFilePath = it; filePage = it to null },
                                             )
                                             RepoPage.Issues -> IssueListContent(session, owner, repo, refreshTick, onItemClick = { issuePage = it.number })
                                             // Actions：历史（全部运行）/ 工作流 两段，控件是浮层卡分段

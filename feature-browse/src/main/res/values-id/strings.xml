@@ -88,6 +88,7 @@
     <string name="path_match_strict">Ketat</string>
     <string name="path_match_ignore_case">Abaikan huruf besar-kecil</string>
     <string name="path_match_rough">Kasar</string>
+    <string name="label_create_path">Buat</string>
     <string name="state_open">Terbuka</string>
     <string name="state_draft">Draf</string>
     <string name="hint_search_or_jump">Cari atau lompat ke</string>

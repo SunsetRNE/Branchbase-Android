@@ -109,6 +109,7 @@
     <string name="path_match_strict">Strict</string>
     <string name="path_match_ignore_case">Ignore case</string>
     <string name="path_match_rough">Rough</string>
+    <string name="label_create_path">Create</string>
     <!-- The two Issue / PR state labels rendered only in the module; unknown states pass through. -->
     <string name="state_open">Open</string>
     <string name="state_draft">Draft</string>

@@ -201,6 +201,75 @@ class FileEditorDraftTest {
         )
     }
 
+    // ── 新文件（「文件即路径」：点「创建」之后、保存之前，它不存在于任何地方） ──
+
+    @Test
+    fun `清掉草稿后空掉的目录一并收掉`() {
+        val root = File.createTempFile("bb-draft", "").let { it.delete(); it.mkdirs(); it }
+        val draft = File(root, "a/b/c.txt")
+        draft.parentFile?.mkdirs()
+        draft.writeText("x")
+        File(root, "a/keep.txt").writeText("y")
+
+        // 草稿文件还在时 b 不算空：只收确定空掉的目录
+        pruneEmptyDirs(draft.parentFile, root)
+        assertTrue(File(root, "a/b").exists())
+
+        draft.delete()
+        pruneEmptyDirs(draft.parentFile, root)
+        assertFalse("草稿删掉后空掉的 b 收掉", File(root, "a/b").exists())
+        assertTrue("a 里还有东西，不动", File(root, "a").exists())
+
+        File(root, "a/keep.txt").delete()
+        pruneEmptyDirs(File(root, "a"), root)
+        assertFalse("a 也空了就收掉", File(root, "a").exists())
+        assertTrue("草稿根自己不动", root.isDirectory)
+    }
+
+    @Test
+    fun `非空目录与草稿根自己不删`() {
+        val root = File.createTempFile("bb-draft", "").let { it.delete(); it.mkdirs(); it }
+        File(root, "a/b").mkdirs()
+        File(root, "a/b/c.txt").writeText("x")
+        pruneEmptyDirs(File(root, "a/b"), root)
+        assertTrue(File(root, "a/b/c.txt").exists())
+        // from 就是 root：什么都不做
+        pruneEmptyDirs(root, root)
+        assertTrue(root.isDirectory)
+        // root 之外的目录不碰
+        val outside = File.createTempFile("bb-draft-out", "").let { it.delete(); it.mkdirs(); it }
+        pruneEmptyDirs(outside, root)
+        assertTrue(outside.isDirectory)
+    }
+
+    @Test
+    fun `新文件进编辑态且提交成功才通知宿主`() {
+        val text = code(viewerPath)
+        assertTrue("新文件直接进编辑态", text.contains("mutableStateOf(newFile)"))
+        assertTrue("新文件不去远端白取一次", Regex("if \\(isNew\\) \\{[\\s\\S]{0,80}loading = false").containsMatchIn(text))
+        assertEquals(
+            "三条提交路（单次 / 批量 / 本地）成功后都要翻成已存在并通知宿主",
+            3,
+            Regex("if \\(isNew\\) \\{[\\s\\S]{0,120}onCreated\\(path\\)").findAll(text).count(),
+        )
+        assertTrue("空的新文件也算一条待提交内容", text.contains("draft.isNotBlank() || isNew"))
+    }
+
+    @Test
+    fun `新文件不留时路径与文件都不创建`() {
+        val text = code(viewerPath)
+        // 一个字都没写就离开：清掉草稿（连空目录）再回代码页
+        assertTrue(
+            "没写内容直接离开",
+            Regex("isNew && draft == content -> scope\\.launch \\{[\\s\\S]{0,160}clearDraft\\(\\)[\\s\\S]{0,80}onBack\\(\\)").containsMatchIn(text),
+        )
+        // 守卫框的「放弃」：清掉再回代码页
+        assertTrue(
+            "守卫框选「放弃」",
+            Regex("withContext\\(Dispatchers\\.IO\\) \\{ clearDraft\\(\\) \\}[\\s\\S]{0,160}if \\(isNew\\) onBack\\(\\)").containsMatchIn(text),
+        )
+    }
+
     @Test
     fun `28 处 feedback 写入必须有读取点`() {
         val text = code(viewerPath)

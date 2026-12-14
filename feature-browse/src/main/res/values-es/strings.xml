@@ -88,6 +88,7 @@
     <string name="path_match_strict">Estricto</string>
     <string name="path_match_ignore_case">Ignorar mayúsculas</string>
     <string name="path_match_rough">Aproximado</string>
+    <string name="label_create_path">Crear</string>
     <string name="state_open">Abierto</string>
     <string name="state_draft">Borrador</string>
     <string name="hint_search_or_jump">Buscar o ir a</string>

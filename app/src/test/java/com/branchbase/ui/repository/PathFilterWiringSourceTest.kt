@@ -9,11 +9,12 @@ import org.junit.Test
  * 代码页路径条（输入 + 列表匹配）的**接线**钉子。
  *
  * 原 `BreadcrumbWiringSourceTest` 钉的是面包屑那套（拆层 / 整层折行 / 行尾挂 `…`）。路径条改成
- * 可编辑的输入之后那套没有调用方了（纯函数与渲染一并删除），本文件改成钉新的三件事：
+ * 可编辑的输入之后那套没有调用方了（纯函数与渲染一并删除），本文件改成钉新的几件事：
  *
  * 1. 模块里的路径条只「画 + 转发」：输入框 + 倒金字塔菜单，文本 / 档位 / 焦点都交给调用方；
  * 2. 匹配与下钻的判定只有模块里的纯函数（`PathMatch.kt`）一个真源，壳不许自己再写一份；
- * 3. 壳把路径条接上，逐级取数与导航仍然只在壳里（模块不碰引擎与缓存）。
+ * 3. 壳把路径条接上，逐级取数与导航仍然只在壳里（模块不碰引擎与缓存）；
+ * 4. 「文件即路径」：零命中时的全新路径由纯函数判定，「创建」只是输入框里的一枚转发。
  */
 class PathFilterWiringSourceTest {
 
@@ -112,7 +113,7 @@ class PathFilterWiringSourceTest {
         assertTrue("解析出的目录不同就自动导航", shellSrc.contains("if (target != currentPath) onNavigate(target)"))
         assertTrue(
             "第一段在根目录全不命中要标出来（否则壳没法区分该不该导航）",
-            shellSrc.contains("is DrillStep.None -> return PathMatch(dir, step.segment, nothingMatched = dir.isEmpty())"),
+            shellSrc.contains("nothingMatched = dir.isEmpty(),"),
         )
         assertTrue(
             "什么都没命中时不导航、留在当前目录按这一段过滤",
@@ -123,5 +124,51 @@ class PathFilterWiringSourceTest {
         assertTrue("换档位要按新档位重新解析", shellSrc.contains("if (focused) onQueryChange(query)"))
         assertTrue("过滤时不画「上一层」", shellSrc.contains("if (path.isNotBlank() && segment == null)"))
         assertTrue("无匹配有单独的空态", shellSrc.contains("R.string.state_no_path_match"))
+    }
+
+    // ── 「文件即路径」：零命中 → 全新路径 → 输入框最右边的「创建」 ──
+
+    @Test
+    fun `创建按钮长在输入框里且由调用方决定出不出现`() {
+        val list = source(rows)
+        assertTrue("路径条只多接一个可空的创建回调", list.contains("onCreate: (() -> Unit)? = null"))
+        assertTrue("创建画在输入框自己的最右边（decorationBox），不挤右端的档位牌", list.contains("decorationBox = { inner ->"))
+        assertTrue("有回调才画", list.contains("if (onCreate != null) {"))
+        assertTrue(
+            "图标看不出含义，读屏标签要兜底",
+            list.contains("contentDescription = browseText(BrowseOwnedKey.LABEL_CREATE_PATH)"),
+        )
+        assertTrue("模块不存路径：能不能创建由壳按纯函数判定", !list.contains("newPathOf("))
+    }
+
+    @Test
+    fun `全新路径的判定只有模块一个真源`() {
+        val m = source(match)
+        assertTrue(m.contains("fun newPathOf("))
+        assertTrue("PathMatch 带着这条全新路径", m.contains("val newPath: String? = null"))
+        val shellSrc = source(shell)
+        assertTrue(
+            "壳只在解析出「一个都没命中」时算全新路径",
+            shellSrc.contains("newPath = newPathOf(joinPath(dir, rest.joinToString(\"/\")))"),
+        )
+        assertTrue("解析结果交给创建按钮", shellSrc.contains("newPath = result.newPath"))
+        assertTrue("输入一变就先清空（上一次输入的结论不能挂到下一次）", shellSrc.contains("newPath = null"))
+        assertTrue("点创建把路径交给宿主", shellSrc.contains("onCreateFile(target)"))
+        assertFalse(
+            "壳里不许自己再写一份「末段是不是目录」的判断",
+            shellSrc.contains("endsWith(\"/\")"),
+        )
+    }
+
+    @Test
+    fun `检索的树按提交模式选`() {
+        val shellSrc = source(shell)
+        assertTrue("本地管理读工作树", shellSrc.contains("if (localTree) localEntriesAt(repoDir, dir) else remoteEntriesAt(dir)"))
+        assertTrue("列表也跟着换基准", shellSrc.contains("if (localTree) {"))
+        assertTrue("本地没有克隆时不放一个必然失败的创建入口", shellSrc.contains("!localMode || cloned == true"))
+        assertTrue(
+            "被忽略的全新路径不给创建入口（建了也提交不上去）",
+            shellSrc.contains("!localTree || !localNewPathIgnored(repoDir, candidate)"),
+        )
     }
 }

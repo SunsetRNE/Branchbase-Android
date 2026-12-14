@@ -2,16 +2,18 @@ package com.branchbase.ui.repository
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * 代码页路径条的**纯函数**断言（`PathMatch.kt`）。
  *
- * 三件事：
+ * 四件事：
  * 1. 输入怎么拆成路径段、根怎么显示（[pathSegments] / [pathDisplay]）；
  * 2. 三档匹配各自怎么算命中（[matchName] / [filterBySegment]）；
- * 3. 逐级下钻每一步怎么走（[drillStep]：唯一命中目录才进，其余停在原地过滤）。
+ * 3. 逐级下钻每一步怎么走（[drillStep]：唯一命中目录才进，其余停在原地过滤）；
+ * 4. 零命中时整条输入能不能当全新路径创建（[newPathOf]：末段不以 `/` 结尾）。
  *
  * 接线（路径条怎么画、壳怎么解析）留在 `:app` 的 `PathFilterWiringSourceTest`。
  */
@@ -147,5 +149,50 @@ class PathMatchTest {
         // 粗略档下 `ma` 命中两个 → 停在原地；`manif` 只命中一个 → 进去
         assertEquals(DrillStep.Stop("ma"), drillStep(entries, listOf("ma"), PathMatchMode.ROUGH))
         assertEquals(DrillStep.Into("manifest", emptyList()), drillStep(entries, listOf("manif"), PathMatchMode.ROUGH))
+    }
+
+    // ── 4. 零命中时的全新路径 ──
+
+    @Test
+    fun `末段不以斜杠结尾才可创建`() {
+        assertEquals("a/b/c.txt", newPathOf("a/b/c.txt"))
+        // 没有扩展名也照样是文件
+        assertEquals("docs/Makefile", newPathOf("docs/Makefile"))
+        assertEquals(".gitignore", newPathOf(".gitignore"))
+        // 只打到目录：建不出东西（远端没有空文件夹）
+        assertNull(newPathOf("a/b/"))
+        assertNull(newPathOf("a/b/  "))
+    }
+
+    @Test
+    fun `空输入与只有斜杠不可创建`() {
+        assertNull(newPathOf(""))
+        assertNull(newPathOf("/"))
+        assertNull(newPathOf("  "))
+    }
+
+    @Test
+    fun `连续斜杠与首尾空白只是分隔符`() {
+        assertEquals("a/b", newPathOf("/a//b"))
+        assertEquals("a/b", newPathOf(" a / b "))
+    }
+
+    @Test
+    fun `跑出仓库根或盖住 git 目录的路径不可创建`() {
+        assertNull(newPathOf("../x.txt"))
+        assertNull(newPathOf("a/../b.txt"))
+        assertNull(newPathOf("a/./b.txt"))
+        assertNull(newPathOf(".git/config"))
+        assertNull(newPathOf("a/.GIT/config"))
+        assertNull(newPathOf("a\\b.txt"))
+        assertNull(newPathOf("a/\u0000b.txt"))
+    }
+
+    @Test
+    fun `解析结论默认不带全新路径`() {
+        // 只有解析出「一个都没命中」时，壳才填 newPath（给创建入口用）
+        assertNull(PathMatch("", "zzz").newPath)
+        assertNull(PathMatch("app", null).newPath)
+        assertEquals("zzz/x.txt", PathMatch("", "zzz", nothingMatched = true, newPath = "zzz/x.txt").newPath)
     }
 }

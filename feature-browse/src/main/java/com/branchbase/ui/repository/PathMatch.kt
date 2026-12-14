@@ -22,6 +22,25 @@ fun pathSegments(text: String): List<String> = text.split("/").filter { it.isNot
 /** 路径的显示文本：仓库根 = `/`（与面包屑时代一致：根只画一个斜杠）。 */
 fun pathDisplay(path: String): String = path.takeIf { it.isNotBlank() } ?: "/"
 
+/**
+ * 路径输入 → **可创建的全新路径**（仓库内相对路径）；不可创建返回 `null`。
+ *
+ * 「文件即路径」：整条输入零命中时，它就是待创建的新路径。判据只有一条 ——
+ * **末段不以 `/` 结尾**（只打到目录的输入建不出东西：远端建不出空文件夹）。
+ * 另外拒掉会跑出仓库根、盖到仓库自己的 `.git`、或写不进文件系统的段
+ * （`.` / `..` / `.git` / 含 `\` 或 NUL）。每段顺手去掉首尾空白。
+ */
+fun newPathOf(text: String): String? {
+    if (text.trimEnd().endsWith('/')) return null
+    val segments = text.split("/").map { it.trim() }.filter { it.isNotEmpty() }
+    if (segments.isEmpty()) return null
+    val illegal = segments.any { segment ->
+        segment == "." || segment == ".." || segment.equals(".git", ignoreCase = true) ||
+            segment.any { it == '\\' || it == '\u0000' }
+    }
+    return if (illegal) null else segments.joinToString("/")
+}
+
 /** 一段输入与一个条目名是否匹配；[segment] 为空 = 不过滤（全部命中）。 */
 fun matchName(name: String, segment: String, mode: PathMatchMode): Boolean {
     if (segment.isEmpty()) return true
@@ -81,5 +100,13 @@ fun drillStep(entries: List<FileTreeItem>, segments: List<String>, mode: PathMat
  *
  * [nothingMatched] = **第一段在仓库根就一个都没命中**（一格都没走进去）。这一格没有任何目录
  * 是靠输入命中的，调用方据此**不导航**，留在当前目录按这一段过滤 —— 输错一个字不该丢位置。
+ *
+ * [newPath] = 整条输入**零命中**时对应的全新路径（见 [newPathOf]），由调用方在解析出
+ * [DrillStep.None] 时填入：有匹配、或只打到目录时为 `null`（不提供创建入口）。
  */
-data class PathMatch(val dir: String, val segment: String?, val nothingMatched: Boolean = false)
+data class PathMatch(
+    val dir: String,
+    val segment: String?,
+    val nothingMatched: Boolean = false,
+    val newPath: String? = null,
+)

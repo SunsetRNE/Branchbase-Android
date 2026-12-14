@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -53,10 +54,16 @@ import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageResumeEffect
+import com.branchbase.ui.profile.CommitMode
+import com.branchbase.ui.profile.CommitModeStore
+import com.branchbase.ui.profile.commitMode
 import com.branchbase.theme.Primer
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 // ── 通用 ──
@@ -242,14 +249,32 @@ fun RepositoryCodeContent(
     path: String,
     onNavigate: (String) -> Unit,
     onOpenFile: (String) -> Unit,
+    /** 零命中时点「创建」：把这条全新路径交给宿主开成新文件（此刻它还不存在于任何地方）。 */
+    onCreateFile: (String) -> Unit = {},
 ) {
     val (host, token, _) = sessionInfo(sessionJson)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    // 缓存键先于状态声明：key 变化（切仓库/目录/分支）时列表自动清空，
+
+    // ── 检索的树取决于提交模式 ──
+    //
+    // 单次提交 / 缓存提交以**远端**为基准；本地管理以**本地工作树**为基准（未提交、未跟踪的文件
+    // 同样检索得到）。本地管理但盘上没有克隆时回落远端 —— 与顶栏「新建」同一条口径：不放一个
+    // 点了必然失败的入口（此时也不给「创建」）。
+    val modeRevision = CommitModeStore.revision
+    val localMode = remember(modeRevision) { commitMode(context) == CommitMode.LOCAL_REPO }
+    val repoDir = remember(owner, repo) { localRepoDir(context, owner, repo) }
+    // null = 还没读到；首帧不能当「没有克隆」
+    val cloned by produceState<Boolean?>(null, repoDir, refreshTick) {
+        value = withContext(Dispatchers.IO) { File(repoDir, ".git").exists() }
+    }
+    val localTree = localMode && cloned == true
+    val treeReady = !localMode || cloned != null
+
+    // 缓存键先于状态声明：key 变化（切仓库/目录/分支/检索基准）时列表自动清空，
     // 避免新请求失败时静默显示上一页内容
     val cacheKey = ListCache.key(owner, repo, ListCache.PAGE_CODE, ListCache.codeParams(path, branch))
-    var items by remember(cacheKey) { mutableStateOf<List<FileTreeItem>>(emptyList()) }
+    var items by remember(cacheKey, localTree) { mutableStateOf<List<FileTreeItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableStateOf(0) }
@@ -261,10 +286,22 @@ fun RepositoryCodeContent(
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
     // ⚠️ 已有数据时**不置加载态** —— 否则这次重新校验会把列表换成 loading 闪一下。
-    PageResumeEffect(owner, repo, path, branch, refreshTick, retryTick) {
+    PageResumeEffect(owner, repo, path, branch, refreshTick, retryTick, localTree, treeReady) {
+        if (!treeReady) return@PageResumeEffect
         val force = forceGate.consume(refreshTick, retryTick)
         if (items.isEmpty()) loading = true
         error = null
+        // 本地工作树没有缓存可直出：每次重新可见都重读盘（文件页里刚保存 / 提交的东西回来就在）
+        if (localTree) {
+            when (val local = localTreeAt(repoDir, path)) {
+                is LocalTree.Entries -> items = local.items
+                LocalTree.NoRepo -> error = context.getString(R.string.error_local_repo_missing_clone)
+                LocalTree.NoDir -> error = context.getString(R.string.error_local_dir_missing)
+            }
+            loading = false
+            logFileTree(owner, repo, path, items)
+            return@PageResumeEffect
+        }
         // 只有「本次确实直出了缓存」才在回源失败时静默保留旧内容；否则照常报错
         var shownStale = false
         val manager = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
@@ -312,11 +349,17 @@ fun RepositoryCodeContent(
     var mode by remember(owner, repo) { mutableStateOf(PathMatchMode.STRICT) }
     var match by remember(owner, repo) { mutableStateOf<PathMatch?>(null) }
     var drill by remember(owner, repo) { mutableStateOf<Job?>(null) }
+    /**
+     * 整条输入零命中时对应的**全新路径**（给输入框右边的「创建」用）。
+     *
+     * 输入一变就先清空：解析是异步的，上一条输入的结论不能挂在下一条输入上。
+     */
+    var newPath by remember(owner, repo) { mutableStateOf<String?>(null) }
     // 下钻是异步的：协程里要比对的「当前目录」必须是最新那一帧的，否则会把同一目录再导航一次
     val currentPath by rememberUpdatedState(path)
 
-    /** 某一层目录的条目：先读缓存（新鲜或过期都先用），没有再回源；取不到返回 null。 */
-    suspend fun entriesAt(dir: String): List<FileTreeItem>? {
+    /** 某一层目录的条目（远端）：先读缓存（新鲜或过期都先用），没有再回源；取不到返回 null。 */
+    suspend fun remoteEntriesAt(dir: String): List<FileTreeItem>? {
         val key = ListCache.key(owner, repo, ListCache.PAGE_CODE, ListCache.codeParams(dir, branch))
         val manager = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
         ListCache.readCached(manager, key)?.let { cached ->
@@ -330,6 +373,10 @@ fun RepositoryCodeContent(
         ListCache.write(manager, key, json)
         return parseFileTree(json)
     }
+
+    /** 某一层目录的条目：检索基准按模式选（本地管理读工作树，其余读远端）；取不到返回 null。 */
+    suspend fun entriesAt(dir: String): List<FileTreeItem>? =
+        if (localTree) localEntriesAt(repoDir, dir) else remoteEntriesAt(dir)
 
     /**
      * 把输入解析成「下钻到哪个目录 + 停在那一层时用哪一段过滤」：从仓库根起逐级取数，
@@ -347,8 +394,14 @@ fun RepositoryCodeContent(
                     rest = step.rest
                 }
                 is DrillStep.Stop -> return PathMatch(dir, step.segment)
-                // 一格都没走进去（第一段在根就全不命中）⇒ 标记「什么都没命中」，由调用方决定不导航
-                is DrillStep.None -> return PathMatch(dir, step.segment, nothingMatched = dir.isEmpty())
+                // 一格都没走进去（第一段在根就全不命中）⇒ 标记「什么都没命中」，由调用方决定不导航；
+                // 整条输入零命中 ⇒ 顺带算出它对应的全新路径（只打到目录时为 null，不给创建入口）
+                is DrillStep.None -> return PathMatch(
+                    dir,
+                    step.segment,
+                    nothingMatched = dir.isEmpty(),
+                    newPath = newPathOf(joinPath(dir, rest.joinToString("/"))),
+                )
             }
         }
         return PathMatch(dir, null)
@@ -358,6 +411,7 @@ fun RepositoryCodeContent(
     fun onQueryChange(next: String) {
         query = next
         drill?.cancel()
+        newPath = null
         // 空 = 不过滤、留在当前目录（不回到根）
         if (pathSegments(next).isEmpty()) {
             match = null
@@ -369,6 +423,10 @@ fun RepositoryCodeContent(
             // 留在当前目录按这一段过滤 —— 照样显示「没有匹配」。
             val target = if (result.nothingMatched) currentPath else result.dir
             match = result.copy(dir = target)
+            // 本地管理：落在被忽略的范围里的全新路径不给创建入口 —— 建了也提交不上去
+            newPath = result.newPath?.takeIf { candidate ->
+                !localTree || !localNewPathIgnored(repoDir, candidate)
+            }
             if (target != currentPath) onNavigate(target)
         }
     }
@@ -377,6 +435,7 @@ fun RepositoryCodeContent(
     fun go(target: String) {
         drill?.cancel()
         match = null
+        newPath = null
         query = pathDisplay(target)
         onNavigate(target)
     }
@@ -400,8 +459,14 @@ fun RepositoryCodeContent(
                 // 进出输入框都回到「当前路径」：进来时接着当前路径往下打，离开时文本自动填回当前路径
                 drill?.cancel()
                 match = null
+                newPath = null
                 query = pathDisplay(path)
             },
+            // 零命中 → 整条输入是一条全新路径，「创建」出现在输入框最右边。
+            // 本地管理但没有克隆时不出现：保存时落不进工作树，不放一个点了必然失败的入口。
+            onCreate = newPath
+                ?.takeIf { focused && (!localMode || cloned == true) }
+                ?.let { target -> { onCreateFile(target) } },
         )
         when {
             loading -> ListLoading()

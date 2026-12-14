@@ -109,6 +109,7 @@
     <string name="path_match_strict">严格</string>
     <string name="path_match_ignore_case">忽略大小写</string>
     <string name="path_match_rough">粗略</string>
+    <string name="label_create_path">创建</string>
     <!-- Issue / PR 的状态标签里只在模块渲染的两档；未知状态不猜，原样透出。 -->
     <string name="state_open">开启</string>
     <string name="state_draft">草稿</string>

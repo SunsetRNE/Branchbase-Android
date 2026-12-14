@@ -88,6 +88,7 @@
     <string name="path_match_strict">엄격</string>
     <string name="path_match_ignore_case">대소문자 무시</string>
     <string name="path_match_rough">대략</string>
+    <string name="label_create_path">만들기</string>
     <string name="state_open">열림</string>
     <string name="state_draft">초안</string>
     <string name="hint_search_or_jump">검색 또는 이동</string>

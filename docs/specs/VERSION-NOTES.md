@@ -156,6 +156,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    （`upload-artifact@v7` 的 `archive: false` 不收两个签名指纹文件）两处红，`5 publish` 未执行、tag 未创建。
    改为 lint 门禁三个变体各占一个 job、两个签名指纹各传一步；详见 BUILD-NOTES §九。
 
+③ **代码页路径条「文件即路径」：输入即检索与创建**（2026-12-15，versionCode 590，用户裁决「批准补一版，提交加一」）：
+   路径条里的输入是一条仓库内相对路径，先按提交模式取树检索 —— 单次 / 缓存提交读远端 contents API，本地管理读**本地工作树**
+   （未提交、未跟踪的文件同样检索得到）；命中就下钻 / 过滤，**整条零命中**时它就是一条全新路径，输入框最右边出「创建」
+   （末段以 `/` 结尾的不出：远端建不出空文件夹；跑出仓库根或盖住 `.git` 的路径也不出）。
+   点「创建」只是决定「要它」：新文件直接进编辑态，此刻它在远端、草稿区、工作树里都不存在；保存 / 存草稿之后才按模式落点 ——
+   单次立刻 `PUT /repos/{owner}/{repo}/contents/{path}`（不带 sha 即新建），缓存写 `files/edit/single/{owner}/{repo}/{路径}`（之后进提交页合成一个 commit），
+   本地写工作树并补建缺的目录段（之后走既有的综合提交）；不留则连草稿区里空掉的目录一起清掉。缓存模式下该路径已有草稿时，「创建」直接打开草稿。
+   本地管理下被 git 忽略的路径既不列出、也不给创建入口 —— libgit2 暂存时照样跳过它们，建了也提交不上去。三处规则
+   （各级 `.gitignore`、`.git/info/exclude`、`core.excludesFile`）按 git 的优先级读。本地管理但盘上没有克隆时回落远端，且不给「创建」。
+   文件页在本地管理下也改读工作树（列表已经是工作树了，文件页不跟着改的话本地独有的文件点开会 404）。
+   钉子：`PathMatchTest` 新增 `newPathOf` 6 例、`LocalIgnoreTest` 14 例、`LocalTreeTest` 12 例、`PathFilterWiringSourceTest` 新增 3 条、`FileEditorDraftTest` 新增 4 例；
+   `RegexHoistTest` 给 `LocalIgnore.kt` 开一处豁免（模式来自磁盘，提不到顶层；规则按「文件 + 修改时间 + 长度」缓存，每个文件每个版本只编译一次）。
+   验证：`:app:testStandardDebugUnitTest` 1675 条 0 失败 1 skipped、`:feature-browse:testDebugUnitTest` 171 条 0 失败；check-i18n.py --min-coverage 100 通过。
+   真机：缓存提交新建嵌套路径（`a/b/c.txt`，`a/` 不存在）已实测 —— GitHub 建树时自动补出中间目录；其余交互待验。
+
 ### 2.1.6
 
 `v2.1.6` 测试版：修「两套登录链路都要重试一次才能登录成功」—— 授权登录（Device Flow）与密钥登录（PAT）
@@ -3614,7 +3629,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：589 → 424）
+## 三、`versionCode` 流水（当前：590 → 424）
+
+- **590**：**代码页路径条「文件即路径」** —— 输入即检索与创建：零命中时整条输入当全新路径，输入框最右边出「创建」；保存 / 存草稿才按提交模式落点（单次立刻 PUT、缓存写草稿区、本地写工作树），不留就什么都不创建。本地管理下被 git 忽略的路径不列出也不给创建入口。**只 +1**：不动 `versionName`。见 §二 2.2.0 ③。
 
 - **589**：**正式版流水线首跑两处失败修复** —— `1 lint` 三个变体各占一个 job（并发编译 OOM）、`4 verify` 两个签名指纹各传一步（`archive: false` 只收单文件）。**只 +1**：不动 `versionName`。见 §二 2.2.0 ②。
 

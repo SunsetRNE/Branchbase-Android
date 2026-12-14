@@ -104,6 +104,15 @@ fun FileViewerScreen(
     onOpenRepo: (String, String) -> Unit,
     /** 无写权限提示里的「复刻到自己的仓库」：打开宿主既有的复刻弹窗（它自己会判重名与改名）。 */
     onForkToMyAccount: () -> Unit,
+    /**
+     * 这条路径**还不存在**（代码页路径条零命中后点「创建」）：直接进编辑态，不去远端取。
+     *
+     * 「文件即路径」：点「创建」只是决定「要它」，此刻它不在远端、不在草稿区、不在工作树里；
+     * 保存 / 存草稿之后才按提交模式落到该去的地方，不留就什么都没有。
+     */
+    newFile: Boolean = false,
+    /** 新文件真正落定（提交成功）之后回调宿主：代码页据此刷新，多出来的这一条要出现在列表里。 */
+    onCreated: (String) -> Unit = {},
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -122,13 +131,23 @@ fun FileViewerScreen(
     /** 读文件内容时带的 ref 参数（[ref] 已保证非空）。 */
     fun refQuery(): String = "?ref=${encodeRef(ref)}"
 
+    /** 这条路径是不是「尚未存在的新文件」（提交成功后翻成 false，页面随即按普通文件对待）。 */
+    var isNew by remember(path) { mutableStateOf(newFile) }
+
     var content by remember { mutableStateOf("") }
     var sha by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(!newFile) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    var editing by remember { mutableStateOf(false) }
-    var draft by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf(newFile) }
+    // 新文件：缓存提交模式下这里可能已经有草稿（点「创建」时直接打开它）；没有就是空文件。
+    // 一次小文件读，和「编辑」按钮里读草稿是同一条路。
+    var draft by remember {
+        mutableStateOf(
+            if (newFile) runCatching { draftFileOf(context, owner, repo, path).takeIf { it.exists() }?.readText() }.getOrNull().orEmpty()
+            else "",
+        )
+    }
     /**
      * 外部替换草稿的版本号（编辑器只在这个值变化时回灌文本）。
      *
@@ -147,6 +166,15 @@ fun FileViewerScreen(
     // 567：别处改了模式（设置页 / 提交准备页）→ 作废本页的就地覆盖，回落到落盘的那一份
     LaunchedEffect(CommitModeStore.revision) {
         modeOverride = null
+    }
+    val effectiveMode = modeOverride ?: commitMode(context)
+    /**
+     * 本地管理模式下读**本地工作树**里的文件（代码页的列表在本地管理下也读工作树，两边必须同一棵树）。
+     * 工作树里没有这个文件（远端才有）时回落远端。
+     */
+    val repoDir = remember(owner, repo) { localRepoDir(context, owner, repo) }
+    val localSource = remember(effectiveMode, repoDir) {
+        effectiveMode == CommitMode.LOCAL_REPO && File(repoDir, ".git").exists()
     }
     var submitting by remember { mutableStateOf(false) }
     // 最近一次「保存」用的提交信息：离线冲突绕一圈回来后接着用它
@@ -179,7 +207,10 @@ fun FileViewerScreen(
     )
 
     // 草稿（D3 隔离目录 files/edit/single/{owner}/{repo}/{path}）
-    fun draftFile() = File(context.getExternalFilesDir(null), "edit/single/$owner/$repo/$path")
+    fun draftFile() = draftFileOf(context, owner, repo, path)
+
+    /** 该仓库的草稿根目录（`edit/single/{owner}/{repo}`，D3 隔离）。 */
+    fun draftRoot() = draftFileOf(context, owner, repo, "")
 
     /** 草稿的基准 sha 记录（离线冲突检测：提交前与远端当前 sha 比对）。 */
     fun draftBaseFile() = draftFile().sidecar(DRAFT_BASE_SUFFIX)
@@ -190,9 +221,16 @@ fun FileViewerScreen(
         if (sha.isNotBlank()) draftBaseFile().writeText(sha)
     }.isSuccess
 
+    /**
+     * 清掉这个文件的草稿（含旁挂文件），并把草稿区里因此空掉的目录一并收掉。
+     *
+     * 新文件「不留」时必须连路径一起收干净：`a/b/c.txt` 的草稿删掉后，`a/b` 不能留在草稿区里
+     * 冒充一条已创建的路径。
+     */
     fun clearDraft() = runCatching {
         draftFile().delete()
         draftBaseFile().delete()
+        pruneEmptyDirs(draftFile().parentFile, draftRoot())
     }.isSuccess
 
     fun loadDraft(): String? = runCatching { draftFile().takeIf { it.exists() }?.readText() }.getOrNull()
@@ -260,9 +298,25 @@ fun FileViewerScreen(
     /** 缓存管理器：读路径（直出 / 回源）与写路径（提交后失效）共用。 */
     fun cacheManager() = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
 
-    LaunchedEffect(owner, repo, path) {
+    LaunchedEffect(owner, repo, path, localSource) {
         loading = true
         error = null
+        // 新文件：哪都还没有它，不去远端白取一次 404
+        if (isNew) {
+            loading = false
+            return@LaunchedEffect
+        }
+        // 本地管理：读工作树（编辑后写回的也是这里）。没有这个文件才回落远端。
+        if (localSource) {
+            val local = readLocalFileText(repoDir, path)
+            if (local != null) {
+                content = local
+                // 工作树里的文件没有远端 blob sha；本地提交用不到它
+                sha = ""
+                loading = false
+                return@LaunchedEffect
+            }
+        }
         // 本页没有手动刷新/重试入口（refreshTick/retryTick 留在仓库页），force 恒为 false；
         // 「提交后必须看到新内容」靠写操作成功后的 delete 失效来实现，而不是靠 force。
         val manager = cacheManager()
@@ -330,9 +384,6 @@ fun FileViewerScreen(
         }
     }
 
-    /** 该仓库的草稿根目录（`edit/single/{owner}/{repo}`，D3 隔离）。 */
-    fun draftRoot() = File(context.getExternalFilesDir(null), "edit/single/$owner/$repo")
-
     /**
      * 收集该仓库下所有待提交草稿（多文件模式的数据来源）。
      *
@@ -362,8 +413,9 @@ fun FileViewerScreen(
                 out[rel] = StageFile(rel, "M", size = "${f.length()} B", checked = true)
             }
         }
-        if (draft.isNotBlank() && !out.containsKey(path)) {
-            out[path] = StageFile(path, "M", checked = true)
+        // 新文件即使一个字都没写也算一条待提交内容（空文件也是文件）；它此刻只在内存里
+        if ((draft.isNotBlank() || isNew) && !out.containsKey(path)) {
+            out[path] = StageFile(path, if (isNew) "A" else "M", checked = true)
         }
         out.values.sortedBy { it.path }
     }
@@ -403,7 +455,8 @@ fun FileViewerScreen(
             feedback = null
             val root = draftRoot()
             val files = selectedPaths.mapNotNull { rel ->
-                val text = if (rel == path && draft.isNotBlank()) {
+                // 新文件以内存里的草稿为准（空文件也照收），不等防抖落盘
+                val text = if (rel == path && (draft.isNotBlank() || isNew)) {
                     draft
                 } else {
                     runCatching { File(root, rel).takeIf { it.exists() }?.readText() }.getOrNull()
@@ -446,6 +499,10 @@ fun FileViewerScreen(
                     // 就按新 ref 重读一次 blob sha。不刷新的话，提交后再点「编辑」保存会拿旧 sha
                     // 去 PUT，GitHub 直接 409（「sha 不匹配」）—— 与单文件那条路同一个坑。
                     refreshBlobSha()
+                    if (isNew) {
+                        isNew = false
+                        onCreated(path)
+                    }
                 }
                 feedback = Feedback(context.getString(R.string.state_committed_files_only, files.size), ok = true)
             } else {
@@ -493,6 +550,10 @@ fun FileViewerScreen(
                 clearDraft()
                 // 远端内容已变：失效文件内容缓存（TTL 10 分钟），否则提交后返回再进来还是旧内容
                 cacheManager().delete(fileCacheKey())
+                if (isNew) {
+                    isNew = false
+                    onCreated(path)
+                }
                 feedback = Feedback(context.getString(R.string.state_committed), ok = true)
             } else {
                 feedback = Feedback(context.getString(R.string.error_commit_failed), ok = false)
@@ -522,6 +583,10 @@ fun FileViewerScreen(
                 cacheManager().delete(fileCacheKey())
                 // 本地提交改了工作区与领先数：让气泡徽标/标题立刻重读一次状态
                 gitTick++
+                if (isNew) {
+                    isNew = false
+                    onCreated(path)
+                }
                 feedback = Feedback(context.getString(R.string.state_committed_local_sha, sha), ok = true)
             } else {
                 val reason = result.error?.let { context.engineErrorOrRaw(it) }
@@ -593,7 +658,6 @@ fun FileViewerScreen(
         }
     }
 
-    val effectiveMode = modeOverride ?: commitMode(context)
     // tick 的两个来源见 gitTick 的注释：本地提交（本页自增）+ 从子页回来。
     // 后者的可见性由 [rememberLocalRepoGitState] 自己在 effect 里观察（不在组合期读），
     // 所以这里不再有 resumeTick —— 从子页回来时整页不会重组一次。
@@ -663,7 +727,16 @@ fun FileViewerScreen(
     // 与页面内的返回箭头不是同一条路径（用户刚做的选择随页面一起消失）。
     // 退出编辑：有改动才拦一次，没改动直接退（取消 = 返回，D-v）
     fun requestExitEdit() {
-        if (draft != content) showDraftGuard = true else editing = false
+        when {
+            // 新文件的「原文」是「不存在」：一个字都没写就离开 → 不留任何路径与文件，直接回代码页
+            //（防抖落盘可能已经写过一版，clearDraft 连同空掉的目录一起收掉）
+            isNew && draft == content -> scope.launch {
+                withContext(Dispatchers.IO) { clearDraft() }
+                onBack()
+            }
+            draft != content -> showDraftGuard = true
+            else -> editing = false
+        }
     }
 
     // 侧栏的返回键由**根层宿主**消费（`railBack`：子页 → 组件页 → 展开 → 收起）；
@@ -956,6 +1029,8 @@ fun FileViewerScreen(
                         } else {
                             Feedback(context.getString(R.string.error_draft_save_failed), ok = false)
                         }
+                        // 新文件没有可回看的原文：草稿留下，页面直接离开
+                        if (isNew) onBack()
                     }
                 }) { Text(stringResource(R.string.action_save_draft)) }
             },
@@ -966,7 +1041,11 @@ fun FileViewerScreen(
                     // 防抖落盘可能已经写过一版：用户选「放弃」就要把它清掉，
                     // 否则下次进来会弹「恢复草稿」，与刚才的选择相反。
                     draft = content
-                    scope.launch { withContext(Dispatchers.IO) { clearDraft() } }
+                    scope.launch {
+                        withContext(Dispatchers.IO) { clearDraft() }
+                        // 新文件「不留」：路径与文件都不创建，直接回代码页
+                        if (isNew) onBack()
+                    }
                 }) { Text(stringResource(R.string.action_discard)) }
             },
         )
@@ -1383,6 +1462,27 @@ internal const val DRAFT_REMOTE_SUFFIX = ".remote"
 
 /** 草稿文件的旁挂文件（`<draft>.base` / `<draft>.remote`）。 */
 internal fun File.sidecar(suffix: String): File = File(absolutePath + suffix)
+
+/** 草稿文件（`files/edit/single/{owner}/{repo}/{path}`，D3 隔离）。 */
+internal fun draftFileOf(context: android.content.Context, owner: String, repo: String, path: String): File =
+    File(context.getExternalFilesDir(null), "edit/single/$owner/$repo/$path")
+
+/**
+ * 从 [from] 起向上删掉**空目录**，停在 [root] 之前（[root] 自己不动）。
+ *
+ * 新文件「不留」时要把路径一起收干净：`a/b/c.txt` 的草稿删掉后，草稿区里的 `a/b` 不能留着
+ * 冒充一条已创建的路径。遇到非空目录、读不了的目录或删不掉就停 —— 只收确定空掉的那些。
+ */
+internal fun pruneEmptyDirs(from: File?, root: File) {
+    val stop = root.absolutePath
+    var dir = from
+    while (dir != null && dir.isDirectory && dir.absolutePath.startsWith(stop + File.separator)) {
+        val children = dir.list() ?: return
+        if (children.isNotEmpty()) return
+        if (!dir.delete()) return
+        dir = dir.parentFile
+    }
+}
 
 private val SHA1_RE = Regex("^[0-9a-f]{40}$")
 
