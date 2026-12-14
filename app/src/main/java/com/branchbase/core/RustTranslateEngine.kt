@@ -111,9 +111,12 @@ class RustTranslateEngine(
         // 判据必须带 `requiresModel`：MyMemory 是**零配置**后端，设置里根本没有模型行 ——
         // 以前对所有后端都检查模型，默认的 MyMemory 一上来就被判成「尚未配置模型」，
         // 归 AUTH 后立刻熔断整条翻译链路（「开箱即坏」）。模型只属于外部模型接入。
+        //
+        // 585：归 [FailKind.NOT_READY] 而不是 AUTH —— 没填模型名不是「Key 无效」：归 AUTH 时侧栏显示
+        // 「Key 无效」，用户会去查 Key，其实缺的是模型名。NOT_READY 的状态字是 `model`（侧栏显示「模型未就绪」）。
         if (needsModel && current.model.isBlank()) {
             return EngineResult.Fail(
-                FailKind.AUTH,
+                FailKind.NOT_READY,
                 appContext.getString(R.string.translate_error_no_model),
             )
         }

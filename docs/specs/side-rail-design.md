@@ -1379,7 +1379,9 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
 读这一条，原生没下发时按「整篇都算可见」）、
 **582：页面脚本按代数丢弃过期的在途批次**（关翻译 / 清空 / 换目标语言时 `bumpGen()`：队列清空、`inflight` 置回 false；
 批次回来时 `gen` 对不上就整批丢弃 —— 否则清空后译文又长回来、换语言后插进旧语言的译文、关掉后还冒译文）、
-**583：`deriveStatus` 的「翻译中」带上队列非空**（批次间隙里 `inflight` 与 `busy` 都是 false，不看队列就会在两批之间闪一下「已完成」）、与
+**583：`deriveStatus` 的「翻译中」带上队列非空**（批次间隙里 `inflight` 与 `busy` 都是 false，不看队列就会在两批之间闪一下「已完成」）、
+**585：外部模型没填模型名归 `FailKind.NOT_READY`**（此前归 AUTH，侧栏显示「Key 无效」；NOT_READY 的状态字是 `model` → 「模型未就绪」，
+`RailStatusItem` 补该状态分支）、与
 `LaunchedEffect(availableIds) { onStageChange(railAfterDeclarationChange(stage, availableIds)) }`（**577**：判据从「声明」换成「可用」）、
 `bottomReserved = LocalFloatingBarReservedHeight.current`（根层那份）、`onLog` → `Logger.ui(…, SIDE_RAIL_LOG_TAG)`、
 **559 起** `hostOverlay = { geometry -> GitRailOverlays(gitRailHost, geometry) }`（Git 的根层覆盖物经容器的槽画在正文之上，§2.6 末段）、

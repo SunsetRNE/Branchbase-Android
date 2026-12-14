@@ -62,4 +62,25 @@ class RustTranslateEngineGuardTest {
         assertTrue("被拦下时返回 NOT_READY", block.contains("FailKind.NOT_READY"))
         assertTrue("本地码不碰 JNI 出口", !block.contains("RustBridge.translateOrError"))
     }
+
+    @Test
+    fun `没填模型名归 NOT_READY_不归 AUTH`() {
+        // 585：归 AUTH 时侧栏显示「Key 无效」—— 用户去查 Key，其实缺的是模型名
+        val src = File("src/main/java/com/branchbase/core/RustTranslateEngine.kt").readText()
+        val at = src.indexOf("if (needsModel && current.model.isBlank())")
+        assertTrue("找不到「没填模型名」那道拦截", at > 0)
+        val block = src.substring(at, src.indexOf("val raw = call(", at))
+        assertTrue(
+            "没填模型名要归 NOT_READY（状态字 model，侧栏显示「模型未就绪」）",
+            block.contains("FailKind.NOT_READY"),
+        )
+        assertFalse("不许归 AUTH（侧栏会显示「Key 无效」）", block.contains("FailKind.AUTH"))
+        // 「没填 Key」那一道仍是 AUTH
+        val keyAt = src.indexOf("if (needsKey && current.apiKey.isBlank())")
+        assertTrue("找不到「没填 Key」那道拦截", keyAt > 0)
+        assertTrue(
+            "没填 Key 仍归 AUTH",
+            src.substring(keyAt, src.indexOf("if (needsModel", keyAt)).contains("FailKind.AUTH"),
+        )
+    }
 }

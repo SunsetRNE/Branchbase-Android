@@ -721,6 +721,13 @@ private fun RailStatusItem(text: String, status: String) {
             Primer.DangerSurface,
             Primer.DangerText,
         )
+        TranslatePageSnapshot.STATUS_MODEL -> RailStatusLook(
+            // 585：补上「模型未就绪」分支（此前落到 else，显示成空闲态的图标）
+            BranchbaseIcons.Filled.Memory,
+            TintRole.WARNING,
+            Primer.WarningSurface,
+            Primer.WarningTextStrong,
+        )
         TranslatePageSnapshot.STATUS_TRANSLATING -> RailStatusLook(
             // 584：不再与 Git 的「刷新」动作同用 Sync（全轨图标唯一，§5.4）
             BranchbaseIcons.Filled.AutoAwesome,

@@ -470,6 +470,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:translate:testDebugUnitTest` 215 条、`:app:testStandardDebugUnitTest` 1639 条 0 失败 1 skipped、
      `check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+㊳ **外部模型没填模型名不再显示「Key 无效」**（2026-12-14，versionCode 585）：选了外部模型却没填模型名时，引擎把这道拦截归成 `FailKind.AUTH` ——
+   侧栏于是显示「Key 无效」，用户去查 Key，其实缺的是模型名。现在归 `FailKind.NOT_READY`（状态字 `model`，侧栏显示「模型未就绪」）；
+   「数据」组件页的状态行补上该状态的分支（此前落到空闲态）。「没填 Key」那一道仍是 AUTH。
+   - 钉子：`RustTranslateEngineGuardTest` 新增「没填模型名归 NOT_READY_不归 AUTH」。规范：`side-rail-design.md` §6.2.1 ⑦。
+   - 验证：`:translate:testDebugUnitTest` 215 条、`:app:testStandardDebugUnitTest` 1640 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3574,7 +3581,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：584 → 424）
+## 三、`versionCode` 流水（当前：585 → 424）
+
+- **585**：**外部模型没填模型名不再显示「Key 无效」** —— 归 `FailKind.NOT_READY`（状态字 `model`）。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㊳。
 
 - **584**：**侧轨图标不再撞脸** —— 「翻译当前视口」→ `Dashboard`、「翻译中」→ `AutoAwesome`，加「全轨图标唯一」钉子。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㊲。
 
