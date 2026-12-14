@@ -1288,6 +1288,10 @@ private fun RailHandle(
         contentAlignment = if (side == RailSide.Right) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         // 视觉：竖向胶囊，贴停靠边；按下 / 拖动中加粗，拖动中换成强调色（「我正在拖它」的确认）
+        //
+        // 574：常态色用 `BorderControl` 而不是 `BorderEmphasis` —— 深色下侧轨底是 `#161B22`，
+        // `BorderEmphasis`（`#30363D`）对它只有 1.42:1，握柄几乎看不见；`BorderControl`（`#6E7681`）
+        // 是 3.77:1，过 WCAG 1.4.11（非文字控件 ≥ 3:1）。浅色下两者都是纯黑，外观不变。
         Box(
             Modifier
                 .padding(horizontal = RailHandleInset)
@@ -1296,7 +1300,7 @@ private fun RailHandle(
                     height = RailHandleVisualHeight,
                 )
                 .clip(RailHandleShape)
-                .background(if (dragging) Primer.Blue500 else Primer.BorderEmphasis),
+                .background(if (dragging) Primer.Blue500 else Primer.BorderControl),
         )
         if (depth == 0 && badges.isNotEmpty()) {
             Row(

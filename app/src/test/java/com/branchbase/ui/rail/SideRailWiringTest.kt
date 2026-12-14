@@ -593,6 +593,22 @@ class SideRailWiringTest {
     }
 
     /**
+     * 握柄常态色必须用 `Primer.BorderControl`（574）。
+     *
+     * 深色下侧轨底是 `#161B22`，`BorderEmphasis`（`#30363D`）对它的对比度只有 1.42:1 —— 握柄几乎看不见；
+     * `BorderControl`（`#6E7681`）是 3.77:1，过 WCAG 1.4.11（非文字控件 ≥ 3:1）。浅色下两者都是纯黑，外观不变。
+     */
+    @Test
+    fun `握柄常态色在深色下看得见`() {
+        val rail = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt")
+        assertTrue(
+            "握柄常态色必须是 Primer.BorderControl（深色下 BorderEmphasis 对侧轨底只有 1.42:1）",
+            rail.contains(".background(if (dragging) Primer.Blue500 else Primer.BorderControl)"),
+        )
+        assertFalse("握柄不许退回 Primer.BorderEmphasis", rail.contains("else Primer.BorderEmphasis"))
+    }
+
+    /**
      * 滚动渐隐必须挂在 `verticalScroll` **外层**。
      *
      * 481 把它挂在里面：`drawWithContent` 拿到的 `size` 是内容高度，渐隐画在内容末尾而不是可视区末尾，

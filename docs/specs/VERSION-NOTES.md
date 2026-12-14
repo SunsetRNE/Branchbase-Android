@@ -393,6 +393,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：新增 `ModelDirectionTest`（6 条）。规范：`local-translation-editions-design.md` §5.1。
    - 验证：`:translate-onnx:testDebugUnitTest` 28 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+㉗ **握柄在深色下看得见**（2026-12-14，versionCode 574）：握柄常态色原先用 `Primer.BorderEmphasis` —— 深色下它是 `#30363D`，
+   对侧轨底 `#161B22` 只有 1.42:1，握柄几乎看不见。现在改用 `Primer.BorderControl`（深色 `#6E7681`，3.77:1，
+   过 WCAG 1.4.11 非文字控件 ≥ 3:1）；浅色下两者都是纯黑，外观不变；拖动中仍是 `Primer.Blue500`。
+   - 钉子：`SideRailWiringTest` 新增「握柄常态色在深色下看得见」。规范：`side-rail-design.md` §2.4。
+   - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1632 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过。真机未验（深色下只核了对比度算式）。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3497,7 +3504,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：573 → 424）
+## 三、`versionCode` 流水（当前：574 → 424）
+
+- **574**：**握柄在深色下看得见** —— 常态色 `BorderEmphasis` → `BorderControl`（深色 1.42:1 → 3.77:1）。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉗。
 
 - **573**：**端侧不再把 zh-TW 翻成简体** —— `ModelDirection.of` 的目标语言改精确匹配，目标不是 `zh-CN` 就不接。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉖。
 
