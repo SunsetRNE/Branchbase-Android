@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
  *
  * - 方向：只做中英两向（`en → zh-CN` / `zh-CN → en`）—— 端侧模型只有这两个方向；
  *   `:translate` 2026-12 起的其余八种目标语言没有对应模型，归 [FailKind.UNSUPPORTED]（不熔断）。
+ *   目标语言按 [ModelDirection.of] **精确匹配**：选 `zh-TW` 不走端侧（573，此前会被翻成简体）。
  * - 模型没下载好 / 清单没拉到 / 存储不足：一律 [FailKind.NOT_READY]（调度器停发、状态字 `model`，
  *   用户去设置里处理；模型下载完成后由壳调 `resetFailures()` 恢复）。
  * - 推理在 `Dispatchers.Default`（CPU 密集；全局串行闸门在调度器里）。
@@ -81,12 +82,18 @@ enum class ModelDirection(val id: String, val from: String, val to: String) {
     ;
 
     companion object {
-        /** 语言码前缀匹配（`zh` / `zh-CN` / `zh-Hans` 都算中文）。 */
+        /**
+         * 源语言按前缀匹配（`zh` / `zh-CN` / `zh-Hans` / `zh-TW` 都算中文）；**目标语言精确匹配**（不分大小写）。
+         *
+         * 573：目标原先也按前缀匹配 —— 选「繁体中文（`zh-TW`）」时 `zh-TW`.startsWith(`zh`) 命中 `en → zh-CN` 模型，
+         * 端侧把英文翻成**简体**给用户。模型只会输出 `zh-CN`，目标不是 `zh-CN` 就是不支持
+         * （[FailKind.UNSUPPORTED]，不熔断），由大模型 / MyMemory 那些后端去翻。
+         */
         fun of(from: String, to: String): ModelDirection? {
             val f = from.lowercase()
             val t = to.lowercase()
             return entries.firstOrNull {
-                f.startsWith(it.from.substringBefore('-')) && t.startsWith(it.to.substringBefore('-'))
+                f.startsWith(it.from.substringBefore('-')) && t == it.to.lowercase()
             }
         }
     }

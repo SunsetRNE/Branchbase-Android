@@ -386,6 +386,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      另用一次性 node 脚本驱动真实的 `01-core.js` + `02-dom.js` 验过七条区间行为（未知 / 已知 / 余量 0 / 去重 / 非法 / 非数字 / 整篇）。
      真机未验（边滚边出译文的节奏、页面缩放后的换算）。**只 +1**：不动 `versionName`。
 
+㉖ **端侧不再把 zh-TW 翻成简体**（2026-12-14，versionCode 573）：`ModelDirection.of` 的目标语言原先也按前缀匹配 ——
+   选「繁体中文（`zh-TW`）」时 `zh-TW`.startsWith(`zh`) 命中 `en → zh-CN` 模型，端侧把英文翻成**简体**给用户。
+   现在目标语言**精确匹配**（不分大小写）：模型只会输出 `zh-CN`，目标不是 `zh-CN` 就不接（`FailKind.UNSUPPORTED`，不熔断），
+   由大模型 / MyMemory 那些后端去翻；源语言仍按前缀匹配（哪种中文都算中文）。
+   - 钉子：新增 `ModelDirectionTest`（6 条）。规范：`local-translation-editions-design.md` §5.1。
+   - 验证：`:translate-onnx:testDebugUnitTest` 28 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3490,7 +3497,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：572 → 424）
+## 三、`versionCode` 流水（当前：573 → 424）
+
+- **573**：**端侧不再把 zh-TW 翻成简体** —— `ModelDirection.of` 的目标语言改精确匹配，目标不是 `zh-CN` 就不接。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉖。
 
 - **572**：**「视口优先」按原生可见区间成立** —— `ReadmeWebView` 算出可见带经 `viewport` 命令下发，脚本改读这条带、删掉 `IntersectionObserver`。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉕。
 

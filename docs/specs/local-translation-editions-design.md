@@ -215,6 +215,7 @@ interface TranslateBackend {
 - **只留 arm64**：`abiFilters "arm64-v8a"`。不筛 ABI 时 AAR 会带四个 ABI 共 213 MB（只留 arm64 是 52.8 MB）。
 - 模型：`opus-mt-en-zh`、`opus-mt-zh-en` 的 int8 ONNX，各约 148 MB（encoder 52.7 MB + decoder 93.2 MB + 分词文件 2.4 MB；B3 收尾实测，见 §5.3），**运行时下载、不进 assets**。
 - 推理在 `Dispatchers.Default`；先 CPU，NNAPI / GPU 加速不进第一版。
+- **方向判定**（573）：`ModelDirection.of` 的源语言按前缀匹配（`zh` / `zh-CN` / `zh-TW` / `zh-Hans` 都算中文），**目标语言精确匹配**（不分大小写）—— 模型只会输出 `zh-CN`，选「繁体中文（`zh-TW`）」时端侧不接（`FailKind.UNSUPPORTED`，不熔断）；此前目标也按前缀匹配，会把英文翻成简体给用户。
 
 ### 5.2 `:translate-mlkit`（ML Kit Translate）
 
