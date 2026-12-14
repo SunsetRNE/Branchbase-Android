@@ -296,6 +296,7 @@
     <string name="label_draft">مسودة</string>
     <string name="action_ok">موافق</string>
     <string name="action_sign_out_alt">تسجيل الخروج</string>
+    <string name="hint_sign_out_current_account">تسجيل الخروج من الحساب الحالي</string>
     <string name="label_unknown_user">مستخدم غير معروف</string>
     <string name="action_sign_in">تسجيل الدخول</string>
     <string name="login_access_key">الدخول بمفتاح وصول</string>

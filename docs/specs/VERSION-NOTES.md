@@ -442,6 +442,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：本机 `assembleStandardDebug` **BUILD SUCCESSFUL**（7m30s，Rust `.so` 由 `tools/build/fetch-core.sh`
    取同代产物）；`:app:testStandardDebugUnitTest` **1613 条 0 失败**；真机（debug 包）看过位置，用户确认效果可以。
 
+㉜ **登出卡长按出提示「退出当前登录账号」**（2026-12-14，versionCode 550，
+   用户要求「长按需要有『退出当前登录账号』的提示」）：
+   ① 为什么：登出卡只有一枚红色「出门」图标、没有文字，光看图标不知道它动的是哪个账号
+      （设置页那一行写的是「退出登录 @login」）。
+   ② 怎么接：`FloatingCardButton` 新增可选 `hint` —— 给了就启用长按，**按住只出提示、不触发动作**
+      （`onClick` / `onLongClick` 都不触发：按住看提示不会误把自己登出）。气泡交给根层 `BubbleHost` 画，
+      与 `HintTooltip` **共用同一份锚点状态** `HintAnchor`（定位 / 长按上报 / 收起）。`HintTooltip` 的行为没变，
+      只是把手势与上报那几行搬进 `HintAnchor` —— 它是给「自己就是手势 owner」的图标按钮用的，
+      套在已经带手势的卡外面，两层手势会互相吃掉，所以没有套。
+   ③ 文案：`hint_sign_out_current_account`（退出当前登录账号），10 个 locale 全覆盖；
+      `tools/i18n/check-i18n.py --min-coverage 100` 通过。
+   ④ 钉子：新增 `ProfileLogoutWiringTest` 3 条（登出卡在顶栏右侧动作槽 / 传了 `hint` / 提示气泡只有一份实现、
+      不许自己再开窗口）。`NotificationHeaderWiringTest` 钉着的 `HintTooltip` 契约（`LocalBubbleHost.current` /
+      `?: error(` / `boundsInWindow()` / `host.dismiss(` / `DisposableEffect(`）仍全部成立。
+   验证：本机 `:app:testStandardDebugUnitTest` **1616 条 0 失败**（1613 + 新增 3）、
+   `:ui-kit:testDebugUnitTest` **106 条 0 失败**。真机未复验长按提示。
+
 ㉑ **正式版流水线换成波次图**（2026-12-14，versionCode 539）：Beta 新图连续两轮绿（首轮 + 同一提交重跑）之后，
    `build-release.yml` 照搬同一套图：`1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×5` →
    `3 pkg ×5` → `4 publish`。正式版特有的没动：release 腿的 keystore 注入、签名文件、源码包、锚定上一个正式版标签的
@@ -3204,7 +3221,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：549 → 424）
+## 三、`versionCode` 流水（当前：550 → 424）
+
+- **550**：**登出卡长按出提示「退出当前登录账号」** —— `FloatingCardButton` 新增可选 `hint`（长按只出提示、
+  不触发动作），气泡与 `HintTooltip` 共用同一份锚点状态 `HintAnchor`；文案 `hint_sign_out_current_account`
+  10 个 locale 全覆盖。**只 +1**：不动 `versionName`。见 §二 2.1.5 ㉜。
 
 - **549**：**个人主页「登出」挪到右上角浮层图标卡** —— 从 More 面板移出，改成 `PageHeaderCards`
   右侧动作里的一枚浮层小卡（与返回卡同一套卡面，红色登出图标）；点击行为不变（直接走宿主 `onLogout`）。

@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.branchbase.uikit.theme.rememberPressFeedback
@@ -63,6 +64,12 @@ val FloatCardRowHeight: Dp = 32.dp
  * 所以这里多接一层 `combinedClickable`：只在调用方给了 [onLongClick] 时才换，
  * 没给的卡仍走 `clickable` —— 两种都复用同一个 `interactionSource`，
  * 按压缩放不会因为换手势而分家。
+ *
+ * ## 长按提示气泡（[hint]）
+ *
+ * 只有图标、没有文字的小卡（返回卡、登出卡）需要「按住看这颗图标是干什么的」。
+ * [HintTooltip] 是给「自己就是手势 owner」的图标按钮用的，套在已经带手势的卡外面两层会互相吃掉，
+ * 所以这里直接接 `hint`：手势仍是这一份 `combinedClickable`，气泡交给根层 [BubbleHost] 画。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -75,20 +82,32 @@ fun FloatingCardButton(
     /** 长按回调：给了才启用长按（读屏会念 [onLongClickLabel]）。 */
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
+    /**
+     * 长按提示气泡的文案：给了就启用长按，**按住只出提示、不触发动作**（[onClick] / [onLongClick] 都不触发）。
+     *
+     * 气泡由根层 [BubbleHost] 画（与 [HintTooltip] 同一份 [HintAnchor]），不是画在这张卡里。
+     * 没 provide [BubbleHost] 就当场报错，不静默不画。
+     */
+    hint: String? = null,
     /** 不可点时卡面仍在、只是不响应（提交中 / 忙碌态的返回卡）。 */
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val press = rememberPressFeedback()
+    val hintAnchor = if (hint != null) rememberHintAnchor(hint) else null
     // indication 跟随手势的节点：卡面已 clip，水波纹不会溢出圆角
-    val gestures = if (onLongClick != null) {
+    val gestures = if (onLongClick != null || hintAnchor != null) {
         Modifier.combinedClickable(
             enabled = enabled,
             interactionSource = press.interaction,
             indication = LocalIndication.current,
-            onLongClickLabel = onLongClickLabel,
-            onLongClick = onLongClick,
-            onClick = onClick,
+            onLongClickLabel = onLongClickLabel ?: hint,
+            // 给了 hint 就只看提示：按住不出动作，「按住看提示」不会误触发破坏性操作。
+            onLongClick = { hintAnchor?.onLongPress() ?: onLongClick?.invoke() },
+            onClick = {
+                hintAnchor?.dismiss()
+                onClick()
+            },
         )
     } else {
         Modifier.clickable(
@@ -100,6 +119,7 @@ fun FloatingCardButton(
     }
     Box(
         modifier
+            .then(if (hintAnchor != null) Modifier.onGloballyPositioned(hintAnchor::attach) else Modifier)
             .graphicsLayer {
                 scaleX = press.scale.value
                 scaleY = press.scale.value

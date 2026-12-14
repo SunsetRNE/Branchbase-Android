@@ -3393,6 +3393,9 @@ private fun profileMoreItems(
  *
  * 行为与原先在 More 面板里一致：点一下直接走宿主给的 [onLogout]（面板里那一项也没有二次确认）。
  * 「设置」页底部的登出行仍保留它自己的确认框（规范 §7.2），两处互不影响。
+ *
+ * 长按出提示气泡「退出当前登录账号」：图标没有文字，光看一枚红色「出门」图标不一定知道它动的是哪个账号；
+ * 按住只出提示、不触发动作（`FloatingCardButton` 的 `hint` 语义）。
  */
 @Composable
 private fun ProfileLogoutButton(onLogout: () -> Unit) {
@@ -3405,6 +3408,7 @@ private fun ProfileLogoutButton(onLogout: () -> Unit) {
         shape = FloatCardShape,
         level = CardShadowLevel.Subtle,
         contentPadding = PaddingValues(0.dp),
+        hint = stringResource(R.string.hint_sign_out_current_account),
     ) {
         Icon(
             BranchbaseIcons.AutoMirrored.Filled.Logout,
