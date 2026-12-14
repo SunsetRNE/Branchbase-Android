@@ -700,20 +700,58 @@ class SideRailWiringTest {
     fun `握柄跟随布局方向`() {
         val rail = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt")
         assertTrue(
-            "握柄的静止位置按布局方向换算",
-            rail.contains("val restX = if ((side == RailSide.Right) == (layoutDirection == LayoutDirection.Ltr)) maxX else 0f"),
+            "握柄的落点按布局方向换算",
+            rail.contains("val atPhysicalEnd = (side == RailSide.Right) == (layoutDirection == LayoutDirection.Ltr)"),
         )
         assertFalse(
             "握柄不许退回纯物理像素的 restX",
             rail.contains("val restX = if (side == RailSide.Right) maxX else 0f"),
         )
         assertTrue("换边判定带上布局方向", rail.contains("layoutDirection = layoutDirection,"))
-        assertTrue("指针协程的键带上布局方向", rail.contains(".pointerInput(containerWidthPx, layoutDirection)"))
+        assertTrue(
+            "指针协程的键带上布局方向与停靠边",
+            rail.contains(".pointerInput(containerWidthPx, layoutDirection, side)"),
+        )
         val stage = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/RailStage.kt")
         assertTrue(
             "railSideAfterDrag 按布局方向换算",
             stage.contains("layoutDirection: LayoutDirection,") &&
                 stage.contains("if (physicallyLeft == (layoutDirection == LayoutDirection.Ltr)) RailSide.Left else RailSide.Right"),
+        )
+    }
+
+    /**
+     * 展开态握柄贴侧轨本体的内侧（587，用户裁决）。
+     *
+     * 「轨道铺开了，握柄也要跑到侧轨位置」：收起态贴屏幕边，展开态贴本体朝正文的那条边，
+     * 两个落点之间读**本体那段展开进度**（同一个值，不是第二个运动体）。
+     */
+    @Test
+    fun `展开态握柄贴侧轨本体内侧`() {
+        val rail = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt")
+        val handleAt = rail.indexOf("private fun RailHandle(")
+        assertTrue("找不到 RailHandle", handleAt >= 0)
+        val handle = rail.substring(handleAt, rail.indexOf("\n}\n", handleAt))
+        assertTrue("握柄收本体的展开进度", handle.contains("bodyReveal: RailRevealState,"))
+        assertTrue(
+            "命中区跟着本体进度走",
+            handle.contains("railHandleRestX(atPhysicalEnd, containerWidthPx, railWidthPx, hitWidthPx, bodyReveal.progress.value)"),
+        )
+        assertTrue(
+            "胶囊跟着本体进度走",
+            handle.contains("railHandlePillX(atPhysicalEnd, hitWidthPx, insetPx, pillWidthPx, bodyReveal.progress.value)"),
+        )
+        assertTrue("调用处把本体进度传进去", rail.contains("bodyReveal = bodyReveal,"))
+        val stage = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/RailStage.kt")
+        assertTrue(
+            "命中区的两个落点：屏幕边 / 本体内侧",
+            stage.contains("val collapsed = if (atPhysicalEnd) containerWidthPx - hitWidthPx else 0f") &&
+                stage.contains("val expanded = if (atPhysicalEnd) containerWidthPx - railWidthPx else railWidthPx - hitWidthPx"),
+        )
+        assertTrue(
+            "胶囊的两个落点：屏幕边那一端 / 本体内侧那一端",
+            stage.contains("val collapsed = if (atPhysicalEnd) atEnd else insetPx") &&
+                stage.contains("val expanded = if (atPhysicalEnd) insetPx else atEnd"),
         )
     }
 

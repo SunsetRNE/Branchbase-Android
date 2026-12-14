@@ -196,3 +196,40 @@ fun railSideAfterDrag(
     val physicallyLeft = releaseX < width / 2f
     return if (physicallyLeft == (layoutDirection == LayoutDirection.Ltr)) RailSide.Left else RailSide.Right
 }
+
+/**
+ * 握柄命中区的静止横坐标（587，用户裁决「轨道铺开了握柄也要跑到侧轨位置」）。
+ *
+ * [atPhysicalEnd]：停靠边在物理屏幕的右端吗（停右 + LTR、停左 + RTL）。
+ * [progress] 是**本体**那段展开 / 收起进度的同一个值：收起态（0）命中区贴屏幕边；展开态（1）贴**侧轨本体的内侧**
+ * （朝正文的那条边），命中区整个落在本体那一列里、不盖正文。握柄读的是本体那一个进度，不是第二个运动体。
+ */
+internal fun railHandleRestX(
+    atPhysicalEnd: Boolean,
+    containerWidthPx: Float,
+    railWidthPx: Float,
+    hitWidthPx: Float,
+    progress: Float,
+): Float {
+    val collapsed = if (atPhysicalEnd) containerWidthPx - hitWidthPx else 0f
+    val expanded = if (atPhysicalEnd) containerWidthPx - railWidthPx else railWidthPx - hitWidthPx
+    return collapsed + (expanded - collapsed) * progress
+}
+
+/**
+ * 握柄胶囊在命中区里的横向位置（587）：收起态贴屏幕边那一端，展开态贴本体内侧那一端。
+ *
+ * 胶囊离命中区那一端 [insetPx]（`RailHandleInset`），按下 / 拖动中加粗时仍然贴着那一端。
+ */
+internal fun railHandlePillX(
+    atPhysicalEnd: Boolean,
+    hitWidthPx: Float,
+    insetPx: Float,
+    pillWidthPx: Float,
+    progress: Float,
+): Float {
+    val atEnd = hitWidthPx - insetPx - pillWidthPx
+    val collapsed = if (atPhysicalEnd) atEnd else insetPx
+    val expanded = if (atPhysicalEnd) insetPx else atEnd
+    return collapsed + (expanded - collapsed) * progress
+}

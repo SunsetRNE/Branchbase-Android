@@ -554,7 +554,7 @@ fun SideRail(
             }
         }
 
-        // 握柄：收起态唯一的元素；展开态在保留带里（位置不变）
+        // 握柄：收起态唯一的元素（贴屏幕边）；展开态在保留带里、贴本体内侧（587）
         RailHandle(
             side = dock.side,
             description = handleDescription,
@@ -562,6 +562,7 @@ fun SideRail(
             containerWidthPx = containerWidthPx,
             centerYpx = handleCenterYpx,
             depth = depth,
+            bodyReveal = bodyReveal,
             onActivate = {
                 if (depth >= 1) {
                     onLog(RailLogEvent(RailEvent.Back, selectedId, null, depth))
@@ -1188,7 +1189,7 @@ private fun RailMoreCell(
 // ───────────────────────── ① 握柄（居中固定，逐档返回） ─────────────────────────
 
 /**
- * 握柄：固定在可用区的垂直中线、贴着停靠边；收起态唯一的元素，展开态也不动。
+ * 握柄：固定在可用区的垂直中线；收起态贴屏幕边（唯一的元素），**展开态贴侧轨本体的内侧**（587）。
  *
  * - 点按 = 展开 / **逐档退一层**（子页 → 组件页 → 展开 → 收起），与返回键同一条链路；
  * - 横向拖动跟手（过中线换边），纵向不动；越过 `viewConfiguration.touchSlop` 才算拖动，之后消费位移；
@@ -1204,6 +1205,7 @@ private fun RailHandle(
     containerWidthPx: Float,
     centerYpx: Float,
     depth: Int,
+    bodyReveal: RailRevealState,
     onActivate: () -> Unit,
     onDockChange: (RailDock) -> Unit,
     onLog: (RailLogEvent) -> Unit,
@@ -1214,10 +1216,14 @@ private fun RailHandle(
     val hitWidthPx = with(handleDensity) { RailHandleHitWidth.toPx() }
     val hitHeightPx = with(handleDensity) { RailHandleHitHeight.toPx() }
     val maxX = (containerWidthPx - hitWidthPx).coerceAtLeast(0f)
+    val railWidthPx = with(handleDensity) { RailWidth.toPx() }
+    val insetPx = with(handleDensity) { RailHandleInset.toPx() }
     // 581：`side` 是逻辑边（Right = 布局的 end 侧），握柄的 offset 是物理像素 —— RTL 下 Right 在屏幕左侧。
     // 本体用 `Alignment.TopEnd`、跟着布局方向走；握柄原先按物理像素算，RTL 下会与本体分处两侧。
     val layoutDirection = LocalLayoutDirection.current
-    val restX = if ((side == RailSide.Right) == (layoutDirection == LayoutDirection.Ltr)) maxX else 0f
+    val atPhysicalEnd = (side == RailSide.Right) == (layoutDirection == LayoutDirection.Ltr)
+    // 587：收起态贴屏幕边、展开态贴本体内侧（朝正文的那条边）—— 两个落点之间跟着**本体那段进度**走
+    // （同一个值，不是第二个运动体）；命中区整个落在本体那一列里，不盖正文。
     val restY = centerYpx - hitHeightPx / 2f
 
     val sideState = rememberUpdatedState(side)
@@ -1230,12 +1236,16 @@ private fun RailHandle(
     var dragOffset by remember { mutableStateOf<Offset?>(null) }
     var dragging by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf(false) }
+    val pillWidthPx = with(handleDensity) {
+        (if (pressed || dragging) RailHandleDragWidth else RailHandleVisualWidth).toPx()
+    }
 
     Box(
         Modifier
             .then(modifier)
             .offset {
                 val drag = dragOffset
+                val restX = railHandleRestX(atPhysicalEnd, containerWidthPx, railWidthPx, hitWidthPx, bodyReveal.progress.value)
                 IntOffset(
                     (drag?.x ?: restX).coerceIn(0f, maxXState.value).roundToInt(),
                     restY.roundToInt(),
@@ -1244,12 +1254,13 @@ private fun RailHandle(
             .size(RailHandleHitWidth, RailHandleHitHeight)
             .systemGestureExclusion()
             .railHandleSemantics(description) { activateState.value() }
-            .pointerInput(containerWidthPx, layoutDirection) {
+            // 键带上 `side`：换边（拖过去 / 设置里改）后协程要重起，否则下一次按下去还拿着**旧边**的落点
+            .pointerInput(containerWidthPx, layoutDirection, side) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     pressed = true
                     var moved = false
-                    var currentX = restX
+                    var currentX = railHandleRestX(atPhysicalEnd, containerWidthPx, railWidthPx, hitWidthPx, bodyReveal.progress.value)
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
@@ -1298,16 +1309,23 @@ private fun RailHandle(
                     }
                 }
             },
-        contentAlignment = if (side == RailSide.Right) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        // 视觉：竖向胶囊，贴停靠边；按下 / 拖动中加粗，拖动中换成强调色（「我正在拖它」的确认）
+        // 视觉：竖向胶囊；按下 / 拖动中加粗，拖动中换成强调色（「我正在拖它」的确认）
         //
         // 574：常态色用 `BorderControl` 而不是 `BorderEmphasis` —— 深色下侧轨底是 `#161B22`，
         // `BorderEmphasis`（`#30363D`）对它只有 1.42:1，握柄几乎看不见；`BorderControl`（`#6E7681`）
         // 是 3.77:1，过 WCAG 1.4.11（非文字控件 ≥ 3:1）。浅色下两者都是纯黑，外观不变。
+        //
+        // 587：胶囊在命中区里横向跟着本体进度走 —— 收起态贴屏幕边那一端，展开态贴本体内侧那一端。
         Box(
             Modifier
-                .padding(horizontal = RailHandleInset)
+                .align(Alignment.CenterStart)
+                .offset {
+                    IntOffset(
+                        railHandlePillX(atPhysicalEnd, hitWidthPx, insetPx, pillWidthPx, bodyReveal.progress.value).roundToInt(),
+                        0,
+                    )
+                }
                 .size(
                     width = if (pressed || dragging) RailHandleDragWidth else RailHandleVisualWidth,
                     height = RailHandleVisualHeight,

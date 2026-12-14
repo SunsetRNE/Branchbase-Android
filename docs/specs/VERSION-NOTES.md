@@ -484,6 +484,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`GitWorkbenchWiringTest` 新增「复刻已建但已取消时如实提示_且离开页面不清」。规范：`side-rail-design.md` §6.2.1 ⑦。
    - 验证：`:app:testStandardDebugUnitTest` 1641 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+㊵ **展开态握柄贴侧轨本体内侧**（2026-12-15，versionCode 587）：用户实机走查：「轨道铺开了，握柄也要跑到侧轨位置」——
+   握柄原先收起 / 展开都贴屏幕边（484 lead 的落地选择），展开后侧轨本体铺开、握柄却还贴在屏幕最外沿。
+   现在收起态仍贴屏幕边，**展开态贴侧轨本体的内侧**（朝正文的那条边，命中区整个落在本体那一列里、不盖正文）；
+   两个落点之间读本体那段展开进度的同一个值（握柄不是第二个运动体）。指针协程的键带上停靠边
+   （换边后下一次按下去不再拿旧边的落点）。
+   - 钉子：`SideRailStageTest` 新增两条落点纯函数用例；`SideRailWiringTest` 新增「展开态握柄贴侧轨本体内侧」。
+     规范：`side-rail-design.md` §2.4 / §2.5 / §2.7 / §7.9.2。
+   - 验证：`:ui-kit:testDebugUnitTest` 109 条、`:app:testStandardDebugUnitTest` 1642 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过。真机待验（用户实机走查的正是这一条）。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3588,7 +3598,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：586 → 424）
+## 三、`versionCode` 流水（当前：587 → 424）
+
+- **587**：**展开态握柄贴侧轨本体内侧** —— 收起态贴屏幕边、展开态贴本体朝正文的那条边，跟本体进度走。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㊵。
 
 - **586**：**复刻已建但已取消时如实提示** —— 建复刻走 `NonCancellable`，返回后再判 `cancelled`；提示带 `orphan` 标记。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㊴。
 

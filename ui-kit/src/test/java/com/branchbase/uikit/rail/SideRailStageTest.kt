@@ -3,6 +3,7 @@ package com.branchbase.uikit.rail
 import androidx.compose.ui.unit.LayoutDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -183,5 +184,36 @@ class SideRailStageTest {
         assertEquals(RailSide.Left, railSideAfterDrag(releaseX = 90f, width = 100f, current = RailSide.Right, layoutDirection = rtl))
         // 窗口宽度未知时仍是保持原边
         assertEquals(RailSide.Left, railSideAfterDrag(releaseX = 0f, width = 0f, current = RailSide.Left, layoutDirection = rtl))
+    }
+
+    // ── 握柄落点（587） ──
+
+    @Test
+    fun `握柄命中区_收起态贴屏幕边_展开态贴本体内侧`() {
+        // 停右 + LTR：屏宽 1000、本体 52、命中区 48
+        val collapsed = railHandleRestX(atPhysicalEnd = true, containerWidthPx = 1000f, railWidthPx = 52f, hitWidthPx = 48f, progress = 0f)
+        val expanded = railHandleRestX(atPhysicalEnd = true, containerWidthPx = 1000f, railWidthPx = 52f, hitWidthPx = 48f, progress = 1f)
+        assertEquals(952f, collapsed, 0.01f)
+        assertEquals(948f, expanded, 0.01f)
+        // 展开态命中区整个落在本体那一列里（不盖正文）
+        assertTrue(expanded >= 1000f - 52f && expanded + 48f <= 1000f)
+        // 停左 + LTR
+        assertEquals(0f, railHandleRestX(false, 1000f, 52f, 48f, 0f), 0.01f)
+        assertEquals(4f, railHandleRestX(false, 1000f, 52f, 48f, 1f), 0.01f)
+        // 中途是线性插值
+        assertEquals(950f, railHandleRestX(true, 1000f, 52f, 48f, 0.5f), 0.01f)
+    }
+
+    @Test
+    fun `握柄胶囊_收起态贴屏幕边_展开态贴本体内侧`() {
+        // 停右 + LTR：命中区 48、留白 4、胶囊 6
+        assertEquals(38f, railHandlePillX(true, 48f, 4f, 6f, 0f), 0.01f)
+        assertEquals(4f, railHandlePillX(true, 48f, 4f, 6f, 1f), 0.01f)
+        // 停左 + LTR
+        assertEquals(4f, railHandlePillX(false, 48f, 4f, 6f, 0f), 0.01f)
+        assertEquals(38f, railHandlePillX(false, 48f, 4f, 6f, 1f), 0.01f)
+        // 按下 / 拖动中加粗到 8：仍然贴着那一端
+        assertEquals(36f, railHandlePillX(true, 48f, 4f, 8f, 0f), 0.01f)
+        assertEquals(4f, railHandlePillX(true, 48f, 4f, 8f, 1f), 0.01f)
     }
 }
