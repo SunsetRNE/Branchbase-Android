@@ -530,7 +530,6 @@ class SideRailWiringTest {
             "容器必须声明这两个参数并渲染弹窗",
             rail.contains("openPopup: String? = null,") &&
                 rail.contains("onOpenPopupChange: (String?) -> Unit = {},") &&
-                rail.contains("RailMoreMenuHost(") &&
                 rail.contains("RailOverlayCard("),
         )
     }
@@ -567,38 +566,53 @@ class SideRailWiringTest {
         )
     }
 
+    /**
+     * 弹窗卡贴轨不盖轨、随停靠边镜像（556 起三枚弹窗与宿主的覆盖物共用这一张卡）。
+     */
     @Test
-    fun `更多浮层贴轨不盖轨且随停靠边镜像`() {
-        val body = segment(code(containerPath), "private fun BoxScope.RailMoreMenuHost(")
+    fun `弹窗卡贴轨不盖轨且随停靠边镜像`() {
+        val body = code(overlayPath)
         assertTrue(
-            "停右贴本体左侧、停左镜像（留白 = RailWidth + RailMenuGap，不写死 dp）",
+            "停右贴本体左侧、停左镜像（留白 = geometry.railWidth + geometry.gap，不写死 dp）",
             body.contains("Alignment.BottomEnd") &&
                 body.contains("Alignment.BottomStart") &&
-                body.contains("Modifier.padding(end = RailWidth + RailMenuGap)") &&
-                body.contains("Modifier.padding(start = RailWidth + RailMenuGap)"),
+                body.contains("Modifier.padding(end = geometry.railWidth + geometry.gap)") &&
+                body.contains("Modifier.padding(start = geometry.railWidth + geometry.gap)"),
         )
         assertTrue(
             "底边走宿主给的让位线（不写死 bottom dp）",
-            body.contains(".padding(bottom = bottomInset)"),
+            body.contains("Modifier.padding(bottom = geometry.bottomInset)"),
         )
     }
 
+    /**
+     * 弹窗卡是一张设置风格的单卡（558：取代「每行一枚独立小卡、无大白底」）。
+     *
+     * 卡面 = 白面 + 1dp 描边 + 16dp 圆角 + Float 档阴影；行 = 48dp 最小高 + `TintChip` 图标牌 + 行顶分隔线。
+     */
     @Test
-    fun `更多浮层无大白底且带底色图标`() {
-        val rail = code(containerPath)
-        val hostBody = segment(rail, "private fun BoxScope.RailMoreMenuHost(")
-        assertFalse(
-            "浮层容器不许铺整块底色（无大白底：每一行各自一枚小卡）",
-            hostBody.contains("background("),
-        )
-        val rowBody = segment(rail, "private fun RailMenuRow(")
+    fun `弹窗卡是设置风格的单卡`() {
+        val overlay = code(overlayPath)
         assertTrue(
-            "每行一枚独立小卡：cardShadow 档位 + 白面 + 1dp 描边",
-            rowBody.contains(".cardShadow(CardShadowLevel.Float, RailMenuRowShape)") &&
-                rowBody.contains("Primer.BackgroundPrimary") &&
-                rowBody.contains("Primer.Border"),
+            "卡面：Float 档阴影 + 白面 + 1dp 描边",
+            overlay.contains(".cardShadow(CardShadowLevel.Float, RailOverlayShape)") &&
+                overlay.contains("Primer.BackgroundPrimary") &&
+                overlay.contains("Primer.Border"),
         )
-        assertTrue("行首用带底色的图标牌（RailChip：功能色字形 + 同色 12% 底）", rowBody.contains("RailChip("))
+        assertTrue("组内分隔线走 Primer.Border（与设置页同一档）", overlay.contains("background(Primer.Border)"))
+        val rowBody = overlay.substringAfter("fun RailOverlayRow(")
+        assertTrue(
+            "行：48dp 最小高 + TintChip 图标牌 + 14sp 名称 + 12sp 值",
+            rowBody.contains("defaultMinSize(minHeight = RailOverlayRowMinHeight)") &&
+                rowBody.contains("TintChip(") &&
+                rowBody.contains("fontSize = 14.sp") &&
+                rowBody.contains("fontSize = 12.sp"),
+        )
+        val rail = code(containerPath)
+        assertFalse(
+            "容器里不再有「每行一枚小卡」的那一套（RailMenuRow / RailMoreMenuHost 已删）",
+            rail.contains("RailMenuRow(") || rail.contains("RailMoreMenuHost("),
+        )
     }
 
     /**

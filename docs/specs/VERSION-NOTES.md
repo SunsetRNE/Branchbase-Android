@@ -244,6 +244,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1624 条 0 失败 1 skipped、
      `check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+⑪ **「更多」浮层改成设置风格单卡**（2026-12-14，versionCode 558，用户裁决「风格对齐设置页」）：「更多」从 492 起的
+   「每行一枚独立小卡、没有整块白底」（`RailMoreMenuHost` / `RailMenuRow`）改成 556 的弹窗卡 `RailOverlayCard` ——
+   一张卡多行，每项一行 `RailOverlayRow`（48dp / `TintChip` 图标牌 / 14sp 名称 / 行顶 1dp `Primer.Border` 分隔线），
+   贴轨、底对齐让位线不变；条目超过可用高在卡内滚。条目内容、不可用项按下给原因、点外面收起逐字不变。
+   - 钉子：`SideRailWiringTest` 的「浮层贴轨且随停靠边镜像」改钉 `RailOverlay.kt` 的 `RailOverlayCard`；
+     「无大白底且带底色图标」反转成「弹窗卡是设置风格的单卡」。规范：`side-rail-design.md` §4.1 / §6.2.1 ⑥ / §6.3。
+   - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1624 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过。真机未验：双宿主「更多」条目多时在矮屏的滚动、英文译文长度。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3348,7 +3357,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：557 → 424）
+## 三、`versionCode` 流水（当前：558 → 424）
+
+- **558**：**「更多」浮层改成设置风格单卡** —— 「更多」从「每行一枚独立小卡」改成 556 的弹窗卡 `RailOverlayCard`（一张卡多行 48dp / 图标牌 / 分隔线），贴轨、底对齐让位线不变。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑪。
 
 - **557**：**长按二级菜单贴轨** —— 动作段的长按二级展开从 M3 `DropdownMenu` 换成 556 的根层弹窗卡 `RailOverlayCard`（贴轨、底对齐让位线），开合走宿主的 `openPopup`；容器里不再有任何 Material 菜单。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑩。
 

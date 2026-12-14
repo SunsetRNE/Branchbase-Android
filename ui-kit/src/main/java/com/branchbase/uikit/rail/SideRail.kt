@@ -8,11 +8,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -24,9 +22,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,7 +38,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,7 +59,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -73,10 +67,6 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -87,9 +77,7 @@ import com.branchbase.theme.TintRole
 import com.branchbase.theme.color
 import com.branchbase.uikit.ChipTintAlpha
 import com.branchbase.uikit.icons.BranchbaseIcons
-import com.branchbase.uikit.theme.CardShadowLevel
 import com.branchbase.uikit.theme.LocalIsDarkTheme
-import com.branchbase.uikit.theme.cardShadow
 import com.branchbase.uikit.theme.selectionColor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -170,31 +158,10 @@ internal val RailCellShape = RoundedCornerShape(RailChipCorner)
 internal val RailHandleShape = RoundedCornerShape(999.dp)
 internal val RailHintShape = RoundedCornerShape(10.dp)
 
-// ── 「更多」浮层（每一行是一枚独立的小浮层卡；**没有整块白底**） ──
+// ── 弹窗浮层与侧轨本体之间的留白（行与卡面的尺寸在 `RailOverlay.kt`） ──
 
-/** 浮层与侧轨本体之间的留白：贴轨不盖轨（与提示条同一条：本体宽 + 这一档）。 */
+/** 弹窗浮层与侧轨本体之间的留白：贴轨不盖轨（与提示条同一条：本体宽 + 这一档）。 */
 internal val RailMenuGap = RailEdgeGap
-
-/** 每行的高：与侧轨的格高同档（40dp），一行的图标牌与侧轨里那一枚一样大。 */
-internal val RailMenuRowHeight = RailCellHeight
-
-/** 行与行之间的留白（每行各自投影，留白就是阴影的呼吸位）。 */
-internal val RailMenuRowGap = 4.dp
-
-/** 行内左右内边距 / 图标牌与文字的间距。 */
-internal val RailMenuRowPadStart = 8.dp
-internal val RailMenuRowPadEnd = 14.dp
-internal val RailMenuRowIconGap = 10.dp
-
-/** 行的圆角（卡片圆角 12dp；单行小卡比组件页的 14dp 小一档）。 */
-internal val RailMenuRowShape = RoundedCornerShape(12.dp)
-
-/** 行内文字（与设置行同档：14sp）。 */
-internal val RailMenuTextSize = 14.sp
-
-/** 浮层宽度：内容撑开（各行等宽），但夹在 [RailMenuMinWidth] 与 [RailMenuMaxWidth] 之间 —— 译文更长时省略，不许把侧轨挤出去。 */
-internal val RailMenuMinWidth = 120.dp
-internal val RailMenuMaxWidth = 280.dp
 
 /** 本体容器朝正文一侧的圆角（与组件页 `RailSheetShape` 同一档）。 */
 internal val RailBodyCorner = 14.dp
@@ -649,20 +616,42 @@ fun SideRail(
             }
         }
 
-        // 「更多」浮层：贴轨、底对齐让位线；**画在提示条之前** —— 浮层里按下不可用的项要给原因，
-        // 提示条必须压在浮层上面（同一块区域，先画的会被后画的盖住）
+        // 「更多」浮层：一张设置风格的弹窗卡（贴轨、底对齐让位线）；**画在提示条之前** —— 浮层里按下
+        // 不可用的项要给原因，提示条必须压在浮层上面（同一块区域，先画的会被后画的盖住）
         if (menuVisible || menuReveal.composed) {
-            RailMoreMenuHost(
-                entries = moreEntries,
-                label = moreLabel,
-                side = dock.side,
-                bottomInset = bottomInset,
-                maxHeight = (containerHeight - topInset - bottomInset).coerceAtLeast(0.dp),
-                reveal = menuReveal,
-                interactive = menuVisible,
+            val firstRowFocus = remember { FocusRequester() }
+            LaunchedEffect(menuVisible) {
+                if (menuVisible) runCatching { firstRowFocus.requestFocus() }
+            }
+            RailOverlayCard(
+                geometry = geometry,
+                anchor = RailOverlayAnchor.Bottom,
+                paneTitle = moreLabel,
                 onDismiss = { onOpenPopupChange(null) },
+                interactive = menuVisible,
                 onUnavailable = { reason -> showHint(reason) },
-            )
+                modifier = Modifier.railBubbleLayer(
+                    menuReveal,
+                    geometry.transformOrigin(RailOverlayAnchor.Bottom),
+                ),
+            ) {
+                moreEntries.forEachIndexed { index, entry ->
+                    RailOverlayRow(
+                        icon = entry.icon,
+                        tone = entry.tone,
+                        name = entry.label,
+                        enabled = entry.enabled,
+                        unavailableReason = entry.unavailableReason,
+                        divider = index != 0,
+                        onClick = {
+                            onOpenPopupChange(null)
+                            entry.onClick()
+                        },
+                        onUnavailable = { reason -> showHint(reason) },
+                        modifier = if (index == 0) Modifier.focusRequester(firstRowFocus) else Modifier,
+                    )
+                }
+            }
         }
 
         // 瞬时提示：走同一条让位线
@@ -1150,7 +1139,7 @@ private fun RailActionCell(
 }
 
 /**
- * 「更多」那一枚：只管「开 / 合」—— 内容画在根层的浮层里（[RailMoreMenuHost]），不在这一格上。
+ * 「更多」那一枚：只管「开 / 合」—— 内容画在根层的弹窗卡里（[RailOverlayCard]），不在这一格上。
  *
  * 图标是**汉堡**（`Filled.Menu`）而不是竖三点（484 真机自验，用户裁决）：竖三点与悬浮底栏那枚
  * 「更多」（横三点）语义撞脸，同一屏出现两枚「点」读起来像同一个入口。
@@ -1181,134 +1170,6 @@ private fun RailMoreCell(
         cellModifier = Modifier.focusRequester(cellFocus),
         interaction = Modifier.railActionClick(onExpand),
     )
-}
-
-/**
- * 「更多」浮层：**贴侧轨内侧、底对齐让位线**，停靠边一换就镜像。
- *
- * - **不在侧轨本体上**：浮层贴着本体朝正文的那一侧（停右 → 本体左侧；停左 → 本体右侧），
- *   本体与正文都看得见 —— 之前那枚 Material 菜单是从「更多」那一格往左上长出来的一整块白底，
- *   正好把 ③ 段动作与握柄全盖住。
- * - **无大白底**：每一行是一枚独立的小浮层卡（图标牌 + 文字），行间留白；不画整块容器底。
- * - **带底色图标**：行首那枚图标牌与侧轨里的同一套（[RailChip]：功能色字形 + 同色 12% 圆角底）。
- * - **只拦点击、不压暗**：透明遮罩负责「点外面收起」，不遮正文（它不是组件页那种 modal 面板）。
- * - 条目超过可用高才滚；宽度由内容撑开（各行等宽），夹在 [RailMenuMinWidth] / [RailMenuMaxWidth] 之间。
- */
-@Composable
-private fun BoxScope.RailMoreMenuHost(
-    entries: List<RailMoreEntry>,
-    label: String,
-    side: RailSide,
-    bottomInset: Dp,
-    maxHeight: Dp,
-    reveal: RailRevealState,
-    interactive: Boolean,
-    onDismiss: () -> Unit,
-    onUnavailable: (String) -> Unit,
-) {
-    // 透明遮罩：点它只收浮层（退场期不接指针，否则会吃掉正文的触摸）。
-    // **不要水波纹**：它铺满整屏，默认的 indication 会在透明层上炸开一圈全屏涟漪。
-    Box(
-        Modifier
-            .fillMaxSize()
-            .then(
-                if (interactive) {
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    )
-                } else {
-                    Modifier
-                },
-            ),
-    )
-    val firstRowFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { firstRowFocus.requestFocus() } }
-    val origin = if (side == RailSide.Right) TransformOrigin(1f, 1f) else TransformOrigin(0f, 1f)
-    // 各行等宽：按**最宽的那句文案**量一次（`TextMeasurer` 与行里的 `Text` 同一套字号 / 字体 / 密度）。
-    // 不用 `IntrinsicSize` —— 行上有 `clip` / 阴影那一串修饰符，intrinsic 测量穿不过去会直接抛异常。
-    val measurer = rememberTextMeasurer()
-    val labelStyle = LocalTextStyle.current.merge(TextStyle(fontSize = RailMenuTextSize))
-    val menuDensity = LocalDensity.current
-    val labelsKey = entries.joinToString("\u0000") { it.label }
-    val menuWidth = remember(labelsKey, labelStyle, menuDensity) {
-        val widest = entries.maxOfOrNull { entry ->
-            measurer.measure(AnnotatedString(entry.label), style = labelStyle, maxLines = 1).size.width
-        } ?: 0
-        with(menuDensity) { widest.toDp() } +
-            RailMenuRowPadStart + RailChipSize + RailMenuRowIconGap + RailMenuRowPadEnd
-    }.coerceIn(RailMenuMinWidth, RailMenuMaxWidth)
-    Column(
-        Modifier
-            .align(if (side == RailSide.Right) Alignment.BottomEnd else Alignment.BottomStart)
-            .then(
-                if (side == RailSide.Right) Modifier.padding(end = RailWidth + RailMenuGap)
-                else Modifier.padding(start = RailWidth + RailMenuGap),
-            )
-            .padding(bottom = bottomInset)
-            .railBubbleLayer(reveal, origin)
-            .heightIn(max = maxHeight)
-            .verticalScroll(rememberScrollState())
-            .width(menuWidth)
-            .railPaneTitle(label),
-        verticalArrangement = Arrangement.spacedBy(RailMenuRowGap),
-    ) {
-        entries.forEachIndexed { index, entry ->
-            RailMenuRow(
-                entry = entry,
-                onDismiss = onDismiss,
-                onUnavailable = { reason -> onUnavailable(reason.ifBlank { entry.label }) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (index == 0) Modifier.focusRequester(firstRowFocus) else Modifier),
-            )
-        }
-    }
-}
-
-/** 浮层里的一行：一枚独立的小浮层卡（图标牌 + 文字）；不可用时不做成静默置灰，按下给原因。 */
-@Composable
-private fun RailMenuRow(
-    entry: RailMoreEntry,
-    onDismiss: () -> Unit,
-    onUnavailable: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier
-            .height(RailMenuRowHeight)
-            .cardShadow(CardShadowLevel.Float, RailMenuRowShape)
-            .background(Primer.BackgroundPrimary, RailMenuRowShape)
-            .border(RailSheetBorderWidth, Primer.Border, RailMenuRowShape)
-            .railActionClick {
-                if (entry.enabled) {
-                    onDismiss()
-                    entry.onClick()
-                } else {
-                    onUnavailable(entry.unavailableReason)
-                }
-            }
-            .railUnavailableReason(if (entry.enabled) "" else entry.unavailableReason)
-            .padding(start = RailMenuRowPadStart, end = RailMenuRowPadEnd),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RailChip(
-            icon = entry.icon,
-            tone = entry.tone,
-            selected = false,
-            dimmed = !entry.enabled,
-            contentDescription = null,
-        )
-        Spacer(Modifier.width(RailMenuRowIconGap))
-        Text(
-            entry.label,
-            fontSize = RailMenuTextSize,
-            color = if (entry.enabled) Primer.TextPrimary else Primer.TextTertiary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
 }
 
 // ───────────────────────── ① 握柄（居中固定，逐档返回） ─────────────────────────
