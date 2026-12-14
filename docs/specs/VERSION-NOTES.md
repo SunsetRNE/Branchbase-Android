@@ -447,6 +447,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:ui-kit:testDebugUnitTest` 107 条、`:app:testStandardDebugUnitTest` 1638 条 0 失败 1 skipped、
      `check-i18n.py --min-coverage 100` 通过。真机未验（RTL 界面只核了换算与纯函数）。**只 +1**：不动 `versionName`。
 
+㉟ **关翻译 / 清空 / 换目标语言不再让在途批次落地**（2026-12-14，versionCode 582）：在途那一批的结果回来时照样插译文 ——
+   清空后译文又长回来、换语言后插进旧语言的译文、关掉后还冒译文。现在脚本记代数（`state.gen`）：
+   关翻译 / 清空 / 换目标语言时 `bumpGen()`（队列清空、`inflight` 置回 false），批次回来时 `gen` 对不上就整批丢弃；
+   新一代不必等上一代那批回来。
+   - 钉子：`TranslateCoreScriptTest` 新增「换代后在途批次整批丢弃」。规范：`side-rail-design.md` §6.2.1 ⑦。
+   - 验证：`:translate:testDebugUnitTest` 214 条、`:app:testStandardDebugUnitTest` 1638 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过；另用一次性 node 脚本驱动真实的 `01-core.js` 验过基线落地 / 换代丢批 /
+     新一代立刻发这十条。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3551,7 +3560,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：581 → 424）
+## 三、`versionCode` 流水（当前：582 → 424）
+
+- **582**：**关翻译 / 清空 / 换目标语言不再让在途批次落地** —— 脚本按代数丢弃过期的在途批次。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉟。
 
 - **581**：**RTL 下握柄与本体同侧** —— 握柄的 `restX` 与 `railSideAfterDrag` 按布局方向换算。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉞。
 

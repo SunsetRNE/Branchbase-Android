@@ -61,6 +61,33 @@ class TranslateCoreScriptTest {
         assertTrue("02-dom.js 要导出 collect（核心层重收失败段用）", dom.contains("collect: collect,"))
     }
 
+    /**
+     * 582：关翻译 / 清空 / 换目标语言后，在途那一批回来时整批丢弃。
+     *
+     * 否则：清空后译文又长回来、换语言后插进旧语言的译文、关掉后还冒译文。
+     * 模块里没有 JS 运行时，这里钉源码结构；行为另用一次性 node 夹具验过（不进仓库）。
+     */
+    @Test
+    fun `换代后在途批次整批丢弃`() {
+        val js = coreScript()
+        assertTrue("脚本记着代数", js.contains("gen: 0,"))
+        assertTrue("发批时记下当时的代数", js.contains("var gen = state.gen;"))
+        assertTrue("回来时对不上就整批丢弃", js.contains("if (gen !== state.gen) return;"))
+        assertTrue(
+            "换代清队列与在途标记",
+            js.contains("function bumpGen() {") &&
+                js.contains("state.gen++;") &&
+                js.contains("state.queue = [];") &&
+                js.contains("state.inflight = false;"),
+        )
+        val boot = File("src/main/assets/translate/03-boot.js").readText()
+        assertEquals(
+            "关翻译 / 清空 / 换语言三处都要换代",
+            3,
+            Regex("""IT\.bumpGen\(\)""").findAll(boot).count(),
+        )
+    }
+
     @Test
     fun `中英两向仍走原判定`() {
         val js = coreScript()

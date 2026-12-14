@@ -70,6 +70,8 @@
     state.on = false;
     document.body.classList.remove('bb-tr-on');
     document.body.classList.remove('bb-tr-only');
+    // 582：换代 —— 在途那批回来时整批丢弃（关掉后还冒译文），队列也清
+    IT.bumpGen();
     // 565：失败过的段落要从 `seen` 里摘掉 —— 再次打开时它们要被重新扫描，而不是当成「已经翻过」
     IT.forgetFailed();
     IT.report();
@@ -110,6 +112,8 @@
     var next = String(code || 'zh-CN');
     if (next === state.to) return;
     state.to = next;
+    // 582：换代 —— 在途那批是按旧语言发的，回来时整批丢弃（否则插进来的是旧语言的译文）
+    IT.bumpGen();
     IT.dom.clear();
     IT.forgetFailed();
     refreshCandidates();
@@ -146,9 +150,8 @@
         IT.enqueue(IT.dom.scan(false));
         break;
       case 'clear':
-        // 队列里可能还压着「清空前收集到的段落」，一起丢掉，否则译文马上又长回来
-        state.queue = [];
-        state.emptyRuns = 0;
+        // 582：换代 —— 队列里压着的「清空前收集到的段落」和在途那一批都丢掉，否则译文马上又长回来
+        IT.bumpGen();
         IT.dom.clear();
         IT.forgetFailed();
         refreshCandidates();

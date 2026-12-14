@@ -61,6 +61,8 @@
     images: 0,
     codeRatio: 0,
     seq: 0,
+    // 582：代数。关翻译 / 清空 / 换目标语言时 +1；在途批次回来时对不上就整批丢弃。
+    gen: 0,
     callbacks: {},
     queue: [],
     // 572：原生下发的可见区间（页面文档坐标，CSS 像素）。WebView 的高度 = 整篇内容高度，
@@ -368,11 +370,15 @@
     if (!state.queue.length) { state.busy = false; report(); return; }
 
     var batch = state.queue.splice(0, BATCH);
+    var gen = state.gen;
     state.inflight = true;
     state.busy = true;
     report();
 
     requestTranslate(batch.map(function (x) { return x.text; }), function (results) {
+      // 582：这一批回来时已经换过代（关翻译 / 清空 / 换目标语言）→ 整批丢弃：
+      // 不插译文、不计数、不碰 inflight（新一代自己会再发）。
+      if (gen !== state.gen) return;
       state.inflight = false;
       var inserted = 0, failures = 0;
       for (var i = 0; i < batch.length; i++) {
@@ -455,6 +461,21 @@
     state.view = { top: t, bottom: b, known: true };
   }
 
+  /**
+   * 换代（582）：关翻译 / 清空 / 换目标语言时调用一次。
+   *
+   * 在途那一批的结果属于**上一代**：清空后又长回来、换语言后插进旧语言的译文、关掉后还冒译文，
+   * 都是它落地造成的。队列里剩下的也是上一代收集的，一起丢掉（`seen` 已复位，下次扫描会重收）。
+   * `inflight` 置回 false：新的一代不必等上一代那批回来（原生侧本来就串行）。
+   */
+  function bumpGen() {
+    state.gen++;
+    state.queue = [];
+    state.inflight = false;
+    state.busy = false;
+    state.emptyRuns = 0;
+  }
+
   /** 面板上的「重试」：清空熔断与队列计数，**先重收失败过的那几段**，再重新扫描当前视口。 */
   function retry() {
     state.emptyRuns = 0;
@@ -477,6 +498,7 @@
     enqueue: enqueue,
     retry: retry,
     forgetFailed: forgetFailed,
+    bumpGen: bumpGen,
     setViewport: setViewport,
     fail: fail,
     report: report,
