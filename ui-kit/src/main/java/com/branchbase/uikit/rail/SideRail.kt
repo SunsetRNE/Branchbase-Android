@@ -491,6 +491,8 @@ fun SideRail(
                 interactive = sheetVisible,
                 onClose = { onStageChange(railCloseSheet(stage)) },
                 onOpenSub = { subId -> onStageChange(railOpenSub(stage, subId)) },
+                // 子页里主动回组件页：与返回键 / 握柄同一条链路（退一层），只在真的开着子页时生效
+                onCloseSub = { if (stage is RailStage.SubSheet) onStageChange(railBack(stage)) },
                 // 退场期（depth < 2）不回头改状态：这时 `stage` 已经是收起 / 展开，
                 // 再写一次只会多一条日志、让宿主白转一圈
                 onDeclaredMissing = { if (depth >= 2) onStageChange(railCloseSheet(stage)) },

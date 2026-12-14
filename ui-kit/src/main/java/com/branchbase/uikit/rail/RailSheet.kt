@@ -66,6 +66,7 @@ internal fun BoxScope.RailSheetHost(
     interactive: Boolean,
     onClose: () -> Unit,
     onOpenSub: (String) -> Unit,
+    onCloseSub: () -> Unit,
     onDeclaredMissing: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -97,6 +98,7 @@ internal fun BoxScope.RailSheetHost(
     val scope = remember(availableHeight) { RailSheetScopeImpl(availableHeight) }
     SideEffect {
         scope.openSubHandler = onOpenSub
+        scope.closeSubHandler = onCloseSub
         scope.closeHandler = onClose
     }
 
@@ -148,9 +150,12 @@ internal fun BoxScope.RailSheetHost(
 private class RailSheetScopeImpl(override val availableHeight: Dp) : RailSheetScope {
 
     var openSubHandler: (String) -> Unit = {}
+    var closeSubHandler: () -> Unit = {}
     var closeHandler: () -> Unit = {}
 
     override fun openSub(subId: String) = openSubHandler.invoke(subId)
+
+    override fun closeSub() = closeSubHandler.invoke()
 
     override fun close() = closeHandler.invoke()
 }

@@ -6,12 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
@@ -23,11 +21,9 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +50,8 @@ import com.branchbase.uikit.rail.RailBadge
 import com.branchbase.uikit.rail.RailComponent
 import com.branchbase.uikit.rail.RailContribution
 import com.branchbase.uikit.rail.RailFixedItem
+import com.branchbase.uikit.rail.RailSheetScope
+import com.branchbase.uikit.rail.RailSubPage
 
 /**
  * 翻译宿主在当前页的声明；`null` = 这个宿主此刻不在场（没绑正文页 / 页面不活跃）。
@@ -197,8 +195,15 @@ private fun translateRailComponent(
         icon = BranchbaseIcons.Filled.Tune,
         label = strings.text(TranslateRailText.COMPONENT_SETTINGS),
         tone = TintRole.NEUTRAL,
-        subs = emptyList(),
-        content = { TranslateSettingsSheet(onCommand) },
+        // 目标语言十档：组件页里放不下分段控件，也不再弹独立窗口（563），改成组件页的子页
+        subs = listOf(
+            RailSubPage(
+                id = SUB_TARGET_LANGUAGE,
+                title = strings.text(TranslateRailText.LABEL_TARGET_LANGUAGE),
+                content = { TranslateTargetLanguageSub(onCommand) },
+            ),
+        ),
+        content = { TranslateSettingsSheet(this, onCommand) },
     )
 
     COMPONENT_ACTIONS -> RailComponent(
@@ -309,14 +314,15 @@ private fun TranslateDataSheet(snapshot: TranslatePageSnapshot, serviceLabel: St
 
 /** 「设置」组件页：显示方式 / 译文样式 / 目标语言 + 三枚开关（只留标签 + 开关，§4.12）。 */
 @Composable
-private fun TranslateSettingsSheet(onCommand: (command: String, arg: String) -> Unit) {
+private fun TranslateSettingsSheet(
+    scope: RailSheetScope,
+    onCommand: (command: String, arg: String) -> Unit,
+) {
     val strings = LocalTranslateRailStrings.current
     val context = LocalContext.current
     // 组件页自己的 tick：写完设置后重读一次（写盘本身不会触发重组）。
     var tick by remember { mutableIntStateOf(0) }
     val config = remember(tick) { TranslateSettings.read(context) }
-    // 目标语言从两档变十档（2026-12）：分段控件放不下，改成「当前值 + 弹窗」
-    var targetPickerOpen by remember { mutableStateOf(false) }
     // 与 ① 段开关同一条提示：关掉之后翻译那部分整体消失，要告诉用户怎么再开回来。
     val offNote = strings.text(TranslateRailText.NOTE_PAGE_TRANSLATION_OFF)
 
@@ -351,45 +357,7 @@ private fun TranslateSettingsSheet(onCommand: (command: String, arg: String) -> 
         RailPickerRow(
             label = strings.text(TranslateRailText.LABEL_TARGET_LANGUAGE),
             value = strings.languageLabel(config.target),
-        ) { targetPickerOpen = true }
-        if (targetPickerOpen) {
-            AlertDialog(
-                onDismissRequest = { targetPickerOpen = false },
-                title = { Text(strings.text(TranslateRailText.LABEL_TARGET_LANGUAGE)) },
-                text = {
-                    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                        TranslateLang.entries.forEach { lang ->
-                            ListItem(
-                                headlineContent = {
-                                    Text(
-                                        strings.languageLabel(lang.code),
-                                        fontSize = 14.sp,
-                                        color = Primer.TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                leadingContent = {
-                                    RadioButton(selected = config.target == lang.code, onClick = null)
-                                },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = Modifier.clickable {
-                                    TranslateSettings.setTarget(context, lang.code)
-                                    tick++
-                                    onCommand(TranslatePageCommands.TARGET, lang.code)
-                                    targetPickerOpen = false
-                                },
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { targetPickerOpen = false }) {
-                        Text(strings.text(TranslateRailText.ACTION_CANCEL), color = Primer.TextSecondary)
-                    }
-                },
-            )
-        }
+        ) { scope.openSub(SUB_TARGET_LANGUAGE) }
         RailSwitchRow(
             label = strings.text(TranslateRailText.LABEL_AUTO_TOGGLE),
             checked = config.enabled,
@@ -417,6 +385,50 @@ private fun TranslateSettingsSheet(onCommand: (command: String, arg: String) -> 
         }
     }
 }
+
+/**
+ * 「设置」组件页的子页：目标语言十档单选（563）。
+ *
+ * 此前是 `AlertDialog`（独立窗口，盖住侧轨与组件页）；现在开在组件页里，有自己的返回层级
+ * （返回键 / 握柄 / 点一项即回设置页）。十档在矮屏上放不下时在子页里滚。
+ */
+@Composable
+private fun RailSheetScope.TranslateTargetLanguageSub(onCommand: (command: String, arg: String) -> Unit) {
+    val strings = LocalTranslateRailStrings.current
+    val context = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    val target = remember(tick) { TranslateSettings.read(context).target }
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(TargetLanguageRowGap),
+    ) {
+        TranslateLang.entries.forEach { lang ->
+            ListItem(
+                headlineContent = {
+                    Text(
+                        strings.languageLabel(lang.code),
+                        fontSize = 14.sp,
+                        color = Primer.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingContent = { RadioButton(selected = target == lang.code, onClick = null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickable {
+                    TranslateSettings.setTarget(context, lang.code)
+                    tick++
+                    onCommand(TranslatePageCommands.TARGET, lang.code)
+                    // 点一项即生效并回设置页（与分段控件「点一下就换」同一条手感）
+                    closeSub()
+                },
+            )
+        }
+    }
+}
+
+/** 目标语言子页里两档之间的留白。 */
+private val TargetLanguageRowGap = 2.dp
 
 /** 「代码保护」条件件的组件页：只有那一枚开关（快捷入口）。 */
 @Composable

@@ -22,6 +22,9 @@ const val COMPONENT_IMAGES = "translate.images"
 const val COMPONENT_CODE_GUARD = "translate.code-guard"
 const val COMPONENT_SHARDS = "translate.shards"
 
+/** 组件页里的子页 id（「设置」组件页 → 目标语言十档，563）。 */
+const val SUB_TARGET_LANGUAGE = "translate.settings.target-language"
+
 /** ③ 动作段的动作 id（日志 key）。 */
 const val ACTION_RETRY = "retry"
 const val ACTION_CLEAR = "clear"

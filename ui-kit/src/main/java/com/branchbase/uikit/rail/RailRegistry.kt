@@ -111,6 +111,9 @@ data class RailSubPage(
 interface RailSheetScope {
     val availableHeight: Dp
     fun openSub(subId: String)
+
+    /** 关掉子页、回到组件页（子页里点一项即生效并回来用；返回键 / 握柄走同一条链路）。 */
+    fun closeSub()
     fun close()
 }
 

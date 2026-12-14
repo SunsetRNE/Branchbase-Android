@@ -163,6 +163,31 @@ class SideRailWiringTest {
     }
 
     @Test
+    fun `目标语言是组件页子页而不是弹窗`() {
+        // 563：翻译「设置」组件页的目标语言十档从 AlertDialog（独立窗口，盖住侧轨与组件页）
+        // 改成组件页的子页：点一项即生效并回设置页。
+        val translate = code(contributionPath)
+        assertFalse("翻译侧栏里不许再有独立窗口", translate.contains("AlertDialog("))
+        assertTrue(
+            "「设置」组件要声明目标语言子页",
+            translate.contains("RailSubPage(") &&
+                translate.contains("id = SUB_TARGET_LANGUAGE,") &&
+                translate.contains("content = { TranslateTargetLanguageSub(onCommand) },"),
+        )
+        assertTrue("选择行开子页", translate.contains("scope.openSub(SUB_TARGET_LANGUAGE)"))
+        assertTrue("点一项即生效并回设置页", translate.contains("closeSub()"))
+        val registry = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/RailRegistry.kt")
+        assertTrue("组件页作用域要有 closeSub", registry.contains("fun closeSub()"))
+        val sheet = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/RailSheet.kt")
+        assertTrue("子页的关闭要接回容器", sheet.contains("onCloseSub: () -> Unit,"))
+        val rail = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt")
+        assertTrue(
+            "容器里回组件页 = 退一层（与返回键 / 握柄同一条链路）",
+            rail.contains("onCloseSub = { if (stage is RailStage.SubSheet) onStageChange(railBack(stage)) },"),
+        )
+    }
+
+    @Test
     fun `页面切换与声明变化都会收起`() {
         val host = code(hostPath)
         assertTrue(

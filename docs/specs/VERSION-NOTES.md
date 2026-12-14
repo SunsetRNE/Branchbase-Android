@@ -297,6 +297,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:app:testStandardDebugUnitTest` 1625 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。
      真机未验。**只 +1**：不动 `versionName`。
 
+⑯ **目标语言从弹窗改成组件页子页**（2026-12-14，versionCode 563）：翻译「设置」组件页的**目标语言十档**从 `AlertDialog`
+   （独立窗口，盖住侧轨与组件页）改成组件页的子页（`translate.settings.target-language`）：点一项即生效并回设置页，
+   十档在矮屏上放不下时在子页里滚；返回键 / 握柄退一层回设置页。容器 `RailSheetScope` 加 `closeSub()`。
+   - 钉子：`SideRailWiringTest` 新增「目标语言是组件页子页而不是弹窗」。规范：`side-rail-design.md` §5.1 / §6.2.1 ⑤ ⑥ / §6.3。
+   - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:translate:testDebugUnitTest` 210 条、`:app:testStandardDebugUnitTest` 1626 条
+     0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3401,7 +3408,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：562 → 424）
+## 三、`versionCode` 流水（当前：563 → 424）
+
+- **563**：**目标语言从弹窗改成组件页子页** —— 翻译「设置」组件页的目标语言十档从 `AlertDialog` 改成组件页子页（点一项即生效并回设置页）；容器 `RailSheetScope` 加 `closeSub()`。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑯。
 
 - **562**：**「组织禁用复刻」弹层贴轨** —— Git 根层覆盖物里最后一个独立窗口换成根层自绘的贴轨模态弹窗卡；顺带修掉离开页面后弹层残留（`clear` / `absent` 连 `disabledReason` 一起清）。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑮。
 
