@@ -198,6 +198,18 @@ class GitWorkbenchWiringTest {
             "LIST_ONLY → 如实报无写权限 + 给「打开我的复刻」出口",
             flow.contains("ForkMode.LIST_ONLY") && flow.contains("action_open_my_fork"),
         )
+        // 562：原因弹层是根层自绘的贴轨弹窗卡（只有一句原因 + 一枚「取消」，不给假出口）
+        val overlays = source("src/main/java/com/branchbase/ui/repository/GitRailOverlays.kt")
+        assertTrue(
+            "原因弹层走贴轨弹窗卡",
+            overlays.contains("private fun BoxScope.GitRailDisabledCard(") && overlays.contains("modal = true,"),
+        )
+        assertFalse("Git 根层覆盖物里不许再有独立窗口", overlays.contains("AlertDialog("))
+        assertTrue(
+            "弹层是这一页的：离开仓库页后不许留在根层（原来会残留）",
+            memberBody(host, "internal fun clear(").contains("disabledReason = null") &&
+                memberBody(host, "internal fun absent(").contains("disabledReason = null"),
+        )
     }
 
     @Test

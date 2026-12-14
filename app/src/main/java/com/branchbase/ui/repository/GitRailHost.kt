@@ -205,8 +205,11 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
         if (deepLinkArmedToken == pageToken) deepLinkArmedToken = null
         // 在途的推送链路属于这一页：离开就停（取消语义已有，不会动远端）
         if (pushFlow?.pageToken == pageToken) pushFlow?.cancel()
-        // 提示条是这一页的话：离开仓库页后不许留在根层
-        if (owned) hint = null
+        // 提示条与「组织禁用复刻」弹层是这一页的：离开仓库页后不许留在根层
+        if (owned) {
+            hint = null
+            disabledReason = null
+        }
     }
 
     /**
@@ -223,7 +226,10 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
         }
         if (token == null || latestPage?.pageToken == token) latestPage = null
         if (token == null || pushFlow?.pageToken == token) pushFlow?.cancel()
-        if (owned) hint = null
+        if (owned) {
+            hint = null
+            disabledReason = null
+        }
     }
 
     /** 根层宿主取走深链接请求（取走即清，避免重复触发）。 */
@@ -242,14 +248,17 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
     }
 
     /**
-     * 此刻有没有**根层自绘的模态弹窗**开着（560 推送确认弹窗 / 561 改名弹窗）。
+     * 此刻有没有**根层自绘的模态弹窗**开着（560 推送确认弹窗 / 561 改名弹窗 / 562「组织禁用复刻」弹层）。
      *
      * 根层宿主据此做两件事：返回键先给它（[onModalBack]）、正文子树与侧轨本体一起让出读屏与焦点。
      */
     val modalOpen: Boolean
         get() {
-            val step = pushFlow?.step ?: return false
-            return step is GitRailPushFlow.Step.Confirm || step is GitRailPushFlow.Step.Rename
+            if (disabledReason != null) return true
+            return when (pushFlow?.step) {
+                is GitRailPushFlow.Step.Confirm, is GitRailPushFlow.Step.Rename -> true
+                else -> false
+            }
         }
 
     /**
@@ -258,6 +267,10 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
      * 请求在途（`busy`）时**只吞不关** —— 关了就停不下来，与「点外面 / 取消按钮在途时不生效」同一条。
      */
     internal fun onModalBack(): Boolean {
+        if (disabledReason != null) {
+            dismissDisabled()
+            return true
+        }
         val flow = pushFlow ?: return false
         val step = flow.step
         if (step !is GitRailPushFlow.Step.Confirm && step !is GitRailPushFlow.Step.Rename) return false

@@ -154,6 +154,12 @@ class SideRailWiringTest {
             "在途时只吞不关",
             backBody.contains("if (!flow.busy) flow.cancel()") && backBody.contains("return true"),
         )
+        // 562：「组织禁用复刻」弹层也算模态弹窗；Git 根层覆盖物里不再有独立窗口。
+        assertTrue("禁用复刻弹层也要被返回键先接到", gitHost.contains("if (disabledReason != null) return true"))
+        assertFalse(
+            "Git 根层覆盖物里不许再有独立窗口",
+            code("src/main/java/com/branchbase/ui/repository/GitRailOverlays.kt").contains("AlertDialog("),
+        )
     }
 
     @Test

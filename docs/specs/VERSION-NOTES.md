@@ -287,6 +287,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:app:testStandardDebugUnitTest` 1625 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。
      真机未验：改名弹窗的键盘让位。**只 +1**：不动 `versionName`。
 
+⑮ **「组织禁用复刻」弹层贴轨**（2026-12-14，versionCode 562）：Git 根层覆盖物里的最后一个独立窗口 ——
+   「组织禁用复刻」的原因弹层从 `AlertDialog` 换成根层自绘的贴轨弹窗卡 `RailOverlayCard(modal = true)`：
+   一句原因 + 一枚「取消」，**不给假出口**，逐字不变；返回键与读屏隔离与前两个弹窗同一条。
+   - **顺带修掉「离开页面后弹层残留」**：`GitRailHost.clear` / `absent` 现在连 `disabledReason` 一起清
+     （原来只清提示条，弹层会留在根层、压在新页面上）。
+   - 钉子：`GitWorkbenchWiringTest` 的「组织禁用复刻时不弹 fork 框只给原因」加三条；`SideRailWiringTest` 的模态那条加
+     `if (disabledReason != null) return true` 与「Git 根层覆盖物里不许再有独立窗口」。规范：`side-rail-design.md` §6.2.1 ⑥ / §6.3。
+   - 验证：`:app:testStandardDebugUnitTest` 1625 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。
+     真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3391,7 +3401,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：561 → 424）
+## 三、`versionCode` 流水（当前：562 → 424）
+
+- **562**：**「组织禁用复刻」弹层贴轨** —— Git 根层覆盖物里最后一个独立窗口换成根层自绘的贴轨模态弹窗卡；顺带修掉离开页面后弹层残留（`clear` / `absent` 连 `disabledReason` 一起清）。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑮。
 
 - **561**：**改名弹窗贴轨** —— 改名弹窗从 `AlertDialog` 换成根层自绘的贴轨模态弹窗卡（带输入框，键盘让位交给根宿主）；返回键与读屏隔离与确认弹窗同一条。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑭。
 
