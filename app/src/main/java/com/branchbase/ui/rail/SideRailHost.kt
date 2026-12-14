@@ -24,6 +24,7 @@ import com.branchbase.ui.navigation.InterceptingBackHandler
 import com.branchbase.ui.navigation.hiddenLayerIsolation
 import com.branchbase.ui.profile.addressLabelRes
 import com.branchbase.ui.repository.GitRailContribution
+import com.branchbase.ui.repository.GitRailOverlays
 import com.branchbase.ui.repository.LocalGitRailHost
 import com.branchbase.ui.repository.rememberGitRailHost
 import com.branchbase.ui.translate.AppTranslateRailStrings
@@ -72,8 +73,9 @@ fun SideRailHost(
     // `LocalTranslateRailStrings.current`，Provider 放在调用点之后只覆盖它自己的子树 → 一开翻译就崩。
     CompositionLocalProvider(LocalTranslateRailStrings provides AppTranslateRailStrings) {
         var stage by remember { mutableStateOf<RailStage>(RailStage.Collapsed) }
-        // 「更多」浮层的开合（容器不接返回键：返回键先收浮层、再退侧轨，所以这一份必须住在宿主）
-        var moreOpen by remember { mutableStateOf(false) }
+        // 弹窗浮层的开合（容器不接返回键：返回键先收弹窗、再退侧轨，所以这一份必须住在宿主）。
+        // 同一时刻只开一个：状态牌浮层 / 二级展开 / 「更多」共用这一份（`RailOverlayId`）。
+        var openPopup by remember { mutableStateOf<String?>(null) }
         // 停靠边：进程级 state（设置页写它、这里读它）+ 落盘，与「设置 → 侧边工作栏 → 停靠边」同一份。
         // 读 state 而不是首次组合读一次 prefs —— 否则设置页改了同一进程内不生效。
         // 484：纵向位置没了（握柄固定在可用区的垂直中线），所以不再有 yFraction。
@@ -109,6 +111,12 @@ fun SideRailHost(
         val gitRailHost = rememberGitRailHost()
         val gitContribution = GitRailContribution(gitRailHost)
 
+        // Git 的根层覆盖物（提示条 + 推送链路的确认 / 改名弹窗 + 「组织禁用复刻」弹层）。
+        // 556：它从 `GitRailContribution` 里拆出来，由宿主自己调 —— 这一步只换落点、不换层序（仍在
+        // 正文那一层**之前**组合，所以提示条暂时仍被正文盖住，行为逐字不变），559 才经 `hostOverlay`
+        // 槽挪到侧轨旁、画到正文之上。弹窗是独立窗口（`AlertDialog`），不受层序影响。
+        GitRailOverlays(gitRailHost)
+
         // 一条侧栏、两个宿主共存：按注册顺序（翻译在前、Git 在后）合并，容器自己跨宿主去重（§7.6）。
         val contributions = listOfNotNull(translateContribution, gitContribution)
 
@@ -122,7 +130,7 @@ fun SideRailHost(
         LaunchedEffect(pageToken) {
             pendingDeepLink = gitRailHost.consumeDeepLink()?.componentId
             stage = RailStage.Collapsed
-            moreOpen = false
+            openPopup = null
         }
         // 兜底：同一页上重复深链接（页面身份没变，只有深链接序号变了）。
         LaunchedEffect(gitRailHost.deepLink?.seq) {
@@ -171,16 +179,17 @@ fun SideRailHost(
                         }
                     },
                     moreLabel = stringResource(R.string.action_more),
-                    moreOpen = moreOpen,
-                    onMoreOpenChange = { moreOpen = it },
+                    openPopup = openPopup,
+                    onOpenPopupChange = { openPopup = it },
                     onLog = { event -> Logger.ui(railLogMessage(event), SIDE_RAIL_LOG_TAG) },
                 )
             }
         }
         // 根层只挂这一个返回处理器：Collapsed 时不拦，交给页面自己的链路。
         //
-        // 浮层开着时**先收浮层**（`moreOpen = false`），再按深度退侧轨 —— 与组件页开着时先退组件页同一条口径：
-        // 浮层是根层自绘的一层（不是独立窗口），返回键到不了它，只能在这里先判。
+        // 弹窗开着时**先收弹窗**（`openPopup = null`），再按深度退侧轨 —— 与组件页开着时先退组件页同一条口径：
+        // 弹窗是根层自绘的一层（不是独立窗口），返回键到不了它，只能在这里先判。
+        // `enabled` 把「有弹窗开着」算进去：弹窗打开那一刻才注册，排在页面处理器之后（优先级最高）。
         //
         // **必须用 `InterceptingBackHandler`（启用那一刻才注册），不能用 `PageBackHandler`**
         // （485 真机复验修）：`OnBackPressedDispatcher` 的优先级是注册顺序，而这一层在应用启动
@@ -189,9 +198,9 @@ fun SideRailHost(
         // `content()` 之后组合」，但那一刻 `content()` 里只有首页，救不了）。`reRegisterKey = stage`
         // 让组件页 / 子页打开时重新注册一次，保持排在最后。详见 `InterceptingBackHandler` 的 KDoc。
         InterceptingBackHandler(
-            enabled = railDepth(stage) > 0,
+            enabled = railDepth(stage) > 0 || openPopup != null,
             reRegisterKey = stage,
-        ) { if (moreOpen) moreOpen = false else stage = railBack(stage) }
+        ) { if (openPopup != null) openPopup = null else stage = railBack(stage) }
         }
     }
 }

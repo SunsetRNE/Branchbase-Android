@@ -43,7 +43,6 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -151,11 +150,6 @@ internal val RailStatusBadgeNudgeX = 6.dp
 internal val RailStatusBadgeNudgeY = (-6).dp
 internal val RailStatusBadgeTextSize = 9.sp
 
-/** 状态浮层里的状态行。 */
-internal val RailStatusLinePadding = 16.dp
-internal val RailStatusLineGap = 6.dp
-internal val RailStatusLineSize = 13.sp
-
 /** 收起态握柄上的徽标。 */
 internal val RailBadgeSize = 6.dp
 internal val RailBadgeGap = 2.dp
@@ -247,12 +241,15 @@ internal fun railBodyShape(side: RailSide, layoutDirection: LayoutDirection): Ro
  * 两区各占一半可用高、互不挤压：一个宿主撤声明或置灰，另一个宿主的图标**不会上浮**。
  * ① 段原先那枚「收起」叉已删 —— 握柄是唯一的「展开 / 退一步」出口（另一条是系统返回键）。
  *
- * ## 「更多」浮层（不在侧轨本体里）
+ * ## 弹窗浮层（不在侧轨本体里）
  *
- * 「更多」的内容**不画在侧轨本体上**：它是一层**贴轨、底对齐让位线**的浮层 —— 停右就贴在本体左侧、
- * 停左就镜像（[RailMoreMenuHost]）。每一行是一枚**独立的小浮层卡**（图标牌 + 文字），**没有整块白底**；
- * 浮层开着时侧轨本体与正文照常看得见。浮层的开合状态由**宿主**持有（[moreOpen] / [onMoreOpenChange]），
- * 因为返回键要先收浮层、再退侧轨，而容器不接返回键。
+ * 状态牌浮层、二级展开与「更多」的内容**不画在侧轨本体上**：它们是**贴轨、对齐让位线**的根层浮层卡
+ * （[RailOverlayCard]，停右就贴在本体左侧、停左就镜像）—— 弹窗不再盖住侧轨本体。浮层开着时侧轨本体与
+ * 正文照常看得见，点侧轨任意处先收浮层。开合状态由**宿主**持有（[openPopup] / [onOpenPopupChange]，
+ * 同一时刻只开一个），因为返回键要先收浮层、再退侧轨，而容器不接返回键。
+ *
+ * 宿主自己的根层覆盖物（Git 的提示条与推送弹窗）走 [hostOverlay] 槽：容器量好几何交给它，
+ * 它画在最上层（压在本体、握柄、组件页之上）。
  *
  * ## 根层穿透
  *
@@ -272,9 +269,12 @@ internal fun railBodyShape(side: RailSide, layoutDirection: LayoutDirection): Ro
  * @param bottomReserved 底部让位高度（宿主从根层读到的实测值）。
  * @param handleLabel 握柄的读屏名，**逐档**给（收起 / 展开 / 组件页 / 子页各一句；必填：容器无资源类）。
  * @param moreLabel ③ 段「更多」那一枚的读屏名（**必填**，同上）。
- * @param moreOpen 「更多」浮层此刻开没开（**宿主持有**：返回键要先收浮层、再退侧轨，容器不接返回键）。
- * @param onMoreOpenChange 浮层开 / 合（宿主写自己的 state）。
+ * @param openPopup 此刻开着哪一枚弹窗（[RailOverlayId]；`null` = 都没开）。**宿主持有**：返回键要先收弹窗、
+ *   再退侧轨，容器不接返回键。
+ * @param onOpenPopupChange 弹窗开 / 合（宿主写自己的 state）。
  * @param onLog 事件回调（宿主落盘）。
+ * @param hostOverlay 宿主的根层覆盖物槽（Git 的提示条与推送弹窗）：容器量好 [RailOverlayGeometry] 交给它，
+ *   画在根 Box 的最后（最上层）。
  */
 @Composable
 fun SideRail(
@@ -286,9 +286,10 @@ fun SideRail(
     bottomReserved: Dp,
     handleLabel: @Composable (RailStage) -> String,
     moreLabel: String,
-    moreOpen: Boolean,
-    onMoreOpenChange: (Boolean) -> Unit,
+    openPopup: String? = null,
+    onOpenPopupChange: (String?) -> Unit = {},
     onLog: (RailLogEvent) -> Unit = {},
+    hostOverlay: @Composable BoxScope.(RailOverlayGeometry) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // 防御性归一：选中的组件已不在声明里 → 收起组件页（宿主只管页面切换、返回键、让位与日志）
@@ -347,13 +348,20 @@ fun SideRail(
     val bodyVisible = depth >= 1
     val sheetVisible = depth >= 2
 
-    // ── 「更多」浮层：只在本体展开、且确实有条目时才画（宿主持有开合状态） ──
-    val menuVisible = moreOpen && bodyVisible && moreEntries.isNotEmpty()
+    // ── 弹窗浮层：只在本体展开、且那一枚真的有内容时才画（宿主持有开合状态） ──
+    val menuVisible = openPopup == RailOverlayId.MORE && bodyVisible && moreEntries.isNotEmpty()
     // 侧轨收起 / 条目全没了：浮层不能悬在空气里，状态交回宿主（它那边才知道该不该继续拦返回键）
-    LaunchedEffect(menuVisible) {
-        if (moreOpen && !menuVisible) onMoreOpenChange(false)
+    LaunchedEffect(openPopup, menuVisible) {
+        if (openPopup == RailOverlayId.MORE && !menuVisible) onOpenPopupChange(null)
     }
     val menuReveal = rememberRailReveal(visible = menuVisible, durationMs = railCellFadeMs())
+
+    val statusItem = fixedItems.filterIsInstance<RailFixedItem.Status>().firstOrNull()
+    val statusVisible = openPopup == RailOverlayId.STATUS && bodyVisible && statusItem != null
+    LaunchedEffect(openPopup, statusVisible) {
+        if (openPopup == RailOverlayId.STATUS && !statusVisible) onOpenPopupChange(null)
+    }
+    val statusReveal = rememberRailReveal(visible = statusVisible, durationMs = railCellFadeMs())
 
     // ── 不可用项的瞬时提示（点击必须有事发生，不做成静默的死按钮） ──
     // tick 作键：同一句原因连点两次也要重新计时（值不变时以 hint 作键不会重启 effect）
@@ -466,6 +474,16 @@ fun SideRail(
         val containerHeightPx = with(density) { containerHeight.toPx() }
         val topInsetPx = with(density) { topInset.toPx() }
         val bottomInsetPx = with(density) { bottomInset.toPx() }
+        // 弹窗浮层卡与宿主覆盖物共用的几何（容器量一次，宿主不自己量）。
+        val geometry = RailOverlayGeometry(
+            side = dock.side,
+            railWidth = RailWidth,
+            gap = RailMenuGap,
+            topInset = topInset,
+            bottomInset = bottomInset,
+            containerWidth = containerWidth,
+            containerHeight = containerHeight,
+        )
         val bodyTravelPx = with(density) { RailWidth.toPx() } * (if (dock.side == RailSide.Right) 1f else -1f)
         // 握柄固定在可用区（状态栏之下 ↔ 让位线之上）的垂直中线
         val handleCenterYpx = (topInsetPx + (containerHeightPx - bottomInsetPx)) / 2f
@@ -514,6 +532,8 @@ fun SideRail(
                     focusRequesters = focusRequesters,
                     onSelect = { component -> onStageChange(railSelect(stage, component.id)) },
                     onUnavailable = { reason -> showHint(reason) },
+                    openPopup = openPopup,
+                    onOpenPopupChange = onOpenPopupChange,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.height(RailHandleHitHeight))
@@ -521,8 +541,8 @@ fun SideRail(
                     slots = actionLayout.slots,
                     moreEntries = moreEntries,
                     moreLabel = moreLabel,
-                    moreOpen = moreOpen,
-                    onMoreOpen = { onMoreOpenChange(true) },
+                    moreOpen = openPopup == RailOverlayId.MORE,
+                    onMoreOpen = { onOpenPopupChange(RailOverlayId.MORE) },
                     interactive = bodyVisible,
                     background = railBackground,
                     onUnavailable = { reason -> showHint(reason) },
@@ -549,6 +569,41 @@ fun SideRail(
             onLog = onLog,
         )
 
+        // 状态牌浮层：贴轨、顶对齐让位线（状态牌在 ① 段），不盖住侧轨本体。
+        // 退场期仍按最后一次的浮层内容画（`statusReveal.composed`），播完才摘。
+        if (statusVisible || statusReveal.composed) {
+            statusItem?.let { item ->
+                RailOverlayCard(
+                    geometry = geometry,
+                    anchor = RailOverlayAnchor.Top,
+                    paneTitle = item.label,
+                    onDismiss = { onOpenPopupChange(null) },
+                    interactive = statusVisible,
+                    modifier = Modifier.railBubbleLayer(
+                        statusReveal,
+                        geometry.transformOrigin(RailOverlayAnchor.Top),
+                    ),
+                ) {
+                    item.lines.forEachIndexed { index, line ->
+                        RailOverlayTextRow(line, divider = index != 0)
+                    }
+                    if (item.actionLabel.isNotBlank()) {
+                        RailOverlayRow(
+                            icon = item.actionIcon ?: BranchbaseIcons.Filled.Settings,
+                            tone = item.tone,
+                            name = item.actionLabel,
+                            onClick = {
+                                onOpenPopupChange(null)
+                                item.onAction()
+                            },
+                            divider = item.lines.isNotEmpty(),
+                            chevron = true,
+                        )
+                    }
+                }
+            }
+        }
+
         // 「更多」浮层：贴轨、底对齐让位线；**画在提示条之前** —— 浮层里按下不可用的项要给原因，
         // 提示条必须压在浮层上面（同一块区域，先画的会被后画的盖住）
         if (menuVisible || menuReveal.composed) {
@@ -560,7 +615,7 @@ fun SideRail(
                 maxHeight = (containerHeight - topInset - bottomInset).coerceAtLeast(0.dp),
                 reveal = menuReveal,
                 interactive = menuVisible,
-                onDismiss = { onMoreOpenChange(false) },
+                onDismiss = { onOpenPopupChange(null) },
                 onUnavailable = { reason -> showHint(reason) },
             )
         }
@@ -589,6 +644,9 @@ fun SideRail(
                 Text(hintText, color = Primer.OnEmphasis, fontSize = RailHintTextSize)
             }
         }
+
+        // 宿主的根层覆盖物（Git 的提示条与推送弹窗）：几何由容器量好，画在最上层。
+        hostOverlay(geometry)
     }
 }
 
@@ -726,6 +784,8 @@ private fun RailTopZone(
     focusRequesters: MutableMap<String, FocusRequester>,
     onSelect: (RailComponent) -> Unit,
     onUnavailable: (String) -> Unit,
+    openPopup: String?,
+    onOpenPopupChange: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ids = components.map { it.id }
@@ -751,7 +811,14 @@ private fun RailTopZone(
 
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         // 固定件**不随组件滚**（「我是谁、现在什么状态」永远看得见）；组件区吃掉剩下的高度
-        fixedItems.forEach { item -> RailFixedCell(item = item, interactive = interactive) }
+        fixedItems.forEach { item ->
+            RailFixedCell(
+                item = item,
+                interactive = interactive,
+                openPopup = openPopup,
+                onOpenPopupChange = onOpenPopupChange,
+            )
+        }
         // 渐隐必须挂在 `verticalScroll` **外层**：挂在里面时 `size` 是内容高度，渐隐画在内容末尾而不是可视区末尾
         // （481 的 bug：可视区底边那枚图标被硬裁成几像素，读起来像一粒黑点）。
         Column(
@@ -785,7 +852,12 @@ private fun RailTopZone(
 
 /** 固定件：开关型读「开 / 关」（关着也留着，置灰）；状态牌点按弹浮层。 */
 @Composable
-private fun RailFixedCell(item: RailFixedItem, interactive: Boolean) {
+private fun RailFixedCell(
+    item: RailFixedItem,
+    interactive: Boolean,
+    openPopup: String?,
+    onOpenPopupChange: (String?) -> Unit,
+) {
     when (item) {
         is RailFixedItem.Switch -> {
             RailChipCell(
@@ -798,20 +870,32 @@ private fun RailFixedCell(item: RailFixedItem, interactive: Boolean) {
                 interaction = Modifier.railSwitch(item.checked, item.onCheckedChange),
             )
         }
-        is RailFixedItem.Status -> RailStatusCell(item = item, interactive = interactive)
+        is RailFixedItem.Status -> RailStatusCell(
+            item = item,
+            interactive = interactive,
+            expanded = openPopup == RailOverlayId.STATUS,
+            onExpand = { onOpenPopupChange(RailOverlayId.STATUS) },
+        )
     }
 }
 
 /**
  * 状态牌：语义色图标牌 + 角标计数；点按弹一层浮层（状态行 + 一枚主动作）。
  *
- * 读屏：整格合并成一个节点、读 [RailFixedItem.Status.description]；牌里的图标、角标与浮层里的
- * 状态行是纯装饰（完整状态由读屏名给出，不让读屏把同一件事念两遍）。
+ * 浮层画在根层的弹窗卡里（[RailOverlayCard]，贴轨、顶对齐让位线），不在这一格上 ——
+ * `DropdownMenu` 是独立窗口，从这一格往右下长出来会把 ② 段与握柄全盖住（556）。
+ *
+ * 读屏：整格合并成一个节点、读 [RailFixedItem.Status.description]；牌里的图标与角标是纯装饰
+ * （完整状态由读屏名给出，不让读屏把同一件事念两遍）。浮层里的状态行在弹窗卡里，是另一层可读文字。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RailStatusCell(item: RailFixedItem.Status, interactive: Boolean) {
-    var overlayOpen by remember { mutableStateOf(false) }
+private fun RailStatusCell(
+    item: RailFixedItem.Status,
+    interactive: Boolean,
+    expanded: Boolean,
+    onExpand: () -> Unit,
+) {
     // NEUTRAL 这一档只用于「此刻不适用」（不是本地仓库模式 / 本地仓库不存在）→ 置灰
     val dimmed = item.tone == TintRole.NEUTRAL
     Box(
@@ -819,14 +903,14 @@ private fun RailStatusCell(item: RailFixedItem.Status, interactive: Boolean) {
             .size(RailWidth, RailCellHeight)
             .clip(RailCellShape)
             .railDescription(item.description)
-            .then(if (interactive) Modifier.railActionClick { overlayOpen = true } else Modifier),
+            .then(if (interactive) Modifier.railActionClick(onExpand) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.railDecorative().size(RailChipSize)) {
             RailChip(
                 icon = item.icon,
                 tone = item.tone,
-                selected = overlayOpen,
+                selected = expanded,
                 dimmed = dimmed,
                 contentDescription = null,
             )
@@ -840,41 +924,6 @@ private fun RailStatusCell(item: RailFixedItem.Status, interactive: Boolean) {
                 ) {
                     Text(item.badge, fontSize = RailStatusBadgeTextSize)
                 }
-            }
-        }
-        DropdownMenu(expanded = overlayOpen, onDismissRequest = { overlayOpen = false }) {
-            item.lines.forEach { line ->
-                Text(
-                    line,
-                    modifier = Modifier.padding(
-                        horizontal = RailStatusLinePadding,
-                        vertical = RailStatusLineGap,
-                    ),
-                    color = Primer.TextSecondary,
-                    fontSize = RailStatusLineSize,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (item.actionLabel.isNotBlank()) {
-                if (item.lines.isNotEmpty()) HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text(item.actionLabel) },
-                    leadingIcon = item.actionIcon?.let { icon ->
-                        {
-                            Icon(
-                                icon,
-                                contentDescription = null,
-                                tint = item.tone.color(),
-                                modifier = Modifier.size(RailIconSize),
-                            )
-                        }
-                    },
-                    onClick = {
-                        overlayOpen = false
-                        item.onAction()
-                    },
-                )
             }
         }
     }

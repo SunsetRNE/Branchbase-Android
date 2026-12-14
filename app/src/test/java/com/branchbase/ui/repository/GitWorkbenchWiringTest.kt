@@ -50,6 +50,8 @@ class GitWorkbenchWiringTest {
         "src/main/java/com/branchbase/ui/repository/FileHistoryModels.kt",
         "src/main/java/com/branchbase/ui/repository/GitRailHost.kt",
         "src/main/java/com/branchbase/ui/repository/GitRailContribution.kt",
+        // 556：根层覆盖物（提示条 + 弹窗）拆出来单独一个文件，同样接受「零 git 写操作」的扫描。
+        "src/main/java/com/branchbase/ui/repository/GitRailOverlays.kt",
     )
 
     /** `:ui-kit` 的侧栏容器（目录级：容器文件名由 A 定，钉子不写死）。 */

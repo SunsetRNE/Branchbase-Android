@@ -89,7 +89,8 @@ class FloatingLayeringTest {
         // 贴底抽屉（GitWorkbenchSheet）已删除：它那份 `barReserved` / `NonFloatingSheetGap`
         // 随载体一起退场（侧栏在根层，让位由容器读同一个 `LocalFloatingBarReservedHeight`）。
         // 留在根层的 Git 覆盖物是**提示条**（无写权限提示 / 推拉结果），它不许写死 dp。
-        val rail = code("src/main/java/com/branchbase/ui/repository/GitRailContribution.kt")
+        // 556：提示条从 `GitRailContribution.kt` 搬到 `GitRailOverlays.kt`（由根层宿主自己调）。
+        val rail = code("src/main/java/com/branchbase/ui/repository/GitRailOverlays.kt")
         assertTrue(
             "提示条必须读壳子实测的让位高度（与侧栏 / 组件页同一条让位线）",
             rail.contains("LocalFloatingBarReservedHeight.current"),

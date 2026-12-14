@@ -110,12 +110,12 @@ class SideRailWiringTest {
             Regex("""InterceptingBackHandler\(""").findAll(host).count(),
         )
         assertTrue(
-            "返回键必须按深度收敛：enabled = railDepth(stage) > 0；「更多」浮层开着时先收浮层、再退侧轨" +
-                "（浮层是根层自绘的一层、不是独立窗口，返回键到不了它）",
+            "返回键必须按深度收敛：enabled = railDepth(stage) > 0；弹窗浮层开着时先收弹窗、再退侧轨" +
+                "（弹窗是根层自绘的一层、不是独立窗口，返回键到不了它）",
             host.contains("InterceptingBackHandler(") &&
-                host.contains("enabled = railDepth(stage) > 0,") &&
+                host.contains("enabled = railDepth(stage) > 0 || openPopup != null,") &&
                 host.contains("reRegisterKey = stage,") &&
-                host.contains("{ if (moreOpen) moreOpen = false else stage = railBack(stage) }"),
+                host.contains("{ if (openPopup != null) openPopup = null else stage = railBack(stage) }"),
         )
         assertFalse(
             "宿主不许裸用 BackHandler（绕过 LocalPageActive）",
@@ -505,6 +505,7 @@ class SideRailWiringTest {
     // ── ⑨ 「更多」浮层（2026-12-08）：贴轨不盖轨、无大白底、带底色图标 ───────────
 
     private val containerPath = "../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt"
+    private val overlayPath = "../ui-kit/src/main/java/com/branchbase/uikit/rail/RailOverlay.kt"
 
     /** 容器里某一段（从 [from] 到下一个 `private fun` 之前）的代码。 */
     private fun segment(rail: String, from: String): String {
@@ -515,21 +516,54 @@ class SideRailWiringTest {
     }
 
     @Test
-    fun `更多浮层的开合状态由宿主持有`() {
+    fun `弹窗浮层的开合状态由宿主持有`() {
         val host = code(hostPath)
         assertTrue(
-            "浮层开合必须住在宿主（容器不接返回键，返回键先收浮层、再退侧轨）",
-            host.contains("var moreOpen by remember { mutableStateOf(false) }") &&
-                host.contains("moreOpen = moreOpen,") &&
-                host.contains("onMoreOpenChange = { moreOpen = it },"),
+            "弹窗开合必须住在宿主（容器不接返回键，返回键先收弹窗、再退侧轨；同一时刻只开一个）",
+            host.contains("var openPopup by remember { mutableStateOf<String?>(null) }") &&
+                host.contains("openPopup = openPopup,") &&
+                host.contains("onOpenPopupChange = { openPopup = it },"),
         )
-        assertTrue("换页 / 离开宿主页时浮层也要收起", host.contains("moreOpen = false"))
+        assertTrue("换页 / 离开宿主页时弹窗也要收起", host.contains("openPopup = null"))
         val rail = code(containerPath)
         assertTrue(
-            "容器必须声明这两个参数并渲染浮层",
-            rail.contains("moreOpen: Boolean,") &&
-                rail.contains("onMoreOpenChange: (Boolean) -> Unit,") &&
-                rail.contains("RailMoreMenuHost("),
+            "容器必须声明这两个参数并渲染弹窗",
+            rail.contains("openPopup: String? = null,") &&
+                rail.contains("onOpenPopupChange: (String?) -> Unit = {},") &&
+                rail.contains("RailMoreMenuHost(") &&
+                rail.contains("RailOverlayCard("),
+        )
+    }
+
+    /**
+     * 状态牌浮层（556）：贴轨的根层弹窗卡，不再是 Material 菜单。
+     *
+     * `DropdownMenu` 是独立窗口，从那一格往右下长出一整块白底，把 ② 段与握柄全盖住。
+     */
+    @Test
+    fun `状态牌浮层贴轨且不再挂 Material 菜单`() {
+        val rail = code(containerPath)
+        assertFalse(
+            "状态牌浮层不再是 DropdownMenu（独立窗口，盖住侧轨本体）",
+            segment(rail, "private fun RailStatusCell(").contains("DropdownMenu("),
+        )
+        val overlay = code(overlayPath)
+        assertTrue(
+            "弹窗卡必须贴侧轨内侧（留白 = railWidth + gap，不写死 dp）",
+            overlay.contains("Modifier.padding(end = geometry.railWidth + geometry.gap)") &&
+                overlay.contains("Modifier.padding(start = geometry.railWidth + geometry.gap)"),
+        )
+        assertTrue(
+            "弹窗卡面：白面 + 1dp 描边 + Float 档阴影（branchbase-style §2.5）",
+            overlay.contains(".cardShadow(CardShadowLevel.Float, RailOverlayShape)") &&
+                overlay.contains("Primer.BackgroundPrimary") &&
+                overlay.contains("Primer.Border"),
+        )
+        val rowBody = overlay.substringAfter("fun RailOverlayRow(")
+        assertTrue(
+            "弹窗行按设置页硬参数：48dp 最小高 + TintChip 图标牌",
+            rowBody.contains("defaultMinSize(minHeight = RailOverlayRowMinHeight)") &&
+                rowBody.contains("TintChip("),
         )
     }
 

@@ -109,6 +109,8 @@ class I18nUiTextTest {
         "src/main/java/com/branchbase/ui/repository/RepoRelation.kt",
         // 482：Git 侧栏宿主 / 推送链路 / A 链路运行器（用户可见文案全部走资源；日志串是固定中文，不在这份清单里）
         "src/main/java/com/branchbase/ui/repository/GitRailContribution.kt",
+        // 556：根层覆盖物（提示条 + 弹窗）从贡献声明里拆出来单独一个文件。
+        "src/main/java/com/branchbase/ui/repository/GitRailOverlays.kt",
         "src/main/java/com/branchbase/ui/repository/GitRailHost.kt",
         "src/main/java/com/branchbase/ui/repository/GitRailPushFlow.kt",
         "src/main/java/com/branchbase/ui/repository/LocalRepoPushPull.kt",

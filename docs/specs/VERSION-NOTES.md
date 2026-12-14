@@ -219,6 +219,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    代码注释、测试消息与现行规范（`modules-design.md`、`side-rail-design.md`）里对当前名称的称呼一并更新，
    历史条目与原型不动。门禁 `check-i18n.py --min-coverage 100` 通过。**只 +1**：不动 `versionName`。
 
+⑨ **弹窗基座与状态牌浮层贴轨**（2026-12-14，versionCode 556，用户裁决「弹窗不再覆盖轨道、风格对齐设置页」）：
+   侧边工作栏的弹窗不再用独立窗口的 Material 菜单（`DropdownMenu` / `AlertDialog` 会盖住侧轨本体），改成
+   **根层自绘、贴侧轨内侧**的弹窗卡 `RailOverlayCard`（白面 + 1dp 描边 + 16dp 圆角 + `cardShadow(Float)`；
+   行按设置页硬参数：48dp / `TintChip` 22dp / 14sp / 12sp 值 / 行顶分隔线）。
+   - 状态牌浮层先换：状态行只读、主动作一行（图标牌 + 名称 + `›`），内容与文案一字不变。
+   - 弹窗开合从 `moreOpen: Boolean` 上提为宿主持有的 `openPopup: String?`（状态牌 / 二级展开 / 「更多」共用，
+     同一时刻只开一个）；根层那一个 `InterceptingBackHandler` 先收弹窗、再退侧轨，`enabled` 把「有弹窗开着」算进去。
+   - `SideRail` 新增 `hostOverlay` 槽（容器量好 `RailOverlayGeometry` 交给宿主）；`GitRailOverlays` 从
+     `GitRailContribution` 拆到 `GitRailOverlays.kt` 由宿主调 —— 这一步只换落点、不换层序，提示条暂时仍被正文盖住（559 修）。
+   - 钉子：`SideRailWiringTest` 改写「返回键」「浮层开合状态由宿主持有」两条，新增「状态牌浮层贴轨且不再挂 Material 菜单」；
+     `FloatingLayeringTest` 的提示条路径改 `GitRailOverlays.kt`；`I18nUiTextTest` / `GitWorkbenchWiringTest` 的扫描范围补上该文件。
+     规范：`side-rail-design.md` §4.1 / §4.2 / §4.11 / §5.2.2 / §6.2.1 / §6.3 / §7.11。
+   - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1624 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过。真机未验：返回键与焦点回归（TalkBack）。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3323,7 +3338,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：555 → 424）
+## 三、`versionCode` 流水（当前：556 → 424）
+
+- **556**：**弹窗基座与状态牌浮层贴轨** —— 侧栏弹窗不再用独立窗口的 Material 菜单，改成根层自绘、贴侧轨内侧的弹窗卡 `RailOverlayCard`（设置页风格的行）；状态牌浮层先换；弹窗开合上提为宿主持有的 `openPopup: String?`，返回键先收弹窗再退侧轨；`SideRail` 新增 `hostOverlay` 槽。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑨。
 
 - **555**：**「自动翻译正文」改名「沉浸式翻译总开关」** —— 开关名与「总开关」的实际职责对齐；资源键
   `translate_auto_toggle` 不动，10 个 locale 的开关名与提到它的两条说明 / 提示同步改值，注释、测试消息与
