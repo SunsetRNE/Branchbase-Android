@@ -65,6 +65,9 @@ pub fn reset_http_client() {
     *lock_mut(&SHARED_HTTP) = None;
     *lock_mut(&UPLOAD_HTTP) = None;
     *lock_mut(&WEB_FORM_HTTP) = None;
+    // 登录轮询用的那一份同样绑在「建池那一刻的网络」上：换网后继续复用旧连接只会一路超时，
+    // 而轮询一次失败就可能把一轮设备流判死（2.1.5 / 552 起它也是共享的）。
+    *lock_mut(&OAUTH_HTTP) = None;
 }
 
 /// 网页写请求（`api/web.rs` 的 `post_form`）专用客户端：**不跟随重定向**。
@@ -90,6 +93,33 @@ fn build_web_form_http() -> reqwest::Client {
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .expect("构建网页写请求客户端失败")
+}
+
+/// OAuth 专用客户端（Device Flow 的三个端点共用一个连接池）：10s 连接 / 20s 整体超时。
+///
+/// **为什么单独一份而不是并进 [shared_http]**：GitHub API 的大部分请求可以慢慢等（15s 总超时兜底），
+/// 而登录是用户盯着按钮的那一刻 —— 超时策略必须更短、可预期。
+///
+/// **为什么必须共享实例**（2.1.5 / 552）：原来每个请求都 `Client::builder().build()` 一次，
+/// 轮询每 5 秒一轮、每轮都是全新的 DNS + TCP + TLS 冷连接 —— 授权时 App 在后台，
+/// 冷连接正是最容易失败的那一环（实测一次冷连接比复用多约 390ms，见 [shared_http]）。
+/// 改成进程级单例后只有第一次付握手成本。
+///
+/// 与 [shared_http] 一样是**可丢弃的**：网络跃迁时由 [reset_http_client] 一起丢掉。
+pub(crate) fn oauth_http() -> reqwest::Client {
+    get_or_build(&OAUTH_HTTP, build_oauth_http)
+}
+
+fn build_oauth_http() -> reqwest::Client {
+    #[cfg(test)]
+    {
+        OAUTH_BUILDS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("构建 OAuth 客户端失败")
 }
 
 fn build_shared_http() -> reqwest::Client {
@@ -128,6 +158,9 @@ static UPLOAD_HTTP: ClientSlot = RwLock::new(None);
 /// 网页写请求专用客户端槽（不跟重定向，见 [web_form_http]）。
 static WEB_FORM_HTTP: ClientSlot = RwLock::new(None);
 
+/// OAuth 专用客户端槽（独立超时口径，见 [oauth_http]）。
+static OAUTH_HTTP: ClientSlot = RwLock::new(None);
+
 /// 取槽里的客户端（没有则返回 None）。
 fn current(slot: &'static ClientSlot) -> Option<reqwest::Client> {
     slot.read().unwrap_or_else(|e| e.into_inner()).as_ref().cloned()
@@ -158,8 +191,16 @@ fn lock_mut(slot: &'static ClientSlot) -> std::sync::RwLockWriteGuard<'static, O
 static BUILDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[cfg(test)]
+static OAUTH_BUILDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[cfg(test)]
 fn build_count() -> u64 {
     BUILDS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+#[cfg(test)]
+fn oauth_build_count() -> u64 {
+    OAUTH_BUILDS.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 /// API 客户端：持有 base host 与 access token（HTTP 连接由 [shared_http] 复用）
@@ -529,7 +570,7 @@ pub(crate) fn normalize_scopes(raw: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{build_count, normalize_scopes, reset_http_client, shared_http};
+    use super::{build_count, normalize_scopes, oauth_build_count, oauth_http, reset_http_client, shared_http};
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
@@ -568,6 +609,30 @@ mod tests {
             build_count() > before,
             "reset_http_client 之后应重新构建客户端（before={before}, after={}）",
             build_count()
+        );
+    }
+
+    /// OAuth 客户端必须是**进程级单例**：反复取用不重建（否则又回到「每轮轮询一次冷连接」）。
+    /// 丢掉旧路径上的连接要靠 [reset_http_client]，与共享客户端同一条纪律。
+    #[test]
+    fn oauth_客户端复用同一个实例_重置后才重建() {
+        let _ = oauth_http();
+        let before = oauth_build_count();
+        let _ = oauth_http();
+        let _ = oauth_http();
+        assert_eq!(
+            before,
+            oauth_build_count(),
+            "重复取用 OAuth 客户端不应重建（before={before}, after={}）",
+            oauth_build_count()
+        );
+
+        reset_http_client();
+        let _ = oauth_http();
+        assert!(
+            oauth_build_count() > before,
+            "reset_http_client 之后应重新构建 OAuth 客户端（before={before}, after={}）",
+            oauth_build_count()
         );
     }
 

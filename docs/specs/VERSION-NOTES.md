@@ -61,6 +61,7 @@
 - 标题：`type(scope): 中文一句话 —— 补充（<versionName> / versionCode N）`
 - 正文：中文，`①②③` 分点；能量出数字（ms / dp / 条 / 对比度）、点到端点（`GET /repos/{owner}/{repo}`）的写出来；新增或改动的源码级钉子（`XxxTest`）要点名 —— 它是这条结论的执法者。
 - **必须有一行 `EN: <English summary>`**（2026-11-30 起）：发布页英文区逐条取自它，不做机器翻译。CI 的 `commit-msg` 门禁会拦（`tools/build/check-commit-en.sh`，见 [`BUILD-NOTES.md`](BUILD-NOTES.md) §八）；已推送的提交不改写历史，在 `tools/build/release-en-summaries.tsv` 按 SHA 补录；作者名以 `[bot]` 结尾的提交跳过。
+- **不加共同作者署名**（2026-12-14，用户裁决）：提交信息里不写 `Co-Authored-By: Claude Code` —— GitHub 按这行把提交算给 `claude` 账号，仓库的贡献者列表里就多出一个第三方账号（552 踩过，已强推去掉）。
 
 ### 6. 记录写在哪
 
@@ -137,7 +138,46 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.1.5）
+## 二、`versionName` 条目（当前：2.1.6）
+
+### 2.1.6
+
+`v2.1.6` 测试版：修「两套登录链路都要重试一次才能登录成功」—— 授权登录（Device Flow）与密钥登录（PAT）
+两条都改，另把 OAuth 的 HTTP 客户端改成进程级共享。
+
+① **授权登录：换令牌成功后拉 `/user` 失败，不再把令牌丢掉**（2026-12-14，versionCode 552）：
+   `poll_device_token` 原来拿到 token 之后还要 `fetch_user(...).await?`，这一步失败（网络 / 超时 / 403 / 5xx）
+   就整个返回 `Err` —— 而设备码此刻已被 GitHub 消费，用户只能重走一整轮（重新申请设备码、重新打开浏览器），
+   尽管浏览器里那次授权他已经做完了。改为 `user: None` 把令牌照常交回（`Session.user` 改 `Option<User>`，
+   序列化出来是 `"user": null`），由 Kotlin 侧补全：`persistAccount` 本来就在补「老会话 / OAuth 直登时缺失」的 user。
+   成功路径先停在「换取令牌」屏补全（`enrichSessionUser`，瞬时失败重试）再进主界面，
+   免得先拿一份没有 user 的会话画一遍占位。
+
+② **密钥登录：不再把「这次没连上」说成「密钥无效」**（同一次提交）：
+   `GET /user` 的任何失败（网络 / 超时 / 限流 / 5xx / 引擎不可用）原来都落到 `error_key_invalid`，
+   日志也只写「无效或权限不足」、不带原始错误 —— 一次网络抖动和一枚真的失效的密钥在日志里长得一模一样。
+   现在按 `classifyKeyVerifyFailure` 分三类：GitHub 形状的 401 / 403 仍是「密钥无效或权限不足」；
+   网络 / 429 / 5xx 自动重试（共 3 次，退避 1s / 2s），仍失败则把引擎文案原样给用户；其余不重试。
+   原始错误进 `Logger.net`。
+
+③ **申请设备码与轮询：429 / 5xx 归到可重试**（同一次提交）：
+   `device_error_code` 原来把认不出的错误一律归 `AUTH_GITHUB_ERROR`（终态），GitHub 或中间网关回一次
+   502 / 429 就会把一轮还没过期的设备流判死。现在 429 / 5xx 走 `CoreError::http`（`HTTP_<status>`），
+   Kotlin 侧 `isRetryableEngineError` 把网络 / 429 / 5xx 一起当可重试，留在 10 分钟窗口里；
+   申请设备码（什么都没消耗）同样自动重试。
+
+④ **OAuth 客户端改进程级共享**（同一次提交）：原来每个请求都 `Client::builder().build()`，
+   轮询每 5 秒一轮、每轮都是全新的 DNS + TCP + TLS 冷连接（`shared_http` 的注释实测冷连接比复用多约 390ms）。
+   现在与 `shared_http` 同一套槽位（独立超时口径 10s 连接 / 20s 整体），`reset_http_client()` 在网络跃迁时一起丢掉。
+
+⑤ 钉子：Rust `oauth.rs` 3 条（429 / 5xx 走 `HTTP_<status>`、设备流码优先于状态码、缺 user 的会话序列化 / 反序列化）、
+   `client.rs` 1 条（OAuth 客户端复用同一个实例、重置后才重建）；Kotlin `KeyLoginTest` 3 条
+   （密钥校验失败分类、可重试的引擎失败只有网络 / 限流 / 5xx、重试次数与退避表对得上）。
+   版本号：`versionName` 2.1.5 → **2.1.6**、`versionCode` 551 → 552（用户裁决「按 2.1.6 测试版推」）。
+   另：按用户裁决，`AGENTS.md` 与本文 §一.5 加一条提交契约 —— 提交信息不带 `Co-Authored-By: Claude Code`。
+
+**未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
+「去浏览器期间进程被杀」两条不在本次范围。
 
 ### 2.1.5
 
@@ -3240,7 +3280,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：551 → 424）
+## 三、`versionCode` 流水（当前：552 → 424）
+
+- **552**：**两条登录链路不再把一次瞬时失败当终局** —— 授权登录：换令牌成功后拉 `/user` 失败不再丢令牌
+  （`Session.user` 改 `Option`，由 Kotlin 补全）；密钥登录：失败按「密钥无效 / 瞬时 / 其它」分类，
+  瞬时自动重试、原始错误进日志；申请设备码与轮询的 429 / 5xx 改为可重试；OAuth 客户端改进程级共享。
+  **抬修订位** 2.1.5 → 2.1.6（用户裁决「按 2.1.6 测试版推」）。见 §二 2.1.6。
 
 - **551**：**登出卡点击改走二级确认框（退出当前账号 / 切换账号）** —— 点一下只开 `ProfileLogoutDialog`：
   「退出当前账号」走宿主 `onLogout()`，「切换账号」落到账号管理页（`SubPage.Accounts`）。文案 10 个 locale 全覆盖。
@@ -4020,7 +4065,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 | 找什么 | 在哪 |
 |---|---|
-| 2.1.4（当前） | 本文 §二（条目）· §三（521） |
+| 2.1.6（当前） | 本文 §二（条目）· §三（552） |
+| 2.1.5 | 本文 §二（条目）· §三（551 → 522） |
+| 2.1.4 | 本文 §二（条目）· §三（521） |
 | 2.1.3 | 本文 §二（条目）· §三（520） |
 | 2.1.2（beta 线，未发正式版） | 本文 §二（条目）· §三（519 → 499） |
 | 2.1.0（历史，未归档） | 本文 §二（条目）· §三（498 → 497） |

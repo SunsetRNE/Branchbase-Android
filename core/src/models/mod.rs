@@ -84,7 +84,10 @@ pub struct Token {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
     pub token: Token,
-    pub user: User,
+    /// 当前用户。**可能缺失**（2.1.5 / 552）：换令牌成功后拉 `/user` 失败时，令牌必须先留下 ——
+    /// 设备码此刻已被 GitHub 消费，丢进错误里等于让用户重走一整轮。缺失时序列化出来是
+    /// `"user": null`，Kotlin 的 `optJSONObject("user")` 正好读成「没有」，由 `persistAccount` 事后补全。
+    pub user: Option<User>,
     /// 登录的主机（github.com 或 GHE 域名）
     pub host: String,
 }

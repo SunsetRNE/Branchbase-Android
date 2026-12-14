@@ -4,6 +4,7 @@ import com.branchbase.core.AccountStore
 import com.branchbase.ui.repository.sessionInfo
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.branchbase.core.optNonNullString
@@ -209,6 +210,93 @@ class KeyLoginTest {
             OAuthFailure.DeviceExpired,
             classifyOAuthFailure("GitHub 设备授权错误 (200): {\"error\":\"token_expired\"}"),
         )
+    }
+
+    // ── 瞬时失败的重试（2.1.5 / 552）──
+
+    @Test
+    fun `密钥校验失败分类_网络与限流可重试_真失效不重试`() {
+        // 网络 / 超时：原样重试一次多半就好了
+        assertEquals(
+            KeyVerifyFailure.TRANSIENT,
+            classifyKeyVerifyFailure(
+                "ERROR:NETWORK:HTTP 请求失败: error sending request for url (https://api.github.com/user)",
+            ),
+        )
+        // 限流与服务端错误
+        assertEquals(KeyVerifyFailure.TRANSIENT, classifyKeyVerifyFailure("ERROR:HTTP_429:未知错误: HTTP 429: {}"))
+        assertEquals(
+            KeyVerifyFailure.TRANSIENT,
+            classifyKeyVerifyFailure("ERROR:HTTP_502:未知错误: HTTP 502: <html>bad gateway</html>"),
+        )
+        // 引擎没给任何东西：按「这次没连上」处理
+        assertEquals(KeyVerifyFailure.TRANSIENT, classifyKeyVerifyFailure(null))
+        assertEquals(KeyVerifyFailure.TRANSIENT, classifyKeyVerifyFailure(""))
+
+        // GitHub 形状的 401 / 403：密钥真的不能用，重试无意义
+        assertEquals(
+            KeyVerifyFailure.INVALID,
+            classifyKeyVerifyFailure(
+                """ERROR:HTTP_401:未知错误: HTTP 401: {"message":"Bad credentials","documentation_url":"https://docs.github.com/rest"}""",
+            ),
+        )
+        assertEquals(
+            KeyVerifyFailure.INVALID,
+            classifyKeyVerifyFailure(
+                """ERROR:HTTP_403:未知错误: HTTP 403: {"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest"}""",
+            ),
+        )
+
+        // 403 限流 / 代理回的非 GitHub 形状：不能判成「密钥无效」（与 AccountChecks 同一条纪律 ——
+        // 把「这次没连上」说成「密钥无效」会让人去重新生成一枚根本没问题的密钥）
+        assertEquals(
+            KeyVerifyFailure.TRANSIENT,
+            classifyKeyVerifyFailure(
+                """ERROR:HTTP_403:未知错误: HTTP 403: {"message":"API rate limit exceeded","documentation_url":"https://docs.github.com/rest"}""",
+            ),
+        )
+        assertEquals(
+            KeyVerifyFailure.TRANSIENT,
+            classifyKeyVerifyFailure("ERROR:HTTP_403:未知错误: HTTP 403: <html>403 Forbidden</html>"),
+        )
+
+        // 引擎不可用 / 认不出的错：不重试，原样把引擎文案给用户
+        assertEquals(KeyVerifyFailure.OTHER, classifyKeyVerifyFailure("ERROR:ENGINE_UNAVAILABLE"))
+        assertEquals(KeyVerifyFailure.OTHER, classifyKeyVerifyFailure("ERROR:某个没见过的码:…"))
+        assertEquals(
+            KeyVerifyFailure.OTHER,
+            classifyKeyVerifyFailure("ERROR:JSON 解析失败: expected value at line 1 column 1"),
+        )
+    }
+
+    @Test
+    fun `可重试的引擎失败只有网络_限流与_5xx`() {
+        assertTrue(isRetryableEngineError("ERROR:NETWORK:HTTP 请求失败: timeout"))
+        assertTrue(isRetryableEngineError("ERROR:HTTP_429:未知错误: HTTP 429: {}"))
+        assertTrue(isRetryableEngineError("ERROR:HTTP_500:未知错误: HTTP 500: {}"))
+        assertTrue(isRetryableEngineError("ERROR:HTTP_503:未知错误: HTTP 503: {}"))
+
+        // 设备流的终态码与轮询协议码都不是「重试就好」（pending / slow_down 由轮询循环自己处理）
+        assertFalse(
+            isRetryableEngineError("ERROR:AUTH_DEVICE_EXPIRED:GitHub 设备授权错误 (200): {\"error\":\"expired_token\"}"),
+        )
+        assertFalse(isRetryableEngineError("ERROR:AUTH_DEVICE_DENIED:GitHub 设备授权错误 (200): {}"))
+        assertFalse(isRetryableEngineError("ERROR:AUTH_DEVICE_PENDING:GitHub 设备授权错误 (200): {}"))
+        assertFalse(isRetryableEngineError("ERROR:AUTH_GITHUB_ERROR:GitHub 设备授权错误 (400): {}"))
+        assertFalse(isRetryableEngineError("ERROR:ENGINE_UNAVAILABLE"))
+        assertFalse(isRetryableEngineError("ERROR:HTTP_404:未知错误: HTTP 404: {}"))
+
+        // 引擎没给任何东西 / 根本不是错误串：不在这一档
+        assertFalse(isRetryableEngineError(null))
+        assertFalse(isRetryableEngineError(""))
+        assertFalse(isRetryableEngineError("{\"device_code\":\"x\"}"))
+    }
+
+    @Test
+    fun `重试次数与退避表对得上`() {
+        // 每次重试都要有对应的退避时长，且逐次拉长
+        assertEquals(LOGIN_RETRY_ATTEMPTS - 1, LOGIN_RETRY_BACKOFF_MS.size)
+        assertTrue(LOGIN_RETRY_BACKOFF_MS.toList().zipWithNext().all { (a, b) -> b > a })
     }
 
     private fun deviceAuthorizing() =

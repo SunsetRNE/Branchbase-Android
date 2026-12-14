@@ -39,6 +39,9 @@
 
 - 接手工作台：`.local-plan/HANDOFF.md`（本机，不入库）；排单与裁决：`.local-plan/BACKLOG.md`（不入库）。
 - 构建只走单槽（`android-build` / `mcp__android__android_build`），不要在 bash 里直接跑 gradle。
+- **提交署名**：提交信息**不加** `Co-Authored-By: Claude Code` 之类的共同作者署名（用户 2026-12-14 裁决：
+  GitHub 会按这行把提交算给第三方账号，贡献者列表里就多出一个人）—— 规则正文在
+  [`docs/specs/VERSION-NOTES.md`](docs/specs/VERSION-NOTES.md) §一.5。
 - 版本号规则唯一正文：`docs/specs/VERSION-NOTES.md` §一；当前版本条目 / 流水在 §二 / §三；
   旧版本记录已归档到 `docs/archive/`（索引见 §四）。
 - 文档索引唯一真源：`docs/README.md` §五。
