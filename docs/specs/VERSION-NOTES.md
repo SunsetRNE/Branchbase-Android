@@ -343,6 +343,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`GitWorkbenchWiringTest` 新增「提交模式改动后各页按修订号重读」。规范：`side-rail-design.md` §6.2.1 ⑦。
    - 验证：`:app:testStandardDebugUnitTest` 1628 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+㉑ **直推在途换页任务不再卡在运行中**（2026-12-14，versionCode 568）：推 / 拉的引擎调用是阻塞的 JNI 调用、停不下来；
+   推送途中换页 / 离开页面时协程被取消，`withContext` 在引擎返回时抛 `CancellationException`，任务中心那条**永远停在
+   「运行中」**。现在从建任务到任务收尾整段走 `NonCancellable`（任务中心记真实结果），结果回来后先判 `cancelled`，
+   页面已经不在就不写提示、不调页面回调。直推与「推到复刻」两条都改。
+   - 钉子：`GitWorkbenchWiringTest` 新增「推拉在途被取消时任务中心仍记真实结果」。规范：`side-rail-design.md` §6.2.1 ⑦。
+   - 验证：`:app:testStandardDebugUnitTest` 1629 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3447,7 +3454,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：567 → 424）
+## 三、`versionCode` 流水（当前：568 → 424）
+
+- **568**：**直推在途换页任务不再卡在运行中** —— 推拉的引擎调用与任务收尾走 `NonCancellable`（任务中心记真实结果），界面反馈由 `cancelled` 闸门挡。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉑。
 
 - **567**：**文件页改提交模式后仓库页不再吃旧值** —— `CommitModeStore` 加进程级修订号（保存时自增），仓库页 / 文件页 / 设置页按它重读。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑳。
 

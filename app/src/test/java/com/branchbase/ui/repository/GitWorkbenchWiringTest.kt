@@ -615,6 +615,26 @@ class GitWorkbenchWiringTest {
     }
 
     @Test
+    fun `推拉在途被取消时任务中心仍记真实结果`() {
+        // 568：引擎调用是阻塞的、停不下来；协程一取消，任务中心那条就永远停在「运行中」。
+        val runner = source("src/main/java/com/branchbase/ui/repository/LocalRepoPushPull.kt")
+        assertEquals(
+            "拉取 / 推送：从建任务到任务收尾各整段走 NonCancellable",
+            2,
+            Regex("""LocalSyncOutcome = withContext\(NonCancellable\)""").findAll(runner).count(),
+        )
+        val flow = source(pushFlowSource)
+        assertTrue(
+            "推到复刻：建任务到任务收尾走 NonCancellable",
+            memberBody(flow, "private suspend fun pushToFork(").contains("withContext(NonCancellable)"),
+        )
+        assertTrue(
+            "直推：结果回来后先判 cancelled，再写提示 / 调页面回调",
+            memberBody(flow, "private suspend fun directPush(").contains("if (cancelled) return"),
+        )
+    }
+
+    @Test
     fun `提交模式改动后各页按修订号重读`() {
         // 567：页面把模式读进自己的 remember 之后，别处改了模式它不知道 —— 回到这一页时还在用旧值。
         val store = source("src/main/java/com/branchbase/ui/profile/CommitModeStore.kt")

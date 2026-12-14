@@ -9,6 +9,7 @@ import com.branchbase.ui.log.Logger
 import com.branchbase.ui.task.TaskKind
 import com.branchbase.ui.task.TaskStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
@@ -57,7 +58,10 @@ suspend fun runLocalPull(
     dir: String,
     repoName: String,
     token: String,
-): LocalSyncOutcome {
+): LocalSyncOutcome = withContext(NonCancellable) {
+    // 568：从建任务到任务收尾**整段不许被取消打断**。引擎调用是阻塞的 JNI 调用，本来就停不下来；
+    // 协程一取消，`withContext` 会在引擎返回时抛 `CancellationException`，任务中心那条就永远停在「运行中」。
+    // 取消只该挡掉**之后**的界面反馈（提示条 / 页面回调），不该让任务记录说谎。
     val taskId = TaskStore.start(context, TaskKind.PULL, context.getString(R.string.action_update_repo, repoName))
     // 引擎调用兜底：旧 `.so`（本地 `assembleDebug` 带的就是旧的）会在 JNI 边界抛 `UnsatisfiedLinkError`，
     // 不接住的话整棵组合树直接没
@@ -68,7 +72,7 @@ suspend fun runLocalPull(
     // 日志专用名（固定中文，见 i18n 规范 §7；`I18nUiTextTest` 只放行名字带 logLabel 的行）。
     val logLabel = "git pull ($repoName) → ${result ?: "成功"}"
     Logger.net(logLabel, "LocalGit")
-    return when (result) {
+    when (result) {
         null -> {
             TaskStore.success(context, taskId, context.getString(R.string.state_updated))
             LocalSyncOutcome.Success
@@ -96,15 +100,16 @@ suspend fun runLocalPush(
     dir: String,
     repoName: String,
     token: String,
-): LocalSyncOutcome {
+): LocalSyncOutcome = withContext(NonCancellable) {
+    // 568：同拉取 —— 引擎调用与任务收尾整段不许被取消打断（否则任务中心那条永远停在「运行中」）。
     val status = withContext(Dispatchers.IO) {
         runCatching { RustBridge.gitStatus(dir)?.let { parseGitStatus(it) } }.getOrNull()
     }
-        ?: return LocalSyncOutcome.Failed(
+        ?: return@withContext LocalSyncOutcome.Failed(
             "",
             context.getString(R.string.error_repo_status_engine_unavailable),
         )
-    if (!status.hasUpstream) return LocalSyncOutcome.NeedsUpstream
+    if (!status.hasUpstream) return@withContext LocalSyncOutcome.NeedsUpstream
     val taskId = TaskStore.start(context, TaskKind.PUSH, context.getString(R.string.action_push_repo, repoName))
     val result = withContext(Dispatchers.IO) {
         runCatching { RustBridge.gitPushDetailed(dir, token, status.branch) }.getOrElse { ENGINE_UNAVAILABLE }
@@ -112,7 +117,7 @@ suspend fun runLocalPush(
     // 日志专用名（固定中文，见 i18n 规范 §7；`I18nUiTextTest` 只放行名字带 logLabel 的行）。
     val logLabel = "git push ${status.branch} ($repoName) → ${result ?: "成功"}"
     Logger.net(logLabel, "LocalGit")
-    return when (result) {
+    when (result) {
         null -> {
             TaskStore.success(context, taskId, context.getString(R.string.toast_pushed_branch, status.branch))
             LocalSyncOutcome.Success

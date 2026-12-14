@@ -40,8 +40,10 @@ import com.branchbase.uikit.rail.RailOverlayGeometry
 import com.branchbase.uikit.rail.RailOverlayTextRow
 import com.branchbase.uikit.rail.RailOverlayTitle
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 「推送」的链路状态机（§5.3.3）：**二次判定 → 确认弹窗（默认创建 fork）→ 先判同名 →
@@ -180,7 +182,10 @@ internal class GitRailPushFlow(
 
     /** 有权限：直推（A 链路：任务中心 + `nff` 进分叉决策页 + 上游缺失先引导）。 */
     private suspend fun directPush() {
-        when (val outcome = runLocalPush(context, dir, repoName, page.token)) {
+        val outcome = runLocalPush(context, dir, repoName, page.token)
+        // 568：引擎调用与任务收尾走 NonCancellable（任务中心记真实结果）；页面已经不在了就别再写提示 / 调页面回调
+        if (cancelled) return
+        when (outcome) {
             LocalSyncOutcome.Success -> {
                 host.closeWithHint(
                     context.getString(R.string.toast_pushed, repoName),
@@ -372,14 +377,29 @@ internal class GitRailPushFlow(
     private suspend fun pushToFork(forkFullName: String) {
         if (cancelled) return
         val url = "https://${page.host}/$forkFullName.git"
-        val taskId = TaskStore.start(context, TaskKind.PUSH, context.getString(R.string.action_push_repo, repoName))
-        val result = RustBridge.gitPushToFork(dir, url, branch, page.token)
-        // 日志专用名（固定中文，见 i18n 规范 §7；`I18nUiTextTest` 只放行名字带 logLabel 的行）。
-        val logLabel = "git push -u origin $branch → $forkFullName ($repoName) → $result"
-        Logger.net(logLabel, "LocalGit")
+        // 568：引擎调用是阻塞的、停不下来；协程一取消，任务中心那条就永远停在「运行中」。
+        // 所以从建任务到任务收尾整段走 NonCancellable，界面反馈放到后面、由 `cancelled` 闸门挡。
+        val result = withContext(NonCancellable) {
+            val taskId = TaskStore.start(context, TaskKind.PUSH, context.getString(R.string.action_push_repo, repoName))
+            val pushed = RustBridge.gitPushToFork(dir, url, branch, page.token)
+            // 日志专用名（固定中文，见 i18n 规范 §7；`I18nUiTextTest` 只放行名字带 logLabel 的行）。
+            val logLabel = "git push -u origin $branch → $forkFullName ($repoName) → $pushed"
+            Logger.net(logLabel, "LocalGit")
+            when (pushed) {
+                is GitPushToForkResult.Pushed ->
+                    TaskStore.success(context, taskId, context.getString(R.string.toast_pushed_branch, branch))
+                // 引擎已回滚 origin（原远端保留为 upstream）；分叉仍走既有决策页
+                GitPushToForkResult.Diverged ->
+                    TaskStore.fail(context, taskId, context.getString(R.string.state_push_rejected))
+                is GitPushToForkResult.Failed ->
+                    TaskStore.fail(context, taskId, context.engineErrorOrRaw(pushed.raw))
+            }
+            pushed
+        }
+        // 页面已经不在了：任务中心已记下真实结果，提示条与页面回调就别再写了
+        if (cancelled) return
         when (result) {
             is GitPushToForkResult.Pushed -> {
-                TaskStore.success(context, taskId, context.getString(R.string.toast_pushed_branch, branch))
                 val parts = forkFullName.split("/", limit = 2)
                 val forkOwner = parts.first()
                 val forkRepo = parts.getOrElse(1) { targetRepo }
@@ -394,14 +414,13 @@ internal class GitRailPushFlow(
             }
             // 引擎已回滚 origin（原远端保留为 upstream）；分叉仍走既有决策页
             GitPushToForkResult.Diverged -> {
-                TaskStore.fail(context, taskId, context.getString(R.string.state_push_rejected))
                 host.closePushFlow()
                 page.onOpenForkDecision()
             }
             is GitPushToForkResult.Failed -> {
-                val reason = context.engineErrorOrRaw(result.raw)
-                TaskStore.fail(context, taskId, reason)
-                host.closeWithHint(context.getString(R.string.error_push_failed, reason))
+                host.closeWithHint(
+                    context.getString(R.string.error_push_failed, context.engineErrorOrRaw(result.raw)),
+                )
             }
         }
     }
