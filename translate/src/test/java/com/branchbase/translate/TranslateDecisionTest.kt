@@ -216,4 +216,54 @@ class TranslateDecisionTest {
         val text = "项目使用 pnpm workspace 管理依赖，其余内容都是中文。"
         assertTrue(TranslateTextPolicy.needsTranslation(text, LANG_ZH))
     }
+
+    // ── 八种新目标语言（2026-12）：按文字类别判定 ──
+
+    @Test
+    fun `目标日语_英文与中文段落整段翻_日文段落跳过`() {
+        assertTrue(decide("This is a release note for the project.", LANG_JA) is TranslateDecision.Whole)
+        assertTrue(decide("这是一段中文说明。", LANG_JA) is TranslateDecision.Whole)
+        assertSkip("これは日本語の文章です。", DecisionReason.ALREADY_TARGET, LANG_JA)
+    }
+
+    @Test
+    fun `目标韩语俄语阿拉伯语_各自文字的段落跳过`() {
+        assertSkip("이것은 한국어 문장입니다.", DecisionReason.ALREADY_TARGET, LANG_KO)
+        assertSkip("Это предложение на русском языке.", DecisionReason.ALREADY_TARGET, LANG_RU)
+        assertSkip("هذه جملة باللغة العربية.", DecisionReason.ALREADY_TARGET, LANG_AR)
+        listOf(LANG_KO, LANG_RU, LANG_AR).forEach { target ->
+            assertTrue(decide("This is a release note for the project.", target) is TranslateDecision.Whole)
+        }
+    }
+
+    @Test
+    fun `目标法语西班牙语印尼语_拉丁字母也算外语`() {
+        listOf(LANG_FR, LANG_ES, LANG_ID).forEach { target ->
+            assertTrue(decide("This is a release note for the project.", target) is TranslateDecision.Whole)
+            assertTrue(decide("这是一段中文说明。", target) is TranslateDecision.Whole)
+        }
+    }
+
+    @Test
+    fun `目标繁体中文_英文整段翻_中文段落跳过`() {
+        assertTrue(decide("This is a release note for the project.", LANG_ZH_HANT) is TranslateDecision.Whole)
+        assertSkip("这是一段中文说明。", DecisionReason.ALREADY_TARGET, LANG_ZH_HANT)
+    }
+
+    @Test
+    fun `新目标语言下跳过规则与零碎外语不变`() {
+        assertSkip("v1.2.3", DecisionReason.SKIP_RULE, LANG_JA)
+        assertSkip("1,234.56", DecisionReason.SKIP_RULE, LANG_FR)
+        assertSkip("English | 中文", DecisionReason.SKIP_RULE, LANG_JA)
+    }
+
+    @Test
+    fun `已经是目标语言的段落整段跳过_段内的英文片段也不翻`() {
+        // 俄文段落里夹的 `npm install` 是术语，不是「需要翻的内容」—— 整段跳过，不发请求
+        assertSkip(
+            "Установите зависимости через npm install и запустите сервер для проверки.",
+            DecisionReason.ALREADY_TARGET,
+            LANG_RU,
+        )
+    }
 }

@@ -69,21 +69,30 @@ fn strip_wrapping_quotes(s: &str) -> &str {
     s
 }
 
+/// 目标语言名（提示词里写人话，不写语言码）。
+///
+/// 清单与 Kotlin 侧 `TranslateLang` 一一对应（2026-12 起十档）；认不出来的码原样带过去。
 fn target_label(to: &str) -> String {
     match to.trim().to_ascii_lowercase().as_str() {
         "zh" | "zh-cn" | "zh-hans" => "简体中文".into(),
         "zh-tw" | "zh-hant" => "繁体中文".into(),
         "en" => "英语".into(),
+        "ja" => "日语".into(),
+        "ko" => "韩语".into(),
+        "fr" => "法语".into(),
+        "es" => "西班牙语".into(),
+        "id" => "印尼语".into(),
+        "ru" => "俄语".into(),
+        "ar" => "阿拉伯语".into(),
         other => other.to_string(),
     }
 }
 
+/// 源语言名（与 [`target_label`] 同一张表；空串是「自动判断」）。
 fn source_label(from: &str) -> String {
     match from.trim().to_ascii_lowercase().as_str() {
-        "zh" | "zh-cn" | "zh-hans" => "简体中文".into(),
-        "en" => "英语".into(),
-        "" => "自动判断".into(),
-        other => other.to_string(),
+        "" | "autodetect" => "自动判断".into(),
+        other => target_label(other),
     }
 }
 
@@ -102,8 +111,12 @@ mod tests {
 
         assert!(system_prompt("zh-CN", "en").contains("英语"));
         assert!(system_prompt("", "").contains("自动判断"));
+        // 八种新目标语言（2026-12）：提示词里写语言名，不写语言码
+        assert!(system_prompt("en", "ja").contains("日语"));
+        assert!(system_prompt("zh-CN", "zh-TW").contains("繁体中文"));
+        assert!(system_prompt("en", "ar").contains("阿拉伯语"));
         // 未知语言码原样带过去，不做瞎猜
-        assert!(system_prompt("ja", "ko").contains("ko"));
+        assert!(system_prompt("xx", "yy").contains("yy"));
     }
 
     #[test]

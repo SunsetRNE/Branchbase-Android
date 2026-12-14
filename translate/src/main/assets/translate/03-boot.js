@@ -104,7 +104,8 @@
    * 缓存按 (源语言, 目标语言, 原文) 分键，换语言不会命中旧译文。
    */
   function setTarget(code) {
-    var next = code === 'en' ? 'en' : 'zh-CN';
+    // 语言码由原生侧从 TranslateLang 里给（zh-CN / en / zh-TW / ja / ko / fr / es / id / ru / ar），这里不再折成两档
+    var next = String(code || 'zh-CN');
     if (next === state.to) return;
     state.to = next;
     IT.dom.clear();

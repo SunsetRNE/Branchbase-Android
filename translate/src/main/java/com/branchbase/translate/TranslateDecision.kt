@@ -47,7 +47,7 @@ object TranslateDecisionEngine {
      * 判定一段文本。
      *
      * @param text 原文（未归一化也能传，内部会归一化）
-     * @param target 目标语言码（[LANG_ZH] / [LANG_EN]）
+     * @param target 目标语言码（[TranslateLang] 里的任一档；未知码按默认语言处理）
      */
     fun decide(
         text: String,
@@ -64,6 +64,24 @@ object TranslateDecisionEngine {
         val lang = TranslateLang.byCode(target)
         val guarded = PlaceholderGuard.protect(src)
         val g = guarded.text
+        return if (lang.detectsSource) {
+            decideByScript(src, guarded, g, lang, rules)
+        } else {
+            decideLegacy(src, guarded, g, lang, rules)
+        }
+    }
+
+    /**
+     * 中英两向的判定（2026-11 起的原逻辑，逐字保留）：目标中文时汉字是目标文字、
+     * 拉丁 / 希腊 / 西里尔 / 假名 / 谚文是外语；目标英文时反过来。
+     */
+    private fun decideLegacy(
+        src: String,
+        guarded: PlaceholderGuard.Guarded,
+        g: String,
+        lang: TranslateLang,
+        rules: PageRules,
+    ): TranslateDecision {
         val han = g.count { isHanChar(it) }
         val latin = g.count { isLatinLetter(it) }
         val targetChars = if (lang == TranslateLang.ZH) han else latin
@@ -89,15 +107,67 @@ object TranslateDecisionEngine {
         val parts = fragments(guarded, lang, rules)
         if (parts.isEmpty()) return skip(src, DecisionReason.ALREADY_TARGET)
 
-        return when (rules.matchPolicy) {
-            // 整段一起翻：外语片段太多的混排段落也走这里（说明它其实以外语为主）
-            PageRules.MATCH_POLICY_WHOLE -> TranslateDecision.Whole(src)
-            PageRules.MATCH_POLICY_SKIP -> skip(src, DecisionReason.POLICY_SKIPPED)
-            else -> if (parts.size > rules.maxMatchParts) {
-                TranslateDecision.Whole(src)
-            } else {
-                TranslateDecision.Matched(src, parts)
-            }
+        return matchPolicy(src, parts, rules)
+    }
+
+    /**
+     * 其余八种目标语言的判定（2026-12）：与 [decideLegacy] 同一套四步，只是「目标文字 / 外语」
+     * 按目标语言的**文字类别**（[TranslateLang.script]）分，并多一步「这段本来就是目标语言」。
+     *
+     * - 繁体中文与简体中文同文字：中文段落直接跳过，英文段落整段翻；
+     * - 日 / 韩 / 俄 / 阿：各自文字是目标文字，其余都是外语；本来就是该语言的段落整段跳过；
+     * - 法 / 西 / 印尼：文字与英语分不开（[LangScript.NONE]），拉丁字母也算外语 —— 一律整段翻，
+     *   译后与原文一致由 [isIdentical] 兜住。
+     *
+     * 「值不值得翻」的门槛与中英两向同一套（连续拉丁字母 ≥ [PageRules.latinRun] 或汉字 ≥
+     * [PageRules.minHan]）：零碎的 `CI`、`a`、`3D` 不构成需要翻的内容。
+     */
+    private fun decideByScript(
+        src: String,
+        guarded: PlaceholderGuard.Guarded,
+        g: String,
+        lang: TranslateLang,
+        rules: PageRules,
+    ): TranslateDecision {
+        // ⓪ 这段本来就是目标语言（按文字构成判）
+        if (TranslateLang.detectSource(g) == lang.code) return skip(src, DecisionReason.ALREADY_TARGET)
+
+        var targetChars = 0
+        var foreignChars = 0
+        for (c in g) {
+            val script = scriptOf(c)
+            if (script == LangScript.NONE) continue
+            if (script == lang.script) targetChars++ else foreignChars++
+        }
+
+        // ① 段内没有任何外语字母
+        if (foreignChars == 0) return skip(src, DecisionReason.ALREADY_TARGET)
+
+        // ② 外语太零碎
+        val worth = TranslateTextPolicy.longestLatinRun(g) >= rules.latinRun ||
+            g.count { isHanChar(it) } >= rules.minHan
+        if (!worth) return skip(src, DecisionReason.ALREADY_TARGET)
+
+        // ③ 外语为主（含整段都是外语）：整段翻
+        val content = targetChars + foreignChars
+        if (targetChars <= content * rules.hanRatioMax) return TranslateDecision.Whole(src)
+
+        // ④ 目标文字为主：段内到底有没有「需要翻的内容」
+        val parts = fragments(guarded, lang, rules)
+        if (parts.isEmpty()) return skip(src, DecisionReason.ALREADY_TARGET)
+
+        return matchPolicy(src, parts, rules)
+    }
+
+    /** ④ 之后的分支：使用规则（整段一起翻 / 混排不翻 / 只翻片段）与片段数上限。 */
+    private fun matchPolicy(src: String, parts: List<String>, rules: PageRules): TranslateDecision = when (rules.matchPolicy) {
+        // 整段一起翻：外语片段太多的混排段落也走这里（说明它其实以外语为主）
+        PageRules.MATCH_POLICY_WHOLE -> TranslateDecision.Whole(src)
+        PageRules.MATCH_POLICY_SKIP -> skip(src, DecisionReason.POLICY_SKIPPED)
+        else -> if (parts.size > rules.maxMatchParts) {
+            TranslateDecision.Whole(src)
+        } else {
+            TranslateDecision.Matched(src, parts)
         }
     }
 
@@ -178,11 +248,18 @@ object TranslateDecisionEngine {
         val s = TranslateTextPolicy.normalize(raw)
         if (s.length < rules.matchMinLen) return null
         if (rules.skipRegexes.any { it.containsMatchIn(s) }) return null
-        val worth = if (lang == TranslateLang.ZH) {
-            TranslateTextPolicy.longestLatinRun(s) >= rules.latinRun
-        } else {
-            s.count { isHanChar(it) } >= rules.minHan
+        if (!lang.detectsSource) {
+            val legacyWorth = if (lang == TranslateLang.ZH) {
+                TranslateTextPolicy.longestLatinRun(s) >= rules.latinRun
+            } else {
+                s.count { isHanChar(it) } >= rules.minHan
+            }
+            return if (legacyWorth) s else null
         }
+        // 片段本身就是目标语言：翻出来还是它自己，不送
+        if (TranslateLang.detectSource(s) == lang.code) return null
+        val worth = TranslateTextPolicy.longestLatinRun(s) >= rules.latinRun ||
+            s.count { isHanChar(it) } >= rules.minHan
         return if (worth) s else null
     }
 
@@ -203,10 +280,20 @@ object TranslateDecisionEngine {
     }
 
     /** 一个字符对目标语言而言的类别。 */
-    private fun kindOf(c: Char, lang: TranslateLang): Kind = when {
-        isHanChar(c) -> if (lang == TranslateLang.ZH) Kind.TARGET else Kind.FOREIGN
-        isLatinLetter(c) -> if (lang == TranslateLang.ZH) Kind.FOREIGN else Kind.TARGET
-        else -> Kind.NEUTRAL
+    private fun kindOf(c: Char, lang: TranslateLang): Kind {
+        if (!lang.detectsSource) {
+            return when {
+                isHanChar(c) -> if (lang == TranslateLang.ZH) Kind.TARGET else Kind.FOREIGN
+                isLatinLetter(c) -> if (lang == TranslateLang.ZH) Kind.FOREIGN else Kind.TARGET
+                else -> Kind.NEUTRAL
+            }
+        }
+        val script = scriptOf(c)
+        return when {
+            script == LangScript.NONE -> Kind.NEUTRAL
+            script == lang.script -> Kind.TARGET
+            else -> Kind.FOREIGN
+        }
     }
 
     /**

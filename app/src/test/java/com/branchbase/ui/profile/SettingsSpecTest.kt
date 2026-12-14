@@ -463,6 +463,9 @@ class SettingsSpecTest {
             "translate_guard_toggle_desc", "translate_cache_disk_toggle_desc", "translate_key_note",
             "translate_provider_mymemory_desc", "translate_provider_external_desc",
             "translate_lang_zh_desc", "translate_lang_en_desc",
+            "translate_lang_zh_hant_desc", "translate_lang_ja_desc", "translate_lang_ko_desc",
+            "translate_lang_fr_desc", "translate_lang_es_desc", "translate_lang_id_desc",
+            "translate_lang_ru_desc", "translate_lang_ar_desc",
         ).forEach { key ->
             val value = Regex("""<string name="$key">([^<]*)</string>""").find(strings)
             assertTrue("找不到 $key", value != null)

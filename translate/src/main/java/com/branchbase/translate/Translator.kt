@@ -104,9 +104,12 @@ class Translator(
             return ParagraphTranslation.None
         }
 
+        // 源语言：中英两向原样用调用方给的；其余八档按这一段的文字构成现判（见 [TranslateLang.sourceOf]）
+        val source = TranslateLang.sourceOf(to, src, from)
+
         return when (decision) {
-            is TranslateDecision.Whole -> whole(decision.source, from, to, protect, variant, key)
-            is TranslateDecision.Matched -> matched(decision, from, to, protect, variant, key)
+            is TranslateDecision.Whole -> whole(decision.source, source, to, protect, variant, key)
+            is TranslateDecision.Matched -> matched(decision, source, to, protect, variant, key)
             is TranslateDecision.Skip -> ParagraphTranslation.None
         }
     }
@@ -247,7 +250,9 @@ class Translator(
         var failures = 0
 
         for (part in decision.parts) {
-            val cached = cache.get(from, to, part, variant)
+            // 片段各自判源语言：日文段落里夹的 `npm run dev` 该按英文翻，不是按整段的日文
+            val partFrom = TranslateLang.sourceOf(to, part, from)
+            val cached = cache.get(partFrom, to, part, variant)
             if (cached != null) {
                 hits.incrementAndGet()
                 out += TranslatedPart(part, cached)
@@ -255,12 +260,12 @@ class Translator(
             }
             misses.incrementAndGet()
 
-            val translated = translateUncached(part, guard(part, protect), from, to, protect)
+            val translated = translateUncached(part, guard(part, protect), partFrom, to, protect)
             when {
                 translated == null -> failures++
                 TranslateDecisionEngine.isIdentical(part, translated) -> identical.incrementAndGet()
                 else -> {
-                    cache.put(from, to, part, translated, variant)
+                    cache.put(partFrom, to, part, translated, variant)
                     out += TranslatedPart(part, translated)
                 }
             }

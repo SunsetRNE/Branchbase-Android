@@ -30,7 +30,7 @@ object TranslateTextPolicy {
      * 判定结论（含「翻哪一部分」）。
      *
      * @param text 原文（未归一化也能传）
-     * @param target 目标语言码（[LANG_ZH] / [LANG_EN]，未知码按默认语言处理）
+     * @param target 目标语言码（[TranslateLang] 里的任一档；未知码按默认语言处理）
      */
     fun decide(
         text: String,
@@ -42,7 +42,7 @@ object TranslateTextPolicy {
      * 是否需要翻译（[decide] 的布尔形态）。
      *
      * @param text 已经 [normalize] 或未归一化的原文都能传（内部会再归一化一次）。
-     * @param target 目标语言码（[LANG_ZH] / [LANG_EN]，未知码按默认语言处理）。
+     * @param target 目标语言码（[TranslateLang] 里的任一档；未知码按默认语言处理）。
      */
     fun needsTranslation(text: String, target: String = LANG_ZH, rules: PageRules = PageRules.DEFAULT): Boolean =
         decide(text, target, rules) !is TranslateDecision.Skip
@@ -93,6 +93,27 @@ internal fun isLatinLetter(c: Char): Boolean = when (c.code) {
     -> true
 
     else -> false
+}
+
+/**
+ * 字符的文字类别（[LangScript]）：判定引擎按目标语言的文字分「目标文字 / 外语」。
+ *
+ * 区间是**显式写死**的，页面脚本（`01-core.js` 的 `scriptAt`）里有一份同规则的镜像 ——
+ * JS 没有 `Char.isLetter`，用 Kotlin 的完整 Unicode 判定会让两边慢慢对不上
+ * （表现为「页面筛掉了原生其实想翻的段落」）。
+ *
+ * 假名区不含 `・`（U+30FB，片假名间隔号）：中文段落里用它分隔人名是常事，
+ * 把它算成假名会把中文段落误判成日文（见 [TranslateLang.detectSource]）。
+ */
+internal fun scriptOf(c: Char): LangScript = when (c.code) {
+    in 0x4E00..0x9FFF -> LangScript.HAN
+    in 0x41..0x5A, in 0x61..0x7A, in 0x00C0..0x024F -> LangScript.LATIN
+    in 0x3041..0x3096, in 0x309D..0x309F, in 0x30A1..0x30FA, in 0x30FC..0x30FF -> LangScript.KANA
+    in 0x1100..0x11FF, in 0xAC00..0xD7AF -> LangScript.HANGUL
+    in 0x0400..0x04FF -> LangScript.CYRILLIC
+    in 0x0600..0x06FF, in 0x0750..0x077F, in 0xFB50..0xFDFF, in 0xFE70..0xFEFF -> LangScript.ARABIC
+    in 0x0370..0x03FF -> LangScript.GREEK
+    else -> LangScript.NONE
 }
 
 /** 不可见字符（零宽空格/连接符/BOM/软连字符）。 */

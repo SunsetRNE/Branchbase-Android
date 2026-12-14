@@ -37,6 +37,8 @@ enum class TranslateRailText {
     // ── 「操作」组件页 ──
     ACTION_TRANSLATE_VIEWPORT,
     ACTION_TRANSLATE_ALL,
+    /** 目标语言弹窗的「取消」。 */
+    ACTION_CANCEL,
 
     // ── 「设置」组件页 ──
     LABEL_DISPLAY_MODE,
@@ -47,7 +49,6 @@ enum class TranslateRailText {
     LABEL_STYLE_UNDERLINE,
     LABEL_STYLE_PLAIN,
     LABEL_TARGET_LANGUAGE,
-    LABEL_CHINESE,
     LABEL_AUTO_TOGGLE,
     LABEL_CACHE_DISK_TOGGLE,
     LABEL_GUARD_TOGGLE,
@@ -92,6 +93,15 @@ interface TranslateRailStrings {
 
     @Composable
     fun text(key: TranslateRailText, vararg args: Any): String
+
+    /**
+     * 目标语言的显示名（与设置页的目标语言行同一份资源，按当前界面语言给名称）。
+     *
+     * 2026-12 起目标语言从两档变十档，侧栏不再写死「中文 / English」两枚分段，
+     * 改由壳按语言码给名称（`translate_lang_*_label`）。
+     */
+    @Composable
+    fun languageLabel(code: String): String
 }
 
 /**

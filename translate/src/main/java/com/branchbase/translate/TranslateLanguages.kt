@@ -4,32 +4,63 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 语言码常量（本模块唯一来源：设置、分片、页面脚本注入都从这里派生）。
+ * 语言码常量（本模块唯一来源：设置、分片、缓存、页面脚本注入都从这里派生）。
  *
- * 只做「中英两向」是产品取舍，不是能力上限：后端（MyMemory）本身支持上百种语言对，
- * 要加语言只需在这里加常量 + 在 [TranslateLang] 里加一项 + 设置页多一行，
- * 分片、缓存、调度、页面脚本都不用动。
+ * 清单与 App 的界面语料一致（`res/values-*`）：默认的中文（简体）+ English + 八种已有语料的语言
+ * （繁体中文 / 日语 / 韩语 / 法语 / 西班牙语 / 俄语 / 阿拉伯语 / 印尼语）。
+ * 码取 MyMemory 与大模型都认的 ISO 形态 —— 繁体是 `zh-TW`（不是 Android 资源目录的 `zh-Hant`）。
  */
 const val LANG_ZH: String = "zh-CN"
 const val LANG_EN: String = "en"
+const val LANG_ZH_HANT: String = "zh-TW"
+const val LANG_JA: String = "ja"
+const val LANG_KO: String = "ko"
+const val LANG_FR: String = "fr"
+const val LANG_ES: String = "es"
+const val LANG_ID: String = "id"
+const val LANG_RU: String = "ru"
+const val LANG_AR: String = "ar"
+
+/**
+ * 文字类别：一个字符属于哪种文字（[scriptOf]），或一种语言「自己的文字」是哪一类（[TranslateLang.script]）。
+ *
+ * [NONE] 有两个意思，都表示「不参与判定」：对字符是数字 / 标点 / 空白 / 占位符 / emoji；
+ * 对语言是「没有哪种文字能认出它」—— 法语 / 西班牙语 / 印尼语与英语都是拉丁字母，
+ * 字形上分不开，所以它们把拉丁字母也当外语送翻，译后与原文一致再由
+ * [TranslateDecisionEngine.isIdentical] 兜住。
+ */
+enum class LangScript { HAN, LATIN, KANA, HANGUL, CYRILLIC, ARABIC, GREEK, NONE }
 
 /**
  * 可选的**目标**语言。
  *
- * 源语言由目标语言反推（[sourceOf]）：中英互译的两个方向刚好覆盖本 App 的场景
- * ——「读英文仓库」与「给英文读者看中文文档」。不再引入语言选择器的复杂度。
+ * 中英两向（[ZH] / [EN]）是这功能最初的范围：源语言由目标反推（[sourceOf]），
+ * 覆盖「读英文仓库」与「给英文读者看中文文档」。2026-12 起加入八种已有界面语料的语言：
+ * 它们的**源语言按段落现判**（[detectSource]：正文以英文或中文为主，夹着日 / 韩 / 俄 / 阿文时也能认出来），
+ * 判定引擎按 [script] 分「目标文字 / 外语」（见 [TranslateDecisionEngine]）。
  *
- * **这里只放与语言无关的 `code`**：语言名与说明是界面文案，走 app 层的字符串资源
+ * **这里只放与语言无关的 `code` 与 `script`**：语言名与说明是界面文案，走 app 层的字符串资源
  * （「English」在英文界面里不该写成「英语」这类问题就是由此收口的）。
  */
-enum class TranslateLang(val code: String) {
+enum class TranslateLang(val code: String, val script: LangScript) {
 
-    ZH(LANG_ZH),
-    EN(LANG_EN),
+    ZH(LANG_ZH, LangScript.HAN),
+    EN(LANG_EN, LangScript.LATIN),
+    ZH_HANT(LANG_ZH_HANT, LangScript.HAN),
+    JA(LANG_JA, LangScript.KANA),
+    KO(LANG_KO, LangScript.HANGUL),
+    FR(LANG_FR, LangScript.NONE),
+    ES(LANG_ES, LangScript.NONE),
+    ID(LANG_ID, LangScript.NONE),
+    RU(LANG_RU, LangScript.CYRILLIC),
+    AR(LANG_AR, LangScript.ARABIC),
     ;
 
-    /** 该语言下「已经是目标语言」的段落会长这样（供设置页与文档说明，判定在 [TranslateTextPolicy]）。 */
+    /** 该语言下「已经是目标语言」的段落会长这样（只对中英两向有意义；其余八档见 [detectSource]）。 */
     val opposite: TranslateLang get() = if (this == ZH) EN else ZH
+
+    /** 源语言是否要按段落现判：中英两向取反，其余八档看文字构成。 */
+    val detectsSource: Boolean get() = this != ZH && this != EN
 
     companion object {
 
@@ -38,11 +69,69 @@ enum class TranslateLang(val code: String) {
         fun byCode(code: String?): TranslateLang =
             entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: default
 
-        /** 目标语言 → 源语言（只做中英两向，因此是取反）。 */
-        fun sourceOf(target: String): String = byCode(target).opposite.code
+        /**
+         * 目标语言 → 源语言。
+         *
+         * 中英两向取反；其余八档不看段落时给 [LANG_EN] 占位（正文以英文为主）——
+         * 真正送翻时由 [sourceOf] 的三参形态按段落现判。
+         */
+        fun sourceOf(target: String): String {
+            val lang = byCode(target)
+            return if (lang.detectsSource) LANG_EN else lang.opposite.code
+        }
+
+        /**
+         * 目标语言 + 这一段的文本 → 该从哪种语言翻过去。
+         *
+         * 中英两向原样返回调用方给的 [fallback]（调用方一直传的是「取反」的结果）；
+         * 其余八档按文字构成判（[detectSource]）。判出来正好是目标语言时（这一段本来就是它）
+         * 退回 [fallback] —— 判定引擎会在更早一步把整段跳过，这里只是不让 `ja|ja` 这种请求发出去。
+         */
+        fun sourceOf(target: String, text: String, fallback: String): String {
+            val lang = byCode(target)
+            if (!lang.detectsSource) return fallback
+            return detectSource(text).takeIf { it != lang.code } ?: fallback
+        }
 
         /** 源语言码（与 [sourceOf] 等价，语义更直白的别名）。 */
         fun sourceCode(target: String): String = sourceOf(target)
+
+        /**
+         * 一段文字主要是哪种语言（只看文字构成，不做词法分析）。
+         *
+         * 假名 / 谚文各要至少 [MIN_SCRIPT_RUN] 个才认 —— 中文段落里夹一个片假名间隔号「・」或
+         * 一个韩文词是常事，不能因此把整段当成日文 / 韩文。
+         */
+        fun detectSource(text: String): String {
+            var han = 0
+            var latin = 0
+            var kana = 0
+            var hangul = 0
+            var cyrillic = 0
+            var arabic = 0
+            for (c in text) {
+                when (scriptOf(c)) {
+                    LangScript.HAN -> han++
+                    LangScript.LATIN -> latin++
+                    LangScript.KANA -> kana++
+                    LangScript.HANGUL -> hangul++
+                    LangScript.CYRILLIC -> cyrillic++
+                    LangScript.ARABIC -> arabic++
+                    else -> Unit
+                }
+            }
+            return when {
+                kana >= MIN_SCRIPT_RUN -> LANG_JA
+                hangul >= MIN_SCRIPT_RUN -> LANG_KO
+                cyrillic > latin && cyrillic > han -> LANG_RU
+                arabic > latin && arabic > han -> LANG_AR
+                han > latin -> LANG_ZH
+                else -> LANG_EN
+            }
+        }
+
+        /** 假名 / 谚文至少几个才算「这段是日文 / 韩文」。 */
+        private const val MIN_SCRIPT_RUN = 2
     }
 }
 

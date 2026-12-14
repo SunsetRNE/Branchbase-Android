@@ -125,8 +125,8 @@ import kotlinx.coroutines.withContext
  *
  * - **自动翻译**：默认关。开了就是「一进正文页就发请求」，费额度也拖首屏；
  *   默认交给页内按钮手动触发，这里只做「要不要自动化」的开关；
- * - **目标语言**：中英两向（源语言由目标反推，见 [TranslateLang]），覆盖「读英文仓库」
- *   与「给英文使用者看中文文档」；
+ * - **目标语言**：中英两向（源语言由目标反推）+ 八种已有界面语料的语言（源语言按段落现判），
+ *   见 [TranslateLang]；
  * - **显示方式**：对照 / 仅译文。两者共用同一份译文缓存，切换不重翻；
  * - **译文样式**：卡片 / 下划线 / 淡灰，只改注入页面根节点的一个属性，不重翻、不重建 WebView；
  * - **中英混排**：中文段落里夹着外语片段时怎么办（判定引擎的使用规则）—— 只翻外语片段（默认，
@@ -1236,12 +1236,28 @@ private val TranslateLang.labelRes: Int
     get() = when (this) {
         TranslateLang.ZH -> R.string.translate_lang_zh_label
         TranslateLang.EN -> R.string.translate_lang_en_label
+        TranslateLang.ZH_HANT -> R.string.translate_lang_zh_hant_label
+        TranslateLang.JA -> R.string.translate_lang_ja_label
+        TranslateLang.KO -> R.string.translate_lang_ko_label
+        TranslateLang.FR -> R.string.translate_lang_fr_label
+        TranslateLang.ES -> R.string.translate_lang_es_label
+        TranslateLang.ID -> R.string.translate_lang_id_label
+        TranslateLang.RU -> R.string.translate_lang_ru_label
+        TranslateLang.AR -> R.string.translate_lang_ar_label
     }
 
 private val TranslateLang.descRes: Int
     get() = when (this) {
         TranslateLang.ZH -> R.string.translate_lang_zh_desc
         TranslateLang.EN -> R.string.translate_lang_en_desc
+        TranslateLang.ZH_HANT -> R.string.translate_lang_zh_hant_desc
+        TranslateLang.JA -> R.string.translate_lang_ja_desc
+        TranslateLang.KO -> R.string.translate_lang_ko_desc
+        TranslateLang.FR -> R.string.translate_lang_fr_desc
+        TranslateLang.ES -> R.string.translate_lang_es_desc
+        TranslateLang.ID -> R.string.translate_lang_id_desc
+        TranslateLang.RU -> R.string.translate_lang_ru_desc
+        TranslateLang.AR -> R.string.translate_lang_ar_desc
     }
 
 /**

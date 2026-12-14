@@ -3,6 +3,7 @@ package com.branchbase.ui.translate
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.branchbase.R
+import com.branchbase.translate.TranslateLang
 import com.branchbase.translate.rail.TranslateRailStrings
 import com.branchbase.translate.rail.TranslateRailText
 
@@ -32,6 +33,7 @@ internal object AppTranslateRailStrings : TranslateRailStrings {
 
         TranslateRailText.ACTION_TRANSLATE_VIEWPORT -> stringResource(R.string.action_translate_viewport)
         TranslateRailText.ACTION_TRANSLATE_ALL -> stringResource(R.string.action_translate_all)
+        TranslateRailText.ACTION_CANCEL -> stringResource(R.string.action_cancel)
 
         TranslateRailText.LABEL_DISPLAY_MODE -> stringResource(R.string.translate_display_mode)
         TranslateRailText.LABEL_ORIGINAL_PLUS_TRANSLATION ->
@@ -42,7 +44,6 @@ internal object AppTranslateRailStrings : TranslateRailStrings {
         TranslateRailText.LABEL_STYLE_UNDERLINE -> stringResource(R.string.translate_style_underline)
         TranslateRailText.LABEL_STYLE_PLAIN -> stringResource(R.string.translate_style_plain)
         TranslateRailText.LABEL_TARGET_LANGUAGE -> stringResource(R.string.translate_target_language)
-        TranslateRailText.LABEL_CHINESE -> stringResource(R.string.label_chinese)
         TranslateRailText.LABEL_AUTO_TOGGLE -> stringResource(R.string.translate_auto_toggle)
         TranslateRailText.LABEL_CACHE_DISK_TOGGLE -> stringResource(R.string.translate_cache_disk_toggle)
         TranslateRailText.LABEL_GUARD_TOGGLE -> stringResource(R.string.translate_guard_toggle)
@@ -76,5 +77,20 @@ internal object AppTranslateRailStrings : TranslateRailStrings {
             stringResource(R.string.rail_note_translation_off)
         TranslateRailText.NOTE_RETRY_NOT_NEEDED ->
             stringResource(R.string.rail_note_retry_not_needed)
+    }
+
+    /** 目标语言的显示名（与设置页的目标语言行同一份资源）。 */
+    @Composable
+    override fun languageLabel(code: String): String = when (TranslateLang.byCode(code)) {
+        TranslateLang.ZH -> stringResource(R.string.translate_lang_zh_label)
+        TranslateLang.EN -> stringResource(R.string.translate_lang_en_label)
+        TranslateLang.ZH_HANT -> stringResource(R.string.translate_lang_zh_hant_label)
+        TranslateLang.JA -> stringResource(R.string.translate_lang_ja_label)
+        TranslateLang.KO -> stringResource(R.string.translate_lang_ko_label)
+        TranslateLang.FR -> stringResource(R.string.translate_lang_fr_label)
+        TranslateLang.ES -> stringResource(R.string.translate_lang_es_label)
+        TranslateLang.ID -> stringResource(R.string.translate_lang_id_label)
+        TranslateLang.RU -> stringResource(R.string.translate_lang_ru_label)
+        TranslateLang.AR -> stringResource(R.string.translate_lang_ar_label)
     }
 }

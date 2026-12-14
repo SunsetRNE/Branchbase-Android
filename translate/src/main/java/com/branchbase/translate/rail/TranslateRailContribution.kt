@@ -6,19 +6,28 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -27,13 +36,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
 import com.branchbase.translate.TranslateConfig
+import com.branchbase.translate.TranslateLang
 import com.branchbase.translate.TranslatePageCommands
 import com.branchbase.translate.TranslatePageSnapshot
 import com.branchbase.translate.TranslateSettings
@@ -290,7 +300,7 @@ private fun TranslateDataSheet(snapshot: TranslatePageSnapshot, serviceLabel: St
             strings.text(TranslateRailText.LABEL_SERVICE, serviceLabel),
             strings.text(
                 TranslateRailText.LABEL_TARGET_LANGUAGE_STYLE,
-                if (config.target == TranslateConfig.EN) "English" else strings.text(TranslateRailText.LABEL_CHINESE),
+                strings.languageLabel(config.target),
                 styleLabel(strings, config.style),
             ),
         )
@@ -305,6 +315,8 @@ private fun TranslateSettingsSheet(onCommand: (command: String, arg: String) -> 
     // 组件页自己的 tick：写完设置后重读一次（写盘本身不会触发重组）。
     var tick by remember { mutableIntStateOf(0) }
     val config = remember(tick) { TranslateSettings.read(context) }
+    // 目标语言从两档变十档（2026-12）：分段控件放不下，改成「当前值 + 弹窗」
+    var targetPickerOpen by remember { mutableStateOf(false) }
     // 与 ① 段开关同一条提示：关掉之后翻译那部分整体消失，要告诉用户怎么再开回来。
     val offNote = strings.text(TranslateRailText.NOTE_PAGE_TRANSLATION_OFF)
 
@@ -336,15 +348,47 @@ private fun TranslateSettingsSheet(onCommand: (command: String, arg: String) -> 
             tick++
             onCommand(TranslatePageCommands.STYLE, value)
         }
-        RailSegmentRow(
+        RailPickerRow(
             label = strings.text(TranslateRailText.LABEL_TARGET_LANGUAGE),
-            labels = listOf(strings.text(TranslateRailText.LABEL_CHINESE), "English"),
-            selectedIndex = if (config.target == TranslateConfig.EN) 1 else 0,
-        ) { index ->
-            val value = if (index == 0) TranslateConfig.ZH else TranslateConfig.EN
-            TranslateSettings.setTarget(context, value)
-            tick++
-            onCommand(TranslatePageCommands.TARGET, value)
+            value = strings.languageLabel(config.target),
+        ) { targetPickerOpen = true }
+        if (targetPickerOpen) {
+            AlertDialog(
+                onDismissRequest = { targetPickerOpen = false },
+                title = { Text(strings.text(TranslateRailText.LABEL_TARGET_LANGUAGE)) },
+                text = {
+                    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                        TranslateLang.entries.forEach { lang ->
+                            ListItem(
+                                headlineContent = {
+                                    Text(
+                                        strings.languageLabel(lang.code),
+                                        fontSize = 14.sp,
+                                        color = Primer.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                leadingContent = {
+                                    RadioButton(selected = config.target == lang.code, onClick = null)
+                                },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clickable {
+                                    TranslateSettings.setTarget(context, lang.code)
+                                    tick++
+                                    onCommand(TranslatePageCommands.TARGET, lang.code)
+                                    targetPickerOpen = false
+                                },
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { targetPickerOpen = false }) {
+                        Text(strings.text(TranslateRailText.ACTION_CANCEL), color = Primer.TextSecondary)
+                    }
+                },
+            )
         }
         RailSwitchRow(
             label = strings.text(TranslateRailText.LABEL_AUTO_TOGGLE),
@@ -578,6 +622,45 @@ private fun RailSegmentRow(
             }
         }
     }
+}
+
+/**
+ * 选择行：标签 + 当前值 + 下拉箭头，整行可点（点开是单选弹窗）。
+ *
+ * 目标语言十档在 244dp 的组件页里放不进分段控件（每段只剩 24dp），所以用这一行。
+ */
+@Composable
+private fun RailPickerRow(label: String, value: String, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = {
+            Text(
+                label,
+                fontSize = 14.sp,
+                color = Primer.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    value,
+                    fontSize = 13.sp,
+                    color = Primer.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Icon(
+                    BranchbaseIcons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = Primer.TextTertiary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.fillMaxWidth().clickable { onClick() },
+    )
 }
 
 /** 一枚可点的整行（组件页里的操作）：命中区整行。 */

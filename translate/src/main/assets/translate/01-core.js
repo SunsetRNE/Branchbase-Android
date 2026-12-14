@@ -100,7 +100,7 @@
     return s.replace(/[\s\u200b-\u200d\ufeff\u00ad]/g, '') === '';
   }
 
-  /* 字符分类：区间与 Kotlin 的 isHanChar / isLatinLetter **逐段对齐**
+  /* 字符分类：区间与 Kotlin 的 isHanChar / isLatinLetter / scriptOf **逐段对齐**
      （JS 没有 Char.isLetter，Kotlin 那边也因此写死了同一批区间）。
      改这里必须同时改 TranslateTextPolicy.kt —— 两边不一致的坏法是
      「页面筛掉了原生其实想翻的段落」，页面上看不出任何报错。 */
@@ -114,6 +114,46 @@
       (c >= 0x3040 && c <= 0x30ff) || (c >= 0xac00 && c <= 0xd7af);
   }
 
+  /** 文字类别（与 Kotlin 的 `scriptOf` 逐段对齐；`'none'` = 数字 / 标点 / 空白 / 占位符 / emoji）。 */
+  function scriptAt(c) {
+    if (c >= 0x4e00 && c <= 0x9fff) return 'han';
+    if (c < 128) return ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) ? 'latin' : 'none';
+    if (c >= 0x00c0 && c <= 0x024f) return 'latin';
+    if ((c >= 0x3041 && c <= 0x3096) || (c >= 0x309d && c <= 0x309f) ||
+      (c >= 0x30a1 && c <= 0x30fa) || (c >= 0x30fc && c <= 0x30ff)) return 'kana';
+    if ((c >= 0x1100 && c <= 0x11ff) || (c >= 0xac00 && c <= 0xd7af)) return 'hangul';
+    if (c >= 0x0400 && c <= 0x04ff) return 'cyrillic';
+    if ((c >= 0x0600 && c <= 0x06ff) || (c >= 0x0750 && c <= 0x077f) ||
+      (c >= 0xfb50 && c <= 0xfdff) || (c >= 0xfe70 && c <= 0xfeff)) return 'arabic';
+    if (c >= 0x0370 && c <= 0x03ff) return 'greek';
+    return 'none';
+  }
+
+  /* 目标语言 → 它自己的文字（与 Kotlin 的 `TranslateLang.script` 对齐）。
+     `zh-CN` / `en` 走 2026-11 起的原逻辑（`'legacy'`）；`fr` / `es` / `id` 与英语同为拉丁字母、
+     字形上分不开，不在表里 —— 它们的文字一律当外语（`'none'`）。 */
+  var TARGET_SCRIPT = { 'zh-TW': 'han', 'ja': 'kana', 'ko': 'hangul', 'ru': 'cyrillic', 'ar': 'arabic' };
+
+  function targetMode() {
+    var to = String(state.to);
+    if (to === 'zh-CN' || to === 'en') return 'legacy';
+    return TARGET_SCRIPT[to] || 'none';
+  }
+
+  /** 这段主要是哪种语言（与 Kotlin 的 `TranslateLang.detectSource` 同规则）。 */
+  function detectSource(s) {
+    var n = { han: 0, latin: 0, kana: 0, hangul: 0, cyrillic: 0, arabic: 0 };
+    for (var i = 0; i < s.length; i++) {
+      var k = scriptAt(s.charCodeAt(i));
+      if (n[k] !== undefined) n[k]++;
+    }
+    if (n.kana >= 2) return 'ja';
+    if (n.hangul >= 2) return 'ko';
+    if (n.cyrillic > n.latin && n.cyrillic > n.han) return 'ru';
+    if (n.arabic > n.latin && n.arabic > n.han) return 'ar';
+    return n.han > n.latin ? 'zh-CN' : 'en';
+  }
+
   /**
    * 一段的文字构成：目标文字 / 外语字母各多少，段内有哪些「值得单独翻的片段」。
    *
@@ -121,21 +161,26 @@
    * `npm run dev` 是一个片段而不是三个词 —— 逐词送翻会得到三份不知道上下文
    * 的译文，拼起来是「npm 运行 开发」这种读不通的东西（与原生侧同一套切法）。
    */
-  function kindAt(s, i, toZh) {
+  function kindAt(s, i, mode) {
     var c = s.charCodeAt(i);
-    if (isHanCode(c)) return toZh ? 'T' : 'F';
-    if (isLatinCode(c)) return toZh ? 'F' : 'T';
-    return 'N';
+    if (mode === 'legacy') {
+      var toZh = state.to === 'zh-CN';
+      if (isHanCode(c)) return toZh ? 'T' : 'F';
+      if (isLatinCode(c)) return toZh ? 'F' : 'T';
+      return 'N';
+    }
+    var k = scriptAt(c);
+    if (k === 'none') return 'N';
+    return k === mode ? 'T' : 'F';
   }
 
-  function analyze(s) {
-    var toZh = String(state.to).indexOf('zh') === 0;
+  function analyze(s, mode) {
     var n = s.length, runs = [], target = 0, foreign = 0, i, k, j;
 
     for (i = 0; i < n;) {
-      k = kindAt(s, i, toZh);
+      k = kindAt(s, i, mode);
       j = i + 1;
-      while (j < n && kindAt(s, j, toZh) === k) j++;
+      while (j < n && kindAt(s, j, mode) === k) j++;
       runs.push({ k: k, start: i, end: j });
       if (k === 'T') target += j - i;
       else if (k === 'F') foreign += j - i;
@@ -150,23 +195,29 @@
       // 吸收「内部中性」：中性段后面**紧跟**外语段时，它属于同一个片段
       while (m + 1 < runs.length && runs[m].k === 'N' && runs[m + 1].k === 'F') { last = m + 1; m += 2; }
       var part = normalize(s.substring(runs[i].start, runs[last].end));
-      if (worthPart(part, toZh)) parts.push(part);
+      if (worthPart(part, mode)) parts.push(part);
       i = last + 1;
     }
     return { target: target, foreign: foreign, parts: parts };
   }
 
   /** 片段值不值得单独翻（阈值同样来自注入的 rules）。 */
-  function worthPart(part, toZh) {
+  function worthPart(part, mode) {
     if (!part || part.length < (RULES.matchMinLen || 4)) return false;
     for (var i = 0; i < SKIP.length; i++) if (SKIP[i].test(part)) return false;
-    return toZh ? longestLatinRun(part) >= RULES.latinRun : hanCount(part) >= RULES.minHan;
+    if (mode === 'legacy') {
+      return state.to === 'zh-CN' ? longestLatinRun(part) >= RULES.latinRun : hanCount(part) >= RULES.minHan;
+    }
+    // 片段本身就是目标语言：翻出来还是它自己，不送
+    if (detectSource(part) === state.to) return false;
+    return longestLatinRun(part) >= RULES.latinRun || hanCount(part) >= RULES.minHan;
   }
 
   /**
    * 这一段的判定（粗筛）。
    *
    * 与原生 `TranslateDecisionEngine.decide` 同序：
+   * ⓪ 这段本来就是目标语言（按文字构成判）→ 不翻；
    * ① 段内没有外语内容 → 一致，不翻；② 外语太零碎（`CI` / `a`）→ 不值得翻；
    * ③ 外语为主 → 整段翻；④ 目标文字为主 → 段内确有需要翻的片段才送（「不翻」规则下挡掉）。
    */
@@ -178,13 +229,18 @@
     }
     if (s.length < RULES.minLen || s.length > RULES.maxLen) return false;
 
-    var toZh = String(state.to).indexOf('zh') === 0;
-    var a = analyze(s);
+    var mode = targetMode();
+    // ⓪ 这段本来就是目标语言
+    if (mode !== 'legacy' && detectSource(s) === state.to) return false;
+
+    var a = analyze(s, mode);
 
     // ① 「所需要的目标文字」与被翻译目标一致：段内没有外语内容
     if (a.foreign === 0) return false;
     // ② 外语太零碎：整段判定与片段判定共用同一个门槛
-    var worth = toZh ? (longestLatinRun(s) >= RULES.latinRun) : (hanCount(s) >= RULES.minHan);
+    var worth = mode === 'legacy'
+      ? (state.to === 'zh-CN' ? longestLatinRun(s) >= RULES.latinRun : hanCount(s) >= RULES.minHan)
+      : (longestLatinRun(s) >= RULES.latinRun || hanCount(s) >= RULES.minHan);
     if (!worth) return false;
     // ③ 外语为主（含整段外语）：整段翻
     if (a.target <= (a.target + a.foreign) * RULES.hanRatioMax) return true;

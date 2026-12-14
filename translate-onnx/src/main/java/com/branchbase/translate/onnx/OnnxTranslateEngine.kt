@@ -10,8 +10,8 @@ import kotlinx.coroutines.withContext
 /**
  * 端侧翻译引擎（`:translate` 的 [TranslateEngine] 实现）。
  *
- * - 方向：只做中英两向（`en → zh-CN` / `zh-CN → en`），与 `:translate` 的语言模型一致；
- *   其它语言对归 [FailKind.UNSUPPORTED]。
+ * - 方向：只做中英两向（`en → zh-CN` / `zh-CN → en`）—— 端侧模型只有这两个方向；
+ *   `:translate` 2026-12 起的其余八种目标语言没有对应模型，归 [FailKind.UNSUPPORTED]（不熔断）。
  * - 模型没下载好 / 清单没拉到 / 存储不足：一律 [FailKind.NOT_READY]（调度器停发、状态字 `model`，
  *   用户去设置里处理；模型下载完成后由壳调 `resetFailures()` 恢复）。
  * - 推理在 `Dispatchers.Default`（CPU 密集；全局串行闸门在调度器里）。

@@ -351,4 +351,29 @@ class TranslatorTest {
         // 失败不进判定缓存：断网恢复后必须还能翻出来
         assertEquals("你好，世界", t.whole(text))
     }
+
+    @Test
+    fun `新目标语言按段落判源语言`() = runBlocking {
+        val seen = mutableListOf<Triple<String, String, String>>()
+        val engine = object : TranslateEngine {
+            override suspend fun translate(text: String, from: String, to: String, config: TranslateConfig?): EngineResult {
+                seen += Triple(text, from, to)
+                return EngineResult.Ok("译文")
+            }
+        }
+        val t = translator(engine)
+        t.translateOne("This is a release note for the project.", LANG_EN, LANG_JA)
+        t.translateOne("这是一段中文说明。", LANG_EN, LANG_JA)
+        assertEquals(listOf(LANG_EN, LANG_ZH), seen.map { it.second })
+        assertTrue(seen.all { it.third == LANG_JA })
+    }
+
+    @Test
+    fun `本来就是目标语言的段落不发请求`() = runBlocking {
+        val engine = RecordingEngine { EngineResult.Ok("不该被调用") }
+        val t = translator(engine)
+        assertEquals(ParagraphTranslation.None, t.translateOne("これは日本語の文章です。", LANG_EN, LANG_JA))
+        assertEquals(ParagraphTranslation.None, t.translateOne("Это предложение на русском языке.", LANG_EN, LANG_RU))
+        assertEquals(0, engine.calls.size)
+    }
 }

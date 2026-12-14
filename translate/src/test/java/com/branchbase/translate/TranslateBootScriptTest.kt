@@ -48,4 +48,14 @@ class TranslateBootScriptTest {
         )
         assertFalse("旧的持久化键必须彻底消失", js.contains("bb_translate_on'"))
     }
+
+    @Test
+    fun `切目标语言不再折成中英两档`() {
+        val js = bootScript()
+        assertFalse(
+            "setTarget 还把语言码折成 zh-CN / en 两档：十档目标语言会被它吞掉",
+            js.contains("code === 'en' ? 'en' : 'zh-CN'"),
+        )
+        assertTrue("setTarget 要原样采用原生侧给的语言码", js.contains("var next = String(code || 'zh-CN');"))
+    }
 }

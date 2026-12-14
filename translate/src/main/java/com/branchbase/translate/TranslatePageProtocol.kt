@@ -104,7 +104,7 @@ object TranslatePageCommands {
     const val ON = "on"
     const val OFF = "off"
 
-    /** 显示方式（arg = `1` 对照 / `0` 仅译文）、译文样式（card / underline / plain）、目标语言（zh-CN / en）。 */
+    /** 显示方式（arg = `1` 对照 / `0` 仅译文）、译文样式（card / underline / plain）、目标语言（[TranslateLang] 里的任一码）。 */
     const val DUAL = "dual"
     const val STYLE = "style"
     const val TARGET = "target"

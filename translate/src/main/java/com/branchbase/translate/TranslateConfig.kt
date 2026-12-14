@@ -14,7 +14,7 @@ import org.json.JSONObject
  *   两者共用同一份译文缓存，切换不会重翻；
  * - [style]：译文的视觉样式（卡片 / 下划线 / 淡灰），只影响注入 CSS 的一个属性，
  *   不触发重翻、也不用重建 WebView；
- * - [target]：只做中英两向（源语言由目标反推，见 [TranslateLang]），不引入语言选择器的复杂度；
+ * - [target]：中英两向 + 八种已有界面语料的语言（源语言：中英取反，其余按段落现判，见 [TranslateLang]）；
  * - [enabled]：**默认关**。开启意味着打开任意正文页都会自动发翻译请求（消耗额度、
  *   弱网下还拖首屏）；默认关 + 页面上的悬浮球手动触发，把决定权交给用户。
  *
@@ -72,7 +72,7 @@ data class TranslateConfig(
 
     val targetLang: TranslateLang get() = TranslateLang.byCode(target)
 
-    /** 源语言：由目标语言反推（目前只支持中英互译）。 */
+    /** 源语言：中英两向由目标反推；其余八档不看段落时给英文占位（送翻时按段落现判）。 */
     val source: String get() = TranslateLang.sourceOf(target)
 
     val providerKind: TranslateProvider get() = TranslateProvider.byCode(provider)

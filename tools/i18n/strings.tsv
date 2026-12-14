@@ -829,7 +829,6 @@ $source 领先 $target ${c.aheadBy} 个提交	%1$s is %3$s commits ahead of %2$s
 已关闭本页翻译，悬浮球已收起；重新开启：设置 → 沉浸式翻译 → 自动翻译正文	Translation for this page is off and the floating button is hidden. To turn it back on: Settings → Immersive translation → Auto-translate article text	note_page_translation_off
 原文+译文	Original + translation	label_original_plus_translation
 仅译文	Translation only	label_translation_only
-中文	Chinese	label_chinese
 翻译当前视口	Translate the current viewport	action_translate_viewport
 翻译全文	Translate all	action_translate_all
 清空本页译文	Clear this page's translations	action_clear_page_translations

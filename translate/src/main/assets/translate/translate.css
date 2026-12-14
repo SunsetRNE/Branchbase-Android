@@ -18,7 +18,8 @@
   display: block;
   margin: 4px 0 10px;
   padding: 6px 10px;
-  border-left: 3px solid #0969da;
+  /* 边框与圆角走**逻辑属性**：阿拉伯语译文（`.bb-tr[lang="ar"]`）从右往左读，边框自动换到右侧 */
+  border-inline-start: 3px solid #0969da;
   background: #f6f8fa;
   color: #41434e;
   font-size: 13.5px;
@@ -26,9 +27,15 @@
   font-style: normal;
   line-height: 1.65;
   text-align: start;
-  border-radius: 0 6px 6px 0;
+  border-start-start-radius: 6px;
+  border-end-start-radius: 6px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* 阿拉伯语译文：从右往左读（边框与圆角由上面的逻辑属性跟着换边） */
+.bb-tr[lang="ar"] {
+  direction: rtl;
 }
 
 /* 列表项 / 表格单元格里的译文贴着原文，不再额外缩进或撑开表格 */
@@ -80,7 +87,7 @@ body.bb-tr-only .bb-tr[data-bb-mode="match"] .bb-tr-pair-src {
 
 /* card：蓝色左边框卡片（默认，辨识度最高） */
 body[data-bb-style="card"] .bb-tr {
-  border-left: 3px solid #0969da;
+  border-inline-start: 3px solid #0969da;
   background: #f6f8fa;
 }
 
@@ -90,7 +97,7 @@ body[data-bb-style="card"] .bb-tr {
 body[data-bb-style="underline"] .bb-tr {
   margin: 2px 0 10px;
   padding: 2px 0 3px;
-  border-left: none;
+  border-inline-start: none;
   border-bottom: none;
   background: transparent;
   border-radius: 0;
@@ -104,7 +111,7 @@ body[data-bb-style="underline"] .bb-tr {
 body[data-bb-style="plain"] .bb-tr {
   margin: 2px 0 10px;
   padding: 0;
-  border-left: none;
+  border-inline-start: none;
   background: transparent;
   color: #6e7781;
   border-radius: 0;
@@ -119,7 +126,7 @@ body.bb-dark {
 
 body.bb-dark .bb-tr,
 body.bb-dark[data-bb-style="card"] .bb-tr {
-  border-left-color: #2f81f7;
+  border-inline-start-color: #2f81f7;
   background: #161b22;
   color: #c9d1d9;
 }
@@ -163,8 +170,9 @@ body[data-bb-style] h6 > .bb-tr {
   display: block;
   margin: .15em 0 0;
   padding: 0;
-  border-left: none;
-  border-radius: 0;
+  border-inline-start: none;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
   background: transparent;
   font-weight: 400;
   line-height: 1.45;
@@ -187,5 +195,5 @@ body.bb-dark h4 > .bb-tr,
 body.bb-dark h5 > .bb-tr,
 body.bb-dark h6 > .bb-tr {
   background: transparent;
-  border-left: none;
+  border-inline-start: none;
 }
