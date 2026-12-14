@@ -746,4 +746,21 @@ class GitWorkbenchWiringTest {
             contrib.contains("icon = BranchbaseIcons.AutoMirrored.Filled.CallSplit"),
         )
     }
+
+    @Test
+    fun `离开页面后在途的拉取与写门不再写根层提示`() {
+        // 578：拉取 / 查「我的仓库状态」是网络调用，协程挂在宿主作用域上、离开页面不会取消；
+        // 收尾不判页面身份的话，提示条 / 「组织禁用复刻」弹层会落到别的页面上
+        val hostFile = source("src/main/java/com/branchbase/ui/repository/GitRailHost.kt")
+        val gate = "if (latestPage?.pageToken != page.pageToken) return@launch"
+        assertTrue(
+            "拉取收尾先比对页面身份（连那一页的回调也不再调）",
+            memberBody(hostFile, "internal fun pull(").contains(gate),
+        )
+        val write = memberBody(hostFile, "internal fun requireWrite(")
+        assertTrue(
+            "写门收尾先比对页面身份（弹层一处、提示条一处）",
+            write.split(gate).size - 1 >= 2,
+        )
+    }
 }

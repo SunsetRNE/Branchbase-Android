@@ -422,6 +422,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1634 条 0 失败 1 skipped、
      `check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+㉛ **离开页面后在途协程不再写根层提示**（2026-12-14，versionCode 578）：拉取与「其它写出口」的门（查我的仓库状态）是网络调用，
+   协程挂在宿主作用域上、离开页面不会取消 —— 收尾时不判身份的话，提示条 /「组织禁用复刻」弹层会落到别的页面上，
+   那一页的回调（刷新 / 进分叉决策页）也照调。现在两处收尾前都先比对 `latestPage?.pageToken`：
+   页面已离开（`clear` / `absent` / `release` 会把 `latestPage` 换掉或清空）就整段不落地。
+   - 钉子：`GitWorkbenchWiringTest` 新增「离开页面后在途的拉取与写门不再写根层提示」。规范：`side-rail-design.md` §6.2.1 ⑦。
+   - 验证：`:app:testStandardDebugUnitTest` 1635 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3526,7 +3533,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：577 → 424）
+## 三、`versionCode` 流水（当前：578 → 424）
+
+- **578**：**离开页面后在途协程不再写根层提示** —— 拉取与写门的收尾先比对 `latestPage?.pageToken`。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉛。
 
 - **577**：**组件变置灰时已开的组件页跟着收起** —— 归一判据从「声明」换成「可用」。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉚。
 

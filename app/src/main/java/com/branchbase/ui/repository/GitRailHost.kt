@@ -308,7 +308,12 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
     internal fun pull(page: GitRailPage, context: Context, dir: String, repoName: String) {
         hint = null
         scope.launch {
-            when (val outcome = runLocalPull(context, dir, repoName, page.token)) {
+            val outcome = runLocalPull(context, dir, repoName, page.token)
+            // 578：离开页面后这次拉取的结果不再落地 —— 协程挂在宿主作用域上、离开页面不会取消；
+            // 提示条画在根层，不判身份的话会落到别的页面上，那一页的回调也不再调。
+            // （`clear` / `absent` / `release` 会把 latestPage 换掉或清空。）
+            if (latestPage?.pageToken != page.pageToken) return@launch
+            when (outcome) {
                 LocalSyncOutcome.Success -> {
                     hint = GitRailHint(context.getString(R.string.toast_updated, repoName), autoDismissMs = RESULT_HINT_MS)
                     page.onRefresh()
@@ -341,6 +346,8 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
         }
         scope.launch {
             val decision = RepoRelationRules.forkDecision(page.viewerRelation, page.repoInfo, page.owner, page.login)
+            // 578：离开页面后不再写根层（「组织禁用复刻」弹层 / 提示条会落到别的页面上）
+            if (latestPage?.pageToken != page.pageToken) return@launch
             if (decision.mode == ForkMode.DISABLED) {
                 // 没有可创建的 fork：不给假出口，如实给禁用原因
                 disabledReason = decision.reason?.resolve(context)
@@ -348,7 +355,9 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
                 return@launch
             }
             val source = "${page.owner}/${page.repo}"
-            when (val state = RepoActions.myRepoState(page.host, page.token, page.login, page.repo, source)) {
+            val state = RepoActions.myRepoState(page.host, page.token, page.login, page.repo, source)
+            if (latestPage?.pageToken != page.pageToken) return@launch
+            when (state) {
                 is RepoActions.MyRepoState.ForkOf -> hint = GitRailHint(
                     text = context.getString(R.string.note_open_my_fork, state.fullName),
                     actionLabel = context.getString(R.string.action_open_my_fork),
