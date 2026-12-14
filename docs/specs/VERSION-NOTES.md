@@ -410,6 +410,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    **未落地**：权重导出脚本 + `models.json` / `NOTICE`（本机没有 torch / optimum，导出脚本写不了也验不了）、真机并排验收；
    `publish` 保持全 false。**未验**：`onnxRelease` 的 R8 与 lint（只在 CI / 正式发版时跑）。
 
+㉚ **本地机器翻译三 edition · B3 收尾第一段：权重导出工具 + 清单 / 署名入库**（2026-12-14，versionCode 548）：
+   ① `tools/models/export-opus-mt.py`：从 Helsinki-NLP 基座导出两个方向的 int8 ONNX（encoder + merged decoder），
+      复制 `source.spm` / `vocab.json`，生成 `models.json`（`ModelManifest.parse` 认的形状）、`NOTICE`、导出记录
+      （基座 commit / 许可 / 工具版本 / 量化配置 / 产物 SHA-256）。量化口径：动态（QOperator / IntegerOps）、激活 uint8、
+      权重 int8、算子 MatMul + Gather（与 B0 实测过的那份同一口径）。脚本会拦住两种错法：环境里装了 `accelerate`
+      （lm_head 与词嵌入被去重成 `Transpose`，量化器认不出常量 → decoder 变成约 193 MB 且每步动态量化）；
+      只导一个方向（清单只写一半）。`tools/models/onnx/` 入库清单、署名与导出记录（权重本身不进仓库）。
+   ② 导出实测（本机 CPU，权重在仓库外）：合计 **296,773,935 B**（en→zh 148,387,792 B / zh→en 148,386,143 B）。
+   ③ 对拍（Tatoeba 测试集前 300 句，BLEU / chrF）：en→zh **75.66 / 62.61**（fp32 基线 77.60 / 64.60，Xenova 那份 72.60 / 59.55）；
+      zh→en **76.84 / 85.06**（fp32 81.20 / 87.81，Xenova 77.88 / 85.69）。容器每 token：本次导出约 5–8 ms，
+      Xenova 那份 16–27 ms —— 它把 lm_head 与词嵌入去重，解码每一步都要在 `If` 分支里转置 33 MB 的嵌入
+      （ORT 不在子图里做常量折叠）；代价是本项目的 decoder 比它大 33 MB（93.2 MB vs 60.0 MB）。
+   ④ **许可更正**：两个方向的基座许可不同 —— `opus-mt-en-zh` 是 Apache-2.0，`opus-mt-zh-en` 是 **CC-BY-4.0**
+      （此前规格只核过 en-zh，误以为两个都是 Apache-2.0）。`NOTICE` 与 `THIRD-PARTY-NOTICES.md` §2.4 按各自的声明写，
+      CC BY 4.0 要求的署名与改动说明都在 `NOTICE` 里。
+   **未落地**：把权重上传到 Release `models-onnx-v1`、真机并排验收、打开注册表 `publish`。无 Kotlin / Rust 源码变化。
+
 ㉑ **正式版流水线换成波次图**（2026-12-14，versionCode 539）：Beta 新图连续两轮绿（首轮 + 同一提交重跑）之后，
    `build-release.yml` 照搬同一套图：`1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×5` →
    `3 pkg ×5` → `4 publish`。正式版特有的没动：release 腿的 keystore 注入、签名文件、源码包、锚定上一个正式版标签的
@@ -3172,7 +3189,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：547 → 424）
+## 三、`versionCode` 流水（当前：548 → 424）
+
+- **548**：**本地机器翻译三 edition · B3 收尾第一段（权重导出工具 + 清单 / 署名入库）** ——
+  `tools/models/export-opus-mt.py` 在本机导出两个方向的 int8 权重（合计 296,773,935 B），与 fp32 / Xenova 对拍，
+  清单 / `NOTICE` / 导出记录入库；更正两个方向的许可（en→zh Apache-2.0、zh→en CC-BY-4.0）。
+  上传 Release、真机验收、打开 `publish` 未做。**只 +1**：不动 `versionName`。见 §二 2.1.5 ㉚。
 
 - **547**：**本地机器翻译三 edition · B3 第二刀（`onnx` flavor 接线）** —— `onnx` flavor + `abiFilters` +
   `app/src/onnx/` 源集（后端注册 / 模型管理块 / 文案）+ 设置页渲染 `configBlock` + 注册表两条（`publish` 全 false）+

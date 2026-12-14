@@ -112,6 +112,21 @@ Branchbase 自己的部分只有薄薄一层，落在 `ui/navigation/`：
 > 且 `core/Cargo.lock` 是完整清单 —— 声明到「清单在哪、逐个什么许可」即可，
 > 抄一遍反而会随依赖升级失真。**新增非宽松许可的 crate（GPL/AGPL/SSPL…）时必须回来单列一行。**
 
+### 2.4 运行时下载的第三方内容（不进仓库、不进 APK）
+
+`onnx` edition 的端侧翻译模型：用户第一次用到时才从本仓库的 GitHub Release `models-onnx-v1` 下载到
+`filesDir/translate/models/onnx/`。权重由本项目用 [`tools/models/export-opus-mt.py`](tools/models/export-opus-mt.py)
+从 Helsinki-NLP 基座导出并量化为 int8 ONNX（不是转发别人的转换文件）；清单 `tools/models/onnx/models.json`、
+署名 `tools/models/onnx/NOTICE`、导出记录 `tools/models/onnx/export-record.json`（2026-12-14 / versionCode 548）。
+
+| 内容 | 许可证 | 上游 | 在本项目的位置 |
+|---|---|---|---|
+| `opus-mt-en-zh` 权重（基座 commit `408d9bc4`） | **Apache-2.0**（基座 model card 声明） | [Helsinki-NLP/opus-mt-en-zh](https://huggingface.co/Helsinki-NLP/opus-mt-en-zh) | Release `models-onnx-v1` 的 `opus-mt-en-zh-*` 四个资产 |
+| `opus-mt-zh-en` 权重（基座 commit `cf109095`） | **CC-BY-4.0**（基座 model card 声明；署名与改动说明见随附 `NOTICE`） | [Helsinki-NLP/opus-mt-zh-en](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en) | Release `models-onnx-v1` 的 `opus-mt-zh-en-*` 四个资产 |
+
+> 两个方向的许可**不同**（2026-12-14 核对两个 model card）：`en-zh` 是 Apache-2.0，`zh-en` 是 CC-BY-4.0。
+> CC BY 4.0 要求署名并标明改动 —— 随权重发布的 `NOTICE` 两者都写了。
+
 ## 三、维护规则
 
 1. **新增第三方内容 → 本文件必须同步加一行**：组件 / 版本 / 许可证 / 上游仓库 / 在本仓库的位置；

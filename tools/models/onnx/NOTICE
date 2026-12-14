@@ -1,0 +1,35 @@
+opus-mt en<->zh ONNX weights (int8)
+===================================
+
+These files are derivative works of the Helsinki-NLP OPUS-MT models, exported and quantized
+to int8 ONNX by the Branchbase-Android project (tools/models/export-opus-mt.py).
+
+- opus-mt-en-zh: derived from Helsinki-NLP/opus-mt-en-zh (commit 408d9bc410a388e1d9aef112a2daba955b945255)
+  License as declared by the base model card: APACHE-2.0
+  Base model: https://huggingface.co/Helsinki-NLP/opus-mt-en-zh
+- opus-mt-zh-en: derived from Helsinki-NLP/opus-mt-zh-en (commit cf109095479db38d6df799875e34039d4938aaa6)
+  License as declared by the base model card: CC-BY-4.0
+  Base model: https://huggingface.co/Helsinki-NLP/opus-mt-zh-en
+
+Developed by: Language Technology Research Group at the University of Helsinki.
+Training data: OPUS / Tatoeba-Challenge (see the base model cards).
+
+Changes made by this project: exported to ONNX (encoder + merged decoder with KV cache)
+and quantized with dynamic int8 quantization; the tokenizer files (source.spm, vocab.json)
+are copied unchanged from the base repositories.
+
+If the base model card declares CC-BY-4.0, the CC BY 4.0 terms apply to the corresponding
+files and this NOTICE is the attribution required by that license:
+https://creativecommons.org/licenses/by/4.0/
+
+Export tools: torch 2.15.0+cpu, optimum 2.1.0, optimum-onnx 0.1.0,
+transformers 4.57.6, onnx 1.23.2, onnxruntime 1.32.0.
+Quantization: dynamic (QOperator / IntegerOps), activations uint8, weights int8, operators: MatMul, Gather.
+
+Citation (base models):
+  Jörg Tiedemann and Santhosh Thottingal. 2020. OPUS-MT — Building open translation services for
+  the World. In Proceedings of the 22nd Annual Conference of the European Association for Machine
+  Translation (EAMT). Lisbon, Portugal.
+
+中文说明：这些文件是 Helsinki-NLP OPUS-MT 基座模型的衍生作品，由本项目导出并量化为 int8 ONNX；
+许可以各基座 model card 的声明为准（两个方向不同，见上），署名与改动说明即本文件。

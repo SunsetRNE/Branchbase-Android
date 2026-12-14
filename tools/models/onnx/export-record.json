@@ -1,0 +1,99 @@
+{
+  "generated_by": "tools/models/export-opus-mt.py",
+  "generated_at": "2026-12-14T05:48:42Z",
+  "release_base": "https://github.com/SunsetRNE/Branchbase-Android/releases/download/models-onnx-v1",
+  "tool_versions": {
+    "torch": "2.15.0+cpu",
+    "optimum": "2.1.0",
+    "optimum-onnx": "0.1.0",
+    "transformers": "4.57.6",
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "sentencepiece": "0.2.3",
+    "numpy": "2.5.5",
+    "accelerate": "unknown"
+  },
+  "quantization": {
+    "is_static": false,
+    "format": "QOperator",
+    "mode": "IntegerOps",
+    "activations_dtype": "QUInt8",
+    "weights_dtype": "QInt8",
+    "per_channel": false,
+    "reduce_range": false,
+    "operators_to_quantize": [
+      "MatMul",
+      "Gather"
+    ]
+  },
+  "models": [
+    {
+      "id": "opus-mt-en-zh",
+      "from": "en",
+      "to": "zh-CN",
+      "base": "Helsinki-NLP/opus-mt-en-zh",
+      "revision": "408d9bc410a388e1d9aef112a2daba955b945255",
+      "license": "apache-2.0",
+      "exported_onnx_files": [
+        "decoder_model_merged.onnx",
+        "encoder_model.onnx"
+      ],
+      "files": [
+        {
+          "name": "encoder_model_int8.onnx",
+          "bytes": 52736544,
+          "sha256": "4eadbba11a5540bf11580290f2551487582c731e0797f9638e88e349cee2bede"
+        },
+        {
+          "name": "decoder_model_merged_int8.onnx",
+          "bytes": 93227022,
+          "sha256": "ae4673d65a6cb379d380d52b8dbf6c73bf60782fd122274545d6bafd7b4ac0fe"
+        },
+        {
+          "name": "source.spm",
+          "bytes": 806435,
+          "sha256": "5775ddc9e3ff2fae91554da56468ad35ff56edaba870fea74447bc7234bfdaa8"
+        },
+        {
+          "name": "vocab.json",
+          "bytes": 1617791,
+          "sha256": "f1832ca38f7aa158b9a944ff583e4901e6b37d9d4ad9241f03838e636e9cfb03"
+        }
+      ]
+    },
+    {
+      "id": "opus-mt-zh-en",
+      "from": "zh-CN",
+      "to": "en",
+      "base": "Helsinki-NLP/opus-mt-zh-en",
+      "revision": "cf109095479db38d6df799875e34039d4938aaa6",
+      "license": "cc-by-4.0",
+      "exported_onnx_files": [
+        "decoder_model_merged.onnx",
+        "encoder_model.onnx"
+      ],
+      "files": [
+        {
+          "name": "encoder_model_int8.onnx",
+          "bytes": 52736543,
+          "sha256": "39db32a07bd950f57d9d406c0dddaa937242962182fb28bea0b3c0182e3c8cc8"
+        },
+        {
+          "name": "decoder_model_merged_int8.onnx",
+          "bytes": 93227021,
+          "sha256": "d9d4c4884606bbd1c6dadc3ab6a4ca809786154b8b23675b21a1f3eaef1ebadd"
+        },
+        {
+          "name": "source.spm",
+          "bytes": 804677,
+          "sha256": "e27a3a1b539f4959ec72ea60e453f49156289f95d4e6000b29332efc45616203"
+        },
+        {
+          "name": "vocab.json",
+          "bytes": 1617902,
+          "sha256": "c0f79ee4c413ccb24cd808a0c727eec85b2130f23c82802cc1caeb07b5f0d458"
+        }
+      ]
+    }
+  ]
+}

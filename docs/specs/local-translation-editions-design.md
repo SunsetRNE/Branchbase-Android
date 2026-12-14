@@ -5,8 +5,9 @@
      **B3 第一刀已落地**（2026-12-14 / versionCode 543：`:translate-onnx` 模块核心 —— 分词 / 解码 / 推理 / 模型仓库 / 后端条目；
      flavor、源集、注册表与 CI 腿是第二刀）、
      **B3 第二刀已落地**（2026-12-14 / versionCode 547：`onnx` flavor + `abiFilters` + `app/src/onnx/` 源集（后端注册 / 模型管理块 / 中英文案）
-     + 设置页渲染 `configBlock` + 注册表两条（`publish` 全 false）+ 矩阵条目带 `buildType` + CI 两条新腿；
-     **权重导出脚本、`models.json` / `NOTICE` 与真机并排验收未落地** —— 本机没有 torch / optimum）；
+     + 设置页渲染 `configBlock` + 注册表两条（`publish` 全 false）+ 矩阵条目带 `buildType` + CI 两条新腿）、
+     **B3 收尾第一段已落地**（2026-12-14 / versionCode 548：`tools/models/export-opus-mt.py` 在本机导出两个方向的 int8 权重并校验，
+     清单 / `NOTICE` / 导出记录入库；**权重上传到 Release `models-onnx-v1`、真机验收与打开 `publish` 还没做**）；
      B4–B5 未落地。
      落地按 §6 的批次推进，每批回写进度。
      本文是「本地机器翻译三 edition」的唯一正文；BUILD-NOTES.md §十（变体注册表）与
@@ -36,7 +37,7 @@
 | D7 | 三个 edition 的译文缓存**不跨 edition 共享** | 换 edition 等于换后端；缓存变体里带后端码与模型指纹，键空间天然不同 |
 | D8 | 本地引擎进「测试翻译」，**经路由**（不直连 Rust） | 设置页的探测必须与真实链路一致 |
 | D9 | 模型下载**不做前台服务**，靠断点续传 | 113 MB 级文件、设置页可见进度；被杀后下次续传即可 |
-| D10 | 模型托管在**本仓库的 GitHub Releases**（独立 tag，不标 latest）；权重**自己从 Helsinki-NLP 基座导出**，不转发 Xenova 的文件；清单带镜像列表，**首版只有主地址** | 可达性与安装包一致，不需要新账号或基础设施；自导出让许可链停在 Apache-2.0 基座上（§5.3） |
+| D10 | 模型托管在**本仓库的 GitHub Releases**（独立 tag，不标 latest）；权重**自己从 Helsinki-NLP 基座导出**，不转发 Xenova 的文件；清单带镜像列表，**首版只有主地址** | 可达性与安装包一致，不需要新账号或基础设施；自导出让许可链停在基座自己的声明上 —— **两个方向许可不同**（en→zh 是 Apache-2.0，zh→en 是 CC-BY-4.0，§5.3） |
 | D11 | ML Kit 版定位为「**有 GMS 且能访问 Google**」的一档：发布页与 README 写清前提，**默认推荐 ONNX 版给国内用户** | 国内不开代理的用户下不了 ML Kit 模型（§5.2） |
 
 裁决到此完毕；已知缺口见 §8。
@@ -212,7 +213,7 @@ interface TranslateBackend {
 - **分词口径**（B0 实测，踩过两个坑）：`source.spm` 出 piece → **`vocab.json`（65001 条）查 id**；解码用 `vocab.json` 反查。不能用 `source.spm` 自己的 id（源 / 目标 SPM 的 id→piece 有 31996/32000 条不一致，用错时所有量化档都输出乱码）。`tokenizer.json` **不能当实现依据**：它是 Unigram 模型且 `normalizer.precompiled_charsmap = null`，HF `tokenizers` 加载时直接 panic。模型文件清单因此是 `encoder_model_int8.onnx` + `decoder_model_merged_int8.onnx` + `source.spm` + `vocab.json`。
 - **解码口径**：merged decoder + `use_cache_branch` —— 第一步 `false`、past 全空（模型自己算 encoder 的 K/V 并吐出来）；之后 `true`，decoder KV 用上一步的 `present`、encoder KV 用第一步的 `present`；贪心并屏蔽 pad。
 - **只留 arm64**：`abiFilters "arm64-v8a"`。不筛 ABI 时 AAR 会带四个 ABI 共 213 MB（只留 arm64 是 52.8 MB）。
-- 模型：`opus-mt-en-zh`、`opus-mt-zh-en` 的 int8 ONNX，各约 113 MB，**运行时下载、不进 assets**。
+- 模型：`opus-mt-en-zh`、`opus-mt-zh-en` 的 int8 ONNX，各约 148 MB（encoder 52.7 MB + decoder 93.2 MB + 分词文件 2.4 MB；B3 收尾实测，见 §5.3），**运行时下载、不进 assets**。
 - 推理在 `Dispatchers.Default`；先 CPU，NNAPI / GPU 加速不进第一版。
 
 ### 5.2 `:translate-mlkit`（ML Kit Translate）
@@ -244,15 +245,36 @@ interface TranslateBackend {
 
 **托管点：GitHub Releases（本仓库，独立 tag 如 `models-onnx-v1`，不标 latest）**
 
-- 用户本来就从 GitHub Releases 下 APK，模型的可达性与安装包一致，不需要新的账号或基础设施；单文件上限 2 GB，113 MB × 2 远在范围内。
+- 用户本来就从 GitHub Releases 下 APK，模型的可达性与安装包一致，不需要新的账号或基础设施；单文件上限 2 GB，148 MB × 2 远在范围内。
 - 清单文件 `models.json` 给出每个模型的 id、URL、字节数、SHA-256、量化档；引擎按清单里的**镜像列表**依次尝试（主地址失败换镜像），以后加 ModelScope / OSS 镜像不改代码。
 - 不用 `hf-mirror.com` 这类第三方镜像当主地址（可用性无保证）。**首版只有主地址**；ModelScope 上有没有现成的 opus-mt 仓库没查到（API 404），以后要上镜像得自己上传。
+- 清单与权重在同一次导出里生成：解码器的导出**不是逐字节可复现**（同一基座连导两次，encoder 的 sha256 相同、decoder 的不同）。
 
 **权重来源：自己从 Helsinki-NLP 基座导出，不转发 Xenova 的文件**
 
-- 基座 `Helsinki-NLP/opus-mt-en-zh` 的 [model card](https://huggingface.co/Helsinki-NLP/opus-mt-en-zh) 写明 `license: apache-2.0`，训练数据是 OPUS / Tatoeba-Challenge。
-- `Xenova/opus-mt-en-zh` 只是基座的 ONNX 转换与量化，它的[仓库元数据](https://huggingface.co/api/models/Xenova/opus-mt-en-zh)里**没有 license 标签**。转发它的文件会把「许可声明缺失」一起带进来。
-- 所以用 `tools/models/export-opus-mt.py`（optimum + onnxruntime 量化）从基座导出 int8 ONNX，并记录：基座 commit（`408d9bc4`）、导出工具版本、量化配置、产物 SHA-256。这样产物是「本项目对 Apache-2.0 权重的衍生」，许可链干净。
+- 基座 [Helsinki-NLP/opus-mt-en-zh](https://huggingface.co/Helsinki-NLP/opus-mt-en-zh) 的 model card 写明 `license: apache-2.0`；
+  基座 [Helsinki-NLP/opus-mt-zh-en](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en) 的 model card 写明 `license: cc-by-4.0`
+  （2026-12-14 核对。**两个方向许可不同** —— 此前只核过 en-zh，误以为两个都是 Apache-2.0）。训练数据都是 OPUS / Tatoeba-Challenge。
+- `Xenova/opus-mt-*` 只是基座的 ONNX 转换与量化，它的[仓库元数据](https://huggingface.co/api/models/Xenova/opus-mt-en-zh)里**没有 license 标签**。转发它的文件会把「许可声明缺失」一起带进来。
+- 所以用 `tools/models/export-opus-mt.py`（optimum + onnxruntime 量化）从基座导出 int8 ONNX，并记录：基座 commit、导出工具版本、量化配置、产物 SHA-256（`tools/models/onnx/export-record.json`）。许可按各基座 model card 的声明执行；署名与改动说明写在随权重发布的 `NOTICE`（`tools/models/onnx/NOTICE`）里。
+
+**导出实测（2026-12-14，本机 CPU；权重在仓库外，合计 296,773,935 B）**
+
+| | en→zh | zh→en |
+|---|---|---|
+| 基座 commit | `408d9bc4` | `cf109095` |
+| encoder / decoder | 52,736,544 B / 93,227,022 B | 52,736,543 B / 93,227,021 B |
+| 合计（含 `source.spm` + `vocab.json`） | 148,387,792 B | 148,386,143 B |
+| Tatoeba 测试集前 300 句 BLEU / chrF（本次 int8） | 75.66 / 62.61 | 76.84 / 85.06 |
+| 同上（fp32 基线） | 77.60 / 64.60 | 81.20 / 87.81 |
+| 同上（Xenova 那份 int8） | 72.60 / 59.55 | 77.88 / 85.69 |
+| 容器每 token（20 段语料，4 线程） | 约 5–8 ms | 约 7 ms |
+
+- decoder 比 Xenova 那份（60 MB）大 33 MB：lm_head 的权重在这里是一份独立的 int8 常量。Xenova 那份把 lm_head 与词嵌入去重，
+  解码每一步都要在 `If` 分支里把 33 MB 的嵌入转置一遍（ORT 不在子图里做常量折叠），容器实测慢约 3 倍（en→zh 26.6 ms/token）。
+- **导出环境不要装 `accelerate`**：装了它，导出时会把 lm_head 与词嵌入去重成 `Transpose(共享权重)`，量化器认不出这是常量，
+  decoder 变成约 193 MB 且每步动态量化。脚本导出后会检查并直接失败。
+- 质量与 Xenova 那份互有胜负（en→zh 高 3.1 BLEU，zh→en 低 1.0 BLEU），都在 fp32 基线附近几个 BLEU 内。
 
 **下载**（D9）：`HttpURLConnection` + `Range` 续传（工程没有 Kotlin 侧 HTTP 客户端，不为此新增 OkHttp）；应用内下载、设置页可见进度；不做前台服务。
 
@@ -264,9 +286,11 @@ interface TranslateBackend {
 |---|---|---|
 | onnxruntime-android 1.32.0 | MIT | AAR 自带预编译 `.so` |
 | ML Kit Translate 17.0.3 | ML Kit ToS | 非 OSI；模型走 Play 服务下载 |
-| opus-mt 权重（en↔zh） | Apache-2.0（基座声明） | 署名 Helsinki-NLP / OPUS / Tatoeba-Challenge；附 `NOTICE` 写明「由本项目导出并量化为 int8 ONNX」 |
+| opus-mt 权重 en→zh（基座 `408d9bc4`） | **Apache-2.0**（基座 model card 声明） | 署名 Helsinki-NLP / OPUS / Tatoeba-Challenge；附 `NOTICE` 写明「由本项目导出并量化为 int8 ONNX」 |
+| opus-mt 权重 zh→en（基座 `cf109095`） | **CC-BY-4.0**（基座 model card 声明） | 同上；CC BY 4.0 要求**署名并标明改动**，`NOTICE` 两者都写了（[许可全文](https://creativecommons.org/licenses/by/4.0/)） |
 
-OPUS 训练语料本身是混合许可（各语料库不同）；模型发布方声明的是 Apache-2.0，本项目按发布方声明执行并保留署名。若要更严格的立场，替代是 Bergamot 的 MPL-2.0 模型 —— 不在本规格范围内。
+OPUS 训练语料本身是混合许可（各语料库不同）；**两个方向的模型发布方声明不同**（Apache-2.0 / CC-BY-4.0），本项目按各基座 model card 的声明执行并保留署名。
+若要更严格的立场，替代是 Bergamot 的 MPL-2.0 模型 —— 不在本规格范围内。
 
 ## 6. 批次
 
@@ -277,7 +301,7 @@ OPUS 训练语料本身是混合许可（各语料库不同）；模型发布方
 | **B0 预研**（已完成） | 三件 AGP 行为、两个 AAR 的 `minSdk`、ML Kit 真机下载与翻译、ORT 容器 + 真机计时、20 段文本质量对比 | 记录见 [`review/local-mt-spike-2026-12-13.md`](../../review/local-mt-spike-2026-12-13.md)；结论已回写 §3.1 / §5.1 / §5.2 / §7 | 删 `review/` 里的记录（实验工作区在仓库外） |
 | **B1 变体骨架** ✅ **已落地（2026-12-14 / versionCode 532）** | flavor 维度 + **只有 `standard`**；注册表 `gradleVariant` / `outputSubdir`；任务改名；CI 腿、`assemble.sh`、`fast-check.sh`、`.so` 护栏、APK 名、标签占位符 | `variants-test.sh` / `variant-matrix.py --check` / i18n 绿；`assembleStandardDebug` 出包，包名与 APK 名与改动前逐字相同 | 删 flavor 块与注册表新字段 |
 | **B2 后端注册表** ✅ **已落地（2026-12-14 / versionCode 542）** | `:translate` 的 `TranslateBackend` / 路由 / `NOT_READY` / 缓存变体 / 侧栏与设置页按注册表渲染；**标准版行为逐字不变** | 现有钉子全绿（`SettingsSpecTest` / `TranslateEngineTest` / `TranslateSchedulerTest` / `TranslatorCacheVariantTest` / `SideRailWiringTest`）；新增「本地码不进 Rust」「未知码回落 MyMemory」两条钉子 | 恢复枚举遍历与单引擎 install |
-| **B3 `onnx`**（本会话拆成两刀） | **第一刀 ✅ 已落地（543）**：`:translate-onnx` 模块核心（分词 / 解码 / 推理 / 模型仓库 / `OnnxBackend`）；<br>**第二刀 ✅ 已落地（547）**：flavor + `abiFilters` + flavor 源集接线（本地后端注册 / 模型管理块 / 文案）+ 设置页渲染 `configBlock` + 注册表两条（`publish` 全 false）+ CI 腿；<br>**未落地**：导出脚本与 `models.json` / `NOTICE`（本机没有 torch / optimum）、真机并排 | `:translate-onnx` 单测；`assembleOnnxDebug` 出包；真机并排（standard / onnx / mlkit 空壳） | 删 flavor 与模块 |
+| **B3 `onnx`**（本会话拆成两刀） | **第一刀 ✅ 已落地（543）**：`:translate-onnx` 模块核心（分词 / 解码 / 推理 / 模型仓库 / `OnnxBackend`）；<br>**第二刀 ✅ 已落地（547）**：flavor + `abiFilters` + flavor 源集接线（本地后端注册 / 模型管理块 / 文案）+ 设置页渲染 `configBlock` + 注册表两条（`publish` 全 false）+ CI 腿；<br>**收尾第一段 ✅ 已落地（548）**：导出脚本在本机（CPU）导出两个方向的 int8 权重（合计 296,773,935 B），与 fp32 / Xenova 对拍（§5.3），清单 / `NOTICE` / 导出记录入库；<br>**未落地**：上传到 Release `models-onnx-v1`、真机并排、打开 `publish` | `:translate-onnx` 单测；`assembleOnnxDebug` 出包；真机并排（standard / onnx / mlkit 空壳） | 删 flavor 与模块 |
 | **B4 `mlkit`** | 同上，换 ML Kit | 同上 | 同上 |
 | **B5 收口** | 注册表 `publish` 打开、渠道表 Edition 列、发布页「三选一」说明、i18n 扫 flavor 源集、`THIRD-PARTY-NOTICES.md`、根 README 下载页、skill 与 `BUILD-NOTES.md` §10.6 / `modules-design.md` §0.9 指针 | `variants-test.sh` 新断言；`check-i18n --min-coverage 100`；CI 全绿 | 逐项回退 |
 
@@ -294,11 +318,11 @@ OPUS 训练语料本身是混合许可（各语料库不同）；模型发布方
 | 风险 | 门禁 |
 |---|---|
 | 单槽 20 分钟上限 | 两个新 release 变体的 R8 只在 CI 验（本地只打 debug 变体）；`assembleStandardDebug` 与 `assembleStandardPerfBeta` 仍分开两次调用 |
-| CI 腿数 | compile 腿 stable 5→7、beta 4→6；每腿一个 job（一个 Gradle 进程编多个变体会 OOM，2026-11-24 的教训） |
+| CI 腿数 | compile / package 腿 stable 5→7、beta 4→5（onnx 的两条；mlkit 落地时再各 +1）；每腿一个 job（一个 Gradle 进程编多个变体会 OOM，2026-11-24 的教训） |
 | 包体 | `onnx` 约 +36 MB（arm64 `libonnxruntime.so`）、`mlkit` 约 +16 MB（arm64 `libtranslate_jni.so`）；**必须 `abiFilters "arm64-v8a"`**，否则四个 ABI 共 +213 MB。`apk-stats.py` 的类数下限不受影响，体积只记录不设上限 |
-| 运行期内存与发热（B0 实测） | ORT int8：真机 25.9 ms/token、容器 15–46 ms/token，单段 1–6 s（平均约 2.9 s），native heap 约 560 MB；ML Kit 单段 24–330 ms。整页几十段纯 CPU 推理要几分钟 —— 依赖现有的「视口优先 + 分批插入」，必要时再加节流；NNAPI / GPU 加速未测 |
+| 运行期内存与发热（B0 实测） | B0 量的是 Xenova 那份 int8：真机 25.9 ms/token、容器 15–46 ms/token，单段 1–6 s（平均约 2.9 s），native heap 约 560 MB。本项目导出的权重容器约 5–8 ms/token（Xenova 那份同一台机器 16–27 ms/token，见 §5.3），**真机未重测**；ML Kit 单段 24–330 ms。整页几十段纯 CPU 推理要几分钟 —— 依赖现有的「视口优先 + 分批插入」，必要时再加节流；NNAPI / GPU 加速未测 |
 | fp32 档的取舍（待裁决） | fp32 每 token 约 9 ms（比 int8 快约 2.5 倍），但模型 446 MB、峰值 RSS 约 1.1 GB。是否作为可选档位由产品定 |
-| 模型可达性 / 许可 | D10：自导出 + GitHub Releases 主地址；导出脚本、`models.json` 与 `NOTICE` 落地前不开 `publish` |
+| 模型可达性 / 许可 | D10：自导出 + GitHub Releases 主地址；导出脚本、清单与 `NOTICE` 已落地（548），**权重上传到 Release `models-onnx-v1` 并真机验收之前不开 `publish`**；两个方向许可不同（Apache-2.0 / CC-BY-4.0，§5.4） |
 | ML Kit 的 Google 前提 | 发布页写清；应用内 `NOT_READY` 分类提示；验收时关掉 VPN 走一遍失败路径 |
 | 覆盖安装后的残留 | 切回标准版后模型文件留在私有目录（标准版没有入口清理）；设置里的本地码回落 MyMemory，缓存变体换了所以会重翻 —— 行为可接受，验收时确认 |
 

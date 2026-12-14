@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "models": [
+    {
+      "id": "opus-mt-en-zh",
+      "from": "en",
+      "to": "zh-CN",
+      "quant": "int8",
+      "files": [
+        {
+          "name": "encoder_model_int8.onnx",
+          "bytes": 52736544,
+          "sha256": "4eadbba11a5540bf11580290f2551487582c731e0797f9638e88e349cee2bede",
+          "urls": [
+            "https://github.com/SunsetRNE/Branchbase-Android/releases/download/models-onnx-v1/opus-mt-en-zh-encoder_model_int8.onnx"
+          ]
+        },
+        {
+          "name": "decoder_model_merged_int8.onnx",
+          "bytes": 93227022,
+          "sha256": "ae4673d65a6cb379d380d52b8dbf6c73bf60782fd122274545d6bafd7b4ac0fe",
+          "urls": [
+            "https://github.com/SunsetRNE/Branchbase-Android/releases/download/models-onnx-v1/opus-mt-en-zh-decoder_model_merged_int8.onnx"
+          ]
+        },
+        {
+          "name": "source.spm",
+          "bytes": 806435,
+          "sha256": "5775ddc9e3ff2fae91554da56468ad35ff56edaba870fea74447bc7234bfdaa8",
+          "urls": [
+            "https://github.com/SunsetRNE/Branchbase-Android/releases/download/models-onnx-v1/opus-mt-en-zh-source.spm"
+          ]
+        },
+        {
+          "name": "vocab.json",
+          "bytes": 1617791,
+          "sha256": "f1832ca38f7aa158b9a944ff583e4901e6b37d9d4ad9241f03838e636e9cfb03",
+          "urls": [
+            "https://github.com/SunsetRNE/Branchbase-Android/releases/download/models-onnx-v1/opus-mt-en-zh-vocab.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "opus-mt-zh-en",
+      "from": "zh-CN",
+      "to": "en",
+      "quant": "int8",
+      "files": [
+        {
+          "name": "encoder_model_int8.onnx",
+          "bytes": 52736543,
+          "sha256": "39db32a07bd950f57d9d406c0dddaa937242962182fb28bea0b3c0182e3c8cc8",
+          "urls": [
+            "https://github.com/SunsetRNE/Branchbase-Android/releases/download/models-onnx-v1/opus-mt-zh-en-encoder_model_int8.onnx"
+          ]
+        },
+        {
+          "name": "decoder_model_merged_int8.onnx",
+          "bytes": 93227021,
+          "sha256": "d9d4c4884606bbd1c6dadc3ab6a4ca809786154b8b23675b21a1f3eaef1ebadd",
+          "urls": [
+            "https://github.com/SunsetRNE/Branchbase-Android/releases/download/models-onnx-v1/opus-mt-zh-en-decoder_model_merged_int8.onnx"
+          ]
+        },
+        {
+          "name": "source.spm",
+          "bytes": 804677,
+          "sha256": "e27a3a1b539f4959ec72ea60e453f49156289f95d4e6000b29332efc45616203",
+          "urls": [
+            "https://github.com/SunsetRNE/Branchbase-Android/releases/download/models-onnx-v1/opus-mt-zh-en-source.spm"
+          ]
+        },
+        {
+          "name": "vocab.json",
+          "bytes": 1617902,
+          "sha256": "c0f79ee4c413ccb24cd808a0c727eec85b2130f23c82802cc1caeb07b5f0d458",
+          "urls": [
+            "https://github.com/SunsetRNE/Branchbase-Android/releases/download/models-onnx-v1/opus-mt-zh-en-vocab.json"
+          ]
+        }
+      ]
+    }
+  ]
+}
