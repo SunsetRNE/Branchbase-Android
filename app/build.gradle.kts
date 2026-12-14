@@ -42,6 +42,16 @@ val gitHash = gitShortHash()
 // 标准版本号 = 工程版本号-年月日-时分-七位哈希
 val standardVersion = "$engineeringVersion-$buildTime-$gitHash"
 
+// APK 名里的 CPU ABI 段（versionCode 544）：真源是变体注册表顶层的 `abi`（当前 arm64-v8a）。
+// Gradle 的产物名、CI 的发布附件清单、`4 verify` 节点的产物定位与 ABI 真实性核对读的是**同一份注册表** ——
+// 改一处全链路一起变，不会出现「名字改了、附件清单没改」这种发版才发现的事故。
+@Suppress("UNCHECKED_CAST")
+val apkAbi: String = run {
+    val registry = groovy.json.JsonSlurper().parse(rootProject.file("tools/build/variants.json")) as Map<String, Any?>
+    registry["abi"] as? String
+        ?: throw GradleException("tools/build/variants.json 缺顶层 abi（形如 arm64-v8a）")
+}
+
 // Git 配置包（libgit2）版本：真源是 core/Cargo.toml 的 `git2 = "0.18"`（vendored libgit2 1.7.x）。
 //
 // 关于页此前把这串**写死在 Kotlin 里**（`"libgit2 1.7.2"`）—— 依赖升级后界面会悄悄说谎，
@@ -312,8 +322,8 @@ android {
     }
 }
 
-// APK 输出文件名：Branchbase-工程版本号-年月日-时分-七位哈希[<edition 段>][-debug|-perfBeta|-dev|-test].apk
-// 例：Branchbase-1.0.3-20260902-2226-a1b2c3d-debug.apk / Branchbase-1.0.3-20260902-2226-a1b2c3d.apk
+// APK 输出文件名：Branchbase-工程版本号-年月日-时分-七位哈希[<edition 段>][-debug|-perfBeta|-dev|-test]-<abi>.apk
+// 例：Branchbase-1.0.3-20260902-2226-a1b2c3d-debug-arm64-v8a.apk / Branchbase-1.0.3-20260902-2226-a1b2c3d-arm64-v8a.apk
 androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
@@ -330,7 +340,7 @@ androidComponents {
             // 其余 edition 取 `-<flavor 名>`（onnx / mlkit 是 B3 / B4）。
             val editionSuffix = variant.flavorName?.takeIf { it != "standard" }?.let { "-$it" } ?: ""
             (output as VariantOutputImpl).outputFileName.set(
-                "Branchbase-${standardVersion}${editionSuffix}${channelSuffix}.apk"
+                "Branchbase-${standardVersion}${editionSuffix}${channelSuffix}-${apkAbi}.apk"
             )
         }
     }

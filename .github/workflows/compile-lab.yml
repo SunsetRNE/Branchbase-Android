@@ -492,10 +492,11 @@ jobs:
           set -uo pipefail
           failed=0
           for id in ${LAB_VARIANTS//,/ }; do
-            # APK 名 = Branchbase-<标准版本号><apkSuffix>.apk，apkSuffix 从注册表取，不在这里手抄
+            # APK 名 = Branchbase-<标准版本号><apkSuffix>-<abi>.apk，apkSuffix 与 abi 都从注册表取，不在这里手抄
             suffix=$(python3 -c 'import json, sys; d = json.load(open("tools/build/variants.json")); print(next(v["apkSuffix"] for v in d["variants"] if v["id"] == sys.argv[1]))' "$id") \
               || { echo "::error title=verify::注册表里没有变体 ${id}"; failed=1; continue; }
-            apk="dist/Branchbase-${STANDARD_VERSION}${suffix}.apk"
+            abi=$(python3 -c 'import json; print(json.load(open("tools/build/variants.json"))["abi"])')
+            apk="dist/Branchbase-${STANDARD_VERSION}${suffix}-${abi}.apk"
             echo "## ${id}" >> "$GITHUB_STEP_SUMMARY"
             if [ ! -s "$apk" ]; then
               echo "::error title=verify::${id} 没有产物：${apk}"

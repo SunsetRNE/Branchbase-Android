@@ -764,7 +764,7 @@ jobs:
           PUBLISH_FILES: ${{ needs.version.outputs.publishFiles }}
         run: |
           set -euo pipefail
-          file=$(printf '%s\n' "$PUBLISH_FILES" | grep -- '-perfBeta\.apk$' || true)
+          file=$(printf '%s\n' "$PUBLISH_FILES" | grep -- '-perfBeta-[A-Za-z0-9_-]*\.apk$' || true)
           [ -n "$file" ] || { echo "::error::注册表清单里找不到 perfBeta 的 APK"; exit 1; }
           echo "name=$file" >> "$GITHUB_OUTPUT"
           echo "[publish-perf] 附件：$file"

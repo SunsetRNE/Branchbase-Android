@@ -342,6 +342,20 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    **未落地**（下一刀）：`onnx` flavor 与 `abiFilters`、`app/src/onnx/`、注册表两条、CI 腿、
    `tools/models/export-opus-mt.py` 与 `models.json` / `NOTICE`（本机没有 torch / optimum，导出脚本写不了也验不了）、真机并排。
 
+㉖ **APK 产物名加 CPU ABI 段**（2026-12-14，versionCode 544，用户要求「所有 APK 产物都补上 CPU 命名」）：
+   原名 `Branchbase-2.1.5-20261214-0714-9f18665-debug.apk` → `…-debug-arm64-v8a.apk`（正式版是 `…-arm64-v8a.apk`）。
+   ① `tools/build/variants.json` 新增顶层 `abi: "arm64-v8a"`；`variant-matrix.py` 校验它的形态、把它带进
+   compile / package / publish 条目，发布附件清单按 `Branchbase-<标准版本号><apkSuffix>-<abi>.apk` 生成。
+   ② `app/build.gradle.kts` 的 `outputFileName` 读**同一份注册表**（`apkAbi`），不手抄 —— 名字、附件清单、核对节点不会分家。
+   ③ `verify-apks.sh`（`4 verify`）按 abi 定位产物，并新增 **ABI 真实性核对**：名字里的 ABI 下必须有核心库
+   `libbranchbase_core.so`（它决定 App 能不能在这颗 CPU 上启动）。实测 APK 的 `lib/` 下另有
+   `armeabi-v7a` / `x86` / `x86_64` 三个目录，但每个只有 `libandroidx.graphics.path.so`（7–10 KB 的第三方助手库），
+   核心库只有 arm64-v8a 一份 —— 所以「支持 arm64-v8a」是真的，另外三个目录只列出来、不拦。`compile-lab.yml` 的 verify 段与 `build-beta-legacy.yml` 第二段的
+   perfBeta 附件匹配同步更新。
+   钉子：`variants-test.sh`（附件清单 13 个文件名逐字 + 矩阵条目带 abi + Gradle 读注册表 + 非法 `abi` exit 2）、
+   `variant-matrix.py --check`。`BUILD-NOTES.md` §十 的字段表与命名同步。
+   纯构建链路改动，无 Kotlin / Rust 源码变化。
+
 ㉑ **正式版流水线换成波次图**（2026-12-14，versionCode 539）：Beta 新图连续两轮绿（首轮 + 同一提交重跑）之后，
    `build-release.yml` 照搬同一套图：`1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×5` →
    `3 pkg ×5` → `4 publish`。正式版特有的没动：release 腿的 keystore 注入、签名文件、源码包、锚定上一个正式版标签的
@@ -3104,7 +3118,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：543 → 424）
+## 三、`versionCode` 流水（当前：544 → 424）
+
+- **544**：**APK 产物名加 CPU ABI 段** —— `Branchbase-<标准版本号><apkSuffix>-<abi>.apk`（`arm64-v8a`）；
+  `abi` 是注册表顶层字段，Gradle 产物名 / 发布附件清单 / `4 verify` 定位与 ABI 真实性核对读同一份。
+  **只 +1**：不动 `versionName`。见 §二 2.1.5 ㉖。
 
 - **543**：**本地机器翻译三 edition · B3 第一刀（`:translate-onnx` 模块核心）** —— 新模块的分词 / 解码 / 推理 /
   模型仓库 / 后端条目；flavor 与注册表是第二刀。**只 +1**：不动 `versionName`。见 §二 2.1.5 ㉕。

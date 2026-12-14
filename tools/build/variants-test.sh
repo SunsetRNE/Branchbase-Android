@@ -40,6 +40,17 @@ for name in ("dev", "trial", "perfBeta"):
 PY
 rm -f /tmp/variants-stable.json
 
+# ABI 段（versionCode 544）：APK 名 = Branchbase-<标准版本号><apkSuffix>-<abi>.apk，abi 是注册表顶层字段。
+# 矩阵条目带着它（verify 节点按它找产物并核对 APK 里 lib/<abi>/ 的实际内容），
+# `app/build.gradle.kts` 的 outputFileName 读的也是同一份注册表 —— 三处对不上时这里先红。
+python3 tools/build/variant-matrix.py --target package --workflow stable \
+  | python3 -c 'import json,sys; j=json.load(sys.stdin)["include"]; assert [x["abi"] for x in j]==["arm64-v8a"]*len(j), j' \
+  || fail "矩阵条目的 abi 不对（应为注册表顶层的 arm64-v8a）"
+grep -q 'tools/build/variants.json' app/build.gradle.kts && grep -q 'apkAbi' app/build.gradle.kts \
+  || fail "app/build.gradle.kts 没读注册表的 abi（产物名会与 CI 的附件清单对不上）"
+grep -q 'suffix}-${abi}.apk' tools/build/verify-apks.sh \
+  || fail "verify-apks.sh 没按 abi 定位产物"
+
 # 任务词干取注册表的 gradleVariant（B1 起带 edition 段），不是 id。
 python3 tools/build/variant-matrix.py --target compile --workflow stable > /tmp/variants-compile-stable.json
 python3 - <<'PY' || fail "compile 任务词干不符合预期（应取 gradleVariant）"
@@ -73,11 +84,11 @@ python3 tools/build/variant-matrix.py --target package --workflow stable \
 python3 tools/build/variant-matrix.py --target publish --release stable --format files \
   --standard-version 2.0.1-20261204-1450-980ca58 --version-name 2.0.1 > /tmp/variants-files-stable.txt
 diff -u /tmp/variants-files-stable.txt - <<'EOF' || fail "正式版附件清单不对"
-Branchbase-2.0.1-20261204-1450-980ca58.apk
-Branchbase-2.0.1-20261204-1450-980ca58-debug.apk
-Branchbase-2.0.1-20261204-1450-980ca58-dev.apk
-Branchbase-2.0.1-20261204-1450-980ca58-test.apk
-Branchbase-2.0.1-20261204-1450-980ca58-perfBeta.apk
+Branchbase-2.0.1-20261204-1450-980ca58-arm64-v8a.apk
+Branchbase-2.0.1-20261204-1450-980ca58-debug-arm64-v8a.apk
+Branchbase-2.0.1-20261204-1450-980ca58-dev-arm64-v8a.apk
+Branchbase-2.0.1-20261204-1450-980ca58-test-arm64-v8a.apk
+Branchbase-2.0.1-20261204-1450-980ca58-perfBeta-arm64-v8a.apk
 signature.txt
 signature-beta.txt
 source-2.0.1.tar.gz
@@ -87,10 +98,10 @@ EOF
 python3 tools/build/variant-matrix.py --target publish --release beta --format files \
   --standard-version 2.0.1-20261204-1503-2861780 > /tmp/variants-files-beta.txt
 diff -u /tmp/variants-files-beta.txt - <<'EOF' || fail "Beta 附件清单不对"
-Branchbase-2.0.1-20261204-1503-2861780-debug.apk
-Branchbase-2.0.1-20261204-1503-2861780-dev.apk
-Branchbase-2.0.1-20261204-1503-2861780-test.apk
-Branchbase-2.0.1-20261204-1503-2861780-perfBeta.apk
+Branchbase-2.0.1-20261204-1503-2861780-debug-arm64-v8a.apk
+Branchbase-2.0.1-20261204-1503-2861780-dev-arm64-v8a.apk
+Branchbase-2.0.1-20261204-1503-2861780-test-arm64-v8a.apk
+Branchbase-2.0.1-20261204-1503-2861780-perfBeta-arm64-v8a.apk
 verify/signature.txt
 EOF
 [ "$(wc -l < /tmp/variants-files-beta.txt)" -eq 5 ] || fail "Beta 附件应为 5 个"
@@ -106,16 +117,16 @@ python3 tools/build/variant-matrix.py --target package --workflow beta --only pe
 python3 tools/build/variant-matrix.py --target publish --release beta --format files \
   --exclude perfBeta --standard-version 2.0.1-20261204-1503-2861780 > /tmp/variants-files-beta-p1.txt
 diff -u /tmp/variants-files-beta-p1.txt - <<'EOF' || fail "Beta 第一段附件清单不对"
-Branchbase-2.0.1-20261204-1503-2861780-debug.apk
-Branchbase-2.0.1-20261204-1503-2861780-dev.apk
-Branchbase-2.0.1-20261204-1503-2861780-test.apk
+Branchbase-2.0.1-20261204-1503-2861780-debug-arm64-v8a.apk
+Branchbase-2.0.1-20261204-1503-2861780-dev-arm64-v8a.apk
+Branchbase-2.0.1-20261204-1503-2861780-test-arm64-v8a.apk
 verify/signature.txt
 EOF
 
 python3 tools/build/variant-matrix.py --target publish --release beta --format files \
   --only perfBeta --standard-version 2.0.1-20261204-1503-2861780 > /tmp/variants-files-beta-p2.txt
 diff -u /tmp/variants-files-beta-p2.txt - <<'EOF' || fail "Beta 第二段附件清单不对"
-Branchbase-2.0.1-20261204-1503-2861780-perfBeta.apk
+Branchbase-2.0.1-20261204-1503-2861780-perfBeta-arm64-v8a.apk
 EOF
 
 set +e
@@ -179,6 +190,9 @@ del bad_signature["signatureFiles"]["beta"]["beta"]
 bad_gradle_variant = json.loads(json.dumps(data))
 bad_gradle_variant["variants"][0]["gradleVariant"] = "standard-release"
 (root / "bad-gradle-variant.json").write_text(json.dumps(bad_gradle_variant, ensure_ascii=False), encoding="utf-8")
+bad_abi = json.loads(json.dumps(data))
+bad_abi["abi"] = "arm64/v8a"
+(root / "bad-abi.json").write_text(json.dumps(bad_abi, ensure_ascii=False), encoding="utf-8")
 PY
 set +e
 python3 tools/build/variant-matrix.py --check --registry "$TMP_REG/bad-channel.json" >/dev/null 2>&1
@@ -187,9 +201,12 @@ python3 tools/build/variant-matrix.py --check --registry "$TMP_REG/bad-signature
 CODE2=$?
 python3 tools/build/variant-matrix.py --check --registry "$TMP_REG/bad-gradle-variant.json" >/dev/null 2>&1
 CODE3=$?
+python3 tools/build/variant-matrix.py --check --registry "$TMP_REG/bad-abi.json" >/dev/null 2>&1
+CODE4=$?
 set -e
 [ "$CODE" -eq 2 ] || fail "未知渠道应 exit 2，实际 $CODE"
 [ "$CODE2" -eq 2 ] || fail "缺签名附件映射应 exit 2，实际 $CODE2"
 [ "$CODE3" -eq 2 ] || fail "非法 gradleVariant 应 exit 2，实际 $CODE3"
+[ "$CODE4" -eq 2 ] || fail "非法 abi 应 exit 2，实际 $CODE4"
 
-echo "✅ variants.json / 矩阵生成器：5 个变体 / 4 个 Beta / 签名探针 / 输出目录 / 发布附件 / 渠道表 均通过"
+echo "✅ variants.json / 矩阵生成器：5 个变体 / 4 个 Beta / ABI 段 / 签名探针 / 输出目录 / 发布附件 / 渠道表 均通过"

@@ -758,7 +758,8 @@ UTC+8 把它算进 2026-11-30 的截止线。
 | `outputSubdir` | APK 输出目录（`app/build/outputs/apk/<outputSubdir>`）；B1 起有 edition flavor，形如 `standard/release`（`<edition>/<buildType>`） |
 | `applicationId` | 包名；同包名必须同签名（注册表校验会拦） |
 | `signing` | 签名组：release / beta / enterprise…；workflow 据此注入 secrets |
-| `apkSuffix` | APK 名后缀（`""` / `-debug` / `-dev` / `-test` / `-perfBeta`） |
+| `apkSuffix` | APK 名后缀（`""` / `-debug` / `-dev` / `-test` / `-perfBeta`）；后面还跟着顶层 `abi` 段 |
+| `abi`（顶层） | APK 的 CPU ABI 段（`arm64-v8a`）：APK 名 `Branchbase-<标准版本号><apkSuffix>-<abi>.apk` 的最后一段；`app/build.gradle.kts` 的 `outputFileName`、发布附件清单、`4 verify` 的产物定位与 ABI 真实性核对读同一份（versionCode 544） |
 | `publish` | 是否进正式版 / Beta 发布页 |
 | `workflows` | 哪些发版 workflow 会编它（`release` 只进正式版；其余进稳定 + Beta） |
 | `signatureProbe` | 哪个变体负责生成签名指纹文件（`release` / `beta` / 空）；避免同签名组多条腿重复上传同名文件 |
@@ -809,7 +810,7 @@ prepare/version ──┬─► matrix 输出 compileMatrix / packageMatrix / pu
 **Phase 2（已落地，2026-12-04 / versionCode 426）**：
 - `prepare`（Beta 是 `version`）多输出一份 `publishFiles`，由
   `variant-matrix.py --target publish --release stable|beta --format files` 生成 ——
-  APK 名 `Branchbase-<标准版本号><apkSuffix>.apk`，随后是 `signatureFiles` 里的签名指纹，
+  APK 名 `Branchbase-<标准版本号><apkSuffix>-<abi>.apk`，随后是 `signatureFiles` 里的签名指纹，
   最后是 `sourceArchive` 里的源码包（只有正式版）。`publish` 的 `files:` 直接用它，
   不再手写行。
 - 发布前多一道「核对发布附件」：逐个 `test -s`。`fail_on_unmatched_files` 要到发布页
@@ -854,7 +855,7 @@ CI 不需要为每个模块单开 job：编 `:app` 的变体时，Gradle 会按�
    并在 `signatureFiles` 里补「发布页 → 新签名组 → 附件路径」；
 6. 如果渠道是新的：在 `channels` 里补 `label` / `signing` / `notes`（双语）与 `releaseNotes`；
    发布页渠道表与附件清单会自动跟着变（Phase 2 之后不再手工补 §8.7 的清单）。
-   注意 `apkSuffix` 与 `app/build.gradle.kts` 里 `outputFileName` 的后缀映射要一致。
+   注意 `apkSuffix` 与 `app/build.gradle.kts` 里 `outputFileName` 的后缀映射要一致（ABI 段则两边都读注册表顶层的 `abi`，不用手抄）。
 
 ### 10.6 已定的 edition 方向（2026-11-30）
 

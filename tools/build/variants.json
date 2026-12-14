@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "abi": "arm64-v8a",
   "channels": {
     "stable": {
       "label": { "en": "Stable", "zh": "正式版" },

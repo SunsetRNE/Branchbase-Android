@@ -36,6 +36,11 @@
   modules       该变体包含的 Gradle 模块（信息 + 未来的条件依赖清单）
   engine        引擎实现；目前只有 rust-core
 
+顶层字段：
+  abi           APK 的 CPU ABI 段（`arm64-v8a`）：APK 文件名的最后一段、
+                `4 verify` 节点的产物定位与 ABI 真实性核对都用它；`app/build.gradle.kts`
+                的 `outputFileName` 读的是**同一份注册表**（改了这里，三处一起变）
+
 发布页配置（顶层）：
   channels      渠道目录：标签 / 签名说明 / 备注（双语）+ 是否上发布页渠道表（releaseNotes）
   signatureFiles 各发布页的签名指纹附件名：{发布页: {签名探针: 路径}}
@@ -54,6 +59,8 @@ ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = ROOT / "tools" / "build" / "variants.json"
 # gradleVariant：字母开头、只含字母数字（standardDebug / onnxRelease …）；拼错会让任务名悄悄变成另一个变体
 GRADLE_VARIANT_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*")
+# abi：形如 arm64-v8a / armeabi-v7a / x86_64（小写字母数字与连字符 / 下划线；它会进文件名）
+ABI_RE = re.compile(r"[a-z0-9][a-z0-9_-]*")
 REQUIRED = [
     "id",
     "channel",
@@ -177,6 +184,9 @@ def validate_publish_config(data, variants):
 
 
 def validate(data):
+    abi = data.get("abi")
+    if not isinstance(abi, str) or not ABI_RE.fullmatch(abi):
+        fail(f"顶层 abi 非法：{abi!r}（形如 arm64-v8a / x86_64；APK 文件名与核对节点都用它）")
     variants = data["variants"]
     ids = set()
     app_ids = {}
@@ -230,10 +240,11 @@ def validate(data):
     validate_publish_config(data, variants)
 
 
-def compile_entry(variant):
+def compile_entry(variant, abi):
     stem = cap(gradle_variant(variant))
     return {
         "id": variant["id"],
+        "abi": abi,
         "channel": variant["channel"],
         "edition": variant["edition"],
         "signing": variant["signing"],
@@ -251,9 +262,10 @@ def compile_entry(variant):
     }
 
 
-def package_entry(variant):
+def package_entry(variant, abi):
     return {
         "id": variant["id"],
+        "abi": abi,
         "channel": variant["channel"],
         "edition": variant["edition"],
         "signing": variant["signing"],
@@ -268,9 +280,10 @@ def package_entry(variant):
     }
 
 
-def publish_entry(variant):
+def publish_entry(variant, abi):
     return {
         "id": variant["id"],
+        "abi": abi,
         "channel": variant["channel"],
         "edition": variant["edition"],
         "signing": variant["signing"],
@@ -304,7 +317,8 @@ def publish_files(data, release, standard_version, version_name, only=None, excl
         published, {v["id"] for v in data["variants"]}, only, exclude
     )
     files = [
-        f"Branchbase-{standard_version}{v['apkSuffix']}.apk" for v in published
+        f"Branchbase-{standard_version}{v['apkSuffix']}-{data['abi']}.apk"
+        for v in published
     ]
     probes = []
     for variant in published:
@@ -442,11 +456,11 @@ def main():
             f"workflow={args.workflow} release={args.release}）"
         )
     if args.target == "compile":
-        emit([compile_entry(v) for v in enabled])
+        emit([compile_entry(v, data["abi"]) for v in enabled])
     elif args.target == "package":
-        emit([package_entry(v) for v in enabled])
+        emit([package_entry(v, data["abi"]) for v in enabled])
     else:
-        emit([publish_entry(v) for v in enabled])
+        emit([publish_entry(v, data["abi"]) for v in enabled])
     return 0
 
 
