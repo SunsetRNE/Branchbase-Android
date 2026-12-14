@@ -119,6 +119,7 @@ class TranslatePageProtocolTest {
             TranslatePageCommands.SCAN_VISIBLE,
             TranslatePageCommands.SCAN_ALL,
             TranslatePageCommands.CLEAR,
+            TranslatePageCommands.VIEWPORT,
         )
         commands.forEach { command ->
             assertTrue("页面脚本没有处理命令「$command」", js.contains("case '$command':"))

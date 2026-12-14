@@ -373,6 +373,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：新增 `TranslateBridgeTest`（慢引擎造「在途」，再取消作用域）。规范：`side-rail-design.md` §6.2.1 ⑦。
    - 验证：`:translate:testDebugUnitTest` 213 条 0 失败、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+㉕ **「视口优先」按原生可见区间成立**（2026-12-14，versionCode 572）：WebView 的高度 = 整篇内容高度（滚动在外层原生列表），
+   页面自己的视口就是整篇 —— 脚本里的 `IntersectionObserver` 永远观察不到「滚进视口」，长页面的「视口优先」等于失效
+   （短页面与首屏靠启动时扫一次兜着）。现在 `ReadmeWebView` 用 `onGloballyPositioned` + 根视图高算出可见带
+   （页面文档坐标），经新命令 `viewport` 下发（首帧一次、页面加载完成补一次、滚动时挪动超过 150 CSS 像素再发）；
+   脚本 `inViewport` 改读这条带（余量 600，「翻译当前视口」余量 0），删掉 `IntersectionObserver` 与滚动兜底。
+   原生一直没下发时兜底整篇扫一遍（宁可多翻，不可漏翻）。
+   - 钉子：`TranslatePageProtocolTest` 命令表加 `viewport`；`ReadmeShellWiringTest` 新增「原生可见区间命令两边同名且真的下发」。
+     规范：`side-rail-design.md` §6.2.1 ⑦。
+   - 验证：`:translate:testDebugUnitTest` 213 条、`:feature-browse:testDebugUnitTest` 166 条、
+     `:app:testStandardDebugUnitTest` 1631 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过；
+     另用一次性 node 脚本驱动真实的 `01-core.js` + `02-dom.js` 验过七条区间行为（未知 / 已知 / 余量 0 / 去重 / 非法 / 非数字 / 整篇）。
+     真机未验（边滚边出译文的节奏、页面缩放后的换算）。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3477,7 +3490,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：571 → 424）
+## 三、`versionCode` 流水（当前：572 → 424）
+
+- **572**：**「视口优先」按原生可见区间成立** —— `ReadmeWebView` 算出可见带经 `viewport` 命令下发，脚本改读这条带、删掉 `IntersectionObserver`。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉕。
 
 - **571**：**回收时在途批次被取消不再让 inflight 卡死** —— 页面桥的翻译与回传走 `NonCancellable`，WebView 被回收时在途批次照样回传。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉔。
 

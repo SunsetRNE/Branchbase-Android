@@ -1,5 +1,5 @@
 /*
- * 沉浸式翻译 · 02 DOM（段落收集 / 跳过规则 / 译文插入 / 视口观察）
+ * 沉浸式翻译 · 02 DOM（段落收集 / 跳过规则 / 译文插入 / 视口优先）
  * ────────────────────────────────────────────────────────────
  * 本文件只做四件事：
  *   1. 找出「块级正文段落」，并跳过代码、表格代码、已有译文、被显式排除的节点；
@@ -7,7 +7,7 @@
  *      单元格插成**子节点**（那两种位置放兄弟节点是非法 HTML，会破坏排版，见 INSERT_INSIDE）。
  *      容器里的内容是两种形态之一：整段译文，或**匹配性译文**（只翻了段内几个片段，
  *      按「片段 → 译文」配对列出，见 fill()）；
- *   3. 用 IntersectionObserver 做视口优先，滚动到哪翻到哪；
+ *   3. 视口优先：可见区间由原生下发（`viewport` 命令，572），滚到哪翻到哪；
  *   4. 给悬浮面板提供统计（候选段数 / 字符数）与「清空本页译文」。
  *
  * 为什么译文用独立兄弟节点，而不是把译文写回原文的文本节点：
@@ -196,57 +196,43 @@
     el.appendChild(makeTranslation(result, /^H[1-6]$/.test(el.tagName)));
   }
 
-  /* ───────────── 视口优先 ───────────── */
+  /* ───────────── 视口优先（572：可见区间由原生下发） ───────────── */
 
-  var observer = null;
+  /** 视口扫描的余量：往下多带一段，滚一点就出译文。 */
+  var VIEWPORT_MARGIN = 600;
 
-  function inViewport(el) {
+  /**
+   * 这一段在原生可见区间里吗（区间是页面文档坐标，单位 CSS 像素）。
+   *
+   * WebView 的高度 = 整篇内容高度（滚动在外层原生列表），页面自己的 `innerHeight` 就是整篇 ——
+   * 拿它当视口，「视口优先」等于「全部」。原生知道真正的可见带（`viewport` 命令），这里读那一条。
+   * 原生还没下发时退回「整篇都算可见」（宁可多翻，不可漏翻）。
+   */
+  function inViewport(el, margin) {
+    var view = state.view;
+    if (!view || !view.known) return true;
     var r = el.getBoundingClientRect();
-    var h = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0;
-    return r.bottom >= -200 && r.top <= h + 200;   // 与 observer 的 rootMargin 对齐
+    return r.bottom >= view.top - margin && r.top <= view.bottom + margin;
   }
 
   /**
    * 扫描段落。
    *
-   * @param onlyViewport true = 只取当前视口内的（手动点「译」时先把看得见的翻出来，
-   *   用户立刻能看到结果；剩下的交给 IntersectionObserver 滚动触发）
+   * @param onlyViewport true = 只取原生可见区间内的（先把看得见的翻出来；区间变了原生会再下发 `viewport`）
+   * @param margin 区间外多带的余量（默认 600；「翻译当前视口」用 0）
    */
-  function scan(onlyViewport) {
+  function scan(onlyViewport, margin) {
+    var m = (margin == null) ? VIEWPORT_MARGIN : margin;
     var nodes = document.querySelectorAll(SELECTOR);
     var hits = [];
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
       if (isSkipped(el)) continue;
-      if (onlyViewport && !inViewport(el)) continue;
+      if (onlyViewport && !inViewport(el, m)) continue;
       var item = collect(el);
       if (item) hits.push(item);
     }
     return hits;
-  }
-
-  /** 观察剩余段落：滚动到视口内才收集入队（长页面不一次烧光额度）。 */
-  function observeAll() {
-    if (!window.IntersectionObserver) return;   // 没有则退化为「启动时扫一次视口 + 滚动兜底」
-    var nodes = document.querySelectorAll(SELECTOR);
-    if (!observer) {
-      observer = new IntersectionObserver(function (entries) {
-        var hits = [];
-        for (var i = 0; i < entries.length; i++) {
-          var e = entries[i];
-          if (!e.isIntersecting) continue;
-          observer.unobserve(e.target);       // 一次性：进了视口就摘掉观察，避免重复入队
-          var item = collect(e.target);
-          if (item) hits.push(item);
-        }
-        if (hits.length) IT.enqueue(hits);
-      }, { rootMargin: '200px 0px' });
-    }
-    for (var j = 0; j < nodes.length; j++) {
-      if (isSkipped(nodes[j])) continue;
-      if (state.seen && state.seen.has(nodes[j])) continue;
-      observer.observe(nodes[j]);
-    }
   }
 
   /**
@@ -322,21 +308,11 @@
     state.count = 0;
     state.emptyRuns = 0;
     state.seen = (typeof WeakSet === 'function') ? new WeakSet() : null;
-    disconnect();
-  }
-
-  function disconnect() {
-    if (observer) {
-      observer.disconnect();
-      observer = null;
-    }
   }
 
   IT.dom = {
     scan: scan,
     collect: collect,
-    observeAll: observeAll,
-    disconnect: disconnect,
     insert: insert,
     candidates: candidates,
     pageStats: pageStats,

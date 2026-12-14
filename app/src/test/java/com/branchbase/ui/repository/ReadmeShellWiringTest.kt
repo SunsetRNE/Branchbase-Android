@@ -1,6 +1,9 @@
 package com.branchbase.ui.repository
 
 import java.io.File
+import com.branchbase.browse.TranslateHost
+import com.branchbase.translate.TranslatePageCommands
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -59,6 +62,19 @@ class ReadmeShellWiringTest {
         assertTrue(src.contains("services.fonts.pick"))
         assertTrue(src.contains("translateHost?.createBridge("))
         assertTrue(src.contains("images.Viewer("))
+    }
+
+    @Test
+    fun `原生可见区间命令两边同名且真的下发`() {
+        // 572：模块不依赖 :translate，命令名在模块里写了一份 —— 两边必须一致，否则页面脚本收不到。
+        assertEquals(TranslatePageCommands.VIEWPORT, TranslateHost.VIEWPORT)
+        val src = source(moduleReadme)
+        assertTrue(
+            "WebView 要量自己在根视图里的位置",
+            src.contains(".onGloballyPositioned {") && src.contains("positionInRoot()"),
+        )
+        assertTrue("并经 viewport 命令下发", src.contains("host.commandJs(TranslateHost.VIEWPORT,"))
+        assertTrue("页面加载完成时补发一次", src.contains("onPageFinished = { pushViewport(true) },"))
     }
 
     @Test

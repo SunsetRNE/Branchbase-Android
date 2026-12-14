@@ -1356,7 +1356,10 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
 **570：翻译宿主按 WebView 实例（弱引用）记住最后快照**（WebView 被摘下来再挂回去时模块重新 `bind` 同一个实例，
 页面脚本不会自己重报；不补回去侧栏会显示成「本页翻译关」）、
 **571：页面桥的翻译与回传走 `NonCancellable`**（WebView 被回收时作用域没了，在途批次若不回传，页面脚本的
-`inflight` 永远为真，那个页面之后再扫多少段都不会再翻）、与
+`inflight` 永远为真，那个页面之后再扫多少段都不会再翻）、
+**572：可见区间由原生下发**（WebView 的高度 = 整篇内容高度，页面自己的视口就是整篇，`IntersectionObserver` 观察不到
+「滚进视口」；`ReadmeWebView` 按 `onGloballyPositioned` + 根视图高算出可见带，经 `viewport` 命令下发，脚本 `inViewport`
+读这一条，原生没下发时按「整篇都算可见」）、与
 `LaunchedEffect(declaredIds) { onStageChange(railAfterDeclarationChange(stage, declaredIds)) }`、
 `bottomReserved = LocalFloatingBarReservedHeight.current`（根层那份）、`onLog` → `Logger.ui(…, SIDE_RAIL_LOG_TAG)`、
 **559 起** `hostOverlay = { geometry -> GitRailOverlays(gitRailHost, geometry) }`（Git 的根层覆盖物经容器的槽画在正文之上，§2.6 末段）、

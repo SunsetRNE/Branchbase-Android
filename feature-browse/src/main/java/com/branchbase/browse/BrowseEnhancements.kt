@@ -61,6 +61,17 @@ interface TranslateHost {
 
     /** 侧栏宿主会话；`null` = 本壳没有原生侧栏宿主（页面状态只留在页面里）。 */
     val bubble: TranslateBubbleSession?
+
+    companion object {
+        /**
+         * 「原生可见区间」命令（572）：arg = `{"top":…,"bottom":…}`（页面文档坐标、CSS 像素）。
+         *
+         * WebView 的高度 = 整篇内容高度（滚动在外层原生列表），页面自己的视口就是整篇 ——
+         * 「视口优先」只能由原生量出来再下发。壳侧对应 `TranslatePageCommands.VIEWPORT`；
+         * 模块不依赖 `:translate`，所以名字写在这里一份，由壳的接线钉子钉住两边一致。
+         */
+        const val VIEWPORT = "viewport"
+    }
 }
 
 /**

@@ -63,6 +63,9 @@
     seq: 0,
     callbacks: {},
     queue: [],
+    // 572：原生下发的可见区间（页面文档坐标，CSS 像素）。WebView 的高度 = 整篇内容高度，
+    // 页面自己的视口就是整篇 ——「视口优先」只能由原生告诉页面。`known = false` 时按「整篇都算可见」。
+    view: { top: 0, bottom: 0, known: false },
     // 565：翻译失败过的元素（结果为 null 的那几段）。它们已经在 `seen` 里，扫描会跳过 ——
     // 「重试」要先从这里把它们重新收进队列，否则失败过的段落永远不会被重翻。
     failedEls: [],
@@ -445,6 +448,13 @@
     state.failedEls = [];
   }
 
+  /** 原生下发的可见区间（572）：页面文档坐标，单位 CSS 像素。数值不合法就当没下发。 */
+  function setViewport(top, bottom) {
+    var t = Number(top), b = Number(bottom);
+    if (!isFinite(t) || !isFinite(b) || b <= t) return;
+    state.view = { top: t, bottom: b, known: true };
+  }
+
   /** 面板上的「重试」：清空熔断与队列计数，**先重收失败过的那几段**，再重新扫描当前视口。 */
   function retry() {
     state.emptyRuns = 0;
@@ -467,6 +477,7 @@
     enqueue: enqueue,
     retry: retry,
     forgetFailed: forgetFailed,
+    setViewport: setViewport,
     fail: fail,
     report: report,
     snapshot: snapshot,

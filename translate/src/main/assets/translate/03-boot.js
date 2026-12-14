@@ -1,5 +1,5 @@
 /*
- * 沉浸式翻译 · 03 启动与命令（开关 / 自动翻译 / 显示方式 / 视口策略 / 滚动兜底）
+ * 沉浸式翻译 · 03 启动与命令（开关 / 自动翻译 / 显示方式 / 视口策略）
  * ──────────────────────────────────────────────────────────────────────────
  * 启动时决定了两件事，都由**设置**驱动、且在首帧前就位（配置由原生侧注入，
  * 见 Kotlin `TranslateSettings.injectScript`）：
@@ -32,7 +32,7 @@
 
   var state = IT.state;
   var RULES = IT.rules;
-  var SCROLL_THROTTLE_MS = 200;
+  var VIEWPORT_WAIT_MS = 1500;   // 572：等原生下发可见区间的上限，超了就兜底整篇扫一遍
   var STYLES = ['card', 'underline', 'plain'];
 
   function storage(fn) {
@@ -70,7 +70,6 @@
     state.on = false;
     document.body.classList.remove('bb-tr-on');
     document.body.classList.remove('bb-tr-only');
-    IT.dom.disconnect();
     // 565：失败过的段落要从 `seen` 里摘掉 —— 再次打开时它们要被重新扫描，而不是当成「已经翻过」
     IT.forgetFailed();
     IT.report();
@@ -115,7 +114,6 @@
     IT.forgetFailed();
     refreshCandidates();
     if (state.on) {
-      if (state.longPage) IT.dom.observeAll();
       IT.retry();
     } else {
       IT.report();
@@ -138,7 +136,10 @@
       case 'retry': IT.retry(); break;
       case 'scan-visible':
         refreshCandidates();
-        IT.enqueue(IT.dom.scan(true));
+        IT.enqueue(IT.dom.scan(true, 0));   // 「翻译当前视口」：不带余量
+        break;
+      case 'viewport':
+        setViewport(String(arg));
         break;
       case 'scan-all':
         refreshCandidates();
@@ -164,29 +165,31 @@
     state.longPage = c.chars > RULES.immediateLimit;
     refreshStats();
 
-    // 视口内的先翻：点一下立刻能看到结果
-    IT.enqueue(IT.dom.scan(true));
-
     if (!state.longPage) {
-      IT.enqueue(IT.dom.scan(false));   // 短页面：剩下的也一次全翻
-    } else {
-      IT.dom.observeAll();              // 长页面：滚动到视口再翻
-      if (!window.IntersectionObserver) bindScrollFallback();
+      // 短页面：视口里的先翻（点一下立刻能看到结果），剩下的也一次全翻
+      IT.enqueue(IT.dom.scan(true));
+      IT.enqueue(IT.dom.scan(false));
+      return;
     }
+    // 572：长页面不再用 IntersectionObserver —— WebView 是整篇高度，页面自己的视口就是整篇，
+    // 观察不到「滚进视口」。可见区间由原生下发（`viewport` 命令），到了就扫一次；
+    // 区间已知（用户从侧栏打开翻译）就直接扫当前区间，一直没下发时兜底整篇扫一遍。
+    if (state.view.known) {
+      IT.enqueue(IT.dom.scan(true));
+      return;
+    }
+    setTimeout(function () {
+      if (state.on && !state.view.known) IT.enqueue(IT.dom.scan(false));
+    }, VIEWPORT_WAIT_MS);
   }
 
-  /* WebView 极老 / IntersectionObserver 缺失时的兜底：滚动时按视口扫描（节流） */
-  var scrollTimer = null;
-  function bindScrollFallback() {
-    if (bindScrollFallback.bound) return;
-    bindScrollFallback.bound = true;
-    window.addEventListener('scroll', function () {
-      if (!state.on || scrollTimer) return;
-      scrollTimer = setTimeout(function () {
-        scrollTimer = null;
-        if (state.on) IT.enqueue(IT.dom.scan(true));
-      }, SCROLL_THROTTLE_MS);
-    }, { passive: true });
+  /** 原生下发的可见区间（572）：arg = `{"top":…,"bottom":…}`（CSS 像素）。长页面据此「滚到哪翻到哪」。 */
+  function setViewport(arg) {
+    var v = null;
+    try { v = JSON.parse(arg); } catch (e) { return; }
+    if (!v) return;
+    IT.setViewport(v.top, v.bottom);
+    if (state.on && state.longPage) IT.enqueue(IT.dom.scan(true));
   }
 
   function boot() {

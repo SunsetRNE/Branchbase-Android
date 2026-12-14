@@ -115,6 +115,9 @@ object TranslatePageCommands {
     const val SCAN_ALL = "scan-all"
     const val CLEAR = "clear"
 
+    /** 原生可见区间（arg = `{"top":…,"bottom":…}`，页面文档坐标、CSS 像素；572）。 */
+    const val VIEWPORT = "viewport"
+
     /** 生成可直接 evaluateJavascript 的一行（`window.__bbIT` 缺失时静默跳过）。 */
     fun js(command: String, arg: String = ""): String =
         "window.__bbIT && window.__bbIT.command(${JSONObject.quote(command)}, ${JSONObject.quote(arg)})"

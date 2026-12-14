@@ -27,7 +27,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -39,6 +43,7 @@ import com.branchbase.browse.BrowseFontPick
 import com.branchbase.browse.BrowseFonts
 import com.branchbase.browse.BrowseServices
 import com.branchbase.browse.TranslateAssets
+import com.branchbase.browse.TranslateHost
 import com.branchbase.uikit.theme.LocalIsDarkTheme
 import com.branchbase.ui.theme.WENKAI_FONT_FAMILY
 import com.branchbase.ui.theme.WENKAI_WEB_HOST
@@ -49,6 +54,8 @@ import com.branchbase.ui.theme.WENKAI_WEB_URL
 import com.branchbase.ui.theme.userFontWebUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
@@ -376,6 +383,29 @@ fun ReadmeWebView(
         }
     }
 
+    // ── 572：原生可见区间 → 页面脚本 ──
+    //
+    // WebView 的高度 = 整篇内容高度（滚动在外层原生列表），页面自己的视口就是整篇 ——
+    // 「视口优先」在页面里判不出来。这里把 WebView 在根视图里的位置换算成页面文档坐标的可见带，
+    // 经 `viewport` 命令下发；滚动时位置变化再补发（节流：区间挪动超过一小段才发）。
+    val rootView = LocalView.current
+    val cssPxPerDp = LocalDensity.current.density
+    val viewportBand = remember { ViewportBand() }
+    val pushViewport: (Boolean) -> Unit = { force ->
+        val host = translateHost
+        if (host != null) {
+            val top = viewportBand.top
+            val bottom = viewportBand.bottom
+            val moved = abs(top - viewportBand.sentTop) >= VIEWPORT_STEP ||
+                abs(bottom - viewportBand.sentBottom) >= VIEWPORT_STEP
+            if (force || moved) {
+                viewportBand.sentTop = top
+                viewportBand.sentBottom = bottom
+                val js = host.commandJs(TranslateHost.VIEWPORT, "{\"top\":$top,\"bottom\":$bottom}")
+                webView.post { runCatching { webView.evaluateJavascript(js, null) } }
+            }
+        }
+    }
     // ── WebView 的暂停 / 恢复（M2 415 / review #4 P1-10）────────────────────
     //
     // 全仓此前**没有** `webView.onPause()`：正文里的 JS（高度上报的 1s 轮询、翻译脚本、
@@ -560,6 +590,8 @@ fun ReadmeWebView(
                 val h = cssHeight.coerceIn(1, MAX_README_HEIGHT).dp
                 if (h != webViewHeight) setWebViewHeight(h)
             },
+            // 页面加载完成：脚本这时才在，补发一次可见区间（首帧那次它还收不到）
+            onPageFinished = { pushViewport(true) },
         )
         // 复用的 WebView 上已经是这一篇 → 一个字都不用重来。
         // 这一句就是「往下翻到底、再往回翻，自述文件不会重建」的全部实现。
@@ -617,9 +649,26 @@ fun ReadmeWebView(
         onRelease = { view -> (view.parent as? android.view.ViewGroup)?.removeView(view) },
         modifier = Modifier
             .fillMaxWidth()
-            .height(webViewHeight),
+            .height(webViewHeight)
+            .onGloballyPositioned { coords ->
+                val y = coords.positionInRoot().y
+                viewportBand.top = (-y / cssPxPerDp).roundToInt()
+                viewportBand.bottom = ((rootView.height - y) / cssPxPerDp).roundToInt()
+                pushViewport(false)
+            },
     )
 }
+
+/** 原生可见带（页面文档坐标，CSS 像素）与上一次下发的值（572）。 */
+private class ViewportBand {
+    var top: Int = 0
+    var bottom: Int = 0
+    var sentTop: Int = Int.MIN_VALUE
+    var sentBottom: Int = Int.MIN_VALUE
+}
+
+/** 可见带挪动超过这么多 CSS 像素才补发一次（滚动时每帧都发会把桥打爆）。 */
+private const val VIEWPORT_STEP = 150
 
 /**
  * README 文档指纹（纯函数，便于单测）：指纹相同 = 这个 WebView 上已经是这一篇，
@@ -1458,6 +1507,8 @@ private class ReadmeWebViewClient(
     private val onLinkClick: (Destination) -> Unit,
     private val onImageClick: (String, String) -> Unit,
     private val onHeightMeasured: (Int) -> Unit,
+    /** 页面加载完成（572：补发一次原生可见区间）。 */
+    private val onPageFinished: () -> Unit = {},
 ) : WebViewClient() {
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -1470,6 +1521,7 @@ private class ReadmeWebViewClient(
         // 兜底测量：注入脚本上报失败（JS 关闭 / 桥异常）时仍有高度
         measureHeight(view)
         view.postDelayed({ measureHeight(view) }, 800)
+        onPageFinished()
     }
 
     /**
