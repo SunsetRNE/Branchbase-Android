@@ -434,6 +434,12 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`GitWorkbenchWiringTest` 新增「拉取有在途保护」。规范：`side-rail-design.md` §6.2.1 ⑦。
    - 验证：`:app:testStandardDebugUnitTest` 1636 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+㉝ **组件页遮罩点按不再炸全屏水波纹**（2026-12-14，versionCode 580）：组件页遮罩的 `clickable` 用的是默认 indication ——
+   遮罩铺满整屏，点一下就在半透明层上炸开一圈全屏涟漪。现在补 `indication = null`（与 `RailOverlayCard` 的模态接点层同一条）。
+   - 钉子：`SideRailWiringTest` 新增「组件页遮罩点按不带水波纹」。规范：`side-rail-design.md` §2.3。
+   - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1637 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3538,7 +3544,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：579 → 424）
+## 三、`versionCode` 流水（当前：580 → 424）
+
+- **580**：**组件页遮罩点按不再炸全屏水波纹** —— 遮罩的 `clickable` 补 `indication = null`。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉝。
 
 - **579**：**拉取加在途保护** —— `pullJob?.isActive` 时再点直接返回。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉜。
 

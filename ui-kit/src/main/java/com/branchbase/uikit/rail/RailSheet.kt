@@ -3,6 +3,7 @@ package com.branchbase.uikit.rail
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -103,13 +104,26 @@ internal fun BoxScope.RailSheetHost(
     }
 
     // 遮罩：盖住正文与悬浮底栏；点它只关组件页（侧栏本体留在展开态）
+    //
+    // 580：**不要水波纹**（`indication = null`）—— 遮罩铺满整屏，默认的 indication 会在半透明层上
+    // 炸开一圈全屏涟漪（与 `RailOverlayCard` 的模态接点层同一条）。
     Box(
         Modifier
             .fillMaxSize()
             .railFadeLayer(reveal)
             .then(modifier)
             .background(Color.Black.copy(alpha = RailScrimAlpha))
-            .then(if (interactive) Modifier.clickable(onClick = onClose) else Modifier),
+            .then(
+                if (interactive) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClose,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     )
 
     // 面板：贴着侧栏本体的那一侧（不盖住本体 —— 「再点一次收起」点得到）

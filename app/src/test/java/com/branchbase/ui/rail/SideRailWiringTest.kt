@@ -423,6 +423,21 @@ class SideRailWiringTest {
     }
 
     /**
+     * 组件页遮罩的 `clickable` 不许带水波纹（580）。
+     *
+     * 遮罩铺满整屏：默认的 indication 会在半透明层上炸开一圈全屏涟漪。与 `RailOverlayCard` 的模态接点层同一条。
+     */
+    @Test
+    fun `组件页遮罩点按不带水波纹`() {
+        val sheet = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/RailSheet.kt")
+        val scrimAt = sheet.indexOf("RailScrimAlpha")
+        assertTrue("找不到遮罩（RailSheet.kt 的结构变了）", scrimAt >= 0)
+        val scrim = sheet.substring(scrimAt, sheet.indexOf("railPaneTitle(", scrimAt))
+        assertTrue("遮罩的 clickable 要 indication = null", scrim.contains("indication = null"))
+        assertFalse("遮罩不许退回不带 indication 的 clickable(onClick = …)", scrim.contains("clickable(onClick = onClose)"))
+    }
+
+    /**
      * 动效时长的第一个实参必须过 `MotionRuntime.duration`。
      *
      * 形如 `tween(220)` 的写法在「关闭动效」档不会当帧到位 —— 侧栏收起时会留下一段没人接的动画。
