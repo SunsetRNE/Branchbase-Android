@@ -83,7 +83,7 @@
     <string name="font_pkg_preview">Снимок некорректен (формат или размер).</string>
     <string name="font_pkg_license_too_large">Файл лицензии превышает лимит размера.</string>
     <string name="pr_default_commit_message">chore: коммит через Branchbase</string>
-    <string name="translate_auto_toggle">Автоперевод текста</string>
+    <string name="translate_auto_toggle">Главный переключатель иммерсивного перевода</string>
     <string name="translate_provider_mymemory_label">MyMemory (бесплатно)</string>
     <string name="translate_provider_mymemory_desc">Бесплатно, анонимно, ~5000 слов/день</string>
     <string name="translate_provider_external_label">Внешняя модель</string>
@@ -217,7 +217,7 @@
     <string name="translate_notes_title">Об иммерсивном переводе</string>
     <string name="translate_notes_badge">Справка по переводу</string>
     <string name="translate_notes_scope">Действует для README, Issue / PR и описаний релизов; комментарии пока не переводятся.</string>
-    <string name="translate_notes_entry">Единственный вход — «Автоперевод текста» на этой странице: на страницах с текстом появится боковая панель с компонентами и действиями перевода.</string>
+    <string name="translate_notes_entry">Единственный вход — «Главный переключатель иммерсивного перевода» на этой странице: на страницах с текстом появится боковая панель с компонентами и действиями перевода.</string>
     <string name="translate_notes_panel">На панели — прогресс, основные переключатели, перевод всей страницы / очистка переводов. Если выключить «Перевод страницы», блок перевода сразу скроется; чтобы вернуть его, включите главный переключатель здесь.</string>
     <string name="translate_notes_batch">Страницы меньше 5000 символов-кандидатов переводятся сразу целиком; более длинные — по сегментам по мере прокрутки (экономия лимита).</string>
     <string name="translate_notes_service">MyMemory бесплатно и анонимно (около 5000 слов в день); для внешних моделей нужен ключ, оплата по токенам. При исчерпании лимита, неверном Key или повторных сбоях перевод автоматически ставится на паузу.</string>
@@ -1282,7 +1282,7 @@
     <string name="label_translation_only">Только перевод</string>
     <string name="label_translate_this_page">Перевод этой страницы</string>
     <string name="action_clear_page_translations">Очистить переводы страницы</string>
-    <string name="note_page_translation_off">Перевод этой страницы выключен. Включить снова: переключатель перевода на боковой панели или Настройки → Иммерсивный перевод → Автоперевод текста</string>
+    <string name="note_page_translation_off">Перевод этой страницы выключен. Включить снова: переключатель перевода на боковой панели или Настройки → Иммерсивный перевод → Главный переключатель иммерсивного перевода</string>
     <string name="state_translation_failed">Ошибка перевода</string>
     <string name="action_translate_all">Перевести всё</string>
     <string name="state_paused">На паузе</string>

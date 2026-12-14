@@ -83,7 +83,7 @@
     <string name="font_pkg_preview">미리보기 이미지가 올바르지 않습니다(형식 또는 크기).</string>
     <string name="font_pkg_license_too_large">라이선스 파일이 크기 한도를 초과했습니다.</string>
     <string name="pr_default_commit_message">chore: Branchbase로 커밋</string>
-    <string name="translate_auto_toggle">본문 자동 번역</string>
+    <string name="translate_auto_toggle">몰입형 번역 마스터 스위치</string>
     <string name="translate_provider_mymemory_label">MyMemory(무료)</string>
     <string name="translate_provider_mymemory_desc">무료·익명, 하루 약 5000단어, 품질은 보통</string>
     <string name="translate_provider_external_label">외부 모델 연동</string>
@@ -217,7 +217,7 @@
     <string name="translate_notes_title">몰입형 번역 소개</string>
     <string name="translate_notes_badge">번역 안내</string>
     <string name="translate_notes_scope">적용 범위: README, 이슈 / PR 본문, 릴리스 노트 등 본문 페이지. 댓글 영역은 아직 번역하지 않습니다.</string>
-    <string name="translate_notes_entry">켜는 곳은 이 페이지의 ‘본문 자동 번역’ 하나뿐입니다. 켜면 본문 페이지 옆에 작업 표시줄이 나타나고, 펼치면 번역 구성 요소와 작업이 나옵니다.</string>
+    <string name="translate_notes_entry">켜는 곳은 이 페이지의 ‘몰입형 번역 마스터 스위치’ 하나뿐입니다. 켜면 본문 페이지 옆에 작업 표시줄이 나타나고, 펼치면 번역 구성 요소와 작업이 나옵니다.</string>
     <string name="translate_notes_panel">작업 표시줄에는 진행률, 자주 쓰는 스위치, 전체 번역 / 이 페이지 번역문 비우기가 있습니다. ‘이 페이지 번역’을 끄면 번역 부분이 바로 접히며, 다시 켜려면 이 페이지에서 전체 스위치를 켜야 합니다.</string>
     <string name="translate_notes_batch">페이지 전체 후보 텍스트가 5000자 미만이면 한 번에 번역하고, 더 길면 화면 스크롤에 따라 문단씩 번역합니다(할당량 절약).</string>
     <string name="translate_notes_service">MyMemory는 무료·익명(하루 약 5000단어). 외부 모델 연동은 키 입력과 token 기준 과금이 필요합니다. 할당량 소진 / Key 무효 / 연속 실패 시 자동으로 일시 중지하고 알립니다.</string>
@@ -1252,7 +1252,7 @@
     <string name="label_translation_only">번역문만</string>
     <string name="label_translate_this_page">이 페이지 번역</string>
     <string name="action_clear_page_translations">이 페이지 번역문 비우기</string>
-    <string name="note_page_translation_off">이 페이지 번역이 꺼졌습니다. 다시 켜려면: 옆 작업 표시줄의 번역 스위치, 또는 설정 → 몰입형 번역 → 본문 자동 번역</string>
+    <string name="note_page_translation_off">이 페이지 번역이 꺼졌습니다. 다시 켜려면: 옆 작업 표시줄의 번역 스위치, 또는 설정 → 몰입형 번역 → 몰입형 번역 마스터 스위치</string>
     <string name="state_translation_failed">번역 실패</string>
     <string name="action_translate_all">전체 번역</string>
     <string name="state_paused">일시 중지됨</string>

@@ -83,7 +83,7 @@
     <string name="font_pkg_preview">Gambar pratinjau tidak valid (format atau ukuran).</string>
     <string name="font_pkg_license_too_large">File lisensi melebihi batas ukuran.</string>
     <string name="pr_default_commit_message">chore: komit lewat Branchbase</string>
-    <string name="translate_auto_toggle">Terjemahkan teks isi otomatis</string>
+    <string name="translate_auto_toggle">Sakelar utama terjemahan imersif</string>
     <string name="translate_provider_mymemory_label">MyMemory (gratis)</string>
     <string name="translate_provider_mymemory_desc">Gratis, anonim, sekitar 5000 kata/hari</string>
     <string name="translate_provider_external_label">Model eksternal</string>
@@ -217,7 +217,7 @@
     <string name="translate_notes_title">Tentang terjemahan imersif</string>
     <string name="translate_notes_badge">Bantuan terjemahan</string>
     <string name="translate_notes_scope">Berlaku untuk README, isi Issue / PR, dan catatan rilis; kolom komentar belum diterjemahkan.</string>
-    <string name="translate_notes_entry">Satu-satunya pintu masuk adalah “Terjemahkan teks isi otomatis” di halaman ini: setelah aktif, halaman isi menampilkan bilah samping yang dapat dibuka untuk melihat komponen dan tindakan terjemahan.</string>
+    <string name="translate_notes_entry">Satu-satunya pintu masuk adalah “Sakelar utama terjemahan imersif” di halaman ini: setelah aktif, halaman isi menampilkan bilah samping yang dapat dibuka untuk melihat komponen dan tindakan terjemahan.</string>
     <string name="translate_notes_panel">Bilah samping berisi progres, sakelar umum, serta terjemahkan semua / kosongkan halaman ini. Mematikan “Terjemahkan halaman ini” langsung menyembunyikan bagian terjemahan; nyalakan kembali sakelar utama di halaman ini.</string>
     <string name="translate_notes_batch">Halaman dengan teks kandidat di bawah 5000 karakter diterjemahkan sekaligus; halaman yang lebih panjang diterjemahkan per segmen saat digulir (hemat kuota).</string>
     <string name="translate_notes_service">MyMemory gratis dan anonim (sekitar 5000 kata/hari); model eksternal perlu kunci dan ditagih per token. Kuota habis / Key tidak valid / gagal berulang akan menjeda terjemahan disertai pemberitahuan.</string>
@@ -1252,7 +1252,7 @@
     <string name="label_translation_only">Hanya terjemahan</string>
     <string name="label_translate_this_page">Terjemahkan halaman ini</string>
     <string name="action_clear_page_translations">Kosongkan terjemahan halaman ini</string>
-    <string name="note_page_translation_off">Terjemahan halaman ini dimatikan. Untuk menyalakan lagi: sakelar terjemahan di bilah samping, atau Setelan → Terjemahan imersif → Terjemahkan teks isi otomatis</string>
+    <string name="note_page_translation_off">Terjemahan halaman ini dimatikan. Untuk menyalakan lagi: sakelar terjemahan di bilah samping, atau Setelan → Terjemahan imersif → Sakelar utama terjemahan imersif</string>
     <string name="state_translation_failed">Terjemahan gagal</string>
     <string name="action_translate_all">Terjemahkan semua</string>
     <string name="state_paused">Dijeda</string>

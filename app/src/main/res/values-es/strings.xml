@@ -83,7 +83,7 @@
     <string name="font_pkg_preview">Una captura no es válida (formato o tamaño).</string>
     <string name="font_pkg_license_too_large">El archivo de licencia supera el límite de tamaño.</string>
     <string name="pr_default_commit_message">chore: commit con Branchbase</string>
-    <string name="translate_auto_toggle">Traducir el texto automáticamente</string>
+    <string name="translate_auto_toggle">Interruptor principal de la traducción inmersiva</string>
     <string name="translate_provider_mymemory_label">MyMemory (gratis)</string>
     <string name="translate_provider_mymemory_desc">Gratis y anónimo, unas 5000 palabras/día</string>
     <string name="translate_provider_external_label">Modelo externo</string>
@@ -217,7 +217,7 @@
     <string name="translate_notes_title">Sobre la traducción inmersiva</string>
     <string name="translate_notes_badge">Ayuda de traducción</string>
     <string name="translate_notes_scope">Se aplica al README, al cuerpo de incidencias / PR y a las notas de versión; los comentarios aún no se traducen.</string>
-    <string name="translate_notes_entry">La única entrada es «Traducir el texto automáticamente» en esta página: al activarla aparece una barra lateral en las páginas de contenido que se despliega con los componentes y acciones de traducción.</string>
+    <string name="translate_notes_entry">La única entrada es «Interruptor principal de la traducción inmersiva» en esta página: al activarla aparece una barra lateral en las páginas de contenido que se despliega con los componentes y acciones de traducción.</string>
     <string name="translate_notes_panel">La barra muestra el progreso, los interruptores habituales y traducir todo / vaciar esta página. Al desactivar «Traducir esta página» se oculta la parte de traducción; vuelve a activar el interruptor general aquí para recuperarla.</string>
     <string name="translate_notes_batch">Las páginas con menos de 5000 caracteres candidatos se traducen de una vez; las más largas se traducen por fragmentos según haces scroll (para ahorrar cuota).</string>
     <string name="translate_notes_service">MyMemory es gratis y anónimo (unas 5000 palabras/día); los modelos externos requieren tu clave y se cobran por token. Si se agota la cuota, la clave no es válida o hay fallos continuos, la traducción se pausa y se avisa.</string>
@@ -1272,7 +1272,7 @@
     <string name="label_translation_only">Solo la traducción</string>
     <string name="label_translate_this_page">Traducir esta página</string>
     <string name="action_clear_page_translations">Vaciar las traducciones de esta página</string>
-    <string name="note_page_translation_off">La traducción de esta página está desactivada. Para volver a activarla: el interruptor de traducción de la barra lateral, o Ajustes → Traducción inmersiva → Traducir el texto automáticamente</string>
+    <string name="note_page_translation_off">La traducción de esta página está desactivada. Para volver a activarla: el interruptor de traducción de la barra lateral, o Ajustes → Traducción inmersiva → Interruptor principal de la traducción inmersiva</string>
     <string name="state_translation_failed">Error de traducción</string>
     <string name="action_translate_all">Traducir todo</string>
     <string name="state_paused">En pausa</string>

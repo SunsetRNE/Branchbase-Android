@@ -83,7 +83,7 @@
     <string name="font_pkg_preview">預覽圖不合法（格式或大小）。</string>
     <string name="font_pkg_license_too_large">授權檔案超過大小上限。</string>
     <string name="pr_default_commit_message">chore: 透過 Branchbase 提交</string>
-    <string name="translate_auto_toggle">自動翻譯正文</string>
+    <string name="translate_auto_toggle">沉浸式翻譯總開關</string>
     <string name="translate_provider_mymemory_label">MyMemory（免費）</string>
     <string name="translate_provider_mymemory_desc">免費匿名，約 5000 詞/天，品質一般</string>
     <string name="translate_provider_external_label">外部模型接入</string>
@@ -217,7 +217,7 @@
     <string name="translate_notes_title">關於沉浸式翻譯</string>
     <string name="translate_notes_badge">翻譯說明</string>
     <string name="translate_notes_scope">生效範圍：自述檔案、議題 / PR 主貼文、發布說明等正文頁；留言區暫不翻譯。</string>
-    <string name="translate_notes_entry">開啟入口只有本頁的「自動翻譯正文」：開啟後正文頁側邊會出現工作列，展開後是翻譯的元件與操作。</string>
+    <string name="translate_notes_entry">開啟入口只有本頁的「沉浸式翻譯總開關」：開啟後正文頁側邊會出現工作列，展開後是翻譯的元件與操作。</string>
     <string name="translate_notes_panel">工作列裡有進度、常用開關、翻譯全文 / 清空本頁譯文；「本頁翻譯」一關，翻譯那部分立刻收起，要再開啟請回本頁打開總開關。</string>
     <string name="translate_notes_batch">整頁候選文字少於 5000 字元時一次翻完，更長時依視窗捲動逐段翻譯（省額度）。</string>
     <string name="translate_notes_service">MyMemory 免費匿名（約 5000 詞 / 天）；外部模型接入需填寫金鑰、依 token 計費。額度用盡 / Key 無效 / 連續失敗會自動暫停並提示。</string>
@@ -1252,7 +1252,7 @@
     <string name="label_translation_only">僅譯文</string>
     <string name="label_translate_this_page">本頁翻譯</string>
     <string name="action_clear_page_translations">清空本頁譯文</string>
-    <string name="note_page_translation_off">已關閉本頁翻譯；重新開啟：側邊工作列的翻譯開關，或設定 → 沉浸式翻譯 → 自動翻譯正文</string>
+    <string name="note_page_translation_off">已關閉本頁翻譯；重新開啟：側邊工作列的翻譯開關，或設定 → 沉浸式翻譯 → 沉浸式翻譯總開關</string>
     <string name="state_translation_failed">翻譯失敗</string>
     <string name="action_translate_all">翻譯全文</string>
     <string name="state_paused">已暫停</string>

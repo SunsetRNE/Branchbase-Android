@@ -250,7 +250,7 @@ class SettingsSpecTest {
     fun `主页翻译组只剩入口_总开关只在翻译页`() {
         val region = settingsHomeRegion()
         assertFalse(
-            "主页又出现了「自动翻译正文」开关：它是同一份 translate.enabled 的第二个入口，" +
+            "主页又出现了「沉浸式翻译总开关」开关：它是同一份 translate.enabled 的第二个入口，" +
                 "总开关只在翻译页（modules-design §1「开启入口只有一个」）",
             region.contains("translate_auto_toggle"),
         )

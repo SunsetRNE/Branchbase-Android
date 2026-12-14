@@ -104,7 +104,7 @@
     <string name="font_pkg_license_too_large">The license file exceeds the size limit.</string>
 
     <string name="pr_default_commit_message">chore: commit via Branchbase</string>
-    <string name="translate_auto_toggle">Auto-translate article text</string>
+    <string name="translate_auto_toggle">Immersive translation master switch</string>
     <string name="translate_provider_mymemory_label">MyMemory (free)</string>
     <string name="translate_provider_mymemory_desc">Free, anonymous, ~5000 words/day</string>
     <string name="translate_provider_external_label">External model</string>
@@ -238,7 +238,7 @@
     <string name="translate_notes_title">About immersive translation</string>
     <string name="translate_notes_badge">Translation help</string>
     <string name="translate_notes_scope">Applies to README, issue / PR bodies and release notes; comments are not covered yet.</string>
-    <string name="translate_notes_entry">The only entry point is “Auto-translate article text” here: article pages then show a side rail that expands to the translation components and actions.</string>
+    <string name="translate_notes_entry">The only entry point is “Immersive translation master switch” here: article pages then show a side rail that expands to the translation components and actions.</string>
     <string name="translate_notes_panel">The rail has progress, common switches and translate all / clear this page. Turning off “Translate this page” hides the translation part; turn the master switch back on here to bring it back.</string>
     <string name="translate_notes_batch">Pages under 5000 candidate characters are translated in one go; longer pages are translated segment by segment as you scroll (to save quota).</string>
     <string name="translate_notes_service">MyMemory is free and anonymous (about 5000 words/day); external models need your key and are billed per token. Quota, key or repeated failures pause translation with a hint.</string>
@@ -1294,7 +1294,7 @@
     <string name="label_translation_only">Translation only</string>
     <string name="label_translate_this_page">Translate this page</string>
     <string name="action_clear_page_translations">Clear this page\'s translations</string>
-    <string name="note_page_translation_off">Translation for this page is off. To turn it back on: the translation switch in the side rail, or Settings → Immersive translation → Auto-translate article text</string>
+    <string name="note_page_translation_off">Translation for this page is off. To turn it back on: the translation switch in the side rail, or Settings → Immersive translation → Immersive translation master switch</string>
     <string name="state_translation_failed">Translation failed</string>
     <string name="action_translate_all">Translate all</string>
     <string name="state_paused">Paused</string>

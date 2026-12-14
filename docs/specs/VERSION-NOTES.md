@@ -211,6 +211,14 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      （页面脚本那张表）、`TranslateDecisionTest` +6、`TranslatorTest` +2、`TranslateBootScriptTest` +1；
      `:translate:testDebugUnitTest` 210 条 0 失败。**只 +1**：不动 `versionName`。
 
+⑧ **「自动翻译正文」改名「沉浸式翻译总开关」**（2026-12-14，versionCode 555，用户裁决）：开关名与
+   「总开关」的实际职责对齐 —— 它不只是「自动翻正文」，而是整个沉浸式翻译的入口（关掉后正文页不翻译、
+   侧边工作栏收起）。资源键 `translate_auto_toggle` 不动（侧栏与钉子测试都按它引用），只改值：
+   10 个 locale 的 `translate_auto_toggle` / `translate_notes_entry` / `note_page_translation_off`
+   三条（后两条是提到旧名称的说明与提示），`tools/i18n/strings.tsv` 的原文 / 英文两列同步；
+   代码注释、测试消息与现行规范（`modules-design.md`、`side-rail-design.md`）里对当前名称的称呼一并更新，
+   历史条目与原型不动。门禁 `check-i18n.py --min-coverage 100` 通过。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3315,7 +3323,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：554 → 424）
+## 三、`versionCode` 流水（当前：555 → 424）
+
+- **555**：**「自动翻译正文」改名「沉浸式翻译总开关」** —— 开关名与「总开关」的实际职责对齐；资源键
+  `translate_auto_toggle` 不动，10 个 locale 的开关名与提到它的两条说明 / 提示同步改值，注释、测试消息与
+  现行规范里的称呼一并更新。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑧。
 
 - **554**：**目标语言加入已有的 8 种语言** —— 繁体中文 / 日语 / 韩语 / 法语 / 西班牙语 / 印尼语 / 俄语 /
   阿拉伯语进目标语言（两档 → 十档）；源语言按段落文字构成现判；判定引擎与页面脚本按文字类别分

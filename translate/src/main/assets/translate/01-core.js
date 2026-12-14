@@ -44,7 +44,7 @@
 
   var state = {
     on: false,
-    auto: CFG.enabled === true,   // 设置里的「自动翻译正文」（总开关）
+    auto: CFG.enabled === true,   // 设置里的「沉浸式翻译总开关」（总开关）
     to: CFG.to || 'zh-CN',
     dual: CFG.dual !== false,     // true = 原文+译文对照；false = 仅译文
     style: CFG.style || 'card',

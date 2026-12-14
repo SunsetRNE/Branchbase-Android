@@ -83,7 +83,7 @@
     <string name="font_pkg_preview">إحدى صور المعاينة غير صالحة (الصيغة أو الحجم).</string>
     <string name="font_pkg_license_too_large">ملف الترخيص يتجاوز الحد الأقصى للحجم.</string>
     <string name="pr_default_commit_message">chore: إيداع عبر Branchbase</string>
-    <string name="translate_auto_toggle">ترجمة نص المحتوى تلقائيًا</string>
+    <string name="translate_auto_toggle">المفتاح الرئيسي للترجمة الغامرة</string>
     <string name="translate_provider_mymemory_label">MyMemory (مجاني)</string>
     <string name="translate_provider_mymemory_desc">مجاني ومجهول الهوية، نحو 5000 كلمة/يوم، جودة متوسطة</string>
     <string name="translate_provider_external_label">ربط نموذج خارجي</string>
@@ -217,7 +217,7 @@
     <string name="translate_notes_title">عن الترجمة الغامرة</string>
     <string name="translate_notes_badge">مساعدة الترجمة</string>
     <string name="translate_notes_scope">النطاق: صفحات المحتوى مثل ملف README ومتن المشكلة / PR وملاحظات الإصدار؛ التعليقات غير مشمولة بعد.</string>
-    <string name="translate_notes_entry">المدخل الوحيد هو «ترجمة نص المحتوى تلقائيًا» في هذه الصفحة: عند التفعيل يظهر شريط جانبي في صفحات المحتوى، وعند توسيعه تظهر أدوات الترجمة وإجراءاتها.</string>
+    <string name="translate_notes_entry">المدخل الوحيد هو «المفتاح الرئيسي للترجمة الغامرة» في هذه الصفحة: عند التفعيل يظهر شريط جانبي في صفحات المحتوى، وعند توسيعه تظهر أدوات الترجمة وإجراءاتها.</string>
     <string name="translate_notes_panel">يحتوي الشريط الجانبي على التقدم والمفاتيح الشائعة وترجمة الكل / مسح ترجمات هذه الصفحة؛ وعند إيقاف «ترجمة هذه الصفحة» يُطوى قسم الترجمة فورًا، ولإعادته أعد تفعيل المفتاح الرئيسي من هذه الصفحة.</string>
     <string name="translate_notes_batch">الصفحات التي يقل نصها المرشّح عن 5000 حرف تُترجم دفعة واحدة؛ والصفحات الأطول تُترجم مقطعًا بعد آخر مع التمرير (توفير الحصة).</string>
     <string name="translate_notes_service">MyMemory مجاني ومجهول الهوية (نحو 5000 كلمة/يوم)؛ والربط بنموذج خارجي يتطلب مفتاحًا ويحتسب بالرموز. عند استنفاد الحصة أو بطلان المفتاح أو تكرار الفشل تتوقف الترجمة تلقائيًا مع تنبيه.</string>
@@ -1302,7 +1302,7 @@
     <string name="label_translation_only">الترجمة فقط</string>
     <string name="label_translate_this_page">ترجمة هذه الصفحة</string>
     <string name="action_clear_page_translations">مسح ترجمات هذه الصفحة</string>
-    <string name="note_page_translation_off">أُوقفت ترجمة هذه الصفحة. لإعادة تشغيلها: مفتاح الترجمة في الشريط الجانبي، أو الإعدادات ← الترجمة الغامرة ← ترجمة نص المحتوى تلقائيًا</string>
+    <string name="note_page_translation_off">أُوقفت ترجمة هذه الصفحة. لإعادة تشغيلها: مفتاح الترجمة في الشريط الجانبي، أو الإعدادات ← الترجمة الغامرة ← المفتاح الرئيسي للترجمة الغامرة</string>
     <string name="state_translation_failed">فشل الترجمة</string>
     <string name="action_translate_all">ترجمة الكل</string>
     <string name="state_paused">متوقفة</string>

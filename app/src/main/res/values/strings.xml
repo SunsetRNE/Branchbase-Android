@@ -113,7 +113,7 @@
         不是内部常量）。改前它是 RepositoryListScreens 里的一个 `const val`。
     -->
     <string name="pr_default_commit_message">chore: 通过 Branchbase 提交</string>
-    <string name="translate_auto_toggle">自动翻译正文</string>
+    <string name="translate_auto_toggle">沉浸式翻译总开关</string>
     <string name="translate_provider_mymemory_label">MyMemory（免费）</string>
     <string name="translate_provider_mymemory_desc">免费匿名，约 5000 词/天，质量一般</string>
     <string name="translate_provider_external_label">外部模型接入</string>
@@ -247,7 +247,7 @@
     <string name="translate_notes_title">关于沉浸式翻译</string>
     <string name="translate_notes_badge">翻译说明</string>
     <string name="translate_notes_scope">生效范围：自述文件、议题 / PR 主帖、发布说明等正文页；评论区暂不译。</string>
-    <string name="translate_notes_entry">开启入口只有本页的「自动翻译正文」：开启后正文页侧边出现工作栏，展开后是翻译的组件与操作。</string>
+    <string name="translate_notes_entry">开启入口只有本页的「沉浸式翻译总开关」：开启后正文页侧边出现工作栏，展开后是翻译的组件与操作。</string>
     <string name="translate_notes_panel">工作栏里有进度、常用开关、翻译全文 / 清空本页译文；「本页翻译」一关翻译那部分立刻收起，要再开回本页开总开关。</string>
     <string name="translate_notes_batch">整页候选文本少于 5000 字符时一次翻完，更长时按视口滚动逐段翻译（省额度）。</string>
     <string name="translate_notes_service">MyMemory 免费匿名（约 5000 词 / 天）；外部模型接入需填写密钥、按 token 计费。额度用尽 / Key 无效 / 连续失败会自动暂停并提示。</string>
@@ -1302,7 +1302,7 @@
     <string name="label_translation_only">仅译文</string>
     <string name="label_translate_this_page">本页翻译</string>
     <string name="action_clear_page_translations">清空本页译文</string>
-    <string name="note_page_translation_off">已关闭本页翻译；重新开启：侧边工作栏的翻译开关，或设置 → 沉浸式翻译 → 自动翻译正文</string>
+    <string name="note_page_translation_off">已关闭本页翻译；重新开启：侧边工作栏的翻译开关，或设置 → 沉浸式翻译 → 沉浸式翻译总开关</string>
     <string name="state_translation_failed">翻译失败</string>
     <string name="action_translate_all">翻译全文</string>
     <string name="state_paused">已暂停</string>
