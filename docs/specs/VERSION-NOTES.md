@@ -429,6 +429,11 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`GitWorkbenchWiringTest` 新增「离开页面后在途的拉取与写门不再写根层提示」。规范：`side-rail-design.md` §6.2.1 ⑦。
    - 验证：`:app:testStandardDebugUnitTest` 1635 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+㉜ **拉取加在途保护**（2026-12-14，versionCode 579）：连点两下「拉取」会起两趟 fetch（互相踩），第二趟还会把第一趟的提示条清掉。
+   现在宿主记着在途的那一趟（`pullJob`），`pullJob?.isActive` 时再点直接返回。
+   - 钉子：`GitWorkbenchWiringTest` 新增「拉取有在途保护」。规范：`side-rail-design.md` §6.2.1 ⑦。
+   - 验证：`:app:testStandardDebugUnitTest` 1636 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3533,7 +3538,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：578 → 424）
+## 三、`versionCode` 流水（当前：579 → 424）
+
+- **579**：**拉取加在途保护** —— `pullJob?.isActive` 时再点直接返回。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉜。
 
 - **578**：**离开页面后在途协程不再写根层提示** —— 拉取与写门的收尾先比对 `latestPage?.pageToken`。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉛。
 

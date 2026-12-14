@@ -12,6 +12,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.branchbase.R
 import com.branchbase.ui.profile.CommitMode
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -157,6 +158,9 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
         private set
 
     private var deepLinkSeq = 0
+
+    /** 在途的那一趟拉取（579：在途时再点「拉取」直接返回）。完成后 `isActive` 为 false，不必清。 */
+    private var pullJob: Job? = null
 
     /** 已经为哪一页武装过深链接（同一页反复上报不许反复重开「工作区」组件页）。 */
     private var deepLinkArmedToken: String? = null
@@ -306,8 +310,10 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
      * 读屏可读的原因挡住（[GitRailContribution]），这里不再重复判。
      */
     internal fun pull(page: GitRailPage, context: Context, dir: String, repoName: String) {
+        // 579：在途保护 —— 拉取在途时再点直接返回（两趟 fetch 会互相踩，提示条也会被第二趟清掉）
+        if (pullJob?.isActive == true) return
         hint = null
-        scope.launch {
+        pullJob = scope.launch {
             val outcome = runLocalPull(context, dir, repoName, page.token)
             // 578：离开页面后这次拉取的结果不再落地 —— 协程挂在宿主作用域上、离开页面不会取消；
             // 提示条画在根层，不判身份的话会落到别的页面上，那一页的回调也不再调。

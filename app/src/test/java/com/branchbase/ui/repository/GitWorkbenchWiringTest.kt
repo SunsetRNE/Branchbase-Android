@@ -763,4 +763,16 @@ class GitWorkbenchWiringTest {
             write.split(gate).size - 1 >= 2,
         )
     }
+
+    @Test
+    fun `拉取有在途保护`() {
+        // 579：连点两下「拉取」会起两趟 fetch（互相踩），第二趟还会把第一趟的提示条清掉
+        val hostFile = source("src/main/java/com/branchbase/ui/repository/GitRailHost.kt")
+        assertTrue("记着在途的那一趟", hostFile.contains("private var pullJob: Job? = null"))
+        val pull = memberBody(hostFile, "internal fun pull(")
+        assertTrue(
+            "在途时再点直接返回",
+            pull.contains("if (pullJob?.isActive == true) return") && pull.contains("pullJob = scope.launch {"),
+        )
+    }
 }
