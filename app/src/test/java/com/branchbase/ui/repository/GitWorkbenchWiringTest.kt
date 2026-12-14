@@ -117,7 +117,10 @@ class GitWorkbenchWiringTest {
             1,
             Regex("RustBridge\\.gitPushToFork\\(").findAll(flow).count(),
         )
-        assertTrue("必须先弹确认弹窗（不静默 fork）", flow.contains("AlertDialog("))
+        assertTrue(
+            "必须先弹确认弹窗（不静默 fork）；560 起是根层自绘的贴轨模态弹窗卡",
+            flow.contains("RailOverlayCard(") && flow.contains("modal = true,"),
+        )
         assertTrue("创建复刻只应有一处入口", flow.contains("private suspend fun createFork("))
         // 取消 = 什么都没发生：cancel 只关流程
         val cancelAt = flow.indexOf("fun cancel()")
@@ -144,7 +147,7 @@ class GitWorkbenchWiringTest {
         // 在途时弹窗不许被关掉（关了停不下来）
         assertTrue(
             "请求在途时点外面 / 取消按钮不许生效",
-            flow.contains("onDismissRequest = { if (!flow.busy) flow.cancel() }") &&
+            flow.contains("onDismiss = { if (!flow.busy) flow.cancel() }") &&
                 flow.contains("TextButton(onClick = { flow.cancel() }, enabled = !flow.busy)"),
         )
     }

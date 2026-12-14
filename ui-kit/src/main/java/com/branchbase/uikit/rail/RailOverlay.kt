@@ -4,11 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -86,6 +89,14 @@ internal val RailOverlayChevronGap = 6.dp
 internal val RailOverlayChevronSize = 20.dp
 internal val RailOverlayTextSize = 13.sp
 internal val RailOverlayTextLineHeight = 19.sp
+
+// 模态弹窗（宿主的确认 / 改名弹窗）用的标题与按钮行：字号取设置页说明弹窗那一套。
+internal val RailOverlayTitleSize = 16.sp
+internal val RailOverlayTitlePadTop = 20.dp
+internal val RailOverlayTitlePadBottom = 4.dp
+internal val RailOverlayActionsPadH = 8.dp
+internal val RailOverlayActionsPadV = 8.dp
+internal val RailOverlayActionsGap = 4.dp
 
 /**
  * 容器量好、交给弹窗的几何（宿主经 `SideRail` 的 `hostOverlay` 槽拿到它，自己不再量）。
@@ -356,6 +367,40 @@ fun RailOverlayRow(
             }
         }
     }
+}
+
+/**
+ * 弹窗卡的标题（560）：16sp 半粗、`Primer.TextPrimary` —— 与设置页说明弹窗的标题同一套。
+ *
+ * 正文用 [RailOverlayTextRow]（13sp / 19sp `TextSecondary`），按钮用 [RailOverlayActions]。
+ */
+@Composable
+fun RailOverlayTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        fontSize = RailOverlayTitleSize,
+        fontWeight = FontWeight.SemiBold,
+        color = Primer.TextPrimary,
+        modifier = modifier.padding(
+            start = RailOverlayRowPadH,
+            end = RailOverlayRowPadH,
+            top = RailOverlayTitlePadTop,
+            bottom = RailOverlayTitlePadBottom,
+        ),
+    )
+}
+
+/** 弹窗卡的按钮行（靠右；按钮沿用设置页说明弹窗的 `TextButton`）。 */
+@Composable
+fun RailOverlayActions(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = RailOverlayActionsPadH, vertical = RailOverlayActionsPadV),
+        horizontalArrangement = Arrangement.spacedBy(RailOverlayActionsGap, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 }
 
 /** 弹窗里的一行只读文字（状态牌的 `lines`）：不是入口，所以没有水波纹、不可点。 */

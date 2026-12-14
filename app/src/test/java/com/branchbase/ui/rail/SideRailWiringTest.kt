@@ -111,11 +111,13 @@ class SideRailWiringTest {
         )
         assertTrue(
             "返回键必须按深度收敛：enabled = railDepth(stage) > 0；弹窗浮层开着时先收弹窗、再退侧轨" +
-                "（弹窗是根层自绘的一层、不是独立窗口，返回键到不了它）",
+                "（弹窗是根层自绘的一层、不是独立窗口，返回键到不了它）；" +
+                "560 起 Git 模态弹窗排在最前（onModalBack）",
             host.contains("InterceptingBackHandler(") &&
-                host.contains("enabled = railDepth(stage) > 0 || openPopup != null,") &&
+                host.contains("enabled = railDepth(stage) > 0 || openPopup != null || gitRailHost.modalOpen,") &&
                 host.contains("reRegisterKey = stage,") &&
-                host.contains("{ if (openPopup != null) openPopup = null else stage = railBack(stage) }"),
+                host.contains("if (gitRailHost.onModalBack()) return@InterceptingBackHandler") &&
+                host.contains("if (openPopup != null) openPopup = null else stage = railBack(stage)"),
         )
         assertFalse(
             "宿主不许裸用 BackHandler（绕过 LocalPageActive）",
@@ -124,6 +126,33 @@ class SideRailWiringTest {
         assertFalse(
             "宿主不许再用 PageBackHandler：它的回调在应用启动那一帧就注册，永远排在页面后面（485 真机复验）",
             host.contains("PageBackHandler("),
+        )
+    }
+
+    @Test
+    fun `宿主模态弹窗开着时正文与侧轨一起让出读屏与焦点`() {
+        // 560：Git 的确认弹窗从独立窗口改成根层自绘的贴轨弹窗卡 —— 指针由弹窗的全屏接点层挡住
+        // （点侧轨 = 点外面），读屏与焦点这两条通道要由宿主（正文）与容器（侧轨）各自隔离。
+        val host = code(hostPath)
+        assertTrue(
+            "正文子树要在模态弹窗开着时隔离",
+            host.contains("hiddenLayerIsolation(isCurrent = railDepth(stage) < 2 && !gitRailHost.modalOpen)"),
+        )
+        assertTrue("容器要知道模态弹窗开着", host.contains("modalOpen = gitRailHost.modalOpen,"))
+        val rail = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt")
+        assertTrue("容器要有 modalOpen 这个口", rail.contains("modalOpen: Boolean = false,"))
+        assertTrue(
+            "容器自己这一层要整体让出读屏与焦点",
+            rail.contains("Modifier.clearAndSetSemantics { }.focusProperties { canFocus = false }"),
+        )
+        // 宿主那一侧的真源：在途时返回键只吞不关。
+        val gitHost = code("src/main/java/com/branchbase/ui/repository/GitRailHost.kt")
+        val backAt = gitHost.indexOf("internal fun onModalBack(")
+        assertTrue("Git 宿主要给出 onModalBack", backAt >= 0)
+        val backBody = gitHost.substring(backAt, gitHost.indexOf("\n    }", backAt))
+        assertTrue(
+            "在途时只吞不关",
+            backBody.contains("if (!flow.busy) flow.cancel()") && backBody.contains("return true"),
         )
     }
 

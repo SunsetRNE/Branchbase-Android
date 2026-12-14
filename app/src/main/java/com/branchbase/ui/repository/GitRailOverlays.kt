@@ -55,5 +55,5 @@ internal fun BoxScope.GitRailOverlays(host: GitRailHost, geometry: RailOverlayGe
             },
         )
     }
-    host.pushFlow?.let { GitRailPushDialogs(it) }
+    host.pushFlow?.let { GitRailPushDialogs(it, geometry) }
 }

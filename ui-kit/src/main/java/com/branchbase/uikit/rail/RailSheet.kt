@@ -67,6 +67,7 @@ internal fun BoxScope.RailSheetHost(
     onClose: () -> Unit,
     onOpenSub: (String) -> Unit,
     onDeclaredMissing: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val componentId = selectedComponentOf(stage)
     val component = componentId?.let { id -> components.firstOrNull { it.id == id } }
@@ -104,6 +105,7 @@ internal fun BoxScope.RailSheetHost(
         Modifier
             .fillMaxSize()
             .railFadeLayer(reveal)
+            .then(modifier)
             .background(Color.Black.copy(alpha = RailScrimAlpha))
             .then(if (interactive) Modifier.clickable(onClick = onClose) else Modifier),
     )
@@ -120,6 +122,7 @@ internal fun BoxScope.RailSheetHost(
             .fillMaxHeight()
             .padding(top = topInset, bottom = bottomInset)
             .railRevealLayer(reveal, travelPx)
+            .then(modifier)
             .cardShadow(CardShadowLevel.Sheet, RailSheetShape)
             .background(Primer.BackgroundPrimary, RailSheetShape)
             .border(RailSheetBorderWidth, Primer.Border, RailSheetShape),

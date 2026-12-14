@@ -264,6 +264,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1624 条 0 失败 1 skipped、
      `check-i18n.py --min-coverage 100` 通过。真机未验：提示条第一次真正可见后与底栏、「更多」浮层的层叠关系。**只 +1**：不动 `versionName`。
 
+⑬ **推送确认弹窗贴轨**（2026-12-14，versionCode 560）：推送链路的**确认弹窗**从 `AlertDialog`（独立窗口，盖住侧轨本体、
+   返回键到不了根层那一个处理器）改成根层自绘的贴轨弹窗卡 `RailOverlayCard(modal = true)` —— 压暗正文但让开侧轨那一列；
+   标题 / 正文 / 按钮沿用设置页说明弹窗那一套（16sp 半粗标题、13sp 正文、靠右 `TextButton`），确认按钮文字从填充色
+   `Blue500` 改成文字角色 `AccentText`。四要素文案、取消 = 什么都不发生、在途时点外面 / 取消不生效，逐字不变。
+   - 返回键：根层那一个处理器的顺序变成 **Git 模态弹窗 → 容器弹窗 → 退档**（`gitRailHost.onModalBack()`，在途只吞不关）。
+   - 读屏与焦点：模态弹窗开着时宿主隔离正文子树、容器让出自己这一层（`modalOpen`），指针由弹窗的全屏接点层挡住。
+   - 钉子：`SideRailWiringTest` 改写「返回键」那条并新增「宿主模态弹窗开着时正文与侧轨一起让出读屏与焦点」；
+     `GitWorkbenchWiringTest` 的「必须先弹确认弹窗」「在途时弹窗不许被关掉」改钉 `RailOverlayCard(` / `modal = true,` / `onDismiss = …`。
+     规范：`side-rail-design.md` §4.2 / §6.2.1 ⑥ ⑦ / §6.3。
+   - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1625 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过。真机未验：根层自绘后的返回键与焦点回归（TalkBack）。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3368,7 +3380,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：559 → 424）
+## 三、`versionCode` 流水（当前：560 → 424）
+
+- **560**：**推送确认弹窗贴轨** —— 确认弹窗从 `AlertDialog` 换成根层自绘的贴轨模态弹窗卡 `RailOverlayCard(modal = true)`（压暗正文、让开侧轨）；返回键顺序变成 Git 模态弹窗 → 容器弹窗 → 退档，模态弹窗开着时正文与侧轨让出读屏与焦点。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑬。
 
 - **559**：**根层提示条画到正文之上并贴轨** —— Git 的根层覆盖物经容器的 `hostOverlay` 槽画在正文之上（此前在正文之前，提示条自 482 起一直被盖住）；提示条与容器的瞬时提示共用 `RailHintCard`，贴轨、走同一条让位线。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑫。
 

@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -66,6 +67,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -237,6 +239,9 @@ internal fun railBodyShape(side: RailSide, layoutDirection: LayoutDirection): Ro
  * @param openPopup 此刻开着哪一枚弹窗（[RailOverlayId]；`null` = 都没开）。**宿主持有**：返回键要先收弹窗、
  *   再退侧轨，容器不接返回键。
  * @param onOpenPopupChange 弹窗开 / 合（宿主写自己的 state）。
+ * @param modalOpen 宿主的**模态**弹窗此刻开着（经 [hostOverlay] 画）：容器自己这一层整体让出读屏与焦点。
+ *   指针已经被弹窗的全屏接点层挡住（点侧轨 = 点外面），读屏这条通道也要一样 —— 否则 TalkBack 能绕过
+ *   模态弹窗去按侧轨里的动作。宿主同时要把正文子树隔离开。
  * @param onLog 事件回调（宿主落盘）。
  * @param hostOverlay 宿主的根层覆盖物槽（Git 的提示条与推送弹窗）：容器量好 [RailOverlayGeometry] 交给它，
  *   画在根 Box 的最后（最上层）。
@@ -253,6 +258,7 @@ fun SideRail(
     moreLabel: String,
     openPopup: String? = null,
     onOpenPopupChange: (String?) -> Unit = {},
+    modalOpen: Boolean = false,
     onLog: (RailLogEvent) -> Unit = {},
     hostOverlay: @Composable BoxScope.(RailOverlayGeometry) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -461,6 +467,13 @@ fun SideRail(
             containerHeight = containerHeight,
         )
         val bodyTravelPx = with(density) { RailWidth.toPx() } * (if (dock.side == RailSide.Right) 1f else -1f)
+        // 宿主的模态弹窗开着：容器自己这一层（组件页 / 本体 / 握柄 / 容器弹窗）整体让出读屏与焦点。
+        // 指针不用管 —— 弹窗的全屏接点层已经盖在上面（点侧轨 = 点外面）。
+        val modalIsolation = if (modalOpen) {
+            Modifier.clearAndSetSemantics { }.focusProperties { canFocus = false }
+        } else {
+            Modifier
+        }
         // 握柄固定在可用区（状态栏之下 ↔ 让位线之上）的垂直中线
         val handleCenterYpx = (topInsetPx + (containerHeightPx - bottomInsetPx)) / 2f
 
@@ -481,6 +494,7 @@ fun SideRail(
                 // 退场期（depth < 2）不回头改状态：这时 `stage` 已经是收起 / 展开，
                 // 再写一次只会多一条日志、让宿主白转一圈
                 onDeclaredMissing = { if (depth >= 2) onStageChange(railCloseSheet(stage)) },
+                modifier = modalIsolation,
             )
         }
 
@@ -492,6 +506,7 @@ fun SideRail(
                     .width(RailWidth)
                     .fillMaxHeight()
                     .padding(top = topInset, bottom = bottomInset)
+                    .then(modalIsolation)
                     .railRevealLayer(bodyReveal, bodyTravelPx)
                     // 先 clip 再铺底色：最顶 / 最底那格的按下涟漪是整格（52×40、自带 9 dp 圆角），
                     // 只让底色走形状的话，涟漪会从容器圆角外沿漏出去一小块
@@ -545,6 +560,7 @@ fun SideRail(
             },
             onDockChange = onDockChange,
             onLog = onLog,
+            modifier = modalIsolation,
         )
 
         // 状态牌浮层：贴轨、顶对齐让位线（状态牌在 ① 段），不盖住侧轨本体。
@@ -560,7 +576,7 @@ fun SideRail(
                     modifier = Modifier.railBubbleLayer(
                         statusReveal,
                         geometry.transformOrigin(RailOverlayAnchor.Top),
-                    ),
+                    ).then(modalIsolation),
                 ) {
                     item.lines.forEachIndexed { index, line ->
                         RailOverlayTextRow(line, divider = index != 0)
@@ -595,7 +611,7 @@ fun SideRail(
                     modifier = Modifier.railBubbleLayer(
                         secondaryReveal,
                         geometry.transformOrigin(RailOverlayAnchor.Bottom),
-                    ),
+                    ).then(modalIsolation),
                 ) {
                     action.secondary.forEachIndexed { index, entry ->
                         RailOverlayRow(
@@ -633,7 +649,7 @@ fun SideRail(
                 modifier = Modifier.railBubbleLayer(
                     menuReveal,
                     geometry.transformOrigin(RailOverlayAnchor.Bottom),
-                ),
+                ).then(modalIsolation),
             ) {
                 moreEntries.forEachIndexed { index, entry ->
                     RailOverlayRow(
@@ -1180,6 +1196,7 @@ private fun RailHandle(
     onActivate: () -> Unit,
     onDockChange: (RailDock) -> Unit,
     onLog: (RailLogEvent) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val handleDensity = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -1202,6 +1219,7 @@ private fun RailHandle(
 
     Box(
         Modifier
+            .then(modifier)
             .offset {
                 val drag = dragOffset
                 IntOffset(

@@ -150,7 +150,12 @@ fun SideRailHost(
         CompositionLocalProvider(LocalGitRailHost provides gitRailHost) {
         Box(modifier) {
             // 组件页是 modal：遮罩挡住触摸，就该同样挡住读屏焦点（§4.11）。
-            Box(Modifier.fillMaxSize().hiddenLayerIsolation(isCurrent = railDepth(stage) < 2)) {
+            // 560：Git 的模态弹窗（推送确认）开着时同样隔离 —— 弹窗是根层自绘的一层，不是独立窗口。
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .hiddenLayerIsolation(isCurrent = railDepth(stage) < 2 && !gitRailHost.modalOpen),
+            ) {
                 content()
             }
             if (contributions.isNotEmpty()) {
@@ -175,6 +180,8 @@ fun SideRailHost(
                     moreLabel = stringResource(R.string.action_more),
                     openPopup = openPopup,
                     onOpenPopupChange = { openPopup = it },
+                    // Git 的模态弹窗开着：侧轨本体 / 握柄 / 组件页一起让出读屏与焦点（指针由弹窗的接点层挡住）。
+                    modalOpen = gitRailHost.modalOpen,
                     onLog = { event -> Logger.ui(railLogMessage(event), SIDE_RAIL_LOG_TAG) },
                     // Git 的根层覆盖物（提示条 + 推送链路的确认 / 改名弹窗 + 「组织禁用复刻」弹层）。
                     // 559：经容器的 `hostOverlay` 槽画 —— 槽在容器根 Box 的**最后**组合，所以画在**正文之上**
@@ -186,8 +193,8 @@ fun SideRailHost(
         }
         // 根层只挂这一个返回处理器：Collapsed 时不拦，交给页面自己的链路。
         //
-        // 弹窗开着时**先收弹窗**（`openPopup = null`），再按深度退侧轨 —— 与组件页开着时先退组件页同一条口径：
-        // 弹窗是根层自绘的一层（不是独立窗口），返回键到不了它，只能在这里先判。
+        // 顺序：**Git 模态弹窗 → 容器弹窗 → 按深度退侧轨**。两者都是根层自绘的一层（不是独立窗口），
+        // 返回键到不了它们，只能在这里先判。模态弹窗在途时 `onModalBack()` 只吞不关。
         // `enabled` 把「有弹窗开着」算进去：弹窗打开那一刻才注册，排在页面处理器之后（优先级最高）。
         //
         // **必须用 `InterceptingBackHandler`（启用那一刻才注册），不能用 `PageBackHandler`**
@@ -197,9 +204,12 @@ fun SideRailHost(
         // `content()` 之后组合」，但那一刻 `content()` 里只有首页，救不了）。`reRegisterKey = stage`
         // 让组件页 / 子页打开时重新注册一次，保持排在最后。详见 `InterceptingBackHandler` 的 KDoc。
         InterceptingBackHandler(
-            enabled = railDepth(stage) > 0 || openPopup != null,
+            enabled = railDepth(stage) > 0 || openPopup != null || gitRailHost.modalOpen,
             reRegisterKey = stage,
-        ) { if (openPopup != null) openPopup = null else stage = railBack(stage) }
+        ) {
+            if (gitRailHost.onModalBack()) return@InterceptingBackHandler
+            if (openPopup != null) openPopup = null else stage = railBack(stage)
+        }
         }
     }
 }

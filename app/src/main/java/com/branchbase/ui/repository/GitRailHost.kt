@@ -241,6 +241,25 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
         disabledReason = null
     }
 
+    /**
+     * 此刻有没有**根层自绘的模态弹窗**开着（560 起：推送确认弹窗）。
+     *
+     * 根层宿主据此做两件事：返回键先给它（[onModalBack]）、正文子树与侧轨本体一起让出读屏与焦点。
+     */
+    val modalOpen: Boolean get() = pushFlow?.step is GitRailPushFlow.Step.Confirm
+
+    /**
+     * 返回键：模态弹窗开着时先给它。返回 `true` = 这次返回键已经被弹窗吃掉。
+     *
+     * 请求在途（`busy`）时**只吞不关** —— 关了就停不下来，与「点外面 / 取消按钮在途时不生效」同一条。
+     */
+    internal fun onModalBack(): Boolean {
+        val flow = pushFlow ?: return false
+        if (flow.step !is GitRailPushFlow.Step.Confirm) return false
+        if (!flow.busy) flow.cancel()
+        return true
+    }
+
     internal fun closePushFlow() {
         pushFlow = null
         // 「正在确认推送权限…」那条提示属于这个流程：流程关了它也要收

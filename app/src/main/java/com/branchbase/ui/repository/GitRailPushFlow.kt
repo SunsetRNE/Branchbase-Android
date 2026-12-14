@@ -1,6 +1,7 @@
 package com.branchbase.ui.repository
 
 import android.content.Context
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,8 +14,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -31,6 +35,12 @@ import com.branchbase.ui.decision.parseGitStatus
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.task.TaskKind
 import com.branchbase.ui.task.TaskStore
+import com.branchbase.uikit.rail.RailOverlayActions
+import com.branchbase.uikit.rail.RailOverlayAnchor
+import com.branchbase.uikit.rail.RailOverlayCard
+import com.branchbase.uikit.rail.RailOverlayGeometry
+import com.branchbase.uikit.rail.RailOverlayTextRow
+import com.branchbase.uikit.rail.RailOverlayTitle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -442,57 +452,71 @@ private fun remoteFullName(url: String): Pair<String, String>? {
     return parts[parts.size - 2] to parts.last()
 }
 
-/** 推送链路的两个弹窗（确认 / 改名）。`Checking` 阶段什么都不画（提示条在根层）。 */
+/**
+ * 推送链路的两个弹窗（确认 / 改名）。`Checking` 阶段什么都不画（提示条在根层）。
+ *
+ * 560：确认弹窗从 `AlertDialog`（独立窗口，盖住侧轨本体、返回键到不了根层那一个处理器）改成
+ * 根层自绘的贴轨弹窗卡 `RailOverlayCard(modal = true)` —— 压暗正文但让开侧轨那一列；
+ * 返回键由根层宿主交给 `GitRailHost.onModalBack()`。
+ */
 @Composable
-internal fun GitRailPushDialogs(flow: GitRailPushFlow) {
+internal fun BoxScope.GitRailPushDialogs(flow: GitRailPushFlow, geometry: RailOverlayGeometry) {
     when (val step = flow.step) {
         GitRailPushFlow.Step.Checking -> Unit
-        is GitRailPushFlow.Step.Confirm -> {
-            val existing = step.existingFork
-            val target = existing ?: "${flow.page.login}/${flow.page.repo}"
-            AlertDialog(
-                // 请求在途时点外面 / 返回不许关（关了就停不下来）
-                onDismissRequest = { if (!flow.busy) flow.cancel() },
-                title = {
-                    Text(
-                        stringResource(R.string.confirm_push_fork_title),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Primer.TextPrimary,
-                    )
-                },
-                text = {
-                    Text(
-                        stringResource(
-                            if (existing == null) R.string.confirm_push_fork_body
-                            else R.string.confirm_push_existing_fork_body,
-                            flow.targetFullName,
-                            target,
-                        ),
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        color = Primer.TextSecondary,
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = { flow.confirm() }, enabled = !flow.busy) {
-                        Text(
-                            stringResource(
-                                if (existing == null) R.string.action_push_to_fork
-                                else R.string.action_push_to_existing_fork,
-                            ),
-                            color = Primer.Blue500,
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { flow.cancel() }, enabled = !flow.busy) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
-                },
-            )
-        }
+        is GitRailPushFlow.Step.Confirm -> GitRailConfirmCard(flow, step.existingFork, geometry)
         GitRailPushFlow.Step.Rename -> GitRailRenameDialog(flow)
+    }
+}
+
+/** 确认弹窗：四要素（无写权限 / 将创建复刻 / 取消 = 什么都不发生 / 确认后才执行）一个字不改，只换载体。 */
+@Composable
+private fun BoxScope.GitRailConfirmCard(
+    flow: GitRailPushFlow,
+    existing: String?,
+    geometry: RailOverlayGeometry,
+) {
+    val title = stringResource(R.string.confirm_push_fork_title)
+    val target = existing ?: "${flow.page.login}/${flow.page.repo}"
+    // 弹窗打开时焦点落在确认按钮上（独立窗口的 AlertDialog 原本就做这件事）。
+    val confirmFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { confirmFocus.requestFocus() } }
+    RailOverlayCard(
+        geometry = geometry,
+        anchor = RailOverlayAnchor.Bottom,
+        paneTitle = title,
+        // 请求在途时点外面 / 返回不许关（关了就停不下来）
+        onDismiss = { if (!flow.busy) flow.cancel() },
+        modal = true,
+    ) {
+        RailOverlayTitle(title)
+        RailOverlayTextRow(
+            stringResource(
+                if (existing == null) R.string.confirm_push_fork_body
+                else R.string.confirm_push_existing_fork_body,
+                flow.targetFullName,
+                target,
+            ),
+            divider = false,
+        )
+        RailOverlayActions {
+            TextButton(
+                onClick = { flow.confirm() },
+                enabled = !flow.busy,
+                modifier = Modifier.focusRequester(confirmFocus),
+            ) {
+                // 文字角色（与设置页说明弹窗的确认按钮同一套），不拿填充色 Blue500 当文字
+                Text(
+                    stringResource(
+                        if (existing == null) R.string.action_push_to_fork
+                        else R.string.action_push_to_existing_fork,
+                    ),
+                    color = Primer.AccentText,
+                )
+            }
+            TextButton(onClick = { flow.cancel() }, enabled = !flow.busy) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
     }
 }
 
