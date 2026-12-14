@@ -805,7 +805,8 @@ prepare/version ──┬─► matrix 输出 compileMatrix / packageMatrix / pu
 
 **Phase 1（已落地）**：`compile` / `package` 的 `matrix.include` 已换成
 `fromJSON(needs.prepare.outputs.compileMatrix / packageMatrix)`；矩阵由注册表生成，
-`compiled-<id>.tgz` 与 APK 名保持原样。`signatureProbe` 决定哪条腿生成签名指纹文件，
+`compiled-<id>.tgz` 与 APK 名保持原样。`signatureProbe` 决定哪条腿生成签名指纹文件
+（内容：头部说明 + 探针变体的 key=value + 同一签名组的全部 APK，见 `tools/build/verify-apks.sh`；versionCode 545 起），
 `outputSubdir` 决定 APK 输出目录（flavor 变体用 `standard/release` 这种子目录）。
 **Phase 2（已落地，2026-12-04 / versionCode 426）**：
 - `prepare`（Beta 是 `version`）多输出一份 `publishFiles`，由

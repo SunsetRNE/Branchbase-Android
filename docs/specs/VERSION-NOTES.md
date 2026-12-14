@@ -356,6 +356,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `variant-matrix.py --check`。`BUILD-NOTES.md` §十 的字段表与命名同步。
    纯构建链路改动，无 Kotlin / Rust 源码变化。
 
+㉗ **签名核对文件 `signature.txt` 扩充**（2026-12-14，versionCode 545，用户要求「添加更多内容和格式内容补充」）：
+   `tools/build/verify-apks.sh`（`4 verify`）的产物从「三行 key=value」扩成一份能照着核对的说明：
+   ① 头部说明：用途 + 两种核对方法（`apksigner verify --print-certs` 对证书指纹、`sha256sum` 对文件指纹）；
+   ② 探针变体的 `signer`（签名者 DN）/ `signing` / `channel` / `variant_id` / `package` / `version_code` /
+   `version_name` / `abi` / `apk` / `apk_bytes` / `apk_sha256` / `generated_at` / `commit`；原有的
+   `variant` / `version` / `fingerprint` 三个键不变；
+   ③ **同一签名组的全部 APK** 各一行 `signed_apk=… sha256=… bytes=… package=… versionCode=…` ——
+   逐个现算证书指纹并要求与探针一致（配错钥 / 混进别的钥匙当场红，而不是列进签名文件里说谎）；
+   ④ 全部变体都现算指纹（原来只给探针算）；包名 / 版本取自 build-tools 的 `aapt2 dump badging`，取不到就不写这两个键。
+   实测：本地用刚打出的 `…-debug-arm64-v8a.apk`（beta 钥匙）跑通全流程；aapt2 的解析在真包上核对过
+   （`com.branchbase.beta` / 544 / `2.1.5-…-Beta`）。
+   顺带修掉两个真问题：bash `read` 用制表符分隔会把空字段吞掉（`signatureProbe` 为空的变体后面字段整体错位，
+   产物名会变成 `-dev-beta.apk` 这种）、`aapt2 dump badging` 的包名正则贪婪匹配会取到 `versionName` 的值。
+   旧图副本（`build-beta-legacy.yml` / `build-release-legacy.yml`）里的三行版签名块没动（它们是手动回退用）。
+
 ㉑ **正式版流水线换成波次图**（2026-12-14，versionCode 539）：Beta 新图连续两轮绿（首轮 + 同一提交重跑）之后，
    `build-release.yml` 照搬同一套图：`1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×5` →
    `3 pkg ×5` → `4 publish`。正式版特有的没动：release 腿的 keystore 注入、签名文件、源码包、锚定上一个正式版标签的
@@ -3118,7 +3133,10 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：544 → 424）
+## 三、`versionCode` 流水（当前：545 → 424）
+
+- **545**：**签名核对文件 `signature.txt` 扩充** —— 头部说明 + 探针变体的可核对字段 + 同一签名组的全部 APK
+  （逐个现算指纹并要求一致）。**只 +1**：不动 `versionName`。见 §二 2.1.5 ㉗。
 
 - **544**：**APK 产物名加 CPU ABI 段** —— `Branchbase-<标准版本号><apkSuffix>-<abi>.apk`（`arm64-v8a`）；
   `abi` 是注册表顶层字段，Gradle 产物名 / 发布附件清单 / `4 verify` 定位与 ABI 真实性核对读同一份。
