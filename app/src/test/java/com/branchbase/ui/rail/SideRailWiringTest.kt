@@ -256,6 +256,28 @@ class SideRailWiringTest {
         assertTrue("宿主必须真的存页面活跃", state.contains("var pageActive by mutableStateOf(false)"))
     }
 
+    @Test
+    fun `翻译宿主按 WebView 实例记住最后快照`() {
+        // 570：WebView 被摘下来再挂回去（不 destroy）时模块会重新 bind 同一个实例，页面脚本不会自己重报 ——
+        // 不补回去的话侧栏会显示成「本页翻译关」。
+        val state = code(hostStatePath)
+        assertTrue(
+            "按实例（弱引用）记住最后快照",
+            state.contains("private val lastSnapshots = WeakHashMap<Any, TranslatePageSnapshot>()"),
+        )
+        val bindAt = state.indexOf("fun bind(owner: Any")
+        val bindBody = state.substring(bindAt, state.indexOf("\n    }", bindAt))
+        assertTrue(
+            "重新绑定时恢复它最后一次上报的快照",
+            bindBody.contains("this.snapshot = lastSnapshots[owner] ?: TranslatePageSnapshot()"),
+        )
+        val updateAt = state.indexOf("fun update(owner: Any")
+        val updateBody = state.substring(updateAt, state.indexOf("\n    }", updateAt))
+        assertTrue("上报时记进表里", updateBody.contains("lastSnapshots[owner] = snapshot"))
+        val boot = source("../translate/src/main/assets/translate/03-boot.js")
+        assertTrue("脚本已开时也上报一次", boot.contains("if (state.on) { IT.report(); return; }"))
+    }
+
     // ── ⑤ 文案：模块出 key、壳做穷尽映射 ───────────────────────────────────
 
     @Test

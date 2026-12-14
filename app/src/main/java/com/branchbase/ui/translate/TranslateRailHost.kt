@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.branchbase.translate.TranslatePageSnapshot
+import java.util.WeakHashMap
 
 /**
  * 沉浸式翻译的**侧栏宿主状态**（原生 Compose 侧；481 起取代「悬浮球 + 工具面板」）。
@@ -20,9 +21,10 @@ import com.branchbase.translate.TranslatePageSnapshot
  *
  * ## 存在条件（`docs/specs/side-rail-design.md` §2.1）
  *
- * 侧栏那部分只在**三条同时成立**时出现：绑着正文页（[pageBound]）、**当前页活跃**
- * （[pageActive]，保活 Tab 下 `bind` / `unbind` 不随可见性变，必须单独跟踪）、
- * 本页翻译开着（`snapshot.on`）。关掉「本页翻译」→ 翻译的固定件 / 组件 / 动作整体消失。
+ * 侧栏那部分只在**两条同时成立**时出现：绑着正文页（[pageBound]）、**当前页活跃**
+ * （[pageActive]，保活 Tab 下 `bind` / `unbind` 不随可见性变，必须单独跟踪）。
+ * 本页翻译关掉时（`snapshot.on = false`）翻译的固定件 / 组件 / 动作**照样声明、置灰 + 给原因**（484），
+ * 不是整体消失。
  *
  * ## 沿用旧宿主的行为（一个字不改的语义）
  *
@@ -38,6 +40,15 @@ class TranslateRailHost {
 
     /** 向页面下发命令的通道（`evaluateJavascript`）。 */
     private var sender: ((command: String, arg: String) -> Unit)? = null
+
+    /**
+     * 每个 WebView 实例最后一次上报的快照（弱引用，570）。
+     *
+     * WebView 被摘下来再挂回去（`AndroidView` 的 `onRelease`，不 destroy）时，模块会重新 `bind` 同一个实例；
+     * 而页面脚本既没有 `visibilitychange` 重报、也没有周期上报 —— 不补回去的话，侧栏会显示成「本页翻译关」。
+     * 实例真正销毁后这一条随它被回收。
+     */
+    private val lastSnapshots = WeakHashMap<Any, TranslatePageSnapshot>()
 
     /** 有没有正文页绑在上面（离开正文页即 false）。 */
     var pageBound by mutableStateOf(false)
@@ -60,7 +71,8 @@ class TranslateRailHost {
         this.owner = owner
         this.sender = send
         this.pageKey = pageKey
-        this.snapshot = TranslatePageSnapshot()
+        // 同一个实例重新绑定：恢复它最后一次上报的快照；新的一页没有记录，用默认
+        this.snapshot = lastSnapshots[owner] ?: TranslatePageSnapshot()
         this.pageBound = true
     }
 
@@ -79,6 +91,7 @@ class TranslateRailHost {
     fun update(owner: Any, snapshot: TranslatePageSnapshot) {
         if (this.owner !== owner) return
         this.snapshot = snapshot
+        lastSnapshots[owner] = snapshot
     }
 
     /**

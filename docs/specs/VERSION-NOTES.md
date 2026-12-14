@@ -357,6 +357,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`GitWorkbenchWiringTest` 的「上报只在摘要变了时才写 state」那条加摘要的两条。规范：`side-rail-design.md` §6.2.1 ⑦。
    - 验证：`:app:testStandardDebugUnitTest` 1629 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+㉓ **README 被回收再挂回后侧栏不再显示关**（2026-12-14，versionCode 570）：WebView 被摘下来再挂回去（`AndroidView` 的
+   `onRelease`，不 destroy）时，模块会重新 `bind` 同一个实例，宿主把快照重置成默认；而页面脚本既没有 `visibilitychange`
+   重报、也没有周期上报 —— 侧栏于是显示成「本页翻译关」。现在宿主按 WebView 实例（弱引用）记住最后一次上报的快照，
+   重新绑定时恢复；实例真正销毁后那一条随它回收。脚本侧 `on()` 已经开着时也上报一次。顺手改掉 `TranslateRailHost`
+   里「关掉本页翻译整体消失」的过时 KDoc（484 起是置灰 + 给原因）。
+   - 钉子：`SideRailWiringTest` 新增「翻译宿主按 WebView 实例记住最后快照」。规范：`side-rail-design.md` §6.2.1 ⑦。
+   - 验证：`:translate:testDebugUnitTest` 211 条、`:app:testStandardDebugUnitTest` 1630 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3461,7 +3470,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：569 → 424）
+## 三、`versionCode` 流水（当前：570 → 424）
+
+- **570**：**README 被回收再挂回后侧栏不再显示关** —— 翻译宿主按 WebView 实例（弱引用）记住最后快照，重新绑定时恢复；脚本 `on()` 已开时也上报一次。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉓。
 
 - **569**：**文件页加载完成后「编辑」出口出现** —— 页面摘要纳入可空回调的存在性（此前摘要不变，宿主不换 `page`，「编辑」永远不出现）。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉒。
 

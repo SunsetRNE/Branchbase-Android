@@ -57,7 +57,8 @@
   }
 
   function on() {
-    if (state.on) return;
+    // 570：已经开着时也上报一次（宿主重新绑定后手里是默认快照，页面不会自己重报）
+    if (state.on) { IT.report(); return; }
     state.on = true;
     state.failed = false;
     applyDisplayMode();
