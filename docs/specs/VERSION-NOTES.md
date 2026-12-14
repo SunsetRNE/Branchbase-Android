@@ -477,6 +477,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:translate:testDebugUnitTest` 215 条、`:app:testStandardDebugUnitTest` 1640 条 0 失败 1 skipped、
      `check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+㊴ **复刻已建但已取消时如实提示**（2026-12-14，versionCode 586）：建复刻是网络调用、停不下来；协程一取消，
+   `createFork` 返回后那句 `if (cancelled)` 根本跑不到（挂起点直接抛 `CancellationException`）——
+   复刻已经建出来了却没人告诉用户。现在建复刻整段走 `NonCancellable`，返回后再判 `cancelled`：
+   真的建出来了就如实提示（带 `orphan` 标记：只写提示、不碰 `pushFlow`，离开页面不清、不自动收），建失败则什么都不说。
+   - 钉子：`GitWorkbenchWiringTest` 新增「复刻已建但已取消时如实提示_且离开页面不清」。规范：`side-rail-design.md` §6.2.1 ⑦。
+   - 验证：`:app:testStandardDebugUnitTest` 1641 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3581,7 +3588,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：585 → 424）
+## 三、`versionCode` 流水（当前：586 → 424）
+
+- **586**：**复刻已建但已取消时如实提示** —— 建复刻走 `NonCancellable`，返回后再判 `cancelled`；提示带 `orphan` 标记。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㊴。
 
 - **585**：**外部模型没填模型名不再显示「Key 无效」** —— 归 `FailKind.NOT_READY`（状态字 `model`）。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㊳。
 

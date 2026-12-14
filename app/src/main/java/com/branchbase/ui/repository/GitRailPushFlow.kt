@@ -349,19 +349,31 @@ internal class GitRailPushFlow(
 
     private suspend fun createFork(name: String) {
         if (cancelled) return
-        val result = RepoActions.createFork(
-            context = context,
-            host = page.host,
-            token = page.token,
-            owner = targetOwner,
-            repo = targetRepo,
-            organization = "",
-            name = name,
-            defaultBranchOnly = false,
-        )
+        // 586：建复刻是网络调用、停不下来；协程一取消，`createFork` 返回后那句 `if (cancelled)` 根本跑不到
+        // （挂起点直接抛 CancellationException）—— 复刻已经建出来了却没人告诉用户。整段走 NonCancellable。
+        val result = withContext(NonCancellable) {
+            RepoActions.createFork(
+                context = context,
+                host = page.host,
+                token = page.token,
+                owner = targetOwner,
+                repo = targetRepo,
+                organization = "",
+                name = name,
+                defaultBranchOnly = false,
+            )
+        }
         if (cancelled) {
-            // 在途的网络调用停不下来：复刻**已经建出来了**。如实说一句，不让它悄悄多一个仓库。
-            host.closeWithHint(context.getString(R.string.state_fork_created_not_pushed))
+            // 页面已经不在了：复刻**已经建出来了**（或已提交）。如实说一句，不让它悄悄多一个仓库。
+            // 这条提示带 `orphan`：离开页面不清（见 GitRailHost.clear / absent）。
+            if (result.error == null) {
+                host.showOrphanHint(
+                    context.getString(
+                        if (result.fullName.isNullOrBlank()) R.string.state_fork_submitted
+                        else R.string.state_fork_created_not_pushed,
+                    ),
+                )
+            }
             return
         }
         val error = result.error

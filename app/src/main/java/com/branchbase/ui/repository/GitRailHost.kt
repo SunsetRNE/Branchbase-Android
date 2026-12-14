@@ -111,12 +111,15 @@ internal class GitRailPage(
  * 侧栏在根层，页面自己的 `FeedbackBar` 够不着它，所以提示由宿主对象持有、根层渲染。
  *
  * @param autoDismissMs 非空表示过这么久自动收起（纯结果反馈）；带主动作的不自动收
+ * @param orphan 这条提示说的是**页面离开之后**才发生的事（复刻已建出但没推，586）：离开页面时不清它，
+ *   也不自动收 —— 用户已经翻到别处，4 秒的提示没人看得见
  */
 internal data class GitRailHint(
     val text: String,
     val actionLabel: String? = null,
     val onAction: (() -> Unit)? = null,
     val autoDismissMs: Long? = null,
+    val orphan: Boolean = false,
 )
 
 /** 深链接请求：根层宿主据此把侧栏直接开到 [componentId]（消费后清掉）。 */
@@ -215,8 +218,9 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
         // 在途的推送链路属于这一页：离开就停（取消语义已有，不会动远端）
         if (pushFlow?.pageToken == pageToken) pushFlow?.cancel()
         // 提示条与「组织禁用复刻」弹层是这一页的：离开仓库页后不许留在根层
+        // （586：`orphan` 那条例外 —— 它说的就是离开之后才发生的事）
         if (owned) {
-            hint = null
+            if (hint?.orphan != true) hint = null
             disabledReason = null
         }
     }
@@ -235,8 +239,9 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
         }
         if (token == null || latestPage?.pageToken == token) latestPage = null
         if (token == null || pushFlow?.pageToken == token) pushFlow?.cancel()
+        // 586：`orphan` 那条提示不清（见 clear）
         if (owned) {
-            hint = null
+            if (hint?.orphan != true) hint = null
             disabledReason = null
         }
     }
@@ -301,6 +306,15 @@ class GitRailHost internal constructor(internal val scope: CoroutineScope) {
     ) {
         pushFlow = null
         hint = GitRailHint(text, actionLabel, onAction, autoDismissMs)
+    }
+
+    /**
+     * 复刻已建出、但页面已经离开（586）：只写提示，**不碰** `pushFlow` ——
+     * 那一趟在离开时已经被取消（`pushFlow = null`），此时可能已经起了新的一趟。
+     * 提示带 `orphan`：[clear] / [absent] 不清它。
+     */
+    internal fun showOrphanHint(text: String) {
+        hint = GitRailHint(text, orphan = true)
     }
 
     /**

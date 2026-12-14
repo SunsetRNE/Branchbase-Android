@@ -775,4 +775,29 @@ class GitWorkbenchWiringTest {
             pull.contains("if (pullJob?.isActive == true) return") && pull.contains("pullJob = scope.launch {"),
         )
     }
+
+    @Test
+    fun `复刻已建但已取消时如实提示_且离开页面不清`() {
+        // 586：建复刻是网络调用、停不下来；协程一取消，createFork 返回后那句 if (cancelled) 根本跑不到
+        // （挂起点直接抛 CancellationException）—— 复刻已经建出来了却没人告诉用户
+        val flow = source(pushFlowSource)
+        val body = memberBody(flow, "private suspend fun createFork(")
+        assertTrue("建复刻整段走 NonCancellable", body.contains("withContext(NonCancellable)"))
+        assertTrue("返回后再判 cancelled", body.contains("if (cancelled) {"))
+        assertTrue(
+            "提示走 showOrphanHint（只写提示、不碰 pushFlow）",
+            body.contains("host.showOrphanHint(") && body.contains("R.string.state_fork_created_not_pushed"),
+        )
+        val hostFile = source("src/main/java/com/branchbase/ui/repository/GitRailHost.kt")
+        assertTrue("提示有 orphan 标记", hostFile.contains("val orphan: Boolean = false"))
+        assertTrue("showOrphanHint 只写提示", memberBody(hostFile, "internal fun showOrphanHint(").let {
+            it.contains("hint = GitRailHint(text, orphan = true)") && !it.contains("pushFlow = null")
+        })
+        for (fn in listOf("internal fun clear(", "internal fun absent(")) {
+            assertTrue(
+                "$fn 不清 orphan 提示",
+                memberBody(hostFile, fn).contains("if (hint?.orphan != true) hint = null"),
+            )
+        }
+    }
 }
