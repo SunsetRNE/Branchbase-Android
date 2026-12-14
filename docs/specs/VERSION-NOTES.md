@@ -463,6 +463,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      `check-i18n.py --min-coverage 100` 通过；另用一次性 node 脚本驱动真实的 `01-core.js` 验过发批中 / 间隙 / 清空 / 失败态五条。
      真机未验。**只 +1**：不动 `versionName`。
 
+㊲ **侧轨图标不再撞脸**（2026-12-14，versionCode 584）：「翻译当前视口」与「看图」组件同用 `Visibility`、「翻译中」状态行与 Git 的「刷新」动作同用 `Sync` ——
+   同一页上两枚一样的图标会读成同一件事。现在「翻译当前视口」用 `Filled.Dashboard`（「看图」保留 `Visibility`）、「翻译中」用 `Filled.AutoAwesome`；
+   并加「全轨图标唯一」钉子：两个宿主的侧轨声明（固定件 / 组件 / 动作 / 更多 / 状态牌主动作）图标不许重复。
+   - 钉子：`SideRailWiringTest` 新增「全轨图标唯一」（源码扫描，认出 27 枚，重复即失败）。规范：`side-rail-design.md` §5.4。
+   - 验证：`:translate:testDebugUnitTest` 215 条、`:app:testStandardDebugUnitTest` 1639 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3567,7 +3574,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：583 → 424）
+## 三、`versionCode` 流水（当前：584 → 424）
+
+- **584**：**侧轨图标不再撞脸** —— 「翻译当前视口」→ `Dashboard`、「翻译中」→ `AutoAwesome`，加「全轨图标唯一」钉子。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㊲。
 
 - **583**：**批次间隙不再闪「已完成」** —— `deriveStatus` 的「翻译中」带上队列非空。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㊱。
 

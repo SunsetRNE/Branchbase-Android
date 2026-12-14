@@ -616,6 +616,48 @@ class SideRailWiringTest {
     }
 
     /**
+     * 全轨图标唯一（584；§5.4）。
+     *
+     * 侧轨那一列上（固定件 / 组件 / 动作 / 更多 / 二级 / 状态牌的主动作）不许两枚同图标：
+     * 575 之前状态牌与「分支切换」同用 `CallSplit`，584 之前「翻译当前视口」与「看图」同用 `Visibility`、
+     * 「翻译中」与 Git 的「刷新」同用 `Sync`。组件页**里面**的行不在此列（它们不在侧轨上）。
+     */
+    @Test
+    fun `全轨图标唯一`() {
+        val declaration =
+            Regex("""^\s*(?:icon|actionIcon) = BranchbaseIcons\.(?:AutoMirrored\.)?Filled\.(\w+)""")
+        val opener = Regex("""(RailFixedItem\.\w+|RailComponent|RailAction|RailMoreEntry|RailNavRow|RailRow)\(""")
+        val onRail = setOf("RailFixedItem.Switch", "RailFixedItem.Status", "RailComponent", "RailAction", "RailMoreEntry")
+        val icons = mutableListOf<String>()
+        for (path in listOf(contributionPath, "src/main/java/com/branchbase/ui/repository/GitRailContribution.kt")) {
+            val lines = code(path).lines()
+            lines.forEachIndexed { index, line ->
+                val icon = declaration.find(line)?.groupValues?.get(1) ?: return@forEachIndexed
+                // 往回找最近的构造器：声明（侧轨上）算数，组件页里的行（RailNavRow / RailRow）不算
+                val owner = (index - 1 downTo 0)
+                    .asSequence()
+                    .mapNotNull { opener.find(lines[it]) }
+                    .firstOrNull()
+                    ?.groupValues
+                    ?.get(1)
+                if (owner in onRail) icons += icon
+            }
+        }
+        assertTrue(
+            "扫描没认出货架上的图标（源码结构变了，钉子要跟着改）：只认出 ${icons.size} 枚",
+            icons.size >= 24,
+        )
+        val duplicates = icons.groupingBy { it }.eachCount().filterValues { it > 1 }
+        assertTrue("侧轨上有重复图标：$duplicates", duplicates.isEmpty())
+        val translate = code(contributionPath)
+        assertTrue(
+            "「翻译当前视口」用 Dashboard（「看图」保留 Visibility）",
+            translate.contains("icon = BranchbaseIcons.Filled.Dashboard,"),
+        )
+        assertTrue("「翻译中」状态行用 AutoAwesome", translate.contains("BranchbaseIcons.Filled.AutoAwesome,"))
+    }
+
+    /**
      * 握柄常态色必须用 `Primer.BorderControl`（574）。
      *
      * 深色下侧轨底是 `#161B22`，`BorderEmphasis`（`#30363D`）对它的对比度只有 1.42:1 —— 握柄几乎看不见；

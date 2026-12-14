@@ -1067,6 +1067,10 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
 | 二级 | merge-remote | `Filled.Merge` | DONE |
 | 二级 | deepen | `Filled.ExpandMore` | NEUTRAL |
 
+**组件页里的两枚**（不在侧轨上，但与侧轨同图标会读成同一件事，**584**）：「翻译当前视口」`Filled.Dashboard`
+（「看图」组件保留 `Filled.Visibility`）、「翻译中」状态行 `Filled.AutoAwesome`（此前与 ③ 段「刷新」同用 `Filled.Sync`）。
+**钉子**：`SideRailWiringTest` 的「全轨图标唯一」—— 两个宿主的侧轨声明（固定件 / 组件 / 动作 / 更多 / 状态牌主动作）图标不许重复。
+
 **Git 状态牌 `tone` 优先级**（自上而下取第一条成立的）：
 
 | 状态 | tone |

@@ -220,7 +220,8 @@ private fun translateRailComponent(
         content = {
             RailCard {
                 RailNavRow(
-                    icon = BranchbaseIcons.Filled.Visibility,
+                    // 584：不再与「看图」组件同用 Visibility（全轨图标唯一，§5.4）
+                    icon = BranchbaseIcons.Filled.Dashboard,
                     name = strings.text(TranslateRailText.ACTION_TRANSLATE_VIEWPORT),
                     onClick = { onCommand(TranslatePageCommands.SCAN_VISIBLE, "") },
                     tone = TintRole.ACCENT,
@@ -721,7 +722,8 @@ private fun RailStatusItem(text: String, status: String) {
             Primer.DangerText,
         )
         TranslatePageSnapshot.STATUS_TRANSLATING -> RailStatusLook(
-            BranchbaseIcons.Filled.Sync,
+            // 584：不再与 Git 的「刷新」动作同用 Sync（全轨图标唯一，§5.4）
+            BranchbaseIcons.Filled.AutoAwesome,
             TintRole.ACCENT,
             Primer.Gray100,
             Primer.TextPrimary,
