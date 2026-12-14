@@ -90,14 +90,33 @@ class FloatingLayeringTest {
         // 随载体一起退场（侧栏在根层，让位由容器读同一个 `LocalFloatingBarReservedHeight`）。
         // 留在根层的 Git 覆盖物是**提示条**（无写权限提示 / 推拉结果），它不许写死 dp。
         // 556：提示条从 `GitRailContribution.kt` 搬到 `GitRailOverlays.kt`（由根层宿主自己调）。
+        // 559：改由宿主经容器的 `hostOverlay` 槽调用 —— 让位值由容器量好（`geometry.bottomInset`）交给它，
+        // 它不再自己读 local；读的还是同一个值（宿主把它作为 `bottomReserved` 传给容器）。
         val rail = code("src/main/java/com/branchbase/ui/repository/GitRailOverlays.kt")
         assertTrue(
-            "提示条必须读壳子实测的让位高度（与侧栏 / 组件页同一条让位线）",
+            "提示条必须走容器量好的让位线（与侧栏 / 组件页同一条）",
+            rail.contains("RailHintCard(") && rail.contains("geometry = geometry,"),
+        )
+        assertFalse(
+            "提示条不再自己读让位 local（容器量好交给它）",
             rail.contains("LocalFloatingBarReservedHeight.current"),
         )
         assertFalse(
             "不许写死让位高度",
             rail.contains("padding(bottom = 80.dp)") || rail.contains("padding(bottom = 72.dp)"),
+        )
+        val railHost = code("src/main/java/com/branchbase/ui/rail/SideRailHost.kt")
+        assertTrue(
+            "宿主把壳子实测的让位高度交给容器",
+            railHost.contains("bottomReserved = LocalFloatingBarReservedHeight.current"),
+        )
+        assertTrue(
+            "Git 覆盖物经 hostOverlay 槽画在正文之上（槽在容器根 Box 的最后组合）",
+            railHost.contains("hostOverlay = { geometry -> GitRailOverlays(gitRailHost, geometry) },"),
+        )
+        assertFalse(
+            "覆盖物不许再在正文之前组合（那样会被正文的不透明底色盖住）",
+            Regex("""(?m)^\s*GitRailOverlays\(gitRailHost\)\s*$""").containsMatchIn(railHost),
         )
         val repo = code(repoPath)
         assertFalse(

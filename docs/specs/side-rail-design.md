@@ -290,6 +290,10 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
 **不做的事**：侧栏挂根层**不等于**变成全局悬浮件。它仍然只在**宿主页面**出现（§2.1 的两条存在条件），
 离开宿主页即消失；根层只是**z 序与遮罩**的落点。
 
+**559：根层覆盖物画在正文之上**。`GitRailOverlays`（提示条 + 推送弹窗）此前在**正文那一层之前**组合，
+提示条自 482 起一直被正文的不透明底色盖住、用户看不到。559 起改由宿主经容器的 `hostOverlay` 槽调用 ——
+槽在容器根 Box 的**最后**组合（最上层），几何由容器量好；提示条贴侧轨内侧、抬在同一条让位线上（§4.9）。
+
 ### 2.7 484 版式：两区 + 居中握柄（**新布局**）
 
 > 用户裁决的两条：**握柄固定在可用区的垂直中线**（§7.9 第 3 条）与
@@ -619,6 +623,8 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
   侧栏 **52 dp** 贴右缘、底栏胶囊居中偏右，两者在**横向上本来就会重叠**，所以必须**纵向不重叠** ——
   **侧栏底边 = 让位线**（`barReserved` + 上下留白），③ 段整体抬高；**不许靠 z 序「压住底栏」来假装不冲突**
   （侧栏挂根层后 z 序确实在底栏之上，但那不是让位）。**组件页与反馈条走同一条让位线**。
+  **559**：根层提示条（Git 的无写权限提示 / 推拉结果）与容器自己的瞬时提示**共用一枚 `RailHintCard`** ——
+  贴侧轨内侧、抬在让位线之上（`geometry.bottomInset + RailHintLift`），让位值由容器量好交给它，调用处不读 local、不写死 dp。
   让位值是**量出来的**（栏高 / 手势条 / 大字体 / 机型都会变），写死任何 dp 都会出现「从底栏底下穿过」。
   钉子：`SideRailWiringTest` 补一条 —— 侧栏 / 组件页 / 反馈条三处的 bottom **读同一个 CompositionLocal**，
   侧栏源码里**不出现写死的 bottom dp**（现状 `TranslateBubble.kt` 的 `BOTTOM_SAFE_EXTRA = 76.dp` 就是反例）。
@@ -1286,6 +1292,10 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
   值 12sp 右对齐（名称与值各一个权重盒）、行顶 1dp `Primer.Border` 分隔线（首行不画）；不可用的行图标牌转中性灰、
   读屏能读到原因、按下给提示。接点层是透明的全屏点击层（`indication = null`、不进无障碍树）：点正文或**点侧轨任意处**先收弹窗。
   **标识符不许带 `Dialog(` / `Popup(`**（两条钉子按这两个字面量扫容器目录）。
+- **提示条 `RailHintCard`**（**559**，`RailOverlay.kt`）：容器自己的瞬时提示与宿主的根层提示条**共用一枚** ——
+  贴侧轨内侧（留白 = `geometry.railWidth + geometry.gap`）、底边 = `geometry.bottomInset + RailHintLift`、最宽 220dp；
+  反色底 `Primer.Gray900` + 10dp 圆角 + `cardShadow(Float)`，正文 12sp `Primer.OnEmphasis`、主动作字 `Primer.InverseAccent`
+  （两者都必须与 `Gray900` 成对使用）；`onDismiss` 传 `null` = 整条不可点（容器自己的瞬时提示到点自己消失）。
 - **根层穿透**：容器自身的根 Box **不挂 `pointerInput` / `clickable`**；只有握柄、图标格、组件页、遮罩接指针。
   组件页的遮罩在根层自绘（盖住悬浮底栏，§2.6）；遮罩色不许写 8 位十六进制（用 `Primer` 角色或 `Color.Black.copy(alpha = …)` 并在 KDoc 说明）。
 - **让位**：侧栏底边 = `bottomReserved` + 具名留白；组件页 / 容器内的提示条走**同一条**让位线；容器源码里**不出现写死的 bottom dp**。
@@ -1316,6 +1326,7 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
 （**只挂这一个**；弹窗开着时先收弹窗、再按深度退侧轨）、`LaunchedEffect(pageToken) { 收起（含 openPopup = null） }` 与
 `LaunchedEffect(declaredIds) { onStageChange(railAfterDeclarationChange(stage, declaredIds)) }`、
 `bottomReserved = LocalFloatingBarReservedHeight.current`（根层那份）、`onLog` → `Logger.ui(…, SIDE_RAIL_LOG_TAG)`、
+**559 起** `hostOverlay = { geometry -> GitRailOverlays(gitRailHost, geometry) }`（Git 的根层覆盖物经容器的槽画在正文之上，§2.6 末段）、
 组件页打开时给正文子树加 `Modifier.hiddenLayerIsolation(isCurrent = railDepth(stage) < 2)`（§4.11「焦点不逃到正文」）。
 **每个宿主只提供一个 `@Composable fun XxxRailContribution(...): RailContribution?`**（`null` = 这个宿主此刻不在场），宿主侧自己按页面身份算起步集与条件件。
 
@@ -1345,7 +1356,7 @@ C 在 482 扩 Git 那几条）；`TranslateHostSeamTest` 放 **`:feature-browse`
 | `GitPanelStageTest`（9 例） | 映射到新状态类型；「对着宿主源码查 `available`」那条改成查注册表 |
 | `GitWorkbenchWiringTest`（14 例） | 「面板族零写操作」的扫描范围改成**侧栏族**（含动作段，**`:ui-kit` 里的容器文件必须加进扫描范围**）；**接线的宿主从两个扩到所有仓库页**（§3.2）；四个写出口的 `for (outlet in listOf(…))` 模板照旧；**新增一条**：动作段四枚**只做入口** —— 「提交」必须经后果弹窗到 `StageCommitScreen`，侧栏源码里**不出现任何 git 写方法**（§5.2.1 / D-u′）；**新增一条**：无写权限时写动作走「提示 + 复刻补全出口」，侧栏源码里**不出现 `createFork` / 任何复刻写请求**（§5.3） |
 | `GitBubbleModeTest` | **判定实现原文那条必须改**（第三轮裁决，§5.3；**484 再改一次**）：`showGitBubble` 从「模式 **且** 可写」→（第三轮）「**只模式**」→（484）**「是不是仓库页 + 页面活跃」**（`host.page != null && page.active`，不再要求本地仓库模式，§7.9 第 5 条）；「只有这两个调用点」那条要跟着扩到所有仓库页的接线 |
-| `FloatingLayeringTest` / `GlassBackdropTest` 第十三条 / `ImeInsetsTest` | **`LocalFloatingBarReservedHeight` 的 Provider 提到根**会撞这三支（§2.6 / §4.9），**同单改**；`NonFloatingSheetGap` 那条死分支与它的字面量钉子留到落地单一起处理（§4.9） |
+| `FloatingLayeringTest` / `GlassBackdropTest` 第十三条 / `ImeInsetsTest` | **`LocalFloatingBarReservedHeight` 的 Provider 提到根**会撞这三支（§2.6 / §4.9），**同单改**；`NonFloatingSheetGap` 那条死分支与它的字面量钉子留到落地单一起处理（§4.9）；**559 改写「侧栏提示条与消息页贴底件读同一个让位值」** —— 提示条改走容器量好的让位线（`GitRailOverlays.kt` 里有 `RailHintCard(` + `geometry = geometry,`、不再有 `LocalFloatingBarReservedHeight.current`），宿主把同一个值交给容器（`bottomReserved = LocalFloatingBarReservedHeight.current`）、覆盖物经 `hostOverlay = { geometry -> GitRailOverlays(gitRailHost, geometry) },` 画在正文之上，且不再有正文之前的 `GitRailOverlays(gitRailHost)` 调用 |
 | `LogAnchorsTest`（双向） | 新增锚点登记（§6.4） |
 | `LargeTextLayoutTest` | 登记侧栏两处（**484：状态牌角标不随 fontScale**，组件页行不溢出；旧口径的「状态胶囊不换行」已随胶囊删除，§4.7）。**486**：`CardSegments` 的文字行下限 30 → **48 dp**（命中区），组件页那条从「`heightIn(min = 48.dp)` 字面量」改成「M3 `ListItem` / `SegmentedButton` + 不许退回自制定高」 |
 | `LoadStateTest` | 组件页三态；浮层 `skeletonDelayMs = 0` |

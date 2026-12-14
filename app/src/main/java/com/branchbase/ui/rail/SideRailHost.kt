@@ -107,15 +107,9 @@ fun SideRailHost(
         )
 
         // Git 宿主（482）：页面经 `LocalGitRailHost` 把上下文报上来；这一枚**必须无条件调用** ——
-        // 它除了返回声明，还渲染根层的提示条与推送弹窗（`GitRailOverlays`）。
+        // 它是根层的会话（提示、弹窗、深链接都记在它里面），页面报不报上下文都不影响它存在。
         val gitRailHost = rememberGitRailHost()
         val gitContribution = GitRailContribution(gitRailHost)
-
-        // Git 的根层覆盖物（提示条 + 推送链路的确认 / 改名弹窗 + 「组织禁用复刻」弹层）。
-        // 556：它从 `GitRailContribution` 里拆出来，由宿主自己调 —— 这一步只换落点、不换层序（仍在
-        // 正文那一层**之前**组合，所以提示条暂时仍被正文盖住，行为逐字不变），559 才经 `hostOverlay`
-        // 槽挪到侧轨旁、画到正文之上。弹窗是独立窗口（`AlertDialog`），不受层序影响。
-        GitRailOverlays(gitRailHost)
 
         // 一条侧栏、两个宿主共存：按注册顺序（翻译在前、Git 在后）合并，容器自己跨宿主去重（§7.6）。
         val contributions = listOfNotNull(translateContribution, gitContribution)
@@ -182,6 +176,11 @@ fun SideRailHost(
                     openPopup = openPopup,
                     onOpenPopupChange = { openPopup = it },
                     onLog = { event -> Logger.ui(railLogMessage(event), SIDE_RAIL_LOG_TAG) },
+                    // Git 的根层覆盖物（提示条 + 推送链路的确认 / 改名弹窗 + 「组织禁用复刻」弹层）。
+                    // 559：经容器的 `hostOverlay` 槽画 —— 槽在容器根 Box 的**最后**组合，所以画在**正文之上**
+                    // （此前在正文那一层之前组合，提示条自 482 起一直被正文的不透明底色盖住，用户看不到）；
+                    // 几何由容器量好，提示条贴侧轨内侧、走同一条让位线。
+                    hostOverlay = { geometry -> GitRailOverlays(gitRailHost, geometry) },
                 )
             }
         }

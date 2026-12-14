@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -150,6 +149,7 @@ internal val RailScrollFadeHeight = 20.dp
 internal val RailHintMaxWidth = 220.dp
 internal val RailHintPadding = 10.dp
 internal val RailHintLift = 24.dp
+internal val RailHintActionGap = 8.dp
 internal val RailHintTextSize = 12.sp
 internal const val RailHintMillis = 2400L
 
@@ -654,29 +654,15 @@ fun SideRail(
             }
         }
 
-        // 瞬时提示：走同一条让位线
+        // 瞬时提示：贴轨、走同一条让位线（`RailHintCard` 与宿主的根层提示条是同一枚，559 起共用）
         AnimatedVisibility(
             visible = hint != null,
-            modifier = Modifier
-                .align(if (dock.side == RailSide.Right) Alignment.BottomEnd else Alignment.BottomStart)
-                .padding(bottom = bottomInset + RailHintLift)
-                .then(
-                    if (dock.side == RailSide.Right) Modifier.padding(end = RailWidth + RailEdgeGap)
-                    else Modifier.padding(start = RailWidth + RailEdgeGap),
-                ),
+            modifier = Modifier.align(if (dock.side == RailSide.Right) Alignment.BottomEnd else Alignment.BottomStart),
             enter = fadeIn(tween(railCellFadeMs())),
             exit = fadeOut(tween(railCellFadeMs())),
             label = "rail-hint",
         ) {
-            Box(
-                Modifier
-                    .widthIn(max = RailHintMaxWidth)
-                    .clip(RailHintShape)
-                    .background(Primer.Gray900)
-                    .padding(RailHintPadding),
-            ) {
-                Text(hintText, color = Primer.OnEmphasis, fontSize = RailHintTextSize)
-            }
+            RailHintCard(geometry = geometry, text = hintText)
         }
 
         // 宿主的根层覆盖物（Git 的提示条与推送弹窗）：几何由容器量好，画在最上层。

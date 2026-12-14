@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -217,6 +219,68 @@ fun BoxScope.RailOverlayCard(
     ) {
         // 滚动在卡的**里面**：卡面、圆角与阴影不动，只有行滚。
         Column(Modifier.verticalScroll(rememberScrollState()), content = content)
+    }
+}
+
+/**
+ * 一枚贴轨的提示条（559）：一句原因 + 可选的一枚主动作。
+ *
+ * 容器自己的瞬时提示（不可用项被按下）与宿主的根层提示条（Git 的无写权限提示 / 推拉结果）**共用这一枚** ——
+ * 位置都是「贴侧轨内侧、抬在让位线之上」，让位值来自容器量好的 [RailOverlayGeometry]，调用处不读 local、不写死 dp。
+ *
+ * 反色底：字用 `Primer.OnEmphasis`、主动作字用 `Primer.InverseAccent`（两者都必须与 `Primer.Gray900` 成对使用）。
+ *
+ * @param onDismiss 传 `null` = 整条不可点（容器自己的瞬时提示到点自己消失）；传了就点一下收起。
+ * @param maxLines 正文最多几行（超出省略）；宿主的长文案传 3。
+ */
+@Composable
+fun BoxScope.RailHintCard(
+    geometry: RailOverlayGeometry,
+    text: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    val right = geometry.side == RailSide.Right
+    Row(
+        Modifier
+            .align(if (right) Alignment.BottomEnd else Alignment.BottomStart)
+            .then(
+                if (right) {
+                    Modifier.padding(end = geometry.railWidth + geometry.gap)
+                } else {
+                    Modifier.padding(start = geometry.railWidth + geometry.gap)
+                },
+            )
+            .padding(bottom = geometry.bottomInset + RailHintLift)
+            .then(modifier)
+            .widthIn(max = RailHintMaxWidth)
+            .cardShadow(CardShadowLevel.Float, RailHintShape)
+            .clip(RailHintShape)
+            .background(Primer.Gray900)
+            .then(if (onDismiss != null) Modifier.clickable(onClick = onDismiss) else Modifier)
+            .padding(RailHintPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            color = Primer.OnEmphasis,
+            fontSize = RailHintTextSize,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.width(RailHintActionGap))
+            Text(
+                actionLabel,
+                color = Primer.InverseAccent,
+                fontSize = RailHintTextSize,
+                modifier = Modifier.clickable(onClick = onAction),
+            )
+        }
     }
 }
 

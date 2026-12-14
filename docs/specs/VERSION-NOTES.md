@@ -253,6 +253,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1624 条 0 失败 1 skipped、
      `check-i18n.py --min-coverage 100` 通过。真机未验：双宿主「更多」条目多时在矮屏的滚动、英文译文长度。**只 +1**：不动 `versionName`。
 
+⑫ **根层提示条画到正文之上并贴轨**（2026-12-14，versionCode 559，**修掉「提示条自 482 起被正文的不透明底色盖住、用户看不到」**）：
+   Git 的根层覆盖物（`GitRailOverlays`：提示条 + 推送弹窗）此前在正文那一层**之前**组合，提示条一直被正文盖住；
+   改由宿主经容器的 `hostOverlay` 槽调用 —— 槽在容器根 Box 的最后组合，画在正文之上，几何由容器量好。
+   - 提示条与容器自己的瞬时提示共用一枚新的 `RailHintCard`（`RailOverlay.kt`）：贴侧轨内侧、抬在让位线之上
+     （`geometry.bottomInset + RailHintLift`），不再自己读让位 local；反色底 `Gray900`，主动作字从 `Blue400` 改成 `InverseAccent`。
+     主动作、点一下收起、自动消失的时序逐字不变。
+   - 钉子：`FloatingLayeringTest` 的「侧栏提示条与消息页贴底件读同一个让位值」改钉新口径。
+     规范：`side-rail-design.md` §2.6 / §4.9 / §6.2.1 ⑥ ⑦ / §6.3。
+   - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1624 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过。真机未验：提示条第一次真正可见后与底栏、「更多」浮层的层叠关系。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3357,7 +3368,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：558 → 424）
+## 三、`versionCode` 流水（当前：559 → 424）
+
+- **559**：**根层提示条画到正文之上并贴轨** —— Git 的根层覆盖物经容器的 `hostOverlay` 槽画在正文之上（此前在正文之前，提示条自 482 起一直被盖住）；提示条与容器的瞬时提示共用 `RailHintCard`，贴轨、走同一条让位线。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑫。
 
 - **558**：**「更多」浮层改成设置风格单卡** —— 「更多」从「每行一枚独立小卡」改成 556 的弹窗卡 `RailOverlayCard`（一张卡多行 48dp / 图标牌 / 分隔线），贴轨、底对齐让位线不变。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑪。
 
