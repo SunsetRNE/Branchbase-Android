@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.2.0
 
-`v2.2.0` 正式版：把上一个正式版 `v2.1.5` 之后的 65 个提交（versionCode 523–587）收成正式版 ——
+`v2.2.0` 正式版：把上一个正式版 `v2.1.5` 之后的提交（versionCode 523 起）收成正式版 ——
 侧边工作栏这一轮（弹窗贴轨不再盖住侧轨、组件页可滚动内容对齐设置页、逐条修复审查出的问题）、
 2.1.6 的两条登录链路修复、轨道新增的 PR / Issue 列表等（`build-release.yml` 按 `versionName` 生成 tag `v2.2.0`）。
 
@@ -150,6 +150,11 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `versionName` 2.1.6 → **2.2.0**、`versionCode` 587 → 588。587（展开态握柄贴侧轨本体内侧）已由用户实机走查确认。
    正式版 APK 由 release 流水线在 CI 上用 release 签名构建；发布页为完整双语 + 8 附件
    （release / debug / dev / test / perfBeta APK、release / beta 两个签名指纹、源码包），锚定上一个正式版标签 `v2.1.5`。
+
+② **正式版流水线首跑两处失败的修复**（2026-12-15，versionCode 589）：v2.2.0 首次触发 `build-release.yml`
+   （run 49332454559）在 `1 lint`（三个变体的 `:app` 编译在同一个 2 GB Kotlin daemon 里并发 → OOM）与 `4 verify`
+   （`upload-artifact@v7` 的 `archive: false` 不收两个签名指纹文件）两处红，`5 publish` 未执行、tag 未创建。
+   改为 lint 门禁三个变体各占一个 job、两个签名指纹各传一步；详见 BUILD-NOTES §九。
 
 ### 2.1.6
 
@@ -3609,7 +3614,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：588 → 424）
+## 三、`versionCode` 流水（当前：589 → 424）
+
+- **589**：**正式版流水线首跑两处失败修复** —— `1 lint` 三个变体各占一个 job（并发编译 OOM）、`4 verify` 两个签名指纹各传一步（`archive: false` 只收单文件）。**只 +1**：不动 `versionName`。见 §二 2.2.0 ②。
 
 - **588**：**v2.2.0 发版准备** —— `versionName` 2.1.6 → 2.2.0、`versionCode` 587 → 588（用户裁决「批准提交推送，正式版 2.2.0 发布」）。见 §二 2.2.0。
 
@@ -4473,7 +4480,7 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 | 找什么 | 在哪 |
 |---|---|
-| 2.2.0（当前） | 本文 §二（条目）· §三（588） |
+| 2.2.0（当前） | 本文 §二（条目）· §三（589） |
 | 2.1.6（beta 线，未发正式版） | 本文 §二（条目）· §三（587 → 552） |
 | 2.1.5 | 本文 §二（条目）· §三（551 → 522） |
 | 2.1.4 | 本文 §二（条目）· §三（521） |

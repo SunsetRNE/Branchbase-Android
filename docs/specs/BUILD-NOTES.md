@@ -714,6 +714,18 @@ UTC+8 把它算进 2026-11-30 的截止线。
   `2 int <渠道> ×4` → `3 test`（单测单独一波）；`2 int debug` 与 `3 test` 的版本参数按提交派生，两次 Gradle 调用里
   BuildConfig 逐字相同，test 段不必重编 `:app`。代价：CI 关键路径比拆之前长约 1–1.5 分钟。
   ③ `compile-lab.yml` 不再对 `lab/**` 的 push 自动跑，只留手动触发。
+- **正式版波次图第一次实跑红了两处（v2.2.0，run 49332454559）→ versionCode 589 修**：
+  ① `1 lint`：正式版的 lint 门禁一次 Gradle 调用跑三条 `lintVital<变体>`（standardRelease / standardPerfBeta / onnxRelease），
+     三个 `:app:compile<变体>Kotlin` 在同一个 Kotlin daemon（`kotlin.daemon.jvmargs=-Xmx2048m`）里并发，
+     `compileStandardPerfBetaKotlin` 报 `OutOfMemoryError: GC overhead limit exceeded`（另两个编译完成）。
+     Beta 的 `1 lint` 只跑 perfBeta 一条、每次 push 都绿，所以这条只在正式版暴露。改为矩阵三条各占一个 job
+     （`1 lint · <变体>`），内存画像与 Beta 完全一致；`publish` / `timing` 的 `needs: lint-gate` 仍等三条全绿，门禁语义不变。
+  ② `4 verify`：`upload-artifact@v7` 的 `archive: false` 只收**单个**文件，`dist/signature*.txt` 同时命中
+     `signature.txt` + `signature-beta.txt` 被直接判错（`only a single file can be uploaded`）。Beta 只有
+     `signature-beta.txt` 一个所以不暴露。拆成两步各传一个文件，artifact 名仍是文件名，`5 publish` 的
+     `pattern: 'signature*'` 不用改。
+  其余节点（`2 int` ×7 / `3 pkg` ×7 / `4 verify` 的 apk-stats 与签名核对）全部通过；`5 publish` 被 lint 红拦住未执行，
+  tag `v2.2.0` 未创建。回退副本 `build-release-legacy.yml` 仍是 539 的原样内容（lint 门禁同样是一条调用跑两条变体），未动。
 
 ---
 
