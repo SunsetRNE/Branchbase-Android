@@ -397,7 +397,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             val host = credentials.host
-            val userJson = RustBridge.getCurrentUser(host, token)
+            val userJson = fetchKeyUser(host, token)
             val user = userJson
                 ?.takeIf { !it.startsWith("ERROR:") }
                 ?.let { runCatching { JSONObject(it) }.getOrNull() }
@@ -411,8 +411,21 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
             if (user == null || login.isBlank()) {
                 _keyBusy.value = false
-                Logger.ui("密钥校验未通过（无效或权限不足）", "密钥登录")
-                _keyError.value = getApplication<Application>().getString(R.string.error_key_invalid)
+                val app = getApplication<Application>()
+                // 原始错误必须进日志：以前这里只写「无效或权限不足」，一次网络抖动和一枚真的
+                // 失效的密钥在日志里长得一模一样，下次再报「要重试一次才能登录」仍然只能靠猜。
+                val detail = userJson?.removePrefix("ERROR:")?.take(300).orEmpty()
+                if (classifyKeyVerifyFailure(userJson) == KeyVerifyFailure.INVALID) {
+                    // 措辞避开 `UiTextResourcesTest` 钉住的那句用户可见文案：日志里只说结论，界面文案走资源
+                    Logger.net("GET /user（密钥校验）→ 令牌被 GitHub 拒绝（401 / 403）：$detail", "密钥登录")
+                    _keyError.value = app.getString(R.string.error_key_invalid)
+                } else {
+                    // 网络 / 限流 / 5xx / 引擎不可用：原样把引擎文案给用户。
+                    // 不能再说「密钥无效」—— 那会让人去重新生成一枚根本没问题的密钥。
+                    Logger.net("GET /user（密钥校验）→ 失败（瞬时失败已自动重试）：$detail", "密钥登录")
+                    _keyError.value = engineErrorText(app, userJson)
+                        ?: app.getString(R.string.engine_error_network)
+                }
                 return@launch
             }
 
@@ -483,11 +496,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         _oauthBusy.value = true
         viewModelScope.launch {
             try {
-                val raw = RustBridge.requestDeviceCode(
-                    clientId = credentials.clientId,
-                    host = credentials.host,
-                    scopes = credentials.scopes,
-                )
+                val raw = requestDeviceCode()
                 if (raw.isBlank() || raw.startsWith("ERROR:")) {
                     val detail = raw.removePrefix("ERROR:")
                     Logger.net("POST /login/device/code → 失败：${detail.take(300)}", "OAuth")
@@ -539,6 +548,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
      * 后台轮询设备授权结果。
      *
      * 轮询间隔取 GitHub 返回的 `interval`；收到 `slow_down` 时 +5s（官方文档的退避规则）。
+     * 网络 / 限流 / 5xx 留在 10 分钟窗口里重试（[isRetryableEngineError]），其余失败才是终态。
      * 每一轮都从 [oauthFlow] 重新取设备码：取消 / 过期 / 被替换后这里立刻拿不到，
      * 迟到的 token 不会被写进会话。
      */
@@ -546,7 +556,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         pollJob?.cancel()
         pollJob = viewModelScope.launch {
             var interval = intervalSec.coerceAtLeast(OAuthStateMachine.MIN_INTERVAL_SEC)
-            var networkFailures = 0
+            var transientFailures = 0
             while (isActive) {
                 if (oauthFlow.remainingMs(flowId) == null) {
                     Logger.net("设备码已过期（本地 10 分钟上限），停止轮询", "OAuth")
@@ -571,10 +581,14 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                         val consumed = oauthFlow.consume(flowId) ?: return@launch
                         Logger.net("POST /login/oauth/access_token（device_code）→ 200", "OAuth")
                         _state.value = LoginState.ExchangingToken
+                        // 引擎侧拉 `/user` 失败时会把**令牌原样带回来**（`user` 缺失）而不是丢进错误里：
+                        // 设备码已被消费，丢了用户就得重走一整轮。这里补全（带重试）后再往下走，
+                        // 免得主界面先拿一份没有 user 的会话画一遍占位。
+                        val session = enrichSessionUser(raw)
                         // 权限核对：换令牌响应自带 `scope`，不发额外请求。缺必需项 → 拦截页（会话先不落库）。
-                        val check = checkLoginScopes(grantedScopesIn(raw))
+                        val check = checkLoginScopes(grantedScopesIn(session))
                         if (check.needsGate) {
-                            _state.value = LoginState.ScopeGate(sessionJson = raw, viaKey = false, check = check)
+                            _state.value = LoginState.ScopeGate(sessionJson = session, viaKey = false, check = check)
                             Logger.ui(
                                 "OAuth 设备流登录成功，但缺必需权限：${check.missingRequired.joinToString()}",
                                 "OAuth",
@@ -584,9 +598,9 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                         if (check.unknown) {
                             Logger.ui("OAuth 设备流登录成功，但拿不到已授予的 scope（无法核对）", "OAuth")
                         }
-                        _state.value = LoginState.LoggedIn(raw)
+                        _state.value = LoginState.LoggedIn(session)
                         Logger.ui("OAuth 设备流登录成功（intent=${consumed.intent}）", "OAuth")
-                        persistAccount(raw)
+                        persistAccount(session)
                         return@launch
                     }
                     code == "AUTH_DEVICE_PENDING" -> {
@@ -597,14 +611,15 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                         Logger.net("设备流轮询过快（slow_down），间隔改为 ${interval}s", "OAuth")
                         delay(interval * 1000L)
                     }
-                    // 429：浏览器在前台授权时，App 在后台。ColorOS / VPN 下后台请求可能失败一次，
+                    // 浏览器在前台授权时，App 在后台。ColorOS / VPN 下后台请求可能失败一次，
                     // 旧实现把它当终态直接取消设备流 —— 用户授完权回来只看到「连不上服务器」。
-                    // 网络错误是**可重试**的：留在设备流的 10 分钟窗口里，回前台后的下一轮就能拿到 token。
-                    code == "NETWORK" -> {
-                        networkFailures++
-                        if (networkFailures == 1 || networkFailures % 6 == 0) {
+                    // 网络 / 限流 / 5xx 都是**可重试**的：留在设备流的 10 分钟窗口里，
+                    // 回前台后的下一轮就能拿到 token（429 / 5xx 是 552 起才归到这一档）。
+                    isRetryableEngineError(raw) -> {
+                        transientFailures++
+                        if (transientFailures == 1 || transientFailures % 6 == 0) {
                             Logger.net(
-                                "设备流轮询网络失败（第 $networkFailures 次，${interval}s 后重试）：" +
+                                "设备流轮询暂时失败（网络 / 限流 / 5xx，第 $transientFailures 次，${interval}s 后重试）：" +
                                     raw.removePrefix("ERROR:").take(200),
                                 "OAuth",
                             )
@@ -696,14 +711,104 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * 申请设备码（`POST /login/device/code`）：瞬时失败自动重试。
+     *
+     * 这一步什么都没消耗（设备码还没发出去），重试很便宜 —— 原来一次网络抖动就要用户
+     * 回到失败页再点一次「重试」。
+     *
+     * @return 引擎原始串（成功 = 设备码 JSON；失败 = `ERROR:…` 或空串）
+     */
+    private suspend fun requestDeviceCode(): String {
+        var raw = ""
+        for (attempt in 0 until LOGIN_RETRY_ATTEMPTS) {
+            raw = RustBridge.requestDeviceCode(
+                clientId = credentials.clientId,
+                host = credentials.host,
+                scopes = credentials.scopes,
+            )
+            if (raw.isNotBlank() && !raw.startsWith("ERROR:")) return raw
+            if (attempt == LOGIN_RETRY_ATTEMPTS - 1 || !isRetryableEngineError(raw)) return raw
+            val wait = LOGIN_RETRY_BACKOFF_MS[attempt]
+            Logger.net(
+                "POST /login/device/code 第 ${attempt + 1} 次失败，${wait}ms 后重试：" +
+                    raw.removePrefix("ERROR:").take(200),
+                "OAuth",
+            )
+            delay(wait)
+        }
+        return raw
+    }
+
+    /**
+     * 密钥校验用的 `GET /user`：瞬时失败（网络 / 限流 / 5xx）自动重试。
+     *
+     * 密钥真的不能用（401 / 403）立刻返回，不让用户对着转圈多等。
+     *
+     * @return 引擎原始串（成功 = 用户 JSON；失败 = `ERROR:…` 或 null）
+     */
+    private suspend fun fetchKeyUser(host: String, token: String): String? {
+        var raw: String? = null
+        for (attempt in 0 until LOGIN_RETRY_ATTEMPTS) {
+            raw = RustBridge.getCurrentUser(host, token)
+            if (raw != null && !raw.startsWith("ERROR:")) return raw
+            if (attempt == LOGIN_RETRY_ATTEMPTS - 1 || classifyKeyVerifyFailure(raw) != KeyVerifyFailure.TRANSIENT) {
+                return raw
+            }
+            val wait = LOGIN_RETRY_BACKOFF_MS[attempt]
+            Logger.net(
+                "GET /user（密钥校验）第 ${attempt + 1} 次失败，${wait}ms 后重试：" +
+                    raw?.removePrefix("ERROR:")?.take(200),
+                "密钥登录",
+            )
+            delay(wait)
+        }
+        return raw
+    }
+
+    /**
+     * 补全会话里的 `user`（带重试）。已有 `user` 时零网络直接返回。
+     *
+     * 两种情况会真的发请求：OAuth 换令牌成功后引擎拉 `/user` 失败（令牌已留下、`user` 缺失，
+     * 见 `core/src/auth/oauth.rs` 的 `poll_device_token`），以及冷启动时老会话缺 `user`。
+     * 补不上就原样返回 —— 令牌仍然有效，页面退化成占位，好过把一次已经成功的登录判成失败。
+     */
+    private suspend fun enrichSessionUser(session: String): String {
+        val hasUser = runCatching { JSONObject(session).optJSONObject("user") }.getOrNull() != null
+        if (hasUser) return session
+        val token = AccountStore.accessTokenOf(session)
+        if (token.isBlank()) return session
+        val host = runCatching { JSONObject(session).optNonNullString("host", "github.com") }.getOrDefault("github.com")
+        for (attempt in 0 until LOGIN_RETRY_ATTEMPTS) {
+            val userJson = RustBridge.getJson(host, token, "/user")
+            val userObj = userJson
+                ?.takeIf { !it.startsWith("ERROR:") }
+                ?.let { runCatching { JSONObject(it) }.getOrNull() }
+            if (userObj != null) {
+                val enriched = runCatching { JSONObject(session).put("user", userObj).toString() }
+                    .getOrDefault(session)
+                Logger.net("GET /user → 会话补全 user（${userObj.optNonNullString("login")}）", "OAuth")
+                return enriched
+            }
+            val detail = userJson?.removePrefix("ERROR:")?.take(200)
+            if (attempt == LOGIN_RETRY_ATTEMPTS - 1 || !isRetryableEngineError(userJson)) {
+                Logger.net("GET /user 补全会话失败，令牌已保留（页面将缺用户信息）：$detail", "OAuth")
+                return session
+            }
+            val wait = LOGIN_RETRY_BACKOFF_MS[attempt]
+            Logger.net("GET /user 补全会话第 ${attempt + 1} 次失败，${wait}ms 后重试：$detail", "OAuth")
+            delay(wait)
+        }
+        return session
+    }
+
+    /**
      * 登录成功后的账号登记 + 会话补全。
      *
-     * **补全 `session.user` 是这里的关键**：OAuth 交换只返回 token，而首页 / 个人页 /
-     * 仓库页 / 编辑资料页都从 `session.user` 取 login / name / avatar / 关注数 ——
-     * 不补全的话这些页面全部退化成占位（个人页显示「用户」+ 0 关注，动态页请求
-     * `/users/用户/received_events` 必然为空）。
+     * **补全 `session.user` 是这里的关键**：首页 / 个人页 / 仓库页 / 编辑资料页都从
+     * `session.user` 取 login / name / avatar / 关注数 —— 不补全的话这些页面全部退化成占位
+     * （个人页显示「用户」+ 0 关注，动态页请求 `/users/用户/received_events` 必然为空）。
      *
-     * 幂等：会话里已有 `user` 时不发请求，直接登记。
+     * 幂等：会话里已有 `user` 时不发请求，直接登记（OAuth 成功路径在进主界面之前就补过了）。
      * 另外把 login 写入多账号表并设为当前账号，并认领登录前的孤儿任务。
      */
     private suspend fun persistAccount(session: String, auth: AuthKind = AuthKind.OAUTH) {
@@ -711,24 +816,11 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         withContext(Dispatchers.IO) {
             val app = getApplication<Application>()
             val host = runCatching { JSONObject(session).optNonNullString("host", "github.com") }.getOrDefault("github.com")
-            val token = AccountStore.accessTokenOf(session)
 
-            // 1) 补全 session.user
-            var enriched = session
-            val hasUser = runCatching { JSONObject(session).optJSONObject("user") }.getOrNull() != null
-            if (!hasUser && token.isNotBlank()) {
-                val userJson = RustBridge.getJson(host, token, "/user")
-                val userObj = userJson
-                    ?.takeIf { !it.startsWith("ERROR:") }
-                    ?.let { runCatching { JSONObject(it) }.getOrNull() }
-                if (userObj != null) {
-                    enriched = runCatching { JSONObject(session).put("user", userObj).toString() }
-                        .getOrDefault(session)
-                    _state.value = LoginState.LoggedIn(enriched)
-                    Logger.net("GET /user → 会话补全 user（${userObj.optNonNullString("login")}）", "OAuth")
-                } else {
-                    Logger.net("GET /user 失败，会话未补全 user（页面将缺用户信息）", "OAuth")
-                }
+            // 1) 补全 session.user（OAuth 换令牌后引擎拉取失败 / 老会话缺失时才会真的发请求）
+            val enriched = enrichSessionUser(session)
+            if (enriched != session) {
+                _state.value = LoginState.LoggedIn(enriched)
             }
 
             // 2) 登记到多账号表

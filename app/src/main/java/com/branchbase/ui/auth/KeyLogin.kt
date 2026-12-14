@@ -1,7 +1,9 @@
 package com.branchbase.ui.auth
 
+import com.branchbase.core.AccountStore
 import com.branchbase.core.EngineCodes
 import com.branchbase.core.EngineError
+import com.branchbase.core.engineErrorStatus
 import com.branchbase.core.parseEngineError
 import org.json.JSONObject
 
@@ -149,5 +151,70 @@ internal fun classifyOAuthFailure(raw: String): OAuthFailure {
         raw.contains("expired_token") || raw.contains("token_expired") -> OAuthFailure.DeviceExpired
         raw.contains("access_denied") -> OAuthFailure.DeviceDenied
         else -> OAuthFailure.Other(raw)
+    }
+}
+
+// ───────────────────────── 瞬时失败的重试（2.1.5 / 552） ─────────────────────────
+
+/**
+ * 登录链路上「瞬时失败」的自动重试：共 [LOGIN_RETRY_ATTEMPTS] 次（首次 + 2 次重试），
+ * 退避见 [LOGIN_RETRY_BACKOFF_MS]。
+ *
+ * 只对「原样再发一次多半就好了」的失败生效（网络 / 限流 / 5xx）。密钥真的不能用（401 / 403）
+ * 立刻返回，不让用户对着转圈多等。
+ *
+ * 为什么需要它：两条登录链路原先都把一次瞬时失败当**终局** —— 授权登录会因此丢掉一轮已经
+ * 授权过的设备流，密钥登录会把「这次没连上」说成「密钥无效」。用户只能自己再点一次，
+ * 第二次网络正常就成功了，看起来就像「必须重试才能登录」。
+ */
+internal const val LOGIN_RETRY_ATTEMPTS = 3
+internal val LOGIN_RETRY_BACKOFF_MS = longArrayOf(1_000L, 2_000L)
+
+/**
+ * 引擎失败是否「原样重试一次多半就好了」：网络 / 429 / 5xx（纯函数）。
+ *
+ * 认不出码、引擎不可用、其余 4xx 一律不算 —— 那些重试也不会变好。
+ */
+internal fun isRetryableEngineError(raw: String?): Boolean {
+    if (raw.isNullOrBlank()) return false
+    val coded = parseEngineError(raw) as? EngineError.Coded ?: return false
+    if (coded.code == EngineCodes.NETWORK) return true
+    val status = engineErrorStatus(raw) ?: return false
+    return status == 429 || status in 500..599
+}
+
+/** 密钥校验（`GET /user`）失败时的处置。 */
+internal enum class KeyVerifyFailure {
+    /** 密钥真的不能用（GitHub 形状的 401 / 403）：重试无意义，提示「密钥无效或权限不足」。 */
+    INVALID,
+
+    /** 瞬时失败（网络 / 限流 / 5xx / 引擎没给任何东西）：可以原样重试。 */
+    TRANSIENT,
+
+    /** 其它（引擎不可用、认不出的错）：不重试，把引擎文案原样给用户。 */
+    OTHER,
+}
+
+/**
+ * 把密钥校验的失败串归到 [KeyVerifyFailure]（纯函数）。
+ *
+ * 401 / 403 只有在**响应像 GitHub 的**时候才判成「密钥无效」（与 `AccountChecks` 同一条纪律：
+ * 代理 / 门户回的 403 说成「密钥无效」会让人白折腾）；带 `rate limit` 的 403 按限流处理。
+ */
+internal fun classifyKeyVerifyFailure(raw: String?): KeyVerifyFailure {
+    if (raw.isNullOrBlank()) return KeyVerifyFailure.TRANSIENT
+    if (!raw.startsWith("ERROR:")) return KeyVerifyFailure.OTHER
+    val coded = parseEngineError(raw) as? EngineError.Coded ?: return KeyVerifyFailure.OTHER
+    if (coded.code == EngineCodes.ENGINE_UNAVAILABLE) return KeyVerifyFailure.OTHER
+    if (coded.code == EngineCodes.NETWORK) return KeyVerifyFailure.TRANSIENT
+    val status = engineErrorStatus(raw) ?: return KeyVerifyFailure.OTHER
+    return when (status) {
+        429, in 500..599 -> KeyVerifyFailure.TRANSIENT
+        401, 403 -> if (AccountStore.looksLikeGitHub(raw) && !raw.contains("rate limit", ignoreCase = true)) {
+            KeyVerifyFailure.INVALID
+        } else {
+            KeyVerifyFailure.TRANSIENT
+        }
+        else -> KeyVerifyFailure.OTHER
     }
 }

@@ -22,52 +22,52 @@
 //! 本模块**无状态**：设备码、轮询间隔、过期时间都交给调用方（Kotlin 的
 //! `OAuthStateMachine`）持有。这样 JNI 不需要跨线程保存会话，重试 / 取消也由 UI 层决定。
 
+use crate::api::client::oauth_http;
 use crate::error::{CoreError, Result};
 use crate::models::{DeviceCode, OAuthConfig, Session, Token, User};
-use std::time::Duration;
-
-/// 连接超时：OAuth 端点都是小报文，卡住时宁可让用户重试，也不要把协程挂在那里。
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// 整体超时（含读响应）。轮询请求之间由调用方按 `interval` 间隔，不会叠在一起。
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Device Flow 轮询用的 `grant_type`（RFC 8628 / GitHub 文档逐字值）。
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
-/// OAuth 专用 HTTP 客户端：10s 连接 / 20s 整体超时。
-///
-/// 不复用 `api::client` 的全局客户端：GitHub API 的大部分请求可以慢慢等，而登录是用户
-/// 盯着按钮的那一刻 —— 超时策略必须更短、可预期。
-fn oauth_http() -> Result<reqwest::Client> {
-    reqwest::Client::builder()
-        .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(REQUEST_TIMEOUT)
-        .build()
-        .map_err(|e| CoreError::Other(format!("OAuth HTTP 客户端初始化失败: {e}")))
-}
-
 /// 把设备码 / token 端点的错误体归到稳定码（界面据此给结论，正文只进日志）。
 ///
-/// 只认 GitHub 文档里列出的原因；其余归 `AUTH_GITHUB_ERROR`。`authorization_pending`
-/// 与 `slow_down` 不是失败，是轮询协议的一部分 —— 但这里仍用 `CoreError` 表达，
-/// 让 Kotlin 只有一条「看码决定下一步」的通道。
-fn device_error_code(text: &str) -> &'static str {
+/// 只认 GitHub 文档里列出的原因；认不出时返回 `None`，交给 [device_failure] 按状态码再分一次。
+/// `authorization_pending` 与 `slow_down` 不是失败，是轮询协议的一部分 —— 但这里仍用
+/// `CoreError` 表达，让 Kotlin 只有一条「看码决定下一步」的通道。
+fn device_error_code(text: &str) -> Option<&'static str> {
     if text.contains("authorization_pending") {
-        "AUTH_DEVICE_PENDING"
+        Some("AUTH_DEVICE_PENDING")
     } else if text.contains("slow_down") {
-        "AUTH_DEVICE_SLOW_DOWN"
+        Some("AUTH_DEVICE_SLOW_DOWN")
     } else if text.contains("expired_token") || text.contains("token_expired") {
-        "AUTH_DEVICE_EXPIRED"
+        Some("AUTH_DEVICE_EXPIRED")
     } else if text.contains("access_denied") {
-        "AUTH_DEVICE_DENIED"
+        Some("AUTH_DEVICE_DENIED")
     } else if text.contains("device_flow_disabled") {
-        "AUTH_DEVICE_FLOW_DISABLED"
+        Some("AUTH_DEVICE_FLOW_DISABLED")
     } else if text.contains("incorrect_client_credentials") {
-        "AUTH_CLIENT_CREDENTIALS"
+        Some("AUTH_CLIENT_CREDENTIALS")
     } else {
-        "AUTH_GITHUB_ERROR"
+        None
     }
+}
+
+/// 设备码 / token 端点失败时该给调用方什么错。
+///
+/// - 认得出设备流错误 → 稳定码（pending / slow_down 由调用方继续轮询）；
+/// - **429 / 5xx** → `HTTP_<status>`（[CoreError::http]）：GitHub 或链路暂时不可用，
+///   设备码还在有效期内，调用方可以原样重试。归到终态码会把一轮没坏的设备流直接判死
+///   —— 2.1.5 / 552 之前就是这样，用户只能重走一遍；
+/// - 其余 → `AUTH_GITHUB_ERROR`（终态）。
+fn device_failure(status: reqwest::StatusCode, text: &str) -> CoreError {
+    let message = format!("GitHub 设备授权错误 ({status}): {text}");
+    if let Some(code) = device_error_code(text) {
+        return CoreError::coded(code, message);
+    }
+    if status.as_u16() == 429 || status.is_server_error() {
+        return CoreError::http(status.as_u16(), text);
+    }
+    CoreError::coded("AUTH_GITHUB_ERROR", message)
 }
 
 /// OAuth 客户端（无状态；配置只含公开的 client_id 与 host）。
@@ -86,7 +86,7 @@ impl OAuthClient {
     /// 只发 `client_id` 与 `scope` —— 设备流没有 secret，也不使用回调地址。
     pub async fn request_device_code(&self) -> Result<DeviceCode> {
         let endpoint = format!("https://{}/login/device/code", self.config.host);
-        let client = oauth_http()?;
+        let client = oauth_http();
 
         let scope = self.config.scopes.join(" ");
         let mut form: Vec<(&str, &str)> = vec![("client_id", self.config.client_id.as_str())];
@@ -113,10 +113,7 @@ impl OAuthClient {
             ));
         }
         if !status.is_success() || text.contains("\"error\"") {
-            return Err(CoreError::coded(
-                device_error_code(&text),
-                format!("GitHub 设备码错误 ({status}): {text}"),
-            ));
+            return Err(device_failure(status, &text));
         }
 
         let code: DeviceCode = serde_json::from_str(&text)?;
@@ -128,9 +125,10 @@ impl OAuthClient {
     /// - 用户还没授权：`AUTH_DEVICE_PENDING`；
     /// - 轮询太快：`AUTH_DEVICE_SLOW_DOWN`（调用方把间隔 +5s）；
     /// - 成功：拉一次 `/user` 组装会话返回（与旧授权码流程的返回形状一致）。
+    ///   **拉 `/user` 失败不会让这次成功作废** —— 会话照常返回，只是 `user` 缺失（见下）。
     pub async fn poll_device_token(&self, device_code: &str) -> Result<Session> {
         let endpoint = format!("https://{}/login/oauth/access_token", self.config.host);
-        let client = oauth_http()?;
+        let client = oauth_http();
 
         let resp = client
             .post(&endpoint)
@@ -148,14 +146,16 @@ impl OAuthClient {
         let text = resp.text().await?;
 
         if !status.is_success() || text.contains("\"error\"") {
-            return Err(CoreError::coded(
-                device_error_code(&text),
-                format!("GitHub 设备授权错误 ({status}): {text}"),
-            ));
+            return Err(device_failure(status, &text));
         }
 
         let token: Token = serde_json::from_str(&text)?;
-        let user = self.fetch_user(&token.access_token).await?;
+
+        // 拉 `/user` 失败**不能让刚到手的令牌作废**（2.1.5 / 552）：设备码此刻已被 GitHub 消费，
+        // 把令牌丢进 `Err` 等于让用户重走一整轮（重新申请设备码、重新打开浏览器），而授权那一步
+        // 他明明已经做完了。这里退化成 `user: None` 把令牌交回去，由 Kotlin 侧 `persistAccount`
+        // 事后补全 —— 它本来就在补「老会话 / OAuth 直登时缺失」的 user。
+        let user = self.fetch_user(&token.access_token).await.ok();
 
         Ok(Session {
             token,
@@ -173,7 +173,7 @@ impl OAuthClient {
             format!("https://{}/api/v3", self.config.host)
         };
         let endpoint = format!("{api_base}/user");
-        let client = oauth_http()?;
+        let client = oauth_http();
         let resp = client
             .get(&endpoint)
             .header("Authorization", format!("token {access_token}"))
@@ -209,7 +209,7 @@ impl OAuthClient {
     /// 而不是静默把旧令牌继续用下去。
     pub async fn refresh_token(&self, refresh_token: &str) -> Result<Token> {
         let endpoint = format!("https://{}/login/oauth/access_token", self.config.host);
-        let client = oauth_http()?;
+        let client = oauth_http();
         let resp = client
             .post(&endpoint)
             .header("Accept", "application/json")
@@ -239,7 +239,9 @@ impl OAuthClient {
 
 #[cfg(test)]
 mod tests {
-    use super::device_error_code;
+    use super::{device_error_code, device_failure};
+    use crate::models::{Session, Token};
+    use reqwest::StatusCode;
 
     #[test]
     fn device_errors_are_mapped_to_stable_codes() {
@@ -258,11 +260,12 @@ mod tests {
                 r#"{"error":"incorrect_client_credentials"}"#,
                 "AUTH_CLIENT_CREDENTIALS",
             ),
-            (r#"{"error":"boom"}"#, "AUTH_GITHUB_ERROR"),
         ];
         for (body, code) in cases {
-            assert_eq!(device_error_code(body), code, "body={body}");
+            assert_eq!(device_error_code(body), Some(code), "body={body}");
         }
+        // 认不出的不硬塞一个设备流码：交给 device_failure 按状态码再分一次
+        assert_eq!(device_error_code(r#"{"error":"boom"}"#), None);
     }
 
     #[test]
@@ -272,5 +275,65 @@ mod tests {
             device_error_code("authorization_pending"),
             device_error_code("expired_token")
         );
+    }
+
+    /// 429 / 5xx 是「GitHub 或链路暂时不可用」：必须带 `HTTP_<status>` 码（Kotlin 侧按可重试处理），
+    /// 不能落进终态的 `AUTH_GITHUB_ERROR` —— 那会把一轮还没过期的设备流直接判死，用户只能重走一遍。
+    #[test]
+    fn 限流与服务端错误走可重试的_http_码() {
+        for status in [
+            StatusCode::TOO_MANY_REQUESTS,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            StatusCode::BAD_GATEWAY,
+            StatusCode::SERVICE_UNAVAILABLE,
+        ] {
+            let expected = format!("HTTP_{}", status.as_u16());
+            let e = device_failure(status, "<html>upstream</html>");
+            assert_eq!(Some(expected.as_str()), e.code(), "status={status}");
+        }
+        // 认得出的设备流错误优先，哪怕状态码是 5xx
+        assert_eq!(
+            Some("AUTH_DEVICE_SLOW_DOWN"),
+            device_failure(StatusCode::SERVICE_UNAVAILABLE, r#"{"error":"slow_down"}"#).code()
+        );
+        // 其余 4xx 与「200 + 未知 error」仍是终态
+        assert_eq!(
+            Some("AUTH_GITHUB_ERROR"),
+            device_failure(StatusCode::BAD_REQUEST, r#"{"error":"boom"}"#).code()
+        );
+        assert_eq!(
+            Some("AUTH_GITHUB_ERROR"),
+            device_failure(StatusCode::OK, r#"{"error":"boom"}"#).code()
+        );
+    }
+
+    /// 换令牌成功后拉 `/user` 失败时，会话里 `user` 缺失但**令牌必须留下**（设备码已被消费）。
+    /// 钉住序列化形状：Kotlin 的 `optJSONObject("user")` 读成 null，`token.access_token` 照常可取。
+    #[test]
+    fn 会话缺用户时令牌仍在_且能反序列化回来() {
+        let session = Session {
+            token: Token {
+                access_token: "ghu_x".into(),
+                token_type: "bearer".into(),
+                scope: Some("repo".into()),
+                refresh_token: None,
+                expires_in: None,
+            },
+            user: None,
+            host: "github.com".into(),
+        };
+        let json = serde_json::to_value(&session).expect("序列化失败");
+        assert!(json["user"].is_null(), "user 应为 null：{json}");
+        assert_eq!("ghu_x", json["token"]["access_token"]);
+        assert_eq!("repo", json["token"]["scope"]);
+
+        // 反序列化（TokenStore::from_json 的路径）：没有 user 键也要能读回来
+        let back: Session = serde_json::from_value(serde_json::json!({
+            "token": {"access_token": "ghu_x", "token_type": "bearer", "scope": "repo"},
+            "host": "github.com"
+        }))
+        .expect("反序列化失败");
+        assert!(back.user.is_none());
+        assert_eq!("ghu_x", back.token.access_token);
     }
 }
