@@ -427,6 +427,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
       CC BY 4.0 要求的署名与改动说明都在 `NOTICE` 里。
    **未落地**：把权重上传到 Release `models-onnx-v1`、真机并排验收、打开注册表 `publish`。无 Kotlin / Rust 源码变化。
 
+㉛ **个人主页「登出」从 More 面板挪到右上角的浮层图标卡**（2026-12-14，versionCode 549，
+   用户要求「挪到相应页面右上角以浮层图标形式呈现」）：
+   ① 为什么要挪：More 面板是一份「去哪」的目录（星标 / 项目 / 任务 / 设置），登出是「离开」，混进去既不好找、
+      也只能靠「分隔线 + 危险色」防误触；固定在页面右上角后，它和左上角的返回卡是同一排，位置本身就是防误触。
+   ② 怎么呈现：`PageHeaderCards(actions = …)` 的右侧动作里放 `ProfileLogoutButton` —— `FloatingCardButton`，
+      32dp 正方形 / `FloatCardShape` 9dp / `CardShadowLevel.Subtle`，与返回卡**同一套卡面**；图标
+      `AutoMirrored.Filled.Logout` 用 `Primer.Red500`（破坏性动作单独标红），读屏名 `action_sign_out_alt`。
+   ③ 面板侧：`profileMoreItems` 去掉登出项与 `onLogout` 形参，`ProfileNavigationBar` 同步去掉；面板里的危险项
+      分隔线在个人页不再出现（`MoreBubbleItem.danger` 的机制留着，仓库页仍可用）。
+   ④ 行为不变：点一下直接走宿主给的 `onLogout`（面板里那一项本来也没有二次确认）；设置页底部带确认框的登出行不动。
+   ⑤ 文档：`ui-design.md`（面板语义色）、`bottom-bar-design.md`（去处数量 / 危险项）、`settings-design.md`
+      （两个登出入口的由来）跟着改。
+   验证：本机 `assembleStandardDebug` **BUILD SUCCESSFUL**（7m30s，Rust `.so` 由 `tools/build/fetch-core.sh`
+   取同代产物）；`:app:testStandardDebugUnitTest` **1613 条 0 失败**；真机（debug 包）看过位置，用户确认效果可以。
+
 ㉑ **正式版流水线换成波次图**（2026-12-14，versionCode 539）：Beta 新图连续两轮绿（首轮 + 同一提交重跑）之后，
    `build-release.yml` 照搬同一套图：`1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×5` →
    `3 pkg ×5` → `4 publish`。正式版特有的没动：release 腿的 keystore 注入、签名文件、源码包、锚定上一个正式版标签的
@@ -3189,7 +3204,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：548 → 424）
+## 三、`versionCode` 流水（当前：549 → 424）
+
+- **549**：**个人主页「登出」挪到右上角浮层图标卡** —— 从 More 面板移出，改成 `PageHeaderCards`
+  右侧动作里的一枚浮层小卡（与返回卡同一套卡面，红色登出图标）；点击行为不变（直接走宿主 `onLogout`）。
+  **只 +1**：不动 `versionName`。见 §二 2.1.5 ㉛。
 
 - **548**：**本地机器翻译三 edition · B3 收尾第一段（权重导出工具 + 清单 / 署名入库）** ——
   `tools/models/export-opus-mt.py` 在本机导出两个方向的 int8 权重（合计 296,773,935 B），与 fp32 / Xenova 对拍，

@@ -176,7 +176,7 @@ private const val ACTIVITY_DAY_MS = 24L * 60 * 60 * 1000
  * 个人主页 Profile（对标 GitHub Profile 信息架构）。
  *
  * 概览 / 仓库 / 动态 三个主页面，由底部气泡导航栏（基础形态 ④）切换；
- * More 菜单（星标/项目/任务/设置 + 登出）收纳到手柄弹出的气泡中。
+ * More 菜单（星标/项目/任务/设置）收纳到手柄弹出的面板中；登出在主页右上角的浮层图标卡里。
  * 动态页的贡献图与雷达图为 🔧 本地渲染解析。
  */
 @Composable
@@ -376,7 +376,6 @@ fun ProfileScreen(
             ProfileNavigationBar(
                 selected = tab,
                 onSelect = { tab = it; Logger.ui("切换到「${it.logLabel}」", "Compose") },
-                onLogout = onLogout,
                 onNavigate = { openSubPage(it); Logger.ui("打开「${it.label}」", "Compose") },
                 glass = glassNavigation,
                 // 列表搬去主 Tab 时这一格不在个人页出现（同一能力只在一处）
@@ -448,6 +447,8 @@ fun ProfileScreen(
                             title = login,
                             onBack = onBack,
                             backLabel = stringResource(R.string.action_back),
+                            // 登出：右上角的浮层图标卡（与返回卡同一套卡面），不再住在 More 面板里
+                            actions = { ProfileLogoutButton(onLogout) },
                         )
 
                         // 内容（随底部气泡导航栏切换，weight 占据剩余空间）。
@@ -3360,13 +3361,14 @@ private fun EventRow(e: ActivityEvent, onClick: () -> Unit) {
  * More 气泡里的条目（顺序即菜单顺序）。
  *
  * 色彩按用途取 `Primer` 池的语义角色，并各配一枚同色 12% 的图标底：
- * 星标 = `Orange500`、项目 = `Purple500`、任务 = `Blue500`、设置 = `IconPrimary`、
- * 登出 = `Red500`（危险色，文字也同步用红）。视觉与按钮渲染来自共用的 [MoreBubbleHandle]，
- * 这里只声明「有哪些项、点了去哪」。
+ * 星标 = `Orange500`、项目 = `Purple500`、任务 = `Blue500`、设置 = `IconPrimary`。
+ * 视觉与按钮渲染来自共用的 [MoreBubbleHandle]，这里只声明「有哪些项、点了去哪」。
+ *
+ * 登出**不在这里**：它已挪到个人主页右上角的浮层图标卡（[ProfileLogoutButton]）——
+ * 面板里全是「去哪」，登出是「离开」，混在一份目录里既不好找也容易误触。
  */
 private fun profileMoreItems(
     onNavigate: (SubPage) -> Unit,
-    onLogout: () -> Unit,
 ): List<MoreBubbleItem> = listOf(
     MoreBubbleItem(R.string.profile_bubble_stars, BranchbaseIcons.Filled.Star, TintRole.WARNING) {
         onNavigate(SubPage.Stars)
@@ -3380,16 +3382,38 @@ private fun profileMoreItems(
     MoreBubbleItem(R.string.nav_settings, BranchbaseIcons.Filled.Settings, TintRole.NEUTRAL) {
         onNavigate(SubPage.Settings)
     },
-    MoreBubbleItem(
-        R.string.action_sign_out_alt,
-        BranchbaseIcons.AutoMirrored.Filled.Logout,
-        TintRole.DANGER,
-        danger = true,
-    ) {
-        Logger.ui("登出", "Compose")
-        onLogout()
-    },
 )
+
+/**
+ * 个人主页右上角的「登出」浮层图标卡。
+ *
+ * 与左上角的返回卡是**同一套卡面**（[FloatCardRowHeight] 32dp 正方形 / [FloatCardShape] 9dp /
+ * [CardShadowLevel.Subtle]），只是图标换成危险色的登出图标 —— 它是破坏性动作，用红色标出来，
+ * 不跟「编辑资料」那种中性动作混成同一个颜色。
+ *
+ * 行为与原先在 More 面板里一致：点一下直接走宿主给的 [onLogout]（面板里那一项也没有二次确认）。
+ * 「设置」页底部的登出行仍保留它自己的确认框（规范 §7.2），两处互不影响。
+ */
+@Composable
+private fun ProfileLogoutButton(onLogout: () -> Unit) {
+    FloatingCardButton(
+        onClick = {
+            Logger.ui("登出", "Compose")
+            onLogout()
+        },
+        modifier = Modifier.size(FloatCardRowHeight),
+        shape = FloatCardShape,
+        level = CardShadowLevel.Subtle,
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        Icon(
+            BranchbaseIcons.AutoMirrored.Filled.Logout,
+            contentDescription = stringResource(R.string.action_sign_out_alt),
+            tint = Primer.Red500,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
 
 /**
  * Profile 页底部导航：主项（概览 / 仓库 / 动态；列表搬去主 Tab 时是 2 项）+ 右侧 ⋮ 手柄，
@@ -3406,7 +3430,6 @@ private fun profileMoreItems(
 private fun ProfileNavigationBar(
     selected: ProfileTab,
     onSelect: (ProfileTab) -> Unit,
-    onLogout: () -> Unit,
     onNavigate: (SubPage) -> Unit,
     glass: Boolean = false,
     /** 这次渲染哪几格：列表搬去主 Tab 时调用方把「仓库」那一格去掉。 */
@@ -3415,12 +3438,12 @@ private fun ProfileNavigationBar(
     // 用户意图（手柄图标、日志用它）；面板的进出场由 MoreBubbleHandle 自己托管到动画结束
     var moreExpanded by remember { mutableStateOf(false) }
 
-    // ⋮ 手柄 + More 面板：**两种材质共用同一份** —— 菜单项、登出项、入场与定位
+    // ⋮ 手柄 + More 面板：**两种材质共用同一份** —— 菜单项、入场与定位
     // 都只在 MoreBubbleHandle 里，不然「实心栏里菜单是这几项、玻璃栏里少一项」是迟早的事。
     val handle: @Composable () -> Unit = {
         MoreBubbleHandle(
             expanded = moreExpanded,
-            items = profileMoreItems(onNavigate, onLogout),
+            items = profileMoreItems(onNavigate),
             onExpandedChange = {
                 moreExpanded = it
                 Logger.ui(if (it) "展开 More 菜单" else "关闭 More 菜单", "Compose")

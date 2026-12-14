@@ -373,7 +373,7 @@ More 菜单（个人页 / 仓库页底栏的「更多」）自 2026-11 起是**�
 退场 `morePanelExit()`（160ms 下拉，不过冲）；
 容器仍是 `Primer.BackgroundPrimary` 白底 + `Primer.Border` 描边 + 16dp 圆角 + 阴影；
 条目按用途取 `Primer` 池内语义色（星标 `Orange500` / 项目 `Purple500` / 任务 `Blue500` /
-设置 `IconPrimary` / 登出 `Red500`）。侧边气泡导航（`EdgeNavigationBar`）仍用
+设置 `IconPrimary`；登出自 549 起不在面板里，改到个人主页右上角的浮层图标卡）。侧边气泡导航（`EdgeNavigationBar`）仍用
 `bubbleEnter/bubbleExit` 的**锚点角落缩放**，不是 Material 菜单那种「从上边缘往下长」。
 
 取舍：元素级**基本不用 spring（回弹）** —— 这类元素在列表里反复出现，
