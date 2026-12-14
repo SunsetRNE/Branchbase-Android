@@ -1033,7 +1033,8 @@ D-t 的「一个组件三形态」是 **页面 comfort 行 / 提交时 compact �
 | 区 | 条目 | 图标 | tone |
 |---|---|---|---|
 | 固定件 | 翻译开关 | `Filled.Language` | ACCENT |
-| 固定件 | Git 状态牌 | `AutoMirrored.Filled.CallSplit` | **按状态**（见下） |
+| 固定件 | Git 状态牌 | `Filled.Terminal`（**575**；此前与 ③ 段的「分支切换」同用 `AutoMirrored.Filled.CallSplit`） | **按状态**（见下） |
+| ③ | branch-switch | `AutoMirrored.Filled.CallSplit` | NEUTRAL |
 | ② | git.workspace | `Filled.Folder` | WARNING |
 | ② | git.graph | `Filled.History` | DONE |
 | ② | git.refs | `Filled.AccountTree` | SUCCESS |

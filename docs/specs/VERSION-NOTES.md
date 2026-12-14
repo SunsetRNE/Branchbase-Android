@@ -400,6 +400,12 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1632 条 0 失败 1 skipped、
      `check-i18n.py --min-coverage 100` 通过。真机未验（深色下只核了对比度算式）。**只 +1**：不动 `versionName`。
 
+㉘ **状态牌与「分支切换」不再同图标**（2026-12-14，versionCode 575）：Git 状态牌与 ③ 段的「分支切换」同用
+   `AutoMirrored.Filled.CallSplit` —— 侧轨上两枚一模一样的图标，用户分不出哪枚是状态。状态牌改用 `Filled.Terminal`
+   （与提交模式选择器里「本地仓库」那一枚相同，语义对得上）；「分支切换」仍是 `CallSplit`。
+   - 钉子：`GitWorkbenchWiringTest` 新增「状态牌与分支切换不同图标」。规范：`side-rail-design.md` §5.4。
+   - 验证：`:app:testStandardDebugUnitTest` 1633 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3504,7 +3510,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：574 → 424）
+## 三、`versionCode` 流水（当前：575 → 424）
+
+- **575**：**状态牌与「分支切换」不再同图标** —— 状态牌 `CallSplit` → `Filled.Terminal`。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉘。
 
 - **574**：**握柄在深色下看得见** —— 常态色 `BorderEmphasis` → `BorderControl`（深色 1.42:1 → 3.77:1）。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉗。
 

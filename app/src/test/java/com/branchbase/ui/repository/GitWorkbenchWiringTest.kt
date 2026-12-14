@@ -727,4 +727,23 @@ class GitWorkbenchWiringTest {
             source("src/main/java/com/branchbase/ui/repository/GitWorkspacePanel.kt").contains("fun GitPanelContent("),
         )
     }
+
+    @Test
+    fun `状态牌与分支切换不同图标`() {
+        // 575：状态牌原先与动作段的「分支切换」同用 CallSplit —— 侧轨上两枚同图标，用户分不出哪枚是状态
+        // 注释里写着 CallSplit 不算（钉的是代码）：先去行注释
+        val contrib = source("src/main/java/com/branchbase/ui/repository/GitRailContribution.kt")
+            .lines()
+            .filterNot { it.trimStart().startsWith("//") }
+            .joinToString("\n")
+        val statusAt = contrib.indexOf("""id = "git.status",""")
+        assertTrue("状态牌还在", statusAt >= 0)
+        val statusIcon = contrib.substring(statusAt, contrib.indexOf("label = branchLabel", statusAt))
+        assertTrue("状态牌用 Terminal", statusIcon.contains("BranchbaseIcons.Filled.Terminal"))
+        assertFalse("状态牌不许再用 CallSplit", statusIcon.contains("CallSplit"))
+        assertTrue(
+            "「分支切换」仍是 CallSplit",
+            contrib.contains("icon = BranchbaseIcons.AutoMirrored.Filled.CallSplit"),
+        )
+    }
 }

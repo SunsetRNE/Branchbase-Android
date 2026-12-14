@@ -383,7 +383,9 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
     val fixed = listOf(
         RailFixedItem.Status(
             id = "git.status",
-            icon = BranchbaseIcons.AutoMirrored.Filled.CallSplit,
+            // 575：状态牌不再与动作段的「分支切换」同用 CallSplit（全轨图标唯一，§5.4）——
+            // 状态牌说的是「本地仓库 / 提交模式」，用与提交模式选择器同一枚 Terminal
+            icon = BranchbaseIcons.Filled.Terminal,
             label = branchLabel,
             tone = statusTone,
             badge = statusBadge,
