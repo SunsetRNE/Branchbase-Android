@@ -1354,7 +1354,9 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
 「运行中」—— 现在任务中心记真实结果，提示条与页面回调由 `cancelled` 闸门挡）、
 **569：页面的摘要纳入可空回调的存在性**（文件页加载完成后才接上「编辑」出口；摘要里没有它，宿主就不换 `page`，那一行永远不出现）、
 **570：翻译宿主按 WebView 实例（弱引用）记住最后快照**（WebView 被摘下来再挂回去时模块重新 `bind` 同一个实例，
-页面脚本不会自己重报；不补回去侧栏会显示成「本页翻译关」）、与
+页面脚本不会自己重报；不补回去侧栏会显示成「本页翻译关」）、
+**571：页面桥的翻译与回传走 `NonCancellable`**（WebView 被回收时作用域没了，在途批次若不回传，页面脚本的
+`inflight` 永远为真，那个页面之后再扫多少段都不会再翻）、与
 `LaunchedEffect(declaredIds) { onStageChange(railAfterDeclarationChange(stage, declaredIds)) }`、
 `bottomReserved = LocalFloatingBarReservedHeight.current`（根层那份）、`onLog` → `Logger.ui(…, SIDE_RAIL_LOG_TAG)`、
 **559 起** `hostOverlay = { geometry -> GitRailOverlays(gitRailHost, geometry) }`（Git 的根层覆盖物经容器的槽画在正文之上，§2.6 末段）、

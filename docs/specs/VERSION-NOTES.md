@@ -366,6 +366,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:translate:testDebugUnitTest` 211 条、`:app:testStandardDebugUnitTest` 1630 条 0 失败 1 skipped、
      `check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+㉔ **回收时在途批次被取消不再让 inflight 卡死**（2026-12-14，versionCode 571）：页面桥 `TranslateBridge.request` 的协程
+   挂在 WebView 那个 `rememberCoroutineScope` 下 —— WebView 被回收时作用域没了，在途批次被取消、结果不回传，
+   页面脚本的 `state.inflight` 就永远为真：那个页面之后再扫多少段都不会再翻。现在翻译与回传走 `NonCancellable`
+   （`launch(NonCancellable)` 不挂在作用域的 Job 下，作用域已取消后到来的请求也照常回传）。
+   - 钉子：新增 `TranslateBridgeTest`（慢引擎造「在途」，再取消作用域）。规范：`side-rail-design.md` §6.2.1 ⑦。
+   - 验证：`:translate:testDebugUnitTest` 213 条 0 失败、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3470,7 +3477,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：570 → 424）
+## 三、`versionCode` 流水（当前：571 → 424）
+
+- **571**：**回收时在途批次被取消不再让 inflight 卡死** —— 页面桥的翻译与回传走 `NonCancellable`，WebView 被回收时在途批次照样回传。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉔。
 
 - **570**：**README 被回收再挂回后侧栏不再显示关** —— 翻译宿主按 WebView 实例（弱引用）记住最后快照，重新绑定时恢复；脚本 `on()` 已开时也上报一次。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉓。
 

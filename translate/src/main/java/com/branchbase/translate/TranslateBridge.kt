@@ -3,6 +3,7 @@ package com.branchbase.translate
 import android.webkit.JavascriptInterface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -61,7 +62,10 @@ class TranslateBridge(
             onResult(id, to, emptyList())
             return
         }
-        scope.launch {
+        // 571：翻译与回传**不许**跟着作用域一起被取消。WebView 被回收时作用域没了，在途批次若不回传，
+        // 页面脚本的 `state.inflight` 就永远为真 —— 那个页面之后再扫多少段都不会再翻。
+        // （`launch(NonCancellable)` 的协程不挂在作用域的 Job 下：作用域已取消后到来的请求也照常回传。）
+        scope.launch(NonCancellable) {
             val out = withContext(Dispatchers.IO) { translator.translateBatch(texts, from, to) }
             onResult(id, to, out)
             onStatus(translator.engineState().pageStatus())
