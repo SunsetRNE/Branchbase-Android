@@ -234,6 +234,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1624 条 0 失败 1 skipped、
      `check-i18n.py --min-coverage 100` 通过。真机未验：返回键与焦点回归（TalkBack）。**只 +1**：不动 `versionName`。
 
+⑩ **长按二级菜单贴轨**（2026-12-14，versionCode 557，用户裁决「弹窗不再覆盖轨道」）：动作段的长按二级展开
+   （Git「推送」的 set-upstream / reset --hard origin / 合并远端分支 / 加深历史）从 M3 `DropdownMenu` 换成 556 的
+   根层弹窗卡 `RailOverlayCard`（贴轨、底对齐让位线）—— 独立窗口会从那一格往左上长出一整块白底，把 ③ 段与握柄全盖住。
+   条目内容与「不可用的项按下给原因、弹窗不关」逐字不变；开合走宿主的 `openPopup`（`RailOverlayId.secondary(actionId)`）。
+   容器里至此不再有任何 Material 菜单。
+   - 钉子：`SideRailWiringTest` 的「更多那一格不再挂 Material 菜单」改写成「容器里不再有任何 Material 菜单」。
+     规范：`side-rail-design.md` §4.1 / §6.2.1 ⑥ / §6.3。
+   - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1624 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3338,7 +3348,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：556 → 424）
+## 三、`versionCode` 流水（当前：557 → 424）
+
+- **557**：**长按二级菜单贴轨** —— 动作段的长按二级展开从 M3 `DropdownMenu` 换成 556 的根层弹窗卡 `RailOverlayCard`（贴轨、底对齐让位线），开合走宿主的 `openPopup`；容器里不再有任何 Material 菜单。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑩。
 
 - **556**：**弹窗基座与状态牌浮层贴轨** —— 侧栏弹窗不再用独立窗口的 Material 菜单，改成根层自绘、贴侧轨内侧的弹窗卡 `RailOverlayCard`（设置页风格的行）；状态牌浮层先换；弹窗开合上提为宿主持有的 `openPopup: String?`，返回键先收弹窗再退侧轨；`SideRail` 新增 `hostOverlay` 槽。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑨。
 

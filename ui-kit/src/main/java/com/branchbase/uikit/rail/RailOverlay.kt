@@ -111,9 +111,10 @@ enum class RailOverlayAnchor { Top, Bottom }
 object RailOverlayId {
     const val MORE: String = "more"
     const val STATUS: String = "status"
+    const val SECONDARY_PREFIX: String = "secondary:"
 
     /** 某枚动作的二级展开。 */
-    fun secondary(actionId: String): String = "secondary:$actionId"
+    fun secondary(actionId: String): String = SECONDARY_PREFIX + actionId
 }
 
 /** 弹窗卡的缩放原点 = **靠侧轨的那个角**（停右 = 右上 / 右下，停左镜像）。 */

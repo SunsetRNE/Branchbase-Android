@@ -601,16 +601,22 @@ class SideRailWiringTest {
         assertTrue("行首用带底色的图标牌（RailChip：功能色字形 + 同色 12% 底）", rowBody.contains("RailChip("))
     }
 
+    /**
+     * 容器里不再有任何 Material 菜单（557）。
+     *
+     * 侧栏的三枚弹窗 —— 状态牌浮层（556）、二级展开（557）、「更多」（492 起）—— 都是根层自绘的贴轨浮层；
+     * `DropdownMenu` 是独立窗口，从那一格往左上 / 右下长出一整块白底，把 ③ 段与握柄全盖住。
+     */
     @Test
-    fun `更多那一格不再挂 Material 菜单`() {
+    fun `容器里不再有任何 Material 菜单`() {
         val rail = code(containerPath)
         assertFalse(
-            "「更多」不再是 DropdownMenu（它从那一格往左上长出一整块白底，把 ③ 段与握柄全盖住）",
-            segment(rail, "private fun RailMoreCell(").contains("DropdownMenu("),
+            "容器里不许再有 DropdownMenu（三枚弹窗都是根层自绘的贴轨浮层）",
+            rail.contains("DropdownMenu("),
         )
         assertTrue(
-            "二级展开（长按）仍走 DropdownMenu —— 这次只改「更多」",
-            rail.contains("DropdownMenu(expanded = secondaryExpanded"),
+            "二级展开走根层弹窗卡（开合由宿主的 openPopup 持有）",
+            rail.contains("RailOverlayId.secondary(") && rail.contains("RailOverlayCard("),
         )
     }
 }

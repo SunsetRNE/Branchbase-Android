@@ -40,8 +40,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
@@ -363,6 +361,17 @@ fun SideRail(
     }
     val statusReveal = rememberRailReveal(visible = statusVisible, durationMs = railCellFadeMs())
 
+    // 二级展开（长按）：开合同样住在宿主（`RailOverlayId.secondary(actionId)`），内容画在根层的弹窗卡里。
+    val secondaryAction = actionLayout.slots.filterNotNull()
+        .firstOrNull { it.secondary.isNotEmpty() && RailOverlayId.secondary(it.id) == openPopup }
+    val secondaryVisible = secondaryAction != null && bodyVisible
+    LaunchedEffect(openPopup, secondaryVisible) {
+        if (openPopup?.startsWith(RailOverlayId.SECONDARY_PREFIX) == true && !secondaryVisible) {
+            onOpenPopupChange(null)
+        }
+    }
+    val secondaryReveal = rememberRailReveal(visible = secondaryVisible, durationMs = railCellFadeMs())
+
     // ── 不可用项的瞬时提示（点击必须有事发生，不做成静默的死按钮） ──
     // tick 作键：同一句原因连点两次也要重新计时（值不变时以 hint 作键不会重启 effect）
     var hint by remember { mutableStateOf<String?>(null) }
@@ -546,6 +555,8 @@ fun SideRail(
                     interactive = bodyVisible,
                     background = railBackground,
                     onUnavailable = { reason -> showHint(reason) },
+                    openPopup = openPopup,
+                    onOpenPopupChange = onOpenPopupChange,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -598,6 +609,40 @@ fun SideRail(
                             },
                             divider = item.lines.isNotEmpty(),
                             chevron = true,
+                        )
+                    }
+                }
+            }
+        }
+
+        // 二级展开（长按）：贴轨、底对齐让位线（动作在 ③ 段），不盖住侧轨本体。
+        if (secondaryVisible || secondaryReveal.composed) {
+            secondaryAction?.let { action ->
+                RailOverlayCard(
+                    geometry = geometry,
+                    anchor = RailOverlayAnchor.Bottom,
+                    paneTitle = action.secondaryLabel.ifBlank { action.label },
+                    onDismiss = { onOpenPopupChange(null) },
+                    interactive = secondaryVisible,
+                    onUnavailable = { reason -> showHint(reason) },
+                    modifier = Modifier.railBubbleLayer(
+                        secondaryReveal,
+                        geometry.transformOrigin(RailOverlayAnchor.Bottom),
+                    ),
+                ) {
+                    action.secondary.forEachIndexed { index, entry ->
+                        RailOverlayRow(
+                            icon = entry.icon,
+                            tone = entry.tone,
+                            name = entry.label,
+                            enabled = entry.enabled,
+                            unavailableReason = entry.unavailableReason,
+                            divider = index != 0,
+                            onClick = {
+                                onOpenPopupChange(null)
+                                entry.onClick()
+                            },
+                            onUnavailable = { reason -> showHint(reason) },
                         )
                     }
                 }
@@ -1011,10 +1056,11 @@ private fun RailBottomZone(
     interactive: Boolean,
     background: Color,
     onUnavailable: (String) -> Unit,
+    openPopup: String?,
+    onOpenPopupChange: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val freshState = rememberFreshIds(slots.mapNotNull { it?.id })
-    var secondaryFor by remember { mutableStateOf<String?>(null) }
     val scrollState = rememberScrollState()
     // 渐隐挂在 `verticalScroll` 外层（见 [RailTopZone] 的说明）
     Box(modifier.railScrollFade(scrollState, background), contentAlignment = Alignment.BottomCenter) {
@@ -1033,9 +1079,7 @@ private fun RailBottomZone(
                         batch = freshState.batch,
                         replay = !action.pinned && action.id in freshState.fresh,
                         interactive = interactive,
-                        secondaryExpanded = secondaryFor == action.id,
-                        onSecondaryOpen = { secondaryFor = action.id },
-                        onSecondaryDismiss = { secondaryFor = null },
+                        onSecondaryOpen = { onOpenPopupChange(RailOverlayId.secondary(action.id)) },
                         onUnavailable = { reason ->
                             onUnavailable(reason.ifBlank { action.label })
                         },
@@ -1054,7 +1098,12 @@ private fun RailBottomZone(
     }
 }
 
-/** 动作型按钮：无选中态；有二级展开的动作多一条长按（读屏走同一个长按动作）。 */
+/**
+ * 动作型按钮：无选中态；有二级展开的动作多一条长按（读屏走同一个长按动作）。
+ *
+ * 二级展开的内容画在根层的弹窗卡里（[RailOverlayCard]，贴轨、底对齐让位线），不在这一格上 ——
+ * `DropdownMenu` 是独立窗口，从这一格往左上长出来会把 ③ 段与握柄全盖住（557）。
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RailActionCell(
@@ -1063,9 +1112,7 @@ private fun RailActionCell(
     batch: Int,
     replay: Boolean,
     interactive: Boolean,
-    secondaryExpanded: Boolean,
     onSecondaryOpen: () -> Unit,
-    onSecondaryDismiss: () -> Unit,
     onUnavailable: (String) -> Unit,
 ) {
     val onActivate: () -> Unit = {
@@ -1099,19 +1146,7 @@ private fun RailActionCell(
             .railStaggeredCell(index = index, batch = batch, replay = replay)
             .railUnavailableReason(if (action.enabled) "" else action.unavailableReason),
         interaction = interaction,
-    ) {
-        if (action.secondary.isNotEmpty()) {
-            DropdownMenu(expanded = secondaryExpanded, onDismissRequest = onSecondaryDismiss) {
-                action.secondary.forEach { entry ->
-                    RailMenuEntry(
-                        entry = entry,
-                        onDismiss = onSecondaryDismiss,
-                        onUnavailable = { reason -> onUnavailable(reason.ifBlank { entry.label }) },
-                    )
-                }
-            }
-        }
-    }
+    )
 }
 
 /**
@@ -1274,35 +1309,6 @@ private fun RailMenuRow(
             overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-/** 二级展开（长按）菜单里的一项：不可用时不做成静默置灰，按下给原因。仍走 `DropdownMenu`（「更多」已换成 [RailMoreMenuHost]）。 */
-@Composable
-private fun RailMenuEntry(
-    entry: RailMoreEntry,
-    onDismiss: () -> Unit,
-    onUnavailable: (String) -> Unit,
-) {
-    DropdownMenuItem(
-        text = { Text(entry.label) },
-        leadingIcon = {
-            Icon(
-                entry.icon,
-                contentDescription = null,
-                tint = if (entry.enabled) entry.tone.color() else Primer.Gray500,
-                modifier = Modifier.size(RailIconSize),
-            )
-        },
-        onClick = {
-            if (entry.enabled) {
-                onDismiss()
-                entry.onClick()
-            } else {
-                onUnavailable(entry.unavailableReason)
-            }
-        },
-        modifier = Modifier.railUnavailableReason(if (entry.enabled) "" else entry.unavailableReason),
-    )
 }
 
 // ───────────────────────── ① 握柄（居中固定，逐档返回） ─────────────────────────
