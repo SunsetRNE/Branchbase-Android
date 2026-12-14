@@ -88,6 +88,28 @@ class TranslateCoreScriptTest {
         )
     }
 
+    /**
+     * 583：批次间隙不许闪「已完成」。
+     *
+     * 两批之间（`BATCH_GAP_MS`）`inflight` 与 `busy` 都是 false，但队列还压着下一批 ——
+     * `deriveStatus` 不看队列就会报 `done`，侧栏的「翻译中」闪一下。
+     */
+    @Test
+    fun `批次间隙不闪已完成`() {
+        val js = coreScript()
+        val at = js.indexOf("function deriveStatus()")
+        assertTrue("找不到 deriveStatus", at >= 0)
+        val body = js.substring(at, js.indexOf("\n  }", at))
+        assertTrue(
+            "「翻译中」的条件要带上队列非空",
+            body.contains("state.busy || state.inflight || (state.queue && state.queue.length)"),
+        )
+        assertTrue(
+            "「翻译中」排在失败态之后、done 之前",
+            body.indexOf("return 'translating'") > body.indexOf("if (state.failed)"),
+        )
+    }
+
     @Test
     fun `中英两向仍走原判定`() {
         val js = coreScript()

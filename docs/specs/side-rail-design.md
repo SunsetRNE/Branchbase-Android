@@ -1374,7 +1374,8 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
 「滚进视口」；`ReadmeWebView` 按 `onGloballyPositioned` + 根视图高算出可见带，经 `viewport` 命令下发，脚本 `inViewport`
 读这一条，原生没下发时按「整篇都算可见」）、
 **582：页面脚本按代数丢弃过期的在途批次**（关翻译 / 清空 / 换目标语言时 `bumpGen()`：队列清空、`inflight` 置回 false；
-批次回来时 `gen` 对不上就整批丢弃 —— 否则清空后译文又长回来、换语言后插进旧语言的译文、关掉后还冒译文）、与
+批次回来时 `gen` 对不上就整批丢弃 —— 否则清空后译文又长回来、换语言后插进旧语言的译文、关掉后还冒译文）、
+**583：`deriveStatus` 的「翻译中」带上队列非空**（批次间隙里 `inflight` 与 `busy` 都是 false，不看队列就会在两批之间闪一下「已完成」）、与
 `LaunchedEffect(availableIds) { onStageChange(railAfterDeclarationChange(stage, availableIds)) }`（**577**：判据从「声明」换成「可用」）、
 `bottomReserved = LocalFloatingBarReservedHeight.current`（根层那份）、`onLog` → `Logger.ui(…, SIDE_RAIL_LOG_TAG)`、
 **559 起** `hostOverlay = { geometry -> GitRailOverlays(gitRailHost, geometry) }`（Git 的根层覆盖物经容器的槽画在正文之上，§2.6 末段）、

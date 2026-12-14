@@ -456,6 +456,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      `check-i18n.py --min-coverage 100` 通过；另用一次性 node 脚本驱动真实的 `01-core.js` 验过基线落地 / 换代丢批 /
      新一代立刻发这十条。真机未验。**只 +1**：不动 `versionName`。
 
+㊱ **批次间隙不再闪「已完成」**（2026-12-14，versionCode 583）：两批之间（`BATCH_GAP_MS`）`inflight` 与 `busy` 都是 false，
+   但队列还压着下一批 —— `deriveStatus` 不看队列就会报 `done`，侧栏的「翻译中」闪一下。现在「翻译中」的条件带上队列非空。
+   - 钉子：`TranslateCoreScriptTest` 新增「批次间隙不闪已完成」。规范：`side-rail-design.md` §6.2.1 ⑦。
+   - 验证：`:translate:testDebugUnitTest` 215 条、`:app:testStandardDebugUnitTest` 1638 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过；另用一次性 node 脚本驱动真实的 `01-core.js` 验过发批中 / 间隙 / 清空 / 失败态五条。
+     真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3560,7 +3567,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：582 → 424）
+## 三、`versionCode` 流水（当前：583 → 424）
+
+- **583**：**批次间隙不再闪「已完成」** —— `deriveStatus` 的「翻译中」带上队列非空。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㊱。
 
 - **582**：**关翻译 / 清空 / 换目标语言不再让在途批次落地** —— 脚本按代数丢弃过期的在途批次。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉟。
 

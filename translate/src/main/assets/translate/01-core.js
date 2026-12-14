@@ -297,7 +297,9 @@
     if (state.engine === 'model') return 'model';
     if (state.engine === 'paused') return 'paused';
     if (state.failed) return 'failed';
-    if (state.busy || state.inflight) return 'translating';
+    // 583：批次间隙（`setTimeout(pump, BATCH_GAP_MS)`）里 `inflight` 与 `busy` 都是 false，但队列还压着下一批 ——
+    // 不看队列就会在两批之间闪一下「已完成」
+    if (state.busy || state.inflight || (state.queue && state.queue.length)) return 'translating';
     return state.count > 0 ? 'done' : 'idle';
   }
 
