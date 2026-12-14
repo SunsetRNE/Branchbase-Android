@@ -16,6 +16,8 @@ import org.junit.Test
  * | 1 | 登出卡接在顶栏右侧动作槽 | 位置是用户要求的一部分（右上角，不是面板里） |
  * | 2 | 登出卡传了 `hint` | 长按 = 「退出当前登录账号」提示 |
  * | 3 | 提示气泡只有一份实现 | 浮层小卡与 `HintTooltip` 共用锚点，不许自己再开窗口 |
+ * | 4 | 登出卡只打开确认框，不直接执行 | 破坏性动作必须过确认（规范 §7.2） |
+ * | 5 | 确认框给两条出路 | 「退出当前账号」与「切换账号」都在，且切换落到账号页 |
  */
 class ProfileLogoutWiringTest {
 
@@ -69,5 +71,38 @@ class ProfileLogoutWiringTest {
         val hint = source(hintPath)
         assertTrue("气泡必须交给根层宿主", hint.contains("LocalBubbleHost.current"))
         assertTrue("锚点必须上报自己在窗口里的包围盒", hint.contains("boundsInWindow()"))
+    }
+
+    // ── ④ 登出卡只打开确认框 ─────────────────────────────────────────────
+
+    @Test
+    fun `登出卡只打开确认框不直接执行`() {
+        val body = logoutButton()
+        assertFalse("登出卡里直接调用了 onLogout()：破坏性动作必须过确认框", body.contains("onLogout()"))
+        assertTrue("登出卡的 onClick 必须只把动作交给调用方（由它打开确认框）", body.contains("onClick()"))
+    }
+
+    // ── ⑤ 确认框的两条出路 ───────────────────────────────────────────────
+
+    @Test
+    fun `确认框给出两条出路`() {
+        val src = source(profilePath)
+        val start = src.indexOf("private fun ProfileLogoutDialog(")
+        assertTrue("找不到 ProfileLogoutDialog（锚点写歪了）", start >= 0)
+        val body = src.substring(start, src.indexOf("\n}\n", start))
+        assertTrue("确认按钮必须是「退出当前账号」", body.contains("R.string.action_sign_out_current"))
+        assertTrue("另一条出路必须是「切换账号」", body.contains("R.string.action_switch_account"))
+        assertTrue("正文必须写清后果（与设置页同一份文案）", body.contains("R.string.confirm_sign_out_body"))
+        assertFalse("确认框自己不许执行登出：它只上报，执行在宿主给的回调里", body.contains("onLogout()"))
+    }
+
+    @Test
+    fun `切换账号落到账号页`() {
+        val src = source(profilePath)
+        val at = src.indexOf("if (confirmLogout) {")
+        assertTrue("找不到确认框的接线（锚点写歪了）", at >= 0)
+        val wiring = src.substring(at, src.indexOf("\n            }\n", at))
+        assertTrue("「切换账号」必须打开账号页（账号切换页）", wiring.contains("openSubPage(SubPage.Accounts)"))
+        assertTrue("「退出当前账号」才走宿主的 onLogout", wiring.contains("onLogout()"))
     }
 }

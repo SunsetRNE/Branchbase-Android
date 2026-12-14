@@ -296,6 +296,8 @@
     <string name="label_draft">Borrador</string>
     <string name="action_ok">Aceptar</string>
     <string name="action_sign_out_alt">Cerrar sesión</string>
+    <string name="action_switch_account">Cambiar de cuenta</string>
+    <string name="action_sign_out_current">Cerrar sesión en esta cuenta</string>
     <string name="hint_sign_out_current_account">Cerrar sesión de la cuenta actual</string>
     <string name="label_unknown_user">Usuario desconocido</string>
     <string name="action_sign_in">Iniciar sesión</string>

@@ -296,6 +296,8 @@
     <string name="label_draft">Draf</string>
     <string name="action_ok">OK</string>
     <string name="action_sign_out_alt">Keluar</string>
+    <string name="action_switch_account">Beralih akun</string>
+    <string name="action_sign_out_current">Keluar dari akun ini</string>
     <string name="hint_sign_out_current_account">Keluar dari akun yang sedang login</string>
     <string name="label_unknown_user">Pengguna tidak dikenal</string>
     <string name="action_sign_in">Masuk</string>

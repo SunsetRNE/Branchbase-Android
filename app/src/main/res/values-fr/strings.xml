@@ -296,6 +296,8 @@
     <string name="label_draft">Brouillon</string>
     <string name="action_ok">OK</string>
     <string name="action_sign_out_alt">Se déconnecter</string>
+    <string name="action_switch_account">Changer de compte</string>
+    <string name="action_sign_out_current">Se déconnecter de ce compte</string>
     <string name="hint_sign_out_current_account">Se déconnecter du compte actuel</string>
     <string name="label_unknown_user">Utilisateur inconnu</string>
     <string name="action_sign_in">Se connecter</string>

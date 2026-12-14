@@ -296,6 +296,8 @@
     <string name="label_draft">下書き</string>
     <string name="action_ok">OK</string>
     <string name="action_sign_out_alt">ログアウト</string>
+    <string name="action_switch_account">アカウントを切り替え</string>
+    <string name="action_sign_out_current">このアカウントからログアウト</string>
     <string name="hint_sign_out_current_account">現在ログイン中のアカウントからログアウト</string>
     <string name="label_unknown_user">不明なユーザー</string>
     <string name="action_sign_in">ログイン</string>

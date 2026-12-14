@@ -52,8 +52,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -352,6 +354,9 @@ fun ProfileScreen(
 
     val subPage: SubPage? = subPageStack.current
 
+    // 右上角登出卡的二次确认：点一下**只开确认框**，不直接执行（破坏性动作必须过确认）。
+    var confirmLogout by remember { mutableStateOf(false) }
+
     // 唯一路由：子页栈（depth>0）或主页三 Tab（depth=0）。
     // 原来是 `if (currentSubPage != null) { when(...); return }` —— 状态一变整棵树换掉、无过渡；
     // 现在交给 PageSwitcher：进子页从右滑入、返回向右滑出，主页三个 Tab 之间淡入淡出。
@@ -448,7 +453,7 @@ fun ProfileScreen(
                             onBack = onBack,
                             backLabel = stringResource(R.string.action_back),
                             // 登出：右上角的浮层图标卡（与返回卡同一套卡面），不再住在 More 面板里
-                            actions = { ProfileLogoutButton(onLogout) },
+                            actions = { ProfileLogoutButton(onClick = { confirmLogout = true }) },
                         )
 
                         // 内容（随底部气泡导航栏切换，weight 占据剩余空间）。
@@ -488,6 +493,22 @@ fun ProfileScreen(
                         }
                     }
                 }
+            }
+
+            // 登出的二级确认（放在切换器外面：它是主页右上角那颗卡的确认框，不属于任何一页的内容）。
+            if (confirmLogout) {
+                ProfileLogoutDialog(
+                    login = login,
+                    onDismiss = { confirmLogout = false },
+                    onSignOut = {
+                        confirmLogout = false
+                        onLogout()
+                    },
+                    onSwitchAccount = {
+                        confirmLogout = false
+                        openSubPage(SubPage.Accounts)
+                    },
+                )
             }
         }
     }
@@ -3391,18 +3412,18 @@ private fun profileMoreItems(
  * [CardShadowLevel.Subtle]），只是图标换成危险色的登出图标 —— 它是破坏性动作，用红色标出来，
  * 不跟「编辑资料」那种中性动作混成同一个颜色。
  *
- * 行为与原先在 More 面板里一致：点一下直接走宿主给的 [onLogout]（面板里那一项也没有二次确认）。
+ * 点一下**只开确认框**（[ProfileLogoutDialog]），不直接执行 —— 破坏性动作必须过确认。
  * 「设置」页底部的登出行仍保留它自己的确认框（规范 §7.2），两处互不影响。
  *
  * 长按出提示气泡「退出当前登录账号」：图标没有文字，光看一枚红色「出门」图标不一定知道它动的是哪个账号；
  * 按住只出提示、不触发动作（`FloatingCardButton` 的 `hint` 语义）。
  */
 @Composable
-private fun ProfileLogoutButton(onLogout: () -> Unit) {
+private fun ProfileLogoutButton(onClick: () -> Unit) {
     FloatingCardButton(
         onClick = {
-            Logger.ui("登出", "Compose")
-            onLogout()
+            Logger.ui("打开登出确认框", "Compose")
+            onClick()
         },
         modifier = Modifier.size(FloatCardRowHeight),
         shape = FloatCardShape,
@@ -3417,6 +3438,50 @@ private fun ProfileLogoutButton(onLogout: () -> Unit) {
             modifier = Modifier.size(18.dp),
         )
     }
+}
+
+/**
+ * 登出卡的二级确认框：两条出路 —— 直接退出当前账号，或去账号页切换账号。
+ *
+ * 标题 = 动词 + 对象名、正文三条（会发生什么 / 影响范围 / 能否撤销）与设置页那一只**同一份文案**
+ * （`confirm_sign_out_title` / `confirm_sign_out_body`，规范 §7.2 / §7.3）。
+ * 确认按钮写动词「退出当前账号」并用危险色；另一枚不是「取消」而是「切换账号」——
+ * 不少人点登出其实是想换一个账号，直接退出去得重新授权一次。取消仍是点框外 / 返回键（[onDismiss]）。
+ */
+@Composable
+private fun ProfileLogoutDialog(
+    login: String,
+    onDismiss: () -> Unit,
+    onSignOut: () -> Unit,
+    onSwitchAccount: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (login.isNotBlank()) stringResource(R.string.confirm_sign_out_title, login) else stringResource(R.string.action_sign_out),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Primer.TextPrimary,
+            )
+        },
+        text = {
+            Text(
+                stringResource(R.string.confirm_sign_out_body),
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = Primer.TextSecondary,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onSignOut) {
+                Text(stringResource(R.string.action_sign_out_current), color = Primer.DangerText)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onSwitchAccount) { Text(stringResource(R.string.action_switch_account)) }
+        },
+    )
 }
 
 /**

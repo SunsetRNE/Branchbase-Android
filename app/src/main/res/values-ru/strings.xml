@@ -296,6 +296,8 @@
     <string name="label_draft">Черновик</string>
     <string name="action_ok">ОК</string>
     <string name="action_sign_out_alt">Выйти</string>
+    <string name="action_switch_account">Сменить аккаунт</string>
+    <string name="action_sign_out_current">Выйти из этого аккаунта</string>
     <string name="hint_sign_out_current_account">Выйти из текущего аккаунта</string>
     <string name="label_unknown_user">Неизвестный пользователь</string>
     <string name="action_sign_in">Войти</string>

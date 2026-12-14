@@ -459,6 +459,25 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：本机 `:app:testStandardDebugUnitTest` **1616 条 0 失败**（1613 + 新增 3）、
    `:ui-kit:testDebugUnitTest` **106 条 0 失败**。真机未复验长按提示。
 
+㉝ **登出卡点击改走二级确认框：退出当前账号 / 切换账号**（2026-12-14，versionCode 551，
+   用户要求「点击退出有一个二级弹窗，确认直接退出当前账号或切换账号，跳转到账号切换页」）：
+   ① 为什么：549 / 550 之后登出卡点一下就直接执行，而它在右上角、又是一枚 32dp 的小图标，比原先埋在面板末尾
+      更容易被误触；而且不少人点登出其实是想换一个账号 —— 直接退出去得重新授权一次。
+   ② 怎么接：`ProfileLogoutButton` 不再接 `onLogout`，点击只交给调用方；个人页持 `confirmLogout` 状态，
+      点一下只置 true。`ProfileLogoutDialog` 是 `AlertDialog`：标题 `confirm_sign_out_title`（动词 + 对象名）、
+      正文 `confirm_sign_out_body`（会发生什么 / 影响范围 / 能否撤销）—— 与设置页那一只**同一份文案**
+      （规范 §7.2 / §7.3）；确认按钮「退出当前账号」用 `Primer.DangerText`，另一枚是「切换账号」而不是「取消」，
+      取消仍是点框外 / 返回键。
+   ③ 两条出路：「退出当前账号」→ 关框后走宿主 `onLogout()`；「切换账号」→ 关框后
+      `openSubPage(SubPage.Accounts)`（账号管理页，列表里可「切换到此账号」/「添加账号」）。
+      确认框放在 `PageSwitcher` 外面 —— 它属于主页那颗卡，不属于任何一页的内容。
+   ④ 文案：`action_sign_out_current`（退出当前账号）/ `action_switch_account`（切换账号），10 个 locale 全覆盖；
+      繁体把 550 的 `hint_sign_out_current_account` 从「退出…」对齐成「登出目前登入的帳號」（与
+      `confirm_sign_out_title` 的「登出 %1$s」一致）。`tools/i18n/check-i18n.py --min-coverage 100` 通过。
+   ⑤ 钉子：`ProfileLogoutWiringTest` +3（登出卡不许直接调 `onLogout()` / 确认框两条出路都在且自己不执行 /
+      「切换账号」必须落到 `SubPage.Accounts`）。
+   验证：本机 `:app:testStandardDebugUnitTest` **1619 条 0 失败**（1616 + 新增 3）。真机未复验弹窗。
+
 ㉑ **正式版流水线换成波次图**（2026-12-14，versionCode 539）：Beta 新图连续两轮绿（首轮 + 同一提交重跑）之后，
    `build-release.yml` 照搬同一套图：`1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×5` →
    `3 pkg ×5` → `4 publish`。正式版特有的没动：release 腿的 keystore 注入、签名文件、源码包、锚定上一个正式版标签的
@@ -3221,7 +3240,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：550 → 424）
+## 三、`versionCode` 流水（当前：551 → 424）
+
+- **551**：**登出卡点击改走二级确认框（退出当前账号 / 切换账号）** —— 点一下只开 `ProfileLogoutDialog`：
+  「退出当前账号」走宿主 `onLogout()`，「切换账号」落到账号管理页（`SubPage.Accounts`）。文案 10 个 locale 全覆盖。
+  **只 +1**：不动 `versionName`。见 §二 2.1.5 ㉝。
 
 - **550**：**登出卡长按出提示「退出当前登录账号」** —— `FloatingCardButton` 新增可选 `hint`（长按只出提示、
   不触发动作），气泡与 `HintTooltip` 共用同一份锚点状态 `HintAnchor`；文案 `hint_sign_out_current_account`

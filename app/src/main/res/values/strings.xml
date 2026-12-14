@@ -329,6 +329,8 @@
     <string name="label_draft">草稿</string>
     <string name="action_ok">确定</string>
     <string name="action_sign_out_alt">登出</string>
+    <string name="action_switch_account">切换账号</string>
+    <string name="action_sign_out_current">退出当前账号</string>
     <string name="hint_sign_out_current_account">退出当前登录账号</string>
     <string name="label_unknown_user">未知用户</string>
     <string name="action_sign_in">登录</string>

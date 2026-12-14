@@ -318,6 +318,8 @@
     <string name="label_draft">Draft</string>
     <string name="action_ok">OK</string>
     <string name="action_sign_out_alt">Sign out</string>
+    <string name="action_switch_account">Switch account</string>
+    <string name="action_sign_out_current">Sign out of this account</string>
     <string name="hint_sign_out_current_account">Sign out of the current account</string>
     <string name="label_unknown_user">Unknown user</string>
     <string name="action_sign_in">Sign in</string>
