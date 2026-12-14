@@ -131,8 +131,8 @@ fun SideRailHost(
             gitRailHost.consumeDeepLink()?.let { pendingDeepLink = it.componentId }
         }
 
-        // 声明变化 → 选中组件不再声明的那一枚收起（条件件消失时组件页必须跟着收起，§3.5）。
-        val declaredIds = contributions.flatMap { it.components }.map { it.id }.toSet()
+        // 声明变化 → 选中组件不再可用的那一枚收起（条件件消失、或组件变置灰时组件页必须跟着收起，§3.5）。
+        // 577：判据从「声明」换成「可用」—— 484 起组件恒声明、置灰不消失，按声明判就永远收不起来。
         val availableIds = contributions.flatMap { it.components }.filter { it.available }.map { it.id }.toSet()
         LaunchedEffect(pendingDeepLink, availableIds) {
             val want = pendingDeepLink ?: return@LaunchedEffect
@@ -141,9 +141,9 @@ fun SideRailHost(
                 pendingDeepLink = null
             }
         }
-        LaunchedEffect(declaredIds) {
+        LaunchedEffect(availableIds) {
             // 深链接在途的那一帧不参与收敛（否则会把刚要开的组件页收掉）。
-            if (pendingDeepLink == null) stage = railAfterDeclarationChange(stage, declaredIds)
+            if (pendingDeepLink == null) stage = railAfterDeclarationChange(stage, availableIds)
         }
 
         // 页面（仓库页 / 文件页）经它把 Git 上下文报给宿主；拿不到时页面不报 = 侧栏不在场。

@@ -428,6 +428,8 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
   本地仓库不存在 → `state_local_repo_missing`（§5.1 / §5.2）。
 - **条件件消失时组件页必须跟着收起**：否则会出现「页面上已经没有图片了，看图组件页还开着」——
   侧栏说谎（与 §4.1「外部关闭必须同步清掉选中态」是同一条底线）。
+  **577：判据是「可用」** —— 484 起组件恒声明、置灰不消失，组件**变置灰**（功能关掉 / 切走提交模式）时
+  正开着的组件页同样收起；按「声明」判就永远收不起来。
 - **组件段为空**（这一页什么组件都不声明）：侧栏本体**仍然出现**（固定件与动作段还在：翻译的「本页翻译」开关、
   Git 的状态牌与动作都必须留着），组件段那截留白。**不因为组件段为空就整条侧栏消失** ——
   「侧栏是否存在」只由宿主决定（**484：翻译 `pageBound && pageActive`；Git `host.page != null && page.active`**，
@@ -1148,8 +1150,9 @@ fun railSelect(stage: RailStage, componentId: String): RailStage
 //   Expanded→Sheet(c)；Sheet(c) 再点同一枚→Expanded；Sheet(c′)/SubSheet(c′,·)→Sheet(c)（选中态换到 c）
 fun railOpenSub(stage: RailStage, subId: String): RailStage      // Sheet(c)→SubSheet(c, subId)；父组件保持选中
 fun railCloseSheet(stage: RailStage): RailStage      // 外部关闭（遮罩 / 收起 / 页面切换）统一入口：Sheet/SubSheet→Expanded
-fun railAfterDeclarationChange(stage: RailStage, declared: Set<String>): RailStage
-//   Sheet(c)/SubSheet(c,·) 且 c ∉ declared → Expanded；否则原样（只清自己那一枚，不误清另一宿主开着的组件页）
+fun railAfterDeclarationChange(stage: RailStage, available: Set<String>): RailStage
+//   Sheet(c)/SubSheet(c,·) 且 c ∉ available → Expanded；否则原样（只清自己那一枚，不误清另一宿主开着的组件页）
+//   577：调用方传的是**可用**的组件 id（不再声明、声明着但置灰，都算不可用）
 fun selectedComponentOf(stage: RailStage): String?  // 派生值，不是独立 state
 fun railDirection(from: RailStage, to: RailStage): Int   // +1 / -1 / 0（与 panelDirection 同形但不共用）
 fun railStageLogName(stage: RailStage): String       // 稳定、与界面语言无关（照 gitPanelStageLogName）
@@ -1363,7 +1366,7 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
 **572：可见区间由原生下发**（WebView 的高度 = 整篇内容高度，页面自己的视口就是整篇，`IntersectionObserver` 观察不到
 「滚进视口」；`ReadmeWebView` 按 `onGloballyPositioned` + 根视图高算出可见带，经 `viewport` 命令下发，脚本 `inViewport`
 读这一条，原生没下发时按「整篇都算可见」）、与
-`LaunchedEffect(declaredIds) { onStageChange(railAfterDeclarationChange(stage, declaredIds)) }`、
+`LaunchedEffect(availableIds) { onStageChange(railAfterDeclarationChange(stage, availableIds)) }`（**577**：判据从「声明」换成「可用」）、
 `bottomReserved = LocalFloatingBarReservedHeight.current`（根层那份）、`onLog` → `Logger.ui(…, SIDE_RAIL_LOG_TAG)`、
 **559 起** `hostOverlay = { geometry -> GitRailOverlays(gitRailHost, geometry) }`（Git 的根层覆盖物经容器的槽画在正文之上，§2.6 末段）、
 **560 起** `modalOpen = gitRailHost.modalOpen`（Git 模态弹窗开着时容器这一层让出读屏与焦点）与

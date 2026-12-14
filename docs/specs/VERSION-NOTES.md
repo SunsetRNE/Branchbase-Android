@@ -413,6 +413,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1634 条 0 失败 1 skipped、
      `check-i18n.py --min-coverage 100` 通过。真机未验（大字体档下只核了换算）。**只 +1**：不动 `versionName`。
 
+㉚ **组件变置灰时已开的组件页跟着收起**（2026-12-14，versionCode 577）：容器与根层宿主的归一判据原先是「组件还在不在声明里」——
+   484 起组件恒声明、置灰不消失，于是组件页会停在一枚已经置灰的组件上（翻译关掉后「数据」组件页还开着、
+   切走提交模式后「工作区」组件页还开着）。现在两边都按**可用**归一：正开着的组件不可用 → 收起回展开态，子页同理。
+   根层宿主在深链接在途的那一帧仍不参与收敛。
+   - 钉子：`SideRailWiringTest` 的「页面切换与声明变化都会收起」改成按 `availableIds` / `available` 钉。
+     规范：`side-rail-design.md` §3.5 / §6.2.1 ⑦。
+   - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1634 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3517,7 +3526,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：576 → 424）
+## 三、`versionCode` 流水（当前：577 → 424）
+
+- **577**：**组件变置灰时已开的组件页跟着收起** —— 归一判据从「声明」换成「可用」。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉚。
 
 - **576**：**状态牌角标不再随字体放大** —— 字号固定 9 dp，按 `fontScale` 反算成 sp。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉙。
 

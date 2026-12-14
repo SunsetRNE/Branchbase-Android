@@ -203,8 +203,16 @@ class SideRailWiringTest {
                 host.contains("stage = RailStage.Sheet(want)"),
         )
         assertTrue(
-            "选中组件不再声明时要收起（条件件消失时组件页必须跟着收起）",
-            host.contains("railAfterDeclarationChange(stage, declaredIds)"),
+            "选中组件不再可用时要收起（条件件消失、或组件变置灰时组件页必须跟着收起，577）",
+            host.contains("railAfterDeclarationChange(stage, availableIds)") &&
+                !host.contains("declaredIds"),
+        )
+        // 容器自己也按「可用」归一（它不知道深链接在不在途）：判据同样是 available，不是「声明」
+        val rail = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt")
+        assertTrue(
+            "容器的归一判据是可用组件",
+            rail.contains("contributions.flatMap { it.components }.filter { it.available }.map { it.id }.toSet()") &&
+                rail.contains("railAfterDeclarationChange(stage, available)"),
         )
     }
 

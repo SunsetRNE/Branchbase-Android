@@ -114,15 +114,18 @@ fun railCloseSheet(stage: RailStage): RailStage = when (stage) {
 }
 
 /**
- * 声明变化后的归一：正开着的组件**不再被声明** → 收起组件页（否则「页面上已经没有图片了，
+ * 声明变化后的归一：正开着的组件**不再可用** → 收起组件页（否则「页面上已经没有图片了，
  * 看图组件页还开着」就是侧栏在说谎）。
  *
  * **只清自己那一枚**：另一个宿主正开着的组件页不受影响（共存时一方缺席不误清另一方）。
  * 子页的 `subId` 不参与判定 —— 契约只按组件 `id` 归一。
+ *
+ * 577：调用方传的是**可用**的组件 id —— 484 起组件恒声明、置灰不消失，
+ * 「不再声明」与「声明着但置灰」都算不可用。
  */
-fun railAfterDeclarationChange(stage: RailStage, declared: Set<String>): RailStage = when {
-    stage is RailStage.Sheet && stage.componentId !in declared -> RailStage.Expanded
-    stage is RailStage.SubSheet && stage.componentId !in declared -> RailStage.Expanded
+fun railAfterDeclarationChange(stage: RailStage, available: Set<String>): RailStage = when {
+    stage is RailStage.Sheet && stage.componentId !in available -> RailStage.Expanded
+    stage is RailStage.SubSheet && stage.componentId !in available -> RailStage.Expanded
     else -> stage
 }
 

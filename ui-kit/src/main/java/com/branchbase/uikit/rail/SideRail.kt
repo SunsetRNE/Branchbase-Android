@@ -268,12 +268,15 @@ fun SideRail(
     hostOverlay: @Composable BoxScope.(RailOverlayGeometry) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    // 防御性归一：选中的组件已不在声明里 → 收起组件页（宿主只管页面切换、返回键、让位与日志）
-    val declared = remember(contributions) {
-        contributions.flatMap { it.components }.map { it.id }.toSet()
+    // 防御性归一：选中的组件**已不可用** → 收起组件页（宿主只管页面切换、返回键、让位与日志）。
+    //
+    // 577：484 起组件恒声明、置灰不消失（「不再声明」与「声明着但置灰」都算不可用）——
+    // 判据从「声明」换成「可用」，否则组件页会停在一枚已经置灰的组件上。
+    val available = remember(contributions) {
+        contributions.flatMap { it.components }.filter { it.available }.map { it.id }.toSet()
     }
-    LaunchedEffect(declared, stage) {
-        val next = railAfterDeclarationChange(stage, declared)
+    LaunchedEffect(available, stage) {
+        val next = railAfterDeclarationChange(stage, available)
         if (next != stage) onStageChange(next)
     }
     if (contributions.isEmpty()) return
