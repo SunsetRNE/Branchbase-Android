@@ -350,6 +350,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`GitWorkbenchWiringTest` 新增「推拉在途被取消时任务中心仍记真实结果」。规范：`side-rail-design.md` §6.2.1 ⑦。
    - 验证：`:app:testStandardDebugUnitTest` 1629 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+㉒ **文件页加载完成后「编辑」出口出现**（2026-12-14，versionCode 569）：宿主只在页面摘要变了时才换 `page`，而摘要里
+   此前只有声明字段、没有可空回调 —— 文件页要等加载完成才接上 `onEditFile`，摘要没变，宿主手里的那一份还是
+   `null`，「更多」里的「编辑」**永远不出现**。现在摘要纳入可空回调的存在性（编辑 / 分支切换 / 合并 / 加深 / 撤销 /
+   上游 / 冲突两枚 / 两个 diff 出口）。
+   - 钉子：`GitWorkbenchWiringTest` 的「上报只在摘要变了时才写 state」那条加摘要的两条。规范：`side-rail-design.md` §6.2.1 ⑦。
+   - 验证：`:app:testStandardDebugUnitTest` 1629 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3454,7 +3461,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：568 → 424）
+## 三、`versionCode` 流水（当前：569 → 424）
+
+- **569**：**文件页加载完成后「编辑」出口出现** —— 页面摘要纳入可空回调的存在性（此前摘要不变，宿主不换 `page`，「编辑」永远不出现）。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉒。
 
 - **568**：**直推在途换页任务不再卡在运行中** —— 推拉的引擎调用与任务收尾走 `NonCancellable`（任务中心记真实结果），界面反馈由 `cancelled` 闸门挡。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉑。
 

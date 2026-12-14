@@ -668,6 +668,13 @@ class GitWorkbenchWiringTest {
             hostFile.contains("internal var latestPage: GitRailPage? = null") && hostFile.contains("@Volatile"),
         )
         assertTrue("页面模型要有摘要", hostFile.contains("internal fun digest(): String"))
+        // 569：可空回调的存在性要进摘要 —— 文件页加载完成后才接上「编辑」出口，否则那一行永远不出现
+        val digestAt = hostFile.indexOf("internal fun digest(): String")
+        val digestBody = hostFile.substring(digestAt, hostFile.indexOf("\n    }", digestAt))
+        assertTrue(
+            "摘要要纳入可空回调的存在性",
+            digestBody.contains("onEditFile != null") && digestBody.contains("onOpenBranchSwitch != null"),
+        )
         val contrib = source("src/main/java/com/branchbase/ui/repository/GitRailContribution.kt")
         assertTrue("回调在调用时从最新上下文取", contrib.contains("host.latestPage?.let(block)"))
         assertFalse(

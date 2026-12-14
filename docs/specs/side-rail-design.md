@@ -1351,7 +1351,8 @@ enum class RailEvent { Expand, Collapse, SheetOpen, SheetClose, SheetSwitch, Sub
 **567：提交模式带进程级修订号**（`CommitModeStore.revision`，保存时自增；仓库页 / 文件页 / 设置页按它重读 ——
 此前文件页的选择器改完模式，回到仓库页时侧栏还按旧模式亮着或置灰着）、
 **568：推拉的引擎调用与任务收尾走 `NonCancellable`**（引擎是阻塞调用、停不下来；协程一取消，任务中心那条就永远停在
-「运行中」—— 现在任务中心记真实结果，提示条与页面回调由 `cancelled` 闸门挡）、与
+「运行中」—— 现在任务中心记真实结果，提示条与页面回调由 `cancelled` 闸门挡）、
+**569：页面的摘要纳入可空回调的存在性**（文件页加载完成后才接上「编辑」出口；摘要里没有它，宿主就不换 `page`，那一行永远不出现）、与
 `LaunchedEffect(declaredIds) { onStageChange(railAfterDeclarationChange(stage, declaredIds)) }`、
 `bottomReserved = LocalFloatingBarReservedHeight.current`（根层那份）、`onLog` → `Logger.ui(…, SIDE_RAIL_LOG_TAG)`、
 **559 起** `hostOverlay = { geometry -> GitRailOverlays(gitRailHost, geometry) }`（Git 的根层覆盖物经容器的槽画在正文之上，§2.6 末段）、

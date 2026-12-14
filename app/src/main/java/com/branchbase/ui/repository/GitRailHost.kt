@@ -95,6 +95,11 @@ internal class GitRailPage(
         active.toString(), openGitPanel.toString(), refreshTick.toString(),
         viewerRelation?.toString().orEmpty(), repoInfo?.toString().orEmpty(),
         upstream?.toString().orEmpty(), defaultBranch, otherBranch.orEmpty(),
+        // 569：可空回调的**存在性**（不是闭包本身）。文件页加载完成后才接上「编辑」出口 ——
+        // 摘要里没有它，宿主就不换 `page`，那一行永远不出现。
+        onOpenBranchSwitch != null, onOpenDiff != null, onOpenCommitDiff != null,
+        onMerge != null, onResumeMerge != null, onAbortMerge != null,
+        onUndo != null, onUpstream != null, onDeepen != null, onEditFile != null,
     ).joinToString("|")
 }
 
