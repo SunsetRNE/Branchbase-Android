@@ -3,7 +3,11 @@
      **B2 已落地**（2026-12-14 / versionCode 542：`:translate` 的 `TranslateBackend` 注册表 + `RoutingTranslateEngine` +
      `NOT_READY` / `model` 状态字 + 探测经路由 + 侧栏与设置页按注册表渲染；标准版仍只有网络两档）、
      **B3 第一刀已落地**（2026-12-14 / versionCode 543：`:translate-onnx` 模块核心 —— 分词 / 解码 / 推理 / 模型仓库 / 后端条目；
-     flavor、源集、注册表与 CI 腿是第二刀）；B3 余下与 B4–B5 未落地。
+     flavor、源集、注册表与 CI 腿是第二刀）、
+     **B3 第二刀已落地**（2026-12-14 / versionCode 547：`onnx` flavor + `abiFilters` + `app/src/onnx/` 源集（后端注册 / 模型管理块 / 中英文案）
+     + 设置页渲染 `configBlock` + 注册表两条（`publish` 全 false）+ 矩阵条目带 `buildType` + CI 两条新腿；
+     **权重导出脚本、`models.json` / `NOTICE` 与真机并排验收未落地** —— 本机没有 torch / optimum）；
+     B4–B5 未落地。
      落地按 §6 的批次推进，每批回写进度。
      本文是「本地机器翻译三 edition」的唯一正文；BUILD-NOTES.md §十（变体注册表）与
      modules-design.md §0（模块化基线）只在落地时各加一行指针。 -->
@@ -106,10 +110,10 @@
 
 `tools/build/variant-matrix.py`：
 
-- `compile_entry` / `package_entry` 的任务词干改用 `gradleVariant`（缺省 = `id`）；
-- 校验：每条变体的 `edition` 必须在顶层 `editions` 里；同一发布页内 `apkSuffix` 唯一；
-- 渠道校验的键从 `channel` 改成 `(channel, edition)` —— 原来的「同渠道必须同包名」是因为渠道表一行只写一个包名；加了 edition 列之后，规则变成「同一渠道的同一 edition 必须同包名同签名」；
-- `--target channels` 多一列 Edition，按注册表顺序出 (channel, edition)。
+- `compile_entry` / `package_entry` 的任务词干改用 `gradleVariant`（缺省 = `id`）；条目带 `buildType`（B3 第二刀）—— workflow 按它判断「这条腿开没开 R8」，不再手写变体 id；
+- 校验：每条变体的 `edition` 必须在顶层 `editions` 里；同一发布页内 `apkSuffix` 唯一；`localMt` 只认 `none` / `onnx-opus` / `mlkit`（B3 第二刀已落地）；
+- 渠道校验的键从 `channel` 改成 `(channel, edition)` —— 原来的「同渠道必须同包名」是因为渠道表一行只写一个包名；加了 edition 列之后，规则变成「同一渠道的同一 edition 必须同包名同签名」（B3 第二刀已落地：`onnxDebug` 的 `com.branchbase.onnx.beta` 与 `debug` 的 `com.branchbase.beta` 本来就该不同）；
+- `--target channels` 多一列 Edition，按注册表顺序出 (channel, edition) —— **B5 收口时做**；现在渠道表仍是每个渠道一行（取注册表里排第一的 standard）。
 
 `tools/build/variants-test.sh` 的断言要跟着改：
 
@@ -273,7 +277,7 @@ OPUS 训练语料本身是混合许可（各语料库不同）；模型发布方
 | **B0 预研**（已完成） | 三件 AGP 行为、两个 AAR 的 `minSdk`、ML Kit 真机下载与翻译、ORT 容器 + 真机计时、20 段文本质量对比 | 记录见 [`review/local-mt-spike-2026-12-13.md`](../../review/local-mt-spike-2026-12-13.md)；结论已回写 §3.1 / §5.1 / §5.2 / §7 | 删 `review/` 里的记录（实验工作区在仓库外） |
 | **B1 变体骨架** ✅ **已落地（2026-12-14 / versionCode 532）** | flavor 维度 + **只有 `standard`**；注册表 `gradleVariant` / `outputSubdir`；任务改名；CI 腿、`assemble.sh`、`fast-check.sh`、`.so` 护栏、APK 名、标签占位符 | `variants-test.sh` / `variant-matrix.py --check` / i18n 绿；`assembleStandardDebug` 出包，包名与 APK 名与改动前逐字相同 | 删 flavor 块与注册表新字段 |
 | **B2 后端注册表** ✅ **已落地（2026-12-14 / versionCode 542）** | `:translate` 的 `TranslateBackend` / 路由 / `NOT_READY` / 缓存变体 / 侧栏与设置页按注册表渲染；**标准版行为逐字不变** | 现有钉子全绿（`SettingsSpecTest` / `TranslateEngineTest` / `TranslateSchedulerTest` / `TranslatorCacheVariantTest` / `SideRailWiringTest`）；新增「本地码不进 Rust」「未知码回落 MyMemory」两条钉子 | 恢复枚举遍历与单引擎 install |
-| **B3 `onnx`**（本会话拆成两刀） | **第一刀 ✅ 已落地（543）**：`:translate-onnx` 模块核心（分词 / 解码 / 推理 / 模型仓库 / `OnnxBackend`）；<br>第二刀：flavor + `abiFilters` + flavor 源集接线（本地后端注册 / 模型管理块 / 文案）+ 注册表两条（先 `publish` 全 false）+ CI 腿 + 导出脚本与 `models.json` / `NOTICE` | `:translate-onnx` 单测；`assembleOnnxDebug` 出包；真机并排（standard / onnx / mlkit 空壳） | 删 flavor 与模块 |
+| **B3 `onnx`**（本会话拆成两刀） | **第一刀 ✅ 已落地（543）**：`:translate-onnx` 模块核心（分词 / 解码 / 推理 / 模型仓库 / `OnnxBackend`）；<br>**第二刀 ✅ 已落地（547）**：flavor + `abiFilters` + flavor 源集接线（本地后端注册 / 模型管理块 / 文案）+ 设置页渲染 `configBlock` + 注册表两条（`publish` 全 false）+ CI 腿；<br>**未落地**：导出脚本与 `models.json` / `NOTICE`（本机没有 torch / optimum）、真机并排 | `:translate-onnx` 单测；`assembleOnnxDebug` 出包；真机并排（standard / onnx / mlkit 空壳） | 删 flavor 与模块 |
 | **B4 `mlkit`** | 同上，换 ML Kit | 同上 | 同上 |
 | **B5 收口** | 注册表 `publish` 打开、渠道表 Edition 列、发布页「三选一」说明、i18n 扫 flavor 源集、`THIRD-PARTY-NOTICES.md`、根 README 下载页、skill 与 `BUILD-NOTES.md` §10.6 / `modules-design.md` §0.9 指针 | `variants-test.sh` 新断言；`check-i18n --min-coverage 100`；CI 全绿 | 逐项回退 |
 

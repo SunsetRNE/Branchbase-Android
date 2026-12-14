@@ -286,13 +286,13 @@ android {
         }
     }
 
-    // ── edition 维度（本地机器翻译三 edition，B1 骨架）──
+    // ── edition 维度（本地机器翻译三 edition）──
     //
     // 规格：docs/specs/local-translation-editions-design.md §2 / §3.1。
-    // 现在只有 `standard`（= 现状，不带本地翻译），它与五个 build type 各自组合成
+    // `standard`（= 现状，不带本地翻译）与五个 build type 各自组合成
     // `standardDebug` / `standardRelease` / `standardDev` / `standardTrial` / `standardPerfBeta`；
-    // `onnx` / `mlkit` 是 B3 / B4，届时各带一个 flavor 专属依赖
-    // （`onnxImplementation` / `mlkitImplementation`）。
+    // `onnx`（B3 第二刀）只做 `onnxDebug` / `onnxRelease` 两个变体（D6：dev / trial / perfBeta
+    // 对本地引擎没有独立用途，变体数不乘开）；`mlkit` 是 B4。
     //
     // 库模块不带 flavor 维度，仍按 build type 匹配（上面的 matchingFallbacks 不变）。
     // standard 不设 applicationIdSuffix / versionNameSuffix / 标签占位符，所以包名、版本名、
@@ -301,6 +301,16 @@ android {
     productFlavors {
         create("standard") {
             dimension = "edition"
+        }
+        create("onnx") {
+            dimension = "edition"
+            // versionName = 工程版本号 + edition 后缀 + build type 现有后缀（`2.1.5-onnx-Beta`）。
+            versionNameSuffix = "-onnx"
+            // 桌面标签 = `${appLabel}${channelLabel}`：edition 给 appLabel，build type 给渠道词。
+            manifestPlaceholders["appLabel"] = "Branchbase onnx"
+            // 只留 arm64（规格 §5.1 / §7）：onnxruntime-android 的 AAR 自带四个 ABI 的 libonnxruntime.so，
+            // 不筛是 +213 MB，只留 arm64 是 +52.8 MB。
+            ndk { abiFilters += listOf("arm64-v8a") }
         }
     }
 
@@ -325,7 +335,31 @@ android {
 // APK 输出文件名：Branchbase-工程版本号-年月日-时分-七位哈希[<edition 段>][-debug|-perfBeta|-dev|-test]-<abi>.apk
 // 例：Branchbase-1.0.3-20260902-2226-a1b2c3d-debug-arm64-v8a.apk / Branchbase-1.0.3-20260902-2226-a1b2c3d-arm64-v8a.apk
 androidComponents {
+    // 白名单（规格 §3.1 第 4 条）：只留真实存在的组合 —— standard × 五个 build type、
+    // onnx × {debug, release}。不用的组合在这里关掉，变体数才不会 flavor × buildType 乘开。
+    beforeVariants { builder ->
+        val edition = builder.productFlavors.firstOrNull { it.first == "edition" }?.second
+        val buildType = builder.buildType
+        val allowed = when (edition) {
+            "standard" -> true
+            "onnx" -> buildType in setOf("debug", "release")
+            else -> false
+        }
+        if (!allowed) builder.enable = false
+        // 包名不在这里改：AGP 9.0.0 的 ApplicationVariantBuilder **没有** applicationIdSuffix
+        // （B0 实测，写了脚本编译不过），改在下面的 onVariants 里用 variant.applicationId.set(...)。
+    }
     onVariants { variant ->
+        // 包名（规格 §2 / D1）：正式版三个 edition 共用 `com.branchbase`（可互相覆盖安装）；
+        // 非 release 的变体 = `com.branchbase.<edition><build type 现有后缀>`（`com.branchbase.onnx.beta`）。
+        // standard 不动 —— 它的包名由 defaultConfig + buildTypes 的 applicationIdSuffix 决定，与加 flavor 之前逐字相同。
+        val edition = variant.productFlavors.firstOrNull { it.first == "edition" }?.second
+        val bt = variant.buildType ?: ""
+        if (edition != null && edition != "standard" && bt != "release") {
+            val base = android.defaultConfig.applicationId
+            val btSuffix = android.buildTypes.getByName(bt).applicationIdSuffix ?: ""
+            variant.applicationId.set("$base.$edition$btSuffix")
+        }
         variant.outputs.forEach { output ->
             // 渠道段：各个变体要在 dist/ 里能分辨 —— release 不带后缀，其余带自己的渠道名
             val channelSuffix = when (variant.buildType) {
@@ -385,8 +419,14 @@ androidComponents {
  * 那才是会流到用户手机上的东西。
  */
 val coreSoFile = layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/libbranchbase_core.so").asFile
-// 打包任务名 = `package` + Gradle 变体名（edition 段在前、build type 段在后）：B1 起是 standard 那一套。
-val apkPackagingTaskNames = setOf("packageStandardDebug", "packageStandardRelease", "packageStandardPerfBeta")
+// 打包任务名 = `package` + Gradle 变体名（edition 段在前、build type 段在后）：standard 那一套 + onnx 的两个变体。
+val apkPackagingTaskNames = setOf(
+    "packageStandardDebug",
+    "packageStandardRelease",
+    "packageStandardPerfBeta",
+    "packageOnnxDebug",
+    "packageOnnxRelease",
+)
 
 // ① 硬保证：`.so` 是打包任务的输入。缺文件 ⇒ Gradle 的执行前校验必然失败。
 tasks.configureEach {
@@ -478,6 +518,10 @@ dependencies {
     // 消息能力的逻辑层常驻模块（M2 骨架：规格 §2 的六个注入端口 + MessageSources 空实现）：
     // :app 只提供端口实现（网络 / 写操作 / 缓存 / 会话 / 偏好 / 环境），见 messages/MessageShell.kt。
     implementation(project(":messages"))
+
+    // 端侧翻译引擎（ONNX Runtime + opus-mt）：**只进 `onnx` flavor**（规格 §3.1 第 2 条），
+    // 标准版不带这个模块，也不带它的任何入口；壳不 import 它的类型，由 `app/src/onnx/` 源集注册后端。
+    "onnxImplementation"(project(":translate-onnx"))
 
     // core library desugaring：Sora Editor 的 language-textmate 要求
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")

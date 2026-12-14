@@ -719,6 +719,10 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
                             }
                         }
                     }
+
+                    // 本地后端的模型管理块（B3 第二刀）：由 flavor 源集给 `configBlock`
+                    // （`app/src/onnx/`；标准版为 null —— 能力缺席不留痕）。
+                    selectedBackend?.configBlock?.invoke()
                 }
 
                 // ── ③ 目标语言 ──

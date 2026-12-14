@@ -7,7 +7,7 @@ name: CI
 #   1 commit-msg     —— 独立门禁：2026-11-30 起的提交正文必须有 `EN:` 英文摘要（发布页要用）+ 脚本自检
 #   1 mod dbg / rel  —— 模块层先编一次（每个 build type 一个节点），int 腿里模块任务直接 UP-TO-DATE
 #   2 int debug      —— debug 变体 Kotlin 编译（只编译），产物打成交接物给 `3 test`
-#   2 int <渠道> ×4  —— 矩阵：release / dev / trial / perfBeta 各自一个 job、只编译
+#   2 int <渠道> ×6  —— 矩阵：release / dev / trial / perfBeta + onnx 的 release / debug 各自一个 job、只编译
 #   3 test           —— JVM 单测（:app 与 :translate），拿着 `2 int debug` 的交接物跑
 #   2 r8-floor       —— R8 内存下限门禁：**只在 R8 相关输入（依赖 / 构建脚本 / keep 规则 /
 #                       baseline profile）变化时跑**，外加每天 03:00 定时与手动触发。
@@ -320,6 +320,16 @@ jobs:
           - channel: perfBeta
             task: compileStandardPerfBetaKotlin
             mod: rel
+            cacheReadOnly: 'false'
+          # 本地机器翻译 edition（B3 第二刀）：onnx 的两个变体。`:app` 的 onnx 产物只有这两条腿产出，
+          # 所以缓存必须可写（不能只读）。模块层（`1 mod dbg` / `1 mod rel`）已经编过 `:translate-onnx`。
+          - channel: onnx-release
+            task: compileOnnxReleaseKotlin
+            mod: rel
+            cacheReadOnly: 'false'
+          - channel: onnx-debug
+            task: compileOnnxDebugKotlin
+            mod: dbg
             cacheReadOnly: 'false'
     steps:
       - uses: actions/checkout@v5

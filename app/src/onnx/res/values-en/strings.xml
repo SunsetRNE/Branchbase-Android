@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- On-device backend (onnx edition only; the standard edition ships none of these strings) -->
+    <string name="translate_provider_onnx_label">ONNX offline translation</string>
+    <string name="translate_provider_onnx_desc">On-device inference, no network</string>
+    <string name="translate_onnx_model_en_zh">English → Chinese</string>
+    <string name="translate_onnx_model_zh_en">Chinese → English</string>
+    <string name="translate_onnx_manifest_loading">Fetching model list</string>
+    <string name="translate_onnx_manifest_missing">No model for this direction</string>
+    <string name="translate_onnx_model_missing">Not downloaded · %1$s</string>
+    <string name="translate_onnx_model_downloading">Downloading %1$d%%</string>
+    <string name="translate_onnx_model_ready">Ready · %1$s</string>
+    <string name="translate_onnx_action_download">Download</string>
+    <string name="translate_onnx_action_cancel">Cancel</string>
+    <string name="translate_onnx_action_delete">Delete</string>
+    <string name="translate_onnx_action_retry">Retry</string>
+</resources>

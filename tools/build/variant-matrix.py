@@ -27,19 +27,21 @@
   gradleVariant 真实 Gradle 变体名（缺省 = id）：任务词干 —— compile<GradleVariant>Kotlin /
                 assemble<GradleVariant>（如 standardRelease / standardDebug）
   channel       人读渠道名（stable / beta / dev / test / perf，对应 channels 注册表）
-  edition       产品版本（standard / lite / enterprise；未来加差异模块时用）
+  edition       产品版本（standard / onnx / mlkit …；必须在顶层 editions 里）
   buildType     debug / release / dev / trial / perfBeta（Gradle build type）
   applicationId 包名；同包名的变体互斥安装
   signing       release / beta（以及未来 enterprise 等；workflow 据此注入 secrets）
-  apkSuffix     APK 文件名后缀（"" / -debug / -dev / -test / -perfBeta）
+  apkSuffix     APK 文件名后缀（"" / -debug / -dev / -test / -perfBeta / -onnx / -onnx-debug）
   publish       {"stable": bool, "beta": bool}：是否进正式版 / Beta 发布页
   modules       该变体包含的 Gradle 模块（信息 + 未来的条件依赖清单）
   engine        引擎实现；目前只有 rust-core
+  localMt       可选：端侧翻译引擎（none / onnx-opus / mlkit）
 
 顶层字段：
   abi           APK 的 CPU ABI 段（`arm64-v8a`）：APK 文件名的最后一段、
                 `4 verify` 节点的产物定位与 ABI 真实性核对都用它；`app/build.gradle.kts`
                 的 `outputFileName` 读的是**同一份注册表**（改了这里，三处一起变）
+  editions      edition 目录：双语 label / notes；每条变体的 edition 必须在里面
 
 发布页配置（顶层）：
   channels      渠道目录：标签 / 签名说明 / 备注（双语）+ 是否上发布页渠道表（releaseNotes）
@@ -78,6 +80,7 @@ REQUIRED = [
 ]
 RELEASES = ("stable", "beta")
 LANGS = ("en", "zh")
+LOCAL_MT = ("none", "onnx-opus", "mlkit")
 CHANNEL_TABLE_HEADERS = {
     "en": ("| Channel | Package | Signing | Notes |", "|---|---|---|---|"),
     "zh": ("| 渠道 | 包名 | 签名 | 说明 |", "|---|---|---|---|"),
@@ -128,14 +131,17 @@ def validate_channels(channels, variants):
         channel = variant["channel"]
         if channel not in channels:
             fail(f"变体 {variant['id']} 的 channel「{channel}」不在 channels 注册表")
-        # 渠道表一行只写一个包名 / 一个签名说明：同渠道的变体必须一致，否则表会撒谎。
-        key = (variant["applicationId"], variant["signing"])
-        if channel in used and used[channel] != key:
+        # 渠道表一行只写一个包名 / 一个签名说明：**同一渠道的同一 edition** 必须一致，否则表会撒谎。
+        # 键里带 edition（规格 §3.3）：onnx 的 Beta 包名是 `com.branchbase.onnx.beta`，
+        # 与标准版的 `com.branchbase.beta` 本来就该不同 —— 它们是两个能并排安装的包。
+        key = (channel, variant["edition"])
+        value = (variant["applicationId"], variant["signing"])
+        if key in used and used[key] != value:
             fail(
-                f"channel「{channel}」的 applicationId / signing 不一致："
-                f"{used[channel]} vs {key}（发布页渠道表无法只写一行）"
+                f"channel「{channel}」的 edition「{variant['edition']}」applicationId / signing 不一致："
+                f"{used[key]} vs {value}"
             )
-        used[channel] = key
+        used[key] = value
     for channel in channels:
         where = f"channels.{channel}"
         entry = channels[channel]
@@ -145,8 +151,26 @@ def validate_channels(channels, variants):
             validate_bilingual_block(where, entry.get(field), field)
         if not isinstance(entry.get("releaseNotes"), bool):
             fail(f"{where}.releaseNotes 必须是布尔")
-        if channel not in used:
+        if not any(key[0] == channel for key in used):
             fail(f"{where} 没有对应变体（删掉渠道或补一个变体）")
+
+
+def validate_editions(editions, variants):
+    """顶层 editions 目录 + 每条变体的 edition 必须在里面（规格 §3.2 / §3.3）。"""
+    if not isinstance(editions, dict) or not editions:
+        fail("editions 必须是非空对象（edition 目录：双语 label / notes）")
+    for name, entry in editions.items():
+        where = f"editions.{name}"
+        if not isinstance(entry, dict):
+            fail(f"{where} 必须是对象")
+        for field in ("label", "notes"):
+            validate_bilingual_block(where, entry.get(field), field)
+    for variant in variants:
+        if variant["edition"] not in editions:
+            fail(
+                f"变体 {variant['id']} 的 edition「{variant['edition']}」不在顶层 editions 里"
+                f"（现有：{sorted(editions)}）"
+            )
 
 
 def validate_publish_config(data, variants):
@@ -160,6 +184,17 @@ def validate_publish_config(data, variants):
         published = [v for v in variants if v["publish"][release]]
         if not published:
             fail(f"发布页 {release} 没有变体（publish.{release} 全为 false）")
+        # 同一发布页内 apkSuffix 必须唯一：附件名 = Branchbase-<标准版本号><apkSuffix>-<abi>.apk，
+        # 撞了后缀就是两个变体抢同一个文件名（规格 §3.3）。
+        seen = {}
+        for variant in published:
+            suffix = variant["apkSuffix"]
+            if suffix in seen:
+                fail(
+                    f"发布页 {release} 的 apkSuffix「{suffix}」重复："
+                    f"{seen[suffix]} 与 {variant['id']}（附件会抢同一个文件名）"
+                )
+            seen[suffix] = variant["id"]
         probes = []
         for variant in published:
             probe = variant["signatureProbe"]
@@ -225,6 +260,9 @@ def validate(data):
         probe = variant["signatureProbe"]
         if probe not in ("", "release", "beta"):
             fail(f"{where} signatureProbe 只认 '' / release / beta：{probe}")
+        local_mt = variant.get("localMt")
+        if local_mt is not None and local_mt not in LOCAL_MT:
+            fail(f"{where} localMt 只认 {' / '.join(LOCAL_MT)}：{local_mt}")
         app_id = variant["applicationId"]
         if app_id in app_ids:
             # 同包名可以并存（正式版 / Beta 共用一个包名是历史约定），但必须同签名；
@@ -237,6 +275,7 @@ def validate(data):
         else:
             app_ids[app_id] = variant["signing"]
     validate_channels(data.get("channels"), variants)
+    validate_editions(data.get("editions"), variants)
     validate_publish_config(data, variants)
 
 
@@ -247,6 +286,7 @@ def compile_entry(variant, abi):
         "abi": abi,
         "channel": variant["channel"],
         "edition": variant["edition"],
+        "buildType": variant["buildType"],
         "signing": variant["signing"],
         "applicationId": variant["applicationId"],
         "apkSuffix": variant["apkSuffix"],
@@ -268,6 +308,7 @@ def package_entry(variant, abi):
         "abi": abi,
         "channel": variant["channel"],
         "edition": variant["edition"],
+        "buildType": variant["buildType"],
         "signing": variant["signing"],
         "applicationId": variant["applicationId"],
         "apkSuffix": variant["apkSuffix"],

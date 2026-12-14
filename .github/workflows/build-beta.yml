@@ -7,9 +7,9 @@ name: Build Beta (Channels)
 #   1 core            编一次 Rust 核心 .so，作为 artifact 下发
 #   1 mod dbg / rel   模块层先编一次（每个 build type 一个节点），int 腿里模块任务直接 UP-TO-DATE
 #   1 lint            lintVital 门禁：与 compile / package 并行，只有 publish 等它（536 / 537）
-#   2 int  ×4         集成节点矩阵：只编 :app（编译 + 资源合并 + 合并 jniLibs）
+#   2 int  ×5         集成节点矩阵：只编 :app（编译 + 资源合并 + 合并 jniLibs）
 #                     （2026-11-24：四渠道塞进一个 Gradle 调用会在 Compose 代码生成阶段 OOM；拆开并行跑）
-#   3 pkg  ×4         打包节点矩阵：dex / 资源链接 / 签名 / 出 APK（门禁不在这里）
+#   3 pkg  ×5         打包节点矩阵：dex / 资源链接 / 签名 / 出 APK（门禁不在这里）
 #   4 verify          门禁节点：apk-stats（+ R8 断言）/ mapping 在场 / 签名指纹现算（versionCode 540 起）
 #   5 publish         汇总产物 / 完整双语发布页 / 提交 .so 与校验到 beta 分支 / 发 Pre-release（4 个 APK 一次发）
 # 换图前的原样副本在 build-beta-legacy.yml（仅手动触发），新图连续绿 2–3 次后删掉。
@@ -380,9 +380,10 @@ jobs:
           # lint 门禁挪出打包腿（versionCode 536）：只有 R8 腿（perfBeta）有 `lintVital<变体>`，用 `-x` 排除它
           # （及其独占的分析任务），门禁由并行 job `lint-gate` 跑同一条任务（发版仍等它）。
           # 非 R8 腿没有这个任务，不传 `-x`。任务名匹配大小写不敏感。
+          # 按注册表给的 **build type** 判（不是写死变体名）：加一个开 R8 的 edition 变体时这里不用改。
           extra=""
-          case "${{ matrix.gradleVariant }}" in
-            standardPerfBeta) extra="-x lintVital${{ matrix.gradleVariant }}" ;;
+          case "${{ matrix.buildType }}" in
+            perfBeta) extra="-x lintVital${{ matrix.gradleVariant }}" ;;
           esac
           if ! bash tools/build/assemble.sh ${{ matrix.task }} $extra 2>&1 | tee /tmp/package.log; then
             echo "::error title=package::${{ matrix.channel }} 打包失败，关键行如下"
@@ -418,7 +419,7 @@ jobs:
       # R8 崩溃栈还原材料：与 APK 同一次 run 归档，保留 30 天（download artifact 即得）。
       # `archive: false` 时 artifact 名 = 文件名，`mapping-<渠道>.txt` 不会互相覆盖。
       - name: Upload artifact（mapping.txt，R8 变体）
-        if: matrix.id == 'perfBeta'
+        if: matrix.buildType == 'perfBeta'
         uses: actions/upload-artifact@v7
         with:
           path: dist/mapping-${{ matrix.id }}.txt

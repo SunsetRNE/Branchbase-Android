@@ -378,6 +378,38 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    改法：两种写法都认（`V<n> Signer:` 与 `Signer #1`），取第一条。两种输出格式都在本地验过。
    纯构建链路改动，无 Kotlin / Rust 源码变化。
 
+㉙ **本地机器翻译三 edition · B3 第二刀：`onnx` flavor 接线**（2026-12-14，versionCode 547）：
+   ① `app/build.gradle.kts`：`onnx` flavor（`versionNameSuffix = "-onnx"`、桌面标签 `Branchbase onnx`、
+      `ndk { abiFilters += "arm64-v8a" }`、`onnxImplementation(project(":translate-onnx"))`）+
+      `beforeVariants` 白名单（只留 standard × 5 与 onnx × {debug, release}，D6）+ `onVariants` 里按
+      `com.branchbase.<edition><build type 现有后缀>` 设包名（`com.branchbase.onnx.beta`；正式版三个 edition 共用
+      `com.branchbase`，D1）；`.so` 打包护栏加 `packageOnnxDebug` / `packageOnnxRelease`。
+   ② `app/src/onnx/` 源集：`localTranslateBackends` 注册 `OnnxBackend` 并给 `configBlock`（模型管理块：每个方向一行，
+      值列是状态、行尾是当前能做的那一个动作 —— 下载 / 取消 / 删除 / 重试，不写功能说明）；`localTextRes` 映射到
+      flavor 自己的 `R.string`；中英文案 13 条（标准版不带这些字符串）。
+   ③ 设置页在凭据块之后渲染 `selectedBackend?.configBlock?.invoke()`（标准版为 null，行为逐字不变）。
+      下载完成 / 删除后调 `OnnxTranslateEngine.release()` 与 `translator.resetFailures()`（`NOT_READY` 立刻重新判定，
+      不必等用户点重试，规格 §4.3）。
+   ④ `:translate-onnx` 的 `ModelStore.download` 补两处（公开签名不变）：进度**按块**回调（原来按文件 —— 113 MB 的模型
+      一共只有 4 次回调，设置页的百分比会从 0 直接跳到 50）；取消协程后最多再写一块就停、`CancellationException` 原样抛出
+      （原来阻塞的 `read` 循环里没有取消检查，而且 `runCatching` 会把取消吞成 `Result.failure` —— 点了「取消」后台会接着下完）。
+      钉子：`ModelStoreTest` 22 条（+2：按块进度；取消后 `.part` 保留、下次带 `Range` 续传）。
+   ⑤ 注册表两条 `onnxRelease` / `onnxDebug`（`publish` 全 false —— 权重与清单还没发布）+ 顶层 `editions` + `localMt`；
+      生成器：渠道校验键改 `(channel, edition)`（`onnxDebug` 的 `com.branchbase.onnx.beta` 与 `debug` 的
+      `com.branchbase.beta` 本来就该不同）、`edition` 必须在 `editions` 里、同一发布页 `apkSuffix` 唯一、
+      `localMt` 取值白名单、矩阵条目带 `buildType`；workflow 按 `matrix.buildType` 判 R8（`lintVital` 排除 / mapping 归档 /
+      `4 verify` 的 R8 断言，不再手写变体 id），CI 加 `compileOnnx{Release,Debug}Kotlin` 两条腿，正式版 lint 门禁加
+      `lintVitalOnnxRelease`。发布附件清单不变（正式版 8 个 / Beta 5 个）。
+   实测：`assembleOnnxDebug` 出包 `Branchbase-2.1.5-20261214-1200-aa2e07a-onnx-debug-arm64-v8a.apk`（**72,999,610 B**）、
+   包名 `com.branchbase.onnx.beta`、标签 `Branchbase onnx beta`、versionName `2.1.5-20261214-1200-aa2e07a-onnx-Beta`、
+   `native-code: 'arm64-v8a'`（`libonnxruntime.so` 36.3 MB，只此一个 ABI）；`assembleStandardDebug`
+   `Branchbase-2.1.5-20261214-1200-aa2e07a-debug-arm64-v8a.apk`（**36,489,145 B**，包名 `com.branchbase.beta`、
+   标签 `Branchbase beta`、versionName 不带 edition 段 —— 与加 flavor 之前逐字相同）；
+   `:app` **1613 / 0 / 0 / 1**、`:translate` **194**（9 条中文方法名红测是基线已知）、`:translate-onnx` **22**；
+   `variants-test.sh` / `variant-matrix.py --check` / `check-i18n --min-coverage 100` 通过。
+   **未落地**：权重导出脚本 + `models.json` / `NOTICE`（本机没有 torch / optimum，导出脚本写不了也验不了）、真机并排验收；
+   `publish` 保持全 false。**未验**：`onnxRelease` 的 R8 与 lint（只在 CI / 正式发版时跑）。
+
 ㉑ **正式版流水线换成波次图**（2026-12-14，versionCode 539）：Beta 新图连续两轮绿（首轮 + 同一提交重跑）之后，
    `build-release.yml` 照搬同一套图：`1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×5` →
    `3 pkg ×5` → `4 publish`。正式版特有的没动：release 腿的 keystore 注入、签名文件、源码包、锚定上一个正式版标签的
@@ -3140,7 +3172,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：546 → 424）
+## 三、`versionCode` 流水（当前：547 → 424）
+
+- **547**：**本地机器翻译三 edition · B3 第二刀（`onnx` flavor 接线）** —— `onnx` flavor + `abiFilters` +
+  `app/src/onnx/` 源集（后端注册 / 模型管理块 / 文案）+ 设置页渲染 `configBlock` + 注册表两条（`publish` 全 false）+
+  矩阵条目带 `buildType` + CI 两条新腿；`ModelStore.download` 补按块进度与可取消。权重导出与真机并排未落地。
+  **只 +1**：不动 `versionName`。见 §二 2.1.5 ㉙。
 
 - **546**：**修 545 的 `signer=` 为空** —— CI 的 build-tools 37.0.0 把 apksigner 的 DN 行写成
   `V2 Signer: certificate DN: …`，旧版是 `Signer #1 certificate DN: …`；两种都认。**只 +1**：不动 `versionName`。见 §二 2.1.5 ㉘。

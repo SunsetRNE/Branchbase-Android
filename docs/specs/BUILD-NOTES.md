@@ -124,8 +124,9 @@ Branchbase-{标准版本号}[<edition 段>][-debug|-perfBeta].apk
 > `-perfBeta`，release 不带后缀。`perfBeta` 是「非 debuggable + 入库 beta 钥匙、可覆盖安装」那一档，
 > 定位见 `app/build.gradle.kts:142-155`。
 >
-> **edition 段**（B1 起的 `edition` flavor 维度，目前只有 `standard`）：standard 为空，所以上表五个
-> 产物名与加 flavor 之前**逐字相同**；其余 edition 取 `-<flavor 名>`。命名总表与派生规则见
+> **edition 段**（B1 起的 `edition` flavor 维度）：standard 为空，所以上表五个
+> 产物名与加 flavor 之前**逐字相同**；其余 edition 取 `-<flavor 名>` —— `onnx`（B3 第二刀，versionCode 547）是
+> `…-onnx-debug-<abi>.apk`（Beta）/ `…-onnx-<abi>.apk`（正式版）。命名总表与派生规则见
 > [`local-translation-editions-design.md`](local-translation-editions-design.md) §2。
 
 实现（`app/build.gradle.kts`）：
@@ -726,7 +727,8 @@ UTC+8 把它算进 2026-11-30 的截止线。
 
 ### 10.1 单一真源：`tools/build/variants.json`
 
-当前 5 个变体已经收进 [`tools/build/variants.json`](../../tools/build/variants.json)：
+当前 7 个变体（standard × 5 个 build type + `onnx` × {release, debug}，versionCode 547 起）已经收进
+[`tools/build/variants.json`](../../tools/build/variants.json)：
 
 ```json
 {
@@ -753,8 +755,8 @@ UTC+8 把它算进 2026-11-30 的截止线。
 | `id` | 注册表主键；发版 workflow 的 `--only` / `--exclude` 与 `matrix.id` 判断都用它。**不是任务词干**（B1 起任务词干用 `gradleVariant`） |
 | `gradleVariant` | 真实 Gradle 变体名（缺省 = `id`），任务词干：`compile<GradleVariant>Kotlin` / `assemble<GradleVariant>`。五条 standard 变体是 `standardRelease` / `standardDebug` / `standardDev` / `standardTrial` / `standardPerfBeta`；`--check` 校验它是字母开头的字母数字。它也是 R8 mapping 的输出目录名（`app/build/outputs/mapping/<gradleVariant>/mapping.txt`），package 腿按它取 mapping |
 | `channel` | 人读渠道（stable / beta / dev / test / perf） |
-| `edition` | 产品版本（standard / lite / enterprise；未来差异模块的维度） |
-| `buildType` | debug / release / dev / trial / perfBeta |
+| `edition` | 产品版本（standard / onnx / mlkit …）；必须在顶层 `editions` 里（`--check` 会拦）。它也决定 APK 名里的 edition 段与 `<edition>/<buildType>` 输出目录 |
+| `buildType` | debug / release / dev / trial / perfBeta；它也进 compile / package 矩阵条目（versionCode 547 起），workflow 按它判断这条腿开没开 R8（`lintVital` 排除、mapping 归档、`4 verify` 的 R8 断言），不手写变体 id |
 | `outputSubdir` | APK 输出目录（`app/build/outputs/apk/<outputSubdir>`）；B1 起有 edition flavor，形如 `standard/release`（`<edition>/<buildType>`） |
 | `applicationId` | 包名；同包名必须同签名（注册表校验会拦） |
 | `signing` | 签名组：release / beta / enterprise…；workflow 据此注入 secrets |
@@ -765,13 +767,14 @@ UTC+8 把它算进 2026-11-30 的截止线。
 | `signatureProbe` | 哪个变体负责生成签名指纹文件（`release` / `beta` / 空）；避免同签名组多条腿重复上传同名文件 |
 | `modules` | 该变体包含的 Gradle 模块（未来条件依赖的清单） |
 | `engine` | 引擎实现；目前只有 `rust-core` |
+| `localMt` | 可选：端侧翻译引擎（`none` / `onnx-opus` / `mlkit`）；`--check` 只校验取值 |
 
 `tools/build/variant-matrix.py` 从它生成 GitHub Actions 矩阵：
 
 ```bash
 python3 tools/build/variant-matrix.py --check
-python3 tools/build/variant-matrix.py --target compile --workflow stable   # 5 个
-python3 tools/build/variant-matrix.py --target compile --workflow beta     # 4 个
+python3 tools/build/variant-matrix.py --target compile --workflow stable   # 7 个（onnx 的两条也在：onnxDebug 两个 workflow 都跑）
+python3 tools/build/variant-matrix.py --target compile --workflow beta     # 5 个
 python3 tools/build/variant-matrix.py --target package --workflow beta
 python3 tools/build/variant-matrix.py --target publish --release beta
 python3 tools/build/variant-matrix.py --target publish --release stable --format files \
@@ -788,7 +791,8 @@ python3 tools/build/variant-matrix.py --target channels --lang zh          # 发
 
 | 字段 | 用途 |
 |---|---|
-| `channels` | 渠道目录：`label` / `signing` / `notes`（各含 `en` / `zh`）+ `releaseNotes`。渠道表按注册表顺序出表，`releaseNotes=false` 的渠道（如 `perf`）不上表；同一渠道的变体必须同 `applicationId` / `signing`（一行只能写一个包名） |
+| `channels` | 渠道目录：`label` / `signing` / `notes`（各含 `en` / `zh`）+ `releaseNotes`。渠道表按注册表顺序出表，`releaseNotes=false` 的渠道（如 `perf`）不上表；**同一渠道的同一 edition** 的变体必须同 `applicationId` / `signing`（一行只能写一个包名；versionCode 547 起校验键带 edition）。渠道表加 Edition 列是 B5 收口的事 |
+| `editions` | edition 目录：`label` / `notes`（各含 `en` / `zh`）；每条变体的 `edition` 必须在里面（versionCode 547 起） |
 | `signatureFiles` | `{发布页: {签名探针: 路径}}`。正式版发 `signature.txt` + `signature-beta.txt`，Beta 发 `verify/signature.txt`（beta 分支上提交的就是这个路径） |
 | `sourceArchive` | `{发布页: 文件名模板}`，模板含 `{versionName}`；没有该键 = 该发布页不带源码包（当前只有正式版带） |
 

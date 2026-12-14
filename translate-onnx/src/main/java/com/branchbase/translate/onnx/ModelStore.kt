@@ -1,6 +1,9 @@
 package com.branchbase.translate.onnx
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -83,35 +86,56 @@ class ModelStore(
     /**
      * 下载一个模型的全部文件（断点续传 + 逐个校验）。
      *
-     * @param onProgress 已完成字节 / 总字节（每写完一块回调一次）
+     * @param onProgress 已完成字节 / 总字节（**每写完一块**回调一次；从 IO 线程回调，界面侧自己节流）
+     *
+     * **取消**（B3 第二刀）：调用方取消协程后，最多再写完当前这一块（64 KB）就在下一块之前停下，
+     * 已下的部分留在 `.part` 里等下次续传。取消**不会**被折成 `Result.failure` —— `CancellationException`
+     * 原样抛出（`runCatching` 会把它吞掉，所以这里不用它）。
      */
     suspend fun download(id: String, onProgress: (done: Long, total: Long) -> Unit = { _, _ -> }): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
-                val entry = entryOf(id) ?: error("清单里没有模型 $id（先刷新清单）")
-                val dir = directoryOf(id).apply { mkdirs() }
-                val total = entry.files.sumOf { it.bytes }
-                var done = 0L
-                for (file in entry.files) {
-                    val target = File(dir, file.name)
-                    val part = File(dir, file.name + PART_SUFFIX)
-                    if (target.isFile && target.length() == file.bytes && sha256(target) == file.sha256) {
-                        done += file.bytes
-                        onProgress(done, total)
-                        continue
-                    }
-                    target.delete()
-                    fetch(file, part)
-                    val actual = sha256(part)
-                    if (actual != file.sha256) {
-                        part.delete()
-                        error("${file.name} 校验失败：期望 ${file.sha256.take(12)}…，实际 ${actual.take(12)}…")
-                    }
-                    check(part.renameTo(target)) { "${file.name} 改名失败" }
-                    done += file.bytes
-                    onProgress(done, total)
-                }
-                File(dir, READY_MARKER).writeText(fingerprintOf(entry), Charsets.UTF_8)
+            val context = currentCoroutineContext()
+            try {
+                Result.success(
+                    run {
+                        val entry = entryOf(id) ?: error("清单里没有模型 $id（先刷新清单）")
+                        val dir = directoryOf(id).apply { mkdirs() }
+                        val total = entry.files.sumOf { it.bytes }
+                        var done = 0L
+                        for (file in entry.files) {
+                            context.ensureActive()
+                            val target = File(dir, file.name)
+                            val part = File(dir, file.name + PART_SUFFIX)
+                            if (target.isFile && target.length() == file.bytes && sha256(target) == file.sha256) {
+                                done += file.bytes
+                                onProgress(done, total)
+                                continue
+                            }
+                            target.delete()
+                            fetch(
+                                file,
+                                part,
+                                checkCancelled = { context.ensureActive() },
+                                // 续传时 part 里已有的字节也算进度；与 total 取小是因为服务器可能不理 Range（从头写）
+                                onWritten = { written -> onProgress((done + written).coerceAtMost(total), total) },
+                            )
+                            context.ensureActive()
+                            val actual = sha256(part)
+                            if (actual != file.sha256) {
+                                part.delete()
+                                error("${file.name} 校验失败：期望 ${file.sha256.take(12)}…，实际 ${actual.take(12)}…")
+                            }
+                            check(part.renameTo(target)) { "${file.name} 改名失败" }
+                            done += file.bytes
+                            onProgress(done, total)
+                        }
+                        File(dir, READY_MARKER).writeText(fingerprintOf(entry), Charsets.UTF_8)
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
             }
         }
 
@@ -120,8 +144,13 @@ class ModelStore(
         directoryOf(id).deleteRecursively()
     }
 
-    /** 把一个文件下到 [part]（从已有的长度续传）。 */
-    private fun fetch(file: ModelFile, part: File) {
+    /**
+     * 把一个文件下到 [part]（从已有的长度续传）。
+     *
+     * @param checkCancelled 每读一块之前查一次协程是否已取消（阻塞的 `read` 本身没法被打断）
+     * @param onWritten part 文件当前的字节数（每写完一块回调一次）
+     */
+    private fun fetch(file: ModelFile, part: File, checkCancelled: () -> Unit, onWritten: (Long) -> Unit) {
         val have = if (part.isFile) part.length() else 0L
         if (have > file.bytes) part.delete()
         val from = if (part.isFile) part.length() else 0L
@@ -149,16 +178,24 @@ class ModelStore(
                 }
                 conn.inputStream.use { input ->
                     // 206 = 接着写（追加模式）；200 = 服务器不理 Range，part 已删，从头写
-                    java.io.FileOutputStream(part, code == HttpURLConnection.HTTP_PARTIAL).use { out ->
+                    val append = code == HttpURLConnection.HTTP_PARTIAL
+                    java.io.FileOutputStream(part, append).use { out ->
                         val buf = ByteArray(BUFFER)
+                        var written = if (append) from else 0L
                         while (true) {
+                            checkCancelled()
                             val n = input.read(buf)
                             if (n < 0) break
                             out.write(buf, 0, n)
+                            written += n
+                            onWritten(written)
                         }
                     }
                 }
                 return
+            } catch (e: CancellationException) {
+                // 取消不是「这个地址不可用」：换镜像重试只会把用户叫停的下载接着下完
+                throw e
             } catch (e: Exception) {
                 lastError = e.message ?: e::class.java.simpleName
             } finally {

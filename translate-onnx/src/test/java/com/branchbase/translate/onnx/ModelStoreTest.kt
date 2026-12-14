@@ -2,7 +2,12 @@ package com.branchbase.translate.onnx
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +35,10 @@ class ModelStoreTest {
 
     /** 为 true 时服务器不理 `Range`（返回 200 + 全文）。 */
     private var ignoreRange = false
+
+    /** 大于 0 时服务器按这个字节数分块写、每块之间停 [chunkDelayMs] 毫秒（0 = 一次写完）。 */
+    private var chunkSize = 0
+    private var chunkDelayMs = 0L
 
     private fun sha(bytes: ByteArray): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
@@ -74,7 +83,24 @@ class ModelStoreTest {
         val slice = body.copyOfRange(from, body.size)
         if (from > 0) ex.responseHeaders.add("Content-Range", "bytes $from-${body.size - 1}/${body.size}")
         ex.sendResponseHeaders(if (from > 0) 206 else 200, slice.size.toLong())
-        ex.responseBody.use { it.write(slice) }
+        ex.responseBody.use { out ->
+            try {
+                if (chunkSize <= 0) {
+                    out.write(slice)
+                    return@use
+                }
+                var offset = 0
+                while (offset < slice.size) {
+                    val n = minOf(chunkSize, slice.size - offset)
+                    out.write(slice, offset, n)
+                    out.flush()
+                    offset += n
+                    if (chunkDelayMs > 0) Thread.sleep(chunkDelayMs)
+                }
+            } catch (_: Exception) {
+                // 客户端取消后连接已断：服务器这边写失败是预期，不让栈刷满测试输出
+            }
+        }
     }
 
     private fun store(): ModelStore = ModelStore(root, "${base()}/models.json")
@@ -183,5 +209,50 @@ class ModelStoreTest {
         val r = s.refreshManifest()
         assertTrue(r.isFailure)
         assertEquals(null, s.manifest())
+    }
+
+    @Test
+    fun progress_is_reported_per_chunk() = runBlocking {
+        chunkSize = 8_000
+        val s = store()
+        s.refreshManifest()
+        val progress = mutableListOf<Pair<Long, Long>>()
+        val r = s.download("m1") { done, total -> progress += done to total }
+        assertTrue(r.exceptionOrNull()?.toString() ?: "ok", r.isSuccess)
+        // 按**块**回调：远多于「每个文件一次」（两个文件）
+        assertTrue("进度应按块而不是按文件回调：${progress.size}", progress.size > 4)
+        assertTrue("进度必须单调不减", progress.zipWithNext().all { (a, b) -> b.first >= a.first })
+        assertTrue("进度不能超过总量", progress.all { it.first <= it.second })
+        assertEquals((aBytes.size + bBytes.size).toLong(), progress.last().first)
+        assertEquals(progress.last().first, progress.last().second)
+    }
+
+    @Test
+    fun cancel_stops_within_one_chunk_and_keeps_part() = runBlocking {
+        chunkSize = 4_000
+        chunkDelayMs = 20
+        val s = store()
+        s.refreshManifest()
+        val firstChunk = CompletableDeferred<Unit>()
+        val job = launch(Dispatchers.IO) {
+            s.download("m1") { done, _ -> if (done > 0) firstChunk.complete(Unit) }
+        }
+        withTimeout(15_000) { firstChunk.await() }
+        job.cancelAndJoin()
+        assertTrue("取消后协程应处于已取消状态", job.isCancelled)
+
+        val part = File(s.directoryOf("m1"), "a.bin.part")
+        assertTrue("已下的部分要留在 .part 里等续传", part.isFile && part.length() > 0)
+        assertTrue("取消后不该把剩下的写完", part.length() < aBytes.size)
+        assertFalse("取消后不该写 .ready", s.isReady("m1"))
+        assertFalse("取消后不该接着下第二个文件", File(s.directoryOf("m1"), "b.bin").exists())
+
+        // 取消留下的 .part 下次接着下（Range 从已下的长度起）
+        val kept = part.length()
+        chunkDelayMs = 0
+        val resumed = s.download("m1")
+        assertTrue(resumed.exceptionOrNull()?.toString() ?: "ok", resumed.isSuccess)
+        assertTrue(s.isReady("m1"))
+        assertEquals("bytes=$kept-", ranges.filterNotNull().first())
     }
 }

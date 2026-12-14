@@ -33,11 +33,11 @@ SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 # mapping 目录默认 /tmp/node（workflow 把 mapping-* 产物下到那里）；本地自测可用 VERIFY_MAPPING_DIR 换掉。
 MAPPING_DIR="${VERIFY_MAPPING_DIR:-/tmp/node}"
 
-# 变体清单：id|apkSuffix|signatureProbe|abi|signing|channel
+# 变体清单：id|apkSuffix|signatureProbe|abi|signing|channel|buildType
 # 字段分隔符用 `|` 而不是制表符：bash 的 `read` 会把连续的「IFS 空白」（制表符也是）并成一个分隔符，
 # 空字段（signatureProbe 为 "" 的变体）会被吞掉、后面的字段整体错位。
 variants=$(python3 tools/build/variant-matrix.py --target package --workflow "$WORKFLOW" \
-  | python3 -c 'import json, sys; [print("|".join([j["id"], j["apkSuffix"], j["signatureProbe"], j["abi"], j["signing"], j["channel"]])) for j in json.load(sys.stdin)["include"]]') \
+  | python3 -c 'import json, sys; [print("|".join([j["id"], j["apkSuffix"], j["signatureProbe"], j["abi"], j["signing"], j["channel"], j["buildType"]])) for j in json.load(sys.stdin)["include"]]') \
   || { echo "::error title=verify::读不到变体矩阵（variant-matrix.py --target package --workflow $WORKFLOW）"; exit 1; }
 [ -n "$variants" ] || { echo "::error title=verify::变体矩阵为空"; exit 1; }
 
@@ -63,7 +63,7 @@ RECORDS=$(mktemp "${TMPDIR:-/var/tmp}/verify-records.XXXXXX") || {
 trap 'rm -f "$RECORDS"' EXIT
 
 failed=0
-while IFS='|' read -r id suffix probe abi signing channel; do
+while IFS='|' read -r id suffix probe abi signing channel build_type; do
   [ -n "$id" ] || continue
   apk="dist/Branchbase-${SV}${suffix}-${abi}.apk"
   echo "## ${id}" >> "$SUMMARY"
@@ -98,7 +98,9 @@ PY
   fi
 
   args=(python3 tools/build/apk-stats.py "$apk")
-  case "$id" in
+  # R8 变体按 **build type** 判（release / perfBeta 开 R8），不按变体 id 写死 ——
+  # 加一个开 R8 的 edition 变体（onnxRelease）时这里不用跟着改。
+  case "$build_type" in
     release | perfBeta)
       # R8 变体的硬门禁：icons 类 < 100（406 之后应为 0）、baseline.prof 在场、混淆后类数不能塌到「App 被删空」。
       args+=(--require-baseline-profile --max-icons-classes 100 --min-total-classes 3000 --min-app-classes 8)

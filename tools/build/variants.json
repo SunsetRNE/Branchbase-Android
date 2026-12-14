@@ -1,6 +1,16 @@
 {
   "schema": 1,
   "abi": "arm64-v8a",
+  "editions": {
+    "standard": {
+      "label": { "en": "Standard", "zh": "标准版" },
+      "notes": { "en": "network translation only", "zh": "仅联网翻译" }
+    },
+    "onnx": {
+      "label": { "en": "Offline · ONNX", "zh": "离线版 · ONNX" },
+      "notes": { "en": "on-device opus-mt, no network", "zh": "端侧 opus-mt，不联网" }
+    }
+  },
   "channels": {
     "stable": {
       "label": { "en": "Stable", "zh": "正式版" },
@@ -209,6 +219,75 @@
         ":messages"
       ],
       "engine": "rust-core"
+    },
+    {
+      "id": "onnxRelease",
+      "channel": "stable",
+      "edition": "onnx",
+      "buildType": "release",
+      "gradleVariant": "onnxRelease",
+      "outputSubdir": "onnx/release",
+      "applicationId": "com.branchbase",
+      "signing": "release",
+      "apkSuffix": "-onnx",
+      "publish": {
+        "stable": false,
+        "beta": false
+      },
+      "workflows": [
+        "stable"
+      ],
+      "signatureProbe": "",
+      "modules": [
+        ":editor",
+        ":translate",
+        ":translate-onnx",
+        ":downloader",
+        ":imageviewer",
+        ":theme-api",
+        ":ui-kit",
+        ":feature-browse",
+        ":core-json",
+        ":joblogs",
+        ":messages"
+      ],
+      "engine": "rust-core",
+      "localMt": "onnx-opus"
+    },
+    {
+      "id": "onnxDebug",
+      "channel": "beta",
+      "edition": "onnx",
+      "buildType": "debug",
+      "gradleVariant": "onnxDebug",
+      "outputSubdir": "onnx/debug",
+      "applicationId": "com.branchbase.onnx.beta",
+      "signing": "beta",
+      "apkSuffix": "-onnx-debug",
+      "publish": {
+        "stable": false,
+        "beta": false
+      },
+      "workflows": [
+        "stable",
+        "beta"
+      ],
+      "signatureProbe": "",
+      "modules": [
+        ":editor",
+        ":translate",
+        ":translate-onnx",
+        ":downloader",
+        ":imageviewer",
+        ":theme-api",
+        ":ui-kit",
+        ":feature-browse",
+        ":core-json",
+        ":joblogs",
+        ":messages"
+      ],
+      "engine": "rust-core",
+      "localMt": "onnx-opus"
     }
   ]
 }
