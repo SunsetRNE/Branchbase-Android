@@ -76,11 +76,13 @@ import com.branchbase.ui.log.Logger
 import com.branchbase.uikit.resolve
 import com.branchbase.ui.settings.ActionRow
 import com.branchbase.ui.settings.LocalSettingsDensity
+import com.branchbase.ui.settings.NavRow
 import com.branchbase.ui.settings.SettingsDensity
 import com.branchbase.ui.settings.SettingsNotesDialog
 import com.branchbase.ui.settings.SettingsSection
 import com.branchbase.ui.settings.SwitchRow
 import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
 import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -108,6 +110,16 @@ import kotlinx.coroutines.withContext
  * - **说明收进弹窗**：原先摊在页尾的 570+ 字「说明」+ 各行 44–99 字的长说明，改成
  *   行内一句必要副作用、其余收进 [SettingsNotesDialog]，由页头右上角的小红「!」打开；
  * - 卡片化之后 `SettingsSectionTitle`（无卡片的过渡态）成为死代码，一并删除。
+ *
+ * ## 2026-12 风格对齐设置主页（用户裁决：这一页与设置页用同一套视觉语言）
+ *
+ * - **分组小标题全部下线**：与设置主页同口径（组靠卡片边界 + 组内分隔线区分）；
+ * - **单选组改成导航行**：翻译服务 / 目标语言 / 中英混排 / 显示方式 / 译文样式各占一行
+ *   （图标牌 + 名称 + 当前值 + `›`），档位收进单选弹窗（[TranslateOptionPickerDialog]，
+ *   点一项即生效并关窗）。目标语言从两档变十档之后，摊开会让这一页比设置主页长一倍；
+ * - **每行都有图标牌**：开关行与动作行补上 `TintChip`（一屏彩色块 3 个：ACCENT / DONE /
+ *   DANGER，其余 NEUTRAL）；页头右侧的「!」徽标不动（顶栏约定「右侧动作不进卡」）；
+ * - 八组并成四张卡：总开关 / 翻译服务（含凭据块）/ 阅读体验 / 质量与缓存。
  *
  * ## 面板上的这些项为什么是这些
  *
@@ -194,6 +206,13 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
     var saveSuccess by remember { mutableStateOf(false) }
     // 「!」徽标打开的说明弹窗。默认关：说明是「需要时再查」的东西，不该一进页面就糊一屏。
     var notesOpen by remember { mutableStateOf(false) }
+
+    // 五组单选各有一枚弹窗开关（风格对齐后档位收进弹窗，页面上只留一行导航行）
+    var servicePickerOpen by remember { mutableStateOf(false) }
+    var targetPickerOpen by remember { mutableStateOf(false) }
+    var mixPickerOpen by remember { mutableStateOf(false) }
+    var displayPickerOpen by remember { mutableStateOf(false) }
+    var stylePickerOpen by remember { mutableStateOf(false) }
 
     // ── 凭据与模型（2026-11 第六轮） ──
     // 折叠态默认：还没填 Key 就展开（引导配置），已配置就收起（省高度）。
@@ -409,6 +428,71 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
         }
     }
 
+    // ── 单选组的档位表（弹窗与值列共用一份：值列显示的就是选中档的名称） ──
+    val serviceOptions = backends.map { backend ->
+        TranslateOption(backend.code, stringResource(backend.label.res), stringResource(backend.desc.res))
+    }
+    val targetOptions = TranslateLang.entries.map { lang ->
+        TranslateOption(lang.code, stringResource(lang.labelRes), stringResource(lang.descRes))
+    }
+    val mixOptions = listOf(
+        TranslateOption(
+            PageRules.MATCH_POLICY_MATCH,
+            stringResource(R.string.translate_mix_match),
+            stringResource(R.string.translate_mix_match_desc),
+        ),
+        TranslateOption(
+            PageRules.MATCH_POLICY_WHOLE,
+            stringResource(R.string.translate_mix_whole),
+            stringResource(R.string.translate_mix_whole_desc),
+        ),
+        TranslateOption(
+            PageRules.MATCH_POLICY_SKIP,
+            stringResource(R.string.translate_mix_skip),
+            stringResource(R.string.translate_mix_skip_desc),
+        ),
+    )
+    val displayOptions = listOf(
+        TranslateOption(true, stringResource(R.string.translate_mode_dual), stringResource(R.string.translate_mode_dual_desc)),
+        TranslateOption(false, stringResource(R.string.translate_mode_only), stringResource(R.string.translate_mode_only_desc)),
+    )
+    val styleOptions = listOf(
+        TranslateOption(
+            TranslateConfig.STYLE_CARD,
+            stringResource(R.string.translate_style_card),
+            stringResource(R.string.translate_style_card_desc),
+        ),
+        TranslateOption(
+            TranslateConfig.STYLE_UNDERLINE,
+            stringResource(R.string.translate_style_underline),
+            stringResource(R.string.translate_style_underline_desc),
+        ),
+        TranslateOption(
+            TranslateConfig.STYLE_PLAIN,
+            stringResource(R.string.translate_style_plain),
+            stringResource(R.string.translate_style_plain_desc),
+        ),
+    )
+
+    /** 值列显示的名称：选中档在档位表里的名字（认不出来的值不显示）。 */
+    fun <T> labelOf(options: List<TranslateOption<T>>, value: T): String? =
+        options.firstOrNull { it.value == value }?.label
+
+    /** 换翻译服务（原「单选行」的点击行为，搬进弹窗后逐字保留）。 */
+    fun selectBackend(code: String) {
+        config = config.copy(provider = code)
+        TranslateSettings.setProvider(context, code)
+        // 换后端后清掉上一次的熔断（例如从「Key 无效」切回免费接口）
+        translator.resetFailures()
+        probeOutcome = null
+        // 模型探测的结果属于上一家服务商：换后端不能把旧列表留在屏上
+        fetchedModels = null
+        confirmingModels = null
+        modelError = null
+        credentialsExpanded = keyDraft.isBlank()
+        scope.launch { stats = translator.stats() }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -428,9 +512,11 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
 
                 // ── ① 总开关（也是页面上唯一的开启入口：关掉后页面不留控件） ──
-                // 单行卡片不带组名：页头已经写着「沉浸式翻译」，再标一个「翻译」只会重复（§3.2）。
+                // 单独一张卡、不带组名：页头已经写着「沉浸式翻译」，再标一个「翻译」只会重复（§3.2）。
                 SettingsSection {
                     SwitchRow(
+                        icon = BranchbaseIcons.Filled.AutoAwesome,
+                        tint = TintRole.ACCENT,
                         name = stringResource(R.string.translate_auto_toggle),
                         // 行内只留「关了会发生什么」（副作用，§6.2 允许）；为什么会这样、悬浮球怎么用，
                         // 都在「!」弹窗里 —— 原先这行 77 字说明要占 4 行，是整页最高的一行。
@@ -444,28 +530,16 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
                     )
                 }
 
-                // ── ② 翻译服务 ──
-                SettingsSection(stringResource(R.string.translate_service_section)) {
-                    backends.forEachIndexed { index, backend ->
-                        ModeOptionRow(
-                            label = stringResource(backend.label.res),
-                            desc = stringResource(backend.desc.res),
-                            selected = selectedBackend?.code == backend.code,
-                            divider = index != 0,
-                        ) {
-                            config = config.copy(provider = backend.code)
-                            TranslateSettings.setProvider(context, backend.code)
-                            // 换后端后清掉上一次的熔断（例如从「Key 无效」切回免费接口）
-                            translator.resetFailures()
-                            probeOutcome = null
-                            // 模型探测的结果属于上一家服务商：换后端不能把旧列表留在屏上
-                            fetchedModels = null
-                            confirmingModels = null
-                            modelError = null
-                            credentialsExpanded = keyDraft.isBlank()
-                            scope.launch { stats = translator.stats() }
-                        }
-                    }
+                // ── ② 翻译服务：导航行（当前值 + ›）→ 单选弹窗；外部模型的凭据块跟在同一张卡里 ──
+                SettingsSection {
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.CloudDone,
+                        tint = TintRole.ACCENT,
+                        name = stringResource(R.string.translate_service_section),
+                        value = labelOf(serviceOptions, selectedBackend?.code),
+                        onClick = { servicePickerOpen = true },
+                        divider = false,
+                    )
 
                     // 外部模型的凭据块：只在选中时出现，且**默认可折叠**（决策二）。
                     // 折叠态只用一行 ActionRow 报「已配置 / 未配置 Key」；展开态才铺表单。
@@ -725,110 +799,47 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
                     selectedBackend?.configBlock?.invoke()
                 }
 
-                // ── ③ 目标语言 ──
-                SettingsSection(stringResource(R.string.translate_target_language)) {
-                    TranslateLang.entries.forEachIndexed { index, lang ->
-                        ModeOptionRow(
-                            label = stringResource(lang.labelRes),
-                            desc = stringResource(lang.descRes),
-                            selected = config.target == lang.code,
-                            divider = index != 0,
-                        ) {
-                            config = config.copy(target = lang.code)
-                            TranslateSettings.setTarget(context, lang.code)
-                        }
-                    }
-                }
-
-                // ── ④ 中英混排：中文段落里夹着外语片段时怎么办（判定引擎的使用规则） ──
-                // 默认「只翻片段」：段内没有需要翻的内容就整段跳过，有就只把片段送去翻译、
-                // 按「片段 → 译文」配对展示。选「整段一起翻」等于回到旧行为（中文会被再翻一遍）。
-                SettingsSection(stringResource(R.string.translate_mix_section)) {
-                    ModeOptionRow(
-                        label = stringResource(R.string.translate_mix_match),
-                        desc = stringResource(R.string.translate_mix_match_desc),
-                        selected = config.matchPolicy == PageRules.MATCH_POLICY_MATCH,
+                // ── ③ 阅读体验：目标语言 / 中英混排 / 显示方式 / 译文样式 ──
+                // 四组都是单选：对齐设置主页后各占一行导航行（当前值在值列），档位收进弹窗。
+                SettingsSection {
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.Language,
+                        tint = TintRole.DONE,
+                        name = stringResource(R.string.translate_target_language),
+                        value = labelOf(targetOptions, config.target),
+                        onClick = { targetPickerOpen = true },
                         divider = false,
-                    ) {
-                        config = config.copy(matchPolicy = PageRules.MATCH_POLICY_MATCH)
-                        TranslateSettings.setMatchPolicy(context, PageRules.MATCH_POLICY_MATCH)
-                    }
-                    ModeOptionRow(
-                        label = stringResource(R.string.translate_mix_whole),
-                        desc = stringResource(R.string.translate_mix_whole_desc),
-                        selected = config.matchPolicy == PageRules.MATCH_POLICY_WHOLE,
-                        divider = true,
-                    ) {
-                        config = config.copy(matchPolicy = PageRules.MATCH_POLICY_WHOLE)
-                        TranslateSettings.setMatchPolicy(context, PageRules.MATCH_POLICY_WHOLE)
-                    }
-                    ModeOptionRow(
-                        label = stringResource(R.string.translate_mix_skip),
-                        desc = stringResource(R.string.translate_mix_skip_desc),
-                        selected = config.matchPolicy == PageRules.MATCH_POLICY_SKIP,
-                        divider = true,
-                    ) {
-                        config = config.copy(matchPolicy = PageRules.MATCH_POLICY_SKIP)
-                        TranslateSettings.setMatchPolicy(context, PageRules.MATCH_POLICY_SKIP)
-                    }
+                    )
+
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.Merge,
+                        tint = TintRole.NEUTRAL,
+                        name = stringResource(R.string.translate_mix_section),
+                        value = labelOf(mixOptions, config.matchPolicy),
+                        onClick = { mixPickerOpen = true },
+                    )
+
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.Visibility,
+                        tint = TintRole.NEUTRAL,
+                        name = stringResource(R.string.translate_display_mode),
+                        value = labelOf(displayOptions, config.dual),
+                        onClick = { displayPickerOpen = true },
+                    )
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.Palette,
+                        tint = TintRole.NEUTRAL,
+                        name = stringResource(R.string.translate_style_section),
+                        value = labelOf(styleOptions, config.style),
+                        onClick = { stylePickerOpen = true },
+                    )
                 }
 
-                // ── ⑤ 显示方式 ──
-                SettingsSection(stringResource(R.string.translate_display_mode)) {
-                    ModeOptionRow(
-                        label = stringResource(R.string.translate_mode_dual),
-                        desc = stringResource(R.string.translate_mode_dual_desc),
-                        selected = config.dual,
-                        divider = false,
-                    ) {
-                        config = config.copy(dual = true)
-                        TranslateSettings.setDual(context, true)
-                    }
-                    ModeOptionRow(
-                        label = stringResource(R.string.translate_mode_only),
-                        desc = stringResource(R.string.translate_mode_only_desc),
-                        selected = !config.dual,
-                        divider = true,
-                    ) {
-                        config = config.copy(dual = false)
-                        TranslateSettings.setDual(context, false)
-                    }
-                }
-
-                // ── ⑥ 译文样式 ──
-                SettingsSection(stringResource(R.string.translate_style_section)) {
-                    ModeOptionRow(
-                        label = stringResource(R.string.translate_style_card),
-                        desc = stringResource(R.string.translate_style_card_desc),
-                        selected = config.style == TranslateConfig.STYLE_CARD,
-                        divider = false,
-                    ) {
-                        config = config.copy(style = TranslateConfig.STYLE_CARD)
-                        TranslateSettings.setStyle(context, TranslateConfig.STYLE_CARD)
-                    }
-                    ModeOptionRow(
-                        label = stringResource(R.string.translate_style_underline),
-                        desc = stringResource(R.string.translate_style_underline_desc),
-                        selected = config.style == TranslateConfig.STYLE_UNDERLINE,
-                        divider = true,
-                    ) {
-                        config = config.copy(style = TranslateConfig.STYLE_UNDERLINE)
-                        TranslateSettings.setStyle(context, TranslateConfig.STYLE_UNDERLINE)
-                    }
-                    ModeOptionRow(
-                        label = stringResource(R.string.translate_style_plain),
-                        desc = stringResource(R.string.translate_style_plain_desc),
-                        selected = config.style == TranslateConfig.STYLE_PLAIN,
-                        divider = true,
-                    ) {
-                        config = config.copy(style = TranslateConfig.STYLE_PLAIN)
-                        TranslateSettings.setStyle(context, TranslateConfig.STYLE_PLAIN)
-                    }
-                }
-
-                // ── ⑦ 翻译质量 ──
-                SettingsSection(stringResource(R.string.translate_quality_section)) {
+                // ── ④ 质量与缓存：保护开关 + 本地缓存开关 + 清空（一张卡） ──
+                SettingsSection {
                     SwitchRow(
+                        icon = BranchbaseIcons.Filled.Code,
+                        tint = TintRole.NEUTRAL,
                         name = stringResource(R.string.translate_guard_toggle),
                         // 这句是「关掉会怎样」的副作用（占位保护失效），保留在行内（§6.2）。
                         sub = stringResource(R.string.translate_guard_toggle_desc),
@@ -839,11 +850,9 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
                         },
                         divider = false,
                     )
-                }
-
-                // ── ⑧ 译文缓存 ──
-                SettingsSection(stringResource(R.string.translate_cache_section)) {
                     SwitchRow(
+                        icon = BranchbaseIcons.Filled.Archive,
+                        tint = TintRole.NEUTRAL,
                         name = stringResource(R.string.translate_cache_disk_toggle),
                         // 关闭的副作用（不读盘、但也不清已存内容）是必须留在表面的那半句；
                         // 完整解释进「!」弹窗。
@@ -853,7 +862,6 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
                             config = config.copy(persist = it)
                             TranslateSettings.setPersist(context, it)
                         },
-                        divider = false,
                     )
                     // 原先这里是自制的 Row + clickable —— 规范 §4.1 要求行必须来自 6 种行型之一。
                     // 归位成 ActionRow：行为不变（仍然立即清空）；是否该按 §7 补二次确认见规范 §11 待办。
@@ -861,6 +869,7 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
                     val cacheNote = statusNote(stats)
                     ActionRow(
                         icon = BranchbaseIcons.Filled.Delete,
+                        tint = TintRole.DANGER,
                         name = stringResource(R.string.translate_cache_clear),
                         sub = if (cacheNote == null) {
                             cacheLine
@@ -917,6 +926,73 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
                 stringResource(R.string.translate_notes_credentials),
             ),
             onDismiss = { notesOpen = false },
+        )
+    }
+
+    // ── 单选弹窗（风格对齐后，档位收进这里；点一项即生效并关窗） ──
+    if (servicePickerOpen) {
+        TranslateOptionPickerDialog(
+            title = stringResource(R.string.translate_service_section),
+            options = serviceOptions,
+            selected = selectedBackend?.code,
+            onDismiss = { servicePickerOpen = false },
+            onSelect = { code ->
+                // 注册表为空时没有可选的后端（selected 为 null），点不到任何一行；这里只是让类型对上
+                if (code != null) selectBackend(code)
+                servicePickerOpen = false
+            },
+        )
+    }
+    if (targetPickerOpen) {
+        TranslateOptionPickerDialog(
+            title = stringResource(R.string.translate_target_language),
+            options = targetOptions,
+            selected = config.target,
+            onDismiss = { targetPickerOpen = false },
+            onSelect = { code ->
+                config = config.copy(target = code)
+                TranslateSettings.setTarget(context, code)
+                targetPickerOpen = false
+            },
+        )
+    }
+    if (mixPickerOpen) {
+        TranslateOptionPickerDialog(
+            title = stringResource(R.string.translate_mix_section),
+            options = mixOptions,
+            selected = config.matchPolicy,
+            onDismiss = { mixPickerOpen = false },
+            onSelect = { policy ->
+                config = config.copy(matchPolicy = policy)
+                TranslateSettings.setMatchPolicy(context, policy)
+                mixPickerOpen = false
+            },
+        )
+    }
+    if (displayPickerOpen) {
+        TranslateOptionPickerDialog(
+            title = stringResource(R.string.translate_display_mode),
+            options = displayOptions,
+            selected = config.dual,
+            onDismiss = { displayPickerOpen = false },
+            onSelect = { dual ->
+                config = config.copy(dual = dual)
+                TranslateSettings.setDual(context, dual)
+                displayPickerOpen = false
+            },
+        )
+    }
+    if (stylePickerOpen) {
+        TranslateOptionPickerDialog(
+            title = stringResource(R.string.translate_style_section),
+            options = styleOptions,
+            selected = config.style,
+            onDismiss = { stylePickerOpen = false },
+            onSelect = { style ->
+                config = config.copy(style = style)
+                TranslateSettings.setStyle(context, style)
+                stylePickerOpen = false
+            },
         )
     }
 

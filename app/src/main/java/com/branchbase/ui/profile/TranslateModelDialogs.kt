@@ -806,3 +806,86 @@ internal fun CustomValueWarningDialog(
         },
     )
 }
+
+/**
+ * 单选弹窗的一档（值 + 名称 + 说明）。
+ *
+ * 页面上的单选组（翻译服务 / 目标语言 / 中英混排 / 显示方式 / 译文样式）各自传自己的档位表，
+ * 弹窗只管「画成单选列表、点一项即生效并关窗」。
+ */
+internal data class TranslateOption<out T>(val value: T, val label: String, val desc: String? = null)
+
+/**
+ * 翻译页的**单选弹窗**（2026-12 风格对齐）：与 [ProtocolPickerDialog] 同一套形态 ——
+ * 弹簧缩放进场、点一项**即生效并关窗**、行复用 [ModeOptionRow]。
+ *
+ * 为什么选项收进弹窗：翻译页对齐设置主页后，一组只占一行导航行（图标牌 + 名称 + 当前值 + `›`），
+ * 档位不再摊在页面上。目标语言从两档变十档之后尤其如此 —— 摊开会让这一页比设置主页长一倍。
+ */
+@Composable
+internal fun <T> TranslateOptionPickerDialog(
+    title: String,
+    options: List<TranslateOption<T>>,
+    selected: T,
+    onDismiss: () -> Unit,
+    onSelect: (T) -> Unit,
+) {
+    var shown by remember { mutableStateOf(false) }
+    // 进场用弹簧：Dialog 的窗口本身没有过渡，先挂载再翻转 visible 才能看到缩放
+    LaunchedEffect(Unit) { shown = true }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        AnimatedVisibility(
+            visible = shown,
+            enter = scaleIn(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+                initialScale = 0.86f,
+            ) + fadeIn(tween(140)),
+            exit = scaleOut(targetScale = 0.92f) + fadeOut(tween(110)),
+        ) {
+            Column(
+                Modifier
+                    .padding(horizontal = 24.dp)
+                    .fillMaxWidth()
+                    .background(Primer.BackgroundPrimary, RoundedCornerShape(16.dp))
+                    .padding(16.dp),
+            ) {
+                Text(
+                    title,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Primer.TextPrimary,
+                )
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    options.forEach { option ->
+                        ModeOptionRow(
+                            label = option.label,
+                            desc = option.desc,
+                            selected = option.value == selected,
+                        ) {
+                            onSelect(option.value)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.action_cancel), color = Primer.TextSecondary)
+                    }
+                }
+            }
+        }
+    }
+}

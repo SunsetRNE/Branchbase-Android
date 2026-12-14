@@ -261,7 +261,11 @@ class SettingsSpecTest {
     @Test
     fun `翻译页已卡片化_长说明收进弹窗`() {
         val page = source(translatePagePath)
-        assertTrue("翻译页必须用卡片式 SettingsSection（§4.4 同一棵树要统一）", page.contains("SettingsSection("))
+        // 2026-12 起这一页不再传组名（§二十六），调用点写成 `SettingsSection {` —— 钉的是「用卡片式分组」这件事，不是括号
+        assertTrue(
+            "翻译页必须用卡片式 SettingsSection（§4.4 同一棵树要统一）",
+            Regex("""SettingsSection\s*[\({]""").containsMatchIn(page),
+        )
         assertTrue("说明由页头徽标打开 SettingsNotesDialog", page.contains("SettingsNotesDialog("))
         assertTrue("页头徽标要进 trailing 槽（文案走资源）", page.contains("translate_notes_badge"))
         assertFalse("翻译页还有无卡片的过渡态 SettingsSectionTitle", page.contains("SettingsSectionTitle("))
@@ -271,6 +275,35 @@ class SettingsSpecTest {
             "SettingsSectionTitle 已无调用点：过渡态函数要从行组件文件里删掉",
             source(rowComponentsPath).contains("fun SettingsSectionTitle("),
         )
+    }
+
+    @Test
+    fun `翻译页对齐设置主页_导航行加图标牌_不画分组标题`() {
+        // 2026-12 用户裁决（settings-design §二十六）：翻译页与设置主页用同一套视觉语言。
+        val page = source(translatePagePath)
+        assertFalse(
+            "翻译页又给某张卡加了分组标题：这一页已对齐设置主页（组靠卡片边界 + 组内分隔线区分）",
+            Regex("""SettingsSection\(\s*stringResource""").containsMatchIn(page),
+        )
+        assertFalse(
+            "翻译页又摊开了单选行：五组单选的档位收进 TranslateOptionPickerDialog，页面上只留导航行",
+            page.contains("ModeOptionRow("),
+        )
+        listOf(
+            "translate_service_section", "translate_target_language", "translate_mix_section",
+            "translate_display_mode", "translate_style_section",
+        ).forEach { key ->
+            assertTrue(
+                "$key 应是导航行的名称（图标牌 + 名称 + 当前值 + ›）",
+                page.contains("name = stringResource(R.string.$key)"),
+            )
+        }
+        assertTrue("五组单选各有一枚弹窗", Regex("TranslateOptionPickerDialog\\(").findAll(page).count() == 5)
+        // 图标牌：一屏最多三个彩色块，其余 NEUTRAL（style skill §2.3）
+        val hues = Regex("""TintRole\.(ACCENT|LINK|SUCCESS|DANGER|WARNING|DONE|EMPHASIS)""")
+            .findAll(page).map { it.groupValues[1] }.toSet()
+        assertTrue("翻译页的彩色图标牌超过三个色相：$hues", hues.size <= 3)
+        assertTrue("开关行也要有图标牌", Regex("""SwitchRow\(\s*\n\s*icon = """).containsMatchIn(page))
     }
 
     @Test
@@ -972,8 +1005,9 @@ class SettingsSpecTest {
      * 现在组由卡片边界 + 组内分隔线 + 8dp 间距区分；五个分组名资源（`label_*_group`）
      * 随唯一调用点一并删除，不留死资源。
      *
-     * ⚠️ 钉的只是**主页**这一棵：二级页（通知 / 主题 / 沉浸式翻译 / Git 代理 / 提交模式抽屉）
-     * 照旧有组名 —— 那是「一页几组」的页内导航，与主页「入口索引」不是同一件事。
+     * ⚠️ 钉的只是**主页**这一棵：二级页（通知 / 主题 / Git 代理 / 提交模式抽屉）照旧有组名 ——
+     * 那是「一页几组」的页内导航，与主页「入口索引」不是同一件事。沉浸式翻译页 2026-12 起
+     * 也对齐主页、不画组名（§二十六），由 `翻译页对齐设置主页_导航行加图标牌_不画分组标题` 钉住。
      */
     @Test
     fun `设置主页不画分组标题_组靠卡片边界分隔`() {
