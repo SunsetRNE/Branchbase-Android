@@ -70,6 +70,8 @@
     document.body.classList.remove('bb-tr-on');
     document.body.classList.remove('bb-tr-only');
     IT.dom.disconnect();
+    // 565：失败过的段落要从 `seen` 里摘掉 —— 再次打开时它们要被重新扫描，而不是当成「已经翻过」
+    IT.forgetFailed();
     IT.report();
   }
 
@@ -109,6 +111,7 @@
     if (next === state.to) return;
     state.to = next;
     IT.dom.clear();
+    IT.forgetFailed();
     refreshCandidates();
     if (state.on) {
       if (state.longPage) IT.dom.observeAll();
@@ -145,6 +148,7 @@
         state.queue = [];
         state.emptyRuns = 0;
         IT.dom.clear();
+        IT.forgetFailed();
         refreshCandidates();
         IT.report();
         break;

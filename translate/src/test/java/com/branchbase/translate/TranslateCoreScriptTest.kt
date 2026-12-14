@@ -36,6 +36,31 @@ class TranslateCoreScriptTest {
         assertEquals("页面脚本与 TranslateLang 的「有自己文字的目标语言」对不上", expected, keys)
     }
 
+    /**
+     * 565：「重试」必须真的重翻**失败过的那几段**。
+     *
+     * 失败过的元素已经在 `seen` 里，扫描会直接跳过 —— 不先摘掉就永远不会被重翻。
+     * 模块里没有 JS 运行时，这里钉源码结构；行为另用一次性 node 夹具验过（不进仓库）。
+     */
+    @Test
+    fun `重试会重新收集失败过的段落`() {
+        val js = coreScript()
+        assertTrue("失败段要记进 failedEls", js.contains("state.failedEls.push(batch[i].el)"))
+        assertTrue("重收前要先从 seen 里摘掉", js.contains("state.seen.delete(el)"))
+        assertTrue(
+            "重试先重收失败段、再扫当前视口",
+            js.contains("enqueue(collectFailed().concat(IT.dom.scan(true)))"),
+        )
+        val boot = File("src/main/assets/translate/03-boot.js").readText()
+        assertEquals(
+            "关翻译 / 清空 / 换语言三处都要忘掉失败段（否则再次打开时它们被当成「已经翻过」）",
+            3,
+            Regex("""IT\.forgetFailed\(\)""").findAll(boot).count(),
+        )
+        val dom = File("src/main/assets/translate/02-dom.js").readText()
+        assertTrue("02-dom.js 要导出 collect（核心层重收失败段用）", dom.contains("collect: collect,"))
+    }
+
     @Test
     fun `中英两向仍走原判定`() {
         val js = coreScript()

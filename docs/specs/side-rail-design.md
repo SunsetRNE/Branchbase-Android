@@ -776,7 +776,7 @@ tablist 又要在遮罩之上可点（否则「再点一次收起」点不到）
 | **开关** | `checked = snapshot.on`；开 → `ON` 命令；关 → `OFF` + 既有 Toast |
 | **三个基础组件**（数据 / 设置 / 操作） | **恒声明**；`available = snapshot.on`，原因 = 新文案键 `NOTE_TRANSLATION_OFF`（壳侧 `rail_note_translation_off`：本页翻译未开启 / Translation is off for this page） |
 | **三个条件件**（看图 / 代码保护 / 分片进度） | 仍按快照增减（关着时快照没数据 → 不声明）。**这是内容条件，不是功能开关**，§3.5 |
-| **`retry`** | **恒声明**（`pinned = true`、`present = true`）：`enabled = snapshot.on && snapshot.blocked`；不可用原因：关着 → `NOTE_TRANSLATION_OFF`；没失败 → 现有「没有失败需要重试」类文案（没有就新增一条） |
+| **`retry`** | **恒声明**（`pinned = true`、`present = true`）：`enabled = snapshot.on && snapshot.blocked`；不可用原因：关着 → `NOTE_TRANSLATION_OFF`；没失败 → 现有「没有失败需要重试」类文案（没有就新增一条）。**565**：脚本侧「重试」先重收**失败过的那几段**（`failedEls`）再扫当前视口 —— 此前失败过的元素已在 `seen` 里、扫描直接跳过，等于永远不重翻；关翻译 / 清空 / 换语言时忘掉失败段 |
 | **`clear`** | `enabled = snapshot.on`，`overflow = true` |
 | **徽标** | `tone = TintRole.DANGER`（**不再传裸 `Color`**） |
 

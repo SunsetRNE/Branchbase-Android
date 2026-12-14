@@ -63,6 +63,9 @@
     seq: 0,
     callbacks: {},
     queue: [],
+    // 565：翻译失败过的元素（结果为 null 的那几段）。它们已经在 `seen` 里，扫描会跳过 ——
+    // 「重试」要先从这里把它们重新收进队列，否则失败过的段落永远不会被重翻。
+    failedEls: [],
     inflight: false,
     seen: (typeof WeakSet === 'function') ? new WeakSet() : null
   };
@@ -376,7 +379,7 @@
         //   {...}   匹配性译文 → 插一组「片段 → 译文」配对
         //   null    这一段翻译失败 → 计一次失败
         var tr = results[i];
-        if (tr === null || tr === undefined) { failures++; continue; }
+        if (tr === null || tr === undefined) { failures++; state.failedEls.push(batch[i].el); continue; }
         if (typeof tr === 'string') {
           if (!tr) continue;
           IT.dom.insert(batch[i].el, tr);
@@ -408,14 +411,48 @@
     });
   }
 
-  /** 面板上的「重试」：清空熔断与队列计数，重新扫描当前视口。 */
+  /**
+   * 把「翻失败过的那几段」重新收进队列（565）。
+   *
+   * 失败过的元素已经在 `state.seen` 里，扫描会直接跳过它们 —— 不先摘掉就永远不会被重翻。
+   * 元素已被删掉 / 文本已经不需要翻了，就此作罢。
+   */
+  function collectFailed() {
+    var pending = state.failedEls;
+    state.failedEls = [];
+    var out = [];
+    for (var i = 0; i < pending.length; i++) {
+      var el = pending[i];
+      if (!el || el.isConnected === false) continue;
+      if (state.seen) state.seen.delete(el);
+      var item = IT.dom.collect(el);
+      // 没有 `WeakSet` 的老 WebView 靠 `seen` 挡不住重复，这里再挡一次
+      if (item && out.indexOf(item) < 0) out.push(item);
+    }
+    return out;
+  }
+
+  /**
+   * 忘掉失败过的元素（关翻译 / 清空 / 换语言）：把它们从 `seen` 里摘掉，下一次扫描重新收。
+   *
+   * 关翻译时译文留在页面上、`seen` 也不重置；不摘掉的话，再次打开时这些段落会被当成「已经翻过」。
+   */
+  function forgetFailed() {
+    for (var i = 0; i < state.failedEls.length; i++) {
+      var el = state.failedEls[i];
+      if (el && state.seen) state.seen.delete(el);
+    }
+    state.failedEls = [];
+  }
+
+  /** 面板上的「重试」：清空熔断与队列计数，**先重收失败过的那几段**，再重新扫描当前视口。 */
   function retry() {
     state.emptyRuns = 0;
     state.engine = 'ok';
     state.failed = false;
     try { if (window.BBTranslate && window.BBTranslate.retry) window.BBTranslate.retry(); } catch (e) {}
     report();
-    enqueue(IT.dom.scan(true));
+    enqueue(collectFailed().concat(IT.dom.scan(true)));
   }
 
   var IT = window.__bbIT = {
@@ -429,6 +466,7 @@
     requestTranslate: requestTranslate,
     enqueue: enqueue,
     retry: retry,
+    forgetFailed: forgetFailed,
     fail: fail,
     report: report,
     snapshot: snapshot,

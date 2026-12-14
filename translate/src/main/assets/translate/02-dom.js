@@ -334,6 +334,7 @@
 
   IT.dom = {
     scan: scan,
+    collect: collect,
     observeAll: observeAll,
     disconnect: disconnect,
     insert: insert,
