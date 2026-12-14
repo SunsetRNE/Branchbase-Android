@@ -132,10 +132,15 @@ internal val RailSheetShape = RoundedCornerShape(14.dp)
 /** 遮罩的压暗程度（黑色加具名透明度，见 `RailSheet.kt` 的说明）。 */
 internal const val RailScrimAlpha = 0.32f
 
-/** 状态牌角标：相对图标牌右上角的偏移（角标中心压在牌的角上）与字号。 */
+/**
+ * 状态牌角标：相对图标牌右上角的偏移（角标中心压在牌的角上）与字号。
+ *
+ * 字号是 **dp**（576）：角标是固定尺寸的装饰，系统字体放大时不该跟着变大 ——
+ * 用的时候按 `fontScale` 反算成 sp（`with(LocalDensity.current) { RailStatusBadgeTextSizeDp.toSp() }`）。
+ */
 internal val RailStatusBadgeNudgeX = 6.dp
 internal val RailStatusBadgeNudgeY = (-6).dp
-internal val RailStatusBadgeTextSize = 9.sp
+internal val RailStatusBadgeTextSizeDp = 9.dp
 
 /** 收起态握柄上的徽标。 */
 internal val RailBadgeSize = 6.dp
@@ -960,7 +965,8 @@ private fun RailStatusCell(
                     containerColor = if (dimmed) Primer.Gray500 else item.tone.color(),
                     contentColor = Primer.OnEmphasis,
                 ) {
-                    Text(item.badge, fontSize = RailStatusBadgeTextSize)
+                    // 576：固定 9 dp —— 写成 9.sp 时系统字体放大多少它就大多少，角标从 16 dp 的圆里漫出去
+                    Text(item.badge, fontSize = with(LocalDensity.current) { RailStatusBadgeTextSizeDp.toSp() })
                 }
             }
         }

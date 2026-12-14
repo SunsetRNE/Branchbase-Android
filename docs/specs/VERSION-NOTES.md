@@ -406,6 +406,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`GitWorkbenchWiringTest` 新增「状态牌与分支切换不同图标」。规范：`side-rail-design.md` §5.4。
    - 验证：`:app:testStandardDebugUnitTest` 1633 条 0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+㉙ **状态牌角标不再随字体放大**（2026-12-14，versionCode 576）：角标字号写的是 `9.sp` —— 系统字体放大多少它就大多少，
+   角标从 16 dp 的圆里漫出去（规范 §4.7 一直写着「角标不随 fontScale 放大」，代码没对上）。现在字号以 dp 记，
+   用的时候按 `fontScale` 反算成 sp（`with(LocalDensity.current) { RailStatusBadgeTextSizeDp.toSp() }`），任何字号档下都是 9 dp。
+   - 钉子：`SideRailWiringTest` 新增「状态牌角标字号固定 9dp 不随系统字体放大」。规范：`side-rail-design.md` §4.7。
+   - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1634 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过。真机未验（大字体档下只核了换算）。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3510,7 +3517,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：575 → 424）
+## 三、`versionCode` 流水（当前：576 → 424）
+
+- **576**：**状态牌角标不再随字体放大** —— 字号固定 9 dp，按 `fontScale` 反算成 sp。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉙。
 
 - **575**：**状态牌与「分支切换」不再同图标** —— 状态牌 `CallSplit` → `Filled.Terminal`。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉘。
 

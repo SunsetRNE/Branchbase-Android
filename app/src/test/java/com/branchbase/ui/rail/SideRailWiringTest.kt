@@ -609,6 +609,23 @@ class SideRailWiringTest {
     }
 
     /**
+     * 状态牌角标的字号固定 9 dp（576）。
+     *
+     * 角标是固定尺寸的装饰（压在 28 dp 图标牌的角上）：写成 `9.sp` 时系统字体放大多少它就大多少，
+     * 角标从 16 dp 的圆里漫出去。要按 `fontScale` 反算（`Dp.toSp()` 在当前密度下就是「这么多 dp 等于多少 sp」）。
+     */
+    @Test
+    fun `状态牌角标字号固定 9dp 不随系统字体放大`() {
+        val rail = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt")
+        assertTrue(
+            "角标字号要按 fontScale 反算成固定 9 dp",
+            rail.contains("with(LocalDensity.current) { RailStatusBadgeTextSizeDp.toSp() }"),
+        )
+        assertTrue("字号常量以 dp 记", rail.contains("internal val RailStatusBadgeTextSizeDp = 9.dp"))
+        assertFalse("角标不许直接用 sp 字号", rail.contains("fontSize = RailStatusBadgeTextSize"))
+    }
+
+    /**
      * 滚动渐隐必须挂在 `verticalScroll` **外层**。
      *
      * 481 把它挂在里面：`drawWithContent` 拿到的 `size` 是内容高度，渐隐画在内容末尾而不是可视区末尾，
