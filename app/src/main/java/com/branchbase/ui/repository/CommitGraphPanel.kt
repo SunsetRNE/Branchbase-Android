@@ -3,23 +3,19 @@ package com.branchbase.ui.repository
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,13 +24,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +44,10 @@ import com.branchbase.core.RustBridge
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
+import com.branchbase.ui.settings.NavRow
+import com.branchbase.ui.settings.SettingsSection
+import com.branchbase.uikit.icons.BranchbaseIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -251,12 +247,17 @@ fun CommitGraphPanel(
         error?.let {
             // 居中在固定内容区里（靠上的一行小字会被读成「没加载出来」，见 PanelEmptyArea）
             PanelEmptyArea(Modifier.weight(1f)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(it, fontSize = 11.5.sp, color = Primer.DangerText, textAlign = TextAlign.Center)
-                    TextButton(onClick = { scope.launch { loadFirstPage() } }) {
-                        Text(stringResource(R.string.action_retry), color = Primer.Blue500, fontSize = 12.sp)
-                    }
-                }
+                Text(it, fontSize = 11.5.sp, color = Primer.DangerText, textAlign = TextAlign.Center)
+            }
+            SettingsSection {
+                PanelActionRow(
+                    icon = BranchbaseIcons.Filled.Refresh,
+                    name = stringResource(R.string.action_retry),
+                    enabled = true,
+                    onClick = { scope.launch { loadFirstPage() } },
+                    divider = false,
+                    tint = TintRole.DANGER,
+                )
             }
             return@Column
         }
@@ -272,82 +273,90 @@ fun CommitGraphPanel(
             return@Column
         }
 
-        BranchbaseLazyColumn(
+        // 564：侧栏组件页里的列表不再走 `BranchbaseLazyColumn` —— 它按悬浮底栏补底部留白，
+        // 而组件页本身已经在让位线之上，那一段留白是凭空多出来的。
+        LazyColumn(
             state = rememberLazyListState(),
             // 取满内容区的剩余高度（宿主的盒子是固定高的，列表不再自己限高：
             // 限高会让「3 条提交」和「30 条提交」在面板里长得一样高，而那正是要修的跳动来源）
             modifier = Modifier.fillMaxWidth().weight(1f),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            items(
-                items = rows,
-                key = { row ->
-                    when (row) {
-                        is GraphRow.WorkingTree -> "working-tree"
-                        is GraphRow.Commit -> row.row.commit.fullSha
+            // 虚节点（工作区有改动时）：可点行 → 设置页的导航行（点它进「工作区」）
+            val workingTree = rows.firstOrNull() as? GraphRow.WorkingTree
+            if (workingTree != null) {
+                item(key = "working-tree") {
+                    SettingsSection {
+                        NavRow(
+                            icon = BranchbaseIcons.Filled.Folder,
+                            name = stringResource(R.string.label_working_tree_node, workingTree.dirtyCount),
+                            sub = stringResource(R.string.state_working_tree_uncommitted),
+                            onClick = onOpenWorkspace,
+                            divider = false,
+                            tint = TintRole.WARNING,
+                        )
                     }
-                },
-            ) { row ->
-                when (row) {
-                    is GraphRow.WorkingTree -> WorkingTreeRow(row.dirtyCount, onOpenWorkspace)
-                    is GraphRow.Commit -> CommitRow(
-                        row = row.row,
-                        // 没有出口就不让行可点（与工作区档同一条口径）
-                        onClick = onOpenCommitDiff?.let { open -> { open(row.row.commit.fullSha) } },
-                    )
                 }
+            }
+            items(
+                items = rows.filterIsInstance<GraphRow.Commit>(),
+                key = { row -> row.row.commit.fullSha },
+            ) { row ->
+                CommitRow(
+                    row = row.row,
+                    // 没有出口就不让行可点（与工作区档同一条口径）
+                    onClick = onOpenCommitDiff?.let { open -> { open(row.row.commit.fullSha) } },
+                )
             }
         }
 
         // 分页脚注：**如实说明还有更早的历史**（产品决策：不设上限，但也不许把截断画成尽头）
         if (rows.isNotEmpty()) {
-            Text(
-                if (truncated) {
-                    stringResource(R.string.label_graph_truncated, commits.size)
-                } else {
-                    stringResource(R.string.label_graph_all_loaded, commits.size)
-                },
-                fontSize = 10.sp,
-                color = Primer.TextTertiary,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            // 未推送段：只说**这一屏里有几条**没推到上游 —— 全量的那个数在工作区档（`ahead`）。
-            // 这里写「一共 N 条」就是编数：分页只加载了一部分，没加载的不在手上
-            if (unpushedInPage > 0) {
+            Column(Modifier.padding(horizontal = PanelNotePadH)) {
                 Text(
-                    stringResource(R.string.note_graph_unpushed, unpushedInPage),
-                    fontSize = 10.sp,
-                    color = Primer.TextTertiary,
-                    lineHeight = 13.sp,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            // 浅克隆：REST 的这一屏是完整的，但**本地那份不是** —— 说清「离线看图要先把历史拉下来」。
-            // 不许只在有出口时才说：没有出口（宿主没接）时这一句同样是用户需要知道的事实
-            if (source == GraphSource.REST && shallowLocal && localRepoExists) {
-                Text(
-                    stringResource(R.string.note_graph_shallow_local),
-                    fontSize = 10.sp,
-                    color = Primer.TextTertiary,
-                    lineHeight = 13.sp,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            // 胶囊行走 FlowRow：英文标签更长，两枚挤一行会超出 268dp 被裁掉（Row 不换行也不报错）。
-            // 一枚都没有时整块不画 —— 空的 FlowRow 也会带走一段 padding
-            val deepenChip = source == GraphSource.REST && shallowLocal && localRepoExists && onDeepen != null
-            if (truncated || deepenChip) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(top = 6.dp),
-                ) {
                     if (truncated) {
-                        PanelChip(
-                            label = stringResource(R.string.action_load_more),
+                        stringResource(R.string.label_graph_truncated, commits.size)
+                    } else {
+                        stringResource(R.string.label_graph_all_loaded, commits.size)
+                    },
+                    fontSize = 10.sp,
+                    color = Primer.TextTertiary,
+                )
+                // 未推送段：只说**这一屏里有几条**没推到上游 —— 全量的那个数在工作区档（`ahead`）。
+                // 这里写「一共 N 条」就是编数：分页只加载了一部分，没加载的不在手上
+                if (unpushedInPage > 0) {
+                    Text(
+                        stringResource(R.string.note_graph_unpushed, unpushedInPage),
+                        fontSize = 10.sp,
+                        color = Primer.TextTertiary,
+                        lineHeight = 13.sp,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                // 浅克隆：REST 的这一屏是完整的，但**本地那份不是** —— 说清「离线看图要先把历史拉下来」。
+                // 不许只在有出口时才说：没有出口（宿主没接）时这一句同样是用户需要知道的事实
+                if (source == GraphSource.REST && shallowLocal && localRepoExists) {
+                    Text(
+                        stringResource(R.string.note_graph_shallow_local),
+                        fontSize = 10.sp,
+                        color = Primer.TextTertiary,
+                        lineHeight = 13.sp,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+            // 出口行（564：从小胶囊改成设置页的卡片 + 行）。一枚都没有时整块不画。
+            val deepenRow = source == GraphSource.REST && shallowLocal && localRepoExists && onDeepen != null
+            if (truncated || deepenRow) {
+                SettingsSection {
+                    val index = PanelRowIndex()
+                    if (truncated) {
+                        PanelActionRow(
+                            icon = BranchbaseIcons.Filled.KeyboardArrowDown,
+                            name = stringResource(R.string.action_load_more),
                             enabled = !loadingMore,
                             onClick = {
-                                val from = source ?: return@PanelChip
+                                val from = source ?: return@PanelActionRow
                                 scope.launch {
                                     loadingMore = true
                                     val more = withContext(Dispatchers.IO) {
@@ -366,14 +375,19 @@ fun CommitGraphPanel(
                                     loadingMore = false
                                 }
                             },
+                            divider = index.next(),
+                            tint = TintRole.ACCENT,
                         )
                     }
-                    if (deepenChip) {
+                    if (deepenRow) {
                         onDeepen?.let {
-                            PanelChip(
-                                label = stringResource(R.string.action_deepen_history),
+                            PanelActionRow(
+                                icon = BranchbaseIcons.Filled.ExpandMore,
+                                name = stringResource(R.string.action_deepen_history),
                                 enabled = true,
                                 onClick = it,
+                                divider = index.next(),
+                                tint = TintRole.NEUTRAL,
                             )
                         }
                     }
@@ -387,46 +401,10 @@ fun CommitGraphPanel(
 // 两边差一条，「有没有下一页」的截断判定就会静默失准
 internal const val GRAPH_PAGE_SIZE = 100
 
-/** 虚节点：HEAD 之上那一层「还没提交」的东西。虚线 + 无 sha + 点它进「工作区」档。 */
-@Composable
-private fun WorkingTreeRow(dirtyCount: Int, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(GUTTER), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(15.dp)) {
-                drawCircle(
-                    color = Color.Gray,
-                    radius = size.minDimension / 2 - 1.5f,
-                    style = Stroke(width = 1.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 3f))),
-                )
-            }
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                stringResource(R.string.label_working_tree_node, dirtyCount),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = Primer.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                stringResource(R.string.state_working_tree_uncommitted),
-                fontSize = 10.sp,
-                color = Primer.TextTertiary,
-            )
-        }
-    }
-}
-
 /**
- * 一条提交：gutter 画泳道 + 右侧内容（短 sha · 标题 · 作者/时间）。
+ * 一条提交：gutter 画泳道 + 右侧内容（标题 · 短 sha · 作者）。
+ *
+ * 564：行高 34 → 48dp、字号 12/10 → 14/12sp（与设置页的行同档）；泳道画布是这一行特有的，按「内容行」登记例外。
  *
  * 点它 → 这条提交的**本地 diff**（`diff_commit`，[onClick] 为 null 时不可点）。
  * 这是**只读**动作，所以留在面板的出口体系里，不需要走决策页。
@@ -441,7 +419,8 @@ private fun CommitRow(row: GraphCommitRow, onClick: (() -> Unit)? = null) {
         Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 4.dp),
+            // 564：34 → 48dp（设置页的行高）；只定下限，字体放大时行跟着长
+            .defaultMinSize(minHeight = GRAPH_ROW_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Canvas(
@@ -485,7 +464,7 @@ private fun CommitRow(row: GraphCommitRow, onClick: (() -> Unit)? = null) {
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(
                 row.commit.subject.ifBlank { stringResource(R.string.state_commit_no_subject) },
-                fontSize = 12.sp,
+                fontSize = 14.sp,
                 color = Primer.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -493,7 +472,7 @@ private fun CommitRow(row: GraphCommitRow, onClick: (() -> Unit)? = null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${row.commit.shortSha} · ${row.commit.author}",
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
                     color = Primer.TextTertiary,
                     maxLines = 1,
@@ -507,7 +486,7 @@ private fun CommitRow(row: GraphCommitRow, onClick: (() -> Unit)? = null) {
                     Spacer(Modifier.width(4.dp))
                     Text(
                         stringResource(R.string.label_unpushed_short),
-                        fontSize = 9.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         color = Primer.WarningText,
                         maxLines = 1,
@@ -522,11 +501,11 @@ private fun CommitRow(row: GraphCommitRow, onClick: (() -> Unit)? = null) {
 private val GUTTER = 30.dp
 
 /**
- * 提交图一行的高度。**internal**：宿主的档级骨架（`GitPanelViewHost` 的 `PanelAreaSkeleton`）
- * 要按同一个行高铺 —— 两处各写一个 34，改一处就会漂。
+ * 提交图一行的高度（564：34 → 48，与设置页的行高同档）。**internal**：宿主的档级骨架
+ * （`GitPanelViewHost` 的 `PanelAreaSkeleton`）要按同一个行高铺 —— 两处各写一个数，改一处就会漂。
  */
-internal val GRAPH_ROW_HEIGHT = 34.dp
-internal const val GRAPH_ROW_HEIGHT_DP = 34
+internal val GRAPH_ROW_HEIGHT = 48.dp
+internal const val GRAPH_ROW_HEIGHT_DP = 48
 private val ROW_HEIGHT = GRAPH_ROW_HEIGHT
 
 /** 与 [GUTTER] 对应的像素值（绘制 lambda 里拿到的是 px）。 */

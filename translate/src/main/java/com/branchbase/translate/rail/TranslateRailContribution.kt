@@ -1,23 +1,25 @@
 package com.branchbase.translate.rail
 
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -28,13 +30,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
@@ -43,7 +46,9 @@ import com.branchbase.translate.TranslateLang
 import com.branchbase.translate.TranslatePageCommands
 import com.branchbase.translate.TranslatePageSnapshot
 import com.branchbase.translate.TranslateSettings
+import com.branchbase.uikit.CardSegments
 import com.branchbase.uikit.TintChip
+import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.uikit.rail.RailAction
 import com.branchbase.uikit.rail.RailBadge
@@ -213,19 +218,22 @@ private fun translateRailComponent(
         tone = TintRole.DONE,
         subs = emptyList(),
         content = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                RailTapRow(
-                    BranchbaseIcons.Filled.Visibility,
-                    strings.text(TranslateRailText.ACTION_TRANSLATE_VIEWPORT),
-                ) {
-                    onCommand(TranslatePageCommands.SCAN_VISIBLE, "")
-                }
-                RailTapRow(
-                    BranchbaseIcons.Filled.SelectAll,
-                    strings.text(TranslateRailText.ACTION_TRANSLATE_ALL),
-                ) {
-                    onCommand(TranslatePageCommands.SCAN_ALL, "")
-                }
+            RailCard {
+                RailNavRow(
+                    icon = BranchbaseIcons.Filled.Visibility,
+                    name = strings.text(TranslateRailText.ACTION_TRANSLATE_VIEWPORT),
+                    onClick = { onCommand(TranslatePageCommands.SCAN_VISIBLE, "") },
+                    tone = TintRole.ACCENT,
+                    chevron = false,
+                    divider = false,
+                )
+                RailNavRow(
+                    icon = BranchbaseIcons.Filled.SelectAll,
+                    name = strings.text(TranslateRailText.ACTION_TRANSLATE_ALL),
+                    onClick = { onCommand(TranslatePageCommands.SCAN_ALL, "") },
+                    tone = TintRole.ACCENT,
+                    chevron = false,
+                )
             }
         },
     )
@@ -237,10 +245,14 @@ private fun translateRailComponent(
         tone = TintRole.DONE,
         subs = emptyList(),
         content = {
-            RailKeyValue(
-                strings.text(TranslateRailText.LABEL_IMAGES_COUNT, snapshot.images),
-                "",
-            )
+            RailCard {
+                RailRow(
+                    icon = BranchbaseIcons.Filled.Visibility,
+                    name = strings.text(TranslateRailText.LABEL_IMAGES_COUNT, snapshot.images),
+                    tone = TintRole.DONE,
+                    divider = false,
+                )
+            }
         },
     )
 
@@ -261,15 +273,18 @@ private fun translateRailComponent(
         tone = TintRole.ACCENT,
         subs = emptyList(),
         content = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            RailCard {
                 TranslateProgressBar(snapshot)
-                RailKeyValue(
-                    strings.text(
+                RailRow(
+                    icon = BranchbaseIcons.Filled.Timeline,
+                    name = strings.text(
                         TranslateRailText.LABEL_TRANSLATED_OF_TOTAL,
                         snapshot.translated,
                         maxOf(snapshot.candidates, snapshot.translated),
                     ),
-                    strings.text(TranslateRailText.LABEL_SHARDS_PENDING, snapshot.pending),
+                    value = strings.text(TranslateRailText.LABEL_SHARDS_PENDING, snapshot.pending),
+                    tone = TintRole.ACCENT,
+                    divider = false,
                 )
             }
         },
@@ -290,20 +305,30 @@ private fun TranslateDataSheet(snapshot: TranslatePageSnapshot, serviceLabel: St
     val total = maxOf(snapshot.candidates, snapshot.translated)
     val fraction = if (total > 0) snapshot.translated.toFloat() / total else 0f
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    RailCard {
         RailStatusItem(statusText(strings, snapshot.status), snapshot.status)
         TranslateProgressBar(snapshot)
-        RailKeyValue(
-            strings.text(TranslateRailText.LABEL_TRANSLATED_OF_TOTAL, snapshot.translated, total),
-            strings.text(
+        RailRow(
+            icon = BranchbaseIcons.Filled.DataObject,
+            name = strings.text(TranslateRailText.LABEL_TRANSLATED_OF_TOTAL, snapshot.translated, total),
+            value = strings.text(TranslateRailText.LABEL_SHARDS_PENDING, snapshot.pending),
+            tone = TintRole.ACCENT,
+        )
+        RailRow(
+            icon = BranchbaseIcons.Filled.Article,
+            name = strings.text(
                 TranslateRailText.LABEL_CHARS_PERCENT,
                 snapshot.chars,
                 (fraction.coerceIn(0f, 1f) * 100).toInt(),
             ),
         )
-        RailKeyValue(
-            strings.text(TranslateRailText.LABEL_SERVICE, serviceLabel),
-            strings.text(
+        RailRow(
+            icon = BranchbaseIcons.Filled.Public,
+            name = strings.text(TranslateRailText.LABEL_SERVICE, serviceLabel),
+        )
+        RailRow(
+            icon = BranchbaseIcons.Filled.Language,
+            name = strings.text(
                 TranslateRailText.LABEL_TARGET_LANGUAGE_STYLE,
                 strings.languageLabel(config.target),
                 styleLabel(strings, config.style),
@@ -326,7 +351,7 @@ private fun TranslateSettingsSheet(
     // 与 ① 段开关同一条提示：关掉之后翻译那部分整体消失，要告诉用户怎么再开回来。
     val offNote = strings.text(TranslateRailText.NOTE_PAGE_TRANSLATION_OFF)
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(RailCardGap)) {
         RailSegmentRow(
             label = strings.text(TranslateRailText.LABEL_DISPLAY_MODE),
             labels = listOf(
@@ -354,34 +379,42 @@ private fun TranslateSettingsSheet(
             tick++
             onCommand(TranslatePageCommands.STYLE, value)
         }
-        RailPickerRow(
-            label = strings.text(TranslateRailText.LABEL_TARGET_LANGUAGE),
-            value = strings.languageLabel(config.target),
-        ) { scope.openSub(SUB_TARGET_LANGUAGE) }
-        RailSwitchRow(
-            label = strings.text(TranslateRailText.LABEL_AUTO_TOGGLE),
-            checked = config.enabled,
-        ) { next ->
-            TranslateSettings.setEnabled(context, next)
-            tick++
-            // 总开关要**立刻**作用到当前页：只落盘不通知页面的话，会出现「开关显示已关、
-            // 页面还在翻、侧栏还在」—— 那正是用户报过的「不受控制」。
-            onCommand(if (next) TranslatePageCommands.ON else TranslatePageCommands.OFF, "")
-            if (!next) Toast.makeText(context, offNote, Toast.LENGTH_LONG).show()
+        RailCard {
+            RailNavRow(
+                icon = BranchbaseIcons.Filled.Language,
+                name = strings.text(TranslateRailText.LABEL_TARGET_LANGUAGE),
+                value = strings.languageLabel(config.target),
+                onClick = { scope.openSub(SUB_TARGET_LANGUAGE) },
+                divider = false,
+            )
         }
-        RailSwitchRow(
-            label = strings.text(TranslateRailText.LABEL_CACHE_DISK_TOGGLE),
-            checked = config.persist,
-        ) { next ->
-            TranslateSettings.setPersist(context, next)
-            tick++
-        }
-        RailSwitchRow(
-            label = strings.text(TranslateRailText.LABEL_GUARD_TOGGLE),
-            checked = config.protect,
-        ) { next ->
-            TranslateSettings.setProtect(context, next)
-            tick++
+        RailCard {
+            RailSwitchRow(
+                label = strings.text(TranslateRailText.LABEL_AUTO_TOGGLE),
+                checked = config.enabled,
+                divider = false,
+            ) { next ->
+                TranslateSettings.setEnabled(context, next)
+                tick++
+                // 总开关要**立刻**作用到当前页：只落盘不通知页面的话，会出现「开关显示已关、
+                // 页面还在翻、侧栏还在」—— 那正是用户报过的「不受控制」。
+                onCommand(if (next) TranslatePageCommands.ON else TranslatePageCommands.OFF, "")
+                if (!next) Toast.makeText(context, offNote, Toast.LENGTH_LONG).show()
+            }
+            RailSwitchRow(
+                label = strings.text(TranslateRailText.LABEL_CACHE_DISK_TOGGLE),
+                checked = config.persist,
+            ) { next ->
+                TranslateSettings.setPersist(context, next)
+                tick++
+            }
+            RailSwitchRow(
+                label = strings.text(TranslateRailText.LABEL_GUARD_TOGGLE),
+                checked = config.protect,
+            ) { next ->
+                TranslateSettings.setProtect(context, next)
+                tick++
+            }
         }
     }
 }
@@ -398,37 +431,29 @@ private fun RailSheetScope.TranslateTargetLanguageSub(onCommand: (command: Strin
     val context = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     val target = remember(tick) { TranslateSettings.read(context).target }
+    // 十档在矮屏上放不下时在子页里滚；卡片与设置页同一套。
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(TargetLanguageRowGap),
+        verticalArrangement = Arrangement.spacedBy(RailCardGap),
     ) {
-        TranslateLang.entries.forEach { lang ->
-            ListItem(
-                headlineContent = {
-                    Text(
-                        strings.languageLabel(lang.code),
-                        fontSize = 14.sp,
-                        color = Primer.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                leadingContent = { RadioButton(selected = target == lang.code, onClick = null) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.clickable {
-                    TranslateSettings.setTarget(context, lang.code)
-                    tick++
-                    onCommand(TranslatePageCommands.TARGET, lang.code)
+        RailCard {
+            TranslateLang.entries.forEachIndexed { index, lang ->
+                RailChoiceRow(
+                    name = strings.languageLabel(lang.code),
+                    selected = target == lang.code,
                     // 点一项即生效并回设置页（与分段控件「点一下就换」同一条手感）
-                    closeSub()
-                },
-            )
+                    onClick = {
+                        TranslateSettings.setTarget(context, lang.code)
+                        tick++
+                        onCommand(TranslatePageCommands.TARGET, lang.code)
+                        closeSub()
+                    },
+                    divider = index != 0,
+                )
+            }
         }
     }
 }
-
-/** 目标语言子页里两档之间的留白。 */
-private val TargetLanguageRowGap = 2.dp
 
 /** 「代码保护」条件件的组件页：只有那一枚开关（快捷入口）。 */
 @Composable
@@ -437,9 +462,15 @@ private fun TranslateGuardSwitch() {
     val context = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     val protect = remember(tick) { TranslateSettings.read(context).protect }
-    RailSwitchRow(strings.text(TranslateRailText.LABEL_GUARD_TOGGLE), protect) { next ->
-        TranslateSettings.setProtect(context, next)
-        tick++
+    RailCard {
+        RailSwitchRow(
+            label = strings.text(TranslateRailText.LABEL_GUARD_TOGGLE),
+            checked = protect,
+            divider = false,
+        ) { next ->
+            TranslateSettings.setProtect(context, next)
+            tick++
+        }
     }
 }
 
@@ -462,13 +493,39 @@ private fun styleLabel(strings: TranslateRailStrings, style: String): String = w
     else -> strings.text(TranslateRailText.LABEL_STYLE_CARD)
 }
 
-// ───────────────────────── 组件页里的小件（M3 控件；颜色只走 Primer 角色） ─────────────────────────
+// ───────────────────────── 组件页里的小件（设置页的硬参数；颜色只走 Primer 角色） ─────────────────────────
 //
-// 486：组件页里的控件换成 M3 原生件 —— `ListItem`（状态 / 开关 / 操作三类行）/ `SegmentedButton`（分段）/
-// `LinearProgressIndicator`（进度）/ `Switch`（开关，轨道色与设置页同一份）。
-// 行高下限由 M3 自己守：`ListItem` 单行 56dp、`SegmentedButton` 40dp + 最小交互尺寸 48dp，
-// 都是下限 —— 字体放大时一起长，不会切字（`LargeTextLayoutTest` 登记）。
-// 487：键值行退回紧凑 `Row`（`ListItem` 的内边距把「名称 + 值」两段挤到省略，见 [RailKeyValue]）。
+// 564：组件页里的行从 M3 `ListItem` / `SegmentedButton` 换成与设置页同一套硬参数：
+// 48dp 最小高、16dp 左右内边距、`TintChip` 图标牌 + 12dp 间距、名称 14sp、值 12sp 右对齐、
+// 行顶 1dp `Primer.Border` 分隔线；卡片面走 `cardSurface()`，分段控件走 `:ui-kit` 的 `CardSegments`。
+// 行高只定**下限**（`defaultMinSize`）—— 字体放大时行跟着长，不会切字（`LargeTextLayoutTest` 登记）。
+// 组件页内容宽只有 244dp：带值的行只放短值，名称与值各占一个权重盒（值负责省略，不许值去挤名称）。
+
+private val RailRowMinHeight = 48.dp
+private val RailRowPadH = 16.dp
+private val RailRowIconGap = 12.dp
+private val RailRowValueGap = 10.dp
+private val RailRowChevronGap = 6.dp
+private val RailRowChevronSize = 20.dp
+private val RailRowNameSize = 14.sp
+private val RailRowValueSize = 12.sp
+private val RailRowDividerHeight = 1.dp
+private val RailCardGap = 12.dp
+private val RailSegmentLabelGap = 4.dp
+private val RailProgressPadH = 16.dp
+private val RailProgressPadV = 12.dp
+
+/** 组件页里的一张卡（与设置页的分组卡同一套 `cardSurface()`）。 */
+@Composable
+private fun RailCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().cardSurface(), content = content)
+}
+
+/** 组内分隔线（画在行的**顶部**；每组第一行传 `divider = false`）。 */
+@Composable
+private fun RailDivider() {
+    Box(Modifier.fillMaxWidth().height(RailRowDividerHeight).background(Primer.Border))
+}
 
 /** 进度条：M3 `LinearProgressIndicator`，填充 `Blue500`、轨道 `Gray150`。 */
 @Composable
@@ -477,7 +534,7 @@ private fun TranslateProgressBar(snapshot: TranslatePageSnapshot) {
     val fraction = if (total > 0) (snapshot.translated.toFloat() / total).coerceIn(0f, 1f) else 0f
     LinearProgressIndicator(
         progress = { fraction },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = RailProgressPadH, vertical = RailProgressPadV),
         color = Primer.Blue500,
         trackColor = Primer.Gray150,
         // 轨道末端的「终点」圆点会读成一枚刻度（这一条没有目标值），去掉。
@@ -485,20 +542,146 @@ private fun TranslateProgressBar(snapshot: TranslatePageSnapshot) {
     )
 }
 
+/** 一行只读信息：图标牌 + 名称 +（可选）值。 */
+@Composable
+private fun RailRow(
+    icon: ImageVector,
+    name: String,
+    modifier: Modifier = Modifier,
+    value: String? = null,
+    tone: TintRole = TintRole.NEUTRAL,
+    container: Color = Color.Transparent,
+    divider: Boolean = true,
+) {
+    Column(modifier.fillMaxWidth().background(container)) {
+        if (divider) RailDivider()
+        Row(
+            Modifier.fillMaxWidth().defaultMinSize(minHeight = RailRowMinHeight).padding(horizontal = RailRowPadH),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TintChip(icon, tone, contentDescription = null)
+            Spacer(Modifier.width(RailRowIconGap))
+            Text(
+                name,
+                fontSize = RailRowNameSize,
+                color = Primer.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (value != null) {
+                Spacer(Modifier.width(RailRowValueGap))
+                Text(
+                    value,
+                    fontSize = RailRowValueSize,
+                    color = Primer.TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
 /**
- * 键值行：紧凑 `Row`，**不是** `ListItem`（487 真机走查后改回）。
+ * 一行可点的入口：图标牌 + 名称 +（可选）值 +（可选）`›`。
  *
- * 为什么这一行不能用 `ListItem`：它自带 16 dp 左右内边距 + trailing 前 16 dp 间距，而组件页内容宽只有 244 dp ——
- * 名称实测只剩约 102 dp，「服务：MyMemory（免费）」被挤成「服务：MyM…」（486 真机走查发现）。
- * 紧凑 `Row` 不吃这 32 dp：值先量、名称拿剩下的（`weight(1f)`），两者都放得下。
- * 状态 / 开关 / 操作三类行仍是 `ListItem`（它们只有一个 headline，没有「名称 + 值」两段要挤）。
+ * `chevron = false` = 一次性命令（操作页那两枚）；`chevron = true` = 进子页（目标语言）。
  */
 @Composable
-private fun RailKeyValue(left: String, right: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(left, fontSize = 13.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
-        if (right.isNotEmpty()) {
-            Text(right, fontSize = 13.sp, color = Primer.TextSecondary, maxLines = 1)
+private fun RailNavRow(
+    icon: ImageVector,
+    name: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    value: String? = null,
+    tone: TintRole = TintRole.NEUTRAL,
+    chevron: Boolean = true,
+    divider: Boolean = true,
+) {
+    Column(modifier.fillMaxWidth()) {
+        if (divider) RailDivider()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .defaultMinSize(minHeight = RailRowMinHeight)
+                .padding(horizontal = RailRowPadH),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TintChip(icon, tone, contentDescription = null)
+            Spacer(Modifier.width(RailRowIconGap))
+            Text(
+                name,
+                fontSize = RailRowNameSize,
+                color = Primer.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (value != null) {
+                Spacer(Modifier.width(RailRowValueGap))
+                Text(
+                    value,
+                    fontSize = RailRowValueSize,
+                    color = Primer.TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (chevron) {
+                Spacer(Modifier.width(RailRowChevronGap))
+                Icon(
+                    BranchbaseIcons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = Primer.TextTertiary,
+                    modifier = Modifier.size(RailRowChevronSize),
+                )
+            }
+        }
+    }
+}
+
+/** 单选行（目标语言子页）：名称 + 选中时的一枚对勾；读屏读成单选按钮。 */
+@Composable
+private fun RailChoiceRow(
+    name: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    divider: Boolean = true,
+) {
+    Column(modifier.fillMaxWidth()) {
+        if (divider) RailDivider()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .defaultMinSize(minHeight = RailRowMinHeight)
+                .padding(horizontal = RailRowPadH),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                name,
+                fontSize = RailRowNameSize,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = Primer.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) {
+                Icon(
+                    BranchbaseIcons.Filled.Check,
+                    contentDescription = null,
+                    tint = Primer.AccentText,
+                    modifier = Modifier.size(RailRowChevronSize),
+                )
+            }
         }
     }
 }
@@ -512,11 +695,9 @@ private data class RailStatusLook(
 )
 
 /**
- * 状态行（`ListItem` + `TintChip`）：失败 / Key 无效 / 额度用尽三档进**错误态**
- * （语义浅底 + 文字角色），其余是中性底。
+ * 状态行：失败 / Key 无效 / 额度用尽三档进**错误态**（语义浅底 + 文字角色），其余是中性底。
  *
- * 为什么不用 `AssistChip` / `FilterChip` 画状态：M3 的 chip 全部带 `onClick`
- * （读屏会读成「按钮」），而这一行是**只读**的 —— 用 `ListItem` 才读得成「一行文字」。
+ * 这一行是**只读**的（不是 chip、不是按钮）：没有水波纹、不可点。
  */
 @Composable
 private fun RailStatusItem(text: String, status: String) {
@@ -558,49 +739,47 @@ private fun RailStatusItem(text: String, status: String) {
             Primer.TextSecondary,
         )
     }
-    ListItem(
-        leadingContent = { TintChip(look.icon, look.role) },
-        headlineContent = {
-            Text(
-                text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = look.content,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        colors = ListItemDefaults.colors(containerColor = look.container),
-        modifier = Modifier.clip(RoundedCornerShape(10.dp)),
+    RailRow(
+        icon = look.icon,
+        name = text,
+        tone = look.role,
+        container = look.container,
+        divider = false,
     )
 }
 
 /** 开关行：只有标签 + 开关（§4.12）；轨道色与设置页同一份（`SwitchDefaults.colors`）。 */
 @Composable
-private fun RailSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    ListItem(
-        headlineContent = {
+private fun RailSwitchRow(
+    label: String,
+    checked: Boolean,
+    divider: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        if (divider) RailDivider()
+        Row(
+            Modifier.fillMaxWidth().defaultMinSize(minHeight = RailRowMinHeight).padding(horizontal = RailRowPadH),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 label,
-                fontSize = 14.sp,
+                fontSize = RailRowNameSize,
                 color = Primer.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-        },
-        trailingContent = {
             Switch(
                 checked = checked,
                 onCheckedChange = onChange,
                 colors = SwitchDefaults.colors(checkedTrackColor = Primer.Blue500),
             )
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.fillMaxWidth(),
-    )
+        }
+    }
 }
 
-/** 分段行：标签 + M3 单选 `SegmentedButton`（选中态由主题映射的 `secondaryContainer` 承担）。 */
+/** 分段行：标签 + `CardSegments`（`:ui-kit` 已有的浮层卡分段控件，命中区 48dp）。 */
 @Composable
 private fun RailSegmentRow(
     label: String,
@@ -608,91 +787,8 @@ private fun RailSegmentRow(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RailSegmentLabelGap)) {
         Text(label, fontSize = 13.sp, color = Primer.TextSecondary)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            labels.forEachIndexed { i, text ->
-                SegmentedButton(
-                    selected = i == selectedIndex,
-                    onClick = { onSelect(i) },
-                    shape = SegmentedButtonDefaults.itemShape(index = i, count = labels.size),
-                    // 描边是**可交互控件**的边界：走 `BorderControl`（过 WCAG 1.4.11 的 3:1），
-                    // 不用装饰性的 `Border`。
-                    colors = SegmentedButtonDefaults.colors(
-                        activeBorderColor = Primer.Blue500,
-                        inactiveBorderColor = Primer.BorderControl,
-                    ),
-                    label = {
-                        Text(
-                            text,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-            }
-        }
+        CardSegments(labels = labels, selectedIndex = selectedIndex, onSelect = onSelect)
     }
-}
-
-/**
- * 选择行：标签 + 当前值 + 下拉箭头，整行可点（点开是单选弹窗）。
- *
- * 目标语言十档在 244dp 的组件页里放不进分段控件（每段只剩 24dp），所以用这一行。
- */
-@Composable
-private fun RailPickerRow(label: String, value: String, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = {
-            Text(
-                label,
-                fontSize = 14.sp,
-                color = Primer.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    value,
-                    fontSize = 13.sp,
-                    color = Primer.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Icon(
-                    BranchbaseIcons.Filled.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = Primer.TextTertiary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-    )
-}
-
-/** 一枚可点的整行（组件页里的操作）：命中区整行。 */
-@Composable
-private fun RailTapRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    ListItem(
-        leadingContent = { TintChip(icon, TintRole.ACCENT) },
-        headlineContent = {
-            Text(
-                label,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = Primer.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        colors = ListItemDefaults.colors(containerColor = Primer.Gray100),
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable { onClick() },
-    )
 }

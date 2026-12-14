@@ -2,6 +2,7 @@ package com.branchbase.ui.repository
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -427,5 +428,26 @@ private fun ConflictFileCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * 冲突详情页底部的小胶囊按钮（原来住在 `GitWorkspacePanel.kt`，564 起侧栏四档不再用胶囊，它跟着唯一的使用点搬到这里）。
+ *
+ * 面板内不用 Material 的 TextButton：它的最小高度会把这一条挤成两行。
+ */
+@Composable
+private fun PanelChip(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val bg = if (enabled) Primer.Gray150 else Primer.Gray100
+    val fg = if (enabled) Primer.TextPrimary else Primer.TextTertiary
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = fg)
     }
 }

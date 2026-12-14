@@ -656,7 +656,8 @@ fun InfoRow(
         divider = divider,
         onClick = onCopy?.let { { it(value) } },
     ) {
-        RowIcon(icon, name)
+        // 564：图标语义色此前漏传（`tint` 收了却没用），调用方传了也是裸灰图标
+        RowIcon(icon, name, tint)
         SettingsText(
             name = name,
             sub = sub,

@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -27,17 +29,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import com.branchbase.R
 import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
+import com.branchbase.ui.settings.ActionRow
+import com.branchbase.ui.settings.InfoRow
+import com.branchbase.ui.settings.NavRow
+import com.branchbase.ui.settings.SettingsSection
+import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.uikit.theme.SkeletonBar
 import com.branchbase.uikit.theme.SkeletonRows
 import com.branchbase.uikit.theme.skeletonRowsFor
@@ -65,17 +72,17 @@ private val PANEL_WIDTH = 268.dp
  * @param refreshTick 宿主自己的刷新计数（工作区档由它驱动重读；引用树档同样跟着它重读；
  *   提交图档也靠它重读 —— 加深成功后就是这一变把图翻回本地来源）
  * @param onOpenBranches 去分支管理（切 / 建 / 删都落那边的决策流程）。**null = 这个宿主没有这个出口**
- *   —— 面板里就不画那枚胶囊，而不是画一个点了没反应的（本仓库的既有口径）
- * @param onDeepen 加深克隆（unshallow）的出口。**null = 不画那枚胶囊**；
+ *   —— 面板里就不画那一行，而不是画一个点了没反应的（本仓库的既有口径）
+ * @param onDeepen 加深克隆（unshallow）的出口。**null = 不画那一行**；
  *   真正的长任务由宿主跑（任务中心 + 进度弹窗），面板这一族源码里**不许**出现写操作
  *   （见 `GitWorkbenchWiringTest`）
  * @param onOpenDiff 看某个改动文件的**本地 diff**（工作区档的行）。null = 行不可点
  * @param onOpenCommitDiff 看某条提交的**本地 diff**（提交图 / 文件历史档的行）。null = 行不可点
- * @param onMerge 去**合并决策页**（工作区档的「合并分支…」胶囊）。null = 不画那枚胶囊
- * @param onResumeMerge 去**冲突详情页**（合并中状态条的「继续」）。null = 不画那枚胶囊
+ * @param onMerge 去**合并决策页**（工作区档的「合并分支…」行）。null = 不画那一行
+ * @param onResumeMerge 去**冲突详情页**（合并中状态条的「继续」）。null = 不画那一行
  * @param onAbortMerge 放弃合并（合并中状态条的「放弃」）。**跑动作的是宿主** ——
  *   面板这一族源码里不许出现任何 git 写方法（`GitWorkbenchWiringTest` 扫全表）
- * @param onCommit 「提交…」出口（§3.6 的四个写出口之一）。**null = 这个宿主没有这个出口 → 不画那枚胶囊**。
+ * @param onCommit 「提交…」出口（§3.6 的四个写出口之一）。**null = 这个宿主没有这个出口 → 不画那一行**。
  *   点它只是打开宿主的「后果弹窗」，真正的提交在决策页上
  * @param onUndo 「撤销…」出口（撤销最近一次提交，改动不凭空消失）
  * @param onUpstream 「上游…」出口（给当前分支设上游）
@@ -403,17 +410,17 @@ private fun GitPanelTabs(current: GitPanelKind, onSelect: (GitPanelKind) -> Unit
  * 执法者是 `GitWorkbenchWiringTest`（面板源码里不许出现 git 写操作）。
  *
  * 1.1.3 起多了四个写出口（§3.6）：**提交 / 撤销 / 上游 / 回退 Git 化**。它们跟上面同理 ——
- * 这一档只画胶囊，点下去是宿主打开「后果弹窗」（弹窗也住在宿主侧：`GitOutletFlow.kt` 只管
+ * 这一档只画出口行，点下去是宿主打开「后果弹窗」（弹窗也住在宿主侧：`GitOutletFlow.kt` 只管
  * 弹窗的样子与四处文案，跑动作的仍然是宿主页面）。**所以这里依然一个 git 写方法都没有。**
  *
  * 「撤销」与「回退 Git 化」必须给两句话：前者退一笔提交（历史仍纳管），
  * 后者退出纳管（可能连 `.git` 一起删）—— 文案不共用是 §3.6 的硬约束。
  *
  * @param onOpenDiff 打开某个改动文件的**本地 diff**（null = 这个宿主没有这个出口 → 行不可点）
- * @param onMerge 去合并决策页（null = 这个宿主没有这个出口 → **不画那枚胶囊**）
+ * @param onMerge 去合并决策页（null = 这个宿主没有这个出口 → **不画那一行**）
  * @param onResumeMerge 去冲突详情页（合并中才有意义；null = 不画）
  * @param onAbortMerge 放弃合并 —— **面板只给出口，跑它的是宿主**（见 `GitWorkbenchWiringTest`）
- * @param onCommit 提交出口（null = 不画）。置灰口径见下面的 `FlowRow`
+ * @param onCommit 提交出口（null = 不画）。置灰口径见下面那张出口卡
  * @param onUndo 撤销出口（null = 不画）
  * @param onUpstream 上游出口（null = 不画）
  */
@@ -458,190 +465,226 @@ fun GitWorkspaceBody(
             }
             return@Column
         }
-        // ── 头：分支 + 领先 / 落后（数字全部来自同一份快照） ──
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                git.branch.ifBlank { "—" },
-                fontSize = 11.5.sp,
-                fontFamily = FontFamily.Monospace,
-                color = Primer.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            val synced = when {
-                git.ahead > 0 && git.behind > 0 -> stringResource(R.string.state_diverged_badge)
-                git.ahead > 0 -> "↑${git.ahead}"
-                git.behind > 0 -> "↓${git.behind}"
-                else -> null
-            }
-            if (synced != null) {
-                Text(
-                    synced,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (git.diverged) Primer.WarningText else Primer.TextTertiary,
+        // 564：整档按设置页的「卡片 + 行」重做；内容比盒子高时在档内滚
+        // （原来超出就被宿主的 `clipToBounds` 静默裁掉）。
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            // ── 头：分支 + 领先 / 落后 + 上游（数字全部来自同一份快照） ──
+            //
+            // 上游那一行：跟踪上了就写远端分支名；没跟踪才写「未设置上游」——
+            // 而**自持仓库连这一行都不写**（没有上游可设，那句话在那里只是一句永远无法执行的催促）。
+            // 判定复用 1.1.5 的探测结果，与「上游…」那枚出口同一份来源、但不是同一个开关：
+            // 出口看 showsEntry，这一行还要看分支有没有跟踪上远端（见 showsUpstreamLine）。
+            SettingsSection {
+                val synced = when {
+                    git.ahead > 0 && git.behind > 0 -> stringResource(R.string.state_diverged_badge)
+                    git.ahead > 0 -> "↑${git.ahead}"
+                    git.behind > 0 -> "↓${git.behind}"
+                    else -> ""
+                }
+                val upstreamLine = if (showsUpstreamLine(git.hasUpstream, git.upstream, upstream)) {
+                    if (git.hasUpstream && git.upstream.isNotBlank()) git.upstream
+                    else stringResource(R.string.state_no_upstream_short)
+                } else {
+                    null
+                }
+                InfoRow(
+                    icon = BranchbaseIcons.Filled.Bookmark,
+                    name = git.branch.ifBlank { "—" },
+                    value = "",
+                    sub = upstreamLine,
+                    divider = false,
+                    tint = TintRole.ACCENT,
+                    // 值列是一枚状态：分叉时走警告文字角色，其余是弱化文字
+                    statusChip = {
+                        Text(
+                            synced,
+                            fontSize = 12.sp,
+                            color = if (git.diverged) Primer.WarningText else Primer.TextTertiary,
+                            maxLines = 1,
+                        )
+                    },
                 )
             }
-        }
-        // 上游那一行：跟踪上了就写远端分支名；没跟踪才写「未设置上游」——
-        // 而**自持仓库连这一行都不写**（没有上游可设，那句话在那里只是一句永远无法执行的催促）。
-        // 判定复用 1.1.5 的探测结果，与「上游…」那枚出口同一份来源、但不是同一个开关：
-        // 出口看 showsEntry，这一行还要看分支有没有跟踪上远端（见 showsUpstreamLine）。
-        if (showsUpstreamLine(git.hasUpstream, git.upstream, upstream)) {
-            val tracked = if (git.hasUpstream && git.upstream.isNotBlank()) git.upstream else null
-            Text(
-                tracked ?: stringResource(R.string.state_no_upstream_short),
-                fontSize = 10.5.sp,
-                color = Primer.TextTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
 
-        // ── 合并中：这一档最先要说的是「现在停在哪儿」，不是「工作区干不干净」──
-        // 停在合并中时工作区**必然**是脏的（冲突文件带标记），先列改动清单只会让人更糊涂。
-        // 两条出路都只在这里给出口：真正的写操作在宿主（面板里零写操作，§6.1）
-        if (git.merging) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.state_merging_in_panel, git.mergeConflicts),
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = Primer.WarningText,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(top = 6.dp),
-            ) {
-                onResumeMerge?.let {
-                    PanelChip(stringResource(R.string.action_resolve_conflicts), enabled = true, onClick = it)
-                }
-                onAbortMerge?.let {
-                    PanelChip(stringResource(R.string.action_abort_merge), enabled = true, onClick = it)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        // ── 内容：改动文件清单 / 干净 ──
-        if (git.dirty.isEmpty()) {
-            Text(
-                stringResource(R.string.state_workspace_clean),
-                fontSize = 12.sp,
-                color = Primer.TextTertiary,
-                modifier = Modifier.padding(vertical = 10.dp),
-            )
-        } else {
-            Text(
-                stringResource(R.string.label_changed_files_scope),
-                fontSize = 10.5.sp,
-                color = Primer.TextTertiary,
-            )
-            Spacer(Modifier.height(4.dp))
-            BranchbaseLazyColumn(
-                Modifier.fillMaxWidth().heightIn(max = 148.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                items(git.dirty, key = { it.path }) { f ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            // 没有出口就不让行可点：画一个「按下去有反馈、结果什么都没发生」的行
-                            // 比不让点更坏（本仓库的既有口径）
-                            .then(
-                                if (onOpenDiff != null) Modifier.clickable { onOpenDiff(f.path) }
-                                else Modifier,
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            f.status.take(1),
-                            fontSize = 10.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = Primer.Orange500,
-                            modifier = Modifier.width(14.dp),
+            // ── 合并中：这一档最先要说的是「现在停在哪儿」，不是「工作区干不干净」──
+            // 停在合并中时工作区**必然**是脏的（冲突文件带标记），先列改动清单只会让人更糊涂。
+            // 两条出路都只在这里给出口：真正的写操作在宿主（面板里零写操作，§6.1）
+            if (git.merging) {
+                SettingsSection {
+                    val rows = PanelRowIndex()
+                    InfoRow(
+                        icon = BranchbaseIcons.Filled.Warning,
+                        name = stringResource(R.string.state_merging_in_panel, git.mergeConflicts),
+                        value = "",
+                        divider = rows.next(),
+                        tint = TintRole.WARNING,
+                    )
+                    onResumeMerge?.let {
+                        PanelActionRow(
+                            icon = BranchbaseIcons.Filled.BugReport,
+                            name = stringResource(R.string.action_resolve_conflicts),
+                            enabled = true,
+                            onClick = it,
+                            divider = rows.next(),
+                            tint = TintRole.ACCENT,
                         )
-                        Text(
-                            f.path,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = Primer.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    }
+                    onAbortMerge?.let {
+                        PanelActionRow(
+                            icon = BranchbaseIcons.Filled.Close,
+                            name = stringResource(R.string.action_abort_merge),
+                            enabled = true,
+                            onClick = it,
+                            divider = rows.next(),
+                            tint = TintRole.DANGER,
                         )
                     }
                 }
             }
-        }
 
-        Spacer(Modifier.height(8.dp))
+            // ── 内容：改动文件清单 / 干净 ──
+            SettingsSection(
+                label = if (git.dirty.isEmpty()) null else stringResource(R.string.label_changed_files_scope),
+            ) {
+                if (git.dirty.isEmpty()) {
+                    InfoRow(
+                        icon = BranchbaseIcons.Filled.CheckCircle,
+                        name = stringResource(R.string.state_workspace_clean),
+                        value = "",
+                        divider = false,
+                        tint = TintRole.SUCCESS,
+                    )
+                } else {
+                    // 清单仍是懒列表（改动文件可能上百）；卡片里放不下时在卡内滚。
+                    // 没有出口就不让行可点：画一个「按下去有反馈、结果什么都没发生」的行
+                    // 比不让点更坏（本仓库的既有口径）。
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = DirtyListMaxHeight)) {
+                        itemsIndexed(git.dirty, key = { _, f -> f.path }) { index, f ->
+                            NavRow(
+                                icon = BranchbaseIcons.AutoMirrored.Filled.InsertDriveFile,
+                                // 状态字母并进名称：名称与值各占一半份额，路径放在值列会被挤成几个字
+                                name = "${f.status.take(1)}  ${f.path}",
+                                onClick = { onOpenDiff?.invoke(f.path) },
+                                enabled = onOpenDiff != null,
+                                divider = index != 0,
+                                tint = TintRole.WARNING,
+                            )
+                        }
+                    }
+                }
+            }
 
-        // ── 底：能用的动作（安全的两枚 + 四个「有后果但仍在面板里起步」的出口） ──
-        // 用 FlowRow 而不是 Row：英文标签长得多（"Local branch sync" / "Branch management"），
-        // 三枚挤一行会超出 268dp 的面板宽度**被裁掉**（Row 不换行，也不报错）
-        //
-        // 置灰口径：四个写出口都要求**本地仓库在**（`!git.exists` 时点它必然跌进「未拉取到本地」）；
-        // 「提交」另加两条 —— 工作区得有改动、且不能正处在合并中（合并中要先把这次合并收尾，
-        // 否则提交会把 MERGE_HEAD 一起带进去）。上游出口不额外限制：它的用处正是「还没设上游」。
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            onCommit?.let {
-                PanelChip(
-                    stringResource(R.string.action_commit),
-                    enabled = git.exists && git.dirty.isNotEmpty() && !git.merging,
-                    onClick = it,
+            // ── 底：能用的动作（安全的两枚 + 四个「有后果但仍在面板里起步」的出口） ──
+            //
+            // 置灰口径：四个写出口都要求**本地仓库在**（`!git.exists` 时点它必然跌进「未拉取到本地」）；
+            // 「提交」另加两条 —— 工作区得有改动、且不能正处在合并中（合并中要先把这次合并收尾，
+            // 否则提交会把 MERGE_HEAD 一起带进去）。上游出口不额外限制：它的用处正是「还没设上游」。
+            SettingsSection {
+                val rows = PanelRowIndex()
+                onCommit?.let {
+                    PanelActionRow(
+                        icon = BranchbaseIcons.Filled.Commit,
+                        name = stringResource(R.string.action_commit),
+                        enabled = git.exists && git.dirty.isNotEmpty() && !git.merging,
+                        onClick = it,
+                        divider = rows.next(),
+                        tint = TintRole.WARNING,
+                    )
+                }
+                onUndo?.let {
+                    PanelActionRow(
+                        icon = BranchbaseIcons.Filled.ArrowDownward,
+                        name = stringResource(R.string.action_undo),
+                        enabled = git.exists,
+                        onClick = it,
+                        divider = rows.next(),
+                        tint = TintRole.NEUTRAL,
+                    )
+                }
+                onUpstream?.let {
+                    PanelActionRow(
+                        icon = BranchbaseIcons.Filled.CloudDone,
+                        name = stringResource(R.string.nav_upstream),
+                        enabled = git.exists,
+                        onClick = it,
+                        divider = rows.next(),
+                        tint = TintRole.SUCCESS,
+                    )
+                }
+                PanelActionRow(
+                    icon = BranchbaseIcons.Filled.Sync,
+                    name = stringResource(R.string.action_refresh),
+                    enabled = true,
+                    onClick = onRefresh,
+                    divider = rows.next(),
+                    tint = TintRole.NEUTRAL,
                 )
-            }
-            onUndo?.let {
-                PanelChip(stringResource(R.string.action_undo), enabled = git.exists, onClick = it)
-            }
-            onUpstream?.let {
-                PanelChip(stringResource(R.string.nav_upstream), enabled = git.exists, onClick = it)
-            }
-            PanelChip(stringResource(R.string.action_refresh), enabled = true, onClick = onRefresh)
-            PanelChip(stringResource(R.string.nav_local_branch_sync), enabled = git.exists, onClick = onOpenSync)
-            onOpenBranches?.let {
-                PanelChip(stringResource(R.string.nav_branch_manage), enabled = git.exists, onClick = it)
-            }
-            // 合并中时不给这枚入口：同时开着「合并」与「解决冲突」两条路，用户会以为要先合完这一次
-            onMerge?.let {
-                PanelChip(
-                    stringResource(R.string.action_merge_branch),
-                    enabled = git.exists && !git.merging,
-                    onClick = it,
+                PanelActionRow(
+                    icon = BranchbaseIcons.Filled.ArrowUpward,
+                    name = stringResource(R.string.nav_local_branch_sync),
+                    enabled = git.exists,
+                    onClick = onOpenSync,
+                    divider = rows.next(),
+                    tint = TintRole.ACCENT,
                 )
+                onOpenBranches?.let {
+                    PanelActionRow(
+                        icon = BranchbaseIcons.AutoMirrored.Filled.CallMerge,
+                        name = stringResource(R.string.nav_branch_manage),
+                        enabled = git.exists,
+                        onClick = it,
+                        divider = rows.next(),
+                        tint = TintRole.DONE,
+                    )
+                }
+                // 合并中时不给这枚入口：同时开着「合并」与「解决冲突」两条路，用户会以为要先合完这一次
+                onMerge?.let {
+                    PanelActionRow(
+                        icon = BranchbaseIcons.Filled.Merge,
+                        name = stringResource(R.string.action_merge_branch),
+                        enabled = git.exists && !git.merging,
+                        onClick = it,
+                        divider = rows.next(),
+                        tint = TintRole.DONE,
+                    )
+                }
             }
         }
     }
 }
 
+/** 档内脚注的左右内边距（与 `SettingsSection` 的 12dp 对齐，脚注与卡片左缘落在同一条线上）。 */
+internal val PanelNotePadH = 12.dp
+
+/** 改动文件清单在卡片里的滚动上限（再高就把出口那一张卡挤出屏幕）。 */
+private val DirtyListMaxHeight = 240.dp
+
 /**
- * 面板里的一个小胶囊按钮（面板内不用 Material 的 TextButton：它的最小高度会把面板撑肿）。
+ * 面板里的出口行（564：取代原来的 `PanelChip` 小胶囊）。
  *
- * 1.1.3 起密度再收一档（10/6 → 9/5、11.5sp → 11sp、圆角 9 → 8）：工作区档底部从两枚胶囊
- * 变成最多八枚，省下的这几 dp × 行数正好换回一行 `FlowRow`。
+ * 可用 → [ActionRow]（图标牌 + 名称，无 `›`）；不可用 → [NavRow] 的禁用态（置灰、不画 `›`、不可点）。
+ * 图标：与侧轨动作**同功能**的行用同一枚（提交 / 刷新 / 上游 / 分支管理 / 合并），其余取侧轨上没用过的。
  */
 @Composable
-internal fun PanelChip(label: String, enabled: Boolean, onClick: () -> Unit) {
-    val bg = if (enabled) Primer.Gray150 else Primer.Gray100
-    val fg = if (enabled) Primer.TextPrimary else Primer.TextTertiary
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bg)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = fg)
+internal fun PanelActionRow(
+    icon: ImageVector,
+    name: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    divider: Boolean = true,
+    tint: TintRole? = null,
+) {
+    if (enabled) {
+        ActionRow(icon = icon, name = name, onClick = onClick, divider = divider, tint = tint)
+    } else {
+        NavRow(icon = icon, name = name, onClick = onClick, divider = divider, enabled = false, tint = tint)
     }
+}
+
+/** 一组行里「第几行」的计数：每画一行返回它的 `divider`（第一行不画分隔线）。 */
+internal class PanelRowIndex {
+    private var drawn = 0
+    fun next(): Boolean = drawn++ > 0
 }
 
 /**

@@ -65,15 +65,16 @@ class LargeTextLayoutTest {
     }
 
     /**
-     * 486：组件页里的行换成 M3 `ListItem` / `SegmentedButton` —— 行高下限由 M3 自己守
-     * （`ListItem` 单行 56dp、`SegmentedButton` 40dp + 最小交互尺寸 48dp，都是下限），
-     * 所以这里钉的是「没有退回自制定高」，而不是某个 `heightIn(min = …)` 字面量。
+     * 564：组件页里的行换成设置页那一套硬参数（48dp 下限的 `RailRow` / `RailNavRow` / `RailChoiceRow` /
+     * `RailSwitchRow`）与 `:ui-kit` 的 `CardSegments` —— 行高只定**下限**（`defaultMinSize`），
+     * 字体放大时行跟着长，不会切字。所以这里钉的是「有下限、没退回自制定高」，而不是某个字面量。
      */
     @Test
-    fun `组件页里的行交给 M3 定下限`() {
+    fun `组件页里的行有下限且不定高`() {
         val rail = source("../translate/src/main/java/com/branchbase/translate/rail/TranslateRailContribution.kt")
-        assertTrue("组件页的行必须是 M3 ListItem", rail.contains("ListItem("))
-        assertTrue("组件页的分段必须是 M3 SegmentedButton", rail.contains("SegmentedButton("))
+        assertTrue("组件页的行必须是设置风格的行", rail.contains("RailRow(") && rail.contains("RailNavRow("))
+        assertTrue("行高只定下限", rail.contains("defaultMinSize(minHeight = RailRowMinHeight)"))
+        assertTrue("组件页的分段必须是 CardSegments", rail.contains("CardSegments("))
         assertFalse("组件页里的行不许退回自制定高（大字体下会裁字）", Regex("""\.height\(\d+\.dp\)""").containsMatchIn(rail))
     }
 

@@ -5,20 +5,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,6 +42,9 @@ import com.branchbase.R
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
+import com.branchbase.ui.settings.SettingsSection
+import com.branchbase.uikit.icons.BranchbaseIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -72,12 +72,12 @@ import kotlinx.coroutines.withContext
  * ## 只读，但**不是死胡同**
  *
  * 分支的切 / 建 / 删落既有页面（D-j），所以这一档必须把路指清楚：给了 [onOpenBranches] 的宿主
- * 就会多一枚「分支管理」胶囊。没有出口的只读列表会让人以为「App 里根本改不了分支」。
+ * 就会多一行「分支管理」。没有出口的只读列表会让人以为「App 里根本改不了分支」。
  *
  * @param repoDir 本地仓库目录（`localRepoDir(context, owner, repo)`）
  * @param localRepoExists 本地仓库在不在。false 时**不去读**（引擎只会报错），直接如实说明
  * @param refreshTick 外部刷新计数（工作区档同一份来源：宿主自增，本档跟着重读）
- * @param onOpenBranches 去分支管理；null = 这个宿主没有这个出口（不画那枚胶囊）
+ * @param onOpenBranches 去分支管理；null = 这个宿主没有这个出口（不画那一行）
  */
 @Composable
 fun GitRefsPanel(
@@ -147,14 +147,23 @@ fun GitRefsPanel(
         }
 
         if (failed) {
-            Text(
-                stringResource(R.string.error_refs_load_failed),
-                fontSize = 11.5.sp,
-                color = Primer.DangerText,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-            TextButton(onClick = { reloadKey++ }) {
-                Text(stringResource(R.string.action_retry), color = Primer.Blue500, fontSize = 12.sp)
+            PanelEmptyArea(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.error_refs_load_failed),
+                    fontSize = 11.5.sp,
+                    color = Primer.DangerText,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            SettingsSection {
+                PanelActionRow(
+                    icon = BranchbaseIcons.Filled.Refresh,
+                    name = stringResource(R.string.action_retry),
+                    enabled = true,
+                    onClick = { reloadKey++ },
+                    divider = false,
+                    tint = TintRole.DANGER,
+                )
             }
             return@Column
         }
@@ -173,7 +182,9 @@ fun GitRefsPanel(
             return@Column
         }
 
-        BranchbaseLazyColumn(
+        // 564：侧栏组件页里的列表不再走 `BranchbaseLazyColumn` —— 它按悬浮底栏补底部留白，
+        // 而组件页本身已经在让位线之上，那一段留白是凭空多出来的。
+        LazyColumn(
             // 取满剩余高度（宿主的内容区是固定高的，列表不再自己限高）
             Modifier.fillMaxWidth().weight(1f),
             verticalArrangement = Arrangement.spacedBy(1.dp),
@@ -372,9 +383,7 @@ private fun RefChip(text: String, color: Color) {
 /**
  * 面板底部的出口：刷新（重读引用）/ 同步 / 分支管理（后两个都是**去既有页面**）。
  *
- * 走 [FlowRow] 而不是 `Row`：英文标签长得多（"Local branch sync" / "Branch management"），
- * 三枚挤一行会超出 268dp 的面板宽度**被裁掉**（`Row` 不换行也不报错）。
- * [onOpenBranches] 为 null 时那一枚不画（见参数说明）。
+ * 564：从小胶囊改成设置页的卡片 + 行（图标牌 + 名称，48dp）。[onOpenBranches] 为 null 时那一行不画。
  */
 @Composable
 private fun RefFooter(
@@ -383,15 +392,33 @@ private fun RefFooter(
     onOpenBranches: (() -> Unit)?,
     syncEnabled: Boolean,
 ) {
-    Spacer(Modifier.height(6.dp))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        PanelChip(stringResource(R.string.action_refresh), enabled = true, onClick = onRefresh)
-        PanelChip(stringResource(R.string.nav_local_branch_sync), enabled = syncEnabled, onClick = onOpenSync)
+    SettingsSection {
+        val rows = PanelRowIndex()
+        PanelActionRow(
+            icon = BranchbaseIcons.Filled.Sync,
+            name = stringResource(R.string.action_refresh),
+            enabled = true,
+            onClick = onRefresh,
+            divider = rows.next(),
+            tint = TintRole.NEUTRAL,
+        )
+        PanelActionRow(
+            icon = BranchbaseIcons.Filled.ArrowUpward,
+            name = stringResource(R.string.nav_local_branch_sync),
+            enabled = syncEnabled,
+            onClick = onOpenSync,
+            divider = rows.next(),
+            tint = TintRole.ACCENT,
+        )
         onOpenBranches?.let {
-            PanelChip(stringResource(R.string.nav_branch_manage), enabled = syncEnabled, onClick = it)
+            PanelActionRow(
+                icon = BranchbaseIcons.AutoMirrored.Filled.CallMerge,
+                name = stringResource(R.string.nav_branch_manage),
+                enabled = syncEnabled,
+                onClick = it,
+                divider = rows.next(),
+                tint = TintRole.DONE,
+            )
         }
     }
 }

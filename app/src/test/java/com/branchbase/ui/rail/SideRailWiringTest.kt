@@ -454,7 +454,7 @@ class SideRailWiringTest {
             contribution.contains("desc =") || contribution.contains("sub ="),
         )
         assertTrue(
-            "开关行只有标签 + 开关（486 起是 M3 ListItem + Switch）",
+            "开关行只有标签 + 开关（564 起是设置风格的 RailSwitchRow + Switch）",
             contribution.contains("RailSwitchRow(") &&
                 contribution.contains("Switch(") &&
                 contribution.contains("onCheckedChange = onChange"),
@@ -462,6 +462,32 @@ class SideRailWiringTest {
         assertFalse(
             "开关行不许挂 supportingContent（那会变成一行解释性副标题，§4.12）",
             contribution.contains("supportingContent"),
+        )
+    }
+
+    @Test
+    fun `组件页里的可滚动内容走设置页的行`() {
+        // 564：Git 四档与翻译组件页里的可点行 / 出口行改成设置页那一套（卡片 + 48dp 行 + 图标牌 + 分隔线）。
+        val panels = listOf(
+            "src/main/java/com/branchbase/ui/repository/GitWorkspacePanel.kt",
+            "src/main/java/com/branchbase/ui/repository/CommitGraphPanel.kt",
+            "src/main/java/com/branchbase/ui/repository/GitRefsPanel.kt",
+            "src/main/java/com/branchbase/ui/repository/GitFileHistoryPanel.kt",
+        ).map { code(it) }
+        assertTrue(
+            "Git 四档的出口行走 PanelActionRow，并装在 SettingsSection 卡片里",
+            panels[0].contains("internal fun PanelActionRow(") && panels[0].contains("SettingsSection("),
+        )
+        assertFalse("侧栏四档里不许再有 PanelChip(", panels.any { it.contains("PanelChip(") })
+        assertTrue("提交行 48dp", panels[1].contains("internal val GRAPH_ROW_HEIGHT = 48.dp"))
+        assertTrue("文件历史行 48dp", panels[3].contains("internal val HISTORY_ROW_HEIGHT = 48.dp"))
+        val settingsRow = code("src/main/java/com/branchbase/ui/settings/SettingsRow.kt")
+        assertTrue("InfoRow 的图标语义色不许再漏传", settingsRow.contains("RowIcon(icon, name, tint)"))
+        val translate = code(contributionPath)
+        assertTrue("翻译组件页的行装在 RailCard 里", translate.contains("private fun RailCard(") && translate.contains("cardSurface()"))
+        assertTrue(
+            "翻译组件页的开关行走设置风格的行",
+            translate.contains("RailSwitchRow(") && translate.contains("defaultMinSize(minHeight = RailRowMinHeight)"),
         )
     }
 

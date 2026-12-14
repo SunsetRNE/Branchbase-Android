@@ -304,6 +304,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:translate:testDebugUnitTest` 210 条、`:app:testStandardDebugUnitTest` 1626 条
      0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+⑰ **组件页可滚动内容对齐设置页**（2026-12-14，versionCode 564）：Git 四档面板与翻译组件页按设置页的硬参数重做 ——
+   卡片（`SettingsSection` / `cardSurface()`）+ 48dp 行 + `TintChip` 图标牌 + 14sp 名称 / 12sp 值 + 行顶 1dp `Primer.Border` 分隔线。
+   - **Git 四档**：页脚的小胶囊（`PanelChip`）改成卡片里的出口行（可用 → `ActionRow`；不可用 → 置灰、不画 `›`、不可点）；
+     工作区档的头 / 合并中 / 改动清单 / 出口各一张卡，整档超出时在档内滚（原来超出就被静默裁掉）；改动文件行改成导航行；
+     提交行 34→48dp、文件历史行 40→48dp（文件历史行改成导航行）；引用行不可点，不动。提交图行带泳道画布，按「内容行」登记例外。
+     与侧轨动作同功能的行用同一枚图标（提交 / 刷新 / 上游 / 分支管理 / 合并 / 加深），其余取侧轨上没用过的。
+     `PanelChip` 跟着唯一剩下的使用点（冲突详情页）搬走。顺手补上 `InfoRow` 漏传 `tint` 的问题。
+   - **翻译组件页**：新增 `RailCard` / `RailRow` / `RailNavRow` / `RailChoiceRow`，开关行与状态行同一套硬参数；
+     分段控件从 M3 `SegmentedButton` 换成 `:ui-kit` 的 `CardSegments`；四页卡距统一 12dp。
+   - **组件页里的列表不再走 `BranchbaseLazyColumn`** —— 它按悬浮底栏补底部留白，而组件页本身已经在让位线之上。
+   - 钉子：`SideRailWiringTest` 新增「组件页里的可滚动内容走设置页的行」；`LargeTextLayoutTest` 的「组件页里的行交给 M3 定下限」
+     改成「组件页里的行有下限且不定高」。规范：`side-rail-design.md` §4.6 / §4.7 / §6.2.1 ⑥ / §6.3 / §7.11。
+   - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:translate:testDebugUnitTest` 210 条、`:app:testStandardDebugUnitTest` 1627 条
+     0 失败 1 skipped、`check-i18n.py --min-coverage 100` 通过。
+     真机未验：268dp 组件页里的中英版式（带值的行只放短值）。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3408,7 +3424,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：563 → 424）
+## 三、`versionCode` 流水（当前：564 → 424）
+
+- **564**：**组件页可滚动内容对齐设置页** —— Git 四档面板与翻译组件页按设置页硬参数重做（卡片 + 48dp 行 + 图标牌 + 分隔线；页脚胶囊改成出口行；提交行 / 文件历史行 48dp；分段控件换 `CardSegments`）。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑰。
 
 - **563**：**目标语言从弹窗改成组件页子页** —— 翻译「设置」组件页的目标语言十档从 `AlertDialog` 改成组件页子页（点一项即生效并回设置页）；容器 `RailSheetScope` 加 `closeSub()`。**只 +1**：不动 `versionName`。见 §二 2.1.6 ⑯。
 

@@ -1,31 +1,24 @@
 package com.branchbase.ui.repository
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import com.branchbase.ui.navigation.BranchbaseLazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,6 +32,11 @@ import com.branchbase.core.RustBridge
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.theme.Primer
+import com.branchbase.theme.TintRole
+import com.branchbase.ui.settings.InfoRow
+import com.branchbase.ui.settings.NavRow
+import com.branchbase.ui.settings.SettingsSection
+import com.branchbase.uikit.icons.BranchbaseIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -181,15 +179,15 @@ fun GitFileHistoryPanel(
 
     Column(modifier.fillMaxWidth()) {
         // 这是**哪个文件**的历史：面板里必须看得见，否则「文件历史」只是一个没有主语的列表
-        Text(
-            filePath,
-            fontSize = 10.5.sp,
-            fontFamily = FontFamily.Monospace,
-            color = Primer.TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(bottom = 6.dp),
-        )
+        SettingsSection {
+            InfoRow(
+                icon = BranchbaseIcons.AutoMirrored.Filled.InsertDriveFile,
+                name = filePath,
+                value = "",
+                divider = false,
+                tint = TintRole.ACCENT,
+            )
+        }
 
         if (loadStateOf(loading, commits.size) == LoadState.Loading) {
             // 骨架立刻出现并铺满宿主的内容区（浮层不适用「延迟现身」）；行数按实测高度算
@@ -204,12 +202,17 @@ fun GitFileHistoryPanel(
         }
         error?.let {
             PanelEmptyArea(Modifier.weight(1f)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(it, fontSize = 11.5.sp, color = Primer.DangerText, textAlign = TextAlign.Center)
-                    TextButton(onClick = { scope.launch { loadFirstPage() } }) {
-                        Text(stringResource(R.string.action_retry), color = Primer.Blue500, fontSize = 12.sp)
-                    }
-                }
+                Text(it, fontSize = 11.5.sp, color = Primer.DangerText, textAlign = TextAlign.Center)
+            }
+            SettingsSection {
+                PanelActionRow(
+                    icon = BranchbaseIcons.Filled.Refresh,
+                    name = stringResource(R.string.action_retry),
+                    enabled = true,
+                    onClick = { scope.launch { loadFirstPage() } },
+                    divider = false,
+                    tint = TintRole.DANGER,
+                )
             }
             return@Column
         }
@@ -225,50 +228,60 @@ fun GitFileHistoryPanel(
             return@Column
         }
 
-        BranchbaseLazyColumn(
+        // 564：侧栏组件页里的列表不再走 `BranchbaseLazyColumn` —— 它按悬浮底栏补底部留白，
+        // 而组件页本身已经在让位线之上，那一段留白是凭空多出来的。
+        LazyColumn(
             state = rememberLazyListState(),
             // 取满剩余高度（宿主的内容区是固定高的，列表不再自己限高）
             modifier = Modifier.fillMaxWidth().weight(1f),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            items(items = commits, key = { it.fullSha }) { c ->
-                FileHistoryRow(commit = c, onClick = openDiff?.let { open -> { open(c.fullSha) } })
+            itemsIndexed(items = commits, key = { _, c -> c.fullSha }) { index, c ->
+                // 可点行 → 设置页的导航行；REST 来源（本地没有那些对象）不可点 → 置灰、不画 `›`
+                NavRow(
+                    icon = BranchbaseIcons.Filled.Commit,
+                    name = c.subject.ifBlank { stringResource(R.string.state_commit_no_subject) },
+                    sub = "${c.shortSha}${if (c.author.isNotBlank()) " · ${c.author}" else ""}",
+                    onClick = { openDiff?.invoke(c.fullSha) },
+                    enabled = openDiff != null,
+                    divider = index != 0,
+                )
             }
         }
 
-        Text(
-            if (truncated) {
-                stringResource(R.string.label_graph_truncated, commits.size)
-            } else {
-                stringResource(R.string.label_graph_all_loaded, commits.size)
-            },
-            fontSize = 10.sp,
-            color = Primer.TextTertiary,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        // REST 来源说清两件事：为什么走远端，以及**为什么这些行点不开**（本地没有那些对象）
-        if (source == FileHistorySource.REST && shallowLocal && localRepoExists) {
+        Column(Modifier.padding(horizontal = PanelNotePadH, vertical = 4.dp)) {
             Text(
-                stringResource(R.string.note_file_history_remote),
+                if (truncated) {
+                    stringResource(R.string.label_graph_truncated, commits.size)
+                } else {
+                    stringResource(R.string.label_graph_all_loaded, commits.size)
+                },
                 fontSize = 10.sp,
                 color = Primer.TextTertiary,
-                lineHeight = 13.sp,
-                modifier = Modifier.padding(top = 2.dp),
             )
+            // REST 来源说清两件事：为什么走远端，以及**为什么这些行点不开**（本地没有那些对象）
+            if (source == FileHistorySource.REST && shallowLocal && localRepoExists) {
+                Text(
+                    stringResource(R.string.note_file_history_remote),
+                    fontSize = 10.sp,
+                    color = Primer.TextTertiary,
+                    lineHeight = 13.sp,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
-        val deepenChip = source == FileHistorySource.REST && shallowLocal && localRepoExists && onDeepen != null
-        if (truncated || deepenChip) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(top = 6.dp),
-            ) {
+        // 出口行（564：从小胶囊改成设置页的卡片 + 行）。一枚都没有时整块不画。
+        val deepenRow = source == FileHistorySource.REST && shallowLocal && localRepoExists && onDeepen != null
+        if (truncated || deepenRow) {
+            SettingsSection {
+                val index = PanelRowIndex()
                 if (truncated) {
-                    PanelChip(
-                        label = stringResource(R.string.action_load_more),
+                    PanelActionRow(
+                        icon = BranchbaseIcons.Filled.KeyboardArrowDown,
+                        name = stringResource(R.string.action_load_more),
                         enabled = !loadingMore,
                         onClick = {
-                            val from = source ?: return@PanelChip
+                            val from = source ?: return@PanelActionRow
                             scope.launch {
                                 loadingMore = true
                                 val more = withContext(Dispatchers.IO) {
@@ -287,14 +300,19 @@ fun GitFileHistoryPanel(
                                 loadingMore = false
                             }
                         },
+                        divider = index.next(),
+                        tint = TintRole.ACCENT,
                     )
                 }
-                if (deepenChip) {
+                if (deepenRow) {
                     onDeepen?.let {
-                        PanelChip(
-                            label = stringResource(R.string.action_deepen_history),
+                        PanelActionRow(
+                            icon = BranchbaseIcons.Filled.ExpandMore,
+                            name = stringResource(R.string.action_deepen_history),
                             enabled = true,
                             onClick = it,
+                            divider = index.next(),
+                            tint = TintRole.NEUTRAL,
                         )
                     }
                 }
@@ -303,45 +321,9 @@ fun GitFileHistoryPanel(
     }
 }
 
-/** 一条提交：短 sha + 标题 + 作者。本地来源时可以点开看这次提交的 diff。 */
-@Composable
-private fun FileHistoryRow(commit: FileHistoryCommit, onClick: (() -> Unit)? = null) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 5.dp),
-    ) {
-        Text(
-            commit.subject.ifBlank { stringResource(R.string.state_commit_no_subject) },
-            fontSize = 12.sp,
-            color = Primer.TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                commit.shortSha,
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
-                color = Primer.TextTertiary,
-            )
-            if (commit.author.isNotBlank()) {
-                Text(
-                    " · ${commit.author}",
-                    fontSize = 10.sp,
-                    color = Primer.TextTertiary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-/** 文件历史一行的高度：标题 12sp + 一行 meta 10sp + 上下各 5dp。**internal**：宿主的档级骨架同高。 */
-internal val HISTORY_ROW_HEIGHT = 40.dp
-internal const val HISTORY_ROW_HEIGHT_DP = 40
+/** 文件历史一行的高度（564：40 → 48，与设置页的行高同档）。**internal**：宿主的档级骨架同高。 */
+internal val HISTORY_ROW_HEIGHT = 48.dp
+internal const val HISTORY_ROW_HEIGHT_DP = 48
 
 /** 文件历史一页的条数（与 `RustBridge.gitLogFile` 的默认值一致）。 */
 private const val PAGE_SIZE = 50
