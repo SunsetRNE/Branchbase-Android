@@ -1,11 +1,12 @@
 package com.branchbase.uikit.rail
 
+import androidx.compose.ui.unit.LayoutDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * 侧栏状态机的**纯函数**钉子（`RailStage.kt` 零 import，JVM 单测不需要 Compose 运行时）。
+ * 侧栏状态机的**纯函数**钉子（`RailStage.kt` 只 import 布局方向枚举，JVM 单测不需要 Compose 运行时）。
  *
  * 钉住的是四件事：
  * 1. 层级与返回顺序（子页 → 组件页 → 侧栏收起 → 页面返回）；
@@ -167,9 +168,20 @@ class SideRailStageTest {
 
     @Test
     fun `过中线换边_窗口宽度未知时保持原边`() {
-        assertEquals(RailSide.Left, railSideAfterDrag(releaseX = 10f, width = 100f, current = RailSide.Right))
-        assertEquals(RailSide.Right, railSideAfterDrag(releaseX = 90f, width = 100f, current = RailSide.Left))
-        assertEquals(RailSide.Right, railSideAfterDrag(releaseX = 50f, width = 100f, current = RailSide.Right))
-        assertEquals(RailSide.Left, railSideAfterDrag(releaseX = 0f, width = 0f, current = RailSide.Left))
+        val ltr = LayoutDirection.Ltr
+        assertEquals(RailSide.Left, railSideAfterDrag(releaseX = 10f, width = 100f, current = RailSide.Right, layoutDirection = ltr))
+        assertEquals(RailSide.Right, railSideAfterDrag(releaseX = 90f, width = 100f, current = RailSide.Left, layoutDirection = ltr))
+        assertEquals(RailSide.Right, railSideAfterDrag(releaseX = 50f, width = 100f, current = RailSide.Right, layoutDirection = ltr))
+        assertEquals(RailSide.Left, railSideAfterDrag(releaseX = 0f, width = 0f, current = RailSide.Left, layoutDirection = ltr))
+    }
+
+    @Test
+    fun `RTL 下屏幕左侧是逻辑右`() {
+        // 581：RailSide 是逻辑边（Right = 布局的 end 侧）；松手位置是物理像素，RTL 下屏幕左侧算 Right
+        val rtl = LayoutDirection.Rtl
+        assertEquals(RailSide.Right, railSideAfterDrag(releaseX = 10f, width = 100f, current = RailSide.Left, layoutDirection = rtl))
+        assertEquals(RailSide.Left, railSideAfterDrag(releaseX = 90f, width = 100f, current = RailSide.Right, layoutDirection = rtl))
+        // 窗口宽度未知时仍是保持原边
+        assertEquals(RailSide.Left, railSideAfterDrag(releaseX = 0f, width = 0f, current = RailSide.Left, layoutDirection = rtl))
     }
 }

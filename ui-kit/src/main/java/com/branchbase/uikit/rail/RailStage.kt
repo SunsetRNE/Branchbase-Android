@@ -1,5 +1,7 @@
 package com.branchbase.uikit.rail
 
+import androidx.compose.ui.unit.LayoutDirection
+
 /**
  * 侧栏的**四档状态**（收起 / 展开 / 组件页 / 子页）与全部纯函数。
  *
@@ -10,10 +12,11 @@ package com.branchbase.uikit.rail
  * 选中态就**不可能**留在那儿说谎 —— 选中态是「这枚组件页正开着」的陈述，页面关了而高亮还在，
  * 用户会以为再点一下能收起（实际是再开一次）。
  *
- * ## 为什么这个文件零 import
+ * ## 为什么这个文件几乎零 import
  *
  * 状态机是纯逻辑：JVM 单测不需要 Compose 运行时，也不需要图标与颜色。
  * 容器与两个宿主都只依赖这里给出的纯函数，不各自再写一份层级判定。
+ * 581 起只多一个布局方向枚举 [LayoutDirection]（握柄换边要按它换算物理左右，见 [railSideAfterDrag]）。
  *
  * ## 返回顺序
  *
@@ -177,9 +180,19 @@ data class RailDock(val side: RailSide = RailSide.Right)
 /**
  * 握柄松手后停在哪一边：**过中线换边**。
  *
- * [releaseX] 是握柄中心在窗口里的横坐标；窗口宽度未知（首帧还没量到）时保持原边。
+ * [releaseX] 是握柄中心在窗口里的横坐标（**物理像素** —— 指针事件给的就是物理坐标）；
+ * 窗口宽度未知（首帧还没量到）时保持原边。
+ *
+ * 581：[RailSide] 是**逻辑边**（`Right` = 布局的 end 侧），所以要按布局方向换算 —— RTL 下屏幕左侧是 `Right`。
+ * 本体、组件页、浮层本来就跟着布局方向走，只有握柄原先按物理像素算，RTL 下会与本体分处两侧。
  */
-fun railSideAfterDrag(releaseX: Float, width: Float, current: RailSide): RailSide {
+fun railSideAfterDrag(
+    releaseX: Float,
+    width: Float,
+    current: RailSide,
+    layoutDirection: LayoutDirection,
+): RailSide {
     if (width <= 0f) return current
-    return if (releaseX < width / 2f) RailSide.Left else RailSide.Right
+    val physicallyLeft = releaseX < width / 2f
+    return if (physicallyLeft == (layoutDirection == LayoutDirection.Ltr)) RailSide.Left else RailSide.Right
 }

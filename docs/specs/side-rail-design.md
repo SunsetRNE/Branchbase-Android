@@ -329,6 +329,9 @@ Git 的分档标签条在 268 dp 下已经要靠 `FlowRow` 才装得下（`git-m
   - **容器用 `clip(shape)` 再铺底色**（不是只让底色走形状）：最顶 / 最底那格的按下涟漪是整格 52×40（自带 9 dp 圆角），
     只给底色倒角的话，涟漪会从容器圆角外沿漏出去一小块。
   - 钉子：`SideRailShapeTest` 两条（LTR 停右 / 停左；RTL 镜像依据仍是屏幕上的停靠边），§6.3。
+- **握柄跟着布局方向走**（581）：`RailSide` 是**逻辑边**（`Right` = 布局的 end 侧）—— 本体用 `Alignment.TopEnd`、组件页与浮层
+  都是方向感知的，只有握柄原先按物理像素算（`restX` 与 `railSideAfterDrag`），RTL 下会与本体分处两侧。
+  现在两处都按 `LocalLayoutDirection` 换算：RTL 下 `Right` 在屏幕左侧；`pointerInput` 的键带上布局方向。
 
 ---
 

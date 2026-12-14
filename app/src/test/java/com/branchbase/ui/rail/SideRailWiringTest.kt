@@ -649,6 +649,33 @@ class SideRailWiringTest {
     }
 
     /**
+     * 握柄跟随布局方向（581）。
+     *
+     * `RailSide` 是**逻辑边**（`Right` = 布局的 end 侧）：本体用 `Alignment.TopEnd`、组件页与浮层都是方向感知的，
+     * 只有握柄原先按物理像素算 —— RTL 下会与本体分处两侧。
+     */
+    @Test
+    fun `握柄跟随布局方向`() {
+        val rail = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt")
+        assertTrue(
+            "握柄的静止位置按布局方向换算",
+            rail.contains("val restX = if ((side == RailSide.Right) == (layoutDirection == LayoutDirection.Ltr)) maxX else 0f"),
+        )
+        assertFalse(
+            "握柄不许退回纯物理像素的 restX",
+            rail.contains("val restX = if (side == RailSide.Right) maxX else 0f"),
+        )
+        assertTrue("换边判定带上布局方向", rail.contains("layoutDirection = layoutDirection,"))
+        assertTrue("指针协程的键带上布局方向", rail.contains(".pointerInput(containerWidthPx, layoutDirection)"))
+        val stage = code("../ui-kit/src/main/java/com/branchbase/uikit/rail/RailStage.kt")
+        assertTrue(
+            "railSideAfterDrag 按布局方向换算",
+            stage.contains("layoutDirection: LayoutDirection,") &&
+                stage.contains("if (physicallyLeft == (layoutDirection == LayoutDirection.Ltr)) RailSide.Left else RailSide.Right"),
+        )
+    }
+
+    /**
      * 滚动渐隐必须挂在 `verticalScroll` **外层**。
      *
      * 481 把它挂在里面：`drawWithContent` 拿到的 `size` 是内容高度，渐隐画在内容末尾而不是可视区末尾，

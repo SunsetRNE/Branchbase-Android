@@ -440,6 +440,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 验证：`:ui-kit:testDebugUnitTest` 106 条、`:app:testStandardDebugUnitTest` 1637 条 0 失败 1 skipped、
      `check-i18n.py --min-coverage 100` 通过。真机未验。**只 +1**：不动 `versionName`。
 
+㉞ **RTL 下握柄与本体同侧**（2026-12-14，versionCode 581）：`RailSide` 是逻辑边（`Right` = 布局的 end 侧）—— 本体用 `Alignment.TopEnd`、
+   组件页与浮层都是方向感知的，只有握柄原先按物理像素算（`restX` 与 `railSideAfterDrag`），RTL 下握柄会与本体分处两侧。
+   现在两处都按 `LocalLayoutDirection` 换算：RTL 下 `Right` 在屏幕左侧；指针协程的键带上布局方向。
+   - 钉子：`SideRailStageTest` 新增「RTL 下屏幕左侧是逻辑右」；`SideRailWiringTest` 新增「握柄跟随布局方向」。规范：`side-rail-design.md` §2.7。
+   - 验证：`:ui-kit:testDebugUnitTest` 107 条、`:app:testStandardDebugUnitTest` 1638 条 0 失败 1 skipped、
+     `check-i18n.py --min-coverage 100` 通过。真机未验（RTL 界面只核了换算与纯函数）。**只 +1**：不动 `versionName`。
+
 **未做 / 待验**：真机登录链路未验（`.so` 只能由 CI 重建，验收装 CI 的 beta 包）；「落库失败静默退回欢迎页」
 「去浏览器期间进程被杀」两条不在本次范围。
 
@@ -3544,7 +3551,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：580 → 424）
+## 三、`versionCode` 流水（当前：581 → 424）
+
+- **581**：**RTL 下握柄与本体同侧** —— 握柄的 `restX` 与 `railSideAfterDrag` 按布局方向换算。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉞。
 
 - **580**：**组件页遮罩点按不再炸全屏水波纹** —— 遮罩的 `clickable` 补 `indication = null`。**只 +1**：不动 `versionName`。见 §二 2.1.6 ㉝。
 

@@ -1214,7 +1214,10 @@ private fun RailHandle(
     val hitWidthPx = with(handleDensity) { RailHandleHitWidth.toPx() }
     val hitHeightPx = with(handleDensity) { RailHandleHitHeight.toPx() }
     val maxX = (containerWidthPx - hitWidthPx).coerceAtLeast(0f)
-    val restX = if (side == RailSide.Right) maxX else 0f
+    // 581：`side` 是逻辑边（Right = 布局的 end 侧），握柄的 offset 是物理像素 —— RTL 下 Right 在屏幕左侧。
+    // 本体用 `Alignment.TopEnd`、跟着布局方向走；握柄原先按物理像素算，RTL 下会与本体分处两侧。
+    val layoutDirection = LocalLayoutDirection.current
+    val restX = if ((side == RailSide.Right) == (layoutDirection == LayoutDirection.Ltr)) maxX else 0f
     val restY = centerYpx - hitHeightPx / 2f
 
     val sideState = rememberUpdatedState(side)
@@ -1241,7 +1244,7 @@ private fun RailHandle(
             .size(RailHandleHitWidth, RailHandleHitHeight)
             .systemGestureExclusion()
             .railHandleSemantics(description) { activateState.value() }
-            .pointerInput(containerWidthPx) {
+            .pointerInput(containerWidthPx, layoutDirection) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     pressed = true
@@ -1260,6 +1263,7 @@ private fun RailHandle(
                                         releaseX = currentX + hitWidthPx / 2f,
                                         width = containerWidthPx,
                                         current = sideState.value,
+                                        layoutDirection = layoutDirection,
                                     )
                                     if (newSide != sideState.value) {
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
