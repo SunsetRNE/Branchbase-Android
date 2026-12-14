@@ -131,7 +131,9 @@ PY
     continue
   fi
   # 签名者 DN（给人核对「这把钥匙是谁的」）；取不到就留空，不影响门禁。
-  DN=$(printf '%s\n' "$RAW" | sed -n 's/^Signer #1 certificate DN: //p' | head -1 | tr '\t|' '  /')
+  # apksigner 的输出有两种写法：旧版 `Signer #1 certificate DN: …`，build-tools 37 起是
+  # `V2 Signer: certificate DN: …`（CI 实测，545 的 Beta 里 signer= 因此是空的）。两种都认，取第一条。
+  DN=$(printf '%s\n' "$RAW" | sed -n -E 's/^(Signer #1 certificate DN|V[0-9]+ Signer: certificate DN):[[:space:]]*//p' | head -1 | tr '\t|' '  /')
 
   # 文件 SHA-256 / 体积（给人核对「下载到的文件就是发布的那个」）。
   read -r APK_SHA APK_BYTES <<<"$(python3 - "$apk" <<'PY'

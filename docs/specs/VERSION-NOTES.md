@@ -371,6 +371,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    产物名会变成 `-dev-beta.apk` 这种）、`aapt2 dump badging` 的包名正则贪婪匹配会取到 `versionName` 的值。
    旧图副本（`build-beta-legacy.yml` / `build-release-legacy.yml`）里的三行版签名块没动（它们是手动回退用）。
 
+㉘ **修 545：`signature.txt` 的 `signer=` 是空的**（2026-12-14，versionCode 546）：
+   545 的 Beta（`v2.1.5-20261214-0814-09b9d02-beta`）里 `signature.txt` 其余字段都对（四个 APK 的 sha256 / 体积 / 包名 /
+   versionCode、ABI、生成时间、提交号），只有 `signer=` 空着 —— CI 的 `4 verify` 用的是 build-tools **37.0.0**，
+   apksigner 的 DN 行从 `Signer #1 certificate DN: …` 变成了 `V2 Signer: certificate DN: …`。
+   改法：两种写法都认（`V<n> Signer:` 与 `Signer #1`），取第一条。两种输出格式都在本地验过。
+   纯构建链路改动，无 Kotlin / Rust 源码变化。
+
 ㉑ **正式版流水线换成波次图**（2026-12-14，versionCode 539）：Beta 新图连续两轮绿（首轮 + 同一提交重跑）之后，
    `build-release.yml` 照搬同一套图：`1 meta` / `1 core` / `1 mod dbg` / `1 mod rel` / `1 lint` → `2 int ×5` →
    `3 pkg ×5` → `4 publish`。正式版特有的没动：release 腿的 keystore 注入、签名文件、源码包、锚定上一个正式版标签的
@@ -3133,7 +3140,10 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：545 → 424）
+## 三、`versionCode` 流水（当前：546 → 424）
+
+- **546**：**修 545 的 `signer=` 为空** —— CI 的 build-tools 37.0.0 把 apksigner 的 DN 行写成
+  `V2 Signer: certificate DN: …`，旧版是 `Signer #1 certificate DN: …`；两种都认。**只 +1**：不动 `versionName`。见 §二 2.1.5 ㉘。
 
 - **545**：**签名核对文件 `signature.txt` 扩充** —— 头部说明 + 探针变体的可核对字段 + 同一签名组的全部 APK
   （逐个现算指纹并要求一致）。**只 +1**：不动 `versionName`。见 §二 2.1.5 ㉗。
