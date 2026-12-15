@@ -2247,6 +2247,24 @@
     <string name="note_update_guide_follow">新しいバージョンがあれば通知する</string>
     <string name="label_update_guide_later">後で決める</string>
     <string name="note_update_guide_later">必要になったら設定でオンにする</string>
+    <string name="label_update_auto">自動更新</string>
+    <string name="option_update_auto_off">オフ</string>
+    <string name="option_update_auto_wifi">Wi-Fi のみ</string>
+    <string name="option_update_auto_always">常に</string>
+    <string name="label_update_channel">チャンネル</string>
+    <string name="channel_stable">正式版</string>
+    <string name="channel_beta">Beta</string>
+    <string name="channel_dev">Dev</string>
+    <string name="channel_test">Test</string>
+    <string name="channel_perf">Perf</string>
+    <string name="channel_unknown">不明なチャンネル</string>
+    <string name="note_channel_locked">インストールパッケージに固定</string>
+    <string name="note_channel_side_by_side">並列インストール · %1$s（%2$d）</string>
+    <string name="note_channel_unavailable">このチャンネルのバージョンを取得できません</string>
+    <string name="note_channel_up_to_date">このチャンネルはすでに最新です</string>
+    <string name="action_view_release_notes">リリースノート全文を見る</string>
+    <string name="update_download_title">Branchbase %1$s（%2$d）</string>
+    <string name="update_install_verify_failed">パッケージの検証に失敗したため削除しました</string>
     <string name="action_open_download_page">ダウンロードページを開く</string>
     <string name="toast_copied">コピーしました</string>
 </resources>

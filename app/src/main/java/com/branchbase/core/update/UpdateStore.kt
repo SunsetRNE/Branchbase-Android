@@ -2,10 +2,12 @@ package com.branchbase.core.update
 
 import android.content.Context
 import com.branchbase.BuildConfig
+import com.branchbase.cache.networkMetered
 import com.branchbase.core.LocalPrefs
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.settings.gitProxy
+import com.branchbase.ui.settings.updateAuto
 import com.branchbase.ui.settings.updateCheckInterval
 import com.branchbase.ui.settings.updateFollow
 import com.branchbase.ui.settings.updateTrack
@@ -37,6 +39,7 @@ object UpdateStore {
     private const val KEY_LAST_CHECKED = "update_last_checked_at"
     private const val KEY_DISMISSED = "update_dismissed_version_code"
     private const val KEY_HIDDEN_ANNOUNCEMENTS = "update_hidden_announcements"
+    private const val KEY_AUTO_DOWNLOADED = "update_auto_downloaded"
 
     sealed interface FetchResult {
         data class Updated(val feed: UpdateFeed) : FetchResult
@@ -71,7 +74,24 @@ object UpdateStore {
         pushedEventIds = emptySet(),
         // 事件推送开关与通知一起落地（规格 §11 批次 5）。
         eventsPush = false,
+        autoDownload = autoDownloadAllowed(context),
     )
+
+    /** 自动更新的网络条件（规格 §6.6）：关 = 不自动；「仅 Wi-Fi」要求当前网络不计费。 */
+    private fun autoDownloadAllowed(context: Context): Boolean = when (updateAuto(context)) {
+        UpdateAuto.OFF -> false
+        UpdateAuto.WIFI_ONLY -> !networkMetered(context)
+        UpdateAuto.ALWAYS -> true
+    }
+
+    /** 自动下载已经发起过的那个构建（`包名:版本码`）；避免每次拉取都重新下一遍。 */
+    fun autoDownloaded(context: Context): String? =
+        LocalPrefs.state(context).getString(KEY_AUTO_DOWNLOADED, null)
+
+    /** 记下「这个构建已经自动发起过下载」。 */
+    fun markAutoDownloaded(context: Context, key: String) {
+        LocalPrefs.state(context).edit().putString(KEY_AUTO_DOWNLOADED, key).apply()
+    }
 
     /** 记下「这个版本点过稍后」：同一版本不再弹。 */
     fun dismissVersion(context: Context, versionCode: Int) {

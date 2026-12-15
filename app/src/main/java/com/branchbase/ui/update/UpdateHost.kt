@@ -3,6 +3,7 @@ package com.branchbase.ui.update
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.BuildConfig
 import com.branchbase.R
 import com.branchbase.core.update.UpdateAnnouncement
+import com.branchbase.core.update.UpdateInstall
 import com.branchbase.core.update.UpdateRuntime
 import com.branchbase.core.update.UpdateSurface
 import com.branchbase.core.update.changelogSection
@@ -71,6 +73,9 @@ fun UpdateHost(
     val context = LocalContext.current
     val surfaces by UpdateRuntime.surfaces.collectAsState()
     LaunchedEffect(Unit) { UpdateRuntime.refreshIfDue(context) }
+    LaunchedEffect(Unit) {
+        UpdateInstall.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
     // 同屏只出一个对话框：取顺序里的第一个。
     val dialog = visibleSurfaces(surfaces, mainActive)
         .firstOrNull { it is UpdateSurface.BlockingAnnouncement || it is UpdateSurface.UpdatePrompt }
@@ -196,11 +201,18 @@ private fun UpdatePromptDialog(prompt: UpdateSurface.UpdatePrompt) {
     val context = LocalContext.current
     val language = currentLanguage()
     val notes = prompt.release?.let { feedText(it.notesZh, it.notesEn, language) }.orEmpty()
-    // 批次 4 起「立即更新」改为应用内下载 + 校验 + 安装（规格 §6）；在那之前先交给发布页。
+    val releasePage = prompt.release?.url
+    // 强制更新必须留「去下载页」—— 验签不过或装不上的用户不能被卡死（规格 §5.1）。
     // 清单里没带这一场的发布页（`releases` 缺项）时退到安装包地址：按钮不能点了没反应。
-    val target = prompt.release?.url ?: prompt.track.url
-    val openPage = {
-        openExternal(context, target)
+    val downloadPage = releasePage ?: prompt.track.url
+    val downloadTitle = stringResource(
+        R.string.update_download_title,
+        prompt.track.versionName,
+        prompt.track.versionCode,
+    )
+    val startDownload = {
+        // 应用内下载 + 校验 + 拉起系统安装器（规格 §6）。
+        UpdateInstall.download(context, prompt.build.applicationId, prompt.track, downloadTitle)
         UpdateRuntime.dismiss(prompt)
     }
     AlertDialog(
@@ -222,19 +234,23 @@ private fun UpdatePromptDialog(prompt: UpdateSurface.UpdatePrompt) {
         text = {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                 MarkdownBody(source = changelogSection(notes), onLinkClick = { openExternal(context, it) })
+                // 按钮位只放得下两个：第三个动作放进正文末尾。
+                if (releasePage != null) {
+                    TextButton(onClick = { openExternal(context, releasePage) }) {
+                        Text(stringResource(R.string.action_view_release_notes))
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = openPage) {
-                Text(
-                    stringResource(
-                        if (prompt.forced) R.string.action_open_download_page else R.string.action_update_now,
-                    ),
-                )
-            }
+            TextButton(onClick = startDownload) { Text(stringResource(R.string.action_update_now)) }
         },
         dismissButton = {
-            if (!prompt.forced) {
+            if (prompt.forced) {
+                TextButton(onClick = { openExternal(context, downloadPage) }) {
+                    Text(stringResource(R.string.action_open_download_page))
+                }
+            } else {
                 TextButton(onClick = { UpdateRuntime.dismissVersion(context, prompt.track.versionCode) }) {
                     Text(stringResource(R.string.action_update_later))
                 }

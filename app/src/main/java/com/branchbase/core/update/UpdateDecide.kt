@@ -3,7 +3,7 @@ package com.branchbase.core.update
 /**
  * 判定（规格 `docs/specs/update-feed-design.md` §4.4）：清单 + 本地状态 + 现在 → 要展示什么。
  *
- * 纯函数，没有副作用：弹窗 / 公告条 / 通知都只是这里算出来的 [UpdateSurface] 的不同画法。
+ * 纯函数，没有副作用：弹窗 / 公告条 / 通知 / 自动下载都只是这里算出来的 [UpdateSurface] 的不同画法。
  * 顺序即优先级 —— 同屏只出一个对话框时取列表里的第一个。
  */
 
@@ -23,6 +23,8 @@ data class UpdateLocal(
     val hiddenAnnouncementIds: Set<String>,
     val pushedEventIds: Set<String>,
     val eventsPush: Boolean,
+    /** 自动更新开着且网络满足（规格 §6.6）：判定出本包更新就直接下载，不弹窗。 */
+    val autoDownload: Boolean = false,
 )
 
 sealed interface UpdateSurface {
@@ -38,6 +40,13 @@ sealed interface UpdateSurface {
         val track: UpdateTrack,
         val release: UpdateRelease?,
         val forced: Boolean,
+    ) : UpdateSurface
+
+    /** 自动更新：直接下载，不弹窗（规格 §6.6）。 */
+    data class UpdateDownload(
+        val build: UpdateBuild,
+        val track: UpdateTrack,
+        val release: UpdateRelease?,
     ) : UpdateSurface
 
     /** 测试包的更新提醒：只发通知，不弹窗。 */
@@ -91,10 +100,14 @@ fun decide(
             track.versionCode > local.versionCode &&
                 (manual || local.follow) &&
                 (manual || track.versionCode != local.dismissedVersionCode) ->
-                if (manual || local.applicationId == STABLE_APPLICATION_ID) {
-                    out += UpdateSurface.UpdatePrompt(build, track, release, forced = false)
-                } else {
-                    out += UpdateSurface.UpdateNotice(build, track, release)
+                when {
+                    // 手动检查一律弹对话框：用户正看着这一行，要的是答案。
+                    manual || local.applicationId == STABLE_APPLICATION_ID && !local.autoDownload ->
+                        out += UpdateSurface.UpdatePrompt(build, track, release, forced = false)
+
+                    local.autoDownload -> out += UpdateSurface.UpdateDownload(build, track, release)
+
+                    else -> out += UpdateSurface.UpdateNotice(build, track, release)
                 }
         }
     }
@@ -135,7 +148,7 @@ fun visibleSurfaces(surfaces: List<UpdateSurface>, mainActive: Boolean): List<Up
             is UpdateSurface.BlockingAnnouncement -> true
             is UpdateSurface.UpdatePrompt -> surface.forced || mainActive
             is UpdateSurface.Announcement -> mainActive
-            is UpdateSurface.UpdateNotice, is UpdateSurface.EventPush -> false
+            is UpdateSurface.UpdateDownload, is UpdateSurface.UpdateNotice, is UpdateSurface.EventPush -> false
         }
     }
 

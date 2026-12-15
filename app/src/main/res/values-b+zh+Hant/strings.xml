@@ -2247,6 +2247,24 @@
     <string name="note_update_guide_follow">有新版本就提醒我</string>
     <string name="label_update_guide_later">以後再說</string>
     <string name="note_update_guide_later">需要時到「設定」裡打開</string>
+    <string name="label_update_auto">自動更新</string>
+    <string name="option_update_auto_off">關</string>
+    <string name="option_update_auto_wifi">僅 Wi-Fi</string>
+    <string name="option_update_auto_always">始終</string>
+    <string name="label_update_channel">通道</string>
+    <string name="channel_stable">正式版</string>
+    <string name="channel_beta">Beta</string>
+    <string name="channel_dev">Dev</string>
+    <string name="channel_test">Test</string>
+    <string name="channel_perf">Perf</string>
+    <string name="channel_unknown">未知通道</string>
+    <string name="note_channel_locked">隨安裝包鎖定</string>
+    <string name="note_channel_side_by_side">並排安裝 · %1$s（%2$d）</string>
+    <string name="note_channel_unavailable">暫時取不到這個通道的版本</string>
+    <string name="note_channel_up_to_date">這個通道已裝的是最新版本</string>
+    <string name="action_view_release_notes">查看完整說明</string>
+    <string name="update_download_title">Branchbase %1$s（%2$d）</string>
+    <string name="update_install_verify_failed">安裝包校驗失敗，已刪除</string>
     <string name="action_open_download_page">去下載頁</string>
     <string name="toast_copied">已複製</string>
 </resources>

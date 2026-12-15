@@ -28,6 +28,24 @@ enum class UpdateInterval(val millis: Long) {
     }
 }
 
+/** 自动更新（规格 §6.6）。落盘存 `name`。 */
+enum class UpdateAuto {
+    /** 关：只在用户点「立即更新」时下载（O2）。 */
+    OFF,
+
+    /** 仅 Wi-Fi：当前网络不计费才自动下载。 */
+    WIFI_ONLY,
+
+    /** 始终：什么网络都自动下载。 */
+    ALWAYS,
+    ;
+
+    companion object {
+        /** 读到脏值（老版本残留 / 枚举改名）返回 null，由调用方给默认值。 */
+        fun fromName(raw: String?): UpdateAuto? = entries.firstOrNull { it.name == raw }
+    }
+}
+
 /** 某条轨道上的一个构建（清单 `builds.<包名>.tracks.<轨道>`）。 */
 data class UpdateTrack(
     val versionCode: Int,

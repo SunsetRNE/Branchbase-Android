@@ -2377,6 +2377,24 @@
     <string name="note_update_guide_follow">أبلغني عند توفر إصدار جديد</string>
     <string name="label_update_guide_later">لاحقًا</string>
     <string name="note_update_guide_later">فعّله من الإعدادات عند الحاجة</string>
+    <string name="label_update_auto">التحديث التلقائي</string>
+    <string name="option_update_auto_off">إيقاف</string>
+    <string name="option_update_auto_wifi">Wi-Fi فقط</string>
+    <string name="option_update_auto_always">دائمًا</string>
+    <string name="label_update_channel">القناة</string>
+    <string name="channel_stable">مستقر</string>
+    <string name="channel_beta">تجريبي</string>
+    <string name="channel_dev">Dev</string>
+    <string name="channel_test">Test</string>
+    <string name="channel_perf">Perf</string>
+    <string name="channel_unknown">قناة غير معروفة</string>
+    <string name="note_channel_locked">مقفل مع حزمة التثبيت</string>
+    <string name="note_channel_side_by_side">تثبيت جنبًا إلى جنب · %1$s (%2$d)</string>
+    <string name="note_channel_unavailable">إصدار هذه القناة غير متاح حاليًا</string>
+    <string name="note_channel_up_to_date">هذه القناة محدّثة بالفعل</string>
+    <string name="action_view_release_notes">عرض ملاحظات الإصدار كاملة</string>
+    <string name="update_download_title">Branchbase %1$s (%2$d)</string>
+    <string name="update_install_verify_failed">فشل التحقق من الحزمة، تم حذف الملف</string>
     <string name="action_open_download_page">فتح صفحة التنزيل</string>
     <string name="toast_copied">تم النسخ</string>
 </resources>

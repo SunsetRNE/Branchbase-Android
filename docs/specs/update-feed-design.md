@@ -190,7 +190,9 @@
 | `core/update/UpdateDecide.kt` | 纯函数 `decide(feed, local, now, manual)` |
 | `core/update/UpdateStore.kt` | 拉取（ETag / 代理 / 超时）、缓存落盘、读写设置与本地登记 |
 | `core/update/UpdateRuntime.kt` | 进程内单一真源（`StateFlow`），设置页与宿主共用 |
-| `core/update/UpdateInstall.kt` | 下载（`:downloader`）、签名校验、两种安装方式 |
+| `core/update/UpdateInstall.kt` | 下载（`:downloader`）、安装前包名与签名校验、拉起系统安装器 |
+| `core/update/UpdateChannel.kt` | 通道：当前通道、面板两行（纯函数） |
+| `core/update/UpdateNotes.kt` | 弹窗正文取提交列表、链接文字规整、发布时间格式化（纯函数） |
 | `core/update/ShizukuInstaller.kt` + `IUpdateInstaller.aidl` | 静默安装（UserService） |
 | `core/update/UpdateWorker.kt` | WorkManager 周期拉取 + 发通知 |
 | `ui/update/UpdateHost.kt` | 宿主：阻断公告 / 更新弹窗（`LoggedInGate` 整层）+ 公告条（门里切换器之上占一格） |
@@ -277,9 +279,9 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 | 更新节奏 | `ChoiceRow` | `update_track` | `EVERY_COMMIT` | 追更开 且 测试包 |
 | 定时检查 | `NavRow` → 底部面板（9 行 `ModeOptionRow`） | `update_check_interval` | 正式 `HOUR_6` / 测试 `HOUR_1` | 追更开 |
 | 重大事件推送 | `SwitchRow` | `update_events_push` | 关 | 追更开 |
-| 自动更新 | `ChoiceRow` | `update_auto` | `OFF`（O2） | 追更开 |
+| 自动更新 | `ChoiceRow`（关 / 仅 Wi-Fi / 始终） | `update_auto` | `OFF`（O2） | 追更开 |
 | 静默安装 | `SwitchRow` / `DisabledNavRow` | `update_silent_install` | 关 | 追更开 且 自动更新 ≠ 关 |
-| 通道 | `NavRow`（`statusChip` = 锁图标 + 通道名）→ 抽屉 | 不落盘 | 本包 | 始终 |
+| 通道 | `NavRow`（`statusChip` = 锁图标 + 通道名）→ 底部面板 | 不落盘 | 本包 | 始终 |
 | 检查更新 | `ActionRow` | — | — | 始终 |
 | 当前版本 | `InfoRow` | — | `BuildConfig.STANDARD_VERSION` | 始终 |
 
@@ -305,9 +307,11 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 ### 5.6 通道
 
 - 当前通道 = 清单里 `builds.<本包名>.channel`；取不到按包名后缀兜底，再取不到显示「未知通道」。**不落盘**。
-- 通道抽屉两行：
-  - 当前通道：选中 + 锁图标，说明「随安装包锁定」。
-  - 另一通道：说明「并排安装」，动作 = 取 `builds.<另一个包名>` 的对应轨道（正式 → `stable`，测试 → `prerelease`）→ §6。
+- 通道面板固定两行（正式 + Beta，D3）：
+  - 本包那一行：选中 + 锁图标，说明「随安装包锁定」。
+  - 另一行：说明「并排安装 · 版本（工程码）」，点它 = 取 `builds.<另一个包名>` 的对应轨道（正式那一行取 `stable`，Beta 那一行取 `prerelease`）→ §6。
+  - dev / test / perf 包：两行都不是当前通道，都可点。
+  - 另一个通道在本机已装的版本码不低于清单里的版本：不下载，只提示「已装的是最新版本」。
 - 装完两个 App 并存；新 App 首次启动走它自己的引导。
 
 ## 6. 下载、校验与安装
@@ -318,10 +322,10 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
    - 跨通道并排安装：必须等于目标通道那把（stable → `RELEASE_FINGERPRINT`，其余 → `BETA_FINGERPRINT`）。
 
    不符 → 删包、记日志、告诉用户「安装包校验失败」。
-3. **系统安装器**（默认）：`DownloadActions.installApk(context, file)`；返回非 null（没授「安装未知应用」/ 没有安装器）→ 提示并给 `unknownSourcesSettingsIntent`。
+3. **系统安装器**（默认）：走 App 现有的 `installDownloadedApk`（里面是 `DownloadActions.installApk`；没授「安装未知应用」就先跳 `unknownSourcesSettingsIntent`）—— 授权引导全 App 只有一份。
 4. **静默安装**（`update_silent_install`）：Shizuku UserService 以 shell 身份安装；这一刻不可用就退回系统安装器。
 5. **何时自动拉起安装器**：只在「下载完成」那一刻。App 启动时发现已下载的包**不**自动拉起。
-6. **自动更新**：`update_auto != OFF`、网络满足（`isActiveNetworkMetered`）、判定出本包更新 → 直接下载，不弹窗。
+6. **自动更新**：三档 —— 关 / 仅 Wi-Fi（`!networkMetered(context)`）/ 始终；开着且网络满足、判定出本包更新 → 直接下载，不弹窗。同一个构建只自动发起一次（`update_auto_downloaded` 记 `包名:版本码`）；强制更新与手动检查不自动下载。
 
 ### 6.1 Shizuku / Stellar
 
@@ -358,9 +362,11 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 
 | 测试 | 钉住 |
 |---|---|
-| `UpdateDecideTest` | 表驱动：强制 / 普通 / 测试版安静 / 公告时间窗边界 / 事件去重与过期 / 追更关 / `manual` / 轨道缺失回落 / 引导期间只出阻断公告与强制更新 |
+| `UpdateDecideTest` | 表驱动：强制 / 普通 / 测试版安静 / 公告时间窗边界 / 事件去重与过期 / 追更关 / `manual` / 轨道缺失回落 / 引导期间只出阻断公告与强制更新 / 自动更新直接下载 |
 | `UpdateFeedParseTest` | 缺字段、类型错、未知字段、`schema` 更大、坏 JSON → 不抛异常、返回 null |
 | `UpdateNotesTest` | 弹窗正文只留提交列表（中英两区标题、缺节回落整段）、发布时间换算到给定时区、解析失败返回 null |
+| `UpdateChannelTest` | 当前通道取清单 / 包名兜底 / 未知；两行里本包锁着、另一个通道取哪条轨道 |
+| `UpdateInstallTest` | 任务 id、文件名（必须是 `.apk`，否则兜底）、摘要去前缀 |
 | `SettingsSpecTest`（并入） | 键集中声明、枚举存 `name`、无裸行、无写死色值、返回目标唯一 |
 | `UpdateWiringTest` | 宿主挂在门的整层并按是否进主界面分流、追更引导夹在两格之间且两张卡都落盘、老用户判据、公告条在切换器之上、设置入口与二级页、键集中声明（周期任务随批次 5 补） |
 | `tools/build/variants-test.sh`（并入） | `--format feed` 条目与附件清单一一对应、轨道名合法 |

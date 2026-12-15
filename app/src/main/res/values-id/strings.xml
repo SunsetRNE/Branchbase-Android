@@ -2247,6 +2247,24 @@
     <string name="note_update_guide_follow">Beri tahu saya saat ada versi baru</string>
     <string name="label_update_guide_later">Nanti saja</string>
     <string name="note_update_guide_later">Aktifkan di Pengaturan saat diperlukan</string>
+    <string name="label_update_auto">Pembaruan otomatis</string>
+    <string name="option_update_auto_off">Nonaktif</string>
+    <string name="option_update_auto_wifi">Hanya Wi-Fi</string>
+    <string name="option_update_auto_always">Selalu</string>
+    <string name="label_update_channel">Saluran</string>
+    <string name="channel_stable">Stabil</string>
+    <string name="channel_beta">Beta</string>
+    <string name="channel_dev">Dev</string>
+    <string name="channel_test">Test</string>
+    <string name="channel_perf">Perf</string>
+    <string name="channel_unknown">Saluran tidak dikenal</string>
+    <string name="note_channel_locked">Terkunci pada paket instalasi</string>
+    <string name="note_channel_side_by_side">Pasang berdampingan · %1$s (%2$d)</string>
+    <string name="note_channel_unavailable">Versi saluran ini tidak tersedia sekarang</string>
+    <string name="note_channel_up_to_date">Saluran ini sudah versi terbaru</string>
+    <string name="action_view_release_notes">Lihat catatan rilis lengkap</string>
+    <string name="update_download_title">Branchbase %1$s (%2$d)</string>
+    <string name="update_install_verify_failed">Verifikasi paket gagal, berkas dihapus</string>
     <string name="action_open_download_page">Buka halaman unduhan</string>
     <string name="toast_copied">Disalin</string>
 </resources>

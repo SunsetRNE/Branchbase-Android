@@ -1,6 +1,7 @@
 package com.branchbase.core.update
 
 import android.content.Context
+import com.branchbase.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -8,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 /**
@@ -28,8 +30,18 @@ object UpdateRuntime {
     /** 最近一次判定算出来的全部出口；界面按 [visibleSurfaces] 挑当前该画的。 */
     val surfaces: StateFlow<List<UpdateSurface>> = _surfaces.asStateFlow()
 
+    private val _feed = MutableStateFlow<UpdateFeed?>(null)
+
+    /** 最近一次拿到的清单（缓存或刚拉的）；设置页读它显示通道。 */
+    val feed: StateFlow<UpdateFeed?> = _feed.asStateFlow()
+
     private val _manual = MutableStateFlow(ManualState.IDLE)
     val manual: StateFlow<ManualState> = _manual.asStateFlow()
+
+    /** 读一次缓存的清单：设置页刚进来、这一程还没拉取过时用。 */
+    fun loadCached(context: Context) {
+        scope.launch { _feed.value = withContext(Dispatchers.IO) { UpdateStore.cached(context) } }
+    }
 
     /** 进主界面时调：距上次拉取已满间隔才真的去拉。 */
     fun refreshIfDue(context: Context) {
@@ -70,6 +82,25 @@ object UpdateRuntime {
         _manual.value = ManualState.IDLE
     }
 
+    /** 自动更新（规格 §6.6）：判定出本包更新就直接下载，不弹窗；同一个构建只发起一次。 */
+    private fun autoDownload(context: Context, surfaces: List<UpdateSurface>) {
+        surfaces.filterIsInstance<UpdateSurface.UpdateDownload>().forEach { surface ->
+            val key = "${surface.build.applicationId}:${surface.track.versionCode}"
+            if (UpdateStore.autoDownloaded(context) == key) return@forEach
+            UpdateStore.markAutoDownloaded(context, key)
+            UpdateInstall.download(
+                context,
+                surface.build.applicationId,
+                surface.track,
+                context.getString(
+                    R.string.update_download_title,
+                    surface.track.versionName,
+                    surface.track.versionCode,
+                ),
+            )
+        }
+    }
+
     private fun apply(context: Context, result: UpdateStore.FetchResult, manual: Boolean) {
         val feed = when (result) {
             is UpdateStore.FetchResult.Updated -> result.feed
@@ -79,7 +110,9 @@ object UpdateRuntime {
             is UpdateStore.FetchResult.Failed -> if (manual) null else return
         }
         val surfaces = decide(feed, UpdateStore.local(context), System.currentTimeMillis(), manual)
+        _feed.value = feed
         _surfaces.value = surfaces
+        autoDownload(context, surfaces)
         if (manual) {
             _manual.value = when {
                 surfaces.any { it is UpdateSurface.UpdatePrompt } -> ManualState.IDLE

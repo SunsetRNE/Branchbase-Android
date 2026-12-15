@@ -98,9 +98,43 @@ class UpdateWiringTest {
     }
 
     @Test
-    fun `四个键集中声明`() {
+    fun `立即更新走应用内下载_强制更新留去下载页`() {
+        val text = source(host)
+        assertTrue(
+            "「立即更新」应发起应用内下载",
+            text.contains("UpdateInstall.download(context, prompt.build.applicationId, prompt.track, downloadTitle)"),
+        )
+        assertTrue(
+            "强制更新要留「去下载页」",
+            Regex("""if \(prompt\.forced\) \{[\s\S]{0,200}?action_open_download_page""").containsMatchIn(text),
+        )
+        assertTrue("正文末尾给「查看完整说明」", text.contains("R.string.action_view_release_notes"))
+    }
+
+    @Test
+    fun `安装前再查一遍包名与签名`() {
+        val install = source("src/main/java/com/branchbase/core/update/UpdateInstall.kt")
+        assertTrue(install.contains("archiveIdentity(app, file)"))
+        assertTrue(install.contains("identity.packageName != applicationId"))
+        assertTrue("同包更新比本机指纹", install.contains("signatureFingerprint(app)"))
+        assertTrue("跨通道比目标通道的钥匙", install.contains("channelFingerprint(applicationId)"))
+        assertTrue("校验不过就删包", Regex("""if \(!ok\) \{[\s\S]{0,120}?file\.delete\(\)""").containsMatchIn(install))
+        assertTrue("只在下载完成那一刻拉起安装器", install.contains("DownloadStatus.COMPLETED"))
+    }
+
+    @Test
+    fun `设置页有自动更新与通道两行`() {
+        val screen = source("src/main/java/com/branchbase/ui/update/UpdateSettingsScreen.kt")
+        assertTrue(screen.contains("R.string.label_update_auto"))
+        assertTrue(screen.contains("R.string.label_update_channel"))
+        assertTrue("通道面板两行由纯函数给", screen.contains("channelOptions(feed, context.packageName)"))
+        assertTrue("另一个通道走并排安装的同一条下载链路", screen.contains("UpdateInstall.download("))
+    }
+
+    @Test
+    fun `五个键集中声明`() {
         val keys = source("src/main/java/com/branchbase/ui/settings/SettingsKeys.kt")
-        listOf("UPDATE_FOLLOW", "UPDATE_TRACK", "UPDATE_CHECK_INTERVAL", "UPDATE_FOLLOW_ASKED").forEach {
+        listOf("UPDATE_FOLLOW", "UPDATE_TRACK", "UPDATE_CHECK_INTERVAL", "UPDATE_FOLLOW_ASKED", "UPDATE_AUTO").forEach {
             assertTrue("缺键：$it", keys.contains("const val $it"))
         }
     }

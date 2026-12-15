@@ -2299,6 +2299,24 @@
     <string name="note_update_guide_follow">Avisarme cuando haya una versión nueva</string>
     <string name="label_update_guide_later">Más tarde</string>
     <string name="note_update_guide_later">Actívalo en Ajustes cuando lo necesites</string>
+    <string name="label_update_auto">Actualización automática</string>
+    <string name="option_update_auto_off">Desactivado</string>
+    <string name="option_update_auto_wifi">Solo Wi-Fi</string>
+    <string name="option_update_auto_always">Siempre</string>
+    <string name="label_update_channel">Canal</string>
+    <string name="channel_stable">Estable</string>
+    <string name="channel_beta">Beta</string>
+    <string name="channel_dev">Dev</string>
+    <string name="channel_test">Test</string>
+    <string name="channel_perf">Perf</string>
+    <string name="channel_unknown">Canal desconocido</string>
+    <string name="note_channel_locked">Bloqueado con este paquete</string>
+    <string name="note_channel_side_by_side">Instalar en paralelo · %1$s (%2$d)</string>
+    <string name="note_channel_unavailable">La versión de este canal no está disponible ahora</string>
+    <string name="note_channel_up_to_date">Este canal ya está actualizado</string>
+    <string name="action_view_release_notes">Ver las notas de la versión completas</string>
+    <string name="update_download_title">Branchbase %1$s (%2$d)</string>
+    <string name="update_install_verify_failed">Error de verificación del paquete; archivo eliminado</string>
     <string name="action_open_download_page">Abrir página de descarga</string>
     <string name="toast_copied">Copiado</string>
 </resources>

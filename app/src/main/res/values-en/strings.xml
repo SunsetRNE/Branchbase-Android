@@ -2397,6 +2397,24 @@
     <string name="note_update_guide_follow">Remind me when a new version is out</string>
     <string name="label_update_guide_later">Maybe later</string>
     <string name="note_update_guide_later">Turn it on in Settings whenever you need it</string>
+    <string name="label_update_auto">Auto-update</string>
+    <string name="option_update_auto_off">Off</string>
+    <string name="option_update_auto_wifi">Wi-Fi only</string>
+    <string name="option_update_auto_always">Always</string>
+    <string name="label_update_channel">Channel</string>
+    <string name="channel_stable">Stable</string>
+    <string name="channel_beta">Beta</string>
+    <string name="channel_dev">Dev</string>
+    <string name="channel_test">Test</string>
+    <string name="channel_perf">Perf</string>
+    <string name="channel_unknown">Unknown channel</string>
+    <string name="note_channel_locked">Locked to this install</string>
+    <string name="note_channel_side_by_side">Install side by side · %1$s (%2$d)</string>
+    <string name="note_channel_unavailable">This channel\'s version is unavailable right now</string>
+    <string name="note_channel_up_to_date">This channel is already up to date</string>
+    <string name="action_view_release_notes">View full release notes</string>
+    <string name="update_download_title">Branchbase %1$s (%2$d)</string>
+    <string name="update_install_verify_failed">Package verification failed; the file was deleted</string>
     <string name="action_open_download_page">Open download page</string>
     <string name="toast_copied">Copied</string>
 </resources>

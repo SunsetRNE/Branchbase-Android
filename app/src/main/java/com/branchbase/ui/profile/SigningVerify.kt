@@ -158,12 +158,48 @@ fun signatureFingerprint(context: Context): String = try {
         pkgInfo.signatures?.firstOrNull()
     } ?: return ""
 
-    val md = MessageDigest.getInstance("SHA-256")
-    val fp = md.digest(cert.toByteArray()).joinToString(":") { "%02X".format(it.toInt() and 0xFF) }
+    val fp = fingerprintOf(cert)
     Logger.debug(LogCategory.LOCAL_TASK, "SigningVerify", "读取签名指纹 ${fp.take(23)}…")
     fp
 } catch (e: Exception) {
     ""
+}
+
+private fun fingerprintOf(cert: android.content.pm.Signature): String {
+    val md = MessageDigest.getInstance("SHA-256")
+    return md.digest(cert.toByteArray()).joinToString(":") { "%02X".format(it.toInt() and 0xFF) }
+}
+
+/** 通道包应有的签名指纹：正式包用 release 钥匙，其余（beta / dev / test / perf）用 beta 钥匙。 */
+fun channelFingerprint(applicationId: String): String =
+    if (applicationId == "com.branchbase") RELEASE_FINGERPRINT else BETA_FINGERPRINT
+
+/** 一个 APK 文件的包名与签名证书 SHA-256 指纹。 */
+data class ArchiveIdentity(val packageName: String, val fingerprint: String)
+
+/**
+ * 读取一个 APK **文件**的包名与签名证书指纹；读不到（不是 APK / 损坏 / 没签名）返回 null。
+ *
+ * 更新包安装前再查一遍（规格 `docs/specs/update-feed-design.md` §6.2）：清单是不可信输入，
+ * 信任锚是这里钉死的两把钥匙。
+ */
+fun archiveIdentity(context: Context, file: java.io.File): ArchiveIdentity? = try {
+    val pm = context.packageManager
+    val pkgInfo = if (Build.VERSION.SDK_INT >= 28) {
+        pm.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+    } else {
+        @Suppress("DEPRECATION")
+        pm.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNATURES)
+    } ?: return null
+    val cert = if (Build.VERSION.SDK_INT >= 28) {
+        pkgInfo.signingInfo?.apkContentsSigners?.firstOrNull()
+    } else {
+        @Suppress("DEPRECATION")
+        pkgInfo.signatures?.firstOrNull()
+    } ?: return null
+    ArchiveIdentity(pkgInfo.packageName, fingerprintOf(cert))
+} catch (e: Exception) {
+    null
 }
 
 /**

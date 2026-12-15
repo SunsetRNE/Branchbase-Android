@@ -68,7 +68,8 @@ class UpdateDecideTest {
         hidden: Set<String> = emptySet(),
         pushed: Set<String> = emptySet(),
         eventsPush: Boolean = true,
-    ) = UpdateLocal(applicationId, versionCode, follow, trackChoice, dismissed, hidden, pushed, eventsPush)
+        autoDownload: Boolean = false,
+    ) = UpdateLocal(applicationId, versionCode, follow, trackChoice, dismissed, hidden, pushed, eventsPush, autoDownload)
 
     private fun announcement(
         id: String = "a",
@@ -237,6 +238,35 @@ class UpdateDecideTest {
             ),
             out.map { it::class.simpleName },
         )
+    }
+
+    // ── 自动更新 ──────────────────────────────────────────────────────
+
+    @Test
+    fun `自动更新开着时直接下载不弹窗`() {
+        val out = decide(feed(), local(versionCode = 588, autoDownload = true), now)
+        assertEquals(1, out.size)
+        assertEquals(589, (out[0] as UpdateSurface.UpdateDownload).track.versionCode)
+    }
+
+    @Test
+    fun `自动更新对测试包同样直接下载`() {
+        val out = decide(feed(), local(applicationId = "com.branchbase.beta", versionCode = 608, autoDownload = true), now)
+        assertTrue(out[0] is UpdateSurface.UpdateDownload)
+    }
+
+    @Test
+    fun `自动更新不越过追更与稍后_手动检查照常弹窗`() {
+        assertTrue(decide(feed(), local(versionCode = 588, follow = false, autoDownload = true), now).isEmpty())
+        assertTrue(decide(feed(), local(versionCode = 588, dismissed = 589, autoDownload = true), now).isEmpty())
+        val manual = decide(feed(), local(versionCode = 588, autoDownload = true), now, manual = true)
+        assertTrue(manual[0] is UpdateSurface.UpdatePrompt)
+    }
+
+    @Test
+    fun `强制更新不自动下载`() {
+        val out = decide(feed(stable = track(600, minSupported = 590)), local(versionCode = 589, autoDownload = true), now)
+        assertTrue((out[0] as UpdateSurface.UpdatePrompt).forced)
     }
 
     // ── 当前该画什么 ──────────────────────────────────────────────────

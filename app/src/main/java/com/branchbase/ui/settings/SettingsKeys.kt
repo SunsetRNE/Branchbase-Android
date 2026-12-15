@@ -200,6 +200,13 @@ object SettingsKeys {
     const val UPDATE_FOLLOW_ASKED = "update_follow_asked"
 
     /**
+     * 自动更新，值为 `com.branchbase.core.update.UpdateAuto` 的 `name`；缺键 = 关（O2）。
+     *
+     * 开着且网络满足时，判定出本包有更新就直接下载，不弹窗（规格 §6.6）。
+     */
+    const val UPDATE_AUTO = "update_auto"
+
+    /**
      * 统一的 SharedPreferences 句柄。
      *
      * 优先用 `applicationContext`：设置页可能在 Activity 重建的瞬间读写，
@@ -339,6 +346,17 @@ fun defaultUpdateInterval(context: Context): com.branchbase.core.update.UpdateIn
     } else {
         com.branchbase.core.update.UpdateInterval.HOUR_1
     }
+
+/** 自动更新；缺键 = 关（脏值回落）。 */
+fun updateAuto(context: Context): com.branchbase.core.update.UpdateAuto =
+    com.branchbase.core.update.UpdateAuto.fromName(
+        SettingsKeys.prefs(context).getString(SettingsKeys.UPDATE_AUTO, null),
+    ) ?: com.branchbase.core.update.UpdateAuto.OFF
+
+/** 写入自动更新（枚举落盘存 `name`）。 */
+fun setUpdateAuto(context: Context, choice: com.branchbase.core.update.UpdateAuto) {
+    SettingsKeys.prefs(context).edit().putString(SettingsKeys.UPDATE_AUTO, choice.name).apply()
+}
 
 /** 写入定时检查间隔。 */
 fun setUpdateCheckInterval(context: Context, interval: com.branchbase.core.update.UpdateInterval) {
