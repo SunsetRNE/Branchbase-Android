@@ -271,6 +271,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1730 条 0 失败 1 skipped；`:editor:test` 29 条 0 失败。
    未做：真机验收；已经改过语种勾选的用户，新语种默认不在勾选里（存的是勾选名单，要自己补勾）。
 
+⑩ **更新清单（feed）：清单仓库 + 发版流水线写清单**（2026-12-16，versionCode 610）：
+   `versionCode` 609 → 610。
+   为什么：更新弹窗 / 通道 / 维护公告 / 自动更新 / 重大事件推送是一套机制（一份远端清单 + 纯函数判定 + 五个渲染出口），
+   需要一个放清单的地方，和一条不靠人手的写入链路。规格见 `docs/specs/update-feed-design.md`（批次 1/6，App 侧未落地）。
+   清单仓库：独立公开仓库 `SunsetRNE/branchbase-feed`；`feed.json` 经 GitHub Pages 发布（带 ETag）；
+   `builds` / `releases` 由发版流水线即时写入，`announcements` / `events` / `minSupported` 人写。
+   改法：`variant-matrix.py` 加 `--format feed`；新增 `tools/build/feed-update.py`
+   （`from-release` 发版时写本次轨道、`from-releases` 手动从 Releases 重建两条轨道；只动 `builds` / `releases` / `updatedAt`，
+   同一条轨道只认更高的版本码，人写的 `minSupported` 原样保留，带 sha 提交、409 重试 3 次）；
+   `build-beta.yml` / `build-release.yml` 的 `5 publish` 各加一步（失败只 warning，不阻断发版）；新增 `feed-sync.yml`（`workflow_dispatch`）。
+   发布页正文按 `## English` / `## 中文（权威）` 切开，按 tag 只存一份、只留被引用到的
+   （2026-12-16 实测：正式版 2.2.0 + Beta 2.2.7 的清单共 64 KB，按包复制约 250 KB）。
+   钉子：`variants-test.sh` 补 `--format feed` 条目与附件清单一一对应；新增 `feed-update-test.sh`（进 `ci.yml`）。
+   验证：`variants-test.sh` / `feed-update-test.sh` / `check-i18n.py --min-coverage 100` 通过；
+   用 `gh` 登录的 token 对清单仓库实跑 `from-releases`，Pages 地址取到 5 个包名（9 条轨道）。
+   未做：App 侧（批次 2 起）；`FEED_TOKEN`（只授清单仓库 Contents 写权限的细粒度 PAT）要等 `feed-sync.yml` 真跑一次才算验证。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -3912,7 +3929,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：609 → 424）
+## 三、`versionCode` 流水（当前：610 → 424）
+
+- **610**：**更新清单（feed）** —— 更新弹窗 / 通道 / 维护公告 / 自动更新 / 重大事件推送是一套机制（一份远端清单 + 纯函数判定 + 五个渲染出口），需要放清单的地方与不靠人手的写入链路；新增独立公开仓库 `SunsetRNE/branchbase-feed`（`feed.json` 经 GitHub Pages 发布）、`variant-matrix.py --format feed`、`tools/build/feed-update.py`（只动 `builds` / `releases` / `updatedAt`，不回退、保留人写的 `minSupported`、409 重试），两条发版流水线各加一步写清单（失败只 warning），新增 `feed-sync.yml`。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑩。
 
 - **609**：**Markdown 语法高亮** —— 首批 23 个语种里没有 Markdown，文件页「代码」段里的 `.md` 源码是纯黑字；新增第 24 个语种 Markdown（VS Code 内置 `markdown-basics`），带语言标签的围栏代码块按标签高亮（加载前先把语法引用到的 21 个已打包语法放进同一个注册表），标题 / 列表符号 / 引用 / 行内代码 / 链接各有颜色，加粗与斜体只换字形。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑨。
 

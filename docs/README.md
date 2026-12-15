@@ -179,6 +179,7 @@ README.zh.md                       ← 项目门面（中文原文；**中文内
 | [`specs/liquid-glass-nav-design.md`](specs/liquid-glass-nav-design.md) | **液态玻璃导航栏**（移植 Kyant0/AndroidLiquidGlass，Apache-2.0，固定 commit）：三层结构 + 四个弹簧 + 参数唯一真源 + 降级与已知边界 | `ui/navigation/{GlassBar,LiquidGlassDrag,Backdrop,NavigationShell}.kt`、`GlassBackdropTest`、`bottom-bar-design.md` |
 | [`specs/local-repo-access.md`](specs/local-repo-access.md) | **本地仓库来源分类与过滤**：「拉取仓库」列表里为什么会有「别人的私有复刻」、怎么分类与过滤（2026-11-28 落地） | `ui/repository/RepoAccessKind.kt`（`repoAccessKindOf()` 纯函数）、`RepoItem.access` |
 | [`specs/notification-review-state.md`](specs/notification-review-state.md) | **消息页「我的评审」状态轴**：「待我审批」不是一种状态而是多条轴；怎么派生「我的下一步」、分几期落地 | 落地分期见本文；旧版本条目见 `docs/archive/VERSION-NOTES-1.x.md` |
+| [`specs/update-feed-design.md`](specs/update-feed-design.md) | **更新清单（feed）**：更新弹窗 / 通道 / 维护公告 / 自动更新 / 重大事件推送 —— 一份远端清单 + 纯函数判定 + 五个渲染出口；含清单 schema、发版流水线写清单、Shizuku·Stellar 静默安装（规格，未落地） | 落地时引用者：`core/update/*`、`ui/update/*`、`ui/auth/CommitModeGuide.kt`、`ui/profile/SubPageScreens.kt`、`MainActivity.kt`、`BranchbaseApp.kt`、`tools/build/{variant-matrix.py,feed-update.py,variants-test.sh}`、`.github/workflows/{build-beta,build-release,feed-sync}.yml`、`gradle/libs.versions.toml` |
 
 ---
 

@@ -155,6 +155,50 @@ EOF
 [ "$(wc -l < "$WORK/files-beta.txt")" -eq 5 ] || fail "Beta 附件应为 5 个"
 grep -q -- '-onnx' "$WORK/files-beta.txt" && fail "onnx 还没开 publish，不该出现在 Beta 附件清单里"
 
+# 更新清单条目（feed，规格 docs/specs/update-feed-design.md §3.2）：每个上发布页的包一条，
+# 文件名与附件清单里的 APK 一一对应；轨道由发布页决定（正式 = stable，Beta = prerelease）。
+python3 tools/build/variant-matrix.py --target publish --release stable --format feed \
+  --standard-version 2.0.1-20261204-1450-980ca58 > "$WORK/feed-stable.json"
+python3 - "$WORK/feed-stable.json" "$WORK/files-stable.txt" <<'PY' || fail "正式版更新清单条目不对"
+import json
+import sys
+
+entries = json.load(open(sys.argv[1], encoding="utf-8"))
+apks = [f for f in open(sys.argv[2], encoding="utf-8").read().split() if f.endswith(".apk")]
+assert [e["file"] for e in entries] == apks, entries
+assert [e["applicationId"] for e in entries] == [
+    "com.branchbase",
+    "com.branchbase.beta",
+    "com.branchbase.dev",
+    "com.branchbase.test",
+    "com.branchbase.perf",
+], entries
+assert [e["signing"] for e in entries] == ["release", "beta", "beta", "beta", "beta"], entries
+assert {e["track"] for e in entries} == {"stable"}, entries
+PY
+python3 tools/build/variant-matrix.py --target publish --release beta --format feed \
+  --standard-version 2.0.1-20261204-1503-2861780 > "$WORK/feed-beta.json"
+python3 - "$WORK/feed-beta.json" "$WORK/files-beta.txt" <<'PY' || fail "Beta 更新清单条目不对"
+import json
+import sys
+
+entries = json.load(open(sys.argv[1], encoding="utf-8"))
+apks = [f for f in open(sys.argv[2], encoding="utf-8").read().split() if f.endswith(".apk")]
+assert [e["file"] for e in entries] == apks, entries
+assert [e["applicationId"] for e in entries] == [
+    "com.branchbase.beta",
+    "com.branchbase.dev",
+    "com.branchbase.test",
+    "com.branchbase.perf",
+], entries
+assert {e["track"] for e in entries} == {"prerelease"}, entries
+PY
+set +e
+python3 tools/build/variant-matrix.py --target publish --release stable --format feed >/dev/null 2>&1
+CODE_FEED=$?
+set -e
+[ "$CODE_FEED" -eq 2 ] || fail "--format feed 缺 --standard-version 应 exit 2，实际 $CODE_FEED"
+
 # 两段式发布（Beta，versionCode 439）的 `--only` / `--exclude`：两条腿都必须由注册表推导
 # （不在 YAML 里手写矩阵），拼错 id 要当场失败 —— 否则会悄悄少发一个渠道。
 [ "$(count --target package --workflow beta --exclude perfBeta)" -eq 4 ] || fail "Beta 第一段 package 应为 4"

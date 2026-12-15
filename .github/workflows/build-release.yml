@@ -622,6 +622,24 @@ jobs:
           gh release edit "$TAG" --repo "${{ github.repository }}" --notes-file final-body.md
           echo "✅ 版本信息已追加到发布页末尾"
 
+      # 更新清单（feed）：把本次发布的 APK 写进 SunsetRNE/branchbase-feed 的 feed.json（stable 轨道）。
+      # 放在「追加版本信息」之后 —— 脚本按 tag 取发布页正文来切中英文说明。
+      # **只 warning 不阻断**：发布已经完成，清单写失败最多让正式版晚一点被看到，
+      # 之后可以用 feed-sync.yml 手动补写。token 是只授清单仓库 Contents 写权限的细粒度 PAT。
+      - name: 写更新清单（feed · stable 轨道）
+        env:
+          GH_TOKEN: ${{ secrets.FEED_TOKEN }}
+        run: |
+          TAG="v${{ needs.prepare.outputs.versionName }}"
+          python3 tools/build/feed-update.py from-release \
+            --repo "${{ github.repository }}" \
+            --tag "$TAG" \
+            --track stable \
+            --standard-version "${{ needs.prepare.outputs.standardVersion }}" \
+            --version-name "${{ needs.prepare.outputs.versionName }}" \
+            --version-code "${{ needs.prepare.outputs.versionCode }}" \
+            || echo "::warning title=更新清单写入失败::$TAG 没写进 feed.json（发布本身不受影响）；可手动跑 feed-sync.yml 补写"
+
       # 附件数核对（**只报警，不阻断**）。理由与 build-beta.yml 同名步骤相同：
       # GitHub 的 REST 接口被实测过会低报附件（列表端点返回空 assets，单体端点与发布页正常），
       # 拿它做 exit 1 只会制造假红；真正的防线是上面那条 `fail_on_unmatched_files`。

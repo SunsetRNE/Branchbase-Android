@@ -14,6 +14,8 @@
   python3 tools/build/variant-matrix.py --target publish --release beta
   python3 tools/build/variant-matrix.py --target publish --release stable --format files \
     --standard-version 2.0.1-20261204-1503-2861780 --version-name 2.0.1
+  python3 tools/build/variant-matrix.py --target publish --release beta --format feed \
+    --standard-version 2.0.1-20261204-1503-2861780
   python3 tools/build/variant-matrix.py --target channels --lang zh
   # 两段式发布（Beta）：第一段先发三个渠道，第二段只补 perfBeta
   python3 tools/build/variant-matrix.py --target package --workflow beta --exclude perfBeta
@@ -376,6 +378,31 @@ def publish_files(data, release, standard_version, version_name, only=None, excl
     return files
 
 
+def feed_entries(data, release, standard_version, only=None, exclude=None):
+    """更新清单（feed）的条目：每个上发布页的包一行（JSON 数组）。
+
+    轨道由发布页决定：正式发布 = stable，Beta 预发布 = prerelease
+    （规格 docs/specs/update-feed-design.md §3.3）。包名 / 渠道 / 签名 / APK 文件名都取自
+    注册表，写清单的脚本（tools/build/feed-update.py）不自己拼名字。
+    """
+    published = [v for v in data["variants"] if v["publish"][release]]
+    published = select(
+        published, {v["id"] for v in data["variants"]}, only, exclude
+    )
+    track = "stable" if release == "stable" else "prerelease"
+    return [
+        {
+            "applicationId": v["applicationId"],
+            "channel": v["channel"],
+            "edition": v["edition"],
+            "signing": v["signing"],
+            "track": track,
+            "file": f"Branchbase-{standard_version}{v['apkSuffix']}-{data['abi']}.apk",
+        }
+        for v in published
+    ]
+
+
 def channels_table(data, lang):
     """发布页渠道表：按注册表顺序，只出 releaseNotes=true 的渠道。"""
     header, separator = CHANNEL_TABLE_HEADERS[lang]
@@ -407,9 +434,12 @@ def main():
     )
     parser.add_argument(
         "--format",
-        choices=["matrix", "files"],
+        choices=["matrix", "files", "feed"],
         default="matrix",
-        help="publish 的产物：matrix（默认，JSON 矩阵）/ files（附件清单，一行一个）",
+        help=(
+            "publish 的产物：matrix（默认，JSON 矩阵）/ files（附件清单，一行一个）/ "
+            "feed（更新清单条目，JSON 数组）"
+        ),
     )
     parser.add_argument(
         "--release",
@@ -482,6 +512,26 @@ def main():
             args.exclude,
         ):
             print(line)
+        return 0
+
+    if args.format == "feed":
+        if args.target != "publish":
+            fail("--format feed 只用于 --target publish")
+        if not args.standard_version:
+            fail("--format feed 必填 --standard-version")
+        print(
+            json.dumps(
+                feed_entries(
+                    data,
+                    args.release,
+                    args.standard_version,
+                    args.only,
+                    args.exclude,
+                ),
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+        )
         return 0
 
     if args.target == "publish":

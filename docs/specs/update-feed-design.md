@@ -1,0 +1,385 @@
+<!-- 状态：规格（未落地）。2026-12-16 口头裁决已齐，见 §1；落地时回写「落地状态」。 -->
+
+# 更新清单（feed）· 设计说明
+
+> 更新弹窗 / 通道 / 维护公告 / 自动更新 / 重大事件推送 —— 五件事是**一套机制、五个出口**：
+> 一份远端清单（feed）+ 一个纯函数判定 + 五个渲染出口（弹窗 / 公告条 / 系统通知 / 设置页 / 引导页）。
+>
+> 清单仓库 `SunsetRNE/branchbase-feed` 已建。代码一行未动。
+
+## 1. 裁决台账
+
+| # | 事项 | 裁决 |
+|---|---|---|
+| D1 | 形态 | 合并成一套机制，不做五个功能 |
+| D2 | 通道 | 按**包名锁死**（界面带小锁图标）；切换通道 = **并排安装** |
+| D3 | 通道页露出 | 正式 + Beta 两个包；dev / test / perf 不露出 |
+| D4 | 「正式发布下的测试版」 | **不新增包名**；测试包内加「更新节奏」偏好：跟随每次提交（默认）/ 跟随正式发布 |
+| D5 | 自动更新 | 默认**拉起系统安装器**；「静默安装」借 Shizuku / Stellar，按 Shizuku API 接一次 |
+| D6 | 清单存放 | 独立公开仓库 `SunsetRNE/branchbase-feed`；`builds` 由发版流水线**即时**写入 |
+| D7 | 推送 | 定时拉取 + 本地通知，不做实时推送 |
+| D8 | 定时 | 正式版默认 6 小时、测试版默认 1 小时；9 档可选（§7） |
+| D9 | 强制更新 | `minSupported` 字段保留（不填 = 不强制） |
+| D10 | 维护公告 | 不设总开关；阻断级不可关闭 |
+| D11 | 引导页 | 登录成功后的 `LoggedInGate` 加一格「是否追更」 |
+
+待确认（不阻塞前几批）：
+
+| # | 事项 | 建议 |
+|---|---|---|
+| O1 | 老用户升级后要不要补弹追更引导 | 不补：默认不追更，设置里可开（§5.5） |
+| O2 | 自动更新默认档 | 关（只在用户点「立即更新」时下载） |
+
+## 2. 现状：能复用什么、什么不能改
+
+### 2.1 积木
+
+| 能力 | 位置 | 怎么用 |
+|---|---|---|
+| 下载 + 进度通知 + 装 APK | `:downloader`（`DownloaderRuntime` / `DownloadActions`） | `enqueue(DownloadRequest(… sha256 = …))`；引擎按 `sha256` 校验，不符 = `CHECKSUM_MISMATCH`；`installApk()` 拉起系统安装器 |
+| 签名指纹 | `ui/profile/SigningVerify.kt` | 两把钥匙的指纹已钉死（`RELEASE_FINGERPRINT` / `BETA_FINGERPRINT`）；`signatureFingerprint(context)` 读本机 |
+| 根层提示宿主 | `MainActivity.kt` 的 `HighlightCrashNoticeHost()` | 更新弹窗 / 公告条照它挂 |
+| 登录后引导门 | `ui/auth/CommitModeGuide.kt` 的 `LoggedInGate` / `GateRoute` | 加一格 `UpdateGuide` |
+| 设置树 | `SettingsKeys.kt` + `SettingsRow.kt` 六种行型 + `SubPage` 枚举 | 加键、加 L2 页 |
+| 变体注册表 | `tools/build/variants.json` + `variant-matrix.py` | 生成清单里的包名 / 文件名 |
+| 本地登记 | `core/LocalPrefs.kt` 的 `STATE_FILE` | 「已推过的事件」「不再显示的公告」等去重状态 |
+
+### 2.2 硬约束
+
+1. **通道 = 包名 + 签名**。正式版 `com.branchbase`（release 钥匙），Beta `com.branchbase.beta`（beta 钥匙）。跨通道不能覆盖安装，只能并排装。
+2. **Beta 每次 push `main` 都发一版**，而 versionCode 是每个提交 +1。测试包的更新提示不能弹窗，只能发通知，且由拉取间隔限频。
+3. **没有推送服务，也不保证有 GMS**。「推送」只能是定时拉取 + 本地通知。
+4. **普通应用不能静默安装**。`PackageInstaller` 每次提交都要用户确认；免确认的只有系统 / 特权安装器（shell）。所以「静默安装」必须借 Shizuku / Stellar 的 shell 身份。
+5. **设置只有两级**（L1 → L2），L2 不能再挂 L3。9 档间隔这类长枚举用抽屉承载。
+6. **i18n 门禁 100%**（默认中文 + 9 种语言）。新文案必须同批补齐。
+7. **设置文件只放纯设置小标量**（`core/AppPrefs.kt`）。清单缓存与去重状态不进 `ui_settings.xml`。
+
+## 3. 清单（feed）
+
+### 3.1 仓库与发布
+
+- 仓库：`SunsetRNE/branchbase-feed`（公开）。根目录 `feed.json` 是**唯一真源**。
+- 发布：GitHub Pages（仓库自带 `pages.yml`，把 `feed.json` 放进 `_site/` 部署）。
+- App 取：`https://sunsetrne.github.io/branchbase-feed/feed.json`（CDN、带 ETag）。
+- 仓库 README 写清 schema 与「怎么发一条公告」。
+
+### 3.2 结构
+
+```json
+{
+  "schema": 1,
+  "updatedAt": "2026-12-16T02:30:00+08:00",
+  "releases": {
+    "v2.2.8": {
+      "publishedAt": "2026-12-16T02:30:00+08:00",
+      "notes": { "zh": "…", "en": "…" },
+      "url": "https://github.com/SunsetRNE/Branchbase-Android/releases/tag/v2.2.8"
+    },
+    "v2.2.7-20261216-0130-80d6834-beta": { "…": "…" }
+  },
+  "builds": {
+    "com.branchbase": {
+      "channel": "stable",
+      "tracks": {
+        "stable": {
+          "versionCode": 612,
+          "versionName": "2.2.8",
+          "minSupported": 0,
+          "release": "v2.2.8",
+          "url": "https://github.com/SunsetRNE/Branchbase-Android/releases/download/v2.2.8/Branchbase-2.2.8-20261216-0230-abc1234-arm64-v8a.apk",
+          "size": 34567890,
+          "sha256": "…"
+        }
+      }
+    },
+    "com.branchbase.beta": {
+      "channel": "beta",
+      "tracks": {
+        "prerelease": { "versionCode": 609, "release": "v2.2.7-20261216-0130-80d6834-beta", "…": "…" },
+        "stable": { "versionCode": 606, "release": "v2.2.8", "…": "…" }
+      }
+    }
+  },
+  "announcements": [
+    {
+      "id": "maint-20261216",
+      "level": "maintenance",
+      "block": false,
+      "title": { "zh": "…", "en": "…" },
+      "body": { "zh": "…", "en": "…" },
+      "from": "2026-12-16T22:00:00+08:00",
+      "until": "2026-12-17T02:00:00+08:00",
+      "packages": ["com.branchbase", "com.branchbase.beta"],
+      "url": "https://…"
+    }
+  ],
+  "events": [
+    {
+      "id": "event-20261220",
+      "title": { "zh": "…", "en": "…" },
+      "body": { "zh": "…", "en": "…" },
+      "at": "2026-12-20T10:00:00+08:00",
+      "until": "2026-12-27T10:00:00+08:00",
+      "packages": ["com.branchbase"],
+      "url": "https://…"
+    }
+  ]
+}
+```
+
+| 字段 | 语义 |
+|---|---|
+| `builds.<包名>.channel` | `stable` / `beta` / `dev` / `test` / `perf`，只作展示；查找一律按**包名** |
+| `builds.<包名>.tracks.<轨道>` | `stable` = 正式发布里的那个 APK；`prerelease` = Beta 预发布里的那个。正式包只有 `stable`，四个测试包两条都有 |
+| `versionCode` / `versionName` | 与 `BuildConfig` 同口径 |
+| `minSupported` | 本包、所选轨道里低于它的构建**必须**更新；0 或缺省 = 不强制 |
+| `release` | 这条轨道出自哪场发布（`releases` 的键，= 发布页 tag） |
+| `url` / `size` / `sha256` | release 附件的下载地址、字节数、小写 hex 摘要 |
+| `releases.<tag>.notes.zh` / `.en` | 发布页正文按 `## English` 与 `## 中文（权威）` 切开；切不开时整页正文存两份 |
+| `releases.<tag>.url` | 发布页，弹窗里「查看完整说明」用 |
+| `releases.<tag>.publishedAt` | 发布页的发布时间 |
+| `announcements[].level` | `info` / `maintenance` / `critical`，只影响语气 |
+| `announcements[].block` | true = 不可关闭、不看追更开关 |
+| `from` / `until` | 展示时间窗（ISO-8601 带时区）；`until` 缺省 = 长期 |
+| `events[].at` / `until` | 到 `at` 才推；过 `until` 不再补推（缺省 = 一直可推） |
+| `packages` | 目标包名数组；缺省 = 全部 |
+| `{zh, en}` | App 按界面语言取（`zh*` → zh，其余 → en），缺一个回落到另一个 |
+
+### 3.3 轨道
+
+测试包同时出现在正式发布（5 条腿）和 Beta 预发布（4 条腿）里，「更新节奏」偏好决定看哪条轨道：
+
+| 偏好 | 轨道 | 节奏 |
+|---|---|---|
+| 跟随每次提交（默认） | `prerelease`，没有则回落 `stable` | 每次 push `main` 一版 |
+| 跟随正式发布 | `stable` | 只在正式发版时更新 |
+
+正式包只有 `stable` 一条，不显示这个偏好。
+
+### 3.4 容错
+
+- 解析失败、缺 `builds`、字段类型不对 → **保留上一份好清单**，不清空、不抛异常。
+- 未知字段忽略；`schema` 比 App 认识的大时仍按已知字段解析。
+- 清单是**不可信输入**：只当数据用。更新包的信任锚是 App 里钉死的签名指纹（§6）；公告 / 事件的 `url` 一律交给系统浏览器打开，不在应用内打开。
+
+### 3.5 谁写
+
+- 机器（§8）只改 `builds` / `releases` 与顶层 `updatedAt`，读改写、按 sha 重试，绝不碰别的键。
+- `releases` 按 tag 存发布页正文：同一场发布的所有包共用一份，写入时只留 `builds` 里引用到的 tag（不按包复制、不堆积）。
+- 人（GitHub 网页编辑器或 git）写 `announcements` / `events` / `minSupported`。
+
+## 4. App 侧
+
+### 4.1 归属：先在 `:app`
+
+按 `modules-design.md` §0.1 的先例（仓库列表搬主 Tab 先在 `:app` 内落地）。理由：判定要读 `BuildConfig`、签名指纹、设置 prefs、`LoggedInGate`，全是壳才知道的东西；现在抽模块得先发明一排注入端口，没有第二个调用方。
+
+边界仍按可抽模块的形状留：
+
+- 判定层（`core/update/`）是纯 Kotlin：不 import Compose、不碰 `Context`、不读 `R`、不读 prefs；
+- 渲染层（`ui/update/`）只用设置树既有的六种行型与 `Primer`；
+- 壳只接线：根层宿主、`SubPage` 枚举加一项、`LoggedInGate` 加一格、`BranchbaseApp` 排周期任务。
+
+将来要做「不带自更新的 edition」，再抽 `:update`。
+
+### 4.2 文件
+
+| 文件 | 负责 |
+|---|---|
+| `core/update/UpdateFeed.kt` | 清单模型 + `org.json` 解析（容错） |
+| `core/update/UpdateDecide.kt` | 纯函数 `decide(feed, local, now, manual)` |
+| `core/update/UpdateStore.kt` | 拉取（ETag / 代理 / 超时）、缓存落盘、读写设置与本地登记 |
+| `core/update/UpdateRuntime.kt` | 进程内单一真源（`StateFlow`），设置页与宿主共用 |
+| `core/update/UpdateInstall.kt` | 下载（`:downloader`）、签名校验、两种安装方式 |
+| `core/update/ShizukuInstaller.kt` + `IUpdateInstaller.aidl` | 静默安装（UserService） |
+| `core/update/UpdateWorker.kt` | WorkManager 周期拉取 + 发通知 |
+| `ui/update/UpdateHost.kt` | 根层宿主：弹窗 / 公告条 |
+| `ui/update/UpdateSettingsScreen.kt` | 设置 L2 页「更新」 |
+| `ui/update/UpdateGuideScreen.kt` | 引导页 |
+| `ui/update/UpdateNotifications.kt` | 系统通知 |
+
+### 4.3 拉取与缓存
+
+- `HttpURLConnection`（与 `SigningVerify.kt` 同一套）：`If-None-Match` 命中 304 即用缓存；超时 10s；UA `Branchbase/<versionCode>`。
+- 代理：走 `gitProxy(context)`（与 Rust 侧同一份设置）；未设置走系统默认。
+- 缓存：清单原文落 `filesDir/update_feed.json`；etag / 上次拉取时间 / 去重集合落 `LocalPrefs.STATE_FILE`。
+- 前台节流：距上次拉取不足所选间隔就不拉。
+- 失败：记日志，不动缓存，不打扰用户。
+
+### 4.4 判定
+
+```kotlin
+fun decide(feed: UpdateFeed?, local: UpdateLocal, nowMs: Long, manual: Boolean = false): List<UpdateSurface>
+```
+
+`UpdateLocal` = 本包名、versionCode、追更、节奏、间隔、自动更新、安装方式、事件推送、「稍后」过的版本码、不再显示的公告 id、已推过的事件 id。`UpdateSurface` 是密封接口：`BlockingAnnouncement` / `ForceUpdate` / `UpdateDialog` / `UpdateNotice` / `Announcement` / `EventPush`。
+
+按顺序：
+
+1. **阻断公告**：`block == true`、在时间窗内、命中包名 → 出。不看追更。
+2. **强制更新**：本包、所选轨道 `minSupported > versionCode` → 出。不看追更。
+3. **普通更新**：本包、所选轨道 `versionCode > versionCode`，且（追更开 或 `manual`），且没对这个版本点过「稍后」：
+   - 正式包 → `UpdateDialog`；
+   - 测试包 → `UpdateNotice`（通知，不弹窗）。
+4. **公告**：非阻断、在时间窗内、命中包名、没被「不再显示」→ 出。不看追更。
+5. **事件**：事件推送开、`now >= at`、未过 `until`、没推过、命中包名 → 出。
+
+同屏只出一个对话框（取上面顺序里的第一个）；公告条可以与对话框并存。`manual = true`（「检查更新」）只算第 3 条，忽略追更与「稍后」记忆。
+
+自动更新开着且网络满足时，第 3 条不弹窗，直接下载（§6.6）。
+
+### 4.5 出口总表
+
+| 出口 | 触发 | 形态 | 用户能做什么 |
+|---|---|---|---|
+| 阻断公告 | 拉取后 | 对话框，不可关 | 「知道了」「了解更多」 |
+| 公告条 | 拉取后 | 主界面顶部细条 | 点开看全文 / 「不再显示」 |
+| 强制更新 | 拉取后 | 对话框，不可关 | 「立即更新」「去下载页」 |
+| 更新弹窗 | 拉取后（仅正式包） | 对话框 | 「稍后」「立即更新」「查看完整说明」 |
+| 系统通知 | 后台或前台拉取 | 通知栏 | 点开进 App |
+| 设置页 | 用户 | L2 | §5.4 |
+| 引导页 | 首次登录后 | 一屏两卡 | 「追更」「以后再说」 |
+
+## 5. 各出口
+
+### 5.1 更新弹窗
+
+- 标题「发现新版本 2.2.8」；正文是 `releases[轨道.release].notes.<语言>`，用 `MarkdownBody` 渲染，限高可滚。
+- 「稍后」记下这个版本码，同一版本不再弹。
+- 「立即更新」→ §6。
+- 「查看完整说明」→ 系统浏览器打开 `releases[轨道.release].url`。
+- 只在**已进入主界面**之后弹（不打断登录与引导）；阻断公告与强制更新不受此限。
+- 强制更新没有「稍后」，但**必须**留「去下载页」（系统浏览器打开 `releases[轨道.release].url`）—— 验签不过或装不上的用户不能被卡死。
+
+### 5.2 维护公告
+
+- 阻断（`block`）：对话框，只有「知道了」（和可选的「了解更多」），点外面不关闭。
+- 非阻断：主界面顶部细条；点开看全文；「不再显示」把 id 记进本地登记。
+
+### 5.3 系统通知
+
+- 两条 channel：`branchbase_updates`（更新）、`branchbase_events`（重大事件）。
+- 测试版更新：标题「测试版有新版本」，点开进 App。
+- 事件：标题 = `title.<语言>`，正文 = `body.<语言>`；点开进 App 看详情，有 `url` 再给「了解更多」。
+- 权限：API 33+ 要 `POST_NOTIFICATIONS`，复用 `:downloader` 的 `NotificationPermission`。未授权就不发，也不弹权限请求；只在引导页选了「追更」或设置里打开事件推送时请求一次。
+
+### 5.4 设置页「更新」
+
+L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`）。L2 页三组：
+
+| 行 | 行型 | 键 | 默认 | 出现条件 |
+|---|---|---|---|---|
+| 追更 | `SwitchRow` | `update_follow` | 关 | 始终 |
+| 更新节奏 | `ChoiceRow` | `update_track` | `EVERY_COMMIT` | 追更开 且 测试包 |
+| 定时检查 | `NavRow` → 抽屉（9 行 `ModeOptionRow`） | `update_check_interval` | 正式 `HOUR_6` / 测试 `HOUR_1` | 追更开 |
+| 重大事件推送 | `SwitchRow` | `update_events_push` | 关 | 追更开 |
+| 自动更新 | `ChoiceRow` | `update_auto` | `OFF`（O2） | 追更开 |
+| 静默安装 | `SwitchRow` / `DisabledNavRow` | `update_silent_install` | 关 | 追更开 且 自动更新 ≠ 关 |
+| 通道 | `NavRow`（`statusChip` = 锁图标 + 通道名）→ 抽屉 | 不落盘 | 本包 | 始终 |
+| 检查更新 | `ActionRow` | — | — | 始终 |
+| 当前版本 | `InfoRow` | — | `BuildConfig.STANDARD_VERSION` | 始终 |
+
+- 追更关 → 依赖它的行**不出现**（不是置灰）：关掉后入口消失、开关行留着是正常的（`modules-design.md` §0.7）。
+- 静默安装：`Shizuku.pingBinder()` 通且已授权才给开关；服务没运行 → `DisabledNavRow`，原因「Shizuku / Stellar 未运行」，出路是打开管理器；运行但未授权 → 出路是 `Shizuku.requestPermission()`。
+- 锁图标用 `BranchbaseIcons.Filled.Lock`。
+- 定时检查 9 档：半小时 / 1 / 3 / 6 / 12 / 24 / 72 小时 / 一周（7 天）/ 一个月（30 天）。
+- 手动检查的结果贴着这一行反馈：有更新 → 走 §5.1 弹窗；没有 → 「已是最新版本」；拉不到 → 「获取失败」（用语按 `settings-design.md` §6.1）。
+- 键在 `SettingsKeys.kt` 集中声明，枚举落盘存 `name`；「已推过」「不再显示」「稍后」等状态进 `LocalPrefs.STATE_FILE`。
+
+### 5.5 引导页「是否追更」
+
+`LoggedInGate` 从两格变三格：`Guide`（提交模式）→ `UpdateGuide` → `Main`（`GateRoute` 深度 0 / 1 / 2，`Main` 保持 `heavyFirstFrame`）。
+
+- 触发：`update_follow_asked` 缺键。
+- 形态：标题 + 两张入口卡（「追更」/「以后再说」），与提交模式引导同一套 `LoginEntryCard`。不预勾任何东西。
+- 「追更」：写 `update_follow = true`、`update_follow_asked = true`；通知未授权就申请一次。
+- 「以后再说」：写 `update_follow = false`、`update_follow_asked = true`。
+- 返回键与提交模式引导一致（「再按一次退出」）。
+- 新增账号流程不到这里，键已落盘也不会再问。
+- 老用户（`brand_moment_played` 为真而 `update_follow_asked` 缺键）：不弹，写成「已问过、不追更」（O1）。
+
+### 5.6 通道
+
+- 当前通道 = 清单里 `builds.<本包名>.channel`；取不到按包名后缀兜底，再取不到显示「未知通道」。**不落盘**。
+- 通道抽屉两行：
+  - 当前通道：选中 + 锁图标，说明「随安装包锁定」。
+  - 另一通道：说明「并排安装」，动作 = 取 `builds.<另一个包名>` 的对应轨道（正式 → `stable`，测试 → `prerelease`）→ §6。
+- 装完两个 App 并存；新 App 首次启动走它自己的引导。
+
+## 6. 下载、校验与安装
+
+1. **下载**：`:downloader`。`DownloadRequest(id = "update:<包名>:<versionCode>", url, fileName, title, mimeType = "application/vnd.android.package-archive", sizeHint = size, sha256 = sha256)`。引擎已按 `sha256` 校验，不符 = `CHECKSUM_MISMATCH`。落点是 `getExternalFilesDir(null)/downloads`。
+2. **签名校验**（安装前 App 再查一遍）：`PackageManager.getPackageArchiveInfo(file, GET_SIGNING_CERTIFICATES)` 取指纹：
+   - 同包更新：必须等于本机指纹；
+   - 跨通道并排安装：必须等于目标通道那把（stable → `RELEASE_FINGERPRINT`，其余 → `BETA_FINGERPRINT`）。
+
+   不符 → 删包、记日志、告诉用户「安装包校验失败」。
+3. **系统安装器**（默认）：`DownloadActions.installApk(context, file)`；返回非 null（没授「安装未知应用」/ 没有安装器）→ 提示并给 `unknownSourcesSettingsIntent`。
+4. **静默安装**（`update_silent_install`）：Shizuku UserService 以 shell 身份安装；这一刻不可用就退回系统安装器。
+5. **何时自动拉起安装器**：只在「下载完成」那一刻。App 启动时发现已下载的包**不**自动拉起。
+6. **自动更新**：`update_auto != OFF`、网络满足（`isActiveNetworkMetered`）、判定出本包更新 → 直接下载，不弹窗。
+
+### 6.1 Shizuku / Stellar
+
+- 依赖 `moe.shizuku:api` + `moe.shizuku:provider`（版本进 `libs.versions.toml`；Apache-2.0，登记 `THIRD-PARTY-NOTICES.md`），manifest 配 `ShizukuProvider`。
+- Stellar（`roro2239/Stellar`，MPL-2.0）内置 Shizuku 兼容层且默认开启，同一套代码两边可用；**真机各验一次**。
+- 用 UserService，**不用**已弃用的 `newProcess()`。
+- 可用性：`Shizuku.pingBinder()`；授权：`checkSelfPermission()`；申请：`requestPermission()`。
+- APK 落在 `getExternalFilesDir`，shell 身份应可读；真机读不到就改成经 Binder 传 `ParcelFileDescriptor`。
+
+## 7. 定时拉取
+
+- WorkManager `PeriodicWorkRequest`（`androidx.work:work-runtime-ktx`，新依赖），约束 `NetworkType.CONNECTED`，`enqueueUniquePeriodicWork("branchbase-feed", UPDATE, …)`。
+- 间隔 = `update_check_interval`；WorkManager 下限 15 分钟，最低档半小时没问题。改档 → 重新入队。
+- Worker：拉清单 → `decide` → 发通知（事件、测试版更新）→ 记「已推过」。
+- 前台：进主界面后按同一间隔节流拉一次，供弹窗 / 公告条用。
+- 已知：国产 ROM 会压后台周期任务，用户「强制停止」后不再跑。后台通知是尽力而为，可靠的是前台检查。
+
+## 8. 发版流水线
+
+- `tools/build/variant-matrix.py` 加 `--format feed`：从注册表产出每个包名、通道、签名、轨道（`stable` / `prerelease`）与 APK 文件名。
+- 新脚本 `tools/build/feed-update.py`：用 Contents API 读改写清单仓库的 `feed.json`，带 sha、409 重试 3 次，只动 `builds` / `releases` 与 `updatedAt`（`releases` 只留被引用到的 tag）。
+- 两条流水线的 `5 publish` 在「类型判定发布」之后各加一步（`env: FEED_TOKEN: ${{ secrets.FEED_TOKEN }}`）：Beta 写 `prerelease` 轨道，正式版写 `stable` 轨道。失败 → `::warning`，**不阻断发版**。
+- 手动补写：`.github/workflows/feed-sync.yml`（`workflow_dispatch`）从 Releases 重建 `builds` —— 回填历史、换 token 时用。
+- 钉子：`tools/build/variants-test.sh` 加断言 —— `--format feed` 的条目与发布附件清单一一对应、轨道名合法。
+- token：细粒度 PAT，只授清单仓库 `Contents: Read and write`，存 App 仓库的 Actions secret `FEED_TOKEN`（已存）。过期后 `builds` 停更，公告 / 事件不受影响。
+
+## 9. 文案与 i18n
+
+约 45 个新键：默认 `values/strings.xml`（中文）+ `values-en`，其余 8 种语言（ru / ja / ko / id / fr / es / ar / zh-Hant）**同批补齐**，否则 CI 与两条发版流水线的 i18n 门禁会红。
+
+用语按 `settings-design.md` §6.1（`已开启` / `未开启` / `未设置` / `检查中…` / `获取失败`）。清单里的正文只带 zh / en，不进资源。
+
+## 10. 测试与钉子
+
+| 测试 | 钉住 |
+|---|---|
+| `UpdateDecideTest` | 表驱动：强制 / 普通 / 测试版安静 / 公告时间窗边界 / 事件去重与过期 / 追更关 / `manual` / 轨道缺失回落 |
+| `UpdateFeedParseTest` | 缺字段、类型错、未知字段、`schema` 更大、坏 JSON → 不抛异常、返回 null |
+| `SettingsSpecTest`（并入） | 键集中声明、枚举存 `name`、无裸行、无写死色值、返回目标唯一 |
+| `UpdateWiringTest` | 根组合挂了 `UpdateHost`、`LoggedInGate` 有 `UpdateGuide` 格、`BranchbaseApp` 入队了周期任务 |
+| `tools/build/variants-test.sh`（并入） | `--format feed` 条目与附件清单一一对应、轨道名合法 |
+| `tools/build/feed-update-test.sh`（新增，进 CI） | 只动 `builds` / `releases` / `updatedAt`、不回退、保留 `minSupported`、发布页正文不堆积、409 重试、双语切分 |
+| 真机 | 弹窗 / 强制更新 / 公告条 / 通知 / 引导页 / 并排安装 / 系统安装器 / Shizuku 静默（Stellar 另验） |
+
+## 11. 落地顺序
+
+| 批 | 内容 | 验收 |
+|---|---|---|
+| 1 | 清单仓库（`feed.json` 初版 + Pages）+ `--format feed` + `feed-update.py` + 两条流水线步骤 + `feed-sync.yml` | 手动跑 `feed-sync` 后 Pages 地址能取到 5 个包 |
+| 2 | App：`core/update`（模型 / 拉取 / 判定）+ 设置页 + 手动「检查更新」+ 更新弹窗 | 单测 + 真机手动检查 |
+| 3 | 维护公告（细条 / 阻断）+ 引导页 | |
+| 4 | 自动下载 + 系统安装器 + 通道抽屉（并排安装） | |
+| 5 | WorkManager 周期拉取 + 通知（测试版更新 / 事件） | |
+| 6 | Shizuku / Stellar 静默安装 | 真机 |
+
+## 12. 已知边界
+
+- 后台通知受 ROM 后台管控影响，不是实时推送。
+- 跨通道只能并排安装（包名与签名都不同）。
+- 「静默安装」依赖 Shizuku / Stellar 正在运行且已授权；每次开机要重新拉起。
+- Pages CDN 有缓存（分钟级）：发版后清单里的新版本最多晚几分钟可见。
+- 清单体积：发布页正文按 tag 只存一份、只留被引用到的，稳态约几十 KB（2026-12-16 实测：正式版 2.2.0 + Beta 2.2.7 共 64 KB）。
+- onnx edition 的包 `publish: false`，不会出现在清单里；将来发布时流水线会自动带上。
+- 节奏选「跟随正式发布」的测试包，若本机版本码高于正式轨道，不会提示降级。
+- 清单在公开仓库：被改的后果是公告说错话、更新包验签不过、外链指到别处。

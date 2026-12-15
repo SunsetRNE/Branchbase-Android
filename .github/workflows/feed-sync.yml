@@ -1,0 +1,31 @@
+name: Feed Sync
+
+# 手动把更新清单（SunsetRNE/branchbase-feed 的 feed.json）里的 builds 重建一遍：
+# 从本仓库最新的正式版与 Beta 预发布取包名 / 版本码 / 摘要 / 发布页正文，
+# 正式版写 stable 轨道、Beta 写 prerelease 轨道（规格 docs/specs/update-feed-design.md §8）。
+#
+# 用在：发版时写清单那一步失败过、换了 FEED_TOKEN、或清单里的 builds 被误改之后。
+# 不编译、不发版；只动清单里的 builds 与 updatedAt，公告 / 事件 / minSupported 不碰。
+env:
+  TZ: Asia/Shanghai
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: 重建 builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      # token 是只授清单仓库 Contents 写权限的细粒度 PAT；它同时用来读本仓库的 Releases（公开仓库可读）。
+      - name: 从 Releases 重建两条轨道
+        env:
+          GH_TOKEN: ${{ secrets.FEED_TOKEN }}
+        run: |
+          python3 tools/build/feed-update.py from-releases --repo "${{ github.repository }}"

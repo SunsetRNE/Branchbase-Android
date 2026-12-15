@@ -146,6 +146,11 @@ jobs:
       - name: 变体矩阵行为钉子
         run: bash tools/build/variants-test.sh
 
+      # 更新清单写入脚本的行为钉子：只动 builds / releases / updatedAt、版本码不回退、
+      # 发布页正文不堆积、并发 409 重试、正文按双语切开。全部本地跑，不联网。
+      - name: 更新清单脚本自检
+        run: bash tools/build/feed-update-test.sh
+
       # APK 统计脚本的 DEX 解析自检（不需要 Android 产物）：体积 / 类数口径一旦写错，
       # 后面的「icons < 100」「有 baseline.prof」都会变成假绿。
       - name: APK 统计脚本自检
