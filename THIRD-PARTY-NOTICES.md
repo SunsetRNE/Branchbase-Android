@@ -98,6 +98,7 @@ Branchbase 自己的部分只有薄薄一层，落在 `ui/navigation/`：
 |---|---|---|---|
 | AndroidX：core-ktx / activity-compose / lifecycle / Room | `1.10.1` / `1.8.0` / `2.6.1` / `2.8.4` | Apache-2.0 | [androidx/androidx](https://github.com/androidx/androidx) |
 | Jetpack Compose（BOM）、Material 3 | `2026.01.01` | Apache-2.0 | 同上 |
+| WorkManager（`work-runtime-ktx`：更新清单的周期拉取） | `2.12.0` | Apache-2.0 | 同上 |
 | **Backdrop（液态玻璃：backdrop 采样 + AGSL 折射 / 高光）** | `1.0.6` | **Apache-2.0** | [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) |
 | shapes（上面的传递依赖：圆角形状） | `1.2.0` | Apache-2.0 | 同上 |
 | Coil（图片加载，含 SVG） | `2.7.0` | Apache-2.0 | [coil-kt/coil](https://github.com/coil-kt/coil) |

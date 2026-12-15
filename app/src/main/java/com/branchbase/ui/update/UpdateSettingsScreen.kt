@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,9 +49,11 @@ import com.branchbase.core.update.UpdateAuto
 import com.branchbase.core.update.UpdateInstall
 import com.branchbase.core.update.UpdateInterval
 import com.branchbase.core.update.UpdateRuntime
+import com.branchbase.core.update.UpdateWorker
 import com.branchbase.core.update.UpdateTrackChoice
 import com.branchbase.core.update.channelOptions
 import com.branchbase.core.update.currentChannel
+import com.branchbase.downloader.NotificationPermission
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
 import com.branchbase.ui.profile.ModeOptionRow
@@ -62,10 +66,12 @@ import com.branchbase.ui.settings.SettingsSection
 import com.branchbase.ui.settings.SwitchRow
 import com.branchbase.ui.settings.setUpdateAuto
 import com.branchbase.ui.settings.setUpdateCheckInterval
+import com.branchbase.ui.settings.setUpdateEventsPush
 import com.branchbase.ui.settings.setUpdateFollow
 import com.branchbase.ui.settings.setUpdateTrack
 import com.branchbase.ui.settings.updateAuto
 import com.branchbase.ui.settings.updateCheckInterval
+import com.branchbase.ui.settings.updateEventsPush
 import com.branchbase.ui.settings.updateFollow
 import com.branchbase.ui.settings.updateTrack
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -74,7 +80,7 @@ import com.branchbase.uikit.icons.BranchbaseIcons
  * 设置 → 更新（规格 `docs/specs/update-feed-design.md` §5.4）。
  *
  * 追更关掉时，依赖它的行**不出现**（不是置灰）：关掉后入口消失、开关行留着是正常的
- * （`modules-design.md` §0.7）。这一页只放已经落地的能力 —— 事件推送 / 静默安装各自随批次进来（规格 §11）。
+ * （`modules-design.md` §0.7）。这一页只放已经落地的能力 —— 静默安装随批次 6 进来（规格 §11）。
  *
  * ## 这一页不画行间分隔线
  *
@@ -88,7 +94,10 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
     var track by remember { mutableStateOf(updateTrack(context)) }
     var interval by remember { mutableStateOf(updateCheckInterval(context)) }
     var auto by remember { mutableStateOf(updateAuto(context)) }
+    var eventsPush by remember { mutableStateOf(updateEventsPush(context)) }
     var showIntervals by remember { mutableStateOf(false) }
+    // 通知权限只在用户主动表态时申请一次（规格 §5.3）：这里就是「打开重大事件推送」那一刻。
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var showChannels by remember { mutableStateOf(false) }
     val manual by UpdateRuntime.manual.collectAsState()
     val feed by UpdateRuntime.feed.collectAsState()
@@ -117,6 +126,10 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
                 onCheckedChange = {
                     follow = it
                     setUpdateFollow(context, it)
+                    // 周期任务跟着总闸走：开 → 按当前间隔排上，关 → 撤掉（规格 §7）。
+                    UpdateWorker.schedule(context)
+                    // 刚打开就按现有清单出一次结论，别等下一次冷启动。
+                    if (it) UpdateRuntime.refreshIfDue(context)
                 },
                 divider = false,
             )
@@ -145,6 +158,21 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
                     name = stringResource(R.string.label_update_interval),
                     value = stringResource(interval.labelRes),
                     onClick = { showIntervals = true },
+                    divider = false,
+                )
+                SwitchRow(
+                    icon = BranchbaseIcons.Filled.Notifications,
+                    name = stringResource(R.string.label_update_events_push),
+                    sub = stringResource(R.string.note_update_events_push),
+                    checked = eventsPush,
+                    onCheckedChange = { enabled ->
+                        eventsPush = enabled
+                        setUpdateEventsPush(context, enabled)
+                        // 没授权就静默不发，也不反复问（规格 §5.3）。
+                        if (enabled && NotificationPermission.canRequest(context)) {
+                            runCatching { notificationPermission.launch(NotificationPermission.PERMISSION) }
+                        }
+                    },
                     divider = false,
                 )
                 ChoiceRow(
@@ -202,6 +230,8 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
             onSelect = {
                 interval = it
                 setUpdateCheckInterval(context, it)
+                // 改档 → 按新间隔重排周期任务（规格 §7）。
+                UpdateWorker.schedule(context)
                 showIntervals = false
             },
             onDismiss = { showIntervals = false },

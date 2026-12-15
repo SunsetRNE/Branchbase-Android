@@ -207,6 +207,13 @@ object SettingsKeys {
     const val UPDATE_AUTO = "update_auto"
 
     /**
+     * 重大事件推送；缺键 = 关。
+     *
+     * 开着且追更开时，到点的重大事件发系统通知（规格 `docs/specs/update-feed-design.md` §5.3 / §5.4）。
+     */
+    const val UPDATE_EVENTS_PUSH = "update_events_push"
+
+    /**
      * 统一的 SharedPreferences 句柄。
      *
      * 优先用 `applicationContext`：设置页可能在 Activity 重建的瞬间读写，
@@ -356,6 +363,15 @@ fun updateAuto(context: Context): com.branchbase.core.update.UpdateAuto =
 /** 写入自动更新（枚举落盘存 `name`）。 */
 fun setUpdateAuto(context: Context, choice: com.branchbase.core.update.UpdateAuto) {
     SettingsKeys.prefs(context).edit().putString(SettingsKeys.UPDATE_AUTO, choice.name).apply()
+}
+
+/** 重大事件推送；缺键 = 关。 */
+fun updateEventsPush(context: Context): Boolean =
+    SettingsKeys.prefs(context).getBoolean(SettingsKeys.UPDATE_EVENTS_PUSH, false)
+
+/** 写入重大事件推送开关（立即生效）。 */
+fun setUpdateEventsPush(context: Context, enabled: Boolean) {
+    SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.UPDATE_EVENTS_PUSH, enabled).apply()
 }
 
 /** 写入定时检查间隔。 */

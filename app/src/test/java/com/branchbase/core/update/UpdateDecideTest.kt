@@ -300,4 +300,38 @@ class UpdateDecideTest {
         assertTrue(visibleSurfaces(out, mainActive = true).isEmpty())
         assertTrue(visibleSurfaces(out, mainActive = false).isEmpty())
     }
+
+    // ── 该发哪些通知 ──────────────────────────────────────────────────
+
+    @Test
+    fun `事件推过一次就不再推_测试版更新只推更高的版本码`() {
+        val surfaces = decide(
+            feed(events = listOf(event("e1"), event("e2"))),
+            local(applicationId = "com.branchbase.beta", versionCode = 608),
+            now,
+        )
+        assertEquals(listOf("UpdateNotice", "EventPush", "EventPush"), surfaces.map { it::class.simpleName })
+        // 什么都没推过：三条都该发。
+        assertEquals(3, pendingPushes(surfaces, emptySet(), 0).size)
+        // e1 推过、609 通知过：只剩 e2。
+        val left = pendingPushes(surfaces, setOf("e1"), 609)
+        assertEquals(1, left.size)
+        assertEquals("e2", (left[0] as UpdateSurface.EventPush).item.id)
+        // 更新的版本码照常推；不比已通知过的新的不补推。
+        val newer = decide(
+            feed(prerelease = track(610)),
+            local(applicationId = "com.branchbase.beta", versionCode = 608),
+            now,
+        )
+        assertEquals(1, pendingPushes(newer, setOf("e1", "e2"), 609).size)
+        assertTrue(pendingPushes(surfaces, setOf("e1", "e2"), 610).isEmpty())
+    }
+
+    @Test
+    fun `弹窗公告与自动下载不发通知`() {
+        val prompt = decide(feed(announcements = listOf(announcement("info"))), local(versionCode = 588), now)
+        assertTrue(pendingPushes(prompt, emptySet(), 0).isEmpty())
+        val download = decide(feed(), local(versionCode = 588, autoDownload = true), now)
+        assertTrue(pendingPushes(download, emptySet(), 0).isEmpty())
+    }
 }

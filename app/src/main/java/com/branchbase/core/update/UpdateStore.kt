@@ -9,6 +9,7 @@ import com.branchbase.ui.log.Logger
 import com.branchbase.ui.settings.gitProxy
 import com.branchbase.ui.settings.updateAuto
 import com.branchbase.ui.settings.updateCheckInterval
+import com.branchbase.ui.settings.updateEventsPush
 import com.branchbase.ui.settings.updateFollow
 import com.branchbase.ui.settings.updateTrack
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,9 @@ object UpdateStore {
     private const val KEY_DISMISSED = "update_dismissed_version_code"
     private const val KEY_HIDDEN_ANNOUNCEMENTS = "update_hidden_announcements"
     private const val KEY_AUTO_DOWNLOADED = "update_auto_downloaded"
+    private const val KEY_PUSHED_EVENTS = "update_pushed_events"
+    private const val KEY_NOTIFIED_VERSION = "update_notified_version_code"
+    private const val KEY_SCHEDULED_INTERVAL = "update_scheduled_interval"
 
     sealed interface FetchResult {
         data class Updated(val feed: UpdateFeed) : FetchResult
@@ -71,9 +75,8 @@ object UpdateStore {
         trackChoice = updateTrack(context),
         dismissedVersionCode = LocalPrefs.state(context).getInt(KEY_DISMISSED, 0),
         hiddenAnnouncementIds = LocalPrefs.state(context).getStringSet(KEY_HIDDEN_ANNOUNCEMENTS, emptySet()).orEmpty().toSet(),
-        pushedEventIds = emptySet(),
-        // 事件推送开关与通知一起落地（规格 §11 批次 5）。
-        eventsPush = false,
+        pushedEventIds = pushedEventIds(context),
+        eventsPush = updateEventsPush(context),
         autoDownload = autoDownloadAllowed(context),
     )
 
@@ -91,6 +94,42 @@ object UpdateStore {
     /** 记下「这个构建已经自动发起过下载」。 */
     fun markAutoDownloaded(context: Context, key: String) {
         LocalPrefs.state(context).edit().putString(KEY_AUTO_DOWNLOADED, key).apply()
+    }
+
+    /** 已经推过通知的事件 id。 */
+    fun pushedEventIds(context: Context): Set<String> =
+        LocalPrefs.state(context).getStringSet(KEY_PUSHED_EVENTS, emptySet()).orEmpty().toSet()
+
+    /** 已经发过「测试版有新版本」通知的最高版本码；0 = 还没发过。 */
+    fun notifiedVersionCode(context: Context): Int =
+        LocalPrefs.state(context).getInt(KEY_NOTIFIED_VERSION, 0)
+
+    /**
+     * 记下「这些通知真的发出去了」：[UpdateNotifications.push] 返回的条目（权限没给、渠道被关的不算）。
+     * 事件 id 进集合、测试版更新记最高版本码 —— 下次判定时它们不再出（规格 §5.3 / §7）。
+     */
+    fun markPushed(context: Context, posted: List<UpdateSurface>) {
+        if (posted.isEmpty()) return
+        val state = LocalPrefs.state(context)
+        val events = posted.filterIsInstance<UpdateSurface.EventPush>().map { it.item.id }
+        val version = posted.filterIsInstance<UpdateSurface.UpdateNotice>().maxOfOrNull { it.track.versionCode } ?: 0
+        val editor = state.edit()
+        if (events.isNotEmpty()) {
+            editor.putStringSet(KEY_PUSHED_EVENTS, pushedEventIds(context) + events)
+        }
+        if (version > 0) editor.putInt(KEY_NOTIFIED_VERSION, version)
+        editor.apply()
+    }
+
+    /** 周期任务当前排的是哪一档间隔（[UpdateWorker.schedule] 用来决定要不要重排）；没排过 = null。 */
+    fun scheduledInterval(context: Context): String? =
+        LocalPrefs.state(context).getString(KEY_SCHEDULED_INTERVAL, null)
+
+    /** 记下周期任务排的间隔；传 null = 撤掉了。 */
+    fun setScheduledInterval(context: Context, interval: String?) {
+        val editor = LocalPrefs.state(context).edit()
+        if (interval == null) editor.remove(KEY_SCHEDULED_INTERVAL) else editor.putString(KEY_SCHEDULED_INTERVAL, interval)
+        editor.apply()
     }
 
     /** 记下「这个版本点过稍后」：同一版本不再弹。 */

@@ -2267,4 +2267,13 @@
     <string name="update_install_verify_failed">パッケージの検証に失敗したため削除しました</string>
     <string name="action_open_download_page">ダウンロードページを開く</string>
     <string name="toast_copied">コピーしました</string>
+    <!-- 批次 5：重大事件推送 / 系统通知（规格 docs/specs/update-feed-design.md §5.3） -->
+    <string name="label_update_events_push">重大イベント通知</string>
+    <string name="note_update_events_push">重要なイベントがあったときに通知します</string>
+    <string name="update_notice_title">Beta に新しいバージョンがあります</string>
+    <string name="update_notice_body">%1$s（バージョンコード %2$d）をインストールできます</string>
+    <string name="update_channel_updates_name">更新のお知らせ</string>
+    <string name="update_channel_updates_desc">Beta に新しいバージョンが出たときに通知します</string>
+    <string name="update_channel_events_name">重大イベント</string>
+    <string name="update_channel_events_desc">Branchbase の重大イベントの通知</string>
 </resources>

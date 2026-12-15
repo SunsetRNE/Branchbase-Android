@@ -2267,4 +2267,13 @@
     <string name="update_install_verify_failed">Verifikasi paket gagal, berkas dihapus</string>
     <string name="action_open_download_page">Buka halaman unduhan</string>
     <string name="toast_copied">Disalin</string>
+    <!-- 批次 5：重大事件推送 / 系统通知（规格 docs/specs/update-feed-design.md §5.3） -->
+    <string name="label_update_events_push">Notifikasi peristiwa penting</string>
+    <string name="note_update_events_push">Beri tahu saat ada peristiwa penting</string>
+    <string name="update_notice_title">Versi Beta baru tersedia</string>
+    <string name="update_notice_body">%1$s (kode versi %2$d) siap dipasang</string>
+    <string name="update_channel_updates_name">Pengingat pembaruan</string>
+    <string name="update_channel_updates_desc">Pengingat saat ada versi Beta baru</string>
+    <string name="update_channel_events_name">Peristiwa penting</string>
+    <string name="update_channel_events_desc">Notifikasi tentang peristiwa penting Branchbase</string>
 </resources>

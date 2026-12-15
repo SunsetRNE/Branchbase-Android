@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.BuildConfig
 import com.branchbase.R
 import com.branchbase.core.update.UpdateAnnouncement
+import com.branchbase.core.update.UpdateEvent
 import com.branchbase.core.update.UpdateInstall
 import com.branchbase.core.update.UpdateRuntime
 import com.branchbase.core.update.UpdateSurface
@@ -72,6 +73,7 @@ fun UpdateHost(
 ) {
     val context = LocalContext.current
     val surfaces by UpdateRuntime.surfaces.collectAsState()
+    val openedEvent by UpdateRuntime.openedEvent.collectAsState()
     LaunchedEffect(Unit) { UpdateRuntime.refreshIfDue(context) }
     LaunchedEffect(Unit) {
         UpdateInstall.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
@@ -102,6 +104,20 @@ fun UpdateHost(
             },
             onClose = onCloseAnnouncement,
         )
+    }
+    // 从事件通知点进来的那一条：详情只有这一程看一次（规格 §5.3）。
+    openedEvent?.let { event ->
+        if (dialog == null && openedAnnouncement == null) {
+            FeedTextDialog(
+                title = feedText(event.titleZh, event.titleEn, currentLanguage()),
+                body = feedText(event.bodyZh, event.bodyEn, currentLanguage()),
+                blocking = false,
+                onHide = null,
+                onClose = { UpdateRuntime.closeEvent() },
+                url = event.url,
+                learnMoreInBody = false,
+            )
+        }
     }
 }
 
@@ -159,21 +175,43 @@ private fun AnnouncementDialog(
     onHide: (() -> Unit)?,
     onClose: () -> Unit,
 ) {
-    val context = LocalContext.current
     val language = currentLanguage()
+    FeedTextDialog(
+        title = feedText(item.titleZh, item.titleEn, language),
+        body = feedText(item.bodyZh, item.bodyEn, language),
+        blocking = blocking,
+        onHide = onHide,
+        onClose = onClose,
+        url = item.url,
+        // 按钮位只放得下两个：非阻断公告的「了解更多」放进正文末尾。
+        learnMoreInBody = !blocking,
+    )
+}
+
+/** 公告与事件详情共用的对话框：标题 + Markdown 正文 + 「知道了」（规格 §5.2 / §5.3）。 */
+@Composable
+private fun FeedTextDialog(
+    title: String,
+    body: String,
+    blocking: Boolean,
+    onHide: (() -> Unit)?,
+    onClose: () -> Unit,
+    url: String?,
+    learnMoreInBody: Boolean,
+) {
+    val context = LocalContext.current
     AlertDialog(
         // 阻断公告点外面不关闭。
         onDismissRequest = { if (!blocking) onClose() },
-        title = { Text(feedText(item.titleZh, item.titleEn, language)) },
+        title = { Text(title) },
         text = {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                 MarkdownBody(
-                    source = plainLinkLabels(feedText(item.bodyZh, item.bodyEn, language)),
+                    source = plainLinkLabels(body),
                     onLinkClick = { openExternal(context, it) },
                 )
-                // 按钮位只放得下两个：非阻断公告的「了解更多」放进正文末尾。
-                if (!blocking && item.url != null) {
-                    TextButton(onClick = { openExternal(context, item.url) }) {
+                if (learnMoreInBody && url != null) {
+                    TextButton(onClick = { openExternal(context, url) }) {
                         Text(stringResource(R.string.action_learn_more))
                     }
                 }
@@ -188,7 +226,7 @@ private fun AnnouncementDialog(
                     Text(stringResource(R.string.action_hide_announcement))
                 }
 
-                item.url != null -> TextButton(onClick = { openExternal(context, item.url) }) {
+                url != null -> TextButton(onClick = { openExternal(context, url) }) {
                     Text(stringResource(R.string.action_learn_more))
                 }
             }

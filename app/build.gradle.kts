@@ -540,6 +540,8 @@ dependencies {
     implementation(libs.coil.svg)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
+    // 更新清单的周期拉取（规格 docs/specs/update-feed-design.md §7）：只被 core/update/UpdateWorker 用。
+    implementation(libs.androidx.work.runtime.ktx)
     // 液态玻璃（backdrop 采样 + AGSL 折射）：只被 ui/navigation 的玻璃栏用；
     // 选型与版本理由见 gradle/libs.versions.toml 的 kyantBackdrop，来源登记在 THIRD-PARTY-NOTICES.md
     implementation(libs.kyant.backdrop)

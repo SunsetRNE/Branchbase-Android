@@ -369,6 +369,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    改法：这一页的行一律 `divider = false`，整页是一张不带线的卡；计数变量一并删掉。
    验证：`:app:testStandardDebugUnitTest` 更新相关用例通过。
 
+⑱ **周期拉取与系统通知**（2026-12-16，versionCode 618）：
+   `versionCode` 617 → 618。
+   为什么：批次 1–4 的检查都发生在前台（进主界面时按间隔拉一次）；这一批把它搬到后台 —— 追更开着的包按「定时检查」的间隔周期拉清单，
+   测试版更新与重大事件用系统通知提醒（规格 `docs/specs/update-feed-design.md` §5.3 / §7，批次 5）。
+   周期任务：新增 `core/update/UpdateWorker.kt`（`androidx.work:work-runtime-ktx` 2.12.0，新依赖）。`UpdateWorker.schedule` 是唯一入口，
+   启动时、追更开关变化时、改间隔时都调它：追更关就撤掉；间隔没变用 `KEEP`（不顶掉冷启动时正在跑的那一轮），变了才 `UPDATE`（保留原入队时间）。
+   通知：新增 `ui/update/UpdateNotifications.kt` —— 两条渠道（`branchbase_updates` / `branchbase_events`），测试版更新一条整条替换、事件一条一条；
+   去重是纯函数 `pendingPushes`（事件没推过、版本码高于已通知过的）；没授权、渠道被关、发送失败都**不记「已推过」**，授权后下一次拉取还会再出。
+   权限：只在用户主动表态的两处申请一次 —— 引导页选「追更」、设置里打开「重大事件推送」；通知层自己从不申请。
+   事件详情：通知带事件 id 拉起 App，`MainActivity`（`onCreate` / `onNewIntent`）交给 `UpdateRuntime.openEvent`，宿主画详情对话框，有 `url` 再给「了解更多」（只认 `https://`，交给系统浏览器）。
+   前台与后台的衔接：后台拉到的东西汇进同一份真源（`UpdateRuntime.background`，后台不自动下载）；进程刚起、还没判定过时，进主界面先按缓存算一遍，
+   强制更新 / 公告 / 事件不会因为「间隔内不重复拉」而丢掉；已经判定过的不按缓存重算（否则刚关掉的阻断公告会被缓存复活）。
+   钉子：`UpdateDecideTest` 补 `pendingPushes` 两条；`UpdateWiringTest` 补周期任务、权限申请、事件详情三条；`SettingsSpecTest` 随键。
+   文案：新增 8 个键，10 种语言同批补齐（`check-i18n.py --min-coverage 100` 通过；其余 8 种是机器草稿）。
+   验证：`:app:testStandardDebugUnitTest` 更新相关用例通过。
+   未做：真机验收（要等 618 发版后）；静默安装随批次 6。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -4010,7 +4027,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：617 → 424）
+## 三、`versionCode` 流水（当前：618 → 424）
+
+- **618**：**周期拉取与系统通知** —— 批次 5：`UpdateWorker` 按「定时检查」的间隔排周期任务（启动、追更开关、改档三处收口），测试版更新与重大事件改走系统通知（两条渠道、去重、没授权不发）；设置里加「重大事件推送」；引导页选「追更」或打开事件推送时申请一次通知权限；事件通知点开进 App 看详情。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑱。
 
 - **617**：**更新页不画行间分隔线** —— 616 真机验收时点完「检查更新」整页的行间分隔线会消失（计数变量只在整页重组时归零，状态一变只有这一组重组）；用户裁决保持无线的干净样式，这一页的行一律不画分隔线。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑰。
 

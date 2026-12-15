@@ -1,5 +1,6 @@
 package com.branchbase
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,6 +24,7 @@ import com.branchbase.ui.rail.SideRailHost
 import com.branchbase.ui.translate.LocalTranslateRailHost
 import com.branchbase.ui.translate.TranslateRailHost
 import com.branchbase.ui.notification.NotifLayoutRuntime
+import com.branchbase.ui.update.UpdateNotifications
 import com.branchbase.theme.LocalUiProfile
 import com.branchbase.ui.theme.AppMotionSettings
 import com.branchbase.ui.theme.AppThemeFonts
@@ -32,6 +34,7 @@ import com.branchbase.uikit.theme.MotionRuntime
 import com.branchbase.uikit.theme.ThemeRuntime
 import com.branchbase.theme.UiProfileRuntime
 import com.branchbase.core.NetworkWatch
+import com.branchbase.core.update.UpdateRuntime
 import com.branchbase.ui.auth.LoginFlow
 import com.branchbase.ui.navigation.ImeContentHost
 import com.branchbase.ui.log.FrameWatch
@@ -53,6 +56,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // 从「重大事件」通知点进来：把事件 id 交给更新真源，登录后的门会把详情画出来（规格 §5.3）。
+        UpdateRuntime.openEvent(applicationContext, intent.getStringExtra(UpdateNotifications.EXTRA_EVENT_ID))
 
         // 日志管理器已在 BranchbaseApp.onCreate 里起过（那里才是启动路径的第一笔磁盘 IO）；
         // 这里留一次幂等兜底：万一 Application 的初始化被换掉，日志也不会整个丢掉。
@@ -179,6 +185,18 @@ class MainActivity : ComponentActivity() {
         // 旧 prefs 数据迁移）收进一个结构化协程。首帧前只保留「读设置 → 同步运行时档位 →
         // setContent」这条真正需要同步的链；`.so`/CA 与密文库预热已在 Application 的后台单飞里。
         StartupWork.startAfterFirstFrame(this)
+    }
+
+    /**
+     * `singleTask`：App 已在运行时点通知不会重建 Activity，而是走这里。
+     *
+     * 事件通知带事件 id（规格 §5.3「点开进 App 看详情」），其余入口不带 —— 读不到就走原来的路。
+     * `setIntent` 让「当前 Intent」跟着换成这一条，进程被杀后从最近任务回来仍是它。
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        UpdateRuntime.openEvent(applicationContext, intent.getStringExtra(UpdateNotifications.EXTRA_EVENT_ID))
     }
 
     /**

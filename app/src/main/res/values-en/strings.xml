@@ -2417,4 +2417,13 @@
     <string name="update_install_verify_failed">Package verification failed; the file was deleted</string>
     <string name="action_open_download_page">Open download page</string>
     <string name="toast_copied">Copied</string>
+    <!-- 批次 5：重大事件推送 / 系统通知（规格 docs/specs/update-feed-design.md §5.3） -->
+    <string name="label_update_events_push">Major event alerts</string>
+    <string name="note_update_events_push">Get a notification when something major happens</string>
+    <string name="update_notice_title">New Beta version available</string>
+    <string name="update_notice_body">%1$s (version code %2$d) is ready to install</string>
+    <string name="update_channel_updates_name">Update alerts</string>
+    <string name="update_channel_updates_desc">Alerts when a new Beta version is available</string>
+    <string name="update_channel_events_name">Major events</string>
+    <string name="update_channel_events_desc">Notifications about major Branchbase events</string>
 </resources>

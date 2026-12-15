@@ -2457,4 +2457,13 @@
     <string name="update_install_verify_failed">安装包校验失败，已删除</string>
     <string name="action_open_download_page">去下载页</string>
     <string name="toast_copied">已复制</string>
+    <!-- 批次 5：重大事件推送 / 系统通知（规格 docs/specs/update-feed-design.md §5.3） -->
+    <string name="label_update_events_push">重大事件推送</string>
+    <string name="note_update_events_push">有重大事件时发通知</string>
+    <string name="update_notice_title">测试版有新版本</string>
+    <string name="update_notice_body">%1$s（工程码 %2$d）已可更新</string>
+    <string name="update_channel_updates_name">更新提醒</string>
+    <string name="update_channel_updates_desc">测试版有新版本时提醒你</string>
+    <string name="update_channel_events_name">重大事件</string>
+    <string name="update_channel_events_desc">Branchbase 的重大事件通知</string>
 </resources>

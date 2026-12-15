@@ -2397,4 +2397,13 @@
     <string name="update_install_verify_failed">فشل التحقق من الحزمة، تم حذف الملف</string>
     <string name="action_open_download_page">فتح صفحة التنزيل</string>
     <string name="toast_copied">تم النسخ</string>
+    <!-- 批次 5：重大事件推送 / 系统通知（规格 docs/specs/update-feed-design.md §5.3） -->
+    <string name="label_update_events_push">تنبيهات الأحداث المهمة</string>
+    <string name="note_update_events_push">تلقي إشعار عند حدوث حدث مهم</string>
+    <string name="update_notice_title">يتوفر إصدار تجريبي جديد</string>
+    <string name="update_notice_body">%1$s (رمز الإصدار %2$d) جاهز للتثبيت</string>
+    <string name="update_channel_updates_name">تنبيهات التحديث</string>
+    <string name="update_channel_updates_desc">تنبيهات عند توفر إصدار تجريبي جديد</string>
+    <string name="update_channel_events_name">أحداث مهمة</string>
+    <string name="update_channel_events_desc">إشعارات حول الأحداث المهمة في Branchbase</string>
 </resources>

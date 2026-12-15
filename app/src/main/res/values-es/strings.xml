@@ -2319,4 +2319,13 @@
     <string name="update_install_verify_failed">Error de verificación del paquete; archivo eliminado</string>
     <string name="action_open_download_page">Abrir página de descarga</string>
     <string name="toast_copied">Copiado</string>
+    <!-- 批次 5：重大事件推送 / 系统通知（规格 docs/specs/update-feed-design.md §5.3） -->
+    <string name="label_update_events_push">Alertas de eventos importantes</string>
+    <string name="note_update_events_push">Recibe una notificación cuando ocurra algo importante</string>
+    <string name="update_notice_title">Nueva versión de Beta disponible</string>
+    <string name="update_notice_body">%1$s (código de versión %2$d) está lista para instalar</string>
+    <string name="update_channel_updates_name">Alertas de actualización</string>
+    <string name="update_channel_updates_desc">Alertas cuando hay una nueva versión de Beta</string>
+    <string name="update_channel_events_name">Eventos importantes</string>
+    <string name="update_channel_events_desc">Notificaciones sobre eventos importantes de Branchbase</string>
 </resources>

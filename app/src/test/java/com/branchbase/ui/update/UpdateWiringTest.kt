@@ -9,8 +9,8 @@ import org.junit.Test
  * 更新提示接线的钉子（规格 `docs/specs/update-feed-design.md` §10）。
  *
  * 这一串（设置入口 → 二级页 → 引导页 → 宿主 → 公告条）全是「忘了接也照样编译」的环节：
- * 少接一处，界面不报错，只是更新页进不去 / 引导页不出现 / 公告条不显示。所以按源码钉住。
- * 周期任务随批次 5 往这里加。
+ * 少接一处，界面不报错，只是更新页进不去 / 引导页不出现 / 公告条不显示 / 通知发不出去。所以按源码钉住。
+ * 周期任务与通知（批次 5）也在这一串里。
  */
 class UpdateWiringTest {
 
@@ -22,6 +22,10 @@ class UpdateWiringTest {
 
     private val gate = "src/main/java/com/branchbase/ui/auth/CommitModeGuide.kt"
     private val host = "src/main/java/com/branchbase/ui/update/UpdateHost.kt"
+    private val settings = "src/main/java/com/branchbase/ui/update/UpdateSettingsScreen.kt"
+    private val runtime = "src/main/java/com/branchbase/core/update/UpdateRuntime.kt"
+    private val worker = "src/main/java/com/branchbase/core/update/UpdateWorker.kt"
+    private val notifications = "src/main/java/com/branchbase/ui/update/UpdateNotifications.kt"
 
     @Test
     fun `更新宿主挂在门的整层且按是否进主界面分流`() {
@@ -132,9 +136,16 @@ class UpdateWiringTest {
     }
 
     @Test
-    fun `五个键集中声明`() {
+    fun `六个键集中声明`() {
         val keys = source("src/main/java/com/branchbase/ui/settings/SettingsKeys.kt")
-        listOf("UPDATE_FOLLOW", "UPDATE_TRACK", "UPDATE_CHECK_INTERVAL", "UPDATE_FOLLOW_ASKED", "UPDATE_AUTO").forEach {
+        listOf(
+            "UPDATE_FOLLOW",
+            "UPDATE_TRACK",
+            "UPDATE_CHECK_INTERVAL",
+            "UPDATE_FOLLOW_ASKED",
+            "UPDATE_AUTO",
+            "UPDATE_EVENTS_PUSH",
+        ).forEach {
             assertTrue("缺键：$it", keys.contains("const val $it"))
         }
     }
@@ -146,5 +157,55 @@ class UpdateWiringTest {
         assertTrue("结果贴着那一行显示", screen.contains("UpdateRuntime.manual.collectAsState()"))
         assertTrue("9 档间隔逐个列出", screen.contains("UpdateInterval.entries.forEach"))
         assertTrue("进主界面按间隔节流拉一次", source(host).contains("UpdateRuntime.refreshIfDue(context)"))
+    }
+
+    @Test
+    fun `周期任务在启动时排一次_追更开关与改间隔时重排`() {
+        val app = source("src/main/java/com/branchbase/BranchbaseApp.kt")
+        assertTrue("启动时按当前设置排一次", app.contains("UpdateWorker.schedule(this)"))
+        val screen = source(settings)
+        assertEquals(
+            "设置页两处重排：追更开关、改间隔",
+            2,
+            Regex("""UpdateWorker\.schedule\(context\)""").findAll(screen).count(),
+        )
+        val text = source(worker)
+        assertTrue(
+            "追更关掉就撤掉",
+            Regex("""!updateFollow\(context\)[\s\S]{0,160}?cancelUniqueWork""").containsMatchIn(text),
+        )
+        assertTrue("间隔没变不顶掉正在跑的那一轮", text.contains("ExistingPeriodicWorkPolicy.KEEP"))
+        assertTrue("间隔变了才重排", text.contains("ExistingPeriodicWorkPolicy.UPDATE"))
+        assertTrue("要联网才跑", text.contains("NetworkType.CONNECTED"))
+        assertTrue(
+            "后台只发通知，不自动下载",
+            source(runtime).contains("apply(context, UpdateStore.fetch(context), manual = false, auto = false)"),
+        )
+    }
+
+    @Test
+    fun `通知权限只在用户主动表态时申请`() {
+        val guide = source(gate).substringAfter("GateRoute.UpdateGuide -> {").substringBefore("GateRoute.Main ->")
+        assertTrue("引导页选「追更」时申请一次", guide.contains("NotificationPermission.canRequest(context)"))
+        val screen = source(settings)
+        assertTrue("设置里打开事件推送时申请一次", screen.contains("NotificationPermission.canRequest(context)"))
+        assertTrue("事件推送一行只在追更开时出现", screen.contains("R.string.label_update_events_push"))
+        val text = source(notifications)
+        assertTrue("通知层自己不申请权限", !text.contains("RequestPermission"))
+        assertTrue("两条渠道", text.contains("branchbase_updates") && text.contains("branchbase_events"))
+        assertTrue("没授权就不发", text.contains("NotificationPermission.isGranted(context)"))
+    }
+
+    @Test
+    fun `事件通知点开进 App 看详情`() {
+        val activity = source("src/main/java/com/branchbase/MainActivity.kt")
+        assertTrue("App 已在运行时点通知走 onNewIntent", activity.contains("override fun onNewIntent"))
+        assertEquals(
+            "冷启动与已在运行各接一次",
+            2,
+            Regex("""UpdateRuntime\.openEvent\(""").findAll(activity).count(),
+        )
+        assertTrue("宿主把详情画出来", source(host).contains("UpdateRuntime.openedEvent.collectAsState()"))
+        assertTrue("通知带上事件 id", source(notifications).contains("EXTRA_EVENT_ID"))
     }
 }

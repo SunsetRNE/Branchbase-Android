@@ -2,6 +2,7 @@ package com.branchbase.core.update
 
 import android.content.Context
 import com.branchbase.R
+import com.branchbase.ui.update.UpdateNotifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,7 +17,7 @@ import kotlinx.coroutines.launch
  * 更新提示的进程内单一真源（规格 `docs/specs/update-feed-design.md` §4.2）。
  *
  * 设置页与宿主读的是同一份：手动「检查更新」在设置页点，结果由宿主弹出来；
- * 进主界面时的自动检查也走这里。
+ * 进主界面时的自动检查也走这里；后台周期任务（[UpdateWorker]）拉到的东西同样汇进来。
  */
 object UpdateRuntime {
 
@@ -38,15 +39,35 @@ object UpdateRuntime {
     private val _manual = MutableStateFlow(ManualState.IDLE)
     val manual: StateFlow<ManualState> = _manual.asStateFlow()
 
+    private val _openedEvent = MutableStateFlow<UpdateEvent?>(null)
+
+    /** 从事件通知点进来、正在看详情的那条事件（规格 §5.3「点开进 App 看详情」）。 */
+    val openedEvent: StateFlow<UpdateEvent?> = _openedEvent.asStateFlow()
+
+    /** 这一程是否已经判定过。进程刚起、还没判定过时，进主界面先按缓存算一遍（见 [refreshIfDue]）。 */
+    @Volatile
+    private var decided = false
+
     /** 读一次缓存的清单：设置页刚进来、这一程还没拉取过时用。 */
     fun loadCached(context: Context) {
         scope.launch { _feed.value = withContext(Dispatchers.IO) { UpdateStore.cached(context) } }
     }
 
-    /** 进主界面时调：距上次拉取已满间隔才真的去拉。 */
+    /**
+     * 进主界面时调：距上次拉取已满间隔才真的去拉。
+     *
+     * 没满间隔但这一程还没判定过（进程刚起）时，按缓存算一遍：后台周期任务可能刚拉过，
+     * 它的结论（强制更新、公告、事件）不能因为「间隔内不重复拉」而丢掉。
+     * 已经判定过就不再按缓存重算 —— 否则刚点「知道了」关掉的阻断公告会被缓存复活。
+     */
     fun refreshIfDue(context: Context) {
-        if (!UpdateStore.due(context)) return
-        scope.launch { apply(context, UpdateStore.fetch(context), manual = false) }
+        scope.launch {
+            if (UpdateStore.due(context)) {
+                apply(context, UpdateStore.fetch(context), manual = false)
+            } else if (!decided) {
+                apply(context, UpdateStore.FetchResult.NotModified, manual = false)
+            }
+        }
     }
 
     /** 「检查更新」：忽略间隔、忽略追更开关。 */
@@ -54,6 +75,11 @@ object UpdateRuntime {
         if (_manual.value == ManualState.CHECKING) return
         _manual.value = ManualState.CHECKING
         scope.launch { apply(context, UpdateStore.fetch(context), manual = true) }
+    }
+
+    /** 后台周期任务（规格 §7）：拉清单 → 判定 → 发通知 → 记「已推过」。后台不自动下载。 */
+    suspend fun background(context: Context) {
+        apply(context, UpdateStore.fetch(context), manual = false, auto = false)
     }
 
     /** 「稍后」：记下这个版本，同一版本不再弹。 */
@@ -75,6 +101,20 @@ object UpdateRuntime {
         _surfaces.update { list ->
             list.filterNot { it is UpdateSurface.Announcement && it.item.id == id }
         }
+    }
+
+    /** 从事件通知点进来：把那条事件找出来给宿主画详情。清单还没读进内存就先读缓存。 */
+    fun openEvent(context: Context, id: String?) {
+        if (id.isNullOrEmpty()) return
+        scope.launch {
+            val feed = _feed.value ?: withContext(Dispatchers.IO) { UpdateStore.cached(context) }
+            _openedEvent.value = feed?.events?.firstOrNull { it.id == id }
+        }
+    }
+
+    /** 关掉事件详情。 */
+    fun closeEvent() {
+        _openedEvent.value = null
     }
 
     /** 离开设置页时清掉上次手动检查的结论：回来时那一行应该是干净的。 */
@@ -101,18 +141,26 @@ object UpdateRuntime {
         }
     }
 
-    private fun apply(context: Context, result: UpdateStore.FetchResult, manual: Boolean) {
+    /**
+     * 拿到一份清单（刚拉的或缓存的）之后：判定 → 更新真源 → 发通知 →（前台才）自动下载。
+     *
+     * @param auto 后台周期任务传 false：它只发通知，不发起下载（规格 §7）。
+     */
+    private suspend fun apply(context: Context, result: UpdateStore.FetchResult, manual: Boolean, auto: Boolean = true) {
         val feed = when (result) {
             is UpdateStore.FetchResult.Updated -> result.feed
-            UpdateStore.FetchResult.NotModified -> UpdateStore.cached(context)
+            UpdateStore.FetchResult.NotModified -> withContext(Dispatchers.IO) { UpdateStore.cached(context) }
             // 手动检查失败时不给旧结论：用户刚点了「检查」，拿到的必须是这一次的答案。
             // 后台拉取失败则不打扰用户（规格 §4.3）：缓存里的结论不知道放了多久，不拿它弹窗。
             is UpdateStore.FetchResult.Failed -> if (manual) null else return
         }
         val surfaces = decide(feed, UpdateStore.local(context), System.currentTimeMillis(), manual)
+        decided = true
         _feed.value = feed
         _surfaces.value = surfaces
-        autoDownload(context, surfaces)
+        // 测试版更新与重大事件只走通知（规格 §5.3）；发出去的记「已推过」，没发出去的下次还出。
+        UpdateStore.markPushed(context, UpdateNotifications.push(context, surfaces))
+        if (auto) autoDownload(context, surfaces)
         if (manual) {
             _manual.value = when {
                 surfaces.any { it is UpdateSurface.UpdatePrompt } -> ManualState.IDLE

@@ -1,5 +1,7 @@
 package com.branchbase.ui.auth
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +42,8 @@ import com.branchbase.R
 import com.branchbase.core.update.UpdateAnnouncement
 import com.branchbase.core.update.UpdateRuntime
 import com.branchbase.core.update.UpdateSurface
+import com.branchbase.core.update.UpdateWorker
+import com.branchbase.downloader.NotificationPermission
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.navigation.PageSwitcher
@@ -146,11 +150,19 @@ fun LoggedInGate(
                         GateRoute.UpdateGuide -> {
                             val confirmExit = rememberTopLevelBackAction()
                             PageBackHandler(enabled = true) { confirmExit() }
+                            // 通知权限只在用户主动表态时申请一次（规格 §5.3）：这里选了「追更」。
+                            val notificationPermission = rememberLauncherForActivityResult(
+                                ActivityResultContracts.RequestPermission(),
+                            ) { }
                             UpdateGuideScreen(
                                 onFollow = {
                                     setUpdateFollow(context, true)
                                     setUpdateFollowAsked(context)
                                     followAsked = true
+                                    UpdateWorker.schedule(context)
+                                    if (NotificationPermission.canRequest(context)) {
+                                        runCatching { notificationPermission.launch(NotificationPermission.PERMISSION) }
+                                    }
                                 },
                                 onLater = {
                                     setUpdateFollow(context, false)

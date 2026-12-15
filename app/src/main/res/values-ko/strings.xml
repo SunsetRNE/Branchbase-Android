@@ -2267,4 +2267,13 @@
     <string name="update_install_verify_failed">패키지 검증에 실패하여 삭제했습니다</string>
     <string name="action_open_download_page">다운로드 페이지 열기</string>
     <string name="toast_copied">복사됨</string>
+    <!-- 批次 5：重大事件推送 / 系统通知（规格 docs/specs/update-feed-design.md §5.3） -->
+    <string name="label_update_events_push">주요 이벤트 알림</string>
+    <string name="note_update_events_push">중요한 이벤트가 있으면 알림을 보냅니다</string>
+    <string name="update_notice_title">Beta에 새 버전이 있습니다</string>
+    <string name="update_notice_body">%1$s(버전 코드 %2$d)을(를) 설치할 수 있습니다</string>
+    <string name="update_channel_updates_name">업데이트 알림</string>
+    <string name="update_channel_updates_desc">Beta에 새 버전이 나오면 알려 줍니다</string>
+    <string name="update_channel_events_name">주요 이벤트</string>
+    <string name="update_channel_events_desc">Branchbase 주요 이벤트 알림</string>
 </resources>

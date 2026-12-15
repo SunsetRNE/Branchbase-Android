@@ -1,11 +1,11 @@
-<!-- 状态：规格（未落地）。2026-12-16 口头裁决已齐，见 §1；落地时回写「落地状态」。 -->
+<!-- 状态：批次 1–4 已落地并推送；批次 5 代码已落地（待提交、真机验收）；批次 6 未开始。2026-12-16 口头裁决已齐，见 §1。 -->
 
 # 更新清单（feed）· 设计说明
 
 > 更新弹窗 / 通道 / 维护公告 / 自动更新 / 重大事件推送 —— 五件事是**一套机制、五个出口**：
 > 一份远端清单（feed）+ 一个纯函数判定 + 五个渲染出口（弹窗 / 公告条 / 系统通知 / 设置页 / 引导页）。
 >
-> 清单仓库 `SunsetRNE/branchbase-feed` 已建。代码一行未动。
+> 清单仓库 `SunsetRNE/branchbase-feed` 已建，发布流水线在写。批次进度见 §11。
 
 ## 1. 裁决台账
 
@@ -205,7 +205,7 @@
 - `HttpURLConnection`（与 `SigningVerify.kt` 同一套）：`If-None-Match` 命中 304 即用缓存；超时 10s；UA `Branchbase/<versionCode>`。
 - 代理：走 `gitProxy(context)`（与 Rust 侧同一份设置）；未设置走系统默认。
 - 缓存：清单原文落 `filesDir/update_feed.json`；etag / 上次拉取时间 / 去重集合落 `LocalPrefs.STATE_FILE`。
-- 前台节流：距上次拉取不足所选间隔就不拉。
+- 前台节流：距上次拉取不足所选间隔就不拉。**但进程刚起、还没判定过时，先按缓存算一遍**：后台周期任务可能刚拉过，强制更新 / 公告 / 事件的结论不能因为「间隔内不重复拉」而丢掉；已经判定过就不再按缓存重算（否则刚关掉的阻断公告会被缓存复活）。
 - 失败：记日志，不动缓存，不打扰用户。
 
 ### 4.4 判定
@@ -268,6 +268,9 @@ fun decide(feed: UpdateFeed?, local: UpdateLocal, nowMs: Long, manual: Boolean =
 - 测试版更新：标题「测试版有新版本」，点开进 App。
 - 事件：标题 = `title.<语言>`，正文 = `body.<语言>`；点开进 App 看详情，有 `url` 再给「了解更多」。
 - 权限：API 33+ 要 `POST_NOTIFICATIONS`，复用 `:downloader` 的 `NotificationPermission`。未授权就不发，也不弹权限请求；只在引导页选了「追更」或设置里打开事件推送时请求一次。
+- 去重（纯函数 `pendingPushes`）：事件 id 没推过、测试版更新的版本码高于已通知过的那个。**发不出去的不记「已推过」**（没授权、渠道被用户在系统设置里关掉、`notify` 抛异常），授权之后下一次拉取还会再出。
+- 事件通知带事件 id（`EXTRA_EVENT_ID`）拉起 App，`MainActivity` 交给 `UpdateRuntime.openEvent`，宿主画详情对话框（与公告详情同一套）；有 `url` 再给「了解更多」，只认 `https://`，交给系统浏览器。
+- 测试版更新一条通知整条替换（不按版本堆）；事件一条事件一条。渠道每次发之前都重写名称与描述（与下载通知同一条理由：渠道名要跟界面语言走）。
 
 ### 5.4 设置页「更新」
 
@@ -299,7 +302,7 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 
 - 触发：`update_follow_asked` 缺键。
 - 形态：标题 + 两张入口卡（「追更」/「以后再说」），与提交模式引导同一套 `LoginEntryCard`。不预勾任何东西。
-- 「追更」：写 `update_follow = true`、`update_follow_asked = true`；通知未授权就申请一次（批次 5 随通知一起落地）。
+- 「追更」：写 `update_follow = true`、`update_follow_asked = true`、排上周期任务；通知未授权就申请一次。
 - 「以后再说」：写 `update_follow = false`、`update_follow_asked = true`。
 - 返回键与提交模式引导一致（「再按一次退出」）。
 - 新增账号流程不到这里，键已落盘也不会再问。
@@ -338,9 +341,13 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 
 ## 7. 定时拉取
 
-- WorkManager `PeriodicWorkRequest`（`androidx.work:work-runtime-ktx`，新依赖），约束 `NetworkType.CONNECTED`，`enqueueUniquePeriodicWork("branchbase-feed", UPDATE, …)`。
-- 间隔 = `update_check_interval`；WorkManager 下限 15 分钟，最低档半小时没问题。改档 → 重新入队。
-- Worker：拉清单 → `decide` → 发通知（事件、测试版更新）→ 记「已推过」。
+- WorkManager `PeriodicWorkRequest`（`androidx.work:work-runtime-ktx` 2.12.0，新依赖），约束 `NetworkType.CONNECTED`，`enqueueUniquePeriodicWork("branchbase-feed", …)`。
+- 间隔 = `update_check_interval`；WorkManager 下限 15 分钟，最低档半小时没问题。
+- `UpdateWorker.schedule(context)` 是唯一入口，启动时（`BranchbaseApp.onCreate`）、追更开关变化时、改间隔时都调它：追更关 → `cancelUniqueWork`；追更开 → 入队。
+  间隔没变用 `KEEP`（冷启动时正在跑的那一轮不能被自己顶掉 —— 进程本来就是为跑这一轮才起的）；间隔变了才 `UPDATE`（保留原入队时间，改的是「多久一次」）。
+  已排的间隔记在 `LocalPrefs.STATE_FILE`（`update_scheduled_interval`）。
+- Worker：拉清单 → `decide` → 发通知（事件、测试版更新）→ 记「已推过」。走 `UpdateRuntime.background` —— 进程里开着界面时，宿主那份状态一并跟上；**后台不自动下载**（规格 §6.6 的自动更新只在前台拉取时发起）。
+- 拉不到就当这一轮没发生：不拿旧清单发通知，也不重试。
 - 前台：进主界面后按同一间隔节流拉一次，供弹窗 / 公告条用。
 - 已知：国产 ROM 会压后台周期任务，用户「强制停止」后不再跑。后台通知是尽力而为，可靠的是前台检查。
 
@@ -363,13 +370,13 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 
 | 测试 | 钉住 |
 |---|---|
-| `UpdateDecideTest` | 表驱动：强制 / 普通 / 测试版安静 / 公告时间窗边界 / 事件去重与过期 / 追更关 / `manual` / 轨道缺失回落 / 引导期间只出阻断公告与强制更新 / 自动更新直接下载 |
+| `UpdateDecideTest` | 表驱动：强制 / 普通 / 测试版安静 / 公告时间窗边界 / 事件去重与过期 / 追更关 / `manual` / 轨道缺失回落 / 引导期间只出阻断公告与强制更新 / 自动更新直接下载 / `pendingPushes`（推过的不再推、只推更高的版本码、弹窗与自动下载不发通知） |
 | `UpdateFeedParseTest` | 缺字段、类型错、未知字段、`schema` 更大、坏 JSON → 不抛异常、返回 null |
 | `UpdateNotesTest` | 弹窗正文只留提交列表（中英两区标题、缺节回落整段）、发布时间换算到给定时区、解析失败返回 null |
 | `UpdateChannelTest` | 当前通道取清单 / 包名兜底 / 未知；两行里本包锁着、另一个通道取哪条轨道 |
 | `UpdateInstallTest` | 任务 id、文件名（必须是 `.apk`，否则兜底）、摘要去前缀 |
 | `SettingsSpecTest`（并入） | 键集中声明、枚举存 `name`、无裸行、无写死色值、返回目标唯一 |
-| `UpdateWiringTest` | 宿主挂在门的整层并按是否进主界面分流、追更引导夹在两格之间且两张卡都落盘、老用户判据、公告条在切换器之上、设置入口与二级页、键集中声明（周期任务随批次 5 补） |
+| `UpdateWiringTest` | 宿主挂在门的整层并按是否进主界面分流、追更引导夹在两格之间且两张卡都落盘、老用户判据、公告条在切换器之上、设置入口与二级页、键集中声明、周期任务（启动排一次 / 开关与改档重排 / 后台不自动下载）、通知权限只在两处申请、事件通知点开看详情 |
 | `tools/build/variants-test.sh`（并入） | `--format feed` 条目与附件清单一一对应、轨道名合法 |
 | `tools/build/feed-update-test.sh`（新增，进 CI） | 只动 `builds` / `releases` / `updatedAt`、不回退、保留 `minSupported`、发布页正文不堆积、409 重试、双语切分 |
 | 真机 | 弹窗 / 强制更新 / 公告条 / 通知 / 引导页 / 并排安装 / 系统安装器 / Shizuku 静默（Stellar 另验） |
@@ -382,12 +389,12 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 | 2 | App：`core/update`（模型 / 拉取 / 判定）+ 设置页 + 手动「检查更新」+ 更新弹窗 | 单测 + 真机手动检查 |
 | 3 | 维护公告（细条 / 阻断）+ 引导页；宿主上移到 `LoggedInGate` 整层（阻断公告与强制更新在登录 / 引导期间也出） | |
 | 4 | 自动下载 + 系统安装器 + 通道抽屉（并排安装） | |
-| 5 | WorkManager 周期拉取 + 通知（测试版更新 / 事件） | |
+| 5 | WorkManager 周期拉取 + 通知（测试版更新 / 事件） | 代码已落地，待提交与真机验收 |
 | 6 | Shizuku / Stellar 静默安装 | 真机 |
 
 ## 12. 已知边界
 
-- 后台通知受 ROM 后台管控影响，不是实时推送。
+- 后台通知受 ROM 后台管控影响，不是实时推送；后台周期任务只发通知，不自动下载。
 - 跨通道只能并排安装（包名与签名都不同）。
 - 「静默安装」依赖 Shizuku / Stellar 正在运行且已授权；每次开机要重新拉起。
 - Pages CDN 有缓存（分钟级）：发版后清单里的新版本最多晚几分钟可见。

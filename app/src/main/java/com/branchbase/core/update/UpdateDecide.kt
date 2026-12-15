@@ -152,6 +152,24 @@ fun visibleSurfaces(surfaces: List<UpdateSurface>, mainActive: Boolean): List<Up
         }
     }
 
+/**
+ * 这次该发哪些通知（规格 §5.3 / §7）：事件没推过；测试版更新的版本码要高于已通知过的那个。
+ *
+ * 纯函数，只管「该不该」；发不发得出去（通知权限、渠道被关）由通知层判断，
+ * 没发出去的不记「已推过」，授权之后下一次拉取还会再出。
+ */
+fun pendingPushes(
+    surfaces: List<UpdateSurface>,
+    pushedEventIds: Set<String>,
+    notifiedVersionCode: Int,
+): List<UpdateSurface> = surfaces.filter { surface ->
+    when (surface) {
+        is UpdateSurface.EventPush -> surface.item.id !in pushedEventIds
+        is UpdateSurface.UpdateNotice -> surface.track.versionCode > notifiedVersionCode
+        else -> false
+    }
+}
+
 private fun UpdateAnnouncement.targets(applicationId: String): Boolean =
     packages == null || applicationId in packages
 

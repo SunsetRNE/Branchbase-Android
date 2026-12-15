@@ -11,6 +11,7 @@ import com.branchbase.core.CredentialVault
 import com.branchbase.core.authorizationFor
 import com.branchbase.core.NetworkWatch
 import com.branchbase.core.RustRuntime
+import com.branchbase.core.update.UpdateWorker
 import com.branchbase.downloader.AuthProvider
 import com.branchbase.messages.MessageShell
 import com.branchbase.downloader.DownloaderConfig
@@ -126,6 +127,10 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
             // 而不是「缓存没生效」。按批记一行，不按段落刷屏。
             log = { Logger.net(it, "翻译") },
         )
+        // 更新清单的周期拉取（规格 docs/specs/update-feed-design.md §7）：按当前设置排一次 ——
+        // 追更开着就保证有周期任务，开关或间隔改过就按新值重排；追更关着就撤掉。
+        UpdateWorker.schedule(this)
+
         // 内建下载：注入「凭据」与「通知小图标」两样 App 侧才知道的东西。
         DownloaderRuntime.install(
             this,

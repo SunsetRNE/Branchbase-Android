@@ -35,6 +35,9 @@ onnxruntime = "1.32.0"
 # androidx.compose **1.10.3**（本工程 BOM 给 1.10.2）；2.0.x 换成 kotlin-stdlib 2.4.10 +
 # Compose Multiplatform 1.12，会要求升 Kotlin，属于另一件事。
 kyantBackdrop = "1.0.6"
+# 周期拉取更新清单（规格 docs/specs/update-feed-design.md §7）。WorkManager 2.10 起要求
+# compileSdk 35、minSdk 23 —— 本工程 36 / 24，够。版本只在这里维护。
+work = "2.12.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -58,6 +61,7 @@ coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coi
 coil-svg = { group = "io.coil-kt", name = "coil-svg", version.ref = "coil" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 # Sora Editor：Android 上可编辑的代码编辑器（TextMate 高亮 / 行号 / 折叠）
 # 只被 :editor 模块引用 —— 换库或删除时只动那一个模块

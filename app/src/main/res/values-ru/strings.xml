@@ -2345,4 +2345,13 @@
     <string name="update_install_verify_failed">Проверка пакета не пройдена, файл удалён</string>
     <string name="action_open_download_page">Открыть страницу загрузки</string>
     <string name="toast_copied">Скопировано</string>
+    <!-- 批次 5：重大事件推送 / 系统通知（规格 docs/specs/update-feed-design.md §5.3） -->
+    <string name="label_update_events_push">Уведомления о важных событиях</string>
+    <string name="note_update_events_push">Уведомлять о важных событиях</string>
+    <string name="update_notice_title">Доступна новая версия Beta</string>
+    <string name="update_notice_body">%1$s (код версии %2$d) готова к установке</string>
+    <string name="update_channel_updates_name">Обновления</string>
+    <string name="update_channel_updates_desc">Уведомления о новых версиях Beta</string>
+    <string name="update_channel_events_name">Важные события</string>
+    <string name="update_channel_events_desc">Уведомления о важных событиях Branchbase</string>
 </resources>
