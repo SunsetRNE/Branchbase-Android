@@ -2262,4 +2262,5 @@
     <string name="highlight_notice_silent_kept">El resaltado de sintaxis de %1$s falló. El resaltado de este lenguaje sigue activado; puedes desactivarlo en la lista de lenguajes.</string>
     <string name="highlight_notice_precache_closed">El caché previo del resaltado de sintaxis falló, por lo que se desactivó. Puedes volver a activarlo abajo.</string>
     <string name="highlight_notice_precache_kept">El caché previo del resaltado de sintaxis falló. Sigue activado; puedes desactivarlo abajo.</string>
+    <string name="markdown_preview_failed">No se pudo renderizar la vista previa</string>
 </resources>

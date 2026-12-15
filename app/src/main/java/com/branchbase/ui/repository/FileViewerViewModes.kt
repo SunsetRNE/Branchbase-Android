@@ -1,8 +1,5 @@
 package com.branchbase.ui.repository
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -87,41 +84,6 @@ private fun FileViewMode.icon(): ImageVector = when (this) {
 }
 
 /**
- * Markdown 预览正文：把 [parseMarkdownBlocks] 的结果按块喂进 `LazyColumn`。
- *
- * 与 Issue 评论的 [MarkdownBody] 是同一套块渲染（[MarkdownBlock]），区别只在容器：
- * 评论正文短，一列画完；README 可能很长，按块懒加载才只组合看得见的那些。
- *
- * [linkBase] 的 `basePath` 由调用方给成**这个文件所在的目录**，相对链接才落到对的地方。
- */
-@Composable
-fun FileViewerMarkdownBody(
-    source: String,
-    linkBase: MarkdownLinkBase?,
-    onLinkClick: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-) {
-    val blocks = remember(source) { parseMarkdownBlocks(source) }
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        itemsIndexed(blocks, key = { index, _ -> index }) { index, block ->
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                MarkdownBlock(
-                    block = block,
-                    index = index,
-                    linkBase = linkBase,
-                    onLinkClick = onLinkClick,
-                )
-            }
-        }
-    }
-}
-
-/**
  * 纯文本只读正文：**比例字体 + 自动换行 + 不带行号**（versionCode 602）。
  *
  * 与代码视图的差别是看得见的：代码是「等宽 + 行号 + 横向滚动」的灰面，这里是白底上的一段正文。
@@ -134,7 +96,7 @@ fun FileViewerMarkdownBody(
 fun FileViewerPlainBody(
     content: String,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp),
 ) {
     val lines = remember(content) { content.lines() }
     LazyColumn(modifier, contentPadding = contentPadding) {

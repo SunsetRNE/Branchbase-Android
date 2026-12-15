@@ -39,6 +39,7 @@ import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
+import com.branchbase.core.AccountStore
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.optNonNullString
 import com.branchbase.editor.BranchbaseCodeEditor
@@ -121,6 +122,8 @@ fun FileViewerScreen(
     newFile: Boolean = false,
     /** 新文件真正落定（提交成功）之后回调宿主：代码页据此刷新，多出来的这一条要出现在列表里。 */
     onCreated: (String) -> Unit = {},
+    /** Markdown 预览里点了仓库里的另一个文件（路径 + 行号锚点）：宿主把本页换成那个文件。 */
+    onOpenFile: (String, String?) -> Unit = { _, _ -> },
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -195,6 +198,45 @@ fun FileViewerScreen(
         mutableStateOf(
             if (newFile) runCatching { draftFileOf(context, owner, repo, path).takeIf { it.exists() }?.readText() }.getOrNull().orEmpty()
             else "",
+        )
+    }
+
+    // Markdown 预览的渲染结果（GitHub /markdown）：按内容记一份，切走再切回来不必重新请求
+    var previewHtml by remember { mutableStateOf<String?>(null) }
+    var previewFor by remember { mutableStateOf<String?>(null) }
+    val previewSource = if (editing) draft else content
+    val login = remember { AccountStore.currentLogin(context) }
+    val openMarkdownLink: (Destination) -> Unit = { dest ->
+        when (dest.type) {
+            // 查看态点仓库里的文件：就地换成本页的另一个文件；编辑态有草稿，走了会丢 —— 改开浏览器
+            "blob" -> dest.path?.let { target ->
+                if (editing) openInBrowser(context, "https://$host/$owner/$repo/blob/$ref/$target")
+                else onOpenFile(target, dest.lines)
+            }
+            "repo" -> dest.owner?.let { o -> dest.repo?.let { r -> onOpenRepo(o, r) } }
+            "tree" -> openInBrowser(context, "https://$host/$owner/$repo/tree/${dest.branch ?: ref}/${dest.path.orEmpty()}")
+            "issue" -> dest.number?.let { openInBrowser(context, "https://$host/$owner/$repo/issues/$it") }
+            "pull" -> dest.number?.let { openInBrowser(context, "https://$host/$owner/$repo/pull/$it") }
+            "commit" -> dest.sha?.let { openInBrowser(context, "https://$host/$owner/$repo/commit/$it") }
+            "user" -> dest.login?.let { openInBrowser(context, "https://$host/$it") }
+            "external" -> dest.url.takeIf { it.isNotBlank() }?.let { openInBrowser(context, it) }
+            else -> Unit // 页内锚点与认不出来的链接：不做任何事
+        }
+    }
+    val markdownPreview: @Composable (Modifier) -> Unit = { previewModifier ->
+        FileViewerMarkdownPreview(
+            source = previewSource,
+            host = host,
+            token = token,
+            owner = owner,
+            repo = repo,
+            branch = ref,
+            login = login,
+            onLinkClick = openMarkdownLink,
+            cachedHtml = previewHtml.takeIf { previewFor == previewSource },
+            onRendered = { previewHtml = it; previewFor = previewSource },
+            modifier = previewModifier,
+            bottomInset = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current),
         )
     }
     /**
@@ -828,13 +870,6 @@ fun FileViewerScreen(
     val ready = !loading && error == null
     val pageSurface = if (ready && viewMode != FileViewMode.CODE) Primer.BackgroundPrimary else codeSurface
     val editorSurface = if (viewMode == FileViewMode.PLAIN) Primer.BackgroundPrimary else codeSurface
-    val markdownLinkBase = MarkdownLinkBase(
-        host = "https://$host",
-        owner = owner,
-        repo = repo,
-        basePath = path.substringBeforeLast('/', ""),
-    )
-    val openLink: (String) -> Unit = { url -> if (isSafeExternalUrl(url)) openInBrowser(context, url) }
     val bottomInset = PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current))
     val canUseSoraReadOnly = highlightLines == null && content.length <= SORA_READONLY_MAX_CHARS
 
@@ -917,13 +952,7 @@ fun FileViewerScreen(
                 )
                 if (viewMode == FileViewMode.MARKDOWN) {
                     // 预览的是**草稿**（所见即所得的预览）
-                    FileViewerMarkdownBody(
-                        source = draft,
-                        linkBase = markdownLinkBase,
-                        onLinkClick = openLink,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = bottomInset,
-                    )
+                    markdownPreview(Modifier.fillMaxSize())
                 }
             }
             val keyboard = LocalSoftwareKeyboardController.current
@@ -931,13 +960,7 @@ fun FileViewerScreen(
                 if (viewMode == FileViewMode.MARKDOWN) keyboard?.hide()
             }
         } else if (ready && viewMode == FileViewMode.MARKDOWN) {
-            FileViewerMarkdownBody(
-                source = content,
-                linkBase = markdownLinkBase,
-                onLinkClick = openLink,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = bottomInset,
-            )
+            markdownPreview(Modifier.weight(1f).fillMaxWidth())
         } else if (ready && viewMode == FileViewMode.PLAIN) {
             FileViewerPlainBody(
                 content = content,

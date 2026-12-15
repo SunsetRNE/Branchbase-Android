@@ -2210,4 +2210,5 @@
     <string name="highlight_notice_silent_kept">%1$s 的語法高亮出錯。該語言的高亮仍然開著，可在語言列表裡關閉。</string>
     <string name="highlight_notice_precache_closed">語法高亮預快取出錯，已自動關閉預快取。可在下方重新開啟。</string>
     <string name="highlight_notice_precache_kept">語法高亮預快取出錯。預快取仍然開著，可在下方關閉。</string>
+    <string name="markdown_preview_failed">預覽渲染失敗</string>
 </resources>

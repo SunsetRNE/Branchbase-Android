@@ -19,6 +19,7 @@ import org.junit.Test
 class FileViewerViewModesTest {
 
     private val viewerPath = "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt"
+    private val previewPath = "src/main/java/com/branchbase/ui/repository/FileViewerMarkdownPreview.kt"
 
     private fun source(path: String): String {
         val file = File(path)
@@ -63,9 +64,27 @@ class FileViewerViewModesTest {
     @Test
     fun `文件页接上轨道卡与 Markdown 预览`() {
         val text = source(viewerPath)
-        listOf("FileViewModeTrack(", "FileViewerMarkdownBody(", "MarkdownLinkBase(").forEach {
+        listOf("FileViewModeTrack(", "FileViewerMarkdownPreview(").forEach {
             assertTrue("文件页漏接了 $it", text.contains(it))
         }
+    }
+
+    @Test
+    fun `Markdown 预览走的是 README 渲染器`() {
+        // 601–603 用的评论渲染器没有图片与表格，README 的徽章行与表格会原样漏出标记（真机所见）。
+        // 预览必须走仓库首页 README 的那一套：GitHub /markdown → HTML → WebView。
+        val preview = source(previewPath)
+        listOf("markdownToHtml(", "ReadmeWebView(").forEach {
+            assertTrue("预览漏接了 $it", preview.contains(it))
+        }
+        assertFalse(
+            "文件页不该再拿评论渲染器当预览",
+            source(viewerPath).contains("FileViewerMarkdownBody(") || source(viewerPath).contains("MarkdownLinkBase("),
+        )
+        assertFalse(
+            "模块的评论渲染器不该留着为文件页预览拆出来的 MarkdownBlock",
+            source("../feature-browse/src/main/java/com/branchbase/ui/repository/MarkdownBody.kt").contains("fun MarkdownBlock("),
+        )
     }
 
     @Test
@@ -94,15 +113,9 @@ class FileViewerViewModesTest {
 
     @Test
     fun `编辑态下的预览读的是草稿`() {
-        val text = source(viewerPath)
-        // 编辑态一支（预览叠在编辑器上）读草稿，查看态一支读原文
         assertTrue(
             "编辑态切到 Markdown 时预览的应是草稿（不是原文）",
-            Regex("""FileViewerMarkdownBody\(\s*source = draft,""").containsMatchIn(text),
-        )
-        assertTrue(
-            "查看态的预览读的是原文",
-            Regex("""FileViewerMarkdownBody\(\s*source = content,""").containsMatchIn(text),
+            Regex("""val previewSource = if \(editing\) draft else content""").containsMatchIn(source(viewerPath)),
         )
     }
 

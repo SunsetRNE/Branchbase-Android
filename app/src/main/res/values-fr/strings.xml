@@ -2262,4 +2262,5 @@
     <string name="highlight_notice_silent_kept">La coloration syntaxique de %1$s a échoué. La coloration de ce langage reste activée ; vous pouvez la désactiver dans la liste des langages.</string>
     <string name="highlight_notice_precache_closed">Le pré-cache de la coloration syntaxique a échoué ; il a donc été désactivé. Vous pouvez le réactiver ci-dessous.</string>
     <string name="highlight_notice_precache_kept">Le pré-cache de la coloration syntaxique a échoué. Il reste activé ; vous pouvez le désactiver ci-dessous.</string>
+    <string name="markdown_preview_failed">Échec du rendu de l\'aperçu</string>
 </resources>

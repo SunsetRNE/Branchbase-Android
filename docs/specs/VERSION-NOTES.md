@@ -155,6 +155,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    Markdown 预览复用 Issue 评论的块渲染（`:feature-browse` 的 `MarkdownBlock`，从 `MarkdownBody` 拆出），按块喂进 `LazyColumn`；
    相对链接按**文件所在目录**解析（`MarkdownLinkBase` 新增 `basePath`），`docs/guide.md` 里的 `../README.md` 落到 `docs/README.md`；
    链接一律走系统浏览器（经 `isSafeExternalUrl` 守卫），页内锚点不可点。
+   （**604 起这一段的预览改走了仓库首页 README 的渲染器**：`MarkdownBlock` 与 `MarkdownLinkBase.basePath` 已撤回，见 ④。）
    文案：`view_mode_markdown`（`translatable="false"`）/ `view_mode_code` / `view_mode_plain_text`，10 份语言。
    钉子：`FileViewerViewModesTest`（段数纯函数 3 例 + 壳接线 4 例）；`MarkdownBodyTest` 补「相对链接按文件所在目录解析」。
    验证：`:app:testStandardDebugUnitTest` 1701 条 0 失败 1 skipped；`:feature-browse:testDebugUnitTest` 176 条 0 失败；`check-i18n.py --min-coverage 100` 通过。
@@ -194,6 +195,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `assembleStandardDebug` 通过（APK 36.66 → 37.14 MB，约 +483 KB，其中 23 个语法 358 KB）。
    未做：真机验收（高亮实际着色的样子、Sora 的运行行为都还没有在设备上看过）；带行锚点打开的代码视图仍无高亮（Sora 没有画行背景的公开接口）；
    Android 10 及以下不做闪退归因（`ApplicationExitInfo` 要 API 30）。
+
+④ **Markdown 预览改走仓库首页 README 的渲染器**（2026-12-16，versionCode 604，用户反馈「这不太对吧？」并附真机截图：README 的徽章行与表格原样漏出标记）：
+   `versionCode` 603 → 604。
+   为什么：601–603 的预览用的是 Issue 评论的块渲染（`MarkdownBody`），它只保留评论里用得到的块（段落 / 标题 / 列表 / 引用 / 代码块 / 分隔线），
+   没有图片与表格，`[![徽章](图)](链接)`、`` [`文件`](路径) `` 这类行内写法也解析不出来 —— 拿它预览 README，徽章行与表格会原样漏出标记。
+   改法：正文交给 GitHub 的 `POST /markdown`（GFM）渲染成 HTML，再由仓库首页 README 的 `ReadmeWebView` 画出来（`FileViewerMarkdownPreview`）——
+   徽章、表格、`<details>` 与首页看到的一致。
+   代价：预览要联网；渲染不出来时只给一行「预览渲染失败」，可以切到「代码」看原文。
+   链接：查看态点仓库里的文件，就地换成本页的另一个文件（带行号锚点，宿主 `onOpenFile`）；编辑态有草稿、走了会丢，改开浏览器；
+   其余（仓库 / 目录 / Issue / PR / 提交 / 用户 / 站外）开浏览器；页内锚点不做任何事。
+   缓存：渲染结果按正文记一份，切到别的视图再切回来不必重新请求；编辑态预览的仍是当前草稿。
+   撤回：`:feature-browse` 的 `MarkdownBody.kt` 与 `MarkdownBodyTest.kt` 回到 601 之前的样子。
+   文案：`markdown_preview_failed`，10 份语言。
+   钉子：`FileViewerViewModesTest` 改为钉 `FileViewerMarkdownPreview` + `markdownToHtml` / `ReadmeWebView`，并钉「文件页不再用评论渲染器」。
+   验证：`:app:testStandardDebugUnitTest` 1717 条 0 失败 1 skipped；`:feature-browse:testDebugUnitTest` 175 条 0 失败；`check-i18n.py --min-coverage 100` 通过。
+   未做：真机验收。
 
 ### 2.2.5
 
@@ -3836,7 +3853,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：603 → 424）
+## 三、`versionCode` 流水（当前：604 → 424）
+
+- **604**：**Markdown 预览改走仓库首页 README 的渲染器** —— 601–603 用 Issue 评论的块渲染预览 README，徽章行与表格会原样漏出标记（真机截图）；改为 `POST /markdown`（GFM）渲染成 HTML、由 `ReadmeWebView` 画出，徽章 / 表格 / `<details>` 与首页一致；代价是预览要联网，失败时给一行文案；查看态点仓库里的文件就地换页，编辑态改开浏览器；渲染结果按正文缓存；`:feature-browse` 的 `MarkdownBody` 回到 601 之前的样子。**只 +1**：不动 `versionName`。见 §二 2.2.7 ④。
 
 - **603**：**代码语法高亮** —— 23 个 TextMate 语法随 `:editor` 打包、按扩展名查表；只读代码视图也交给 Sora；颜色从 `CodeSyntax` 的五种令牌色拼出主题；语法在后台加载、失败只降级不崩（分词器兜 `Throwable`）；「Git 行为管理」页加三枚开关（预缓存 / 崩溃后自动关闭 / 崩溃警告弹窗，默认全开）与语种勾选列表；闪退开屏提示、后台静默崩溃进子页提示，同一类只弹一次。**只 +1**：不动 `versionName`。见 §二 2.2.7 ③。
 

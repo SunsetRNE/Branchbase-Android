@@ -2399,4 +2399,5 @@
     <string name="highlight_notice_silent_kept">%1$s 的语法高亮出错。该语种的高亮仍然开着，可在语种列表里关闭。</string>
     <string name="highlight_notice_precache_closed">语法高亮预缓存出错，已自动关闭预缓存。可在下方重新打开。</string>
     <string name="highlight_notice_precache_kept">语法高亮预缓存出错。预缓存仍然开着，可在下方关闭。</string>
+    <string name="markdown_preview_failed">预览渲染失败</string>
 </resources>

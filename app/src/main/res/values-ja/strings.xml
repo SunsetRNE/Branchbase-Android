@@ -2210,4 +2210,5 @@
     <string name="highlight_notice_silent_kept">%1$s の構文ハイライトでエラーが発生しました。この言語のハイライトはオンのままです。言語リストでオフにできます。</string>
     <string name="highlight_notice_precache_closed">構文ハイライトの事前キャッシュでエラーが発生したため、事前キャッシュを自動でオフにしました。下で再度オンにできます。</string>
     <string name="highlight_notice_precache_kept">構文ハイライトの事前キャッシュでエラーが発生しました。事前キャッシュはオンのままです。下でオフにできます。</string>
+    <string name="markdown_preview_failed">プレビューの描画に失敗しました</string>
 </resources>

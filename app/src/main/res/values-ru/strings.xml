@@ -2288,4 +2288,5 @@
     <string name="highlight_notice_silent_kept">Подсветка синтаксиса для %1$s завершилась ошибкой. Подсветка для этого языка остаётся включённой; отключить её можно в списке языков.</string>
     <string name="highlight_notice_precache_closed">Предварительный кэш подсветки синтаксиса завершился ошибкой, поэтому он отключён. Включить его снова можно ниже.</string>
     <string name="highlight_notice_precache_kept">Предварительный кэш подсветки синтаксиса завершился ошибкой. Он остаётся включённым; отключить его можно ниже.</string>
+    <string name="markdown_preview_failed">Не удалось отобразить предпросмотр</string>
 </resources>

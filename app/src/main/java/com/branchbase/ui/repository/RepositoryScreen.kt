@@ -1261,6 +1261,8 @@ fun RepositoryScreen(
                             newFile = newFilePath == file.first,
                             // 新文件真正落定（提交成功）之后才刷新代码页：列表要看到多出来的这一条
                             onCreated = { refreshTick++ },
+                            // Markdown 预览里点了仓库里的另一个文件：把本页换成它（带行号锚点）
+                            onOpenFile = { target, lines -> filePage = target to lines },
                             onBack = { filePage = null; newFilePath = null },
                         )
                     }
