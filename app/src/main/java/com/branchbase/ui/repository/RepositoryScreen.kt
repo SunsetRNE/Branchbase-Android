@@ -238,6 +238,30 @@ fun RepositoryScreen(
     // 代码页路径条零命中时点「创建」的那条**全新路径**（文件页据此直接进编辑态）。
     // 与 filePage 一起存：进程被杀后回来仍然是「尚未存在的新文件」，不会去远端白取一次 404。
     var newFilePath by rememberSaveable { mutableStateOf<String?>(null) }
+    // 文件页的后退栈（605）：Markdown 预览里点了仓库里的另一个文件（604）是**就地换页**，
+    // 换页前把当前这一页压栈；返回时先弹栈回到上一个文件，栈空了才退出文件页 ——
+    // 与网页端「后退回到上一个文件」一致。604 那版返回会直接退出文件页，等于跳一次就回不去。
+    var fileBackStack by rememberSaveable { mutableStateOf<List<Pair<String, String?>>>(emptyList()) }
+
+    /** 打开文件页：已经在文件页里（预览跳到另一个文件）就把当前这一页压栈；从别处进来则栈清空。 */
+    fun openFilePage(target: String, lines: String?) {
+        val current = filePage
+        fileBackStack = if (current != null) fileBackStack + current else emptyList()
+        filePage = target to lines
+    }
+
+    /** 离开文件页：有后退栈就回到上一个文件，没有才退出。 */
+    fun leaveFilePage() {
+        val previous = fileBackStack.lastOrNull()
+        if (previous != null) {
+            fileBackStack = fileBackStack.dropLast(1)
+            filePage = previous
+        } else {
+            filePage = null
+        }
+        // 回到的那一页若正是刚创建的新文件：它已经落定，按普通文件对待
+        newFilePath = null
+    }
     var issuePage by rememberSaveable { mutableStateOf(initial?.issueNumber) }
     var pullPage by rememberSaveable { mutableStateOf(initial?.pullNumber) }
     var commitPage by rememberSaveable { mutableStateOf(initial?.commitSha) }
@@ -651,7 +675,7 @@ fun RepositoryScreen(
             },
             onOpenFile = {
                 workflowAction = null
-                if (acting.path.isNotBlank()) filePage = acting.path to null
+                if (acting.path.isNotBlank()) openFilePage(acting.path, null)
             },
             onOpenBrowser = {
                 workflowAction = null
@@ -829,7 +853,7 @@ fun RepositoryScreen(
                     is RepoRoute.ReleaseEdit -> showReleaseEdit = false
                     is RepoRoute.People -> peoplePage = null
                     RepoRoute.Contributors -> contributorsPage = false
-                    is RepoRoute.File -> { filePage = null; newFilePath = null }
+                    is RepoRoute.File -> leaveFilePage()
                     is RepoRoute.Issue -> issuePage = null
                     is RepoRoute.Pull -> pullPage = null
                     is RepoRoute.Commit -> commitPage = null
@@ -923,7 +947,7 @@ fun RepositoryScreen(
                             onBack = { comparePair = null },
                             onOpenFile = { p ->
                                 comparePair = null
-                                filePage = p to null
+                                openFilePage(p, null)
                             },
                         )
                     }
@@ -1261,9 +1285,9 @@ fun RepositoryScreen(
                             newFile = newFilePath == file.first,
                             // 新文件真正落定（提交成功）之后才刷新代码页：列表要看到多出来的这一条
                             onCreated = { refreshTick++ },
-                            // Markdown 预览里点了仓库里的另一个文件：把本页换成它（带行号锚点）
-                            onOpenFile = { target, lines -> filePage = target to lines },
-                            onBack = { filePage = null; newFilePath = null },
+                            // Markdown 预览里点了仓库里的另一个文件：把本页换成它（带行号锚点），当前页进后退栈
+                            onOpenFile = { target, lines -> openFilePage(target, lines) },
+                            onBack = { leaveFilePage() },
                         )
                     }
 

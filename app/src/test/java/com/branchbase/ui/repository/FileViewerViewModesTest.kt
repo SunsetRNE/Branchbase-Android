@@ -20,6 +20,7 @@ class FileViewerViewModesTest {
 
     private val viewerPath = "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt"
     private val previewPath = "src/main/java/com/branchbase/ui/repository/FileViewerMarkdownPreview.kt"
+    private val screenPath = "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt"
 
     private fun source(path: String): String {
         val file = File(path)
@@ -131,6 +132,29 @@ class FileViewerViewModesTest {
             "预览期间编辑器应被隐藏（alpha 0）并设为只读",
             Regex("""alpha\(if \(viewMode == FileViewMode\.MARKDOWN\) 0f else 1f\)""").containsMatchIn(text) &&
                 Regex("""readOnly = viewMode == FileViewMode\.MARKDOWN""").containsMatchIn(text),
+        )
+    }
+
+    // ───────────────── 预览跳转的后退栈（versionCode 605） ─────────────────
+
+    @Test
+    fun `预览里跳到另一个文件后返回先回到上一个文件`() {
+        // 604 的跳转是就地换页且返回直接退出文件页：跳一次就回不去。605 起返回先弹栈。
+        val text = source(screenPath)
+        assertTrue(
+            "预览里的跳转要走压栈",
+            text.contains("onOpenFile = { target, lines -> openFilePage(target, lines) }"),
+        )
+        assertTrue("系统返回键要先弹栈", text.contains("is RepoRoute.File -> leaveFilePage()"))
+        assertTrue("顶栏的返回也要先弹栈", text.contains("onBack = { leaveFilePage() }"))
+        assertTrue(
+            "弹栈回到上一个文件",
+            Regex("""fileBackStack\.lastOrNull\(\)[\s\S]{0,200}?filePage = previous""").containsMatchIn(text),
+        )
+        assertTrue(
+            "从别处重新进来时栈清空",
+            Regex("""val current = filePage\s+fileBackStack = if \(current != null\) fileBackStack \+ current else emptyList\(\)""")
+                .containsMatchIn(text),
         )
     }
 

@@ -212,6 +212,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1717 条 0 失败 1 skipped；`:feature-browse:testDebugUnitTest` 175 条 0 失败；`check-i18n.py --min-coverage 100` 通过。
    未做：真机验收。
 
+⑤ **文件页后退栈：预览里跳到另一个文件后，返回回到上一个文件**（2026-12-16，versionCode 605，用户裁决「1+2+4+5，各算一个提交」）：
+   `versionCode` 604 → 605。
+   为什么：604 的预览里点仓库内的文件是**就地换页**，返回却直接退出文件页 —— 跳一次就回不去（网页端是后退回到上一个文件）。
+   改法：仓库页给文件页加一条后退栈（`fileBackStack`），跳转前把当前页压栈；系统返回键与顶栏返回都先弹栈回到上一个文件，栈空了才退出。
+   从别处重新进入文件页时栈清空；回到的那一页若正是刚创建的新文件，按普通文件对待。
+   钉子：`FileViewerViewModesTest` 补「预览里跳到另一个文件后返回先回到上一个文件」。
+   验证：`:app:testStandardDebugUnitTest` 1718 条 0 失败 1 skipped。
+   未做：真机验收；返回后落在上一个文件的默认视图与顶部（606 起连视图与位置一起恢复）。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -3853,7 +3862,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：604 → 424）
+## 三、`versionCode` 流水（当前：605 → 424）
+
+- **605**：**文件页后退栈** —— Markdown 预览里点仓库内的文件是就地换页（604），返回却直接退出文件页；仓库页加一条后退栈，跳转前压栈、返回先弹栈回到上一个文件，栈空了才退出，从别处重新进来时清空。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑤。
 
 - **604**：**Markdown 预览改走仓库首页 README 的渲染器** —— 601–603 用 Issue 评论的块渲染预览 README，徽章行与表格会原样漏出标记（真机截图）；改为 `POST /markdown`（GFM）渲染成 HTML、由 `ReadmeWebView` 画出，徽章 / 表格 / `<details>` 与首页一致；代价是预览要联网，失败时给一行文案；查看态点仓库里的文件就地换页，编辑态改开浏览器；渲染结果按正文缓存；`:feature-browse` 的 `MarkdownBody` 回到 601 之前的样子。**只 +1**：不动 `versionName`。见 §二 2.2.7 ④。
 
