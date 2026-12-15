@@ -271,7 +271,6 @@
     <string name="rail_images_count">%1$s images on this page</string>
     <string name="rail_shards_pending">%1$s segments queued</string>
     <string name="rail_a11y_translation_failed">Side rail: translation failed</string>
-    <string name="rail_settings_title">Side rail</string>
     <string name="rail_expand">Expand the side rail</string>
     <!-- 484: per-level handle labels (collapsed uses rail_expand), dimmed reasons, status overlay action -->
     <string name="rail_handle_collapse">Collapse the side rail</string>

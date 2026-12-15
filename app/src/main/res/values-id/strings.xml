@@ -249,7 +249,6 @@
     <string name="rail_images_count">%1$s gambar di halaman ini</string>
     <string name="rail_shards_pending">%1$s segmen menunggu</string>
     <string name="rail_a11y_translation_failed">Bilah samping: terjemahan gagal</string>
-    <string name="rail_settings_title">Bilah samping</string>
     <string name="rail_expand">Buka bilah samping</string>
     <string name="rail_handle_collapse">Tutup bilah samping</string>
     <string name="rail_handle_close_sheet">Tutup halaman komponen</string>

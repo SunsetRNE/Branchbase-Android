@@ -138,7 +138,20 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.2.3）
+## 二、`versionName` 条目（当前：2.2.4）
+
+### 2.2.4
+
+测试版：「侧边工作栏」设置页删除，停靠边并入「Git 行为管理」页，页面正式更名（versionCode 597 起）。
+
+① **「侧边工作栏」设置页删除**（2026-12-15，versionCode 597，用户裁决「移除侧边工作栏与相应的页面」「仅设置页和相应的子页，这一点理解正确」「批准提交推送，测试版本 2.2.4」）：
+   `versionName` 2.2.3 → **2.2.4**、`versionCode` 596 → 597。
+   设置主页的「侧边工作栏」入口行、`SubPage.SideRail` 路由与层级登记、`SideRailScreen.kt`（整页只有「停靠边」一项）
+   和 10 份语言里的 `rail_settings_title` 一并删除。
+   侧栏本体不动：`:ui-kit` 的 `rail` 包、根层 `SideRailHost`、翻译 / Git 两个宿主、握柄拖动换边与落盘键 `side_rail_dock` 全部照旧。
+   597 与 598 之间「停靠边」在界面上没有入口（握柄拖动不受影响）；598 把它并入「提交模式」页。
+   钉子：`SettingsSpecTest` 的设置树清单去掉 `SideRailScreen.kt`；`docs/specs/side-rail-design.md` §4.4 / §4.11 的换边出口改写。
+   验证：`:app:testStandardDebugUnitTest` 1682 条 0 失败 1 skipped。
 
 ### 2.2.3
 
@@ -3721,7 +3734,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：596 → 424）
+## 三、`versionCode` 流水（当前：597 → 424）
+
+- **597**：**「侧边工作栏」设置页删除** —— 设置主页的入口行、`SubPage.SideRail` 路由与 `SideRailScreen.kt` 一并删除（整页只有「停靠边」一项），10 份语言的 `rail_settings_title` 同步删除；侧栏本体、握柄拖动换边与 `side_rail_dock` 落盘键不动。`versionName` 2.2.3 → **2.2.4**（用户裁决「批准提交推送，测试版本 2.2.4」）。见 §二 2.2.4 ①。
 
 - **596**：**消息列表「平铺」改为完全平铺** —— 平铺模式下每条通知独立成卡，不再把相邻的 CI 通知折成「×N / 连续失败 / 展开其余 N 次」（标题为原始标题）；按仓库分组 / 按主题合并 / 两级折叠三种模式照旧折叠。`versionName` 2.2.2 → **2.2.3**（用户裁决「批准提交推送，测试版 2.2.3」）。见 §二 2.2.3 ①。
 

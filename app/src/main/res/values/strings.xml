@@ -280,7 +280,6 @@
     <string name="rail_images_count">本页图片 %1$s 张</string>
     <string name="rail_shards_pending">待译 %1$s 段</string>
     <string name="rail_a11y_translation_failed">侧边工作栏：翻译失败</string>
-    <string name="rail_settings_title">侧边工作栏</string>
     <string name="rail_expand">展开侧栏</string>
     <!-- 484：握柄逐档返回的读屏名（收起态用 rail_expand）+ 置灰原因与状态浮层的主动作 -->
     <string name="rail_handle_collapse">收起侧栏</string>

@@ -249,7 +249,6 @@
     <string name="rail_images_count">%1$s صورة في هذه الصفحة</string>
     <string name="rail_shards_pending">%1$s مقطع بانتظار الترجمة</string>
     <string name="rail_a11y_translation_failed">الشريط الجانبي: فشل الترجمة</string>
-    <string name="rail_settings_title">الشريط الجانبي</string>
     <string name="rail_expand">توسيع الشريط الجانبي</string>
     <string name="rail_handle_collapse">طي الشريط الجانبي</string>
     <string name="rail_handle_close_sheet">إغلاق صفحة الأدوات</string>

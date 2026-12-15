@@ -249,7 +249,6 @@
     <string name="rail_images_count">이 페이지 이미지 %1$s장</string>
     <string name="rail_shards_pending">번역 대기 %1$s개 문단</string>
     <string name="rail_a11y_translation_failed">옆 작업 표시줄: 번역 실패</string>
-    <string name="rail_settings_title">옆 작업 표시줄</string>
     <string name="rail_expand">옆 표시줄 펼치기</string>
     <string name="rail_handle_collapse">옆 표시줄 접기</string>
     <string name="rail_handle_close_sheet">구성 요소 페이지 닫기</string>

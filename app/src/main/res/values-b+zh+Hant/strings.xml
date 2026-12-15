@@ -249,7 +249,6 @@
     <string name="rail_images_count">本頁圖片 %1$s 張</string>
     <string name="rail_shards_pending">待譯 %1$s 段</string>
     <string name="rail_a11y_translation_failed">側邊工作列：翻譯失敗</string>
-    <string name="rail_settings_title">側邊工作列</string>
     <string name="rail_expand">展開側欄</string>
     <string name="rail_handle_collapse">收起側欄</string>
     <string name="rail_handle_close_sheet">關閉元件頁</string>

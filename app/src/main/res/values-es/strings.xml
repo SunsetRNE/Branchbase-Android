@@ -249,7 +249,6 @@
     <string name="rail_images_count">%1$s imágenes en esta página</string>
     <string name="rail_shards_pending">%1$s segmentos pendientes</string>
     <string name="rail_a11y_translation_failed">Barra lateral: error de traducción</string>
-    <string name="rail_settings_title">Barra lateral</string>
     <string name="rail_expand">Desplegar la barra lateral</string>
     <string name="rail_handle_collapse">Contraer la barra lateral</string>
     <string name="rail_handle_close_sheet">Cerrar el panel</string>

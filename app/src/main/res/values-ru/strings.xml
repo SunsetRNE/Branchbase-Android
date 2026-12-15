@@ -249,7 +249,6 @@
     <string name="rail_images_count">Изображений на странице: %1$s</string>
     <string name="rail_shards_pending">Ожидают перевода: %1$s сегм.</string>
     <string name="rail_a11y_translation_failed">Боковая панель: ошибка перевода</string>
-    <string name="rail_settings_title">Боковая панель</string>
     <string name="rail_expand">Развернуть панель</string>
     <string name="rail_handle_collapse">Свернуть панель</string>
     <string name="rail_handle_close_sheet">Закрыть панель</string>

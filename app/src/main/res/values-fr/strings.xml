@@ -249,7 +249,6 @@
     <string name="rail_images_count">%1$s images sur cette page</string>
     <string name="rail_shards_pending">%1$s segments en attente</string>
     <string name="rail_a11y_translation_failed">Barre latérale : échec de la traduction</string>
-    <string name="rail_settings_title">Barre latérale</string>
     <string name="rail_expand">Déployer la barre latérale</string>
     <string name="rail_handle_collapse">Replier la barre latérale</string>
     <string name="rail_handle_close_sheet">Fermer le panneau</string>

@@ -249,7 +249,6 @@
     <string name="rail_images_count">このページの画像 %1$s 枚</string>
     <string name="rail_shards_pending">翻訳待ち %1$s 段落</string>
     <string name="rail_a11y_translation_failed">側面ワークバー：翻訳に失敗しました</string>
-    <string name="rail_settings_title">側面ワークバー</string>
     <string name="rail_expand">サイドバーを展開</string>
     <string name="rail_handle_collapse">サイドバーを折りたたむ</string>
     <string name="rail_handle_close_sheet">コンポーネントページを閉じる</string>
