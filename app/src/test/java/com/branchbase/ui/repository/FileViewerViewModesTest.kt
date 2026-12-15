@@ -158,6 +158,48 @@ class FileViewerViewModesTest {
         )
     }
 
+    // ───────────────── 纯文本的悬挂缩进（versionCode 607） ─────────────────
+
+    @Test
+    fun `列表项与引用的标记被认出来`() {
+        assertEquals("- ", hangingPrefix("- 基线见 `docs/specs/ui-design.md`"))
+        assertEquals("* ", hangingPrefix("* x"))
+        assertEquals("+ ", hangingPrefix("+ x"))
+        assertEquals("1. ", hangingPrefix("1. x"))
+        assertEquals("12) ", hangingPrefix("12) x"))
+        assertEquals("- [ ] ", hangingPrefix("- [ ] 待办"))
+        assertEquals("- [x] ", hangingPrefix("- [x] 已办"))
+        assertEquals("  - ", hangingPrefix("  - 嵌套"))
+        assertEquals("> ", hangingPrefix("> 引用"))
+        assertEquals(">", hangingPrefix(">no space"))
+        assertEquals(">> ", hangingPrefix(">> 套两层"))
+        assertEquals("> - ", hangingPrefix("> - 引用里的列表"))
+        assertEquals("    ", hangingPrefix("    缩进的正文"))
+    }
+
+    @Test
+    fun `不是标记的不缩进`() {
+        listOf(
+            "基线见 `docs`",
+            "---",
+            "***",
+            "# 标题",
+            "-item",
+            "1.no space",
+            "1000000000. 十位数不是有序列表",
+            "",
+        ).forEach { assertEquals("「$it」不该有标记", "", hangingPrefix(it)) }
+    }
+
+    @Test
+    fun `纯文本正文按标记做悬挂缩进`() {
+        val plain = source("src/main/java/com/branchbase/ui/repository/FileViewerViewModes.kt")
+            .substringAfter("fun FileViewerPlainBody(")
+        assertTrue("续行缩进要用 TextIndent", plain.contains("style = TextStyle(textIndent = TextIndent(firstLine = 0.sp, restLine = restIndent))"))
+        assertTrue("缩进量按标记实际宽度量", plain.contains("measurer.measure(AnnotatedString(prefix)"))
+        assertTrue("标记宽度要带主题字体", plain.contains("LocalTextStyle.current.merge("))
+    }
+
     // ───────────────── 三段视图的位置对齐（versionCode 606） ─────────────────
 
     @Test
