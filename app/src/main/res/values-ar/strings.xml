@@ -2341,4 +2341,5 @@
     <string name="highlight_notice_precache_closed">فشل التخزين المسبق لتمييز الصياغة، لذا أُوقف التخزين المسبق. يمكنك إعادة تشغيله أدناه.</string>
     <string name="highlight_notice_precache_kept">فشل التخزين المسبق لتمييز الصياغة. التخزين المسبق لا يزال يعمل؛ يمكنك إيقافه أدناه.</string>
     <string name="markdown_preview_failed">تعذّر عرض المعاينة</string>
+    <string name="markdown_outline">جدول المحتويات</string>
 </resources>

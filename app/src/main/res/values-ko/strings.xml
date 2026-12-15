@@ -2211,4 +2211,5 @@
     <string name="highlight_notice_precache_closed">구문 강조 사전 캐시에서 오류가 발생하여 사전 캐시를 자동으로 껐습니다. 아래에서 다시 켤 수 있습니다.</string>
     <string name="highlight_notice_precache_kept">구문 강조 사전 캐시에서 오류가 발생했습니다. 사전 캐시는 계속 켜져 있습니다. 아래에서 끌 수 있습니다.</string>
     <string name="markdown_preview_failed">미리보기를 렌더링하지 못했습니다</string>
+    <string name="markdown_outline">목차</string>
 </resources>

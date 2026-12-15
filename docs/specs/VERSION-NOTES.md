@@ -246,6 +246,20 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1727 条 0 失败 1 skipped。
    未做：真机验收。
 
+⑧ **预览的目录：长 README 可以跳章节**（2026-12-16，versionCode 608，用户裁决「1+2+4+5，各算一个提交」）：
+   `versionCode` 607 → 608。
+   为什么：网页端在标签右侧有大纲入口，长 README 可以跳章节；应用里只能一直滚。
+   改法：预览停在 Markdown 段、且正文至少有两个小标题时，顶栏（编辑 / 保存旁边）多一枚目录按钮；
+   点开是底部面板，标题按层级缩进，点一条跳过去并收起。
+   标题从渲染后的页面里读：文档就绪后经页面脚本读出 `h1`–`h4`（五、六级不收，最多 200 条）；
+   跳转时**现量**目标的位置 —— 上面的图片加载完会把内容撑高。
+   `:feature-browse` 的 `ReadmeViewHolder` 新增 `evaluateJavascript`、渲染器新增 `onDocumentReady`（都带默认值，5 处既有调用点一行未改）；
+   读不出来就当作没有目录，不让页面出错。
+   文案：`markdown_outline`，10 份语言。
+   钉子：`FileViewerViewModesTest` 补目录解析 2 例与接线 1 例；`:feature-browse` 新增 `ReadmeOutlineBridgeTest` 1 例。
+   验证：`:app:testStandardDebugUnitTest` 1730 条 0 失败 1 skipped；`:feature-browse:testDebugUnitTest` 176 条 0 失败；`check-i18n.py --min-coverage 100` 通过。
+   未做：真机验收。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -3887,7 +3901,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：607 → 424）
+## 三、`versionCode` 流水（当前：608 → 424）
+
+- **608**：**预览的目录** —— 网页端有大纲入口可以跳章节，应用里长 README 只能一直滚；预览停在 Markdown 段且正文至少有两个小标题时，顶栏多一枚目录按钮，点开底部面板按层级列出 `h1`–`h4`，点一条跳过去并收起（跳转时现量目标位置）；`:feature-browse` 新增 `evaluateJavascript` 与 `onDocumentReady` 两个出口。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑧。
 
 - **607**：**纯文本的悬挂缩进** —— 纯文本视图里列表项与引用折行后，续行与下一条左边对齐、条目边界认不出来；现在认出列表项 / 引用行首的标记（缩进 + `>` + 列表符号 + 任务勾选框），续行缩进到标记之后，缩进量按标记实际宽度量，文本内容不改。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑦。
 

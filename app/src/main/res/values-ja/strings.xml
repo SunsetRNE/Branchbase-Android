@@ -2211,4 +2211,5 @@
     <string name="highlight_notice_precache_closed">構文ハイライトの事前キャッシュでエラーが発生したため、事前キャッシュを自動でオフにしました。下で再度オンにできます。</string>
     <string name="highlight_notice_precache_kept">構文ハイライトの事前キャッシュでエラーが発生しました。事前キャッシュはオンのままです。下でオフにできます。</string>
     <string name="markdown_preview_failed">プレビューの描画に失敗しました</string>
+    <string name="markdown_outline">目次</string>
 </resources>

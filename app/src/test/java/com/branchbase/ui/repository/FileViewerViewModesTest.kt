@@ -135,6 +135,49 @@ class FileViewerViewModesTest {
         )
     }
 
+    // ───────────────── 预览的目录（versionCode 608） ─────────────────
+
+    @Test
+    fun `目录从脚本结果里解析出来`() {
+        // evaluateJavascript 把 JS 字符串包成 JSON 字符串字面量；五级及更深的标题不收
+        val raw = "\"[[0,1,\\\"Branchbase\\\"],[2,2,\\\"安装\\\"],[3,5,\\\"太深\\\"]]\""
+        assertEquals(listOf(OutlineHeading(0, 1, "Branchbase"), OutlineHeading(2, 2, "安装")), parseOutline(raw))
+    }
+
+    @Test
+    fun `目录结果形状不对就当作没有`() {
+        listOf(
+            null,
+            "null",
+            "",
+            "\"\"",
+            "\"not json\"",
+            "\"[1,2]\"",
+            "\"[[\\\"x\\\",2,\\\"t\\\"]]\"",
+            "\"[[0,0,\\\"\\\"]]\"",
+        ).forEach { assertEquals("「$it」不该解析出目录", emptyList<OutlineHeading>(), parseOutline(it)) }
+    }
+
+    @Test
+    fun `目录的入口、面板与跳转都接上了`() {
+        val text = source(viewerPath)
+        listOf(
+            "onOutline = { outline = it }",
+            "jumpTo = outlineJump",
+            "onJumped = { outlineJump = null }",
+            "FileViewerOutlineSheet(",
+            "BranchbaseIcons.Filled.Menu",
+            "R.string.markdown_outline",
+            "outline.size >= 2",
+            // 换文件时清空：上一个文件的小标题不该出现在新文件上
+            "var outline by remember(path) { mutableStateOf<List<OutlineHeading>>(emptyList()) }",
+        ).forEach { assertTrue("文件页漏接了 $it", text.contains(it)) }
+        val preview = source(previewPath)
+        listOf("onDocumentReady = { readyCount++ }", "evaluateJavascript(OUTLINE_LIST_JS)", "outlineTopJs(target.index)").forEach {
+            assertTrue("预览漏接了 $it", preview.contains(it))
+        }
+    }
+
     // ───────────────── 预览跳转的后退栈（versionCode 605） ─────────────────
 
     @Test

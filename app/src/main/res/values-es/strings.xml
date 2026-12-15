@@ -2263,4 +2263,5 @@
     <string name="highlight_notice_precache_closed">El caché previo del resaltado de sintaxis falló, por lo que se desactivó. Puedes volver a activarlo abajo.</string>
     <string name="highlight_notice_precache_kept">El caché previo del resaltado de sintaxis falló. Sigue activado; puedes desactivarlo abajo.</string>
     <string name="markdown_preview_failed">No se pudo renderizar la vista previa</string>
+    <string name="markdown_outline">Índice</string>
 </resources>

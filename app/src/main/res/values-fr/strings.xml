@@ -2263,4 +2263,5 @@
     <string name="highlight_notice_precache_closed">Le pré-cache de la coloration syntaxique a échoué ; il a donc été désactivé. Vous pouvez le réactiver ci-dessous.</string>
     <string name="highlight_notice_precache_kept">Le pré-cache de la coloration syntaxique a échoué. Il reste activé ; vous pouvez le désactiver ci-dessous.</string>
     <string name="markdown_preview_failed">Échec du rendu de l\'aperçu</string>
+    <string name="markdown_outline">Sommaire</string>
 </resources>

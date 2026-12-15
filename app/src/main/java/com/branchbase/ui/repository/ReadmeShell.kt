@@ -73,6 +73,8 @@ fun ReadmeWebView(
      * 带默认值的 `pageKey` 方法（`TranslateBubbleSession`），既有签名一个字没动。
      */
     pageKey: String? = null,
+    /** 文档装载完成（主线程）：页面据此读正文里的小标题等。 */
+    onDocumentReady: () -> Unit = {},
 ) {
     // 侧栏宿主是 CompositionLocal（MainActivity 建、SideRailHost 渲染），按组合取值；
     // Context 只用来读翻译设置，取 applicationContext 免得跟着页面泄漏
@@ -98,6 +100,7 @@ fun ReadmeWebView(
         holder = holder,
         services = AppBrowseServices,
         enhancements = enhancements,
+        onDocumentReady = onDocumentReady,
     )
 }
 

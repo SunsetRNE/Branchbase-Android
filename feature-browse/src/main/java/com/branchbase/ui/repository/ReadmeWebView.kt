@@ -235,6 +235,22 @@ class ReadmeViewHolder(
         webView = null
         loadedKey = null
     }
+
+    /**
+     * 在这个持有者的 WebView 上执行一段脚本，结果经 [onResult] 回来（主线程）。
+     *
+     * 结果是 `evaluateJavascript` 的原样返回值：JS 字符串带一层 JSON 引号与转义，数字不带，
+     * `null` / 还没有 WebView / 执行失败时是 `null`。页面拿它读正文里的小标题、量某个元素的纵向位置（目录）。
+     */
+    fun evaluateJavascript(script: String, onResult: (String?) -> Unit) {
+        val view = webView
+        if (view == null) {
+            onResult(null)
+            return
+        }
+        runCatching { view.evaluateJavascript(script) { result -> onResult(result) } }
+            .onFailure { onResult(null) }
+    }
 }
 
 /**
@@ -291,9 +307,15 @@ fun ReadmeWebView(
      * 可选增强（翻译 / 看图）；lite 传 `null` —— 翻译关闭、图片点击退化成外开浏览器。
      */
     enhancements: BrowseEnhancements? = null,
+    /**
+     * 文档装载完成（每次重新 `loadDataWithBaseURL` 之后一次，主线程）。
+     * 页面据此经 [ReadmeViewHolder.evaluateJavascript] 读正文里的小标题等 —— 模块自己不需要知道页面要读什么。
+     */
+    onDocumentReady: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val currentOnLinkClick by rememberUpdatedState(onLinkClick)
+    val currentOnDocumentReady by rememberUpdatedState(onDocumentReady)
     // 高度：有持有者时它是**跨回收保留**的（「跳回顶部」的根因就是它被重置成 1dp）。
     // 1dp 起步：WebView 视口为 0 时也能加载并测量，测量结果到达后立即撑开
     var ownHeight by remember { mutableStateOf(1.dp) }
@@ -592,6 +614,7 @@ fun ReadmeWebView(
             },
             // 页面加载完成：脚本这时才在，补发一次可见区间（首帧那次它还收不到）
             onPageFinished = { pushViewport(true) },
+            onDocumentReady = { currentOnDocumentReady() },
         )
         // 复用的 WebView 上已经是这一篇 → 一个字都不用重来。
         // 这一句就是「往下翻到底、再往回翻，自述文件不会重建」的全部实现。
@@ -1509,6 +1532,8 @@ private class ReadmeWebViewClient(
     private val onHeightMeasured: (Int) -> Unit,
     /** 页面加载完成（572：补发一次原生可见区间）。 */
     private val onPageFinished: () -> Unit = {},
+    /** 文档装载完成（608：页面据此读正文里的小标题等）。 */
+    private val onDocumentReady: () -> Unit = {},
 ) : WebViewClient() {
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -1522,6 +1547,7 @@ private class ReadmeWebViewClient(
         measureHeight(view)
         view.postDelayed({ measureHeight(view) }, 800)
         onPageFinished()
+        onDocumentReady()
     }
 
     /**

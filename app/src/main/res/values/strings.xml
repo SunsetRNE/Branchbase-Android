@@ -2400,4 +2400,5 @@
     <string name="highlight_notice_precache_closed">语法高亮预缓存出错，已自动关闭预缓存。可在下方重新打开。</string>
     <string name="highlight_notice_precache_kept">语法高亮预缓存出错。预缓存仍然开着，可在下方关闭。</string>
     <string name="markdown_preview_failed">预览渲染失败</string>
+    <string name="markdown_outline">目录</string>
 </resources>

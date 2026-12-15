@@ -2211,4 +2211,5 @@
     <string name="highlight_notice_precache_closed">Singgahan awal penyorotan sintaks gagal, jadi singgahan awal dimatikan. Anda dapat menyalakannya lagi di bawah.</string>
     <string name="highlight_notice_precache_kept">Singgahan awal penyorotan sintaks gagal. Singgahan awal masih menyala; Anda dapat mematikannya di bawah.</string>
     <string name="markdown_preview_failed">Pratinjau gagal dirender</string>
+    <string name="markdown_outline">Daftar isi</string>
 </resources>

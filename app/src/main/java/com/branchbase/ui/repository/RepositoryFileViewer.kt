@@ -3,7 +3,11 @@ package com.branchbase.ui.repository
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -256,6 +260,14 @@ fun FileViewerScreen(
         viewMode = next
     }
 
+    // ── 预览的目录（608）────────────────────────────────────────────────────
+    //
+    // 小标题由预览在文档就绪后读出；点目录里的一条只是把「跳到哪」交给预览去执行。
+    // 换文件时清空：上一个文件的小标题不该出现在新文件上。
+    var outline by remember(path) { mutableStateOf<List<OutlineHeading>>(emptyList()) }
+    var showOutline by remember { mutableStateOf(false) }
+    var outlineJump by remember { mutableStateOf<OutlineHeading?>(null) }
+
     val openMarkdownLink: (Destination) -> Unit = { dest ->
         when (dest.type) {
             // 查看态点仓库里的文件：就地换成本页的另一个文件；编辑态有草稿，走了会丢 —— 改开浏览器
@@ -289,6 +301,9 @@ fun FileViewerScreen(
             bottomInset = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current),
             scrollState = previewScroll,
             holder = previewHolder,
+            onOutline = { outline = it },
+            jumpTo = outlineJump,
+            onJumped = { outlineJump = null },
         )
         // 切回预览：把锚点那一行换算成滚动比例。WebView 的高度要等正文量完才有，没量完时 maxValue 是 0
         LaunchedEffect(syncTick) {
@@ -891,6 +906,17 @@ fun FileViewerScreen(
 
     // 侧栏的返回键由**根层宿主**消费（`railBack`：子页 → 组件页 → 展开 → 收起）；
     // 本页只消费自己的两层：决策页（覆盖在正文之上）与编辑态。
+    if (showOutline) {
+        FileViewerOutlineSheet(
+            headings = outline,
+            onPick = { heading ->
+                showOutline = false
+                outlineJump = heading
+            },
+            onDismiss = { showOutline = false },
+        )
+    }
+
     PageBackHandler(page != FilePage.None || editing) {
         if (page != FilePage.None) page = FilePage.None else requestExitEdit()
     }
@@ -959,17 +985,27 @@ fun FileViewerScreen(
             }) else {
                 null
             },
-            actions = if (editing) ({
-                // D-v：编辑态只有「保存」一个出口（顶栏右上），底部整块下线
-                Text(
-                    stringResource(R.string.action_save),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (submitting) Primer.TextTertiary else Primer.Blue500,
-                    modifier = Modifier.clickable(enabled = !submitting) { openCommitPage() },
-                )
-            }) else {
-                null
+            actions = {
+                // 预览的目录入口（608）：至少两个小标题才给 —— 只有标题、没有目录的短文不值得多一个按钮
+                if (viewMode == FileViewMode.MARKDOWN && outline.size >= 2) {
+                    Icon(
+                        imageVector = BranchbaseIcons.Filled.Menu,
+                        contentDescription = stringResource(R.string.markdown_outline),
+                        tint = Primer.TextSecondary,
+                        modifier = Modifier.size(22.dp).clickable { showOutline = true },
+                    )
+                    Spacer(Modifier.width(14.dp))
+                }
+                if (editing) {
+                    // D-v：编辑态只有「保存」一个出口（顶栏右上），底部整块下线
+                    Text(
+                        stringResource(R.string.action_save),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (submitting) Primer.TextTertiary else Primer.Blue500,
+                        modifier = Modifier.clickable(enabled = !submitting) { openCommitPage() },
+                    )
+                }
             },
         )
 
