@@ -456,8 +456,14 @@ fun ProfileScreen(
                             title = login,
                             onBack = onBack,
                             backLabel = stringResource(R.string.action_back),
-                            // 登出：右上角的浮层图标卡（与返回卡同一套卡面），不再住在 More 面板里
-                            actions = { ProfileLogoutButton(onClick = { confirmLogout = true }) },
+                            // 项目 / 登出：右上角的浮层图标卡（与返回卡同一套卡面），不再住在 More 面板里
+                            actions = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    ProfileProjectsButton(onClick = { openSubPage(SubPage.Projects) })
+                                    Spacer(Modifier.width(PageHeaderGap))
+                                    ProfileLogoutButton(onClick = { confirmLogout = true })
+                                }
+                            },
                         )
 
                         // 内容（随底部气泡导航栏切换，weight 占据剩余空间）。
@@ -3632,11 +3638,14 @@ private fun EventRow(e: ActivityEvent, onClick: () -> Unit) {
  * More 气泡里的条目（顺序即菜单顺序）。
  *
  * 色彩按用途取 `Primer` 池的语义角色，并各配一枚同色 12% 的图标底：
- * 项目 = `Purple500`、任务 = `Blue500`、设置 = `IconPrimary`。
+ * 任务 = `Blue500`、设置 = `IconPrimary`。
  * 视觉与按钮渲染来自共用的 [MoreBubbleHandle]，这里只声明「有哪些项、点了去哪」。
  *
  * 登出**不在这里**：它已挪到个人主页右上角的浮层图标卡（[ProfileLogoutButton]）——
  * 面板里全是「去哪」，登出是「离开」，混在一份目录里既不好找也容易误触。
+ *
+ * 项目原先也在这里，现已挪到右上角的浮层图标卡（[ProfileProjectsButton]）：
+ * 面板要先把 ⋮ 点开才看得见，而它是和「仓库 / 动态」同级的去处，够得着就该直接够着。
  *
  * 星标原先也在这里（独立整页 `StarsScreen`），现已并进主界面「仓库」Tab 的顶栏
  * （[RepoSourceHeader]）：它是同一套仓库列表的另一份数据，不该另开一页。
@@ -3644,9 +3653,6 @@ private fun EventRow(e: ActivityEvent, onClick: () -> Unit) {
 private fun profileMoreItems(
     onNavigate: (SubPage) -> Unit,
 ): List<MoreBubbleItem> = listOf(
-    MoreBubbleItem(R.string.nav_projects, BranchbaseIcons.Filled.Dashboard, TintRole.DONE) {
-        onNavigate(SubPage.Projects)
-    },
     MoreBubbleItem(R.string.nav_tasks, BranchbaseIcons.Filled.Timeline, TintRole.ACCENT) {
         onNavigate(SubPage.Tasks)
     },
@@ -3654,6 +3660,57 @@ private fun profileMoreItems(
         onNavigate(SubPage.Settings)
     },
 )
+
+/**
+ * 个人主页右上角的「项目」浮层图标卡。
+ *
+ * 与登出卡是**同一套卡面**（[FloatCardRowHeight] 32dp 正方形 / [FloatCardShape] 9dp /
+ * [CardShadowLevel.Subtle]），图标沿用 More 面板里的紫色 `Dashboard`（[TintRole.DONE]）——
+ * 换了位置不该换脸，用户在面板里认的是这枚紫色图标。
+ *
+ * 长按出提示气泡「项目」：图标没有文字，光看一枚紫色图标不一定知道它开的是哪一页；
+ * 按住只出提示、不触发动作（`FloatingCardButton` 的 `hint` 语义）。
+ */
+@Composable
+private fun ProfileProjectsButton(onClick: () -> Unit) {
+    ProfileTopIconCard(
+        icon = BranchbaseIcons.Filled.Dashboard,
+        tint = TintRole.DONE,
+        labelRes = R.string.nav_projects,
+        onClick = onClick,
+    )
+}
+
+/**
+ * 顶栏右侧的图标卡（与返回卡同一套卡面）：同色图标 + 长按提示。
+ *
+ * 抽出这一份是为了让「项目」「任务」两枚卡不会各抄一遍 `FloatingCardButton` 的参数 ——
+ * 卡面尺寸 / 圆角 / 阴影 / 图标边长只有一处，改一处两枚卡一起变。
+ */
+@Composable
+private fun ProfileTopIconCard(
+    icon: ImageVector,
+    tint: TintRole,
+    @StringRes labelRes: Int,
+    onClick: () -> Unit,
+) {
+    val label = stringResource(labelRes)
+    FloatingCardButton(
+        onClick = onClick,
+        modifier = Modifier.size(FloatCardRowHeight),
+        shape = FloatCardShape,
+        level = CardShadowLevel.Subtle,
+        contentPadding = PaddingValues(0.dp),
+        hint = label,
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = tint.color(),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
 
 /**
  * 个人主页右上角的「登出」浮层图标卡。

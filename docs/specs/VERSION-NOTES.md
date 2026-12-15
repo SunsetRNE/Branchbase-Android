@@ -138,7 +138,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.2.0）
+## 二、`versionName` 条目（当前：2.2.1）
+
+### 2.2.1
+
+测试版：个人页「更多」面板拆解 —— 项目、任务挪到顶栏右上角图标卡，设置转成底栏 Tab（versionCode 592 起）。
+
+① **「项目」从 More 面板挪到顶栏右上角图标卡**（2026-12-15，versionCode 592，用户裁决「批准动手修改并编译一版，测试发版 2.2.1」）：
+   `versionName` 2.2.0 → **2.2.1**、`versionCode` 591 → 592。
+   项目页原先要先点开 ⋮ 才看得见入口；现在它是顶栏右侧的一枚浮层图标卡 —— 与登出卡同一套卡面
+   （[FloatCardRowHeight] 32dp 正方形 / [FloatCardShape] 9dp / `CardShadowLevel.Subtle`），排在登出卡左边，
+   图标沿用面板里的紫色 `Dashboard`（`TintRole.DONE`）：换了位置不该换脸，用户在面板里认的就是这枚紫色图标。
+   长按出提示气泡「项目」，按住只出提示、不触发动作（`FloatingCardButton` 的 `hint` 语义）。
+   More 面板里这一项删除 —— 同一个去处不许有两个入口（面板 + 顶栏）。
+   两枚卡的卡面参数收进一份 `ProfileTopIconCard`，项目 / 任务不会各抄一遍。
+   钉子：新增 `ProfileTopCardsWiringTest`（卡在顶栏 actions 槽且排在登出左边 / 带 hint / 不在面板里）；
+   `ProfileLogoutWiringTest` 的位置钉子改成按花括号配平取 actions 整段 —— 顶栏右侧不止一枚卡之后，
+   写死 `actions = { ProfileLogoutButton(` 这个前缀会假红。
 
 ### 2.2.0
 
@@ -3645,7 +3661,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：591 → 424）
+## 三、`versionCode` 流水（当前：592 → 424）
+
+- **592**：**「项目」挪到顶栏右上角图标卡** —— 个人页 More 面板里的项目项删除，改为顶栏右侧的浮层图标卡（与登出卡同一套卡面、紫色 `Dashboard`、长按提示「项目」），排在登出卡左边。`versionName` 2.2.0 → **2.2.1**（用户裁决「测试发版 2.2.1」）。见 §二 2.2.1 ①。
 
 - **591**：**「星标」并进「仓库」Tab，顶栏「一明一阴影」翻转互换** —— More 气泡里的星标入口与 `StarsScreen` 整页删除，星标成为主界面「仓库」Tab 的另一份列表来源（`GET /user/starred`，懒加载、走 `PageCache`、失败与空态分开）；顶栏两枚卡点一下翻转着互换身份（大标题 ⇄ 阴影卡）。**只 +1**：不动 `versionName`。见 §二 2.2.0 ④。
 

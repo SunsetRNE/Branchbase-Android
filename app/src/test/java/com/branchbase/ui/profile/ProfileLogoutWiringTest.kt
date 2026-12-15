@@ -35,6 +35,30 @@ class ProfileLogoutWiringTest {
         return src.substring(start, src.indexOf("\n}\n", start))
     }
 
+    /**
+     * `anchor` 之后到**配平**的右花括号为止的那一段（锚点末尾的 `{` 算第一个）。
+     *
+     * 顶栏右侧现在不止登出一枚卡（项目 / 任务排在它前面），写死「actions = { ProfileLogoutButton(」
+     * 会在每次加卡时假红；按花括号配平取整段，位置这条钉子的本意不变 —— 卡在 actions 槽里。
+     */
+    private fun blockAfter(src: String, anchor: String): String {
+        val start = src.indexOf(anchor)
+        assertTrue("找不到 $anchor（锚点写歪了）", start >= 0)
+        var depth = 0
+        var i = start + anchor.length - 1
+        while (i < src.length) {
+            when (src[i]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return src.substring(start, i + 1)
+                }
+            }
+            i++
+        }
+        throw AssertionError("$anchor 没有配平的右花括号")
+    }
+
     // ── ① 位置：顶栏右侧动作 ─────────────────────────────────────────────
 
     @Test
@@ -42,7 +66,7 @@ class ProfileLogoutWiringTest {
         val src = source(profilePath)
         assertTrue(
             "登出卡必须接在 PageHeaderCards 的 actions 槽（右上角），不是别处",
-            src.contains("actions = { ProfileLogoutButton("),
+            blockAfter(src, "actions = {").contains("ProfileLogoutButton("),
         )
         assertFalse(
             "登出又回到 More 面板的条目里：面板是「去哪」的目录，登出是「离开」",
