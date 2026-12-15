@@ -83,6 +83,8 @@ import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.TintChip
+import com.branchbase.uikit.TrackSegment
+import com.branchbase.uikit.TrackSwitchCard
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
@@ -161,7 +163,8 @@ private const val LOG_ENTER_STAGGER_ROWS = 12
  * | 浮层卡（`cardSurface` / `FloatingCardButton`） | 三个动作卡、搜索卡、每条日志、抽屉每一行 |
  * | 三语义图标（`TintChip` + `TintRole`） | 「筛选 / 搜索 / 导出」三张动作卡，三种角色色 |
  * | 抽屉（`CardDrawer`） | 「筛选」抽屉：重置 / 完成都在标题行 |
- * | 弹簧动画分段控件（`CardSegments`） | 时间流 / 原始日志；抽屉里 分类 / 级别 / 模块 tag |
+ * | 弹簧动画分段控件（`CardSegments`） | 抽屉里 分类 / 级别 / 模块 tag |
+ * | 分段切换轨道卡（`TrackSwitchCard`） | 顶栏右上角的时间流 / 原始日志 |
  * | 抽屉列表浮层卡（`DrawerOptionRow`） | 分类、级别、tag 的选项行 |
  * | `AnimatedVisibility` 逐项进出场 | 日志流每一行：错峰淡入 + 展开；过滤时逐行收起淡出 |
  *
@@ -169,8 +172,8 @@ private const val LOG_ENTER_STAGGER_ROWS = 12
  *
  * 旧版：顶栏（导出 / 清空两颗文字按钮）+ 48dp 搜索框一行 + 级别下拉 + 过滤方块
  * + 33dp 徽章行 + 42dp 双档切换 = 约 200dp 才看到第一条日志，而且颜色全部写死成深色。
- * 现在：标题行（日志 + 总数胶囊）+ 34dp 三动作卡 + 36dp 分段控件 ≈ 130dp 进列表；
- * 搜索按需展开（`AnimatedVisibility`），类别 / 级别 / tag 三个维度收进抽屉。
+ * 现在：标题行（日志 + 总数胶囊）+ 34dp 三动作卡 + 8dp 留白就进列表；双档切换住在顶栏右上角、
+ * 不占正文高度；搜索按需展开（`AnimatedVisibility`），类别 / 级别 / tag 三个维度收进抽屉。
  *
  * 颜色一律走 `Primer` / `TintRole` 角色（浅色 / 深色都成立），不再写死 `0xFF161B22` 那一套。
  */
@@ -289,6 +292,20 @@ fun LogScreen(onBack: () -> Unit) {
                     modifier = Modifier.clip(CircleShape).background(Primer.Gray150).padding(horizontal = 7.dp, vertical = 2.dp),
                 )
             },
+            // 双档切换住在顶栏右上角：轨道卡钉右缘、宽度只占它需要的（中间槽把标题卡右侧的空位给它，
+            // 放不下时文案自己省略，不会去挤标题卡）。
+            center = {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    TrackSwitchCard(
+                        segments = listOf(
+                            TrackSegment(stringResource(R.string.label_timeline), BranchbaseIcons.Filled.Timeline),
+                            TrackSegment(stringResource(R.string.label_raw_log), BranchbaseIcons.Filled.Article),
+                        ),
+                        selectedIndex = mode.ordinal,
+                        onSelect = { mode = LogMode.entries[it] },
+                    )
+                }
+            },
         )
 
         // 三语义图标动作条：筛选 / 搜索 / 导出（与消息页的「筛选 / 刷新 / 已读」同构）
@@ -343,16 +360,6 @@ fun LogScreen(onBack: () -> Unit) {
         }
 
         Spacer(Modifier.height(if (searchOpen) 2.dp else 8.dp))
-
-        // 双档：弹簧动画分段控件（选中胶囊弹簧滑动）
-        CardSegments(
-            labels = listOf(stringResource(R.string.label_timeline), stringResource(R.string.label_raw_log)),
-            selectedIndex = mode.ordinal,
-            onSelect = { mode = LogMode.entries[it] },
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-
-        Spacer(Modifier.height(8.dp))
 
         when (mode) {
             LogMode.STREAM -> StreamList(
