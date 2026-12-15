@@ -391,7 +391,7 @@
     <string name="label_system_notifications">System notifications</string>
     <string name="nav_account">Account</string>
     <string name="label_current">Current</string>
-    <string name="nav_commit_mode">Commit mode</string>
+    <string name="nav_commit_mode">Git behavior management</string>
     <string name="error_save_failed">Save failed: %1$s</string>
     <string name="label_location">Location</string>
     <string name="state_saving">Saving…</string>

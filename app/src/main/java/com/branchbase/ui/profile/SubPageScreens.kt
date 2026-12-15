@@ -195,7 +195,7 @@ enum class SubPage(val label: String) {
     Translate("沉浸式翻译"),
     Tasks("任务"),
     Accounts("账号"),
-    CommitMode("提交模式"),
+    CommitMode("Git 行为管理"),
     GitProxy("Git 代理"),
     RepoCredentials("仓库凭据"),
     Language("语言"),

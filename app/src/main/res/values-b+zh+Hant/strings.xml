@@ -369,7 +369,7 @@
     <string name="label_system_notifications">系統通知</string>
     <string name="nav_account">帳號</string>
     <string name="label_current">目前</string>
-    <string name="nav_commit_mode">提交模式</string>
+    <string name="nav_commit_mode">Git 行為管理</string>
     <string name="error_save_failed">儲存失敗：%1$s</string>
     <string name="label_location">位置</string>
     <string name="state_saving">儲存中…</string>

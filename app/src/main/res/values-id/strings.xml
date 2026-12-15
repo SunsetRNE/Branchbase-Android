@@ -369,7 +369,7 @@
     <string name="label_system_notifications">Notifikasi sistem</string>
     <string name="nav_account">Akun</string>
     <string name="label_current">Saat ini</string>
-    <string name="nav_commit_mode">Mode komit</string>
+    <string name="nav_commit_mode">Kelola perilaku Git</string>
     <string name="error_save_failed">Gagal menyimpan: %1$s</string>
     <string name="label_location">Lokasi</string>
     <string name="state_saving">Menyimpan…</string>

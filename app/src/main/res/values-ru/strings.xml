@@ -369,7 +369,7 @@
     <string name="label_system_notifications">Системные уведомления</string>
     <string name="nav_account">Аккаунт</string>
     <string name="label_current">Текущий</string>
-    <string name="nav_commit_mode">Режим коммитов</string>
+    <string name="nav_commit_mode">Управление поведением Git</string>
     <string name="error_save_failed">Ошибка сохранения: %1$s</string>
     <string name="label_location">Расположение</string>
     <string name="state_saving">Сохранение…</string>

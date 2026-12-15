@@ -166,6 +166,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    钉子：新增 `RailDockRowWiringTest`（位置 / 轨道卡与图标 / 同一份读写 / 旧入口不许长回来 / 两枚图标逐节点镜像）。
    验证：`:app:testStandardDebugUnitTest` 1687 条 0 失败 1 skipped（新增 `RailDockRowWiringTest` 5 例）；`check-i18n.py --min-coverage 100` 通过。
 
+③ **「提交模式」正式更名「Git 行为管理」**（2026-12-15，versionCode 599，用户裁决「『正式更名』是入口行、页面标题和 10 份语言都改成『Git 行为管理』」）：
+   `versionName` 不动（2.2.4）、`versionCode` 598 → 599。
+   `nav_commit_mode` 在 10 份语言里改成「Git 行为管理」（简中 / 繁中「Git 行為管理」/ en `Git behavior management` / ja `Git 動作管理` / ko `Git 동작 관리` /
+   fr `Gestion du comportement Git` / es `Gestión del comportamiento de Git` / ru `Управление поведением Git` / ar `إدارة سلوك Git` / id `Kelola perilaku Git`）。
+   这一份文案同时是设置主页的入口行、页面标题，以及分支对比页「0 文件」空态里那枚去提交模式页的入口 —— 三处一起改名。
+   页内把「提交模式」当**概念**用的文案不动（说明抽屉标题「提交模式说明」、徽标读屏名「当前提交模式：X」、状态牌「切换提交模式」、
+   引导页「选择提交模式」、提示「提交模式已改为…」）—— 用户口径是「入口行、页面标题、10 份语言」，这一板块后续整体重绘。
+   日志：`SubPage.CommitMode` 的 label 与进页日志改成「Git 行为管理」。
+   文档：`settings-design.md` §3.2 / §3.3 的页面名、`side-rail-design.md` §4.4 / §4.11 的换边出口路径同步。
+   验证：`:app:testStandardDebugUnitTest` 1687 条 0 失败 1 skipped；`check-i18n.py --min-coverage 100` 通过。
+
 ### 2.2.3
 
 测试版：消息列表「平铺」改为完全平铺 —— 每条通知独立成卡，不再折叠 CI 通知（versionCode 596 起）。
@@ -3747,7 +3758,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：598 → 424）
+## 三、`versionCode` 流水（当前：599 → 424）
+
+- **599**：**「提交模式」正式更名「Git 行为管理」** —— `nav_commit_mode` 在 10 份语言里改名，设置主页入口行、页面标题与分支对比页空态的入口一并跟着换；页内把「提交模式」当概念用的文案不动（该板块后续重绘）。**只 +1**：不动 `versionName`。见 §二 2.2.4 ③。
 
 - **598**：**停靠边并入提交模式页** —— 三张模式卡下面多一张单独浮层卡，一行「侧边轨道默认停靠位置」，开关是灰底轨道 + 滑动白卡，两段各带贴左 / 贴右图标（自绘，10 份语言同步改名）；读写与握柄换边同一份（`side_rail_dock`），TalkBack 下仍是换边唯一的非手势出口。**只 +1**：不动 `versionName`。见 §二 2.2.4 ②。
 

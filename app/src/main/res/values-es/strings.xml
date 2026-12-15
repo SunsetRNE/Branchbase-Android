@@ -369,7 +369,7 @@
     <string name="label_system_notifications">Notificaciones del sistema</string>
     <string name="nav_account">Cuenta</string>
     <string name="label_current">Actual</string>
-    <string name="nav_commit_mode">Modo de commit</string>
+    <string name="nav_commit_mode">Gestión del comportamiento de Git</string>
     <string name="error_save_failed">Error al guardar: %1$s</string>
     <string name="label_location">Ubicación</string>
     <string name="state_saving">Guardando…</string>

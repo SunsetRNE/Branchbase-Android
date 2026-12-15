@@ -369,7 +369,7 @@
     <string name="label_system_notifications">시스템 알림</string>
     <string name="nav_account">계정</string>
     <string name="label_current">현재</string>
-    <string name="nav_commit_mode">커밋 모드</string>
+    <string name="nav_commit_mode">Git 동작 관리</string>
     <string name="error_save_failed">저장 실패: %1$s</string>
     <string name="label_location">위치</string>
     <string name="state_saving">저장 중…</string>

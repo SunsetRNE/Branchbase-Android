@@ -369,7 +369,7 @@
     <string name="label_system_notifications">システム通知</string>
     <string name="nav_account">アカウント</string>
     <string name="label_current">現在</string>
-    <string name="nav_commit_mode">コミットモード</string>
+    <string name="nav_commit_mode">Git 動作管理</string>
     <string name="error_save_failed">保存に失敗しました：%1$s</string>
     <string name="label_location">場所</string>
     <string name="state_saving">保存中…</string>

@@ -402,7 +402,7 @@
     <string name="label_system_notifications">系统通知</string>
     <string name="nav_account">账号</string>
     <string name="label_current">当前</string>
-    <string name="nav_commit_mode">提交模式</string>
+    <string name="nav_commit_mode">Git 行为管理</string>
     <string name="error_save_failed">保存失败：%1$s</string>
     <string name="label_location">位置</string>
     <string name="state_saving">保存中…</string>

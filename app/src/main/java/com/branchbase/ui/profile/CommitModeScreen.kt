@@ -533,5 +533,5 @@ private fun CommitModeSheet(
 /** 进入页面的日志（保持与其它子页一致的行为）。 */
 @Composable
 private fun LaunchedEffectOnce() {
-    androidx.compose.runtime.LaunchedEffect(Unit) { Logger.ui("进入提交模式页", "Compose") }
+    androidx.compose.runtime.LaunchedEffect(Unit) { Logger.ui("进入 Git 行为管理页", "Compose") }
 }

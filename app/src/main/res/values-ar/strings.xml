@@ -369,7 +369,7 @@
     <string name="label_system_notifications">إشعارات النظام</string>
     <string name="nav_account">الحساب</string>
     <string name="label_current">الحالي</string>
-    <string name="nav_commit_mode">وضع الإيداع</string>
+    <string name="nav_commit_mode">إدارة سلوك Git</string>
     <string name="error_save_failed">فشل الحفظ: %1$s</string>
     <string name="label_location">الموقع</string>
     <string name="state_saving">جارٍ الحفظ…</string>
