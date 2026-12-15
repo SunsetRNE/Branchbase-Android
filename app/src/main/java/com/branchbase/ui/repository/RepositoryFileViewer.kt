@@ -26,8 +26,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -40,6 +42,7 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.optNonNullString
 import com.branchbase.editor.BranchbaseCodeEditor
+import com.branchbase.editor.EditorAppearance
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
 import com.branchbase.ui.decision.DraftInfo
@@ -784,12 +787,26 @@ fun FileViewerScreen(
         }
     }
 
+    // 底色跟着选项走：代码是灰面（CodeSyntax.CodeBg），Markdown 与纯文本是白面（602）
+    val codeSurface = CodeSyntax.CodeBg
+    val ready = !loading && error == null
+    val pageSurface = if (ready && viewMode != FileViewMode.CODE) Primer.BackgroundPrimary else codeSurface
+    val editorSurface = if (viewMode == FileViewMode.PLAIN) Primer.BackgroundPrimary else codeSurface
+    val markdownLinkBase = MarkdownLinkBase(
+        host = "https://$host",
+        owner = owner,
+        repo = repo,
+        basePath = path.substringBeforeLast('/', ""),
+    )
+    val openLink: (String) -> Unit = { url -> if (isSafeExternalUrl(url)) openInBrowser(context, url) }
+    val bottomInset = PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current))
+
     Box(Modifier.fillMaxSize()) {
 
     Column(
         Modifier
             .fillMaxSize()
-            .background(CodeSyntax.CodeBg)
+            .background(pageSurface)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
@@ -826,7 +843,7 @@ fun FileViewerScreen(
         )
 
         // 视图轨道：加载中 / 出错时没有可切换的正文，不画
-        if (!loading && error == null) {
+        if (ready) {
             FileViewModeTrack(
                 modes = viewModes,
                 selected = viewMode,
@@ -834,55 +851,69 @@ fun FileViewerScreen(
             )
         }
 
-        when {
-            editing && viewMode != FileViewMode.MARKDOWN -> {
-                // 编辑模式
-                // 正文区用 :editor 模块的代码编辑器（等宽 + 行号 + 无边框），底色与只读预览
-                // 同一块（CodeSyntax.CodeBg）—— 切换「查看 ↔ 编辑」时不会闪出一块异色区域。
-                // 以前这里是一个 OutlinedTextField：四周一圈方框、没有行号，比只读预览还难看。
-                // weight(1f)：根 Column 里已有头部 Row 作为兄弟节点
-                Column(Modifier.weight(1f).fillMaxWidth()) {
-                    BranchbaseCodeEditor(
-                        text = draft,
-                        onTextChange = { draft = it },
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()
-                        darkTheme = LocalIsDarkTheme.current,
-                        backgroundColor = CodeSyntax.CodeBg.toArgb(),
-                        // 只有「恢复草稿 / 放弃草稿回到原文」会 +1（见 draftRevision 的注释）
-                        textRevision = draftRevision,
+        if (editing) {
+            // 编辑模式
+            // 正文区用 :editor 模块的代码编辑器（无边框；代码排版等宽 + 行号，纯文本排版比例字体 + 换行），
+            // 底色与同一段的只读正文同一块面 —— 切换「查看 ↔ 编辑」时不会闪出一块异色区域。
+            // 以前这里是一个 OutlinedTextField：四周一圈方框、没有行号，比只读预览还难看。
+            //
+            // 编辑器**始终留在组合里**：切到 Markdown 预览时只是被盖住（alpha 0、只读），
+            // 切回来光标与撤销历史还在（方案 A）。预览期间收起键盘。
+            // weight(1f)：根 Column 里已有头部 Row 作为兄弟节点
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                BranchbaseCodeEditor(
+                    text = draft,
+                    onTextChange = { draft = it },
+                    modifier = Modifier.fillMaxSize().alpha(if (viewMode == FileViewMode.MARKDOWN) 0f else 1f),
+                    appearance = if (viewMode == FileViewMode.PLAIN) EditorAppearance.PLAIN else EditorAppearance.CODE,
+                    // 预览期间不让它接输入法：不可编辑的编辑器不建输入连接，键盘就不会自己弹回来
+                    readOnly = viewMode == FileViewMode.MARKDOWN,
+                    // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()
+                    darkTheme = LocalIsDarkTheme.current,
+                    backgroundColor = editorSurface.toArgb(),
+                    // 只有「恢复草稿 / 放弃草稿回到原文」会 +1（见 draftRevision 的注释）
+                    textRevision = draftRevision,
+                )
+                if (viewMode == FileViewMode.MARKDOWN) {
+                    // 预览的是**草稿**（所见即所得的预览）
+                    FileViewerMarkdownBody(
+                        source = draft,
+                        linkBase = markdownLinkBase,
+                        onLinkClick = openLink,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = bottomInset,
                     )
                 }
             }
-
-            viewMode == FileViewMode.MARKDOWN && !loading && error == null -> {
-                // Markdown 预览：编辑态下预览的是**草稿**（所见即所得的预览），查看态下是原文
-                FileViewerMarkdownBody(
-                    source = if (editing) draft else content,
-                    linkBase = MarkdownLinkBase(
-                        host = "https://$host",
-                        owner = owner,
-                        repo = repo,
-                        basePath = path.substringBeforeLast('/', ""),
-                    ),
-                    onLinkClick = { url -> if (isSafeExternalUrl(url)) openInBrowser(context, url) },
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current)),
-                )
+            val keyboard = LocalSoftwareKeyboardController.current
+            LaunchedEffect(viewMode) {
+                if (viewMode == FileViewMode.MARKDOWN) keyboard?.hide()
             }
-
-            else -> {
-                // 只读正文（转圈 / 失败文案 / 代码行列表）在 :feature-browse 的 FileViewerReadOnly.kt。
-                // 模块用裸 LazyColumn —— 「给悬浮底栏留白」由壳算好传进去（口径同 BranchbaseLazyColumn 的默认值）。
-                FileViewerReadOnlyBody(
-                    content = content,
-                    loading = loading,
-                    error = error,
-                    highlightLines = highlightLines,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current)),
-                )
-            }
+        } else if (ready && viewMode == FileViewMode.MARKDOWN) {
+            FileViewerMarkdownBody(
+                source = content,
+                linkBase = markdownLinkBase,
+                onLinkClick = openLink,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = bottomInset,
+            )
+        } else if (ready && viewMode == FileViewMode.PLAIN) {
+            FileViewerPlainBody(
+                content = content,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = bottomInset,
+            )
+        } else {
+            // 只读正文（转圈 / 失败文案 / 代码行列表）在 :feature-browse 的 FileViewerReadOnly.kt。
+            // 模块用裸 LazyColumn —— 「给悬浮底栏留白」由壳算好传进去（口径同 BranchbaseLazyColumn 的默认值）。
+            FileViewerReadOnlyBody(
+                content = content,
+                loading = loading,
+                error = error,
+                highlightLines = highlightLines,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = bottomInset,
+            )
         }
     }
 

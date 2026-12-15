@@ -2,6 +2,7 @@ package com.branchbase.ui.repository
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,9 +71,14 @@ class FileViewerViewModesTest {
     @Test
     fun `轨道只在正文就绪时画`() {
         // 加载中 / 出错时没有可切换的正文，画出来就是一枚点了没反应的分段
+        val text = source(viewerPath)
         assertTrue(
-            "轨道卡必须包在「非加载中且无错误」里",
-            Regex("""if \(!loading && error == null\) \{\s*FileViewModeTrack\(""").containsMatchIn(source(viewerPath)),
+            "「正文就绪」必须是「非加载中且无错误」",
+            Regex("""val ready = !loading && error == null""").containsMatchIn(text),
+        )
+        assertTrue(
+            "轨道卡必须包在 ready 里",
+            Regex("""if \(ready\) \{\s*FileViewModeTrack\(""").containsMatchIn(text),
         )
     }
 
@@ -88,9 +94,70 @@ class FileViewerViewModesTest {
 
     @Test
     fun `编辑态下的预览读的是草稿`() {
+        val text = source(viewerPath)
+        // 编辑态一支（预览叠在编辑器上）读草稿，查看态一支读原文
         assertTrue(
             "编辑态切到 Markdown 时预览的应是草稿（不是原文）",
-            Regex("""source = if \(editing\) draft else content""").containsMatchIn(source(viewerPath)),
+            Regex("""FileViewerMarkdownBody\(\s*source = draft,""").containsMatchIn(text),
+        )
+        assertTrue(
+            "查看态的预览读的是原文",
+            Regex("""FileViewerMarkdownBody\(\s*source = content,""").containsMatchIn(text),
+        )
+    }
+
+    @Test
+    fun `编辑态切到预览时编辑器留在组合里`() {
+        // 方案 A：切回代码时光标与撤销历史还在 —— 只能靠「不销毁编辑器」保证
+        val text = source(viewerPath)
+        assertTrue(
+            "编辑态里编辑器必须始终组合（预览只是盖在它上面）",
+            Regex("""if \(editing\) \{[\s\S]{0,600}?BranchbaseCodeEditor\(""").containsMatchIn(text),
+        )
+        assertTrue(
+            "预览期间编辑器应被隐藏（alpha 0）并设为只读",
+            Regex("""alpha\(if \(viewMode == FileViewMode\.MARKDOWN\) 0f else 1f\)""").containsMatchIn(text) &&
+                Regex("""readOnly = viewMode == FileViewMode\.MARKDOWN""").containsMatchIn(text),
+        )
+    }
+
+    // ───────────────── 底色与排版（versionCode 602） ─────────────────
+
+    @Test
+    fun `底色跟着选项走`() {
+        val text = source(viewerPath)
+        assertTrue("代码面仍是 CodeSyntax.CodeBg", Regex("""val codeSurface = CodeSyntax\.CodeBg""").containsMatchIn(text))
+        assertTrue(
+            "Markdown 与纯文本落在白面（Primer.BackgroundPrimary）",
+            Regex("""val pageSurface = if \(ready && viewMode != FileViewMode\.CODE\) Primer\.BackgroundPrimary else codeSurface""")
+                .containsMatchIn(text),
+        )
+        assertTrue(
+            "纯文本的编辑器底色也是白面",
+            Regex("""val editorSurface = if \(viewMode == FileViewMode\.PLAIN\) Primer\.BackgroundPrimary else codeSurface""")
+                .containsMatchIn(text),
+        )
+    }
+
+    @Test
+    fun `纯文本正文是比例字体、换行、无行号`() {
+        val text = source(viewerPath)
+        assertTrue("查看态的纯文本必须有自己的正文", text.contains("FileViewerPlainBody("))
+        val plain = source("src/main/java/com/branchbase/ui/repository/FileViewerViewModes.kt")
+            .substringAfter("fun FileViewerPlainBody(")
+        listOf("Monospace", "CodeSyntax.LineNo", "CodeSyntax.CodeBg").forEach {
+            assertFalse("纯文本正文不该带 $it（那是代码视图的）", plain.contains(it))
+        }
+        assertTrue("纯文本正文的字号行高是 14 / 22", plain.contains("fontSize = 14.sp") && plain.contains("lineHeight = 22.sp"))
+    }
+
+    @Test
+    fun `纯文本的编辑排版与只读正文同一套字号行高`() {
+        val text = source(viewerPath)
+        assertTrue(
+            "编辑态纯文本走 EditorAppearance.PLAIN",
+            Regex("""appearance = if \(viewMode == FileViewMode\.PLAIN\) EditorAppearance\.PLAIN else EditorAppearance\.CODE""")
+                .containsMatchIn(text),
         )
     }
 }

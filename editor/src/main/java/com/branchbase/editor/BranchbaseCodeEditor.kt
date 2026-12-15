@@ -15,6 +15,16 @@ import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 
 /**
+ * 编辑器的两种排版（versionCode 602）。
+ *
+ * - [CODE]：等宽 + 行号 + 不换行（代码视图，12sp / ≈16dp 行高）；
+ * - [PLAIN]：比例字体 + 无行号 + 自动换行（纯文本视图，14sp / ≈22dp 行高）。
+ *
+ * 两者只差排版，配色与底色仍由调用方决定（[BranchbaseCodeEditor.backgroundColor]）。
+ */
+enum class EditorAppearance { CODE, PLAIN }
+
+/**
  * 代码编辑器（Sora Editor 封装）—— 本模块**唯一对外暴露**的组件。
  *
  * 设计意图：
@@ -55,6 +65,8 @@ import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
  *   编辑器内部文本，此时任何一次无关重组按文本比较回灌都会把刚打进去的字符整段抹掉
  *   （issue #2 P1-9「反向 setText 吞字」）。版本号是唯一能同时满足「不打断输入」与
  *   「外部替换仍生效」的信号。
+ * @param appearance 排版（代码 / 纯文本）。**运行中切换不会重建编辑器** —— 光标、撤销历史与
+ *   滚动位置都留着，只换字体、字号、行号与换行。
  */
 @Composable
 fun BranchbaseCodeEditor(
@@ -65,6 +77,7 @@ fun BranchbaseCodeEditor(
     darkTheme: Boolean = isSystemInDarkTheme(),
     backgroundColor: Int? = null,
     textRevision: Int = 0,
+    appearance: EditorAppearance = EditorAppearance.CODE,
 ) {
     val latestText by rememberUpdatedState(text)
     val latestOnChange by rememberUpdatedState(onTextChange)
@@ -81,7 +94,8 @@ fun BranchbaseCodeEditor(
                 //    这里是唯一一处可能被写歪的地方（例如给只读态换一套「淡一点」的色），
                 //    一旦分叉，预览态就会退回 Sora 默认的 #333333（发灰）。
                 applyEditorPalette(darkTheme, backgroundColor)
-                applyEditorAppearance()
+                applyEditorAppearance(appearance)
+                wire.appliedAppearance = appearance
                 setText(latestText)
                 wire.appliedRevision = textRevision
                 // 只在「用户编辑」时回传，避免程序化 setText 触发循环
@@ -103,6 +117,11 @@ fun BranchbaseCodeEditor(
                 // 重组 / 重建后这里必须能从编辑器自身读回真实状态。
                 if (editor.colorScheme.isDark() != darkTheme) {
                     editor.applyEditorPalette(darkTheme, backgroundColor)
+                }
+                // 排版（代码 ⇄ 纯文本）：只换外观，不重建编辑器 —— 光标与撤销历史要留着
+                if (wire.appliedAppearance != appearance) {
+                    editor.applyEditorAppearance(appearance)
+                    wire.appliedAppearance = appearance
                 }
                 // 只有调用方**明确声明换过整段文本**（revision 变了）才回灌。
                 // 不用「文本不一致」判：输入法合成 / 快速连打时 `text` 会暂时落后于编辑器内部
@@ -131,6 +150,9 @@ private class EditorWire {
 
     /** 内容变更订阅凭据 —— 释放时要撤销，否则编辑器已释放仍会往上抛。 */
     var receipt: SubscriptionReceipt<ContentChangeEvent>? = null
+
+    /** 已经落到编辑器上的排版（null = 还没落过；首次在 factory 里落）。 */
+    var appliedAppearance: EditorAppearance? = null
 }
 
 /**
@@ -151,40 +173,48 @@ private fun CodeEditor.applyEditorPalette(dark: Boolean, backgroundOverride: Int
 }
 
 /**
- * 外观契约：**等宽 + 行号 + 无边框**（排版维度，与配色维度分开）。
+ * 外观契约：**无边框**，再按 [appearance] 分两种排版（排版维度，与配色维度分开）。
  *
- * 这些设置决定了编辑器「长得像不像一个代码区」，写错了编译同样不报：
- * - 行号：库默认是开的，但这里显式再开一次并右对齐，避免以后被某处 `setLineNumberEnabled(false)` 悄悄关掉；
- * - 等宽字体：行号与正文都要（默认字体在部分 ROM 上不是等宽，代码会「歪」）；
+ * 这些设置决定了编辑器「长得像不像一个代码区 / 一段正文」，写错了编译同样不报：
+ * - 行号：代码排版显式再开一次并右对齐，避免以后被某处 `setLineNumberEnabled(false)` 悄悄关掉；
+ *   纯文本排版关掉（正文不该有行号）；
+ * - 字体：代码用等宽（行号与正文都要；默认字体在部分 ROM 上不是等宽，代码会「歪」），纯文本用比例字体；
+ * - 换行：代码不换行（横向滚动），纯文本自动换行；
  * - 行号栏左侧留白：数字不贴屏幕边；
  * - **不画行号栏竖线**：只读预览是「无框」排版，编辑态再画一条竖线就等于又加了一圈边框 —— 这正是本次要修掉的观感；
- * - 关掉「当前代码块」高亮：没有语法分析器时它只会把整片文本糊上一层色，纯文本编辑器不需要。
+ * - 关掉「当前代码块」高亮：没有语法分析器时它只会把整片文本糊上一层色，纯文本编辑器不需要；
+ * - 括号配对：代码里是编辑辅助（高亮色见 EditorPalette 的 delimiters* 两项），纯文本里是噪音。
  */
-private fun CodeEditor.applyEditorAppearance() {
-    setLineNumberEnabled(true)
+private fun CodeEditor.applyEditorAppearance(appearance: EditorAppearance) {
+    val code = appearance == EditorAppearance.CODE
+    setLineNumberEnabled(code)
     setLineNumberAlign(Paint.Align.RIGHT)
-    setTypefaceText(Typeface.MONOSPACE)
+    setTypefaceText(if (code) Typeface.MONOSPACE else Typeface.DEFAULT)
     setTypefaceLineNumber(Typeface.MONOSPACE)
-    setTextSize(TEXT_SIZE_SP)
-    // 行距：与只读预览的 16sp 行高对齐（预览那边显式写 lineHeight）
-    setLineSpacing(0f, LINE_SPACING_MULTIPLIER)
+    setTextSize(if (code) CODE_TEXT_SIZE_SP else PLAIN_TEXT_SIZE_SP)
+    // 行距：代码与只读预览的 16sp 行高对齐（预览那边显式写 lineHeight）；纯文本对齐 22sp
+    setLineSpacing(0f, if (code) CODE_LINE_SPACING_MULTIPLIER else PLAIN_LINE_SPACING_MULTIPLIER)
     setLineNumberMarginLeft(dp(GUTTER_MARGIN_DP))
     setDividerWidth(0f)
     setHighlightCurrentBlock(false)
-    // 括号配对是纯文本下也成立的编辑辅助，保留（高亮色见 EditorPalette 的 delimiters* 两项）
-    setHighlightBracketPair(true)
-    props.highlightMatchingDelimiters = true
+    isWordwrap = !code
+    setHighlightBracketPair(code)
+    props.highlightMatchingDelimiters = code
 }
 
 /**
  * 正文字号（sp）与行距倍数。
  *
- * 2026-11-29 定版（行密度：12 / 16）：编辑态与只读预览**用同一个字号与行高**（12sp / ≈16dp）。
+ * 代码（12 / 16）：2026-11-29 定版（行密度：12 / 16），编辑态与只读预览**用同一个字号与行高**。
  * 此前编辑 13sp、预览 12sp —— 两态切换时字与行一起跳，而「编辑要更大」并没有实测依据。
  * 行距用倍数（1.15）而不是固定 dp：不同 ROM 的等宽字体上下行高不同，倍数跟着字体走。
+ *
+ * 纯文本（14 / 22）：与文件页纯文本只读正文同一套字号与行高，切换「查看 ↔ 编辑」时字与行不跳。
  */
-private const val TEXT_SIZE_SP = 12f
-private const val LINE_SPACING_MULTIPLIER = 1.15f
+private const val CODE_TEXT_SIZE_SP = 12f
+private const val CODE_LINE_SPACING_MULTIPLIER = 1.15f
+private const val PLAIN_TEXT_SIZE_SP = 14f
+private const val PLAIN_LINE_SPACING_MULTIPLIER = 1.35f
 
 /** 行号栏左侧留白（dp）。 */
 private const val GUTTER_MARGIN_DP = 8f

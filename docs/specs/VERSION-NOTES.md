@@ -160,6 +160,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1701 条 0 失败 1 skipped；`:feature-browse:testDebugUnitTest` 176 条 0 失败；`check-i18n.py --min-coverage 100` 通过。
    未做：真机验收；纯文本与代码两段此版外观相同（602 起按选项分底色与排版）；代码语法高亮（603）。
 
+② **文件页底色与排版跟着视图选项走**（2026-12-15，versionCode 602，用户裁决「Markdown、纯文本落在白底上，纯文本用比例字体、换行、不带行号。只有代码保留灰底。」）：
+   为什么：601 的轨道接上了，但纯文本与代码两段外观完全一样，Markdown 预览也压在整页的代码灰面上 ——
+   切换时看不出换了视图，页面的「灰扑扑」也没动。
+   底色：页面底色按选项取 —— 代码 `CodeSyntax.CodeBg`，Markdown 与纯文本 `Primer.BackgroundPrimary`
+   （加载中 / 出错时仍是代码面）；编辑器的底色与同一段的只读正文一致。
+   纯文本：比例字体 + 自动换行 + 不带行号，14sp / 22sp；查看态是按行懒加载的 `Text`（`FileViewerPlainBody`），
+   编辑态是同一套字号行高的 `EditorAppearance.PLAIN`。
+   代码：等宽 + 行号 + 横向滚动，12sp / ≈16dp，灰面不变。
+   编辑态切到 Markdown 预览时编辑器**留在组合里**（alpha 0 + 只读 + 收起键盘），切回来光标与撤销历史还在 ——
+   这是方案 A 的兑现，601 那版切走就释放了编辑器。
+   `:editor` 新增 `EditorAppearance { CODE, PLAIN }`：运行中切换只换外观（字体 / 字号 / 行号 / 换行 / 括号配对），不重建编辑器。
+   钉子：`EditorAppearanceTest` 3 例；`FileViewerViewModesTest` 补「底色跟着选项走」「纯文本正文是比例字体、换行、无行号」
+   「编辑态切到预览时编辑器留在组合里」等 4 例；`FileEditorWiringTest` 的底色钉子改为「按选项算出的表面色」。
+   验证：`:app:testStandardDebugUnitTest` 1705 条 0 失败 1 skipped；`:editor:test` 20 条 0 失败。
+   未做：真机验收；代码语法高亮（603）。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -3801,7 +3817,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：601 → 424）
+## 三、`versionCode` 流水（当前：602 → 424）
+
+- **602**：**文件页底色与排版跟着视图选项走** —— Markdown 与纯文本落在白面（`Primer.BackgroundPrimary`），代码保留灰面（`CodeSyntax.CodeBg`）；纯文本是比例字体 + 自动换行 + 无行号（14sp / 22sp），查看态与编辑态同一套；`:editor` 新增 `EditorAppearance { CODE, PLAIN }`，运行中切换只换外观不重建编辑器；编辑态切到 Markdown 预览时编辑器留在组合里（alpha 0 + 只读 + 收起键盘），切回来光标与撤销历史还在。**只 +1**：不动 `versionName`。见 §二 2.2.7 ②。
 
 - **601**：**文件页视图轨道卡** —— 顶栏下面一行灰底轨道 + 滑动白卡，`.md` / `.markdown` 三段（Markdown / 代码 / 纯文本）、其余两段（代码 / 纯文本）；轨道只管「怎么看」，编辑 / 保存照旧管「能不能改」，按「编辑」时从 Markdown 落到代码；Markdown 预览复用 Issue 评论的块渲染并按块懒加载，相对链接按文件所在目录解析。`versionName` 2.2.5 → **2.2.7**（用户裁决「整体按照测试版2.2.7 版本算」「批准开工」）。见 §二 2.2.7 ①。
 

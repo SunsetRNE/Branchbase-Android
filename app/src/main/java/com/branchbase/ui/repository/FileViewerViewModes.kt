@@ -8,13 +8,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.theme.Primer
 import com.branchbase.uikit.TrackSegment
 import com.branchbase.uikit.TrackSwitchCard
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -114,6 +117,35 @@ fun FileViewerMarkdownBody(
                     onLinkClick = onLinkClick,
                 )
             }
+        }
+    }
+}
+
+/**
+ * 纯文本只读正文：**比例字体 + 自动换行 + 不带行号**（versionCode 602）。
+ *
+ * 与代码视图的差别是看得见的：代码是「等宽 + 行号 + 横向滚动」的灰面，这里是白底上的一段正文。
+ * 字号与行高（14sp / 22sp）同编辑态的纯文本排版（`EditorAppearance.PLAIN`）一致，
+ * 切换「查看 ↔ 编辑」时字与行不跳。
+ *
+ * 源码的每一行是一段 [Text]（空行也占一行高），按行懒加载。
+ */
+@Composable
+fun FileViewerPlainBody(
+    content: String,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
+    val lines = remember(content) { content.lines() }
+    LazyColumn(modifier, contentPadding = contentPadding) {
+        itemsIndexed(lines) { _, text ->
+            Text(
+                text = text.ifEmpty { " " },
+                color = Primer.TextPrimary,
+                fontSize = 14.sp,
+                lineHeight = 22.sp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
         }
     }
 }

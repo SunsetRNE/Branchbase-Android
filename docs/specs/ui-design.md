@@ -174,6 +174,8 @@ Canvas 绘制 lambda），它们改用 `TintRole` 角色表 / 在 composable 里
   在 `values-night` 里再放一份主题，代价是「用户手动锁浅色而系统是深色」时会反过来闪一下；
 - 代码面（原始日志 / Job 日志 / 分支对比 / 合并冲突 / 文件预览）走 `CodeSyntax.CodeBg` + `CodeSyntax.CardBorder`
   （浅 `#F6F8FA` / 深 `#161B22`），**不是** `cardSurface()` 的白面 —— 5 个文件共用的代码面约定，跟随主题。
+  （versionCode 602 起文件页的**代码段**仍是这块灰面；Markdown 预览与纯文本段走 `Primer.BackgroundPrimary`
+  白面 —— 文件页视图轨道（601）把「灰」从整页默认收窄成「这段是代码」的信号。）
   （2026-12-07 更正：此前这里写的是「`LogScreen` 的原始日志卡**固定深色**，未纳入角色化」——
   日志页 2.0.0 重写（versionCode 364）后已不成立，`ui/log/` 下已无任何写死色值。）
 - 危险**按钮**的填充用 `Primer.DangerEmphasis`（浅 `#D73A49` / 深 `#DA3633`），不用 `danger`：

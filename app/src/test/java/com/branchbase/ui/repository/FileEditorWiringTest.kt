@@ -62,10 +62,15 @@ class FileEditorWiringTest {
             Regex("darkTheme\\s*=\\s*LocalIsDarkTheme\\.current").containsMatchIn(text),
         )
         // 编辑器自带的默认底色（白 / #0D1117）与页面代码表面色（CodeSyntax.CodeBg）不同，
-        // 不传就会在页面里贴出一块颜色不一样的砖，切「查看 ↔ 编辑」时肉眼可见
+        // 不传就会在页面里贴出一块颜色不一样的砖，切「查看 ↔ 编辑」时肉眼可见。
+        // 602 起底色跟着视图选项走：代码排版 = CodeSyntax.CodeBg，纯文本排版 = 白面。
         assertTrue(
-            "必须把页面代码表面色传给编辑器（backgroundColor = CodeSyntax.CodeBg…），否则编辑区与只读预览色差可见",
-            Regex("backgroundColor\\s*=\\s*CodeSyntax\\.CodeBg").containsMatchIn(text),
+            "页面代码表面色必须仍是 CodeSyntax.CodeBg",
+            Regex("val codeSurface = CodeSyntax\\.CodeBg").containsMatchIn(text),
+        )
+        assertTrue(
+            "必须把页面按选项算出的表面色传给编辑器（backgroundColor = editorSurface…），否则编辑区与只读正文色差可见",
+            Regex("backgroundColor\\s*=\\s*editorSurface\\.toArgb\\(\\)").containsMatchIn(text),
         )
     }
 }
