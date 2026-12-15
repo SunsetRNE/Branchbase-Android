@@ -176,6 +176,25 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1705 条 0 失败 1 skipped；`:editor:test` 20 条 0 失败。
    未做：真机验收；代码语法高亮（603）。
 
+③ **代码语法高亮**（2026-12-16，versionCode 603，用户裁决「(i) 只读代码态也换成 Sora 只读」「首批语言清单：Kotlin、Java、Rust、C、C++、Python、JavaScript / TypeScript、Go、Shell、JSON、YAML、TOML、HTML、CSS、XML、SQL、Dockerfile、Ruby、PHP、Swift、C#、Lua」「语法渲染加载做成可选预加载…不因为某个语法渲染崩溃而全面崩溃」「语种作为可勾选列表，落点在 Git 行为管理」「预缓存默认做成设置页开关，默认开；崩溃自动关闭做成开关，默认开；崩溃警告弹窗也加个开关，默认开」「弹窗种类分为应用闪退和后台静默崩溃，前者开屏提示，后者进入设置页的对应子页才提示」「语法高亮崩溃后自动关闭」）：
+   `versionCode` 602 → 603。
+   语种：23 个 TextMate 语法随 `:editor` 打包（原始 2.30 MB，打进 APK 后 350 KB）；按扩展名 / 文件名查表，认不出来就不高亮（仍是灰底等宽的代码视图）。
+   只读代码视图也交给 Sora（决策 i）：查看与编辑同一套渲染，高亮只有一条路；带行锚点打开、或正文超过 40 万字符时仍走原来的行列表。
+   颜色：不带主题文件 —— 运行时从 `CodeSyntax` 的五种令牌色（关键字 / 字符串 / 注释 / 函数 / 数字）拼出 TextMate 主题；编辑器其余颜色仍走 `EditorPalette`。
+   加载：语法在后台线程加载，就绪前显示无高亮的文本，就绪后原地变色；每个语种一份注册表，缓存上限 6 个，淘汰最久没用且没人占着的。
+   隔离：分词器包了 `catch (Throwable)`（Sora 自己的分析线程只兜 `Exception`，`Error` 会带走整个进程）；加载 / 主题 / 挂语言任何一步失败都退回无高亮；
+   首批不挂语言配置，自动缩进 / 符号配对 / 补全这三条主线程路径不走 TextMate。
+   设置：「Git 行为管理」页新增一组 —— 三枚开关（语法高亮预缓存 / 语法高亮崩溃后自动关闭 / 语法高亮崩溃警告弹窗，默认全开）+ 23 个语种的勾选列表（默认全勾）。
+   预缓存：启动后首帧之后预热**最近打开过的**语种（最多 6 个），不是每次启动把 23 个全编译。
+   崩溃：闪退靠面包屑归因（上一程是闪退 + 崩溃栈里有 Sora / tm4e 的帧 + 当时挂着该语种，三者齐了才归因），开屏提示；
+   后台静默崩溃进入「Git 行为管理」页时提示；同一类崩溃（种类 + 语种 + 异常类型）只弹一次；自动关闭开着时只关出事的那一个（该语种或预缓存）。
+   单个语种的语法文件加载失败只记它不可用，不算崩溃、不提示。
+   钉子：`EditorLanguageTest` 5 例（语种表 / 扩展名 / 语法文件与 `scopeName` 一致 / 引用关系）、`EditorThemeTest` 3 例、`HighlightWiringTest` 11 例。
+   验证：`:app:testStandardDebugUnitTest` 1716 条 0 失败 1 skipped；`:editor:test` 28 条 0 失败；`check-i18n.py --min-coverage 100` 通过；
+   `assembleStandardDebug` 通过（APK 36.66 → 37.14 MB，约 +483 KB，其中 23 个语法 358 KB）。
+   未做：真机验收（高亮实际着色的样子、Sora 的运行行为都还没有在设备上看过）；带行锚点打开的代码视图仍无高亮（Sora 没有画行背景的公开接口）；
+   Android 10 及以下不做闪退归因（`ApplicationExitInfo` 要 API 30）。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -3817,7 +3836,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：602 → 424）
+## 三、`versionCode` 流水（当前：603 → 424）
+
+- **603**：**代码语法高亮** —— 23 个 TextMate 语法随 `:editor` 打包、按扩展名查表；只读代码视图也交给 Sora；颜色从 `CodeSyntax` 的五种令牌色拼出主题；语法在后台加载、失败只降级不崩（分词器兜 `Throwable`）；「Git 行为管理」页加三枚开关（预缓存 / 崩溃后自动关闭 / 崩溃警告弹窗，默认全开）与语种勾选列表；闪退开屏提示、后台静默崩溃进子页提示，同一类只弹一次。**只 +1**：不动 `versionName`。见 §二 2.2.7 ③。
 
 - **602**：**文件页底色与排版跟着视图选项走** —— Markdown 与纯文本落在白面（`Primer.BackgroundPrimary`），代码保留灰面（`CodeSyntax.CodeBg`）；纯文本是比例字体 + 自动换行 + 无行号（14sp / 22sp），查看态与编辑态同一套；`:editor` 新增 `EditorAppearance { CODE, PLAIN }`，运行中切换只换外观不重建编辑器；编辑态切到 Markdown 预览时编辑器留在组合里（alpha 0 + 只读 + 收起键盘），切回来光标与撤销历史还在。**只 +1**：不动 `versionName`。见 §二 2.2.7 ②。
 

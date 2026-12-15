@@ -164,6 +164,8 @@ Canvas 绘制 lambda），它们改用 `TintRole` 角色表 / 在 composable 里
 - **沉浸式翻译的页面脚本**：`translate.css` 增加 `body.bb-dark` 段（译文卡片 / 悬浮球 / 工具面板 / 提示），
   `dark` 标记随设置注入给 `window.__bbTranslate`；
 - **代码高亮 / 贡献图**：`CodeSyntax` 与 `ProfileColors` 也是角色化的（深色用 GitHub dark 的语法色）；
+  文件页的语法高亮（versionCode 603）也只认 `CodeSyntax` 的五种令牌色（关键字 / 字符串 / 注释 / 函数 / 数字）——
+  运行时拼成 TextMate 主题，不带主题文件，所以换皮肤 / 切明暗时高亮跟着走；
 - **代码视图的正文色**：文件页只读预览此前硬编码 `Color(0xFF24292F)`（浅色主题的取值），
   深色下就是「深灰字压深色底」—— 与同一页的编辑态（`:editor` 的代码编辑器，跟随主题）完全不一致。
   现在这个视图改用 `Primer.TextPrimary`（与搜索页代码块同一约定），`FileViewerThemeTest` 钉住本页不得再出现该硬编码。

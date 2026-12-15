@@ -1,0 +1,81 @@
+package com.branchbase.editor
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private val SCOPE_NAME = Regex("\"scopeName\"\\s*:\\s*\"([^\"]+)\"")
+
+/**
+ * 语种表与语法资产的钉子（versionCode 603）。
+ *
+ * 三件事写错了编译都不报、只有真机上才露出来：
+ * 1. [EditorLanguage.forPath] 认错扩展名（`.h` 落到 C++、目录名里的点当成扩展名）；
+ * 2. 语法文件没随包（`assets/textmate/grammars/`），或文件里的 `scopeName` 与表里声明的不一致
+ *    （Sora 加载时会直接拒绝）；
+ * 3. 被 `include` 的语法漏带 —— 加载 HTML 前没先放 CSS / JS，`<style>` / `<script>` 里就没有高亮。
+ */
+class EditorLanguageTest {
+
+    @Test
+    fun `首批 23 个语种`() {
+        assertEquals(
+            listOf(
+                "Kotlin", "Java", "Rust", "C", "C++", "Python", "JavaScript", "TypeScript", "Go", "Shell",
+                "JSON", "YAML", "TOML", "HTML", "CSS", "XML", "SQL", "Dockerfile", "Ruby", "PHP",
+                "Swift", "C#", "Lua",
+            ),
+            EditorLanguage.entries.map { it.label },
+        )
+    }
+
+    @Test
+    fun `按扩展名与文件名查表`() {
+        assertEquals(EditorLanguage.KOTLIN, EditorLanguage.forPath("app/src/main.kt"))
+        assertEquals(EditorLanguage.KOTLIN, EditorLanguage.forPath("build.gradle.kts"))
+        assertEquals(EditorLanguage.RUST, EditorLanguage.forPath("core/src/lib.rs"))
+        assertEquals(EditorLanguage.JAVA, EditorLanguage.forPath("Main.java"))
+        assertEquals(EditorLanguage.C, EditorLanguage.forPath("a.h"))
+        assertEquals(EditorLanguage.CPP, EditorLanguage.forPath("a.hpp"))
+        assertEquals(EditorLanguage.CSHARP, EditorLanguage.forPath("Program.CS"))
+        assertEquals(EditorLanguage.YAML, EditorLanguage.forPath("docker-compose.yml"))
+        assertEquals(EditorLanguage.DOCKERFILE, EditorLanguage.forPath("docker/Dockerfile"))
+        assertEquals(EditorLanguage.DOCKERFILE, EditorLanguage.forPath("Dockerfile.dev"))
+    }
+
+    @Test
+    fun `认不出来的路径不高亮`() {
+        listOf("LICENSE", "Makefile", "docs/v1.2/README", "notes", ".gitignore").forEach {
+            assertNull("$it 不该被认成任何语种", EditorLanguage.forPath(it))
+        }
+    }
+
+    @Test
+    fun `语法文件都在 assets 里且 scopeName 与表一致`() {
+        EditorLanguage.entries.forEach { language ->
+            val file = File("src/main/assets/${language.assetPath}")
+            assertTrue("缺语法文件：${file.path}", file.isFile)
+            val scope = SCOPE_NAME.find(file.readText())?.groupValues?.get(1)
+            assertEquals("${language.name} 表里的 scopeName 与语法文件不符（加载会被 Sora 拒绝）", language.scopeName, scope)
+        }
+    }
+
+    @Test
+    fun `被 include 的语法先于本语法加载`() {
+        // 只列真正被引用、且清单里也带了的；依赖的依赖由加载器递归带上
+        assertEquals(listOf(EditorLanguage.CSS, EditorLanguage.JAVASCRIPT), EditorLanguage.HTML.includes)
+        assertEquals(listOf(EditorLanguage.JAVA), EditorLanguage.XML.includes)
+        assertEquals(listOf(EditorLanguage.C), EditorLanguage.LUA.includes)
+        assertTrue(EditorLanguage.PHP.includes.contains(EditorLanguage.HTML))
+        assertTrue(EditorLanguage.RUBY.includes.contains(EditorLanguage.CPP))
+        // C++ 的语法不引用 C（与早先按文本搜出来的印象不同，以语法文件为准）
+        assertTrue(EditorLanguage.CPP.includes.isEmpty())
+        EditorLanguage.entries.forEach { language ->
+            language.includes.forEach { dep ->
+                assertTrue("${language.name} 引用了清单外的 ${dep.name}", dep in EditorLanguage.entries)
+            }
+        }
+    }
+}

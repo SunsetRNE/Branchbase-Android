@@ -1,0 +1,84 @@
+package com.branchbase.editor
+
+/**
+ * 代码高亮支持的语种（versionCode 603）。
+ *
+ * 语法文件随模块打包在 `assets/textmate/grammars/<名>.tmLanguage.json`（TextMate 语法，
+ * 来源与许可见 `THIRD-PARTY-NOTICES.md`）。**加语种 = 加一个语法文件 + 这里加一行。**
+ *
+ * 语种名（[label]）是专有名词，不进翻译流程。
+ *
+ * @param scopeName 语法文件里声明的 `scopeName` —— 与文件不符时 Sora 会拒绝加载。
+ * @param extensions 小写扩展名（不带点）。
+ * @param fileNames 没有扩展名、只认文件名的（`Dockerfile`）。
+ */
+enum class EditorLanguage(
+    val label: String,
+    val scopeName: String,
+    val extensions: Set<String>,
+    val fileNames: Set<String> = emptySet(),
+) {
+    KOTLIN("Kotlin", "source.kotlin", setOf("kt", "kts")),
+    JAVA("Java", "source.java", setOf("java")),
+    RUST("Rust", "source.rust", setOf("rs")),
+    C("C", "source.c", setOf("c", "h")),
+    CPP("C++", "source.cpp", setOf("cpp", "cc", "cxx", "hpp", "hh", "hxx", "c++", "h++", "ipp", "inl")),
+    PYTHON("Python", "source.python", setOf("py", "pyw", "pyi")),
+    JAVASCRIPT("JavaScript", "source.js", setOf("js", "mjs", "cjs", "jsx")),
+    TYPESCRIPT("TypeScript", "source.ts", setOf("ts", "tsx", "mts", "cts")),
+    GO("Go", "source.go", setOf("go")),
+    SHELL("Shell", "source.shell", setOf("sh", "bash", "zsh", "ksh")),
+    JSON("JSON", "source.json", setOf("json", "jsonc")),
+    YAML("YAML", "source.yaml", setOf("yaml", "yml")),
+    TOML("TOML", "source.toml", setOf("toml")),
+    HTML("HTML", "text.html.basic", setOf("html", "htm")),
+    CSS("CSS", "source.css", setOf("css")),
+    XML("XML", "text.xml", setOf("xml", "xsl", "xsd", "svg")),
+    SQL("SQL", "source.sql", setOf("sql")),
+    DOCKERFILE("Dockerfile", "source.dockerfile", emptySet(), setOf("dockerfile", "containerfile")),
+    RUBY("Ruby", "source.ruby", setOf("rb", "gemspec")),
+    PHP("PHP", "source.php", setOf("php", "php3", "php4", "php5", "phtml")),
+    SWIFT("Swift", "source.swift", setOf("swift")),
+    CSHARP("C#", "source.cs", setOf("cs", "csx")),
+    LUA("Lua", "source.lua", setOf("lua"));
+
+    /** 语法资产路径（模块 assets 下）。 */
+    val assetPath: String get() = "textmate/grammars/${name.lowercase()}.tmLanguage.json"
+
+    /**
+     * 这个语法 `include` 的、清单里也带了的其它语法。
+     *
+     * Sora 的语法注册表**不会**自己去文件里找被引用的语法：加载 [HTML] 之前不先把 [CSS] 与
+     * [JAVASCRIPT] 放进同一个注册表，`<style>` / `<script>` 里的内容就没有高亮（其余照常）。
+     * 清单里没带的引用（汇编、GraphQL、jQuery、Haml、Slim……）缺失时只是那一段不高亮。
+     */
+    val includes: List<EditorLanguage>
+        get() = when (this) {
+            HTML -> listOf(CSS, JAVASCRIPT)
+            XML -> listOf(JAVA)
+            LUA -> listOf(C)
+            PHP -> listOf(CSS, JAVASCRIPT, JSON, SQL, HTML, XML)
+            RUBY -> listOf(C, CPP, CSS, JAVASCRIPT, LUA, SHELL, SQL, YAML, HTML, XML)
+            else -> emptyList()
+        }
+
+    companion object {
+
+        /**
+         * 路径 → 语种（按扩展名 / 文件名查表）。认不出来返回 null —— 不高亮，仍是灰底等宽的代码视图。
+         *
+         * 只看最后一个点之后的那一段（`docs/v1.2/README` 的「扩展名」不是 `2/README`）；
+         * 不猜内容。
+         */
+        fun forPath(path: String): EditorLanguage? {
+            val fileName = path.substringAfterLast('/').lowercase()
+            val ext = fileName.substringAfterLast('.', "")
+            return entries.firstOrNull { language ->
+                fileName in language.fileNames ||
+                    // `Dockerfile.dev` 这类：点之前的那一段就是文件名
+                    fileName.substringBefore('.') in language.fileNames ||
+                    (ext.isNotEmpty() && ext in language.extensions)
+            }
+        }
+    }
+}

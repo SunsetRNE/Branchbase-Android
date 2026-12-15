@@ -2329,4 +2329,15 @@
         <item quantity="many">%1$d مجلدًا بلا محتوى، ولن يُرفع في هذا الإيداع: %2$s. أضف محتوى إليه ثم أودِع مرة أخرى لتضمينه.</item>
         <item quantity="other">%1$d مجلد بلا محتوى، ولن يُرفع في هذا الإيداع: %2$s. أضف محتوى إليه ثم أودِع مرة أخرى لتضمينه.</item>
     </plurals>
+    <string name="settings_syntax_highlight">تمييز الصياغة</string>
+    <string name="highlight_pre_cache">التخزين المسبق لتمييز الصياغة</string>
+    <string name="highlight_auto_close">إيقاف تمييز الصياغة تلقائيًا بعد التعطل</string>
+    <string name="highlight_crash_dialog">نافذة تحذير تعطل تمييز الصياغة</string>
+    <string name="highlight_crash_title">خطأ في تمييز الصياغة</string>
+    <string name="highlight_notice_crash_closed">تعطل التطبيق آخر مرة عند فتح %1$s، لذا أُوقف تمييز هذه اللغة. يمكنك إعادة تشغيله من قائمة اللغات.</string>
+    <string name="highlight_notice_crash_kept">تعطل التطبيق آخر مرة عند فتح %1$s. تمييز هذه اللغة لا يزال يعمل؛ يمكنك إيقافه من قائمة اللغات.</string>
+    <string name="highlight_notice_silent_closed">فشل تمييز الصياغة للغة %1$s، لذا أُوقف تمييز هذه اللغة. يمكنك إعادة تشغيله من قائمة اللغات.</string>
+    <string name="highlight_notice_silent_kept">فشل تمييز الصياغة للغة %1$s. تمييز هذه اللغة لا يزال يعمل؛ يمكنك إيقافه من قائمة اللغات.</string>
+    <string name="highlight_notice_precache_closed">فشل التخزين المسبق لتمييز الصياغة، لذا أُوقف التخزين المسبق. يمكنك إعادة تشغيله أدناه.</string>
+    <string name="highlight_notice_precache_kept">فشل التخزين المسبق لتمييز الصياغة. التخزين المسبق لا يزال يعمل؛ يمكنك إيقافه أدناه.</string>
 </resources>

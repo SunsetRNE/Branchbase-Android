@@ -2349,4 +2349,15 @@
         <item quantity="one">%1$d folder has no content and will not be uploaded in this commit: %2$s. Add content to it and commit again to include it.</item>
         <item quantity="other">%1$d folders have no content and will not be uploaded in this commit: %2$s. Add content to them and commit again to include them.</item>
     </plurals>
+    <string name="settings_syntax_highlight">Syntax highlighting</string>
+    <string name="highlight_pre_cache">Pre-cache syntax highlighting</string>
+    <string name="highlight_auto_close">Turn off syntax highlighting after a crash</string>
+    <string name="highlight_crash_dialog">Syntax highlighting crash warning dialog</string>
+    <string name="highlight_crash_title">Syntax highlighting error</string>
+    <string name="highlight_notice_crash_closed">The app crashed while opening %1$s last time, so highlighting for this language was turned off. You can turn it back on in the language list.</string>
+    <string name="highlight_notice_crash_kept">The app crashed while opening %1$s last time. Highlighting for this language is still on; you can turn it off in the language list.</string>
+    <string name="highlight_notice_silent_closed">Syntax highlighting for %1$s failed, so highlighting for this language was turned off. You can turn it back on in the language list.</string>
+    <string name="highlight_notice_silent_kept">Syntax highlighting for %1$s failed. Highlighting for this language is still on; you can turn it off in the language list.</string>
+    <string name="highlight_notice_precache_closed">Syntax highlighting pre-cache failed, so pre-caching was turned off. You can turn it back on below.</string>
+    <string name="highlight_notice_precache_kept">Syntax highlighting pre-cache failed. Pre-caching is still on; you can turn it off below.</string>
 </resources>

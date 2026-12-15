@@ -2199,4 +2199,15 @@
     <plurals name="note_empty_folders_not_committed">
         <item quantity="other">%1$d folder belum memiliki isi dan tidak akan diunggah dalam commit ini: %2$s. Tambahkan isi ke folder tersebut lalu commit lagi agar ikut terunggah.</item>
     </plurals>
+    <string name="settings_syntax_highlight">Penyorotan sintaks</string>
+    <string name="highlight_pre_cache">Singgahan awal penyorotan sintaks</string>
+    <string name="highlight_auto_close">Matikan penyorotan sintaks setelah crash</string>
+    <string name="highlight_crash_dialog">Dialog peringatan crash penyorotan sintaks</string>
+    <string name="highlight_crash_title">Kesalahan penyorotan sintaks</string>
+    <string name="highlight_notice_crash_closed">Aplikasi crash saat membuka %1$s terakhir kali, jadi penyorotan untuk bahasa ini dimatikan. Anda dapat menyalakannya lagi di daftar bahasa.</string>
+    <string name="highlight_notice_crash_kept">Aplikasi crash saat membuka %1$s terakhir kali. Penyorotan untuk bahasa ini masih menyala; Anda dapat mematikannya di daftar bahasa.</string>
+    <string name="highlight_notice_silent_closed">Penyorotan sintaks untuk %1$s gagal, jadi penyorotan untuk bahasa ini dimatikan. Anda dapat menyalakannya lagi di daftar bahasa.</string>
+    <string name="highlight_notice_silent_kept">Penyorotan sintaks untuk %1$s gagal. Penyorotan untuk bahasa ini masih menyala; Anda dapat mematikannya di daftar bahasa.</string>
+    <string name="highlight_notice_precache_closed">Singgahan awal penyorotan sintaks gagal, jadi singgahan awal dimatikan. Anda dapat menyalakannya lagi di bawah.</string>
+    <string name="highlight_notice_precache_kept">Singgahan awal penyorotan sintaks gagal. Singgahan awal masih menyala; Anda dapat mematikannya di bawah.</string>
 </resources>

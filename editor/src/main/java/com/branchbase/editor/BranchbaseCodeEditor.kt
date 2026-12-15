@@ -4,15 +4,26 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.rosemoe.sora.event.ContentChangeEvent
+import io.github.rosemoe.sora.lang.EmptyLanguage
 import io.github.rosemoe.sora.event.SubscriptionReceipt
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 编辑器的两种排版（versionCode 602）。
@@ -67,6 +78,12 @@ enum class EditorAppearance { CODE, PLAIN }
  *   「外部替换仍生效」的信号。
  * @param appearance 排版（代码 / 纯文本）。**运行中切换不会重建编辑器** —— 光标、撤销历史与
  *   滚动位置都留着，只换字体、字号、行号与换行。
+ * @param language 高亮用的语种；`null` = 不高亮（扩展名认不出来 / 用户没勾这个语种 / 它本次运行出过错）。
+ *   语法在**后台线程**加载，就绪之前编辑器照常显示无高亮的文本，就绪后原地变色。
+ * @param highlightColors 语法令牌的颜色（调用方从主题令牌给）。`null` = 不高亮。
+ * @param onHighlightAttached 高亮挂上之后的回调（主线程）。
+ * @param onHighlightFailure 高亮在某一步失败（加载 / 渲染）。回调可能来自**分析线程**；
+ *   之后该语种在本次运行里不再高亮，编辑器退回无高亮的样子。
  */
 @Composable
 fun BranchbaseCodeEditor(
@@ -78,12 +95,70 @@ fun BranchbaseCodeEditor(
     backgroundColor: Int? = null,
     textRevision: Int = 0,
     appearance: EditorAppearance = EditorAppearance.CODE,
+    language: EditorLanguage? = null,
+    highlightColors: EditorHighlightColors? = null,
+    onHighlightAttached: (EditorLanguage) -> Unit = {},
+    onHighlightFailure: (EditorHighlightFailure) -> Unit = {},
 ) {
+    val context = LocalContext.current
     val latestText by rememberUpdatedState(text)
     val latestOnChange by rememberUpdatedState(onTextChange)
+    val latestOnAttached by rememberUpdatedState(onHighlightAttached)
+    val latestOnFailure by rememberUpdatedState(onHighlightFailure)
     // 编辑器 ↔ 外部状态的同步簿记。用普通对象而不是 State：它只服务于 [AndroidView] 的
     // update/onRelease 判据，写它不该触发重组。
     val wire = remember { EditorWire() }
+    // 语法加载要拿到编辑器实例，而它由 AndroidView 托管 —— 用一个引用把两者接上。
+    val editorRef = remember { AtomicReference<CodeEditor?>(null) }
+
+    // ── 语法高亮（可选增强：任何一步失败都退回无高亮，不崩）──
+    var highlighting by remember { mutableStateOf<EditorHighlighting?>(null) }
+    // 渲染期出错的语种会被记成「本次运行不可用」；这个计数只为让本组件重读一次那个判据
+    var degradeTick by remember { mutableIntStateOf(0) }
+    val activeLanguage = if (degradeTick < 0) null else language?.takeIf { !EditorGrammarCache.isUnavailable(it) }
+
+    DisposableEffect(highlighting) {
+        onDispose { highlighting?.destroy() }
+    }
+
+    LaunchedEffect(activeLanguage, darkTheme, highlightColors) {
+        val editor = editorRef.get() ?: return@LaunchedEffect
+        if (editor.isReleased) return@LaunchedEffect
+        // 换语种 / 换主题：先把上一套卸掉（置 null 后由上面的 DisposableEffect 释放）
+        if (highlighting != null) {
+            editor.clearHighlighting(darkTheme, backgroundColor)
+            highlighting = null
+        }
+        val target = activeLanguage ?: return@LaunchedEffect
+        val colors = highlightColors ?: return@LaunchedEffect
+        val grammar = try {
+            withContext(Dispatchers.IO) { EditorGrammarCache.acquire(context, target) }
+        } catch (c: CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            latestOnFailure(EditorHighlightFailure(EditorHighlightStage.LOAD, target, t))
+            return@LaunchedEffect
+        }
+        if (editorRef.get() !== editor || editor.isReleased) {
+            EditorGrammarCache.release(grammar)
+            return@LaunchedEffect
+        }
+        try {
+            highlighting = EditorHighlighting.attach(editor, grammar, colors, darkTheme, backgroundColor) { error ->
+                // 渲染期出错（在 Sora 的分析线程上）：记该语种本次运行不可用，重组后上面的
+                // activeLanguage 变 null，本编辑器随即卸掉高亮
+                EditorGrammarCache.markUnavailable(target)
+                degradeTick++
+                latestOnFailure(EditorHighlightFailure(EditorHighlightStage.RENDER, target, error))
+            }
+            latestOnAttached(target)
+        } catch (t: Throwable) {
+            EditorGrammarCache.release(grammar)
+            EditorGrammarCache.markUnavailable(target)
+            degradeTick++
+            latestOnFailure(EditorHighlightFailure(EditorHighlightStage.LOAD, target, t))
+        }
+    }
 
     AndroidView(
         modifier = modifier,
@@ -96,6 +171,7 @@ fun BranchbaseCodeEditor(
                 applyEditorPalette(darkTheme, backgroundColor)
                 applyEditorAppearance(appearance)
                 wire.appliedAppearance = appearance
+                editorRef.set(this)
                 setText(latestText)
                 wire.appliedRevision = textRevision
                 // 只在「用户编辑」时回传，避免程序化 setText 触发循环
@@ -136,9 +212,20 @@ fun BranchbaseCodeEditor(
         // 输入连接都还在）；`release()` 才是它的释放入口。以前这里是个空的 DisposableEffect
         // （注释写「无需额外释放」），于是每次进出编辑态都留下一个未释放的编辑器。
         onRelease = { editor ->
+            editorRef.set(null)
             wire.receipt?.unsubscribe()
             wire.receipt = null
             if (!editor.isReleased) editor.release()
+        },
+    )
+}
+
+/** 卸掉高亮：回到无语言 + 显式色板（与从未高亮过是同一副样子）。 */
+private fun CodeEditor.clearHighlighting(dark: Boolean, backgroundOverride: Int?) {
+    setEditorLanguage(EmptyLanguage())
+    setColorScheme(
+        BranchbaseEditorColorScheme(dark).apply {
+            backgroundOverride?.let { applySurface(it) }
         },
     )
 }

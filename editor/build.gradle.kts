@@ -40,6 +40,8 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.material3)
+    // 高亮的语法在后台线程加载（withContext(Dispatchers.IO)）
+    implementation(libs.kotlinx.coroutines.android)
 
     // Sora Editor（可编辑 + TextMate 语法高亮 + 行号）
     implementation(libs.sora.editor)

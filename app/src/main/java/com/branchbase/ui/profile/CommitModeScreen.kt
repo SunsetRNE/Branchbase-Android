@@ -162,6 +162,9 @@ fun CommitModeScreen(
         Spacer(Modifier.height(10.dp))
         RailDockRow()
 
+        // 603：语法高亮的三枚开关与语种勾选列表（后台静默崩溃的提示也在这一页弹）
+        HighlightSettingsSection()
+
         Spacer(Modifier.height(16.dp))
     }
 

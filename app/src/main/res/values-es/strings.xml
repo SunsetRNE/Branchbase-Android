@@ -2251,4 +2251,15 @@
         <item quantity="many">%1$d carpetas no tienen contenido y no se subirán en esta confirmación: %2$s. Añade contenido y vuelve a confirmar para incluirlas.</item>
         <item quantity="other">%1$d carpetas no tienen contenido y no se subirán en esta confirmación: %2$s. Añade contenido y vuelve a confirmar para incluirlas.</item>
     </plurals>
+    <string name="settings_syntax_highlight">Resaltado de sintaxis</string>
+    <string name="highlight_pre_cache">Caché previo del resaltado de sintaxis</string>
+    <string name="highlight_auto_close">Desactivar el resaltado de sintaxis tras un fallo</string>
+    <string name="highlight_crash_dialog">Diálogo de aviso de fallo del resaltado de sintaxis</string>
+    <string name="highlight_crash_title">Error de resaltado de sintaxis</string>
+    <string name="highlight_notice_crash_closed">La aplicación falló la última vez al abrir %1$s, por lo que se desactivó el resaltado de este lenguaje. Puedes volver a activarlo en la lista de lenguajes.</string>
+    <string name="highlight_notice_crash_kept">La aplicación falló la última vez al abrir %1$s. El resaltado de este lenguaje sigue activado; puedes desactivarlo en la lista de lenguajes.</string>
+    <string name="highlight_notice_silent_closed">El resaltado de sintaxis de %1$s falló, por lo que se desactivó el resaltado de este lenguaje. Puedes volver a activarlo en la lista de lenguajes.</string>
+    <string name="highlight_notice_silent_kept">El resaltado de sintaxis de %1$s falló. El resaltado de este lenguaje sigue activado; puedes desactivarlo en la lista de lenguajes.</string>
+    <string name="highlight_notice_precache_closed">El caché previo del resaltado de sintaxis falló, por lo que se desactivó. Puedes volver a activarlo abajo.</string>
+    <string name="highlight_notice_precache_kept">El caché previo del resaltado de sintaxis falló. Sigue activado; puedes desactivarlo abajo.</string>
 </resources>

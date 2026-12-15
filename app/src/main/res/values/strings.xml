@@ -2388,4 +2388,15 @@
     <plurals name="note_empty_folders_not_committed">
         <item quantity="other">%1$d 个文件夹还没有内容，本次提交不会上传：%2$s。在文件夹里添加内容后再提交才会带上。</item>
     </plurals>
+    <string name="settings_syntax_highlight">语法高亮</string>
+    <string name="highlight_pre_cache">语法高亮预缓存</string>
+    <string name="highlight_auto_close">语法高亮崩溃后自动关闭</string>
+    <string name="highlight_crash_dialog">语法高亮崩溃警告弹窗</string>
+    <string name="highlight_crash_title">语法高亮出错</string>
+    <string name="highlight_notice_crash_closed">上次打开 %1$s 时应用闪退，已自动关闭该语种的高亮。可在语种列表里重新勾选。</string>
+    <string name="highlight_notice_crash_kept">上次打开 %1$s 时应用闪退。该语种的高亮仍然开着，可在语种列表里关闭。</string>
+    <string name="highlight_notice_silent_closed">%1$s 的语法高亮出错，已自动关闭该语种的高亮。可在语种列表里重新勾选。</string>
+    <string name="highlight_notice_silent_kept">%1$s 的语法高亮出错。该语种的高亮仍然开着，可在语种列表里关闭。</string>
+    <string name="highlight_notice_precache_closed">语法高亮预缓存出错，已自动关闭预缓存。可在下方重新打开。</string>
+    <string name="highlight_notice_precache_kept">语法高亮预缓存出错。预缓存仍然开着，可在下方关闭。</string>
 </resources>

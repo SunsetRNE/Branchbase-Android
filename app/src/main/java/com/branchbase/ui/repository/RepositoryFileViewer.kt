@@ -43,6 +43,9 @@ import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.optNonNullString
 import com.branchbase.editor.BranchbaseCodeEditor
 import com.branchbase.editor.EditorAppearance
+import com.branchbase.editor.EditorHighlightColors
+import com.branchbase.editor.EditorHighlightFailure
+import com.branchbase.editor.EditorLanguage
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
 import com.branchbase.ui.decision.DraftInfo
@@ -69,6 +72,8 @@ import com.branchbase.ui.profile.CommitModePickerDialog
 import com.branchbase.ui.profile.CommitModeStore
 import com.branchbase.ui.profile.commitMode
 import com.branchbase.ui.profile.saveCommitMode
+import com.branchbase.ui.settings.HighlightCrashWatch
+import com.branchbase.ui.settings.HighlightPrefs
 import com.branchbase.uikit.resolve
 import com.branchbase.theme.CodeSyntax
 import com.branchbase.uikit.theme.LocalIsDarkTheme
@@ -152,6 +157,37 @@ fun FileViewerScreen(
     val viewModes = remember(path) { fileViewModes(path) }
     var viewMode by remember(path) {
         mutableStateOf(if (newFile) FileViewMode.CODE else viewModes.first())
+    }
+    /**
+     * 语法高亮（603）：只有代码视图高亮。扩展名认不出来、用户没勾这个语种、
+     * 或它本次运行出过错 → 不高亮，仍是灰底等宽的代码视图。
+     */
+    val highlightLanguage = remember(path) { EditorLanguage.forPath(path) }
+    HighlightPrefs.revision
+    val highlightEnabled = remember(HighlightPrefs.revision, highlightLanguage) {
+        HighlightPrefs.isEnabled(context, highlightLanguage)
+    }
+    val highlightOn = viewMode == FileViewMode.CODE && highlightEnabled
+    // 语法令牌的颜色只有一个真源：App 的 CodeSyntax（明暗 / 皮肤跟着走）
+    val highlightColors = EditorHighlightColors(
+        keyword = CodeSyntax.Keyword.toArgb(),
+        string = CodeSyntax.StringLit.toArgb(),
+        comment = CodeSyntax.Comment.toArgb(),
+        function = CodeSyntax.Function.toArgb(),
+        number = CodeSyntax.Number.toArgb(),
+    )
+    val onHighlightAttached: (EditorLanguage) -> Unit = { language ->
+        HighlightCrashWatch.markActive(context, path, language)
+        HighlightPrefs.markRecent(context, language)
+    }
+    val onHighlightFailure: (EditorHighlightFailure) -> Unit = {
+        // 出过错之后这一页不再挂着高亮：面包屑要跟着清，否则之后编辑器别处出事会被误归因
+        HighlightCrashWatch.markInactive(context, path)
+        HighlightCrashWatch.reportSilent(context, it)
+    }
+    // 面包屑：离开本页、或不再高亮（换视图 / 换语种）时清掉「这一页挂着哪个语种的高亮」
+    DisposableEffect(path, highlightOn, highlightLanguage) {
+        onDispose { HighlightCrashWatch.markInactive(context, path) }
     }
     // 新文件：缓存提交模式下这里可能已经有草稿（点「创建」时直接打开它）；没有就是空文件。
     // 一次小文件读，和「编辑」按钮里读草稿是同一条路。
@@ -800,6 +836,7 @@ fun FileViewerScreen(
     )
     val openLink: (String) -> Unit = { url -> if (isSafeExternalUrl(url)) openInBrowser(context, url) }
     val bottomInset = PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current))
+    val canUseSoraReadOnly = highlightLines == null && content.length <= SORA_READONLY_MAX_CHARS
 
     Box(Modifier.fillMaxSize()) {
 
@@ -873,6 +910,10 @@ fun FileViewerScreen(
                     backgroundColor = editorSurface.toArgb(),
                     // 只有「恢复草稿 / 放弃草稿回到原文」会 +1（见 draftRevision 的注释）
                     textRevision = draftRevision,
+                    language = highlightLanguage.takeIf { highlightOn },
+                    highlightColors = highlightColors,
+                    onHighlightAttached = onHighlightAttached,
+                    onHighlightFailure = onHighlightFailure,
                 )
                 if (viewMode == FileViewMode.MARKDOWN) {
                     // 预览的是**草稿**（所见即所得的预览）
@@ -902,6 +943,22 @@ fun FileViewerScreen(
                 content = content,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = bottomInset,
+            )
+        } else if (ready && viewMode == FileViewMode.CODE && canUseSoraReadOnly) {
+            // 只读代码视图也用编辑器（决策 i）：查看与编辑同一套渲染，高亮只有一条路。
+            // 带行锚点打开（Sora 没有画行背景的公开接口）或正文太大（整篇进模型）时仍走下面的列表。
+            BranchbaseCodeEditor(
+                text = content,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                readOnly = true,
+                darkTheme = LocalIsDarkTheme.current,
+                backgroundColor = editorSurface.toArgb(),
+                // 只读没有输入，文本变了就该整段回灌：拿内容的哈希当版本号（内容变了哈希就变）
+                textRevision = content.hashCode(),
+                language = highlightLanguage.takeIf { highlightOn },
+                highlightColors = highlightColors,
+                onHighlightAttached = onHighlightAttached,
+                onHighlightFailure = onHighlightFailure,
             )
         } else {
             // 只读正文（转圈 / 失败文案 / 代码行列表）在 :feature-browse 的 FileViewerReadOnly.kt。
@@ -1614,3 +1671,10 @@ internal fun putContentSha(json: String?): String? {
         JSONObject(json).optJSONObject("content")?.optNonNullString("sha")
     }.getOrNull()?.takeIf { it.isNotBlank() }
 }
+
+/**
+ * 只读代码视图交给编辑器的正文上限（字符数）。
+ *
+ * Sora 把整篇正文放进自己的文本模型（列表是按行虚拟化的），超长的文件仍走原来的行列表。
+ */
+private const val SORA_READONLY_MAX_CHARS = 400_000

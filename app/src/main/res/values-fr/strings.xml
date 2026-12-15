@@ -2251,4 +2251,15 @@
         <item quantity="many">%1$d de dossiers n\'ont pas de contenu et ne seront pas envoyés dans ce commit : %2$s. Ajoutez-y du contenu puis recommitez pour les inclure.</item>
         <item quantity="other">%1$d dossiers n\'ont pas de contenu et ne seront pas envoyés dans ce commit : %2$s. Ajoutez-y du contenu puis recommitez pour les inclure.</item>
     </plurals>
+    <string name="settings_syntax_highlight">Coloration syntaxique</string>
+    <string name="highlight_pre_cache">Pré-cache de la coloration syntaxique</string>
+    <string name="highlight_auto_close">Désactiver la coloration syntaxique après un plantage</string>
+    <string name="highlight_crash_dialog">Alerte de plantage de la coloration syntaxique</string>
+    <string name="highlight_crash_title">Erreur de coloration syntaxique</string>
+    <string name="highlight_notice_crash_closed">L\'application a planté la dernière fois en ouvrant %1$s ; la coloration de ce langage a donc été désactivée. Vous pouvez la réactiver dans la liste des langages.</string>
+    <string name="highlight_notice_crash_kept">L\'application a planté la dernière fois en ouvrant %1$s. La coloration de ce langage reste activée ; vous pouvez la désactiver dans la liste des langages.</string>
+    <string name="highlight_notice_silent_closed">La coloration syntaxique de %1$s a échoué ; la coloration de ce langage a donc été désactivée. Vous pouvez la réactiver dans la liste des langages.</string>
+    <string name="highlight_notice_silent_kept">La coloration syntaxique de %1$s a échoué. La coloration de ce langage reste activée ; vous pouvez la désactiver dans la liste des langages.</string>
+    <string name="highlight_notice_precache_closed">Le pré-cache de la coloration syntaxique a échoué ; il a donc été désactivé. Vous pouvez le réactiver ci-dessous.</string>
+    <string name="highlight_notice_precache_kept">Le pré-cache de la coloration syntaxique a échoué. Il reste activé ; vous pouvez le désactiver ci-dessous.</string>
 </resources>

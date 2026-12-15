@@ -2199,4 +2199,15 @@
     <plurals name="note_empty_folders_not_committed">
         <item quantity="other">%1$d 個のフォルダーはまだ空で、今回のコミットではアップロードされません：%2$s。フォルダーに内容を追加してからコミットすると含まれます。</item>
     </plurals>
+    <string name="settings_syntax_highlight">構文ハイライト</string>
+    <string name="highlight_pre_cache">構文ハイライトの事前キャッシュ</string>
+    <string name="highlight_auto_close">クラッシュ後に構文ハイライトを自動でオフ</string>
+    <string name="highlight_crash_dialog">構文ハイライトのクラッシュ警告ダイアログ</string>
+    <string name="highlight_crash_title">構文ハイライトのエラー</string>
+    <string name="highlight_notice_crash_closed">前回 %1$s を開いたときにアプリがクラッシュしたため、この言語のハイライトを自動でオフにしました。言語リストで再度オンにできます。</string>
+    <string name="highlight_notice_crash_kept">前回 %1$s を開いたときにアプリがクラッシュしました。この言語のハイライトはオンのままです。言語リストでオフにできます。</string>
+    <string name="highlight_notice_silent_closed">%1$s の構文ハイライトでエラーが発生したため、この言語のハイライトを自動でオフにしました。言語リストで再度オンにできます。</string>
+    <string name="highlight_notice_silent_kept">%1$s の構文ハイライトでエラーが発生しました。この言語のハイライトはオンのままです。言語リストでオフにできます。</string>
+    <string name="highlight_notice_precache_closed">構文ハイライトの事前キャッシュでエラーが発生したため、事前キャッシュを自動でオフにしました。下で再度オンにできます。</string>
+    <string name="highlight_notice_precache_kept">構文ハイライトの事前キャッシュでエラーが発生しました。事前キャッシュはオンのままです。下でオフにできます。</string>
 </resources>
