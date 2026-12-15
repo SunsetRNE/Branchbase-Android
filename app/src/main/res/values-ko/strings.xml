@@ -410,6 +410,9 @@
     <string name="action_new_release">새 릴리스</string>
     <string name="label_update_content">업데이트 내용</string>
     <string name="action_edit">편집</string>
+    <string name="view_mode_markdown" translatable="false">Markdown</string>
+    <string name="view_mode_code">코드</string>
+    <string name="view_mode_plain_text">일반 텍스트</string>
     <string name="nav_downloads">다운로드</string>
     <string name="label_local_draft">로컬 초안</string>
     <string name="note_local_repo_missing_scope">작업 트리와 참조 트리는 로컬 오브젝트 저장소를 읽어야 합니다. 커밋 그래프와 파일 히스토리는 여전히 원격에서 볼 수 있습니다. 저장소를 클론하면 여기에 내용이 표시됩니다.</string>

@@ -299,17 +299,32 @@ private val INLINE_TOKEN = Regex(
  * 没有基准时它们只能有样式、点不动（这正是这一版修掉的缺陷：`onLinkClick` 参数一直存在，
  * 但解析器从来不产生任何可点击的 link annotation）。
  */
-data class MarkdownLinkBase(val host: String, val owner: String, val repo: String) {
+data class MarkdownLinkBase(val host: String, val owner: String, val repo: String, val basePath: String = "") {
     fun mention(login: String): String = "$host/$login"
 
     fun issue(number: String): String = "$host/$owner/$repo/issues/$number"
 
-    /** 绝对链接原样使用；相对链接按仓库根拼（去掉 `./` 前缀）；页内锚点在评论里没有对应元素，返回 null。 */
+    /**
+     * 绝对链接原样使用；相对链接按 [basePath]（默认仓库根）拼，`..` 逐级回退；
+     * 页内锚点在评论里没有对应元素，返回 null。
+     *
+     * [basePath] 是**链接所在文件**的目录：文件页预览 `docs/guide.md` 里的 `../README.md` 要落到
+     * 仓库根的 `README.md`，按仓库根硬拼会指到 `docs/../README.md` 之外的地方。
+     */
     fun resolve(url: String): String? {
         val cleaned = url.trim()
         if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) return cleaned
+        if (cleaned.startsWith("//")) return "https:$cleaned"
         if (cleaned.isEmpty() || cleaned.startsWith("#")) return null
-        return "$host/$owner/$repo/${cleaned.removePrefix("./").trimStart('/')}"
+        val segments = mutableListOf<String>()
+        for (segment in "$basePath/$cleaned".split('/')) {
+            when (segment) {
+                "", "." -> Unit
+                ".." -> if (segments.isNotEmpty()) segments.removeAt(segments.lastIndex)
+                else -> segments += segment
+            }
+        }
+        return "$host/$owner/$repo/${segments.joinToString("/")}"
     }
 }
 
@@ -453,76 +468,95 @@ fun MarkdownBody(
     val blocks = remember(source) { parseMarkdownBlocks(source) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEachIndexed { index, block ->
-            when (block) {
-                is MdBlock.Paragraph -> Text(
+            MarkdownBlock(block, index, linkBase, onLinkClick, onCopyCode, onToggleTask)
+        }
+    }
+}
+
+/**
+ * 单个块（[MarkdownBody] 里 `when` 的那一段）。
+ *
+ * 单独暴露是为了**懒加载**：文件页的预览把 [parseMarkdownBlocks] 的结果按块喂进 `LazyColumn`
+ * （长 README 一次只组合看得见的那几块），画出来的与这里逐块画是同一套。
+ * [index] 只被标题用来决定首块要不要额外的上边距。
+ */
+@Composable
+fun MarkdownBlock(
+    block: MdBlock,
+    index: Int = 0,
+    linkBase: MarkdownLinkBase? = null,
+    onLinkClick: (String) -> Unit = {},
+    onCopyCode: ((String) -> Unit)? = null,
+    onToggleTask: ((MdBlock.Task) -> Unit)? = null,
+) {
+    when (block) {
+            is MdBlock.Paragraph -> Text(
+                inlineMarkdown(block.text, linkColor = Primer.Link, codeBg = Primer.Gray150, linkBase = linkBase, onLinkClick = onLinkClick),
+                fontSize = 13.5.sp,
+                lineHeight = 21.sp,
+                color = Primer.TextPrimary,
+            )
+
+            is MdBlock.Heading -> Text(
+                inlineMarkdown(block.text, linkColor = Primer.Link, codeBg = Primer.Gray150, linkBase = linkBase, onLinkClick = onLinkClick),
+                fontSize = when (block.level) {
+                    1, 2 -> 16.sp
+                    3 -> 15.sp
+                    else -> 13.5.sp
+                },
+                fontWeight = FontWeight.Bold,
+                color = Primer.TextPrimary,
+                modifier = Modifier.padding(top = if (index == 0) 0.dp else 4.dp),
+            )
+
+            is MdBlock.Bullet -> BulletRow(marker = "•", content = block.text, linkBase = linkBase, onLinkClick = onLinkClick)
+            is MdBlock.Ordered -> BulletRow(marker = "${block.index}.", content = block.text, linkBase = linkBase, onLinkClick = onLinkClick)
+
+            is MdBlock.Task -> Row(verticalAlignment = Alignment.Top) {
+                Box(
+                    Modifier
+                        .padding(top = 2.dp)
+                        .size(15.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .border(1.5.dp, if (block.checked) Primer.Blue500 else Primer.Gray300, RoundedCornerShape(4.dp))
+                        .background(if (block.checked) Primer.Blue500 else Color.Transparent)
+                        .clickable(enabled = onToggleTask != null) { onToggleTask?.invoke(block) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (block.checked) {
+                        Icon(
+                            BranchbaseIcons.Filled.Check,
+                            contentDescription = browseText(BrowseTextKey.STATE_COMPLETED),
+                            tint = Color.White,
+                            modifier = Modifier.size(11.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
                     inlineMarkdown(block.text, linkColor = Primer.Link, codeBg = Primer.Gray150, linkBase = linkBase, onLinkClick = onLinkClick),
                     fontSize = 13.5.sp,
                     lineHeight = 21.sp,
-                    color = Primer.TextPrimary,
+                    color = if (block.checked) Primer.TextTertiary else Primer.TextPrimary,
+                    textDecoration = if (block.checked) TextDecoration.LineThrough else null,
                 )
-
-                is MdBlock.Heading -> Text(
-                    inlineMarkdown(block.text, linkColor = Primer.Link, codeBg = Primer.Gray150, linkBase = linkBase, onLinkClick = onLinkClick),
-                    fontSize = when (block.level) {
-                        1, 2 -> 16.sp
-                        3 -> 15.sp
-                        else -> 13.5.sp
-                    },
-                    fontWeight = FontWeight.Bold,
-                    color = Primer.TextPrimary,
-                    modifier = Modifier.padding(top = if (index == 0) 0.dp else 4.dp),
-                )
-
-                is MdBlock.Bullet -> BulletRow(marker = "•", content = block.text, linkBase = linkBase, onLinkClick = onLinkClick)
-                is MdBlock.Ordered -> BulletRow(marker = "${block.index}.", content = block.text, linkBase = linkBase, onLinkClick = onLinkClick)
-
-                is MdBlock.Task -> Row(verticalAlignment = Alignment.Top) {
-                    Box(
-                        Modifier
-                            .padding(top = 2.dp)
-                            .size(15.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .border(1.5.dp, if (block.checked) Primer.Blue500 else Primer.Gray300, RoundedCornerShape(4.dp))
-                            .background(if (block.checked) Primer.Blue500 else Color.Transparent)
-                            .clickable(enabled = onToggleTask != null) { onToggleTask?.invoke(block) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (block.checked) {
-                            Icon(
-                                BranchbaseIcons.Filled.Check,
-                                contentDescription = browseText(BrowseTextKey.STATE_COMPLETED),
-                                tint = Color.White,
-                                modifier = Modifier.size(11.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        inlineMarkdown(block.text, linkColor = Primer.Link, codeBg = Primer.Gray150, linkBase = linkBase, onLinkClick = onLinkClick),
-                        fontSize = 13.5.sp,
-                        lineHeight = 21.sp,
-                        color = if (block.checked) Primer.TextTertiary else Primer.TextPrimary,
-                        textDecoration = if (block.checked) TextDecoration.LineThrough else null,
-                    )
-                }
-
-                // 竖条高度要跟着引用内容走：固定 20dp 时多行引用只有第一行带竖条。
-                is MdBlock.Quote -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    Box(Modifier.width(3.dp).fillMaxHeight().background(Primer.Gray200))
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        inlineMarkdown(block.text, linkColor = Primer.Link, codeBg = Primer.Gray150, linkBase = linkBase, onLinkClick = onLinkClick),
-                        fontSize = 13.sp,
-                        lineHeight = 20.sp,
-                        color = Primer.TextSecondary,
-                    )
-                }
-
-                is MdBlock.Code -> CodeBlock(block.lang, block.code, onCopyCode)
-
-                MdBlock.Divider -> Box(Modifier.fillMaxWidth().height(1.dp).background(Primer.Gray200))
             }
-        }
+
+            // 竖条高度要跟着引用内容走：固定 20dp 时多行引用只有第一行带竖条。
+            is MdBlock.Quote -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Box(Modifier.width(3.dp).fillMaxHeight().background(Primer.Gray200))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    inlineMarkdown(block.text, linkColor = Primer.Link, codeBg = Primer.Gray150, linkBase = linkBase, onLinkClick = onLinkClick),
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    color = Primer.TextSecondary,
+                )
+            }
+
+            is MdBlock.Code -> CodeBlock(block.lang, block.code, onCopyCode)
+
+            MdBlock.Divider -> Box(Modifier.fillMaxWidth().height(1.dp).background(Primer.Gray200))
     }
 }
 

@@ -410,6 +410,9 @@
     <string name="action_new_release">新しいリリース</string>
     <string name="label_update_content">更新内容</string>
     <string name="action_edit">編集</string>
+    <string name="view_mode_markdown" translatable="false">Markdown</string>
+    <string name="view_mode_code">コード</string>
+    <string name="view_mode_plain_text">プレーンテキスト</string>
     <string name="nav_downloads">ダウンロード</string>
     <string name="label_local_draft">ローカル下書き</string>
     <string name="note_local_repo_missing_scope">ワークツリーと参照ツリーはローカルのオブジェクトストアを読みます。コミットグラフとファイル履歴は引き続きリモートから取得できます。リポジトリをプルすると、ここに内容が表示されます。</string>

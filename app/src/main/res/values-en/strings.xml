@@ -432,6 +432,9 @@
     <string name="action_new_release">New release</string>
     <string name="label_update_content">Update content</string>
     <string name="action_edit">Edit</string>
+    <string name="view_mode_markdown" translatable="false">Markdown</string>
+    <string name="view_mode_code">Code</string>
+    <string name="view_mode_plain_text">Plain text</string>
     <string name="nav_downloads">Downloads</string>
     <string name="label_local_draft">Local draft</string>
     <string name="note_local_repo_missing_scope">The working tree and refs need a local copy; the commit graph and file history still come from the server.</string>

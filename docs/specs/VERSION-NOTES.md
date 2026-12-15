@@ -138,7 +138,27 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.2.5）
+## 二、`versionName` 条目（当前：2.2.7）
+
+### 2.2.7
+
+测试版：文件页加视图轨道（Markdown / 代码 / 纯文本）—— 引入「预览」态（versionCode 601 起）。
+
+① **文件页视图轨道卡**（2026-12-15，versionCode 601，用户裁决「按 A 算，卡片滑轨算一个提交」「只在 .md / .markdown 上给三段；不是的，算两段」「批准开工」）：
+   `versionName` 2.2.5 → **2.2.7**、`versionCode` 600 → 601。
+   为什么：文件页此前只有「查看 / 编辑」两态，README 这类文档也只能看源码。
+   轨道只管「怎么看」，编辑 / 保存只管「能不能改」，两条轴互不干扰（方案 A）：编辑态下切到 Markdown 就是预览当前草稿，切回代码光标与撤销历史还在。
+   唯一一处轨道自己动：按「编辑」时若停在 Markdown，落到代码 —— 预览里没有能打字的地方。
+   段数按扩展名：`.md` / `.markdown` 三段（Markdown / 代码 / 纯文本），其余两段（代码 / 纯文本）；加载中 / 出错时不画轨道。
+   新文件（代码页「创建」进来的）直接进编辑态、还没有原文可预览，默认落在代码；其余文件默认第一段（Markdown 文件即预览）。
+   摆位：顶栏已有返回卡 + 文件名卡 + 编辑 / 保存，三段放不进右上角，轨道在顶栏下面单独一行、左对齐（同热门仓库面板的周期轨道）。
+   Markdown 预览复用 Issue 评论的块渲染（`:feature-browse` 的 `MarkdownBlock`，从 `MarkdownBody` 拆出），按块喂进 `LazyColumn`；
+   相对链接按**文件所在目录**解析（`MarkdownLinkBase` 新增 `basePath`），`docs/guide.md` 里的 `../README.md` 落到 `docs/README.md`；
+   链接一律走系统浏览器（经 `isSafeExternalUrl` 守卫），页内锚点不可点。
+   文案：`view_mode_markdown`（`translatable="false"`）/ `view_mode_code` / `view_mode_plain_text`，10 份语言。
+   钉子：`FileViewerViewModesTest`（段数纯函数 3 例 + 壳接线 4 例）；`MarkdownBodyTest` 补「相对链接按文件所在目录解析」。
+   验证：`:app:testStandardDebugUnitTest` 1701 条 0 失败 1 skipped；`:feature-browse:testDebugUnitTest` 176 条 0 失败；`check-i18n.py --min-coverage 100` 通过。
+   未做：真机验收；纯文本与代码两段此版外观相同（602 起按选项分底色与排版）；代码语法高亮（603）。
 
 ### 2.2.5
 
@@ -3781,7 +3801,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：600 → 424）
+## 三、`versionCode` 流水（当前：601 → 424）
+
+- **601**：**文件页视图轨道卡** —— 顶栏下面一行灰底轨道 + 滑动白卡，`.md` / `.markdown` 三段（Markdown / 代码 / 纯文本）、其余两段（代码 / 纯文本）；轨道只管「怎么看」，编辑 / 保存照旧管「能不能改」，按「编辑」时从 Markdown 落到代码；Markdown 预览复用 Issue 评论的块渲染并按块懒加载，相对链接按文件所在目录解析。`versionName` 2.2.5 → **2.2.7**（用户裁决「整体按照测试版2.2.7 版本算」「批准开工」）。见 §二 2.2.7 ①。
 
 - **600**：**「热门仓库」接进搜索页空态** —— 未搜索时显示「今日 / 本周 / 本月」轨道与 Trending 列表（解析 `github.com/trending` 网页，官方无接口；行卡沿用搜索结果那套容器与字阶，标题右侧是周期增量）；解析不出行按失败处理，旧 `.so` 优雅降级成「加载失败」。`versionName` 2.2.4 → **2.2.5**（用户裁决「按测试版2.2.5提交推送」）。见 §二 2.2.5 ①。
 

@@ -140,6 +140,16 @@ fun FileViewerScreen(
     var error by remember { mutableStateOf<String?>(null) }
 
     var editing by remember { mutableStateOf(newFile) }
+    /**
+     * 视图轨道（Markdown / 代码 / 纯文本）选中的那一段。
+     *
+     * 两条轴互不干扰（方案 A）：轨道只管「怎么看」，[editing] 只管「能不能改」。
+     * 新文件直接进编辑态、还没有原文可预览，默认落在代码；其余按扩展名给默认段。
+     */
+    val viewModes = remember(path) { fileViewModes(path) }
+    var viewMode by remember(path) {
+        mutableStateOf(if (newFile) FileViewMode.CODE else viewModes.first())
+    }
     // 新文件：缓存提交模式下这里可能已经有草稿（点「创建」时直接打开它）；没有就是空文件。
     // 一次小文件读，和「编辑」按钮里读草稿是同一条路。
     var draft by remember {
@@ -791,6 +801,8 @@ fun FileViewerScreen(
             onEdit = if (!editing && error == null && !loading) ({
                 editing = true
                 draft = content
+                // 轨道只管「怎么看」，但 Markdown 预览里没有能打字的地方：进了编辑态就落到代码
+                if (viewMode == FileViewMode.MARKDOWN) viewMode = FileViewMode.CODE
                 // 草稿恢复检测（P2-1）：存在未提交草稿且与远端不同 → 决策页
                 val saved = loadDraft()
                 if (saved != null && saved != content) {
@@ -813,35 +825,64 @@ fun FileViewerScreen(
             },
         )
 
-        if (editing) {
-            // 编辑模式
-            // 正文区用 :editor 模块的代码编辑器（等宽 + 行号 + 无边框），底色与只读预览
-            // 同一块（CodeSyntax.CodeBg）—— 切换「查看 ↔ 编辑」时不会闪出一块异色区域。
-            // 以前这里是一个 OutlinedTextField：四周一圈方框、没有行号，比只读预览还难看。
-            // weight(1f)：根 Column 里已有头部 Row 作为兄弟节点
-            Column(Modifier.weight(1f).fillMaxWidth()) {
-                BranchbaseCodeEditor(
-                    text = draft,
-                    onTextChange = { draft = it },
+        // 视图轨道：加载中 / 出错时没有可切换的正文，不画
+        if (!loading && error == null) {
+            FileViewModeTrack(
+                modes = viewModes,
+                selected = viewMode,
+                onSelect = { viewMode = it },
+            )
+        }
+
+        when {
+            editing && viewMode != FileViewMode.MARKDOWN -> {
+                // 编辑模式
+                // 正文区用 :editor 模块的代码编辑器（等宽 + 行号 + 无边框），底色与只读预览
+                // 同一块（CodeSyntax.CodeBg）—— 切换「查看 ↔ 编辑」时不会闪出一块异色区域。
+                // 以前这里是一个 OutlinedTextField：四周一圈方框、没有行号，比只读预览还难看。
+                // weight(1f)：根 Column 里已有头部 Row 作为兄弟节点
+                Column(Modifier.weight(1f).fillMaxWidth()) {
+                    BranchbaseCodeEditor(
+                        text = draft,
+                        onTextChange = { draft = it },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()
+                        darkTheme = LocalIsDarkTheme.current,
+                        backgroundColor = CodeSyntax.CodeBg.toArgb(),
+                        // 只有「恢复草稿 / 放弃草稿回到原文」会 +1（见 draftRevision 的注释）
+                        textRevision = draftRevision,
+                    )
+                }
+            }
+
+            viewMode == FileViewMode.MARKDOWN && !loading && error == null -> {
+                // Markdown 预览：编辑态下预览的是**草稿**（所见即所得的预览），查看态下是原文
+                FileViewerMarkdownBody(
+                    source = if (editing) draft else content,
+                    linkBase = MarkdownLinkBase(
+                        host = "https://$host",
+                        owner = owner,
+                        repo = repo,
+                        basePath = path.substringBeforeLast('/', ""),
+                    ),
+                    onLinkClick = { url -> if (isSafeExternalUrl(url)) openInBrowser(context, url) },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()
-                    darkTheme = LocalIsDarkTheme.current,
-                    backgroundColor = CodeSyntax.CodeBg.toArgb(),
-                    // 只有「恢复草稿 / 放弃草稿回到原文」会 +1（见 draftRevision 的注释）
-                    textRevision = draftRevision,
+                    contentPadding = PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current)),
                 )
             }
-        } else {
-            // 只读正文（转圈 / 失败文案 / 代码行列表）在 :feature-browse 的 FileViewerReadOnly.kt。
-            // 模块用裸 LazyColumn —— 「给悬浮底栏留白」由壳算好传进去（口径同 BranchbaseLazyColumn 的默认值）。
-            FileViewerReadOnlyBody(
-                content = content,
-                loading = loading,
-                error = error,
-                highlightLines = highlightLines,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current)),
-            )
+
+            else -> {
+                // 只读正文（转圈 / 失败文案 / 代码行列表）在 :feature-browse 的 FileViewerReadOnly.kt。
+                // 模块用裸 LazyColumn —— 「给悬浮底栏留白」由壳算好传进去（口径同 BranchbaseLazyColumn 的默认值）。
+                FileViewerReadOnlyBody(
+                    content = content,
+                    loading = loading,
+                    error = error,
+                    highlightLines = highlightLines,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current)),
+                )
+            }
         }
     }
 

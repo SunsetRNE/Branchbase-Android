@@ -200,4 +200,23 @@ class MarkdownBodyTest {
         assertEquals("cc @octocat", text.text)
         assertTrue(text.getLinkAnnotations(0, text.length).isEmpty())
     }
+
+    @Test
+    fun `相对链接按文件所在目录解析`() {
+        // 文件页预览 `docs/guide.md`：同目录的 `specs/a.md` 落在 docs/guide/ 下，`..` 逐级回退
+        val base = MarkdownLinkBase("https://github.com", "o", "r", "docs/guide")
+        fun tagOf(markdown: String): String? =
+            (inlineMarkdown(markdown, linkBase = base, onLinkClick = {}).let { it.getLinkAnnotations(0, it.length).firstOrNull()?.item } as? LinkAnnotation.Clickable)?.tag
+        assertEquals("https://github.com/o/r/docs/guide/specs/a.md", tagOf("[同目录](specs/a.md)"))
+        assertEquals("https://github.com/o/r/docs/README.md", tagOf("[上一级](../README.md)"))
+        assertEquals("https://github.com/o/r/README.md", tagOf("[仓库根](../../README.md)"))
+        // 回退到根之上不越界：仍是仓库根
+        assertEquals("https://github.com/o/r/README.md", tagOf("[越界](../../../README.md)"))
+        assertEquals("https://github.com/o/r/docs/guide/a.md", tagOf("[当前目录](./a.md)"))
+        // 页内锚点没有对应元素：只有样式、不可点
+        assertEquals(null, tagOf("[小节](#intro)"))
+        // 绝对链接与协议相对链接不受 basePath 影响
+        assertEquals("https://example.com/x", tagOf("[外站](https://example.com/x)"))
+        assertEquals("https://example.com/x", tagOf("[外站](//example.com/x)"))
+    }
 }

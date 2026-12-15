@@ -410,6 +410,9 @@
     <string name="action_new_release">Nueva versión</string>
     <string name="label_update_content">Novedades</string>
     <string name="action_edit">Editar</string>
+    <string name="view_mode_markdown" translatable="false">Markdown</string>
+    <string name="view_mode_code">Código</string>
+    <string name="view_mode_plain_text">Texto sin formato</string>
     <string name="nav_downloads">Descargas</string>
     <string name="label_local_draft">Borrador local</string>
     <string name="note_local_repo_missing_scope">El área de trabajo y el árbol de referencias necesitan la base de objetos local; el grafo de commits y el historial de archivos siguen viniendo del servidor. Aquí habrá contenido tras clonar el repositorio.</string>

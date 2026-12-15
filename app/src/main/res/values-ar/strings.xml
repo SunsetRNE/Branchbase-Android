@@ -410,6 +410,9 @@
     <string name="action_new_release">إصدار جديد</string>
     <string name="label_update_content">محتوى التحديث</string>
     <string name="action_edit">تعديل</string>
+    <string name="view_mode_markdown" translatable="false">Markdown</string>
+    <string name="view_mode_code">الشيفرة</string>
+    <string name="view_mode_plain_text">نص عادي</string>
     <string name="nav_downloads">التنزيلات</string>
     <string name="label_local_draft">مسودة محلية</string>
     <string name="note_local_repo_missing_scope">تحتاج شجرة العمل وشجرة المراجع إلى مكتبة الكائنات المحلية؛ أما مخطط الإيداعات وتاريخ الملفات فيظلّان من البعيد. بعد استنساخ المستودع سيظهر المحتوى هنا.</string>

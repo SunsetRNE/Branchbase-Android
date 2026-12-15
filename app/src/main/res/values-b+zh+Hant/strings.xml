@@ -410,6 +410,9 @@
     <string name="action_new_release">新增發布</string>
     <string name="label_update_content">更新內容</string>
     <string name="action_edit">編輯</string>
+    <string name="view_mode_markdown" translatable="false">Markdown</string>
+    <string name="view_mode_code">程式碼</string>
+    <string name="view_mode_plain_text">純文字</string>
     <string name="nav_downloads">下載</string>
     <string name="label_local_draft">本機草稿</string>
     <string name="note_local_repo_missing_scope">工作區與參照樹要讀取本機物件庫；提交圖與檔案歷史仍可檢視遠端。拉取儲存庫之後這裡就會有內容。</string>

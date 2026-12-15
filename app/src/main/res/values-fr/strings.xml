@@ -410,6 +410,9 @@
     <string name="action_new_release">Nouvelle version</string>
     <string name="label_update_content">Contenu de la mise à jour</string>
     <string name="action_edit">Modifier</string>
+    <string name="view_mode_markdown" translatable="false">Markdown</string>
+    <string name="view_mode_code">Code</string>
+    <string name="view_mode_plain_text">Texte brut</string>
     <string name="nav_downloads">Téléchargements</string>
     <string name="label_local_draft">Brouillon local</string>
     <string name="note_local_repo_missing_scope">Le répertoire de travail et l\'arbre des références doivent lire les objets locaux ; le graphe des commits et l\'historique des fichiers viennent toujours du serveur. Récupérez le dépôt pour remplir cette page.</string>
