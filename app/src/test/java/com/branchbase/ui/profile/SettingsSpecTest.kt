@@ -78,6 +78,7 @@ class SettingsSpecTest {
         "src/main/java/com/branchbase/ui/settings/AppLanguage.kt",
         "src/main/java/com/branchbase/ui/settings/LanguageScreen.kt",
         "src/main/java/com/branchbase/ui/settings/ThemeScreen.kt",
+        "src/main/java/com/branchbase/ui/update/UpdateSettingsScreen.kt",
         "src/main/java/com/branchbase/ui/profile/SubPageScreens.kt",
         "src/main/java/com/branchbase/ui/profile/CommitModeScreen.kt",
         "src/main/java/com/branchbase/ui/profile/CommitModeStore.kt",

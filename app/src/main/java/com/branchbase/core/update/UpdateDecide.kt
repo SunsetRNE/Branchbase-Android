@@ -1,0 +1,132 @@
+package com.branchbase.core.update
+
+/**
+ * 判定（规格 `docs/specs/update-feed-design.md` §4.4）：清单 + 本地状态 + 现在 → 要展示什么。
+ *
+ * 纯函数，没有副作用：弹窗 / 公告条 / 通知都只是这里算出来的 [UpdateSurface] 的不同画法。
+ * 顺序即优先级 —— 同屏只出一个对话框时取列表里的第一个。
+ */
+
+const val STABLE_APPLICATION_ID = "com.branchbase"
+const val TRACK_STABLE = "stable"
+const val TRACK_PRERELEASE = "prerelease"
+
+/** 判定要读的本地状态（全部由壳从 `BuildConfig` / 设置 / 本地登记里取好传进来）。 */
+data class UpdateLocal(
+    val applicationId: String,
+    val versionCode: Int,
+    /** 追更：关 = 不弹更新、不推事件。 */
+    val follow: Boolean,
+    val trackChoice: UpdateTrackChoice,
+    /** 用户点过「稍后」的那个版本码；0 = 没点过。 */
+    val dismissedVersionCode: Int,
+    val hiddenAnnouncementIds: Set<String>,
+    val pushedEventIds: Set<String>,
+    val eventsPush: Boolean,
+)
+
+sealed interface UpdateSurface {
+    /** 阻断公告：不可关闭，不看追更。 */
+    data class BlockingAnnouncement(val item: UpdateAnnouncement) : UpdateSurface
+
+    /** 普通公告：主界面顶部细条，可「不再显示」。 */
+    data class Announcement(val item: UpdateAnnouncement) : UpdateSurface
+
+    /** 更新对话框。`forced` = 低于 `minSupported`，没有「稍后」。 */
+    data class UpdatePrompt(
+        val build: UpdateBuild,
+        val track: UpdateTrack,
+        val release: UpdateRelease?,
+        val forced: Boolean,
+    ) : UpdateSurface
+
+    /** 测试包的更新提醒：只发通知，不弹窗。 */
+    data class UpdateNotice(
+        val build: UpdateBuild,
+        val track: UpdateTrack,
+        val release: UpdateRelease?,
+    ) : UpdateSurface
+
+    /** 到点且未推过的重大事件。 */
+    data class EventPush(val item: UpdateEvent) : UpdateSurface
+}
+
+/**
+ * 这台包看哪条轨道（规格 §3.3）。
+ *
+ * 正式包只有 `stable` 一条；测试包按节奏偏好选，缺 `prerelease` 时回落到 `stable`。
+ */
+fun selectTrack(build: UpdateBuild?, applicationId: String, choice: UpdateTrackChoice): UpdateTrack? = when {
+    build == null -> null
+    applicationId == STABLE_APPLICATION_ID -> build.tracks[TRACK_STABLE]
+    choice == UpdateTrackChoice.FORMAL_RELEASE -> build.tracks[TRACK_STABLE]
+    else -> build.tracks[TRACK_PRERELEASE] ?: build.tracks[TRACK_STABLE]
+}
+
+/**
+ * @param manual 「检查更新」按钮：只算普通更新这一条，忽略追更开关与「稍后」记忆，且一律弹对话框。
+ */
+fun decide(
+    feed: UpdateFeed?,
+    local: UpdateLocal,
+    nowMs: Long,
+    manual: Boolean = false,
+): List<UpdateSurface> {
+    val out = mutableListOf<UpdateSurface>()
+
+    // ① 阻断公告：服务不可用是事实，不看追更。
+    out += feed?.announcements.orEmpty()
+        .filter { it.block && it.targets(local.applicationId) && it.activeAt(nowMs) }
+        .map(UpdateSurface::BlockingAnnouncement)
+
+    // ② 强制更新 → ③ 普通更新。
+    val build = feed?.builds?.get(local.applicationId)
+    val track = selectTrack(build, local.applicationId, local.trackChoice)
+    if (build != null && track != null) {
+        val release = feed.release(track)
+        when {
+            track.minSupported > local.versionCode ->
+                out += UpdateSurface.UpdatePrompt(build, track, release, forced = true)
+
+            track.versionCode > local.versionCode &&
+                (manual || local.follow) &&
+                (manual || track.versionCode != local.dismissedVersionCode) ->
+                if (manual || local.applicationId == STABLE_APPLICATION_ID) {
+                    out += UpdateSurface.UpdatePrompt(build, track, release, forced = false)
+                } else {
+                    out += UpdateSurface.UpdateNotice(build, track, release)
+                }
+        }
+    }
+
+    // ④ 普通公告：同样不看追更（公告不是营销），但用户可以「不再显示」。
+    out += feed?.announcements.orEmpty()
+        .filter {
+            !it.block && it.targets(local.applicationId) && it.activeAt(nowMs) &&
+                it.id !in local.hiddenAnnouncementIds
+        }
+        .map(UpdateSurface::Announcement)
+
+    // ⑤ 事件：到点、没过期、没推过，且用户开着事件推送。
+    if (local.eventsPush) {
+        out += feed?.events.orEmpty()
+            .filter {
+                it.targets(local.applicationId) &&
+                    (it.atMs?.let { at -> at <= nowMs } == true) &&
+                    (it.untilMs == null || nowMs <= it.untilMs) &&
+                    it.id !in local.pushedEventIds
+            }
+            .map(UpdateSurface::EventPush)
+    }
+
+    return out
+}
+
+private fun UpdateAnnouncement.targets(applicationId: String): Boolean =
+    packages == null || applicationId in packages
+
+private fun UpdateAnnouncement.activeAt(nowMs: Long): Boolean =
+    (fromMs == null || fromMs <= nowMs) && (untilMs == null || nowMs <= untilMs)
+
+private fun UpdateEvent.targets(applicationId: String): Boolean =
+    packages == null || applicationId in packages

@@ -435,6 +435,7 @@ fun ProfileScreen(
                         SubPage.Language -> LanguageScreen(onBack = { backSubPage() })
                         SubPage.Theme -> com.branchbase.ui.settings.ThemeScreen(onBack = { backSubPage() })
                         SubPage.Monitor -> com.branchbase.ui.monitor.AppMonitorScreen(onBack = { backSubPage() }, onOpenLog = { openSubPage(SubPage.Log) })
+                        SubPage.Update -> com.branchbase.ui.update.UpdateSettingsScreen(onBack = { backSubPage() })
                         // 返回目标不写死：弹到设置页（本页 depth = 2；栈里通常就有设置）。
                         // 与系统返回键同一条规则（规范 §3.1）
                         SubPage.RepoCredentials -> RepoCredentialsScreen(onBack = { backSubPage() })
@@ -505,7 +506,7 @@ fun ProfileScreen(
                                         // 设置是 Tab，不是子页：它自己没有返回头（顶栏标题就是「设置」），
                                         // 也没有登出行（登出在顶栏右上角的图标卡里，二次确认走 ProfileLogoutDialog）。
                                         // ⚠️ 必须写成**单行**：`SettingsSpecTest` 会从这一行反推「设置开了哪些二级页」。
-                                        ProfileTab.Settings -> SettingsScreen(onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenAbout = { openSubPage(SubPage.About) }, onOpenLog = { openSubPage(SubPage.Log) }, onOpenNotificationSettings = { openSubPage(SubPage.NotificationSettings) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenAccounts = { openSubPage(SubPage.Accounts) }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) }, onOpenRepoCredentials = { openSubPage(SubPage.RepoCredentials) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onOpenMonitor = { openSubPage(SubPage.Monitor) })
+                                        ProfileTab.Settings -> SettingsScreen(onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenAbout = { openSubPage(SubPage.About) }, onOpenLog = { openSubPage(SubPage.Log) }, onOpenNotificationSettings = { openSubPage(SubPage.NotificationSettings) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenAccounts = { openSubPage(SubPage.Accounts) }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) }, onOpenRepoCredentials = { openSubPage(SubPage.RepoCredentials) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onOpenMonitor = { openSubPage(SubPage.Monitor) }, onOpenUpdate = { openSubPage(SubPage.Update) })
                                     }
                                 }
                             }
@@ -598,7 +599,7 @@ internal fun subPageDepth(page: SubPage): Int = when (page) {
     SubPage.LocalRepo, SubPage.About, SubPage.Log, SubPage.NotificationSettings,
     SubPage.Translate, SubPage.Accounts, SubPage.CommitMode, SubPage.GitProxy,
     SubPage.RepoCredentials, SubPage.Language, SubPage.Theme, SubPage.DefaultBehavior,
-    SubPage.Monitor,
+    SubPage.Monitor, SubPage.Update,
     -> 2
 
     // ⚠️ `else -> 1` 是**默认，不是许可证**：任何从「设置」里打开的页都必须显式列在上面，

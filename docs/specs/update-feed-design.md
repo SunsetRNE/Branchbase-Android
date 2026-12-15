@@ -50,7 +50,7 @@
 2. **Beta 每次 push `main` 都发一版**，而 versionCode 是每个提交 +1。测试包的更新提示不能弹窗，只能发通知，且由拉取间隔限频。
 3. **没有推送服务，也不保证有 GMS**。「推送」只能是定时拉取 + 本地通知。
 4. **普通应用不能静默安装**。`PackageInstaller` 每次提交都要用户确认；免确认的只有系统 / 特权安装器（shell）。所以「静默安装」必须借 Shizuku / Stellar 的 shell 身份。
-5. **设置只有两级**（L1 → L2），L2 不能再挂 L3。9 档间隔这类长枚举用抽屉承载。
+5. **设置只有两级**（L1 → L2），L2 不能再挂 L3。9 档间隔这类长枚举用抽屉承载（落地为底部面板 `ModalBottomSheet`）。
 6. **i18n 门禁 100%**（默认中文 + 9 种语言）。新文案必须同批补齐。
 7. **设置文件只放纯设置小标量**（`core/AppPrefs.kt`）。清单缓存与去重状态不进 `ui_settings.xml`。
 
@@ -178,7 +178,7 @@
 
 - 判定层（`core/update/`）是纯 Kotlin：不 import Compose、不碰 `Context`、不读 `R`、不读 prefs；
 - 渲染层（`ui/update/`）只用设置树既有的六种行型与 `Primer`；
-- 壳只接线：根层宿主、`SubPage` 枚举加一项、`LoggedInGate` 加一格、`BranchbaseApp` 排周期任务。
+- 壳只接线：主界面宿主、`SubPage` 枚举加一项、`LoggedInGate` 加一格、`BranchbaseApp` 排周期任务。
 
 将来要做「不带自更新的 edition」，再抽 `:update`。
 
@@ -193,7 +193,7 @@
 | `core/update/UpdateInstall.kt` | 下载（`:downloader`）、签名校验、两种安装方式 |
 | `core/update/ShizukuInstaller.kt` + `IUpdateInstaller.aidl` | 静默安装（UserService） |
 | `core/update/UpdateWorker.kt` | WorkManager 周期拉取 + 发通知 |
-| `ui/update/UpdateHost.kt` | 根层宿主：弹窗 / 公告条 |
+| `ui/update/UpdateHost.kt` | 宿主：弹窗 / 公告条（批次 2 挂在 `LoggedInGate` 的主界面格，批次 3 起上移到整层） |
 | `ui/update/UpdateSettingsScreen.kt` | 设置 L2 页「更新」 |
 | `ui/update/UpdateGuideScreen.kt` | 引导页 |
 | `ui/update/UpdateNotifications.kt` | 系统通知 |
@@ -212,19 +212,19 @@
 fun decide(feed: UpdateFeed?, local: UpdateLocal, nowMs: Long, manual: Boolean = false): List<UpdateSurface>
 ```
 
-`UpdateLocal` = 本包名、versionCode、追更、节奏、间隔、自动更新、安装方式、事件推送、「稍后」过的版本码、不再显示的公告 id、已推过的事件 id。`UpdateSurface` 是密封接口：`BlockingAnnouncement` / `ForceUpdate` / `UpdateDialog` / `UpdateNotice` / `Announcement` / `EventPush`。
+`UpdateLocal` = 本包名、versionCode、追更、节奏、间隔、自动更新、安装方式、事件推送、「稍后」过的版本码、不再显示的公告 id、已推过的事件 id。`UpdateSurface` 是密封接口：`BlockingAnnouncement` / `Announcement` / `UpdatePrompt`（`forced = true` 即强制更新）/ `UpdateNotice` / `EventPush`。
 
 按顺序：
 
 1. **阻断公告**：`block == true`、在时间窗内、命中包名 → 出。不看追更。
 2. **强制更新**：本包、所选轨道 `minSupported > versionCode` → 出。不看追更。
 3. **普通更新**：本包、所选轨道 `versionCode > versionCode`，且（追更开 或 `manual`），且没对这个版本点过「稍后」：
-   - 正式包 → `UpdateDialog`；
+   - 正式包 → `UpdatePrompt`；
    - 测试包 → `UpdateNotice`（通知，不弹窗）。
 4. **公告**：非阻断、在时间窗内、命中包名、没被「不再显示」→ 出。不看追更。
 5. **事件**：事件推送开、`now >= at`、未过 `until`、没推过、命中包名 → 出。
 
-同屏只出一个对话框（取上面顺序里的第一个）；公告条可以与对话框并存。`manual = true`（「检查更新」）只算第 3 条，忽略追更与「稍后」记忆。
+同屏只出一个对话框（取上面顺序里的第一个）；公告条可以与对话框并存。`manual = true`（「检查更新」）：第 3 条忽略追更与「稍后」记忆，测试包也弹对话框；宿主只取 `UpdatePrompt`。
 
 自动更新开着且网络满足时，第 3 条不弹窗，直接下载（§6.6）。
 
@@ -271,7 +271,7 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 |---|---|---|---|---|
 | 追更 | `SwitchRow` | `update_follow` | 关 | 始终 |
 | 更新节奏 | `ChoiceRow` | `update_track` | `EVERY_COMMIT` | 追更开 且 测试包 |
-| 定时检查 | `NavRow` → 抽屉（9 行 `ModeOptionRow`） | `update_check_interval` | 正式 `HOUR_6` / 测试 `HOUR_1` | 追更开 |
+| 定时检查 | `NavRow` → 底部面板（9 行 `ModeOptionRow`） | `update_check_interval` | 正式 `HOUR_6` / 测试 `HOUR_1` | 追更开 |
 | 重大事件推送 | `SwitchRow` | `update_events_push` | 关 | 追更开 |
 | 自动更新 | `ChoiceRow` | `update_auto` | `OFF`（O2） | 追更开 |
 | 静默安装 | `SwitchRow` / `DisabledNavRow` | `update_silent_install` | 关 | 追更开 且 自动更新 ≠ 关 |
@@ -357,7 +357,7 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 | `UpdateDecideTest` | 表驱动：强制 / 普通 / 测试版安静 / 公告时间窗边界 / 事件去重与过期 / 追更关 / `manual` / 轨道缺失回落 |
 | `UpdateFeedParseTest` | 缺字段、类型错、未知字段、`schema` 更大、坏 JSON → 不抛异常、返回 null |
 | `SettingsSpecTest`（并入） | 键集中声明、枚举存 `name`、无裸行、无写死色值、返回目标唯一 |
-| `UpdateWiringTest` | 根组合挂了 `UpdateHost`、`LoggedInGate` 有 `UpdateGuide` 格、`BranchbaseApp` 入队了周期任务 |
+| `UpdateWiringTest` | 主界面格挂了 `UpdateHost`、设置入口与二级页接通、键集中声明（引导页与周期任务随批次 3 / 5 补） |
 | `tools/build/variants-test.sh`（并入） | `--format feed` 条目与附件清单一一对应、轨道名合法 |
 | `tools/build/feed-update-test.sh`（新增，进 CI） | 只动 `builds` / `releases` / `updatedAt`、不回退、保留 `minSupported`、发布页正文不堆积、409 重试、双语切分 |
 | 真机 | 弹窗 / 强制更新 / 公告条 / 通知 / 引导页 / 并排安装 / 系统安装器 / Shizuku 静默（Stellar 另验） |
@@ -368,7 +368,7 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 |---|---|---|
 | 1 | 清单仓库（`feed.json` 初版 + Pages）+ `--format feed` + `feed-update.py` + 两条流水线步骤 + `feed-sync.yml` | 手动跑 `feed-sync` 后 Pages 地址能取到 5 个包 |
 | 2 | App：`core/update`（模型 / 拉取 / 判定）+ 设置页 + 手动「检查更新」+ 更新弹窗 | 单测 + 真机手动检查 |
-| 3 | 维护公告（细条 / 阻断）+ 引导页 | |
+| 3 | 维护公告（细条 / 阻断）+ 引导页；宿主上移到 `LoggedInGate` 整层（阻断公告与强制更新在登录 / 引导期间也出） | |
 | 4 | 自动下载 + 系统安装器 + 通道抽屉（并排安装） | |
 | 5 | WorkManager 周期拉取 + 通知（测试版更新 / 事件） | |
 | 6 | Shizuku / Stellar 静默安装 | 真机 |

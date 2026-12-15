@@ -288,6 +288,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    用 `gh` 登录的 token 对清单仓库实跑 `from-releases`，Pages 地址取到 5 个包名（9 条轨道）。
    未做：App 侧（批次 2 起）；`FEED_TOKEN`（只授清单仓库 Contents 写权限的细粒度 PAT）要等 `feed-sync.yml` 真跑一次才算验证。
 
+⑪ **更新清单（feed）：App 侧 —— 设置页「更新」+ 手动检查 + 更新弹窗**（2026-12-16，versionCode 611）：
+   `versionCode` 610 → 611。
+   为什么：清单已经能取到（610），App 里却还没有任何出口；这一批把「拉取 → 判定 → 弹窗」接通。规格见 `docs/specs/update-feed-design.md`（批次 2/6）。
+   新增 `core/update/`：`UpdateModels`（模型 / 9 档间隔 / 节奏枚举）、`UpdateFeed`（`org.json` 容错解析：坏 JSON、缺 `builds`、字段类型不对都只丢该项或整份，不抛异常）、
+   `UpdateDecide`（纯函数 `decide(feed, local, now, manual)`，顺序即优先级：阻断公告 → 强制更新 → 普通更新 → 公告 → 事件）、
+   `UpdateStore`（`HttpURLConnection` + ETag + 10s 超时，走 Git 代理；清单原文落 `filesDir/update_feed.json`，etag / 上次检查 / 「稍后」落 `LocalPrefs.STATE_FILE`）、
+   `UpdateRuntime`（进程内单一真源，设置页与宿主共用）。
+   新增 `ui/update/`：`UpdateHost`（挂在 `LoggedInGate` 的主界面格，不打断登录与引导；进主界面按间隔节流拉一次）、
+   `UpdateSettingsScreen`（设置 → 关于与诊断 → 更新：追更开关 / 更新节奏（仅测试包）/ 定时检查 9 档（底部面板）/ 检查更新 / 当前版本；追更关掉时依赖它的行不出现）。
+   行为：正式包有新版本弹对话框（标题 + 发布说明 Markdown；「稍后」记下版本码，同一版本不再弹；「立即更新」在批次 4 之前先打开发布页）；
+   低于 `minSupported` 是强制更新，没有「稍后」，留「去下载页」；测试包平时只发通知不弹窗（通知在批次 5），手动检查才弹；
+   后台拉取失败不打扰用户；手动检查失败不给旧结论。默认追更关（O1）；自动更新默认关（O2，本批未落地）。
+   钉子：`UpdateFeedParseTest`、`UpdateDecideTest`、`UpdateWiringTest`（宿主位置 / 设置入口与二级页 / 键集中声明）；`SettingsSpecTest` 把更新页并入设置树。
+   文案：27 个新键，10 种语言同批补齐（`check-i18n.py --min-coverage 100` 通过；其余 8 种是机器草稿，待人工校对）。
+   验证：`:app:testStandardDebugUnitTest` 1757 条 0 失败 1 skipped；`:app:assembleStandardDebug` 通过。
+   未做：真机验收（要装 CI 的 Beta 包）；维护公告 / 引导页（批次 3）、应用内下载与安装 / 通道（批次 4）、周期拉取与通知（批次 5）、静默安装（批次 6）。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -3929,7 +3946,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：610 → 424）
+## 三、`versionCode` 流水（当前：611 → 424）
+
+- **611**：**更新清单（feed）· App 侧** —— 清单（610）已能取到但 App 里没有出口；新增 `core/update`（容错解析、纯函数判定、ETag 拉取与缓存、进程内真源）与 `ui/update`（主界面宿主；设置 → 更新：追更 / 更新节奏 / 定时检查 9 档 / 检查更新 / 当前版本）；正式包有新版本弹对话框，低于 `minSupported` 强制更新，测试包手动检查才弹；27 个新键 10 种语言同批补齐。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑪。
 
 - **610**：**更新清单（feed）** —— 更新弹窗 / 通道 / 维护公告 / 自动更新 / 重大事件推送是一套机制（一份远端清单 + 纯函数判定 + 五个渲染出口），需要放清单的地方与不靠人手的写入链路；新增独立公开仓库 `SunsetRNE/branchbase-feed`（`feed.json` 经 GitHub Pages 发布）、`variant-matrix.py --format feed`、`tools/build/feed-update.py`（只动 `builds` / `releases` / `updatedAt`，不回退、保留人写的 `minSupported`、409 重试），两条发版流水线各加一步写清单（失败只 warning），新增 `feed-sync.yml`。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑩。
 

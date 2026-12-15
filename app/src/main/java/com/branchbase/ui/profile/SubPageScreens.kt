@@ -202,6 +202,7 @@ enum class SubPage(val label: String) {
     Theme("主题"),
     Monitor("应用监控"),
     DefaultBehavior("默认行为"),
+    Update("更新"),
 }
 
 // ───────────────────────── 缓存机制（内存缓存 + TTL 过期） ─────────────────────────
@@ -513,6 +514,7 @@ fun SettingsScreen(
     onOpenLanguage: () -> Unit,
     onOpenTheme: () -> Unit,
     onOpenMonitor: () -> Unit,
+    onOpenUpdate: () -> Unit,
 ) {
     LaunchedEffect(Unit) { Logger.ui("进入设置页", "Compose") }
     val context = LocalContext.current
@@ -714,6 +716,14 @@ fun SettingsScreen(
             // ── ⑦ 关于与诊断：兜底组，位置固定（规范 §3.3） ──
             item {
                 SettingsSection {
+                    // 更新：追更开关 / 节奏 / 定时检查 / 手动检查（规格 docs/specs/update-feed-design.md §5.4）。
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.NewReleases,
+                        tint = TintRole.NEUTRAL,
+                        name = stringResource(R.string.settings_update),
+                        onClick = onOpenUpdate,
+                        divider = false,
+                    )
                     // 应用监控：诊断组的总入口（它汇总下面三行各自的数据）。
                     // 值列是「进门时读一次」的窗口快照（内存读，不读盘），不订阅每秒刷新 ——
                     // 订阅会把设置页也变成采样页。
@@ -732,7 +742,6 @@ fun SettingsScreen(
                             stringResource(R.string.state_monitor_unchecked)
                         },
                         onClick = onOpenMonitor,
-                        divider = false,
                     )
                     // 慢帧日志：诊断仪表。默认值随编译通道（Beta 开 / 正式版关，见 build.gradle.kts 的
                     // FRAME_WATCH_DEFAULT），这里可以随时覆盖 —— 正式版用户要抓一次卡顿就靠它。

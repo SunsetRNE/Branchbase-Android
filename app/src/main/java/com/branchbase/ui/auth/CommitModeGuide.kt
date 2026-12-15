@@ -92,10 +92,14 @@ fun LoggedInGate(
                 )
             }
 
-            GateRoute.Main -> MainScreen(
-                sessionJson = sessionJson,
-                onLogout = onLogout,
-            )
+            GateRoute.Main -> {
+                MainScreen(
+                    sessionJson = sessionJson,
+                    onLogout = onLogout,
+                )
+                // 更新提示只挂在主界面里：不打断登录与引导（规格 docs/specs/update-feed-design.md §5.1）。
+                com.branchbase.ui.update.UpdateHost()
+            }
         }
     }
 }

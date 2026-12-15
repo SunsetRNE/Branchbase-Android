@@ -177,6 +177,22 @@ object SettingsKeys {
     const val SIDE_RAIL_DOCK = "side_rail_dock"
 
     /**
+     * 追更（接收更新提醒的总闸）；缺键 = 关。
+     *
+     * 关掉 = 不弹更新、不推事件（规格 `docs/specs/update-feed-design.md` §5.4）。
+     */
+    const val UPDATE_FOLLOW = "update_follow"
+
+    /** 更新节奏，值为 `com.branchbase.core.update.UpdateTrackChoice` 的 `name`；缺键 = 每次提交。 */
+    const val UPDATE_TRACK = "update_track"
+
+    /**
+     * 定时检查间隔，值为 `com.branchbase.core.update.UpdateInterval` 的 `name`；
+     * 缺键按包名回落（正式版 6 小时 / 测试版 1 小时）。
+     */
+    const val UPDATE_CHECK_INTERVAL = "update_check_interval"
+
+    /**
      * 统一的 SharedPreferences 句柄。
      *
      * 优先用 `applicationContext`：设置页可能在 Activity 重建的瞬间读写，
@@ -269,4 +285,46 @@ fun brandMomentPlayed(context: Context): Boolean =
 /** 标记品牌时刻已播完（播完即落盘；中途被杀则下次重播）。 */
 fun setBrandMomentPlayed(context: Context) {
     SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.BRAND_MOMENT_PLAYED, true).apply()
+}
+
+// ── 更新（规格 docs/specs/update-feed-design.md §5.4）─────────────────────────
+
+/** 追更（接收更新提醒的总闸）；缺键 = 关。 */
+fun updateFollow(context: Context): Boolean =
+    SettingsKeys.prefs(context).getBoolean(SettingsKeys.UPDATE_FOLLOW, false)
+
+/** 写入追更开关（立即生效）。 */
+fun setUpdateFollow(context: Context, enabled: Boolean) {
+    SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.UPDATE_FOLLOW, enabled).apply()
+}
+
+/** 更新节奏；缺键 = 每次提交（脏值回落）。只对测试包有意义。 */
+fun updateTrack(context: Context): com.branchbase.core.update.UpdateTrackChoice {
+    val raw = SettingsKeys.prefs(context).getString(SettingsKeys.UPDATE_TRACK, null)
+    return com.branchbase.core.update.UpdateTrackChoice.entries.firstOrNull { it.name == raw }
+        ?: com.branchbase.core.update.UpdateTrackChoice.EVERY_COMMIT
+}
+
+/** 写入更新节奏（枚举落盘存 `name`，不存 `ordinal`）。 */
+fun setUpdateTrack(context: Context, choice: com.branchbase.core.update.UpdateTrackChoice) {
+    SettingsKeys.prefs(context).edit().putString(SettingsKeys.UPDATE_TRACK, choice.name).apply()
+}
+
+/** 定时检查间隔；缺键按包名回落：正式版 6 小时、测试版 1 小时。 */
+fun updateCheckInterval(context: Context): com.branchbase.core.update.UpdateInterval =
+    com.branchbase.core.update.UpdateInterval.fromName(
+        SettingsKeys.prefs(context).getString(SettingsKeys.UPDATE_CHECK_INTERVAL, null),
+    ) ?: defaultUpdateInterval(context)
+
+/** 未配置时的默认间隔（正式版 6 小时 / 测试版 1 小时）。 */
+fun defaultUpdateInterval(context: Context): com.branchbase.core.update.UpdateInterval =
+    if (context.packageName == com.branchbase.core.update.STABLE_APPLICATION_ID) {
+        com.branchbase.core.update.UpdateInterval.HOUR_6
+    } else {
+        com.branchbase.core.update.UpdateInterval.HOUR_1
+    }
+
+/** 写入定时检查间隔。 */
+fun setUpdateCheckInterval(context: Context, interval: com.branchbase.core.update.UpdateInterval) {
+    SettingsKeys.prefs(context).edit().putString(SettingsKeys.UPDATE_CHECK_INTERVAL, interval.name).apply()
 }
