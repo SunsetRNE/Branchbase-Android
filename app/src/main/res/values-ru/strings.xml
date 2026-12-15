@@ -1428,7 +1428,9 @@
     <string name="suffix_at_login">(@%1$s)</string>
     <string name="state_no_pull_results">Подходящих запросов на слияние не найдено</string>
     <string name="state_no_topic_results">Подходящих тем не найдено</string>
-    <string name="hint_type_keyword">Введите ключевое слово для поиска</string>
+    <string name="trending_since_daily">Сегодня</string>
+    <string name="trending_since_weekly">На этой неделе</string>
+    <string name="trending_since_monthly">В этом месяце</string>
     <string name="label_language">Язык</string>
     <string name="state_no_commit_results">Подходящих коммитов не найдено</string>
     <string name="label_advanced">Дополнительно</string>

@@ -138,7 +138,30 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.2.4）
+## 二、`versionName` 条目（当前：2.2.5）
+
+### 2.2.5
+
+测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
+
+① **「热门仓库」接进搜索页空态**（2026-12-15，versionCode 600，用户裁决「位置预设的话，那就搜索页吧……短期来看，搜索页最合适」「批准动手」「按测试版2.2.5提交推送」）：
+   `versionName` 2.2.4 → **2.2.5**、`versionCode` 599 → 600。
+   为什么解析网页：GitHub 没有 Trending 接口 —— 官方 REST 的 OpenAPI 描述与 GraphQL schema 里都没有 `trending`，`/trending`、`/explore` 实测 404；
+   `GET /search/repositories?sort=stars` 排的是**累计**星标，`GET /repos/{owner}/{repo}/stargazers/history`（按周的新增星标）得先知道仓库名。
+   页面每行末尾那句 `N stars today / this week / this month` 是唯一现成的增量口径，所以直接取页面、按行解析（`core/src/api/trending.rs`）。
+   引擎侧：匿名 GET（不带 token —— 页面公开，网页端也不认 OAuth token），按 `<article class="Box-row">` 切行；
+   仓库名走 `<h2>` 里的 `href="/owner/repo"`、星标 / 复刻走结尾的 `/stargazers` / `/forks`、语言走 `itemprop="programmingLanguage"`、
+   增量走那句英文 —— 尽量不靠 class 名（页面正在改样式，出现过 `tmp-mr-3` 这类临时类名）。
+   **解析不出任何行 = 报错**，不返回空数组：空数组会被界面读成「今天没有热门仓库」，把结构变化伪装成正常状态。
+   桥接：`RustBridge.trending(host, since)`，入参走 JSON 字段（以后加语言等条件不改签名）；旧 `.so` 没有这个符号时返回 null，界面显示「加载失败」。
+   界面：搜索页没搜过时那屏从居中一行「输入关键词搜索」换成「今日 / 本周 / 本月」轨道（595 的 `TrackSwitchCard`）+ 列表；
+   行卡与搜索结果卡同一套容器与字阶，标题右侧是周期增量（`+1,689`），第三行是语言 · 累计星标 · 复刻；点行卡走搜索结果同一条路进仓库。
+   状态放 Activity 作用域的 `TrendingViewModel`（点进仓库再返回不用重新拉），每档各存一份快照、15 分钟内不重复请求（一次请求约 550 KB HTML）。
+   钉子：`trending.rs` 11 例单测；`TrendingRowsTest`（解析）；`TrendingPanelTest`（首帧加载态 / 快照保鲜期 / 换周期让在途响应作废）；
+   `SearchRowsShellWiringTest` 补热门列表的模块边界（行卡与解析在 `:feature-browse`，取数与三态在壳）。
+   验证：`cargo test` 全绿（库 189 条 + 集成）；`:app:testStandardDebugUnitTest` 1694 条 0 失败 1 skipped；`:feature-browse:testDebugUnitTest` 通过；
+   `check-i18n.py --min-coverage 100` 通过；用日 / 周 / 月三份真实页面各解析一遍（11/11、17/17、17/17 行，临时测试已删）。
+   未做：真机验收（要装 CI 重建 `.so` 的 beta 包）；「精选话题 / 别人的 Lists」；行卡数字的读屏标签。
 
 ### 2.2.4
 
@@ -3758,7 +3781,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：599 → 424）
+## 三、`versionCode` 流水（当前：600 → 424）
+
+- **600**：**「热门仓库」接进搜索页空态** —— 未搜索时显示「今日 / 本周 / 本月」轨道与 Trending 列表（解析 `github.com/trending` 网页，官方无接口；行卡沿用搜索结果那套容器与字阶，标题右侧是周期增量）；解析不出行按失败处理，旧 `.so` 优雅降级成「加载失败」。`versionName` 2.2.4 → **2.2.5**（用户裁决「按测试版2.2.5提交推送」）。见 §二 2.2.5 ①。
 
 - **599**：**「提交模式」正式更名「Git 行为管理」** —— `nav_commit_mode` 在 10 份语言里改名，设置主页入口行、页面标题与分支对比页空态的入口一并跟着换；页内把「提交模式」当概念用的文案不动（该板块后续重绘）。**只 +1**：不动 `versionName`。见 §二 2.2.4 ③。
 

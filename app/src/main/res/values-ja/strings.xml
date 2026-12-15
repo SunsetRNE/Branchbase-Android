@@ -1398,7 +1398,9 @@
     <string name="suffix_at_login">（@%1$s）</string>
     <string name="state_no_pull_results">一致するプルリクエストが見つかりません</string>
     <string name="state_no_topic_results">一致するトピックが見つかりません</string>
-    <string name="hint_type_keyword">キーワードを入力して検索</string>
+    <string name="trending_since_daily">今日</string>
+    <string name="trending_since_weekly">今週</string>
+    <string name="trending_since_monthly">今月</string>
     <string name="label_language">言語</string>
     <string name="state_no_commit_results">一致するコミットが見つかりません</string>
     <string name="label_advanced">詳細</string>

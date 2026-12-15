@@ -424,9 +424,8 @@ fun SearchScreen(
                 Text(searchError!!, color = Primer.Red500)
             }
         } else if (!searched) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.hint_type_keyword), color = Primer.TextTertiary)
-            }
+            // 空态 = 热门仓库（暂定位置，见 TrendingPanel）。点行卡与点搜索结果走同一条路。
+            TrendingPanel(host = host, onOpenRepo = { owner, repo -> openTarget(SearchTarget.Repo(owner, repo)) })
         } else if (type == SearchType.CODE) {
             if (codeResults.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

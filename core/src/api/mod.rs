@@ -4,6 +4,7 @@ pub mod client;
 pub mod github;
 pub mod graphql;
 pub mod meta;
+pub mod trending;
 pub mod web;
 
 pub use client::ApiClient;

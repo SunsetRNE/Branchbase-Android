@@ -1443,7 +1443,10 @@
     <string name="suffix_at_login"> (@%1$s)</string>
     <string name="state_no_pull_results">No matching pull requests</string>
     <string name="state_no_topic_results">No matching topics</string>
-    <string name="hint_type_keyword">Type a keyword to search</string>
+    <!-- Trending period track on the search page's empty state; parsed from the github.com/trending page (no official API). -->
+    <string name="trending_since_daily">Today</string>
+    <string name="trending_since_weekly">This week</string>
+    <string name="trending_since_monthly">This month</string>
     <string name="label_language">Language</string>
     <string name="state_no_commit_results">No matching commits</string>
     <string name="label_advanced">Advanced</string>

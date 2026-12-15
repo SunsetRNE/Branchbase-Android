@@ -1398,7 +1398,9 @@
     <string name="suffix_at_login"> (@%1$s)</string>
     <string name="state_no_pull_results">Tidak ada pull request yang cocok</string>
     <string name="state_no_topic_results">Tidak ada topik yang cocok</string>
-    <string name="hint_type_keyword">Ketik kata kunci untuk mencari</string>
+    <string name="trending_since_daily">Hari ini</string>
+    <string name="trending_since_weekly">Minggu ini</string>
+    <string name="trending_since_monthly">Bulan ini</string>
     <string name="label_language">Bahasa</string>
     <string name="state_no_commit_results">Tidak ada commit yang cocok</string>
     <string name="label_advanced">Lanjutan</string>

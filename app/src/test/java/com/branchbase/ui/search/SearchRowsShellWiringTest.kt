@@ -39,7 +39,10 @@ class SearchRowsShellWiringTest {
     private val moduleDir = "../feature-browse/src/main/java/com/branchbase/ui/search"
     private val moduleRows = "$moduleDir/SearchRows.kt"
     private val moduleOptions = "$moduleDir/SearchOptionsContent.kt"
+    /** 搜索页空态的热门列表（Trending）：行卡与解析在模块，面板与取数在壳。 */
+    private val moduleTrending = "$moduleDir/TrendingRows.kt"
     private val shell = "src/main/java/com/branchbase/ui/search/SearchScreen.kt"
+    private val shellPanel = "src/main/java/com/branchbase/ui/search/TrendingPanel.kt"
 
     @Test
     fun `模块的行卡与抽屉不碰取数与写链路符号`() {
@@ -58,14 +61,16 @@ class SearchRowsShellWiringTest {
             // 资源：`:app` 的 R 类不许进模块（独占键读模块自己的 R，且只经 `browseText` 那一处）
             "com.branchbase.R", "R.string.", "R.plurals.", "stringResource(",
         )
-        val hits = forbidden.filter { source(moduleRows).contains(it) || source(moduleOptions).contains(it) }
+        val hits = forbidden.filter {
+            source(moduleRows).contains(it) || source(moduleOptions).contains(it) || source(moduleTrending).contains(it)
+        }
         assertTrue(
             "模块源码里又出现取数 / 写链路 / 资源符号了（必须走注入接口或留在壳里）：$hits",
             hits.isEmpty(),
         )
         // 壳的选项数据类：模块里只有 `SearchOptionsSheet` / `SearchOptionsTab`（按整词比）
         val optionsWord = Regex("""\bSearchOptions\b""")
-        listOf(moduleRows, moduleOptions).forEach { path ->
+        listOf(moduleRows, moduleOptions, moduleTrending).forEach { path ->
             assertFalse(
                 "$path 不许出现壳的选项数据类 SearchOptions（模块只有 SearchOptionsSheet / SearchOptionsTab）",
                 optionsWord.containsMatchIn(source(path)),
@@ -108,6 +113,11 @@ class SearchRowsShellWiringTest {
             "fun parseResults(", "fun parseCodeResults(", "fun parsePullResults(",
             "fun parseCommitResults(", "fun parseTopicResults(", "fun SearchPagingFooter(",
         ).forEach { assertTrue("模块里缺这个行卡：$it", rows.contains(it)) }
+        // 热门列表：模型 / 解析 / 行卡在模块里（少一个就是「搬了但没接」）
+        val trending = source(moduleTrending)
+        listOf("data class TrendingRepo(", "fun parseTrending(", "fun TrendingCard(").forEach {
+            assertTrue("模块里缺这个热门列表件：$it", trending.contains(it))
+        }
         // 语言色与计数格式化各有唯一一份（`:theme-api` 的 `LanguageColors` / 仓库侧的 `formatCount`）
         assertFalse("模块里不许再抄一份语言色映射", rows.contains("private fun langColor("))
         assertFalse("模块里不许再抄一份计数格式化", rows.contains("private fun formatCount("))
@@ -152,6 +162,12 @@ class SearchRowsShellWiringTest {
             "计数条由模块按类型自己取语义色与单位",
             source(moduleRows).contains("fun ResultCountBar(type: SearchType"),
         )
+        // 空态接的是热门面板；面板自己只做取数 / 保留状态 / 三态，行卡与解析仍用模块那一份
+        assertTrue("壳的搜索页空态必须接上热门面板", src.contains("TrendingPanel("))
+        val panel = source(shellPanel)
+        listOf("RustBridge.trending(", "parseTrending(", "TrendingCard(", "TrackSwitchCard(").forEach {
+            assertTrue("热门面板漏接了：$it", panel.contains(it))
+        }
     }
 
     @Test
@@ -161,7 +177,7 @@ class SearchRowsShellWiringTest {
             "模块里不许有 SearchScreen.kt（同包同名 → 重复的 SearchScreenKt）",
             File("$moduleDir/SearchScreen.kt").exists(),
         )
-        listOf("SearchRows.kt", "SearchOptionsContent.kt").forEach { name ->
+        listOf("SearchRows.kt", "SearchOptionsContent.kt", "TrendingRows.kt").forEach { name ->
             assertFalse(
                 "壳里不许再留一份 $name（同包同名 → 重复的 facade 类）",
                 File("src/main/java/com/branchbase/ui/search/$name").exists(),
@@ -189,7 +205,8 @@ class SearchRowsShellWiringTest {
             "fun AdvancedOptionRow(", "val sortOptions", "fun sortLabelKey(", "val languages",
             "val advancedFilters", "fun advancedFilterLabelKey(",
         )
-        val hits = moved.filter { src.contains(it) }
+        val panel = source(shellPanel)
+        val hits = moved.filter { src.contains(it) || panel.contains(it) }
         assertTrue("壳里还留着已搬走的只读渲染（模块与壳各一份）：$hits", hits.isEmpty())
     }
 }

@@ -1398,7 +1398,9 @@
     <string name="suffix_at_login">（@%1$s）</string>
     <string name="state_no_pull_results">未找到匹配的拉取請求</string>
     <string name="state_no_topic_results">未找到匹配的主題</string>
-    <string name="hint_type_keyword">輸入關鍵字搜尋</string>
+    <string name="trending_since_daily">今日</string>
+    <string name="trending_since_weekly">本週</string>
+    <string name="trending_since_monthly">本月</string>
     <string name="label_language">語言</string>
     <string name="state_no_commit_results">未找到匹配的提交</string>
     <string name="label_advanced">進階</string>

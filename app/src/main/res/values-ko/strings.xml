@@ -1398,7 +1398,9 @@
     <string name="suffix_at_login">(@%1$s)</string>
     <string name="state_no_pull_results">일치하는 PR이 없습니다</string>
     <string name="state_no_topic_results">일치하는 토픽이 없습니다</string>
-    <string name="hint_type_keyword">검색어를 입력하세요</string>
+    <string name="trending_since_daily">오늘</string>
+    <string name="trending_since_weekly">이번 주</string>
+    <string name="trending_since_monthly">이번 달</string>
     <string name="label_language">언어</string>
     <string name="state_no_commit_results">일치하는 커밋이 없습니다</string>
     <string name="label_advanced">고급</string>

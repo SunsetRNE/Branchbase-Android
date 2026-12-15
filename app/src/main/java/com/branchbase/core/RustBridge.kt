@@ -147,6 +147,8 @@ object RustBridge {
 
     private external fun nativeSearchTopics(host: String, token: String, query: String, page: Int): String
 
+    private external fun nativeTrending(host: String, options: String): String
+
 
     private external fun nativeRefreshToken(
         clientId: String,
@@ -559,6 +561,25 @@ object RustBridge {
     suspend fun searchTopics(host: String, token: String, query: String, page: Int = 1): String? =
         withContext(Dispatchers.IO) {
             nativeSearchTopics(host, token, query, page).ifBlank { null }
+        }
+
+    /**
+     * GitHub Trending（**解析 `github.com/trending` 网页**：官方没有 Trending 接口）。
+     *
+     * 不带 token：页面是公开的，网页端也不认 OAuth token。
+     *
+     * @param since `daily` / `weekly` / `monthly`（其它值按日报，与网页一致）。
+     * @return 仓库数组 JSON；`null` = **老 `.so` 没有这个符号**或引擎回空串；
+     *   失败回 `ERROR:…`（网络 / HTTP 状态 / 「网页结构变化」）。
+     */
+    suspend fun trending(host: String, since: String): String? =
+        withContext(Dispatchers.IO) {
+            try {
+                // 入参走 JSON 字段而不是形参：以后加语言等条件不改签名（旧 `.so` 不会因此炸）
+                nativeTrending(host, """{"since":"$since"}""").ifBlank { null }
+            } catch (e: Throwable) {
+                null // 新增符号：设备上还是旧 .so 时抛 UnsatisfiedLinkError，优雅降级成「加载失败」
+            }
         }
 
     suspend fun refreshToken(

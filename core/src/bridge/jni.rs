@@ -2786,3 +2786,27 @@ pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeWebPostForm<'lo
         into_jstring(&mut env, result)
     })
 }
+
+/// 取 GitHub Trending 页并解析成仓库数组 JSON。
+/// 参数：host, optionsJson（`{"since":"daily|weekly|monthly"}`）
+///
+/// 解析的是网页而不是 API（GitHub 没有 Trending 接口，见 `api/trending.rs`）。
+/// 不带 token：页面是公开的，网页端也不认 OAuth token。
+#[no_mangle]
+pub extern "system" fn Java_com_branchbase_core_RustBridge_nativeTrending<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    host: JString<'local>,
+    options_json: JString<'local>,
+) -> jstring {
+    jni_guard_string!(env, {
+        let host = jstr(&mut env, &host);
+        let options = jstr(&mut env, &options_json);
+
+        let result: crate::error::Result<String> = block_on(async move {
+            crate::api::trending::trending(&host, &options).await
+        });
+
+        into_jstring(&mut env, result)
+    })
+}

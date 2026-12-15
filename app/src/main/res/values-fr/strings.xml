@@ -1418,7 +1418,9 @@
     <string name="suffix_at_login">(@%1$s)</string>
     <string name="state_no_pull_results">Aucune pull request correspondante</string>
     <string name="state_no_topic_results">Aucun sujet correspondant</string>
-    <string name="hint_type_keyword">Saisissez un mot-clé pour rechercher</string>
+    <string name="trending_since_daily">Aujourd\'hui</string>
+    <string name="trending_since_weekly">Cette semaine</string>
+    <string name="trending_since_monthly">Ce mois-ci</string>
     <string name="label_language">Langue</string>
     <string name="state_no_commit_results">Aucun commit correspondant</string>
     <string name="label_advanced">Avancé</string>

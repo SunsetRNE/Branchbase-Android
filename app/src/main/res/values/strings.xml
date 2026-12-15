@@ -1451,7 +1451,10 @@
     <string name="suffix_at_login">（@%1$s）</string>
     <string name="state_no_pull_results">未找到匹配的拉取请求</string>
     <string name="state_no_topic_results">未找到匹配的主题</string>
-    <string name="hint_type_keyword">输入关键词搜索</string>
+    <!-- 搜索页空态的热门仓库（Trending）周期轨道；解析 github.com/trending 网页，官方无接口。 -->
+    <string name="trending_since_daily">今日</string>
+    <string name="trending_since_weekly">本周</string>
+    <string name="trending_since_monthly">本月</string>
     <string name="label_language">语言</string>
     <string name="state_no_commit_results">未找到匹配的提交</string>
     <string name="label_advanced">高级</string>

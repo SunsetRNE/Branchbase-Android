@@ -1448,7 +1448,9 @@
     <string name="suffix_at_login">(@%1$s)</string>
     <string name="state_no_pull_results">لم يُعثر على طلبات سحب مطابقة</string>
     <string name="state_no_topic_results">لم يُعثر على مواضيع مطابقة</string>
-    <string name="hint_type_keyword">اكتب كلمة للبحث</string>
+    <string name="trending_since_daily">اليوم</string>
+    <string name="trending_since_weekly">هذا الأسبوع</string>
+    <string name="trending_since_monthly">هذا الشهر</string>
     <string name="label_language">اللغة</string>
     <string name="state_no_commit_results">لم يُعثر على إيداعات مطابقة</string>
     <string name="label_advanced">متقدم</string>
