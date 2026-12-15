@@ -75,6 +75,11 @@ import com.branchbase.uikit.icons.BranchbaseIcons
  *
  * 追更关掉时，依赖它的行**不出现**（不是置灰）：关掉后入口消失、开关行留着是正常的
  * （`modules-design.md` §0.7）。这一页只放已经落地的能力 —— 事件推送 / 静默安装各自随批次进来（规格 §11）。
+ *
+ * ## 这一页不画行间分隔线
+ *
+ * 2026-12-16 真机验收，用户裁决「干脆保持第二张图」：行与行之间不画线，整页是一张干净的卡。
+ * （原先按「最后一行不画」计数，被状态变化单独重组后计数不归零，线会整页消失 —— 现在直接不画。）
  */
 @Composable
 fun UpdateSettingsScreen(onBack: () -> Unit) {
@@ -93,10 +98,6 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) { UpdateRuntime.loadCached(context) }
     // 上次「检查更新」的结论只在这一页有效：离开就清掉，回来时那一行是干净的。
     DisposableEffect(Unit) { onDispose { UpdateRuntime.resetManual() } }
-
-    // 行数：追更 / [节奏] / [定时] / [自动更新] / 通道 / 检查更新 / 当前版本 —— 最后一行不画分隔线。
-    val rowCount = 4 + (if (follow) (if (isStable) 2 else 3) else 0)
-    var row = 0
 
     Column(
         Modifier
@@ -117,7 +118,7 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
                     follow = it
                     setUpdateFollow(context, it)
                 },
-                divider = ++row < rowCount,
+                divider = false,
             )
             if (follow) {
                 // 正式包只有一条轨道，没有节奏可选。
@@ -136,7 +137,7 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
                             track = it
                             setUpdateTrack(context, it)
                         },
-                        divider = ++row < rowCount,
+                        divider = false,
                     )
                 }
                 NavRow(
@@ -144,7 +145,7 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
                     name = stringResource(R.string.label_update_interval),
                     value = stringResource(interval.labelRes),
                     onClick = { showIntervals = true },
-                    divider = ++row < rowCount,
+                    divider = false,
                 )
                 ChoiceRow(
                     icon = BranchbaseIcons.Filled.Download,
@@ -159,7 +160,7 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
                         auto = it
                         setUpdateAuto(context, it)
                     },
-                    divider = ++row < rowCount,
+                    divider = false,
                 )
             }
             NavRow(
@@ -170,7 +171,7 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
                     ChannelChip(stringResource(currentChannel(feed, context.packageName).channelLabelRes))
                 },
                 onClick = { showChannels = true },
-                divider = ++row < rowCount,
+                divider = false,
             )
             ActionRow(
                 icon = BranchbaseIcons.Filled.Sync,
@@ -183,13 +184,13 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
                     UpdateRuntime.ManualState.IDLE -> null
                 },
                 onClick = { UpdateRuntime.checkNow(context) },
-                divider = ++row < rowCount,
+                divider = false,
             )
             InfoRow(
                 icon = BranchbaseIcons.Filled.Info,
                 name = stringResource(R.string.label_current_version),
                 value = BuildConfig.STANDARD_VERSION,
-                divider = ++row < rowCount,
+                divider = false,
                 onCopy = { copyToClipboard(context, it) },
             )
         }
