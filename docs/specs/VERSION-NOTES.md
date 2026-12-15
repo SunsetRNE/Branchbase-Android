@@ -332,6 +332,20 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 更新相关用例通过。
    未做：`MarkdownBody` 本身仍不认表格、`<details>` 与链接文字里的行内代码（Issue 评论等处共用，改动面大，另行处理）。
 
+⑮ **维护公告与追更引导页**（2026-12-16，versionCode 615）：
+   `versionCode` 614 → 615。
+   为什么：批次 2 只接了更新弹窗；维护公告（细条 / 阻断）与登录后的「要不要追更」引导还没落地（规格 `docs/specs/update-feed-design.md` 批次 3/6）。
+   公告：`UpdateRuntime` 改成持有整份判定结果，`visibleSurfaces(surfaces, mainActive)` 决定当前该画什么 ——
+   阻断公告与强制更新在登录后的引导期间也出，普通更新弹窗与公告条等进了主界面；同屏只出一个对话框。
+   非阻断公告是主界面顶部的一条细条（`LoggedInGate` 里切换器之上占一格，把主界面顶下去，不盖页面顶栏），点开看全文，可「不再显示」（id 记进 `LocalPrefs.STATE_FILE`）；
+   阻断公告是对话框，只有「知道了」（和可选的「了解更多」），点外面不关闭。
+   引导页：`LoggedInGate` 两格变三格（提交模式 → 追更引导 → 主界面）；两张入口卡「追更」/「以后再说」，点哪张就是哪张，都写 `update_follow_asked`。
+   老用户不补问（O1）：判据是「这个包装得比追更引导上线早」，不是规格里原本写的 `brand_moment_played` —— 品牌时刻在首次安装的第一次启动就播完了，新用户登录时它已经是真。
+   钉子：`UpdateDecideTest` 补三条「当前该画什么」；`UpdateWiringTest` 补宿主位置、引导页顺序与落盘、老用户判据、公告条位置。
+   文案：新增 8 个键，10 种语言同批补齐（`check-i18n.py --min-coverage 100` 通过；其余 8 种是机器草稿）。
+   验证：`:app:testStandardDebugUnitTest` 1773 条 0 失败 1 skipped。
+   未做：真机验收（清单里还没有公告，要验得先往清单加一条测试公告）；通知权限申请随批次 5。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -3973,7 +3987,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：614 → 424）
+## 三、`versionCode` 流水（当前：615 → 424）
+
+- **615**：**维护公告与追更引导页** —— 批次 2 只接了更新弹窗；`UpdateRuntime` 持有整份判定结果，`visibleSurfaces` 按是否进了主界面分流（阻断公告与强制更新引导期间也出）；非阻断公告是主界面顶部的细条（占位，不盖顶栏），可「不再显示」；`LoggedInGate` 两格变三格，多一格「要不要追更」；老用户判据改为「装得比引导上线早」。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑮。
 
 - **614**：**更新弹窗提交链接不漏原文** —— 提交列表每条显示成「[bda1dca](https://…)」原文：发布页给哈希加了反引号，渲染器把反引号之间的内容当代码、整段不再解析；渲染前去掉链接文字里的反引号。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑭。
 

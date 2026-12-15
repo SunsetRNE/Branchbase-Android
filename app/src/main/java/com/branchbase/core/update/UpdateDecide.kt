@@ -122,6 +122,23 @@ fun decide(
     return out
 }
 
+/**
+ * 这一刻该画什么（规格 §5.1 / §5.2）。
+ *
+ * 阻断公告与强制更新不受「已进入主界面」限制 —— 服务不可用、必须更新是事实，登录后的引导期间也要出；
+ * 普通更新弹窗与公告条等进了主界面再说，不打断登录与引导。
+ * 测试包的更新提醒与重大事件走通知（批次 5），不在界面上出。
+ */
+fun visibleSurfaces(surfaces: List<UpdateSurface>, mainActive: Boolean): List<UpdateSurface> =
+    surfaces.filter { surface ->
+        when (surface) {
+            is UpdateSurface.BlockingAnnouncement -> true
+            is UpdateSurface.UpdatePrompt -> surface.forced || mainActive
+            is UpdateSurface.Announcement -> mainActive
+            is UpdateSurface.UpdateNotice, is UpdateSurface.EventPush -> false
+        }
+    }
+
 private fun UpdateAnnouncement.targets(applicationId: String): Boolean =
     packages == null || applicationId in packages
 

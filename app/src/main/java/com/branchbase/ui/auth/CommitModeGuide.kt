@@ -2,14 +2,18 @@ package com.branchbase.ui.auth
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -17,6 +21,8 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +37,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.core.update.UpdateAnnouncement
+import com.branchbase.core.update.UpdateRuntime
+import com.branchbase.core.update.UpdateSurface
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.navigation.PageSwitcher
@@ -38,15 +47,23 @@ import com.branchbase.ui.navigation.rememberTopLevelBackAction
 import com.branchbase.ui.main.MainScreen
 import com.branchbase.ui.profile.CommitMode
 import com.branchbase.ui.settings.SettingsKeys
+import com.branchbase.ui.settings.setUpdateFollow
+import com.branchbase.ui.settings.setUpdateFollowAsked
+import com.branchbase.ui.settings.updateFollowAsked
+import com.branchbase.ui.update.AnnouncementBanner
+import com.branchbase.ui.update.UpdateGuideScreen
+import com.branchbase.ui.update.UpdateHost
+import com.branchbase.ui.update.installedBeforeUpdateGuide
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
 
 /**
- * 登录成功后的「提交模式」引导门（LoggedInGate）。
+ * 登录成功后的三格门（提交模式引导 → 追更引导 → 主界面）。
  *
- * - 若本地已配置提交模式（commit_mode）→ 直接进主界面。
- * - 未配置 → 展示「提交模式」引导屏：点某一档 = 固化到本地配置；跳过 = 不固化（提交时再问）。
+ * - 提交模式没配置 → 「提交模式」引导屏：点某一档 = 固化到本地配置；跳过 = 不固化（提交时再问）。
+ * - 追更还没问过 → 「要不要追更」引导屏：点哪张卡就是哪张（规格 §5.5）；老用户不补问（O1）。
+ * - 都过了 → 主界面。
  *
  * 返回键：引导屏与主界面**顶层语义一致**（都是「再按一次退出应用」，见 TopLevelBack.kt）——
  * 会话已经建立，这里再回登录页同样是与登录状态不符的死状态。
@@ -62,6 +79,11 @@ import com.branchbase.theme.TintRole
  *
  * 主界面首帧重（首页取数 + 底部导航一起组合），所以 [GateRoute.Main] 标了
  * `heavyFirstFrame`：过渡自动降级为 fade-through，不给方向位移（判据见 [PageLevel.heavyFirstFrame]）。
+ *
+ * ## 更新提示挂在哪
+ *
+ * [UpdateHost] 在门的整层（切换器外面）：阻断公告与强制更新在引导期间也出，普通更新弹窗等进了主界面。
+ * 公告条放在切换器**之上**占一格，把主界面顶下去 —— 盖在页面顶栏上的话，首页的标题与入口会被挡住。
  */
 @Composable
 fun LoggedInGate(
@@ -71,41 +93,91 @@ fun LoggedInGate(
     val context = LocalContext.current
     val prefs = remember { SettingsKeys.prefs(context) }
     var configured by remember { mutableStateOf(prefs.getString(SettingsKeys.COMMIT_MODE, null) != null) }
+    // O1：老用户（装得比追更引导上线早、还没被问过）不补问 —— 记成「已问过」，追更保持默认的关。
+    val existingInstall = remember { installedBeforeUpdateGuide(context) }
+    var followAsked by remember { mutableStateOf(updateFollowAsked(context) || existingInstall) }
+    LaunchedEffect(Unit) {
+        if (existingInstall && !updateFollowAsked(context)) setUpdateFollowAsked(context)
+    }
+    var openedAnnouncement by remember { mutableStateOf<UpdateAnnouncement?>(null) }
+    val route = when {
+        !configured -> GateRoute.Guide
+        !followAsked -> GateRoute.UpdateGuide
+        else -> GateRoute.Main
+    }
+    val surfaces by UpdateRuntime.surfaces.collectAsState()
+    val banner = if (route == GateRoute.Main) {
+        surfaces.filterIsInstance<UpdateSurface.Announcement>().firstOrNull()
+    } else {
+        null
+    }
 
-    PageSwitcher(
-        state = if (configured) GateRoute.Main else GateRoute.Guide,
-        // 兜底返回不在这里：两层各自最清楚自己要什么（引导页 / 主界面都是「再按一次退出」）
-        onBack = null,
-        modifier = Modifier.fillMaxSize(),
-        label = "logged-in-gate",
-    ) { route ->
-        when (route) {
-            GateRoute.Guide -> {
-                val confirmExit = rememberTopLevelBackAction()
-                PageBackHandler(enabled = true) { confirmExit() }
-                CommitModeGuideScreen(
-                    onConfirm = { mode ->
-                        prefs.edit().putString(SettingsKeys.COMMIT_MODE, mode.name).apply()
-                        configured = true
-                    },
-                    onSkip = { configured = true },
-                )
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            if (banner != null) {
+                AnnouncementBanner(banner.item, onClick = { openedAnnouncement = banner.item })
             }
+            Box(
+                Modifier
+                    .weight(1f)
+                    // 公告条已经垫掉了状态栏那一截，下面不再重复让位。
+                    .then(if (banner != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier),
+            ) {
+                PageSwitcher(
+                    state = route,
+                    // 兜底返回不在这里：各格各自最清楚自己要什么（引导页 / 主界面都是「再按一次退出」）
+                    onBack = null,
+                    modifier = Modifier.fillMaxSize(),
+                    label = "logged-in-gate",
+                ) { r ->
+                    when (r) {
+                        GateRoute.Guide -> {
+                            val confirmExit = rememberTopLevelBackAction()
+                            PageBackHandler(enabled = true) { confirmExit() }
+                            CommitModeGuideScreen(
+                                onConfirm = { mode ->
+                                    prefs.edit().putString(SettingsKeys.COMMIT_MODE, mode.name).apply()
+                                    configured = true
+                                },
+                                onSkip = { configured = true },
+                            )
+                        }
 
-            GateRoute.Main -> {
-                MainScreen(
-                    sessionJson = sessionJson,
-                    onLogout = onLogout,
-                )
-                // 更新提示只挂在主界面里：不打断登录与引导（规格 docs/specs/update-feed-design.md §5.1）。
-                com.branchbase.ui.update.UpdateHost()
+                        GateRoute.UpdateGuide -> {
+                            val confirmExit = rememberTopLevelBackAction()
+                            PageBackHandler(enabled = true) { confirmExit() }
+                            UpdateGuideScreen(
+                                onFollow = {
+                                    setUpdateFollow(context, true)
+                                    setUpdateFollowAsked(context)
+                                    followAsked = true
+                                },
+                                onLater = {
+                                    setUpdateFollow(context, false)
+                                    setUpdateFollowAsked(context)
+                                    followAsked = true
+                                },
+                            )
+                        }
+
+                        GateRoute.Main -> MainScreen(
+                            sessionJson = sessionJson,
+                            onLogout = onLogout,
+                        )
+                    }
+                }
             }
         }
+        UpdateHost(
+            mainActive = route == GateRoute.Main,
+            openedAnnouncement = openedAnnouncement,
+            onCloseAnnouncement = { openedAnnouncement = null },
+        )
     }
 }
 
 /**
- * 登录成功后的两格内容（引导页 / 主界面）。
+ * 登录成功后的三格内容（提交模式引导 / 追更引导 / 主界面）。
  *
  * 与 `MainRoute` / `LoginState` 同一个写法：**页面身份收敛成一条路由**，
  * 由 [PageSwitcher] 负责渲染与过渡，而不是在 `if` 里换 composable。
@@ -115,8 +187,12 @@ private sealed interface GateRoute : PageLevel {
         override val depth: Int get() = 0
     }
 
-    data object Main : GateRoute {
+    data object UpdateGuide : GateRoute {
         override val depth: Int get() = 1
+    }
+
+    data object Main : GateRoute {
+        override val depth: Int get() = 2
 
         override val heavyFirstFrame: Boolean get() = true
     }

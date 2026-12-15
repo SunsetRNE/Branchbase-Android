@@ -193,6 +193,13 @@ object SettingsKeys {
     const val UPDATE_CHECK_INTERVAL = "update_check_interval"
 
     /**
+     * 「要不要追更」的引导页是否已经问过；缺键 = 还没问。
+     *
+     * 设备级、不分账号：问过一次就不再问（规格 `docs/specs/update-feed-design.md` §5.5）。
+     */
+    const val UPDATE_FOLLOW_ASKED = "update_follow_asked"
+
+    /**
      * 统一的 SharedPreferences 句柄。
      *
      * 优先用 `applicationContext`：设置页可能在 Activity 重建的瞬间读写，
@@ -296,6 +303,15 @@ fun updateFollow(context: Context): Boolean =
 /** 写入追更开关（立即生效）。 */
 fun setUpdateFollow(context: Context, enabled: Boolean) {
     SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.UPDATE_FOLLOW, enabled).apply()
+}
+
+/** 追更引导页是否已经问过；缺键 = 还没问。 */
+fun updateFollowAsked(context: Context): Boolean =
+    SettingsKeys.prefs(context).getBoolean(SettingsKeys.UPDATE_FOLLOW_ASKED, false)
+
+/** 标记追更引导页已问过。 */
+fun setUpdateFollowAsked(context: Context) {
+    SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.UPDATE_FOLLOW_ASKED, true).apply()
 }
 
 /** 更新节奏；缺键 = 每次提交（脏值回落）。只对测试包有意义。 */

@@ -2369,6 +2369,14 @@
     <string name="action_update_later">لاحقًا</string>
     <string name="label_update_version_code">رمز الإصدار</string>
     <string name="label_update_published_at">وقت النشر</string>
+    <string name="action_learn_more">معرفة المزيد</string>
+    <string name="action_hide_announcement">عدم العرض مرة أخرى</string>
+    <string name="title_update_guide">هل تريد متابعة التحديثات؟</string>
+    <string name="note_update_guide">سنعلمك عند توفر إصدار جديد؛ ويمكنك تغيير ذلك في أي وقت من الإعدادات.</string>
+    <string name="label_update_guide_follow">متابعة التحديثات</string>
+    <string name="note_update_guide_follow">أبلغني عند توفر إصدار جديد</string>
+    <string name="label_update_guide_later">لاحقًا</string>
+    <string name="note_update_guide_later">فعّله من الإعدادات عند الحاجة</string>
     <string name="action_open_download_page">فتح صفحة التنزيل</string>
     <string name="toast_copied">تم النسخ</string>
 </resources>

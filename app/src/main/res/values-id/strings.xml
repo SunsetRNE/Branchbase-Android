@@ -2239,6 +2239,14 @@
     <string name="action_update_later">Nanti</string>
     <string name="label_update_version_code">Kode versi</string>
     <string name="label_update_published_at">Waktu rilis</string>
+    <string name="action_learn_more">Pelajari selengkapnya</string>
+    <string name="action_hide_announcement">Jangan tampilkan lagi</string>
+    <string name="title_update_guide">Ikuti pembaruan?</string>
+    <string name="note_update_guide">Kami akan memberi tahu saat versi baru tersedia; Anda dapat mengubahnya kapan saja di Pengaturan.</string>
+    <string name="label_update_guide_follow">Ikuti pembaruan</string>
+    <string name="note_update_guide_follow">Beri tahu saya saat ada versi baru</string>
+    <string name="label_update_guide_later">Nanti saja</string>
+    <string name="note_update_guide_later">Aktifkan di Pengaturan saat diperlukan</string>
     <string name="action_open_download_page">Buka halaman unduhan</string>
     <string name="toast_copied">Disalin</string>
 </resources>

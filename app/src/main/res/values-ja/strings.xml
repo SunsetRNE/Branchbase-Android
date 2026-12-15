@@ -2239,6 +2239,14 @@
     <string name="action_update_later">後で</string>
     <string name="label_update_version_code">バージョンコード</string>
     <string name="label_update_published_at">公開日時</string>
+    <string name="action_learn_more">詳細を見る</string>
+    <string name="action_hide_announcement">今後は表示しない</string>
+    <string name="title_update_guide">アップデートを追いますか？</string>
+    <string name="note_update_guide">新しいバージョンがあればお知らせします。設定でいつでも変更できます。</string>
+    <string name="label_update_guide_follow">アップデートを追う</string>
+    <string name="note_update_guide_follow">新しいバージョンがあれば通知する</string>
+    <string name="label_update_guide_later">後で決める</string>
+    <string name="note_update_guide_later">必要になったら設定でオンにする</string>
     <string name="action_open_download_page">ダウンロードページを開く</string>
     <string name="toast_copied">コピーしました</string>
 </resources>

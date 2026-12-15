@@ -2389,6 +2389,14 @@
     <string name="action_update_later">Later</string>
     <string name="label_update_version_code">Version code</string>
     <string name="label_update_published_at">Published</string>
+    <string name="action_learn_more">Learn more</string>
+    <string name="action_hide_announcement">Don\'t show again</string>
+    <string name="title_update_guide">Follow updates?</string>
+    <string name="note_update_guide">We\'ll remind you when a new version is out; you can change this in Settings at any time.</string>
+    <string name="label_update_guide_follow">Follow updates</string>
+    <string name="note_update_guide_follow">Remind me when a new version is out</string>
+    <string name="label_update_guide_later">Maybe later</string>
+    <string name="note_update_guide_later">Turn it on in Settings whenever you need it</string>
     <string name="action_open_download_page">Open download page</string>
     <string name="toast_copied">Copied</string>
 </resources>

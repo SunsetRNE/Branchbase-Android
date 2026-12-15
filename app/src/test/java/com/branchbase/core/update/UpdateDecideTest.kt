@@ -238,4 +238,36 @@ class UpdateDecideTest {
             out.map { it::class.simpleName },
         )
     }
+
+    // ── 当前该画什么 ──────────────────────────────────────────────────
+
+    @Test
+    fun `引导期间只出阻断公告与强制更新`() {
+        val f = feed(
+            stable = track(600, minSupported = 590),
+            announcements = listOf(announcement("block", block = true), announcement("info")),
+            events = listOf(event()),
+        )
+        val out = decide(f, local(versionCode = 589), now)
+        assertEquals(
+            listOf("BlockingAnnouncement", "UpdatePrompt"),
+            visibleSurfaces(out, mainActive = false).map { it::class.simpleName },
+        )
+        assertTrue((out[1] as UpdateSurface.UpdatePrompt).forced)
+    }
+
+    @Test
+    fun `进了主界面才出普通更新弹窗与公告条`() {
+        val out = decide(feed(announcements = listOf(announcement("info"))), local(versionCode = 588), now)
+        assertEquals(listOf("UpdatePrompt", "Announcement"), out.map { it::class.simpleName })
+        assertEquals(out, visibleSurfaces(out, mainActive = true))
+    }
+
+    @Test
+    fun `测试包更新提醒与事件不在界面上出`() {
+        val out = decide(feed(events = listOf(event())), local(applicationId = "com.branchbase.beta", versionCode = 608), now)
+        assertEquals(listOf("UpdateNotice", "EventPush"), out.map { it::class.simpleName })
+        assertTrue(visibleSurfaces(out, mainActive = true).isEmpty())
+        assertTrue(visibleSurfaces(out, mainActive = false).isEmpty())
+    }
 }

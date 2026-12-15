@@ -38,7 +38,7 @@
 |---|---|---|
 | 下载 + 进度通知 + 装 APK | `:downloader`（`DownloaderRuntime` / `DownloadActions`） | `enqueue(DownloadRequest(… sha256 = …))`；引擎按 `sha256` 校验，不符 = `CHECKSUM_MISMATCH`；`installApk()` 拉起系统安装器 |
 | 签名指纹 | `ui/profile/SigningVerify.kt` | 两把钥匙的指纹已钉死（`RELEASE_FINGERPRINT` / `BETA_FINGERPRINT`）；`signatureFingerprint(context)` 读本机 |
-| 根层提示宿主 | `MainActivity.kt` 的 `HighlightCrashNoticeHost()` | 更新弹窗 / 公告条照它挂 |
+| 根层提示宿主 | `MainActivity.kt` 的 `HighlightCrashNoticeHost()` | 更新弹窗照它挂（`LoggedInGate` 整层）；公告条要占位，挂在门里切换器之上 |
 | 登录后引导门 | `ui/auth/CommitModeGuide.kt` 的 `LoggedInGate` / `GateRoute` | 加一格 `UpdateGuide` |
 | 设置树 | `SettingsKeys.kt` + `SettingsRow.kt` 六种行型 + `SubPage` 枚举 | 加键、加 L2 页 |
 | 变体注册表 | `tools/build/variants.json` + `variant-matrix.py` | 生成清单里的包名 / 文件名 |
@@ -193,7 +193,7 @@
 | `core/update/UpdateInstall.kt` | 下载（`:downloader`）、签名校验、两种安装方式 |
 | `core/update/ShizukuInstaller.kt` + `IUpdateInstaller.aidl` | 静默安装（UserService） |
 | `core/update/UpdateWorker.kt` | WorkManager 周期拉取 + 发通知 |
-| `ui/update/UpdateHost.kt` | 宿主：弹窗 / 公告条（批次 2 挂在 `LoggedInGate` 的主界面格，批次 3 起上移到整层） |
+| `ui/update/UpdateHost.kt` | 宿主：阻断公告 / 更新弹窗（`LoggedInGate` 整层）+ 公告条（门里切换器之上占一格） |
 | `ui/update/UpdateSettingsScreen.kt` | 设置 L2 页「更新」 |
 | `ui/update/UpdateGuideScreen.kt` | 引导页 |
 | `ui/update/UpdateNotifications.kt` | 系统通知 |
@@ -255,8 +255,10 @@ fun decide(feed: UpdateFeed?, local: UpdateLocal, nowMs: Long, manual: Boolean =
 
 ### 5.2 维护公告
 
-- 阻断（`block`）：对话框，只有「知道了」（和可选的「了解更多」），点外面不关闭。
-- 非阻断：主界面顶部细条；点开看全文；「不再显示」把 id 记进本地登记。
+- 阻断（`block`）：对话框，只有「知道了」（和可选的「了解更多」），点外面不关闭；「知道了」只关这一次，下次拉取时它还在时间窗内会再出。
+- 非阻断：主界面顶部细条（`LoggedInGate` 里切换器**之上**占一格，把主界面顶下去，不盖页面自己的顶栏）；点开看全文（对话框：「知道了」/「不再显示」，有 `url` 再给「了解更多」）；「不再显示」把 id 记进本地登记。
+- 语气：`level` = `critical` 红、`maintenance` 橙、其余蓝（细条上的图标颜色）。
+- 阻断公告与强制更新在登录后的引导期间也出；普通公告条等进了主界面（`visibleSurfaces(surfaces, mainActive)`）。同屏只出一个对话框，公告条可以与对话框并存。
 
 ### 5.3 系统通知
 
@@ -294,11 +296,11 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 
 - 触发：`update_follow_asked` 缺键。
 - 形态：标题 + 两张入口卡（「追更」/「以后再说」），与提交模式引导同一套 `LoginEntryCard`。不预勾任何东西。
-- 「追更」：写 `update_follow = true`、`update_follow_asked = true`；通知未授权就申请一次。
+- 「追更」：写 `update_follow = true`、`update_follow_asked = true`；通知未授权就申请一次（批次 5 随通知一起落地）。
 - 「以后再说」：写 `update_follow = false`、`update_follow_asked = true`。
 - 返回键与提交模式引导一致（「再按一次退出」）。
 - 新增账号流程不到这里，键已落盘也不会再问。
-- 老用户（`brand_moment_played` 为真而 `update_follow_asked` 缺键）：不弹，写成「已问过、不追更」（O1）。
+- 老用户（**这个包装得比追更引导上线早**而 `update_follow_asked` 缺键）：不弹，写成「已问过、不追更」（O1）。判据不能用 `brand_moment_played`：品牌时刻在首次安装的第一次启动就播完了，新用户登录时它已经是真（落地时改掉）。
 
 ### 5.6 通道
 
@@ -356,11 +358,11 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 
 | 测试 | 钉住 |
 |---|---|
-| `UpdateDecideTest` | 表驱动：强制 / 普通 / 测试版安静 / 公告时间窗边界 / 事件去重与过期 / 追更关 / `manual` / 轨道缺失回落 |
+| `UpdateDecideTest` | 表驱动：强制 / 普通 / 测试版安静 / 公告时间窗边界 / 事件去重与过期 / 追更关 / `manual` / 轨道缺失回落 / 引导期间只出阻断公告与强制更新 |
 | `UpdateFeedParseTest` | 缺字段、类型错、未知字段、`schema` 更大、坏 JSON → 不抛异常、返回 null |
 | `UpdateNotesTest` | 弹窗正文只留提交列表（中英两区标题、缺节回落整段）、发布时间换算到给定时区、解析失败返回 null |
 | `SettingsSpecTest`（并入） | 键集中声明、枚举存 `name`、无裸行、无写死色值、返回目标唯一 |
-| `UpdateWiringTest` | 主界面格挂了 `UpdateHost`、设置入口与二级页接通、键集中声明（引导页与周期任务随批次 3 / 5 补） |
+| `UpdateWiringTest` | 宿主挂在门的整层并按是否进主界面分流、追更引导夹在两格之间且两张卡都落盘、老用户判据、公告条在切换器之上、设置入口与二级页、键集中声明（周期任务随批次 5 补） |
 | `tools/build/variants-test.sh`（并入） | `--format feed` 条目与附件清单一一对应、轨道名合法 |
 | `tools/build/feed-update-test.sh`（新增，进 CI） | 只动 `builds` / `releases` / `updatedAt`、不回退、保留 `minSupported`、发布页正文不堆积、409 重试、双语切分 |
 | 真机 | 弹窗 / 强制更新 / 公告条 / 通知 / 引导页 / 并排安装 / 系统安装器 / Shizuku 静默（Stellar 另验） |

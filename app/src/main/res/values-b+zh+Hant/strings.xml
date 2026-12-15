@@ -2239,6 +2239,14 @@
     <string name="action_update_later">稍後</string>
     <string name="label_update_version_code">工程碼</string>
     <string name="label_update_published_at">發布時間</string>
+    <string name="action_learn_more">瞭解更多</string>
+    <string name="action_hide_announcement">不再顯示</string>
+    <string name="title_update_guide">要不要追更？</string>
+    <string name="note_update_guide">有新版本時提醒你；之後可在「設定」裡隨時更改。</string>
+    <string name="label_update_guide_follow">追更</string>
+    <string name="note_update_guide_follow">有新版本就提醒我</string>
+    <string name="label_update_guide_later">以後再說</string>
+    <string name="note_update_guide_later">需要時到「設定」裡打開</string>
     <string name="action_open_download_page">去下載頁</string>
     <string name="toast_copied">已複製</string>
 </resources>

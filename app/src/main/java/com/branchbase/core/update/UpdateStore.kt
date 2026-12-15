@@ -36,6 +36,7 @@ object UpdateStore {
     private const val KEY_ETAG = "update_feed_etag"
     private const val KEY_LAST_CHECKED = "update_last_checked_at"
     private const val KEY_DISMISSED = "update_dismissed_version_code"
+    private const val KEY_HIDDEN_ANNOUNCEMENTS = "update_hidden_announcements"
 
     sealed interface FetchResult {
         data class Updated(val feed: UpdateFeed) : FetchResult
@@ -66,7 +67,7 @@ object UpdateStore {
         follow = updateFollow(context),
         trackChoice = updateTrack(context),
         dismissedVersionCode = LocalPrefs.state(context).getInt(KEY_DISMISSED, 0),
-        hiddenAnnouncementIds = emptySet(),
+        hiddenAnnouncementIds = LocalPrefs.state(context).getStringSet(KEY_HIDDEN_ANNOUNCEMENTS, emptySet()).orEmpty().toSet(),
         pushedEventIds = emptySet(),
         // 事件推送开关与通知一起落地（规格 §11 批次 5）。
         eventsPush = false,
@@ -75,6 +76,13 @@ object UpdateStore {
     /** 记下「这个版本点过稍后」：同一版本不再弹。 */
     fun dismissVersion(context: Context, versionCode: Int) {
         LocalPrefs.state(context).edit().putInt(KEY_DISMISSED, versionCode).apply()
+    }
+
+    /** 记下「这条公告不再显示」。 */
+    fun hideAnnouncement(context: Context, id: String) {
+        val state = LocalPrefs.state(context)
+        val hidden = state.getStringSet(KEY_HIDDEN_ANNOUNCEMENTS, emptySet()).orEmpty().toSet() + id
+        state.edit().putStringSet(KEY_HIDDEN_ANNOUNCEMENTS, hidden).apply()
     }
 
     /**

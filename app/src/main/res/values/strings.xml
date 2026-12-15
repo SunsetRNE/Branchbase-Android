@@ -2429,6 +2429,14 @@
     <string name="action_update_later">稍后</string>
     <string name="label_update_version_code">工程码</string>
     <string name="label_update_published_at">发布时间</string>
+    <string name="action_learn_more">了解更多</string>
+    <string name="action_hide_announcement">不再显示</string>
+    <string name="title_update_guide">要不要追更？</string>
+    <string name="note_update_guide">有新版本时提醒你；之后可在「设置」里随时更改。</string>
+    <string name="label_update_guide_follow">追更</string>
+    <string name="note_update_guide_follow">有新版本就提醒我</string>
+    <string name="label_update_guide_later">以后再说</string>
+    <string name="note_update_guide_later">需要时到「设置」里打开</string>
     <string name="action_open_download_page">去下载页</string>
     <string name="toast_copied">已复制</string>
 </resources>

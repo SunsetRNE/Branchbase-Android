@@ -7,6 +7,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -22,8 +23,10 @@ object UpdateRuntime {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val _dialog = MutableStateFlow<UpdateSurface.UpdatePrompt?>(null)
-    val dialog: StateFlow<UpdateSurface.UpdatePrompt?> = _dialog.asStateFlow()
+    private val _surfaces = MutableStateFlow<List<UpdateSurface>>(emptyList())
+
+    /** 最近一次判定算出来的全部出口；界面按 [visibleSurfaces] 挑当前该画的。 */
+    val surfaces: StateFlow<List<UpdateSurface>> = _surfaces.asStateFlow()
 
     private val _manual = MutableStateFlow(ManualState.IDLE)
     val manual: StateFlow<ManualState> = _manual.asStateFlow()
@@ -42,13 +45,24 @@ object UpdateRuntime {
     }
 
     /** 「稍后」：记下这个版本，同一版本不再弹。 */
-    fun dismiss(context: Context, versionCode: Int) {
+    fun dismissVersion(context: Context, versionCode: Int) {
         UpdateStore.dismissVersion(context, versionCode)
-        _dialog.value = null
+        _surfaces.update { list ->
+            list.filterNot { it is UpdateSurface.UpdatePrompt && it.track.versionCode == versionCode }
+        }
     }
 
-    fun closeDialog() {
-        _dialog.value = null
+    /** 关掉这一条（阻断公告的「知道了」/ 更新弹窗的「立即更新」）；下次拉取时它还在时间窗内会再出。 */
+    fun dismiss(surface: UpdateSurface) {
+        _surfaces.update { it - surface }
+    }
+
+    /** 「不再显示」：把公告 id 记进本地登记，这条公告以后都不出。 */
+    fun hideAnnouncement(context: Context, id: String) {
+        UpdateStore.hideAnnouncement(context, id)
+        _surfaces.update { list ->
+            list.filterNot { it is UpdateSurface.Announcement && it.item.id == id }
+        }
     }
 
     /** 离开设置页时清掉上次手动检查的结论：回来时那一行应该是干净的。 */
@@ -64,13 +78,11 @@ object UpdateRuntime {
             // 后台拉取失败则不打扰用户（规格 §4.3）：缓存里的结论不知道放了多久，不拿它弹窗。
             is UpdateStore.FetchResult.Failed -> if (manual) null else return
         }
-        val prompt = decide(feed, UpdateStore.local(context), System.currentTimeMillis(), manual)
-            .filterIsInstance<UpdateSurface.UpdatePrompt>()
-            .firstOrNull()
-        if (prompt != null) _dialog.value = prompt
+        val surfaces = decide(feed, UpdateStore.local(context), System.currentTimeMillis(), manual)
+        _surfaces.value = surfaces
         if (manual) {
             _manual.value = when {
-                prompt != null -> ManualState.IDLE
+                surfaces.any { it is UpdateSurface.UpdatePrompt } -> ManualState.IDLE
                 feed == null -> ManualState.FAILED
                 else -> ManualState.UP_TO_DATE
             }

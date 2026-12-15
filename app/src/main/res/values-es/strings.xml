@@ -2291,6 +2291,14 @@
     <string name="action_update_later">Más tarde</string>
     <string name="label_update_version_code">Código de versión</string>
     <string name="label_update_published_at">Fecha de publicación</string>
+    <string name="action_learn_more">Más información</string>
+    <string name="action_hide_announcement">No volver a mostrar</string>
+    <string name="title_update_guide">¿Seguir actualizaciones?</string>
+    <string name="note_update_guide">Te avisaremos cuando haya una versión nueva; puedes cambiarlo en cualquier momento en Ajustes.</string>
+    <string name="label_update_guide_follow">Seguir actualizaciones</string>
+    <string name="note_update_guide_follow">Avisarme cuando haya una versión nueva</string>
+    <string name="label_update_guide_later">Más tarde</string>
+    <string name="note_update_guide_later">Actívalo en Ajustes cuando lo necesites</string>
     <string name="action_open_download_page">Abrir página de descarga</string>
     <string name="toast_copied">Copiado</string>
 </resources>
