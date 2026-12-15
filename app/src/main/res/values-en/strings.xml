@@ -2387,6 +2387,8 @@
     <string name="title_force_update">Update required</string>
     <string name="action_update_now">Update now</string>
     <string name="action_update_later">Later</string>
+    <string name="label_update_version_code">Version code</string>
+    <string name="label_update_published_at">Published</string>
     <string name="action_open_download_page">Open download page</string>
     <string name="toast_copied">Copied</string>
 </resources>

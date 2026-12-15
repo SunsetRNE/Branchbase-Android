@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,12 +20,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.branchbase.BuildConfig
 import com.branchbase.R
 import com.branchbase.core.update.UpdateRuntime
 import com.branchbase.core.update.UpdateSurface
+import com.branchbase.core.update.changelogSection
 import com.branchbase.core.update.feedText
+import com.branchbase.core.update.formatPublishedAt
+import com.branchbase.theme.Primer
 import com.branchbase.ui.repository.MarkdownBody
+import java.time.ZoneId
 
 /**
  * 更新提示宿主（规格 `docs/specs/update-feed-design.md` §5.1）。
@@ -56,17 +67,21 @@ private fun UpdatePromptDialog(prompt: UpdateSurface.UpdatePrompt) {
         // 强制更新没有「稍后」：点外面不关闭。
         onDismissRequest = { if (!prompt.forced) UpdateRuntime.dismiss(context, prompt.track.versionCode) },
         title = {
-            Text(
-                if (prompt.forced) {
-                    stringResource(R.string.title_force_update)
-                } else {
-                    stringResource(R.string.title_update_available, prompt.track.versionName)
-                },
-            )
+            Column {
+                Text(
+                    if (prompt.forced) {
+                        stringResource(R.string.title_force_update)
+                    } else {
+                        stringResource(R.string.title_update_available, prompt.track.versionName)
+                    },
+                )
+                Spacer(Modifier.height(6.dp))
+                BuildMeta(prompt)
+            }
         },
         text = {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                MarkdownBody(source = notes, onLinkClick = { openExternal(context, it) })
+                MarkdownBody(source = changelogSection(notes), onLinkClick = { openExternal(context, it) })
             }
         },
         confirmButton = {
@@ -85,6 +100,39 @@ private fun UpdatePromptDialog(prompt: UpdateSurface.UpdatePrompt) {
                 }
             }
         },
+    )
+}
+
+/**
+ * 标题下面的小字：工程码「当前 → 新」与新版本的发布时间。
+ *
+ * 同一个版本号底下有好几个构建（每个提交一个工程码），只写版本号分不清新旧。
+ */
+@Composable
+private fun BuildMeta(prompt: UpdateSurface.UpdatePrompt) {
+    val publishedAt = prompt.release?.publishedAt
+        ?.let { formatPublishedAt(it, ZoneId.systemDefault()) }
+    MetaRow(
+        label = stringResource(R.string.label_update_version_code),
+        value = "${BuildConfig.VERSION_CODE} → ${prompt.track.versionCode}",
+    )
+    if (publishedAt != null) {
+        MetaRow(label = stringResource(R.string.label_update_published_at), value = publishedAt)
+    }
+}
+
+@Composable
+private fun MetaRow(label: String, value: String) {
+    val secondary = Primer.TextSecondary
+    val primary = Primer.TextPrimary
+    Text(
+        text = buildAnnotatedString {
+            withStyle(SpanStyle(color = secondary)) { append(label) }
+            append("  ")
+            withStyle(SpanStyle(color = primary)) { append(value) }
+        },
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp,
     )
 }
 

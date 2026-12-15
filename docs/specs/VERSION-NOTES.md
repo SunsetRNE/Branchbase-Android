@@ -312,6 +312,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    装着 611 的手机在「设置 → 更新 → 检查更新」里应看到 612 的更新弹窗。
    验证：见批次 2 的真机验收。
 
+⑬ **更新弹窗：补工程码与发布时间，正文只留提交列表**（2026-12-16，versionCode 613）：
+   `versionCode` 612 → 613。
+   为什么：612 的真机验收里弹窗出来了，但标题只写「发现新版本 2.2.7」—— Beta 包每次提交都叫 2.2.7，和已装版本同名，分不清新旧
+   （用户裁决「标题只写了 2.2.7，却没有提示工程码，同一个 2.2.7 下可能有不同工程码、不同时间版版本，没有提示很难区分」）。
+   改法：标题下面加两行小字 —— 工程码「当前 → 新」与新版本的发布时间（设备时区，取清单里的 `publishedAt`）；
+   正文只留发布说明里的「提交列表」一节，不再带开头的说明、渠道表（渲染器不认表格）与贡献者。
+   新增 `core/update/UpdateNotes.kt`：`changelogSection`（按发布页小标题认节，找不到就整段原样返回）、`formatPublishedAt`（解析不了返回 null）。
+   钉子：`UpdateNotesTest`。
+   文案：新增 `label_update_version_code` / `label_update_published_at`，10 种语言同批补齐（`check-i18n.py --min-coverage 100` 通过）。
+   验证：`:app:testStandardDebugUnitTest` 1764 条 0 失败 1 skipped。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -3953,7 +3964,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：612 → 424）
+## 三、`versionCode` 流水（当前：613 → 424）
+
+- **613**：**更新弹窗补工程码与发布时间** —— 612 真机验收里弹窗标题只写「发现新版本 2.2.7」，Beta 包每次提交都叫 2.2.7，分不清新旧；标题下加工程码「当前 → 新」与发布时间，正文只留发布说明的提交列表一节。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑬。
 
 - **612**：**实验性测试更新（无实际用途）** —— 无代码改动，只抬版本码，用来在真机上验证批次 2 的更新弹窗（装着 611 的 Beta 包点「检查更新」应看到 612）。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑫。
 

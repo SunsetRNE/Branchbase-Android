@@ -244,7 +244,8 @@ fun decide(feed: UpdateFeed?, local: UpdateLocal, nowMs: Long, manual: Boolean =
 
 ### 5.1 更新弹窗
 
-- 标题「发现新版本 2.2.8」；正文是 `releases[轨道.release].notes.<语言>`，用 `MarkdownBody` 渲染，限高可滚。
+- 标题「发现新版本 2.2.8」，下面两行小字：工程码「当前 → 新」与新版本的发布时间（设备时区，取 `releases[…].publishedAt`）—— 同一个版本号底下有好几个构建，只写版本号分不清新旧（2026-12-16 真机验收，用户裁决）。
+- 正文取 `releases[轨道.release].notes.<语言>` 里的**提交列表**一节（`### 代码提交描述引用` / `### Commit description references` 之后、贡献者之前），用 `MarkdownBody` 渲染，限高可滚；找不到这一节就整段原样显示。清单里的 `notes` 仍是发布页正文的一整区，弹窗不显示开头的说明与渠道表（渲染器不认表格）。
 - 「稍后」记下这个版本码，同一版本不再弹。
 - 「立即更新」→ §6。
 - 「查看完整说明」→ 系统浏览器打开 `releases[轨道.release].url`。
@@ -356,6 +357,7 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 |---|---|
 | `UpdateDecideTest` | 表驱动：强制 / 普通 / 测试版安静 / 公告时间窗边界 / 事件去重与过期 / 追更关 / `manual` / 轨道缺失回落 |
 | `UpdateFeedParseTest` | 缺字段、类型错、未知字段、`schema` 更大、坏 JSON → 不抛异常、返回 null |
+| `UpdateNotesTest` | 弹窗正文只留提交列表（中英两区标题、缺节回落整段）、发布时间换算到给定时区、解析失败返回 null |
 | `SettingsSpecTest`（并入） | 键集中声明、枚举存 `name`、无裸行、无写死色值、返回目标唯一 |
 | `UpdateWiringTest` | 主界面格挂了 `UpdateHost`、设置入口与二级页接通、键集中声明（引导页与周期任务随批次 3 / 5 补） |
 | `tools/build/variants-test.sh`（并入） | `--format feed` 条目与附件清单一一对应、轨道名合法 |

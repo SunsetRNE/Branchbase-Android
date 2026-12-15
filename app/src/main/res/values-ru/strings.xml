@@ -2315,6 +2315,8 @@
     <string name="title_force_update">Требуется обновление</string>
     <string name="action_update_now">Обновить</string>
     <string name="action_update_later">Позже</string>
+    <string name="label_update_version_code">Код версии</string>
+    <string name="label_update_published_at">Время публикации</string>
     <string name="action_open_download_page">Открыть страницу загрузки</string>
     <string name="toast_copied">Скопировано</string>
 </resources>

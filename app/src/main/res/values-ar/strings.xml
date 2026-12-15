@@ -2367,6 +2367,8 @@
     <string name="title_force_update">التحديث مطلوب</string>
     <string name="action_update_now">التحديث الآن</string>
     <string name="action_update_later">لاحقًا</string>
+    <string name="label_update_version_code">رمز الإصدار</string>
+    <string name="label_update_published_at">وقت النشر</string>
     <string name="action_open_download_page">فتح صفحة التنزيل</string>
     <string name="toast_copied">تم النسخ</string>
 </resources>

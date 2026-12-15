@@ -2289,6 +2289,8 @@
     <string name="title_force_update">Se requiere actualización</string>
     <string name="action_update_now">Actualizar ahora</string>
     <string name="action_update_later">Más tarde</string>
+    <string name="label_update_version_code">Código de versión</string>
+    <string name="label_update_published_at">Fecha de publicación</string>
     <string name="action_open_download_page">Abrir página de descarga</string>
     <string name="toast_copied">Copiado</string>
 </resources>

@@ -2237,6 +2237,8 @@
     <string name="title_force_update">Pembaruan diperlukan</string>
     <string name="action_update_now">Perbarui sekarang</string>
     <string name="action_update_later">Nanti</string>
+    <string name="label_update_version_code">Kode versi</string>
+    <string name="label_update_published_at">Waktu rilis</string>
     <string name="action_open_download_page">Buka halaman unduhan</string>
     <string name="toast_copied">Disalin</string>
 </resources>

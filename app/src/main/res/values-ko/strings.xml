@@ -2237,6 +2237,8 @@
     <string name="title_force_update">업데이트 필요</string>
     <string name="action_update_now">지금 업데이트</string>
     <string name="action_update_later">나중에</string>
+    <string name="label_update_version_code">버전 코드</string>
+    <string name="label_update_published_at">발행 시간</string>
     <string name="action_open_download_page">다운로드 페이지 열기</string>
     <string name="toast_copied">복사됨</string>
 </resources>

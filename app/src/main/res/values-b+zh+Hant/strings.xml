@@ -2237,6 +2237,8 @@
     <string name="title_force_update">需要更新</string>
     <string name="action_update_now">立即更新</string>
     <string name="action_update_later">稍後</string>
+    <string name="label_update_version_code">工程碼</string>
+    <string name="label_update_published_at">發布時間</string>
     <string name="action_open_download_page">去下載頁</string>
     <string name="toast_copied">已複製</string>
 </resources>
