@@ -2,6 +2,8 @@ package com.branchbase.ui.repository
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +50,7 @@ import com.branchbase.editor.EditorAppearance
 import com.branchbase.editor.EditorHighlightColors
 import com.branchbase.editor.EditorHighlightFailure
 import com.branchbase.editor.EditorLanguage
+import com.branchbase.editor.EditorScrollAnchor
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
 import com.branchbase.ui.decision.DraftInfo
@@ -80,10 +84,13 @@ import com.branchbase.theme.CodeSyntax
 import com.branchbase.uikit.theme.LocalIsDarkTheme
 import com.branchbase.theme.Primer
 import java.io.File
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
@@ -122,8 +129,13 @@ fun FileViewerScreen(
     newFile: Boolean = false,
     /** 新文件真正落定（提交成功）之后回调宿主：代码页据此刷新，多出来的这一条要出现在列表里。 */
     onCreated: (String) -> Unit = {},
-    /** Markdown 预览里点了仓库里的另一个文件（路径 + 行号锚点）：宿主把本页换成那个文件。 */
-    onOpenFile: (String, String?) -> Unit = { _, _ -> },
+    /**
+     * Markdown 预览里点了仓库里的另一个文件（路径 + 行号锚点）：宿主把本页换成那个文件。
+     * 后两个参数是**离开时**的落点（看哪一段、最上面是第几行），宿主存进后退栈，返回时经 [visit] 传回。
+     */
+    onOpenFile: (String, String?, FileViewMode, Int) -> Unit = { _, _, _, _ -> },
+    /** 这次打开的落点（返回上一个文件时由宿主给出）；`null` = 按文件类型给默认段、从头看。 */
+    visit: FileVisit? = null,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -159,7 +171,10 @@ fun FileViewerScreen(
      */
     val viewModes = remember(path) { fileViewModes(path) }
     var viewMode by remember(path) {
-        mutableStateOf(if (newFile) FileViewMode.CODE else viewModes.first())
+        mutableStateOf(
+            visit?.viewMode?.takeIf { it in viewModes }
+                ?: if (newFile) FileViewMode.CODE else viewModes.first(),
+        )
     }
     /**
      * 语法高亮（603）：只有代码视图高亮。扩展名认不出来、用户没勾这个语种、
@@ -206,12 +221,47 @@ fun FileViewerScreen(
     var previewFor by remember { mutableStateOf<String?>(null) }
     val previewSource = if (editing) draft else content
     val login = remember { AccountStore.currentLogin(context) }
+    // ── 三段视图的位置对齐（606）────────────────────────────────────────────
+    //
+    // 三段各有各的滚动容器：预览是外层 Column 的滚动，代码是 Sora 的 scroller，纯文本是 LazyColumn。
+    // 位置都由页面持有（切走不丢），切换时再按「最上面是第几行」对齐一次：
+    // 代码 ↔ 纯文本按行号精确对齐；预览没有行坐标，按滚动比例经 FileViewAnchor 折算。
+    val previewScroll = rememberScrollState()
+    val plainListState = rememberLazyListState()
+    val viewAnchor = remember { EditorScrollAnchor() }
+    val editAnchor = remember { EditorScrollAnchor() }
+    // WebView 的持有者跟着页面活：切到别的视图时它只是被摘下来，切回来不必重新加载
+    val previewHolder = remember { ReadmeViewHolder() }
+    DisposableEffect(Unit) { onDispose { previewHolder.release() } }
+    var anchorLine by remember(path) { mutableIntStateOf(visit?.line ?: 0) }
+    // 每次对齐 +1：进入的那一段据此把自己摆到 anchorLine；0 = 没有要对齐的
+    var syncTick by remember(path) { mutableIntStateOf(if (visit != null) 1 else 0) }
+
+    /** 当前这一段最上面是第几行（切换 / 跳走时读一次）。 */
+    fun currentAnchorLine(): Int = when (viewMode) {
+        FileViewMode.CODE -> if (editing) editAnchor.firstVisibleLine else viewAnchor.firstVisibleLine
+        FileViewMode.PLAIN -> if (editing) editAnchor.firstVisibleLine else plainListState.firstVisibleItemIndex
+        FileViewMode.MARKDOWN ->
+            if (previewScroll.maxValue > 0) {
+                FileViewAnchor.of(previewSource).lineAtFraction(previewScroll.value.toFloat() / previewScroll.maxValue)
+            } else {
+                0
+            }
+    }
+
+    fun selectView(next: FileViewMode) {
+        if (next == viewMode) return
+        anchorLine = currentAnchorLine()
+        syncTick++
+        viewMode = next
+    }
+
     val openMarkdownLink: (Destination) -> Unit = { dest ->
         when (dest.type) {
             // 查看态点仓库里的文件：就地换成本页的另一个文件；编辑态有草稿，走了会丢 —— 改开浏览器
             "blob" -> dest.path?.let { target ->
                 if (editing) openInBrowser(context, "https://$host/$owner/$repo/blob/$ref/$target")
-                else onOpenFile(target, dest.lines)
+                else onOpenFile(target, dest.lines, viewMode, currentAnchorLine())
             }
             "repo" -> dest.owner?.let { o -> dest.repo?.let { r -> onOpenRepo(o, r) } }
             "tree" -> openInBrowser(context, "https://$host/$owner/$repo/tree/${dest.branch ?: ref}/${dest.path.orEmpty()}")
@@ -237,7 +287,16 @@ fun FileViewerScreen(
             onRendered = { previewHtml = it; previewFor = previewSource },
             modifier = previewModifier,
             bottomInset = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current),
+            scrollState = previewScroll,
+            holder = previewHolder,
         )
+        // 切回预览：把锚点那一行换算成滚动比例。WebView 的高度要等正文量完才有，没量完时 maxValue 是 0
+        LaunchedEffect(syncTick) {
+            if (syncTick == 0) return@LaunchedEffect
+            withTimeoutOrNull(PREVIEW_SYNC_TIMEOUT_MS) { snapshotFlow { previewScroll.maxValue }.first { it > 0 } }
+            val fraction = FileViewAnchor.of(previewSource).fractionOfLine(anchorLine)
+            previewScroll.scrollTo((fraction * previewScroll.maxValue).roundToInt())
+        }
     }
     /**
      * 外部替换草稿的版本号（编辑器只在这个值变化时回灌文本）。
@@ -919,7 +978,7 @@ fun FileViewerScreen(
             FileViewModeTrack(
                 modes = viewModes,
                 selected = viewMode,
-                onSelect = { viewMode = it },
+                onSelect = { selectView(it) },
             )
         }
 
@@ -949,7 +1008,12 @@ fun FileViewerScreen(
                     highlightColors = highlightColors,
                     onHighlightAttached = onHighlightAttached,
                     onHighlightFailure = onHighlightFailure,
+                    scrollAnchor = editAnchor,
                 )
+                // 编辑器始终在组合里：切到代码 / 纯文本时把它摆到锚点那一行
+                LaunchedEffect(syncTick) {
+                    if (syncTick > 0) editAnchor.scrollToLine(anchorLine)
+                }
                 if (viewMode == FileViewMode.MARKDOWN) {
                     // 预览的是**草稿**（所见即所得的预览）
                     markdownPreview(Modifier.fillMaxSize())
@@ -966,7 +1030,11 @@ fun FileViewerScreen(
                 content = content,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = bottomInset,
+                state = plainListState,
             )
+            LaunchedEffect(syncTick) {
+                if (syncTick > 0) plainListState.scrollToItem(anchorLine)
+            }
         } else if (ready && viewMode == FileViewMode.CODE && canUseSoraReadOnly) {
             // 只读代码视图也用编辑器（决策 i）：查看与编辑同一套渲染，高亮只有一条路。
             // 带行锚点打开（Sora 没有画行背景的公开接口）或正文太大（整篇进模型）时仍走下面的列表。
@@ -982,7 +1050,11 @@ fun FileViewerScreen(
                 highlightColors = highlightColors,
                 onHighlightAttached = onHighlightAttached,
                 onHighlightFailure = onHighlightFailure,
+                scrollAnchor = viewAnchor,
             )
+            LaunchedEffect(syncTick) {
+                if (syncTick > 0) viewAnchor.scrollToLine(anchorLine)
+            }
         } else {
             // 只读正文（转圈 / 失败文案 / 代码行列表）在 :feature-browse 的 FileViewerReadOnly.kt。
             // 模块用裸 LazyColumn —— 「给悬浮底栏留白」由壳算好传进去（口径同 BranchbaseLazyColumn 的默认值）。
@@ -1701,3 +1773,6 @@ internal fun putContentSha(json: String?): String? {
  * Sora 把整篇正文放进自己的文本模型（列表是按行虚拟化的），超长的文件仍走原来的行列表。
  */
 private const val SORA_READONLY_MAX_CHARS = 400_000
+
+/** 切回预览时等正文量出高度（滚动范围 > 0）的上限；到点还没量出来就不对齐。 */
+private const val PREVIEW_SYNC_TIMEOUT_MS = 1_500L

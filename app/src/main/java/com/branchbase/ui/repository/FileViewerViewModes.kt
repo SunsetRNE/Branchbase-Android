@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -18,6 +20,7 @@ import com.branchbase.theme.Primer
 import com.branchbase.uikit.TrackSegment
 import com.branchbase.uikit.TrackSwitchCard
 import com.branchbase.uikit.icons.BranchbaseIcons
+import kotlin.math.ceil
 
 /**
  * 文件页的视图轨道：Markdown 预览 / 代码 / 纯文本（versionCode 601）。
@@ -91,15 +94,18 @@ private fun FileViewMode.icon(): ImageVector = when (this) {
  * 切换「查看 ↔ 编辑」时字与行不跳。
  *
  * 源码的每一行是一段 [Text]（空行也占一行高），按行懒加载。
+ *
+ * @param state 滚动状态由页面持有：切到别的视图再切回来还在原处（606）。
  */
 @Composable
 fun FileViewerPlainBody(
     content: String,
     modifier: Modifier = Modifier,
     contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    state: LazyListState = rememberLazyListState(),
 ) {
     val lines = remember(content) { content.lines() }
-    LazyColumn(modifier, contentPadding = contentPadding) {
+    LazyColumn(modifier, state = state, contentPadding = contentPadding) {
         itemsIndexed(lines) { _, text ->
             Text(
                 text = text.ifEmpty { " " },
@@ -109,5 +115,97 @@ fun FileViewerPlainBody(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
         }
+    }
+}
+
+/**
+ * 一次「打开文件页」的落点（versionCode 606）：看哪一段、从第几行看起。
+ *
+ * 预览里跳到另一个文件再返回（605 的后退栈）时照它恢复 —— 网页端后退也是回到原来那一页、原来那个位置。
+ * [viewMode] 为 `null` = 按文件类型给默认段；[line] 是 0 起的行号。
+ */
+data class FileVisit(
+    val path: String,
+    val lines: String?,
+    val viewMode: FileViewMode?,
+    val line: Int,
+) : java.io.Serializable
+
+/**
+ * 预览与源码之间的位置换算（versionCode 606）。
+ *
+ * 预览是渲染后的 HTML，源码是按行的文本，两边没有共同的坐标。这里给每一行估一个
+ * 「渲染后大约占几行高」的权重，**累积权重的占比**当作位置：预览滚到 60% 处 ≈ 源码里累积权重 60% 的那一行。
+ *
+ * 估得很粗（标题算两行、代码块按 50 列折行、表格行算一行半、图片算一行），但切换视图只需要
+ * 「差不多在同一处」；代码 ↔ 纯文本之间不走这里，它们按行号精确对齐。
+ */
+class FileViewAnchor private constructor(private val prefix: FloatArray) {
+
+    /** 行数。 */
+    val lineCount: Int get() = prefix.size - 1
+
+    /** 第 [line] 行在正文里的位置（0..1）：从第 0 行到它的累积权重占比。 */
+    fun fractionOfLine(line: Int): Float {
+        val total = prefix[prefix.size - 1]
+        if (total <= 0f) return 0f
+        return prefix[line.coerceIn(0, lineCount)] / total
+    }
+
+    /** 正文滚到 [fraction]（0..1）处时，最上面大约是哪一行。 */
+    fun lineAtFraction(fraction: Float): Int {
+        val total = prefix[prefix.size - 1]
+        if (total <= 0f || lineCount == 0) return 0
+        val target = fraction.coerceIn(0f, 1f) * total
+        // 最后一个「起点不超过 target」的行（权重恒为正，前缀和严格递增）。
+        // 留一点容差：target 常常就是 [fractionOfLine] 刚算出来的「起点 / 总和 × 总和」，
+        // 单精度下可能比真正的起点小一丝 —— 没有容差就会差一行。
+        var lo = 0
+        var hi = lineCount - 1
+        while (lo < hi) {
+            val mid = (lo + hi + 1) ushr 1
+            if (prefix[mid] <= target + TOLERANCE) lo = mid else hi = mid - 1
+        }
+        return lo
+    }
+
+    companion object {
+        private const val BLANK = 0.67f
+        private const val FENCE_MARK = 0.5f
+        private const val HEADING = 2f
+        private const val TABLE_ROW = 1.5f
+        private const val TEXT_COLUMNS_PER_ROW = 40f
+        private const val CODE_COLUMNS_PER_ROW = 50f
+        private const val TOLERANCE = 1e-3f
+        private val HEADING_RE = Regex("^#{1,6}\\s")
+        private val RULE_RE = Regex("^([-*_])(?:\\s*\\1){2,}$")
+
+        /** 按正文算一份权重表（每行一次，不缓存 —— 只在切换视图时现算）。 */
+        fun of(content: String): FileViewAnchor {
+            val lines = content.lines()
+            val prefix = FloatArray(lines.size + 1)
+            var inFence = false
+            lines.forEachIndexed { i, line ->
+                val trimmed = line.trimStart()
+                val isFence = trimmed.startsWith("```") || trimmed.startsWith("~~~")
+                prefix[i + 1] = prefix[i] + when {
+                    line.isBlank() -> BLANK
+                    isFence -> FENCE_MARK
+                    inFence -> rows(columnsOf(line), CODE_COLUMNS_PER_ROW)
+                    HEADING_RE.containsMatchIn(trimmed) -> HEADING
+                    trimmed.startsWith("|") -> TABLE_ROW
+                    RULE_RE.matches(trimmed) -> 1f
+                    else -> rows(columnsOf(line), TEXT_COLUMNS_PER_ROW)
+                }
+                if (isFence) inFence = !inFence
+            }
+            return FileViewAnchor(prefix)
+        }
+
+        /** 一行源码渲染后大约占几行高。 */
+        private fun rows(columns: Int, perRow: Float): Float = ceil(columns / perRow).coerceAtLeast(1f)
+
+        /** 一行大概多少列：中日韩文字与全角符号算两列，其余算一列。 */
+        private fun columnsOf(line: String): Int = line.sumOf { if (it.code >= 0x2E80) 2 else 1 }
     }
 }

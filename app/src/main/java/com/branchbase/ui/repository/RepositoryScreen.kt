@@ -241,22 +241,28 @@ fun RepositoryScreen(
     // 文件页的后退栈（605）：Markdown 预览里点了仓库里的另一个文件（604）是**就地换页**，
     // 换页前把当前这一页压栈；返回时先弹栈回到上一个文件，栈空了才退出文件页 ——
     // 与网页端「后退回到上一个文件」一致。604 那版返回会直接退出文件页，等于跳一次就回不去。
-    var fileBackStack by rememberSaveable { mutableStateOf<List<Pair<String, String?>>>(emptyList()) }
+    // 每一项带着离开时的落点（看哪一段、第几行，606）：返回时回到原处，不只是回到那个文件。
+    var fileBackStack by rememberSaveable { mutableStateOf<List<FileVisit>>(emptyList()) }
+    // 当前这一页的落点（返回上一个文件时才有）：文件页按它选段、摆位置
+    var fileVisit by remember { mutableStateOf<FileVisit?>(null) }
 
-    /** 打开文件页：已经在文件页里（预览跳到另一个文件）就把当前这一页压栈；从别处进来则栈清空。 */
-    fun openFilePage(target: String, lines: String?) {
+    /** 打开文件页：已经在文件页里（预览跳到另一个文件）就把当前这一页连同落点压栈；从别处进来则栈清空。 */
+    fun openFilePage(target: String, lines: String?, leaving: FileVisit? = null) {
         val current = filePage
-        fileBackStack = if (current != null) fileBackStack + current else emptyList()
+        fileBackStack = if (current != null) fileBackStack + FileVisit(current.first, current.second, leaving?.viewMode, leaving?.line ?: 0) else emptyList()
+        fileVisit = null
         filePage = target to lines
     }
 
-    /** 离开文件页：有后退栈就回到上一个文件，没有才退出。 */
+    /** 离开文件页：有后退栈就回到上一个文件（连同落点），没有才退出。 */
     fun leaveFilePage() {
         val previous = fileBackStack.lastOrNull()
         if (previous != null) {
             fileBackStack = fileBackStack.dropLast(1)
-            filePage = previous
+            fileVisit = previous
+            filePage = previous.path to previous.lines
         } else {
+            fileVisit = null
             filePage = null
         }
         // 回到的那一页若正是刚创建的新文件：它已经落定，按普通文件对待
@@ -1272,6 +1278,8 @@ fun RepositoryScreen(
                             repo = repo,
                             path = file.first,
                             highlightLines = file.second,
+                            // 返回上一个文件时带着落点：回到原来那一段、原来那一行
+                            visit = fileVisit,
                             defaultBranch = branch ?: "main",
                             branches = branches.map { it.name },
                             // 关系态只用于「写动作给不给提示」（§5.3），不再决定侧栏出不出现
@@ -1286,7 +1294,10 @@ fun RepositoryScreen(
                             // 新文件真正落定（提交成功）之后才刷新代码页：列表要看到多出来的这一条
                             onCreated = { refreshTick++ },
                             // Markdown 预览里点了仓库里的另一个文件：把本页换成它（带行号锚点），当前页进后退栈
-                            onOpenFile = { target, lines -> openFilePage(target, lines) },
+                            onOpenFile = { target, lines, mode, line ->
+                                val current = filePage
+                                openFilePage(target, lines, current?.let { FileVisit(it.first, it.second, mode, line) })
+                            },
                             onBack = { leaveFilePage() },
                         )
                     }

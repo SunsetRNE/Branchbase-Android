@@ -99,6 +99,8 @@ fun BranchbaseCodeEditor(
     highlightColors: EditorHighlightColors? = null,
     onHighlightAttached: (EditorLanguage) -> Unit = {},
     onHighlightFailure: (EditorHighlightFailure) -> Unit = {},
+    /** 滚动位置（按行）的读写口：页面切换视图时用它对齐位置（606）。不传 = 不关心。 */
+    scrollAnchor: EditorScrollAnchor? = null,
 ) {
     val context = LocalContext.current
     val latestText by rememberUpdatedState(text)
@@ -172,6 +174,7 @@ fun BranchbaseCodeEditor(
                 applyEditorAppearance(appearance)
                 wire.appliedAppearance = appearance
                 editorRef.set(this)
+                scrollAnchor?.attach(this)
                 setText(latestText)
                 wire.appliedRevision = textRevision
                 // 只在「用户编辑」时回传，避免程序化 setText 触发循环
@@ -213,6 +216,7 @@ fun BranchbaseCodeEditor(
         // （注释写「无需额外释放」），于是每次进出编辑态都留下一个未释放的编辑器。
         onRelease = { editor ->
             editorRef.set(null)
+            scrollAnchor?.attach(null)
             wire.receipt?.unsubscribe()
             wire.receipt = null
             if (!editor.isReleased) editor.release()

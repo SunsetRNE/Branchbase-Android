@@ -1,5 +1,6 @@
 package com.branchbase.ui.repository
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +39,9 @@ import com.branchbase.theme.Primer
  * 代价：渲染要联网。渲染不出来时只给一行失败文案，用户可以切到「代码」看原文。
  *
  * @param cachedHtml / [onRendered] 由页面持有：切到别的视图再切回来时不必重新请求。
+ * @param scrollState 外层滚动状态由页面持有：切走再切回来还在原处（606）。
+ * @param holder WebView 的持有者由页面持有：切到别的视图时 WebView 只是被摘下来，
+ *   切回来不必重新加载；页面离开时由页面 `release()`。
  */
 @Composable
 fun FileViewerMarkdownPreview(
@@ -53,6 +57,8 @@ fun FileViewerMarkdownPreview(
     onRendered: (String) -> Unit,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
+    scrollState: ScrollState = rememberScrollState(),
+    holder: ReadmeViewHolder? = null,
 ) {
     // 渲染结果与「它是哪份正文」一起记：请求在途时正文换了（编辑态下恢复 / 放弃草稿），
     // 旧结果不能顶上去
@@ -92,7 +98,7 @@ fun FileViewerMarkdownPreview(
         }
 
         // WebView 的高度是整篇内容的高度（模块的设计），滚动交给外层容器 —— 与仓库首页同一个摆法
-        else -> Column(modifier.verticalScroll(rememberScrollState())) {
+        else -> Column(modifier.verticalScroll(scrollState)) {
             ReadmeWebView(
                 html = html.orEmpty(),
                 host = host,
@@ -102,6 +108,7 @@ fun FileViewerMarkdownPreview(
                 login = login,
                 token = token,
                 onLinkClick = onLinkClick,
+                holder = holder,
             )
             Spacer(Modifier.height(bottomInset))
         }

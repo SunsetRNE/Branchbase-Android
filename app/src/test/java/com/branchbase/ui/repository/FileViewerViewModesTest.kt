@@ -143,19 +143,120 @@ class FileViewerViewModesTest {
         val text = source(screenPath)
         assertTrue(
             "预览里的跳转要走压栈",
-            text.contains("onOpenFile = { target, lines -> openFilePage(target, lines) }"),
+            text.contains("openFilePage(target, lines, current?.let { FileVisit(it.first, it.second, mode, line) })"),
         )
         assertTrue("系统返回键要先弹栈", text.contains("is RepoRoute.File -> leaveFilePage()"))
         assertTrue("顶栏的返回也要先弹栈", text.contains("onBack = { leaveFilePage() }"))
         assertTrue(
             "弹栈回到上一个文件",
-            Regex("""fileBackStack\.lastOrNull\(\)[\s\S]{0,200}?filePage = previous""").containsMatchIn(text),
+            Regex("""fileBackStack\.lastOrNull\(\)[\s\S]{0,200}?filePage = previous\.path to previous\.lines""").containsMatchIn(text),
         )
         assertTrue(
             "从别处重新进来时栈清空",
-            Regex("""val current = filePage\s+fileBackStack = if \(current != null\) fileBackStack \+ current else emptyList\(\)""")
+            Regex("""val current = filePage\s+fileBackStack = if \(current != null\) fileBackStack \+ FileVisit\(current\.first""")
                 .containsMatchIn(text),
         )
+    }
+
+    // ───────────────── 三段视图的位置对齐（versionCode 606） ─────────────────
+
+    @Test
+    fun `位置换算首尾对齐且单调`() {
+        val content = (1..60).joinToString("\n") { i ->
+            when {
+                i % 7 == 0 -> "## 小节 $i"
+                i % 5 == 0 -> ""
+                else -> "第 $i 段正文，".repeat(1 + i % 4)
+            }
+        }
+        val anchor = FileViewAnchor.of(content)
+        assertEquals(content.lines().size, anchor.lineCount)
+        assertEquals(0f, anchor.fractionOfLine(0), 0f)
+        var last = 0f
+        for (line in 0 until anchor.lineCount) {
+            val f = anchor.fractionOfLine(line)
+            assertTrue("第 $line 行的位置应不小于上一行", f >= last)
+            assertTrue("第 $line 行的位置应在 0..1 之间", f in 0f..1f)
+            // 滚到这一行的位置，最上面就是这一行
+            assertEquals("滚到第 $line 行的位置应回到第 $line 行", line, anchor.lineAtFraction(f))
+            last = f
+        }
+        assertEquals(0, anchor.lineAtFraction(-1f))
+        assertEquals(anchor.lineCount - 1, anchor.lineAtFraction(2f))
+    }
+
+    @Test
+    fun `标题比正文占得多、空行占得少`() {
+        // 「# 标题 / 空行 / 正文」：标题算两行高，空行算三分之二，正文一行
+        val anchor = FileViewAnchor.of("# 标题\n\n正文")
+        assertTrue("标题应占一半以上", anchor.fractionOfLine(1) > 0.5f)
+        assertTrue("空行只占不到一行", anchor.fractionOfLine(2) - anchor.fractionOfLine(1) < anchor.fractionOfLine(1))
+    }
+
+    @Test
+    fun `长行按折行数算权重`() {
+        // 400 列的正文一行 = 10 行高（每行约 40 列）；东亚文字算两列。
+        // fractionOfLine 是这一行**起点**的位置：正文「x」占 1，长行占 10，所以长行从 1/11 处开始。
+        assertEquals(1f / 11f, FileViewAnchor.of("x\n" + "a".repeat(400)).fractionOfLine(1), 1e-4f)
+        assertEquals(1f, FileViewAnchor.of("x\n" + "a".repeat(400)).fractionOfLine(2), 1e-4f)
+        assertEquals(1f / 11f, FileViewAnchor.of("x\n" + "字".repeat(200)).fractionOfLine(1), 1e-4f)
+        // 围栏里的代码按 50 列折行：100 列 = 2 行高
+        val fenced = FileViewAnchor.of("```\n" + "a".repeat(100) + "\n```")
+        assertEquals(0.5f / 3f, fenced.fractionOfLine(1), 1e-4f)
+        assertEquals(2.5f / 3f, fenced.fractionOfLine(2), 1e-4f)
+    }
+
+    @Test
+    fun `空正文不越界`() {
+        // 空正文只有一行（空行）；越界的行号夹到两端
+        val anchor = FileViewAnchor.of("")
+        assertEquals(1, anchor.lineCount)
+        assertEquals(0f, anchor.fractionOfLine(0), 0f)
+        assertEquals(0f, anchor.fractionOfLine(-5), 0f)
+        assertEquals(1f, anchor.fractionOfLine(99), 0f)
+        assertEquals(0, anchor.lineAtFraction(0.5f))
+    }
+
+    @Test
+    fun `三段的滚动状态都留在页面上`() {
+        val text = source(viewerPath)
+        listOf(
+            // 位置由页面持有：切走再切回来不丢
+            "scrollState = previewScroll",
+            "holder = previewHolder",
+            "state = plainListState",
+            "scrollAnchor = viewAnchor",
+            "scrollAnchor = editAnchor",
+            // 切换时先读离开那一段的位置，再让进入的那一段摆过去
+            "onSelect = { selectView(it) }",
+            "anchorLine = currentAnchorLine()",
+            "editAnchor.scrollToLine(anchorLine)",
+            "viewAnchor.scrollToLine(anchorLine)",
+            "plainListState.scrollToItem(anchorLine)",
+            // 跳到另一个文件时把落点交给宿主，返回时按它恢复
+            "onOpenFile(target, dest.lines, viewMode, currentAnchorLine())",
+            "visit?.viewMode?.takeIf { it in viewModes }",
+            "mutableIntStateOf(visit?.line ?: 0)",
+        ).forEach { assertTrue("文件页漏接了 $it", text.contains(it)) }
+        assertTrue(
+            "返回上一个文件时宿主要把落点传回来",
+            source(screenPath).contains("visit = fileVisit"),
+        )
+        assertTrue(
+            "离开页面时要销毁预览的 WebView",
+            Regex("""DisposableEffect\(Unit\) \{ onDispose \{ previewHolder\.release\(\) \} \}""").containsMatchIn(text),
+        )
+    }
+
+    @Test
+    fun `编辑器的滚动位置按行读写`() {
+        val anchor = source("../editor/src/main/java/com/branchbase/editor/EditorScrollAnchor.kt")
+        listOf("val firstVisibleLine: Int", "fun scrollToLine(line: Int)", "ensurePositionVisible(").forEach {
+            assertTrue("EditorScrollAnchor 缺 $it", anchor.contains(it))
+        }
+        val editor = source("../editor/src/main/java/com/branchbase/editor/BranchbaseCodeEditor.kt")
+        assertTrue("编辑器要把实例交给锚点", editor.contains("scrollAnchor?.attach(this)"))
+        assertTrue("释放时要断开", editor.contains("scrollAnchor?.attach(null)"))
     }
 
     // ───────────────── 底色与排版（versionCode 602） ─────────────────
