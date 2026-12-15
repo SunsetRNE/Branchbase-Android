@@ -28,7 +28,7 @@ class ProfileBackTargetTest {
     @Test
     fun `一级子页按返回回个人主页`() {
         listOf(
-            SubPage.Stars, SubPage.Projects, SubPage.Tasks, SubPage.EditProfile, SubPage.Settings,
+            SubPage.Projects, SubPage.Tasks, SubPage.EditProfile, SubPage.Settings,
         ).forEach { page ->
             assertNull("$page 是个人页的一级子页，应回主页", profileBackTarget(page))
         }
@@ -46,7 +46,7 @@ class ProfileBackTargetTest {
         assertEquals(listOf(SubPage.Settings, SubPage.Accounts), initialProfileStack(SubPage.Accounts))
         assertEquals(listOf(SubPage.Settings, SubPage.LocalRepo), initialProfileStack(SubPage.LocalRepo))
         // 一级子页只有它自己；返回 = 空栈（个人主页）
-        assertEquals(listOf(SubPage.Stars), initialProfileStack(SubPage.Stars))
+        assertEquals(listOf(SubPage.Projects), initialProfileStack(SubPage.Projects))
         assertEquals(listOf(SubPage.Settings), initialProfileStack(SubPage.Settings))
         assertEquals(emptyList<SubPage>(), initialProfileStack(null))
     }

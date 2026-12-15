@@ -172,14 +172,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * More 菜单子页面（星标 / 软件包 / 项目 / 设置）。
+ * More 菜单子页面（软件包 / 项目 / 设置）。
  *
  * 由气泡弹窗选项直接跳转进入，不留存导航栏层级；返回回到「个人主页」。
- * 三个数据页（星标/软件包/项目）统一接入「缓存 + 快速预加载渲染 + 数据过期 + 强制刷新」机制，
+ * 数据页（软件包/项目）统一接入「缓存 + 快速预加载渲染 + 数据过期 + 强制刷新」机制，
  * 避免重复请求服务器导致限流/拉黑。
+ *
+ * 星标页原先也在这里，现已并进主界面「仓库」Tab 的来源切换槽（`MyReposTab.kt` 的 [RepoSource]）。
  */
 enum class SubPage(val label: String) {
-    Stars("星标"),
     Projects("项目"),
     EditProfile("编辑资料"),
     // 个人页概览的三张统计卡里，「关注者 / 正在关注」各开一页（仓库卡只切 Tab，不占子页）。
@@ -240,7 +241,6 @@ internal object ProfileCache {
 
 /** 各数据类型过期时长（毫秒），避免频繁请求 */
 internal object ProfileTtl {
-    const val STARS = 15L * 60 * 1000      // 15 分钟
     const val PACKAGES = 15L * 60 * 1000   // 15 分钟
     const val PROJECTS = 15L * 60 * 1000   // 15 分钟
 }
@@ -309,143 +309,6 @@ private fun RefreshButton(onRefresh: () -> Unit) {
         tint = Primer.Blue500,
         modifier = Modifier.size(20.dp).iconTap { onRefresh() },
     )
-}
-
-// ───────────────────────── 星标页 ─────────────────────────
-
-@Composable
-fun StarsScreen(sessionJson: String, onBack: () -> Unit, onOpenRepo: (String) -> Unit) {
-    LaunchedEffect(Unit) { Logger.ui("进入星标页", "Compose") }
-    val context = LocalContext.current
-    val token = runCatching { JSONObject(sessionJson).getJSONObject("token").optNonNullString("access_token") }.getOrNull() ?: ""
-    val host = runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
-    // 关系判定要当前账号：星标里既有自己的仓库也有别人的，用于区分「我的 / 协作 / 他人」
-    val me = remember(sessionJson, context) {
-        runCatching { JSONObject(sessionJson).getJSONObject("user").optNonNullString("login") }
-            .getOrNull()?.takeIf { it.isNotBlank() }
-            ?: com.branchbase.core.AccountStore.currentLogin(context)
-    }
-    var repos by remember { mutableStateOf<List<RepoItem>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-    var refreshKey by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(refreshKey) {
-        val cacheKey = "stars"
-        // 快速预加载渲染：首次进入先读缓存
-        if (refreshKey == 0) {
-            val cached = ProfileCache.get(cacheKey, ProfileTtl.STARS)
-            if (cached != null) {
-                repos = parseRepos(cached, me = me)
-                loading = false
-                return@LaunchedEffect
-            }
-        }
-        loading = true
-        val json = withContext(Dispatchers.IO) { RustBridge.getStarredRepos(host, token) }
-        Logger.net("GET /user/starred → ${if (json != null && !json.startsWith("ERROR:")) "200" else "失败"}", "GitHubAPI")
-        if (json != null && !json.startsWith("ERROR:")) {
-            repos = parseRepos(json, me = me)
-            ProfileCache.put(cacheKey, json)
-        } else {
-            repos = emptyList()
-        }
-        loading = false
-        // 预加载首屏几个仓库的详情（点进去直接命中缓存；计费网络自动跳过）
-        com.branchbase.cache.RepoPrefetcher.warmList(
-            context = context,
-            host = host,
-            token = token,
-            entries = repos.map {
-                it.fullName.substringBefore('/') to it.fullName.substringAfter('/', "")
-            },
-        )
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
-    ) {
-        SubPageHeader(stringResource(R.string.nav_starred), onBack) {
-            Text("${repos.size}", fontSize = 13.sp, color = Primer.TextTertiary)
-            Spacer(Modifier.width(12.dp))
-            RefreshButton { refreshKey++ }
-        }
-        // 原先这里是一个不可点的「搜索星标」占位框，已随占位清理移除；
-        // 需要搜索时走首页的搜索入口（全局搜索页支持按仓库/代码等类型检索）。
-        if (loading) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.state_loading), color = Primer.TextTertiary) }
-        } else if (repos.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.state_no_starred), fontSize = 13.sp, color = Primer.TextTertiary) }
-        } else {
-            BranchbaseLazyColumn {
-                items(repos) { repo -> StarredRepoCard(repo, onClick = { onOpenRepo(repo.fullName) }) }
-            }
-        }
-    }
-}
-
-/**
- * 星标页的仓库卡：与首页「常用仓库」/ 个人页「热门仓库」同一套（`ui/CardSurface.kt`）。
- *
- * 1.4.65 重构。原版是「32dp 蓝色字母圆 + 不限行数的描述 + 右侧『已星标』胶囊」，三个问题：
- *
- * 1. 描述**不限行**，一条长描述能把卡拉到 200dp，一屏只放得下两条半（用户原话「太丑了」）；
- * 2. 「已星标」在这页是**恒真的** —— 整页都是星标仓库，每行再挂一枚胶囊纯噪声；
- * 3. 蓝色字母圆是「仓库首字母」，与别处的图标牌不是同一种语言（圆 vs 方、字母 vs 图标），
- *    而且它占掉了描述本该有的横向空间。
- *
- * 现在与另外两处仓库卡逐项对齐：名字 14sp / 描述 12sp·15sp 行高·限 2 行 / 元信息行 12sp /
- * 卡距 6dp / 内边距 h14·v8。信息一点没少：语言与星数都还在元信息行里。
- */
-@Composable
-private fun StarredRepoCard(repo: RepoItem, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 3.dp)
-            .cardSurface()
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-    ) {
-        Text(
-            repo.name,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Primer.Blue500,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (repo.description != null) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                repo.description,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
-                color = Primer.TextSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (repo.language != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(LanguageColors.of(repo.language)))
-                    Spacer(Modifier.width(4.dp))
-                    Text(repo.language, fontSize = 12.sp, color = Primer.TextSecondary)
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    BranchbaseIcons.Filled.Star,
-                    contentDescription = null,
-                    tint = Primer.IconSecondary,
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(Modifier.width(2.dp))
-                Text("${repo.stars}", fontSize = 12.sp, color = Primer.TextSecondary)
-            }
-        }
-    }
 }
 
 // ───────────────────────── 项目页 ─────────────────────────

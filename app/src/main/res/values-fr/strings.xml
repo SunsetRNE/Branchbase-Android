@@ -1687,7 +1687,6 @@
     <string name="profile_tab_overview">Aperçu</string>
     <string name="profile_tab_repositories">Dépôts</string>
     <string name="profile_tab_activity">Activité</string>
-    <string name="profile_bubble_stars">Étoiles</string>
     <string name="relative_just_now">À l\'instant</string>
     <plurals name="relative_minutes">
         <item quantity="one">il y a %1$d minute</item>

@@ -18,6 +18,9 @@ import org.junit.Test
  * 现在全 App（含 `:feature-browse` / `:imageviewer`）的页面顶栏都走 `:ui-kit` 的
  * `PageHeaderCards`（返回小卡 + 标题小卡；搜索页中间不是标题，只借 `PageHeaderBackCard`）。
  * 任何页面再手抄一次返回箭头，这里先红。
+ *
+ * 唯一登记的例外是主界面「仓库」Tab：顶栏是「一明一阴影」的两枚来源卡（`RepoSourceHeader`），
+ * 见 [无返回的页面顶栏也走统一组件]。
  */
 class PageHeaderUnificationTest {
 
@@ -88,11 +91,16 @@ class PageHeaderUnificationTest {
     /**
      * 没有返回箭头的页面顶栏（主界面三格：首页 / 仓库 / 消息）也必须走同一份，
      * 不许再各自留一个 28sp 大标题 —— 上一版就漏了「仓库」Tab。
+     *
+     * **「仓库」Tab 是有意登记的例外**（2026-12-15 用户裁决）：它的顶栏是「一明一阴影」的两枚来源卡
+     * （`RepoSourceHeader`），两枚卡要翻转着互换位置与大小 —— 统一顶栏的标题槽与中间槽各量各的，
+     * 跨不过去。钉子相应改成「必须走那一份来源卡顶栏、且没有退回统一顶栏」。
      */
     @Test
     fun `无返回的页面顶栏也走统一组件`() {
         val reposTab = source("src/main/java/com/branchbase/ui/profile/MyReposTab.kt")
-        assertTrue("「仓库」Tab 的顶栏要走统一顶栏（标题小卡）", reposTab.contains("PageHeaderCards("))
+        assertTrue("「仓库」Tab 的顶栏要走「一明一阴影」的来源卡顶栏", reposTab.contains("RepoSourceHeader("))
+        assertFalse("「仓库」Tab 的顶栏又退回了统一顶栏（来源卡要跨槽互换，统一顶栏做不到）", reposTab.contains("PageHeaderCards("))
         assertFalse("「仓库」Tab 又写回了 28sp 大标题", reposTab.contains("fontSize = 28.sp"))
 
         val home = source("src/main/java/com/branchbase/ui/home/HomeScreen.kt")

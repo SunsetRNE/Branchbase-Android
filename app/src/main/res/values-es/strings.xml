@@ -1687,7 +1687,6 @@
     <string name="profile_tab_overview">Resumen</string>
     <string name="profile_tab_repositories">Repositorios</string>
     <string name="profile_tab_activity">Actividad</string>
-    <string name="profile_bubble_stars">Estrellas</string>
     <string name="relative_just_now">Ahora mismo</string>
     <plurals name="relative_minutes">
         <item quantity="one">hace %1$d minuto</item>

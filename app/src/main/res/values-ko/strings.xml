@@ -1661,7 +1661,6 @@
     <string name="profile_tab_overview">개요</string>
     <string name="profile_tab_repositories">저장소</string>
     <string name="profile_tab_activity">활동</string>
-    <string name="profile_bubble_stars">스타</string>
     <string name="relative_just_now">방금</string>
     <plurals name="relative_minutes">
         <item quantity="other">%1$d분 전</item>

@@ -171,6 +171,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1675 条 0 失败 1 skipped、`:feature-browse:testDebugUnitTest` 171 条 0 失败；check-i18n.py --min-coverage 100 通过。
    真机：缓存提交新建嵌套路径（`a/b/c.txt`，`a/` 不存在）已实测 —— GitHub 建树时自动补出中间目录；其余交互待验。
 
+④ **「星标」并进主界面「仓库」Tab：顶栏「一明一阴影」翻转互换**（2026-12-15，versionCode 591，用户裁决「这版可以，批准推送」）：
+   星标原先是个人页 More 气泡里的独立整页（`StarsScreen`），现在入口与整页一并删除，并进主界面「仓库」Tab ——
+   它是同一套列表的**另一份数据来源**（`GET /user/starred`，与 `GET /user/repos` 并列），点顶栏的阴影卡切换，列表主体整体换来源。
+   顶栏是两枚卡：当前来源是大标题（白面浮层卡 32dp / 16sp），另一份是阴影卡（`Primer.Gray150` 灰底贴平 26dp / 12sp，只有它是按钮）；
+   点阴影卡，两枚卡绕竖轴翻半圈并互换位置与大小 —— 被点的翻成大标题、画在上面盖住原来那枚，原来的大标题翻着缩成阴影卡，
+   换脸（明 ↔ 阴影）发生在侧立那一帧。`ElementMotion.SOURCE_SWAP_MS` 460ms tween、不回弹，动效关闭档当帧到位。
+   阴影卡跟着搜索行的折叠进度一起缩到消失（上滑时搜索行收进顶栏的落点正是它的位置）。
+   取数：星标懒加载（进 Tab 只取当前来源，第一次切过去才发请求），走 `PageCache` 键 `profile:<login>:starred`、先直出再回源
+   （原先的内存缓存 + 15 分钟 TTL 随整页一起删）；失败与「真的没有」分开 —— 失败给「加载失败 + 重试」，空态给「暂无星标」；
+   换来源时关键词与语言筛选清零。
+   钉子：`PageHeaderUnificationTest` 改成钉「仓库」Tab 走 `RepoSourceHeader` 且不退回 `PageHeaderCards`
+   （两枚卡要跨槽互换位置与大小，统一顶栏的标题槽 / 中间槽各量各的，跨不过去 —— 这是全 App 唯一一处不走统一顶栏的页面，已登记进
+   `ui-design.md` §2「已知取舍」）；`ProfileBackTargetTest` 去掉 `SubPage.Stars`。`profile_bubble_stars` 在 10 个语言目录一并删除。
+   验证：`:app:testStandardDebugUnitTest` / `:app:testOnnxDebugUnitTest` 各 1675 条 0 失败 1 skipped；check-i18n.py --min-coverage 100 通过；
+   assembleDebug 出包（standard / onnx）。
+
 ### 2.1.6
 
 `v2.1.6` 测试版：修「两套登录链路都要重试一次才能登录成功」—— 授权登录（Device Flow）与密钥登录（PAT）
@@ -3629,7 +3645,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：590 → 424）
+## 三、`versionCode` 流水（当前：591 → 424）
+
+- **591**：**「星标」并进「仓库」Tab，顶栏「一明一阴影」翻转互换** —— More 气泡里的星标入口与 `StarsScreen` 整页删除，星标成为主界面「仓库」Tab 的另一份列表来源（`GET /user/starred`，懒加载、走 `PageCache`、失败与空态分开）；顶栏两枚卡点一下翻转着互换身份（大标题 ⇄ 阴影卡）。**只 +1**：不动 `versionName`。见 §二 2.2.0 ④。
 
 - **590**：**代码页路径条「文件即路径」** —— 输入即检索与创建：零命中时整条输入当全新路径，输入框最右边出「创建」；保存 / 存草稿才按提交模式落点（单次立刻 PUT、缓存写草稿区、本地写工作树），不留就什么都不创建。本地管理下被 git 忽略的路径不列出也不给创建入口。**只 +1**：不动 `versionName`。见 §二 2.2.0 ③。
 

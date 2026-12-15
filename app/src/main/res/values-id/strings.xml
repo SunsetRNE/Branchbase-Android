@@ -1661,7 +1661,6 @@
     <string name="profile_tab_overview">Ikhtisar</string>
     <string name="profile_tab_repositories">Repositori</string>
     <string name="profile_tab_activity">Aktivitas</string>
-    <string name="profile_bubble_stars">Bintang</string>
     <string name="relative_just_now">Baru saja</string>
     <plurals name="relative_minutes">
         <item quantity="other">%1$d menit lalu</item>

@@ -1726,7 +1726,6 @@
     <string name="profile_tab_overview">نظرة عامة</string>
     <string name="profile_tab_repositories">المستودعات</string>
     <string name="profile_tab_activity">النشاط</string>
-    <string name="profile_bubble_stars">النجوم</string>
     <string name="relative_just_now">قبل لحظات</string>
     <plurals name="relative_minutes">
         <item quantity="zero">قبل %1$d دقيقة</item>

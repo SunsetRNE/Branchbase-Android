@@ -1700,7 +1700,6 @@
     <string name="profile_tab_overview">Обзор</string>
     <string name="profile_tab_repositories">Репозитории</string>
     <string name="profile_tab_activity">Активность</string>
-    <string name="profile_bubble_stars">Звёзды</string>
     <string name="relative_just_now">Только что</string>
     <plurals name="relative_minutes">
         <item quantity="one">%1$d минуту назад</item>

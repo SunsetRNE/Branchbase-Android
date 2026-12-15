@@ -1719,7 +1719,6 @@
     <string name="profile_tab_overview">概览</string>
     <string name="profile_tab_repositories">仓库</string>
     <string name="profile_tab_activity">动态</string>
-    <string name="profile_bubble_stars">星标</string>
     <string name="relative_just_now">刚刚</string>
     <plurals name="relative_minutes">
         <item quantity="other">%1$d 分钟前</item>
@@ -1783,7 +1782,7 @@
     <string name="weekday_mon_short">一</string>
     <!--
         「星标」在本项目里有三种**不同**语义，共用一条会译错，故拆成三条：
-        - nav_starred  页面标题（与 nav_projects 配对）
+        - nav_starred  「仓库」Tab 来源切换槽里的来源名（列表来源之一，与 profile_tab_repositories 配对）
         - action_star  动作按钮「去星标」（与 state_starred「已星标」配对，故是 Star 不是 Starred）
         - label_stars  仓库卡片上星星图标旁的数量说明（即星数）
         ⚠️ 不要因为中文写法相同就把它们合并。

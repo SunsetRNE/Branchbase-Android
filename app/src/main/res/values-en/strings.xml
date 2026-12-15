@@ -1713,7 +1713,6 @@
     <string name="profile_tab_overview">Overview</string>
     <string name="profile_tab_repositories">Repositories</string>
     <string name="profile_tab_activity">Activity</string>
-    <string name="profile_bubble_stars">Stars</string>
     <string name="relative_just_now">Just now</string>
     <plurals name="relative_minutes">
         <item quantity="one">%1$d minute ago</item>
@@ -1784,7 +1783,7 @@
     <!--
         "星标" carries three distinct senses in this project; sharing one entry would mistranslate,
         so it is split three ways:
-        - nav_starred  page title (pairs with nav_projects)
+        - nav_starred  the list-source label in the "Repositories" tab's source switch (pairs with profile_tab_repositories)
         - action_star  the action button, i.e. "Star this" (pairs with state_starred "Starred")
         - label_stars  the count shown next to the star icon on a repo card
         Do not merge them just because the Chinese source is identical.

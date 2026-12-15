@@ -5,8 +5,10 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -86,6 +88,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -121,6 +124,7 @@ import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.LocalizedText
 import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderGap
 import com.branchbase.uikit.PageHeaderPadding
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.TintTag
@@ -153,6 +157,7 @@ import com.branchbase.ui.settings.ReposTabRuntime
 import com.branchbase.ui.theme.Avatar
 import com.branchbase.uikit.theme.CardShadowLevel
 import com.branchbase.uikit.theme.ElementMotion
+import com.branchbase.uikit.theme.MotionRuntime
 import com.branchbase.theme.LanguageColors
 import com.branchbase.uikit.theme.PlaceholderSwap
 import com.branchbase.theme.Primer
@@ -178,7 +183,7 @@ private const val ACTIVITY_DAY_MS = 24L * 60 * 60 * 1000
  * 个人主页 Profile（对标 GitHub Profile 信息架构）。
  *
  * 概览 / 仓库 / 动态 三个主页面，由底部气泡导航栏（基础形态 ④）切换；
- * More 菜单（星标/项目/任务/设置）收纳到手柄弹出的面板中；登出在主页右上角的浮层图标卡里。
+ * More 菜单（项目/任务/设置）收纳到手柄弹出的面板中；登出在主页右上角的浮层图标卡里。
  * 动态页的贡献图与雷达图为 🔧 本地渲染解析。
  */
 @Composable
@@ -364,7 +369,7 @@ fun ProfileScreen(
 
     // 子页面跳转时拦截系统返回，**逐层退回**（不是一律回主页）：
     // 设置的下级页（本地仓库 / 关于 / 日志 / 通知设置 / 翻译 / 账号 / 提交模式 / 仓库凭据，depth=2）
-    // 先回设置页，一级子页（星标 / 项目 / 任务 / 编辑资料 / 设置，depth=1）才回个人主页。
+    // 先回设置页，一级子页（项目 / 任务 / 编辑资料 / 设置，depth=1）才回个人主页。
     // 曾经这里写死 `subPage = null` —— 页面左上角返回是回设置、系统返回键却直接跳回个人页，
     // 同一个返回意图给出两个结果（返回键跳层）。
     // 现在返回交给返回栈：`pop()` 弹一层、`backSubPage()` 弹到设置页；
@@ -387,7 +392,7 @@ fun ProfileScreen(
                 tabs = ProfileTab.entries.filter { it != ProfileTab.Repositories || !reposOnMainTab },
             )
         },
-        // 只有个人主页有底部导航；星标 / 设置 / 任务等子页都是全屏页
+        // 只有个人主页有底部导航；设置 / 任务等子页都是全屏页
         barVisible = route is ProfileRoute.Main,
         modifier = Modifier.fillMaxSize(),
     ) { contentPadding ->
@@ -404,7 +409,6 @@ fun ProfileScreen(
             ) { r ->
                 when (r) {
                     is ProfileRoute.Sub -> when (r.page) {
-                        SubPage.Stars -> StarsScreen(sessionJson, onBack = { backSubPage() }, onOpenRepo = onOpenRepo)
                         SubPage.Projects -> ProjectsScreen(sessionJson, onBack = { backSubPage() })
                         SubPage.Settings -> SettingsScreen(onBack = { backSubPage() }, onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenAbout = { openSubPage(SubPage.About) }, onOpenLog = { openSubPage(SubPage.Log) }, onOpenNotificationSettings = { openSubPage(SubPage.NotificationSettings) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenAccounts = { openSubPage(SubPage.Accounts) }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) }, onOpenRepoCredentials = { openSubPage(SubPage.RepoCredentials) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onOpenMonitor = { openSubPage(SubPage.Monitor) }, onOpenSideRail = { openSubPage(SubPage.SideRail) }, onLogout = onLogout)
                         // 返回目标必须与其它二级页一致（`SettingsSpecTest` 逐行钉着这一条）——
@@ -517,7 +521,7 @@ fun ProfileScreen(
 /**
  * 个人页路由。
  *
- * 层级：主页三 Tab（0）→ 一级子页（1：星标 / 项目 / 任务 / 编辑资料 / 设置）→
+ * 层级：主页三 Tab（0）→ 一级子页（1：项目 / 任务 / 编辑资料 / 设置）→
  * 设置的下级页（2：本地仓库 / 关于 / 日志 / 通知设置 / 沉浸式翻译 / 账号 / 提交模式 / 仓库凭据）。
  * 这样「设置 → 关于」是推进，「关于 → 设置」是返回，方向都对得上用户的操作。
  */
@@ -571,7 +575,7 @@ private val SubPageSaver: Saver<SubPage, Any> = Saver(
 /**
  * 初始子页 → 返回栈的初始内容（纯函数，便于单测）。
  *
- * 一级子页（星标 / 项目 / 设置…）只有它自己，返回 = 空栈（个人主页）；
+ * 一级子页（项目 / 设置…）只有它自己，返回 = 空栈（个人主页）；
  * 设置的下级页补一层 [SubPage.Settings] —— 与之前写死的「返回先回设置」一致，
  * 这样深链接直接落进「账号管理」时，返回不会跳过设置页。
  */
@@ -858,6 +862,21 @@ private val RepoRowCollapsedStartGap = 8.dp
 private val RepoMiniCardShape: Shape = FloatCardShape
 
 /**
+ * 顶栏宿主（[ProfileRepositories] 的 [header]）拿到的两样东西。
+ *
+ * - [onTitleWidth]：标题卡**实测宽度**的回报口，宿主转给顶栏组件（收起态的搜索行按它算左边距）。
+ * - [progress]：搜索行的折叠进度（0 = 展开，1 = 收进顶栏），给顶栏里跟着一起收缩的东西用
+ *   （来源切换槽）。只在量阶段读。
+ *
+ * 为什么合成一个对象而不是给 header 两个参数：两个参数的函数类型在调用点没法用尾随 lambda 写
+ * （`header { … }` 会把 lambda 绑到最后一个参数上），合成一个就没有这个坑。
+ */
+internal class RepoHeaderScope(
+    val onTitleWidth: (Int) -> Unit,
+    val progress: () -> Float,
+)
+
+/**
  * 「仓库」Tab：**搜索是浮层卡、语言筛选收进抽屉**。
  *
  * 个人页的「仓库」Tab 与主界面的「仓库」Tab（[MyReposTab]）**共用这一份**：
@@ -915,18 +934,26 @@ private val RepoMiniCardShape: Shape = FloatCardShape
  * 没给 [header]（个人页的「仓库」Tab：它上面是「← 用户名」那一行，没有可收进去的空位）时
  * 行程为 0，搜索行与以前逐像素相同。
  *
- * @param header 顶栏（[PageHeaderCards]）。给它，搜索行才形变；参数是「标题卡宽度的回报」，
- *        宿主把它转给 `PageHeaderCards(onTitleWidth = …)`。
+ * @param header 顶栏。给它，搜索行才形变；宿主从 [RepoHeaderScope] 里拿「标题卡宽度的回报」
+ *        与折叠进度（见 [RepoHeaderScope]）。主界面「仓库」Tab 给的是 [RepoSourceHeader]。
+ * @param source 当前列表来源（[RepoSource]）；`null` = 不分来源（个人页那一格）。
+ *        换来源时关键词与语言筛选清零 —— 新来源是一份完整的列表，不带着旧筛选条件。
+ *        来源卡本身由宿主画在顶栏里（它要拿 [RepoHeaderScope.progress]）。
+ * @param failed 取数失败且手里一条数据都没有（与「真的没有」分开显示）。
+ * @param onRetry 失败态里的重试。
  */
 @Composable
 internal fun ProfileRepositories(
     repos: List<RepoItem>,
     loading: Boolean,
     onOpenRepo: (String) -> Unit,
-    header: (@Composable (onTitleWidth: (Int) -> Unit) -> Unit)? = null,
+    header: (@Composable (RepoHeaderScope) -> Unit)? = null,
+    source: RepoSource? = null,
+    failed: Boolean = false,
+    onRetry: () -> Unit = {},
 ) {
-    var filter by rememberSaveable { mutableStateOf<String?>(null) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable(source) { mutableStateOf<String?>(null) }
+    var query by rememberSaveable(source) { mutableStateOf("") }
     // 抽屉是瞬时浮层，不进 Saveable：重建后自动弹出一个半屏面板不是「恢复」，是打扰
     var drawerOpen by remember { mutableStateOf(false) }
 
@@ -988,6 +1015,8 @@ internal fun ProfileRepositories(
                             }
                         }
                     }
+                    // 取数失败：与「真的没有」分开 —— 失败给重试的路，空态不给
+                    failed -> RepoLoadFailed(onRetry = onRetry)
                     // 空结果只在**有筛选条件**时才是「没匹配到」：仓库本来就是空的时候，
                     // 画一句「没有匹配的仓库」等于指向一个用户没做过的动作
                     shown.isEmpty() && (query.isNotBlank() || filter != null) -> RepoNoMatch(
@@ -996,6 +1025,8 @@ internal fun ProfileRepositories(
                             filter = null
                         },
                     )
+                    // 星标来源一条都没有：这是「还没星标过任何仓库」，不是空白页
+                    shown.isEmpty() && source == RepoSource.Starred -> RepoSourceEmpty()
                     else -> BranchbaseLazyColumn(
                         modifier = Modifier.fillMaxSize().nestedScroll(collapseConnection),
                         contentPadding = RepoHeaderContentPadding,
@@ -1020,7 +1051,12 @@ internal fun ProfileRepositories(
         // 顶栏画在搜索行**之上**：搜索卡是斜着收进去的，中途从标题卡底下穿过。
         if (header != null) {
             Box(Modifier.onGloballyPositioned { headerHeightPx = it.size.height }) {
-                header { width -> if (width != titleWidthPx) titleWidthPx = width }
+                header(
+                    RepoHeaderScope(
+                        onTitleWidth = { width -> if (width != titleWidthPx) titleWidthPx = width },
+                        progress = progress,
+                    ),
+                )
             }
         }
     }
@@ -1084,6 +1120,220 @@ private fun RepoFilterRow(
                 top + (RepoFilterRowHeight.toPx() - entryPlaceable.height).toInt() / 2,
             )
         }
+    }
+}
+
+/** 阴影卡的高度：**26dp**，比大标题卡（[FloatCardRowHeight] 32dp）小一号。 */
+private val RepoShadowHeight = 26.dp
+
+/** 阴影卡的横向内边距 8dp；大标题卡 10dp（与 [PageHeaderCards] 的标题卡同）。 */
+private val RepoShadowPad = 8.dp
+private val RepoTitlePad = 10.dp
+
+/**
+ * 「仓库」Tab 的顶栏：**一明一阴影**的两枚来源卡。
+ *
+ * 当前来源是**大标题**（明：白面浮层卡，16sp SemiBold）；另一份来源是紧跟其右的**阴影卡**
+ * （小一号、灰底贴平、12sp Medium，只有它是按钮）。点阴影卡不是换页，是列表主体整体换数据来源
+ * （[ProfileRepositories] 的 `repos`）—— 而两枚卡**当场翻转着把身份换过来**：被点的阴影卡翻成
+ * 大标题、盖住原来那枚；原来的大标题翻着缩成阴影卡。目标是让「这俩列表在互换」一眼可读。
+ *
+ * ## 翻转怎么播
+ *
+ * [swap] 是互换进度（0 = 「仓库」是大标题，1 = 「星标」是大标题），走 [ElementMotion.SOURCE_SWAP_MS] 的 tween：
+ *
+ * - **几何连续**：每枚卡的高度 / 内边距 / 字号与左右位置都按 [swap] 线性插值 —— 两枚卡始终是同一组节点，
+ *   没有「旧标题淡出 + 新标题淡入」；
+ * - **绕竖轴翻半圈**：前半程（0 → 0.5）旧面孔转到 90°（侧立、看不见），后半程（0.5 → 1）新面孔从
+ *   -90° 转回正面 —— 换脸（明 ↔ 阴影）发生在侧立那一帧，看不到突变；
+ * - **被点的那枚画在上面**：它翻过来时盖住原来的大标题。
+ *
+ * 动效关闭档（[MotionRuntime.duration] 返回 0）下当帧到位，不播翻转。
+ *
+ * ## 阴影卡随搜索行一起收缩到消失
+ *
+ * 搜索行收进顶栏时落点正是阴影卡的位置，所以它跟着**同一段折叠进度** [collapse] 向大标题一侧
+ * 等比缩到 0，收到底就不再摆放 —— 既不画、也不吃触控（收进来的搜索卡不会被一枚看不见的卡挡住）。
+ * 量阶段读进度（与 [RepoFilterRow] 同一条理由），滚动时零重组。
+ *
+ * ## 为什么不用 [PageHeaderCards]
+ *
+ * 统一顶栏的标题槽与中间槽各量各的，两枚卡没法跨槽互换位置与大小；这里要的是**同一组节点**在两个
+ * 落点之间连续形变，所以整条顶栏自己排。外边距、卡面、字号仍借用同一套参数。
+ *
+ * @param onTitleWidth 大标题**实测宽度**的回报口（收起态的搜索行按它算左边距），量阶段回调。
+ */
+@Composable
+internal fun RepoSourceHeader(
+    source: RepoSource,
+    onSelect: (RepoSource) -> Unit,
+    collapse: () -> Float,
+    onTitleWidth: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val swap by animateFloatAsState(
+        targetValue = if (source == RepoSource.Starred) 1f else 0f,
+        animationSpec = tween(MotionRuntime.duration(ElementMotion.SOURCE_SWAP_MS), easing = FastOutSlowInEasing),
+        label = "repo-source-swap",
+    )
+    val density = LocalDensity.current
+    val mineLabel = stringResource(RepoSource.Mine.labelRes)
+    val starredLabel = stringResource(RepoSource.Starred.labelRes)
+    Layout(
+        contents = listOf(
+            { RepoSourceCard(mineLabel, bigness = 1f - swap, onClick = { onSelect(RepoSource.Mine) }) },
+            { RepoSourceCard(starredLabel, bigness = swap, onClick = { onSelect(RepoSource.Starred) }) },
+        ),
+        modifier = modifier.fillMaxWidth().padding(PageHeaderPadding),
+    ) { (mine, starred), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val mineP = mine.first().measure(loose)
+        val starredP = starred.first().measure(loose)
+        val gap = PageHeaderGap.roundToPx()
+
+        // 每枚卡「当大标题时」有多宽：当前量到的宽度 + 两侧内边距从当前值涨到大标题值的那一截。
+        // 静止态下当前值就是大标题值，所以两端的落点是精确的，中间只是过渡。
+        fun bigWidth(p: Placeable, bigness: Float): Int {
+            val pad = RepoShadowPad + (RepoTitlePad - RepoShadowPad) * bigness
+            return p.width + 2 * (RepoTitlePad - pad).roundToPx()
+        }
+        val mineBig = bigWidth(mineP, 1f - swap)
+        val starredBig = bigWidth(starredP, swap)
+        val titleWidth = lerp(mineBig.toFloat(), starredBig.toFloat(), swap)
+        val slotX = titleWidth + gap
+        onTitleWidth(titleWidth.roundToInt())
+
+        val rowHeight = maxOf(mineP.height, starredP.height)
+        val folded = collapse().coerceIn(0f, 1f)
+        // 绕竖轴的翻转角：前半程旧面孔 0° → 90°，后半程新面孔 -90° → 0°
+        val angle = if (swap < 0.5f) 180f * swap else -180f * (1f - swap)
+
+        fun Placeable.PlacementScope.place(p: Placeable, x: Float, shrink: Float) {
+            val scale = 1f - shrink
+            if (scale <= 0f) return
+            p.placeWithLayer(x.roundToInt(), (rowHeight - p.height) / 2) {
+                // 相机距离跟着卡宽走：太近的话近侧半边会跑到相机后面被裁掉
+                cameraDistance = (3f * p.width).coerceAtLeast(8f * density.density)
+                rotationY = angle
+                scaleX = scale
+                scaleY = scale
+                // 绕中心缩放后往左补回一半行程：缩的是「靠大标题那一侧」，左缘不动
+                translationX = -p.width * (1f - scale) / 2f
+            }
+        }
+
+        layout(constraints.maxWidth, rowHeight) {
+            val mineX = lerp(0f, slotX, swap)
+            val starredX = lerp(mineBig + gap.toFloat(), 0f, swap)
+            // 阴影卡才跟着搜索行收缩：大标题那枚不动
+            val mineShrink = folded * swap
+            val starredShrink = folded * (1f - swap)
+            if (source == RepoSource.Starred) {
+                // 「星标」翻上来：它画在上面，盖住退下去的大标题
+                place(mineP, mineX, mineShrink)
+                place(starredP, starredX, starredShrink)
+            } else {
+                place(starredP, starredX, starredShrink)
+                place(mineP, mineX, mineShrink)
+            }
+        }
+    }
+}
+
+/**
+ * 来源卡：同一枚卡按 [bigness]（0 = 阴影小卡，1 = 明大标题）连续变形。
+ *
+ * 高度 / 内边距 / 字号随 [bigness] 线性插值；**明 ↔ 阴影**这一档在 0.5 处切换 —— 那正是它绕竖轴
+ * 转到侧立、看不见的一帧（见 [RepoSourceHeader]）。
+ *
+ * 只有阴影卡是按钮：大标题是标题，套按钮会被读屏念成按钮。
+ */
+@Composable
+private fun RepoSourceCard(label: String, bigness: Float, onClick: () -> Unit) {
+    val lit = bigness >= 0.5f
+    val press = rememberPressFeedback()
+    Box(
+        modifier = Modifier
+            .height(RepoShadowHeight + (FloatCardRowHeight - RepoShadowHeight) * bigness)
+            .graphicsLayer {
+                val scale = if (lit) 1f else press.scale.value
+                scaleX = scale
+                scaleY = scale
+            }
+            .then(
+                if (lit) {
+                    Modifier.cardSurface(shape = FloatCardShape, level = CardShadowLevel.Subtle)
+                } else {
+                    Modifier.background(Primer.Gray150, FloatCardShape).clip(FloatCardShape)
+                },
+            )
+            .then(
+                if (lit) {
+                    Modifier
+                } else {
+                    Modifier.clickable(
+                        interactionSource = press.interaction,
+                        indication = LocalIndication.current,
+                        onClick = onClick,
+                    )
+                },
+            )
+            .padding(horizontal = RepoShadowPad + (RepoTitlePad - RepoShadowPad) * bigness),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            fontSize = (12f + 4f * bigness).sp,
+            fontWeight = if (lit) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (lit) Primer.TextPrimary else Primer.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * 取数失败的落点：与「真的没有」分开，给一条**重试**的路。
+ *
+ * 位置与 [RepoNoMatch] 一致（让开头部浮层，落在第一张卡该在的地方）。
+ */
+@Composable
+private fun RepoLoadFailed(onRetry: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = RepoHeaderContentPadding.calculateTopPadding() + 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            stringResource(R.string.error_load_failed),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = Primer.TextSecondary,
+        )
+        Spacer(Modifier.height(10.dp))
+        FloatingCardButton(
+            onClick = onRetry,
+            shape = RepoMiniCardShape,
+            level = CardShadowLevel.Subtle,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Text(
+                stringResource(R.string.action_retry),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = Primer.Blue500,
+            )
+        }
+    }
+}
+
+/** 星标来源一条都没有：一句「暂无星标」，位置与 [RepoNoMatch] / [RepoLoadFailed] 一致。 */
+@Composable
+private fun RepoSourceEmpty() {
+    Box(
+        Modifier.fillMaxWidth().padding(top = RepoHeaderContentPadding.calculateTopPadding() + 20.dp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Text(stringResource(R.string.state_no_starred), fontSize = 13.sp, color = Primer.TextTertiary)
     }
 }
 
@@ -3382,18 +3632,18 @@ private fun EventRow(e: ActivityEvent, onClick: () -> Unit) {
  * More 气泡里的条目（顺序即菜单顺序）。
  *
  * 色彩按用途取 `Primer` 池的语义角色，并各配一枚同色 12% 的图标底：
- * 星标 = `Orange500`、项目 = `Purple500`、任务 = `Blue500`、设置 = `IconPrimary`。
+ * 项目 = `Purple500`、任务 = `Blue500`、设置 = `IconPrimary`。
  * 视觉与按钮渲染来自共用的 [MoreBubbleHandle]，这里只声明「有哪些项、点了去哪」。
  *
  * 登出**不在这里**：它已挪到个人主页右上角的浮层图标卡（[ProfileLogoutButton]）——
  * 面板里全是「去哪」，登出是「离开」，混在一份目录里既不好找也容易误触。
+ *
+ * 星标原先也在这里（独立整页 `StarsScreen`），现已并进主界面「仓库」Tab 的顶栏
+ * （[RepoSourceHeader]）：它是同一套仓库列表的另一份数据，不该另开一页。
  */
 private fun profileMoreItems(
     onNavigate: (SubPage) -> Unit,
 ): List<MoreBubbleItem> = listOf(
-    MoreBubbleItem(R.string.profile_bubble_stars, BranchbaseIcons.Filled.Star, TintRole.WARNING) {
-        onNavigate(SubPage.Stars)
-    },
     MoreBubbleItem(R.string.nav_projects, BranchbaseIcons.Filled.Dashboard, TintRole.DONE) {
         onNavigate(SubPage.Projects)
     },

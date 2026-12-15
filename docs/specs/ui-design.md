@@ -192,6 +192,10 @@ Canvas 绘制 lambda），它们改用 `TintRole` 角色表 / 在 composable 里
   （浅色 4.57 / 深色 5.65，**达标**），属于「语义不够准但不影响可读」；收敛只处理了
   压在 `*Surface` 浅底上、对比度低于 AA 的那几处。下一轮可用「文字不得用填充色角色」这条
   规则统一扫一遍；
+- 主界面「仓库」Tab 顶栏的**阴影卡**（`RepoSourceHeader`）是灰底贴平（`Primer.Gray150`、无阴影），
+  **不走** `cardSurface()` 白面 —— 2026-12-15 用户裁决的「一明一阴影」：当前来源的大标题是白面浮层卡（明），
+  另一份来源的小卡在阴影里（灰底）；点它，两枚卡翻转着把身份互换。有意的偏离，不是待对齐项。
+  这条顶栏也因此是全 App 唯一不走 `PageHeaderCards` 的一页（两枚卡要跨槽互换位置与大小）；
 - 另外两条测试是**黑名单**（`ThemeConvergenceTest` 只拦 29 个已知浅色取值 + 6 位十六进制），
   **全新的写死色值拦不住**；`ThemeContrastTest` 也只钉住具体几处。真正的白名单化
   （任何 `Color(0x…)` 都必须落在显式许可清单里）成本更高，暂未做。
@@ -372,7 +376,7 @@ More 菜单（个人页 / 仓库页底栏的「更多」）自 2026-11 起是**�
 （整块从栏线以下抬起、行程 = 内容高 + 8dp，ζ=0.40 弹簧 + 120ms 淡入），
 退场 `morePanelExit()`（160ms 下拉，不过冲）；
 容器仍是 `Primer.BackgroundPrimary` 白底 + `Primer.Border` 描边 + 16dp 圆角 + 阴影；
-条目按用途取 `Primer` 池内语义色（星标 `Orange500` / 项目 `Purple500` / 任务 `Blue500` /
+条目按用途取 `Primer` 池内语义色（项目 `Purple500` / 任务 `Blue500` /
 设置 `IconPrimary`；登出自 549 起不在面板里，改到个人主页右上角的浮层图标卡）。侧边气泡导航（`EdgeNavigationBar`）仍用
 `bubbleEnter/bubbleExit` 的**锚点角落缩放**，不是 Material 菜单那种「从上边缘往下长」。
 

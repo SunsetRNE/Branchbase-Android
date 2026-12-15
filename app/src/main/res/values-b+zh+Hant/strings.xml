@@ -1661,7 +1661,6 @@
     <string name="profile_tab_overview">概覽</string>
     <string name="profile_tab_repositories">儲存庫</string>
     <string name="profile_tab_activity">動態</string>
-    <string name="profile_bubble_stars">星標</string>
     <string name="relative_just_now">剛剛</string>
     <plurals name="relative_minutes">
         <item quantity="other">%1$d 分鐘前</item>

@@ -1661,7 +1661,6 @@
     <string name="profile_tab_overview">概要</string>
     <string name="profile_tab_repositories">リポジトリ</string>
     <string name="profile_tab_activity">アクティビティ</string>
-    <string name="profile_bubble_stars">スター</string>
     <string name="relative_just_now">たった今</string>
     <plurals name="relative_minutes">
         <item quantity="other">%1$d 分前</item>

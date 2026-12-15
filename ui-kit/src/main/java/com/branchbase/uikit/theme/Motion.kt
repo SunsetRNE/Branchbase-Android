@@ -164,6 +164,15 @@ object ElementMotion {
      */
     const val SHEET_MS = 240
 
+    /**
+     * 「仓库」Tab 顶栏两枚来源卡**翻转互换**的时长（`RepoSourceHeader`）。
+     *
+     * 比其它元素级动效都长：它要播完「绕竖轴翻半圈 + 大小 / 位置互换」，而目的是**让用户看见**
+     * 这两份列表在互换 —— 180 / 220ms 那一档里翻半圈读不出来。仍是 tween、不回弹：
+     * 落定要干净，回弹会被读成「卡没停稳」。
+     */
+    const val SOURCE_SWAP_MS = 460
+
     /** 按下反馈：缩到多少。 */
     const val PRESS_SCALE = 0.94f
 
