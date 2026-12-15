@@ -258,7 +258,7 @@
     <string name="rail_git_mode_off">Mode komit saat ini bukan repositori lokal</string>
     <string name="rail_push_secondary">Tindakan push lainnya</string>
     <string name="rail_status_switch_commit_mode">Ganti mode komit</string>
-    <string name="rail_dock_side">Sisi bilah</string>
+    <string name="rail_dock_side">Sisi bilah samping bawaan</string>
     <string name="rail_dock_left">Kiri</string>
     <string name="rail_dock_right">Kanan</string>
     <string name="translate_mode_only">Hanya terjemahan</string>

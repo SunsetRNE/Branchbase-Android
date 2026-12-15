@@ -153,6 +153,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    钉子：`SettingsSpecTest` 的设置树清单去掉 `SideRailScreen.kt`；`docs/specs/side-rail-design.md` §4.4 / §4.11 的换边出口改写。
    验证：`:app:testStandardDebugUnitTest` 1682 条 0 失败 1 skipped。
 
+② **停靠边并入提交模式页**（2026-12-15，versionCode 598，用户裁决「相应的开关只有『停靠边』，合并后改名为『侧边轨道默认停靠位置』一行和单独分类，
+   对应的开关改为白色卡片，灰色轨道」）：
+   `versionName` 不动（2.2.4）、`versionCode` 597 → 598。
+   提交模式页三张模式卡下面多一张单独的浮层卡，卡里一行：行名「侧边轨道默认停靠位置」（`rail_dock_side`，10 份语言同步改名），
+   右侧是 595 的 `TrackSwitchCard` —— 整块 `Gray150` 轨道 + 滑动的 `BackgroundPrimary` 白卡，两段各带一枚贴左 / 贴右图标。
+   读写与握柄换边同一份：读进程级 `SideRailDockRuntime.side`，写走 `setSideRailDockSide`（落盘 `side_rail_dock` + 同步 state），改完立即生效；
+   TalkBack 下握柄拖不动，这一行仍是换边唯一的非手势出口。
+   两枚图标是自绘的（`ui/rail/RailDockIcons.kt`，不进生成文件 `BranchbaseIcons.kt`）：上游 Material 图标里没有「轨道贴左 / 贴右」这一对，
+   `BorderLeft` / `BorderRight` 在 11dp 下只剩虚线噪点，`ArrowBack` / `ArrowForward` 是 RTL 自动镜像的箭头（阿拉伯语下「左侧」会画成朝右）。
+   形状是「圆角矩形屏幕 + 贴住一侧的实心竖条」，右停靠那枚由左停靠那枚严格镜像（x 取 `24 - x`、弧的扫描方向取反）。
+   钉子：新增 `RailDockRowWiringTest`（位置 / 轨道卡与图标 / 同一份读写 / 旧入口不许长回来 / 两枚图标逐节点镜像）。
+   验证：`:app:testStandardDebugUnitTest` 1687 条 0 失败 1 skipped（新增 `RailDockRowWiringTest` 5 例）；`check-i18n.py --min-coverage 100` 通过。
+
 ### 2.2.3
 
 测试版：消息列表「平铺」改为完全平铺 —— 每条通知独立成卡，不再折叠 CI 通知（versionCode 596 起）。
@@ -3734,7 +3747,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：597 → 424）
+## 三、`versionCode` 流水（当前：598 → 424）
+
+- **598**：**停靠边并入提交模式页** —— 三张模式卡下面多一张单独浮层卡，一行「侧边轨道默认停靠位置」，开关是灰底轨道 + 滑动白卡，两段各带贴左 / 贴右图标（自绘，10 份语言同步改名）；读写与握柄换边同一份（`side_rail_dock`），TalkBack 下仍是换边唯一的非手势出口。**只 +1**：不动 `versionName`。见 §二 2.2.4 ②。
 
 - **597**：**「侧边工作栏」设置页删除** —— 设置主页的入口行、`SubPage.SideRail` 路由与 `SideRailScreen.kt` 一并删除（整页只有「停靠边」一项），10 份语言的 `rail_settings_title` 同步删除；侧栏本体、握柄拖动换边与 `side_rail_dock` 落盘键不动。`versionName` 2.2.3 → **2.2.4**（用户裁决「批准提交推送，测试版本 2.2.4」）。见 §二 2.2.4 ①。
 

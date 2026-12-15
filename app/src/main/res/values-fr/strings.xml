@@ -258,7 +258,7 @@
     <string name="rail_git_mode_off">Le mode de commit actuel n\'est pas « dépôt local »</string>
     <string name="rail_push_secondary">Plus d\'actions de push</string>
     <string name="rail_status_switch_commit_mode">Changer de mode de commit</string>
-    <string name="rail_dock_side">Côté d\'ancrage</string>
+    <string name="rail_dock_side">Côté d\'ancrage par défaut de la barre latérale</string>
     <string name="rail_dock_left">Gauche</string>
     <string name="rail_dock_right">Droite</string>
     <string name="translate_mode_only">Traduction uniquement</string>

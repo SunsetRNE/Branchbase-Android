@@ -281,7 +281,7 @@
     <string name="rail_git_mode_off">The current commit mode is not local repository</string>
     <string name="rail_push_secondary">More push actions</string>
     <string name="rail_status_switch_commit_mode">Switch commit mode</string>
-    <string name="rail_dock_side">Dock side</string>
+    <string name="rail_dock_side">Default rail dock position</string>
     <string name="rail_dock_left">Left</string>
     <string name="rail_dock_right">Right</string>
     <string name="translate_mode_only">Translation only</string>

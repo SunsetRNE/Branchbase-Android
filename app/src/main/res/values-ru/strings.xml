@@ -258,7 +258,7 @@
     <string name="rail_git_mode_off">Текущий режим коммитов — не локальный репозиторий</string>
     <string name="rail_push_secondary">Другие действия push</string>
     <string name="rail_status_switch_commit_mode">Сменить режим коммитов</string>
-    <string name="rail_dock_side">Сторона панели</string>
+    <string name="rail_dock_side">Сторона панели по умолчанию</string>
     <string name="rail_dock_left">Слева</string>
     <string name="rail_dock_right">Справа</string>
     <string name="translate_mode_only">Только перевод</string>

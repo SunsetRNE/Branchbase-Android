@@ -258,7 +258,7 @@
     <string name="rail_git_mode_off">وضع الإيداع الحالي ليس المستودع المحلي</string>
     <string name="rail_push_secondary">مزيد من إجراءات الدفع</string>
     <string name="rail_status_switch_commit_mode">تبديل وضع الإيداع</string>
-    <string name="rail_dock_side">جهة التثبيت</string>
+    <string name="rail_dock_side">جهة التثبيت الافتراضية للشريط الجانبي</string>
     <string name="rail_dock_left">اليسار</string>
     <string name="rail_dock_right">اليمين</string>
     <string name="translate_mode_only">الترجمة فقط</string>

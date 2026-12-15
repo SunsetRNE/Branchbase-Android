@@ -258,7 +258,7 @@
     <string name="rail_git_mode_off">目前提交模式不是本機儲存庫</string>
     <string name="rail_push_secondary">更多推送操作</string>
     <string name="rail_status_switch_commit_mode">切換提交模式</string>
-    <string name="rail_dock_side">停靠邊</string>
+    <string name="rail_dock_side">側邊軌道預設停靠位置</string>
     <string name="rail_dock_left">左側</string>
     <string name="rail_dock_right">右側</string>
     <string name="translate_mode_only">僅顯示譯文</string>

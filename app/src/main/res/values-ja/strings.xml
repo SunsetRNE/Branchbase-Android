@@ -258,7 +258,7 @@
     <string name="rail_git_mode_off">現在のコミットモードはローカルリポジトリではありません</string>
     <string name="rail_push_secondary">その他のプッシュ操作</string>
     <string name="rail_status_switch_commit_mode">コミットモードを切り替え</string>
-    <string name="rail_dock_side">ドッキング位置</string>
+    <string name="rail_dock_side">側面ワークバーの既定ドッキング位置</string>
     <string name="rail_dock_left">左側</string>
     <string name="rail_dock_right">右側</string>
     <string name="translate_mode_only">訳文のみ表示</string>

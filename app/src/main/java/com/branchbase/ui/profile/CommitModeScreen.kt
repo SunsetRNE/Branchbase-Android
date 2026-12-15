@@ -21,6 +21,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -68,12 +69,19 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.core.AccountStore
 import com.branchbase.core.LocalRepos
+import com.branchbase.uikit.TrackSegment
+import com.branchbase.uikit.TrackSwitchCard
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
+import com.branchbase.ui.rail.RailDockIcons
+import com.branchbase.ui.rail.SideRailDockRuntime
+import com.branchbase.ui.rail.setSideRailDockSide
+import com.branchbase.ui.settings.LocalSettingsDensity
 import com.branchbase.ui.settings.NavRow
 import com.branchbase.ui.settings.SettingsSection
 import com.branchbase.ui.settings.displayGitProxy
 import com.branchbase.ui.settings.gitProxy
+import com.branchbase.uikit.rail.RailSide
 import com.branchbase.uikit.theme.CardShadowLevel
 import com.branchbase.theme.Primer
 import com.branchbase.uikit.theme.cardShadow
@@ -149,6 +157,10 @@ fun CommitModeScreen(
             saveCommitMode(context, m)
             Logger.ui("提交模式改为 ${m.logLabel}", "Compose")
         }
+
+        // 598：停靠边从删掉的「侧边工作栏」设置页并入 —— 单独一类，落在三张模式卡下面。
+        Spacer(Modifier.height(10.dp))
+        RailDockRow()
 
         Spacer(Modifier.height(16.dp))
     }
@@ -289,6 +301,73 @@ private fun CommitModeOptions(
                     onClick = { if (mode != m) onPick(m) },
                 )
             }
+        }
+    }
+}
+
+/**
+ * 侧边轨道默认停靠位置（598）：从删掉的「侧边工作栏」设置页并入，**单独一张浮层卡、一行**。
+ *
+ * ## 为什么落在这一页
+ *
+ * 原先的「设置 → 侧边工作栏」整页只有「停靠边」一项（597 删除）；侧栏本体留着，
+ * 这一项就并进本页 —— 它决定侧栏（Git 工作台的载体）贴在哪一边，与三档模式是同一组「Git 行为」。
+ *
+ * ## 开关：灰底轨道 + 滑动的白色卡片
+ *
+ * 复用日志页 595 的 [TrackSwitchCard]（整块 `Gray150` 轨道 + 滑动的 `BackgroundPrimary` 胶囊 +
+ * 每段一枚图标牌），两段各带一枚贴左 / 贴右图标（[RailDockIcons]）。选中态由三件事一起说清：
+ * 白卡滑过去、图标牌由中性变主色、文案由次要色变主色。
+ *
+ * ## 读写与握柄换边同一份
+ *
+ * 读进程级 [SideRailDockRuntime.side]（握柄拖动换边也写它），写走 [setSideRailDockSide]
+ * （落盘 `side_rail_dock` + 同步 state）—— 根层宿主读同一个 state，改完立即生效，
+ * 不必重启；TalkBack 下握柄拖不动，这一行仍是换边唯一的非手势出口。
+ */
+@Composable
+private fun RailDockRow() {
+    val context = LocalContext.current
+    // 停靠边读**进程级 state**（落盘值在 init 里读一次，幂等）：根层宿主读同一个 state。
+    remember { SideRailDockRuntime.init(context) }
+    val side = SideRailDockRuntime.side
+    val d = LocalSettingsDensity.current
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 3.dp)
+            .cardShadow(level = CardShadowLevel.Subtle, shape = shape)
+            .clip(shape)
+            .background(Primer.BackgroundPrimary),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = d.rowMinHeight)
+                .padding(horizontal = d.rowPaddingH),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 名称不设行数上限：外语译名与系统大字体下宁可折行，不省略（省略了读屏也读不到全名）。
+            Text(
+                stringResource(R.string.rail_dock_side),
+                fontSize = d.nameFontSize,
+                fontWeight = FontWeight.SemiBold,
+                color = Primer.TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(10.dp))
+            TrackSwitchCard(
+                segments = listOf(
+                    TrackSegment(stringResource(R.string.rail_dock_left), RailDockIcons.Left),
+                    TrackSegment(stringResource(R.string.rail_dock_right), RailDockIcons.Right),
+                ),
+                selectedIndex = if (side == RailSide.Left) 0 else 1,
+                onSelect = { index ->
+                    val next = if (index == 0) RailSide.Left else RailSide.Right
+                    if (next != side) setSideRailDockSide(context, next)
+                },
+            )
         }
     }
 }

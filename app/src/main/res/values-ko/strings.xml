@@ -258,7 +258,7 @@
     <string name="rail_git_mode_off">현재 커밋 모드가 로컬 저장소가 아닙니다</string>
     <string name="rail_push_secondary">푸시 작업 더 보기</string>
     <string name="rail_status_switch_commit_mode">커밋 모드 전환</string>
-    <string name="rail_dock_side">도킹 위치</string>
+    <string name="rail_dock_side">옆 작업 표시줄 기본 도킹 위치</string>
     <string name="rail_dock_left">왼쪽</string>
     <string name="rail_dock_right">오른쪽</string>
     <string name="translate_mode_only">번역문만 표시</string>

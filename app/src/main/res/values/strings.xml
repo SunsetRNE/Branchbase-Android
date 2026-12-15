@@ -290,7 +290,7 @@
     <string name="rail_git_mode_off">当前提交模式不是本地仓库</string>
     <string name="rail_push_secondary">更多推送操作</string>
     <string name="rail_status_switch_commit_mode">切换提交模式</string>
-    <string name="rail_dock_side">停靠边</string>
+    <string name="rail_dock_side">侧边轨道默认停靠位置</string>
     <string name="rail_dock_left">左侧</string>
     <string name="rail_dock_right">右侧</string>
     <string name="translate_mode_only">仅显示译文</string>
