@@ -2276,4 +2276,14 @@
     <string name="update_channel_updates_desc">測試版有新版本時提醒你</string>
     <string name="update_channel_events_name">重大事件</string>
     <string name="update_channel_events_desc">Branchbase 的重大事件通知</string>
+    <!-- 批次 6：静默安装（规格 docs/specs/update-feed-design.md §6.1） -->
+    <string name="label_update_silent_install">靜默安裝</string>
+    <string name="note_update_silent_install">用 Shizuku / Stellar 直接安裝，不彈系統安裝器</string>
+    <string name="note_silent_install_not_running">Shizuku / Stellar 未執行</string>
+    <string name="action_open_manager">開啟管理器</string>
+    <string name="note_silent_install_not_granted">還沒有授權給 Shizuku / Stellar</string>
+    <string name="action_grant">授權</string>
+    <string name="toast_manager_not_installed">沒有找到 Shizuku / Stellar</string>
+    <string name="update_install_silent_ok">已安裝</string>
+    <string name="update_install_silent_fallback">靜默安裝失敗，已改用系統安裝器</string>
 </resources>

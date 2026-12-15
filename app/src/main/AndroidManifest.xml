@@ -74,6 +74,18 @@
         </activity>
 
         <!--
+            Shizuku / Stellar（静默安装，规格 docs/specs/update-feed-design.md §6.1）：
+            Shizuku 靠这个 provider 把 Binder 交给 App；Stellar 的兼容层走同一套。
+        -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!--
             日志压缩包的分享通道（API ≤ 28 用；API 29+ 走 MediaStore 的 content:// Uri）。
             file:// 从 API 24 起会抛 FileUriExposedException，所以必须经 FileProvider。
             暴露范围只有 `Download/Branchbase/`（见 res/xml/log_file_paths.xml）。

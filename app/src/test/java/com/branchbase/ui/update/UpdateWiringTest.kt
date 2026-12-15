@@ -9,8 +9,8 @@ import org.junit.Test
  * 更新提示接线的钉子（规格 `docs/specs/update-feed-design.md` §10）。
  *
  * 这一串（设置入口 → 二级页 → 引导页 → 宿主 → 公告条）全是「忘了接也照样编译」的环节：
- * 少接一处，界面不报错，只是更新页进不去 / 引导页不出现 / 公告条不显示 / 通知发不出去。所以按源码钉住。
- * 周期任务与通知（批次 5）也在这一串里。
+ * 少接一处，界面不报错，只是更新页进不去 / 引导页不出现 / 公告条不显示 / 通知发不出去 / 静默安装装不上。所以按源码钉住。
+ * 周期任务与通知（批次 5）、静默安装（批次 6）也在这一串里。
  */
 class UpdateWiringTest {
 
@@ -136,7 +136,7 @@ class UpdateWiringTest {
     }
 
     @Test
-    fun `六个键集中声明`() {
+    fun `七个键集中声明`() {
         val keys = source("src/main/java/com/branchbase/ui/settings/SettingsKeys.kt")
         listOf(
             "UPDATE_FOLLOW",
@@ -145,6 +145,7 @@ class UpdateWiringTest {
             "UPDATE_FOLLOW_ASKED",
             "UPDATE_AUTO",
             "UPDATE_EVENTS_PUSH",
+            "UPDATE_SILENT_INSTALL",
         ).forEach {
             assertTrue("缺键：$it", keys.contains("const val $it"))
         }
@@ -207,5 +208,58 @@ class UpdateWiringTest {
         )
         assertTrue("宿主把详情画出来", source(host).contains("UpdateRuntime.openedEvent.collectAsState()"))
         assertTrue("通知带上事件 id", source(notifications).contains("EXTRA_EVENT_ID"))
+    }
+
+    @Test
+    fun `静默安装先试 Shizuku_失败退回系统安装器`() {
+        val install = source("src/main/java/com/branchbase/core/update/UpdateInstall.kt")
+        assertTrue("开着才走静默安装", install.contains("if (updateSilentInstall(app))"))
+        assertTrue(
+            "校验在前：包名与签名不对的包不交给 shell",
+            Regex("""verify\(app, file, applicationId\)[\s\S]{0,400}?updateSilentInstall\(app\)""").containsMatchIn(install),
+        )
+        assertTrue(
+            "失败退回系统安装器",
+            Regex("""is ShizukuInstaller\.Result\.Failed[\s\S]{0,600}?installDownloadedApk\(app, file\)""").containsMatchIn(install),
+        )
+        val installer = source("src/main/java/com/branchbase/core/update/ShizukuInstaller.kt")
+        assertTrue("绑定与解绑都在主线程", installer.contains("Dispatchers.Main.immediate"))
+        assertTrue("阻塞的那一段在 IO", installer.contains("withContext(Dispatchers.IO)"))
+        assertTrue("用用户服务，不用已弃用的 newProcess", !installer.contains("newProcess"))
+        assertTrue("绑定有超时", installer.contains("withTimeoutOrNull"))
+    }
+
+    @Test
+    fun `静默安装一行只在自动更新开着时出现_三种状态各有出路`() {
+        val screen = source(settings)
+        assertTrue(
+            "自动更新关着时不出现",
+            Regex("""auto != UpdateAuto\.OFF[\s\S]{0,80}?SilentInstallRow\(\)""").containsMatchIn(screen),
+        )
+        assertTrue(screen.contains("R.string.label_update_silent_install"))
+        assertTrue("没运行 → 打开管理器", screen.contains("openShizukuManager(context)"))
+        assertTrue("没授权 → 申请", screen.contains("ShizukuInstaller.requestPermission()"))
+        val keys = source("src/main/java/com/branchbase/ui/settings/SettingsKeys.kt")
+        assertTrue(
+            "自动更新关掉后不留一个看不见的开关继续生效",
+            Regex("""fun updateSilentInstall\([\s\S]{0,260}?UpdateAuto\.OFF""").containsMatchIn(keys),
+        )
+    }
+
+    @Test
+    fun `用户服务按类名加载_类名不被 R8 改掉`() {
+        val rules = source("proguard-rules.pro")
+        assertTrue("缺 keep 规则", rules.contains("-keep class com.branchbase.core.update.ShizukuUserService "))
+        val manifest = source("src/main/AndroidManifest.xml")
+        assertTrue("Binder 入口", manifest.contains("rikka.shizuku.ShizukuProvider"))
+        val service = source("src/main/java/com/branchbase/core/update/ShizukuUserService.kt")
+        assertTrue("无参与带 Context 的两个构造都要留着", service.contains("class ShizukuUserService()") && service.contains("constructor(context: Context)"))
+        assertTrue(
+            "用户服务进程里 App 的单例没有初始化",
+            !service.contains("Logger") && !service.contains("LocalPrefs") && !service.contains("UpdateStore"),
+        )
+        val binder = source("src/main/java/com/branchbase/core/update/UpdateInstallerBinder.kt")
+        assertTrue("接口令牌两端一致", binder.contains("com.branchbase.core.update.IUpdateInstaller"))
+        assertTrue("销毁事务两个码都认", service.contains("16777114") && service.contains("16777115"))
     }
 }

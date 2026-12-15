@@ -75,3 +75,10 @@
 # 混淆后崩溃栈里的类名/方法名要能靠 `mapping.txt` 还原；行号与源文件名本身不是秘密，
 # 保留它们让「哪个文件哪一行」直接可读（mapping.txt 由 CI 归档，见 BUILD-NOTES §十一）。
 -keepattributes SourceFile,LineNumberTable
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 六、Shizuku 用户服务（静默安装）
+# ─────────────────────────────────────────────────────────────────────────────
+# 用户服务进程由 Shizuku / Stellar 按**类名**从 APK 里加载（不走 App 的入口），
+# R8 改名或裁掉就起不来；两个构造（无参 / 带 Context）也都要留着。
+-keep class com.branchbase.core.update.ShizukuUserService { *; }

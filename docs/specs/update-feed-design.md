@@ -1,4 +1,4 @@
-<!-- 状态：批次 1–4 已落地并推送；批次 5 代码已落地（待提交、真机验收）；批次 6 未开始。2026-12-16 口头裁决已齐，见 §1。 -->
+<!-- 状态：批次 1–5 已落地并推送；批次 6 代码已落地（待提交、真机验收）。2026-12-16 口头裁决已齐，见 §1。 -->
 
 # 更新清单（feed）· 设计说明
 
@@ -193,7 +193,7 @@
 | `core/update/UpdateInstall.kt` | 下载（`:downloader`）、安装前包名与签名校验、拉起系统安装器 |
 | `core/update/UpdateChannel.kt` | 通道：当前通道、面板两行（纯函数） |
 | `core/update/UpdateNotes.kt` | 弹窗正文取提交列表、链接文字规整、发布时间格式化（纯函数） |
-| `core/update/ShizukuInstaller.kt` + `IUpdateInstaller.aidl` | 静默安装（UserService） |
+| `core/update/ShizukuInstaller.kt` + `UpdateInstallerBinder.kt`（手写 Binder，不是 AIDL） | 静默安装（UserService） |
 | `core/update/UpdateWorker.kt` | WorkManager 周期拉取 + 发通知 |
 | `ui/update/UpdateHost.kt` | 宿主：阻断公告 / 更新弹窗（`LoggedInGate` 整层）+ 公告条（门里切换器之上占一格） |
 | `ui/update/UpdateSettingsScreen.kt` | 设置 L2 页「更新」 |
@@ -289,7 +289,7 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 | 当前版本 | `InfoRow` | — | `BuildConfig.STANDARD_VERSION` | 始终 |
 
 - 追更关 → 依赖它的行**不出现**（不是置灰）：关掉后入口消失、开关行留着是正常的（`modules-design.md` §0.7）。
-- 静默安装：`Shizuku.pingBinder()` 通且已授权才给开关；服务没运行 → `DisabledNavRow`，原因「Shizuku / Stellar 未运行」，出路是打开管理器；运行但未授权 → 出路是 `Shizuku.requestPermission()`。
+- 静默安装：`Shizuku.pingBinder()` 通且已授权才给开关；服务没运行 → `DisabledNavRow`，原因「Shizuku / Stellar 未运行」，出路是打开管理器（Stellar 与 Shizuku 都装了就把选择交给系统）；运行但未授权 → 出路是 `Shizuku.requestPermission()`。状态跟着 Binder 生死与授权结果自己刷新，用户从管理器回来不用重进页面。
 - 锁图标用 `BranchbaseIcons.Filled.Lock`。
 - 定时检查 9 档：半小时 / 1 / 3 / 6 / 12 / 24 / 72 小时 / 一周（7 天）/ 一个月（30 天）。
 - 手动检查的结果贴着这一行反馈：有更新 → 走 §5.1 弹窗；没有 → 「已是最新版本」；拉不到 → 「获取失败」（用语按 `settings-design.md` §6.1）。
@@ -327,16 +327,22 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 
    不符 → 删包、记日志、告诉用户「安装包校验失败」。
 3. **系统安装器**（默认）：走 App 现有的 `installDownloadedApk`（里面是 `DownloadActions.installApk`；没授「安装未知应用」就先跳 `unknownSourcesSettingsIntent`）—— 授权引导全 App 只有一份。
-4. **静默安装**（`update_silent_install`）：Shizuku UserService 以 shell 身份安装；这一刻不可用就退回系统安装器。
+4. **静默安装**（`update_silent_install`）：Shizuku UserService 以 shell 身份安装；这一刻不可用（没运行 / 没授权 / 绑定超时 / 调用失败 / `pm` 报失败）就退回系统安装器。
 5. **何时自动拉起安装器**：只在「下载完成」那一刻。App 启动时发现已下载的包**不**自动拉起。
 6. **自动更新**：三档 —— 关 / 仅 Wi-Fi（`!networkMetered(context)`）/ 始终；开着且网络满足、判定出本包更新 → 直接下载，不弹窗。同一个构建只自动发起一次（`update_auto_downloaded` 记 `包名:版本码`）；强制更新与手动检查不自动下载。
 
 ### 6.1 Shizuku / Stellar
 
-- 依赖 `moe.shizuku:api` + `moe.shizuku:provider`（版本进 `libs.versions.toml`；Apache-2.0，登记 `THIRD-PARTY-NOTICES.md`），manifest 配 `ShizukuProvider`。
-- Stellar（`roro2239/Stellar`，MPL-2.0）内置 Shizuku 兼容层且默认开启，同一套代码两边可用；**真机各验一次**。
-- 用 UserService，**不用**已弃用的 `newProcess()`。
-- 可用性：`Shizuku.pingBinder()`；授权：`checkSelfPermission()`；申请：`requestPermission()`。
+- 依赖 `dev.rikka.shizuku:api` + `dev.rikka.shizuku:provider` 13.1.5（版本进 `libs.versions.toml`；Apache-2.0，登记 `THIRD-PARTY-NOTICES.md`），manifest 配 `ShizukuProvider`。
+  Maven Central 上的坐标是 `dev.rikka.shizuku`（包名 `rikka.shizuku`）；旧写法 `moe.shizuku` 已不在中央仓。
+- Stellar（`roro2239/Stellar`，MPL-2.0）内置 Shizuku 兼容层且默认开启，同一套代码两边可用；**真机各验一次**（待做）。
+- 用 UserService，**不用**已弃用的 `newProcess()`。用户服务按**类名**被加载，R8 要 keep。
+- 接口手写（`UpdateInstallerBinder.kt`），不用 AIDL：SDK 里的 `aidl` 是 x86-64 的 Linux 二进制，本机（arm64）跑不了（aapt2 有原生 arm64 的覆盖，aidl 没有），一开 `buildFeatures.aidl` 本机就编不过。只有两个方法，协议与 AIDL 生成的 Stub / Proxy 相同（客户端 `writeInterfaceToken` + `transact`，服务端 `enforceInterface` + 回包）。
+- 用户服务里做什么：`pm install -r <apk>`（与 `adb install` 同一条路），返回原话。
+  不用 `PackageInstaller` 会话的原因：会话提交后的结果要靠 `IntentSender` 送回，而用户服务进程不是正常的 App 进程、收不到广播；`pm install` 是同步的。
+  那个进程里 `Application` 不会创建，App 的单例都没有初始化 —— 用户服务不碰它们。
+- 壳侧（`ShizukuInstaller`）：绑定（主线程，30 秒超时）→ 在 IO 线程上做一次阻塞调用 → 解绑并销毁（非守护模式；协程被取消也解绑）。
+  可用性：`Shizuku.pingBinder()`；授权：`checkSelfPermission()`；申请：`requestPermission()`；状态由 Binder 生死与授权结果的监听器自己刷新。
 - APK 落在 `getExternalFilesDir`，shell 身份应可读；真机读不到就改成经 Binder 传 `ParcelFileDescriptor`。
 
 ## 7. 定时拉取
@@ -375,6 +381,7 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 | `UpdateNotesTest` | 弹窗正文只留提交列表（中英两区标题、缺节回落整段）、发布时间换算到给定时区、解析失败返回 null |
 | `UpdateChannelTest` | 当前通道取清单 / 包名兜底 / 未知；两行里本包锁着、另一个通道取哪条轨道 |
 | `UpdateInstallTest` | 任务 id、文件名（必须是 `.apk`，否则兜底）、摘要去前缀 |
+| `ShizukuInstallerTest` | `pm install` 的输出怎么判成功（只认单独一行 `Success`） |
 | `SettingsSpecTest`（并入） | 键集中声明、枚举存 `name`、无裸行、无写死色值、返回目标唯一 |
 | `UpdateWiringTest` | 宿主挂在门的整层并按是否进主界面分流、追更引导夹在两格之间且两张卡都落盘、老用户判据、公告条在切换器之上、设置入口与二级页、键集中声明、周期任务（启动排一次 / 开关与改档重排 / 后台不自动下载）、通知权限只在两处申请、事件通知点开看详情 |
 | `tools/build/variants-test.sh`（并入） | `--format feed` 条目与附件清单一一对应、轨道名合法 |
@@ -390,13 +397,14 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 | 3 | 维护公告（细条 / 阻断）+ 引导页；宿主上移到 `LoggedInGate` 整层（阻断公告与强制更新在登录 / 引导期间也出） | |
 | 4 | 自动下载 + 系统安装器 + 通道抽屉（并排安装） | |
 | 5 | WorkManager 周期拉取 + 通知（测试版更新 / 事件） | 代码已落地，待提交与真机验收 |
-| 6 | Shizuku / Stellar 静默安装 | 真机 |
+| 6 | Shizuku / Stellar 静默安装 | 代码已落地，待提交；真机（Shizuku 与 Stellar 各一次） |
 
 ## 12. 已知边界
 
 - 后台通知受 ROM 后台管控影响，不是实时推送；后台周期任务只发通知，不自动下载。
 - 跨通道只能并排安装（包名与签名都不同）。
-- 「静默安装」依赖 Shizuku / Stellar 正在运行且已授权；每次开机要重新拉起。
+- 「静默安装」依赖 Shizuku / Stellar 正在运行且已授权；每次开机要重新拉起。本机构建（`cc-mem`）会停掉 Stellar，验收前要重新拉起它。
+- 静默安装成功后系统会替换本包并杀掉 App 进程（同包更新时），所以「已安装」那句提示在同包更新时通常看不到；并排安装时看得到。
 - Pages CDN 有缓存（分钟级）：发版后清单里的新版本最多晚几分钟可见。
 - 清单体积：发布页正文按 tag 只存一份、只留被引用到的，稳态约几十 KB（2026-12-16 实测：正式版 2.2.0 + Beta 2.2.7 共 64 KB）。
 - onnx edition 的包 `publish: false`，不会出现在清单里；将来发布时流水线会自动带上。

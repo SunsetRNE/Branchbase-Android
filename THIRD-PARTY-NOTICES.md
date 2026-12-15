@@ -102,6 +102,7 @@ Branchbase 自己的部分只有薄薄一层，落在 `ui/navigation/`：
 | **Backdrop（液态玻璃：backdrop 采样 + AGSL 折射 / 高光）** | `1.0.6` | **Apache-2.0** | [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) |
 | shapes（上面的传递依赖：圆角形状） | `1.2.0` | Apache-2.0 | 同上 |
 | Coil（图片加载，含 SVG） | `2.7.0` | Apache-2.0 | [coil-kt/coil](https://github.com/coil-kt/coil) |
+| **Shizuku API（`api` + `provider`：静默安装的用户服务）** | `13.1.5` | **Apache-2.0** | [RikkaApps/Shizuku-API](https://github.com/RikkaApps/Shizuku-API) |
 | kotlinx-coroutines | `1.9.0` | Apache-2.0 | [Kotlin/kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) |
 | **ONNX Runtime（`onnxruntime-android`；只进 `onnx` edition 的 APK，标准版不带）** | `1.32.0` | **MIT** | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime) |
 | OpenSSL（随 `openssl` crate vendored 编译，供 HTTPS） | `3.6.3` | Apache-2.0 | [openssl/openssl](https://github.com/openssl/openssl) |

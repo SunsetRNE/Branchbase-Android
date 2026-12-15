@@ -2406,4 +2406,14 @@
     <string name="update_channel_updates_desc">تنبيهات عند توفر إصدار تجريبي جديد</string>
     <string name="update_channel_events_name">أحداث مهمة</string>
     <string name="update_channel_events_desc">إشعارات حول الأحداث المهمة في Branchbase</string>
+    <!-- 批次 6：静默安装（规格 docs/specs/update-feed-design.md §6.1） -->
+    <string name="label_update_silent_install">تثبيت صامت</string>
+    <string name="note_update_silent_install">التثبيت مباشرة عبر Shizuku / Stellar بدون مثبّت النظام</string>
+    <string name="note_silent_install_not_running">Shizuku / Stellar غير قيد التشغيل</string>
+    <string name="action_open_manager">فتح المدير</string>
+    <string name="note_silent_install_not_granted">لم يتم منح الإذن لـ Shizuku / Stellar</string>
+    <string name="action_grant">منح الإذن</string>
+    <string name="toast_manager_not_installed">لم يتم العثور على Shizuku / Stellar</string>
+    <string name="update_install_silent_ok">تم التثبيت</string>
+    <string name="update_install_silent_fallback">فشل التثبيت الصامت؛ سيتم استخدام مثبّت النظام</string>
 </resources>

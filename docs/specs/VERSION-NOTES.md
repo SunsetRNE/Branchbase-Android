@@ -383,8 +383,25 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    强制更新 / 公告 / 事件不会因为「间隔内不重复拉」而丢掉；已经判定过的不按缓存重算（否则刚关掉的阻断公告会被缓存复活）。
    钉子：`UpdateDecideTest` 补 `pendingPushes` 两条；`UpdateWiringTest` 补周期任务、权限申请、事件详情三条；`SettingsSpecTest` 随键。
    文案：新增 8 个键，10 种语言同批补齐（`check-i18n.py --min-coverage 100` 通过；其余 8 种是机器草稿）。
-   验证：`:app:testStandardDebugUnitTest` 更新相关用例通过。
+   验证：`:app:testStandardDebugUnitTest` 全量 1795 条 0 失败 1 跳过。
    未做：真机验收（要等 618 发版后）；静默安装随批次 6。
+
+⑲ **Shizuku / Stellar 静默安装**（2026-12-16，versionCode 619）：
+   `versionCode` 618 → 619。
+   为什么：批次 4 的安装一律拉起系统安装器，要用户再点一次「安装」；这一批让开着「静默安装」的包经 Shizuku / Stellar 直接装（规格 `docs/specs/update-feed-design.md` §6.1，批次 6）。
+   用户服务：`core/update/ShizukuUserService.kt` + 手写的 Binder 接口 `UpdateInstallerBinder.kt` —— 由 Shizuku / Stellar 按类名从 APK 加载，在独立进程里以 shell / root 身份调 `pm install -r`（与 `adb install` 同一条路）。
+   为什么不用 AIDL：SDK 里的 `aidl` 是 x86-64 的 Linux 二进制，本机（arm64）跑不了（aapt2 有原生 arm64 的覆盖，aidl 没有），一开 `buildFeatures.aidl` 本机就编不过；只有两个方法，手写与 AIDL 生成的 Stub / Proxy 同一套协议。
+   为什么不用 `PackageInstaller` 会话：会话提交后的结果要靠 `IntentSender` 送回，而用户服务进程不是正常的 App 进程、收不到广播；`pm install` 是同步的，原话直接是返回值。
+   壳侧：`ShizukuInstaller` 绑定（主线程，30 秒超时）→ 在 IO 线程上做一次阻塞调用 → 解绑并销毁（非守护模式，协程被取消也解绑）；
+   状态（没运行 / 没授权 / 可用）跟着 Binder 生死与授权结果自己刷新。
+   安装链路：包名与签名校验通过后，开着静默安装就先去；装成功结束，不成（不可用、调用失败、`pm` 报失败）退回系统安装器。
+   设置页：自动更新不是「关」时多一行「静默安装」—— 可用是开关；没运行给「打开管理器」（Stellar 与 Shizuku 都装了就把选择交给系统），没授权给「授权」。
+   R8：用户服务按类名被加载，加 keep 规则。
+   依赖：`dev.rikka.shizuku:api` + `provider` 13.1.5（Apache-2.0；Maven Central 上的坐标是 `dev.rikka.shizuku`，旧写法 `moe.shizuku` 已不在中央仓）。
+   钉子：`ShizukuInstallerTest`（`pm` 输出判定）；`UpdateWiringTest` 补静默安装三态、校验在前、退回系统安装器、keep 规则。
+   文案：新增 9 个键，10 种语言同批补齐（其余 8 种是机器草稿）。
+   验证：`:app:testStandardDebugUnitTest` 全量 1800 条 0 失败 1 跳过。
+   未做：真机验收（Shizuku 与 Stellar 各一次；本机构建会停掉 Stellar，验收前要重新拉起）。
 
 ### 2.2.5
 
@@ -4027,7 +4044,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：618 → 424）
+## 三、`versionCode` 流水（当前：619 → 424）
+
+- **619**：**Shizuku / Stellar 静默安装** —— 批次 6：开着「静默安装」的包经 Shizuku / Stellar 的用户服务以 shell / root 身份直接安装（`pm install -r`），不成（没运行、没授权、绑定超时、`pm` 报失败）退回系统安装器；设置页在自动更新不是「关」时多一行「静默安装」（可用是开关，没运行给「打开管理器」，没授权给「授权」）。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑲。
 
 - **618**：**周期拉取与系统通知** —— 批次 5：`UpdateWorker` 按「定时检查」的间隔排周期任务（启动、追更开关、改档三处收口），测试版更新与重大事件改走系统通知（两条渠道、去重、没授权不发）；设置里加「重大事件推送」；引导页选「追更」或打开事件推送时申请一次通知权限；事件通知点开进 App 看详情。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑱。
 

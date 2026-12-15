@@ -214,6 +214,14 @@ object SettingsKeys {
     const val UPDATE_EVENTS_PUSH = "update_events_push"
 
     /**
+     * 静默安装（经 Shizuku / Stellar，不弹系统安装器）；缺键 = 关。
+     *
+     * 只在自动更新不是「关」时露出这一行（规格 `docs/specs/update-feed-design.md` §5.4）；
+     * 开着但这一刻用不了（服务没运行 / 没授权 / 装失败）时退回系统安装器。
+     */
+    const val UPDATE_SILENT_INSTALL = "update_silent_install"
+
+    /**
      * 统一的 SharedPreferences 句柄。
      *
      * 优先用 `applicationContext`：设置页可能在 Activity 重建的瞬间读写，
@@ -372,6 +380,21 @@ fun updateEventsPush(context: Context): Boolean =
 /** 写入重大事件推送开关（立即生效）。 */
 fun setUpdateEventsPush(context: Context, enabled: Boolean) {
     SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.UPDATE_EVENTS_PUSH, enabled).apply()
+}
+
+/**
+ * 静默安装；缺键 = 关。自动更新是「关」时恒为 false。
+ *
+ * 那一行本来就只在自动更新不是「关」时出现；关掉之后不该留一个看不见的开关继续影响「立即更新」。
+ * 落盘的键不动 —— 重新打开自动更新时开关还是原来的样子。
+ */
+fun updateSilentInstall(context: Context): Boolean =
+    SettingsKeys.prefs(context).getBoolean(SettingsKeys.UPDATE_SILENT_INSTALL, false) &&
+        updateAuto(context) != com.branchbase.core.update.UpdateAuto.OFF
+
+/** 写入静默安装开关（立即生效）。 */
+fun setUpdateSilentInstall(context: Context, enabled: Boolean) {
+    SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.UPDATE_SILENT_INSTALL, enabled).apply()
 }
 
 /** 写入定时检查间隔。 */

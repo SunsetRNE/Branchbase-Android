@@ -2276,4 +2276,14 @@
     <string name="update_channel_updates_desc">Beta에 새 버전이 나오면 알려 줍니다</string>
     <string name="update_channel_events_name">주요 이벤트</string>
     <string name="update_channel_events_desc">Branchbase 주요 이벤트 알림</string>
+    <!-- 批次 6：静默安装（规格 docs/specs/update-feed-design.md §6.1） -->
+    <string name="label_update_silent_install">무음 설치</string>
+    <string name="note_update_silent_install">Shizuku / Stellar로 직접 설치하며 시스템 설치 관리자를 띄우지 않습니다</string>
+    <string name="note_silent_install_not_running">Shizuku / Stellar가 실행 중이 아닙니다</string>
+    <string name="action_open_manager">관리자 열기</string>
+    <string name="note_silent_install_not_granted">Shizuku / Stellar에 권한이 부여되지 않았습니다</string>
+    <string name="action_grant">권한 부여</string>
+    <string name="toast_manager_not_installed">Shizuku / Stellar를 찾을 수 없습니다</string>
+    <string name="update_install_silent_ok">설치했습니다</string>
+    <string name="update_install_silent_fallback">무음 설치에 실패하여 시스템 설치 관리자를 사용합니다</string>
 </resources>

@@ -2328,4 +2328,14 @@
     <string name="update_channel_updates_desc">Alertas cuando hay una nueva versión de Beta</string>
     <string name="update_channel_events_name">Eventos importantes</string>
     <string name="update_channel_events_desc">Notificaciones sobre eventos importantes de Branchbase</string>
+    <!-- 批次 6：静默安装（规格 docs/specs/update-feed-design.md §6.1） -->
+    <string name="label_update_silent_install">Instalación silenciosa</string>
+    <string name="note_update_silent_install">Instala directamente con Shizuku / Stellar, sin el instalador del sistema</string>
+    <string name="note_silent_install_not_running">Shizuku / Stellar no se está ejecutando</string>
+    <string name="action_open_manager">Abrir gestor</string>
+    <string name="note_silent_install_not_granted">Shizuku / Stellar no tiene permiso</string>
+    <string name="action_grant">Conceder</string>
+    <string name="toast_manager_not_installed">No se encontró Shizuku / Stellar</string>
+    <string name="update_install_silent_ok">Instalado</string>
+    <string name="update_install_silent_fallback">La instalación silenciosa falló; se usa el instalador del sistema</string>
 </resources>

@@ -2276,4 +2276,14 @@
     <string name="update_channel_updates_desc">Pengingat saat ada versi Beta baru</string>
     <string name="update_channel_events_name">Peristiwa penting</string>
     <string name="update_channel_events_desc">Notifikasi tentang peristiwa penting Branchbase</string>
+    <!-- 批次 6：静默安装（规格 docs/specs/update-feed-design.md §6.1） -->
+    <string name="label_update_silent_install">Instalasi senyap</string>
+    <string name="note_update_silent_install">Pasang langsung melalui Shizuku / Stellar, tanpa penginstal sistem</string>
+    <string name="note_silent_install_not_running">Shizuku / Stellar tidak berjalan</string>
+    <string name="action_open_manager">Buka pengelola</string>
+    <string name="note_silent_install_not_granted">Shizuku / Stellar belum diberi izin</string>
+    <string name="action_grant">Beri izin</string>
+    <string name="toast_manager_not_installed">Shizuku / Stellar tidak ditemukan</string>
+    <string name="update_install_silent_ok">Terpasang</string>
+    <string name="update_install_silent_fallback">Instalasi senyap gagal; menggunakan penginstal sistem</string>
 </resources>

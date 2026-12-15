@@ -11,6 +11,7 @@ import com.branchbase.ui.profile.archiveIdentity
 import com.branchbase.ui.profile.channelFingerprint
 import com.branchbase.ui.profile.signatureFingerprint
 import com.branchbase.ui.repository.installDownloadedApk
+import com.branchbase.ui.settings.updateSilentInstall
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,7 +30,7 @@ import java.util.Collections
  *
  * 下载交给 `:downloader`（进度、通知、断点续传、按 sha256 校验都在那边）；这里只补两件事：
  * 安装前**再查一遍包名与签名**（信任锚是 App 里钉死的两把钥匙，清单本身不可信），
- * 然后拉起系统安装器。静默安装（Shizuku / Stellar）在批次 6。
+ * 然后拉起系统安装器；开着「静默安装」且 Shizuku / Stellar 这一刻可用时先走静默安装，不成再退回系统安装器。
  */
 object UpdateInstall {
 
@@ -104,6 +105,22 @@ object UpdateInstall {
             Logger.warn(LogCategory.REMOTE_EXEC, TAG, "安装包校验失败，已删除：$applicationId")
             _messages.emit(app.getString(R.string.update_install_verify_failed))
             return
+        }
+        if (updateSilentInstall(app)) {
+            when (val result = ShizukuInstaller.install(app, file)) {
+                ShizukuInstaller.Result.Installed -> {
+                    _messages.emit(app.getString(R.string.update_install_silent_ok))
+                    return
+                }
+
+                ShizukuInstaller.Result.Unavailable ->
+                    Logger.remote("静默安装此刻不可用，改用系统安装器", TAG)
+
+                is ShizukuInstaller.Result.Failed -> {
+                    Logger.warn(LogCategory.REMOTE_EXEC, TAG, "静默安装失败，改用系统安装器：${result.output.take(300)}")
+                    _messages.emit(app.getString(R.string.update_install_silent_fallback))
+                }
+            }
         }
         // 「安装未知应用」的授权引导全 App 只有一份（发布附件 / 工作流产物也走它）。
         _messages.emit(installDownloadedApk(app, file))

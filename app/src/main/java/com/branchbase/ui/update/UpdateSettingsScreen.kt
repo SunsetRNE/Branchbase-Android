@@ -3,6 +3,7 @@ package com.branchbase.ui.update
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -49,6 +50,7 @@ import com.branchbase.core.update.UpdateAuto
 import com.branchbase.core.update.UpdateInstall
 import com.branchbase.core.update.UpdateInterval
 import com.branchbase.core.update.UpdateRuntime
+import com.branchbase.core.update.ShizukuInstaller
 import com.branchbase.core.update.UpdateWorker
 import com.branchbase.core.update.UpdateTrackChoice
 import com.branchbase.core.update.channelOptions
@@ -60,6 +62,7 @@ import com.branchbase.ui.profile.ModeOptionRow
 import com.branchbase.ui.profile.SubPageHeader
 import com.branchbase.ui.settings.ActionRow
 import com.branchbase.ui.settings.ChoiceRow
+import com.branchbase.ui.settings.DisabledNavRow
 import com.branchbase.ui.settings.InfoRow
 import com.branchbase.ui.settings.NavRow
 import com.branchbase.ui.settings.SettingsSection
@@ -68,11 +71,13 @@ import com.branchbase.ui.settings.setUpdateAuto
 import com.branchbase.ui.settings.setUpdateCheckInterval
 import com.branchbase.ui.settings.setUpdateEventsPush
 import com.branchbase.ui.settings.setUpdateFollow
+import com.branchbase.ui.settings.setUpdateSilentInstall
 import com.branchbase.ui.settings.setUpdateTrack
 import com.branchbase.ui.settings.updateAuto
 import com.branchbase.ui.settings.updateCheckInterval
 import com.branchbase.ui.settings.updateEventsPush
 import com.branchbase.ui.settings.updateFollow
+import com.branchbase.ui.settings.updateSilentInstall
 import com.branchbase.ui.settings.updateTrack
 import com.branchbase.uikit.icons.BranchbaseIcons
 
@@ -80,7 +85,7 @@ import com.branchbase.uikit.icons.BranchbaseIcons
  * 设置 → 更新（规格 `docs/specs/update-feed-design.md` §5.4）。
  *
  * 追更关掉时，依赖它的行**不出现**（不是置灰）：关掉后入口消失、开关行留着是正常的
- * （`modules-design.md` §0.7）。这一页只放已经落地的能力 —— 静默安装随批次 6 进来（规格 §11）。
+ * （`modules-design.md` §0.7）。
  *
  * ## 这一页不画行间分隔线
  *
@@ -190,6 +195,10 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
                     },
                     divider = false,
                 )
+                // 静默安装只挂在自动更新下面（规格 §5.4）：自动更新关着时没有「不弹窗」的安装可言。
+                if (auto != UpdateAuto.OFF) {
+                    SilentInstallRow()
+                }
             }
             NavRow(
                 icon = BranchbaseIcons.Filled.Lock,
@@ -260,6 +269,70 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
             onDismiss = { showChannels = false },
         )
     }
+}
+
+/**
+ * 静默安装一行（规格 §5.4 / §6.1）：可用才是开关；没运行 / 没授权时给一条「去处理」的禁用行。
+ *
+ * 状态跟着 Shizuku / Stellar 的 Binder 生死与授权结果自己刷新，用户从管理器回来不用重进页面。
+ */
+@Composable
+private fun SilentInstallRow() {
+    val context = LocalContext.current
+    val shizuku by ShizukuInstaller.state.collectAsState()
+    var silent by remember { mutableStateOf(updateSilentInstall(context)) }
+    val name = stringResource(R.string.label_update_silent_install)
+    when (shizuku) {
+        ShizukuInstaller.State.READY -> SwitchRow(
+            icon = BranchbaseIcons.Filled.Terminal,
+            name = name,
+            sub = stringResource(R.string.note_update_silent_install),
+            checked = silent,
+            onCheckedChange = {
+                silent = it
+                setUpdateSilentInstall(context, it)
+            },
+            divider = false,
+        )
+
+        ShizukuInstaller.State.NOT_GRANTED -> DisabledNavRow(
+            icon = BranchbaseIcons.Filled.Terminal,
+            name = name,
+            reason = stringResource(R.string.note_silent_install_not_granted),
+            onFix = { ShizukuInstaller.requestPermission() },
+            fixLabel = stringResource(R.string.action_grant),
+            divider = false,
+        )
+
+        ShizukuInstaller.State.NOT_RUNNING -> DisabledNavRow(
+            icon = BranchbaseIcons.Filled.Terminal,
+            name = name,
+            reason = stringResource(R.string.note_silent_install_not_running),
+            onFix = { openShizukuManager(context) },
+            fixLabel = stringResource(R.string.action_open_manager),
+            divider = false,
+        )
+    }
+}
+
+/** Shizuku / Stellar 管理器的包名（用户装的可能是其中任意一个）。 */
+private val MANAGER_PACKAGES = listOf("roro.stellar.manager", "moe.shizuku.privileged.api")
+
+/** 打开管理器；两个都装了就把选择交给系统（不替用户猜他在用哪一个）。 */
+private fun openShizukuManager(context: Context) {
+    val intents = MANAGER_PACKAGES.mapNotNull { context.packageManager.getLaunchIntentForPackage(it) }
+    val intent = when {
+        intents.isEmpty() -> {
+            Toast.makeText(context, R.string.toast_manager_not_installed, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        intents.size == 1 -> intents[0]
+
+        else -> Intent.createChooser(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), null)
+            .putExtra(Intent.EXTRA_INITIAL_INTENTS, intents.toTypedArray())
+    }
+    runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 /** 9 档间隔：设置只有两级，L2 不能再挂 L3，所以用底部面板承载（规格 §5.4）。 */
