@@ -7,17 +7,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 个人主页顶栏右上角「项目」浮层图标卡的**结构性钉子**（源码级，套路同 `ProfileLogoutWiringTest`）。
+ * 个人主页顶栏右上角「项目 / 任务」浮层图标卡的**结构性钉子**（源码级，套路同 `ProfileLogoutWiringTest`）。
  *
- * 这一页原先住在 More 面板里 —— 要先把 ⋮ 点开才看得见。现在是一枚顶栏图标卡：
+ * 这两页原先住在 More 面板里 —— 要先把 ⋮ 点开才看得见。现在各是一枚顶栏图标卡：
  * 只有图标、没有文字，所以位置、提示、落点任何一环被改掉，表现都是「点了不知道去哪」或
  * 「入口不见了」。这里把机械可判定的几条钉住：
  *
  * | # | 钉子 | 为什么 |
  * |---|---|---|
- * | 1 | 卡接在顶栏右侧动作槽、排在登出卡左边 | 位置是用户要求的一部分（右上角，与登出卡平齐，不是面板里） |
- * | 2 | 卡带 `hint` | 长按 = 「项目」提示；只有图标的卡必须能问出它是干什么的 |
- * | 3 | 卡不在 More 面板的条目里 | 同一个去处不许有两个入口（面板 + 顶栏） |
+ * | 1 | 两枚卡都接在顶栏右侧动作槽、排在登出卡左边 | 位置是用户要求的一部分（右上角，与登出卡平齐，不是面板里） |
+ * | 2 | 两枚卡都带 `hint` | 长按 = 「项目」/「任务」提示；只有图标的卡必须能问出它是干什么的 |
+ * | 3 | 两枚卡都不在 More 面板的条目里 | 同一个去处不许有两个入口（面板 + 顶栏） |
  */
 class ProfileTopCardsWiringTest {
 
@@ -28,6 +28,7 @@ class ProfileTopCardsWiringTest {
     /** 顶栏右侧动作槽里的图标卡：函数名 → 标签资源。 */
     private val cards = listOf(
         "ProfileProjectsButton" to "nav_projects",
+        "ProfileTasksButton" to "nav_tasks",
     )
 
     /** `anchor` 之后到**配平**的右花括号为止的那一段（锚点末尾的 `{` 算第一个）。 */
@@ -58,10 +59,10 @@ class ProfileTopCardsWiringTest {
     // ── ① 位置：顶栏右侧动作，且顺序固定 ─────────────────────────────────
 
     @Test
-    fun `项目卡在顶栏右侧动作里且排在登出左边`() {
+    fun `项目与任务卡在顶栏右侧动作里且顺序固定`() {
         assertEquals(
-            "顶栏右侧从左到右必须是 项目 → 登出（用户裁决的顺序）",
-            listOf("Projects", "Logout"),
+            "顶栏右侧从左到右必须是 项目 → 任务 → 登出（用户裁决的顺序）",
+            listOf("Projects", "Tasks", "Logout"),
             actionsOrder(source(profilePath)),
         )
     }

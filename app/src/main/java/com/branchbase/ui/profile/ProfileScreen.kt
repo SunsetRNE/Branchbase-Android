@@ -456,10 +456,12 @@ fun ProfileScreen(
                             title = login,
                             onBack = onBack,
                             backLabel = stringResource(R.string.action_back),
-                            // 项目 / 登出：右上角的浮层图标卡（与返回卡同一套卡面），不再住在 More 面板里
+                            // 项目 / 任务 / 登出：右上角的浮层图标卡（与返回卡同一套卡面），不再住在 More 面板里
                             actions = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     ProfileProjectsButton(onClick = { openSubPage(SubPage.Projects) })
+                                    Spacer(Modifier.width(PageHeaderGap))
+                                    ProfileTasksButton(onClick = { openSubPage(SubPage.Tasks) })
                                     Spacer(Modifier.width(PageHeaderGap))
                                     ProfileLogoutButton(onClick = { confirmLogout = true })
                                 }
@@ -3638,14 +3640,15 @@ private fun EventRow(e: ActivityEvent, onClick: () -> Unit) {
  * More 气泡里的条目（顺序即菜单顺序）。
  *
  * 色彩按用途取 `Primer` 池的语义角色，并各配一枚同色 12% 的图标底：
- * 任务 = `Blue500`、设置 = `IconPrimary`。
+ * 设置 = `IconPrimary`。
  * 视觉与按钮渲染来自共用的 [MoreBubbleHandle]，这里只声明「有哪些项、点了去哪」。
  *
  * 登出**不在这里**：它已挪到个人主页右上角的浮层图标卡（[ProfileLogoutButton]）——
  * 面板里全是「去哪」，登出是「离开」，混在一份目录里既不好找也容易误触。
  *
- * 项目原先也在这里，现已挪到右上角的浮层图标卡（[ProfileProjectsButton]）：
- * 面板要先把 ⋮ 点开才看得见，而它是和「仓库 / 动态」同级的去处，够得着就该直接够着。
+ * 项目、任务原先也在这里，现已各挪到右上角的浮层图标卡
+ * （[ProfileProjectsButton] / [ProfileTasksButton]）：面板要先把 ⋮ 点开才看得见，
+ * 而它们是和「仓库 / 动态」同级的去处，够得着就该直接够着。
  *
  * 星标原先也在这里（独立整页 `StarsScreen`），现已并进主界面「仓库」Tab 的顶栏
  * （[RepoSourceHeader]）：它是同一套仓库列表的另一份数据，不该另开一页。
@@ -3653,9 +3656,6 @@ private fun EventRow(e: ActivityEvent, onClick: () -> Unit) {
 private fun profileMoreItems(
     onNavigate: (SubPage) -> Unit,
 ): List<MoreBubbleItem> = listOf(
-    MoreBubbleItem(R.string.nav_tasks, BranchbaseIcons.Filled.Timeline, TintRole.ACCENT) {
-        onNavigate(SubPage.Tasks)
-    },
     MoreBubbleItem(R.string.nav_settings, BranchbaseIcons.Filled.Settings, TintRole.NEUTRAL) {
         onNavigate(SubPage.Settings)
     },
@@ -3677,6 +3677,22 @@ private fun ProfileProjectsButton(onClick: () -> Unit) {
         icon = BranchbaseIcons.Filled.Dashboard,
         tint = TintRole.DONE,
         labelRes = R.string.nav_projects,
+        onClick = onClick,
+    )
+}
+
+/**
+ * 个人主页右上角的「任务」浮层图标卡。
+ *
+ * 与项目卡、登出卡是**同一套卡面**，图标沿用 More 面板里的蓝色 `Timeline`（[TintRole.ACCENT]）。
+ * 长按出提示气泡「任务」：按住只出提示、不触发动作。
+ */
+@Composable
+private fun ProfileTasksButton(onClick: () -> Unit) {
+    ProfileTopIconCard(
+        icon = BranchbaseIcons.Filled.Timeline,
+        tint = TintRole.ACCENT,
+        labelRes = R.string.nav_tasks,
         onClick = onClick,
     )
 }
