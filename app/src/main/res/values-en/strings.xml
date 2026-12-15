@@ -1710,6 +1710,7 @@
     <string name="relation_foreign">Someone else\'s repository</string>
     <string name="relation_not_collaborator">No collaborator access</string>
     <!-- ── Profile screen: tabs / bubble menu / activity feed / relative time (ui/profile/ProfileScreen.kt) ── -->
+    <string name="profile_title">Profile</string>
     <string name="profile_tab_overview">Overview</string>
     <string name="profile_tab_repositories">Repositories</string>
     <string name="profile_tab_activity">Activity</string>

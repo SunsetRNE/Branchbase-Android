@@ -150,23 +150,37 @@ class I18nUiTextTest {
     @Test
     fun `提交模式的三档名字与说明都是资源`() {
         val path = "src/main/java/com/branchbase/ui/profile/SubPageScreens.kt"
-        val page = source(path)
+        // 整条判据都在**去注释后**的源码上取：`stripComments` 不保留块注释里的换行，
+        // 所以它的行号比原文少（上方每多一段多行 KDoc 就错位几行）—— 拿它的行号去比对原文的行，
+        // 改一次注释就会假红（2.2.1 / 594 踩过：设置页多一段 KDoc，logLabel 那一行被算到 SINGLE_FILE 头上）。
+        val page = stripComments(source(path))
         val at = page.indexOf("internal enum class CommitMode(")
         assertTrue("找不到 CommitMode 定义", at >= 0)
         val block = page.substring(at).substringBefore("\n}")
         listOf("labelRes: Int", "titleRes: Int", "descRes: Int", "logLabel: String").forEach {
             assertTrue("CommitMode 缺少 $it", block.contains(it))
         }
-        // 三个界面字段都是资源 ID 之后，枚举里只剩 logLabel 允许是中文
-        val entryLine = Regex("""^\s*(SINGLE_FILE|MULTI_FILE|LOCAL_REPO)\(""")
-        val hits = chineseCodeLines(path).filter { (lineNo, _) ->
-            page.lines().getOrNull(lineNo - 1)?.let { entryLine.containsMatchIn(it) } == true
-        }
-        assertTrue(
-            "CommitMode 的三档里又出现了写死的中文（界面切英文后状态位 / 卡片仍是中文）：" +
-                hits.joinToString { "第 ${it.first} 行" },
-            hits.isEmpty(),
+        // 三个界面字段都是资源 ID 之后，枚举里只剩 logLabel 允许是中文：
+        // 每档恰好一行中文（logLabel 那个字面量），且四个界面字段全是 R.string。
+        val cjkLines = block.lines().filter { cjk.containsMatchIn(it) }
+        assertEquals(
+            "CommitMode 里含中文的代码行应只有三档的 logLabel 各一行（界面字段写死中文会多出来）：" +
+                cjkLines.joinToString { it.trim() },
+            3,
+            cjkLines.size,
         )
+        cjkLines.forEach {
+            assertTrue("含中文的行不是 logLabel 字面量：${it.trim()}", Regex("""^\s*"[^"]*",?\s*$""").containsMatchIn(it))
+        }
+        val entries = Regex("""(SINGLE_FILE|MULTI_FILE|LOCAL_REPO)\(([^)]*)\)""").findAll(block).toList()
+        assertEquals("CommitMode 应有三档", 3, entries.size)
+        entries.forEach { m ->
+            val args = m.groupValues[2].split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            assertEquals("${m.groupValues[1]} 应有 5 个参数（4 个资源 + logLabel）", 5, args.size)
+            args.take(4).forEach {
+                assertTrue("${m.groupValues[1]} 的界面字段不是资源（界面切英文后仍是中文）：$it", it.startsWith("R.string."))
+            }
+        }
     }
 
     @Test

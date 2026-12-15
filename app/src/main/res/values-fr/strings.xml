@@ -1684,6 +1684,7 @@
     <string name="relation_collaborator">Dépôt collaborateur</string>
     <string name="relation_foreign">Dépôt d\'un tiers</string>
     <string name="relation_not_collaborator">Pas d\'accès collaborateur</string>
+    <string name="profile_title">Profil</string>
     <string name="profile_tab_overview">Aperçu</string>
     <string name="profile_tab_repositories">Dépôts</string>
     <string name="profile_tab_activity">Activité</string>

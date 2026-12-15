@@ -1684,6 +1684,7 @@
     <string name="relation_collaborator">Repositorio de colaborador</string>
     <string name="relation_foreign">Repositorio ajeno</string>
     <string name="relation_not_collaborator">Sin acceso de colaborador</string>
+    <string name="profile_title">Perfil</string>
     <string name="profile_tab_overview">Resumen</string>
     <string name="profile_tab_repositories">Repositorios</string>
     <string name="profile_tab_activity">Actividad</string>

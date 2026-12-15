@@ -488,17 +488,16 @@ class SettingsSpecTest {
     // ── ④ 危险行必须二次确认（§7.2 / §7.3） ─────────────────────────────
 
     @Test
-    fun `危险行只打开确认而不直接执行`() {
+    fun `设置页不再有登出行`() {
+        // 2.2.1 / 594：登出搬回个人主页顶栏右上角的图标卡（`ProfileLogoutWiringTest` 钉着它），
+        // 设置页里不再有危险行 —— 设置是「去哪」的目录，「离开」不属于它。
         val region = settingsRegion()
-        val dangerAt = region.indexOf("DangerRow(")
-        assertTrue("设置页应当有一个危险行（退出登录）", dangerAt >= 0)
-        val block = region.substring(dangerAt, minOf(region.length, dangerAt + 700))
-
-        assertTrue("危险行的 onClick 必须打开二次确认（规范 §7.2）", block.contains("confirmLogout = true"))
-        assertFalse(
-            "危险行里直接调用了 onLogout()：破坏性动作必须过确认框",
-            block.substringBefore("},").contains("onLogout()"),
-        )
+        assertFalse("设置页又出现了登出行：登出只在顶栏图标卡里", region.contains("DangerRow("))
+        assertFalse("设置页不该再接 onLogout", region.contains("onLogout"))
+        // 破坏性动作仍必须过确认：确认框现在只由个人主页的 ProfileLogoutDialog 打开。
+        val profile = source("src/main/java/com/branchbase/ui/profile/ProfileScreen.kt")
+        val dialog = profile.substring(profile.indexOf("private fun ProfileLogoutDialog("))
+        assertTrue("顶栏登出卡必须打开二次确认（规范 §7.2）", dialog.contains("ProfileLogoutDialog("))
     }
 
     @Test
@@ -569,13 +568,12 @@ class SettingsSpecTest {
     }
 
     @Test
-    fun `设置树的返回层级由 subPageDepth 唯一决定`() {
+    fun `设置的下级页都登记在 subPageDepth 里`() {
         val profile = source("src/main/java/com/branchbase/ui/profile/ProfileScreen.kt")
-        val depthBlock = profile.substring(
-            profile.indexOf("internal fun subPageDepth"),
-            profile.indexOf("internal fun profileBackTarget"),
-        )
-        // 二级页都必须是 depth 2，否则返回键会跳过设置主页
+        val start = profile.indexOf("internal fun subPageDepth")
+        assertTrue("找不到 subPageDepth（锚点写歪了）", start >= 0)
+        val depthBlock = profile.substring(start, profile.indexOf("\n}\n", start))
+        // 二级页都必须是 depth 2，否则深链接落进它时底层 Tab 停在概览、返回会跳过设置
         listOf(
             "LocalRepo", "About", "Log", "NotificationSettings", "Translate",
             "Accounts", "CommitMode", "GitProxy", "Language", "Theme",
@@ -587,17 +585,16 @@ class SettingsSpecTest {
     @Test
     fun `设置页里打开的子页层级都必须登记成 2`() {
         // 上面那条钉的是**手写清单**，新增二级页时清单不会自己长 —— 2026-11-29 的「默认行为管理」
-        // 就是这么漏的：路由接上了，但 `subPageDepth` 的 `else -> 1` 把它当成一级页，
-        // 于是进出动效退化成淡化（层级差 0）。这条钉子**从设置页的入口反推清单**：
-        // 谁被设置页打开，谁的层级就必须是 2。
+        // 就是这么漏的：路由接上了，但 `subPageDepth` 的 `else -> 1` 把它当成一级页。
+        // 这条钉子**从设置页的入口反推清单**：谁被设置页打开，谁的层级就必须是 2。
         val profile = stripComments(source("src/main/java/com/branchbase/ui/profile/ProfileScreen.kt"))
-        val depthBlock = profile.substring(
-            profile.indexOf("internal fun subPageDepth"),
-            profile.indexOf("internal fun profileBackTarget"),
-        )
+        val start = profile.indexOf("internal fun subPageDepth")
+        assertTrue("找不到 subPageDepth（锚点写歪了）", start >= 0)
+        val depthBlock = profile.substring(start, profile.indexOf("\n}\n", start))
+        // 设置是底栏的 Tab：路由那一行在 Tab 切换器里，不在子页路由里。
         val settingsRoute = profile.lines()
-            .firstOrNull { it.contains("SubPage.Settings -> SettingsScreen(") }
-        assertTrue("ProfileScreen 里找不到设置页的路由", settingsRoute != null)
+            .firstOrNull { it.contains("ProfileTab.Settings -> SettingsScreen(") }
+        assertTrue("ProfileScreen 里找不到设置 Tab 的内容", settingsRoute != null)
         val secondary = Regex("onOpen\\w+ = \\{ openSubPage\\(SubPage\\.(\\w+)\\) \\}")
             .findAll(settingsRoute!!)
             .map { it.groupValues[1] }
@@ -606,7 +603,7 @@ class SettingsSpecTest {
         secondary.forEach {
             assertTrue(
                 "SubPage.$it 由设置页打开，但 subPageDepth 没登记成 2：" +
-                    "动效会退化成淡化、返回会跳过设置页",
+                    "深链接落进它时返回会跳过设置",
                 depthBlock.contains("SubPage.$it"),
             )
         }

@@ -1658,6 +1658,7 @@
     <string name="relation_collaborator">コラボレーターのリポジトリ</string>
     <string name="relation_foreign">他人のリポジトリ</string>
     <string name="relation_not_collaborator">コラボレーター権限なし</string>
+    <string name="profile_title">プロフィール</string>
     <string name="profile_tab_overview">概要</string>
     <string name="profile_tab_repositories">リポジトリ</string>
     <string name="profile_tab_activity">アクティビティ</string>

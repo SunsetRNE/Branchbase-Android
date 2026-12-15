@@ -1697,6 +1697,7 @@
     <string name="relation_collaborator">Репозиторий соавтора</string>
     <string name="relation_foreign">Чужой репозиторий</string>
     <string name="relation_not_collaborator">Без доступа соавтора</string>
+    <string name="profile_title">Профиль</string>
     <string name="profile_tab_overview">Обзор</string>
     <string name="profile_tab_repositories">Репозитории</string>
     <string name="profile_tab_activity">Активность</string>

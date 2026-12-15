@@ -1723,6 +1723,7 @@
     <string name="relation_collaborator">مستودع متعاون</string>
     <string name="relation_foreign">مستودع شخص آخر</string>
     <string name="relation_not_collaborator">بلا صلاحية متعاون</string>
+    <string name="profile_title">الملف الشخصي</string>
     <string name="profile_tab_overview">نظرة عامة</string>
     <string name="profile_tab_repositories">المستودعات</string>
     <string name="profile_tab_activity">النشاط</string>

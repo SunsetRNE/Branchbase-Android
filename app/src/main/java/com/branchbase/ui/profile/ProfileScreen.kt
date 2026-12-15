@@ -138,8 +138,6 @@ import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.GlassBar
 import com.branchbase.ui.navigation.GlassBarItem
 import com.branchbase.ui.navigation.FloatingBar
-import com.branchbase.ui.navigation.MoreBubbleHandle
-import com.branchbase.ui.navigation.MoreBubbleItem
 import com.branchbase.ui.navigation.NavigationShell
 import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.navigation.PageResumeEffect
@@ -301,7 +299,9 @@ fun ProfileScreen(
     val following = user?.optLong("following") ?: 0L
     val publicRepos = user?.optLong("public_repos") ?: 0L
 
-    var tab by remember { mutableStateOf(ProfileTab.Overview) }
+    // `rememberSaveable`：设置是 Tab 之后，「设置 → 账号管理」被系统回收再恢复时，
+    // 栈（下面那行）恢复成账号页、Tab 也得跟着回到设置 —— 否则返回键弹栈后落在概览。
+    var tab by rememberSaveable { mutableStateOf(ProfileTab.Overview) }
     // 「主 Tab 显示仓库列表」（设置 → 默认行为管理）：开着时列表住在主界面，个人页不再有这一格。
     val reposOnMainTab by ReposTabRuntime.enabled.collectAsState()
     // 开关刚被打开（或宿主仍带着旧的 initialTab 进来）时别停在一个没有入口的 Tab 上 —— 落回概览。
@@ -337,6 +337,10 @@ fun ProfileScreen(
     LaunchedEffect(initialSubPage) {
         initialSubPage?.let { page ->
             subPageStack.resetTo(initialProfileStack(page))
+            // 设置的下级页（账号管理 / 提交模式…）深链接进来时，底层 Tab 跟着落在「设置」——
+            // 返回键弹栈后回到的是设置页，而不是概览。返回栈已经显式覆盖了，Tab 也要显式覆盖
+            // （`rememberSaveable` 恢复出来的旧 Tab 同样优先于这次深链接）。
+            profileTabForSubPage(page)?.let { tab = it }
             Logger.ui("个人页恢复子页：${page.label}", "Compose")
             initialSubPageConsumed()
         }
@@ -368,25 +372,24 @@ fun ProfileScreen(
     val route: ProfileRoute = subPage?.let { ProfileRoute.Sub(it, depth = subPageStack.depth) } ?: ProfileRoute.Main
 
     // 子页面跳转时拦截系统返回，**逐层退回**（不是一律回主页）：
-    // 设置的下级页（本地仓库 / 关于 / 日志 / 通知设置 / 翻译 / 账号 / 提交模式 / 仓库凭据，depth=2）
-    // 先回设置页，一级子页（项目 / 任务 / 编辑资料 / 设置，depth=1）才回个人主页。
+    // 设置的下级页（本地仓库 / 关于 / 日志 / 通知设置 / 翻译 / 账号 / 提交模式 / 仓库凭据）压在
+    // 「设置」Tab 之上，返回弹栈后回到设置 Tab；一级子页（项目 / 任务 / 编辑资料）弹栈后回到原来的 Tab。
     // 曾经这里写死 `subPage = null` —— 页面左上角返回是回设置、系统返回键却直接跳回个人页，
     // 同一个返回意图给出两个结果（返回键跳层）。
-    // 现在返回交给返回栈：`pop()` 弹一层、`backSubPage()` 弹到设置页；
-    // 层级（[subPageDepth] / [profileBackTarget]）仍决定动效方向与「初始深链接补设置页」。
+    // 现在返回交给返回栈：`pop()` 弹一层，栈空就是个人主页；
+    // 层级（[subPageDepth]）只决定「深链接进来时底层 Tab 落在哪」（[profileTabForSubPage]）。
 
     // 底部气泡导航栏由 [NavigationShell] 持有（**不在**下面的 PageSwitcher 里）：
     // 放进切换器里的话，切 Tab 会被同级动效连着整条栏一起播（2026-09 之前那 2% 垂直位移就是这样
     // 把「切页面时导航栏上下跳」带出来的：旧栏上移、新栏上浮、两栏错位叠着）。
     NavigationShell(
         bar = {
-            // 同一个组合函数两种材质：`glass = true` 走液态玻璃胶囊（3 主项 + ⋮ 手柄 = 4 个槽位），
-            // 否则走实心悬浮胶囊 —— 两者都接共用实现（GlassBar / FloatingBar）。
-            // 手柄与 More 气泡在两种材质里是**同一份**（见 MoreBubbleHandle）。
+            // 同一个组合函数两种材质：`glass = true` 走液态玻璃胶囊，否则走实心悬浮胶囊 ——
+            // 两者都接共用实现（GlassBar / FloatingBar）。栏里只有主项：⋮ 手柄与 More 面板已随
+            // 项目 / 任务 / 设置各自搬走而删除。
             ProfileNavigationBar(
                 selected = tab,
                 onSelect = { tab = it; Logger.ui("切换到「${it.logLabel}」", "Compose") },
-                onNavigate = { openSubPage(it); Logger.ui("打开「${it.label}」", "Compose") },
                 glass = glassNavigation,
                 // 列表搬去主 Tab 时这一格不在个人页出现（同一能力只在一处）
                 tabs = ProfileTab.entries.filter { it != ProfileTab.Repositories || !reposOnMainTab },
@@ -410,7 +413,6 @@ fun ProfileScreen(
                 when (r) {
                     is ProfileRoute.Sub -> when (r.page) {
                         SubPage.Projects -> ProjectsScreen(sessionJson, onBack = { backSubPage() })
-                        SubPage.Settings -> SettingsScreen(onBack = { backSubPage() }, onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenAbout = { openSubPage(SubPage.About) }, onOpenLog = { openSubPage(SubPage.Log) }, onOpenNotificationSettings = { openSubPage(SubPage.NotificationSettings) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenAccounts = { openSubPage(SubPage.Accounts) }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) }, onOpenRepoCredentials = { openSubPage(SubPage.RepoCredentials) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onOpenMonitor = { openSubPage(SubPage.Monitor) }, onOpenSideRail = { openSubPage(SubPage.SideRail) }, onLogout = onLogout)
                         // 返回目标必须与其它二级页一致（`SettingsSpecTest` 逐行钉着这一条）——
                         // 所以这句调用保持单行：拆行会让那条源码级钉子假红
                         SubPage.LocalRepo -> LocalRepoScreen(sessionJson, onBack = { backSubPage() }, onOpenInApp = onOpenRepoDeepLink)
@@ -451,9 +453,11 @@ fun ProfileScreen(
                             // 这里只管状态栏 —— 两处都取会叠成两层
                             .statusBarsPadding(),
                     ) {
-                        // 顶部导航：统一顶栏（返回小卡 + 标题小卡）
+                        // 顶部导航：统一顶栏（返回小卡 + 标题小卡）。
+                        // 标题说的是「这一格是什么」：设置 Tab 上是「设置」，其余 Tab 是「个人」——
+                        // 用户名原先占着这个位置，但它是账号名不是页面名，与内容区里那一大个用户名重复。
                         PageHeaderCards(
-                            title = login,
+                            title = if (tab == ProfileTab.Settings) stringResource(R.string.nav_settings) else stringResource(R.string.profile_title),
                             onBack = onBack,
                             backLabel = stringResource(R.string.action_back),
                             // 项目 / 任务 / 登出：右上角的浮层图标卡（与返回卡同一套卡面），不再住在 More 面板里
@@ -499,6 +503,10 @@ fun ProfileScreen(
                                         )
                                         ProfileTab.Repositories -> ProfileRepositories(repos, reposLoading, onOpenRepo)
                                         ProfileTab.Activity -> ProfileActivity(host, token, login, onOpenRepo)
+                                        // 设置是 Tab，不是子页：它自己没有返回头（顶栏标题就是「设置」），
+                                        // 也没有登出行（登出在顶栏右上角的图标卡里，二次确认走 ProfileLogoutDialog）。
+                                        // ⚠️ 必须写成**单行**：`SettingsSpecTest` 会从这一行反推「设置开了哪些二级页」。
+                                        ProfileTab.Settings -> SettingsScreen(onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenAbout = { openSubPage(SubPage.About) }, onOpenLog = { openSubPage(SubPage.Log) }, onOpenNotificationSettings = { openSubPage(SubPage.NotificationSettings) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenAccounts = { openSubPage(SubPage.Accounts) }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) }, onOpenRepoCredentials = { openSubPage(SubPage.RepoCredentials) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onOpenMonitor = { openSubPage(SubPage.Monitor) }, onOpenSideRail = { openSubPage(SubPage.SideRail) })
                                     }
                                 }
                             }
@@ -529,14 +537,15 @@ fun ProfileScreen(
 /**
  * 个人页路由。
  *
- * 层级：主页三 Tab（0）→ 一级子页（1：项目 / 任务 / 编辑资料 / 设置）→
- * 设置的下级页（2：本地仓库 / 关于 / 日志 / 通知设置 / 沉浸式翻译 / 账号 / 提交模式 / 仓库凭据）。
- * 这样「设置 → 关于」是推进，「关于 → 设置」是返回，方向都对得上用户的操作。
+ * 层级：主页（0：概览 / 仓库 / 动态 / 设置四个 Tab）→ 子页（1：项目 / 任务 / 编辑资料，以及
+ * 设置开的本地仓库 / 关于 / 日志 / 通知设置 / 沉浸式翻译 / 账号 / 提交模式 / 仓库凭据）→
+ * 更深一层（2：提交模式 → Git 代理）。
+ * 「设置」本身是 Tab 不是子页，所以「设置 → 关于」是推进，「关于 → 设置」是返回，方向都对得上用户的操作。
  */
 private sealed interface ProfileRoute : PageLevel {
 
     /**
-     * 个人主页（三 Tab）。
+     * 个人主页（四个 Tab）。
      *
      * **刻意不带「当前 Tab」**：Tab 是内容区自己的维度（内容区那层 [SpringCoverSwitcher] 渲染），
      * 不是换页。塞进路由的话切 Tab 就等于换路由，外层 [PageSwitcher] 会把整块内容连
@@ -549,23 +558,14 @@ private sealed interface ProfileRoute : PageLevel {
     data class Sub(
         val page: SubPage,
         /**
-         * 在返回栈里的深度（1 = 一级子页，2 = 设置的下级页…）。
+         * 在返回栈里的深度（1 = 子页，2 = 子页里再开的一层…）。
          *
          * 用**栈深**而不是 `subPageDepth(page)`：同为 depth 2 的「提交模式 → Git 代理」
          * 也要有前进 / 返回的位移方向；按语义层级算的话两者相等，退回时会播成同级淡化，
          * 看起来像「换了一页」而不是「退回上一层」。
          */
         override val depth: Int = subPageDepth(page),
-    ) : ProfileRoute {
-
-        /**
-         * 首帧重页：设置页一轮里出了 **7 条慢帧**（最慢 118.2ms，主段**绘制**）——
-         * 八组卡片 + 二十多行；LazyColumn 已经压过一轮首帧，剩下的靠过渡降级省
-         * （不给位移、只做短淡化）。判据与台账见 [PageLevel.heavyFirstFrame]；
-         * 其余子页先不标 —— 基线上都不到 3 条。
-         */
-        override val heavyFirstFrame: Boolean get() = page == SubPage.Settings
-    }
+    ) : ProfileRoute
 }
 
 /**
@@ -583,23 +583,17 @@ private val SubPageSaver: Saver<SubPage, Any> = Saver(
 /**
  * 初始子页 → 返回栈的初始内容（纯函数，便于单测）。
  *
- * 一级子页（项目 / 设置…）只有它自己，返回 = 空栈（个人主页）；
- * 设置的下级页补一层 [SubPage.Settings] —— 与之前写死的「返回先回设置」一致，
- * 这样深链接直接落进「账号管理」时，返回不会跳过设置页。
+ * 只有它自己：返回 = 弹栈，栈空就是个人主页。「设置」是 Tab 不是子页，
+ * 所以深链接落进「账号管理」时不再往栈里补一层设置页 —— 底层 Tab 直接落在设置（[profileTabForSubPage]）。
  */
-internal fun initialProfileStack(page: SubPage?): List<SubPage> {
-    if (page == null) return emptyList()
-    // 上级目标仍由 profileBackTarget 这一份规则给（depth≥2 → Settings），
-    // 与「没有历史时该回哪」保持同源，不在初始栈里再写一份层级判断。
-    val parent = profileBackTarget(page)
-    return if (parent != null) listOf(parent, page) else listOf(page)
-}
+internal fun initialProfileStack(page: SubPage?): List<SubPage> = listOfNotNull(page)
 
 /**
- * 子页层级（唯一的「谁在谁下面」真源）。
+ * 哪些子页住在「设置」下面（唯一的登记处）。
  *
- * 动效方向（[PageSwitcher] 按层级差决定推进 / 返回）与返回键目标
- * （[profileBackTarget]）都从这里取，避免两处各写一份 `when` 而慢慢分家。
+ * 「从哪来」由返回栈回答（弹一层；栈空 = 回到个人主页，Tab 停在哪由 [ProfileScreen] 的 `tab` 决定），
+ * 层级不再决定返回目标。它只剩一个用途：深链接直接落进这些页时（设置 → 账号管理），
+ * 底层 Tab 要落在「设置」而不是概览（[profileTabForSubPage]）。
  */
 internal fun subPageDepth(page: SubPage): Int = when (page) {
     SubPage.LocalRepo, SubPage.About, SubPage.Log, SubPage.NotificationSettings,
@@ -609,30 +603,25 @@ internal fun subPageDepth(page: SubPage): Int = when (page) {
     -> 2
 
     // ⚠️ `else -> 1` 是**默认，不是许可证**：任何从「设置」里打开的页都必须显式列在上面，
-    // 否则它会静默地变成「和个人主页同级」—— 表现是两件事同时错：
-    // ① 进出动效退化成淡化（层级差为 0，被当成同级切换）；② 系统返回直接跳回个人主页（跳过设置）。
+    // 否则它会静默地变成「和个人主页同级」—— 深链接直接落进它时，底层 Tab 停在概览，
+    // 返回键弹栈后跳回概览（跳过设置）。
     // 「默认行为管理」就这么漏了一版（2026-11-29 用户报「动画没统一 + 返回回资料页」）。
     // `SettingsSpecTest` 里现在有一条**从路由反推**的钉子盯着它：新增二级页漏登记会直接红。
     else -> 1
 }
 
 /**
- * 个人页按返回键该去哪个子页（纯函数，便于单测）。
+ * 深链接落进某个子页时，底层 Tab 该落在哪（纯函数，便于单测）。
  *
- * - 一级子页（`depth == 1`）→ `null`（回个人主页）；
- * - 设置的下级页（`depth == 2`）→ [SubPage.Settings]（先回设置，**不是**直接跳回主页）。
- *
- * 「按返回跳层」这类问题只有在真机上连按才试得出来，回归时最难发现，所以钉成纯函数：
- * 页面左上角的返回箭头与系统返回键**必须走同一个目标**。
+ * 设置是底栏的一个 Tab，它开的页（账号 / 提交模式 / 主题…）压在 Tab 之上；
+ * 深链接直接落进这些页时（设置 → 账号管理）Tab 要在「设置」，返回键弹栈后才回到设置而不是概览。
+ * 其余子页（项目 / 任务 / 编辑资料 / 关注者…）从哪个 Tab 进来都行，不改 Tab（返回 `null`）。
  */
-internal fun profileBackTarget(page: SubPage?): SubPage? = when {
-    page == null -> null
-    subPageDepth(page) >= 2 -> SubPage.Settings
-    else -> null
-}
+internal fun profileTabForSubPage(page: SubPage?): ProfileTab? =
+    if (page != null && subPageDepth(page) >= 2) ProfileTab.Settings else null
 
 /**
- * 底部导航的三个主项。
+ * 底部导航的主项（声明次序 = 屏幕上的左右次序）。
  *
  * [labelRes] 是**显示**文案，跟随界面语言；[logLabel] 是**日志**专用的中文名。
  * 两者不能合并：日志按约定固定中文（`tools/perf/frame-baseline.py` 的段落分类
@@ -642,6 +631,7 @@ enum class ProfileTab(@StringRes val labelRes: Int, val logLabel: String, val ic
     Overview(R.string.profile_tab_overview, "概览", BranchbaseIcons.Filled.Person),
     Repositories(R.string.profile_tab_repositories, "仓库", BranchbaseIcons.Filled.Folder),
     Activity(R.string.profile_tab_activity, "动态", BranchbaseIcons.Filled.Timeline),
+    Settings(R.string.nav_settings, "设置", BranchbaseIcons.Filled.Settings),
 }
 
 // ───────────────────────── Overview 页 ─────────────────────────
@@ -3634,32 +3624,7 @@ private fun EventRow(e: ActivityEvent, onClick: () -> Unit) {
     }
 }
 
-// ───────────────────────── 底栏（3 主项 + ⋮ 更多） ─────────────────────────
-
-/**
- * More 气泡里的条目（顺序即菜单顺序）。
- *
- * 色彩按用途取 `Primer` 池的语义角色，并各配一枚同色 12% 的图标底：
- * 设置 = `IconPrimary`。
- * 视觉与按钮渲染来自共用的 [MoreBubbleHandle]，这里只声明「有哪些项、点了去哪」。
- *
- * 登出**不在这里**：它已挪到个人主页右上角的浮层图标卡（[ProfileLogoutButton]）——
- * 面板里全是「去哪」，登出是「离开」，混在一份目录里既不好找也容易误触。
- *
- * 项目、任务原先也在这里，现已各挪到右上角的浮层图标卡
- * （[ProfileProjectsButton] / [ProfileTasksButton]）：面板要先把 ⋮ 点开才看得见，
- * 而它们是和「仓库 / 动态」同级的去处，够得着就该直接够着。
- *
- * 星标原先也在这里（独立整页 `StarsScreen`），现已并进主界面「仓库」Tab 的顶栏
- * （[RepoSourceHeader]）：它是同一套仓库列表的另一份数据，不该另开一页。
- */
-private fun profileMoreItems(
-    onNavigate: (SubPage) -> Unit,
-): List<MoreBubbleItem> = listOf(
-    MoreBubbleItem(R.string.nav_settings, BranchbaseIcons.Filled.Settings, TintRole.NEUTRAL) {
-        onNavigate(SubPage.Settings)
-    },
-)
+// ───────────────────────── 顶栏图标卡 & 底栏 ─────────────────────────
 
 /**
  * 个人主页右上角的「项目」浮层图标卡。
@@ -3808,41 +3773,27 @@ private fun ProfileLogoutDialog(
 }
 
 /**
- * Profile 页底部导航：主项（概览 / 仓库 / 动态；列表搬去主 Tab 时是 2 项）+ 右侧 ⋮ 手柄，
- * 点手柄从**手柄上方**弹出 More 面板。
+ * Profile 页底部导航：主项（概览 / 仓库 / 动态 / 设置；列表搬去主 Tab 时少一格「仓库」）。
  *
- * 两种材质共用同一份槽位与同一份手柄，只在最后一步分叉：
+ * 两种材质共用同一份槽位，只在最后一步分叉：
  * - `glass = true`（设置 → 外观开了「悬浮玻璃导航栏」）：[GlassBar] —— 液态玻璃 + 折射滑块；
  * - `glass = false`（默认）：[FloatingBar] —— 实心悬浮胶囊 + 凸起滑块包裹选中项。
  *
  * 栏高 48dp、栏宽/格宽/图标尺寸都由布局判定引擎给（4 个槽位收成约 294dp 后居中）；
- * 主项**不画文字**（读屏名仍是 `tab.labelRes`）；⋮ 手柄与 More 面板是共用的 [MoreBubbleHandle]。
+ * 主项**不画文字**（读屏名仍是 `tab.labelRes`）。
+ *
+ * ⋮ 手柄与 More 面板原先也在这里：项目、任务搬去顶栏图标卡、设置变成 Tab 之后，
+ * 一个要先把 ⋮ 点开的面板里已经没有任何东西可放 —— 个人页不再有 More 入口。
+ * （`MoreBubbleHandle` 本身留着：仓库页还在用同一份。）
  */
 @Composable
 private fun ProfileNavigationBar(
     selected: ProfileTab,
     onSelect: (ProfileTab) -> Unit,
-    onNavigate: (SubPage) -> Unit,
     glass: Boolean = false,
     /** 这次渲染哪几格：列表搬去主 Tab 时调用方把「仓库」那一格去掉。 */
     tabs: List<ProfileTab> = ProfileTab.entries,
 ) {
-    // 用户意图（手柄图标、日志用它）；面板的进出场由 MoreBubbleHandle 自己托管到动画结束
-    var moreExpanded by remember { mutableStateOf(false) }
-
-    // ⋮ 手柄 + More 面板：**两种材质共用同一份** —— 菜单项、入场与定位
-    // 都只在 MoreBubbleHandle 里，不然「实心栏里菜单是这几项、玻璃栏里少一项」是迟早的事。
-    val handle: @Composable () -> Unit = {
-        MoreBubbleHandle(
-            expanded = moreExpanded,
-            items = profileMoreItems(onNavigate),
-            onExpandedChange = {
-                moreExpanded = it
-                Logger.ui(if (it) "展开 More 菜单" else "关闭 More 菜单", "Compose")
-            },
-        )
-    }
-
     val items = tabs.map { t ->
         GlassBarItem(
             icon = t.icon,
@@ -3853,9 +3804,9 @@ private fun ProfileNavigationBar(
     }
 
     if (glass) {
-        GlassBar(items = items, trailing = handle)
+        GlassBar(items = items)
     } else {
-        FloatingBar(items = items, trailing = handle)
+        FloatingBar(items = items)
     }
 }
 

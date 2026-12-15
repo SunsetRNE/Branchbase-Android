@@ -172,12 +172,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * More 菜单子页面（软件包 / 项目 / 设置）。
+ * 个人主页的子页面（项目 / 任务 / 编辑资料，以及设置 Tab 里开的那些页）。
  *
- * 由气泡弹窗选项直接跳转进入，不留存导航栏层级；返回回到「个人主页」。
- * 数据页（软件包/项目）统一接入「缓存 + 快速预加载渲染 + 数据过期 + 强制刷新」机制，
+ * 由顶栏图标卡、概览统计卡或设置 Tab 里的入口跳转进入，不留存导航栏层级；返回回到「个人主页」。
+ * 数据页（项目）统一接入「缓存 + 快速预加载渲染 + 数据过期 + 强制刷新」机制，
  * 避免重复请求服务器导致限流/拉黑。
  *
+ * 设置原先也是这里的一页（More 面板 → 子页），现在是底栏的一个 Tab，不再是子页。
  * 星标页原先也在这里，现已并进主界面「仓库」Tab 的来源切换槽（`MyReposTab.kt` 的 [RepoSource]）。
  */
 enum class SubPage(val label: String) {
@@ -187,7 +188,6 @@ enum class SubPage(val label: String) {
     // label 只进日志（界面文案走 R.string），所以这里是固定中文。
     Followers("关注者"),
     Following("正在关注"),
-    Settings("设置"),
     LocalRepo("本地仓库"),
     About("关于"),
     Log("日志"),
@@ -495,9 +495,14 @@ internal enum class CommitMode(
     ),
 }
 
+/**
+ * 设置主页：个人主页底栏「设置」Tab 的内容（不是子页 —— 没有自己的返回头，顶栏标题就是「设置」）。
+ *
+ * 系统栏内边距不由本页给：状态栏由个人主页的外层 Column 补，底栏由 [BranchbaseLazyColumn]
+ * 按实测的栏高补尾部留白（原先作为全屏子页时自己补的那两层都撤了，叠两层会多出一段空白）。
+ */
 @Composable
 fun SettingsScreen(
-    onBack: () -> Unit,
     onOpenLocalRepo: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenLog: () -> Unit,
@@ -511,7 +516,6 @@ fun SettingsScreen(
     onOpenTheme: () -> Unit,
     onOpenMonitor: () -> Unit,
     onOpenSideRail: () -> Unit,
-    onLogout: () -> Unit,
 ) {
     LaunchedEffect(Unit) { Logger.ui("进入设置页", "Compose") }
     val context = LocalContext.current
@@ -533,7 +537,6 @@ fun SettingsScreen(
     // 条数是读 prefs，进 remember：设置页组合期读盘一律不裸调（每次重组都会再读一遍）
     val repoCredentialCount = remember { if (patMode) RepoCredentialStore.all(context).size else 0 }
 
-    var confirmLogout by remember { mutableStateOf(false) }
     // 慢帧日志开关：只在这里读一次盘（默认值来自编译通道），之后由用户点击驱动
     var frameWatch by remember { mutableStateOf(frameWatchEnabled(context)) }
 
@@ -555,16 +558,8 @@ fun SettingsScreen(
             // 惰性化：设置页有 8 组卡片、二十多行，`Column + verticalScroll` 会在**首帧**
             // 把整棵树组合出来（真机实测「进入设置页」首帧 43~89ms，其中重组≈绘制）；
             // 换成 LazyColumn 后首帧只组合可见的那几组，剩下的滚到才建。
-            modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
+            modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary),
         ) {
-
-            item {
-                SubPageHeader(stringResource(R.string.nav_settings), onBack)
-            }
-
-            item {
-                Spacer(Modifier.height(4.dp))
-            }
 
             // ── 分组标题全部下线（2026-11-27 决策五）──
             // 六张卡都不再画 12sp 小标签：组由「卡片边界 + 组内分隔线 + 8dp 间距」区分，
@@ -784,54 +779,12 @@ fun SettingsScreen(
                 }
             }
 
-            // ── 危险动作：单独一组、放最末（规范 §7.2） ──
-            item {
-                SettingsSection {
-                    DangerRow(
-                        icon = BranchbaseIcons.AutoMirrored.Filled.Logout,
-                        name = if (account != null) stringResource(R.string.confirm_sign_out_title, account.login) else stringResource(R.string.action_sign_out),
-                        hint = stringResource(R.string.label_irreversible),
-                        onClick = { confirmLogout = true },
-                        divider = false,
-                    )
-                }
-            }
-
+            // 登出行已删除（用户裁决）：登出只在顶栏右上角的图标卡里，二次确认走个人主页的
+            // `ProfileLogoutDialog`。设置页是「去哪」的目录，「离开」不属于它。
             item {
                 Spacer(Modifier.height(12.dp))
             }
         }
-    }
-
-    // 二次确认：标题 = 动词 + 对象名；正文三条（会发生什么 / 影响范围 / 能否撤销）；
-    // 确认按钮写**动词**，不写「确定」（规范 §7.2 / §7.3）
-    if (confirmLogout) {
-        AlertDialog(
-            onDismissRequest = { confirmLogout = false },
-            title = {
-                Text(
-                    if (account != null) stringResource(R.string.confirm_sign_out_title, account.login) else stringResource(R.string.action_sign_out),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Primer.TextPrimary,
-                )
-            },
-            text = {
-                Text(
-                    stringResource(R.string.confirm_sign_out_body),
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    color = Primer.TextSecondary,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmLogout = false
-                    onLogout()
-                }) { Text(stringResource(R.string.action_sign_out), color = Primer.DangerText) }
-            },
-            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
     }
 }
 

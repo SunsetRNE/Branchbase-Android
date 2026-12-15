@@ -1658,6 +1658,7 @@
     <string name="relation_collaborator">Repositori kolaborator</string>
     <string name="relation_foreign">Repositori orang lain</string>
     <string name="relation_not_collaborator">Bukan kolaborator</string>
+    <string name="profile_title">Profil</string>
     <string name="profile_tab_overview">Ikhtisar</string>
     <string name="profile_tab_repositories">Repositori</string>
     <string name="profile_tab_activity">Aktivitas</string>

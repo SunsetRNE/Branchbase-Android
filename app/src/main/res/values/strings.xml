@@ -1716,6 +1716,7 @@
     <string name="relation_foreign">非账号仓库</string>
     <string name="relation_not_collaborator">非协作仓库</string>
     <!-- ── 个人主页：Tab / 气泡菜单 / 活动流 / 相对时间（ui/profile/ProfileScreen.kt） ── -->
+    <string name="profile_title">个人</string>
     <string name="profile_tab_overview">概览</string>
     <string name="profile_tab_repositories">仓库</string>
     <string name="profile_tab_activity">动态</string>
