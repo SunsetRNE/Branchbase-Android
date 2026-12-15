@@ -20,12 +20,12 @@ private val SCOPE_NAME = Regex("\"scopeName\"\\s*:\\s*\"([^\"]+)\"")
 class EditorLanguageTest {
 
     @Test
-    fun `首批 23 个语种`() {
+    fun `24 个语种`() {
         assertEquals(
             listOf(
                 "Kotlin", "Java", "Rust", "C", "C++", "Python", "JavaScript", "TypeScript", "Go", "Shell",
                 "JSON", "YAML", "TOML", "HTML", "CSS", "XML", "SQL", "Dockerfile", "Ruby", "PHP",
-                "Swift", "C#", "Lua",
+                "Swift", "C#", "Lua", "Markdown",
             ),
             EditorLanguage.entries.map { it.label },
         )
@@ -43,6 +43,9 @@ class EditorLanguageTest {
         assertEquals(EditorLanguage.YAML, EditorLanguage.forPath("docker-compose.yml"))
         assertEquals(EditorLanguage.DOCKERFILE, EditorLanguage.forPath("docker/Dockerfile"))
         assertEquals(EditorLanguage.DOCKERFILE, EditorLanguage.forPath("Dockerfile.dev"))
+        assertEquals(EditorLanguage.MARKDOWN, EditorLanguage.forPath("README.zh.md"))
+        assertEquals(EditorLanguage.MARKDOWN, EditorLanguage.forPath("docs/guide.markdown"))
+        assertEquals(EditorLanguage.MARKDOWN, EditorLanguage.forPath("NOTES.MD"))
     }
 
     @Test
@@ -72,6 +75,20 @@ class EditorLanguageTest {
         assertTrue(EditorLanguage.RUBY.includes.contains(EditorLanguage.CPP))
         // C++ 的语法不引用 C（与早先按文本搜出来的印象不同，以语法文件为准）
         assertTrue(EditorLanguage.CPP.includes.isEmpty())
+        // Markdown：清单里带了的、又被它的语法引用到的，一个不漏、一个不多（以语法文件为准）
+        val referenced = Regex(""""include"\s*:\s*"([^"]+)"""").findAll(
+            File("src/main/assets/${EditorLanguage.MARKDOWN.assetPath}").readText(),
+        ).map { it.groupValues[1] }.filterNot { it.startsWith("#") || it.startsWith("$") }.toSet()
+        assertEquals(
+            EditorLanguage.entries.filter { it != EditorLanguage.MARKDOWN && it.scopeName in referenced },
+            EditorLanguage.MARKDOWN.includes,
+        )
+        assertTrue(
+            "围栏代码块常用的几种要带上",
+            EditorLanguage.MARKDOWN.includes.containsAll(
+                listOf(EditorLanguage.JAVASCRIPT, EditorLanguage.PYTHON, EditorLanguage.SHELL, EditorLanguage.HTML, EditorLanguage.XML),
+            ),
+        )
         EditorLanguage.entries.forEach { language ->
             language.includes.forEach { dep ->
                 assertTrue("${language.name} 引用了清单外的 ${dep.name}", dep in EditorLanguage.entries)

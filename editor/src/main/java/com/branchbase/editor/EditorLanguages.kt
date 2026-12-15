@@ -40,7 +40,8 @@ enum class EditorLanguage(
     PHP("PHP", "source.php", setOf("php", "php3", "php4", "php5", "phtml")),
     SWIFT("Swift", "source.swift", setOf("swift")),
     CSHARP("C#", "source.cs", setOf("cs", "csx")),
-    LUA("Lua", "source.lua", setOf("lua"));
+    LUA("Lua", "source.lua", setOf("lua")),
+    MARKDOWN("Markdown", "text.html.markdown", setOf("md", "markdown"));
 
     /** 语法资产路径（模块 assets 下）。 */
     val assetPath: String get() = "textmate/grammars/${name.lowercase()}.tmLanguage.json"
@@ -59,6 +60,13 @@ enum class EditorLanguage(
             LUA -> listOf(C)
             PHP -> listOf(CSS, JAVASCRIPT, JSON, SQL, HTML, XML)
             RUBY -> listOf(C, CPP, CSS, JAVASCRIPT, LUA, SHELL, SQL, YAML, HTML, XML)
+            // Markdown 按围栏块的语言标签引用了这些语法（` ```js ` → `source.js`）：带标签的围栏块因此有高亮。
+            // 没标签的围栏块没有高亮 —— VS Code 那里靠 `text.html.derivative` 猜语言，这版没带。
+            // Kotlin 与 TOML 不在 Markdown 语法的引用里。
+            MARKDOWN -> listOf(
+                JAVA, RUST, C, CPP, PYTHON, JAVASCRIPT, TYPESCRIPT, GO, SHELL, JSON, YAML,
+                HTML, CSS, XML, SQL, DOCKERFILE, RUBY, PHP, SWIFT, CSHARP, LUA,
+            )
             else -> emptyList()
         }
 

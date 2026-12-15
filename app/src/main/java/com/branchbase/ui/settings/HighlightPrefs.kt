@@ -11,7 +11,7 @@ import com.branchbase.editor.EditorLanguage
 /**
  * 语法高亮的落盘状态（versionCode 603）。
  *
- * 三枚开关（预缓存 / 崩溃后自动关闭 / 崩溃警告弹窗，默认全开）、勾选的语种（默认 23 个全勾）、
+ * 三枚开关（预缓存 / 崩溃后自动关闭 / 崩溃警告弹窗，默认全开）、勾选的语种（默认 24 个全勾）、
  * 最近打开过的语种（预缓存按它取前 [EditorGrammarCache.MAX_ENTRIES] 个）、待提示的崩溃与已看过的崩溃。
  *
  * 语种存**枚举名**（不存 ordinal）。独立的 prefs 文件：不与别的设置互相拖累。

@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 /**
  * 「Git 行为管理」页里的语法高亮一组：三枚开关 + 语种勾选列表（versionCode 603）。
  *
- * 三枚开关默认全开；23 个语种默认全勾。行型走设置树既有的 [SwitchRow] / [SettingsSection]。
+ * 三枚开关默认全开；24 个语种默认全勾。行型走设置树既有的 [SwitchRow] / [SettingsSection]。
  * 后台静默崩溃的提示在**进入本页时**弹（应用闪退的提示在开屏）。
  */
 @Composable

@@ -38,6 +38,19 @@ class EditorThemeTest {
     }
 
     @Test
+    fun `Markdown 的标记各有颜色`() {
+        val json = EditorTheme.json(colors, foreground = 0xFF000000.toInt(), dark = false)
+        fun ruleOf(scope: String): String = json.substringAfter("\"scope\":[\"$scope\"").substringBefore("}")
+        assertTrue("标题用蓝色并加粗", ruleOf("markup.heading").contains("#0550AE") && ruleOf("markup.heading").contains("bold"))
+        assertTrue("列表符号用关键字色", ruleOf("markup.list").contains("#CF222E"))
+        assertTrue("引用用注释色", ruleOf("markup.quote").contains("#6A737D"))
+        assertTrue("行内代码用字符串色", ruleOf("markup.inline.raw").contains("#0A3069"))
+        assertTrue("链接用蓝色", ruleOf("markup.underline.link").contains("#0550AE"))
+        assertTrue("加粗只换字形", ruleOf("markup.bold").contains("#000000") && ruleOf("markup.bold").contains("bold"))
+        assertTrue("斜体只换字形", ruleOf("markup.italic").contains("#000000") && ruleOf("markup.italic").contains("italic"))
+    }
+
+    @Test
     fun `主题源是结构完整的 JSON`() {
         val json = EditorTheme.json(colors, foreground = 0xFF000000.toInt(), dark = false)
         assertEquals("花括号要成对", json.count { it == '{' }, json.count { it == '}' })

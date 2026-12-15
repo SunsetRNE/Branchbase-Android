@@ -108,7 +108,7 @@ class HighlightWiringTest {
         listOf("R.string.highlight_pre_cache", "R.string.highlight_auto_close", "R.string.highlight_crash_dialog").forEach {
             assertTrue("缺开关：$it", text.contains(it))
         }
-        assertTrue("语种列表应逐个列出 23 个语种", text.contains("EditorLanguage.entries.forEach { language ->"))
+        assertTrue("语种列表应逐个列出全部语种", text.contains("EditorLanguage.entries.forEach { language ->"))
         assertTrue("静默崩溃的提示在进入本页时弹", text.contains("HighlightCrashKind.SILENT"))
     }
 

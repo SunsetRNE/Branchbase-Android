@@ -235,8 +235,13 @@ internal object EditorTheme {
 
     fun json(colors: EditorHighlightColors, foreground: Int, dark: Boolean): String {
         fun hex(argb: Int): String = "#%06X".format(argb and 0xFFFFFF)
-        fun rule(scopes: List<String>, color: Int, italic: Boolean = false): String {
-            val style = if (italic) ",\"fontStyle\":\"italic\"" else ""
+        fun rule(scopes: List<String>, color: Int, italic: Boolean = false, bold: Boolean = false): String {
+            val style = when {
+                italic && bold -> ",\"fontStyle\":\"italic bold\""
+                italic -> ",\"fontStyle\":\"italic\""
+                bold -> ",\"fontStyle\":\"bold\""
+                else -> ""
+            }
             val list = scopes.joinToString(",", "[", "]") { "\"" + it + "\"" }
             return "{\"scope\":" + list + ",\"settings\":{\"foreground\":\"" + hex(color) + "\"" + style + "}}"
         }
@@ -263,6 +268,22 @@ internal object EditorTheme {
                     colors.function,
                 ),
             )
+            // Markdown（609）：标题蓝色加粗、列表符号关键字色、引用与分隔线注释色、行内代码与围栏块字符串色、
+            // 链接蓝色；加粗 / 斜体只换字形、不换颜色。`string.other.link` 比 `string` 更具体，链接标题跟着链接走。
+            append(",")
+            append(rule(listOf("markup.heading", "punctuation.definition.heading"), colors.number, bold = true))
+            append(",")
+            append(rule(listOf("markup.list", "punctuation.definition.list"), colors.keyword))
+            append(",")
+            append(rule(listOf("markup.quote", "punctuation.definition.quote", "meta.separator", "markup.strikethrough"), colors.comment))
+            append(",")
+            append(rule(listOf("markup.inline.raw", "markup.raw", "markup.fenced_code"), colors.string))
+            append(",")
+            append(rule(listOf("markup.underline.link", "string.other.link"), colors.number))
+            append(",")
+            append(rule(listOf("markup.bold", "punctuation.definition.bold"), foreground, bold = true))
+            append(",")
+            append(rule(listOf("markup.italic", "punctuation.definition.italic"), foreground, italic = true))
             append("]}")
         }
     }

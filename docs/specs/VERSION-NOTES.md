@@ -260,6 +260,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1730 条 0 失败 1 skipped；`:feature-browse:testDebugUnitTest` 176 条 0 失败；`check-i18n.py --min-coverage 100` 通过。
    未做：真机验收。
 
+⑨ **Markdown 语法高亮**（2026-12-16，versionCode 609，用户补充「我忘记提了 Markdown 语法高亮了！」）：
+   `versionCode` 608 → 609。
+   为什么：首批 23 个语种里没有 Markdown，文件页「代码」段里的 `.md` 源码是纯黑字（真机截图）。
+   语种：新增第 24 个语种 Markdown（`.md` / `.markdown`），语法取 VS Code 内置 `markdown-basics`（与既有 21 个同仓同版本，MIT），默认勾选。
+   围栏代码块：Markdown 语法按语言标签引用了 21 个已打包的语法（Java / Rust / C / C++ / Python / JavaScript / TypeScript / Go / Shell / JSON / YAML / HTML / CSS / XML / SQL / Dockerfile / Ruby / PHP / Swift / C# / Lua），
+   加载 Markdown 前先放进同一个注册表，带语言标签的围栏块因此有高亮；没标签的围栏块没有高亮（VS Code 那里靠 `text.html.derivative` 猜语言，这版没带）。
+   颜色：标题蓝色加粗、列表符号关键字色、引用与分隔线注释色、行内代码与围栏块字符串色、链接蓝色；加粗 / 斜体只换字形不换颜色。
+   钉子：`EditorLanguageTest` 改为 24 个语种，补 `.md` / `.markdown` 查表与「Markdown 引用到的语法一个不漏」；`EditorThemeTest` 补「Markdown 的标记各有颜色」。
+   验证：`:app:testStandardDebugUnitTest` 1730 条 0 失败 1 skipped；`:editor:test` 29 条 0 失败。
+   未做：真机验收；已经改过语种勾选的用户，新语种默认不在勾选里（存的是勾选名单，要自己补勾）。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -3901,7 +3912,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：608 → 424）
+## 三、`versionCode` 流水（当前：609 → 424）
+
+- **609**：**Markdown 语法高亮** —— 首批 23 个语种里没有 Markdown，文件页「代码」段里的 `.md` 源码是纯黑字；新增第 24 个语种 Markdown（VS Code 内置 `markdown-basics`），带语言标签的围栏代码块按标签高亮（加载前先把语法引用到的 21 个已打包语法放进同一个注册表），标题 / 列表符号 / 引用 / 行内代码 / 链接各有颜色，加粗与斜体只换字形。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑨。
 
 - **608**：**预览的目录** —— 网页端有大纲入口可以跳章节，应用里长 README 只能一直滚；预览停在 Markdown 段且正文至少有两个小标题时，顶栏多一枚目录按钮，点开底部面板按层级列出 `h1`–`h4`，点一条跳过去并收起（跳转时现量目标位置）；`:feature-browse` 新增 `evaluateJavascript` 与 `onDocumentReady` 两个出口。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑧。
 
