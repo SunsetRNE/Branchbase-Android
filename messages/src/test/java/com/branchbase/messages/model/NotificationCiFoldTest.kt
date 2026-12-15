@@ -199,6 +199,39 @@ class NotificationCiFoldTest {
         assertEquals(2, out[0].fold?.count)
     }
 
+    // ───────────────── 显示模式：平铺 = 完全平铺 ─────────────────
+
+    @Test
+    fun `平铺模式完全平铺_一条通知一行`() {
+        val list = listOf(ci("1", ms = at(0, 12)), ci("2", ms = at(0, 11)), ci("3", ms = at(0, 10)))
+        val out = rowsForLayout(list, NotifLayout.FLAT)
+
+        assertEquals(3, out.size)
+        assertEquals(listOf("1", "2", "3"), out.map { it.id })
+        // 没有折叠行，也没有「×N / 展开其余 N 次」：每一行就是它自己
+        assertTrue(out.none { it.isFolded })
+        assertTrue(out.all { it.fold == null })
+        assertEquals(listOf("1"), out[0].allIds)
+        // 标题是原始标题，不改成「连续失败」汇总
+        assertEquals("Build workflow run failed for main branch", out[0].title)
+    }
+
+    @Test
+    fun `平铺模式一个字段都不动`() {
+        val list = listOf(ci("1", ms = at(0, 12)), ci("2", ms = at(0, 11)), issue("3"))
+        assertEquals(list, rowsForLayout(list, NotifLayout.FLAT))
+    }
+
+    @Test
+    fun `其余三种模式照旧折叠`() {
+        val list = listOf(ci("1", ms = at(0, 12)), ci("2", ms = at(0, 11)))
+        NotifLayout.entries.filter { it != NotifLayout.FLAT }.forEach { layout ->
+            val out = rowsForLayout(list, layout)
+            assertEquals(1, out.size)
+            assertEquals(2, out[0].fold?.count)
+        }
+    }
+
     // ───────────────── 不改动的东西 ─────────────────
 
     @Test

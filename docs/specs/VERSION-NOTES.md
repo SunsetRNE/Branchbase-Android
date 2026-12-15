@@ -138,7 +138,25 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.2.2）
+## 二、`versionName` 条目（当前：2.2.3）
+
+### 2.2.3
+
+测试版：消息列表「平铺」改为完全平铺 —— 每条通知独立成卡，不再折叠 CI 通知（versionCode 596 起）。
+
+① **平铺模式不再折叠 CI 通知**（2026-12-15，versionCode 596，用户裁决「将类似收起折叠行为改为平铺模式展示下的完全平铺」）：
+   `versionName` 2.2.2 → **2.2.3**、`versionCode` 595 → 596。
+   原先四种显示模式共用同一份折叠（`collapseCiRuns`：同仓库 + 同工作流 + 同分支 + 同一天的**相邻** CI 通知折成一行），
+   于是「平铺」里仍会出现「×2」「ci 连续失败 · main」和「收起 / 展开其余 N 次」—— 与设置里「平铺：每条通知独立展示」自相矛盾，
+   用户看到的是「选了平铺，列表里还有一张折起来的卡」。
+   抽出纯函数 `rowsForLayout`：平铺时原样返回排序后的列表（不复制、不改一个字段），其余三种模式
+   （按仓库分组 / 按主题合并 / 两级折叠）才折。平铺下每条通知独立成卡、标题是原始标题，行内没有折叠计数与展开控件。
+   `layout` 因此进 `rowsState` 的 `remember` key —— 它是普通参数、`derivedStateOf` 不跟踪，漏了会在抽屉里切到「平铺」后列表不变。
+   钉子：`NotificationCiFoldTest` 新增 3 例（平铺不折且一个字段都不动 / 其余三种模式照旧折叠）；
+   `NotificationVirtualizedListTest` 的 `rowsState` 钉子随之改为 `remember(dimensionedState, layout)`。
+   验证：`:messages:testDebugUnitTest` 286 条 0 失败；`:app:testStandardDebugUnitTest` 1682 条 0 失败 1 skipped；
+   `check-i18n.py --min-coverage 100` 通过（未加新文案）；`assembleStandardDebug` 通过。
+   未动：未读徽标（`unreadRowCount`）仍按折叠后的行数报，平铺下会少于屏幕上的未读卡数；筛选角标按屏幕行数报，平铺下随之为条数。
 
 ### 2.2.2
 
@@ -3703,7 +3721,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：595 → 424）
+## 三、`versionCode` 流水（当前：596 → 424）
+
+- **596**：**消息列表「平铺」改为完全平铺** —— 平铺模式下每条通知独立成卡，不再把相邻的 CI 通知折成「×N / 连续失败 / 展开其余 N 次」（标题为原始标题）；按仓库分组 / 按主题合并 / 两级折叠三种模式照旧折叠。`versionName` 2.2.2 → **2.2.3**（用户裁决「批准提交推送，测试版 2.2.3」）。见 §二 2.2.3 ①。
 
 - **595**：**日志页「时间流 / 原始日志」挪到顶栏右上角轨道卡** —— 正文里的通栏分段控件删除，双档改住顶栏右上角（整块灰底轨道 + 滑动白胶囊 + 图标牌；32dp 高、命中区 48dp、宽度跟内容走不挤标题卡）。`versionName` 2.2.1 → **2.2.2**（用户裁决「测试版本号校准为 2.2.2」）。见 §二 2.2.2 ①。
 

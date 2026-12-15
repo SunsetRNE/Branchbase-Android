@@ -22,6 +22,8 @@ package com.branchbase.messages.model
  *
  * 折叠后的代表行：`title` 换成汇总文案（`Build workflow 连续失败 · main`），`fold.count` 给出条数，
  * `fold.runs` 保留每一次的原始标题与时间 —— 展开后逐条可读，信息一条不丢。
+ *
+ * 它只服务于三种分组模式；平铺模式不折（见 [rowsForLayout]）。
  */
 fun collapseCiRuns(list: List<Notification>): List<Notification> {
     val out = ArrayList<Notification>(list.size)
@@ -57,6 +59,18 @@ fun collapseCiRuns(list: List<Notification>): List<Notification> {
     }
     return out
 }
+
+/**
+ * 渲染行按显示模式收口（纯函数，钉子见 `NotificationCiFoldTest`）：
+ *
+ * - **平铺 = 完全平铺**：一条通知一行，不折、没有「×N / 连续失败 / 展开其余 N 次」。
+ *   用户选了「每条通知独立展示」，列表里却还留着一张折起来的卡加一枚「收起」，那就不是平铺。
+ * - 其余三种模式（按仓库分组 / 按主题合并 / 两级折叠）才折 —— 它们的卖点本来就是「把相关的收成一组」。
+ *
+ * 输入需已按时间倒序（[collapseCiRuns] 的前提）。平铺时原样返回，不复制、不改一个字段。
+ */
+fun rowsForLayout(list: List<Notification>, layout: NotifLayout): List<Notification> =
+    if (layout == NotifLayout.FLAT) list else collapseCiRuns(list)
 
 /**
  * 这一条能不能参与折叠：reason 必须是 `ci_activity`，且标题能解析出工作流名与分支。

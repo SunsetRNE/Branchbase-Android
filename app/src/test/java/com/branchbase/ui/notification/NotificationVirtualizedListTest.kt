@@ -81,7 +81,9 @@ class NotificationVirtualizedListTest {
         }
         // 下游 derived 依赖上游 derived 对象：上游重建后下游也要重建
         assertTrue(source.contains("val dimensionedState = remember(categoryBaseState)"))
-        assertTrue(source.contains("val rowsState = remember(dimensionedState)"))
+        // rowsState 另把 layout 记成 key（596）：它是普通参数、derivedStateOf 不跟踪，
+        // 在抽屉里切「平铺」后不重建的话列表还是折叠的
+        assertTrue(source.contains("val rowsState = remember(dimensionedState, layout)"))
         assertTrue(source.contains("val listRowsState = remember(rowsState)"))
         assertTrue(source.contains("val listRowIdsState = remember(listRowsState)"))
         assertTrue(source.contains("val focusCountBaseState = remember(categoryBaseState)"))

@@ -111,6 +111,7 @@ import com.branchbase.messages.model.parseCheckSuiteTitle
 import com.branchbase.messages.model.parseNotifications
 import com.branchbase.messages.model.parseSearchItems
 import com.branchbase.messages.model.resolveTarget
+import com.branchbase.messages.model.rowsForLayout
 import com.branchbase.messages.model.searchQuery
 import com.branchbase.messages.model.source
 import com.branchbase.messages.mutation.NotifMutation
@@ -474,14 +475,19 @@ fun NotificationScreen(
     val dimensioned = dimensionedState.value
 
     /**
-     * 渲染用的行：排序后再把「同一仓库 + 同一工作流 + 同一分支 + 同一天」的**相邻** CI 通知
-     * 折成一行（见 [collapseCiRuns]）。
+     * 渲染用的行：排序后按显示模式收口（[rowsForLayout]）—— 三种分组模式把「同一仓库 + 同一工作流 +
+     * 同一分支 + 同一天」的**相邻** CI 通知折成一行（[collapseCiRuns]）；**平铺模式完全平铺**，
+     * 一条通知一行，不折。
+     *
+     * ⚠️ `layout` 必须进 `remember` 的 key：它是普通参数（不是 State），`derivedStateOf` 不会跟踪它；
+     *    只按 `dimensionedState` 记的话，在抽屉里从「按仓库分组」切到「平铺」后这个 derived 仍是
+     *    旧闭包，列表还是折叠的 —— 用户看到的就是「选了平铺，列表没变」。
      *
      * ⚠️ 位置有要求：必须在 [markReadRemote] / [runBulk] 这些函数**之前**声明 ——
      * 它们要读 [rows]（折叠行代表 N 条，写远端必须打散），而局部变量不能被前向引用。
      */
-    val rowsState = remember(dimensionedState) {
-        derivedStateOf { collapseCiRuns(sortedNotifications(dimensionedState.value, sort, prMeta)) }
+    val rowsState = remember(dimensionedState, layout) {
+        derivedStateOf { rowsForLayout(sortedNotifications(dimensionedState.value, sort, prMeta), layout) }
     }
     val rows = rowsState.value
 
@@ -520,6 +526,8 @@ fun NotificationScreen(
      *
      * 默认收起：这一屏的噪点正是「8 条一模一样的行」，默认铺开等于没折。
      * 展开态是**一次浏览动作**，不是用户设置，因此不进 [NotifReadStore] 那类持久层。
+     *
+     * 平铺模式下没有折叠行（见 [rowsForLayout]），这份状态用不上；切回分组模式时它仍在。
      */
     var foldExpanded by remember { mutableStateOf(setOf<String>()) }
 
