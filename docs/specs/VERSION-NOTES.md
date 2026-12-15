@@ -323,6 +323,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    文案：新增 `label_update_version_code` / `label_update_published_at`，10 种语言同批补齐（`check-i18n.py --min-coverage 100` 通过）。
    验证：`:app:testStandardDebugUnitTest` 1764 条 0 失败 1 skipped。
 
+⑭ **更新弹窗：提交链接不再漏出原文**（2026-12-16，versionCode 614）：
+   `versionCode` 613 → 614。
+   为什么：真机验收里提交列表每一条都显示成「[bda1dca](https://…)」这样的原文（用户指出「似乎是弹窗本身的渲染缺陷」）。
+   原因：发布页生成器给提交哈希加了反引号（`` [`哈希`](提交页) ``），而 `MarkdownBody` 把反引号之间的内容一律当代码、整段不再解析，链接因此漏成原文。
+   改法：`UpdateNotes.plainLinkLabels` 在渲染前把链接文字里的反引号去掉；`changelogSection` 的三条返回路径都过这一道。
+   钉子：`UpdateNotesTest` 补「链接文字里的反引号去掉」「普通链接与代码段不动」。
+   验证：`:app:testStandardDebugUnitTest` 更新相关用例通过。
+   未做：`MarkdownBody` 本身仍不认表格、`<details>` 与链接文字里的行内代码（Issue 评论等处共用，改动面大，另行处理）。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -3964,7 +3973,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：613 → 424）
+## 三、`versionCode` 流水（当前：614 → 424）
+
+- **614**：**更新弹窗提交链接不漏原文** —— 提交列表每条显示成「[bda1dca](https://…)」原文：发布页给哈希加了反引号，渲染器把反引号之间的内容当代码、整段不再解析；渲染前去掉链接文字里的反引号。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑭。
 
 - **613**：**更新弹窗补工程码与发布时间** —— 612 真机验收里弹窗标题只写「发现新版本 2.2.7」，Beta 包每次提交都叫 2.2.7，分不清新旧；标题下加工程码「当前 → 新」与发布时间，正文只留发布说明的提交列表一节。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑬。
 

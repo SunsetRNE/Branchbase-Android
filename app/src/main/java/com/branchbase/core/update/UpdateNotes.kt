@@ -22,13 +22,26 @@ fun changelogSection(notes: String): String {
         (from until lines.size).firstOrNull { match(lines[it]) } ?: -1
 
     val heading = firstFrom(0) { it.trim() in CHANGELOG_HEADINGS }
-    if (heading < 0) return notes.trim()
+    if (heading < 0) return plainLinkLabels(notes.trim())
     // 标题下面还有一句「每条都链接到完整提交正文」的引言，从第一条列表项开始取。
     val from = firstFrom(heading + 1) { it.trimStart().startsWith("- ") || it.trimStart().startsWith("* ") }
-    if (from < 0) return notes.trim()
+    if (from < 0) return plainLinkLabels(notes.trim())
     val tail = firstFrom(from + 1) { it.trim() in CHANGELOG_TAIL_HEADINGS }
     val to = if (tail < 0) lines.size else tail
-    return lines.subList(from, to).joinToString("\n").trim()
+    return plainLinkLabels(lines.subList(from, to).joinToString("\n").trim())
+}
+
+private val LINK_WITH_CODE_LABEL = Regex("\\[((?:[^]\\n]|`[^`\\n]*`)*)]\\(([^)\\s]+)\\)")
+
+/**
+ * 链接文字里的行内代码去掉反引号。
+ *
+ * 渲染器（`MarkdownBody`）把反引号之间的内容一律当代码、整段不再解析，于是 `` [`hash`](url) ``
+ * 会漏成「[hash](url)」的原文。提交列表每一条都是这个形状（发布页生成器给哈希加了反引号）。
+ */
+fun plainLinkLabels(markdown: String): String = LINK_WITH_CODE_LABEL.replace(markdown) { m ->
+    val label = m.groupValues[1]
+    if ('`' !in label) m.value else "[${label.replace("`", "")}](${m.groupValues[2]})"
 }
 
 private val PUBLISHED_AT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")

@@ -246,6 +246,7 @@ fun decide(feed: UpdateFeed?, local: UpdateLocal, nowMs: Long, manual: Boolean =
 
 - 标题「发现新版本 2.2.8」，下面两行小字：工程码「当前 → 新」与新版本的发布时间（设备时区，取 `releases[…].publishedAt`）—— 同一个版本号底下有好几个构建，只写版本号分不清新旧（2026-12-16 真机验收，用户裁决）。
 - 正文取 `releases[轨道.release].notes.<语言>` 里的**提交列表**一节（`### 代码提交描述引用` / `### Commit description references` 之后、贡献者之前），用 `MarkdownBody` 渲染，限高可滚；找不到这一节就整段原样显示。清单里的 `notes` 仍是发布页正文的一整区，弹窗不显示开头的说明与渠道表（渲染器不认表格）。
+- 提交列表的链接文字带反引号（`` [`哈希`](提交页) ``），`MarkdownBody` 把反引号之间的内容一律当代码、整段不再解析，链接会漏成原文；渲染前先去掉链接文字里的反引号（`plainLinkLabels`）。`MarkdownBody` 本身不认表格、`<details>` 与链接文字里的行内代码，Issue 评论等处共用，另行处理。
 - 「稍后」记下这个版本码，同一版本不再弹。
 - 「立即更新」→ §6。
 - 「查看完整说明」→ 系统浏览器打开 `releases[轨道.release].url`。

@@ -6,10 +6,11 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * 弹窗正文取「提交列表」与发布时间格式化的钉子（规格 §5.1）。
+ * 弹窗正文取「提交列表」、链接文字规整与发布时间格式化的钉子（规格 §5.1）。
  */
 class UpdateNotesTest {
 
+    // 提交列表每一条都是「[`哈希`](提交页) 标题」的形状：哈希带反引号，渲染器会漏成原文。
     private val notes = """
         > 上面的英文区与这里的中文区各自完整；中文是权威正文，两边由同一份数据生成。
 
@@ -35,8 +36,8 @@ class UpdateNotesTest {
         - @SunsetRNE —— 2 个提交
     """.trimIndent()
 
-    private val list = "- [`6f56648`](https://example.com/commit/6f56648) chore(update): 实验性测试更新\n" +
-        "- [`cd4ff23`](https://example.com/commit/cd4ff23) feat(update): 更新清单 App 侧"
+    private val list = "- [6f56648](https://example.com/commit/6f56648) chore(update): 实验性测试更新\n" +
+        "- [cd4ff23](https://example.com/commit/cd4ff23) feat(update): 更新清单 App 侧"
 
     @Test
     fun `只留提交列表一节`() {
@@ -58,7 +59,7 @@ class UpdateNotesTest {
 
             - @SunsetRNE — 1 commit
         """.trimIndent()
-        assertEquals("- [`6f56648`](https://example.com/commit/6f56648) chore(update): test build", changelogSection(en))
+        assertEquals("- [6f56648](https://example.com/commit/6f56648) chore(update): test build", changelogSection(en))
     }
 
     @Test
@@ -78,6 +79,24 @@ class UpdateNotesTest {
     fun `标题下面没有列表项时整段原样返回`() {
         val empty = "### 代码提交描述引用\n\n（本次没有提交）"
         assertEquals(empty, changelogSection(empty))
+    }
+
+    @Test
+    fun `链接文字里的反引号去掉`() {
+        assertEquals(
+            "- [bda1dca](https://example.com/commit/bda1dca) fix(update): 更新弹窗\n" +
+                "- **完整对比**：[v1 → v2](https://example.com/compare)",
+            plainLinkLabels(
+                "- [`bda1dca`](https://example.com/commit/bda1dca) fix(update): 更新弹窗\n" +
+                    "- **完整对比**：[`v1` → `v2`](https://example.com/compare)",
+            ),
+        )
+    }
+
+    @Test
+    fun `普通链接与代码段不动`() {
+        val raw = "见 [说明](https://example.com/a) 与 `code` 和 [README](https://example.com/r)"
+        assertEquals(raw, plainLinkLabels(raw))
     }
 
     @Test
