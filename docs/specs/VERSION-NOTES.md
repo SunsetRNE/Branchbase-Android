@@ -524,6 +524,14 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:editor:testDebugUnitTest` 54 条 0 失败；`assembleStandardDebug` 通过。**真机未验**。
    未做：高亮挂上 / 失败没有写进 logcat，失败路径在真机上仍然静默（这次是靠后台录 logcat 才看到那条警告）。
 
+㉝ **纯文本视图也带语法高亮**（2026-12-16，versionCode 633，用户裁决「纯文本模式要不要也带语法高亮？…」「要，只读和编辑都带」）：
+   `versionCode` 632 → 633。
+   为什么：632 之后代码视图有颜色了，纯文本视图没有 —— 它走的是另一个纯阅读组件（`FileViewerPlainBody`，按行懒加载的 `Text`），从来不接高亮；`highlightOn` 此前写死「只有代码视图」。
+   改法：`highlightOn` 改成「不是 Markdown 预览」；编辑态纯文本本来就在编辑器里，直接放行。只读纯文本在「有语种可高亮、无行锚点、正文放得进编辑器」时改走编辑器（`EditorAppearance.PLAIN`：比例字体、自动换行、无行号），左右 16dp 与底部留白沿用原来那份正文的；没有语种可高亮的文件仍是原来的纯阅读列表。Markdown 预览是渲染后的网页，不高亮。
+   代价：只读纯文本换成编辑器后，607 的**悬挂缩进**（列表项 / 引用的续行缩进到标记之后）没有了 —— Sora 没有这个能力；滚动与选字行为也跟着换成编辑器的。
+   钉子：`HighlightWiringTest` 的两条源码钉子跟着改（「只有代码视图高亮」→「代码与纯文本高亮，Markdown 预览不高亮」；只读编辑器那条的判据带上纯文本）。
+   验证：`:app:testStandardDebugUnitTest` 1809 条 0 失败 0 错误 1 跳过；`assembleStandardDebug` 通过。**真机未验**。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -4165,7 +4173,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：632 → 424）
+## 三、`versionCode` 流水（当前：633 → 424）
+
+- **633**：**纯文本视图也带语法高亮** —— 纯文本此前走的是另一个纯阅读组件、从不接高亮；`highlightOn` 改成「不是 Markdown 预览」，编辑态纯文本直接放行，只读纯文本在有语种可高亮时改走编辑器的纯文本排版（没有语种的仍是原列表），`HighlightWiringTest` 两条钉子跟着改。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉝。
 
 - **632**：**分析器首行的空状态不再被非空检查拦下 —— 真机「一直没颜色」的根因** —— `SafeTextMateAnalyzer.tokenizeLine` 把 `state` 声明成非空，而 Sora 的首行就是 `null`：Kotlin 的非空检查抛在 `try` 之外，分析线程被 Sora 兜住只打一条警告，样式一个都出不来（603 起）；改成可空，`EditorHighlightPipelineTest` 补 1 例真跑分析器的钉子。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉜。
 

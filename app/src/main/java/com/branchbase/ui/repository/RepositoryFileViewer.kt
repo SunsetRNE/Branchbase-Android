@@ -181,12 +181,14 @@ fun FileViewerScreen(
         )
     }
     /**
-     * 语法高亮（603 / 629）：只有代码视图高亮。扩展名认不出来、用户没勾这个语种、
-     * 或它本次运行出过错 → 不高亮，仍是灰底等宽的代码视图。
+     * 语法高亮（603 / 629 / 633）：代码与纯文本两种视图都高亮；Markdown 预览是渲染后的网页，不高亮。
+     * 扩展名认不出来、用户没勾这个语种、或它本次运行出过错 → 不高亮。
      * `.h` 这种两个语种都认的扩展名取第一个勾着的（见 [HighlightPrefs.languageFor]）。
      */
     val highlightLanguage = remember(path, HighlightPrefs.revision) { HighlightPrefs.languageFor(context, path) }
-    val highlightOn = viewMode == FileViewMode.CODE && highlightLanguage != null
+    val highlightOn = viewMode != FileViewMode.MARKDOWN && highlightLanguage != null
+    // 只读纯文本：有语种可高亮、且正文放得进编辑器时改走编辑器（633）；否则仍是原来那份纯阅读列表。
+    val plainUsesEditor = highlightLanguage != null && highlightLines == null && content.length <= SORA_READONLY_MAX_CHARS
     // 语法令牌的颜色只有一个真源：App 的 CodeSyntax（明暗 / 皮肤跟着走）
     val highlightColors = EditorHighlightColors(
         keyword = CodeSyntax.Keyword.toArgb(),
@@ -241,7 +243,8 @@ fun FileViewerScreen(
     /** 当前这一段最上面是第几行（切换 / 跳走时读一次）。 */
     fun currentAnchorLine(): Int = when (viewMode) {
         FileViewMode.CODE -> if (editing) editAnchor.firstVisibleLine else viewAnchor.firstVisibleLine
-        FileViewMode.PLAIN -> if (editing) editAnchor.firstVisibleLine else plainListState.firstVisibleItemIndex
+        FileViewMode.PLAIN ->
+            if (editing) editAnchor.firstVisibleLine else if (plainUsesEditor) viewAnchor.firstVisibleLine else plainListState.firstVisibleItemIndex
         FileViewMode.MARKDOWN ->
             if (previewScroll.maxValue > 0) {
                 FileViewAnchor.of(previewSource).lineAtFraction(previewScroll.value.toFloat() / previewScroll.maxValue)
@@ -1058,7 +1061,7 @@ fun FileViewerScreen(
             }
         } else if (ready && viewMode == FileViewMode.MARKDOWN) {
             markdownPreview(Modifier.weight(1f).fillMaxWidth())
-        } else if (ready && viewMode == FileViewMode.PLAIN) {
+        } else if (ready && viewMode == FileViewMode.PLAIN && !plainUsesEditor) {
             FileViewerPlainBody(
                 content = content,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -1068,17 +1071,25 @@ fun FileViewerScreen(
             LaunchedEffect(syncTick) {
                 if (syncTick > 0) plainListState.scrollToItem(anchorLine)
             }
-        } else if (ready && viewMode == FileViewMode.CODE && canUseSoraReadOnly) {
-            // 只读代码视图也用编辑器（决策 i）：查看与编辑同一套渲染，高亮只有一条路。
+        } else if (ready && (viewMode == FileViewMode.CODE || viewMode == FileViewMode.PLAIN) && canUseSoraReadOnly) {
+            // 只读代码视图与纯文本视图都用编辑器（决策 i；纯文本 633 起）：查看与编辑同一套渲染，高亮只有一条路。
             // 带行锚点打开（Sora 没有画行背景的公开接口）或正文太大（整篇进模型）时仍走下面的列表。
             BranchbaseCodeEditor(
                 text = content,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                // 纯文本沿用原来那份正文的留白：左右 16dp、底部给悬浮栏留位置
+                modifier = Modifier.weight(1f).fillMaxWidth().then(
+                    if (viewMode == FileViewMode.PLAIN) {
+                        Modifier.padding(horizontal = 16.dp).padding(bottom = bottomInset.calculateBottomPadding())
+                    } else {
+                        Modifier
+                    },
+                ),
                 readOnly = true,
                 darkTheme = LocalIsDarkTheme.current,
                 backgroundColor = editorSurface.toArgb(),
                 // 只读没有输入，文本变了就该整段回灌：拿内容的哈希当版本号（内容变了哈希就变）
                 textRevision = content.hashCode(),
+                appearance = if (viewMode == FileViewMode.PLAIN) EditorAppearance.PLAIN else EditorAppearance.CODE,
                 language = highlightLanguage.takeIf { highlightOn },
                 highlightColors = highlightColors,
                 onHighlightAttached = onHighlightAttached,

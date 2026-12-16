@@ -69,15 +69,20 @@ class HighlightWiringTest {
     }
 
     @Test
-    fun `只有代码视图高亮`() {
+    fun `代码与纯文本高亮，Markdown 预览不高亮`() {
         val text = source(viewer)
         assertTrue(
-            "高亮只给代码视图（纯文本与 Markdown 预览不高亮）",
-            Regex("""val highlightOn = viewMode == FileViewMode\.CODE && highlightLanguage != null""").containsMatchIn(text),
+            "高亮给代码与纯文本两种视图；Markdown 预览是渲染后的网页，不高亮（633 起纯文本也高亮）",
+            Regex("""val highlightOn = viewMode != FileViewMode\.MARKDOWN && highlightLanguage != null""").containsMatchIn(text),
         )
         assertTrue(
             "语种按路径经 HighlightPrefs 定（冲突的扩展名取第一个勾着的，629）",
             Regex("""HighlightPrefs\.languageFor\(context, path\)""").containsMatchIn(text),
+        )
+        assertTrue(
+            "只读纯文本有语种时改走编辑器（633），没有语种时仍是纯阅读列表",
+            Regex("""val plainUsesEditor = highlightLanguage != null""").containsMatchIn(text) &&
+                Regex("""viewMode == FileViewMode\.PLAIN && !plainUsesEditor""").containsMatchIn(text),
         )
         assertTrue(
             "语法令牌的颜色取自 CodeSyntax",
@@ -90,8 +95,9 @@ class HighlightWiringTest {
     fun `只读代码视图也走编辑器`() {
         val text = source(viewer)
         assertTrue(
-            "查看态的代码视图应交给编辑器（决策 i）",
-            Regex("""ready && viewMode == FileViewMode\.CODE && canUseSoraReadOnly""").containsMatchIn(text),
+            "查看态的代码视图应交给编辑器（决策 i；633 起纯文本视图也是）",
+            Regex("""ready && \(viewMode == FileViewMode\.CODE \|\| viewMode == FileViewMode\.PLAIN\) && canUseSoraReadOnly""")
+                .containsMatchIn(text),
         )
         assertTrue(
             "带行锚点或正文过大时仍走原列表",
