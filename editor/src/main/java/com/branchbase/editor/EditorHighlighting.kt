@@ -330,6 +330,11 @@ internal object EditorThemeRegistry {
  *
  * 这里把三条会跑进 tm4e 的路都包上 `catch (Throwable)`：出错即回调（调用方把该语种降级为
  * 无高亮），本次编辑器里后续的行直接给空结果，不再重试同一段坏输入。
+ *
+ * ⚠️ 覆写 Sora 的方法时，参数只要 Sora 可能传 `null`，就必须声明成可空：Kotlin 把非空检查插在方法
+ * **最前面**，那一下抛在 `try` 之外，这里兜不住。`tokenizeLine` 的 `state` 正是这样 —— Sora 的
+ * `getInitialState()` 返回 `null`，第一行是带着空状态进来的；声明成非空时，每挂一次高亮分析线程就抛
+ * `NullPointerException`（Sora 自己兜住，只打一条 `AsyncAnalysis` 警告），样式永远出不来（真机根因，632）。
  */
 internal class SafeTextMateAnalyzer(
     language: TextMateLanguage,
@@ -347,7 +352,8 @@ internal class SafeTextMateAnalyzer(
         onFailure(t)
     }
 
-    override fun tokenizeLine(text: CharSequence, state: MyState, line: Int): LineTokenizeResult<MyState, Span> {
+    /** `state` 必须可空：Sora 的第一行就是带着 `null` 进来的（见类注释）。 */
+    override fun tokenizeLine(text: CharSequence, state: MyState?, line: Int): LineTokenizeResult<MyState, Span> {
         if (!degraded) {
             try {
                 return super.tokenizeLine(text, state, line)
@@ -355,7 +361,12 @@ internal class SafeTextMateAnalyzer(
                 fail(t)
             }
         }
-        return LineTokenizeResult<MyState, Span>(state, emptyList(), emptyList())
+        // 降级：空 span，状态原样带回。Sora 那边结果里的状态要非空，空的给一个不带标识符的占位。
+        return LineTokenizeResult<MyState, Span>(
+            state ?: MyState(null, null, 0, emptyList()),
+            emptyList(),
+            emptyList(),
+        )
     }
 
     override fun computeBlocks(

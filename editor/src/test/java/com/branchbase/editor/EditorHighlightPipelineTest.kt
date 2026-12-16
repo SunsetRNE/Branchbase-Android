@@ -1,6 +1,10 @@
 package com.branchbase.editor
 
+import io.github.rosemoe.sora.lang.analysis.IncrementalAnalyzeManager
+import io.github.rosemoe.sora.lang.styling.Span
+import io.github.rosemoe.sora.langs.textmate.MyState
 import io.github.rosemoe.sora.langs.textmate.registry.GrammarRegistry
+import io.github.rosemoe.sora.text.ContentLine
 import io.github.rosemoe.sora.langs.textmate.registry.ThemeRegistry
 import io.github.rosemoe.sora.langs.textmate.registry.model.GrammarDefinition
 import io.github.rosemoe.sora.langs.textmate.registry.model.ThemeModel
@@ -256,5 +260,30 @@ class EditorHighlightPipelineTest {
         assertEquals("登记的监听者", 1, themes.added)
         language.destroy()
         assertEquals("销毁时摘掉的监听者", 1, themes.removed)
+    }
+
+    // ───────────────── 分析器真跑（632） ─────────────────
+
+    @Test
+    fun `分析器从空状态开始逐行分词，每行都出带颜色的 span`() {
+        val grammar = load(EditorLanguage.KOTLIN)
+        val model = EditorHighlighting.prepare(grammar, colors, dark = false)
+        val language = SafeTextMateLanguage(grammar.grammar, grammar.registry, EditorThemeRegistry.registry()) {}
+        // 经基类调用：基类的 state 是平台类型，传 null 编译得过；覆写里声明成非空的话这里当场抛 NPE
+        val analyzer = language.getAnalyzeManager() as IncrementalAnalyzeManager<MyState, Span>
+        // Sora 的 getInitialState() 返回 null：第一行就是带着空状态进来的
+        var state: MyState? = null
+        val spans = mutableListOf<Span>()
+        listOf("fun main() {", "    val answer = 42 // 注释", "}").forEachIndexed { i, line ->
+            // Sora 的分析循环喂进来的是它自己的行对象（ContentLine），不是 String
+            val result = analyzer.tokenizeLine(ContentLine(line), state, i)
+            state = result.state
+            spans += result.spans ?: analyzer.generateSpansForLine(result)
+        }
+        assertTrue("三行都应分出 span", spans.isNotEmpty())
+        // span 里带的是主题色号（前景色 id = 主题色号 + 255），不是颜色值
+        val first = spans.first { it.column == 0 }
+        assertEquals("fun 是关键字", "#CF222E", model.theme.getColor(first.foregroundColorId - 255))
+        assertTrue("数字也带着色号", spans.any { it.foregroundColorId >= 256 })
     }
 }
