@@ -1076,13 +1076,11 @@ fun FileViewerScreen(
             // 带行锚点打开（Sora 没有画行背景的公开接口）或正文太大（整篇进模型）时仍走下面的列表。
             BranchbaseCodeEditor(
                 text = content,
-                // 纯文本沿用原来那份正文的留白：左右 16dp、底部给悬浮栏留位置
+                // 纯文本只留左右 16dp 的正文边距，**底部不留白**（634）：
+                // 底部留白等于把编辑器压短，露出来的那一截是页面底色 —— 看着就是一块白块，
+                // 压在最后一行上还会把字切掉半截。代码视图一直是铺到底的，这里跟它一致。
                 modifier = Modifier.weight(1f).fillMaxWidth().then(
-                    if (viewMode == FileViewMode.PLAIN) {
-                        Modifier.padding(horizontal = 16.dp).padding(bottom = bottomInset.calculateBottomPadding())
-                    } else {
-                        Modifier
-                    },
+                    if (viewMode == FileViewMode.PLAIN) Modifier.padding(horizontal = 16.dp) else Modifier,
                 ),
                 readOnly = true,
                 darkTheme = LocalIsDarkTheme.current,

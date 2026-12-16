@@ -4,6 +4,7 @@ import com.branchbase.editor.EditorHighlightStage
 import com.branchbase.editor.EditorLanguage
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -103,6 +104,20 @@ class HighlightWiringTest {
             "带行锚点或正文过大时仍走原列表",
             Regex("""val canUseSoraReadOnly = highlightLines == null && content\.length <= SORA_READONLY_MAX_CHARS""")
                 .containsMatchIn(text),
+        )
+    }
+
+    @Test
+    fun `只读纯文本编辑器铺到底部，不留白`() {
+        val text = source(viewer)
+        assertTrue(
+            "纯文本仍留左右 16dp 的正文边距",
+            Regex("""if \(viewMode == FileViewMode\.PLAIN\) Modifier\.padding\(horizontal = 16\.dp\) else Modifier""")
+                .containsMatchIn(text),
+        )
+        assertFalse(
+            "只读编辑器不能带底部留白：留白把编辑器压短，底下露出一块页面底色（634）",
+            Regex("""BranchbaseCodeEditor\([\s\S]{0,400}?\.padding\(bottom = """).containsMatchIn(text),
         )
     }
 
