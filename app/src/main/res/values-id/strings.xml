@@ -2232,6 +2232,8 @@
     <string name="state_update_checking">Memeriksa…</string>
     <string name="state_update_up_to_date">Sudah terbaru</string>
     <string name="state_update_fetch_failed">Gagal mengambil</string>
+    <string name="label_check_events">Periksa peristiwa penting</string>
+    <string name="state_events_none">Tidak ada peristiwa penting</string>
     <string name="label_current_version">Versi saat ini</string>
     <string name="title_update_available">Pembaruan tersedia: %1$s</string>
     <string name="title_force_update">Pembaruan diperlukan</string>
@@ -2276,6 +2278,8 @@
     <string name="update_channel_updates_desc">Pengingat saat ada versi Beta baru</string>
     <string name="update_channel_events_name">Peristiwa penting</string>
     <string name="update_channel_events_desc">Notifikasi tentang peristiwa penting Branchbase</string>
+    <string name="update_channel_events_urgent_name">Peristiwa mendesak</string>
+    <string name="update_channel_events_urgent_desc">Notifikasi peristiwa penting yang mendesak dari Branchbase, ditampilkan sebagai banner</string>
     <!-- 批次 6：静默安装（规格 docs/specs/update-feed-design.md §6.1） -->
     <string name="label_update_silent_install">Instalasi senyap</string>
     <string name="note_update_silent_install">Pasang langsung melalui Shizuku / Stellar, tanpa penginstal sistem</string>

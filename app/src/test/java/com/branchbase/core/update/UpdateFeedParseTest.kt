@@ -102,6 +102,29 @@ class UpdateFeedParseTest {
         assertEquals(1, feed.events.size)
         assertEquals(isoMs("2026-12-20T10:00:00+08:00"), feed.events[0].atMs)
         assertNull(feed.events[0].untilMs)
+        // 缺 level = 普通事件
+        assertEquals(LEVEL_INFO, feed.events[0].level)
+        assertEquals(false, feed.events[0].isCritical)
+    }
+
+    @Test
+    fun `事件 level 缺省是 info_只认 critical`() {
+        val raw = """
+            {"builds":{},"events":[
+              {"id":"plain"},
+              {"id":"urgent","level":"critical"},
+              {"id":"null-level","level":null},
+              {"id":"blank","level":"  "},
+              {"id":"number","level":3},
+              {"id":"other","level":"maintenance"}
+            ]}
+        """.trimIndent()
+        val feed = UpdateFeedParser.parse(raw)!!
+        assertEquals(
+            listOf(LEVEL_INFO, LEVEL_CRITICAL, LEVEL_INFO, LEVEL_INFO, "3", "maintenance"),
+            feed.events.map { it.level },
+        )
+        assertEquals(listOf(false, true, false, false, false, false), feed.events.map { it.isCritical })
     }
 
     private fun isoMs(raw: String): Long = java.time.OffsetDateTime.parse(raw).toInstant().toEpochMilli()

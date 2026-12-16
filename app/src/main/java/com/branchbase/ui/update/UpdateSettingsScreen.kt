@@ -105,6 +105,7 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var showChannels by remember { mutableStateOf(false) }
     val manual by UpdateRuntime.manual.collectAsState()
+    val eventsManual by UpdateRuntime.eventsManual.collectAsState()
     val feed by UpdateRuntime.feed.collectAsState()
     val isStable = context.packageName == STABLE_APPLICATION_ID
 
@@ -178,6 +179,20 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
                             runCatching { notificationPermission.launch(NotificationPermission.PERMISSION) }
                         }
                     },
+                    divider = false,
+                )
+                // 事件有自己的检查入口（规格 §5.4）：只查事件，有就直接弹详情；「检查更新」不再弹事件。
+                ActionRow(
+                    icon = BranchbaseIcons.Filled.Sync,
+                    name = stringResource(R.string.label_check_events),
+                    // 反馈贴着操作发生（规范 settings-design.md §6.4）：结果就显示在这一行。
+                    hint = when (eventsManual) {
+                        UpdateRuntime.EventsManualState.CHECKING -> stringResource(R.string.state_update_checking)
+                        UpdateRuntime.EventsManualState.NONE -> stringResource(R.string.state_events_none)
+                        UpdateRuntime.EventsManualState.FAILED -> stringResource(R.string.state_update_fetch_failed)
+                        UpdateRuntime.EventsManualState.IDLE -> null
+                    },
+                    onClick = { UpdateRuntime.checkEventsNow(context) },
                     divider = false,
                 )
                 ChoiceRow(

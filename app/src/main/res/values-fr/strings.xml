@@ -2284,6 +2284,8 @@
     <string name="state_update_checking">Vérification…</string>
     <string name="state_update_up_to_date">À jour</string>
     <string name="state_update_fetch_failed">Échec de la récupération</string>
+    <string name="label_check_events">Rechercher des événements importants</string>
+    <string name="state_events_none">Aucun événement important</string>
     <string name="label_current_version">Version actuelle</string>
     <string name="title_update_available">Mise à jour disponible : %1$s</string>
     <string name="title_force_update">Mise à jour requise</string>
@@ -2328,6 +2330,8 @@
     <string name="update_channel_updates_desc">Alertes lors de la sortie d\'une nouvelle version Bêta</string>
     <string name="update_channel_events_name">Événements importants</string>
     <string name="update_channel_events_desc">Notifications sur les événements importants de Branchbase</string>
+    <string name="update_channel_events_urgent_name">Événements urgents</string>
+    <string name="update_channel_events_urgent_desc">Notifications des événements importants urgents de Branchbase, affichées en bannière</string>
     <!-- 批次 6：静默安装（规格 docs/specs/update-feed-design.md §6.1） -->
     <string name="label_update_silent_install">Installation silencieuse</string>
     <string name="note_update_silent_install">Installer directement via Shizuku / Stellar, sans le programme d\'installation du système</string>

@@ -2232,6 +2232,8 @@
     <string name="state_update_checking">檢查中…</string>
     <string name="state_update_up_to_date">已是最新版本</string>
     <string name="state_update_fetch_failed">取得失敗</string>
+    <string name="label_check_events">檢查重大事件</string>
+    <string name="state_events_none">暫無重大事件</string>
     <string name="label_current_version">目前版本</string>
     <string name="title_update_available">發現新版本 %1$s</string>
     <string name="title_force_update">需要更新</string>
@@ -2276,6 +2278,8 @@
     <string name="update_channel_updates_desc">測試版有新版本時提醒你</string>
     <string name="update_channel_events_name">重大事件</string>
     <string name="update_channel_events_desc">Branchbase 的重大事件通知</string>
+    <string name="update_channel_events_urgent_name">緊急事件</string>
+    <string name="update_channel_events_urgent_desc">Branchbase 的緊急重大事件通知，會以橫幅顯示</string>
     <!-- 批次 6：静默安装（规格 docs/specs/update-feed-design.md §6.1） -->
     <string name="label_update_silent_install">靜默安裝</string>
     <string name="note_update_silent_install">用 Shizuku / Stellar 直接安裝，不彈系統安裝器</string>

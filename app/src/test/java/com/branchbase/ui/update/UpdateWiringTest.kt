@@ -159,6 +159,44 @@ class UpdateWiringTest {
         assertTrue("结果贴着那一行显示", screen.contains("UpdateRuntime.manual.collectAsState()"))
         assertTrue("9 档间隔逐个列出", screen.contains("UpdateInterval.entries.forEach"))
         assertTrue("进主界面按间隔节流拉一次", source(host).contains("UpdateRuntime.refreshIfDue(context)"))
+        assertTrue("事件有独立的检查入口", screen.contains("UpdateRuntime.checkEventsNow(context)"))
+        assertTrue("事件检查的结论贴着那一行显示", screen.contains("UpdateRuntime.eventsManual.collectAsState()"))
+        assertTrue("离开页面时两行都清掉", source(runtime).contains("_eventsManual.value = EventsManualState.IDLE"))
+    }
+
+    @Test
+    fun `检查更新不推事件_事件只由自己的按钮与自动检查推`() {
+        val runtime = source(this.runtime)
+        assertTrue(
+            "「检查更新」不推事件",
+            runtime.contains("val events = if (manual) emptyList() else surfaces.filterIsInstance<UpdateSurface.EventPush>()") &&
+                runtime.contains("val toNotify = if (visible || manual) surfaces.filterNot { it is UpdateSurface.EventPush } else surfaces"),
+        )
+        assertTrue(
+            "事件检查用纯函数筛时间窗与包名",
+            runtime.contains("activeEvents(feed, BuildConfig.APPLICATION_ID, System.currentTimeMillis())"),
+        )
+    }
+
+    @Test
+    fun `紧急事件走 HIGH 渠道_普通事件走 DEFAULT`() {
+        val text = source(notifications)
+        assertTrue("紧急事件有自己的渠道", text.contains("""const val CHANNEL_EVENTS_URGENT = "branchbase_events_urgent""""))
+        assertTrue(
+            "紧急渠道是 HIGH",
+            Regex("""CHANNEL_EVENTS_URGENT,\s*context\.getString\(R\.string\.update_channel_events_urgent_name\),\s*NotificationManager\.IMPORTANCE_HIGH""")
+                .containsMatchIn(text),
+        )
+        assertTrue(
+            "普通渠道仍是 DEFAULT",
+            Regex("""CHANNEL_EVENTS,\s*context\.getString\(R\.string\.update_channel_events_name\),\s*NotificationManager\.IMPORTANCE_DEFAULT""")
+                .containsMatchIn(text),
+        )
+        assertTrue(
+            "按 level 选渠道",
+            text.contains("if (surface.item.isCritical) CHANNEL_EVENTS_URGENT else CHANNEL_EVENTS"),
+        )
+        assertTrue("API 26 以下用单条优先级兜底", text.contains("NotificationCompat.PRIORITY_HIGH"))
     }
 
     @Test
@@ -215,7 +253,7 @@ class UpdateWiringTest {
     fun `事件前台直接弹详情_后台才发通知`() {
         val runtime = source(this.runtime)
         // 两句各钉各的，再钉先后：前台的事件先从通知名单里剔掉，再排进详情队列。
-        val excludeAt = runtime.indexOf("val toNotify = if (visible) surfaces.filterNot { it is UpdateSurface.EventPush } else surfaces")
+        val excludeAt = runtime.indexOf("val toNotify = if (visible || manual) surfaces.filterNot { it is UpdateSurface.EventPush } else surfaces")
         val queueAt = runtime.indexOf("if (visible) events.forEach { queueEvent(it.item) }")
         assertTrue("前台的事件不进通知", excludeAt >= 0)
         assertTrue("前台的事件排进详情队列", queueAt > excludeAt)

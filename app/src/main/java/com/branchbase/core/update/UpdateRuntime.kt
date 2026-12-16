@@ -1,6 +1,7 @@
 package com.branchbase.core.update
 
 import android.content.Context
+import com.branchbase.BuildConfig
 import com.branchbase.R
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.update.UpdateNotifications
@@ -25,6 +26,9 @@ object UpdateRuntime {
     /** 手动检查的进行态与结果（贴着「检查更新」那一行显示）。 */
     enum class ManualState { IDLE, CHECKING, UP_TO_DATE, FAILED }
 
+    /** 手动「检查重大事件」的进行态与结果（贴着那一行显示）；有事件时直接弹详情，这一行不留结论。 */
+    enum class EventsManualState { IDLE, CHECKING, NONE, FAILED }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _surfaces = MutableStateFlow<List<UpdateSurface>>(emptyList())
@@ -39,6 +43,9 @@ object UpdateRuntime {
 
     private val _manual = MutableStateFlow(ManualState.IDLE)
     val manual: StateFlow<ManualState> = _manual.asStateFlow()
+
+    private val _eventsManual = MutableStateFlow(EventsManualState.IDLE)
+    val eventsManual: StateFlow<EventsManualState> = _eventsManual.asStateFlow()
 
     private val _openedEvents = MutableStateFlow<List<UpdateEvent>>(emptyList())
 
@@ -99,11 +106,37 @@ object UpdateRuntime {
         }
     }
 
-    /** 「检查更新」：忽略间隔、忽略追更开关。 */
+    /** 「检查更新」：忽略间隔、忽略追更开关；只管更新，事件有独立的按钮（[checkEventsNow]）。 */
     fun checkNow(context: Context) {
         if (_manual.value == ManualState.CHECKING) return
         _manual.value = ManualState.CHECKING
         scope.launch { apply(context, UpdateStore.fetch(context), manual = true) }
+    }
+
+    /**
+     * 「检查重大事件」：只查事件，忽略间隔、追更与事件推送开关、「已推过」登记 —— 用户点了就要看到。
+     *
+     * 有事件就直接弹详情（按钮在前台，弹窗也在前台）；没有就那一行提示「暂无重大事件」，拉不到提示「获取失败」。
+     * 详情真的画出来时照常记「已推过」（[markEventShown]），之后后台不再为它发通知。
+     */
+    fun checkEventsNow(context: Context) {
+        if (_eventsManual.value == EventsManualState.CHECKING) return
+        _eventsManual.value = EventsManualState.CHECKING
+        scope.launch {
+            val feed = when (val result = UpdateStore.fetch(context)) {
+                is UpdateStore.FetchResult.Updated -> result.feed
+                UpdateStore.FetchResult.NotModified -> withContext(Dispatchers.IO) { UpdateStore.cached(context) }
+                is UpdateStore.FetchResult.Failed -> null
+            }
+            if (feed != null) _feed.value = feed
+            val events = activeEvents(feed, BuildConfig.APPLICATION_ID, System.currentTimeMillis())
+            events.forEach(::queueEvent)
+            _eventsManual.value = when {
+                feed == null -> EventsManualState.FAILED
+                events.isEmpty() -> EventsManualState.NONE
+                else -> EventsManualState.IDLE
+            }
+        }
     }
 
     /** 后台周期任务（规格 §7）：拉清单 → 判定 → 发通知 → 记「已推过」。后台不自动下载。 */
@@ -160,9 +193,10 @@ object UpdateRuntime {
         _openedEvents.update { withQueuedEvent(it, event) }
     }
 
-    /** 离开设置页时清掉上次手动检查的结论：回来时那一行应该是干净的。 */
+    /** 离开设置页时清掉上次手动检查的结论：回来时那两行应该是干净的。 */
     fun resetManual() {
         _manual.value = ManualState.IDLE
+        _eventsManual.value = EventsManualState.IDLE
     }
 
     /** 自动更新（规格 §6.6）：判定出本包更新就直接下载，不弹窗；同一个构建只发起一次。 */
@@ -204,9 +238,10 @@ object UpdateRuntime {
         // 重大事件按「看不看得见界面」分流（规格 §5.3）：前台直接弹详情，后台才发通知。
         // 前台排进队列的不发通知，也不急着记「已推过」—— 真的画出来时才记（[markEventShown]），
         // 没画出来（进程被杀）的事件下次拉取还会再出。
+        // 「检查更新」只管更新：事件有独立的按钮（[checkEventsNow]），自动检查与后台才推事件。
         val visible = foreground
-        val events = surfaces.filterIsInstance<UpdateSurface.EventPush>()
-        val toNotify = if (visible) surfaces.filterNot { it is UpdateSurface.EventPush } else surfaces
+        val events = if (manual) emptyList() else surfaces.filterIsInstance<UpdateSurface.EventPush>()
+        val toNotify = if (visible || manual) surfaces.filterNot { it is UpdateSurface.EventPush } else surfaces
         val posted = UpdateNotifications.push(context, toNotify)
         UpdateStore.markPushed(context, posted)
         if (visible) events.forEach { queueEvent(it.item) }

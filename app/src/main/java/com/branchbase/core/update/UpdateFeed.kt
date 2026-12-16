@@ -115,6 +115,8 @@ object UpdateFeedParser {
                 untilMs = item.time("until"),
                 packages = item.packages(),
                 url = item.string("url").takeIf { it.isNotEmpty() },
+                // 缺字段 / null / 空串都按普通事件；别的值（包括数字）原样留着，只认 critical。
+                level = item.string("level").ifEmpty { LEVEL_INFO },
             )
         }
     }

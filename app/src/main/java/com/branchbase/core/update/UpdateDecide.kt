@@ -122,13 +122,8 @@ fun decide(
 
     // ⑤ 事件：到点、没过期、没推过，且用户开着追更与事件推送（「追更」关掉后不推事件）。
     if (local.follow && local.eventsPush) {
-        out += feed?.events.orEmpty()
-            .filter {
-                it.targets(local.applicationId) &&
-                    (it.atMs?.let { at -> at <= nowMs } == true) &&
-                    (it.untilMs == null || nowMs <= it.untilMs) &&
-                    it.id !in local.pushedEventIds
-            }
+        out += activeEvents(feed, local.applicationId, nowMs)
+            .filter { it.id !in local.pushedEventIds }
             .map(UpdateSurface::EventPush)
     }
 
@@ -179,6 +174,15 @@ fun pendingPushes(
 fun withQueuedEvent(queue: List<UpdateEvent>, event: UpdateEvent): List<UpdateEvent> =
     if (queue.any { it.id == event.id }) queue else queue + event
 
+/**
+ * 此刻到点、没过期、命中这个包的事件（规格 §4.4 第 5 条的时间窗部分）。
+ *
+ * 不看追更、事件推送开关与「已推过」—— 手动「检查重大事件」要的就是这份全集；
+ * 自动检查与后台推送在 [decide] 里再按那三样筛。
+ */
+fun activeEvents(feed: UpdateFeed?, applicationId: String, nowMs: Long): List<UpdateEvent> =
+    feed?.events.orEmpty().filter { it.targets(applicationId) && it.dueAt(nowMs) }
+
 private fun UpdateAnnouncement.targets(applicationId: String): Boolean =
     packages == null || applicationId in packages
 
@@ -187,3 +191,6 @@ private fun UpdateAnnouncement.activeAt(nowMs: Long): Boolean =
 
 private fun UpdateEvent.targets(applicationId: String): Boolean =
     packages == null || applicationId in packages
+
+private fun UpdateEvent.dueAt(nowMs: Long): Boolean =
+    (atMs?.let { at -> at <= nowMs } == true) && (untilMs == null || nowMs <= untilMs)

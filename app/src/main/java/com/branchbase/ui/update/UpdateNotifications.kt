@@ -13,13 +13,15 @@ import com.branchbase.R
 import com.branchbase.core.update.UpdateStore
 import com.branchbase.core.update.UpdateSurface
 import com.branchbase.core.update.feedText
+import com.branchbase.core.update.isCritical
 import com.branchbase.core.update.pendingPushes
 import com.branchbase.downloader.NotificationPermission
 
 /**
  * 更新相关的系统通知（规格 `docs/specs/update-feed-design.md` §5.3）。
  *
- * 两条渠道：`branchbase_updates`（测试版更新）、`branchbase_events`（重大事件）。
+ * 三条渠道：`branchbase_updates`（测试版更新）、`branchbase_events`（普通重大事件）、
+ * `branchbase_events_urgent`（紧急事件，HIGH，横幅弹出）。
  * 前台拉取（[com.branchbase.core.update.UpdateRuntime]）与后台周期任务
  * （[com.branchbase.core.update.UpdateWorker]）走的是同一个入口 [push]。
  *
@@ -35,6 +37,15 @@ object UpdateNotifications {
 
     const val CHANNEL_UPDATES = "branchbase_updates"
     const val CHANNEL_EVENTS = "branchbase_events"
+
+    /**
+     * 紧急事件（`level = critical`）的渠道：HIGH，横幅弹出。
+     *
+     * 渠道的重要度只在**首次创建**时定下，之后重建同名渠道改不了（系统只接受用户自己改）——
+     * 所以紧急事件另起一条渠道，而不是把 [CHANNEL_EVENTS] 抬上去：已装的包也能立刻生效，
+     * 用户在老渠道上的选择也不被动。
+     */
+    const val CHANNEL_EVENTS_URGENT = "branchbase_events_urgent"
 
     /** 点事件通知进 App 时带在启动 Intent 上的事件 id（`MainActivity` 读它，宿主画详情）。 */
     const val EXTRA_EVENT_ID = "com.branchbase.update.EVENT_ID"
@@ -70,7 +81,7 @@ object UpdateNotifications {
                 )
 
                 is UpdateSurface.EventPush -> Triple(
-                    CHANNEL_EVENTS,
+                    if (surface.item.isCritical) CHANNEL_EVENTS_URGENT else CHANNEL_EVENTS,
                     ID_EVENT_BASE + (surface.item.id.hashCode() and ID_EVENT_MASK),
                     event(context, surface, language),
                 )
@@ -103,6 +114,13 @@ object UpdateNotifications {
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply { description = context.getString(R.string.update_channel_events_desc) },
         )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_EVENTS_URGENT,
+                context.getString(R.string.update_channel_events_urgent_name),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { description = context.getString(R.string.update_channel_events_urgent_desc) },
+        )
     }
 
     /** 渠道被用户在系统设置里关掉（重要度 = 无）时 `notify` 会静默失败 —— 提前识别出来，算没发出去。 */
@@ -129,12 +147,16 @@ object UpdateNotifications {
     private fun event(context: Context, surface: UpdateSurface.EventPush, language: String): Notification {
         val item = surface.item
         val requestCode = ID_EVENT_BASE + (item.id.hashCode() and ID_EVENT_MASK)
-        val builder = builder(context, CHANNEL_EVENTS)
+        val builder = builder(context, if (item.isCritical) CHANNEL_EVENTS_URGENT else CHANNEL_EVENTS)
             .setContentTitle(feedText(item.titleZh, item.titleEn, language))
             .setContentText(feedText(item.bodyZh, item.bodyEn, language))
             .setStyle(NotificationCompat.BigTextStyle().bigText(feedText(item.bodyZh, item.bodyEn, language)))
             .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setContentIntent(launchIntent(context, eventId = item.id, requestCode = requestCode))
+        // API 26 以下没有渠道，重要度落在单条通知上：紧急事件同样要横幅弹出。
+        if (item.isCritical && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            builder.setPriority(NotificationCompat.PRIORITY_HIGH)
+        }
         // 清单里的外链不在应用内打开（规格 §3.4）：只交给系统浏览器，且只认 https。
         item.url?.takeIf { it.startsWith("https://") }?.let { url ->
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

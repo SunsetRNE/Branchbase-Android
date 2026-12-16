@@ -91,6 +91,12 @@ data class UpdateAnnouncement(
     val url: String?,
 )
 
+/** 事件的默认重要程度（清单里缺 `level` 时取它）。 */
+const val LEVEL_INFO = "info"
+
+/** 紧急事件：通知走 HIGH 渠道（横幅弹出），其余走 DEFAULT（规格 §3.2 / §5.3）。 */
+const val LEVEL_CRITICAL = "critical"
+
 data class UpdateEvent(
     val id: String,
     val titleZh: String,
@@ -103,7 +109,12 @@ data class UpdateEvent(
     val untilMs: Long?,
     val packages: List<String>?,
     val url: String?,
+    /** 重要程度；只认 [LEVEL_CRITICAL]，其余一律按普通事件。 */
+    val level: String = LEVEL_INFO,
 )
+
+/** 这条事件是不是紧急事件（通知要横幅弹出）。 */
+val UpdateEvent.isCritical: Boolean get() = level == LEVEL_CRITICAL
 
 data class UpdateFeed(
     val schema: Int,

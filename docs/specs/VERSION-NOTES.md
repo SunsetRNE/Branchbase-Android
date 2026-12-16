@@ -414,6 +414,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 全量 1803 条 0 失败 1 跳过。
    未做：真机验收（现有的测试事件已被推过，要一条新的测试事件或清掉 App 数据）。
 
+㉑ **事件 level 决定通知重要度 + 独立的「检查重大事件」**（2026-12-16，versionCode 621，用户裁决「重大事件抬到 HIGH，清单里给事件加 level，重大事件加独立检查更新按钮」）：
+   `versionCode` 620 → 621。
+   为什么：620 之后事件在前台直弹、后台发通知，但两条渠道都是 DEFAULT ——「重大」只体现在渠道名字上，紧急事件和「测试版有新版本」一样响、一样不横幅；而且没有单独查事件的入口，查更新时事件跟着一起弹。
+   level：清单 `events[].level` 加字段（缺省 `info`）；`critical` 走新渠道 `branchbase_events_urgent`（HIGH，横幅弹出），其余仍走 `branchbase_events`（DEFAULT）。
+   为什么另起渠道：渠道的重要度只在首次创建时定下，之后重建同名渠道改不了（系统只接受用户自己改），把老渠道抬到 HIGH 只对新装的用户生效。
+   API 26 以下没有渠道，紧急事件用单条通知的 `PRIORITY_HIGH` 兜底。
+   独立按钮：设置页在追更开着时多一行「检查重大事件」—— 只查事件（纯函数 `activeEvents`：到点、没过期、命中包名），忽略间隔、追更与事件推送开关、「已推过」登记；有事件直接弹详情，没有提示「暂无重大事件」，拉不到提示「获取失败」。「检查更新」不再弹事件；进主界面时的自动检查与后台周期任务照旧。
+   文案：新增 4 个键（紧急渠道名 / 描述 / 按钮名 / 「暂无重大事件」），10 种语言同批补齐（其余 8 种是机器草稿）。
+   钉子：`UpdateFeedParseTest` 补 `level` 解析；`UpdateDecideTest` 补 `activeEvents` 与 `level` 只认 `critical`；`UpdateWiringTest` 补「检查更新不推事件」「紧急事件走 HIGH 渠道」。
+   验证：`:app:testStandardDebugUnitTest` 全量 1808 条 0 失败 1 跳过；`check-i18n.py --min-coverage 100` 通过。
+   未做：真机验收（验 HIGH 横幅要一条没推过的事件或清掉 App 数据）；清单仓库的 README 与测试事件 `level` 另行提交。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -4055,7 +4067,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：620 → 424）
+## 三、`versionCode` 流水（当前：621 → 424）
+
+- **621**：**事件 level 决定通知重要度 + 独立的「检查重大事件」** —— 清单 `events[].level` 为 `critical` 的事件走新渠道 `branchbase_events_urgent`（HIGH，横幅弹出），其余走原渠道（DEFAULT）；设置页加「检查重大事件」（只查事件、忽略开关与「已推过」，有就直接弹详情），「检查更新」不再弹事件。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉑。
 
 - **620**：**重大事件前台直接弹详情** —— 事件按界面是否可见分流：前台（进程里有已 `onStart` 的 Activity）不发通知、直接排进详情队列弹出来，画出来才记「已推过」；后台才发系统通知，点通知进来走同一个队列。顺带修「追更关掉后事件仍会推」。**只 +1**：不动 `versionName`。见 §二 2.2.7 ⑳。
 

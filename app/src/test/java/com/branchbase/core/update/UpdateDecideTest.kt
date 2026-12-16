@@ -1,6 +1,7 @@
 package com.branchbase.core.update
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -84,7 +85,8 @@ class UpdateDecideTest {
         atMs: Long? = now - 1,
         untilMs: Long? = null,
         packages: List<String>? = null,
-    ) = UpdateEvent(id, "事件", "event", "正文", "body", atMs, untilMs, packages, null)
+        level: String = LEVEL_INFO,
+    ) = UpdateEvent(id, "事件", "event", "正文", "body", atMs, untilMs, packages, null, level)
 
     // ── 更新 ──────────────────────────────────────────────────────────
 
@@ -226,6 +228,32 @@ class UpdateDecideTest {
         val f = feed(events = listOf(event("due")))
         assertTrue(decide(f, local(versionCode = 589, follow = false, eventsPush = true), now).isEmpty())
         assertTrue(decide(f, local(versionCode = 589, follow = false, eventsPush = true), now, manual = true).isEmpty())
+    }
+
+    @Test
+    fun `手动检查事件只看时间窗与包名_不看开关与已推过`() {
+        val f = feed(
+            events = listOf(
+                event("due"),
+                event("future", atMs = now + 1),
+                event("expired", untilMs = now - 1),
+                event("no-at", atMs = null),
+                event("other", packages = listOf("com.branchbase.beta")),
+            ),
+        )
+        assertEquals(listOf("due"), activeEvents(f, STABLE_APPLICATION_ID, now).map { it.id })
+        assertTrue(activeEvents(null, STABLE_APPLICATION_ID, now).isEmpty())
+    }
+
+    @Test
+    fun `事件的 level 只认 critical`() {
+        assertFalse(event(level = LEVEL_INFO).isCritical)
+        assertFalse(event(level = "maintenance").isCritical)
+        assertTrue(event(level = LEVEL_CRITICAL).isCritical)
+        // level 不改判定：紧急事件照样是一条 EventPush，走哪条渠道由通知层决定。
+        val out = decide(feed(events = listOf(event(level = LEVEL_CRITICAL))), local(versionCode = 589), now)
+        assertEquals(1, out.size)
+        assertTrue(out[0] is UpdateSurface.EventPush)
     }
 
     @Test

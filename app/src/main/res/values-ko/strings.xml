@@ -2232,6 +2232,8 @@
     <string name="state_update_checking">확인 중…</string>
     <string name="state_update_up_to_date">최신입니다</string>
     <string name="state_update_fetch_failed">가져오기 실패</string>
+    <string name="label_check_events">주요 이벤트 확인</string>
+    <string name="state_events_none">주요 이벤트 없음</string>
     <string name="label_current_version">현재 버전</string>
     <string name="title_update_available">새 버전 %1$s</string>
     <string name="title_force_update">업데이트 필요</string>
@@ -2276,6 +2278,8 @@
     <string name="update_channel_updates_desc">Beta에 새 버전이 나오면 알려 줍니다</string>
     <string name="update_channel_events_name">주요 이벤트</string>
     <string name="update_channel_events_desc">Branchbase 주요 이벤트 알림</string>
+    <string name="update_channel_events_urgent_name">긴급 이벤트</string>
+    <string name="update_channel_events_urgent_desc">Branchbase의 긴급 주요 이벤트 알림, 팝업으로 표시됩니다</string>
     <!-- 批次 6：静默安装（规格 docs/specs/update-feed-design.md §6.1） -->
     <string name="label_update_silent_install">무음 설치</string>
     <string name="note_update_silent_install">Shizuku / Stellar로 직접 설치하며 시스템 설치 관리자를 띄우지 않습니다</string>

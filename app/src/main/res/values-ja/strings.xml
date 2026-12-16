@@ -2232,6 +2232,8 @@
     <string name="state_update_checking">確認中…</string>
     <string name="state_update_up_to_date">最新です</string>
     <string name="state_update_fetch_failed">取得失敗</string>
+    <string name="label_check_events">重大イベントを確認</string>
+    <string name="state_events_none">重大イベントはありません</string>
     <string name="label_current_version">現在のバージョン</string>
     <string name="title_update_available">新しいバージョン %1$s</string>
     <string name="title_force_update">アップデートが必要です</string>
@@ -2276,6 +2278,8 @@
     <string name="update_channel_updates_desc">Beta に新しいバージョンが出たときに通知します</string>
     <string name="update_channel_events_name">重大イベント</string>
     <string name="update_channel_events_desc">Branchbase の重大イベントの通知</string>
+    <string name="update_channel_events_urgent_name">緊急イベント</string>
+    <string name="update_channel_events_urgent_desc">Branchbase の緊急の重大イベント通知（ポップアップで表示）</string>
     <!-- 批次 6：静默安装（规格 docs/specs/update-feed-design.md §6.1） -->
     <string name="label_update_silent_install">サイレントインストール</string>
     <string name="note_update_silent_install">Shizuku / Stellar で直接インストールし、システムのインストーラーは表示しません</string>

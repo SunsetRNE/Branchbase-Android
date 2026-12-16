@@ -2362,6 +2362,8 @@
     <string name="state_update_checking">جارٍ التحقق…</string>
     <string name="state_update_up_to_date">أنت على أحدث إصدار</string>
     <string name="state_update_fetch_failed">فشل الجلب</string>
+    <string name="label_check_events">التحقق من الأحداث المهمة</string>
+    <string name="state_events_none">لا توجد أحداث مهمة</string>
     <string name="label_current_version">الإصدار الحالي</string>
     <string name="title_update_available">يتوفر تحديث: %1$s</string>
     <string name="title_force_update">التحديث مطلوب</string>
@@ -2406,6 +2408,8 @@
     <string name="update_channel_updates_desc">تنبيهات عند توفر إصدار تجريبي جديد</string>
     <string name="update_channel_events_name">أحداث مهمة</string>
     <string name="update_channel_events_desc">إشعارات حول الأحداث المهمة في Branchbase</string>
+    <string name="update_channel_events_urgent_name">أحداث عاجلة</string>
+    <string name="update_channel_events_urgent_desc">إشعارات الأحداث المهمة العاجلة في Branchbase، تظهر كشريط منبثق</string>
     <!-- 批次 6：静默安装（规格 docs/specs/update-feed-design.md §6.1） -->
     <string name="label_update_silent_install">تثبيت صامت</string>
     <string name="note_update_silent_install">التثبيت مباشرة عبر Shizuku / Stellar بدون مثبّت النظام</string>
