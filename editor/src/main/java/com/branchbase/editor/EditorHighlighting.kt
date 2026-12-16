@@ -389,13 +389,17 @@ internal class SafeTextMateAnalyzer(
 /**
  * 包住 [TextMateLanguage] 的语言对象：分析器换成 [SafeTextMateAnalyzer]；
  * 自动缩进、补全与符号配对这三条**主线程**上的路不走 TextMate（首批不带语言配置）。
+ *
+ * 父类构造器会自建一个 `TextMateAnalyzer`（没人用：[getAnalyzeManager] 返回的是安全分析器），而它的
+ * `destroy()` 不销毁这个分析器 —— 它挂在主题注册表上的监听也就没人摘，每挂一次高亮漏一个。
+ * 所以给父类看的是 [UnregisteredThemeRegistry]：主题照给，监听不收。
  */
 internal class SafeTextMateLanguage(
     grammar: IGrammar,
     registry: GrammarRegistry,
     themes: ThemeRegistry,
     onFailure: (Throwable) -> Unit,
-) : TextMateLanguage(grammar, LanguageConfiguration(), registry, themes, false) {
+) : TextMateLanguage(grammar, LanguageConfiguration(), registry, UnregisteredThemeRegistry(themes), false) {
 
     private val safeAnalyzer = SafeTextMateAnalyzer(this, grammar, themes, onFailure)
 
@@ -416,6 +420,20 @@ internal class SafeTextMateLanguage(
         runCatching { safeAnalyzer.destroy() }
         super.destroy()
     }
+}
+
+/**
+ * 只给父类构造器里那个用不到的分析器看的主题注册表：当前主题照给（它构造时要读），监听一律不登记 ——
+ * 登记了也没人会摘（见 [SafeTextMateLanguage]）。
+ */
+private class UnregisteredThemeRegistry(private val real: ThemeRegistry) : ThemeRegistry() {
+
+    override fun getCurrentThemeModel(): ThemeModel = real.getCurrentThemeModel()
+
+    /** 装作已经挂上：分析器看到 `true` 就不再调 [addListener]。 */
+    override fun hasListener(listener: ThemeRegistry.ThemeChangeListener): Boolean = true
+
+    override fun addListener(listener: ThemeRegistry.ThemeChangeListener) = Unit
 }
 
 /**

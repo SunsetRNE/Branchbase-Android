@@ -471,6 +471,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:editor:testDebugUnitTest` 40 条 0 失败。
    未做：真机验收。
 
+㉗ **自建分析器不再挂在主题注册表上**（2026-12-16，versionCode 627，用户裁决「3-5 批准修复（提交+3）」）：
+   `versionCode` 626 → 627。
+   为什么：`TextMateLanguage` 的构造器会自建一个 `TextMateAnalyzer` 并把它登记成主题注册表的监听者；`SafeTextMateLanguage` 实际用的是自己的 `SafeTextMateAnalyzer`，父类那个没人用，而 `TextMateLanguage.destroy()` 也不销毁它 —— 监听永远留在注册表上（连着它引用的语言对象、语法与主题），每挂一次高亮漏一个。
+   改法：父类构造器拿到的换成 `UnregisteredThemeRegistry`：当前主题照给（它构造时要读），`hasListener` 一律答「已挂上」，`addListener` 不做事。
+   实测（单测里带计数的主题注册表）：改前挂一次高亮登记 2 个监听者、销毁时只摘 1 个；改后登记 1 个、摘 1 个。
+   钉子：`EditorHighlightPipelineTest` 补 1 例，改前即红。
+   验证：`:editor:testDebugUnitTest` 41 条 0 失败。
+   未做：真机验收。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -4112,7 +4121,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：626 → 424）
+## 三、`versionCode` 流水（当前：627 → 424）
+
+- **627**：**自建分析器不再挂在主题注册表上** —— `TextMateLanguage` 构造器自建的 `TextMateAnalyzer` 没人用、`destroy()` 也不销毁它，它在主题注册表上的监听每挂一次高亮漏一个；父类构造器改拿 `UnregisteredThemeRegistry`（主题照给、监听不收），`EditorHighlightPipelineTest` 补 1 例。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉗。
 
 - **626**：**挂上高亮后调用方传的底色不再被冲掉** —— `attach` 先 `applySurface` 再 `setColorScheme`，而 Sora 的 `setColorScheme → attachEditor` 会清空重铺，表面色（`CodeSyntax.CodeBg`）当场被冲成 `EditorPalette` 的底色；改在 `setColorScheme` 之后给，并由配色方案在每次 `applyDefault()` 重刷。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉖。
 

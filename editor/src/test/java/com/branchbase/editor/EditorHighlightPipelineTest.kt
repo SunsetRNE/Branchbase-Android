@@ -1,6 +1,7 @@
 package com.branchbase.editor
 
 import io.github.rosemoe.sora.langs.textmate.registry.GrammarRegistry
+import io.github.rosemoe.sora.langs.textmate.registry.ThemeRegistry
 import io.github.rosemoe.sora.langs.textmate.registry.model.GrammarDefinition
 import io.github.rosemoe.sora.langs.textmate.registry.model.ThemeModel
 import java.io.ByteArrayInputStream
@@ -228,5 +229,32 @@ class EditorHighlightPipelineTest {
             Regex("""editor\.setColorScheme\(scheme\)[\s\S]{0,160}?scheme\.applySurface\(it\)""").containsMatchIn(source),
         )
         assertTrue("换主题重铺时要重刷表面色", source.contains("surface?.let { applySurface(it) }"))
+    }
+
+    // ───────────────── 分析器泄漏（627） ─────────────────
+
+    private class CountingThemeRegistry : ThemeRegistry() {
+        var added = 0
+        var removed = 0
+        override fun addListener(listener: ThemeRegistry.ThemeChangeListener) {
+            added++
+            super.addListener(listener)
+        }
+        override fun removeListener(listener: ThemeRegistry.ThemeChangeListener) {
+            removed++
+            super.removeListener(listener)
+        }
+    }
+
+    @Test
+    fun `挂一次高亮只在主题注册表上登记一个分析器，销毁时摘掉`() {
+        val grammar = load(EditorLanguage.KOTLIN)
+        EditorHighlighting.prepare(grammar, colors, dark = false)
+        val themes = CountingThemeRegistry()
+        val language = SafeTextMateLanguage(grammar.grammar, grammar.registry, themes) {}
+        // 父类构造器自建的那个分析器不登记（没人用、也没人销毁）；登记的只有安全分析器
+        assertEquals("登记的监听者", 1, themes.added)
+        language.destroy()
+        assertEquals("销毁时摘掉的监听者", 1, themes.removed)
     }
 }
