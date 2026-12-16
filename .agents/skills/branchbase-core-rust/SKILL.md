@@ -23,7 +23,7 @@ core 不做 UI、不做 token 加密落盘（Keystore 在 Android 侧）、不�
 | `core/src/lib.rs` | 模块声明 + `CORE_VERSION` + 统一 `CoreError`（`Http` / `Json` / `Auth` / `InvalidArgument` / `Coded{code,message}` / `Other`）与 `code()` |
 | `core/src/bridge/jni.rs` | JNI 导出（~2,700 行）+ 错误归一 + panic 边界宏 |
 | `core/src/api/` | `client.rs`（reqwest 封装、进程级共享客户端、`reset_http_client()`）、`github.rs`（REST 门面）、`graphql.rs`、`web.rs` |
-| `core/src/auth/` | `oauth.rs`（Device Flow）、`token.rs`（内存态）、`twofactor.rs` |
+| `core/src/auth/` | `oauth.rs`（Device Flow）、`twofactor.rs` |
 | `core/src/git/` | libgit2 本地工作树：`mod.rs`（clone / pull 仅 ff / commit / push / merge / `fetch_deepen` / 证书代理）、`progress.rs` |
 | `core/src/html/` | `matcher.rs`（`resolve_link → Destination`）、`mod.rs` |
 | `core/src/translate/` | 后端选择 + 四档协议载荷（`openai_chat` / `responses` / `anthropic` / `gemini`）+ `mymemory` + `prompt` |

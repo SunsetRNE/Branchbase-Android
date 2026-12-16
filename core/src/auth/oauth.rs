@@ -327,7 +327,7 @@ mod tests {
         assert_eq!("ghu_x", json["token"]["access_token"]);
         assert_eq!("repo", json["token"]["scope"]);
 
-        // 反序列化（TokenStore::from_json 的路径）：没有 user 键也要能读回来
+        // 反序列化（会话 JSON 读回来的路径）：没有 user 键也要能读回来
         let back: Session = serde_json::from_value(serde_json::json!({
             "token": {"access_token": "ghu_x", "token_type": "bearer", "scope": "repo"},
             "host": "github.com"

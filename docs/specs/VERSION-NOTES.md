@@ -166,6 +166,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `:app:testStandardDebugUnitTest` 1810 条 0 失败 1 skipped。
    未做：真机验收（Rust 改动要装 CI 的 beta 包）；libgit2 升级（1.7.2 → 1.9.x，另行排期）。
 
+② **删除失效的令牌校验死代码**（2026-12-16，versionCode 636，用户裁决「总共 7 条，一个问题，一个提交，批准都修复」）：
+   `versionCode` 635 → 636。
+   为什么：`core/src/auth/token.rs` 的 `TokenStore`（含 `validate`）与 `core/src/auth/mod.rs` 的 `AuthManager` 全仓没有任何调用方 ——
+   登录、续期、校验三条链路都在 Android 侧（`AccountStore` / `AccountRenewal` / `AccountChecks`），JNI 只用 `OAuthClient`。
+   而 `TokenStore::validate` 不只是没人用：它打的是 `https://{host}/user`，即 `github.com` 的**网页**而不是 `api.github.com`，
+   跟随重定向后拿到 200 登录页，`is_success()` 对任何令牌都成立 —— 一旦有人接上它，「令牌有效」的结论就是假的。
+   删掉比留一段带错代码更安全。
+   改了什么：删 `core/src/auth/token.rs`；`auth/mod.rs` 只留 `oauth` 与 `twofactor` 两个模块及各自的再导出；
+   `lib.rs` 的模块说明与 `branchbase-core-rust` skill 的模块地图同步去掉 `token.rs`。
+   未动：`core/src/auth/twofactor.rs`（`TwoFactorVerifier` 同样没有调用方，但不在这一条问题里，留给用户裁决）。
+   验证：`cargo check --all-targets` 通过；`cargo test auth::` 通过。未做：真机验收（纯删除，无行为变化）。
+
 ### 2.2.7
 
 测试版：文件页加视图轨道（Markdown / 代码 / 纯文本）—— 引入「预览」态（versionCode 601 起）。
@@ -4208,7 +4220,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：635 → 424）
+## 三、`versionCode` 流水（当前：636 → 424）
+
+- **636**：**删除失效的令牌校验死代码** —— `TokenStore::validate` 与 `AuthManager` 全仓无调用方，且前者打的是 `github.com/user`（网页而非 API），任何令牌都会被判成有效；整段删除，`auth/` 只留 `oauth` 与 `twofactor`。**只 +1**：不动 `versionName`。见 §二 2.2.8 ②。
 
 - **635**：**拉取仓库点取消后不再卡在「正在取消…」** —— 取消标记此前只在每 100 KiB 的传输进度回调里检查、libgit2 没有读超时、弹窗又把人锁死（真机：卡在「正在取消… 10%」直到强杀 App）；设 60 秒 / 30 秒超时、side-band 与检出也读标记、取消 10 秒未停给「后台等待」。**只 +1**：单条修复；`versionName` 按用户裁决抬到 2.2.8。见 §二 2.2.8 ①。
 
