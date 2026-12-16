@@ -70,7 +70,7 @@
     <string name="state_no_past_issues">Прошлых Issue нет</string>
     <string name="state_no_past_prs">Прошлых PR нет</string>
     <string name="state_no_past_history_issues">Истории Issue нет</string>
-    <string name="state_no_review_prs">Нет PR, ожидающих вашего ревью</string>
+    <string name="state_no_review_prs">Нет PR, ожидающих моего ревью</string>
     <string name="state_no_unread_messages">Непрочитанных сообщений нет</string>
     <string name="state_read">Прочитано</string>
     <string name="state_scanning_threads">Проверяем нерешённые обсуждения…</string>

@@ -70,7 +70,7 @@
     <string name="state_no_past_issues">لا توجد Issue سابقة</string>
     <string name="state_no_past_prs">لا توجد طلبات سحب سابقة</string>
     <string name="state_no_past_history_issues">لا يوجد سجل لعناصر Issue</string>
-    <string name="state_no_review_prs">لا توجد طلبات سحب تنتظر مراجعتك</string>
+    <string name="state_no_review_prs">لا توجد طلبات سحب تنتظر مراجعتي</string>
     <string name="state_no_unread_messages">لا توجد رسائل غير مقروءة</string>
     <string name="state_read">مقروءة</string>
     <string name="state_scanning_threads">جارٍ التحقق من السلاسل غير المحلولة…</string>

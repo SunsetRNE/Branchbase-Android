@@ -70,7 +70,7 @@
     <string name="state_no_past_issues">Aucune issue passée</string>
     <string name="state_no_past_prs">Aucun PR passé</string>
     <string name="state_no_past_history_issues">Aucun historique d’issue</string>
-    <string name="state_no_review_prs">Aucun PR en attente de votre revue</string>
+    <string name="state_no_review_prs">Aucun PR en attente de ma revue</string>
     <string name="state_no_unread_messages">Aucun message non lu</string>
     <string name="state_read">Lu</string>
     <string name="state_scanning_threads">Vérification des discussions non résolues…</string>

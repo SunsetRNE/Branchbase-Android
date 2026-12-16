@@ -595,7 +595,7 @@
     <string name="clone_phase_cancelling">Membatalkan…</string>
     <string name="clone_cancel_waiting_network">Masih menunggu respons jaringan…</string>
     <string name="action_background_wait">Tunggu di latar belakang</string>
-    <string name="clone_still_running">Kloning sebelumnya masih selesai. Coba lagi nanti.</string>
+    <string name="clone_still_running">Clone sebelumnya masih dalam tahap akhir. Coba lagi nanti.</string>
     <string name="toast_clone_cancelled">Clone %1$s dibatalkan</string>
     <string name="note_frame_watch_disabled">Setelah dimatikan, frame lambat tidak lagi dicatat; isi yang sudah ada di log tidak terpengaruh.</string>
     <string name="label_repo_count">%1$s</string>
@@ -2205,7 +2205,7 @@
         <item quantity="other">%1$d folder belum memiliki isi dan tidak akan diunggah dalam commit ini: %2$s. Tambahkan isi ke folder tersebut lalu commit lagi agar ikut terunggah.</item>
     </plurals>
     <string name="settings_syntax_highlight">Penyorotan sintaks</string>
-    <string name="highlight_pre_cache">Singgahan awal penyorotan sintaks</string>
+    <string name="highlight_pre_cache">Pre-cache penyorotan sintaks</string>
     <string name="highlight_auto_close">Matikan penyorotan sintaks setelah crash</string>
     <string name="highlight_crash_dialog">Dialog peringatan crash penyorotan sintaks</string>
     <string name="highlight_crash_title">Kesalahan penyorotan sintaks</string>
@@ -2213,13 +2213,13 @@
     <string name="highlight_notice_crash_kept">Aplikasi crash saat membuka %1$s terakhir kali. Penyorotan untuk bahasa ini masih menyala; Anda dapat mematikannya di daftar bahasa.</string>
     <string name="highlight_notice_silent_closed">Penyorotan sintaks untuk %1$s gagal, jadi penyorotan untuk bahasa ini dimatikan. Anda dapat menyalakannya lagi di daftar bahasa.</string>
     <string name="highlight_notice_silent_kept">Penyorotan sintaks untuk %1$s gagal. Penyorotan untuk bahasa ini masih menyala; Anda dapat mematikannya di daftar bahasa.</string>
-    <string name="highlight_notice_precache_closed">Singgahan awal penyorotan sintaks gagal, jadi singgahan awal dimatikan. Anda dapat menyalakannya lagi di bawah.</string>
-    <string name="highlight_notice_precache_kept">Singgahan awal penyorotan sintaks gagal. Singgahan awal masih menyala; Anda dapat mematikannya di bawah.</string>
+    <string name="highlight_notice_precache_closed">Pre-cache penyorotan sintaks gagal, jadi pre-cache dimatikan. Anda dapat menyalakannya lagi di bawah.</string>
+    <string name="highlight_notice_precache_kept">Pre-cache penyorotan sintaks gagal. Pre-cache masih menyala; Anda dapat mempikannya di bawah.</string>
     <string name="markdown_preview_failed">Pratinjau gagal dirender</string>
     <string name="markdown_outline">Daftar isi</string>
     <string name="settings_update">Pembaruan</string>
     <string name="label_update_follow">Ikuti pembaruan</string>
-    <string name="note_update_follow">Tidak ada petunjuk pembaruan atau notifikasi kejadian saat nonaktif</string>
+    <string name="note_update_follow">Tidak ada pengingat pembaruan atau notifikasi peristiwa saat nonaktif</string>
     <string name="label_update_track">Irama pembaruan</string>
     <string name="option_update_track_every_commit">Setiap commit</string>
     <string name="option_update_track_formal_release">Rilis resmi</string>
@@ -2249,11 +2249,11 @@
     <string name="action_learn_more">Pelajari selengkapnya</string>
     <string name="action_hide_announcement">Jangan tampilkan lagi</string>
     <string name="title_update_guide">Ikuti pembaruan?</string>
-    <string name="note_update_guide">Kami akan memberi tahu saat versi baru tersedia; Anda dapat mengubahnya kapan saja di Pengaturan.</string>
+    <string name="note_update_guide">Kami akan memberi tahu saat versi baru tersedia; Anda dapat mengubahnya kapan saja di Setelan.</string>
     <string name="label_update_guide_follow">Ikuti pembaruan</string>
     <string name="note_update_guide_follow">Beri tahu saya saat ada versi baru</string>
     <string name="label_update_guide_later">Nanti saja</string>
-    <string name="note_update_guide_later">Aktifkan di Pengaturan saat diperlukan</string>
+    <string name="note_update_guide_later">Aktifkan di Setelan saat diperlukan</string>
     <string name="label_update_auto">Pembaruan otomatis</string>
     <string name="option_update_auto_off">Nonaktif</string>
     <string name="option_update_auto_wifi">Hanya Wi-Fi</string>

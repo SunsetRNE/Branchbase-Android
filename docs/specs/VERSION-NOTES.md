@@ -138,7 +138,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.3.0）
+## 二、`versionName` 条目（当前：2.3.1）
+
+### 2.3.1
+
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）。
+
+① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
+   `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
+   语料仓库 `SunsetRNE/Branchbase-i18n`（提交 `08d5466`）此前落后于 App：2.2.x 的 136 条新译文只写在 App 里。
+   本次把 `source/`、`reference-en/` 与 8 种译文追平到 `634fc246`，并对新增 / 改动的 142 条做了一轮 **AI 校对（非母语者）**：
+   8 种语言共改 72 条（漏译、搭配不成立、术语与语料不一致、RTL 箭头指反、同屏人称不一致），`tools/sync.py` 同步回 App 的 16 个 `values-*/strings.xml`。
+   语料仓库的 `review` 字段仍是 `needed`；逐语言改了什么、留给母语者什么，见该仓库 `notes/REVIEW-2026-12-16.md`。
+   源文案层面发现 1 处会误导用户的歧义：`note_silent_install_not_granted`（「还没有授权给 Shizuku / Stellar」，代码里是 Branchbase 没拿到授权），**本次未改**，待用户裁决。
 
 ### 2.3.0
 
@@ -4342,7 +4354,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：645 → 424）
+## 三、`versionCode` 流水（当前：646 → 424）
+
+- **646**：**语料仓库追平 + AI 校对同步进 App** —— 语料仓库追平到 `634fc246`（+136 / ~6 / −4），对新增 / 改动的 142 条做一轮 AI 校对（非母语者），8 种语言共改 72 条，`tools/sync.py` 同步回 16 个 `values-*/strings.xml`；`versionName` 2.3.0 → **2.3.1**（用户裁决「会触发发版的话，就用测试版 2.3.1」）。见 §二 2.3.1 ①。
 
 - **645**：**v2.3.0 发版准备 —— 改抬次版本** —— `versionName` 2.2.9 → 2.3.0、`versionCode` 644 → 645（用户裁决「CI 红了，修复之后以 2.3.0 发版吧」；643 已推送，不改写历史）。见 §二 2.3.0。
 
@@ -5320,7 +5334,8 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 | 找什么 | 在哪 |
 |---|---|
-| 2.3.0（当前） | 本文 §二（条目）· §三（645） |
+| 2.3.1（当前） | 本文 §二（条目）· §三（646） |
+| 2.3.0 | 本文 §二（条目）· §三（645） |
 | 2.2.1–2.2.8（beta 线，未发正式版） | 本文 §二（条目）· §三（642 → 592） |
 | 2.2.0 | 本文 §二（条目）· §三（591 → 588） |
 | 2.1.6（beta 线，未发正式版） | 本文 §二（条目）· §三（587 → 552） |

@@ -70,7 +70,7 @@
     <string name="state_no_past_issues">Tidak ada issue terdahulu</string>
     <string name="state_no_past_prs">Tidak ada PR terdahulu</string>
     <string name="state_no_past_history_issues">Tidak ada riwayat issue</string>
-    <string name="state_no_review_prs">Tidak ada PR yang menunggu tinjauan Anda</string>
+    <string name="state_no_review_prs">Tidak ada PR yang menunggu tinjauan saya</string>
     <string name="state_no_unread_messages">Tidak ada pesan belum dibaca</string>
     <string name="state_read">Sudah dibaca</string>
     <string name="state_scanning_threads">Memeriksa thread yang belum selesai…</string>

@@ -50,7 +50,7 @@
     <string name="note_no_past_issues">標記完成的 Issue / PR 會收在這裡。</string>
     <string name="note_no_past_prs">你參與過、已關閉或已合併的 PR 會收在這裡。</string>
     <string name="note_no_past_history_issues">你建立、被指派、被提及或評論過的 Issue 都會收在這裡。</string>
-    <string name="note_no_review_prs">收件匣裡現在沒有等你審批的 PR。</string>
+    <string name="note_no_review_prs">收件匣裡現在沒有等你核准的 PR。</string>
     <string name="note_prefetched_first_frame">首頁階段已預取 · 首幀直出，背景正在回源</string>
     <string name="note_run_not_located">未能定位到具體這次執行，已開啟工作流清單</string>
     <string name="note_scanning_threads">只對 PR 拉取，大約一兩秒；沒核對完不會顯示「沒有」</string>

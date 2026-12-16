@@ -70,7 +70,7 @@
     <string name="state_no_past_issues">No hay issues anteriores</string>
     <string name="state_no_past_prs">No hay PR anteriores</string>
     <string name="state_no_past_history_issues">No hay historial de issues</string>
-    <string name="state_no_review_prs">No hay PR pendientes de tu revisión</string>
+    <string name="state_no_review_prs">No hay PR pendientes de mi revisión</string>
     <string name="state_no_unread_messages">No hay mensajes sin leer</string>
     <string name="state_read">Leído</string>
     <string name="state_scanning_threads">Comprobando los hilos sin resolver…</string>
@@ -114,7 +114,7 @@
     <string name="notif_focus_security">Seguridad</string>
     <string name="notif_focus_unresolved">Hilos sin resolver</string>
     <string name="notif_list_assigned_issue">Issues asignados a mí</string>
-    <string name="notif_list_pr">Todas las pull requests</string>
+    <string name="notif_list_pr">Todos los PR</string>
     <string name="notif_list_past_pr">PR anteriores</string>
     <string name="notif_list_past_history_issue">Historial de issues</string>
     <string name="notif_list_review_pr">PR pendientes de mi revisión</string>

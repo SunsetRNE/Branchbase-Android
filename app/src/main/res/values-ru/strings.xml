@@ -1428,7 +1428,7 @@
     <string name="label_current_branch_marker">Текущая ветка</string>
     <string name="state_fork_submitted">Форк отправлен (GitHub создаёт его асинхронно, будет доступен чуть позже)</string>
     <string name="suffix_from_local_cache"> · список из локального кэша</string>
-    <string name="label_remember_repo_credentials">Запомнить учётные данные для этого репозитория (удалить можно в Настройки → Учётные данные репозиториев)</string>
+    <string name="label_remember_repo_credentials">удалить можно в Настройках → Учётные данные репозиториев</string>
     <string name="state_no_branch_match">Нет веток, соответствующих «%1$s»</string>
     <string name="state_no_branch_in_repo">В этом репозитории пока нет веток</string>
     <string name="suffix_at_login">(@%1$s)</string>
@@ -2072,7 +2072,7 @@
     <string name="engine_error_shallow_clone">Локальная копия — поверхностный клон (неполная история): сначала «углубите историю», потом сливайте</string>
     <string name="engine_error_no_common_ancestor">У веток нет общего предка (это разные истории)</string>
     <string name="engine_error_not_in_conflict">Этого файла сейчас нет в списке конфликтов (возможно, уже решён)</string>
-    <string name="engine_error_signature_missing">Не указаны имя или email автора коммитов: заполните их в Настройки → Код и коммиты → Личность коммитов</string>
+    <string name="engine_error_signature_missing">заполните их в Настройках → Код и коммиты → Личность коммитов</string>
     <string name="engine_error_unmerged_index">Остались нерешённые конфликты: сначала разрешите их, потом коммитьте</string>
     <string name="engine_error_remote_missing">У этого локального репозитория не настроен адрес удалённого: добавьте его в настройках и повторите</string>
     <string name="engine_error_empty_repo">В локальном репозитории ещё нет коммитов: сделайте первый</string>
@@ -2218,8 +2218,8 @@
     <string name="git_proxy_hint_missing_port">Не указан порт (например :7890).</string>
     <string name="git_proxy_hint_ok">Адрес выглядит корректно. Он будет использоваться для clone / pull / push локальных репозиториев.</string>
     <string name="translate_error_no_api_key">API-ключ не настроен</string>
-    <string name="translate_error_no_model">Модель не настроена: укажите её в Настройки → Иммерсивный перевод → Модель или нажмите «Получить список моделей»</string>
-    <string name="translate_error_local_not_ready">Локальная модель перевода не готова: скачайте или включите модель в Настройки → Иммерсивный перевод</string>
+    <string name="translate_error_no_model">укажите её в Настройках → Иммерсивный перевод → Модель</string>
+    <string name="translate_error_local_not_ready">Локальная модель перевода не готова: скачайте или включите модель в Настройках → Иммерсивный перевод</string>
 
     <string name="translate_error_no_response">Сервис перевода не отвечает</string>
     <string name="install_unknown_sources_hint">Сначала разрешите «Установку неизвестных приложений» — страница настроек уже открыта</string>
@@ -2291,8 +2291,8 @@
     <string name="highlight_notice_crash_kept">В прошлый раз приложение аварийно завершилось при открытии %1$s. Подсветка для этого языка остаётся включённой; отключить её можно в списке языков.</string>
     <string name="highlight_notice_silent_closed">Подсветка синтаксиса для %1$s завершилась ошибкой, поэтому подсветка для этого языка отключена. Включить её снова можно в списке языков.</string>
     <string name="highlight_notice_silent_kept">Подсветка синтаксиса для %1$s завершилась ошибкой. Подсветка для этого языка остаётся включённой; отключить её можно в списке языков.</string>
-    <string name="highlight_notice_precache_closed">Предварительный кэш подсветки синтаксиса завершился ошибкой, поэтому он отключён. Включить его снова можно ниже.</string>
-    <string name="highlight_notice_precache_kept">Предварительный кэш подсветки синтаксиса завершился ошибкой. Он остаётся включённым; отключить его можно ниже.</string>
+    <string name="highlight_notice_precache_closed">Предварительное кэширование подсветки синтаксиса завершилось ошибкой, поэтому оно отключено. Включить его снова можно ниже.</string>
+    <string name="highlight_notice_precache_kept">Предварительное кэширование подсветки синтаксиса завершилось ошибкой. Оно остаётся включённым; отключить его можно ниже.</string>
     <string name="markdown_preview_failed">Не удалось отобразить предпросмотр</string>
     <string name="markdown_outline">Содержание</string>
     <string name="settings_update">Обновления</string>

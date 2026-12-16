@@ -218,7 +218,7 @@
     <string name="translate_notes_badge">翻譯說明</string>
     <string name="translate_notes_scope">生效範圍：自述檔案、議題 / PR 主貼文、發布說明等正文頁；留言區暫不翻譯。</string>
     <string name="translate_notes_entry">開啟入口只有本頁的「沉浸式翻譯總開關」：開啟後正文頁側邊會出現工作列，展開後是翻譯的元件與操作。</string>
-    <string name="translate_notes_panel">工作列裡有進度、常用開關、翻譯全文 / 清空本頁譯文；「本頁翻譯」一關，翻譯那部分立刻收起，要再開啟請回本頁打開總開關。</string>
+    <string name="translate_notes_panel">工作列裡有進度、常用開關、翻譯全文 / 清空本頁譯文；「本頁翻譯」一關，翻譯那部分立刻收起，要再開啟請回本頁開啟總開關。</string>
     <string name="translate_notes_batch">整頁候選文字少於 5000 字元時一次翻完，更長時依視窗捲動逐段翻譯（省額度）。</string>
     <string name="translate_notes_service">MyMemory 免費匿名（約 5000 詞 / 天）；外部模型接入需填寫金鑰、依 token 計費。額度用盡 / Key 無效 / 連續失敗會自動暫停並提示。</string>
     <string name="translate_notes_mix">中英混排：只翻外語片段最省額度；整段一起翻會把中文再翻一遍、品質更差；混排不翻最保守。</string>
@@ -2209,10 +2209,10 @@
     <string name="highlight_auto_close">崩潰後自動關閉語法高亮</string>
     <string name="highlight_crash_dialog">語法高亮崩潰警告對話框</string>
     <string name="highlight_crash_title">語法高亮出錯</string>
-    <string name="highlight_notice_crash_closed">上次開啟 %1$s 時應用閃退，已自動關閉該語言的高亮。可在語言列表裡重新勾選。</string>
-    <string name="highlight_notice_crash_kept">上次開啟 %1$s 時應用閃退。該語言的高亮仍然開著，可在語言列表裡關閉。</string>
-    <string name="highlight_notice_silent_closed">%1$s 的語法高亮出錯，已自動關閉該語言的高亮。可在語言列表裡重新勾選。</string>
-    <string name="highlight_notice_silent_kept">%1$s 的語法高亮出錯。該語言的高亮仍然開著，可在語言列表裡關閉。</string>
+    <string name="highlight_notice_crash_closed">上次開啟 %1$s 時應用程式閃退，已自動關閉該語言的高亮。可在語言清單裡重新勾選。</string>
+    <string name="highlight_notice_crash_kept">上次開啟 %1$s 時應用程式閃退。該語言的高亮仍然開著，可在語言清單裡關閉。</string>
+    <string name="highlight_notice_silent_closed">%1$s 的語法高亮出錯，已自動關閉該語言的高亮。可在語言清單裡重新勾選。</string>
+    <string name="highlight_notice_silent_kept">%1$s 的語法高亮出錯。該語言的高亮仍然開著，可在語言清單裡關閉。</string>
     <string name="highlight_notice_precache_closed">語法高亮預快取出錯，已自動關閉預快取。可在下方重新開啟。</string>
     <string name="highlight_notice_precache_kept">語法高亮預快取出錯。預快取仍然開著，可在下方關閉。</string>
     <string name="markdown_preview_failed">預覽渲染失敗</string>
@@ -2253,7 +2253,7 @@
     <string name="label_update_guide_follow">追更</string>
     <string name="note_update_guide_follow">有新版本就提醒我</string>
     <string name="label_update_guide_later">以後再說</string>
-    <string name="note_update_guide_later">需要時到「設定」裡打開</string>
+    <string name="note_update_guide_later">需要時到「設定」裡開啟</string>
     <string name="label_update_auto">自動更新</string>
     <string name="option_update_auto_off">關</string>
     <string name="option_update_auto_wifi">僅 Wi-Fi</string>

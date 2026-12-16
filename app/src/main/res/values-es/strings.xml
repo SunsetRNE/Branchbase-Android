@@ -2261,8 +2261,8 @@
     <string name="highlight_auto_close">Desactivar el resaltado de sintaxis tras un fallo</string>
     <string name="highlight_crash_dialog">Diálogo de aviso de fallo del resaltado de sintaxis</string>
     <string name="highlight_crash_title">Error de resaltado de sintaxis</string>
-    <string name="highlight_notice_crash_closed">La aplicación falló la última vez al abrir %1$s, por lo que se desactivó el resaltado de este lenguaje. Puedes volver a activarlo en la lista de lenguajes.</string>
-    <string name="highlight_notice_crash_kept">La aplicación falló la última vez al abrir %1$s. El resaltado de este lenguaje sigue activado; puedes desactivarlo en la lista de lenguajes.</string>
+    <string name="highlight_notice_crash_closed">La aplicación falló la última vez que se abrió %1$s, por lo que se desactivó el resaltado de este lenguaje. Puedes volver a activarlo en la lista de lenguajes.</string>
+    <string name="highlight_notice_crash_kept">La aplicación falló la última vez que se abrió %1$s. El resaltado de este lenguaje sigue activado; puedes desactivarlo en la lista de lenguajes.</string>
     <string name="highlight_notice_silent_closed">El resaltado de sintaxis de %1$s falló, por lo que se desactivó el resaltado de este lenguaje. Puedes volver a activarlo en la lista de lenguajes.</string>
     <string name="highlight_notice_silent_kept">El resaltado de sintaxis de %1$s falló. El resaltado de este lenguaje sigue activado; puedes desactivarlo en la lista de lenguajes.</string>
     <string name="highlight_notice_precache_closed">El caché previo del resaltado de sintaxis falló, por lo que se desactivó. Puedes volver a activarlo abajo.</string>
@@ -2324,15 +2324,15 @@
     <string name="action_view_release_notes">Ver las notas de la versión completas</string>
     <string name="update_download_title">Branchbase %1$s (%2$d)</string>
     <string name="update_install_verify_failed">Error de verificación del paquete; archivo eliminado</string>
-    <string name="action_open_download_page">Abrir página de descarga</string>
+    <string name="action_open_download_page">Abrir la página de descarga</string>
     <string name="toast_copied">Copiado</string>
     <!-- 批次 5：重大事件推送 / 系统通知（规格 docs/specs/update-feed-design.md §5.3） -->
     <string name="label_update_events_push">Alertas de eventos importantes</string>
     <string name="note_update_events_push">Recibe una notificación cuando ocurra algo importante</string>
-    <string name="update_notice_title">Nueva versión de Beta disponible</string>
+    <string name="update_notice_title">Nueva versión beta disponible</string>
     <string name="update_notice_body">%1$s (código de versión %2$d) está lista para instalar</string>
     <string name="update_channel_updates_name">Alertas de actualización</string>
-    <string name="update_channel_updates_desc">Alertas cuando hay una nueva versión de Beta</string>
+    <string name="update_channel_updates_desc">Alertas cuando hay una nueva versión beta</string>
     <string name="update_channel_events_name">Eventos importantes</string>
     <string name="update_channel_events_desc">Notificaciones sobre eventos importantes de Branchbase</string>
     <string name="update_channel_events_urgent_name">Eventos urgentes</string>
@@ -2341,7 +2341,7 @@
     <string name="label_update_silent_install">Instalación silenciosa</string>
     <string name="note_update_silent_install">Instala directamente con Shizuku / Stellar, sin el instalador del sistema</string>
     <string name="note_silent_install_not_running">Shizuku / Stellar no se está ejecutando</string>
-    <string name="action_open_manager">Abrir gestor</string>
+    <string name="action_open_manager">Abrir el gestor</string>
     <string name="note_silent_install_not_granted">Shizuku / Stellar no tiene permiso</string>
     <string name="action_grant">Conceder</string>
     <string name="toast_manager_not_installed">No se encontró Shizuku / Stellar</string>

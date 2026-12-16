@@ -48,7 +48,7 @@
     <string name="note_mute_thread">이 thread의 알림을 더 이상 받지 않음</string>
     <string name="note_no_message_match">다른 검색어를 쓰거나, 필터 드로어에서 검색을 지우세요</string>
     <string name="note_no_past_issues">완료로 표시한 Issue / PR이 여기에 모입니다.</string>
-    <string name="note_no_past_prs">내가参与了 닫혔거나 병합된 PR이 여기에 모입니다.</string>
+    <string name="note_no_past_prs">내가 참여했고 닫혔거나 병합된 PR이 여기에 모입니다.</string>
     <string name="note_no_past_history_issues">내가 만들었거나, 할당받았거나, 멘션되거나, 댓글을 단 Issue가 모두 여기에 모입니다.</string>
     <string name="note_no_review_prs">받은편지함에 지금 내 리뷰를 기다리는 PR이 없습니다.</string>
     <string name="note_prefetched_first_frame">홈 단계에서 미리 가져옴 · 첫 프레임은 캐시로 바로 표시하고 백그라운드에서 갱신 중</string>

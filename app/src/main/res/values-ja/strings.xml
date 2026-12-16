@@ -218,7 +218,7 @@
     <string name="translate_notes_badge">翻訳ヘルプ</string>
     <string name="translate_notes_scope">適用範囲：README、Issue / PR の本文、リリースノートなどの本文ページ。コメント欄は未対応です。</string>
     <string name="translate_notes_entry">入口はこのページの「没入型翻訳のマスタースイッチ」のみ：オンにすると本文ページの側面にワークバーが現れ、展開すると翻訳のコンポーネントと操作が表示されます。</string>
-    <string name="translate_notes_panel">ワークバーには進捗・よく使うスイッチ・全文翻訳 / このページの訳文を消去があります。「このページを翻訳」を切ると翻訳部分がすぐに隠れ、再表示するにはこのページでメインスイッチを入れ直します。</string>
+    <string name="translate_notes_panel">ワークバーには進捗・よく使うスイッチ・全文翻訳 / このページの訳文を消去があります。「このページを翻訳」を切ると翻訳部分がすぐに隠れ、再表示するにはこのページでマスタースイッチを入れ直します。</string>
     <string name="translate_notes_batch">ページ全体の候補テキストが 5000 文字未満なら一括で翻訳し、それ以上ならスクロールに合わせて段落ずつ翻訳します（枠を節約）。</string>
     <string name="translate_notes_service">MyMemory は無料・匿名（1 日約 5000 語）。外部モデル接続はキーの入力が必要で、token 単位で課金されます。枠切れ / Key 無効 / 連続失敗の場合は自動的に一時停止し、通知します。</string>
     <string name="translate_notes_mix">中国語と英語の混在：外国語の部分だけ翻訳するのが最も枠を節約できます。段落ごと翻訳すると中国語まで翻訳され、品質が落ちます。混在段落を翻訳しないのが最も慎重です。</string>
@@ -595,7 +595,7 @@
     <string name="clone_phase_cancelling">キャンセル中…</string>
     <string name="clone_cancel_waiting_network">ネットワークの応答を待っています…</string>
     <string name="action_background_wait">バックグラウンドで待つ</string>
-    <string name="clone_still_running">前回のクローンがまだ終了していません。しばらくしてからもう一度お試しください。</string>
+    <string name="clone_still_running">前回のクローンがまだ終了していません。しばらくしてからもう一度お試しください</string>
     <string name="toast_clone_cancelled">%1$s のクローンをキャンセルしました</string>
     <string name="note_frame_watch_disabled">オフにすると遅いフレームを記録しません。すでにログに書き込まれた内容は影響を受けません。</string>
     <string name="label_repo_count">%1$s 件</string>
@@ -1257,7 +1257,7 @@
     <string name="label_translation_only">訳文のみ</string>
     <string name="label_translate_this_page">このページを翻訳</string>
     <string name="action_clear_page_translations">このページの訳文を消去</string>
-    <string name="note_page_translation_off">このページの翻訳をオフにしました。オンに戻すには：側面ワークバーの翻訳スイッチ、または 設定 → 没入型翻訳 → 没入型翻訳のマスタースイッチ</string>
+    <string name="note_page_translation_off">このページの翻訳をオフにしました。オンに戻すには：側面ワークバーの翻訳スイッチ、または設定 → 没入型翻訳 → 没入型翻訳のマスタースイッチ</string>
     <string name="state_translation_failed">翻訳に失敗しました</string>
     <string name="action_translate_all">全文を翻訳</string>
     <string name="state_paused">一時停止中</string>
@@ -2007,7 +2007,7 @@
     <string name="error_revert_failed_reason">revert に失敗：%1$s</string>
     <string name="engine_error_auth_github">ログイン時に GitHub がエラーを返しました。後でもう一度お試しください。繰り返し失敗する場合は、OAuth App の設定を確認してください（詳細はログ）</string>
     <string name="engine_error_auth_refresh">ログインの有効期限が切れました。再度ログインしてください</string>
-    <string name="engine_error_web_session_expired">GitHub のウェブセッションの有効期限が切れました。再度ログインしてください。</string>
+    <string name="engine_error_web_session_expired">GitHub のウェブセッションの有効期限が切れました。再度ログインしてください</string>
     <string name="settings_default_behavior">既定動作の管理</string>
     <string name="label_workflow_default_history">ワークフローページで既定で実行履歴を開く</string>
     <string name="note_workflow_default_history">オフにすると、ワークフローページは実行履歴ではなく「ワークフロー」一覧を開きます。</string>
@@ -2249,11 +2249,11 @@
     <string name="action_learn_more">詳細を見る</string>
     <string name="action_hide_announcement">今後は表示しない</string>
     <string name="title_update_guide">アップデートを追いますか？</string>
-    <string name="note_update_guide">新しいバージョンがあればお知らせします。設定でいつでも変更できます。</string>
+    <string name="note_update_guide">新しいバージョンがあればお知らせします。「設定」でいつでも変更できます。</string>
     <string name="label_update_guide_follow">アップデートを追う</string>
     <string name="note_update_guide_follow">新しいバージョンがあれば通知する</string>
     <string name="label_update_guide_later">後で決める</string>
-    <string name="note_update_guide_later">必要になったら設定でオンにする</string>
+    <string name="note_update_guide_later">必要になったら「設定」でオンにする</string>
     <string name="label_update_auto">自動更新</string>
     <string name="option_update_auto_off">オフ</string>
     <string name="option_update_auto_wifi">Wi-Fi のみ</string>
@@ -2267,7 +2267,7 @@
     <string name="channel_unknown">不明なチャンネル</string>
     <string name="note_channel_locked">インストールパッケージに固定</string>
     <string name="note_channel_side_by_side">並列インストール · %1$s（%2$d）</string>
-    <string name="note_channel_unavailable">このチャンネルのバージョンを取得できません</string>
+    <string name="note_channel_unavailable">このチャンネルのバージョンは現在取得できません</string>
     <string name="note_channel_up_to_date">このチャンネルはすでに最新です</string>
     <string name="action_view_release_notes">リリースノート全文を見る</string>
     <string name="update_download_title">Branchbase %1$s（%2$d）</string>
@@ -2276,7 +2276,7 @@
     <string name="toast_copied">コピーしました</string>
     <!-- 批次 5：重大事件推送 / 系统通知（规格 docs/specs/update-feed-design.md §5.3） -->
     <string name="label_update_events_push">重大イベント通知</string>
-    <string name="note_update_events_push">重要なイベントがあったときに通知します</string>
+    <string name="note_update_events_push">重大イベントがあったときに通知します</string>
     <string name="update_notice_title">Beta に新しいバージョンがあります</string>
     <string name="update_notice_body">%1$s（バージョンコード %2$d）をインストールできます</string>
     <string name="update_channel_updates_name">更新のお知らせ</string>
@@ -2288,7 +2288,7 @@
     <!-- 批次 6：静默安装（规格 docs/specs/update-feed-design.md §6.1） -->
     <string name="label_update_silent_install">サイレントインストール</string>
     <string name="note_update_silent_install">Shizuku / Stellar で直接インストールし、システムのインストーラーは表示しません</string>
-    <string name="note_silent_install_not_running">Shizuku / Stellar が実行されていません</string>
+    <string name="note_silent_install_not_running">Shizuku / Stellar が起動していません</string>
     <string name="action_open_manager">マネージャーを開く</string>
     <string name="note_silent_install_not_granted">Shizuku / Stellar に権限が許可されていません</string>
     <string name="action_grant">許可</string>

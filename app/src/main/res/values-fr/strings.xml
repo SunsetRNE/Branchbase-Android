@@ -597,7 +597,7 @@
     <string name="clone_phase_checkout">Extraction des fichiers %1$s</string>
     <string name="clone_phase_finalizing">Écriture des références…</string>
     <string name="clone_phase_cancelling">Annulation…</string>
-    <string name="clone_cancel_waiting_network">En attente d\'une réponse du réseau…</string>
+    <string name="clone_cancel_waiting_network">Toujours en attente d\'une réponse du réseau…</string>
     <string name="action_background_wait">Attendre en arrière-plan</string>
     <string name="clone_still_running">Le clonage précédent se termine encore. Réessayez plus tard.</string>
     <string name="toast_clone_cancelled">Clone de %1$s annulé</string>
@@ -2271,7 +2271,7 @@
     <string name="markdown_outline">Sommaire</string>
     <string name="settings_update">Mises à jour</string>
     <string name="label_update_follow">Suivre les mises à jour</string>
-    <string name="note_update_follow">Aucun rappel de mise à jour ni alerte événement une fois désactivé</string>
+    <string name="note_update_follow">Aucun rappel de mise à jour ni alerte d\'événement une fois désactivé</string>
     <string name="label_update_track">Rythme des mises à jour</string>
     <string name="option_update_track_every_commit">Chaque commit</string>
     <string name="option_update_track_formal_release">Versions officielles</string>
@@ -2301,7 +2301,7 @@
     <string name="action_learn_more">En savoir plus</string>
     <string name="action_hide_announcement">Ne plus afficher</string>
     <string name="title_update_guide">Suivre les mises à jour ?</string>
-    <string name="note_update_guide">Nous vous préviendrons lors d\'une nouvelle version ; vous pouvez modifier ce choix à tout moment dans les paramètres.</string>
+    <string name="note_update_guide">Nous vous préviendrons lors de la sortie d\'une nouvelle version ; vous pouvez modifier ce choix à tout moment dans les paramètres.</string>
     <string name="label_update_guide_follow">Suivre les mises à jour</string>
     <string name="note_update_guide_follow">Me prévenir des nouvelles versions</string>
     <string name="label_update_guide_later">Plus tard</string>
