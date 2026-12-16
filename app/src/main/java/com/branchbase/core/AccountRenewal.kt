@@ -42,13 +42,32 @@ import java.util.concurrent.ConcurrentHashMap
  *    （原先还要同步旧单账号键，401 起旧键退役）；
  * 3. 把成功 / 跳过 / 失败都写进日志 —— 这一条以前是**黑洞**，日志里连「试过续期」都看不到。
  *
+ * ## 什么时候**主动**续期（2.2.8 / 638）
+ *
+ * 启动那条路以前是**无条件**续的：每次冷启动都消耗一枚一次性 refresh token，并把当前
+ * access token 立刻作废 —— 与首页并行取数的请求落在那个窗口里就撞 401（消息模块的注释
+ * 直接写着「撞 401 是常态」），而 POST 成功到落盘之间进程若被杀，新 refresh token 就丢了。
+ * 现在令牌段里记着**绝对到期时刻** `expires_at`（拿到令牌那一刻由 `expires_in` 折算）：
+ * 没到期就不续（[renewIfNeeded]）。撞 401 之后的被动续期不受影响 —— 两条路共用同一个单飞。
+ *
  * 钉子：`SingleFlightRefreshTest`（并发 N 次只发一个请求、不同账号互不阻塞、
- * 已被别人换新时零请求直接返回）。
+ * 已被别人换新时零请求直接返回）、`AccountRenewalTest`（`needsRenewal` / `stampExpiry` / `swapToken`）。
  */
 object AccountRenewal {
 
     /** 日志里原文截断长度（与 `AccountChecks` 的 RAW_MAX 同口径：够定位，不至于刷屏）。 */
     private const val RAW_MAX = 200
+
+    /**
+     * 临期窗口：离到期不足这么久就当作「该续了」。
+     *
+     * 覆盖两样：设备时钟的误差（`expires_at` 与现在的比较用的是同一只钟，但中途可能被校准），
+     * 以及一次续期请求本身的往返 —— 等到真的过期再续，会让这段时间里的请求先吃一轮 401。
+     */
+    const val SKEW_MS: Long = 5 * 60 * 1000L
+
+    private const val EXPIRES_IN = "expires_in"
+    private const val EXPIRES_AT = "expires_at"
 
     /**
      * 每个账号一把续期锁。
@@ -117,6 +136,62 @@ object AccountRenewal {
      */
     suspend fun renew(context: Context, account: Account): String? =
         renewWith(AndroidIO(context), account.id, account.token)
+
+    /**
+     * 只在**该续的时候**续（冷启动用）：令牌已到期 / 临期 / 到期时间未知才发请求。
+     *
+     * 返回值与 [renew] 相同（null = 没续：不需要，或续不了）。
+     */
+    suspend fun renewIfNeeded(context: Context, account: Account, nowMs: Long = System.currentTimeMillis()): String? {
+        if (!needsRenewal(account.session, nowMs)) {
+            // 每次冷启动一行：让人能在日志里回答「这次启动到底续没续、为什么」
+            val why = when (val expiry = AccountStore.tokenExpiryOf(account.session)) {
+                is AccountStore.TokenExpiry.At -> "令牌未到期（还剩 ${(expiry.atMs - nowMs) / 60_000L} 分钟）"
+                else -> "令牌签发时没有有效期"
+            }
+            Logger.net("续期跳过：${account.login}@${account.host} $why", "Account")
+            return null
+        }
+        return renew(context, account)
+    }
+
+    /**
+     * 这份会话现在该不该**主动**续期（纯函数，有单测）。
+     *
+     * | 会话 | 结论 | 为什么 |
+     * |---|---|---|
+     * | 没有 refresh token（PAT / 旧会话） | 不续 | 续不了，只能重新登录 |
+     * | 没有 `expires_at`（升级前的老会话） | **续** | 到期时间未知；续一次就把时间学回来了 |
+     * | `expires_at` 是 `null`（签发时没有 `expires_in`） | 不续 | 令牌不过期 |
+     * | `expires_at` 在临期窗口内 / 已过去 | **续** | [SKEW_MS] |
+     */
+    internal fun needsRenewal(session: String, nowMs: Long): Boolean {
+        if (AccountStore.refreshTokenOf(session).isBlank()) return false
+        return when (val expiry = AccountStore.tokenExpiryOf(session)) {
+            AccountStore.TokenExpiry.Unknown -> true
+            AccountStore.TokenExpiry.Never -> false
+            is AccountStore.TokenExpiry.At -> nowMs >= expiry.atMs - SKEW_MS
+        }
+    }
+
+    /**
+     * 给**刚签发**的会话记上绝对到期时刻（纯函数，有单测）；已有 `expires_at` 的原样返回。
+     *
+     * 只用于登录 / 重新授权拿到的会话。启动恢复手里的快照**不能**过这里：
+     * 它早就签发了，按「现在 + expires_in」补算会把一枚快过期的令牌说成还能再活 8 小时。
+     */
+    internal fun stampExpiry(session: String, nowMs: Long): String = runCatching {
+        val root = JSONObject(session)
+        val token = root.optJSONObject("token") ?: return@runCatching session
+        if (token.has(EXPIRES_AT)) return@runCatching session
+        token.put(EXPIRES_AT, expiryValue(token, nowMs))
+        root.toString()
+    }.getOrDefault(session)
+
+    /** `expires_in`（秒）→ `expires_at`（epoch 毫秒）；没有 `expires_in` 就是「不过期」（JSON null）。 */
+    private fun expiryValue(token: JSONObject, nowMs: Long): Any =
+        if (token.has(EXPIRES_IN) && !token.isNull(EXPIRES_IN)) nowMs + token.optLong(EXPIRES_IN) * 1000L
+        else JSONObject.NULL
 
     /**
      * 单飞续期的核心（**可单测**）：先查「是否已被别人换新」，再在**该账号的锁**里做二次检查与续期。
@@ -222,10 +297,14 @@ object AccountRenewal {
      * 与 `LoginViewModel` 的登录成功分支同一套做法。
      *
      * 拿到的 JSON 里没有 `access_token` 就返回 null（宁可当作没续成，也不写一份空 token 进账号表）。
+     *
+     * 顺手把响应里的 `expires_in` 折成绝对到期时刻 `expires_at`（[stampExpiry] 同一套）——
+     * 续期是唯一「现在就知道这枚新令牌什么时候到期」的地方。
      */
-    internal fun swapToken(session: String, tokenJson: String): String? {
+    internal fun swapToken(session: String, tokenJson: String, nowMs: Long = System.currentTimeMillis()): String? {
         val token = runCatching { JSONObject(tokenJson) }.getOrNull() ?: return null
         if (token.optNonNullString("access_token").isBlank()) return null
+        token.put(EXPIRES_AT, expiryValue(token, nowMs))
         val root = runCatching { JSONObject(session) }.getOrNull() ?: JSONObject()
         return runCatching { root.put("token", token).toString() }.getOrNull()
     }

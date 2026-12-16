@@ -289,19 +289,23 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * 静默续期：用 refresh token 换一枚新 access token（失败则保持原会话）。
+     * 静默续期：**只在令牌该续的时候**用 refresh token 换一枚新的（没到期 / 续不了则保持原会话）。
      *
      * 401 之前这里自己拿一份会话快照去 POST，而 [com.branchbase.core.AccountRenewal]
      * （401 时那条兜底）也有一份 —— 两边并发会把**一次性** refresh token 消耗两次，
      * 后写的一方还会把旧会话写回去。现在统一交给 `AccountRenewal` 的按账号单飞：
      * 同一账号同一时间只有一个请求，排队者拿到新令牌后直接返回、不再发请求。
+     *
+     * 以前每次冷启动都无条件续一次：消耗一枚一次性 refresh token，还把当前 access token
+     * 立刻作废，与首页并行取数的请求落在那个窗口里就撞 401。现在按令牌段里的 `expires_at` 判断
+     * （`renewIfNeeded`）；撞 401 之后的被动续期仍由 `AccountChecks` / 消息模块触发。
      */
     private suspend fun renewActiveSession(accountId: String) {
         val app = getApplication<Application>()
         val account = AccountStore.byId(app, accountId) ?: return
         // 成功时账号表已写回、SessionRepository 会把新会话推给 init 里的 collector；
-        // 失败保持原会话，原因在日志里（PAT / 旧会话没有 refresh token 也会记一条）。
-        AccountRenewal.renew(app, account)
+        // 没到期 / 失败保持原会话，原因在日志里（PAT / 旧会话没有 refresh token 也会记一条）。
+        AccountRenewal.renewIfNeeded(app, account)
     }
 
     // ───────────────────────── 两种登录模式的入口 ─────────────────────────
@@ -835,7 +839,10 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             val avatar = runCatching {
                 JSONObject(enriched).optJSONObject("user")?.optNonNullString("avatar_url")?.takeIf { it.isNotBlank() }
             }.getOrNull()
-            val added = AccountStore.add(app, login, enriched, host, avatar, auth = auth, baseToken = baseToken)
+            // 权威写入（baseToken == null）= 刚签发的会话：把到期时刻记进令牌段。
+            // 快照（启动恢复）不记：它早就签发了，按「现在 + expires_in」补算会把快过期的令牌说成还能再活 8 小时。
+            val toStore = if (baseToken == null) AccountRenewal.stampExpiry(enriched, System.currentTimeMillis()) else enriched
+            val added = AccountStore.add(app, login, toStore, host, avatar, auth = auth, baseToken = baseToken)
             if (baseToken != null && added?.session != enriched) {
                 // 快照过时（add 没写：表里已是另一枚令牌，或账号被删）。写回去会把并发续期拿到的新
                 // 令牌连同新 refresh token 盖掉，而旧 refresh token 已被消费 —— 下次续期必然失败。

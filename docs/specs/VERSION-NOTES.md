@@ -196,6 +196,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `SingleFlightRefreshTest` 补 2 例（续期在途重新登录 → 不写回、以登录那枚为准；续期在途删号 → 返回 null）。
    验证：`:app:testStandardDebugUnitTest` 1816 条 0 失败 1 skipped。未做：真机验收。
 
+④ **冷启动改为按到期时间续期，不再每次启动都消耗一次性 refresh token**（2026-12-16，versionCode 638，用户裁决「总共 7 条，一个问题，一个提交，批准都修复」）：
+   `versionCode` 637 → 638。
+   为什么：启动那条路（`LoginViewModel.renewActiveSession`）此前**无条件**续期。refresh token 是一次性的：每次冷启动都消耗一枚，
+   并把当前 access token 立刻作废 —— 与首页并行取数的请求落在那个窗口里就撞 401（消息模块的注释写着「撞 401 是常态」），
+   而 POST 成功到落盘之间进程若被杀，新 refresh token 就丢了，只能重新登录。令牌本身明明带着 `expires_in`
+   （GitHub App 的 user token 是 8 小时），却从来没人读。
+   改了什么：
+   - 令牌段新增 `expires_at`（epoch 毫秒）：拿到令牌那一刻由 `expires_in` 折算（登录走 `AccountRenewal.stampExpiry`，续期走 `swapToken`）；
+     签发时没有 `expires_in` 的（PAT、不过期的 OAuth 令牌）显式记 `null` = 不过期；升级前的老会话没有这个键 = 未知。
+   - `AccountRenewal.needsRenewal`：没有 refresh token → 不续；未知 → 续一次把时间学回来；不过期 → 不续；到期 / 临期（5 分钟窗口）→ 续。
+     启动改走 `renewIfNeeded`，跳过时记一行日志（还剩多少分钟）。
+   - 快照（启动恢复）**不**补算 `expires_at`：那会把一枚快过期的令牌说成还能再活 8 小时。
+   - 撞 401 之后的被动续期不变（`AccountChecks` 与消息模块）。
+   钉子：`AccountRenewalTest` 补 11 例（`needsRenewal` 6 种情形 / `stampExpiry` 3 / `swapToken` 2）；
+   `SingleFlightRefreshTest` 补 1 例（续期写回的会话带绝对到期时刻）。
+   验证：`:app:testStandardDebugUnitTest` 1828 条 0 失败 1 skipped。未做：真机验收。
+
 ### 2.2.7
 
 测试版：文件页加视图轨道（Markdown / 代码 / 纯文本）—— 引入「预览」态（versionCode 601 起）。
@@ -4238,7 +4255,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：637 → 424）
+## 三、`versionCode` 流水（当前：638 → 424）
+
+- **638**：**冷启动改为按到期时间续期** —— 启动那条路此前无条件续期，每次冷启动都消耗一枚一次性 refresh token 并把当前 access token 立刻作废（并行取数撞 401 是常态）；令牌段新增 `expires_at`（签发 / 续期时由 `expires_in` 折算），`needsRenewal` 只在到期 / 临期 / 未知时才续。**只 +1**：不动 `versionName`。见 §二 2.2.8 ④。
 
 - **637**：**会话写入改为比较后写入，旧快照不再覆盖新令牌** —— 启动恢复写回的是读表那一刻的快照，而账号健康检查的续期在另一条协程里；快照基于的令牌已被换掉或账号已删时整条不写（`planUpsert` 的 `baseToken` / `updateSession` 的 `expectedToken`），续期在途时重新登录以登录那条链为准。**只 +1**：不动 `versionName`。见 §二 2.2.8 ③。
 

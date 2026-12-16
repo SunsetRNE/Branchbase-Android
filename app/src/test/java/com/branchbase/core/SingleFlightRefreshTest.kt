@@ -208,6 +208,21 @@ class SingleFlightRefreshTest {
         assertTrue("不得把删掉的账号写回来", accounts.isEmpty())
     }
 
+    /** 续期响应带 `expires_in` → 写回的会话里必须带着**绝对**到期时刻（冷启动据此决定要不要再续）。 */
+    @Test
+    fun renewed_session_records_absolute_expiry() = runBlocking {
+        val io = FakeIo(mutableMapOf("sf-i" to account("sf-i", "tok-old", "rt-one")))
+        val before = System.currentTimeMillis()
+        assertEquals("tok-new", AccountRenewal.renewWith(io, "sf-i", "tok-old"))
+        val expiry = AccountStore.tokenExpiryOf(io.account("sf-i")!!.session)
+        val eightHours = 28_800_000L
+        assertTrue(
+            "应为「8 小时后到期」，实际：$expiry",
+            expiry is AccountStore.TokenExpiry.At &&
+                expiry.atMs in (before + eightHours)..(System.currentTimeMillis() + eightHours),
+        )
+    }
+
     /** 续期替换的只有 `token` 段：`user` / `host` 必须原样保留。 */
     @Test
     fun refresh_keeps_user_and_host() {

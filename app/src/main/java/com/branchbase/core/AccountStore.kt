@@ -466,6 +466,33 @@ object AccountStore {
         JSONObject(session).optJSONObject("token")?.optNonNullString("refresh_token")
     }.getOrNull().orEmpty()
 
+    /** 会话里 access token 的到期情况（谁该主动续期见 `AccountRenewal.needsRenewal`）。 */
+    sealed interface TokenExpiry {
+        /** 老会话：令牌段里没有 `expires_at` 这个键，到期时间**未知**。 */
+        data object Unknown : TokenExpiry
+
+        /** 签发时没有 `expires_in`（PAT、不过期的 OAuth 令牌）：明确记了「不过期」。 */
+        data object Never : TokenExpiry
+
+        /** 到期时刻（epoch 毫秒；按设备时钟在拿到令牌的那一刻算出）。 */
+        data class At(val atMs: Long) : TokenExpiry
+    }
+
+    /**
+     * 读会话里 access token 的到期情况（纯函数）。
+     *
+     * `expires_at` 由 `AccountRenewal.stampExpiry`（登录）/ `swapToken`（续期）在**拿到令牌的那一刻**写入：
+     * 有 `expires_in` → `now + expires_in × 1000`；没有 → 显式 `null`（[TokenExpiry.Never]）。
+     *
+     * 键缺失 = 升级前就存在的会话（[TokenExpiry.Unknown]）。**不能**按「现在 + expires_in」补算 ——
+     * 那是把一枚早就签发的令牌说成还能再活 8 小时。
+     */
+    fun tokenExpiryOf(session: String): TokenExpiry = runCatching {
+        val token = JSONObject(session).optJSONObject("token") ?: return@runCatching TokenExpiry.Unknown
+        if (!token.has("expires_at")) return@runCatching TokenExpiry.Unknown
+        if (token.isNull("expires_at")) TokenExpiry.Never else TokenExpiry.At(token.optLong("expires_at"))
+    }.getOrDefault(TokenExpiry.Unknown)
+
     /**
      * 这次写入的会话是不是**换了一枚 access token**（纯函数，有单测）。
      *

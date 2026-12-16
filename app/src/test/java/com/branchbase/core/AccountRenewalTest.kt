@@ -240,4 +240,104 @@ class AccountRenewalTest {
     fun `续期前后是两枚不同的令牌_指纹必须不同`() {
         assertNotEquals(AccountChecks.fingerprint("tok-old"), AccountChecks.fingerprint("tok-new"))
     }
+
+    // ────────────────── 到期时刻：什么时候**主动**续期 ──────────────────
+    //
+    // 冷启动以前无条件续期：每次都消耗一枚一次性 refresh token，并把当前 access token 立刻作废。
+    // 现在令牌段里记着绝对到期时刻 `expires_at`，没到期就不续。
+
+    private val now = 1_700_000_000_000L
+
+    /** 只给令牌段放指定字段的会话（`expires_at` 用 `JSONObject.NULL` 表示「不过期」）。 */
+    private fun tokenSession(vararg tokenFields: Pair<String, Any?>): String = JSONObject()
+        .put("host", "github.com")
+        .put(
+            "token",
+            JSONObject().apply { tokenFields.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) } },
+        )
+        .put("user", JSONObject().put("login", "XK-Pro"))
+        .toString()
+
+    @Test
+    fun `没有 refresh token 一律不主动续期`() {
+        val expired = tokenSession("access_token" to "tok", "expires_at" to now - 1)
+        assertFalse(AccountRenewal.needsRenewal(expired, now))
+    }
+
+    @Test
+    fun `到期时间未知的老会话_续一次把时间学回来`() {
+        // 升级前的会话：令牌段里没有 expires_at 这个键
+        val legacy = sessionJson("tok-old", refresh = "r-old")
+        assertEquals(AccountStore.TokenExpiry.Unknown, AccountStore.tokenExpiryOf(legacy))
+        assertTrue(AccountRenewal.needsRenewal(legacy, now))
+    }
+
+    @Test
+    fun `签发时没有有效期的令牌_不主动续期`() {
+        val never = tokenSession("access_token" to "tok", "refresh_token" to "r", "expires_at" to JSONObject.NULL)
+        assertEquals(AccountStore.TokenExpiry.Never, AccountStore.tokenExpiryOf(never))
+        assertFalse(AccountRenewal.needsRenewal(never, now))
+    }
+
+    @Test
+    fun `离到期还远_不主动续期`() {
+        val fresh = tokenSession("access_token" to "tok", "refresh_token" to "r", "expires_at" to now + 7 * 3_600_000L)
+        assertFalse(AccountRenewal.needsRenewal(fresh, now))
+    }
+
+    @Test
+    fun `进了临期窗口_主动续期`() {
+        val due = tokenSession(
+            "access_token" to "tok",
+            "refresh_token" to "r",
+            "expires_at" to now + AccountRenewal.SKEW_MS - 1,
+        )
+        assertTrue(AccountRenewal.needsRenewal(due, now))
+    }
+
+    @Test
+    fun `已过期_主动续期`() {
+        val expired = tokenSession("access_token" to "tok", "refresh_token" to "r", "expires_at" to now - 1)
+        assertTrue(AccountRenewal.needsRenewal(expired, now))
+    }
+
+    @Test
+    fun `stampExpiry 把 expires_in 折成签发时刻起的绝对时间`() {
+        val issued = tokenSession("access_token" to "tok", "refresh_token" to "r", "expires_in" to 28800)
+        val stamped = AccountRenewal.stampExpiry(issued, now)
+        assertEquals(AccountStore.TokenExpiry.At(now + 28_800_000L), AccountStore.tokenExpiryOf(stamped))
+        assertEquals("其余字段原样", "r", AccountStore.refreshTokenOf(stamped))
+    }
+
+    @Test
+    fun `stampExpiry 没有 expires_in_记成不过期`() {
+        val stamped = AccountRenewal.stampExpiry(sessionJson("tok-pat"), now)
+        assertEquals(AccountStore.TokenExpiry.Never, AccountStore.tokenExpiryOf(stamped))
+    }
+
+    @Test
+    fun `stampExpiry 已有 expires_at_原样返回`() {
+        val already = tokenSession("access_token" to "tok", "expires_in" to 28800, "expires_at" to now + 1)
+        assertEquals(already, AccountRenewal.stampExpiry(already, now))
+    }
+
+    @Test
+    fun `swapToken 把续期响应的 expires_in 折成绝对时间`() {
+        val swapped = AccountRenewal.swapToken(
+            sessionJson("tok-old", refresh = "r-old"),
+            """{"access_token":"tok-new","refresh_token":"r-new","expires_in":28800}""",
+            now,
+        )!!
+        assertEquals(AccountStore.TokenExpiry.At(now + 28_800_000L), AccountStore.tokenExpiryOf(swapped))
+    }
+
+    @Test
+    fun `swapToken 响应没有 expires_in_记成不过期`() {
+        val swapped = AccountRenewal.swapToken(
+            sessionJson("tok-old", refresh = "r-old"),
+            """{"access_token":"tok-new","refresh_token":"r-new"}""",
+            now,
+        )!!
+        assertEquals(AccountStore.TokenExpiry.Never, AccountStore.tokenExpiryOf(swapped))
+    }
 }
