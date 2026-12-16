@@ -779,21 +779,42 @@ object RustBridge {
         ENGINE_UNAVAILABLE
     }
 
+    /** 仓库页判定数据（`react-app.embeddedData`）的三种结局。 */
+    sealed interface WebEmbedded {
+        /** 拿到了判定数据（JSON 文本）。 */
+        data class Data(val json: String) : WebEmbedded
+
+        /** 带了 Cookie 但页面没登录：网页会话已失效（引擎稳定码 `WEB_SESSION_EXPIRED`）。 */
+        data object SessionExpired : WebEmbedded
+
+        /** 没带 Cookie / 网络失败 / 网页结构变化 / 旧 `.so`。 */
+        data object Unavailable : WebEmbedded
+    }
+
     /**
-     * 仓库页判定数据（`react-app.embeddedData` 的 JSON；null = 拉取失败）。
+     * 仓库页判定数据（`react-app.embeddedData`）。
      *
      * 这是**网页版关系态的唯一真源**：星标 / 复刻 / 关注三者的真实状态、
      * 复刻被禁的具体原因（`forkabilityError`）、Custom 通知的可选项都在里面。
      * 没有网页会话（[cookie] 为空）时只会拿到未登录数据，调用方应回退到 API 判定。
+     *
+     * 2.2.8 / 642 起**读路径也校验登录态**：带了 Cookie 却拿到未登录页面 = 会话已失效，
+     * 如实返回 [WebEmbedded.SessionExpired]（以前是静默返回游客视角的数据）。
      */
-    suspend fun webRepoEmbedded(host: String, cookie: String, owner: String, repo: String): String? =
+    suspend fun webRepoEmbedded(host: String, cookie: String, owner: String, repo: String): WebEmbedded =
         withContext(Dispatchers.IO) {
-            try {
+            val raw = try {
                 nativeWebRepoEmbedded(host, cookie, owner, repo)
-                    .takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
             } catch (e: Throwable) {
                 if (e is CancellationException) throw e
                 null // .so 未重编译时优雅降级
+            }
+            when {
+                raw.isNullOrBlank() -> WebEmbedded.Unavailable
+                (parseEngineErrorCode(raw) as? EngineErrorCode.Coded)?.code == EngineCodes.WEB_SESSION_EXPIRED ->
+                    WebEmbedded.SessionExpired
+                raw.startsWith("ERROR:") -> WebEmbedded.Unavailable
+                else -> WebEmbedded.Data(raw)
             }
         }
 

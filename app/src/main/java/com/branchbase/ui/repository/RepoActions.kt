@@ -2,6 +2,10 @@ package com.branchbase.ui.repository
 
 import android.content.Context
 import com.branchbase.core.engineErrorStatus
+import com.branchbase.core.engineErrorText
+import com.branchbase.core.EngineCodes
+import com.branchbase.core.EngineError
+import com.branchbase.core.parseEngineError
 import com.branchbase.R
 import com.branchbase.cache.PreloadStore
 import com.branchbase.cache.SearchCacheDatabase
@@ -135,14 +139,25 @@ object RepoActions {
     ): RepoViewerRelation? {
         val cookie = GithubWebSession.cookie(context, host)
         if (cookie.isNotBlank()) {
-            val web = RustBridge.webRepoEmbedded(host, cookie, owner, repo)
-                ?.let { runCatching { JSONObject(it) }.getOrNull() }
-                ?.let { RepoViewerRelation.fromWeb(it) }
-                // canStar=false 说明网页把我们当未登录（Cookie 过期），此时它给的
-                // fork/watch 也都是游客视角 —— 不能拿来当判定输入
-                ?.takeIf { it.canStar != false }
-            if (web != null) return web
-            Logger.net("网页会话不可用或已过期，改用 GraphQL 判定 $owner/$repo", "GitHubAPI")
+            when (val web = RustBridge.webRepoEmbedded(host, cookie, owner, repo)) {
+                is RustBridge.WebEmbedded.Data -> {
+                    val relation = runCatching { JSONObject(web.json) }.getOrNull()
+                        ?.let { RepoViewerRelation.fromWeb(it) }
+                        // canStar=false 说明网页把我们当未登录，此时它给的 fork/watch 也都是游客视角 ——
+                        // 不能拿来当判定输入（读路径现在会如实报「会话已失效」，这一支只是兜底）
+                        ?.takeIf { it.canStar != false }
+                    if (relation != null) return relation
+                    Logger.net("网页判定数据不可用，改用 GraphQL 判定 $owner/$repo", "GitHubAPI")
+                }
+                // 读路径如实报「带 Cookie 但页面没登录」：清掉过期的 Cookie（连同 WebView 里的），
+                // 免得用户打开登录页还是旧会话；判定改走 GraphQL。
+                RustBridge.WebEmbedded.SessionExpired -> {
+                    GithubWebSession.clear(context, host)
+                    Logger.net("网页会话已失效（带 Cookie 但页面未登录），已清除，改用 GraphQL 判定 $owner/$repo", "GitHubAPI")
+                }
+                RustBridge.WebEmbedded.Unavailable ->
+                    Logger.net("网页会话不可用，改用 GraphQL 判定 $owner/$repo", "GitHubAPI")
+            }
         }
         val data = RustBridge.graphQL(host, token, RELATION_QUERY, """{"owner":"$owner","name":"$repo"}""")
             ?.takeIf { !it.startsWith("ERROR:") }
@@ -264,7 +279,12 @@ object RepoActions {
             )
             return when {
                 body == null -> context.getString(R.string.error_web_no_response)
-                body.startsWith("ERROR:") -> body.removePrefix("ERROR:")
+                body.startsWith("ERROR:") -> {
+                    // 写的时候才发现会话失效：同样清掉过期 Cookie，下次进仓库页直接显示「需要登录」
+                    if (webSessionExpired(body)) GithubWebSession.clear(context, host)
+                    // 稳定码换成本地化文案（`WEB_SESSION_EXPIRED` / `HTTP_422` …）；没见过的码原样透出
+                    engineErrorText(context, body) ?: body.removePrefix("ERROR:")
+                }
                 else -> runCatching { JSONObject(body) }.getOrNull()?.let { o ->
                     when {
                         o.optBoolean("ok", false) -> null
@@ -299,10 +319,23 @@ object RepoActions {
         repo: String,
     ): List<WatchThreadType> {
         val cookie = GithubWebSession.cookie(context, host)
-        val embedded = RustBridge.webRepoEmbedded(host, cookie, owner, repo) ?: return emptyList()
+        val embedded = when (val web = RustBridge.webRepoEmbedded(host, cookie, owner, repo)) {
+            is RustBridge.WebEmbedded.Data -> web.json
+            RustBridge.WebEmbedded.SessionExpired -> {
+                GithubWebSession.clear(context, host)
+                Logger.net("网页会话已失效（带 Cookie 但页面未登录），已清除；事件清单按未登录再取一次", "GitHubAPI")
+                // 这份清单是公开信息：会话没了也读得到，按未登录再取一次
+                (RustBridge.webRepoEmbedded(host, "", owner, repo) as? RustBridge.WebEmbedded.Data)?.json
+            }
+            RustBridge.WebEmbedded.Unavailable -> null
+        } ?: return emptyList()
         val json = runCatching { JSONObject(embedded) }.getOrNull() ?: return emptyList()
         return RepoViewerRelation.fromWeb(json)?.threadTypes.orEmpty()
     }
+
+    /** 引擎这次的失败是不是「网页会话已失效」（稳定码，不匹配文案）。 */
+    private fun webSessionExpired(raw: String): Boolean =
+        (parseEngineError(raw) as? EngineError.Coded)?.code == EngineCodes.WEB_SESSION_EXPIRED
 
     /** 复刻目标的候选账户：当前用户 + 有建库权限的组织。 */
     suspend fun forkTargets(host: String, token: String, login: String): List<String> {

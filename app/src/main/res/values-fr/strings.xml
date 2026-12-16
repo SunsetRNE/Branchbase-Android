@@ -2057,6 +2057,7 @@
     <string name="error_revert_failed_reason">Échec du revert : %1$s</string>
     <string name="engine_error_auth_github">GitHub a renvoyé une erreur lors de la connexion : réessayez plus tard ; si cela persiste, vérifiez la configuration de l\'OAuth App (détails dans le journal)</string>
     <string name="engine_error_auth_refresh">Votre session a expiré ; reconnectez-vous.</string>
+    <string name="engine_error_web_session_expired">Votre session web GitHub a expiré ; veuillez vous reconnecter.</string>
     <string name="settings_default_behavior">Comportements par défaut</string>
     <string name="label_workflow_default_history">Ouvrir l\'historique des exécutions par défaut dans la page Workflows</string>
     <string name="note_workflow_default_history">Désactivé, la page Workflows affiche la liste des workflows au lieu de l\'historique des exécutions.</string>

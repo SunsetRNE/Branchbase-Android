@@ -144,6 +144,14 @@ class EngineErrorTest {
         }
     }
 
+    /** 网页会话失效（2.2.8 / 642）：读路径与写路径现在给同一个稳定码，壳侧据此换文案、清过期 Cookie。 */
+    @Test
+    fun `网页会话失效有自己的码与文案`() {
+        val e = parseEngineError("ERROR:WEB_SESSION_EXPIRED:网页会话已失效，请重新登录 GitHub") as EngineError.Coded
+        assertEquals("WEB_SESSION_EXPIRED", e.code)
+        assertEquals(R.string.engine_error_web_session_expired, e.res)
+    }
+
     @Test
     fun `没见过的码原样透出_不猜`() {
         // 用一个**永远不该出现**的码：`NOT_GIT_REPO` 之类已经进码表了，拿它测「未知码」会假红。

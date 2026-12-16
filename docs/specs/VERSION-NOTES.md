@@ -259,6 +259,24 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    钉子：`AccountStatusTest` 的 403 用例改为断言 `FORBIDDEN`，并补 SAML 与引擎稳定码两种写法。
    验证：`:app:testStandardDebugUnitTest` 1845 条 0 失败 1 skipped；`check-i18n.py --min-coverage 100` 通过。未做：真机验收。
 
+⑧ **网页会话读路径校验登录态 + 校验链路设计文档**（2026-12-16，versionCode 642，用户裁决「总共 7 条，一个问题，一个提交，批准都修复，设计更完善的校验链路」）：
+   `versionCode` 641 → 642。
+   为什么：`repo_embedded` 只看 2xx。Cookie 过期后 GitHub 对公开页仍回 200，只是把人当游客：
+   `viewerHasStarred` / `canStar` / `canWatch` 全是 false，调用方只能靠 `canStar != false` 猜，
+   而「事件清单」那条路连猜都没有。写路径（`post_form`）早就用 `user-login` 判失效，读路径却没有。
+   改了什么：
+   - 引擎：`repo_embedded` 带了 Cookie 却拿到未登录页面 → 稳定码 `WEB_SESSION_EXPIRED`；`post_form` 的两处失效也换成同一个码；
+     新增纯函数 `is_logged_out`（`user-login` meta 为空）。没带 Cookie 的匿名访问不算失效。
+   - 壳：`RustBridge.webRepoEmbedded` 返回三态（`Data` / `SessionExpired` / `Unavailable`）；
+     `RepoActions` 拿到失效就清掉过期 Cookie（连同 WebView 里的），判定改走 GraphQL，事件清单按未登录再取一次；
+     `setWatch` 的引擎错误改走 `engineErrorText`（稳定码换本地化文案）。
+   - 码表：`EngineCodes.WEB_SESSION_EXPIRED` + `engine_error_web_session_expired`，10 份语言（非中英文为机器草稿，待校对）。
+   - 文档：新增 `docs/specs/auth-chain-design.md`（分层 / 会话 JSON 契约 / 写入纪律 / 主动续期 / 被动自愈 / 账号状态表 /
+     网页会话 / 稳定码 / 已知边界 / 钉子），`docs/README.md` §五 加索引行。
+   钉子：`web.rs` 补 2 例（`user-login` 判据 / 失效带稳定码）；`EngineErrorTest` 补 1 例（码 → 文案）。
+   验证：`cargo test --lib api::web` 7 条通过；`:app:testStandardDebugUnitTest` 1846 条 0 失败 1 skipped；
+   `:core-json:testDebugUnitTest` 25 条通过；`check-i18n.py --min-coverage 100` 通过。未做：真机验收（Rust 改动要装 CI 的 beta 包）。
+
 ### 2.2.7
 
 测试版：文件页加视图轨道（Markdown / 代码 / 纯文本）—— 引入「预览」态（versionCode 601 起）。
@@ -4301,7 +4319,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：641 → 424）
+## 三、`versionCode` 流水（当前：642 → 424）
+
+- **642**：**网页会话读路径校验登录态 + 校验链路设计文档** —— `repo_embedded` 此前只看 2xx，Cookie 过期后静默返回游客数据；带了 Cookie 却拿到未登录页面现在报稳定码 `WEB_SESSION_EXPIRED`，壳侧清掉过期 Cookie；新增 `docs/specs/auth-chain-design.md`。**只 +1**：不动 `versionName`。见 §二 2.2.8 ⑧。
 
 - **641**：**403 不再算「令牌已失效」，新增「权限不足」状态** —— 令牌过期 / 吊销一律回 401，403 是缺 scope / 细粒度密钥没给权限 / SAML 强制，重新登录未必有用；`AccountStatus` 新增 `FORBIDDEN`，账号健康检查与账号页同步，10 份语言文案。**只 +1**：不动 `versionName`。见 §二 2.2.8 ⑦。
 

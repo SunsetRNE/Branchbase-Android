@@ -175,6 +175,7 @@ private val CODE_TABLE: Map<String, Int> = mapOf(
     EngineCodes.AUTH_REDIRECT_MISMATCH to R.string.error_oauth_redirect_mismatch,
     EngineCodes.AUTH_GITHUB_ERROR to R.string.engine_error_auth_github,
     EngineCodes.AUTH_REFRESH_FAILED to R.string.engine_error_auth_refresh,
+    EngineCodes.WEB_SESSION_EXPIRED to R.string.engine_error_web_session_expired,
     // Device Flow 的两个「继续等」不是失败，用等待页文案兜底（正常不会上屏）
     EngineCodes.AUTH_DEVICE_PENDING to R.string.state_verifying_auth,
     EngineCodes.AUTH_DEVICE_SLOW_DOWN to R.string.state_verifying_auth,

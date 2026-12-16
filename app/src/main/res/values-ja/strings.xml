@@ -2007,6 +2007,7 @@
     <string name="error_revert_failed_reason">revert に失敗：%1$s</string>
     <string name="engine_error_auth_github">ログイン時に GitHub がエラーを返しました。後でもう一度お試しください。繰り返し失敗する場合は、OAuth App の設定を確認してください（詳細はログ）</string>
     <string name="engine_error_auth_refresh">ログインの有効期限が切れました。再度ログインしてください</string>
+    <string name="engine_error_web_session_expired">GitHub のウェブセッションの有効期限が切れました。再度ログインしてください。</string>
     <string name="settings_default_behavior">既定動作の管理</string>
     <string name="label_workflow_default_history">ワークフローページで既定で実行履歴を開く</string>
     <string name="note_workflow_default_history">オフにすると、ワークフローページは実行履歴ではなく「ワークフロー」一覧を開きます。</string>

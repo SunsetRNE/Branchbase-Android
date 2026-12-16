@@ -2007,6 +2007,7 @@
     <string name="error_revert_failed_reason">revert 실패: %1$s</string>
     <string name="engine_error_auth_github">로그인 중 GitHub가 오류를 반환했습니다: 나중에 다시 시도하세요. 계속 실패하면 OAuth App 설정을 확인하세요(자세한 내용은 로그 참고)</string>
     <string name="engine_error_auth_refresh">로그인이 만료되었습니다. 다시 로그인하세요</string>
+    <string name="engine_error_web_session_expired">GitHub 웹 세션이 만료되었습니다. 다시 로그인해 주세요.</string>
     <string name="settings_default_behavior">기본 동작 관리</string>
     <string name="label_workflow_default_history">워크플로 페이지에서 기본으로 실행 기록 열기</string>
     <string name="note_workflow_default_history">끄면 워크플로 페이지가 실행 기록이 아니라 ‘워크플로’ 목록으로 열립니다.</string>

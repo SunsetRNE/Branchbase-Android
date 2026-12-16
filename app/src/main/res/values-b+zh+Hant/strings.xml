@@ -2007,6 +2007,7 @@
     <string name="error_revert_failed_reason">revert 失敗：%1$s</string>
     <string name="engine_error_auth_github">登入時 GitHub 返回了錯誤：稍後重試；若反覆失敗，檢查 OAuth App 設定（詳細資料見記錄）</string>
     <string name="engine_error_auth_refresh">登入已過期，需要重新登入</string>
+    <string name="engine_error_web_session_expired">網頁工作階段已失效，請重新登入 GitHub</string>
     <string name="settings_default_behavior">預設行為管理</string>
     <string name="label_workflow_default_history">工作流頁預設開啟執行歷史</string>
     <string name="note_workflow_default_history">關閉後，進入工作流頁會落在「工作流」清單而不是執行記錄。</string>

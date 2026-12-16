@@ -2057,6 +2057,7 @@
     <string name="error_revert_failed_reason">Error en el revert: %1$s</string>
     <string name="engine_error_auth_github">GitHub ha devuelto un error al iniciar sesión: inténtalo más tarde; si falla repetidamente, revisa la configuración de la OAuth App (detalles en el registro).</string>
     <string name="engine_error_auth_refresh">La sesión ha caducado; hay que iniciar sesión de nuevo.</string>
+    <string name="engine_error_web_session_expired">La sesión web de GitHub ha caducado; vuelve a iniciar sesión.</string>
     <string name="settings_default_behavior">Comportamiento predeterminado</string>
     <string name="label_workflow_default_history">Abrir el historial de ejecuciones por defecto en la página de flujos de trabajo</string>
     <string name="note_workflow_default_history">Si está desactivado, la página de flujos de trabajo muestra la lista de flujos en lugar del historial de ejecuciones.</string>

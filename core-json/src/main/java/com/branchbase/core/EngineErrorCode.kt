@@ -120,6 +120,9 @@ object EngineCodes {
     const val AUTH_DEVICE_DENIED = "AUTH_DEVICE_DENIED"
     const val AUTH_DEVICE_FLOW_DISABLED = "AUTH_DEVICE_FLOW_DISABLED"
 
+    // ── 网页会话（2.2.8 / 642）：带了 Cookie 但页面没登录 = 网页会话已失效 ──
+    const val WEB_SESSION_EXPIRED = "WEB_SESSION_EXPIRED"
+
     /**
      * 认得出码的非 HTTP 码全集（`HTTP_<status>` 另算：数字后缀一律认）。
      *
@@ -139,6 +142,7 @@ object EngineCodes {
         AUTH_REFRESH_FAILED,
         AUTH_DEVICE_PENDING, AUTH_DEVICE_SLOW_DOWN, AUTH_DEVICE_EXPIRED, AUTH_DEVICE_DENIED,
         AUTH_DEVICE_FLOW_DISABLED,
+        WEB_SESSION_EXPIRED,
     )
 }
 

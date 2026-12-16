@@ -48,6 +48,22 @@ pub struct WebSession {
     cookie: String,
 }
 
+/// 网页会话失效的稳定码。壳侧据此换本地化文案，并清掉过期的 Cookie。
+const SESSION_EXPIRED: &str = "WEB_SESSION_EXPIRED";
+
+/// 「网页会话已失效」的引擎错误（带稳定码，见 [SESSION_EXPIRED]）。
+fn session_expired() -> CoreError {
+    CoreError::coded(SESSION_EXPIRED, "网页会话已失效，请重新登录 GitHub")
+}
+
+/// 带会话 Cookie 取回的页面是否其实**没有登录**（纯函数，有单测）。
+///
+/// 判据与写路径一直用的那条相同：已登录页面才带非空的 `user-login` meta。
+/// 它是会话过期最早、也最可靠的信号 —— 过期后 GitHub 对公开页仍回 200，只是把人当游客。
+fn is_logged_out(html: &str) -> bool {
+    extract_meta(html, "user-login").unwrap_or_default().is_empty()
+}
+
 impl WebSession {
     pub fn new(host: impl Into<String>, cookie: impl Into<String>) -> Self {
         Self { host: host.into(), cookie: cookie.into() }
@@ -86,8 +102,16 @@ impl WebSession {
     }
 
     /// 仓库页的判定数据（`react-app.embeddedData` 的 JSON 文本，已从 230KB 页面里剥出来）。
+    ///
+    /// **读路径也校验登录态**（2.2.8 / 642）：带了 Cookie 却拿到未登录页面 = 会话已失效，如实报错。
+    /// 以前这里只看 2xx，过期后静默返回游客视角的数据（`viewerHasStarred` / `canStar` / `canWatch`
+    /// 全是 false），调用方只能靠 `canStar != false` 猜；现在壳侧拿到稳定码就能清掉过期 Cookie、
+    /// 提示重新登录。没带 Cookie（匿名）不算失效 —— 那份游客数据本来就是调用方要的。
     pub async fn repo_embedded(&self, owner: &str, repo: &str) -> Result<String> {
         let html = self.get_html(&format!("/{owner}/{repo}")).await?;
+        if !self.cookie.is_empty() && is_logged_out(&html) {
+            return Err(session_expired());
+        }
         extract_embedded_data(&html)
             .map(|s| s.to_string())
             .ok_or_else(|| CoreError::Other("网页结构变化：找不到 react-app.embeddedData".into()))
@@ -104,9 +128,9 @@ impl WebSession {
         fields: &[(String, String)],
     ) -> Result<String> {
         let html = self.get_html(page_path).await?;
-        // 会话过期的最早信号：已登录页面才会带非空的 user-login
-        if extract_meta(&html, "user-login").unwrap_or_default().is_empty() {
-            return Err(CoreError::Other("网页会话已失效，请重新登录 GitHub".into()));
+        // 会话过期的最早信号：已登录页面才会带非空的 user-login（与读路径同一条判据）
+        if is_logged_out(&html) {
+            return Err(session_expired());
         }
         let nonce = extract_meta(&html, "fetch-nonce").unwrap_or_default();
         let version = extract_meta(&html, "release").unwrap_or_default();
@@ -141,7 +165,7 @@ impl WebSession {
         let text = resp.text().await?;
         // 未跟随重定向：302/303 基本就是会话掉了（网页端会踢回登录页）
         if status.is_redirection() {
-            return Err(CoreError::Other("网页会话已失效，请重新登录 GitHub".into()));
+            return Err(session_expired());
         }
         if !status.is_success() {
             let brief: String = text.chars().take(200).collect();
@@ -204,7 +228,21 @@ fn floor_char_boundary(s: &str, mut i: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{extract_embedded_data, extract_meta};
+    use super::{SESSION_EXPIRED, extract_embedded_data, extract_meta, is_logged_out, session_expired};
+
+    /// 读路径的登录态判据：带 Cookie 却拿到「未登录」页面 = 会话已失效。
+    #[test]
+    fn logged_out_page_is_detected_by_empty_user_login() {
+        assert!(is_logged_out("<meta name=\"user-login\" content=\"\">"));
+        assert!(is_logged_out("<html>没有这个 meta 的页面</html>"));
+        assert!(!is_logged_out("<meta name=\"user-login\" content=\"octocat\">"));
+    }
+
+    /// 失效要给**稳定码**：壳侧靠它换本地化文案、清掉过期 Cookie，而不是去匹配中文原文。
+    #[test]
+    fn session_expired_carries_a_stable_code() {
+        assert_eq!(Some(SESSION_EXPIRED), session_expired().code());
+    }
 
     #[test]
     fn meta_content_is_read() {

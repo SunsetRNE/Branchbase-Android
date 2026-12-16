@@ -2007,6 +2007,7 @@
     <string name="error_revert_failed_reason">Revert gagal: %1$s</string>
     <string name="engine_error_auth_github">GitHub mengembalikan error saat masuk: coba lagi nanti; jika terus gagal, periksa konfigurasi OAuth App (lihat log).</string>
     <string name="engine_error_auth_refresh">Sesi masuk Anda telah kedaluwarsa; silakan masuk kembali.</string>
+    <string name="engine_error_web_session_expired">Sesi web GitHub telah berakhir; silakan masuk kembali.</string>
     <string name="settings_default_behavior">Kelola perilaku default</string>
     <string name="label_workflow_default_history">Buka riwayat run secara default di halaman Actions</string>
     <string name="note_workflow_default_history">Jika nonaktif, halaman Actions membuka daftar workflow, bukan riwayat run.</string>
