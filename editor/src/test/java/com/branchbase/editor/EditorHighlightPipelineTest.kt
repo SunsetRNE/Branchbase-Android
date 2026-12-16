@@ -217,4 +217,16 @@ class EditorHighlightPipelineTest {
         assertEquals("删除线", "#6E7781", tokens.single { it.text == "~~gone~~" }.color)
         assertEquals("删除线之后的正文", "@DEFAULT", tokens.last().color)
     }
+
+    @Test
+    fun `挂高亮时调用方的表面色在 setColorScheme 之后给`() {
+        // 配色方案要用 android.util.SparseIntArray，单测里造不出来，只能按源码钉住这两处（626）：
+        // Sora 的 setColorScheme → attachEditor 会 colors.clear() 重铺，表面色必须在那之后给、且每次重铺都重刷。
+        val source = File("src/main/java/com/branchbase/editor/EditorHighlighting.kt").readText()
+        assertTrue(
+            "表面色应在 setColorScheme 之后给",
+            Regex("""editor\.setColorScheme\(scheme\)[\s\S]{0,160}?scheme\.applySurface\(it\)""").containsMatchIn(source),
+        )
+        assertTrue("换主题重铺时要重刷表面色", source.contains("surface?.let { applySurface(it) }"))
+    }
 }

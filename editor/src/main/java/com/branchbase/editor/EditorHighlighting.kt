@@ -427,13 +427,21 @@ internal class BranchbaseTextMateColorScheme(
     model: ThemeModel,
 ) : TextMateColorScheme(themes, model) {
 
+    /** 调用方给的表面色（画布 + 行号栏）；`null` = 用 [EditorPalette] 自带的底色。 */
+    private var surface: Int? = null
+
     override fun applyDefault() {
         super.applyDefault()
         EditorPalette.forDark(isDark()).assignments().forEach { (id, color) -> setColor(id, color) }
+        // Sora 的 setTheme 先 colors.clear() 再 applyDefault()，而 setColorScheme → attachEditor 与每次换主题
+        // 都会走一遍：调用方给的表面色得跟着重刷，否则一挂上高亮画布就退回 EditorPalette 的底色
+        // （浅色纯白 / 深色 #0D1117），和页面那块代码表面不是同一个颜色。
+        surface?.let { applySurface(it) }
     }
 
     /** 画布与行号栏刷成调用方的表面色（两边必须同色，否则行号栏会成一条色带）。 */
     fun applySurface(background: Int) {
+        surface = background
         setColor(EditorColorScheme.WHOLE_BACKGROUND, background)
         setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, background)
     }
@@ -465,11 +473,10 @@ internal class EditorHighlighting private constructor(
             val language = SafeTextMateLanguage(grammar.grammar, grammar.registry, EditorThemeRegistry.registry(), onFailure)
             return try {
                 editor.setEditorLanguage(language)
-                editor.setColorScheme(
-                    BranchbaseTextMateColorScheme(EditorThemeRegistry.registry(), model).apply {
-                        background?.let { applySurface(it) }
-                    },
-                )
+                val scheme = BranchbaseTextMateColorScheme(EditorThemeRegistry.registry(), model)
+                editor.setColorScheme(scheme)
+                // 必须在 setColorScheme 之后：attachEditor 会把整套颜色清掉重铺（见 applyDefault）
+                background?.let { scheme.applySurface(it) }
                 EditorHighlighting(grammar, language)
             } catch (t: Throwable) {
                 runCatching { language.destroy() }

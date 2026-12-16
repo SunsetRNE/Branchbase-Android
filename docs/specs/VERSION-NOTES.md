@@ -462,6 +462,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:editor:testDebugUnitTest` 39 条 0 失败。
    未做：真机验收；Ruby 的 `do |x|` 块参数（`patterns[106]` 的 `begin` 也是变长 look-behind，要修得把 `do` / `{` 吃进规则里，动的是规则结构而不是正则；它的 scope 本来也不在主题的着色范围内）。
 
+㉖ **挂上高亮后调用方传的底色不再被冲掉**（2026-12-16，versionCode 626，用户裁决「3-5 批准修复（提交+3）」）：
+   `versionCode` 625 → 626。
+   为什么：`attach` 里先 `applySurface` 再 `setColorScheme`，而 Sora 的 `setColorScheme → attachEditor → setTheme` 会 `colors.clear()` 后重铺一遍 —— 调用方给的表面色（`CodeSyntax.CodeBg`，浅色 #F6F8FA / 深色 #161B22）当场被冲掉，画布退回 `EditorPalette` 的底色（浅色纯白 / 深色 #0D1117），代码区在页面里成了一块颜色不同的砖。
+   改法：表面色改在 `setColorScheme` 之后给；`BranchbaseTextMateColorScheme` 自己记着它，每次 `applyDefault()`（Sora 换主题时也会走）重刷一遍。
+   实测（JVM 上带 `SparseIntArray` / `Color` 桩跑 Sora 的配色方案）：改前 `setTheme` 之后画布与行号栏是 #FFFFFFFF，改后是 #FFF6F8FA。
+   钉子：`EditorHighlightPipelineTest` 补 1 例源码钉子（配色方案要用 `android.util.SparseIntArray`，单测里造不出来，只能按源码钉住这两处）。
+   验证：`:editor:testDebugUnitTest` 40 条 0 失败。
+   未做：真机验收。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -4103,7 +4112,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：625 → 424）
+## 三、`versionCode` 流水（当前：626 → 424）
+
+- **626**：**挂上高亮后调用方传的底色不再被冲掉** —— `attach` 先 `applySurface` 再 `setColorScheme`，而 Sora 的 `setColorScheme → attachEditor` 会清空重铺，表面色（`CodeSyntax.CodeBg`）当场被冲成 `EditorPalette` 的底色；改在 `setColorScheme` 之后给，并由配色方案在每次 `applyDefault()` 重刷。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉖。
 
 - **625**：**joni 不接受的 look-behind 改写成定长** —— Sora 的 tm4e 走 joni，look-behind 只接受定长，24 个语法里 8 条正则因此整条失效并反复打堆栈：C# `await`、CSS 选择器、JS / TS `var-expr`、Markdown 删除线；逐条改成定长形式，`EditorHighlightPipelineTest` 补 4 例。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉕。
 
