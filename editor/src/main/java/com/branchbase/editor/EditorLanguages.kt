@@ -102,10 +102,66 @@ enum class EditorLanguage(
         }
 
         /**
-         * 路径 → 实际要高亮的语种：冲突时取第一个**勾着的**候选（`.h`：两个都勾还是 C，只勾 C++ 就
-         * 是 C++）；认不出来或一个都没勾返回 null。
+         * 路径 → 实际要高亮的语种：冲突时取第一个**能高亮的**候选（`.h`：两个都能高亮还是 C，只有 C++
+         * 能高亮就是 C++）；认不出来或一个都不能高亮返回 null。
+         *
+         * 「能高亮」= [isUsable]：自己勾着，且前置语种全都勾着（630）。
          */
         fun resolve(path: String, enabled: Set<EditorLanguage>): EditorLanguage? =
-            candidatesFor(path).firstOrNull { it in enabled }
+            candidatesFor(path).firstOrNull { isUsable(it, enabled) }
+
+        // ───────────── 必然校验：前置语种（630） ─────────────
+
+        /**
+         * [language] 的前置语种：它的语法 `include` 的、清单里也带了的语种，递归到底。
+         *
+         * 缺了前置语种，语法里引用它的那些段落就没有高亮（见 [includes]）：HTML 的 `<style>` / `<script>`、
+         * Markdown 的围栏代码块、PHP / Ruby 里嵌的那几种。
+         */
+        fun prerequisitesOf(language: EditorLanguage): Set<EditorLanguage> {
+            val result = LinkedHashSet<EditorLanguage>()
+            val queue = ArrayDeque<EditorLanguage>()
+            queue.addAll(language.includes)
+            while (queue.isNotEmpty()) {
+                val next = queue.removeFirst()
+                if (result.add(next)) queue.addAll(next.includes)
+            }
+            return result
+        }
+
+        /** 以 [language] 为前置的语种（[prerequisitesOf] 的反向，递归到底）。 */
+        fun dependentsOf(language: EditorLanguage): Set<EditorLanguage> {
+            val result = LinkedHashSet<EditorLanguage>()
+            val queue = ArrayDeque<EditorLanguage>()
+            queue.addAll(entries.filter { language in it.includes })
+            while (queue.isNotEmpty()) {
+                val next = queue.removeFirst()
+                if (result.add(next)) queue.addAll(entries.filter { next in it.includes })
+            }
+            return result
+        }
+
+        /** [language] 在 [enabled] 里能不能真的高亮：它自己勾着，**且**它的前置语种全都勾着。 */
+        fun isUsable(language: EditorLanguage, enabled: Set<EditorLanguage>): Boolean =
+            language in enabled && prerequisitesOf(language).all { it in enabled }
+
+        /**
+         * 勾选联动：勾上 [language] = 连它前置的语种一起勾上
+         * （用户裁决「开启相应的语言等于开启相应的语言前置高亮」）。
+         */
+        fun withPrerequisites(enabled: Set<EditorLanguage>, language: EditorLanguage): Set<EditorLanguage> =
+            enabled + language + prerequisitesOf(language)
+
+        /** 取消联动：取消 [language] = 连靠它的语种一起取消（它们没了前置就高亮不了）。 */
+        fun withoutDependents(enabled: Set<EditorLanguage>, language: EditorLanguage): Set<EditorLanguage> =
+            enabled - language - dependentsOf(language)
+
+        /**
+         * 把旧的勾选集合收拾成自洽的：关掉「自己勾着、但前置没勾」的语种。
+         *
+         * 不替用户把前置勾上 —— 用户明确关掉的东西不替他打开。幂等：自洽的集合原样返回。
+         */
+        fun settle(enabled: Set<EditorLanguage>): Set<EditorLanguage> =
+            enabled.filterTo(LinkedHashSet()) { language -> prerequisitesOf(language).all { it in enabled } }
     }
 }

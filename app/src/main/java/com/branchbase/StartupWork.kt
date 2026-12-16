@@ -18,6 +18,7 @@ import com.branchbase.ui.log.Logger
 import com.branchbase.ui.notification.NotifPrefs
 import com.branchbase.ui.settings.FontPick
 import com.branchbase.ui.settings.HighlightCrashWatch
+import com.branchbase.ui.settings.HighlightPrefs
 import com.branchbase.ui.settings.FontRuntime
 import com.branchbase.ui.settings.fontPreference
 import com.branchbase.ui.task.TaskStore
@@ -105,6 +106,8 @@ object StartupWork {
                 // 语法高亮：先归因上一程（挂着高亮时闪退 → 自动关掉那个语种），
                 // 再按开关预热最近用过的语种；预缓存整体出事按崩溃记
                 launch {
+                    // 630：先把旧的勾选集合收拾成自洽的（关掉前置没勾的语种），再归因、预热
+                    runCatching { HighlightPrefs.settleEnabled(app) }
                     runCatching { HighlightCrashWatch.checkPreviousCrash(app) }
                     runCatching { HighlightCrashWatch.warm(app) }
                         .onFailure { HighlightCrashWatch.reportPreCacheCrash(app, it) }

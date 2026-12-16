@@ -69,20 +69,41 @@ internal object HighlightPrefs {
         return stored.mapNotNullTo(LinkedHashSet()) { name -> EditorLanguage.entries.firstOrNull { it.name == name } }
     }
 
+    /** 能不能高亮：自己勾着，且前置语种全都勾着（必然校验，630）。 */
     fun isEnabled(context: Context, language: EditorLanguage?): Boolean =
-        language != null && language in enabledLanguages(context)
+        language != null && EditorLanguage.isUsable(language, enabledLanguages(context))
 
     /**
-     * 路径 → 实际要高亮的语种（冲突校验，629）：`.h` 这种两个语种都认的扩展名，取第一个勾着的候选
-     * （两个都勾还是 C —— 与 629 之前一致；只勾 C++ 就是 C++）。认不出来或一个都没勾返回 null。
+     * 路径 → 实际要高亮的语种（冲突校验，629）：`.h` 这种两个语种都认的扩展名，取第一个能高亮的候选
+     * （两个都能高亮还是 C —— 与 629 之前一致；只有 C++ 能高亮就是 C++）。认不出来或一个都不能高亮返回 null。
      */
     fun languageFor(context: Context, path: String): EditorLanguage? =
         EditorLanguage.resolve(path, enabledLanguages(context))
 
+    /**
+     * 勾一个语种 = 连它前置的语种一起勾上；取消一个 = 连靠它的语种一起取消（必然校验，630）。
+     *
+     * 崩溃后的自动关闭也走这里：出事的语种关掉后，靠它的语种跟着关。
+     */
     fun setLanguageEnabled(context: Context, language: EditorLanguage, enabled: Boolean, commit: Boolean = false) {
-        val next = enabledLanguages(context).toMutableSet()
-        if (enabled) next += language else next -= language
+        val current = enabledLanguages(context)
+        val next = if (enabled) {
+            EditorLanguage.withPrerequisites(current, language)
+        } else {
+            EditorLanguage.withoutDependents(current, language)
+        }
         edit(context, commit) { putStringSet(KEY_ENABLED, next.mapTo(LinkedHashSet()) { it.name }) }
+    }
+
+    /**
+     * 启动时把旧的勾选集合收拾成自洽的（630）：关掉「自己勾着、但前置没勾」的语种。
+     * 幂等，自洽的集合不写盘。
+     */
+    fun settleEnabled(context: Context) {
+        val current = enabledLanguages(context)
+        val settled = EditorLanguage.settle(current)
+        if (settled == current) return
+        edit(context) { putStringSet(KEY_ENABLED, settled.mapTo(LinkedHashSet()) { it.name }) }
     }
 
     // ───────────────── 最近打开过的语种 ─────────────────

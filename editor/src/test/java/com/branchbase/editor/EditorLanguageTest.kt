@@ -2,6 +2,7 @@ package com.branchbase.editor
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -100,6 +101,186 @@ class EditorLanguageTest {
         assertTrue("文件名不该有冲突：$fileNameConflicts", fileNameConflicts.isEmpty())
         // 冲突要真在表里：两边都声明了 `.h`（漏写一边的话上面那条会先红）
         assertTrue(EditorLanguage.C.extensions.contains("h") && EditorLanguage.CPP.extensions.contains("h"))
+    }
+
+    // ───────────────── 必然校验：前置语种（630） ─────────────────
+
+    @Test
+    fun `前置语种是被 include 的语种递归到底`() {
+        assertEquals(
+            setOf(EditorLanguage.CSS, EditorLanguage.JAVASCRIPT),
+            EditorLanguage.prerequisitesOf(EditorLanguage.HTML),
+        )
+        assertEquals(setOf(EditorLanguage.C), EditorLanguage.prerequisitesOf(EditorLanguage.LUA))
+        assertEquals(emptySet<EditorLanguage>(), EditorLanguage.prerequisitesOf(EditorLanguage.C))
+        assertEquals(
+            // 直接引用的 6 个 + HTML 的 2 个 + XML 的 1 个
+            setOf(
+                EditorLanguage.CSS, EditorLanguage.JAVASCRIPT, EditorLanguage.JSON, EditorLanguage.SQL,
+                EditorLanguage.HTML, EditorLanguage.XML, EditorLanguage.JAVA,
+            ),
+            EditorLanguage.prerequisitesOf(EditorLanguage.PHP),
+        )
+        assertEquals(
+            // 直接引用的 10 个 + 经 XML 带上的 Java（HTML 的两个已经在里面）
+            setOf(
+                EditorLanguage.C, EditorLanguage.CPP, EditorLanguage.CSS, EditorLanguage.JAVASCRIPT, EditorLanguage.LUA,
+                EditorLanguage.SHELL, EditorLanguage.SQL, EditorLanguage.YAML, EditorLanguage.HTML, EditorLanguage.XML,
+                EditorLanguage.JAVA,
+            ),
+            EditorLanguage.prerequisitesOf(EditorLanguage.RUBY),
+        )
+        assertEquals(
+            "Markdown：除自己、Kotlin、TOML 外的 21 个",
+            EditorLanguage.entries.toSet() - setOf(EditorLanguage.MARKDOWN, EditorLanguage.KOTLIN, EditorLanguage.TOML),
+            EditorLanguage.prerequisitesOf(EditorLanguage.MARKDOWN),
+        )
+        // Swift 自己没有前置（它的语法不引用清单里的其它语种）；它是 Markdown 的前置
+        assertTrue(EditorLanguage.prerequisitesOf(EditorLanguage.SWIFT).isEmpty())
+        assertTrue(EditorLanguage.SWIFT in EditorLanguage.prerequisitesOf(EditorLanguage.MARKDOWN))
+    }
+
+    @Test
+    fun `靠它的语种是前置关系的反向`() {
+        assertEquals(
+            setOf(EditorLanguage.HTML, EditorLanguage.PHP, EditorLanguage.RUBY, EditorLanguage.MARKDOWN),
+            EditorLanguage.dependentsOf(EditorLanguage.CSS),
+        )
+        assertEquals(
+            setOf(EditorLanguage.PHP, EditorLanguage.RUBY, EditorLanguage.MARKDOWN),
+            EditorLanguage.dependentsOf(EditorLanguage.HTML),
+        )
+        assertEquals(
+            setOf(EditorLanguage.LUA, EditorLanguage.RUBY, EditorLanguage.MARKDOWN),
+            EditorLanguage.dependentsOf(EditorLanguage.C),
+        )
+        assertEquals(setOf(EditorLanguage.RUBY, EditorLanguage.MARKDOWN), EditorLanguage.dependentsOf(EditorLanguage.CPP))
+        assertEquals(setOf(EditorLanguage.MARKDOWN), EditorLanguage.dependentsOf(EditorLanguage.SWIFT))
+        assertTrue(EditorLanguage.dependentsOf(EditorLanguage.MARKDOWN).isEmpty())
+        // 对称：a 是 b 的前置 ⇔ b 是 a 的依赖
+        EditorLanguage.entries.forEach { a ->
+            EditorLanguage.entries.forEach { b ->
+                assertEquals(
+                    "${a.name} / ${b.name}",
+                    a in EditorLanguage.prerequisitesOf(b),
+                    b in EditorLanguage.dependentsOf(a),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `前置没勾齐的语种不能高亮`() {
+        val all = EditorLanguage.entries.toSet()
+        assertTrue(EditorLanguage.isUsable(EditorLanguage.HTML, all))
+        assertTrue(EditorLanguage.isUsable(EditorLanguage.CSS, all - EditorLanguage.HTML))
+        assertFalse("HTML 勾着但 CSS 没勾", EditorLanguage.isUsable(EditorLanguage.HTML, all - EditorLanguage.CSS))
+        assertFalse("HTML 勾着但 JS 没勾", EditorLanguage.isUsable(EditorLanguage.HTML, all - EditorLanguage.JAVASCRIPT))
+        assertFalse("自己没勾", EditorLanguage.isUsable(EditorLanguage.HTML, all - EditorLanguage.HTML))
+        assertFalse(
+            "PHP 勾着但隔了一层的 CSS 没勾",
+            EditorLanguage.isUsable(EditorLanguage.PHP, all - EditorLanguage.CSS),
+        )
+        // resolve 用的是同一个判据
+        assertNull(EditorLanguage.resolve("a.html", all - EditorLanguage.CSS))
+        assertEquals(
+            "无关的语种没勾不影响",
+            EditorLanguage.HTML,
+            EditorLanguage.resolve("a.html", all - EditorLanguage.PHP),
+        )
+        assertEquals("冲突的候选也按这个判据挑", EditorLanguage.CPP, EditorLanguage.resolve("a.h", all - EditorLanguage.C))
+    }
+
+    @Test
+    fun `勾一个语种连带勾上它的前置`() {
+        val none = emptySet<EditorLanguage>()
+        assertEquals(
+            setOf(EditorLanguage.HTML, EditorLanguage.CSS, EditorLanguage.JAVASCRIPT),
+            EditorLanguage.withPrerequisites(none, EditorLanguage.HTML),
+        )
+        assertEquals(
+            setOf(
+                EditorLanguage.PHP, EditorLanguage.CSS, EditorLanguage.JAVASCRIPT, EditorLanguage.JSON,
+                EditorLanguage.SQL, EditorLanguage.HTML, EditorLanguage.XML, EditorLanguage.JAVA,
+            ),
+            EditorLanguage.withPrerequisites(none, EditorLanguage.PHP),
+        )
+        assertEquals(setOf(EditorLanguage.SWIFT), EditorLanguage.withPrerequisites(none, EditorLanguage.SWIFT))
+        val all = EditorLanguage.entries.toSet()
+        assertEquals("已经自洽的集合不变", all, EditorLanguage.withPrerequisites(all, EditorLanguage.HTML))
+    }
+
+    @Test
+    fun `取消一个语种连带取消靠它的`() {
+        val all = EditorLanguage.entries.toSet()
+        assertEquals(
+            all - setOf(
+                EditorLanguage.CSS, EditorLanguage.HTML, EditorLanguage.PHP, EditorLanguage.RUBY, EditorLanguage.MARKDOWN,
+            ),
+            EditorLanguage.withoutDependents(all, EditorLanguage.CSS),
+        )
+        assertEquals(all - EditorLanguage.MARKDOWN, EditorLanguage.withoutDependents(all, EditorLanguage.MARKDOWN))
+        assertEquals(
+            all - setOf(EditorLanguage.C, EditorLanguage.LUA, EditorLanguage.RUBY, EditorLanguage.MARKDOWN),
+            EditorLanguage.withoutDependents(all, EditorLanguage.C),
+        )
+        // 没勾的语种取消掉：集合不变
+        assertEquals(
+            all - setOf(EditorLanguage.MARKDOWN, EditorLanguage.SWIFT),
+            EditorLanguage.withoutDependents(all - EditorLanguage.MARKDOWN - EditorLanguage.SWIFT, EditorLanguage.SWIFT),
+        )
+    }
+
+    @Test
+    fun `收拾旧勾选：关掉前置没勾齐的语种，不替用户勾回前置`() {
+        val all = EditorLanguage.entries.toSet()
+        assertEquals(all, EditorLanguage.settle(all))
+        assertEquals(emptySet<EditorLanguage>(), EditorLanguage.settle(emptySet()))
+        // 用户以前关了 CSS：HTML / PHP / Ruby / Markdown 跟着关，CSS 保持关
+        assertEquals(
+            all - setOf(
+                EditorLanguage.CSS, EditorLanguage.HTML, EditorLanguage.PHP, EditorLanguage.RUBY, EditorLanguage.MARKDOWN,
+            ),
+            EditorLanguage.settle(all - EditorLanguage.CSS),
+        )
+        // 互不为前置的几个：原样
+        val islands = setOf(EditorLanguage.KOTLIN, EditorLanguage.TOML, EditorLanguage.C, EditorLanguage.CPP)
+        assertEquals(islands, EditorLanguage.settle(islands))
+        // 幂等
+        assertEquals(EditorLanguage.settle(all - EditorLanguage.CSS), EditorLanguage.settle(EditorLanguage.settle(all - EditorLanguage.CSS)))
+        // 收拾完：每个勾着的语种都真的能高亮
+        listOf(all, all - EditorLanguage.CSS, islands, emptySet()).forEach { set ->
+            EditorLanguage.settle(set).forEach { assertTrue(it.name, EditorLanguage.isUsable(it, EditorLanguage.settle(set))) }
+        }
+    }
+
+    @Test
+    fun `联动之后集合总是自洽的`() {
+        val all = EditorLanguage.entries.toSet()
+        var enabled = emptySet<EditorLanguage>()
+        // 从零开始乱勾：每一步之后，勾着的语种的前置都勾着
+        listOf(
+            EditorLanguage.MARKDOWN, EditorLanguage.CSS, EditorLanguage.RUBY, EditorLanguage.CPP,
+            EditorLanguage.HTML, EditorLanguage.SWIFT, EditorLanguage.C,
+        ).forEach { language ->
+            enabled = EditorLanguage.withPrerequisites(enabled, language)
+            enabled.forEach { assertTrue("${language.name} 之后 ${it.name}", EditorLanguage.isUsable(it, enabled)) }
+        }
+        assertEquals("只有 Markdown 没带的 Kotlin 与 TOML 没勾", all - setOf(EditorLanguage.KOTLIN, EditorLanguage.TOML), enabled)
+        // 再逐个取消：同样自洽
+        listOf(EditorLanguage.JAVASCRIPT, EditorLanguage.CSS, EditorLanguage.C).forEach { language ->
+            enabled = EditorLanguage.withoutDependents(enabled, language)
+            enabled.forEach { assertTrue("${language.name} 之后 ${it.name}", EditorLanguage.isUsable(it, enabled)) }
+        }
+        assertEquals(
+            setOf(
+                EditorLanguage.JAVA, EditorLanguage.RUST, EditorLanguage.CPP, EditorLanguage.PYTHON,
+                EditorLanguage.TYPESCRIPT, EditorLanguage.GO, EditorLanguage.SHELL, EditorLanguage.JSON,
+                EditorLanguage.YAML, EditorLanguage.XML, EditorLanguage.SQL, EditorLanguage.DOCKERFILE,
+                EditorLanguage.SWIFT, EditorLanguage.CSHARP,
+            ),
+            enabled,
+        )
     }
 
     @Test

@@ -142,14 +142,38 @@ class HighlightWiringTest {
     }
 
     @Test
-    fun `自动关闭只关出事的那一个`() {
+    fun `自动关闭走级联取消`() {
         val text = source(watch)
         assertTrue(
-            "归因到语种 → 只关该语种；预缓存出事 → 关预缓存",
+            "归因到语种 → 关该语种（630 起连靠它的语种一起关）；预缓存出事 → 关预缓存",
             Regex("""HighlightPrefs\.setLanguageEnabled\(context, language, false, commit = true\)""").containsMatchIn(text) &&
                 Regex("""HighlightPrefs\.setPreCache\(context, false, commit = true\)""").containsMatchIn(text),
         )
         assertTrue("自动关闭与弹窗各由自己的开关管", text.contains("if (HighlightPrefs.autoCloseOnCrash(context))") && text.contains("if (HighlightPrefs.crashDialog(context))"))
+    }
+
+    // ───────────────── 必然校验：前置语种（630） ─────────────────
+
+    @Test
+    fun `勾选联动与启动收拾走的是前置语种的判据`() {
+        val prefs = source("src/main/java/com/branchbase/ui/settings/HighlightPrefs.kt")
+        assertTrue(
+            "能不能高亮要看前置语种齐不齐",
+            Regex("""EditorLanguage\.isUsable\(language, enabledLanguages\(context\)\)""").containsMatchIn(prefs),
+        )
+        assertTrue(
+            "勾一个 = 连前置一起勾",
+            Regex("""EditorLanguage\.withPrerequisites\(current, language\)""").containsMatchIn(prefs),
+        )
+        assertTrue(
+            "取消一个 = 连靠它的一起取消",
+            Regex("""EditorLanguage\.withoutDependents\(current, language\)""").containsMatchIn(prefs),
+        )
+        assertTrue(
+            "启动时先收拾旧的勾选集合，再归因、预热",
+            Regex("""HighlightPrefs\.settleEnabled\(app\)[\s\S]{0,160}?HighlightCrashWatch\.checkPreviousCrash\(app\)""")
+                .containsMatchIn(source("src/main/java/com/branchbase/StartupWork.kt")),
+        )
     }
 
     @Test

@@ -496,6 +496,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:editor:testDebugUnitTest` 45 条 0 失败；`:app:testStandardDebugUnitTest` 1808 条 0 失败 0 错误 1 跳过。
    未做：真机验收；设置页没有标出「哪两个语种抢同一个扩展名」。
 
+㉚ **必然校验：前置语种 —— 勾一个连带勾上，取消一个连带取消**（2026-12-16，versionCode 630，用户裁决「必然校验（例如HTML与CSS、JS、Swift语言）；需要启用相应的前置语言才可以使用对应的语言高亮，开启相应的语言等于开启相应的语言前置高亮（提交+2）」）：
+   `versionCode` 629 → 630。
+   为什么：被 `include` 的语法（HTML 的 `<style>` / `<script>`、Markdown 的围栏代码块、PHP / Ruby 里嵌的片段）以前由加载器无条件装进注册表，勾选状态管不着它 —— 勾了 HTML、没勾 CSS 时 `<style>` 里照样有颜色，开关与实际行为对不上；缺了前置的段落没有高亮时，界面上也看不出这层依赖。用户裁决把依赖摆到明面：前置没启用，对应语言就不能高亮；启用一个语言等于启用它的前置。
+   改法（`EditorLanguage` 里的纯函数）：`prerequisitesOf`（`includes` 递归到底）/ `dependentsOf`（反向）/ `isUsable`（自己勾着且前置全勾着）；`withPrerequisites`（勾一个 = 连前置一起勾）/ `withoutDependents`（取消一个 = 连靠它的一起取消）；`HighlightPrefs` 的勾选、能不能高亮、崩溃后的自动关闭都走这套，`resolve` 的「勾着」也改成 `isUsable`。
+   旧数据：启动时 `HighlightPrefs.settleEnabled` 把「自己勾着、但前置没勾」的语种关掉（不替用户把前置勾回去 —— 用户明确关掉的东西不替他打开）；幂等，自洽的集合不写盘。
+   数据里的前置关系：HTML → CSS、JavaScript；XML → Java；Lua → C；PHP → CSS、JavaScript、JSON、SQL、HTML、XML；Ruby → C、C++、CSS、JavaScript、Lua、Shell、SQL、YAML、HTML、XML；Markdown → 其余 21 个（Kotlin 与 TOML 不在它的引用里）。**Swift 自己没有前置**（它的语法不引用清单里的其它语种），它是 Markdown 的前置 —— 用户举例里的「Swift」在这版数据里是这个位置。
+   连带影响：取消 CSS 或 JavaScript 会连带取消 HTML / PHP / Ruby / Markdown；取消 C 连带 Lua / Ruby / Markdown；某个语种崩溃被自动关闭时，靠它的语种跟着关。
+   钉子：`EditorLanguageTest` 补 7 例（前置、反向、能不能高亮、勾选联动、取消联动、收拾旧数据、任意乱勾乱取消后都自洽）；`HighlightWiringTest` 补 1 例源码钉子（改前即红），「自动关闭只关出事的那一个」改名「自动关闭走级联取消」。
+   验证：`:editor:testDebugUnitTest` 52 条 0 失败；`:app:testStandardDebugUnitTest` 1809 条 0 失败 0 错误 1 跳过。
+   未做：真机验收；设置页没有提示「取消这个会连带取消哪些」（静默联动）；语法加载器照旧把被 `include` 的语法装进注册表 —— 这里约束的是「用不用」，不是「装不装」。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -4137,7 +4148,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：629 → 424）
+## 三、`versionCode` 流水（当前：630 → 424）
+
+- **630**：**必然校验 —— 前置语种：勾一个连带勾上，取消一个连带取消** —— 被 `include` 的语法以前由加载器无条件装上，勾选管不着；`EditorLanguage` 新增 `prerequisitesOf` / `dependentsOf` / `isUsable` / `withPrerequisites` / `withoutDependents` / `settle`，勾选、能不能高亮、崩溃自动关闭都走这套，启动时把「勾着但前置没勾」的旧数据关掉；`EditorLanguageTest` 补 7 例，`HighlightWiringTest` 补 1 例。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉚。
 
 - **629**：**语法高亮冲突校验 —— `.h` 取第一个勾着的候选** —— `.h` 既是 C 也是 C++ 的头文件，语种表只让 C 认它，勾了 C++ 没勾 C 的用户打开 `.h` 就没有高亮；`candidatesFor` 按表里的顺序返回全部候选（C++ 补上 `h`），`resolve` 取第一个勾着的（两个都勾还是 C），文件页改经 `HighlightPrefs.languageFor`；`EditorLanguageTest` 补 3 例，`HighlightWiringTest` 同步。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉙。
 
