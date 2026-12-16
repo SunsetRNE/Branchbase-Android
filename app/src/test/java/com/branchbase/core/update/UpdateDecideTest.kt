@@ -219,6 +219,25 @@ class UpdateDecideTest {
         assertEquals(listOf("due"), out.map { (it as UpdateSurface.EventPush).item.id })
     }
 
+    @Test
+    fun `追更关掉后事件也不推`() {
+        // 「追更」那一行写的是「关闭后不弹更新、不推事件」：事件推送的开关只在追更开着时出现，
+        // 关掉追更后不能留一个看不见的开关继续推事件（手动检查也不推）。
+        val f = feed(events = listOf(event("due")))
+        assertTrue(decide(f, local(versionCode = 589, follow = false, eventsPush = true), now).isEmpty())
+        assertTrue(decide(f, local(versionCode = 589, follow = false, eventsPush = true), now, manual = true).isEmpty())
+    }
+
+    @Test
+    fun `同一条事件只排一次队列`() {
+        val a = event("a")
+        val b = event("b")
+        val queue = withQueuedEvent(withQueuedEvent(emptyList(), a), b)
+        assertEquals(listOf("a", "b"), queue.map { it.id })
+        assertEquals("已在队列里的不重复排", queue, withQueuedEvent(queue, event("a")))
+        assertEquals("顺序不变", listOf("a", "b"), withQueuedEvent(queue, a).map { it.id })
+    }
+
     // ── 顺序 ──────────────────────────────────────────────────────────
 
     @Test

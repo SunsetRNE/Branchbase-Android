@@ -26,6 +26,7 @@ class UpdateWiringTest {
     private val runtime = "src/main/java/com/branchbase/core/update/UpdateRuntime.kt"
     private val worker = "src/main/java/com/branchbase/core/update/UpdateWorker.kt"
     private val notifications = "src/main/java/com/branchbase/ui/update/UpdateNotifications.kt"
+    private val decide = "src/main/java/com/branchbase/core/update/UpdateDecide.kt"
 
     @Test
     fun `更新宿主挂在门的整层且按是否进主界面分流`() {
@@ -206,8 +207,34 @@ class UpdateWiringTest {
             2,
             Regex("""UpdateRuntime\.openEvent\(""").findAll(activity).count(),
         )
-        assertTrue("宿主把详情画出来", source(host).contains("UpdateRuntime.openedEvent.collectAsState()"))
+        assertTrue("宿主把详情画出来", source(host).contains("UpdateRuntime.openedEvents.collectAsState()"))
         assertTrue("通知带上事件 id", source(notifications).contains("EXTRA_EVENT_ID"))
+    }
+
+    @Test
+    fun `事件前台直接弹详情_后台才发通知`() {
+        val runtime = source(this.runtime)
+        // 两句各钉各的，再钉先后：前台的事件先从通知名单里剔掉，再排进详情队列。
+        val excludeAt = runtime.indexOf("val toNotify = if (visible) surfaces.filterNot { it is UpdateSurface.EventPush } else surfaces")
+        val queueAt = runtime.indexOf("if (visible) events.forEach { queueEvent(it.item) }")
+        assertTrue("前台的事件不进通知", excludeAt >= 0)
+        assertTrue("前台的事件排进详情队列", queueAt > excludeAt)
+        assertTrue(
+            "详情真的画出来才记「已推过」",
+            source(host).contains("UpdateRuntime.markEventShown(context, event.id)") &&
+                runtime.contains("UpdateStore.markEventsPushed(context, setOf(id))"),
+        )
+        val app = source("src/main/java/com/branchbase/BranchbaseApp.kt")
+        assertTrue(
+            "界面可见性由 Activity 生命周期维护",
+            app.contains("registerActivityLifecycleCallbacks") &&
+                app.contains("UpdateRuntime.onActivityStarted()") &&
+                app.contains("UpdateRuntime.onActivityStopped()"),
+        )
+        assertTrue(
+            "追更关掉后不推事件",
+            source(decide).contains("if (local.follow && local.eventsPush)"),
+        )
     }
 
     @Test

@@ -73,7 +73,7 @@ fun UpdateHost(
 ) {
     val context = LocalContext.current
     val surfaces by UpdateRuntime.surfaces.collectAsState()
-    val openedEvent by UpdateRuntime.openedEvent.collectAsState()
+    val openedEvents by UpdateRuntime.openedEvents.collectAsState()
     LaunchedEffect(Unit) { UpdateRuntime.refreshIfDue(context) }
     LaunchedEffect(Unit) {
         UpdateInstall.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
@@ -105,9 +105,11 @@ fun UpdateHost(
             onClose = onCloseAnnouncement,
         )
     }
-    // 从事件通知点进来的那一条：详情只有这一程看一次（规格 §5.3）。
-    openedEvent?.let { event ->
+    // 重大事件详情（规格 §5.3）：前台检查到的直接弹，从通知点进来的也走这一条；一次弹队头一条。
+    openedEvents.firstOrNull()?.let { event ->
         if (dialog == null && openedAnnouncement == null) {
+            // 真的画出来了才记「已推过」：没画出来（进程被杀）的事件下次拉取还会再出。
+            LaunchedEffect(event.id) { UpdateRuntime.markEventShown(context, event.id) }
             FeedTextDialog(
                 title = feedText(event.titleZh, event.titleEn, currentLanguage()),
                 body = feedText(event.bodyZh, event.bodyEn, currentLanguage()),

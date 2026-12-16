@@ -23,6 +23,8 @@ import com.branchbase.downloader.NotificationPermission
  * 前台拉取（[com.branchbase.core.update.UpdateRuntime]）与后台周期任务
  * （[com.branchbase.core.update.UpdateWorker]）走的是同一个入口 [push]。
  *
+ * 事件只在**后台**发通知：用户正看着界面时由宿主直接弹详情（规格 §5.3）。
+ *
  * ## 权限
  *
  * 没授权就**不发，也不弹权限请求**：申请只发生在用户主动表态的两处 ——

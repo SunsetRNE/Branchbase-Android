@@ -121,6 +121,17 @@ object UpdateStore {
         editor.apply()
     }
 
+    /**
+     * 记下「这些事件已经送到用户眼前了」：在前台弹过详情。
+     *
+     * 与 [markPushed] 记的是同一份登记 —— 判定只看「送没送到」，不区分走的哪条路。
+     */
+    fun markEventsPushed(context: Context, ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val state = LocalPrefs.state(context)
+        state.edit().putStringSet(KEY_PUSHED_EVENTS, pushedEventIds(context) + ids).apply()
+    }
+
     /** 周期任务当前排的是哪一档间隔（[UpdateWorker.schedule] 用来决定要不要重排）；没排过 = null。 */
     fun scheduledInterval(context: Context): String? =
         LocalPrefs.state(context).getString(KEY_SCHEDULED_INTERVAL, null)

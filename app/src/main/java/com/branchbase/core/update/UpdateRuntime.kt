@@ -2,6 +2,7 @@ package com.branchbase.core.update
 
 import android.content.Context
 import com.branchbase.R
+import com.branchbase.ui.log.Logger
 import com.branchbase.ui.update.UpdateNotifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,10 +40,38 @@ object UpdateRuntime {
     private val _manual = MutableStateFlow(ManualState.IDLE)
     val manual: StateFlow<ManualState> = _manual.asStateFlow()
 
-    private val _openedEvent = MutableStateFlow<UpdateEvent?>(null)
+    private val _openedEvents = MutableStateFlow<List<UpdateEvent>>(emptyList())
 
-    /** 从事件通知点进来、正在看详情的那条事件（规格 §5.3「点开进 App 看详情」）。 */
-    val openedEvent: StateFlow<UpdateEvent?> = _openedEvent.asStateFlow()
+    /**
+     * 排队等弹详情的事件（规格 §5.3）：前台检查到的直接排进来，从通知点进来的也排进来。
+     * 一次弹一条（队头），关掉再弹下一条；同一条事件只排一次。
+     */
+    val openedEvents: StateFlow<List<UpdateEvent>> = _openedEvents.asStateFlow()
+
+    /** 进程里已经 `onStart` 的 Activity 数；0 = 用户此刻看不见界面（后台周期任务把进程拉起来时也是 0）。 */
+    private var startedActivities = 0
+
+    /**
+     * 用户此刻看不看得见界面 —— 重大事件按它分流：看得见就直接弹详情，看不见才发通知（规格 §5.3）。
+     *
+     * 由 `BranchbaseApp` 的 Activity 生命周期回调维护；Activity 重建那一瞬的 0 不影响判定
+     * （判定只发生在拉取完成的那一刻）。
+     */
+    @Volatile
+    var foreground: Boolean = false
+        private set
+
+    /** `BranchbaseApp` 的生命周期回调：有一个 Activity 可见了。 */
+    fun onActivityStarted() {
+        startedActivities++
+        foreground = true
+    }
+
+    /** `BranchbaseApp` 的生命周期回调：有一个 Activity 不可见了；全不可见才算后台。 */
+    fun onActivityStopped() {
+        startedActivities = (startedActivities - 1).coerceAtLeast(0)
+        foreground = startedActivities > 0
+    }
 
     /** 这一程是否已经判定过。进程刚起、还没判定过时，进主界面先按缓存算一遍（见 [refreshIfDue]）。 */
     @Volatile
@@ -103,18 +132,32 @@ object UpdateRuntime {
         }
     }
 
-    /** 从事件通知点进来：把那条事件找出来给宿主画详情。清单还没读进内存就先读缓存。 */
+    /**
+     * 从事件通知点进来：把那条事件排进详情队列给宿主画。清单还没读进内存就先读缓存。
+     *
+     * 清单里已经找不到这条事件（发完通知后被从清单里删了）就不动队列 —— 正在排队的别的事件不能被清掉。
+     */
     fun openEvent(context: Context, id: String?) {
         if (id.isNullOrEmpty()) return
         scope.launch {
             val feed = _feed.value ?: withContext(Dispatchers.IO) { UpdateStore.cached(context) }
-            _openedEvent.value = feed?.events?.firstOrNull { it.id == id }
+            feed?.events?.firstOrNull { it.id == id }?.let(::queueEvent)
         }
     }
 
-    /** 关掉事件详情。 */
+    /** 关掉正在看的那条事件详情（队头），下一条接着弹。 */
     fun closeEvent() {
-        _openedEvent.value = null
+        _openedEvents.update { it.drop(1) }
+    }
+
+    /** 详情真的画出来了：记「已推过」，之后后台不再为它发通知。 */
+    fun markEventShown(context: Context, id: String) {
+        UpdateStore.markEventsPushed(context, setOf(id))
+    }
+
+    /** 把一条事件排进详情队列；已经在队列里的不重复排。 */
+    private fun queueEvent(event: UpdateEvent) {
+        _openedEvents.update { withQueuedEvent(it, event) }
     }
 
     /** 离开设置页时清掉上次手动检查的结论：回来时那一行应该是干净的。 */
@@ -142,7 +185,7 @@ object UpdateRuntime {
     }
 
     /**
-     * 拿到一份清单（刚拉的或缓存的）之后：判定 → 更新真源 → 发通知 →（前台才）自动下载。
+     * 拿到一份清单（刚拉的或缓存的）之后：判定 → 更新真源 → 事件分流 → 发通知 →（前台才）自动下载。
      *
      * @param auto 后台周期任务传 false：它只发通知，不发起下载（规格 §7）。
      */
@@ -158,8 +201,22 @@ object UpdateRuntime {
         decided = true
         _feed.value = feed
         _surfaces.value = surfaces
-        // 测试版更新与重大事件只走通知（规格 §5.3）；发出去的记「已推过」，没发出去的下次还出。
-        UpdateStore.markPushed(context, UpdateNotifications.push(context, surfaces))
+        // 重大事件按「看不看得见界面」分流（规格 §5.3）：前台直接弹详情，后台才发通知。
+        // 前台排进队列的不发通知，也不急着记「已推过」—— 真的画出来时才记（[markEventShown]），
+        // 没画出来（进程被杀）的事件下次拉取还会再出。
+        val visible = foreground
+        val events = surfaces.filterIsInstance<UpdateSurface.EventPush>()
+        val toNotify = if (visible) surfaces.filterNot { it is UpdateSurface.EventPush } else surfaces
+        val posted = UpdateNotifications.push(context, toNotify)
+        UpdateStore.markPushed(context, posted)
+        if (visible) events.forEach { queueEvent(it.item) }
+        if (events.isNotEmpty()) {
+            // 真机验收时按这一行看事件走了哪条路。
+            Logger.remote(
+                if (visible) "重大事件 ${events.size} 条：前台直接弹详情" else "重大事件 ${events.size} 条：后台发通知（发出 ${posted.count { it is UpdateSurface.EventPush }} 条）",
+                "UpdateFeed",
+            )
+        }
         if (auto) autoDownload(context, surfaces)
         if (manual) {
             _manual.value = when {

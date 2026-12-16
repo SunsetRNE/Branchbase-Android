@@ -56,7 +56,7 @@ sealed interface UpdateSurface {
         val release: UpdateRelease?,
     ) : UpdateSurface
 
-    /** 到点且未推过的重大事件。 */
+    /** 到点且未推过的重大事件：前台直接弹详情，后台发通知（规格 §5.3）。 */
     data class EventPush(val item: UpdateEvent) : UpdateSurface
 }
 
@@ -73,7 +73,7 @@ fun selectTrack(build: UpdateBuild?, applicationId: String, choice: UpdateTrackC
 }
 
 /**
- * @param manual 「检查更新」按钮：只算普通更新这一条，忽略追更开关与「稍后」记忆，且一律弹对话框。
+ * @param manual 「检查更新」按钮：普通更新忽略追更开关与「稍后」记忆，测试包也一律弹对话框。
  */
 fun decide(
     feed: UpdateFeed?,
@@ -120,8 +120,8 @@ fun decide(
         }
         .map(UpdateSurface::Announcement)
 
-    // ⑤ 事件：到点、没过期、没推过，且用户开着事件推送。
-    if (local.eventsPush) {
+    // ⑤ 事件：到点、没过期、没推过，且用户开着追更与事件推送（「追更」关掉后不推事件）。
+    if (local.follow && local.eventsPush) {
         out += feed?.events.orEmpty()
             .filter {
                 it.targets(local.applicationId) &&
@@ -140,7 +140,8 @@ fun decide(
  *
  * 阻断公告与强制更新不受「已进入主界面」限制 —— 服务不可用、必须更新是事实，登录后的引导期间也要出；
  * 普通更新弹窗与公告条等进了主界面再说，不打断登录与引导。
- * 测试包的更新提醒与重大事件走通知（批次 5），不在界面上出。
+ * 测试包的更新提醒只走通知；重大事件在前台由宿主直接弹详情（`UpdateRuntime.openedEvents`，不走这里），
+ * 后台走通知。
  */
 fun visibleSurfaces(surfaces: List<UpdateSurface>, mainActive: Boolean): List<UpdateSurface> =
     surfaces.filter { surface ->
@@ -169,6 +170,14 @@ fun pendingPushes(
         else -> false
     }
 }
+
+/**
+ * 把一条事件排进待弹队列（规格 §5.3）：已经在队列里的不重复排 —— 同一条事件只弹一次。
+ *
+ * 纯函数：前台判定出的事件、从通知点进来的事件都从这里进队列。
+ */
+fun withQueuedEvent(queue: List<UpdateEvent>, event: UpdateEvent): List<UpdateEvent> =
+    if (queue.any { it.id == event.id }) queue else queue + event
 
 private fun UpdateAnnouncement.targets(applicationId: String): Boolean =
     packages == null || applicationId in packages

@@ -1,6 +1,8 @@
 package com.branchbase
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.SvgDecoder
@@ -11,6 +13,7 @@ import com.branchbase.core.CredentialVault
 import com.branchbase.core.authorizationFor
 import com.branchbase.core.NetworkWatch
 import com.branchbase.core.RustRuntime
+import com.branchbase.core.update.UpdateRuntime
 import com.branchbase.core.update.UpdateWorker
 import com.branchbase.downloader.AuthProvider
 import com.branchbase.messages.MessageShell
@@ -127,6 +130,18 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
             // 而不是「缓存没生效」。按批记一行，不按段落刷屏。
             log = { Logger.net(it, "翻译") },
         )
+        // 「用户正看着界面」的进程级真源（规格 docs/specs/update-feed-design.md §5.3）：
+        // 重大事件在前台直接弹详情，后台才发通知。周期任务单独把进程拉起来时没有 Activity，自然算后台。
+        registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) = UpdateRuntime.onActivityStarted()
+            override fun onActivityStopped(activity: Activity) = UpdateRuntime.onActivityStopped()
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+
         // 更新清单的周期拉取（规格 docs/specs/update-feed-design.md §7）：按当前设置排一次 ——
         // 追更开着就保证有周期任务，开关或间隔改过就按新值重排；追更关着就撤掉。
         UpdateWorker.schedule(this)
