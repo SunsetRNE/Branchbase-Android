@@ -181,15 +181,12 @@ fun FileViewerScreen(
         )
     }
     /**
-     * 语法高亮（603）：只有代码视图高亮。扩展名认不出来、用户没勾这个语种、
+     * 语法高亮（603 / 629）：只有代码视图高亮。扩展名认不出来、用户没勾这个语种、
      * 或它本次运行出过错 → 不高亮，仍是灰底等宽的代码视图。
+     * `.h` 这种两个语种都认的扩展名取第一个勾着的（见 [HighlightPrefs.languageFor]）。
      */
-    val highlightLanguage = remember(path) { EditorLanguage.forPath(path) }
-    HighlightPrefs.revision
-    val highlightEnabled = remember(HighlightPrefs.revision, highlightLanguage) {
-        HighlightPrefs.isEnabled(context, highlightLanguage)
-    }
-    val highlightOn = viewMode == FileViewMode.CODE && highlightEnabled
+    val highlightLanguage = remember(path, HighlightPrefs.revision) { HighlightPrefs.languageFor(context, path) }
+    val highlightOn = viewMode == FileViewMode.CODE && highlightLanguage != null
     // 语法令牌的颜色只有一个真源：App 的 CodeSyntax（明暗 / 皮肤跟着走）
     val highlightColors = EditorHighlightColors(
         keyword = CodeSyntax.Keyword.toArgb(),

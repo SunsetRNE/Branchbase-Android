@@ -53,6 +53,53 @@ class EditorLanguageTest {
         listOf("LICENSE", "Makefile", "docs/v1.2/README", "notes", ".gitignore").forEach {
             assertNull("$it 不该被认成任何语种", EditorLanguage.forPath(it))
         }
+        assertTrue(EditorLanguage.candidatesFor("LICENSE").isEmpty())
+    }
+
+    // ───────────────── 冲突校验（629） ─────────────────
+
+    @Test
+    fun `冲突的扩展名按表里的顺序列出全部候选`() {
+        assertEquals(listOf(EditorLanguage.C, EditorLanguage.CPP), EditorLanguage.candidatesFor("a.h"))
+        assertEquals(listOf(EditorLanguage.C, EditorLanguage.CPP), EditorLanguage.candidatesFor("include/FOO.H"))
+        assertEquals(listOf(EditorLanguage.CPP), EditorLanguage.candidatesFor("a.hpp"))
+        assertEquals(listOf(EditorLanguage.JAVA), EditorLanguage.candidatesFor("Main.java"))
+        assertEquals(listOf(EditorLanguage.DOCKERFILE), EditorLanguage.candidatesFor("Dockerfile.dev"))
+        // forPath 不看勾选：冲突时永远是表里靠前的那个
+        assertEquals(EditorLanguage.C, EditorLanguage.forPath("a.h"))
+    }
+
+    @Test
+    fun `冲突时取第一个勾着的候选`() {
+        val all = EditorLanguage.entries.toSet()
+        assertEquals("两个都勾：还是 C（与 629 之前一致）", EditorLanguage.C, EditorLanguage.resolve("a.h", all))
+        assertEquals("只勾 C++：C++", EditorLanguage.CPP, EditorLanguage.resolve("a.h", all - EditorLanguage.C))
+        assertEquals("只勾 C：C", EditorLanguage.C, EditorLanguage.resolve("a.h", all - EditorLanguage.CPP))
+        assertNull("两个都没勾：不高亮", EditorLanguage.resolve("a.h", all - EditorLanguage.C - EditorLanguage.CPP))
+        assertNull("认不出来：不高亮", EditorLanguage.resolve("LICENSE", all))
+        // 没有冲突的扩展名不受勾选集合里的其它语种影响
+        assertEquals(EditorLanguage.RUST, EditorLanguage.resolve("lib.rs", all - EditorLanguage.C))
+        assertNull("没勾 Rust 就不高亮", EditorLanguage.resolve("lib.rs", all - EditorLanguage.RUST))
+    }
+
+    @Test
+    fun `表里只允许 C 与 C++ 争头文件这一处冲突`() {
+        val byExtension = mutableMapOf<String, MutableList<EditorLanguage>>()
+        val byFileName = mutableMapOf<String, MutableList<EditorLanguage>>()
+        EditorLanguage.entries.forEach { language ->
+            language.extensions.forEach { byExtension.getOrPut(it) { mutableListOf() } += language }
+            language.fileNames.forEach { byFileName.getOrPut(it) { mutableListOf() } += language }
+        }
+        val extensionConflicts = byExtension.filterValues { it.size > 1 }
+        val fileNameConflicts = byFileName.filterValues { it.size > 1 }
+        assertEquals(
+            "扩展名冲突只允许 `.h`（C / C++）；新增冲突前先决定顺序并改这条钉子",
+            mapOf("h" to listOf(EditorLanguage.C, EditorLanguage.CPP)),
+            extensionConflicts,
+        )
+        assertTrue("文件名不该有冲突：$fileNameConflicts", fileNameConflicts.isEmpty())
+        // 冲突要真在表里：两边都声明了 `.h`（漏写一边的话上面那条会先红）
+        assertTrue(EditorLanguage.C.extensions.contains("h") && EditorLanguage.CPP.extensions.contains("h"))
     }
 
     @Test

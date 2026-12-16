@@ -22,7 +22,8 @@ enum class EditorLanguage(
     JAVA("Java", "source.java", setOf("java")),
     RUST("Rust", "source.rust", setOf("rs")),
     C("C", "source.c", setOf("c", "h")),
-    CPP("C++", "source.cpp", setOf("cpp", "cc", "cxx", "hpp", "hh", "hxx", "c++", "h++", "ipp", "inl")),
+    // `.h` 与 C 冲突（629）：两个语法都认头文件，见 [candidatesFor]。
+    CPP("C++", "source.cpp", setOf("cpp", "cc", "cxx", "hpp", "hh", "hxx", "c++", "h++", "ipp", "inl", "h")),
     PYTHON("Python", "source.python", setOf("py", "pyw", "pyi")),
     JAVASCRIPT("JavaScript", "source.js", setOf("js", "mjs", "cjs", "jsx")),
     TYPESCRIPT("TypeScript", "source.ts", setOf("ts", "tsx", "mts", "cts")),
@@ -77,16 +78,34 @@ enum class EditorLanguage(
          *
          * 只看最后一个点之后的那一段（`docs/v1.2/README` 的「扩展名」不是 `2/README`）；
          * 不猜内容。
+         *
+         * 多个语种认同一个扩展名时（`.h` 同时属于 C 与 C++）取表里靠前的那个；要按「用户勾了哪些」
+         * 来定，用 [resolve]。
          */
-        fun forPath(path: String): EditorLanguage? {
+        fun forPath(path: String): EditorLanguage? = candidatesFor(path).firstOrNull()
+
+        /**
+         * 路径 → 所有认它的语种，按表里的顺序（冲突校验，629）。
+         *
+         * 目前只有一处冲突：`.h` 既属于 C 也属于 C++（头文件两边都认，谁也不比谁更对）。
+         * 表里再出现第二处冲突，`EditorLanguageTest` 会红 —— 先决定顺序再放行。
+         */
+        fun candidatesFor(path: String): List<EditorLanguage> {
             val fileName = path.substringAfterLast('/').lowercase()
             val ext = fileName.substringAfterLast('.', "")
-            return entries.firstOrNull { language ->
+            return entries.filter { language ->
                 fileName in language.fileNames ||
                     // `Dockerfile.dev` 这类：点之前的那一段就是文件名
                     fileName.substringBefore('.') in language.fileNames ||
                     (ext.isNotEmpty() && ext in language.extensions)
             }
         }
+
+        /**
+         * 路径 → 实际要高亮的语种：冲突时取第一个**勾着的**候选（`.h`：两个都勾还是 C，只勾 C++ 就
+         * 是 C++）；认不出来或一个都没勾返回 null。
+         */
+        fun resolve(path: String, enabled: Set<EditorLanguage>): EditorLanguage? =
+            candidatesFor(path).firstOrNull { it in enabled }
     }
 }

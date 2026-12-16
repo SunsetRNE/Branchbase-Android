@@ -73,7 +73,11 @@ class HighlightWiringTest {
         val text = source(viewer)
         assertTrue(
             "高亮只给代码视图（纯文本与 Markdown 预览不高亮）",
-            Regex("""val highlightOn = viewMode == FileViewMode\.CODE && highlightEnabled""").containsMatchIn(text),
+            Regex("""val highlightOn = viewMode == FileViewMode\.CODE && highlightLanguage != null""").containsMatchIn(text),
+        )
+        assertTrue(
+            "语种按路径经 HighlightPrefs 定（冲突的扩展名取第一个勾着的，629）",
+            Regex("""HighlightPrefs\.languageFor\(context, path\)""").containsMatchIn(text),
         )
         assertTrue(
             "语法令牌的颜色取自 CodeSyntax",

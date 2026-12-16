@@ -72,6 +72,13 @@ internal object HighlightPrefs {
     fun isEnabled(context: Context, language: EditorLanguage?): Boolean =
         language != null && language in enabledLanguages(context)
 
+    /**
+     * 路径 → 实际要高亮的语种（冲突校验，629）：`.h` 这种两个语种都认的扩展名，取第一个勾着的候选
+     * （两个都勾还是 C —— 与 629 之前一致；只勾 C++ 就是 C++）。认不出来或一个都没勾返回 null。
+     */
+    fun languageFor(context: Context, path: String): EditorLanguage? =
+        EditorLanguage.resolve(path, enabledLanguages(context))
+
     fun setLanguageEnabled(context: Context, language: EditorLanguage, enabled: Boolean, commit: Boolean = false) {
         val next = enabledLanguages(context).toMutableSet()
         if (enabled) next += language else next -= language

@@ -488,6 +488,14 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:editor:testDebugUnitTest` 42 条 0 失败。
    未做：真机验收。
 
+㉙ **语法高亮冲突校验：`.h` 取第一个勾着的候选**（2026-12-16，versionCode 629，用户裁决「引入语法高亮冲突校验（比如 C++和 C语言）……（提交+2）」）：
+   `versionCode` 628 → 629。
+   为什么：`.h` 既是 C 也是 C++ 的头文件，603 起的语种表只让 C 认它，`forPath` 取表里第一个匹配的 —— 勾了 C++、没勾 C 的用户打开 `.h` 什么高亮都没有；「两个都勾时取谁」也没有明说。
+   改法：`candidatesFor(path)` 按表里的顺序返回**全部**认它的语种（C++ 的扩展名补上 `h`），`forPath` 仍是「第一个候选」（两个都勾时还是 C，与 629 之前一致）；`resolve(path, enabled)` 取第一个勾着的候选；文件页改经 `HighlightPrefs.languageFor` 走这条。
+   钉子：`EditorLanguageTest` 补 3 例（候选顺序、勾选消解、表里只允许这一处冲突 —— 再出现第二处冲突先红）；`HighlightWiringTest` 的文件页钉子改成 `highlightLanguage != null` + `languageFor`。
+   验证：`:editor:testDebugUnitTest` 45 条 0 失败；`:app:testStandardDebugUnitTest` 1808 条 0 失败 0 错误 1 跳过。
+   未做：真机验收；设置页没有标出「哪两个语种抢同一个扩展名」。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -4129,7 +4137,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：628 → 424）
+## 三、`versionCode` 流水（当前：629 → 424）
+
+- **629**：**语法高亮冲突校验 —— `.h` 取第一个勾着的候选** —— `.h` 既是 C 也是 C++ 的头文件，语种表只让 C 认它，勾了 C++ 没勾 C 的用户打开 `.h` 就没有高亮；`candidatesFor` 按表里的顺序返回全部候选（C++ 补上 `h`），`resolve` 取第一个勾着的（两个都勾还是 C），文件页改经 `HighlightPrefs.languageFor`；`EditorLanguageTest` 补 3 例，`HighlightWiringTest` 同步。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉙。
 
 - **628**：**取消加载时归还已经拿到手的语法句柄** —— 取消可能发生在 `EditorGrammarCache.acquire` 返回之后、`withContext` 返回之前，句柄占了缓存的占用数却没人还，那份语法再也淘汰不掉；结果先记进变量，取消分支先归还再抛，`EditorLifecycleTest` 补 1 例源码钉子。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉘。
 
