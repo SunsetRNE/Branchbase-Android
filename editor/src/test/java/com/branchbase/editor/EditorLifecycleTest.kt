@@ -93,4 +93,21 @@ class EditorLifecycleTest {
                 .containsMatchIn(text),
         )
     }
+
+    @Test
+    fun `高亮会话只销毁它自己那一份`() {
+        val text = source()
+        // 真机根因（2026-12-16）：onDispose 里读的是「此刻」的 highlighting。挂上高亮那一刻
+        // （null → H）旧 effect 先被换下，那时状态里已经是 H —— 刚挂上的会话当场被 destroy：
+        // Sora 的分析线程被打断、接收者置空，样式永远送不到，界面不报错也没有颜色。
+        assertTrue(
+            "onDispose 里必须用 effect 创建时取出的那一份",
+            Regex("DisposableEffect\\(highlighting\\) \\{[\\s\\S]{0,400}?val current = highlighting\\s*onDispose \\{ current\\?\\.destroy\\(\\) \\}")
+                .containsMatchIn(text),
+        )
+        assertFalse(
+            "onDispose 里不能再读 highlighting（读到的是此刻的值）",
+            Regex("onDispose \\{ highlighting\\?\\.destroy\\(\\) \\}").containsMatchIn(text),
+        )
+    }
 }

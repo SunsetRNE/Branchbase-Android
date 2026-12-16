@@ -507,6 +507,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:editor:testDebugUnitTest` 52 条 0 失败；`:app:testStandardDebugUnitTest` 1809 条 0 失败 0 错误 1 跳过。
    未做：真机验收；设置页没有提示「取消这个会连带取消哪些」（静默联动）；语法加载器照旧把被 `include` 的语法装进注册表 —— 这里约束的是「用不用」，不是「装不装」。
 
+㉛ **高亮会话不再被旧 effect 当场销毁 —— 真机「一直没颜色」的根因**（2026-12-16，versionCode 631，用户报「语法高亮一直没生效」并附真机截图）：
+   `versionCode` 630 → 631。
+   为什么：真机上查到的实情是「什么都挂上了，就是没有颜色」—— 语法加载成功（缓存里有 Markdown 那份注册表，22 个语法都在）、主题交给了语法注册表（`EditorThemeRegistry` 里有当前主题，只有 `attach` 会写它）、没有语种被记成不可用（`attach` 抛过异常的话这里会有）。问题出在 `BranchbaseCodeEditor`：`DisposableEffect(highlighting) { onDispose { highlighting?.destroy() } }` 的 `onDispose` 里读的是**此刻**的 `highlighting`。挂上高亮那一刻（null → H）旧 effect 先被换下，那时状态里已经是 H —— 刚挂上的会话当场被 `destroy()`。Sora 的 `setEditorLanguage` 会 `reset` 分析器并起分析线程，而 `AsyncIncrementalAnalyzeManager.destroy()` 打断这个线程、置 `abort`、把接收者置空，样式永远送不到；只读视图没有后续的文本变更来触发重新分析，于是永远没有颜色。603 起就是这个写法，所以之前每一版都一样。
+   改法：`onDispose` 用 effect 创建时取出的那一份（`val current = highlighting`）。
+   怎么查到的：`priv` 读装好的包（versionCode 630）与它的 prefs / 日志，`am dumpheap` 抓堆看 `EditorGrammarCache` / `EditorThemeRegistry` 的状态，再对着 Sora 0.23.6 的字节码看 `setEditorLanguage` → `reset` → `rerun` 与 `destroy()` 各做了什么。622–630 的单测只把主题送进 tm4e 跑分词，没跑「分析器 → 样式 → 画布」这一段，所以没抓到。
+   钉子：`EditorLifecycleTest` 补 1 例源码钉子，改前即红。
+   验证：`:editor:testDebugUnitTest` 53 条 0 失败；`assembleStandardDebug` 通过。**真机未验**。
+   未做：高亮挂上 / 失败没有写进 logcat —— 这次排查全靠堆与字节码，失败路径在真机上仍然静默。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -4148,7 +4157,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：630 → 424）
+## 三、`versionCode` 流水（当前：631 → 424）
+
+- **631**：**高亮会话不再被旧 effect 当场销毁 —— 真机「一直没颜色」的根因** —— `DisposableEffect(highlighting)` 的 `onDispose` 读的是此刻的值：挂上高亮那一刻旧 effect 先被换下，把刚挂上的会话当场 `destroy()`，Sora 的分析线程被打断、样式永远送不到；改用 effect 创建时取出的那一份，`EditorLifecycleTest` 补 1 例源码钉子。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉛。
 
 - **630**：**必然校验 —— 前置语种：勾一个连带勾上，取消一个连带取消** —— 被 `include` 的语法以前由加载器无条件装上，勾选管不着；`EditorLanguage` 新增 `prerequisitesOf` / `dependentsOf` / `isUsable` / `withPrerequisites` / `withoutDependents` / `settle`，勾选、能不能高亮、崩溃自动关闭都走这套，启动时把「勾着但前置没勾」的旧数据关掉；`EditorLanguageTest` 补 7 例，`HighlightWiringTest` 补 1 例。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉚。
 

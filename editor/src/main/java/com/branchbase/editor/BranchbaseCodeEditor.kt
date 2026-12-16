@@ -120,7 +120,12 @@ fun BranchbaseCodeEditor(
     val activeLanguage = if (degradeTick < 0) null else language?.takeIf { !EditorGrammarCache.isUnavailable(it) }
 
     DisposableEffect(highlighting) {
-        onDispose { highlighting?.destroy() }
+        // 必须先把当前这一套取出来：`onDispose` 里再读 highlighting，读到的是**此刻**的值。
+        // 挂上高亮那一刻（null → H）旧 effect 先被换下，那时状态里已经是 H —— 不取出来的话，
+        // 刚挂上的会话当场被 destroy()：Sora 的分析线程被打断、接收者置空，样式永远送不到，
+        // 界面不报错也没有颜色（603 起就是这个写法，真机上「一直没生效」的根因）。
+        val current = highlighting
+        onDispose { current?.destroy() }
     }
 
     LaunchedEffect(activeLanguage, darkTheme, highlightColors) {
