@@ -435,6 +435,14 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:editor:testDebugUnitTest` 32 条 0 失败。
    未做：真机验收；XML / Ruby / PHP / Markdown 与 YAML 另有独立故障（XML 那一条见 ㉓）；挂上高亮后调用方传的底色被 `TextMateColorScheme` 的 `colors.clear()` 冲掉；`TextMateLanguage` 自建的分析器泄漏；取消时语法句柄不还。
 
+㉓ **XML 语法 `captures` 里的 `end` / `name` 挪回规则层**（2026-12-16，versionCode 623，用户裁决「一个修复算一个提交，批准修复并推送」）：
+   `versionCode` 622 → 623。
+   为什么：XML、Ruby、PHP、Markdown 四个语种一打开就降级成无高亮。`xml.tmLanguage.json` 的 `comments` 规则把 `end` / `name` 误放进了 `captures`（上游 atom/language-xml 的笔误），tm4e 的 `RawCaptures.getCapture` 把字符串强转成规则，第一次分词就抛 `ClassCastException`；后三个是 `includes` 里带了 XML 被连坐。兜底接住了不崩，但渲染期出错按 `HighlightCrashWatch` 算崩溃 —— 默认会自动关掉该语种并排队一条提示。
+   改法：把 `end` / `name` 挪回规则层（4 行改动），语义就是原本的意图：`<%--` 到 `--%>` 整段是 `comment.block.xml`。
+   钉子：`EditorHighlightPipelineTest` 补 2 例（XML 的两种注释整行拿到注释色；Ruby / PHP / Markdown 各有带颜色的 token），改前即红。四个语种在实测里都有颜色。
+   验证：`:editor:testDebugUnitTest` 34 条 0 失败。
+   未做：真机验收；YAML（打包的语法只是分发器，include 的 `source.yaml.1.2` / `source.yaml.embedded` 没随包）；HTML 内嵌 CSS 与 Swift `await` 的变长 look-behind（joni 不支持，规则被跳过）。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -4076,7 +4084,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：622 → 424）
+## 三、`versionCode` 流水（当前：623 → 424）
+
+- **623**：**XML 语法 `captures` 里的 `end` / `name` 挪回规则层** —— `xml.tmLanguage.json` 的 `comments` 规则把 `end` / `name` 误放进 `captures`（上游 atom/language-xml 的笔误），tm4e 分词时抛 `ClassCastException`，XML 与 `includes` 带了它的 Ruby / PHP / Markdown 一打开就降级成无高亮；挪回规则层后四个语种都有颜色，`EditorHighlightPipelineTest` 补 2 例。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉓。
 
 - **622**：**语法高亮真着色 —— 主题交给语法注册表** —— tm4e 按语法注册表里的主题算 token 前景色，而每个语种那份 `GrammarRegistry` 从没被 `setTheme`（Sora 的公开构造器不挂主题监听，自持的 `ThemeRegistry` 也只通知分析器与配色方案），于是所有 token 退回正文色、24 个语种一个颜色都不出；`attach` 改经 `prepare` 显式 `grammar.registry.setTheme(model)`，新增真跑 tm4e 的 `EditorHighlightPipelineTest`。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉒。
 

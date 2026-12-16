@@ -111,4 +111,34 @@ class EditorHighlightPipelineTest {
         assertTrue("attach 应经 prepare 把主题交给语法注册表", source.contains("val model = prepare(grammar, colors, dark)"))
         assertTrue("prepare 里应显式 setTheme", source.contains("grammar.registry.setTheme(model)"))
     }
+
+    // ───────────────── XML 的 comments 规则（623） ─────────────────
+    //
+    // 上游 atom/language-xml 把 `end` / `name` 误放进了 `captures`，tm4e 的 `RawCaptures.getCapture`
+    // 把字符串强转成规则，第一次分词就抛 `ClassCastException`；Ruby / PHP / Markdown 因 `includes`
+    // 带了 XML 被连坐 —— 四个语种一打开就降级成无高亮。
+
+    @Test
+    fun `XML 注释拿到注释色`() {
+        val grammar = load(EditorLanguage.XML)
+        val model = EditorHighlighting.prepare(grammar, colors, dark = false)
+        listOf("<!-- c -->", "<%-- c --%>").forEach { line ->
+            val tokens = tokenize(grammar, model, line)
+            assertTrue("$line 应整行是注释色：$tokens", tokens.isNotEmpty() && tokens.all { it.color == "#6E7781" })
+        }
+    }
+
+    @Test
+    fun `Ruby、PHP、Markdown 不再被 XML 连坐`() {
+        listOf(
+            EditorLanguage.RUBY to "def f(x) # c",
+            EditorLanguage.PHP to "<?php function f(\$x) { return 1; } // c",
+            EditorLanguage.MARKDOWN to "# Title",
+        ).forEach { (language, line) ->
+            val grammar = load(language)
+            val model = EditorHighlighting.prepare(grammar, colors, dark = false)
+            val tokens = tokenize(grammar, model, line)
+            assertTrue("${language.name} 应有带颜色的 token：$tokens", tokens.any { it.color.startsWith("#") })
+        }
+    }
 }
