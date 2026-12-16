@@ -141,4 +141,28 @@ class EditorHighlightPipelineTest {
             assertTrue("${language.name} 应有带颜色的 token：$tokens", tokens.any { it.color.startsWith("#") })
         }
     }
+
+    // ───────────────── YAML（624） ─────────────────
+    //
+    // 603 打包的 YAML 语法只是个分发器：它 include 的 `source.yaml.1.2` / `source.yaml.embedded` 没随包，
+    // 每个 token 只有 `source.yaml` 一个 scope；换成 Red Hat 的自包含语法。
+
+    @Test
+    fun `YAML 的键、值、数字、注释与块标量各有各的颜色`() {
+        val grammar = load(EditorLanguage.YAML)
+        val model = EditorHighlighting.prepare(grammar, colors, dark = false)
+        val tokens = tokenize(
+            grammar, model,
+            "key: value # c", "num: 42", "flag: true", "block: |", "  line1", "  line2", "next: 1",
+        )
+        fun token(text: String) = tokens.single { it.text == text }
+        assertEquals("键", "#0550AE", token("key").color)
+        assertEquals("值", "#0A3069", token("value").color)
+        assertEquals("注释", "#6E7781", token("# c").color)
+        assertEquals("数字", "#0550AE", token("42").color)
+        assertEquals("布尔", "#0550AE", token("true").color)
+        assertEquals("块标量指示符", "#CF222E", token("|").color)
+        assertEquals("块标量内容", "#0A3069", token("  line2").color)
+        assertEquals("块标量之后的键仍是键色", "#0550AE", token("next").color)
+    }
 }

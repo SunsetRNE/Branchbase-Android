@@ -443,6 +443,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:editor:testDebugUnitTest` 34 条 0 失败。
    未做：真机验收；YAML（打包的语法只是分发器，include 的 `source.yaml.1.2` / `source.yaml.embedded` 没随包）；HTML 内嵌 CSS 与 Swift `await` 的变长 look-behind（joni 不支持，规则被跳过）。
 
+㉔ **YAML 语法换成 Red Hat 的自包含语法**（2026-12-16，versionCode 624，用户裁决「批准引入第三方内容修复第一条（提交+1）」）：
+   `versionCode` 623 → 624。
+   为什么：603 打包的 `yaml.tmLanguage.json`（VS Code 内置 YAML 扩展那份）只是个分发器 —— 顶层规则 include 的 `source.yaml.1.2` / `source.yaml.embedded` 没随包，`EditorLanguage.YAML.includes` 也没列，于是每个 token 只有 `source.yaml` 一个 scope，YAML 永不高亮。
+   为什么不用上游那两个文件：`RedCMD/YAML-Syntax-Highlighter` 在语法里钉的提交（`c42cf869`）上的 `yaml-1.2` / `yaml-embedded` 依赖 oniguruma 的变长 look-behind 与 `while` 里的反向引用，Sora 的 tm4e 走的是 joni，逐条编译 15 条正则都不过。
+   改法：换成 `redhat-developer/vscode-yaml` 的自包含语法（MIT，提交 `55ca5c6a1e76`，17 KB，零 look-behind、零外部引用），`scopeName` 仍是 `source.yaml`，Markdown 前置元数据与 Ruby 引用它的地方不受影响；许可证原文随附为 `LICENSE-redhat-yaml.txt`，`THIRD-PARTY-NOTICES.md` 的语法表同步。
+   实测（`key: value # c` / `num: 42` / `flag: true` / `block: |` 加两行内容 / `next: 1`）：键 #0550AE、值 #0A3069、注释 #6E7781、数字与布尔 #0550AE、`|` #CF222E、块标量内容 #0A3069，块标量之后的 `next` 仍是键色；分词零异常。
+   钉子：`EditorHighlightPipelineTest` 补 1 例（YAML 的键、值、数字、注释与块标量各有各的颜色），换语法前即红。
+   验证：`:editor:testDebugUnitTest` 35 条 0 失败。
+   未做：真机验收。顺带更正 ㉓ 的一处笔误：变长 look-behind 的 `await` 规则在 **C#** 语法里，不在 Swift（见 ㉕）。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -4084,7 +4094,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：623 → 424）
+## 三、`versionCode` 流水（当前：624 → 424）
+
+- **624**：**YAML 语法换成 Red Hat 的自包含语法** —— 603 打包的那份只是分发器，include 的 `source.yaml.1.2` / `source.yaml.embedded` 没随包，YAML 永不高亮；上游那两个文件依赖 oniguruma 的变长 look-behind，joni 逐条不过；换成 `redhat-developer/vscode-yaml` 的自包含语法（MIT，`55ca5c6a1e76`），`EditorHighlightPipelineTest` 补 1 例。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉔。
 
 - **623**：**XML 语法 `captures` 里的 `end` / `name` 挪回规则层** —— `xml.tmLanguage.json` 的 `comments` 规则把 `end` / `name` 误放进 `captures`（上游 atom/language-xml 的笔误），tm4e 分词时抛 `ClassCastException`，XML 与 `includes` 带了它的 Ruby / PHP / Markdown 一打开就降级成无高亮；挪回规则层后四个语种都有颜色，`EditorHighlightPipelineTest` 补 2 例。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉓。
 
