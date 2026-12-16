@@ -1,0 +1,114 @@
+package com.branchbase.editor
+
+import io.github.rosemoe.sora.langs.textmate.registry.GrammarRegistry
+import io.github.rosemoe.sora.langs.textmate.registry.model.GrammarDefinition
+import io.github.rosemoe.sora.langs.textmate.registry.model.ThemeModel
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.time.Duration
+import org.eclipse.tm4e.core.grammar.IGrammar
+import org.eclipse.tm4e.core.grammar.IStateStack
+import org.eclipse.tm4e.core.internal.grammar.tokenattrs.EncodedTokenAttributes
+import org.eclipse.tm4e.core.registry.IGrammarSource
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 语法高亮的**真跑**钉子：把仓库里的语法文件与运行时拼出的主题交给 Sora / tm4e 真分一遍词，
+ * 断言每个 token 拿到的颜色。
+ *
+ * 为什么要有这一条：603 的钉子（[EditorThemeTest] / [EditorLanguageTest] / app 的 `HighlightWiringTest`）
+ * 都是按源码文本与 JSON 字面量钉的，「主题有没有真的送到语法注册表」没人验 —— 603 起 24 个语种
+ * 一个颜色都不出，正是漏了这一步（见 [EditorHighlighting.prepare]）。
+ *
+ * 主题那一步走的是生产路径 [EditorHighlighting.prepare]；语法加载与 [EditorGrammarCache.load] 同形
+ * （它要 `Context.assets`，单测里给不了），这里改用文件读。
+ */
+class EditorHighlightPipelineTest {
+
+    private val assets = File("src/main/assets")
+
+    private val colors = EditorHighlightColors(
+        keyword = 0xFFCF222E.toInt(),
+        string = 0xFF0A3069.toInt(),
+        comment = 0xFF6E7781.toInt(),
+        function = 0xFF8250DF.toInt(),
+        number = 0xFF0550AE.toInt(),
+    )
+
+    /** 与 [EditorGrammarCache.load] 同形：每个语种一份注册表，先带它 include 的、再带本体。 */
+    private fun load(language: EditorLanguage): EditorGrammar {
+        val registry = GrammarRegistry(GrammarRegistry.getInstance())
+        val loaded = LinkedHashSet<EditorLanguage>()
+        fun loadWithIncludes(target: EditorLanguage): IGrammar? {
+            if (!loaded.add(target)) return null
+            target.includes.forEach { loadWithIncludes(it) }
+            val bytes = File(assets, target.assetPath).readBytes()
+            return registry.loadGrammar(
+                object : GrammarDefinition {
+                    override fun getName(): String = target.label
+                    override fun getLanguageConfiguration(): String? = null
+                    override fun getScopeName(): String = target.scopeName
+                    override fun getGrammar(): IGrammarSource =
+                        IGrammarSource.fromInputStream(ByteArrayInputStream(bytes), target.assetPath, Charsets.UTF_8)
+                },
+            )
+        }
+        return EditorGrammar(language, registry, loadWithIncludes(language) ?: error("语法没加载出来"))
+    }
+
+    private data class Token(val text: String, val color: String, val italic: Boolean)
+
+    /** 真分一遍词：每个 token 的文本、主题里查到的前景色、是否斜体。 */
+    private fun tokenize(grammar: EditorGrammar, model: ThemeModel, vararg lines: String): List<Token> {
+        val out = mutableListOf<Token>()
+        var state: IStateStack? = null
+        for (line in lines) {
+            val result = grammar.grammar.tokenizeLine2(line, state, Duration.ofSeconds(2))
+            state = result.ruleStack
+            val tokens = result.tokens as IntArray
+            val count = tokens.size / 2
+            for (i in 0 until count) {
+                val start = tokens[2 * i]
+                val end = if (i + 1 < count) tokens[2 * (i + 1)] else line.length
+                val metadata = tokens[2 * i + 1]
+                out += Token(
+                    line.substring(start, end),
+                    model.theme.getColor(EncodedTokenAttributes.getForeground(metadata)),
+                    (EncodedTokenAttributes.getFontStyle(metadata) and 1) != 0,
+                )
+            }
+        }
+        return out
+    }
+
+    @Test
+    fun `主题交给语法注册表后，关键字、函数、数字、注释各拿各的颜色`() {
+        val grammar = load(EditorLanguage.KOTLIN)
+        val model = EditorHighlighting.prepare(grammar, colors, dark = false)
+        val tokens = tokenize(grammar, model, "fun main() { val x = 42 // comment")
+        fun token(text: String) = tokens.single { it.text == text }
+        assertEquals("关键字", "#CF222E", token("fun").color)
+        assertEquals("函数名", "#8250DF", token("main").color)
+        assertEquals("数字", "#0550AE", token("42").color)
+        assertEquals("注释", "#6E7781", token("// comment").color)
+        assertTrue("注释是斜体", token("// comment").italic)
+    }
+
+    @Test
+    fun `主题没交给注册表时一个 token 都拿不到颜色`() {
+        val grammar = load(EditorLanguage.KOTLIN)
+        // 只建主题、不交给注册表 —— 603 起线上就是这副样子：分词照常，一个颜色都没有
+        val model = EditorThemeRegistry.apply(colors, dark = false)
+        val tokens = tokenize(grammar, model, "fun main() { val x = 42 // comment")
+        assertTrue("没有主题时所有 token 都是默认色：$tokens", tokens.all { it.color.equals("@default", ignoreCase = true) })
+    }
+
+    @Test
+    fun `挂高亮时走的是 prepare`() {
+        val source = File("src/main/java/com/branchbase/editor/EditorHighlighting.kt").readText()
+        assertTrue("attach 应经 prepare 把主题交给语法注册表", source.contains("val model = prepare(grammar, colors, dark)"))
+        assertTrue("prepare 里应显式 setTheme", source.contains("grammar.registry.setTheme(model)"))
+    }
+}

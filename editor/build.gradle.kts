@@ -33,6 +33,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // 单测在 JVM 上真跑 Sora / tm4e 的分词（EditorHighlightPipelineTest）：Sora 的 Logger 会调
+    // android.util.Log，不给默认实现的话，语法里只要有一条解析不到的 include 就抛「not mocked」。
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {

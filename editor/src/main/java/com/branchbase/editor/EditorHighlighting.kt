@@ -48,9 +48,11 @@ import org.eclipse.tm4e.languageconfiguration.internal.model.LanguageConfigurati
  * Sora 的语法注册表没有「卸载单个语法」的接口，但可以整体 `dispose()`。每个语种一份
  * [GrammarRegistry]，缓存上限到了就淘汰最久没用且没人占着的那份（[EditorGrammarCache.MAX_ENTRIES]）。
  *
- * 主题**不用** Sora 的全局单例：注册表在构造时往全局单例上挂了一个监听器，淘汰后的注册表
- * 仍会被全局换主题回调到（那时它的内部注册表已是 null，直接抛）。这里自持一个
- * [ThemeRegistry]，换主题只通知自己这一圈。
+ * 主题**不用** Sora 的全局单例，自持一个 [ThemeRegistry]：换主题只通知自己这一圈（分析器与配色方案）。
+ * 代价是语法注册表**不在**这一圈里 —— Sora 的 `GrammarRegistry(parent)` 构造器不挂任何主题监听
+ * （只有单例 `getInstance()` 挂全局的），而 tm4e 是在分词时按**注册表**里的主题算 token 颜色的，
+ * 所以每挂一次高亮都要显式把主题交给它（[EditorHighlighting.prepare]）。漏了这一步不报错，
+ * 只是所有 token 都退回正文色。
  */
 
 /** 语法令牌的颜色（ARGB）。由调用方从主题令牌给（例如 App 的 `CodeSyntax`），模块不自带色值。 */
@@ -290,8 +292,8 @@ internal object EditorTheme {
 }
 
 /**
- * 自持的主题注册表：明暗两套 [ThemeModel] 按需建（颜色变了就换 key 重建），当前那套同时
- * 通知分析器与各个语种的语法注册表。
+ * 自持的主题注册表：明暗两套 [ThemeModel] 按需建（颜色变了就换 key 重建），当前那套
+ * 通知监听者（分析器与配色方案）。**语法注册表不是监听者** —— 由 [EditorHighlighting.prepare] 显式设。
  *
  * 不用 Sora 的全局单例的原因见文件头。
  */
@@ -459,7 +461,7 @@ internal class EditorHighlighting private constructor(
             background: Int?,
             onFailure: (Throwable) -> Unit,
         ): EditorHighlighting {
-            val model = EditorThemeRegistry.apply(colors, dark)
+            val model = prepare(grammar, colors, dark)
             val language = SafeTextMateLanguage(grammar.grammar, grammar.registry, EditorThemeRegistry.registry(), onFailure)
             return try {
                 editor.setEditorLanguage(language)
@@ -473,6 +475,20 @@ internal class EditorHighlighting private constructor(
                 runCatching { language.destroy() }
                 throw t
             }
+        }
+
+        /**
+         * 把主题交给 [grammar] 的注册表并返回它（主线程；失败原样抛出，由 [attach] 的调用方降级）。
+         *
+         * tm4e 在**分词时**按语法注册表里的主题算每个 token 的前景色（`Grammar.themeProvider.themeMatch`），
+         * 不是按分析器手里那份 —— 这一步漏了，注册表里就是 tm4e 的空默认主题，所有 token 都退回正文色：
+         * 界面不报错、不崩，只是「高亮没有颜色」。Sora 的 `GrammarRegistry(parent)` 构造器不挂主题监听，
+         * 没人显式 `setTheme` 就永远收不到主题（603 起就是这样，24 个语种一个颜色都不出）。
+         */
+        internal fun prepare(grammar: EditorGrammar, colors: EditorHighlightColors, dark: Boolean): ThemeModel {
+            val model = EditorThemeRegistry.apply(colors, dark)
+            grammar.registry.setTheme(model)
+            return model
         }
     }
 }

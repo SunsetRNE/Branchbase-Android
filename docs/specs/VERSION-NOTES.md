@@ -426,6 +426,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 全量 1808 条 0 失败 1 跳过；`check-i18n.py --min-coverage 100` 通过。
    未做：真机验收（验 HIGH 横幅要一条没推过的事件或清掉 App 数据）；清单仓库的 README 与测试事件 `level` 另行提交。
 
+㉒ **语法高亮真着色 —— 主题交给语法注册表**（2026-12-16，versionCode 622，用户裁决「一个修复算一个提交，批准修复并推送」）：
+   `versionCode` 621 → 622。
+   为什么：603 起 24 个语种一个颜色都不出。接线（语种 → 文件页 → 编辑器 → 设置页 → 预热 → 崩溃提示）全在，但 tm4e 是在**分词时**按语法注册表里的主题算 token 前景色的（`Grammar.themeProvider.themeMatch`），而每个语种那份 `GrammarRegistry` 从没被 `setTheme` —— Sora 的 `GrammarRegistry(parent)` 构造器不挂主题监听（只有单例挂全局的），自持的 `ThemeRegistry` 也只通知分析器与配色方案。注册表里于是只有 tm4e 的空默认主题，所有 token 的前景色 id 都是 0，`TextMateColorScheme.getColor` 拿到 `@DEFAULT` 后退回正文色：不报错、不崩，只是字全是黑的、注释也不斜体。
+   改法：`EditorHighlighting.attach` 改经 `prepare(grammar, colors, dark)` —— 先 `EditorThemeRegistry.apply`，再 `grammar.registry.setTheme(model)`；失败照旧降级为无高亮。文件头与 `EditorThemeRegistry` 的注释一并改正（原先写「注册表在构造时往全局单例上挂了一个监听器」，与 Sora 0.23.6 不符）。
+   实测（`fun main() { val x = 42 // comment`）：`fun` #CF222E、`main` #8250DF、`42` #0550AE、`// comment` #6E7781 斜体；24 个语种里 19 个有颜色。
+   钉子：`EditorHighlightPipelineTest` 3 例 —— 真把仓库里的语法文件与运行时拼出的主题交给 Sora / tm4e 分词，断言 token 颜色；去掉 `setTheme` 那一行即红。`:editor` 的 `testOptions` 打开 `returnDefaultValues`（Sora 的 Logger 会调 `android.util.Log`）。
+   验证：`:editor:testDebugUnitTest` 32 条 0 失败。
+   未做：真机验收；XML / Ruby / PHP / Markdown 与 YAML 另有独立故障（XML 那一条见 ㉓）；挂上高亮后调用方传的底色被 `TextMateColorScheme` 的 `colors.clear()` 冲掉；`TextMateLanguage` 自建的分析器泄漏；取消时语法句柄不还。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -4067,7 +4076,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：621 → 424）
+## 三、`versionCode` 流水（当前：622 → 424）
+
+- **622**：**语法高亮真着色 —— 主题交给语法注册表** —— tm4e 按语法注册表里的主题算 token 前景色，而每个语种那份 `GrammarRegistry` 从没被 `setTheme`（Sora 的公开构造器不挂主题监听，自持的 `ThemeRegistry` 也只通知分析器与配色方案），于是所有 token 退回正文色、24 个语种一个颜色都不出；`attach` 改经 `prepare` 显式 `grammar.registry.setTheme(model)`，新增真跑 tm4e 的 `EditorHighlightPipelineTest`。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉒。
 
 - **621**：**事件 level 决定通知重要度 + 独立的「检查重大事件」** —— 清单 `events[].level` 为 `critical` 的事件走新渠道 `branchbase_events_urgent`（HIGH，横幅弹出），其余走原渠道（DEFAULT）；设置页加「检查重大事件」（只查事件、忽略开关与「已推过」，有就直接弹详情），「检查更新」不再弹事件。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉑。
 
