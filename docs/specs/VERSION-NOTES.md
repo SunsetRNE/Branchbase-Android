@@ -234,6 +234,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `RustBridge` 里带令牌的 native 调用一个都不许绕过闸门、包装层的 `try` / `runCatching` 不许吞掉协程取消）。
    验证：`:app:testStandardDebugUnitTest` 1844 条 0 失败 1 skipped。未做：真机验收。
 
+⑥ **成功证据改在闸门里记，覆盖全部带令牌的 API 调用**（2026-12-16，versionCode 640，用户裁决「总共 7 条，一个问题，一个提交，批准都修复」）：
+   `versionCode` 639 → 640。
+   为什么：`ApiEvidence` 的注释写着「`RustBridge.getJson` 是所有请求的必经之路」，实际只有 `getJson` 与 `getJsonWithMeta` 两个入口记证据；
+   `getMyRepos`、`getCurrentUser`、`searchRepositories`、GraphQL、`postJson` 等几十个具名导出都不记。
+   账号健康检查在下「令牌已失效」这种重结论之前要查「同一个 token 最近成功过没有」—— 拿不到证据，这条交叉验证就形同虚设，
+   而它要防的正是真机上「应用明明能用、界面却挂着令牌已失效」的误判。
+   改了什么：`RustBridge.api()` 在每次尝试成功时（非空、且不是 `ERROR:` 开头）记一笔，记的是**这一次实际用的令牌**（重试时是新令牌）；
+   `getJson` 不再自己记；`getJsonWithMeta` 在闸门 lambda 里按信封 2xx 记。
+   git 操作在桥接层拿不到 host（证据按 host + token 隔离），不记。
+   钉子：`AuthGateTest` 补 1 例源码钉子（闸门里至少两处记、任何包装都不得自己记）。
+   验证：`:app:testStandardDebugUnitTest` 1845 条 0 失败 1 skipped。未做：真机验收。
+
 ### 2.2.7
 
 测试版：文件页加视图轨道（Markdown / 代码 / 纯文本）—— 引入「预览」态（versionCode 601 起）。
@@ -4276,7 +4288,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：639 → 424）
+## 三、`versionCode` 流水（当前：640 → 424）
+
+- **640**：**成功证据改在闸门里记** —— `ApiEvidence` 此前只有 `getJson` / `getJsonWithMeta` 两个入口记，几十个具名导出都不记，账号健康检查的交叉验证常拿不到证据；改由 `RustBridge.api()` 统一记每次尝试实际用的令牌。**只 +1**：不动 `versionName`。见 §二 2.2.8 ⑥。
 
 - **639**：**统一 401 自愈闸门** —— 此前只有冷启动、账号健康检查、消息与首页读路径会续期，仓库 / 搜索 / 个人页 / 下载 / git 推拉 / 消息写操作撞 401 直接失败；新增 `AuthGate`，`RustBridge` 里 72 处带令牌的调用全部改走「被拒 → 按账号单飞续期 → 重试一次」，失败退避 30 秒，旧令牌可映射到账号现在那枚。**只 +1**：不动 `versionName`。见 §二 2.2.8 ⑤。
 

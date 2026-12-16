@@ -20,7 +20,8 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * 应用明明能用，界面却挂着「令牌已失效」，用户会去重新登录 —— 白折腾，还以为是登录坏了。
  *
- * 这里在**每次成功的 API 调用**上记一笔（`RustBridge.getJson` 是所有请求的必经之路），
+ * 这里在**每次成功的 API 调用**上记一笔（2.2.8 / 640 起由 `RustBridge` 的闸门包装 `api()` 统一记，
+ * 记的是那次实际用的令牌；此前只有 `getJson` / `getJsonWithMeta` 两个入口记），
  * 健康检查在下「失效」这种重结论之前先看一眼：**同一个 token 刚刚成功过，就不可能是失效**。
  * 这种情况下按「无法连接」记（诚实：我们没能完成这次探测），而不是「令牌已失效」。
  *
@@ -31,6 +32,9 @@ import java.util.concurrent.ConcurrentHashMap
  *   再久就可能把「刚刚失效的令牌」用旧成功记录兜住；
  * - **键用 host + token 的哈希**：不把凭据原文当 map 键（万一被打印也不泄露），
  *   哈希碰撞的方向是安全的 —— 只会让「失效」降级成「无法连接」，不会反过来。
+ *   git 操作在桥接层拿不到 host，所以它们不记；
+ * - **只有真的带了令牌的调用才算**：走闸门的调用都由引擎的 `ApiClient` 发 `Authorization` 头，
+ *   GitHub 对带坏令牌的请求一律回 401（公开端点也一样），所以 2xx = 这枚令牌被接受了。
  */
 object ApiEvidence {
 
@@ -39,7 +43,7 @@ object ApiEvidence {
 
     private val lastSuccess = ConcurrentHashMap<String, Long>()
 
-    /** 记一次成功（由 `RustBridge` 在拿到有效响应后调用）。 */
+    /** 记一次成功（由 `RustBridge` 的闸门包装在拿到有效响应后调用）。 */
     fun noteSuccess(host: String, token: String, now: Long = System.currentTimeMillis()) {
         if (token.isBlank()) return
         lastSuccess[evidenceKey(host, token)] = now

@@ -279,4 +279,18 @@ class AuthGateTest {
         val swallowing = lines.filter { it.contains(".getOrElse {") && !it.contains("CancellationException") }
         assertTrue("runCatching 的 getOrElse 同样要放行：$swallowing", swallowing.isEmpty())
     }
+
+    // ───────────────────────── ⑦ 源码钉子：成功证据记在闸门 ─────────────────────────
+    //
+    // 以前只有 getJson / getJsonWithMeta 两个入口记证据，注释却写着「全 App 请求的必经之路」；
+    // getMyRepos、searchRepositories、GraphQL、postJson 等几十个具名导出都不经过它们。
+
+    @Test
+    fun `成功证据由闸门包装统一记_不再散落在个别函数里`() {
+        val text = File("src/main/java/com/branchbase/core/RustBridge.kt").readText()
+        val atGate = Regex("""ApiEvidence\.noteSuccess\(host, t\)""").findAll(text).count()
+        assertTrue("api() 与 getJsonWithMeta 都要记证据，记这次实际用的令牌（实际 $atGate 处）", atGate >= 2)
+        val stray = text.lineSequence().filter { it.contains("ApiEvidence.noteSuccess(host, token)") }.toList()
+        assertTrue("个别包装自己记证据会漏掉重试时用的新令牌：$stray", stray.isEmpty())
+    }
 }

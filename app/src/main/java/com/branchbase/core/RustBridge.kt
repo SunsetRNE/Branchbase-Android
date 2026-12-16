@@ -439,11 +439,20 @@ object RustBridge {
      * **原始串进、原始串出**（`ERROR:` 前缀原样保留）：各包装自己的折叠（`ifBlank` / `engineErrorOrNull` /
      * `takeIf` / `try`）一律留在外面 —— 闸门必须看到引擎原话才认得出 401。
      *
+     * **成功时给 [ApiEvidence] 记一笔**（非空、且不是 `ERROR:` 开头），记的是**这一次实际用的**令牌 ——
+     * 重试时是新令牌。账号健康检查在下「令牌已失效」这种重结论之前会查这份证据（见 `AccountChecks`）。
+     * git 操作在桥接层拿不到 host，而证据按 host + token 隔离，所以它们不记。
+     *
      * @param host 账号的 host；git 操作拿不到 host 时省略（按令牌找账号）
      */
     private suspend fun api(host: String? = null, token: String, call: suspend (String) -> String): String =
         AuthGate.call(host, token, AuthGate::isCredentialRejected) { t ->
             withContext(Dispatchers.IO) { call(t) }
+                .also { raw ->
+                    if (host != null && raw.isNotBlank() && !raw.startsWith("ERROR:")) {
+                        ApiEvidence.noteSuccess(host, t)
+                    }
+                }
         }
 
     fun coreVersion(): String = nativeCoreVersion()
@@ -651,16 +660,13 @@ object RustBridge {
     /**
      * 通用 GET（列表等任意路径，返回原始 JSON）。
      *
-     * **成功时给 [ApiEvidence] 记一笔**：这是全 App 请求的必经之路，正好当「这个 token 现在能用」
-     * 的证据。账号健康检查在下「令牌已失效」这种重结论之前会查这份证据 ——
-     * 真机上出现过「`/user` 报失效，而 `/user/repos`、`/notifications`、GraphQL 全 200」的误判，
-     * 而且结论会粘住整场会话（重探只在手动点或网络跃迁时发生，见 `AccountChecks` 的类注释）。
+     * 成功时 [ApiEvidence] 会记一笔 —— 但**不在这里记**，在 [api] 里：以前只有本函数与
+     * [getJsonWithMeta] 记证据，注释写着「这是全 App 请求的必经之路」，而 `getMyRepos`、
+     * `searchRepositories`、GraphQL、`postJson` 等几十个具名导出并不经过这里，
+     * 交叉验证常常因此拿不到证据。现在所有带令牌的 API 调用都由闸门统一记。
      */
-    suspend fun getJson(host: String, token: String, path: String): String? {
-        val out = api(host, token) { t -> nativeGetJson(host, t, path) }.ifBlank { null }
-        if (out != null && !out.startsWith("ERROR:")) ApiEvidence.noteSuccess(host, token)
-        return out
-    }
+    suspend fun getJson(host: String, token: String, path: String): String? =
+        api(host, token) { t -> nativeGetJson(host, t, path) }.ifBlank { null }
 
     /**
      * 通用 GET（自定义 `Accept`）。
@@ -707,12 +713,12 @@ object RustBridge {
                     if (e is CancellationException) throw e
                     null // 老 `.so`：UnsatisfiedLinkError → 优雅降级，调用方回退 getJson
                 }
+            }?.also { r ->
+                // 与 api() 同一口径：2xx 才给「这个 token 现在能用」记一笔，记这次实际用的令牌
+                if (httpMetaOf(r)?.isSuccess == true) ApiEvidence.noteSuccess(host, t)
             }
         } ?: return null
-        return httpMetaOf(raw)?.also {
-            // 与 getJson 同一口径：2xx 才给「这个 token 现在能用」记一笔证据
-            if (it.isSuccess) ApiEvidence.noteSuccess(host, token)
-        }
+        return httpMetaOf(raw)
     }
 
     /**
