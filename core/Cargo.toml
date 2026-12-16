@@ -35,6 +35,10 @@ base64 = "0.22"
 # Git 工具包（libgit2 绑定）：clone / pull（HTTPS 走 vendored OpenSSL，供 Android 交叉编译）
 openssl = { version = "0.10", features = ["vendored"] }
 git2 = { version = "0.18", default-features = false, features = ["https", "vendored-libgit2", "vendored-openssl"] }
+# 同一次 libgit2 的裸绑定（git2 内部用的就是这一份），只为调 git2-rs 0.18 没有暴露的
+# `git_libgit2_opts`（服务端读超时 / 连接超时，见 `git/mod.rs` 的 `init_network_timeouts`）。
+# 特性与上面 git2 那一行落到 libgit2-sys 上的完全一致（不开 SSH），所以不会多编任何东西。
+libgit2-sys = { version = "0.16.2", default-features = false, features = ["https", "vendored", "vendored-openssl"] }
 
 [profile.release]
 lto = false

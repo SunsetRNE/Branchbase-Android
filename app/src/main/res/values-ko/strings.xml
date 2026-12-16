@@ -593,6 +593,9 @@
     <string name="clone_phase_checkout">파일 체크아웃 중 %1$s</string>
     <string name="clone_phase_finalizing">참조 쓰는 중…</string>
     <string name="clone_phase_cancelling">취소 중…</string>
+    <string name="clone_cancel_waiting_network">네트워크 응답을 기다리는 중…</string>
+    <string name="action_background_wait">백그라운드에서 대기</string>
+    <string name="clone_still_running">이전 클론이 아직 마무리 중입니다. 잠시 후 다시 시도해 주세요.</string>
     <string name="toast_clone_cancelled">%1$s 클론을 취소했습니다</string>
     <string name="note_frame_watch_disabled">끄면 느린 프레임을 더 이상 기록하지 않습니다. 이미 로그에 남은 내용은 영향을 받지 않습니다.</string>
     <string name="label_repo_count">%1$s개</string>

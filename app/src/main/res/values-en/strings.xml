@@ -617,6 +617,9 @@
     <string name="clone_phase_checkout">Checking out files %1$s</string>
     <string name="clone_phase_finalizing">Writing refs…</string>
     <string name="clone_phase_cancelling">Cancelling…</string>
+    <string name="clone_cancel_waiting_network">Still waiting for the network…</string>
+    <string name="action_background_wait">Wait in background</string>
+    <string name="clone_still_running">The previous clone is still finishing. Try again later.</string>
     <string name="toast_clone_cancelled">Cancelled cloning %1$s</string>
     <string name="note_frame_watch_disabled">When off, no more slow frames are recorded; what is already in the log is unaffected.</string>
     <string name="label_repo_count">%1$s</string>

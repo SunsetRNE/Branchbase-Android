@@ -603,6 +603,9 @@
     <string name="clone_phase_checkout">جارٍ استخراج الملفات %1$s</string>
     <string name="clone_phase_finalizing">جارٍ كتابة المراجع…</string>
     <string name="clone_phase_cancelling">جارٍ الإلغاء…</string>
+    <string name="clone_cancel_waiting_network">لا يزال بانتظار استجابة الشبكة…</string>
+    <string name="action_background_wait">الانتظار في الخلفية</string>
+    <string name="clone_still_running">لا تزال عملية الاستنساخ السابقة قيد الإنهاء. حاول مرة أخرى لاحقًا.</string>
     <string name="toast_clone_cancelled">تم إلغاء استنساخ %1$s</string>
     <string name="note_frame_watch_disabled">عند الإيقاف لا تُسجَّل الإطارات البطيئة بعد الآن؛ وما كُتب في السجل سابقًا لا يتأثر.</string>
     <string name="label_repo_count">%1$s</string>

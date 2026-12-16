@@ -96,7 +96,8 @@ UI 只能挂一句「正在克隆…」。现在引擎往外报进度，口径�
 | 出口 | 位置 | 约定 |
 |---|---|---|
 | `progress::snapshot_json()` | `core/src/git/progress.rs` | 单行 JSON：`phase` · `received` · `total` · `indexed` · `bytes` · `checkoutDone` · `checkoutTotal`，文件顶部有完整契约表 |
-| `request_cancel()` | 同文件 | 置取消标记；正在跑的 clone / 加深在**下一次回调**里中断 |
+| `request_cancel()` | 同文件 | 置取消标记；正在跑的 clone / 加深在**下一次回调**里中断（传输进度 / side-band / 检出三处都读它，2.2.8 起） |
+| `init_network_timeouts()` | 同文件 | 设 libgit2 的服务端读超时（60 秒）/ 连接超时（30 秒）；进程级全局，只对 HTTP(S) 生效（2.2.8） |
 | `nativeGitCloneProgress()` | `core/src/bridge/jni.rs` | 上面那份快照的 JNI 出口（Kotlin 侧每 200ms 轮询一次） |
 | `nativeGitCloneCancel()` | 同上 | 请求取消（没有 clone / 加深在跑时是空操作） |
 
@@ -108,8 +109,20 @@ UI 只能挂一句「正在克隆…」。现在引擎往外报进度，口径�
 2. **没有分母就不给百分比**：`total == 0`（远端没报总数）时 UI 必须走**不确定进度条**，
    而不是拿 `received / 1` 编一个数 —— 真机上「进度条冲到 100% 然后不动」比没有进度条更让人以为卡死。
    百分比口径（阶段加权，5→70→85→100）写在 `CloneProgress.percent` 的 KDoc 里，纯函数、有单测。
-3. **取消是「尽快」不是「立刻」**：libgit2 没有取消句柄，唯一的中断点是回调返回值，
-   所以网络完全静默时会等到下一次回调才停。UI 必须显示「正在取消…」并继续等结果，不能假装已经停了。
+3. **取消是「尽快」不是「立刻」，但必须有上限**（2.2.8 重写；1.0.90 的原句只写了前半句）：
+   - libgit2 的中断点只有回调返回值。`git_remote_stop()` 确实存在（1.7.2 就有），但它只是把传输层的
+     取消位翻过去、检查点同样在「下一次网络调用返回之后」，而且 clone 的 remote 是 `RepoBuilder::clone`
+     内部建的、调用方拿不到句柄 —— 所以它救不了这件事。**旧注释里「libgit2 没有取消句柄」这句不准确。**
+   - 读取消标记的有三处：传输进度（libgit2 每收满 100 KiB 调一次）、side-band 文字（远端生成 pack
+     期间唯一会到达的东西）、检出通知（每个文件一次）。
+   - 检出阶段的中断 libgit2 1.7.2 **不报错**（文件一个不写、`clone()` 照样返回成功 —— 实测），
+     所以 `clone_repo` 成功返回后要复查标记，命中即清场并报 `CANCELLED`。
+   - 回调只在有数据流动时来，静默的连接靠 `init_network_timeouts()` 兜底：没设超时之前，libgit2 的
+     socket 读是阻塞 `recv`、永远等下去（1.0.90 注释里「等到下一次超时」的前提当时并不存在）。
+     读超时是「等不到下一个字节」而不是总时长，慢但活着的连接不受影响；它是进程级全局，
+     pull / push / fetch 一并受益。
+   - UI 必须显示「正在取消…」并继续等结果，不能假装已经停了；**等超过 10 秒还没停就要给退路**
+     （`CloneProgressDialog` 的「后台等待」），不把人无限期锁在弹窗里。
 
 ## 4. 错误归一：稳定码 `NFF` = 分叉决策页的触发信号
 
@@ -229,6 +242,8 @@ ext4（容器里 `/tmp`）与 `/sdcard/Download`（**同一个 FUSE、另一棵�
    App 被杀之后没有任何「上次拉到哪」的残留（下一次 clone / 加深从零开始）。
    **取消标记同样是进程内、且是全局一个**（`CANCEL_REQUESTED`）：同一时刻只允许一次 clone / 加深在跑，
    这条护栏在 UI 侧（`cloneActive` / 运行器自己），引擎不排队。
+   **网络超时则是进程级全局**（`git_libgit2_opts`，2.2.8 起）：App 启动时随 `init_ssl_certs` 设一次，
+   clone / 加深自己开头再设一次（不依赖启动顺序）；改它会同时改到 pull / push / fetch。
 9. **仓库根目录在内部存储**：`noBackupFilesDir/repos`（1.0.91 起，见 §4.2）。
    它不参与云备份 / 设备迁移（与外部存储时代一致），也不再能被文件管理器翻到 ——
    代价与理由写在 `LocalRepos.base()` 的 KDoc 里。
@@ -249,15 +264,19 @@ ext4（容器里 `/tmp`）与 `/sdcard/Download`（**同一个 FUSE、另一棵�
 
 ## 8. 钉子与验收
 
-- **单测**：`cargo test` 的**单测共 110 个**（`core/src/git/mod.rs` 58、`core/src/git/progress.rs` 6、
-  其余在 `api/` `auth/` `html/` `workflow/` `translate/`），另有 **10 个集成测试**
-  （`core/tests/deepseek_http.rs` 4 + `core/tests/git_shallow_repair.rs` 6）——
-  所以「`cargo test` 跑了几例」这句话要写清是哪一个口径，两个数差 10。
+- **单测**：`cargo test` 的**单测共 192 个**（`core/src/git/mod.rs` 87、`core/src/git/progress.rs` 6、
+  其余在 `api/` `auth/` `html/` `workflow/` `translate/`），另有 **35 个集成测试**
+  （`core/tests/` 七个文件：`git_ops_safety` 7、`git_safety` 5、`git_shallow_repair` 6、
+  `jni_panic_boundary` 3、`openai_chat_http` 5、`protocol_http` 5、`thinking_http` 4）——
+  所以「`cargo test` 跑了几例」这句话要写清是哪一个口径，两个数差 35。
+  （2026-12-16 实测更新；旧文写的 110 / 10 已漂，`deepseek_http.rs` 也早已不存在。）
   与决策页相关的是 `scan_sensitive`（5 条）、`map_push_error`（2 条）、
   `repo_status`（3 条：`dirty` 顺序、父子提交与完整 sha、远端 ref 三态含悬挂符号引用）；
   与 clone / 加深相关的是 `prepare_clone_target`（3 条）、`discard_partial_clone`（1 条）、
   `clear_stale_locks`（2 条：只删锁文件 / 没有 `.git` 时是空操作）、
   `map_clone_error`（4 条：锁文件保留完整路径 + 现场清单、其余原样、取消要能区分）、取消标记（1 条）、
+  网络超时（1 条：`network_timeouts_round_trip`，选项号是手写的、写错会读回 0）、
+  side-band 与检出取消（2 条；后者钉住「文件不写但返回成功」这个 libgit2 行为）、
   `fetch_deepen`（3 条：没有 origin 时如实报错 / 全量之后浅边界消失且历史完整 / 已全量时再跑一次无害）、
   `repair_shallow_boundary`（2 条：把缺父的提交补成浅边界（删掉根提交的 loose object 造出「事实浅、
   声明不浅」）/ 完整仓库不写边界）、

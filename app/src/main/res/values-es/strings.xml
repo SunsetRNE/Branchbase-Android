@@ -597,6 +597,9 @@
     <string name="clone_phase_checkout">Extrayendo archivos %1$s</string>
     <string name="clone_phase_finalizing">Escribiendo referencias…</string>
     <string name="clone_phase_cancelling">Cancelando…</string>
+    <string name="clone_cancel_waiting_network">Aún se espera respuesta de la red…</string>
+    <string name="action_background_wait">Esperar en segundo plano</string>
+    <string name="clone_still_running">La clonación anterior aún está terminando. Inténtalo más tarde.</string>
     <string name="toast_clone_cancelled">Clonación de %1$s cancelada</string>
     <string name="note_frame_watch_disabled">Al desactivarlo ya no se registran fotogramas lentos; lo que ya está en el registro no se ve afectado.</string>
     <string name="label_repo_count">%1$s</string>

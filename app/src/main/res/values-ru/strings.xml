@@ -599,6 +599,9 @@
     <string name="clone_phase_checkout">Извлечение файлов %1$s</string>
     <string name="clone_phase_finalizing">Запись ссылок…</string>
     <string name="clone_phase_cancelling">Отмена…</string>
+    <string name="clone_cancel_waiting_network">Всё ещё ждём ответа сети…</string>
+    <string name="action_background_wait">Ждать в фоне</string>
+    <string name="clone_still_running">Предыдущее клонирование ещё завершается. Повторите попытку позже.</string>
     <string name="toast_clone_cancelled">Клонирование %1$s отменено</string>
     <string name="note_frame_watch_disabled">После отключения медленные кадры не записываются; уже записанное в журнал не затрагивается.</string>
     <string name="label_repo_count">%1$s</string>

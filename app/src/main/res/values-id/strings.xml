@@ -593,6 +593,9 @@
     <string name="clone_phase_checkout">Memeriksa keluar file %1$s</string>
     <string name="clone_phase_finalizing">Menulis referensi…</string>
     <string name="clone_phase_cancelling">Membatalkan…</string>
+    <string name="clone_cancel_waiting_network">Masih menunggu respons jaringan…</string>
+    <string name="action_background_wait">Tunggu di latar belakang</string>
+    <string name="clone_still_running">Kloning sebelumnya masih selesai. Coba lagi nanti.</string>
     <string name="toast_clone_cancelled">Clone %1$s dibatalkan</string>
     <string name="note_frame_watch_disabled">Setelah dimatikan, frame lambat tidak lagi dicatat; isi yang sudah ada di log tidak terpengaruh.</string>
     <string name="label_repo_count">%1$s</string>

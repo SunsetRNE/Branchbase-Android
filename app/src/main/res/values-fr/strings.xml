@@ -597,6 +597,9 @@
     <string name="clone_phase_checkout">Extraction des fichiers %1$s</string>
     <string name="clone_phase_finalizing">Écriture des références…</string>
     <string name="clone_phase_cancelling">Annulation…</string>
+    <string name="clone_cancel_waiting_network">En attente d\'une réponse du réseau…</string>
+    <string name="action_background_wait">Attendre en arrière-plan</string>
+    <string name="clone_still_running">Le clonage précédent se termine encore. Réessayez plus tard.</string>
     <string name="toast_clone_cancelled">Clone de %1$s annulé</string>
     <string name="note_frame_watch_disabled">Une fois désactivé, les images lentes ne sont plus enregistrées ; ce qui figure déjà dans le journal n\'est pas affecté.</string>
     <string name="label_repo_count">%1$s</string>

@@ -1054,8 +1054,9 @@ object RustBridge {
     /**
      * 请求取消正在进行的 clone（没有 clone 在跑时是空操作）。
      *
-     * 引擎没有「立刻掐断」的句柄：取消在下一次进度回调里生效（见 `git/progress.rs`），
-     * 所以 UI 要先进入「正在取消…」再等结果，不能假装已经停了。
+     * 引擎没有「立刻掐断」的句柄：取消在下一次回调里生效（传输进度 / side-band / 检出，见
+     * `git/mod.rs` 的 `CANCEL_REQUESTED`）；连接已经静默时最迟在读超时（60 秒）后返回。所以 UI 要
+     * 先进入「正在取消…」再等结果，不能假装已经停了；等太久就给用户一条退路（见 `CloneProgressDialog`）。
      */
     fun gitCloneCancel() {
         runCatching { nativeGitCloneCancel() }

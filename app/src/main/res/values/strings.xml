@@ -627,6 +627,9 @@
     <string name="clone_phase_checkout">正在检出文件 %1$s</string>
     <string name="clone_phase_finalizing">正在写入引用…</string>
     <string name="clone_phase_cancelling">正在取消…</string>
+    <string name="clone_cancel_waiting_network">仍在等网络回应…</string>
+    <string name="action_background_wait">后台等待</string>
+    <string name="clone_still_running">上一次拉取还在收尾，请稍候</string>
     <string name="toast_clone_cancelled">已取消拉取 %1$s</string>
     <string name="note_frame_watch_disabled">关闭后不再记录慢帧；已经写进日志的内容不受影响。</string>
     <string name="label_repo_count">%1$s 个</string>

@@ -17,6 +17,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -32,6 +37,7 @@ import com.branchbase.R
 import com.branchbase.core.CloneProgress
 import com.branchbase.downloader.DownloadPaths
 import com.branchbase.theme.Primer
+import kotlinx.coroutines.delay
 
 /**
  * 长任务（clone / 加深历史）的模态进度弹窗。
@@ -53,8 +59,12 @@ import com.branchbase.theme.Primer
  *
  * - **运行中不可点外部 / 不可返回键关闭**：这是一次写盘操作，关掉弹窗并不等于停止它，
  *   让人以为「关了就没在跑」比不让关更糟。要中断只有 [onCancel]（真的会停）。
- * - **取消是「尽快」而不是「立刻」**：libgit2 只在进度回调里接受中断，所以点下之后
- *   先显示「正在取消…」，等引擎在下一次回调里真的停下（见 `core/src/git/progress.rs`）。
+ * - **取消是「尽快」而不是「立刻」**：libgit2 只在有数据流动的回调里接受中断，所以点下之后
+ *   先显示「正在取消…」，等引擎在下一次回调里真的停下。连接已经静默时，引擎要等到读超时
+ *   （60 秒，见 `core/src/git/mod.rs` 的 `init_network_timeouts`）才会返回。
+ * - **取消后的等待有上限**：超过 [CLONE_CANCEL_STUCK_MS] 还没停，弹窗换一行字并给「后台等待」——
+ *   收起弹窗，引擎继续在后台收尾，结果照常落任务记录。无限期地把人锁在「正在取消…」
+ *   里比不给取消更糟（2026-12-16 真机事故：卡在「正在取消… 10%」直到强杀 App）。
  * - **失败态可以关闭 / 重试**：重试会把这次留下的半成品目录清掉重新来（引擎侧负责）。
  *
  * [title] 由调用方给：加深历史复用同一只弹窗（同一套进度与终态），标题必须跟着动作走 ——
@@ -78,6 +88,18 @@ fun CloneProgressDialog(
     title: String = stringResource(R.string.action_clone_repository),
 ) {
     val running = state is CloneDialogState.Running
+    val cancelling = running && state.cancelling
+    // 取消已请求、引擎却迟迟没停（多半卡在等网络）：超过 CLONE_CANCEL_STUCK_MS 还没停就换一行字、
+    // 给一条退路，不把人锁在弹窗里（见「交互口径」）。计时跟着 cancelling 走：弹窗一收起就作废。
+    var cancelStuck by remember { mutableStateOf(false) }
+    LaunchedEffect(cancelling) {
+        cancelStuck = false
+        if (cancelling) {
+            delay(CLONE_CANCEL_STUCK_MS)
+            cancelStuck = true
+        }
+    }
+    val stuck = cancelling && cancelStuck
     Dialog(
         onDismissRequest = { if (!running) onDismiss() },
         properties = DialogProperties(
@@ -131,7 +153,11 @@ fun CloneProgressDialog(
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            progressLine(state.progress, state.cancelling),
+                            if (stuck) {
+                                stringResource(R.string.clone_cancel_waiting_network)
+                            } else {
+                                progressLine(state.progress, state.cancelling)
+                            },
                             fontSize = 12.5.sp,
                             color = Primer.TextSecondary,
                             modifier = Modifier.weight(1f),
@@ -159,13 +185,20 @@ fun CloneProgressDialog(
                         Modifier.fillMaxWidth().padding(top = 6.dp),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        TextButton(onClick = onCancel, enabled = !state.cancelling) {
-                            Text(
-                                stringResource(
-                                    if (state.cancelling) R.string.clone_phase_cancelling else R.string.action_cancel,
-                                ),
-                                color = if (state.cancelling) Primer.TextTertiary else Primer.Red500,
-                            )
+                        if (stuck) {
+                            // 引擎还在等网络：先收起弹窗，让它在后台收尾（结果照常落任务记录）
+                            TextButton(onClick = onDismiss) {
+                                Text(stringResource(R.string.action_background_wait), color = Primer.TextSecondary)
+                            }
+                        } else {
+                            TextButton(onClick = onCancel, enabled = !state.cancelling) {
+                                Text(
+                                    stringResource(
+                                        if (state.cancelling) R.string.clone_phase_cancelling else R.string.action_cancel,
+                                    ),
+                                    color = if (state.cancelling) Primer.TextTertiary else Primer.Red500,
+                                )
+                            }
                         }
                     }
                 }
@@ -249,3 +282,11 @@ fun clonePhaseText(context: Context, progress: CloneProgress?, cancelling: Boole
  */
 internal fun cloneCountText(done: Int, total: Int): String =
     if (total > 0) "$done/$total" else done.toString()
+
+/**
+ * 取消后等引擎停下的上限：超过它还没停，弹窗给「后台等待」（见 [CloneProgressDialog]）。
+ *
+ * 10 秒：数据还在流动时取消在下一个回调就生效（毫秒级），10 秒还没停说明连接已经出问题；
+ * 而引擎最迟在读超时（60 秒）后返回，所以这段时间里用户要么等、要么先走。
+ */
+private const val CLONE_CANCEL_STUCK_MS = 10_000L

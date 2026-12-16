@@ -164,6 +164,7 @@ import com.branchbase.uikit.theme.selectionColor
 import com.branchbase.uikit.theme.skeletonRowsFor
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -1542,7 +1543,12 @@ fun LocalRepoScreen(
     // 不含 `.git` 的是上次中断留下的半成品（清掉重建）——两种处置不同，
     // 判据的唯一真源在引擎侧（`core/src/git/mod.rs` 的 `prepare_clone_target`）。
     fun doClone(fullName: String) {
-        if (cloneActive) return // 引擎同一时刻只允许一次拉取：重复点击直接忽略
+        if (cloneActive) {
+            // 引擎同一时刻只允许一次拉取。取消后引擎还在等网络、用户已经收起弹窗时，
+            // 再点「拉取仓库」不该毫无反应 —— 说一声，而不是静默吞掉点击
+            feedback = context.getString(R.string.clone_still_running)
+            return
+        }
         pickerOpen = false
         // repos 根目录必须存在（libgit2 clone 不会自动创建父目录）
         if (!repoRoot.exists() && !repoRoot.mkdirs()) {
@@ -1579,32 +1585,37 @@ fun LocalRepoScreen(
                 }
             }
             val error = RustBridge.gitCloneDetailed("https://github.com/$fullName", target.absolutePath, "", token)
-            ticker.cancel()
-            cloneActive = false
-            when {
-                error == null -> {
-                    TaskStore.success(context, taskId, context.getString(R.string.toast_cloned_to, fullName))
-                    Logger.remote("git clone $fullName 完成", "libgit2")
-                    cloneRun = null
-                    feedback = context.getString(R.string.toast_cloned, fullName)
+            // 收尾放进 NonCancellable：用户点「后台等待」收起弹窗后可以离开本页，那会取消这个作用域，
+            // 而引擎那侧**已经在跑了**（JNI 是阻塞调用，取消不了）—— 收尾被一起取消的话，任务中心里
+            // 就会留下一条永远 RUNNING 的记录（那是在撒谎）。与加深运行器同一处处理。
+            withContext(NonCancellable) {
+                ticker.cancel()
+                cloneActive = false
+                when {
+                    error == null -> {
+                        TaskStore.success(context, taskId, context.getString(R.string.toast_cloned_to, fullName))
+                        Logger.remote("git clone $fullName 完成", "libgit2")
+                        cloneRun = null
+                        feedback = context.getString(R.string.toast_cloned, fullName)
+                    }
+                    // 用户自己按的取消：不再弹一条红字失败，说清「已取消」就够
+                    cloneCancelling -> {
+                        TaskStore.cancel(context, taskId)
+                        Logger.remote("git clone $fullName 已取消", "libgit2")
+                        cloneRun = null
+                        feedback = context.getString(R.string.toast_clone_cancelled, fullName)
+                    }
+                    // 失败：弹窗停在失败态把原因摊开（不再走三秒就消失的 Snackbar）
+                    else -> {
+                        TaskStore.fail(context, taskId, context.engineErrorOrRaw(error))
+                        Logger.remote("git clone $fullName 失败：$error", "libgit2")
+                        cloneError = context.engineErrorOrRaw(error)
+                    }
                 }
-                // 用户自己按的取消：不再弹一条红字失败，说清「已取消」就够
-                cloneCancelling -> {
-                    TaskStore.cancel(context, taskId)
-                    Logger.remote("git clone $fullName 已取消", "libgit2")
-                    cloneRun = null
-                    feedback = context.getString(R.string.toast_clone_cancelled, fullName)
-                }
-                // 失败：弹窗停在失败态把原因摊开（不再走三秒就消失的 Snackbar）
-                else -> {
-                    TaskStore.fail(context, taskId, context.engineErrorOrRaw(error))
-                    Logger.remote("git clone $fullName 失败：$error", "libgit2")
-                    cloneError = context.engineErrorOrRaw(error)
-                }
+                cloneProgress = null
+                cloneCancelling = false
+                repos = listLocalRepos(repoRoot)
             }
-            cloneProgress = null
-            cloneCancelling = false
-            repos = listLocalRepos(repoRoot)
         }
     }
 
@@ -1827,9 +1838,13 @@ fun LocalRepoScreen(
             onRetry = { doClone(run.fullName) },
             onDismiss = {
                 cloneRun = null
-                cloneError = null
-                cloneProgress = null
-                cloneCancelling = false
+                // 引擎还在跑（取消后等网络、用户点「后台等待」）时只收起弹窗：cloneCancelling 要留着，
+                // 引擎回来时才能把结果记成「已取消」而不是一条红字失败
+                if (!cloneActive) {
+                    cloneError = null
+                    cloneProgress = null
+                    cloneCancelling = false
+                }
             },
         )
     }

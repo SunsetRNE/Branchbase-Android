@@ -154,13 +154,15 @@ fn git_error_opt(e: git2::Error, ctx: &str) -> CoreError {
 /// 取消走 [`request_cancel`]：回调一旦看到取消标记就让 libgit2 中断传输，
 /// 失败路径照常清场。
 pub fn clone_repo(url: &str, into: &str, branch: Option<&str>, token: Option<&str>) -> Result<()> {
-    use git2::build::{CheckoutBuilder, RepoBuilder};
+    use git2::build::RepoBuilder;
     use git2::{FetchOptions, RemoteCallbacks};
 
     // 任何一次 clone 尝试都从「清空上一次的进度」开始 —— 包括被预检拦下的那次：
     // 否则上层会读到上一次的 done/failed 快照，进度条在弹窗刚打开时闪一下 100%。
     progress::begin();
     CANCEL_REQUESTED.store(false, Ordering::SeqCst);
+    // 不依赖启动顺序：这是一次「可取消的长任务」，超时必须在它自己身上生效（见 [init_network_timeouts]）
+    init_network_timeouts();
     if let Err(e) = prepare_clone_target(into) {
         progress::complete(false);
         return Err(e);
@@ -181,6 +183,9 @@ pub fn clone_repo(url: &str, into: &str, branch: Option<&str>, token: Option<&st
         );
         true
     });
+    // side-band 文字也读取消标记：远端还在生成 pack、pack 数据一条都没到的那段时间，
+    // 上面那个按 100 KiB 节流的回调一次都不会来（见 [cancel_on_sideband]）。
+    callbacks.sideband_progress(cancel_on_sideband);
     if let Some(tk) = token {
         let tk = tk.to_string();
         callbacks.credentials(move |_url, username, allowed| {
@@ -201,18 +206,23 @@ pub fn clone_repo(url: &str, into: &str, branch: Option<&str>, token: Option<&st
     // 代理必须显式给：不给时 git2-rs 传 GIT_PROXY_NONE，libgit2 直接 return 0（连 auto 都不查）
     fo.remote_callbacks(callbacks).depth(1).proxy_options(proxy_options()); // 浅 clone，减体积
 
-    // 检出阶段也报进度（大仓库最后那一段「检出文件」同样会等很久）；
-    // 只挂回调，策略保持 libgit2 默认（SAFE），行为与旧实现逐字一致。
-    let mut checkout = CheckoutBuilder::new();
-    checkout.progress(|_path, done, total| progress::checkout(done, total));
-
+    // 检出阶段也报进度（大仓库最后那一段「检出文件」同样会等很久），并读取消标记；
+    // 策略仍是 libgit2 默认（SAFE），未取消时行为与只挂进度回调逐字一致（见 [checkout_with_cancel]）。
     let mut builder = RepoBuilder::new();
-    builder.fetch_options(fo).with_checkout(checkout);
+    builder.fetch_options(fo).with_checkout(checkout_with_cancel());
     if let Some(b) = branch {
         builder.branch(b);
     }
 
     match builder.clone(url, std::path::Path::new(into)) {
+        // 检出阶段被取消：libgit2 1.7.2 不把 `notify` 的中断当错误传出来（文件一个不写、
+        // clone 照样返回成功 —— 实测），所以成功返回后还要再看一眼标记。落在最后一步的取消
+        // 也在这里被认下来：用户按了取消，就不该留下一份「拉好了」的仓库。
+        Ok(_) if cancelled() => {
+            progress::complete(false);
+            discard_partial_clone(into);
+            Err(CoreError::coded("CANCELLED", "clone 已取消"))
+        }
         Ok(_) => {
             progress::complete(true);
             Ok(())
@@ -229,11 +239,24 @@ pub fn clone_repo(url: &str, into: &str, branch: Option<&str>, token: Option<&st
     }
 }
 
-/// 取消标记：置位后，正在跑的 clone 会在**下一次回调**里中断。
+/// 取消标记：置位后，正在跑的 clone / 加深会在**下一次回调**里中断。
 ///
-/// 为什么不做「立刻掐断」：libgit2 没有取消句柄，唯一的官方中断点是回调返回值；
-/// 而回调只在有数据流动时触发。所以取消是「尽快」而不是「立刻」——
-/// 网络完全静默时它会等到下一次超时/回调才生效（UI 用「正在取消…」如实表达）。
+/// ## 为什么不做「立刻掐断」
+///
+/// libgit2 确实有 `git_remote_stop()`（1.7.2 就有），但它救不了这件事，两个原因：
+///
+/// 1. 它只是把传输层的取消位翻过去，检查点仍在「下一次网络调用返回之后」——
+///    连接静默、线程卡在 `recv` 里时，它和这里的标记一样等不到那个「下一次」；
+/// 2. clone 的 remote 是 `RepoBuilder::clone` 内部建的，调用方拿不到句柄。
+///
+/// 所以取消仍然只能在回调里表达。读这个标记的有三处：传输进度（libgit2 每收满
+/// 100 KiB 调一次）、side-band 文字（[cancel_on_sideband]）、检出通知（[checkout_with_cancel]）。
+///
+/// ## 网络完全静默时
+///
+/// 回调只在**有数据流动**时触发。旧实现没设任何超时，静默的连接会让线程永远卡在 `recv` 里，
+/// 「正在取消…」一直挂到进程被杀为止；兜底是 [init_network_timeouts] 的读超时 / 连接超时
+/// —— 它把「等不到下一次回调」变成一次失败，失败路径照常清场。
 static CANCEL_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn cancelled() -> bool {
@@ -243,6 +266,78 @@ fn cancelled() -> bool {
 /// 请求取消正在进行的 clone（没有 clone 在跑时是空操作）。
 pub fn request_cancel() {
     CANCEL_REQUESTED.store(true, Ordering::SeqCst);
+}
+
+/// 远端在 side-band 上发的进度文字（「Counting objects: …」这类）也读取消标记。
+///
+/// 为什么单挂一个回调：传输进度回调被 libgit2 按 100 KiB 节流（`NETWORK_XFER_THRESHOLD`），
+/// 远端还在生成 pack、pack 数据一条都没到的那段时间它一次都不会来，而 side-band 文字
+/// 恰恰是那段时间里唯一会到达的东西。返回 `false` 即中断（libgit2 的回调约定）。
+fn cancel_on_sideband(_text: &[u8]) -> bool {
+    !cancelled()
+}
+
+/// clone 检出阶段的回调：进度照旧上报，取消标记置位时让检出**一个文件都不再写**。
+///
+/// `progress` 回调在 git2 0.18 里没有返回值，中断不了检出；能中断的是 `notify`
+/// （返回 `false` 即不再写）。`notify_on(all)` 不能省：libgit2 只在
+/// `why & notify_flags` 非零时调用回调，而 `CheckoutBuilder` 默认的集合是空的。
+/// 未取消时回调恒返回「继续」，检出结果与只挂进度回调逐字一致（只多一次每文件的函数调用）。
+///
+/// **中断之后 `git_checkout_head` 仍然返回成功**（libgit2 1.7.2 实测：错误被吞掉，
+/// 只是文件不再写），所以调用方不能只看返回值 —— 见 [`clone_repo`] 成功分支里对标记的复查。
+fn checkout_with_cancel() -> git2::build::CheckoutBuilder<'static> {
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.progress(|_path, done, total| progress::checkout(done, total));
+    checkout.notify_on(git2::CheckoutNotificationType::all());
+    checkout.notify(|_why, _path, _baseline, _target, _workdir| !cancelled());
+    checkout
+}
+
+/// 一次 `recv` / `send` 等不到任何数据就算失败（毫秒）。
+const SERVER_READ_TIMEOUT_MS: std::ffi::c_int = 60_000;
+/// TCP 连接建立的超时（毫秒）。
+const SERVER_CONNECT_TIMEOUT_MS: std::ffi::c_int = 30_000;
+
+// `git_libgit2_opt_t`（libgit2 1.7.2 `include/git2/common.h`）里这四项的序号。
+// libgit2-sys 0.16 的手写绑定只列到 `GIT_OPT_SET_SSL_CERT_LOCATIONS`，没有它们。
+const OPT_SET_SERVER_CONNECT_TIMEOUT: std::ffi::c_int = 39;
+const OPT_SET_SERVER_TIMEOUT: std::ffi::c_int = 41;
+#[cfg(test)]
+const OPT_GET_SERVER_CONNECT_TIMEOUT: std::ffi::c_int = 40;
+#[cfg(test)]
+const OPT_GET_SERVER_TIMEOUT: std::ffi::c_int = 42;
+
+/// 给 libgit2 的 HTTP(S) 连接设读超时与连接超时（进程级全局）。
+///
+/// ## 为什么必须设
+///
+/// libgit2 的 socket 读是阻塞 `recv`：没设 `GIT_OPT_SET_SERVER_TIMEOUT` 时它没有任何超时
+/// （`streams/socket.c` 的 `socket_read` 只在 `timeout` 非零时才 `poll`），连接一静默就永远等下去。
+/// 真机事故（2026-12-16）：拉取仓库点取消后卡在「正在取消… 10%」不动 —— 取消只在有数据流动的
+/// 回调里生效，而那条连接此后再没来过数据。
+///
+/// ## 语义与取值
+///
+/// - 读超时是「等不到下一个字节」而不是总时长：60 秒内有任意数据就不触发，慢但活着的连接不受影响。
+/// - 连接超时 30 秒：TCP 握手都完不成的网络，交给系统默认（约 75 秒起）也只是多等。
+/// - 两者都只对 HTTP(S) 生效（libgit2 自己注明 SSH 不支持）；默认 0 = 走系统默认。
+///
+/// ## 为什么用裸绑定
+///
+/// git2-rs 0.18 没暴露这两个选项（0.19 起才有 `opts::set_server_timeout_in_milliseconds`），
+/// 所以直接调 `git_libgit2_opts`；选项号写错会被单测 `network_timeouts_round_trip` 读回来时抓住。
+///
+/// 进程级全局、幂等：App 启动时随 [init_ssl_certs] 设一次，clone / 加深自己开头再设一次
+/// （不依赖启动顺序）。对 pull / push / fetch 同样生效 —— 它们此前也会被同一条静默连接挂死。
+pub fn init_network_timeouts() {
+    // SAFETY: `git_libgit2_opts` 对这两个选项只写两个进程级 int（`git_socket_stream__timeout` /
+    // `__connect_timeout`），由之后新建的连接在创建时读取，与正在跑的传输没有共享的可变状态；
+    // 两个选项都不依赖 libgit2 的初始化状态（`git_libgit2_opts` 本身也不要求已初始化）。
+    unsafe {
+        libgit2_sys::git_libgit2_opts(OPT_SET_SERVER_TIMEOUT, SERVER_READ_TIMEOUT_MS);
+        libgit2_sys::git_libgit2_opts(OPT_SET_SERVER_CONNECT_TIMEOUT, SERVER_CONNECT_TIMEOUT_MS);
+    }
 }
 
 /// clone 失败归一：保留 libgit2 原文（诊断全靠它），并对 `failed to lock file` 这一句
@@ -567,6 +662,8 @@ pub fn fetch_deepen(dir: &str, depth: i32, token: Option<&str>) -> Result<()> {
     // 与 clone 同一套进度语义：`begin` 先清上一次的结果，否则弹窗打开时会闪一下上一轮的 100%
     progress::begin();
     CANCEL_REQUESTED.store(false, Ordering::SeqCst);
+    // 与 clone 同一条兜底：可取消的长任务自己保证超时已设（见 [init_network_timeouts]）
+    init_network_timeouts();
 
     let repo = Repository::open(dir).map_err(|e| git_error(e, "REPO_OPEN_FAILED", "打开仓库失败"))?;
     // depth <= 0 = 全量：发 i32::MAX，与 git 自己的 `--unshallow` 一致
@@ -631,6 +728,8 @@ fn deepen_fetch_parts<'r>(
         );
         true
     });
+    // 与 clone 同一处补强：远端生成 pack 的那段时间只有 side-band 文字会到（见 [cancel_on_sideband]）
+    callbacks.sideband_progress(cancel_on_sideband);
     if let Some(tk) = token {
         let tk = tk.to_string();
         callbacks.credentials(move |_url, username, allowed| {
@@ -2160,6 +2259,8 @@ fn ensure_bundle_file(dir: &str) -> Result<std::path::PathBuf> {
 ///
 /// 之前把第 2 种当 `Err`，还 `.is_ok()` 丢掉了 libgit2 的原文 —— 启动日志因此既撒谎又无法排障。
 pub fn init_ssl_certs(dir: &str) -> Result<CertStoreState> {
+    // App 启动只调这一个引擎初始化入口，网络超时也挂在这里设一次（见 [init_network_timeouts]）
+    init_network_timeouts();
     let path = ensure_bundle_file(dir)?;
 
     // 把 CA bundle 装进 libgit2/OpenSSL 的全局校验库（`GIT_OPT_SET_SSL_CERT_LOCATIONS`）。
@@ -4345,10 +4446,19 @@ mod tests {
         assert_eq!(text, "clone 失败: authentication required but no callback set");
     }
 
+    /// 取消标记是进程级全局：碰它的测试共用一把锁，否则并行跑时会互相踩
+    /// （一个刚置位，另一个正好断言「没置位」）。
+    static CANCEL_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn cancel_test_guard() -> std::sync::MutexGuard<'static, ()> {
+        CANCEL_TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     /// 取消：回调中断之后 libgit2 只会给一句笼统的失败，
     /// 上层要能区分「用户取消」与「真的失败」（前者不该报红字错误）。
     #[test]
     fn clone_error_reports_cancel() {
+        let _guard = cancel_test_guard();
         CANCEL_REQUESTED.store(true, Ordering::SeqCst);
         let text = error_text(&map_clone_error(&git2::Error::from_str("callback returned non-zero"), &[]));
         CANCEL_REQUESTED.store(false, Ordering::SeqCst);
@@ -4358,11 +4468,79 @@ mod tests {
     /// 取消标记的生命周期：`clone_repo` 开始时清、请求时置位。
     #[test]
     fn cancel_flag_round_trip() {
+        let _guard = cancel_test_guard();
         CANCEL_REQUESTED.store(false, Ordering::SeqCst);
         assert!(!cancelled());
         request_cancel();
         assert!(cancelled());
         CANCEL_REQUESTED.store(false, Ordering::SeqCst);
+    }
+
+    /// 超时真的设进了 libgit2：设完读回来的就是那两个值。
+    /// 选项号是手写的（libgit2-sys 0.16 没导出这四个常量），写错的话这里读回来是 0。
+    #[test]
+    fn network_timeouts_round_trip() {
+        init_network_timeouts();
+        let (mut read, mut connect) = (0 as std::ffi::c_int, 0 as std::ffi::c_int);
+        // SAFETY: 两个 getter 各取一个 `int *`，与 libgit2 对这两个选项的约定一致
+        unsafe {
+            libgit2_sys::git_libgit2_opts(OPT_GET_SERVER_TIMEOUT, &mut read);
+            libgit2_sys::git_libgit2_opts(OPT_GET_SERVER_CONNECT_TIMEOUT, &mut connect);
+        }
+        assert_eq!(read, SERVER_READ_TIMEOUT_MS);
+        assert_eq!(connect, SERVER_CONNECT_TIMEOUT_MS);
+    }
+
+    /// side-band 文字回调：没取消时放行，取消标记置位后中断。
+    #[test]
+    fn sideband_回调_读取消标记() {
+        let _guard = cancel_test_guard();
+        CANCEL_REQUESTED.store(false, Ordering::SeqCst);
+        assert!(cancel_on_sideband(b"Counting objects: 1"));
+        request_cancel();
+        assert!(!cancel_on_sideband(b"Counting objects: 1"));
+        CANCEL_REQUESTED.store(false, Ordering::SeqCst);
+    }
+
+    /// 检出阶段读取消标记：没取消时照常把文件写出来；标记置位时**一个文件都不写**。
+    ///
+    /// 这里钉的是 libgit2 1.7.2 的实测行为：两路检出里 `notify` 返回 `false` 之后
+    /// `git_checkout_head` 仍然返回成功（错误被吞掉），只是文件不再写 —— 所以
+    /// `clone_repo` 不能只看 `clone()` 的返回值，成功返回后还要再复查一次取消标记。
+    #[test]
+    fn 检出阶段_读取消标记() {
+        let _guard = cancel_test_guard();
+        // 「HEAD 里有文件、工作区是空的」的仓库 —— clone 检出前面对的正是这个形状。
+        // 提交直接写进对象库（不碰工作区、不碰 index）。
+        let prepare = |tag: &str| {
+            let (dir, repo) = temp_repo(tag);
+            let blob = repo.blob(b"hello\n").unwrap();
+            let tree_id = {
+                let mut builder = repo.treebuilder(None).unwrap();
+                builder.insert("a.txt", blob, 0o100644).unwrap();
+                builder.write().unwrap()
+            };
+            {
+                let tree = repo.find_tree(tree_id).unwrap();
+                let sig = git2::Signature::now("Alice", "alice@example.com").unwrap();
+                repo.commit(Some("HEAD"), &sig, &sig, "一个文件", &tree, &[]).unwrap();
+            }
+            (dir, repo)
+        };
+
+        // ① 没取消：文件写出来
+        let (dir, repo) = prepare("checkout-cancel-ok");
+        CANCEL_REQUESTED.store(false, Ordering::SeqCst);
+        repo.checkout_head(Some(&mut checkout_with_cancel())).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "hello\n");
+
+        // ② 已取消：文件一个都不写，而检出**照样返回成功**（clone_repo 靠复查标记认出它）
+        let (dir, repo) = prepare("checkout-cancel-stopped");
+        request_cancel();
+        repo.checkout_head(Some(&mut checkout_with_cancel()))
+            .expect("libgit2 1.7.2 不把 notify 的中断当错误传出来");
+        CANCEL_REQUESTED.store(false, Ordering::SeqCst);
+        assert!(!dir.join("a.txt").exists(), "取消之后不该再写文件");
     }
 
     // ───────────────────── 阶段 4：加深克隆 ─────────────────────
@@ -4380,6 +4558,7 @@ mod tests {
     /// 没有 origin 的仓库：加深这件事本身不成立，要如实报错而不是 panic。
     #[test]
     fn fetch_deepen_没有_origin_时如实报错() {
+        let _guard = cancel_test_guard();
         let (dir, _repo) = temp_repo("deepen-no-origin");
         let err = fetch_deepen(dir.to_str().unwrap(), 0, None).unwrap_err();
         let text = error_text(&err);
@@ -4389,6 +4568,7 @@ mod tests {
     /// 全量加深：远端的历史都到本地，浅边界（`.git/shallow`）消失。
     #[test]
     fn fetch_deepen_全量之后浅边界消失且历史完整() {
+        let _guard = cancel_test_guard();
         // 远端：3 个提交（用本地路径当远端 —— 与其它 clone 测试同一手法）
         let (origin_dir, origin) = temp_repo("deepen-origin");
         let first = commit_file(&origin, "a.txt", "one\n", "第一个提交", "Alice");
@@ -4421,6 +4601,7 @@ mod tests {
     /// 加深是**幂等**的：已经全量的仓库再加深一次不该报错、也不该多出东西。
     #[test]
     fn fetch_deepen_已全量时再跑一次也无害() {
+        let _guard = cancel_test_guard();
         let (origin_dir, origin) = temp_repo("deepen-idempotent-origin");
         commit_file(&origin, "a.txt", "one\n", "只有一次", "Alice");
         let into = std::env::temp_dir().join(format!("bb-git-deepen-idem-{}", std::process::id()));
@@ -5147,6 +5328,7 @@ mod tests {
 
     #[test]
     fn merge_目标分支只在远端时引擎自己拉一次() {
+        let _guard = cancel_test_guard();
         // 远端：一个带 `from-remote` 分支的仓库（本地路径当远端 —— 与其它 clone 测试同一手法）
         let (origin_dir, origin) = temp_repo("merge-remote-origin");
         commit_file(&origin, "a.txt", "one\n", "基线", "Alice");
@@ -5274,6 +5456,7 @@ mod tests {
         String,
         git2::Oid,
     ) {
+        let _guard = cancel_test_guard();
         let (origin_dir, origin) = temp_repo(&format!("push-to-fork-origin-{tag}"));
         commit_file(&origin, "a.txt", "one\n", "基线", "Alice");
         let branch = current_branch(&origin);

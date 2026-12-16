@@ -593,6 +593,9 @@
     <string name="clone_phase_checkout">ファイルをチェックアウト中 %1$s</string>
     <string name="clone_phase_finalizing">参照を書き込み中…</string>
     <string name="clone_phase_cancelling">キャンセル中…</string>
+    <string name="clone_cancel_waiting_network">ネットワークの応答を待っています…</string>
+    <string name="action_background_wait">バックグラウンドで待つ</string>
+    <string name="clone_still_running">前回のクローンがまだ終了していません。しばらくしてからもう一度お試しください。</string>
     <string name="toast_clone_cancelled">%1$s のクローンをキャンセルしました</string>
     <string name="note_frame_watch_disabled">オフにすると遅いフレームを記録しません。すでにログに書き込まれた内容は影響を受けません。</string>
     <string name="label_repo_count">%1$s 件</string>

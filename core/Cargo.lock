@@ -42,6 +42,7 @@ dependencies = [
  "base64",
  "git2",
  "jni",
+ "libgit2-sys",
  "openssl",
  "rand 0.8.8",
  "reqwest",

@@ -138,7 +138,33 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.2.7）
+## 二、`versionName` 条目（当前：2.2.8）
+
+### 2.2.8
+
+测试版：拉取仓库点取消后不再卡在「正在取消…」（versionCode 635）。
+
+① **拉取仓库 / 加深历史：取消不再无限期卡住**（2026-12-16，versionCode 635，用户裁决「一个问题算一个提交，先修，按版本号测试版 2.2.8 算，然后推送到远端」）：
+   `versionName` 2.2.7 → **2.2.8**、`versionCode` 634 → 635。
+   为什么：真机事故 —— 拉取 `SunsetRNE/DSH-Chroot` 到 10%（已接收 2.9 MB）点取消，弹窗停在「正在取消…」直到强杀 App。
+   根因三条，缺一不可：
+   (1) 取消只是一个进程内标记，唯一检查点是传输进度回调，而 libgit2 每收满 100 KiB 才调一次 —— 连接静默时一次都不来；
+   (2) 没设任何超时：libgit2 的 socket 读是阻塞 `recv`，静默的连接让线程永远等下去（旧注释里「等到下一次超时」的前提在代码里并不存在）；
+   (3) 弹窗在运行中是模态、取消后按钮置灰，没有上限也没有退路。
+   顺带更正一句旧结论：代码注释与设计文档写的「libgit2 没有取消句柄」不准确 —— `git_remote_stop()` 在 1.7.2 就有，
+   但它只是把传输层的取消位翻过去、检查点同样在「下一次网络调用返回之后」，而且 clone 的 remote 是 `RepoBuilder::clone` 内部建的、调用方拿不到。
+   改了什么：
+   - 引擎：`init_network_timeouts()` 用 `git_libgit2_opts` 设服务端读超时 60 秒 / 连接超时 30 秒（进程级全局，只对 HTTP(S) 生效，pull / push / fetch 一并受益）；
+     `sideband_progress` 也读取消标记（远端生成 pack 的那段时间只有它会到）；检出阶段挂 `notify` 读取消标记 ——
+     实测 libgit2 1.7.2 不把 `notify` 的中断当错误传出来（文件一个不写、`clone()` 照样返回成功），所以 `clone_repo` 成功返回后还要复查标记，命中就清场并报 `CANCELLED`。
+   - 界面：取消后 10 秒引擎仍未停，弹窗换一行「仍在等网络回应…」并给「后台等待」（收起弹窗、引擎继续收尾、结果照常落任务记录）；
+     clone 的收尾放进 `NonCancellable`（与加深运行器一致），不留下永远 RUNNING 的记录；引擎还在收尾时再点「拉取仓库」给一句提示而不是静默吞掉。
+   - 文案：`clone_cancel_waiting_network` / `action_background_wait` / `clone_still_running`，10 份语言（非中英文为机器草稿，待校对）。
+   钉子：`network_timeouts_round_trip`（超时真的设进了 libgit2；选项号是手写的，写错会读回 0）、`sideband_回调_读取消标记`、
+   `检出阶段_读取消标记`（钉住「文件不写但返回成功」这个 libgit2 行为）；碰取消标记的测试共用一把锁。
+   验证：`cargo check --all-targets` 通过；`cargo test` 全绿（单测 192 + 集成 35）；`check-i18n.py --min-coverage 100` 通过；
+   `:app:testStandardDebugUnitTest` 1810 条 0 失败 1 skipped。
+   未做：真机验收（Rust 改动要装 CI 的 beta 包）；libgit2 升级（1.7.2 → 1.9.x，另行排期）。
 
 ### 2.2.7
 
@@ -4182,7 +4208,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：634 → 424）
+## 三、`versionCode` 流水（当前：635 → 424）
+
+- **635**：**拉取仓库点取消后不再卡在「正在取消…」** —— 取消标记此前只在每 100 KiB 的传输进度回调里检查、libgit2 没有读超时、弹窗又把人锁死（真机：卡在「正在取消… 10%」直到强杀 App）；设 60 秒 / 30 秒超时、side-band 与检出也读标记、取消 10 秒未停给「后台等待」。**只 +1**：单条修复；`versionName` 按用户裁决抬到 2.2.8。见 §二 2.2.8 ①。
 
 - **634**：**纯文本预览不再被底部白块遮挡** —— 633 给只读纯文本的编辑器加了底部留白，留白把编辑器压短、底下露出页面底色；去掉后铺到底（与代码视图一致），`HighlightWiringTest` 补 1 例源码钉子。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉞。
 

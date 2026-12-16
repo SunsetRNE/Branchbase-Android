@@ -74,6 +74,14 @@ internal class LocalDeepenRunner internal constructor(
     var cancelling by mutableStateOf(false)
         private set
 
+    /**
+     * 用户点「后台等待」收起了弹窗（引擎还在等网络）：结果回来之前不再画弹窗。
+     *
+     * 只藏弹窗，不动 [running] / [cancelling] —— 引擎回来时照常把结果落进任务记录。
+     */
+    var dismissed by mutableStateOf(false)
+        private set
+
     /** 失败原因；非空 = 弹窗停在失败态。 */
     var error by mutableStateOf<String?>(null)
         private set
@@ -82,6 +90,7 @@ internal class LocalDeepenRunner internal constructor(
     fun start() {
         if (running) return
         running = true
+        dismissed = false
         cancelling = false
         error = null
         progress = null
@@ -139,16 +148,22 @@ internal class LocalDeepenRunner internal constructor(
         }
     }
 
-    /** 请求取消（下一次进度回调里生效）。 */
+    /** 请求取消（下一次回调里生效；连接静默时最迟在读超时后返回）。 */
     fun cancel() {
         if (!running || cancelling) return
         cancelling = true
         RustBridge.gitCloneCancel()
     }
 
-    /** 关掉失败弹窗（不改任何状态，用户可以自己重试）。 */
+    /**
+     * 收起弹窗：失败态 = 关掉原因（不改任何状态，用户可以自己重试）；
+     * 运行中（取消后引擎还在等网络、用户点「后台等待」）= 只藏弹窗，引擎继续收尾。
+     */
     fun dismiss() {
-        if (running) return
+        if (running) {
+            dismissed = true
+            return
+        }
         error = null
     }
 
@@ -190,6 +205,7 @@ internal fun rememberLocalDeepenRunner(
 @Composable
 internal fun LocalDeepenDialog(runner: LocalDeepenRunner, repoFullName: String) {
     val state = when {
+        runner.dismissed -> null
         runner.error != null -> CloneDialogState.Failed(runner.error!!)
         runner.running -> CloneDialogState.Running(runner.progress, runner.cancelling)
         else -> null

@@ -593,6 +593,9 @@
     <string name="clone_phase_checkout">正在檢出檔案 %1$s</string>
     <string name="clone_phase_finalizing">正在寫入參照…</string>
     <string name="clone_phase_cancelling">正在取消…</string>
+    <string name="clone_cancel_waiting_network">仍在等網路回應…</string>
+    <string name="action_background_wait">背景等待</string>
+    <string name="clone_still_running">上一次拉取還在收尾，請稍候</string>
     <string name="toast_clone_cancelled">已取消拉取 %1$s</string>
     <string name="note_frame_watch_disabled">關閉後不再記錄慢幀；已經寫進記錄的內容不受影響。</string>
     <string name="label_repo_count">%1$s 個</string>
