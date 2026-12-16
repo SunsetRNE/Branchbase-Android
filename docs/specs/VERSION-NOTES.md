@@ -453,6 +453,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:editor:testDebugUnitTest` 35 条 0 失败。
    未做：真机验收。顺带更正 ㉓ 的一处笔误：变长 look-behind 的 `await` 规则在 **C#** 语法里，不在 Swift（见 ㉕）。
 
+㉕ **joni 不接受的 look-behind 改写成定长**（2026-12-16，versionCode 625，用户裁决「允许修改相应的语法正则（提交+1）」）：
+   `versionCode` 624 → 625。
+   为什么：Sora 的 tm4e 走 joni，look-behind 只接受定长（各分支等长、不带变长量词、不带反向引用）。不满足的规则整条编译失败、被跳过，每次分词还往 logcat 打一条堆栈。把 24 个语法文件里的 `match` / `begin` / `end` / `while` 逐条交给 joni 编一遍，8 条属于这一类；其余报错都出在带反向引用的 `end` / `while` 上 —— tm4e 运行时会把 begin 捕获到的文本代进去再编译，实测（Python docstring、Shell 引号命令名）不失败。
+   改法（8 条）：C# `await` 的 `(?<!\.\s*)` → `(?<!\.)`（2 条；「点后面跟空白」这种写法本来就不该当关键字）；CSS 选择器与两组 `shared-names` 的前置上下文（行首 / 空白 / `;` / `{}` / 注释结束）拆成三条定长 look-behind（3 条）；JS / TS `var-expr` 的 `end` 里「前面不是 `using` / `await using`」拆成六条（2 条）；Markdown 删除线收尾的 `(?<=_\1)` 按 `~~` 写死（1 条）。
+   实测：C# `await` 拿到关键字色、`t.await` 不算关键字；CSS 选择器有了 `meta.selector.css`（类 / 伪类 #8250DF、组合符 #CF222E），属性名与值、以及 `  color: blue;` 这种没有选择器的行都不受影响；JS 的 `using` 声明在分号处结束（改前 `end` 退化成 `^$`，规则一路吃到空行）；Markdown `~~gone~~` 拿到 #6E7781；HTML `<style>` 里的 CSS 同样不再报堆栈。
+   钉子：`EditorHighlightPipelineTest` 补 4 例（C# `await`、CSS 选择器、JS / TS `using`、Markdown 删除线），改前即红；`:editor` 的测试任务把语法目录登记成输入（单测按文件读语法，不登记的话只改语法文件时任务会被判成「无变化」而跳过）。
+   验证：`:editor:testDebugUnitTest` 39 条 0 失败。
+   未做：真机验收；Ruby 的 `do |x|` 块参数（`patterns[106]` 的 `begin` 也是变长 look-behind，要修得把 `do` / `{` 吃进规则里，动的是规则结构而不是正则；它的 scope 本来也不在主题的着色范围内）。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -4094,7 +4103,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：624 → 424）
+## 三、`versionCode` 流水（当前：625 → 424）
+
+- **625**：**joni 不接受的 look-behind 改写成定长** —— Sora 的 tm4e 走 joni，look-behind 只接受定长，24 个语法里 8 条正则因此整条失效并反复打堆栈：C# `await`、CSS 选择器、JS / TS `var-expr`、Markdown 删除线；逐条改成定长形式，`EditorHighlightPipelineTest` 补 4 例。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉕。
 
 - **624**：**YAML 语法换成 Red Hat 的自包含语法** —— 603 打包的那份只是分发器，include 的 `source.yaml.1.2` / `source.yaml.embedded` 没随包，YAML 永不高亮；上游那两个文件依赖 oniguruma 的变长 look-behind，joni 逐条不过；换成 `redhat-developer/vscode-yaml` 的自包含语法（MIT，`55ca5c6a1e76`），`EditorHighlightPipelineTest` 补 1 例。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉔。
 

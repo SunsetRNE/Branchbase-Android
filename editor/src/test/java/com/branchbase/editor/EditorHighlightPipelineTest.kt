@@ -165,4 +165,56 @@ class EditorHighlightPipelineTest {
         assertEquals("块标量内容", "#0A3069", token("  line2").color)
         assertEquals("块标量之后的键仍是键色", "#0550AE", token("next").color)
     }
+
+    // ───────────────── joni 不接受的 look-behind（625） ─────────────────
+    //
+    // Sora 的 tm4e 用 joni：look-behind 只能是定长的（各分支等长、不带变长量词、不带反向引用）。
+    // 不满足的规则整条编译失败、被跳过，每次分词还往 logcat 打一条堆栈。下列规则原先都因此失效。
+
+    // 注意：tm4e 的二进制 token 会把**相邻且颜色相同**的片段并成一个（`.cls`、`:hover`、`x.use` 各是一个），
+    // 所以下面按并完之后的文本断言。
+
+    @Test
+    fun `C# 的 await 是关键字，点后面的 await 不是`() {
+        val grammar = load(EditorLanguage.CSHARP)
+        val model = EditorHighlighting.prepare(grammar, colors, dark = false)
+        val tokens = tokenize(grammar, model, "var x = await Task.Delay(1);", "var y = t.await;")
+        assertEquals("await 关键字", "#CF222E", tokens.single { it.text == "await" }.color)
+        assertEquals("点后面的是成员、整段默认色（要是被当成关键字会单独切出来）", " t.await;", tokens.last().text)
+        assertEquals("点后面的是成员，不是关键字", "@DEFAULT", tokens.last().color)
+    }
+
+    @Test
+    fun `CSS 选择器拿到选择器 scope，属性与值不受影响`() {
+        val grammar = load(EditorLanguage.CSS)
+        val model = EditorHighlighting.prepare(grammar, colors, dark = false)
+        val tokens = tokenize(grammar, model, ".cls > a:hover { margin: 0 }", "  color: blue;")
+        fun token(text: String) = tokens.single { it.text == text }
+        assertEquals("类选择器", "#8250DF", token(".cls").color)
+        assertEquals("组合符", "#CF222E", token(">").color)
+        assertEquals("伪类", "#8250DF", token(":hover").color)
+        assertEquals("属性名", "#8250DF", token("margin").color)
+        assertEquals("属性值", "#0550AE", token("0").color)
+        assertEquals("没有选择器的属性行整行是默认色", "@DEFAULT", token("  color: blue;").color)
+    }
+
+    @Test
+    fun `JS 与 TS 的 using 声明在分号处结束`() {
+        listOf(EditorLanguage.JAVASCRIPT, EditorLanguage.TYPESCRIPT).forEach { language ->
+            val grammar = load(language)
+            val model = EditorHighlighting.prepare(grammar, colors, dark = false)
+            val tokens = tokenize(grammar, model, "using x = getResource();", "x.use();")
+            // 改前 end 编译失败（退化成 ^$），规则一路吃到空行，第二行的函数调用被吞进声明里、整行默认色
+            assertEquals("${language.name} 第二行的函数调用", "#8250DF", tokens.single { it.text == "x.use" }.color)
+        }
+    }
+
+    @Test
+    fun `Markdown 的删除线拿到注释色`() {
+        val grammar = load(EditorLanguage.MARKDOWN)
+        val model = EditorHighlighting.prepare(grammar, colors, dark = false)
+        val tokens = tokenize(grammar, model, "~~gone~~ here")
+        assertEquals("删除线", "#6E7781", tokens.single { it.text == "~~gone~~" }.color)
+        assertEquals("删除线之后的正文", "@DEFAULT", tokens.last().color)
+    }
 }

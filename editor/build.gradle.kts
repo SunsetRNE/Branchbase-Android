@@ -56,3 +56,9 @@ dependencies {
     // 配色的「浅色深黑 / 深色亮白」契约靠纯数据单测钉住（EditorPaletteTest）
     testImplementation(libs.junit)
 }
+
+// 单测直接按文件读 `src/main/assets` 里的语法（EditorHighlightPipelineTest），不告诉 Gradle 的话，
+// 只改了语法文件而测试类没变时测试任务会被判成「无变化」而跳过 —— 上一轮的结果就成了假的绿灯。
+tasks.withType<Test>().configureEach {
+    inputs.dir(layout.projectDirectory.dir("src/main/assets/textmate/grammars"))
+}
