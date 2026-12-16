@@ -213,6 +213,27 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `SingleFlightRefreshTest` 补 1 例（续期写回的会话带绝对到期时刻）。
    验证：`:app:testStandardDebugUnitTest` 1828 条 0 失败 1 skipped。未做：真机验收。
 
+⑤ **统一 401 自愈闸门：所有带令牌的调用都走「被拒 → 单飞续期 → 重试一次」**（2026-12-16，versionCode 639，用户裁决「总共 7 条，一个问题，一个提交，批准都修复」）：
+   `versionCode` 638 → 639。
+   为什么：令牌 8 小时过期，而续期入口只有三处 —— 冷启动、账号健康检查、消息与首页的读路径。
+   仓库、搜索、个人页、下载、git 推拉、消息的**写**操作全部直连引擎，撞 401 就直接失败，
+   用户得重启 App 或进一次账号页才能整体恢复。「401 自愈」是策略，却散在调用方手里。
+   改了什么：
+   - 新增 `core/AuthGate.kt`：闸门本体 + 续期端口 + 「被换掉的旧令牌」登记表。
+     判据：401 且响应像 GitHub 的，或 git 的 `AUTH_FAILED`；403 / 404 / 5xx / 代理与门户的 401 都不算。
+     最多重试一次；续期按账号单飞（`AccountRenewal`）；续期失败退避 30 秒；找不到账号（仓库级凭据、已删账号）就不续；
+     写操作也重试（401 = 没通过认证，请求一定没被执行）；调用方被取消时不续不重试。
+   - `RustBridge` 新增 `api()` 包装，**70 处**带令牌的调用改走它（读、写、git 推拉、release 资产上传都在内）；
+     另 2 处 —— `getJsonWithMeta`（信封）与 `gitPushToFork`（可空返回）—— 直接过闸门本体。
+     原始串进原始串出，各包装自己的折叠与 `try` 留在外面 —— 闸门必须看到引擎原话才认得出 401。
+   - 界面里 `remember` 住的旧令牌：续期成功后登记「旧令牌 → 账号」，闸门拿到表里已没有的令牌时据此直接换成账号现在那枚，不发请求。
+   - `BranchbaseApp` 装上续期端口；消息模块的 `requestWithRenew` 原样保留作第二道。
+   - 闸门接进来之后，各包装的 `try` / `runCatching` 位于 `withContext` 之上，会吞掉协程取消（调用方被取消后还会继续跑）；
+     统一改为先放行 `CancellationException`（含 `gitPushToFork`）。
+   钉子：`AuthGateTest` 16 例（判据 / 续期重试 / 续不了原样交回 / 失败退避 / 旧令牌登记 / 源码钉子：
+   `RustBridge` 里带令牌的 native 调用一个都不许绕过闸门、包装层的 `try` / `runCatching` 不许吞掉协程取消）。
+   验证：`:app:testStandardDebugUnitTest` 1844 条 0 失败 1 skipped。未做：真机验收。
+
 ### 2.2.7
 
 测试版：文件页加视图轨道（Markdown / 代码 / 纯文本）—— 引入「预览」态（versionCode 601 起）。
@@ -4255,7 +4276,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：638 → 424）
+## 三、`versionCode` 流水（当前：639 → 424）
+
+- **639**：**统一 401 自愈闸门** —— 此前只有冷启动、账号健康检查、消息与首页读路径会续期，仓库 / 搜索 / 个人页 / 下载 / git 推拉 / 消息写操作撞 401 直接失败；新增 `AuthGate`，`RustBridge` 里 72 处带令牌的调用全部改走「被拒 → 按账号单飞续期 → 重试一次」，失败退避 30 秒，旧令牌可映射到账号现在那枚。**只 +1**：不动 `versionName`。见 §二 2.2.8 ⑤。
 
 - **638**：**冷启动改为按到期时间续期** —— 启动那条路此前无条件续期，每次冷启动都消耗一枚一次性 refresh token 并把当前 access token 立刻作废（并行取数撞 401 是常态）；令牌段新增 `expires_at`（签发 / 续期时由 `expires_in` 折算），`needsRenewal` 只在到期 / 临期 / 未知时才续。**只 +1**：不动 `versionName`。见 §二 2.2.8 ④。
 

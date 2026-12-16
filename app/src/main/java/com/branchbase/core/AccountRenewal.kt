@@ -218,7 +218,11 @@ object AccountRenewal {
                 )
                 return@withLock token
             }
-            doRenew(io, latest)
+            val renewed = doRenew(io, latest)
+            // 旧令牌被换掉了：记一笔，闸门（AuthGate）据此把「界面里 remember 住的那份旧令牌」
+            // 映射到账号表现在那枚，而不必再发一次请求。
+            if (renewed != null && renewed != latest.token) SupersededTokens.note(latest.token, accountId)
+            renewed
         }
     }
 

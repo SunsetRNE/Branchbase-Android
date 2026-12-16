@@ -8,11 +8,14 @@ import coil.ImageLoaderFactory
 import coil.decode.SvgDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.branchbase.core.AccountRenewal
 import com.branchbase.core.AccountStore
+import com.branchbase.core.AuthGate
 import com.branchbase.core.CredentialVault
 import com.branchbase.core.authorizationFor
 import com.branchbase.core.NetworkWatch
 import com.branchbase.core.RustRuntime
+import com.branchbase.core.SupersededTokens
 import com.branchbase.core.update.UpdateRuntime
 import com.branchbase.core.update.UpdateWorker
 import com.branchbase.downloader.AuthProvider
@@ -77,6 +80,19 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
         // 需要 CA / 代理就位的 git 网络操作会 `RustBridge.awaitReady()` 等它，不靠时序碰运气。
         Logger.startupOnce("jni-and-cert", "启动 ▸ JNI 库与 git 证书（后台单飞：loadLibrary + CA）")
         RustRuntime.start(this)
+
+        // 凭据闸门（AuthGate）的续期端口：带令牌的调用撞 401 时，按 (host, token) 找到账号，
+        // 交给按账号单飞的 AccountRenewal 换一枚新的再重试。找不到账号就不续 —— 仓库级凭据、
+        // 已删账号的令牌都不是账号会话，不该被换成别人的令牌。
+        AuthGate.install { host, token ->
+            val app = applicationContext
+            val accounts = AccountStore.accounts(app)
+            val exact = accounts.firstOrNull { it.token == token && (host == null || it.host == host) }
+            if (exact != null) return@install AccountRenewal.renew(app, exact)
+            // 这枚是本进程刚换掉的旧令牌（界面里 remember 住的那一份）：直接给账号表现在那枚
+            val replaced = SupersededTokens.accountIdOf(token)?.let { id -> accounts.firstOrNull { it.id == id } }
+            replaced?.token?.takeIf { it.isNotBlank() && it != token }
+        }
 
         // 本进程崩了要留下带栈的现场：系统的退出记录（下面那段）在这台机器上只给原因、
         // **不给 Java 崩溃的栈**（真机证据：10:51:35.210「原因码 4」+「系统没有留下栈」）。

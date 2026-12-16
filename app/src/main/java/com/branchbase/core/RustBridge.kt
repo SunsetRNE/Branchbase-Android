@@ -1,6 +1,7 @@
 package com.branchbase.core
 
 import com.branchbase.ui.log.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -431,6 +432,20 @@ object RustBridge {
 
     // ── 高层 API（suspend，切 IO 线程） ──
 
+    /**
+     * 带令牌的一次引擎调用，统一过 [AuthGate]：凭据被拒（GitHub 形状的 401 / git 的 `AUTH_FAILED`）
+     * → 按账号单飞续期 → 用新令牌**重试一次**。
+     *
+     * **原始串进、原始串出**（`ERROR:` 前缀原样保留）：各包装自己的折叠（`ifBlank` / `engineErrorOrNull` /
+     * `takeIf` / `try`）一律留在外面 —— 闸门必须看到引擎原话才认得出 401。
+     *
+     * @param host 账号的 host；git 操作拿不到 host 时省略（按令牌找账号）
+     */
+    private suspend fun api(host: String? = null, token: String, call: suspend (String) -> String): String =
+        AuthGate.call(host, token, AuthGate::isCredentialRejected) { t ->
+            withContext(Dispatchers.IO) { call(t) }
+        }
+
     fun coreVersion(): String = nativeCoreVersion()
 
     /**
@@ -492,34 +507,22 @@ object RustBridge {
     }
 
     suspend fun getCurrentUser(host: String, token: String): String? =
-        withContext(Dispatchers.IO) {
-            nativeGetCurrentUser(host, token).ifBlank { null }
-        }
+        api(host, token) { t -> nativeGetCurrentUser(host, t) }.ifBlank { null }
 
     suspend fun getMyRepos(host: String, token: String): String? =
-        withContext(Dispatchers.IO) {
-            nativeGetMyRepos(host, token).ifBlank { null }
-        }
+        api(host, token) { t -> nativeGetMyRepos(host, t) }.ifBlank { null }
 
     suspend fun getStarredRepos(host: String, token: String): String? =
-        withContext(Dispatchers.IO) {
-            nativeGetStarredRepos(host, token).ifBlank { null }
-        }
+        api(host, token) { t -> nativeGetStarredRepos(host, t) }.ifBlank { null }
 
     suspend fun getMyPackages(host: String, token: String): String? =
-        withContext(Dispatchers.IO) {
-            nativeGetMyPackages(host, token).ifBlank { null }
-        }
+        api(host, token) { t -> nativeGetMyPackages(host, t) }.ifBlank { null }
 
     suspend fun getMyProjects(host: String, token: String): String? =
-        withContext(Dispatchers.IO) {
-            nativeGetMyProjects(host, token).ifBlank { null }
-        }
+        api(host, token) { t -> nativeGetMyProjects(host, t) }.ifBlank { null }
 
     suspend fun getReceivedEvents(host: String, token: String, login: String): String? =
-        withContext(Dispatchers.IO) {
-            nativeGetReceivedEvents(host, token, login).ifBlank { null }
-        }
+        api(host, token) { t -> nativeGetReceivedEvents(host, t, login) }.ifBlank { null }
 
     /**
      * 搜索仓库。
@@ -534,34 +537,22 @@ object RustBridge {
         sort: String = "",
         page: Int = 1,
     ): String? =
-        withContext(Dispatchers.IO) {
-            nativeSearchRepositories(host, token, query, sort, page).ifBlank { null }
-        }
+        api(host, token) { t -> nativeSearchRepositories(host, t, query, sort, page) }.ifBlank { null }
 
     suspend fun searchUsers(host: String, token: String, query: String, page: Int = 1): String? =
-        withContext(Dispatchers.IO) {
-            nativeSearchUsers(host, token, query, page).ifBlank { null }
-        }
+        api(host, token) { t -> nativeSearchUsers(host, t, query, page) }.ifBlank { null }
 
     suspend fun searchIssues(host: String, token: String, query: String, page: Int = 1): String? =
-        withContext(Dispatchers.IO) {
-            nativeSearchIssues(host, token, query, page).ifBlank { null }
-        }
+        api(host, token) { t -> nativeSearchIssues(host, t, query, page) }.ifBlank { null }
 
     suspend fun searchCode(host: String, token: String, query: String, page: Int = 1): String? =
-        withContext(Dispatchers.IO) {
-            nativeSearchCode(host, token, query, page).ifBlank { null }
-        }
+        api(host, token) { t -> nativeSearchCode(host, t, query, page) }.ifBlank { null }
 
     suspend fun searchCommits(host: String, token: String, query: String, page: Int = 1): String? =
-        withContext(Dispatchers.IO) {
-            nativeSearchCommits(host, token, query, page).ifBlank { null }
-        }
+        api(host, token) { t -> nativeSearchCommits(host, t, query, page) }.ifBlank { null }
 
     suspend fun searchTopics(host: String, token: String, query: String, page: Int = 1): String? =
-        withContext(Dispatchers.IO) {
-            nativeSearchTopics(host, token, query, page).ifBlank { null }
-        }
+        api(host, token) { t -> nativeSearchTopics(host, t, query, page) }.ifBlank { null }
 
     /**
      * GitHub Trending（**解析 `github.com/trending` 网页**：官方没有 Trending 接口）。
@@ -578,6 +569,7 @@ object RustBridge {
                 // 入参走 JSON 字段而不是形参：以后加语言等条件不改签名（旧 `.so` 不会因此炸）
                 nativeTrending(host, """{"since":"$since"}""").ifBlank { null }
             } catch (e: Throwable) {
+                if (e is CancellationException) throw e
                 null // 新增符号：设备上还是旧 .so 时抛 UnsatisfiedLinkError，优雅降级成「加载失败」
             }
         }
@@ -609,21 +601,15 @@ object RustBridge {
      * @param branch 目标分支（空串 = 默认分支）
      */
     suspend fun readmeHtml(host: String, token: String, owner: String, repo: String, branch: String = ""): String? =
-        withContext(Dispatchers.IO) {
-            nativeReadmeHtml(host, token, owner, repo, branch).ifBlank { null }
-        }
+        api(host, token) { t -> nativeReadmeHtml(host, t, owner, repo, branch) }.ifBlank { null }
 
     /** 获取仓库分支列表（返回 Branch 数组 JSON）。 */
     suspend fun listBranches(host: String, token: String, owner: String, repo: String): String? =
-        withContext(Dispatchers.IO) {
-            nativeListBranches(host, token, owner, repo).ifBlank { null }
-        }
+        api(host, token) { t -> nativeListBranches(host, t, owner, repo) }.ifBlank { null }
 
     /** 获取单个仓库信息（返回原始 JSON）。 */
     suspend fun getRepoInfo(host: String, token: String, owner: String, repo: String): String? =
-        withContext(Dispatchers.IO) {
-            nativeGetRepoInfo(host, token, owner, repo).ifBlank { null }
-        }
+        api(host, token) { t -> nativeGetRepoInfo(host, t, owner, repo) }.ifBlank { null }
 
     /**
      * 读取当前令牌**已被授予**的 scopes（`x-oauth-scopes` 原文，例如 `"repo,read:user"`）。
@@ -644,28 +630,23 @@ object RustBridge {
      * 界面层按 `,` 切分后会把 `ERROR:HTTP 401…` 当成一个 scope，进而判成「没有 repo 权限」。
      */
     suspend fun oauthScopes(host: String, token: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                // 空串 = 这个令牌不报 scope（细粒度 PAT）；`ERROR:` = 探测本身失败。
-                // 两者都是「拿不到信息」，与「令牌真的没有 scope」必须区分开。
-                nativeOauthScopes(host, token)
-                    .takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
-            } catch (e: Throwable) {
-                null // 新增符号：设备上还是旧 .so 时抛 UnsatisfiedLinkError，优雅降级成「拿不到」
-            }
+        try {
+            // 空串 = 这个令牌不报 scope（细粒度 PAT）；`ERROR:` = 探测本身失败。
+            // 两者都是「拿不到信息」，与「令牌真的没有 scope」必须区分开。
+            api(host, token) { t -> nativeOauthScopes(host, t) }
+                .takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            null // 新增符号：设备上还是旧 .so 时抛 UnsatisfiedLinkError，优雅降级成「拿不到」
         }
 
     /** 获取仓库语言统计（返回 {语言:字节数} JSON）。 */
     suspend fun getRepoLanguages(host: String, token: String, owner: String, repo: String): String? =
-        withContext(Dispatchers.IO) {
-            nativeGetRepoLanguages(host, token, owner, repo).ifBlank { null }
-        }
+        api(host, token) { t -> nativeGetRepoLanguages(host, t, owner, repo) }.ifBlank { null }
 
     /** 获取仓库贡献者（返回 JSON 数组）。 */
     suspend fun getRepoContributors(host: String, token: String, owner: String, repo: String): String? =
-        withContext(Dispatchers.IO) {
-            nativeGetRepoContributors(host, token, owner, repo).ifBlank { null }
-        }
+        api(host, token) { t -> nativeGetRepoContributors(host, t, owner, repo) }.ifBlank { null }
 
     /**
      * 通用 GET（列表等任意路径，返回原始 JSON）。
@@ -675,12 +656,11 @@ object RustBridge {
      * 真机上出现过「`/user` 报失效，而 `/user/repos`、`/notifications`、GraphQL 全 200」的误判，
      * 而且结论会粘住整场会话（重探只在手动点或网络跃迁时发生，见 `AccountChecks` 的类注释）。
      */
-    suspend fun getJson(host: String, token: String, path: String): String? =
-        withContext(Dispatchers.IO) {
-            val out = nativeGetJson(host, token, path).ifBlank { null }
-            if (out != null && !out.startsWith("ERROR:")) ApiEvidence.noteSuccess(host, token)
-            out
-        }
+    suspend fun getJson(host: String, token: String, path: String): String? {
+        val out = api(host, token) { t -> nativeGetJson(host, t, path) }.ifBlank { null }
+        if (out != null && !out.startsWith("ERROR:")) ApiEvidence.noteSuccess(host, token)
+        return out
+    }
 
     /**
      * 通用 GET（自定义 `Accept`）。
@@ -690,9 +670,7 @@ object RustBridge {
      * 会拿到一个字段缺失的兼容响应。
      */
     suspend fun getJsonAccept(host: String, token: String, path: String, accept: String): String? =
-        withContext(Dispatchers.IO) {
-            nativeGetJsonAccept(host, token, path, accept).ifBlank { null }
-        }
+        api(host, token) { t -> nativeGetJsonAccept(host, t, path, accept) }.ifBlank { null }
 
     /**
      * 通用 GET（**条件请求 + 响应头元数据**）：[getJson] 的平行新入口，老函数一个字节都不改。
@@ -715,27 +693,34 @@ object RustBridge {
         ifNoneMatch: String? = null,
         ifModifiedSince: String? = null,
         accept: String? = null,
-    ): HttpMetaResult? =
-        withContext(Dispatchers.IO) {
-            val raw = try {
-                nativeGetJsonWithMeta(host, token, path, metaOptionsJson(ifNoneMatch, ifModifiedSince, accept))
-            } catch (e: Throwable) {
-                null // 老 `.so`：UnsatisfiedLinkError → 优雅降级，调用方回退 getJson
-            } ?: return@withContext null
-            httpMetaOf(raw)?.also {
-                // 与 getJson 同一口径：2xx 才给「这个 token 现在能用」记一笔证据
-                if (it.isSuccess) ApiEvidence.noteSuccess(host, token)
+    ): HttpMetaResult? {
+        // 信封里的 401 不带 body（错误体只进日志），没法验「像不像 GitHub」，只能按状态码认
+        val raw = AuthGate.call(
+            host,
+            token,
+            { r -> r != null && httpMetaOf(r)?.status == 401 },
+        ) { t ->
+            withContext(Dispatchers.IO) {
+                try {
+                    nativeGetJsonWithMeta(host, t, path, metaOptionsJson(ifNoneMatch, ifModifiedSince, accept))
+                } catch (e: Throwable) {
+                    if (e is CancellationException) throw e
+                    null // 老 `.so`：UnsatisfiedLinkError → 优雅降级，调用方回退 getJson
+                }
             }
+        } ?: return null
+        return httpMetaOf(raw)?.also {
+            // 与 getJson 同一口径：2xx 才给「这个 token 现在能用」记一笔证据
+            if (it.isSuccess) ApiEvidence.noteSuccess(host, token)
         }
+    }
 
     /**
      * 通用 POST（返回原始 JSON，null = 失败）。
      * 用于 reactions 这类「一个端点一个动作」的小接口，避免为每条动作都加一个 native 函数。
      */
     suspend fun postJson(host: String, token: String, path: String, bodyJson: String): String? =
-        withContext(Dispatchers.IO) {
-            nativePostJson(host, token, path, bodyJson).ifBlank { null }
-        }
+        api(host, token) { t -> nativePostJson(host, t, path, bodyJson) }.ifBlank { null }
 
     /**
      * 翻译一段文本，**保留失败原因**（成功 = 译文；失败 = `ERROR:` 开头的错误文本）。
@@ -768,9 +753,7 @@ object RustBridge {
      * 与 [postJson] 同一形态：调用方关心响应体时用它（编辑评论会回传更新后的评论对象）。
      */
     suspend fun patchJson(host: String, token: String, path: String, bodyJson: String): String? =
-        withContext(Dispatchers.IO) {
-            nativePatchJson(host, token, path, bodyJson).ifBlank { null }
-        }
+        api(host, token) { t -> nativePatchJson(host, t, path, bodyJson) }.ifBlank { null }
 
     /**
      * 通用 PUT（null = 成功，非 null = 失败原因）。
@@ -783,12 +766,11 @@ object RustBridge {
         token: String,
         path: String,
         bodyJson: String = "",
-    ): String? = withContext(Dispatchers.IO) {
-        try {
-            engineErrorOrNull(nativePutJson(host, token, path, bodyJson))
-        } catch (e: Throwable) {
-            ENGINE_UNAVAILABLE
-        }
+    ): String? = try {
+        engineErrorOrNull(api(host, token) { t -> nativePutJson(host, t, path, bodyJson) })
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        ENGINE_UNAVAILABLE
     }
 
     /**
@@ -804,6 +786,7 @@ object RustBridge {
                 nativeWebRepoEmbedded(host, cookie, owner, repo)
                     .takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
             } catch (e: Throwable) {
+                if (e is CancellationException) throw e
                 null // .so 未重编译时优雅降级
             }
         }
@@ -834,6 +817,7 @@ object RustBridge {
             }.toString()
             nativeWebPostForm(host, cookie, pagePath, postPath, json).ifBlank { null }
         } catch (e: Throwable) {
+            if (e is CancellationException) throw e
             ENGINE_UNAVAILABLE
         }
     }
@@ -851,13 +835,12 @@ object RustBridge {
         repo: String,
         commentId: Long,
         body: String,
-    ): String? = withContext(Dispatchers.IO) {
-        try {
-            val payload = org.json.JSONObject().put("body", body).toString()
-            engineErrorOrNull(nativePatchJson(host, token, "/repos/$owner/$repo/issues/comments/$commentId", payload))
-        } catch (e: Throwable) {
-            ENGINE_UNAVAILABLE
-        }
+    ): String? = try {
+        val payload = org.json.JSONObject().put("body", body).toString()
+        engineErrorOrNull(api(host, token) { t -> nativePatchJson(host, t, "/repos/$owner/$repo/issues/comments/$commentId", payload) })
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        ENGINE_UNAVAILABLE
     }
 
     /** 编辑 issue 主帖正文（null = 成功，非 null = 错误消息）。 */
@@ -868,13 +851,12 @@ object RustBridge {
         repo: String,
         number: Long,
         body: String,
-    ): String? = withContext(Dispatchers.IO) {
-        try {
-            val payload = org.json.JSONObject().put("body", body).toString()
-            engineErrorOrNull(nativePatchJson(host, token, "/repos/$owner/$repo/issues/$number", payload))
-        } catch (e: Throwable) {
-            ENGINE_UNAVAILABLE
-        }
+    ): String? = try {
+        val payload = org.json.JSONObject().put("body", body).toString()
+        engineErrorOrNull(api(host, token) { t -> nativePatchJson(host, t, "/repos/$owner/$repo/issues/$number", payload) })
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        ENGINE_UNAVAILABLE
     }
 
     /** 删除 issue 评论（null = 成功，非 null = 错误消息）。 */
@@ -884,12 +866,11 @@ object RustBridge {
         owner: String,
         repo: String,
         commentId: Long,
-    ): String? = withContext(Dispatchers.IO) {
-        try {
-            engineErrorOrNull(nativeDeleteJson(host, token, "/repos/$owner/$repo/issues/comments/$commentId"))
-        } catch (e: Throwable) {
-            ENGINE_UNAVAILABLE
-        }
+    ): String? = try {
+        engineErrorOrNull(api(host, token) { t -> nativeDeleteJson(host, t, "/repos/$owner/$repo/issues/comments/$commentId") })
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        ENGINE_UNAVAILABLE
     }
 
     /**
@@ -899,13 +880,12 @@ object RustBridge {
      * 只有 POST 的话误触无法挽回。
      */
     suspend fun deleteJson(host: String, token: String, path: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                // 成功时 204 无响应体（空串）→ engineErrorOrNull 返回 null
-                engineErrorOrNull(nativeDeleteJson(host, token, path))
-            } catch (e: Throwable) {
-                ENGINE_UNAVAILABLE
-            }
+        try {
+            // 成功时 204 无响应体（空串）→ engineErrorOrNull 返回 null
+            engineErrorOrNull(api(host, token) { t -> nativeDeleteJson(host, t, path) })
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            ENGINE_UNAVAILABLE
         }
 
     /**
@@ -920,9 +900,7 @@ object RustBridge {
         token: String,
         query: String,
         variablesJson: String = "",
-    ): String? = withContext(Dispatchers.IO) {
-        nativeGraphQL(host, token, query, variablesJson).ifBlank { null }
-    }
+    ): String? = api(host, token) { t -> nativeGraphQL(host, t, query, variablesJson) }.ifBlank { null }
 
     /**
      * 贡献日历（GraphQL `contributionsCollection.contributionCalendar`，52 周）。
@@ -935,42 +913,38 @@ object RustBridge {
         login: String,
         from: String,
         to: String,
-    ): String? = withContext(Dispatchers.IO) {
-        nativeContributionCalendar(host, token, login, from, to).ifBlank { null }
-    }
+    ): String? = api(host, token) { t -> nativeContributionCalendar(host, t, login, from, to) }.ifBlank { null }
 
     /** 标记单条通知已读（PATCH /notifications/threads/{id}），返回是否成功。 */
     suspend fun markNotificationRead(host: String, token: String, threadId: String): Boolean =
-        withContext(Dispatchers.IO) {
-            try {
-                val result = nativeMarkNotificationRead(host, token, threadId)
-                if (result.startsWith("ERROR:")) {
-                    Logger.net("PATCH /notifications/threads/$threadId 失败：$result", "GitHubAPI")
-                    false
-                } else {
-                    true
-                }
-            } catch (e: Throwable) {
-                Logger.net("PATCH /notifications/threads/$threadId 异常：${e.message}", "GitHubAPI")
-                false // native 符号缺失（.so 未重编译）时优雅降级
+        try {
+            val result = api(host, token) { t -> nativeMarkNotificationRead(host, t, threadId) }
+            if (result.startsWith("ERROR:")) {
+                Logger.net("PATCH /notifications/threads/$threadId 失败：$result", "GitHubAPI")
+                false
+            } else {
+                true
             }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            Logger.net("PATCH /notifications/threads/$threadId 异常：${e.message}", "GitHubAPI")
+            false // native 符号缺失（.so 未重编译）时优雅降级
         }
 
     /** 标记全部通知已读（PUT /notifications），返回是否成功。 */
     suspend fun markAllNotificationsRead(host: String, token: String): Boolean =
-        withContext(Dispatchers.IO) {
-            try {
-                val result = nativeMarkAllNotificationsRead(host, token)
-                if (result.startsWith("ERROR:")) {
-                    Logger.net("PUT /notifications 失败：$result", "GitHubAPI")
-                    false
-                } else {
-                    true
-                }
-            } catch (e: Throwable) {
-                Logger.net("PUT /notifications 异常：${e.message}", "GitHubAPI")
-                false // native 符号缺失（.so 未重编译）时优雅降级
+        try {
+            val result = api(host, token) { t -> nativeMarkAllNotificationsRead(host, t) }
+            if (result.startsWith("ERROR:")) {
+                Logger.net("PUT /notifications 失败：$result", "GitHubAPI")
+                false
+            } else {
+                true
             }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            Logger.net("PUT /notifications 异常：${e.message}", "GitHubAPI")
+            false // native 符号缺失（.so 未重编译）时优雅降级
         }
 
     /**
@@ -979,13 +953,12 @@ object RustBridge {
      * 与「已读」的区别：完成后从收件箱移除（对齐网页版收件箱的 Done）。
      */
     suspend fun markNotificationDone(host: String, token: String, threadId: String): Boolean =
-        withContext(Dispatchers.IO) {
-            try {
-                !nativeMarkNotificationDone(host, token, threadId).startsWith("ERROR:")
-            } catch (e: Throwable) {
-                Logger.net("DELETE /notifications/threads 异常：${e.message}", "GitHubAPI")
-                false // native 符号缺失（.so 未重编译）时优雅降级
-            }
+        try {
+            !api(host, token) { t -> nativeMarkNotificationDone(host, t, threadId) }.startsWith("ERROR:")
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            Logger.net("DELETE /notifications/threads 异常：${e.message}", "GitHubAPI")
+            false // native 符号缺失（.so 未重编译）时优雅降级
         }
 
     /**
@@ -994,13 +967,12 @@ object RustBridge {
      * 之后该线程的新动态不再产生通知（对齐网页版的 Unsubscribe）。
      */
     suspend fun unsubscribeThread(host: String, token: String, threadId: String): Boolean =
-        withContext(Dispatchers.IO) {
-            try {
-                !nativeUnsubscribeThread(host, token, threadId).startsWith("ERROR:")
-            } catch (e: Throwable) {
-                Logger.net("DELETE /notifications/threads/subscription 异常：${e.message}", "GitHubAPI")
-                false // native 符号缺失（.so 未重编译）时优雅降级
-            }
+        try {
+            !api(host, token) { t -> nativeUnsubscribeThread(host, t, threadId) }.startsWith("ERROR:")
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            Logger.net("DELETE /notifications/threads/subscription 异常：${e.message}", "GitHubAPI")
+            false // native 符号缺失（.so 未重编译）时优雅降级
         }
 
     /**
@@ -1011,16 +983,12 @@ object RustBridge {
      * 于是 release 的「更新内容」整块消失，用户无法区分两者。
      */
     suspend fun renderMarkdown(host: String, token: String, text: String): String? =
-        withContext(Dispatchers.IO) {
-            nativeRenderMarkdown(host, token, text).takeIf { !it.startsWith("ERROR:") }
-        }
+        api(host, token) { t -> nativeRenderMarkdown(host, t, text) }.takeIf { !it.startsWith("ERROR:") }
 
     /** 浅 clone 仓库到本地目录（返回是否成功）。 */
     suspend fun gitClone(url: String, into: String, branch: String = "", token: String = ""): Boolean {
         awaitReady()
-        return withContext(Dispatchers.IO) {
-            !nativeGitClone(url, into, branch, token).startsWith("ERROR:")
-        }
+        return !api(token = token) { t -> nativeGitClone(url, into, branch, t) }.startsWith("ERROR:")
     }
 
     /**
@@ -1033,12 +1001,11 @@ object RustBridge {
      */
     suspend fun gitCloneDetailed(url: String, into: String, branch: String = "", token: String = ""): String? {
         awaitReady()
-        return withContext(Dispatchers.IO) {
-            try {
-                engineErrorOrNull(nativeGitClone(url, into, branch, token))
-            } catch (e: Throwable) {
-                ENGINE_UNAVAILABLE
-            }
+        return try {
+            engineErrorOrNull(api(token = token) { t -> nativeGitClone(url, into, branch, t) })
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            ENGINE_UNAVAILABLE
         }
     }
 
@@ -1065,9 +1032,7 @@ object RustBridge {
     /** pull（fetch + fast-forward）本地仓库（返回是否成功）。 */
     suspend fun gitPull(dir: String, token: String = ""): Boolean {
         awaitReady()
-        return withContext(Dispatchers.IO) {
-            !nativeGitPull(dir, token).startsWith("ERROR:")
-        }
+        return !api(token = token) { t -> nativeGitPull(dir, t) }.startsWith("ERROR:")
     }
 
     /** 本地 git commit（暂存 + 提交，返回 commit sha 或 null）。 */
@@ -1081,6 +1046,7 @@ object RustBridge {
                     else -> GitWriteResult(sha = r.trim())
                 }
             } catch (e: Throwable) {
+                if (e is CancellationException) throw e
                 GitWriteResult(error = ENGINE_UNAVAILABLE)
             }
         }
@@ -1088,9 +1054,7 @@ object RustBridge {
     /** 本地 git push（推送到 origin，返回是否成功）。 */
     suspend fun gitPush(dir: String, token: String = "", branch: String = "main"): Boolean {
         awaitReady()
-        return withContext(Dispatchers.IO) {
-            !nativeGitPush(dir, token, branch).startsWith("ERROR:")
-        }
+        return !api(token = token) { t -> nativeGitPush(dir, t, branch) }.startsWith("ERROR:")
     }
 
     /**
@@ -1106,34 +1070,30 @@ object RustBridge {
      */
     suspend fun gitFetchDeepen(dir: String, depth: Int = 0, token: String = ""): String? {
         awaitReady()
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                engineErrorOrNull(nativeGitFetchDeepen(dir, depth, token))
-            }.getOrElse { ENGINE_UNAVAILABLE }
-        }
+        return runCatching {
+            engineErrorOrNull(api(token = token) { t -> nativeGitFetchDeepen(dir, depth, t) })
+        }.getOrElse { if (it is CancellationException) throw it; ENGINE_UNAVAILABLE }
     }
 
     /** pull 三态（决策页用）：null=成功、"nff"=本地与远端分叉、其他=失败原因。 */
     suspend fun gitPullDetailed(dir: String, token: String = ""): String? {
         awaitReady()
-        return withContext(Dispatchers.IO) {
-            try {
-                gitTriState(nativeGitPull(dir, token))
-            } catch (e: Throwable) {
-                ENGINE_UNAVAILABLE
-            }
+        return try {
+            gitTriState(api(token = token) { t -> nativeGitPull(dir, t) })
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            ENGINE_UNAVAILABLE
         }
     }
 
     /** push 三态（决策页用）：null=成功、"nff"=远端领先被拒、其他=失败原因。 */
     suspend fun gitPushDetailed(dir: String, token: String = "", branch: String = "main"): String? {
         awaitReady()
-        return withContext(Dispatchers.IO) {
-            try {
-                gitTriState(nativeGitPush(dir, token, branch))
-            } catch (e: Throwable) {
-                ENGINE_UNAVAILABLE
-            }
+        return try {
+            gitTriState(api(token = token) { t -> nativeGitPush(dir, t, branch) })
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            ENGINE_UNAVAILABLE
         }
     }
 
@@ -1150,11 +1110,9 @@ object RustBridge {
      * @return null = 成功；其他 = 失败原因
      */
     suspend fun fetchRemote(dir: String, token: String = "", prune: Boolean = true): String? =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                engineErrorOrNull(nativeFetchRemote(dir, token, prune))
-            }.getOrElse { ENGINE_UNAVAILABLE }
-        }
+        runCatching {
+            engineErrorOrNull(api(token = token) { t -> nativeFetchRemote(dir, t, prune) })
+        }.getOrElse { if (it is CancellationException) throw it; ENGINE_UNAVAILABLE }
 
     /** 远端分支清单（JSON 数组：name / local / has_local / ahead / behind）。 */
     suspend fun remoteBranches(dir: String): String? = withContext(Dispatchers.IO) {
@@ -1222,10 +1180,8 @@ object RustBridge {
         authorEmail: String,
     ): String {
         awaitReady()
-        return withContext(Dispatchers.IO) {
-            runCatching { nativeGitMerge(dir, branch, token, authorName, authorEmail) }
-                .getOrElse { "ERROR: $ENGINE_UNAVAILABLE" }
-        }
+        return runCatching { api(token = token) { t -> nativeGitMerge(dir, branch, t, authorName, authorEmail) } }
+            .getOrElse { if (it is CancellationException) throw it; "ERROR: $ENGINE_UNAVAILABLE" }
     }
 
     /**
@@ -1250,14 +1206,14 @@ object RustBridge {
     suspend fun gitResolveConflict(dir: String, path: String, side: String): String? =
         withContext(Dispatchers.IO) {
             runCatching { engineErrorOrNull(nativeGitResolveConflict(dir, path, side)) }
-                .getOrElse { ENGINE_UNAVAILABLE }
+                .getOrElse { if (it is CancellationException) throw it; ENGINE_UNAVAILABLE }
         }
 
     /** 手工解决一个冲突文件（写入内容并登记索引）。null = 成功；其他 = 原因。 */
     suspend fun gitWriteResolved(dir: String, path: String, content: String): String? =
         withContext(Dispatchers.IO) {
             runCatching { engineErrorOrNull(nativeGitWriteResolved(dir, path, content)) }
-                .getOrElse { ENGINE_UNAVAILABLE }
+                .getOrElse { if (it is CancellationException) throw it; ENGINE_UNAVAILABLE }
         }
 
     /**
@@ -1274,19 +1230,19 @@ object RustBridge {
         authorEmail: String,
     ): String = withContext(Dispatchers.IO) {
         runCatching { nativeGitMergeContinue(dir, message, authorName, authorEmail) }
-            .getOrElse { "ERROR: $ENGINE_UNAVAILABLE" }
+            .getOrElse { if (it is CancellationException) throw it; "ERROR: $ENGINE_UNAVAILABLE" }
     }
 
     /** 放弃合并：回到合并前（hard reset 到 HEAD）。null = 成功；其他 = 原因。 */
     suspend fun gitMergeAbort(dir: String): String? = withContext(Dispatchers.IO) {
-        runCatching { engineErrorOrNull(nativeGitMergeAbort(dir)) }.getOrElse { ENGINE_UNAVAILABLE }
+        runCatching { engineErrorOrNull(nativeGitMergeAbort(dir)) }.getOrElse { if (it is CancellationException) throw it; ENGINE_UNAVAILABLE }
     }
 
     /** 切换本地分支（safe checkout）。null = 成功；其他 = 失败原因（含冲突提示）。 */
     suspend fun checkoutBranch(dir: String, name: String): String? = withContext(Dispatchers.IO) {
         runCatching {
             engineErrorOrNull(nativeCheckoutBranch(dir, name))
-        }.getOrElse { ENGINE_UNAVAILABLE }
+        }.getOrElse { if (it is CancellationException) throw it; ENGINE_UNAVAILABLE }
     }
 
     /** 新建本地分支并切换过去（from 为空 = 当前 HEAD）。null = 成功。 */
@@ -1294,41 +1250,39 @@ object RustBridge {
         withContext(Dispatchers.IO) {
             runCatching {
                 engineErrorOrNull(nativeCreateBranchLocal(dir, name, from))
-            }.getOrElse { ENGINE_UNAVAILABLE }
+            }.getOrElse { if (it is CancellationException) throw it; ENGINE_UNAVAILABLE }
         }
 
     /** 删除本地分支（当前分支会被拒绝）。null = 成功。 */
     suspend fun deleteBranchLocal(dir: String, name: String): String? = withContext(Dispatchers.IO) {
         runCatching {
             engineErrorOrNull(nativeDeleteBranchLocal(dir, name))
-        }.getOrElse { ENGINE_UNAVAILABLE }
+        }.getOrElse { if (it is CancellationException) throw it; ENGINE_UNAVAILABLE }
     }
 
     /** 撤销工作区所有改动（恢复已跟踪文件 + 删除未跟踪文件）。null = 成功。 */
     suspend fun discardAllChanges(dir: String): String? = withContext(Dispatchers.IO) {
         runCatching {
             engineErrorOrNull(nativeDiscardAllChanges(dir))
-        }.getOrElse { ENGINE_UNAVAILABLE }
+        }.getOrElse { if (it is CancellationException) throw it; ENGINE_UNAVAILABLE }
     }
 
     /** 拉取 latest release 的 signature.txt 校验文件内容（返回文本或 null）。 */
     suspend fun latestReleaseSignature(host: String, token: String, owner: String, repo: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                nativeLatestReleaseSignature(host, token, owner, repo).ifBlank { null }
-            } catch (e: Throwable) {
-                null  // native 符号缺失（.so 未重编译）时优雅降级，不崩溃
-            }
+        try {
+            api(host, token) { t -> nativeLatestReleaseSignature(host, t, owner, repo) }.ifBlank { null }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            null  // native 符号缺失（.so 未重编译）时优雅降级，不崩溃
         }
 
     /** 拉取仓库 verify/signature.txt 校验文件内容（返回文本或 null）。 */
     suspend fun repoSignature(host: String, token: String, owner: String, repo: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                nativeRepoSignature(host, token, owner, repo).ifBlank { null }
-            } catch (e: Throwable) {
-                null  // native 符号缺失（.so 未重编译）时优雅降级，不崩溃
-            }
+        try {
+            api(host, token) { t -> nativeRepoSignature(host, t, owner, repo) }.ifBlank { null }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            null  // native 符号缺失（.so 未重编译）时优雅降级，不崩溃
         }
 
     /** 更新/新建单文件（PUT /contents，返回响应 JSON 或 null）。 */
@@ -1342,9 +1296,7 @@ object RustBridge {
         content: String,
         sha: String = "",
         branch: String = ""
-    ): String? = withContext(Dispatchers.IO) {
-        nativePutContents(host, token, owner, repo, path, message, content, sha, branch).ifBlank { null }
-    }
+    ): String? = api(host, token) { t -> nativePutContents(host, t, owner, repo, path, message, content, sha, branch) }.ifBlank { null }
 
     /**
      * 批量提交多个文件（Git Data API），只产生一个 commit。
@@ -1363,13 +1315,13 @@ object RustBridge {
         branch: String,
         message: String,
         files: List<Pair<String, String>>,
-    ): String? = withContext(Dispatchers.IO) {
+    ): String? {
         val json = org.json.JSONArray().apply {
             files.forEach { (path, content) ->
                 put(org.json.JSONObject().put("path", path).put("content", content))
             }
         }.toString()
-        nativeCommitFiles(host, token, owner, repo, branch, message, json).ifBlank { null }
+        return api(host, token) { t -> nativeCommitFiles(host, t, owner, repo, branch, message, json) }.ifBlank { null }
     }
 
     // ── 决策页面支持（PR 对比 / 提交准备 / 同步决策；native 符号缺失时优雅降级） ──
@@ -1379,6 +1331,7 @@ object RustBridge {
         try {
             nativeGitStatus(dir).takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
         } catch (e: Throwable) {
+            if (e is CancellationException) throw e
             null // .so 未重编译时优雅降级
         }
     }
@@ -1394,6 +1347,7 @@ object RustBridge {
         try {
             engineErrorOrNull(nativeGitResetSoft(dir))
         } catch (e: Throwable) {
+            if (e is CancellationException) throw e
             ENGINE_UNAVAILABLE
         }
     }
@@ -1403,6 +1357,7 @@ object RustBridge {
         try {
             engineErrorOrNull(nativeGitResetHardRemote(dir, branch))
         } catch (e: Throwable) {
+            if (e is CancellationException) throw e
             ENGINE_UNAVAILABLE
         }
     }
@@ -1419,6 +1374,7 @@ object RustBridge {
         try {
             engineErrorOrNull(nativeGitResetHardPrevious(dir))
         } catch (e: Throwable) {
+            if (e is CancellationException) throw e
             ENGINE_UNAVAILABLE
         }
     }
@@ -1428,6 +1384,7 @@ object RustBridge {
         try {
             engineErrorOrNull(nativeGitAmend(dir, message))
         } catch (e: Throwable) {
+            if (e is CancellationException) throw e
             ENGINE_UNAVAILABLE
         }
     }
@@ -1444,6 +1401,7 @@ object RustBridge {
                     else -> GitWriteResult(sha = r.trim())
                 }
             } catch (e: Throwable) {
+                if (e is CancellationException) throw e
                 GitWriteResult(error = ENGINE_UNAVAILABLE)
             }
         }
@@ -1451,12 +1409,11 @@ object RustBridge {
     /** 首次 push：确保 origin + 推送 + 设置上游。返回 null=成功、"nff"=远端领先被拒、其他=失败原因。 */
     suspend fun gitPushSetUpstream(dir: String, remoteUrl: String, branch: String, token: String = ""): String? {
         awaitReady()
-        return withContext(Dispatchers.IO) {
-            try {
-                gitTriState(nativeGitPushSetUpstream(dir, remoteUrl, branch, token))
-            } catch (e: Throwable) {
-                ENGINE_UNAVAILABLE
-            }
+        return try {
+            gitTriState(api(token = token) { t -> nativeGitPushSetUpstream(dir, remoteUrl, branch, t) })
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            ENGINE_UNAVAILABLE
         }
     }
 
@@ -1484,37 +1441,39 @@ object RustBridge {
         token: String = "",
     ): GitPushToForkResult {
         awaitReady()
-        return withContext(Dispatchers.IO) {
-            // JNI 侧 `new_string` 失败会回一个 null jstring：声明成 `String?`，别让 NPE 掀掉协程
-            val raw: String? = try {
-                nativeGitPushToFork(dir, forkUrl, branch, token)
-            } catch (e: Throwable) {
-                null
+        // JNI 侧 `new_string` 失败会回一个 null jstring：声明成 `String?`，别让 NPE 掀掉协程。
+        // 所以这里不走 `api()`（它收的是非空串），直接过闸门本体。
+        val raw: String? = try {
+            AuthGate.call(null, token, { r -> r != null && AuthGate.isCredentialRejected(r) }) { t ->
+                withContext(Dispatchers.IO) { nativeGitPushToFork(dir, forkUrl, branch, t) }
             }
-            when {
-                // 空串 / blank / 旧 `.so` 没有这个符号：统一按「引擎不可用」，不给出「推送失败：」这种空原因
-                raw.isNullOrBlank() -> GitPushToForkResult.Failed(ENGINE_UNAVAILABLE.removePrefix("ERROR:"))
-                raw.startsWith(FORK_PUSH_MARKER) -> {
-                    val fields = raw.removePrefix(FORK_PUSH_MARKER).trim().split(" ")
-                        .associate { it.substringBefore("=") to it.substringAfter("=", "") }
-                    val upstream = when (fields["upstream"]) {
-                        "created" -> GitPushToForkResult.UpstreamOutcome.Created
-                        "same" -> GitPushToForkResult.UpstreamOutcome.Same
-                        "conflict" -> GitPushToForkResult.UpstreamOutcome.Conflict
-                        "none" -> GitPushToForkResult.UpstreamOutcome.None
-                        // 未知结局：**不许静默落 None**（那会让文案说「没有 upstream」而事实未知）——
-                        // 按失败处理并原样带出引擎串
-                        else -> null
-                    }
-                    if (upstream == null) {
-                        GitPushToForkResult.Failed(raw.take(300))
-                    } else {
-                        GitPushToForkResult.Pushed(upstream, upstreamSet = fields["upstream_set"] == "ok")
-                    }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            null
+        }
+        return when {
+            // 空串 / blank / 旧 `.so` 没有这个符号：统一按「引擎不可用」，不给出「推送失败：」这种空原因
+            raw.isNullOrBlank() -> GitPushToForkResult.Failed(ENGINE_UNAVAILABLE.removePrefix("ERROR:"))
+            raw.startsWith(FORK_PUSH_MARKER) -> {
+                val fields = raw.removePrefix(FORK_PUSH_MARKER).trim().split(" ")
+                    .associate { it.substringBefore("=") to it.substringAfter("=", "") }
+                val upstream = when (fields["upstream"]) {
+                    "created" -> GitPushToForkResult.UpstreamOutcome.Created
+                    "same" -> GitPushToForkResult.UpstreamOutcome.Same
+                    "conflict" -> GitPushToForkResult.UpstreamOutcome.Conflict
+                    "none" -> GitPushToForkResult.UpstreamOutcome.None
+                    // 未知结局：**不许静默落 None**（那会让文案说「没有 upstream」而事实未知）——
+                    // 按失败处理并原样带出引擎串
+                    else -> null
                 }
-                raw.startsWith("ERROR:NFF") || raw.startsWith("ERROR:nff") -> GitPushToForkResult.Diverged
-                else -> GitPushToForkResult.Failed(raw.removePrefix("ERROR:").take(300))
+                if (upstream == null) {
+                    GitPushToForkResult.Failed(raw.take(300))
+                } else {
+                    GitPushToForkResult.Pushed(upstream, upstreamSet = fields["upstream_set"] == "ok")
+                }
             }
+            raw.startsWith("ERROR:NFF") || raw.startsWith("ERROR:nff") -> GitPushToForkResult.Diverged
+            else -> GitPushToForkResult.Failed(raw.removePrefix("ERROR:").take(300))
         }
     }
 
@@ -1522,6 +1481,7 @@ object RustBridge {
     fun scanSensitive(text: String): String? = try {
         nativeScanSensitive(text).takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
     } catch (e: Throwable) {
+        if (e is CancellationException) throw e
         null
     }
 
@@ -1541,6 +1501,7 @@ object RustBridge {
     fun gitInitSsl(dir: String): GitSslInit = try {
         GitSslInit.parse(nativeGitInitSsl(dir))
     } catch (e: Throwable) {
+        if (e is CancellationException) throw e
         // .so 未重编译 / 加载失败：按「真失败」处理（旧行为是返回 false），原因写进日志
         GitSslInit.Failed("引擎不可用（native 库未加载或调用失败：${e.javaClass.simpleName}）")
     }
@@ -1563,46 +1524,42 @@ object RustBridge {
 
     /** 读取分支 ref 的 sha（失败返回 null）。 */
     suspend fun getRefSha(host: String, token: String, owner: String, repo: String, branch: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                val r = nativeGetRefSha(host, token, owner, repo, branch)
-                r.takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
-            } catch (e: Throwable) {
-                null
-            }
+        try {
+            val r = api(host, token) { t -> nativeGetRefSha(host, t, owner, repo, branch) }
+            r.takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            null
         }
 
     /** 创建分支（null = 成功）。 */
     suspend fun createBranch(host: String, token: String, owner: String, repo: String, branch: String, sha: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                engineErrorOrNull(nativeCreateBranch(host, token, owner, repo, branch, sha))
-            } catch (e: Throwable) {
-                ENGINE_UNAVAILABLE
-            }
+        try {
+            engineErrorOrNull(api(host, token) { t -> nativeCreateBranch(host, t, owner, repo, branch, sha) })
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            ENGINE_UNAVAILABLE
         }
 
     /** 创建 PR（null = 成功）。 */
     suspend fun createPullRequest(
         host: String, token: String, owner: String, repo: String,
         title: String, body: String, head: String, base: String, draft: Boolean,
-    ): String? = withContext(Dispatchers.IO) {
-        try {
-            engineErrorOrNull(nativeCreatePullRequest(host, token, owner, repo, title, body, head, base, if (draft) "1" else "0"))
-        } catch (e: Throwable) {
-            ENGINE_UNAVAILABLE
-        }
+    ): String? = try {
+        engineErrorOrNull(api(host, token) { t -> nativeCreatePullRequest(host, t, owner, repo, title, body, head, base, if (draft) "1" else "0") })
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        ENGINE_UNAVAILABLE
     }
 
     /** 合并 PR（null = 成功）。mergeMethod: merge / squash / rebase */
     suspend fun mergePullRequest(
         host: String, token: String, owner: String, repo: String, number: Int, mergeMethod: String,
-    ): String? = withContext(Dispatchers.IO) {
-        try {
-            engineErrorOrNull(nativeMergePullRequest(host, token, owner, repo, number.toString(), mergeMethod))
-        } catch (e: Throwable) {
-            ENGINE_UNAVAILABLE
-        }
+    ): String? = try {
+        engineErrorOrNull(api(host, token) { t -> nativeMergePullRequest(host, t, owner, repo, number.toString(), mergeMethod) })
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        ENGINE_UNAVAILABLE
     }
 
     // ── 分支同步（服务端合并，无需本地 clone） ──
@@ -1615,50 +1572,46 @@ object RustBridge {
     suspend fun mergeBranch(
         host: String, token: String, owner: String, repo: String,
         base: String, head: String, message: String = "",
-    ): String? = withContext(Dispatchers.IO) {
-        try {
-            val r = nativeMergeBranch(host, token, owner, repo, base, head, message)
-            when {
-                r.startsWith("ERROR:") -> r.removePrefix("ERROR:").take(300)
-                r.isBlank() -> "uptodate"
-                else -> null
-            }
-        } catch (e: Throwable) {
-            ENGINE_UNAVAILABLE
+    ): String? = try {
+        val r = api(host, token) { t -> nativeMergeBranch(host, t, owner, repo, base, head, message) }
+        when {
+            r.startsWith("ERROR:") -> r.removePrefix("ERROR:").take(300)
+            r.isBlank() -> "uptodate"
+            else -> null
         }
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        ENGINE_UNAVAILABLE
     }
 
     /** 比较两个分支（返回原始 JSON，含 ahead_by / behind_by / status）。 */
     suspend fun compareBranches(
         host: String, token: String, owner: String, repo: String, base: String, head: String,
-    ): String? = withContext(Dispatchers.IO) {
-        try {
-            nativeCompareBranches(host, token, owner, repo, base, head)
-                .takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
-        } catch (e: Throwable) {
-            null
-        }
+    ): String? = try {
+        api(host, token) { t -> nativeCompareBranches(host, t, owner, repo, base, head) }
+            .takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        null
     }
 
     /** 更新分支引用（force=true 为「覆盖」模式，会丢目标分支独有提交）。null = 成功。 */
     suspend fun updateRef(
         host: String, token: String, owner: String, repo: String, branch: String, sha: String, force: Boolean,
-    ): String? = withContext(Dispatchers.IO) {
-        try {
-            engineErrorOrNull(nativeUpdateRef(host, token, owner, repo, branch, sha, if (force) "true" else "false"))
-        } catch (e: Throwable) {
-            ENGINE_UNAVAILABLE
-        }
+    ): String? = try {
+        engineErrorOrNull(api(host, token) { t -> nativeUpdateRef(host, t, owner, repo, branch, sha, if (force) "true" else "false") })
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        ENGINE_UNAVAILABLE
     }
 
     /** 删除远端分支（null = 成功）。 */
     suspend fun deleteBranch(host: String, token: String, owner: String, repo: String, branch: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                engineErrorOrNull(nativeDeleteBranch(host, token, owner, repo, branch))
-            } catch (e: Throwable) {
-                ENGINE_UNAVAILABLE
-            }
+        try {
+            engineErrorOrNull(api(host, token) { t -> nativeDeleteBranch(host, t, owner, repo, branch) })
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            ENGINE_UNAVAILABLE
         }
 
     // ── 发布（Releases）写操作 ──
@@ -1674,16 +1627,17 @@ object RustBridge {
         tag: String, name: String, body: String,
         draft: Boolean = false, prerelease: Boolean = false, targetCommitish: String = "",
         makeLatest: String = "",
-    ): String? = withContext(Dispatchers.IO) {
-        try {
+    ): String? = try {
+        api(host, token) { t ->
             nativeCreateRelease(
-                host, token, owner, repo, tag, name, body,
+                host, t, owner, repo, tag, name, body,
                 if (draft) "true" else "false", if (prerelease) "true" else "false", targetCommitish,
                 makeLatest,
-            ).takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
-        } catch (e: Throwable) {
-            null
-        }
+            )
+        }.takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        null
     }
 
     /**
@@ -1698,15 +1652,16 @@ object RustBridge {
     suspend fun uploadReleaseAsset(
         host: String, token: String, owner: String, repo: String,
         releaseId: Long, name: String, filePath: String, contentType: String, label: String? = null,
-    ): String? = withContext(Dispatchers.IO) {
-        try {
+    ): String? = try {
+        api(host, token) { t ->
             nativeUploadReleaseAsset(
-                host, token, owner, repo, releaseId.toString(), name, filePath, contentType,
+                host, t, owner, repo, releaseId.toString(), name, filePath, contentType,
                 label.orEmpty(),
-            ).takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
-        } catch (e: Throwable) {
-            null
-        }
+            )
+        }.takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        null
     }
 
     /** 编辑 release（返回原始 JSON；null 表示失败）。 */
@@ -1715,16 +1670,17 @@ object RustBridge {
         tag: String, name: String, body: String,
         draft: Boolean = false, prerelease: Boolean = false,
         makeLatest: String = "",
-    ): String? = withContext(Dispatchers.IO) {
-        try {
+    ): String? = try {
+        api(host, token) { t ->
             nativeUpdateRelease(
-                host, token, owner, repo, id.toString(), tag, name, body,
+                host, t, owner, repo, id.toString(), tag, name, body,
                 if (draft) "true" else "false", if (prerelease) "true" else "false",
                 makeLatest,
-            ).takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
-        } catch (e: Throwable) {
-            null
-        }
+            )
+        }.takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        null
     }
 
     /**
@@ -1734,15 +1690,14 @@ object RustBridge {
      * 所以调用方不必区分（真要有区别也只是有没有徽章）。
      */
     suspend fun latestReleaseId(host: String, token: String, owner: String, repo: String): Long? =
-        withContext(Dispatchers.IO) {
-            try {
-                nativeLatestReleaseId(host, token, owner, repo)
-                    .takeIf { !it.startsWith("ERROR:") }
-                    ?.trim()
-                    ?.toLongOrNull()
-            } catch (e: Throwable) {
-                null
-            }
+        try {
+            api(host, token) { t -> nativeLatestReleaseId(host, t, owner, repo) }
+                .takeIf { !it.startsWith("ERROR:") }
+                ?.trim()
+                ?.toLongOrNull()
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            null
         }
 
     /**
@@ -1754,33 +1709,30 @@ object RustBridge {
     suspend fun generateReleaseNotes(
         host: String, token: String, owner: String, repo: String,
         tag: String, targetCommitish: String = "",
-    ): String? = withContext(Dispatchers.IO) {
-        try {
-            nativeGenerateReleaseNotes(host, token, owner, repo, tag, targetCommitish)
-                .takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
-        } catch (e: Throwable) {
-            null
-        }
+    ): String? = try {
+        api(host, token) { t -> nativeGenerateReleaseNotes(host, t, owner, repo, tag, targetCommitish) }
+            .takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        null
     }
 
     /** 删除 release（null = 成功）。 */
     suspend fun deleteRelease(host: String, token: String, owner: String, repo: String, id: Long): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                engineErrorOrNull(nativeDeleteRelease(host, token, owner, repo, id.toString()))
-            } catch (e: Throwable) {
-                ENGINE_UNAVAILABLE
-            }
+        try {
+            engineErrorOrNull(api(host, token) { t -> nativeDeleteRelease(host, t, owner, repo, id.toString()) })
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            ENGINE_UNAVAILABLE
         }
 
     /** 发表 issue 评论（null = 成功，非 null = 错误消息）。 */
     suspend fun createIssueComment(host: String, token: String, owner: String, repo: String, number: Long, body: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                engineErrorOrNull(nativeCreateIssueComment(host, token, owner, repo, number.toString(), body))
-            } catch (e: Throwable) {
-                ENGINE_UNAVAILABLE
-            }
+        try {
+            engineErrorOrNull(api(host, token) { t -> nativeCreateIssueComment(host, t, owner, repo, number.toString(), body) })
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            ENGINE_UNAVAILABLE
         }
 
     /**
@@ -1798,42 +1750,38 @@ object RustBridge {
         state: String,
         stateReason: String,
     ): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                engineErrorOrNull(nativeUpdateIssueState(host, token, owner, repo, number.toString(), state, stateReason))
-            } catch (e: Throwable) {
-                ENGINE_UNAVAILABLE
-            }
+        try {
+            engineErrorOrNull(api(host, token) { t -> nativeUpdateIssueState(host, t, owner, repo, number.toString(), state, stateReason) })
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            ENGINE_UNAVAILABLE
         }
 
     /** 关闭 / 重新打开 issue（null = 成功，非 null = 错误消息）。 */
     suspend fun updateIssue(host: String, token: String, owner: String, repo: String, number: Long, state: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                engineErrorOrNull(nativeUpdateIssue(host, token, owner, repo, number.toString(), state))
-            } catch (e: Throwable) {
-                ENGINE_UNAVAILABLE
-            }
+        try {
+            engineErrorOrNull(api(host, token) { t -> nativeUpdateIssue(host, t, owner, repo, number.toString(), state) })
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            ENGINE_UNAVAILABLE
         }
 
     /** 仓库标签列表（返回原始 JSON；null = 失败）。 */
     suspend fun listLabels(host: String, token: String, owner: String, repo: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                nativeListLabels(host, token, owner, repo).takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
-            } catch (e: Throwable) {
-                null
-            }
+        try {
+            api(host, token) { t -> nativeListLabels(host, t, owner, repo) }.takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            null
         }
 
     /** 修改仓库默认分支（null = 成功）。 */
     suspend fun updateDefaultBranch(host: String, token: String, owner: String, repo: String, branch: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                engineErrorOrNull(nativeUpdateDefaultBranch(host, token, owner, repo, branch))
-            } catch (e: Throwable) {
-                ENGINE_UNAVAILABLE
-            }
+        try {
+            engineErrorOrNull(api(host, token) { t -> nativeUpdateDefaultBranch(host, t, owner, repo, branch) })
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            ENGINE_UNAVAILABLE
         }
 
     /**
@@ -1846,6 +1794,7 @@ object RustBridge {
     fun setGitProxy(dir: String, proxy: String): Boolean = try {
         !nativeSetGitProxy(dir, proxy).startsWith("ERROR:")
     } catch (e: Throwable) {
+        if (e is CancellationException) throw e
         false
     }
 
@@ -1861,27 +1810,26 @@ object RustBridge {
     fun resetHttpClient(): Boolean = try {
         !nativeResetHttpClient().startsWith("ERROR:")
     } catch (e: Throwable) {
+        if (e is CancellationException) throw e
         false
     }
 
     /** 更新当前用户资料（PATCH /user，body 为 JSON；null = 成功）。 */
     suspend fun updateProfile(host: String, token: String, body: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                engineErrorOrNull(nativeUpdateProfile(host, token, body))
-            } catch (e: Throwable) {
-                ENGINE_UNAVAILABLE
-            }
+        try {
+            engineErrorOrNull(api(host, token) { t -> nativeUpdateProfile(host, t, body) })
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            ENGINE_UNAVAILABLE
         }
 
     /** 删除仓库（null = 成功）。 */
     suspend fun deleteRepo(host: String, token: String, owner: String, repo: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                engineErrorOrNull(nativeDeleteRepo(host, token, owner, repo))
-            } catch (e: Throwable) {
-                ENGINE_UNAVAILABLE
-            }
+        try {
+            engineErrorOrNull(api(host, token) { t -> nativeDeleteRepo(host, t, owner, repo) })
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            ENGINE_UNAVAILABLE
         }
 
     // ── 工作流手动触发（workflow_dispatch） ──
@@ -1894,6 +1842,7 @@ object RustBridge {
     fun parseWorkflowInputs(yaml: String): String? = try {
         nativeParseWorkflowInputs(yaml).takeIf { it.isNotBlank() && !it.startsWith("ERROR:") }
     } catch (e: Throwable) {
+        if (e is CancellationException) throw e
         null
     }
 
@@ -1912,11 +1861,10 @@ object RustBridge {
         workflowId: Long,
         ref: String,
         inputsJson: String,
-    ): String? = withContext(Dispatchers.IO) {
-        try {
-            engineErrorOrNull(nativeDispatchWorkflow(host, token, owner, repo, workflowId.toString(), ref, inputsJson))
-        } catch (e: Throwable) {
-            ENGINE_UNAVAILABLE
-        }
+    ): String? = try {
+        engineErrorOrNull(api(host, token) { t -> nativeDispatchWorkflow(host, t, owner, repo, workflowId.toString(), ref, inputsJson) })
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        ENGINE_UNAVAILABLE
     }
 }
