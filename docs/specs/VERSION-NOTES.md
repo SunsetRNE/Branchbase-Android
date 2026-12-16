@@ -154,6 +154,13 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验收状态：622–634（语法高亮）已真机走查；635–642（拉取取消、令牌校验链路）与 618–621
    （系统通知、静默安装、重大事件）没有做真机验收。
 
+② **取消标记的测试共用互斥锁**（2026-12-16，versionCode 644，用户裁决「CI 红了，修复之后以 2.3.0 发版吧」）：
+   643 推上去后 CI 的 `2 rust` 红在 `git::tests::clone_error_keeps_other_failures_verbatim`：期望
+   「clone 失败: authentication required but no callback set」，拿到「clone 已取消」。
+   根因是测试之间的竞态，不是产品代码：`map_clone_error` 会读进程级的取消标记，而这条测试没拿
+   `CANCEL_TEST_LOCK`，撞上别的测试把标记置位的那一瞬就拿到「已取消」。本地 8 线程连跑 80 次复现（第 35 次），
+   补上锁并先清标记后连跑 200 次不再失败。
+
 ### 2.2.8
 
 测试版：拉取仓库点取消后不再卡在「正在取消…」（versionCode 635）。
@@ -4333,7 +4340,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：643 → 424）
+## 三、`versionCode` 流水（当前：644 → 424）
+
+- **644**：**取消标记的测试共用互斥锁** —— `clone_error_keeps_other_failures_verbatim` 也读 `map_clone_error` 里的取消标记却没拿 `CANCEL_TEST_LOCK`，并行跑时撞上别的测试置位就断言失败（CI 的 `2 rust` 红过一次，本地 80 次复现 1 次）；补锁后 200 次不再失败。**只 +1**：不动 `versionName`。见 §二 2.2.9 ②。
 
 - **643**：**v2.2.9 发版准备** —— `versionName` 2.2.8 → 2.2.9、`versionCode` 642 → 643（用户裁决「批准推送，以正式版本发布」）。见 §二 2.2.9。
 

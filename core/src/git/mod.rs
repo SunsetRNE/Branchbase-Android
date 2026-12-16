@@ -4439,6 +4439,10 @@ mod tests {
     /// 其余失败原样透出（只加 `clone 失败: ` 前缀），不做二次解释。
     #[test]
     fn clone_error_keeps_other_failures_verbatim() {
+        // 这条也读取消标记（`map_clone_error` 里 `cancelled()` 那一支），所以要和置位的测试共用锁。
+        // 不加锁时它会撞上别的测试把标记置位的那一瞬，断言拿到的是「clone 已取消」—— CI 上红过。
+        let _guard = cancel_test_guard();
+        CANCEL_REQUESTED.store(false, Ordering::SeqCst);
         let text = error_text(&map_clone_error(
             &git2::Error::from_str("authentication required but no callback set"),
             &[],
