@@ -480,6 +480,14 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:editor:testDebugUnitTest` 41 条 0 失败。
    未做：真机验收。
 
+㉘ **取消加载时归还已经拿到手的语法句柄**（2026-12-16，versionCode 628，用户裁决「3-5 批准修复（提交+3）」）：
+   `versionCode` 627 → 628。
+   为什么：换语种或离开页面会取消那个 `LaunchedEffect`，而取消可能发生在 `EditorGrammarCache.acquire` 已经返回**之后**（`withContext` 到返回前才检查取消）—— 句柄已经占了缓存的占用数，却没人接、没人还；`inUse` 减不回去，那份语法再也淘汰不掉，「最近 6 个」的上限慢慢被占满。
+   改法：`acquire` 的结果先 `.also { acquired = it }` 记在变量里，`CancellationException` 分支先 `EditorGrammarCache.release(it)` 再抛。
+   钉子：`EditorLifecycleTest` 补 1 例源码钉子（`BranchbaseCodeEditor` 是 Composable，JVM 单测里跑不起来），改前即红。
+   验证：`:editor:testDebugUnitTest` 42 条 0 失败。
+   未做：真机验收。
+
 ### 2.2.5
 
 测试版：搜索页空态改为「热门仓库」—— 解析 `github.com/trending` 网页（versionCode 600 起）。
@@ -4121,7 +4129,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：627 → 424）
+## 三、`versionCode` 流水（当前：628 → 424）
+
+- **628**：**取消加载时归还已经拿到手的语法句柄** —— 取消可能发生在 `EditorGrammarCache.acquire` 返回之后、`withContext` 返回之前，句柄占了缓存的占用数却没人还，那份语法再也淘汰不掉；结果先记进变量，取消分支先归还再抛，`EditorLifecycleTest` 补 1 例源码钉子。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉘。
 
 - **627**：**自建分析器不再挂在主题注册表上** —— `TextMateLanguage` 构造器自建的 `TextMateAnalyzer` 没人用、`destroy()` 也不销毁它，它在主题注册表上的监听每挂一次高亮漏一个；父类构造器改拿 `UnregisteredThemeRegistry`（主题照给、监听不收），`EditorHighlightPipelineTest` 补 1 例。**只 +1**：不动 `versionName`。见 §二 2.2.7 ㉗。
 

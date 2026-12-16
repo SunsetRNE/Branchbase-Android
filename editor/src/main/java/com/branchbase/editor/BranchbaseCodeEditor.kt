@@ -133,9 +133,13 @@ fun BranchbaseCodeEditor(
         }
         val target = activeLanguage ?: return@LaunchedEffect
         val colors = highlightColors ?: return@LaunchedEffect
+        // 取消可能发生在 acquire 已经返回**之后**（withContext 到返回前才检查取消）：句柄拿到手却没人
+        // 接，缓存里的占用数永远减不回去，这份语法就再也淘汰不掉。先记在变量里，取消分支里还回去。
+        var acquired: EditorGrammar? = null
         val grammar = try {
-            withContext(Dispatchers.IO) { EditorGrammarCache.acquire(context, target) }
+            withContext(Dispatchers.IO) { EditorGrammarCache.acquire(context, target).also { acquired = it } }
         } catch (c: CancellationException) {
+            acquired?.let { EditorGrammarCache.release(it) }
             throw c
         } catch (t: Throwable) {
             latestOnFailure(EditorHighlightFailure(EditorHighlightStage.LOAD, target, t))

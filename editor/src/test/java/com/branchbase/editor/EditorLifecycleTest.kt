@@ -77,4 +77,20 @@ class EditorLifecycleTest {
             text.contains("editor.text.toString() != latestText"),
         )
     }
+
+    @Test
+    fun `取消加载时归还已经拿到手的语法句柄`() {
+        val text = source()
+        // 取消可能发生在 acquire 返回之后、withContext 返回之前（换语种、离开页面都会取消这个
+        // LaunchedEffect）：句柄已经占了缓存的占用数，却没人接、没人还，那份语法再也淘汰不掉。
+        assertTrue(
+            "acquire 的结果要先记在变量里",
+            Regex("EditorGrammarCache\\.acquire\\(context, target\\)\\.also \\{ acquired = it \\}").containsMatchIn(text),
+        )
+        assertTrue(
+            "取消分支必须先归还句柄再抛出",
+            Regex("catch \\(c: CancellationException\\) \\{\\s*acquired\\?\\.let \\{ EditorGrammarCache\\.release\\(it\\) \\}\\s*throw c")
+                .containsMatchIn(text),
+        )
+    }
 }
