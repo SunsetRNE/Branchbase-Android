@@ -128,6 +128,82 @@ class AccountRenewalTest {
         assertEquals(123L, plan.account.lastCheck)
     }
 
+    // ────────────────── planUpsert：过时的快照不写 ──────────────────
+    //
+    // 启动恢复写回的是「读表那一刻的快照」。它在路上时账号健康检查那条路可能刚好续期成功，
+    // 快照再写回去就把新令牌连同新 refresh token 盖掉，而旧 refresh token 已被消费。
+
+    @Test
+    fun `planUpsert 快照基于的令牌与表里一致_照常更新`() {
+        val plan = AccountStore.planUpsert(
+            existing = listOf(acc(sessionJson("tok-old", refresh = "r-old"))),
+            login = "XK-Pro",
+            session = sessionJson("tok-old", refresh = "r-old"),
+            host = "github.com",
+            avatar = null,
+            auth = AuthKind.OAUTH,
+            now = 999L,
+            baseToken = "tok-old",
+        )!!
+        assertFalse("基于的令牌没变，不算过时", plan.stale)
+        assertFalse(plan.added)
+    }
+
+    @Test
+    fun `planUpsert 快照基于的令牌已被并发续期换掉_整条不写`() {
+        val stored = acc(sessionJson("tok-new", refresh = "r-new"), status = AccountStatus.OK)
+        val plan = AccountStore.planUpsert(
+            existing = listOf(stored),
+            login = "XK-Pro",
+            session = sessionJson("tok-old", refresh = "r-old"),
+            host = "github.com",
+            avatar = null,
+            auth = AuthKind.OAUTH,
+            now = 999L,
+            makeCurrent = true,
+            currentId = "a1",
+            baseToken = "tok-old",
+        )!!
+        assertTrue("表里已是另一枚令牌：这份快照过时了", plan.stale)
+        assertFalse("过时快照不得夺取当前账号", plan.makeCurrent)
+        assertEquals("表里那条原样返回", stored, plan.account)
+        assertEquals("新令牌必须留着", "tok-new", AccountStore.accessTokenOf(plan.accounts.single().session))
+        assertEquals("新 refresh token 必须留着", "r-new", AccountStore.refreshTokenOf(plan.accounts.single().session))
+    }
+
+    @Test
+    fun `planUpsert 快照对应的账号已被并发删除_不复活`() {
+        assertNull(
+            "表里没有这条记录了：快照不得把删掉的账号加回来",
+            AccountStore.planUpsert(
+                existing = emptyList(),
+                login = "XK-Pro",
+                session = sessionJson("tok-old"),
+                host = "github.com",
+                avatar = null,
+                auth = AuthKind.OAUTH,
+                now = 999L,
+                baseToken = "tok-old",
+            ),
+        )
+    }
+
+    @Test
+    fun `planUpsert 不带 baseToken 的权威写入_表里换了令牌也照写`() {
+        // 登录 / 重新授权拿到的是全新的会话：它不受快照规则约束
+        val plan = AccountStore.planUpsert(
+            existing = listOf(acc(sessionJson("tok-old", refresh = "r-old"))),
+            login = "XK-Pro",
+            session = sessionJson("tok-login", refresh = "r-login"),
+            host = "github.com",
+            avatar = null,
+            auth = AuthKind.OAUTH,
+            now = 999L,
+        )!!
+        assertFalse(plan.stale)
+        assertEquals("tok-login", AccountStore.accessTokenOf(plan.account.session))
+    }
+
     // ────────────────── swapToken：续期响应装回会话 ──────────────────
 
     @Test

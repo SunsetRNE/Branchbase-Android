@@ -38,7 +38,8 @@ import java.util.concurrent.ConcurrentHashMap
  * ## 这里只做三件事
  *
  * 1. 记录里有 refresh token → 换一枚新的（`POST /login/oauth/access_token`，`grant_type=refresh_token`）；
- * 2. 把新会话写回账号表并通过 [SessionRepository] 发布（原先还要同步旧单账号键，401 起旧键退役）；
+ * 2. 把新会话**比较后**写回账号表（表里仍是这次续期所基于的那枚令牌才写）并通过 [SessionRepository] 发布
+ *    （原先还要同步旧单账号键，401 起旧键退役）；
  * 3. 把成功 / 跳过 / 失败都写进日志 —— 这一条以前是**黑洞**，日志里连「试过续期」都看不到。
  *
  * 钉子：`SingleFlightRefreshTest`（并发 N 次只发一个请求、不同账号互不阻塞、
@@ -68,7 +69,14 @@ object AccountRenewal {
     internal interface IO {
         fun account(accountId: String): Account?
         suspend fun request(host: String, refreshToken: String): String
-        fun save(accountId: String, session: String)
+
+        /**
+         * 把新会话写回账号表，**只在这枚令牌仍是表里那一枚时才写**（比较后写入）。
+         *
+         * @param expectedToken 这次续期所基于的 access token
+         * @return false = 没写：账号已不在表里，或表里已经是另一枚令牌（续期在途时用户重新登录了）
+         */
+        fun save(accountId: String, session: String, expectedToken: String): Boolean
     }
 
     /** 生产实现：账号表 + Rust 引擎 + 发布。 */
@@ -89,10 +97,12 @@ object AccountRenewal {
             }
         }
 
-        override fun save(accountId: String, session: String) {
-            AccountStore.updateSession(app, accountId, session)
-            // 活动会话的发布方只此一处：界面/缓存/单飞都从 SessionRepository 读同一份
-            SessionRepository.onSessionUpdated(app, accountId)
+        override fun save(accountId: String, session: String, expectedToken: String): Boolean {
+            val written = AccountStore.updateSession(app, accountId, session, expectedToken)
+            // 活动会话的发布方只此一处：界面/缓存/单飞都从 SessionRepository 读同一份。
+            // 没写进去就不发布 —— 表里的变化是别人做的，那个人自己会发布。
+            if (written) SessionRepository.onSessionUpdated(app, accountId)
+            return written
         }
     }
 
@@ -186,7 +196,17 @@ object AccountRenewal {
             return null
         }
 
-        io.save(account.id, session)
+        if (!io.save(account.id, session, account.token)) {
+            // 写回落空：续期在途时用户重新登录了同一个账号（表里已是另一枚令牌），或账号被删。
+            // 以表里现在那枚为准 —— 绝不把旧令牌链上续出来的令牌盖到刚登录的会话上。
+            val now = io.account(account.id)?.token?.takeIf { it.isNotBlank() && it != account.token }
+            Logger.net(
+                "续期成功但未写回：${account.login}@${account.host} 的会话在途被换过" +
+                    "（表里 tok=${now?.let { AccountChecks.fingerprint(it) } ?: "无"}），以表里为准",
+                "Account",
+            )
+            return now
+        }
         Logger.net(
             "POST /login/oauth/access_token（refresh_token）→ 200，新 tok=${AccountChecks.fingerprint(token)}" +
                 "（旧 tok=${AccountChecks.fingerprint(account.token)}）",

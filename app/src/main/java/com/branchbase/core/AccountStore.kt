@@ -176,7 +176,17 @@ object AccountStore {
      * `lastCheck` 与 `status`：token 若真失效，下一次探测/过期扫描自然会纠偏；
      * 只是换了登录方式这种「换了一枚 token」的情形由 [AccountChecks.isStale] 的时间窗口兜住。
      *
-     * @return 新账号（写入失败返回 null）
+     * ## [baseToken]：这份会话是「刚拿到手的」还是「手里的一份快照」
+     *
+     * 登录 / 重新授权拿到的会话是**权威**的（[baseToken] 传 null）：表里是什么都该被它覆盖。
+     * 而启动恢复时 `persistAccount` 手里那份是**读表那一刻的快照** —— 它在路上（补 `user` 要发一次
+     * `/user`，最多 3 次）时，账号健康检查那一条路可能刚好续期成功并写回了新令牌；快照再写回去
+     * 就把新 access token 连同新 refresh token 一起盖掉，而旧 refresh token 已被消费，
+     * 下一次续期必然失败，用户只能重新登录。所以快照必须带 [baseToken]：
+     * **表里的令牌已经不是它基于的那一枚，就整条不写**（见 [planUpsert] 的 `stale`）。
+     *
+     * @param baseToken 这份会话基于的那枚 access token；null = 权威写入，不做比较
+     * @return 新账号；null = 不登记（login 为空，或快照过时且表里已没有对应记录）
      */
     fun add(
         context: Context,
@@ -186,6 +196,7 @@ object AccountStore {
         avatar: String? = null,
         auth: AuthKind = AuthKind.OAUTH,
         makeCurrent: Boolean = true,
+        baseToken: String? = null,
     ): Account? = synchronized(writeLock) {
         val currentId = prefs(context).getString(KEY_CURRENT, null)
         val planned = planUpsert(
@@ -198,7 +209,10 @@ object AccountStore {
             now = System.currentTimeMillis(),
             makeCurrent = makeCurrent,
             currentId = currentId,
+            baseToken = baseToken,
         ) ?: return null
+        // 过时的快照：一个字节都不写（连 `current_account` 也不动），把表里现在那条原样交回去
+        if (planned.stale) return planned.account
         save(context, planned.accounts)
         val account = planned.account
         // 首次登录取决于 plan；一个账号都没有时（首登）无条件成为当前，否则会「登录成功但没有当前账号」
@@ -213,12 +227,15 @@ object AccountStore {
      *
      * @param added true = **新增了一条**，false = 更新了已有那条
      * @param makeCurrent 这次登录是否应当成为当前账号 —— 见 [planUpsert] 的「刷新态」说明
+     * @param stale true = 这份会话是**过时的快照**（[planUpsert] 的 [baseToken] 与表里对不上）：
+     *   [accounts] 原样返回、一个字节都不改，[account] 是表里现在那条
      */
     data class UpsertPlan(
         val account: Account,
         val accounts: List<Account>,
         val added: Boolean,
         val makeCurrent: Boolean,
+        val stale: Boolean = false,
     )
 
     /**
@@ -239,9 +256,17 @@ object AccountStore {
      * 并且**刷新态下若这次登录命中的是「当前账号那条记录」，一律不切换** ——
      * 否则会出现「我只是重新授权一下，结果被切到另一个账号」这种莫名其妙的行为。
      *
+     * ## [baseToken]：过时快照的闸门
+     *
+     * 非 null 时这次写入是「基于 [baseToken] 这枚令牌做了一件事，现在把结果写回去」。
+     * 表里那条记录**不在了**（并发删号）或**已经是另一枚令牌**（并发续期 / 重新登录），
+     * 就说明这份快照过时了：返回 `stale = true`（或表里没有记录时返回 null），**不写**。
+     * 判据只比 access token：补 `user`、换头像这类字段变化与令牌是否有效无关。
+     *
      * @param makeCurrent 调用方的意图（首登 true / 账号页新增 false）
      * @param currentId 当前账号 id（判断命中记录是不是当前那条）
-     * @return null 表示 login 为空（不登记）
+     * @param baseToken 这份会话基于的那枚 access token；null = 权威写入，不做比较
+     * @return null 表示不登记（login 为空；或带 [baseToken] 的快照过时且表里已没有对应记录）
      */
     fun planUpsert(
         existing: List<Account>,
@@ -253,10 +278,19 @@ object AccountStore {
         now: Long,
         makeCurrent: Boolean = true,
         currentId: String? = null,
+        baseToken: String? = null,
     ): UpsertPlan? {
         if (login.isBlank()) return null
         val all = existing.toMutableList()
         val exist = indexOfSameIdentity(all, login, host, auth)
+        if (baseToken != null) {
+            val current = all.getOrNull(exist)
+            // 表里没有这条记录了（并发删号）：快照不得把账号「复活」—— 与删号复活同族
+            if (current == null) return null
+            if (accessTokenOf(current.session) != baseToken) {
+                return UpsertPlan(account = current, accounts = all, added = false, makeCurrent = false, stale = true)
+            }
+        }
         if (exist >= 0) {
             // 换过令牌就作废旧结论 —— 结论是关于某一枚 token 的，见 [tokenChanged]
             val changed = tokenChanged(all[exist], session)
@@ -396,19 +430,27 @@ object AccountStore {
      *
      * 换过令牌就把上次的检查结论一并作废（[tokenChanged]：续期成功却继续挂
      * 「令牌已失效」是本仓库真机上出现过的误报）。
+     *
+     * @param expectedToken 非 null 时只在这枚令牌**仍是表里那一枚**时才写（比较后写入）：
+     *   续期在途时用户重新登录了同一个账号，写回就会把刚登录的会话换成旧令牌链上续出来的另一枚。
+     *   对不上就整条不写，调用方以表里现在那枚为准。
+     * @return 是否真的写了（账号不存在 / [expectedToken] 对不上 → false）
      */
-    fun updateSession(context: Context, id: String, session: String) = synchronized(writeLock) {
-        val all = accounts(context).toMutableList()
-        val i = all.indexOfFirst { it.id == id }
-        if (i < 0) return
-        val changed = tokenChanged(all[i], session)
-        all[i] = all[i].copy(
-            session = session,
-            status = if (changed) AccountStatus.UNKNOWN else all[i].status,
-            lastCheck = if (changed) 0L else all[i].lastCheck,
-        )
-        save(context, all)
-    }
+    fun updateSession(context: Context, id: String, session: String, expectedToken: String? = null): Boolean =
+        synchronized(writeLock) {
+            val all = accounts(context).toMutableList()
+            val i = all.indexOfFirst { it.id == id }
+            if (i < 0) return false
+            if (expectedToken != null && accessTokenOf(all[i].session) != expectedToken) return false
+            val changed = tokenChanged(all[i], session)
+            all[i] = all[i].copy(
+                session = session,
+                status = if (changed) AccountStatus.UNKNOWN else all[i].status,
+                lastCheck = if (changed) 0L else all[i].lastCheck,
+            )
+            save(context, all)
+            return true
+        }
 
     // ───────────────────────── 会话解析 ─────────────────────────
 

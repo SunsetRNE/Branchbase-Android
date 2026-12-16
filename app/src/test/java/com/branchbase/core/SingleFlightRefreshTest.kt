@@ -76,10 +76,13 @@ class SingleFlightRefreshTest {
             return response(host, refreshToken)
         }
 
-        override fun save(accountId: String, session: String) {
+        override fun save(accountId: String, session: String, expectedToken: String): Boolean {
+            val old = accounts[accountId] ?: return false
+            // 比较后写入：表里已经不是这次续期所基于的那枚令牌（并发重新登录）就不写
+            if (AccountStore.accessTokenOf(old.session) != expectedToken) return false
             saves.incrementAndGet()
-            val old = accounts[accountId] ?: return
             accounts[accountId] = old.copy(session = session)
+            return true
         }
     }
 
@@ -165,6 +168,44 @@ class SingleFlightRefreshTest {
         val io = FakeIo(mutableMapOf())
         assertNull(AccountRenewal.renewWith(io, "sf-missing", "tok-old"))
         assertTrue(io.requests.isEmpty())
+    }
+
+    // ───────────────────────── ④ 写回是「比较后写入」 ─────────────────────────
+    //
+    // 单飞只管得住「续期与续期」之间的并发。续期在途时用户**重新登录**同一个账号是另一回事：
+    // 登录写进去的是一条全新的令牌链，续期结果（来自旧链）再写回去就把它盖掉了。
+
+    @Test
+    fun relogin_during_refresh_wins_and_refresh_result_is_not_written_back() = runBlocking {
+        val accounts = mutableMapOf("sf-g" to account("sf-g", "tok-old", "rt-one"))
+        val io = FakeIo(
+            accounts,
+            // 续期请求在途时用户重新登录了同一个账号：表里换成了登录拿到的那份会话
+            response = { _, _ ->
+                accounts["sf-g"] = account("sf-g", "tok-login", "rt-login")
+                """{"access_token":"tok-new","refresh_token":"rt-new","expires_in":28800}"""
+            },
+        )
+        val result = AccountRenewal.renewWith(io, "sf-g", "tok-old")
+        assertEquals("以表里（重新登录）那枚为准", "tok-login", result)
+        assertEquals("续期结果不得盖掉刚登录的会话", 0, io.saves.get())
+        assertEquals("tok-login", AccountStore.accessTokenOf(io.account("sf-g")!!.session))
+        assertEquals("rt-login", AccountStore.refreshTokenOf(io.account("sf-g")!!.session))
+    }
+
+    @Test
+    fun account_removed_during_refresh_returns_null() = runBlocking {
+        val accounts = mutableMapOf("sf-h" to account("sf-h", "tok-old", "rt-one"))
+        val io = FakeIo(
+            accounts,
+            response = { _, _ ->
+                accounts.remove("sf-h")
+                """{"access_token":"tok-new","refresh_token":"rt-new","expires_in":28800}"""
+            },
+        )
+        assertNull("账号已被删：续期结果无处可写", AccountRenewal.renewWith(io, "sf-h", "tok-old"))
+        assertEquals(0, io.saves.get())
+        assertTrue("不得把删掉的账号写回来", accounts.isEmpty())
     }
 
     /** 续期替换的只有 `token` 段：`user` / `host` 必须原样保留。 */

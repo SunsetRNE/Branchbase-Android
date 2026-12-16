@@ -263,8 +263,11 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 // 顺序不能反：先补全 user、再续期。反过来（或两条并行）时，补全那条拿着
                 // **旧会话**去写账号表，会把刚续到的新令牌连同新 refresh token 一起盖回去 ——
                 // 那正是「续了一次反而再也续不出来」的形状。
+                // 这个顺序只管得住本协程：启动检查（`AccountChecks.checkAll`）在另一条协程里，
+                // 它撞 401 后的续期同样会写账号表。所以恢复用的那份会话按**快照**处理（带 baseToken），
+                // 表里已经换过令牌就不写 —— 见 persistAccount 的注释。
                 // 补全会话里的 user：老会话或 OAuth 直登时缺失 → 首页/个人页/动态页退化为占位
-                persistAccount(active.session)
+                persistAccount(active.session, baseToken = AccountStore.accessTokenOf(active.session))
                 // 静默续期：按账号单飞（与 AccountChecks 的 401 续期共用同一个飞行任务）
                 renewActiveSession(active.accountId)
             }
@@ -810,8 +813,12 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
      *
      * 幂等：会话里已有 `user` 时不发请求，直接登记（OAuth 成功路径在进主界面之前就补过了）。
      * 另外把 login 写入多账号表并设为当前账号，并认领登录前的孤儿任务。
+     *
+     * @param baseToken 非 null = 这份 [session] 是启动恢复时手里的**快照**，不是刚登录拿到的：
+     *   账号表里已经不是它基于的那枚令牌（并发续期 / 重新登录）或记录已被删，就整条不写
+     *   （见 [AccountStore.add]）。登录 / 重新授权走默认的 null —— 那份会话是权威的。
      */
-    private suspend fun persistAccount(session: String, auth: AuthKind = AuthKind.OAUTH) {
+    private suspend fun persistAccount(session: String, auth: AuthKind = AuthKind.OAUTH, baseToken: String? = null) {
         // 整段都是阻塞活（RustBridge / 密文库 / 头像落盘）：旧实现在 viewModelScope（主线程）里跑
         withContext(Dispatchers.IO) {
             val app = getApplication<Application>()
@@ -828,7 +835,13 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             val avatar = runCatching {
                 JSONObject(enriched).optJSONObject("user")?.optNonNullString("avatar_url")?.takeIf { it.isNotBlank() }
             }.getOrNull()
-            AccountStore.add(app, login, enriched, host, avatar, auth = auth)
+            val added = AccountStore.add(app, login, enriched, host, avatar, auth = auth, baseToken = baseToken)
+            if (baseToken != null && added?.session != enriched) {
+                // 快照过时（add 没写：表里已是另一枚令牌，或账号被删）。写回去会把并发续期拿到的新
+                // 令牌连同新 refresh token 盖掉，而旧 refresh token 已被消费 —— 下次续期必然失败。
+                Logger.net("启动恢复：会话快照已过时（账号表已被并发更新或删号），不写回", "Account")
+                return@withContext
+            }
             // 账号表是持久化真源：登记完之后把活动会话重新发布一次（首登会成为当前账号，
             // 「新增账号」流程则保持原来的当前账号）
             SessionRepository.refresh(app)

@@ -178,6 +178,24 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    未动：`core/src/auth/twofactor.rs`（`TwoFactorVerifier` 同样没有调用方，但不在这一条问题里，留给用户裁决）。
    验证：`cargo check --all-targets` 通过；`cargo test auth::` 通过。未做：真机验收（纯删除，无行为变化）。
 
+③ **会话写入改为「比较后写入」，旧快照不再覆盖新令牌**（2026-12-16，versionCode 637，用户裁决「总共 7 条，一个问题，一个提交，批准都修复」）：
+   `versionCode` 636 → 637。
+   为什么：启动恢复那条路 `persistAccount(active.session)` 拿的是**读表那一刻的快照**，写回走 `AccountStore.add` 整条覆盖。
+   它的顺序保证（先补 `user`、再续期）只管得住自己这条协程；`StartupWork` 里的 `AccountChecks.checkAll` 在另一条协程，
+   撞 401 后的续期同样会写账号表。会话缺 `user` 时 `persistAccount` 要先发 `/user`（最多 3 次、退避 1s / 2s），
+   这段窗口里续期一旦先完成，快照再写回去就把新 access token 连同新 refresh token 盖掉 ——
+   而旧 refresh token 已被消费，下一次续期必然失败，用户只能重新登录。
+   改了什么：
+   - `AccountStore.planUpsert` / `add` 新增 `baseToken`：非 null 表示「这份会话是基于这枚令牌做出来的快照」，
+     表里那条记录已不在（并发删号 → 不复活）或令牌已不是它（并发续期 / 重新登录 → `stale`，一个字节都不写、也不夺当前账号）；
+     登录 / 重新授权不传，权威写入。
+   - `AccountStore.updateSession` 新增 `expectedToken` 并返回是否写入；`AccountRenewal` 的写回带上它，
+     落空时以表里现在那枚为准（续期在途时用户重新登录了同一个账号，登录那条链胜出）。
+   - `LoginViewModel` 启动恢复按快照传 `baseToken`，过时则记一行日志、不写回。
+   钉子：`AccountRenewalTest` 补 4 例（快照一致照写 / 令牌被换掉整条不写 / 账号被删不复活 / 权威写入照写）；
+   `SingleFlightRefreshTest` 补 2 例（续期在途重新登录 → 不写回、以登录那枚为准；续期在途删号 → 返回 null）。
+   验证：`:app:testStandardDebugUnitTest` 1816 条 0 失败 1 skipped。未做：真机验收。
+
 ### 2.2.7
 
 测试版：文件页加视图轨道（Markdown / 代码 / 纯文本）—— 引入「预览」态（versionCode 601 起）。
@@ -4220,7 +4238,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：636 → 424）
+## 三、`versionCode` 流水（当前：637 → 424）
+
+- **637**：**会话写入改为比较后写入，旧快照不再覆盖新令牌** —— 启动恢复写回的是读表那一刻的快照，而账号健康检查的续期在另一条协程里；快照基于的令牌已被换掉或账号已删时整条不写（`planUpsert` 的 `baseToken` / `updateSession` 的 `expectedToken`），续期在途时重新登录以登录那条链为准。**只 +1**：不动 `versionName`。见 §二 2.2.8 ③。
 
 - **636**：**删除失效的令牌校验死代码** —— `TokenStore::validate` 与 `AuthManager` 全仓无调用方，且前者打的是 `github.com/user`（网页而非 API），任何令牌都会被判成有效；整段删除，`auth/` 只留 `oauth` 与 `twofactor`。**只 +1**：不动 `versionName`。见 §二 2.2.8 ②。
 
