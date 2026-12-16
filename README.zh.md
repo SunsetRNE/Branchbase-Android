@@ -14,6 +14,26 @@
   （[群链接](https://qun.qq.com/universal-share/share?ac=1&authKey=pvJE5SaHMaTeBU%2BNqt2VJBfeAGY0eLg%2BGHUTz2TDjsxe0aeS3L32m6Cg0NEnMCmg&busi_data=eyJncm91cENvZGUiOiI3OTA3MzUwNDAiLCJ0b2tlbiI6ImN4bGZ6WnBiUHVRZ0JOWFlmTVloV1R6S1o3NnIyV212RExzeTdtdUs4TVdqamVaNjR0V2xDRGJvNkI1N1RvV3ciLCJ1aW4iOiIxNTM5MDA3NDYwIn0%3D&data=U0Umjl8BD3SwVhcezyilAhDNcA1MUL3HSJAq3dI4hCfZywecQmAbK4yqvgp-3FkggT-Sq4hqJivTho3p4TrhEQ&svctype=4&tempid=h5_group_info)
   里的 `authKey` 会过期，过期后按**群号搜索**加入即可）
 
+## ⚠️ 先看这一条：正式版 v2.3.0 带着一大批测试性功能
+
+v2.3.0（2026-12-16）把 2.2.1–2.2.8 这条测试线一次收成了正式版，**这一批新功能都还带着测试性质**。
+其中这些**只过了自动化测试，没有在真机上验过**：
+
+- 账号令牌的校验与续期链路（整条重做）
+- 拉取仓库时点「取消」不再卡死（修复）
+- 更新通知、重大事件推送
+- Shizuku / Stellar 静默安装
+
+文件页的三段视图（Markdown 预览 / 代码 / 纯文本）与语法高亮、应用内更新等其余 2.2.x 新功能，也只做了部分真机走查。
+8 种非中英文界面文案是机器翻译初稿（语料在 [SunsetRNE/Branchbase-i18n](https://github.com/SunsetRNE/Branchbase-i18n)，母语者校对欢迎）。
+
+**为什么这样发**：这个项目只有一个人在做，机型与系统版本的组合太多，**没法及时测试和修改**；
+而且开发者对自己的 App 容易「自适应」—— 天天用，习惯了就看不出问题。
+所以这些问题多半不是我们自己发现的，而是要靠**你的反馈**：
+
+- 哪里不对、哪句话读着别扭、哪个页面卡住了，请[提 Issue](https://github.com/SunsetRNE/Branchbase-Android/issues)
+  （附机型、系统版本、复现步骤与截图；**设置 → 日志 → 导出**的 zip 最有用）。
+
 ## 📥 下载与安装
 
 | 通道 | 包名 | 签名 | 从哪拿 |

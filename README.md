@@ -17,6 +17,30 @@
 > Chinese, maintained first, and wins whenever the two differ. This page is a compact
 > showcase for external readers; it intentionally does not duplicate the specs.
 
+## ⚠️ Read this first: v2.3.0 ships a large batch of experimental features
+
+v2.3.0 (2026-12-16) promotes the whole 2.2.1–2.2.8 test line to stable in one go, and **every
+feature in that batch is still experimental**. The following have **only passed automated tests —
+they have not been verified on real devices**:
+
+- The reworked account-token validation and renewal chain
+- The fix for "cancelling a clone used to hang"
+- Update notifications and major-event push notifications
+- Silent install via Shizuku / Stellar
+
+The file page's three view modes (Markdown preview / code / plain text) with syntax highlighting,
+in-app updates and the other 2.2.x features have only had partial on-device walkthroughs.
+The eight non-Chinese/non-English UI languages are machine-translated drafts
+(corpus: [SunsetRNE/Branchbase-i18n](https://github.com/SunsetRNE/Branchbase-i18n); native-speaker review welcome).
+
+**Why it ships this way:** the project has a single maintainer. There are too many device and OS
+combinations to test in time, and the developer easily adapts to problems in their own app — after
+using it every day, you stop noticing them. So most of these will be found by you, not by us:
+
+- If something looks wrong, reads awkwardly or hangs, please
+  [open an issue](https://github.com/SunsetRNE/Branchbase-Android/issues) with your device model,
+  OS version, steps to reproduce and a screenshot (the zip from **Settings → Logs → Export** helps most).
+
 ## Download
 
 | Channel | Package | Signing | Where |
