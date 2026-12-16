@@ -803,11 +803,11 @@ private fun AccountBadge(text: String, role: TintRole) {
     }
 }
 
-/** 检查时间徽章的语义色：跟着账号结论走（正常=绿 / 要留意=橙 / 已失效=红 / 未查=灰）。 */
+/** 检查时间徽章的语义色：跟着账号结论走（正常=绿 / 要留意=橙 / 已失效·封禁·权限不足=红 / 未查=灰）。 */
 private fun statusBadgeRole(s: AccountStatus): TintRole = when (s) {
     AccountStatus.OK -> TintRole.SUCCESS
     AccountStatus.LIMITED, AccountStatus.UNREACHABLE -> TintRole.WARNING
-    AccountStatus.INVALID, AccountStatus.SUSPENDED -> TintRole.DANGER
+    AccountStatus.INVALID, AccountStatus.SUSPENDED, AccountStatus.FORBIDDEN -> TintRole.DANGER
     else -> TintRole.NEUTRAL_SUBTLE
 }
 
@@ -876,7 +876,7 @@ private fun DrawerActionRow(
 private fun statusFill(s: AccountStatus): Color? = when (s) {
     AccountStatus.OK -> Primer.SuccessSurface
     AccountStatus.LIMITED, AccountStatus.UNREACHABLE -> Primer.WarningSurface
-    AccountStatus.INVALID, AccountStatus.SUSPENDED -> Primer.DangerSurface
+    AccountStatus.INVALID, AccountStatus.SUSPENDED, AccountStatus.FORBIDDEN -> Primer.DangerSurface
     else -> null
 }
 
@@ -890,13 +890,14 @@ private fun statusFill(s: AccountStatus): Color? = when (s) {
 private fun statusText(s: AccountStatus): Color = when (s) {
     AccountStatus.OK -> Primer.SuccessTextStrong
     AccountStatus.LIMITED, AccountStatus.UNREACHABLE -> Primer.WarningTextStrong
-    AccountStatus.INVALID, AccountStatus.SUSPENDED -> Primer.DangerText
+    AccountStatus.INVALID, AccountStatus.SUSPENDED, AccountStatus.FORBIDDEN -> Primer.DangerText
     else -> Primer.TextTertiary
 }
 
-/** 多账号时页头徽标的结论：最坏的那个说了算（失效 > 限流/连不上 > 全正常 > 未知）。 */
+/** 多账号时页头徽标的结论：最坏的那个说了算（失效 > 权限不足 > 限流/连不上 > 全正常 > 未知）。 */
 private fun summarize(accounts: List<Account>): AccountStatus = when {
     accounts.any { it.status == AccountStatus.INVALID || it.status == AccountStatus.SUSPENDED } -> AccountStatus.INVALID
+    accounts.any { it.status == AccountStatus.FORBIDDEN } -> AccountStatus.FORBIDDEN
     accounts.any { it.status == AccountStatus.LIMITED } -> AccountStatus.LIMITED
     accounts.any { it.status == AccountStatus.UNREACHABLE } -> AccountStatus.UNREACHABLE
     accounts.isNotEmpty() && accounts.all { it.status == AccountStatus.OK } -> AccountStatus.OK

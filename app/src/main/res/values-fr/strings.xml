@@ -1817,6 +1817,7 @@
     <string name="account_status_ok">Normal</string>
     <string name="account_status_token_invalid">Jeton expiré</string>
     <string name="account_status_suspended">Compte suspendu</string>
+    <string name="account_status_forbidden">Autorisations insuffisantes</string>
     <string name="account_status_rate_limited">Limite de débit atteinte</string>
     <string name="account_status_unreachable">Inaccessible</string>
     <string name="auth_kind_oauth">Autorisation OAuth</string>

@@ -1896,6 +1896,7 @@
     <string name="account_status_ok">正常</string>
     <string name="account_status_token_invalid">令牌已失效</string>
     <string name="account_status_suspended">账号已被封禁</string>
+    <string name="account_status_forbidden">权限不足</string>
     <string name="account_status_rate_limited">触发限流</string>
     <string name="account_status_unreachable">无法连接</string>
     <string name="auth_kind_oauth">OAuth 授权</string>

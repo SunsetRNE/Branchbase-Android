@@ -11,7 +11,8 @@ import org.json.JSONObject
  *
  * 判定来源见 [AccountStore.checkStatusFromResponse]：
  * - [OK] 200；[INVALID] 401；[SUSPENDED] 403 且含 suspended；
- * - [LIMITED] 403/429 且含 rate limit；[UNREACHABLE] 网络异常（保留上一次结果）。
+ * - [FORBIDDEN] 403（其余：缺 scope / 细粒度密钥没给权限 / SAML 强制）；[LIMITED] 403/429 且含 rate limit；
+ * - [UNREACHABLE] 网络异常（保留上一次结果）。
  */
 enum class AccountStatus(
     @StringRes val labelRes: Int,
@@ -22,6 +23,14 @@ enum class AccountStatus(
     OK(R.string.account_status_ok, "正常"),
     INVALID(R.string.account_status_token_invalid, "令牌已失效"),
     SUSPENDED(R.string.account_status_suspended, "账号已被封禁"),
+
+    /**
+     * 令牌没问题、但**这个动作没权限**（GitHub 回 403）。
+     *
+     * 与 [INVALID] 必须分开：令牌过期 / 被吊销一律是 401；403 是缺 scope、细粒度密钥没给权限、
+     * 组织 SAML 强制这类「重新登录也未必有用」的事 —— 把它说成「令牌已失效」，用户会去反复重登。
+     */
+    FORBIDDEN(R.string.account_status_forbidden, "权限不足"),
     LIMITED(R.string.account_status_rate_limited, "触发限流"),
     UNREACHABLE(R.string.account_status_unreachable, "无法连接"),
 }
@@ -551,7 +560,9 @@ object AccountStore {
         httpCode == 401 -> if (looksLikeGitHub(body)) AccountStatus.INVALID else AccountStatus.UNREACHABLE
         body.contains("suspended", ignoreCase = true) -> AccountStatus.SUSPENDED
         body.contains("rate limit", ignoreCase = true) -> AccountStatus.LIMITED
-        httpCode == 403 -> if (looksLikeGitHub(body)) AccountStatus.INVALID else AccountStatus.UNREACHABLE
+        // 403 是**权限**问题，不是令牌问题：令牌过期 / 被吊销一律回 401。缺 scope、细粒度密钥没给
+        // 权限、SAML 强制都落这里 —— 重新登录未必有用，要去补权限（2.2.8 / 641）。
+        httpCode == 403 -> if (looksLikeGitHub(body)) AccountStatus.FORBIDDEN else AccountStatus.UNREACHABLE
         httpCode == 429 -> AccountStatus.LIMITED
         else -> AccountStatus.UNREACHABLE
     }

@@ -246,6 +246,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    钉子：`AuthGateTest` 补 1 例源码钉子（闸门里至少两处记、任何包装都不得自己记）。
    验证：`:app:testStandardDebugUnitTest` 1845 条 0 失败 1 skipped。未做：真机验收。
 
+⑦ **403 不再算「令牌已失效」，新增「权限不足」状态**（2026-12-16，versionCode 641，用户裁决「总共 7 条，一个问题，一个提交，批准都修复」）：
+   `versionCode` 640 → 641。
+   为什么：`checkStatusFromResponse` 把 GitHub 形状的 403 一律判成「令牌已失效」。但令牌过期 / 被吊销一律回 401；
+   403 是缺 scope、细粒度密钥没给权限、组织 SAML 强制这类「重新登录也未必有用」的事 —— 账号页挂着「令牌已失效」，
+   用户会去反复重登，而真正该做的是补权限。两种问题的出路完全不同，结论却写成同一个。
+   改了什么：
+   - `AccountStatus` 新增 `FORBIDDEN`（权限不足）；`checkStatusFromResponse` 里 403（除封禁 / 限流文案外）判 `FORBIDDEN`，401 才是 `INVALID`。
+   - 账号健康检查：`FORBIDDEN` 进「重结论」集合（照样换端点复核一次）；续期与交叉验证仍只对 `INVALID` —— 续期换不出权限。
+   - 账号页：三处语义色与页头汇总同步（权限不足按红色档；汇总顺序 失效 > 权限不足 > 限流 > 连不上）。
+   - 文案：`account_status_forbidden`，10 份语言（非中英文为机器草稿，待校对）。
+   钉子：`AccountStatusTest` 的 403 用例改为断言 `FORBIDDEN`，并补 SAML 与引擎稳定码两种写法。
+   验证：`:app:testStandardDebugUnitTest` 1845 条 0 失败 1 skipped；`check-i18n.py --min-coverage 100` 通过。未做：真机验收。
+
 ### 2.2.7
 
 测试版：文件页加视图轨道（Markdown / 代码 / 纯文本）—— 引入「预览」态（versionCode 601 起）。
@@ -4288,7 +4301,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：640 → 424）
+## 三、`versionCode` 流水（当前：641 → 424）
+
+- **641**：**403 不再算「令牌已失效」，新增「权限不足」状态** —— 令牌过期 / 吊销一律回 401，403 是缺 scope / 细粒度密钥没给权限 / SAML 强制，重新登录未必有用；`AccountStatus` 新增 `FORBIDDEN`，账号健康检查与账号页同步，10 份语言文案。**只 +1**：不动 `versionName`。见 §二 2.2.8 ⑦。
 
 - **640**：**成功证据改在闸门里记** —— `ApiEvidence` 此前只有 `getJson` / `getJsonWithMeta` 两个入口记，几十个具名导出都不记，账号健康检查的交叉验证常拿不到证据；改由 `RustBridge.api()` 统一记每次尝试实际用的令牌。**只 +1**：不动 `versionName`。见 §二 2.2.8 ⑥。
 

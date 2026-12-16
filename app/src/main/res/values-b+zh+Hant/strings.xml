@@ -1777,6 +1777,7 @@
     <string name="account_status_ok">正常</string>
     <string name="account_status_token_invalid">令牌已失效</string>
     <string name="account_status_suspended">帳號已被封禁</string>
+    <string name="account_status_forbidden">權限不足</string>
     <string name="account_status_rate_limited">觸發限流</string>
     <string name="account_status_unreachable">無法連線</string>
     <string name="auth_kind_oauth">OAuth 授權</string>

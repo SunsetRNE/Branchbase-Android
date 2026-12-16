@@ -37,8 +37,15 @@ class AccountStatusTest {
     }
 
     @Test
-    fun `GitHub 形状的 403 也算失效_但只在像 GitHub 时`() {
-        assertEquals(AccountStatus.INVALID, AccountStore.statusFromResponse(gh403))
+    fun `GitHub 形状的 403 是权限不足_不是令牌失效`() {
+        // 令牌过期 / 被吊销一律回 401；403 是缺 scope、细粒度密钥没给权限、SAML 强制 ——
+        // 重新登录未必有用，说成「令牌已失效」会让人去反复重登（2.2.8 / 641）
+        assertEquals(AccountStatus.FORBIDDEN, AccountStore.statusFromResponse(gh403))
+        val saml = """ERROR: HTTP 403 Forbidden: {"message":"Resource protected by organization SAML enforcement.","documentation_url":"…"}"""
+        assertEquals(AccountStatus.FORBIDDEN, AccountStore.statusFromResponse(saml))
+        // 引擎现在的稳定码写法
+        val coded = """ERROR:HTTP_403:未知错误: HTTP 403: {"message":"Resource not accessible by integration","documentation_url":"…"}"""
+        assertEquals(AccountStatus.FORBIDDEN, AccountStore.statusFromResponse(coded))
     }
 
     @Test

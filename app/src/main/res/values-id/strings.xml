@@ -1777,6 +1777,7 @@
     <string name="account_status_ok">Normal</string>
     <string name="account_status_token_invalid">Token kedaluwarsa</string>
     <string name="account_status_suspended">Akun ditangguhkan</string>
+    <string name="account_status_forbidden">Izin tidak mencukupi</string>
     <string name="account_status_rate_limited">Kena rate limit</string>
     <string name="account_status_unreachable">Tidak dapat dijangkau</string>
     <string name="auth_kind_oauth">Otorisasi OAuth</string>

@@ -1777,6 +1777,7 @@
     <string name="account_status_ok">정상</string>
     <string name="account_status_token_invalid">토큰 만료됨</string>
     <string name="account_status_suspended">계정이 정지되었습니다</string>
+    <string name="account_status_forbidden">권한 부족</string>
     <string name="account_status_rate_limited">요청 한도 초과</string>
     <string name="account_status_unreachable">연결할 수 없음</string>
     <string name="auth_kind_oauth">OAuth 인증</string>

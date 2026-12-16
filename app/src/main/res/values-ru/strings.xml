@@ -1837,6 +1837,7 @@
     <string name="account_status_ok">В порядке</string>
     <string name="account_status_token_invalid">Токен истёк</string>
     <string name="account_status_suspended">Аккаунт заблокирован</string>
+    <string name="account_status_forbidden">Недостаточно прав</string>
     <string name="account_status_rate_limited">Превышен лимит запросов</string>
     <string name="account_status_unreachable">Недоступен</string>
     <string name="auth_kind_oauth">OAuth</string>

@@ -14,9 +14,11 @@ import kotlinx.coroutines.withContext
  * 账号健康检查。
  *
  * 判定走 `GET /user`：401 → 令牌失效；403 且响应体含 `suspended` → 账号被封禁；
- * 403/429 且含 `rate limit` → 触发限流；网络异常 → 无法连接（保留上一次结果）。
+ * 403/429 且含 `rate limit` → 触发限流；其余 GitHub 形状的 403 → 权限不足（令牌没问题、这个动作没权限）；
+ * 网络异常 → 无法连接（保留上一次结果）。
  * **401/403 还要求响应「像 GitHub 的」**（见 `AccountStore.looksLikeGitHub`）：代理 / 门户 /
  * 加速网关回话时判「无法连接」，不能写成「令牌已失效」。
+ * 403 不触发续期：续期换不出权限，只有 401（令牌过期 / 被吊销）才值得换一枚。
  *
  * ## 三条防误判（1.0.61 补，起因是真机日志）
  *
@@ -57,10 +59,11 @@ import kotlinx.coroutines.withContext
  */
 object AccountChecks {
 
-    /** 「重结论」：这几个状态必须复核 + 交叉验证之后才能写回。 */
+    /** 「重结论」：这几个状态必须换一个端点复核之后才能写回。 */
     private val HEAVY_STATUSES = setOf(
         AccountStatus.INVALID,
         AccountStatus.SUSPENDED,
+        AccountStatus.FORBIDDEN,
         AccountStatus.LIMITED,
     )
 

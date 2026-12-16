@@ -1877,6 +1877,7 @@
     <string name="account_status_ok">سليم</string>
     <string name="account_status_token_invalid">انتهت صلاحية الرمز</string>
     <string name="account_status_suspended">الحساب موقوف</string>
+    <string name="account_status_forbidden">صلاحيات غير كافية</string>
     <string name="account_status_rate_limited">تم تجاوز حد الطلبات</string>
     <string name="account_status_unreachable">يتعذّر الاتصال</string>
     <string name="auth_kind_oauth">تفويض OAuth</string>

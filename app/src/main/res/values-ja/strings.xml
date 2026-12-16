@@ -1777,6 +1777,7 @@
     <string name="account_status_ok">正常</string>
     <string name="account_status_token_invalid">Token が無効です</string>
     <string name="account_status_suspended">アカウントが停止されています</string>
+    <string name="account_status_forbidden">権限が不足しています</string>
     <string name="account_status_rate_limited">レート制限中</string>
     <string name="account_status_unreachable">接続できません</string>
     <string name="auth_kind_oauth">OAuth 認可</string>
