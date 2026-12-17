@@ -1314,7 +1314,7 @@
     <string name="label_translation_only">Traduction uniquement</string>
     <string name="label_translate_this_page">Traduire cette page</string>
     <string name="action_clear_page_translations">Vider les traductions de cette page</string>
-    <string name="note_page_translation_off">La traduction de cette page est désactivée, pour cette visite uniquement — elle revient à la réouverture de la page. Pour la réactiver : l\'interrupteur de traduction de la barre latérale, ou Paramètres → Traduction immersive → Interrupteur principal de la traduction immersive</string>
+    <string name="note_page_translation_off">Traduction de cette page désactivée (cette fois seulement)</string>
     <string name="state_translation_failed">Échec de la traduction</string>
     <string name="action_translate_all">Tout traduire</string>
     <string name="state_paused">En pause</string>

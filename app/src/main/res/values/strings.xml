@@ -1350,7 +1350,7 @@
     <string name="label_translation_only">仅译文</string>
     <string name="label_translate_this_page">本页翻译</string>
     <string name="action_clear_page_translations">清空本页译文</string>
-    <string name="note_page_translation_off">已关闭本页翻译，仅本次有效，重开会恢复；重新开启：侧边工作栏的翻译开关，或设置 → 沉浸式翻译 → 沉浸式翻译总开关</string>
+    <string name="note_page_translation_off">已关闭本页翻译，仅本次有效</string>
     <string name="state_translation_failed">翻译失败</string>
     <string name="action_translate_all">翻译全文</string>
     <string name="state_paused">已暂停</string>

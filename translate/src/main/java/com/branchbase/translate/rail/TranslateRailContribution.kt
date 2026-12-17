@@ -115,8 +115,8 @@ fun TranslateRailContribution(
                         onCommand(TranslatePageCommands.ON, "")
                     } else {
                         onCommand(TranslatePageCommands.OFF, "")
-                        // 关掉之后条目只是置灰、宿主仍在场：告诉用户「怎么再开回来」
-                        // （设置里只有一个入口，侧栏里这枚开关是第二个）。
+                        // 关掉之后条目只是置灰、宿主仍在场：提示这次关掉只管这一次（重开页面会恢复）。
+                        // 666 起提示只留这一句 —— 真机反馈原来那句带指路的长文案不适合短提示。
                         Toast.makeText(context, offNote, Toast.LENGTH_LONG).show()
                     }
                 },
