@@ -23,6 +23,7 @@ import com.branchbase.messages.MessageShell
 import com.branchbase.downloader.DownloaderConfig
 import com.branchbase.downloader.DownloaderRuntime
 import com.branchbase.downloader.VendorIslandExtensions
+import com.branchbase.translate.AppTranslatePrefs
 import com.branchbase.translate.TranslateRuntime
 import com.branchbase.translate.allTranslateBackends
 import com.branchbase.translate.TranslateSecretStore
@@ -124,6 +125,9 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
         // 缓存落 filesDir。引擎拿到的是「取设置的函数」而不是设置快照 ——
         // 用户在设置页改 Key / 换后端之后，下一页就生效，不需要重启 App。
         // API Key 走密文库（:translate 只定义接口，不依赖 AndroidKeyStore 实现）
+        // 其余设置键走 `ui_settings.xml`：模块原先自带旧文件名，壳 417 迁移后每次启动清旧键，
+        // 两边各认一个文件，升级后设置回默认、改动也在下次启动被清掉（见 AppTranslatePrefs）
+        TranslateSettings.installPrefs(AppTranslatePrefs)
         TranslateSettings.installSecretStore(object : TranslateSecretStore {
             override fun read(context: android.content.Context): String? =
                 CredentialVault.get(context, CredentialVault.ID_TRANSLATE_KEY)

@@ -31,7 +31,8 @@ plugins {
  * - 纯逻辑（无 Android 依赖，可 JVM 单测）：语言模型 / 判定引擎（要不要翻、翻哪一部分）/
  *   文本原语 / 分片 / 占位符保护 / LRU 与磁盘缓存 / 重试调度器 / 门面 Translator /
  *   侧栏组件段的声明纯函数（`translateRailComponentIds`）；
- * - Android 适配：SharedPreferences 设置、assets 页面脚本装载、WebView JS 桥；
+ * - Android 适配：设置读写（经注入的 `TranslatePrefs` 端口，模块不自带首选项文件）、
+ *   assets 页面脚本装载、WebView JS 桥；
  * - 界面（Compose）：`rail/` 下的段内容与文案键（**不碰 `R`**、不 import 任何 `:app` 类型）。
  *
  * 单测仍是纯 JVM：Compose 类只在被引用时加载，现有 172 条用例与新增的声明纯函数用例都不需要设备。

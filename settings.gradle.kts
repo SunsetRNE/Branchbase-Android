@@ -37,8 +37,9 @@ include(":editor")
 // ① 段「本页翻译」开关）也住在这里（`rail/` 包），依赖方向仍是单向
 // `:app → :translate → :ui-kit → :theme-api`；模块不建 res、不碰 R，文案由壳经
 // `LocalTranslateRailStrings` 注入。
-// 移除步骤：删本目录 + 本行 include + :app 的依赖与 `TranslateRuntime.install` 一行 +
-// :app 根层那两处 provide（`LocalTranslateRailStrings` / 侧栏宿主里的段内容调用）。
+// 移除步骤：删本目录 + 本行 include + :app 的依赖与三处接线（`TranslateRuntime.install`、
+// `TranslateSettings.installSecretStore` / `installPrefs`）+ `:app` 根层那两处 provide
+// （`LocalTranslateRailStrings` / 侧栏宿主里的段内容调用）。
 include(":translate")
 
 // 端侧机器翻译引擎（ONNX Runtime + opus-mt，int8）：只被 `:app` 的 `onnx` flavor 依赖

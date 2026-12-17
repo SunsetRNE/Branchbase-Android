@@ -3,6 +3,7 @@ package com.branchbase.translate
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 沉浸式翻译的用户设置。
@@ -200,7 +201,71 @@ private object PlainTextSecretStore : TranslateSecretStore {
 }
 
 /**
- * 设置的读写（SharedPreferences，与全局其它开关同用 `branchbase` 这份）。
+ * 设置（API Key 以外的全部键）的落盘策略。
+ *
+ * ## 为什么要有这个端口
+ *
+ * 模块原先自带一份首选项文件名（旧的 `branchbase`）并直接读写它，而壳在 versionCode 417
+ * 把设置迁到 `ui_settings.xml` 之后，每次启动都会清掉旧文件里的这些键 —— 两边各认一个文件，
+ * 结果是升级后翻译设置回默认、之后的改动也在下次启动被清掉。
+ *
+ * 现在模块**不认识任何首选项文件**：读写都经这个端口，由 `:app` 在启动时注入
+ * （`TranslateSettings.installPrefs`，壳的实现落到 `ui_settings.xml`）。
+ * API Key 另走 [TranslateSecretStore]。接口放在 :translate 侧，是为了保持
+ * 「模块不引用任何 App 类型、不读设置」的依赖方向。
+ */
+interface TranslatePrefs {
+    fun getBoolean(context: Context, key: String, default: Boolean): Boolean
+    fun getString(context: Context, key: String, default: String?): String?
+    fun edit(context: Context): Editor
+
+    /** 批量写（`SharedPreferences.Editor` 的子集：一次 [apply] 落一批）。 */
+    interface Editor {
+        fun putBoolean(key: String, value: Boolean): Editor
+        fun putString(key: String, value: String): Editor
+        fun remove(key: String): Editor
+        fun apply()
+    }
+}
+
+/**
+ * 未注入时的兜底：只在进程内有效、**不落盘**（单测 / 预览）。
+ *
+ * 刻意不是一个「默认文件」：这次的缺陷正是「模块自带一份壳不知道的文件名」，
+ * 兜底再自带一份，等于把同一个坑留给下一个 edition。
+ */
+private object InMemoryPrefs : TranslatePrefs {
+    private val values = ConcurrentHashMap<String, Any>()
+
+    override fun getBoolean(context: Context, key: String, default: Boolean): Boolean =
+        values[key] as? Boolean ?: default
+
+    override fun getString(context: Context, key: String, default: String?): String? =
+        values[key] as? String ?: default
+
+    override fun edit(context: Context): TranslatePrefs.Editor = Editor()
+
+    private class Editor : TranslatePrefs.Editor {
+        private val pending = LinkedHashMap<String, Any?>()
+        override fun putBoolean(key: String, value: Boolean): TranslatePrefs.Editor = apply { pending[key] = value }
+        override fun putString(key: String, value: String): TranslatePrefs.Editor = apply { pending[key] = value }
+        override fun remove(key: String): TranslatePrefs.Editor = apply { pending[key] = null }
+        override fun apply() {
+            pending.forEach { (key, value) -> if (value == null) values.remove(key) else values[key] = value }
+        }
+    }
+}
+
+/**
+ * 设置的读写（API Key 以外的全部键）。
+ *
+ * ## 落盘走注入的端口
+ *
+ * 模块**不认识任何首选项文件**：读写都经 [TranslatePrefs]，由 `:app` 在启动时注入
+ * （[installPrefs]，壳的实现落到 `ui_settings.xml`）；API Key 另走 [TranslateSecretStore]。
+ * 为什么不让模块自己开文件，见 [TranslatePrefs]。
+ *
+ * ## 为什么读接口带进程内缓存
  *
  * ## 为什么读接口带进程内缓存
  *
@@ -211,7 +276,6 @@ private object PlainTextSecretStore : TranslateSecretStore {
  */
 object TranslateSettings {
 
-    private const val PREFS = "branchbase"
     private const val KEY_ENABLED = "translate.enabled"
     private const val KEY_TARGET = "translate.target"
     private const val KEY_DUAL = "translate.dual"
@@ -253,6 +317,23 @@ object TranslateSettings {
         cached = null
     }
 
+    /**
+     * 设置的落盘实现。`:app` 启动时注入（`AppPrefs` → `ui_settings.xml`）；
+     * 未注入时走进程内兜底（[InMemoryPrefs]），不落盘。
+     *
+     * `@Volatile`：设置页写、翻译线程读，替换发生在启动阶段，之后不再变。
+     */
+    @Volatile
+    var prefs: TranslatePrefs = InMemoryPrefs
+
+        private set
+
+    /** 注入落盘实现并清掉进程内配置缓存（与 [installSecretStore] 同一口径）。 */
+    fun installPrefs(store: TranslatePrefs) {
+        prefs = store
+        cached = null
+    }
+
     @Volatile
     private var cached: TranslateConfig? = null
 
@@ -260,29 +341,29 @@ object TranslateSettings {
         cached ?: load(context).also { cached = it }
 
     private fun load(context: Context): TranslateConfig {
-        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val p = prefs
         return TranslateConfig(
-            enabled = p.getBoolean(KEY_ENABLED, false),
-            target = p.getString(KEY_TARGET, LANG_ZH) ?: LANG_ZH,
-            dual = p.getBoolean(KEY_DUAL, true),
-            style = p.getString(KEY_STYLE, TranslateConfig.STYLE_CARD)
+            enabled = p.getBoolean(context, KEY_ENABLED, false),
+            target = p.getString(context, KEY_TARGET, LANG_ZH) ?: LANG_ZH,
+            dual = p.getBoolean(context, KEY_DUAL, true),
+            style = p.getString(context, KEY_STYLE, TranslateConfig.STYLE_CARD)
                 ?.takeIf { it in TranslateConfig.STYLES } ?: TranslateConfig.STYLE_CARD,
-            persist = p.getBoolean(KEY_PERSIST, true),
-            protect = p.getBoolean(KEY_PROTECT, true),
+            persist = p.getBoolean(context, KEY_PERSIST, true),
+            protect = p.getBoolean(context, KEY_PROTECT, true),
             // 落盘码**原样读**（B2）：本地后端的码（onnx / mlkit）不能在这里被 byCode 折成 MyMemory，
             // 否则注册表永远选不到它。「未知码回落 MyMemory」由 TranslateBackends.resolve 负责。
-            provider = p.getString(KEY_PROVIDER, null)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+            provider = p.getString(context, KEY_PROVIDER, null)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
                 ?: TranslateProvider.MYMEMORY.code,
             apiKey = secretStore.read(context).orEmpty(),
-            model = p.getString(KEY_MODEL, "") ?: "",
+            model = p.getString(context, KEY_MODEL, "") ?: "",
             baseUrl = migrateLegacyBaseUrl(
-                rawProtocol = p.getString(KEY_PROTOCOL, null),
-                baseUrl = p.getString(KEY_BASE_URL, "") ?: "",
+                rawProtocol = p.getString(context, KEY_PROTOCOL, null),
+                baseUrl = p.getString(context, KEY_BASE_URL, "") ?: "",
             ),
-            protocol = TranslateProtocol.byCode(p.getString(KEY_PROTOCOL, null)).code,
-            thinking = TranslateThinking.byCode(p.getString(KEY_THINKING, null)).code,
-            thinkingCustom = p.getString(KEY_THINKING_CUSTOM, "") ?: "",
-            matchPolicy = PageRules.matchPolicyOf(p.getString(KEY_MATCH_POLICY, null)),
+            protocol = TranslateProtocol.byCode(p.getString(context, KEY_PROTOCOL, null)).code,
+            thinking = TranslateThinking.byCode(p.getString(context, KEY_THINKING, null)).code,
+            thinkingCustom = p.getString(context, KEY_THINKING_CUSTOM, "") ?: "",
+            matchPolicy = PageRules.matchPolicyOf(p.getString(context, KEY_MATCH_POLICY, null)),
         )
     }
 
@@ -342,8 +423,7 @@ object TranslateSettings {
 
     /** 保存思维深度档位与自定义值（认不出来的档位回落到关）。 */
     fun setThinking(context: Context, level: String, custom: String) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs.edit()
+        prefs.edit(context)
             .putString(KEY_THINKING, TranslateThinking.byCode(level).code)
             .putString(KEY_THINKING_CUSTOM, custom.trim())
             .apply()
@@ -357,14 +437,12 @@ object TranslateSettings {
      * 只由**显式探测**写入 —— 真实翻译的「去掉字段重试」是静默兜底，不改变这里的结论。
      */
     fun readThinkingSupport(context: Context, scope: String): Boolean? {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_THINKING_SUPPORT, null) ?: return null
+        val raw = prefs.getString(context, KEY_THINKING_SUPPORT, null) ?: return null
         return runCatching { JSONObject(raw) }.getOrNull()?.let { if (it.has(scope)) it.getBoolean(scope) else null }
     }
 
     fun setThinkingSupport(context: Context, scope: String, supported: Boolean) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val current = runCatching { JSONObject(prefs.getString(KEY_THINKING_SUPPORT, null) ?: "{}") }
+        val current = runCatching { JSONObject(prefs.getString(context, KEY_THINKING_SUPPORT, null) ?: "{}") }
             .getOrDefault(JSONObject())
         current.put(scope, supported)
         write(context, KEY_THINKING_SUPPORT, current.toString())
@@ -394,8 +472,7 @@ object TranslateSettings {
      * 就是他读到的顺序），而 `StringSet` 在 SharedPreferences 里不保证顺序。
      */
     fun readModels(context: Context, scope: String): List<String> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_MODELS, null) ?: return emptyList()
+        val raw = prefs.getString(context, KEY_MODELS, null) ?: return emptyList()
         return runCatching {
             val byScope = JSONObject(raw)
             val arr = byScope.optJSONArray(scope) ?: return emptyList()
@@ -406,8 +483,7 @@ object TranslateSettings {
     }
 
     fun setModels(context: Context, scope: String, models: List<String>) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val current = runCatching { JSONObject(prefs.getString(KEY_MODELS, null) ?: "{}") }.getOrDefault(JSONObject())
+        val current = runCatching { JSONObject(prefs.getString(context, KEY_MODELS, null) ?: "{}") }.getOrDefault(JSONObject())
         current.put(
             scope,
             JSONArray(models.map { it.trim() }.filter { it.isNotEmpty() }.distinct()),
@@ -432,7 +508,7 @@ object TranslateSettings {
 
     /** 恢复默认（清掉本功能的键，其它设置不动；**含 API Key**）。 */
     fun reset(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        prefs.edit(context)
             .remove(KEY_ENABLED).remove(KEY_TARGET).remove(KEY_DUAL)
             .remove(KEY_STYLE).remove(KEY_PERSIST).remove(KEY_PROTECT)
             .remove(KEY_PROVIDER).remove(KEY_MODEL).remove(KEY_BASE_URL)
@@ -480,7 +556,7 @@ object TranslateSettings {
         "window.__bbTranslate = ${pageConfigJson(config, dark)};"
 
     private fun write(context: Context, key: String, value: Any) {
-        val e = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        val e = prefs.edit(context)
         when (value) {
             is Boolean -> e.putBoolean(key, value)
             is String -> e.putString(key, value)

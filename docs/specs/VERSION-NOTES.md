@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -279,6 +279,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    同时记录内核裁决（原生 Kotlin、EditText 打底、给现有编辑界面用）与 `:editor` 现状（Sora Editor 封装，对外只有 `BranchbaseCodeEditor` 一个组件，24 种 TextMate 语法）。
    私有归档格式相关功能按裁决排除；来源应用的名字不写，截图与录屏不入库。
    `docs/README.md` §五 加索引行。只改文档，不动代码。
+
+⑫ **沉浸式翻译的设置不再随重启丢失**（2026-12-17，versionCode 657，用户裁决「一个问题一个提交，批准按推荐方案开工动手」）：
+   `versionCode` 656 → 657。
+   为什么：扫仓（模块化体检）发现 `:translate` 有 10 处直接读写旧首选项文件 `branchbase`，而壳在 versionCode 417
+   把设置迁到 `ui_settings.xml` 之后，每次启动都会把旧文件里已迁走的键删掉（`AppPrefs.shouldCleanLegacyKey`
+   只放过凭据键）。两边各认一个文件：升级到 417 之后翻译的总开关 / 目标语言 / 样式回到默认，
+   之后改的写进旧文件、下次启动又被删（`migrateLegacyPrefs` 只要旧文件非空就再跑一遍）。
+   API Key（`translate.deepseek.key`）在清理白名单外，不受影响。
+   改了什么：`:translate` 新增 `TranslatePrefs` 端口（读布尔 / 读字符串 / 批量写），`TranslateSettings`
+   的 13 个设置键全部经端口读写，模块不再为设置自开首选项文件；未注入时走进程内兜底、不落盘
+   （刻意不给「默认文件」—— 这次的缺陷正是模块自带一份壳不知道的文件名）。
+   壳在 `BranchbaseApp.onCreate` 注入 `AppTranslatePrefs`（经 `AppPrefs` 落到 `ui_settings.xml`），
+   417 迁移时复制过去的旧值也随之读回来。
+   钉子：`:translate` 的 `TranslatePrefsPortTest`（13 个键经 fake 端口往返、恢复默认只清本功能的键、
+   模型列表与探测结论按 scope 读写、源码里不再有 `getSharedPreferences(PREFS`）、
+   `:app` 的 `TranslatePrefsWiringTest`（启动注入、壳实现经 `AppPrefs`、翻译键在迁移白名单里）。
+   未做：真机验收；417 之后改过、且已被某次启动清理掉的设置无法恢复（文件里已经没有那份值）。
 
 ### 2.3.0
 
@@ -4482,7 +4499,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：656 → 424）
+## 三、`versionCode` 流水（当前：657 → 424）
+
+- **657**：**沉浸式翻译的设置不再随重启丢失** —— `:translate` 原先自带旧首选项文件名直接读写，壳 417 迁移后每次启动清旧键，升级后设置回默认、改动也在下次启动被清掉；设置读写改成注入端口 `TranslatePrefs`（13 个键），壳经 `AppPrefs` 落到 `ui_settings.xml`，417 迁移时复制的旧值随之读回来；模块不再为设置自开文件。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑫。
 
 - **656**：**文本编辑器功能清单入库** —— 新增 `docs/specs/editor-feature-list.md`（候选功能按【实拍 / 推断 / 猜测】分级 + 提议阶段 M1–M5 + EditText 打底的实现要点 + 待裁决），记录内核裁决「原生 Kotlin、EditText 打底、给现有编辑界面用」；`docs/README.md` §五 加索引行。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑪。
 
