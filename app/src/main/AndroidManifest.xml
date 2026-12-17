@@ -61,7 +61,7 @@
             不声明时，转屏或分屏会重建 Activity：路由/返回栈、各 Tab 的滚动位置、
             编辑中的输入全部重置 —— 表现为「转一下屏就回首页」。声明之后由框架把新的
             Configuration 应用到 Activity 的 Resources，Compose 侧 `LocalConfiguration`
-            跟着更新；`ProvideAdaptiveLayout`（`ui/adaptive/AdaptiveLayout.kt`）从它取
+            跟着更新；`ProvideAdaptiveLayout`（`:ui-kit` 的 `adaptive/AdaptiveLayout.kt`）从它取
             实时窗口尺寸，`isSystemInDarkTheme()` 也从它取系统深浅色，所以布局与主题
             会**跟着重组**，不需要重建 Activity。
 

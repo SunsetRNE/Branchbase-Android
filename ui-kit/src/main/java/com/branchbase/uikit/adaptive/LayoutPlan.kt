@@ -1,4 +1,4 @@
-package com.branchbase.ui.adaptive
+package com.branchbase.uikit.adaptive
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.Dp

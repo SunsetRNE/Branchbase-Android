@@ -55,8 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
-import com.branchbase.ui.adaptive.AdaptiveLayoutPolicy
-import com.branchbase.ui.adaptive.LocalLayoutPlan
+import com.branchbase.uikit.adaptive.AdaptiveLayoutPolicy
+import com.branchbase.uikit.adaptive.LocalLayoutPlan
 import com.branchbase.uikit.theme.LocalIsDarkTheme
 import com.branchbase.uikit.theme.MotionRuntime
 import com.branchbase.theme.Primer

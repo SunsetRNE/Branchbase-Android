@@ -115,6 +115,18 @@ plugins {
  * **492 改了容器签名**：`SideRail` 加两个参数 `moreOpen: Boolean` / `onMoreOpenChange: (Boolean) -> Unit` ——
  * 「更多」浮层是根层自绘的一层（不是独立窗口，返回键到不了它），开合状态因此上提到宿主。
  * 调用点只有 `:app` 的根层宿主一处，同单跟着改。
+ *
+ * ## 659 新增 `adaptive/`：自适应布局引擎（4 个文件 / 332 行 + 1 个单测，从 `:app` 整搬）
+ *
+ * - `adaptive/WindowSpec.kt`（40）：窗口尺寸快照 + 宽 / 高档位枚举；
+ * - `adaptive/LayoutPlan.kt`（67）：`LayoutPlan` / `NavPlan` / `ContentPlan` / `NavMetrics`；
+ * - `adaptive/AdaptiveLayoutPolicy.kt`（121）：栏高 / 内边距 / 内容宽度 / 图标压缩的**唯一真源**（纯函数）；
+ * - `adaptive/AdaptiveLayout.kt`（104）：`LocalLayoutPlan` + `rememberWindowSpec` + `ProvideAdaptiveLayout` + `AdaptiveContent`。
+ *
+ * 原包名 `com.branchbase.ui.adaptive` → `com.branchbase.uikit.adaptive`（B7c 的包名口径）；`:app` 6 个文件的
+ * 10 处 import 与 `Backdrop.kt` 的 2 处 KDoc 全限定名跟着改。对 `:app` 零耦合（只 import Compose），所以整搬即可；
+ * 依赖不变（`foundation` 由 `material3` 传递，`androidx.ui` 已有）。
+ * **本批改变了模块 ABI**：新增 `com.branchbase.uikit.adaptive` 包与其中的全部公开符号。
  */
 android {
     namespace = "com.branchbase.uikit"

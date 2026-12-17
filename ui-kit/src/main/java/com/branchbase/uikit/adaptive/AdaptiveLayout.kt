@@ -1,4 +1,4 @@
-package com.branchbase.ui.adaptive
+package com.branchbase.uikit.adaptive
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight

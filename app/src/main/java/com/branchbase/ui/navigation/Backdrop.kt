@@ -7,7 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.branchbase.ui.adaptive.AdaptiveLayoutPolicy
+import com.branchbase.uikit.adaptive.AdaptiveLayoutPolicy
 import com.kyant.backdrop.Backdrop
 
 /**
@@ -113,7 +113,7 @@ object LiveBackdropGate {
  *
  * **2026-11-25 的整体比例调整**：容器 64dp → 48dp、滑块 56dp → 42dp、内边距 4dp → 3dp
  * （正好砍掉 1/4）。这三个值**不在本文件拍**：直接引用
- * [com.branchbase.ui.adaptive.AdaptiveLayoutPolicy] 的 `BottomBarHeight` / `BottomBarPadding`，
+ * [com.branchbase.uikit.adaptive.AdaptiveLayoutPolicy] 的 `BottomBarHeight` / `BottomBarPadding`，
  * 于是栏、录制层、滑块与 `FloatingBarReservedHeight`（给页面贴底件让位）永远同源。
  *
  * 上游 `drawBackdrop` 的效果入参**没有默认值**（都要显式传），所以这些数字必须有个家；
@@ -134,7 +134,7 @@ object GlassBackdrop {
      * 容器高度（含上下各 [BarPadding]）。
      *
      * 上游是 64dp；2026-11-25 按「砍掉 1/4」收到 48dp，与原生栏同高
-     * （见 [com.branchbase.ui.adaptive.AdaptiveLayoutPolicy.BottomBarHeight]）。
+     * （见 [com.branchbase.uikit.adaptive.AdaptiveLayoutPolicy.BottomBarHeight]）。
      */
     val ContainerHeight: Dp = AdaptiveLayoutPolicy.BottomBarHeight
 

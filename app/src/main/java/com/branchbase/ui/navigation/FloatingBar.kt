@@ -32,8 +32,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.branchbase.theme.Primer
-import com.branchbase.ui.adaptive.AdaptiveLayoutPolicy
-import com.branchbase.ui.adaptive.LocalLayoutPlan
+import com.branchbase.uikit.adaptive.AdaptiveLayoutPolicy
+import com.branchbase.uikit.adaptive.LocalLayoutPlan
 import com.branchbase.uikit.theme.CardShadowLevel
 import com.branchbase.uikit.theme.ElementMotion
 import com.branchbase.uikit.theme.LocalIsDarkTheme

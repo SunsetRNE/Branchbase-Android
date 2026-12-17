@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -314,6 +314,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `BuiltinFontPackagingTest`；`FontWiringTest` 的 5 处源码路径改指 `../fonts/…`。
    接线：`settings.gradle.kts` include + `:app` 依赖 + `.gitignore` + `fast-check.sh` 单测映射 +
    `variants.json` 七条变体的模块清单。
+   未做：真机验收。
+
+⑭ **自适应布局引擎搬进 `:ui-kit`**（2026-12-18，versionCode 659，用户裁决「一个问题一个提交，批准按推荐方案开工动手」）：
+   `versionCode` 658 → 659。
+   为什么：`ui/adaptive/` 的 4 个文件（332 行）只 import Compose、对 `:app` 零耦合，却是底栏栏高 / 内边距 /
+   内容宽度 / 图标压缩的**唯一真源**（`AdaptiveLayoutPolicy`）—— 留在壳里，`:ui-kit` 的导航组件与将来的
+   `:appLite` 就各读各的。
+   改了什么：4 个文件与 `AdaptiveLayoutPolicyTest` 整搬进 `:ui-kit`，包名 `com.branchbase.ui.adaptive` →
+   `com.branchbase.uikit.adaptive`（B7c 的包名口径）；`:app` 6 个文件的 10 处 import 与 `Backdrop.kt` 的
+   2 处 KDoc 全限定名跟着改。模块 ABI：新增 `com.branchbase.uikit.adaptive` 包与其中全部公开符号，依赖不变。
    未做：真机验收。
 
 ### 2.3.0
@@ -4518,7 +4528,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：658 → 424）
+## 三、`versionCode` 流水（当前：659 → 424）
+
+- **659**：**自适应布局引擎搬进 `:ui-kit`** —— `ui/adaptive/` 4 个文件 332 行只 import Compose、对 `:app` 零耦合，整搬进 `:ui-kit` 并把包名收敛到 `com.branchbase.uikit.adaptive`；`:app` 6 个文件 10 处 import 与 2 处 KDoc 全限定名跟着改，`AdaptiveLayoutPolicyTest` 随搬。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑭。
 
 - **658**：**字体引擎抽成 `:fonts`** —— `core/fonts/` 5 个文件 1,798 行对 `:app` 零 import，整搬进新模块；Kotlin 包名不动（整搬后只存在于 `:fonts`），`:app` 的 6 个调用文件 import 零改；`Staged.tempFile` 由 `internal` 转 public（导入确认浮层要用）；界面与「档位 → 家族」留在 `:app`；`BuiltinFontTest` 按引擎 / 打包拆成模块内 8 条与 `:app` 的 `BuiltinFontPackagingTest` 5 条。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑬。
 

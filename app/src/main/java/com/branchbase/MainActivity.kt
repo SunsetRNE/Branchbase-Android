@@ -17,7 +17,7 @@ import com.branchbase.browse.AppBrowseStrings
 import com.branchbase.browse.LocalBrowseStrings
 import com.branchbase.messages.ui.LocalNotifStrings
 import com.branchbase.ui.notification.AppNotifStrings
-import com.branchbase.ui.adaptive.ProvideAdaptiveLayout
+import com.branchbase.uikit.adaptive.ProvideAdaptiveLayout
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.rail.FloatingBarReservedRuntime
 import com.branchbase.ui.rail.SideRailHost

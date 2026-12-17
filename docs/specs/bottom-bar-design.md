@@ -7,7 +7,7 @@
 > 结论跨版本有效，改动前先读本文 §2 与 §7 的边界。
 >
 > 真源：
-> - `app/src/main/java/com/branchbase/ui/adaptive/AdaptiveLayoutPolicy.kt` —— 栏高、内边距、内容宽度、图标压缩；
+> - `ui-kit/src/main/java/com/branchbase/uikit/adaptive/AdaptiveLayoutPolicy.kt` —— 栏高、内边距、内容宽度、图标压缩；
 > - `app/src/main/java/com/branchbase/ui/navigation/FloatingBar.kt` —— **实心悬浮胶囊 + 凸起滑块**（默认）；
 > - `app/src/main/java/com/branchbase/ui/navigation/GlassBar.kt` + `Backdrop.kt` —— 悬浮玻璃胶囊；
 > - `app/src/main/java/com/branchbase/ui/navigation/FloatingNavigationBar.kt` / `GlassNavigationBar.kt`
@@ -15,7 +15,7 @@
 > - `app/src/main/java/com/branchbase/ui/navigation/NavigationShell.kt` —— 唯一的悬浮槽位；
 > - `app/src/main/java/com/branchbase/ui/navigation/MoreBubble.kt` —— ⋮ 手柄 + 「更多」面板（个人页 / 仓库页共用）；
 > - `app/src/main/java/com/branchbase/ui/navigation/CountBadge.kt` —— 两种材质共用的未读角标；
-> - 钉子：`app/src/test/java/com/branchbase/ui/adaptive/AdaptiveLayoutPolicyTest.kt`、
+> - 钉子：`ui-kit/src/test/java/com/branchbase/uikit/adaptive/AdaptiveLayoutPolicyTest.kt`、
 >   `app/src/test/java/com/branchbase/ui/navigation/FloatingBarWiringTest.kt`、
 >   `app/src/test/java/com/branchbase/ui/navigation/GlassBackdropTest.kt`、
 >   `app/src/test/java/com/branchbase/ui/navigation/GlassBarWiringTest.kt`。

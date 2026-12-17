@@ -79,6 +79,8 @@ include(":theme-api")
 // **481 起**本模块另含 `com.branchbase.uikit.rail`（三段式侧边工作栏的容器，6 个文件）：
 // 状态机纯函数 + 注册表 + 容器 composable + 组件页 / 动效 / 语义入口，
 // 两个宿主（翻译 / Git）共用同一容器；容器不 import 上层模块、不碰 R、不接返回键、不打日志。
+// **659 起**本模块另含 `com.branchbase.uikit.adaptive`（自适应布局引擎，4 个文件 / 332 行）：
+// 从 `:app` 的 `ui/adaptive/` 整搬（对 `:app` 零耦合，只 import Compose），包名按 B7c 的口径收敛。
 include(":ui-kit")
 
 // 只读浏览功能模块（:app 与未来的 :appLite 共用），本批 B3 的可落地子集：

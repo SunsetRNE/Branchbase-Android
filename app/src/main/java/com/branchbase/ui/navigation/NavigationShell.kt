@@ -28,8 +28,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.branchbase.theme.Primer
-import com.branchbase.ui.adaptive.AdaptiveContent
-import com.branchbase.ui.adaptive.LocalLayoutPlan
+import com.branchbase.uikit.adaptive.AdaptiveContent
+import com.branchbase.uikit.adaptive.LocalLayoutPlan
 import com.branchbase.ui.rail.FloatingBarReservedRuntime
 import com.branchbase.uikit.navigation.rememberImeVisible
 import com.branchbase.uikit.theme.ElementMotion

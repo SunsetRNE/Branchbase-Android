@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.branchbase.ui.adaptive.LocalLayoutPlan
+import com.branchbase.uikit.adaptive.LocalLayoutPlan
 import com.branchbase.ui.navigation.PageMotion
 import com.branchbase.ui.settings.setBrandMomentPlayed
 import com.branchbase.uikit.theme.BranchbaseTheme
