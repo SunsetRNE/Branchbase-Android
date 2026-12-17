@@ -2200,50 +2200,6 @@
     <string name="install_unknown_sources_hint">Autorisez d\'abord « Installer des applications inconnues » ; la page des paramètres a été ouverte pour vous</string>
     <string name="install_handed_to_installer">Transmis au programme d\'installation du système</string>
     <string name="install_artifact_not_single_apk">Cet artefact ne contient pas exactement un APK, il ne peut donc pas être installé directement — partagez-le vers un gestionnaire de fichiers et choisissez l\'APK à la main.</string>
-    <string name="nav_app_monitor">Moniteur de l\'app</string>
-    <string name="label_monitor_over_budget">hors budget</string>
-    <string name="label_monitor_threshold">Seuil %1$d%%</string>
-    <string name="label_monitor_budget_hz">%1$s Hz · budget %2$s ms</string>
-    <string name="label_monitor_worst">Le plus lent</string>
-    <string name="label_monitor_parts">8 étapes</string>
-    <string name="label_monitor_memory">Mémoire</string>
-    <string name="label_monitor_main_thread">Thread principal</string>
-    <string name="label_monitor_threads">Threads</string>
-    <string name="label_monitor_errors">Journal d\'erreurs</string>
-    <string name="label_monitor_java_threads">Threads Java</string>
-    <string name="label_monitor_error_level">Niveau ERROR</string>
-    <string name="label_monitor_this_process">Ce processus</string>
-    <string name="label_monitor_last_hang">Dernier blocage</string>
-    <string name="label_monitor_contain_window">fenêtres incluses</string>
-    <string name="label_monitor_events">Événements</string>
-    <string name="label_monitor_event_count">%1$d</string>
-    <string name="label_monitor_logs">Journaux</string>
-    <string name="label_monitor_window">Fenêtre de 60 s</string>
-    <string name="label_monitor_avail">%1$s disponibles</string>
-    <string name="label_monitor_entry_value">%1$d%% au-dessus du budget</string>
-    <string name="action_monitor_pause">Mettre en pause</string>
-    <string name="action_monitor_resume">Reprendre</string>
-    <string name="state_monitor_live">En direct</string>
-    <string name="state_monitor_paused">En pause</string>
-    <string name="state_monitor_off">Désactivé</string>
-    <string name="state_monitor_sampling">Échantillonnage…</string>
-    <string name="state_monitor_unchecked">Non vérifié</string>
-    <string name="state_monitor_no_events">Aucun événement</string>
-    <string name="note_monitor_frame_off">Le journal des images lentes est désactivé</string>
-    <string name="action_copy_diagnostics">Copier le diagnostic</string>
-    <string name="toast_diagnostics_copied">Copié</string>
-    <string name="unit_tiao">éléments</string>
-    <string name="value_no_hang">Aucun blocage</string>
-    <string-array name="monitor_stage_names">
-        <item>Attente</item>
-        <item>Entrée</item>
-        <item>Animation</item>
-        <item>Mise en page</item>
-        <item>Dessin</item>
-        <item>Synchro</item>
-        <item>Émission</item>
-        <item>Échange</item>
-    </string-array>
     <string name="title_new_entry">Nouveau</string>
     <string name="label_entry_kind_file">Fichier</string>
     <string name="label_entry_kind_folder">Dossier</string>

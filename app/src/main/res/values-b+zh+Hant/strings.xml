@@ -2150,50 +2150,6 @@
     <string name="install_unknown_sources_hint">請先允許「安裝未知應用程式」，已為你開啟設定頁</string>
     <string name="install_handed_to_installer">已交給系統安裝器</string>
     <string name="install_artifact_not_single_apk">這個產物裡不是「恰好一個 APK」，無法直接安裝 —— 先分享到檔案管理器再手動挑</string>
-    <string name="nav_app_monitor">應用程式監控</string>
-    <string name="label_monitor_over_budget">超預算</string>
-    <string name="label_monitor_threshold">閾值 %1$d%%</string>
-    <string name="label_monitor_budget_hz">%1$s Hz · 預算 %2$s ms</string>
-    <string name="label_monitor_worst">最慢</string>
-    <string name="label_monitor_parts">八段</string>
-    <string name="label_monitor_memory">記憶體</string>
-    <string name="label_monitor_main_thread">主執行緒</string>
-    <string name="label_monitor_threads">執行緒</string>
-    <string name="label_monitor_errors">錯誤記錄</string>
-    <string name="label_monitor_java_threads">Java 執行緒</string>
-    <string name="label_monitor_error_level">ERROR 層級</string>
-    <string name="label_monitor_this_process">本次行程</string>
-    <string name="label_monitor_last_hang">最近一次卡頓</string>
-    <string name="label_monitor_contain_window">含建窗</string>
-    <string name="label_monitor_events">事件</string>
-    <string name="label_monitor_event_count">%1$d 條</string>
-    <string name="label_monitor_logs">記錄</string>
-    <string name="label_monitor_window">60 秒窗</string>
-    <string name="label_monitor_avail">可用 %1$s</string>
-    <string name="label_monitor_entry_value">超預算 %1$d%%</string>
-    <string name="action_monitor_pause">暫停取樣</string>
-    <string name="action_monitor_resume">繼續取樣</string>
-    <string name="state_monitor_live">即時</string>
-    <string name="state_monitor_paused">已暫停</string>
-    <string name="state_monitor_off">未開啟</string>
-    <string name="state_monitor_sampling">取樣中…</string>
-    <string name="state_monitor_unchecked">未檢查</string>
-    <string name="state_monitor_no_events">沒有事件</string>
-    <string name="note_monitor_frame_off">慢幀記錄未開啟</string>
-    <string name="action_copy_diagnostics">複製診斷摘要</string>
-    <string name="toast_diagnostics_copied">已複製</string>
-    <string name="unit_tiao">條</string>
-    <string name="value_no_hang">無卡頓</string>
-    <string-array name="monitor_stage_names">
-        <item>等待</item>
-        <item>輸入</item>
-        <item>動畫</item>
-        <item>佈局</item>
-        <item>繪製</item>
-        <item>上傳</item>
-        <item>下發</item>
-        <item>交換</item>
-    </string-array>
     <string name="title_new_entry">新增</string>
     <string name="label_entry_kind_file">檔案</string>
     <string name="label_entry_kind_folder">資料夾</string>

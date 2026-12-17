@@ -2225,50 +2225,6 @@
     <string name="install_unknown_sources_hint">Сначала разрешите «Установку неизвестных приложений» — страница настроек уже открыта</string>
     <string name="install_handed_to_installer">Передано системному установщику</string>
     <string name="install_artifact_not_single_apk">В этом артефакте не ровно один APK, установить напрямую нельзя — поделитесь им с файловым менеджером и выберите APK вручную.</string>
-    <string name="nav_app_monitor">Монитор приложения</string>
-    <string name="label_monitor_over_budget">сверх бюджета</string>
-    <string name="label_monitor_threshold">Порог %1$d%%</string>
-    <string name="label_monitor_budget_hz">%1$s Гц · бюджет %2$s мс</string>
-    <string name="label_monitor_worst">Худший</string>
-    <string name="label_monitor_parts">8 этапов</string>
-    <string name="label_monitor_memory">Память</string>
-    <string name="label_monitor_main_thread">Главный поток</string>
-    <string name="label_monitor_threads">Потоки</string>
-    <string name="label_monitor_errors">Лог ошибок</string>
-    <string name="label_monitor_java_threads">Потоки Java</string>
-    <string name="label_monitor_error_level">Уровень ERROR</string>
-    <string name="label_monitor_this_process">Этот процесс</string>
-    <string name="label_monitor_last_hang">Последний фриз</string>
-    <string name="label_monitor_contain_window">Включая окно</string>
-    <string name="label_monitor_events">События</string>
-    <string name="label_monitor_event_count">%1$d</string>
-    <string name="label_monitor_logs">Логи</string>
-    <string name="label_monitor_window">Окно 60 с</string>
-    <string name="label_monitor_avail">Свободно %1$s</string>
-    <string name="label_monitor_entry_value">Сверх бюджета %1$d%%</string>
-    <string name="action_monitor_pause">Пауза</string>
-    <string name="action_monitor_resume">Продолжить</string>
-    <string name="state_monitor_live">В реальном времени</string>
-    <string name="state_monitor_paused">На паузе</string>
-    <string name="state_monitor_off">Выключен</string>
-    <string name="state_monitor_sampling">Сэмплирование…</string>
-    <string name="state_monitor_unchecked">Не проверено</string>
-    <string name="state_monitor_no_events">Событий нет</string>
-    <string name="note_monitor_frame_off">Лог медленных кадров выключен</string>
-    <string name="action_copy_diagnostics">Скопировать диагностику</string>
-    <string name="toast_diagnostics_copied">Скопировано</string>
-    <string name="unit_tiao">шт.</string>
-    <string name="value_no_hang">Без фризов</string>
-    <string-array name="monitor_stage_names">
-        <item>Ожидание</item>
-        <item>Ввод</item>
-        <item>Анимация</item>
-        <item>Разметка</item>
-        <item>Отрисовка</item>
-        <item>Синхронизация</item>
-        <item>Выдача</item>
-        <item>Обмен</item>
-    </string-array>
     <string name="title_new_entry">Создать</string>
     <string name="label_entry_kind_file">Файл</string>
     <string name="label_entry_kind_folder">Папка</string>

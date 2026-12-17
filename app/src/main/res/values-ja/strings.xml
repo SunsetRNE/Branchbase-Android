@@ -2150,50 +2150,6 @@
     <string name="install_unknown_sources_hint">先に「不明なアプリのインストール」を許可してください。設定ページを開きました</string>
     <string name="install_handed_to_installer">システムインストーラーに渡しました</string>
     <string name="install_artifact_not_single_apk">このアーティファクトには APK がちょうど 1 つ含まれていないため、直接インストールできません。先にファイルマネージャーに共有して、手動で選んでください</string>
-    <string name="nav_app_monitor">アプリモニター</string>
-    <string name="label_monitor_over_budget">予算超過</string>
-    <string name="label_monitor_threshold">しきい値 %1$d%%</string>
-    <string name="label_monitor_budget_hz">%1$s Hz · 予算 %2$s ms</string>
-    <string name="label_monitor_worst">最も遅い</string>
-    <string name="label_monitor_parts">8 段階</string>
-    <string name="label_monitor_memory">メモリ</string>
-    <string name="label_monitor_main_thread">メインスレッド</string>
-    <string name="label_monitor_threads">スレッド</string>
-    <string name="label_monitor_errors">エラーログ</string>
-    <string name="label_monitor_java_threads">Java スレッド</string>
-    <string name="label_monitor_error_level">ERROR レベル</string>
-    <string name="label_monitor_this_process">今回のプロセス</string>
-    <string name="label_monitor_last_hang">直近のフリーズ</string>
-    <string name="label_monitor_contain_window">ウィンドウ作成を含む</string>
-    <string name="label_monitor_events">イベント</string>
-    <string name="label_monitor_event_count">%1$d 件</string>
-    <string name="label_monitor_logs">ログ</string>
-    <string name="label_monitor_window">60 秒窓</string>
-    <string name="label_monitor_avail">空き %1$s</string>
-    <string name="label_monitor_entry_value">予算超過 %1$d%%</string>
-    <string name="action_monitor_pause">サンプリングを一時停止</string>
-    <string name="action_monitor_resume">サンプリングを再開</string>
-    <string name="state_monitor_live">リアルタイム</string>
-    <string name="state_monitor_paused">一時停止中</string>
-    <string name="state_monitor_off">オフ</string>
-    <string name="state_monitor_sampling">サンプリング中…</string>
-    <string name="state_monitor_unchecked">未確認</string>
-    <string name="state_monitor_no_events">イベントはありません</string>
-    <string name="note_monitor_frame_off">スローフレームのログはオフです</string>
-    <string name="action_copy_diagnostics">診断サマリーをコピー</string>
-    <string name="toast_diagnostics_copied">コピーしました</string>
-    <string name="unit_tiao">件</string>
-    <string name="value_no_hang">フリーズなし</string>
-    <string-array name="monitor_stage_names">
-        <item>待機</item>
-        <item>入力</item>
-        <item>アニメーション</item>
-        <item>レイアウト</item>
-        <item>描画</item>
-        <item>同期</item>
-        <item>発行</item>
-        <item>入れ替え</item>
-    </string-array>
     <string name="title_new_entry">新規作成</string>
     <string name="label_entry_kind_file">ファイル</string>
     <string name="label_entry_kind_folder">フォルダー</string>

@@ -2200,50 +2200,6 @@
     <string name="install_unknown_sources_hint">Permite primero «Instalar aplicaciones desconocidas»; hemos abierto la página de ajustes por ti</string>
     <string name="install_handed_to_installer">Entregado al instalador del sistema</string>
     <string name="install_artifact_not_single_apk">Este artefacto no contiene exactamente un APK, así que no se puede instalar directamente: compártelo con un gestor de archivos y elige el APK manualmente.</string>
-    <string name="nav_app_monitor">Monitor de la aplicación</string>
-    <string name="label_monitor_over_budget">por encima del presupuesto</string>
-    <string name="label_monitor_threshold">Umbral %1$d%%</string>
-    <string name="label_monitor_budget_hz">%1$s Hz · presupuesto %2$s ms</string>
-    <string name="label_monitor_worst">La más lenta</string>
-    <string name="label_monitor_parts">8 etapas</string>
-    <string name="label_monitor_memory">Memoria</string>
-    <string name="label_monitor_main_thread">Hilo principal</string>
-    <string name="label_monitor_threads">Hilos</string>
-    <string name="label_monitor_errors">Registros de error</string>
-    <string name="label_monitor_java_threads">Hilos de Java</string>
-    <string name="label_monitor_error_level">Nivel ERROR</string>
-    <string name="label_monitor_this_process">Este proceso</string>
-    <string name="label_monitor_last_hang">Último bloqueo</string>
-    <string name="label_monitor_contain_window">Incl. ventana</string>
-    <string name="label_monitor_events">Eventos</string>
-    <string name="label_monitor_event_count">%1$d</string>
-    <string name="label_monitor_logs">Registros</string>
-    <string name="label_monitor_window">Ventana de 60 s</string>
-    <string name="label_monitor_avail">%1$s libres</string>
-    <string name="label_monitor_entry_value">%1$d%% por encima</string>
-    <string name="action_monitor_pause">Pausar el muestreo</string>
-    <string name="action_monitor_resume">Reanudar el muestreo</string>
-    <string name="state_monitor_live">En vivo</string>
-    <string name="state_monitor_paused">En pausa</string>
-    <string name="state_monitor_off">Desactivado</string>
-    <string name="state_monitor_sampling">Muestreando…</string>
-    <string name="state_monitor_unchecked">Sin comprobar</string>
-    <string name="state_monitor_no_events">No hay eventos</string>
-    <string name="note_monitor_frame_off">El registro de fotogramas lentos está desactivado</string>
-    <string name="action_copy_diagnostics">Copiar el resumen de diagnóstico</string>
-    <string name="toast_diagnostics_copied">Copiado</string>
-    <string name="unit_tiao">elementos</string>
-    <string name="value_no_hang">Sin bloqueos</string>
-    <string-array name="monitor_stage_names">
-        <item>Espera</item>
-        <item>Entrada</item>
-        <item>Animación</item>
-        <item>Diseño</item>
-        <item>Dibujo</item>
-        <item>Sincronización</item>
-        <item>Emisión</item>
-        <item>Intercambio</item>
-    </string-array>
     <string name="title_new_entry">Nuevo</string>
     <string name="label_entry_kind_file">Archivo</string>
     <string name="label_entry_kind_folder">Carpeta</string>

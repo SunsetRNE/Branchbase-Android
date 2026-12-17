@@ -2275,50 +2275,6 @@
     <string name="install_unknown_sources_hint">اسمح أولًا بـ«تثبيت التطبيقات غير المعروفة» — فُتحت لك صفحة الإعدادات</string>
     <string name="install_handed_to_installer">سُلِّم إلى مثبِّت النظام</string>
     <string name="install_artifact_not_single_apk">لا يحتوي هذا المخرج على APK واحد بالضبط، لذا لا يمكن تثبيته مباشرة — شاركه مع مدير الملفات ثم اختر APK يدويًا.</string>
-    <string name="nav_app_monitor">مراقب التطبيق</string>
-    <string name="label_monitor_over_budget">تجاوز الميزانية</string>
-    <string name="label_monitor_threshold">الحد %1$d%%</string>
-    <string name="label_monitor_budget_hz">%1$s Hz · الميزانية %2$s ms</string>
-    <string name="label_monitor_worst">الأبطأ</string>
-    <string name="label_monitor_parts">8 مراحل</string>
-    <string name="label_monitor_memory">الذاكرة</string>
-    <string name="label_monitor_main_thread">الخيط الرئيسي</string>
-    <string name="label_monitor_threads">الخيوط</string>
-    <string name="label_monitor_errors">سجل الأخطاء</string>
-    <string name="label_monitor_java_threads">خيوط Java</string>
-    <string name="label_monitor_error_level">مستوى ERROR</string>
-    <string name="label_monitor_this_process">هذه العملية</string>
-    <string name="label_monitor_last_hang">آخر تعثر</string>
-    <string name="label_monitor_contain_window">شامل إنشاء النافذة</string>
-    <string name="label_monitor_events">الأحداث</string>
-    <string name="label_monitor_event_count">%1$d</string>
-    <string name="label_monitor_logs">السجلات</string>
-    <string name="label_monitor_window">نافذة 60 ثانية</string>
-    <string name="label_monitor_avail">%1$s متاح</string>
-    <string name="label_monitor_entry_value">تجاوز الميزانية %1$d%%</string>
-    <string name="action_monitor_pause">إيقاف مؤقت</string>
-    <string name="action_monitor_resume">استئناف</string>
-    <string name="state_monitor_live">مباشر</string>
-    <string name="state_monitor_paused">متوقف مؤقتًا</string>
-    <string name="state_monitor_off">غير مفعّل</string>
-    <string name="state_monitor_sampling">جارٍ أخذ العينات…</string>
-    <string name="state_monitor_unchecked">لم يُفحص</string>
-    <string name="state_monitor_no_events">لا توجد أحداث</string>
-    <string name="note_monitor_frame_off">سجل الإطارات البطيئة غير مفعّل</string>
-    <string name="action_copy_diagnostics">نسخ ملخص التشخيص</string>
-    <string name="toast_diagnostics_copied">تم النسخ</string>
-    <string name="unit_tiao">عنصر</string>
-    <string name="value_no_hang">لا تعثر</string>
-    <string-array name="monitor_stage_names">
-        <item>انتظار</item>
-        <item>إدخال</item>
-        <item>تحريك</item>
-        <item>تخطيط</item>
-        <item>رسم</item>
-        <item>مزامنة</item>
-        <item>إصدار</item>
-        <item>مبادلة</item>
-    </string-array>
     <string name="title_new_entry">جديد</string>
     <string name="label_entry_kind_file">ملف</string>
     <string name="label_entry_kind_folder">مجلد</string>

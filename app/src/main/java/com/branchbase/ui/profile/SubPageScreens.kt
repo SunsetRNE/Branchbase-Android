@@ -107,7 +107,6 @@ import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.uikit.loadStateOf
 import com.branchbase.ui.repository.openInBrowser
 import com.branchbase.ui.log.FrameWatch
-import kotlin.math.roundToInt
 import com.branchbase.ui.log.LogLevel
 import com.branchbase.ui.log.LogManager
 import com.branchbase.ui.log.Logger
@@ -201,7 +200,6 @@ enum class SubPage(val label: String) {
     RepoCredentials("仓库凭据"),
     Language("语言"),
     Theme("主题"),
-    Monitor("应用监控"),
     DefaultBehavior("默认行为"),
     Update("更新"),
 }
@@ -514,7 +512,6 @@ fun SettingsScreen(
     onOpenRepoCredentials: () -> Unit,
     onOpenLanguage: () -> Unit,
     onOpenTheme: () -> Unit,
-    onOpenMonitor: () -> Unit,
     onOpenUpdate: () -> Unit,
 ) {
     LaunchedEffect(Unit) { Logger.ui("进入设置页", "Compose") }
@@ -724,25 +721,6 @@ fun SettingsScreen(
                         name = stringResource(R.string.settings_update),
                         onClick = onOpenUpdate,
                         divider = false,
-                    )
-                    // 应用监控：诊断组的总入口（它汇总下面三行各自的数据）。
-                    // 值列是「进门时读一次」的窗口快照（内存读，不读盘），不订阅每秒刷新 ——
-                    // 订阅会把设置页也变成采样页。
-                    val frameSnapshot = remember { com.branchbase.ui.log.FrameWatch.snapshot() }
-                    val monitorPercent = com.branchbase.ui.monitor.overBudgetPercent(
-                        frameSnapshot.overBudget,
-                        frameSnapshot.frames,
-                    )
-                    NavRow(
-                        icon = BranchbaseIcons.Filled.Dashboard,
-                        tint = TintRole.NEUTRAL,
-                        name = stringResource(R.string.nav_app_monitor),
-                        value = if (frameWatch && monitorPercent != null) {
-                            stringResource(R.string.label_monitor_entry_value, monitorPercent.roundToInt())
-                        } else {
-                            stringResource(R.string.state_monitor_unchecked)
-                        },
-                        onClick = onOpenMonitor,
                     )
                     // 慢帧日志：诊断仪表。默认值随编译通道（Beta 开 / 正式版关，见 build.gradle.kts 的
                     // FRAME_WATCH_DEFAULT），这里可以随时覆盖 —— 正式版用户要抓一次卡顿就靠它。

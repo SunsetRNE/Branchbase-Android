@@ -18,7 +18,10 @@
 > （A 主卡 + 方块 / B 全方块 + 归因条 / C 全宽卡）。
 > 截图由 headless Chromium 生成：`preview-light.png` / `preview-dark.png` / `preview-paused.png`（方案 A，双屏）、
 > `variants-light.png` / `variants-dark.png` / `variants-slow.png` / `variants-largefont.png`（三方向对照）。
-> 状态：**已落地（427）**：入口用 A 的位置（设置 → 关于与诊断 → 诊断组首行），面板用 D 的骨架
+> 状态：**已移除（2026-12-17，versionCode 648，用户裁决）** —— 页面绘制与设置页入口都已删掉，
+> 本文与原型只留作历史对照。`FrameWatch` / `HangWatch` / 慢帧日志开关 / 日志页不受影响。
+>
+> 此前状态：**已落地（427）**：入口用 A 的位置（设置 → 关于与诊断 → 诊断组首行），面板用 D 的骨架
 > （8 段通道条 / 60s 超预算柱 / sparkline 方块 / 事件 / 暂停 / 复制摘要）；原型保留作历史对照。
 
 ---

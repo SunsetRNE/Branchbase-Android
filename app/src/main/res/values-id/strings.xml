@@ -2150,50 +2150,6 @@
     <string name="install_unknown_sources_hint">Izinkan dulu “Pasang aplikasi tidak dikenal” — halaman setelan sudah dibuka untuk Anda</string>
     <string name="install_handed_to_installer">Diserahkan ke pemasang sistem</string>
     <string name="install_artifact_not_single_apk">Artifact ini tidak berisi tepat satu APK, jadi tidak bisa dipasang langsung — bagikan ke pengelola file lalu pilih APK-nya secara manual</string>
-    <string name="nav_app_monitor">Monitor aplikasi</string>
-    <string name="label_monitor_over_budget">melebihi anggaran</string>
-    <string name="label_monitor_threshold">Ambang %1$d%%</string>
-    <string name="label_monitor_budget_hz">%1$s Hz · anggaran %2$s ms</string>
-    <string name="label_monitor_worst">Terburuk</string>
-    <string name="label_monitor_parts">8 tahap</string>
-    <string name="label_monitor_memory">Memori</string>
-    <string name="label_monitor_main_thread">Thread utama</string>
-    <string name="label_monitor_threads">Thread</string>
-    <string name="label_monitor_errors">Log error</string>
-    <string name="label_monitor_java_threads">Thread Java</string>
-    <string name="label_monitor_error_level">Level ERROR</string>
-    <string name="label_monitor_this_process">Proses ini</string>
-    <string name="label_monitor_last_hang">Hambatan terakhir</string>
-    <string name="label_monitor_contain_window">Termasuk jendela</string>
-    <string name="label_monitor_events">Event</string>
-    <string name="label_monitor_event_count">%1$d</string>
-    <string name="label_monitor_logs">Log</string>
-    <string name="label_monitor_window">Jendela 60 dtk</string>
-    <string name="label_monitor_avail">%1$s tersedia</string>
-    <string name="label_monitor_entry_value">%1$d%% melebihi</string>
-    <string name="action_monitor_pause">Jeda</string>
-    <string name="action_monitor_resume">Lanjutkan</string>
-    <string name="state_monitor_live">Langsung</string>
-    <string name="state_monitor_paused">Dijeda</string>
-    <string name="state_monitor_off">Nonaktif</string>
-    <string name="state_monitor_sampling">Mengambil sampel…</string>
-    <string name="state_monitor_unchecked">Belum diperiksa</string>
-    <string name="state_monitor_no_events">Tidak ada event</string>
-    <string name="note_monitor_frame_off">Log frame lambat tidak aktif</string>
-    <string name="action_copy_diagnostics">Salin ringkasan diagnostik</string>
-    <string name="toast_diagnostics_copied">Disalin</string>
-    <string name="unit_tiao">item</string>
-    <string name="value_no_hang">Tidak ada hambatan</string>
-    <string-array name="monitor_stage_names">
-        <item>Tunggu</item>
-        <item>Input</item>
-        <item>Animasi</item>
-        <item>Tata letak</item>
-        <item>Gambar</item>
-        <item>Sinkron</item>
-        <item>Issue</item>
-        <item>Swap</item>
-    </string-array>
     <string name="title_new_entry">Baru</string>
     <string name="label_entry_kind_file">File</string>
     <string name="label_entry_kind_folder">Folder</string>

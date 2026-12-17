@@ -98,7 +98,7 @@ class UpdateWiringTest {
         assertTrue("入口要能跳过去", profile.contains("onOpenUpdate = { openSubPage(SubPage.Update) }"))
         assertTrue(
             "「设置」下面的页要在 subPageDepth 里登记",
-            Regex("""SubPage\.Monitor,\s*SubPage\.Update,""").containsMatchIn(profile),
+            Regex("""SubPage\.DefaultBehavior,\s*SubPage\.Update,\s*-> 2""").containsMatchIn(profile),
         )
     }
 

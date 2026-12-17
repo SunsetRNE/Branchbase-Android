@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -157,6 +157,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    Shizuku / Stellar 静默安装**只过了自动化测试、没有真机验收**；文件三段视图与语法高亮、应用内更新等只做了部分真机走查；
    8 种非中英文文案是机器翻译初稿。原因与反馈方式也写在里面：项目只有一个人，机型与系统版本组合太多，没法及时测试和修改；
    开发者对自己的 App 容易「自适应」，习惯了就看不出问题；请提 Issue（附机型、系统版本、复现步骤与截图，设置 → 日志 → 导出的 zip 最有用）。
+
+③ **移除「应用监控」页面与入口**（2026-12-17，versionCode 648，用户裁决「移除『应用监控』页面绘制和入口」）：
+   删掉 `ui/monitor/`（`AppMonitorScreen.kt` 843 行 + `MonitorModels.kt` 108 行）与 `AppMonitorSpecTest`；
+   设置页「关于与诊断」的入口行（`SettingsScreen` 的 `onOpenMonitor` 参数 + `NavRow`）、`SubPage.Monitor` 枚举、
+   `ProfileScreen` 的路由与 `subPageDepth` 登记一并撤掉。
+   只被这一页用到的 35 个文案键从 10 份 `strings.xml` 里删除：`nav_app_monitor` / `label_monitor_*` / `action_monitor_*` /
+   `state_monitor_*` / `note_monitor_frame_off` / `monitor_stage_names`，以及同一块里只有它引用的
+   `action_copy_diagnostics` / `toast_diagnostics_copied` / `unit_tiao` / `value_no_hang`。
+   **保留**：`FrameWatch` / `HangWatch` / `LogManager`、设置页的「慢帧日志」开关与「日志」页 —— 被删的只是它们的只读视图。
+   钉子：`UpdateWiringTest` 的 `subPageDepth` 登记断言原先拿 `SubPage.Monitor` 当锚点，改为 `SubPage.DefaultBehavior, SubPage.Update, -> 2`；
+   `SettingsSpecTest` 从设置页入口行反推二级页清单，两处同时撤掉后仍自洽。
+   规格 `docs/specs/app-monitor-design.md` 与 `design/app-monitor/` 原型留作历史对照，状态改为「已移除」。
+   语料仓库 `SunsetRNE/Branchbase-i18n` 里这 35 个键**未动**：下次从语料往 App 同步（`tools/sync.py --app <App>`）之前要一并删掉，否则会被推回 App。
 
 ### 2.3.0
 
@@ -4360,7 +4373,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：647 → 424）
+## 三、`versionCode` 流水（当前：648 → 424）
+
+- **648**：**移除「应用监控」页面与入口** —— 删掉 `ui/monitor/` 两个文件与 `AppMonitorSpecTest`；设置页入口行、`SubPage.Monitor`、路由与 `subPageDepth` 登记一并撤掉；10 份 `strings.xml` 删 35 个只被这一页用到的文案键。`FrameWatch` / `HangWatch` / 慢帧日志开关 / 日志页保留。**只 +1**：不动 `versionName`。见 §二 2.3.1 ③。
 
 - **647**：**自述文件写明 v2.3.0 带着一批测试性功能** —— `README.zh.md` / `README.md` 开头各加一节：哪些功能没有真机验收、为什么这样发（人手不足 + 开发者容易「自适应」）、怎么反馈。**只 +1**：不动 `versionName`。见 §二 2.3.1 ②。
 
