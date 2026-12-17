@@ -362,8 +362,11 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 - 用户服务里做什么：`pm install -r <apk>`（与 `adb install` 同一条路），返回原话。
   不用 `PackageInstaller` 会话的原因：会话提交后的结果要靠 `IntentSender` 送回，而用户服务进程不是正常的 App 进程、收不到广播；`pm install` 是同步的。
   那个进程里 `Application` 不会创建，App 的单例都没有初始化 —— 用户服务不碰它们。
-- 壳侧（`ShizukuInstaller`）：绑定（主线程，30 秒超时）→ 在 IO 线程上做一次阻塞调用 → 解绑并销毁（非守护模式；协程被取消也解绑）。
+- 壳侧（`ShizukuInstaller`）：绑定（主线程，本地 45 秒超时）→ 在 IO 线程上做一次阻塞调用 → 解绑并销毁（非守护模式；协程被取消也解绑）。
   可用性：`Shizuku.pingBinder()`；授权：`checkSelfPermission()`；申请：`requestPermission()`；状态由 Binder 生死与授权结果的监听器自己刷新。
+- 绑不上有三条路，各自都要留一行日志（versionCode 654）：`bindUserService` 抛异常、连上之前就断开（服务端没把用户服务拉起来，或那个进程起来又退了）、
+  本地超时。日志带上服务端 `Shizuku.getVersion()` / `getUid()`；`pm install` 成功也写一行。
+  本地超时比服务端的 30 秒长：服务端到点会先回调断开，本地留得长才收得到那条断开。
 - APK 落在 `getExternalFilesDir`，shell 身份应可读；真机读不到就改成经 Binder 传 `ParcelFileDescriptor`。
 
 ### 6.2 root 静默安装与「安装方式」（2026-12-17 · 用户裁决）

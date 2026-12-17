@@ -28,7 +28,8 @@ import kotlin.coroutines.resume
  * 状态跟着 Binder 的生死与授权结果自己刷新（[Shizuku.addBinderReceivedListener] 等），不需要页面轮询。
  *
  * 安装走用户服务（[ShizukuUserService]）：绑定 → 在 IO 线程上做一次阻塞调用 → 解绑并销毁。
- * 任何一步不成立都返回 [Result.Unavailable] 或 [Result.Failed]，由调用方退回系统安装器。
+ * 任何一步不成立都返回 [Result.Unavailable] 或 [Result.Failed]，由调用方退回系统安装器；
+ * 每一种不成立在返回前都先写一行日志 —— 用户服务在另一个进程里，原因只写在这边才查得到。
  */
 object ShizukuInstaller {
 
@@ -50,16 +51,40 @@ object ShizukuInstaller {
         /** 调用失败，或 `pm install` 报失败；[output] 是原话（可能是英文的 `Failure [...]`）。 */
         data class Failed(val output: String) : Result
 
-        /** 这一刻用不了（没运行、没授权、绑定超时）。 */
+        /** 这一刻用不了（没运行、没授权、绑定没成）。 */
         data object Unavailable : Result
+    }
+
+    /** 绑定用户服务的三种结局；后两种都到不了「连上」，各有一行日志。 */
+    private sealed interface Bind {
+        /** 连上了，拿到用户服务的 Binder。 */
+        data class Connected(val service: IUpdateInstaller) : Bind
+
+        /** `bindUserService` 当场抛异常（参数不对、没权限、服务端不认），或连上时没给 Binder。 */
+        data object Rejected : Bind
+
+        /** 连上之前就断开：服务端没把用户服务拉起来，或那个进程起来又退了。 */
+        data object Dropped : Bind
     }
 
     private const val TAG = "ShizukuInstall"
     private const val PERMISSION_REQUEST_CODE = 0x5A17
     private const val SERVICE_TAG = "branchbase-installer"
-    private const val BIND_TIMEOUT_MS = 30_000L
+
+    /**
+     * 绑定最多等这么久。
+     *
+     * Shizuku 服务端自己 30 秒没把用户服务拉起来就会回调断开；本地留得比它长，才来得及先收到那条断开、
+     * 写进日志 —— 原因只在服务端日志里有，客户端只看得到「断了」。
+     */
+    private const val BIND_TIMEOUT_MS = 45_000L
 
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** 日志里带上服务端的样子（API 版本与 uid），才好判断问题出在客户端还是服务端。 */
+    private val serverInfo: String
+        get() = runCatching { "服务端 version=${Shizuku.getVersion()} uid=${Shizuku.getUid()}" }
+            .getOrDefault("服务端信息读不到")
 
     private val _state = MutableStateFlow(State.NOT_RUNNING)
 
@@ -98,7 +123,10 @@ object ShizukuInstaller {
      */
     suspend fun install(context: Context, file: File): Result {
         refresh()
-        if (_state.value != State.READY) return Result.Unavailable
+        if (_state.value != State.READY) {
+            Logger.remote("静默安装跳过：Shizuku 状态 ${_state.value}", TAG)
+            return Result.Unavailable
+        }
         val app = context.applicationContext
         // `processNameSuffix` 在 API 13.1.5 里是**必填**的：`bindUserService` 打包参数时对它做
         // `Objects.requireNonNull(..., "process name suffix must not be null")`，漏设就在客户端抛 NPE、
@@ -107,11 +135,22 @@ object ShizukuInstaller {
             .daemon(false)
             .tag(SERVICE_TAG)
             .processNameSuffix(SERVICE_TAG)
-        val service = withTimeoutOrNull(BIND_TIMEOUT_MS) { bind(args) } ?: return Result.Unavailable
+        val outcome = withTimeoutOrNull(BIND_TIMEOUT_MS) { bind(args) }
+        if (outcome == null) {
+            Logger.warn(LogCategory.REMOTE_EXEC, TAG, "绑定用户服务超时（${BIND_TIMEOUT_MS}ms 内没连上；$serverInfo）")
+            return Result.Unavailable
+        }
+        // 被拒 / 连上前断开：原因已经在 bind() 里写过。
+        val service = (outcome as? Bind.Connected)?.service ?: return Result.Unavailable
         return try {
             withContext(Dispatchers.IO) {
                 val output = service.install(file.absolutePath)
-                if (pmInstallSucceeded(output)) Result.Installed else Result.Failed(output)
+                if (pmInstallSucceeded(output)) {
+                    Logger.remote("静默安装成功（pm install -r --user 0）：${output.take(120)}", TAG)
+                    Result.Installed
+                } else {
+                    Result.Failed(output)
+                }
             }
         } catch (e: Exception) {
             Logger.warn(LogCategory.REMOTE_EXEC, TAG, "静默安装调用失败：$e")
@@ -124,17 +163,25 @@ object ShizukuInstaller {
         }
     }
 
-    /** 绑定用户服务，连上才返回；连不上 / 抛异常返回 null。 */
-    private suspend fun bind(args: Shizuku.UserServiceArgs): IUpdateInstaller? =
+    /** 绑定用户服务；被拒 / 连上前断开都先写一行日志再返回。 */
+    private suspend fun bind(args: Shizuku.UserServiceArgs): Bind =
         withContext(Dispatchers.Main.immediate) {
             suspendCancellableCoroutine { cont ->
                 val connection = object : ServiceConnection {
                     override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-                        if (cont.isActive) cont.resume(binder?.let(IUpdateInstaller::asInterface))
+                        if (!cont.isActive) return
+                        if (binder == null) {
+                            Logger.warn(LogCategory.REMOTE_EXEC, TAG, "用户服务连上了但没给 Binder（$serverInfo）")
+                            cont.resume(Bind.Rejected)
+                        } else {
+                            cont.resume(Bind.Connected(IUpdateInstaller.asInterface(binder)))
+                        }
                     }
 
                     override fun onServiceDisconnected(name: ComponentName?) {
-                        if (cont.isActive) cont.resume(null)
+                        if (!cont.isActive) return
+                        Logger.warn(LogCategory.REMOTE_EXEC, TAG, "用户服务在连上之前就断开（服务端没拉起来或进程退出；$serverInfo）")
+                        cont.resume(Bind.Dropped)
                     }
                 }
                 cont.invokeOnCancellation {
@@ -143,8 +190,8 @@ object ShizukuInstaller {
                 try {
                     Shizuku.bindUserService(args, connection)
                 } catch (e: Exception) {
-                    Logger.warn(LogCategory.REMOTE_EXEC, TAG, "绑定用户服务失败：$e")
-                    if (cont.isActive) cont.resume(null)
+                    Logger.warn(LogCategory.REMOTE_EXEC, TAG, "绑定用户服务失败：$e（$serverInfo）")
+                    if (cont.isActive) cont.resume(Bind.Rejected)
                 }
             }
         }

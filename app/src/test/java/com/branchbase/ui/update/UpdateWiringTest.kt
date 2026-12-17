@@ -306,6 +306,12 @@ class UpdateWiringTest {
             "用户服务参数要带进程名后缀：API 13.1.5 的 bindUserService 要求它非空，漏设每次绑定都抛 NPE、静默安装永远退回系统安装器",
             installer.contains(".processNameSuffix("),
         )
+        assertTrue(
+            "绑不上有三条路（被拒 / 连上之前断开 / 本地超时），各有一行日志：原因只在服务端日志里，客户端不写就永远查不出",
+            installer.contains("绑定用户服务失败") &&
+                installer.contains("连上之前就断开") &&
+                installer.contains("绑定用户服务超时"),
+        )
     }
 
     @Test

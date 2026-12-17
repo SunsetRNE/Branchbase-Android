@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -241,6 +241,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    文案：21 个可翻译新键 + 3 个不可翻译键（`label_root` / `option_install_method_root` / `option_install_method_adb` 只在默认语言），10 份语言（非中英文为机器草稿，待校对）。
    未做：真机验收 —— root 通道；adb 通道（Shizuku 与 Stellar 各一次）；`--user 0` 在已分身安装过（999）的设备上的实际行为；
    `/data/local/tmp` 在本机只剩别人的子目录（Shizuku、酷安、dalvik-cache），按「只删顶层普通文件」的口径通常没有可清理项。
+
+⑨ **Shizuku / Stellar 绑不上用户服务的三条路都写进日志**（2026-12-17，versionCode 654，用户报告「ADB 还是没生效」并附 2026-12-17 17:29 的日志）：
+   `versionCode` 653 → 654。
+   为什么：那份日志里 17:29:12.982 的失败来自 **versionCode 648** 的进程（15:51:36 启动，早于 649 的修复）；653 是那一次退回系统安装器之后才装上的（17:29:22），
+   之后没有再试过 —— 649 的修复其实还没被真机验到。要再验一次，得有一个比 653 更新的包进清单；而绑不上时客户端原本只有「抛异常」这一条路有日志，
+   「连上之前就断开」与「本地超时」都是静默退回，再失败一次日志里还是看不出原因。
+   改了什么：
+   - `bind()` 的结局从「连上 / null」改成三种（`Connected` / `Rejected` / `Dropped`），被拒与连上前断开各写一行 WARN。
+   - 本地超时（`withTimeoutOrNull`）到点写一行 WARN；超时从 30 秒放宽到 45 秒 —— Shizuku 服务端自己 30 秒没拉起用户服务会先回调断开，
+     本地留得比它长才收得到那条断开（原因只在服务端日志里有）。
+   - 日志带上服务端的样子（`Shizuku.getVersion()` / `getUid()`）；状态不是 READY 时写明是哪种状态；`pm install` 成功也写一行。
+   钉子：`UpdateWiringTest` 断言三条失败路各有一行日志。
+   未做：真机验收 —— 仍需一个比 653 更新的包进清单后，在 Shizuku 与 Stellar 上各验一次。
 
 ### 2.3.0
 
@@ -4444,7 +4457,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：653 → 424）
+## 三、`versionCode` 流水（当前：654 → 424）
+
+- **654**：**Shizuku / Stellar 绑不上用户服务的三条路都写进日志** —— 被拒 / 连上之前断开 / 本地超时各写一行 WARN 并带上服务端 version 与 uid；本地超时 30 秒 → 45 秒（服务端自己 30 秒会先回调断开）；状态不是 READY 时写明状态，`pm install` 成功也写一行。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑨。
 
 - **653**：**设备特权页：root 与安装方式槽** —— `RootAccess` 三层状态（被动检测 / 总开关 / 实际授权，不主动申请）；检测到且打开才有「root 授权」与「清理 /data/local/tmp」（扫描 → 确认 → 只删列出的一批）；「更新」页加「安装方式」卡片槽（自动 / root / adb / 系统安装器）；安装链路按 root → adb → 系统安装器顺延，两条静默通道都固定 `--user 0`。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑧。
 
