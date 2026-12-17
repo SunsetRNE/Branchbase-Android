@@ -1324,7 +1324,7 @@
     <string name="label_translation_only">Только перевод</string>
     <string name="label_translate_this_page">Перевод этой страницы</string>
     <string name="action_clear_page_translations">Очистить переводы страницы</string>
-    <string name="note_page_translation_off">Перевод этой страницы выключен. Включить снова: переключатель перевода на боковой панели или Настройки → Иммерсивный перевод → Главный переключатель иммерсивного перевода</string>
+    <string name="note_page_translation_off">Перевод этой страницы выключен — только до её повторного открытия. Включить снова: переключатель перевода на боковой панели или Настройки → Иммерсивный перевод → Главный переключатель иммерсивного перевода</string>
     <string name="state_translation_failed">Ошибка перевода</string>
     <string name="action_translate_all">Перевести всё</string>
     <string name="state_paused">На паузе</string>

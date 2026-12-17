@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -364,6 +364,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    模块 ABI：新增 `TrendingSince` / `TrendingViewModel` / `TrendingFailRow` / `TRENDING_TTL_MS` /
    `TrendingSince.icon()`；依赖新增 `lifecycle-viewmodel-ktx`。
    未做：真机验收。
+
+⑱ **「本页翻译」关掉时的提示写明只管这一次**（2026-12-18，versionCode 663，用户裁决「按 A 算」；真机验收 662 时发现）：
+   `versionCode` 662 → 663。
+   为什么：真机验收 662 —— 启用翻译后在侧边栏关掉「本页翻译」，强杀进程重开又变回开启。追链路确认这是设计如此：
+   页内开关只对当前页面有效、不落盘，进页面开不开只由设置里的总开关决定（`03-boot.js` 的注释与
+   `TranslateBootScriptTest` 都钉着，根因是「页内开关一旦持久化，设置里关了侧栏还在」）。但关掉时的 Toast
+   只说了怎么再开回来，没说「只管这一次」；657 修好总开关的持久化之后，这个反差更明显。
+   改了什么：`note_page_translation_off` 补一句「仅本次有效，重开会恢复」，10 份语言同步
+   （非中英文为机器草稿，待校对）。
+   验证：`check-i18n.py --min-coverage 100` 通过；`:app` 编译与单测见提交正文。
+   未做：真机验收；语料仓库 `SunsetRNE/Branchbase-i18n` 的这条译文未同步
+   （下次从语料往 App 同步前要反向抄过去，否则会把旧文案推回来）。
 
 ### 2.3.0
 
@@ -4567,7 +4579,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：662 → 424）
+## 三、`versionCode` 流水（当前：663 → 424）
+
+- **663**：**「本页翻译」关掉时的提示写明只管这一次** —— 真机验收 662 发现：侧边栏关掉「本页翻译」后强杀重开又变回开启；追链路确认是设计如此（页内开关不落盘，进页面只认总开关），但 Toast 没说「只管这一次」，657 修好总开关持久化后反差更明显；`note_page_translation_off` 补「仅本次有效，重开会恢复」，10 份语言同步。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑱。
 
 - **662**：**热门面板的保留状态与失败行进 `:feature-browse`** —— 搜索页空态的热门面板里，模型 / 解析 / 行卡早已在模块，周期档位、按周期记快照的状态机与失败行（约 120 行）留在壳；搬进模块新文件 `ui/search/TrendingState.kt`，`TrendingPanelTest` 7 条随搬，壳的 `TrendingPanel.kt` 只剩取数容器；`TrendingSince` 的 `labelRes` 改成三个共享键。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑰。
 

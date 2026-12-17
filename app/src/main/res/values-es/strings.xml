@@ -1314,7 +1314,7 @@
     <string name="label_translation_only">Solo la traducción</string>
     <string name="label_translate_this_page">Traducir esta página</string>
     <string name="action_clear_page_translations">Vaciar las traducciones de esta página</string>
-    <string name="note_page_translation_off">La traducción de esta página está desactivada. Para volver a activarla: el interruptor de traducción de la barra lateral, o Ajustes → Traducción inmersiva → Interruptor principal de la traducción inmersiva</string>
+    <string name="note_page_translation_off">La traducción de esta página está desactivada, solo hasta que vuelvas a abrirla. Para volver a activarla: el interruptor de traducción de la barra lateral, o Ajustes → Traducción inmersiva → Interruptor principal de la traducción inmersiva</string>
     <string name="state_translation_failed">Error de traducción</string>
     <string name="action_translate_all">Traducir todo</string>
     <string name="state_paused">En pausa</string>
