@@ -189,6 +189,10 @@ compare  改前 / 改后对比两份 .json
 > `background(color, shape)` 而不是 `clip`）+ 两处组合期读 prefs 收进 `remember`；
 > 上面四条当时都还没动。
 
+> **靶子 #1 的现状（2026-12-18，versionCode 672）**：个人页开了两格 —— `PageSwitcher(keepPreviousCell = true)`，
+> 当前格 + 上一格都留在组合里，返回时上一页原地变当前页（见 `ui/navigation/PageTwoCells.kt`）。
+> 只保一层、只开个人页这一处，**还没做真机 A/B**；铺开前先量「子页退栈」的首帧。
+
 
 ## 6. 归因结论（三类，处置完全不同）
 

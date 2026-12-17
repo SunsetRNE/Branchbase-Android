@@ -76,9 +76,13 @@ class PredictiveBackTest {
             text.contains("if (p != 0f) translationX = p * size.width"),
         )
         assertEquals(
-            "手势期间只许出现一处 translationX（与覆盖过渡同一条：只有一页在动）",
-            1,
+            "位移只许两处：手势位移一处 + 两格模式的进场 / 退场位移一处（与覆盖过渡同一条：任何一帧只有一页在动）",
+            2,
             Regex("translationX").findAll(text).count(),
+        )
+        assertTrue(
+            "两格的进场 / 退场位移必须走 graphicsLayer（只失效绘制），而且只给 Cover 档",
+            text.contains("CellMotion.Cover -> if (s != 1f) translationX += (1f - s) * size.width"),
         )
         assertTrue(
             "左缘阴影跟着手势位移画（提交后旧页带着位移在屏上退场，不能只在当前页时画）",

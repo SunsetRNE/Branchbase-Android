@@ -4,10 +4,11 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
@@ -32,6 +33,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -309,7 +311,15 @@ fun <S : PageLevel> PageSwitcher(
      * 期间停在半途。判据由调用方给（`LoginFlow` 只在「冷启动首次 Idle → LoggedIn」返回 true）。
      */
     jumpWhen: ((S, S) -> Boolean)? = null,
-    content: @Composable AnimatedContentScope.(S) -> Unit,
+    /**
+     * **两格**：当前格 + 上一格都留在组合里（见 [TwoCellContent]）。
+     *
+     * 返回时「上一页」是**原地变成当前页**，不再从零组合一遍 —— 省掉的正是返回那一帧最重的那笔。
+     * 代价是每多一层就多一整页常驻（内存、后台重组、数据变旧），所以默认关着：
+     * 672 起只在个人页开了这一处（`ProfileScreen`），真机验过再铺开。
+     */
+    keepPreviousCell: Boolean = false,
+    content: @Composable (S) -> Unit,
 ) {
     // 页面离开组合（返回 / 切到别的路由）时，把这一格的 `rememberSaveable` 存起来；
     // 再回来（返回栈 pop、进程被系统回收后重建）时按同一把 key 恢复。
@@ -320,10 +330,23 @@ fun <S : PageLevel> PageSwitcher(
     // 相同 key（例如登录流程按 `it::class` 判身份）在退场/进场两格同时在场时
     // 会命中同一把 key，但那种情况本来就被当成「同一页的新状态」，不会有两份并存。
     val stateHolder = rememberSaveableStateHolder()
-    // 「上一页」跟踪（669）：推进时被盖住的那一页。还不参与渲染（见 [PreviousPageTracker]）——
-    // 先让判据可测、可钉，670 才在个人页开「当前格＋上一格」。
-    val previousTracker = remember { PreviousPageTracker<S>() }
-    previousTracker.update(state) { a, b -> contentKey(a) == contentKey(b) }
+    val samePage: (S, S) -> Boolean = { a, b -> contentKey(a) == contentKey(b) }
+    if (keepPreviousCell) {
+        TwoCellContent(
+            state = state,
+            onBack = onBack,
+            modifier = modifier,
+            label = label,
+            isSubPage = isSubPage,
+            contentKey = contentKey,
+            saveableKey = saveableKey,
+            jumpWhen = jumpWhen,
+            samePage = samePage,
+            stateHolder = stateHolder,
+            content = content,
+        )
+        return
+    }
     AnimatedContent(
         targetState = state,
         modifier = modifier,
@@ -355,76 +378,131 @@ fun <S : PageLevel> PageSwitcher(
         label = label,
     ) { target ->
         val active = pageIsCurrent(target, state)
-        // 预测性返回：这一格被系统手势拖动时的位移（0 = 原位，1 = 整页出屏）。
-        // 每格一份：提交后旧页带着手势位移退场，这份位移只影响它自己（见 PredictiveBack.kt）。
-        val predictive = remember { PredictiveBackPreview() }
-        // 覆盖是**两层同时在场**的过渡：谁压在谁上面不能靠组合顺序，必须显式给（见 [coverLayerZ]）。
-        // 判据与 `transitionSpec` 里那一档同源：这一格的 depth ←→ 当前目标的 depth；
-        // 当前页自己算出来是「同级」，但 [coverLayerZ] 对当前页恒给 0.5。
-        stateHolder.SaveableStateProvider(saveableKey(target)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(
-                        coverLayerZ(
-                            isCurrent = active,
-                            kindFromLayer = transitionKindFor(
-                                heavyFrom = state.heavyFirstFrame,
-                                heavyTo = target.heavyFirstFrame,
-                                initialDepth = target.depth,
-                                targetDepth = state.depth,
-                            ),
-                        ),
-                    )
-                    // 手势期间只改变换矩阵：不重新布局、不重新记录内容（与覆盖过渡同一条理由）
-                    .graphicsLayer {
-                        val p = predictive.offset.value
-                        if (p != 0f) translationX = p * size.width
-                    }
-                    .drawWithContent {
-                        drawContent()
-                        // 左缘阴影画在**层外**（露出的那块背景上）：给「被手指拖走」一点厚度。
-                        // 跟着手势位移画：665 起提交后旧页带着位移在屏上退场，阴影不能到提交那一刻就断。
-                        val p = predictive.offset.value
-                        if (p > 0f) {
-                            val shadowWidth = 14.dp.toPx()
-                            val alpha = 0.16f * p
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    colorStops = arrayOf(
-                                        0f to Color.Black.copy(alpha = alpha),
-                                        1f to Color.Transparent,
-                                    ),
-                                    startX = -shadowWidth,
-                                    endX = 0f,
-                                ),
-                                topLeft = Offset(-shadowWidth, 0f),
-                                size = Size(shadowWidth, size.height),
-                            )
+        PageCell(
+            target = target,
+            active = active,
+            stateHolder = stateHolder,
+            saveableKey = saveableKey,
+            onBack = onBack,
+            isSubPage = isSubPage,
+            // 覆盖是**两层同时在场**的过渡：谁压在谁上面不能靠组合顺序，必须显式给（见 [coverLayerZ]）。
+            // 判据与 `transitionSpec` 里那一档同源：这一格的 depth ←→ 当前目标的 depth；
+            // 当前页自己算出来是「同级」，但 [coverLayerZ] 对当前页恒给 0.5。
+            zIndex = coverLayerZ(
+                isCurrent = active,
+                kindFromLayer = transitionKindFor(
+                    heavyFrom = state.heavyFirstFrame,
+                    heavyTo = target.heavyFirstFrame,
+                    initialDepth = target.depth,
+                    targetDepth = state.depth,
+                ),
+            ),
+        ) {
+            content(target)
+        }
+    }
+}
+
+/**
+ * 切换器里的**一格**（单格的 `AnimatedContent` 与两格的 [TwoCellContent] 共用，672 起）。
+ *
+ * 一格负责的事都在这里，两条路径不许各写一份：
+ * 1. **预测性返回**的位移与左缘阴影（每格一份 `PredictiveBackPreview`，见 [PredictivePageBackHandler]）；
+ * 2. 绘制层次 [zIndex]（由调用方经 [coverLayerZ] 给）与「这一格现在画不画」[drawn]；
+ * 3. `rememberSaveable` 的存取（[stateHolder]）；
+ * 4. 下发 [LocalPageActive] / [LocalPageActiveState]：退场中、被盖住的旧页一律放手，
+ *    否则用户「连按两次返回」的第二次会被旧页吃掉（顶层双击退出直接失灵）。
+ *
+ * [presence] / [motion] 只在两格模式下有值：进场 / 退场的进度在**绘制期**读
+ * （只改这一层的变换矩阵，不重新布局、不重新记录内容），与手势位移同一条理由。
+ */
+@Composable
+internal fun <S : PageLevel> PageCell(
+    target: S,
+    active: Boolean,
+    stateHolder: SaveableStateHolder,
+    saveableKey: (S) -> String,
+    onBack: (() -> Unit)?,
+    isSubPage: (S) -> Boolean,
+    zIndex: Float,
+    /** 这一格现在画不画（两格：被盖住的底格在顶格进场期间还要画，落定后就不画了）。 */
+    drawn: Boolean = true,
+    /** 两格：这一格「在不在位」的进度（1 = 在位；0 = 整页出屏 / 完全透明）。 */
+    presence: Animatable<Float, AnimationVector1D>? = null,
+    /** 两格：进场 / 退场怎么播。 */
+    motion: CellMotion = CellMotion.None,
+    /** 两格：非当前格在语义 / 指针 / 焦点三路上都不存在（见 [hiddenLayerIsolation]）。 */
+    isolateHidden: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    // 预测性返回：这一格被系统手势拖动时的位移（0 = 原位，1 = 整页出屏）。
+    // 每格一份：提交后旧页带着手势位移退场，这份位移只影响它自己（见 PredictiveBack.kt）。
+    val predictive = remember { PredictiveBackPreview() }
+    stateHolder.SaveableStateProvider(saveableKey(target)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(zIndex)
+                // 手势期间只改变换矩阵：不重新布局、不重新记录内容（与覆盖过渡同一条理由）
+                .graphicsLayer {
+                    val p = predictive.offset.value
+                    if (p != 0f) translationX = p * size.width
+                    if (presence != null) {
+                        val s = presence.value
+                        when (motion) {
+                            // 进场从右侧盖上来 / 退场向右滑走：进度 0 = 整页出屏，1 = 在位
+                            CellMotion.Cover -> if (s != 1f) translationX += (1f - s) * size.width
+                            // 淡化档（同级 / 重页）：进度就是透明度
+                            CellMotion.Light -> alpha = s
+                            CellMotion.None -> Unit
                         }
-                    },
-            ) {
-                val activeState = rememberPageActiveState(active)
-                CompositionLocalProvider(
-                    LocalPageActive provides active,
-                    LocalPageActiveState provides activeState,
-                ) {
-                    // 注册顺序即优先级：这一句在 `content(target)` **之前** ⇒ 页面自己（或更深一层，
-                    // 例如文件页的编辑态、决策页里的对话）注册的处理器后注册、优先命中；
-                    // 只有它们都没接（enabled=false 或不存在）时，这里的默认返回才生效。
-                    // 退场中的旧页由 `LocalPageActive` 自动放手（见 shouldHandleBack）。
-                    //
-                    // 这里用**预测性**返回（手势期间拖动本层），低版本 / 关闭动效时它自己退回
-                    // `BackHandler`（见 PredictiveBack.kt）；页面内部的 BackHandler 不受影响。
-                    if (onBack != null && isSubPage(target)) {
-                        PredictivePageBackHandler(
-                            enabled = true,
-                            preview = predictive,
-                            onBack = onBack,
+                    }
+                }
+                .drawWithContent {
+                    if (!drawn) return@drawWithContent
+                    drawContent()
+                    // 左缘阴影画在**层外**（露出的那块背景上）：给「被手指拖走」一点厚度。
+                    // 跟着手势位移画：665 起提交后旧页带着位移在屏上退场，阴影不能到提交那一刻就断。
+                    val p = predictive.offset.value
+                    if (p > 0f) {
+                        val shadowWidth = 14.dp.toPx()
+                        val alpha = 0.16f * p
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colorStops = arrayOf(
+                                    0f to Color.Black.copy(alpha = alpha),
+                                    1f to Color.Transparent,
+                                ),
+                                startX = -shadowWidth,
+                                endX = 0f,
+                            ),
+                            topLeft = Offset(-shadowWidth, 0f),
+                            size = Size(shadowWidth, size.height),
                         )
                     }
-                    content(target)
                 }
+                .then(if (isolateHidden) Modifier.hiddenLayerIsolation(isCurrent = active) else Modifier),
+        ) {
+            val activeState = rememberPageActiveState(active)
+            CompositionLocalProvider(
+                LocalPageActive provides active,
+                LocalPageActiveState provides activeState,
+            ) {
+                // 注册顺序即优先级：这一句在 `content()` **之前** ⇒ 页面自己（或更深一层，
+                // 例如文件页的编辑态、决策页里的对话）注册的处理器后注册、优先命中；
+                // 只有它们都没接（enabled=false 或不存在）时，这里的默认返回才生效。
+                // 退场中的旧页由 `LocalPageActive` 自动放手（见 shouldHandleBack）。
+                //
+                // 这里用**预测性**返回（手势期间拖动本层），低版本 / 关闭动效时它自己退回
+                // `BackHandler`（见 PredictiveBack.kt）；页面内部的 BackHandler 不受影响。
+                if (onBack != null && isSubPage(target)) {
+                    PredictivePageBackHandler(
+                        enabled = true,
+                        preview = predictive,
+                        onBack = onBack,
+                    )
+                }
+                content()
             }
         }
     }
@@ -563,7 +641,8 @@ internal fun transitionKindFor(
  *   那页，不是栈里垫在下面的那页）；同级切换没有上下层。
  *
  * 「光看时间顺序不知道」是这一步的已知边界：子页栈深度 2 以上时，退回一级后下面那一页（个人主页）要等
- * 下一次推进才重新被跟踪到。
+ * 下一次推进才重新被跟踪到。两格里它就是「底格该装谁」的唯一判据（见 [nextTwoCells]）——
+ * 669 那版带状态的小类 `PreviousPageTracker` 已被两格自己的状态取代（同一份判据），删掉了。
  */
 internal fun <S : PageLevel> trackPreviousPage(
     tracked: S?,
@@ -575,23 +654,6 @@ internal fun <S : PageLevel> trackPreviousPage(
     samePage(last, state) -> tracked
     state.depth > last.depth -> last
     else -> null
-}
-
-/** 切换器的「上一页」跟踪器（669）：每来一个状态 [update] 一次。还不参与渲染。 */
-internal class PreviousPageTracker<S : PageLevel> {
-    /** 上一次给进来的状态（当时的当前页）。 */
-    var current: S? = null
-        private set
-
-    /** 推进时被当前页盖住的那一页；返回 / 同级切换后未知，为 null。 */
-    var previous: S? = null
-        private set
-
-    fun update(state: S, samePage: (S, S) -> Boolean = { a, b -> a == b }): S? {
-        previous = trackPreviousPage(previous, current, state, samePage)
-        current = state
-        return previous
-    }
 }
 
 /**

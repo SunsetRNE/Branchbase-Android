@@ -417,6 +417,9 @@ fun ProfileScreen(
                 onBack = { backSubPage() },
                 modifier = Modifier.fillMaxSize(),
                 label = "profile-page",
+                // 672：个人页先开两格 —— 返回时上一页原地变当前页，不再从零组合（见 PageTwoCells.kt）。
+                // 只开这一处；真机验过再铺开。
+                keepPreviousCell = true,
             ) { r ->
                 when (r) {
                     is ProfileRoute.Sub -> when (r.page) {

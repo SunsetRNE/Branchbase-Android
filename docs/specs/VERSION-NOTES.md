@@ -472,6 +472,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app` 编译与单测见提交正文；新增 `HomeReentrySnapshotTest` 5 条。
    未做：真机验收（同样的点按对比 670 基线）；个人页两格顺延到 672。
 
+㉗ **个人页开两格（当前格 + 上一格）**（2026-12-18，versionCode 672，用户裁决「先修首页重进再做个人页两格」）：
+   `versionCode` 671 → 672。
+   为什么：单格的 `PageSwitcher` 是 `AnimatedContent`，同一时刻只组合当前页，返回时「上一页」是从零组合出来的
+   （670 基线：子页退栈首帧 122ms 点按 / 66ms 侧滑提交）。671 修的是外层切换器里的首页重进；个人页自己的
+   子页返回要走两格。
+   改了什么：`PageSwitcher` 新增 `keepPreviousCell`（默认 false，**只在 `ProfileScreen` 开了 true**）。
+   开启后走新的 `PageTwoCells.kt`：推进时被盖住的那一页留在组合里当底格（顶格落定后不画、不抢返回键、
+   语义 / 指针 / 焦点三路隔离），返回时它**原地变成当前页**，不再重建；「谁在哪一格」是纯函数
+   `nextTwoCells`（底格判据就是 669 的 `trackPreviousPage`），每格的进场 / 退场进度在绘制期读。
+   两条路径共用同一个格子 `PageCell`（预测性返回、层次、`rememberSaveable`、「是不是当前页」）。
+   已知边界：只保一层 —— 连推两级再退回，第一层仍要重建；被盖住的那一页不刷新，重新可见时由
+   `PageResumeEffect` 补一轮；每多一层多一整页常驻。
+   验证：`:app` 编译与单测见提交正文；新增 `TwoCellSwitcherTest`，`PreviousPageTrackingTest` 去掉
+   669 那版带状态的跟踪器（已被两格自己的状态取代），`PredictiveBackTest` 的位移计数 1 → 2。
+   未做：真机验收（同样的点按对比 670 基线）；铺开到别的切换器。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -4678,6 +4694,7 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 - **670**：**返回操作自己留痕（侧滑 / 点按 / 取消）+ 钉子** —— 采侧滑帧基线时日志分不出侧滑、点按与取消，用户要求给操作上日志；`PredictiveBack.kt` 加纯函数 `backPhaseLabel`（开始 / 提交 / 取消 / 无手势），`backSubPage()` 记「子页退栈」、关闭个人页记「关闭个人页」，`frame-baseline.py` 认得这些行。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉕。
 - **671**：**首页重进不先出骨架** —— 670 基线里「关闭个人页」点按 45 次、首帧中位 143ms：首页每次从零重建（骨架 → 取数 → 内容）；首页把上一次显示过的数据留在内存（`HomeSnapshot`，按账号桶 + 常用仓库数据源分键），重进时直接当初值用，没有快照才从骨架开始；`loadRepos` 失败不再把已有列表打成失败态。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉖。
+- **672**：**个人页开两格（当前格 + 上一格）** —— `PageSwitcher` 新增 `keepPreviousCell`（默认 false，只在 `ProfileScreen` 开 true）：推进时被盖住的那一页留在组合里当底格（落定后不画、不抢返回键、三路隔离），返回时原地变成当前页、不再重建；纯函数 `nextTwoCells` + 新的 `PageTwoCells.kt`，两条路径共用同一个格子 `PageCell`。只保一层。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉗。
 - **669**：**切换器加「上一页」跟踪（纯函数 + 钉子）** —— 为手势预览上一页与返回零首帧做准备；`PageTransitions.kt` 新增纯函数 `trackPreviousPage` 与 `PreviousPageTracker`，`PageSwitcher` 每次组合更新跟踪器、还不参与渲染；已知边界是返回后「下面是谁」未知。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉔。
 - **668**：**设置页的账号读挪出主线程** —— 返回设置页时首帧要同步 `AccountStore.current(context)`（整张账号表走 KeyStore 解密），页面先定住 100–199ms；`AccountStore` 加不含会话的内存快照（`accounts()` 读、`save()` 写成功都刷新），新增 `cachedAccounts()` / `cachedCurrent()`，设置页改读快照、没有快照时在 IO 线程补读。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉓。
 - **667**：**总开关关掉时单独提示「已关闭沉浸式翻译」** —— 666 读码发现「已关闭本页翻译，仅本次有效」还挂在组件页的「沉浸式翻译总开关」上，总开关落盘、「仅本次有效」不成立；新增 `note_immersive_translation_off`（10 份语言）与 `TranslateRailText.NOTE_TRANSLATION_MASTER_OFF`，组件页总开关改用新提示。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉒。
