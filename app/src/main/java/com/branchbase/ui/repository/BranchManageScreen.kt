@@ -55,7 +55,7 @@ import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.FloatingCardButton
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
@@ -277,11 +277,11 @@ fun BranchManageScreen(
         }
     }
 
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
             .statusBarsPadding().navigationBarsPadding(),
     ) {
-        PageHeaderCards(
+        PageHeaderScaffold(
             title = stringResource(R.string.nav_branch_manage),
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
@@ -292,72 +292,84 @@ fun BranchManageScreen(
                     modifier = Modifier.size(22.dp).iconTap(enabled = !busy) { reloadKey++ },
                 )
             },
-        )
-
-        BranchCompareEntry(
-            enabled = branches.size >= 2,
-            hint = if (branches.size >= 2) {
-                stringResource(R.string.note_compare_branches_hint)
-            } else {
-                stringResource(R.string.state_need_two_branches)
-            },
-            onClick = {
-                branches.firstOrNull { it.name != default }?.let { onOpenCompare(default, it.name) }
-            },
-        )
-        feedback?.let { fb ->
-            Text(
-                fb.text,
-                fontSize = 12.sp,
-                // 语气由产生方给出（见 Feedback），不从文案里猜：
-                // 文案抽成资源后 `startsWith("已")` 在英文界面下永不成立
-                color = if (fb.ok) Primer.Green500 else Primer.Red500,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
-        }
-
-        when {
-            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Primer.Blue500)
-            }
-            error != null && branches.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(error!!, fontSize = 13.sp, color = Primer.TextTertiary)
-            }
-            else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
-                item { Spacer(Modifier.height(2.dp)) }
-                item { BranchSectionHead(count = branches.size) }
-                items(branches, key = { it.name }) { b ->
-                    BranchManageRow(
-                        branch = b,
-                        isDefault = b.name == default,
-                        canPush = canPush,
-                        busy = busy,
-                        onCompare = { onOpenCompare(default, b.name) },
-                        onSetDefault = { setDefault(b.name) },
-                        onDelete = { confirmDelete = b.name },
+        ) { pv ->
+            // 对比入口卡与反馈文字并入列表首位（2026-12-17 裁决）：跟着列表一起从顶栏底下穿过去；
+            // 加载 / 出错时也留在原位（原来是固定条，刷新一次闪一下不可接受）
+            BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
+                item {
+                    BranchCompareEntry(
+                        enabled = branches.size >= 2,
+                        hint = if (branches.size >= 2) {
+                            stringResource(R.string.note_compare_branches_hint)
+                        } else {
+                            stringResource(R.string.state_need_two_branches)
+                        },
+                        onClick = {
+                            branches.firstOrNull { it.name != default }?.let { onOpenCompare(default, it.name) }
+                        },
                     )
                 }
-                item(key = "paging-footer") {
-                    ListPagingFooter(
-                        shown = branches.size,
-                        hasMore = hasMore,
-                        loadingMore = loadingMore,
-                        error = pagingError,
-                        onLoadMore = { loadMore() },
-                    )
-                }
-                if (canPush) {
+                feedback?.let { fb ->
                     item {
-                        NewBranchCard {
-                            newBase = default
-                            newName = ""
-                            showCreate = true
-                        }
+                        Text(
+                            fb.text,
+                            fontSize = 12.sp,
+                            // 语气由产生方给出（见 Feedback），不从文案里猜：
+                            // 文案抽成资源后 `startsWith("已")` 在英文界面下永不成立
+                            color = if (fb.ok) Primer.Green500 else Primer.Red500,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        )
                     }
                 }
-                item { Spacer(Modifier.height(24.dp)) }
+
+                when {
+                    loading -> item {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Primer.Blue500)
+                        }
+                    }
+                    error != null && branches.isEmpty() -> item {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                            Text(error!!, fontSize = 13.sp, color = Primer.TextTertiary)
+                        }
+                    }
+                    else -> {
+                    item { Spacer(Modifier.height(2.dp)) }
+                    item { BranchSectionHead(count = branches.size) }
+                    items(branches, key = { it.name }) { b ->
+                        BranchManageRow(
+                            branch = b,
+                            isDefault = b.name == default,
+                            canPush = canPush,
+                            busy = busy,
+                            onCompare = { onOpenCompare(default, b.name) },
+                            onSetDefault = { setDefault(b.name) },
+                            onDelete = { confirmDelete = b.name },
+                        )
+                    }
+                    item(key = "paging-footer") {
+                        ListPagingFooter(
+                            shown = branches.size,
+                            hasMore = hasMore,
+                            loadingMore = loadingMore,
+                            error = pagingError,
+                            onLoadMore = { loadMore() },
+                        )
+                    }
+                    if (canPush) {
+                        item {
+                            NewBranchCard {
+                                newBase = default
+                                newName = ""
+                                showCreate = true
+                            }
+                        }
+                    }
+                    item { Spacer(Modifier.height(24.dp)) }
+                }
             }
         }
+    }
     }
 
     if (showCreate) {

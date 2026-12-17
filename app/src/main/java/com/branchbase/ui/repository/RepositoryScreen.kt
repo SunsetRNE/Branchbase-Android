@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,7 +67,7 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.LoadState
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.ui.auth.keyTokenCreateUrl
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
@@ -1409,7 +1410,7 @@ fun RepositoryScreen(
 
                     // ── 基础内容：仓库页骨架（Tab） ──
                     RepoRoute.Tab -> {
-                        Column(
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(Primer.BackgroundPrimary)
@@ -1417,7 +1418,7 @@ fun RepositoryScreen(
                                 // 这里只管状态栏 —— 两处都取会叠成两层
                                 .statusBarsPadding(),
                         ) {
-                            RepoHeaderCards(
+                            RepoScaffold(
                                 repo = repo,
                                 // 左上角返回箭头与系统返回键**同一个目标**（folderUp）：在子目录里
                                 // 先回上一层，根目录才真的离开这个仓库页 —— 两条路径不许给出两个结果。
@@ -1438,102 +1439,107 @@ fun RepositoryScreen(
                                         )
                                     }
                                 },
-                            )
+                            ) { pv ->
+                                // 凭据横幅是固定条：有它时排在顶栏下面，列表从它下沿开始（顶部不再重复留白）；
+                                // 没有它时内容区铺到页面顶边，列表从顶栏小卡底下穿过去
+                                val tabPadding = if (activeToken != null) PaddingValues(0.dp) else pv
+                                Column(Modifier.fillMaxSize()) {
+                                    if (activeToken != null) {
+                                        Spacer(Modifier.height(pv.calculateTopPadding()))
+                                        RepoCredentialBanner(
+                                            login = activeCredentialLogin,
+                                            onUseAccount = {
+                                                accountOnly = true
+                                                credentialFallback = false
+                                                tokenOverride = null
+                                                overrideLogin = null
+                                                refreshTick++
+                                                Logger.local("用户选择改用账号：$owner/$repo", "私有仓库")
+                                            },
+                                        )
+                                    }
 
-                            // 身份可见性：回退 / 覆盖后，这个仓库里的**写操作**不再以当前账号执行。
-                            //
-                            // 它必须占**自己的一行**（Column 的直接子项），不能和被切换的页共用
-                            // 同一个 Box：那样两者是同级兄弟，`fillMaxSize()` 的页后画、把先画的横幅
-                            // 整条盖住 —— 用户看不到「正在用独立凭据」，等于静默换身份（issue #3 P1-2）。
-                            // 也不用 `zIndex` 把它抬成浮窗：横幅是状态，不该遮住页内容。
-                            if (activeToken != null) {
-                                RepoCredentialBanner(
-                                    login = activeCredentialLogin,
-                                    onUseAccount = {
-                                        accountOnly = true
-                                        credentialFallback = false
-                                        tokenOverride = null
-                                        overrideLogin = null
-                                        refreshTick++
-                                        Logger.local("用户选择改用账号：$owner/$repo", "私有仓库")
-                                    },
-                                )
-                            }
-
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                // 切 Tab 的淡入淡出放在**内容区**自己身上：顶部栏与底部导航栏
-                                // 都不参与这个动效 —— 之前把 page 放进外层路由时，整个骨架（含栏）
-                                // 被同级动效一起播，栏就在切页面时上下跳
-                                TabSwitcher(
-                                    state = page,
-                                    modifier = Modifier.fillMaxSize(),
-                                    label = "repo-tab",
-                                ) { p ->
-                                    CompositionLocalProvider(LocalRepoAccessActions provides repoAccessActions) {
-                                        when (p) {
-                                            RepoPage.Overview -> RepositoryOverviewContent(
-                                                sessionJson = session, owner = owner, repo = repo, branch = branch, refreshTick = refreshTick,
-                                                sharedInfo = repoInfo,
-                                                relation = relation,
-                                                starCount = repoInfo?.stars?.plus(starDelta),
-                                                forkDecision = forkDecision,
-                                                starBusy = starBusy,
-                                                onLinkClick = { dest -> handleLink(dest, context, onOpenRepo, { path, lines -> filePage = path to lines }) { page = it } },
-                                                // 点击做动作、长按看列表（与网页版的两层交互一致）
-                                                onStarClick = { toggleStar() },
-                                                onStarLongClick = { peoplePage = "star" },
-                                                onWatchClick = { showWatchPanel = true },
-                                                onWatchLongClick = { peoplePage = "watch" },
-                                                onForkClick = { onForkClick() },
-                                                onOpenContributors = { contributorsPage = true },
-                                                // 分支同步入口在底部栏 ⋮ 气泡里（见 bubbleEntries）
-                                            )
-                                            // 目录状态在页面级（codePath）：进/退目录都走这里，
-                                            // 打开文件再回来也还在同一个目录
-                                            RepoPage.Code -> RepositoryCodeContent(
-                                                sessionJson = session,
-                                                owner = owner,
-                                                repo = repo,
-                                                branch = branch,
-                                                refreshTick = refreshTick,
-                                                path = codePath,
-                                                onNavigate = { codePath = it },
-                                                onOpenFile = { filePage = it to null },
-                                                // 「文件即路径」：零命中时点「创建」，这条路径交给文件页开成新文件
-                                                onCreateFile = { newFilePath = it; filePage = it to null },
-                                            )
-                                            RepoPage.Issues -> IssueListContent(session, owner, repo, refreshTick, onItemClick = { issuePage = it.number })
-                                            // Actions：历史（全部运行）/ 工作流 两段，控件是浮层卡分段
-                                            RepoPage.Workflows -> WorkflowTabContent(
-                                                sessionJson = session,
-                                                owner = owner,
-                                                repo = repo,
-                                                branch = branch,
-                                                refreshTick = refreshTick,
-                                                history = workflowHistorySegment,
-                                                onSelectHistory = { workflowHistorySegment = it },
-                                                onOpenRun = { runDetailPage = it },
-                                                onOpenWorkflow = { runsWorkflow = it; workflowRunsPage = it.id to it.name },
-                                                onLongPressWorkflow = { workflowAction = it },
-                                            )
-                                            RepoPage.Releases -> ReleaseListContent(
-                                                sessionJson = session, owner = owner, repo = repo, refreshTick = refreshTick,
-                                                onOpenDetail = { releaseDetail = it },
-                                                onCreate = { releaseEditTarget = null; showReleaseEdit = true },
-                                            )
-                                            RepoPage.PullRequests -> PullListContent(session, owner, repo, branch, refreshTick, onItemClick = { pullPage = it.number })
-                                            RepoPage.Commits -> CommitListContent(session, owner, repo, branch, refreshTick, onItemClick = { commitPage = it.sha })
-                                            RepoPage.Settings -> RepositorySettingsContent(
-                                                sessionJson = session,
-                                                owner = owner,
-                                                repo = repo,
-                                                branches = branches.map { it.name },
-                                                defaultBranch = branch ?: "main",
-                                            )
+                                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                                        // 切 Tab 的淡入淡出放在**内容区**自己身上：顶部栏与底部导航栏
+                                        // 都不参与这个动效 —— 之前把 page 放进外层路由时，整个骨架（含栏）
+                                        // 被同级动效一起播，栏就在切页面时上下跳
+                                        TabSwitcher(
+                                            state = page,
+                                            modifier = Modifier.fillMaxSize(),
+                                            label = "repo-tab",
+                                        ) { p ->
+                                            CompositionLocalProvider(LocalRepoAccessActions provides repoAccessActions) {
+                                                when (p) {
+                                                    RepoPage.Overview -> RepositoryOverviewContent(
+                                                        sessionJson = session, owner = owner, repo = repo, branch = branch, refreshTick = refreshTick,
+                                                        sharedInfo = repoInfo,
+                                                        relation = relation,
+                                                        starCount = repoInfo?.stars?.plus(starDelta),
+                                                        forkDecision = forkDecision,
+                                                        starBusy = starBusy,
+                                                        onLinkClick = { dest -> handleLink(dest, context, onOpenRepo, { path, lines -> filePage = path to lines }) { page = it } },
+                                                        // 点击做动作、长按看列表（与网页版的两层交互一致）
+                                                        onStarClick = { toggleStar() },
+                                                        onStarLongClick = { peoplePage = "star" },
+                                                        onWatchClick = { showWatchPanel = true },
+                                                        onWatchLongClick = { peoplePage = "watch" },
+                                                        onForkClick = { onForkClick() },
+                                                        onOpenContributors = { contributorsPage = true },
+                                                        // 分支同步入口在底部栏 ⋮ 气泡里（见 bubbleEntries）
+                                                        contentPadding = tabPadding,
+                                                    )
+                                                    // 目录状态在页面级（codePath）：进/退目录都走这里，
+                                                    // 打开文件再回来也还在同一个目录
+                                                    RepoPage.Code -> RepositoryCodeContent(
+                                                        sessionJson = session,
+                                                        owner = owner,
+                                                        repo = repo,
+                                                        branch = branch,
+                                                        refreshTick = refreshTick,
+                                                        path = codePath,
+                                                        onNavigate = { codePath = it },
+                                                        onOpenFile = { filePage = it to null },
+                                                        // 「文件即路径」：零命中时点「创建」，这条路径交给文件页开成新文件
+                                                        onCreateFile = { newFilePath = it; filePage = it to null },
+                                                        contentPadding = tabPadding,
+                                                    )
+                                                    RepoPage.Issues -> IssueListContent(session, owner, repo, refreshTick, onItemClick = { issuePage = it.number }, contentPadding = tabPadding)
+                                                    // Actions：历史（全部运行）/ 工作流 两段，控件是浮层卡分段
+                                                    RepoPage.Workflows -> WorkflowTabContent(
+                                                        sessionJson = session,
+                                                        owner = owner,
+                                                        repo = repo,
+                                                        branch = branch,
+                                                        refreshTick = refreshTick,
+                                                        history = workflowHistorySegment,
+                                                        onSelectHistory = { workflowHistorySegment = it },
+                                                        onOpenRun = { runDetailPage = it },
+                                                        onOpenWorkflow = { runsWorkflow = it; workflowRunsPage = it.id to it.name },
+                                                        onLongPressWorkflow = { workflowAction = it },
+                                                        contentPadding = tabPadding,
+                                                    )
+                                                    RepoPage.Releases -> ReleaseListContent(
+                                                        sessionJson = session, owner = owner, repo = repo, refreshTick = refreshTick,
+                                                        onOpenDetail = { releaseDetail = it },
+                                                        onCreate = { releaseEditTarget = null; showReleaseEdit = true },
+                                                        contentPadding = tabPadding,
+                                                    )
+                                                    RepoPage.PullRequests -> PullListContent(session, owner, repo, branch, refreshTick, onItemClick = { pullPage = it.number }, contentPadding = tabPadding)
+                                                    RepoPage.Commits -> CommitListContent(session, owner, repo, branch, refreshTick, onItemClick = { commitPage = it.sha }, contentPadding = tabPadding)
+                                                    RepoPage.Settings -> RepositorySettingsContent(
+                                                        sessionJson = session,
+                                                        owner = owner,
+                                                        repo = repo,
+                                                        branches = branches.map { it.name },
+                                                        defaultBranch = branch ?: "main",
+                                                        contentPadding = tabPadding,
+                                                    )
+                                                }
+                                            }
                                         }
+
                                     }
                                 }
-
                             }
                         }
 
@@ -2040,29 +2046,31 @@ private fun handleLink(
 // ── 顶部导航 ──
 
 /**
- * 仓库页顶部：统一顶栏（[PageHeaderCards]）—— 返回小卡 + **只显示仓库名**的标题小卡。
+ * 仓库页顶部：统一顶栏（[PageHeaderScaffold]）—— 返回小卡 + **只显示仓库名**的标题小卡。
  *
  * 495 的裁决在这里定稿：通栏白底顶栏砍掉，返回与仓库名各自成块、浮在页面上；
  * 持有者名在仓库身份卡里仍然可见，所以标题不再拼 `owner/repo`。
  * 分支切换与刷新是**页面级动作**，在侧边导轨的动作段（见 [GitRailContribution]）。
  */
 @Composable
-private fun RepoHeaderCards(
+private fun RepoScaffold(
     repo: String,
     onBack: () -> Unit,
     /**
-     * 顶栏右缘的动作（`PageHeaderCards` 的 `actions` 槽，原样渲染、钉右缘）。
+     * 顶栏右缘的动作（`PageHeaderScaffold` 的 `actions` 槽，原样渲染、钉右缘）。
      *
      * 仓库页只在**代码页**往这里放东西（「新建」：见 [CodeCreateEntryAction]），其余 Tab 传空槽 ——
      * 顶栏是跨 Tab 的，不门控的话每个 Tab 都会多出一枚与它无关的入口。
      */
     actions: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
 ) {
-    PageHeaderCards(
+    PageHeaderScaffold(
         title = repo,
         onBack = onBack,
         backLabel = stringResource(R.string.action_back),
         actions = actions,
+        content = content,
     )
 }
 

@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.text.format.Formatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,7 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.core.fonts.ImportedFont
 import com.branchbase.core.fonts.UserFonts
-import com.branchbase.ui.profile.SubPageHeader
+import com.branchbase.ui.profile.SubPageScaffold
 import com.branchbase.theme.Primer
 import com.branchbase.ui.theme.composeFamily
 import com.branchbase.core.fonts.BuiltinFont
@@ -85,77 +86,77 @@ fun FontPreviewPage(
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.font_preview_title), onBack)
+        SubPageScaffold(stringResource(R.string.font_preview_title), onBack) { pv ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv)) {
 
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-
-            SettingsSection(stringResource(R.string.font_preview_caption)) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Text(
-                        stringResource(R.string.font_preview_text),
-                        fontFamily = family,
-                        fontSize = 17.sp,
-                        lineHeight = 30.sp,
-                        color = Primer.TextPrimary,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        stringResource(R.string.font_preview_sample_small),
-                        fontFamily = family,
-                        fontSize = 13.sp,
-                        lineHeight = 22.sp,
-                        color = Primer.TextTertiary,
-                    )
+                SettingsSection(stringResource(R.string.font_preview_caption)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text(
+                            stringResource(R.string.font_preview_text),
+                            fontFamily = family,
+                            fontSize = 17.sp,
+                            lineHeight = 30.sp,
+                            color = Primer.TextPrimary,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            stringResource(R.string.font_preview_sample_small),
+                            fontFamily = family,
+                            fontSize = 13.sp,
+                            lineHeight = 22.sp,
+                            color = Primer.TextTertiary,
+                        )
+                    }
                 }
-            }
 
-            if (previewFiles.isNotEmpty()) {
-                SettingsSection(stringResource(R.string.font_preview_shots)) {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-                    ) {
-                        items(previewFiles) { file ->
-                            PreviewShot(file)
-                            Spacer(Modifier.width(8.dp))
+                if (previewFiles.isNotEmpty()) {
+                    SettingsSection(stringResource(R.string.font_preview_shots)) {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                        ) {
+                            items(previewFiles) { file ->
+                                PreviewShot(file)
+                                Spacer(Modifier.width(8.dp))
+                            }
                         }
                     }
                 }
-            }
 
-            SettingsSection(stringResource(R.string.font_detail_section)) {
-                FontDetailRow(stringResource(R.string.font_detail_name), displayName(pick, current))
-                FontDetailRow(stringResource(R.string.font_detail_size), sizeText(context, pick, current))
-                FontDetailRow(stringResource(R.string.font_detail_source), sourceText(pick, current))
-                FontDetailRow(stringResource(R.string.font_detail_version), versionText(pick, current))
-                FontDetailRow(
-                    stringResource(R.string.font_detail_license),
-                    licenseLabel(pick, current, hasLicenseText = licenseBody != null),
-                )
-                if (pick is FontPick.Imported) {
-                    FontDetailRow(stringResource(R.string.font_detail_id), pick.id)
-                }
-            }
-
-            if (licenseBody != null) {
-                SettingsSection(stringResource(R.string.font_license_section)) {
-                    Text(
-                        licenseBody!!,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                        fontSize = 11.sp,
-                        lineHeight = 17.sp,
-                        color = Primer.TextSecondary,
+                SettingsSection(stringResource(R.string.font_detail_section)) {
+                    FontDetailRow(stringResource(R.string.font_detail_name), displayName(pick, current))
+                    FontDetailRow(stringResource(R.string.font_detail_size), sizeText(context, pick, current))
+                    FontDetailRow(stringResource(R.string.font_detail_source), sourceText(pick, current))
+                    FontDetailRow(stringResource(R.string.font_detail_version), versionText(pick, current))
+                    FontDetailRow(
+                        stringResource(R.string.font_detail_license),
+                        licenseLabel(pick, current, hasLicenseText = licenseBody != null),
                     )
+                    if (pick is FontPick.Imported) {
+                        FontDetailRow(stringResource(R.string.font_detail_id), pick.id)
+                    }
                 }
-            }
 
-            Spacer(Modifier.height(24.dp))
+                if (licenseBody != null) {
+                    SettingsSection(stringResource(R.string.font_license_section)) {
+                        Text(
+                            licenseBody!!,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                            fontSize = 11.sp,
+                            lineHeight = 17.sp,
+                            color = Primer.TextSecondary,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
 }

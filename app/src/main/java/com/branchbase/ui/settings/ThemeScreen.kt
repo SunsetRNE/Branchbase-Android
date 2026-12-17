@@ -2,12 +2,14 @@ package com.branchbase.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,7 +28,7 @@ import com.branchbase.R
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.profile.ModeOptionRow
-import com.branchbase.ui.profile.SubPageHeader
+import com.branchbase.ui.profile.SubPageScaffold
 import com.branchbase.uikit.theme.MotionLevel
 import com.branchbase.uikit.theme.MotionRuntime
 import com.branchbase.theme.Primer
@@ -70,95 +72,95 @@ fun ThemeScreen(onBack: () -> Unit) {
     // 动效档位走运行时状态（它不是一个纯 UI 开关：页面切换 / 底栏 / 面板都读它）
     val motion by MotionRuntime.level.collectAsState()
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.label_theme), onBack)
+        SubPageScaffold(stringResource(R.string.label_theme), onBack) { pv ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv)) {
 
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                // 主题模式：三档互斥。不写分组标签会和页头「主题」读成重复（规范 §3.2），
+                // 所以这一组用「主题模式」——页头是对象，组名是维度。
+                SettingsSection(stringResource(R.string.label_theme_mode_group)) {
+                    ThemeMode.entries.forEachIndexed { index, entry ->
+                        ModeOptionRow(
+                            label = stringResource(entry.labelRes),
+                            desc = if (entry == ThemeMode.SYSTEM) {
+                                // 增量信息：跟随系统到底跟成了什么。浅色 / 深色两档不写说明（§6.2 禁止复述名称）
+                                stringResource(
+                                    R.string.theme_follow_system_desc,
+                                    stringResource(if (systemDark) R.string.theme_mode_dark else R.string.theme_mode_light),
+                                )
+                            } else {
+                                null
+                            },
+                            selected = mode == entry,
+                            // 分隔线画在**行的顶部**：首行不画（那是卡片上沿），其余行各画一条在自己头顶
+                            divider = index != 0,
+                            onClick = { ThemeRuntime.set(context, entry) },
+                        )
+                    }
+                }
 
-            // 主题模式：三档互斥。不写分组标签会和页头「主题」读成重复（规范 §3.2），
-            // 所以这一组用「主题模式」——页头是对象，组名是维度。
-            SettingsSection(stringResource(R.string.label_theme_mode_group)) {
-                ThemeMode.entries.forEachIndexed { index, entry ->
-                    ModeOptionRow(
-                        label = stringResource(entry.labelRes),
-                        desc = if (entry == ThemeMode.SYSTEM) {
-                            // 增量信息：跟随系统到底跟成了什么。浅色 / 深色两档不写说明（§6.2 禁止复述名称）
-                            stringResource(
-                                R.string.theme_follow_system_desc,
-                                stringResource(if (systemDark) R.string.theme_mode_dark else R.string.theme_mode_light),
-                            )
-                        } else {
-                            null
+                // 动效：三档互斥（理由见 `MotionLevel` 文件头）。
+                // 说明行只给**增量**：减弱档说它去掉了什么；关闭档只在系统已经关掉动画时
+                // 补一句「实际不播放」——否则用户会以为这一行没生效（规范 §6.2）。
+                SettingsSection(stringResource(R.string.label_motion_group)) {
+                    MotionLevel.entries.forEachIndexed { index, entry ->
+                        ModeOptionRow(
+                            label = stringResource(entry.labelRes),
+                            desc = when {
+                                entry == MotionLevel.REDUCED ->
+                                    stringResource(R.string.motion_level_reduced_desc)
+
+                                entry == MotionLevel.OFF && MotionRuntime.systemRemovedAnimations ->
+                                    stringResource(R.string.note_motion_system_off)
+
+                                else -> null
+                            },
+                            selected = motion == entry,
+                            divider = index != 0,
+                            onClick = { MotionRuntime.set(context, entry) },
+                        )
+                    }
+                }
+
+                // 导航栏：底栏形态。后续若出现更多形态（例如贴边 / 隐藏），扩这里的分组，
+                // 不要回到设置主页加开关。
+                SettingsSection(stringResource(R.string.label_navigation_group)) {
+                    SwitchRow(
+                        icon = BranchbaseIcons.Filled.Tune,
+                        name = stringResource(R.string.label_glass_navigation),
+                        // 说明**随开关状态换一句话**（2026-11 决策）：关时讲「现在是什么」，开时讲
+                        // 「已经发生什么」。比一句静态解释更容易一眼确认当前材质。
+                        //
+                        // 两段都在 16 字以内（14 / 15），独占整行宽、12sp 下约 180dp —— 文本区约 272dp
+                        // （360 − 12×2 分组 − 16×2 行内边距 − 32 图标缩进），余量足够；
+                        // `subMaxLines = 1` 只用来兜住系统字号放大，不靠缩字号换空间。
+                        //
+                        // 语义：这一项与主题模式**正交** —— 两种形态都是悬浮胶囊，它只换**材质**
+                        // （实心 / 液态玻璃），浅色 / 深色 / 跟随系统任意主题下都生效
+                        // （`GlassNavigationRuntime` 只有一份状态），不是「深色专用皮肤」。
+                        sub = stringResource(
+                            if (glassNavigation) R.string.note_glass_navigation_on
+                            else R.string.note_glass_navigation_off,
+                        ),
+                        subFullWidth = true,
+                        subMaxLines = 1,
+                        checked = glassNavigation,
+                        onCheckedChange = {
+                            glassNavigation = it
+                            GlassNavigationRuntime.set(context, it)
                         },
-                        selected = mode == entry,
-                        // 分隔线画在**行的顶部**：首行不画（那是卡片上沿），其余行各画一条在自己头顶
-                        divider = index != 0,
-                        onClick = { ThemeRuntime.set(context, entry) },
+                        divider = false,
                     )
                 }
+
+                Spacer(Modifier.height(24.dp))
             }
-
-            // 动效：三档互斥（理由见 `MotionLevel` 文件头）。
-            // 说明行只给**增量**：减弱档说它去掉了什么；关闭档只在系统已经关掉动画时
-            // 补一句「实际不播放」——否则用户会以为这一行没生效（规范 §6.2）。
-            SettingsSection(stringResource(R.string.label_motion_group)) {
-                MotionLevel.entries.forEachIndexed { index, entry ->
-                    ModeOptionRow(
-                        label = stringResource(entry.labelRes),
-                        desc = when {
-                            entry == MotionLevel.REDUCED ->
-                                stringResource(R.string.motion_level_reduced_desc)
-
-                            entry == MotionLevel.OFF && MotionRuntime.systemRemovedAnimations ->
-                                stringResource(R.string.note_motion_system_off)
-
-                            else -> null
-                        },
-                        selected = motion == entry,
-                        divider = index != 0,
-                        onClick = { MotionRuntime.set(context, entry) },
-                    )
-                }
-            }
-
-            // 导航栏：底栏形态。后续若出现更多形态（例如贴边 / 隐藏），扩这里的分组，
-            // 不要回到设置主页加开关。
-            SettingsSection(stringResource(R.string.label_navigation_group)) {
-                SwitchRow(
-                    icon = BranchbaseIcons.Filled.Tune,
-                    name = stringResource(R.string.label_glass_navigation),
-                    // 说明**随开关状态换一句话**（2026-11 决策）：关时讲「现在是什么」，开时讲
-                    // 「已经发生什么」。比一句静态解释更容易一眼确认当前材质。
-                    //
-                    // 两段都在 16 字以内（14 / 15），独占整行宽、12sp 下约 180dp —— 文本区约 272dp
-                    // （360 − 12×2 分组 − 16×2 行内边距 − 32 图标缩进），余量足够；
-                    // `subMaxLines = 1` 只用来兜住系统字号放大，不靠缩字号换空间。
-                    //
-                    // 语义：这一项与主题模式**正交** —— 两种形态都是悬浮胶囊，它只换**材质**
-                    // （实心 / 液态玻璃），浅色 / 深色 / 跟随系统任意主题下都生效
-                    // （`GlassNavigationRuntime` 只有一份状态），不是「深色专用皮肤」。
-                    sub = stringResource(
-                        if (glassNavigation) R.string.note_glass_navigation_on
-                        else R.string.note_glass_navigation_off,
-                    ),
-                    subFullWidth = true,
-                    subMaxLines = 1,
-                    checked = glassNavigation,
-                    onCheckedChange = {
-                        glassNavigation = it
-                        GlassNavigationRuntime.set(context, it)
-                    },
-                    divider = false,
-                )
-            }
-
-            Spacer(Modifier.height(24.dp))
         }
     }
 }

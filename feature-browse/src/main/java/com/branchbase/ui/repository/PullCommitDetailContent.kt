@@ -44,7 +44,8 @@ import coil.compose.AsyncImage
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
+import com.branchbase.uikit.plusTop
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.theme.Primer
 
@@ -145,126 +146,136 @@ fun PullDetailContent(
     body: (@Composable (String) -> Unit)? = null,
 ) {
     val acts = actions
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        DetailHeader("#${view.number}", onBack)
-        // 合并结果反馈压在页头下（LazyColumn 之外）：滚到文件变更末尾也还看得见
-        view.mergeFeedback?.let { MergeResultBanner(it, view.mergePartial) }
-        val d = view.detail
-        when {
-            view.loading -> CenterLoading()
-            d == null -> CenterText(browseText(BrowseTextKey.ERROR_LOAD_FAILED))
-            else -> LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = listBottomPadding),
-            ) {
-                item { PullHead(d) }
-                // 写入口整块只在标准版出现（acts == null = 只读页，不给点不动的按钮）
-                if (acts != null) {
-                    // 合并入口：仅 open 且未合并的 PR 露出；不可自动合并时置灰 + 给一句原因
-                    val entry = pullMergeEntry(d.state, d.merged, d.mergeable, d.headRef, d.baseRef)
-                    if (entry != PullMergeEntry.Hidden) {
-                        item {
-                            MergeEntry(
-                                enabled = entry == PullMergeEntry.Enabled,
-                                hint = pullMergeHintKey(d.mergeable, d.headRef, d.baseRef)?.let { browseText(it) },
-                                onMerge = { acts.openMerge() },
-                            )
+        PageHeaderScaffold(
+            title = "#${view.number}",
+            onBack = onBack,
+            backLabel = browseText(BrowseTextKey.ACTION_BACK),
+        ) { pv ->
+            // 合并结果反馈压在顶栏下（LazyColumn 之外）：滚到文件变更末尾也还看得见
+            val feedback = view.mergeFeedback
+            val topInset = if (feedback == null) pv.calculateTopPadding() else 0.dp
+            if (feedback != null) {
+                Spacer(Modifier.height(pv.calculateTopPadding()))
+                MergeResultBanner(feedback, view.mergePartial)
+            }
+            val d = view.detail
+            when {
+                view.loading -> Box(Modifier.fillMaxSize().padding(top = topInset)) { CenterLoading() }
+                d == null -> Box(Modifier.fillMaxSize().padding(top = topInset)) { CenterText(browseText(BrowseTextKey.ERROR_LOAD_FAILED)) }
+                else -> LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = listBottomPadding).plusTop(topInset),
+                ) {
+                    item { PullHead(d) }
+                    // 写入口整块只在标准版出现（acts == null = 只读页，不给点不动的按钮）
+                    if (acts != null) {
+                        // 合并入口：仅 open 且未合并的 PR 露出；不可自动合并时置灰 + 给一句原因
+                        val entry = pullMergeEntry(d.state, d.merged, d.mergeable, d.headRef, d.baseRef)
+                        if (entry != PullMergeEntry.Hidden) {
+                            item {
+                                MergeEntry(
+                                    enabled = entry == PullMergeEntry.Enabled,
+                                    hint = pullMergeHintKey(d.mergeable, d.headRef, d.baseRef)?.let { browseText(it) },
+                                    onMerge = { acts.openMerge() },
+                                )
+                            }
+                        }
+                        // 第二条路：GitHub 判冲突时，把 PR 的 head 拉进本地副本里解决。
+                        // 它**不是**「合并此 PR」的替代品，而是「这条 PR 现在合不了」时唯一能往前走的路
+                        val localEntry = pullLocalResolveEntry(
+                            mergeable = d.mergeable,
+                            localRepoExists = view.localRepoExists,
+                            headRepoFullName = d.headRepoFullName,
+                            headRef = d.headRef,
+                            ownerRepo = view.repoFullName,
+                        )
+                        if (localEntry != PullLocalResolveEntry.Hidden) {
+                            item {
+                                LocalResolveEntry(
+                                    enabled = localEntry == PullLocalResolveEntry.Enabled,
+                                    hint = pullLocalResolveHintKey(
+                                        mergeable = d.mergeable,
+                                        localRepoExists = view.localRepoExists,
+                                        headRepoFullName = d.headRepoFullName,
+                                        headRef = d.headRef,
+                                        ownerRepo = view.repoFullName,
+                                    )?.let { browseText(it) },
+                                    onOpen = { acts.resolveLocally(d.headRef) },
+                                )
+                            }
                         }
                     }
-                    // 第二条路：GitHub 判冲突时，把 PR 的 head 拉进本地副本里解决。
-                    // 它**不是**「合并此 PR」的替代品，而是「这条 PR 现在合不了」时唯一能往前走的路
-                    val localEntry = pullLocalResolveEntry(
-                        mergeable = d.mergeable,
-                        localRepoExists = view.localRepoExists,
-                        headRepoFullName = d.headRepoFullName,
-                        headRef = d.headRef,
-                        ownerRepo = view.repoFullName,
-                    )
-                    if (localEntry != PullLocalResolveEntry.Hidden) {
-                        item {
-                            LocalResolveEntry(
-                                enabled = localEntry == PullLocalResolveEntry.Enabled,
-                                hint = pullLocalResolveHintKey(
-                                    mergeable = d.mergeable,
-                                    localRepoExists = view.localRepoExists,
-                                    headRepoFullName = d.headRepoFullName,
-                                    headRef = d.headRef,
-                                    ownerRepo = view.repoFullName,
-                                )?.let { browseText(it) },
-                                onOpen = { acts.resolveLocally(d.headRef) },
-                            )
-                        }
-                    }
-                }
-                // 描述正文：富文本插槽优先（壳装配 WebView），否则退回纯文本
-                val html = view.bodyHtml
-                if (html != null && body != null) item { body(html) }
-                else if (d.body.isNotBlank()) item { CommentBody(d.body, d.author, d.createdAt) }
+                    // 描述正文：富文本插槽优先（壳装配 WebView），否则退回纯文本
+                    val html = view.bodyHtml
+                    if (html != null && body != null) item { body(html) }
+                    else if (d.body.isNotBlank()) item { CommentBody(d.body, d.author, d.createdAt) }
 
-                // ── 文件变更：每条可展开看 diff ──
-                item {
-                    Text(
-                        browseText(BrowseOwnedKey.LABEL_FILES_CHANGED_COUNT, view.files.size),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Primer.TextPrimary,
-                        modifier = Modifier.padding(16.dp, 14.dp, 16.dp, 6.dp),
-                    )
-                }
-                items(view.files, key = { it.filename }) { f -> PullFileBlock(f) }
-                item(key = "files-paging") {
-                    ListPagingFooter(
-                        shown = view.files.size,
-                        hasMore = view.filesHasMore,
-                        loadingMore = view.filesLoadingMore,
-                        error = view.filesPagingError,
-                        onLoadMore = onLoadMoreFiles,
-                    )
-                }
-
-                // ── 评审（APPROVED / CHANGES_REQUESTED …）：合并前最该看的结论 ──
-                item {
-                    Text(
-                        browseText(BrowseOwnedKey.LABEL_PULL_REVIEWS, view.reviews.size),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Primer.TextPrimary,
-                        modifier = Modifier.padding(16.dp, 14.dp, 16.dp, 2.dp),
-                    )
-                }
-                items(view.reviews, key = { "review:${it.id}" }) { r -> ReviewCard(r) }
-
-                // ── 对话评论 ──
-                item {
-                    Text(
-                        browseText(BrowseOwnedKey.LABEL_PULL_COMMENTS, view.comments.size),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Primer.TextPrimary,
-                        modifier = Modifier.padding(16.dp, 14.dp, 16.dp, 2.dp),
-                    )
-                }
-                if (view.reviews.isEmpty() && view.comments.isEmpty()) {
+                    // ── 文件变更：每条可展开看 diff ──
                     item {
                         Text(
-                            browseText(BrowseOwnedKey.STATE_NO_PULL_COMMENTS),
-                            fontSize = 12.5.sp,
-                            color = Primer.TextTertiary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            browseText(BrowseOwnedKey.LABEL_FILES_CHANGED_COUNT, view.files.size),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Primer.TextPrimary,
+                            modifier = Modifier.padding(16.dp, 14.dp, 16.dp, 6.dp),
                         )
                     }
-                }
-                items(view.comments, key = { "comment:${it.id}" }) { c -> PullCommentCard(c) }
-                item(key = "comments-paging") {
-                    ListPagingFooter(
-                        shown = view.comments.size,
-                        hasMore = view.commentsHasMore,
-                        loadingMore = view.commentsLoadingMore,
-                        error = view.commentsPagingError,
-                        onLoadMore = onLoadMoreComments,
-                    )
+                    items(view.files, key = { it.filename }) { f -> PullFileBlock(f) }
+                    item(key = "files-paging") {
+                        ListPagingFooter(
+                            shown = view.files.size,
+                            hasMore = view.filesHasMore,
+                            loadingMore = view.filesLoadingMore,
+                            error = view.filesPagingError,
+                            onLoadMore = onLoadMoreFiles,
+                        )
+                    }
+
+                    // ── 评审（APPROVED / CHANGES_REQUESTED …）：合并前最该看的结论 ──
+                    item {
+                        Text(
+                            browseText(BrowseOwnedKey.LABEL_PULL_REVIEWS, view.reviews.size),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Primer.TextPrimary,
+                            modifier = Modifier.padding(16.dp, 14.dp, 16.dp, 2.dp),
+                        )
+                    }
+                    items(view.reviews, key = { "review:${it.id}" }) { r -> ReviewCard(r) }
+
+                    // ── 对话评论 ──
+                    item {
+                        Text(
+                            browseText(BrowseOwnedKey.LABEL_PULL_COMMENTS, view.comments.size),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Primer.TextPrimary,
+                            modifier = Modifier.padding(16.dp, 14.dp, 16.dp, 2.dp),
+                        )
+                    }
+                    if (view.reviews.isEmpty() && view.comments.isEmpty()) {
+                        item {
+                            Text(
+                                browseText(BrowseOwnedKey.STATE_NO_PULL_COMMENTS),
+                                fontSize = 12.5.sp,
+                                color = Primer.TextTertiary,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    items(view.comments, key = { "comment:${it.id}" }) { c -> PullCommentCard(c) }
+                    item(key = "comments-paging") {
+                        ListPagingFooter(
+                            shown = view.comments.size,
+                            hasMore = view.commentsHasMore,
+                            loadingMore = view.commentsLoadingMore,
+                            error = view.commentsPagingError,
+                            onLoadMore = onLoadMoreComments,
+                        )
+                    }
                 }
             }
         }
@@ -295,20 +306,25 @@ fun CommitDetailContent(
     onBack: () -> Unit,
     listBottomPadding: Dp = 0.dp,
 ) {
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        DetailHeader(view.sha, onBack)
-        val d = view.detail
-        when {
-            view.loading -> CenterLoading()
-            d == null -> CenterText(browseText(BrowseTextKey.ERROR_LOAD_FAILED))
-            else -> LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = listBottomPadding),
-            ) {
-                item { CommitHead(d) }
-                items(d.files) { f -> CommitFileBlock(f) }
+        PageHeaderScaffold(
+            title = view.sha,
+            onBack = onBack,
+            backLabel = browseText(BrowseTextKey.ACTION_BACK),
+        ) { pv ->
+            val d = view.detail
+            when {
+                view.loading -> Box(Modifier.fillMaxSize().padding(pv)) { CenterLoading() }
+                d == null -> Box(Modifier.fillMaxSize().padding(pv)) { CenterText(browseText(BrowseTextKey.ERROR_LOAD_FAILED)) }
+                else -> LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = listBottomPadding).plusTop(pv.calculateTopPadding()),
+                ) {
+                    item { CommitHead(d) }
+                    items(d.files) { f -> CommitFileBlock(f) }
+                }
             }
         }
     }
@@ -429,15 +445,6 @@ private fun MergeResultBanner(message: String, partial: Boolean) {
             .clip(RoundedCornerShape(6.dp))
             .background(if (partial) Primer.WarningSurface else Primer.SuccessSurface)
             .padding(12.dp),
-    )
-}
-
-@Composable
-private fun DetailHeader(title: String, onBack: () -> Unit) {
-    PageHeaderCards(
-        title = title,
-        onBack = onBack,
-        backLabel = browseText(BrowseTextKey.ACTION_BACK),
     )
 }
 

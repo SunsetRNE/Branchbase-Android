@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.theme.Primer
 
 /**
@@ -43,21 +44,6 @@ import com.branchbase.theme.Primer
  * 搬进来只改一处：三处文案由壳的资源改成读模块的键 —— 返回 / 加载失败 / 重试都是**共享键**
  * （`:app` 的页面还在用同一句），经 `browseText` 由壳映射，字符串不搬。
  */
-
-/** 详情页顶栏：统一顶栏（[PageHeaderCards]：返回小卡 + 标题小卡 + 可选的右侧操作位）。 */
-@Composable
-fun DetailTopBar(
-    title: String,
-    onBack: () -> Unit,
-    actions: @Composable () -> Unit = {},
-) {
-    PageHeaderCards(
-        title = title,
-        onBack = onBack,
-        backLabel = browseText(BrowseTextKey.ACTION_BACK),
-        actions = actions,
-    )
-}
 
 /** 分节标题（左对齐，上下留白；右侧可挂计数或分段控件）。 */
 @Composable
@@ -121,13 +107,18 @@ fun DetailScaffold(
     title: String,
     onBack: () -> Unit,
     actions: @Composable () -> Unit = {},
-    content: @Composable () -> Unit,
+    content: @Composable (PaddingValues) -> Unit,
 ) {
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
             .statusBarsPadding().navigationBarsPadding(),
     ) {
-        DetailTopBar(title = title, onBack = onBack, actions = actions)
-        content()
+        PageHeaderScaffold(
+            title = title,
+            onBack = onBack,
+            backLabel = browseText(BrowseTextKey.ACTION_BACK),
+            actions = actions,
+            content = content,
+        )
     }
 }

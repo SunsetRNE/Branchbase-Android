@@ -261,69 +261,83 @@ private fun AccountsListScreen(
         stale.forEach { check(it) }
     }
 
-    Column(
+    Box(
         modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
             .statusBarsPadding().navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.nav_account), onBack) {
-            SummaryBadge(
-                count = accounts.size,
-                status = summarize(accounts),
-                checking = checking.isNotEmpty(),
-                onClick = { summaryOpen = true },
-            )
-        }
-
-        feedback?.let {
-            Text(
-                it,
-                fontSize = 11.5.sp,
-                color = Primer.TextSecondary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-
-        if (accounts.isEmpty()) {
-            // weight(1f)：Column 里已经有头部兄弟节点，fillMaxSize() 会按「父容器整高」测量 →
-            // 总高超出容器，超出部分画到边界之外（被底部导航栏压住）
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(R.string.state_no_accounts), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
-                    Spacer(Modifier.height(4.dp))
-                    Text(stringResource(R.string.note_sign_in_to_manage), fontSize = 12.sp, color = Primer.TextTertiary)
-                }
-            }
-        } else {
-            BranchbaseLazyColumn(Modifier.weight(1f)) {
-                items(accounts, key = { it.id }) { a ->
-                    AccountRow(
-                        account = a,
-                        isCurrent = a.id == currentId,
-                        isChecking = checking.contains(a.id),
-                        onClick = {
-                            Logger.ui("打开账号抽屉 @${a.login}", "Compose")
-                            drawerId = a.id
-                        },
-                    )
-                }
-                item {
-                    AddAccountCard {
-                        // 记一行：这个功能出过一次「点了没反应」，当时日志里查不到任何线索
-                        Logger.ui("点「添加账号」→ 进入新增登录流程", "Compose")
-                        // 先寄存「我在哪」：新增登录页会整屏接管，本页与整个主界面子树都会被销毁，
-                        // 返回时靠这份寄存恢复回来（否则落在个人页主页，而不是这里）
-                        rememberAccountsHere()
-                        // 两条都发：loginViewModel 那条是给根布局的（已验证会重组的通道），
-                        // AddAccountFlow 是真源；onAdd 保留给宿主做别的钩子
-                        loginViewModel.addAccount()
-                        onAdd()
-                        Logger.ui(
-                            "新增流程标记 = ${com.branchbase.ui.auth.AddAccountFlow.active}",
-                            "Compose",
+        SubPageScaffold(
+            title = stringResource(R.string.nav_account),
+            onBack = onBack,
+            trailing = {
+                SummaryBadge(
+                    count = accounts.size,
+                    status = summarize(accounts),
+                    checking = checking.isNotEmpty(),
+                    onClick = { summaryOpen = true },
+                )
+            },
+        ) { pv ->
+            // 反馈文字并入列表首位（2026-12-17 裁决）；没有账号时没有列表可滚，留在顶栏下面
+            if (accounts.isEmpty()) {
+                Column(Modifier.fillMaxSize().padding(pv)) {
+                    feedback?.let {
+                        Text(
+                            it,
+                            fontSize = 11.5.sp,
+                            color = Primer.TextSecondary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         )
                     }
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(R.string.state_no_accounts), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
+                            Spacer(Modifier.height(4.dp))
+                            Text(stringResource(R.string.note_sign_in_to_manage), fontSize = 12.sp, color = Primer.TextTertiary)
+                        }
+                    }
                 }
-                item { Spacer(Modifier.height(12.dp)) }
+            } else {
+                BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
+                    feedback?.let {
+                        item {
+                            Text(
+                                it,
+                                fontSize = 11.5.sp,
+                                color = Primer.TextSecondary,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    items(accounts, key = { it.id }) { a ->
+                        AccountRow(
+                            account = a,
+                            isCurrent = a.id == currentId,
+                            isChecking = checking.contains(a.id),
+                            onClick = {
+                                Logger.ui("打开账号抽屉 @${a.login}", "Compose")
+                                drawerId = a.id
+                            },
+                        )
+                    }
+                    item {
+                        AddAccountCard {
+                            // 记一行：这个功能出过一次「点了没反应」，当时日志里查不到任何线索
+                            Logger.ui("点「添加账号」→ 进入新增登录流程", "Compose")
+                            // 先寄存「我在哪」：新增登录页会整屏接管，本页与整个主界面子树都会被销毁，
+                            // 返回时靠这份寄存恢复回来（否则落在个人页主页，而不是这里）
+                            rememberAccountsHere()
+                            // 两条都发：loginViewModel 那条是给根布局的（已验证会重组的通道），
+                            // AddAccountFlow 是真源；onAdd 保留给宿主做别的钩子
+                            loginViewModel.addAccount()
+                            onAdd()
+                            Logger.ui(
+                                "新增流程标记 = ${com.branchbase.ui.auth.AddAccountFlow.active}",
+                                "Compose",
+                            )
+                        }
+                    }
+                    item { Spacer(Modifier.height(12.dp)) }
+                }
             }
         }
     }

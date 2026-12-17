@@ -1,12 +1,14 @@
 package com.branchbase.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -36,7 +38,7 @@ import com.branchbase.translate.TranslateRuntime
 import com.branchbase.translate.TranslateSettings
 import com.branchbase.translate.TranslateStats
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.profile.SubPageHeader
+import com.branchbase.ui.profile.SubPageScaffold
 import com.branchbase.uikit.icons.BranchbaseIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -90,124 +92,124 @@ fun StorageSettingsScreen(
     // 「已清除」只在清理完成后的这一程里显示；字节数随后由 StorageUsage 刷新
     val clearedText = stringResource(R.string.state_storage_cleared)
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.label_storage), onBack)
-
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            // ── 占用 ──
-            SettingsSection {
-                InfoRow(
-                    icon = BranchbaseIcons.Filled.DataObject,
-                    name = stringResource(R.string.label_storage_used),
-                    value = sizeText(usage.totalBytes, usage.loading),
-                    divider = false,
-                )
-            }
-
-            // ── 数据：只显示占用，删除在各自页内 ──
-            SettingsSection {
-                // 有本地仓库才渲染（判定式出现，2026-11-27 决策三）：没有仓库时这一行带不出任何东西
-                if (usage.repoCount > 0) {
-                    NavRow(
-                        icon = BranchbaseIcons.Filled.Folder,
-                        tint = TintRole.DONE,
-                        name = stringResource(R.string.nav_local_repo),
-                        value = stringResource(
-                            R.string.value_count_size,
-                            stringResource(R.string.label_repo_count, usage.repoCount.toString()),
-                            sizeText(usage.reposBytes, usage.loading),
-                        ),
-                        onClick = onOpenLocalRepo,
+        SubPageScaffold(stringResource(R.string.label_storage), onBack) { pv ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv)) {
+                // ── 占用 ──
+                SettingsSection {
+                    InfoRow(
+                        icon = BranchbaseIcons.Filled.DataObject,
+                        name = stringResource(R.string.label_storage_used),
+                        value = sizeText(usage.totalBytes, usage.loading),
                         divider = false,
                     )
                 }
-                NavRow(
-                    icon = BranchbaseIcons.Filled.Book,
-                    name = stringResource(R.string.font_section),
-                    value = sizeText(usage.fontsBytes, usage.loading),
-                    onClick = onOpenLanguage,
-                    divider = usage.repoCount > 0,
-                )
-            }
 
-            // ── 缓存：可重建，立即清 ──
-            SettingsSection {
-                SwitchRow(
-                    icon = BranchbaseIcons.Filled.Archive,
-                    tint = TintRole.NEUTRAL,
-                    name = stringResource(R.string.translate_cache_disk_toggle),
-                    // 关闭的副作用（不读盘、但也不清已存内容）是必须留在表面的那半句（§6.2）
-                    sub = stringResource(R.string.translate_cache_disk_toggle_desc),
-                    checked = config.persist,
-                    onCheckedChange = {
-                        config = config.copy(persist = it)
-                        TranslateSettings.setPersist(context, it)
-                    },
-                    divider = false,
-                )
-                ActionRow(
-                    icon = BranchbaseIcons.Filled.Delete,
-                    tint = TintRole.NEUTRAL,
-                    name = stringResource(R.string.translate_cache_clear),
-                    sub = stringResource(R.string.translate_cache_stats, stats.memoryCount, stats.diskCount),
-                    hint = if (ClearTarget.TRANSLATE in cleared) {
-                        stringResource(R.string.translate_cache_cleared)
-                    } else {
-                        stringResource(R.string.action_clear)
-                    },
-                    onClick = {
-                        scope.launch {
-                            translator.clearCache()
-                            stats = translator.stats()
-                            cleared = cleared + ClearTarget.TRANSLATE
-                            StorageUsage.refresh(context)
-                        }
-                    },
-                )
-                ActionRow(
-                    icon = BranchbaseIcons.Filled.Clear,
-                    tint = TintRole.NEUTRAL,
-                    name = stringResource(R.string.label_storage_cache),
-                    sub = sizeText(usage.cacheBytes, usage.loading),
-                    hint = if (ClearTarget.CACHE in cleared) clearedText else stringResource(R.string.action_clear),
-                    onClick = {
-                        scope.launch {
-                            withContext(Dispatchers.IO) { StorageCleaner.clearTempCache(context) }
-                            cleared = cleared + ClearTarget.CACHE
-                            StorageUsage.refresh(context)
-                        }
-                    },
-                )
-            }
-
-            // ── 破坏性：过二次确认（§7.2 / §7.3）──
-            SettingsSection(stringResource(R.string.label_danger_zone)) {
-                DangerRow(
-                    icon = BranchbaseIcons.Filled.Delete,
-                    name = stringResource(R.string.nav_logs),
-                    sub = sizeText(usage.logsBytes, usage.loading),
-                    hint = if (ClearTarget.LOGS in cleared) clearedText else stringResource(R.string.action_clear),
-                    onClick = { confirm = ClearTarget.LOGS },
-                    divider = false,
-                )
-                if (!downloadsBusy) {
-                    DangerRow(
-                        icon = BranchbaseIcons.Filled.Download,
-                        name = stringResource(R.string.label_storage_downloads),
-                        sub = sizeText(usage.downloadsBytes, usage.loading),
-                        hint = if (ClearTarget.DOWNLOADS in cleared) clearedText else stringResource(R.string.action_delete),
-                        onClick = { confirm = ClearTarget.DOWNLOADS },
+                // ── 数据：只显示占用，删除在各自页内 ──
+                SettingsSection {
+                    // 有本地仓库才渲染（判定式出现，2026-11-27 决策三）：没有仓库时这一行带不出任何东西
+                    if (usage.repoCount > 0) {
+                        NavRow(
+                            icon = BranchbaseIcons.Filled.Folder,
+                            tint = TintRole.DONE,
+                            name = stringResource(R.string.nav_local_repo),
+                            value = stringResource(
+                                R.string.value_count_size,
+                                stringResource(R.string.label_repo_count, usage.repoCount.toString()),
+                                sizeText(usage.reposBytes, usage.loading),
+                            ),
+                            onClick = onOpenLocalRepo,
+                            divider = false,
+                        )
+                    }
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.Book,
+                        name = stringResource(R.string.font_section),
+                        value = sizeText(usage.fontsBytes, usage.loading),
+                        onClick = onOpenLanguage,
+                        divider = usage.repoCount > 0,
                     )
                 }
-            }
 
-            Spacer(Modifier.height(12.dp))
+                // ── 缓存：可重建，立即清 ──
+                SettingsSection {
+                    SwitchRow(
+                        icon = BranchbaseIcons.Filled.Archive,
+                        tint = TintRole.NEUTRAL,
+                        name = stringResource(R.string.translate_cache_disk_toggle),
+                        // 关闭的副作用（不读盘、但也不清已存内容）是必须留在表面的那半句（§6.2）
+                        sub = stringResource(R.string.translate_cache_disk_toggle_desc),
+                        checked = config.persist,
+                        onCheckedChange = {
+                            config = config.copy(persist = it)
+                            TranslateSettings.setPersist(context, it)
+                        },
+                        divider = false,
+                    )
+                    ActionRow(
+                        icon = BranchbaseIcons.Filled.Delete,
+                        tint = TintRole.NEUTRAL,
+                        name = stringResource(R.string.translate_cache_clear),
+                        sub = stringResource(R.string.translate_cache_stats, stats.memoryCount, stats.diskCount),
+                        hint = if (ClearTarget.TRANSLATE in cleared) {
+                            stringResource(R.string.translate_cache_cleared)
+                        } else {
+                            stringResource(R.string.action_clear)
+                        },
+                        onClick = {
+                            scope.launch {
+                                translator.clearCache()
+                                stats = translator.stats()
+                                cleared = cleared + ClearTarget.TRANSLATE
+                                StorageUsage.refresh(context)
+                            }
+                        },
+                    )
+                    ActionRow(
+                        icon = BranchbaseIcons.Filled.Clear,
+                        tint = TintRole.NEUTRAL,
+                        name = stringResource(R.string.label_storage_cache),
+                        sub = sizeText(usage.cacheBytes, usage.loading),
+                        hint = if (ClearTarget.CACHE in cleared) clearedText else stringResource(R.string.action_clear),
+                        onClick = {
+                            scope.launch {
+                                withContext(Dispatchers.IO) { StorageCleaner.clearTempCache(context) }
+                                cleared = cleared + ClearTarget.CACHE
+                                StorageUsage.refresh(context)
+                            }
+                        },
+                    )
+                }
+
+                // ── 破坏性：过二次确认（§7.2 / §7.3）──
+                SettingsSection(stringResource(R.string.label_danger_zone)) {
+                    DangerRow(
+                        icon = BranchbaseIcons.Filled.Delete,
+                        name = stringResource(R.string.nav_logs),
+                        sub = sizeText(usage.logsBytes, usage.loading),
+                        hint = if (ClearTarget.LOGS in cleared) clearedText else stringResource(R.string.action_clear),
+                        onClick = { confirm = ClearTarget.LOGS },
+                        divider = false,
+                    )
+                    if (!downloadsBusy) {
+                        DangerRow(
+                            icon = BranchbaseIcons.Filled.Download,
+                            name = stringResource(R.string.label_storage_downloads),
+                            sub = sizeText(usage.downloadsBytes, usage.loading),
+                            hint = if (ClearTarget.DOWNLOADS in cleared) clearedText else stringResource(R.string.action_delete),
+                            onClick = { confirm = ClearTarget.DOWNLOADS },
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+            }
         }
     }
 

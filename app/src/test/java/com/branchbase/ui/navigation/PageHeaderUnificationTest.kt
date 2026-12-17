@@ -104,13 +104,13 @@ class PageHeaderUnificationTest {
         assertFalse("「仓库」Tab 又写回了 28sp 大标题", reposTab.contains("fontSize = 28.sp"))
 
         val home = source("src/main/java/com/branchbase/ui/home/HomeScreen.kt")
-        val titleBar = home.substringAfter("private fun HomeTitleBar(").substringBefore("\n}\n")
-        assertTrue("首页顶栏要走统一顶栏（标题小卡）", titleBar.contains("PageHeaderCards("))
+        val titleBar = home.substringAfter("private fun HomeScaffold(").substringBefore("\n}\n")
+        assertTrue("首页顶栏要走统一顶栏（标题小卡）", titleBar.contains("PageHeaderScaffold("))
         assertFalse("首页又写回了 28sp 大标题", home.contains("fontSize = 28.sp"))
 
         val notif = source("../messages/src/main/java/com/branchbase/messages/ui/NotificationScreen.kt")
-        val topBar = notif.substringAfter("private fun TopBar(").substringBefore("\n}\n")
-        assertTrue("消息页顶栏要走统一顶栏（标题小卡）", topBar.contains("PageHeaderCards("))
+        val topBar = notif.substringAfter("private fun NotifScaffold(").substringBefore("\n}\n")
+        assertTrue("消息页顶栏要走统一顶栏（标题小卡）", topBar.contains("PageHeaderScaffold("))
 
         // 全仓兜底：页面级大标题口径已收口（内容区的大字号数字 / 统计不算顶栏）
         val strays = ktFiles().filter { f ->

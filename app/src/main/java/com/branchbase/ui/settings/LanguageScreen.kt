@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,7 +48,7 @@ import com.branchbase.core.fonts.UserFonts
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.profile.ModeOptionRow
-import com.branchbase.ui.profile.SubPageHeader
+import com.branchbase.ui.profile.SubPageScaffold
 import com.branchbase.theme.Primer
 import com.branchbase.ui.theme.composeFamily
 import kotlinx.coroutines.Dispatchers
@@ -174,148 +175,148 @@ fun LanguageScreen(onBack: () -> Unit) {
         return
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.settings_language), onBack)
+        SubPageScaffold(stringResource(R.string.settings_language), onBack) { pv ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv)) {
 
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-
-            // 语言组不写分组标签：页头是「语言」，组内容就是它的选项（规范 §3.2 禁止分组名与页头重复）。
-            // 字体组**有**标签"字体"：页头是对象，组名是维度 —— 与主题页「主题 / 主题模式」同构。
-            if (languageAvailable) {
-                SettingsSection {
-                    ModeOptionRow(
-                        label = stringResource(R.string.language_follow_system),
-                        // 说明给的是「系统现在是什么语言」这个**增量信息**，不是复述名称
-                        desc = stringResource(
-                            R.string.language_follow_system_desc,
-                            systemLanguage(context).getDisplayName(uiLocale),
-                        ),
-                        selected = selected == LANGUAGE_FOLLOW_SYSTEM,
-                        divider = supported.isNotEmpty(),
-                        onClick = {
-                            if (setAppLanguage(context, LANGUAGE_FOLLOW_SYSTEM)) {
-                                selected = LANGUAGE_FOLLOW_SYSTEM
-                            }
-                        },
-                    )
-
-                    supported.forEachIndexed { index, locale ->
-                        val tag = locale.toLanguageTag()
+                // 语言组不写分组标签：页头是「语言」，组内容就是它的选项（规范 §3.2 禁止分组名与页头重复）。
+                // 字体组**有**标签"字体"：页头是对象，组名是维度 —— 与主题页「主题 / 主题模式」同构。
+                if (languageAvailable) {
+                    SettingsSection {
                         ModeOptionRow(
-                            // 名称用该语言的**母语自称**（English / 中文）：界面已经是看不懂的语言时，
-                            // 用户也得能认出自己那一行
-                            label = languageOptionName(locale),
-                            // 说明用当前界面语言的**他称**；两者相同时为 null（规范 §6.2 禁止复述名称）
-                            desc = languageOptionDesc(locale, uiLocale),
-                            selected = selected == tag,
-                            divider = index != supported.lastIndex,
-                            onClick = { if (setAppLanguage(context, tag)) selected = tag },
+                            label = stringResource(R.string.language_follow_system),
+                            // 说明给的是「系统现在是什么语言」这个**增量信息**，不是复述名称
+                            desc = stringResource(
+                                R.string.language_follow_system_desc,
+                                systemLanguage(context).getDisplayName(uiLocale),
+                            ),
+                            selected = selected == LANGUAGE_FOLLOW_SYSTEM,
+                            divider = supported.isNotEmpty(),
+                            onClick = {
+                                if (setAppLanguage(context, LANGUAGE_FOLLOW_SYSTEM)) {
+                                    selected = LANGUAGE_FOLLOW_SYSTEM
+                                }
+                            },
                         )
+
+                        supported.forEachIndexed { index, locale ->
+                            val tag = locale.toLanguageTag()
+                            ModeOptionRow(
+                                // 名称用该语言的**母语自称**（English / 中文）：界面已经是看不懂的语言时，
+                                // 用户也得能认出自己那一行
+                                label = languageOptionName(locale),
+                                // 说明用当前界面语言的**他称**；两者相同时为 null（规范 §6.2 禁止复述名称）
+                                desc = languageOptionDesc(locale, uiLocale),
+                                selected = selected == tag,
+                                divider = index != supported.lastIndex,
+                                onClick = { if (setAppLanguage(context, tag)) selected = tag },
+                            )
+                        }
                     }
                 }
-            }
 
-            // 字体卡：内置两档 + 用户导入项 + 导入入口 + 预览/来源。
-            SettingsSection(stringResource(R.string.font_section)) {
-                ModeOptionRow(
-                    label = stringResource(R.string.font_system),
-                    desc = stringResource(R.string.font_system_desc),
-                    descMaxLines = 1,
-                    selected = fontPick == FontPick.System,
-                    divider = false,
-                    onClick = { FontRuntime.set(context, FontPick.System) },
-                )
-                val downloading = builtinStatus as? BuiltinFontStatus.Downloading
-                val wenkaiInstalled = builtinStatus == BuiltinFontStatus.Ready
-                ModeOptionRow(
-                    label = stringResource(R.string.font_wenkai),
-                    desc = when {
-                        downloading != null -> stringResource(
-                            R.string.font_wenkai_downloading,
-                            (downloading.fraction * 100f).toInt(),
-                        )
-                        wenkaiInstalled -> stringResource(R.string.font_wenkai_desc)
-                        else -> stringResource(
-                            R.string.font_wenkai_desc_download,
-                            formatFontSize(context, BuiltinFont.BYTES),
-                        )
-                    },
-                    descMaxLines = 1,
-                    selected = fontPick == FontPick.Wenkai,
-                    divider = true,
-                    // 未装好时行尾给一个显式入口：25MB 不是小数目，不能靠「点一下行」去赌用户知道会联网
-                    trailing = if (!wenkaiInstalled) {
-                        {
-                            TextButton(
-                                onClick = { downloadBuiltin() },
-                                enabled = downloading == null,
-                            ) {
-                                Text(
-                                    if (downloading != null) {
-                                        stringResource(R.string.font_wenkai_download_busy)
-                                    } else {
-                                        stringResource(R.string.font_wenkai_download)
-                                    },
-                                    fontSize = 12.sp,
-                                    color = if (downloading == null) Primer.Blue500 else Primer.TextTertiary,
-                                )
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        if (wenkaiInstalled) FontRuntime.set(context, FontPick.Wenkai) else downloadBuiltin()
-                    },
-                )
-                imported.forEachIndexed { index, font ->
+                // 字体卡：内置两档 + 用户导入项 + 导入入口 + 预览/来源。
+                SettingsSection(stringResource(R.string.font_section)) {
                     ModeOptionRow(
-                        label = font.displayName,
-                        // 只留「导入 · 体积」一行：许可全文在「预览与详情」页（字体自带的
-                        // `name` ID 13 常是整段 OFL，铺在列表里会把一行撑成十几行）
-                        desc = stringResource(
-                            R.string.font_imported_desc,
-                            formatFontSize(context, font.sizeBytes),
-                        ),
+                        label = stringResource(R.string.font_system),
+                        desc = stringResource(R.string.font_system_desc),
                         descMaxLines = 1,
-                        selected = fontPick == FontPick.Imported(font.id),
+                        selected = fontPick == FontPick.System,
+                        divider = false,
+                        onClick = { FontRuntime.set(context, FontPick.System) },
+                    )
+                    val downloading = builtinStatus as? BuiltinFontStatus.Downloading
+                    val wenkaiInstalled = builtinStatus == BuiltinFontStatus.Ready
+                    ModeOptionRow(
+                        label = stringResource(R.string.font_wenkai),
+                        desc = when {
+                            downloading != null -> stringResource(
+                                R.string.font_wenkai_downloading,
+                                (downloading.fraction * 100f).toInt(),
+                            )
+                            wenkaiInstalled -> stringResource(R.string.font_wenkai_desc)
+                            else -> stringResource(
+                                R.string.font_wenkai_desc_download,
+                                formatFontSize(context, BuiltinFont.BYTES),
+                            )
+                        },
+                        descMaxLines = 1,
+                        selected = fontPick == FontPick.Wenkai,
                         divider = true,
-                        // 行尾删除是**独立命中区**（不是选中态的一部分）：点行是选字体，点删除才是删
-                        trailing = {
-                            TextButton(onClick = { confirmDelete = font }) {
-                                Text(
-                                    stringResource(R.string.action_delete),
-                                    fontSize = 12.sp,
-                                    color = Primer.DangerText,
-                                )
+                        // 未装好时行尾给一个显式入口：25MB 不是小数目，不能靠「点一下行」去赌用户知道会联网
+                        trailing = if (!wenkaiInstalled) {
+                            {
+                                TextButton(
+                                    onClick = { downloadBuiltin() },
+                                    enabled = downloading == null,
+                                ) {
+                                    Text(
+                                        if (downloading != null) {
+                                            stringResource(R.string.font_wenkai_download_busy)
+                                        } else {
+                                            stringResource(R.string.font_wenkai_download)
+                                        },
+                                        fontSize = 12.sp,
+                                        color = if (downloading == null) Primer.Blue500 else Primer.TextTertiary,
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            if (wenkaiInstalled) FontRuntime.set(context, FontPick.Wenkai) else downloadBuiltin()
+                        },
+                    )
+                    imported.forEachIndexed { index, font ->
+                        ModeOptionRow(
+                            label = font.displayName,
+                            // 只留「导入 · 体积」一行：许可全文在「预览与详情」页（字体自带的
+                            // `name` ID 13 常是整段 OFL，铺在列表里会把一行撑成十几行）
+                            desc = stringResource(
+                                R.string.font_imported_desc,
+                                formatFontSize(context, font.sizeBytes),
+                            ),
+                            descMaxLines = 1,
+                            selected = fontPick == FontPick.Imported(font.id),
+                            divider = true,
+                            // 行尾删除是**独立命中区**（不是选中态的一部分）：点行是选字体，点删除才是删
+                            trailing = {
+                                TextButton(onClick = { confirmDelete = font }) {
+                                    Text(
+                                        stringResource(R.string.action_delete),
+                                        fontSize = 12.sp,
+                                        color = Primer.DangerText,
+                                    )
+                                }
+                            },
+                            onClick = { FontRuntime.set(context, FontPick.Imported(font.id)) },
+                        )
+                    }
+                    SettingsDivider()
+                    ImportRow(
+                        busy = busy,
+                        onClick = {
+                            if (!busy) {
+                                // 用 `*/*` 而不是只列 font/*：各家 ROM / 文件提供方对字体的 MIME 报得五花八门
+                                //（application/octet-stream、font/ttf、application/x-font-ttf…）。
+                                // 选错了也有一条校验链兜底（见 `FontInspector`），比「文件被置灰选不中」好。
+                                picker.launch(arrayOf("*/*"))
                             }
                         },
-                        onClick = { FontRuntime.set(context, FontPick.Imported(font.id)) },
                     )
+                    SettingsDivider()
+                    PreviewRow(onClick = { showPreview = true })
                 }
-                SettingsDivider()
-                ImportRow(
-                    busy = busy,
-                    onClick = {
-                        if (!busy) {
-                            // 用 `*/*` 而不是只列 font/*：各家 ROM / 文件提供方对字体的 MIME 报得五花八门
-                            //（application/octet-stream、font/ttf、application/x-font-ttf…）。
-                            // 选错了也有一条校验链兜底（见 `FontInspector`），比「文件被置灰选不中」好。
-                            picker.launch(arrayOf("*/*"))
-                        }
-                    },
-                )
-                SettingsDivider()
-                PreviewRow(onClick = { showPreview = true })
-            }
 
-            Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
 

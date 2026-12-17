@@ -72,6 +72,7 @@ import com.branchbase.downloader.DownloadStatus
 import com.branchbase.downloader.DownloadTask
 import com.branchbase.downloader.DownloaderRuntime
 import com.branchbase.downloader.resolve
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.uikit.resolve
@@ -161,123 +162,128 @@ fun ReleaseDetailScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        Column(
+        Box(
             Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
                 .statusBarsPadding().navigationBarsPadding(),
         ) {
-            DetailTopBar(title = stringResource(R.string.label_release_details), onBack = onBack) {
-                if (canEdit) {
-                    Text(
-                        stringResource(R.string.action_edit), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        color = Primer.Blue500,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onEdit() }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                    Spacer(Modifier.width(2.dp))
-                    Text(
-                        stringResource(R.string.action_delete), fontSize = 13.sp,
-                        color = if (busy) Primer.TextTertiary else Primer.DangerText,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                            .clickable(enabled = !busy) { confirmDelete = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-            }
-
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                // ── 头部 ──
-                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ReleaseTagChip(release.tag)
-                        if (isLatest) {
-                            Spacer(Modifier.width(7.dp))
-                            ReleaseChip(stringResource(R.string.label_latest_release), Primer.SuccessTextStrong, Primer.SuccessSurface)
-                        }
-                        if (release.prerelease) {
-                            Spacer(Modifier.width(7.dp))
-                            ReleaseChip(stringResource(R.string.label_prerelease), Primer.AccentText, Primer.InfoSurfaceSoft)
-                        }
-                        if (release.draft) {
-                            Spacer(Modifier.width(7.dp))
-                            ReleaseChip(stringResource(R.string.label_draft), Primer.WarningTextStrong, Primer.WarningSurface)
-                        }
-                    }
-                    Spacer(Modifier.height(9.dp))
-                    Text(
-                        release.name,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Primer.TextPrimary,
-                        lineHeight = 25.sp,
-                    )
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        buildString {
-                            if (release.author.isNotBlank()) append(stringResource(R.string.label_released_by, release.author))
-                            append(shortTime(release.createdAt).resolve())
-                        },
-                        fontSize = 11.5.sp,
-                        color = Primer.TextTertiary,
-                    )
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Primer.Gray150))
-
-                // ── 附件 ──
-                if (release.assets.isNotEmpty()) {
-                    DetailSectionTitle(stringResource(R.string.label_assets_count, release.assets.size))
-                    release.assets.forEachIndexed { index, asset ->
-                        if (index > 0) {
-                            Box(
-                                Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-                                    .height(1.dp).background(Primer.Gray150),
-                            )
-                        }
-                        // 下载状态来自 :downloader 的任务表（与系统通知同源），
-                        // 因此退出页面再回来、甚至 App 退到后台，进度都还在
-                        val taskId = assetTaskId(release.id, asset.id)
-                        val task = downloadTasks.firstOrNull { it.id == taskId }
-                        AssetRow(
-                            asset = asset,
-                            task = task,
-                            onDownload = {
-                                feedback = if (asset.downloadUrl.isBlank()) {
-                                    context.getString(R.string.error_asset_no_url)
-                                } else {
-                                    enqueueAssetDownload(context, release, asset)
-                                    context.getString(R.string.toast_added_to_downloads, asset.name)
-                                }
-                            },
-                            onCancel = { DownloaderRuntime.cancel(taskId) },
-                            onRetry = { DownloaderRuntime.retry(context, taskId) },
-                            onInstall = { task?.file?.let { feedback = installDownloadedApk(context, it) } },
-                            onOpen = {
-                                val file = task?.file
-                                if (file != null && !DownloadActions.openFile(context, file)) feedback = context.getString(R.string.error_no_app_to_open)
-                            },
-                            onShare = {
-                                val file = task?.file
-                                if (file != null && !DownloadActions.shareFile(context, file)) feedback = context.getString(R.string.error_share_failed)
-                            },
+            PageHeaderScaffold(
+                title = stringResource(R.string.label_release_details),
+                onBack = onBack,
+                backLabel = stringResource(R.string.action_back),
+                actions = {
+                    if (canEdit) {
+                        Text(
+                            stringResource(R.string.action_edit), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            color = Primer.Blue500,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onEdit() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Text(
+                            stringResource(R.string.action_delete), fontSize = 13.sp,
+                            color = if (busy) Primer.TextTertiary else Primer.DangerText,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                                .clickable(enabled = !busy) { confirmDelete = true }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
-                }
+                },
+            ) { pv ->
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv)) {
+                    // ── 头部 ──
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ReleaseTagChip(release.tag)
+                            if (isLatest) {
+                                Spacer(Modifier.width(7.dp))
+                                ReleaseChip(stringResource(R.string.label_latest_release), Primer.SuccessTextStrong, Primer.SuccessSurface)
+                            }
+                            if (release.prerelease) {
+                                Spacer(Modifier.width(7.dp))
+                                ReleaseChip(stringResource(R.string.label_prerelease), Primer.AccentText, Primer.InfoSurfaceSoft)
+                            }
+                            if (release.draft) {
+                                Spacer(Modifier.width(7.dp))
+                                ReleaseChip(stringResource(R.string.label_draft), Primer.WarningTextStrong, Primer.WarningSurface)
+                            }
+                        }
+                        Spacer(Modifier.height(9.dp))
+                        Text(
+                            release.name,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Primer.TextPrimary,
+                            lineHeight = 25.sp,
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            buildString {
+                                if (release.author.isNotBlank()) append(stringResource(R.string.label_released_by, release.author))
+                                append(shortTime(release.createdAt).resolve())
+                            },
+                            fontSize = 11.5.sp,
+                            color = Primer.TextTertiary,
+                        )
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Primer.Gray150))
 
-                // ── changelog ──
-                if (html != null) {
-                    DetailSectionTitle(stringResource(R.string.label_update_content))
-                    ReadmeWebView(
-                        html = html!!,
-                        host = host,
-                        owner = owner,
-                        repo = repo,
-                        branch = release.tag,
-                        login = "",
-                        token = token,
-                        onLinkClick = {},
-                        pageKey = PAGE_RELEASE,
-                    )
+                    // ── 附件 ──
+                    if (release.assets.isNotEmpty()) {
+                        DetailSectionTitle(stringResource(R.string.label_assets_count, release.assets.size))
+                        release.assets.forEachIndexed { index, asset ->
+                            if (index > 0) {
+                                Box(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                                        .height(1.dp).background(Primer.Gray150),
+                                )
+                            }
+                            // 下载状态来自 :downloader 的任务表（与系统通知同源），
+                            // 因此退出页面再回来、甚至 App 退到后台，进度都还在
+                            val taskId = assetTaskId(release.id, asset.id)
+                            val task = downloadTasks.firstOrNull { it.id == taskId }
+                            AssetRow(
+                                asset = asset,
+                                task = task,
+                                onDownload = {
+                                    feedback = if (asset.downloadUrl.isBlank()) {
+                                        context.getString(R.string.error_asset_no_url)
+                                    } else {
+                                        enqueueAssetDownload(context, release, asset)
+                                        context.getString(R.string.toast_added_to_downloads, asset.name)
+                                    }
+                                },
+                                onCancel = { DownloaderRuntime.cancel(taskId) },
+                                onRetry = { DownloaderRuntime.retry(context, taskId) },
+                                onInstall = { task?.file?.let { feedback = installDownloadedApk(context, it) } },
+                                onOpen = {
+                                    val file = task?.file
+                                    if (file != null && !DownloadActions.openFile(context, file)) feedback = context.getString(R.string.error_no_app_to_open)
+                                },
+                                onShare = {
+                                    val file = task?.file
+                                    if (file != null && !DownloadActions.shareFile(context, file)) feedback = context.getString(R.string.error_share_failed)
+                                },
+                            )
+                        }
+                    }
+
+                    // ── changelog ──
+                    if (html != null) {
+                        DetailSectionTitle(stringResource(R.string.label_update_content))
+                        ReadmeWebView(
+                            html = html!!,
+                            host = host,
+                            owner = owner,
+                            repo = repo,
+                            branch = release.tag,
+                            login = "",
+                            token = token,
+                            onLinkClick = {},
+                            pageKey = PAGE_RELEASE,
+                        )
+                    }
+                    Spacer(Modifier.height(24.dp))
                 }
-                Spacer(Modifier.height(24.dp))
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
@@ -713,142 +719,144 @@ fun ReleaseEditScreen(
     val pendingCount = attachments.count { it.status != AttachmentStatus.DONE }
 
     Box(Modifier.fillMaxSize()) {
-        Column(
+        Box(
             Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
                 .statusBarsPadding().navigationBarsPadding(),
         ) {
-            DetailTopBar(
+            PageHeaderScaffold(
                 title = if (existing == null) stringResource(R.string.action_new_release) else stringResource(R.string.action_edit_release),
                 onBack = onBack,
-            ) {
-                ReleasePrimaryAction(label = actionLabel, enabled = !busy && !generating) { save() }
-            }
-
-            Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
-            ) {
-                // 状态条：默认不占高度（见 ReleaseStatusNote 的注释）
-                ReleaseStatusNote(error ?: savedHint, bad = error != null)
-
-                // ── 发布：类型（含「设为最新」）+ 标签 / 标题 / 目标分支（全在前 90dp 里） ──
-                Spacer(Modifier.height(6.dp))
-                ReleaseTypeRow(
-                    type = type,
-                    onType = { picked ->
-                        type = picked
-                        typeTouched = true
-                    },
-                    latest = makeLatest,
-                    onLatest = { makeLatest = it },
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(4.dp).clip(CircleShape).background(Primer.Gray300))
-                    Spacer(Modifier.width(5.dp))
-                    Text(stringResource(type.hintRes), fontSize = 10.5.sp, color = Primer.TextTertiary, lineHeight = 15.sp)
-                }
-                Spacer(Modifier.height(6.dp))
-                ReleaseTagTitleRow(
-                    tag = tag,
-                    onTag = { tag = it },
-                    title = name,
-                    onTitle = { name = it },
-                    // 目标分支只在新建时可改（GitHub 的 PATCH 不接受 target_commitish）：
-                    // 编辑已有发布时 onBranch 传 null，chip 保持只读（也就不会去拉分支列表）
-                    branch = if (existing == null) target else "",
-                    onBranch = if (existing == null) {
-                        { branchPickerOpen = true }
-                    } else {
-                        null
-                    },
-                )
-
-                // ── 附件 ──
-                Spacer(Modifier.height(10.dp))
-                ReleaseHairline()
-                Spacer(Modifier.height(10.dp))
-                ReleaseGroupHeader(
-                    title = stringResource(R.string.label_assets),
-                    counter = if (attachments.isEmpty()) {
-                        null
-                    } else {
-                        stringResource(R.string.label_assets_summary, attachments.size, DownloadPaths.formatBytes(attachments.sumOf { it.size }))
-                    },
+                backLabel = stringResource(R.string.action_back),
+                actions = {
+                    ReleasePrimaryAction(label = actionLabel, enabled = !busy && !generating) { save() }
+                },
+            ) { pv ->
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv).padding(horizontal = 14.dp),
                 ) {
-                    ReleaseStoreInfoAction { showStoreInfo = true }
-                    Spacer(Modifier.width(4.dp))
-                    ReleaseHeaderAction(stringResource(R.string.action_import), BranchbaseIcons.Filled.Add) { picker.launch("*/*") }
-                }
-                if (attachments.isEmpty()) {
-                    ReleaseAttachmentEmpty { picker.launch("*/*") }
-                } else {
-                    attachments.forEachIndexed { index, attachment ->
-                        if (index > 0) ReleaseHairline()
-                        ReleaseAttachmentRow(
-                            attachment = attachment,
-                            onRetry = { save() },
-                            onRemove = { removeAttachment(attachment) },
-                        )
-                    }
-                    if (pendingCount > 0) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            stringResource(R.string.note_upload_sequence, actionLabel),
-                            fontSize = 10.5.sp,
-                            color = Primer.TextTertiary,
-                            lineHeight = 15.sp,
-                        )
-                    }
-                }
+                    // 状态条：默认不占高度（见 ReleaseStatusNote 的注释）
+                    ReleaseStatusNote(error ?: savedHint, bad = error != null)
 
-                // ── 更新内容 ──
-                Spacer(Modifier.height(10.dp))
-                ReleaseHairline()
-                Spacer(Modifier.height(10.dp))
-                ReleaseGroupHeader(
-                    title = stringResource(R.string.label_update_content),
-                    counter = stringResource(R.string.label_lines_chars, lineStartOffsets(body).size, body.count { !it.isWhitespace() }),
-                ) {
-                    ReleaseHeaderAction(stringResource(R.string.label_preview), BranchbaseIcons.Filled.Visibility) { previewOpen = true }
-                    ReleaseHeaderAction(
-                        label = if (generating) stringResource(R.string.state_generating) else stringResource(R.string.action_generate_notes),
-                        icon = BranchbaseIcons.Filled.AutoAwesome,
-                        enabled = !generating && !busy,
-                    ) { generate() }
-                }
-                Spacer(Modifier.height(4.dp))
-                ReleaseNotesEditor(
-                    text = body,
-                    onTextChange = { body = it },
-                    generatedLines = generatedLines,
-                )
-                if (generatedLines.isNotEmpty()) {
+                    // ── 发布：类型（含「设为最新」）+ 标签 / 标题 / 目标分支（全在前 90dp 里） ──
                     Spacer(Modifier.height(6.dp))
-                    ReleaseHairline()
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "+",
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = Primer.SuccessTextStrong,
-                        )
+                    ReleaseTypeRow(
+                        type = type,
+                        onType = { picked ->
+                            type = picked
+                            typeTouched = true
+                        },
+                        latest = makeLatest,
+                        onLatest = { makeLatest = it },
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(4.dp).clip(CircleShape).background(Primer.Gray300))
                         Spacer(Modifier.width(5.dp))
-                        Text(
-                            stringResource(R.string.label_generated_lines, generatedLines.size),
-                            fontSize = 10.5.sp,
-                            color = Primer.SuccessTextStrong,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        ReleaseHeaderAction(stringResource(R.string.action_keep_all)) { generatedTexts = emptySet() }
-                        ReleaseHeaderAction(stringResource(R.string.action_discard_generated), danger = true) {
-                            body = dropGeneratedNotes(body, generatedLines)
-                            generatedTexts = emptySet()
+                        Text(stringResource(type.hintRes), fontSize = 10.5.sp, color = Primer.TextTertiary, lineHeight = 15.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    ReleaseTagTitleRow(
+                        tag = tag,
+                        onTag = { tag = it },
+                        title = name,
+                        onTitle = { name = it },
+                        // 目标分支只在新建时可改（GitHub 的 PATCH 不接受 target_commitish）：
+                        // 编辑已有发布时 onBranch 传 null，chip 保持只读（也就不会去拉分支列表）
+                        branch = if (existing == null) target else "",
+                        onBranch = if (existing == null) {
+                            { branchPickerOpen = true }
+                        } else {
+                            null
+                        },
+                    )
+
+                    // ── 附件 ──
+                    Spacer(Modifier.height(10.dp))
+                    ReleaseHairline()
+                    Spacer(Modifier.height(10.dp))
+                    ReleaseGroupHeader(
+                        title = stringResource(R.string.label_assets),
+                        counter = if (attachments.isEmpty()) {
+                            null
+                        } else {
+                            stringResource(R.string.label_assets_summary, attachments.size, DownloadPaths.formatBytes(attachments.sumOf { it.size }))
+                        },
+                    ) {
+                        ReleaseStoreInfoAction { showStoreInfo = true }
+                        Spacer(Modifier.width(4.dp))
+                        ReleaseHeaderAction(stringResource(R.string.action_import), BranchbaseIcons.Filled.Add) { picker.launch("*/*") }
+                    }
+                    if (attachments.isEmpty()) {
+                        ReleaseAttachmentEmpty { picker.launch("*/*") }
+                    } else {
+                        attachments.forEachIndexed { index, attachment ->
+                            if (index > 0) ReleaseHairline()
+                            ReleaseAttachmentRow(
+                                attachment = attachment,
+                                onRetry = { save() },
+                                onRemove = { removeAttachment(attachment) },
+                            )
+                        }
+                        if (pendingCount > 0) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                stringResource(R.string.note_upload_sequence, actionLabel),
+                                fontSize = 10.5.sp,
+                                color = Primer.TextTertiary,
+                                lineHeight = 15.sp,
+                            )
                         }
                     }
-                }
 
-                Spacer(Modifier.height(24.dp))
+                    // ── 更新内容 ──
+                    Spacer(Modifier.height(10.dp))
+                    ReleaseHairline()
+                    Spacer(Modifier.height(10.dp))
+                    ReleaseGroupHeader(
+                        title = stringResource(R.string.label_update_content),
+                        counter = stringResource(R.string.label_lines_chars, lineStartOffsets(body).size, body.count { !it.isWhitespace() }),
+                    ) {
+                        ReleaseHeaderAction(stringResource(R.string.label_preview), BranchbaseIcons.Filled.Visibility) { previewOpen = true }
+                        ReleaseHeaderAction(
+                            label = if (generating) stringResource(R.string.state_generating) else stringResource(R.string.action_generate_notes),
+                            icon = BranchbaseIcons.Filled.AutoAwesome,
+                            enabled = !generating && !busy,
+                        ) { generate() }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    ReleaseNotesEditor(
+                        text = body,
+                        onTextChange = { body = it },
+                        generatedLines = generatedLines,
+                    )
+                    if (generatedLines.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        ReleaseHairline()
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "+",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = Primer.SuccessTextStrong,
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                stringResource(R.string.label_generated_lines, generatedLines.size),
+                                fontSize = 10.5.sp,
+                                color = Primer.SuccessTextStrong,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            ReleaseHeaderAction(stringResource(R.string.action_keep_all)) { generatedTexts = emptySet() }
+                            ReleaseHeaderAction(stringResource(R.string.action_discard_generated), danger = true) {
+                                body = dropGeneratedNotes(body, generatedLines)
+                                generatedTexts = emptySet()
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(24.dp))
+                }
             }
         }
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -87,7 +88,7 @@ import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.optNonNullString
 import com.branchbase.core.parseOwnerRepo
 import com.branchbase.uikit.LoadState
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.ui.decision.AuthorIdentityScreen
@@ -274,14 +275,20 @@ internal fun parseProjects(json: String): List<ProjectItem> {
 
 // ───────────────────────── 公共组件 ─────────────────────────
 
-/** 子页面顶栏：统一走 [PageHeaderCards]（返回小卡 + 标题小卡），右侧动作原样钉在右缘。 */
+/** 子页面壳：统一顶栏浮在内容之上（[PageHeaderScaffold]），内容拿顶栏让出的顶部留白。 */
 @Composable
-internal fun SubPageHeader(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
-    PageHeaderCards(
+internal fun SubPageScaffold(
+    title: String,
+    onBack: () -> Unit,
+    trailing: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    PageHeaderScaffold(
         title = title,
         onBack = onBack,
         backLabel = stringResource(R.string.action_back),
         actions = trailing,
+        content = content,
     )
 }
 
@@ -333,38 +340,43 @@ fun ProjectsScreen(sessionJson: String, onBack: () -> Unit) {
         loading = false
     }
 
-    Column(
+    Box(
         modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.nav_projects), onBack) {
-            RefreshButton { refreshKey++ }
-            Spacer(Modifier.width(12.dp))
-            // 新建项目走 GitHub 网页：Projects V2 的创建是 GraphQL mutation，
-            // 需要 owner id 与字段表单；这里给的是「在浏览器里继续」，比一个点了没反应的按钮诚实。
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Primer.Green500)
-                    .clickable(enabled = login.isNotBlank()) {
-                        openInBrowser(projectContext, "https://$host/users/$login/projects")
+        SubPageScaffold(
+            title = stringResource(R.string.nav_projects),
+            onBack = onBack,
+            trailing = {
+                RefreshButton { refreshKey++ }
+                Spacer(Modifier.width(12.dp))
+                // 新建项目走 GitHub 网页：Projects V2 的创建是 GraphQL mutation，
+                // 需要 owner id 与字段表单；这里给的是「在浏览器里继续」，比一个点了没反应的按钮诚实。
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Primer.Green500)
+                        .clickable(enabled = login.isNotBlank()) {
+                            openInBrowser(projectContext, "https://$host/users/$login/projects")
+                        }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(BranchbaseIcons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(2.dp))
+                        Text(stringResource(R.string.action_new), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White)
                     }
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(BranchbaseIcons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(2.dp))
-                    Text(stringResource(R.string.action_new), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White)
                 }
-            }
-        }
-        if (loading) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.state_loading), color = Primer.TextTertiary) }
-        } else if (projects.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.state_no_projects), fontSize = 13.sp, color = Primer.TextTertiary) }
-        } else {
-            BranchbaseLazyColumn {
-                items(projects) { project -> ProjectCard(project) }
+            },
+        ) { pv ->
+            if (loading) {
+                Box(Modifier.fillMaxSize().padding(pv), contentAlignment = Alignment.Center) { Text(stringResource(R.string.state_loading), color = Primer.TextTertiary) }
+            } else if (projects.isEmpty()) {
+                Box(Modifier.fillMaxSize().padding(pv), contentAlignment = Alignment.Center) { Text(stringResource(R.string.state_no_projects), fontSize = 13.sp, color = Primer.TextTertiary) }
+            } else {
+                BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
+                    items(projects) { project -> ProjectCard(project) }
+                }
             }
         }
     }
@@ -502,6 +514,8 @@ fun SettingsScreen(
     onOpenUpdate: () -> Unit,
     onOpenLog: () -> Unit,
     onOpenAbout: () -> Unit,
+    /** 顶栏让出的顶部留白（宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     LaunchedEffect(Unit) { Logger.ui("进入设置页", "Compose") }
     val context = LocalContext.current
@@ -526,6 +540,7 @@ fun SettingsScreen(
         BranchbaseLazyColumn(
             // 惰性化：设置页首帧只组合可见的那几组，剩下的滚到才建（真机实测「进入设置页」首帧 43~89ms）。
             modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary),
+            contentPadding = contentPadding,
         ) {
             // ── 分组标题全部下线（2026-11-27 决策五）──
             // 组由「卡片边界 + 组内分隔线 + 8dp 间距」区分。⚠️ 别在单张卡上把标签加回来：
@@ -1406,74 +1421,86 @@ fun LocalRepoScreen(
 
     // Box 包裹：Snackbar / 弹层浮在内容之上
     Box(Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
+        Box(
+            Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
         ) {
-            SubPageHeader(stringResource(R.string.nav_local_repo), onBack) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.label_repo_count, repos.size), fontSize = 12.sp, color = Primer.TextTertiary)
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        BranchbaseIcons.Filled.Info,
-                        stringResource(R.string.action_git_basics),
-                        tint = Primer.IconSecondary,
-                        modifier = Modifier.size(20.dp).iconTap {
-                            basicsCard = null
-                            showBasics = true
-                        },
-                    )
-                }
-            }
-
-            LocalRepoCloneCard(onClick = {
-                pickerOpen = true
-                if (myRepos.isEmpty()) loadMyRepos()
-            })
-
-            if (repos.isEmpty()) {
-                LocalRepoEmptyState()
-            } else {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    Text(
-                        stringResource(R.string.label_local_copies).uppercase(),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Primer.TextTertiary,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(stringResource(R.string.label_account_isolated), fontSize = 10.5.sp, color = Primer.TextTertiary)
-                }
-
-                BranchbaseLazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                    items(repos) { name ->
-                        val facts = repoFacts[name]
-                        LocalRepoListCard(
-                            name = repoNameOfKey(name),
-                            // owner 优先取远端 URL（权威）；还没读到就用键里的那一段
-                            owner = facts?.ownerRepo?.first ?: keyOwnerRepo(name, accountLogin).first,
-                            fullName = facts?.ownerRepo?.let { "${it.first}/${it.second}" }
-                                ?: keyOwnerRepo(name, accountLogin).let { "${it.first}/${it.second}" },
-                            branch = facts?.branch.orEmpty(),
-                            ahead = facts?.ahead ?: 0,
-                            behind = facts?.behind ?: 0,
-                            updatedAt = facts?.updatedAt ?: 0L,
-                            host = host,
-                            token = token,
-                            onClick = { sheetRepo = name },
+            SubPageScaffold(
+                title = stringResource(R.string.nav_local_repo),
+                onBack = onBack,
+                trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.label_repo_count, repos.size), fontSize = 12.sp, color = Primer.TextTertiary)
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            BranchbaseIcons.Filled.Info,
+                            stringResource(R.string.action_git_basics),
+                            tint = Primer.IconSecondary,
+                            modifier = Modifier.size(20.dp).iconTap {
+                                basicsCard = null
+                                showBasics = true
+                            },
                         )
                     }
+                },
+            ) { pv ->
+                // 克隆卡、分段标题与页脚并入列表（2026-12-17 裁决）：跟着列表一起从顶栏底下穿过去
+                val cloneCard: @Composable () -> Unit = {
+                    LocalRepoCloneCard(onClick = {
+                        pickerOpen = true
+                        if (myRepos.isEmpty()) loadMyRepos()
+                    })
                 }
-
-                Text(
-                    stringResource(R.string.note_local_cards_foot),
-                    fontSize = 10.5.sp,
-                    color = Primer.TextTertiary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                )
+                if (repos.isEmpty()) {
+                    Column(Modifier.fillMaxSize().padding(pv)) {
+                        cloneCard()
+                        LocalRepoEmptyState()
+                    }
+                } else {
+                    BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
+                        item { cloneCard() }
+                        item {
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                Text(
+                                    stringResource(R.string.label_local_copies).uppercase(),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Primer.TextTertiary,
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(stringResource(R.string.label_account_isolated), fontSize = 10.5.sp, color = Primer.TextTertiary)
+                            }
+                        }
+                        items(repos) { name ->
+                            val facts = repoFacts[name]
+                            LocalRepoListCard(
+                                name = repoNameOfKey(name),
+                                // owner 优先取远端 URL（权威）；还没读到就用键里的那一段
+                                owner = facts?.ownerRepo?.first ?: keyOwnerRepo(name, accountLogin).first,
+                                fullName = facts?.ownerRepo?.let { "${it.first}/${it.second}" }
+                                    ?: keyOwnerRepo(name, accountLogin).let { "${it.first}/${it.second}" },
+                                branch = facts?.branch.orEmpty(),
+                                ahead = facts?.ahead ?: 0,
+                                behind = facts?.behind ?: 0,
+                                updatedAt = facts?.updatedAt ?: 0L,
+                                host = host,
+                                token = token,
+                                onClick = { sheetRepo = name },
+                            )
+                        }
+                        item {
+                            Text(
+                                stringResource(R.string.note_local_cards_foot),
+                                fontSize = 10.5.sp,
+                                color = Primer.TextTertiary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -1713,94 +1740,102 @@ private fun BranchesScreen(
     var confirmDelete by remember { mutableStateOf<String?>(null) }
     var confirmSwitch by remember { mutableStateOf<String?>(null) }
 
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
             .statusBarsPadding().navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.label_branches_of_repo, repoName), onBack) { RefreshButton { onRefresh() } }
-
-        if (dirtyCount > 0) {
-            Text(
-                stringResource(R.string.note_dirty_blocks_switch, dirtyCount),
-                fontSize = 11.5.sp,
-                color = Primer.WarningTextStrong,
-                lineHeight = 16.sp,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(8.dp)).background(Primer.WarningSurface)
-                    .padding(10.dp),
-            )
-        }
-        error?.let {
-            Text(
-                it,
-                fontSize = 12.sp,
-                color = Primer.Red500,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-
-        BranchbaseLazyColumn(Modifier.weight(1f)) {
-            items(branches) { b ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .clickable(enabled = !b.isHead && !busy) {
-                            if (dirtyCount > 0) confirmSwitch = b.name else onCheckout(b.name)
-                        }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        if (b.isHead) "●" else "○",
-                        fontSize = 11.sp,
-                        color = if (b.isHead) Primer.Green500 else Primer.TextTertiary,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                b.name,
-                                fontSize = 13.5.sp,
-                                fontWeight = if (b.isHead) FontWeight.SemiBold else FontWeight.Normal,
-                                color = Primer.TextPrimary,
-                            )
-                            if (b.isHead) {
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.label_current), fontSize = 10.sp, color = Primer.Green500)
-                            }
-                        }
-                        val meta = buildString {
-                            if (b.upstream.isNotBlank()) append(b.upstream)
-                            if (b.ahead > 0) { if (isNotEmpty()) append(" · "); append("↑${b.ahead}") }
-                            if (b.behind > 0) { if (isNotEmpty()) append(" · "); append("↓${b.behind}") }
-                        }
-                        if (meta.isNotBlank()) {
-                            Text(meta, fontSize = 10.5.sp, color = Primer.TextTertiary, modifier = Modifier.padding(top = 2.dp))
-                        }
-                    }
-                    if (!b.isHead) {
-                        val protected = isProtectedBranch(b.name)
+        SubPageScaffold(
+            title = stringResource(R.string.label_branches_of_repo, repoName),
+            onBack = onBack,
+            trailing = { RefreshButton { onRefresh() } },
+        ) { pv ->
+            // 提示文字并入列表首位（2026-12-17 裁决）：跟着列表一起从顶栏底下穿过去
+            BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
+                if (dirtyCount > 0) {
+                    item {
                         Text(
-                            stringResource(R.string.action_delete),
-                            fontSize = 12.sp,
-                            color = if (protected) Primer.TextTertiary else Primer.Red500,
-                            modifier = Modifier.clickable(enabled = !protected && !busy) { confirmDelete = b.name },
+                            stringResource(R.string.note_dirty_blocks_switch, dirtyCount),
+                            fontSize = 11.5.sp,
+                            color = Primer.WarningTextStrong,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                                .clip(RoundedCornerShape(8.dp)).background(Primer.WarningSurface)
+                                .padding(10.dp),
                         )
                     }
                 }
-            }
-            item {
-                Spacer(Modifier.height(8.dp))
-                Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, Primer.Border, RoundedCornerShape(10.dp))
-                        .clickable { showCreate = true }
-                        .padding(vertical = 13.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(stringResource(R.string.action_new_branch_plus), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.Blue500)
+                error?.let {
+                    item {
+                        Text(
+                            it,
+                            fontSize = 12.sp,
+                            color = Primer.Red500,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
                 }
-                Spacer(Modifier.height(16.dp))
+                items(branches) { b ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable(enabled = !b.isHead && !busy) {
+                                if (dirtyCount > 0) confirmSwitch = b.name else onCheckout(b.name)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (b.isHead) "●" else "○",
+                            fontSize = 11.sp,
+                            color = if (b.isHead) Primer.Green500 else Primer.TextTertiary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    b.name,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = if (b.isHead) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = Primer.TextPrimary,
+                                )
+                                if (b.isHead) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.label_current), fontSize = 10.sp, color = Primer.Green500)
+                                }
+                            }
+                            val meta = buildString {
+                                if (b.upstream.isNotBlank()) append(b.upstream)
+                                if (b.ahead > 0) { if (isNotEmpty()) append(" · "); append("↑${b.ahead}") }
+                                if (b.behind > 0) { if (isNotEmpty()) append(" · "); append("↓${b.behind}") }
+                            }
+                            if (meta.isNotBlank()) {
+                                Text(meta, fontSize = 10.5.sp, color = Primer.TextTertiary, modifier = Modifier.padding(top = 2.dp))
+                            }
+                        }
+                        if (!b.isHead) {
+                            val protected = isProtectedBranch(b.name)
+                            Text(
+                                stringResource(R.string.action_delete),
+                                fontSize = 12.sp,
+                                color = if (protected) Primer.TextTertiary else Primer.Red500,
+                                modifier = Modifier.clickable(enabled = !protected && !busy) { confirmDelete = b.name },
+                            )
+                        }
+                    }
+                }
+                item {
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, Primer.Border, RoundedCornerShape(10.dp))
+                            .clickable { showCreate = true }
+                            .padding(vertical = 13.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(stringResource(R.string.action_new_branch_plus), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.Blue500)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
             }
         }
     }
@@ -1948,88 +1983,89 @@ fun AboutScreen(onBack: () -> Unit) {
         BuildVerifyState.Mismatched -> TintRole.DANGER
     }
 
-    Column(
+    Box(
         modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.nav_about), onBack)
-        Column(
-            // weight(1f)：与顶部 SubPageHeader 同级；fillMaxSize() 会超出容器，底部内容被压住
-            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-        ) {
-            // 身份行：图标 + 名称/副标题 + 校验结论胶囊（原来结论在页尾横幅，这里第一眼就能看到）
-            AboutIdentityRow(copy.chip.resolve(), fg, bg)
+        SubPageScaffold(stringResource(R.string.nav_about), onBack) { pv ->
+            Column(
+                // 顶栏让出的高度由 pv 给：首条落在顶栏下面，滚起来从卡片底下穿过去
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv),
+            ) {
+                // 身份行：图标 + 名称/副标题 + 校验结论胶囊（原来结论在页尾横幅，这里第一眼就能看到）
+                AboutIdentityRow(copy.chip.resolve(), fg, bg)
 
-            // 版本信息：一行一张浮层小卡（`cardSurface` 10dp 圆角 / 2dp 阴影，卡距 4dp）。
-            // 事实行用中性灰：颜色只留给「有结论」（绿/琥珀/红）与「能点」（蓝）。
-            AboutRowGroup {
-                AboutRow(BranchbaseIcons.Filled.Tag, TintRole.NEUTRAL, stringResource(R.string.label_engineering_version), BuildConfig.ENGINEERING_VERSION)
-                AboutRow(BranchbaseIcons.Filled.ConfirmationNumber, TintRole.NEUTRAL, stringResource(R.string.label_standard_version), BuildConfig.STANDARD_VERSION)
-                AboutRow(BranchbaseIcons.Filled.Schedule, TintRole.NEUTRAL, stringResource(R.string.label_build_time), BuildConfig.BUILD_TIME)
-                AboutRow(BranchbaseIcons.Filled.Fingerprint, TintRole.NEUTRAL, stringResource(R.string.label_short_hash), BuildConfig.GIT_HASH)
-                // Git 配置包版本来自构建期注入（app/build.gradle.kts 的 LIBGIT2_VERSION），不再写死
-                AboutRow(BranchbaseIcons.Filled.Merge, TintRole.NEUTRAL, stringResource(R.string.label_git_bundle), "libgit2 ${BuildConfig.LIBGIT2_VERSION}")
-                // 第三方代码编辑器痕迹：独立模块 :editor 封装，移除时删这行 + 该模块
-                AboutRow(
-                    BranchbaseIcons.Filled.Code,
-                    TintRole.NEUTRAL,
-                    stringResource(R.string.label_code_editor),
-                    stringResource(R.string.label_editor_module_info, com.branchbase.editor.EditorModuleInfo.NAME, com.branchbase.editor.EditorModuleInfo.VERSION, com.branchbase.editor.EditorModuleInfo.MODULE),
-                )
-            }
-
-            // 构建校验：三行原始值 + 一行结论说明（原独立横幅的去重落点）。
-            // 图标取校验态本身（绿 / 琥珀 / 红），与右上角胶囊同一口径。
-            AboutRowGroup {
-                AboutRow(BranchbaseIcons.Filled.NewReleases, TintRole.NEUTRAL, stringResource(R.string.label_release_build), stringResource(variant.labelRes))
-                AboutRow(
-                    BranchbaseIcons.Filled.VerifiedUser,
-                    if (variant != ReleaseVariant.UNKNOWN) TintRole.SUCCESS else TintRole.WARNING,
-                    stringResource(R.string.label_signature_check),
-                    if (variant != ReleaseVariant.UNKNOWN) stringResource(R.string.label_match) else stringResource(R.string.state_signature_abnormal),
-                )
-                AboutRow(
-                    BranchbaseIcons.Filled.CloudDone,
-                    verifyRole,
-                    stringResource(R.string.label_remote_check),
-                    when {
-                        remoteChecking -> stringResource(R.string.state_checking)
-                        remoteFingerprint.isNullOrBlank() -> stringResource(R.string.error_checksum_unavailable)
-                        remoteFingerprint.equals(localFingerprint, ignoreCase = true) -> stringResource(R.string.label_match)
-                        else -> stringResource(R.string.state_mismatch)
-                    },
-                )
-                AboutVerifyNote(
-                    text = copy.detail.resolve(),
-                    fg = fg,
-                    expanded = noteExpanded,
-                    onToggle = { noteExpanded = !noteExpanded },
-                )
-            }
-
-            // 开源协议 + 第三方声明：关于页是用户核对「这个包是什么、里面装了什么」的地方，
-            // 所以声明也放在这里 —— 而不是只躺在仓库根目录（用户装的是 APK，不是仓库）。
-            // 两份文件都是仓库根的真源：LICENSE（MIT）与 THIRD-PARTY-NOTICES.md（非 MIT 内容逐条列来源）
-            AboutRowGroup {
-                AboutRow(BranchbaseIcons.Filled.Description, TintRole.LINK, stringResource(R.string.label_open_source_license), "MIT") {
-                    openExternal(context, LICENSE_URL)
+                // 版本信息：一行一张浮层小卡（`cardSurface` 10dp 圆角 / 2dp 阴影，卡距 4dp）。
+                // 事实行用中性灰：颜色只留给「有结论」（绿/琥珀/红）与「能点」（蓝）。
+                AboutRowGroup {
+                    AboutRow(BranchbaseIcons.Filled.Tag, TintRole.NEUTRAL, stringResource(R.string.label_engineering_version), BuildConfig.ENGINEERING_VERSION)
+                    AboutRow(BranchbaseIcons.Filled.ConfirmationNumber, TintRole.NEUTRAL, stringResource(R.string.label_standard_version), BuildConfig.STANDARD_VERSION)
+                    AboutRow(BranchbaseIcons.Filled.Schedule, TintRole.NEUTRAL, stringResource(R.string.label_build_time), BuildConfig.BUILD_TIME)
+                    AboutRow(BranchbaseIcons.Filled.Fingerprint, TintRole.NEUTRAL, stringResource(R.string.label_short_hash), BuildConfig.GIT_HASH)
+                    // Git 配置包版本来自构建期注入（app/build.gradle.kts 的 LIBGIT2_VERSION），不再写死
+                    AboutRow(BranchbaseIcons.Filled.Merge, TintRole.NEUTRAL, stringResource(R.string.label_git_bundle), "libgit2 ${BuildConfig.LIBGIT2_VERSION}")
+                    // 第三方代码编辑器痕迹：独立模块 :editor 封装，移除时删这行 + 该模块
+                    AboutRow(
+                        BranchbaseIcons.Filled.Code,
+                        TintRole.NEUTRAL,
+                        stringResource(R.string.label_code_editor),
+                        stringResource(R.string.label_editor_module_info, com.branchbase.editor.EditorModuleInfo.NAME, com.branchbase.editor.EditorModuleInfo.VERSION, com.branchbase.editor.EditorModuleInfo.MODULE),
+                    )
                 }
-                AboutRow(BranchbaseIcons.Filled.Article, TintRole.LINK, stringResource(R.string.label_third_party_notices), "THIRD-PARTY-NOTICES.md") {
-                    openExternal(context, NOTICES_URL)
-                }
-            }
 
-            // 项目主页 + 开发交流群：关于页是用户找「去哪儿反馈」的地方，链接统一从这里出去。
-            // QQ 群链接里的 authKey 会过期，所以群号也直接写在行里（过期了按号搜索即可）。
-            AboutRowGroup {
-                AboutRow(BranchbaseIcons.Filled.OpenInNew, TintRole.LINK, stringResource(R.string.label_project_home), "SunsetRNE/Branchbase-Android") {
-                    openExternal(context, REPO_URL)
+                // 构建校验：三行原始值 + 一行结论说明（原独立横幅的去重落点）。
+                // 图标取校验态本身（绿 / 琥珀 / 红），与右上角胶囊同一口径。
+                AboutRowGroup {
+                    AboutRow(BranchbaseIcons.Filled.NewReleases, TintRole.NEUTRAL, stringResource(R.string.label_release_build), stringResource(variant.labelRes))
+                    AboutRow(
+                        BranchbaseIcons.Filled.VerifiedUser,
+                        if (variant != ReleaseVariant.UNKNOWN) TintRole.SUCCESS else TintRole.WARNING,
+                        stringResource(R.string.label_signature_check),
+                        if (variant != ReleaseVariant.UNKNOWN) stringResource(R.string.label_match) else stringResource(R.string.state_signature_abnormal),
+                    )
+                    AboutRow(
+                        BranchbaseIcons.Filled.CloudDone,
+                        verifyRole,
+                        stringResource(R.string.label_remote_check),
+                        when {
+                            remoteChecking -> stringResource(R.string.state_checking)
+                            remoteFingerprint.isNullOrBlank() -> stringResource(R.string.error_checksum_unavailable)
+                            remoteFingerprint.equals(localFingerprint, ignoreCase = true) -> stringResource(R.string.label_match)
+                            else -> stringResource(R.string.state_mismatch)
+                        },
+                    )
+                    AboutVerifyNote(
+                        text = copy.detail.resolve(),
+                        fg = fg,
+                        expanded = noteExpanded,
+                        onToggle = { noteExpanded = !noteExpanded },
+                    )
                 }
-                AboutRow(BranchbaseIcons.Filled.Groups, TintRole.LINK, stringResource(R.string.label_community_qq), "790735040") {
-                    openExternal(context, QUN_URL)
-                }
-            }
 
-            Spacer(Modifier.height(16.dp))
+                // 开源协议 + 第三方声明：关于页是用户核对「这个包是什么、里面装了什么」的地方，
+                // 所以声明也放在这里 —— 而不是只躺在仓库根目录（用户装的是 APK，不是仓库）。
+                // 两份文件都是仓库根的真源：LICENSE（MIT）与 THIRD-PARTY-NOTICES.md（非 MIT 内容逐条列来源）
+                AboutRowGroup {
+                    AboutRow(BranchbaseIcons.Filled.Description, TintRole.LINK, stringResource(R.string.label_open_source_license), "MIT") {
+                        openExternal(context, LICENSE_URL)
+                    }
+                    AboutRow(BranchbaseIcons.Filled.Article, TintRole.LINK, stringResource(R.string.label_third_party_notices), "THIRD-PARTY-NOTICES.md") {
+                        openExternal(context, NOTICES_URL)
+                    }
+                }
+
+                // 项目主页 + 开发交流群：关于页是用户找「去哪儿反馈」的地方，链接统一从这里出去。
+                // QQ 群链接里的 authKey 会过期，所以群号也直接写在行里（过期了按号搜索即可）。
+                AboutRowGroup {
+                    AboutRow(BranchbaseIcons.Filled.OpenInNew, TintRole.LINK, stringResource(R.string.label_project_home), "SunsetRNE/Branchbase-Android") {
+                        openExternal(context, REPO_URL)
+                    }
+                    AboutRow(BranchbaseIcons.Filled.Groups, TintRole.LINK, stringResource(R.string.label_community_qq), "790735040") {
+                        openExternal(context, QUN_URL)
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+            }
         }
     }
 }

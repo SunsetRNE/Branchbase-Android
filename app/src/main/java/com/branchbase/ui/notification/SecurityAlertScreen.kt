@@ -42,7 +42,7 @@ import com.branchbase.messages.model.SecurityDetail
 import com.branchbase.messages.model.extractPathFromUrl
 import com.branchbase.core.AccountStore
 import com.branchbase.core.optNonNullString
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.theme.Primer
 import org.json.JSONObject
@@ -117,73 +117,73 @@ fun SecurityAlertScreen(
         loading = false
     }
 
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        // 顶部返回栏：统一顶栏（返回小卡 + 标题小卡）
-        PageHeaderCards(
+        // 顶部返回栏：统一顶栏（返回小卡 + 标题小卡），浮在内容之上、背后不画底色
+        PageHeaderScaffold(
             title = stringResource(R.string.nav_security_alerts),
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
-        )
-
-        Column(
-            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        ) {
-            // 红色横幅（浅色取值 = `Primer.Red100`，深色下自动压暗）
+        ) { pv ->
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Primer.Red100).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv).padding(horizontal = 16.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(BranchbaseIcons.Filled.Warning, null, tint = Primer.Red500, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.state_security_risk), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Primer.DangerText)
-                }
-                Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-                detail?.summary?.let {
-                    Text(it, fontSize = 12.5.sp, color = Primer.TextSecondary, lineHeight = 18.sp)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-
-            when {
-                loading -> {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Primer.Blue500, strokeWidth = 2.dp)
+                // 红色横幅（浅色取值 = `Primer.Red100`，深色下自动压暗）
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Primer.Red100).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(BranchbaseIcons.Filled.Warning, null, tint = Primer.Red500, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.state_security_risk), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Primer.DangerText)
+                    }
+                    Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
+                    detail?.summary?.let {
+                        Text(it, fontSize = 12.5.sp, color = Primer.TextSecondary, lineHeight = 18.sp)
                     }
                 }
-                detail != null -> {
-                    val d = detail!!
-                    InfoRow(stringResource(R.string.label_repository), "$owner/$repo")
-                    InfoRow(stringResource(R.string.label_type), stringResource(R.string.nav_security_alerts))
-                    d.severity?.let { InfoRow(stringResource(R.string.label_severity), it, valueColor = severityColor(it)) }
-                    d.dependency?.let { InfoRow(stringResource(R.string.label_affected_scope), it) }
-                    d.publishedAt?.let { InfoRow(stringResource(R.string.label_detected_at), it.take(10)) }
-                    d.cveId?.let { InfoRow("CVE", it) }
-                    d.description?.let { desc ->
-                        Spacer(Modifier.height(12.dp))
-                        Text(stringResource(R.string.label_description_plain), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-                        Spacer(Modifier.height(4.dp))
-                        Text(desc, fontSize = 13.sp, color = Primer.TextSecondary, lineHeight = 20.sp)
+                Spacer(Modifier.height(12.dp))
+
+                when {
+                    loading -> {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Primer.Blue500, strokeWidth = 2.dp)
+                        }
+                    }
+                    detail != null -> {
+                        val d = detail!!
+                        InfoRow(stringResource(R.string.label_repository), "$owner/$repo")
+                        InfoRow(stringResource(R.string.label_type), stringResource(R.string.nav_security_alerts))
+                        d.severity?.let { InfoRow(stringResource(R.string.label_severity), it, valueColor = severityColor(it)) }
+                        d.dependency?.let { InfoRow(stringResource(R.string.label_affected_scope), it) }
+                        d.publishedAt?.let { InfoRow(stringResource(R.string.label_detected_at), it.take(10)) }
+                        d.cveId?.let { InfoRow("CVE", it) }
+                        d.description?.let { desc ->
+                            Spacer(Modifier.height(12.dp))
+                            Text(stringResource(R.string.label_description_plain), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
+                            Spacer(Modifier.height(4.dp))
+                            Text(desc, fontSize = 13.sp, color = Primer.TextSecondary, lineHeight = 20.sp)
+                        }
+                    }
+                    else -> {
+                        // 拉取失败 / 无权限：回退骨架
+                        InfoRow(stringResource(R.string.label_repository), "$owner/$repo")
+                        InfoRow(stringResource(R.string.label_type), stringResource(R.string.nav_security_alerts))
                     }
                 }
-                else -> {
-                    // 拉取失败 / 无权限：回退骨架
-                    InfoRow(stringResource(R.string.label_repository), "$owner/$repo")
-                    InfoRow(stringResource(R.string.label_type), stringResource(R.string.nav_security_alerts))
-                }
-            }
 
-            Spacer(Modifier.height(24.dp))
-            // 查看仓库按钮
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Primer.Blue500).clickable { onOpenRepo() }.padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(stringResource(R.string.action_view_repository), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Spacer(Modifier.height(24.dp))
+                // 查看仓库按钮
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Primer.Blue500).clickable { onOpenRepo() }.padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(R.string.action_view_repository), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                }
+                Spacer(Modifier.height(16.dp))
             }
-            Spacer(Modifier.height(16.dp))
         }
     }
 }

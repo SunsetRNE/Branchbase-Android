@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -77,7 +78,7 @@ import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.FloatCardRowHeight
 import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -402,170 +403,180 @@ fun HomeScreen(
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary),
     ) {
         // 顶部：大标题 + 头像（收起态的 32dp 小搜索卡也落在这一行）+ 整行搜索（随内容上抬收进顶栏）
-        HomeTitleBar(
+        HomeScaffold(
             login = login,
             avatarUrl = avatarUrl,
             searchProgress = { (searchCollapsedPx / searchRowHeightPx).coerceIn(0f, 1f) },
             onProfileClick = onProfileClick,
             onSearchClick = onSearchClick,
-        )
-        HomeSearchRow(collapsePx = { searchCollapsedPx }, onSearchClick = onSearchClick)
+        ) { pv ->
+            Column(Modifier.fillMaxSize()) {
+                // 整行搜索排在顶栏下面（offset）：折叠机制不变 —— 内容上抬时它先收进顶栏；
+                // 列表的视口从它下沿开始、顶部留出顶栏的高度，滚起来从顶栏小卡底下穿过去
+                HomeSearchRow(
+                    collapsePx = { searchCollapsedPx },
+                    onSearchClick = onSearchClick,
+                    modifier = Modifier.offset(y = pv.calculateTopPadding()),
+                )
 
-        // 内容：待处理 → 进行中 → 我的工作 → 本机 → 常用仓库
-        BranchbaseLazyColumn(
-            modifier = Modifier.fillMaxSize().nestedScroll(searchCollapseConnection),
-        ) {
-            // ① 待处理：需要你动手的（折叠头 + 展开体在同一个容器里，头就是原来的区块标题）
-            item {
-                TodoGroup(
-                    state = todoState,
-                    collapsed = todoFolded,
-                    unread = unreadWay?.count,
-                    reviews = reviewWay?.count,
-                    assigned = assignedWay?.count,
-                    items = visibleTodo,
-                    hidden = hiddenTodo,
-                    onToggle = {
-                        val next = !todoFolded
-                        todoRemembered = next
-                        TodoFoldStore.save(context, bucket, next)
-                    },
-                    onRetry = {
-                        // 只重跑三路（不连带重拉常用仓库）；先置 loading 让展开体给骨架。
-                        // 同时把本轮记忆钉成「展开」：加载中默认是折叠的，不这么做会把用户
-                        // 刚点开的「重试」顺手收起来。只影响本轮会话，不改盘上的记忆。
-                        todoRemembered = false
-                        todoLoading = true
-                        scope.launch { loadTodoCounts(force = true) }
-                    },
-                    onOpenNotifications = onOpenNotifications,
-                    onOpenSearch = onOpenSearch,
-                    onOpenItem = { item ->
-                        when (item.kind) {
-                            TodoKind.NOTIFICATION -> onOpenNotifications()
-                            TodoKind.REVIEW, TodoKind.ASSIGNED -> {
-                                val owner = item.repo.substringBefore('/')
-                                val repo = item.repo.substringAfter('/')
-                                when {
-                                    // 解析不出仓库 / 编号：退回那一路的预填搜索
-                                    owner.isBlank() || repo.isBlank() || item.number <= 0L -> {
-                                        val entry = if (item.kind == TodoKind.REVIEW) reviewSearchEntry() else assignedSearchEntry()
-                                        onOpenSearch(entry.first, entry.second)
+                // 内容：待处理 → 进行中 → 我的工作 → 本机 → 常用仓库
+                BranchbaseLazyColumn(
+                    modifier = Modifier.fillMaxSize().nestedScroll(searchCollapseConnection),
+                    contentPadding = pv,
+                ) {
+                // ① 待处理：需要你动手的（折叠头 + 展开体在同一个容器里，头就是原来的区块标题）
+                item {
+                    TodoGroup(
+                        state = todoState,
+                        collapsed = todoFolded,
+                        unread = unreadWay?.count,
+                        reviews = reviewWay?.count,
+                        assigned = assignedWay?.count,
+                        items = visibleTodo,
+                        hidden = hiddenTodo,
+                        onToggle = {
+                            val next = !todoFolded
+                            todoRemembered = next
+                            TodoFoldStore.save(context, bucket, next)
+                        },
+                        onRetry = {
+                            // 只重跑三路（不连带重拉常用仓库）；先置 loading 让展开体给骨架。
+                            // 同时把本轮记忆钉成「展开」：加载中默认是折叠的，不这么做会把用户
+                            // 刚点开的「重试」顺手收起来。只影响本轮会话，不改盘上的记忆。
+                            todoRemembered = false
+                            todoLoading = true
+                            scope.launch { loadTodoCounts(force = true) }
+                        },
+                        onOpenNotifications = onOpenNotifications,
+                        onOpenSearch = onOpenSearch,
+                        onOpenItem = { item ->
+                            when (item.kind) {
+                                TodoKind.NOTIFICATION -> onOpenNotifications()
+                                TodoKind.REVIEW, TodoKind.ASSIGNED -> {
+                                    val owner = item.repo.substringBefore('/')
+                                    val repo = item.repo.substringAfter('/')
+                                    when {
+                                        // 解析不出仓库 / 编号：退回那一路的预填搜索
+                                        owner.isBlank() || repo.isBlank() || item.number <= 0L -> {
+                                            val entry = if (item.kind == TodoKind.REVIEW) reviewSearchEntry() else assignedSearchEntry()
+                                            onOpenSearch(entry.first, entry.second)
+                                        }
+                                        item.kind == TodoKind.REVIEW -> onOpenRepoDeepLink(RepoDeepLink(owner, repo, pullNumber = item.number))
+                                        else -> onOpenRepoDeepLink(RepoDeepLink(owner, repo, issueNumber = item.number))
                                     }
-                                    item.kind == TodoKind.REVIEW -> onOpenRepoDeepLink(RepoDeepLink(owner, repo, pullNumber = item.number))
-                                    else -> onOpenRepoDeepLink(RepoDeepLink(owner, repo, issueNumber = item.number))
                                 }
                             }
+                        },
+                    )
+                }
+
+                // ② 进行中：本地任务（零网络）。与「待处理」共用无框分组容器；
+                // 两块之间留 10dp，避免两个浅底块贴在一起。
+                if (runningTasks.isNotEmpty()) {
+                    item { Spacer(Modifier.height(10.dp)) }
+                    item { RunningGroup(runningTasks) }
+                }
+
+                // ③ 我的工作：三行目的地
+                item {
+                    SectionHeader(
+                        title = stringResource(R.string.label_my_work),
+                        icon = BranchbaseIcons.Filled.Dashboard,
+                        tint = TintRole.NEUTRAL,
+                    )
+                }
+                item {
+                    HomeGroupCard {
+                        DestRow(BranchbaseIcons.Filled.RateReview, TintRole.SUCCESS, stringResource(R.string.label_awaiting_review_pr)) {
+                            // 落到消息页轨道上的「待我审查 PR」列表（收件箱里现在还等我审批的 PR），不再跳搜索页
+                            onOpenNotifList(NotifList.REVIEW_PR)
                         }
-                    },
-                )
-            }
+                        TodoDivider()
+                        DestRow(BranchbaseIcons.Filled.Checklist, TintRole.WARNING, stringResource(R.string.label_assigned_issues)) {
+                            // 落到消息页轨道上的「被分派给我的议题」列表（搜索 `assignee:@me type:issue state:open`，
+                            // 与「待处理」里这一路同源），不再跳预填搜索页
+                            onOpenNotifList(NotifList.ASSIGNED_ISSUE)
+                        }
+                        TodoDivider()
+                        DestRow(BranchbaseIcons.Filled.Book, TintRole.ACCENT, stringResource(R.string.label_my_repos), onClick = onOpenMyRepos)
+                    }
+                }
 
-            // ② 进行中：本地任务（零网络）。与「待处理」共用无框分组容器；
-            // 两块之间留 10dp，避免两个浅底块贴在一起。
-            if (runningTasks.isNotEmpty()) {
+                // ④ 本机：一行，单独一块（不另起小标题，靠 10dp 留白与卡片边界分组）
                 item { Spacer(Modifier.height(10.dp)) }
-                item { RunningGroup(runningTasks) }
-            }
-
-            // ③ 我的工作：三行目的地
-            item {
-                SectionHeader(
-                    title = stringResource(R.string.label_my_work),
-                    icon = BranchbaseIcons.Filled.Dashboard,
-                    tint = TintRole.NEUTRAL,
-                )
-            }
-            item {
-                HomeGroupCard {
-                    DestRow(BranchbaseIcons.Filled.RateReview, TintRole.SUCCESS, stringResource(R.string.label_awaiting_review_pr)) {
-                        // 落到消息页轨道上的「待我审查 PR」列表（收件箱里现在还等我审批的 PR），不再跳搜索页
-                        onOpenNotifList(NotifList.REVIEW_PR)
+                item {
+                    HomeGroupCard {
+                        DestRow(BranchbaseIcons.Filled.AccountTree, TintRole.DONE, stringResource(R.string.label_local_repos), onClick = onOpenLocalRepos)
                     }
-                    TodoDivider()
-                    DestRow(BranchbaseIcons.Filled.Checklist, TintRole.WARNING, stringResource(R.string.label_assigned_issues)) {
-                        // 落到消息页轨道上的「被分派给我的议题」列表（搜索 `assignee:@me type:issue state:open`，
-                        // 与「待处理」里这一路同源），不再跳预填搜索页
-                        onOpenNotifList(NotifList.ASSIGNED_ISSUE)
-                    }
-                    TodoDivider()
-                    DestRow(BranchbaseIcons.Filled.Book, TintRole.ACCENT, stringResource(R.string.label_my_repos), onClick = onOpenMyRepos)
                 }
-            }
 
-            // ④ 本机：一行，单独一块（不另起小标题，靠 10dp 留白与卡片边界分组）
-            item { Spacer(Modifier.height(10.dp)) }
-            item {
-                HomeGroupCard {
-                    DestRow(BranchbaseIcons.Filled.AccountTree, TintRole.DONE, stringResource(R.string.label_local_repos), onClick = onOpenLocalRepos)
+                // ⑤ 常用仓库（置顶过 = 只放用户选的常用仓库；没置顶过 = 收藏仓库最近 5 个）
+                //
+                // 图标：1.1.8 及以前这里是 Star。这一栏现在有**两种来源**（默认态是收藏仓库、
+                // 置顶态是「我能用的仓库」），Star 只在默认态说得通、置顶态就是错的，
+                // 所以用被整个 App 当作「仓库」的中性图标 Folder（个人页「仓库」tab 与仓库列表页都是它）。
+                //
+                // 右侧图标从「刷新」换成「管理」（Tune）：刷新在这个位置是冗余的 ——
+                // 每次回到前台这个 effect 都会联网重拉仓库，刷新按钮只是让它早 0.1 秒；
+                // 而「自定义置顶」没有别的入口。
+                item {
+                    SectionHeader(
+                        title = stringResource(R.string.label_frequent_repos),
+                        icon = BranchbaseIcons.Filled.Folder,
+                        tint = TintRole.DONE,
+                        onAction = onEditFrequent,
+                        actionIcon = BranchbaseIcons.Filled.Tune,
+                        actionLabel = stringResource(R.string.label_manage_frequent_repos),
+                        onLongClick = onEditFrequent,
+                    )
                 }
-            }
-
-            // ⑤ 常用仓库（置顶过 = 只放用户选的常用仓库；没置顶过 = 收藏仓库最近 5 个）
-            //
-            // 图标：1.1.8 及以前这里是 Star。这一栏现在有**两种来源**（默认态是收藏仓库、
-            // 置顶态是「我能用的仓库」），Star 只在默认态说得通、置顶态就是错的，
-            // 所以用被整个 App 当作「仓库」的中性图标 Folder（个人页「仓库」tab 与仓库列表页都是它）。
-            //
-            // 右侧图标从「刷新」换成「管理」（Tune）：刷新在这个位置是冗余的 ——
-            // 每次回到前台这个 effect 都会联网重拉仓库，刷新按钮只是让它早 0.1 秒；
-            // 而「自定义置顶」没有别的入口。
-            item {
-                SectionHeader(
-                    title = stringResource(R.string.label_frequent_repos),
-                    icon = BranchbaseIcons.Filled.Folder,
-                    tint = TintRole.DONE,
-                    onAction = onEditFrequent,
-                    actionIcon = BranchbaseIcons.Filled.Tune,
-                    actionLabel = stringResource(R.string.label_manage_frequent_repos),
-                    onLongClick = onEditFrequent,
-                )
-            }
-            // 清单行整块装进一张卡（不再是每条一张卡）；四态都在这张卡里，容器不跳。
-            item {
-                HomeGroupCard {
-                    when (homeListStateOf(reposLoading, reposFailed, repos.isNotEmpty())) {
-                        // 没缓存、回源又失败：给原因与出口，不冒充「暂无…」
-                        HomeListState.Failed -> HomeListFailRow(
-                            onRetry = {
-                                reposLoading = true
-                                scope.launch { loadRepos() }
-                            },
-                        )
-                        // 是哪个源空了就说哪个源的话：默认态（收藏仓库为空）和「置顶了但候选集为空」不是一回事
-                        HomeListState.Empty -> EmptyState(
-                            stringResource(
-                                if (pinned.isNullOrEmpty()) R.string.state_no_starred_repos
-                                else R.string.state_no_my_repos,
-                            ),
-                        )
-                        HomeListState.Loading, HomeListState.Ready -> PlaceholderSwap(
-                            loading = reposLoading,
-                            // 骨架不延迟：冷启动首帧就要是骨架（见 HomeListSkeleton 的注释）
-                            skeletonDelayMs = 0L,
-                            skeleton = { HomeListSkeleton(rows = 3, horizontalPadding = 12.dp) },
-                            content = {
-                                if (shownRepos.isEmpty()) {
-                                    // 勾过、但勾的那些都不在候选集里了（被移出协作者、组织权限变更、仓库转移）：空态 + 说明书。
-                                    // **不要**在这里回落收藏仓库 —— 用户确实置顶了，静默换成另一份列表等于选择被无声覆盖；
-                                    // 回落只发生在「一个都没置顶」（含把置顶全取消）时，规则见 [FrequentRepoSource]。
-                                    EmptyState(stringResource(R.string.state_no_pinned_repos))
-                                    EmptyState(stringResource(R.string.note_frequent_repos_empty_hint))
-                                } else {
-                                    shownRepos.forEachIndexed { i, repo ->
-                                        if (i > 0) TodoDivider()
-                                        RepoListRow(repo, onClick = { onRepoClick(repo.fullName) })
+                // 清单行整块装进一张卡（不再是每条一张卡）；四态都在这张卡里，容器不跳。
+                item {
+                    HomeGroupCard {
+                        when (homeListStateOf(reposLoading, reposFailed, repos.isNotEmpty())) {
+                            // 没缓存、回源又失败：给原因与出口，不冒充「暂无…」
+                            HomeListState.Failed -> HomeListFailRow(
+                                onRetry = {
+                                    reposLoading = true
+                                    scope.launch { loadRepos() }
+                                },
+                            )
+                            // 是哪个源空了就说哪个源的话：默认态（收藏仓库为空）和「置顶了但候选集为空」不是一回事
+                            HomeListState.Empty -> EmptyState(
+                                stringResource(
+                                    if (pinned.isNullOrEmpty()) R.string.state_no_starred_repos
+                                    else R.string.state_no_my_repos,
+                                ),
+                            )
+                            HomeListState.Loading, HomeListState.Ready -> PlaceholderSwap(
+                                loading = reposLoading,
+                                // 骨架不延迟：冷启动首帧就要是骨架（见 HomeListSkeleton 的注释）
+                                skeletonDelayMs = 0L,
+                                skeleton = { HomeListSkeleton(rows = 3, horizontalPadding = 12.dp) },
+                                content = {
+                                    if (shownRepos.isEmpty()) {
+                                        // 勾过、但勾的那些都不在候选集里了（被移出协作者、组织权限变更、仓库转移）：空态 + 说明书。
+                                        // **不要**在这里回落收藏仓库 —— 用户确实置顶了，静默换成另一份列表等于选择被无声覆盖；
+                                        // 回落只发生在「一个都没置顶」（含把置顶全取消）时，规则见 [FrequentRepoSource]。
+                                        EmptyState(stringResource(R.string.state_no_pinned_repos))
+                                        EmptyState(stringResource(R.string.note_frequent_repos_empty_hint))
+                                    } else {
+                                        shownRepos.forEachIndexed { i, repo ->
+                                            if (i > 0) TodoDivider()
+                                            RepoListRow(repo, onClick = { onRepoClick(repo.fullName) })
+                                        }
                                     }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
+                }
                 }
             }
         }
@@ -573,20 +584,22 @@ fun HomeScreen(
 }
 
 /**
- * 顶栏：统一顶栏（标题小卡）+ 头像（32dp，与小卡一行同高）。
+ * 首页的壳：统一顶栏（标题小卡）+ 头像（32dp，与小卡一行同高），浮在搜索行与列表之上、背后不画底色。
  *
  * 中间槽放的是**收起态的小搜索卡**（[HomeCompactSearchCard]）：整行搜索被内容顶进顶栏之后，
  * 它在这一行里长出来，与标题小卡、头像同高（32dp）。进度 0 时宽度为 0，顶栏与以前一样。
+ * [content] 拿到顶栏让出的顶部留白。
  */
 @Composable
-private fun HomeTitleBar(
+private fun HomeScaffold(
     login: String,
     avatarUrl: String?,
     searchProgress: () -> Float,
     onProfileClick: () -> Unit,
     onSearchClick: () -> Unit,
+    content: @Composable (PaddingValues) -> Unit,
 ) {
-    PageHeaderCards(
+    PageHeaderScaffold(
         title = stringResource(R.string.nav_home),
         center = {
             HomeCompactSearchCard(progress = searchProgress, onClick = onSearchClick)
@@ -602,6 +615,7 @@ private fun HomeTitleBar(
                 modifier = Modifier.iconTap { onProfileClick() },
             )
         },
+        content = content,
     )
 }
 
@@ -656,10 +670,10 @@ private fun HomeCompactSearchCard(progress: () -> Float, onClick: () -> Unit) {
  * 折叠量在布局 / 绘制阶段读，滚动时零重组。
  */
 @Composable
-private fun HomeSearchRow(collapsePx: () -> Float, onSearchClick: () -> Unit) {
+private fun HomeSearchRow(collapsePx: () -> Float, onSearchClick: () -> Unit, modifier: Modifier = Modifier) {
     val fullPx = with(LocalDensity.current) { HomeSearchRowHeight.roundToPx() }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clipToBounds()
             .graphicsLayer { alpha = 1f - (collapsePx() / fullPx).coerceIn(0f, 1f) }

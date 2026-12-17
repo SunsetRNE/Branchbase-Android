@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -53,7 +54,7 @@ import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.joblogs.JobLogStore
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -203,12 +204,12 @@ fun WorkflowRunsContent(
         } else {
             {}
         },
-    ) {
+    ) { pv ->
         when {
-            loading -> CenterLoading()
-            error != null -> ListError(error!!) { retryTick++ }
-            runs.isEmpty() -> CenterText(stringResource(R.string.state_no_runs))
-            else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
+            loading -> Box(Modifier.fillMaxSize().padding(pv)) { CenterLoading() }
+            error != null -> Box(Modifier.fillMaxSize().padding(pv)) { ListError(error!!) { retryTick++ } }
+            runs.isEmpty() -> Box(Modifier.fillMaxSize().padding(pv)) { CenterText(stringResource(R.string.state_no_runs)) }
+            else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
                 items(runs) { run -> WorkflowRunRow(run) { onOpenRun(run.id) } }
                 item(key = "paging-footer") {
                     ListPagingFooter(
@@ -349,18 +350,18 @@ private fun FullScreen(
     title: String,
     onBack: () -> Unit,
     actions: @Composable () -> Unit = {},
-    content: @Composable () -> Unit,
+    content: @Composable (PaddingValues) -> Unit,
 ) {
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        PageHeaderCards(
+        PageHeaderScaffold(
             title = title,
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
             actions = actions,
+            content = content,
         )
-        content()
     }
 }
 
@@ -510,8 +511,10 @@ fun WorkflowTabContent(
     onOpenRun: (Long) -> Unit,
     onOpenWorkflow: (WorkflowItem) -> Unit,
     onLongPressWorkflow: (WorkflowItem) -> Unit,
+    /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
         WorkflowTabSwitch(history, onSelectHistory)
         if (history) {
             WorkflowAllRunsContent(sessionJson, owner, repo, branch, refreshTick, onOpenRun)

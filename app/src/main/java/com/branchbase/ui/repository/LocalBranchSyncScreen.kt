@@ -46,7 +46,7 @@ import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.gitOutcomeText
 import com.branchbase.ui.decision.GitStatus
 import com.branchbase.ui.decision.parseGitStatus
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.theme.Primer
@@ -239,11 +239,11 @@ fun LocalBranchSyncScreen(
     val remoteOnly = remoteOnlyBranches(remotes)
     val plan = planSync(locals)
 
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
             .statusBarsPadding().navigationBarsPadding(),
     ) {
-        PageHeaderCards(
+        PageHeaderScaffold(
             title = stringResource(R.string.nav_branch_sync),
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
@@ -256,107 +256,107 @@ fun LocalBranchSyncScreen(
                     },
                 )
             },
-        )
-
-        when {
-            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Primer.Blue500)
-            }
-            else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
-                item {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-                            .clip(RoundedCornerShape(8.dp)).background(Primer.Gray150).padding(12.dp),
-                    ) {
-                        Text(
-                            stringResource(R.string.label_current_branch, status?.branch ?: "—"),
-                            fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Monospace, color = Primer.TextPrimary,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            buildString {
-                                append(stringResource(R.string.label_branch_counts, locals.size, remotes.size))
-                                status?.let { st ->
-                                    if (st.dirty.isNotEmpty()) append(stringResource(R.string.suffix_worktree_changes, st.dirty.size))
-                                }
-                            },
-                            fontSize = 11.sp, color = Primer.TextTertiary,
-                        )
-                    }
+        ) { pv ->
+            when {
+                loading -> Box(Modifier.fillMaxSize().padding(pv), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Primer.Blue500)
                 }
-
-                item {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(stringResource(R.string.label_local_branches), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
-                        if (!plan.isEmpty) {
-                            Text(
-                                stringResource(R.string.action_sync_all),
-                                fontSize = 12.5.sp, color = if (busy) Primer.TextTertiary else Primer.Blue500,
-                                modifier = Modifier.clickable(enabled = !busy) { syncAll() },
-                            )
-                        }
-                    }
-                }
-
-                items(locals, key = { "local-${it.name}" }) { b ->
-                    LocalBranchRow(
-                        branch = b,
-                        busy = busy,
-                        hasRemoteCounterpart = remotes.any { it.name == b.name },
-                        onPush = { pushBranch(b.name) },
-                        onPull = { pullCurrent() },
-                        onSwitchAndPull = { confirmSwitchPull = b.name },
-                        onSetUpstream = { setUpstream(b.name) },
-                        onDiscard = { confirmDiscard = b.name },
-                    )
-                }
-
-                if (remoteOnly.isNotEmpty()) {
+                else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
                     item {
-                        Text(
-                            stringResource(R.string.label_remote_only),
-                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        )
-                    }
-                    items(remoteOnly, key = { "remote-${it.name}" }) { r ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                                .clip(RoundedCornerShape(8.dp)).background(Primer.Gray150).padding(12.dp),
                         ) {
                             Text(
-                                r.name,
-                                fontSize = 13.sp, fontFamily = FontFamily.Monospace,
-                                color = Primer.TextPrimary, modifier = Modifier.weight(1f),
+                                stringResource(R.string.label_current_branch, status?.branch ?: "—"),
+                                fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace, color = Primer.TextPrimary,
                             )
+                            Spacer(Modifier.height(3.dp))
                             Text(
-                                stringResource(R.string.action_create_and_track),
-                                fontSize = 12.sp,
-                                color = if (busy) Primer.TextTertiary else Primer.Blue500,
-                                modifier = Modifier.clickable(enabled = !busy) { trackRemote(r.name) },
+                                buildString {
+                                    append(stringResource(R.string.label_branch_counts, locals.size, remotes.size))
+                                    status?.let { st ->
+                                        if (st.dirty.isNotEmpty()) append(stringResource(R.string.suffix_worktree_changes, st.dirty.size))
+                                    }
+                                },
+                                fontSize = 11.sp, color = Primer.TextTertiary,
                             )
                         }
                     }
-                }
 
-                feedback?.let { fb ->
                     item {
-                        Text(
-                            fb.text,
-                            fontSize = 12.sp,
-                            // 语气由产生方给出（见 Feedback），不从文案里猜：
-                            // 文案迟早要抽成资源，`contains("失败")` 在英文界面下永不成立
-                            color = if (fb.ok) Primer.Green500 else Primer.Red500,
-                            lineHeight = 17.sp,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(stringResource(R.string.label_local_branches), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
+                            if (!plan.isEmpty) {
+                                Text(
+                                    stringResource(R.string.action_sync_all),
+                                    fontSize = 12.5.sp, color = if (busy) Primer.TextTertiary else Primer.Blue500,
+                                    modifier = Modifier.clickable(enabled = !busy) { syncAll() },
+                                )
+                            }
+                        }
+                    }
+
+                    items(locals, key = { "local-${it.name}" }) { b ->
+                        LocalBranchRow(
+                            branch = b,
+                            busy = busy,
+                            hasRemoteCounterpart = remotes.any { it.name == b.name },
+                            onPush = { pushBranch(b.name) },
+                            onPull = { pullCurrent() },
+                            onSwitchAndPull = { confirmSwitchPull = b.name },
+                            onSetUpstream = { setUpstream(b.name) },
+                            onDiscard = { confirmDiscard = b.name },
                         )
                     }
+
+                    if (remoteOnly.isNotEmpty()) {
+                        item {
+                            Text(
+                                stringResource(R.string.label_remote_only),
+                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        }
+                        items(remoteOnly, key = { "remote-${it.name}" }) { r ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    r.name,
+                                    fontSize = 13.sp, fontFamily = FontFamily.Monospace,
+                                    color = Primer.TextPrimary, modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    stringResource(R.string.action_create_and_track),
+                                    fontSize = 12.sp,
+                                    color = if (busy) Primer.TextTertiary else Primer.Blue500,
+                                    modifier = Modifier.clickable(enabled = !busy) { trackRemote(r.name) },
+                                )
+                            }
+                        }
+                    }
+
+                    feedback?.let { fb ->
+                        item {
+                            Text(
+                                fb.text,
+                                fontSize = 12.sp,
+                                // 语气由产生方给出（见 Feedback），不从文案里猜：
+                                // 文案迟早要抽成资源，`contains("失败")` 在英文界面下永不成立
+                                color = if (fb.ok) Primer.Green500 else Primer.Red500,
+                                lineHeight = 17.sp,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+                    item { Spacer(Modifier.height(24.dp)) }
                 }
-                item { Spacer(Modifier.height(24.dp)) }
             }
         }
     }

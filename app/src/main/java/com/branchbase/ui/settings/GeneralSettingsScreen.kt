@@ -1,12 +1,14 @@
 package com.branchbase.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,7 +30,7 @@ import com.branchbase.ui.log.Logger
 import com.branchbase.ui.notification.NotifLayoutRuntime
 import com.branchbase.ui.notification.res
 import com.branchbase.ui.profile.ModeOptionRow
-import com.branchbase.ui.profile.SubPageHeader
+import com.branchbase.ui.profile.SubPageScaffold
 import com.branchbase.ui.profile.commitMode
 import com.branchbase.ui.theme.labelRes
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -69,82 +71,82 @@ fun GeneralSettingsScreen(
     // 消息页右下角的抽屉也写这一份，两处各持一份就会「设置不生效」。
     val layout by NotifLayoutRuntime.layout.collectAsState()
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.label_general), onBack)
+        SubPageScaffold(stringResource(R.string.label_general), onBack) { pv ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv)) {
+                SettingsSection {
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.History,
+                        tint = TintRole.NEUTRAL,
+                        name = stringResource(R.string.settings_default_behavior),
+                        onClick = onOpenDefaultBehavior,
+                        divider = false,
+                    )
+                    // 主题与悬浮玻璃导航栏都是「外观」，收在主题页里（规范 §十七）：这里只留入口 + 当前值
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.Palette,
+                        tint = TintRole.DONE,
+                        name = stringResource(R.string.label_theme),
+                        // 值列与主题页的单选同源（`ThemeMode.labelRes`），切完语言这里跟着变
+                        value = stringResource(themeMode.labelRes),
+                        onClick = onOpenTheme,
+                    )
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.Language,
+                        tint = TintRole.DONE,
+                        name = stringResource(R.string.settings_language),
+                        // 值列与语言页里的名称同源（都是母语自称），别一处写 English、一处写「英语」
+                        value = languageRowValue(
+                            languageTag,
+                            languageSupported,
+                            stringResource(R.string.language_follow_system),
+                        ),
+                        onClick = onOpenLanguage,
+                    )
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.AutoAwesome,
+                        tint = TintRole.ACCENT,
+                        name = stringResource(R.string.translate_title),
+                        onClick = onOpenTranslate,
+                    )
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.Commit,
+                        tint = TintRole.ACCENT,
+                        name = stringResource(R.string.nav_commit_mode),
+                        value = mode?.let { stringResource(it.labelRes) } ?: stringResource(R.string.state_not_set),
+                        onClick = onOpenCommitMode,
+                    )
+                }
 
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            SettingsSection {
-                NavRow(
-                    icon = BranchbaseIcons.Filled.History,
-                    tint = TintRole.NEUTRAL,
-                    name = stringResource(R.string.settings_default_behavior),
-                    onClick = onOpenDefaultBehavior,
-                    divider = false,
-                )
-                // 主题与悬浮玻璃导航栏都是「外观」，收在主题页里（规范 §十七）：这里只留入口 + 当前值
-                NavRow(
-                    icon = BranchbaseIcons.Filled.Palette,
-                    tint = TintRole.DONE,
-                    name = stringResource(R.string.label_theme),
-                    // 值列与主题页的单选同源（`ThemeMode.labelRes`），切完语言这里跟着变
-                    value = stringResource(themeMode.labelRes),
-                    onClick = onOpenTheme,
-                )
-                NavRow(
-                    icon = BranchbaseIcons.Filled.Language,
-                    tint = TintRole.DONE,
-                    name = stringResource(R.string.settings_language),
-                    // 值列与语言页里的名称同源（都是母语自称），别一处写 English、一处写「英语」
-                    value = languageRowValue(
-                        languageTag,
-                        languageSupported,
-                        stringResource(R.string.language_follow_system),
-                    ),
-                    onClick = onOpenLanguage,
-                )
-                NavRow(
-                    icon = BranchbaseIcons.Filled.AutoAwesome,
-                    tint = TintRole.ACCENT,
-                    name = stringResource(R.string.translate_title),
-                    onClick = onOpenTranslate,
-                )
-                NavRow(
-                    icon = BranchbaseIcons.Filled.Commit,
-                    tint = TintRole.ACCENT,
-                    name = stringResource(R.string.nav_commit_mode),
-                    value = mode?.let { stringResource(it.labelRes) } ?: stringResource(R.string.state_not_set),
-                    onClick = onOpenCommitMode,
-                )
-            }
-
-            // 通知显示模式：四档枚举，2–3 档才就地分段（规范 §5.2），四档走单选列表
-            SettingsSection(stringResource(R.string.label_notification_display_mode)) {
-                NotifLayout.entries.forEachIndexed { i, l ->
-                    ModeOptionRow(
-                        label = stringResource(l.labelKey.res()),
-                        desc = stringResource(l.descKey.res()),
-                        selected = layout == l,
-                        divider = i != 0,
-                    ) {
-                        NotifLayoutRuntime.set(context, l)
+                // 通知显示模式：四档枚举，2–3 档才就地分段（规范 §5.2），四档走单选列表
+                SettingsSection(stringResource(R.string.label_notification_display_mode)) {
+                    NotifLayout.entries.forEachIndexed { i, l ->
+                        ModeOptionRow(
+                            label = stringResource(l.labelKey.res()),
+                            desc = stringResource(l.descKey.res()),
+                            selected = layout == l,
+                            divider = i != 0,
+                        ) {
+                            NotifLayoutRuntime.set(context, l)
+                        }
                     }
                 }
-            }
 
-            SettingsSection(stringResource(R.string.translate_notes_section)) {
-                SettingsProse(
-                    stringResource(R.string.note_notification_settings_desc),
-                    divider = false,
-                )
-            }
+                SettingsSection(stringResource(R.string.translate_notes_section)) {
+                    SettingsProse(
+                        stringResource(R.string.note_notification_settings_desc),
+                        divider = false,
+                    )
+                }
 
-            Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
+            }
         }
     }
 }

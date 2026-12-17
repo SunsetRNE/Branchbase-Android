@@ -35,7 +35,7 @@ class NotificationUndoAndMarkAllTest {
         val text = code()
         val guard = text.indexOf("val targets = markAllReadTargets(liveItems)")
         val emptyBranch = text.indexOf("if (targets.isEmpty())", guard)
-        val earlyReturn = text.indexOf("return@TopBar", emptyBranch)
+        val earlyReturn = text.indexOf("return@NotifScaffold", emptyBranch)
         val remoteWrite = text.indexOf("sources.mutations.markAllRead()", guard)
         assertTrue("必须按整个收件箱算目标", guard > 0)
         assertTrue("必须有 0 目标守卫", emptyBranch > guard)

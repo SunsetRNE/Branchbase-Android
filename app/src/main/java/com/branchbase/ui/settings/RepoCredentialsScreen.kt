@@ -36,7 +36,7 @@ import com.branchbase.core.RepoCredentialStore
 import com.branchbase.uikit.LocalizedText
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.profile.SubPageHeader
+import com.branchbase.ui.profile.SubPageScaffold
 import com.branchbase.ui.repository.JUST_NOW_MS
 import com.branchbase.ui.repository.shortTime
 import com.branchbase.uikit.resolve
@@ -98,66 +98,69 @@ fun RepoCredentialsScreen(onBack: () -> Unit) {
         )
     }
 
-    Column(
+    Box(
         modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
-            .statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState()),
+            .statusBarsPadding().navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.nav_repo_credentials), onBack)
-
-        // 规则说明（§4.1 的说明段落，不是行型）：三条规则里只有第一条能靠名字猜出来
-        SettingsSection(stringResource(R.string.translate_notes_section)) {
-            SettingsProse(
-                stringResource(R.string.note_credential_priority) + (currentLogin?.let { " @$it" } ?: stringResource(R.string.nav_account)) + stringResource(R.string.label_period),
-                divider = false,
-            )
-        }
-
-        if (items.isEmpty()) {
-            // 空态：一句说明（§6.1 的口气）+ 去哪里添加。
-            // 它**不是一行**（没有名称列/值列、不可点、不画 `›`），所以不属于 §4.1 的封闭集合 ——
-            // 与账号管理页的空态同一种形态（居中两行字），不会被误读成「又自制了一套行」。
-            // 也不复述「未设置」：那是设置主页值列的写法，这里要给的是**出路**。
-            Box(
-                Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
-                contentAlignment = Alignment.Center,
+        SubPageScaffold(stringResource(R.string.nav_repo_credentials), onBack) { pv ->
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        stringResource(R.string.state_no_repo_credentials),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Primer.TextSecondary,
+                // 规则说明（§4.1 的说明段落，不是行型）：三条规则里只有第一条能靠名字猜出来
+                SettingsSection(stringResource(R.string.translate_notes_section)) {
+                    SettingsProse(
+                        stringResource(R.string.note_credential_priority) + (currentLogin?.let { " @$it" } ?: stringResource(R.string.nav_account)) + stringResource(R.string.label_period),
+                        divider = false,
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.note_add_credential_from_failure),
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = Primer.TextTertiary,
-                        textAlign = TextAlign.Center,
-                    )
+                }
+
+            if (items.isEmpty()) {
+                // 空态：一句说明（§6.1 的口气）+ 去哪里添加。
+                // 它**不是一行**（没有名称列/值列、不可点、不画 `›`），所以不属于 §4.1 的封闭集合 ——
+                // 与账号管理页的空态同一种形态（居中两行字），不会被误读成「又自制了一套行」。
+                // 也不复述「未设置」：那是设置主页值列的写法，这里要给的是**出路**。
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            stringResource(R.string.state_no_repo_credentials),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Primer.TextSecondary,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            stringResource(R.string.note_add_credential_from_failure),
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            color = Primer.TextTertiary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            } else {
+                SettingsSection(stringResource(R.string.label_credential_list)) {
+                    items.forEachIndexed { i, c ->
+                        // 每条一行：主标题 = owner/repo，副标题 = 令牌身份 @login + 上次使用。
+                        // 删除走 DangerRow → 二次确认（§7.2：列表里点危险行只许打开确认）。
+                        // `hint` 写动词，和「清空译文缓存」那行的写法一致（名字是对象，动作在右端）。
+                        DangerRow(
+                            icon = BranchbaseIcons.Filled.Delete,
+                            name = c.slug,
+                            sub = credentialSubtitle(c, lastUsedLabel(c.lastUsedAt).resolve()),
+                            hint = stringResource(R.string.action_delete),
+                            onClick = { deleteTarget = c },
+                            divider = i != 0,
+                        )
+                    }
                 }
             }
-        } else {
-            SettingsSection(stringResource(R.string.label_credential_list)) {
-                items.forEachIndexed { i, c ->
-                    // 每条一行：主标题 = owner/repo，副标题 = 令牌身份 @login + 上次使用。
-                    // 删除走 DangerRow → 二次确认（§7.2：列表里点危险行只许打开确认）。
-                    // `hint` 写动词，和「清空译文缓存」那行的写法一致（名字是对象，动作在右端）。
-                    DangerRow(
-                        icon = BranchbaseIcons.Filled.Delete,
-                        name = c.slug,
-                        sub = credentialSubtitle(c, lastUsedLabel(c.lastUsedAt).resolve()),
-                        hint = stringResource(R.string.action_delete),
-                        onClick = { deleteTarget = c },
-                        divider = i != 0,
-                    )
-                }
+
+            Spacer(Modifier.height(16.dp))
             }
         }
-
-        Spacer(Modifier.height(16.dp))
     }
 
     // 二次确认：标题 = 动词 + 对象名（§4.6）；正文三条 = 会发生什么 / 影响范围 / 能否撤销（§7.3）；

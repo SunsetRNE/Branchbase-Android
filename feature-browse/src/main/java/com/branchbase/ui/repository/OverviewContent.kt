@@ -149,6 +149,8 @@ fun OverviewContent(
     readme: (@Composable () -> Unit)?,
     avatar: @Composable (url: String?, login: String, size: Dp) -> Unit,
     listBottomPadding: Dp = 0.dp,
+    /** 顶栏让出的顶部留白：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
+    listTopPadding: Dp = 0.dp,
 ) {
     val info = view.info
     val error = view.error
@@ -161,13 +163,13 @@ fun OverviewContent(
         when {
             // 只在「什么都还没有」时占满屏转圈；有缓存直出后立即渲染内容
             view.loading && info == null && readme == null ->
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().padding(top = listTopPadding), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Primer.Blue500)
                 }
             error != null && info == null -> ErrorState(error)
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = listBottomPadding),
+                contentPadding = PaddingValues(top = listTopPadding, bottom = listBottomPadding),
             ) {
                 item { RepoIdentityCard(info, avatar) }
                 item {

@@ -131,7 +131,7 @@ import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
 import com.branchbase.theme.color
 import com.branchbase.theme.textColor
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.RoundCountBadge
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
@@ -1382,10 +1382,76 @@ fun NotificationScreen(
     // 悬浮玻璃栏是**覆盖层**：页面里贴底的浮动件要按壳下发的高度 [barReserved] 让位（占位形态下为 0）。
     // 不让位就会被栏压住 —— 2026-10-08 用户报告：消息页筛选悬浮球被悬浮导航栏遮挡。
 
+    // 列表与下拉刷新只写一份：普通态铺满整页、顶部留出顶栏的高度；多选态排在选择条下面
+    val list: @Composable (Modifier, Dp, (@Composable () -> Unit)?) -> Unit = { listModifier, topPadding, listHeader ->
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = { refresh() },
+            modifier = listModifier,
+        ) {
+            NotificationList(
+                listTopPadding = topPadding,
+                header = listHeader,
+                barReserved = barReserved,
+                state = loadState,
+                rows = listRows,
+                prMeta = prMeta,
+                threadScans = threadScans,
+                scanningThreads = scanningThreads,
+                category = category,
+                layout = layout,
+                expandedGroups = expandedGroups.value,
+                onToggleGroup = { key ->
+                    expandedGroups.value = if (key in expandedGroups.value) {
+                        expandedGroups.value - key
+                    } else {
+                        expandedGroups.value + key
+                    }
+                },
+                typeFiltered = types.isNotEmpty() || range != NotifRange.ALL ||
+                    labelFilter.isNotEmpty() || milestoneFilter != null,
+                searching = query.isNotBlank(),
+                selectionEnabled = inSelection,
+                forceExpandGroups = inSelection,
+                previews = previews,
+                selectedIds = selected,
+                listState = listState,
+                foldExpanded = foldExpanded,
+                onToggleFold = { key ->
+                    foldExpanded = if (key in foldExpanded) foldExpanded - key else foldExpanded + key
+                },
+                onClick = { onNotifClick(it) },
+                // 长按 → 快捷动作面板（**不是**直接进多选）：想「只把这一条标成已读」时，
+                // 先长按进多选再点「已读」多一步、且列表结构已经变了。多选是面板里的一个显式选项。
+                // 这里曾经是 `enterSelection(it)`，于是面板的非多选分支从引入起就没被显示过（死代码），
+                // 长按退化成「进多选」—— 与文档和 design/messages-redesign 原型描述的状态机不一致。
+                onLongClick = { sheetTarget = it },
+                onToggleSelection = { id -> toggleSelection(id) },
+                onToggleGroupSelection = { toggleGroupSelection(it) },
+                onSwipeRead = { n -> markReadLocal(listOf(n)); markReadRemote(n) },
+                onDiscard = { n -> discardWithUndo(listOf(n)) },
+                hasMore = hasMore && category != NotifCategory.DONE,
+                loadingMore = loadingMore,
+                onLoadMore = { loadMore() },
+                onRetry = { load() },
+                onRangeSelect = { id -> selectRangeTo(id, renderOrder) },
+                renderOrder = renderOrder,
+                altList = altList,
+                altRows = altRows,
+                altState = altState,
+                reviewList = appliedList == NotifList.REVIEW_PR,
+                verifyingReview = verifyingReview,
+                onOpenAlt = { n -> onOpenTarget(resolveTarget(n)) },
+                onRetryAlt = { appliedList?.let { loadSearchList(it, force = true) } },
+                onRestorePastIssue = { n -> archive.firstOrNull { it.id == n.id }?.let { restoreFromArchive(it) } },
+            )
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(Primer.BackgroundPrimary)) {
-        Column(Modifier.fillMaxSize()) {
-            // ── 顶部：普通态 / 多选态 ──
-            if (inSelection) {
+        if (inSelection) {
+            // 多选态：选择条覆盖顶栏（它自带底色），列表从它下沿开始
+            Column(Modifier.fillMaxSize()) {
                 NotifSelectionTopBar(
                     selectedCount = selected.size,
                     visibleCount = visibleIds.size,
@@ -1398,166 +1464,107 @@ fun NotificationScreen(
                         anchorId = if (allVisibleSelected) null else visibleIds.firstOrNull() ?: anchorId
                     },
                 )
-            } else {
-                TopBar(
-                    unread = unread,
-                    filterActive = activeDims > 0,
-                    // 角标报的是**屏幕上这几行**的条数（含搜索词），与列表同一个口径；
-                    // 主列表换成另一套数据源（归档 / 搜索）时报它的行数
-                    resultCount = if (altList != null) altRows?.size ?: 0 else listRows.size,
-                    filterOpen = drawerOpen,
-                    onFilter = { drawerOpen = true; railOpen = false },
-                    onRefresh = { refresh() },
-                    appliedList = appliedList,
-                    appliedTask = appliedTask,
-                    tasks = tasks.map { it.name },
-                    railOpen = railOpen,
-                    onToggleRail = { railOpen = !railOpen },
-                    onSelectList = { l ->
-                        // 再点一次已应用的图标 = 取消；应用后轨道收起，只留这一枚
-                        appliedList = if (appliedList == l) null else l
-                        appliedTask = null
-                        railOpen = false
-                    },
-                    onSelectTask = { name ->
-                        if (appliedTask == name) {
-                            // 再点一次 = 取消应用；抽屉参数留在原样
-                            appliedTask = null
-                        } else {
-                            tasks.firstOrNull { it.name == name }?.let { t ->
-                                category = t.category
-                                focus = t.focus
-                                types = t.types
-                                range = t.range
-                                sort = t.sort
-                                labelFilter = t.labels
-                                milestoneFilter = t.milestone
-                            }
-                            appliedTask = name
-                            // 任务只存手动参数：应用任务即取消预设列表
-                            appliedList = null
-                        }
-                        railOpen = false
-                    },
-                    onRenameTask = { renamingTask = it },
-                    onDeleteTask = { name ->
-                        val next = tasks.filterNot { it.name == name }
-                        tasks = next
-                        NotifFilterStore.saveTasks(filterPrefs, accountKey, next)
-                        if (appliedTask == name) appliedTask = null
-                        toast(context, strings.resolve(context, NotifOwnedKey.TOAST_TASK_DELETED, name))
-                    },
-                    onMarkAllRead = {
-                        // ⚠️ 作用范围是**整个收件箱**，不是当前视图的 `rows`：
-                        // 服务端 `mark-all-read` 一次清空整表，而 `rows` 已经被分类 / 关注点 /
-                        // 类型 / 时间 / 搜索收窄过。按 `rows` 算「0 未读」就发请求 = 用户明明还
-                        // 有未读（只是被筛掉看不见），全站却被他没看见地清掉了 —— 本地连回滚依据
-                        // 都没有（issue #2 P0-4 J「0 未读仍清全站」）。
-                        val targets = markAllReadTargets(liveItems)
-                        if (targets.isEmpty()) {
-                            // 按钮不再因「0 未读」而变灰，所以「点了没事」必须解释清楚，
-                            // 否则读起来就是「这颗按钮坏了」。这里只做一次**只读**刷新，
-                            // 让本地与服务端口径对齐（换设备 / 撤销过时能自愈）；
-                            // 绝不能拿「当前视图 0 未读」去换一次服务端整表清空。
-                            toast(context, strings.resolve(context, NotifOwnedKey.STATE_NO_UNREAD_MESSAGES))
-                            load(force = true)
-                            return@TopBar
-                        }
-                        val ids = targets.flatMap { it.allIds }
-                        // 这些条目操作前都是未读；回滚要按 id 精确恢复，不能整表替换
-                        val unreadBefore = ids.associateWith { true }
-                        val readBefore = sources.readStore.ids()
-                        val archiveBefore = sources.archive.entries()
-                        markReadLocal(targets)
-                        scope.launch {
-                            // 远端整表清空一次请求；成功后模块失效缓存与快照。
-                            val ok = sources.mutations.markAllRead()
-                            if (ok) {
-                                // 计数按**行**（折叠行算一条）：与动作卡上的数字同口径，
-                                // 报「已将 8 条标记为已读」而屏幕上只动了 1 行会让人以为误伤
-                                undo = UndoState(strings.resolve(context, NotifOwnedKey.TOAST_MARKED_READ_COUNT, unread)) {
-                                    rollbackLocal(targets, unreadBefore, archiveBefore, readBefore)
-                                }
-                            } else {
-                                rollbackLocal(targets, unreadBefore, archiveBefore, readBefore)
-                                toast(context, strings.resolve(context, NotifOwnedKey.ERROR_MARK_ALL_READ_FAILED))
-                            }
-                        }
-                    },
-                )
+                list(Modifier.weight(1f).fillMaxWidth(), 0.dp, null)
             }
-
-            // ── 预加载提示（③ 的可见证据）：仅在首帧确实吃了快照时出现，4 秒后自动收起 ──
-            if (fromSnapshot) PrefetchHint()
-
-            // ── 系统通知权限横幅：只在真的收不到通知、且用户没点过「不再提示」时出现（判定与落盘都在壳里）──
-            if (!inSelection) host.SystemNotificationBanner()
-
-            // 整页下拉刷新：只包住列表。
-            // ⚠️ 必须用 weight(1f)：在 Column 里用 fillMaxSize() 会让它去占满「父容器整高」，
-            //    与上面的 TopBar / 筛选条叠加后总高超出父容器，而 Compose 默认不裁剪子项，
-            //    超出部分会画到容器边界之外（压住底部导航栏），表现为内容下沉 / UI 挤占。
-            PullToRefreshBox(
-                isRefreshing = refreshing,
+        } else {
+            NotifScaffold(
+                unread = unread,
+                filterActive = activeDims > 0,
+                // 角标报的是**屏幕上这几行**的条数（含搜索词），与列表同一个口径；
+                // 主列表换成另一套数据源（归档 / 搜索）时报它的行数
+                resultCount = if (altList != null) altRows?.size ?: 0 else listRows.size,
+                filterOpen = drawerOpen,
+                onFilter = { drawerOpen = true; railOpen = false },
                 onRefresh = { refresh() },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            ) {
-                NotificationList(
-                    barReserved = barReserved,
-                    state = loadState,
-                    rows = listRows,
-                    prMeta = prMeta,
-                    threadScans = threadScans,
-                    scanningThreads = scanningThreads,
-                    category = category,
-                    layout = layout,
-                    expandedGroups = expandedGroups.value,
-                    onToggleGroup = { key ->
-                        expandedGroups.value = if (key in expandedGroups.value) {
-                            expandedGroups.value - key
-                        } else {
-                            expandedGroups.value + key
+                appliedList = appliedList,
+                appliedTask = appliedTask,
+                tasks = tasks.map { it.name },
+                railOpen = railOpen,
+                onToggleRail = { railOpen = !railOpen },
+                onSelectList = { l ->
+                    // 再点一次已应用的图标 = 取消；应用后轨道收起，只留这一枚
+                    appliedList = if (appliedList == l) null else l
+                    appliedTask = null
+                    railOpen = false
+                },
+                onSelectTask = { name ->
+                    if (appliedTask == name) {
+                        // 再点一次 = 取消应用；抽屉参数留在原样
+                        appliedTask = null
+                    } else {
+                        tasks.firstOrNull { it.name == name }?.let { t ->
+                            category = t.category
+                            focus = t.focus
+                            types = t.types
+                            range = t.range
+                            sort = t.sort
+                            labelFilter = t.labels
+                            milestoneFilter = t.milestone
                         }
+                        appliedTask = name
+                        // 任务只存手动参数：应用任务即取消预设列表
+                        appliedList = null
+                    }
+                    railOpen = false
+                },
+                onRenameTask = { renamingTask = it },
+                onDeleteTask = { name ->
+                    val next = tasks.filterNot { it.name == name }
+                    tasks = next
+                    NotifFilterStore.saveTasks(filterPrefs, accountKey, next)
+                    if (appliedTask == name) appliedTask = null
+                    toast(context, strings.resolve(context, NotifOwnedKey.TOAST_TASK_DELETED, name))
+                },
+                onMarkAllRead = {
+                    // ⚠️ 作用范围是**整个收件箱**，不是当前视图的 `rows`：
+                    // 服务端 `mark-all-read` 一次清空整表，而 `rows` 已经被分类 / 关注点 /
+                    // 类型 / 时间 / 搜索收窄过。按 `rows` 算「0 未读」就发请求 = 用户明明还
+                    // 有未读（只是被筛掉看不见），全站却被他没看见地清掉了 —— 本地连回滚依据
+                    // 都没有（issue #2 P0-4 J「0 未读仍清全站」）。
+                    val targets = markAllReadTargets(liveItems)
+                    if (targets.isEmpty()) {
+                        // 按钮不再因「0 未读」而变灰，所以「点了没事」必须解释清楚，
+                        // 否则读起来就是「这颗按钮坏了」。这里只做一次**只读**刷新，
+                        // 让本地与服务端口径对齐（换设备 / 撤销过时能自愈）；
+                        // 绝不能拿「当前视图 0 未读」去换一次服务端整表清空。
+                        toast(context, strings.resolve(context, NotifOwnedKey.STATE_NO_UNREAD_MESSAGES))
+                        load(force = true)
+                        return@NotifScaffold
+                    }
+                    val ids = targets.flatMap { it.allIds }
+                    // 这些条目操作前都是未读；回滚要按 id 精确恢复，不能整表替换
+                    val unreadBefore = ids.associateWith { true }
+                    val readBefore = sources.readStore.ids()
+                    val archiveBefore = sources.archive.entries()
+                    markReadLocal(targets)
+                    scope.launch {
+                        // 远端整表清空一次请求；成功后模块失效缓存与快照。
+                        val ok = sources.mutations.markAllRead()
+                        if (ok) {
+                            // 计数按**行**（折叠行算一条）：与动作卡上的数字同口径，
+                            // 报「已将 8 条标记为已读」而屏幕上只动了 1 行会让人以为误伤
+                            undo = UndoState(strings.resolve(context, NotifOwnedKey.TOAST_MARKED_READ_COUNT, unread)) {
+                                rollbackLocal(targets, unreadBefore, archiveBefore, readBefore)
+                            }
+                        } else {
+                            rollbackLocal(targets, unreadBefore, archiveBefore, readBefore)
+                            toast(context, strings.resolve(context, NotifOwnedKey.ERROR_MARK_ALL_READ_FAILED))
+                        }
+                    }
+                },
+            ) { pv ->
+                // 预加载提示与权限横幅并入列表首位（顶栏透明后它们不能挡在顶栏下面）；列表从顶栏底下穿过去
+                list(
+                    Modifier.fillMaxSize(),
+                    pv.calculateTopPadding(),
+                    {
+                        if (fromSnapshot) PrefetchHint()
+                        if (!inSelection) host.SystemNotificationBanner()
                     },
-                    typeFiltered = types.isNotEmpty() || range != NotifRange.ALL ||
-                        labelFilter.isNotEmpty() || milestoneFilter != null,
-                    searching = query.isNotBlank(),
-                    selectionEnabled = inSelection,
-                    forceExpandGroups = inSelection,
-                    previews = previews,
-                    selectedIds = selected,
-                    listState = listState,
-                    foldExpanded = foldExpanded,
-                    onToggleFold = { key ->
-                        foldExpanded = if (key in foldExpanded) foldExpanded - key else foldExpanded + key
-                    },
-                    onClick = { onNotifClick(it) },
-                    // 长按 → 快捷动作面板（**不是**直接进多选）：想「只把这一条标成已读」时，
-                    // 先长按进多选再点「已读」多一步、且列表结构已经变了。多选是面板里的一个显式选项。
-                    // 这里曾经是 `enterSelection(it)`，于是面板的非多选分支从引入起就没被显示过（死代码），
-                    // 长按退化成「进多选」—— 与文档和 design/messages-redesign 原型描述的状态机不一致。
-                    onLongClick = { sheetTarget = it },
-                    onToggleSelection = { id -> toggleSelection(id) },
-                    onToggleGroupSelection = { toggleGroupSelection(it) },
-                    onSwipeRead = { n -> markReadLocal(listOf(n)); markReadRemote(n) },
-                    onDiscard = { n -> discardWithUndo(listOf(n)) },
-                    hasMore = hasMore && category != NotifCategory.DONE,
-                    loadingMore = loadingMore,
-                    onLoadMore = { loadMore() },
-                    onRetry = { load() },
-                    onRangeSelect = { id -> selectRangeTo(id, renderOrder) },
-                    renderOrder = renderOrder,
-                    altList = altList,
-                    altRows = altRows,
-                    altState = altState,
-                    reviewList = appliedList == NotifList.REVIEW_PR,
-                    verifyingReview = verifyingReview,
-                    onOpenAlt = { n -> onOpenTarget(resolveTarget(n)) },
-                    onRetryAlt = { appliedList?.let { loadSearchList(it, force = true) } },
-                    onRestorePastIssue = { n -> archive.firstOrNull { it.id == n.id }?.let { restoreFromArchive(it) } },
                 )
             }
         }
+
 
         // ── 筛选与视图抽屉（`CardDrawer`：贴底滑入 + 遮罩 + 240ms 退场）──
         if (drawerOpen) {
@@ -1789,7 +1796,7 @@ fun NotificationScreen(
  * 长按出提示气泡。
  */
 @Composable
-private fun TopBar(
+private fun NotifScaffold(
     unread: Int,
     filterActive: Boolean,
     resultCount: Int,
@@ -1806,10 +1813,11 @@ private fun TopBar(
     onSelectTask: (String) -> Unit,
     onRenameTask: (String) -> Unit,
     onDeleteTask: (String) -> Unit,
+    content: @Composable (PaddingValues) -> Unit,
 ) {
     // 统一顶栏：标题卡（未读徽标跟标题同卡）+ 扩展常驻槽（中间槽）+ 三枚图标动作钉在右缘。
-    // 动作条自己不再取外边距 —— 顶栏的左右 12dp 由 [PageHeaderCards] 一处给。
-    PageHeaderCards(
+    // 动作条自己不再取外边距 —— 顶栏的左右 12dp 由 [PageHeaderScaffold] 一处给。
+    PageHeaderScaffold(
         title = notifText(NotifTextKey.NAV_MESSAGES),
         titleAccessory = {
             // 未读徽标：0 时不显示
@@ -1848,6 +1856,7 @@ private fun TopBar(
                 onMarkAllRead = onMarkAllRead,
             )
         },
+        content = content,
     )
 }
 
@@ -1940,6 +1949,10 @@ private fun UndoBar(state: UndoState?, modifier: Modifier = Modifier, onDismiss:
 private fun NotificationList(
     /** 悬浮栏让位高度：列表尾部留白按它抬到「栏高 + 16dp」（见 [NotificationScreen] 的 `barReserved`）。 */
     barReserved: Dp,
+    /** 顶栏让出的顶部留白：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
+    listTopPadding: Dp = 0.dp,
+    /** 排在列表首位的内容（预加载提示 / 权限横幅）：跟着列表一起滚。 */
+    header: (@Composable () -> Unit)? = null,
     state: LoadState,
     rows: List<Notification>,
     category: NotifCategory,
@@ -2055,9 +2068,10 @@ private fun NotificationList(
             .then(if (selectionEnabled) Modifier.selectableGroup() else Modifier),
         // 列表改为**浮层卡**（1.4.99 风格统一）：每行自己带 `padding(horizontal = 12dp)`
         // 与 `cardSurface()`，容器只管上下 —— 否则会变成「卡里再套一层内边距」，左右各多 24dp。
-        contentPadding = PaddingValues(top = 4.dp, bottom = listBottom),
+        contentPadding = PaddingValues(top = 4.dp + listTopPadding, bottom = listBottom),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
+        header?.let { item(key = "__header__") { it() } }
         if (altList != null) {
             // 「另一套数据源」（本地归档 / 搜索）：行上只有「打开」，归档多一个「恢复未读」
             when (altState) {

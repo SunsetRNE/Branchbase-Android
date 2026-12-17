@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,7 +62,7 @@ import com.branchbase.downloader.NotificationPermission
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
 import com.branchbase.ui.profile.ModeOptionRow
-import com.branchbase.ui.profile.SubPageHeader
+import com.branchbase.ui.profile.SubPageScaffold
 import com.branchbase.ui.settings.ActionRow
 import com.branchbase.ui.settings.ChoiceRow
 import com.branchbase.ui.settings.InfoRow
@@ -128,150 +129,153 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
     // 上次「检查更新」的结论只在这一页有效：离开就清掉，回来时那一行是干净的。
     DisposableEffect(Unit) { onDispose { UpdateRuntime.resetManual() } }
 
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.settings_update), onBack)
-        SettingsSection {
-            SwitchRow(
-                icon = BranchbaseIcons.Filled.NewReleases,
-                tint = TintRole.ACCENT,
-                name = stringResource(R.string.label_update_follow),
-                sub = stringResource(R.string.note_update_follow),
-                checked = follow,
-                onCheckedChange = {
-                    follow = it
-                    setUpdateFollow(context, it)
-                    // 周期任务跟着总闸走：开 → 按当前间隔排上，关 → 撤掉（规格 §7）。
-                    UpdateWorker.schedule(context)
-                    // 刚打开就按现有清单出一次结论，别等下一次冷启动。
-                    if (it) UpdateRuntime.refreshIfDue(context)
-                },
-                divider = false,
-            )
-            if (follow) {
-                // 正式包只有一条轨道，没有节奏可选。
-                if (!isStable) {
-                    ChoiceRow(
-                        icon = BranchbaseIcons.Filled.History,
-                        name = stringResource(R.string.label_update_track),
-                        options = listOf(
-                            UpdateTrackChoice.EVERY_COMMIT to
-                                stringResource(R.string.option_update_track_every_commit),
-                            UpdateTrackChoice.FORMAL_RELEASE to
-                                stringResource(R.string.option_update_track_formal_release),
-                        ),
-                        selected = track,
-                        onSelect = {
-                            track = it
-                            setUpdateTrack(context, it)
+        SubPageScaffold(stringResource(R.string.settings_update), onBack) { pv ->
+            Column(Modifier.fillMaxSize().padding(pv)) {
+                SettingsSection {
+                    SwitchRow(
+                        icon = BranchbaseIcons.Filled.NewReleases,
+                        tint = TintRole.ACCENT,
+                        name = stringResource(R.string.label_update_follow),
+                        sub = stringResource(R.string.note_update_follow),
+                        checked = follow,
+                        onCheckedChange = {
+                            follow = it
+                            setUpdateFollow(context, it)
+                            // 周期任务跟着总闸走：开 → 按当前间隔排上，关 → 撤掉（规格 §7）。
+                            UpdateWorker.schedule(context)
+                            // 刚打开就按现有清单出一次结论，别等下一次冷启动。
+                            if (it) UpdateRuntime.refreshIfDue(context)
                         },
                         divider = false,
                     )
-                }
-                NavRow(
-                    icon = BranchbaseIcons.Filled.Schedule,
-                    name = stringResource(R.string.label_update_interval),
-                    value = stringResource(interval.labelRes),
-                    onClick = { showIntervals = true },
-                    divider = false,
-                )
-                SwitchRow(
-                    icon = BranchbaseIcons.Filled.Notifications,
-                    name = stringResource(R.string.label_update_events_push),
-                    sub = stringResource(R.string.note_update_events_push),
-                    checked = eventsPush,
-                    onCheckedChange = { enabled ->
-                        eventsPush = enabled
-                        setUpdateEventsPush(context, enabled)
-                        // 没授权就静默不发，也不反复问（规格 §5.3）。
-                        if (enabled && NotificationPermission.canRequest(context)) {
-                            runCatching { notificationPermission.launch(NotificationPermission.PERMISSION) }
+                    if (follow) {
+                        // 正式包只有一条轨道，没有节奏可选。
+                        if (!isStable) {
+                            ChoiceRow(
+                                icon = BranchbaseIcons.Filled.History,
+                                name = stringResource(R.string.label_update_track),
+                                options = listOf(
+                                    UpdateTrackChoice.EVERY_COMMIT to
+                                        stringResource(R.string.option_update_track_every_commit),
+                                    UpdateTrackChoice.FORMAL_RELEASE to
+                                        stringResource(R.string.option_update_track_formal_release),
+                                ),
+                                selected = track,
+                                onSelect = {
+                                    track = it
+                                    setUpdateTrack(context, it)
+                                },
+                                divider = false,
+                            )
                         }
-                    },
-                    divider = false,
-                )
-                // 事件有自己的检查入口（规格 §5.4）：只查事件，有就直接弹详情；「检查更新」不再弹事件。
-                ActionRow(
-                    icon = BranchbaseIcons.Filled.Sync,
-                    name = stringResource(R.string.label_check_events),
-                    // 反馈贴着操作发生（规范 settings-design.md §6.4）：结果就显示在这一行。
-                    hint = when (eventsManual) {
-                        UpdateRuntime.EventsManualState.CHECKING -> stringResource(R.string.state_update_checking)
-                        UpdateRuntime.EventsManualState.NONE -> stringResource(R.string.state_events_none)
-                        UpdateRuntime.EventsManualState.FAILED -> stringResource(R.string.state_update_fetch_failed)
-                        UpdateRuntime.EventsManualState.IDLE -> null
-                    },
-                    onClick = { UpdateRuntime.checkEventsNow(context) },
-                    divider = false,
-                )
-                ChoiceRow(
-                    icon = BranchbaseIcons.Filled.Download,
-                    name = stringResource(R.string.label_update_auto),
-                    options = listOf(
-                        UpdateAuto.OFF to stringResource(R.string.option_update_auto_off),
-                        UpdateAuto.WIFI_ONLY to stringResource(R.string.option_update_auto_wifi),
-                        UpdateAuto.ALWAYS to stringResource(R.string.option_update_auto_always),
-                    ),
-                    selected = auto,
-                    onSelect = { UpdateInstallRuntime.setAuto(context, it) },
-                    divider = false,
-                )
-                // 静默安装只挂在自动更新下面（规格 §5.4）：自动更新关着时没有「不弹窗」的安装可言。
-                if (auto != UpdateAuto.OFF) {
-                    SilentInstallRow()
+                        NavRow(
+                            icon = BranchbaseIcons.Filled.Schedule,
+                            name = stringResource(R.string.label_update_interval),
+                            value = stringResource(interval.labelRes),
+                            onClick = { showIntervals = true },
+                            divider = false,
+                        )
+                        SwitchRow(
+                            icon = BranchbaseIcons.Filled.Notifications,
+                            name = stringResource(R.string.label_update_events_push),
+                            sub = stringResource(R.string.note_update_events_push),
+                            checked = eventsPush,
+                            onCheckedChange = { enabled ->
+                                eventsPush = enabled
+                                setUpdateEventsPush(context, enabled)
+                                // 没授权就静默不发，也不反复问（规格 §5.3）。
+                                if (enabled && NotificationPermission.canRequest(context)) {
+                                    runCatching { notificationPermission.launch(NotificationPermission.PERMISSION) }
+                                }
+                            },
+                            divider = false,
+                        )
+                        // 事件有自己的检查入口（规格 §5.4）：只查事件，有就直接弹详情；「检查更新」不再弹事件。
+                        ActionRow(
+                            icon = BranchbaseIcons.Filled.Sync,
+                            name = stringResource(R.string.label_check_events),
+                            // 反馈贴着操作发生（规范 settings-design.md §6.4）：结果就显示在这一行。
+                            hint = when (eventsManual) {
+                                UpdateRuntime.EventsManualState.CHECKING -> stringResource(R.string.state_update_checking)
+                                UpdateRuntime.EventsManualState.NONE -> stringResource(R.string.state_events_none)
+                                UpdateRuntime.EventsManualState.FAILED -> stringResource(R.string.state_update_fetch_failed)
+                                UpdateRuntime.EventsManualState.IDLE -> null
+                            },
+                            onClick = { UpdateRuntime.checkEventsNow(context) },
+                            divider = false,
+                        )
+                        ChoiceRow(
+                            icon = BranchbaseIcons.Filled.Download,
+                            name = stringResource(R.string.label_update_auto),
+                            options = listOf(
+                                UpdateAuto.OFF to stringResource(R.string.option_update_auto_off),
+                                UpdateAuto.WIFI_ONLY to stringResource(R.string.option_update_auto_wifi),
+                                UpdateAuto.ALWAYS to stringResource(R.string.option_update_auto_always),
+                            ),
+                            selected = auto,
+                            onSelect = { UpdateInstallRuntime.setAuto(context, it) },
+                            divider = false,
+                        )
+                        // 静默安装只挂在自动更新下面（规格 §5.4）：自动更新关着时没有「不弹窗」的安装可言。
+                        if (auto != UpdateAuto.OFF) {
+                            SilentInstallRow()
+                        }
+                    }
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.Lock,
+                        name = stringResource(R.string.label_update_channel),
+                        // 通道是「状态」不是「配置」：跟着安装包走，不落盘（规格 §5.6）。
+                        statusChip = {
+                            ChannelChip(stringResource(currentChannel(feed, context.packageName).channelLabelRes))
+                        },
+                        onClick = { showChannels = true },
+                        divider = false,
+                    )
+                    ActionRow(
+                        icon = BranchbaseIcons.Filled.Sync,
+                        name = stringResource(R.string.label_check_update),
+                        // 反馈贴着操作发生（规范 settings-design.md §6.4）：结果就显示在这一行。
+                        hint = when (manual) {
+                            UpdateRuntime.ManualState.CHECKING -> stringResource(R.string.state_update_checking)
+                            UpdateRuntime.ManualState.UP_TO_DATE -> stringResource(R.string.state_update_up_to_date)
+                            UpdateRuntime.ManualState.FAILED -> stringResource(R.string.state_update_fetch_failed)
+                            UpdateRuntime.ManualState.IDLE -> null
+                        },
+                        onClick = { UpdateRuntime.checkNow(context) },
+                        divider = false,
+                    )
+                    InfoRow(
+                        icon = BranchbaseIcons.Filled.Info,
+                        name = stringResource(R.string.label_current_version),
+                        value = BuildConfig.STANDARD_VERSION,
+                        divider = false,
+                        onCopy = { copyToClipboard(context, it) },
+                    )
+                }
+
+            // 「安装方式」卡片槽（§二十七）：静默安装开着才出现；单独一张卡
+            if (follow && auto != UpdateAuto.OFF && silent) {
+                SettingsSection {
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.Tune,
+                        name = stringResource(R.string.label_install_method),
+                        value = if (method == InstallMethod.AUTO) {
+                            stringResource(R.string.value_install_method_auto, effectiveLabel)
+                        } else {
+                            effectiveLabel
+                        },
+                        onClick = { showMethods = true },
+                        divider = false,
+                    )
                 }
             }
-            NavRow(
-                icon = BranchbaseIcons.Filled.Lock,
-                name = stringResource(R.string.label_update_channel),
-                // 通道是「状态」不是「配置」：跟着安装包走，不落盘（规格 §5.6）。
-                statusChip = {
-                    ChannelChip(stringResource(currentChannel(feed, context.packageName).channelLabelRes))
-                },
-                onClick = { showChannels = true },
-                divider = false,
-            )
-            ActionRow(
-                icon = BranchbaseIcons.Filled.Sync,
-                name = stringResource(R.string.label_check_update),
-                // 反馈贴着操作发生（规范 settings-design.md §6.4）：结果就显示在这一行。
-                hint = when (manual) {
-                    UpdateRuntime.ManualState.CHECKING -> stringResource(R.string.state_update_checking)
-                    UpdateRuntime.ManualState.UP_TO_DATE -> stringResource(R.string.state_update_up_to_date)
-                    UpdateRuntime.ManualState.FAILED -> stringResource(R.string.state_update_fetch_failed)
-                    UpdateRuntime.ManualState.IDLE -> null
-                },
-                onClick = { UpdateRuntime.checkNow(context) },
-                divider = false,
-            )
-            InfoRow(
-                icon = BranchbaseIcons.Filled.Info,
-                name = stringResource(R.string.label_current_version),
-                value = BuildConfig.STANDARD_VERSION,
-                divider = false,
-                onCopy = { copyToClipboard(context, it) },
-            )
-        }
-
-        // 「安装方式」卡片槽（§二十七）：静默安装开着才出现；单独一张卡
-        if (follow && auto != UpdateAuto.OFF && silent) {
-            SettingsSection {
-                NavRow(
-                    icon = BranchbaseIcons.Filled.Tune,
-                    name = stringResource(R.string.label_install_method),
-                    value = if (method == InstallMethod.AUTO) {
-                        stringResource(R.string.value_install_method_auto, effectiveLabel)
-                    } else {
-                        effectiveLabel
-                    },
-                    onClick = { showMethods = true },
-                    divider = false,
-                )
             }
         }
     }

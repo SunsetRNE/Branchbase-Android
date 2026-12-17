@@ -123,12 +123,13 @@ import com.branchbase.uikit.FloatCardRowHeight
 import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.LocalizedText
-import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.PageHeaderGap
 import com.branchbase.uikit.PageHeaderPadding
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
+import com.branchbase.uikit.plusTop
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.LogScreen
@@ -451,7 +452,7 @@ fun ProfileScreen(
                         SubPage.Following -> UserPeopleScreen(sessionJson, following = true, onBack = { backSubPage() })
                     }
 
-                    ProfileRoute.Main -> Column(
+                    ProfileRoute.Main -> Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(Primer.BackgroundPrimary)
@@ -459,10 +460,11 @@ fun ProfileScreen(
                             // 这里只管状态栏 —— 两处都取会叠成两层
                             .statusBarsPadding(),
                     ) {
-                        // 顶部导航：统一顶栏（返回小卡 + 标题小卡）。
-                        // 标题说的是「这一格是什么」：设置 Tab 上是「设置」，其余 Tab 是「个人」——
-                        // 用户名原先占着这个位置，但它是账号名不是页面名，与内容区里那一大个用户名重复。
-                        PageHeaderCards(
+                        // 顶部导航：统一顶栏（返回小卡 + 标题小卡），**浮在内容之上、背后不画底色** ——
+                        // 列表滚起来从卡片底下穿过去。标题说的是「这一格是什么」：设置 Tab 上是「设置」，
+                        // 其余 Tab 是「个人」—— 用户名原先占着这个位置，但它是账号名不是页面名，
+                        // 与内容区里那一大个用户名重复。
+                        PageHeaderScaffold(
                             title = if (tab == ProfileTab.Settings) stringResource(R.string.nav_settings) else stringResource(R.string.profile_title),
                             onBack = onBack,
                             backLabel = stringResource(R.string.action_back),
@@ -476,18 +478,18 @@ fun ProfileScreen(
                                     ProfileLogoutButton(onClick = { confirmLogout = true })
                                 }
                             },
-                        )
-
-                        // 内容（随底部气泡导航栏切换，weight 占据剩余空间）。
-                        // 切 Tab 的动效只作用在这里：顶部导航与底部导航栏都不参与（壳子不动）
-                        Box(Modifier.fillMaxWidth().weight(1f)) {
+                        ) { pv ->
+                            // 内容（随底部气泡导航栏切换）铺满整块：顶栏让出的高度由 pv 交给各页的列表，
+                            // 滚起来从顶栏小卡底下穿过去。
+                            // 切 Tab 的动效只作用在这里：顶部导航与底部导航栏都不参与（壳子不动）
+                            //
                             // 三枚 Tab 之间也走**弹簧覆盖**（与主界面首页 ⇄ 消息同一套 `CoverMotion`）：
                             // 底部导航的每一枚都是「左右并列的一个世界」，不是同一页里的筛选。
                             // 原来是 fade-through，中段那 110ms 空白读作「卡了一下」——
                             // 用户的原话是「三个页面切换动画比较生硬」。
                             //
                             // ⚠️ 覆盖要求**每一层都不透明**：下面那页会从上层卡片之间的空隙里透出来。
-                            // 这三页自己都没铺底色（底一直是外层 Column 画的），所以这一层自己补。
+                            // 这三页自己都没铺底色（底一直是外层容器画的），所以这一层自己补。
                             SpringCoverSwitcher(
                                 state = tab,
                                 order = { it.ordinal },
@@ -506,13 +508,14 @@ fun ProfileScreen(
                                             onOpenRepositories = {
                                                 if (reposOnMainTab) onOpenReposTab() else tab = ProfileTab.Repositories
                                             },
+                                            contentPadding = pv,
                                         )
-                                        ProfileTab.Repositories -> ProfileRepositories(repos, reposLoading, onOpenRepo)
-                                        ProfileTab.Activity -> ProfileActivity(host, token, login, onOpenRepo)
+                                        ProfileTab.Repositories -> ProfileRepositories(repos, reposLoading, onOpenRepo, contentPadding = pv)
+                                        ProfileTab.Activity -> ProfileActivity(host, token, login, onOpenRepo, contentPadding = pv)
                                         // 设置是 Tab，不是子页：它自己没有返回头（顶栏标题就是「设置」），
                                         // 也没有登出行（登出在顶栏右上角的图标卡里，二次确认走 ProfileLogoutDialog）。
                                         // ⚠️ 必须写成**单行**：`SettingsSpecTest` 会从这一行反推「设置开了哪些二级页」。
-                                        ProfileTab.Settings -> SettingsScreen(onOpenGeneral = { openSubPage(SubPage.General) }, onOpenStorage = { openSubPage(SubPage.Storage) }, onOpenDevice = { openSubPage(SubPage.Device) }, onOpenPrivilege = { openSubPage(SubPage.Privilege) }, onOpenAccounts = { openSubPage(SubPage.Accounts) }, onOpenRepoCredentials = { openSubPage(SubPage.RepoCredentials) }, onOpenUpdate = { openSubPage(SubPage.Update) }, onOpenLog = { openSubPage(SubPage.Log) }, onOpenAbout = { openSubPage(SubPage.About) })
+                                        ProfileTab.Settings -> SettingsScreen(onOpenGeneral = { openSubPage(SubPage.General) }, onOpenStorage = { openSubPage(SubPage.Storage) }, onOpenDevice = { openSubPage(SubPage.Device) }, onOpenPrivilege = { openSubPage(SubPage.Privilege) }, onOpenAccounts = { openSubPage(SubPage.Accounts) }, onOpenRepoCredentials = { openSubPage(SubPage.RepoCredentials) }, onOpenUpdate = { openSubPage(SubPage.Update) }, onOpenLog = { openSubPage(SubPage.Log) }, onOpenAbout = { openSubPage(SubPage.About) }, contentPadding = pv)
                                     }
                                 }
                             }
@@ -666,6 +669,8 @@ private fun ProfileOverview(
     onOpenFollowers: () -> Unit,
     onOpenFollowing: () -> Unit,
     onOpenRepositories: () -> Unit,
+    /** 顶栏让出的顶部留白（宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val pinnedRepos = repos.sortedByDescending { it.stars }.take(4)
     val context = LocalContext.current
@@ -673,7 +678,7 @@ private fun ProfileOverview(
     // 长按头像强制刷新后 +1，驱动 Avatar 重读本地缓存
     var avatarTick by remember { mutableIntStateOf(0) }
 
-    BranchbaseLazyColumn(modifier = Modifier.fillMaxSize()) {
+    BranchbaseLazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
         // 用户信息
         item {
             Column(Modifier.fillMaxWidth().padding(16.dp, 16.dp, 16.dp, 8.dp)) {
@@ -848,7 +853,7 @@ private val RepoRowInset = 14.dp
 private val RepoRowGap = 6.dp
 private val RepoRowCollapsedGap = 8.dp
 
-/** 收起态的左边距 = 顶栏左边距 12dp + 标题卡实测宽度 + 顶栏卡距 8dp（[PageHeaderCards] 的口径）。 */
+/** 收起态的左边距 = 顶栏左边距 12dp + 标题卡实测宽度 + 顶栏卡距 8dp（`PageHeaderCards` 的口径）。 */
 private val RepoRowCollapsedStartGap = 8.dp
 
 /**
@@ -933,7 +938,7 @@ internal class RepoHeaderScope(
  * - **顶栏画在搜索行之上**：搜索卡是斜着收进去的，中途会从标题卡底下穿过 ——
  *   标题卡被遮住一截读作「卡片乱飞」，从底下穿过去才读作「收进顶栏」。
  * - 收起态的落点按**实测值**算：顶栏高度（`onGloballyPositioned`）与标题卡宽度
- *   （[PageHeaderCards] 的 `onTitleWidth`）。展开态那一行比 `center` 槽宽，
+ *   （`PageHeaderCards` 的 `onTitleWidth`）。展开态那一行比 `center` 槽宽，
  *   塞进槽里会把标题卡挤走，所以它不占槽、只按槽的起点算自己的左边距。
  *
  * 没给 [header]（个人页的「仓库」Tab：它上面是「← 用户名」那一行，没有可收进去的空位）时
@@ -946,6 +951,8 @@ internal class RepoHeaderScope(
  *        来源卡本身由宿主画在顶栏里（它要拿 [RepoHeaderScope.progress]）。
  * @param failed 取数失败且手里一条数据都没有（与「真的没有」分开显示）。
  * @param onRetry 失败态里的重试。
+ * @param contentPadding 宿主顶栏让出的顶部留白（个人页那一格由 `PageHeaderScaffold` 给）：
+ *        列表的顶部留白与搜索行的落点都按它往下让。主界面「仓库」Tab 没有宿主顶栏，不给。
  */
 @Composable
 internal fun ProfileRepositories(
@@ -956,6 +963,7 @@ internal fun ProfileRepositories(
     source: RepoSource? = null,
     failed: Boolean = false,
     onRetry: () -> Unit = {},
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     var filter by rememberSaveable(source) { mutableStateOf<String?>(null) }
     var query by rememberSaveable(source) { mutableStateOf("") }
@@ -972,6 +980,8 @@ internal fun ProfileRepositories(
     val density = LocalDensity.current
     var headerHeightPx by remember { mutableIntStateOf(0) }
     var titleWidthPx by remember { mutableIntStateOf(0) }
+    // 宿主顶栏（个人页那一格）让出的高度：列表的顶部留白与搜索行的落点都按它往下让。
+    val outerInsetPx = with(density) { contentPadding.calculateTopPadding().roundToPx() }
     // 行程 = 展开态的顶（顶栏高 + 6dp）到收起态的顶（顶栏上边距 8dp）
     val travelPx = if (header == null) 0f else with(density) {
         (headerHeightPx + RepoHeaderTopGap.roundToPx() - PageHeaderPadding.calculateTopPadding().roundToPx())
@@ -1001,44 +1011,43 @@ internal fun ProfileRepositories(
     val progress = { if (travelPx <= 0f) 0f else (collapsedPx / travelPx).coerceIn(0f, 1f) }
 
     Box(Modifier.fillMaxSize().background(Primer.BackgroundPrimary)) {
-        // 列表**铺满整块内容区**（头部高度由 contentPadding 让出来），搜索行浮在它上面：
-        // 滚动的卡从搜索卡底下穿过去，而不是在搜索卡下方 6dp 处被硬切一刀。
-        Column(Modifier.fillMaxSize()) {
-            // 顶栏让出的高度（实测）。顶栏自己画在最后（见下），这里只占位。
-            Spacer(Modifier.height(with(density) { headerHeightPx.toDp() }))
-            Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = RepoRowInset)) {
-                when {
-                    loading -> {
-                        // 骨架屏：搜索卡与筛选入口是**不依赖数据**的静态结构，照常渲染（用户能先看清这页有什么）；
-                        // 只把下面的列表换成与 [RepoCard] 同构的占位卡，数据到达时列表在原位长出来。
-                        ProvideShimmer {
-                            BranchbaseLazyColumn(
-                                modifier = Modifier.fillMaxSize().nestedScroll(collapseConnection),
-                                contentPadding = RepoHeaderContentPadding,
-                            ) {
-                                items(PROFILE_REPO_SKELETON_COUNT) { RepoCardSkeleton() }
-                            }
+        // 列表**铺满整块内容区**（顶栏与搜索行的高度都由 contentPadding 让出来），两者浮在它上面：
+        // 滚动的卡从搜索卡、顶栏小卡底下穿过去，而不是在它们下方被硬切一刀。
+        val headerInset = with(density) { headerHeightPx.toDp() }
+        Box(Modifier.fillMaxSize().padding(horizontal = RepoRowInset)) {
+            when {
+                loading -> {
+                    // 骨架屏：搜索卡与筛选入口是**不依赖数据**的静态结构，照常渲染（用户能先看清这页有什么）；
+                    // 只把下面的列表换成与 [RepoCard] 同构的占位卡，数据到达时列表在原位长出来。
+                    ProvideShimmer {
+                        BranchbaseLazyColumn(
+                            modifier = Modifier.fillMaxSize().nestedScroll(collapseConnection),
+                            contentPadding = RepoHeaderContentPadding.plusTop(headerInset + contentPadding.calculateTopPadding()),
+                        ) {
+                            items(PROFILE_REPO_SKELETON_COUNT) { RepoCardSkeleton() }
                         }
                     }
-                    // 取数失败：与「真的没有」分开 —— 失败给重试的路，空态不给
-                    failed -> RepoLoadFailed(onRetry = onRetry)
-                    // 空结果只在**有筛选条件**时才是「没匹配到」：仓库本来就是空的时候，
-                    // 画一句「没有匹配的仓库」等于指向一个用户没做过的动作
-                    shown.isEmpty() && (query.isNotBlank() || filter != null) -> RepoNoMatch(
+                }
+                // 取数失败：与「真的没有」分开 —— 失败给重试的路，空态不给
+                failed -> Box(Modifier.fillMaxSize().padding(top = headerInset)) { RepoLoadFailed(onRetry = onRetry) }
+                // 空结果只在**有筛选条件**时才是「没匹配到」：仓库本来就是空的时候，
+                // 画一句「没有匹配的仓库」等于指向一个用户没做过的动作
+                shown.isEmpty() && (query.isNotBlank() || filter != null) -> Box(Modifier.fillMaxSize().padding(top = headerInset)) {
+                    RepoNoMatch(
                         onClear = {
                             query = ""
                             filter = null
                         },
                     )
-                    // 星标来源一条都没有：这是「还没星标过任何仓库」，不是空白页
-                    shown.isEmpty() && source == RepoSource.Starred -> RepoSourceEmpty()
-                    else -> BranchbaseLazyColumn(
-                        modifier = Modifier.fillMaxSize().nestedScroll(collapseConnection),
-                        contentPadding = RepoHeaderContentPadding,
-                    ) {
-                        items(shown) { repo ->
-                            RepoCard(repo, onClick = { onOpenRepo(repo.fullName) })
-                        }
+                }
+                // 星标来源一条都没有：这是「还没星标过任何仓库」，不是空白页
+                shown.isEmpty() && source == RepoSource.Starred -> Box(Modifier.fillMaxSize().padding(top = headerInset)) { RepoSourceEmpty() }
+                else -> BranchbaseLazyColumn(
+                    modifier = Modifier.fillMaxSize().nestedScroll(collapseConnection),
+                    contentPadding = RepoHeaderContentPadding.plusTop(headerInset + contentPadding.calculateTopPadding()),
+                ) {
+                    items(shown) { repo ->
+                        RepoCard(repo, onClick = { onOpenRepo(repo.fullName) })
                     }
                 }
             }
@@ -1046,7 +1055,7 @@ internal fun ProfileRepositories(
         // 搜索行：展开态是「上边 6dp 呼吸 + 32dp 卡」那一行；随内容上抬一路收进顶栏（见 KDoc）。
         RepoFilterRow(
             progress = progress,
-            headerHeightPx = headerHeightPx,
+            headerHeightPx = headerHeightPx + outerInsetPx,
             titleWidthPx = titleWidthPx,
             query = query,
             onQueryChange = { query = it },
@@ -1131,7 +1140,7 @@ private fun RepoFilterRow(
 /** 阴影卡的高度：**26dp**，比大标题卡（[FloatCardRowHeight] 32dp）小一号。 */
 private val RepoShadowHeight = 26.dp
 
-/** 阴影卡的横向内边距 8dp；大标题卡 10dp（与 [PageHeaderCards] 的标题卡同）。 */
+/** 阴影卡的横向内边距 8dp；大标题卡 10dp（与 `PageHeaderCards` 的标题卡同）。 */
 private val RepoShadowPad = 8.dp
 private val RepoTitlePad = 10.dp
 
@@ -1161,7 +1170,7 @@ private val RepoTitlePad = 10.dp
  * 等比缩到 0，收到底就不再摆放 —— 既不画、也不吃触控（收进来的搜索卡不会被一枚看不见的卡挡住）。
  * 量阶段读进度（与 [RepoFilterRow] 同一条理由），滚动时零重组。
  *
- * ## 为什么不用 [PageHeaderCards]
+ * ## 为什么不用 `PageHeaderCards`
  *
  * 统一顶栏的标题槽与中间槽各量各的，两枚卡没法跨槽互换位置与大小；这里要的是**同一组节点**在两个
  * 落点之间连续形变，所以整条顶栏自己排。外边距、卡面、字号仍借用同一套参数。
@@ -2040,6 +2049,8 @@ private fun ProfileActivity(
     login: String,
     // 「最近活动」整行可点 → 进对应仓库（这一页此前只读不跳，「看得到去不了」）
     onOpenRepo: (String) -> Unit,
+    /** 顶栏让出的顶部留白（宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val context = LocalContext.current
     // 动态页专属缓存管理器（活动的每页 + 贡献日历，TTL 10 分钟）
@@ -2306,7 +2317,7 @@ private fun ProfileActivity(
         //    白白把 30 行重新绑回同一帧）；数据到达发生在屏幕外，本来也看不见这次淡入。
         BranchbaseLazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 16.dp),
+            contentPadding = PaddingValues(bottom = 16.dp).plusTop(contentPadding.calculateTopPadding()),
         ) {
             // ── ① 概览：三张语义图标卡 + 范围开关 ──
             item(key = "overview-title") {

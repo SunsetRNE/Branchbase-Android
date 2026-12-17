@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -42,7 +43,7 @@ import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
-import com.branchbase.ui.profile.SubPageHeader
+import com.branchbase.ui.profile.SubPageScaffold
 import com.branchbase.theme.Primer
 import com.branchbase.uikit.theme.iconTap
 import kotlinx.coroutines.Dispatchers
@@ -96,11 +97,8 @@ fun FrequentReposScreen(sessionJson: String, onBack: () -> Unit) {
     var refreshKey by remember { mutableIntStateOf(0) }
     // 计数徽标点开的抽屉（详见文件头「计数徽标 = 抽屉入口」）
     var drawerOpen by remember { mutableStateOf(false) }
-    // 滚动反馈要用：顶部是否已离开首项、底部还有没有内容可滚
+    // 滚动反馈要用：底部还有没有内容可滚
     val listState = rememberLazyListState()
-    val scrolledFromTop by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
-    }
     val canScrollMore by remember {
         derivedStateOf {
             val info = listState.layoutInfo
@@ -108,12 +106,7 @@ fun FrequentReposScreen(sessionJson: String, onBack: () -> Unit) {
             last != null && (last.index < info.totalItemsCount - 1 || last.offset + last.size > info.viewportEndOffset)
         }
     }
-    // 两条边缘都只在`绘制期`读值（graphicsLayer / 颜色 alpha），不触发重组 —— 与 Motion.kt 的约定一致
-    val topEdgeAlpha by animateFloatAsState(
-        targetValue = if (scrolledFromTop) 1f else 0f,
-        animationSpec = tween(140),
-        label = "topEdge",
-    )
+    // 底部边缘只在`绘制期`读值（graphicsLayer / 颜色 alpha），不触发重组 —— 与 Motion.kt 的约定一致
     val bottomEdgeAlpha by animateFloatAsState(
         targetValue = if (canScrollMore) 1f else 0f,
         animationSpec = tween(140),
@@ -137,72 +130,67 @@ fun FrequentReposScreen(sessionJson: String, onBack: () -> Unit) {
         loading = false
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.label_manage_frequent_repos), onBack) {
-            if (repos.isNotEmpty()) {
-                SelectionBadge(pinned = selected.size, limit = FrequentRepoRules.HOME_LIMIT) { drawerOpen = true }
-                Spacer(Modifier.width(10.dp))
-            }
-            Icon(
-                BranchbaseIcons.Filled.Refresh,
-                contentDescription = stringResource(R.string.action_refresh),
-                tint = Primer.Blue500,
-                modifier = Modifier.size(20.dp).iconTap { refreshKey++ },
-            )
-        }
-
-        // ① 顶部边缘：离开首项才出现的那条 1dp 分隔线。
-        // 用「淡入一条线」而不是「标题栏跟着压缩」：后者要把标题栏挪进滚动容器，
-        // 整页结构跟着变，而这一页的信息密度不值得为一次滚动改结构。
-        Box(
-            Modifier.fillMaxWidth().height(1.dp)
-                .graphicsLayer { alpha = topEdgeAlpha }
-                .background(Primer.Border),
-        )
-
-        when {
-            loading && repos.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.state_loading), color = Primer.TextTertiary)
-            }
-
-            repos.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.state_no_my_repos), fontSize = 13.sp, color = Primer.TextTertiary)
-            }
-
-            else -> Box(Modifier.weight(1f).fillMaxWidth()) {
-                BranchbaseLazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                    items(repos, key = { it.fullName }) { repo ->
-                        PinnableRepoRow(
-                            repo = repo,
-                            selected = repo.fullName in selected,
-                            onToggle = {
-                                if (!FrequentRepoRules.canPin(selected, repo.fullName)) {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.toast_frequent_repos_limit, FrequentRepoRules.HOME_LIMIT),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                } else {
-                                    selected = FrequentRepoRules.toggle(selected, repo.fullName)
-                                    FrequentRepoStore.save(context, bucket, selected)
-                                }
-                            },
-                        )
-                    }
-                    item { Spacer(Modifier.height(12.dp)) }
+        SubPageScaffold(
+            title = stringResource(R.string.label_manage_frequent_repos),
+            onBack = onBack,
+            trailing = {
+                if (repos.isNotEmpty()) {
+                    SelectionBadge(pinned = selected.size, limit = FrequentRepoRules.HOME_LIMIT) { drawerOpen = true }
+                    Spacer(Modifier.width(10.dp))
                 }
-                // ① 底部边缘：还有内容可滚时，最后一行淡到页面底色（不是硬切一条线）
-                Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp)
-                        .graphicsLayer { alpha = bottomEdgeAlpha }
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Primer.BackgroundPrimary))),
+                Icon(
+                    BranchbaseIcons.Filled.Refresh,
+                    contentDescription = stringResource(R.string.action_refresh),
+                    tint = Primer.Blue500,
+                    modifier = Modifier.size(20.dp).iconTap { refreshKey++ },
                 )
+            },
+        ) { pv ->
+            when {
+                loading && repos.isEmpty() -> Box(Modifier.fillMaxSize().padding(pv), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.state_loading), color = Primer.TextTertiary)
+                }
+
+                repos.isEmpty() -> Box(Modifier.fillMaxSize().padding(pv), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.state_no_my_repos), fontSize = 13.sp, color = Primer.TextTertiary)
+                }
+
+                else -> Box(Modifier.fillMaxSize()) {
+                    BranchbaseLazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = pv) {
+                        items(repos, key = { it.fullName }) { repo ->
+                            PinnableRepoRow(
+                                repo = repo,
+                                selected = repo.fullName in selected,
+                                onToggle = {
+                                    if (!FrequentRepoRules.canPin(selected, repo.fullName)) {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.toast_frequent_repos_limit, FrequentRepoRules.HOME_LIMIT),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    } else {
+                                        selected = FrequentRepoRules.toggle(selected, repo.fullName)
+                                        FrequentRepoStore.save(context, bucket, selected)
+                                    }
+                                },
+                            )
+                        }
+                        item { Spacer(Modifier.height(12.dp)) }
+                    }
+                    // 底部边缘：还有内容可滚时，最后一行淡到页面底色（不是硬切一条线）
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp)
+                            .graphicsLayer { alpha = bottomEdgeAlpha }
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Primer.BackgroundPrimary))),
+                    )
+                }
             }
         }
     }

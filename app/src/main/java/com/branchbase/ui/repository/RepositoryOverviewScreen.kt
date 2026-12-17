@@ -23,6 +23,7 @@ import com.branchbase.ui.theme.Avatar
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
+import androidx.compose.foundation.layout.PaddingValues
 
 /**
  * 项目页（仓库首页）。
@@ -62,6 +63,8 @@ fun RepositoryOverviewContent(
     onForkClick: () -> Unit = {},
     /** 贡献者卡的「查看全部」：卡里只放前 5 位，完整列表在独立全屏页。 */
     onOpenContributors: () -> Unit = {},
+    /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val session = remember(sessionJson) { runCatching { JSONObject(sessionJson) }.getOrNull() }
     val host = session?.optNonNullString("host", "github.com") ?: "github.com"
@@ -298,6 +301,7 @@ fun RepositoryOverviewContent(
         avatar = { url, name, size -> Avatar(url = url, login = name, size = size) },
         // 悬浮栏可见时列表尾部要让位（与拆之前的 BranchbaseLazyColumn 同一口径：原底部留白是 0）
         listBottomPadding = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current),
+        listTopPadding = contentPadding.calculateTopPadding(),
     )
 }
 

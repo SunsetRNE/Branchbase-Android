@@ -1,11 +1,13 @@
 package com.branchbase.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -26,7 +28,7 @@ import com.branchbase.R
 import com.branchbase.core.RustBridge
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.profile.SubPageHeader
+import com.branchbase.ui.profile.SubPageScaffold
 import com.branchbase.theme.Primer
 
 /**
@@ -68,63 +70,63 @@ fun GitProxyScreen(onBack: () -> Unit) {
         return ok
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.nav_git_proxy), onBack)
+        SubPageScaffold(stringResource(R.string.nav_git_proxy), onBack) { pv ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv)) {
 
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                SettingsSection(stringResource(R.string.label_proxy_address)) {
+                    SettingsField(
+                        label = stringResource(R.string.label_git_proxy_sub),
+                        value = draft,
+                        onValueChange = { draft = it },
+                        placeholder = stringResource(R.string.hint_proxy_example),
+                        isError = showError,
+                        feedback = {
+                            // 反馈紧贴输入框：这是本页存在的全部理由。
+                            // 文案按结论码取资源 —— 校验本身是纯函数，不认识界面语言。
+                            SettingsFieldFeedback(proxyMessage(validation.check), validation.ok)
+                        },
+                        actions = {
+                            TextButton(
+                                onClick = { persist(draft) },
+                                enabled = validation.ok && draft.trim() != saved,
+                            ) { Text(stringResource(R.string.action_save), color = if (validation.ok) Primer.AccentText else Primer.TextTertiary) }
+                            Spacer(Modifier.width(4.dp))
+                            TextButton(
+                                onClick = {
+                                    draft = ""
+                                    persist("")
+                                },
+                                enabled = saved.isNotEmpty(),
+                            ) { Text(stringResource(R.string.action_clear_selection), color = Primer.TextTertiary) }
+                        },
+                    )
+                }
 
-            SettingsSection(stringResource(R.string.label_proxy_address)) {
-                SettingsField(
-                    label = stringResource(R.string.label_git_proxy_sub),
-                    value = draft,
-                    onValueChange = { draft = it },
-                    placeholder = stringResource(R.string.hint_proxy_example),
-                    isError = showError,
-                    feedback = {
-                        // 反馈紧贴输入框：这是本页存在的全部理由。
-                        // 文案按结论码取资源 —— 校验本身是纯函数，不认识界面语言。
-                        SettingsFieldFeedback(proxyMessage(validation.check), validation.ok)
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = { persist(draft) },
-                            enabled = validation.ok && draft.trim() != saved,
-                        ) { Text(stringResource(R.string.action_save), color = if (validation.ok) Primer.AccentText else Primer.TextTertiary) }
-                        Spacer(Modifier.width(4.dp))
-                        TextButton(
-                            onClick = {
-                                draft = ""
-                                persist("")
-                            },
-                            enabled = saved.isNotEmpty(),
-                        ) { Text(stringResource(R.string.action_clear_selection), color = Primer.TextTertiary) }
-                    },
-                )
-            }
+                // 当前生效值：脱敏显示（规范 §6.5）—— 完整地址（可能含账号密码）不出现在列表里
+                if (saved.isNotEmpty()) {
+                    SettingsSection(stringResource(R.string.state_currently_active)) {
+                        InfoRow(
+                            icon = BranchbaseIcons.Filled.Check,
+                            name = stringResource(R.string.label_proxy_address),
+                            value = displayGitProxy(saved),
+                            divider = false,
+                        )
+                    }
+                }
 
-            // 当前生效值：脱敏显示（规范 §6.5）—— 完整地址（可能含账号密码）不出现在列表里
-            if (saved.isNotEmpty()) {
-                SettingsSection(stringResource(R.string.state_currently_active)) {
-                    InfoRow(
-                        icon = BranchbaseIcons.Filled.Check,
-                        name = stringResource(R.string.label_proxy_address),
-                        value = displayGitProxy(saved),
+                SettingsSection(stringResource(R.string.translate_notes_section)) {
+                    SettingsProse(
+                        stringResource(R.string.note_proxy_scope_detail),
                         divider = false,
                     )
                 }
-            }
-
-            SettingsSection(stringResource(R.string.translate_notes_section)) {
-                SettingsProse(
-                    stringResource(R.string.note_proxy_scope_detail),
-                    divider = false,
-                )
             }
         }
     }

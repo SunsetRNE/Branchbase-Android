@@ -960,7 +960,7 @@ fun FileViewerScreen(
 
     Box(Modifier.fillMaxSize()) {
 
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .background(pageSurface)
@@ -969,7 +969,7 @@ fun FileViewerScreen(
     ) {
         // 头部（返回 + 文件名 + 编辑）—— 只读形态搬进了 :feature-browse 的 FileViewerReadOnly.kt；
         // 编辑态的「保存」经 actions 插槽放回去，草稿恢复检测那几步留在壳的 onEdit 回调里。
-        FileViewerTopBar(
+        FileViewerScaffold(
             title = path.substringAfterLast('/'),
             onBack = { if (editing) requestExitEdit() else onBack() },
             onEdit = if (!editing && error == null && !loading) ({
@@ -1007,107 +1007,110 @@ fun FileViewerScreen(
                     )
                 }
             },
-        )
+        ) { pv ->
+            Column(Modifier.fillMaxSize().padding(pv)) {
 
-        // 视图轨道：加载中 / 出错时没有可切换的正文，不画
-        if (ready) {
-            FileViewModeTrack(
-                modes = viewModes,
-                selected = viewMode,
-                onSelect = { selectView(it) },
-            )
-        }
+            // 视图轨道：加载中 / 出错时没有可切换的正文，不画
+            if (ready) {
+                FileViewModeTrack(
+                    modes = viewModes,
+                    selected = viewMode,
+                    onSelect = { selectView(it) },
+                )
+            }
 
-        if (editing) {
-            // 编辑模式
-            // 正文区用 :editor 模块的代码编辑器（无边框；代码排版等宽 + 行号，纯文本排版比例字体 + 换行），
-            // 底色与同一段的只读正文同一块面 —— 切换「查看 ↔ 编辑」时不会闪出一块异色区域。
-            // 以前这里是一个 OutlinedTextField：四周一圈方框、没有行号，比只读预览还难看。
-            //
-            // 编辑器**始终留在组合里**：切到 Markdown 预览时只是被盖住（alpha 0、只读），
-            // 切回来光标与撤销历史还在（方案 A）。预览期间收起键盘。
-            // weight(1f)：根 Column 里已有头部 Row 作为兄弟节点
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (editing) {
+                // 编辑模式
+                // 正文区用 :editor 模块的代码编辑器（无边框；代码排版等宽 + 行号，纯文本排版比例字体 + 换行），
+                // 底色与同一段的只读正文同一块面 —— 切换「查看 ↔ 编辑」时不会闪出一块异色区域。
+                // 以前这里是一个 OutlinedTextField：四周一圈方框、没有行号，比只读预览还难看。
+                //
+                // 编辑器**始终留在组合里**：切到 Markdown 预览时只是被盖住（alpha 0、只读），
+                // 切回来光标与撤销历史还在（方案 A）。预览期间收起键盘。
+                // weight(1f)：根 Column 里已有头部 Row 作为兄弟节点
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    BranchbaseCodeEditor(
+                        text = draft,
+                        onTextChange = { draft = it },
+                        modifier = Modifier.fillMaxSize().alpha(if (viewMode == FileViewMode.MARKDOWN) 0f else 1f),
+                        appearance = if (viewMode == FileViewMode.PLAIN) EditorAppearance.PLAIN else EditorAppearance.CODE,
+                        // 预览期间不让它接输入法：不可编辑的编辑器不建输入连接，键盘就不会自己弹回来
+                        readOnly = viewMode == FileViewMode.MARKDOWN,
+                        // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()
+                        darkTheme = LocalIsDarkTheme.current,
+                        backgroundColor = editorSurface.toArgb(),
+                        // 只有「恢复草稿 / 放弃草稿回到原文」会 +1（见 draftRevision 的注释）
+                        textRevision = draftRevision,
+                        language = highlightLanguage.takeIf { highlightOn },
+                        highlightColors = highlightColors,
+                        onHighlightAttached = onHighlightAttached,
+                        onHighlightFailure = onHighlightFailure,
+                        scrollAnchor = editAnchor,
+                    )
+                    // 编辑器始终在组合里：切到代码 / 纯文本时把它摆到锚点那一行
+                    LaunchedEffect(syncTick) {
+                        if (syncTick > 0) editAnchor.scrollToLine(anchorLine)
+                    }
+                    if (viewMode == FileViewMode.MARKDOWN) {
+                        // 预览的是**草稿**（所见即所得的预览）
+                        markdownPreview(Modifier.fillMaxSize())
+                    }
+                }
+                val keyboard = LocalSoftwareKeyboardController.current
+                LaunchedEffect(viewMode) {
+                    if (viewMode == FileViewMode.MARKDOWN) keyboard?.hide()
+                }
+            } else if (ready && viewMode == FileViewMode.MARKDOWN) {
+                markdownPreview(Modifier.weight(1f).fillMaxWidth())
+            } else if (ready && viewMode == FileViewMode.PLAIN && !plainUsesEditor) {
+                FileViewerPlainBody(
+                    content = content,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = bottomInset,
+                    state = plainListState,
+                )
+                LaunchedEffect(syncTick) {
+                    if (syncTick > 0) plainListState.scrollToItem(anchorLine)
+                }
+            } else if (ready && (viewMode == FileViewMode.CODE || viewMode == FileViewMode.PLAIN) && canUseSoraReadOnly) {
+                // 只读代码视图与纯文本视图都用编辑器（决策 i；纯文本 633 起）：查看与编辑同一套渲染，高亮只有一条路。
+                // 带行锚点打开（Sora 没有画行背景的公开接口）或正文太大（整篇进模型）时仍走下面的列表。
                 BranchbaseCodeEditor(
-                    text = draft,
-                    onTextChange = { draft = it },
-                    modifier = Modifier.fillMaxSize().alpha(if (viewMode == FileViewMode.MARKDOWN) 0f else 1f),
-                    appearance = if (viewMode == FileViewMode.PLAIN) EditorAppearance.PLAIN else EditorAppearance.CODE,
-                    // 预览期间不让它接输入法：不可编辑的编辑器不建输入连接，键盘就不会自己弹回来
-                    readOnly = viewMode == FileViewMode.MARKDOWN,
-                    // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()
+                    text = content,
+                    // 纯文本只留左右 16dp 的正文边距，**底部不留白**（634）：
+                    // 底部留白等于把编辑器压短，露出来的那一截是页面底色 —— 看着就是一块白块，
+                    // 压在最后一行上还会把字切掉半截。代码视图一直是铺到底的，这里跟它一致。
+                    modifier = Modifier.weight(1f).fillMaxWidth().then(
+                        if (viewMode == FileViewMode.PLAIN) Modifier.padding(horizontal = 16.dp) else Modifier,
+                    ),
+                    readOnly = true,
                     darkTheme = LocalIsDarkTheme.current,
                     backgroundColor = editorSurface.toArgb(),
-                    // 只有「恢复草稿 / 放弃草稿回到原文」会 +1（见 draftRevision 的注释）
-                    textRevision = draftRevision,
+                    // 只读没有输入，文本变了就该整段回灌：拿内容的哈希当版本号（内容变了哈希就变）
+                    textRevision = content.hashCode(),
+                    appearance = if (viewMode == FileViewMode.PLAIN) EditorAppearance.PLAIN else EditorAppearance.CODE,
                     language = highlightLanguage.takeIf { highlightOn },
                     highlightColors = highlightColors,
                     onHighlightAttached = onHighlightAttached,
                     onHighlightFailure = onHighlightFailure,
-                    scrollAnchor = editAnchor,
+                    scrollAnchor = viewAnchor,
                 )
-                // 编辑器始终在组合里：切到代码 / 纯文本时把它摆到锚点那一行
                 LaunchedEffect(syncTick) {
-                    if (syncTick > 0) editAnchor.scrollToLine(anchorLine)
+                    if (syncTick > 0) viewAnchor.scrollToLine(anchorLine)
                 }
-                if (viewMode == FileViewMode.MARKDOWN) {
-                    // 预览的是**草稿**（所见即所得的预览）
-                    markdownPreview(Modifier.fillMaxSize())
-                }
+            } else {
+                // 只读正文（转圈 / 失败文案 / 代码行列表）在 :feature-browse 的 FileViewerReadOnly.kt。
+                // 模块用裸 LazyColumn —— 「给悬浮底栏留白」由壳算好传进去（口径同 BranchbaseLazyColumn 的默认值）。
+                FileViewerReadOnlyBody(
+                    content = content,
+                    loading = loading,
+                    error = error,
+                    highlightLines = highlightLines,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = bottomInset,
+                )
             }
-            val keyboard = LocalSoftwareKeyboardController.current
-            LaunchedEffect(viewMode) {
-                if (viewMode == FileViewMode.MARKDOWN) keyboard?.hide()
             }
-        } else if (ready && viewMode == FileViewMode.MARKDOWN) {
-            markdownPreview(Modifier.weight(1f).fillMaxWidth())
-        } else if (ready && viewMode == FileViewMode.PLAIN && !plainUsesEditor) {
-            FileViewerPlainBody(
-                content = content,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = bottomInset,
-                state = plainListState,
-            )
-            LaunchedEffect(syncTick) {
-                if (syncTick > 0) plainListState.scrollToItem(anchorLine)
-            }
-        } else if (ready && (viewMode == FileViewMode.CODE || viewMode == FileViewMode.PLAIN) && canUseSoraReadOnly) {
-            // 只读代码视图与纯文本视图都用编辑器（决策 i；纯文本 633 起）：查看与编辑同一套渲染，高亮只有一条路。
-            // 带行锚点打开（Sora 没有画行背景的公开接口）或正文太大（整篇进模型）时仍走下面的列表。
-            BranchbaseCodeEditor(
-                text = content,
-                // 纯文本只留左右 16dp 的正文边距，**底部不留白**（634）：
-                // 底部留白等于把编辑器压短，露出来的那一截是页面底色 —— 看着就是一块白块，
-                // 压在最后一行上还会把字切掉半截。代码视图一直是铺到底的，这里跟它一致。
-                modifier = Modifier.weight(1f).fillMaxWidth().then(
-                    if (viewMode == FileViewMode.PLAIN) Modifier.padding(horizontal = 16.dp) else Modifier,
-                ),
-                readOnly = true,
-                darkTheme = LocalIsDarkTheme.current,
-                backgroundColor = editorSurface.toArgb(),
-                // 只读没有输入，文本变了就该整段回灌：拿内容的哈希当版本号（内容变了哈希就变）
-                textRevision = content.hashCode(),
-                appearance = if (viewMode == FileViewMode.PLAIN) EditorAppearance.PLAIN else EditorAppearance.CODE,
-                language = highlightLanguage.takeIf { highlightOn },
-                highlightColors = highlightColors,
-                onHighlightAttached = onHighlightAttached,
-                onHighlightFailure = onHighlightFailure,
-                scrollAnchor = viewAnchor,
-            )
-            LaunchedEffect(syncTick) {
-                if (syncTick > 0) viewAnchor.scrollToLine(anchorLine)
-            }
-        } else {
-            // 只读正文（转圈 / 失败文案 / 代码行列表）在 :feature-browse 的 FileViewerReadOnly.kt。
-            // 模块用裸 LazyColumn —— 「给悬浮底栏留白」由壳算好传进去（口径同 BranchbaseLazyColumn 的默认值）。
-            FileViewerReadOnlyBody(
-                content = content,
-                loading = loading,
-                error = error,
-                highlightLines = highlightLines,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = bottomInset,
-            )
         }
     }
 

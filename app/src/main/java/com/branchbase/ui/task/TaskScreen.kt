@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.branchbase.R
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -145,7 +145,7 @@ fun TaskScreen(onBack: () -> Unit) {
                     }
                 }
 
-                Column(
+                Box(
                     Modifier
                         .fillMaxSize()
                         .background(Primer.BackgroundPrimary)
@@ -153,95 +153,77 @@ fun TaskScreen(onBack: () -> Unit) {
                         .navigationBarsPadding(),
                 ) {
                     // 头部：统一顶栏（返回小卡 + 标题小卡），右侧条数原样钉在右缘
-                    PageHeaderCards(
+                    PageHeaderScaffold(
                         title = stringResource(R.string.nav_tasks),
                         onBack = onBack,
                         backLabel = stringResource(R.string.action_back),
                         actions = {
                             Text(pluralStringResource(R.plurals.label_record_count, tasks.size, tasks.size), fontSize = 12.sp, color = Primer.TextTertiary)
                         },
-                    )
-
-                    // 筛选 chips
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TaskFilter.entries.forEach { f ->
-                            val n = when (f) {
-                                TaskFilter.ALL -> tasks.size
-                                TaskFilter.RUNNING -> tasks.count { it.status == TaskStatus.RUNNING }
-                                TaskFilter.SUCCESS -> tasks.count { it.status == TaskStatus.SUCCESS }
-                                TaskFilter.FAILED -> tasks.count { it.status == TaskStatus.FAILED }
-                            }
-                            val on = filter == f
-                            Text(
-                                "${stringResource(f.labelRes)} $n",
-                                fontSize = 12.5.sp,
-                                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (on) Color.White else Primer.TextSecondary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(if (on) Primer.Blue500 else Primer.Gray100)
-                                    .border(1.dp, if (on) Primer.Blue500 else Primer.Border, RoundedCornerShape(16.dp))
-                                    .clickable { filter = f }
-                                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                            )
-                        }
-                    }
-
-                    feedback?.let {
-                        Text(it, fontSize = 12.sp, color = Primer.Green500, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                    }
-
-                    // 列表
-                    if (shown.isEmpty()) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(stringResource(R.string.state_no_task_records), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    stringResource(R.string.note_task_records_hint),
-                                    fontSize = 12.sp,
-                                    color = Primer.TextTertiary,
-                                )
-                            }
-                        }
-                    } else {
-                        BranchbaseLazyColumn(Modifier.weight(1f)) {
-                            items(shown, key = { it.id }) { t ->
-                                // 任务完成/删除时让整行平滑收起，而不是「啪」地消失
-                                Box(Modifier.animateItem()) {
-                                    TaskCard(
-                                        task = t,
-                                        onOpen = { detail = t },
-                                        onDelete = {
-                                            scope.launch {
-                                                TaskStore.delete(context, t.id)
-                                                reload()
-                                                feedback = context.getString(R.string.toast_deleted_record, t.id)
-                                            }
-                                        },
-                                    )
+                    ) { pv ->
+                        Column(Modifier.fillMaxSize()) {
+                            // 筛选胶囊与反馈文字并入列表首位（2026-12-17 裁决）：跟着列表一起从顶栏底下穿过去；
+                            // 底部操作条保持固定，列表从它上沿开始
+                            if (shown.isEmpty()) {
+                                // 空态没有列表可滚：胶囊行留在顶栏下面，筛空了才切得回去
+                                Column(Modifier.weight(1f).fillMaxWidth().padding(top = pv.calculateTopPadding())) {
+                                    TaskFilterChips(filter = filter, tasks = tasks, onSelect = { filter = it })
+                                    feedback?.let {
+                                        Text(it, fontSize = 12.sp, color = Primer.Green500, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                                    }
+                                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(stringResource(R.string.state_no_task_records), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                stringResource(R.string.note_task_records_hint),
+                                                fontSize = 12.sp,
+                                                color = Primer.TextTertiary,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                BranchbaseLazyColumn(Modifier.weight(1f), contentPadding = pv) {
+                                    item { TaskFilterChips(filter = filter, tasks = tasks, onSelect = { filter = it }) }
+                                    feedback?.let {
+                                        item { Text(it, fontSize = 12.sp, color = Primer.Green500, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+                                    }
+                                    items(shown, key = { it.id }) { t ->
+                                        // 任务完成/删除时让整行平滑收起，而不是「啪」地消失
+                                        Box(Modifier.animateItem()) {
+                                            TaskCard(
+                                                task = t,
+                                                onOpen = { detail = t },
+                                                onDelete = {
+                                                    scope.launch {
+                                                        TaskStore.delete(context, t.id)
+                                                        reload()
+                                                        feedback = context.getString(R.string.toast_deleted_record, t.id)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
 
-                    // 底部操作条
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        BottomBtn(stringResource(R.string.action_clear_completed), Primer.TextSecondary, Modifier.weight(1f)) {
-                            clearAllMode = false
-                            confirmed = false
-                            showClearDialog = true
-                        }
-                        BottomBtn(stringResource(R.string.action_clear_all), Primer.Red500, Modifier.weight(1f)) {
-                            clearAllMode = true
-                            confirmed = false
-                            showClearDialog = true
+                            // 底部操作条
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                BottomBtn(stringResource(R.string.action_clear_completed), Primer.TextSecondary, Modifier.weight(1f)) {
+                                    clearAllMode = false
+                                    confirmed = false
+                                    showClearDialog = true
+                                }
+                                BottomBtn(stringResource(R.string.action_clear_all), Primer.Red500, Modifier.weight(1f)) {
+                                    clearAllMode = true
+                                    confirmed = false
+                                    showClearDialog = true
+                                }
+                            }
                         }
                     }
                 }
@@ -412,65 +394,99 @@ fun TaskScreen(onBack: () -> Unit) {
     }
 }
 
+/** 筛选胶囊行：并入列表首位（2026-12-17 裁决）；空态时也留着 —— 筛空了得能切回去。 */
+@Composable
+private fun TaskFilterChips(filter: TaskFilter, tasks: List<TaskRecord>, onSelect: (TaskFilter) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        TaskFilter.entries.forEach { f ->
+            val n = when (f) {
+                TaskFilter.ALL -> tasks.size
+                TaskFilter.RUNNING -> tasks.count { it.status == TaskStatus.RUNNING }
+                TaskFilter.SUCCESS -> tasks.count { it.status == TaskStatus.SUCCESS }
+                TaskFilter.FAILED -> tasks.count { it.status == TaskStatus.FAILED }
+            }
+            val on = filter == f
+            Text(
+                "${stringResource(f.labelRes)} $n",
+                fontSize = 12.5.sp,
+                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (on) Color.White else Primer.TextSecondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (on) Primer.Blue500 else Primer.Gray100)
+                    .border(1.dp, if (on) Primer.Blue500 else Primer.Border, RoundedCornerShape(16.dp))
+                    .clickable { onSelect(f) }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun TaskDetailScreen(task: TaskRecord, onBack: () -> Unit, onDelete: () -> Unit) {
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        PageHeaderCards(
+        PageHeaderScaffold(
             title = stringResource(R.string.label_task_details),
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
             actions = { Text("#${task.id}", fontSize = 12.sp, color = Primer.TextTertiary) },
-        )
+        ) { pv ->
+            Column(Modifier.fillMaxSize().padding(pv)) {
 
-        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-            DetailCard(stringResource(R.string.label_basic_info)) {
-                DetailRow(stringResource(R.string.nav_tasks), task.title)
-                DetailRow(stringResource(R.string.label_type), stringResource(R.string.label_task_kind, task.kind.label, if (task.durable) stringResource(R.string.label_long_task) else stringResource(R.string.label_short_task)), mono = true)
-                DetailRow(
-                    stringResource(R.string.label_status), stringResource(task.status.labelRes),
-                    valueColor = when (task.status) {
-                        TaskStatus.RUNNING -> Primer.Blue500
-                        TaskStatus.SUCCESS -> Primer.Green500
-                        TaskStatus.FAILED -> Primer.Red500
-                        TaskStatus.CANCELED -> Primer.Gray500
-                    },
-                )
-                DetailRow(stringResource(R.string.label_started), formatDateTime(task.createdAt), mono = true)
-                task.finishedAt?.let { DetailRow(stringResource(R.string.label_finished), formatDateTime(it), mono = true) }
-                DetailRow(
-                    stringResource(R.string.label_duration),
-                    formatDuration((task.finishedAt ?: task.updatedAt) - task.createdAt),
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            DetailCard(stringResource(R.string.label_details)) {
-                Text(
-                    task.detail.ifBlank { stringResource(R.string.label_none) },
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = if (task.status == TaskStatus.FAILED) Primer.Red500 else Primer.TextSecondary,
-                    modifier = Modifier.padding(12.dp),
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            DetailCard(stringResource(R.string.label_storage)) {
-                DetailRow(stringResource(R.string.label_location), stringResource(R.string.label_storage_local), mono = true)
-                DetailRow(stringResource(R.string.action_update), formatDateTime(task.updatedAt), mono = true)
-            }
-        }
+                Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                    DetailCard(stringResource(R.string.label_basic_info)) {
+                        DetailRow(stringResource(R.string.nav_tasks), task.title)
+                        DetailRow(stringResource(R.string.label_type), stringResource(R.string.label_task_kind, task.kind.label, if (task.durable) stringResource(R.string.label_long_task) else stringResource(R.string.label_short_task)), mono = true)
+                        DetailRow(
+                            stringResource(R.string.label_status), stringResource(task.status.labelRes),
+                            valueColor = when (task.status) {
+                                TaskStatus.RUNNING -> Primer.Blue500
+                                TaskStatus.SUCCESS -> Primer.Green500
+                                TaskStatus.FAILED -> Primer.Red500
+                                TaskStatus.CANCELED -> Primer.Gray500
+                            },
+                        )
+                        DetailRow(stringResource(R.string.label_started), formatDateTime(task.createdAt), mono = true)
+                        task.finishedAt?.let { DetailRow(stringResource(R.string.label_finished), formatDateTime(it), mono = true) }
+                        DetailRow(
+                            stringResource(R.string.label_duration),
+                            formatDuration((task.finishedAt ?: task.updatedAt) - task.createdAt),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    DetailCard(stringResource(R.string.label_details)) {
+                        Text(
+                            task.detail.ifBlank { stringResource(R.string.label_none) },
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = if (task.status == TaskStatus.FAILED) Primer.Red500 else Primer.TextSecondary,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    DetailCard(stringResource(R.string.label_storage)) {
+                        DetailRow(stringResource(R.string.label_location), stringResource(R.string.label_storage_local), mono = true)
+                        DetailRow(stringResource(R.string.action_update), formatDateTime(task.updatedAt), mono = true)
+                    }
+                }
 
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BottomBtn(stringResource(R.string.action_back), Primer.TextSecondary, Modifier.weight(1f)) { onBack() }
-            BottomBtn(stringResource(R.string.action_delete_record), Primer.Red500, Modifier.weight(1f)) { onDelete() }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BottomBtn(stringResource(R.string.action_back), Primer.TextSecondary, Modifier.weight(1f)) { onBack() }
+                BottomBtn(stringResource(R.string.action_delete_record), Primer.Red500, Modifier.weight(1f)) { onDelete() }
+            }
+            }
         }
     }
 }

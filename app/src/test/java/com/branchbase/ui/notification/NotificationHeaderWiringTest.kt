@@ -45,8 +45,8 @@ class NotificationHeaderWiringTest {
     private val mainActivityPath = "src/main/java/com/branchbase/MainActivity.kt"
 
     private val topBar: String by lazy {
-        val body = code(screenPath).substringAfter("private fun TopBar(").substringBefore("\n}\n")
-        assertTrue("找不到 TopBar 的函数体（锚点写歪了）", body.contains("NotifActionRow("))
+        val body = code(screenPath).substringAfter("private fun NotifScaffold(").substringBefore("\n}\n")
+        assertTrue("找不到 NotifScaffold 的函数体（锚点写歪了）", body.contains("NotifActionRow("))
         body
     }
 

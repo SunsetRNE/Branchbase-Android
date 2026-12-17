@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.theme.CodeSyntax
 import com.branchbase.theme.Primer
 
@@ -37,7 +38,7 @@ import com.branchbase.theme.Primer
  * ## 这一层搬了什么、没搬什么
  *
  * 搬进来的是「给数据就能画出来」的那四块：结果条 [FeedbackBar]、行号锚点解析 [parseLineRange]、
- * 只读正文 [FileViewerReadOnlyBody]（转圈 / 失败文案 / 代码行列表）、顶栏 [FileViewerTopBar]。
+ * 只读正文 [FileViewerReadOnlyBody]（转圈 / 失败文案 / 代码行列表）、文件页的壳 [FileViewerScaffold]。
  *
  * 留在壳里的是整页本体 —— 取数与缓存、编辑面、草稿与防抖落盘、敏感扫描、三条提交路、
  * 本地 git 工作台、13 个决策页、提交模式弹窗与返回守卫（规格 §1.4：这一页是「只读写混装」，只能函数级拆）。
@@ -171,19 +172,22 @@ fun FileViewerReadOnlyBody(
 }
 
 /**
- * 文件页顶栏：统一顶栏（[PageHeaderCards]：返回小卡 + 文件名小卡 + 可选的右侧操作位）。
+ * 文件页的壳：统一顶栏（[PageHeaderScaffold]：返回小卡 + 文件名小卡 + 可选的右侧操作位），
+ * 浮在内容之上、背后不画底色。
  *
  * [onEdit] 非空时右侧画「编辑」入口；编辑态由壳经 [actions] 放它自己的那一枚（`onEdit` 传 null）。
+ * [content] 拿到顶栏让出的顶部留白。
  */
 @Composable
-fun FileViewerTopBar(
+fun FileViewerScaffold(
     title: String,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier.fillMaxSize(),
     onEdit: (() -> Unit)? = null,
     actions: (@Composable () -> Unit)? = null,
+    content: @Composable (PaddingValues) -> Unit,
 ) {
-    PageHeaderCards(
+    PageHeaderScaffold(
         title = title,
         onBack = onBack,
         backLabel = browseText(BrowseTextKey.ACTION_BACK),
@@ -199,5 +203,6 @@ fun FileViewerTopBar(
             }
             actions?.invoke()
         },
+        content = content,
     )
 }

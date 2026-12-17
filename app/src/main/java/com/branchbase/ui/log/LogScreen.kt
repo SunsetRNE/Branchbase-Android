@@ -81,7 +81,7 @@ import com.branchbase.uikit.CardSegments
 import com.branchbase.uikit.DrawerOptionRow
 import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.TrackSegment
 import com.branchbase.uikit.TrackSwitchCard
@@ -274,11 +274,11 @@ fun LogScreen(onBack: () -> Unit) {
 
     val activeDims = listOfNotNull(curCategory, curLevel, curTag).size
 
-    Column(
+    Box(
         modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
         // 标题行：统一顶栏（返回小卡 + 标题小卡），条数胶囊跟标题同卡（旧版这里是「导出 / 清空」两颗文字按钮，已下沉成动作卡 / 抽屉）
-        PageHeaderCards(
+        PageHeaderScaffold(
             title = stringResource(R.string.nav_logs),
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
@@ -306,75 +306,78 @@ fun LogScreen(onBack: () -> Unit) {
                     )
                 }
             },
-        )
+        ) { pv ->
+            Column(Modifier.fillMaxSize().padding(pv)) {
+                // 动作条与搜索卡保持固定：排在顶栏下面，列表从它们下沿开始（2026-12-17 裁决）
+                // 三语义图标动作条：筛选 / 搜索 / 导出（与消息页的「筛选 / 刷新 / 已读」同构）
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    LogActionCard(
+                        icon = BranchbaseIcons.Filled.Tune,
+                        role = TintRole.ACCENT,
+                        label = stringResource(R.string.label_filter),
+                        count = activeDims.takeIf { it > 0 },
+                        onClick = { drawerOpen = true },
+                    )
+                    LogActionCard(
+                        icon = BranchbaseIcons.Filled.Search,
+                        role = if (searchOpen || keyword.isNotBlank()) TintRole.ACCENT else TintRole.NEUTRAL,
+                        label = stringResource(R.string.action_search),
+                        count = null,
+                        onClick = {
+                            searchOpen = !searchOpen
+                            if (!searchOpen) {
+                                keyword = ""
+                                keyboard?.hide()
+                            }
+                        },
+                    )
+                    LogActionCard(
+                        icon = BranchbaseIcons.Filled.Share,
+                        role = TintRole.DONE,
+                        label = if (exporting) stringResource(R.string.state_exporting) else stringResource(R.string.action_export),
+                        count = null,
+                        enabled = !exporting,
+                        onClick = { doExport() },
+                    )
+                }
 
-        // 三语义图标动作条：筛选 / 搜索 / 导出（与消息页的「筛选 / 刷新 / 已读」同构）
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            LogActionCard(
-                icon = BranchbaseIcons.Filled.Tune,
-                role = TintRole.ACCENT,
-                label = stringResource(R.string.label_filter),
-                count = activeDims.takeIf { it > 0 },
-                onClick = { drawerOpen = true },
-            )
-            LogActionCard(
-                icon = BranchbaseIcons.Filled.Search,
-                role = if (searchOpen || keyword.isNotBlank()) TintRole.ACCENT else TintRole.NEUTRAL,
-                label = stringResource(R.string.action_search),
-                count = null,
-                onClick = {
-                    searchOpen = !searchOpen
-                    if (!searchOpen) {
-                        keyword = ""
-                        keyboard?.hide()
+                // 搜索卡：按需展开（浮层卡 + 语义搜索牌 + 真输入框，与仓库 Tab / 消息抽屉同一张）
+                AnimatedVisibility(
+                    visible = searchOpen,
+                    enter = fadeIn(tween(150)) + expandVertically(tween(180)) + slideInVertically(spring(dampingRatio = 0.78f, stiffness = 420f)) { -it / 4 },
+                    exit = fadeOut(tween(120)) + shrinkVertically(tween(160)),
+                ) {
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        SearchCard(
+                            keyword = keyword,
+                            onKeyword = { keyword = it },
+                            onClear = { keyword = "" },
+                            focus = searchFocus,
+                        )
                     }
-                },
-            )
-            LogActionCard(
-                icon = BranchbaseIcons.Filled.Share,
-                role = TintRole.DONE,
-                label = if (exporting) stringResource(R.string.state_exporting) else stringResource(R.string.action_export),
-                count = null,
-                enabled = !exporting,
-                onClick = { doExport() },
-            )
-        }
+                }
 
-        // 搜索卡：按需展开（浮层卡 + 语义搜索牌 + 真输入框，与仓库 Tab / 消息抽屉同一张）
-        AnimatedVisibility(
-            visible = searchOpen,
-            enter = fadeIn(tween(150)) + expandVertically(tween(180)) + slideInVertically(spring(dampingRatio = 0.78f, stiffness = 420f)) { -it / 4 },
-            exit = fadeOut(tween(120)) + shrinkVertically(tween(160)),
-        ) {
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                SearchCard(
-                    keyword = keyword,
-                    onKeyword = { keyword = it },
-                    onClear = { keyword = "" },
-                    focus = searchFocus,
-                )
+                Spacer(Modifier.height(if (searchOpen) 2.dp else 8.dp))
+
+                when (mode) {
+                    LogMode.STREAM -> StreamList(
+                        entries = display,
+                        empty = filtered.isEmpty(),
+                        exiting = exiting,
+                        onCopy = { copyEntry(it) },
+                        onTag = { curTag = it },
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+
+                    LogMode.RAW -> RawList(
+                        entries = filtered,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                }
             }
-        }
-
-        Spacer(Modifier.height(if (searchOpen) 2.dp else 8.dp))
-
-        when (mode) {
-            LogMode.STREAM -> StreamList(
-                entries = display,
-                empty = filtered.isEmpty(),
-                exiting = exiting,
-                onCopy = { copyEntry(it) },
-                onTag = { curTag = it },
-                modifier = Modifier.fillMaxWidth().weight(1f),
-            )
-
-            LogMode.RAW -> RawList(
-                entries = filtered,
-                modifier = Modifier.fillMaxWidth().weight(1f),
-            )
         }
     }
 

@@ -56,7 +56,7 @@ import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.CardElevation
 import com.branchbase.uikit.CardShape
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.Logger
@@ -198,106 +198,106 @@ fun ProfileEditScreen(
         }
     }
 
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        // 页头：统一顶栏（返回小卡 + 标题小卡）+ 常驻保存（钉在右缘）。
-        PageHeaderCards(
+        // 页头：统一顶栏（返回小卡 + 标题小卡）+ 常驻保存（钉在右缘）；浮在内容之上、背后不画底色。
+        PageHeaderScaffold(
             title = stringResource(R.string.action_edit_profile),
             onBack = { attemptBack() },
             backLabel = stringResource(R.string.action_back),
             actions = { SavePill(saving = saving, onClick = { save() }) },
-        )
+        ) { pv ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv).padding(horizontal = 16.dp)) {
+                // 页头是裸的、下面是卡：留 4dp 把卡面的阴影和标题隔开，否则第一张卡像贴在页头下沿
+                Spacer(Modifier.height(4.dp))
 
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            // 页头是裸的、下面是卡：留 4dp 把卡面的阴影和标题隔开，否则第一张卡像贴在页头下沿
-            Spacer(Modifier.height(4.dp))
-
-            // 头像区：**单独一张浮层卡**。它不是可编辑字段（头像只能去网页端换），
-            // 但既然整页都换成了浮层语言，单独一行裸字夹在三张卡中间反而像漏做的一块。
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .cardSurface(shape = CardShape, level = CardElevation)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(Primer.Blue500),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            (field("login").ifBlank { "?" }).take(1).uppercase(),
-                            color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            "@${field("login")}",
-                            fontSize = 13.5.sp, lineHeight = 16.sp,
-                            fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary,
-                        )
-                        Text(
-                            stringResource(R.string.note_avatar_on_web),
-                            fontSize = 10.sp, lineHeight = 13.sp, color = Primer.TextTertiary,
-                        )
+                // 头像区：**单独一张浮层卡**。它不是可编辑字段（头像只能去网页端换），
+                // 但既然整页都换成了浮层语言，单独一行裸字夹在三张卡中间反而像漏做的一块。
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .cardSurface(shape = CardShape, level = CardElevation)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(36.dp).clip(CircleShape).background(Primer.Blue500),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                (field("login").ifBlank { "?" }).take(1).uppercase(),
+                                color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                "@${field("login")}",
+                                fontSize = 13.5.sp, lineHeight = 16.sp,
+                                fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary,
+                            )
+                            Text(
+                                stringResource(R.string.note_avatar_on_web),
+                                fontSize = 10.sp, lineHeight = 13.sp, color = Primer.TextTertiary,
+                            )
+                        }
                     }
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-
-            EditCard(BranchbaseIcons.Outlined.Person, stringResource(R.string.label_profile_section_basic)) {
-                EditField(stringResource(R.string.label_name), name, stringResource(R.string.hint_display_name), { name = it })
-                EditField(stringResource(R.string.label_bio), bio, stringResource(R.string.hint_bio), { if (it.length <= 160) bio = it }, singleLine = false, last = true)
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            EditCard(BranchbaseIcons.Outlined.Work, stringResource(R.string.label_profile_section_work)) {
-                EditField(stringResource(R.string.label_company), company, stringResource(R.string.hint_company), { company = it })
-                EditField(stringResource(R.string.label_location), location, stringResource(R.string.label_city_region), { location = it }, last = true)
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            EditCard(BranchbaseIcons.Outlined.Link, stringResource(R.string.label_profile_section_links)) {
-                EditField(stringResource(R.string.label_website), blog, "https://example.com", { blog = it }, mono = true)
-                EditField(stringResource(R.string.label_social_accounts), twitter, stringResource(R.string.hint_twitter_username), { twitter = it }, mono = true, last = true)
-            }
-
-            // 说明也单独成卡：它挂在三张字段卡下面时，读者分不清它是「最后一张卡的注解」
-            // 还是页脚；给它自己的卡面，边界就是语义边界。
-            Spacer(Modifier.height(8.dp))
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .cardSurface(shape = CardShape, level = CardElevation)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    stringResource(R.string.note_profile_visibility),
-                    fontSize = 10.sp,
-                    color = Primer.TextTertiary,
-                    lineHeight = 14.sp,
-                )
-            }
-
-            feedback?.let { fb ->
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    fb.text,
-                    fontSize = 12.5.sp,
-                    // 语气由产生方给出（见 Feedback），不从文案里猜：
-                    // 文案抽成资源后 `startsWith("已")` 在英文界面下永不成立
-                    color = if (fb.ok) Primer.Green500 else Primer.Red500,
-                )
+
+                EditCard(BranchbaseIcons.Outlined.Person, stringResource(R.string.label_profile_section_basic)) {
+                    EditField(stringResource(R.string.label_name), name, stringResource(R.string.hint_display_name), { name = it })
+                    EditField(stringResource(R.string.label_bio), bio, stringResource(R.string.hint_bio), { if (it.length <= 160) bio = it }, singleLine = false, last = true)
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                EditCard(BranchbaseIcons.Outlined.Work, stringResource(R.string.label_profile_section_work)) {
+                    EditField(stringResource(R.string.label_company), company, stringResource(R.string.hint_company), { company = it })
+                    EditField(stringResource(R.string.label_location), location, stringResource(R.string.label_city_region), { location = it }, last = true)
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                EditCard(BranchbaseIcons.Outlined.Link, stringResource(R.string.label_profile_section_links)) {
+                    EditField(stringResource(R.string.label_website), blog, "https://example.com", { blog = it }, mono = true)
+                    EditField(stringResource(R.string.label_social_accounts), twitter, stringResource(R.string.hint_twitter_username), { twitter = it }, mono = true, last = true)
+                }
+
+                // 说明也单独成卡：它挂在三张字段卡下面时，读者分不清它是「最后一张卡的注解」
+                // 还是页脚；给它自己的卡面，边界就是语义边界。
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .cardSurface(shape = CardShape, level = CardElevation)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.note_profile_visibility),
+                        fontSize = 10.sp,
+                        color = Primer.TextTertiary,
+                        lineHeight = 14.sp,
+                    )
+                }
+
+                feedback?.let { fb ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        fb.text,
+                        fontSize = 12.5.sp,
+                        // 语气由产生方给出（见 Feedback），不从文案里猜：
+                        // 文案抽成资源后 `startsWith("已")` 在英文界面下永不成立
+                        color = if (fb.ok) Primer.Green500 else Primer.Red500,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 

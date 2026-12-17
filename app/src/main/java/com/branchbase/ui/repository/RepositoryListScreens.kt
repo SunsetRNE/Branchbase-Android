@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,7 +48,7 @@ import com.branchbase.core.engineErrorStatus
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.LocalizedText
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.ui.decision.FeedbackLine
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
@@ -251,6 +252,8 @@ fun RepositoryCodeContent(
     onOpenFile: (String) -> Unit,
     /** 零命中时点「创建」：把这条全新路径交给宿主开成新文件（此刻它还不存在于任何地方）。 */
     onCreateFile: (String) -> Unit = {},
+    /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val (host, token, _) = sessionInfo(sessionJson)
     val context = LocalContext.current
@@ -444,7 +447,7 @@ fun RepositoryCodeContent(
     val segment = match?.takeIf { it.dir == path }?.segment
     val visible = remember(items, segment, mode) { filterBySegment(items, segment.orEmpty(), mode) }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
         PathFilterBar(
             text = if (focused) query else pathDisplay(path),
             onTextChange = { onQueryChange(it) },
@@ -495,7 +498,15 @@ fun RepositoryCodeContent(
 // ── Issue 列表 ──
 
 @Composable
-fun IssueListContent(sessionJson: String, owner: String, repo: String, refreshTick: Int = 0, onItemClick: (IssueItem) -> Unit) {
+fun IssueListContent(
+    sessionJson: String,
+    owner: String,
+    repo: String,
+    refreshTick: Int = 0,
+    onItemClick: (IssueItem) -> Unit,
+    /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
     val (host, token, _) = sessionInfo(sessionJson)
     val context = LocalContext.current
     // 缓存键先于状态声明：key 变化（切仓库/目录/分支）时列表自动清空，
@@ -584,10 +595,10 @@ fun IssueListContent(sessionJson: String, owner: String, repo: String, refreshTi
     }
 
     when {
-        loading -> ListLoading()
-        error != null -> ListError(error!!) { retryTick++ }
-        items.isEmpty() && !hasMore -> ListEmpty(stringResource(R.string.state_no_issues))
-        else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
+        loading -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListLoading() }
+        error != null -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListError(error!!) { retryTick++ } }
+        items.isEmpty() && !hasMore -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListEmpty(stringResource(R.string.state_no_issues)) }
+        else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
             if (items.isEmpty() && hasMore) {
                 item(key = "all-pulls-hint") {
                     Text(
@@ -616,7 +627,16 @@ fun IssueListContent(sessionJson: String, owner: String, repo: String, refreshTi
 // ── PR 列表 ──
 
 @Composable
-fun PullListContent(sessionJson: String, owner: String, repo: String, branch: String? = null, refreshTick: Int = 0, onItemClick: (PullItem) -> Unit) {
+fun PullListContent(
+    sessionJson: String,
+    owner: String,
+    repo: String,
+    branch: String? = null,
+    refreshTick: Int = 0,
+    onItemClick: (PullItem) -> Unit,
+    /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
     val (host, token, _) = sessionInfo(sessionJson)
     val context = LocalContext.current
     // 缓存键先于状态声明：key 变化（切仓库/目录/分支）时列表自动清空，
@@ -704,10 +724,10 @@ fun PullListContent(sessionJson: String, owner: String, repo: String, branch: St
     }
 
     when {
-        loading -> ListLoading()
-        error != null -> ListError(error!!) { retryTick++ }
-        items.isEmpty() && !hasMore -> ListEmpty(stringResource(R.string.state_no_pull_requests))
-        else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
+        loading -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListLoading() }
+        error != null -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListError(error!!) { retryTick++ } }
+        items.isEmpty() && !hasMore -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListEmpty(stringResource(R.string.state_no_pull_requests)) }
+        else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
             // PR number 在仓库内唯一
             items(items, key = { it.number }) { PullRow(it) { onItemClick(it) } }
             item(key = "paging-footer") {
@@ -726,7 +746,16 @@ fun PullListContent(sessionJson: String, owner: String, repo: String, branch: St
 // ── 提交列表 ──
 
 @Composable
-fun CommitListContent(sessionJson: String, owner: String, repo: String, branch: String? = null, refreshTick: Int = 0, onItemClick: (CommitItem) -> Unit) {
+fun CommitListContent(
+    sessionJson: String,
+    owner: String,
+    repo: String,
+    branch: String? = null,
+    refreshTick: Int = 0,
+    onItemClick: (CommitItem) -> Unit,
+    /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
     val (host, token, _) = sessionInfo(sessionJson)
     val context = LocalContext.current
     // 缓存键先于状态声明：key 变化（切仓库/目录/分支）时列表自动清空，
@@ -814,10 +843,10 @@ fun CommitListContent(sessionJson: String, owner: String, repo: String, branch: 
     }
 
     when {
-        loading -> ListLoading()
-        error != null -> ListError(error!!) { retryTick++ }
-        items.isEmpty() && !hasMore -> ListEmpty(stringResource(R.string.state_no_commits))
-        else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
+        loading -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListLoading() }
+        error != null -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListError(error!!) { retryTick++ } }
+        items.isEmpty() && !hasMore -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListEmpty(stringResource(R.string.state_no_commits)) }
+        else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
             // commit sha 唯一
             items(items, key = { it.sha }) { CommitRow(it) { onItemClick(it) } }
             item(key = "paging-footer") {
@@ -952,6 +981,8 @@ fun ReleaseListContent(
     refreshTick: Int = 0,
     onOpenDetail: (ReleaseItem) -> Unit = {},
     onCreate: () -> Unit = {},
+    /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val (host, token, _) = sessionInfo(sessionJson)
     val context = LocalContext.current
@@ -1099,9 +1130,9 @@ fun ReleaseListContent(
     }
 
     when {
-        loading -> ListLoading()
-        error != null -> ListError(error!!) { retryTick++ }
-        else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
+        loading -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListLoading() }
+        error != null -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListError(error!!) { retryTick++ } }
+        else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
             // 新建入口从「占满整行的描边空框」收成标题行右侧的圆形「+」。
             // 原来那个按钮没有任何信息，却永远压在列表最上面，进页面第一眼是个空框；
             // 收进标题行后入口还在（有写权限时才出现），但不再吃一整行。
@@ -1181,21 +1212,22 @@ fun PeopleListScreen(
         loading = false
     }
 
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        PageHeaderCards(
+        PageHeaderScaffold(
             title = title,
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
-        )
-        when {
-            loading -> ListLoading()
-            error != null -> ListError(error!!, onRetry = { tick++ })
-            type == "fork" && forks.isEmpty() -> ListEmpty(stringResource(R.string.state_no_forks))
-            type != "fork" && users.isEmpty() -> ListEmpty(stringResource(R.string.state_no_content))
-            type == "fork" -> BranchbaseLazyColumn(Modifier.fillMaxSize()) { items(forks) { ForkRow(it) } }
-            else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) { items(users) { UserRow(it) } }
+        ) { pv ->
+            when {
+                loading -> Box(Modifier.fillMaxSize().padding(pv)) { ListLoading() }
+                error != null -> Box(Modifier.fillMaxSize().padding(pv)) { ListError(error!!, onRetry = { tick++ }) }
+                type == "fork" && forks.isEmpty() -> Box(Modifier.fillMaxSize().padding(pv)) { ListEmpty(stringResource(R.string.state_no_forks)) }
+                type != "fork" && users.isEmpty() -> Box(Modifier.fillMaxSize().padding(pv)) { ListEmpty(stringResource(R.string.state_no_content)) }
+                type == "fork" -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) { items(forks) { ForkRow(it) } }
+                else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) { items(users) { UserRow(it) } }
+            }
         }
     }
 }
@@ -1243,19 +1275,20 @@ internal fun UserPeopleScreen(
         loading = false
     }
 
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        PageHeaderCards(
+        PageHeaderScaffold(
             title = title,
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
-        )
-        when {
-            loading -> ListLoading()
-            error != null -> ListError(error!!, onRetry = { tick++ })
-            users.isEmpty() -> ListEmpty(stringResource(R.string.state_no_content))
-            else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) { items(users) { UserRow(it) } }
+        ) { pv ->
+            when {
+                loading -> Box(Modifier.fillMaxSize().padding(pv)) { ListLoading() }
+                error != null -> Box(Modifier.fillMaxSize().padding(pv)) { ListError(error!!, onRetry = { tick++ }) }
+                users.isEmpty() -> Box(Modifier.fillMaxSize().padding(pv)) { ListEmpty(stringResource(R.string.state_no_content)) }
+                else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) { items(users) { UserRow(it) } }
+            }
         }
     }
 }
@@ -1406,6 +1439,8 @@ fun RepositorySettingsContent(
     repo: String,
     branches: List<String>,
     defaultBranch: String,
+    /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val context = LocalContext.current
     // 0=入口列表 1=仓库设置决策页 2=PR 一条龙
@@ -1474,7 +1509,7 @@ fun RepositorySettingsContent(
             true,
         ),
     )
-    BranchbaseLazyColumn(Modifier.fillMaxSize()) {
+    BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         // 决策页带回来的结果（成功 / 失败）就显示在这里 —— 沿用决策页同一条反馈行，不另造提示组件
         feedback?.let { (msg, error) -> item { FeedbackLine(msg, error = error) } }
         items(entries) { (name, target, enabled) ->

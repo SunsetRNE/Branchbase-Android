@@ -24,7 +24,7 @@ class HomeStructureTest {
     @Test
     fun `新结构件都在`() {
         listOf(
-            "fun HomeTitleBar(", "fun HomeSearchRow(", "fun DestRow(", "fun RepoListRow(", "fun TodoMoreRow(",
+            "fun HomeScaffold(", "fun HomeSearchRow(", "fun DestRow(", "fun RepoListRow(", "fun TodoMoreRow(",
             "TodoItemRow(", "todoVisibleItems(", "todoHiddenCounts(", "parseTodoItems(",
             "R.string.label_my_work", "R.string.label_awaiting_review_pr", "R.string.label_assigned_issues",
             "R.string.label_my_repos", "R.string.label_local_repos",

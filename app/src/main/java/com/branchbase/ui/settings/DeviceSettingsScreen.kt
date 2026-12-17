@@ -5,12 +5,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -31,7 +33,7 @@ import com.branchbase.ui.log.DeviceProfile
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.notification.SystemNotificationState
 import com.branchbase.ui.notification.rememberSystemNotificationState
-import com.branchbase.ui.profile.SubPageHeader
+import com.branchbase.ui.profile.SubPageScaffold
 import com.branchbase.uikit.icons.BranchbaseIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,87 +65,87 @@ fun DeviceSettingsScreen(onBack: () -> Unit) {
         Toast.makeText(context, R.string.toast_copied, Toast.LENGTH_SHORT).show()
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.nav_settings_device), onBack)
-
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            SettingsSection(stringResource(R.string.label_system_notifications)) {
-                // 已开启 → 进系统设置（可关掉 / 改渠道）；未开启 → 能弹授权框就弹，否则去设置页。
-                // 两种形态**行型不同**（对齐「本地仓库」那一行）：
-                // - 已开启：导航行 + 状态胶囊，状态是「好」；
-                // - 未开启：禁用态（§6.3）—— 写清原因 + 给一条出路按钮，按钮的**动词随状态变**
-                //   （还能弹授权框＝「开启」，被系统关掉＝「去设置」）。写成固定「开启」的话，
-                //   系统里已关通知的用户点下去不会有任何反应。
-                if (permission.granted) {
-                    NavRow(
-                        icon = BranchbaseIcons.Filled.Notifications,
-                        name = stringResource(R.string.label_allow_notifications),
-                        sub = stringResource(permission.hintRes),
-                        statusChip = {
-                            StatusChip(
-                                stringResource(permission.labelRes),
-                                notificationPermissionTone(permission),
-                            )
-                        },
-                        onClick = { permission.openSettings() },
-                        divider = false,
-                    )
-                } else {
-                    DisabledNavRow(
-                        icon = BranchbaseIcons.Filled.Notifications,
-                        name = stringResource(R.string.label_allow_notifications),
-                        reason = stringResource(permission.hintRes),
-                        fixLabel = stringResource(permission.actionRes),
-                        onFix = { permission.request() },
-                        divider = false,
-                    )
+        SubPageScaffold(stringResource(R.string.nav_settings_device), onBack) { pv ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv)) {
+                SettingsSection(stringResource(R.string.label_system_notifications)) {
+                    // 已开启 → 进系统设置（可关掉 / 改渠道）；未开启 → 能弹授权框就弹，否则去设置页。
+                    // 两种形态**行型不同**（对齐「本地仓库」那一行）：
+                    // - 已开启：导航行 + 状态胶囊，状态是「好」；
+                    // - 未开启：禁用态（§6.3）—— 写清原因 + 给一条出路按钮，按钮的**动词随状态变**
+                    //   （还能弹授权框＝「开启」，被系统关掉＝「去设置」）。写成固定「开启」的话，
+                    //   系统里已关通知的用户点下去不会有任何反应。
+                    if (permission.granted) {
+                        NavRow(
+                            icon = BranchbaseIcons.Filled.Notifications,
+                            name = stringResource(R.string.label_allow_notifications),
+                            sub = stringResource(permission.hintRes),
+                            statusChip = {
+                                StatusChip(
+                                    stringResource(permission.labelRes),
+                                    notificationPermissionTone(permission),
+                                )
+                            },
+                            onClick = { permission.openSettings() },
+                            divider = false,
+                        )
+                    } else {
+                        DisabledNavRow(
+                            icon = BranchbaseIcons.Filled.Notifications,
+                            name = stringResource(R.string.label_allow_notifications),
+                            reason = stringResource(permission.hintRes),
+                            fixLabel = stringResource(permission.actionRes),
+                            onFix = { permission.request() },
+                            divider = false,
+                        )
+                    }
                 }
-            }
 
-            // 只读：整行点击 = 复制（规范 §4.1 的唯一例外），不是换页
-            fields?.let { f ->
-                SettingsSection(stringResource(R.string.label_device_info)) {
-                    InfoRow(
-                        icon = BranchbaseIcons.Filled.Android,
-                        name = stringResource(R.string.label_device_model),
-                        value = deviceModelText(f.brand, f.model),
-                        divider = false,
-                        onCopy = ::copy,
-                    )
-                    InfoRow(
-                        icon = BranchbaseIcons.Filled.Settings,
-                        name = stringResource(R.string.label_device_system),
-                        value = stringResource(R.string.value_device_system, f.androidRelease, f.sdkInt.toString()),
-                        onCopy = ::copy,
-                    )
-                    InfoRow(
-                        icon = BranchbaseIcons.Filled.BrightnessAuto,
-                        name = stringResource(R.string.label_device_screen),
-                        value = deviceScreenText(f.widthPx, f.heightPx, f.densityDpi, f.refreshHz),
-                        onCopy = ::copy,
-                    )
-                    InfoRow(
-                        icon = BranchbaseIcons.Filled.Memory,
-                        name = stringResource(R.string.label_device_memory),
-                        value = stringResource(R.string.value_device_memory, formatGb(f.memTotalMb), formatGb(f.memAvailMb)),
-                        onCopy = ::copy,
-                    )
-                    InfoRow(
-                        icon = BranchbaseIcons.Filled.DataObject,
-                        name = stringResource(R.string.label_storage),
-                        value = stringResource(R.string.value_device_storage, f.storageFreeGb.toString(), f.storageTotalGb.toString()),
-                        onCopy = ::copy,
-                    )
+                // 只读：整行点击 = 复制（规范 §4.1 的唯一例外），不是换页
+                fields?.let { f ->
+                    SettingsSection(stringResource(R.string.label_device_info)) {
+                        InfoRow(
+                            icon = BranchbaseIcons.Filled.Android,
+                            name = stringResource(R.string.label_device_model),
+                            value = deviceModelText(f.brand, f.model),
+                            divider = false,
+                            onCopy = ::copy,
+                        )
+                        InfoRow(
+                            icon = BranchbaseIcons.Filled.Settings,
+                            name = stringResource(R.string.label_device_system),
+                            value = stringResource(R.string.value_device_system, f.androidRelease, f.sdkInt.toString()),
+                            onCopy = ::copy,
+                        )
+                        InfoRow(
+                            icon = BranchbaseIcons.Filled.BrightnessAuto,
+                            name = stringResource(R.string.label_device_screen),
+                            value = deviceScreenText(f.widthPx, f.heightPx, f.densityDpi, f.refreshHz),
+                            onCopy = ::copy,
+                        )
+                        InfoRow(
+                            icon = BranchbaseIcons.Filled.Memory,
+                            name = stringResource(R.string.label_device_memory),
+                            value = stringResource(R.string.value_device_memory, formatGb(f.memTotalMb), formatGb(f.memAvailMb)),
+                            onCopy = ::copy,
+                        )
+                        InfoRow(
+                            icon = BranchbaseIcons.Filled.DataObject,
+                            name = stringResource(R.string.label_storage),
+                            value = stringResource(R.string.value_device_storage, f.storageFreeGb.toString(), f.storageTotalGb.toString()),
+                            onCopy = ::copy,
+                        )
+                    }
                 }
-            }
 
-            Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
+            }
         }
     }
 }

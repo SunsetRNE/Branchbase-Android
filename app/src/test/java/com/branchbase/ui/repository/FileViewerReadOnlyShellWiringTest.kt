@@ -69,7 +69,7 @@ class FileViewerReadOnlyShellWiringTest {
         // 四块本身要在（少一个就是「搬了但没接」）
         listOf(
             "fun FeedbackBar(", "fun parseLineRange(",
-            "fun FileViewerReadOnlyBody(", "fun FileViewerTopBar(",
+            "fun FileViewerReadOnlyBody(", "fun FileViewerScaffold(",
         ).forEach { assertTrue("模块里缺这一块：$it", src.contains(it)) }
     }
 
@@ -78,7 +78,7 @@ class FileViewerReadOnlyShellWiringTest {
         val src = source(shell)
         val required = listOf(
             // 四块只读内容的接线
-            "FeedbackBar(", "FileViewerReadOnlyBody(", "FileViewerTopBar(",
+            "FeedbackBar(", "FileViewerReadOnlyBody(", "FileViewerScaffold(",
             // 列表容器的「给悬浮底栏留白」由壳算好传进去
             "barAwareBottomPadding(", "LocalFloatingBarReservedHeight.current",
             // 编辑面 / 草稿 / 提交 / 决策页仍然只在壳里
@@ -118,7 +118,7 @@ class FileViewerReadOnlyShellWiringTest {
         val src = source(shell)
         val moved = listOf(
             "fun FeedbackBar(", "fun parseLineRange(",
-            "fun FileViewerReadOnlyBody(", "fun FileViewerTopBar(",
+            "fun FileViewerReadOnlyBody(", "fun FileViewerScaffold(",
             "private fun FeedbackBar(", "private fun parseLineRange(",
             // 行渲染搬走了：壳里不该再有只读正文那几行
             "line.ifEmpty { \" \" }", "CodeSyntax.MatchBg", "CodeSyntax.LineNo",

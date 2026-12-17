@@ -173,14 +173,14 @@ fun JobLogScreen(
     // 全屏页（`barVisible = route is RepoRoute.Tab` ⇒ 这一层没有底部导航栏）：
     // 顶栏与日志列表都要**自己**避开系统栏，否则返回箭头压在状态栏下、日志最后几行压在手势条下。
     // `DetailScaffold` 就是干这个的，但这一页的顶栏带搜索框与步骤选择，没有走它。
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        DetailTopBar(
+        DetailScaffold(
             title = buildString {
                 append(stringResource(R.string.label_job_number, jobId))
                 if (currentStep != null) append(" · ${currentStep.name}")
@@ -227,88 +227,91 @@ fun JobLogScreen(
                     }
                 }
             },
-        )
+        ) { pv ->
+            Column(Modifier.fillMaxSize().padding(pv)) {
+                // 步骤 / 查找 / 过滤三条保持固定：排在顶栏下面，日志列表从它们下沿开始（2026-12-17 裁决）
+                when {
+                    loading -> DetailLoading()
 
-        when {
-            loading -> DetailLoading()
+                    pending -> PendingLogNotice()
 
-            pending -> PendingLogNotice()
+                    failed -> DetailErrorRetry { forceTick++ }
 
-            failed -> DetailErrorRetry { forceTick++ }
+                    segments.isEmpty() -> DetailEmptyText(stringResource(R.string.state_job_no_output))
 
-            segments.isEmpty() -> DetailEmptyText(stringResource(R.string.state_job_no_output))
+                    else -> {
+                        StepChips(steps = steps, selected = selectedStep, onSelect = { selectedStep = it })
 
-            else -> {
-                StepChips(steps = steps, selected = selectedStep, onSelect = { selectedStep = it })
+                        if (findOpen) {
+                            FindBar(
+                                query = query,
+                                onQueryChange = { query = it; hitCursor = 0 },
+                                onClose = { findOpen = false; query = "" },
+                            )
+                        }
 
-                if (findOpen) {
-                    FindBar(
-                        query = query,
-                        onQueryChange = { query = it; hitCursor = 0 },
-                        onClose = { findOpen = false; query = "" },
-                    )
-                }
+                        FilterBar(
+                            errOnly = errOnly,
+                            warnToo = warnToo,
+                            onErrToggle = { errOnly = !errOnly; if (errOnly) warnToo = false },
+                            onWarnToggle = { warnToo = !warnToo; if (warnToo) errOnly = false },
+                        )
 
-                FilterBar(
-                    errOnly = errOnly,
-                    warnToo = warnToo,
-                    onErrToggle = { errOnly = !errOnly; if (errOnly) warnToo = false },
-                    onWarnToggle = { warnToo = !warnToo; if (warnToo) errOnly = false },
-                )
+                        // 折叠状态是「值为真的键」：只读 keys 会把「已展开（值为 false）」也算成折叠
+                        val collapsedSet = collapsed.filterValues { it }.keys.toSet()
+                        val visible = remember(segments, collapsedSet, errOnly, warnToo, query) {
+                            buildLogItems(segments, collapsedSet, errOnly, warnToo, query)
+                        }
+                        val hits = remember(visible, query) {
+                            if (query.isBlank()) emptyList() else visible.indices.filter { visible[it] is LogItem.Line && visible[it].matches(query) }
+                        }
 
-                // 折叠状态是「值为真的键」：只读 keys 会把「已展开（值为 false）」也算成折叠
-                val collapsedSet = collapsed.filterValues { it }.keys.toSet()
-                val visible = remember(segments, collapsedSet, errOnly, warnToo, query) {
-                    buildLogItems(segments, collapsedSet, errOnly, warnToo, query)
-                }
-                val hits = remember(visible, query) {
-                    if (query.isBlank()) emptyList() else visible.indices.filter { visible[it] is LogItem.Line && visible[it].matches(query) }
-                }
+                        // 进入时若指定了步骤：滚到对应分组
+                        LaunchedEffect(selectedStep, visible.size) {
+                            if (selectedStep == null || visible.isEmpty()) return@LaunchedEffect
+                            val title = steps.firstOrNull { it.number == selectedStep }?.name ?: return@LaunchedEffect
+                            val idx = visible.indexOfFirst { it is LogItem.Header && segmentMatchesStep(it.title, title) }
+                            if (idx >= 0) listState.animateScrollToItem(idx)
+                        }
 
-                // 进入时若指定了步骤：滚到对应分组
-                LaunchedEffect(selectedStep, visible.size) {
-                    if (selectedStep == null || visible.isEmpty()) return@LaunchedEffect
-                    val title = steps.firstOrNull { it.number == selectedStep }?.name ?: return@LaunchedEffect
-                    val idx = visible.indexOfFirst { it is LogItem.Header && segmentMatchesStep(it.title, title) }
-                    if (idx >= 0) listState.animateScrollToItem(idx)
-                }
+                        Box(Modifier.weight(1f).background(CodeSyntax.CodeBg)) {
+                            BranchbaseLazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                                itemsIndexed(visible) { index, item ->
+                                    when (item) {
+                                        is LogItem.Header -> SegmentHeaderRow(
+                                            title = item.title,
+                                            count = item.count,
+                                            collapsed = collapsed[item.segIndex] == true,
+                                            onToggle = {
+                                                if (collapsed[item.segIndex] == true) collapsed.remove(item.segIndex)
+                                                else collapsed[item.segIndex] = true
+                                            },
+                                        )
 
-                Box(Modifier.weight(1f).background(CodeSyntax.CodeBg)) {
-                    BranchbaseLazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                        itemsIndexed(visible) { index, item ->
-                            when (item) {
-                                is LogItem.Header -> SegmentHeaderRow(
-                                    title = item.title,
-                                    count = item.count,
-                                    collapsed = collapsed[item.segIndex] == true,
-                                    onToggle = {
-                                        if (collapsed[item.segIndex] == true) collapsed.remove(item.segIndex)
-                                        else collapsed[item.segIndex] = true
-                                    },
-                                )
-
-                                is LogItem.Line -> LogLineRow(
-                                    item = item,
-                                    hit = query.isNotBlank() && item.matches(query),
-                                    current = hits.getOrNull(hitCursor) == index,
-                                )
+                                        is LogItem.Line -> LogLineRow(
+                                            item = item,
+                                            hit = query.isNotBlank() && item.matches(query),
+                                            current = hits.getOrNull(hitCursor) == index,
+                                        )
+                                    }
+                                }
+                                item { Spacer(Modifier.height(16.dp)) }
                             }
                         }
-                        item { Spacer(Modifier.height(16.dp)) }
+
+                        LogFootBar(
+                            lines = visible.count { it is LogItem.Line },
+                            hits = hits.size,
+                            hitCursor = hitCursor,
+                            onPrev = { hitCursor = if (hits.isEmpty()) 0 else (hitCursor - 1 + hits.size) % hits.size },
+                            onNext = { hitCursor = if (hits.isEmpty()) 0 else (hitCursor + 1) % hits.size },
+                            onJump = { hits.getOrNull(hitCursor)?.let { idx -> scope.launch { listState.animateScrollToItem(idx) } } },
+                            onJumpLatest = {
+                                if (visible.isNotEmpty()) scope.launch { listState.animateScrollToItem(visible.lastIndex) }
+                            },
+                        )
                     }
                 }
-
-                LogFootBar(
-                    lines = visible.count { it is LogItem.Line },
-                    hits = hits.size,
-                    hitCursor = hitCursor,
-                    onPrev = { hitCursor = if (hits.isEmpty()) 0 else (hitCursor - 1 + hits.size) % hits.size },
-                    onNext = { hitCursor = if (hits.isEmpty()) 0 else (hitCursor + 1) % hits.size },
-                    onJump = { hits.getOrNull(hitCursor)?.let { idx -> scope.launch { listState.animateScrollToItem(idx) } } },
-                    onJumpLatest = {
-                        if (visible.isNotEmpty()) scope.launch { listState.animateScrollToItem(visible.lastIndex) }
-                    },
-                )
             }
         }
     }

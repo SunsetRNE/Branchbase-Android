@@ -52,7 +52,7 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.engineErrorStatus
 import com.branchbase.core.optNonNullString
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.ui.log.Logger
 import com.branchbase.theme.Primer
 import kotlinx.coroutines.Dispatchers
@@ -304,123 +304,123 @@ fun BranchSyncScreen(
         if (!stillValid) mode = 0
     }
 
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
             .statusBarsPadding().navigationBarsPadding(),
     ) {
-        // 头部：统一顶栏（返回小卡 + 标题小卡），仓库名做标题卡内的副标题
-        PageHeaderCards(
+        // 头部：统一顶栏（返回小卡 + 标题小卡），仓库名做标题卡内的副标题；浮在内容之上、背后不画底色
+        PageHeaderScaffold(
             title = stringResource(R.string.nav_branch_sync),
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
             subtitle = "$owner/$repo",
-        )
-
-        if (loading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Primer.Blue500)
+        ) { pv ->
+            if (loading) {
+                Box(Modifier.fillMaxSize().padding(pv), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Primer.Blue500)
+                }
+                return@PageHeaderScaffold
             }
-            return
-        }
 
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            // 源分支
-            BranchPicker(
-                label = stringResource(R.string.label_source_branch),
-                value = source,
-                branches = branches,
-                expanded = sourceMenu,
-                onToggle = { sourceMenu = !sourceMenu },
-                onPick = { source = it; sourceMenu = false },
-            )
-            Spacer(Modifier.height(12.dp))
-            // 目标分支
-            BranchPicker(
-                label = stringResource(R.string.label_target_branch),
-                value = target,
-                branches = branches,
-                expanded = targetMenu,
-                onToggle = { targetMenu = !targetMenu },
-                onPick = { target = it; targetMenu = false },
-            )
-
-            // 预览
-            compare?.let { c ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv).padding(horizontal = 16.dp)) {
+                // 源分支
+                BranchPicker(
+                    label = stringResource(R.string.label_source_branch),
+                    value = source,
+                    branches = branches,
+                    expanded = sourceMenu,
+                    onToggle = { sourceMenu = !sourceMenu },
+                    onPick = { source = it; sourceMenu = false },
+                )
                 Spacer(Modifier.height(12.dp))
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                        .background(Primer.Gray150).padding(12.dp),
-                ) {
+                // 目标分支
+                BranchPicker(
+                    label = stringResource(R.string.label_target_branch),
+                    value = target,
+                    branches = branches,
+                    expanded = targetMenu,
+                    onToggle = { targetMenu = !targetMenu },
+                    onPick = { target = it; targetMenu = false },
+                )
+
+                // 预览
+                compare?.let { c ->
+                    Spacer(Modifier.height(12.dp))
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                            .background(Primer.Gray150).padding(12.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.label_ahead_by, source, target, c.aheadBy) +
+                                if (c.behindBy > 0) stringResource(R.string.suffix_behind_by, c.behindBy) else "",
+                            fontSize = 12.sp, color = Primer.TextSecondary,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            when {
+                                c.aheadBy == 0 -> stringResource(R.string.state_already_up_to_date)
+                                c.behindBy == 0 -> stringResource(R.string.state_can_fast_forward)
+                                else -> stringResource(R.string.state_target_has_unique, c.behindBy)
+                            },
+                            fontSize = 11.sp,
+                            color = if (c.behindBy > 0) Primer.WarningText else Primer.TextTertiary,
+                        )
+                    }
+                }
+
+                // 模式
+                Spacer(Modifier.height(16.dp))
+                Text(stringResource(R.string.label_sync_method), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
+                Spacer(Modifier.height(8.dp))
+                ModeRow(0, stringResource(R.string.action_merge), stringResource(R.string.note_merge_desc), mode, enabled = modes.merge) { mode = it }
+                ModeRow(1, stringResource(R.string.label_fast_forward_only), stringResource(R.string.note_fast_forward_only_desc), mode, enabled = modes.fastForward) { mode = it }
+                ModeRow(2, stringResource(R.string.action_overwrite), stringResource(R.string.note_force_desc), mode, enabled = modes.overwrite, danger = true) { mode = it }
+
+                feedback?.let {
+                    Spacer(Modifier.height(12.dp))
                     Text(
-                        stringResource(R.string.label_ahead_by, source, target, c.aheadBy) +
-                            if (c.behindBy > 0) stringResource(R.string.suffix_behind_by, c.behindBy) else "",
-                        fontSize = 12.sp, color = Primer.TextSecondary,
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        when {
-                            c.aheadBy == 0 -> stringResource(R.string.state_already_up_to_date)
-                            c.behindBy == 0 -> stringResource(R.string.state_can_fast_forward)
-                            else -> stringResource(R.string.state_target_has_unique, c.behindBy)
-                        },
-                        fontSize = 11.sp,
-                        color = if (c.behindBy > 0) Primer.WarningText else Primer.TextTertiary,
+                        it,
+                        fontSize = 12.sp,
+                        color = if (it.startsWith(stringResource(R.string.state_synced))) Primer.Green500 else Primer.Red500,
+                        lineHeight = 17.sp,
                     )
                 }
-            }
 
-            // 模式
-            Spacer(Modifier.height(16.dp))
-            Text(stringResource(R.string.label_sync_method), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-            Spacer(Modifier.height(8.dp))
-            ModeRow(0, stringResource(R.string.action_merge), stringResource(R.string.note_merge_desc), mode, enabled = modes.merge) { mode = it }
-            ModeRow(1, stringResource(R.string.label_fast_forward_only), stringResource(R.string.note_fast_forward_only_desc), mode, enabled = modes.fastForward) { mode = it }
-            ModeRow(2, stringResource(R.string.action_overwrite), stringResource(R.string.note_force_desc), mode, enabled = modes.overwrite, danger = true) { mode = it }
-
-            feedback?.let {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    it,
-                    fontSize = 12.sp,
-                    color = if (it.startsWith(stringResource(R.string.state_synced))) Primer.Green500 else Primer.Red500,
-                    lineHeight = 17.sp,
-                )
-            }
-
-            Spacer(Modifier.height(20.dp))
-            // 主按钮把「做什么 + 会丢什么」写清楚，而不是笼统的「同步 A → B」
-            val loseCount = cmp?.behindBy ?: 0
-            val primaryEnabled = !busy && !modes.nothingToSync
-            Box(
-                Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        when {
-                            !primaryEnabled -> Primer.Gray150
-                            mode == 2 -> Primer.Red500
-                            else -> Primer.Green500
+                Spacer(Modifier.height(20.dp))
+                // 主按钮把「做什么 + 会丢什么」写清楚，而不是笼统的「同步 A → B」
+                val loseCount = cmp?.behindBy ?: 0
+                val primaryEnabled = !busy && !modes.nothingToSync
+                Box(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            when {
+                                !primaryEnabled -> Primer.Gray150
+                                mode == 2 -> Primer.Red500
+                                else -> Primer.Green500
+                            }
+                        )
+                        .clickable(enabled = primaryEnabled) {
+                            if (mode == 2) confirmOverwrite = true else doSync()
                         }
+                        .padding(vertical = 13.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        when {
+                            busy -> stringResource(R.string.state_syncing)
+                            modes.nothingToSync -> stringResource(R.string.state_already_up_to_date)
+                            mode == 1 -> stringResource(R.string.action_fast_forward, source, target)
+                            mode == 2 ->
+                                if (loseCount > 0) stringResource(R.string.action_force_with_count, target, loseCount) else stringResource(R.string.action_force, target)
+                            else -> stringResource(R.string.action_merge_branches, source, target)
+                        },
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (primaryEnabled) Color.White else Primer.TextTertiary,
                     )
-                    .clickable(enabled = primaryEnabled) {
-                        if (mode == 2) confirmOverwrite = true else doSync()
-                    }
-                    .padding(vertical = 13.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    when {
-                        busy -> stringResource(R.string.state_syncing)
-                        modes.nothingToSync -> stringResource(R.string.state_already_up_to_date)
-                        mode == 1 -> stringResource(R.string.action_fast_forward, source, target)
-                        mode == 2 ->
-                            if (loseCount > 0) stringResource(R.string.action_force_with_count, target, loseCount) else stringResource(R.string.action_force, target)
-                        else -> stringResource(R.string.action_merge_branches, source, target)
-                    },
-                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (primaryEnabled) Color.White else Primer.TextTertiary,
-                )
+                }
+                Spacer(Modifier.height(24.dp))
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
 

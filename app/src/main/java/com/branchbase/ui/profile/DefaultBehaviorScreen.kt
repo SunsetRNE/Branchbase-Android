@@ -1,9 +1,11 @@
 package com.branchbase.ui.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,38 +45,41 @@ fun DefaultBehaviorScreen(onBack: () -> Unit) {
     var defaultHistory by remember { mutableStateOf(workflowDefaultHistory(context)) }
     var reposTab by remember { mutableStateOf(reposOnMainTab(context)) }
 
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.settings_default_behavior), onBack)
-        SettingsSection {
-            SwitchRow(
-                icon = BranchbaseIcons.Filled.History,
-                tint = TintRole.NEUTRAL,
-                name = stringResource(R.string.label_workflow_default_history),
-                sub = stringResource(R.string.note_workflow_default_history),
-                checked = defaultHistory,
-                onCheckedChange = {
-                    defaultHistory = it
-                    setWorkflowDefaultHistory(context, it)
-                },
-                divider = false,
-            )
-            SwitchRow(
-                icon = BranchbaseIcons.Filled.Folder,
-                tint = TintRole.ACCENT,
-                name = stringResource(R.string.label_repos_on_main_tab),
-                sub = stringResource(R.string.note_repos_on_main_tab),
-                checked = reposTab,
-                onCheckedChange = {
-                    reposTab = it
-                    ReposTabRuntime.set(context, it)
-                },
-            )
+        SubPageScaffold(stringResource(R.string.settings_default_behavior), onBack) { pv ->
+            Column(Modifier.fillMaxSize().padding(pv)) {
+                SettingsSection {
+                    SwitchRow(
+                        icon = BranchbaseIcons.Filled.History,
+                        tint = TintRole.NEUTRAL,
+                        name = stringResource(R.string.label_workflow_default_history),
+                        sub = stringResource(R.string.note_workflow_default_history),
+                        checked = defaultHistory,
+                        onCheckedChange = {
+                            defaultHistory = it
+                            setWorkflowDefaultHistory(context, it)
+                        },
+                        divider = false,
+                    )
+                    SwitchRow(
+                        icon = BranchbaseIcons.Filled.Folder,
+                        tint = TintRole.ACCENT,
+                        name = stringResource(R.string.label_repos_on_main_tab),
+                        sub = stringResource(R.string.note_repos_on_main_tab),
+                        checked = reposTab,
+                        onCheckedChange = {
+                            reposTab = it
+                            ReposTabRuntime.set(context, it)
+                        },
+                    )
+                }
+            }
         }
     }
 }

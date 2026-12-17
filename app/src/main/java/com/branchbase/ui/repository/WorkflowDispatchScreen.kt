@@ -48,7 +48,7 @@ import com.branchbase.R
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.engineErrorStatus
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.theme.Primer
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -165,149 +165,149 @@ fun WorkflowDispatchScreen(
         }
     }
 
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
             .statusBarsPadding().navigationBarsPadding(),
     ) {
-        // 顶部：统一顶栏（返回小卡 + 标题小卡），仓库名做标题卡内的副标题
-        PageHeaderCards(
+        // 顶部：统一顶栏（返回小卡 + 标题小卡），仓库名做标题卡内的副标题；浮在内容之上、背后不画底色
+        PageHeaderScaffold(
             title = stringResource(R.string.label_run_workflow, workflow.name.ifBlank { stringResource(R.string.label_unnamed_workflow) }),
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
             backEnabled = !submitting,
             subtitle = "$owner/$repo",
-        )
+        ) { pv ->
+            val loadedSpec = spec
+            when {
+                loading -> Box(Modifier.fillMaxSize().padding(pv), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Primer.Blue500)
+                }
 
-        val loadedSpec = spec
-        when {
-            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Primer.Blue500)
-            }
-
-            loadedSpec == null -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    stringResource(R.string.error_workflow_file_unreadable),
-                    fontSize = 13.sp, color = Primer.TextTertiary,
-                )
-            }
-
-            !loadedSpec.enabled -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                Column(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Primer.Gray150)
-                        .padding(16.dp),
-                ) {
+                loadedSpec == null -> Box(Modifier.fillMaxSize().padding(pv).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        stringResource(R.string.error_no_workflow_dispatch),
-                        fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.note_add_workflow_dispatch, workflow.path.ifBlank { stringResource(R.string.label_workflow_file) }),
-                        fontSize = 11.5.sp, color = Primer.TextTertiary, lineHeight = 18.sp,
+                        stringResource(R.string.error_workflow_file_unreadable),
+                        fontSize = 13.sp, color = Primer.TextTertiary,
                     )
                 }
-            }
 
-            else -> {
-                Column(Modifier.weight(1f)) {
+                !loadedSpec.enabled -> Box(Modifier.fillMaxSize().padding(pv).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                     Column(
-                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp),
-                    ) {
-                        Spacer(Modifier.height(6.dp))
-
-                        // ref 选择器（分支或标签，等宽显示）
-                        Text(stringResource(R.string.label_branch_tag_ref), fontSize = 11.sp, color = Primer.TextTertiary)
-                        Spacer(Modifier.height(5.dp))
-                        Box {
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .border(1.dp, Primer.Border, RoundedCornerShape(8.dp))
-                                    .clickable(enabled = !submitting) { refMenu = true }
-                                    .padding(horizontal = 12.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    ref.ifBlank { stringResource(R.string.hint_choose_branch) },
-                                    fontSize = 13.sp, fontFamily = FontFamily.Monospace,
-                                    color = if (ref.isBlank()) Primer.TextTertiary else Primer.TextPrimary,
-                                    maxLines = 1, modifier = Modifier.weight(1f),
-                                )
-                                Text("▾", fontSize = 12.sp, color = Primer.TextTertiary)
-                            }
-                            DropdownMenu(expanded = refMenu, onDismissRequest = { refMenu = false }) {
-                                branches.forEach { b ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                b.name, fontSize = 13.sp, fontFamily = FontFamily.Monospace,
-                                                color = if (b.name == ref) Primer.Blue500 else Primer.TextPrimary,
-                                            )
-                                        },
-                                        onClick = { ref = b.name; refMenu = false },
-                                    )
-                                }
-                            }
-                        }
-                        if (branches.isEmpty()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(stringResource(R.string.error_branch_list_failed), fontSize = 10.5.sp, color = Primer.TextTertiary)
-                        }
-
-                        if (loadedSpec.inputs.isNotEmpty()) {
-                            Spacer(Modifier.height(16.dp))
-                            Text(stringResource(R.string.label_parameters), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-                        }
-
-                        loadedSpec.inputs.forEach { input ->
-                            WorkflowInputRow(
-                                input = input,
-                                value = values[input.name] ?: "",
-                                enabled = !submitting && !dispatched,
-                                choiceExpanded = choiceMenu == input.name,
-                                onValueChange = { values[input.name] = it },
-                                onToggleChoice = { choiceMenu = if (choiceMenu == input.name) null else input.name },
-                                onPickChoice = { picked -> values[input.name] = picked; choiceMenu = null },
-                            )
-                        }
-
-                        formError?.let {
-                            Spacer(Modifier.height(10.dp))
-                            Text(it, fontSize = 12.sp, color = Primer.Red500, lineHeight = 18.sp)
-                        }
-                        error?.let {
-                            Spacer(Modifier.height(10.dp))
-                            Text(it, fontSize = 12.sp, color = Primer.Red500, lineHeight = 18.sp)
-                        }
-                        if (dispatched) {
-                            Spacer(Modifier.height(10.dp))
-                            Text(stringResource(R.string.state_triggered), fontSize = 12.sp, color = Primer.Green500)
-                        }
-
-                        Spacer(Modifier.height(20.dp))
-                    }
-
-                    // 底部提交按钮
-                    Box(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                        Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (submitting || dispatched) Primer.Blue400 else Primer.Blue500)
-                            .alpha(if (submitting) 0.7f else 1f)
-                            .clickable(enabled = !submitting && !dispatched) { submit(loadedSpec) }
-                            .padding(vertical = 13.dp),
-                        contentAlignment = Alignment.Center,
+                            .background(Primer.Gray150)
+                            .padding(16.dp),
                     ) {
                         Text(
-                            when {
-                                dispatched -> stringResource(R.string.state_triggered_short)
-                                submitting -> stringResource(R.string.state_running)
-                                else -> stringResource(R.string.action_run_workflow)
-                            },
-                            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                            stringResource(R.string.error_no_workflow_dispatch),
+                            fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary,
                         )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            stringResource(R.string.note_add_workflow_dispatch, workflow.path.ifBlank { stringResource(R.string.label_workflow_file) }),
+                            fontSize = 11.5.sp, color = Primer.TextTertiary, lineHeight = 18.sp,
+                        )
+                    }
+                }
+
+                else -> {
+                    Column(Modifier.fillMaxSize()) {
+                        Column(
+                            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                                .padding(pv).padding(horizontal = 16.dp),
+                        ) {
+                            Spacer(Modifier.height(6.dp))
+
+                            // ref 选择器（分支或标签，等宽显示）
+                            Text(stringResource(R.string.label_branch_tag_ref), fontSize = 11.sp, color = Primer.TextTertiary)
+                            Spacer(Modifier.height(5.dp))
+                            Box {
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(1.dp, Primer.Border, RoundedCornerShape(8.dp))
+                                        .clickable(enabled = !submitting) { refMenu = true }
+                                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        ref.ifBlank { stringResource(R.string.hint_choose_branch) },
+                                        fontSize = 13.sp, fontFamily = FontFamily.Monospace,
+                                        color = if (ref.isBlank()) Primer.TextTertiary else Primer.TextPrimary,
+                                        maxLines = 1, modifier = Modifier.weight(1f),
+                                    )
+                                    Text("▾", fontSize = 12.sp, color = Primer.TextTertiary)
+                                }
+                                DropdownMenu(expanded = refMenu, onDismissRequest = { refMenu = false }) {
+                                    branches.forEach { b ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    b.name, fontSize = 13.sp, fontFamily = FontFamily.Monospace,
+                                                    color = if (b.name == ref) Primer.Blue500 else Primer.TextPrimary,
+                                                )
+                                            },
+                                            onClick = { ref = b.name; refMenu = false },
+                                        )
+                                    }
+                                }
+                            }
+                            if (branches.isEmpty()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(stringResource(R.string.error_branch_list_failed), fontSize = 10.5.sp, color = Primer.TextTertiary)
+                            }
+
+                            if (loadedSpec.inputs.isNotEmpty()) {
+                                Spacer(Modifier.height(16.dp))
+                                Text(stringResource(R.string.label_parameters), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
+                            }
+
+                            loadedSpec.inputs.forEach { input ->
+                                WorkflowInputRow(
+                                    input = input,
+                                    value = values[input.name] ?: "",
+                                    enabled = !submitting && !dispatched,
+                                    choiceExpanded = choiceMenu == input.name,
+                                    onValueChange = { values[input.name] = it },
+                                    onToggleChoice = { choiceMenu = if (choiceMenu == input.name) null else input.name },
+                                    onPickChoice = { picked -> values[input.name] = picked; choiceMenu = null },
+                                )
+                            }
+
+                            formError?.let {
+                                Spacer(Modifier.height(10.dp))
+                                Text(it, fontSize = 12.sp, color = Primer.Red500, lineHeight = 18.sp)
+                            }
+                            error?.let {
+                                Spacer(Modifier.height(10.dp))
+                                Text(it, fontSize = 12.sp, color = Primer.Red500, lineHeight = 18.sp)
+                            }
+                            if (dispatched) {
+                                Spacer(Modifier.height(10.dp))
+                                Text(stringResource(R.string.state_triggered), fontSize = 12.sp, color = Primer.Green500)
+                            }
+
+                            Spacer(Modifier.height(20.dp))
+                        }
+
+                        // 底部提交按钮
+                        Box(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (submitting || dispatched) Primer.Blue400 else Primer.Blue500)
+                                .alpha(if (submitting) 0.7f else 1f)
+                                .clickable(enabled = !submitting && !dispatched) { submit(loadedSpec) }
+                                .padding(vertical = 13.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                when {
+                                    dispatched -> stringResource(R.string.state_triggered_short)
+                                    submitting -> stringResource(R.string.state_running)
+                                    else -> stringResource(R.string.action_run_workflow)
+                                },
+                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                            )
+                        }
                     }
                 }
             }

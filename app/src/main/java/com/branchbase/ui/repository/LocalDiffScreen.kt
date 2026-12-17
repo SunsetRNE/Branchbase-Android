@@ -2,7 +2,9 @@ package com.branchbase.ui.repository
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -144,17 +146,19 @@ fun LocalDiffScreen(
 
     val rows = remember(view, path) { view?.let { localDiffRows(it, onlyPath = path) }.orEmpty() }
 
-    DetailScaffold(title = diffTitle(commitSha, path), onBack = onBack) {
+    DetailScaffold(title = diffTitle(commitSha, path), onBack = onBack) { pv ->
         when {
-            loading -> DetailLoading()
-            failed -> DetailErrorRetry(onRetry = { reloadKey++ })
-            view == null || view!!.isEmpty || rows.isEmpty() -> DetailEmptyText(
-                stringResource(
-                    if (path.isNullOrBlank()) R.string.state_local_diff_empty
-                    else R.string.state_local_diff_file_empty,
-                ),
-            )
-            else -> DiffBody(rows = rows, truncated = view!!.truncated, modifier = modifier)
+            loading -> Box(Modifier.fillMaxSize().padding(pv)) { DetailLoading() }
+            failed -> Box(Modifier.fillMaxSize().padding(pv)) { DetailErrorRetry(onRetry = { reloadKey++ }) }
+            view == null || view!!.isEmpty || rows.isEmpty() -> Box(Modifier.fillMaxSize().padding(pv)) {
+                DetailEmptyText(
+                    stringResource(
+                        if (path.isNullOrBlank()) R.string.state_local_diff_empty
+                        else R.string.state_local_diff_file_empty,
+                    ),
+                )
+            }
+            else -> DiffBody(rows = rows, truncated = view!!.truncated, modifier = modifier, contentPadding = pv)
         }
     }
 }
@@ -168,10 +172,17 @@ private fun diffTitle(commitSha: String?, path: String?): String = when {
 }
 
 @Composable
-private fun DiffBody(rows: List<LocalDiffRow>, truncated: Boolean, modifier: Modifier = Modifier) {
+private fun DiffBody(
+    rows: List<LocalDiffRow>,
+    truncated: Boolean,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
     Column(modifier.fillMaxSize()) {
         if (truncated) {
-            // 引擎按 200 KB 截断：**不许悄悄少画几行**（那会让人以为「改动就这么点」）
+            // 引擎按 200 KB 截断：**不许悄悄少画几行**（那会让人以为「改动就这么点」）。
+            // 截断条在时它压在顶栏下面、列表从它下沿开始；不在时列表铺满、从顶栏小卡底下穿过去。
+            Spacer(Modifier.height(contentPadding.calculateTopPadding()))
             Text(
                 stringResource(R.string.note_local_diff_truncated),
                 fontSize = 11.5.sp,
@@ -183,7 +194,10 @@ private fun DiffBody(rows: List<LocalDiffRow>, truncated: Boolean, modifier: Mod
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
-        BranchbaseLazyColumn(Modifier.fillMaxSize()) {
+        BranchbaseLazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = if (truncated) PaddingValues(0.dp) else contentPadding,
+        ) {
             items(
                 items = rows,
                 // key 的唯一性由纯函数钉住（见 [localDiffRowKey] 与 LocalDiffModelsTest）

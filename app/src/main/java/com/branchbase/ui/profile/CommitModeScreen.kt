@@ -135,37 +135,40 @@ fun CommitModeScreen(
         displayGitProxy(gitProxy(context)).ifEmpty { context.getString(R.string.state_not_set) }
     }
 
-    Column(
+    Box(
         modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
-            .statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState()),
+            .statusBarsPadding().navigationBarsPadding(),
     ) {
-        SubPageHeader(
+        SubPageScaffold(
             title = stringResource(R.string.nav_commit_mode),
             onBack = onBack,
             trailing = {
                 CurrentModeBadge(mode = mode, onClick = { drawerOpen = true })
             },
-        )
+        ) { pv ->
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv),
+            ) {
+                CommitModeOptions(
+                    mode = mode,
+                    showLocalRepo = showLocalRepoShortcut(mode, localRepoCount),
+                    onOpenLocalRepo = onOpenLocalRepo,
+                ) { m ->
+                    mode = m
+                    saveCommitMode(context, m)
+                    Logger.ui("提交模式改为 ${m.logLabel}", "Compose")
+                }
 
-        CommitModeOptions(
-            mode = mode,
-            showLocalRepo = showLocalRepoShortcut(mode, localRepoCount),
-            onOpenLocalRepo = onOpenLocalRepo,
-        ) { m ->
-            mode = m
-            saveCommitMode(context, m)
-            Logger.ui("提交模式改为 ${m.logLabel}", "Compose")
+            // 598：停靠边从删掉的「侧边工作栏」设置页并入 —— 单独一类，落在三张模式卡下面。
+            Spacer(Modifier.height(10.dp))
+            RailDockRow()
+
+            // 603：语法高亮的三枚开关与语种勾选列表（后台静默崩溃的提示也在这一页弹）
+            HighlightSettingsSection()
+
+            Spacer(Modifier.height(16.dp))
+            }
         }
-
-        // 598：停靠边从删掉的「侧边工作栏」设置页并入 —— 单独一类，落在三张模式卡下面。
-        Spacer(Modifier.height(10.dp))
-        RailDockRow()
-
-        // 603：语法高亮的三枚开关与语种勾选列表（后台静默崩溃的提示也在这一页弹）
-        HighlightSettingsSection()
-
-        Spacer(Modifier.height(16.dp))
     }
 
     if (drawerOpen) {

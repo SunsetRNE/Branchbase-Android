@@ -32,7 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.theme.Primer
 
@@ -287,39 +287,43 @@ fun DecisionScreenShell(
         }
         return
     }
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        // 头部：统一顶栏（返回小卡 + 标题小卡），副标题在标题卡内第二行
-        PageHeaderCards(
+        // 头部：统一顶栏（返回小卡 + 标题小卡），副标题在标题卡内第二行；浮在内容之上、背后不画底色
+        PageHeaderScaffold(
             title = title,
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
             subtitle = subtitle.takeIf { it.isNotBlank() },
-        )
-        // 滚动内容
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-        ) {
-            content()
-        }
-        // 底部按钮区
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(Primer.BackgroundPrimary)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            bottom()
+        ) { pv ->
+            // 滚动内容：顶栏让出的高度由 pv 给（首条落在顶栏下面，滚起来从卡片底下穿过去）
+            Column(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(pv),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                ) {
+                    content()
+                }
+                // 底部按钮区
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Primer.BackgroundPrimary)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    bottom()
+                }
+            }
         }
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,7 +60,7 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.CardDrawer
 import com.branchbase.uikit.CardSegments
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
@@ -194,11 +195,11 @@ fun BranchCompareScreen(
         loading = false
     }
 
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
             .statusBarsPadding().navigationBarsPadding(),
     ) {
-        PageHeaderCards(
+        PageHeaderScaffold(
             title = stringResource(R.string.label_branch_compare),
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
@@ -210,62 +211,71 @@ fun BranchCompareScreen(
                         .padding(horizontal = 4.dp, vertical = 5.dp),
                 )
             },
-        )
+        ) { pv ->
+            // 选择器卡并入列表首位（2026-12-17 裁决）：它跟着列表一起从顶栏底下穿过去；
+            // 加载 / 出错时也留在原位（原来是固定条，刷新一次闪一下不可接受）
+            BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
+                item {
+                    // 选择器：一张 48dp 浮层卡（比较基准 ⇄ 对比分支）
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 2.dp)
+                            .heightIn(min = 48.dp)
+                            .cardSurface()
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BranchChip(
+                            label = stringResource(R.string.label_compare_base),
+                            value = base,
+                            onClick = { picker = BranchPickerTarget.Base },
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(Modifier.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                            BranchSwitchButton {
+                                val t = base; base = head; head = t
+                            }
+                        }
+                        BranchChip(
+                            label = stringResource(R.string.action_compare_branches),
+                            value = head,
+                            onClick = { picker = BranchPickerTarget.Head },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
 
-        // 选择器：一张 48dp 浮层卡（比较基准 ⇄ 对比分支）
-        Row(
-            Modifier.fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 2.dp)
-                .heightIn(min = 48.dp)
-                .cardSurface()
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BranchChip(
-                label = stringResource(R.string.label_compare_base),
-                value = base,
-                onClick = { picker = BranchPickerTarget.Base },
-                modifier = Modifier.weight(1f),
-            )
-            Box(Modifier.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                BranchSwitchButton {
-                    val t = base; base = head; head = t
+                when {
+                    loading -> item {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Primer.Blue500)
+                        }
+                    }
+                    error != null -> item {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                            Text(error!!, fontSize = 13.sp, color = Primer.TextTertiary, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
+                        }
+                    }
+                    result != null -> CompareItems(
+                    result = result!!,
+                    base = base,
+                    head = head,
+                    expanded = expanded,
+                    onToggleFile = { name ->
+                        expanded = if (name in expanded) expanded - name else expanded + name
+                    },
+                    showAllLines = showAllLines,
+                    onShowAll = { name -> showAllLines = showAllLines + name },
+                    showCommits = showCommits,
+                    onToggleCommits = { showCommits = !showCommits },
+                    localCommitMode = localCommitMode,
+                    onOpenCommitMode = onOpenCommitMode,
+                    onOpenLocalRepo = onOpenLocalRepo,
+                    onOpenFile = onOpenFile,
+                )
                 }
             }
-            BranchChip(
-                label = stringResource(R.string.action_compare_branches),
-                value = head,
-                onClick = { picker = BranchPickerTarget.Head },
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Spacer(Modifier.height(4.dp))
-
-        when {
-            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Primer.Blue500)
-            }
-            error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(error!!, fontSize = 13.sp, color = Primer.TextTertiary, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
-            }
-            result != null -> CompareBody(
-                result = result!!,
-                base = base,
-                head = head,
-                expanded = expanded,
-                onToggleFile = { name ->
-                    expanded = if (name in expanded) expanded - name else expanded + name
-                },
-                showAllLines = showAllLines,
-                onShowAll = { name -> showAllLines = showAllLines + name },
-                showCommits = showCommits,
-                onToggleCommits = { showCommits = !showCommits },
-                localCommitMode = localCommitMode,
-                onOpenCommitMode = onOpenCommitMode,
-                onOpenLocalRepo = onOpenLocalRepo,
-                onOpenFile = onOpenFile,
-            )
         }
     }
 
@@ -289,8 +299,8 @@ fun BranchCompareScreen(
 /** 对比页的分支选择目标：基准 / 对比。 */
 private enum class BranchPickerTarget { Base, Head }
 
-@Composable
-private fun CompareBody(
+
+private fun LazyListScope.CompareItems(
     result: CompareResult,
     base: String,
     head: String,
@@ -305,7 +315,6 @@ private fun CompareBody(
     onOpenLocalRepo: () -> Unit,
     onOpenFile: (String) -> Unit,
 ) {
-    BranchbaseLazyColumn(Modifier.fillMaxSize()) {
         item { CompareSummaryCard(result, base, head) }
 
         // 提交列表（默认折叠）：一张卡，展开后卡内逐行
@@ -352,7 +361,6 @@ private fun CompareBody(
         }
 
         item { Spacer(Modifier.height(24.dp)) }
-    }
 }
 
 /**

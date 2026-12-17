@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -254,6 +254,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 日志带上服务端的样子（`Shizuku.getVersion()` / `getUid()`）；状态不是 READY 时写明是哪种状态；`pm install` 成功也写一行。
    钉子：`UpdateWiringTest` 断言三条失败路各有一行日志。
    未做：真机验收 —— 仍需一个比 653 更新的包进清单后，在 Shizuku 与 Stellar 上各验一次。
+
+⑩ **全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过**（2026-12-17，versionCode 655，用户裁决「我想把这种类似的、全局砍成透明的」「会露出正文？那正好符合预想；走 A 方案」「状态栏那一截：保持不透明……批准动手」；真机看过个人主页试点页与主界面「仓库」Tab 后「效果可以，符合预期」「批准提交推送」）：
+   `versionCode` 654 → 655。
+   为什么：顶栏组件自己没画底色，那条白带是各页的页面底 `Primer.BackgroundPrimary`；只改颜色无效，必须改排版 ——
+   页面原来把顶栏排在 `Column` 第一行、内容从它下沿才开始，卡被那条带子切一刀。
+   改了什么：
+   - `:ui-kit` 新增 `PageHeaderScaffold`（内容先放、顶栏后画，容器自己不画底；顶栏高度实测后作为顶部留白交给内容）与 `PaddingValues.plusTop`；`PageHeaderCards` 原样保留。
+   - 53 处页面落点迁了 52 处（图片查看器按裁决不动：顶栏本来就叠在黑底图片上）：顶栏+滚动列 21、状态占位+列表 11、固定条+列表 9、不滚动 5、整列一起滚 2、特殊页（个人主页四 Tab、首页、消息页、仓库页）。
+   - 固定条口径：日志页动作行与搜索框、任务日志页步骤/查找/过滤条保持固定（排在顶栏下面，列表从它们下沿开始）；
+     其余固定条（分支选择卡、对比入口卡、任务筛选胶囊、反馈与提示文字、克隆卡与分段标题/页脚、常用仓库页那条 1dp 顶边线）并入列表首位。
+   - 主界面「仓库」Tab 的顶栏是登记例外的 `RepoSourceHeader`（两枚来源卡要翻转互换），不在那 53 处里；`ProfileRepositories` 去掉顶栏高度的占位、改由列表顶部留白让出，列表同样从顶栏小卡底下穿过。
+   - 没人再用的 `SubPageHeader` / `DetailTopBar` 删掉；`IssueAppBar` → `IssueScaffold`、`FileViewerTopBar` → `FileViewerScaffold`、`HomeTitleBar` → `HomeScaffold`、消息页 `TopBar` → `NotifScaffold`、`RepoHeaderCards` → `RepoScaffold`。
+   钉子：新增 `PageHeaderTransparencyTest` 6 条（顶栏组件与调用点不许带画底参数、容器结构、裸顶栏存量清单、状态栏那一截不透明、个人主页四个 Tab 接留白），存量清单只剩图片查看器；
+   `LogModeSwitchWiringTest`、`FileViewerReadOnlyShellWiringTest`、`HomeStructureTest`、`PageHeaderUnificationTest`、`LocalEntryCreateTest`、`RepoTopBarTest`、`NotificationHeaderWiringTest`、`NotificationUndoAndMarkAllTest` 随改名换锚点。
+   验证：`:app:testStandardDebugUnitTest` 1859 条、`:ui-kit:testDebugUnitTest` 109 条全绿。
+   未做：真机验收只看了个人主页与主界面「仓库」Tab，其余页待走查；顶栏下沿那 8dp 带里，滚动内容仍可能被小卡边缘切在字中间（顶部淡出 / 收窄留白 / 玻璃模糊三个方案没做）。
 
 ### 2.3.0
 
@@ -4457,7 +4473,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：654 → 424）
+## 三、`versionCode` 流水（当前：655 → 424）
+
+- **655**：**全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过** —— `:ui-kit` 新增 `PageHeaderScaffold`（内容先放、顶栏后画、不画底、高度实测），53 处页面落点迁了 52 处（图片查看器不动）；固定条按裁决分成「保持固定」与「并入列表首位」两类；主界面「仓库」Tab 同样改成列表穿顶栏；新增 `PageHeaderTransparencyTest` 6 条，存量清单只剩图片查看器。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑩。
 
 - **654**：**Shizuku / Stellar 绑不上用户服务的三条路都写进日志** —— 被拒 / 连上之前断开 / 本地超时各写一行 WARN 并带上服务端 version 与 uid；本地超时 30 秒 → 45 秒（服务端自己 30 秒会先回调断开）；状态不是 READY 时写明状态，`pm install` 成功也写一行。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑨。
 

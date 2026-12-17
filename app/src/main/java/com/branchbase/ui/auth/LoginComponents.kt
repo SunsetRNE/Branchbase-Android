@@ -59,7 +59,7 @@ import com.branchbase.uikit.CardShape
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.PageMotion
-import com.branchbase.ui.profile.SubPageHeader
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.theme.AsyncActionLabel
 import com.branchbase.uikit.theme.CardShadowLevel
 import com.branchbase.theme.Primer
@@ -354,10 +354,16 @@ fun LoginEntryCard(
     }
 }
 
-/** 顶部栏：返回箭头 + 标题 + 主题开关（登录引导的每一页都有）。 */
+/** 登录引导页的壳：统一顶栏（返回小卡 + 标题小卡 + 主题开关）浮在内容之上，内容拿顶栏让出的顶部留白。 */
 @Composable
-fun LoginTopBar(title: String, onBack: () -> Unit) {
-    SubPageHeader(title, onBack, trailing = { ThemeModeSwitch() })
+fun LoginScaffold(title: String, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
+    PageHeaderScaffold(
+        title = title,
+        onBack = onBack,
+        backLabel = stringResource(R.string.action_back),
+        actions = { ThemeModeSwitch() },
+        content = content,
+    )
 }
 
 // ───────────────────────── 权限清单 ─────────────────────────

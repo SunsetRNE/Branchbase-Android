@@ -70,7 +70,7 @@ import kotlinx.coroutines.delay
  * 登录流程 Compose 界面（两个介绍页 / 设备码等待 / 换取令牌 / 密钥填写 / 校验覆盖层 / 失败页 / 文档弹层）。
  *
  * 设计语言与原型 `design/login-onboarding/design-demos/branchbase-login-onboarding.html` 一一对应：
- * 顶部栏（[LoginTopBar]）+ 可滚动内容区 + 底部动作条（两按钮等宽并排，次按钮描边在左、主按钮填充在右）；
+ * 顶栏（[LoginScaffold]）+ 可滚动内容区 + 底部动作条（两按钮等宽并排，次按钮描边在左、主按钮填充在右）；
  * 内容装在浮层卡里，左侧 3dp 语义色细条负责「一眼分类」，一屏彩色 ≤ 3 种；
  * 等待态统一用 [WaitingGlyph]（分支字形 + 沿路径走的光点），不再用 Material 转圈。
  *
@@ -228,61 +228,64 @@ private fun AuthIntroScaffold(
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        LoginTopBar(title, onBack)
-
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = ScreenPadding),
-        ) {
-            Spacer(Modifier.height(6.dp))
-            // 2026-11-24 清爽化：副标题与脚注（「适合：…」）不再渲染 ——
-            // 页面标题 + 四条要点已经说清「是什么、怎么走」，小字只是在重复。
-            // 资源保留（文案是否删除等逐条评估结论）。
-            steps.forEachIndexed { index, step ->
-                StepRise(index, entered) {
-                    FlowStepRow(step, if (index == extraStep) extra else null)
+        LoginScaffold(title, onBack) { pv ->
+            Column(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(pv)
+                        .padding(horizontal = ScreenPadding),
+                ) {
+                    Spacer(Modifier.height(6.dp))
+                    // 2026-11-24 清爽化：副标题与脚注（「适合：…」）不再渲染 ——
+                    // 页面标题 + 四条要点已经说清「是什么、怎么走」，小字只是在重复。
+                    // 资源保留（文案是否删除等逐条评估结论）。
+                    steps.forEachIndexed { index, step ->
+                        StepRise(index, entered) {
+                            FlowStepRow(step, if (index == extraStep) extra else null)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.height(8.dp))
-            }
-            Spacer(Modifier.height(8.dp))
-        }
 
-        // 底部两个动作**各占一半、平齐**（2026-11-24 决策一）：
-        // 左边是「换一种登录方式」，右边才是主操作。原先主按钮整宽、切换入口是一条
-        // 整宽文字按钮，视线会先落在「换一个」上；现在主操作在右、切换在左，且尺寸对等。
-        // 标签因此必须够短：`action_switch_to_*` 已从「改用密钥登录（免口令）」收敛成「改用密钥」。
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenPadding),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlineButton(
-                text = secondaryText,
-                onClick = onSecondary,
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 10.dp),
-            )
-            PrimaryButton(
-                text = primaryText,
-                onClick = onStart,
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 10.dp),
-                busy = busy,
-                // 挂起态文案：授权登录说「正在打开授权页」，其余走通用短名
-                busyText = busyText ?: stringResource(R.string.state_checking),
-            )
+                // 底部两个动作**各占一半、平齐**（2026-11-24 决策一）：
+                // 左边是「换一种登录方式」，右边才是主操作。原先主按钮整宽、切换入口是一条
+                // 整宽文字按钮，视线会先落在「换一个」上；现在主操作在右、切换在左，且尺寸对等。
+                // 标签因此必须够短：`action_switch_to_*` 已从「改用密钥登录（免口令）」收敛成「改用密钥」。
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenPadding),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlineButton(
+                        text = secondaryText,
+                        onClick = onSecondary,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                    )
+                    PrimaryButton(
+                        text = primaryText,
+                        onClick = onStart,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        busy = busy,
+                        // 挂起态文案：授权登录说「正在打开授权页」，其余走通用短名
+                        busyText = busyText ?: stringResource(R.string.state_checking),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+            }
         }
-        Spacer(Modifier.height(12.dp))
     }
 }
 
@@ -658,182 +661,185 @@ fun KeyInputScreen(
     val isError = error != null
 
     Box(Modifier.fillMaxSize().background(Primer.BackgroundPrimary)) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            LoginTopBar(stringResource(R.string.login_access_key), onBack)
-
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = ScreenPadding),
-            ) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.note_paste_key),
-                    fontSize = 12.5.sp,
-                    color = Primer.TextTertiary,
-                    lineHeight = 19.sp,
-                )
-                Spacer(Modifier.height(18.dp))
-
-                // 输入卡：标签 + 显示/隐藏 + 输入区。出错时整张卡换危险描边与左侧细条 ——
-                // 只靠下方一行小字，用户很容易把这次失败读成「没反应」。
-                Box(Modifier.fillMaxWidth()) {
-                    SemanticCard(
-                        role = if (isError) TintRole.DANGER else null,
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+            LoginScaffold(stringResource(R.string.login_access_key), onBack) { pv ->
+                Column(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(pv)
+                            .padding(horizontal = ScreenPadding),
                     ) {
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 26.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            stringResource(R.string.note_paste_key),
+                            fontSize = 12.5.sp,
+                            color = Primer.TextTertiary,
+                            lineHeight = 19.sp,
+                        )
+                        Spacer(Modifier.height(18.dp))
+
+                        // 输入卡：标签 + 显示/隐藏 + 输入区。出错时整张卡换危险描边与左侧细条 ——
+                        // 只靠下方一行小字，用户很容易把这次失败读成「没反应」。
+                        Box(Modifier.fillMaxWidth()) {
+                            SemanticCard(
+                                role = if (isError) TintRole.DANGER else null,
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 26.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.label_access_key),
+                                        fontSize = 12.sp,
+                                        lineHeight = 18.sp,
+                                        color = Primer.TextTertiary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        if (visible) stringResource(R.string.action_hide) else stringResource(R.string.action_show),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        lineHeight = 18.sp,
+                                        color = Primer.AccentText,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable { visible = !visible }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Box(
+                                    Modifier.fillMaxWidth().heightIn(min = 28.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    BasicTextField(
+                                        value = token,
+                                        onValueChange = { token = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        enabled = !busy,
+                                        singleLine = true,
+                                        textStyle = TextStyle(fontSize = 13.5.sp, color = Primer.TextPrimary),
+                                        cursorBrush = SolidColor(Primer.Blue500),
+                                        visualTransformation = if (visible) {
+                                            VisualTransformation.None
+                                        } else {
+                                            PasswordVisualTransformation()
+                                        },
+                                        decorationBox = { inner ->
+                                            if (token.isEmpty()) {
+                                                Text(
+                                                    stringResource(R.string.hint_key_placeholder),
+                                                    fontSize = 13.5.sp,
+                                                    color = Primer.TextTertiary,
+                                                )
+                                            }
+                                            inner()
+                                        },
+                                    )
+                                }
+                            }
+                            if (isError) {
+                                Box(Modifier.matchParentSize().border(1.5.dp, Primer.Red500, CardShape))
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = isError,
+                            enter = revealEnter(),
+                            exit = revealExit(),
                         ) {
                             Text(
-                                stringResource(R.string.label_access_key),
+                                lastError,
                                 fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                                color = Primer.TextTertiary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                if (visible) stringResource(R.string.action_hide) else stringResource(R.string.action_show),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                lineHeight = 18.sp,
-                                color = Primer.AccentText,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { visible = !visible }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                color = Primer.DangerText,
+                                lineHeight = 17.sp,
+                                modifier = Modifier.padding(top = 12.dp),
                             )
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Box(
-                            Modifier.fillMaxWidth().heightIn(min = 28.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            BasicTextField(
-                                value = token,
-                                onValueChange = { token = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = !busy,
-                                singleLine = true,
-                                textStyle = TextStyle(fontSize = 13.5.sp, color = Primer.TextPrimary),
-                                cursorBrush = SolidColor(Primer.Blue500),
-                                visualTransformation = if (visible) {
-                                    VisualTransformation.None
-                                } else {
-                                    PasswordVisualTransformation()
-                                },
-                                decorationBox = { inner ->
-                                    if (token.isEmpty()) {
-                                        Text(
-                                            stringResource(R.string.hint_key_placeholder),
-                                            fontSize = 13.5.sp,
-                                            color = Primer.TextTertiary,
+                        Spacer(Modifier.height(18.dp))
+
+                        // 直接跳到「新建经典密钥」页并预填权限，省得用户自己找、自己勾
+                        val linkPress = rememberPressFeedback(pressedScale = 0.98f)
+                        SemanticCard(
+                            role = TintRole.ACCENT,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    scaleX = linkPress.scale.value
+                                    scaleY = linkPress.scale.value
+                                }
+                                .clickable(
+                                    interactionSource = linkPress.interaction,
+                                    indication = LocalIndication.current,
+                                ) {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(keyTokenCreateUrl())),
                                         )
                                     }
-                                    inner()
                                 },
-                            )
-                        }
-                    }
-                    if (isError) {
-                        Box(Modifier.matchParentSize().border(1.5.dp, Primer.Red500, CardShape))
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = isError,
-                    enter = revealEnter(),
-                    exit = revealExit(),
-                ) {
-                    Text(
-                        lastError,
-                        fontSize = 12.sp,
-                        color = Primer.DangerText,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                }
-                Spacer(Modifier.height(18.dp))
-
-                // 直接跳到「新建经典密钥」页并预填权限，省得用户自己找、自己勾
-                val linkPress = rememberPressFeedback(pressedScale = 0.98f)
-                SemanticCard(
-                    role = TintRole.ACCENT,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            scaleX = linkPress.scale.value
-                            scaleY = linkPress.scale.value
-                        }
-                        .clickable(
-                            interactionSource = linkPress.interaction,
-                            indication = LocalIndication.current,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                         ) {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(keyTokenCreateUrl())),
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    stringResource(R.string.action_generate_key_web),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    lineHeight = 18.sp,
+                                    color = Primer.AccentText,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    BranchbaseIcons.Filled.ChevronRight,
+                                    contentDescription = null,
+                                    tint = Primer.TextTertiary,
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
-                        },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.action_generate_key_web),
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            lineHeight = 18.sp,
-                            color = Primer.AccentText,
-                            modifier = Modifier.weight(1f),
+                        }
+                        Spacer(Modifier.height(18.dp))
+
+                        // 两种密钥各自要勾什么：中性细条（它不是某一步，是说明）
+                        SemanticCard(
+                            role = TintRole.NEUTRAL_SUBTLE,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(start = 17.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+                        ) {
+                            BulletLines(
+                                text = stringResource(R.string.login_key_scopes_bullets),
+                                fontSize = 11.5.sp,
+                                lineHeight = 19.sp,
+                                color = Primer.TextTertiary,
+                                gap = 8.dp,
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                    }
+
+                    Column(Modifier.padding(horizontal = ScreenPadding)) {
+                        PrimaryButton(
+                            text = stringResource(R.string.action_sign_in),
+                            onClick = { onSubmit(token) },
+                            enabled = token.isNotBlank(),
+                            busy = busy,
+                            busyText = stringResource(R.string.state_checking),
                         )
-                        Icon(
-                            BranchbaseIcons.Filled.ChevronRight,
-                            contentDescription = null,
-                            tint = Primer.TextTertiary,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        Spacer(Modifier.height(12.dp))
                     }
                 }
-                Spacer(Modifier.height(18.dp))
-
-                // 两种密钥各自要勾什么：中性细条（它不是某一步，是说明）
-                SemanticCard(
-                    role = TintRole.NEUTRAL_SUBTLE,
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 17.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-                ) {
-                    BulletLines(
-                        text = stringResource(R.string.login_key_scopes_bullets),
-                        fontSize = 11.5.sp,
-                        lineHeight = 19.sp,
-                        color = Primer.TextTertiary,
-                        gap = 8.dp,
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
-            }
-
-            Column(Modifier.padding(horizontal = ScreenPadding)) {
-                PrimaryButton(
-                    text = stringResource(R.string.action_sign_in),
-                    onClick = { onSubmit(token) },
-                    enabled = token.isNotBlank(),
-                    busy = busy,
-                    busyText = stringResource(R.string.state_checking),
-                )
-                Spacer(Modifier.height(12.dp))
             }
         }
 

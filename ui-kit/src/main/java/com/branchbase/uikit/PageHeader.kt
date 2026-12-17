@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -13,12 +16,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.theme.Primer
@@ -128,6 +139,79 @@ fun PageHeaderCards(
         }
     }
 }
+
+/**
+ * 页面壳：**内容铺满整块、顶栏浮在它上面**（顶栏背后不画任何底色）。
+ *
+ * ## 为什么要有它
+ *
+ * [PageHeaderCards] 自己只有一行小卡、不画底色；可页面把它排在 `Column` 的第一行时，内容区从它下沿
+ * 才开始 —— 滚动的卡在那一刀被硬切，顶栏那一截读成一条白带。这个壳把排版换成「内容铺满 + 顶栏最后画」：
+ * 内容滚起来从顶栏小卡底下穿过去，小卡之间露出正文。
+ *
+ * ## 三条约定
+ *
+ * 1. **容器自己不画底色**：页面底由宿主的根容器画（`Modifier.background(Primer.BackgroundPrimary)`），
+ *    再 `statusBarsPadding()` —— 状态栏那一截保持不透明，内容只穿顶栏、不穿状态栏。
+ * 2. **顶栏高度实测**：`onGloballyPositioned` 量出来再给内容（首帧为 0，量完同一帧重排，与
+ *    `ProfileRepositories` 同一套做法）。[content] 拿到的 `PaddingValues` 只有 `top`：列表拿它做
+ *    `contentPadding`（首条落在顶栏下面、滚起来穿过去），不滚的内容拿它 `padding`。
+ * 3. **固定条不滚**：顶栏下面还要常驻的控件（筛选 / 搜索 / 查找）由宿主放在内层 `Column` 里、
+ *    `Spacer(Modifier.height(pv.calculateTopPadding()))` 之后 —— 那样的页面内容不会穿顶栏。
+ *
+ * @param modifier 容器自身的 modifier（默认铺满）。**不许带画底的参数**（`PageHeaderTransparencyTest` 钉着）。
+ * @param content 页面内容；参数是顶栏让出的顶部留白。
+ * 其余参数原样转给 [PageHeaderCards]。
+ */
+@Composable
+fun PageHeaderScaffold(
+    title: String,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    onBack: (() -> Unit)? = null,
+    backLabel: String? = null,
+    subtitle: String? = null,
+    titleAccessory: @Composable () -> Unit = {},
+    backIcon: ImageVector = BranchbaseIcons.AutoMirrored.Filled.ArrowBack,
+    backEnabled: Boolean = true,
+    contentPadding: PaddingValues = PageHeaderPadding,
+    center: @Composable () -> Unit = {},
+    actions: @Composable () -> Unit = {},
+    onTitleWidth: (Int) -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    Box(modifier) {
+        var headerHeightPx by remember { mutableIntStateOf(0) }
+        val density = LocalDensity.current
+        // 内容先放、顶栏后放：同一个 Box 里后组合的兄弟画在上面。
+        content(PaddingValues(top = with(density) { headerHeightPx.toDp() }))
+        PageHeaderCards(
+            title = title,
+            onBack = onBack,
+            backLabel = backLabel,
+            modifier = Modifier.align(Alignment.TopCenter).onGloballyPositioned { headerHeightPx = it.size.height },
+            subtitle = subtitle,
+            titleAccessory = titleAccessory,
+            backIcon = backIcon,
+            backEnabled = backEnabled,
+            contentPadding = contentPadding,
+            center = center,
+            actions = actions,
+            onTitleWidth = onTitleWidth,
+        )
+    }
+}
+
+/**
+ * 在原有内边距之上再加一段顶部留白（顶栏让出的高度）；其余四边原样。
+ *
+ * 给已经有 `contentPadding` 的列表用：`contentPadding = 原有.plusTop(pv.calculateTopPadding())`。
+ */
+fun PaddingValues.plusTop(extra: Dp): PaddingValues = PaddingValues(
+    start = calculateStartPadding(LayoutDirection.Ltr),
+    top = calculateTopPadding() + extra,
+    end = calculateEndPadding(LayoutDirection.Ltr),
+    bottom = calculateBottomPadding(),
+)
 
 /** 顶栏默认外边距：左右 12dp / 上下 8dp（与仓库页 495 的 `RepoHeaderCards` 一致）。 */
 val PageHeaderPadding: PaddingValues = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)

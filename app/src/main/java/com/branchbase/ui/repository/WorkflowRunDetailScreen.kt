@@ -394,13 +394,13 @@ fun WorkflowRunDetailScreen(
                 }
             }
         },
-    ) {
+    ) { pv ->
         when {
-            loading -> DetailLoading()
+            loading -> Box(Modifier.fillMaxSize().padding(pv)) { DetailLoading() }
 
-            failed -> DetailErrorRetry { retryTick++ }
+            failed -> Box(Modifier.fillMaxSize().padding(pv)) { DetailErrorRetry { retryTick++ } }
 
-            else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
+            else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
                 run?.let { r ->
                     // 耗时只在头部这一项里读时钟：每秒变化的状态**不放在根组合**，
                     // 否则「运行中」的每一秒都会把整个页面（任务卡 / 产物 / 注解）重组一遍。

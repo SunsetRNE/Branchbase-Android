@@ -58,7 +58,8 @@ import com.branchbase.browse.BrowseKey
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
+import com.branchbase.uikit.plusTop
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.theme.Primer
 import com.branchbase.uikit.theme.selectionColor
@@ -182,157 +183,157 @@ fun IssueDetailContent(
         }
     }
 
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        IssueAppBar(
+        IssueScaffold(
             number = view.number,
             repoFullName = view.repoFullName,
             issueUrl = view.issueUrl,
             onBack = onBack,
-        )
+        ) { pv ->
+            val detail = view.detail
+            when {
+                view.loading && detail == null -> Box(Modifier.fillMaxSize().padding(pv)) { IssueLoading() }
+                detail == null -> Box(Modifier.fillMaxSize().padding(pv)) { IssueCenteredText(browseText(BrowseTextKey.ERROR_LOAD_FAILED)) }
+                else -> Column(Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = listBottomPadding).plusTop(pv.calculateTopPadding()),
+                    ) {
+                        item(key = "head") { IssueHead(detail) }
 
-        val detail = view.detail
-        when {
-            view.loading && detail == null -> IssueLoading()
-            detail == null -> IssueCenteredText(browseText(BrowseTextKey.ERROR_LOAD_FAILED))
-            else -> {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = listBottomPadding),
-                ) {
-                    item(key = "head") { IssueHead(detail) }
-
-                    // 主帖：与评论同构（网页版也是把正文作为时间线的第一张卡）
-                    item(key = "body") {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, Primer.Blue500.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
-                        ) {
-                            CommentHeader(
-                                author = detail.author,
-                                avatarUrl = detail.authorAvatar,
-                                // 主帖的徽章恒为「作者」：这里就是 issue 作者本人
-                                badgeKey = BrowseOwnedKey.BADGE_AUTHOR,
-                                isAuthor = true,
-                                createdAt = detail.createdAt,
-                                edited = false,
-                            ) {}
-                            if (detail.body.isNotBlank()) {
-                                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                                    val html = view.bodyHtml
-                                    if (html != null && richBody != null) {
-                                        richBody(html)
-                                    } else {
-                                        // 文案在组合期先取好：回调（onLinkClick / onCopyCode）不是 @Composable
-                                        val noBrowser = browseText(BrowseTextKey.ERROR_NO_BROWSER)
-                                        val codeCopied = browseText(BrowseOwnedKey.TOAST_CODE_COPIED)
-                                        MarkdownBody(
-                                            source = detail.body,
-                                            linkBase = view.linkBase,
-                                            onLinkClick = { openLink(context, it, noBrowser) },
-                                            onCopyCode = { copyToClipboard(context, it, codeCopied) },
-                                            onToggleTask = if (detail.author == view.viewer && actions != null) {
-                                                ({ task -> actions.toggleTask(null, task) })
-                                            } else {
-                                                null
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                            ReactionRow(
-                                reactions = detail.reactions,
-                                onToggle = actions?.let { a -> { content: String -> a.toggleReaction(null, content) } },
-                                emoji = ::emojiOf,
-                            )
-                        }
-                    }
-
-                    // 时间线筛选条
-                    item(key = "filter") {
-                        TimelineFilterRow(
-                            filter = filter,
-                            onChange = { filter = it },
-                            commentCount = comments.size,
-                            eventCount = entries.size - comments.size,
-                        )
-                    }
-
-                    if (hiddenCount > 0) {
-                        item(key = "older") {
-                            Box(
+                        // 主帖：与评论同构（网页版也是把正文作为时间线的第一张卡）
+                        item(key = "body") {
+                            Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .border(1.dp, Primer.Gray300, RoundedCornerShape(9.dp))
-                                    .clickable { showAllOlder = true }
-                                    .padding(vertical = 9.dp),
-                                contentAlignment = Alignment.Center,
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, Primer.Blue500.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
                             ) {
-                                Text(
-                                    browseText(BrowseOwnedKey.ACTION_SHOW_EARLIER, hiddenCount),
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Primer.Blue500,
+                                CommentHeader(
+                                    author = detail.author,
+                                    avatarUrl = detail.authorAvatar,
+                                    // 主帖的徽章恒为「作者」：这里就是 issue 作者本人
+                                    badgeKey = BrowseOwnedKey.BADGE_AUTHOR,
+                                    isAuthor = true,
+                                    createdAt = detail.createdAt,
+                                    edited = false,
+                                ) {}
+                                if (detail.body.isNotBlank()) {
+                                    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                                        val html = view.bodyHtml
+                                        if (html != null && richBody != null) {
+                                            richBody(html)
+                                        } else {
+                                            // 文案在组合期先取好：回调（onLinkClick / onCopyCode）不是 @Composable
+                                            val noBrowser = browseText(BrowseTextKey.ERROR_NO_BROWSER)
+                                            val codeCopied = browseText(BrowseOwnedKey.TOAST_CODE_COPIED)
+                                            MarkdownBody(
+                                                source = detail.body,
+                                                linkBase = view.linkBase,
+                                                onLinkClick = { openLink(context, it, noBrowser) },
+                                                onCopyCode = { copyToClipboard(context, it, codeCopied) },
+                                                onToggleTask = if (detail.author == view.viewer && actions != null) {
+                                                    ({ task -> actions.toggleTask(null, task) })
+                                                } else {
+                                                    null
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                ReactionRow(
+                                    reactions = detail.reactions,
+                                    onToggle = actions?.let { a -> { content: String -> a.toggleReaction(null, content) } },
+                                    emoji = ::emojiOf,
                                 )
                             }
                         }
-                    }
 
-                    itemsIndexed(visibleEntries, key = { _, e -> entryKey(e) }) { _, entry ->
-                        // 发评论 / 删评论 / 切筛选时，时间线整条滑入滑出，而不是瞬间重排
-                        Box(Modifier.animateItem()) {
-                            when (entry) {
-                                is TimelineEntry.Comment -> {
-                                    val expanded = expandedComments[entry.comment.id] == true
-                                    // 文案在组合期先取好：下面几个回调不是 @Composable
-                                    val noBrowser = browseText(BrowseTextKey.ERROR_NO_BROWSER)
-                                    val codeCopied = browseText(BrowseOwnedKey.TOAST_CODE_COPIED)
-                                    val commentLinkCopied = browseText(BrowseOwnedKey.TOAST_COMMENT_LINK_COPIED)
-                                    val markdownCopied = browseText(BrowseOwnedKey.TOAST_MARKDOWN_COPIED)
-                                    CommentCard(
-                                        comment = entry.comment,
-                                        linkBase = view.linkBase,
-                                        expanded = expanded,
-                                        onToggleExpand = { expandedComments[entry.comment.id] = !expanded },
-                                        onToggleReaction = actions?.let { a ->
-                                            { content: String -> a.toggleReaction(entry.comment, content) }
-                                        },
-                                        onCopyCode = { copyToClipboard(context, it, codeCopied) },
-                                        onLinkClick = { openLink(context, it, noBrowser) },
-                                        onCopyLink = {
-                                            copyToClipboard(
-                                                context,
-                                                "${view.issueUrl}#issuecomment-${entry.comment.id}",
-                                                commentLinkCopied,
-                                            )
-                                        },
-                                        onCopyMarkdown = {
-                                            copyToClipboard(context, entry.comment.body, markdownCopied)
-                                        },
-                                        onOpenBrowser = { openLink(context, view.issueUrl, noBrowser) },
-                                        canEdit = entry.comment.author == view.viewer,
-                                        onEdit = actions?.let { a -> { a.editComment(entry.comment) } },
-                                        onDelete = actions?.let { a -> { a.deleteComment(entry.comment) } },
-                                        onToggleTask = actions?.let { a ->
-                                            { task: MdBlock.Task -> a.toggleTask(entry.comment, task) }
-                                        },
-                                        linkBusy = view.reactionsBusy,
+                        // 时间线筛选条
+                        item(key = "filter") {
+                            TimelineFilterRow(
+                                filter = filter,
+                                onChange = { filter = it },
+                                commentCount = comments.size,
+                                eventCount = entries.size - comments.size,
+                            )
+                        }
+
+                        if (hiddenCount > 0) {
+                            item(key = "older") {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .border(1.dp, Primer.Gray300, RoundedCornerShape(9.dp))
+                                        .clickable { showAllOlder = true }
+                                        .padding(vertical = 9.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        browseText(BrowseOwnedKey.ACTION_SHOW_EARLIER, hiddenCount),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Primer.Blue500,
                                     )
                                 }
-                                is TimelineEntry.Event -> EventRow(entry)
+                            }
+                        }
+
+                        itemsIndexed(visibleEntries, key = { _, e -> entryKey(e) }) { _, entry ->
+                            // 发评论 / 删评论 / 切筛选时，时间线整条滑入滑出，而不是瞬间重排
+                            Box(Modifier.animateItem()) {
+                                when (entry) {
+                                    is TimelineEntry.Comment -> {
+                                        val expanded = expandedComments[entry.comment.id] == true
+                                        // 文案在组合期先取好：下面几个回调不是 @Composable
+                                        val noBrowser = browseText(BrowseTextKey.ERROR_NO_BROWSER)
+                                        val codeCopied = browseText(BrowseOwnedKey.TOAST_CODE_COPIED)
+                                        val commentLinkCopied = browseText(BrowseOwnedKey.TOAST_COMMENT_LINK_COPIED)
+                                        val markdownCopied = browseText(BrowseOwnedKey.TOAST_MARKDOWN_COPIED)
+                                        CommentCard(
+                                            comment = entry.comment,
+                                            linkBase = view.linkBase,
+                                            expanded = expanded,
+                                            onToggleExpand = { expandedComments[entry.comment.id] = !expanded },
+                                            onToggleReaction = actions?.let { a ->
+                                                { content: String -> a.toggleReaction(entry.comment, content) }
+                                            },
+                                            onCopyCode = { copyToClipboard(context, it, codeCopied) },
+                                            onLinkClick = { openLink(context, it, noBrowser) },
+                                            onCopyLink = {
+                                                copyToClipboard(
+                                                    context,
+                                                    "${view.issueUrl}#issuecomment-${entry.comment.id}",
+                                                    commentLinkCopied,
+                                                )
+                                            },
+                                            onCopyMarkdown = {
+                                                copyToClipboard(context, entry.comment.body, markdownCopied)
+                                            },
+                                            onOpenBrowser = { openLink(context, view.issueUrl, noBrowser) },
+                                            canEdit = entry.comment.author == view.viewer,
+                                            onEdit = actions?.let { a -> { a.editComment(entry.comment) } },
+                                            onDelete = actions?.let { a -> { a.deleteComment(entry.comment) } },
+                                            onToggleTask = actions?.let { a ->
+                                                { task: MdBlock.Task -> a.toggleTask(entry.comment, task) }
+                                            },
+                                            linkBusy = view.reactionsBusy,
+                                        )
+                                    }
+                                    is TimelineEntry.Event -> EventRow(entry)
+                                }
                             }
                         }
                     }
-                }
 
-                composer?.invoke()
+                    composer?.invoke()
+                }
             }
         }
     }
@@ -341,11 +342,12 @@ fun IssueDetailContent(
 // ───────────────────────────────── 顶部栏 ─────────────────────────────────
 
 @Composable
-private fun IssueAppBar(
+private fun IssueScaffold(
     number: Long,
     repoFullName: String,
     issueUrl: String,
     onBack: () -> Unit,
+    content: @Composable (PaddingValues) -> Unit,
 ) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
@@ -354,7 +356,7 @@ private fun IssueAppBar(
     val noBrowser = browseText(BrowseTextKey.ERROR_NO_BROWSER)
     val shareIssue = browseText(BrowseOwnedKey.ACTION_SHARE_ISSUE)
     // 统一顶栏：返回小卡 + 标题卡（`#号` + 仓库名做副标题）；复制链接与「更多」原样钉在右缘
-    PageHeaderCards(
+    PageHeaderScaffold(
         title = "#$number",
         onBack = onBack,
         backLabel = browseText(BrowseTextKey.ACTION_BACK),
@@ -403,6 +405,7 @@ private fun IssueAppBar(
                 }
             }
         },
+        content = content,
     )
 }
 

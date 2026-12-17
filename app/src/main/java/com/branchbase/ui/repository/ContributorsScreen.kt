@@ -1,6 +1,7 @@
 package com.branchbase.ui.repository
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,7 +35,7 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorStatus
 import com.branchbase.core.engineErrorText
 import com.branchbase.uikit.LocalizedText
-import com.branchbase.uikit.PageHeaderCards
+import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.cardSurface
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.uikit.resolve
@@ -120,10 +121,10 @@ internal fun ContributorsScreen(
         }
     }
 
-    Column(
+    Box(
         Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
     ) {
-        PageHeaderCards(
+        PageHeaderScaffold(
             title = stringResource(R.string.label_contributors),
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
@@ -141,21 +142,22 @@ internal fun ContributorsScreen(
                     )
                 }
             },
-        )
-        when {
-            loading -> ListLoading()
-            error != null -> ListError(error!!, onRetry = { tick++ })
-            contributors.isEmpty() -> ListEmpty(stringResource(R.string.state_no_contributors))
-            else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
-                items(contributors, key = { it.login }) { ContributorCardRow(it) }
-                item(key = "paging-footer") {
-                    ListPagingFooter(
-                        shown = contributors.size,
-                        hasMore = hasMore,
-                        loadingMore = loadingMore,
-                        error = pagingError,
-                        onLoadMore = { loadMore() },
-                    )
+        ) { pv ->
+            when {
+                loading -> Box(Modifier.fillMaxSize().padding(pv)) { ListLoading() }
+                error != null -> Box(Modifier.fillMaxSize().padding(pv)) { ListError(error!!, onRetry = { tick++ }) }
+                contributors.isEmpty() -> Box(Modifier.fillMaxSize().padding(pv)) { ListEmpty(stringResource(R.string.state_no_contributors)) }
+                else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
+                    items(contributors, key = { it.login }) { ContributorCardRow(it) }
+                    item(key = "paging-footer") {
+                        ListPagingFooter(
+                            shown = contributors.size,
+                            hasMore = hasMore,
+                            loadingMore = loadingMore,
+                            error = pagingError,
+                            onLoadMore = { loadMore() },
+                        )
+                    }
                 }
             }
         }

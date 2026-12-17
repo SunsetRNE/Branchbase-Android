@@ -196,7 +196,7 @@ class LocalEntryCreateTest {
         val repoPage = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
         assertTrue("入口按 Tab 门控（顶栏是跨 Tab 的）", repoPage.contains("if (page == RepoPage.Code)"))
         assertTrue("入口挂在顶栏上", repoPage.contains("CodeCreateEntryAction("))
-        val header = repoPage.substringAfter("private fun RepoHeaderCards(").substringBefore("\n}\n")
+        val header = repoPage.substringAfter("private fun RepoScaffold(").substringBefore("\n}\n")
         assertTrue("走顶栏的 actions 槽（钉右缘）", header.contains("actions = actions"))
     }
 

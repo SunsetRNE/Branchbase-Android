@@ -87,87 +87,90 @@ fun GithubWebLoginScreen(
         }
     }
 
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        DetailTopBar(title = stringResource(R.string.action_sign_in_web_session), onBack = onBack)
+        DetailScaffold(title = stringResource(R.string.action_sign_in_web_session), onBack = onBack) { pv ->
+            Column(Modifier.fillMaxSize().padding(pv)) {
 
-        Text(
-            text = stringResource(R.string.note_web_session_purpose),
-            fontSize = 12.sp,
-            color = Primer.TextTertiary,
-            lineHeight = 18.sp,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
+                Text(
+                    text = stringResource(R.string.note_web_session_purpose),
+                    fontSize = 12.sp,
+                    color = Primer.TextTertiary,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
 
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.allowFileAccess = false
-                        settings.allowContentAccess = false
-                        settings.cacheMode = WebSettings.LOAD_DEFAULT
-                        settings.userAgentString = WEB_USER_AGENT
-                        CookieManager.getInstance().setAcceptCookie(true)
-                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageFinished(view: WebView, url: String) {
-                                // 未登录时 user-login 是空串；登录后是登录名
-                                view.evaluateJavascript(
-                                    "(function(){var m=document.querySelector('meta[name=\"user-login\"]');return m?m.content:'';})()",
-                                ) { raw ->
-                                    val name = raw.orEmpty().trim().trim('"')
-                                    if (name.isNotEmpty()) {
-                                        login = name
-                                        if (!captured) {
-                                            captured = GithubWebSession.capture(ctx, host, name) != null
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            settings.cacheMode = WebSettings.LOAD_DEFAULT
+                            settings.userAgentString = WEB_USER_AGENT
+                            CookieManager.getInstance().setAcceptCookie(true)
+                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                            webViewClient = object : WebViewClient() {
+                                override fun onPageFinished(view: WebView, url: String) {
+                                    // 未登录时 user-login 是空串；登录后是登录名
+                                    view.evaluateJavascript(
+                                        "(function(){var m=document.querySelector('meta[name=\"user-login\"]');return m?m.content:'';})()",
+                                    ) { raw ->
+                                        val name = raw.orEmpty().trim().trim('"')
+                                        if (name.isNotEmpty()) {
+                                            login = name
+                                            if (!captured) {
+                                                captured = GithubWebSession.capture(ctx, host, name) != null
+                                            }
                                         }
                                     }
                                 }
                             }
+                            loadUrl("https://$host$repoPath")
+                            webView = this
                         }
-                        loadUrl("https://$host$repoPath")
-                        webView = this
-                    }
-                },
-            )
-        }
+                    },
+                )
+            }
 
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = if (login.isNotEmpty()) stringResource(R.string.state_signed_in_as, login) else stringResource(R.string.note_sign_in_below),
-                fontSize = 12.sp,
-                color = if (login.isNotEmpty()) Primer.Green500 else Primer.TextTertiary,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = stringResource(R.string.state_done),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (login.isNotEmpty()) Primer.OnEmphasis else Primer.TextTertiary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (login.isNotEmpty()) Primer.Green500 else Primer.Gray150)
-                    .iconTap(enabled = login.isNotEmpty()) {
-                        // 再抓一次：登录刚完成时页面可能还在跳转，onPageFinished 未必抓到
-                        GithubWebSession.capture(context, host, login)
-                        onLoggedIn(login)
-                    }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = if (login.isNotEmpty()) stringResource(R.string.state_signed_in_as, login) else stringResource(R.string.note_sign_in_below),
+                    fontSize = 12.sp,
+                    color = if (login.isNotEmpty()) Primer.Green500 else Primer.TextTertiary,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = stringResource(R.string.state_done),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (login.isNotEmpty()) Primer.OnEmphasis else Primer.TextTertiary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (login.isNotEmpty()) Primer.Green500 else Primer.Gray150)
+                        .iconTap(enabled = login.isNotEmpty()) {
+                            // 再抓一次：登录刚完成时页面可能还在跳转，onPageFinished 未必抓到
+                            GithubWebSession.capture(context, host, login)
+                            onLoggedIn(login)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+            }
         }
-        Spacer(Modifier.height(2.dp))
     }
 }
 

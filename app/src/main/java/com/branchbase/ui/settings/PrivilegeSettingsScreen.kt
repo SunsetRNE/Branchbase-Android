@@ -1,12 +1,14 @@
 package com.branchbase.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -37,7 +39,7 @@ import com.branchbase.core.root.tmpScanCommand
 import com.branchbase.downloader.DownloadPaths
 import com.branchbase.theme.Primer
 import com.branchbase.ui.log.Logger
-import com.branchbase.ui.profile.SubPageHeader
+import com.branchbase.ui.profile.SubPageScaffold
 import com.branchbase.ui.update.SilentInstallRow
 import com.branchbase.uikit.icons.BranchbaseIcons
 import kotlinx.coroutines.launch
@@ -82,91 +84,91 @@ fun PrivilegeSettingsScreen(
     var junk by remember { mutableStateOf(emptyList<TmpJunk>()) }
     var confirmClean by remember { mutableStateOf(false) }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        SubPageHeader(stringResource(R.string.nav_settings_privilege), onBack)
-
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            SettingsSection {
-                SwitchRow(
-                    icon = BranchbaseIcons.Filled.Terminal,
-                    name = stringResource(R.string.label_root),
-                    checked = enabled,
-                    // 胶囊报的是**授权状态**，不是开关：开关开着也可能「未检测到 / 未授权」
-                    statusChip = {
-                        StatusChip(
-                            text = stringResource(
-                                when (rootState) {
-                                    RootAccess.State.NOT_DETECTED -> R.string.state_root_not_detected
-                                    RootAccess.State.DETECTED -> R.string.state_root_not_granted
-                                    RootAccess.State.GRANTED -> R.string.state_root_granted
+        SubPageScaffold(stringResource(R.string.nav_settings_privilege), onBack) { pv ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv)) {
+                SettingsSection {
+                    SwitchRow(
+                        icon = BranchbaseIcons.Filled.Terminal,
+                        name = stringResource(R.string.label_root),
+                        checked = enabled,
+                        // 胶囊报的是**授权状态**，不是开关：开关开着也可能「未检测到 / 未授权」
+                        statusChip = {
+                            StatusChip(
+                                text = stringResource(
+                                    when (rootState) {
+                                        RootAccess.State.NOT_DETECTED -> R.string.state_root_not_detected
+                                        RootAccess.State.DETECTED -> R.string.state_root_not_granted
+                                        RootAccess.State.GRANTED -> R.string.state_root_granted
+                                    },
+                                ),
+                                tone = when (rootState) {
+                                    RootAccess.State.NOT_DETECTED -> StatusTone.MUTE
+                                    RootAccess.State.DETECTED -> StatusTone.WARN
+                                    RootAccess.State.GRANTED -> StatusTone.OK
                                 },
-                            ),
-                            tone = when (rootState) {
-                                RootAccess.State.NOT_DETECTED -> StatusTone.MUTE
-                                RootAccess.State.DETECTED -> StatusTone.WARN
-                                RootAccess.State.GRANTED -> StatusTone.OK
+                            )
+                        },
+                        onCheckedChange = { RootAccess.setEnabled(context, it) },
+                        divider = false,
+                    )
+
+                    if (enabled && rootState != RootAccess.State.NOT_DETECTED) {
+                        if (rootState == RootAccess.State.DETECTED) {
+                            DisabledNavRow(
+                                icon = BranchbaseIcons.Filled.Key,
+                                name = stringResource(R.string.label_root_grant),
+                                reason = stringResource(R.string.note_root_not_granted),
+                                fixLabel = stringResource(R.string.action_grant),
+                                onFix = { scope.launch { RootAccess.requestGrant(context) } },
+                            )
+                        }
+                        // 危险行（删的是本地文件，规范 §7.1）：点一下只**扫描**，确认框里列出后再删
+                        DangerRow(
+                            icon = BranchbaseIcons.Filled.Delete,
+                            name = stringResource(R.string.action_clean_tmp),
+                            hint = when (clean) {
+                                CleanState.IDLE -> stringResource(R.string.action_scan)
+                                CleanState.SCANNING -> "…"
+                                CleanState.NOTHING -> stringResource(R.string.state_tmp_nothing)
+                                CleanState.DONE -> stringResource(R.string.state_storage_cleared)
+                                CleanState.DENIED -> stringResource(R.string.state_root_not_granted)
+                            },
+                            onClick = {
+                                scope.launch {
+                                    clean = CleanState.SCANNING
+                                    // 没授权就先申请（用户刚点了这一行，弹框是这次操作的直接结果）
+                                    if (rootState != RootAccess.State.GRANTED && !RootAccess.requestGrant(context)) {
+                                        clean = CleanState.DENIED
+                                        return@launch
+                                    }
+                                    val result = RootAccess.exec(tmpScanCommand())
+                                    if (!result.ok) {
+                                        // 多半是授权被吊销：回到「未授权」，让「授权」那一行出现
+                                        RootAccess.markRevoked(context)
+                                        clean = CleanState.DENIED
+                                        return@launch
+                                    }
+                                    junk = parseTmpScan(result.output)
+                                    if (junk.isEmpty()) clean = CleanState.NOTHING else confirmClean = true
+                                }
                             },
                         )
-                    },
-                    onCheckedChange = { RootAccess.setEnabled(context, it) },
-                    divider = false,
-                )
-
-                if (enabled && rootState != RootAccess.State.NOT_DETECTED) {
-                    if (rootState == RootAccess.State.DETECTED) {
-                        DisabledNavRow(
-                            icon = BranchbaseIcons.Filled.Key,
-                            name = stringResource(R.string.label_root_grant),
-                            reason = stringResource(R.string.note_root_not_granted),
-                            fixLabel = stringResource(R.string.action_grant),
-                            onFix = { scope.launch { RootAccess.requestGrant(context) } },
-                        )
                     }
-                    // 危险行（删的是本地文件，规范 §7.1）：点一下只**扫描**，确认框里列出后再删
-                    DangerRow(
-                        icon = BranchbaseIcons.Filled.Delete,
-                        name = stringResource(R.string.action_clean_tmp),
-                        hint = when (clean) {
-                            CleanState.IDLE -> stringResource(R.string.action_scan)
-                            CleanState.SCANNING -> "…"
-                            CleanState.NOTHING -> stringResource(R.string.state_tmp_nothing)
-                            CleanState.DONE -> stringResource(R.string.state_storage_cleared)
-                            CleanState.DENIED -> stringResource(R.string.state_root_not_granted)
-                        },
-                        onClick = {
-                            scope.launch {
-                                clean = CleanState.SCANNING
-                                // 没授权就先申请（用户刚点了这一行，弹框是这次操作的直接结果）
-                                if (rootState != RootAccess.State.GRANTED && !RootAccess.requestGrant(context)) {
-                                    clean = CleanState.DENIED
-                                    return@launch
-                                }
-                                val result = RootAccess.exec(tmpScanCommand())
-                                if (!result.ok) {
-                                    // 多半是授权被吊销：回到「未授权」，让「授权」那一行出现
-                                    RootAccess.markRevoked(context)
-                                    clean = CleanState.DENIED
-                                    return@launch
-                                }
-                                junk = parseTmpScan(result.output)
-                                if (junk.isEmpty()) clean = CleanState.NOTHING else confirmClean = true
-                            }
-                        },
-                    )
                 }
-            }
 
-            SettingsSection(stringResource(R.string.label_adb_framework)) {
-                SilentInstallRow(onOpenUpdate = onOpenUpdate, divider = false)
-            }
+                SettingsSection(stringResource(R.string.label_adb_framework)) {
+                    SilentInstallRow(onOpenUpdate = onOpenUpdate, divider = false)
+                }
 
-            Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
+            }
         }
     }
 

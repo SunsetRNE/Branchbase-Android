@@ -95,81 +95,84 @@ fun ScopeGateScreen(
     var entered by remember { mutableStateOf(!MotionRuntime.animates) }
     LaunchedEffect(Unit) { entered = true }
 
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        LoginTopBar(stringResource(R.string.login_scope_gate_title), onBack)
+        LoginScaffold(stringResource(R.string.login_scope_gate_title), onBack) { pv ->
+            Column(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(pv)
+                        .padding(horizontal = ScopeHorizontalPadding),
+                ) {
+                    SemanticCard(
+                        role = TintRole.DANGER,
+                        modifier = Modifier.scopeBlockEnter(0, entered),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                    ) {
+                        Text(
+                            pluralStringResource(R.plurals.login_scope_missing_required, missing, missing),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Primer.TextPrimary,
+                        )
+                    }
+                    Spacer(Modifier.height(ScopeBlockGap))
+                    SemanticCard(
+                        role = null,
+                        modifier = Modifier.scopeBlockEnter(1, entered),
+                        contentPadding = PaddingValues(18.dp),
+                    ) {
+                        ScopeList { check.states[it] }
+                    }
+                    Spacer(Modifier.height(ScopeBlockGap))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Primer.Gray200)
+                            .scopeBlockEnter(2, entered),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        stringResource(R.string.login_scope_continue_note),
+                        fontSize = 11.5.sp,
+                        color = Primer.TextTertiary,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.scopeBlockEnter(3, entered),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
 
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = ScopeHorizontalPadding),
-        ) {
-            SemanticCard(
-                role = TintRole.DANGER,
-                modifier = Modifier.scopeBlockEnter(0, entered),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-            ) {
-                Text(
-                    pluralStringResource(R.plurals.login_scope_missing_required, missing, missing),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Primer.TextPrimary,
-                )
+                // 两个出口各占一半、平齐（与介绍页 / 设备码页同一套底部动作条）：主操作在右。
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = ScopeHorizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlineButton(
+                        text = stringResource(R.string.action_continue_anyway),
+                        onClick = onContinue,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                    )
+                    PrimaryButton(
+                        text = primary,
+                        onClick = onReauthorize,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
             }
-            Spacer(Modifier.height(ScopeBlockGap))
-            SemanticCard(
-                role = null,
-                modifier = Modifier.scopeBlockEnter(1, entered),
-                contentPadding = PaddingValues(18.dp),
-            ) {
-                ScopeList { check.states[it] }
-            }
-            Spacer(Modifier.height(ScopeBlockGap))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(Primer.Gray200)
-                    .scopeBlockEnter(2, entered),
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                stringResource(R.string.login_scope_continue_note),
-                fontSize = 11.5.sp,
-                color = Primer.TextTertiary,
-                lineHeight = 17.sp,
-                modifier = Modifier.scopeBlockEnter(3, entered),
-            )
-            Spacer(Modifier.height(16.dp))
         }
-
-        // 两个出口各占一半、平齐（与介绍页 / 设备码页同一套底部动作条）：主操作在右。
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = ScopeHorizontalPadding),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlineButton(
-                text = stringResource(R.string.action_continue_anyway),
-                onClick = onContinue,
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 10.dp),
-            )
-            PrimaryButton(
-                text = primary,
-                onClick = onReauthorize,
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 10.dp),
-            )
-        }
-        Spacer(Modifier.height(12.dp))
     }
 }
 
@@ -225,50 +228,53 @@ fun AccountScopesScreen(
     var entered by remember { mutableStateOf(!MotionRuntime.animates) }
     LaunchedEffect(Unit) { entered = true }
 
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        LoginTopBar(stringResource(R.string.login_scopes_title), onBack)
+        LoginScaffold(stringResource(R.string.login_scopes_title), onBack) { pv ->
+            Column(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(pv)
+                        .padding(horizontal = ScopeHorizontalPadding),
+                ) {
+                    SemanticCard(
+                        role = role,
+                        modifier = Modifier.scopeBlockEnter(0, entered),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                    ) {
+                        Text(
+                            title,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Primer.TextPrimary,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(status, fontSize = 11.5.sp, color = Primer.TextTertiary, lineHeight = 17.sp)
+                    }
+                    Spacer(Modifier.height(ScopeBlockGap))
+                    SemanticCard(
+                        role = null,
+                        modifier = Modifier.scopeBlockEnter(1, entered),
+                        contentPadding = PaddingValues(18.dp),
+                    ) {
+                        ScopeList { check.states[it] }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
 
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = ScopeHorizontalPadding),
-        ) {
-            SemanticCard(
-                role = role,
-                modifier = Modifier.scopeBlockEnter(0, entered),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-            ) {
-                Text(
-                    title,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Primer.TextPrimary,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(status, fontSize = 11.5.sp, color = Primer.TextTertiary, lineHeight = 17.sp)
+                Column(Modifier.padding(horizontal = ScopeHorizontalPadding)) {
+                    OutlineButton(text = action, onClick = onReauthorize)
+                    Spacer(Modifier.height(12.dp))
+                }
             }
-            Spacer(Modifier.height(ScopeBlockGap))
-            SemanticCard(
-                role = null,
-                modifier = Modifier.scopeBlockEnter(1, entered),
-                contentPadding = PaddingValues(18.dp),
-            ) {
-                ScopeList { check.states[it] }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-
-        Column(Modifier.padding(horizontal = ScopeHorizontalPadding)) {
-            OutlineButton(text = action, onClick = onReauthorize)
-            Spacer(Modifier.height(12.dp))
         }
     }
 }

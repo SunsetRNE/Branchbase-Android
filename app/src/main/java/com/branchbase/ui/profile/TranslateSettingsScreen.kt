@@ -493,7 +493,7 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
         scope.launch { stats = translator.stats() }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Primer.BackgroundPrimary)
@@ -501,367 +501,365 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
             .navigationBarsPadding(),
     ) {
         // 页头右侧的「!」：本轮决策四。徽标本身 18dp，命中区 40dp（iconTap 不放大触控区，
-        // 所以外层盒要自己给够尺寸），点击打开说明弹窗。
-        SubPageHeader(stringResource(R.string.translate_title), onBack) {
-            NotesBadge { notesOpen = true }
-        }
+        // 所以外层盒要自己给够尺寸），点击打开说明弹窗。顶栏浮在内容之上、背后不画底色。
+        SubPageScaffold(stringResource(R.string.translate_title), onBack, trailing = { NotesBadge { notesOpen = true } }) { pv ->
+            // 压密只作用于本页（决策二）：`CompositionLocalProvider` 的作用域就是这棵子树，
+            // 主题页 / 通知页等拿到的仍是默认 Comfort。`SettingsSpecTest` 按文件钉住这一点。
+            CompositionLocalProvider(LocalSettingsDensity provides SettingsDensity.Compact) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv)) {
 
-        // 压密只作用于本页（决策二）：`CompositionLocalProvider` 的作用域就是这棵子树，
-        // 主题页 / 通知页等拿到的仍是默认 Comfort。`SettingsSpecTest` 按文件钉住这一点。
-        CompositionLocalProvider(LocalSettingsDensity provides SettingsDensity.Compact) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-
-                // ── ① 总开关（也是页面上唯一的开启入口：关掉后页面不留控件） ──
-                // 单独一张卡、不带组名：页头已经写着「沉浸式翻译」，再标一个「翻译」只会重复（§3.2）。
-                SettingsSection {
-                    SwitchRow(
-                        icon = BranchbaseIcons.Filled.AutoAwesome,
-                        tint = TintRole.ACCENT,
-                        name = stringResource(R.string.translate_auto_toggle),
-                        // 行内只留「关了会发生什么」（副作用，§6.2 允许）；为什么会这样、悬浮球怎么用，
-                        // 都在「!」弹窗里 —— 原先这行 77 字说明要占 4 行，是整页最高的一行。
-                        sub = stringResource(R.string.translate_auto_toggle_desc),
-                        checked = config.enabled,
-                        onCheckedChange = {
-                            config = config.copy(enabled = it)
-                            TranslateSettings.setEnabled(context, it)
-                        },
-                        divider = false,
-                    )
-                }
-
-                // ── ② 翻译服务：导航行（当前值 + ›）→ 单选弹窗；外部模型的凭据块跟在同一张卡里 ──
-                SettingsSection {
-                    NavRow(
-                        icon = BranchbaseIcons.Filled.CloudDone,
-                        tint = TintRole.ACCENT,
-                        name = stringResource(R.string.translate_service_section),
-                        value = labelOf(serviceOptions, selectedBackend?.code),
-                        onClick = { servicePickerOpen = true },
-                        divider = false,
-                    )
-
-                    // 外部模型的凭据块：只在选中时出现，且**默认可折叠**（决策二）。
-                    // 折叠态只用一行 ActionRow 报「已配置 / 未配置 Key」；展开态才铺表单。
-                    if (selectedBackend?.requiresKey == true) {
-                        ActionRow(
-                            icon = BranchbaseIcons.Filled.Key,
-                            name = stringResource(R.string.translate_credentials_toggle),
-                            sub = if (keyDraft.isNotBlank()) {
-                                stringResource(R.string.translate_credentials_configured)
-                            } else {
-                                stringResource(R.string.translate_credentials_missing)
+                    // ── ① 总开关（也是页面上唯一的开启入口：关掉后页面不留控件） ──
+                    // 单独一张卡、不带组名：页头已经写着「沉浸式翻译」，再标一个「翻译」只会重复（§3.2）。
+                    SettingsSection {
+                        SwitchRow(
+                            icon = BranchbaseIcons.Filled.AutoAwesome,
+                            tint = TintRole.ACCENT,
+                            name = stringResource(R.string.translate_auto_toggle),
+                            // 行内只留「关了会发生什么」（副作用，§6.2 允许）；为什么会这样、悬浮球怎么用，
+                            // 都在「!」弹窗里 —— 原先这行 77 字说明要占 4 行，是整页最高的一行。
+                            sub = stringResource(R.string.translate_auto_toggle_desc),
+                            checked = config.enabled,
+                            onCheckedChange = {
+                                config = config.copy(enabled = it)
+                                TranslateSettings.setEnabled(context, it)
                             },
-                            hint = if (credentialsExpanded) {
-                                stringResource(R.string.action_collapse)
-                            } else {
-                                stringResource(R.string.action_expand)
-                            },
-                            onClick = { credentialsExpanded = !credentialsExpanded },
+                            divider = false,
                         )
-                        // 展开 / 收起都是弹簧（决策四）：展开的过冲读出「弹出来」，
-                        // 收起用无过冲阻尼，避免卡片底边抖一下再落位。
-                        AnimatedVisibility(
-                            visible = credentialsExpanded,
-                            enter = expandVertically(
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMediumLow,
-                                ),
-                                expandFrom = Alignment.Top,
-                            ) + fadeIn(tween(140)),
-                            exit = shrinkVertically(
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMediumLow,
-                                ),
-                                shrinkTowards = Alignment.Top,
-                            ) + fadeOut(tween(110)),
-                        ) {
-                            // 决策三：块内再压一档 —— 输入框改成「框内两行」（标签 10sp + 值 13sp，
-                            // 框高 ≥46dp），省掉独立标签行；块内边距 10/8，按钮与说明各收一号。
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                // 协议行（2026-11 第八轮）：方言决定「路径 + 鉴权头 + 响应体」三件事，
-                                // 所以排在四个字段的最前面 —— 先定怎么说，再填地址与 Key。
-                                ProtocolField(
-                                    label = stringResource(R.string.translate_protocol_label),
-                                    value = stringResource(protocolDraft.labelRes),
-                                    hint = stringResource(R.string.translate_protocol_choose),
-                                    onClick = { protocolPickerOpen = true },
-                                )
-                                // 地址行（1.4.54 通用化）：协议只管「怎么说」，对谁说在这里。
-                                // 标签行右侧是「官方地址」徽章 —— 点开是当前协议的已知地址列表，
-                                // 选完写进下面的输入框；输入框本身仍可自由编辑（中转 / 自建）。
-                                CompactField(
-                                    label = stringResource(R.string.translate_base_url_label),
-                                    value = baseUrlDraft,
-                                    placeholder = protocolDraft.officialBaseUrl,
-                                    mono = true,
-                                    onValueChange = { baseUrlDraft = it },
-                                    headerAction = {
-                                        AddressListBadge { addressPickerOpen = true }
-                                    },
-                                )
-                                CompactField(
-                                    label = "API Key",
-                                    value = keyDraft,
-                                    placeholder = stringResource(R.string.translate_key_placeholder),
-                                    mono = true,
-                                    visualTransformation = if (keyVisible) {
-                                        VisualTransformation.None
-                                    } else {
-                                        PasswordVisualTransformation()
-                                    },
-                                    onValueChange = { keyDraft = it },
-                                    trailingContent = {
-                                        Text(
-                                            if (keyVisible) stringResource(R.string.action_hide) else stringResource(R.string.action_show),
-                                            fontSize = 11.sp,
-                                            // 固定 16sp 行高：不加这一行，11sp + 默认行盒会比输入行高 2dp，
-                                            // 把 API Key 框撑到 30dp，与另外两个 28dp 的框对不齐
-                                            lineHeight = 16.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Primer.Blue500,
-                                            modifier = Modifier
-                                                .clickable { keyVisible = !keyVisible }
-                                                .padding(horizontal = 2.dp),
-                                        )
-                                    },
-                                )
-                                // 模型行：标签行右侧「获取模型列表」，框内右侧绿色「当前」徽标。
-                                // activeModel = 正在打的字或已填的值（打字过程中徽标不闪）
-                                val activeModel = typingTarget ?: modelDraft.trim()
-                                CompactField(
-                                    label = stringResource(R.string.translate_model_label),
-                                    value = modelDraft,
-                                    placeholder = protocolDraft.defaultModelFor(baseUrlDraft),
-                                    mono = true,
-                                    onValueChange = { modelDraft = it },
-                                    headerAction = {
-                                        ModelListBadge(loading = fetchingModels) { fetchModels() }
-                                    },
-                                    trailingContent = if (activeModel.isNotBlank()) {
-                                        { ModelCurrentBadge() }
-                                    } else {
-                                        null
-                                    },
-                                )
-                                modelError?.let { error ->
-                                    Text(
-                                        error.resolve(),
-                                        fontSize = 11.sp,
-                                        lineHeight = 15.sp,
-                                        color = Primer.DangerText,
-                                        modifier = Modifier.padding(bottom = 6.dp),
-                                    )
-                                }
-                                // 候选芯片：本机保存的列表优先；还没探测过时回落到**当前协议**的已知候选。
-                                // 横向滚动：网关可能返回几十个模型；选中蓝底、未选中白底。
-                                // 协议没给候选（OpenAI / Anthropic / Gemini 的模型名变化快，不臆造）
-                                // 且没探测过时，整行不出现 —— 空行比一排假候选诚实。
-                                val chips = localModels.ifEmpty { protocolDraft.suggestionsFor(baseUrlDraft) }
-                                if (chips.isNotEmpty()) {
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(bottom = 6.dp)
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        chips.forEach { model ->
-                                            SelectableModelChip(
-                                                text = model,
-                                                // 打字过程中按目标高亮：整段输入动画读起来是「这一项正在被选中」
-                                                selected = model == activeModel,
-                                                onClick = { typingTarget = model },
-                                            )
-                                        }
-                                    }
-                                }
-                                // ── 思维深度（1.4.55）：与「翻译能不能用」无关，单独占一行 ──
-                                // 单独拆出来的原因：它只影响质量与延迟，且**要花 token**；
-                                // 不该和「地址 / Key / 模型」这些「不填就用不了」的字段混在一起。
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 2.dp, bottom = 6.dp)
-                                        .height(1.dp)
-                                        .background(Primer.Gray200),
-                                )
-                                ProtocolField(
-                                    label = stringResource(R.string.translate_thinking_label),
-                                    value = stringResource(thinkingDraft.labelRes),
-                                    hint = stringResource(R.string.translate_thinking_choose),
-                                    onClick = { thinkingPickerOpen = true },
-                                    headerAction = {
-                                        // 与「获取模型列表」同款徽章：真实翻一句（消耗极少 token）
-                                        ModelListBadge(
-                                            loading = testingTranslation,
-                                            textRes = R.string.translate_thinking_probe,
-                                            loadingTextRes = R.string.translate_thinking_probing,
-                                        ) { probeTranslation() }
-                                    },
-                                )
-                                // 自定义值的判定（纯函数）：既驱动标签行徽章，也驱动保存前的拦截
-                                val customIssue = TranslateThinking.checkCustom(thinkingCustomDraft, protocolDraft)
-                                if (thinkingDraft == TranslateThinking.CUSTOM) {
-                                    CompactField(
-                                        label = stringResource(R.string.translate_thinking_custom_field),
-                                        value = thinkingCustomDraft,
-                                        placeholder = stringResource(R.string.translate_thinking_custom_placeholder),
-                                        mono = true,
-                                        onValueChange = { thinkingCustomDraft = it },
-                                        headerAction = {
-                                            // 只靠小字不可靠：先给一枚带色的状态徽章（将生效 / 等同关闭 / 可能被拒）
-                                            StatusBadge(
-                                                text = stringResource(customIssue.badgeRes),
-                                                tone = customIssue.tone,
-                                            )
-                                        },
-                                    )
-                                    Text(
-                                        stringResource(customIssue.messageRes),
-                                        fontSize = 10.sp,
-                                        lineHeight = 14.sp,
-                                        color = when (customIssue.tone) {
-                                            BadgeTone.OK -> Primer.SuccessTextStrong
-                                            BadgeTone.OFF -> Primer.TextTertiary
-                                            BadgeTone.RISKY -> Primer.DangerText
-                                        },
-                                        modifier = Modifier.padding(bottom = 2.dp),
-                                    )
-                                }
-                                // 「推荐最低档」只对**选档位**有意义；选了自定义就不该再拿推荐挤一行
-                                if (thinkingDraft != TranslateThinking.CUSTOM || thinkingSupported == false) {
-                                    Text(
-                                        if (thinkingSupported == false) {
-                                            stringResource(R.string.translate_thinking_unsupported)
-                                        } else {
-                                            stringResource(R.string.translate_thinking_hint)
-                                        },
-                                        fontSize = 10.sp,
-                                        lineHeight = 14.sp,
-                                        color = if (thinkingSupported == false) Primer.DangerText else Primer.TextTertiary,
-                                    )
-                                }
-                                translationOutcome?.let { outcome ->
-                                    Box(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                                        TestResultText(outcome)
-                                    }
-                                }
-                                Text(
-                                    stringResource(R.string.translate_thinking_cost),
-                                    fontSize = 10.sp,
-                                    lineHeight = 14.sp,
-                                    color = Primer.TextTertiary,
-                                )
-
-                                // 保存与测试拆开：保存只写配置；测试只探端点响应（不翻译、不耗 token）。
-                                Row(
-                                    Modifier.fillMaxWidth().padding(top = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    ActionPill(text = stringResource(R.string.action_save), enabled = true) {
-                                        requestSave()
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    ActionPill(
-                                        text = if (testingResponse) {
-                                            stringResource(R.string.translate_testing)
-                                        } else {
-                                            stringResource(R.string.translate_probe_response)
-                                        },
-                                        enabled = !testingResponse,
-                                        secondary = true,
-                                    ) {
-                                        probeResponse()
-                                    }
-                                }
-                                probeOutcome?.let { outcome ->
-                                    Box(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                                        TestResultText(outcome)
-                                    }
-                                }
-                                // 隐私说明压成一行：Key 的归属与「不外泄」是必须留在表面的信息（§6.2）；
-                                // OpenAI 兼容 / 可接中转属于「怎么用」，在「!」弹窗里。
-                                Text(
-                                    stringResource(R.string.translate_key_note),
-                                    fontSize = 10.sp,
-                                    color = Primer.TextTertiary,
-                                    lineHeight = 14.sp,
-                                )
-                            }
-                        }
                     }
 
-                    // 本地后端的模型管理块（B3 第二刀）：由 flavor 源集给 `configBlock`
-                    // （`app/src/onnx/`；标准版为 null —— 能力缺席不留痕）。
-                    selectedBackend?.configBlock?.invoke()
+                    // ── ② 翻译服务：导航行（当前值 + ›）→ 单选弹窗；外部模型的凭据块跟在同一张卡里 ──
+                    SettingsSection {
+                        NavRow(
+                            icon = BranchbaseIcons.Filled.CloudDone,
+                            tint = TintRole.ACCENT,
+                            name = stringResource(R.string.translate_service_section),
+                            value = labelOf(serviceOptions, selectedBackend?.code),
+                            onClick = { servicePickerOpen = true },
+                            divider = false,
+                        )
+
+                        // 外部模型的凭据块：只在选中时出现，且**默认可折叠**（决策二）。
+                        // 折叠态只用一行 ActionRow 报「已配置 / 未配置 Key」；展开态才铺表单。
+                        if (selectedBackend?.requiresKey == true) {
+                            ActionRow(
+                                icon = BranchbaseIcons.Filled.Key,
+                                name = stringResource(R.string.translate_credentials_toggle),
+                                sub = if (keyDraft.isNotBlank()) {
+                                    stringResource(R.string.translate_credentials_configured)
+                                } else {
+                                    stringResource(R.string.translate_credentials_missing)
+                                },
+                                hint = if (credentialsExpanded) {
+                                    stringResource(R.string.action_collapse)
+                                } else {
+                                    stringResource(R.string.action_expand)
+                                },
+                                onClick = { credentialsExpanded = !credentialsExpanded },
+                            )
+                            // 展开 / 收起都是弹簧（决策四）：展开的过冲读出「弹出来」，
+                            // 收起用无过冲阻尼，避免卡片底边抖一下再落位。
+                            AnimatedVisibility(
+                                visible = credentialsExpanded,
+                                enter = expandVertically(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                    expandFrom = Alignment.Top,
+                                ) + fadeIn(tween(140)),
+                                exit = shrinkVertically(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                    shrinkTowards = Alignment.Top,
+                                ) + fadeOut(tween(110)),
+                            ) {
+                                // 决策三：块内再压一档 —— 输入框改成「框内两行」（标签 10sp + 值 13sp，
+                                // 框高 ≥46dp），省掉独立标签行；块内边距 10/8，按钮与说明各收一号。
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                    // 协议行（2026-11 第八轮）：方言决定「路径 + 鉴权头 + 响应体」三件事，
+                                    // 所以排在四个字段的最前面 —— 先定怎么说，再填地址与 Key。
+                                    ProtocolField(
+                                        label = stringResource(R.string.translate_protocol_label),
+                                        value = stringResource(protocolDraft.labelRes),
+                                        hint = stringResource(R.string.translate_protocol_choose),
+                                        onClick = { protocolPickerOpen = true },
+                                    )
+                                    // 地址行（1.4.54 通用化）：协议只管「怎么说」，对谁说在这里。
+                                    // 标签行右侧是「官方地址」徽章 —— 点开是当前协议的已知地址列表，
+                                    // 选完写进下面的输入框；输入框本身仍可自由编辑（中转 / 自建）。
+                                    CompactField(
+                                        label = stringResource(R.string.translate_base_url_label),
+                                        value = baseUrlDraft,
+                                        placeholder = protocolDraft.officialBaseUrl,
+                                        mono = true,
+                                        onValueChange = { baseUrlDraft = it },
+                                        headerAction = {
+                                            AddressListBadge { addressPickerOpen = true }
+                                        },
+                                    )
+                                    CompactField(
+                                        label = "API Key",
+                                        value = keyDraft,
+                                        placeholder = stringResource(R.string.translate_key_placeholder),
+                                        mono = true,
+                                        visualTransformation = if (keyVisible) {
+                                            VisualTransformation.None
+                                        } else {
+                                            PasswordVisualTransformation()
+                                        },
+                                        onValueChange = { keyDraft = it },
+                                        trailingContent = {
+                                            Text(
+                                                if (keyVisible) stringResource(R.string.action_hide) else stringResource(R.string.action_show),
+                                                fontSize = 11.sp,
+                                                // 固定 16sp 行高：不加这一行，11sp + 默认行盒会比输入行高 2dp，
+                                                // 把 API Key 框撑到 30dp，与另外两个 28dp 的框对不齐
+                                                lineHeight = 16.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Primer.Blue500,
+                                                modifier = Modifier
+                                                    .clickable { keyVisible = !keyVisible }
+                                                    .padding(horizontal = 2.dp),
+                                            )
+                                        },
+                                    )
+                                    // 模型行：标签行右侧「获取模型列表」，框内右侧绿色「当前」徽标。
+                                    // activeModel = 正在打的字或已填的值（打字过程中徽标不闪）
+                                    val activeModel = typingTarget ?: modelDraft.trim()
+                                    CompactField(
+                                        label = stringResource(R.string.translate_model_label),
+                                        value = modelDraft,
+                                        placeholder = protocolDraft.defaultModelFor(baseUrlDraft),
+                                        mono = true,
+                                        onValueChange = { modelDraft = it },
+                                        headerAction = {
+                                            ModelListBadge(loading = fetchingModels) { fetchModels() }
+                                        },
+                                        trailingContent = if (activeModel.isNotBlank()) {
+                                            { ModelCurrentBadge() }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                    modelError?.let { error ->
+                                        Text(
+                                            error.resolve(),
+                                            fontSize = 11.sp,
+                                            lineHeight = 15.sp,
+                                            color = Primer.DangerText,
+                                            modifier = Modifier.padding(bottom = 6.dp),
+                                        )
+                                    }
+                                    // 候选芯片：本机保存的列表优先；还没探测过时回落到**当前协议**的已知候选。
+                                    // 横向滚动：网关可能返回几十个模型；选中蓝底、未选中白底。
+                                    // 协议没给候选（OpenAI / Anthropic / Gemini 的模型名变化快，不臆造）
+                                    // 且没探测过时，整行不出现 —— 空行比一排假候选诚实。
+                                    val chips = localModels.ifEmpty { protocolDraft.suggestionsFor(baseUrlDraft) }
+                                    if (chips.isNotEmpty()) {
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(bottom = 6.dp)
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            chips.forEach { model ->
+                                                SelectableModelChip(
+                                                    text = model,
+                                                    // 打字过程中按目标高亮：整段输入动画读起来是「这一项正在被选中」
+                                                    selected = model == activeModel,
+                                                    onClick = { typingTarget = model },
+                                                )
+                                            }
+                                        }
+                                    }
+                                    // ── 思维深度（1.4.55）：与「翻译能不能用」无关，单独占一行 ──
+                                    // 单独拆出来的原因：它只影响质量与延迟，且**要花 token**；
+                                    // 不该和「地址 / Key / 模型」这些「不填就用不了」的字段混在一起。
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 2.dp, bottom = 6.dp)
+                                            .height(1.dp)
+                                            .background(Primer.Gray200),
+                                    )
+                                    ProtocolField(
+                                        label = stringResource(R.string.translate_thinking_label),
+                                        value = stringResource(thinkingDraft.labelRes),
+                                        hint = stringResource(R.string.translate_thinking_choose),
+                                        onClick = { thinkingPickerOpen = true },
+                                        headerAction = {
+                                            // 与「获取模型列表」同款徽章：真实翻一句（消耗极少 token）
+                                            ModelListBadge(
+                                                loading = testingTranslation,
+                                                textRes = R.string.translate_thinking_probe,
+                                                loadingTextRes = R.string.translate_thinking_probing,
+                                            ) { probeTranslation() }
+                                        },
+                                    )
+                                    // 自定义值的判定（纯函数）：既驱动标签行徽章，也驱动保存前的拦截
+                                    val customIssue = TranslateThinking.checkCustom(thinkingCustomDraft, protocolDraft)
+                                    if (thinkingDraft == TranslateThinking.CUSTOM) {
+                                        CompactField(
+                                            label = stringResource(R.string.translate_thinking_custom_field),
+                                            value = thinkingCustomDraft,
+                                            placeholder = stringResource(R.string.translate_thinking_custom_placeholder),
+                                            mono = true,
+                                            onValueChange = { thinkingCustomDraft = it },
+                                            headerAction = {
+                                                // 只靠小字不可靠：先给一枚带色的状态徽章（将生效 / 等同关闭 / 可能被拒）
+                                                StatusBadge(
+                                                    text = stringResource(customIssue.badgeRes),
+                                                    tone = customIssue.tone,
+                                                )
+                                            },
+                                        )
+                                        Text(
+                                            stringResource(customIssue.messageRes),
+                                            fontSize = 10.sp,
+                                            lineHeight = 14.sp,
+                                            color = when (customIssue.tone) {
+                                                BadgeTone.OK -> Primer.SuccessTextStrong
+                                                BadgeTone.OFF -> Primer.TextTertiary
+                                                BadgeTone.RISKY -> Primer.DangerText
+                                            },
+                                            modifier = Modifier.padding(bottom = 2.dp),
+                                        )
+                                    }
+                                    // 「推荐最低档」只对**选档位**有意义；选了自定义就不该再拿推荐挤一行
+                                    if (thinkingDraft != TranslateThinking.CUSTOM || thinkingSupported == false) {
+                                        Text(
+                                            if (thinkingSupported == false) {
+                                                stringResource(R.string.translate_thinking_unsupported)
+                                            } else {
+                                                stringResource(R.string.translate_thinking_hint)
+                                            },
+                                            fontSize = 10.sp,
+                                            lineHeight = 14.sp,
+                                            color = if (thinkingSupported == false) Primer.DangerText else Primer.TextTertiary,
+                                        )
+                                    }
+                                    translationOutcome?.let { outcome ->
+                                        Box(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                                            TestResultText(outcome)
+                                        }
+                                    }
+                                    Text(
+                                        stringResource(R.string.translate_thinking_cost),
+                                        fontSize = 10.sp,
+                                        lineHeight = 14.sp,
+                                        color = Primer.TextTertiary,
+                                    )
+
+                                    // 保存与测试拆开：保存只写配置；测试只探端点响应（不翻译、不耗 token）。
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(top = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        ActionPill(text = stringResource(R.string.action_save), enabled = true) {
+                                            requestSave()
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        ActionPill(
+                                            text = if (testingResponse) {
+                                                stringResource(R.string.translate_testing)
+                                            } else {
+                                                stringResource(R.string.translate_probe_response)
+                                            },
+                                            enabled = !testingResponse,
+                                            secondary = true,
+                                        ) {
+                                            probeResponse()
+                                        }
+                                    }
+                                    probeOutcome?.let { outcome ->
+                                        Box(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                                            TestResultText(outcome)
+                                        }
+                                    }
+                                    // 隐私说明压成一行：Key 的归属与「不外泄」是必须留在表面的信息（§6.2）；
+                                    // OpenAI 兼容 / 可接中转属于「怎么用」，在「!」弹窗里。
+                                    Text(
+                                        stringResource(R.string.translate_key_note),
+                                        fontSize = 10.sp,
+                                        color = Primer.TextTertiary,
+                                        lineHeight = 14.sp,
+                                    )
+                                }
+                            }
+                        }
+
+                        // 本地后端的模型管理块（B3 第二刀）：由 flavor 源集给 `configBlock`
+                        // （`app/src/onnx/`；标准版为 null —— 能力缺席不留痕）。
+                        selectedBackend?.configBlock?.invoke()
+                    }
+
+                    // ── ③ 阅读体验：目标语言 / 中英混排 / 显示方式 / 译文样式 ──
+                    // 四组都是单选：对齐设置主页后各占一行导航行（当前值在值列），档位收进弹窗。
+                    SettingsSection {
+                        NavRow(
+                            icon = BranchbaseIcons.Filled.Language,
+                            tint = TintRole.DONE,
+                            name = stringResource(R.string.translate_target_language),
+                            value = labelOf(targetOptions, config.target),
+                            onClick = { targetPickerOpen = true },
+                            divider = false,
+                        )
+
+                        NavRow(
+                            icon = BranchbaseIcons.Filled.Merge,
+                            tint = TintRole.NEUTRAL,
+                            name = stringResource(R.string.translate_mix_section),
+                            value = labelOf(mixOptions, config.matchPolicy),
+                            onClick = { mixPickerOpen = true },
+                        )
+
+                        NavRow(
+                            icon = BranchbaseIcons.Filled.Visibility,
+                            tint = TintRole.NEUTRAL,
+                            name = stringResource(R.string.translate_display_mode),
+                            value = labelOf(displayOptions, config.dual),
+                            onClick = { displayPickerOpen = true },
+                        )
+                        NavRow(
+                            icon = BranchbaseIcons.Filled.Palette,
+                            tint = TintRole.NEUTRAL,
+                            name = stringResource(R.string.translate_style_section),
+                            value = labelOf(styleOptions, config.style),
+                            onClick = { stylePickerOpen = true },
+                        )
+                    }
+
+                    // ── ④ 质量：保护开关（译文缓存的两行已搬进「设置 → 存储」，§二十七）──
+                    SettingsSection {
+                        SwitchRow(
+                            icon = BranchbaseIcons.Filled.Code,
+                            tint = TintRole.NEUTRAL,
+                            name = stringResource(R.string.translate_guard_toggle),
+                            // 这句是「关掉会怎样」的副作用（占位保护失效），保留在行内（§6.2）。
+                            sub = stringResource(R.string.translate_guard_toggle_desc),
+                            checked = config.protect,
+                            onCheckedChange = {
+                                config = config.copy(protect = it)
+                                TranslateSettings.setProtect(context, it)
+                            },
+                            divider = false,
+                        )
+                        // 判定引擎的可见性：跳过多少段（「这段为什么没翻」）、匹配翻译了多少段 / 多少对片段。
+                        // 数字是**本进程累计**的（与缓存行同一个口径），重进设置页不会归零。
+                        Text(
+                            stringResource(R.string.translate_decision_stats, stats.skipped, stats.matched, stats.parts),
+                            fontSize = 11.sp,
+                            color = Primer.TextTertiary,
+                            lineHeight = 15.sp,
+                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 6.dp),
+                        )
+                    }
+
+                    Spacer(Modifier.height(20.dp))
                 }
-
-                // ── ③ 阅读体验：目标语言 / 中英混排 / 显示方式 / 译文样式 ──
-                // 四组都是单选：对齐设置主页后各占一行导航行（当前值在值列），档位收进弹窗。
-                SettingsSection {
-                    NavRow(
-                        icon = BranchbaseIcons.Filled.Language,
-                        tint = TintRole.DONE,
-                        name = stringResource(R.string.translate_target_language),
-                        value = labelOf(targetOptions, config.target),
-                        onClick = { targetPickerOpen = true },
-                        divider = false,
-                    )
-
-                    NavRow(
-                        icon = BranchbaseIcons.Filled.Merge,
-                        tint = TintRole.NEUTRAL,
-                        name = stringResource(R.string.translate_mix_section),
-                        value = labelOf(mixOptions, config.matchPolicy),
-                        onClick = { mixPickerOpen = true },
-                    )
-
-                    NavRow(
-                        icon = BranchbaseIcons.Filled.Visibility,
-                        tint = TintRole.NEUTRAL,
-                        name = stringResource(R.string.translate_display_mode),
-                        value = labelOf(displayOptions, config.dual),
-                        onClick = { displayPickerOpen = true },
-                    )
-                    NavRow(
-                        icon = BranchbaseIcons.Filled.Palette,
-                        tint = TintRole.NEUTRAL,
-                        name = stringResource(R.string.translate_style_section),
-                        value = labelOf(styleOptions, config.style),
-                        onClick = { stylePickerOpen = true },
-                    )
-                }
-
-                // ── ④ 质量：保护开关（译文缓存的两行已搬进「设置 → 存储」，§二十七）──
-                SettingsSection {
-                    SwitchRow(
-                        icon = BranchbaseIcons.Filled.Code,
-                        tint = TintRole.NEUTRAL,
-                        name = stringResource(R.string.translate_guard_toggle),
-                        // 这句是「关掉会怎样」的副作用（占位保护失效），保留在行内（§6.2）。
-                        sub = stringResource(R.string.translate_guard_toggle_desc),
-                        checked = config.protect,
-                        onCheckedChange = {
-                            config = config.copy(protect = it)
-                            TranslateSettings.setProtect(context, it)
-                        },
-                        divider = false,
-                    )
-                    // 判定引擎的可见性：跳过多少段（「这段为什么没翻」）、匹配翻译了多少段 / 多少对片段。
-                    // 数字是**本进程累计**的（与缓存行同一个口径），重进设置页不会归零。
-                    Text(
-                        stringResource(R.string.translate_decision_stats, stats.skipped, stats.matched, stats.parts),
-                        fontSize = 11.sp,
-                        color = Primer.TextTertiary,
-                        lineHeight = 15.sp,
-                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 6.dp),
-                    )
-                }
-
-                Spacer(Modifier.height(20.dp))
             }
         }
     }

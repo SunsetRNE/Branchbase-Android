@@ -72,7 +72,7 @@ class LogModeSwitchWiringTest {
 
     @Test
     fun `双档切换在顶栏中间槽且钉右缘`() {
-        val header = callAfter(source(logPath), "PageHeaderCards(")
+        val header = callAfter(source(logPath), "PageHeaderScaffold(")
         assertTrue("轨道卡必须接在顶栏的 center 槽里", header.contains("center = {"))
         assertTrue("轨道卡必须钉在右缘（CenterEnd）", header.contains("contentAlignment = Alignment.CenterEnd"))
         val card = callAfter(header, "TrackSwitchCard(")
