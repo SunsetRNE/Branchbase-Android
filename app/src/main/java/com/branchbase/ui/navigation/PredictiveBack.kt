@@ -4,7 +4,6 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import com.branchbase.uikit.theme.MotionRuntime
@@ -26,13 +25,13 @@ import kotlinx.coroutines.withContext
  *
  * 层级页的返回本来就是 [CoverMotion] 那一套「旧页整页向右滑走」。这里把同一个位移交给手势驱动：
  * `progress`（0..1）经 [predictiveOffset] 映射成屏宽的比例（[PREDICTIVE_DRAG_FRACTION]），
- * 提交时补完到 1（整页出屏）再执行返回；取消时用同一个弹簧回到 0。
+ * 提交时直接执行返回（见下面「交接」）；取消时用同一个弹簧回到 0。
  *
  * ### 为什么不 1:1 映射（progress × 整屏宽）
  *
  * `progress` 不是「拖了多少像素」，而是系统按自己的阈值归一化过的量 —— 通常刚过半个屏幕就饱和到 1。
  * 1:1 会让页面在手指还没抬起来时就整个消失、只剩底色，看着像「页面没了」，而不是「跟着拖」。
- * 0.45 是「明显跟手、但始终有一半留在屏上」的量；提交后的那一段补完由 180ms 的收尾负责。
+ * 0.45 是「明显跟手、但始终有一半留在屏上」的量；提交后剩下的那一段由 `coverBack` 的退场滑完。
  *
  * ### 屏幕后面为什么不是上一页
  *
@@ -42,32 +41,34 @@ import kotlinx.coroutines.withContext
  * 所以预览后面露出的是壳子的底色（与页面同色），页面被拖走时只留下干净的背景 ——
  * 不预览内容，但**位置跟手**。这一条是显式取舍，不是漏做。
  *
- * ## 提交的交接：为什么先补完位移再 `onBack`
+ * ## 提交的交接：为什么直接 `onBack`（不先补完位移）
  *
- * `onBack` 一执行，`AnimatedContent` 就会开始播 `coverBack`（旧页从**原位置**再滑一遍）。
- * 如果手势停在 45% 就切状态，页会先「跳回 0」再滑出去；所以这里先把位移补到 100%，
- * 让旧页在**屏外**完成退场动画（看不见），新页由 `coverBack` 的 `EnterTransition.None` 当帧就位。
+ * 665 之前是「先把位移补到 100% 再 `onBack`」，理由是手势停在 45% 就切状态的话，旧页会先「跳回 0」
+ * 再滑出去。2026-12-18 真机确认那条路有**一两秒整屏空白**：位移补完的那一段屏幕只剩壳子底色，
+ * 而新页要等状态变化后的下一帧才组合出来 —— 返回设置页时那一帧又重，空白就被拉长了。
  *
- * ## 非手势返回：一个事件都没有，必须当帧返回
+ * 现在 flow 一结束就 `onBack()`：新页由 `coverBack` 的 `EnterTransition.None` 在旧页**底下**就位
+ * （`coverLayerZ` 返回时把旧页压在 1），旧页不复位手势位移、接着由 `coverBack` 的退场滑完 ——
+ * 屏幕上的位移 = 手势 + 退场，单调向右，既不跳回 0 也没有空白帧。
  *
- * 返回键 / TalkBack / 遥控器的「返回」在 activity 1.9.x 里走
- * `handleOnBackPressed` → **建实例 → 关 channel**，`Flow` 里一个事件都不会发。
- * 如果无条件在 flow 结束后补 180ms 收尾，等于**给每一次返回键都加了一小段延迟** ——
- * 那是比「不跟手」更糟的回归。所以只有真的收到过 `progress > 0` 的事件（跟着手指走过）
- * 才补完位移；否则直接 `onBack()`，退回原来的 `coverBack`。
+ * 手势位移留在 `preview.offset` 里不归零：这一格退场完就出组合，`preview` 随它一起丢掉；每一格一份
+ * （`PageSwitcher` 里 `remember`），不会带到别的页。`onBack()` 之后不能再挂起 —— 这一格随即变成
+ * 退场页、处理器被取消，取消分支会把位移弹回 0。
+ *
+ * ## 非手势返回：一个事件都不发
+ *
+ * 返回键 / TalkBack / 遥控器的「返回」在 activity 1.9.x 里走 `handleOnBackPressed` → **建实例 → 关
+ * channel**，`Flow` 里一个事件都不会发 —— 收集循环直接结束、落到 `onBack()`，与手势提交同一条路。
  *
  * ## 何时退回普通返回键
  *
- * - API < 34：系统没有 `onBackStarted/onBackProgressed`，只剩「按下即提交」；
- *   此时接预测性返回会凭空多出一段 180ms 的收尾（`BackHandler` 是当帧返回）。
+ * - API < 34：系统没有 `onBackStarted/onBackProgressed`，只剩「按下即提交」，页面不会跟手；
+ *   直接用当帧返回的 `BackHandler`。
  * - 动效关闭档 / accessible 包 / 系统移除动画：不做手势预览，按 [MotionRuntime.animates] 判断。
  * - 页面自己注册了更深的 `PageBackHandler`（编辑态 / 多选态）：它后注册、优先生效，
  *   那里没有预览 —— 因为「退出编辑态」不是一次页面切换，把整页滑走反而是错的。
  */
 internal const val PREDICTIVE_DRAG_FRACTION = 0.45f
-
-/** 提交时「把剩下的位移补完」的时长（ms）：只负责收尾，不是一次新的转场。 */
-internal const val PREDICTIVE_COMMIT_MS = 180
 
 /** 系统会不会把手势进度发给应用（`OnBackAnimationCallback` 是 API 34 起的）。 */
 internal val predictiveBackSupported: Boolean
@@ -84,7 +85,7 @@ internal fun predictiveOffset(progress: Float): Float =
 /**
  * 一格里被手势拖动的位移（0 = 原位，1 = 完全出屏）。
  *
- * 读的是 `Animatable` 而不是 `State<Float>`：手势中要不断 `snapTo`、提交 / 取消要 `animateTo`，
+ * 读的是 `Animatable` 而不是 `State<Float>`：手势中要不断 `snapTo`、取消要 `animateTo` 复位，
  * 两者共用一个可变值才不会出现「松手那一帧跳一下」。
  */
 @Stable
@@ -112,19 +113,11 @@ internal fun PredictivePageBackHandler(
     }
     PredictiveBackHandler(enabled = handle) { events ->
         try {
-            // 有没有真的「跟手指走过」。**非手势返回**（返回键 / TalkBack / 遥控器）在
-            // activity 1.9.x 里是「建实例 → 关 channel」，**一个事件都不发** ——
-            // 那种情况必须当帧返回，不能凭空补一段 180ms 的收尾（那等于给返回键加延迟）。
-            var followed = false
             events.collect { event ->
-                val target = predictiveOffset(event.progress)
-                if (target > 0f) followed = true
-                preview.offset.snapTo(target)
+                preview.offset.snapTo(predictiveOffset(event.progress))
             }
-            // 手势提交（flow 正常结束）：补完位移 → 执行返回（见文件头「交接」一节）
-            if (followed) {
-                preview.offset.animateTo(1f, tween(MotionRuntime.duration(PREDICTIVE_COMMIT_MS)))
-            }
+            // 手势提交（flow 正常结束）：直接执行返回（见文件头「交接」一节）。非手势返回一个事件都不发，
+            // 收集循环直接落到这里，与手势提交同一条路。
             onBack()
         } catch (cancel: CancellationException) {
             // 手势取消：用同一个弹簧把页面送回原位。`NonCancellable` 是因为此时

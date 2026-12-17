@@ -352,7 +352,7 @@ fun <S : PageLevel> PageSwitcher(
     ) { target ->
         val active = pageIsCurrent(target, state)
         // 预测性返回：这一格被系统手势拖动时的位移（0 = 原位，1 = 整页出屏）。
-        // 每格一份：退场中的旧页即使还持着手势残留的 1.0，也只影响它自己（见 PredictiveBack.kt）。
+        // 每格一份：提交后旧页带着手势位移退场，这份位移只影响它自己（见 PredictiveBack.kt）。
         val predictive = remember { PredictiveBackPreview() }
         // 覆盖是**两层同时在场**的过渡：谁压在谁上面不能靠组合顺序，必须显式给（见 [coverLayerZ]）。
         // 判据与 `transitionSpec` 里那一档同源：这一格的 depth ←→ 当前目标的 depth；
@@ -380,25 +380,23 @@ fun <S : PageLevel> PageSwitcher(
                     .drawWithContent {
                         drawContent()
                         // 左缘阴影画在**层外**（露出的那块背景上）：给「被手指拖走」一点厚度。
-                        // 只在当前页正被拖时画 —— 退场中的旧页在屏外，画了也只会落在新页上。
-                        if (active) {
-                            val p = predictive.offset.value
-                            if (p > 0f) {
-                                val shadowWidth = 14.dp.toPx()
-                                val alpha = 0.16f * p
-                                drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        colorStops = arrayOf(
-                                            0f to Color.Black.copy(alpha = alpha),
-                                            1f to Color.Transparent,
-                                        ),
-                                        startX = -shadowWidth,
-                                        endX = 0f,
+                        // 跟着手势位移画：665 起提交后旧页带着位移在屏上退场，阴影不能到提交那一刻就断。
+                        val p = predictive.offset.value
+                        if (p > 0f) {
+                            val shadowWidth = 14.dp.toPx()
+                            val alpha = 0.16f * p
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colorStops = arrayOf(
+                                        0f to Color.Black.copy(alpha = alpha),
+                                        1f to Color.Transparent,
                                     ),
-                                    topLeft = Offset(-shadowWidth, 0f),
-                                    size = Size(shadowWidth, size.height),
-                                )
-                            }
+                                    startX = -shadowWidth,
+                                    endX = 0f,
+                                ),
+                                topLeft = Offset(-shadowWidth, 0f),
+                                size = Size(shadowWidth, size.height),
+                            )
                         }
                     },
             ) {

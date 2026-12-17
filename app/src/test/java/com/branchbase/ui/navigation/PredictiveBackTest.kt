@@ -68,7 +68,7 @@ class PredictiveBackTest {
             text.contains("PredictivePageBackHandler("),
         )
         assertTrue(
-            "预览状态每格一份（退场页残留的 1.0 不能影响别的格）",
+            "预览状态每格一份（提交后旧页带着手势位移退场，不能影响别的格）",
             text.contains("val predictive = remember { PredictiveBackPreview() }"),
         )
         assertTrue(
@@ -79,6 +79,10 @@ class PredictiveBackTest {
             "手势期间只许出现一处 translationX（与覆盖过渡同一条：只有一页在动）",
             1,
             Regex("translationX").findAll(text).count(),
+        )
+        assertTrue(
+            "左缘阴影跟着手势位移画（提交后旧页带着位移在屏上退场，不能只在当前页时画）",
+            Regex("""val p = predictive\.offset\.value\s+if \(p > 0f\) \{""").containsMatchIn(text),
         )
     }
 
@@ -107,7 +111,7 @@ class PredictiveBackTest {
     }
 
     @Test
-    fun `取消要能复位_提交要先补完位移再返回`() {
+    fun `取消要能复位_提交直接返回不补位移`() {
         val text = code(predictivePath)
         assertTrue(
             "取消时在已取消的协程里复位，必须 NonCancellable 包住",
@@ -117,15 +121,18 @@ class PredictiveBackTest {
             "取消后必须把异常原样抛出（不能吞掉协程取消语义）",
             text.contains("throw cancel"),
         )
-        val commitAt = text.indexOf("preview.offset.animateTo(1f")
-        val backAt = text.indexOf("onBack()", commitAt)
-        assertTrue("提交必须先补完位移、再执行返回（否则页面会先跳回 0 再滑出去）", commitAt in 0..<backAt)
         assertTrue(
-            "非手势返回（按键 / TalkBack）一个事件都没有：必须按「有没有跟手走过」决定要不要补位移，" +
-                "否则每次返回键都白等 180ms",
-            text.contains("var followed = false") &&
-                text.contains("if (followed) {") &&
-                text.indexOf("if (followed) {") < commitAt,
+            "提交不许先把位移补到 1：旧页补到出屏后、新页下一帧才组合，中间整屏只剩底色" +
+                "（2026-12-18 真机确认的侧滑返回空白）",
+            !text.contains("animateTo(1f"),
+        )
+        val collectAt = text.indexOf("events.collect")
+        val backAt = text.indexOf("onBack()", collectAt)
+        assertTrue("手势 flow 结束后必须直接执行返回（新页当帧在旧页底下就位）", collectAt in 0..<backAt)
+        val catchAt = text.indexOf("} catch (cancel", backAt)
+        assertTrue(
+            "onBack() 之后不能再挂起：这一格随即变成退场页、处理器被取消，取消分支会把位移弹回 0",
+            catchAt > backAt && text.substring(backAt, catchAt).trim() == "onBack()",
         )
     }
 
