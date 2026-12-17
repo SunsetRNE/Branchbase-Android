@@ -78,7 +78,12 @@ class SettingsSpecTest {
         "src/main/java/com/branchbase/ui/settings/AppLanguage.kt",
         "src/main/java/com/branchbase/ui/settings/LanguageScreen.kt",
         "src/main/java/com/branchbase/ui/settings/ThemeScreen.kt",
+        "src/main/java/com/branchbase/ui/settings/GeneralSettingsScreen.kt",
+        "src/main/java/com/branchbase/ui/settings/StorageSettingsScreen.kt",
+        "src/main/java/com/branchbase/ui/settings/DeviceSettingsScreen.kt",
+        "src/main/java/com/branchbase/ui/settings/PrivilegeSettingsScreen.kt",
         "src/main/java/com/branchbase/ui/update/UpdateSettingsScreen.kt",
+        "src/main/java/com/branchbase/ui/update/SilentInstallRow.kt",
         "src/main/java/com/branchbase/ui/profile/SubPageScreens.kt",
         "src/main/java/com/branchbase/ui/profile/CommitModeScreen.kt",
         "src/main/java/com/branchbase/ui/profile/CommitModeStore.kt",
@@ -90,6 +95,10 @@ class SettingsSpecTest {
     private val themePagePath = "src/main/java/com/branchbase/ui/settings/ThemeScreen.kt"
     private val settingsPagePath = "src/main/java/com/branchbase/ui/profile/SubPageScreens.kt"
     private val translatePagePath = "src/main/java/com/branchbase/ui/profile/TranslateSettingsScreen.kt"
+    /** 通用页（四个枢纽页之一）：默认行为 / 主题 / 语言 / 沉浸式翻译 / Git 行为管理 / 通知显示模式。 */
+    private val generalPagePath = "src/main/java/com/branchbase/ui/settings/GeneralSettingsScreen.kt"
+    /** 存储页：本地仓库入口（2026-12-17 从设置主页搬来，规范 §二十七）。 */
+    private val storagePagePath = "src/main/java/com/branchbase/ui/settings/StorageSettingsScreen.kt"
     /** 方言表在隔壁 :translate 模块（测试工作目录是 app/，所以用 ../ 上去）。 */
     private val protocolPath = "../translate/src/main/java/com/branchbase/translate/TranslateProtocol.kt"
 
@@ -156,9 +165,9 @@ class SettingsSpecTest {
             "NavRow(", "SwitchRow(", "ChoiceRow(", "ActionRow(", "DangerRow(", "InfoRow(",
             "DisabledNavRow(", "SettingsProse(", "ModeOptionRow(",
         ).filter { region.contains(it) }
-        // 2026-11：主页只剩 4 种行型 —— 压密删掉账户卡，主题三档搬进主题页后连 ChoiceRow 也不在主页了
-        // （+ 说明段落不再上主页）。变的只是行型的**数量**，「必须来自公共组件」这条没变。
-        assertTrue("设置页一个公共行组件都没用到，说明又退回了自制行", used.size >= 4)
+        // 2026-12-17（§二十七）：主页只留入口，行型只剩导航行 + 慢帧日志开关两种。
+        // 变的只是行型的**数量**，「必须来自公共组件」这条没变。
+        assertTrue("设置页一个公共行组件都没用到，说明又退回了自制行", used.size >= 2)
     }
 
     // ── ③ 开关不配「保存」（§5.3） ──────────────────────────────────────
@@ -174,18 +183,16 @@ class SettingsSpecTest {
     // ── ③′ 主页是「入口索引」，不是设置项容器（2026-11 压密） ────────────
 
     /**
-     * 设置主页那一段（到通知页为止）。
+     * 设置主页那一段（`SettingsScreen` 函数体，到第一个顶格的 `}` 为止）。
      *
-     * [settingsRegion] 从 SettingsScreen 一直划到「本地仓库列表页」，中途还住着
-     * NotificationSettingsScreen —— 而二级页**允许**保留说明段落（本轮只压主页）。
-     * 用整段去断言「不许出现 sub / SettingsProse」会把通知页判红，那是假红。
+     * 2026-12-17（规范 §二十七）起主页只留入口：账户、四个枢纽页、兜底组。
+     * 「通知」子页已拆开（权限行 → 设备与权限，显示模式 → 通用），所以区段不再需要「到通知页为止」。
      */
     private fun settingsHomeRegion(): String {
         val s = source(settingsPagePath)
         val start = s.indexOf("fun SettingsScreen(")
-        val end = s.indexOf("fun NotificationSettingsScreen(")
-        assertTrue("找不到设置主页区段（start=$start end=$end）", start in 0 until end)
-        return s.substring(start, end)
+        assertTrue("找不到设置主页区段（start=$start）", start >= 0)
+        return s.substring(start).substringBefore("\n}\n")
     }
 
     @Test
@@ -245,14 +252,16 @@ class SettingsSpecTest {
     // ── ⑨″ 翻译页（2026-11 第五轮：压密 + 说明进弹窗 + 页头徽标） ─────────
 
     @Test
-    fun `主页翻译组只剩入口_总开关只在翻译页`() {
-        val region = settingsHomeRegion()
+    fun `通用页的翻译只剩入口_总开关只在翻译页`() {
+        // 2026-12-17（§二十七）：「沉浸式翻译」入口行从设置主页搬进通用页。
+        val region = source(generalPagePath)
         assertFalse(
-            "主页又出现了「沉浸式翻译总开关」开关：它是同一份 translate.enabled 的第二个入口，" +
+            "通用页又出现了「沉浸式翻译总开关」开关：它是同一份 translate.enabled 的第二个入口，" +
                 "总开关只在翻译页（modules-design §1「开启入口只有一个」）",
             region.contains("translate_auto_toggle"),
         )
-        assertTrue("主页要保留「沉浸式翻译」入口行", region.contains("onOpenTranslate"))
+        assertTrue("通用页要保留「沉浸式翻译」入口行", region.contains("onOpenTranslate"))
+        assertTrue("主页不该再有翻译入口（已搬进通用页）", !settingsHomeRegion().contains("onOpenTranslate"))
         assertTrue("总开关必须留在翻译页顶部", source(translatePagePath).contains("translate_auto_toggle"))
     }
 
@@ -573,7 +582,7 @@ class SettingsSpecTest {
         val depthBlock = profile.substring(start, profile.indexOf("\n}\n", start))
         // 二级页都必须是 depth 2，否则深链接落进它时底层 Tab 停在概览、返回会跳过设置
         listOf(
-            "LocalRepo", "About", "Log", "NotificationSettings", "Translate",
+            "LocalRepo", "About", "Log", "General", "Storage", "Device", "Privilege", "Translate",
             "Accounts", "CommitMode", "GitProxy", "Language", "Theme",
             "DefaultBehavior",
         )
@@ -589,22 +598,33 @@ class SettingsSpecTest {
         val start = profile.indexOf("internal fun subPageDepth")
         assertTrue("找不到 subPageDepth（锚点写歪了）", start >= 0)
         val depthBlock = profile.substring(start, profile.indexOf("\n}\n", start))
-        // 设置是底栏的 Tab：路由那一行在 Tab 切换器里，不在子页路由里。
-        val settingsRoute = profile.lines()
-            .firstOrNull { it.contains("ProfileTab.Settings -> SettingsScreen(") }
-        assertTrue("ProfileScreen 里找不到设置 Tab 的内容", settingsRoute != null)
-        val secondary = Regex("onOpen\\w+ = \\{ openSubPage\\(SubPage\\.(\\w+)\\) \\}")
-            .findAll(settingsRoute!!)
+        // 设置树里打开子页的调用行：设置 Tab 本身、四个枢纽页（§二十七），
+        // 以及 Git 行为管理（本地仓库 / Git 代理从它深入）。其余子页（项目 / 任务 / 编辑资料…）不算。
+        val wiring = profile.lines().filter { line ->
+            line.contains("openSubPage(SubPage.") &&
+                listOf(
+                    "SettingsScreen(", "GeneralSettingsScreen(", "StorageSettingsScreen(",
+                    "DeviceSettingsScreen(", "PrivilegeSettingsScreen(", "CommitModeScreen(",
+                ).any { line.contains(it) }
+        }
+        val secondary = wiring
+            .flatMap { line ->
+                Regex("onOpen\\w+ = \\{ openSubPage\\(SubPage\\.(\\w+)\\) \\}")
+                    .findAll(line)
+                    .map { it.groupValues[1] }
+            }
+            .toSet()
+        assertTrue("一条都没解析出来 —— 判据失效了（路由写法变了就得改这条正则）", secondary.size >= 12)
+        val registered = Regex("SubPage\\.(\\w+)")
+            .findAll(depthBlock.substringBefore("-> 2"))
             .map { it.groupValues[1] }
             .toSet()
-        assertTrue("一条都没解析出来 —— 判据失效了（路由写法变了就得改这条正则）", secondary.size >= 10)
-        secondary.forEach {
-            assertTrue(
-                "SubPage.$it 由设置页打开，但 subPageDepth 没登记成 2：" +
-                    "深链接落进它时返回会跳过设置",
-                depthBlock.contains("SubPage.$it"),
-            )
-        }
+        assertEquals(
+            "设置树打开的子页与 subPageDepth 的登记必须一致：" +
+                "多了 = 漏登记成一级页（深链接落进它时返回会跳过设置）；少了 = 登记了打不开的页",
+            registered,
+            secondary,
+        )
     }
 
     // ── ⑦ 落盘键集中（§8.1） ───────────────────────────────────────────
@@ -736,10 +756,11 @@ class SettingsSpecTest {
             theme.contains("ThemeRuntime.cycle"),
         )
 
-        val region = settingsHomeRegion()
-        assertFalse("主页又出现了三档分段：主题已收进主题页（规范 §十七）", region.contains("ThemeMode.entries"))
-        assertFalse("主页又出现了 ChoiceRow：外观类不在主页就地展开", region.contains("ChoiceRow("))
-        assertTrue("主页的「主题」必须是入口行（点击进主题页）", region.contains("onOpenTheme"))
+        // 2026-12-17（§二十七）：「主题」入口行从设置主页搬进通用页。
+        val region = source(generalPagePath)
+        assertFalse("通用页又出现了三档分段：主题已收进主题页（规范 §十七）", region.contains("ThemeMode.entries"))
+        assertFalse("通用页又出现了 ChoiceRow：外观类不在入口页就地展开", region.contains("ChoiceRow("))
+        assertTrue("通用页的「主题」必须是入口行（点击进主题页）", region.contains("onOpenTheme"))
         assertTrue("入口行要带当前档位（值列与主题页同源）", region.contains("value = stringResource(themeMode.labelRes)"))
     }
 
@@ -768,19 +789,20 @@ class SettingsSpecTest {
             )
         }
 
-        val region = settingsHomeRegion()
+        val region = source(generalPagePath)
         assertFalse(
-            "设置主页又出现了玻璃导航栏开关：外观类开关只在主题页（规范 §十七），主页只留入口",
+            "通用页又出现了玻璃导航栏开关：外观类开关只在主题页（规范 §十七），入口页只留入口",
             region.contains("label_glass_navigation"),
         )
-        assertFalse("设置主页不再直接读玻璃导航偏好", region.contains("glassNavigationEnabled"))
+        assertFalse("通用页不再直接读玻璃导航偏好", region.contains("glassNavigationEnabled"))
     }
 
     // ── ⑩ 禁用行给出路（§6.3） ─────────────────────────────────────────
 
     @Test
     fun `本地仓库是判定式出现_非本地模式整行隐藏`() {
-        val region = settingsHomeRegion()
+        // 2026-12-17（§二十七）：入口行从设置主页搬进存储页，判定口径不变。
+        val region = source(storagePagePath)
         assertTrue(
             "本地仓库行必须由提交模式判定（2026-11-27 决策三：本地管理模式才渲染）",
             region.contains("if (mode == CommitMode.LOCAL_REPO)"),
@@ -909,8 +931,12 @@ class SettingsSpecTest {
     @Test
     fun `设置页的组合期读盘都要进 remember`() {
         val page = source(settingsPagePath)
-        assertTrue("提交模式要进 remember", page.contains("remember { commitMode(context) }"))
-        assertFalse("不许裸调 commitMode（每次重组读一次 prefs）", page.contains("val mode = commitMode(context)"))
+        // 2026-12-17（§二十七）：提交模式在通用页（值列）与存储页（本地仓库判定）里读，两处都要进 remember
+        listOf(generalPagePath, storagePagePath).forEach { path ->
+            val hub = source(path)
+            assertTrue("$path：提交模式要进 remember", hub.contains("remember { commitMode(context) }"))
+            assertFalse("$path：不许裸调 commitMode（每次重组读一次 prefs）", hub.contains("val mode = commitMode(context)"))
+        }
         // 2026-11-27：Git 代理行搬进「提交模式」抽屉，代理值跟着搬家 —— 仍然要求「一次读盘、进 remember」
         val commitModePage = source("src/main/java/com/branchbase/ui/profile/CommitModeScreen.kt")
         assertTrue(

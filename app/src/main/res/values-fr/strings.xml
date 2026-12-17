@@ -303,6 +303,9 @@
     <string name="action_save">Enregistrer</string>
     <string name="error_commit_failed_engine">Échec du commit (moteur indisponible)</string>
     <string name="nav_settings">Paramètres</string>
+    <string name="nav_settings_device">Appareil et autorisations</string>
+    <string name="nav_settings_privilege">Privilèges de l\'appareil</string>
+    <string name="note_silent_install_auto_off">L\'installation silencieuse est sans effet lorsque les mises à jour automatiques sont désactivées</string>
     <string name="nav_branch_sync">Synchronisation des branches</string>
     <string name="nav_local_repo">Dépôt local</string>
     <string name="error_load_failed">Échec du chargement</string>

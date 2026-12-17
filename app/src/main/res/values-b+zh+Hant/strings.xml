@@ -303,6 +303,9 @@
     <string name="action_save">儲存</string>
     <string name="error_commit_failed_engine">提交失敗（引擎無法使用）</string>
     <string name="nav_settings">設定</string>
+    <string name="nav_settings_device">裝置與權限</string>
+    <string name="nav_settings_privilege">裝置特權</string>
+    <string name="note_silent_install_auto_off">自動更新關閉時靜默安裝不生效</string>
     <string name="nav_branch_sync">分支同步</string>
     <string name="nav_local_repo">本機儲存庫</string>
     <string name="error_load_failed">載入失敗</string>

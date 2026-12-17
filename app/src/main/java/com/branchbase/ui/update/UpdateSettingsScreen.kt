@@ -3,7 +3,6 @@ package com.branchbase.ui.update
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,7 +49,6 @@ import com.branchbase.core.update.UpdateAuto
 import com.branchbase.core.update.UpdateInstall
 import com.branchbase.core.update.UpdateInterval
 import com.branchbase.core.update.UpdateRuntime
-import com.branchbase.core.update.ShizukuInstaller
 import com.branchbase.core.update.UpdateWorker
 import com.branchbase.core.update.UpdateTrackChoice
 import com.branchbase.core.update.channelOptions
@@ -62,22 +60,18 @@ import com.branchbase.ui.profile.ModeOptionRow
 import com.branchbase.ui.profile.SubPageHeader
 import com.branchbase.ui.settings.ActionRow
 import com.branchbase.ui.settings.ChoiceRow
-import com.branchbase.ui.settings.DisabledNavRow
 import com.branchbase.ui.settings.InfoRow
 import com.branchbase.ui.settings.NavRow
 import com.branchbase.ui.settings.SettingsSection
 import com.branchbase.ui.settings.SwitchRow
-import com.branchbase.ui.settings.setUpdateAuto
+import com.branchbase.ui.settings.UpdateInstallRuntime
 import com.branchbase.ui.settings.setUpdateCheckInterval
 import com.branchbase.ui.settings.setUpdateEventsPush
 import com.branchbase.ui.settings.setUpdateFollow
-import com.branchbase.ui.settings.setUpdateSilentInstall
 import com.branchbase.ui.settings.setUpdateTrack
-import com.branchbase.ui.settings.updateAuto
 import com.branchbase.ui.settings.updateCheckInterval
 import com.branchbase.ui.settings.updateEventsPush
 import com.branchbase.ui.settings.updateFollow
-import com.branchbase.ui.settings.updateSilentInstall
 import com.branchbase.ui.settings.updateTrack
 import com.branchbase.uikit.icons.BranchbaseIcons
 
@@ -98,7 +92,8 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
     var follow by remember { mutableStateOf(updateFollow(context)) }
     var track by remember { mutableStateOf(updateTrack(context)) }
     var interval by remember { mutableStateOf(updateCheckInterval(context)) }
-    var auto by remember { mutableStateOf(updateAuto(context)) }
+    // 自动更新走运行时真源：静默安装开关在「设备特权」页也有一份，自动更新在这里被关掉时那一行要立刻变成不可用
+    val auto by UpdateInstallRuntime.auto.collectAsState()
     var eventsPush by remember { mutableStateOf(updateEventsPush(context)) }
     var showIntervals by remember { mutableStateOf(false) }
     // 通知权限只在用户主动表态时申请一次（规格 §5.3）：这里就是「打开重大事件推送」那一刻。
@@ -204,10 +199,7 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
                         UpdateAuto.ALWAYS to stringResource(R.string.option_update_auto_always),
                     ),
                     selected = auto,
-                    onSelect = {
-                        auto = it
-                        setUpdateAuto(context, it)
-                    },
+                    onSelect = { UpdateInstallRuntime.setAuto(context, it) },
                     divider = false,
                 )
                 // 静默安装只挂在自动更新下面（规格 §5.4）：自动更新关着时没有「不弹窗」的安装可言。
@@ -284,70 +276,6 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
             onDismiss = { showChannels = false },
         )
     }
-}
-
-/**
- * 静默安装一行（规格 §5.4 / §6.1）：可用才是开关；没运行 / 没授权时给一条「去处理」的禁用行。
- *
- * 状态跟着 Shizuku / Stellar 的 Binder 生死与授权结果自己刷新，用户从管理器回来不用重进页面。
- */
-@Composable
-private fun SilentInstallRow() {
-    val context = LocalContext.current
-    val shizuku by ShizukuInstaller.state.collectAsState()
-    var silent by remember { mutableStateOf(updateSilentInstall(context)) }
-    val name = stringResource(R.string.label_update_silent_install)
-    when (shizuku) {
-        ShizukuInstaller.State.READY -> SwitchRow(
-            icon = BranchbaseIcons.Filled.Terminal,
-            name = name,
-            sub = stringResource(R.string.note_update_silent_install),
-            checked = silent,
-            onCheckedChange = {
-                silent = it
-                setUpdateSilentInstall(context, it)
-            },
-            divider = false,
-        )
-
-        ShizukuInstaller.State.NOT_GRANTED -> DisabledNavRow(
-            icon = BranchbaseIcons.Filled.Terminal,
-            name = name,
-            reason = stringResource(R.string.note_silent_install_not_granted),
-            onFix = { ShizukuInstaller.requestPermission() },
-            fixLabel = stringResource(R.string.action_grant),
-            divider = false,
-        )
-
-        ShizukuInstaller.State.NOT_RUNNING -> DisabledNavRow(
-            icon = BranchbaseIcons.Filled.Terminal,
-            name = name,
-            reason = stringResource(R.string.note_silent_install_not_running),
-            onFix = { openShizukuManager(context) },
-            fixLabel = stringResource(R.string.action_open_manager),
-            divider = false,
-        )
-    }
-}
-
-/** Shizuku / Stellar 管理器的包名（用户装的可能是其中任意一个）。 */
-private val MANAGER_PACKAGES = listOf("roro.stellar.manager", "moe.shizuku.privileged.api")
-
-/** 打开管理器；两个都装了就把选择交给系统（不替用户猜他在用哪一个）。 */
-private fun openShizukuManager(context: Context) {
-    val intents = MANAGER_PACKAGES.mapNotNull { context.packageManager.getLaunchIntentForPackage(it) }
-    val intent = when {
-        intents.isEmpty() -> {
-            Toast.makeText(context, R.string.toast_manager_not_installed, Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        intents.size == 1 -> intents[0]
-
-        else -> Intent.createChooser(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), null)
-            .putExtra(Intent.EXTRA_INITIAL_INTENTS, intents.toTypedArray())
-    }
-    runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 /** 9 档间隔：设置只有两级，L2 不能再挂 L3，所以用底部面板承载（规格 §5.4）。 */

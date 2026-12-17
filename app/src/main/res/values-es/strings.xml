@@ -303,6 +303,9 @@
     <string name="action_save">Guardar</string>
     <string name="error_commit_failed_engine">Error de commit (motor no disponible)</string>
     <string name="nav_settings">Ajustes</string>
+    <string name="nav_settings_device">Dispositivo y permisos</string>
+    <string name="nav_settings_privilege">Privilegios del dispositivo</string>
+    <string name="note_silent_install_auto_off">La instalación silenciosa no tiene efecto con las actualizaciones automáticas desactivadas</string>
     <string name="nav_branch_sync">Sincronización de ramas</string>
     <string name="nav_local_repo">Repositorio local</string>
     <string name="error_load_failed">Error al cargar</string>

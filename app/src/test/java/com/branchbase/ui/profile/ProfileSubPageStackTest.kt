@@ -19,8 +19,8 @@ import org.junit.Test
 class ProfileSubPageStackTest {
 
     private val settingsPages = listOf(
-        SubPage.LocalRepo, SubPage.About, SubPage.Log,
-        SubPage.NotificationSettings, SubPage.Translate, SubPage.Accounts, SubPage.CommitMode,
+        SubPage.LocalRepo, SubPage.About, SubPage.Log, SubPage.General, SubPage.Storage,
+        SubPage.Device, SubPage.Privilege, SubPage.Translate, SubPage.Accounts, SubPage.CommitMode,
     )
 
     @Test

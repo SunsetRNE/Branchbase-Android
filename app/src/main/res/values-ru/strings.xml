@@ -303,6 +303,9 @@
     <string name="action_save">Сохранить</string>
     <string name="error_commit_failed_engine">Ошибка коммита (движок недоступен)</string>
     <string name="nav_settings">Настройки</string>
+    <string name="nav_settings_device">Устройство и разрешения</string>
+    <string name="nav_settings_privilege">Привилегии устройства</string>
+    <string name="note_silent_install_auto_off">Тихая установка не действует, пока автоматические обновления отключены</string>
     <string name="nav_branch_sync">Синхронизация веток</string>
     <string name="nav_local_repo">Локальный репозиторий</string>
     <string name="error_load_failed">Ошибка загрузки</string>

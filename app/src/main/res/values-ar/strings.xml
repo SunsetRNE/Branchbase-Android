@@ -303,6 +303,9 @@
     <string name="action_save">حفظ</string>
     <string name="error_commit_failed_engine">فشل الإيداع (المحرك غير متاح)</string>
     <string name="nav_settings">الإعدادات</string>
+    <string name="nav_settings_device">الجهاز والأذونات</string>
+    <string name="nav_settings_privilege">امتيازات الجهاز</string>
+    <string name="note_silent_install_auto_off">التثبيت الصامت غير فعّال أثناء إيقاف التحديثات التلقائية</string>
     <string name="nav_branch_sync">مزامنة الفروع</string>
     <string name="nav_local_repo">المستودعات المحلية</string>
     <string name="error_load_failed">فشل التحميل</string>

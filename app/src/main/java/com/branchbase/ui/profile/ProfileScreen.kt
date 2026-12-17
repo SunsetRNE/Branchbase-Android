@@ -147,7 +147,11 @@ import com.branchbase.ui.repository.RepoDeepLink
 import com.branchbase.ui.repository.RepoRelation
 import com.branchbase.ui.repository.UserPeopleScreen
 import com.branchbase.ui.repository.repoRelationOf
+import com.branchbase.ui.settings.DeviceSettingsScreen
+import com.branchbase.ui.settings.GeneralSettingsScreen
 import com.branchbase.ui.settings.GitProxyScreen
+import com.branchbase.ui.settings.PrivilegeSettingsScreen
+import com.branchbase.ui.settings.StorageSettingsScreen
 import com.branchbase.ui.settings.GlassNavigationRuntime
 import com.branchbase.ui.settings.LanguageScreen
 import com.branchbase.ui.settings.RepoCredentialsScreen
@@ -418,7 +422,10 @@ fun ProfileScreen(
                         SubPage.LocalRepo -> LocalRepoScreen(sessionJson, onBack = { backSubPage() }, onOpenInApp = onOpenRepoDeepLink)
                         SubPage.About -> AboutScreen(onBack = { backSubPage() })
                         SubPage.Log -> LogScreen(onBack = { backSubPage() })
-                        SubPage.NotificationSettings -> NotificationSettingsScreen(onBack = { backSubPage() })
+                        SubPage.General -> GeneralSettingsScreen(onBack = { backSubPage() }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) })
+                        SubPage.Storage -> StorageSettingsScreen(onBack = { backSubPage() }, onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) })
+                        SubPage.Device -> DeviceSettingsScreen(onBack = { backSubPage() })
+                        SubPage.Privilege -> PrivilegeSettingsScreen(onBack = { backSubPage() }, onOpenUpdate = { openSubPage(SubPage.Update) })
                         SubPage.Translate -> TranslateSettingsScreen(onBack = { backSubPage() })
                         SubPage.Tasks -> com.branchbase.ui.task.TaskScreen(onBack = { backSubPage() })
                         // onAdd 不再接 onLogout：那等于「点添加账号就把自己登出」。新增流程由
@@ -505,7 +512,7 @@ fun ProfileScreen(
                                         // 设置是 Tab，不是子页：它自己没有返回头（顶栏标题就是「设置」），
                                         // 也没有登出行（登出在顶栏右上角的图标卡里，二次确认走 ProfileLogoutDialog）。
                                         // ⚠️ 必须写成**单行**：`SettingsSpecTest` 会从这一行反推「设置开了哪些二级页」。
-                                        ProfileTab.Settings -> SettingsScreen(onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenAbout = { openSubPage(SubPage.About) }, onOpenLog = { openSubPage(SubPage.Log) }, onOpenNotificationSettings = { openSubPage(SubPage.NotificationSettings) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenAccounts = { openSubPage(SubPage.Accounts) }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) }, onOpenRepoCredentials = { openSubPage(SubPage.RepoCredentials) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onOpenUpdate = { openSubPage(SubPage.Update) })
+                                        ProfileTab.Settings -> SettingsScreen(onOpenGeneral = { openSubPage(SubPage.General) }, onOpenStorage = { openSubPage(SubPage.Storage) }, onOpenDevice = { openSubPage(SubPage.Device) }, onOpenPrivilege = { openSubPage(SubPage.Privilege) }, onOpenAccounts = { openSubPage(SubPage.Accounts) }, onOpenRepoCredentials = { openSubPage(SubPage.RepoCredentials) }, onOpenUpdate = { openSubPage(SubPage.Update) }, onOpenLog = { openSubPage(SubPage.Log) }, onOpenAbout = { openSubPage(SubPage.About) })
                                     }
                                 }
                             }
@@ -595,9 +602,10 @@ internal fun initialProfileStack(page: SubPage?): List<SubPage> = listOfNotNull(
  * 底层 Tab 要落在「设置」而不是概览（[profileTabForSubPage]）。
  */
 internal fun subPageDepth(page: SubPage): Int = when (page) {
-    SubPage.LocalRepo, SubPage.About, SubPage.Log, SubPage.NotificationSettings,
-    SubPage.Translate, SubPage.Accounts, SubPage.CommitMode, SubPage.GitProxy,
-    SubPage.RepoCredentials, SubPage.Language, SubPage.Theme, SubPage.DefaultBehavior,
+    SubPage.LocalRepo, SubPage.About, SubPage.Log, SubPage.General, SubPage.Storage,
+    SubPage.Device, SubPage.Privilege, SubPage.Translate, SubPage.Accounts, SubPage.CommitMode,
+    SubPage.GitProxy, SubPage.RepoCredentials, SubPage.Language, SubPage.Theme,
+    SubPage.DefaultBehavior,
     SubPage.Update,
     -> 2
 

@@ -303,6 +303,9 @@
     <string name="action_save">Simpan</string>
     <string name="error_commit_failed_engine">Gagal komit (mesin tidak tersedia)</string>
     <string name="nav_settings">Setelan</string>
+    <string name="nav_settings_device">Perangkat dan izin</string>
+    <string name="nav_settings_privilege">Hak akses perangkat</string>
+    <string name="note_silent_install_auto_off">Instalasi senyap tidak berlaku saat pembaruan otomatis nonaktif</string>
     <string name="nav_branch_sync">Sinkronisasi cabang</string>
     <string name="nav_local_repo">Repositori lokal</string>
     <string name="error_load_failed">Gagal memuat</string>

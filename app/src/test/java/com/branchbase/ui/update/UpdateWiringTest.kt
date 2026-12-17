@@ -305,9 +305,21 @@ class UpdateWiringTest {
             "自动更新关着时不出现",
             Regex("""auto != UpdateAuto\.OFF[\s\S]{0,80}?SilentInstallRow\(\)""").containsMatchIn(screen),
         )
-        assertTrue(screen.contains("R.string.label_update_silent_install"))
-        assertTrue("没运行 → 打开管理器", screen.contains("openShizukuManager(context)"))
-        assertTrue("没授权 → 申请", screen.contains("ShizukuInstaller.requestPermission()"))
+        // 2026-12-17（settings-design §二十七）：这一行抽成共用组件，「更新」与「设备特权」两页各画一次
+        val row = source("src/main/java/com/branchbase/ui/update/SilentInstallRow.kt")
+        assertTrue(row.contains("R.string.label_update_silent_install"))
+        assertTrue("没运行 → 打开管理器", row.contains("openShizukuManager(context)"))
+        assertTrue("没授权 → 申请", row.contains("ShizukuInstaller.requestPermission()"))
+        assertTrue(
+            "自动更新关着时，设备特权页那一行画成禁用行并给去更新页的出路",
+            row.contains("note_silent_install_auto_off") && row.contains("onOpenUpdate"),
+        )
+        val privilege = source("src/main/java/com/branchbase/ui/settings/PrivilegeSettingsScreen.kt")
+        assertTrue("设备特权页也画这一行", privilege.contains("SilentInstallRow("))
+        assertTrue(
+            "两页是同一个开关：只有运行时真源写盘，没有第二个落盘口",
+            row.contains("UpdateInstallRuntime.setSilent(context, it)") && !row.contains("setUpdateSilentInstall"),
+        )
         val keys = source("src/main/java/com/branchbase/ui/settings/SettingsKeys.kt")
         assertTrue(
             "自动更新关掉后不留一个看不见的开关继续生效",

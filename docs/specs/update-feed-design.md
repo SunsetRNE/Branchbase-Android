@@ -296,13 +296,17 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 | 重大事件推送 | `SwitchRow` | `update_events_push` | 关 | 追更开 |
 | 检查重大事件 | `ActionRow` | — | — | 追更开 |
 | 自动更新 | `ChoiceRow`（关 / 仅 Wi-Fi / 始终） | `update_auto` | `OFF`（O2） | 追更开 |
-| 静默安装 | `SwitchRow` / `DisabledNavRow` | `update_silent_install` | 关 | 追更开 且 自动更新 ≠ 关 |
+| 静默安装 | `SwitchRow` / `DisabledNavRow`（共用组件 `SilentInstallRow`） | `update_silent_install` | 关 | 更新页：追更开 且 自动更新 ≠ 关；设备特权页：始终（自动更新关着时画成禁用行） |
 | 通道 | `NavRow`（`statusChip` = 锁图标 + 通道名）→ 底部面板 | 不落盘 | 本包 | 始终 |
 | 检查更新 | `ActionRow` | — | — | 始终 |
 | 当前版本 | `InfoRow` | — | `BuildConfig.STANDARD_VERSION` | 始终 |
 
 - 追更关 → 依赖它的行**不出现**（不是置灰）：关掉后入口消失、开关行留着是正常的（`modules-design.md` §0.7）。
 - 静默安装：`Shizuku.pingBinder()` 通且已授权才给开关；服务没运行 → `DisabledNavRow`，原因「Shizuku / Stellar 未运行」，出路是打开管理器（Stellar 与 Shizuku 都装了就把选择交给系统）；运行但未授权 → 出路是 `Shizuku.requestPermission()`。状态跟着 Binder 生死与授权结果自己刷新，用户从管理器回来不用重进页面。
+- 2026-12-17（[`settings-design.md`](settings-design.md) §二十七）：这一行抽成共用组件 `SilentInstallRow`，在「更新」与「设备特权」两页各画一次 ——
+  看似两个开关，实际是同一个：读写都走运行时真源 `UpdateInstallRuntime`，落盘键只有 `update_silent_install` 一个。
+  自动更新关着时静默安装不生效：更新页那一行照旧不出现；设备特权页画成禁用行（原因 + 「去设置」跳更新页）。
+  「自动更新」也收进同一个运行时真源 —— 在更新页关掉它时，设备特权页那一行要立刻变成不可用。
 - 锁图标用 `BranchbaseIcons.Filled.Lock`。
 - 定时检查 9 档：半小时 / 1 / 3 / 6 / 12 / 24 / 72 小时 / 一周（7 天）/ 一个月（30 天）。
 - 手动检查的结果贴着这一行反馈：有更新 → 走 §5.1 弹窗；没有 → 「已是最新版本」；拉不到 → 「获取失败」（用语按 `settings-design.md` §6.1）。
@@ -351,6 +355,9 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
   Maven Central 上的坐标是 `dev.rikka.shizuku`（包名 `rikka.shizuku`）；旧写法 `moe.shizuku` 已不在中央仓。
 - Stellar（`roro2239/Stellar`，MPL-2.0）内置 Shizuku 兼容层且默认开启，同一套代码两边可用；**真机各验一次**（待做）。
 - 用 UserService，**不用**已弃用的 `newProcess()`。用户服务按**类名**被加载，R8 要 keep。
+- `UserServiceArgs` 必须设 `processNameSuffix`：API 13.1.5 在 `bindUserService` 打包参数时要求它非空
+  （`Objects.requireNonNull(processName, "process name suffix must not be null")`）。漏设就在客户端抛 NPE、
+  绑定失败、静默安装永远退回系统安装器（2026-12-17 真机日志，versionCode 649 修复）。
 - 接口手写（`UpdateInstallerBinder.kt`），不用 AIDL：SDK 里的 `aidl` 是 x86-64 的 Linux 二进制，本机（arm64）跑不了（aapt2 有原生 arm64 的覆盖，aidl 没有），一开 `buildFeatures.aidl` 本机就编不过。只有两个方法，协议与 AIDL 生成的 Stub / Proxy 相同（客户端 `writeInterfaceToken` + `transact`，服务端 `enforceInterface` + 回包）。
 - 用户服务里做什么：`pm install -r <apk>`（与 `adb install` 同一条路），返回原话。
   不用 `PackageInstaller` 会话的原因：会话提交后的结果要靠 `IntentSender` 送回，而用户服务进程不是正常的 App 进程、收不到广播；`pm install` 是同步的。

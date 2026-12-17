@@ -107,6 +107,9 @@ class MainActivity : ComponentActivity() {
         // 通知显示模式同理：消息页与「设置 → 通知」是两个入口，靠同一份运行时状态收口。
         // 与主题一样要在 setContent **之前**同步 —— 否则存了「按仓库分组」的用户会先闪一帧平铺
         NotifLayoutRuntime.init(applicationContext)
+        // 「自动更新」与「静默安装」同理：静默安装开关在「更新」与「设备特权」两页各显示一次，
+        // 两页读的是这一份运行时状态（看似两个开关，实际是一个）。
+        com.branchbase.ui.settings.UpdateInstallRuntime.init(applicationContext)
         // UI profile 是**构建期**差异（standard / accessible），在 setContent 前同步一次；
         // 后续 `Modifier.iconTap` 等非 @Composable 路径也能读到它。
         UiProfileRuntime.init(BuildConfig.UI_PROFILE)

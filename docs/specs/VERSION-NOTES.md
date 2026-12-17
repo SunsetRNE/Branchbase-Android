@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -182,6 +182,24 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    改了什么：补 `.processNameSuffix(SERVICE_TAG)`（用户服务进程名 `com.branchbase.beta:branchbase-installer`）。
    钉子：`UpdateWiringTest` 断言 `ShizukuInstaller.kt` 里有 `.processNameSuffix(`。
    未做：真机验收 —— Shizuku 与 Stellar 各一次（`pm install` 那一步此前从未在真机上跑通过）。
+
+⑤ **设置主页收口成「账户 / 四个枢纽页 / 兜底组」**（2026-12-17，versionCode 650，用户裁决「主页留账号管理、仓库凭据、更新、慢帧日志、日志、关于」「高级权限？那就用『设备特权』」）：
+   `versionCode` 649 → 650。
+   为什么：主页原先 7 张卡、最多 13 行，混着「去哪」与「改什么」；用户要按「这件事属于哪一类」分页，主页只回答「去哪」。
+   改了什么：
+   - 主页只留入口：账户（账号管理 / 仓库凭据）、四个枢纽页、兜底组（更新 / 慢帧日志 / 日志 / 关于）。
+   - 通用：默认行为、主题、语言、沉浸式翻译、Git 行为管理（入口行）+ 通知显示模式（四档单选）。
+   - 存储：本地仓库入口（占用统计与清理下一单）。
+   - 设备与权限：系统通知权限行。
+   - 设备特权：静默安装（与「更新」页同一个开关）；root 能力下一单。
+   - 「通知」子页（`SubPage.NotificationSettings`）拆开撤掉；静默安装行抽成共用组件 `SilentInstallRow`，
+     「自动更新」与「静默安装」收进运行时真源 `UpdateInstallRuntime` —— 看似两个开关，实际是一个。
+   覆盖的旧规则：规范 §3.1「层级 ≤ 2」（枢纽页之后是第三层）；「开启入口只有一个」对静默安装开例外（两页显示、同一来源）。
+   钉子：`SettingsSpecTest`（主页区段、行型阈值 4 → 2、入口钉子改钉通用页 / 存储页、子页登记双向对齐）、
+   `UpdateWiringTest`（静默安装三态钉到共用组件）、`ProfileSubPageStackTest`（设置下的页清单）。
+   文案：`nav_settings_device` / `nav_settings_privilege` / `note_silent_install_auto_off`，10 份语言（非中英文为机器草稿，待校对）；
+   「通用」「存储」复用既有键 `label_general` / `label_storage`。
+   未做：真机验收。
 
 ### 2.3.0
 
@@ -4385,7 +4403,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：649 → 424）
+## 三、`versionCode` 流水（当前：650 → 424）
+
+- **650**：**设置主页收口成「账户 / 四个枢纽页 / 兜底组」** —— 新增通用 / 存储 / 设备与权限 / 设备特权四个二级页，默认行为、主题、语言、沉浸式翻译、Git 行为管理、本地仓库、系统通知权限与显示模式按类搬入；「通知」子页拆开撤掉；静默安装抽成共用组件，两页同一个开关（运行时真源 `UpdateInstallRuntime`）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑤。
 
 - **649**：**Shizuku 静默安装补上进程名后缀** —— `ShizukuInstaller.install` 漏设 `UserServiceArgs.processNameSuffix`，API 13.1.5 在 `bindUserService` 里要求它非空，每次绑定都抛 NPE、静默安装永远退回系统安装器（2026-12-17 真机日志）；补上后加源码钉子。**只 +1**：不动 `versionName`。见 §二 2.3.1 ④。
 

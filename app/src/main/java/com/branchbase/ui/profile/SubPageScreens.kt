@@ -62,7 +62,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -112,11 +111,6 @@ import com.branchbase.ui.log.LogManager
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageBackHandler
-import com.branchbase.messages.model.NotifLayout
-import com.branchbase.ui.notification.res
-import com.branchbase.ui.notification.NotifLayoutRuntime
-import com.branchbase.ui.notification.SystemNotificationState
-import com.branchbase.ui.notification.rememberSystemNotificationState
 import com.branchbase.ui.repository.CloneDialogState
 import com.branchbase.ui.repository.CloneProgressDialog
 import com.branchbase.ui.repository.GIT_WORKBENCH_LOG_TAG
@@ -133,20 +127,13 @@ import com.branchbase.ui.repository.rememberMergeFlowState
 import com.branchbase.ui.repository.runMerge
 import com.branchbase.uikit.resolve
 import com.branchbase.ui.settings.DangerRow
-import com.branchbase.ui.settings.DisabledNavRow
 import com.branchbase.ui.settings.LocalSettingsDensity
 import com.branchbase.ui.settings.NavRow
 import com.branchbase.ui.settings.SettingsDensity
-import com.branchbase.ui.settings.SettingsProse
 import com.branchbase.ui.settings.SettingsSection
-import com.branchbase.ui.settings.StatusChip
-import com.branchbase.ui.settings.StatusTone
 import com.branchbase.ui.settings.SwitchRow
-import com.branchbase.ui.settings.currentAppLanguageTag
 import com.branchbase.ui.settings.frameWatchEnabled
-import com.branchbase.ui.settings.languageRowValue
 import com.branchbase.ui.settings.setFrameWatchEnabled
-import com.branchbase.ui.settings.supportedAppLanguages
 import com.branchbase.ui.task.TaskKind
 import com.branchbase.ui.task.TaskStore
 import com.branchbase.ui.theme.AppIcon
@@ -154,11 +141,8 @@ import com.branchbase.uikit.theme.CardShadowLevel
 import com.branchbase.theme.LanguageColors
 import com.branchbase.theme.Primer
 import com.branchbase.uikit.theme.SkeletonRows
-import com.branchbase.uikit.theme.ThemeMode
-import com.branchbase.uikit.theme.ThemeRuntime
 import com.branchbase.theme.TintRole
 import com.branchbase.uikit.theme.iconTap
-import com.branchbase.ui.theme.labelRes
 import com.branchbase.uikit.theme.selectionColor
 import com.branchbase.uikit.theme.skeletonRowsFor
 import java.io.File
@@ -191,7 +175,10 @@ enum class SubPage(val label: String) {
     LocalRepo("本地仓库"),
     About("关于"),
     Log("日志"),
-    NotificationSettings("通知设置"),
+    General("通用"),
+    Storage("存储"),
+    Device("设备与权限"),
+    Privilege("设备特权"),
     Translate("沉浸式翻译"),
     Tasks("任务"),
     Accounts("账号"),
@@ -496,40 +483,34 @@ internal enum class CommitMode(
 /**
  * 设置主页：个人主页底栏「设置」Tab 的内容（不是子页 —— 没有自己的返回头，顶栏标题就是「设置」）。
  *
+ * 2026-12-17 用户裁决（规范 §二十七）：主页只留**入口** —— 账户（账号管理 / 仓库凭据）、
+ * 四个枢纽页（通用 / 存储 / 设备与权限 / 设备特权）与兜底组（更新 / 慢帧日志 / 日志 / 关于）。
+ * 原先的默认行为、主题、语言、通知、沉浸式翻译、Git 行为管理、本地仓库七行搬进四个枢纽页；
+ * 「通知」子页拆开（系统通知权限行 → 设备与权限，显示模式 → 通用），`SubPage.NotificationSettings` 随之撤掉。
+ *
  * 系统栏内边距不由本页给：状态栏由个人主页的外层 Column 补，底栏由 [BranchbaseLazyColumn]
  * 按实测的栏高补尾部留白（原先作为全屏子页时自己补的那两层都撤了，叠两层会多出一段空白）。
  */
 @Composable
 fun SettingsScreen(
-    onOpenLocalRepo: () -> Unit,
-    onOpenAbout: () -> Unit,
-    onOpenLog: () -> Unit,
-    onOpenNotificationSettings: () -> Unit,
-    onOpenTranslate: () -> Unit,
+    onOpenGeneral: () -> Unit,
+    onOpenStorage: () -> Unit,
+    onOpenDevice: () -> Unit,
+    onOpenPrivilege: () -> Unit,
     onOpenAccounts: () -> Unit,
-    onOpenDefaultBehavior: () -> Unit,
-    onOpenCommitMode: () -> Unit,
     onOpenRepoCredentials: () -> Unit,
-    onOpenLanguage: () -> Unit,
-    onOpenTheme: () -> Unit,
     onOpenUpdate: () -> Unit,
+    onOpenLog: () -> Unit,
+    onOpenAbout: () -> Unit,
 ) {
     LaunchedEffect(Unit) { Logger.ui("进入设置页", "Compose") }
     val context = LocalContext.current
-
-    // 提交模式决定「本地仓库」那一行**出不出现**（决策 2026-11-27：判定式出现，不是禁用态）。
-    // 进 remember：`commitMode` 是读 SharedPreferences 的，裸调会在**每次重组**都读一遍
-    // （设置页首帧那一帧里整棵树要重组好几次，见 2026-09-22 的设置页首帧绘制归因）。
-    // 本页不进保活（PageSwitcher 每次进入重建），所以 remember 的时效性等价于「每次进入读一次」。
-    val mode = remember { commitMode(context) }
-    val themeMode by ThemeRuntime.mode.collectAsState()
-    val notificationPermission = rememberSystemNotificationState()
-    val account = remember { AccountStore.current(context) }
 
     // 仓库级凭据只在**令牌登录模式**（PAT）下登记 —— 产品口径：入口的显示条件是
     // `AccountStore.current(context)?.auth == AuthKind.PAT`，OAuth 账号下**整行不出现**（不是置灰）。
     // 之所以不置灰：禁用行必须给「怎么才能开」的出路（规范 §6.3），而这里的出路是重新登录，
     // 不属于设置页能代办的事 —— 一行点不动的死行只会变成噪音。
+    val account = remember { AccountStore.current(context) }
     val patMode = account?.auth == AuthKind.PAT
     // 条数是读 prefs，进 remember：设置页组合期读盘一律不裸调（每次重组都会再读一遍）
     val repoCredentialCount = remember { if (patMode) RepoCredentialStore.all(context).size else 0 }
@@ -540,38 +521,17 @@ fun SettingsScreen(
     // 错误数只取一次快照：设置页不做高频重组，没必要给「日志」行挂订阅
     val logErrors = remember { LogManager.all().count { it.level == LogLevel.ERROR } }
 
-    // 语言行的取值。两条都是系统状态（LocaleConfig / LocaleManager），同上进 remember ——
-    // 设置页组合期读系统服务一律不裸调。
-    // ⚠️ 取键必须是 uiLocale：语言切换后值列要跟着变，用无参 remember 会停在切换前的语言上。
-    // 可见性**不再**依赖 `languagePickerAvailable`：那一页现在还有字体卡（与 LocaleManager 无关），
-    // 旧系统上也必须能进去；语言组在页内自己按可用性收起（见 `LanguageScreen`）。
-    val uiLocale = LocalConfiguration.current.locales[0]
-    val languageTag = remember(uiLocale) { currentAppLanguageTag(context) }
-    val languageSupported = remember(uiLocale) { supportedAppLanguages(context) }
-
-    // 紧凑档只作用于这棵树（L1）；二级页拿到的仍是 SettingsDensity.Comfort 的默认值。
+    // 紧凑档只作用于这棵树（L1）；二级页拿到的还是 SettingsDensity.Comfort 的默认值。
     CompositionLocalProvider(LocalSettingsDensity provides SettingsDensity.Compact) {
         BranchbaseLazyColumn(
-            // 惰性化：设置页有 8 组卡片、二十多行，`Column + verticalScroll` 会在**首帧**
-            // 把整棵树组合出来（真机实测「进入设置页」首帧 43~89ms，其中重组≈绘制）；
-            // 换成 LazyColumn 后首帧只组合可见的那几组，剩下的滚到才建。
+            // 惰性化：设置页首帧只组合可见的那几组，剩下的滚到才建（真机实测「进入设置页」首帧 43~89ms）。
             modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary),
         ) {
-
             // ── 分组标题全部下线（2026-11-27 决策五）──
-            // 六张卡都不再画 12sp 小标签：组由「卡片边界 + 组内分隔线 + 8dp 间距」区分，
-            // 与 §4.4「可以省掉、靠卡片边界分隔」是同一口径。顺带把整棵树**统一**了 ——
-            // 之前只有「通知」那张卡没有标签（组名与行名都是「通知」），其余五张有，
-            // 一半带标签一半不带正是 §4.4 禁止的形态。
-            // 省下的垂直空间：5 ×（11sp 行 ≈14dp + 4dp 间距）≈ 90dp，主页首屏多露约一行。
-            // 分组名资源（label_*_group）已随唯一调用点一并删除；组名仍留在规范 §3.2 里，
-            // 供代码组织、文档与后续新增行「该挂哪一组」的判断使用。
-            // ⚠️ 别在单张卡上把标签加回来：判定式出现在这里读不出来，要么全有要么全无。
+            // 组由「卡片边界 + 组内分隔线 + 8dp 间距」区分。⚠️ 别在单张卡上把标签加回来：
+            // 判定式出现在这里读不出来，要么全有要么全无。
 
-            // ── ① 账户：只留入口，主页不回答「我是谁」 ──
-            // 账号身份（头像 / 登录名 / 服务器 / 状态胶囊）在 2026-11 的主页压密里删掉了：
-            // 多账号的真实形态是列表，主页那张卡只展示「当前是谁」，展示不了「怎么换」——
-            // 想看身份就点进去（账号管理页本来就是列表 + 状态胶囊）。
+            // ── ① 账户：只留入口，主页不回答「我是谁」──
             item {
                 SettingsSection {
                     NavRow(
@@ -596,122 +556,39 @@ fun SettingsScreen(
                 }
             }
 
-            // ── ①.5 默认行为：**单独一张卡**（用户明确「这一点上不省」）──
+            // ── ② 四个枢纽页（2026-12-17 用户裁决，规范 §二十七）──
             item {
                 SettingsSection {
                     NavRow(
-                        icon = BranchbaseIcons.Filled.History,
-                        tint = TintRole.NEUTRAL,
-                        name = stringResource(R.string.settings_default_behavior),
-                        onClick = onOpenDefaultBehavior,
+                        icon = BranchbaseIcons.Filled.Tune,
+                        tint = TintRole.ACCENT,
+                        name = stringResource(R.string.label_general),
+                        onClick = onOpenGeneral,
                         divider = false,
                     )
-                }
-            }
-
-            // ── ② 外观：主题入口（三档 + 底栏形态都在主题页里） ──
-            item {
-                SettingsSection {
-                    // 主题与悬浮玻璃导航栏都是「外观」，2026-11 起收进**同一页**（规范 §十七）：
-                    // 主页只留一行入口 + 当前值，不再就地展开三档、也不再放底栏开关 ——
-                    // 否则以后每加一套 UI 风格，主页就要多一行，重新长回「设置项容器」。
                     NavRow(
-                        icon = BranchbaseIcons.Filled.Palette,
+                        icon = BranchbaseIcons.Filled.Archive,
                         tint = TintRole.DONE,
-                        name = stringResource(R.string.label_theme),
-                        // 值列与主题页的单选同源（`ThemeMode.labelRes`），切完语言这里跟着变
-                        value = stringResource(themeMode.labelRes),
-                        onClick = onOpenTheme,
-                        divider = false,
+                        name = stringResource(R.string.label_storage),
+                        onClick = onOpenStorage,
                     )
-                    // 语言行**始终出现**（1.4.x 时代是条件行：API 33 以下 / 单语言构建整行消失）。
-                    // 现在这一页同时承载字体卡，而字体与 LocaleManager 无关 —— 行再按老条件消失，
-                    // 旧系统用户就没有任何入口换字体。进来后语言组自己收起（见 `LanguageScreen`）。
                     NavRow(
-                        icon = BranchbaseIcons.Filled.Language,
-                        tint = TintRole.DONE,
-                        name = stringResource(R.string.settings_language),
-                        // 值列与语言页里的名称同源（都是母语自称），别一处写 English、一处写「英语」
-                        value = languageRowValue(
-                            languageTag,
-                            languageSupported,
-                            stringResource(R.string.language_follow_system),
-                        ),
-                        onClick = onOpenLanguage,
-                    )
-                }
-            }
-
-            // ── ③ 通知：单行卡片 ──
-            // 这一行**不是**开关：系统通知权限不是 App 的布尔值，App 只能申请或跳系统设置。
-            // 用导航行 + 状态胶囊，才不会让「开了但系统没授权」变成一个骗人的开关（规范 §4.3）。
-            item {
-                SettingsSection {
-                    NavRow(
-                        icon = BranchbaseIcons.Filled.Notifications,
+                        icon = BranchbaseIcons.Filled.VerifiedUser,
                         tint = TintRole.WARNING,
-                        name = stringResource(R.string.nav_notifications),
-                        statusChip = {
-                            StatusChip(
-                                stringResource(notificationPermission.labelRes),
-                                notificationPermissionTone(notificationPermission),
-                            )
-                        },
-                        onClick = onOpenNotificationSettings,
-                        divider = false,
+                        name = stringResource(R.string.nav_settings_device),
+                        onClick = onOpenDevice,
                     )
-                }
-            }
-
-            // ── ④ 翻译：只剩一个入口行 ──
-            // 「沉浸式翻译总开关」总开关 2026-11 从主页删掉（决策一）：它是**功能开关**而不是
-            // 主页入口，且与「沉浸式翻译」页顶部那个开关读写同一份配置（`translate.enabled`）——
-            // 两处各放一个开关，用户改一边后另一边得回主页才看得到，而 `modules-design.md` §1
-            // 本来就写着「开启入口只有一个」。总开关留在翻译页里，与它解释的悬浮球同屏。
-            // 主页行数 13 → 12；「翻译」组从「开关 + 入口」变成单行卡片。
-            item {
-                SettingsSection {
+                    // 特权是低频且敏感的一组：用中性图标牌，不和上面三枚抢色相
                     NavRow(
-                        icon = BranchbaseIcons.Filled.AutoAwesome,
-                        tint = TintRole.ACCENT,
-                        name = stringResource(R.string.translate_title),
-                        onClick = onOpenTranslate,
-                        divider = false,
+                        icon = BranchbaseIcons.Filled.Terminal,
+                        tint = TintRole.NEUTRAL,
+                        name = stringResource(R.string.nav_settings_privilege),
+                        onClick = onOpenPrivilege,
                     )
                 }
             }
 
-            // ── ⑤ 代码与提交 ──
-            item {
-                SettingsSection {
-                    NavRow(
-                        icon = BranchbaseIcons.Filled.Commit,
-                        tint = TintRole.ACCENT,
-                        name = stringResource(R.string.nav_commit_mode),
-                        value = mode?.let { stringResource(it.labelRes) } ?: stringResource(R.string.state_not_set),
-                        onClick = onOpenCommitMode,
-                        divider = false,
-                    )
-                    // 本地仓库是**判定式出现**（2026-11-27 决策三）：非本地管理模式整行不渲染。
-                    // 关掉本地管理、但仓库仍留在盘上的情况，出口不在这里 —— 在「提交模式」页
-                    // 第三档右侧的「本地仓库」按钮（仓库相关动作的自然落点，也不会让设置主页
-                    // 多出一行「点进去发现是另一件事」的入口）。
-                    if (mode == CommitMode.LOCAL_REPO) {
-                        NavRow(
-                            icon = BranchbaseIcons.Filled.Folder,
-                            tint = TintRole.DONE,
-                            name = stringResource(R.string.nav_local_repo),
-                            onClick = onOpenLocalRepo,
-                        )
-                    }
-                }
-            }
-
-            // ⑥ 网络组已下线（2026-11-27 决策四）：Git 代理入口搬进「提交模式」页右上角徽标
-            // 拉起的说明抽屉（`CommitModeSheet`）。主页不再有一行代理 —— 它是低频、易错的
-            // 进阶项，和「提交模式」是同一件事的两半（都只作用于本地仓库的 clone / pull / push）。
-
-            // ── ⑦ 关于与诊断：兜底组，位置固定（规范 §3.3） ──
+            // ── ③ 关于与诊断：兜底组，位置固定（规范 §3.3）──
             item {
                 SettingsSection {
                     // 更新：追更开关 / 节奏 / 定时检查 / 手动检查（规格 docs/specs/update-feed-design.md §5.4）。
@@ -757,95 +634,6 @@ fun SettingsScreen(
                 Spacer(Modifier.height(12.dp))
             }
         }
-    }
-}
-
-
-/**
- * 系统通知状态 → 胶囊语气。
- *
- * 三档都要能一眼分开：开着 = OK；还能弹系统授权框 = WARN（差一步）；被系统关掉 = BAD
- * （App 里怎么点都没用，只能去系统设置）。全是 MUTE 的话，用户分不出「差一步」和「没救了」。
- */
-private fun notificationPermissionTone(state: SystemNotificationState): StatusTone = when {
-    state.granted -> StatusTone.OK
-    state.canRequest -> StatusTone.WARN
-    else -> StatusTone.BAD
-}
-
-/** 通知设置子页面：系统通知权限入口 + 通知列表显示模式。 */
-@Composable
-fun NotificationSettingsScreen(onBack: () -> Unit) {
-    LaunchedEffect(Unit) { Logger.ui("进入通知设置页", "Compose") }
-    val context = LocalContext.current
-    // 显示模式读**单一真源**（`NotifLayoutRuntime`），不是本地 `remember { readNotifLayout() }`：
-    // 这里选的模式要能立刻反映到消息页，vice versa —— 两个入口各持一份时，
-    // 「选了平铺还是按仓库分组」就是这么来的（详见 `NotifLayoutRuntime` 的注释）。
-    val layout by NotifLayoutRuntime.layout.collectAsState()
-    // 系统通知（权限 + 总开关）：与下载通知、通知页横幅读同一份状态
-    val permission = rememberSystemNotificationState()
-
-    Column(
-        modifier = Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState()),
-    ) {
-        SubPageHeader(stringResource(R.string.nav_notifications), onBack)
-        Spacer(Modifier.height(6.dp))
-
-        SettingsSection(stringResource(R.string.label_system_notifications)) {
-            // 已开启 → 进系统设置（可关掉 / 改渠道）；未开启 → 能弹授权框就弹，否则去设置页。
-            // 两种形态**行型不同**（对齐「本地仓库」那一行）：
-            // - 已开启：导航行 + 状态胶囊，状态是「好」；
-            // - 未开启：禁用态（§6.3）—— 写清原因 + 给一条出路按钮，按钮的**动词随状态变**
-            //   （还能弹授权框＝「开启」，被系统关掉＝「去设置」）。写成固定「开启」的话，
-            //   系统里已关通知的用户点下去不会有任何反应。
-            if (permission.granted) {
-                NavRow(
-                    icon = BranchbaseIcons.Filled.Notifications,
-                    name = stringResource(R.string.label_allow_notifications),
-                    sub = stringResource(permission.hintRes),
-                    statusChip = {
-                        StatusChip(
-                            stringResource(permission.labelRes),
-                            notificationPermissionTone(permission),
-                        )
-                    },
-                    onClick = { permission.openSettings() },
-                    divider = false,
-                )
-            } else {
-                DisabledNavRow(
-                    icon = BranchbaseIcons.Filled.Notifications,
-                    name = stringResource(R.string.label_allow_notifications),
-                    reason = stringResource(permission.hintRes),
-                    fixLabel = stringResource(permission.actionRes),
-                    onFix = { permission.request() },
-                    divider = false,
-                )
-            }
-        }
-
-        SettingsSection(stringResource(R.string.label_notification_display_mode)) {
-            NotifLayout.entries.forEachIndexed { i, l ->
-                ModeOptionRow(
-                    label = stringResource(l.labelKey.res()),
-                    desc = stringResource(l.descKey.res()),
-                    selected = layout == l,
-                    divider = i != 0,
-                ) {
-                    NotifLayoutRuntime.set(context, l)
-                }
-            }
-        }
-
-        SettingsSection(stringResource(R.string.translate_notes_section)) {
-            SettingsProse(
-                stringResource(R.string.note_notification_settings_desc),
-                divider = false,
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
     }
 }
 

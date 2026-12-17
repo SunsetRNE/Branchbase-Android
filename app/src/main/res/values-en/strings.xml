@@ -325,6 +325,9 @@
     <string name="action_save">Save</string>
     <string name="error_commit_failed_engine">Commit failed (engine unavailable)</string>
     <string name="nav_settings">Settings</string>
+    <string name="nav_settings_device">Device &amp; permissions</string>
+    <string name="nav_settings_privilege">Device privileges</string>
+    <string name="note_silent_install_auto_off">Silent install has no effect while automatic updates are off</string>
     <string name="nav_branch_sync">Branch sync</string>
     <string name="nav_local_repo">Local repository</string>
     <string name="error_load_failed">Failed to load</string>

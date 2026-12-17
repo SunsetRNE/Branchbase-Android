@@ -336,6 +336,9 @@
     <string name="action_save">保存</string>
     <string name="error_commit_failed_engine">提交失败（引擎不可用）</string>
     <string name="nav_settings">设置</string>
+    <string name="nav_settings_device">设备与权限</string>
+    <string name="nav_settings_privilege">设备特权</string>
+    <string name="note_silent_install_auto_off">自动更新关闭时静默安装不生效</string>
     <string name="nav_branch_sync">分支同步</string>
     <string name="nav_local_repo">本地仓库</string>
     <string name="error_load_failed">加载失败</string>

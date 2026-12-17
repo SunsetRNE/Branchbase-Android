@@ -59,6 +59,39 @@ object ReposTabRuntime {
     }
 }
 
+/**
+ * 「自动更新」与「静默安装」的**运行时单一真源**（与 [GlassNavigationRuntime] 同一个模式）。
+ *
+ * 为什么要有它：静默安装开关在「更新」与「设备特权」两页各显示一次 —— 看似两个开关，实际是同一个。
+ * 两页各自 `remember` 一份的话，在一页改了、另一页要退出去再进来才对；而自动更新在更新页被关掉时，
+ * 设备特权页那一行也得立刻变成「不可用」。
+ *
+ * [silent] 是**落盘值**，不含「自动更新关着就不生效」那条门禁 —— 那一层由界面按 [auto] 现算
+ * （与 [updateSilentInstall] 同一个口径）。
+ */
+object UpdateInstallRuntime {
+    private val _auto = MutableStateFlow(com.branchbase.core.update.UpdateAuto.OFF)
+    val auto: StateFlow<com.branchbase.core.update.UpdateAuto> = _auto.asStateFlow()
+
+    private val _silent = MutableStateFlow(false)
+    val silent: StateFlow<Boolean> = _silent.asStateFlow()
+
+    fun init(context: Context) {
+        _auto.value = updateAuto(context)
+        _silent.value = SettingsKeys.prefs(context).getBoolean(SettingsKeys.UPDATE_SILENT_INSTALL, false)
+    }
+
+    fun setAuto(context: Context, choice: com.branchbase.core.update.UpdateAuto) {
+        setUpdateAuto(context, choice)
+        _auto.value = choice
+    }
+
+    fun setSilent(context: Context, enabled: Boolean) {
+        setUpdateSilentInstall(context, enabled)
+        _silent.value = enabled
+    }
+}
+
 object SettingsKeys {
 
     /**

@@ -303,6 +303,9 @@
     <string name="action_save">저장</string>
     <string name="error_commit_failed_engine">커밋 실패(엔진 사용 불가)</string>
     <string name="nav_settings">설정</string>
+    <string name="nav_settings_device">기기 및 권한</string>
+    <string name="nav_settings_privilege">기기 특권</string>
+    <string name="note_silent_install_auto_off">자동 업데이트가 꺼져 있으면 무음 설치가 적용되지 않습니다</string>
     <string name="nav_branch_sync">브랜치 동기화</string>
     <string name="nav_local_repo">로컬 저장소</string>
     <string name="error_load_failed">불러오기 실패</string>

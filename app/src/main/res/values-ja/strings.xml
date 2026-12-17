@@ -303,6 +303,9 @@
     <string name="action_save">保存</string>
     <string name="error_commit_failed_engine">コミットに失敗しました（エンジンが利用できません）</string>
     <string name="nav_settings">設定</string>
+    <string name="nav_settings_device">デバイスと権限</string>
+    <string name="nav_settings_privilege">デバイス特権</string>
+    <string name="note_silent_install_auto_off">自動更新がオフの間、サイレントインストールは無効です</string>
     <string name="nav_branch_sync">ブランチ同期</string>
     <string name="nav_local_repo">ローカルリポジトリ</string>
     <string name="error_load_failed">読み込みに失敗しました</string>
