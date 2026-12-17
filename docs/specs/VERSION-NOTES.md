@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -224,6 +224,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    钉子：`SettingsSpecTest` 新增 `设备与权限页_设备信息是只读行`；`DeviceInfoTest` 钉住三段拼法。
    文案：7 个可翻译新键 + 2 个不可翻译键（`value_device_system` / `value_device_screen` 只在默认语言），10 份语言（非中英文为机器草稿，待校对）；「存储」一行复用 `label_storage`。
    未做：真机验收。
+
+⑧ **设备特权页：root 与安装方式槽**（2026-12-17，versionCode 653，用户裁决「静默共用，有 root 时用 root，Root>adb>安装器」「单独设计一个卡片槽……用户未手动调整时，默认调整到相应槽位；用户手动调整时，以用户手动选择调整为准」「不主动申请 root 能力，检测到 root 能力之后才会出现相关选项，无 root 情况下整机只留一个 root 开关」）：
+   `versionCode` 652 → 653。
+   改了什么：
+   - `core/root/RootAccess.kt`：三层状态 —— 设备有没有 root（**被动检测**：`su` 二进制 / Magisk · KernelSU · APatch 管理器包 / `test-keys`，不执行 `su`）、
+     总开关（落盘 `root_enabled`，那一行永远显示）、实际授权（`su -c id -u`，只在用户点「授权」或操作某个 root 能力时跑；「已授权」落盘 `root_granted`）。
+     没有 root 的设备上整机只有那个总开关；开关开着不代表 root 实际可用。
+   - root 能力（检测到且总开关打开才出现）：「root 授权」禁用行；「清理 /data/local/tmp」危险行 → 扫描（顶层、超过 7 天没改过的普通文件；不递归、不跟随符号链接）→ 确认框列出 → 只删扫描列出来的那一批。每条 root 命令与结果都进日志。
+   - 「安装方式」卡片槽（「更新」页，静默安装开着才出现，单独一张卡）：自动 / root / adb / 系统安装器四档单选，落盘 `update_install_method`。
+     自动档落在当前可用的最高一档；手动档以用户选的为准，那一档不可用时顺延。
+   - 安装链路：`UpdateInstall` 校验包名与签名（root 不绕过）后按 `installOrder(preferred, rootUsable, adbReady)` 逐档试，最后落到系统安装器；
+     两条静默通道都固定 `pm install -r --user 0`（不装到 999 / 998 / 997 等分身用户目录）。manifest 加 `<queries>` 声明三个 root 管理器包的可见性（不是权限）。
+   钉子：`RootCommandsTest`（引号、扫描命令、解析、删除命令）、`InstallMethodTest`（通道顺序）、`UpdateWiringTest`（链路与 `--user 0`）、
+   `SettingsSpecTest`（总开关常在、选项的出现条件、进页面不执行 `su`）。
+   文案：21 个可翻译新键 + 3 个不可翻译键（`label_root` / `option_install_method_root` / `option_install_method_adb` 只在默认语言），10 份语言（非中英文为机器草稿，待校对）。
+   未做：真机验收 —— root 通道；adb 通道（Shizuku 与 Stellar 各一次）；`--user 0` 在已分身安装过（999）的设备上的实际行为；
+   `/data/local/tmp` 在本机只剩别人的子目录（Shizuku、酷安、dalvik-cache），按「只删顶层普通文件」的口径通常没有可清理项。
 
 ### 2.3.0
 
@@ -4427,7 +4444,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：652 → 424）
+## 三、`versionCode` 流水（当前：653 → 424）
+
+- **653**：**设备特权页：root 与安装方式槽** —— `RootAccess` 三层状态（被动检测 / 总开关 / 实际授权，不主动申请）；检测到且打开才有「root 授权」与「清理 /data/local/tmp」（扫描 → 确认 → 只删列出的一批）；「更新」页加「安装方式」卡片槽（自动 / root / adb / 系统安装器）；安装链路按 root → adb → 系统安装器顺延，两条静默通道都固定 `--user 0`。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑧。
 
 - **652**：**设备与权限页：设备信息行上屏** —— 机型 / 系统 / 屏幕 / 内存 / 存储五行只读 `InfoRow`（值可复制），数据来自 `DeviceProfile` 新开的 `snapshot(context)`（不写日志）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑦。
 

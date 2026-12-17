@@ -42,17 +42,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.BuildConfig
 import com.branchbase.R
+import com.branchbase.core.root.RootAccess
 import com.branchbase.core.update.ChannelOption
+import com.branchbase.core.update.InstallMethod
 import com.branchbase.core.update.STABLE_APPLICATION_ID
 import com.branchbase.core.update.TRACK_STABLE
 import com.branchbase.core.update.UpdateAuto
 import com.branchbase.core.update.UpdateInstall
 import com.branchbase.core.update.UpdateInterval
 import com.branchbase.core.update.UpdateRuntime
+import com.branchbase.core.update.ShizukuInstaller
 import com.branchbase.core.update.UpdateWorker
 import com.branchbase.core.update.UpdateTrackChoice
 import com.branchbase.core.update.channelOptions
 import com.branchbase.core.update.currentChannel
+import com.branchbase.core.update.installOrder
 import com.branchbase.downloader.NotificationPermission
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
@@ -94,6 +98,19 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
     var interval by remember { mutableStateOf(updateCheckInterval(context)) }
     // 自动更新走运行时真源：静默安装开关在「设备特权」页也有一份，自动更新在这里被关掉时那一行要立刻变成不可用
     val auto by UpdateInstallRuntime.auto.collectAsState()
+    val silent by UpdateInstallRuntime.silent.collectAsState()
+    // 「安装方式」卡片槽（settings-design §二十七）：自动档落在当前可用的最高一档，手动档以用户选的为准
+    val method by UpdateInstallRuntime.method.collectAsState()
+    val rootEnabled by RootAccess.enabled.collectAsState()
+    val rootState by RootAccess.state.collectAsState()
+    val shizuku by ShizukuInstaller.state.collectAsState()
+    var showMethods by remember { mutableStateOf(false) }
+    val effectiveMethod = installOrder(
+        preferred = method,
+        rootUsable = rootEnabled && rootState == RootAccess.State.GRANTED,
+        adbReady = shizuku == ShizukuInstaller.State.READY,
+    ).first()
+    val effectiveLabel = stringResource(effectiveMethod.labelRes)
     var eventsPush by remember { mutableStateOf(updateEventsPush(context)) }
     var showIntervals by remember { mutableStateOf(false) }
     // 通知权限只在用户主动表态时申请一次（规格 §5.3）：这里就是「打开重大事件推送」那一刻。
@@ -106,6 +123,8 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
 
     // 这一程还没拉过清单时，通道一行先读缓存。
     LaunchedEffect(Unit) { UpdateRuntime.loadCached(context) }
+    // root 的被动检测（**不执行 su**）：「安装方式」那一行要知道 root 此刻算不算可用
+    LaunchedEffect(Unit) { RootAccess.refresh(context) }
     // 上次「检查更新」的结论只在这一页有效：离开就清掉，回来时那一行是干净的。
     DisposableEffect(Unit) { onDispose { UpdateRuntime.resetManual() } }
 
@@ -238,6 +257,23 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
                 onCopy = { copyToClipboard(context, it) },
             )
         }
+
+        // 「安装方式」卡片槽（§二十七）：静默安装开着才出现；单独一张卡
+        if (follow && auto != UpdateAuto.OFF && silent) {
+            SettingsSection {
+                NavRow(
+                    icon = BranchbaseIcons.Filled.Tune,
+                    name = stringResource(R.string.label_install_method),
+                    value = if (method == InstallMethod.AUTO) {
+                        stringResource(R.string.value_install_method_auto, effectiveLabel)
+                    } else {
+                        effectiveLabel
+                    },
+                    onClick = { showMethods = true },
+                    divider = false,
+                )
+            }
+        }
     }
 
     if (showIntervals) {
@@ -276,7 +312,70 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
             onDismiss = { showChannels = false },
         )
     }
+
+    if (showMethods) {
+        InstallMethodSheet(
+            selected = method,
+            effectiveLabel = effectiveLabel,
+            onSelect = {
+                UpdateInstallRuntime.setMethod(context, it)
+                showMethods = false
+            },
+            onDismiss = { showMethods = false },
+        )
+    }
 }
+
+/** 「安装方式」面板：四档单选（规格 §5.4 的「4–7 档走底部面板」，与间隔 / 通道同一套）。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InstallMethodSheet(
+    selected: InstallMethod,
+    effectiveLabel: String,
+    onSelect: (InstallMethod) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            ModeOptionRow(
+                label = stringResource(R.string.option_install_method_auto, effectiveLabel),
+                desc = stringResource(R.string.note_install_method_auto),
+                selected = selected == InstallMethod.AUTO,
+                onClick = { onSelect(InstallMethod.AUTO) },
+            )
+            listOf(InstallMethod.ROOT, InstallMethod.ADB, InstallMethod.INSTALLER).forEach { method ->
+                ModeOptionRow(
+                    label = stringResource(method.labelRes),
+                    desc = stringResource(method.noteRes),
+                    selected = selected == method,
+                    onClick = { onSelect(method) },
+                )
+            }
+        }
+    }
+}
+
+private val InstallMethod.labelRes: Int
+    get() = when (this) {
+        InstallMethod.AUTO -> R.string.option_install_method_auto
+        InstallMethod.ROOT -> R.string.option_install_method_root
+        InstallMethod.ADB -> R.string.option_install_method_adb
+        InstallMethod.INSTALLER -> R.string.option_install_method_installer
+    }
+
+private val InstallMethod.noteRes: Int
+    get() = when (this) {
+        InstallMethod.AUTO -> R.string.note_install_method_auto
+        InstallMethod.ROOT -> R.string.note_install_method_root
+        InstallMethod.ADB -> R.string.note_install_method_adb
+        InstallMethod.INSTALLER -> R.string.note_install_method_installer
+    }
 
 /** 9 档间隔：设置只有两级，L2 不能再挂 L3，所以用底部面板承载（规格 §5.4）。 */
 @OptIn(ExperimentalMaterial3Api::class)

@@ -276,17 +276,27 @@ class UpdateWiringTest {
     }
 
     @Test
-    fun `静默安装先试 Shizuku_失败退回系统安装器`() {
+    fun `静默安装按 root 到 adb 到系统安装器顺延_校验在前`() {
         val install = source("src/main/java/com/branchbase/core/update/UpdateInstall.kt")
         assertTrue("开着才走静默安装", install.contains("if (updateSilentInstall(app))"))
         assertTrue(
-            "校验在前：包名与签名不对的包不交给 shell",
+            "校验在前：包名与签名不对的包不交给 root / shell",
             Regex("""verify\(app, file, applicationId\)[\s\S]{0,400}?updateSilentInstall\(app\)""").containsMatchIn(install),
         )
+        assertTrue("通道顺序由纯函数给（root > adb > 系统安装器）", install.contains("installOrder("))
+        assertTrue("root 一档", install.contains("RootInstaller.install(file)"))
+        assertTrue("adb 一档", install.contains("ShizukuInstaller.install(app, file)"))
         assertTrue(
-            "失败退回系统安装器",
-            Regex("""is ShizukuInstaller\.Result\.Failed[\s\S]{0,600}?installDownloadedApk\(app, file\)""").containsMatchIn(install),
+            "每一档失败都只是顺延，最后落到系统安装器",
+            Regex("""is ShizukuInstaller\.Result\.Failed[\s\S]{0,900}?installDownloadedApk\(app, file\)""").containsMatchIn(install),
         )
+        val service = source("src/main/java/com/branchbase/core/update/ShizukuUserService.kt")
+        assertTrue("adb 通道也固定装到 0 号用户", service.contains("\"--user\", \"0\""))
+        val rootInstaller = source("src/main/java/com/branchbase/core/update/RootInstaller.kt")
+        val rootCommands = source("src/main/java/com/branchbase/core/root/RootCommands.kt")
+        assertTrue("root 通道固定装到 0 号用户", rootCommands.contains("pm install -r --user 0"))
+        assertTrue("root 安装命令由 RootInstaller 调", rootInstaller.contains("rootInstallCommand(file.absolutePath)"))
+        assertTrue("root 安装也认 pm 的 Success 那一行", rootInstaller.contains("pmInstallSucceeded(result.output)"))
         val installer = source("src/main/java/com/branchbase/core/update/ShizukuInstaller.kt")
         assertTrue("绑定与解绑都在主线程", installer.contains("Dispatchers.Main.immediate"))
         assertTrue("阻塞的那一段在 IO", installer.contains("withContext(Dispatchers.IO)"))

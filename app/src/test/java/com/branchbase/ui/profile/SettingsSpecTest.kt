@@ -828,6 +828,23 @@ class SettingsSpecTest {
     }
 
     @Test
+    fun `设备特权页_root 总开关常在_选项只在检测到且打开时出现_进页面不执行 su`() {
+        val page = source("src/main/java/com/branchbase/ui/settings/PrivilegeSettingsScreen.kt")
+        assertTrue("root 总开关永远在（没有 root 时整机只有它）", page.contains("SwitchRow(") && page.contains("R.string.label_root"))
+        assertTrue(
+            "root 选项只在检测到 root 且总开关打开时出现",
+            page.contains("if (enabled && rootState != RootAccess.State.NOT_DETECTED)"),
+        )
+        assertTrue("进页面只做被动检测", page.contains("RootAccess.refresh(context)"))
+        assertFalse(
+            "进页面不许执行 su（不主动申请）",
+            Regex("""LaunchedEffect\(Unit\) \{[^}]*requestGrant""").containsMatchIn(page),
+        )
+        assertTrue("清理是危险行 + 二次确认", page.contains("DangerRow(") && page.contains("AlertDialog("))
+        assertTrue("只删扫描列出来的那一批", page.contains("tmpDeleteCommand(junk.map { it.path })"))
+    }
+
+    @Test
     fun `存储页_可重建的缓存立即清_日志与下载包过二次确认`() {
         val page = source(storagePagePath)
         assertTrue("译文缓存两行搬进存储页", page.contains("translate_cache_disk_toggle") && page.contains("translate_cache_clear"))

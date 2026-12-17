@@ -366,6 +366,19 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
   可用性：`Shizuku.pingBinder()`；授权：`checkSelfPermission()`；申请：`requestPermission()`；状态由 Binder 生死与授权结果的监听器自己刷新。
 - APK 落在 `getExternalFilesDir`，shell 身份应可读；真机读不到就改成经 Binder 传 `ParcelFileDescriptor`。
 
+### 6.2 root 静默安装与「安装方式」（2026-12-17 · 用户裁决）
+
+- 通道顺序 **root > adb（Shizuku / Stellar）> 系统安装器**，由纯函数 `installOrder(preferred, rootUsable, adbReady)` 给；
+  每一档失败只是顺延到下一档，最后落到系统安装器。
+- **root**：`su -c "pm install -r --user 0 '<路径>'"`（超时 60 秒）。可用性 = `RootAccess.isUsable()`：
+  总开关开 + 被动检测到 root + 管理器已授权（`core/root/RootAccess.kt`，规范 `settings-design.md` §二十七）。
+- **adb**：用户服务里改成 `pm install -r --user 0 <路径>`。
+  两条通道都固定 0 号用户 —— 不装到 999 / 998 / 997 等分身用户目录。
+- **「安装方式」卡片槽**（「更新」页，静默安装开着才出现）：自动 / root / adb / 系统安装器四档单选，落盘 `update_install_method`。
+  没手动调过 = 自动落在当前可用的最高一档；手动调过以用户选的为准，那一档不可用时顺延。
+- 包名与签名的校验（§6.2 的 `verify`）在两条通道之前，root 不绕过。
+- 真机待验：root 通道；adb 通道（Shizuku 与 Stellar 各一次）；`--user 0` 在**已分身安装过（999）**的设备上的实际行为。
+
 ## 7. 定时拉取
 
 - WorkManager `PeriodicWorkRequest`（`androidx.work:work-runtime-ktx` 2.12.0，新依赖），约束 `NetworkType.CONNECTED`，`enqueueUniquePeriodicWork("branchbase-feed", …)`。

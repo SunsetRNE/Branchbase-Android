@@ -346,6 +346,29 @@
     <string name="label_device_system">系统</string>
     <string name="label_device_screen">屏幕</string>
     <string name="label_device_memory">内存</string>
+    <string name="state_root_not_detected">未检测到 root</string>
+    <string name="state_root_not_granted">未授权</string>
+    <string name="state_root_granted">已授权</string>
+    <string name="label_root_grant">root 授权</string>
+    <string name="note_root_not_granted">还没有给 Branchbase 授权 root</string>
+    <string name="action_clean_tmp">清理 /data/local/tmp</string>
+    <string name="action_scan">扫描</string>
+    <string name="state_tmp_nothing">没有可清理的文件</string>
+    <string name="confirm_clean_tmp_title">清理 /data/local/tmp</string>
+    <string name="confirm_clean_tmp_body">将删除 /data/local/tmp 下 %1$d 个超过 7 天未修改的文件（约 %2$s）。此操作不可撤销。</string>
+    <string name="action_clean">清理</string>
+    <string name="label_adb_framework">adb 框架授权</string>
+    <string name="label_install_method">安装方式</string>
+    <string name="option_install_method_auto">自动（当前：%1$s）</string>
+    <string name="option_install_method_installer">系统安装器</string>
+    <string name="note_install_method_auto">有 root 用 root，否则 adb，最后系统安装器</string>
+    <string name="note_install_method_root">需要 root 总开关打开且已授权；不可用时顺延</string>
+    <string name="note_install_method_adb">需要 Shizuku / Stellar 已授权；不可用时顺延</string>
+    <string name="note_install_method_installer">每次安装都要确认</string>
+    <string name="value_install_method_auto">自动 · %1$s</string>
+    <string name="label_root" translatable="false">root</string>
+    <string name="option_install_method_root" translatable="false">root</string>
+    <string name="option_install_method_adb" translatable="false">adb</string>
     <string name="value_device_memory">%1$s GB（可用 %2$s GB）</string>
     <string name="value_device_storage">可用 %1$s GB / 共 %2$s GB</string>
     <string name="value_device_system" translatable="false">Android %1$s（SDK %2$s）</string>

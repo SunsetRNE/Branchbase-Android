@@ -2,6 +2,7 @@ package com.branchbase.core.update
 
 import android.content.Context
 import com.branchbase.R
+import com.branchbase.core.root.RootAccess
 import com.branchbase.downloader.DownloadRequest
 import com.branchbase.downloader.DownloadStatus
 import com.branchbase.downloader.DownloaderRuntime
@@ -11,6 +12,7 @@ import com.branchbase.ui.profile.archiveIdentity
 import com.branchbase.ui.profile.channelFingerprint
 import com.branchbase.ui.profile.signatureFingerprint
 import com.branchbase.ui.repository.installDownloadedApk
+import com.branchbase.ui.settings.updateInstallMethod
 import com.branchbase.ui.settings.updateSilentInstall
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,18 +109,48 @@ object UpdateInstall {
             return
         }
         if (updateSilentInstall(app)) {
-            when (val result = ShizukuInstaller.install(app, file)) {
-                ShizukuInstaller.Result.Installed -> {
-                    _messages.emit(app.getString(R.string.update_install_silent_ok))
-                    return
-                }
+            // 通道顺序 root → adb → 系统安装器（规格 §6.1）：自动档取可用的最高一档，
+            // 手动档以用户选的为准、不可用时顺延。每一档失败都只是「换下一档」，不中止。
+            RootAccess.refresh(app)
+            val order = installOrder(
+                preferred = updateInstallMethod(app),
+                rootUsable = RootAccess.isUsable(),
+                adbReady = ShizukuInstaller.state.value == ShizukuInstaller.State.READY,
+            )
+            for (method in order) {
+                when (method) {
+                    InstallMethod.ROOT -> when (val result = RootInstaller.install(file)) {
+                        RootInstaller.Result.Installed -> {
+                            _messages.emit(app.getString(R.string.update_install_silent_ok))
+                            return
+                        }
 
-                ShizukuInstaller.Result.Unavailable ->
-                    Logger.remote("静默安装此刻不可用，改用系统安装器", TAG)
+                        RootInstaller.Result.Unavailable ->
+                            Logger.remote("root 静默安装此刻不可用，顺延到下一档", TAG)
 
-                is ShizukuInstaller.Result.Failed -> {
-                    Logger.warn(LogCategory.REMOTE_EXEC, TAG, "静默安装失败，改用系统安装器：${result.output.take(300)}")
-                    _messages.emit(app.getString(R.string.update_install_silent_fallback))
+                        is RootInstaller.Result.Failed -> {
+                            Logger.warn(LogCategory.REMOTE_EXEC, TAG, "root 静默安装失败，顺延到下一档：${result.output.take(300)}")
+                            _messages.emit(app.getString(R.string.update_install_silent_fallback))
+                        }
+                    }
+
+                    InstallMethod.ADB -> when (val result = ShizukuInstaller.install(app, file)) {
+                        ShizukuInstaller.Result.Installed -> {
+                            _messages.emit(app.getString(R.string.update_install_silent_ok))
+                            return
+                        }
+
+                        ShizukuInstaller.Result.Unavailable ->
+                            Logger.remote("静默安装此刻不可用，改用系统安装器", TAG)
+
+                        is ShizukuInstaller.Result.Failed -> {
+                            Logger.warn(LogCategory.REMOTE_EXEC, TAG, "静默安装失败，改用系统安装器：${result.output.take(300)}")
+                            _messages.emit(app.getString(R.string.update_install_silent_fallback))
+                        }
+                    }
+
+                    // 链尾：落到下面的系统安装器。AUTO 不会出现在这里（installOrder 一开始就把它换成链头）。
+                    InstallMethod.INSTALLER, InstallMethod.AUTO -> Unit
                 }
             }
         }

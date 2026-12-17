@@ -34,7 +34,8 @@ class ShizukuUserService() : Binder(), IUpdateInstaller {
     override fun asBinder(): IBinder = this
 
     override fun install(apkPath: String): String {
-        val process = ProcessBuilder("/system/bin/pm", "install", "-r", apkPath)
+        // `--user 0`：只装到 0 号用户，不装到 999 / 998 / 997 等分身用户目录（用户裁决 2026-12-17）
+        val process = ProcessBuilder("/system/bin/pm", "install", "-r", "--user", "0", apkPath)
             .redirectErrorStream(true)
             .start()
         val output = process.inputStream.bufferedReader().use { it.readText() }

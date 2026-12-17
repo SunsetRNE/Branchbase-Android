@@ -16,6 +16,16 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <!--
+        被动检测 root 用：只查这三个管理器包是否安装。Android 11+ 的包可见性要求在 `<queries>` 里声明，
+        这不是权限、不弹框（2026-12-17 用户裁决，规范 docs/specs/settings-design.md §二十七）。
+    -->
+    <queries>
+        <package android:name="com.topjohnwu.magisk" />
+        <package android:name="me.weishu.kernelsu" />
+        <package android:name="me.bmax.apatch" />
+    </queries>
+
     <application
         android:name=".BranchbaseApp"
         android:allowBackup="true"

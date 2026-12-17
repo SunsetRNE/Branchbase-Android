@@ -76,9 +76,14 @@ object UpdateInstallRuntime {
     private val _silent = MutableStateFlow(false)
     val silent: StateFlow<Boolean> = _silent.asStateFlow()
 
+    /** 「安装方式」卡片槽选的那一档（§二十七）：没手动调过就是 `AUTO`。 */
+    private val _method = MutableStateFlow(com.branchbase.core.update.InstallMethod.AUTO)
+    val method: StateFlow<com.branchbase.core.update.InstallMethod> = _method.asStateFlow()
+
     fun init(context: Context) {
         _auto.value = updateAuto(context)
         _silent.value = SettingsKeys.prefs(context).getBoolean(SettingsKeys.UPDATE_SILENT_INSTALL, false)
+        _method.value = updateInstallMethod(context)
     }
 
     fun setAuto(context: Context, choice: com.branchbase.core.update.UpdateAuto) {
@@ -89,6 +94,11 @@ object UpdateInstallRuntime {
     fun setSilent(context: Context, enabled: Boolean) {
         setUpdateSilentInstall(context, enabled)
         _silent.value = enabled
+    }
+
+    fun setMethod(context: Context, method: com.branchbase.core.update.InstallMethod) {
+        setUpdateInstallMethod(context, method)
+        _method.value = method
     }
 }
 
@@ -253,6 +263,29 @@ object SettingsKeys {
      * 开着但这一刻用不了（服务没运行 / 没授权 / 装失败）时退回系统安装器。
      */
     const val UPDATE_SILENT_INSTALL = "update_silent_install"
+
+    /**
+     * 「安装方式」卡片槽，值为 [com.branchbase.core.update.InstallMethod] 的 `name`；缺键 = `AUTO`。
+     *
+     * `AUTO` = 没手动调过：自动落在当前可用的最高一档（root > adb > 系统安装器）；
+     * 手动调过就以用户选的为准，那一档不可用时顺延（规格 `docs/specs/update-feed-design.md` §6.1）。
+     */
+    const val UPDATE_INSTALL_METHOD = "update_install_method"
+
+    /**
+     * root 总开关；缺键 = 关。
+     *
+     * 代表用户授权 App 整体使用 root，**不代表 root 实际可用**（还要设备有 root 且管理器已授权）。
+     * 没有 root 的设备上整机只有这一个开关（2026-12-17 用户裁决，规范 `docs/specs/settings-design.md` §二十七）。
+     */
+    const val ROOT_ENABLED = "root_enabled"
+
+    /**
+     * root 管理器已经给过这个包授权；缺键 = 没授权。
+     *
+     * 授权是设备级事实、由管理器记住，进程重启不该忘掉它；真被吊销时下一次 `su` 会失败或重新弹框。
+     */
+    const val ROOT_GRANTED = "root_granted"
 
     /**
      * 统一的 SharedPreferences 句柄。
@@ -428,6 +461,38 @@ fun updateSilentInstall(context: Context): Boolean =
 /** 写入静默安装开关（立即生效）。 */
 fun setUpdateSilentInstall(context: Context, enabled: Boolean) {
     SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.UPDATE_SILENT_INSTALL, enabled).apply()
+}
+
+// ── root（2026-12-17 用户裁决，规范 docs/specs/settings-design.md §二十七）──────────
+
+/** root 总开关；缺键 = 关。 */
+fun rootEnabled(context: Context): Boolean =
+    SettingsKeys.prefs(context).getBoolean(SettingsKeys.ROOT_ENABLED, false)
+
+/** 写入 root 总开关（立即生效）。 */
+fun setRootEnabled(context: Context, enabled: Boolean) {
+    SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.ROOT_ENABLED, enabled).apply()
+}
+
+/** root 管理器是否给过授权；缺键 = 没授权。 */
+fun rootGranted(context: Context): Boolean =
+    SettingsKeys.prefs(context).getBoolean(SettingsKeys.ROOT_GRANTED, false)
+
+/** 写入「已授权」标记（只在 `su -c id -u` 真的拿到 uid 0 时写 true；被拒 / 超时写 false）。 */
+fun setRootGranted(context: Context, granted: Boolean) {
+    SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.ROOT_GRANTED, granted).apply()
+}
+
+/** 安装方式；缺键 = `AUTO`（脏值回落）。 */
+fun updateInstallMethod(context: Context): com.branchbase.core.update.InstallMethod {
+    val raw = SettingsKeys.prefs(context).getString(SettingsKeys.UPDATE_INSTALL_METHOD, null)
+    return com.branchbase.core.update.InstallMethod.entries.firstOrNull { it.name == raw }
+        ?: com.branchbase.core.update.InstallMethod.AUTO
+}
+
+/** 写入安装方式（枚举落盘存 `name`）。 */
+fun setUpdateInstallMethod(context: Context, method: com.branchbase.core.update.InstallMethod) {
+    SettingsKeys.prefs(context).edit().putString(SettingsKeys.UPDATE_INSTALL_METHOD, method.name).apply()
 }
 
 /** 写入定时检查间隔。 */
