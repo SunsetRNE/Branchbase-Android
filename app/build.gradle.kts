@@ -117,7 +117,7 @@ android {
         generateLocaleConfig = true
         // 注意：这里曾经有一条针对 `ttf` 的 `noCompress` 声明 —— 正文字体是一份 24.9MB 的 TTF 资产，
         // 两个消费者（`Typeface` 与 WebView `@font-face`）都要按字节流读它。
-        // 从 versionCode 408 起字体**按需下载**（`core/fonts/BuiltinFont.kt`），
+        // 从 versionCode 408 起字体**按需下载**（`:fonts` 模块的 `BuiltinFont.kt`），
         // APK 里不再有 ttf 资产，这条 noCompress 也就没有服务对象了：
         // 留着它只会让以后误放回来的字体悄悄变大包体（压缩率与内存的取舍见 BUILD-NOTES §10.8）。
     }
@@ -498,6 +498,10 @@ dependencies {
     // 作业日志独立模块（取数单飞合并 / 分组切段 / 内存与磁盘缓存）
     // :app 只注入日志来源（RustBridge）与缓存适配（PageCache），见 JobLogWiring.kt
     implementation(project(":joblogs"))
+
+    // 字体引擎独立模块（按需下载内置字体 / 导入字体的校验与落盘 / 分发包静态检查）
+    // 包名仍是 com.branchbase.core.fonts（整搬后只存在于 :fonts），:app 的 import 一行未改
+    implementation(project(":fonts"))
 
     // 主题纯令牌独立模块（Primer 色板 / 色板角色 / UiProfile / TintRole，745 行）
     // 包名已收敛到 com.branchbase.theme（B7c；B1 的临时口径到此结束）

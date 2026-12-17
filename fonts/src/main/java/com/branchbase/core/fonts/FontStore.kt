@@ -75,7 +75,13 @@ object UserFonts {
         val source: String?,
         val hasBasicLatin: Boolean?,
         val previewFiles: List<File>,
-        internal val tempFile: File,
+        /**
+         * 暂存中的字体文件（在 cache 里，还没落进 `filesDir`）。
+         *
+         * `internal` → **public**（versionCode 658）：`:app` 的导入确认浮层要用它渲染预览
+         * （`FontFamily(Font(staged.tempFile))`），跨模块读不到 `internal`。
+         */
+        val tempFile: File,
         internal val workDir: File,
     )
 

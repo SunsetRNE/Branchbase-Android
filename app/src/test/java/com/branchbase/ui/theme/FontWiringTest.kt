@@ -106,21 +106,21 @@ class FontWiringTest {
         assertTrue(web.contains("USER_FONT_ID.matches(id)"))
         assertTrue(web.contains("userFontFile"))
         // 上限写死在存储层，界面只读它
-        val store = source("src/main/java/com/branchbase/core/fonts/FontStore.kt")
+        val store = source("../fonts/src/main/java/com/branchbase/core/fonts/FontStore.kt")
         assertTrue(store.contains("MAX_FONTS"))
         assertTrue(store.contains("FontIndex.write"))
         // 校验器是纯 Kotlin，且拒绝 WOFF / TTC
-        val inspector = source("src/main/java/com/branchbase/core/fonts/FontInspector.kt")
+        val inspector = source("../fonts/src/main/java/com/branchbase/core/fonts/FontInspector.kt")
         assertTrue(inspector.contains("Problem.WOFF"))
         assertTrue(inspector.contains("Problem.COLLECTION"))
     }
 
     @Test
     fun `分发包的静态检查链路完整`() {
-        val store = source("src/main/java/com/branchbase/core/fonts/FontStore.kt")
+        val store = source("../fonts/src/main/java/com/branchbase/core/fonts/FontStore.kt")
         assertTrue(store.contains("FontPackage.read("))
         assertTrue(store.contains("Failure.PackageRejected"))
-        val pack = source("src/main/java/com/branchbase/core/fonts/FontPackage.kt")
+        val pack = source("../fonts/src/main/java/com/branchbase/core/fonts/FontPackage.kt")
         // 白名单整包拒绝、图片按魔数、schema 版本门
         assertTrue(pack.contains("ENTRY_NOT_ALLOWED"))
         assertTrue(pack.contains("isKnownImage"))
@@ -152,7 +152,7 @@ class FontWiringTest {
     @Test
     fun `字体按需下载链路完整`() {
         // 规格（URL / 字节数 / SHA-256）在 BuiltinFont，设置页 / 启动预取 / 两处渲染都接它
-        val builtin = source("src/main/java/com/branchbase/core/fonts/BuiltinFont.kt")
+        val builtin = source("../fonts/src/main/java/com/branchbase/core/fonts/BuiltinFont.kt")
         assertTrue(builtin.contains("installFromStream("))
         assertTrue(builtin.contains("MessageDigest.getInstance(\"SHA-256\")"))
         assertTrue(builtin.contains("BuiltinFontStatus"))

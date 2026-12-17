@@ -107,6 +107,15 @@ include(":core-json")
 // 移除步骤：删本目录 + 本行 include + :app 的依赖 + JobLogWiring.kt 与两处 store 调用。
 include(":joblogs")
 
+// 字体引擎独立模块（versionCode 658）：
+// 「按需下载内置字体 / 用户导入字体的校验与两段式落盘 / `.zip` 分发包静态检查 / 索引」收进这一个模块，
+// 5 个文件 1,798 行，对 :app 零 import。Kotlin 包名仍是 com.branchbase.core.fonts —— 整搬后这个包
+// 只存在于本模块，:app 的 6 个调用文件 import 零改动。界面（语言页的字体卡 / 「档位 → 家族」的解析）留在 :app。
+// 依赖方向单向：`:app → :fonts`。
+// 移除步骤：删本目录 + 本行 include + :app 的依赖，再把 5 个文件移回
+// `app/src/main/java/com/branchbase/core/fonts/`（`assets/fonts/OFL.txt` 留在 :app 不动）。
+include(":fonts")
+
 // 消息能力的常驻模块（规格 docs/specs/messages-module-design.md，M2 骨架 / M3 搬逻辑层 / M4 旁路与写操作收口 /
 // M5 重试强化 / **M6 搬 UI**）：
 // 模块持策略（开关 / 窗口 / 单飞 / 重试 / 兜底 / 每轮一行日志）、本地状态（已读 / 归档 / 丢弃 / 筛选任务 /

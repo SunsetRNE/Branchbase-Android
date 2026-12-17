@@ -16,6 +16,7 @@ whenToUse: 要动 settings.gradle.kts、任一模块的 build.gradle.kts，或�
 | `:downloader` | 下载引擎 / 前台服务 / 通知 / 安装打开 | coroutines | `:app` |
 | `:imageviewer` | 全屏看图，只认「URL + 请求头 + 关闭回调」 | compose / coil | `:app` |
 | `:joblogs` | job 日志取数 / 单飞 / 分段 / 缓存（纯逻辑） | coroutines | `:app` |
+| `:fonts` | 字体引擎：按需下载内置字体 / 导入字体的校验与两段式落盘 / `.zip` 分发包静态检查 / 索引（纯逻辑，包名仍是 `com.branchbase.core.fonts`） | coroutines | `:app` |
 | `:theme-api` | 纯令牌：色板 / 角色 / `UiProfile`（5 文件） | compose | `:ui-kit` / `:feature-browse` / `:app` |
 | `:ui-kit` | 共享 UI 底座：`CardSurface` / `CardShadow*` / `Motion` / `LoadState` / `LocalizedText*` / 图标清单 | `:theme-api` | `:feature-browse` / `:app` |
 | `:feature-browse` | 只读浏览：守卫 / 面包屑 / 模型 / 搜索 / Markdown / README 渲染 + 注入接口 | `:core-json` / `:theme-api` / `:ui-kit` | `:app`（未来 `:appLite`） |

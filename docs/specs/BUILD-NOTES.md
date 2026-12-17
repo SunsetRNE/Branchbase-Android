@@ -960,7 +960,7 @@ accessible 才在链首补 min-size。四件都不需要改调用点。等这四
 | 项 | 内容 |
 |---|---|
 | 下载资产 | GitHub Release `font-lxgw-wenkai-v1.530`：`LXGWWenKaiScreen.ttf`，**26,095,590 B**（26095590），sha256 `abd13364163e3cd84372b333f2fdcee9efb848634668f1c0ce5788dcd059ee61`（+ `OFL.txt` 许可原文） |
-| 下载地址 | `https://github.com/SunsetRNE/Branchbase-Android/releases/download/font-lxgw-wenkai-v1.530/LXGWWenKaiScreen.ttf`（真源：`core/fonts/BuiltinFont.kt` 的 `DOWNLOAD_URL` / `BYTES` / `SHA256`） |
+| 下载地址 | `https://github.com/SunsetRNE/Branchbase-Android/releases/download/font-lxgw-wenkai-v1.530/LXGWWenKaiScreen.ttf`（真源：`:fonts` 模块 `core/fonts/BuiltinFont.kt` 的 `DOWNLOAD_URL` / `BYTES` / `SHA256`） |
 | 落盘 | `filesDir/fonts/builtin/LXGWWenKaiScreen.ttf`；「已安装」判据 = 文件存在且字节数相符（下载时已完整校验 SHA-256） |
 | 随包内容 | **0 字节字体**；仍保留 `assets/fonts/OFL.txt`（许可原文随包，OFL 义务） |
 | 档位 | `FontChoice.SYSTEM`（默认）/ `WENKAI`；落盘键 `font_choice`，存枚举 `name` |
@@ -1069,7 +1069,7 @@ tag `font-lxgw-wenkai-v1.530` 是**长期地址**，不要删除或改名（URL 
 |---|---|
 | 入口 | 设置 → 语言 → 字体卡 →「导入字体…」；列表里每项可删（行尾独立命中区） |
 | 选择 | SAF `ActivityResultContracts.OpenDocument()`，MIME 用 `*/*`（各 ROM 对字体的声明五花八门：`font/ttf`、`application/x-font-ttf`、`octet-stream`），**内容校验兜底** |
-| 校验 | `core/fonts/FontInspector`（纯 Kotlin）：sfnt 容器、表目录边界、必需表、字形数、`name`/`cmap` 元数据；明确拒绝 WOFF/WOFF2/TTC |
+| 校验 | `:fonts` 模块 `core/fonts/FontInspector`（纯 Kotlin）：sfnt 容器、表目录边界、必需表、字形数、`name`/`cmap` 元数据；明确拒绝 WOFF/WOFF2/TTC |
 | 确认 | 落盘前弹浮层：字体名（`name` 表）/ 体积 / 许可 / 中英混排样例 / 图标字体警告；取消即删临时文件 |
 | 存储 | `filesDir/fonts/<sha256 前 12>.ttf` + `index.json`（行式文本，`\t` 分隔 + 反斜杠转义） |
 | 上限 | 单文件 **60MB**、总量 **120MB**、最多 **5 个**（内置文楷不占额度） |

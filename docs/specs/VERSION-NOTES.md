@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -296,6 +296,25 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    模型列表与探测结论按 scope 读写、源码里不再有 `getSharedPreferences(PREFS`）、
    `:app` 的 `TranslatePrefsWiringTest`（启动注入、壳实现经 `AppPrefs`、翻译键在迁移白名单里）。
    未做：真机验收；417 之后改过、且已被某次启动清理掉的设置无法恢复（文件里已经没有那份值）。
+
+⑬ **字体引擎抽成 `:fonts`**（2026-12-17，versionCode 658，用户裁决「一个问题一个提交，批准按推荐方案开工动手」）：
+   `versionCode` 657 → 658。
+   为什么：扫仓发现 `core/fonts/` 的 5 个文件（1,798 行）对 `:app` 零 import —— 只认 `Context` / `filesDir` /
+   `cacheDir` 与 `java.*`，自带 `HttpURLConnection` + SHA-256 校验 —— 却和壳的页面混在一个编译单元里。
+   改了什么：整目录搬进新模块 `:fonts`（`BuiltinFont` / `FontStore` / `FontPackage` / `FontInspector` / `Json`），
+   **Kotlin 包名不动**（`com.branchbase.core.fonts`；整搬后这个包只存在于本模块，不再与 `:app` 同包），
+   所以 `:app` 的 6 个调用文件 import 一行未改。
+   模块 ABI：`UserFonts.Staged.tempFile` 由 `internal` 转 **public** —— `:app` 的导入确认浮层要用暂存文件
+   渲染预览（`LanguageScreen.kt` 的 `FontFamily(Font(staged.tempFile))`），同模块时读得到 `internal`，
+   搬出去后跨模块读不到（首次编译即拦下）；其余符号没有新增 / 收窄。
+   界面（语言页的字体卡 / `FontPick` / `FontDetails`，约 1,150 行）与「档位 → 家族」的解析留在 `:app`（先例：`:joblogs`）。
+   钉子：4 个纯逻辑单测随搬（`FontIndexTest` / `FontInspectorTest` / `FontPackageTest` / `JsonTest`）；
+   `BuiltinFontTest` 拆成两半 —— 引擎那 8 条（下载规格 / 落盘协议）随模块，打包与接线那 5 条
+   （基础包无字体字节 / `noCompress` / OFL 许可 / 与 `BUILD-NOTES` 一致 / Web 路径）留在 `:app` 的
+   `BuiltinFontPackagingTest`；`FontWiringTest` 的 5 处源码路径改指 `../fonts/…`。
+   接线：`settings.gradle.kts` include + `:app` 依赖 + `.gitignore` + `fast-check.sh` 单测映射 +
+   `variants.json` 七条变体的模块清单。
+   未做：真机验收。
 
 ### 2.3.0
 
@@ -4499,7 +4518,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：657 → 424）
+## 三、`versionCode` 流水（当前：658 → 424）
+
+- **658**：**字体引擎抽成 `:fonts`** —— `core/fonts/` 5 个文件 1,798 行对 `:app` 零 import，整搬进新模块；Kotlin 包名不动（整搬后只存在于 `:fonts`），`:app` 的 6 个调用文件 import 零改；`Staged.tempFile` 由 `internal` 转 public（导入确认浮层要用）；界面与「档位 → 家族」留在 `:app`；`BuiltinFontTest` 按引擎 / 打包拆成模块内 8 条与 `:app` 的 `BuiltinFontPackagingTest` 5 条。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑬。
 
 - **657**：**沉浸式翻译的设置不再随重启丢失** —— `:translate` 原先自带旧首选项文件名直接读写，壳 417 迁移后每次启动清旧键，升级后设置回默认、改动也在下次启动被清掉；设置读写改成注入端口 `TranslatePrefs`（13 个键），壳经 `AppPrefs` 落到 `ui_settings.xml`，417 迁移时复制的旧值随之读回来；模块不再为设置自开文件。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑫。
 

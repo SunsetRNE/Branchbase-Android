@@ -34,6 +34,7 @@ local.properties
 /downloader/build/
 /imageviewer/build/
 /joblogs/build/
+/fonts/build/
 /theme-api/build/
 /ui-kit/build/
 /feature-browse/build/

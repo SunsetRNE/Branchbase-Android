@@ -3,7 +3,7 @@
 # 功能模块设计（模块化实现与已知边界）
 
 Branchbase 把「自成一体、可整体换掉」的能力都收进独立模块：`:translate` / `:downloader` /
-`:imageviewer` / `:editor` / `:joblogs`。依赖方向一律单向（`:app → :<module>`），
+`:imageviewer` / `:editor` / `:joblogs` / `:fonts`。依赖方向一律单向（`:app → :<module>`），
 模块内不引用任何 App 类型 —— App 只注入「只有它才知道的东西」（凭据、小图标、缓存实现、取数实现）。
 
 每个模块的装配点、关键设计决策与**已知边界**见下。改某个模块之前，先读它那一节的「已知边界」。

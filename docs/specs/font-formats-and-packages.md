@@ -9,7 +9,7 @@
 
 不适用于内置的霞鹜文楷（屏幕阅读版）：从 versionCode 408 起它不随 APK 分发，改为
 「首次使用下载 + 固定 SHA-256 校验」（规格见 `BUILD-NOTES.md` §10.8、实现见
-`core/fonts/BuiltinFont.kt`）。它不占用户导入额度、不出现在导入列表里，也不走本文件的
+`:fonts` 模块的 `BuiltinFont.kt`）。它不占用户导入额度、不出现在导入列表里，也不走本文件的
 `.zip` 白名单校验 —— 下载的是**单一固定资产**，校验的是字节数与内容哈希。
 
 ---
@@ -178,10 +178,10 @@ python3 tools/fonts/pack.py  LXGWWenKaiScreen.ttf -o LXGW-WenKai-Screen.zip \
 
 | 规范条目 | 实现 |
 |---|---|
-| §1 裸字体 | `app/src/main/java/com/branchbase/core/fonts/FontInspector.kt` |
-| §2 分发包 | `app/src/main/java/com/branchbase/core/fonts/FontPackage.kt`、`Json.kt` |
+| §1 裸字体 | `fonts/src/main/java/com/branchbase/core/fonts/FontInspector.kt` |
+| §2 分发包 | `fonts/src/main/java/com/branchbase/core/fonts/FontPackage.kt`、`Json.kt` |
 | §2.5 生成器 | `tools/fonts/pack.py` |
-| §2 落盘与索引 | `app/src/main/java/com/branchbase/core/fonts/FontStore.kt` |
+| §2 落盘与索引 | `fonts/src/main/java/com/branchbase/core/fonts/FontStore.kt` |
 | §3 安全边界 | 上述三者 + `ui/repository/ReadmeWebView.kt`（正文只经 `@font-face` 取字体字节） |
 | §4 错误码 | 界面文案映射在 `ui/settings/LanguageScreen.kt` |
 

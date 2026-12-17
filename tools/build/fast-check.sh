@@ -73,6 +73,7 @@ test_task_of() {
     imageviewer)    echo ":imageviewer:test" ;;
     translate)      echo ":translate:testDebugUnitTest" ;;
     feature-browse) echo ":feature-browse:testDebugUnitTest" ;;
+    fonts)          echo ":fonts:testDebugUnitTest" ;;
     ui-kit)         echo ":ui-kit:testDebugUnitTest" ;;
     core-json)      echo ":core-json:testDebugUnitTest" ;;
     *)              echo "" ;;
