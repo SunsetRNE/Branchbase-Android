@@ -40,6 +40,11 @@ internal fun BrowseTextKey.res(): Int = when (this) {
     BrowseTextKey.LABEL_LANGUAGE -> R.string.label_language
     BrowseTextKey.LABEL_ALL_LANGUAGES -> R.string.label_all_languages
 
+    // ── 热门仓库（versionCode 662：周期档位搬进模块，壳的取数容器经这张表读同一句） ──
+    BrowseTextKey.TRENDING_SINCE_DAILY -> R.string.trending_since_daily
+    BrowseTextKey.TRENDING_SINCE_WEEKLY -> R.string.trending_since_weekly
+    BrowseTextKey.TRENDING_SINCE_MONTHLY -> R.string.trending_since_monthly
+
     // ── 仓库模型（账号与仓库的关系） ──
     BrowseTextKey.RELATION_OWN -> R.string.relation_own
     BrowseTextKey.RELATION_COLLABORATOR -> R.string.relation_collaborator

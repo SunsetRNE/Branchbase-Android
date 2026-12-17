@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -351,6 +351,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    钉子：`SideRailWiringTest` 与 `I18nUiTextTest` 的源码路径改指 `../translate/…/rail/TranslateRailHost.kt`
    （前者对模块 `rail/` 目录的四条硬约束 —— 不 import `:app` 类型、不碰 `R`、不打日志 tag、阴影只走
    `cardShadow` —— 对新搬进来的文件同样生效）。
+   未做：真机验收。
+
+⑰ **热门面板的保留状态与失败行进 `:feature-browse`**（2026-12-18，versionCode 662，用户裁决「一个问题一个提交，批准按推荐方案开工动手」）：
+   `versionCode` 661 → 662。
+   为什么：扫仓发现搜索页空态的热门面板里，模型 / 解析 / 行卡（`TrendingRows.kt`）早已在 `:feature-browse`，
+   周期档位、按周期记住快照的状态机与失败行（约 120 行）却留在壳 —— 同一能力的界面又成了两半。
+   改了什么：模块新文件 `ui/search/TrendingState.kt`（`TrendingSince` + `icon()` + `TRENDING_TTL_MS` +
+   `TrendingViewModel` + `TrendingFailRow`），`TrendingPanelTest` 7 条随搬；壳的 `TrendingPanel.kt` 只剩取数容器
+   （249 → 约 110 行）。`TrendingSince` 不再带 `@StringRes labelRes`（模块不碰 `:app` 的 `R`），改出三个共享键
+   `BrowseTextKey.TRENDING_SINCE_*`，壳的 `BrowseTextShell.kt` 穷尽 `when` 多三条；失败行的两句早就是共享键。
+   模块 ABI：新增 `TrendingSince` / `TrendingViewModel` / `TrendingFailRow` / `TRENDING_TTL_MS` /
+   `TrendingSince.icon()`；依赖新增 `lifecycle-viewmodel-ktx`。
    未做：真机验收。
 
 ### 2.3.0
@@ -4555,7 +4567,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：661 → 424）
+## 三、`versionCode` 流水（当前：662 → 424）
+
+- **662**：**热门面板的保留状态与失败行进 `:feature-browse`** —— 搜索页空态的热门面板里，模型 / 解析 / 行卡早已在模块，周期档位、按周期记快照的状态机与失败行（约 120 行）留在壳；搬进模块新文件 `ui/search/TrendingState.kt`，`TrendingPanelTest` 7 条随搬，壳的 `TrendingPanel.kt` 只剩取数容器；`TrendingSince` 的 `labelRes` 改成三个共享键。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑰。
 
 - **661**：**翻译侧栏的宿主状态搬进 `:translate`** —— `ui/translate/TranslateRailHost.kt` 123 行对 `:app` 零耦合，整文件搬进 `:translate` 的 `rail/`（包名 `com.branchbase.translate.rail`），`:app` 三个文件 5 处 import 跟着改；同一能力的段内容早已在模块，界面不再一半在模块一半在壳。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑯。
 

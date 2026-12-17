@@ -57,6 +57,11 @@ enum class BrowseTextKey : BrowseKey {
     LABEL_LANGUAGE,
     LABEL_ALL_LANGUAGES,
 
+    // ── 热门仓库（ui/search/TrendingState.kt，versionCode 662：周期档位搬进模块，文案仍在 `:app` 的 res） ──
+    TRENDING_SINCE_DAILY,
+    TRENDING_SINCE_WEEKLY,
+    TRENDING_SINCE_MONTHLY,
+
     // ── 仓库模型（ui/repository/RepositoryModels.kt） ──
     RELATION_OWN,
     RELATION_COLLABORATOR,

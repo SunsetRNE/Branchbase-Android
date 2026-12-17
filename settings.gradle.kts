@@ -94,6 +94,8 @@ include(":ui-kit")
 // 依赖方向单向：`:app / :appLite → :feature-browse → :ui-kit → :theme-api`（B4 起才会真依赖 :ui-kit）。
 // **本批不搬** SearchQuery / SearchTarget / RepositoryModels 其余（分别被 R.string、
 // `optNonNullString` / `engineErrorStatus` 单一真源、`RepoDeepLink` 的归属钉住 —— 待裁决，见规格 §5 / §8）。
+// **662 起**搜索页空态的热门面板：保留状态 / 周期档位 / 失败行也搬进模块（`ui/search/TrendingState.kt`），
+// 壳的 `TrendingPanel.kt` 只剩取数容器。
 // 移除步骤：删本目录 + 本行 include + :app 的依赖，再把模块现有文件按包移回 app 的同名包
 // （ui/repository、ui/search、ui/home、ui/theme、browse）。
 include(":feature-browse")

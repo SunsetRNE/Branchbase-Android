@@ -257,6 +257,17 @@ plugins {
  * 三个写入口回调（`IssueDetailActions` / `PullDetailActions` / `OverviewActions`），以及 `:ui-kit` 的
  * `MotionSettings` / `ThemeSettings` / `ThemeFonts`。插件化的契约要按真实调用重新定义（见 PLAN §五）。
  *
+ * ## 662 搬了什么（热门面板的保留状态与失败态）
+ *
+ * 模块新文件 `ui/search/TrendingState.kt`：`TrendingSince`（周期档位）+ `icon()` + `TRENDING_TTL_MS` +
+ * `TrendingViewModel`（按周期各存一份快照、换档让在途响应作废）+ `TrendingFailRow`；`TrendingPanelTest` 7 条随搬。
+ * 壳的 `TrendingPanel.kt` 只剩取数容器（`RustBridge.trending` / `Logger.net` / 三态接线）。
+ * `TrendingSince` 不再带 `@StringRes labelRes`（模块不碰 `:app` 的 `R`），改出共享键
+ * `BrowseTextKey.TRENDING_SINCE_*`（壳的 `BrowseTextShell.kt` 穷尽 `when` 多三条）；失败行的两句早就是共享键
+ * （`ERROR_LOAD_FAILED` / `ACTION_RETRY`）。依赖新增 `lifecycle-viewmodel-ktx`（`ViewModel` / `viewModelFactory`）。
+ * **本批改变了模块 ABI**：新增 `TrendingSince` / `TrendingViewModel` / `TrendingFailRow` / `TRENDING_TTL_MS` /
+ * `TrendingSince.icon()`，共享键多三个。
+ *
  * ## 包名口径
  * 搬来的文件仍是 `com.branchbase.ui.repository` / `com.branchbase.ui.search`（跨模块 split package，
  * `:app` 的 import 一行未改；**包名收敛推迟到 `:appLite` 批** —— `:ui-kit` / `:theme-api` 已在 B7c 收敛）；
@@ -297,6 +308,8 @@ dependencies {
     implementation(project(":ui-kit"))
     // B4b 起：ReadmeWebView 的 `Lifecycle` / `LifecycleEventObserver`（WebView 的暂停 / 恢复门控）
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    // 662 起：`TrendingState.kt` 的 `ViewModel` / `viewModelFactory { initializer { … } }`（热门面板的保留状态）
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
     // B4b 起：`Dispatchers.IO` / `withContext` / `CoroutineScope`（正文组装放后台线程、翻译桥的作用域）
     implementation(libs.kotlinx.coroutines.android)
     // B5a（versionCode 454）起：Issue 详情只读内容的作者头像（`AsyncImage`）。
