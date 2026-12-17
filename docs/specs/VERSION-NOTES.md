@@ -447,7 +447,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    才重新被跟踪到）。
    验证：`:app` 编译与单测见提交正文；新增 `PreviousPageTrackingTest` 7 条。
    未做：侧滑帧基线要真机采（开「慢帧日志」→ 进翻译设置页 → 侧滑取消 ×5 / 提交 ×5 → 导出日志）；
-   两格渲染（670）。
+   两格渲染（671）。
+
+㉕ **返回操作自己留痕（侧滑 / 点按 / 取消）+ 钉子**（2026-12-18，versionCode 670，用户要求「给相应的操作上日志记录，一条条地去解释」）：
+   `versionCode` 669 → 670。
+   为什么：采侧滑帧基线时，两份日志都分不出哪次返回是侧滑、哪次是点按、哪次是取消（翻译设置页也没有
+   进入打点），慢帧注脚只说「进了哪一页」。用户没时间逐条标注。
+   改了什么：`PredictiveBack.kt` 加纯函数 `backPhaseLabel`：手势第一次跟手记「侧滑返回 · 开始」，flow 结束
+   记「侧滑返回 · 提交」或「返回 · 无手势（返回键）」，取消分支记「侧滑返回 · 取消」，tag 统一为「返回」；
+   `ProfileScreen.backSubPage()` 记「返回 · 子页退栈」；`MainScreen` 关闭个人页记「返回 · 关闭个人页」；
+   `frame-baseline.py` 的场景规则认得这些操作行。
+   验证：`:app` 编译与单测见提交正文；`PredictiveBackTest` 加 2 条、新增 `BackOperationLogTest` 3 条。
+   未做：带操作打点的新一轮真机采集；两格渲染（671）。
 
 ### 2.3.0
 
@@ -4651,8 +4662,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：669 → 424）
+## 三、`versionCode` 流水（当前：670 → 424）
 
+- **670**：**返回操作自己留痕（侧滑 / 点按 / 取消）+ 钉子** —— 采侧滑帧基线时日志分不出侧滑、点按与取消，用户要求给操作上日志；`PredictiveBack.kt` 加纯函数 `backPhaseLabel`（开始 / 提交 / 取消 / 无手势），`backSubPage()` 记「子页退栈」、关闭个人页记「关闭个人页」，`frame-baseline.py` 认得这些行。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉕。
 - **669**：**切换器加「上一页」跟踪（纯函数 + 钉子）** —— 为手势预览上一页与返回零首帧做准备；`PageTransitions.kt` 新增纯函数 `trackPreviousPage` 与 `PreviousPageTracker`，`PageSwitcher` 每次组合更新跟踪器、还不参与渲染；已知边界是返回后「下面是谁」未知。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉔。
 - **668**：**设置页的账号读挪出主线程** —— 返回设置页时首帧要同步 `AccountStore.current(context)`（整张账号表走 KeyStore 解密），页面先定住 100–199ms；`AccountStore` 加不含会话的内存快照（`accounts()` 读、`save()` 写成功都刷新），新增 `cachedAccounts()` / `cachedCurrent()`，设置页改读快照、没有快照时在 IO 线程补读。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉓。
 - **667**：**总开关关掉时单独提示「已关闭沉浸式翻译」** —— 666 读码发现「已关闭本页翻译，仅本次有效」还挂在组件页的「沉浸式翻译总开关」上，总开关落盘、「仅本次有效」不成立；新增 `note_immersive_translation_off`（10 份语言）与 `TranslateRailText.NOTE_TRANSLATION_MASTER_OFF`，组件页总开关改用新提示。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉒。

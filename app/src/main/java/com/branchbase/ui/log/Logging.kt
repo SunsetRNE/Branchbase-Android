@@ -1,6 +1,7 @@
 package com.branchbase.ui.log
 
 import android.content.Context
+import com.branchbase.ui.navigation.BACK_LOG_TAG
 import com.branchbase.ui.notification.MessageGuardian
 import com.branchbase.ui.rail.SIDE_RAIL_LOG_TAG
 import java.io.BufferedWriter
@@ -232,6 +233,7 @@ internal val LOG_ANCHORS: List<Pair<String, String>> = listOf(
     EXIT_LOG_TAG to "上一程是怎么结束的：原因（自己退出 / 被杀 / LMK / 闪退 / ANR）、时间、进程与内存、系统留下的栈（见 `ExitReport.kt`）",
     EXIT_END_TAG to "非事故的进程结束（系统回收 / 用户划掉 / 装包更新）：WARN 或 INFO，不算事故",
     EXIT_RENDER_TAG to "WebView 渲染进程正常回收：与 App 主进程无关，记 INFO（不是 WARN）；渲染进程自己崩溃仍走「异常退出」",
+    BACK_LOG_TAG to "返回操作：侧滑返回 · 开始 / 提交 / 取消、返回 · 无手势（返回键）、返回 · 子页退栈、返回 · 关闭个人页（670）",
 )
 
 /**

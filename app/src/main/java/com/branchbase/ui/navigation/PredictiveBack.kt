@@ -6,6 +6,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import com.branchbase.ui.log.Logger
 import com.branchbase.uikit.theme.MotionRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -83,6 +84,24 @@ internal fun predictiveOffset(progress: Float): Float =
     progress.coerceIn(0f, 1f) * PREDICTIVE_DRAG_FRACTION
 
 /**
+ * 返回操作在日志里的名字（纯函数，便于单测；670）。
+ *
+ * 慢帧的注脚只说「进了哪一页」，不说「怎么退回来的」—— 采侧滑基线时两份日志都分不出侧滑、点按与取消。
+ * 让操作自己留痕：每一种返回在发生的那一刻记一条 UI 日志（tag [BACK_LOG_TAG]），它后面的慢帧就能归到它头上。
+ */
+internal enum class BackPhase { START, COMMIT, CANCEL, NO_GESTURE }
+
+internal fun backPhaseLabel(phase: BackPhase): String = when (phase) {
+    BackPhase.START -> "侧滑返回 · 开始"
+    BackPhase.COMMIT -> "侧滑返回 · 提交"
+    BackPhase.CANCEL -> "侧滑返回 · 取消"
+    BackPhase.NO_GESTURE -> "返回 · 无手势（返回键）"
+}
+
+/** 返回操作日志的 tag：统一成「返回」，`grep '\[返回\]'` 就能把一次会话里的所有返回操作捞出来。 */
+internal const val BACK_LOG_TAG = "返回"
+
+/**
  * 一格里被手势拖动的位移（0 = 原位，1 = 完全出屏）。
  *
  * 读的是 `Animatable` 而不是 `State<Float>`：手势中要不断 `snapTo`、取消要 `animateTo` 复位，
@@ -112,14 +131,23 @@ internal fun PredictivePageBackHandler(
         return
     }
     PredictiveBackHandler(enabled = handle) { events ->
+        // 670：只用来选日志名字（有没有真的跟手走过），不改变返回行为。
+        var followed = false
         try {
             events.collect { event ->
-                preview.offset.snapTo(predictiveOffset(event.progress))
+                val target = predictiveOffset(event.progress)
+                if (!followed && target > 0f) {
+                    followed = true
+                    Logger.ui(backPhaseLabel(BackPhase.START), BACK_LOG_TAG)
+                }
+                preview.offset.snapTo(target)
             }
             // 手势提交（flow 正常结束）：直接执行返回（见文件头「交接」一节）。非手势返回一个事件都不发，
             // 收集循环直接落到这里，与手势提交同一条路。
+            Logger.ui(backPhaseLabel(if (followed) BackPhase.COMMIT else BackPhase.NO_GESTURE), BACK_LOG_TAG)
             onBack()
         } catch (cancel: CancellationException) {
+            Logger.ui(backPhaseLabel(BackPhase.CANCEL), BACK_LOG_TAG)
             // 手势取消：用同一个弹簧把页面送回原位。`NonCancellable` 是因为此时
             // 外层的协程已经被取消，不套一层的话 animateTo 会立刻抛出、页面停在半路。
             withContext(NonCancellable) {

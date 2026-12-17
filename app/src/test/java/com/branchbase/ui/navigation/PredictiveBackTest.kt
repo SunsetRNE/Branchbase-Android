@@ -156,4 +156,27 @@ class PredictiveBackTest {
             major > 1 || (major == 1 && minor >= 9),
         )
     }
+
+    @Test
+    fun `四种返回操作各留一条日志`() {
+        val text = code(predictivePath)
+        val collectAt = text.indexOf("events.collect")
+        val catchAt = text.indexOf("} catch (cancel", collectAt)
+        assertTrue("手势第一次跟手时记「开始」", text.contains("Logger.ui(backPhaseLabel(BackPhase.START)"))
+        val commitAt = text.indexOf("Logger.ui(backPhaseLabel(if (followed) BackPhase.COMMIT else BackPhase.NO_GESTURE)")
+        assertTrue("提交 / 无手势按有没有跟手走过二选一", commitAt > collectAt)
+        assertTrue("这条日志必须在 onBack() 之前", commitAt < text.indexOf("onBack()", collectAt))
+        val cancelAt = text.indexOf("Logger.ui(backPhaseLabel(BackPhase.CANCEL)")
+        assertTrue("取消那条必须在 catch 里", cancelAt > catchAt)
+    }
+
+    @Test
+    fun `日志名字是纯函数`() {
+        val labels = BackPhase.entries.map { backPhaseLabel(it) }
+        assertEquals("四个名字互不相同", 4, labels.toSet().size)
+        listOf(BackPhase.START, BackPhase.COMMIT, BackPhase.CANCEL).forEach {
+            assertTrue("手势的三个阶段都以「侧滑返回」开头：$it", backPhaseLabel(it).startsWith("侧滑返回"))
+        }
+        assertTrue(backPhaseLabel(BackPhase.NO_GESTURE).startsWith("返回 · 无手势"))
+    }
 }

@@ -134,6 +134,7 @@ import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.LogScreen
 import com.branchbase.ui.log.Logger
+import com.branchbase.ui.navigation.BACK_LOG_TAG
 import com.branchbase.ui.navigation.BackStackController
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.GlassBar
@@ -358,6 +359,8 @@ fun ProfileScreen(
 
     /** 返回上一层（系统返回 / 左上角箭头）。 */
     fun backSubPage() {
+        // 670：返回操作自己留痕 —— 慢帧注脚只说「进了哪一页」，不说「怎么退回来的」。
+        Logger.ui("返回 · 子页退栈", BACK_LOG_TAG)
         subPageStack.pop()
     }
 

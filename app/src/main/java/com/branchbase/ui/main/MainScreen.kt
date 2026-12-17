@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import com.branchbase.ui.search.SearchType
 import com.branchbase.ui.home.FrequentReposScreen
 import com.branchbase.ui.home.HomeScreen
+import com.branchbase.ui.navigation.BACK_LOG_TAG
 import com.branchbase.ui.navigation.BackStackController
 import com.branchbase.ui.navigation.FloatingNavigationBar
 import com.branchbase.ui.navigation.GlassNavigationBar
@@ -304,7 +305,11 @@ fun MainScreen(
                             showProfile = false
                             selected = NavDestination.Repositories
                         },
-                        onBack = { showProfile = false },
+                        onBack = {
+                            // 670：返回操作自己留痕（见 ProfileScreen.backSubPage 的同一条注）
+                            Logger.ui("返回 · 关闭个人页", BACK_LOG_TAG)
+                            showProfile = false
+                        },
                         onLogout = onLogout,
                         onOpenRepo = { fullName ->
                             val parts = fullName.split("/")
