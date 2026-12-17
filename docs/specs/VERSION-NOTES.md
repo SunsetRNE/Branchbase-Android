@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -170,6 +170,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `SettingsSpecTest` 从设置页入口行反推二级页清单，两处同时撤掉后仍自洽。
    规格 `docs/specs/app-monitor-design.md` 与 `design/app-monitor/` 原型留作历史对照，状态改为「已移除」。
    语料仓库 `SunsetRNE/Branchbase-i18n` 里这 35 个键**未动**：下次从语料往 App 同步（`tools/sync.py --app <App>`）之前要一并删掉，否则会被推回 App。
+
+④ **Shizuku / Stellar 静默安装补上进程名后缀**（2026-12-17，versionCode 649，用户裁决「现在就把 649 修掉并提交上去」）：
+   `versionCode` 648 → 649。
+   为什么：真机验收批次 6 —— 开着「静默安装」更新，安装仍然拉起系统安装器。日志（2026-12-17 15:51:29.986）两行直接指到原因：
+   `[ShizukuInstall] WARN 绑定用户服务失败：java.lang.NullPointerException: process name suffix must not be null`、
+   `[UpdateInstall] INFO 静默安装此刻不可用，改用系统安装器`。
+   根因是客户端漏参：Shizuku API 13.1.5 的 `UserServiceArgs` 在 `bindUserService` 打包参数时对 `processName` 做
+   `Objects.requireNonNull(..., "process name suffix must not be null")`，而 `ShizukuInstaller.install` 只设了 `.daemon(false).tag(...)`、
+   没设 `.processNameSuffix(...)` —— 每次绑定都在客户端抛 NPE。与 Shizuku 还是 Stellar 无关，两边一样失败。
+   改了什么：补 `.processNameSuffix(SERVICE_TAG)`（用户服务进程名 `com.branchbase.beta:branchbase-installer`）。
+   钉子：`UpdateWiringTest` 断言 `ShizukuInstaller.kt` 里有 `.processNameSuffix(`。
+   未做：真机验收 —— Shizuku 与 Stellar 各一次（`pm install` 那一步此前从未在真机上跑通过）。
 
 ### 2.3.0
 
@@ -4373,7 +4385,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：648 → 424）
+## 三、`versionCode` 流水（当前：649 → 424）
+
+- **649**：**Shizuku 静默安装补上进程名后缀** —— `ShizukuInstaller.install` 漏设 `UserServiceArgs.processNameSuffix`，API 13.1.5 在 `bindUserService` 里要求它非空，每次绑定都抛 NPE、静默安装永远退回系统安装器（2026-12-17 真机日志）；补上后加源码钉子。**只 +1**：不动 `versionName`。见 §二 2.3.1 ④。
 
 - **648**：**移除「应用监控」页面与入口** —— 删掉 `ui/monitor/` 两个文件与 `AppMonitorSpecTest`；设置页入口行、`SubPage.Monitor`、路由与 `subPageDepth` 登记一并撤掉；10 份 `strings.xml` 删 35 个只被这一页用到的文案键。`FrameWatch` / `HangWatch` / 慢帧日志开关 / 日志页保留。**只 +1**：不动 `versionName`。见 §二 2.3.1 ③。
 

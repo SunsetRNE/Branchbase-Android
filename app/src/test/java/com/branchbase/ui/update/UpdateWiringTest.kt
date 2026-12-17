@@ -292,6 +292,10 @@ class UpdateWiringTest {
         assertTrue("阻塞的那一段在 IO", installer.contains("withContext(Dispatchers.IO)"))
         assertTrue("用用户服务，不用已弃用的 newProcess", !installer.contains("newProcess"))
         assertTrue("绑定有超时", installer.contains("withTimeoutOrNull"))
+        assertTrue(
+            "用户服务参数要带进程名后缀：API 13.1.5 的 bindUserService 要求它非空，漏设每次绑定都抛 NPE、静默安装永远退回系统安装器",
+            installer.contains(".processNameSuffix("),
+        )
     }
 
     @Test

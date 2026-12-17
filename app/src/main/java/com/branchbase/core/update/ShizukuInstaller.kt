@@ -100,9 +100,13 @@ object ShizukuInstaller {
         refresh()
         if (_state.value != State.READY) return Result.Unavailable
         val app = context.applicationContext
+        // `processNameSuffix` 在 API 13.1.5 里是**必填**的：`bindUserService` 打包参数时对它做
+        // `Objects.requireNonNull(..., "process name suffix must not be null")`，漏设就在客户端抛 NPE、
+        // 绑定失败、静默安装永远退回系统安装器（2026-12-17 真机日志）。`tag` 只用来区分同一个组件的多个服务。
         val args = Shizuku.UserServiceArgs(ComponentName(app.packageName, ShizukuUserService::class.java.name))
             .daemon(false)
             .tag(SERVICE_TAG)
+            .processNameSuffix(SERVICE_TAG)
         val service = withTimeoutOrNull(BIND_TIMEOUT_MS) { bind(args) } ?: return Result.Unavailable
         return try {
             withContext(Dispatchers.IO) {
