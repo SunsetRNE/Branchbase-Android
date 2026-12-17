@@ -816,6 +816,18 @@ class SettingsSpecTest {
     }
 
     @Test
+    fun `设备与权限页_设备信息是只读行`() {
+        val page = source("src/main/java/com/branchbase/ui/settings/DeviceSettingsScreen.kt")
+        assertTrue("设备档案复用 DeviceProfile 的采集（不另起一套）", page.contains("DeviceProfile.snapshot(context)"))
+        assertEquals(
+            "机型 / 系统 / 屏幕 / 内存 / 存储 五行只读",
+            5,
+            Regex("""InfoRow\(""").findAll(page).count(),
+        )
+        assertFalse("设备信息不是开关（只读，值可复制）", page.contains("SwitchRow("))
+    }
+
+    @Test
     fun `存储页_可重建的缓存立即清_日志与下载包过二次确认`() {
         val page = source(storagePagePath)
         assertTrue("译文缓存两行搬进存储页", page.contains("translate_cache_disk_toggle") && page.contains("translate_cache_clear"))

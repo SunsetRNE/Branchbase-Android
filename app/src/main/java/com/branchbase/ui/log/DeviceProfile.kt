@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
  * | **省电模式** | 限频、限刷新率，性能类反馈的头号混淆项 |
  * | **内存 / 核数 / 堆上限** | 判断「该不该预取、缓存能放多少」的边界条件 |
  *
- * 因此这些值的采集与格式化都放在这里，**只在日志里出现**（设置页不加行，避免变成用户要维护的配置）。
+ * 因此这些值的采集与格式化都放在这里，**日志里一定有**；「设置 → 设备与权限」的只读信息行也读同一份采集（[snapshot]，2026-12-17 用户裁决），不另起一套。
  * 每次 `App 启动` 记一组，于是「用户导出日志」里天然带着当时的设备状态。
  *
  * ## 一行一条
@@ -73,6 +73,15 @@ internal object DeviceProfile {
      * **最近一条 UI 类日志**（`LogManager.lastUiMessage`），档案按 UI 记的话，
      * 启动那几帧的注脚会变成「机型 OnePlus PJD110…」——正是它注释里警告过的套娃。
      */
+    /**
+     * 「设置 → 设备与权限」的只读信息行：采一份**不写日志**的档案。
+     *
+     * 阻塞（读 `Settings.Global` / `ActivityManager` / `StatFs` / sysfs），调用方在 IO 上调。
+     * 刷新率要 `Display`，拿不到 Activity 时这一项是 0（那一行就不显示 Hz）。
+     */
+    fun snapshot(context: Context): DeviceFields =
+        collect(context.applicationContext, (context as? Activity)?.let { currentDisplay(it) })
+
     fun logAsync(activity: Activity) {
         val app = activity.applicationContext
         val display = currentDisplay(activity)

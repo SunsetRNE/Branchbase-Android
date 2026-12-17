@@ -308,6 +308,13 @@
     <string name="label_storage_cache">Cache</string>
     <string name="label_storage_downloads">Unduhan</string>
     <string name="state_storage_cleared">Dihapus</string>
+    <string name="label_device_info">Info perangkat</string>
+    <string name="label_device_model">Model</string>
+    <string name="label_device_system">Sistem</string>
+    <string name="label_device_screen">Layar</string>
+    <string name="label_device_memory">Memori</string>
+    <string name="value_device_memory">%1$s GB (%2$s GB tersedia)</string>
+    <string name="value_device_storage">%1$s GB tersedia / %2$s GB total</string>
     <string name="confirm_clear_logs_title">Kosongkan log</string>
     <string name="confirm_clear_logs_body">Semua log yang tersimpan di perangkat ini akan dikosongkan (memori dan disk). File yang sudah diekspor tidak terpengaruh. Tindakan ini tidak dapat dibatalkan.</string>
     <string name="confirm_clear_downloads_title">Hapus unduhan</string>

@@ -308,6 +308,13 @@
     <string name="label_storage_cache">快取</string>
     <string name="label_storage_downloads">下載套件</string>
     <string name="state_storage_cleared">已清除</string>
+    <string name="label_device_info">裝置資訊</string>
+    <string name="label_device_model">機型</string>
+    <string name="label_device_system">系統</string>
+    <string name="label_device_screen">螢幕</string>
+    <string name="label_device_memory">記憶體</string>
+    <string name="value_device_memory">%1$s GB（可用 %2$s GB）</string>
+    <string name="value_device_storage">可用 %1$s GB / 共 %2$s GB</string>
     <string name="confirm_clear_logs_title">清空日誌</string>
     <string name="confirm_clear_logs_body">將清空本機儲存的全部日誌（記憶體與磁碟）。已匯出的檔案不受影響。此操作不可撤銷。</string>
     <string name="confirm_clear_downloads_title">刪除下載套件</string>

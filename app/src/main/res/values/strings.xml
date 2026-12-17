@@ -341,6 +341,15 @@
     <string name="label_storage_cache">缓存</string>
     <string name="label_storage_downloads">下载包</string>
     <string name="state_storage_cleared">已清除</string>
+    <string name="label_device_info">设备信息</string>
+    <string name="label_device_model">机型</string>
+    <string name="label_device_system">系统</string>
+    <string name="label_device_screen">屏幕</string>
+    <string name="label_device_memory">内存</string>
+    <string name="value_device_memory">%1$s GB（可用 %2$s GB）</string>
+    <string name="value_device_storage">可用 %1$s GB / 共 %2$s GB</string>
+    <string name="value_device_system" translatable="false">Android %1$s（SDK %2$s）</string>
+    <string name="value_device_screen" translatable="false">%1$s × %2$s · %3$s dpi · %4$s Hz</string>
     <string name="confirm_clear_logs_title">清空日志</string>
     <string name="confirm_clear_logs_body">将清空本机保存的全部日志（内存与磁盘）。已导出的文件不受影响。此操作不可撤销。</string>
     <string name="confirm_clear_downloads_title">删除下载包</string>

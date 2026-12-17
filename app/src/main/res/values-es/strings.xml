@@ -308,6 +308,13 @@
     <string name="label_storage_cache">Caché</string>
     <string name="label_storage_downloads">Descargas</string>
     <string name="state_storage_cleared">Borrado</string>
+    <string name="label_device_info">Información del dispositivo</string>
+    <string name="label_device_model">Modelo</string>
+    <string name="label_device_system">Sistema</string>
+    <string name="label_device_screen">Pantalla</string>
+    <string name="label_device_memory">Memoria</string>
+    <string name="value_device_memory">%1$s GB (%2$s GB disponibles)</string>
+    <string name="value_device_storage">%1$s GB libres / %2$s GB en total</string>
     <string name="confirm_clear_logs_title">Vaciar registros</string>
     <string name="confirm_clear_logs_body">Se vaciarán todos los registros guardados en este dispositivo (en memoria y en disco). Los archivos exportados no se ven afectados. Esta acción no se puede deshacer.</string>
     <string name="confirm_clear_downloads_title">Eliminar descargas</string>

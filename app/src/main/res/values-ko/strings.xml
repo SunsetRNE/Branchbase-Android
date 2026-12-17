@@ -308,6 +308,13 @@
     <string name="label_storage_cache">캐시</string>
     <string name="label_storage_downloads">다운로드</string>
     <string name="state_storage_cleared">지움</string>
+    <string name="label_device_info">기기 정보</string>
+    <string name="label_device_model">모델</string>
+    <string name="label_device_system">시스템</string>
+    <string name="label_device_screen">화면</string>
+    <string name="label_device_memory">메모리</string>
+    <string name="value_device_memory">%1$s GB(사용 가능 %2$s GB)</string>
+    <string name="value_device_storage">사용 가능 %1$s GB / 전체 %2$s GB</string>
     <string name="confirm_clear_logs_title">로그 비우기</string>
     <string name="confirm_clear_logs_body">이 기기에 저장된 모든 로그(메모리 및 디스크)를 비웁니다. 내보낸 파일은 영향을 받지 않습니다. 이 작업은 되돌릴 수 없습니다.</string>
     <string name="confirm_clear_downloads_title">다운로드 삭제</string>

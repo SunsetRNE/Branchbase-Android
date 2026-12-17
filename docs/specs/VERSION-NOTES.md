@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -215,6 +215,14 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    钉子：`SettingsSpecTest` 新增 `存储页_可重建的缓存立即清_日志与下载包过二次确认`、本地仓库判定改钉 `usage.repoCount`；`StorageUsageTest` 钉住 `sizeOf`。
    文案：9 个新键（`label_storage_used` / `label_storage_cache` / `label_storage_downloads` / `state_storage_cleared` / `confirm_clear_logs_*` / `confirm_clear_downloads_*` / `value_count_size`），
    10 份语言（非中英文为机器草稿，待校对）；删 `translate_notes_cache`（语料仓库同步前要一并删掉）。
+   未做：真机验收。
+
+⑦ **设备与权限页：设备信息行上屏**（2026-12-17，versionCode 652，用户裁决「设备信息行默认上屏」）：
+   `versionCode` 651 → 652。
+   改了什么：机型、系统、屏幕（分辨率 · 密度 · 刷新率）、内存（总量 / 可用）、存储（可用 / 总量）五行 `InfoRow` —— 只读，整行点击复制。
+   数据来自 `ui/log/DeviceProfile` 的同一份采集：新增 `snapshot(context)`（不写日志、阻塞、调用方放 IO），覆盖了它原先「设置页不加行」的旧口径；采集完成前那一组不画。
+   钉子：`SettingsSpecTest` 新增 `设备与权限页_设备信息是只读行`；`DeviceInfoTest` 钉住三段拼法。
+   文案：7 个可翻译新键 + 2 个不可翻译键（`value_device_system` / `value_device_screen` 只在默认语言），10 份语言（非中英文为机器草稿，待校对）；「存储」一行复用 `label_storage`。
    未做：真机验收。
 
 ### 2.3.0
@@ -4419,7 +4427,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：651 → 424）
+## 三、`versionCode` 流水（当前：652 → 424）
+
+- **652**：**设备与权限页：设备信息行上屏** —— 机型 / 系统 / 屏幕 / 内存 / 存储五行只读 `InfoRow`（值可复制），数据来自 `DeviceProfile` 新开的 `snapshot(context)`（不写日志）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑦。
 
 - **651**：**存储页：占用统计与清理** —— `StorageUsage` 在 IO 上量六类占用与「已用空间」；译文缓存与临时缓存立即清，清空日志与删除下载包过二次确认（下载进行中不画那一行）；本地仓库与字体只显示占用；译文缓存两行从翻译页搬来。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑥。
 

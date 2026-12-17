@@ -330,6 +330,13 @@
     <string name="label_storage_cache">Cache</string>
     <string name="label_storage_downloads">Downloads</string>
     <string name="state_storage_cleared">Cleared</string>
+    <string name="label_device_info">Device info</string>
+    <string name="label_device_model">Model</string>
+    <string name="label_device_system">System</string>
+    <string name="label_device_screen">Screen</string>
+    <string name="label_device_memory">Memory</string>
+    <string name="value_device_memory">%1$s GB (%2$s GB available)</string>
+    <string name="value_device_storage">%1$s GB free / %2$s GB total</string>
     <string name="confirm_clear_logs_title">Clear logs</string>
     <string name="confirm_clear_logs_body">This clears all logs stored on this device (in memory and on disk). Exported files are not affected. This cannot be undone.</string>
     <string name="confirm_clear_downloads_title">Delete downloads</string>

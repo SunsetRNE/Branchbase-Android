@@ -308,6 +308,13 @@
     <string name="label_storage_cache">Кэш</string>
     <string name="label_storage_downloads">Загрузки</string>
     <string name="state_storage_cleared">Очищено</string>
+    <string name="label_device_info">Сведения об устройстве</string>
+    <string name="label_device_model">Модель</string>
+    <string name="label_device_system">Система</string>
+    <string name="label_device_screen">Экран</string>
+    <string name="label_device_memory">Память</string>
+    <string name="value_device_memory">%1$s ГБ (доступно %2$s ГБ)</string>
+    <string name="value_device_storage">Свободно %1$s ГБ / всего %2$s ГБ</string>
     <string name="confirm_clear_logs_title">Очистить журналы</string>
     <string name="confirm_clear_logs_body">Все журналы, сохранённые на этом устройстве (в памяти и на диске), будут очищены. Экспортированные файлы не затрагиваются. Это действие необратимо.</string>
     <string name="confirm_clear_downloads_title">Удалить загрузки</string>

@@ -308,6 +308,13 @@
     <string name="label_storage_cache">キャッシュ</string>
     <string name="label_storage_downloads">ダウンロード</string>
     <string name="state_storage_cleared">消去しました</string>
+    <string name="label_device_info">デバイス情報</string>
+    <string name="label_device_model">機種</string>
+    <string name="label_device_system">システム</string>
+    <string name="label_device_screen">画面</string>
+    <string name="label_device_memory">メモリ</string>
+    <string name="value_device_memory">%1$s GB（空き %2$s GB）</string>
+    <string name="value_device_storage">空き %1$s GB / 合計 %2$s GB</string>
     <string name="confirm_clear_logs_title">ログを消去</string>
     <string name="confirm_clear_logs_body">この端末に保存されたすべてのログ（メモリとディスク）を消去します。書き出したファイルには影響しません。この操作は元に戻せません。</string>
     <string name="confirm_clear_downloads_title">ダウンロードを削除</string>
