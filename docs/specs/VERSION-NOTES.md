@@ -460,6 +460,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app` 编译与单测见提交正文；`PredictiveBackTest` 加 2 条、新增 `BackOperationLogTest` 3 条。
    未做：带操作打点的新一轮真机采集；两格渲染（671）。
 
+㉖ **首页重进不先出骨架**（2026-12-18，versionCode 671，用户裁决「先修首页重进再做个人页两格」）：
+   `versionCode` 670 → 671。
+   为什么：670 的基线（`.local-plan/baseline-670-ops.md`）里用户反复点的是个人主页的返回卡
+   （「返回 · 关闭个人页」45 次）：首帧中位 143ms、1 秒内合计 204ms。个人页是外层切换器的另一条路由，
+   回来时首页从零重建，`reposLoading` / `todoLoading` 初值都是 true —— 先出一屏骨架、取完数再换内容，
+   这就是用户说的「页面抖动加载效果」。两格只管个人页的子页返回，碰不到这一段。
+   改了什么：首页把上一次**显示过**的数据留在内存里（`HomeSnapshot`，按「账号桶 + 常用仓库的数据源」分键），
+   重进时直接当初值用；没有快照（首进 / 换账号 / 改了置顶 / 上一次是失败态）才从骨架开始；
+   两栏都取完数才写快照；`loadRepos` 这一轮失败时不再把手里已有的列表打成失败态。
+   验证：`:app` 编译与单测见提交正文；新增 `HomeReentrySnapshotTest` 5 条。
+   未做：真机验收（同样的点按对比 670 基线）；个人页两格顺延到 672。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -4665,6 +4677,7 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 ## 三、`versionCode` 流水（当前：670 → 424）
 
 - **670**：**返回操作自己留痕（侧滑 / 点按 / 取消）+ 钉子** —— 采侧滑帧基线时日志分不出侧滑、点按与取消，用户要求给操作上日志；`PredictiveBack.kt` 加纯函数 `backPhaseLabel`（开始 / 提交 / 取消 / 无手势），`backSubPage()` 记「子页退栈」、关闭个人页记「关闭个人页」，`frame-baseline.py` 认得这些行。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉕。
+- **671**：**首页重进不先出骨架** —— 670 基线里「关闭个人页」点按 45 次、首帧中位 143ms：首页每次从零重建（骨架 → 取数 → 内容）；首页把上一次显示过的数据留在内存（`HomeSnapshot`，按账号桶 + 常用仓库数据源分键），重进时直接当初值用，没有快照才从骨架开始；`loadRepos` 失败不再把已有列表打成失败态。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉖。
 - **669**：**切换器加「上一页」跟踪（纯函数 + 钉子）** —— 为手势预览上一页与返回零首帧做准备；`PageTransitions.kt` 新增纯函数 `trackPreviousPage` 与 `PreviousPageTracker`，`PageSwitcher` 每次组合更新跟踪器、还不参与渲染；已知边界是返回后「下面是谁」未知。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉔。
 - **668**：**设置页的账号读挪出主线程** —— 返回设置页时首帧要同步 `AccountStore.current(context)`（整张账号表走 KeyStore 解密），页面先定住 100–199ms；`AccountStore` 加不含会话的内存快照（`accounts()` 读、`save()` 写成功都刷新），新增 `cachedAccounts()` / `cachedCurrent()`，设置页改读快照、没有快照时在 IO 线程补读。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉓。
 - **667**：**总开关关掉时单独提示「已关闭沉浸式翻译」** —— 666 读码发现「已关闭本页翻译，仅本次有效」还挂在组件页的「沉浸式翻译总开关」上，总开关落盘、「仅本次有效」不成立；新增 `note_immersive_translation_off`（10 份语言）与 `TranslateRailText.NOTE_TRANSLATION_MASTER_OFF`，组件页总开关改用新提示。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉒。

@@ -118,7 +118,43 @@ private val HomeSearchRowMinHeight = 48.dp
 private val HomeSearchRowHeight = HomeSearchRowTopPadding + HomeSearchRowMinHeight
 
 /** 待处理的一路：这一路一共多少条 + 已解析出来的条目（两者同源同请求）。 */
-private data class TodoWay(val count: Int, val items: List<TodoItem>)
+internal data class TodoWay(val count: Int, val items: List<TodoItem>)
+
+/**
+ * 首页上一次**显示过**的数据（671）。
+ *
+ * 个人页是外层 `PageSwitcher` 的另一条路由：切过去时整个主界面（含首页）被移出组合，回来时首页是**从零重建**的 ——
+ * `reposLoading` / `todoLoading` 初值都是 true，于是先出一屏骨架、取完数再换内容。
+ * 670 真机基线（`.local-plan/baseline-670-ops.md`）：个人主页返回卡点按 45 次，首帧中位 143ms、1 秒内合计 204ms。
+ *
+ * 这里把上一次显示过的那一份留在内存里，重进时直接当初值用。几条边界：
+ * - 按「账号桶 + 常用仓库的数据源」分键：换账号、或改了置顶，就不命中（退回骨架，不拿别的数据源的列表来显示）；
+ * - 只在两栏都取完数之后才写 —— 首进还没取完时不能把「空」存成结论；
+ * - 只在内存里，进程被杀就没了 —— 冷启动照旧从骨架开始。
+ */
+internal object HomeSnapshot {
+    data class Data(
+        val repos: List<RepoSummary>,
+        val reposFailed: Boolean,
+        val unread: TodoWay?,
+        val review: TodoWay?,
+        val assigned: TodoWay?,
+        val runningTasks: List<com.branchbase.ui.task.TaskRecord>,
+    )
+
+    @Volatile private var last: Pair<String, Data>? = null
+
+    fun read(key: String): Data? = last?.takeIf { it.first == key }?.second
+
+    fun write(key: String, data: Data) { last = key to data }
+}
+
+/** 重进时「常用仓库」该不该从骨架开始（纯函数）：没有快照、或上一次是失败态（手里没数据）→ 骨架。 */
+internal fun reposLoadingAtStart(snapshot: HomeSnapshot.Data?): Boolean = snapshot == null || snapshot.reposFailed
+
+/** 重进时「待处理」该不该从骨架开始（纯函数）：没有快照、或三路一条都没取到 → 骨架。 */
+internal fun todoLoadingAtStart(snapshot: HomeSnapshot.Data?): Boolean =
+    snapshot == null || (snapshot.unread == null && snapshot.review == null && snapshot.assigned == null)
 
 /** 通知 → 待处理条目（标题 / 原因码 / 仓库 / 编号 / 时间都已在快照里）。 */
 private fun Notification.toTodoItem(): TodoItem = TodoItem(
@@ -175,24 +211,28 @@ fun HomeScreen(
     val host = runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com")
     val scope = rememberCoroutineScope()
 
-    var repos by remember { mutableStateOf<List<RepoSummary>>(emptyList()) }
-    // 首轮取数完成前**不许**把「空」当成结论：旧实现直接看 `isEmpty()`，
-    // 冷启动首帧会先写一句「暂无星标仓库」，0.94 s 后仓库卡才出现
-    // （2026-12-05 录屏 228–237 帧）。骨架 vs 空态是两件事。
-    var reposLoading by remember { mutableStateOf(true) }
-    // 首轮取数**失败且手里没有可显示的数据**：与「确实为空」是两件事（见 [homeListStateOf]）。
-    // 475 之前失败也落「暂无…」，断网时首页会同时说「网络似乎不通」和「暂无最近活动」。
-    var reposFailed by remember { mutableStateOf(false) }
-
-    // 待处理三路：`null` = 这一路没取到（失败且手里没有已知条目）；计数与条目同源同请求。
-    var unreadWay by remember { mutableStateOf<TodoWay?>(null) }
-    var reviewWay by remember { mutableStateOf<TodoWay?>(null) }
-    var assignedWay by remember { mutableStateOf<TodoWay?>(null) }
-
     // 置顶选择（本地、按账号）：`null` = 从没自定义过 → 走接口顺序。
     // 初始值在组合期读一次盘（prefs 已加载过，代价可忽略），effect 里每次回前台再重读。
     val bucket = remember(sessionJson, context) { frequentRepoBucket(context, sessionJson) }
     var pinned by remember(bucket) { mutableStateOf(FrequentRepoStore.selection(context, bucket)) }
+
+    // 671：重进时直接用上一次显示过的数据（见 [HomeSnapshot]）；没有快照（首进 / 换账号 / 改了置顶）才从骨架开始。
+    val snapshotKey = remember(bucket, pinned) { "$bucket|${FrequentRepoSource.cacheKeyFor(pinned)}" }
+    val snapshot = remember(snapshotKey) { HomeSnapshot.read(snapshotKey) }
+
+    var repos by remember { mutableStateOf(snapshot?.repos ?: emptyList()) }
+    // 首轮取数完成前**不许**把「空」当成结论：旧实现直接看 `isEmpty()`，
+    // 冷启动首帧会先写一句「暂无星标仓库」，0.94 s 后仓库卡才出现
+    // （2026-12-05 录屏 228–237 帧）。骨架 vs 空态是两件事。
+    var reposLoading by remember { mutableStateOf(reposLoadingAtStart(snapshot)) }
+    // 首轮取数**失败且手里没有可显示的数据**：与「确实为空」是两件事（见 [homeListStateOf]）。
+    // 475 之前失败也落「暂无…」，断网时首页会同时说「网络似乎不通」和「暂无最近活动」。
+    var reposFailed by remember { mutableStateOf(snapshot?.reposFailed ?: false) }
+
+    // 待处理三路：`null` = 这一路没取到（失败且手里没有已知条目）；计数与条目同源同请求。
+    var unreadWay by remember { mutableStateOf(snapshot?.unread) }
+    var reviewWay by remember { mutableStateOf(snapshot?.review) }
+    var assignedWay by remember { mutableStateOf(snapshot?.assigned) }
 
     // 加载首页「常用仓库」这一栏的数据（先读缓存，再网络刷新）
     //
@@ -210,7 +250,8 @@ fun HomeScreen(
     // 真要强制刷新：进管理页，那里右上角有刷新按钮。
     suspend fun loadRepos(): List<RepoSummary> {
         // 这一轮有没有拿到**可显示的数据**（缓存直出、回源成功都算）。失败不再静默成空态。
-        var gotData = false
+        // 671：重进时手里已经有上一次的数据（[HomeSnapshot]）—— 这一轮失败不该把能显示的列表换成「取不到」。
+        var gotData = repos.isNotEmpty()
         try {
             val cacheKey = FrequentRepoSource.cacheKeyFor(pinned)
             // 大 JSON 缓存：文件读写与解析都不在主线程（417 起从 SharedPreferences 拆出）。
@@ -239,8 +280,24 @@ fun HomeScreen(
     // 待处理三路的状态在上面的 `unreadWay` / `reviewWay` / `assignedWay`。
     // 只在**首轮**取数期间为 true。之后每次回前台重算都不再置 true ——
     // 否则切一次 Tab 就闪一屏骨架，比「数字晚 100ms 更新」难受得多。
-    var todoLoading by remember { mutableStateOf(true) }
-    var runningTasks by remember { mutableStateOf<List<com.branchbase.ui.task.TaskRecord>>(emptyList()) }
+    var todoLoading by remember { mutableStateOf(todoLoadingAtStart(snapshot)) }
+    var runningTasks by remember {
+        mutableStateOf<List<com.branchbase.ui.task.TaskRecord>>(snapshot?.runningTasks ?: emptyList())
+    }
+
+    // 671：把这一份留给下一次重进（[HomeSnapshot]）。两栏都不在加载时才写 ——
+    // 首进还没取完数时不能把「空」存成快照，否则下一次重进会拿它当结论。
+    LaunchedEffect(
+        snapshotKey, reposLoading, todoLoading, repos, reposFailed,
+        unreadWay, reviewWay, assignedWay, runningTasks,
+    ) {
+        if (!reposLoading && !todoLoading) {
+            HomeSnapshot.write(
+                snapshotKey,
+                HomeSnapshot.Data(repos, reposFailed, unreadWay, reviewWay, assignedWay, runningTasks),
+            )
+        }
+    }
 
     // 待处理三路的缓存（TTL 5 分钟）由 `MessageGuardian` 自己持有（按 type 建 manager），
     // 479 起壳里不再另建一份。常用仓库走 PrefsJsonCache（文件 + 5 分钟 TTL），互不影响。
