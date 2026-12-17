@@ -181,6 +181,7 @@ README.zh.md                       ← 项目门面（中文原文；**中文内
 | [`specs/local-repo-access.md`](specs/local-repo-access.md) | **本地仓库来源分类与过滤**：「拉取仓库」列表里为什么会有「别人的私有复刻」、怎么分类与过滤（2026-11-28 落地） | `ui/repository/RepoAccessKind.kt`（`repoAccessKindOf()` 纯函数）、`RepoItem.access` |
 | [`specs/notification-review-state.md`](specs/notification-review-state.md) | **消息页「我的评审」状态轴**：「待我审批」不是一种状态而是多条轴；怎么派生「我的下一步」、分几期落地 | 落地分期见本文；旧版本条目见 `docs/archive/VERSION-NOTES-1.x.md` |
 | [`specs/update-feed-design.md`](specs/update-feed-design.md) | **更新清单（feed）**：更新弹窗 / 通道 / 维护公告 / 自动更新 / 重大事件推送 —— 一份远端清单 + 纯函数判定 + 五个渲染出口；含清单 schema、发版流水线写清单、Shizuku·Stellar 静默安装（规格，未落地） | 落地时引用者：`core/update/*`、`ui/update/*`、`ui/auth/CommitModeGuide.kt`、`ui/profile/SubPageScreens.kt`、`MainActivity.kt`、`BranchbaseApp.kt`、`tools/build/{variant-matrix.py,feed-update.py,variants-test.sh}`、`.github/workflows/{build-beta,build-release,feed-sync}.yml`、`gradle/libs.versions.toml` |
+| [`specs/editor-feature-list.md`](specs/editor-feature-list.md) | **文本编辑器功能清单（未实现）**：内核裁决（原生 Kotlin、EditText 打底、给现有编辑界面用）/ `:editor` 现状 / 候选功能（文档与文件 · 顶栏与状态 · 主菜单 · 编辑工具菜单 · 快捷功能栏 · 浮动菜单 · 31 项设置 · 显示与输入细节 · 大文件）按【实拍 / 推断 / 猜测】分级 / EditText 打底的实现要点 / 提议阶段与待裁决 | 真源：本文。落地时引用者：`editor/src/main/java/com/branchbase/editor/BranchbaseCodeEditor.kt`、`ui/repository/RepositoryFileViewer.kt`、`specs/modules-design.md` §4 |
 
 ---
 

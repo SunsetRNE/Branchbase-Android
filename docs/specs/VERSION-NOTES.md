@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -270,6 +270,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `LogModeSwitchWiringTest`、`FileViewerReadOnlyShellWiringTest`、`HomeStructureTest`、`PageHeaderUnificationTest`、`LocalEntryCreateTest`、`RepoTopBarTest`、`NotificationHeaderWiringTest`、`NotificationUndoAndMarkAllTest` 随改名换锚点。
    验证：`:app:testStandardDebugUnitTest` 1859 条、`:ui-kit:testDebugUnitTest` 109 条全绿。
    未做：真机验收只看了个人主页与主界面「仓库」Tab，其余页待走查；顶栏下沿那 8dp 带里，滚动内容仍可能被小卡边缘切在字中间（顶部淡出 / 收窄留白 / 玻璃模糊三个方案没做）。
+
+⑪ **文本编辑器功能清单入库**（2026-12-17，versionCode 656，用户裁决「原生 Kotlin，EditText 打底，直接给现有的编辑界面用」「功能单独做一份清单入库吧，免得后续忘了」）：
+   `versionCode` 655 → 656。
+   新增 `docs/specs/editor-feature-list.md`：把一款第三方安卓文本编辑器的界面推测整理成候选功能清单 ——
+   文档与文件 14 项、顶栏与状态、主菜单 13 项、编辑工具菜单 17 项、快捷功能栏 10 项、浮动菜单、设置 31 项、显示与输入细节、大文件；
+   每项标【实拍 / 推断 / 猜测】与提议阶段（M1–M5）。另记 EditText 打底的 8 条实现要点与 6 条待裁决。
+   同时记录内核裁决（原生 Kotlin、EditText 打底、给现有编辑界面用）与 `:editor` 现状（Sora Editor 封装，对外只有 `BranchbaseCodeEditor` 一个组件，24 种 TextMate 语法）。
+   私有归档格式相关功能按裁决排除；来源应用的名字不写，截图与录屏不入库。
+   `docs/README.md` §五 加索引行。只改文档，不动代码。
 
 ### 2.3.0
 
@@ -4473,7 +4482,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：655 → 424）
+## 三、`versionCode` 流水（当前：656 → 424）
+
+- **656**：**文本编辑器功能清单入库** —— 新增 `docs/specs/editor-feature-list.md`（候选功能按【实拍 / 推断 / 猜测】分级 + 提议阶段 M1–M5 + EditText 打底的实现要点 + 待裁决），记录内核裁决「原生 Kotlin、EditText 打底、给现有编辑界面用」；`docs/README.md` §五 加索引行。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑪。
 
 - **655**：**全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过** —— `:ui-kit` 新增 `PageHeaderScaffold`（内容先放、顶栏后画、不画底、高度实测），53 处页面落点迁了 52 处（图片查看器不动）；固定条按裁决分成「保持固定」与「并入列表首位」两类；主界面「仓库」Tab 同样改成列表穿顶栏；新增 `PageHeaderTransparencyTest` 6 条，存量清单只剩图片查看器。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑩。
 
