@@ -223,7 +223,6 @@
     <string name="translate_notes_service">MyMemory は無料・匿名（1 日約 5000 語）。外部モデル接続はキーの入力が必要で、token 単位で課金されます。枠切れ / Key 無効 / 連続失敗の場合は自動的に一時停止し、通知します。</string>
     <string name="translate_notes_mix">中国語と英語の混在：外国語の部分だけ翻訳するのが最も枠を節約できます。段落ごと翻訳すると中国語まで翻訳され、品質が落ちます。混在段落を翻訳しないのが最も慎重です。</string>
     <string name="translate_notes_render">表示方式と訳文スタイルは表示だけを変え、再翻訳しません。スタイルはページのルートノードの属性 1 つだけを変更します。</string>
-    <string name="translate_notes_cache">ローカルキャッシュは訳文をディスクに保存し、App を再度開いても同じ段落は再翻訳しません。オフにするとディスクの読み書きを止めるだけで、保存済みの内容は消去されません。</string>
     <string name="translate_notes_privacy">本文の段落テキストだけを選択したサービスに送信します。Key はアプリのプライベート領域にのみ保存し、ページに注入せず、ログにも書きません。</string>
     <string name="translate_notes_guard">URL / @メンション / #番号 / コミット SHA は先にプレースホルダーで保護し、翻訳後に復元して、機械翻訳による書き換えを防ぎます。</string>
     <string name="translate_notes_credentials">Key / モデル / 接続先はこのページでのみ変更できます。API は OpenAI 互換形式なので、接続先には中継や自前ゲートウェイも指定できます。</string>
@@ -305,6 +304,14 @@
     <string name="nav_settings">設定</string>
     <string name="nav_settings_device">デバイスと権限</string>
     <string name="nav_settings_privilege">デバイス特権</string>
+    <string name="label_storage_used">使用済み容量</string>
+    <string name="label_storage_cache">キャッシュ</string>
+    <string name="label_storage_downloads">ダウンロード</string>
+    <string name="state_storage_cleared">消去しました</string>
+    <string name="confirm_clear_logs_title">ログを消去</string>
+    <string name="confirm_clear_logs_body">この端末に保存されたすべてのログ（メモリとディスク）を消去します。書き出したファイルには影響しません。この操作は元に戻せません。</string>
+    <string name="confirm_clear_downloads_title">ダウンロードを削除</string>
+    <string name="confirm_clear_downloads_body">ダウンロードフォルダー内のすべてのファイルを削除します。まだインストールしていない更新パッケージも含まれます。この操作は元に戻せません。</string>
     <string name="note_silent_install_auto_off">自動更新がオフの間、サイレントインストールは無効です</string>
     <string name="nav_branch_sync">ブランチ同期</string>
     <string name="nav_local_repo">ローカルリポジトリ</string>

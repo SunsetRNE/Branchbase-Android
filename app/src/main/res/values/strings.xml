@@ -253,7 +253,6 @@
     <string name="translate_notes_service">MyMemory 免费匿名（约 5000 词 / 天）；外部模型接入需填写密钥、按 token 计费。额度用尽 / Key 无效 / 连续失败会自动暂停并提示。</string>
     <string name="translate_notes_mix">中英混排：只翻外语片段最省额度；整段一起翻会把中文再翻一遍、质量更差；混排不翻最保守。</string>
     <string name="translate_notes_render">显示方式与译文样式只改呈现，不重翻；样式只改页面根节点的一个属性。</string>
-    <string name="translate_notes_cache">本地缓存把译文落盘，重开 App 同一段不再重复翻译；关闭只是不再读写磁盘，不清除已存内容。</string>
     <string name="translate_notes_privacy">只把正文段落文本发往你选择的服务；Key 只存应用私有目录，不注入网页、不写日志。</string>
     <string name="translate_notes_guard">URL / @提及 / #编号 / 提交 SHA 先占位保护、译后还原，避免被机器翻译改写。</string>
     <string name="translate_notes_credentials">Key / 模型 / 接入地址只能在本页改；接口为 OpenAI 兼容格式，接入地址可填中转或自建网关。</string>
@@ -338,6 +337,15 @@
     <string name="nav_settings">设置</string>
     <string name="nav_settings_device">设备与权限</string>
     <string name="nav_settings_privilege">设备特权</string>
+    <string name="label_storage_used">已用空间</string>
+    <string name="label_storage_cache">缓存</string>
+    <string name="label_storage_downloads">下载包</string>
+    <string name="state_storage_cleared">已清除</string>
+    <string name="confirm_clear_logs_title">清空日志</string>
+    <string name="confirm_clear_logs_body">将清空本机保存的全部日志（内存与磁盘）。已导出的文件不受影响。此操作不可撤销。</string>
+    <string name="confirm_clear_downloads_title">删除下载包</string>
+    <string name="confirm_clear_downloads_body">将删除下载目录中的全部文件，包括尚未安装的更新包。此操作不可撤销。</string>
+    <string name="value_count_size" translatable="false">%1$s · %2$s</string>
     <string name="note_silent_install_auto_off">自动更新关闭时静默安装不生效</string>
     <string name="nav_branch_sync">分支同步</string>
     <string name="nav_local_repo">本地仓库</string>

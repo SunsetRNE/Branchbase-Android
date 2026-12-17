@@ -800,17 +800,40 @@ class SettingsSpecTest {
     // ── ⑩ 禁用行给出路（§6.3） ─────────────────────────────────────────
 
     @Test
-    fun `本地仓库是判定式出现_非本地模式整行隐藏`() {
-        // 2026-12-17（§二十七）：入口行从设置主页搬进存储页，判定口径不变。
+    fun `本地仓库是判定式出现_没有仓库整行隐藏`() {
+        // 2026-12-17（§二十七）：入口行搬进存储页；判定口径从「提交模式」改成「当前账号有没有本地仓库」——
+        // 存储页回答的是「盘上有什么」，仓库留在盘上就该看得见（2026-11-27 决策三的「整行隐藏，不是置灰」不变）。
         val region = source(storagePagePath)
         assertTrue(
-            "本地仓库行必须由提交模式判定（2026-11-27 决策三：本地管理模式才渲染）",
-            region.contains("if (mode == CommitMode.LOCAL_REPO)"),
+            "本地仓库行必须由占用快照里的仓库数判定",
+            region.contains("if (usage.repoCount > 0)"),
         )
-        assertTrue("本地管理模式下仍然要能进本地仓库页", region.contains("onOpenLocalRepo"))
+        assertTrue("有仓库时仍然要能进本地仓库页", region.contains("onOpenLocalRepo"))
         assertFalse(
-            "非本地管理模式下不许再渲染禁用行或其「去设置」出路（决策三：整行隐藏，不是置灰）",
+            "没有仓库时不许渲染禁用行或其「去设置」出路（整行隐藏，不是置灰）",
             region.contains("DisabledNavRow(") || region.contains("note_local_repo_requires_git_mode"),
+        )
+    }
+
+    @Test
+    fun `存储页_可重建的缓存立即清_日志与下载包过二次确认`() {
+        val page = source(storagePagePath)
+        assertTrue("译文缓存两行搬进存储页", page.contains("translate_cache_disk_toggle") && page.contains("translate_cache_clear"))
+        assertFalse(
+            "翻译页不该再有译文缓存开关（设置树里只有存储页这一处）",
+            source(translatePagePath).contains("translate_cache_disk_toggle"),
+        )
+        assertTrue("日志与下载包是危险行", page.contains("DangerRow("))
+        assertTrue(
+            "危险行只打开确认框，不直接执行（规范 §7.2）",
+            page.contains("onClick = { confirm = ClearTarget.LOGS }") &&
+                page.contains("onClick = { confirm = ClearTarget.DOWNLOADS }") &&
+                page.contains("AlertDialog("),
+        )
+        assertTrue("下载进行中不画删除下载包那一行（删掉 .part 等于白下）", page.contains("if (!downloadsBusy)"))
+        assertTrue(
+            "确认框的标题与正文走资源（动词 + 对象名 / 会发生什么 · 影响范围 · 能否撤销）",
+            page.contains("R.string.confirm_clear_logs_title") && page.contains("R.string.confirm_clear_downloads_body"),
         )
     }
 
@@ -931,12 +954,20 @@ class SettingsSpecTest {
     @Test
     fun `设置页的组合期读盘都要进 remember`() {
         val page = source(settingsPagePath)
-        // 2026-12-17（§二十七）：提交模式在通用页（值列）与存储页（本地仓库判定）里读，两处都要进 remember
-        listOf(generalPagePath, storagePagePath).forEach { path ->
-            val hub = source(path)
-            assertTrue("$path：提交模式要进 remember", hub.contains("remember { commitMode(context) }"))
-            assertFalse("$path：不许裸调 commitMode（每次重组读一次 prefs）", hub.contains("val mode = commitMode(context)"))
-        }
+        // 2026-12-17（§二十七）：提交模式在通用页（值列）里读；存储页不再读它（本地仓库改由占用快照判定）
+        val general = source(generalPagePath)
+        assertTrue("通用页：提交模式要进 remember", general.contains("remember { commitMode(context) }"))
+        assertFalse("通用页：不许裸调 commitMode（每次重组读一次 prefs）", general.contains("val mode = commitMode(context)"))
+        // 存储页组合期读盘的只有译文缓存那份配置（占用走 StorageUsage 的 StateFlow，不在组合期量）
+        val storage = source(storagePagePath)
+        assertTrue(
+            "存储页：译文缓存配置要进 remember",
+            storage.contains("remember { mutableStateOf(TranslateSettings.read(context)) }"),
+        )
+        assertFalse(
+            "存储页：不许裸调 TranslateSettings.read（每次重组读一次 prefs）",
+            storage.contains("val config = TranslateSettings.read(context)"),
+        )
         // 2026-11-27：Git 代理行搬进「提交模式」抽屉，代理值跟着搬家 —— 仍然要求「一次读盘、进 remember」
         val commitModePage = source("src/main/java/com/branchbase/ui/profile/CommitModeScreen.kt")
         assertTrue(

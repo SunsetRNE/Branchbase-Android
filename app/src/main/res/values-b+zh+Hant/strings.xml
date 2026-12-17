@@ -223,7 +223,6 @@
     <string name="translate_notes_service">MyMemory 免費匿名（約 5000 詞 / 天）；外部模型接入需填寫金鑰、依 token 計費。額度用盡 / Key 無效 / 連續失敗會自動暫停並提示。</string>
     <string name="translate_notes_mix">中英混排：只翻外語片段最省額度；整段一起翻會把中文再翻一遍、品質更差；混排不翻最保守。</string>
     <string name="translate_notes_render">顯示方式與譯文樣式只改呈現，不重新翻譯；樣式只改頁面根節點的一個屬性。</string>
-    <string name="translate_notes_cache">本機快取把譯文寫入磁碟，重開 App 同一段不再重複翻譯；關閉只是不再讀寫磁碟，不清除已存內容。</string>
     <string name="translate_notes_privacy">只把正文段落文字傳給你選擇的服務；Key 只存於應用程式私人目錄，不注入網頁、不寫入記錄。</string>
     <string name="translate_notes_guard">URL / @提及 / #編號 / 提交 SHA 先以占位符保護、譯後還原，避免被機器翻譯改寫。</string>
     <string name="translate_notes_credentials">Key / 模型 / 接入位址只能在本頁修改；介面為 OpenAI 相容格式，接入位址可填中轉或自建閘道。</string>
@@ -305,6 +304,14 @@
     <string name="nav_settings">設定</string>
     <string name="nav_settings_device">裝置與權限</string>
     <string name="nav_settings_privilege">裝置特權</string>
+    <string name="label_storage_used">已用空間</string>
+    <string name="label_storage_cache">快取</string>
+    <string name="label_storage_downloads">下載套件</string>
+    <string name="state_storage_cleared">已清除</string>
+    <string name="confirm_clear_logs_title">清空日誌</string>
+    <string name="confirm_clear_logs_body">將清空本機儲存的全部日誌（記憶體與磁碟）。已匯出的檔案不受影響。此操作不可撤銷。</string>
+    <string name="confirm_clear_downloads_title">刪除下載套件</string>
+    <string name="confirm_clear_downloads_body">將刪除下載目錄中的全部檔案，包括尚未安裝的更新套件。此操作不可撤銷。</string>
     <string name="note_silent_install_auto_off">自動更新關閉時靜默安裝不生效</string>
     <string name="nav_branch_sync">分支同步</string>
     <string name="nav_local_repo">本機儲存庫</string>

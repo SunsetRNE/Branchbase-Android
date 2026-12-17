@@ -223,7 +223,6 @@
     <string name="translate_notes_service">MyMemory는 무료·익명(하루 약 5000단어). 외부 모델 연동은 키 입력과 token 기준 과금이 필요합니다. 할당량 소진 / Key 무효 / 연속 실패 시 자동으로 일시 중지하고 알립니다.</string>
     <string name="translate_notes_mix">중영 혼용: 외국어 구절만 번역하는 것이 할당량을 가장 아낍니다. 문단 전체를 번역하면 중국어까지 다시 번역해 품질이 더 나빠지고, 혼용 문단을 건너뛰는 것이 가장 보수적입니다.</string>
     <string name="translate_notes_render">표시 방식과 번역문 스타일은 표현만 바꾸며 다시 번역하지 않습니다. 스타일은 페이지 루트 노드의 속성 하나만 변경합니다.</string>
-    <string name="translate_notes_cache">로컬 캐시는 번역문을 디스크에 저장해 앱을 다시 열어도 같은 문단을 다시 번역하지 않습니다. 끄면 디스크 읽기·쓰기만 중단되고 저장된 내용은 지워지지 않습니다.</string>
     <string name="translate_notes_privacy">본문 문단 텍스트만 선택한 서비스로 전송합니다. Key는 앱 전용 디렉터리에만 저장되며 웹페이지에 삽입하거나 로그에 남기지 않습니다.</string>
     <string name="translate_notes_guard">URL / @멘션 / #번호 / 커밋 SHA는 자리표시자로 먼저 보호한 뒤 번역 후 복원해 기계 번역으로 바뀌지 않게 합니다.</string>
     <string name="translate_notes_credentials">Key / 모델 / 엔드포인트 주소는 이 페이지에서만 바꿀 수 있습니다. 인터페이스는 OpenAI 호환 형식이라 엔드포인트 주소에 중계나 자체 게이트웨이를 쓸 수 있습니다.</string>
@@ -305,6 +304,14 @@
     <string name="nav_settings">설정</string>
     <string name="nav_settings_device">기기 및 권한</string>
     <string name="nav_settings_privilege">기기 특권</string>
+    <string name="label_storage_used">사용 중인 공간</string>
+    <string name="label_storage_cache">캐시</string>
+    <string name="label_storage_downloads">다운로드</string>
+    <string name="state_storage_cleared">지움</string>
+    <string name="confirm_clear_logs_title">로그 비우기</string>
+    <string name="confirm_clear_logs_body">이 기기에 저장된 모든 로그(메모리 및 디스크)를 비웁니다. 내보낸 파일은 영향을 받지 않습니다. 이 작업은 되돌릴 수 없습니다.</string>
+    <string name="confirm_clear_downloads_title">다운로드 삭제</string>
+    <string name="confirm_clear_downloads_body">다운로드 폴더의 모든 파일을 삭제합니다. 아직 설치하지 않은 업데이트 패키지도 포함됩니다. 이 작업은 되돌릴 수 없습니다.</string>
     <string name="note_silent_install_auto_off">자동 업데이트가 꺼져 있으면 무음 설치가 적용되지 않습니다</string>
     <string name="nav_branch_sync">브랜치 동기화</string>
     <string name="nav_local_repo">로컬 저장소</string>

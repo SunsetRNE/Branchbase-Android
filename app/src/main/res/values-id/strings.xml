@@ -223,7 +223,6 @@
     <string name="translate_notes_service">MyMemory gratis dan anonim (sekitar 5000 kata/hari); model eksternal perlu kunci dan ditagih per token. Kuota habis / Key tidak valid / gagal berulang akan menjeda terjemahan disertai pemberitahuan.</string>
     <string name="translate_notes_mix">Teks campuran: hanya cuplikan asing paling hemat kuota; seluruh paragraf akan menerjemahkan Tionghoa lagi dengan kualitas lebih rendah; melewati paragraf campuran paling aman.</string>
     <string name="translate_notes_render">Mode tampilan dan gaya terjemahan hanya mengubah tampilan, tidak menerjemahkan ulang; gaya hanya mengatur satu atribut pada akar halaman.</string>
-    <string name="translate_notes_cache">Cache lokal menyimpan terjemahan ke disk sehingga paragraf yang sama tidak diterjemahkan ulang; mematikannya hanya menghentikan baca-tulis disk, isi yang tersimpan tidak dihapus.</string>
     <string name="translate_notes_privacy">Hanya teks paragraf isi yang dikirim ke layanan pilihan Anda; Key hanya disimpan di folder privat aplikasi, tidak disuntikkan ke halaman, tidak ditulis ke log.</string>
     <string name="translate_notes_guard">URL, @mention, #nomor, dan SHA komit dilindungi dengan placeholder lalu dipulihkan setelah diterjemahkan.</string>
     <string name="translate_notes_credentials">Key / model / alamat endpoint hanya bisa diubah di halaman ini; API-nya kompatibel dengan OpenAI, jadi alamat endpoint bisa berupa relai atau gateway sendiri.</string>
@@ -305,6 +304,14 @@
     <string name="nav_settings">Setelan</string>
     <string name="nav_settings_device">Perangkat dan izin</string>
     <string name="nav_settings_privilege">Hak akses perangkat</string>
+    <string name="label_storage_used">Ruang terpakai</string>
+    <string name="label_storage_cache">Cache</string>
+    <string name="label_storage_downloads">Unduhan</string>
+    <string name="state_storage_cleared">Dihapus</string>
+    <string name="confirm_clear_logs_title">Kosongkan log</string>
+    <string name="confirm_clear_logs_body">Semua log yang tersimpan di perangkat ini akan dikosongkan (memori dan disk). File yang sudah diekspor tidak terpengaruh. Tindakan ini tidak dapat dibatalkan.</string>
+    <string name="confirm_clear_downloads_title">Hapus unduhan</string>
+    <string name="confirm_clear_downloads_body">Semua file di folder unduhan akan dihapus, termasuk paket pembaruan yang belum dipasang. Tindakan ini tidak dapat dibatalkan.</string>
     <string name="note_silent_install_auto_off">Instalasi senyap tidak berlaku saat pembaruan otomatis nonaktif</string>
     <string name="nav_branch_sync">Sinkronisasi cabang</string>
     <string name="nav_local_repo">Repositori lokal</string>

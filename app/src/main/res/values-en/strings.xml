@@ -244,7 +244,6 @@
     <string name="translate_notes_service">MyMemory is free and anonymous (about 5000 words/day); external models need your key and are billed per token. Quota, key or repeated failures pause translation with a hint.</string>
     <string name="translate_notes_mix">Mixed text: snippets only saves the most quota; whole paragraph translates Chinese again with worse quality; skipping mixed paragraphs is the most conservative.</string>
     <string name="translate_notes_render">Display mode and translation style only change presentation, never re-translate; style only sets one attribute on the page root.</string>
-    <string name="translate_notes_cache">Local cache stores translations on disk so the same passage is not translated again; turning it off only stops disk reads and writes, it does not clear stored text.</string>
     <string name="translate_notes_privacy">Only article paragraph text is sent to the service you choose; the key stays in the app’s private storage, never injected into pages or written to logs.</string>
     <string name="translate_notes_guard">URLs, @mentions, #numbers and commit SHAs are placeholder-protected and restored after translation.</string>
     <string name="translate_notes_credentials">Key, model and endpoint can only be changed on this page; the API is OpenAI-compatible, so the endpoint may be a proxy or self-hosted gateway.</string>
@@ -327,6 +326,14 @@
     <string name="nav_settings">Settings</string>
     <string name="nav_settings_device">Device &amp; permissions</string>
     <string name="nav_settings_privilege">Device privileges</string>
+    <string name="label_storage_used">Used space</string>
+    <string name="label_storage_cache">Cache</string>
+    <string name="label_storage_downloads">Downloads</string>
+    <string name="state_storage_cleared">Cleared</string>
+    <string name="confirm_clear_logs_title">Clear logs</string>
+    <string name="confirm_clear_logs_body">This clears all logs stored on this device (in memory and on disk). Exported files are not affected. This cannot be undone.</string>
+    <string name="confirm_clear_downloads_title">Delete downloads</string>
+    <string name="confirm_clear_downloads_body">This deletes every file in the downloads folder, including update packages that have not been installed yet. This cannot be undone.</string>
     <string name="note_silent_install_auto_off">Silent install has no effect while automatic updates are off</string>
     <string name="nav_branch_sync">Branch sync</string>
     <string name="nav_local_repo">Local repository</string>

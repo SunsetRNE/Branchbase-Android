@@ -223,7 +223,6 @@
     <string name="translate_notes_service">MyMemory مجاني ومجهول الهوية (نحو 5000 كلمة/يوم)؛ والربط بنموذج خارجي يتطلب مفتاحًا ويحتسب بالرموز. عند استنفاد الحصة أو بطلان المفتاح أو تكرار الفشل تتوقف الترجمة تلقائيًا مع تنبيه.</string>
     <string name="translate_notes_mix">النص المختلط: ترجمة المقاطع الأجنبية فقط هي الأوفر؛ وترجمة الفقرة كاملة تعيد ترجمة النص الصيني بجودة أسوأ؛ وتخطي الفقرات المختلطة هو الأكثر تحفظًا.</string>
     <string name="translate_notes_render">طريقة العرض ونمط الترجمة يغيّران العرض فقط ولا يعيدان الترجمة؛ والنمط يغيّر خاصية واحدة في العقدة الجذرية للصفحة.</string>
-    <string name="translate_notes_cache">الذاكرة المحلية المؤقتة تحفظ الترجمات على القرص، فلا تُترجم الفقرة نفسها مرة أخرى عند إعادة فتح التطبيق؛ وإيقافها يوقف القراءة والكتابة من القرص فقط ولا يمسح المحتوى المحفوظ.</string>
     <string name="translate_notes_privacy">لا يُرسل سوى نص فقرات المحتوى إلى الخدمة التي تختارها؛ ويُحفظ المفتاح في المجلد الخاص بالتطبيق، ولا يُحقن في الصفحات ولا يُكتب في السجلات.</string>
     <string name="translate_notes_guard">تُحمى عناوين URL والإشارات @ وأرقام # و SHA الإيداعات بعناصر نائبة ثم تُستعاد بعد الترجمة، تفاديًا لتشويهها بالترجمة الآلية.</string>
     <string name="translate_notes_credentials">لا يمكن تعديل المفتاح أو النموذج أو العنوان إلا في هذه الصفحة؛ الواجهة متوافقة مع OpenAI، لذا يمكن أن يكون العنوان وسيطًا أو بوابة ذاتية.</string>
@@ -305,6 +304,14 @@
     <string name="nav_settings">الإعدادات</string>
     <string name="nav_settings_device">الجهاز والأذونات</string>
     <string name="nav_settings_privilege">امتيازات الجهاز</string>
+    <string name="label_storage_used">المساحة المستخدمة</string>
+    <string name="label_storage_cache">ذاكرة التخزين المؤقت</string>
+    <string name="label_storage_downloads">التنزيلات</string>
+    <string name="state_storage_cleared">تم المسح</string>
+    <string name="confirm_clear_logs_title">مسح السجلات</string>
+    <string name="confirm_clear_logs_body">سيتم مسح جميع السجلات المحفوظة على هذا الجهاز (في الذاكرة وعلى القرص). لا تتأثر الملفات المصدَّرة. لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="confirm_clear_downloads_title">حذف التنزيلات</string>
+    <string name="confirm_clear_downloads_body">سيتم حذف كل الملفات في مجلد التنزيلات، بما في ذلك حزم التحديث التي لم تُثبَّت بعد. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="note_silent_install_auto_off">التثبيت الصامت غير فعّال أثناء إيقاف التحديثات التلقائية</string>
     <string name="nav_branch_sync">مزامنة الفروع</string>
     <string name="nav_local_repo">المستودعات المحلية</string>

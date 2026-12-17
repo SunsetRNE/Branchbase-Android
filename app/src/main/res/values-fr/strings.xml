@@ -223,7 +223,6 @@
     <string name="translate_notes_service">MyMemory est gratuit et anonyme (environ 5000 mots/jour) ; les modèles externes demandent votre clé et sont facturés au token. Quota épuisé, clé invalide ou échecs répétés mettent la traduction en pause avec un message.</string>
     <string name="translate_notes_mix">Texte mixte : les extraits seuls économisent le plus de quota ; le paragraphe entier retraduit le chinois avec une qualité moindre ; ignorer les paragraphes mixtes est le plus prudent.</string>
     <string name="translate_notes_render">Le mode d\'affichage et le style de la traduction ne changent que la présentation, sans retraduire ; le style ne modifie qu\'un attribut de la racine de la page.</string>
-    <string name="translate_notes_cache">Le cache local enregistre les traductions sur disque : le même passage n\'est pas retraduit après réouverture ; le désactiver arrête seulement la lecture et l\'écriture sur disque, sans effacer le contenu déjà stocké.</string>
     <string name="translate_notes_privacy">Seul le texte des paragraphes de l\'article est envoyé au service que vous choisissez ; la clé reste dans le stockage privé de l\'application, jamais injectée dans les pages ni écrite dans les journaux.</string>
     <string name="translate_notes_guard">Les URL, @mentions, #numéros et SHA de commit sont protégés par des espaces réservés puis restaurés après la traduction.</string>
     <string name="translate_notes_credentials">La clé, le modèle et le point de terminaison ne se modifient que sur cette page ; l\'API est compatible OpenAI, le point de terminaison peut donc être un relais ou une passerelle auto-hébergée.</string>
@@ -305,6 +304,14 @@
     <string name="nav_settings">Paramètres</string>
     <string name="nav_settings_device">Appareil et autorisations</string>
     <string name="nav_settings_privilege">Privilèges de l\'appareil</string>
+    <string name="label_storage_used">Espace utilisé</string>
+    <string name="label_storage_cache">Cache</string>
+    <string name="label_storage_downloads">Téléchargements</string>
+    <string name="state_storage_cleared">Effacé</string>
+    <string name="confirm_clear_logs_title">Effacer les journaux</string>
+    <string name="confirm_clear_logs_body">Tous les journaux enregistrés sur cet appareil seront effacés (mémoire et disque). Les fichiers exportés ne sont pas affectés. Cette action est irréversible.</string>
+    <string name="confirm_clear_downloads_title">Supprimer les téléchargements</string>
+    <string name="confirm_clear_downloads_body">Tous les fichiers du dossier des téléchargements seront supprimés, y compris les packages de mise à jour non encore installés. Cette action est irréversible.</string>
     <string name="note_silent_install_auto_off">L\'installation silencieuse est sans effet lorsque les mises à jour automatiques sont désactivées</string>
     <string name="nav_branch_sync">Synchronisation des branches</string>
     <string name="nav_local_repo">Dépôt local</string>

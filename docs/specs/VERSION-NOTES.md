@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -199,6 +199,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `UpdateWiringTest`（静默安装三态钉到共用组件）、`ProfileSubPageStackTest`（设置下的页清单）。
    文案：`nav_settings_device` / `nav_settings_privilege` / `note_silent_install_auto_off`，10 份语言（非中英文为机器草稿，待校对）；
    「通用」「存储」复用既有键 `label_general` / `label_storage`。
+   未做：真机验收。
+
+⑥ **存储页：占用统计与清理**（2026-12-17，versionCode 651，用户裁决「存储页的清理力度：占用统计，带清理；翻译缓存和临时缓存可重建，日志和下载包属于破坏性动作，要二次确认」）：
+   `versionCode` 650 → 651。
+   改了什么：
+   - `StorageUsage`：进页面量一次、每次清理后再量一次，目录遍历全在 IO。「已用空间」是 App 私有数据目录（跳过指向 APK 的 `lib` 符号链接）加外部私有目录；
+     本地仓库 / 字体 / 译文缓存 / 日志 / 临时缓存 / 下载包六类各带字节数。
+   - 译文缓存与临时缓存（`cacheDir` + 头像缓存）可重建：`ActionRow` 立即清，不问。
+   - 清空日志、删除下载包是破坏性动作：`DangerRow` → 二次确认（标题 = 动词 + 对象名，正文写清会发生什么 / 影响范围 / 能否撤销）。
+     下载进行中不画「下载包」那一行（删掉 `.part` 等于白下）；删完顺带清掉已结束的下载记录。
+   - 本地仓库与字体只显示占用，删除仍在各自页内；本地仓库入口的判定口径从「提交模式」改成「当前账号有仓库」。
+   - 译文缓存两行从翻译页搬来（设置树里只有存储页这一处），翻译页说明弹窗里那条 `translate_notes_cache` 随之删除。
+   - 反馈贴着操作（§6.4）：清理完成后那一行右端的动词变成「已清除」，字节数随后刷新。
+   钉子：`SettingsSpecTest` 新增 `存储页_可重建的缓存立即清_日志与下载包过二次确认`、本地仓库判定改钉 `usage.repoCount`；`StorageUsageTest` 钉住 `sizeOf`。
+   文案：9 个新键（`label_storage_used` / `label_storage_cache` / `label_storage_downloads` / `state_storage_cleared` / `confirm_clear_logs_*` / `confirm_clear_downloads_*` / `value_count_size`），
+   10 份语言（非中英文为机器草稿，待校对）；删 `translate_notes_cache`（语料仓库同步前要一并删掉）。
    未做：真机验收。
 
 ### 2.3.0
@@ -4403,7 +4419,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：650 → 424）
+## 三、`versionCode` 流水（当前：651 → 424）
+
+- **651**：**存储页：占用统计与清理** —— `StorageUsage` 在 IO 上量六类占用与「已用空间」；译文缓存与临时缓存立即清，清空日志与删除下载包过二次确认（下载进行中不画那一行）；本地仓库与字体只显示占用；译文缓存两行从翻译页搬来。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑥。
 
 - **650**：**设置主页收口成「账户 / 四个枢纽页 / 兜底组」** —— 新增通用 / 存储 / 设备与权限 / 设备特权四个二级页，默认行为、主题、语言、沉浸式翻译、Git 行为管理、本地仓库、系统通知权限与显示模式按类搬入；「通知」子页拆开撤掉；静默安装抽成共用组件，两页同一个开关（运行时真源 `UpdateInstallRuntime`）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑤。
 

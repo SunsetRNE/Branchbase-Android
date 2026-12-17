@@ -423,7 +423,7 @@ fun ProfileScreen(
                         SubPage.About -> AboutScreen(onBack = { backSubPage() })
                         SubPage.Log -> LogScreen(onBack = { backSubPage() })
                         SubPage.General -> GeneralSettingsScreen(onBack = { backSubPage() }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) })
-                        SubPage.Storage -> StorageSettingsScreen(onBack = { backSubPage() }, onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) })
+                        SubPage.Storage -> StorageSettingsScreen(onBack = { backSubPage() }, onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenLanguage = { openSubPage(SubPage.Language) })
                         SubPage.Device -> DeviceSettingsScreen(onBack = { backSubPage() })
                         SubPage.Privilege -> PrivilegeSettingsScreen(onBack = { backSubPage() }, onOpenUpdate = { openSubPage(SubPage.Update) })
                         SubPage.Translate -> TranslateSettingsScreen(onBack = { backSubPage() })

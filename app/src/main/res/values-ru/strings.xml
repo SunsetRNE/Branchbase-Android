@@ -223,7 +223,6 @@
     <string name="translate_notes_service">MyMemory бесплатно и анонимно (около 5000 слов в день); для внешних моделей нужен ключ, оплата по токенам. При исчерпании лимита, неверном Key или повторных сбоях перевод автоматически ставится на паузу.</string>
     <string name="translate_notes_mix">Смешанный текст: перевод только иностранных фрагментов экономит больше всего лимита; перевод абзаца целиком переводит и китайский, качество хуже; пропуск смешанных абзацев — самый осторожный вариант.</string>
     <string name="translate_notes_render">Режим отображения и стиль перевода меняют только вид и не перезапускают перевод; стиль задаёт один атрибут корневого узла страницы.</string>
-    <string name="translate_notes_cache">Локальный кэш сохраняет переводы на диск, и при повторном открытии тот же фрагмент не переводится снова; отключение лишь прекращает чтение и запись на диск, сохранённое не удаляется.</string>
     <string name="translate_notes_privacy">Сервису отправляется только текст абзацев; Key хранится в приватной папке приложения, не передаётся в страницы и не пишется в логи.</string>
     <string name="translate_notes_guard">URL, @упоминания, #номера и SHA коммитов защищаются заглушками и восстанавливаются после перевода.</string>
     <string name="translate_notes_credentials">Key, модель и адрес меняются только на этой странице; интерфейс совместим с OpenAI, поэтому в адрес можно указать прокси или свой шлюз.</string>
@@ -305,6 +304,14 @@
     <string name="nav_settings">Настройки</string>
     <string name="nav_settings_device">Устройство и разрешения</string>
     <string name="nav_settings_privilege">Привилегии устройства</string>
+    <string name="label_storage_used">Занято места</string>
+    <string name="label_storage_cache">Кэш</string>
+    <string name="label_storage_downloads">Загрузки</string>
+    <string name="state_storage_cleared">Очищено</string>
+    <string name="confirm_clear_logs_title">Очистить журналы</string>
+    <string name="confirm_clear_logs_body">Все журналы, сохранённые на этом устройстве (в памяти и на диске), будут очищены. Экспортированные файлы не затрагиваются. Это действие необратимо.</string>
+    <string name="confirm_clear_downloads_title">Удалить загрузки</string>
+    <string name="confirm_clear_downloads_body">Все файлы в папке загрузок будут удалены, включая ещё не установленные пакеты обновлений. Это действие необратимо.</string>
     <string name="note_silent_install_auto_off">Тихая установка не действует, пока автоматические обновления отключены</string>
     <string name="nav_branch_sync">Синхронизация веток</string>
     <string name="nav_local_repo">Локальный репозиторий</string>

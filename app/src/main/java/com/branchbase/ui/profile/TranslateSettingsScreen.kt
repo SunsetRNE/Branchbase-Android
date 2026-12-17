@@ -835,7 +835,7 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
                     )
                 }
 
-                // ── ④ 质量与缓存：保护开关 + 本地缓存开关 + 清空（一张卡） ──
+                // ── ④ 质量：保护开关（译文缓存的两行已搬进「设置 → 存储」，§二十七）──
                 SettingsSection {
                     SwitchRow(
                         icon = BranchbaseIcons.Filled.Code,
@@ -849,43 +849,6 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
                             TranslateSettings.setProtect(context, it)
                         },
                         divider = false,
-                    )
-                    SwitchRow(
-                        icon = BranchbaseIcons.Filled.Archive,
-                        tint = TintRole.NEUTRAL,
-                        name = stringResource(R.string.translate_cache_disk_toggle),
-                        // 关闭的副作用（不读盘、但也不清已存内容）是必须留在表面的那半句；
-                        // 完整解释进「!」弹窗。
-                        sub = stringResource(R.string.translate_cache_disk_toggle_desc),
-                        checked = config.persist,
-                        onCheckedChange = {
-                            config = config.copy(persist = it)
-                            TranslateSettings.setPersist(context, it)
-                        },
-                    )
-                    // 原先这里是自制的 Row + clickable —— 规范 §4.1 要求行必须来自 6 种行型之一。
-                    // 归位成 ActionRow：行为不变（仍然立即清空）；是否该按 §7 补二次确认见规范 §11 待办。
-                    val cacheLine = stringResource(R.string.translate_cache_stats, stats.memoryCount, stats.diskCount)
-                    val cacheNote = statusNote(stats)
-                    ActionRow(
-                        icon = BranchbaseIcons.Filled.Delete,
-                        tint = TintRole.DANGER,
-                        name = stringResource(R.string.translate_cache_clear),
-                        sub = if (cacheNote == null) {
-                            cacheLine
-                        } else {
-                            stringResource(R.string.translate_cache_with_status, cacheLine, cacheNote.resolve())
-                        },
-                        hint = stringResource(R.string.action_clear),
-                        onClick = {
-                            scope.launch {
-                                translator.clearCache()
-                                stats = translator.stats()
-                                // scope.launch 的 lambda 不是组合上下文，这里只能走 context.getString；
-                                // Toast 属于「非 Compose 表面」，本来就该由 Context 决定语言
-                                Toast.makeText(context, context.getString(R.string.translate_cache_cleared), Toast.LENGTH_SHORT).show()
-                            }
-                        },
                     )
                     // 判定引擎的可见性：跳过多少段（「这段为什么没翻」）、匹配翻译了多少段 / 多少对片段。
                     // 数字是**本进程累计**的（与缓存行同一个口径），重进设置页不会归零。
@@ -920,7 +883,6 @@ fun TranslateSettingsScreen(onBack: () -> Unit) {
                 stringResource(R.string.translate_notes_service),
                 stringResource(R.string.translate_notes_mix),
                 stringResource(R.string.translate_notes_render),
-                stringResource(R.string.translate_notes_cache),
                 stringResource(R.string.translate_notes_privacy),
                 stringResource(R.string.translate_notes_guard),
                 stringResource(R.string.translate_notes_credentials),
@@ -1161,15 +1123,6 @@ private fun NotesBadge(onClick: () -> Unit) {
  * （§5.3 记录的同一个坑）。文案存 [LocalizedText]，语言切换后不会停在旧语言。
  */
 private data class TestOutcome(val text: LocalizedText, val ok: Boolean)
-
-/** 缓存行里的熔断说明（纯函数只返回资源；没有提示时返回 null）。 */
-private fun statusNote(stats: TranslateStats): LocalizedText? = when {
-    stats.authFailed -> LocalizedText(R.string.translate_status_auth_failed)
-    stats.quotaBlocked -> LocalizedText(R.string.translate_status_quota_blocked)
-    stats.notReady -> LocalizedText(R.string.translate_status_not_ready)
-    stats.paused -> LocalizedText(R.string.translate_status_paused)
-    else -> null
-}
 
 /**
  * 换协议时的默认值接力：只接「空着的」与「还是上一档默认值的」两种。

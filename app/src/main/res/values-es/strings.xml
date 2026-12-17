@@ -223,7 +223,6 @@
     <string name="translate_notes_service">MyMemory es gratis y anónimo (unas 5000 palabras/día); los modelos externos requieren tu clave y se cobran por token. Si se agota la cuota, la clave no es válida o hay fallos continuos, la traducción se pausa y se avisa.</string>
     <string name="translate_notes_mix">Texto mixto: traducir solo los fragmentos es lo que más cuota ahorra; el párrafo entero vuelve a traducir el chino con peor calidad; omitir los párrafos mixtos es lo más conservador.</string>
     <string name="translate_notes_render">El modo de visualización y el estilo de la traducción solo cambian la presentación, no vuelven a traducir; el estilo solo define un atributo en la raíz de la página.</string>
-    <string name="translate_notes_cache">La caché local guarda las traducciones en disco para no volver a traducir el mismo pasaje; desactivarla solo deja de leer y escribir en disco, no borra lo guardado.</string>
     <string name="translate_notes_privacy">Solo se envía el texto de los párrafos al servicio que elijas; la clave permanece en el directorio privado de la app, no se inyecta en las páginas ni se escribe en los registros.</string>
     <string name="translate_notes_guard">Las URL, las @menciones, los #números y los SHA de commit se protegen con marcadores y se restauran tras la traducción para que la traducción automática no los altere.</string>
     <string name="translate_notes_credentials">La clave, el modelo y el endpoint solo se pueden cambiar en esta página; la API es compatible con el formato de OpenAI, así que el endpoint puede ser un reenvío o una pasarela propia.</string>
@@ -305,6 +304,14 @@
     <string name="nav_settings">Ajustes</string>
     <string name="nav_settings_device">Dispositivo y permisos</string>
     <string name="nav_settings_privilege">Privilegios del dispositivo</string>
+    <string name="label_storage_used">Espacio usado</string>
+    <string name="label_storage_cache">Caché</string>
+    <string name="label_storage_downloads">Descargas</string>
+    <string name="state_storage_cleared">Borrado</string>
+    <string name="confirm_clear_logs_title">Vaciar registros</string>
+    <string name="confirm_clear_logs_body">Se vaciarán todos los registros guardados en este dispositivo (en memoria y en disco). Los archivos exportados no se ven afectados. Esta acción no se puede deshacer.</string>
+    <string name="confirm_clear_downloads_title">Eliminar descargas</string>
+    <string name="confirm_clear_downloads_body">Se eliminarán todos los archivos de la carpeta de descargas, incluidos los paquetes de actualización que aún no se han instalado. Esta acción no se puede deshacer.</string>
     <string name="note_silent_install_auto_off">La instalación silenciosa no tiene efecto con las actualizaciones automáticas desactivadas</string>
     <string name="nav_branch_sync">Sincronización de ramas</string>
     <string name="nav_local_repo">Repositorio local</string>
