@@ -34,7 +34,8 @@ include(":editor")
 // 「设置 / 分片 / 占位符保护 / 缓存 / 调度重试 / 页面脚本」都收进这一个模块，
 // 翻译后端以接口注入（:app 提供 Rust 实现），换服务商或整体移除只动它。
 // 481 起**从纯逻辑变成带界面**：侧边工作栏的翻译宿主段内容（三个组件 + 条件件 + 动作段 +
-// ① 段「本页翻译」开关）也住在这里（`rail/` 包），依赖方向仍是单向
+// ① 段「本页翻译」开关）也住在这里（`rail/` 包），**661 起**宿主状态 `TranslateRailHost` 也住在这里；
+// 依赖方向仍是单向
 // `:app → :translate → :ui-kit → :theme-api`；模块不建 res、不碰 R，文案由壳经
 // `LocalTranslateRailStrings` 注入。
 // 移除步骤：删本目录 + 本行 include + :app 的依赖与三处接线（`TranslateRuntime.install`、

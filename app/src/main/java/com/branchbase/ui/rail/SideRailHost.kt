@@ -29,7 +29,7 @@ import com.branchbase.ui.repository.LocalGitRailHost
 import com.branchbase.ui.repository.rememberGitRailHost
 import com.branchbase.ui.translate.AppTranslateRailStrings
 import com.branchbase.ui.translate.res
-import com.branchbase.ui.translate.TranslateRailHost
+import com.branchbase.translate.rail.TranslateRailHost
 import com.branchbase.uikit.rail.RailDock
 import com.branchbase.uikit.rail.RailEvent
 import com.branchbase.uikit.rail.RailLogEvent

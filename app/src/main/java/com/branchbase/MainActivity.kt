@@ -21,8 +21,8 @@ import com.branchbase.uikit.adaptive.ProvideAdaptiveLayout
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.rail.FloatingBarReservedRuntime
 import com.branchbase.ui.rail.SideRailHost
-import com.branchbase.ui.translate.LocalTranslateRailHost
-import com.branchbase.ui.translate.TranslateRailHost
+import com.branchbase.translate.rail.LocalTranslateRailHost
+import com.branchbase.translate.rail.TranslateRailHost
 import com.branchbase.ui.notification.NotifLayoutRuntime
 import com.branchbase.ui.update.UpdateNotifications
 import com.branchbase.theme.LocalUiProfile
@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
                             // 根层气泡宿主（`HintTooltip` 的另一半）：气泡层画在内容之后 = 最上层，
                             // 所以要包在侧轨 / IME 宿主**外面** —— 侧轨按钮自己的长按提示也不能被侧轨盖住。
                             BubbleHost(Modifier.fillMaxSize()) {
-                                // 沉浸式翻译的侧栏宿主是**原生覆盖层**（见 ui/translate/TranslateRailHost.kt）：
+                                // 沉浸式翻译的侧栏宿主是**原生覆盖层**（见 `:translate` 的 `rail/TranslateRailHost.kt`）：
                                 // 会话在这里建一次，正文页（ReadmeWebView）通过 CompositionLocal 绑上来；
                                 // 侧栏本体与组件页由 ui/rail/SideRailHost.kt 画在根层（遮罩要盖住悬浮底栏）。
                                 val translateHost = remember { TranslateRailHost() }

@@ -19,7 +19,7 @@
  *
  * ## command()：原生工具面板的唯一入口
  *
- * 侧边工作栏是**原生 Compose 控件**（app 的 ui/translate/TranslateRailHost.kt），
+ * 侧边工作栏是**原生 Compose 控件**（:translate 的 rail/TranslateRailHost.kt），
  * 侧栏上的开关与操作都通过 `window.__bbIT.command(name, arg)` 打进来 ——
  * 页面只负责执行并回推状态，不参与界面。设置类的键（显示方式 / 样式 / 目标语言 /
  * 自动翻译）由原生侧落盘，这里只应用当前效果，所以页面**没有任何写设置的通道**。

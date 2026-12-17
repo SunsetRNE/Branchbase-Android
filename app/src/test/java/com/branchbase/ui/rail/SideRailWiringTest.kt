@@ -31,7 +31,7 @@ class SideRailWiringTest {
         .joinToString("\n")
 
     private val hostPath = "src/main/java/com/branchbase/ui/rail/SideRailHost.kt"
-    private val hostStatePath = "src/main/java/com/branchbase/ui/translate/TranslateRailHost.kt"
+    private val hostStatePath = "../translate/src/main/java/com/branchbase/translate/rail/TranslateRailHost.kt"
     private val stringsPath = "src/main/java/com/branchbase/ui/translate/TranslateRailStrings.kt"
     private val shellPath = "src/main/java/com/branchbase/ui/repository/ReadmeShell.kt"
     private val activityPath = "src/main/java/com/branchbase/MainActivity.kt"

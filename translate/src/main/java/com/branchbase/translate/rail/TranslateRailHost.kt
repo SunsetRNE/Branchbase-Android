@@ -1,4 +1,4 @@
-package com.branchbase.ui.translate
+package com.branchbase.translate.rail
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue

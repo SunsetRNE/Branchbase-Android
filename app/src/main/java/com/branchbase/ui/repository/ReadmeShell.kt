@@ -30,8 +30,8 @@ import com.branchbase.ui.navigation.LocalPageActive
 import com.branchbase.ui.navigation.LiveBackdropGate
 import com.branchbase.ui.settings.FontPick
 import com.branchbase.ui.settings.FontRuntime
-import com.branchbase.ui.translate.LocalTranslateRailHost
-import com.branchbase.ui.translate.TranslateRailHost
+import com.branchbase.translate.rail.LocalTranslateRailHost
+import com.branchbase.translate.rail.TranslateRailHost
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow

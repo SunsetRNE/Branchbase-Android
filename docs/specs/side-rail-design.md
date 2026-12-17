@@ -33,7 +33,7 @@
 > **已全部回答** —— 答案写回各节的「落地单答案」，能默认的默认、两条由用户补充裁决（§7.7 第 20 条的修订 / §7.5.1 第 3 条）；落地单默认见 **§7.8**。
 >
 > **可回滚**：481 的回滚 = 撤掉 `:ui-kit` 的 `rail` 包 + `:translate` 的依赖升级与 `rail/` 包 + `:app` 的 `ui/rail/`、
-> `ui/translate/TranslateRailHost.kt`（`TranslateBubble.kt` 的整块替换）与设置页「侧边工作栏」；
+> `:translate` 的 `rail/TranslateRailHost.kt`（`TranslateBubble.kt` 的整块替换）与设置页「侧边工作栏」；
 > **宿主缝只多一个带默认值的方法**（`TranslateBubbleSession.pageKey`），`:feature-browse` 的既有签名一个字未动。
 > 所有结论都来自 `.local-plan/SIDE-RAIL-BRIEF-2026-12-07.md`（本机，不入库）、用户提供的真机参考帧
 > （`design/side-rail/references/`，**仅本地参考、不入库**）与 2026-12-07 的用户裁决。

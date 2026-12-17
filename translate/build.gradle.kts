@@ -18,7 +18,8 @@ plugins {
  *    要换成 DeepL / 大模型，只需要 :app 换一个 `TranslateEngine` 实现；
  * 3. **移除步骤**：删本模块目录 + settings.gradle.kts 的 include + :app 的依赖与
  *    `TranslateRuntime.install` 一行 + `:app` 根层那两处 provide
- *    （`LocalTranslateRailStrings` / 侧栏宿主里的 `TranslateRailContribution` 调用）即可
+ *    （`LocalTranslateRailStrings` / 侧栏宿主里的 `TranslateRailContribution` 调用）+
+ *    宿主状态的 import（`MainActivity` / `SideRailHost` / `ReadmeShell`）即可
  *    （页面脚本/CSS 随模块一起被删掉）。
  *
  * ## 481 起：从纯逻辑变成带界面
@@ -26,6 +27,10 @@ plugins {
  * 侧边工作栏的**翻译宿主段内容**住在这里（`rail/` 包）：三个组件（数据 / 设置 / 操作）+ 条件件 +
  * 动作段（重试 / 清空本页译文）+ ① 段「本页翻译」开关。容器本身在 `:ui-kit`
  * （`com.branchbase.uikit.rail`，两个宿主共用），模块只提供 `RailContribution`。
+ * **661 起**宿主状态 `TranslateRailHost` + `LocalTranslateRailHost` 也住在这里（`rail/TranslateRailHost.kt`，
+ * 123 行）：它只认 `TranslatePageSnapshot` 与 Compose，对 `:app` 零耦合；原先留在壳的 `ui/translate/`，
+ * 同一能力的「界面一半在模块、一半在壳」就此收口。`:app` 三个文件（`MainActivity` / `SideRailHost` /
+ * `ReadmeShell`）的 import 跟着改。
  *
  * 模块内容分三层：
  * - 纯逻辑（无 Android 依赖，可 JVM 单测）：语言模型 / 判定引擎（要不要翻、翻哪一部分）/
