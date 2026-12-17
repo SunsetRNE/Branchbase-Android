@@ -71,6 +71,8 @@ internal object AppTranslateRailStrings : TranslateRailStrings {
             stringResource(R.string.rail_a11y_translation_failed)
         TranslateRailText.NOTE_PAGE_TRANSLATION_OFF ->
             stringResource(R.string.note_page_translation_off)
+        TranslateRailText.NOTE_TRANSLATION_MASTER_OFF ->
+            stringResource(R.string.note_immersive_translation_off)
 
         // 484：条目置灰的原因（翻译关着 / 没有可重试的失败）。
         TranslateRailText.NOTE_TRANSLATION_OFF ->

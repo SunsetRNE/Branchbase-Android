@@ -1295,6 +1295,7 @@
     <string name="label_translate_this_page">このページを翻訳</string>
     <string name="action_clear_page_translations">このページの訳文を消去</string>
     <string name="note_page_translation_off">このページの翻訳をオフにしました（今回のみ）</string>
+    <string name="note_immersive_translation_off">没入型翻訳をオフにしました</string>
     <string name="state_translation_failed">翻訳に失敗しました</string>
     <string name="action_translate_all">全文を翻訳</string>
     <string name="state_paused">一時停止中</string>

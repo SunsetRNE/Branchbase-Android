@@ -413,6 +413,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    另见：这条提示还挂在组件页的「沉浸式翻译总开关」上（`TranslateRailContribution.kt` 的 `RailSwitchRow`
    那一处），总开关是落盘的，「仅本次有效」对它不成立 —— 待单独处理。
 
+㉒ **总开关关掉时单独提示「已关闭沉浸式翻译」**（2026-12-18，versionCode 667，用户裁决「单独一句"已关闭沉浸式翻译"」）：
+   `versionCode` 666 → 667。
+   为什么：666 读码时发现 `note_page_translation_off`（「已关闭本页翻译，仅本次有效」）还挂在组件页的
+   「沉浸式翻译总开关」上。总开关落盘、重开也不会恢复，「仅本次有效」对它不成立。
+   改了什么：新增 `note_immersive_translation_off`（「已关闭沉浸式翻译」，英文 "Immersive translation is off"），
+   10 份语言同步（非中英文为机器草稿）；`:translate` 的 `TranslateRailText` 加 `NOTE_TRANSLATION_MASTER_OFF`，
+   壳的穷尽 `when` 多一支；组件页总开关改用新提示。
+   模块 ABI：`TranslateRailText` 多一个枚举常量。
+   验证：`check-i18n.py --min-coverage 100` 通过；`:app` 编译与单测见提交正文。
+   未做：真机验收；语料仓库 `SunsetRNE/Branchbase-i18n` 未同步（663 / 666 / 667 三次改动都没同步）。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -4615,8 +4626,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：666 → 424）
+## 三、`versionCode` 流水（当前：667 → 424）
 
+- **667**：**总开关关掉时单独提示「已关闭沉浸式翻译」** —— 666 读码发现「已关闭本页翻译，仅本次有效」还挂在组件页的「沉浸式翻译总开关」上，总开关落盘、「仅本次有效」不成立；新增 `note_immersive_translation_off`（10 份语言）与 `TranslateRailText.NOTE_TRANSLATION_MASTER_OFF`，组件页总开关改用新提示。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉒。
 - **666**：**「本页翻译」关掉时的提示精简成一句** —— 真机验收 665 后用户反馈 663 的提示太长、不适合短提示；`note_page_translation_off` 精简为「已关闭本页翻译，仅本次有效」，去掉「怎么再开回来」的指路，10 份语言同步（非中英文为机器草稿）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉑。
 - **665**：**侧滑返回不再先补完位移 —— 去掉整屏空白帧** —— 真机验收 662 发现返回上一页一两秒空白，2026-12-18 用户真机确认只有侧滑（预测性返回）才有、点返回卡没有；`PredictiveBack.kt` 提交时先把旧页补到 100% 出屏再 `onBack()`，新页下一帧才组合，中间整屏只剩底色，返回设置页首帧又重；改为 flow 结束即 `onBack()`，新页在旧页底下就位、旧页带手势位移由退场滑完，删掉 `PREDICTIVE_COMMIT_MS` 与 `followed` 分支，左缘阴影改为跟手势位移画。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑳。
 - **664**：**首页整行搜索框压到列表之上** —— 真机验收 662 发现：首页灰色大搜索框点不进去、顶栏白色小卡能点；655 把搜索行改成 `offset` 下移后布局槽仍在顶栏底下，列表命中区整段盖住它，同层后写的兄弟先测命中、滚动手势吃掉点击（成因按布局代码推定，未在真机复现）；`HomeSearchRow` 加 `Modifier.zIndex(1f)` 抬到列表之上先测命中，折叠机制不变，新增 `HomeSearchHitOrderTest` 钉住。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑲。

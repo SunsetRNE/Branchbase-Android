@@ -72,9 +72,12 @@ enum class TranslateRailText {
     LABEL_IMAGES_COUNT,
     LABEL_SHARDS_PENDING,
 
-    // ── 收起态徽标 / 关掉本页翻译的提示 ──
+    // ── 收起态徽标 / 关掉翻译的提示 ──
     BADGE_TRANSLATION_FAILED,
+    /** 关掉 ① 段的「本页翻译」：页内开关不落盘，只管这一次（663 / 666）。 */
     NOTE_PAGE_TRANSLATION_OFF,
+    /** 关掉组件页的「沉浸式翻译总开关」：落盘，重开也不会恢复（667）。 */
+    NOTE_TRANSLATION_MASTER_OFF,
 
     // ── 484：条目置灰的原因（宿主在场但功能不可用）──
     /** 本页翻译没开（组件与动作置灰时给的原因）。 */

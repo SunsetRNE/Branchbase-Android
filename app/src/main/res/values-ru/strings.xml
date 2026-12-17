@@ -1325,6 +1325,7 @@
     <string name="label_translate_this_page">Перевод этой страницы</string>
     <string name="action_clear_page_translations">Очистить переводы страницы</string>
     <string name="note_page_translation_off">Перевод этой страницы выключен (только на этот раз)</string>
+    <string name="note_immersive_translation_off">Иммерсивный перевод выключен</string>
     <string name="state_translation_failed">Ошибка перевода</string>
     <string name="action_translate_all">Перевести всё</string>
     <string name="state_paused">На паузе</string>

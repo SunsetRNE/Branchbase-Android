@@ -349,8 +349,9 @@ private fun TranslateSettingsSheet(
     // 组件页自己的 tick：写完设置后重读一次（写盘本身不会触发重组）。
     var tick by remember { mutableIntStateOf(0) }
     val config = remember(tick) { TranslateSettings.read(context) }
-    // 与 ① 段开关同一条提示：关掉之后翻译那部分整体消失，要告诉用户怎么再开回来。
-    val offNote = strings.text(TranslateRailText.NOTE_PAGE_TRANSLATION_OFF)
+    // 关掉总开关的提示：总开关落盘、重开也不会恢复，所以只说「已关闭」——
+    // 「仅本次有效」只对 ① 段的本页开关成立（667）。
+    val masterOffNote = strings.text(TranslateRailText.NOTE_TRANSLATION_MASTER_OFF)
 
     Column(verticalArrangement = Arrangement.spacedBy(RailCardGap)) {
         RailSegmentRow(
@@ -400,7 +401,7 @@ private fun TranslateSettingsSheet(
                 // 总开关要**立刻**作用到当前页：只落盘不通知页面的话，会出现「开关显示已关、
                 // 页面还在翻、侧栏还在」—— 那正是用户报过的「不受控制」。
                 onCommand(if (next) TranslatePageCommands.ON else TranslatePageCommands.OFF, "")
-                if (!next) Toast.makeText(context, offNote, Toast.LENGTH_LONG).show()
+                if (!next) Toast.makeText(context, masterOffNote, Toast.LENGTH_LONG).show()
             }
             RailSwitchRow(
                 label = strings.text(TranslateRailText.LABEL_CACHE_DISK_TOGGLE),
