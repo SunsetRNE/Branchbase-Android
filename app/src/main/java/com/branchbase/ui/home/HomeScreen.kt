@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.branchbase.ui.search.SearchType
 import com.branchbase.cache.PrefsJsonCache
 import com.branchbase.R
@@ -419,10 +420,14 @@ fun HomeScreen(
             Column(Modifier.fillMaxSize()) {
                 // 整行搜索排在顶栏下面（offset）：折叠机制不变 —— 内容上抬时它先收进顶栏；
                 // 列表的视口从它下沿开始、顶部留出顶栏的高度，滚起来从顶栏小卡底下穿过去
+                //
+                // zIndex（664，真机反馈「灰色大搜索框点不进去」）：offset 只挪位置 —— 这一行的布局槽
+                // 还在顶栏底下，列表的命中区从槽的下沿就开始，正好整段盖在挪下来的这一行上面；同层里
+                // 后写的兄弟先测命中，滚动手势把这一行的点击整个吃掉。抬到列表之上，让它先测。
                 HomeSearchRow(
                     collapsePx = { searchCollapsedPx },
                     onSearchClick = onSearchClick,
-                    modifier = Modifier.offset(y = pv.calculateTopPadding()),
+                    modifier = Modifier.zIndex(1f).offset(y = pv.calculateTopPadding()),
                 )
 
                 // 内容：待处理 → 进行中 → 我的工作 → 本机 → 常用仓库
