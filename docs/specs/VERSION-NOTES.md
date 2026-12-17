@@ -437,6 +437,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    未做：真机验收（看「进入设置页」的慢帧有没有降下来）。账号页与仓库凭据页的组合期同步读没动
    （同一类问题，另开）。
 
+㉔ **切换器加「上一页」跟踪（纯函数 + 钉子）**（2026-12-18，versionCode 669，用户裁决的第二步）：
+   `versionCode` 668 → 669。
+   为什么：手势期间预览上一页、返回零首帧都要先知道「当前页下面是谁」。切换器现在只拿得到这一次的状态，
+   上一页要靠跟踪。
+   改了什么：`PageTransitions.kt` 新增纯函数 `trackPreviousPage`（推进时上一页 = 被盖住的那一页；同一页
+   保持；返回 / 同级为 null）与 `PreviousPageTracker`；`PageSwitcher` 每次组合更新跟踪器，**还不参与渲染**。
+   已知边界：只看时间顺序与层级，返回后「下面是谁」未知（深度 2 以上退回一级时，个人主页要等下一次推进
+   才重新被跟踪到）。
+   验证：`:app` 编译与单测见提交正文；新增 `PreviousPageTrackingTest` 7 条。
+   未做：侧滑帧基线要真机采（开「慢帧日志」→ 进翻译设置页 → 侧滑取消 ×5 / 提交 ×5 → 导出日志）；
+   两格渲染（670）。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -4639,8 +4651,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：668 → 424）
+## 三、`versionCode` 流水（当前：669 → 424）
 
+- **669**：**切换器加「上一页」跟踪（纯函数 + 钉子）** —— 为手势预览上一页与返回零首帧做准备；`PageTransitions.kt` 新增纯函数 `trackPreviousPage` 与 `PreviousPageTracker`，`PageSwitcher` 每次组合更新跟踪器、还不参与渲染；已知边界是返回后「下面是谁」未知。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉔。
 - **668**：**设置页的账号读挪出主线程** —— 返回设置页时首帧要同步 `AccountStore.current(context)`（整张账号表走 KeyStore 解密），页面先定住 100–199ms；`AccountStore` 加不含会话的内存快照（`accounts()` 读、`save()` 写成功都刷新），新增 `cachedAccounts()` / `cachedCurrent()`，设置页改读快照、没有快照时在 IO 线程补读。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉓。
 - **667**：**总开关关掉时单独提示「已关闭沉浸式翻译」** —— 666 读码发现「已关闭本页翻译，仅本次有效」还挂在组件页的「沉浸式翻译总开关」上，总开关落盘、「仅本次有效」不成立；新增 `note_immersive_translation_off`（10 份语言）与 `TranslateRailText.NOTE_TRANSLATION_MASTER_OFF`，组件页总开关改用新提示。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉒。
 - **666**：**「本页翻译」关掉时的提示精简成一句** —— 真机验收 665 后用户反馈 663 的提示太长、不适合短提示；`note_page_translation_off` 精简为「已关闭本页翻译，仅本次有效」，去掉「怎么再开回来」的指路，10 份语言同步（非中英文为机器草稿）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉑。

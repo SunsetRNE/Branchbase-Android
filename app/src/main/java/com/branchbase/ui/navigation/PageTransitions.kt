@@ -320,6 +320,10 @@ fun <S : PageLevel> PageSwitcher(
     // 相同 key（例如登录流程按 `it::class` 判身份）在退场/进场两格同时在场时
     // 会命中同一把 key，但那种情况本来就被当成「同一页的新状态」，不会有两份并存。
     val stateHolder = rememberSaveableStateHolder()
+    // 「上一页」跟踪（669）：推进时被盖住的那一页。还不参与渲染（见 [PreviousPageTracker]）——
+    // 先让判据可测、可钉，670 才在个人页开「当前格＋上一格」。
+    val previousTracker = remember { PreviousPageTracker<S>() }
+    previousTracker.update(state) { a, b -> contentKey(a) == contentKey(b) }
     AnimatedContent(
         targetState = state,
         modifier = modifier,
@@ -546,6 +550,49 @@ internal fun transitionKindFor(
             else -> TransitionKind.Light
         }
     }
+
+/**
+ * 「上一页」怎么算（纯函数，便于单测；669）。
+ *
+ * 切换器只拿得到「这一次的状态」，上一页要靠跟踪：[tracked] 是上一次算出来的上一页，[last] 是上一次
+ * 给进来的状态（当时的当前页），[state] 是这一次的状态。
+ *
+ * - 第一次 / 还是同一页（[samePage]）：原样保持；
+ * - 推进（`state.depth > last.depth`）：[last] —— 它就是被盖住的那一页；
+ * - 返回 / 同级：null —— 返回后「现在这一页的下面是谁」光看时间顺序不知道（时间上的上一页是刚退掉的
+ *   那页，不是栈里垫在下面的那页）；同级切换没有上下层。
+ *
+ * 「光看时间顺序不知道」是这一步的已知边界：子页栈深度 2 以上时，退回一级后下面那一页（个人主页）要等
+ * 下一次推进才重新被跟踪到。
+ */
+internal fun <S : PageLevel> trackPreviousPage(
+    tracked: S?,
+    last: S?,
+    state: S,
+    samePage: (S, S) -> Boolean,
+): S? = when {
+    last == null -> null
+    samePage(last, state) -> tracked
+    state.depth > last.depth -> last
+    else -> null
+}
+
+/** 切换器的「上一页」跟踪器（669）：每来一个状态 [update] 一次。还不参与渲染。 */
+internal class PreviousPageTracker<S : PageLevel> {
+    /** 上一次给进来的状态（当时的当前页）。 */
+    var current: S? = null
+        private set
+
+    /** 推进时被当前页盖住的那一页；返回 / 同级切换后未知，为 null。 */
+    var previous: S? = null
+        private set
+
+    fun update(state: S, samePage: (S, S) -> Boolean = { a, b -> a == b }): S? {
+        previous = trackPreviousPage(previous, current, state, samePage)
+        current = state
+        return previous
+    }
+}
 
 /**
  * 这一格内容**是不是当前页**（由 [PageSwitcher] / [TabSwitcher] 自动下发）。
