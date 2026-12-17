@@ -52,6 +52,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -78,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.branchbase.BuildConfig
 import com.branchbase.R
+import com.branchbase.core.Account
 import com.branchbase.core.AccountStore
 import com.branchbase.core.AuthKind
 import com.branchbase.core.CloneProgress
@@ -524,10 +526,16 @@ fun SettingsScreen(
     // `AccountStore.current(context)?.auth == AuthKind.PAT`，OAuth 账号下**整行不出现**（不是置灰）。
     // 之所以不置灰：禁用行必须给「怎么才能开」的出路（规范 §6.3），而这里的出路是重新登录，
     // 不属于设置页能代办的事 —— 一行点不动的死行只会变成噪音。
-    val account = remember { AccountStore.current(context) }
+    // 账号从快照读（668）：组合期不再碰 KeyStore —— 原来 `remember { AccountStore.current(context) }` 每次进
+    // 页面都要把账号表从密文库解一遍，返回首帧被拖到 100–199ms。快照由后台读账号时顺手刷新；还没有时在
+    // IO 线程补读一次，补读完成前按「不是令牌登录」处理（那一行先不出现）。
+    val account by produceState<Account?>(AccountStore.cachedCurrent(context), context) {
+        if (value == null) value = withContext(Dispatchers.IO) { AccountStore.current(context) }
+    }
     val patMode = account?.auth == AuthKind.PAT
-    // 条数是读 prefs，进 remember：设置页组合期读盘一律不裸调（每次重组都会再读一遍）
-    val repoCredentialCount = remember { if (patMode) RepoCredentialStore.all(context).size else 0 }
+    // 条数是读 prefs，进 remember：设置页组合期读盘一律不裸调（每次重组都会再读一遍）。
+    // 668 起 `patMode` 可能晚一拍才变真（异步补读），所以要进 key，否则条数会停在 0。
+    val repoCredentialCount = remember(patMode) { if (patMode) RepoCredentialStore.all(context).size else 0 }
 
     // 慢帧日志开关：只在这里读一次盘（默认值来自编译通道），之后由用户点击驱动
     var frameWatch by remember { mutableStateOf(frameWatchEnabled(context)) }

@@ -114,14 +114,18 @@ object AccountStore {
     fun accounts(context: Context): List<Account> {
         migrateIfNeeded(context)
         // 账号 JSON 里有所有 token / refresh token —— 走 CredentialVault（旧明文会被迁移并删掉）
-        val raw = CredentialVault.get(context, CredentialVault.ID_ACCOUNTS) ?: return emptyList()
-        val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
-        val out = ArrayList<Account>(arr.length())
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            out += fromJson(o)
+        val raw = CredentialVault.get(context, CredentialVault.ID_ACCOUNTS)
+        val parsed = raw?.let { runCatching { JSONArray(it) }.getOrNull() }
+        val out = ArrayList<Account>(parsed?.length() ?: 0)
+        if (parsed != null) {
+            for (i in 0 until parsed.length()) {
+                val o = parsed.optJSONObject(i) ?: continue
+                out += fromJson(o)
+            }
         }
-        return out.sortedBy { it.addedAt }
+        val sorted = out.sortedBy { it.addedAt }
+        snapshot = stripSessions(sorted) // 668：每次读都刷新主线程快照
+        return sorted
     }
 
     /**
@@ -131,6 +135,29 @@ object AccountStore {
      * 「取 token 的那个人」不会各说各话 —— 这正是 401 之前脑裂的一半。
      */
     fun current(context: Context): Account? = pickCurrent(accounts(context), currentId(context))
+
+    // ───────────────────────── 主线程快照（668） ─────────────────────────
+
+    /**
+     * 最近一次读 / 写账号表留下的快照，**不含会话**（token / refresh token 不留在内存里）。
+     *
+     * 设置页组合期要判断「是不是令牌登录」，原来直接 [current]：每次都把整张账号表从密文库解一遍
+     * （KeyStore），返回首帧被拖到 100–199ms。界面改读这份快照（[cachedCurrent]），组合期不再碰
+     * 凭据库；还没有快照时由调用方在 IO 线程补一次 [current]。
+     *
+     * [accounts] 每次读都刷新它，[save] 每次写成功都替换它 —— 账号表变了一定跟着变；当前账号 id
+     * （[currentId]）不进快照，[cachedCurrent] 现读。
+     */
+    @Volatile private var snapshot: List<Account>? = null
+
+    /** 主线程可读：账号表快照（**不含会话**）；没读过 / 凭据库已不可用时为 null。不碰凭据库。 */
+    fun cachedAccounts(): List<Account>? = if (CredentialVault.unavailable) null else snapshot
+
+    /** 主线程可读的当前账号（判据同 [current]，**不含会话**）；没有快照时为 null。不碰凭据库。 */
+    fun cachedCurrent(context: Context): Account? = cachedAccounts()?.let { pickCurrent(it, currentId(context)) }
+
+    /** 去掉会话的账号表（纯函数）：快照里不留 token / refresh token。 */
+    internal fun stripSessions(accounts: List<Account>): List<Account> = accounts.map { it.copy(session = "") }
 
     /**
      * 当前账号 id（`null` = 从未写过 / 老数据；**空串 = 用户显式登出**）。
@@ -606,7 +633,10 @@ object AccountStore {
     private fun save(context: Context, list: List<Account>) {
         val arr = JSONArray()
         list.forEach { arr.put(toJson(it)) }
-        CredentialVault.put(context, CredentialVault.ID_ACCOUNTS, arr.toString())
+        // 668：写成功才换快照 —— 写失败时表里还是旧的，快照也不该抢先
+        if (CredentialVault.put(context, CredentialVault.ID_ACCOUNTS, arr.toString())) {
+            snapshot = stripSessions(list)
+        }
     }
 
     private fun toJson(a: Account): JSONObject = JSONObject().apply {
