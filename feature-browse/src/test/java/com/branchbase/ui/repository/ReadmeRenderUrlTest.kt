@@ -299,11 +299,4 @@ class ReadmeRenderUrlTest {
         assertTrue("javascript: 原样保留，交给导航守卫拦", out.contains("href=\"javascript:alert(1)\""))
         assertTrue("已是绝对的地址不重复拼接", out.contains("href=\"https://example.com/x\""))
     }
-
-    @Test
-    fun `路径段编码保留斜杠与常规字符`() {
-        assertEquals("feature/html-parser", encodePath("feature/html-parser"))
-        assertEquals("docs/my%20dir/", encodePath("docs/my dir/"))
-        assertEquals("", encodePath(""))
-    }
 }

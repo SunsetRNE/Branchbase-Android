@@ -40,7 +40,18 @@ class ReadmeShellWiringTest {
 
     @Test
     fun `模块的渲染器不碰实现符号`() {
-        val src = source(moduleReadme)
+        // `:core-json` 的纯函数与壳的 `com.branchbase.core` **同包**（包名口径见该模块的
+        // build.gradle.kts），整包字面量会误伤它们 —— 先摘掉这一组白名单 import 行（只认整行），
+        // 再扫剩下的；壳的实现符号一个都不放宽。
+        val sharedImports = listOf(
+            "import com.branchbase.core.optNonNullString",
+            "import com.branchbase.core.engineErrorStatus",
+            "import com.branchbase.core.encodePath",
+            "import com.branchbase.core.encodeRef",
+        )
+        val src = source(moduleReadme).lines()
+            .filterNot { line -> sharedImports.any { line.trim() == it } }
+            .joinToString("\n")
         val forbidden = listOf(
             // 注意：`authorizationFor(...)` 本身是模块**注入的策略参数**被调用（imageAuthHeaders 里），
             // 合法；要拦的是直接引用壳的 `com.branchbase.core.*`（下面单列）

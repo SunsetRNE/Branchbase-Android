@@ -44,6 +44,7 @@ import com.branchbase.browse.BrowseFonts
 import com.branchbase.browse.BrowseServices
 import com.branchbase.browse.TranslateAssets
 import com.branchbase.browse.TranslateHost
+import com.branchbase.core.encodePath
 import com.branchbase.uikit.theme.LocalIsDarkTheme
 import com.branchbase.ui.theme.WENKAI_FONT_FAMILY
 import com.branchbase.ui.theme.WENKAI_WEB_HOST
@@ -812,7 +813,7 @@ internal fun parseUrl(url: String): SimpleUrl? {
 
 /**
  * raw 形态用的 ref 段（空分支回退 HEAD）。
- * 编码复用同包 [encodePath]：逐段编码且保留 `/`，分支名里的 `/` 必须原样留在 URL 中。
+ * 编码复用 [encodePath]（`:core-json`）：逐段编码且保留 `/`，分支名里的 `/` 必须原样留在 URL 中。
  */
 internal fun rawRef(branch: String): String = encodePath(branch.ifBlank { "HEAD" })
 

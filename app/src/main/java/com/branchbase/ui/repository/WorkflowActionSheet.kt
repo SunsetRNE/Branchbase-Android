@@ -40,6 +40,7 @@ import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
+import com.branchbase.core.encodePath
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.theme.Primer
 import kotlinx.coroutines.Dispatchers

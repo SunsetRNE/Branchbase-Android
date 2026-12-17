@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -324,6 +324,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    改了什么：4 个文件与 `AdaptiveLayoutPolicyTest` 整搬进 `:ui-kit`，包名 `com.branchbase.ui.adaptive` →
    `com.branchbase.uikit.adaptive`（B7c 的包名口径）；`:app` 6 个文件的 10 处 import 与 `Backdrop.kt` 的
    2 处 KDoc 全限定名跟着改。模块 ABI：新增 `com.branchbase.uikit.adaptive` 包与其中全部公开符号，依赖不变。
+   未做：真机验收。
+
+⑮ **`encodePath` / `encodeRef` 挪到 `:core-json`**（2026-12-18，versionCode 660，用户裁决「一个问题一个提交，批准按推荐方案开工动手」）：
+   `versionCode` 659 → 660。
+   为什么：扫仓发现这两个纯函数住在 `:feature-browse` 的 `RepositoryModels.kt` 里，却被 `:app` 的缓存层
+   （`cache/RepoPrefetcher.kt`）与协作页（`ui/decision/CollabScreens.kt`）直接 import ——
+   非 UI 的缓存层反过来依赖浏览 UI 模块。
+   改了什么：两个函数挪进 `:core-json` 的 `UrlExt.kt`（`:app` 与 `:feature-browse` 都依赖的最底层小模块），
+   口径逐字不变；`:feature-browse` 的 `ReadmeWebView.kt` 与 `:app` 的 7 个文件补 / 换
+   `import com.branchbase.core.encodePath` / `encodeRef`（原先 5 个同包文件靠 split package 零 import 解析）。
+   模块 ABI：`:feature-browse` 少两个公开函数，`:core-json` 多两个。
+   钉子：`ReadmeRenderUrlTest` 里那三个断言随函数挪到 `:core-json` 的 `UrlExtTest`，并补 `encodeRef` 的
+   「`/` → `%2F`、空格 → `%20`」一条（此前无单测）。
    未做：真机验收。
 
 ### 2.3.0
@@ -4528,7 +4541,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：659 → 424）
+## 三、`versionCode` 流水（当前：660 → 424）
+
+- **660**：**`encodePath` / `encodeRef` 挪到 `:core-json`** —— 两个纯函数原先住在 `:feature-browse`，却被 `:app` 的缓存层与协作页直接 import（非 UI 层反过来依赖浏览 UI 模块）；挪进 `:core-json` 的 `UrlExt.kt`，口径逐字不变，`:app` 7 个文件与 `:feature-browse` 1 个文件补 / 换 import；三个断言随函数挪进 `UrlExtTest` 并补 `encodeRef` 一条。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑮。
 
 - **659**：**自适应布局引擎搬进 `:ui-kit`** —— `ui/adaptive/` 4 个文件 332 行只 import Compose、对 `:app` 零耦合，整搬进 `:ui-kit` 并把包名收敛到 `com.branchbase.uikit.adaptive`；`:app` 6 个文件 10 处 import 与 2 处 KDoc 全限定名跟着改，`AdaptiveLayoutPolicyTest` 随搬。**只 +1**：不动 `versionName`。见 §二 2.3.1 ⑭。
 

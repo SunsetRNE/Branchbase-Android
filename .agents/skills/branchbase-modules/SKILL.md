@@ -20,7 +20,7 @@ whenToUse: 要动 settings.gradle.kts、任一模块的 build.gradle.kts，或�
 | `:theme-api` | 纯令牌：色板 / 角色 / `UiProfile`（5 文件） | compose | `:ui-kit` / `:feature-browse` / `:app` |
 | `:ui-kit` | 共享 UI 底座：`CardSurface` / `CardShadow*` / `Motion` / `LoadState` / `LocalizedText*` / 图标清单 / 自适应布局（`adaptive/`） | `:theme-api` | `:feature-browse` / `:app` |
 | `:feature-browse` | 只读浏览：守卫 / 面包屑 / 模型 / 搜索 / Markdown / README 渲染 + 注入接口 | `:core-json` / `:theme-api` / `:ui-kit` | `:app`（未来 `:appLite`） |
-| `:core-json` | 单一真源：`optNonNullString` + 认码 / `engineErrorStatus` | 无 | `:app` / `:feature-browse` |
+| `:core-json` | 单一真源：`optNonNullString` + 认码 / `engineErrorStatus` + URL 编码 `encodePath` / `encodeRef` | 无 | `:app` / `:feature-browse` |
 
 每个模块的职责、依赖方向与**移除步骤**写在 `settings.gradle.kts` 的 `include` 注释里；
 模块的真源是各自 `build.gradle.kts` 文件头 + `docs/specs/feature-browse-extraction.md` §8

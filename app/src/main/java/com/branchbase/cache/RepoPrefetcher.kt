@@ -2,8 +2,8 @@ package com.branchbase.cache
 
 import android.content.Context
 import com.branchbase.core.RustBridge
-import com.branchbase.ui.repository.encodePath
-import com.branchbase.ui.repository.encodeRef
+import com.branchbase.core.encodePath
+import com.branchbase.core.encodeRef
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

@@ -47,6 +47,8 @@ import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.core.AccountStore
+import com.branchbase.core.encodePath
+import com.branchbase.core.encodeRef
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.optNonNullString
 import com.branchbase.editor.BranchbaseCodeEditor

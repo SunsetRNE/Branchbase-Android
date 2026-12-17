@@ -518,14 +518,8 @@ fun parentPath(path: String): String =
 // 这里原先是面包屑的纯函数（`BreadcrumbPath.kt`）：路径条改成可编辑的输入框之后，面包屑那套
 // 「拆层 + 整层折行 + 行尾挂 `…`」不再有调用方，随之删除。
 
-/** URL 编码路径（逐段编码，保留 '/' 分隔；空格编码为 `%20` 而非 `+`，路径里 `+` 是字面加号） */
-fun encodePath(path: String): String = path.split("/").joinToString("/") {
-    java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20")
-}
-
-/** URL 编码 ref/branch 参数（`/` → `%2F`，空格 → `%20`），供 `?ref=`/`?sha=`/`?base=`/`?branch=` 使用 */
-fun encodeRef(ref: String): String =
-    java.net.URLEncoder.encode(ref, "UTF-8").replace("+", "%20")
+// `encodePath` / `encodeRef` 已挪到 `:core-json` 的 `UrlExt.kt`（versionCode 660）—— 缓存层与协作页
+// 也在用它们，放在浏览 UI 模块里等于让那两层反过来依赖 UI。
 
 // ── 详情模型（Issue/PR/评论/文件变更） ──
 

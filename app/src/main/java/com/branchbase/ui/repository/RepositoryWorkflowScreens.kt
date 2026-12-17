@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.branchbase.R
+import com.branchbase.core.encodeRef
 import com.branchbase.core.engineErrorText
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase

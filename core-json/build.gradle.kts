@@ -24,13 +24,15 @@ plugins {
  *
  * ## 本模块放什么 / 不放什么
  *
- * - 放：`JsonExt.kt`（`optNonNullString` 的两个扩展，整文件搬来）与 `EngineErrorCode.kt`
- *   （**认码 + 状态码**，纯函数、无资源、无 Context）；
+ * - 放：`JsonExt.kt`（`optNonNullString` 的两个扩展，整文件搬来）、`EngineErrorCode.kt`
+ *   （**认码 + 状态码**，纯函数、无资源、无 Context），以及 `UrlExt.kt`（`encodePath` / `encodeRef`，
+ *   versionCode 660 从 `:feature-browse` 挪来：`:app` 的缓存层与协作页也在用，住在浏览 UI 模块里
+ *   等于让那两层反过来依赖 UI）；
  * - 不放：`EngineError.kt` 里**码 → 资源**那一半（`CODE_TABLE` 50 处 `R.string`、`engineErrorText`
  *   的 `Context` 渲染）—— 资源归壳，模块不碰 `R`。
  *
  * 依赖方向单向：`:app / :feature-browse → :core-json`（`:appLite` 以后也只依赖它）。
- * 移除步骤：删本目录 + 本行 include + 两个模块的依赖，再把两个文件移回 `app/src/main/java/com/branchbase/core/`。
+ * 移除步骤：删本目录 + 本行 include + 两个模块的依赖，再把三个文件移回 `app/src/main/java/com/branchbase/core/`。
  */
 android {
     namespace = "com.branchbase.corejson"

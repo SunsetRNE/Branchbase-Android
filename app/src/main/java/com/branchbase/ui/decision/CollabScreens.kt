@@ -43,12 +43,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
 
+import com.branchbase.core.encodePath
+import com.branchbase.core.encodeRef
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.RustBridge
 import com.branchbase.ui.navigation.TabSwitcher
 import com.branchbase.ui.repository.headBranchDeleteTarget
-import com.branchbase.ui.repository.encodePath
-import com.branchbase.ui.repository.encodeRef
 import com.branchbase.ui.repository.parseFileContent
 import com.branchbase.uikit.LocalizedText
 import com.branchbase.ui.log.LogCategory
