@@ -45,5 +45,14 @@ internal fun parseTmpScan(output: String): List<TmpJunk> = output.lineSequence()
 internal fun tmpDeleteCommand(paths: List<String>): String =
     "rm -f -- " + paths.joinToString(" ") { shellQuote(it) }
 
-/** 静默安装：固定装到 0 号用户（不装到 999 / 998 / 997 等分身用户目录，用户裁决 2026-12-17）。 */
-internal fun rootInstallCommand(apkPath: String): String = "pm install -r --user 0 ${shellQuote(apkPath)}"
+/**
+ * 静默安装：固定装到 0 号用户（不装到 999 / 998 / 997 等分身用户目录，用户裁决 2026-12-17）。
+ *
+ * **流式**（`-S <字节数>` + 标准输入重定向到安装包）：包不按路径交给 system_server —— 下载落在
+ * `getExternalFilesDir`（FUSE，`u:object_r:fuse:s0`），system_server 按路径读会被 SELinux 拒
+ * （2026-12-18 真机日志：`System server has no access to read file context u:object_r:fuse:s0`，
+ * root 与 Shizuku 两档都因此退回系统安装器）。流式下路径只由这条命令自己打开，字节经标准输入
+ * 交给 `pm`，system_server 读的是它自己会话里的文件。
+ */
+internal fun rootInstallCommand(apkPath: String, sizeBytes: Long): String =
+    "pm install -r --user 0 -S $sizeBytes < ${shellQuote(apkPath)}"

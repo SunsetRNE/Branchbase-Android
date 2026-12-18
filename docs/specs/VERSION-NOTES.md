@@ -518,6 +518,20 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    （新增 `通用页的应用内消息流只剩入口_选项在独立页_说明已砍`）；`check-i18n --min-coverage 100` 通过。
    未做：真机验收；语料仓库里的两个旧键未清（下次从语料往 App 同步前要先删，否则会被推回 App）。
 
+㉚ **静默安装改流式（`pm install -S`）**（2026-12-18，versionCode 675，用户裁决「批准修复」）：
+   `versionCode` 674 → 675。
+   为什么：下载落在 `getExternalFilesDir`（FUSE，`u:object_r:fuse:s0`），root 与 Shizuku 两档都把这个路径直接交给
+   `pm install`；system_server 按路径读被 SELinux 拒（2026-12-18 真机日志 12:39:17：
+   `System server has no access to read file context u:object_r:fuse:s0`），两档静默安装都失败、每次更新都退回系统安装器。
+   改了什么：两条通道都改成流式 `pm install -r --user 0 -S <字节数>`，标准输入接安装包 —— 路径只由 shell / root
+   自己打开，字节经标准输入交给 `pm`，system_server 读的是它自己会话里的文件。root：`rootInstallCommand` 多一个
+   `sizeBytes` 参数（`core/root/RootCommands.kt`）；adb：用户服务里 `redirectInput(apk)`（`core/update/ShizukuUserService.kt`，Binder 接口不变）。
+   没有走「先拷到 `/data/local/tmp`」那条：暂存要在那个目录里新建文件，root 通道能不能建取决于 `su` 跑在哪个 SELinux 上下文（未在真机验过）；
+   流式不落任何临时文件，两档写法一致。规格 `update-feed-design.md` §6.1 / §6.2 同步。
+   钉子：`RootCommandsTest` 新增「root 安装走流式_路径只出现在重定向里_带单引号也包住」；`UpdateWiringTest` 加两条源码级钉子（两档都带 `-S`、包经标准输入）。
+   验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1841 条 0 失败 1 skipped。
+   未做：真机验收（下次更新看日志里是否出现「静默安装成功」而不是两条 WARN）；`pm install -S` 未在 ColorOS 16 上单独验过。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -4720,8 +4734,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：674 → 424）
+## 三、`versionCode` 流水（当前：675 → 424）
 
+- **675**：**静默安装改流式（`pm install -S`）** —— 下载落在 FUSE 路径上，root 与 Shizuku 两档都把路径直接交给 `pm install`，system_server 按路径读被 SELinux 拒（`System server has no access to read file context u:object_r:fuse:s0`），两档静默安装都失败、退回系统安装器；改成 `pm install -r --user 0 -S <字节数>` + 标准输入接安装包，路径只由 shell / root 打开，不落临时文件。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉚。
 - **674**：**「通知显示模式」更名「应用内消息流」并抽成二级入口** —— 通用页上就地展开的四档单选与「说明」段落改成一行入口，四档搬进独立页 `MessageStreamScreen.kt`（`SubPage.MessageStream`）；说明文案 `note_notification_settings_desc` 与旧键 `label_notification_display_mode` 从 10 份 `strings.xml` 与 `tools/i18n/strings.tsv` 删除，新键 `label_in_app_message_stream`。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉙。
 - **673**：**通知栏能力拆成五项 + 四个 App 开关** —— 「能不能发通知」拆成通知栏 / 锁屏 / 横幅 / 灵动岛 / 静默五项各自探测与给出路（`:downloader` 的 `NotificationCapabilities`）；设置页「设备与权限」五行状态 + 「通知方式」四个开关（`notif_*` 四键）；锁屏逐条 `setVisibility`、静默逐条 `setSilent`、上岛总开关、横幅另起两条 HIGH 渠道按开关路由；真机实测 ColorOS 按应用开关可读（`OplusAppSwitches`），上岛 `colorized` 改按实测分叉（`LiveUpdateRules`，本机带上反而不可提升）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉘。
 - **670**：**返回操作自己留痕（侧滑 / 点按 / 取消）+ 钉子** —— 采侧滑帧基线时日志分不出侧滑、点按与取消，用户要求给操作上日志；`PredictiveBack.kt` 加纯函数 `backPhaseLabel`（开始 / 提交 / 取消 / 无手势），`backSubPage()` 记「子页退栈」、关闭个人页记「关闭个人页」，`frame-baseline.py` 认得这些行。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉕。
