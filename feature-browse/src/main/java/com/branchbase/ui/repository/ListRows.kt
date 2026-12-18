@@ -32,7 +32,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -43,7 +47,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -191,6 +197,35 @@ private val PathBarHeight = 48.dp
 /** 底带上下各留的呼吸位。 */
 private val PathBarBandPadding = 8.dp
 
+/** 封顶阴影的形状比底带宽出这么多（左右各一截）：淡掉的边落在屏幕外，见 [BandShadowShape]。 */
+private val BandShadowOverhang = 32.dp
+
+/** 封顶阴影的形状只取底带最底下这么高：再往上的模糊尾巴盖在底带自己底下，见 [BandShadowShape]。 */
+private val BandShadowStrip = 32.dp
+
+/**
+ * 底带（封顶）阴影的形状：一条**比底带宽一圈、只留底下 32dp** 的平头矩形。
+ *
+ * 直接用底带自己的矩形会有两处不对：
+ * - 档位里的负扩散把影子往里收 1–3dp、模糊再把它抹淡 —— 影子在屏幕左右两端会淡掉一半；往两边多画一截，淡的那段就落在屏幕外。
+ * - 模糊是四向的，影子会从底带**上沿**漏出去一截、落在状态栏那一段上；只留底下 32dp，上沿的尾巴就都盖在底带自己底下（不透明，看不见）。
+ *
+ * 往下的那一截与整块矩形完全一样（两层模糊的可见半径都远小于 32dp）。
+ */
+private val BandShadowShape = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        with(density) {
+            Outline.Rectangle(
+                Rect(
+                    left = -BandShadowOverhang.toPx(),
+                    top = (size.height - BandShadowStrip.toPx()).coerceAtLeast(0f),
+                    right = size.width + BandShadowOverhang.toPx(),
+                    bottom = size.height,
+                ),
+            )
+        }
+}
+
 /**
  * 文件列表页的顶栏：**路径检索框**（685）。
  *
@@ -205,7 +240,8 @@ private val PathBarBandPadding = 8.dp
  * （[onCreate] 非空才画）。有匹配、或只打到目录时不画 —— 判定在壳里（`newPathOf`）。
  *
  * 底：胶囊坐在一条与页面同色的底带上（`Primer.BackgroundPrimary`）—— 内容滚到它底下就停，
- * 而这条底带与页面**没有色差**（683 铺过一层灰底，色差被否掉）。
+ * 而这条底带与页面**没有色差**（683 铺过一层灰底，色差被否掉）。底带往下投一层 Float 档的影子（686），
+ * 这是这一页的「封顶」：内容是被它盖住的，不是凭空截断。
  *
  * 文本与档位都由调用方持有：这个条只负责画与转发，解析与取数在壳里。
  */
@@ -228,6 +264,9 @@ fun PathFilterBar(
     Row(
         modifier
             .fillMaxWidth()
+            // 封顶的阴影（686）：底带压在列表之上，往下投一层 Float 档的影子 —— 内容滚到它底下看得出是「被盖住」。
+            // 形状见 BandShadowShape（比屏幕宽一圈、只留底下 32dp）；clip = false：底带是通栏，不需要裁切节点。
+            .cardShadow(CardShadowLevel.Float, BandShadowShape, clip = false)
             // 底带：与页面同色、不透明 —— 列表滚到它底下就被封住，又没有色差
             .background(Primer.BackgroundPrimary)
             .padding(horizontal = 12.dp, vertical = PathBarBandPadding)

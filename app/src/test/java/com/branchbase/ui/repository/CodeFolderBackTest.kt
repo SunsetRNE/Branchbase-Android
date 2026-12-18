@@ -128,6 +128,14 @@ class CodeFolderBackTest {
         assertTrue("放大镜", rows.contains("BranchbaseIcons.Filled.Search,"))
         assertTrue("路径用等宽字", rows.contains("fontFamily = FontFamily.Monospace"))
         assertTrue("底带与页面同色", rows.contains(".background(Primer.BackgroundPrimary)"))
+        assertTrue(
+            "底带往下投一层封顶的阴影（686）",
+            rows.contains(".cardShadow(CardShadowLevel.Float, BandShadowShape, clip = false)"),
+        )
+        assertTrue(
+            "阴影画在底带底色之前：上半截被不透明的底带盖住，只露出往下的那一截",
+            rows.indexOf(".cardShadow(CardShadowLevel.Float, BandShadowShape") < rows.indexOf(".background(Primer.BackgroundPrimary)"),
+        )
     }
 
     @Test

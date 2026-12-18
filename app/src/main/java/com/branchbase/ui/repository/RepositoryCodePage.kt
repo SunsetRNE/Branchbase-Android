@@ -19,7 +19,7 @@ import com.branchbase.ui.navigation.TieredPredictiveBackHandler
  * ## 没有返回 UI，顶部就是路径检索框
  *
  * 这一页不带返回卡与标题卡，返回只靠系统手势。顶部钉着路径检索框（`PathFilterBar`，685）：
- * 列表从它底下穿过，被它那条与页面同色的底带封住。
+ * 列表从它底下穿过，被它那条与页面同色的底带封住（底带往下投一层影子，686）。
  *
  * ## 侧滑返回按拖动距离分档
  *
