@@ -153,7 +153,7 @@ class TwoCellSwitcherTest {
     // ── 接线（源码级） ──
 
     @Test
-    fun `两格默认关着_只有个人页开了`() {
+    fun `两格默认关着_只开了个人页与主界面外层`() {
         val switcher = code("src/main/java/com/branchbase/ui/navigation/PageTransitions.kt")
         assertTrue("默认必须是单格", switcher.contains("keepPreviousCell: Boolean = false"))
         assertTrue(switcher.contains("if (keepPreviousCell) {"))
@@ -161,9 +161,12 @@ class TwoCellSwitcherTest {
         val profile = code("src/main/java/com/branchbase/ui/profile/ProfileScreen.kt")
         assertTrue("个人页开两格", profile.contains("keepPreviousCell = true"))
 
+        val main = code("src/main/java/com/branchbase/ui/main/MainScreen.kt")
+        assertTrue("主界面外层开两格（关闭个人页时首页原地变当前页）", main.contains("keepPreviousCell = true"))
+
         val offenders = File("src/main/java")
             .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && !it.path.endsWith("ProfileScreen.kt") }
+            .filter { it.isFile && it.extension == "kt" && !it.path.endsWith("ProfileScreen.kt") && !it.path.endsWith("MainScreen.kt") }
             .filter { file ->
                 file.readText().lines().any { line ->
                     val t = line.trimStart()
@@ -173,7 +176,7 @@ class TwoCellSwitcherTest {
             }
             .map { it.path }
             .toList()
-        assertEquals("真机验过之前只开个人页这一处；别处要开先改这条钉子", emptyList<String>(), offenders)
+        assertEquals("只开这两处；别处要开先改这条钉子（先量「返回那一帧」有多重）", emptyList<String>(), offenders)
     }
 
     @Test

@@ -316,7 +316,8 @@ fun <S : PageLevel> PageSwitcher(
      *
      * 返回时「上一页」是**原地变成当前页**，不再从零组合一遍 —— 省掉的正是返回那一帧最重的那笔。
      * 代价是每多一层就多一整页常驻（内存、后台重组、数据变旧），所以默认关着：
-     * 672 起只在个人页开了这一处（`ProfileScreen`），真机验过再铺开。
+     * 672 起在个人页（`ProfileScreen`）开了第一处，677 起主界面外层（`MainScreen`）开了第二处；
+     * 别处要开先量「返回那一帧」有多重。
      */
     keepPreviousCell: Boolean = false,
     content: @Composable (S) -> Unit,

@@ -258,6 +258,11 @@ fun MainScreen(
                 onBack = ::leavePage,
                 modifier = Modifier.fillMaxSize(),
                 label = "main-page",
+                // 677：外层也开两格 —— 关闭个人页 / 搜索页 / 常用仓库页时，Tab 骨架（首页 + 消息）原地变当前页，
+                // 不再从零重组（见 PageTwoCells.kt）。2026-12-18 真机日志：关闭个人页 46 次里 40 次 500ms 内有
+                // ≥100ms 的慢帧、28 次绘制 ≥80ms，就是这一层重建首页那一帧。
+                // 仓库详情是重页（进出都走淡化档），不受这一条影响：那一档两格不留底格。
+                keepPreviousCell = true,
             ) { r ->
                 when (r) {
                     // 仓库详情页（点击仓库进入；通知深链接可直达详情子页）

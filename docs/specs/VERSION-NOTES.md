@@ -544,6 +544,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1843 条 0 失败 1 skipped。
    未做：真机验收；动态页事件流那一行（`GET …/events → N 条`）是同一类写法，不在本次范围。
 
+㉜ **主界面外层切换器开两格**（2026-12-18，versionCode 677，用户裁决「批准修复」）：
+   `versionCode` 676 → 677。
+   为什么：672 的两格只开在个人页内部（子页退栈）；关闭个人页走的是主界面外层切换器，仍是单格 `AnimatedContent` ——
+   Tab 骨架（首页 + 消息）离开组合，回来时从零重组。2026-12-18 真机日志（versionCode 673 的包）：「返回 · 关闭个人页」46 次里
+   40 次 500ms 内有 ≥100ms 的慢帧、28 次绘制 ≥80ms、27 次等待 ≥100ms，合计中位 156ms（最大 327ms）；对照「返回 · 子页退栈」
+   50 次里只有 3 次 ≥100ms、没有一次绘制 ≥80ms —— 两格在内层是有效的，外层这一层没覆盖到。
+   改了什么：`MainScreen` 的外层 `PageSwitcher` 传 `keepPreviousCell = true`（第二处；默认仍是 false）。仓库详情是重页、
+   进出都走淡化档，那一跳两格不留底格，行为不变。`PageTwoCells.kt` / `PageTransitions.kt` 的说明与 `frame-perf-design.md` 靶子 #1 同步。
+   代价：被盖住的那一页常驻组合（内存、后台重组、在飞请求不取消），重新可见时由 `PageResumeEffect` 补一轮。
+   钉子：`TwoCellSwitcherTest` 那条「两格默认关着_只有个人页开了」改成「两格默认关着_只开了个人页与主界面外层」。
+   验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1843 条 0 失败 1 skipped。
+   未做：真机验收（同样的点按对比这份基线：关闭个人页那一帧的绘制段应从 ~100ms 掉下来）。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -4746,8 +4759,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：676 → 424）
+## 三、`versionCode` 流水（当前：677 → 424）
 
+- **677**：**主界面外层切换器开两格** —— 672 的两格只开在个人页内部，关闭个人页走外层单格，Tab 骨架从零重组（真机日志：关闭个人页 46 次里 40 次 500ms 内有 ≥100ms 慢帧、28 次绘制 ≥80ms；子页退栈 50 次里只有 3 次）；外层 `PageSwitcher` 传 `keepPreviousCell = true`，`TwoCellSwitcherTest` 的钉子改成「只开了个人页与主界面外层」。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉜。
 - **676**：**仓库列表取数日志区分缓存命中与回源** —— 个人页 `loadRepos` 与主界面「仓库」Tab 的 `load` 在 TTL 内命中缓存时也写「`GET /user/repos → 200`」，59 条日志里绝大多数没发请求；两处加 `wentToNetwork` 标记（只在真的进到 fetch lambda 时置位），缓存命中改记「缓存未过期，零请求」，新增 `ReposCacheLogWiringTest` 钉住。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉛。
 - **675**：**静默安装改流式（`pm install -S`）** —— 下载落在 FUSE 路径上，root 与 Shizuku 两档都把路径直接交给 `pm install`，system_server 按路径读被 SELinux 拒（`System server has no access to read file context u:object_r:fuse:s0`），两档静默安装都失败、退回系统安装器；改成 `pm install -r --user 0 -S <字节数>` + 标准输入接安装包，路径只由 shell / root 打开，不落临时文件。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉚。
 - **674**：**「通知显示模式」更名「应用内消息流」并抽成二级入口** —— 通用页上就地展开的四档单选与「说明」段落改成一行入口，四档搬进独立页 `MessageStreamScreen.kt`（`SubPage.MessageStream`）；说明文案 `note_notification_settings_desc` 与旧键 `label_notification_display_mode` 从 10 份 `strings.xml` 与 `tools/i18n/strings.tsv` 删除，新键 `label_in_app_message_stream`。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉙。
