@@ -32,11 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -47,9 +43,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -59,6 +53,7 @@ import com.branchbase.browse.BrowseKey
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
+import com.branchbase.uikit.CardShape
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -191,57 +186,18 @@ fun ParentFolderRow(onClick: () -> Unit) {
     }
 }
 
-/** 胶囊的高度（685）：与其它页顶栏那一行同档（48dp）。 */
-private val PathBarHeight = 48.dp
-
-/** 底带上下各留的呼吸位。 */
-private val PathBarBandPadding = 8.dp
-
-/** 封顶阴影的形状比底带宽出这么多（左右各一截）：淡掉的边落在屏幕外，见 [BandShadowShape]。 */
-private val BandShadowOverhang = 32.dp
-
-/** 封顶阴影的形状只取底带最底下这么高：再往上的模糊尾巴盖在底带自己底下，见 [BandShadowShape]。 */
-private val BandShadowStrip = 32.dp
-
 /**
- * 底带（封顶）阴影的形状：一条**比底带宽一圈、只留底下 32dp** 的平头矩形。
+ * 代码页的路径条：左边是**可编辑的路径**，右边是列表匹配档位（倒金字塔）。
  *
- * 直接用底带自己的矩形会有两处不对：
- * - 档位里的负扩散把影子往里收 1–3dp、模糊再把它抹淡 —— 影子在屏幕左右两端会淡掉一半；往两边多画一截，淡的那段就落在屏幕外。
- * - 模糊是四向的，影子会从底带**上沿**漏出去一截、落在状态栏那一段上；只留底下 32dp，上沿的尾巴就都盖在底带自己底下（不透明，看不见）。
- *
- * 往下的那一截与整块矩形完全一样（两层模糊的可见半径都远小于 32dp）。
- */
-private val BandShadowShape = object : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        with(density) {
-            Outline.Rectangle(
-                Rect(
-                    left = -BandShadowOverhang.toPx(),
-                    top = (size.height - BandShadowStrip.toPx()).coerceAtLeast(0f),
-                    right = size.width + BandShadowOverhang.toPx(),
-                    bottom = size.height,
-                ),
-            )
-        }
-}
-
-/**
- * 文件列表页的顶栏：**路径检索框**（685）。
- *
- * 这一页没有标题卡、也没有返回卡，顶部就是这一枚胶囊：左边放大镜 + **可编辑的路径**（等宽字），
- * 右边是列表匹配档位（倒金字塔）。它与下面的目录 / 文件行**不同形** —— 行是 12dp 圆角的白卡，
- * 它是 48dp 的胶囊；行在滚，它钉在顶上。整页一眼分得出「这是找东西的地方」与「这是找到的东西」。
- *
- * 聚焦后直接打字，路径按 `/` 分段逐段解析 —— 唯一命中的目录自动逐级下钻，停在某一段时列表只留匹配的条目。
+ * 1.4.79 起这一行就是卡片（与下面每一行同形：16dp 外距 + 12dp 内边距 + 12dp 圆角 + 4dp 阴影），
+ * 于是「我在哪」与「这里有什么」读成同一列。现在它同时是「我要找什么」的入口：聚焦后直接打字，
+ * 路径按 `/` 分段逐段解析 —— 唯一命中的目录自动逐级下钻，停在某一段时列表只留匹配的条目。
  * 离开输入框时文本回到当前路径（由调用方在 [onFocusChange] 里同步）。
+ *
+ * 687 起卡面外加一圈 1dp 描边（`Primer.Border`，与卡面同一个圆角）：这一行是输入框，不是列表里的又一张卡。
  *
  * 「文件即路径」：整条输入零命中时它就是一条**全新路径**，此时输入框最右边出现「创建」
  * （[onCreate] 非空才画）。有匹配、或只打到目录时不画 —— 判定在壳里（`newPathOf`）。
- *
- * 底：胶囊坐在一条与页面同色的底带上（`Primer.BackgroundPrimary`）—— 内容滚到它底下就停，
- * 而这条底带与页面**没有色差**（683 铺过一层灰底，色差被否掉）。底带往下投一层 Float 档的影子（686），
- * 这是这一页的「封顶」：内容是被它盖住的，不是凭空截断。
  *
  * 文本与档位都由调用方持有：这个条只负责画与转发，解析与取数在壳里。
  */
@@ -264,30 +220,18 @@ fun PathFilterBar(
     Row(
         modifier
             .fillMaxWidth()
-            // 封顶的阴影（686）：底带压在列表之上，往下投一层 Float 档的影子 —— 内容滚到它底下看得出是「被盖住」。
-            // 形状见 BandShadowShape（比屏幕宽一圈、只留底下 32dp）；clip = false：底带是通栏，不需要裁切节点。
-            .cardShadow(CardShadowLevel.Float, BandShadowShape, clip = false)
-            // 底带：与页面同色、不透明 —— 列表滚到它底下就被封住，又没有色差
-            .background(Primer.BackgroundPrimary)
-            .padding(horizontal = 12.dp, vertical = PathBarBandPadding)
-            .cardSurface(shape = CircleShape, level = CardShadowLevel.Subtle)
-            .height(PathBarHeight)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .cardSurface()
+            // 描边（687）：画在卡面之后、内容的内边距之前 —— 压在白底上、沿卡面圆角
+            .border(1.dp, Primer.Border, CardShape)
+            .padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            BranchbaseIcons.Filled.Search,
-            contentDescription = null,
-            tint = Primer.IconSecondary,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(10.dp))
         BasicTextField(
             value = text,
             onValueChange = onTextChange,
             singleLine = true,
-            // 等宽字：这一行写的是路径，不是标题
-            textStyle = TextStyle(fontSize = 15.sp, fontFamily = FontFamily.Monospace, color = Primer.TextPrimary),
+            textStyle = TextStyle(fontSize = 12.5.sp, color = Primer.TextPrimary),
             cursorBrush = SolidColor(Primer.Blue500),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -318,7 +262,7 @@ fun PathFilterBar(
         )
         Spacer(Modifier.width(6.dp))
         Box {
-            // 牌本身 22dp，外面再垫 3dp：与输入框里的「创建」牌同形，不另起大按钮
+            // 牌本身 22dp，外面再垫 3dp：这一行的密度与目录行一致（整行约 32dp），不另起大按钮
             Box(
                 Modifier
                     .clip(RoundedCornerShape(9.dp))
@@ -407,8 +351,8 @@ private val MENU_MAX_WIDTH = 280.dp
 /** 弹窗外圈留给阴影的边距（弹窗窗口比内容大一圈，阴影不被裁）。 */
 private val MENU_SHADOW_ROOM = 8.dp
 
-/** 弹窗顶边落在胶囊下沿再往下 4dp：锚点（倒金字塔牌 + 3dp 垫，28dp）在 48dp 的胶囊里上下居中、顶上 10dp。 */
-private val MENU_ANCHOR_HEIGHT = 42.dp
+/** 锚点（倒金字塔牌 + 3dp 垫）的高度 + 与弹窗之间 4dp 的缝：弹窗顶边落在牌的下方。 */
+private val MENU_ANCHOR_HEIGHT = 32.dp
 
 /**
  * 档位弹窗里的一行：**图标牌 + 名字**，整行是一枚独立的小浮层卡。

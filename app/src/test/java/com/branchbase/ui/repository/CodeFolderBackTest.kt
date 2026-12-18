@@ -108,34 +108,61 @@ class CodeFolderBackTest {
     }
 
     @Test
-    fun `顶栏就是路径检索框_钉在顶部_列表从它底下穿过`() {
+    fun `顶栏不加卡片但有一层底_内容从它底下穿过被盖住`() {
         val page = source("src/main/java/com/branchbase/ui/repository/RepositoryCodePage.kt")
         val list = source("src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt")
-        val rows = source("../feature-browse/src/main/java/com/branchbase/ui/repository/ListRows.kt")
-        assertFalse("空顶栏那套占高不再有了", page.contains("CodeTopBarHeight") || list.contains("topBarHeight"))
+        assertTrue("页面给内容一块顶栏高度", page.contains("topBarHeight = CodeTopBarHeight,"))
+        assertTrue(
+            "顶栏占高与其它页的顶栏同一档（32dp 小卡一行 + 上下各 8dp）",
+            page.contains("internal val CodeTopBarHeight = 48.dp"),
+        )
         assertFalse(
-            "顶栏里不加标题卡 / 返回卡",
-            page.contains("PageHeaderCards(") || page.contains("PageHeaderScaffold(") || page.contains("RepoScaffold("),
-        )
-        assertTrue("列表的顶部留白 = 路径条的实测高度", list.contains("contentPadding = PaddingValues(top = pathBarHeight, bottom = 16.dp),"))
-        assertTrue(
-            "路径条钉在顶部（不跟着列表滚）",
-            list.contains("modifier = Modifier\n                .zIndex(1f)\n                .onGloballyPositioned { pathBarHeightPx = it.size.height },"),
-        )
-        assertFalse("不再有「跟着列表滚」那套", list.contains("pathBarScrolledPx"))
-        assertTrue("胶囊形（与下面 12dp 圆角的行不同形）", rows.contains(".cardSurface(shape = CircleShape, level = CardShadowLevel.Subtle)"))
-        assertTrue("48dp 高", rows.contains("private val PathBarHeight = 48.dp"))
-        assertTrue("放大镜", rows.contains("BranchbaseIcons.Filled.Search,"))
-        assertTrue("路径用等宽字", rows.contains("fontFamily = FontFamily.Monospace"))
-        assertTrue("底带与页面同色", rows.contains(".background(Primer.BackgroundPrimary)"))
-        assertTrue(
-            "底带往下投一层封顶的阴影（686）",
-            rows.contains(".cardShadow(CardShadowLevel.Float, BandShadowShape, clip = false)"),
+            "顶栏里不加卡片",
+            page.contains("PageHeaderCards(") || page.contains("PageHeaderScaffold("),
         )
         assertTrue(
-            "阴影画在底带底色之前：上半截被不透明的底带盖住，只露出往下的那一截",
-            rows.indexOf(".cardShadow(CardShadowLevel.Float, BandShadowShape") < rows.indexOf(".background(Primer.BackgroundPrimary)"),
+            "列表的顶部留白 = 顶栏 + 路径条",
+            list.contains("contentPadding = PaddingValues(top = topBarHeight + pathBarHeight, bottom = 16.dp),"),
         )
+        assertTrue(
+            "路径条跟着列表的滚动量走",
+            list.contains("pathBarScrolledPx(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, pathBarHeightPx)"),
+        )
+        // 683：全透明的空顶栏「没封顶」，加一层比页面略深的底，画在内容之后
+        assertTrue("顶栏有一层底", page.contains(".background(Primer.Gray100),"))
+        assertTrue(
+            "底画在内容之后（盖住滚上来的路径条与列表）",
+            page.indexOf(".background(Primer.Gray100),") > page.indexOf("RepositoryCodeContent("),
+        )
+        assertTrue(
+            "底从状态栏那一截开始（顶栏与状态栏是同一块）",
+            page.contains("WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + CodeTopBarHeight"),
+        )
+    }
+
+    @Test
+    fun `检索框有一圈描边`() {
+        val rows = source("../feature-browse/src/main/java/com/branchbase/ui/repository/ListRows.kt")
+        // 只看 PathFilterBar 自己的 modifier 链（到输入框为止）：中间可以有注释，钉的是先后顺序
+        val bar = rows.substringAfter("fun PathFilterBar(").substringBefore("BasicTextField(")
+        val card = bar.indexOf(".cardSurface()")
+        val border = bar.indexOf(".border(1.dp, Primer.Border, CardShape)")
+        val inner = bar.indexOf(".padding(horizontal = 12.dp, vertical = 2.dp),")
+        assertTrue("卡面之后画 1dp 描边", card >= 0 && border > card)
+        assertTrue("描边在内容的内边距之前", inner > border)
+    }
+
+    @Test
+    fun `路径条被顶上去多少`() {
+        // 静止：路径条紧跟在顶栏下面
+        assertEquals(0, pathBarScrolledPx(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0, pathBarHeightPx = 100))
+        // 列表刚滚起来：路径条 1:1 跟着上抬
+        assertEquals(40, pathBarScrolledPx(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 40, pathBarHeightPx = 100))
+        // 首行自己在滚的那一段不算：路径条已经整个滚出去了
+        assertEquals(100, pathBarScrolledPx(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 130, pathBarHeightPx = 100))
+        assertEquals(100, pathBarScrolledPx(firstVisibleItemIndex = 3, firstVisibleItemScrollOffset = 12, pathBarHeightPx = 100))
+        // 还没量到路径条的高度：别把它挪走
+        assertEquals(0, pathBarScrolledPx(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 50, pathBarHeightPx = 0))
     }
 
     @Test
