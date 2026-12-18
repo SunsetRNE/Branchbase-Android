@@ -108,6 +108,42 @@ class CodeFolderBackTest {
     }
 
     @Test
+    fun `顶栏是空的一块透明留白_内容从它底下穿过`() {
+        val page = source("src/main/java/com/branchbase/ui/repository/RepositoryCodePage.kt")
+        val list = source("src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt")
+        assertTrue("页面给内容一块顶栏高度", page.contains("topBarHeight = CodeTopBarHeight,"))
+        assertTrue(
+            "顶栏占高与其它页的顶栏同一档（32dp 小卡一行 + 上下各 8dp）",
+            page.contains("internal val CodeTopBarHeight = 48.dp"),
+        )
+        assertFalse(
+            "顶栏里不加卡片",
+            page.contains("PageHeaderCards(") || page.contains("PageHeaderScaffold("),
+        )
+        assertTrue(
+            "列表的顶部留白 = 顶栏 + 路径条",
+            list.contains("contentPadding = PaddingValues(top = topBarHeight + pathBarHeight, bottom = 16.dp),"),
+        )
+        assertTrue(
+            "路径条跟着列表的滚动量走",
+            list.contains("pathBarScrolledPx(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, pathBarHeightPx)"),
+        )
+    }
+
+    @Test
+    fun `路径条被顶上去多少`() {
+        // 静止：路径条紧跟在顶栏下面
+        assertEquals(0, pathBarScrolledPx(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0, pathBarHeightPx = 100))
+        // 列表刚滚起来：路径条 1:1 跟着上抬
+        assertEquals(40, pathBarScrolledPx(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 40, pathBarHeightPx = 100))
+        // 首行自己在滚的那一段不算：路径条已经整个滚出去了
+        assertEquals(100, pathBarScrolledPx(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 130, pathBarHeightPx = 100))
+        assertEquals(100, pathBarScrolledPx(firstVisibleItemIndex = 3, firstVisibleItemScrollOffset = 12, pathBarHeightPx = 100))
+        // 还没量到路径条的高度：别把它挪走
+        assertEquals(0, pathBarScrolledPx(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 50, pathBarHeightPx = 0))
+    }
+
+    @Test
     fun `入口在概览页_底栏不再有代码格`() {
         val repo = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
         val overview = source("../feature-browse/src/main/java/com/branchbase/ui/repository/OverviewContent.kt")

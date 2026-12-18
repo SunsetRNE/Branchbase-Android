@@ -15,13 +15,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -32,12 +35,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.branchbase.R
 import com.branchbase.browse.res
 import com.branchbase.cache.ListCache
@@ -255,6 +263,12 @@ fun RepositoryCodeContent(
     onOpenFile: (String) -> Unit,
     /** 零命中时点「创建」：把这条全新路径交给宿主开成新文件（此刻它还不存在于任何地方）。 */
     onCreateFile: (String) -> Unit = {},
+    /**
+     * 顶部那块**空顶栏**的高度（681）：不画任何东西，内容从它底下穿过。
+     *
+     * 路径条静止时紧跟在它下面；往下滚时路径条与列表一起从它底下穿过。
+     */
+    topBarHeight: Dp = 0.dp,
 ) {
     val (host, token, _) = sessionInfo(sessionJson)
     val context = LocalContext.current
@@ -448,7 +462,46 @@ fun RepositoryCodeContent(
     val segment = match?.takeIf { it.dir == path }?.segment
     val visible = remember(items, segment, mode) { filterBySegment(items, segment.orEmpty(), mode) }
 
-    Column(Modifier.fillMaxSize()) {
+    // 路径条是滚动内容的**首项**：静止时紧跟在顶栏下面，往下滚时从顶栏底下穿过。
+    // 做成列表的兄弟、用 offset 跟着列表的滚动量走，而不是塞进 LazyColumn 的 item ——
+    // 滚出视口的 item 会被卸载，输入框聚焦时一滚就丢焦点、过滤随之清空。
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    var pathBarHeightPx by remember { mutableIntStateOf(0) }
+    val pathBarHeight = with(density) { pathBarHeightPx.toDp() }
+    val topBarPx = with(density) { topBarHeight.roundToPx() }
+    Box(Modifier.fillMaxSize()) {
+        when {
+            loading -> Box(Modifier.fillMaxSize().padding(top = topBarHeight + pathBarHeight)) { ListLoading() }
+            error != null -> Box(Modifier.fillMaxSize().padding(top = topBarHeight + pathBarHeight)) { ListError(error!!) { retryTick++ } }
+            items.isEmpty() -> Box(Modifier.fillMaxSize().padding(top = topBarHeight + pathBarHeight)) {
+                ListEmpty(stringResource(R.string.state_empty_directory))
+            }
+            visible.isEmpty() -> Box(Modifier.fillMaxSize().padding(top = topBarHeight + pathBarHeight)) {
+                ListEmpty(stringResource(R.string.state_no_path_match, segment.orEmpty()))
+            }
+            // 这一页没有悬浮底栏：走裸 LazyColumn，尾部只留 16dp 呼吸位
+            // （`BranchbaseLazyColumn` 会按底栏占高补一大段，这一页底栏不在场）
+            else -> LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = topBarHeight + pathBarHeight, bottom = 16.dp),
+            ) {
+                // 「上一层」是列表首行的 `..`（不是只靠路径条那段文字）：点进任意子目录后总有一个
+                // 明确、整行可点的回退入口 —— 侧滑返回的「近」档也走同一个目标（见 TieredPredictiveBackHandler）。
+                // 过滤时不画它：它不是匹配项。
+                if (path.isNotBlank() && segment == null) {
+                    item(key = PARENT_ROW_KEY) { ParentFolderRow { go(parentPath(path)) } }
+                }
+                // 同一目录内文件名唯一（GitHub contents API 保证），name 可作稳定 key
+                items(visible, key = { it.name }) { f ->
+                    FileTreeRow(f) {
+                        if (f.type == "dir") go(joinPath(path, f.name))
+                        else onOpenFile(joinPath(path, f.name))
+                    }
+                }
+            }
+        }
         PathFilterBar(
             text = if (focused) query else pathDisplay(path),
             onTextChange = { onQueryChange(it) },
@@ -471,31 +524,32 @@ fun RepositoryCodeContent(
             onCreate = newPath
                 ?.takeIf { focused && (!localMode || cloned == true) }
                 ?.let { target -> { onCreateFile(target) } },
+            // zIndex：offset 只挪位置 —— 这一行的布局槽仍在列表顶上，列表的命中区从槽的下沿就开始，
+            // 正好整段盖在挪下来的这一行上面（同层里后写的兄弟先测命中，滚动手势把点击吃掉）。抬到列表之上让它先测。
+            // offset 在布局期读列表的滚动量：滚动时不重组。
+            modifier = Modifier
+                .zIndex(1f)
+                .offset {
+                    IntOffset(
+                        0,
+                        topBarPx - pathBarScrolledPx(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, pathBarHeightPx),
+                    )
+                }
+                .onGloballyPositioned { pathBarHeightPx = it.size.height },
         )
-        when {
-            loading -> ListLoading()
-            error != null -> ListError(error!!) { retryTick++ }
-            items.isEmpty() -> ListEmpty(stringResource(R.string.state_empty_directory))
-            visible.isEmpty() -> ListEmpty(stringResource(R.string.state_no_path_match, segment.orEmpty()))
-            // 独立页面没有悬浮底栏：走裸 LazyColumn，尾部只留 16dp 呼吸位
-            // （`BranchbaseLazyColumn` 会按底栏占高补一大段，这一页底栏不在场）
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-                // 「上一层」是列表首行的 `..`（不是只靠路径条那段文字）：点进任意子目录后总有一个
-                // 明确、整行可点的回退入口 —— 侧滑返回的「近」档也走同一个目标（见 TieredPredictiveBackHandler）。
-                // 过滤时不画它：它不是匹配项。
-                if (path.isNotBlank() && segment == null) {
-                    item(key = PARENT_ROW_KEY) { ParentFolderRow { go(parentPath(path)) } }
-                }
-                // 同一目录内文件名唯一（GitHub contents API 保证），name 可作稳定 key
-                items(visible, key = { it.name }) { f ->
-                    FileTreeRow(f) {
-                        if (f.type == "dir") go(joinPath(path, f.name))
-                        else onOpenFile(joinPath(path, f.name))
-                    }
-                }
-            }
-        }
     }
+}
+
+/**
+ * 路径条已经被内容顶上去多少像素（纯函数，便于单测）。
+ *
+ * 列表首项还在视口里时 = 首项的滚动偏移（不超过路径条自己的高度）；首项已经滚出视口 = 整条路径条。
+ * 首项的滚动偏移可以超过路径条的高度（那一段是首行自己在滚），所以要夹住。
+ */
+internal fun pathBarScrolledPx(firstVisibleItemIndex: Int, firstVisibleItemScrollOffset: Int, pathBarHeightPx: Int): Int = when {
+    pathBarHeightPx <= 0 -> 0
+    firstVisibleItemIndex > 0 -> pathBarHeightPx
+    else -> firstVisibleItemScrollOffset.coerceIn(0, pathBarHeightPx)
 }
 
 // ── Issue 列表 ──

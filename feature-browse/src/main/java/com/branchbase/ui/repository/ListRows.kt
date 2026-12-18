@@ -207,6 +207,7 @@ fun PathFilterBar(
     onFocusChange: (Boolean) -> Unit,
     /** 零命中时在输入框最右边画「创建」；`null` = 不画（没有可创建的全新路径）。 */
     onCreate: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     // 弹窗的显隐走 MutableTransitionState（与底栏「更多」气泡同一套）：收起动画播完才卸载，
     // 卸载后不留一个透明窗口吃点击。
@@ -214,7 +215,7 @@ fun PathFilterBar(
     val focusManager = LocalFocusManager.current
     val density = LocalDensity.current
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
             .cardSurface()
