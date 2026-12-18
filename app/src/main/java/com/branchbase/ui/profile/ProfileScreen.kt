@@ -281,15 +281,29 @@ fun ProfileScreen(
         }
 
         // ② 回源并写回（页面离开也照样落缓存，见 refreshDetached 的注释）
+        //
+        // `wentToNetwork` 只在**真的**进到 fetch lambda 时置位（与动态页贡献日历同一套做法）：
+        // TTL 内 refresh 直接返回缓存、不发请求，日志不能照旧写「→ 200」—— 读日志的人会把缓存命中
+        // 当成一次真实请求（2026-12-18 真机日志：59 条里绝大多数在 L1 命中后 1–8ms 就出「200」）。
+        var wentToNetwork = false
         val json = if (key != null) {
             PageCache.refreshDetached(cacheManager, key, PageCache.TYPE_PROFILE) {
+                wentToNetwork = true
                 RustBridge.getMyRepos(host, token)
             }
         } else {
+            wentToNetwork = true
             RustBridge.getMyRepos(host, token)?.takeIf { !it.startsWith("ERROR:") }
         }
         json?.let { repos = parseRepos(it, me = login) }
-        Logger.net("GET /user/repos → ${if (json == null) "失败/空" else "200（${repos.size} 个仓库）"}", "GitHubAPI")
+        Logger.net(
+            "GET /user/repos → " + when {
+                json == null -> "失败/空"
+                !wentToNetwork -> "缓存未过期，零请求（${repos.size} 个仓库）"
+                else -> "200（${repos.size} 个仓库）"
+            },
+            "GitHubAPI",
+        )
     }
 
     // Tab 保活 ⇒ `LaunchedEffect(Unit)` 只跑一次；挂上「重新可见」的 effect，

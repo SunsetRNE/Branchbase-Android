@@ -532,6 +532,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1841 条 0 失败 1 skipped。
    未做：真机验收（下次更新看日志里是否出现「静默安装成功」而不是两条 WARN）；`pm install -S` 未在 ColorOS 16 上单独验过。
 
+㉛ **仓库列表取数日志区分「缓存命中」与「回源」**（2026-12-18，versionCode 676，用户裁决「批准修复」）：
+   `versionCode` 675 → 676。
+   为什么：个人页与主界面「仓库」Tab 的仓库列表都走「先直出缓存 → `refreshDetached`」，TTL 内 `refresh` 直接返回缓存、不发请求，
+   而日志无条件写「`→ 200（N 个仓库）`」。2026-12-18 真机日志里 59 条 `GET /user/repos → 200` 绝大多数在 L1 命中后 1–8 ms 就打出来
+   （真回源那次隔了 760 ms）—— 按「接口类问题先搜 [网络]」排查时会把缓存命中当成真实请求。
+   改了什么：两处都用 `wentToNetwork` 标记（只在真的进到 fetch lambda 时置位，与动态页贡献日历同一套做法）；缓存命中改记
+   「`GET /user/repos → 缓存未过期，零请求（N 个仓库）`」，回源成功仍是「→ 200」，失败仍是「→ 失败/空」。
+   位置：`ProfileScreen.loadRepos`、`MyReposTab.load`（主界面那一处 `/user/starred` 走同一条日志，一并改）。
+   钉子：新增 `ReposCacheLogWiringTest`（源码级，两处各 3 条）。
+   验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1843 条 0 失败 1 skipped。
+   未做：真机验收；动态页事件流那一行（`GET …/events → N 条`）是同一类写法，不在本次范围。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -4734,8 +4746,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：675 → 424）
+## 三、`versionCode` 流水（当前：676 → 424）
 
+- **676**：**仓库列表取数日志区分缓存命中与回源** —— 个人页 `loadRepos` 与主界面「仓库」Tab 的 `load` 在 TTL 内命中缓存时也写「`GET /user/repos → 200`」，59 条日志里绝大多数没发请求；两处加 `wentToNetwork` 标记（只在真的进到 fetch lambda 时置位），缓存命中改记「缓存未过期，零请求」，新增 `ReposCacheLogWiringTest` 钉住。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉛。
 - **675**：**静默安装改流式（`pm install -S`）** —— 下载落在 FUSE 路径上，root 与 Shizuku 两档都把路径直接交给 `pm install`，system_server 按路径读被 SELinux 拒（`System server has no access to read file context u:object_r:fuse:s0`），两档静默安装都失败、退回系统安装器；改成 `pm install -r --user 0 -S <字节数>` + 标准输入接安装包，路径只由 shell / root 打开，不落临时文件。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉚。
 - **674**：**「通知显示模式」更名「应用内消息流」并抽成二级入口** —— 通用页上就地展开的四档单选与「说明」段落改成一行入口，四档搬进独立页 `MessageStreamScreen.kt`（`SubPage.MessageStream`）；说明文案 `note_notification_settings_desc` 与旧键 `label_notification_display_mode` 从 10 份 `strings.xml` 与 `tools/i18n/strings.tsv` 删除，新键 `label_in_app_message_stream`。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉙。
 - **673**：**通知栏能力拆成五项 + 四个 App 开关** —— 「能不能发通知」拆成通知栏 / 锁屏 / 横幅 / 灵动岛 / 静默五项各自探测与给出路（`:downloader` 的 `NotificationCapabilities`）；设置页「设备与权限」五行状态 + 「通知方式」四个开关（`notif_*` 四键）；锁屏逐条 `setVisibility`、静默逐条 `setSilent`、上岛总开关、横幅另起两条 HIGH 渠道按开关路由；真机实测 ColorOS 按应用开关可读（`OplusAppSwitches`），上岛 `colorized` 改按实测分叉（`LiveUpdateRules`，本机带上反而不可提升）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉘。

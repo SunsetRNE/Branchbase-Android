@@ -123,9 +123,17 @@ fun MyReposTab(
             }
 
             // ② 回源并写回（离开页面也照样落缓存，见 refreshDetached 的注释）
+            //
+            // `wentToNetwork` 只在**真的**进到 fetch lambda 时置位：TTL 内 refresh 直接返回缓存、不发请求，
+            // 日志不能照旧写「→ 200」（与个人页 `loadRepos` 同一处修，见那里的注释）。
+            var wentToNetwork = false
             val json = if (key != null) {
-                PageCache.refreshDetached(cacheManager, key, PageCache.TYPE_PROFILE) { fetch(target) }
+                PageCache.refreshDetached(cacheManager, key, PageCache.TYPE_PROFILE) {
+                    wentToNetwork = true
+                    fetch(target)
+                }
             } else {
+                wentToNetwork = true
                 fetch(target)?.takeIf { !it.startsWith("ERROR:") }
             }
             if (json == null) {
@@ -136,7 +144,11 @@ fun MyReposTab(
             }
             val list = parseRepos(json, me = login)
             update(target) { it.copy(repos = list, loaded = true, loading = false, failed = false) }
-            Logger.net("GET ${target.path} → 200（${list.size} 个仓库）", "GitHubAPI")
+            Logger.net(
+                if (wentToNetwork) "GET ${target.path} → 200（${list.size} 个仓库）"
+                else "GET ${target.path} → 缓存未过期，零请求（${list.size} 个仓库）",
+                "GitHubAPI",
+            )
             if (target == RepoSource.Starred) {
                 // 预加载首屏几个仓库的详情（点进去直接命中缓存；计费网络自动跳过）
                 RepoPrefetcher.warmList(
