@@ -80,6 +80,7 @@ import com.branchbase.ui.decision.UnpushedCommit
 import com.branchbase.ui.decision.UpstreamSetupScreen
 import com.branchbase.ui.decision.parseGitStatus
 import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.CustomIcons
 import com.branchbase.uikit.loadStateOf
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
@@ -88,8 +89,6 @@ import com.branchbase.ui.navigation.FloatingBar
 import com.branchbase.ui.navigation.GlassBarItem
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.navigation.LocalPageActive
-import com.branchbase.ui.navigation.MoreBubbleHandle
-import com.branchbase.ui.navigation.MoreBubbleItem
 import com.branchbase.ui.navigation.NavigationShell
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageLevel
@@ -177,10 +176,10 @@ internal fun initialCodePageOpen(openGitPanel: Boolean, explicit: RepoPage?): Bo
 }
 
 /**
- * 仓库详情页容器：顶部返回 + 内容区（分页切换）+ 底部导航（4 项 + ⋮ 气泡）。
+ * 仓库详情页容器：顶部返回 + 内容区（分页切换）+ 底部导航（5 项）。
  *
  * 底部导航：
- * 底部 4 项（项目页/issue/工作流/发布）+ ⋮ 气泡（拉取请求/提交/设置）。
+ * 底部 5 项：项目页 / issue / 工作流 / 发布 / 更多（拉取请求 / 提交 / 分支同步 / 设置）。
  * 文件列表是独立页面（679），入口在概览页（680 起；此前是底栏的一格）。
  * README 链接与星标/复刻/关注按钮的回调在此统一路由。
  *
@@ -286,7 +285,6 @@ fun RepositoryScreen(
     // 从运行详情点某一步进来时带上步骤号，日志页据此落在对应分段
     var jobDetailStep by rememberSaveable { mutableStateOf<Long?>(null) }
     var showBranchSync by rememberSaveable { mutableStateOf(false) }
-    var bubbleExpanded by remember { mutableStateOf(false) }
     // 悬浮玻璃导航栏（设置 → 外观）：与主界面**同一个开关、同一份运行时状态**，
     // 开关一动这里立刻跟着换栏，不需要退出重进。
     val glassNavigation by GlassNavigationRuntime.enabled.collectAsState()
@@ -728,13 +726,6 @@ fun RepositoryScreen(
         else -> RepoRoute.Tab
     }
 
-    // 底部 ⋮ 气泡展开时同样铺了一层全屏遮罩：返回键先收起它，而不是关掉整个仓库页。
-    // 注册顺序：在按路由分派的 handler 之后、各子页的 handler 之前 ——
-    // 子页打开时气泡是收起的，两者不会同时启用。
-    PageBackHandler(bubbleExpanded) {
-        bubbleExpanded = false
-    }
-
     // 打不开仓库时的「出路」：失败卡（ListError）从这里取 —— 见 LocalRepoAccessActions 的说明
     val repoAccessActions = remember(owner, repo, session) {
         RepoAccessActions(
@@ -775,32 +766,12 @@ fun RepositoryScreen(
     NavigationShell(
         bar = {
             // 同一个版式的两种材质（玻璃开 = 液态玻璃胶囊；关 = 实心悬浮胶囊 + 凸起滑块），
-            // 槽位、手柄与菜单项都只有一份，在 RepoBar 里分叉。
+            // 槽位只有一份，在 RepoBar 里按材质分叉。
             RepoBar(
                 selected = page,
-                canPush = repoCanPush,
                 onSelect = {
                     pageState = it
                     Logger.ui("切换到「${it.logLabel}」", "Compose")
-                },
-                bubbleExpanded = bubbleExpanded,
-                onBubbleToggle = {
-                    bubbleExpanded = it
-                    Logger.ui(if (it) "展开 ⋮ 气泡菜单" else "关闭 ⋮ 气泡菜单", "Compose")
-                },
-                onBubbleItem = {
-                    bubbleExpanded = false
-                    pageState = it
-                    Logger.ui("打开「${it.logLabel}」", "Compose")
-                },
-                onBubbleAction = { key ->
-                    bubbleExpanded = false
-                    when (key) {
-                        BUBBLE_ACTION_BRANCH_SYNC -> {
-                            showBranchSync = true
-                            Logger.ui("打开「分支同步」", "Compose")
-                        }
-                    }
                 },
                 glass = glassNavigation,
             )
@@ -1480,7 +1451,7 @@ fun RepositoryScreen(
                                                         onOpenContributors = { contributorsPage = true },
                                                         // 文件列表入口行（680 起）：打开独立的文件列表页
                                                         onOpenFiles = { showCodePage = true },
-                                                        // 分支同步入口在底部栏 ⋮ 气泡里（见 bubbleEntries）
+                                                        // 分支同步入口在底栏「更多」页里（见 RepositoryMoreContent）
                                                         contentPadding = tabPadding,
                                                     )
                                                 }
@@ -1506,6 +1477,18 @@ fun RepositoryScreen(
                                                         sessionJson = session, owner = owner, repo = repo, refreshTick = refreshTick,
                                                         onOpenDetail = { releaseDetail = it },
                                                         onCreate = { releaseEditTarget = null; showReleaseEdit = true },
+                                                        contentPadding = tabPadding,
+                                                    )
+                                                    RepoPage.More -> RepositoryMoreContent(
+                                                        canPush = repoCanPush,
+                                                        onOpenPage = {
+                                                            pageState = it
+                                                            Logger.ui("打开「${it.logLabel}」", "Compose")
+                                                        },
+                                                        onOpenBranchSync = {
+                                                            showBranchSync = true
+                                                            Logger.ui("打开「分支同步」", "Compose")
+                                                        },
                                                         contentPadding = tabPadding,
                                                     )
                                                     RepoPage.PullRequests -> PullListContent(session, owner, repo, branch, refreshTick, onItemClick = { pullPage = it.number }, contentPadding = tabPadding)
@@ -2231,7 +2214,7 @@ private const val BRANCH_LIST_HEIGHT_DP = 240
 private val BRANCH_ROW_HEIGHT = 40.dp
 private const val BRANCH_ROW_HEIGHT_DP = 40
 
-// ── 底部导航（4 项 + ⋮ 气泡） ──
+// ── 底部导航（5 项） ──
 
 // 文件列表不在这里（680）：它是独立页面，入口在概览页「星标 / 复刻 / 关注」下面那一整行。
 private val bottomTabs = listOf(
@@ -2239,122 +2222,43 @@ private val bottomTabs = listOf(
     RepoPage.Issues to BranchbaseIcons.Filled.ErrorOutline,
     RepoPage.Workflows to BranchbaseIcons.Filled.PlayArrow,
     RepoPage.Releases to BranchbaseIcons.Filled.Sell,
+    RepoPage.More to CustomIcons.Parcel,
 )
 
-/**
- * ⋮ 气泡里的一项：要么切到某个 Tab 页，要么触发一个动作。
- *
- * 为什么不用 `List<Pair<RepoPage, Icon>>`：分支同步**不是** `RepoPage` —— 它不进 Tab 骨架
- * （`when (page)` 里渲染不到），而是像其它全屏页一样盖上来（`RepoRoute.BranchSync`）。
- * 硬塞进 `RepoPage` 会让那个 `when` 多出一条永远走不到的支路。
- */
-private sealed interface BubbleEntry {
-    /** 显示文案。气泡项是**界面**，语言切换要跟着变，所以带资源 ID 而不是字符串。 */
-    @get:StringRes val labelRes: Int
-    val icon: ImageVector
-
-    data class Page(val page: RepoPage, override val icon: ImageVector) : BubbleEntry {
-        override val labelRes: Int get() = page.labelRes
-    }
-
-    /** [key] 由 [RepoBar] 的 `onBubbleAction` 分派。 */
-    data class Action(@get:StringRes override val labelRes: Int, override val icon: ImageVector, val key: String) : BubbleEntry
-}
-
-/** 气泡动作 key：分支同步（服务端合并，需要写权限）。 */
-private const val BUBBLE_ACTION_BRANCH_SYNC = "branchSync"
+/** 「更多」页里的去处（只有这三个是页面；分支同步是动作，不在这里）。 */
+private val moreSubPages = setOf(RepoPage.PullRequests, RepoPage.Commits, RepoPage.Settings)
 
 /**
- * 气泡项（顺序即菜单顺序）。分支同步放最后 —— 它是动作，不是页面。
+ * 仓库页的底部导航：5 个 Tab（691 起；第五格「更多」此前是 ⋮ 手柄弹出的面板）。
  *
- * 它以前是概览页里一整行描边入口，压在 README 之上、视觉重量和星标/复刻同级；
- * 收进 ⋮ 之后首屏不再被它占掉一行，且天然落在「次要入口」的语境里。
- *
- * `canPush=false`（别人的仓库）时**不显示**而不是点进去再失败 —— 与
- * [BranchManageScreen] 对新建/删除的处理一致（那里也是隐藏，只留只读的对比）。
- */
-private fun bubbleEntries(canPush: Boolean): List<BubbleEntry> = listOfNotNull(
-    BubbleEntry.Page(RepoPage.PullRequests, BranchbaseIcons.AutoMirrored.Filled.CallSplit),
-    BubbleEntry.Page(RepoPage.Commits, BranchbaseIcons.Filled.History),
-    BubbleEntry.Page(RepoPage.Settings, BranchbaseIcons.Filled.Settings),
-    BubbleEntry.Action(R.string.bubble_branch_sync, BranchbaseIcons.Filled.Sync, BUBBLE_ACTION_BRANCH_SYNC).takeIf { canPush },
-)
-
-/**
- * More 气泡里的条目：颜色按「去哪」分，而不是一排中性灰 ——
- * PR = 紫（`DONE`）、提交 = 蓝（`ACCENT`）、设置 = 中性、分支同步 = 绿（动作类）。
- * 视觉与按钮渲染来自共用的 [MoreBubbleHandle]（与个人页同一份），这里只做路由映射。
- */
-private fun repoMoreItems(
-    entries: List<BubbleEntry>,
-    onItem: (RepoPage) -> Unit,
-    onAction: (String) -> Unit,
-): List<MoreBubbleItem> = entries.map { entry ->
-    val tint = when (entry) {
-        is BubbleEntry.Page -> when (entry.page) {
-            RepoPage.PullRequests -> TintRole.DONE
-            RepoPage.Commits -> TintRole.ACCENT
-            else -> TintRole.NEUTRAL
-        }
-        is BubbleEntry.Action -> TintRole.SUCCESS
-    }
-    MoreBubbleItem(entry.labelRes, entry.icon, tint) {
-        when (entry) {
-            is BubbleEntry.Page -> onItem(entry.page)
-            is BubbleEntry.Action -> onAction(entry.key)
-        }
-    }
-}
-
-/**
- * 仓库页的底部导航：4 个 Tab + 右侧 ⋮ 手柄 = **5 个槽位**（680 起；文件列表拆出去之前是 5 + ⋮）。
- *
- * 两种材质共用同一份槽位、手柄与菜单项，只在最后一步分叉：
+ * 两种材质共用同一份槽位，只在最后一步分叉：
  * - `glass = true`（设置 → 外观开了「悬浮玻璃导航栏」）：[GlassBar] —— 液态玻璃 + 折射滑块；
  * - `glass = false`（默认）：[FloatingBar] —— 实心悬浮胶囊 + 凸起滑块包裹选中项。
  *
- * 栏宽 / 格宽 / 图标尺寸由布局判定引擎给：手机上 5 槽位正好铺满可用宽，
- * 平板上封顶 560dp 后居中（不再把图标摊到 1280dp 宽的两端）。
+ * 栏宽 / 格宽 / 图标尺寸由布局判定引擎给。
  *
- * 有一处是本页特有的：**页面落在 ⋮ 菜单里时手柄要高亮**（议题 / 流程 / 发布之外的
- * PR / 提交 / 设置都从菜单进）。不这么办，那些页面上会出现「一个都不高亮」的空档 ——
- * 两种材质都要传，否则开不开玻璃会看到两种结果。
+ * 有一处是本页特有的：**页面落在「更多」的子页（PR / 提交 / 设置）时，第五格仍然选中** ——
+ * 它们是从「更多」进去的，底栏要留着「我在这条线上」的锚点。
  */
 @Composable
 private fun RepoBar(
     selected: RepoPage,
-    canPush: Boolean,
     onSelect: (RepoPage) -> Unit,
-    bubbleExpanded: Boolean,
-    onBubbleToggle: (Boolean) -> Unit,
-    onBubbleItem: (RepoPage) -> Unit,
-    onBubbleAction: (String) -> Unit,
     glass: Boolean,
 ) {
-    val entries = remember(canPush) { bubbleEntries(canPush) }
-    val inBubble = entries.any { it is BubbleEntry.Page && it.page == selected }
-
     val items = bottomTabs.map { (p, icon) ->
         GlassBarItem(
             icon = icon,
             labelRes = p.labelRes,
-            selected = p == selected,
+            selected = p == selected || (p == RepoPage.More && selected in moreSubPages),
             onClick = { onSelect(p) },
-        )
-    }
-    val handle: @Composable () -> Unit = {
-        MoreBubbleHandle(
-            expanded = bubbleExpanded,
-            items = repoMoreItems(entries, onBubbleItem, onBubbleAction),
-            onExpandedChange = onBubbleToggle,
-            highlighted = inBubble,
         )
     }
 
     if (glass) {
-        GlassBar(items = items, trailing = handle)
+        GlassBar(items = items)
     } else {
-        FloatingBar(items = items, trailing = handle)
+        FloatingBar(items = items)
     }
 }
 

@@ -1838,6 +1838,7 @@
     <string name="repo_page_pull_requests">Запросы на слияние</string>
     <string name="repo_page_commits">Коммиты</string>
     <string name="repo_page_settings">Настройки</string>
+    <string name="repo_page_more">Ещё</string>
     <string name="bubble_branch_sync">Синхронизация веток</string>
     <string name="relative_yesterday">Вчера</string>
     <string name="relative_date_md">%1$d.%2$d</string>

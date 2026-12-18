@@ -105,19 +105,16 @@ object FloatingBarSpec {
  * 位置与显隐都是 tween，时长过 [MotionRuntime.duration]：关闭档 / 系统「移除动画」时当帧到位。
  * 两个值都只在 `graphicsLayer {}` 里读 —— 滑块移动的那几帧不重组、不重新布局。
  *
- * 无选中（[selectedBarSlot] = -1，例如仓库页落在 ⋮ 子页 / 设置页）时滑块淡出、不压任何一格，
- * 手柄自己高亮 —— 与玻璃栏「无选中时不画滑块」同一条语义。
+ * 无选中（[selectedBarSlot] = -1）时滑块淡出、不压任何一格 —— 与玻璃栏「无选中时不画滑块」同一条语义。
  */
 @Composable
 fun FloatingBar(
     items: List<GlassBarItem>,
     modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null,
 ) {
     val dark = LocalIsDarkTheme.current
     val navPlan = LocalLayoutPlan.current.nav
-    // 末尾的手柄（⋮）也占一格：与玻璃栏同构，否则导航项会被拉宽、滑块位置全错。
-    val cellCount = (items.size + if (trailing != null) 1 else 0).coerceAtLeast(1)
+    val cellCount = items.size.coerceAtLeast(1)
     val metrics = AdaptiveLayoutPolicy.metrics(navPlan, cellCount)
 
     // -1 = 一个都不选中（见 [selectedBarSlot]）；滑块位置另算，不在这里 coerce。
@@ -186,24 +183,15 @@ fun FloatingBar(
                 .padding(horizontal = navPlan.containerPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FloatingBarCells(
-                items = items,
-                trailing = trailing,
-                iconSize = metrics.iconSize,
-            )
+            FloatingBarCells(items = items, iconSize = metrics.iconSize)
         }
     }
 }
 
-/**
- * 一行里的所有槽位：导航项 + 可选手柄。
- *
- * 手柄与玻璃栏的尾部槽位同构（`weight(1f)` + `padding(2.dp)`），两处手柄的落点因此一致。
- */
+/** 一行里的所有槽位（与玻璃栏的 `GlassBarCells` 同构）。 */
 @Composable
 private fun RowScope.FloatingBarCells(
     items: List<GlassBarItem>,
-    trailing: (@Composable () -> Unit)?,
     iconSize: Dp,
 ) {
     items.forEach { item ->
@@ -211,12 +199,6 @@ private fun RowScope.FloatingBarCells(
             item = item,
             iconSize = iconSize,
         )
-    }
-    if (trailing != null) {
-        Box(
-            modifier = Modifier.weight(1f).fillMaxHeight().padding(2.dp),
-            contentAlignment = Alignment.Center,
-        ) { trailing() }
     }
 }
 

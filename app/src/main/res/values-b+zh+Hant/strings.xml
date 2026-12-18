@@ -1778,6 +1778,7 @@
     <string name="repo_page_pull_requests">拉取請求</string>
     <string name="repo_page_commits">提交</string>
     <string name="repo_page_settings">設定</string>
+    <string name="repo_page_more">更多</string>
     <string name="bubble_branch_sync">分支同步</string>
     <string name="relative_yesterday">昨天</string>
     <string name="relative_date_md">%1$d 月 %2$d 日</string>

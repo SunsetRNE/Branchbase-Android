@@ -1857,6 +1857,7 @@
     <string name="repo_page_pull_requests">拉取请求</string>
     <string name="repo_page_commits">提交</string>
     <string name="repo_page_settings">设置</string>
+    <string name="repo_page_more">更多</string>
     <string name="bubble_branch_sync">分支同步</string>
     <!--
         相对时间的「昨天」与「M 月 D 日」两档。其余档位复用已有的

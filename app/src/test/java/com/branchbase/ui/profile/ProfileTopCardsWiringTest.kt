@@ -2,7 +2,6 @@ package com.branchbase.ui.profile
 
 import java.io.File
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -83,17 +82,4 @@ class ProfileTopCardsWiringTest {
         assertTrue("图标卡必须给 FloatingCardButton 传 hint（长按 = 提示）", card.contains("hint = label"))
     }
 
-    // ── ③ 个人页不再有 More 面板 ─────────────────────────────────────────
-
-    @Test
-    fun `个人页不再有 More 面板`() {
-        // 项目、任务搬来顶栏、设置变成 Tab 之后，面板里没有任何东西可放：
-        // ⋮ 手柄与条目清单一起删掉（MoreBubbleHandle 本身留着，仓库页还在用）。
-        val src = source(profilePath)
-        assertFalse("个人页又出现了 More 面板的条目清单", src.contains("profileMoreItems"))
-        assertFalse("个人页底栏又挂上了 ⋮ 手柄", src.contains("MoreBubbleHandle("))
-        cards.forEach { (fn, res) ->
-            assertFalse("$fn 又回到了 More 面板的条目里：同一个去处不许有两个入口", src.contains("MoreBubbleItem(R.string.$res"))
-        }
-    }
 }

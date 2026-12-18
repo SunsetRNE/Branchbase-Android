@@ -94,7 +94,7 @@ class FloatingBarWiringTest {
             bar.contains("if (selectedSlot >= 0) 1f else 0f"),
         )
         assertFalse(
-            "选中槽位不许 coerceAtLeast(0)：-1 = 一个都没选中（仓库页的 ⋮ 子页 / 设置页）",
+            "选中槽位不许 coerceAtLeast(0)：-1 = 一个都没选中",
             bar.contains("indexOfFirst { it.selected }.coerceAtLeast(0)"),
         )
     }
@@ -107,8 +107,8 @@ class FloatingBarWiringTest {
             bar.contains("AdaptiveLayoutPolicy.metrics(navPlan, cellCount)"),
         )
         assertTrue(
-            "末尾手柄也占一格（与玻璃栏同构），否则导航项被拉宽、滑块位置全错",
-            bar.contains("if (trailing != null) 1 else 0"),
+            "槽位数就是导航项数（末尾的手柄已随「更多」面板移除）",
+            bar.contains("val cellCount = items.size.coerceAtLeast(1)"),
         )
         assertTrue(
             "选中槽位必须走共用的 selectedBarSlot / sliderSlotOf",

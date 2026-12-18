@@ -1818,6 +1818,7 @@
     <string name="repo_page_pull_requests">Pull requests</string>
     <string name="repo_page_commits">Commits</string>
     <string name="repo_page_settings">Paramètres</string>
+    <string name="repo_page_more">Plus</string>
     <string name="bubble_branch_sync">Synchro des branches</string>
     <string name="relative_yesterday">Hier</string>
     <string name="relative_date_md">%2$d/%1$d</string>

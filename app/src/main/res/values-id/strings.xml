@@ -1778,6 +1778,7 @@
     <string name="repo_page_pull_requests">Pull request</string>
     <string name="repo_page_commits">Commit</string>
     <string name="repo_page_settings">Setelan</string>
+    <string name="repo_page_more">Lainnya</string>
     <string name="bubble_branch_sync">Sinkronisasi cabang</string>
     <string name="relative_yesterday">Kemarin</string>
     <string name="relative_date_md">%1$d/%2$d</string>

@@ -60,6 +60,7 @@ internal fun BrowseTextKey.res(): Int = when (this) {
     BrowseTextKey.REPO_PAGE_PULL_REQUESTS -> R.string.repo_page_pull_requests
     BrowseTextKey.REPO_PAGE_COMMITS -> R.string.repo_page_commits
     BrowseTextKey.REPO_PAGE_SETTINGS -> R.string.repo_page_settings
+    BrowseTextKey.REPO_PAGE_MORE -> R.string.repo_page_more
 
     // ── Markdown 正文（versionCode 446 / B4a） ──
     BrowseTextKey.STATE_COMPLETED -> R.string.state_completed

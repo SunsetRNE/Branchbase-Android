@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）；文件列表入口挪到概览页（versionCode 680）；文件列表页加一块透明空顶栏（versionCode 681）；「新建」悬浮球挪到右下角并放大（versionCode 682）；回退 683（空顶栏的底）（versionCode 684）；文件列表页的顶栏改成路径检索框（versionCode 685）；文件列表页的顶栏加一层封顶的阴影（versionCode 686）；回退到 683 的顶栏，检索框加描边（versionCode 687）；顶栏那层灰底去掉，回到全透明（versionCode 688）；空顶栏从 48dp 收到 24dp（versionCode 689）；底栏「更多」手柄换成新画的包裹箱图标（versionCode 690）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）；文件列表入口挪到概览页（versionCode 680）；文件列表页加一块透明空顶栏（versionCode 681）；「新建」悬浮球挪到右下角并放大（versionCode 682）；回退 683（空顶栏的底）（versionCode 684）；文件列表页的顶栏改成路径检索框（versionCode 685）；文件列表页的顶栏加一层封顶的阴影（versionCode 686）；回退到 683 的顶栏，检索框加描边（versionCode 687）；顶栏那层灰底去掉，回到全透明（versionCode 688）；空顶栏从 48dp 收到 24dp（versionCode 689）；底栏「更多」手柄换成新画的包裹箱图标（versionCode 690）；四项挪进「更多」页、⋮ 弹窗面板移除（versionCode 691）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -685,6 +685,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - `MoreBubbleHandle` 收起态画包裹箱（玻璃栏的录制层同步），展开态仍是蓝底白 `✕`；读屏名本来就是「更多」。
    钉子：新增 `CustomIconsTest`（24×24、单路径、24 个节点、四块都闭合、外接框 3 / 2.2 / 21 / 21.6）；`MorphWiringTest` 的手柄那条改钉 `MorphIcons.ParcelOpen`。
    验证：`:app:testStandardDebugUnitTest` 1858 条 0 失败 1 skipped；`:ui-kit:testDebugUnitTest` 119 条 0 失败（117 + 新增 2 条）。
+   未做：真机验收。
+
+㊻ **四项挪进「更多」页，⋮ 弹窗面板移除**（2026-12-19，versionCode 691，用户裁决「弹窗原有的『拉取请求』『提交』『分支同步』『设置』挪到『更多』所对应的页面，相应的弹窗面板本体移除归档为历史」）：
+   `versionCode` 690 → 691。
+   为什么：690 把手柄换成了包裹箱，但它仍是一个要先点开、再选去处、再关掉的面板；四项各自是**页面**，放进「更多」页后一次点击就能到，返回也回到「更多」而不是「关掉仓库页」。
+   改了什么：
+   - `RepoPage` 多一项 `More`（`REPO_PAGE_MORE` → 新文案键 `repo_page_more`，10 份语言）；底栏第五格从「尾部手柄」变成普通 Tab（包裹箱图标）。
+   - 新增 `RepositoryMoreContent`：拉取请求 / 提交 / 分支同步 / 设置 四行，每行一张卡面（与概览页入口行同一套）；分支同步仍按 `canPush` 门控。
+   - 页面落在「更多」的子页（PR / 提交 / 设置）时，第五格保持选中。
+   - 删除 `MoreBubble.kt`（412 行）：`Popup` 面板、定位、进场 / 退场、展开状态、返回键先收面板、`bubbleEntries` / `repoMoreItems` 一并移除；历史实现见 git。
+   - `FloatingBar` / `GlassBar` 的尾部手柄槽位（`trailing`）随之撤掉；形变台账撤掉 `ParcelOpen`（手柄没有展开态了）。
+   钉子：`CodeFolderBackTest` 改钉「底栏第五格是『更多』」；`SearchTargetModuleTest` 8 → 9 项；`FloatingBarWiringTest` 改钉槽位数 = 导航项数；`GlassBarWiringTest` / `MorphWiringTest` / `ProfileTopCardsWiringTest` 里指向手柄与面板的三条用例删除。
+   验证：`:app:testStandardDebugUnitTest` 1855 条 0 失败 1 skipped（1858 − 删掉的 3 条）；`:ui-kit:testDebugUnitTest` 119 条 0 失败；`:feature-browse:testDebugUnitTest` 182 条 0 失败；`tools/i18n/check-i18n.py` 通过。
    未做：真机验收。
 
 ### 2.3.0
@@ -4889,8 +4902,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：690 → 424）
+## 三、`versionCode` 流水（当前：691 → 424）
 
+- **691**：**四项挪进「更多」页，⋮ 弹窗面板移除** —— 底栏第五格从尾部手柄变成普通 Tab「更多」，拉取请求 / 提交 / 分支同步 / 设置 搬进 `RepositoryMoreContent`；`MoreBubble.kt` 连同 `Popup`、展开状态、返回键先收面板一并删除，`FloatingBar` / `GlassBar` 的 `trailing` 槽位撤掉。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊻。
 - **690**：**底栏「更多」手柄换成新画的包裹箱图标** —— 手柄原本是 ⋮，用户要一只不复用 `Archive` 的包裹箱；新增 `CustomIcons.Parcel`（等轴测纸箱 + 封箱胶带，四块填充），`MoreBubbleHandle` 收起态画它、展开态仍是 `✕`，台账 `MoreOpen` → `ParcelOpen`（仍降级）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊺。
 - **689**：**空顶栏从 48dp 收到 24dp** —— 688 的真机截图里路径条离状态栏太远、顶上一大块空白；用户给的期望图是同一套内容整体上移 24.75dp（99px @ 4x），`CodeTopBarHeight` 48dp → 24dp，顶栏仍全透明、路径条仍带描边跟着列表滚。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊹。
 - **688**：**顶栏那层灰底去掉，回到全透明** —— 687 按「回退到683」原样恢复了 683 的内容，而 683 正是铺 `Primer.Gray100` 那层底的提交（用户：「顶部的那块不同色差怎么还在？」，裁决「全透明」）；`RepositoryCodePage.kt` 与两个测试文件回到 682 的内容，687 的检索框描边保留。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊸。

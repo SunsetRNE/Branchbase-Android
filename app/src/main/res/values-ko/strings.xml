@@ -1778,6 +1778,7 @@
     <string name="repo_page_pull_requests">PR</string>
     <string name="repo_page_commits">커밋</string>
     <string name="repo_page_settings">설정</string>
+    <string name="repo_page_more">더 보기</string>
     <string name="bubble_branch_sync">브랜치 동기화</string>
     <string name="relative_yesterday">어제</string>
     <string name="relative_date_md">%1$d월 %2$d일</string>

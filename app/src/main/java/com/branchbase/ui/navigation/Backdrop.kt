@@ -46,12 +46,12 @@ val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
  *
  * 录制层必须是「纯像素」：它被 `alpha(0f)` 藏起来、又被 `ColorFilter.tint` 整片染色，
  * 所以它上面的**任何交互都是白费的**，而**任何 Popup 都是灾难** —— 同一条栏会被组合两次
- * （可见层 + 录制层），带状态的子组件（`MoreBubbleHandle` 的展开态与 `Popup`）就各有一份：
+ * （可见层 + 录制层），带状态的子组件（会弹 `Popup` 的菜单）就各有一份：
  * 用户点的是可见层，弹出来的却可能是录制层那个看不见的 `Popup`，它抢焦点、挡住点击，
- * 表现是「点 ⋮ 没反应」「进了菜单点不回原来的 Tab」（issue #3 P0-2）。
+ * 表现是「点了没反应」「进了菜单点不回原来的 Tab」（issue #3 P0-2；踩坑的是原先底栏的
+ * 「更多」面板，已移除）。
  *
  * 约定：会弹 `Popup` 或需要点击的组件读到 `true` 时，只画**静态像素**，不建窗口、不挂手势。
- * 写新组件时照 [MoreBubbleHandle] 的写法来。
  */
 val LocalIsBackdropCapture = staticCompositionLocalOf { false }
 

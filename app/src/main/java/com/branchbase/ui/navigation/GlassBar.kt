@@ -173,7 +173,6 @@ private val LocalGlassTabScale = staticCompositionLocalOf<() -> Float> { { 1f } 
 fun GlassBar(
     items: List<GlassBarItem>,
     modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null,
 ) {
     val dark = LocalIsDarkTheme.current
     val containerColor = Primer.BackgroundSecondary.copy(alpha = GlassBackdrop.ContainerColorAlpha)
@@ -187,9 +186,7 @@ fun GlassBar(
     val sampled = backdrop != null
 
     val tabsCount = items.size
-    // 末尾的手柄（⋮）也是一个槽位：整宽分格时它得占一格，否则项会被拉宽、滑块位置全错。
-    // 但它**不是**滑块的目标 —— 滑块只在真正的导航项之间移动。
-    val cellCount = (tabsCount + if (trailing != null) 1 else 0).coerceAtLeast(1)
+    val cellCount = tabsCount.coerceAtLeast(1)
 
     // 栏宽/格宽/压缩比由布局判定引擎给出：平板上栏封顶后居中，槽位少时栏自然收窄，
     // 不再用“可用宽 / 槽位数”把每个图标摊到 600dp 的格子里。
@@ -358,7 +355,6 @@ fun GlassBar(
             GlassBarCells(
                 items = items,
                 sampled = sampled,
-                trailing = trailing,
                 iconSize = metrics.iconSize,
             )
         }
@@ -410,7 +406,6 @@ fun GlassBar(
                     GlassBarCells(
                         items = items,
                         sampled = true,
-                        trailing = trailing,
                         iconSize = metrics.iconSize,
                     )
                 }
@@ -486,7 +481,7 @@ fun GlassBar(
 }
 
 /**
- * 一行里的所有槽位：导航项 + 可选手柄。
+ * 一行里的所有槽位。
  *
  * 两个 Row（可见的那一层与录制的那一层）**必须用同一份内容**，否则滑块里透出的
  * 会和屏幕上显示的错位一格。
@@ -495,7 +490,6 @@ fun GlassBar(
 private fun RowScope.GlassBarCells(
     items: List<GlassBarItem>,
     sampled: Boolean,
-    trailing: (@Composable () -> Unit)?,
     iconSize: Dp,
 ) {
     items.forEach { item ->
@@ -504,12 +498,6 @@ private fun RowScope.GlassBarCells(
             sampled = sampled,
             iconSize = iconSize,
         )
-    }
-    if (trailing != null) {
-        Box(
-            modifier = Modifier.weight(1f).fillMaxHeight().padding(2.dp),
-            contentAlignment = Alignment.Center,
-        ) { trailing() }
     }
 }
 

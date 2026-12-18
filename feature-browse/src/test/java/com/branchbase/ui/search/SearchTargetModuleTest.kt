@@ -67,8 +67,8 @@ class SearchTargetModuleTest {
         val link = RepoDeepLink("o", "r")
         assertNull(link.page)
         assertEquals(false, link.openGitPanel)
-        // 仓库页 tab 搬进模块后仍是 8 项（顺序即底栏顺序）
-        assertEquals(8, RepoPage.entries.size)
+        // 仓库页 tab 搬进模块后是 9 项（691 起多一个「更多」）
+        assertEquals(9, RepoPage.entries.size)
         assertEquals("项目页", RepoPage.Overview.logLabel)
     }
 }

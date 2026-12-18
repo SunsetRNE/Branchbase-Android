@@ -14,7 +14,7 @@ import org.junit.Test
  *
  * ## 为什么一半是纯函数、一半是源码扫描
  *
- * 这三条的**表现**全在真机上（点不回第一个 Tab、⋮ 菜单点了没反应、开了玻璃栏看不到未读），
+ * 这三条的**表现**全在真机上（点不回第一个 Tab、开了玻璃栏看不到未读），
  * JVM 单测里没有 Compose 运行时也没有手势。所以能提成纯函数的提出来钉死
  * （「哪一格选中」「滑块停哪」「角标写几」），剩下的接线用源码扫描钉住
  * （与 `GitWorkbenchWiringTest` / `LogAnchorsTest` 同一手法）—— 它们要挡的是
@@ -39,7 +39,7 @@ class GlassBarWiringTest {
 
     @Test
     fun `一个都没选中时槽位是 -1 而不是 0`() {
-        // 仓库页的 ⋮ 子页（设置/PR/提交）不属于底栏任何一格 —— 这时不许假装选中第 0 格：
+        // 一个都没选中时不许假装选中第 0 格：
         // 滑块会停在 0 号格上，把那一格的点按吃掉（「点不回概览」）
         assertEquals(-1, selectedBarSlot(listOf(item(false), item(false), item(false))))
         assertEquals(-1, selectedBarSlot(emptyList()))
@@ -91,20 +91,6 @@ class GlassBarWiringTest {
         assertTrue(
             "录制层不许挂 clickable（它画在可见层之上，会把点击全吞掉）",
             cell.contains("if (capture)") && cell.contains("Modifier.clickable("),
-        )
-    }
-
-    @Test
-    fun `More 手柄在录制层只画像素不建 Popup`() {
-        val text = source("src/main/java/com/branchbase/ui/navigation/MoreBubble.kt")
-        val captureAt = text.indexOf("if (LocalIsBackdropCapture.current)")
-        val stateAt = text.indexOf("val popupState = remember")
-        assertTrue("MoreBubbleHandle 必须识别录制层", captureAt >= 0)
-        assertTrue("状态（含 Popup）必须在录制层分支之后才创建", stateAt > captureAt)
-        // 录制层那一支里不许出现 Popup —— 判据就是「两个位置之间没有 Popup(」
-        assertFalse(
-            "录制层分支里出现了 Popup：那正是「两个 focusable 窗口」的来源",
-            text.substring(captureAt, stateAt).contains("Popup("),
         )
     }
 

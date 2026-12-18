@@ -3825,7 +3825,7 @@ private fun ProfileLogoutDialog(
  *
  * ⋮ 手柄与 More 面板原先也在这里：项目、任务搬去顶栏图标卡、设置变成 Tab 之后，
  * 一个要先把 ⋮ 点开的面板里已经没有任何东西可放 —— 个人页不再有 More 入口。
- * （`MoreBubbleHandle` 本身留着：仓库页还在用同一份。）
+ * （手柄与面板本身也在 691 随仓库页一起移除。）
  */
 @Composable
 private fun ProfileNavigationBar(

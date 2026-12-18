@@ -1849,6 +1849,7 @@
     <string name="repo_page_pull_requests">Pull requests</string>
     <string name="repo_page_commits">Commits</string>
     <string name="repo_page_settings">Settings</string>
+    <string name="repo_page_more">More</string>
     <string name="bubble_branch_sync">Branch sync</string>
     <!-- The "yesterday" and "M/D" rungs of relative time. The other rungs reuse the existing
          relative_just_now (string) and relative_minutes / relative_hours / relative_days

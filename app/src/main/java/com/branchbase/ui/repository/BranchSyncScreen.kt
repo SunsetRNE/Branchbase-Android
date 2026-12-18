@@ -130,7 +130,7 @@ internal fun parseBranchNames(json: String?): List<String> {
  *
  * 模式的可选性由**比较预览的结论**决定（纯函数 `syncModeAvailability`，有单测）：
  * 「目标已是最新」时三种模式全禁、主按钮置灰；「目标有独有提交」时仅快进必被服务端拒绝，禁掉。
- * 入口在仓库页底部栏的 ⋮ 气泡里（`RepositoryScreen.bubbleEntries`，按 `canPush` 门控）。
+ * 入口在仓库页底栏的「更多」页里（`RepositoryMoreContent`，按 `canPush` 门控）。
  */
 @Composable
 fun BranchSyncScreen(

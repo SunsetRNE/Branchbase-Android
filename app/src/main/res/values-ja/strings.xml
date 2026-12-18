@@ -1778,6 +1778,7 @@
     <string name="repo_page_pull_requests">プルリクエスト</string>
     <string name="repo_page_commits">コミット</string>
     <string name="repo_page_settings">設定</string>
+    <string name="repo_page_more">その他</string>
     <string name="bubble_branch_sync">ブランチ同期</string>
     <string name="relative_yesterday">昨日</string>
     <string name="relative_date_md">%1$d 月 %2$d 日</string>

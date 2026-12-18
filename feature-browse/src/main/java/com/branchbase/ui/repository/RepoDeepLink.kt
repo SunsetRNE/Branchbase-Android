@@ -18,6 +18,7 @@ enum class RepoPage(val labelKey: BrowseTextKey, val logLabel: String) {
     PullRequests(BrowseTextKey.REPO_PAGE_PULL_REQUESTS, "拉取请求"),
     Commits(BrowseTextKey.REPO_PAGE_COMMITS, "提交"),
     Settings(BrowseTextKey.REPO_PAGE_SETTINGS, "设置"),
+    More(BrowseTextKey.REPO_PAGE_MORE, "更多"),
 }
 
 /**
