@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,8 +40,6 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.theme.Primer
 import com.branchbase.ui.decision.FeedbackLine
-import com.branchbase.uikit.FloatCardRowHeight
-import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.uikit.theme.CardShadowLevel
@@ -63,10 +62,9 @@ import kotlinx.coroutines.withContext
  *
  * ## 入口与门控
  *
- * 入口在仓库页顶栏的 `actions` 槽（钉右缘），只在**代码页**出现（顶栏是跨 Tab 的，宿主按
- * `page == RepoPage.Code` 门控）；本地没有克隆时**不画** —— 与「无写权限不显示入口」同一条口径，
- * 不放一个点了必然失败的入口。判定只看 `.git` 在不在（一次 stat），不读 `repo_status`：
- * 侧栏与合并页各自已经在读它，这里再读一遍就是白多一次引擎调用。
+ * 入口是文件列表页右上角的悬浮球（679 起；此前是仓库页顶栏的 `actions` 槽）；本地没有克隆时**不画** ——
+ * 与「无写权限不显示入口」同一条口径，不放一个点了必然失败的入口。判定只看 `.git` 在不在（一次 stat），
+ * 不读 `repo_status`：侧栏与合并页各自已经在读它，这里再读一遍就是白多一次引擎调用。
  */
 
 // ── 模型与纯逻辑（单测直接测这一层） ──
@@ -223,23 +221,35 @@ internal fun emptyFoldersNote(context: Context, folders: List<String>): String =
 
 // ── 界面 ──
 
+/** 悬浮球直径。 */
+internal val CodeCreateFabSize = 48.dp
+
 /**
- * 代码页顶栏右缘的「新建」入口（顶栏 `actions` 槽）。
+ * 悬浮球离内容区顶边的距离：路径条那一行（2dp 外距 + 约 32dp 卡高）的下沿再往下 8dp。
  *
- * 形态与左边的返回卡**同一套浮层小卡**（32dp / 9dp 圆角 / Subtle 阴影 / 18dp 图标）：
- * 顶栏三枚卡于是同一行、同一高度，右缘与返回卡的左缘各距屏幕边 12dp。
- * 裸图标贴边时图标本身离屏幕边只有 12dp，读起来像被挤出去了；套上卡之后图标退到卡里。
+ * 为什么不与路径条同一行：那一行右端是列表匹配档位牌，球压上去就把它盖住了。
+ */
+internal val CodeCreateFabTopInset = 44.dp
+
+/** 悬浮球离右边缘的距离：与列表卡的 16dp 外距对齐。 */
+internal val CodeCreateFabEndInset = 16.dp
+
+/**
+ * 文件列表页右上角的「新建」悬浮球。
  *
- * @param path 代码页当前目录（仓库内相对路径，空 = 仓库根）。
+ * 48dp 圆形浮层卡（Float 档阴影 / 22dp 图标），**不占布局位置**：列表照常铺满，滚动时从球底下穿过。
+ *
+ * @param path 文件列表页当前目录（仓库内相对路径，空 = 仓库根）。
  * @param onCreated 建好之后回调（带仓库内相对路径）：宿主据此刷新并给结果反馈。
  */
 @Composable
-internal fun CodeCreateEntryAction(
+internal fun CodeCreateFab(
     owner: String,
     repo: String,
     path: String,
     refreshTick: Int,
     onCreated: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val repoDir = remember(owner, repo) { localRepoDir(context, owner, repo) }
@@ -251,16 +261,16 @@ internal fun CodeCreateEntryAction(
     if (!cloned) return
     FloatingCardButton(
         onClick = { show = true },
-        modifier = Modifier.size(FloatCardRowHeight),
-        shape = FloatCardShape,
-        level = CardShadowLevel.Subtle,
+        modifier = modifier.size(CodeCreateFabSize),
+        shape = CircleShape,
+        level = CardShadowLevel.Float,
         contentPadding = PaddingValues(0.dp),
     ) {
         Icon(
             BranchbaseIcons.Filled.Add,
             contentDescription = stringResource(R.string.action_create),
             tint = Primer.IconPrimary,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(22.dp),
         )
     }
     if (show) {

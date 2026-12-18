@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -254,8 +255,6 @@ fun RepositoryCodeContent(
     onOpenFile: (String) -> Unit,
     /** 零命中时点「创建」：把这条全新路径交给宿主开成新文件（此刻它还不存在于任何地方）。 */
     onCreateFile: (String) -> Unit = {},
-    /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
-    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val (host, token, _) = sessionInfo(sessionJson)
     val context = LocalContext.current
@@ -449,7 +448,7 @@ fun RepositoryCodeContent(
     val segment = match?.takeIf { it.dir == path }?.segment
     val visible = remember(items, segment, mode) { filterBySegment(items, segment.orEmpty(), mode) }
 
-    Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
+    Column(Modifier.fillMaxSize()) {
         PathFilterBar(
             text = if (focused) query else pathDisplay(path),
             onTextChange = { onQueryChange(it) },
@@ -478,9 +477,11 @@ fun RepositoryCodeContent(
             error != null -> ListError(error!!) { retryTick++ }
             items.isEmpty() -> ListEmpty(stringResource(R.string.state_empty_directory))
             visible.isEmpty() -> ListEmpty(stringResource(R.string.state_no_path_match, segment.orEmpty()))
-            else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
+            // 独立页面没有悬浮底栏：走裸 LazyColumn，尾部只留 16dp 呼吸位
+            // （`BranchbaseLazyColumn` 会按底栏占高补一大段，这一页底栏不在场）
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
                 // 「上一层」是列表首行的 `..`（不是只靠路径条那段文字）：点进任意子目录后总有一个
-                // 明确、整行可点的回退入口 —— 返回键也走同一个目标（见 codeFolderBackTarget）。
+                // 明确、整行可点的回退入口 —— 侧滑返回的「近」档也走同一个目标（见 TieredPredictiveBackHandler）。
                 // 过滤时不画它：它不是匹配项。
                 if (path.isNotBlank() && segment == null) {
                     item(key = PARENT_ROW_KEY) { ParentFolderRow { go(parentPath(path)) } }

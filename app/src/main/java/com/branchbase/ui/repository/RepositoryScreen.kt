@@ -156,40 +156,32 @@ internal val RepoDeepLinkSaver: Saver<RepoDeepLink, Any> = listSaver(
 )
 
 /**
- * 深链接落在哪个 tab。
+ * Tab 骨架当前该显示哪一页（纯函数，便于单测）。
  *
- * `openGitPanel` 只在代码页有意义，所以**隐式带上代码页**：谁要是只传了它而漏了 `page`，
- * 表现就是「点了『进入』什么都没发生」—— 深链接的字段之间不该有这种暗坑。
- * 显式传了 `page` 的一律以显式为准（将来的入口可能要把面板和别的 tab 组合）。
+ * 文件列表拆成独立页面之后 `Code` 不再是 Tab（679）：深链接与**旧存档**里还可能带着它，
+ * 两种来源都归到概览 —— 文件列表页由宿主另外打开（`showCodePage`）。
  */
-internal fun initialRepoPage(openGitPanel: Boolean, explicit: RepoPage?): RepoPage = when {
-    explicit != null -> explicit
-    openGitPanel -> RepoPage.Code
-    else -> RepoPage.Overview
-}
+internal fun tabPageOf(page: RepoPage): RepoPage = if (page == RepoPage.Code) RepoPage.Overview else page
 
 /**
- * 代码页按返回键该落到哪个目录（纯函数，便于单测）。
+ * 深链接进来时是否直接落在文件列表页（纯函数，便于单测）。
  *
- * - 在子目录里 → 上一层目录（`"core/src"` → `"core"`）；
- * - 已经在根目录 / 不在代码页 / 不在 Tab 骨架（全屏子页自会消费）→ `null`，**放手给宿主**。
- *
- * 「按返回跳层」这类问题只有真机连按才试得出来，回归时最难发现，所以按
- * `NAVIGATION-NOTES.md` 规则 2 钉成纯函数：**左上角返回箭头与系统返回键必须走同一个目标**。
- * 旧表现：在 `core/src` 按系统返回直接跳出整个仓库页（左上角箭头也一样），
- * 只能在面包屑上点那截 24dp 宽的蓝字才能回上一层 —— 用户报的「点进文件夹没有返回上一层」。
+ * `openGitPanel` 只在文件列表页有意义（「设置 → 本地仓库」的「进入」要的是工作台），
+ * 所以**隐式带上这一页**：谁要是只传了它而漏了 `page`，表现就是「点了『进入』什么都没发生」。
  */
-internal fun codeFolderBackTarget(page: RepoPage, tabRoute: Boolean, path: String): String? = when {
-    !tabRoute || page != RepoPage.Code -> null
-    path.isBlank() -> null
-    else -> parentPath(path)
+internal fun initialCodePageOpen(openGitPanel: Boolean, explicit: RepoPage?): Boolean = when (explicit) {
+    // 显式指定的 Tab 优先（与旧 `initialRepoPage` 同一条口径）：只有显式要「代码」才落到文件列表页
+    null -> openGitPanel
+    RepoPage.Code -> true
+    else -> false
 }
 
 /**
  * 仓库详情页容器：顶部返回 + 内容区（分页切换）+ 底部导航（5 项 + ⋮ 气泡）。
  *
  * 底部导航：
- * 底部 5 项（项目页/代码/issue/工作流/发布）+ ⋮ 气泡（拉取请求/提交/设置）。
+ * 底部 5 项（项目页/文件列表/issue/工作流/发布）+ ⋮ 气泡（拉取请求/提交/设置）。
+ * 文件列表是独立页面（679）：底栏那一格打开的是页面，不是切 Tab。
  * README 链接与星标/复刻/关注按钮的回调在此统一路由。
  *
  * （这段说明原先挂在 `RepoPage` 枚举上；versionCode 445 把 `RepoPage` / `RepoDeepLink` 搬进
@@ -230,7 +222,13 @@ fun RepositoryScreen(
     // 路由状态用 rememberSaveable：从仓库 A 点进仓库 B 再返回时，A 的当前 tab 与子页要能
     // 原样回来（PageSwitcher 的 SaveableStateHolder 负责把这里的值存进 A 那一格）。
     // 对象型的页面数据仍然用 remember —— 它们不该进 Bundle，重建后回退到根页。
-    var page by rememberSaveable { mutableStateOf(initialRepoPage(initial?.openGitPanel == true, initial?.page)) }
+    var pageState by rememberSaveable { mutableStateOf(initial?.page ?: RepoPage.Overview) }
+    // 旧存档里可能停在「代码」Tab：它已经不是 Tab 了，归到概览（见 tabPageOf）
+    val page = tabPageOf(pageState)
+    // 文件列表页（独立全屏页，679）：深链接「进入」与 `page = Code` 进来时一上来就在这一页
+    var showCodePage by rememberSaveable {
+        mutableStateOf(initialCodePageOpen(initial?.openGitPanel == true, initial?.page))
+    }
     var peoplePage by rememberSaveable { mutableStateOf<String?>(null) } // "star"/"fork"/"watch"
     // 贡献者完整列表（概览卡只列前 5 位）：独立全屏页，行是浮层卡
     var contributorsPage by rememberSaveable { mutableStateOf(false) }
@@ -336,12 +334,9 @@ fun RepositoryScreen(
     // 分叉页里「合并远端」返回冲突后自增：那一页据此重读事实（与设置那条路同一个键）
     var mergeReloadKey by remember { mutableIntStateOf(0) }
 
-    // 代码页当前所在的目录（面包屑 / 「上一层」/ 返回键）。
-    // **必须住在页面级**，两个理由：
-    // ① 打开文件会切到全屏文件页，PageSwitcher 的 Tab 那一支离开组合 —— 目录状态留在
-    //    `RepositoryCodeContent` 里面的话，从文件页返回时目录就丢了（悄悄回到仓库根目录）；
-    // ② 返回键要按层级分派（`NAVIGATION-NOTES.md` 规则 2）：系统返回键与左上角返回箭头
-    //    必须走同一个目标，而**宿主**是唯一同时看得见两者的地方。
+    // 文件列表页当前所在的目录（路径条 / 「上一层」/ 侧滑返回）。
+    // **必须住在页面级**：打开文件会切到全屏文件页，文件列表那一支离开组合 —— 目录状态留在
+    // `RepositoryCodeContent` 里面的话，从文件页返回时目录就丢了（悄悄回到仓库根目录）。
     // 键选 `repo`：换仓库从根目录开始（换个仓库还停在 `core/src` 只会 404 或看错目录）。
     var codePath by rememberSaveable(repo) { mutableStateOf("") }
 
@@ -721,6 +716,8 @@ fun RepositoryScreen(
         peoplePage != null -> RepoRoute.People(peoplePage!!)
         contributorsPage -> RepoRoute.Contributors
         filePage != null -> RepoRoute.File(filePage!!)
+        // 文件列表页排在文件页**下面**（条件写在文件页之后）：从列表点开文件盖在上面，返回时落回列表的同一目录
+        showCodePage -> RepoRoute.Code
         issuePage != null -> RepoRoute.Issue(issuePage!!)
         pullPage != null -> RepoRoute.Pull(pullPage!!)
         commitPage != null -> RepoRoute.Commit(commitPage!!)
@@ -731,20 +728,11 @@ fun RepositoryScreen(
         else -> RepoRoute.Tab
     }
 
-    // 代码页在子目录里时，返回键先「上一层目录」（`codeFolderBackTarget` 是纯函数 + 单测）。
-    // 注册在气泡之后：气泡铺着全屏遮罩时先收气泡，收完再退目录 —— 这是返回键的层级顺序
-    //（面板档位 → 气泡 → 上一层目录 → 宿主），每一层都比上一层**更靠近用户当下看的东西**。
-    val folderUp: String? = codeFolderBackTarget(page, tabRoute = route == RepoRoute.Tab, path = codePath)
-
     // 底部 ⋮ 气泡展开时同样铺了一层全屏遮罩：返回键先收起它，而不是关掉整个仓库页。
     // 注册顺序：在按路由分派的 handler 之后、各子页的 handler 之前 ——
     // 子页打开时气泡是收起的，两者不会同时启用。
-    PageBackHandler(bubbleExpanded || folderUp != null) {
-        if (bubbleExpanded) {
-            bubbleExpanded = false
-        } else {
-            folderUp?.let { codePath = it }
-        }
+    PageBackHandler(bubbleExpanded) {
+        bubbleExpanded = false
     }
 
     // 打不开仓库时的「出路」：失败卡（ListError）从这里取 —— 见 LocalRepoAccessActions 的说明
@@ -792,7 +780,8 @@ fun RepositoryScreen(
                 selected = page,
                 canPush = repoCanPush,
                 onSelect = {
-                    page = it
+                    // 文件列表是独立页面：这一格打开的是页面，不是切 Tab
+                    if (it == RepoPage.Code) showCodePage = true else pageState = it
                     Logger.ui("切换到「${it.logLabel}」", "Compose")
                 },
                 bubbleExpanded = bubbleExpanded,
@@ -802,7 +791,7 @@ fun RepositoryScreen(
                 },
                 onBubbleItem = {
                     bubbleExpanded = false
-                    page = it
+                    pageState = it
                     Logger.ui("打开「${it.logLabel}」", "Compose")
                 },
                 onBubbleAction = { key ->
@@ -860,6 +849,7 @@ fun RepositoryScreen(
                     is RepoRoute.ReleaseEdit -> showReleaseEdit = false
                     is RepoRoute.People -> peoplePage = null
                     RepoRoute.Contributors -> contributorsPage = false
+                    RepoRoute.Code -> showCodePage = false
                     is RepoRoute.File -> leaveFilePage()
                     is RepoRoute.Issue -> issuePage = null
                     is RepoRoute.Pull -> pullPage = null
@@ -1226,6 +1216,28 @@ fun RepositoryScreen(
                         )
                     }
 
+                    // 文件列表页（独立全屏页，679）：没有顶栏，返回只靠系统手势
+                    RepoRoute.Code -> RepositoryCodePage(
+                        sessionJson = session,
+                        owner = owner,
+                        repo = repo,
+                        branch = branch,
+                        refreshTick = refreshTick,
+                        // 目录状态在页面级（codePath）：进/退目录都走这里，打开文件再回来也还在同一个目录
+                        path = codePath,
+                        onNavigate = { codePath = it },
+                        onOpenFile = { filePage = it to null },
+                        // 「文件即路径」：零命中时点「创建」，这条路径交给文件页开成新文件
+                        onCreateFile = { newFilePath = it; filePage = it to null },
+                        // 侧滑返回的两档：近处松手回上一层目录，远处松手退出本页
+                        onUp = { codePath = parentPath(codePath) },
+                        onExit = { showCodePage = false },
+                        onCreated = { created ->
+                            refreshTick++
+                            toast(context.getString(R.string.state_created_local_entry, created))
+                        },
+                    )
+
                     // 私有仓库「用访问令牌打开」：输入的 token 只在本次会话内覆盖，不落盘、不进日志
                     RepoRoute.PatInput -> {
                         PatInputScreen(
@@ -1420,25 +1432,7 @@ fun RepositoryScreen(
                         ) {
                             RepoScaffold(
                                 repo = repo,
-                                // 左上角返回箭头与系统返回键**同一个目标**（folderUp）：在子目录里
-                                // 先回上一层，根目录才真的离开这个仓库页 —— 两条路径不许给出两个结果。
-                                onBack = { if (folderUp != null) codePath = folderUp else onBack() },
-                                // 代码页右缘的「新建」：在**本地工作树**的当前目录里建文件 / 文件夹，
-                                // 之后走既有的提交 → 推送（落在当前分支）。空文件夹不会被带上，提交页会提示。
-                                actions = {
-                                    if (page == RepoPage.Code) {
-                                        CodeCreateEntryAction(
-                                            owner = owner,
-                                            repo = repo,
-                                            path = codePath,
-                                            refreshTick = refreshTick,
-                                            onCreated = { created ->
-                                                refreshTick++
-                                                toast(context.getString(R.string.state_created_local_entry, created))
-                                            },
-                                        )
-                                    }
-                                },
+                                onBack = onBack,
                             ) { pv ->
                                 // 凭据横幅是固定条：有它时排在顶栏下面，列表从它下沿开始（顶部不再重复留白）；
                                 // 没有它时内容区铺到页面顶边，列表从顶栏小卡底下穿过去
@@ -1469,15 +1463,15 @@ fun RepositoryScreen(
                                             label = "repo-tab",
                                         ) { p ->
                                             CompositionLocalProvider(LocalRepoAccessActions provides repoAccessActions) {
-                                                when (p) {
-                                                    RepoPage.Overview -> RepositoryOverviewContent(
+                                                val overview: @Composable () -> Unit = {
+                                                    RepositoryOverviewContent(
                                                         sessionJson = session, owner = owner, repo = repo, branch = branch, refreshTick = refreshTick,
                                                         sharedInfo = repoInfo,
                                                         relation = relation,
                                                         starCount = repoInfo?.stars?.plus(starDelta),
                                                         forkDecision = forkDecision,
                                                         starBusy = starBusy,
-                                                        onLinkClick = { dest -> handleLink(dest, context, onOpenRepo, { path, lines -> filePage = path to lines }) { page = it } },
+                                                        onLinkClick = { dest -> handleLink(dest, context, onOpenRepo, { path, lines -> filePage = path to lines }, { pageState = it }, { showCodePage = true }) },
                                                         // 点击做动作、长按看列表（与网页版的两层交互一致）
                                                         onStarClick = { toggleStar() },
                                                         onStarLongClick = { peoplePage = "star" },
@@ -1488,21 +1482,10 @@ fun RepositoryScreen(
                                                         // 分支同步入口在底部栏 ⋮ 气泡里（见 bubbleEntries）
                                                         contentPadding = tabPadding,
                                                     )
-                                                    // 目录状态在页面级（codePath）：进/退目录都走这里，
-                                                    // 打开文件再回来也还在同一个目录
-                                                    RepoPage.Code -> RepositoryCodeContent(
-                                                        sessionJson = session,
-                                                        owner = owner,
-                                                        repo = repo,
-                                                        branch = branch,
-                                                        refreshTick = refreshTick,
-                                                        path = codePath,
-                                                        onNavigate = { codePath = it },
-                                                        onOpenFile = { filePage = it to null },
-                                                        // 「文件即路径」：零命中时点「创建」，这条路径交给文件页开成新文件
-                                                        onCreateFile = { newFilePath = it; filePage = it to null },
-                                                        contentPadding = tabPadding,
-                                                    )
+                                                }
+                                                when (p) {
+                                                    // 「代码」已经不是 Tab（679）：它只可能来自旧存档的退场格，按概览画
+                                                    RepoPage.Overview, RepoPage.Code -> overview()
                                                     RepoPage.Issues -> IssueListContent(session, owner, repo, refreshTick, onItemClick = { issuePage = it.number }, contentPadding = tabPadding)
                                                     // Actions：历史（全部运行）/ 工作流 两段，控件是浮层卡分段
                                                     RepoPage.Workflows -> WorkflowTabContent(
@@ -1953,6 +1936,15 @@ private sealed interface RepoRoute : PageLevel {
         override val depth: Int get() = 1
     }
 
+    /**
+     * 文件列表页（679 起独立成页）：路径条 + 目录 / 文件行，没有顶栏。
+     *
+     * 目录层级不在路由里 —— 它是页面级的 `codePath`（同页换目录不换路由）。
+     */
+    data object Code : RepoRoute {
+        override val depth: Int get() = 1
+    }
+
     data class File(val page: Pair<String, String?>) : RepoRoute {
         override val depth: Int get() = 1
     }
@@ -2020,19 +2012,20 @@ private fun RepoRoute.saveableKey(): String = when (this) {
 }
 
 
-/** README 链接路由（blob 直接打开文件 + 行号高亮；tree 进代码页；issue/pull/commit 映射到列表页） */
+/** README 链接路由（blob 直接打开文件 + 行号高亮；tree 进文件列表页；issue/pull/commit 映射到列表页） */
 private fun handleLink(
     dest: Destination,
     context: Context,
     onOpenRepo: (String, String) -> Unit,
     onOpenFile: (String, String?) -> Unit,
     onNavigate: (RepoPage) -> Unit,
+    onOpenCode: () -> Unit,
 ) {
     when (dest.type) {
         "repo" -> dest.owner?.let { o -> dest.repo?.let { r -> onOpenRepo(o, r) } }
-        // blob → 打开对应文件（带行号高亮）；无 path 则回退到代码页
-        "blob" -> dest.path?.let { onOpenFile(it, dest.lines) } ?: onNavigate(RepoPage.Code)
-        "tree" -> onNavigate(RepoPage.Code)
+        // blob → 打开对应文件（带行号高亮）；无 path 则回退到文件列表页
+        "blob" -> dest.path?.let { onOpenFile(it, dest.lines) } ?: onOpenCode()
+        "tree" -> onOpenCode()
         "issue" -> onNavigate(RepoPage.Issues)
         "pull" -> onNavigate(RepoPage.PullRequests)
         "commit" -> onNavigate(RepoPage.Commits)
@@ -2051,25 +2044,19 @@ private fun handleLink(
  * 495 的裁决在这里定稿：通栏白底顶栏砍掉，返回与仓库名各自成块、浮在页面上；
  * 持有者名在仓库身份卡里仍然可见，所以标题不再拼 `owner/repo`。
  * 分支切换与刷新是**页面级动作**，在侧边导轨的动作段（见 [GitRailContribution]）。
+ *
+ * 679 起顶栏只有返回与仓库名两枚卡：代码页的「新建」随文件列表一起拆出去，成了那一页的悬浮球。
  */
 @Composable
 private fun RepoScaffold(
     repo: String,
     onBack: () -> Unit,
-    /**
-     * 顶栏右缘的动作（`PageHeaderScaffold` 的 `actions` 槽，原样渲染、钉右缘）。
-     *
-     * 仓库页只在**代码页**往这里放东西（「新建」：见 [CodeCreateEntryAction]），其余 Tab 传空槽 ——
-     * 顶栏是跨 Tab 的，不门控的话每个 Tab 都会多出一枚与它无关的入口。
-     */
-    actions: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     PageHeaderScaffold(
         title = repo,
         onBack = onBack,
         backLabel = stringResource(R.string.action_back),
-        actions = actions,
         content = content,
     )
 }
@@ -2419,6 +2406,7 @@ private class RailTokenHolder {
 private fun RepoRoute.gitRailPresence(): GitRailPresence = when (this) {
     // 仓库页（概览 / 代码 / Issue / PR / 发布说明 / 分支对比…）：侧栏在场
     RepoRoute.Tab,
+    RepoRoute.Code,
     is RepoRoute.BranchCompare,
     is RepoRoute.ReleaseDetail,
     is RepoRoute.ReleaseEdit,

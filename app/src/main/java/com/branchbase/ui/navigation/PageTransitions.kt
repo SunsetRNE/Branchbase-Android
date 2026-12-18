@@ -488,6 +488,8 @@ internal fun <S : PageLevel> PageCell(
             CompositionLocalProvider(
                 LocalPageActive provides active,
                 LocalPageActiveState provides activeState,
+                // 页面体里要按拖动距离分档返回时，驱动的是这一格自己的位移（见 TieredPredictiveBackHandler）。
+                LocalPredictiveBackPreview provides predictive,
             ) {
                 // 注册顺序即优先级：这一句在 `content()` **之前** ⇒ 页面自己（或更深一层，
                 // 例如文件页的编辑态、决策页里的对话）注册的处理器后注册、优先命中；

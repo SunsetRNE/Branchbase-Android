@@ -192,24 +192,26 @@ class LocalEntryCreateTest {
     // ── 源码级接线 ──
 
     @Test
-    fun `顶栏入口只在代码页出现_且走 actions 槽`() {
+    fun `新建入口挂在文件列表页_顶栏不再有它`() {
         val repoPage = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
-        assertTrue("入口按 Tab 门控（顶栏是跨 Tab 的）", repoPage.contains("if (page == RepoPage.Code)"))
-        assertTrue("入口挂在顶栏上", repoPage.contains("CodeCreateEntryAction("))
+        val codePage = source("src/main/java/com/branchbase/ui/repository/RepositoryCodePage.kt")
+        assertTrue("入口挂在文件列表页上", codePage.contains("CodeCreateFab("))
+        assertFalse("顶栏不再有代码页专属的入口", repoPage.contains("CodeCreateEntryAction("))
         val header = repoPage.substringAfter("private fun RepoScaffold(").substringBefore("\n}\n")
-        assertTrue("走顶栏的 actions 槽（钉右缘）", header.contains("actions = actions"))
+        assertFalse("顶栏不再有 actions 槽", header.contains("actions"))
     }
 
     @Test
-    fun `入口是与返回卡同一套浮层小卡`() {
-        // 裸图标离屏幕边只有 12dp，读起来像被挤出去；套上与返回卡同一套卡面后三枚卡同高同形
+    fun `入口是圆形悬浮球`() {
+        // 679：文件列表拆成独立页面、没有顶栏，「新建」改成页面右上角的悬浮球（浮在列表上方）
         val create = source("src/main/java/com/branchbase/ui/repository/LocalEntryCreate.kt")
-        val body = create.substringAfter("internal fun CodeCreateEntryAction(").substringBefore("\n}\n")
-        assertTrue("走浮层小卡按钮", body.contains("FloatingCardButton("))
-        assertTrue("同高（32dp）", body.contains("Modifier.size(FloatCardRowHeight)"))
-        assertTrue("同圆角（9dp）", body.contains("shape = FloatCardShape"))
-        assertTrue("同阴影档位", body.contains("level = CardShadowLevel.Subtle"))
-        assertTrue("图标与返回卡同大（18dp）", body.contains("Modifier.size(18.dp)"))
+        val body = create.substringAfter("internal fun CodeCreateFab(").substringBefore("\n}\n")
+        assertTrue("走浮层卡按钮", body.contains("FloatingCardButton("))
+        assertTrue("圆形", body.contains("shape = CircleShape"))
+        assertTrue("48dp", body.contains("modifier.size(CodeCreateFabSize)") && create.contains("internal val CodeCreateFabSize = 48.dp"))
+        assertTrue("Float 档阴影", body.contains("level = CardShadowLevel.Float"))
+        assertTrue("图标 22dp", body.contains("Modifier.size(22.dp)"))
+        assertTrue("不占布局位置（由调用方给落点）", body.contains("modifier: Modifier = Modifier,"))
     }
 
     @Test

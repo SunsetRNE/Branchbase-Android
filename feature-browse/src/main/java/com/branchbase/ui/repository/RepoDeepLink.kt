@@ -25,7 +25,7 @@ enum class RepoPage(val labelKey: BrowseTextKey, val logLabel: String) {
  * 仅用于初始化 `RepositoryScreen` 的状态（后续用户操作覆盖）。
  *
  * 搬进模块后 `SearchTarget.toRepoDeepLink()` 也在模块里（搜索结果与通知走**同一条路由**）；
- * `RepoDeepLinkSaver`（Compose `Saver`）与 `initialRepoPage` 留在 `:app` 的仓库壳里。
+ * `RepoDeepLinkSaver`（Compose `Saver`）与落点纯函数（`tabPageOf` / `initialCodePageOpen`）留在 `:app` 的仓库壳里。
  */
 data class RepoDeepLink(
     val owner: String,
@@ -41,7 +41,7 @@ data class RepoDeepLink(
      *
      * 唯一的出发点是「设置 → 本地仓库」那一行的进入入口：用户在那里看到的是一排本地副本，
      * 点进去要的是**工作台**（分支 / 改动 / 引用），不是仓库首页。
-     * 它**隐式带上代码页**（见 `initialRepoPage`）—— 气泡只长在代码页上。
+     * 它**隐式带上文件列表页**（见 `initialCodePageOpen`）—— 「进入」要的就是那一页加工作台。
      */
     val openGitPanel: Boolean = false,
 )

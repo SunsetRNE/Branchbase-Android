@@ -3,25 +3,23 @@ package com.branchbase.ui.repository
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 代码页「返回上一层文件夹」的钉子（纯函数 + 源码级接线，与 `ProfileBackTargetTest` / `GitWorkbenchWiringTest` 同一套路）。
+ * 文件列表页「目录层级与返回」的钉子（纯函数 + 源码级接线，与 `ProfileBackTargetTest` 同一套路）。
  *
- * 缺陷（用户报的，2026-09-26 真机复现）：代码页点进任意文件夹（如 `core/src`）后，
- * **系统返回键与左上角返回箭头都直接跳出整个仓库页** —— 只有面包屑上那截 24dp 宽的蓝字能回上一层，
- * 而它看起来只是标题文字。`NAVIGATION-NOTES.md` 规则 2 早就把这类问题写成条文
- * （「页面里有自己的下一层却不消费返回键」「返回键写死回到最外层」），并点名要用
- * `profileBackTarget` / `subPageDepth` 那样的**纯函数 + 单测**来钉住。
+ * 旧缺陷（用户报的，2026-09-26 真机复现）：代码页点进任意文件夹（如 `core/src`）后，
+ * **系统返回键与左上角返回箭头都直接跳出整个仓库页** —— 只有面包屑上那截 24dp 宽的蓝字能回上一层。
+ * 679 起文件列表拆成独立页面、没有返回 UI：回上一层靠列表首行的 `..` 与侧滑返回的「近」档，
+ * 退出整页靠「远」档（见 `PredictiveBackTierTest`）。
  *
  * 这里钉三件事，全是「只在真机上连按才看得出来」的：
  * 1. [parentPath] 的边界（根目录 / 多级 / 多余斜杠）—— 退目录退回 `/` 或空段是线上才炸的；
- * 2. [codeFolderBackTarget] 只在「Tab 骨架 + 代码页 + 有目录」时消费返回键，其余放手给宿主；
- * 3. **两条返回路径必须同源**：目录状态住页面级、左箭头与系统返回键取同一个 `folderUp`，
- *    列表首行还要有一个整行可点的「上一层」。
+ * 2. 文件列表是一条独立路由：目录状态住页面级，文件页盖在它上面、返回时落回同一目录；
+ * 3. 子目录里才注册分档返回，近处松手回上一层、远处松手退出本页。
  */
+
 class CodeFolderBackTest {
 
     private fun source(path: String): String {
@@ -58,50 +56,53 @@ class CodeFolderBackTest {
         }
     }
 
-    // ── 2. 纯函数：返回键的落点 ──
+    // ── 2. 接线：独立路由、目录状态、分档返回 ──
 
     @Test
-    fun `代码页在子目录里按返回先上一层`() {
-        assertEquals("core", codeFolderBackTarget(RepoPage.Code, tabRoute = true, path = "core/src"))
-        assertEquals("", codeFolderBackTarget(RepoPage.Code, tabRoute = true, path = "core"))
-    }
-
-    @Test
-    fun `根目录与别的页面不消费返回键`() {
-        // 已在仓库根目录：放手给宿主（退 Tab / 关仓库页）
-        assertNull(codeFolderBackTarget(RepoPage.Code, tabRoute = true, path = ""))
-        // 全屏子页（路由不是 Tab）自己会消费，代码页不许抢
-        assertNull(codeFolderBackTarget(RepoPage.Code, tabRoute = false, path = "core/src"))
-        // 不是代码页就没有「上一层目录」这回事
-        RepoPage.entries.filter { it != RepoPage.Code }.forEach { page ->
-            assertNull("$page 不该按目录退层", codeFolderBackTarget(page, tabRoute = true, path = "core/src"))
-        }
-    }
-
-    // ── 3. 接线：目录状态住页面级，两条返回路径同源 ──
-
-    @Test
-    fun `目录状态住在页面级且返回键按层级分派`() {
+    fun `目录状态住在页面级且列表页是一条独立路由`() {
         val repo = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
         assertTrue(
-            "目录状态必须住页面级且可恢复（打开文件会切走 Tab，返回 / 重建时不能丢）",
+            "目录状态必须住页面级且可恢复（打开文件会切到文件页，返回 / 重建时不能丢）",
             repo.contains("var codePath by rememberSaveable(repo) { mutableStateOf(\"\") }"),
         )
+        assertTrue("文件列表页是独立路由", repo.contains("showCodePage -> RepoRoute.Code"))
+        assertTrue("默认返回：退出文件列表页", repo.contains("RepoRoute.Code -> showCodePage = false"))
         assertTrue(
-            "返回键要走那个纯函数取值",
-            repo.contains("codeFolderBackTarget(page, tabRoute = route == RepoRoute.Tab, path = codePath)"),
+            "文件列表页排在文件页**下面**（从列表点开文件盖在上面，返回时落回列表的同一目录）",
+            repo.indexOf("showCodePage -> RepoRoute.Code") > repo.indexOf("filePage != null -> RepoRoute.File(filePage!!)"),
         )
         assertTrue(
-            "系统返回键：气泡与退目录两级都要挂着",
-            repo.contains("PageBackHandler(bubbleExpanded || folderUp != null)"),
-        )
-        assertTrue(
-            "左上角返回箭头必须与系统返回键同一个目标（不许各写一份 if）",
-            repo.contains("onBack = { if (folderUp != null) codePath = folderUp else onBack() }"),
-        )
-        assertTrue(
-            "代码页拿的是宿主那份目录，且进退目录都回调宿主",
+            "列表页拿的是宿主那份目录，且进退目录都回调宿主",
             repo.contains("path = codePath,") && repo.contains("onNavigate = { codePath = it },"),
+        )
+    }
+
+    @Test
+    fun `侧滑返回按拖动距离分档`() {
+        val repo = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
+        val page = source("src/main/java/com/branchbase/ui/repository/RepositoryCodePage.kt")
+        assertTrue("子目录里注册分档返回", page.contains("TieredPredictiveBackHandler("))
+        assertTrue(
+            "只在子目录里注册（根目录放手给切换器的默认返回，直接退出页面）",
+            page.contains("enabled = path.isNotBlank(),"),
+        )
+        assertTrue("近处松手回上一层", repo.contains("onUp = { codePath = parentPath(codePath) },"))
+        assertTrue("远处松手退出本页", repo.contains("onExit = { showCodePage = false },"))
+        assertFalse("不再有「返回键先退目录」那套", repo.contains("codeFolderBackTarget"))
+    }
+
+    @Test
+    fun `列表页没有返回 UI_新建是悬浮球`() {
+        val page = source("src/main/java/com/branchbase/ui/repository/RepositoryCodePage.kt")
+        assertTrue("先找到文件列表页", page.contains("fun RepositoryCodePage("))
+        assertFalse(
+            "页面不带返回 UI：没有顶栏",
+            page.contains("RepoScaffold(") || page.contains("PageHeaderScaffold("),
+        )
+        assertTrue("「新建」是页面自己的悬浮球", page.contains("CodeCreateFab("))
+        assertTrue(
+            "状态栏与手势条自己让开（这一页没有底部导航栏）",
+            page.contains("statusBarsPadding()") && page.contains("navigationBarsPadding()"),
         )
     }
 

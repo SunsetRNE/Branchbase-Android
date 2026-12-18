@@ -161,5 +161,11 @@ class SystemBarInsetsTest {
             "仓库页的栏不许再自己取导航栏内边距 —— 壳子已经取过，再取就是叠两层",
             repo.contains(".navigationBarsPadding()"),
         )
+        // 679 起的文件列表页也是「底栏收起」的子页：容器在自己的文件里把两侧都让开
+        val codePage = source("src/main/java/com/branchbase/ui/repository/RepositoryCodePage.kt")
+        assertTrue(
+            "文件列表页必须自己取状态栏 + 导航栏内边距",
+            codePage.contains("statusBarsPadding()") && codePage.contains("navigationBarsPadding()"),
+        )
     }
 }

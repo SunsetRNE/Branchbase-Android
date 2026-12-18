@@ -46,6 +46,8 @@ class BackConsumptionTest {
         val allowed = setOf(
             "src/main/java/com/branchbase/ui/navigation/PageTransitions.kt",
             "src/main/java/com/branchbase/ui/navigation/PredictiveBack.kt",
+            // - PredictiveBackTier.kt：按拖动距离分档的预测性返回，降级分支与上面同一套（同样叠了 shouldHandleBack）。
+            "src/main/java/com/branchbase/ui/navigation/PredictiveBackTier.kt",
             "src/main/java/com/branchbase/ui/auth/LoginFlow.kt",
         )
         // \b 保证不会把 PageBackHandler( 也算进来（"e" 与 "B" 之间没有单词边界）

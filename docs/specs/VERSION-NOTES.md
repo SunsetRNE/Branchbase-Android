@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -568,6 +568,27 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    钉子：`AccountChecksTest` 新增 3 例（上下文带 id 与登录方式 / 两种方式与未知各有一个名字 / 同 login 同令牌的两条记录分得开），19 → 22 例。
    验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1846 条 0 失败 1 skipped。
    未做：真机验收；`AccountRenewal` 的续期日志（`POST /login/oauth/access_token …`）没带 id，两条同 login 记录在那几行里仍分不开 —— 不在本次范围。
+
+㉞ **文件列表拆成独立页面**（2026-12-18，versionCode 679，用户裁决「把这个文件列表拆成单独的页面，页面不带返回UI，默认手势预测返回」；追问后补三条：「新建」在右上角悬浮球、子目录里侧滑返回按拖动距离分档、`</>` 确认撤掉）：
+   `versionCode` 678 → 679。
+   为什么：文件列表原本是仓库页底部导航的一格（`</>`），与概览 / issue / 流程 / 发布平级；它有自己的下一层（子目录、文件页）却没有自己的页面 ——
+   顶栏的返回卡在子目录里先退目录、底栏占掉一截、列表尾部要给悬浮栏留位。
+   改了什么：
+   - 列表（路径条 + 目录 / 文件行）搬进新文件 `RepositoryCodePage.kt`，作为仓库页的一条全屏子路由 `RepoRoute.Code`（与文件页同级，排在文件页下面：从列表点开文件、返回时落回同一目录）。
+     页面没有顶栏：返回卡与标题卡都不画，路径条直接排在状态栏下面；状态栏与手势条由页面自己让开。
+   - 「新建」从顶栏 `actions` 槽改成页面右上角的悬浮球（48dp 圆形浮层卡，浮在列表上方、路径条那一行下沿再往下 8dp，不挡列表匹配档位牌）；仍然只在本地有克隆时出现。
+   - 返回：根目录走切换器给这一格的默认预测性返回（侧滑退出页面）。子目录里由新的 `TieredPredictiveBackHandler` 接管，按松手那一刻的拖动距离分档 ——
+     没拖够弹回原位；近处松手回上一层目录（页面留在原地、位移弹回 0）；远处松手退出整页。门槛 `FAR_DRAG_PROGRESS = 0.6`
+     （系统 `progress` 通常刚过半个屏幕就饱和到 1，0.6 约合手指拖过三成屏宽）。非手势返回（返回键 / 读屏 / API < 34 / 关闭动效）没有距离可谈，一律回上一层。
+     页面体经 `LocalPredictiveBackPreview` 驱动切换器这一格自己的位移。
+   - 底栏 `</>` 这一格本次保留（点它打开新页面）；680 撤掉。
+   - 目录状态仍住页面级（`codePath`）；`codeFolderBackTarget`（返回键先退目录）与它的接线一并删除。深链接：`openGitPanel` / `page = Code` 落到文件列表页
+     （纯函数 `initialCodePageOpen`），Tab 骨架读 `tabPageOf`（旧存档停在「代码」时归到概览）；README 里的 `tree` 与无 path 的 `blob` 链接打开文件列表页。
+   - 列表本体从 `BranchbaseLazyColumn` 换成裸 `LazyColumn`（尾部 16dp）：这一页没有悬浮底栏，按底栏占高补的那一段是死空间。
+   钉子：新增 `PredictiveBackTierTest`（分档纯函数 + 接线，5 例）；`CodeFolderBackTest` 改成钉独立路由 / 分档接线 / 无返回 UI；`RepoDeepLinkTest` 改钉两个落点纯函数；
+   `LocalEntryCreateTest` 与 `RepoTopBarTest` 改成「顶栏不再有 actions 槽」；`SystemBarInsetsTest` 加钉文件列表页自己取两侧内边距。
+   验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1853 条 0 失败 1 skipped；`:feature-browse` / `:ui-kit` 单测通过。
+   未做：真机验收 —— 分档门槛是按系统 `progress` 的归一化口径估的，要真机滑几次才知道远近是否顺手；手势期间预览的仍是壳子底色（不预览上一页，既有取舍）。
 
 ### 2.3.0
 
@@ -4771,7 +4792,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：678 → 424）
+## 三、`versionCode` 流水（当前：679 → 424）
+
+- **679**：**文件列表拆成独立页面** —— 原本是底栏 `</>` 一格（顶栏返回卡在子目录里先退目录、底栏占一截、列表尾部要给悬浮栏留位）；搬进 `RepositoryCodePage.kt` 成全屏子路由 `RepoRoute.Code`，没有顶栏，「新建」改右上角悬浮球；子目录里侧滑返回按拖动距离分档（近处回上一层、远处退出整页、没拖够弹回），根目录走默认预测性返回。底栏 `</>` 本次保留，680 撤掉。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉞。
 
 - **678**：**账号探测日志补上账号 id 与登录方式** —— `GET /user` 的探测日志只写 `login@host tok=… @时刻`，同一 login 的两条账号记录（两种登录方式各记一条）打出来一模一样（真机日志里每次冷启动都连着两行）；探测上下文改成 `login@host id=… 方式=OAuth｜令牌｜未知 tok=… @时刻`，`AccountChecksTest` 19 → 22 例。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉝。
 - **677**：**主界面外层切换器开两格** —— 672 的两格只开在个人页内部，关闭个人页走外层单格，Tab 骨架从零重组（真机日志：关闭个人页 46 次里 40 次 500ms 内有 ≥100ms 慢帧、28 次绘制 ≥80ms；子页退栈 50 次里只有 3 次）；外层 `PageSwitcher` 传 `keepPreviousCell = true`，`TwoCellSwitcherTest` 的钉子改成「只开了个人页与主界面外层」。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉜。
