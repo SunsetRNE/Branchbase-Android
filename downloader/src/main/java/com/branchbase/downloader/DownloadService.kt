@@ -60,7 +60,7 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         val config = DownloaderRuntime.config
-        notifications = DownloadNotifications(this, config.smallIconRes)
+        notifications = DownloadNotifications(this, config.smallIconRes, config.notificationPolicy)
         notificationDiagnostics = DownloadNotificationDiagnostics(this, config.notificationLog, diagnosticScope)
         notifications.ensureChannel()
         engine = HttpDownloadEngine(config.auth, config.userAgent)

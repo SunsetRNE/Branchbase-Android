@@ -1,7 +1,9 @@
 package com.branchbase.downloader
 
 import android.content.Context
+import android.os.Build
 import androidx.core.app.NotificationCompat
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -48,8 +50,42 @@ interface DownloadIslandExtension {
     fun onRemoved(context: Context, taskId: String) {}
 }
 
-/** 扩展归属（仅用于展示与排查，不参与逻辑分支）。 */
-enum class IslandVendor { GOOGLE, OPPO, XIAOMI, CUSTOM }
+/**
+ * 扩展归属（仅用于展示与排查，不参与逻辑分支）。
+ *
+ * 界面按它显示各家「灵动岛」的叫法（OPPO 流体云 / 小米超级岛 / vivo 原子岛），所以 [ofDevice]
+ * 要认品牌而不只是厂商：`Redmi` / `POCO` / `iQOO` / `Realme` 的厂商字段各不一样。
+ */
+enum class IslandVendor {
+    GOOGLE,
+    OPPO,
+    XIAOMI,
+    VIVO,
+    CUSTOM;
+
+    companion object {
+
+        private val BY_BRAND = mapOf(
+            "oppo" to OPPO,
+            "oneplus" to OPPO,
+            "realme" to OPPO,
+            "xiaomi" to XIAOMI,
+            "redmi" to XIAOMI,
+            "poco" to XIAOMI,
+            "vivo" to VIVO,
+            "iqoo" to VIVO,
+        )
+
+        /** 这台设备属于哪一家的岛（认不到 = [CUSTOM]，界面退回通用叫法）。 */
+        fun ofDevice(): IslandVendor = of(Build.BRAND, Build.MANUFACTURER)
+
+        /** 品牌优先、厂商兜底（**纯函数**，不读 `Build`，可直接单测）。 */
+        fun of(brand: String, manufacturer: String): IslandVendor =
+            BY_BRAND[brand.lowercase(Locale.ROOT)]
+                ?: BY_BRAND[manufacturer.lowercase(Locale.ROOT)]
+                ?: CUSTOM
+    }
+}
 
 /**
  * 「上岛」扩展的注册表。

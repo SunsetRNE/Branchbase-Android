@@ -31,8 +31,10 @@ import com.branchbase.ui.log.CrashCapture
 import com.branchbase.ui.log.ExitWatch
 import com.branchbase.ui.log.LogManager
 import com.branchbase.ui.log.Logger
+import com.branchbase.ui.settings.NotificationPrefsRuntime
 import com.branchbase.ui.theme.AppNightMode
 import com.branchbase.ui.theme.AppThemeSettings
+import com.branchbase.ui.update.UpdateNotifications
 import com.branchbase.translate.TranslateSettings
 
 /**
@@ -176,9 +178,15 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
                 // 谷歌实时更新（Android 16）/ 小米超级岛 / OPPO 实况通知。
                 // Android 16 走公开实时更新 API；厂商专有扩展不可用时保持普通通知。
                 islandExtensions = VendorIslandExtensions.defaults(),
+                // 四个通知偏好（锁屏 / 横幅 / 上岛 / 静默）由壳注入：模块不依赖 :app 的偏好真源。
+                notificationPolicy = { NotificationPrefsRuntime.policy() },
                 notificationLog = { Logger.local(it, "下载通知") },
             ),
         )
+        // 通知渠道一开始就建好（建渠道不发通知）：用户在系统设置里立刻就能看到并调它们，
+        // 「设备与权限」探测锁屏 / 横幅 / 静默也才有读数。
+        DownloaderRuntime.ensureNotificationChannels(this)
+        UpdateNotifications.ensureChannels(this)
     }
 
     /**

@@ -6,7 +6,9 @@
 -->
 <resources>
     <string name="downloader_channel_name">Скачивание</string>
-    <string name="downloader_channel_desc">Прогресс скачивания и уведомления о завершении</string>
+    <string name="downloader_channel_desc">Прогресс скачивания</string>
+    <string name="downloader_channel_done_name">Уведомления о завершении скачивания</string>
+    <string name="downloader_channel_done_desc">Уведомление о завершении скачивания</string>
     <string name="downloader_error_bad_request">Запрос на скачивание отклонён (HTTP 400)</string>
     <string name="downloader_error_unauthorized">Сессия истекла, войдите снова (HTTP 401)</string>
     <string name="downloader_error_forbidden">Нет прав на скачивание этого файла (HTTP 403)</string>

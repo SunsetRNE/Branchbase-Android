@@ -6,7 +6,9 @@
 -->
 <resources>
     <string name="downloader_channel_name">Descargas</string>
-    <string name="downloader_channel_desc">Progreso de las descargas y avisos de finalización</string>
+    <string name="downloader_channel_desc">Progreso de las descargas</string>
+    <string name="downloader_channel_done_name">Avisos de finalización de descarga</string>
+    <string name="downloader_channel_done_desc">Aviso cuando finaliza una descarga</string>
     <string name="downloader_error_bad_request">La petición de descarga fue rechazada (HTTP 400)</string>
     <string name="downloader_error_unauthorized">La sesión ha caducado; inicia sesión de nuevo (HTTP 401)</string>
     <string name="downloader_error_forbidden">No tienes permiso para descargar este archivo (HTTP 403)</string>

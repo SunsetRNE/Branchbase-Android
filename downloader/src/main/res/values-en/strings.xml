@@ -2,7 +2,9 @@
 <resources>
     <!-- See values/strings.xml: this module's locales must be a subset of :app's. -->
     <string name="downloader_channel_name">Downloads</string>
-    <string name="downloader_channel_desc">Download progress and completion alerts</string>
+    <string name="downloader_channel_desc">Download progress</string>
+    <string name="downloader_channel_done_name">Download completion alerts</string>
+    <string name="downloader_channel_done_desc">Alerts when a download finishes</string>
     <!-- Download failure messages (DownloadErrors.kt: the model carries a code, the copy lives here) -->
     <string name="downloader_error_bad_request">The download request was rejected (HTTP 400)</string>
     <string name="downloader_error_unauthorized">Your session has expired; sign in again (HTTP 401)</string>

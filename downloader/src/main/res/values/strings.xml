@@ -11,7 +11,9 @@
         `tools/i18n/check-i18n.py` 会拦这种情况。
     -->
     <string name="downloader_channel_name">下载</string>
-    <string name="downloader_channel_desc">下载进度与完成提醒</string>
+    <string name="downloader_channel_desc">下载进度</string>
+    <string name="downloader_channel_done_name">下载完成提醒</string>
+    <string name="downloader_channel_done_desc">下载完成时提醒</string>
     <!-- 下载失败分类的文案（`DownloadErrors.kt`：模型只带 DownloadErrorCode，文案在这里）-->
     <string name="downloader_error_bad_request">下载请求被拒绝（HTTP 400）</string>
     <string name="downloader_error_unauthorized">登录状态已失效，请重新登录（HTTP 401）</string>

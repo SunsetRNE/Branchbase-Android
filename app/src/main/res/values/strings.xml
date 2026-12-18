@@ -1885,20 +1885,47 @@
     <string name="theme_mode_light">浅色</string>
     <string name="theme_mode_dark">深色</string>
     <!--
-        系统通知状态（`SystemNotificationState`）。两条信息都必须**按状态分开写**：
-        - `labelRes`：状态胶囊里的短词。`state_notifications_off`「通知未开启」是横幅标题，
-          比胶囊长，所以短词另立一条，不要合并；
-        - `hintRes`：设置页那一行的说明。三句话的出路不一样（已开启＝没有待办；
-          没授权＝点一下弹系统授权框；被系统关掉＝只能去系统设置，再点「开启」不会有反应），
-          合并成一句就把「点了没反应」留给用户；
-        - `actionRes`：出路按钮的动词，随状态在 `action_enable`「开启」与 `action_open_settings`
-          「去设置」之间变 —— 直接复用既有资源，它们本来就是同一个按钮的两种形态。
+        系统通知的文案。设置页按五项能力（通知栏 / 锁屏 / 横幅 / 灵动岛 / 静默）分行，
+        状态胶囊与出路文案都在这一组：
+        - 通用胶囊：`state_notifications_on`「已开启」、`state_notifications_partial`「部分开启」、
+          `state_notifications_unset`「跟随系统」（读不到 ≠ 被关，必须分开画）；
+        - 静默的胶囊**反过来**：`state_silent_on` 是「现在就是静的」，不是「被放行」；
+        - 出路：`note_capability_blocked` / `note_capability_unsupported` 带能力名；
+          只有通知栏还能弹系统授权框时用 `note_notifications_need_grant`。
+        `state_notifications_off`「通知未开启」是通知页横幅的标题，比胶囊长，所以另立一条，不要合并。
+        旧的 `state_notifications_off_short` / `note_notifications_on` / `note_notifications_blocked`
+        是拆分前那一行的文案，现在没有调用方，先留着不删。
     -->
     <string name="state_notifications_on">已开启</string>
     <string name="state_notifications_off_short">未开启</string>
     <string name="note_notifications_on">系统通知已开启：下载进度、下载完成提醒会出现在通知栏。</string>
     <string name="note_notifications_need_grant">还没有授予通知权限。开启后，下载进度与完成提醒才会显示在通知栏（不影响下载本身）。</string>
     <string name="note_notifications_blocked">通知已在系统里被关闭（权限可能仍是授予状态）。请到系统设置里重新打开。</string>
+    <!-- 五项通知能力：行名（灵动岛按厂商叫法）与状态胶囊、出路文案。 -->
+    <string name="label_notification_shade">通知栏</string>
+    <string name="label_notification_lockscreen">锁屏通知</string>
+    <string name="label_notification_banner">横幅通知</string>
+    <string name="label_notification_silent">静默通知</string>
+    <string name="label_island_oppo">流体云</string>
+    <string name="label_island_xiaomi">超级岛</string>
+    <string name="label_island_vivo">原子岛</string>
+    <string name="label_island_generic">灵动岛</string>
+    <string name="state_notifications_partial">部分开启</string>
+    <string name="state_notifications_unset">跟随系统</string>
+    <string name="state_silent_on">已静音</string>
+    <string name="state_silent_off">未静音</string>
+    <string name="state_silent_partial">部分静音</string>
+    <string name="note_capability_blocked">「%1$s」现在没有开启。请到系统设置里打开。</string>
+    <string name="note_capability_unsupported">当前系统不支持「%1$s」。</string>
+    <!-- 通知方式：四个 App 开关（意愿）与系统状态胶囊。开关显示「开」只代表 App 会这么做；
+         系统那边关着时在开关旁标 state_system_off / state_system_unsupported，去设置的出路在上面那五行。 -->
+    <string name="label_notification_prefs">通知方式</string>
+    <string name="label_notif_pref_lockscreen">锁屏显示</string>
+    <string name="label_notif_pref_banner">横幅提醒</string>
+    <string name="label_notif_pref_island">上岛</string>
+    <string name="label_notif_pref_silent">静默</string>
+    <string name="state_system_off">系统已关</string>
+    <string name="state_system_unsupported">系统不支持</string>
 
     <!--
         提交模式三档（`CommitMode` 的 labelRes / titleRes / descRes）。三档原先都是枚举构造参数里的
@@ -2475,6 +2502,8 @@
     <string name="update_notice_body">%1$s（工程码 %2$d）已可更新</string>
     <string name="update_channel_updates_name">更新提醒</string>
     <string name="update_channel_updates_desc">测试版有新版本时提醒你</string>
+    <string name="update_channel_updates_alert_name">更新横幅提醒</string>
+    <string name="update_channel_updates_alert_desc">测试版有新版本时以横幅弹出提醒</string>
     <string name="update_channel_events_name">重大事件</string>
     <string name="update_channel_events_desc">Branchbase 的重大事件通知</string>
     <string name="update_channel_events_urgent_name">紧急事件</string>

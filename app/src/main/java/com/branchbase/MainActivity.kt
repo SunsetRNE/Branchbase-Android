@@ -110,6 +110,8 @@ class MainActivity : ComponentActivity() {
         // 「自动更新」与「静默安装」同理：静默安装开关在「更新」与「设备特权」两页各显示一次，
         // 两页读的是这一份运行时状态（看似两个开关，实际是一个）。
         com.branchbase.ui.settings.UpdateInstallRuntime.init(applicationContext)
+        // 通知偏好（锁屏 / 横幅 / 上岛 / 静默）同理：设置页的开关与后台发通知读的是这一份。
+        com.branchbase.ui.settings.NotificationPrefsRuntime.init(applicationContext)
         // UI profile 是**构建期**差异（standard / accessible），在 setContent 前同步一次；
         // 后续 `Modifier.iconTap` 等非 @Composable 路径也能读到它。
         UiProfileRuntime.init(BuildConfig.UI_PROFILE)

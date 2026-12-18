@@ -488,6 +488,25 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    669 那版带状态的跟踪器（已被两格自己的状态取代），`PredictiveBackTest` 的位移计数 1 → 2。
    未做：真机验收（同样的点按对比 670 基线）；铺开到别的切换器。
 
+㉘ **通知栏能力拆成五项 + 四个 App 开关**（2026-12-18，versionCode 673，用户裁决「做通知栏能力拆分」并逐条批准）：
+   `versionCode` 672 → 673。
+   为什么：「能不能发通知」在用户那里是五个各有出路的落点（通知栏 / 锁屏 / 横幅 / 灵动岛 / 静默），
+   原来只有一行「允许发送通知」和一个布尔；用户要求五项各自探测、各自给申请入口，再加 App 自己的开关。
+   改了什么：`:downloader` 新增 `NotificationCapabilities.kt`（五项能力的字段、探测 `probe`、出路 `request`、
+   App 偏好 `NotificationPolicy`、三组渠道 `NotificationChannels`；规则是纯函数）。设置页「设备与权限」：
+   系统通知组从一行变五行（灵动岛按厂商叫法：流体云 / 超级岛 / 原子岛），新增「通知方式」四个开关
+   （锁屏显示 / 横幅提醒 / 上岛 / 静默，落 `notif_*` 四键，运行时真源 `NotificationPrefsRuntime`）。
+   通知按偏好落地：锁屏逐条 `setVisibility`、静默逐条 `setSilent`、上岛总开关门控；横幅另起两条 HIGH 渠道
+   `branchbase_downloads_done` / `branchbase_updates_alert` 按开关路由；六条渠道启动时就建好。
+   真机探测（一次性探测包，ColorOS 16.1 / SDK 36.0）：ColorOS 按应用开关（横幅 / 锁屏档位 / 铃声 / 振动）
+   普通 App 读得到且值是真的 → `OplusAppSwitches`；AOSP 隐藏的全局锁屏键可读；上岛 `colorized` 实测分叉
+   （`LiveUpdateRules`）—— 原扩展无条件 `setColorized(true)`，而本机「带 colorized 不可提升」，
+   下载进度在这台机器上从来没上过岛。
+   验证：`:downloader:test` 71 条 0 失败、`:app:testStandardDebugUnitTest` 1839 条 0 失败 1 skipped；
+   `check-i18n --min-coverage 100` 通过。
+   未做：真机验收（装包看五行状态与四个开关、下载进度是否上流体云）；八种非中英文新文案是机器草稿；
+   vivo 原子岛 / OPPO 官方 SDK 未接；ColorOS 渠道级 `mShowBanner` 读不到，未纳入。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -4690,8 +4709,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：670 → 424）
+## 三、`versionCode` 流水（当前：673 → 424）
 
+- **673**：**通知栏能力拆成五项 + 四个 App 开关** —— 「能不能发通知」拆成通知栏 / 锁屏 / 横幅 / 灵动岛 / 静默五项各自探测与给出路（`:downloader` 的 `NotificationCapabilities`）；设置页「设备与权限」五行状态 + 「通知方式」四个开关（`notif_*` 四键）；锁屏逐条 `setVisibility`、静默逐条 `setSilent`、上岛总开关、横幅另起两条 HIGH 渠道按开关路由；真机实测 ColorOS 按应用开关可读（`OplusAppSwitches`），上岛 `colorized` 改按实测分叉（`LiveUpdateRules`，本机带上反而不可提升）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉘。
 - **670**：**返回操作自己留痕（侧滑 / 点按 / 取消）+ 钉子** —— 采侧滑帧基线时日志分不出侧滑、点按与取消，用户要求给操作上日志；`PredictiveBack.kt` 加纯函数 `backPhaseLabel`（开始 / 提交 / 取消 / 无手势），`backSubPage()` 记「子页退栈」、关闭个人页记「关闭个人页」，`frame-baseline.py` 认得这些行。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉕。
 - **671**：**首页重进不先出骨架** —— 670 基线里「关闭个人页」点按 45 次、首帧中位 143ms：首页每次从零重建（骨架 → 取数 → 内容）；首页把上一次显示过的数据留在内存（`HomeSnapshot`，按账号桶 + 常用仓库数据源分键），重进时直接当初值用，没有快照才从骨架开始；`loadRepos` 失败不再把已有列表打成失败态。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉖。
 - **672**：**个人页开两格（当前格 + 上一格）** —— `PageSwitcher` 新增 `keepPreviousCell`（默认 false，只在 `ProfileScreen` 开 true）：推进时被盖住的那一页留在组合里当底格（落定后不画、不抢返回键、三路隔离），返回时原地变成当前页、不再重建；纯函数 `nextTwoCells` + 新的 `PageTwoCells.kt`，两条路径共用同一个格子 `PageCell`。只保一层。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉗。

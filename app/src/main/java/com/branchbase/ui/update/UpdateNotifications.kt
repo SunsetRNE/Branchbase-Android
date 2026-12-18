@@ -16,6 +16,8 @@ import com.branchbase.core.update.feedText
 import com.branchbase.core.update.isCritical
 import com.branchbase.core.update.pendingPushes
 import com.branchbase.downloader.NotificationPermission
+import com.branchbase.downloader.NotificationPolicy
+import com.branchbase.ui.settings.NotificationPrefsRuntime
 
 /**
  * 更新相关的系统通知（规格 `docs/specs/update-feed-design.md` §5.3）。
@@ -37,6 +39,14 @@ object UpdateNotifications {
 
     const val CHANNEL_UPDATES = "branchbase_updates"
     const val CHANNEL_EVENTS = "branchbase_events"
+
+    /**
+     * 「更新提醒」的 HIGH 渠道：横幅开时测试版更新走它。
+     *
+     * 与 [CHANNEL_EVENTS_URGENT] 同一条理由：重要度只在首次创建时定下，App 抬不了已建渠道，
+     * 所以另起一条而不是把 [CHANNEL_UPDATES] 抬上去（已装的包立刻生效，用户在老渠道上的选择也不被动）。
+     */
+    const val CHANNEL_UPDATES_ALERT = "branchbase_updates_alert"
 
     /**
      * 紧急事件（`level = critical`）的渠道：HIGH，横幅弹出。
@@ -72,18 +82,20 @@ object UpdateNotifications {
         if (pending.isEmpty()) return emptyList()
         ensureChannels(context)
         val language = context.resources.configuration.locales[0].language
+        // App 偏好（锁屏 / 横幅 / 静默）与下载通知读的是同一份运行时真源
+        val policy = NotificationPrefsRuntime.policy()
         return pending.filter { surface ->
             val (channelId, id, notification) = when (surface) {
                 is UpdateSurface.UpdateNotice -> Triple(
-                    CHANNEL_UPDATES,
+                    if (policy.banner) CHANNEL_UPDATES_ALERT else CHANNEL_UPDATES,
                     ID_UPDATE,
-                    updateNotice(context, surface),
+                    updateNotice(context, surface, policy),
                 )
 
                 is UpdateSurface.EventPush -> Triple(
                     if (surface.item.isCritical) CHANNEL_EVENTS_URGENT else CHANNEL_EVENTS,
                     ID_EVENT_BASE + (surface.item.id.hashCode() and ID_EVENT_MASK),
-                    event(context, surface, language),
+                    event(context, surface, language, policy),
                 )
 
                 else -> return@filter false
@@ -96,8 +108,11 @@ object UpdateNotifications {
      * 建渠道，**每次都重写名称与描述**（与 `:downloader` 的下载通知同一条理由）：
      * 渠道只在首次创建时命名，之后不改的话，用户在系统设置里看到的渠道名会永远停在安装那一刻的语言上。
      * 重要度等用户可见的开关属于用户，重建不会覆盖。
+     *
+     * 公开：壳在启动时调一次，让用户在系统设置里一上来就能看到并调这几条渠道
+     * （建渠道不发通知）。
      */
-    private fun ensureChannels(context: Context) {
+    fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
@@ -106,6 +121,13 @@ object UpdateNotifications {
                 context.getString(R.string.update_channel_updates_name),
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply { description = context.getString(R.string.update_channel_updates_desc) },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_UPDATES_ALERT,
+                context.getString(R.string.update_channel_updates_alert_name),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { description = context.getString(R.string.update_channel_updates_alert_desc) },
         )
         manager.createNotificationChannel(
             NotificationChannel(
@@ -129,8 +151,12 @@ object UpdateNotifications {
             manager.getNotificationChannel(channelId)?.importance != NotificationManager.IMPORTANCE_NONE
 
     /** 测试版更新：标题「测试版有新版本」，点开进 App（规格 §5.3）。 */
-    private fun updateNotice(context: Context, surface: UpdateSurface.UpdateNotice): Notification =
-        builder(context, CHANNEL_UPDATES)
+    private fun updateNotice(
+        context: Context,
+        surface: UpdateSurface.UpdateNotice,
+        policy: NotificationPolicy,
+    ): Notification =
+        builder(context, if (policy.banner) CHANNEL_UPDATES_ALERT else CHANNEL_UPDATES)
             .setContentTitle(context.getString(R.string.update_notice_title))
             .setContentText(
                 context.getString(
@@ -139,15 +165,24 @@ object UpdateNotifications {
                     surface.track.versionCode,
                 ),
             )
+            .setSilent(policy.silent)
+            .setVisibility(visibility(policy.lockscreen))
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setContentIntent(launchIntent(context, eventId = null, requestCode = 0))
             .build()
 
     /** 重大事件：标题 / 正文取清单里的双语字段；点开进 App 看详情，有 `url` 再给「了解更多」。 */
-    private fun event(context: Context, surface: UpdateSurface.EventPush, language: String): Notification {
+    private fun event(
+        context: Context,
+        surface: UpdateSurface.EventPush,
+        language: String,
+        policy: NotificationPolicy,
+    ): Notification {
         val item = surface.item
         val requestCode = ID_EVENT_BASE + (item.id.hashCode() and ID_EVENT_MASK)
         val builder = builder(context, if (item.isCritical) CHANNEL_EVENTS_URGENT else CHANNEL_EVENTS)
+            .setSilent(policy.silent)
+            .setVisibility(visibility(policy.lockscreen))
             .setContentTitle(feedText(item.titleZh, item.titleEn, language))
             .setContentText(feedText(item.bodyZh, item.bodyEn, language))
             .setStyle(NotificationCompat.BigTextStyle().bigText(feedText(item.bodyZh, item.bodyEn, language)))
@@ -178,6 +213,10 @@ object UpdateNotifications {
         NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_download)
             .setAutoCancel(true)
+
+    /** 锁屏可见性：开 = 锁屏上显示内容；关 = 锁屏上不显示（通知栏里照常）。 */
+    private fun visibility(lockscreen: Boolean): Int =
+        if (lockscreen) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_SECRET
 
     /**
      * 点通知回应用（与 `:downloader` 同一套 `getLaunchIntentForPackage`）。

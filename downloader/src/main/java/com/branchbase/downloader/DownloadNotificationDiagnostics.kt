@@ -18,6 +18,7 @@ internal class DownloadNotificationDiagnostics(
     private val log: (String) -> Unit,
     scope: CoroutineScope,
 ) {
+    private val appContext = context.applicationContext
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val compatManager = NotificationManagerCompat.from(context)
     private val changes = NotificationDiagnosticChanges()
@@ -70,6 +71,22 @@ internal class DownloadNotificationDiagnostics(
                 manager?.getNotificationChannel(DownloadNotifications.CHANNEL_ID)?.importance
             } else null
             emit("channel", "通知权限=${yesNo(enabled)}，下载渠道重要度=${importance ?: "未知"}")
+            // 五项能力各读一次（设置页画的是同一份）：读不到就写 UNKNOWN，不猜厂商私有开关
+            val capabilities = NotificationCapabilities.probe(
+                appContext,
+                NotificationChannels(
+                    all = listOf(DownloadNotifications.CHANNEL_ID, DownloadNotifications.CHANNEL_DONE_ID),
+                    banner = listOf(DownloadNotifications.CHANNEL_DONE_ID),
+                    audible = listOf(DownloadNotifications.CHANNEL_DONE_ID),
+                ),
+            )
+            val reading = NotificationCapabilities.readChannel(appContext, DownloadNotifications.CHANNEL_ID)
+            emit(
+                "capabilities",
+                "通知能力：" + capabilities.joinToString("；") { "${it.capability.logName}=${it.state}" } +
+                    "（下载渠道 importance=${reading.importance} lockscreen=${reading.lockscreenVisibility} " +
+                    "sound=${reading.hasSound} vibration=${reading.vibrationEnabled}）",
+            )
             if (Build.VERSION.SDK_INT < 36) {
                 emit("eligibility", "Android API=${Build.VERSION.SDK_INT}，不支持 Android 16 通用实时更新，使用普通下载通知")
                 return@runCatching

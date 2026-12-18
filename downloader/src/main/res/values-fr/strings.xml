@@ -6,7 +6,9 @@
 -->
 <resources>
     <string name="downloader_channel_name">Téléchargements</string>
-    <string name="downloader_channel_desc">Progression des téléchargements et alertes de fin</string>
+    <string name="downloader_channel_desc">Progression des téléchargements</string>
+    <string name="downloader_channel_done_name">Alertes de fin de téléchargement</string>
+    <string name="downloader_channel_done_desc">Alerte à la fin d\'un téléchargement</string>
     <string name="downloader_error_bad_request">La requête de téléchargement a été rejetée (HTTP 400)</string>
     <string name="downloader_error_unauthorized">Votre session a expiré, reconnectez-vous (HTTP 401)</string>
     <string name="downloader_error_forbidden">Vous n\'avez pas l\'autorisation de télécharger ce fichier (HTTP 403)</string>

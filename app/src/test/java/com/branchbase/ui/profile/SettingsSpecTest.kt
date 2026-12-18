@@ -824,7 +824,45 @@ class SettingsSpecTest {
             5,
             Regex("""InfoRow\(""").findAll(page).count(),
         )
-        assertFalse("设备信息不是开关（只读，值可复制）", page.contains("SwitchRow("))
+    }
+
+    @Test
+    fun `设备与权限页_系统通知是五项能力各一行_状态行不是开关`() {
+        val page = source("src/main/java/com/branchbase/ui/settings/DeviceSettingsScreen.kt")
+        assertTrue("五行读的是 :downloader 的同一份探测", page.contains("rememberNotificationCapabilities("))
+        assertTrue("每项能力一行", page.contains("NotificationCapabilityRow("))
+        assertTrue(
+            "渠道级能力要把 App 会发的渠道都纳入判定（含横幅开时才用的两条 HIGH 渠道）",
+            page.contains("NotificationCapabilities.DOWNLOAD_CHANNEL_ID") &&
+                page.contains("NotificationCapabilities.DOWNLOAD_DONE_CHANNEL_ID") &&
+                page.contains("UpdateNotifications.CHANNEL_UPDATES_ALERT") &&
+                page.contains("UpdateNotifications.CHANNEL_EVENTS_URGENT"),
+        )
+        // 系统通知的开关全在系统手里：状态行写成开关就是「开了但系统没授权」的骗人开关（§4.3）。
+        // 2026-12-18 用户裁决之后，App 自己的四个偏好（锁屏 / 横幅 / 上岛 / 静默）是另一组开关。
+        val statusRow = page.substring(page.indexOf("private fun NotificationCapabilityRow("))
+            .substringBefore("\n}\n")
+        assertFalse("状态行不是开关", statusRow.contains("SwitchRow("))
+    }
+
+    @Test
+    fun `设备与权限页_四个通知偏好各一个开关_走运行时真源`() {
+        val page = source("src/main/java/com/branchbase/ui/settings/DeviceSettingsScreen.kt")
+        assertEquals(
+            "锁屏 / 横幅 / 上岛 / 静默 各一个开关行",
+            4,
+            Regex("""NotificationPrefRow\(""").findAll(page).count() - 1, // 减去函数定义那一处
+        )
+        listOf(
+            "NotificationPrefsRuntime.setLockscreen(context, it)",
+            "NotificationPrefsRuntime.setBanner(context, it)",
+            "NotificationPrefsRuntime.setIsland(context, it)",
+            "NotificationPrefsRuntime.setSilent(context, it)",
+        ).forEach { call ->
+            assertTrue("开关要写运行时真源（通知那头读的也是这一份）：$call", page.contains(call))
+        }
+        // 开关旁标系统读数：意愿开着、系统关着时不能看起来像已经生效
+        assertTrue("开关行带系统状态胶囊", page.contains("state_system_off") && page.contains("state_system_unsupported"))
     }
 
     @Test

@@ -3,7 +3,6 @@ package com.branchbase.ui.notification
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +35,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.branchbase.R
+import com.branchbase.downloader.NotificationCapabilities
+import com.branchbase.downloader.NotificationCapability
+import com.branchbase.downloader.NotificationCapabilityRequest
+import com.branchbase.downloader.NotificationCapabilityState
+import com.branchbase.downloader.NotificationCapabilityStatus
+import com.branchbase.downloader.NotificationChannels
 import com.branchbase.downloader.NotificationPermission
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.theme.Primer
@@ -43,19 +49,13 @@ import com.branchbase.theme.Primer
  * 系统通知权限（API 33+ 的 `POST_NOTIFICATIONS`）与通知总开关的 Compose 侧状态。
  *
  * 权限判定本身在 `:downloader` 模块里（[NotificationPermission]，下载通知与通知板块共用同一份），
- * 这里只补三样 UI 需要的东西：
+ * 这里只补 UI 需要的两样：
  * 1. **授权结果回流**：`rememberLauncherForActivityResult` 拿到用户选择后立刻刷新状态；
- * 2. **从系统设置页返回时刷新**：用户可能在系统设置里开了/关了通知，不重新读就会显示旧状态；
- * 3. **两种「没通知」分开表达**（见 [labelRes] / [hintRes]）：
- *    - 权限没给 → 还能弹系统授权框；
- *    - 权限给了但通知被关 → 只能去系统设置，再点「申请」是不会有反应的。
+ * 2. **从系统设置页返回时刷新**：用户可能在系统设置里开了/关了通知，不重新读就会显示旧状态。
  *
- * ## 文案一律是**资源 ID**，不是字符串（§5.1 路径 A′）
- *
- * 原先这里是 `val label: String get() = if (granted) "已开启" else "未开启"` 与三段写死的中文
- * `hint` —— 于是设置页「通知」那一组的状态与说明**永远不跟语言走**（界面切英文仍是中文）。
- * 这个类不是 `@Composable`，拿不到 `stringResource`，所以只暴露 `@StringRes`，
- * 由调用方（本来就是 composable）解析。日志侧若要中文名，另立字段，不要复用这几个。
+ * 通知页横幅要的只是「能不能收到通知」这一个布尔（两种「没通知」要分开：权限没给 = 还能弹授权框；
+ * 权限给了但通知被关 = 只能去系统设置）。设置页要的是五项能力各自的读数与出路，走
+ * [rememberNotificationCapabilities]。
  */
 class SystemNotificationState(
     /** 权限与总开关都放行 = 真的能弹出通知。 */
@@ -63,28 +63,7 @@ class SystemNotificationState(
     /** 还能弹系统授权框（false = 只能去设置页）。 */
     val canRequest: Boolean,
     val request: () -> Unit,
-    val openSettings: () -> Unit,
-) {
-    /** 状态胶囊里的短词（不是横幅那句「通知未开启」）。 */
-    @get:StringRes
-    val labelRes: Int get() = if (granted) R.string.state_notifications_on else R.string.state_notifications_off_short
-
-    /** 设置页那一行的说明：**按状态分句**，因为三条的出路不一样。 */
-    @get:StringRes
-    val hintRes: Int
-        get() = when {
-            granted -> R.string.note_notifications_on
-            canRequest -> R.string.note_notifications_need_grant
-            else -> R.string.note_notifications_blocked
-        }
-
-    /**
-     * 出路按钮的动词，**随状态变**：还能弹授权框就是「开启」，只能去系统设置就是「去设置」。
-     * 复用横幅（[NotificationPermissionBanner]）已经在用的两条资源 —— 同一个按钮的两种形态。
-     */
-    @get:StringRes
-    val actionRes: Int get() = if (canRequest) R.string.action_enable else R.string.action_open_settings
-}
+)
 
 /** 观察系统通知状态；返回的 [SystemNotificationState.request] 会自动在「申请」与「去设置」之间选择。 */
 @Composable
@@ -120,8 +99,71 @@ fun rememberSystemNotificationState(): SystemNotificationState {
                 runCatching { context.startActivity(NotificationPermission.settingsIntent(context)) }
             }
         },
-        openSettings = { runCatching { context.startActivity(NotificationPermission.settingsIntent(context)) } },
     )
+}
+
+/**
+ * 五项通知能力（通知栏 / 锁屏 / 横幅 / 静默 / 灵动岛）的 Compose 侧状态。
+ *
+ * 判定在 `:downloader` 的 [NotificationCapabilities]（与下载通知、通知板块共用同一份），
+ * 这里只补 UI 要的两样：从系统设置页返回时刷新，以及一个会自己选「弹授权框 / 去设置」的申请入口。
+ */
+class NotificationCapabilitiesState(
+    private val statuses: State<List<NotificationCapabilityStatus>>,
+    private val onRequest: (NotificationCapabilityStatus) -> Unit,
+) {
+    /**
+     * 五项能力的当前读数。
+     *
+     * 读它的是**调用方**的组合作用域（不是本函数）：状态变了调用方才会重画。
+     * 返回一个普通对象的话，只有本函数重算、调用方手里的旧对象不会换 ——
+     * 从系统设置页返回时，那一行就停在旧状态上。
+     */
+    val all: List<NotificationCapabilityStatus> get() = statuses.value
+
+    operator fun get(capability: NotificationCapability): NotificationCapabilityStatus =
+        all.first { it.capability == capability }
+
+    fun request(capability: NotificationCapability) = onRequest(get(capability))
+}
+
+/**
+ * 观察五项通知能力。
+ *
+ * @param channels 纳入判定的渠道（锁屏看全部、横幅 / 静默只看提醒渠道；没有渠道级读数就只能是「未知」）。
+ */
+@Composable
+fun rememberNotificationCapabilities(channels: NotificationChannels): NotificationCapabilitiesState {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val statuses = remember(channels) {
+        mutableStateOf(NotificationCapabilities.probe(context, channels))
+    }
+
+    fun refresh() {
+        statuses.value = NotificationCapabilities.probe(context, channels)
+    }
+
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
+
+    // 与 [rememberSystemNotificationState] 同一条理由：用户可能在系统设置里改过，不重新读就是旧状态
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refresh()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    return NotificationCapabilitiesState(statuses) { status ->
+        when (val request = NotificationCapabilities.request(context, status)) {
+            is NotificationCapabilityRequest.Permission ->
+                runCatching { launcher.launch(request.permission) }
+
+            is NotificationCapabilityRequest.Settings ->
+                runCatching { context.startActivity(request.intent) }
+        }
+    }
 }
 
 /** 通知页顶部的可关闭横幅（只在真的收不到通知时出现）。 */

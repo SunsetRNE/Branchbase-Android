@@ -355,8 +355,9 @@ DownloaderRuntime.install(
 | `DownloadNotificationState.kt` | 一帧通知态快照（百分比 / 不确定态 / 字节文案 / 状态键，纯数据可单测）—— 通知栏与各厂商岛共用同一份语义 |
 | `DownloadNotificationHook.kt` | 给第三方 Hook 读的稳定 extras（`com.branchbase.download.*`，键名即对外契约） |
 | `DownloadIslandExtension.kt` | 「上岛」扩展点接口 + 注册表（派发全程 `runCatching`，厂商 SDK 崩了也不能影响下载） |
-| `VendorIslandExtensions.kt` | 三家内置实现：小米超级岛（extras）、Android 16 实时更新（直接调用 Core 1.17 公开 API）、OPPO（基线形态 + 官方 SDK 注入点） |
+| `VendorIslandExtensions.kt` | 三家内置实现：小米超级岛（extras）、Android 16 实时更新（直接调用 Core 1.17 公开 API；36.0 要 `colorized`、36.1 起不得带，见 `LiveUpdateRules`）、OPPO（基线形态 + 官方 SDK 注入点） |
 | `NotificationPermission.kt` | 系统通知权限与总开关状态、申请与跳设置（**通知板块也复用它**） |
+| `NotificationCapabilities.kt` | 系统通知五项能力（通知栏 / 锁屏 / 横幅 / 静默 / 灵动岛）的字段、探测与出路：只有通知栏是真权限，其余是渠道属性或系统开关，「申请」= 去对应的系统设置页；另带 App 偏好 `NotificationPolicy` 与探测用的三组渠道 `NotificationChannels`（判定规则是纯函数，可单测） |
 | `DownloadPaths.kt` | 落盘目录、文件名净化、`.part` 原子改名、sha256 校验（纯函数可单测） |
 | `DownloadActions.kt` | 安装 APK / 打开 / 分享 / 在文件管理器里显示（FileProvider + 逐级兜底） |
 | `DownloaderRuntime.kt` | 装配点与门面：`install` / `enqueue` / `cancel` / `retry` / `tasks` / `registerIslandExtension` |
@@ -380,6 +381,20 @@ DownloaderRuntime.install(
    Hook 载荷（`com.branchbase.download.*` 稳定 extras，给第三方模块读）、厂商「上岛」。
    厂商能力只作用于**这一条**通知，不另发一条（否则通知栏会出现两条重复的下载）。
    装配见 `DownloaderConfig.islandExtensions` / `DownloaderRuntime.registerIslandExtension`。
+8. **通知能力是五项，不是一个布尔** —— 通知栏（真权限）/ 锁屏、横幅、静默（渠道属性，建后只有用户能改）/
+   灵动岛（系统开关，Android 16 起是「实时更新」提升位）。探测只纳入**实测读得到、且值会跟着真实状态变**的读数：
+   公开 API、AOSP 隐藏但可读的全局锁屏键、ColorOS 按应用的横幅 / 锁屏 / 铃声 / 振动（`OplusAppSwitches`，
+   2026-12-18 一次性探测包实测）；其余读不到就是「未知」，不猜。出路只有通知栏能弹系统授权框，其余是跳到对应的系统设置页。
+   见 `NotificationCapabilities.kt`（设置页的五行与下载诊断日志读的是同一份）。
+9. **App 偏好与系统状态分开存**（2026-12-18 用户裁决）—— 锁屏 / 横幅 / 上岛 / 静默四个开关落 `notif_*` 四键
+   （`SettingsKeys` 唯一声明，运行时真源 `NotificationPrefsRuntime`），存的是**意愿**；
+   系统那边放不放行由第 8 条探测。锁屏、静默、上岛逐条通知生效（`setVisibility` / `setSilent` /
+   提升请求与厂商扩展）；横幅因为重要度归渠道，只能另起 HIGH 渠道按开关路由（下载完成提醒、更新提醒）。
+   渠道在启动时就建好（建渠道不发通知），用户在系统设置里一上来就能看到并调它们。
+10. **上岛的 `colorized` 按实测分叉，不看版本号** —— AOSP 36.0 要「请求了 colorized」才可被提升，
+   36.1 起带 `setRequestPromotedOngoing` 的通知不得请求它；而 ColorOS 16.1 报的是 36.0、行为却按 36.1 的规则
+   （真机实测：不带 `colorized` 可提升，带上反而不可）。所以 `GoogleLiveUpdateExtension` 现搭一条最小进度通知
+   问一次 `hasPromotableCharacteristics()`（`LiveUpdateRules`）。判反的后果是静默的：通知照常显示，只是不上岛。
 
 ### 灵动岛 / 实时活动（`上岛`）
 

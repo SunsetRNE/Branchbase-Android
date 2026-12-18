@@ -6,7 +6,9 @@
 -->
 <resources>
     <string name="downloader_channel_name">التنزيلات</string>
-    <string name="downloader_channel_desc">تقدم التنزيل وإشعارات الاكتمال</string>
+    <string name="downloader_channel_desc">تقدم التنزيل</string>
+    <string name="downloader_channel_done_name">إشعارات اكتمال التنزيل</string>
+    <string name="downloader_channel_done_desc">إشعار عند اكتمال التنزيل</string>
     <string name="downloader_error_bad_request">رُفض طلب التنزيل (HTTP 400)</string>
     <string name="downloader_error_unauthorized">انتهت صلاحية الجلسة، أعد تسجيل الدخول (HTTP 401)</string>
     <string name="downloader_error_forbidden">لا تملك صلاحية تنزيل هذا الملف (HTTP 403)</string>

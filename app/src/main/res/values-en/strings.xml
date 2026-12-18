@@ -1875,6 +1875,33 @@
     <string name="note_notifications_on">System notifications are on: download progress and completion alerts appear in the notification shade.</string>
     <string name="note_notifications_need_grant">Notification permission has not been granted yet. Once enabled, download progress and completion alerts appear in the notification shade (this does not affect downloading itself).</string>
     <string name="note_notifications_blocked">Notifications are turned off in the system (the permission may still be granted). Turn them back on in system settings.</string>
+    <!-- Five notification capabilities: row names (the island uses each vendor's own name),
+         status chips and the way out. -->
+    <string name="label_notification_shade">Notification shade</string>
+    <string name="label_notification_lockscreen">Lock screen notifications</string>
+    <string name="label_notification_banner">Banner notifications</string>
+    <string name="label_notification_silent">Silent notifications</string>
+    <string name="label_island_oppo">Fluid Cloud</string>
+    <string name="label_island_xiaomi">Super Island</string>
+    <string name="label_island_vivo">Atomic Island</string>
+    <string name="label_island_generic">Dynamic Island</string>
+    <string name="state_notifications_partial">Partly on</string>
+    <string name="state_notifications_unset">Follows system</string>
+    <string name="state_silent_on">Muted</string>
+    <string name="state_silent_off">Not muted</string>
+    <string name="state_silent_partial">Partly muted</string>
+    <string name="note_capability_blocked">"%1$s" is not on. Turn it on in system settings.</string>
+    <string name="note_capability_unsupported">"%1$s" is not supported on this system.</string>
+    <!-- Notification style: the four app switches (the wish) and the system-state chips. A switch
+         only says what the app will do; when the system blocks it the chip says so, and the way out
+         is in the five status rows above. -->
+    <string name="label_notification_prefs">Notification style</string>
+    <string name="label_notif_pref_lockscreen">Show on lock screen</string>
+    <string name="label_notif_pref_banner">Banner alerts</string>
+    <string name="label_notif_pref_island">Dynamic Island</string>
+    <string name="label_notif_pref_silent">Silent</string>
+    <string name="state_system_off">Off in system</string>
+    <string name="state_system_unsupported">Not supported</string>
 
     <!-- The three commit modes (`CommitMode.labelRes/titleRes/descRes`). All three used to be
          hardcoded Chinese constructor arguments, so only these rows stayed Chinese in English. -->
@@ -2429,6 +2456,8 @@
     <string name="update_notice_body">%1$s (version code %2$d) is ready to install</string>
     <string name="update_channel_updates_name">Update alerts</string>
     <string name="update_channel_updates_desc">Alerts when a new Beta version is available</string>
+    <string name="update_channel_updates_alert_name">Update banner alerts</string>
+    <string name="update_channel_updates_alert_desc">Banner alerts when a new Beta version is available</string>
     <string name="update_channel_events_name">Major events</string>
     <string name="update_channel_events_desc">Notifications about major Branchbase events</string>
     <string name="update_channel_events_urgent_name">Urgent events</string>

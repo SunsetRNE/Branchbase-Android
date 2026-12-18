@@ -6,7 +6,9 @@
 -->
 <resources>
     <string name="downloader_channel_name">下載</string>
-    <string name="downloader_channel_desc">下載進度與完成提醒</string>
+    <string name="downloader_channel_desc">下載進度</string>
+    <string name="downloader_channel_done_name">下載完成提醒</string>
+    <string name="downloader_channel_done_desc">下載完成時提醒</string>
     <string name="downloader_error_bad_request">下載請求被拒絕（HTTP 400）</string>
     <string name="downloader_error_unauthorized">登入狀態已失效，請重新登入（HTTP 401）</string>
     <string name="downloader_error_forbidden">沒有下載該檔案的權限（HTTP 403）</string>

@@ -31,6 +31,8 @@ data class DownloaderConfig(
      * （[DownloaderRuntime.registerIslandExtension]）。
      */
     val islandExtensions: List<DownloadIslandExtension> = emptyList(),
+    /** App 侧的通知偏好（锁屏 / 横幅 / 上岛 / 静默）；不传 = 全默认。 */
+    val notificationPolicy: () -> NotificationPolicy = { NotificationPolicy() },
     /** 中文通知诊断，由 App 接入现有日志；不得影响下载。 */
     val notificationLog: (String) -> Unit = {},
 )
@@ -70,6 +72,18 @@ object DownloaderRuntime {
         appContext = context.applicationContext
         // 装配「上岛」扩展：同一进程内 install 只应发生一次，用配置清单整体覆盖注册表
         DownloadIslandExtensions.replaceAll(config.islandExtensions)
+    }
+
+    /**
+     * 提前建好下载的两条通知渠道（进度 / 完成提醒）。
+     *
+     * 建渠道不会发任何通知，但建完用户在系统设置里就能看到并调这两条渠道，
+     * 设置页探测「横幅 / 静默」也才有读数 —— 不然要等第一次下载才「读得到」。
+     */
+    fun ensureNotificationChannels(context: Context) {
+        runCatching {
+            DownloadNotifications(context, config.smallIconRes, config.notificationPolicy).ensureChannel()
+        }
     }
 
     /**

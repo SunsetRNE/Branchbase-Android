@@ -6,7 +6,9 @@
 -->
 <resources>
     <string name="downloader_channel_name">ダウンロード</string>
-    <string name="downloader_channel_desc">ダウンロードの進捗と完了通知</string>
+    <string name="downloader_channel_desc">ダウンロードの進捗</string>
+    <string name="downloader_channel_done_name">ダウンロード完了通知</string>
+    <string name="downloader_channel_done_desc">ダウンロードが完了したときに通知します</string>
     <string name="downloader_error_bad_request">ダウンロード要求が拒否されました（HTTP 400）</string>
     <string name="downloader_error_unauthorized">ログインの有効期限が切れました。再度ログインしてください（HTTP 401）</string>
     <string name="downloader_error_forbidden">このファイルをダウンロードする権限がありません（HTTP 403）</string>

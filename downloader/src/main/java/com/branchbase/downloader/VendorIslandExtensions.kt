@@ -1,5 +1,6 @@
 package com.branchbase.downloader
 
+import android.app.Notification
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
@@ -94,13 +95,58 @@ class GoogleLiveUpdateExtension(
             .setRequestPromotedOngoing(true)
             .setShortCriticalText(state.percent?.let { "$it%" } ?: "下载中")
             .setOngoing(true)
-            .setColorized(true)
+        if (prefersColorized(context)) builder.setColorized(true)
+    }
+
+    @Volatile
+    private var cachedColorize: Boolean? = null
+
+    /** 这台机器上提升「实时更新」要不要带 colorized（实测一次就缓存）。 */
+    private fun prefersColorized(context: Context): Boolean =
+        cachedColorize ?: LiveUpdateRules.colorize { colorized ->
+            // 探测搭不起来（极少见）就按「不带 colorized」这条较新的规则走
+            runCatching { promotable(context, colorized) }.getOrDefault(true)
+        }.also { cachedColorize = it }
+
+    /**
+     * 现搭一条最小的进度通知，只问系统「这样能不能被提升」—— 不发出去。
+     *
+     * **实测而不是看版本号**：AOSP 36.0 要「请求了 colorized」才可提升，36.1 起带 `setRequestPromotedOngoing`
+     * 的通知**不得**请求 colorized；而本机的 ColorOS 16.1 报的是 36.0，行为却按 36.1 的规则 ——
+     * 看版本号会判反，判反的结果是静默的：通知照常显示，只是不上岛。
+     */
+    private fun promotable(context: Context, colorized: Boolean): Boolean {
+        val builder = Notification.Builder(context, DownloadNotifications.CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(" ")
+            .setOngoing(true)
+            .setStyle(Notification.ProgressStyle().setProgress(0))
+        builder.addExtras(Bundle().apply { putBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+        if (colorized) builder.setColorized(true)
+        return builder.build().hasPromotableCharacteristics()
     }
 
     internal companion object {
         internal const val ID = "google.live_update"
         private const val API_36 = 36
     }
+}
+
+/**
+ * 「实时更新」要不要请求 `colorized` —— 两个小版本的规则相反，交给实测。
+ *
+ * - AOSP 36.0：通知要**请求了 colorized**（且样式是进度 / 通话 / 大文本 / 无）才可被提升；
+ * - 36.1 起：带 `setRequestPromotedOngoing` 的通知**不得**请求 colorized。
+ *
+ * 厂商会在报出来的版本号上撒谎（本机就是），所以规则只问一件事：不带 colorized 时能不能提升。
+ */
+internal object LiveUpdateRules {
+
+    /**
+     * @param promotable 现搭一条最小进度通知，问系统「带 / 不带 colorized 时可不可被提升」
+     * @return true = 要加 colorized（只有带上才可提升时）
+     */
+    fun colorize(promotable: (colorized: Boolean) -> Boolean): Boolean = !promotable(false)
 }
 
 // ───────────────────────── 小米：超级岛 / 焦点通知 ─────────────────────────

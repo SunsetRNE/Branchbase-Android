@@ -6,7 +6,9 @@
 -->
 <resources>
     <string name="downloader_channel_name">Unduhan</string>
-    <string name="downloader_channel_desc">Progres unduhan dan pemberitahuan selesai</string>
+    <string name="downloader_channel_desc">Progres unduhan</string>
+    <string name="downloader_channel_done_name">Pemberitahuan unduhan selesai</string>
+    <string name="downloader_channel_done_desc">Pemberitahuan saat unduhan selesai</string>
     <string name="downloader_error_bad_request">Permintaan unduhan ditolak (HTTP 400)</string>
     <string name="downloader_error_unauthorized">Sesi masuk telah kedaluwarsa, masuk kembali (HTTP 401)</string>
     <string name="downloader_error_forbidden">Anda tidak punya izin mengunduh file ini (HTTP 403)</string>

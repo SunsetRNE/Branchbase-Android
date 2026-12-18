@@ -136,6 +136,21 @@ object SettingsKeys {
      */
     const val NOTIF_DISCARDED = "notif_discarded"
 
+    // ── 通知偏好（2026-12-18 用户裁决）：系统通知五项能力里，App 自己能定的四个 ──
+    // 落盘的是**意愿**；系统那边放不放行由 `NotificationCapabilities` 探测，两者都要看。
+
+    /** 锁屏显示通知（逐条通知 `setVisibility`）；缺键 = 开。 */
+    const val NOTIF_LOCKSCREEN = "notif_lockscreen"
+
+    /** 横幅提醒：下载完成 / 更新提醒走 HIGH 渠道；缺键 = 开。 */
+    const val NOTIF_BANNER = "notif_banner"
+
+    /** 上岛：请求 Android 16 实时更新提升并挂厂商扩展；缺键 = 开。 */
+    const val NOTIF_ISLAND = "notif_island"
+
+    /** 静默：提醒类通知不响不震、不弹横幅；缺键 = 关。 */
+    const val NOTIF_SILENT = "notif_silent"
+
     /** 是否启用主界面的悬浮玻璃导航栏；缺失时保持传统底部导航栏。 */
     const val GLASS_NAVIGATION = "glass_navigation"
 
@@ -498,4 +513,101 @@ fun setUpdateInstallMethod(context: Context, method: com.branchbase.core.update.
 /** 写入定时检查间隔。 */
 fun setUpdateCheckInterval(context: Context, interval: com.branchbase.core.update.UpdateInterval) {
     SettingsKeys.prefs(context).edit().putString(SettingsKeys.UPDATE_CHECK_INTERVAL, interval.name).apply()
+}
+
+// ── 通知偏好（2026-12-18 用户裁决）────────────────────────────────────────────
+
+/** 锁屏显示通知；缺键 = 开。 */
+fun notifLockscreen(context: Context): Boolean =
+    SettingsKeys.prefs(context).getBoolean(SettingsKeys.NOTIF_LOCKSCREEN, true)
+
+/** 写入锁屏显示（调用方紧接着要同步 [NotificationPrefsRuntime.setLockscreen]）。 */
+fun setNotifLockscreen(context: Context, enabled: Boolean) {
+    SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.NOTIF_LOCKSCREEN, enabled).apply()
+}
+
+/** 横幅提醒（下载完成 / 更新提醒走 HIGH 渠道）；缺键 = 开。 */
+fun notifBanner(context: Context): Boolean =
+    SettingsKeys.prefs(context).getBoolean(SettingsKeys.NOTIF_BANNER, true)
+
+/** 写入横幅提醒（调用方紧接着要同步 [NotificationPrefsRuntime.setBanner]）。 */
+fun setNotifBanner(context: Context, enabled: Boolean) {
+    SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.NOTIF_BANNER, enabled).apply()
+}
+
+/** 上岛；缺键 = 开。 */
+fun notifIsland(context: Context): Boolean =
+    SettingsKeys.prefs(context).getBoolean(SettingsKeys.NOTIF_ISLAND, true)
+
+/** 写入上岛（调用方紧接着要同步 [NotificationPrefsRuntime.setIsland]）。 */
+fun setNotifIsland(context: Context, enabled: Boolean) {
+    SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.NOTIF_ISLAND, enabled).apply()
+}
+
+/** 静默；缺键 = 关。 */
+fun notifSilent(context: Context): Boolean =
+    SettingsKeys.prefs(context).getBoolean(SettingsKeys.NOTIF_SILENT, false)
+
+/** 写入静默（调用方紧接着要同步 [NotificationPrefsRuntime.setSilent]）。 */
+fun setNotifSilent(context: Context, enabled: Boolean) {
+    SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.NOTIF_SILENT, enabled).apply()
+}
+
+/**
+ * 四个通知偏好的**运行时单一真源**（与 [UpdateInstallRuntime] 同一个模式）。
+ *
+ * 读它的有三处：设置页的四个开关、`:downloader` 的下载通知（经 `DownloaderConfig.notificationPolicy` 注入）、
+ * `:app` 的更新 / 事件通知。各自 `remember` 一份的话，在设置里改了，通知那头要等下一次重读才生效 ——
+ * 而通知是在后台发的，可能根本没有「下一次」。
+ *
+ * **不要在组合期直接读盘**（`SharedPreferences` 首次加载会读盘）：设置页 `collectAsState()` 读这里的流。
+ */
+object NotificationPrefsRuntime {
+    private val _lockscreen = MutableStateFlow(true)
+    val lockscreen: StateFlow<Boolean> = _lockscreen.asStateFlow()
+
+    private val _banner = MutableStateFlow(true)
+    val banner: StateFlow<Boolean> = _banner.asStateFlow()
+
+    private val _island = MutableStateFlow(true)
+    val island: StateFlow<Boolean> = _island.asStateFlow()
+
+    private val _silent = MutableStateFlow(false)
+    val silent: StateFlow<Boolean> = _silent.asStateFlow()
+
+    fun init(context: Context) {
+        _lockscreen.value = notifLockscreen(context)
+        _banner.value = notifBanner(context)
+        _island.value = notifIsland(context)
+        _silent.value = notifSilent(context)
+    }
+
+    fun setLockscreen(context: Context, enabled: Boolean) {
+        setNotifLockscreen(context, enabled)
+        _lockscreen.value = enabled
+    }
+
+    fun setBanner(context: Context, enabled: Boolean) {
+        setNotifBanner(context, enabled)
+        _banner.value = enabled
+    }
+
+    fun setIsland(context: Context, enabled: Boolean) {
+        setNotifIsland(context, enabled)
+        _island.value = enabled
+    }
+
+    fun setSilent(context: Context, enabled: Boolean) {
+        setNotifSilent(context, enabled)
+        _silent.value = enabled
+    }
+
+    /** 给 `:downloader` 的快照（每次建通知读一次；没 `init` 过就是默认值，与缺键时一致）。 */
+    fun policy(): com.branchbase.downloader.NotificationPolicy =
+        com.branchbase.downloader.NotificationPolicy(
+            lockscreen = _lockscreen.value,
+            banner = _banner.value,
+            island = _island.value,
+            silent = _silent.value,
+        )
 }

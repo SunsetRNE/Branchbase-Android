@@ -270,7 +270,8 @@ fun decide(feed: UpdateFeed?, local: UpdateLocal, nowMs: Long, manual: Boolean =
 
 ### 5.3 系统通知
 
-- 三条 channel：`branchbase_updates`（更新）、`branchbase_events`（普通重大事件，DEFAULT）、`branchbase_events_urgent`（紧急事件，HIGH，横幅弹出）。
+- 四条 channel：`branchbase_updates`（更新，DEFAULT）、`branchbase_updates_alert`（更新横幅提醒，HIGH）、`branchbase_events`（普通重大事件，DEFAULT）、`branchbase_events_urgent`（紧急事件，HIGH，横幅弹出）。
+- **App 偏好落在通知上**（2026-12-18 用户裁决，字段见 `SettingsKeys` 的 `notif_*` 四键）：横幅开 → 测试版更新走 `branchbase_updates_alert`，关 → 走 `branchbase_updates`；锁屏与静默逐条通知生效（`setVisibility` / `setSilent`），测试版更新与两类事件都跟着走。静默开着时即使渠道是 HIGH 也不响不震不弹（`setSilent` 的官方语义是「不管渠道的重要度、声音、振动」）。
 - **重要度跟着事件的 `level` 走**（D13）：`level = critical` → `branchbase_events_urgent`；其余 → `branchbase_events`。紧急事件另起一条渠道而不是把老渠道抬上去 —— 渠道的重要度只在首次创建时定下，之后重建同名渠道改不了（系统只接受用户自己改），已装的包要立刻生效只能换 id。API 26 以下没有渠道，紧急事件用单条通知的 `PRIORITY_HIGH` 兜底。
 - 测试版更新：标题「测试版有新版本」，点开进 App。
 - 事件：标题 = `title.<语言>`，正文 = `body.<语言>`；点开进 App 看详情，有 `url` 再给「了解更多」。

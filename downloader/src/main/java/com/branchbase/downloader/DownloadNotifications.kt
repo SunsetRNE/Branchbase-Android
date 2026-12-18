@@ -27,10 +27,19 @@ import com.branchbase.downloader.R
  *
  * 之所以不另发一条「岛通知」：用户会在通知栏里看到两条重复的下载。厂商能力要么作用在
  * 同一条通知上，要么由扩展自己维护独立卡片（那就由扩展在 [DownloadIslandExtension.onFinished] 里收尾）。
+ *
+ * ## App 偏好（[NotificationPolicy]）落在哪
+ *
+ * - 锁屏：逐条通知 `setVisibility`（[NotificationPolicy.lockscreen]）；
+ * - 横幅：完成 / 失败通知改走 HIGH 的 [CHANNEL_DONE_ID]（[NotificationPolicy.banner]）——
+ *   重要度归渠道、App 改不了已建渠道，所以是「另起一条渠道」而不是抬老渠道；
+ * - 静默：逐条通知 `setSilent`（[NotificationPolicy.silent]）；进度通知本来就静默，不受它管；
+ * - 上岛：关掉就不挂任何「上岛」扩展（[NotificationPolicy.island]），收尾信号照发（清掉之前留下的卡片）。
  */
 internal class DownloadNotifications(
     private val context: Context,
     private val smallIconRes: Int,
+    private val policy: () -> NotificationPolicy,
 ) {
 
     /**
@@ -42,11 +51,14 @@ internal class DownloadNotifications(
      *
      * 渠道 ID 不变时重建是幂等的，而且是更新名称/描述的**唯一**途径 ——
      * 重要度、声音等用户可见的开关属于用户，系统会保留用户的选择，重建不会覆盖。
+     *
+     * 两条渠道：进度（LOW，常驻、不响）与完成提醒（HIGH，横幅开时用）。重要度建后只有用户能改，
+     * 所以两条一开始就都建好，用户在系统设置里看到的就是完整的两个开关。
      */
     fun ensureChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val channel = NotificationChannel(
+        val progress = NotificationChannel(
             CHANNEL_ID,
             context.getString(R.string.downloader_channel_name),
             NotificationManager.IMPORTANCE_LOW,
@@ -55,7 +67,14 @@ internal class DownloadNotifications(
             setShowBadge(false)
             enableVibration(false)
         }
-        manager.createNotificationChannel(channel)
+        manager.createNotificationChannel(progress)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_DONE_ID,
+                context.getString(R.string.downloader_channel_done_name),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { description = context.getString(R.string.downloader_channel_done_desc) },
+        )
     }
 
     /** 前台服务的进度通知（id 固定，整条替换）。 */
@@ -66,13 +85,15 @@ internal class DownloadNotifications(
             downloadedBytes = maxOf(downloaded, task.downloadedBytes),
             totalBytes = maxOf(total, task.totalBytes, downloaded),
         )
+        val prefs = policy()
         val builder = builder(state.title, state.progressText)
             .setProgress(100, state.percent ?: 0, state.indeterminate)
             .setOngoing(true)
             .setSilent(true)
+            .setVisibility(visibility(prefs.lockscreen))
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
         DownloadNotificationHook.apply(builder, state, ongoing = true)
-        DownloadIslandExtensions.decorate(context, builder, state)
+        if (prefs.island) DownloadIslandExtensions.decorate(context, builder, state)
         return builder.build()
     }
 
@@ -92,15 +113,22 @@ internal class DownloadNotifications(
                 context.getString(R.string.downloader_failed_with_reason, task.failure.resolve(context))
             else -> context.getString(R.string.downloader_failed)
         }
-        val builder = builder(task.request.title, text)
+        val prefs = policy()
+        val builder = builder(
+            task.request.title,
+            text,
+            channelId = if (prefs.banner) CHANNEL_DONE_ID else CHANNEL_ID,
+        )
             .setOngoing(false)
             .setAutoCancel(true)
+            .setSilent(prefs.silent)
+            .setVisibility(visibility(prefs.lockscreen))
             .setCategory(NotificationCompat.CATEGORY_STATUS)
         DownloadNotificationHook.apply(builder, state, ongoing = false)
         runCatching {
             context.getSystemService(NotificationManager::class.java)?.notify(finishedId(task.id), builder.build())
         }
-        // 进度通知到此为止；厂商侧若维护了独立卡片，趁结束信号收掉
+        // 进度通知到此为止；厂商侧若维护了独立卡片，趁结束信号收掉（开关中途被关也要收）
         DownloadIslandExtensions.finished(context, state, ok)
     }
 
@@ -111,14 +139,18 @@ internal class DownloadNotifications(
         DownloadIslandExtensions.removed(context, id)
     }
 
-    private fun builder(title: String, text: String): NotificationCompat.Builder =
-        NotificationCompat.Builder(context, CHANNEL_ID)
+    private fun builder(title: String, text: String, channelId: String = CHANNEL_ID): NotificationCompat.Builder =
+        NotificationCompat.Builder(context, channelId)
             .setSmallIcon(smallIconRes)
             .setContentTitle(title)
             .setContentText(text)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(launchIntent())
+
+    /** 锁屏可见性：开 = 锁屏上显示内容；关 = 锁屏上不显示（通知栏里照常）。 */
+    private fun visibility(lockscreen: Boolean): Int =
+        if (lockscreen) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_SECRET
 
     /**
      * 点通知回应用。
@@ -140,6 +172,9 @@ internal class DownloadNotifications(
 
     internal companion object {
         internal const val CHANNEL_ID = "branchbase_downloads"
+
+        /** 「下载完成提醒」渠道（HIGH）：横幅开时完成 / 失败通知走它。 */
+        internal const val CHANNEL_DONE_ID = "branchbase_downloads_done"
 
         /** 前台服务通知 id（固定，进程内只有一条）。 */
         internal const val FOREGROUND_ID = 0x0D01
