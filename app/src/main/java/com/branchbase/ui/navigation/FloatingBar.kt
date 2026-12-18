@@ -111,11 +111,18 @@ object FloatingBarSpec {
 fun FloatingBar(
     items: List<GlassBarItem>,
     modifier: Modifier = Modifier,
+    /** 单格上限；null = 用引擎的档位值。传了它图标就按基准尺寸画，只有屏幕窄到格宽低于上限才压。 */
+    maxCellWidth: Dp? = null,
 ) {
     val dark = LocalIsDarkTheme.current
     val navPlan = LocalLayoutPlan.current.nav
     val cellCount = items.size.coerceAtLeast(1)
-    val metrics = AdaptiveLayoutPolicy.metrics(navPlan, cellCount)
+    val metrics = AdaptiveLayoutPolicy.metrics(
+        navPlan,
+        cellCount,
+        maxCellWidth = maxCellWidth ?: navPlan.maxCellWidth,
+        idealCellWidth = maxCellWidth ?: navPlan.idealCellWidth,
+    )
 
     // -1 = 一个都不选中（见 [selectedBarSlot]）；滑块位置另算，不在这里 coerce。
     val selectedSlot = selectedBarSlot(items)

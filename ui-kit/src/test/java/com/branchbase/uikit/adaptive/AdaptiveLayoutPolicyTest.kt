@@ -41,6 +41,27 @@ class AdaptiveLayoutPolicyTest {
     }
 
     @Test
+    fun `更紧的单格上限只收窄那一条栏_图标保持基准尺寸`() {
+        val plan = AdaptiveLayoutPolicy.plan(window(360))
+        // 仓库页底栏：单格 72 → 56dp，整条栏 366 → 286dp；上限与压缩基准一起传，图标不跟着缩
+        val repo = AdaptiveLayoutPolicy.metrics(plan.nav, itemCount = 5, maxCellWidth = 56.dp, idealCellWidth = 56.dp)
+        assertEquals(286f, repo.barWidth.value, 0.01f)
+        assertEquals(56f, repo.cellWidth.value, 0.01f)
+        assertEquals(1.0f, repo.compression, 0.01f)
+        assertEquals(22f, repo.iconSize.value, 0.01f)
+        // 只传上限、不传基准：图标跟着格宽缩到下限 18dp（引擎默认的口径）
+        val squeezed = AdaptiveLayoutPolicy.metrics(plan.nav, itemCount = 5, maxCellWidth = 56.dp)
+        assertEquals(18f, squeezed.iconSize.value, 0.01f)
+        // 屏幕窄到格宽低于上限（300dp 屏：可用 270 / 5 = 54dp）才压图标
+        val narrow = AdaptiveLayoutPolicy.plan(window(300))
+        val tight = AdaptiveLayoutPolicy.metrics(narrow.nav, itemCount = 5, maxCellWidth = 56.dp, idealCellWidth = 56.dp)
+        assertEquals(54f, tight.cellWidth.value, 0.01f)
+        assertTrue(tight.iconSize < 22.dp)
+        // 主界面 / 个人页不传，仍按引擎的档位值
+        assertEquals(150f, AdaptiveLayoutPolicy.metrics(plan.nav, itemCount = 2).barWidth.value, 0.01f)
+    }
+
+    @Test
     fun `tablet caps bar width and keeps cells from stretching`() {
         val plan = AdaptiveLayoutPolicy.plan(window(1280))
         val twoTabs = AdaptiveLayoutPolicy.metrics(plan.nav, itemCount = 2)

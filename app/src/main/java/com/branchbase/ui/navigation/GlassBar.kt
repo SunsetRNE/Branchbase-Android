@@ -173,6 +173,8 @@ private val LocalGlassTabScale = staticCompositionLocalOf<() -> Float> { { 1f } 
 fun GlassBar(
     items: List<GlassBarItem>,
     modifier: Modifier = Modifier,
+    /** 单格上限；null = 用引擎的档位值。传了它图标就按基准尺寸画，只有屏幕窄到格宽低于上限才压。 */
+    maxCellWidth: Dp? = null,
 ) {
     val dark = LocalIsDarkTheme.current
     val containerColor = Primer.BackgroundSecondary.copy(alpha = GlassBackdrop.ContainerColorAlpha)
@@ -191,7 +193,12 @@ fun GlassBar(
     // 栏宽/格宽/压缩比由布局判定引擎给出：平板上栏封顶后居中，槽位少时栏自然收窄，
     // 不再用“可用宽 / 槽位数”把每个图标摊到 600dp 的格子里。
     val navPlan = LocalLayoutPlan.current.nav
-    val metrics = AdaptiveLayoutPolicy.metrics(navPlan, cellCount)
+    val metrics = AdaptiveLayoutPolicy.metrics(
+        navPlan,
+        cellCount,
+        maxCellWidth = maxCellWidth ?: navPlan.maxCellWidth,
+        idealCellWidth = maxCellWidth ?: navPlan.idealCellWidth,
+    )
 
     // -1 = 一个都不选中（见 [selectedBarSlot]）。滑块位置另算，不在这里 coerce。
     val selectedSlot = selectedBarSlot(items)

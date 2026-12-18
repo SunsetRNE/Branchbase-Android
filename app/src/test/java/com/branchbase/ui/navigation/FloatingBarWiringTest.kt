@@ -104,7 +104,8 @@ class FloatingBarWiringTest {
         val bar = code(barPath)
         assertTrue(
             "栏宽 / 格宽 / 图标尺寸必须来自 AdaptiveLayoutPolicy.metrics（与玻璃栏同一个引擎）",
-            bar.contains("AdaptiveLayoutPolicy.metrics(navPlan, cellCount)"),
+            bar.contains("AdaptiveLayoutPolicy.metrics(") &&
+                bar.contains("maxCellWidth = maxCellWidth ?: navPlan.maxCellWidth"),
         )
         assertTrue(
             "槽位数就是导航项数（末尾的手柄已随「更多」面板移除）",
@@ -136,6 +137,12 @@ class FloatingBarWiringTest {
                 code(path).contains("FloatingBar("),
             )
         }
+
+        assertTrue(
+            "仓库页底栏要传 56dp 的单格上限（两种材质都传），否则压缩间距只对实心栏生效",
+            code(repoPath).contains("FloatingBar(items = items, maxCellWidth = RepoBarCellWidth)") &&
+                code(repoPath).contains("GlassBar(items = items, maxCellWidth = RepoBarCellWidth)"),
+        )
 
         val shell = code(shellPath)
         assertFalse(

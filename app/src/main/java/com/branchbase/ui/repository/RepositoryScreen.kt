@@ -2229,13 +2229,19 @@ private val bottomTabs = listOf(
 private val moreSubPages = setOf(RepoPage.PullRequests, RepoPage.Commits, RepoPage.Settings)
 
 /**
+ * 仓库页底栏的单格上限：引擎的手机档是 72dp（5 格整条栏 366dp），这里收到 56dp（286dp）。
+ * 只动仓库页这一条，主界面与个人页不传这个值。
+ */
+private val RepoBarCellWidth = 56.dp
+
+/**
  * 仓库页的底部导航：5 个 Tab（691 起；第五格「更多」此前是 ⋮ 手柄弹出的面板）。
  *
  * 两种材质共用同一份槽位，只在最后一步分叉：
  * - `glass = true`（设置 → 外观开了「悬浮玻璃导航栏」）：[GlassBar] —— 液态玻璃 + 折射滑块；
  * - `glass = false`（默认）：[FloatingBar] —— 实心悬浮胶囊 + 凸起滑块包裹选中项。
  *
- * 栏宽 / 格宽 / 图标尺寸由布局判定引擎给。
+ * 栏宽 / 格宽 / 图标尺寸由布局判定引擎给，单格上限由 [RepoBarCellWidth] 收窄（692）。
  *
  * 有一处是本页特有的：**页面落在「更多」的子页（PR / 提交 / 设置）时，第五格仍然选中** ——
  * 它们是从「更多」进去的，底栏要留着「我在这条线上」的锚点。
@@ -2256,9 +2262,9 @@ private fun RepoBar(
     }
 
     if (glass) {
-        GlassBar(items = items)
+        GlassBar(items = items, maxCellWidth = RepoBarCellWidth)
     } else {
-        FloatingBar(items = items)
+        FloatingBar(items = items, maxCellWidth = RepoBarCellWidth)
     }
 }
 

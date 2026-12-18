@@ -1,5 +1,6 @@
 package com.branchbase.uikit.adaptive
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -102,15 +103,23 @@ object AdaptiveLayoutPolicy {
      * 底栏统一为「只留图标」（2026-11-25 决策）之后，这里不再有标签显隐这一维：
      * 槽位只需要一个能放下图标、又能被拇指点到的宽度。
      *
-     * @param itemCount 槽位数（导航项 + 可选尾部手柄；手柄也占一格）
+     * @param itemCount 槽位数
+     * @param maxCellWidth 单格上限；默认取 [NavPlan.maxCellWidth]。某条栏要更紧时传（仓库页 56dp）。
+     * @param idealCellWidth 图标压缩的基准格宽；默认取 [NavPlan.idealCellWidth]。要让「格宽落在上限上时
+     *   图标保持基准尺寸」就把两个值传成一样 —— 只传上限的话，图标会跟着格宽一起缩。
      */
-    fun metrics(nav: NavPlan, itemCount: Int): NavMetrics {
+    fun metrics(
+        nav: NavPlan,
+        itemCount: Int,
+        maxCellWidth: Dp = nav.maxCellWidth,
+        idealCellWidth: Dp = nav.idealCellWidth,
+    ): NavMetrics {
         val count = itemCount.coerceAtLeast(1)
         val availableDp = (nav.maxWidth.value - nav.containerPadding.value * 2).coerceAtLeast(0f)
-        val cellDp = (availableDp / count).coerceAtMost(nav.maxCellWidth.value)
+        val cellDp = (availableDp / count).coerceAtMost(maxCellWidth.value)
         val barWidthDp = (cellDp * count + nav.containerPadding.value * 2)
             .coerceAtMost(nav.maxWidth.value)
-        val compression = (cellDp / nav.idealCellWidth.value).coerceIn(0.60f, 1.25f)
+        val compression = (cellDp / idealCellWidth.value).coerceIn(0.60f, 1.25f)
         return NavMetrics(
             barWidth = barWidthDp.dp,
             cellWidth = cellDp.dp,
