@@ -108,7 +108,7 @@ class CodeFolderBackTest {
     }
 
     @Test
-    fun `顶栏不加卡片但有一层底_内容从它底下穿过被盖住`() {
+    fun `顶栏是空的一块透明留白_内容从它底下穿过`() {
         val page = source("src/main/java/com/branchbase/ui/repository/RepositoryCodePage.kt")
         val list = source("src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt")
         assertTrue("页面给内容一块顶栏高度", page.contains("topBarHeight = CodeTopBarHeight,"))
@@ -127,16 +127,6 @@ class CodeFolderBackTest {
         assertTrue(
             "路径条跟着列表的滚动量走",
             list.contains("pathBarScrolledPx(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, pathBarHeightPx)"),
-        )
-        // 683：全透明的空顶栏「没封顶」，加一层比页面略深的底，画在内容之后
-        assertTrue("顶栏有一层底", page.contains(".background(Primer.Gray100),"))
-        assertTrue(
-            "底画在内容之后（盖住滚上来的路径条与列表）",
-            page.indexOf(".background(Primer.Gray100),") > page.indexOf("RepositoryCodeContent("),
-        )
-        assertTrue(
-            "底从状态栏那一截开始（顶栏与状态栏是同一块）",
-            page.contains("WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + CodeTopBarHeight"),
         )
     }
 
