@@ -218,7 +218,10 @@ class LocalEntryCreateTest {
         )
         assertTrue("图标 28dp", body.contains("Modifier.size(28.dp)"))
         assertTrue("不占布局位置（由调用方给落点）", body.contains("modifier: Modifier = Modifier,"))
-        assertTrue("落在右下角", page.contains("Modifier\n                .align(Alignment.BottomEnd)"))
+        assertTrue(
+            "落在右下角",
+            Regex("""modifier = Modifier\s+\.align\(Alignment\.BottomEnd\)""").containsMatchIn(page),
+        )
         assertTrue(
             "离底部有一段距离",
             page.contains(".padding(end = CodeCreateFabEndInset, bottom = CodeCreateFabBottomInset),") &&
