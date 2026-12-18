@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）；文件列表入口挪到概览页（versionCode 680）；文件列表页加一块透明空顶栏（versionCode 681）；「新建」悬浮球挪到右下角并放大（versionCode 682）；文件列表页的空顶栏加一层底（versionCode 683）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）；文件列表入口挪到概览页（versionCode 680）；文件列表页加一块透明空顶栏（versionCode 681）；「新建」悬浮球挪到右下角并放大（versionCode 682）；回退 683（空顶栏的底）（versionCode 684）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -624,14 +624,12 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1857 条 0 失败 1 skipped；`:feature-browse:testDebugUnitTest` 182 条 0 失败；`:ui-kit:testDebugUnitTest` 117 条 0 失败。
    未做：真机验收；底色用户说是「暂定」。
 
-㊳ **文件列表页的空顶栏加一层底**（2026-12-19，versionCode 683，用户裁决「被框选的部分没封顶，感觉很怪」；四个方案里选了「空顶栏加一层底」）：
-   `versionCode` 682 → 683。
-   为什么：681 的空顶栏是全透明的 —— 顶栏那一截没有任何东西收住顶部，路径条与列表滚起来一路顶到状态栏。用户真机看 682 的包后框着头部那块（顶栏空白 + 路径条）说「没封顶，感觉很怪」。
-   改了什么：顶栏那一截（状态栏 + 48dp 那一行）铺一层 `Primer.Gray100`（浅 `#F7F7F9` / 深 `#161B22`，比页面底略深一档），画在内容之后 ——
-   路径条与列表照旧从它底下穿过，但会被它盖住，顶部有收口。不带手势：手指落在这一截照样能滚下面的列表。仍然不加卡片、不带返回卡。
-   钉子：`CodeFolderBackTest` 的顶栏那条改成钉「不加卡片但有一层底、底画在内容之后」；`LocalEntryCreateTest` 的落点断言改成不挑缩进。
+㊴ **回退 683（空顶栏的底）**（2026-12-19，versionCode 684，用户裁决「这个版本因为视觉色差问题感觉很丑（感觉得回退一个提交）」）：
+   `versionCode` 683 → 684。
+   为什么：683 给空顶栏铺的那层 `Primer.Gray100` 与页面底有色差，用户真机看 683 的包后说「很丑」，裁决回退这一单。
+   改了什么：`git revert` 683 —— 顶栏那一截回到全透明（681 的样子），版本记录与钉子一并回到 682 的状态。
    验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1857 条 0 失败 1 skipped。
-   未做：真机验收。
+   未做：真机验收。顶栏怎么收口，用户给了方向（从「文件检索 / 文件即路径」上改，让它特立独行），下一单做。
 
 ### 2.3.0
 
@@ -4835,9 +4833,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：683 → 424）
+## 三、`versionCode` 流水（当前：684 → 424）
 
-- **683**：**文件列表页的空顶栏加一层底** —— 681 的空顶栏全透明，顶部没有收口（用户：「被框选的部分没封顶，感觉很怪」）；顶栏那一截（状态栏 + 48dp）铺一层 `Primer.Gray100`，画在内容之后，路径条与列表从它底下穿过时被盖住。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊳。
+- **684**：**回退 683（空顶栏的底）** —— 683 铺的那层 `Primer.Gray100` 与页面底有色差（用户：「这个版本因为视觉色差问题感觉很丑」）；`git revert` 683，顶栏那一截回到全透明。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊴。
 - **682**：**「新建」悬浮球挪到右下角并放大** —— 679 的悬浮球只在本地有克隆时出现，用户切到「网页单个提交」也看不到；挪到右下角（离底边 72dp，适配单手）、64dp 大圆、底色取用户截图（色板新角色 `Primer.FabSurface`，浅 `#DDE5FC` / 深 `#232C4B`）；任何提交模式都画，没有本地克隆时只建文件（交给文件页走网页提交）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊲。
 - **681**：**文件列表页加一块透明空顶栏** —— 679 之后路径条直接顶在状态栏下面、整页同一种卡面平铺（用户：「纯到顶的平铺确实不好看」）；顶部留 48dp 不画卡片的透明留白，路径条与列表从它底下穿过（路径条用 offset 跟着列表滚动量走，不进 LazyColumn 的 item）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊱。
 - **680**：**文件列表入口挪到概览页** —— 679 把文件列表拆成独立页面后入口还留在底栏（`</>`）；概览页在星标 / 复刻 / 关注下面、「自述文件」上面加一整行入口（`FilesEntryRow`），底栏撤掉代码格剩 4 项 + ⋮；新文案键 `label_file_list`（10 份语言，非中英文为机器草稿）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉟。
