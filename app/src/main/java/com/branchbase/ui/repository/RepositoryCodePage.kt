@@ -15,11 +15,14 @@ import com.branchbase.ui.navigation.LocalPredictiveBackPreview
 import com.branchbase.ui.navigation.TieredPredictiveBackHandler
 
 /**
- * 空顶栏的高度（681）：与其它页的顶栏同一占高（32dp 小卡那一行 + 上下各 8dp 外距），**不画任何卡片**。
+ * 空顶栏的高度：**24dp**（689 用户按真机截图微调），**不画任何卡片**。
+ *
+ * 681 起是 48dp（与其它页的顶栏同一占高：32dp 小卡那一行 + 上下各 8dp 外距）。689 的截图里
+ * 路径条离状态栏太远、顶上太空，用户给的期望图里它高出 24.75dp（99px @ 4x），取整成 24dp。
  *
  * 它是透明的：路径条与列表都从它底下穿过。
  */
-internal val CodeTopBarHeight = 48.dp
+internal val CodeTopBarHeight = 24.dp
 
 /**
  * 文件列表页（679 起独立成页）：路径条 + 目录 / 文件行，右下角一枚「新建」悬浮球。

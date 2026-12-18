@@ -113,8 +113,8 @@ class CodeFolderBackTest {
         val list = source("src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt")
         assertTrue("页面给内容一块顶栏高度", page.contains("topBarHeight = CodeTopBarHeight,"))
         assertTrue(
-            "顶栏占高与其它页的顶栏同一档（32dp 小卡一行 + 上下各 8dp）",
-            page.contains("internal val CodeTopBarHeight = 48.dp"),
+            "顶栏占高 24dp（689：用户按真机截图微调，路径条离状态栏再近一截）",
+            page.contains("internal val CodeTopBarHeight = 24.dp"),
         )
         assertFalse(
             "顶栏里不加卡片",
