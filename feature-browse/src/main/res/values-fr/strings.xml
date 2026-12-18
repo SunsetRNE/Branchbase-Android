@@ -67,6 +67,7 @@
     <string name="timeline_referenced_issue">%1$s a référencé cette issue</string>
     <string name="timeline_referenced_commit">%1$s a référencé cette issue dans le commit %2$s</string>
     <string name="timeline_cross_referenced">%1$s a référencé cette issue depuis #%2$s %3$s</string>
+    <string name="label_file_list">Liste des fichiers</string>
     <string name="label_readme">README</string>
     <string name="state_loading_readme">Chargement du README…</string>
     <string name="state_no_readme">Aucun README</string>

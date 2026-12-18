@@ -17,7 +17,8 @@ import org.junit.Test
  * 这里钉三件事，全是「只在真机上连按才看得出来」的：
  * 1. [parentPath] 的边界（根目录 / 多级 / 多余斜杠）—— 退目录退回 `/` 或空段是线上才炸的；
  * 2. 文件列表是一条独立路由：目录状态住页面级，文件页盖在它上面、返回时落回同一目录；
- * 3. 子目录里才注册分档返回，近处松手回上一层、远处松手退出本页。
+ * 3. 子目录里才注册分档返回，近处松手回上一层、远处松手退出本页；
+ * 4. 入口在概览页（星标 / 复刻 / 关注下面那一整行），底栏不再有代码格（680）。
  */
 
 class CodeFolderBackTest {
@@ -104,6 +105,20 @@ class CodeFolderBackTest {
             "状态栏与手势条自己让开（这一页没有底部导航栏）",
             page.contains("statusBarsPadding()") && page.contains("navigationBarsPadding()"),
         )
+    }
+
+    @Test
+    fun `入口在概览页_底栏不再有代码格`() {
+        val repo = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
+        val overview = source("../feature-browse/src/main/java/com/branchbase/ui/repository/OverviewContent.kt")
+        assertTrue("概览页接上入口", repo.contains("onOpenFiles = { showCodePage = true },"))
+        assertTrue(
+            "入口行夹在动作区与「自述文件」标题之间",
+            overview.indexOf("item { FilesEntryRow(onClick = onOpenFiles) }") in
+                overview.indexOf("item {\n                    ActionRow(")..overview.indexOf("item { SectionHeader("),
+        )
+        assertFalse("底栏不再有代码格", repo.contains("RepoPage.Code to BranchbaseIcons.Filled.Code"))
+        assertTrue("底栏只剩四项", repo.contains("RepoPage.Releases to BranchbaseIcons.Filled.Sell,"))
     }
 
     @Test

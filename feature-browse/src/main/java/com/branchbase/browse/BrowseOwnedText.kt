@@ -88,6 +88,7 @@ internal val BrowseOwnedKey.res: Int get() = when (this) {
     BrowseOwnedKey.TIMELINE_REFERENCED_COMMIT -> R.string.timeline_referenced_commit
     BrowseOwnedKey.TIMELINE_CROSS_REFERENCED -> R.string.timeline_cross_referenced
 
+    BrowseOwnedKey.LABEL_FILE_LIST -> R.string.label_file_list
     BrowseOwnedKey.LABEL_README -> R.string.label_readme
     BrowseOwnedKey.STATE_LOADING_README -> R.string.state_loading_readme
     BrowseOwnedKey.STATE_NO_README -> R.string.state_no_readme

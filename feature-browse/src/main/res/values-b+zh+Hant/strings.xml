@@ -67,6 +67,7 @@
     <string name="timeline_referenced_issue">%1$s 引用了此討論</string>
     <string name="timeline_referenced_commit">%1$s 在提交 %2$s 中引用了此討論</string>
     <string name="timeline_cross_referenced">%1$s 在 #%2$s %3$s 中引用了此討論</string>
+    <string name="label_file_list">檔案列表</string>
     <string name="label_readme">自述檔案 README</string>
     <string name="state_loading_readme">正在載入自述檔案…</string>
     <string name="state_no_readme">暫無自述檔案</string>

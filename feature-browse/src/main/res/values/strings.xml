@@ -85,6 +85,7 @@
     <string name="timeline_cross_referenced">%1$s 在 #%2$s %3$s 中引用了此讨论</string>
 
     <!-- ── 仓库概览只读内容（ui/repository/OverviewContent.kt，versionCode 457 / B6a） ── -->
+    <string name="label_file_list">文件列表</string>
     <string name="label_readme">自述文件 README</string>
     <string name="state_loading_readme">正在加载自述文件…</string>
     <string name="state_no_readme">暂无自述文件</string>

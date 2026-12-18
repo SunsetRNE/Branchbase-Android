@@ -177,11 +177,11 @@ internal fun initialCodePageOpen(openGitPanel: Boolean, explicit: RepoPage?): Bo
 }
 
 /**
- * 仓库详情页容器：顶部返回 + 内容区（分页切换）+ 底部导航（5 项 + ⋮ 气泡）。
+ * 仓库详情页容器：顶部返回 + 内容区（分页切换）+ 底部导航（4 项 + ⋮ 气泡）。
  *
  * 底部导航：
- * 底部 5 项（项目页/文件列表/issue/工作流/发布）+ ⋮ 气泡（拉取请求/提交/设置）。
- * 文件列表是独立页面（679）：底栏那一格打开的是页面，不是切 Tab。
+ * 底部 4 项（项目页/issue/工作流/发布）+ ⋮ 气泡（拉取请求/提交/设置）。
+ * 文件列表是独立页面（679），入口在概览页（680 起；此前是底栏的一格）。
  * README 链接与星标/复刻/关注按钮的回调在此统一路由。
  *
  * （这段说明原先挂在 `RepoPage` 枚举上；versionCode 445 把 `RepoPage` / `RepoDeepLink` 搬进
@@ -780,8 +780,7 @@ fun RepositoryScreen(
                 selected = page,
                 canPush = repoCanPush,
                 onSelect = {
-                    // 文件列表是独立页面：这一格打开的是页面，不是切 Tab
-                    if (it == RepoPage.Code) showCodePage = true else pageState = it
+                    pageState = it
                     Logger.ui("切换到「${it.logLabel}」", "Compose")
                 },
                 bubbleExpanded = bubbleExpanded,
@@ -1479,6 +1478,8 @@ fun RepositoryScreen(
                                                         onWatchLongClick = { peoplePage = "watch" },
                                                         onForkClick = { onForkClick() },
                                                         onOpenContributors = { contributorsPage = true },
+                                                        // 文件列表入口行（680 起）：打开独立的文件列表页
+                                                        onOpenFiles = { showCodePage = true },
                                                         // 分支同步入口在底部栏 ⋮ 气泡里（见 bubbleEntries）
                                                         contentPadding = tabPadding,
                                                     )
@@ -2230,11 +2231,11 @@ private const val BRANCH_LIST_HEIGHT_DP = 240
 private val BRANCH_ROW_HEIGHT = 40.dp
 private const val BRANCH_ROW_HEIGHT_DP = 40
 
-// ── 底部导航（5 项 + ⋮ 气泡） ──
+// ── 底部导航（4 项 + ⋮ 气泡） ──
 
+// 文件列表不在这里（680）：它是独立页面，入口在概览页「星标 / 复刻 / 关注」下面那一整行。
 private val bottomTabs = listOf(
     RepoPage.Overview to BranchbaseIcons.Filled.Info,
-    RepoPage.Code to BranchbaseIcons.Filled.Code,
     RepoPage.Issues to BranchbaseIcons.Filled.ErrorOutline,
     RepoPage.Workflows to BranchbaseIcons.Filled.PlayArrow,
     RepoPage.Releases to BranchbaseIcons.Filled.Sell,
@@ -2306,13 +2307,13 @@ private fun repoMoreItems(
 }
 
 /**
- * 仓库页的底部导航：5 个 Tab + 右侧 ⋮ 手柄 = **6 个槽位**。
+ * 仓库页的底部导航：4 个 Tab + 右侧 ⋮ 手柄 = **5 个槽位**（680 起；文件列表拆出去之前是 5 + ⋮）。
  *
  * 两种材质共用同一份槽位、手柄与菜单项，只在最后一步分叉：
  * - `glass = true`（设置 → 外观开了「悬浮玻璃导航栏」）：[GlassBar] —— 液态玻璃 + 折射滑块；
  * - `glass = false`（默认）：[FloatingBar] —— 实心悬浮胶囊 + 凸起滑块包裹选中项。
  *
- * 栏宽 / 格宽 / 图标尺寸由布局判定引擎给：手机上 6 槽位正好铺满可用宽，
+ * 栏宽 / 格宽 / 图标尺寸由布局判定引擎给：手机上 5 槽位正好铺满可用宽，
  * 平板上封顶 560dp 后居中（不再把图标摊到 1280dp 宽的两端）。
  *
  * 有一处是本页特有的：**页面落在 ⋮ 菜单里时手柄要高亮**（议题 / 流程 / 发布之外的

@@ -67,6 +67,7 @@
     <string name="timeline_referenced_issue">%1$s merujuk issue ini</string>
     <string name="timeline_referenced_commit">%1$s merujuk issue ini dalam commit %2$s</string>
     <string name="timeline_cross_referenced">%1$s merujuk issue ini dari #%2$s %3$s</string>
+    <string name="label_file_list">Daftar file</string>
     <string name="label_readme">README</string>
     <string name="state_loading_readme">Memuat README…</string>
     <string name="state_no_readme">Belum ada README</string>

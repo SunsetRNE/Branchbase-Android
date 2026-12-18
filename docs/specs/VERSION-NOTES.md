@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）；文件列表入口挪到概览页（versionCode 680）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -589,6 +589,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    `LocalEntryCreateTest` 与 `RepoTopBarTest` 改成「顶栏不再有 actions 槽」；`SystemBarInsetsTest` 加钉文件列表页自己取两侧内边距。
    验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1853 条 0 失败 1 skipped；`:feature-browse` / `:ui-kit` 单测通过。
    未做：真机验收 —— 分档门槛是按系统 `progress` 的归一化口径估的，要真机滑几次才知道远近是否顺手；手势期间预览的仍是壳子底色（不预览上一页，既有取舍）。
+
+㉟ **文件列表入口挪到概览页**（2026-12-18，versionCode 680，用户裁决「文件列表入口挪到『星标』和『自述文件』中间单独一整行」；追问后确认「`</>` 撤掉」）：
+   `versionCode` 679 → 680。
+   为什么：679 把文件列表拆成了独立页面，入口却还留在底栏（`</>`）—— 底栏是「这个仓库有哪几面」的切换器，文件列表已经不是其中一面；
+   它该和动作区（对仓库做什么）、自述文件（文档）并排出现在概览页。
+   改了什么：概览页在星标 / 复刻 / 关注那一行下面、「自述文件」标题上面加一整行入口（`FilesEntryRow`：卡面 + `</>` 图标牌 + 「文件列表」+ 行尾箭头，整行可点）；
+   模块 `OverviewContent` 新增 `onOpenFiles`（导航不是写入口，只读页照样给）。底栏撤掉代码格，剩 4 项 + ⋮。
+   新文案键 `label_file_list` 进模块的 10 份 `strings.xml` 与 `tools/i18n/strings.tsv`（非中英文为机器草稿，待校对）。
+   钉子：`CodeFolderBackTest` 加一条「入口在概览页、底栏不再有代码格」；`OverviewShellWiringTest` 把 `onOpenFiles` 接线与 `FilesEntryRow` 纳入。
+   验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1854 条 0 失败 1 skipped；`:feature-browse:testDebugUnitTest` 182 条 0 失败。
+   未做：真机验收；语料仓库 `SunsetRNE/Branchbase-i18n` 未同步 `label_file_list`。
 
 ### 2.3.0
 
@@ -4792,7 +4803,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：679 → 424）
+## 三、`versionCode` 流水（当前：680 → 424）
+
+- **680**：**文件列表入口挪到概览页** —— 679 把文件列表拆成独立页面后入口还留在底栏（`</>`）；概览页在星标 / 复刻 / 关注下面、「自述文件」上面加一整行入口（`FilesEntryRow`），底栏撤掉代码格剩 4 项 + ⋮；新文案键 `label_file_list`（10 份语言，非中英文为机器草稿）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉟。
 
 - **679**：**文件列表拆成独立页面** —— 原本是底栏 `</>` 一格（顶栏返回卡在子目录里先退目录、底栏占一截、列表尾部要给悬浮栏留位）；搬进 `RepositoryCodePage.kt` 成全屏子路由 `RepoRoute.Code`，没有顶栏，「新建」改右上角悬浮球；子目录里侧滑返回按拖动距离分档（近处回上一层、远处退出整页、没拖够弹回），根目录走默认预测性返回。底栏 `</>` 本次保留，680 撤掉。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉞。
 

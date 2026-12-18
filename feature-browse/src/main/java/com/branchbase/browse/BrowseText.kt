@@ -245,6 +245,7 @@ enum class BrowseOwnedKey : BrowseKey {
     TIMELINE_CROSS_REFERENCED,
 
     // ── 仓库概览只读内容（ui/repository/OverviewContent.kt，versionCode 457 / B6a） ──
+    LABEL_FILE_LIST,
     LABEL_README,
     STATE_LOADING_README,
     STATE_NO_README,

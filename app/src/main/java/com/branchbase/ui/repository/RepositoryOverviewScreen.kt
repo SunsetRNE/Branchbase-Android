@@ -63,6 +63,8 @@ fun RepositoryOverviewContent(
     onForkClick: () -> Unit = {},
     /** 贡献者卡的「查看全部」：卡里只放前 5 位，完整列表在独立全屏页。 */
     onOpenContributors: () -> Unit = {},
+    /** 文件列表入口行：打开独立的文件列表页（680 起；此前是底栏的一格）。 */
+    onOpenFiles: () -> Unit = {},
     /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -297,6 +299,7 @@ fun RepositoryOverviewContent(
             onForkClick = onForkClick,
         ),
         onOpenContributors = onOpenContributors,
+        onOpenFiles = onOpenFiles,
         readme = readmeSlot,
         avatar = { url, name, size -> Avatar(url = url, login = name, size = size) },
         // 悬浮栏可见时列表尾部要让位（与拆之前的 BranchbaseLazyColumn 同一口径：原底部留白是 0）

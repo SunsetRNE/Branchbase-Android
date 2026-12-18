@@ -1074,6 +1074,7 @@ $lines 行	%1$s lines	label_lines_count_alt
 定位	Locate	action_locate
 ↓ 最新	↓ Latest	action_jump_latest
 仓库不存在或无权访问	The repository does not exist or you have no access	error_repo_not_found_or_forbidden
+文件列表	File list	label_file_list
 自述文件 README	README	label_readme
 正在加载自述文件…	Loading the README…	state_loading_readme
 暂无自述文件	No README yet	state_no_readme

@@ -65,6 +65,8 @@ class OverviewShellWiringTest {
         assertTrue(src.contains("data class OverviewActions("))
         assertTrue(src.contains("actions: OverviewActions?"))
         assertTrue(src.contains("readme: (@Composable () -> Unit)?"))
+        assertTrue(src.contains("onOpenFiles: () -> Unit"))
+        assertTrue(src.contains("private fun FilesEntryRow("))
         assertTrue(src.contains("avatar: @Composable (url: String?, login: String, size: Dp) -> Unit"))
         // 模块自己定义的纯函数
         assertTrue(src.contains("internal fun formatCount("))
@@ -78,6 +80,7 @@ class OverviewShellWiringTest {
             "view = OverviewView(",
             "actions = OverviewActions(",
             "onOpenContributors = onOpenContributors",
+            "onOpenFiles = onOpenFiles",
             "readme = readmeSlot",
             "avatar = { url, name, size ->",
             "listBottomPadding = barAwareBottomPadding(",
@@ -119,6 +122,7 @@ class OverviewShellWiringTest {
         val moved = listOf(
             "private fun RepoIdentityCard(",
             "private fun ActionRow(",
+            "private fun FilesEntryRow(",
             "private fun RowScope.ActionCard(",
             "private fun SectionHeader(",
             "private fun SectionCard(",

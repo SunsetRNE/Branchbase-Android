@@ -67,6 +67,7 @@
     <string name="timeline_referenced_issue">%1$s hizo referencia a este issue</string>
     <string name="timeline_referenced_commit">%1$s hizo referencia a este issue en la confirmación %2$s</string>
     <string name="timeline_cross_referenced">%1$s hizo referencia a este issue desde %3$s #%2$s</string>
+    <string name="label_file_list">Lista de archivos</string>
     <string name="label_readme">README</string>
     <string name="state_loading_readme">Cargando el README…</string>
     <string name="state_no_readme">Todavía no hay README</string>

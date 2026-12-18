@@ -67,6 +67,7 @@
     <string name="timeline_referenced_issue">أشار %1$s إلى هذه المشكلة</string>
     <string name="timeline_referenced_commit">أشار %1$s إلى هذه المشكلة في الإيداع %2$s</string>
     <string name="timeline_cross_referenced">أشار %1$s إلى هذه المشكلة من #%2$s %3$s</string>
+    <string name="label_file_list">قائمة الملفات</string>
     <string name="label_readme">ملف README</string>
     <string name="state_loading_readme">جارٍ تحميل ملف README…</string>
     <string name="state_no_readme">لا يوجد ملف README بعد</string>

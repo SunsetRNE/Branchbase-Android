@@ -67,6 +67,7 @@
     <string name="timeline_referenced_issue">%1$s сослался на это обсуждение</string>
     <string name="timeline_referenced_commit">%1$s сослался на это обсуждение в коммите %2$s</string>
     <string name="timeline_cross_referenced">%1$s сослался на это обсуждение из #%2$s %3$s</string>
+    <string name="label_file_list">Список файлов</string>
     <string name="label_readme">README</string>
     <string name="state_loading_readme">Загружаем README…</string>
     <string name="state_no_readme">README пока нет</string>

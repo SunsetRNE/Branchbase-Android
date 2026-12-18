@@ -136,6 +136,7 @@ data class OverviewActions(
  *
  * @param actions 写入口；`null` = 只读页。
  * @param onOpenContributors 贡献者卡底「查看全部」：导航不是写入口，只读页照样给。
+ * @param onOpenFiles 文件列表入口行：导航不是写入口，只读页照样给。
  * @param readme README 正文插槽；`null` = 没有正文。
  * @param avatar 头像插槽（地址 / 登录名 / 尺寸）。
  * @param listBottomPadding 列表尾部留白：壳按悬浮栏实测占高算好传进来
@@ -146,6 +147,8 @@ fun OverviewContent(
     view: OverviewView,
     actions: OverviewActions?,
     onOpenContributors: () -> Unit,
+    /** 文件列表入口行（星标 / 复刻 / 关注下面那一整行）：打开独立的文件列表页。 */
+    onOpenFiles: () -> Unit,
     readme: (@Composable () -> Unit)?,
     avatar: @Composable (url: String?, login: String, size: Dp) -> Unit,
     listBottomPadding: Dp = 0.dp,
@@ -184,6 +187,9 @@ fun OverviewContent(
                         actions = actions,
                     )
                 }
+                // 文件列表入口：夹在动作区与「自述文件」之间的一整行（680 起；此前是底栏的一格）。
+                item { FilesEntryRow(onClick = onOpenFiles) }
+
                 // 分支同步入口不在这里：它是写操作、又占掉首屏一整行，已收进底部栏 ⋮ 气泡。
 
                 // README **刻意不上卡**：它是列表里一项 4~6 万 dp 高的文档。
@@ -395,6 +401,40 @@ private fun RowScope.ActionCard(
                 .padding(padding),
             contentAlignment = Alignment.Center,
             content = { content() },
+        )
+    }
+}
+
+/**
+ * 文件列表入口：星标 / 复刻 / 关注那一行下面、「自述文件」标题上面的一整行（680）。
+ *
+ * 文件列表拆成独立页面之后，入口从底栏挪到这里 —— 它是「这个仓库里有什么」的第一去处，
+ * 与动作区（对仓库做什么）和文档区（自述文件）并排读。整行可点，行尾一枚箭头说明「进去」。
+ */
+@Composable
+private fun FilesEntryRow(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 3.dp)
+            .cardSurface()
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TintChip(BranchbaseIcons.Filled.Code, TintRole.ACCENT)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            browseText(BrowseOwnedKey.LABEL_FILE_LIST),
+            fontSize = 13.5.sp,
+            color = Primer.TextPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            BranchbaseIcons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = Primer.TextTertiary,
+            modifier = Modifier.size(18.dp),
         )
     }
 }

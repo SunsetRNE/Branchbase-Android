@@ -67,6 +67,7 @@
     <string name="timeline_referenced_issue">%1$s がこの Issue を参照しました</string>
     <string name="timeline_referenced_commit">%1$s がコミット %2$s でこの Issue を参照しました</string>
     <string name="timeline_cross_referenced">%1$s が #%2$s %3$s からこの Issue を参照しました</string>
+    <string name="label_file_list">ファイル一覧</string>
     <string name="label_readme">README</string>
     <string name="state_loading_readme">README を読み込み中…</string>
     <string name="state_no_readme">README はまだありません</string>

@@ -67,6 +67,7 @@
     <string name="timeline_referenced_issue">%1$s님이 이 이슈를 참조했습니다</string>
     <string name="timeline_referenced_commit">%1$s님이 커밋 %2$s에서 이 이슈를 참조했습니다</string>
     <string name="timeline_cross_referenced">%1$s님이 #%2$s %3$s에서 이 이슈를 참조했습니다</string>
+    <string name="label_file_list">파일 목록</string>
     <string name="label_readme">README</string>
     <string name="state_loading_readme">README를 불러오는 중…</string>
     <string name="state_no_readme">README가 없습니다</string>
