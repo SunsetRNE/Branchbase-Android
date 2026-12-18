@@ -116,6 +116,9 @@ object Primer {
     /** 紫色（`done`）的浅底：重命名标签这类「不是成功也不是警告」的第三态。 */
     val PurpleSurface: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.doneSurface
 
+    /** 悬浮球（「新建」）的底色：浅 `#DDE5FC`（用户截图取色，暂定）/ 深 `#232C4B`。 */
+    val FabSurface: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.fabSurface
+
     // ── 品牌文字色（小字标签用；深色下自动提亮）──
     val SuccessText: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.successText
     val SuccessTextStrong: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.successTextStrong

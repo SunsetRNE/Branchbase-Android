@@ -62,9 +62,14 @@ import kotlinx.coroutines.withContext
  *
  * ## 入口与门控
  *
- * 入口是文件列表页右上角的悬浮球（679 起；此前是仓库页顶栏的 `actions` 槽）；本地没有克隆时**不画** ——
- * 与「无写权限不显示入口」同一条口径，不放一个点了必然失败的入口。判定只看 `.git` 在不在（一次 stat），
- * 不读 `repo_status`：侧栏与合并页各自已经在读它，这里再读一遍就是白多一次引擎调用。
+ * 入口是文件列表页右下角的悬浮球（682 起；此前在右上角，679 之前是仓库页顶栏的 `actions` 槽）。
+ *
+ * ## 任何提交模式都在
+ *
+ * 有本地克隆时两样都能建（文件 / 文件夹，落在工作树里，之后走既有的「提交 → 推送」）。
+ * 没有本地克隆（网页单次提交 / 缓存提交）时**只建文件**：名字规整后交给文件页开成新文件，
+ * 走既有的网页提交流程 —— 与路径条零命中时的「创建」同一条路。git 不纳管空目录，远端建不了文件夹。
+ * 判定只看 `.git` 在不在（一次 stat），不读 `repo_status`：侧栏与合并页各自已经在读它，这里再读一遍就是白多一次引擎调用。
  */
 
 // ── 模型与纯逻辑（单测直接测这一层） ──
@@ -221,26 +226,28 @@ internal fun emptyFoldersNote(context: Context, folders: List<String>): String =
 
 // ── 界面 ──
 
-/** 悬浮球直径。 */
-internal val CodeCreateFabSize = 48.dp
-
-/**
- * 悬浮球离内容区顶边的距离：路径条那一行（2dp 外距 + 约 32dp 卡高）的下沿再往下 8dp。
- *
- * 为什么不与路径条同一行：那一行右端是列表匹配档位牌，球压上去就把它盖住了。
- */
-internal val CodeCreateFabTopInset = 44.dp
+/** 悬浮球直径（用户要「大圆」）。 */
+internal val CodeCreateFabSize = 64.dp
 
 /** 悬浮球离右边缘的距离：与列表卡的 16dp 外距对齐。 */
 internal val CodeCreateFabEndInset = 16.dp
 
 /**
- * 文件列表页右上角的「新建」悬浮球。
+ * 悬浮球离内容区底边的距离（内容区已经让开了手势条）。
  *
- * 48dp 圆形浮层卡（Float 档阴影 / 22dp 图标），**不占布局位置**：列表照常铺满，滚动时从球底下穿过。
+ * 不贴底：单手握持时拇指的自然落点在屏幕下半截，贴底的控件要够到得换手
+ * （用户裁决「离屏幕底部有一段距离」，理由是适配单手模式）。
+ */
+internal val CodeCreateFabBottomInset = 72.dp
+
+/**
+ * 文件列表页右下角的「新建」悬浮球。
+ *
+ * 64dp 圆形浮层卡（Float 档阴影 / 28dp 图标），**不占布局位置**：列表照常铺满，滚动时从球底下穿过。
  *
  * @param path 文件列表页当前目录（仓库内相对路径，空 = 仓库根）。
- * @param onCreated 建好之后回调（带仓库内相对路径）：宿主据此刷新并给结果反馈。
+ * @param onCreated 本地工作树里建好了一个条目（带仓库内相对路径）：宿主据此刷新并给结果反馈。
+ * @param onCreateFile 没有本地工作树：把「当前目录下的这个名字」交给文件页开成新文件。
  */
 @Composable
 internal fun CodeCreateFab(
@@ -249,38 +256,40 @@ internal fun CodeCreateFab(
     path: String,
     refreshTick: Int,
     onCreated: (String) -> Unit,
+    onCreateFile: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val repoDir = remember(owner, repo) { localRepoDir(context, owner, repo) }
-    // 首帧是 false：还没读到就当「没有本地克隆」，读到之后再出现（写入口宁可晚一点，不先画一个假的）
-    val cloned by produceState(false, repoDir, refreshTick) {
+    // null = 还没读到；首帧不能当「没有克隆」
+    val cloned by produceState<Boolean?>(null, repoDir, refreshTick) {
         value = withContext(Dispatchers.IO) { File(repoDir, ".git").exists() }
     }
     var show by remember { mutableStateOf(false) }
-    if (!cloned) return
     FloatingCardButton(
         onClick = { show = true },
         modifier = modifier.size(CodeCreateFabSize),
         shape = CircleShape,
         level = CardShadowLevel.Float,
+        containerColor = Primer.FabSurface,
         contentPadding = PaddingValues(0.dp),
     ) {
         Icon(
             BranchbaseIcons.Filled.Add,
             contentDescription = stringResource(R.string.action_create),
             tint = Primer.IconPrimary,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(28.dp),
         )
     }
     if (show) {
         CreateEntryDialog(
             repoDir = repoDir,
             path = path,
+            allowFolder = cloned == true,
             onDismiss = { show = false },
             onCreated = { created ->
                 show = false
-                onCreated(created)
+                if (cloned == true) onCreated(created) else onCreateFile(created)
             },
         )
     }
@@ -298,6 +307,8 @@ internal fun CodeCreateFab(
 private fun CreateEntryDialog(
     repoDir: String,
     path: String,
+    /** 有没有本地工作树：没有就只给「文件」（远端建不了空文件夹），名字交给文件页走网页提交。 */
+    allowFolder: Boolean,
     onDismiss: () -> Unit,
     onCreated: (String) -> Unit,
 ) {
@@ -311,6 +322,16 @@ private fun CreateEntryDialog(
 
     fun submit(kind: LocalEntryKind) {
         if (busy) return
+        if (!allowFolder) {
+            // 没有本地工作树：不在盘上建，名字规整后交给文件页开成新文件（走既有的网页提交流程）
+            val valid = normalizeEntryName(name)
+            if (valid == null) {
+                feedback = createFailureText(context, CreateEntryFailure.INVALID_NAME, name)
+                return
+            }
+            onCreated(joinPath(path.trim('/'), valid))
+            return
+        }
         busy = true
         feedback = null
         scope.launch {
@@ -373,8 +394,10 @@ private fun CreateEntryDialog(
                 TextButton(onClick = { submit(LocalEntryKind.FILE) }, enabled = !busy) {
                     Text(stringResource(R.string.label_entry_kind_file), color = Primer.Blue500)
                 }
-                TextButton(onClick = { submit(LocalEntryKind.FOLDER) }, enabled = !busy) {
-                    Text(stringResource(R.string.label_entry_kind_folder), color = Primer.Blue500)
+                if (allowFolder) {
+                    TextButton(onClick = { submit(LocalEntryKind.FOLDER) }, enabled = !busy) {
+                        Text(stringResource(R.string.label_entry_kind_folder), color = Primer.Blue500)
+                    }
                 }
             }
         },

@@ -202,16 +202,39 @@ class LocalEntryCreateTest {
     }
 
     @Test
-    fun `入口是圆形悬浮球`() {
-        // 679：文件列表拆成独立页面、没有顶栏，「新建」改成页面右上角的悬浮球（浮在列表上方）
+    fun `入口是右下角的大圆悬浮球`() {
+        // 679：文件列表拆成独立页面，「新建」改成悬浮球；682：挪到右下角（适配单手）、大圆、取用户给的颜色
         val create = source("src/main/java/com/branchbase/ui/repository/LocalEntryCreate.kt")
+        val page = source("src/main/java/com/branchbase/ui/repository/RepositoryCodePage.kt")
         val body = create.substringAfter("internal fun CodeCreateFab(").substringBefore("\n}\n")
         assertTrue("走浮层卡按钮", body.contains("FloatingCardButton("))
         assertTrue("圆形", body.contains("shape = CircleShape"))
-        assertTrue("48dp", body.contains("modifier.size(CodeCreateFabSize)") && create.contains("internal val CodeCreateFabSize = 48.dp"))
+        assertTrue("64dp 大圆", body.contains("modifier.size(CodeCreateFabSize)") && create.contains("internal val CodeCreateFabSize = 64.dp"))
         assertTrue("Float 档阴影", body.contains("level = CardShadowLevel.Float"))
-        assertTrue("图标 22dp", body.contains("Modifier.size(22.dp)"))
+        assertTrue(
+            "底色走色板角色（浅色取用户给的截图）",
+            body.contains("containerColor = Primer.FabSurface") &&
+                source("../theme-api/src/main/java/com/branchbase/theme/ThemePalette.kt").contains("fabSurface = Color(0xFFDDE5FC)"),
+        )
+        assertTrue("图标 28dp", body.contains("Modifier.size(28.dp)"))
         assertTrue("不占布局位置（由调用方给落点）", body.contains("modifier: Modifier = Modifier,"))
+        assertTrue("落在右下角", page.contains("Modifier\n                .align(Alignment.BottomEnd)"))
+        assertTrue(
+            "离底部有一段距离",
+            page.contains(".padding(end = CodeCreateFabEndInset, bottom = CodeCreateFabBottomInset),") &&
+                create.contains("internal val CodeCreateFabBottomInset = 72.dp"),
+        )
+    }
+
+    @Test
+    fun `没有本地克隆时悬浮球也在_只建文件`() {
+        val create = source("src/main/java/com/branchbase/ui/repository/LocalEntryCreate.kt")
+        val body = create.substringAfter("internal fun CodeCreateFab(").substringBefore("\n}\n")
+        assertFalse("不再按「有没有克隆」决定画不画", body.contains("if (!cloned) return"))
+        assertTrue("弹窗按克隆状态决定给不给「文件夹」", body.contains("allowFolder = cloned == true,"))
+        val dialog = create.substringAfter("private fun CreateEntryDialog(").substringBefore("\n}\n")
+        assertTrue("没有本地工作树：名字规整后交给文件页开成新文件", dialog.contains("onCreated(joinPath(path.trim('/'), valid))"))
+        assertTrue("「文件夹」只在有本地工作树时出现", dialog.contains("if (allowFolder) {"))
     }
 
     @Test

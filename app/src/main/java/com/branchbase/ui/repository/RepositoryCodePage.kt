@@ -22,7 +22,7 @@ import com.branchbase.ui.navigation.TieredPredictiveBackHandler
 internal val CodeTopBarHeight = 48.dp
 
 /**
- * 文件列表页（679 起独立成页）：路径条 + 目录 / 文件行，右上角一枚「新建」悬浮球。
+ * 文件列表页（679 起独立成页）：路径条 + 目录 / 文件行，右下角一枚「新建」悬浮球。
  *
  * ## 没有返回 UI，只有一块空顶栏
  *
@@ -42,7 +42,7 @@ internal val CodeTopBarHeight = 48.dp
  * @param onCreateFile 路径条零命中时点「创建」：这条路径还不存在，交给文件页开成新文件。
  * @param onUp 侧滑「近」档：回上一层目录。
  * @param onExit 侧滑「远」档：退出本页。
- * @param onCreated 悬浮球建好了一个条目（带仓库内相对路径）：宿主据此刷新并给结果反馈。
+ * @param onCreated 悬浮球在本地工作树里建好了一个条目（带仓库内相对路径）：宿主据此刷新并给结果反馈。
  */
 @Composable
 internal fun RepositoryCodePage(
@@ -88,17 +88,18 @@ internal fun RepositoryCodePage(
             onCreateFile = onCreateFile,
             topBarHeight = CodeTopBarHeight,
         )
-        // 「新建」悬浮球：在**本地工作树**的当前目录里建文件 / 文件夹，
-        // 之后走既有的提交 → 推送（落在当前分支）
+        // 「新建」悬浮球（右下角、离底部有一段距离）：有本地克隆时在**本地工作树**的当前目录里建文件 / 文件夹，
+        // 之后走既有的提交 → 推送（落在当前分支）；没有本地克隆时只建文件，交给文件页走网页提交
         CodeCreateFab(
             owner = owner,
             repo = repo,
             path = path,
             refreshTick = refreshTick,
             onCreated = onCreated,
+            onCreateFile = onCreateFile,
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = CodeCreateFabTopInset, end = CodeCreateFabEndInset),
+                .align(Alignment.BottomEnd)
+                .padding(end = CodeCreateFabEndInset, bottom = CodeCreateFabBottomInset),
         )
     }
 }

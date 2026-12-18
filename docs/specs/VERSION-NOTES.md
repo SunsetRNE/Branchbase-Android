@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）；文件列表入口挪到概览页（versionCode 680）；文件列表页加一块透明空顶栏（versionCode 681）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）；文件列表入口挪到概览页（versionCode 680）；文件列表页加一块透明空顶栏（versionCode 681）；「新建」悬浮球挪到右下角并放大（versionCode 682）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -610,6 +610,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    钉子：`CodeFolderBackTest` 加两条（顶栏接线 / `pathBarScrolledPx` 边界）。
    验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1856 条 0 失败 1 skipped；`:feature-browse:testDebugUnitTest` 182 条 0 失败。
    未做：真机验收。路径条从此会跟着内容滚走（要改目录 / 筛选得滚回顶部）—— 用户选的是「空顶栏、内容滚到它底下」，路径条只说了「照旧紧跟在下面」；若要它钉住不动，另开一单。
+
+㊲ **「新建」悬浮球挪到右下角并放大**（2026-12-18，versionCode 682，用户裁决「至于消失的『文件添加』，我给他找了一个好去处：离屏幕底部有一段距离的右下角（理由是：适配单手模式），整成大圆，色彩的话，暂定为第二张图吧」）：
+   `versionCode` 681 → 682。
+   为什么：679 把「新建」做成右上角悬浮球后，用户在真机上根本没看到 —— 它只在本地有克隆时出现，切到「网页单个提交」模式也没有
+   （用户：「我没有到相应的添加文件悬浮球，切成网页单个提交模式也不行」）。右上角也够不着单手握持时的拇指。
+   改了什么：
+   - 悬浮球挪到右下角、离内容区底边 72dp（内容区已让开手势条），64dp 大圆，底色取用户截图的 `srgb(221, 229, 252)` → 色板新角色 `Primer.FabSurface`
+     （浅 `#DDE5FC` / 深 `#232C4B`，深色按同一色相压暗，避免浅底在深色页面成为亮斑）。`FloatingCardButton` 加可选 `containerColor`。
+   - 任何提交模式都画。有本地克隆时两样都能建（文件 / 文件夹，落在工作树）；没有本地克隆（网页单次提交 / 缓存提交）时只给「文件」——
+     名字规整后交给文件页开成新文件，走既有的网页提交流程（与路径条零命中时的「创建」同一条路）。git 不纳管空目录，远端建不了文件夹。
+   钉子：`LocalEntryCreateTest` 的悬浮球那条改成「右下角的大圆」，并加一条「没有本地克隆时悬浮球也在、只建文件」。
+   验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1857 条 0 失败 1 skipped；`:feature-browse:testDebugUnitTest` 182 条 0 失败；`:ui-kit:testDebugUnitTest` 117 条 0 失败。
+   未做：真机验收；底色用户说是「暂定」。
 
 ### 2.3.0
 
@@ -4813,8 +4826,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：681 → 424）
+## 三、`versionCode` 流水（当前：682 → 424）
 
+- **682**：**「新建」悬浮球挪到右下角并放大** —— 679 的悬浮球只在本地有克隆时出现，用户切到「网页单个提交」也看不到；挪到右下角（离底边 72dp，适配单手）、64dp 大圆、底色取用户截图（色板新角色 `Primer.FabSurface`，浅 `#DDE5FC` / 深 `#232C4B`）；任何提交模式都画，没有本地克隆时只建文件（交给文件页走网页提交）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊲。
 - **681**：**文件列表页加一块透明空顶栏** —— 679 之后路径条直接顶在状态栏下面、整页同一种卡面平铺（用户：「纯到顶的平铺确实不好看」）；顶部留 48dp 不画卡片的透明留白，路径条与列表从它底下穿过（路径条用 offset 跟着列表滚动量走，不进 LazyColumn 的 item）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊱。
 - **680**：**文件列表入口挪到概览页** —— 679 把文件列表拆成独立页面后入口还留在底栏（`</>`）；概览页在星标 / 复刻 / 关注下面、「自述文件」上面加一整行入口（`FilesEntryRow`），底栏撤掉代码格剩 4 项 + ⋮；新文案键 `label_file_list`（10 份语言，非中英文为机器草稿）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉟。
 

@@ -2,6 +2,7 @@ package com.branchbase.uikit
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -91,6 +93,12 @@ fun FloatingCardButton(
     hint: String? = null,
     /** 不可点时卡面仍在、只是不响应（提交中 / 忙碌态的返回卡）。 */
     enabled: Boolean = true,
+    /**
+     * 卡面底色；`null` = 走 [cardSurface] 的中性白面。
+     *
+     * 给了就在卡面之上、水波纹之下再铺一层（`cardShadow` 已按 shape 裁切，不会露出直角）。
+     */
+    containerColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val press = rememberPressFeedback()
@@ -125,6 +133,7 @@ fun FloatingCardButton(
                 scaleY = press.scale.value
             }
             .cardSurface(shape = shape, level = level)
+            .then(if (containerColor != null) Modifier.background(containerColor) else Modifier)
             .then(gestures)
             .padding(contentPadding),
         contentAlignment = Alignment.Center,
