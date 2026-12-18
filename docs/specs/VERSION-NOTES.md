@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）；文件列表入口挪到概览页（versionCode 680）；文件列表页加一块透明空顶栏（versionCode 681）；「新建」悬浮球挪到右下角并放大（versionCode 682）；回退 683（空顶栏的底）（versionCode 684）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）；文件列表入口挪到概览页（versionCode 680）；文件列表页加一块透明空顶栏（versionCode 681）；「新建」悬浮球挪到右下角并放大（versionCode 682）；回退 683（空顶栏的底）（versionCode 684）；文件列表页的顶栏改成路径检索框（versionCode 685）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -630,6 +630,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    改了什么：`git revert` 683 —— 顶栏那一截回到全透明（681 的样子），版本记录与钉子一并回到 682 的状态。
    验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1857 条 0 失败 1 skipped。
    未做：真机验收。顶栏怎么收口，用户给了方向（从「文件检索 / 文件即路径」上改，让它特立独行），下一单做。
+
+㊵ **文件列表页的顶栏改成路径检索框**（2026-12-19，versionCode 685，用户裁决「得从『文件检索 / 文件即路径』上改一改，让他特立独行一下」）：
+   `versionCode` 684 → 685。
+   为什么：681 的空顶栏是透明的，内容从它底下穿过（「没封顶」）；683 给它铺一层 `Primer.Gray100` 又与页面底有色差（684 已回退）。顶栏这一截不再是一块留白，而是这一页最不一样的东西 —— 路径检索框本身。
+   改了什么：
+   - `PathFilterBar` 改成胶囊形的检索框：48dp 高、整行胶囊（`CircleShape` + `CardShadowLevel.Subtle`）、左边一枚放大镜、路径用等宽字 15sp、右边仍是匹配档位牌。下面的目录 / 文件行是 12dp 圆角的白卡，它与行不同形。
+   - 它钉在页面顶部（不再用 offset 跟着列表滚，也不再有 `CodeTopBarHeight` 那块空顶栏）；列表顶部留白 = 它的实测高度。
+   - 底带与页面同色（`Primer.BackgroundPrimary`，不透明）：内容滚到它底下就停，没有色差。
+   钉子：`CodeFolderBackTest` 两条空顶栏用例换成一条「顶栏就是路径检索框」；`pathBarScrolledPx` 及其用例删除。
+   验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1856 条 0 失败 1 skipped；`:feature-browse:testDebugUnitTest` 182 条 0 失败；`:ui-kit:testDebugUnitTest` 117 条 0 失败。
+   未做：真机验收。
 
 ### 2.3.0
 
@@ -4833,8 +4844,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：684 → 424）
+## 三、`versionCode` 流水（当前：685 → 424）
 
+- **685**：**文件列表页的顶栏改成路径检索框** —— 681 的空顶栏透明（没封顶）、683 铺灰底有色差（684 已回退）；顶栏改成胶囊形的路径检索框（48dp、放大镜、等宽字路径、匹配档位牌），钉在顶部，列表从它底下穿过，底带与页面同色。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊵。
 - **684**：**回退 683（空顶栏的底）** —— 683 铺的那层 `Primer.Gray100` 与页面底有色差（用户：「这个版本因为视觉色差问题感觉很丑」）；`git revert` 683，顶栏那一截回到全透明。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊴。
 - **682**：**「新建」悬浮球挪到右下角并放大** —— 679 的悬浮球只在本地有克隆时出现，用户切到「网页单个提交」也看不到；挪到右下角（离底边 72dp，适配单手）、64dp 大圆、底色取用户截图（色板新角色 `Primer.FabSurface`，浅 `#DDE5FC` / 深 `#232C4B`）；任何提交模式都画，没有本地克隆时只建文件（交给文件页走网页提交）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊲。
 - **681**：**文件列表页加一块透明空顶栏** —— 679 之后路径条直接顶在状态栏下面、整页同一种卡面平铺（用户：「纯到顶的平铺确实不好看」）；顶部留 48dp 不画卡片的透明留白，路径条与列表从它底下穿过（路径条用 offset 跟着列表滚动量走，不进 LazyColumn 的 item）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊱。

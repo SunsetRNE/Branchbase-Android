@@ -9,25 +9,17 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.branchbase.theme.Primer
 import com.branchbase.ui.navigation.LocalPredictiveBackPreview
 import com.branchbase.ui.navigation.TieredPredictiveBackHandler
 
 /**
- * 空顶栏的高度（681）：与其它页的顶栏同一占高（32dp 小卡那一行 + 上下各 8dp 外距），**不画任何卡片**。
- *
- * 它是透明的：路径条与列表都从它底下穿过。
- */
-internal val CodeTopBarHeight = 48.dp
-
-/**
  * 文件列表页（679 起独立成页）：路径条 + 目录 / 文件行，右下角一枚「新建」悬浮球。
  *
- * ## 没有返回 UI，只有一块空顶栏
+ * ## 没有返回 UI，顶部就是路径检索框
  *
- * 这一页不带返回卡与标题卡，返回只靠系统手势。顶部留一块透明的空顶栏（[CodeTopBarHeight]）：
- * 路径条静止时紧跟在它下面，往下滚时路径条与列表一起从它底下穿过。
+ * 这一页不带返回卡与标题卡，返回只靠系统手势。顶部钉着路径检索框（`PathFilterBar`，685）：
+ * 列表从它底下穿过，被它那条与页面同色的底带封住。
  *
  * ## 侧滑返回按拖动距离分档
  *
@@ -86,7 +78,6 @@ internal fun RepositoryCodePage(
             onNavigate = onNavigate,
             onOpenFile = onOpenFile,
             onCreateFile = onCreateFile,
-            topBarHeight = CodeTopBarHeight,
         )
         // 「新建」悬浮球（右下角、离底部有一段距离）：有本地克隆时在**本地工作树**的当前目录里建文件 / 文件夹，
         // 之后走既有的提交 → 推送（落在当前分支）；没有本地克隆时只建文件，交给文件页走网页提交

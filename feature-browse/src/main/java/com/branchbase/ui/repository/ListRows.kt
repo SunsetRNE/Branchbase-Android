@@ -185,16 +185,27 @@ fun ParentFolderRow(onClick: () -> Unit) {
     }
 }
 
+/** 胶囊的高度（685）：与其它页顶栏那一行同档（48dp）。 */
+private val PathBarHeight = 48.dp
+
+/** 底带上下各留的呼吸位。 */
+private val PathBarBandPadding = 8.dp
+
 /**
- * 代码页的路径条：左边是**可编辑的路径**，右边是列表匹配档位（倒金字塔）。
+ * 文件列表页的顶栏：**路径检索框**（685）。
  *
- * 1.4.79 起这一行就是卡片（与下面每一行同形：16dp 外距 + 12dp 内边距 + 12dp 圆角 + 4dp 阴影），
- * 于是「我在哪」与「这里有什么」读成同一列。现在它同时是「我要找什么」的入口：聚焦后直接打字，
- * 路径按 `/` 分段逐段解析 —— 唯一命中的目录自动逐级下钻，停在某一段时列表只留匹配的条目。
+ * 这一页没有标题卡、也没有返回卡，顶部就是这一枚胶囊：左边放大镜 + **可编辑的路径**（等宽字），
+ * 右边是列表匹配档位（倒金字塔）。它与下面的目录 / 文件行**不同形** —— 行是 12dp 圆角的白卡，
+ * 它是 48dp 的胶囊；行在滚，它钉在顶上。整页一眼分得出「这是找东西的地方」与「这是找到的东西」。
+ *
+ * 聚焦后直接打字，路径按 `/` 分段逐段解析 —— 唯一命中的目录自动逐级下钻，停在某一段时列表只留匹配的条目。
  * 离开输入框时文本回到当前路径（由调用方在 [onFocusChange] 里同步）。
  *
  * 「文件即路径」：整条输入零命中时它就是一条**全新路径**，此时输入框最右边出现「创建」
  * （[onCreate] 非空才画）。有匹配、或只打到目录时不画 —— 判定在壳里（`newPathOf`）。
+ *
+ * 底：胶囊坐在一条与页面同色的底带上（`Primer.BackgroundPrimary`）—— 内容滚到它底下就停，
+ * 而这条底带与页面**没有色差**（683 铺过一层灰底，色差被否掉）。
  *
  * 文本与档位都由调用方持有：这个条只负责画与转发，解析与取数在壳里。
  */
@@ -217,16 +228,27 @@ fun PathFilterBar(
     Row(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp)
-            .cardSurface()
-            .padding(horizontal = 12.dp, vertical = 2.dp),
+            // 底带：与页面同色、不透明 —— 列表滚到它底下就被封住，又没有色差
+            .background(Primer.BackgroundPrimary)
+            .padding(horizontal = 12.dp, vertical = PathBarBandPadding)
+            .cardSurface(shape = CircleShape, level = CardShadowLevel.Subtle)
+            .height(PathBarHeight)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Icon(
+            BranchbaseIcons.Filled.Search,
+            contentDescription = null,
+            tint = Primer.IconSecondary,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(10.dp))
         BasicTextField(
             value = text,
             onValueChange = onTextChange,
             singleLine = true,
-            textStyle = TextStyle(fontSize = 12.5.sp, color = Primer.TextPrimary),
+            // 等宽字：这一行写的是路径，不是标题
+            textStyle = TextStyle(fontSize = 15.sp, fontFamily = FontFamily.Monospace, color = Primer.TextPrimary),
             cursorBrush = SolidColor(Primer.Blue500),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -257,7 +279,7 @@ fun PathFilterBar(
         )
         Spacer(Modifier.width(6.dp))
         Box {
-            // 牌本身 22dp，外面再垫 3dp：这一行的密度与目录行一致（整行约 32dp），不另起大按钮
+            // 牌本身 22dp，外面再垫 3dp：与输入框里的「创建」牌同形，不另起大按钮
             Box(
                 Modifier
                     .clip(RoundedCornerShape(9.dp))
@@ -346,8 +368,8 @@ private val MENU_MAX_WIDTH = 280.dp
 /** 弹窗外圈留给阴影的边距（弹窗窗口比内容大一圈，阴影不被裁）。 */
 private val MENU_SHADOW_ROOM = 8.dp
 
-/** 锚点（倒金字塔牌 + 3dp 垫）的高度 + 与弹窗之间 4dp 的缝：弹窗顶边落在牌的下方。 */
-private val MENU_ANCHOR_HEIGHT = 32.dp
+/** 弹窗顶边落在胶囊下沿再往下 4dp：锚点（倒金字塔牌 + 3dp 垫，28dp）在 48dp 的胶囊里上下居中、顶上 10dp。 */
+private val MENU_ANCHOR_HEIGHT = 42.dp
 
 /**
  * 档位弹窗里的一行：**图标牌 + 名字**，整行是一枚独立的小浮层卡。
