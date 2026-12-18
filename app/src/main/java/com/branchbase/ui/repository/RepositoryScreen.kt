@@ -81,6 +81,7 @@ import com.branchbase.ui.decision.UpstreamSetupScreen
 import com.branchbase.ui.decision.parseGitStatus
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.uikit.icons.CustomIcons
+import com.branchbase.uikit.icons.LucideIcons
 import com.branchbase.uikit.loadStateOf
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
@@ -2218,7 +2219,7 @@ private const val BRANCH_ROW_HEIGHT_DP = 40
 
 // 文件列表不在这里（680）：它是独立页面，入口在概览页「星标 / 复刻 / 关注」下面那一整行。
 private val bottomTabs = listOf(
-    RepoPage.Overview to BranchbaseIcons.Filled.Info,
+    RepoPage.Overview to LucideIcons.House,
     RepoPage.Issues to BranchbaseIcons.Filled.ErrorOutline,
     RepoPage.Workflows to BranchbaseIcons.Filled.PlayArrow,
     RepoPage.Releases to BranchbaseIcons.Filled.Sell,

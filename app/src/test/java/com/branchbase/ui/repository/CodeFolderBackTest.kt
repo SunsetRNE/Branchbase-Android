@@ -166,6 +166,7 @@ class CodeFolderBackTest {
                 overview.indexOf("item {\n                    ActionRow(")..overview.indexOf("item { SectionHeader("),
         )
         assertFalse("底栏不再有代码格", repo.contains("RepoPage.Code to BranchbaseIcons.Filled.Code"))
+        assertTrue("底栏第一格是 Lucide 的房子", repo.contains("RepoPage.Overview to LucideIcons.House,"))
         assertTrue("底栏第五格是「更多」", repo.contains("RepoPage.More to CustomIcons.Parcel,"))
     }
 

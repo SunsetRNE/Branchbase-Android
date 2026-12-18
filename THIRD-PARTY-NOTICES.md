@@ -31,6 +31,7 @@
 | `Outfit` 可变字体（仅 latin 子集，100–900 字重，32 KB） | SIL OFL 1.1 | [Outfitio/Outfit-Fonts](https://github.com/Outfitio/Outfit-Fonts) | `site/fonts/outfit-latin.woff2`、`site/fonts/OFL.txt`（随附完整许可证） |
 | `LXGWWenKaiScreen.ttf`（霞鹜文楷屏幕阅读版 v1.530，26,095,590 B；**versionCode 408 起不随 APK 分发，用户首次使用时下载**） | SIL OFL 1.1（含保留字体名与附加许可） | [lxgw/LxgwWenKai-Screen](https://github.com/lxgw/LxgwWenKai-Screen) · 主仓库 [lxgw/LxgwWenKai](https://github.com/lxgw/LxgwWenKai) | 下载宿主：GitHub Release `font-lxgw-wenkai-v1.530`（[该 release](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/font-lxgw-wenkai-v1.530) 内附 `OFL.txt`）；App 内保留 `app/src/main/assets/fonts/OFL.txt`（随附完整许可证） |
 | Material Design 图标几何（119 枚常用图标 + 查看器的 close；逐字取自 AndroidX `material-icons-core` / `material-icons-extended` 1.7.8） | Apache-2.0 | [androidx/androidx](https://github.com/androidx/androidx) · [google/material-design-icons](https://github.com/google/material-design-icons) | `ui-kit/src/main/java/com/branchbase/ui/icons/BranchbaseIcons.kt`（versionCode 436 起在 `:ui-kit` 模块）、`imageviewer/.../ImageViewerIcons.kt`（生成脚本 `tools/icons/generate.py`） |
+| `house` 图标（仓库页底栏第一格；描边，2 单位线宽、圆头圆角，几何逐字取自上游 `icons/house.svg`，2026-12-19 取） | ISC | [lucide-icons/lucide](https://github.com/lucide-icons/lucide) | `ui-kit/src/main/java/com/branchbase/uikit/icons/LucideIcons.kt`（文件头已注明来源；许可证原文见本节末尾） |
 | TextMate 语法文件 24 个（代码高亮用：Kotlin / Java / Rust / C / C++ / Python / JavaScript / TypeScript / Go / Shell / JSON / YAML / TOML / HTML / CSS / XML / SQL / Dockerfile / Ruby / PHP / Swift / C# / Lua / Markdown；versionCode 603 起，609 补 Markdown；**除下列改动外原样分发**：XML 的 `comments` 规则把误放进 `captures` 的 `end` / `name` 挪回规则层（623）；YAML 换成 Red Hat 的自包含语法（624）；C# `await`、CSS 选择器、JS / TS `var-expr`、Markdown 删除线里的变长 look-behind 改写成定长（625）） | MIT | [microsoft/vscode](https://github.com/microsoft/vscode) `957385e0`（21 个，各内置扩展 `package.json` 的 `license` 字段均为 MIT）· [fwcd/vscode-kotlin](https://github.com/fwcd/vscode-kotlin) `4a7c1538` · [tamasfe/taplo](https://github.com/tamasfe/taplo) `08f343be`（TOML）· [redhat-developer/vscode-yaml](https://github.com/redhat-developer/vscode-yaml) `55ca5c6a1e76`（YAML） | `editor/src/main/assets/textmate/grammars/*.tmLanguage.json`；四份许可证原文随附在同目录（`LICENSE-vscode.txt` / `LICENSE-vscode-kotlin.txt` / `LICENSE-taplo.txt` / `LICENSE-redhat-yaml.txt`） |
 
 > 字体是**原样分发**（未裁剪、未改字形）：OFL 允许随软件一起再分发，保留字体名
@@ -43,6 +44,27 @@ SHA-256，失败 / 离线时回落系统字体，可重试。`-PdefaultFont=wenk
 的验证包会在首启后**后台**尝试下载并启用，包体与普通包一致；用户仍可在设置里切回系统字体。
 下载规格（URL / 字节数 / SHA-256）见 `docs/specs/BUILD-NOTES.md` §10.8。
 
+> **Lucide（ISC）** —— 上表 `house` 图标的许可证原文（上游 `LICENSE` 的 ISC 部分；`house` 不在上游列出的
+> Feather 派生清单里，所以不涉及 Feather 的 MIT）：
+>
+> ```
+> ISC License
+>
+> Copyright (c) 2026 Lucide Icons and Contributors
+>
+> Permission to use, copy, modify, and/or distribute this software for any
+> purpose with or without fee is hereby granted, provided that the above
+> copyright notice and this permission notice appear in all copies.
+>
+> THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+> WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+> MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+> ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+> WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+> ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+> OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+> ```
+>
 > 判断口径：**只放「能指出上游」的文件**。剩下的图标与图形都是本项目自绘
 > （例如 `ic_launcher_background.xml` 就是一个纯色 rect），自绘的不进这张表 ——
 > 表里每多一条无法核对的来源，这份声明的可信度就低一分。
