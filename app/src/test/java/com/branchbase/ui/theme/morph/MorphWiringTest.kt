@@ -139,7 +139,7 @@ class MorphWiringTest {
             "手柄应改走 AnimatedMorphIcon（台账决定形变或降级），而不是自己 Icon(if…)",
             text.contains("AnimatedMorphIcon("),
         )
-        assertTrue("手柄应引用台账里的 MoreOpen", text.contains("MorphIcons.MoreOpen"))
+        assertTrue("手柄应引用台账里的 ParcelOpen", text.contains("MorphIcons.ParcelOpen"))
         assertFalse(
             "展开态不再把 MoreHoriz 转 90° —— 转完还是 MoreVert，语义没变，用户读不到「已展开」",
             text.contains("rotationZ"),

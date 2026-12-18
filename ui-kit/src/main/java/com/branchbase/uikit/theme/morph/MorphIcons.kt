@@ -1,6 +1,7 @@
 package com.branchbase.uikit.theme.morph
 
 import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.CustomIcons
 
 /**
  * 可形变配对的**台账**：哪个配对做路径插值、哪个明确不做，以及为什么。
@@ -16,7 +17,7 @@ import com.branchbase.uikit.icons.BranchbaseIcons
  * | `KeyboardArrowDown ⇄ KeyboardArrowUp` | 24 → 24 | 1 → 1 | 6 → 6 | 闭合 → 闭合 | 形变（实测 travel 0.76） |
  * | `Add ⇄ Remove` | 24 → 24 | 1 → 1 | 12 → 4 | 闭合 → 闭合 | 形变（点数不齐由重采样兜底，实测 travel 0.67） |
  * | `Tune ⇄ Close` | 24 → 24 | **6 → 1** | 36 → 12 | — | **降级**：子路径数量不等，中间帧会凭空多线 |
- * | `MoreHoriz ⇄ Close` | 24 → 24 | **3 → 1** | — | — | **降级**：三个圆点 vs 一个叉，子路径数量不等 |
+ * | `Parcel ⇄ Close` | 24 → 24 | **4 → 1** | — | — | **降级**：四块箱面 vs 一个叉，子路径数量不等 |
  *
  * 「段数 6 → 6」这条不是巧合：两个箭头是同一套画法的镜像（起笔点、绕向、闭合状态都一致），
  * 这正是**跟设计师提需求时该说的话** —— 需要同网格、同绕向、同闭合状态、路径段数一致的两个 SVG。
@@ -52,24 +53,24 @@ object MorphIcons {
     )
 
     /**
-     * 更多 ⇄ 关闭：底栏「更多」手柄的展开/收起字形。
+     * 包裹箱 ⇄ 关闭：底栏「更多」手柄的展开/收起字形。
      *
-     * **明确不做形变**：`MoreHoriz` 是三个圆点（3 条子路径），`Close` 是一个叉（1 条）。
-     * 子路径数量不等时顶点对应关系没有定义，中间帧只能「凭空多出两条线再消失」——
+     * **明确不做形变**：`Parcel` 是四块箱面（顶面两半 + 左右两面，4 条子路径），`Close` 是一个叉（1 条）。
+     * 子路径数量不等时顶点对应关系没有定义，中间帧只能「凭空多出三条线再消失」——
      * 与 [FilterOpen] 同一类，改成交叉过渡（200ms + 0.8→1 缩放）干净得多。
      *
-     * 摆在台账里的另一个用处是**把决定写死**：手柄以前用「`MoreHoriz` 转 90°」假装状态变化，
-     * 转完仍是 `MoreVert`（还是「更多」），语义没变；现在由这张表决定「降级」，代码里不再有旋转。
+     * 摆在台账里的另一个用处是**把决定写死**：手柄以前用「把图标转 90°」假装状态变化，
+     * 转完仍是同一个图标（还是「更多」），语义没变；现在由这张表决定「降级」，代码里不再有旋转。
      *
-     * 真要让这对能形变，只能换素材：两端都必须 3 条子路径、同网格、同绕向、段数一致 ——
-     * 那等于重画一套「三点 ⇄ 三条短杠」的图标，不是换个 import 能做到的。
+     * 真要让这对能形变，只能换素材：两端都必须 4 条子路径、同网格、同绕向、段数一致 ——
+     * 那等于重画一套「四块箱面 ⇄ 四条短杠」的图标，不是换个 import 能做到的。
      */
-    val MoreOpen = MorphPair(
-        name = "more-horiz⇄close",
-        from = BranchbaseIcons.Filled.MoreHoriz,
+    val ParcelOpen = MorphPair(
+        name = "parcel⇄close",
+        from = CustomIcons.Parcel,
         to = BranchbaseIcons.Filled.Close,
         expectation = MorphExpectation.Fallback(
-            "子路径数量不等：MoreHoriz 3 条（三个圆点）vs Close 1 条（一个叉），中间帧会凭空多线",
+            "子路径数量不等：Parcel 4 条（顶面两半 + 左右两面）vs Close 1 条（一个叉），中间帧会凭空多线",
         ),
     )
 
@@ -90,5 +91,5 @@ object MorphIcons {
     )
 
     /** 台账全量：单测按这份清单逐对校验「声明」与「实测」一致。 */
-    val all: List<MorphPair> = listOf(ChevronDownUp, PlusMinus, FilterOpen, MoreOpen)
+    val all: List<MorphPair> = listOf(ChevronDownUp, PlusMinus, FilterOpen, ParcelOpen)
 }

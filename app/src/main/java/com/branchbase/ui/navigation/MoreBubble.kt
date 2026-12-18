@@ -54,7 +54,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.branchbase.R
-import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.CustomIcons
 import com.branchbase.uikit.theme.ElementMotion
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
@@ -65,14 +65,14 @@ import com.branchbase.uikit.theme.morph.AnimatedMorphIcon
 import com.branchbase.uikit.theme.morph.MorphIcons
 import com.branchbase.uikit.theme.rememberPressFeedback
 
-/** ⋮ 手柄直径。两种底栏（整宽 / 玻璃）共用 —— 48dp 栏高里上下各留 8dp。 */
+/** 「更多」手柄直径。两种底栏（整宽 / 玻璃）共用 —— 48dp 栏高里上下各留 8dp。 */
 private val HandleSize = 32.dp
 
 /**
  * 手柄里的图标边长。
  *
- * 18dp 是给 `⋯` 的：三点只占 18×4 的高度。展开态换成 `✕`（占满 18×18）时同样大小会明显变重，
- * 所以两者共用一个略小的 17dp —— ✕ 不至于压过底栏的 Tab 图标，`⋯` 的视觉大小也几乎不变。
+ * 包裹箱与展开态的 `✕` 都占满整个方形，18dp 时 `✕` 会明显压过底栏的 Tab 图标，
+ * 所以两者共用一个略小的 17dp。
  */
 private val HandleIconSize = 17.dp
 
@@ -116,7 +116,7 @@ data class MoreBubbleItem(
 )
 
 /**
- * 「更多」入口的**唯一实现**：⋮ 手柄 + 从底栏上方升起的通宽面板。
+ * 「更多」入口的**唯一实现**：包裹箱手柄 + 从底栏上方升起的通宽面板。
  *
  * ## 手柄为什么没有外框了
  *
@@ -127,7 +127,7 @@ data class MoreBubbleItem(
  * 「最后一位带有那个大黑边」）。
  *
  * 现在的规则只有一条：**常态不画 chrome，展开才实心**。
- * - 收起：透明底 + `IconPrimary` 的 `⋯`（与三个 Tab 图标同一族），按下时浮一层 `Gray150`；
+ * - 收起：透明底 + `IconPrimary` 的包裹箱（手绘，[CustomIcons.Parcel]），按下时浮一层 `Gray150`；
  * - 展开：`Blue500` 实心圆 + 白色 `✕`，比选中 Tab 的浅蓝药丸重一档 —— 它是唯一「正在作用」的东西；
  * - 高亮（当前页落在面板里的某一项）：图标转 `Blue500`，与 Tab 的选中态同一种语言。
  *
@@ -135,10 +135,10 @@ data class MoreBubbleItem(
  *
  * 面板里是几个**去处**（仓库页：PR / 提交 / 设置 / 分支同步），不是一串快捷动作 —— 通宽列表比 196dp 的
  * 小气泡更符合「这是一份目录」的读法，触摸目标也从 ≥26dp 变成 44dp 的行高。
- * 展开态用 `✕` 而不是「把三点转 90°」：转完还是 `MoreVert`，讲的仍是「更多」，
+ * 展开态用 `✕` 而不是「把包裹箱转个角度」：转完还是那只箱子，讲的仍是「更多」，
  * 而此刻用户需要知道的是「再点一下关掉」。
  *
- * `⋯ ⇄ ✕` 在台账里声明为**降级**（3 条子路径 vs 1 条，形变中间帧会凭空多线），
+ * `包裹箱 ⇄ ✕` 在台账里声明为**降级**（4 条子路径 vs 1 条，形变中间帧会凭空多线），
  * 所以走 `AnimatedMorphIcon` → `AnimatedStateIcon` 的 200ms 交叉淡入 + 缩放。
  *
  * ## 动效
@@ -156,7 +156,7 @@ data class MoreBubbleItem(
  * 玻璃栏会把同一行组合两次（可见层 + `alpha(0f)` 的录制层）。此前这里没有防护，于是
  * **两个** `MoreBubbleHandle` 实例各持一份 `expanded` / `MutableTransitionState`，
  * 展开时各建一个 `focusable` 的 `Popup` —— 用户点的是可见层，弹出来的可能是录制层那个
- * 看不见的窗口：它抢焦点、吃点击，表现是「点 ⋮ 没反应」「菜单开着时点不回原来的 Tab」，
+ * 看不见的窗口：它抢焦点、吃点击，表现是「点手柄没反应」「菜单开着时点不回原来的 Tab」，
  * 而按下反馈也被画进了不可见那一层。
  * 现在录制层读到 [LocalIsBackdropCapture] 只画**静态图标像素**，不建状态、不建窗口、不挂手势。
  */
@@ -173,7 +173,7 @@ fun MoreBubbleHandle(
         // 录制层：只画手柄的像素（采样需要它在那儿，但它不参与任何交互）
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
             Icon(
-                BranchbaseIcons.Filled.MoreVert,
+                CustomIcons.Parcel,
                 contentDescription = null,
                 tint = if (highlighted) Primer.Blue500 else Primer.IconPrimary,
                 modifier = Modifier.size(HandleIconSize),
@@ -204,7 +204,7 @@ fun MoreBubbleHandle(
     )
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        // ⋮ 手柄：无框、无常态底色；按钮与面板的锚点都是这个节点。
+        // 「更多」手柄：无框、无常态底色；按钮与面板的锚点都是这个节点。
         Box(
             modifier = Modifier
                 .size(HandleSize)
@@ -222,7 +222,7 @@ fun MoreBubbleHandle(
             contentAlignment = Alignment.Center,
         ) {
             AnimatedMorphIcon(
-                pair = MorphIcons.MoreOpen,
+                pair = MorphIcons.ParcelOpen,
                 target = popupState.targetState,
                 tint = when {
                     popupState.targetState -> Color.White

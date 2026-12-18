@@ -13,7 +13,8 @@
 > - `app/src/main/java/com/branchbase/ui/navigation/FloatingNavigationBar.kt` / `GlassNavigationBar.kt`
 >   —— 主界面那两条薄包装（只把 `NavDestination` 翻译成栏项）；
 > - `app/src/main/java/com/branchbase/ui/navigation/NavigationShell.kt` —— 唯一的悬浮槽位；
-> - `app/src/main/java/com/branchbase/ui/navigation/MoreBubble.kt` —— ⋮ 手柄 + 「更多」面板（个人页 / 仓库页共用）；
+> - `app/src/main/java/com/branchbase/ui/navigation/MoreBubble.kt` —— 包裹箱图标的「更多」手柄 + 面板（仓库页在用）；
+> - `ui-kit/src/main/java/com/branchbase/uikit/icons/CustomIcons.kt` —— 手绘图标（底栏「更多」的包裹箱）；
 > - `app/src/main/java/com/branchbase/ui/navigation/CountBadge.kt` —— 两种材质共用的未读角标；
 > - 钉子：`ui-kit/src/test/java/com/branchbase/uikit/adaptive/AdaptiveLayoutPolicyTest.kt`、
 >   `app/src/test/java/com/branchbase/ui/navigation/FloatingBarWiringTest.kt`、
@@ -23,7 +24,7 @@
 ## 一、一句话
 
 三处底部导航（主界面 / 个人页 / 仓库页）**统一为悬浮胶囊**：同一份版式引擎、同一份槽位模型、
-同一个 ⋮ 手柄 + 「更多」面板；材质只有两种 —— **实心**（默认）与**液态玻璃**（设置开关）。
+同一个「更多」手柄 + 面板；材质只有两种 —— **实心**（默认）与**液态玻璃**（设置开关）。
 
 ## 二、形态与尺寸
 
@@ -33,7 +34,7 @@
 | 容器内边距 | **3dp** | `AdaptiveLayoutPolicy.BottomBarPadding` |
 | 滑块高 | **42dp**（48 − 2×3） | `NavPlan.pillHeight` |
 | 图标 | 按窗口档 18–26dp | `NavPlan.iconSize × compression` |
-| ⋮ 手柄 | 32dp | `MoreBubble.kt` |
+| 「更多」手柄 | 32dp | `MoreBubble.kt` |
 | 槽位留白 | 左右 12dp / 上下 8dp（横屏手机 4dp） | `NavigationShell` 的悬浮槽位 |
 
 栏高**不含** `navigationBarsPadding()`：手势条那块由**壳子的悬浮槽位**取那唯一一处
@@ -107,12 +108,12 @@
 
 ### 手柄
 
-- 32dp 圆、**常态无描边、无底色**；图标 `MoreHoriz` 17dp、`IconPrimary`；
+- 32dp 圆、**常态无描边、无底色**；图标 `CustomIcons.Parcel`（包裹箱，手绘）17dp、`IconPrimary`；
 - 展开：`Blue500` 实心 + 白色 `✕`（同 17dp）；高亮（当前页落在面板里的某一项，仓库页 PR / 提交 / 设置）：
   图标转 `Blue500` —— 这是手柄唯一保留的「颜色语言」，因为它不在滑块的轨道上，没有东西能裹住它；
 - 按下：浮一层 `Gray150`（180ms 颜色过渡）+ 缩放 0.94（120ms）；
-- **不再旋转 90°**：`MoreHoriz` 转完就是 `MoreVert`，讲的还是「更多」；展开态要说的是「再点一下关掉」，
-  所以换 `✕`，由 `MorphIcons.MoreOpen`（台账声明**降级**：3 条子路径 vs 1 条）走 200ms 交叉过渡。
+- **不再旋转 90°**：把图标转个角度，讲的还是「更多」；展开态要说的是「再点一下关掉」，
+  所以换 `✕`，由 `MorphIcons.ParcelOpen`（台账声明**降级**：4 条子路径 vs 1 条）走 200ms 交叉过渡。
 
 **为什么去掉那圈黑边**（2026-11，用户反馈「最后一位带有那个大黑边」）：描边原用 `BorderEmphasis`，
 浅色板是 `#000000`、深色板是 `#30363D` —— 同一颗按钮在两种主题下的「按钮感」差 10 倍，说明它
@@ -156,7 +157,7 @@
 2. **手势条内边距只有一处**：壳子的悬浮槽位。栏自己再取就是叠两层（钉在 `GlassBackdropTest` 第四条）。
 3. **滑块不带手势**：实心栏的滑块画在图标行**之下**、不接 `pointerInput`，所以永远不会吃掉点按；
    玻璃栏的滑块带手势（上游同构），代价是「点当前已选中那一格」无效、且滑块必须始终跟着真实选中项走。
-4. **无选中（-1）是语义**：仓库页的 ⋮ 子页 / 设置页不属于底栏任何一格 —— 实心栏滑块淡出、
+4. **无选中（-1）是语义**：仓库页的「更多」子页 / 设置页不属于底栏任何一格 —— 实心栏滑块淡出、
    玻璃栏不画滑块，手柄自己高亮。不许 `coerceAtLeast(0)`（那会让滑块停在第 0 格并吃掉它的点按）。
 5. **紧凑屏 6 槽位每格 55dp**（360dp 屏）：图标降到 18dp、滑块收到 47dp；触摸目标 = 整格 55×48dp，
    仍高于 48dp 的最小边。再窄的屏（<320dp）栏会退到 `maxWidth` 兜底，不裁图标。
