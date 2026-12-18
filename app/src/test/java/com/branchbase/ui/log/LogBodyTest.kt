@@ -76,11 +76,11 @@ class LogBodyTest {
     @Test
     fun `账号复核_方法_路径_上下文_中文结论_原始JSON`() {
         val body = parseLogBody(
-            "GET /user (SunsetRNE@github.com tok=427f675c @2026-11-29 09:39:43) → 正常｜原始 {\"login\":\"SunsetRNE\"}",
+            "GET /user (SunsetRNE@github.com id=acc-mxp61uiy 方式=OAuth tok=427f675c @2026-11-29 09:39:43) → 正常｜原始 {\"login\":\"SunsetRNE\"}",
         ) as LogBody.Request
         assertEquals("GET", body.method)
         assertEquals("/user", body.path)
-        assertEquals("SunsetRNE@github.com tok=427f675c @2026-11-29 09:39:43", body.context)
+        assertEquals("SunsetRNE@github.com id=acc-mxp61uiy 方式=OAuth tok=427f675c @2026-11-29 09:39:43", body.context)
         assertEquals("正常", body.status)
         assertEquals("原始 {\"login\":\"SunsetRNE\"}", body.detail)
     }

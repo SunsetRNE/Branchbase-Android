@@ -2,6 +2,7 @@ package com.branchbase.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -180,5 +181,32 @@ class AccountChecksTest {
         val s = stamp(probeAt)
         // 只断言形态（时区随机器变，不断言具体小时）
         assertTrue("实际：$s", Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}""").matches(s))
+    }
+
+    // ───────────────── 探测上下文 ─────────────────
+
+    private fun account(id: String, auth: AuthKind) =
+        Account(id = id, login = "SunsetRNE", host = "github.com", auth = auth)
+
+    @Test
+    fun `探测上下文带上账号 id 与登录方式`() {
+        assertEquals(
+            "SunsetRNE@github.com id=acc-a 方式=OAuth tok=7cc24604 @${stamp(probeAt)}",
+            probeContext(account("acc-a", AuthKind.OAUTH), "7cc24604", probeAt),
+        )
+    }
+
+    @Test
+    fun `两种登录方式与未知各有一个名字`() {
+        assertEquals("OAuth", authKindLabel(AuthKind.OAUTH))
+        assertEquals("令牌", authKindLabel(AuthKind.PAT))
+        assertEquals("未知", authKindLabel(AuthKind.UNKNOWN))
+    }
+
+    @Test
+    fun `同 login 同令牌的两条记录_上下文不同`() {
+        val oauth = probeContext(account("acc-a", AuthKind.OAUTH), "7cc24604", probeAt)
+        val pat = probeContext(account("acc-b", AuthKind.PAT), "7cc24604", probeAt)
+        assertNotEquals("两条记录必须分得开", oauth, pat)
     }
 }

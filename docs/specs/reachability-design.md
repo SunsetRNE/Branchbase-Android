@@ -205,12 +205,14 @@ if !status.is_success() { return Err(CoreError::Other(format!("HTTP {status}: {t
 | **host** | 多 host（github.com / GHE）下才知道探的是哪个端点 |
 | **token 指纹**（`tok=` + sha256 前 8 位） | 多账号时才知道探的是哪一枚；日志会被导出贴进 issue，所以**只记哈希、绝不记原文** |
 | **探测时刻** | 设备时钟偏离会让 GitHub 拒收一枚刚生成的 token（服务端认为生效时间未到，回 401 `Bad credentials`）。日志里没有基准时间，这一项排不掉 —— 本次已用它排除掉该可能（设备与真实时间一致） |
+| **账号 id 与登录方式**（`id=` / `方式=OAuth｜令牌｜未知`，versionCode 678 补） | 同一 login 可以有**两条**账号记录（两种登录方式各记一条）；只写 `login@host tok=…` 时两行一模一样 —— 2026-12-18 真机日志里每次冷启动都连着两行 `GET /user (SunsetRNE@github.com tok=7cc24604 …)`，分不出探的是哪一条、走的是哪条路线 |
 
 响应体截断也从 160 提到 400 字符：160 会把 GitHub 错误体里的 `request_id` 切掉，
 而那是向 GitHub 支持追问时唯一的凭据。
 
-**钉子**：`AccountChecksTest` 19 例 —— 三种时间形态解析 / 解析失败返回 null /
-三种白话结论 / 无过期头不产噪音 / 边界「正好过期」/ `isStale` 四态 / 指纹稳定且不含原文。
+**钉子**：`AccountChecksTest` 22 例 —— 三种时间形态解析 / 解析失败返回 null /
+三种白话结论 / 无过期头不产噪音 / 边界「正好过期」/ `isStale` 四态 / 指纹稳定且不含原文 /
+探测上下文带 id 与登录方式 / 两种登录方式与未知各有一个名字 / 同 login 同令牌的两条记录分得开。
 
 ## 八、第三次真机日志：结论**是对的**，但结论的**适用范围**错了（1.1.6）
 

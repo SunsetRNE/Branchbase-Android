@@ -557,6 +557,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1843 条 0 失败 1 skipped。
    未做：真机验收（同样的点按对比这份基线：关闭个人页那一帧的绘制段应从 ~100ms 掉下来）。
 
+㉝ **账号探测日志补上账号 id 与登录方式**（2026-12-18，versionCode 678，用户裁决「实机账号登录有两个，但没有说是账号登录的路线/模式，这也是个问题，需要补全」）：
+   `versionCode` 677 → 678。
+   为什么：同一 login 可以有两条账号记录（两种登录方式各记一条），而 `GET /user` 的探测日志只写 `login@host tok=… @时刻` ——
+   两条记录的行一模一样。2026-12-18 真机日志里每次冷启动、网络跃迁、进账号管理页都连着两行
+   `GET /user (SunsetRNE@github.com tok=7cc24604 …)`，分不出探的是哪一条、走的是哪条路线（用户确认实机确实有两个账号登录）。
+   改了什么：探测上下文改成 `login@host id=… 方式=OAuth｜令牌｜未知 tok=… @时刻`（纯函数 `probeContext` / `authKindLabel`，
+   `core/AccountChecks.kt`），`GET /user` 与「续期后重探 /user」两行共用。规格 `reachability-design.md` §7.3 同步；
+   `LogBodyTest` 的样例跟着换成新形态（解析规则不变）。
+   钉子：`AccountChecksTest` 新增 3 例（上下文带 id 与登录方式 / 两种方式与未知各有一个名字 / 同 login 同令牌的两条记录分得开），19 → 22 例。
+   验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1846 条 0 失败 1 skipped。
+   未做：真机验收；`AccountRenewal` 的续期日志（`POST /login/oauth/access_token …`）没带 id，两条同 login 记录在那几行里仍分不开 —— 不在本次范围。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -4759,8 +4771,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：677 → 424）
+## 三、`versionCode` 流水（当前：678 → 424）
 
+- **678**：**账号探测日志补上账号 id 与登录方式** —— `GET /user` 的探测日志只写 `login@host tok=… @时刻`，同一 login 的两条账号记录（两种登录方式各记一条）打出来一模一样（真机日志里每次冷启动都连着两行）；探测上下文改成 `login@host id=… 方式=OAuth｜令牌｜未知 tok=… @时刻`，`AccountChecksTest` 19 → 22 例。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉝。
 - **677**：**主界面外层切换器开两格** —— 672 的两格只开在个人页内部，关闭个人页走外层单格，Tab 骨架从零重组（真机日志：关闭个人页 46 次里 40 次 500ms 内有 ≥100ms 慢帧、28 次绘制 ≥80ms；子页退栈 50 次里只有 3 次）；外层 `PageSwitcher` 传 `keepPreviousCell = true`，`TwoCellSwitcherTest` 的钉子改成「只开了个人页与主界面外层」。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉜。
 - **676**：**仓库列表取数日志区分缓存命中与回源** —— 个人页 `loadRepos` 与主界面「仓库」Tab 的 `load` 在 TTL 内命中缓存时也写「`GET /user/repos → 200`」，59 条日志里绝大多数没发请求；两处加 `wentToNetwork` 标记（只在真的进到 fetch lambda 时置位），缓存命中改记「缓存未过期，零请求」，新增 `ReposCacheLogWiringTest` 钉住。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉛。
 - **675**：**静默安装改流式（`pm install -S`）** —— 下载落在 FUSE 路径上，root 与 Shizuku 两档都把路径直接交给 `pm install`，system_server 按路径读被 SELinux 拒（`System server has no access to read file context u:object_r:fuse:s0`），两档静默安装都失败、退回系统安装器；改成 `pm install -r --user 0 -S <字节数>` + 标准输入接安装包，路径只由 shell / root 打开，不落临时文件。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉚。

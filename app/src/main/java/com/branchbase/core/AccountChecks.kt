@@ -111,9 +111,8 @@ object AccountChecks {
         //    过期探针**只在需要解释失败时才打**：成功的账号不用为一行诊断白付一次请求。
         val expiry = if (status == AccountStatus.OK) null else probeExpiry(account)
         Logger.net(
-            "GET /user (${account.login}@${account.host} tok=${fingerprint(account.token)} " +
-                "@${stamp()}) → ${status.logLabel}｜${expiry?.let { "$it ｜ " } ?: ""}" +
-                "原始 ${result?.take(RAW_MAX) ?: "null"}",
+            "GET /user (${probeContext(account, fingerprint(account.token))}) → ${status.logLabel}｜" +
+                "${expiry?.let { "$it ｜ " } ?: ""}原始 ${result?.take(RAW_MAX) ?: "null"}",
             "Account",
         )
 
@@ -146,7 +145,7 @@ object AccountChecks {
                 }
                 status = AccountStore.statusFromResponse(again)
                 Logger.net(
-                    "续期后重探 /user (${account.login}@${account.host} tok=${fingerprint(renewed)}) → " +
+                    "续期后重探 /user (${probeContext(account, fingerprint(renewed))}) → " +
                         "${status.logLabel}（旧 tok=${fingerprint(account.token)} 的结论作废）" +
                         "｜原始 ${again?.take(RAW_MAX) ?: "null"}",
                     "Account",
@@ -312,3 +311,20 @@ internal fun stamp(nowMs: Long = System.currentTimeMillis()): String =
     java.time.Instant.ofEpochMilli(nowMs)
         .atZone(java.time.ZoneId.systemDefault())
         .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+
+/** 登录方式在日志里的名字（纯函数）：OAuth / 令牌 / 未知（老记录没写 `auth`）。 */
+internal fun authKindLabel(auth: AuthKind): String = when (auth) {
+    AuthKind.OAUTH -> "OAuth"
+    AuthKind.PAT -> "令牌"
+    AuthKind.UNKNOWN -> "未知"
+}
+
+/**
+ * 探测上下文：`login@host id=… 方式=… tok=… @时刻`（纯函数，便于单测）。
+ *
+ * 为什么要有 `id` 与 `方式`：同一 login 可以有**两条**账号记录（同一登录名的两种登录方式各记一条，
+ * 见 [AccountStore.add]），只写 `login@host tok=…` 时两条记录的行一模一样 —— 2026-12-18 真机日志里
+ * 每次冷启动都连着两行 `GET /user (SunsetRNE@github.com tok=7cc24604 …)`，分不出探的是哪一条、走的哪条路线。
+ */
+internal fun probeContext(account: Account, tokenFingerprint: String, nowMs: Long = System.currentTimeMillis()): String =
+    "${account.login}@${account.host} id=${account.id} 方式=${authKindLabel(account.auth)} tok=$tokenFingerprint @${stamp(nowMs)}"
