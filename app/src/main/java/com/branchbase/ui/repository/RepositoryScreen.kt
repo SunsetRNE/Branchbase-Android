@@ -160,8 +160,15 @@ internal val RepoDeepLinkSaver: Saver<RepoDeepLink, Any> = listSaver(
  *
  * 文件列表拆成独立页面之后 `Code` 不再是 Tab（679）：深链接与**旧存档**里还可能带着它，
  * 两种来源都归到概览 —— 文件列表页由宿主另外打开（`showCodePage`）。
+ *
+ * PR / 提交 / 设置是「更多」的子页（694）：它们也不再是 Tab，深链接与旧存档里的落点归到「更多」，
+ * 具体子页由 `moreChild` 记。
  */
-internal fun tabPageOf(page: RepoPage): RepoPage = if (page == RepoPage.Code) RepoPage.Overview else page
+internal fun tabPageOf(page: RepoPage): RepoPage = when {
+    page == RepoPage.Code -> RepoPage.Overview
+    page in moreSubPages -> RepoPage.More
+    else -> page
+}
 
 /**
  * 深链接进来时是否直接落在文件列表页（纯函数，便于单测）。
@@ -225,6 +232,28 @@ fun RepositoryScreen(
     var pageState by rememberSaveable { mutableStateOf(initial?.page ?: RepoPage.Overview) }
     // 旧存档里可能停在「代码」Tab：它已经不是 Tab 了，归到概览（见 tabPageOf）
     val page = tabPageOf(pageState)
+    // 「更多」页里的子页（PR / 提交 / 设置）；null = 停在「更多」列表本身。
+    // 切到别的 Tab 会清掉它：子页是「更多」这一格里的层级页，留在后台会继续注册返回处理器、抢返回键。
+    var moreChild by rememberSaveable { mutableStateOf(initial?.page?.takeIf { it in moreSubPages }) }
+    val moreRoute: MoreRoute = moreChild?.let { MoreRoute.Child(it) } ?: MoreRoute.List
+
+    /** 打开某个页面：PR / 提交 / 设置进「更多」的子页，其余切 Tab。 */
+    fun openRepoPage(target: RepoPage) {
+        if (target in moreSubPages) {
+            pageState = RepoPage.More
+            moreChild = target
+        } else {
+            pageState = target
+            moreChild = null
+        }
+    }
+
+    /** 从「更多」的子页退回列表（系统返回 / 手势 / 左上角箭头都走它）。 */
+    fun leaveMore() {
+        if (moreChild == null) return
+        moreChild = null
+        Logger.ui("返回「更多」", "Compose")
+    }
     // 文件列表页（独立全屏页，679）：深链接「进入」与 `page = Code` 进来时一上来就在这一页
     var showCodePage by rememberSaveable {
         mutableStateOf(initialCodePageOpen(initial?.openGitPanel == true, initial?.page))
@@ -772,6 +801,7 @@ fun RepositoryScreen(
                 selected = page,
                 onSelect = {
                     pageState = it
+                    moreChild = null
                     Logger.ui("切换到「${it.logLabel}」", "Compose")
                 },
                 glass = glassNavigation,
@@ -1403,7 +1433,7 @@ fun RepositoryScreen(
                         ) {
                             RepoScaffold(
                                 repo = repo,
-                                onBack = onBack,
+                                onBack = { if (moreChild != null) leaveMore() else onBack() },
                             ) { pv ->
                                 // 凭据横幅是固定条：有它时排在顶栏下面，列表从它下沿开始（顶部不再重复留白）；
                                 // 没有它时内容区铺到页面顶边，列表从顶栏小卡底下穿过去
@@ -1442,7 +1472,7 @@ fun RepositoryScreen(
                                                         starCount = repoInfo?.stars?.plus(starDelta),
                                                         forkDecision = forkDecision,
                                                         starBusy = starBusy,
-                                                        onLinkClick = { dest -> handleLink(dest, context, onOpenRepo, { path, lines -> filePage = path to lines }, { pageState = it }, { showCodePage = true }) },
+                                                        onLinkClick = { dest -> handleLink(dest, context, onOpenRepo, { path, lines -> filePage = path to lines }, ::openRepoPage, { showCodePage = true }) },
                                                         // 点击做动作、长按看列表（与网页版的两层交互一致）
                                                         onStarClick = { toggleStar() },
                                                         onStarLongClick = { peoplePage = "star" },
@@ -1455,6 +1485,44 @@ fun RepositoryScreen(
                                                         // 分支同步入口在底栏「更多」页里（见 RepositoryMoreContent）
                                                         contentPadding = tabPadding,
                                                     )
+                                                }
+                                                // 「更多」这一格自己再分一层：列表（0）与 PR / 提交 / 设置 三个子页（1）。
+                                                // 用的是与其它子页同一套层级切换器 —— 前进从右侧盖上来、返回整页向右滑走、
+                                                // 预测性返回跟手；系统返回与左上角箭头都回到列表，而不是退出仓库页。
+                                                val morePages: @Composable () -> Unit = {
+                                                    PageSwitcher(
+                                                        state = moreRoute,
+                                                        onBack = ::leaveMore,
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        label = "repo-more",
+                                                        saveableKey = { it.page?.name ?: "list" },
+                                                    ) { child ->
+                                                        when (val childPage = child.page) {
+                                                            null -> RepositoryMoreContent(
+                                                                canPush = repoCanPush,
+                                                                onOpenPage = {
+                                                                    openRepoPage(it)
+                                                                    Logger.ui("打开「${it.logLabel}」", "Compose")
+                                                                },
+                                                                onOpenBranchSync = {
+                                                                    showBranchSync = true
+                                                                    Logger.ui("打开「分支同步」", "Compose")
+                                                                },
+                                                                contentPadding = tabPadding,
+                                                            )
+                                                            RepoPage.PullRequests -> PullListContent(session, owner, repo, branch, refreshTick, onItemClick = { pullPage = it.number }, contentPadding = tabPadding)
+                                                            RepoPage.Commits -> CommitListContent(session, owner, repo, branch, refreshTick, onItemClick = { commitPage = it.sha }, contentPadding = tabPadding)
+                                                            RepoPage.Settings -> RepositorySettingsContent(
+                                                                sessionJson = session,
+                                                                owner = owner,
+                                                                repo = repo,
+                                                                branches = branches.map { it.name },
+                                                                defaultBranch = branch ?: "main",
+                                                                contentPadding = tabPadding,
+                                                            )
+                                                            else -> error("「更多」里没有这一页：$childPage")
+                                                        }
+                                                    }
                                                 }
                                                 when (p) {
                                                     // 「代码」已经不是 Tab（679）：它只可能来自旧存档的退场格，按概览画
@@ -1480,28 +1548,9 @@ fun RepositoryScreen(
                                                         onCreate = { releaseEditTarget = null; showReleaseEdit = true },
                                                         contentPadding = tabPadding,
                                                     )
-                                                    RepoPage.More -> RepositoryMoreContent(
-                                                        canPush = repoCanPush,
-                                                        onOpenPage = {
-                                                            pageState = it
-                                                            Logger.ui("打开「${it.logLabel}」", "Compose")
-                                                        },
-                                                        onOpenBranchSync = {
-                                                            showBranchSync = true
-                                                            Logger.ui("打开「分支同步」", "Compose")
-                                                        },
-                                                        contentPadding = tabPadding,
-                                                    )
-                                                    RepoPage.PullRequests -> PullListContent(session, owner, repo, branch, refreshTick, onItemClick = { pullPage = it.number }, contentPadding = tabPadding)
-                                                    RepoPage.Commits -> CommitListContent(session, owner, repo, branch, refreshTick, onItemClick = { commitPage = it.sha }, contentPadding = tabPadding)
-                                                    RepoPage.Settings -> RepositorySettingsContent(
-                                                        sessionJson = session,
-                                                        owner = owner,
-                                                        repo = repo,
-                                                        branches = branches.map { it.name },
-                                                        defaultBranch = branch ?: "main",
-                                                        contentPadding = tabPadding,
-                                                    )
+                                                    // PR / 提交 / 设置 也不是 Tab（694）：tabPageOf 会把它们归到「更多」，
+                                                    // 与 More 并列只是为了让 when 穷尽。
+                                                    RepoPage.More, RepoPage.PullRequests, RepoPage.Commits, RepoPage.Settings -> morePages()
                                                 }
                                             }
                                         }
@@ -1533,7 +1582,11 @@ fun RepositoryScreen(
     // 身份**必须含仓库**（`owner/repo`）：否则 A 仓库的代码页与 B 仓库的代码页 token 相同 ——
     // 根层不会收起、组件页带着 A 的选中态留在 B 上；换页过渡期旧页的 `onDispose` 还会把新页
     // 刚报上来的上下文清成 null（侧栏整体消失）。
-    val railToken = "$owner/$repo|" + if (route is RepoRoute.Tab) "tab:${page.name}" else route.saveableKey()
+    val railToken = "$owner/$repo|" + if (route is RepoRoute.Tab) {
+        "tab:${page.name}" + (moreChild?.let { "/${it.name}" } ?: "")
+    } else {
+        route.saveableKey()
+    }
     val railPresence = route.gitRailPresence()
     // 「这一页是不是可见」：宿主一层读切换器下发的值（拿不到时它默认为 true）
     val railActive = LocalPageActive.current
@@ -1772,6 +1825,26 @@ fun RepositoryScreen(
                 Logger.ui("提交模式改为 ${picked.logLabel}", "Compose")
             },
         )
+    }
+}
+
+/**
+ * 「更多」页里的层级（694）：列表本身是 0，PR / 提交 / 设置是它的子页（1）。
+ *
+ * 放在 [TabSwitcher] 里面再套一层 [PageSwitcher]：子页因此拿到与其它子页同一套行为 ——
+ * 前进从右侧盖上来、返回整页向右滑走、预测性返回跟手，且返回落在「更多」而不是退出仓库页。
+ */
+private sealed interface MoreRoute : PageLevel {
+    /** 当前是哪一页；列表本身为 null。 */
+    val page: RepoPage?
+
+    data object List : MoreRoute {
+        override val depth: Int get() = 0
+        override val page: RepoPage? get() = null
+    }
+
+    data class Child(override val page: RepoPage) : MoreRoute {
+        override val depth: Int get() = 1
     }
 }
 
@@ -2244,8 +2317,8 @@ private val RepoBarCellWidth = 56.dp
  *
  * 栏宽 / 格宽 / 图标尺寸由布局判定引擎给，单格上限由 [RepoBarCellWidth] 收窄（692）。
  *
- * 有一处是本页特有的：**页面落在「更多」的子页（PR / 提交 / 设置）时，第五格仍然选中** ——
- * 它们是从「更多」进去的，底栏要留着「我在这条线上」的锚点。
+ * PR / 提交 / 设置 是「更多」这一格里的子页（694）：进了子页，第五格自然还选着；
+ * 底栏不参与它们的返回（那由「更多」页里那层切换器管）。
  */
 @Composable
 private fun RepoBar(
@@ -2257,7 +2330,7 @@ private fun RepoBar(
         GlassBarItem(
             icon = icon,
             labelRes = p.labelRes,
-            selected = p == selected || (p == RepoPage.More && selected in moreSubPages),
+            selected = p == selected,
             onClick = { onSelect(p) },
         )
     }

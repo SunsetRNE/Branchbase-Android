@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）；文件列表入口挪到概览页（versionCode 680）；文件列表页加一块透明空顶栏（versionCode 681）；「新建」悬浮球挪到右下角并放大（versionCode 682）；回退 683（空顶栏的底）（versionCode 684）；文件列表页的顶栏改成路径检索框（versionCode 685）；文件列表页的顶栏加一层封顶的阴影（versionCode 686）；回退到 683 的顶栏，检索框加描边（versionCode 687）；顶栏那层灰底去掉，回到全透明（versionCode 688）；空顶栏从 48dp 收到 24dp（versionCode 689）；底栏「更多」手柄换成新画的包裹箱图标（versionCode 690）；四项挪进「更多」页、⋮ 弹窗面板移除（versionCode 691）；仓库页底栏横向间距收紧（versionCode 692）；底栏第一格换成 Lucide 的房子图标（versionCode 693）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）；文件列表入口挪到概览页（versionCode 680）；文件列表页加一块透明空顶栏（versionCode 681）；「新建」悬浮球挪到右下角并放大（versionCode 682）；回退 683（空顶栏的底）（versionCode 684）；文件列表页的顶栏改成路径检索框（versionCode 685）；文件列表页的顶栏加一层封顶的阴影（versionCode 686）；回退到 683 的顶栏，检索框加描边（versionCode 687）；顶栏那层灰底去掉，回到全透明（versionCode 688）；空顶栏从 48dp 收到 24dp（versionCode 689）；底栏「更多」手柄换成新画的包裹箱图标（versionCode 690）；四项挪进「更多」页、⋮ 弹窗面板移除（versionCode 691）；仓库页底栏横向间距收紧（versionCode 692）；底栏第一格换成 Lucide 的房子图标（versionCode 693）；「更多」子页的返回回到「更多」（versionCode 694）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -720,6 +720,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 许可：Lucide 是 ISC（`house` 不在上游列出的 Feather 派生清单里）——`THIRD-PARTY-NOTICES.md` §一 加一行并附许可证原文。
    钉子：新增 `LucideIconsTest`（24×24、两条路径、节点 6 + 11、线宽 2、圆头圆角）；`CodeFolderBackTest` 加钉「底栏第一格是 Lucide 的房子」。
    验证：`:app:testStandardDebugUnitTest` 1855 条 0 失败 1 skipped；`:ui-kit:testDebugUnitTest` 121 条 0 失败（120 + 新增 1 条）；`:feature-browse:testDebugUnitTest` 182 条 0 失败；与上游 SVG 逐像素比对（480px）差 13 个像素（0.006%，抗锯齿噪声）。
+   未做：真机验收。
+
+㊾ **「更多」的三个子页：返回回到「更多」，预测性返回跟手**（2026-12-19，versionCode 694，用户裁决「效果可以，但返回和预测性返回得修一修」）：
+   `versionCode` 693 → 694。
+   为什么：691 把 PR / 提交 / 设置 搬进「更多」页时，它们仍是三个并列的 Tab —— 系统返回在仓库页这一层没有处理器，直接落到宿主、把整个仓库页关掉；手势返回拖走的也是整个仓库页。用户要的是「从『更多』进去，返回就回『更多』」。
+   改了什么：
+   - 新增 `MoreRoute`（列表 0 / 子页 1），「更多」这一格里再套一层 `PageSwitcher`：子页拿到与其它子页同一套行为 —— 前进从右侧盖上来、返回整页向右滑走、预测性返回跟手（拖的是子页，不是整个仓库页）。
+   - `tabPageOf` 把 PR / 提交 / 设置 归到「更多」（深链接与旧存档同理），具体子页由 `moreChild` 记。
+   - 左上角箭头在子页里也回到「更多」；切到别的 Tab 会清掉子页（留着会抢返回键）。
+   - 底栏第五格不再需要「子页也选中」的特判：进了子页，这一格本来就选着。
+   钉子：`RepoDeepLinkTest` 加「PR / 提交 / 设置 归到『更多』」；新增 `RepoMoreBackTest` 钉接线（嵌套切换器、箭头、切 Tab 清子页）。
+   验证：`:app:testStandardDebugUnitTest` 1858 条 0 失败 1 skipped（1855 + 新增 3 条）；`:ui-kit:testDebugUnitTest` 121 条 0 失败；`:feature-browse:testDebugUnitTest` 182 条 0 失败。
    未做：真机验收。
 
 ### 2.3.0
@@ -4924,8 +4936,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：693 → 424）
+## 三、`versionCode` 流水（当前：694 → 424）
 
+- **694**：**「更多」的三个子页返回回到「更多」、预测性返回跟手** —— PR / 提交 / 设置 改成「更多」这一格里的子页（`MoreRoute` + 嵌套 `PageSwitcher`），系统返回、手势返回、左上角箭头都回到列表而不是退出仓库页。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊾。
 - **693**：**底栏第一格换成 Lucide 的房子图标** —— 新增 `LucideIcons.House`（描边，几何逐字取自上游 `icons/house.svg`），`bottomTabs` 第一格从 Material 的圆形 i 换成它；ISC 许可写进 `THIRD-PARTY-NOTICES.md`。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊽。
 - **692**：**仓库页底栏横向间距收紧：单格 72 → 56dp** —— 5 格整条栏 366 → 286dp，图标间距 50 → 34dp，图标保持 22dp 不缩；引擎 `metrics` 与两条底栏各加一个可选的单格上限参数，只动仓库页这一条。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊼。
 - **691**：**四项挪进「更多」页，⋮ 弹窗面板移除** —— 底栏第五格从尾部手柄变成普通 Tab「更多」，拉取请求 / 提交 / 分支同步 / 设置 搬进 `RepositoryMoreContent`；`MoreBubble.kt` 连同 `Popup`、展开状态、返回键先收面板一并删除，`FloatingBar` / `GlassBar` 的 `trailing` 槽位撤掉。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊻。

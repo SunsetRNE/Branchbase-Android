@@ -40,7 +40,15 @@ class RepoDeepLinkTest {
         // 将来的入口可能要把面板和别的 tab 组合（例如从通知直达提交页再开面板）
         assertFalse(initialCodePageOpen(openGitPanel = true, explicit = RepoPage.Issues))
         assertEquals(RepoPage.Issues, tabPageOf(RepoPage.Issues))
-        assertEquals(RepoPage.Commits, tabPageOf(RepoPage.Commits))
+    }
+
+    @Test
+    fun `PR 提交 设置 是「更多」的子页_落点归到「更多」`() {
+        // 694：这三页不再是 Tab，Tab 骨架落在「更多」，具体子页由 moreChild 记
+        assertEquals(RepoPage.More, tabPageOf(RepoPage.PullRequests))
+        assertEquals(RepoPage.More, tabPageOf(RepoPage.Commits))
+        assertEquals(RepoPage.More, tabPageOf(RepoPage.Settings))
+        assertEquals(RepoPage.More, tabPageOf(RepoPage.More))
     }
 
     @Test
