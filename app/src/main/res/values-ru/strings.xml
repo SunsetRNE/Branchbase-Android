@@ -606,7 +606,6 @@
     <string name="label_based_on">Основа (base)</string>
     <string name="label_standard_version">Стандартная версия</string>
     <string name="label_release_build">Релизная сборка</string>
-    <string name="note_notification_settings_desc">«Разрешить уведомления» управляет только системными уведомлениями (прогресс / завершение загрузки): если выключить, список уведомлений в приложении и счётчик непрочитанных продолжат работать.\nОтображение списка уведомлений: «Плитка» по умолчанию — каждое уведомление отдельной карточкой; режимы группировки / объединения / двух уровней сворачивают связанные уведомления и сокращают список.</string>
     <string name="note_local_repo_scope">Эта страница только обобщает: управление версиями — в панели Git внутри репозитория, нажмите на имя репозитория.</string>
     <string name="state_no_local_repos">Локальных репозиториев пока нет</string>
     <string name="label_remote_check">Проверка на сервере</string>
@@ -741,7 +740,7 @@
     <string name="label_build_time">Время сборки</string>
     <string name="toast_deleted">Удалено %1$s</string>
     <string name="toast_created_and_switched">Создано, переключено на %1$s</string>
-    <string name="label_notification_display_mode">Режим отображения уведомлений</string>
+    <string name="label_in_app_message_stream">Поток сообщений в приложении</string>
     <string name="nav_revert_gitify">Откатить Git-режим</string>
     <string name="state_no_projects">Проектов пока нет</string>
     <string name="action_clone_repo">Клонировать репозиторий %1$s</string>

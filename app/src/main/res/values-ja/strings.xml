@@ -603,7 +603,6 @@
     <string name="label_based_on">ベース（base）</string>
     <string name="label_standard_version">標準バージョン番号</string>
     <string name="label_release_build">リリースビルド</string>
-    <string name="note_notification_settings_desc">「通知を許可」はシステム通知欄のアラート（ダウンロードの進捗 / 完了）だけを制御します。オフにしても、アプリ内の通知一覧と未読バッジは通常どおり動作します。\n通知一覧の表示方法：「フラット」が既定です。各通知がそれぞれカードになります。グループ化 / 結合 / 2 階層モードでは関連する通知を折りたたんで一覧を短くできます。</string>
     <string name="note_local_repo_scope">このページは全体の取りまとめだけです。実際のバージョン管理は各リポジトリ内の Git パネルで行います。リポジトリ名をタップして開いてください。</string>
     <string name="state_no_local_repos">ローカルリポジトリはまだありません</string>
     <string name="label_remote_check">リモート検証</string>
@@ -735,7 +734,7 @@
     <string name="label_build_time">ビルド日時</string>
     <string name="toast_deleted">%1$s を削除しました</string>
     <string name="toast_created_and_switched">%1$s を作成して切り替えました</string>
-    <string name="label_notification_display_mode">通知の表示モード</string>
+    <string name="label_in_app_message_stream">アプリ内メッセージストリーム</string>
     <string name="nav_revert_gitify">Git 化を取り消す</string>
     <string name="state_no_projects">プロジェクトはまだありません</string>
     <string name="action_clone_repo">リポジトリ %1$s をクローン</string>

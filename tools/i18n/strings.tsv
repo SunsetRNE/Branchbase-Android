@@ -368,8 +368,7 @@ $logErrors 条错误	%1$s errors	label_error_count
 不可撤销	Cannot be undone	label_irreversible
 将清除本机保存的凭据，并切回未登录状态。\n本地仓库目录、已下载内容与站内通知不受影响。\n此操作不可撤销 —— 需要重新走一次授权才能恢复。	Clears the credentials stored on this device and returns to the signed-out state.\nLocal repository folders, downloaded content and in-app notifications are unaffected.\nThis cannot be undone — you will need to authorise again to restore access.	confirm_sign_out_body
 允许发送通知	Allow notifications	label_allow_notifications
-通知显示模式	Notification display mode	label_notification_display_mode
-「允许发送通知」只控制系统通知栏的提醒（下载进度 / 下载完成）：关掉它，站内通知列表与未读徽标照常工作。\n通知列表的展示方式：「平铺」为默认：每条通知独立成卡；分组/合并/两级模式可将相关通知折叠，减少列表长度。	“Allow notifications” only controls alerts in the system notification shade (download progress / completion): turn it off and the in-app notification list and unread badge keep working.\nHow the notification list is displayed: “Flat” is the default — every notification is its own card; the grouped / merged / two-level modes fold related notifications together to shorten the list.	note_notification_settings_desc
+应用内消息流	In-app message stream	label_in_app_message_stream
 更新仓库 $name	Update repository %1$s	action_update_repo
 已更新	Updated	state_updated
 已更新 $name	Updated %1$s	toast_updated

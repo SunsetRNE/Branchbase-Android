@@ -98,7 +98,9 @@ class UpdateWiringTest {
         assertTrue("入口要能跳过去", profile.contains("onOpenUpdate = { openSubPage(SubPage.Update) }"))
         assertTrue(
             "「设置」下面的页要在 subPageDepth 里登记",
-            Regex("""SubPage\.DefaultBehavior,\s*SubPage\.Update,\s*-> 2""").containsMatchIn(profile),
+            // 两页之间允许夹着别的登记项（674 起多了 `SubPage.MessageStream`）：钉的是「这两页都在 depth 2 那一档」，
+            // 不是它们在清单里相邻 —— `SettingsSpecTest` 另有从路由反推的钉子管「谁漏登记」。
+            Regex("""SubPage\.DefaultBehavior,[\s\S]*?SubPage\.Update,\s*-> 2""").containsMatchIn(profile),
         )
     }
 

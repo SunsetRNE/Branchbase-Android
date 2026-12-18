@@ -21,6 +21,7 @@ class ProfileSubPageStackTest {
     private val settingsPages = listOf(
         SubPage.LocalRepo, SubPage.About, SubPage.Log, SubPage.General, SubPage.Storage,
         SubPage.Device, SubPage.Privilege, SubPage.Translate, SubPage.Accounts, SubPage.CommitMode,
+        SubPage.MessageStream,
     )
 
     @Test

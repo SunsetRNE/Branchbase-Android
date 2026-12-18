@@ -156,6 +156,7 @@ import com.branchbase.ui.settings.PrivilegeSettingsScreen
 import com.branchbase.ui.settings.StorageSettingsScreen
 import com.branchbase.ui.settings.GlassNavigationRuntime
 import com.branchbase.ui.settings.LanguageScreen
+import com.branchbase.ui.settings.MessageStreamScreen
 import com.branchbase.ui.settings.RepoCredentialsScreen
 import com.branchbase.ui.settings.ReposTabRuntime
 import com.branchbase.ui.theme.Avatar
@@ -429,7 +430,7 @@ fun ProfileScreen(
                         SubPage.LocalRepo -> LocalRepoScreen(sessionJson, onBack = { backSubPage() }, onOpenInApp = onOpenRepoDeepLink)
                         SubPage.About -> AboutScreen(onBack = { backSubPage() })
                         SubPage.Log -> LogScreen(onBack = { backSubPage() })
-                        SubPage.General -> GeneralSettingsScreen(onBack = { backSubPage() }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) })
+                        SubPage.General -> GeneralSettingsScreen(onBack = { backSubPage() }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) }, onOpenMessageStream = { openSubPage(SubPage.MessageStream) })
                         SubPage.Storage -> StorageSettingsScreen(onBack = { backSubPage() }, onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenLanguage = { openSubPage(SubPage.Language) })
                         SubPage.Device -> DeviceSettingsScreen(onBack = { backSubPage() })
                         SubPage.Privilege -> PrivilegeSettingsScreen(onBack = { backSubPage() }, onOpenUpdate = { openSubPage(SubPage.Update) })
@@ -441,6 +442,8 @@ fun ProfileScreen(
                         // ⚠️ 必须写成**单行**：SettingsSpecTest 会断言「二级页的返回目标与路由同一行」，
                         //    那是防止返回目标与路由走散的既有约定，别为了排版拆行。
                         SubPage.DefaultBehavior -> DefaultBehaviorScreen(onBack = { backSubPage() })
+                        // 应用内消息流：从通用页深入，返回弹回通用页（单行写法，见上面 DefaultBehavior 的提醒）。
+                        SubPage.MessageStream -> MessageStreamScreen(onBack = { backSubPage() })
                         SubPage.Accounts -> AccountsScreen(onBack = { backSubPage() }, onAdd = {})
                         SubPage.CommitMode -> CommitModeScreen(onBack = { backSubPage() }, onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenGitProxy = { openSubPage(SubPage.GitProxy) })
                         // 它从提交模式深入，返回弹回**实际上一层**（通常是提交模式），
@@ -614,7 +617,7 @@ internal fun subPageDepth(page: SubPage): Int = when (page) {
     SubPage.LocalRepo, SubPage.About, SubPage.Log, SubPage.General, SubPage.Storage,
     SubPage.Device, SubPage.Privilege, SubPage.Translate, SubPage.Accounts, SubPage.CommitMode,
     SubPage.GitProxy, SubPage.RepoCredentials, SubPage.Language, SubPage.Theme,
-    SubPage.DefaultBehavior,
+    SubPage.DefaultBehavior, SubPage.MessageStream,
     SubPage.Update,
     -> 2
 

@@ -603,7 +603,6 @@
     <string name="label_based_on">기반(base)</string>
     <string name="label_standard_version">표준 버전 번호</string>
     <string name="label_release_build">릴리스 빌드</string>
-    <string name="note_notification_settings_desc">‘알림 보내기 허용’은 시스템 알림창의 알림(다운로드 진행률 / 완료)만 제어합니다. 끄면 앱 내 알림 목록과 읽지 않음 배지는 그대로 동작합니다.\n알림 목록 표시 방식: ‘평면’이 기본이며 알림마다 별도 카드로 표시됩니다. 그룹 / 병합 / 2단계 모드는 관련 알림을 접어 목록 길이를 줄입니다.</string>
     <string name="note_local_repo_scope">이 페이지는 개괄만 합니다. 실제 버전 관리는 저장소 안의 Git 패널에 있습니다 — 저장소 이름을 눌러 들어가세요.</string>
     <string name="state_no_local_repos">로컬 저장소가 없습니다</string>
     <string name="label_remote_check">원격 검사</string>
@@ -735,7 +734,7 @@
     <string name="label_build_time">빌드 시간</string>
     <string name="toast_deleted">%1$s을(를) 삭제했습니다</string>
     <string name="toast_created_and_switched">%1$s을(를) 만들고 전환했습니다</string>
-    <string name="label_notification_display_mode">알림 표시 모드</string>
+    <string name="label_in_app_message_stream">앱 내 메시지 스트림</string>
     <string name="nav_revert_gitify">Git화 되돌리기</string>
     <string name="state_no_projects">프로젝트가 없습니다</string>
     <string name="action_clone_repo">저장소 %1$s 클론</string>

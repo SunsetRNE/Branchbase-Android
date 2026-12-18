@@ -608,7 +608,6 @@
     <string name="label_based_on">مبني على (base)</string>
     <string name="label_standard_version">رقم النسخة القياسي</string>
     <string name="label_release_build">نسخة الإصدار</string>
-    <string name="note_notification_settings_desc">يتحكم «السماح بالإشعارات» في تنبيهات شريط إشعارات النظام فقط (تقدم التنزيل / اكتمال التنزيل): وعند إيقافه تظل قائمة الإشعارات داخل التطبيق وشارة غير المقروء تعملان كالمعتاد.\nطريقة عرض قائمة الإشعارات: «مسطّحة» هي الافتراضية: كل إشعار بطاقة مستقلة؛ أما أوضاع التجميع / الدمج / المستويين فتطوي الإشعارات المترابطة لتقليل طول القائمة.</string>
     <string name="note_local_repo_scope">هذه الصفحة نظرة عامة فقط: إدارة الإصدارات الفعلية موجودة في لوحة Git داخل كل مستودع — اضغط على اسم المستودع لفتحها.</string>
     <string name="state_no_local_repos">لا توجد مستودعات محلية بعد</string>
     <string name="label_remote_check">فحص عن بُعد</string>
@@ -745,7 +744,7 @@
     <string name="label_build_time">وقت البناء</string>
     <string name="toast_deleted">تم حذف %1$s</string>
     <string name="toast_created_and_switched">تم الإنشاء والتبديل إلى %1$s</string>
-    <string name="label_notification_display_mode">وضع عرض الإشعارات</string>
+    <string name="label_in_app_message_stream">تدفق الرسائل داخل التطبيق</string>
     <string name="nav_revert_gitify">إلغاء Gitify</string>
     <string name="state_no_projects">لا توجد مشاريع بعد</string>
     <string name="action_clone_repo">استنساخ المستودع %1$s</string>

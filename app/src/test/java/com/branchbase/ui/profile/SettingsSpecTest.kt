@@ -79,6 +79,7 @@ class SettingsSpecTest {
         "src/main/java/com/branchbase/ui/settings/LanguageScreen.kt",
         "src/main/java/com/branchbase/ui/settings/ThemeScreen.kt",
         "src/main/java/com/branchbase/ui/settings/GeneralSettingsScreen.kt",
+        "src/main/java/com/branchbase/ui/settings/MessageStreamScreen.kt",
         "src/main/java/com/branchbase/ui/settings/StorageSettingsScreen.kt",
         "src/main/java/com/branchbase/ui/settings/DeviceSettingsScreen.kt",
         "src/main/java/com/branchbase/ui/settings/PrivilegeSettingsScreen.kt",
@@ -95,8 +96,10 @@ class SettingsSpecTest {
     private val themePagePath = "src/main/java/com/branchbase/ui/settings/ThemeScreen.kt"
     private val settingsPagePath = "src/main/java/com/branchbase/ui/profile/SubPageScreens.kt"
     private val translatePagePath = "src/main/java/com/branchbase/ui/profile/TranslateSettingsScreen.kt"
-    /** 通用页（四个枢纽页之一）：默认行为 / 主题 / 语言 / 沉浸式翻译 / Git 行为管理 / 通知显示模式。 */
+    /** 通用页（四个枢纽页之一）：默认行为 / 主题 / 语言 / 沉浸式翻译 / Git 行为管理 / 应用内消息流（全是入口行）。 */
     private val generalPagePath = "src/main/java/com/branchbase/ui/settings/GeneralSettingsScreen.kt"
+    /** 应用内消息流页（2026-12-18 从通用页抽出来的二级页，规范 §二十八）。 */
+    private val messageStreamPagePath = "src/main/java/com/branchbase/ui/settings/MessageStreamScreen.kt"
     /** 存储页：本地仓库入口（2026-12-17 从设置主页搬来，规范 §二十七）。 */
     private val storagePagePath = "src/main/java/com/branchbase/ui/settings/StorageSettingsScreen.kt"
     /** 方言表在隔壁 :translate 模块（测试工作目录是 app/，所以用 ../ 上去）。 */
@@ -263,6 +266,31 @@ class SettingsSpecTest {
         assertTrue("通用页要保留「沉浸式翻译」入口行", region.contains("onOpenTranslate"))
         assertTrue("主页不该再有翻译入口（已搬进通用页）", !settingsHomeRegion().contains("onOpenTranslate"))
         assertTrue("总开关必须留在翻译页顶部", source(translatePagePath).contains("translate_auto_toggle"))
+    }
+
+    @Test
+    fun `通用页的应用内消息流只剩入口_选项在独立页_说明已砍`() {
+        // 2026-12-18（§二十八）：「通知显示模式」改名「应用内消息流」、抽成入口行，四档搬进独立页，
+        // 通用页上那段「说明」整段砍掉（说明文案连同 10 份语言里的键一起删）。
+        val region = source(generalPagePath)
+        assertTrue("通用页要保留「应用内消息流」入口行", region.contains("onOpenMessageStream"))
+        assertTrue(
+            "入口行要带当前档位（值列与消息流页同源）",
+            region.contains("value = stringResource(layout.labelKey.res())"),
+        )
+        assertFalse("通用页又就地展开了四档单选", region.contains("NotifLayout.entries"))
+        assertFalse("通用页又出现了 ModeOptionRow：通用是索引页，选项归二级页", region.contains("ModeOptionRow("))
+        assertFalse("通用页又出现了说明段落 SettingsProse", region.contains("SettingsProse("))
+
+        val page = source(messageStreamPagePath)
+        assertTrue("独立页要画四档单选", page.contains("NotifLayout.entries") && page.contains("ModeOptionRow("))
+        assertTrue("独立页的标题与入口行同名", page.contains("R.string.label_in_app_message_stream"))
+        assertTrue("独立页要写回单一真源（消息页抽屉也写这一份）", page.contains("NotifLayoutRuntime.set(context, l)"))
+        assertFalse("独立页不该再带说明段落", page.contains("SettingsProse("))
+
+        val strings = source("src/main/res/values/strings.xml")
+        assertFalse("旧名「通知显示模式」的键还在", strings.contains("label_notification_display_mode"))
+        assertFalse("已砍掉的说明文案还在", strings.contains("note_notification_settings_desc"))
     }
 
     @Test
@@ -584,7 +612,7 @@ class SettingsSpecTest {
         listOf(
             "LocalRepo", "About", "Log", "General", "Storage", "Device", "Privilege", "Translate",
             "Accounts", "CommitMode", "GitProxy", "Language", "Theme",
-            "DefaultBehavior",
+            "DefaultBehavior", "MessageStream",
         )
             .forEach { assertTrue("subPageDepth 漏了 SubPage.$it", depthBlock.contains("SubPage.$it")) }
     }

@@ -605,7 +605,6 @@
     <string name="label_based_on">Basé sur (base)</string>
     <string name="label_standard_version">Version standard</string>
     <string name="label_release_build">Version de publication</string>
-    <string name="note_notification_settings_desc">« Autoriser les notifications » ne contrôle que les alertes du centre de notifications système (progression / fin des téléchargements) : si vous le désactivez, la liste des notifications dans l\'application et le badge des non-lus continuent de fonctionner.\nMode d\'affichage de la liste des notifications : « À plat » par défaut, chaque notification a sa propre carte ; les modes groupé / fusionné / à deux niveaux regroupent les notifications liées pour raccourcir la liste.</string>
     <string name="note_local_repo_scope">Cette page ne donne qu\'une vue d\'ensemble : la gestion des versions se fait dans le panneau Git de chaque dépôt — appuyez sur son nom pour l\'ouvrir.</string>
     <string name="state_no_local_repos">Aucun dépôt local</string>
     <string name="label_remote_check">Vérification distante</string>
@@ -739,7 +738,7 @@
     <string name="label_build_time">Date de compilation</string>
     <string name="toast_deleted">%1$s supprimé</string>
     <string name="toast_created_and_switched">Créée et bascule vers %1$s</string>
-    <string name="label_notification_display_mode">Mode d\'affichage des notifications</string>
+    <string name="label_in_app_message_stream">Flux de messages dans l\'application</string>
     <string name="nav_revert_gitify">Annuler la gitification</string>
     <string name="state_no_projects">Aucun projet</string>
     <string name="action_clone_repo">Cloner le dépôt %1$s</string>

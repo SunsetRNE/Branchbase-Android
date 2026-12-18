@@ -507,6 +507,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    未做：真机验收（装包看五行状态与四个开关、下载进度是否上流体云）；八种非中英文新文案是机器草稿；
    vivo 原子岛 / OPPO 官方 SDK 未接；ColorOS 渠道级 `mShowBanner` 读不到，未纳入。
 
+㉙ **「通知显示模式」更名「应用内消息流」并抽成二级入口**（2026-12-18，versionCode 674，用户裁决「砍掉『说明』那一部分，与相应的解释内容」「『通知显示模式』正式更名为『应用内消息流』（全称是『应用内消息流列表管理与默认控制』）」「『应用内消息流』抽为二级入口，相应选项重绘为独立页面；仍然放在通用页面」；全称只进文档，界面用简称）：
+   `versionCode` 673 → 674。
+   改了什么：通用页上就地展开的四档单选 + 下面一段「说明」→ 一行入口（图标牌 + 名称 + 当前档位 + `›`），
+   四档搬进新的 `ui/settings/MessageStreamScreen.kt`（`SubPage.MessageStream`，`subPageDepth` 登记为 2，
+   读写仍是单一真源 `NotifLayoutRuntime`）。说明文案 `note_notification_settings_desc` 从 10 份 `strings.xml`
+   与 `tools/i18n/strings.tsv` 删除；文案键 `label_notification_display_mode` → `label_in_app_message_stream`
+   （10 份语言；非中英文是机器草稿）。
+   验证：`:app:compileStandardDebugKotlin` 通过；`:app:testStandardDebugUnitTest` 1840 条 0 失败 1 skipped
+   （新增 `通用页的应用内消息流只剩入口_选项在独立页_说明已砍`）；`check-i18n --min-coverage 100` 通过。
+   未做：真机验收；语料仓库里的两个旧键未清（下次从语料往 App 同步前要先删，否则会被推回 App）。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -4709,8 +4720,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：673 → 424）
+## 三、`versionCode` 流水（当前：674 → 424）
 
+- **674**：**「通知显示模式」更名「应用内消息流」并抽成二级入口** —— 通用页上就地展开的四档单选与「说明」段落改成一行入口，四档搬进独立页 `MessageStreamScreen.kt`（`SubPage.MessageStream`）；说明文案 `note_notification_settings_desc` 与旧键 `label_notification_display_mode` 从 10 份 `strings.xml` 与 `tools/i18n/strings.tsv` 删除，新键 `label_in_app_message_stream`。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉙。
 - **673**：**通知栏能力拆成五项 + 四个 App 开关** —— 「能不能发通知」拆成通知栏 / 锁屏 / 横幅 / 灵动岛 / 静默五项各自探测与给出路（`:downloader` 的 `NotificationCapabilities`）；设置页「设备与权限」五行状态 + 「通知方式」四个开关（`notif_*` 四键）；锁屏逐条 `setVisibility`、静默逐条 `setSilent`、上岛总开关、横幅另起两条 HIGH 渠道按开关路由；真机实测 ColorOS 按应用开关可读（`OplusAppSwitches`），上岛 `colorized` 改按实测分叉（`LiveUpdateRules`，本机带上反而不可提升）。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉘。
 - **670**：**返回操作自己留痕（侧滑 / 点按 / 取消）+ 钉子** —— 采侧滑帧基线时日志分不出侧滑、点按与取消，用户要求给操作上日志；`PredictiveBack.kt` 加纯函数 `backPhaseLabel`（开始 / 提交 / 取消 / 无手势），`backSubPage()` 记「子页退栈」、关闭个人页记「关闭个人页」，`frame-baseline.py` 认得这些行。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉕。
 - **671**：**首页重进不先出骨架** —— 670 基线里「关闭个人页」点按 45 次、首帧中位 143ms：首页每次从零重建（骨架 → 取数 → 内容）；首页把上一次显示过的数据留在内存（`HomeSnapshot`，按账号桶 + 常用仓库数据源分键），重进时直接当初值用，没有快照才从骨架开始；`loadRepos` 失败不再把已有列表打成失败态。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㉖。

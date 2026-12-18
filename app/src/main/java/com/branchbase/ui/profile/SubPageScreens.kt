@@ -191,6 +191,8 @@ enum class SubPage(val label: String) {
     Language("语言"),
     Theme("主题"),
     DefaultBehavior("默认行为"),
+    // 通用页的入口行之一（2026-12-18，§二十八）：四档单选原先在通用页上就地展开。
+    MessageStream("应用内消息流"),
     Update("更新"),
 }
 

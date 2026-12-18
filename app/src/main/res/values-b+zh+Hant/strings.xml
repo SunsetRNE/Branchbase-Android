@@ -603,7 +603,6 @@
     <string name="label_based_on">基於（base）</string>
     <string name="label_standard_version">標準版本號</string>
     <string name="label_release_build">發布版本</string>
-    <string name="note_notification_settings_desc">「允許傳送通知」只控制系統通知列的提醒（下載進度 / 下載完成）：關掉它，應用程式內的通知清單與未讀徽標照常運作。\n通知清單的顯示方式：「平鋪」為預設：每則通知獨立成卡；分組/合併/兩級模式可將相關通知摺疊，縮短清單長度。</string>
     <string name="note_local_repo_scope">這一頁只做統籌：真正的版本管理在儲存庫內的 Git 面板 —— 點儲存庫名稱進入。</string>
     <string name="state_no_local_repos">暫無本機儲存庫</string>
     <string name="label_remote_check">遠端校驗</string>
@@ -735,7 +734,7 @@
     <string name="label_build_time">建置時間</string>
     <string name="toast_deleted">已刪除 %1$s</string>
     <string name="toast_created_and_switched">已建立並切換到 %1$s</string>
-    <string name="label_notification_display_mode">通知顯示模式</string>
+    <string name="label_in_app_message_stream">應用程式內訊息流</string>
     <string name="nav_revert_gitify">回退 Git 化</string>
     <string name="state_no_projects">暫無專案</string>
     <string name="action_clone_repo">拉取儲存庫 %1$s</string>

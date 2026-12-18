@@ -23,13 +23,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.branchbase.R
-import com.branchbase.messages.model.NotifLayout
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.notification.NotifLayoutRuntime
 import com.branchbase.ui.notification.res
-import com.branchbase.ui.profile.ModeOptionRow
 import com.branchbase.ui.profile.SubPageScaffold
 import com.branchbase.ui.profile.commitMode
 import com.branchbase.ui.theme.labelRes
@@ -37,11 +35,15 @@ import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.uikit.theme.ThemeRuntime
 
 /**
- * 通用（设置 → 通用）—— 2026-12-17 用户裁决（规范 `docs/specs/settings-design.md` §二十七）。
+ * 通用（设置 → 通用）—— 2026-12-17 用户裁决（规范 `docs/specs/settings-design.md` §二十七），
+ * 2026-12-18 起是**纯索引页**（§二十八）。
  *
- * 这一页只放**入口**：原先在设置主页上的默认行为、主题、语言、沉浸式翻译、Git 行为管理五行搬到这里，
- * 外加「通知显示模式」（原「通知」子页里的四档单选；系统通知权限那一行去了「设备与权限」）。
+ * 这一页只放**入口**：默认行为、主题、语言、沉浸式翻译、Git 行为管理、应用内消息流。
  * 每行仍是「点进去改」，不在这里就地展开 —— 通用是索引，不是设置项容器。
+ *
+ * 「应用内消息流」原先是这一页上就地展开的四档单选（当时叫「通知显示模式」，来自原「通知」子页），
+ * 下面还挂着一段「说明」。2026-12-18 用户裁决：改名、抽成入口行、四档搬进独立页
+ * （`MessageStreamScreen`）、说明整段砍掉。系统通知权限那一行仍在「设备与权限」。
  *
  * 组合期读盘一律进 `remember`（与设置主页同一条规则，`SettingsSpecTest` 钉着）。
  */
@@ -53,6 +55,7 @@ fun GeneralSettingsScreen(
     onOpenLanguage: () -> Unit,
     onOpenTranslate: () -> Unit,
     onOpenCommitMode: () -> Unit,
+    onOpenMessageStream: () -> Unit,
 ) {
     LaunchedEffect(Unit) { Logger.ui("进入通用设置页", "Compose") }
     val context = LocalContext.current
@@ -67,8 +70,8 @@ fun GeneralSettingsScreen(
     val languageTag = remember(uiLocale) { currentAppLanguageTag(context) }
     val languageSupported = remember(uiLocale) { supportedAppLanguages(context) }
 
-    // 显示模式读**单一真源**（`NotifLayoutRuntime`），不是本地 `remember { readNotifLayout() }`：
-    // 消息页右下角的抽屉也写这一份，两处各持一份就会「设置不生效」。
+    // 「应用内消息流」入口行的值列读**单一真源**（`NotifLayoutRuntime`），不是本地
+    // `remember { readNotifLayout() }`：消息页右下角的抽屉也写这一份，两处各持一份就会「设置不生效」。
     val layout by NotifLayoutRuntime.layout.collectAsState()
 
     Box(
@@ -122,26 +125,14 @@ fun GeneralSettingsScreen(
                         value = mode?.let { stringResource(it.labelRes) } ?: stringResource(R.string.state_not_set),
                         onClick = onOpenCommitMode,
                     )
-                }
-
-                // 通知显示模式：四档枚举，2–3 档才就地分段（规范 §5.2），四档走单选列表
-                SettingsSection(stringResource(R.string.label_notification_display_mode)) {
-                    NotifLayout.entries.forEachIndexed { i, l ->
-                        ModeOptionRow(
-                            label = stringResource(l.labelKey.res()),
-                            desc = stringResource(l.descKey.res()),
-                            selected = layout == l,
-                            divider = i != 0,
-                        ) {
-                            NotifLayoutRuntime.set(context, l)
-                        }
-                    }
-                }
-
-                SettingsSection(stringResource(R.string.translate_notes_section)) {
-                    SettingsProse(
-                        stringResource(R.string.note_notification_settings_desc),
-                        divider = false,
+                    // 2026-12-18（§二十八）：四档单选搬进独立页，这里只留入口 + 当前档位。
+                    // 值列与消息流页的单选同源（同一个运行时真源），在那边改完返回这里立刻跟着变。
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.Notifications,
+                        tint = TintRole.NEUTRAL,
+                        name = stringResource(R.string.label_in_app_message_stream),
+                        value = stringResource(layout.labelKey.res()),
+                        onClick = onOpenMessageStream,
                     )
                 }
 

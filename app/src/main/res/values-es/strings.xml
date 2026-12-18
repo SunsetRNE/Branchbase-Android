@@ -605,7 +605,6 @@
     <string name="label_based_on">Basado en (base)</string>
     <string name="label_standard_version">Versión estándar</string>
     <string name="label_release_build">Versión de lanzamiento</string>
-    <string name="note_notification_settings_desc">«Permitir notificaciones» solo controla los avisos en la barra de notificaciones del sistema (progreso / descarga completada): si lo desactivas, la lista de notificaciones de la app y el distintivo de no leídas siguen funcionando.\nForma de mostrar la lista de notificaciones: «Plana» es el valor predeterminado — cada notificación es su propia tarjeta; los modos agrupado / combinado / de dos niveles pliegan las notificaciones relacionadas para acortar la lista.</string>
     <string name="note_local_repo_scope">Esta página es solo un resumen: el control de versiones está en el panel de Git de cada repositorio — pulsa el nombre del repositorio para entrar.</string>
     <string name="state_no_local_repos">Aún no hay repositorios locales</string>
     <string name="label_remote_check">Comprobación remota</string>
@@ -739,7 +738,7 @@
     <string name="label_build_time">Hora de compilación</string>
     <string name="toast_deleted">%1$s eliminado</string>
     <string name="toast_created_and_switched">Creada y cambiado a %1$s</string>
-    <string name="label_notification_display_mode">Modo de visualización de notificaciones</string>
+    <string name="label_in_app_message_stream">Flujo de mensajes en la app</string>
     <string name="nav_revert_gitify">Revertir la gitificación</string>
     <string name="state_no_projects">Aún no hay proyectos</string>
     <string name="action_clone_repo">Clonar el repositorio %1$s</string>
