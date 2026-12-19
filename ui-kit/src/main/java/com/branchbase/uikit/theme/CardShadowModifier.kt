@@ -59,12 +59,16 @@ import kotlin.math.min
  * 模糊是最贵的一步，而列表里的卡尺寸重复。所以每张卡的阴影**只画一次**到 [ImageBitmap]，
  * 之后按尺寸取。键 = 档位 + shape 身份 + 尺寸 + 密度 + 主题；超过 [ShadowCache.MAX_PIXELS]
  * 的大面（抽屉、全屏面板）不进缓存，直接画。
+ *
+ * **尺寸每帧都变的卡面**（收束 / 展开动画里的那张）传 `cache = false`：缓存键里带尺寸，
+ * 每帧都是新键 —— 走缓存等于每帧新建一张位图、在 CPU 上画一次模糊再上传，直接画省掉这一圈。
  */
 @Composable
 fun Modifier.cardShadow(
     level: CardShadowLevel,
     shape: Shape,
     clip: Boolean = true,
+    cache: Boolean = true,
 ): Modifier {
     if (level.layers.isEmpty()) {
         return if (clip) clip(shape) else this
@@ -73,7 +77,7 @@ fun Modifier.cardShadow(
     val tint = if (dark) ShadowTintDark else ShadowTint
     val alphaScale = if (dark) CardShadowLevel.DARK_ALPHA_SCALE else 1f
     val withShadow = drawBehind {
-        drawCardShadow(level = level, shape = shape, tint = tint, alphaScale = alphaScale)
+        drawCardShadow(level = level, shape = shape, tint = tint, alphaScale = alphaScale, cache = cache)
     }
     return if (clip) withShadow.clip(shape) else withShadow
 }
@@ -83,6 +87,7 @@ private fun DrawScope.drawCardShadow(
     shape: Shape,
     tint: Color,
     alphaScale: Float,
+    cache: Boolean,
 ) {
     if (size.minDimension <= 0f) return
     val layers = level.layers.map { it.toPx(density = density, alphaScale = alphaScale) }
@@ -94,19 +99,23 @@ private fun DrawScope.drawCardShadow(
     // 模糊的可见外沿 ≈ 2σ = blur；再留 2px 余量，避免位图上切掉淡边
     val pad = maxSpread + maxBlur + 2f
 
-    val cached = ShadowCache.obtain(
-        level = level,
-        shape = shape,
-        outline = outline,
-        size = size,
-        density = density,
-        tint = tint,
-        alphaScale = alphaScale,
-        layoutDirection = layoutDirection,
-        padX = pad,
-        padTop = pad,
-        padBottom = pad + maxOffset,
-    )
+    val cached = if (cache) {
+        ShadowCache.obtain(
+            level = level,
+            shape = shape,
+            outline = outline,
+            size = size,
+            density = density,
+            tint = tint,
+            alphaScale = alphaScale,
+            layoutDirection = layoutDirection,
+            padX = pad,
+            padTop = pad,
+            padBottom = pad + maxOffset,
+        )
+    } else {
+        null
+    }
     if (cached != null) {
         drawImage(cached.image, topLeft = Offset(-cached.pad.x, -cached.pad.y))
         return

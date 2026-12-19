@@ -1,49 +1,70 @@
 package com.branchbase.ui.repository
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -55,9 +76,14 @@ import com.branchbase.cache.SearchCacheDatabase
 import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.joblogs.JobLogStore
+import com.branchbase.uikit.CardShape
+import com.branchbase.uikit.FloatCardRowHeight
+import com.branchbase.uikit.FloatCardShape
+import com.branchbase.uikit.PageHeaderPadding
 import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
+import com.branchbase.uikit.morphingCardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.uikit.resolve
@@ -387,6 +413,9 @@ private fun CenterText(text: String) {
  * 也就是「最近这个仓库跑了什么」。
  *
  * 没有自带的顶栏与返回键 —— 它挂在 Tab 里，顶栏由仓库页给。
+ *
+ * [state] / [contentPadding] 由 [WorkflowTabContent] 给：滚动位置提到外面，切段不丢；
+ * 顶部留白 = 顶栏 + 展开态分段卡的占位，滚起来从它们底下穿过去。
  */
 @Composable
 fun WorkflowAllRunsContent(
@@ -396,6 +425,8 @@ fun WorkflowAllRunsContent(
     branch: String?,
     refreshTick: Int,
     onOpenRun: (Long) -> Unit,
+    state: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val (host, token, _) = sessionInfo(sessionJson)
     val context = LocalContext.current
@@ -473,7 +504,7 @@ fun WorkflowAllRunsContent(
         loading -> CenterLoading()
         error != null -> ListError(error!!) { retryTick++ }
         runs.isEmpty() && !hasMore -> CenterText(stringResource(R.string.state_no_runs))
-        else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
+        else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = contentPadding) {
             items(runs) { run -> WorkflowRunRow(run) { onOpenRun(run.id) } }
             item(key = "paging-footer") {
                 ListPagingFooter(
@@ -491,11 +522,65 @@ fun WorkflowAllRunsContent(
 /** 仓库级「全部运行」列表的页大小（首屏就有 `per_page=50`，翻页必须与它一致）。 */
 private const val ALL_RUNS_PAGE_SIZE = 50
 
+// ── 分段卡（展开态 ⇄ 收束态）的版式常量 ──
+
+/** 展开态：浮层卡左右外距（与列表行同一张面）。 */
+private val SegmentMargin = 16.dp
+/** 分段卡的内外衬：外圈上下左右各一份、内衬一份 —— 展开态占位高 = 行高 + 4 × 本值。 */
+private val SegmentInset = 3.dp
+/** 一段的下限高度：行高与胶囊都只定下限，系统字体放大后一起长高（`LargeTextLayoutTest` 钉着）。 */
+private val SegmentRowMinHeight = 34.dp
+/** 段名与收束态按钮的字号。 */
+private val SegmentFontSize = 13.sp
+/** 展开态卡片的圆角（= [CardShape]）。 */
+private val SegmentCardRadius = 12.dp
+/** 收束态按钮的圆角（= [FloatCardShape]）。 */
+private val SegmentButtonRadius = 9.dp
+/** 收束态按钮的左右内边距。 */
+private val CollapsedButtonPadding = 12.dp
+
+/** 展开态占位高度：列表的顶部留白与「收束完成的滚动距离」都用它。 */
+private fun segmentSlotHeight(rowHeight: Dp): Dp = rowHeight + SegmentInset * 4
+
 /**
- * Actions 页：顶部一张**浮层卡分段**（历史 / 工作流），下面挂对应的列表。
+ * 分段卡用的矩形（dp）。自带一个：两种形态之间要按边插值，而 `DpRect` 没有现成的 `lerp`。
+ */
+private data class SegmentRect(val left: Dp, val top: Dp, val right: Dp, val bottom: Dp) {
+    val width: Dp get() = right - left
+    val height: Dp get() = bottom - top
+    val centerX: Dp get() = left + width / 2
+    val centerY: Dp get() = top + height / 2
+}
+
+private fun lerpRect(start: SegmentRect, stop: SegmentRect, fraction: Float): SegmentRect = SegmentRect(
+    left = lerp(start.left, stop.left, fraction),
+    top = lerp(start.top, stop.top, fraction),
+    right = lerp(start.right, stop.right, fraction),
+    bottom = lerp(start.bottom, stop.bottom, fraction),
+)
+
+/**
+ * Actions 页：顶部一枚**会收束的分段卡**（历史 / 工作流），下面挂对应的列表。
  *
  * 为什么是卡片而不是裸胶囊：这一屏其余部分全是卡片行，裸胶囊会变成第三种顶部样式
  * （任务页的分段是胶囊行，但那一页本身没有卡片列表，两者不冲突）。
+ *
+ * ## 收束
+ *
+ * 手指上滑、列表往上走时，分段卡**跟手**收成顶栏右上角的一枚蓝色卡片按钮（[WorkflowTabSwitch]）：
+ * 与左侧返回小卡同一行，按钮上是**当前所在段**的名字，点一下在历史与工作流之间切换。
+ * 进度是列表滚动距离的纯函数 —— 滚过「展开态占位高度」正好收完，往回滚到顶部就原样展开。
+ *
+ * ## 收束态下切换：保持收束
+ *
+ * 两段各自记住滚动位置（`LazyListState` 提到这里），切过去后控件仍是右上角按钮；
+ * 只有把**当前**列表滚回顶部才展开 —— 另一段若本来就在顶部，得先上滑再滑回顶部。
+ * 保持收束期间列表顶部**不留占位**：首条顶到顶栏下面，解除保持时占位跟着控件一起长回来。
+ *
+ * ## 控件不在列表里
+ *
+ * 列表的顶部留白 = 顶栏 + 展开态占位：首条落在控件下面，滚起来从控件与顶栏小卡底下穿过去。
+ * 控件自己浮在列表之上，所以收束后它还在顶栏那一行。
  *
  * 初始段读设置「默认行为管理」的 `workflowDefaultHistory`（缺失 = 历史）；
  * 页内切换**不写盘** —— 它只管这一次进入，改默认值要去设置页。
@@ -514,88 +599,265 @@ fun WorkflowTabContent(
     onLongPressWorkflow: (WorkflowItem) -> Unit,
     /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    /** 本页内容顶边到页面顶边的距离（有凭据横幅时 > 0）：收束态按钮要落在顶栏那一行，而不是横幅下面。 */
+    pageTopOffset: Dp = 0.dp,
 ) {
-    Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
-        WorkflowTabSwitch(history, onSelectHistory)
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val labels = listOf(stringResource(R.string.label_run_history), stringResource(R.string.label_workflows))
+    // 段名的实测尺寸：展开态行高与收束态按钮的宽高都从它算，字体放大后一起长高、不切字。
+    val labelStyle = LocalTextStyle.current.copy(fontSize = SegmentFontSize, fontWeight = FontWeight.SemiBold)
+    val labelSizes = remember(labels, labelStyle, measurer, density) {
+        labels.map { label ->
+            val result = measurer.measure(AnnotatedString(label), style = labelStyle)
+            with(density) { DpSize(result.size.width.toDp(), result.size.height.toDp()) }
+        }
+    }
+    val rowHeight = maxOf(SegmentRowMinHeight, labelSizes.maxOf { it.height })
+    val slotHeight = segmentSlotHeight(rowHeight)
+    val collapseDistancePx = with(density) { slotHeight.toPx() }
+
+    // 两段各自记住滚动位置：状态提到这里，切段不丢。
+    val historyState = rememberLazyListState()
+    val workflowState = rememberLazyListState()
+    // 每段已经滚过的距离（px，封顶在收束距离）：列表实际消费掉的滚动量记在这里。
+    var historyScrollPx by remember { mutableFloatStateOf(0f) }
+    var workflowScrollPx by remember { mutableFloatStateOf(0f) }
+    val scrollTracker = remember(history, collapseDistancePx) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (consumed.y != 0f) {
+                    // 嵌套滚动的位移与手指同向：列表往前滚（内容往上走）时 consumed.y 为负。
+                    val next = ((if (history) historyScrollPx else workflowScrollPx) - consumed.y)
+                        .coerceIn(0f, collapseDistancePx)
+                    if (history) historyScrollPx = next else workflowScrollPx = next
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+    // 收束态切段后保持收束，直到当前列表滚回顶部。
+    var keepCollapsed by remember { mutableStateOf(false) }
+    // 解除保持的过渡中：占位跟着进度一起长回来（收束态下占位是收掉的）。
+    var releasing by remember { mutableStateOf(false) }
+    // 这次的进度变化是离散事件（切段 / 解除保持）而不是滚动：补一段过渡，否则直接贴到新值。
+    var discrete by remember { mutableStateOf(false) }
+    val progress = remember { Animatable(0f) }
+    val target = if (keepCollapsed) 1f else
+        ((if (history) historyScrollPx else workflowScrollPx) / collapseDistancePx).coerceIn(0f, 1f)
+
+    LaunchedEffect(history) {
+        var previous = if (history) historyScrollPx else workflowScrollPx
+        snapshotFlow { if (history) historyScrollPx else workflowScrollPx }.collect { px ->
+            if (keepCollapsed && previous > 0f && px <= 0f) {
+                // 保持收束期间滚回了顶部：解除保持，控件与占位一起补一段过渡。
+                discrete = true
+                releasing = true
+                keepCollapsed = false
+            }
+            previous = px
+        }
+    }
+    LaunchedEffect(target, history) {
+        if (discrete) {
+            discrete = false
+            progress.animateTo(target, tween(ElementMotion.REVEAL_MS))
+            releasing = false
+        } else {
+            releasing = false
+            progress.snapTo(target)
+        }
+    }
+
+    val onSelect: (Boolean) -> Unit = { wantHistory ->
+        if (wantHistory != history) {
+            keepCollapsed = progress.value >= 0.999f
+            releasing = false
+            discrete = true
+            onSelectHistory(wantHistory)
+        }
+    }
+
+    // 列表顶部给控件留的占位比例：平时整段留着；保持收束期间收掉（首条顶到顶栏下面，不留空条），
+    // 解除保持时跟着进度一起长回来。
+    val slotFraction = when {
+        keepCollapsed -> 0f
+        releasing -> 1f - progress.value
+        else -> 1f
+    }
+
+    Box(Modifier.fillMaxSize().nestedScroll(scrollTracker)) {
+        // 记住：收束过程中本页每帧重组，不能每帧给列表换一份新的留白对象。
+        val listPadding = remember(contentPadding, slotHeight, slotFraction) {
+            PaddingValues(top = contentPadding.calculateTopPadding() + slotHeight * slotFraction)
+        }
         if (history) {
-            WorkflowAllRunsContent(sessionJson, owner, repo, branch, refreshTick, onOpenRun)
+            WorkflowAllRunsContent(
+                sessionJson, owner, repo, branch, refreshTick, onOpenRun,
+                state = historyState,
+                contentPadding = listPadding,
+            )
         } else {
             WorkflowListContent(
                 sessionJson, owner, repo, branch, refreshTick,
                 onItemClick = onOpenWorkflow,
                 onLongPress = onLongPressWorkflow,
+                state = workflowState,
+                contentPadding = listPadding,
             )
         }
+        WorkflowTabSwitch(
+            progress = progress.value,
+            history = history,
+            onSelect = onSelect,
+            topInset = contentPadding.calculateTopPadding(),
+            headerTop = -pageTopOffset,
+            rowHeight = rowHeight,
+            labelSizes = labelSizes,
+        )
     }
 }
 
 /**
- * 两段浮层卡：与列表行同一张面（16dp 外距 + 12dp 圆角 + 4dp 阴影），内嵌一枚**会滑动的选中块**。
+ * 分段卡的两种形态与它们之间的连续变形（[progress]：0 = 展开、1 = 收束）。
  *
- * 选中块用 `animateDpAsState` + `spring(ζ=0.72, stiffness=420)` 位移，不是"换哪段就给哪段描边"——
- * 后者切换时两块同时变色、没有方向感，读起来像"跳了一下"（用户原话「没有弹性动画，体感怪」）。
- * 文字颜色同步做 180ms 过渡（`ElementMotion.COLOR_MS` 同档），避免滑块到了而字还没过来。
+ * - **展开态**：与列表行同一张面（16dp 外距 + 12dp 圆角 + 卡片阴影），两段等宽，选中块是蓝色胶囊。
+ *   切换时胶囊用 `spring(ζ=0.72, stiffness=420)` 滑过去，不是"换哪段就给哪段描边"——
+ *   后者切换时两块同时变色、没有方向感，读起来像"跳了一下"（用户原话「没有弹性动画，体感怪」）。
+ *   文字颜色同步做 180ms 过渡（`ElementMotion.COLOR_MS` 同档），避免滑块到了而字还没过来。
+ * - **收束态**：顶栏右上角的蓝色卡片按钮，与返回小卡同一行（[FloatCardRowHeight] 高、右缘取
+ *   [PageHeaderPadding]），按钮上是当前所在段的名字。
+ *
+ * 变形是矩形插值：卡片从展开态矩形收到收束态矩形，蓝色块从「选中胶囊」涨到「整张按钮」，
+ * 段名跟着蓝色块走 —— 看起来是选中块涨满卡片、卡片缩进角落。圆角 12 → 9dp 同步插值；
+ * 两端各自用共享的 [CardShape] / [FloatCardShape]（阴影缓存按 shape 身份取，静止时命中）。
+ *
+ * 行高与按钮高都只定**下限**（[SegmentRowMinHeight] / [FloatCardRowHeight]）：按段名的实测尺寸算，
+ * 系统字体放大后一起长高，不把文字切掉（`LargeTextLayoutTest` 钉着）。
+ *
+ * 控件浮在列表之上、不占布局：只有点击区接收触摸，滚动照常落到下面的列表。
  */
 @Composable
-private fun WorkflowTabSwitch(history: Boolean, onSelect: (Boolean) -> Unit) {
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 3.dp)
-            .cardSurface()
-            .padding(3.dp),
-    ) {
-        val gap = 3.dp
-        val segWidth = (maxWidth - gap) / 2
-        val offset by androidx.compose.animation.core.animateDpAsState(
-            targetValue = if (history) 0.dp else segWidth + gap,
-            animationSpec = androidx.compose.animation.core.spring(
-                dampingRatio = 0.72f,
-                stiffness = 420f,
-            ),
+private fun WorkflowTabSwitch(
+    progress: Float,
+    history: Boolean,
+    onSelect: (Boolean) -> Unit,
+    /** 展开态压在顶栏下面：顶栏让出的高度。 */
+    topInset: Dp,
+    /** 顶栏那一行的顶边（相对本页内容的顶边；有凭据横幅时为负）。 */
+    headerTop: Dp,
+    /** 一段的高度（只定下限）。 */
+    rowHeight: Dp,
+    /** 两段段名的实测尺寸（与 [rowHeight] 同一处量出）。 */
+    labelSizes: List<DpSize>,
+) {
+    val p = progress.coerceIn(0f, 1f)
+    val segments = listOf(R.string.label_run_history, R.string.label_workflows)
+    val selected = if (history) 0 else 1
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // 展开态：浮层卡（左右 16dp 外距、内外各 3dp），两段等宽。
+        val expanded = SegmentRect(
+            left = SegmentMargin,
+            top = topInset + SegmentInset,
+            right = maxWidth - SegmentMargin,
+            bottom = topInset + SegmentInset * 3 + rowHeight,
+        )
+        val segmentWidth = (expanded.width - SegmentInset * 3) / 2
+        fun segmentLeft(index: Int): Dp = expanded.left + SegmentInset + (segmentWidth + SegmentInset) * index
+
+        // 收束态：顶栏右上角的蓝色卡片按钮，与返回小卡同一行。
+        val labelSize = labelSizes[selected]
+        val buttonHeight = maxOf(FloatCardRowHeight, labelSize.height + SegmentInset * 2)
+        val buttonCenterY = headerTop + PageHeaderPadding.calculateTopPadding() + FloatCardRowHeight / 2
+        val buttonRight = maxWidth - PageHeaderPadding.calculateEndPadding(LayoutDirection.Ltr)
+        val collapsed = SegmentRect(
+            left = buttonRight - labelSize.width - CollapsedButtonPadding * 2,
+            top = buttonCenterY - buttonHeight / 2,
+            right = buttonRight,
+            bottom = buttonCenterY + buttonHeight / 2,
+        )
+
+        // 卡片：展开态矩形 → 收束态矩形。两端用共享的卡面（阴影命中缓存）；变形中尺寸每帧都变，走不缓存的那条。
+        val card = lerpRect(expanded, collapsed, p)
+        Box(
+            Modifier
+                .offset(card.left, card.top)
+                .size(card.width, card.height)
+                .then(
+                    when {
+                        p <= 0f -> Modifier.cardSurface(shape = CardShape)
+                        p >= 1f -> Modifier.cardSurface(shape = FloatCardShape)
+                        else -> Modifier.morphingCardSurface(shape = RoundedCornerShape(lerp(SegmentCardRadius, SegmentButtonRadius, p)))
+                    },
+                ),
+        )
+
+        // 展开态的点击区：两段各自一块（收束过半后交棒给蓝色块）。
+        segments.indices.forEach { index ->
+            Box(
+                Modifier
+                    .offset(segmentLeft(index), expanded.top + SegmentInset)
+                    .size(segmentWidth, rowHeight)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .clickable(enabled = p < 0.5f) { onSelect(index == 0) },
+            )
+        }
+
+        // 蓝色块：展开态是选中胶囊（切换时弹过去），收束态涨满整张按钮并接管点击。
+        val pillOffset by animateDpAsState(
+            targetValue = if (history) 0.dp else segmentWidth + SegmentInset,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
             label = "workflow-segment",
         )
-        // 与 `CardSegments` 同一条：胶囊和文字行都只定下限，系统字体放大后一起长高，
-        // 不让 34dp 的定高把 13sp 的标签上下切掉。
-        Box {
-            Box(Modifier.matchParentSize()) {
-                Box(
-                    Modifier
-                        .offset(x = offset)
-                        .width(segWidth)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Primer.Blue500),
-                )
-            }
-            Row(
-                Modifier.heightIn(min = 34.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                listOf(R.string.label_run_history to true, R.string.label_workflows to false).forEachIndexed { index, (res, isHistory) ->
-                    if (index > 0) Spacer(Modifier.width(gap))
-                    val on = isHistory == history
-                    val color by androidx.compose.animation.animateColorAsState(
-                        targetValue = if (on) Color.White else Primer.TextSecondary,
-                        animationSpec = androidx.compose.animation.core.tween(ElementMotion.COLOR_MS),
-                        label = "workflow-segment-text",
-                    )
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable { onSelect(isHistory) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            stringResource(res),
-                            fontSize = 13.sp,
-                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                            color = color,
-                        )
-                    }
-                }
-            }
+        val blue = lerpRect(
+            SegmentRect(
+                left = expanded.left + SegmentInset + pillOffset,
+                top = expanded.top + SegmentInset,
+                right = expanded.left + SegmentInset + pillOffset + segmentWidth,
+                bottom = expanded.bottom - SegmentInset,
+            ),
+            collapsed,
+            p,
+        )
+        Box(
+            Modifier
+                .offset(blue.left, blue.top)
+                .size(blue.width, blue.height)
+                .clip(RoundedCornerShape(lerp(rowHeight / 2, SegmentButtonRadius, p)))
+                .background(Primer.Blue500)
+                .clickable(enabled = p >= 0.5f) { onSelect(!history) },
+        )
+
+        // 段名：展开态各在自己的段里，收束态都汇到按钮中心 —— 选中的那枚留在按钮上。
+        segments.forEachIndexed { index, res ->
+            val on = index == selected
+            val color by animateColorAsState(
+                targetValue = if (on) Color.White else Primer.TextSecondary,
+                animationSpec = tween(ElementMotion.COLOR_MS),
+                label = "workflow-segment-text",
+            )
+            // 未选中段随收束淡出；收束态下切换时两段交叉淡入淡出。
+            val labelAlpha by animateFloatAsState(
+                targetValue = if (on) 1f else (1f - p * 2.5f).coerceAtLeast(0f),
+                animationSpec = tween(ElementMotion.COLOR_MS),
+                label = "workflow-segment-alpha",
+            )
+            val centerX = lerp(segmentLeft(index) + segmentWidth / 2, collapsed.centerX, p)
+            val centerY = lerp(expanded.top + SegmentInset + rowHeight / 2, collapsed.centerY, p)
+            val size = labelSizes[index]
+            Text(
+                stringResource(res),
+                modifier = Modifier
+                    .offset(centerX - size.width / 2, centerY - size.height / 2)
+                    .size(size)
+                    .graphicsLayer { this.alpha = labelAlpha },
+                fontSize = SegmentFontSize,
+                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                color = color,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
         }
     }
 }

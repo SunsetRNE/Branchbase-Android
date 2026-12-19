@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -922,7 +923,18 @@ fun CommitListContent(
 // ── 工作流列表 ──
 
 @Composable
-fun WorkflowListContent(sessionJson: String, owner: String, repo: String, branch: String? = null, refreshTick: Int = 0, onItemClick: (WorkflowItem) -> Unit, onLongPress: (WorkflowItem) -> Unit = {}) {
+fun WorkflowListContent(
+    sessionJson: String,
+    owner: String,
+    repo: String,
+    branch: String? = null,
+    refreshTick: Int = 0,
+    onItemClick: (WorkflowItem) -> Unit,
+    onLongPress: (WorkflowItem) -> Unit = {},
+    /** 滚动状态与顶部留白由 `WorkflowTabContent` 给：切段不丢位置，首条落在展开态分段卡下面。 */
+    state: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
     val (host, token, _) = sessionInfo(sessionJson)
     val context = LocalContext.current
     // 缓存键先于状态声明：key 变化（切仓库/目录/分支）时列表自动清空，
@@ -1010,7 +1022,7 @@ fun WorkflowListContent(sessionJson: String, owner: String, repo: String, branch
         loading -> ListLoading()
         error != null -> ListError(error!!) { retryTick++ }
         items.isEmpty() && !hasMore -> ListEmpty(stringResource(R.string.state_no_workflows))
-        else -> BranchbaseLazyColumn(Modifier.fillMaxSize()) {
+        else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = contentPadding) {
             // workflow id 唯一
             items(items, key = { if (it.id != 0L) it.id else it.name }) {
                 WorkflowRow(it, onClick = { onItemClick(it) }, onLongClick = { onLongPress(it) })

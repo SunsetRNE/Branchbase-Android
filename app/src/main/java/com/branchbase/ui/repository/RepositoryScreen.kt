@@ -48,11 +48,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
@@ -1634,6 +1638,11 @@ fun RepositoryScreen(
                                 // 凭据横幅是固定条：有它时排在顶栏下面，列表从它下沿开始（顶部不再重复留白）；
                                 // 没有它时内容区铺到页面顶边，列表从顶栏小卡底下穿过去
                                 val tabPadding = if (activeToken != null) PaddingValues(0.dp) else pv
+                                // 横幅下沿到页面顶边的距离（有横幅时 > 0）：Actions 页的收束态按钮要落在
+                                // 顶栏那一行（与返回小卡平齐），不能被横幅挤到下面去。
+                                var tabTopPx by remember { mutableIntStateOf(0) }
+                                val tabDensity = LocalDensity.current
+                                val tabTopOffset: Dp = if (activeToken != null) with(tabDensity) { tabTopPx.toDp() } else 0.dp
                                 Column(Modifier.fillMaxSize()) {
                                     if (activeToken != null) {
                                         Spacer(Modifier.height(pv.calculateTopPadding()))
@@ -1647,6 +1656,7 @@ fun RepositoryScreen(
                                                 refreshTick++
                                                 Logger.local("用户选择改用账号：$owner/$repo", "私有仓库")
                                             },
+                                            modifier = Modifier.onGloballyPositioned { tabTopPx = it.boundsInParent().bottom.toInt() },
                                         )
                                     }
 
@@ -1739,6 +1749,7 @@ fun RepositoryScreen(
                                                         onOpenWorkflow = { runsWorkflow = it; workflowRunsPage = it.id to it.name },
                                                         onLongPressWorkflow = { workflowAction = it },
                                                         contentPadding = tabPadding,
+                                                        pageTopOffset = tabTopOffset,
                                                     )
                                                     RepoPage.Releases -> ReleaseListContent(
                                                         sessionJson = session, owner = owner, repo = repo, refreshTick = refreshTick,
@@ -2570,9 +2581,9 @@ private fun RepoBar(
  * 而导航栏上的账号仍是当前账号 —— 不提示就是**静默换身份**。右侧给一条「改用账号」的退路。
  */
 @Composable
-private fun RepoCredentialBanner(login: String?, onUseAccount: () -> Unit) {
+private fun RepoCredentialBanner(login: String?, onUseAccount: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .background(Primer.WarningSurface)
             .padding(horizontal = 14.dp, vertical = 8.dp),

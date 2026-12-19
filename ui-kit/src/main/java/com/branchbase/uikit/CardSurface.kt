@@ -54,3 +54,16 @@ fun Modifier.cardSurface(
     shape: Shape = CardShape,
     level: CardShadowLevel = CardShadowLevel.Card,
 ): Modifier = cardShadow(level, shape).background(Primer.BackgroundSecondary)
+
+/**
+ * **变形中**的卡面：与 [cardSurface] 同一个面（同档阴影 + 同一个底色），只是阴影不进位图缓存。
+ *
+ * 阴影缓存按「档位 + shape 身份 + 尺寸」取，尺寸每帧都变的卡面（Actions 页收束 / 展开里的分段卡）
+ * 每帧都是新键 —— 走缓存等于每帧新建一张位图、在 CPU 上画一次模糊再上传。直接画到画布上省掉这一圈；
+ * 静止的两端仍用 [cardSurface]（命中缓存）。
+ */
+@Composable
+fun Modifier.morphingCardSurface(
+    shape: Shape,
+    level: CardShadowLevel = CardShadowLevel.Card,
+): Modifier = cardShadow(level, shape, cache = false).background(Primer.BackgroundSecondary)

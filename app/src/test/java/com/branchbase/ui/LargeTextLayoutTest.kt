@@ -15,8 +15,9 @@ import org.junit.Test
  *   跟着字体长高反而会把密度一起放大。
  *
  * 分段控件（`CardSegments` / `WorkflowTabSwitch`）是特例：滑动胶囊必须和文字行同高，
- * 所以不是直接改一个值，而是把胶囊放进 `matchParentSize()` 的包裹层、文字行改
- * `heightIn(min = …)` —— 胶囊拿最终高度，字体放大时一起长。
+ * 所以不是直接改一个值。`CardSegments` 把胶囊放进 `matchParentSize()` 的包裹层、文字行改
+ * `heightIn(min = …)`；`WorkflowTabSwitch` 按段名的实测尺寸排版，行高与收束态按钮高都只取下限 ——
+ * 胶囊 / 按钮拿最终高度，字体放大时一起长。
  *
  * 为什么钉源码而不是 Compose 测试：本仓没有 instrumentation 测试，`fontScale` 属于
  * 窗口配置，JVM 单测里改不了；能自动守住的是「有没有退回定高」。
@@ -39,9 +40,18 @@ class LargeTextLayoutTest {
         assertTrue("CardSegments 的文字行必须 heightIn(min = 48.dp)", segments.contains("heightIn(min = 48.dp)"))
         assertFalse("CardSegments 不许再退回定高胶囊 / 定高文字行", segments.contains(".height(48.dp)"))
 
+        // 700：分段卡改成「展开态 ⇄ 收束态」的矩形插值，行高与收束态按钮高都按段名的实测尺寸算。
+        // 钉的还是同一条：两处高度只取**下限**，没有退回会把字切掉的定高。
         val workflow = source("$ui/repository/RepositoryWorkflowScreens.kt")
-        assertTrue("WorkflowTabSwitch 的胶囊必须 matchParentSize", workflow.contains("matchParentSize()"))
-        assertTrue("WorkflowTabSwitch 的文字行必须 heightIn(min = 34.dp)", workflow.contains("heightIn(min = 34.dp)"))
+        assertTrue(
+            "WorkflowTabSwitch 的行高必须只定下限（34.dp）",
+            workflow.contains("SegmentRowMinHeight = 34.dp") && workflow.contains("maxOf(SegmentRowMinHeight"),
+        )
+        assertTrue("收束态按钮的高度必须只定下限（与返回小卡同高）", workflow.contains("maxOf(FloatCardRowHeight"))
+        assertFalse(
+            "WorkflowTabSwitch 不许退回定高",
+            Regex("""\.height\(\d+\.dp\)""").containsMatchIn(workflow.substringAfter("private fun WorkflowTabSwitch(")),
+        )
     }
 
     @Test
