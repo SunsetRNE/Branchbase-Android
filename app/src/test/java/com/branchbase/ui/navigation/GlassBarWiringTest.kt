@@ -209,6 +209,16 @@ class GlassBarWiringTest {
     }
 
     @Test
+    fun `提交到已有分支成功后也清草稿`() {
+        val pages = source("src/main/java/com/branchbase/ui/decision/PrFlowPages.kt")
+        val body = pages.substringAfter("fun PrCommitToBranchScreen(").substringBefore("fun PrOpenPrScreen(")
+        assertTrue(
+            "「提交到已有分支」提交成功后要清草稿（699，与向导 698 同一套）",
+            body.contains("clearCommittedDrafts(draftRootOf(context, owner, repo)"),
+        )
+    }
+
+    @Test
     fun `badgeCountDoesNotAffectSelection`() {
         // 角标是叠加层，不参与槽位判定：带 badgeCount 的项「没选中」时仍然是 -1
         val items = listOf(

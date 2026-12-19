@@ -524,7 +524,8 @@ fun PrNewBranchScreen(
  * 目标分支**不含** [baseBranch] —— 这一页的承诺是「不直接推送到默认分支」，要直接推就用文件页自己的提交。
  *
  * 提交逻辑与向导第②步同源（[resolveCommitFiles] → `commitFiles`）：草稿优先，没有草稿的路径取它在该分支上的当前内容；
- * 任一文件读不到就整体不提交。
+ * 任一文件读不到就整体不提交。提交成功后同样清掉这些草稿（699，与向导同一套 [clearCommittedDrafts]）——
+ * 本页提交成功即回到面板，没有「留在本页再提交」的状态，所以不需要向导那两道闸。
  */
 @Composable
 fun PrCommitToBranchScreen(
@@ -592,7 +593,10 @@ fun PrCommitToBranchScreen(
                 feedback = context.getString(R.string.error_commit_failed_reason, context.engineErrorOrRaw(reason))
                 return@launch
             }
-            Logger.local("提交成功（已有分支）：$branch @ ${sha.take(7)} · ${files.size} 个文件", "PR一条龙")
+            // 提交成功即清草稿（699）：内容已经在这次提交里。删不删得掉都不影响「已提交」这个事实，
+            // 删不掉的只记日志（那种情况草稿会留在草稿箱里，下次进面板时看得到）
+            val cleared = withContext(Dispatchers.IO) { clearCommittedDrafts(draftRootOf(context, owner, repo), files.map { it.first }) }
+            Logger.local("提交成功（已有分支）：$branch @ ${sha.take(7)} · ${files.size} 个文件 · 清掉草稿 $cleared 个", "PR一条龙")
             com.branchbase.ui.task.TaskStore.success(context, taskId, context.getString(R.string.state_committed_files, files.size, sha.take(7)))
             onCommitted(branch)
         }
