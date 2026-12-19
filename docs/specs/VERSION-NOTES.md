@@ -823,6 +823,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1869 条 0 失败 1 skipped。
    未做：真机验收（root 与 Shizuku 两档各一次）。
 
+57 **系统安装器拉起这一段补全日志**（2026-12-19，versionCode 702，用户裁决「补全系统安装器拉起日志」）：
+   `versionCode` 701 → 702。
+   为什么：`installDownloadedApk` 原先整个是静默的 —— 静默安装两档都失败之后，日志里只剩「静默安装失败，改用系统安装器」那一行，
+   交给安装器了没有、为什么没交到，一行都查不到（2026-12-19 日志）。
+   改了什么：
+   - 三种结局各写一行，tag `[SystemInstaller]`：已交给系统安装器（INFO，带文件名与字节数）/ 拉起失败（WARN，带 `installApk` 给的原因）/
+     没有「安装未知应用」授权（WARN，写明授权页有没有拉起来；授权页自己拉不起来另有一行）。
+   - 钉子：`UpdateWiringTest` 新增「系统安装器的三种结局都写日志」。
+   验证：`:app:testStandardDebugUnitTest` 1870 条 0 失败 1 skipped。
+   未做：真机验收。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -5025,8 +5036,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：701 → 424）
+## 三、`versionCode` 流水（当前：702 → 424）
 
+- **702**：**系统安装器拉起这一段补全日志** —— `installDownloadedApk` 的三种结局（已交给系统安装器 / 拉起失败 / 没有「安装未知应用」授权）各写一行，tag `[SystemInstaller]`。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 57 条。
 - **701**：**静默安装的包改经管道交给 `pm`** —— `cat '<包>' | pm install -r --user 0 -S <字节数>`，root 与 Shizuku / adb 两档共用同一条命令；FUSE 上的安装包不再重定向成 `pm` 的标准输入（那个 fd 经 binder 交给 system_server 时被内核按 SELinux 拒）。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 56 条。
 - **700**：**Actions 页分段卡上滑时收束成顶栏右上角的蓝色按钮** —— 卡片与蓝色选中块按矩形插值收进顶栏那一行（与返回小卡平齐），按钮显示当前段名、可点切换；收束态切换后保持收束且不留占位，滚回顶部才展开。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 55 条。
 - **699**：**「提交到已有分支」提交成功后同样清掉草稿** —— 与向导同一套清理（草稿本体 + 旁挂文件 + 空目录），提交失败不清。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 54 条。

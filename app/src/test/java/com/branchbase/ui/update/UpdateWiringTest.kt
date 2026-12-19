@@ -326,6 +326,17 @@ class UpdateWiringTest {
     }
 
     @Test
+    fun `系统安装器的三种结局都写日志`() {
+        val release = source("src/main/java/com/branchbase/ui/repository/ReleaseScreens.kt")
+        val fn = release.substringAfter("internal fun installDownloadedApk(").substringBefore("\n}")
+        assertTrue("已交给系统安装器", fn.contains("已交给系统安装器"))
+        assertTrue("拉起失败", fn.contains("拉起系统安装器失败"))
+        assertTrue("没有「安装未知应用」授权", fn.contains("没有「安装未知应用」授权"))
+        assertTrue("授权页拉不起来也写一行", fn.contains("拉起「安装未知应用」授权页失败"))
+        assertTrue("tag 固定", release.contains("\"SystemInstaller\""))
+    }
+
+    @Test
     fun `静默安装一行只在自动更新开着时出现_三种状态各有出路`() {
         val screen = source(settings)
         assertTrue(

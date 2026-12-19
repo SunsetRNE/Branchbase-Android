@@ -74,6 +74,7 @@ import com.branchbase.downloader.DownloaderRuntime
 import com.branchbase.downloader.resolve
 import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.uikit.resolve
 import com.branchbase.theme.Primer
@@ -1170,6 +1171,9 @@ private fun enqueueAssetDownload(context: Context, release: ReleaseItem, asset: 
     )
 }
 
+/** 系统安装器这一段的日志 tag：[installDownloadedApk] 的三种结局各写一行。 */
+private const val INSTALL_TAG = "SystemInstaller"
+
 /**
  * 安装已下载的 APK。
  *
@@ -1178,13 +1182,30 @@ private fun enqueueAssetDownload(context: Context, release: ReleaseItem, asset: 
  *
  * `internal` 而不是 `private`：[ArtifactInstall] 的「工作流产物 → 安装」也走这里 ——
  * 授权引导只能有一份，抄第二份就多一处将来会忘记同步的权限处理。
+ *
+ * **三种结局都写日志**（2026-12-19 用户裁决，versionCode 702）：已交给系统安装器 / 拉起失败 /
+ * 没有「安装未知应用」授权。这一段原先整个是静默的 —— 静默安装两档都失败之后，日志里只剩
+ * 「改用系统安装器」那一行，交给安装器了没有、为什么没交到，一行都查不到。
  */
 internal fun installDownloadedApk(context: Context, file: File): String {
     if (!DownloadActions.canInstallPackages(context)) {
-        runCatching { context.startActivity(DownloadActions.unknownSourcesSettingsIntent(context)) }
+        // 授权页拉不起来也要写一行，不能只在拉起成功时记
+        val opened = runCatching { context.startActivity(DownloadActions.unknownSourcesSettingsIntent(context)) }
+            .onFailure { Logger.warn(LogCategory.REMOTE_EXEC, INSTALL_TAG, "拉起「安装未知应用」授权页失败：$it") }
+            .isSuccess
+        Logger.warn(
+            LogCategory.REMOTE_EXEC,
+            INSTALL_TAG,
+            "系统安装器拉不起来：没有「安装未知应用」授权" + if (opened) "，已拉起授权页" else "，授权页也没拉起来",
+        )
         return context.getString(R.string.install_unknown_sources_hint)
     }
     val error = DownloadActions.installApk(context, file)
+    if (error == null) {
+        Logger.remote("已交给系统安装器：${file.name}（${file.length()} 字节）", INSTALL_TAG)
+    } else {
+        Logger.warn(LogCategory.REMOTE_EXEC, INSTALL_TAG, "拉起系统安装器失败：$error（${file.name}）")
+    }
     return error ?: context.getString(R.string.install_handed_to_installer)
 }
 
