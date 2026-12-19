@@ -41,4 +41,9 @@
     <string name="downloader_error_background_timeout">后台下载超时（系统限制），可重试续传</string>
     <string name="downloader_error_foreground">系统不允许后台下载（前台服务被拒）</string>
     <string name="downloader_error_checksum">文件校验失败（sha256 不匹配）</string>
+    <!-- 切到后台的一次性横幅（2026-12-19 用户裁决，versionCode 706） -->
+    <string name="downloader_background_title">下载在后台继续</string>
+    <string name="downloader_background_item">%1$s · %2$s</string>
+    <string name="downloader_background_multi">%1$d 个文件在后台下载</string>
+    <string name="downloader_background_queued">排队中，轮到时自动开始</string>
 </resources>

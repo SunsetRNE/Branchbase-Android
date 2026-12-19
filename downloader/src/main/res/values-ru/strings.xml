@@ -35,4 +35,9 @@
     <string name="downloader_error_background_timeout">Фоновое скачивание превысило лимит времени (ограничение системы), повторите, чтобы продолжить</string>
     <string name="downloader_error_foreground">Система не разрешает фоновое скачивание (служба переднего плана отклонена)</string>
     <string name="downloader_error_checksum">Проверка файла не пройдена (sha256 не совпадает)</string>
+    <!-- 切到后台的一次性横幅（2026-12-19 用户裁决，versionCode 706） -->
+    <string name="downloader_background_title">Загрузка продолжается в фоновом режиме</string>
+    <string name="downloader_background_item">%1$s · %2$s</string>
+    <string name="downloader_background_multi">Файлов в фоновой загрузке: %1$d</string>
+    <string name="downloader_background_queued">В очереди; начнётся автоматически, когда подойдёт очередь</string>
 </resources>

@@ -357,6 +357,29 @@ class UpdateWiringTest {
     }
 
     @Test
+    fun `切到后台的下载横幅有防抖_弹不弹由模块决定`() {
+        // 2026-12-19（versionCode 706）：有下载在跑、应用切到后台、且实际没上岛时弹一次横幅。
+        val notice = source("src/main/java/com/branchbase/core/update/BackgroundDownloadNotice.kt")
+        assertTrue("等 1 秒再确认", notice.contains("SETTLE_MS = 1_000L") && notice.contains("delay(SETTLE_MS)"))
+        assertTrue("1 秒内又回来就不算切后台", notice.contains("if (UpdateRuntime.foreground) return@launch"))
+        assertTrue("最后一个 Activity 不可见才开始计时", notice.contains("if (UpdateRuntime.foreground) return"))
+        assertTrue("弹不弹交给 :downloader", notice.contains("DownloaderRuntime.onAppBackgrounded(context.applicationContext)"))
+        val app = source("src/main/java/com/branchbase/BranchbaseApp.kt")
+        assertTrue(
+            "生命周期回调两头都接上",
+            app.contains("BackgroundDownloadNotice.onActivityStarted()") &&
+                app.contains("BackgroundDownloadNotice.onActivityStopped(this@BranchbaseApp)"),
+        )
+        val runtime = source("../downloader/src/main/java/com/branchbase/downloader/DownloaderRuntime.kt")
+        assertTrue("每个任务只弹一次", runtime.contains("backgroundNoticed.add(it.id)"))
+        val strings = source("../downloader/src/main/res/values/strings.xml")
+        listOf(
+            "downloader_background_title", "downloader_background_item",
+            "downloader_background_multi", "downloader_background_queued",
+        ).forEach { assertTrue("模块文案缺 $it", strings.contains("name=\"$it\"")) }
+    }
+
+    @Test
     fun `静默安装一行只在自动更新开着时出现_三种状态各有出路`() {
         val screen = source(settings)
         assertTrue(

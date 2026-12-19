@@ -16,6 +16,7 @@ import com.branchbase.core.authorizationFor
 import com.branchbase.core.NetworkWatch
 import com.branchbase.core.RustRuntime
 import com.branchbase.core.SupersededTokens
+import com.branchbase.core.update.BackgroundDownloadNotice
 import com.branchbase.core.update.UpdateRuntime
 import com.branchbase.core.update.UpdateWorker
 import com.branchbase.downloader.AuthProvider
@@ -157,8 +158,14 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
         // 「用户正看着界面」的进程级真源（规格 docs/specs/update-feed-design.md §5.3）：
         // 重大事件在前台直接弹详情，后台才发通知。周期任务单独把进程拉起来时没有 Activity，自然算后台。
         registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityStarted(activity: Activity) = UpdateRuntime.onActivityStarted()
-            override fun onActivityStopped(activity: Activity) = UpdateRuntime.onActivityStopped()
+            override fun onActivityStarted(activity: Activity) {
+                UpdateRuntime.onActivityStarted()
+                BackgroundDownloadNotice.onActivityStarted()
+            }
+            override fun onActivityStopped(activity: Activity) {
+                UpdateRuntime.onActivityStopped()
+                BackgroundDownloadNotice.onActivityStopped(this@BranchbaseApp)
+            }
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
             override fun onActivityResumed(activity: Activity) = Unit
             override fun onActivityPaused(activity: Activity) = Unit

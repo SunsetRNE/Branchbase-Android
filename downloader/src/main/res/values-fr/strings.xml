@@ -35,4 +35,9 @@
     <string name="downloader_error_background_timeout">Le téléchargement en arrière-plan a expiré (limite système) ; réessayez pour reprendre</string>
     <string name="downloader_error_foreground">Le système n\'autorise pas le téléchargement en arrière-plan (service au premier plan refusé)</string>
     <string name="downloader_error_checksum">Échec de la vérification du fichier (sha256 non concordant)</string>
+    <!-- 切到后台的一次性横幅（2026-12-19 用户裁决，versionCode 706） -->
+    <string name="downloader_background_title">Le téléchargement continue en arrière-plan</string>
+    <string name="downloader_background_item">%1$s · %2$s</string>
+    <string name="downloader_background_multi">%1$d fichiers en cours de téléchargement en arrière-plan</string>
+    <string name="downloader_background_queued">En file d\'attente ; démarrera automatiquement à son tour</string>
 </resources>

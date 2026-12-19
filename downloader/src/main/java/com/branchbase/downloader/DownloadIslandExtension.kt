@@ -110,6 +110,10 @@ object DownloadIslandExtensions {
 
     fun all(): List<DownloadIslandExtension> = installed.toList()
 
+    /** 这一刻真正可用的扩展（`isAvailable` 为真；抛异常算不可用）。 */
+    internal fun available(context: Context): List<DownloadIslandExtension> =
+        installed.filter { available(context, it) }
+
     fun clear() = installed.clear()
 
     /** 整体替换（`install` 时用配置里的清单覆盖）。 */

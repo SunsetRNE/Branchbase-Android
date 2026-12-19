@@ -876,6 +876,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1879 条 0 失败 1 skipped。
    未做：真机验收；应用在后台（下载在后台完成）时系统会拦下这次拉起，这条没修。
 
+61 **切到后台时弹一次下载横幅**（2026-12-19，versionCode 706，用户裁决「当应用后台存在下载东西，未开启上岛的情况下应用从前台切到后台时会弹一次横幅通知（加日志记录），具体内容根据具体情况提示（提交+1）」）：
+   `versionCode` 705 → 706。
+   为什么：用户裁决。进度通知是 LOW、静默、常驻的，切到后台时用户不知道下载还在不在跑。
+   改了什么：
+   - App 侧新增 `core/update/BackgroundDownloadNotice`：最后一个可见的 Activity 不可见后等 1 秒再确认仍停在后台（旋转 / 重建 / 快速切回来不算），然后交给 `:downloader`。
+   - `:downloader` 新增 `DownloaderRuntime.onAppBackgrounded` 与纯函数 `backgroundNoticeOf`（`BackgroundNotice.kt`）：四道闸门 —— 上岛已生效（「开关开着 ∧ 有可用扩展 ∧ 谷歌那条路还要系统放行提升」）、横幅或静默开关关着、通知发不出去，都只记一行日志不弹；
+     每个任务只弹一次（重新入队算新的一次）。弹的那一条复用「下载完成提醒」渠道，固定通知 id。
+   - 内容：一个任务 → 「下载在后台继续」+「<任务标题> · 42% · 12.3 MB / 38.0 MB」（排队中给「排队中，轮到时自动开始」）；多个任务 → 「N 个文件在后台下载」+ 正在下载的那条。
+   - 模块文案 4 个键进 10 份 `strings.xml`（非中英文是机器草稿）。
+   - 钉子：`:downloader` 新增 `BackgroundNoticeTest`；`:app` 的 `UpdateWiringTest` 新增「切到后台的下载横幅有防抖_弹不弹由模块决定」。
+   验证：`:app:testStandardDebugUnitTest` 1880 条 0 失败 1 skipped；`:downloader:testDebugUnitTest` 80 条 0 失败；i18n 校验通过。
+   未做：真机验收。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -5078,8 +5091,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：705 → 424）
+## 三、`versionCode` 流水（当前：706 → 424）
 
+- **706**：**切到后台时弹一次下载横幅** —— 有任务在跑、应用从前台切到后台（防抖 1 秒）、且实际没上岛时弹一条横幅并记一行日志；每个任务只弹一次，单任务带进度、多任务报数量，复用「下载完成提醒」渠道。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 61 条。
 - **705**：**授权页从 application context 拉起补上 `NEW_TASK`** —— `installDownloadedApk` 先把 context 拆到 Activity 为止，拆不到才给「安装未知应用」授权页的 Intent 补 `FLAG_ACTIVITY_NEW_TASK`（更新链路传的是 application context，不带就当场抛异常、授权页从没开过）；从 Activity 拉的两条路不变。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 60 条。
 - **704**：**新增「应用帧率」二级入口与功能** —— 「通用」页加一行入口，四档（跟随系统 / 120 / 90 / 60）在独立页；API 30+ 用 `preferredRefreshRate`、API 24–29 退到 `preferredDisplayModeId`，只管本应用自己的窗口，屏幕不支持退回跟随系统。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 59 条。
 - **703**：**新增「下载行为」日志** —— `:downloader` 逐环节发一行（入队 / 开始 / 每 10% 进度 / 跳转 / 响应 / 完成 / 失败 / 取消 / 重试，带用时与均速），壳接到 `Logger`，tag「下载」；不写整条地址与异常原文。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 58 条。

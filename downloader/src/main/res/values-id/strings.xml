@@ -35,4 +35,9 @@
     <string name="downloader_error_background_timeout">Unduhan latar belakang melewati batas waktu (batas sistem); coba lagi untuk melanjutkan</string>
     <string name="downloader_error_foreground">Sistem tidak mengizinkan unduhan latar belakang (layanan latar depan ditolak)</string>
     <string name="downloader_error_checksum">Verifikasi file gagal (sha256 tidak cocok)</string>
+    <!-- 切到后台的一次性横幅（2026-12-19 用户裁决，versionCode 706） -->
+    <string name="downloader_background_title">Unduhan berlanjut di latar belakang</string>
+    <string name="downloader_background_item">%1$s · %2$s</string>
+    <string name="downloader_background_multi">%1$d file sedang diunduh di latar belakang</string>
+    <string name="downloader_background_queued">Dalam antrean; dimulai otomatis saat tiba gilirannya</string>
 </resources>

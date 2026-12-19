@@ -35,4 +35,9 @@
     <string name="downloader_error_background_timeout">背景下載逾時（系統限制），可重試續傳</string>
     <string name="downloader_error_foreground">系統不允許背景下載（前景服務被拒）</string>
     <string name="downloader_error_checksum">檔案校驗失敗（sha256 不匹配）</string>
+    <!-- 切到后台的一次性横幅（2026-12-19 用户裁决，versionCode 706） -->
+    <string name="downloader_background_title">下載在背景繼續</string>
+    <string name="downloader_background_item">%1$s · %2$s</string>
+    <string name="downloader_background_multi">%1$d 個檔案在背景下載</string>
+    <string name="downloader_background_queued">排隊中，輪到時自動開始</string>
 </resources>

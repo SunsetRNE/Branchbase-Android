@@ -3,6 +3,7 @@ package com.branchbase.downloader
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import java.util.Collections
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -111,6 +112,45 @@ object DownloaderRuntime {
     /** 全部任务（新任务在前）。 */
     val tasks: StateFlow<List<DownloadTask>> get() = DownloadStore.tasks
 
+    /** 切到后台时已经弹过横幅的任务 id：每个任务只弹一次（重新入队算新的一次，见 [enqueue]）。 */
+    private val backgroundNoticed: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+
+    /**
+     * 应用从前台切到了后台（App 侧防抖之后调它）：有任务在跑、且**实际没上岛**时弹一次横幅。
+     *
+     * 2026-12-19 用户裁决（versionCode 706）。每个任务只弹一次；上岛已生效、横幅 / 静默开关关着、
+     * 通知发不出去这三种情况都只记一行日志、不弹 —— 弹不弹的判断全在这里，App 侧不碰通知。
+     */
+    fun onAppBackgrounded(context: Context) {
+        val active = DownloadStore.tasks.value.filter { it.isActive }
+        if (active.isEmpty()) return
+        val base = "切到后台 ▸ 在跑 ${active.size} 个任务"
+        val fresh = active.filter { !backgroundNoticed.contains(it.id) }
+        if (fresh.isEmpty()) {
+            config.notificationLog("$base，都提示过，不重复弹")
+            return
+        }
+        val prefs = config.notificationPolicy()
+        if (islandEffective(context, prefs)) {
+            config.notificationLog("$base，上岛已生效，不弹横幅")
+            return
+        }
+        if (!prefs.banner || prefs.silent) {
+            config.notificationLog("$base，横幅或静默开关关着，不弹")
+            return
+        }
+        if (!NotificationPermission.isGranted(context) || !NotificationPermission.notificationsEnabled(context)) {
+            config.notificationLog("$base，通知发不出去（权限未授予或总开关被关）")
+            return
+        }
+        val notice = backgroundNoticeOf(fresh) ?: return
+        val channel = NotificationCapabilities.readChannel(context, NotificationCapabilities.DOWNLOAD_DONE_CHANNEL_ID)
+        DownloadNotifications(context, config.smallIconRes, config.notificationPolicy).background(notice)
+        fresh.forEach { backgroundNoticed.add(it.id) }
+        val via = if (channel.exists) "渠道重要度 ${channel.importance}" else "渠道还没建"
+        config.notificationLog("$base，已弹横幅（$via）")
+    }
+
     fun task(id: String): DownloadTask? = DownloadStore.task(id)
 
     /**
@@ -135,6 +175,8 @@ object DownloaderRuntime {
             return request.id
         }
         DownloadStore.put(DownloadTask(id = request.id, request = request, status = DownloadStatus.QUEUED))
+        // 重新入队（重试）算新的一次任务：切到后台时还要再提示一次
+        backgroundNoticed.remove(request.id)
         emitDownloadLog(
             DownloadLogLine(
                 request.id,

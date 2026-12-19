@@ -35,4 +35,9 @@
     <string name="downloader_error_background_timeout">انتهت مهلة التنزيل في الخلفية (حدّ النظام)، أعد المحاولة للاستئناف</string>
     <string name="downloader_error_foreground">لا يسمح النظام بالتنزيل في الخلفية (رُفضت الخدمة الأمامية)</string>
     <string name="downloader_error_checksum">فشل التحقق من الملف (sha256 غير مطابق)</string>
+    <!-- 切到后台的一次性横幅（2026-12-19 用户裁决，versionCode 706） -->
+    <string name="downloader_background_title">يستمر التنزيل في الخلفية</string>
+    <string name="downloader_background_item">%1$s · %2$s</string>
+    <string name="downloader_background_multi">%1$d ملفات قيد التنزيل في الخلفية</string>
+    <string name="downloader_background_queued">في قائمة الانتظار؛ سيبدأ تلقائيًا عند حلول دوره</string>
 </resources>

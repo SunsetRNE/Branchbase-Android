@@ -35,4 +35,9 @@
     <string name="downloader_error_background_timeout">La descarga en segundo plano ha superado el tiempo límite (límite del sistema); reinténtalo para reanudarla</string>
     <string name="downloader_error_foreground">El sistema no permite descargas en segundo plano (servicio en primer plano rechazado)</string>
     <string name="downloader_error_checksum">Error al verificar el archivo (sha256 no coincide)</string>
+    <!-- 切到后台的一次性横幅（2026-12-19 用户裁决，versionCode 706） -->
+    <string name="downloader_background_title">La descarga continúa en segundo plano</string>
+    <string name="downloader_background_item">%1$s · %2$s</string>
+    <string name="downloader_background_multi">%1$d archivos descargándose en segundo plano</string>
+    <string name="downloader_background_queued">En cola; se iniciará automáticamente cuando llegue su turno</string>
 </resources>

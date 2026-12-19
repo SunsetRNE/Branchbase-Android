@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import com.branchbase.downloader.R
 
 /**
@@ -132,11 +133,55 @@ internal class DownloadNotifications(
         DownloadIslandExtensions.finished(context, state, ok)
     }
 
+    /**
+     * 切到后台那一刻的一次性横幅（2026-12-19 用户裁决，versionCode 706）。
+     *
+     * 走「下载完成提醒」那条 HIGH 渠道 —— 用户可见的开关只有两条，不为它再开第三条。
+     * `onlyAlertOnce` 必须关掉：通知 id 固定，同一条被替换时留着它，第二次切后台就不会再弹。
+     */
+    fun background(notice: BackgroundNotice) {
+        val prefs = policy()
+        val (title, text) = when (notice) {
+            // 一个任务：标题说「在后台继续」，正文是哪个文件、到哪了
+            is BackgroundNotice.Single ->
+                context.getString(R.string.downloader_background_title) to itemText(notice.state)
+
+            // 多个任务：标题报数量，正文给正在下载的那条
+            is BackgroundNotice.Multiple ->
+                context.getString(R.string.downloader_background_multi, notice.count) to
+                    (notice.running?.let(::itemText) ?: context.getString(R.string.downloader_background_queued))
+        }
+        val builder = builder(title, text, channelId = CHANNEL_DONE_ID)
+            .setOnlyAlertOnce(false)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setSilent(prefs.silent)
+            .setVisibility(visibility(prefs.lockscreen))
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+        runCatching {
+            context.getSystemService(NotificationManager::class.java)?.notify(BACKGROUND_ID, builder.build())
+        }
+    }
+
     fun cancelFinished(id: String) {
         runCatching {
             context.getSystemService(NotificationManager::class.java)?.cancel(finishedId(id))
         }
         DownloadIslandExtensions.removed(context, id)
+    }
+
+    /** 「<任务标题> · 42% · 12.3 MB / 38.0 MB」；排队中或还没下到东西时只有标题 + 状态。 */
+    private fun itemText(state: DownloadNotificationState): String {
+        val detail = if (state.status == DownloadStatus.RUNNING) {
+            listOfNotNull(
+                state.percent?.let { "$it%" },
+                state.sizeText.takeIf { it != "0 B" },
+            ).joinToString(" · ").ifEmpty { return state.title }
+        } else {
+            context.getString(R.string.downloader_background_queued)
+        }
+        return context.getString(R.string.downloader_background_item, state.title, detail)
     }
 
     private fun builder(title: String, text: String, channelId: String = CHANNEL_ID): NotificationCompat.Builder =
@@ -181,5 +226,23 @@ internal class DownloadNotifications(
 
         /** 每条任务的完成通知 id：与服务通知 id 分开，避免互相覆盖。 */
         internal fun finishedId(taskId: String): Int = 0x0E00 + (taskId.hashCode() and 0xFF)
+
+        /** 切到后台的一次性横幅（固定 id：新的一次顶掉上一次，不在通知栏里堆）。 */
+        internal const val BACKGROUND_ID = 0x0D02
     }
+}
+
+/**
+ * 这一刻是不是**真的**会上岛：开关开着，且至少有一个扩展可用；
+ * 只有谷歌「实时更新」那一条路时，还要系统放行（Android 16 的提升位）。
+ *
+ * 厂商扩展（小米超级岛 / OPPO）由各自的 `isAvailable` 说了算，不套谷歌的提升位。
+ * 读不到提升位时按「放行」处理 —— 宁可少弹一次横幅，也不凭空多弹。
+ */
+internal fun islandEffective(context: Context, prefs: NotificationPolicy): Boolean {
+    if (!prefs.island) return false
+    val available = DownloadIslandExtensions.available(context)
+    if (available.isEmpty()) return false
+    if (available.any { it.vendor != IslandVendor.GOOGLE }) return true
+    return runCatching { NotificationManagerCompat.from(context).canPostPromotedNotifications() }.getOrDefault(true)
 }

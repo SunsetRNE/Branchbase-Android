@@ -35,4 +35,9 @@
     <string name="downloader_error_background_timeout">バックグラウンドダウンロードがタイムアウトしました（システム制限）。再試行でレジュームできます</string>
     <string name="downloader_error_foreground">システムがバックグラウンドダウンロードを許可しません（フォアグラウンドサービスが拒否されました）</string>
     <string name="downloader_error_checksum">ファイルの検証に失敗しました（sha256 が一致しません）</string>
+    <!-- 切到后台的一次性横幅（2026-12-19 用户裁决，versionCode 706） -->
+    <string name="downloader_background_title">ダウンロードはバックグラウンドで続行します</string>
+    <string name="downloader_background_item">%1$s · %2$s</string>
+    <string name="downloader_background_multi">%1$d 件のファイルをバックグラウンドでダウンロード中</string>
+    <string name="downloader_background_queued">待機中、順番が来ると自動的に開始します</string>
 </resources>
