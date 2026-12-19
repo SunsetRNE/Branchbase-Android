@@ -565,7 +565,7 @@
     <string name="error_merge_failed">Échec de la fusion : %1$s</string>
     <string name="note_merged_semantics">« Fusionnée » signifie que la branche n\'a aucun commit qui lui soit propre par rapport à %1$s (ahead_by = 0). Les branches fusionnées en squash affichent encore des commits propres, ce qui ne veut pas dire qu\'elles ne sont pas fusionnées. Les branches jamais vérifiées indiquent toujours « Non vérifiée ».</string>
     <string name="warning_local_draft_lost">Le brouillon local sera supprimé définitivement ; le contenu non enregistré ne pourra pas être récupéré.</string>
-    <string name="note_committed_message_changed">%1$s commité (%2$s fichiers) ; le message a été modifié, appuyer de nouveau sur « Commiter et continuer » créera un autre commit.</string>
+    <string name="note_committed_message_changed">%1$s commité (%2$s fichiers), les brouillons ont été supprimés ; le message a été modifié, mais la branche garde le précédent et aucun autre commit ne sera créé.</string>
     <string name="warning_no_commit_before_pr">La branche %1$s n\'a pas encore de commit de cette session — revenez à l\'étape précédente pour commiter, puis créez la PR (sinon la PR ne contiendra aucune modification).</string>
     <string name="error_commit_reason_hint">%1$s. Pour les nouveaux fichiers, enregistrez d\'abord un brouillon sur la page du fichier ; pour les modifications déjà commitées, vérifiez que le chemin existe toujours.</string>
     <string name="label_retention_stats">Statistiques de rétention avant suppression : %1$s (affichage seul, rien n\'est bloqué).</string>
@@ -574,6 +574,7 @@
     <string name="nav_pr_flow">Flux de PR</string>
     <string name="label_pr_flow_function">Nouvelle branche + ouvrir une PR</string>
     <string name="label_pr_flow_functions">Fonctions</string>
+    <string name="error_drafts_already_committed">Les brouillons ont déjà été commités vers %1$s et supprimés ; il ne reste rien à commiter. Pour commiter sur une autre branche, enregistrez de nouveau les brouillons depuis la page du fichier.</string>
     <string name="label_pr_flow_drafts">Brouillons</string>
     <string name="pr_flow_drafts_desc">Consultez et continuez à modifier les brouillons en attente de commit.</string>
     <string name="pr_flow_new_branch_desc">Crée uniquement la branche : ni commit ni PR.</string>
@@ -614,7 +615,7 @@
         <item quantity="many">%1$s fichiers</item>
         <item quantity="other">%1$s fichiers</item>
     </plurals>
-    <string name="note_committed_continue">%1$s commité (%2$s fichiers) vers %3$s ; appuyez sur « Commiter et continuer » pour passer à l\'étape suivante.</string>
+    <string name="note_committed_continue">%1$s commité (%2$s fichiers) vers %3$s, les brouillons ont été supprimés ; appuyez sur « Suivant » pour passer à l\'étape suivante.</string>
     <string name="confirm_delete_remote_branch">La branche distante %1$s sera supprimée définitivement (état actuel : %2$s) ; ses modifications ne pourront pas être récupérées.</string>
     <string name="label_delete_head_branch">Supprimer la branche head (%1$s)</string>
     <string name="state_pr_created">PR créée</string>

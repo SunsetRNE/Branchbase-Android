@@ -278,8 +278,9 @@ $owner/$repo · 步骤 ${step + 1}/3	%1$s/%2$s · step %3$s of 3	label_step_of_t
 变更文件 · 0 个	Changed files · 0	label_changed_files_zero
 变更文件 · ${changedFiles.size} 个	Changed files · %1$s	label_changed_files_count
 可改。提交成功后，它会成为 PR 标题的默认值（你已经手改过标题则不动你的）。	Editable. After a successful commit it becomes the default PR title (a title you edited by hand is left untouched).	note_commit_message_becomes_title
-已提交 ${committedSha!!.take(7)}（$committedCount 个文件）；提交信息改过了，再点「提交并继续」会再产生一个提交。	Committed %1$s (%2$s files); the message was changed, so tapping “Commit and continue” again creates another commit.	note_committed_message_changed
-已提交 ${committedSha!!.take(7)}（$committedCount 个文件）到 $branchName，点「提交并继续」直接进入下一步。	Committed %1$s (%2$s files) to %3$s; tap “Commit and continue” to go straight to the next step.	note_committed_continue
+已提交 ${committedSha!!.take(7)}（$committedCount 个文件），草稿已清掉；提交信息改过了，分支上仍是上一条，不会再产生提交。	Committed %1$s (%2$s files) and cleared the drafts; the commit message was edited afterwards, but the branch still has the earlier one and no new commit is made.	note_committed_message_changed
+已提交 ${committedSha!!.take(7)}（$committedCount 个文件）到 $branchName，草稿已清掉；点「下一步」直接进入下一步。	Committed %1$s (%2$s files) to %3$s and cleared the drafts; tap “Next” to go straight to the next step.	note_committed_continue
+草稿已经提交到 $committedBranch 并清掉了，没有待提交的改动；要往另一条分支提交，请先回文件页重新保存草稿。	The drafts were already committed to %1$s and cleared, so there is nothing left to commit. To commit to another branch, save the drafts again from the file page.	error_drafts_already_committed
 目标	Target	label_target
 $baseBranch（合并到）	%1$s (merges into)	label_target_base
 $branchName（改动源）	%1$s (source of changes)	label_target_head

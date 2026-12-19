@@ -565,7 +565,7 @@
     <string name="error_merge_failed">マージに失敗しました：%1$s</string>
     <string name="note_merged_semantics">「マージ済み」= このブランチに %1$s に対する固有のコミットがない（ahead_by = 0）こと。squash マージしたブランチは固有のコミットが残りますが、マージされていないわけではありません。「確認」を押していないブランチは常に「未確認」と表示されます。</string>
     <string name="warning_local_draft_lost">ローカル下書きは永久に削除され、保存していない内容は復元できません。</string>
-    <string name="note_committed_message_changed">%1$s をコミット済み（%2$s 件のファイル）。コミットメッセージを変更したため、「コミットして続行」をもう一度押すと別のコミットが作成されます。</string>
+    <string name="note_committed_message_changed">%1$s をコミット済み（%2$s 件のファイル）。下書きは削除しました。コミットメッセージは変更されましたが、ブランチ上は前のメッセージのままで、新しいコミットは作成されません。</string>
     <string name="warning_no_commit_before_pr">ブランチ %1$s には今回のコミットがまだありません。前のステップに戻ってコミットを完了してから PR を作成してください（そうしないと PR に変更が含まれません）。</string>
     <string name="error_commit_reason_hint">%1$s。新しいファイルは先にファイルページで下書きを保存してください。コミット済みの変更は、パスがまだ存在するか確認してください。</string>
     <string name="label_retention_stats">削除前の引き止め統計：%1$s（表示のみ、処理は停止しません）。</string>
@@ -574,6 +574,7 @@
     <string name="nav_pr_flow">PR ワークフロー</string>
     <string name="label_pr_flow_function">新規ブランチ + PR 作成</string>
     <string name="label_pr_flow_functions">機能</string>
+    <string name="error_drafts_already_committed">下書きは %1$s にコミット済みで、削除されました。コミットする変更はありません。別のブランチにコミットするには、ファイルページで下書きを保存し直してください。</string>
     <string name="label_pr_flow_drafts">下書き</string>
     <string name="pr_flow_drafts_desc">コミット待ちの下書きを一覧表示し、編集を続けます。</string>
     <string name="pr_flow_new_branch_desc">ブランチだけを作成します。コミットも PR 作成もしません。</string>
@@ -612,7 +613,7 @@
     <plurals name="label_file_count">
         <item quantity="other">%1$s 件</item>
     </plurals>
-    <string name="note_committed_continue">%1$s を %3$s にコミット済み（%2$s 件のファイル）。「コミットして続行」を押すと次のステップへ進みます。</string>
+    <string name="note_committed_continue">%1$s を %3$s にコミット済み（%2$s 件のファイル）。下書きは削除しました。「次へ」を押すと次のステップへ進みます。</string>
     <string name="confirm_delete_remote_branch">リモートブランチ %1$s を永久に削除します（現在の状態：%2$s）。このブランチの変更は復元できません。</string>
     <string name="label_delete_head_branch">head ブランチを削除（%1$s）</string>
     <string name="state_pr_created">PR を作成しました</string>

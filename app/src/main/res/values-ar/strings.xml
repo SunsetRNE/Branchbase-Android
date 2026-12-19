@@ -565,7 +565,7 @@
     <string name="error_merge_failed">فشل الدمج: %1$s</string>
     <string name="note_merged_semantics">«مدموج» تعني أن الفرع لا يملك إيداعات خاصة به نسبةً إلى %1$s (ahead_by = 0). الفروع المدمجة بـ squash تظلّ تُظهر إيداعات خاصة، وهذا لا يعني أنها غير مدموجة. والفروع التي لم تُفحص تُكتب دائمًا «غير مفحوص».</string>
     <string name="warning_local_draft_lost">ستُحذف المسودة المحلية نهائيًا، ولا يمكن استرجاع المحتوى غير المحفوظ.</string>
-    <string name="note_committed_message_changed">تم إيداع %1$s (%2$s ملف)؛ وعُدّلت رسالة الإيداع، فالضغط على «الإيداع والمتابعة» مرة أخرى ينشئ إيداعًا آخر.</string>
+    <string name="note_committed_message_changed">تم إيداع %1$s (%2$s ملف) وحُذفت المسودات؛ وعُدّلت رسالة الإيداع، لكن الفرع يحتفظ بالرسالة السابقة ولن يُنشأ إيداع آخر.</string>
     <string name="warning_no_commit_before_pr">لا يوجد على الفرع %1$s إيداع من هذه الجلسة بعد — ارجع وأتمّ الإيداع أولًا ثم أنشئ PR (وإلا فلن يحتوي PR على أي تعديلات).</string>
     <string name="error_commit_reason_hint">%1$s. للملفات الجديدة احفظ مسودة في صفحة الملف أولًا؛ وللتعديلات المودعة تأكد من أن المسار ما زال موجودًا.</string>
     <string name="label_retention_stats">إحصاءات ما قبل الحذف: %1$s (للعرض فقط، دون حجب).</string>
@@ -574,6 +574,7 @@
     <string name="nav_pr_flow">مسار PR</string>
     <string name="label_pr_flow_function">فرع جديد + فتح PR</string>
     <string name="label_pr_flow_functions">الوظائف</string>
+    <string name="error_drafts_already_committed">تم إيداع المسودات في %1$s وحذفها، ولم يبقَ ما يُودع. للإيداع في فرع آخر، احفظ المسودات من جديد من صفحة الملف.</string>
     <string name="label_pr_flow_drafts">المسودات</string>
     <string name="pr_flow_drafts_desc">اعرض المسودات التي تنتظر الإيداع وواصل تعديلها.</string>
     <string name="pr_flow_new_branch_desc">ينشئ الفرع فقط، بلا إيداع وبلا طلب سحب.</string>
@@ -617,7 +618,7 @@
         <item quantity="many">%1$s ملفًا</item>
         <item quantity="other">%1$s ملف</item>
     </plurals>
-    <string name="note_committed_continue">تم إيداع %1$s (%2$s ملف) في %3$s؛ اضغط «الإيداع والمتابعة» للانتقال مباشرة إلى الخطوة التالية.</string>
+    <string name="note_committed_continue">تم إيداع %1$s (%2$s ملف) في %3$s وحُذفت المسودات؛ اضغط «التالي» للانتقال مباشرة إلى الخطوة التالية.</string>
     <string name="confirm_delete_remote_branch">سيُحذف فرع البعيد %1$s نهائيًا (الحالة الحالية: %2$s)، ولا يمكن استرجاع تعديلات هذا الفرع.</string>
     <string name="label_delete_head_branch">حذف فرع head (%1$s)</string>
     <string name="state_pr_created">تم إنشاء PR</string>

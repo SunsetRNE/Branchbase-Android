@@ -1,6 +1,7 @@
 package com.branchbase.ui.decision
 
 import com.branchbase.R
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -285,5 +286,52 @@ class CollabDecisionRulesTest {
         val short = shortBranchName("feature/very-long-branch-name-here")
         assertEquals(18, short.length)
         assertTrue(short.endsWith("…"))
+    }
+
+    // ───────────────────── 提交成功后清草稿（698） ─────────────────────
+
+    @Test
+    fun 草稿提交后换分支名被拦住() {
+        // 还没提交过：与原来一样，只看空清单 / 空提交信息
+        assertNull(consumedDraftsReason(false, null, "fix/a"))
+        assertNull(consumedDraftsReason(false, "fix/a", "fix/b"))
+        // 同一条分支上已提交过：不拦（按钮只进下一步）
+        assertNull(consumedDraftsReason(true, "fix/a", "fix/a"))
+        // 草稿已随提交清掉后换分支名：拦住，否则会拿基准分支的内容空提交一次
+        val reason = consumedDraftsReason(true, "fix/a", "fix/b")
+        assertEquals(R.string.error_drafts_already_committed, reason?.res)
+        assertEquals(listOf("fix/a"), reason?.args)
+    }
+
+    @Test
+    fun 提交成功后清草稿_连旁挂文件与空目录一起收() {
+        val root = File("build/tmp/pr-flow-drafts-test")
+        root.deleteRecursively()
+        fun write(rel: String, text: String) {
+            val f = File(root, rel)
+            f.parentFile?.mkdirs()
+            f.writeText(text)
+        }
+        write("a/b.txt", "draft")
+        write("a/b.txt.base", "0".repeat(40))
+        write("a/b.txt.remote", "remote")
+        write("e/f/g.txt", "draft")
+        write("h/i.txt", "draft")
+        write("h/j.txt", "draft")
+        write("keep/k.txt", "draft")
+
+        // d.txt 没有草稿（内容取自基准分支）：不算数、也不报错
+        val removed = clearCommittedDrafts(root, listOf("a/b.txt", "e/f/g.txt", "h/i.txt", "h/j.txt", "d.txt"))
+        assertEquals(4, removed)
+        assertFalse(File(root, "a/b.txt").exists())
+        assertFalse("旁挂的 .base 要一起删", File(root, "a/b.txt.base").exists())
+        assertFalse("旁挂的 .remote 要一起删", File(root, "a/b.txt.remote").exists())
+        assertFalse("空掉的目录要收掉", File(root, "a").exists())
+        assertFalse(File(root, "e").exists())
+        assertFalse(File(root, "h").exists())
+        // 没让它清的草稿不动
+        assertTrue(File(root, "keep/k.txt").exists())
+        assertEquals(0, clearCommittedDrafts(root, listOf("d.txt")))
+        root.deleteRecursively()
     }
 }

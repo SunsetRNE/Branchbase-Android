@@ -67,8 +67,12 @@ import com.branchbase.core.RustBridge
 import com.branchbase.theme.TintRole
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.TabSwitcher
+import com.branchbase.ui.repository.DRAFT_BASE_SUFFIX
+import com.branchbase.ui.repository.DRAFT_REMOTE_SUFFIX
 import com.branchbase.ui.repository.headBranchDeleteTarget
 import com.branchbase.ui.repository.parseFileContent
+import com.branchbase.ui.repository.pruneEmptyDirs
+import com.branchbase.ui.repository.sidecar
 import com.branchbase.uikit.LocalizedText
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
@@ -113,6 +117,11 @@ import com.branchbase.core.optNonNullString
  * 没有草稿的路径取它在 [baseBranch] 上的当前内容。清单为空时第②步直接拦住 —— 理由见 [commitBlockReason]。
  *
  * [commitMessage] 是**可编辑的初值**（宿主给默认值，第②步能改），提交成功后作为 PR 标题的默认值。
+ *
+ * **提交成功后清草稿**（698）：草稿的内容已经在这次提交里，留着会让面板一直显示「待提交 N 个文件」。
+ * 由此带来两道闸：同一条分支上已经提交过，第②步的按钮只进第③步、不再产生第二个提交；
+ * 草稿已随提交清掉后换一条分支名，第②步拦住并说明原因（[consumedDraftsReason]）——
+ * 否则会拿基准分支的内容空提交一次，开出 diff 为空的 PR。
  */
 @Composable
 fun PrOnestopScreen(
@@ -162,10 +171,15 @@ fun PrOnestopScreen(
     var committedMessage by remember { mutableStateOf<String?>(null) }
     var committedSha by remember { mutableStateOf<String?>(null) }
     var committedCount by remember { mutableStateOf(0) }
+    // 本次向导里草稿已经随提交清掉（698）：此后换分支名也没有改动可提交
+    var draftsCommitted by remember { mutableStateOf(false) }
 
     // 第②步的准入条件（纯函数）：空清单 / 空提交信息都在这里拦，按钮与反馈用同一判据
     val blockReason = commitBlockReason(changedFiles, message)
     val readyToCreatePr = committedBranch == branchName.text && committedSha != null
+    // 第二道闸：草稿已清掉后换分支名 → 拦住（与上面同一判据驱动按钮与反馈）。
+    // 这条分支上已经提交过则什么都不拦：第②步只剩「进下一步」，提交信息再改也改不动已经落盘的那个提交
+    val stepTwoBlock = if (readyToCreatePr) null else blockReason ?: consumedDraftsReason(draftsCommitted, committedBranch, branchName.text)
 
     // 按仓库记忆：该仓库上次用过的描述模板自动预填
     val repoKey = "$owner/$repo"
@@ -251,7 +265,11 @@ fun PrOnestopScreen(
                 feedback = context.getString(R.string.error_commit_failed_reason, context.engineErrorOrRaw(reason))
                 return@launch
             }
-            Logger.local("提交成功：$branch @ ${sha.take(7)} · ${files.size} 个文件", "PR一条龙")
+            // 提交成功即清草稿（698）：内容已经在这次提交里。删不删得掉都不影响「已提交」这个事实，
+            // 删不掉的只记日志（那种情况草稿会留在草稿箱里，下次进面板时看得到）
+            val cleared = withContext(Dispatchers.IO) { clearCommittedDrafts(draftRootOf(context, owner, repo), files.map { it.first }) }
+            draftsCommitted = true
+            Logger.local("提交成功：$branch @ ${sha.take(7)} · ${files.size} 个文件 · 清掉草稿 $cleared 个", "PR一条龙")
             committedBranch = branch
             committedMessage = msg
             committedSha = sha
@@ -301,10 +319,11 @@ fun PrOnestopScreen(
                 if (err != null) feedback = err.resolve(context) else { feedback = null; step = 1 }
             }
             1 -> {
-                val block = commitBlockReason(changedFiles, message)
+                val block = stepTwoBlock
                 if (block != null) { feedback = block.resolve(context); return }
-                // 提交过、内容与提交信息都没变 → 直接进第③步，不重复产生 commit
-                if (committedBranch == branchName.text && committedSha != null && committedMessage == message.trim()) {
+                // 这条分支上已经提交过 → 直接进第③步。草稿已随提交清掉（698），再提交只会拿基准分支的
+                // 内容空提交一次；提交信息此时也改不动已经落盘的那个提交
+                if (readyToCreatePr) {
                     feedback = null
                     step = 2
                     return
@@ -485,13 +504,13 @@ fun PrOnestopScreen(
                     // 第②步的空清单/空提交信息直接禁用「提交并继续」：没有改动就不该往下走（见 commitBlockReason）
                     Button(
                         onClick = { next() },
-                        enabled = !busy && (step != 1 || blockReason == null),
+                        enabled = !busy && (step != 1 || stepTwoBlock == null),
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(
                             when (step) {
                                 0 -> stringResource(R.string.action_next)
-                                1 -> stringResource(R.string.action_commit_and_continue)
+                                1 -> if (readyToCreatePr) stringResource(R.string.action_next) else stringResource(R.string.action_commit_and_continue)
                                 else -> if (draftPr) stringResource(R.string.action_create_draft_pr) else stringResource(R.string.action_create_pr)
                             },
                         )
@@ -1625,7 +1644,7 @@ internal suspend fun resolveCommitFiles(
     ref: String,
     paths: List<String>,
 ): ContentResolution = withContext(Dispatchers.IO) {
-    val root = File(context.getExternalFilesDir(null), "edit/single/$owner/$repo")
+    val root = draftRootOf(context, owner, repo)
     val resolved = paths.map { rel ->
         val draft = File(root, rel)
         val draftText = runCatching { draft.takeIf { it.isFile }?.readText() }.getOrNull()
@@ -1644,3 +1663,45 @@ internal suspend fun resolveCommitFiles(
     }
     contentResolutionOf(resolved)
 }
+
+/** 草稿根目录（`files/edit/single/{owner}/{repo}`，与文件页 `draftRoot()` 同一约定）。 */
+internal fun draftRootOf(context: Context, owner: String, repo: String): File =
+    File(context.getExternalFilesDir(null), "edit/single/$owner/$repo")
+
+/**
+ * 提交成功后清掉这些路径的草稿（698）。
+ *
+ * 与文件页批量提交后的清理同一套：草稿本体 + 旁挂的 `.base` / `.remote` + 因此空掉的目录。
+ * 路径上没有草稿的（内容取自基准分支）不算、也没有可删的。
+ *
+ * @return **真正删掉的草稿数**（删不掉的也算没删掉：调用方只记日志，不影响「已提交」）
+ */
+internal fun clearCommittedDrafts(root: File, paths: List<String>): Int {
+    var removed = 0
+    paths.forEach { rel ->
+        val draft = File(root, rel)
+        val had = runCatching { draft.isFile }.getOrDefault(false)
+        runCatching {
+            draft.delete()
+            draft.sidecar(DRAFT_BASE_SUFFIX).delete()
+            draft.sidecar(DRAFT_REMOTE_SUFFIX).delete()
+        }
+        if (had && runCatching { !draft.exists() }.getOrDefault(false)) removed++
+        runCatching { pruneEmptyDirs(draft.parentFile, root) }
+    }
+    return removed
+}
+
+/**
+ * 第②步的第二道准入（698）：草稿在本次向导里已经提交掉之后，换一条分支名也没有改动可提交。
+ * null = 不拦。
+ *
+ * 不拦的话，`resolveCommitFiles` 会把「没有草稿的路径」当成「取它在基准分支上的当前内容」，
+ * 于是拿原样的内容再提交一次 —— 开出 diff 为空的 PR，正是 [commitBlockReason] 要消灭的那个假象。
+ */
+internal fun consumedDraftsReason(draftsCommitted: Boolean, committedBranch: String?, branchName: String): LocalizedText? =
+    if (draftsCommitted && committedBranch != null && committedBranch != branchName) {
+        LocalizedText(R.string.error_drafts_already_committed, listOf(committedBranch))
+    } else {
+        null
+    }

@@ -565,7 +565,7 @@
     <string name="error_merge_failed">Error de fusión: %1$s</string>
     <string name="note_merged_semantics">«Fusionada» significa que la rama no tiene commits propios respecto a %1$s (ahead_by = 0). Las ramas fusionadas con squash siguen mostrando commits propios, lo que no significa que no estén fusionadas. Las ramas que nunca se comprobaron siempre indican «Sin comprobar».</string>
     <string name="warning_local_draft_lost">El borrador local se eliminará para siempre; el contenido sin guardar no se puede recuperar.</string>
-    <string name="note_committed_message_changed">%1$s confirmado (%2$s archivos); el mensaje se ha cambiado, así que al pulsar «Confirmar y continuar» otra vez se creará un commit nuevo.</string>
+    <string name="note_committed_message_changed">%1$s confirmado (%2$s archivos) y los borradores se han borrado; el mensaje se ha cambiado, pero la rama conserva el anterior y no se creará otro commit.</string>
     <string name="warning_no_commit_before_pr">La rama %1$s aún no tiene el commit de esta sesión — vuelve al paso anterior y confirma primero, luego crea el PR (si no, el PR no tendrá cambios).</string>
     <string name="error_commit_reason_hint">%1$s. Para archivos nuevos, guarda antes un borrador en la página del archivo; para cambios ya confirmados, comprueba que la ruta siga existiendo.</string>
     <string name="label_retention_stats">Estadísticas antes de eliminar: %1$s (solo informativas, no bloquean nada).</string>
@@ -574,6 +574,7 @@
     <string name="nav_pr_flow">Flujo de PR</string>
     <string name="label_pr_flow_function">Rama nueva + abrir PR</string>
     <string name="label_pr_flow_functions">Funciones</string>
+    <string name="error_drafts_already_committed">Los borradores ya se confirmaron en %1$s y se borraron; no quedan cambios por confirmar. Para confirmar en otra rama, vuelve a guardar los borradores desde la página del archivo.</string>
     <string name="label_pr_flow_drafts">Borradores</string>
     <string name="pr_flow_drafts_desc">Consulta y sigue editando los borradores pendientes de confirmar.</string>
     <string name="pr_flow_new_branch_desc">Solo crea la rama: sin confirmaciones ni PR.</string>
@@ -614,7 +615,7 @@
         <item quantity="many">%1$s archivos</item>
         <item quantity="other">%1$s archivos</item>
     </plurals>
-    <string name="note_committed_continue">%1$s confirmado (%2$s archivos) en %3$s; pulsa «Confirmar y continuar» para pasar al siguiente paso.</string>
+    <string name="note_committed_continue">%1$s confirmado (%2$s archivos) en %3$s y los borradores se han borrado; pulsa «Siguiente» para pasar al siguiente paso.</string>
     <string name="confirm_delete_remote_branch">Se eliminará para siempre la rama remota %1$s (estado actual: %2$s) y sus cambios no se podrán recuperar.</string>
     <string name="label_delete_head_branch">Eliminar la rama head (%1$s)</string>
     <string name="state_pr_created">PR creado</string>

@@ -162,6 +162,12 @@ PR 列表（`PrPullsScreen` 套 `PullListContent`）。
 独立功能走 `RepoRoute.PrFlowPage`（depth 2）；`showPrFlow` 这条路由条件排在文件页 / 文件列表 / PR 详情之后，
 所以从草稿箱点开文件、从 PR 列表点开 PR 都盖在 PR 行为流程之上，返回落回它。
 
+**提交成功后清草稿（698）**：向导第②步 `commitFiles` 成功后清掉这些路径的草稿（`clearCommittedDrafts`：
+草稿本体 + 旁挂的 `.base` / `.remote` + 因此空掉的目录），提交失败不清。连带两道闸：同一条分支上已经提交过，
+第②步按钮只进第③步、不再产生第二个提交；草稿已清掉后换分支名会被拦（`consumedDraftsReason`）——
+否则 `resolveCommitFiles` 会把「没有草稿的路径」当成「取它在基准分支上的当前内容」，拿原样的内容空提交一次。
+「提交到已有分支」页不清草稿。
+
 ### 4.6 P1-2 仓库设置页群（`CollabScreens.kt:232`）
 
 三块事实卡：通用（默认分支单选）、分支管理（已合并/未合并 + 删除）、危险操作区（删仓库，显示**真实**仓库统计）。

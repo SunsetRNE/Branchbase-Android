@@ -587,7 +587,7 @@
     <string name="error_merge_failed">Merge failed: %1$s</string>
     <string name="note_merged_semantics">“Merged” means the branch has no commits unique to it relative to %1$s (ahead_by = 0). Branches merged with squash still show unique commits, which does not mean they were not merged. Branches that were never checked always read “Not checked”.</string>
     <string name="warning_local_draft_lost">The local draft will be deleted permanently; unsaved content cannot be recovered.</string>
-    <string name="note_committed_message_changed">Committed %1$s (%2$s files); the message was changed, so tapping “Commit and continue” again creates another commit.</string>
+    <string name="note_committed_message_changed">Committed %1$s (%2$s files) and cleared the drafts; the commit message was edited afterwards, but the branch still has the earlier one and no new commit is made.</string>
     <string name="warning_no_commit_before_pr">Branch %1$s has no commit from this session yet — go back and commit first, then create the PR (otherwise the PR will contain no changes).</string>
     <string name="error_commit_reason_hint">%1$s. For new files, save a draft on the file page first; for already committed changes, check that the path still exists.</string>
     <string name="label_retention_stats">Retention stats before deletion: %1$s (shown for reference only; nothing is blocked).</string>
@@ -596,6 +596,7 @@
     <string name="nav_pr_flow">PR workflow</string>
     <string name="label_pr_flow_function">New branch + open PR</string>
     <string name="label_pr_flow_functions">Functions</string>
+    <string name="error_drafts_already_committed">The drafts were already committed to %1$s and cleared, so there is nothing left to commit. To commit to another branch, save the drafts again from the file page.</string>
     <string name="label_pr_flow_drafts">Drafts</string>
     <string name="pr_flow_drafts_desc">View and keep editing the drafts waiting to be committed.</string>
     <string name="pr_flow_new_branch_desc">Create the branch only — no commit, no PR.</string>
@@ -635,7 +636,7 @@
         <item quantity="one">%1$s file</item>
         <item quantity="other">%1$s files</item>
     </plurals>
-    <string name="note_committed_continue">Committed %1$s (%2$s files) to %3$s; tap “Commit and continue” to go straight to the next step.</string>
+    <string name="note_committed_continue">Committed %1$s (%2$s files) to %3$s and cleared the drafts; tap “Next” to go straight to the next step.</string>
     <string name="confirm_delete_remote_branch">Permanently deletes the remote branch %1$s (current state: %2$s); its changes cannot be recovered.</string>
     <string name="label_delete_head_branch">Delete the head branch (%1$s)</string>
     <string name="state_pr_created">PR created</string>

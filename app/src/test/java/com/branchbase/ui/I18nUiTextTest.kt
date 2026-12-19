@@ -233,6 +233,8 @@ class I18nUiTextTest {
             "merge_state_unchecked", "merge_state_merged", "merge_state_unknown",
             // 「为已有分支开 PR」的准入判据（697）
             "error_pr_flow_pick_head", "error_pr_title_required", "error_pr_flow_branch_no_commits",
+            // 向导提交成功后清草稿：草稿已清掉后换分支名的拦截原因（698）
+            "error_drafts_already_committed",
             // 同步 / 回退决策页：选项被拦下的原因与失败文案
             "undo_blocked_initial", "undo_blocked_initial_and_no_ref", "undo_blocked_initial_only",
             "undo_blocked_no_remote_ref", "discard_blocked_no_remote_ref",

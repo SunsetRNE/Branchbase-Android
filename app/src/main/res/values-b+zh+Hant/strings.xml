@@ -565,7 +565,7 @@
     <string name="error_merge_failed">合併失敗：%1$s</string>
     <string name="note_merged_semantics">「已合併」= 該分支相對 %1$s 沒有獨有提交（ahead_by = 0）。以 squash 合併過的分支仍會顯示獨有提交，那不代表沒合併。沒點「檢查」的分支一律寫「未檢查」。</string>
     <string name="warning_local_draft_lost">本機草稿將永久刪除，未儲存的內容無法找回。</string>
-    <string name="note_committed_message_changed">已提交 %1$s（%2$s 個檔案）；提交訊息改過了，再點「提交並繼續」會再產生一個提交。</string>
+    <string name="note_committed_message_changed">已提交 %1$s（%2$s 個檔案），草稿已清掉；提交訊息改過了，分支上仍是上一條，不會再產生提交。</string>
     <string name="warning_no_commit_before_pr">分支 %1$s 上還沒有本次提交 —— 先返回上一步完成提交，再建立 PR（否則 PR 裡不會有變更）。</string>
     <string name="error_commit_reason_hint">%1$s。新增的檔案請先在檔案頁儲存草稿；已提交的變更請確認路徑仍然存在。</string>
     <string name="label_retention_stats">刪除前挽留統計：%1$s（唯讀顯示，不攔截）。</string>
@@ -574,6 +574,7 @@
     <string name="nav_pr_flow">PR 行為流程</string>
     <string name="label_pr_flow_function">新增分支 + 開 PR</string>
     <string name="label_pr_flow_functions">功能</string>
+    <string name="error_drafts_already_committed">草稿已經提交到 %1$s 並清掉了，沒有待提交的改動；要往另一條分支提交，請先回檔案頁重新儲存草稿。</string>
     <string name="label_pr_flow_drafts">草稿箱</string>
     <string name="pr_flow_drafts_desc">查看、繼續編輯待提交的草稿。</string>
     <string name="pr_flow_new_branch_desc">只建分支，不提交、不開 PR。</string>
@@ -612,7 +613,7 @@
     <plurals name="label_file_count">
         <item quantity="other">%1$s 個</item>
     </plurals>
-    <string name="note_committed_continue">已提交 %1$s（%2$s 個檔案）到 %3$s，點「提交並繼續」直接進入下一步。</string>
+    <string name="note_committed_continue">已提交 %1$s（%2$s 個檔案）到 %3$s，草稿已清掉；點「下一步」直接進入下一步。</string>
     <string name="confirm_delete_remote_branch">將永久刪除遠端分支 %1$s（目前狀態：%2$s），該分支的變更無法找回。</string>
     <string name="label_delete_head_branch">刪除 head 分支（%1$s）</string>
     <string name="state_pr_created">PR 已建立</string>

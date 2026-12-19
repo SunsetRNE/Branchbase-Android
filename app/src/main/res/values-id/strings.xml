@@ -565,7 +565,7 @@
     <string name="error_merge_failed">Gagal menggabungkan: %1$s</string>
     <string name="note_merged_semantics">“Sudah digabung” berarti cabang tidak punya komit unik terhadap %1$s (ahead_by = 0). Cabang yang digabung dengan squash tetap menampilkan komit unik; itu tidak berarti belum digabung. Cabang yang belum pernah diperiksa selalu ditulis “Belum diperiksa”.</string>
     <string name="warning_local_draft_lost">Draf lokal akan dihapus permanen; isi yang belum disimpan tidak dapat dipulihkan.</string>
-    <string name="note_committed_message_changed">%1$s dikomit (%2$s file); pesan komit sudah diubah, jadi mengetuk “Komit dan lanjut” lagi akan membuat komit baru.</string>
+    <string name="note_committed_message_changed">%1$s dikomit (%2$s file) dan draf telah dihapus; pesan komit sudah diubah, tetapi branch tetap memakai pesan sebelumnya dan tidak akan dibuat komit baru.</string>
     <string name="warning_no_commit_before_pr">Cabang %1$s belum memiliki komit dari sesi ini — kembali dan selesaikan komit dulu, baru buat PR (jika tidak, PR tidak akan memuat perubahan).</string>
     <string name="error_commit_reason_hint">%1$s. Untuk file baru, simpan draf dulu di halaman file; untuk perubahan yang sudah dikomit, pastikan jalurnya masih ada.</string>
     <string name="label_retention_stats">Statistik sebelum dihapus: %1$s (hanya ditampilkan, tidak memblokir).</string>
@@ -574,6 +574,7 @@
     <string name="nav_pr_flow">Alur PR</string>
     <string name="label_pr_flow_function">Cabang baru + buka PR</string>
     <string name="label_pr_flow_functions">Fungsi</string>
+    <string name="error_drafts_already_committed">Draf sudah dikomit ke %1$s dan dihapus, tidak ada perubahan yang tersisa untuk dikomit. Untuk mengomit ke cabang lain, simpan ulang draf dari halaman file.</string>
     <string name="label_pr_flow_drafts">Draf</string>
     <string name="pr_flow_drafts_desc">Lihat dan lanjutkan mengedit draf yang menunggu komit.</string>
     <string name="pr_flow_new_branch_desc">Hanya membuat cabang — tanpa komit, tanpa PR.</string>
@@ -612,7 +613,7 @@
     <plurals name="label_file_count">
         <item quantity="other">%1$s file</item>
     </plurals>
-    <string name="note_committed_continue">%1$s (%2$s file) dikomit ke %3$s; ketuk “Komit dan lanjut” untuk langsung ke langkah berikutnya.</string>
+    <string name="note_committed_continue">%1$s (%2$s file) dikomit ke %3$s dan draf telah dihapus; ketuk “Berikutnya” untuk langsung ke langkah berikutnya.</string>
     <string name="confirm_delete_remote_branch">Cabang remote %1$s akan dihapus permanen (status saat ini: %2$s); perubahannya tidak dapat dipulihkan.</string>
     <string name="label_delete_head_branch">Hapus cabang head (%1$s)</string>
     <string name="state_pr_created">PR dibuat</string>

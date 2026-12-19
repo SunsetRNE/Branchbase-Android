@@ -565,7 +565,7 @@
     <string name="error_merge_failed">병합 실패: %1$s</string>
     <string name="note_merged_semantics">‘병합됨’은 해당 브랜치가 %1$s 기준으로 고유 커밋이 없음(ahead_by = 0)을 뜻합니다. squash로 병합한 브랜치는 여전히 고유 커밋이 표시되는데, 이는 병합되지 않았다는 뜻이 아닙니다. ‘검사’를 누르지 않은 브랜치는 모두 ‘미검사’로 표시됩니다.</string>
     <string name="warning_local_draft_lost">로컬 초안이 영구 삭제되며, 저장하지 않은 내용은 되찾을 수 없습니다.</string>
-    <string name="note_committed_message_changed">%1$s을(를) 커밋했습니다(%2$s개 파일). 커밋 메시지를 수정했으므로 ‘커밋하고 계속’을 다시 누르면 커밋이 하나 더 생깁니다.</string>
+    <string name="note_committed_message_changed">%1$s을(를) 커밋했습니다(%2$s개 파일). 초안은 삭제했습니다. 커밋 메시지는 수정되었지만 브랜치에는 이전 메시지가 그대로이며 새 커밋은 생기지 않습니다.</string>
     <string name="warning_no_commit_before_pr">브랜치 %1$s에 이번 커밋이 아직 없습니다 — 이전 단계로 돌아가 커밋을 완료한 뒤 PR을 만드세요(그렇지 않으면 PR에 변경 사항이 없습니다).</string>
     <string name="error_commit_reason_hint">%1$s. 새 파일은 파일 페이지에서 초안을 먼저 저장하고, 이미 커밋한 변경은 경로가 여전히 존재하는지 확인하세요.</string>
     <string name="label_retention_stats">삭제 전 유지 통계: %1$s(읽기 전용 표시, 차단하지 않음).</string>
@@ -574,6 +574,7 @@
     <string name="nav_pr_flow">PR 워크플로</string>
     <string name="label_pr_flow_function">새 브랜치 + PR 만들기</string>
     <string name="label_pr_flow_functions">기능</string>
+    <string name="error_drafts_already_committed">초안은 이미 %1$s에 커밋되어 삭제되었습니다. 커밋할 변경 사항이 없습니다. 다른 브랜치에 커밋하려면 파일 페이지에서 초안을 다시 저장하세요.</string>
     <string name="label_pr_flow_drafts">초안</string>
     <string name="pr_flow_drafts_desc">커밋 대기 중인 초안을 보고 계속 편집합니다.</string>
     <string name="pr_flow_new_branch_desc">브랜치만 만듭니다. 커밋도, PR 만들기도 하지 않습니다.</string>
@@ -612,7 +613,7 @@
     <plurals name="label_file_count">
         <item quantity="other">%1$s개</item>
     </plurals>
-    <string name="note_committed_continue">%1$s을(를) %3$s에 커밋했습니다(%2$s개 파일). ‘커밋하고 계속’을 누르면 바로 다음 단계로 이동합니다.</string>
+    <string name="note_committed_continue">%1$s을(를) %3$s에 커밋했습니다(%2$s개 파일). 초안은 삭제했습니다. ‘다음’을 누르면 바로 다음 단계로 이동합니다.</string>
     <string name="confirm_delete_remote_branch">원격 브랜치 %1$s을(를) 영구 삭제합니다(현재 상태: %2$s). 이 브랜치의 변경은 되찾을 수 없습니다.</string>
     <string name="label_delete_head_branch">head 브랜치 삭제(%1$s)</string>
     <string name="state_pr_created">PR 생성됨</string>

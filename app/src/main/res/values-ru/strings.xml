@@ -565,7 +565,7 @@
     <string name="error_merge_failed">Ошибка слияния: %1$s</string>
     <string name="note_merged_semantics">«Слито» = у ветки нет собственных коммитов относительно %1$s (ahead_by = 0). Ветки, слитые через squash, всё равно показывают собственные коммиты — это не значит, что они не слиты. Ветки, которые не проверялись, всегда помечаются «Не проверено».</string>
     <string name="warning_local_draft_lost">Локальный черновик будет удалён безвозвратно, несохранённое содержимое восстановить нельзя.</string>
-    <string name="note_committed_message_changed">Закоммичено %1$s (файлов: %2$s); сообщение изменено, повторное нажатие «Коммитить и продолжить» создаст ещё один коммит.</string>
+    <string name="note_committed_message_changed">Закоммичено %1$s (файлов: %2$s), черновики удалены; сообщение изменено, но в ветке остаётся прежнее, новый коммит не создаётся.</string>
     <string name="warning_no_commit_before_pr">В ветке %1$s ещё нет коммита из этой сессии — сначала вернитесь на шаг назад и сделайте коммит, потом создавайте PR (иначе в PR не будет изменений).</string>
     <string name="error_commit_reason_hint">%1$s. Для новых файлов сначала сохраните черновик на странице файла; для закоммиченных изменений проверьте, что путь ещё существует.</string>
     <string name="label_retention_stats">Статистика перед удалением: %1$s (только для справки, ничего не блокирует).</string>
@@ -574,6 +574,7 @@
     <string name="nav_pr_flow">Процесс PR</string>
     <string name="label_pr_flow_function">Новая ветка + открыть PR</string>
     <string name="label_pr_flow_functions">Функции</string>
+    <string name="error_drafts_already_committed">Черновики уже закоммичены в %1$s и удалены, коммитить больше нечего. Чтобы закоммитить в другую ветку, сохраните черновики заново со страницы файла.</string>
     <string name="label_pr_flow_drafts">Черновики</string>
     <string name="pr_flow_drafts_desc">Просматривайте и продолжайте редактировать черновики, ожидающие коммита.</string>
     <string name="pr_flow_new_branch_desc">Только создаёт ветку: без коммита и без PR.</string>
@@ -615,7 +616,7 @@
         <item quantity="many">%1$s файлов</item>
         <item quantity="other">%1$s файла</item>
     </plurals>
-    <string name="note_committed_continue">Закоммичено %1$s (файлов: %2$s) в %3$s; нажмите «Коммитить и продолжить», чтобы перейти к следующему шагу.</string>
+    <string name="note_committed_continue">Закоммичено %1$s (файлов: %2$s) в %3$s, черновики удалены; нажмите «Далее», чтобы перейти к следующему шагу.</string>
     <string name="confirm_delete_remote_branch">Ветка %1$s на сервере будет удалена безвозвратно (текущий статус: %2$s), её изменения восстановить нельзя.</string>
     <string name="label_delete_head_branch">Удалить head-ветку (%1$s)</string>
     <string name="state_pr_created">PR создан</string>

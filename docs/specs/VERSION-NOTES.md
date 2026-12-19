@@ -773,6 +773,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1866 条 0 失败 1 skipped；`:ui-kit:testDebugUnitTest` 123 条 0 失败；`tools/i18n/check-i18n.py --min-coverage 100` 通过。
    未做：真机验收；语料仓库 `SunsetRNE/Branchbase-i18n` 未同步（新增的 27 个键）。
 
+53 **向导提交成功后清掉草稿**（2026-12-19，versionCode 698，用户裁决「向导提交成功后清草稿，改变原有行为（提交+1）」）：
+   `versionCode` 697 → 698。
+   为什么：草稿的内容已经在向导第②步的提交里，却一直留在草稿目录里，面板与草稿箱始终显示「待提交 N 个文件」，已经提交过的改动会被再提交一次。
+   改了什么：
+   - 向导第②步 `commitFiles` 成功后清掉本次提交的草稿（`clearCommittedDrafts`：草稿本体 + 旁挂的 `.base` / `.remote` + 因此空掉的目录），与文件页批量提交后的清理同一套；提交失败不清，删不掉的只记日志。
+   - 连带的两道闸：同一条分支上已经提交过，第②步的按钮变成「下一步」只进第③步，不再产生第二个提交；草稿已清掉后换一条分支名，第②步拦住并说明原因（`consumedDraftsReason`）—— 否则会拿基准分支的内容空提交一次，开出 diff 为空的 PR。
+   - 两条提交后的提示改写（不再说「再点『提交并继续』会再产生一个提交」）；新增 1 个文案键 `error_drafts_already_committed`（10 份 `strings.xml` 与 `tools/i18n/strings.tsv`）。
+   - 「提交到已有分支」页不清草稿（用户只裁决了向导）。
+   钉子：`CollabDecisionRulesTest` 加 2 条（换分支名被拦 / 清草稿连旁挂文件与空目录一起收）；`I18nUiTextTest` 钉新键。
+   验证：`:app:testStandardDebugUnitTest` 1868 条 0 失败 1 skipped；`:ui-kit:testDebugUnitTest` 123 条 0 失败；`tools/i18n/check-i18n.py --min-coverage 100` 通过。
+   未做：真机验收；语料仓库 `SunsetRNE/Branchbase-i18n` 未同步（新增的 1 个键与改写的 2 个键）。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -4975,8 +4987,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：697 → 424）
+## 三、`versionCode` 流水（当前：698 → 424）
 
+- **698**：**向导提交成功后清掉草稿** —— 第②步 `commitFiles` 成功后清草稿（连旁挂文件与空目录）；同一条分支不再重复提交，草稿清掉后换分支名被拦。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 53 条。
 - **697**：**「PR 行为流程」页拆成七个功能平铺，每个环节都有独立入口（兜底冗余）** —— 面板从一行变七行；新增草稿箱 / 新建分支 / 提交到已有分支 / 为已有分支开 PR 四个页，接进分支对比与 PR 列表；向导保留为主路径。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 52 条。
 - **696**：**新分支名不再预填 `patch-1`，改为推荐格式与组合** —— 向导第①步的输入框初值改为空；空着时给两组推荐：格式（前缀，点了自己补完）与组合（`fix/<改动文件>`、`类型/日期`、`patch-N`，都不与现有分支重名）。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 51 条。
 - **695**：**「开 PR 一条龙」更名「PR 行为流程」并提上「更多」列表；它与仓库设置各自拆成独立全屏页、按仓库页版式重绘；设置二级入口砍掉** —— 「更多」列表新增一行「PR 行为流程」（图标另造），后缀拆进页内的功能面板；两个页面各接一条全屏路由，版式按分支管理页重画；`RepositorySettingsContent` 删除；10 份 `strings.xml` 全部更名。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊿。
