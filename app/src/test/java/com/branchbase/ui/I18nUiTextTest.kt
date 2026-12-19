@@ -227,7 +227,7 @@ class I18nUiTextTest {
             "label_fork_list", "error_people_list_restricted",
             "error_repo_not_found_or_forbidden", "error_rate_limited",
             "error_people_list_load_failed",
-            // PR 一条龙与仓库设置页的纯判据（模型只带 LocalizedText）
+            // PR 行为流程与仓库设置页的纯判据（模型只带 LocalizedText）
             "hint_no_changes", "error_branch_name_empty", "error_branch_name_has_space",
             "error_branch_name_exists", "error_commit_message_required",
             "merge_state_unchecked", "merge_state_merged", "merge_state_unknown",

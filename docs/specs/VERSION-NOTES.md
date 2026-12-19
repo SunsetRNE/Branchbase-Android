@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.1
 
-测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）；文件列表入口挪到概览页（versionCode 680）；文件列表页加一块透明空顶栏（versionCode 681）；「新建」悬浮球挪到右下角并放大（versionCode 682）；回退 683（空顶栏的底）（versionCode 684）；文件列表页的顶栏改成路径检索框（versionCode 685）；文件列表页的顶栏加一层封顶的阴影（versionCode 686）；回退到 683 的顶栏，检索框加描边（versionCode 687）；顶栏那层灰底去掉，回到全透明（versionCode 688）；空顶栏从 48dp 收到 24dp（versionCode 689）；底栏「更多」手柄换成新画的包裹箱图标（versionCode 690）；四项挪进「更多」页、⋮ 弹窗面板移除（versionCode 691）；仓库页底栏横向间距收紧（versionCode 692）；底栏第一格换成 Lucide 的房子图标（versionCode 693）；「更多」子页的返回回到「更多」（versionCode 694）。
+测试版：语料仓库追平 App 并做一轮 AI 校对，8 种语言改 72 条；自述文件写明 v2.3.0 带着一批测试性功能（versionCode 646 起）；应用监控页面与入口移除（versionCode 648）；Shizuku 静默安装漏参修复（versionCode 649）；设置主页收口成四个枢纽页（versionCode 650）；存储页的占用统计与清理（versionCode 651）；设备与权限页的设备信息行（versionCode 652）；设备特权页的 root 与安装方式槽（versionCode 653）；Shizuku / Stellar 绑不上用户服务的三条路都写进日志（versionCode 654）；全 App 顶栏背后的白带砍成透明，内容从顶栏小卡底下穿过（versionCode 655）；文本编辑器功能清单入库（versionCode 656）；沉浸式翻译的设置不再随重启丢失（versionCode 657）；字体引擎抽成 `:fonts`（versionCode 658）；自适应布局引擎搬进 `:ui-kit`（versionCode 659）；`encodePath` / `encodeRef` 挪到 `:core-json`（versionCode 660）；翻译侧栏的宿主状态搬进 `:translate`（versionCode 661）；热门面板的保留状态与失败行进 `:feature-browse`（versionCode 662）；「本页翻译」关掉时的提示写明只管这一次（versionCode 663）；文件列表拆成独立页面（versionCode 679）；文件列表入口挪到概览页（versionCode 680）；文件列表页加一块透明空顶栏（versionCode 681）；「新建」悬浮球挪到右下角并放大（versionCode 682）；回退 683（空顶栏的底）（versionCode 684）；文件列表页的顶栏改成路径检索框（versionCode 685）；文件列表页的顶栏加一层封顶的阴影（versionCode 686）；回退到 683 的顶栏，检索框加描边（versionCode 687）；顶栏那层灰底去掉，回到全透明（versionCode 688）；空顶栏从 48dp 收到 24dp（versionCode 689）；底栏「更多」手柄换成新画的包裹箱图标（versionCode 690）；四项挪进「更多」页、⋮ 弹窗面板移除（versionCode 691）；仓库页底栏横向间距收紧（versionCode 692）；底栏第一格换成 Lucide 的房子图标（versionCode 693）；「更多」子页的返回回到「更多」（versionCode 694）；「开 PR 一条龙」更名「PR 行为流程」并提上「更多」列表、它与仓库设置各自拆成独立全屏页（versionCode 695）。
 
 ① **语料仓库追平 + AI 校对同步进 App**（2026-12-16，versionCode 646，用户裁决「更新校对一下语料仓库；https://github.com/SunsetRNE/Branchbase-i18n」）：
    `versionName` 2.3.0 → **2.3.1**、`versionCode` 645 → 646（用户裁决「会触发发版的话，就用测试版 2.3.1」）。
@@ -733,6 +733,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    钉子：`RepoDeepLinkTest` 加「PR / 提交 / 设置 归到『更多』」；新增 `RepoMoreBackTest` 钉接线（嵌套切换器、箭头、切 Tab 清子页）。
    验证：`:app:testStandardDebugUnitTest` 1858 条 0 失败 1 skipped（1855 + 新增 3 条）；`:ui-kit:testDebugUnitTest` 121 条 0 失败；`:feature-browse:testDebugUnitTest` 182 条 0 失败。
    未做：真机验收。
+
+㊿ **「开 PR 一条龙」更名「PR 行为流程」并提上「更多」列表；它与仓库设置各自拆成独立全屏页、按仓库页版式重绘；设置二级入口砍掉**（2026-12-19，versionCode 695，用户裁决「『开 PR 一条龙』入口，正式更名为『PR 行为流程』且『重绘』并挪到仓库的『更多』列表页面」「拆分为独立全屏页面，并按照仓库风格重绘」「砍掉『仓库设置（默认分支 / 分支管理 / 危险区）』二级入口，现有的更多列表中的设置入口接替其职责」）：
+   `versionCode` 694 → 695。
+   为什么：入口那一行「开 PR 一条龙（新建分支 + 开 PR）· 无待提交草稿」在「更多」列表里折成两行；两个页面嵌在仓库页里（底栏还在、它们自己不画顶栏），版式是决策页那套（描边事实卡），与仓库页不是一路。
+   改了什么：
+   - 入口：「更多」列表新增一行「PR 行为流程」（图标另造 `CustomIcons.PrFlow`：一条分支线横向伸出一支箭头；用户在三个候选里选了这一版），排在「拉取请求」下面；后缀不再挂在入口上。
+   - 「PR 行为流程」页（独立全屏页，`RepoRoute.PrFlow`）：一张功能面板，现在只有「新建分支 + 开 PR」一个功能，行尾是它的状态标签（待提交 N 个文件 / 无待提交草稿）；点开进三步向导（`RepoRoute.PrFlowWizard`，再深一层）。向导与仓库设置页都按分支管理页的版式重画（浮层行卡 + `TintChip` + `TintTag` + 区块头），三步的逻辑与校验不动。向导每一步的内容包进一个 `Column`（`TabSwitcher` 的保活层是 `Box`，同一步里的说明文字、区块头与表单卡原先叠在一起）。
+   - 仓库设置页（独立全屏页，`RepoRoute.RepoSettings`）：「更多」列表的「设置」直接进这里；`RepositorySettingsContent` 那张两行二级入口列表删除。结果与失败原因显示在本页，不再往宿主冒泡（`onFeedback` 删除）。
+   - `DecisionScreenShell` 的嵌入分支删除（没有调用点）。`tabPageOf` 仍把 `RepoPage.Settings` 归到「更多」（深链接与旧存档）。
+   - 文案：10 份 `strings.xml` 全部更名（`nav_pr_onestop` → `nav_pr_flow` 等 4 个键改名、新增 2 个键、删除 7 个不再上屏的键）。日志锚点「PR一条龙」不动（导出包的锚点词典依赖它）。
+   钉子：`GlassBarWiringTest` 的「仓库设置不再套第二个顶栏」改为「仓库设置与 PR 行为流程不再嵌在仓库页里」；`CustomIconsTest` 钉新图标的几何。
+   验证：`:app:testStandardDebugUnitTest` 1858 条 0 失败 1 skipped；`:ui-kit:testDebugUnitTest` 123 条 0 失败。
+   未做：真机验收；语料仓库 `SunsetRNE/Branchbase-i18n` 未同步（改名 / 新增 / 删除的键）。
 
 ### 2.3.0
 
@@ -4936,8 +4949,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：694 → 424）
+## 三、`versionCode` 流水（当前：695 → 424）
 
+- **695**：**「开 PR 一条龙」更名「PR 行为流程」并提上「更多」列表；它与仓库设置各自拆成独立全屏页、按仓库页版式重绘；设置二级入口砍掉** —— 「更多」列表新增一行「PR 行为流程」（图标另造），后缀拆进页内的功能面板；两个页面各接一条全屏路由，版式按分支管理页重画；`RepositorySettingsContent` 删除；10 份 `strings.xml` 全部更名。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊿。
 - **694**：**「更多」的三个子页返回回到「更多」、预测性返回跟手** —— PR / 提交 / 设置 改成「更多」这一格里的子页（`MoreRoute` + 嵌套 `PageSwitcher`），系统返回、手势返回、左上角箭头都回到列表而不是退出仓库页。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊾。
 - **693**：**底栏第一格换成 Lucide 的房子图标** —— 新增 `LucideIcons.House`（描边，几何逐字取自上游 `icons/house.svg`），`bottomTabs` 第一格从 Material 的圆形 i 换成它；ISC 许可写进 `THIRD-PARTY-NOTICES.md`。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊽。
 - **692**：**仓库页底栏横向间距收紧：单格 72 → 56dp** —— 5 格整条栏 366 → 286dp，图标间距 50 → 34dp，图标保持 22dp 不缩；引擎 `metrics` 与两条底栏各加一个可选的单格上限参数，只动仓库页这一条。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊼。

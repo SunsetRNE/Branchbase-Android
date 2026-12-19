@@ -475,7 +475,7 @@
     <string name="state_identified_as">識別されたアカウント：@%1$s</string>
     <string name="note_private_needs_pat">このリポジトリはプライベートで、現在の OAuth 認可には repo スコープがありません。PAT（Personal Access Token）か再認可が必要です。</string>
     <string name="confirm_discard_local_draft">ローカル下書きを破棄することを確認します</string>
-    <string name="pr_onestop_intro">%1$s から新しいブランチを作成してコミットし、そのブランチで PR を作成します。%2$s へ直接プッシュされることはありません。</string>
+    <string name="pr_flow_intro">%1$s から新しいブランチを作成してコミットし、そのブランチで PR を作成します。%2$s へ直接プッシュされることはありません。</string>
     <string name="note_keep_both_remote_copy">両方保持：ローカル下書きはそのまま、リモートは %1$s.remote として保存されます。</string>
     <string name="label_danger_zone">危険操作エリア</string>
     <string name="note_offline_conflict">オフラインの間に、別のデバイスで同じファイルが編集されました。リモートの sha が変わっており、ローカル下書きは古いバージョンに基づいています。</string>
@@ -487,7 +487,6 @@
     <string name="action_discard_local_load_remote">ローカルを破棄してリモートを読み込む</string>
     <string name="label_after_merge">マージ後</string>
     <string name="label_remote_new_version">リモートの新バージョン</string>
-    <string name="state_current_check">✓ 現在</string>
     <string name="error_token_invalid_scope">トークンが無効か権限が不足しています：repo / read:user にチェックを入れ、トークンの有効期限が切れていないことを確認してください</string>
     <string name="error_engine_no_result">エンジンから結果が返されませんでした</string>
     <string name="note_merge_decided_by_github">%1$s → %2$s · マージできるかどうか（競合 / 必須チェック）は、マージを押した時点で GitHub が判定します。</string>
@@ -509,14 +508,12 @@
     <string name="confirm_delete_branch_checkbox">このブランチを削除することを確認します</string>
     <string name="error_branch_has_no_commit">ブランチ %1$s には今回のコミットがまだありません。前のステップに戻ってコミットを完了してください</string>
     <string name="label_changed_files_count">変更ファイル · %1$s 件</string>
-    <string name="label_repo_settings_sub">%1$s · ⋮ バブルから開く</string>
     <string name="label_merge_status">マージ状態：%1$s に対して、必要に応じて確認</string>
     <string name="state_creating_pr_detail">PR を作成 · %1$s → %2$s</string>
     <string name="note_open_as_identity">@%1$s の身分でこのリポジトリを開きます（このセッション中の読み書きはすべてこのアカウントで行います）。</string>
     <string name="action_tap_to_confirm">タップして確認</string>
     <string name="state_repo_deleted">リポジトリを削除しました</string>
     <string name="label_merge_strategy">マージ戦略</string>
-    <string name="error_delete_repo_failed">リポジトリ %1$s の削除に失敗しました：%2$s</string>
     <string name="label_multi_device_edit">%1$s · 複数デバイスで編集</string>
     <string name="label_files">ファイル</string>
     <string name="label_options">オプション</string>
@@ -550,10 +547,8 @@
     <string name="state_token_required">アクセストークンが必要です</string>
     <string name="error_switch_failed">切り替えに失敗しました：%1$s</string>
     <string name="merge_strategy_rebase_desc">コミットを %1$s に 1 つずつ再生します。直線的な履歴になり、マージコミットは生まれません。</string>
-    <string name="error_delete_branch_failed">ブランチ %1$s の削除に失敗しました：%2$s</string>
     <string name="note_repo_stats_unavailable">リポジトリの統計を利用できません（スター / フォークを取得できませんでした）。推定値は表示せず、処理の停止条件にもしません。</string>
     <string name="state_no_commit_yet">（まだコミットがありません）</string>
-    <string name="error_switch_default_failed">デフォルトブランチの切り替えに失敗しました：%1$s</string>
     <string name="state_committing_files">%1$s 件のファイルをコミット中…</string>
     <string name="error_confirm_in_danger_zone">先に危険操作エリアで確認をタップしてください</string>
     <string name="merge_strategy_squash_desc">コミットを 1 つにまとめて、履歴を整理します（モバイルでは推奨）。</string>
@@ -574,7 +569,9 @@
     <string name="label_retention_stats">削除前の引き止め統計：%1$s（表示のみ、処理は停止しません）。</string>
     <string name="state_creating_branch">ブランチ %1$s を作成中…</string>
     <string name="label_repo_stats">リポジトリの統計：%1$s</string>
-    <string name="nav_pr_onestop">PR 作成 · ワンストップ</string>
+    <string name="nav_pr_flow">PR ワークフロー</string>
+    <string name="label_pr_flow_function">新規ブランチ + PR 作成</string>
+    <string name="label_pr_flow_functions">機能</string>
     <string name="label_target_base">%1$s（マージ先）</string>
     <string name="state_confirmed">確認済み</string>
     <string name="note_local_unchanged_rejected">ローカルの変更はそのままです。コミットは古い sha に基づくため拒否されます → P0-1 の分岐判断ページへ進みます。</string>
@@ -591,7 +588,6 @@
     <string name="label_delete_head_branch">head ブランチを削除（%1$s）</string>
     <string name="state_pr_created">PR を作成しました</string>
     <string name="note_push_flow_redirect">プッシュ画面へ移動します。プッシュが終わるとローカルリポジトリ一覧に戻ります（このページには自動では戻りません）。</string>
-    <string name="toast_repo_deleted">リポジトリ %1$s を削除しました</string>
     <string name="suffix_branch_delete_failed">（ブランチの削除に失敗しました：%1$s）</string>
     <string name="note_merge_check_limit">（1 回の上限 %1$s、ほか %2$s 件は未確認）</string>
     <string name="state_checking_ellipsis">確認中…</string>
@@ -1398,7 +1394,7 @@
     <string name="label_commit_files_to">%1$s ファイルを %2$s/%3$s にコミット</string>
     <string name="state_no_pull_requests">プルリクエストはまだありません</string>
     <string name="label_issues">Issue</string>
-    <string name="label_pr_onestop_no_drafts">PR ワンストップ（新規ブランチ + PR 作成）· コミット待ちの下書きなし</string>
+    <string name="label_pr_flow_no_drafts">コミット待ちの下書きなし</string>
     <string name="state_issues_page_all_pulls">このページの項目はすべて PR です。Issue を表示するにはさらに読み込んでください</string>
     <string name="state_no_issues">Issue はまだありません</string>
     <string name="state_no_commits">コミットはまだありません</string>
@@ -1411,8 +1407,7 @@
     <string name="state_no_content">コンテンツはまだありません</string>
     <string name="state_no_workflows">ワークフローはまだありません</string>
     <string name="label_pull_requests">プルリクエスト</string>
-    <string name="label_repo_settings_menu">リポジトリ設定（デフォルトブランチ / ブランチ管理 / 危険ゾーン）</string>
-    <string name="label_pr_onestop_with_drafts">PR ワンストップ（新規ブランチ + PR 作成）· コミット待ち %1$s ファイル</string>
+    <string name="label_pr_flow_with_drafts">コミット待ち %1$s ファイル</string>
     <string name="label_stargazers">スターしたユーザー</string>
     <string name="label_followers_list">フォロワー</string>
     <string name="label_following_list">フォロー中</string>

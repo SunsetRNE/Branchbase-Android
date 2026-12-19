@@ -69,4 +69,55 @@ object CustomIcons {
             close()
         }.build()
     }
+
+    /**
+     * PR 行为流程 ——「更多」列表里那一行的入口图标（另造，不复用图标库）。
+     *
+     * 一条分支线（上下各一枚节点），中间横向伸出一支箭头：从分支上走出一支 PR。
+     * 与同一张列表里「拉取请求」的 `CallSplit`（分叉）分工：那枚说的是「分支」，这枚说的是「从分支往前走」。
+     * 三个候选里用户选了这一版（分支线 + 箭头）。
+     *
+     * 网格与画法跟 [BranchbaseIcons] 一致（24×24、纯填充、单条路径），着色交给调用点的 `tint`。
+     * 圆用四段三次贝塞尔画；四块的方向统一（屏幕坐标里都是顺时针），重叠处在非零环绕规则下并成一块、
+     * 不会互相挖空。几何由 `CustomIconsTest` 钉住。
+     */
+    val PrFlow: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Custom.PrFlow",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).path(fill = SolidColor(Color.Black)) {
+            // 上节点（圆心 5.5,4.6 · 半径 2.6）
+            moveTo(8.1f, 4.6f)
+            curveTo(8.1f, 6.036f, 6.936f, 7.2f, 5.5f, 7.2f)
+            curveTo(4.064f, 7.2f, 2.9f, 6.036f, 2.9f, 4.6f)
+            curveTo(2.9f, 3.164f, 4.064f, 2.0f, 5.5f, 2.0f)
+            curveTo(6.936f, 2.0f, 8.1f, 3.164f, 8.1f, 4.6f)
+            close()
+            // 下节点（圆心 5.5,19.4 · 半径 2.6）
+            moveTo(8.1f, 19.4f)
+            curveTo(8.1f, 20.836f, 6.936f, 22.0f, 5.5f, 22.0f)
+            curveTo(4.064f, 22.0f, 2.9f, 20.836f, 2.9f, 19.4f)
+            curveTo(2.9f, 17.964f, 4.064f, 16.8f, 5.5f, 16.8f)
+            curveTo(6.936f, 16.8f, 8.1f, 17.964f, 8.1f, 19.4f)
+            close()
+            // 分支线：上下两枚节点之间（两端各伸进圆里一点，保证并成一块）
+            moveTo(4.4f, 4.6f)
+            lineTo(6.6f, 4.6f)
+            lineTo(6.6f, 19.4f)
+            lineTo(4.4f, 19.4f)
+            close()
+            // 横向伸出的连线 + 箭头
+            moveTo(5.5f, 10.5f)
+            lineTo(16.6f, 10.5f)
+            lineTo(16.6f, 7.2f)
+            lineTo(22.0f, 11.6f)
+            lineTo(16.6f, 16.0f)
+            lineTo(16.6f, 12.7f)
+            lineTo(5.5f, 12.7f)
+            close()
+        }.build()
+    }
 }

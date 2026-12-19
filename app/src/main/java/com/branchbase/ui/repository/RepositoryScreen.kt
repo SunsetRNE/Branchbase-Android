@@ -73,6 +73,9 @@ import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
 import com.branchbase.ui.decision.ForkDecisionScreen
 import com.branchbase.ui.decision.PatInputScreen
+import com.branchbase.ui.decision.PrFlowScreen
+import com.branchbase.ui.decision.PrOnestopScreen
+import com.branchbase.ui.decision.RepoSettingScreen
 import com.branchbase.ui.decision.StageCommitScreen
 import com.branchbase.ui.decision.StageFile
 import com.branchbase.ui.decision.UndoCommitScreen
@@ -161,11 +164,15 @@ internal val RepoDeepLinkSaver: Saver<RepoDeepLink, Any> = listSaver(
  * 文件列表拆成独立页面之后 `Code` 不再是 Tab（679）：深链接与**旧存档**里还可能带着它，
  * 两种来源都归到概览 —— 文件列表页由宿主另外打开（`showCodePage`）。
  *
- * PR / 提交 / 设置是「更多」的子页（694）：它们也不再是 Tab，深链接与旧存档里的落点归到「更多」，
+ * PR / 提交是「更多」的子页（694）：它们也不再是 Tab，深链接与旧存档里的落点归到「更多」，
  * 具体子页由 `moreChild` 记。
+ *
+ * 设置从 695 起既不是 Tab 也不是「更多」的子页（它是独立全屏页），但深链接与旧存档里的落点
+ * 仍然归到「更多」这一格 —— 用户落在列表上，再自己点「设置」进去。
  */
 internal fun tabPageOf(page: RepoPage): RepoPage = when {
     page == RepoPage.Code -> RepoPage.Overview
+    page == RepoPage.Settings -> RepoPage.More
     page in moreSubPages -> RepoPage.More
     else -> page
 }
@@ -187,7 +194,7 @@ internal fun initialCodePageOpen(openGitPanel: Boolean, explicit: RepoPage?): Bo
  * 仓库详情页容器：顶部返回 + 内容区（分页切换）+ 底部导航（5 项）。
  *
  * 底部导航：
- * 底部 5 项：项目页 / issue / 工作流 / 发布 / 更多（拉取请求 / 提交 / 分支同步 / 设置）。
+ * 底部 5 项：项目页 / issue / 工作流 / 发布 / 更多（拉取请求 / PR 行为流程 / 提交 / 分支同步 / 设置）。
  * 文件列表是独立页面（679），入口在概览页（680 起；此前是底栏的一格）。
  * README 链接与星标/复刻/关注按钮的回调在此统一路由。
  *
@@ -232,19 +239,32 @@ fun RepositoryScreen(
     var pageState by rememberSaveable { mutableStateOf(initial?.page ?: RepoPage.Overview) }
     // 旧存档里可能停在「代码」Tab：它已经不是 Tab 了，归到概览（见 tabPageOf）
     val page = tabPageOf(pageState)
-    // 「更多」页里的子页（PR / 提交 / 设置）；null = 停在「更多」列表本身。
+    // 仓库设置页（独立全屏页，695）：「更多」列表的「设置」直接进这里，不再经过二级入口列表
+    var showRepoSettings by rememberSaveable { mutableStateOf(false) }
+    // PR 行为流程（独立全屏页，695）：功能面板；点开其中的功能再进三步向导（深一层）
+    var showPrFlow by rememberSaveable { mutableStateOf(false) }
+    var prFlowWizardOpen by rememberSaveable { mutableStateOf(false) }
+    // 「更多」页里的子页（PR / 提交）；null = 停在「更多」列表本身。
     // 切到别的 Tab 会清掉它：子页是「更多」这一格里的层级页，留在后台会继续注册返回处理器、抢返回键。
     var moreChild by rememberSaveable { mutableStateOf(initial?.page?.takeIf { it in moreSubPages }) }
     val moreRoute: MoreRoute = moreChild?.let { MoreRoute.Child(it) } ?: MoreRoute.List
 
-    /** 打开某个页面：PR / 提交 / 设置进「更多」的子页，其余切 Tab。 */
+    /** 打开某个页面：PR / 提交进「更多」的子页，设置盖成全屏页（695），其余切 Tab。 */
     fun openRepoPage(target: RepoPage) {
-        if (target in moreSubPages) {
-            pageState = RepoPage.More
-            moreChild = target
-        } else {
-            pageState = target
-            moreChild = null
+        when {
+            target in moreSubPages -> {
+                pageState = RepoPage.More
+                moreChild = target
+            }
+            target == RepoPage.Settings -> {
+                pageState = RepoPage.More
+                moreChild = null
+                showRepoSettings = true
+            }
+            else -> {
+                pageState = target
+                moreChild = null
+            }
         }
     }
 
@@ -315,6 +335,10 @@ fun RepositoryScreen(
     // 从运行详情点某一步进来时带上步骤号，日志页据此落在对应分段
     var jobDetailStep by rememberSaveable { mutableStateOf<Long?>(null) }
     var showBranchSync by rememberSaveable { mutableStateOf(false) }
+    // 功能面板扫到的待提交草稿（仓库内相对路径）：面板重新可见时重扫，向导直接用这一份
+    var prFlowDrafts by remember(owner, repo) { mutableStateOf<List<String>>(emptyList()) }
+    // 向导带回来的结果（「PR 已创建 · x → y」）：显示在功能面板顶部，再开一次向导时清掉
+    var prFlowFeedback by remember(owner, repo) { mutableStateOf<String?>(null) }
     // 悬浮玻璃导航栏（设置 → 外观）：与主界面**同一个开关、同一份运行时状态**，
     // 开关一动这里立刻跟着换栏，不需要退出重进。
     val glassNavigation by GlassNavigationRuntime.enabled.collectAsState()
@@ -727,6 +751,8 @@ fun RepositoryScreen(
         showWebLogin -> RepoRoute.WebLogin
         showBranchSync -> RepoRoute.BranchSync
         showBranchManage -> RepoRoute.BranchManage
+        showRepoSettings -> RepoRoute.RepoSettings
+        showPrFlow -> if (prFlowWizardOpen) RepoRoute.PrFlowWizard else RepoRoute.PrFlow
         comparePair != null -> RepoRoute.BranchCompare(comparePair!!)
         diffTarget != null -> diffTarget!!
         showMergeConflict -> RepoRoute.MergeConflict
@@ -832,6 +858,10 @@ fun RepositoryScreen(
                     RepoRoute.MergeConflict -> showMergeConflict = false
                     RepoRoute.BranchSync -> showBranchSync = false
                     RepoRoute.BranchManage -> showBranchManage = false
+                    RepoRoute.RepoSettings -> showRepoSettings = false
+                    // 功能面板退场时向导也一并关掉：它只可能从面板进来，不该在面板没了之后还留着
+                    RepoRoute.PrFlow -> { showPrFlow = false; prFlowWizardOpen = false }
+                    RepoRoute.PrFlowWizard -> prFlowWizardOpen = false
                     RepoRoute.LocalSync -> showLocalSync = false
                     RepoRoute.ForkDecision -> showForkDecision = false
                     RepoRoute.UpstreamSetup -> showUpstreamSetup = false
@@ -926,6 +956,53 @@ fun RepositoryScreen(
                             onOpenCompare = { b, h ->
                                 showBranchManage = false
                                 comparePair = b to h
+                            },
+                        )
+                    }
+
+                    // 仓库设置页（全屏，695）：默认分支 / 分支管理 / 危险区
+                    RepoRoute.RepoSettings -> {
+                        RepoSettingScreen(
+                            sessionJson = session,
+                            owner = owner,
+                            repo = repo,
+                            branches = branches.map { it.name },
+                            defaultBranch = branch ?: "main",
+                            onBack = { showRepoSettings = false },
+                        )
+                    }
+
+                    // PR 行为流程（全屏，695）：功能面板
+                    RepoRoute.PrFlow -> {
+                        PrFlowScreen(
+                            owner = owner,
+                            repo = repo,
+                            baseBranch = branch ?: "main",
+                            feedback = prFlowFeedback,
+                            onBack = { showPrFlow = false; prFlowWizardOpen = false },
+                            onOpenWizard = { prFlowFeedback = null; prFlowWizardOpen = true },
+                            onDrafts = { prFlowDrafts = it },
+                        )
+                    }
+
+                    // PR 行为流程 · 三步向导（全屏，再深一层）：新建分支 → 提交 → 开 PR
+                    RepoRoute.PrFlowWizard -> {
+                        PrOnestopScreen(
+                            sessionJson = session,
+                            owner = owner,
+                            repo = repo,
+                            baseBranch = branch ?: "main",
+                            // 默认提交信息是**用户可见文案**（会进提交历史），所以走资源而不是常量：
+                            // 英文界面下应该提交英文说明，而不是把中文写进别人的仓库历史。
+                            commitMessage = context.getString(R.string.pr_default_commit_message),
+                            // 真实改动只能来自文件页草稿；一个都没有时向导第②步会明确拦住（不假装能开 PR）
+                            changedFiles = prFlowDrafts,
+                            // 分支清单来自仓库页（同一份 branches），第①步据此查重名
+                            branches = branches.map { it.name },
+                            onBack = { prFlowWizardOpen = false },
+                            onCreated = { msg ->
+                                prFlowFeedback = msg
+                                prFlowWizardOpen = false
                             },
                         )
                     }
@@ -1486,9 +1563,10 @@ fun RepositoryScreen(
                                                         contentPadding = tabPadding,
                                                     )
                                                 }
-                                                // 「更多」这一格自己再分一层：列表（0）与 PR / 提交 / 设置 三个子页（1）。
+                                                // 「更多」这一格自己再分一层：列表（0）与 PR / 提交 两个子页（1）。
                                                 // 用的是与其它子页同一套层级切换器 —— 前进从右侧盖上来、返回整页向右滑走、
                                                 // 预测性返回跟手；系统返回与左上角箭头都回到列表，而不是退出仓库页。
+                                                // 设置与 PR 行为流程（695）不在这一层：它们盖成全屏页（见 RepoRoute）。
                                                 val morePages: @Composable () -> Unit = {
                                                     PageSwitcher(
                                                         state = moreRoute,
@@ -1508,18 +1586,19 @@ fun RepositoryScreen(
                                                                     showBranchSync = true
                                                                     Logger.ui("打开「分支同步」", "Compose")
                                                                 },
+                                                                onOpenPrFlow = {
+                                                                    prFlowFeedback = null
+                                                                    showPrFlow = true
+                                                                    Logger.ui("打开「PR 行为流程」", "Compose")
+                                                                },
+                                                                onOpenSettings = {
+                                                                    showRepoSettings = true
+                                                                    Logger.ui("打开「仓库设置」", "Compose")
+                                                                },
                                                                 contentPadding = tabPadding,
                                                             )
                                                             RepoPage.PullRequests -> PullListContent(session, owner, repo, branch, refreshTick, onItemClick = { pullPage = it.number }, contentPadding = tabPadding)
                                                             RepoPage.Commits -> CommitListContent(session, owner, repo, branch, refreshTick, onItemClick = { commitPage = it.sha }, contentPadding = tabPadding)
-                                                            RepoPage.Settings -> RepositorySettingsContent(
-                                                                sessionJson = session,
-                                                                owner = owner,
-                                                                repo = repo,
-                                                                branches = branches.map { it.name },
-                                                                defaultBranch = branch ?: "main",
-                                                                contentPadding = tabPadding,
-                                                            )
                                                             else -> error("「更多」里没有这一页：$childPage")
                                                         }
                                                     }
@@ -1548,7 +1627,7 @@ fun RepositoryScreen(
                                                         onCreate = { releaseEditTarget = null; showReleaseEdit = true },
                                                         contentPadding = tabPadding,
                                                     )
-                                                    // PR / 提交 / 设置 也不是 Tab（694）：tabPageOf 会把它们归到「更多」，
+                                                    // PR / 提交 / 设置 也不是 Tab（694 / 695）：tabPageOf 会把它们归到「更多」，
                                                     // 与 More 并列只是为了让 when 穷尽。
                                                     RepoPage.More, RepoPage.PullRequests, RepoPage.Commits, RepoPage.Settings -> morePages()
                                                 }
@@ -1829,10 +1908,12 @@ fun RepositoryScreen(
 }
 
 /**
- * 「更多」页里的层级（694）：列表本身是 0，PR / 提交 / 设置是它的子页（1）。
+ * 「更多」页里的层级（694）：列表本身是 0，PR / 提交是它的子页（1）。
  *
  * 放在 [TabSwitcher] 里面再套一层 [PageSwitcher]：子页因此拿到与其它子页同一套行为 ——
  * 前进从右侧盖上来、返回整页向右滑走、预测性返回跟手，且返回落在「更多」而不是退出仓库页。
+ *
+ * 设置与 PR 行为流程（695）不在这一层：它们是全屏页，走 [RepoRoute]。
  */
 private sealed interface MoreRoute : PageLevel {
     /** 当前是哪一页；列表本身为 null。 */
@@ -1877,6 +1958,21 @@ private sealed interface RepoRoute : PageLevel {
 
     data object BranchManage : RepoRoute {
         override val depth: Int get() = 1
+    }
+
+    /** 仓库设置页（695）：默认分支 / 分支管理 / 危险区。「更多」列表的「设置」直接进这里。 */
+    data object RepoSettings : RepoRoute {
+        override val depth: Int get() = 1
+    }
+
+    /** PR 行为流程（695）：功能面板。「更多」列表里那一行进这里。 */
+    data object PrFlow : RepoRoute {
+        override val depth: Int get() = 1
+    }
+
+    /** PR 行为流程里的功能「新建分支 + 开 PR」（695）：三步向导，从功能面板再进一层。 */
+    data object PrFlowWizard : RepoRoute {
+        override val depth: Int get() = 2
     }
 
     data object LocalSync : RepoRoute {
@@ -2299,8 +2395,8 @@ private val bottomTabs = listOf(
     RepoPage.More to CustomIcons.Parcel,
 )
 
-/** 「更多」页里的去处（只有这三个是页面；分支同步是动作，不在这里）。 */
-private val moreSubPages = setOf(RepoPage.PullRequests, RepoPage.Commits, RepoPage.Settings)
+/** 「更多」页里的去处（只有这两个是这一格的子页；设置与 PR 行为流程是全屏页、分支同步是动作，都不在这里）。 */
+private val moreSubPages = setOf(RepoPage.PullRequests, RepoPage.Commits)
 
 /**
  * 仓库页底栏的单格上限：引擎的手机档是 72dp（5 格整条栏 366dp），这里收到 56dp（286dp）。
@@ -2414,6 +2510,9 @@ private fun RepoRoute.gitRailPresence(): GitRailPresence = when (this) {
     // 侧栏整体退场（否则动作段的「推送」在分叉决策页上仍可点，确认弹窗会压在决策页上）。
     RepoRoute.BranchSync,
     RepoRoute.BranchManage,
+    RepoRoute.RepoSettings,
+    RepoRoute.PrFlow,
+    RepoRoute.PrFlowWizard,
     RepoRoute.LocalSync,
     RepoRoute.ForkDecision,
     RepoRoute.UpstreamSetup,

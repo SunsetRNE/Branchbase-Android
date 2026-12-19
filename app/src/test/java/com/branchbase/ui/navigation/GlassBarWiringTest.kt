@@ -124,35 +124,47 @@ class GlassBarWiringTest {
         assertEquals("99+", countBadgeLabel(1234))
     }
 
-    // ── ③ 决策页嵌入形态（P0-7b） ───────────────────────────────────────────────
+    // ── ③ 仓库设置 / PR 行为流程是独立全屏页（695） ───────────────────────────────
 
     @Test
-    fun `仓库设置不再套第二个顶栏`() {
-        val host = source("src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt")
-        assertTrue(
-            "仓库设置 / PR 一条龙必须按嵌入形态打开（否则双顶栏 + 玻璃栏盖住确认键）",
-            Regex("""RepoSettingScreen\(""").findAll(host).count() == 1 &&
-                host.contains("embedded = true"),
-        )
-        assertTrue(
-            "设置 Tab 的系统返回键要先回入口列表，不能直接踢掉整个仓库",
-            host.contains("PageBackHandler(subPage != 0) { subPage = 0 }"),
-        )
+    fun `仓库设置与 PR 行为流程不再嵌在仓库页里`() {
+        val host = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
+        val list = source("src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt")
+        val more = source("src/main/java/com/branchbase/ui/repository/RepositoryMoreContent.kt")
+        val collab = source("src/main/java/com/branchbase/ui/decision/CollabScreens.kt")
         val shell = source("src/main/java/com/branchbase/ui/decision/DecisionComponents.kt")
-        assertTrue("壳子要支持嵌入形态", shell.contains("embedded: Boolean = false"))
         assertTrue(
-            "嵌入形态的按钮区必须让开悬浮底栏（否则确认键点不到）",
-            shell.contains("padding(bottom = LocalFloatingBarReservedHeight.current)"),
-        )
-        // 嵌入分支里不许再补 inset：宿主（仓库页）已经补过，再补就是双份留白
-        val embeddedBranch = shell.substringAfter("if (embedded) {").substringBefore("return")
-        assertTrue(
-            "嵌入形态不许再补状态栏内边距（宿主已经补过）",
-            !embeddedBranch.contains("statusBarsPadding()"),
+            "二级入口列表（仓库设置 / 开 PR 一条龙）已砍掉：设置直接进仓库设置页",
+            !list.contains("fun RepositorySettingsContent("),
         )
         assertTrue(
-            "嵌入形态不许再补手势条内边距（宿主已经补过）",
-            !embeddedBranch.contains("navigationBarsPadding()"),
+            "「更多」列表里有「PR 行为流程」这一行，入口只报名字与另造的图标",
+            more.contains("R.string.nav_pr_flow") && more.contains("CustomIcons.PrFlow"),
+        )
+        assertTrue(
+            "两个页面各有一条全屏路由（底栏只在 Tab 骨架显示）",
+            host.contains("data object RepoSettings : RepoRoute") &&
+                host.contains("data object PrFlow : RepoRoute") &&
+                host.contains("data object PrFlowWizard : RepoRoute"),
+        )
+        assertTrue(
+            "三步向导是功能面板里那个功能的交互：盖在面板之上（depth 2）",
+            host.contains("showPrFlow -> if (prFlowWizardOpen) RepoRoute.PrFlowWizard else RepoRoute.PrFlow"),
+        )
+        assertTrue(
+            "两页不再走嵌入形态，也不往宿主冒泡结果",
+            !collab.contains("embedded") && !collab.contains("onFeedback"),
+        )
+        assertTrue(
+            "壳子的嵌入分支已删除（没有调用点留着）",
+            !shell.contains("embedded"),
+        )
+        // 向导每一步的内容落在 TabSwitcher 保活层的 Box 里：几块要自己排成纵向，否则叠在一起
+        // （695 的真机截图：说明文字、区块头与表单卡全压在顶部）。加一步就要多包一个 Column。
+        assertEquals(
+            "三步各包一个 Column",
+            3,
+            Regex("""Column\(Modifier\.fillMaxWidth\(\)\) \{""").findAll(collab).count(),
         )
     }
 

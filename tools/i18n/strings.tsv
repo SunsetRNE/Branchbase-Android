@@ -235,9 +235,11 @@ $reason。请换一个分支名，避免覆盖别人（或你之前）的改动�
 PR 已创建	PR created	state_pr_created
 PR 已创建 · $branchName → $baseBranch	PR created · %1$s → %2$s	state_pr_created_detail
 创建 PR 失败：$prErr	Failed to create the PR: %1$s	error_create_pr_failed
-开 PR · 一条龙	Open PR · one-stop	nav_pr_onestop
+PR 行为流程	PR workflow	nav_pr_flow
+新建分支 + 开 PR	New branch + open PR	label_pr_flow_function
+功能	Functions	label_pr_flow_functions
 $owner/$repo · 步骤 ${step + 1}/3	%1$s/%2$s · step %3$s of 3	label_step_of_three
-基于 $baseBranch 新建分支并提交，随后用该分支开 PR —— 全程不直接推送到 $baseBranch。	Create a branch from %1$s, commit, then open a PR from that branch — nothing is pushed directly to %2$s.	pr_onestop_intro
+基于 $baseBranch 新建分支并提交，随后用该分支开 PR —— 全程不直接推送到 $baseBranch。	Create a branch from %1$s, commit, then open a PR from that branch — nothing is pushed directly to %2$s.	pr_flow_intro
 分支命名	Branch name	label_branch_naming
 新分支名	New branch name	label_new_branch_name
 基于（base）	Based on (base)	label_based_on
@@ -270,18 +272,12 @@ PR 信息	PR details	label_pr_info
 创建 PR	Create PR	action_create_pr
 引擎没有返回结果	The engine returned nothing	error_engine_no_result
 切换失败：$err	Switch failed: %1$s	error_switch_failed
-切换默认分支失败：$err	Failed to switch the default branch: %1$s	error_switch_default_failed
 没有需要检查的分支	No branches to check	state_no_branches_to_check
 已检查 ${targets.size} 个分支相对 $selectedDefault 的合并状态	Checked %1$s branches against %2$s	state_checked_branches
 （单次上限 $MERGE_CHECK_LIMIT，另有 $skipped 个未检查）	(limit %1$s per run; %2$s more were not checked)	note_merge_check_limit
-删除分支 $b 失败：$err	Failed to delete branch %1$s: %2$s	error_delete_branch_failed
 仓库已删除	Repository deleted	state_repo_deleted
-已删除仓库 $repoName	Deleted repository %1$s	toast_repo_deleted
-删除仓库 $repoName 失败：$err	Failed to delete repository %1$s: %2$s	error_delete_repo_failed
 仓库设置	Repository settings	nav_repo_settings
-$repoName · ⋮ 气泡进入	%1$s · opened from the ⋮ bubble	label_repo_settings_sub
 通用	General	label_general
-✓ 当前	✓ Current	state_current_check
 变更默认分支影响：README/PR 默认 base、clone 初始分支、未指定分支的 API 请求。	Changing the default branch affects: the default base for README/PRs, the initial branch on clone, and API requests that do not name a branch.	note_default_branch_impact
 合并状态：相对 $selectedDefault，按需检查	Merge status: relative to %1$s, checked on demand	label_merge_status
 检查中…	Checking…	state_checking_ellipsis
@@ -920,9 +916,8 @@ $name（$syntax）	%1$s (%2$s)	label_name_syntax
 没有拿到数据，请稍后重试。	Could not fetch the data; try again later.	state_no_data_retry
 暂无复刻	No forks yet	state_no_forks
 暂无内容	No content yet	state_no_content
-仓库设置（默认分支 / 分支管理 / 危险区）	Repository settings (default branch / branches / danger zone)	label_repo_settings_menu
-开 PR 一条龙（新建分支 + 开 PR）· 无待提交草稿	Open PR one-stop (new branch + PR) · no drafts to commit	label_pr_onestop_no_drafts
-开 PR 一条龙（新建分支 + 开 PR）· 待提交 ${changedFiles.size} 个文件	Open PR one-stop (new branch + PR) · %1$s files to commit	label_pr_onestop_with_drafts
+无待提交草稿	No drafts to commit	label_pr_flow_no_drafts
+待提交 ${changedFiles.size} 个文件	%1$s files to commit	label_pr_flow_with_drafts
 请先登录	Sign in first	error_sign_in_first
 该仓库已关闭复刻	Forking is disabled for this repository	state_fork_disabled
 记住这个仓库的凭据（设置 → 仓库凭据 可删除）	Remember credentials for this repository (removable in Settings → Repository credentials)	label_remember_repo_credentials

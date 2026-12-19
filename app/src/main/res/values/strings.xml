@@ -109,7 +109,7 @@
     <string name="font_pkg_license_too_large">许可文件超过大小上限。</string>
 
     <!--
-        「一条龙」建 PR 时的默认提交信息（会进用户的提交历史，所以是用户可见文案，
+        「PR 行为流程」建 PR 时的默认提交信息（会进用户的提交历史，所以是用户可见文案，
         不是内部常量）。改前它是 RepositoryListScreens 里的一个 `const val`。
     -->
     <string name="pr_default_commit_message">chore: 通过 Branchbase 提交</string>
@@ -515,7 +515,7 @@
     <string name="state_identified_as">已识别身份：@%1$s</string>
     <string name="note_private_needs_pat">该仓库为私有，当前 OAuth 授权不含 repo scope，需要 PAT（Personal Access Token）或重新授权。</string>
     <string name="confirm_discard_local_draft">我确认放弃本地草稿</string>
-    <string name="pr_onestop_intro">基于 %1$s 新建分支并提交，随后用该分支开 PR —— 全程不直接推送到 %2$s。</string>
+    <string name="pr_flow_intro">基于 %1$s 新建分支并提交，随后用该分支开 PR —— 全程不直接推送到 %2$s。</string>
     <string name="note_keep_both_remote_copy">双开保全：本地草稿不动，远端另存为 %1$s.remote。</string>
     <string name="label_danger_zone">危险操作区</string>
     <string name="note_offline_conflict">离线期间，他人在其他设备修改了同一文件。远端 sha 已变化，本地草稿基于旧版本。</string>
@@ -527,7 +527,6 @@
     <string name="action_discard_local_load_remote">放弃本地，载入远端</string>
     <string name="label_after_merge">合并后</string>
     <string name="label_remote_new_version">远端新版本</string>
-    <string name="state_current_check">✓ 当前</string>
     <string name="error_token_invalid_scope">令牌无效或权限不足：请确认已勾选 repo / read:user，且令牌未过期</string>
     <string name="error_engine_no_result">引擎没有返回结果</string>
     <string name="note_merge_decided_by_github">%1$s → %2$s · 能否合并（冲突 / 必需检查）由 GitHub 在点下合并时判定。</string>
@@ -549,14 +548,12 @@
     <string name="confirm_delete_branch_checkbox">我确认删除该分支</string>
     <string name="error_branch_has_no_commit">分支 %1$s 还没有本次提交，请先返回上一步完成提交</string>
     <string name="label_changed_files_count">变更文件 · %1$s 个</string>
-    <string name="label_repo_settings_sub">%1$s · ⋮ 气泡进入</string>
     <string name="label_merge_status">合并状态：相对 %1$s，按需检查</string>
     <string name="state_creating_pr_detail">创建 PR · %1$s → %2$s</string>
     <string name="note_open_as_identity">以 @%1$s 的身份打开这个仓库（本次会话内读写都用它）。</string>
     <string name="action_tap_to_confirm">点击确认</string>
     <string name="state_repo_deleted">仓库已删除</string>
     <string name="label_merge_strategy">合并策略</string>
-    <string name="error_delete_repo_failed">删除仓库 %1$s 失败：%2$s</string>
     <string name="label_multi_device_edit">%1$s · 多端编辑</string>
     <string name="label_files">文件</string>
     <string name="label_options">选项</string>
@@ -590,10 +587,8 @@
     <string name="state_token_required">需要访问令牌</string>
     <string name="error_switch_failed">切换失败：%1$s</string>
     <string name="merge_strategy_rebase_desc">提交逐个重放到 %1$s，线性历史无合并提交。</string>
-    <string name="error_delete_branch_failed">删除分支 %1$s 失败：%2$s</string>
     <string name="note_repo_stats_unavailable">仓库统计不可用（星标 / 复刻没取到）—— 不展示估算值，也不作为拦截条件。</string>
     <string name="state_no_commit_yet">（尚无提交）</string>
-    <string name="error_switch_default_failed">切换默认分支失败：%1$s</string>
     <string name="state_committing_files">提交 %1$s 个文件…</string>
     <string name="error_confirm_in_danger_zone">请先在危险操作区点击确认</string>
     <string name="merge_strategy_squash_desc">提交压缩为 1 个，历史整洁（移动端推荐）。</string>
@@ -614,7 +609,9 @@
     <string name="label_retention_stats">删除前挽留统计：%1$s（只读展示，不拦截）。</string>
     <string name="state_creating_branch">创建分支 %1$s…</string>
     <string name="label_repo_stats">仓库统计：%1$s</string>
-    <string name="nav_pr_onestop">开 PR · 一条龙</string>
+    <string name="nav_pr_flow">PR 行为流程</string>
+    <string name="label_pr_flow_function">新建分支 + 开 PR</string>
+    <string name="label_pr_flow_functions">功能</string>
     <string name="label_target_base">%1$s（合并到）</string>
     <string name="state_confirmed">已确认</string>
     <string name="note_local_unchanged_rejected">本地改动不变。提交时将基于旧 sha 被拒 → 走 P0-1 分叉决策页。</string>
@@ -631,7 +628,6 @@
     <string name="label_delete_head_branch">删除 head 分支（%1$s）</string>
     <string name="state_pr_created">PR 已创建</string>
     <string name="note_push_flow_redirect">跳转 push 流程；push 结束后回到本地仓库列表（不会自动回到本页）。</string>
-    <string name="toast_repo_deleted">已删除仓库 %1$s</string>
     <string name="suffix_branch_delete_failed">（分支删除失败：%1$s）</string>
     <string name="note_merge_check_limit">（单次上限 %1$s，另有 %2$s 个未检查）</string>
     <string name="state_checking_ellipsis">检查中…</string>
@@ -1457,7 +1453,7 @@
     <string name="label_commit_files_to">提交 %1$s 个文件到 %2$s/%3$s</string>
     <string name="state_no_pull_requests">暂无拉取请求</string>
     <string name="label_issues">议题</string>
-    <string name="label_pr_onestop_no_drafts">开 PR 一条龙（新建分支 + 开 PR）· 无待提交草稿</string>
+    <string name="label_pr_flow_no_drafts">无待提交草稿</string>
     <string name="state_issues_page_all_pulls">这一页的条目都是 PR；继续加载才能看到议题</string>
     <string name="state_no_issues">暂无讨论</string>
     <string name="state_no_commits">暂无提交</string>
@@ -1470,8 +1466,7 @@
     <string name="state_no_content">暂无内容</string>
     <string name="state_no_workflows">暂无工作流</string>
     <string name="label_pull_requests">拉取请求</string>
-    <string name="label_repo_settings_menu">仓库设置（默认分支 / 分支管理 / 危险区）</string>
-    <string name="label_pr_onestop_with_drafts">开 PR 一条龙（新建分支 + 开 PR）· 待提交 %1$s 个文件</string>
+    <string name="label_pr_flow_with_drafts">待提交 %1$s 个文件</string>
     <string name="label_stargazers">星标者</string>
     <string name="label_followers_list">关注者</string>
     <string name="label_following_list">正在关注</string>
@@ -2161,7 +2156,7 @@
     <string name="error_rate_limited">触发 GitHub 限流，请稍后再试。</string>
     <string name="error_people_list_load_failed">%1$s 加载失败：%2$s</string>
 
-    <!-- PR 一条龙与仓库设置页的纯判据（`ui/decision/CollabScreens.kt` 末尾）。
+    <!-- PR 行为流程与仓库设置页的纯判据（`ui/decision/CollabScreens.kt` 末尾）。
          这些函数只返回 LocalizedText，渲染时才按界面语言解析。 -->
     <string name="hint_no_changes">没有待提交的改动：请到「代码」页打开文件 → 编辑 → 保存草稿，再回到这里开 PR。</string>
     <string name="error_branch_name_empty">分支名不能为空</string>

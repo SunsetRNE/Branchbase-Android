@@ -497,7 +497,7 @@
     <string name="state_identified_as">Identified as: @%1$s</string>
     <string name="note_private_needs_pat">This repository is private and the current OAuth grant does not include the repo scope; a PAT (personal access token) or a new authorisation is required.</string>
     <string name="confirm_discard_local_draft">I confirm discarding the local draft</string>
-    <string name="pr_onestop_intro">Create a branch from %1$s, commit, then open a PR from that branch — nothing is pushed directly to %2$s.</string>
+    <string name="pr_flow_intro">Create a branch from %1$s, commit, then open a PR from that branch — nothing is pushed directly to %2$s.</string>
     <string name="note_keep_both_remote_copy">Keep both: the local draft is untouched and the remote is saved as %1$s.remote.</string>
     <string name="label_danger_zone">Danger zone</string>
     <string name="note_offline_conflict">While you were offline, someone edited the same file on another device. The remote SHA has changed and your local draft is based on an older version.</string>
@@ -509,7 +509,6 @@
     <string name="action_discard_local_load_remote">Discard local and load the remote</string>
     <string name="label_after_merge">After merging</string>
     <string name="label_remote_new_version">New remote version</string>
-    <string name="state_current_check">✓ Current</string>
     <string name="error_token_invalid_scope">Invalid token or insufficient permissions: make sure repo / read:user are ticked and the token has not expired</string>
     <string name="error_engine_no_result">The engine returned nothing</string>
     <string name="note_merge_decided_by_github">%1$s → %2$s · whether it can be merged (conflicts / required checks) is decided by GitHub when you tap Merge.</string>
@@ -531,14 +530,12 @@
     <string name="confirm_delete_branch_checkbox">I confirm deleting this branch</string>
     <string name="error_branch_has_no_commit">Branch %1$s has no commit from this session yet; go back and commit first</string>
     <string name="label_changed_files_count">Changed files · %1$s</string>
-    <string name="label_repo_settings_sub">%1$s · opened from the ⋮ bubble</string>
     <string name="label_merge_status">Merge status: relative to %1$s, checked on demand</string>
     <string name="state_creating_pr_detail">Create PR · %1$s → %2$s</string>
     <string name="note_open_as_identity">Open this repository as @%1$s (used for both reads and writes in this session).</string>
     <string name="action_tap_to_confirm">Tap to confirm</string>
     <string name="state_repo_deleted">Repository deleted</string>
     <string name="label_merge_strategy">Merge strategy</string>
-    <string name="error_delete_repo_failed">Failed to delete repository %1$s: %2$s</string>
     <string name="label_multi_device_edit">%1$s · edited on multiple devices</string>
     <string name="label_files">Files</string>
     <string name="label_options">Options</string>
@@ -572,10 +569,8 @@
     <string name="state_token_required">Access token required</string>
     <string name="error_switch_failed">Switch failed: %1$s</string>
     <string name="merge_strategy_rebase_desc">Replay the commits onto %1$s one by one — linear history with no merge commit.</string>
-    <string name="error_delete_branch_failed">Failed to delete branch %1$s: %2$s</string>
     <string name="note_repo_stats_unavailable">Repository stats are unavailable (stars / forks could not be fetched) — no estimates are shown and nothing is blocked.</string>
     <string name="state_no_commit_yet">(no commit yet)</string>
-    <string name="error_switch_default_failed">Failed to switch the default branch: %1$s</string>
     <string name="state_committing_files">Committing %1$s files…</string>
     <string name="error_confirm_in_danger_zone">Confirm in the danger zone first</string>
     <string name="merge_strategy_squash_desc">Squash into a single commit — a tidy history (recommended on mobile).</string>
@@ -596,7 +591,9 @@
     <string name="label_retention_stats">Retention stats before deletion: %1$s (shown for reference only; nothing is blocked).</string>
     <string name="state_creating_branch">Creating branch %1$s…</string>
     <string name="label_repo_stats">Repository stats: %1$s</string>
-    <string name="nav_pr_onestop">Open PR · one-stop</string>
+    <string name="nav_pr_flow">PR workflow</string>
+    <string name="label_pr_flow_function">New branch + open PR</string>
+    <string name="label_pr_flow_functions">Functions</string>
     <string name="label_target_base">%1$s (merges into)</string>
     <string name="state_confirmed">Confirmed</string>
     <string name="note_local_unchanged_rejected">Local changes are untouched. Committing will be rejected because it is based on the old SHA → the fork decision page is used.</string>
@@ -614,7 +611,6 @@
     <string name="label_delete_head_branch">Delete the head branch (%1$s)</string>
     <string name="state_pr_created">PR created</string>
     <string name="note_push_flow_redirect">Opens the push flow; when it finishes you return to the local repository list (not back to this page).</string>
-    <string name="toast_repo_deleted">Deleted repository %1$s</string>
     <string name="suffix_branch_delete_failed"> (branch deletion failed: %1$s)</string>
     <string name="note_merge_check_limit">(limit %1$s per run; %2$s more were not checked)</string>
     <string name="state_checking_ellipsis">Checking…</string>
@@ -1443,7 +1439,7 @@
     <string name="label_commit_files_to">Commit %1$s files to %2$s/%3$s</string>
     <string name="state_no_pull_requests">No pull requests yet</string>
     <string name="label_issues">Issues</string>
-    <string name="label_pr_onestop_no_drafts">Open PR one-stop (new branch + PR) · no drafts to commit</string>
+    <string name="label_pr_flow_no_drafts">No drafts to commit</string>
     <string name="state_issues_page_all_pulls">This page only contains pull requests; load more to see issues</string>
     <string name="state_no_issues">No issues yet</string>
     <string name="state_no_commits">No commits yet</string>
@@ -1456,8 +1452,7 @@
     <string name="state_no_content">No content yet</string>
     <string name="state_no_workflows">No workflows yet</string>
     <string name="label_pull_requests">Pull requests</string>
-    <string name="label_repo_settings_menu">Repository settings (default branch / branches / danger zone)</string>
-    <string name="label_pr_onestop_with_drafts">Open PR one-stop (new branch + PR) · %1$s files to commit</string>
+    <string name="label_pr_flow_with_drafts">%1$s files to commit</string>
     <string name="label_stargazers">Stargazers</string>
     <string name="label_followers_list">Followers</string>
     <string name="label_following_list">Following</string>

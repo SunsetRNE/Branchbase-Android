@@ -1400,16 +1400,16 @@ internal fun peopleListErrorText(type: String, rawError: String): LocalizedText 
     }
 }
 
-// ── 设置（入口列表 → 仓库设置决策页 / PR 一条龙） ──
+// ── 待提交草稿（PR 行为流程的改动来源） ──
 
-/** PR 一条龙的提交信息初值（决策页里可改；只是默认，不再是写死的唯一值）。 */
+/** PR 行为流程的提交信息初值（向导里可改；只是默认，不再是写死的唯一值）。 */
 
 /**
- * 该仓库在「文件页」留下的待提交草稿（仓库内相对路径）—— 一条龙的真实改动来源。
+ * 该仓库在「文件页」留下的待提交草稿（仓库内相对路径）—— PR 行为流程的真实改动来源。
  *
  * 目录约定与文件页一致（`files/edit/single/{owner}/{repo}`，见 `RepositoryFileViewer.draftRoot()`）：
- * 用户在代码页编辑并**保存草稿** → 回到仓库页 ⋮ → 开 PR 一条龙，这里就能把清单接进去。
- * 只认已落盘的草稿：正在编辑、还没保存的那份只在文件页的内存里，本页看不到。
+ * 用户在文件页编辑并**保存草稿** → 回到仓库页「更多」→ PR 行为流程，这里就能把清单接进去。
+ * 只认已落盘的草稿：正在编辑、还没保存的那份只在文件页的内存里，功能面板上看不到。
  * `.base`（草稿基准 sha）与 `.remote`（冲突副本）是旁挂文件，不是改动本身，排除。
  */
 /**
@@ -1489,102 +1489,3 @@ internal suspend fun pendingDraftPaths(
     }.getOrDefault(emptyList())
 }
 
-@Composable
-fun RepositorySettingsContent(
-    sessionJson: String,
-    owner: String,
-    repo: String,
-    branches: List<String>,
-    defaultBranch: String,
-    /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-) {
-    val context = LocalContext.current
-    // 0=入口列表 1=仓库设置决策页 2=PR 一条龙
-    var subPage by remember { mutableStateOf(0) }
-    // 决策页的结果冒泡到这里：返回入口列表后仍然看得到「默认分支已切换为 x」这类反馈
-    // （旧实现 onFeedback = {} 直接丢掉）。error=true 时用红字。
-    var feedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    // 待提交草稿：重新可见时重扫（代码页存完草稿回到仓库页，这里要看到新清单）。
-    // 419：初值不再在组合期遍历目录（`walkTopDown` 会走 FUSE），首次也由 effect 在 IO 上算；
-    // 可见性不在组合期读，页面不会因为这一项在切页时整页重组。
-    var changedFiles by remember(owner, repo) { mutableStateOf<List<String>>(emptyList()) }
-    PageResumeEffect(owner, repo) {
-        changedFiles = pendingDraftPaths(context, owner, repo)
-    }
-    // 系统返回键：这两个子页住在「仓库页 → 设置 Tab」里，页面层级是本内容自己的 subPage，
-    // 而不是路由层级 —— 没有这一句，返回键会直接踢掉整个仓库（issue #3 P0-7b）。
-    PageBackHandler(subPage != 0) { subPage = 0 }
-    when (subPage) {
-        1 -> {
-            com.branchbase.ui.decision.RepoSettingScreen(
-                sessionJson = sessionJson,
-                owner = owner,
-                repo = repo,
-                branches = branches,
-                defaultBranch = defaultBranch,
-                onBack = { subPage = 0 },
-                onFeedback = { msg, error -> feedback = msg to error },
-                // 嵌在设置 Tab 里：不画第二条顶栏，按钮区让开悬浮底栏
-                embedded = true,
-            )
-            return
-        }
-        2 -> {
-            com.branchbase.ui.decision.PrOnestopScreen(
-                sessionJson = sessionJson,
-                owner = owner,
-                repo = repo,
-                baseBranch = defaultBranch,
-                // 默认提交信息是**用户可见文案**（会进提交历史），所以走资源而不是常量：
-                // 英文界面下应该提交英文说明，而不是把中文写进别人的仓库历史。
-                commitMessage = context.getString(R.string.pr_default_commit_message),
-                // 真实改动只能来自文件页草稿；一个都没有时一条龙第②步会明确拦住（不假装能开 PR）
-                changedFiles = changedFiles,
-                // 分支清单来自仓库页（同一份 branches），第①步据此查重名
-                branches = branches,
-                onBack = { subPage = 0 },
-                onCreated = { msg ->
-                    msg?.let { feedback = it to false }
-                    subPage = 0
-                },
-                embedded = true,
-            )
-            return
-        }
-    }
-    // 原先还有一条「许可证」占位行（enabled=false，点了没反应），已随占位清理移除
-    val entries = listOf(
-        Triple(stringResource(R.string.label_repo_settings_menu), 1, true),
-        Triple(
-            if (changedFiles.isEmpty()) {
-                stringResource(R.string.label_pr_onestop_no_drafts)
-            } else {
-                stringResource(R.string.label_pr_onestop_with_drafts, changedFiles.size)
-            },
-            2,
-            true,
-        ),
-    )
-    BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        // 决策页带回来的结果（成功 / 失败）就显示在这里 —— 沿用决策页同一条反馈行，不另造提示组件
-        feedback?.let { (msg, error) -> item { FeedbackLine(msg, error = error) } }
-        items(entries) { (name, target, enabled) ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .then(if (enabled) Modifier.clickable { subPage = target } else Modifier)
-                    .padding(14.dp, 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    name,
-                    fontSize = 14.sp,
-                    color = if (enabled) Primer.TextPrimary else Primer.TextTertiary,
-                    modifier = Modifier.weight(1f),
-                )
-                Text("›", fontSize = 16.sp, color = Primer.TextTertiary)
-            }
-        }
-    }
-}

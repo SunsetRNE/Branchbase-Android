@@ -3,25 +3,37 @@ package com.branchbase.ui.decision
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +51,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
@@ -47,12 +61,23 @@ import com.branchbase.core.encodePath
 import com.branchbase.core.encodeRef
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.RustBridge
+import com.branchbase.theme.TintRole
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
+import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.ui.navigation.TabSwitcher
 import com.branchbase.ui.repository.headBranchDeleteTarget
 import com.branchbase.ui.repository.parseFileContent
+import com.branchbase.ui.repository.pendingDraftPaths
+import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.LocalizedText
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
+import com.branchbase.uikit.PageHeaderScaffold
+import com.branchbase.uikit.TintChip
+import com.branchbase.uikit.TintTag
+import com.branchbase.uikit.cardSurface
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.icons.CustomIcons
 import com.branchbase.uikit.resolve
 import com.branchbase.theme.Primer
 import java.io.File
@@ -63,8 +88,9 @@ import com.branchbase.core.optNonNullString
 
 // ═══════════════════════════════════════════════════════════════════
 // 协作与仓库管理域决策页（规格见 docs/specs/decision-pages-design.md §4）
-//   · PrOnestopScreen        P1-1 PR 一条龙（三步）
-//   · RepoSettingScreen      P1-2 仓库设置页群
+//   · PrFlowScreen           P1-1 PR 行为流程（功能面板）
+//   · PrOnestopScreen        P1-1 PR 行为流程 · 三步向导
+//   · RepoSettingScreen      P1-2 仓库设置页
 //   · DeleteRepoWarningScreen P1-3 删除本地仓库升级警告
 //   · PatInputScreen         P0-5 私有仓库 PAT 输入
 //   · PrMergeScreen          P1-5 PR 合并策略
@@ -72,7 +98,9 @@ import com.branchbase.core.optNonNullString
 // ═══════════════════════════════════════════════════════════════════
 
 /**
- * ① PR 一条龙（P1-1 · 三步：新建分支 → 提交 → 开 PR）。
+ * ① PR 行为流程里的功能「新建分支 + 开 PR」（P1-1 · 三步：新建分支 → 提交 → 开 PR）。
+ *
+ * 695 起这一页是**独立全屏页**，由功能面板 [PrFlowScreen] 打开；版式按仓库页（分支管理页那套浮层行卡）重画。
  *
  * 三步**都真落盘**（此前第②步是空转：`step = 1 → 2` 之后什么都不做，开出来的 PR 里没有任何改动）：
  * - ① 命名分支：本地校验非空 / 不含空格 / 不与 [branches] 里的现有分支重名（见 [branchNameError]）
@@ -96,8 +124,6 @@ fun PrOnestopScreen(
     branches: List<String> = emptyList(),
     onBack: () -> Unit,
     onCreated: (message: String?) -> Unit,
-    /** 与 [RepoSettingScreen.embedded] 同一口径（这一页也嵌在仓库页的设置 Tab 里）。 */
-    embedded: Boolean = false,
 ) {
     val context = LocalContext.current
     val host = remember(sessionJson) { runCatching { org.json.JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com") }
@@ -273,173 +299,206 @@ fun PrOnestopScreen(
         }
     }
 
-    DecisionScreenShell(
-        title = stringResource(R.string.nav_pr_onestop),
-        subtitle = stringResource(R.string.label_step_of_three, owner, repo, step + 1),
-        onBack = onBack,
-        embedded = embedded,
-    content = {
-        // 三步向导（填分支 → 确认信息 → 创建）：步骤之间没有层级，用同级淡入淡出提示「翻到下一步」
-        TabSwitcher(state = step, modifier = Modifier.fillMaxSize(), label = "pr-steps") { step ->
-            when (step) {
-                0 -> {
-                    DecisionNote(stringResource(R.string.pr_onestop_intro, baseBranch, baseBranch))
-                    FactCard(stringResource(R.string.label_branch_naming)) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(stringResource(R.string.label_new_branch_name), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
-                            OutlinedTextField(
-                                value = branchName,
-                                onValueChange = { branchName = it },
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
-                                singleLine = true,
-                            )
-                            Text(stringResource(R.string.label_based_on), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary, modifier = Modifier.padding(top = 10.dp))
-                            OutlinedTextField(
-                                value = baseBranch,
-                                onValueChange = {},
-                                enabled = false,
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
-                                singleLine = true,
-                            )
-                        }
-                    }
-                    // 文案只说这里**真的**校验了什么；保护规则本地拿不到，就说清楚是谁在什么时候校验
-                    DecisionNote(
-                        if (branches.isEmpty()) {
-                            stringResource(R.string.note_branch_name_rules_no_list)
-                        } else {
-                            stringResource(R.string.note_branch_name_rules_with_list, owner, repo, branches.size)
-                        },
-                    )
-                    if (changedFiles.isEmpty()) DecisionNote(stringResource(R.string.hint_no_changes))
-                }
-                1 -> {
-                    DecisionNote(stringResource(R.string.note_real_commit, baseBranch))
-                    FactCard(if (changedFiles.isEmpty()) stringResource(R.string.label_changed_files_zero) else stringResource(R.string.label_changed_files_count, changedFiles.size)) {
-                        Column {
-                            if (changedFiles.isEmpty()) {
-                                Text(
-                                    stringResource(R.string.hint_no_changes),
-                                    fontSize = 12.sp,
-                                    color = Primer.Red500,
-                                    lineHeight = 18.sp,
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                                )
-                            } else {
-                                changedFiles.forEach { f -> FactRow(f, mono = true) }
+    Box(
+        Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
+            .statusBarsPadding().navigationBarsPadding(),
+    ) {
+        PageHeaderScaffold(
+            title = stringResource(R.string.label_pr_flow_function),
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+            subtitle = stringResource(R.string.label_step_of_three, owner, repo, step + 1),
+        ) { pv ->
+            Column(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(pv),
+                ) {
+                    // 三步向导（填分支 → 确认信息 → 创建）：步骤之间没有层级，用同级淡入淡出提示「翻到下一步」
+                    TabSwitcher(state = step, modifier = Modifier.fillMaxSize(), label = "pr-steps") { step ->
+                        when (step) {
+                            0 -> {
+                                // TabSwitcher 的内容落在保活层的 Box 里：同一步里的几块要自己排成纵向，否则会叠在一起
+                                Column(Modifier.fillMaxWidth()) {
+                                    FlowNote(stringResource(R.string.pr_flow_intro, baseBranch, baseBranch))
+                                    FlowSectionHead(stringResource(R.string.label_branch_naming))
+                                    FlowFormCard {
+                                        Text(stringResource(R.string.label_new_branch_name), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
+                                        OutlinedTextField(
+                                            value = branchName,
+                                            onValueChange = { branchName = it },
+                                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                            textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                                            singleLine = true,
+                                        )
+                                        Text(stringResource(R.string.label_based_on), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary, modifier = Modifier.padding(top = 10.dp))
+                                        OutlinedTextField(
+                                            value = baseBranch,
+                                            onValueChange = {},
+                                            enabled = false,
+                                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                            textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                                            singleLine = true,
+                                        )
+                                    }
+                                    // 文案只说这里**真的**校验了什么；保护规则本地拿不到，就说清楚是谁在什么时候校验
+                                    FlowNote(
+                                        if (branches.isEmpty()) {
+                                            stringResource(R.string.note_branch_name_rules_no_list)
+                                        } else {
+                                            stringResource(R.string.note_branch_name_rules_with_list, owner, repo, branches.size)
+                                        },
+                                    )
+                                    if (changedFiles.isEmpty()) FlowNote(stringResource(R.string.hint_no_changes))
+                                }
+                            }
+                            1 -> {
+                                // TabSwitcher 的内容落在保活层的 Box 里：同一步里的几块要自己排成纵向，否则会叠在一起
+                                Column(Modifier.fillMaxWidth()) {
+                                    FlowNote(stringResource(R.string.note_real_commit, baseBranch))
+                                    FlowSectionHead(
+                                        if (changedFiles.isEmpty()) {
+                                            stringResource(R.string.label_changed_files_zero)
+                                        } else {
+                                            stringResource(R.string.label_changed_files_count, changedFiles.size)
+                                        },
+                                    )
+                                    if (changedFiles.isEmpty()) {
+                                        FlowRowCard(BranchbaseIcons.Filled.Info, TintRole.DANGER) {
+                                            Text(stringResource(R.string.hint_no_changes), fontSize = 12.sp, color = Primer.DangerText, lineHeight = 18.sp)
+                                        }
+                                    } else {
+                                        changedFiles.forEach { f ->
+                                            FlowRowCard(BranchbaseIcons.Filled.Description, TintRole.NEUTRAL_SUBTLE) {
+                                                Text(
+                                                    f,
+                                                    fontSize = 12.sp,
+                                                    color = Primer.TextPrimary,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    FlowSectionHead(stringResource(R.string.label_commit_message))
+                                    FlowFormCard {
+                                        OutlinedTextField(
+                                            value = message,
+                                            onValueChange = { message = it },
+                                            enabled = !busy,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+                                        )
+                                        Text(
+                                            stringResource(R.string.note_commit_message_becomes_title),
+                                            fontSize = 10.5.sp,
+                                            color = Primer.TextTertiary,
+                                            lineHeight = 16.sp,
+                                            modifier = Modifier.padding(top = 6.dp),
+                                        )
+                                    }
+                                    if (committedSha != null && committedBranch == branchName) {
+                                        FlowNote(
+                                            if (committedMessage != message.trim()) {
+                                                stringResource(R.string.note_committed_message_changed, committedSha!!.take(7), committedCount)
+                                            } else {
+                                                stringResource(R.string.note_committed_continue, committedSha!!.take(7), committedCount, branchName)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            else -> {
+                                // TabSwitcher 的内容落在保活层的 Box 里：同一步里的几块要自己排成纵向，否则会叠在一起
+                                Column(Modifier.fillMaxWidth()) {
+                                    FlowSectionHead(stringResource(R.string.label_target))
+                                    FlowFactRow("base", stringResource(R.string.label_target_base, baseBranch), mono = true)
+                                    FlowFactRow("head", stringResource(R.string.label_target_head, branchName), mono = true)
+                                    FlowSectionHead(stringResource(R.string.label_this_commit))
+                                    FlowFactRow("commit", committedSha?.take(7) ?: stringResource(R.string.state_no_commit_yet), mono = true)
+                                    FlowFactRow(stringResource(R.string.label_files), pluralStringResource(R.plurals.label_file_count, committedCount, committedCount))
+                                    FlowFactRow(stringResource(R.string.label_commit_message), committedMessage.orEmpty())
+                                    FlowSectionHead(stringResource(R.string.label_pr_info))
+                                    FlowFormCard {
+                                        Text(stringResource(R.string.label_title), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
+                                        OutlinedTextField(
+                                            value = title,
+                                            onValueChange = { title = it; titleEdited = true },
+                                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+                                            singleLine = true,
+                                        )
+                                        Text(stringResource(R.string.label_description_prefilled), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary, modifier = Modifier.padding(top = 10.dp))
+                                        OutlinedTextField(
+                                            value = description,
+                                            onValueChange = { description = it },
+                                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
+                                        )
+                                    }
+                                    FlowSectionHead(stringResource(R.string.label_options))
+                                    FlowRowCard(
+                                        icon = BranchbaseIcons.Filled.Checklist,
+                                        role = TintRole.NEUTRAL_SUBTLE,
+                                        onClick = { draftPr = !draftPr },
+                                        trailing = {
+                                            Switch(checked = draftPr, onCheckedChange = { draftPr = it }, colors = SwitchDefaults.colors(checkedTrackColor = Primer.Green500))
+                                        },
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(stringResource(R.string.label_draft_pr), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
+                                            Text(stringResource(R.string.note_draft_pr), fontSize = 10.5.sp, color = Primer.TextTertiary)
+                                        }
+                                    }
+                                    if (!readyToCreatePr) {
+                                        FlowNote(stringResource(R.string.warning_no_commit_before_pr, branchName), color = Primer.Red500)
+                                    }
+                                }
                             }
                         }
                     }
-                    FactCard(stringResource(R.string.label_commit_message)) {
-                        Column(Modifier.padding(12.dp)) {
-                            OutlinedTextField(
-                                value = message,
-                                onValueChange = { message = it },
-                                enabled = !busy,
-                                modifier = Modifier.fillMaxWidth(),
-                                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
-                            )
-                            Text(
-                                stringResource(R.string.note_commit_message_becomes_title),
-                                fontSize = 11.sp,
-                                color = Primer.TextTertiary,
-                                modifier = Modifier.padding(top = 6.dp),
-                            )
-                        }
-                    }
-                    if (committedSha != null && committedBranch == branchName) {
-                        DecisionNote(
-                            if (committedMessage != message.trim()) {
-                                stringResource(R.string.note_committed_message_changed, committedSha!!.take(7), committedCount)
-                            } else {
-                                stringResource(R.string.note_committed_continue, committedSha!!.take(7), committedCount, branchName)
+                }
+                feedback?.let { FeedbackLine(it, error = true) }
+                if (busy) FeedbackLine(busyText)
+                FlowBottomBar {
+                    TextButton(onClick = { if (step == 0) onBack() else step-- }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(if (step == 0) stringResource(R.string.action_cancel) else stringResource(R.string.action_previous)) }
+                    // 第②步的空清单/空提交信息直接禁用「提交并继续」：没有改动就不该往下走（见 commitBlockReason）
+                    Button(
+                        onClick = { next() },
+                        enabled = !busy && (step != 1 || blockReason == null),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            when (step) {
+                                0 -> stringResource(R.string.action_next)
+                                1 -> stringResource(R.string.action_commit_and_continue)
+                                else -> if (draftPr) stringResource(R.string.action_create_draft_pr) else stringResource(R.string.action_create_pr)
                             },
                         )
                     }
                 }
-                else -> {
-                    FactCard(stringResource(R.string.label_target)) {
-                        FactRow("base", stringResource(R.string.label_target_base, baseBranch))
-                        FactRow("head", stringResource(R.string.label_target_head, branchName))
-                    }
-                    FactCard(stringResource(R.string.label_this_commit)) {
-                        Column {
-                            FactRow("commit", committedSha?.take(7) ?: stringResource(R.string.state_no_commit_yet), mono = true)
-                            FactRow(stringResource(R.string.label_files), pluralStringResource(R.plurals.label_file_count, committedCount, committedCount))
-                            FactRow(stringResource(R.string.label_commit_message), committedMessage.orEmpty())
-                        }
-                    }
-                    FactCard(stringResource(R.string.label_pr_info)) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(stringResource(R.string.label_title), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
-                            OutlinedTextField(
-                                value = title,
-                                onValueChange = { title = it; titleEdited = true },
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
-                                singleLine = true,
-                            )
-                            Text(stringResource(R.string.label_description_prefilled), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary, modifier = Modifier.padding(top = 10.dp))
-                            OutlinedTextField(
-                                value = description,
-                                onValueChange = { description = it },
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
-                            )
-                        }
-                    }
-                    FactCard(stringResource(R.string.label_options)) {
-                        Row(
-                            Modifier.fillMaxWidth().clickable { draftPr = !draftPr }.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(stringResource(R.string.label_draft_pr), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-                                Text(stringResource(R.string.note_draft_pr), fontSize = 11.5.sp, color = Primer.TextTertiary)
-                            }
-                            Switch(checked = draftPr, onCheckedChange = { draftPr = it }, colors = SwitchDefaults.colors(checkedTrackColor = Primer.Green500))
-                        }
-                    }
-                    if (!readyToCreatePr) {
-                        DecisionNote(stringResource(R.string.warning_no_commit_before_pr, branchName))
-                    }
-                }
             }
         }
-        feedback?.let { FeedbackLine(it, error = true) }
-        if (busy) FeedbackLine(busyText)
-    },
-    bottom = {
-        TextButton(onClick = { if (step == 0) onBack() else step-- }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(if (step == 0) stringResource(R.string.action_cancel) else stringResource(R.string.action_previous)) }
-        // 第②步的空清单/空提交信息直接禁用「提交并继续」：没有改动就不该往下走（见 commitBlockReason）
-        Button(
-            onClick = { next() },
-            enabled = !busy && (step != 1 || blockReason == null),
-            modifier = Modifier.weight(1f),
-        ) {
-            Text(
-                when (step) {
-                    0 -> stringResource(R.string.action_next)
-                    1 -> stringResource(R.string.action_commit_and_continue)
-                    else -> if (draftPr) stringResource(R.string.action_create_draft_pr) else stringResource(R.string.action_create_pr)
-                },
-            )
-        }
-    })
+    }
 }
 
 /**
- * ② 仓库设置页群（P1-2 · 替换 repository-prototype ⑨ 占位）。
+ * ② 仓库设置页（P1-2 · 替换 repository-prototype ⑨ 占位）。
  *
- * 三块事实卡都只写**拿得到的事实**：
- * - 通用：默认分支单选（真落盘 `updateDefaultBranch`）
+ * 三块都只写**拿得到的事实**：
+ * - 默认分支：单选（真落盘 `updateDefaultBranch`）
  * - 分支管理：合并状态由用户点「检查」后按 `compareBranches` 真判定，没检查就写「未检查」——
  *   不再拿写死的 `setOf("patch-1")` 当数据；删除分支要真勾选，删成功后清单立刻少一行
  * - 危险区：挽留统计取 `GET /repos/{o}/{r}` 的星标 / 复刻真值；取不到就写「统计不可用」，不填估算值
  *
- * [onFeedback] 每次有结果都回传（含失败），宿主据此把「默认分支已切换为 x」这类结果冒泡到仓库页。
+ *
+ * 695 起是**独立全屏页**（「更多」列表的「设置」直接进这里，不再经过二级入口列表），
+ * 版式按仓库页（分支管理页那套浮层行卡）重画；结果与失败原因都显示在本页，不再往宿主冒泡。
  */
 @Composable
 fun RepoSettingScreen(
@@ -449,9 +508,6 @@ fun RepoSettingScreen(
     branches: List<String>,
     defaultBranch: String,
     onBack: () -> Unit,
-    onFeedback: (message: String, error: Boolean) -> Unit,
-    /** true = 嵌在仓库页「设置」Tab 里：不画第二条顶栏、按钮区让开悬浮底栏（见 [DecisionScreenShell]）。 */
-    embedded: Boolean = false,
 ) {
     val context = LocalContext.current
     val repoName = "$owner/$repo"
@@ -500,10 +556,8 @@ fun RepoSettingScreen(
                 // 合并状态是「相对某个默认分支」的结论，基准换了旧结论立刻作废
                 mergeStates = emptyMap()
                 feedback = context.getString(R.string.toast_default_branch_switched, b)
-                onFeedback(context.getString(R.string.toast_default_branch_switched, b), false)
             } else {
                 feedback = context.getString(R.string.error_switch_failed, context.engineErrorOrRaw(err))
-                onFeedback(context.getString(R.string.error_switch_default_failed, context.engineErrorOrRaw(err)), true)
             }
         }
     }
@@ -548,10 +602,8 @@ fun RepoSettingScreen(
                 knownBranches = knownBranches.filterNot { it == b }
                 mergeStates = mergeStates - b
                 feedback = context.getString(R.string.toast_branch_deleted, b)
-                onFeedback(context.getString(R.string.toast_branch_deleted, b), false)
             } else {
                 feedback = context.getString(R.string.error_delete_failed, context.engineErrorOrRaw(err))
-                onFeedback(context.getString(R.string.error_delete_branch_failed, b, context.engineErrorOrRaw(err)), true)
             }
         }
     }
@@ -563,137 +615,390 @@ fun RepoSettingScreen(
             busy = false
             if (err == null) {
                 feedback = context.getString(R.string.state_repo_deleted)
-                onFeedback(context.getString(R.string.toast_repo_deleted, repoName), false)
             } else {
                 feedback = context.getString(R.string.error_delete_failed, context.engineErrorOrRaw(err))
-                onFeedback(context.getString(R.string.error_delete_repo_failed, repoName, context.engineErrorOrRaw(err)), true)
             }
         }
     }
 
-    DecisionScreenShell(
-        title = stringResource(R.string.nav_repo_settings),
-        subtitle = stringResource(R.string.label_repo_settings_sub, repoName),
-        onBack = onBack,
-        embedded = embedded,
-        content = {
-        FactCard(stringResource(R.string.label_general)) {
-            Column {
-                Text(stringResource(R.string.label_default_branch), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp))
-                knownBranches.forEach { b ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { if (b != selectedDefault && !busy) switchDefault(b) }.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(b, fontSize = 12.sp, color = if (b == selectedDefault) Primer.Blue500 else Primer.TextSecondary, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
-                        if (b == selectedDefault) Text(stringResource(R.string.state_current_check), fontSize = 11.sp, color = Primer.Blue500)
-                    }
-                }
-            }
-            DecisionNote(stringResource(R.string.note_default_branch_impact))
-        }
-
-        FactCard(stringResource(R.string.nav_branch_manage)) {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.label_merge_status, selectedDefault),
-                        fontSize = 11.sp,
-                        color = Primer.TextTertiary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        if (checkingMerged) stringResource(R.string.state_checking_ellipsis) else stringResource(R.string.action_check),
-                        fontSize = 11.5.sp,
-                        color = if (checkingMerged) Primer.TextTertiary else Primer.Blue500,
-                        modifier = Modifier.clickable(enabled = !checkingMerged && !busy) { checkMergedStates() },
-                    )
-                }
-                knownBranches.forEach { b ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(b, fontSize = 12.sp, color = Primer.TextSecondary, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
-                        if (b == selectedDefault) {
-                            Text(stringResource(R.string.label_default_branch), fontSize = 11.sp, color = Primer.Blue500)
-                        } else {
-                            val state = mergeStates[b] ?: MergeState.Unchecked
-                            Text(mergeStateLabel(state).resolve(), fontSize = 11.sp, color = mergeStateColor(state))
-                        }
-                        if (b != selectedDefault) {
-                            Spacer(Modifier.width(10.dp))
+    Box(
+        Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
+            .statusBarsPadding().navigationBarsPadding(),
+    ) {
+        PageHeaderScaffold(
+            title = stringResource(R.string.nav_repo_settings),
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+            subtitle = repoName,
+        ) { pv ->
+            Column(Modifier.fillMaxSize()) {
+                BranchbaseLazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = pv) {
+                    item { FlowSectionHead(stringResource(R.string.label_default_branch), count = knownBranches.size) }
+                    items(knownBranches, key = { "default-$it" }) { b ->
+                        val isDefault = b == selectedDefault
+                        FlowRowCard(
+                            icon = BranchbaseIcons.AutoMirrored.Filled.CallSplit,
+                            role = if (isDefault) TintRole.ACCENT else TintRole.NEUTRAL_SUBTLE,
+                            onClick = { if (!isDefault && !busy) switchDefault(b) },
+                            enabled = !isDefault && !busy,
+                            trailing = {
+                                if (!isDefault) {
+                                    Text(stringResource(R.string.action_set_default), fontSize = 11.sp, color = Primer.Blue500)
+                                }
+                            },
+                        ) {
                             Text(
-                                stringResource(R.string.action_delete),
+                                b,
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = if (isDefault) FontWeight.SemiBold else FontWeight.Normal,
+                                color = Primer.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                // fill = false：短名只占自己的宽度，标签紧跟在名字后面；长名仍可被压缩并省略
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (isDefault) {
+                                Spacer(Modifier.width(5.dp))
+                                TintTag(stringResource(R.string.label_default), TintRole.ACCENT)
+                            }
+                        }
+                    }
+                    item { FlowNote(stringResource(R.string.note_default_branch_impact)) }
+
+                    item { FlowSectionHead(stringResource(R.string.nav_branch_manage), count = knownBranches.size) }
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                stringResource(R.string.label_merge_status, selectedDefault),
                                 fontSize = 11.sp,
-                                color = Primer.Red500,
-                                modifier = Modifier.clickable {
-                                    if (!busy) { deleteBranchTarget = b; deleteBranchConfirm = false }
-                                },
+                                color = Primer.TextTertiary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                if (checkingMerged) stringResource(R.string.state_checking_ellipsis) else stringResource(R.string.action_check),
+                                fontSize = 11.5.sp,
+                                color = if (checkingMerged) Primer.TextTertiary else Primer.Blue500,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(enabled = !checkingMerged && !busy) { checkMergedStates() }
+                                    .padding(horizontal = 3.dp, vertical = 5.dp),
                             )
                         }
                     }
+                    items(knownBranches, key = { "manage-$it" }) { b ->
+                        val isDefault = b == selectedDefault
+                        val state = mergeStates[b] ?: MergeState.Unchecked
+                        FlowRowCard(
+                            icon = BranchbaseIcons.AutoMirrored.Filled.CallSplit,
+                            role = if (isDefault) TintRole.ACCENT else TintRole.NEUTRAL_SUBTLE,
+                            trailing = {
+                                if (!isDefault) {
+                                    Text(
+                                        stringResource(R.string.action_delete),
+                                        fontSize = 11.sp,
+                                        color = Primer.Red500,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable(enabled = !busy) {
+                                                deleteBranchTarget = b
+                                                deleteBranchConfirm = false
+                                            }
+                                            .padding(horizontal = 3.dp, vertical = 5.dp),
+                                    )
+                                }
+                            },
+                        ) {
+                            Text(
+                                b,
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = if (isDefault) FontWeight.SemiBold else FontWeight.Normal,
+                                color = Primer.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            if (isDefault) {
+                                TintTag(stringResource(R.string.label_default), TintRole.ACCENT)
+                            } else {
+                                TintTag(mergeStateLabel(state).resolve(), mergeStateRole(state))
+                            }
+                        }
+                    }
+                    item { FlowNote(stringResource(R.string.note_merged_semantics, selectedDefault)) }
+
+                    item { FlowSectionHead(stringResource(R.string.label_danger_zone)) }
+                    item {
+                        FlowRowCard(
+                            icon = BranchbaseIcons.Filled.Delete,
+                            role = TintRole.DANGER,
+                            onClick = { deleteRepoConfirm = !deleteRepoConfirm },
+                            trailing = {
+                                Text(
+                                    if (deleteRepoConfirm) stringResource(R.string.state_confirmed) else stringResource(R.string.action_tap_to_confirm),
+                                    fontSize = 11.sp,
+                                    color = Primer.Red500,
+                                )
+                            },
+                        ) {
+                            Text(stringResource(R.string.action_delete_repo), fontSize = 12.sp, color = Primer.TextPrimary)
+                        }
+                    }
+                    // 挽留统计：三种状态都说实话 —— 有真值 / 还在读 / 读不到（不填估算值）
+                    item {
+                        val statsText = repoStatsSummary(repoStats)?.map { it.resolve() }?.joinToString(" · ")
+                        FlowNote(
+                            when {
+                                statsText != null -> stringResource(R.string.label_retention_stats, statsText)
+                                !statsChecked -> stringResource(R.string.state_reading_repo_stats)
+                                else -> stringResource(R.string.note_repo_stats_unavailable)
+                            },
+                        )
+                    }
+                    item { Spacer(Modifier.height(24.dp)) }
+                }
+                // 决策区固定在底部：删除分支的二次确认卡、反馈、按钮
+                deleteBranchTarget?.let { b ->
+                    val state = mergeStates[b] ?: MergeState.Unchecked
+                    Spacer(Modifier.height(4.dp))
+                    DangerConfirmCard(
+                        description = stringResource(R.string.confirm_delete_remote_branch, b, mergeStateLabel(state).resolve()),
+                        confirmLabel = stringResource(R.string.confirm_delete_branch_checkbox),
+                        confirmed = deleteBranchConfirm,
+                        onToggle = { deleteBranchConfirm = !deleteBranchConfirm },
+                    )
+                }
+                feedback?.let { FeedbackLine(it, error = true) }
+                if (busy) FeedbackLine(stringResource(R.string.state_running))
+                FlowBottomBar {
+                    TextButton(onClick = onBack, enabled = !busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.action_cancel)) }
+                    if (deleteBranchTarget != null) {
+                        Button(
+                            onClick = { deleteBranchTarget?.let { removeBranch(it) } },
+                            enabled = !busy && deleteBranchConfirm,
+                            colors = ButtonDefaults.buttonColors(containerColor = Primer.Red500),
+                            modifier = Modifier.weight(1f),
+                        ) { Text(stringResource(R.string.action_delete_branch), color = Color.White) }
+                    } else {
+                        Button(
+                            onClick = { if (deleteRepoConfirm) removeRepo() else feedback = context.getString(R.string.error_confirm_in_danger_zone) },
+                            enabled = !busy,
+                            colors = ButtonDefaults.buttonColors(containerColor = Primer.Red500),
+                            modifier = Modifier.weight(1f),
+                        ) { Text(stringResource(R.string.action_delete_repo), color = Color.White) }
+                    }
                 }
             }
-            DecisionNote(stringResource(R.string.note_merged_semantics, selectedDefault))
         }
-
-        FactCard(stringResource(R.string.label_danger_zone)) {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().clickable { deleteRepoConfirm = !deleteRepoConfirm }.padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.action_delete_repo), fontSize = 12.sp, color = Primer.TextSecondary, modifier = Modifier.weight(1f))
-                    Text(if (deleteRepoConfirm) stringResource(R.string.state_confirmed) else stringResource(R.string.action_tap_to_confirm), fontSize = 11.sp, color = Primer.Red500)
-                }
-            }
-        }
-        // 挽留统计：三种状态都说实话 —— 有真值 / 还在读 / 读不到（不填估算值）
-        val statsText = repoStatsSummary(repoStats)?.map { it.resolve() }?.joinToString(" · ")
-        DecisionNote(
-            when {
-                statsText != null -> stringResource(R.string.label_retention_stats, statsText)
-                !statsChecked -> stringResource(R.string.state_reading_repo_stats)
-                else -> stringResource(R.string.note_repo_stats_unavailable)
-            },
-        )
-
-        deleteBranchTarget?.let { b ->
-            val state = mergeStates[b] ?: MergeState.Unchecked
-            Spacer(Modifier.height(4.dp))
-            DangerConfirmCard(
-                description = stringResource(R.string.confirm_delete_remote_branch, b, mergeStateLabel(state).resolve()),
-                confirmLabel = stringResource(R.string.confirm_delete_branch_checkbox),
-                confirmed = deleteBranchConfirm,
-                onToggle = { deleteBranchConfirm = !deleteBranchConfirm },
-            )
-        }
-        feedback?.let { FeedbackLine(it, error = true) }
-        if (busy) FeedbackLine(stringResource(R.string.state_running))
-    },
-    bottom = {
-        TextButton(onClick = onBack, enabled = !busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.action_cancel)) }
-        if (deleteBranchTarget != null) {
-            Button(
-                onClick = { deleteBranchTarget?.let { removeBranch(it) } },
-                enabled = !busy && deleteBranchConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = Primer.Red500),
-                modifier = Modifier.weight(1f),
-            ) { Text(stringResource(R.string.action_delete_branch), color = Color.White) }
-        } else {
-            Button(
-                onClick = { if (deleteRepoConfirm) removeRepo() else feedback = context.getString(R.string.error_confirm_in_danger_zone) },
-                enabled = !busy,
-                colors = ButtonDefaults.buttonColors(containerColor = Primer.Red500),
-                modifier = Modifier.weight(1f),
-            ) { Text(stringResource(R.string.action_delete_repo), color = Color.White) }
-        }
-    })
+    }
 }
+
+// ═══════════════════════════════════════════════════════════════════
+// PR 行为流程（695）与仓库页版式件
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * PR 行为流程（695）：一张功能面板。
+ *
+ * 入口行只报名字与图标；原先挂在入口上的后缀（「新建分支 + 开 PR」· 待提交 N 个文件 / 无待提交草稿）
+ * 拆进这一页 —— 每个功能一行，行尾是它的状态标签，点开才进那个功能的交互。
+ * 现在只有一个功能；后面要加的在这里加行即可。
+ *
+ * [onDrafts] 把扫到的待提交草稿交给宿主：三步向导在更深一层，由宿主转给它。
+ */
+@Composable
+fun PrFlowScreen(
+    owner: String,
+    repo: String,
+    baseBranch: String,
+    onBack: () -> Unit,
+    onOpenWizard: () -> Unit,
+    onDrafts: (List<String>) -> Unit,
+    /** 向导带回来的结果（如「PR 已创建 · x → y」）；显示在面板顶部。 */
+    feedback: String? = null,
+) {
+    val context = LocalContext.current
+    var drafts by remember(owner, repo) { mutableStateOf<List<String>>(emptyList()) }
+    // 重新可见时重扫（文件页存完草稿回到这里要看到新清单）。初值不在组合期算：那是主线程上的一次目录遍历
+    PageResumeEffect(owner, repo) {
+        val list = pendingDraftPaths(context, owner, repo)
+        drafts = list
+        onDrafts(list)
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
+            .statusBarsPadding().navigationBarsPadding(),
+    ) {
+        PageHeaderScaffold(
+            title = stringResource(R.string.nav_pr_flow),
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+            subtitle = "$owner/$repo",
+        ) { pv ->
+            BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
+                feedback?.let { msg ->
+                    item {
+                        Text(msg, fontSize = 12.sp, color = Primer.Green500, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    }
+                }
+                item { FlowSectionHead(stringResource(R.string.label_pr_flow_functions)) }
+                item {
+                    FloatingCardButton(
+                        onClick = onOpenWizard,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            TintChip(CustomIcons.PrFlow, TintRole.DONE)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(stringResource(R.string.label_pr_flow_function), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
+                                    Spacer(Modifier.width(5.dp))
+                                    if (drafts.isEmpty()) {
+                                        TintTag(stringResource(R.string.label_pr_flow_no_drafts), TintRole.NEUTRAL_SUBTLE)
+                                    } else {
+                                        TintTag(stringResource(R.string.label_pr_flow_with_drafts, drafts.size), TintRole.ACCENT)
+                                    }
+                                }
+                                Spacer(Modifier.height(1.dp))
+                                Text(
+                                    stringResource(R.string.pr_flow_intro, baseBranch, baseBranch),
+                                    fontSize = 10.5.sp,
+                                    color = Primer.TextTertiary,
+                                    lineHeight = 15.sp,
+                                )
+                            }
+                            Icon(BranchbaseIcons.Filled.ChevronRight, null, tint = Primer.TextTertiary, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(24.dp)) }
+            }
+        }
+    }
+}
+
+// ── 仓库页版式件（695 重绘）──────────────────────────────────────────────
+// 这两页原先是「决策页」版式（FactCard 描边卡 + 灰底标题条）。695 起按分支管理页的版式重画：
+// 浮层行卡（cardSurface）+ 行首 TintChip + 名称后的 TintTag + 区块头；决策按钮仍固定在底部。
+
+/** 区块头：左标题（可带条数）；与分支管理页的 `BranchSectionHead` 同一版式。 */
+@Composable
+private fun FlowSectionHead(title: String, count: Int? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
+        if (count != null) {
+            Spacer(Modifier.width(5.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(5.dp)).background(Primer.Gray150).padding(horizontal = 5.dp, vertical = 1.dp),
+            ) {
+                Text(count.toString(), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Primer.TextTertiary)
+            }
+        }
+    }
+}
+
+/** 一条 38dp 浮层行卡：行首 [TintChip] + 内容 + 行尾动作；与分支管理页的行卡同版式。 */
+@Composable
+private fun FlowRowCard(
+    icon: ImageVector,
+    role: TintRole,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    trailing: @Composable RowScope.() -> Unit = {},
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .heightIn(min = 38.dp)
+            .cardSurface()
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
+            .padding(start = 9.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TintChip(icon, role, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
+        Spacer(Modifier.width(8.dp))
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = content)
+        trailing()
+    }
+}
+
+/** 键值行卡：左标签 + 右值（等宽可选）。右值最多两行，再长省略。 */
+@Composable
+private fun FlowFactRow(label: String, value: String, mono: Boolean = false) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .heightIn(min = 34.dp)
+            .cardSurface()
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 11.5.sp, color = Primer.TextTertiary, modifier = Modifier.weight(1f, fill = false))
+        Text(
+            value,
+            fontSize = 12.sp,
+            color = Primer.TextPrimary,
+            fontFamily = if (mono) FontFamily.Monospace else null,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** 表单卡：输入框这类需要一整块面的字段容器。 */
+@Composable
+private fun FlowFormCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .cardSurface()
+            .padding(12.dp),
+        content = content,
+    )
+}
+
+/** 说明文字：区块头 / 行卡之间的灰字（警告用红）。 */
+@Composable
+private fun FlowNote(text: String, color: Color = Primer.TextTertiary) {
+    Text(
+        text,
+        fontSize = 11.sp,
+        color = color,
+        lineHeight = 17.sp,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+    )
+}
+
+/** 底部决策按钮区：贴底、不随内容滚。 */
+@Composable
+private fun FlowBottomBar(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Primer.BackgroundPrimary)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
+}
+
 
 /**
  * ③ 删除本地仓库「未推送提交」升级警告（P1-3）。
@@ -1138,7 +1443,7 @@ fun OfflineConflictScreen(
 internal const val MERGE_CHECK_LIMIT: Int = 20
 
 /**
- * 一条龙第①步的分支名校验（界面文案必须与这里的判据一致）。
+ * PR 行为流程第①步的分支名校验（界面文案必须与这里的判据一致）。
  *
  * [existing] 是宿主的仓库分支清单；宿主没给（空）时只有前两条成立，
  * 此时界面要写明「本次不查重」，不能承诺「已查重」。
@@ -1151,7 +1456,7 @@ internal fun branchNameError(name: String, existing: List<String>): LocalizedTex
 }
 
 /**
- * 一条龙第②步的准入条件：null = 可以提交，否则是给用户看的原因。
+ * PR 行为流程第②步的准入条件：null = 可以提交，否则是给用户看的原因。
  *
  * **空清单刻意拦住**（不做「带警告继续」）：没有改动时 `commitFiles` 无事可做，
  * 唯一的「结果」是开出一个与 base 同 sha、diff 为空的 PR —— 那正是这次要消灭的假象。
@@ -1231,13 +1536,12 @@ internal fun mergeStateLogLabel(state: MergeState): String = when (state) {
     MergeState.Unknown -> "检查失败"
 }
 
-/** 界面配色：把「未知」和「有独有提交」都标红（都不适合当没事一样删掉）。 */
-@Composable
-private fun mergeStateColor(state: MergeState): Color = when (state) {
-    MergeState.Merged -> Primer.Green500
-    is MergeState.Ahead -> Primer.Red500
-    MergeState.Unknown -> Primer.Red500
-    MergeState.Unchecked -> Primer.TextTertiary
+/** 合并状态标签的语义色：把「未知」和「有独有提交」都标红（都不适合当没事一样删掉）。 */
+private fun mergeStateRole(state: MergeState): TintRole = when (state) {
+    MergeState.Merged -> TintRole.SUCCESS
+    is MergeState.Ahead -> TintRole.DANGER
+    MergeState.Unknown -> TintRole.DANGER
+    MergeState.Unchecked -> TintRole.NEUTRAL_SUBTLE
 }
 
 /** `GET /repos/{o}/{r}/compare/{base}...{head}` 的 `ahead_by`；缺键 = 未知（不默认成 0）。 */

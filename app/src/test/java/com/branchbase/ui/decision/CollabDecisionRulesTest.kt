@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * PR 一条龙 + 仓库设置页的**纯判据**单测（`CollabScreens.kt` 末尾那组函数）。
+ * PR 行为流程 + 仓库设置页的**纯判据**单测（`CollabScreens.kt` 末尾那组函数）。
  *
  * 为什么值得钉：这些函数决定「界面说了什么」和「实际做了什么」是否一致 ——
  * 算错了不会崩，只会让用户对着一句不成立的话点下不可逆的按钮：
