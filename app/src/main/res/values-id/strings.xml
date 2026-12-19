@@ -500,6 +500,8 @@
     <string name="state_pr_created_detail">PR dibuat · %1$s → %2$s</string>
     <string name="label_general">Umum</string>
     <string name="label_new_branch_name">Nama cabang baru</string>
+    <string name="label_branch_name_formats">Format yang disarankan</string>
+    <string name="label_branch_name_combos">Kombinasi yang disarankan</string>
     <string name="error_create_branch_failed">Gagal membuat cabang: %1$s</string>
     <string name="state_auth_failed_private">Autentikasi gagal · repositori privat</string>
     <string name="state_reading_commit_files">Membaca isi file yang akan dikomit…</string>

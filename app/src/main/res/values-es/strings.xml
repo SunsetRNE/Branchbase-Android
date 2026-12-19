@@ -500,6 +500,8 @@
     <string name="state_pr_created_detail">PR creado · %1$s → %2$s</string>
     <string name="label_general">General</string>
     <string name="label_new_branch_name">Nombre de la nueva rama</string>
+    <string name="label_branch_name_formats">Formatos sugeridos</string>
+    <string name="label_branch_name_combos">Combinaciones sugeridas</string>
     <string name="error_create_branch_failed">Error al crear la rama: %1$s</string>
     <string name="state_auth_failed_private">Error de autenticación · repositorio privado</string>
     <string name="state_reading_commit_files">Leyendo el contenido de los archivos que se van a confirmar…</string>

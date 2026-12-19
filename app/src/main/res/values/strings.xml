@@ -540,6 +540,8 @@
     <string name="state_pr_created_detail">PR 已创建 · %1$s → %2$s</string>
     <string name="label_general">通用</string>
     <string name="label_new_branch_name">新分支名</string>
+    <string name="label_branch_name_formats">推荐格式</string>
+    <string name="label_branch_name_combos">推荐组合</string>
     <string name="error_create_branch_failed">创建分支失败：%1$s</string>
     <string name="state_auth_failed_private">认证失败 · 私有仓库</string>
     <string name="state_reading_commit_files">读取待提交文件内容…</string>

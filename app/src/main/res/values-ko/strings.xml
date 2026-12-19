@@ -500,6 +500,8 @@
     <string name="state_pr_created_detail">PR 생성됨 · %1$s → %2$s</string>
     <string name="label_general">일반</string>
     <string name="label_new_branch_name">새 브랜치 이름</string>
+    <string name="label_branch_name_formats">추천 형식</string>
+    <string name="label_branch_name_combos">추천 조합</string>
     <string name="error_create_branch_failed">브랜치 생성 실패: %1$s</string>
     <string name="state_auth_failed_private">인증 실패 · 비공개 저장소</string>
     <string name="state_reading_commit_files">커밋할 파일 내용 읽는 중…</string>

@@ -522,6 +522,8 @@
     <string name="state_pr_created_detail">PR created · %1$s → %2$s</string>
     <string name="label_general">General</string>
     <string name="label_new_branch_name">New branch name</string>
+    <string name="label_branch_name_formats">Suggested formats</string>
+    <string name="label_branch_name_combos">Suggested combinations</string>
     <string name="error_create_branch_failed">Failed to create the branch: %1$s</string>
     <string name="state_auth_failed_private">Authentication failed · private repository</string>
     <string name="state_reading_commit_files">Reading the files to commit…</string>

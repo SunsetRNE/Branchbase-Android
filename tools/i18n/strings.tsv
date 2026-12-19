@@ -242,6 +242,8 @@ $owner/$repo · 步骤 ${step + 1}/3	%1$s/%2$s · step %3$s of 3	label_step_of_t
 基于 $baseBranch 新建分支并提交，随后用该分支开 PR —— 全程不直接推送到 $baseBranch。	Create a branch from %1$s, commit, then open a PR from that branch — nothing is pushed directly to %2$s.	pr_flow_intro
 分支命名	Branch name	label_branch_naming
 新分支名	New branch name	label_new_branch_name
+推荐格式	Suggested formats	label_branch_name_formats
+推荐组合	Suggested combinations	label_branch_name_combos
 基于（base）	Based on (base)	label_based_on
 分支名校验：非空 / 不含空格（宿主没有提供现有分支清单，本次不查重）。保护分支与命名规则由远端在创建分支、开 PR 时校验，本地不做承诺。	Branch name rules: not empty / no spaces (no existing branch list was provided, so duplicates are not checked). Protection and naming rules are enforced by the remote when creating a branch or opening a PR; nothing is promised locally.	note_branch_name_rules_no_list
 分支名校验：非空 / 不含空格 / 不与 $owner/$repo 现有的 ${branches.size} 个分支重名。保护分支与命名规则由远端在创建分支、开 PR 时校验，本地不做承诺。	Branch name rules: not empty / no spaces / must not duplicate any of the %3$s existing branches in %1$s/%2$s. Protection and naming rules are enforced by the remote when creating a branch or opening a PR; nothing is promised locally.	note_branch_name_rules_with_list

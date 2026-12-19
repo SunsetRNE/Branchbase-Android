@@ -500,6 +500,8 @@
     <string name="state_pr_created_detail">PR создан · %1$s → %2$s</string>
     <string name="label_general">Общие</string>
     <string name="label_new_branch_name">Имя новой ветки</string>
+    <string name="label_branch_name_formats">Рекомендуемые форматы</string>
+    <string name="label_branch_name_combos">Рекомендуемые сочетания</string>
     <string name="error_create_branch_failed">Не удалось создать ветку: %1$s</string>
     <string name="state_auth_failed_private">Ошибка авторизации · приватный репозиторий</string>
     <string name="state_reading_commit_files">Чтение файлов для коммита…</string>

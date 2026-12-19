@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -33,7 +34,10 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.LaunchedEffect
@@ -47,9 +51,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,6 +87,9 @@ import com.branchbase.uikit.icons.CustomIcons
 import com.branchbase.uikit.resolve
 import com.branchbase.theme.Primer
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -132,7 +141,19 @@ fun PrOnestopScreen(
     }
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf(0) }
-    var branchName by remember { mutableStateOf("patch-1") }
+    // 新分支名**不预填**（696）：输入框空着时下面给推荐，点了填进去、光标落在末尾接着改
+    var branchName by remember { mutableStateOf(TextFieldValue("")) }
+    val branchNameFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val today = remember { SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()) }
+    val suggestions = remember(branches, changedFiles, today) { branchNameSuggestions(branches, changedFiles, today) }
+
+    /** 点了一个推荐：填进输入框，光标落在末尾，键盘弹出来接着改。 */
+    fun pickBranchName(value: String) {
+        branchName = TextFieldValue(value, selection = TextRange(value.length))
+        branchNameFocus.requestFocus()
+        keyboard?.show()
+    }
     var message by remember(commitMessage) { mutableStateOf(commitMessage) }
     var title by remember(commitMessage) { mutableStateOf(commitMessage) }
     // 用户是否亲手改过 PR 标题：改过就不再被提交信息覆盖（没改过才跟着提交信息走，见 prTitleAfterCommit）
@@ -150,7 +171,7 @@ fun PrOnestopScreen(
 
     // 第②步的准入条件（纯函数）：空清单 / 空提交信息都在这里拦，按钮与反馈用同一判据
     val blockReason = commitBlockReason(changedFiles, message)
-    val readyToCreatePr = committedBranch == branchName && committedSha != null
+    val readyToCreatePr = committedBranch == branchName.text && committedSha != null
 
     // 按仓库记忆：该仓库上次用过的描述模板自动预填
     val repoKey = "$owner/$repo"
@@ -160,7 +181,7 @@ fun PrOnestopScreen(
 
     /** 第②步执行体：建分支 → `commitFiles` 提交到该分支。失败即停在第②步，反馈真实原因。 */
     fun submitChanges() {
-        val branch = branchName
+        val branch = branchName.text
         val msg = message.trim()
         scope.launch {
             busy = true
@@ -253,25 +274,25 @@ fun PrOnestopScreen(
     fun createPr() {
         if (title.isBlank()) { feedback = context.getString(R.string.error_pr_title_required); return }
         if (!readyToCreatePr) {
-            feedback = context.getString(R.string.error_branch_has_no_commit, branchName)
+            feedback = context.getString(R.string.error_branch_has_no_commit, branchName.text)
             return
         }
         scope.launch {
             busy = true
             busyText = context.getString(R.string.state_creating_pr)
             feedback = null
-            val taskId = com.branchbase.ui.task.TaskStore.start(context, com.branchbase.ui.task.TaskKind.PR, context.getString(R.string.state_creating_pr_detail, branchName, baseBranch))
+            val taskId = com.branchbase.ui.task.TaskStore.start(context, com.branchbase.ui.task.TaskKind.PR, context.getString(R.string.state_creating_pr_detail, branchName.text, baseBranch))
             val prErr = withContext(Dispatchers.IO) {
-                RustBridge.createPullRequest(host, token, owner, repo, title, description, branchName, baseBranch, draftPr)
+                RustBridge.createPullRequest(host, token, owner, repo, title, description, branchName.text, baseBranch, draftPr)
             }
             busy = false
             if (prErr == null) {
-                Logger.local("PR 已创建：$branchName → $baseBranch${if (draftPr) "（草稿）" else ""}", "PR一条龙")
+                Logger.local("PR 已创建：${branchName.text} → $baseBranch${if (draftPr) "（草稿）" else ""}", "PR一条龙")
                 com.branchbase.ui.task.TaskStore.success(context, taskId, context.getString(R.string.state_pr_created))
                 PrMemoryStore.save(context, repoKey, template = description)
-                onCreated(context.getString(R.string.state_pr_created_detail, branchName, baseBranch))
+                onCreated(context.getString(R.string.state_pr_created_detail, branchName.text, baseBranch))
             } else {
-                Logger.warn(LogCategory.LOCAL_TASK, "PR一条龙", "创建 PR 失败：$branchName → $baseBranch ← $prErr")
+                Logger.warn(LogCategory.LOCAL_TASK, "PR一条龙", "创建 PR 失败：${branchName.text} → $baseBranch ← $prErr")
                 com.branchbase.ui.task.TaskStore.fail(context, taskId, context.engineErrorOrRaw(prErr))
                 feedback = context.getString(R.string.error_create_pr_failed, context.engineErrorOrRaw(prErr))
             }
@@ -281,14 +302,14 @@ fun PrOnestopScreen(
     fun next() {
         when (step) {
             0 -> {
-                val err = branchNameError(branchName, branches)
+                val err = branchNameError(branchName.text, branches)
                 if (err != null) feedback = err.resolve(context) else { feedback = null; step = 1 }
             }
             1 -> {
                 val block = commitBlockReason(changedFiles, message)
                 if (block != null) { feedback = block.resolve(context); return }
                 // 提交过、内容与提交信息都没变 → 直接进第③步，不重复产生 commit
-                if (committedBranch == branchName && committedSha != null && committedMessage == message.trim()) {
+                if (committedBranch == branchName.text && committedSha != null && committedMessage == message.trim()) {
                     feedback = null
                     step = 2
                     return
@@ -330,10 +351,34 @@ fun PrOnestopScreen(
                                         OutlinedTextField(
                                             value = branchName,
                                             onValueChange = { branchName = it },
-                                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).focusRequester(branchNameFocus),
                                             textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                                            placeholder = { Text(stringResource(R.string.hint_branch_name), fontSize = 12.sp, color = Primer.TextTertiary) },
                                             singleLine = true,
                                         )
+                                        // 只推荐、不预填：输入框空着时才出现。格式是前缀（点了自己补完），组合是完整的名字
+                                        if (branchName.text.isBlank()) {
+                                            Spacer(Modifier.height(10.dp))
+                                            Text(stringResource(R.string.label_branch_name_formats), fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier.padding(top = 6.dp),
+                                            ) {
+                                                suggestions.formats.forEach { BranchNameChip(it) { pickBranchName(it) } }
+                                            }
+                                            if (suggestions.combos.isNotEmpty()) {
+                                                Spacer(Modifier.height(10.dp))
+                                                Text(stringResource(R.string.label_branch_name_combos), fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                    modifier = Modifier.padding(top = 6.dp),
+                                                ) {
+                                                    suggestions.combos.forEach { BranchNameChip(it) { pickBranchName(it) } }
+                                                }
+                                            }
+                                        }
                                         Text(stringResource(R.string.label_based_on), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary, modifier = Modifier.padding(top = 10.dp))
                                         OutlinedTextField(
                                             value = baseBranch,
@@ -402,12 +447,12 @@ fun PrOnestopScreen(
                                             modifier = Modifier.padding(top = 6.dp),
                                         )
                                     }
-                                    if (committedSha != null && committedBranch == branchName) {
+                                    if (committedSha != null && committedBranch == branchName.text) {
                                         FlowNote(
                                             if (committedMessage != message.trim()) {
                                                 stringResource(R.string.note_committed_message_changed, committedSha!!.take(7), committedCount)
                                             } else {
-                                                stringResource(R.string.note_committed_continue, committedSha!!.take(7), committedCount, branchName)
+                                                stringResource(R.string.note_committed_continue, committedSha!!.take(7), committedCount, branchName.text)
                                             },
                                         )
                                     }
@@ -418,7 +463,7 @@ fun PrOnestopScreen(
                                 Column(Modifier.fillMaxWidth()) {
                                     FlowSectionHead(stringResource(R.string.label_target))
                                     FlowFactRow("base", stringResource(R.string.label_target_base, baseBranch), mono = true)
-                                    FlowFactRow("head", stringResource(R.string.label_target_head, branchName), mono = true)
+                                    FlowFactRow("head", stringResource(R.string.label_target_head, branchName.text), mono = true)
                                     FlowSectionHead(stringResource(R.string.label_this_commit))
                                     FlowFactRow("commit", committedSha?.take(7) ?: stringResource(R.string.state_no_commit_yet), mono = true)
                                     FlowFactRow(stringResource(R.string.label_files), pluralStringResource(R.plurals.label_file_count, committedCount, committedCount))
@@ -456,7 +501,7 @@ fun PrOnestopScreen(
                                         }
                                     }
                                     if (!readyToCreatePr) {
-                                        FlowNote(stringResource(R.string.warning_no_commit_before_pr, branchName), color = Primer.Red500)
+                                        FlowNote(stringResource(R.string.warning_no_commit_before_pr, branchName.text), color = Primer.Red500)
                                     }
                                 }
                             }
@@ -888,6 +933,23 @@ fun PrFlowScreen(
 // ── 仓库页版式件（695 重绘）──────────────────────────────────────────────
 // 这两页原先是「决策页」版式（FactCard 描边卡 + 灰底标题条）。695 起按分支管理页的版式重画：
 // 浮层行卡（cardSurface）+ 行首 TintChip + 名称后的 TintTag + 区块头；决策按钮仍固定在底部。
+
+/** 新分支名的推荐牌：等宽字、灰底圆角，点一下填进输入框。 */
+@Composable
+private fun BranchNameChip(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        fontSize = 11.5.sp,
+        fontFamily = FontFamily.Monospace,
+        color = Primer.TextPrimary,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Primer.Gray150)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+    )
+}
 
 /** 区块头：左标题（可带条数）；与分支管理页的 `BranchSectionHead` 同一版式。 */
 @Composable
@@ -1453,6 +1515,63 @@ internal fun branchNameError(name: String, existing: List<String>): LocalizedTex
     name.contains(' ') -> LocalizedText(R.string.error_branch_name_has_space)
     existing.any { it == name } -> LocalizedText(R.string.error_branch_name_exists, listOf(name))
     else -> null
+}
+
+/**
+ * 新分支名的推荐（696 起不再预填 `patch-1`）：**格式**是前缀，点了自己补完；**组合**是完整的名字。
+ *
+ * 组合都不与 [existing] 里的分支重名：`fix/<改动文件>` 取 [changedFiles] 的第一个文件（清单本身已排序）；
+ * `类型/日期` 撞了往后编（`-2`、`-3`…，最多到 9，还撞就不给这一条）；`patch-N` 取下一个没用过的号。
+ * [today] 由调用方给（`yyyyMMdd`），单测不依赖当天。
+ */
+internal data class BranchNameSuggestions(val formats: List<String>, val combos: List<String>)
+
+private val PATCH_NUMBER = Regex("^patch-(\\d+)$")
+
+/** 分支名短词里要收成 `-` 的字符：字母数字以外的一切。 */
+private val NON_SLUG_CHARS = Regex("[^a-z0-9]+")
+
+internal fun branchNameSuggestions(
+    existing: List<String>,
+    changedFiles: List<String>,
+    today: String,
+): BranchNameSuggestions {
+    val taken = existing.toSet()
+    val formats = listOf("fix/", "feat/", "chore/", "docs/", "refactor/", "hotfix/")
+    val combos = mutableListOf<String>()
+
+    branchSlugOf(changedFiles.firstOrNull())?.let { slug ->
+        if ("fix/$slug" !in taken) combos += "fix/$slug"
+    }
+    for (type in listOf("fix", "feat", "chore")) {
+        var candidate = "$type/$today"
+        var suffix = 2
+        while (candidate in taken && suffix <= 9) {
+            candidate = "$type/$today-$suffix"
+            suffix++
+        }
+        if (candidate !in taken) combos += candidate
+    }
+    var patch = (existing.mapNotNull { PATCH_NUMBER.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }.maxOrNull() ?: 0) + 1
+    while ("patch-$patch" in taken) patch++
+    combos += "patch-$patch"
+
+    return BranchNameSuggestions(formats, combos)
+}
+
+/**
+ * 从改动文件的路径取一个能放进分支名的短词：取最后一段、去掉扩展名、驼峰拆成 `-`、小写，其余非字母数字收成 `-`。
+ * 取不出（如文件名全是中文）就返回 null —— 不硬凑一个 `fix/-` 出来。
+ */
+internal fun branchSlugOf(path: String?): String? {
+    val name = path?.substringAfterLast('/')?.substringBeforeLast('.') ?: return null
+    val kebab = buildString {
+        name.forEachIndexed { i, c ->
+            if (c.isUpperCase() && i > 0 && (name[i - 1].isLowerCase() || name[i - 1].isDigit())) append('-')
+            append(c.lowercaseChar())
+        }
+    }
+    return kebab.replace(NON_SLUG_CHARS, "-").trim('-').take(24).trim('-').takeIf { it.isNotEmpty() }
 }
 
 /**

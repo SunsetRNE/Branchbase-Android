@@ -500,6 +500,8 @@
     <string name="state_pr_created_detail">PR créée · %1$s → %2$s</string>
     <string name="label_general">Général</string>
     <string name="label_new_branch_name">Nom de la nouvelle branche</string>
+    <string name="label_branch_name_formats">Formats suggérés</string>
+    <string name="label_branch_name_combos">Combinaisons suggérées</string>
     <string name="error_create_branch_failed">Échec de la création de la branche : %1$s</string>
     <string name="state_auth_failed_private">Échec de l\'authentification · dépôt privé</string>
     <string name="state_reading_commit_files">Lecture des fichiers à commiter…</string>

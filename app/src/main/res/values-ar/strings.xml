@@ -500,6 +500,8 @@
     <string name="state_pr_created_detail">تم إنشاء PR · %1$s → %2$s</string>
     <string name="label_general">عام</string>
     <string name="label_new_branch_name">اسم الفرع الجديد</string>
+    <string name="label_branch_name_formats">تنسيقات مقترحة</string>
+    <string name="label_branch_name_combos">تركيبات مقترحة</string>
     <string name="error_create_branch_failed">فشل إنشاء الفرع: %1$s</string>
     <string name="state_auth_failed_private">فشل المصادقة · مستودع خاص</string>
     <string name="state_reading_commit_files">جارٍ قراءة محتوى الملفات المراد إيداعها…</string>

@@ -2,6 +2,7 @@ package com.branchbase.ui.decision
 
 import com.branchbase.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -199,5 +200,37 @@ class CollabDecisionRulesTest {
         assertNull(parseRepoStats("不是 JSON"))
         assertNull(parseRepoStats(""))
         assertNull(parseRepoStats(null))
+    }
+
+    // ───────────────────── branchNameSuggestions（不预填，只推荐） ─────────────────────
+
+    @Test
+    fun 推荐组合_不与现有分支重名() {
+        val existing = listOf("main", "patch-1", "patch-3", "fix/20261219")
+        val s = branchNameSuggestions(existing, listOf("app/src/main/java/RepositoryScreen.kt", "README.md"), "20261219")
+        assertEquals(listOf("fix/", "feat/", "chore/", "docs/", "refactor/", "hotfix/"), s.formats)
+        // 改动文件的那条排最前；日期撞名往后编；patch-N 取比现有最大的号大一号
+        assertEquals(listOf("fix/repository-screen", "fix/20261219-2", "feat/20261219", "chore/20261219", "patch-4"), s.combos)
+        s.combos.forEach { assertFalse("$it 与现有分支重名", it in existing) }
+    }
+
+    @Test
+    fun 推荐组合_撞满九次就不给那一条() {
+        val taken = listOf("fix/20261219") + (2..9).map { "fix/20261219-$it" }
+        val s = branchNameSuggestions(taken, emptyList(), "20261219")
+        assertFalse("撞满九次仍重名，这一条不给", s.combos.any { it.startsWith("fix/") })
+        // 没有草稿就没有「改动文件」那条；没有任何 patch-N 时从 1 开始
+        assertEquals(listOf("feat/20261219", "chore/20261219", "patch-1"), s.combos)
+    }
+
+    @Test
+    fun 文件名取短词_取不出就不给() {
+        assertEquals("repository-screen", branchSlugOf("app/src/main/java/com/branchbase/ui/RepositoryScreen.kt"))
+        assertEquals("readme", branchSlugOf("README.md"))
+        assertEquals("v2-parser", branchSlugOf("src/v2Parser.kt"))
+        assertEquals("app-src", branchSlugOf("app_src.kt"))
+        assertNull(branchSlugOf("文档/说明.md"))
+        assertNull(branchSlugOf(null))
+        assertNull(branchSlugOf(""))
     }
 }
