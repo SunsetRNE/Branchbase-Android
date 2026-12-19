@@ -2423,4 +2423,14 @@
     <string name="frame_rate_90">90 Гц</string>
     <string name="frame_rate_60">60 Гц</string>
     <string name="frame_rate_unsupported">Экран не поддерживает</string>
+    <!-- 应用不在前台时怎么拉起安装器（规格 docs/specs/update-feed-design.md §6.3，2026-12-19 用户裁决） -->
+    <string name="label_install_background_direct">Запускать установщик сразу, когда приложение не на переднем плане</string>
+    <string name="note_install_background_direct">Открывает установщик сразу после загрузки; если выключено, приходит уведомление и запуск происходит по нажатию «Установить»</string>
+    <string name="note_full_screen_intent_missing">Полноэкранные уведомления не разрешены, поэтому установщик не запустится сам</string>
+    <string name="update_ready_title">Пакет обновления готов</string>
+    <string name="update_ready_body_button">Новая версия загружена и проверена. Нажмите «Установить», чтобы продолжить</string>
+    <string name="update_ready_body_auth">Новая версия загружена и проверена. Сначала разрешите «Установку неизвестных приложений»</string>
+    <string name="update_ready_body_direct">Новая версия загружена и проверена. Запускается установщик</string>
+    <string name="update_installed_body">Новая версия установлена</string>
+    <string name="update_verify_failed_title">Ошибка проверки пакета обновления</string>
 </resources>

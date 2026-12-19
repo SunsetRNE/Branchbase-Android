@@ -2550,4 +2550,14 @@
     <string name="frame_rate_90">90Hz</string>
     <string name="frame_rate_60">60Hz</string>
     <string name="frame_rate_unsupported">屏幕不支持</string>
+    <!-- 应用不在前台时怎么拉起安装器（规格 docs/specs/update-feed-design.md §6.3，2026-12-19 用户裁决） -->
+    <string name="label_install_background_direct">应用不在前台时直接拉起安装器</string>
+    <string name="note_install_background_direct">下载完成时直接弹出安装界面；关闭时发通知，点「安装」再拉起</string>
+    <string name="note_full_screen_intent_missing">未授予「全屏通知」，开启后不会直接拉起</string>
+    <string name="update_ready_title">更新包已就绪</string>
+    <string name="update_ready_body_button">新版本已下载并校验通过，点「安装」继续</string>
+    <string name="update_ready_body_auth">新版本已下载并校验通过，需要先允许「安装未知应用」</string>
+    <string name="update_ready_body_direct">新版本已下载并校验通过，正在拉起安装器</string>
+    <string name="update_installed_body">新版本已安装</string>
+    <string name="update_verify_failed_title">更新包校验失败</string>
 </resources>

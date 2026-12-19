@@ -2475,4 +2475,14 @@
     <string name="frame_rate_90">90 هرتز</string>
     <string name="frame_rate_60">60 هرتز</string>
     <string name="frame_rate_unsupported">الشاشة لا تدعم ذلك</string>
+    <!-- 应用不在前台时怎么拉起安装器（规格 docs/specs/update-feed-design.md §6.3，2026-12-19 用户裁决） -->
+    <string name="label_install_background_direct">تشغيل المثبّت مباشرة عندما لا يكون التطبيق في المقدمة</string>
+    <string name="note_install_background_direct">يفتح المثبّت فور انتهاء التنزيل؛ وعند الإيقاف يظهر إشعار ويُفتح المثبّت عند النقر على «تثبيت»</string>
+    <string name="note_full_screen_intent_missing">لم يُسمح بالإشعارات بملء الشاشة، لذا لن يُفتح المثبّت مباشرة</string>
+    <string name="update_ready_title">حزمة التحديث جاهزة</string>
+    <string name="update_ready_body_button">تم تنزيل الإصدار الجديد والتحقق منه. انقر على «تثبيت» للمتابعة</string>
+    <string name="update_ready_body_auth">تم تنزيل الإصدار الجديد والتحقق منه. اسمح أولًا بـ «تثبيت التطبيقات غير المعروفة»</string>
+    <string name="update_ready_body_direct">تم تنزيل الإصدار الجديد والتحقق منه. جارٍ فتح المثبّت</string>
+    <string name="update_installed_body">تم تثبيت الإصدار الجديد</string>
+    <string name="update_verify_failed_title">فشل التحقق من حزمة التحديث</string>
 </resources>

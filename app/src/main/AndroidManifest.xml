@@ -6,6 +6,13 @@
     <!-- 预加载策略需要判断当前网络是否计费（普通权限，无运行时弹窗） -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!--
+        「应用不在前台时直接拉起安装器」用的全屏意图（2026-12-19 用户裁决，规格 docs/specs/update-feed-design.md §6.3）。
+
+        Android 14（API 34）起非电话 / 闹钟类应用**默认不授予**，要用户在系统设置里给应用开「全屏通知」；
+        没授予时全屏意图只会退化成横幅 —— 所以开关开着但没授权时按「关闭」那套走，并在开关旁给去授权的入口。
+    -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!--
         日志导出到公共下载目录（`Download/Branchbase/`）。
 
         **只在 API ≤ 28 需要这个权限**：29 起写公共目录走 MediaStore（`RELATIVE_PATH`），

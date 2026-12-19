@@ -80,10 +80,15 @@ object UpdateInstallRuntime {
     private val _method = MutableStateFlow(com.branchbase.core.update.InstallMethod.AUTO)
     val method: StateFlow<com.branchbase.core.update.InstallMethod> = _method.asStateFlow()
 
+    /** 「应用不在前台时直接拉起安装器」（2026-12-19 用户裁决，versionCode 707）：没手动调过就是关。 */
+    private val _backgroundDirect = MutableStateFlow(false)
+    val backgroundDirect: StateFlow<Boolean> = _backgroundDirect.asStateFlow()
+
     fun init(context: Context) {
         _auto.value = updateAuto(context)
         _silent.value = SettingsKeys.prefs(context).getBoolean(SettingsKeys.UPDATE_SILENT_INSTALL, false)
         _method.value = updateInstallMethod(context)
+        _backgroundDirect.value = updateInstallBackgroundDirect(context)
     }
 
     fun setAuto(context: Context, choice: com.branchbase.core.update.UpdateAuto) {
@@ -99,6 +104,11 @@ object UpdateInstallRuntime {
     fun setMethod(context: Context, method: com.branchbase.core.update.InstallMethod) {
         setUpdateInstallMethod(context, method)
         _method.value = method
+    }
+
+    fun setBackgroundDirect(context: Context, enabled: Boolean) {
+        setUpdateInstallBackgroundDirect(context, enabled)
+        _backgroundDirect.value = enabled
     }
 }
 
@@ -293,6 +303,15 @@ object SettingsKeys {
      * 手动调过就以用户选的为准，那一档不可用时顺延（规格 `docs/specs/update-feed-design.md` §6.1）。
      */
     const val UPDATE_INSTALL_METHOD = "update_install_method"
+
+    /**
+     * 「应用不在前台时直接拉起安装器」（「安装方式」面板里的开关）；缺键 = 关。
+     *
+     * 关 = 下载完成时发横幅 + 通知栏「安装」按钮，点按钮再拉起；开 = 全屏意图直接拉起
+     * （要用户授予「全屏通知」，没授予时按关的那套走）。2026-12-19 用户裁决，
+     * 规格 `docs/specs/update-feed-design.md` §6.3。
+     */
+    const val UPDATE_INSTALL_BACKGROUND_DIRECT = "update_install_background_direct"
 
     /**
      * root 总开关；缺键 = 关。
@@ -524,6 +543,15 @@ fun updateInstallMethod(context: Context): com.branchbase.core.update.InstallMet
 /** 写入安装方式（枚举落盘存 `name`）。 */
 fun setUpdateInstallMethod(context: Context, method: com.branchbase.core.update.InstallMethod) {
     SettingsKeys.prefs(context).edit().putString(SettingsKeys.UPDATE_INSTALL_METHOD, method.name).apply()
+}
+
+/** 应用不在前台时是否直接拉起安装器；缺键 = 关（发通知，点「安装」再拉起）。 */
+fun updateInstallBackgroundDirect(context: Context): Boolean =
+    SettingsKeys.prefs(context).getBoolean(SettingsKeys.UPDATE_INSTALL_BACKGROUND_DIRECT, false)
+
+/** 写入「后台直接拉起安装器」（调用方紧接着要同步 [UpdateInstallRuntime.setBackgroundDirect]）。 */
+fun setUpdateInstallBackgroundDirect(context: Context, enabled: Boolean) {
+    SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.UPDATE_INSTALL_BACKGROUND_DIRECT, enabled).apply()
 }
 
 /** 写入定时检查间隔。 */

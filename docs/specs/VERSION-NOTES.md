@@ -889,6 +889,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1880 条 0 失败 1 skipped；`:downloader:testDebugUnitTest` 80 条 0 失败；i18n 校验通过。
    未做：真机验收。
 
+62 **「安装方式」面板加「应用不在前台时直接拉起安装器」**（2026-12-19，versionCode 707，用户裁决「在『安装方式』的抽屉上加选项，应用非前台时是否直接拉起安装器，默认关；开启时走全屏意图、关闭时，则横幅通知和通知栏提示安装按钮，点击安装按钮则触发全屏意图拉起安装器（提交+1）」）：
+   `versionCode` 706 → 707。
+   为什么：705 只补了 `NEW_TASK`；应用在后台（下载在后台完成）时系统仍会静默拦下直接拉起，Toast 也没人收。
+   改了什么：
+   - 「安装方式」面板加一个开关，默认关，落盘 `update_install_background_direct`；开关跟着面板的显示条件走（追更开着、自动更新不是关、静默安装开着）。
+   - 新增 `ui/update/UpdateInstallNotifications`：更新包已就绪（横幅 + 「安装」按钮；开关开着且已授予「全屏通知」时另挂全屏意图）、静默安装成功、校验失败三条后台通知。
+     安装按钮用普通 `PendingIntent`（点通知属于用户操作，系统放行）；没有「安装未知应用」授权时按钮与全屏意图都先跳授权页，回来再点一次；通知发不出去只记日志。
+   - 「全屏通知」要用户单独授予（API 34+ 非电话 / 闹钟类应用默认没有）：清单声明 `USE_FULL_SCREEN_INTENT`；没授予时全屏意图只会退化成横幅，所以按「关」那套走，并在开关旁给「去授权」入口（从授权页返回时重读）。
+   - 更新包的「下载完成」通知由 App 接管：`:downloader` 新增 `DownloaderConfig.takeOverFinishedNotification`（壳按任务 id 前缀 `update:` 认），成功时模块不发、校验之后由 App 发；失败通知仍由模块发。
+     `DownloadActions` 新增 `installIntent()`（安装器 Intent 单独拿得出来，模块不替调用方 `startActivity`）。
+   - `UpdateInstall.finish` 按 `UpdateRuntime.foreground` 分流：前台照旧直接拉起，后台改发通知。
+   - 文案 9 个键进 10 份 `strings.xml`（非中英文是机器草稿）。
+   - 钉子：`UpdateWiringTest` 新增三条（后台完成时发通知 / 完成通知由 App 接管 / 抽屉里的开关默认关且未授权给去授权）。
+   验证：`:app:testStandardDebugUnitTest` 1883 条 0 失败 1 skipped；`:downloader:testDebugUnitTest` 80 条 0 失败；i18n 校验通过。
+   未做：真机验收。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -5091,7 +5107,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：706 → 424）
+## 三、`versionCode` 流水（当前：707 → 424）
+
+- **707**：**「安装方式」面板加「应用不在前台时直接拉起安装器」** —— 默认关：横幅 + 通知栏「安装」按钮；开：全屏意图直接拉起（要用户授予「全屏通知」，没授予时按关那套走并给去授权入口）。更新包的完成通知改由 App 在校验通过后发。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 62 条。
 
 - **706**：**切到后台时弹一次下载横幅** —— 有任务在跑、应用从前台切到后台（防抖 1 秒）、且实际没上岛时弹一条横幅并记一行日志；每个任务只弹一次，单任务带进度、多任务报数量，复用「下载完成提醒」渠道。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 61 条。
 - **705**：**授权页从 application context 拉起补上 `NEW_TASK`** —— `installDownloadedApk` 先把 context 拆到 Activity 为止，拆不到才给「安装未知应用」授权页的 Intent 补 `FLAG_ACTIVITY_NEW_TASK`（更新链路传的是 application context，不带就当场抛异常、授权页从没开过）；从 Activity 拉的两条路不变。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 60 条。

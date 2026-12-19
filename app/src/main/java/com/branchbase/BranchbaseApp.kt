@@ -17,6 +17,7 @@ import com.branchbase.core.NetworkWatch
 import com.branchbase.core.RustRuntime
 import com.branchbase.core.SupersededTokens
 import com.branchbase.core.update.BackgroundDownloadNotice
+import com.branchbase.core.update.UpdateInstall
 import com.branchbase.core.update.UpdateRuntime
 import com.branchbase.core.update.UpdateWorker
 import com.branchbase.downloader.AuthProvider
@@ -200,6 +201,9 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
                         DownloadLogLevel.WARN -> Logger.warn(LogCategory.NETWORK, "下载", text)
                     }
                 },
+                // 更新包的「下载完成」通知由 App 接管（2026-12-19 用户裁决，versionCode 707）：
+                // 安装按钮要等包名与签名校验通过才能出现，模块那条通知在服务里发得太早。
+                takeOverFinishedNotification = { task -> task.id.startsWith(UpdateInstall.TASK_PREFIX) },
             ),
         )
         // 通知渠道一开始就建好（建渠道不发通知）：用户在系统设置里立刻就能看到并调它们，

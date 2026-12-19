@@ -43,6 +43,13 @@ data class DownloaderConfig(
      * 是网络慢还是应用慢，日志里无从判断。
      */
     val downloadLog: (DownloadLogLine) -> Unit = {},
+    /**
+     * 这条任务**成功**完成时，模块要不要发「下载完成」通知；返回 true = App 自己发，模块不发。
+     *
+     * 更新包走它：安装按钮要等 App 校验完包名与签名才能出现（2026-12-19 用户裁决，versionCode 707）。
+     * 失败通知不受它管 —— 下载失败的原因只有模块知道。
+     */
+    val takeOverFinishedNotification: (DownloadTask) -> Boolean = { false },
 )
 
 /**

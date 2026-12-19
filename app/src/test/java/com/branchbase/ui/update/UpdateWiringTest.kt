@@ -380,6 +380,73 @@ class UpdateWiringTest {
     }
 
     @Test
+    fun `更新包在后台完成时发通知_前台照旧直接拉起`() {
+        // 2026-12-19（versionCode 707）：应用在后台时直接拉起会被系统静默拦下、Toast 也没人收。
+        val install = source("src/main/java/com/branchbase/core/update/UpdateInstall.kt")
+        val fn = install.substringAfter("private suspend fun finish(").substringBefore("\n    }\n")
+        assertTrue("前台照旧直接拉起", fn.contains("if (UpdateRuntime.foreground) {") && fn.contains("_messages.emit(installDownloadedApk(app, file))"))
+        assertTrue("后台发通知", fn.contains("UpdateInstallNotifications.ready(app, file, direct = updateInstallBackgroundDirect(app))"))
+        assertTrue("校验失败在后台也要有通知", fn.contains("UpdateInstallNotifications.verifyFailed(app)"))
+        assertTrue("静默安装成功在后台也要有通知", fn.contains("UpdateInstallNotifications.installed(app)"))
+        assertTrue("任务 id 前缀是接管完成通知的判据", install.contains("const val TASK_PREFIX = \"update:\""))
+    }
+
+    @Test
+    fun `更新包的完成通知由 App 接管`() {
+        val app = source("src/main/java/com/branchbase/BranchbaseApp.kt")
+        assertTrue(
+            "壳按任务 id 前缀认出更新包",
+            app.contains("takeOverFinishedNotification = { task -> task.id.startsWith(UpdateInstall.TASK_PREFIX) }"),
+        )
+        val notifications = source("../downloader/src/main/java/com/branchbase/downloader/DownloadNotifications.kt")
+        val finished = notifications.substringAfter("fun finished(task: DownloadTask, ok: Boolean)").substringBefore("\n    }\n")
+        assertTrue(
+            "只在成功时让出，失败通知照发",
+            finished.contains("if (ok && DownloaderRuntime.config.takeOverFinishedNotification(task))"),
+        )
+    }
+
+    @Test
+    fun `安装方式抽屉里的后台直接拉起_默认关_未授权给去授权`() {
+        val screen = source(settings)
+        assertTrue(
+            "开关在抽屉里",
+            screen.contains("R.string.label_install_background_direct") &&
+                screen.contains("checked = backgroundDirect,"),
+        )
+        assertTrue(
+            "未授予全屏通知时给去授权入口",
+            screen.contains("if (backgroundDirect && !canFullScreen)") &&
+                screen.contains("R.string.note_full_screen_intent_missing"),
+        )
+        assertTrue("从授权页返回要重读", screen.contains("Lifecycle.Event.ON_RESUME"))
+        val keys = source("src/main/java/com/branchbase/ui/settings/SettingsKeys.kt")
+        assertTrue(
+            "默认关",
+            keys.contains("getBoolean(SettingsKeys.UPDATE_INSTALL_BACKGROUND_DIRECT, false)"),
+        )
+        val notifications = source("src/main/java/com/branchbase/ui/update/UpdateInstallNotifications.kt")
+        assertTrue(
+            "全屏意图只在开关开着且已授权时挂",
+            notifications.contains("val fullScreen = direct && canUseFullScreenIntent(context)") &&
+                notifications.contains("if (fullScreen) builder.setFullScreenIntent(launch, true)"),
+        )
+        assertTrue(
+            "安装按钮用普通 PendingIntent",
+            notifications.contains("PendingIntent.getActivity(\n            context,\n            REQ_READY,"),
+        )
+        assertTrue(
+            "没有安装未知应用授权时按钮先跳授权页",
+            notifications.contains("DownloadActions.unknownSourcesSettingsIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)"),
+        )
+        assertTrue("通知发不出去只记日志", notifications.contains("但通知发不出去"))
+        val manifest = source("src/main/AndroidManifest.xml")
+        assertTrue(manifest.contains("android.permission.USE_FULL_SCREEN_INTENT"))
+        val actions = source("../downloader/src/main/java/com/branchbase/downloader/DownloadActions.kt")
+        assertTrue("安装器 Intent 单独拿得出来", actions.contains("fun installIntent(context: Context, file: File): Intent?"))
+    }
+
+    @Test
     fun `静默安装一行只在自动更新开着时出现_三种状态各有出路`() {
         val screen = source(settings)
         assertTrue(

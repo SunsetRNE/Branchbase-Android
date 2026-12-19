@@ -12,8 +12,10 @@ import com.branchbase.ui.profile.archiveIdentity
 import com.branchbase.ui.profile.channelFingerprint
 import com.branchbase.ui.profile.signatureFingerprint
 import com.branchbase.ui.repository.installDownloadedApk
+import com.branchbase.ui.settings.updateInstallBackgroundDirect
 import com.branchbase.ui.settings.updateInstallMethod
 import com.branchbase.ui.settings.updateSilentInstall
+import com.branchbase.ui.update.UpdateInstallNotifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,8 +48,11 @@ object UpdateInstall {
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
+    /** 任务 id 的前缀：壳靠它认出「这条是更新包」，接管它的完成通知（见 `UpdateInstallNotifications`）。 */
+    const val TASK_PREFIX = "update:"
+
     /** 任务 id：同一个包的同一个版本重复点「立即更新」是幂等的。 */
-    fun taskId(applicationId: String, versionCode: Int): String = "update:$applicationId:$versionCode"
+    fun taskId(applicationId: String, versionCode: Int): String = "$TASK_PREFIX$applicationId:$versionCode"
 
     /** 落盘文件名：取下载地址的最后一段；不是 `.apk` 就用包名与版本码兜底（下载器还会再净化一遍）。 */
     fun fileName(applicationId: String, track: UpdateTrack): String =
@@ -105,7 +110,11 @@ object UpdateInstall {
         if (!ok) {
             file.delete()
             Logger.warn(LogCategory.REMOTE_EXEC, TAG, "安装包校验失败，已删除：$applicationId")
-            _messages.emit(app.getString(R.string.update_install_verify_failed))
+            if (UpdateRuntime.foreground) {
+                _messages.emit(app.getString(R.string.update_install_verify_failed))
+            } else {
+                UpdateInstallNotifications.verifyFailed(app)
+            }
             return
         }
         if (updateSilentInstall(app)) {
@@ -121,7 +130,11 @@ object UpdateInstall {
                 when (method) {
                     InstallMethod.ROOT -> when (val result = RootInstaller.install(file)) {
                         RootInstaller.Result.Installed -> {
-                            _messages.emit(app.getString(R.string.update_install_silent_ok))
+                            if (UpdateRuntime.foreground) {
+                                _messages.emit(app.getString(R.string.update_install_silent_ok))
+                            } else {
+                                UpdateInstallNotifications.installed(app)
+                            }
                             return
                         }
 
@@ -136,7 +149,11 @@ object UpdateInstall {
 
                     InstallMethod.ADB -> when (val result = ShizukuInstaller.install(app, file)) {
                         ShizukuInstaller.Result.Installed -> {
-                            _messages.emit(app.getString(R.string.update_install_silent_ok))
+                            if (UpdateRuntime.foreground) {
+                                _messages.emit(app.getString(R.string.update_install_silent_ok))
+                            } else {
+                                UpdateInstallNotifications.installed(app)
+                            }
                             return
                         }
 
@@ -154,8 +171,14 @@ object UpdateInstall {
                 }
             }
         }
-        // 「安装未知应用」的授权引导全 App 只有一份（发布附件 / 工作流产物也走它）。
-        _messages.emit(installDownloadedApk(app, file))
+        if (UpdateRuntime.foreground) {
+            // 「安装未知应用」的授权引导全 App 只有一份（发布附件 / 工作流产物也走它）。
+            _messages.emit(installDownloadedApk(app, file))
+        } else {
+            // 应用在后台：直接拉起会被系统静默拦下（API 29+），Toast 也没人收 —— 改发通知
+            // （横幅 + 「安装」按钮，或全屏意图；规格 §6.3）。
+            UpdateInstallNotifications.ready(app, file, direct = updateInstallBackgroundDirect(app))
+        }
     }
 
     /**

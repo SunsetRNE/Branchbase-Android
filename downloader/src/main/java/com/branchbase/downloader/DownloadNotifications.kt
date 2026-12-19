@@ -106,6 +106,11 @@ internal class DownloadNotifications(
     /** 完成 / 失败通知。取消不发通知（用户刚刚就是自己取消的）。 */
     fun finished(task: DownloadTask, ok: Boolean) {
         val state = DownloadNotificationState.of(task)
+        // App 接管这条任务的成功通知（更新包：安装按钮要等校验通过）—— 岛上的进度卡片照样收掉
+        if (ok && DownloaderRuntime.config.takeOverFinishedNotification(task)) {
+            DownloadIslandExtensions.finished(context, state, ok)
+            return
+        }
         // 「下载失败：<原因>」整句成资源，不做「中文前缀 + 变量」的拼接 ——
         // 英文语序下那个前缀未必还在前面（与全 App 的抽取纪律一致）
         val text = when {

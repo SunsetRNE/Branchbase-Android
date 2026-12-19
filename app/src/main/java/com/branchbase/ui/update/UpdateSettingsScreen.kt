@@ -37,10 +37,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.branchbase.BuildConfig
 import com.branchbase.R
 import com.branchbase.core.root.RootAccess
@@ -102,6 +105,20 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
     val silent by UpdateInstallRuntime.silent.collectAsState()
     // 「安装方式」卡片槽（settings-design §二十七）：自动档落在当前可用的最高一档，手动档以用户选的为准
     val method by UpdateInstallRuntime.method.collectAsState()
+    // 「应用不在前台时直接拉起安装器」（规格 §6.3，2026-12-19 用户裁决）：默认关
+    val backgroundDirect by UpdateInstallRuntime.backgroundDirect.collectAsState()
+    // 全屏通知有没有授予：从授权页返回（ON_RESUME）时重新读一次，否则用户授权了回来这里还写着「未授予」
+    var canFullScreen by remember { mutableStateOf(UpdateInstallNotifications.canUseFullScreenIntent(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canFullScreen = UpdateInstallNotifications.canUseFullScreenIntent(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val rootEnabled by RootAccess.enabled.collectAsState()
     val rootState by RootAccess.state.collectAsState()
     val shizuku by ShizukuInstaller.state.collectAsState()
@@ -321,6 +338,14 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
         InstallMethodSheet(
             selected = method,
             effectiveLabel = effectiveLabel,
+            backgroundDirect = backgroundDirect,
+            canFullScreen = canFullScreen,
+            onBackgroundDirect = { UpdateInstallRuntime.setBackgroundDirect(context, it) },
+            onGrantFullScreen = {
+                UpdateInstallNotifications.fullScreenIntentSettings(context)?.let { intent ->
+                    runCatching { context.startActivity(intent) }
+                }
+            },
             onSelect = {
                 UpdateInstallRuntime.setMethod(context, it)
                 showMethods = false
@@ -330,12 +355,16 @@ fun UpdateSettingsScreen(onBack: () -> Unit) {
     }
 }
 
-/** 「安装方式」面板：四档单选（规格 §5.4 的「4–7 档走底部面板」，与间隔 / 通道同一套）。 */
+/** 「安装方式」面板：四档单选 + 「应用不在前台时直接拉起安装器」（规格 §5.4 / §6.3；与间隔 / 通道同一套底部面板）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InstallMethodSheet(
     selected: InstallMethod,
     effectiveLabel: String,
+    backgroundDirect: Boolean,
+    canFullScreen: Boolean,
+    onBackgroundDirect: (Boolean) -> Unit,
+    onGrantFullScreen: () -> Unit,
     onSelect: (InstallMethod) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -359,6 +388,23 @@ private fun InstallMethodSheet(
                     desc = stringResource(method.noteRes),
                     selected = selected == method,
                     onClick = { onSelect(method) },
+                )
+            }
+            // 2026-12-19（§6.3）：应用不在前台时怎么拉起安装器。默认关 —— 横幅 + 「安装」按钮。
+            SwitchRow(
+                name = stringResource(R.string.label_install_background_direct),
+                sub = stringResource(R.string.note_install_background_direct),
+                checked = backgroundDirect,
+                onCheckedChange = onBackgroundDirect,
+            )
+            if (backgroundDirect && !canFullScreen) {
+                // 开关开着但没授予「全屏通知」：全屏意图只会退化成横幅，等于没开 —— 如实说，并给去授权的入口
+                ActionRow(
+                    icon = BranchbaseIcons.Filled.Notifications,
+                    name = stringResource(R.string.note_full_screen_intent_missing),
+                    hint = stringResource(R.string.action_grant),
+                    onClick = onGrantFullScreen,
+                    divider = false,
                 )
             }
         }

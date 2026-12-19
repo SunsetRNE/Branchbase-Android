@@ -2397,4 +2397,14 @@
     <string name="frame_rate_90">90 Hz</string>
     <string name="frame_rate_60">60 Hz</string>
     <string name="frame_rate_unsupported">Non pris en charge par l\'écran</string>
+    <!-- 应用不在前台时怎么拉起安装器（规格 docs/specs/update-feed-design.md §6.3，2026-12-19 用户裁决） -->
+    <string name="label_install_background_direct">Lancer directement le programme d\'installation quand l\'application n\'est pas au premier plan</string>
+    <string name="note_install_background_direct">Ouvre le programme d\'installation dès la fin du téléchargement ; désactivé, une notification s\'affiche et il suffit de toucher « Installer »</string>
+    <string name="note_full_screen_intent_missing">Les notifications en plein écran ne sont pas autorisées : le programme d\'installation ne se lancera pas directement</string>
+    <string name="update_ready_title">Le paquet de mise à jour est prêt</string>
+    <string name="update_ready_body_button">La nouvelle version est téléchargée et vérifiée. Touchez « Installer » pour continuer</string>
+    <string name="update_ready_body_auth">La nouvelle version est téléchargée et vérifiée. Autorisez d\'abord « Installer des applications inconnues »</string>
+    <string name="update_ready_body_direct">La nouvelle version est téléchargée et vérifiée. Ouverture du programme d\'installation</string>
+    <string name="update_installed_body">La nouvelle version a été installée</string>
+    <string name="update_verify_failed_title">Échec de la vérification du paquet de mise à jour</string>
 </resources>

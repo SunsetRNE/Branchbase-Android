@@ -98,18 +98,29 @@ object DownloadActions {
     fun installApk(context: Context, file: File): String? {
         if (!file.exists()) return "安装包不存在，请重新下载"
         if (!canInstallPackages(context)) return "需要先允许「安装未知应用」"
-        val uri = runCatching { fileUri(context, file) }
+        val view = runCatching { viewIntent(context, file) }
             .getOrElse { return "无法读取安装包（${it.javaClass.simpleName}），请重新下载" }
-        val view = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, APK_MIME)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         if (startQuietly(context, view)) return null
         val legacy = Intent(Intent.ACTION_INSTALL_PACKAGE)
-            .setData(uri)
+            .setData(view.data)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         if (startQuietly(context, legacy)) return null
         return "没有可用的安装器，请到文件管理器里手动安装"
     }
+
+    /**
+     * 系统安装器的 Intent（`content://` + 读权限 + `NEW_TASK`）；文件不存在或读不到时 `null`。
+     *
+     * 与 [installApk] 同一条路，只是不替调用方 `startActivity` —— 更新包在后台完成时，
+     * App 要把它包进通知的 `PendingIntent`（2026-12-19 用户裁决，versionCode 707）。
+     */
+    fun installIntent(context: Context, file: File): Intent? =
+        if (!file.exists()) null else runCatching { viewIntent(context, file) }.getOrNull()
+
+    private fun viewIntent(context: Context, file: File): Intent =
+        Intent(Intent.ACTION_VIEW)
+            .setDataAndType(fileUri(context, file), APK_MIME)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /** 打开文件所在目录（尽力而为，见类注释第 3 条）。 */
     fun revealInFileManager(context: Context): Boolean {

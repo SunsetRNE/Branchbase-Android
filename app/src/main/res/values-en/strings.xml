@@ -2504,4 +2504,14 @@
     <string name="frame_rate_90">90 Hz</string>
     <string name="frame_rate_60">60 Hz</string>
     <string name="frame_rate_unsupported">Not supported by the display</string>
+    <!-- 应用不在前台时怎么拉起安装器（规格 docs/specs/update-feed-design.md §6.3，2026-12-19 用户裁决） -->
+    <string name="label_install_background_direct">Launch the installer directly when the app is not in the foreground</string>
+    <string name="note_install_background_direct">Opens the installer as soon as the download finishes; when off, a notification is shown and tapping “Install” launches it</string>
+    <string name="note_full_screen_intent_missing">Full-screen notifications are not allowed, so the installer will not launch directly</string>
+    <string name="update_ready_title">Update package is ready</string>
+    <string name="update_ready_body_button">The new version is downloaded and verified. Tap “Install” to continue</string>
+    <string name="update_ready_body_auth">The new version is downloaded and verified. Allow “Install unknown apps” first</string>
+    <string name="update_ready_body_direct">The new version is downloaded and verified. Launching the installer</string>
+    <string name="update_installed_body">The new version has been installed</string>
+    <string name="update_verify_failed_title">Update package verification failed</string>
 </resources>
