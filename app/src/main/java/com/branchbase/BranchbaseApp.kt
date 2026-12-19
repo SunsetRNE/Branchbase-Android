@@ -21,6 +21,7 @@ import com.branchbase.core.update.UpdateWorker
 import com.branchbase.downloader.AuthProvider
 import com.branchbase.messages.MessageShell
 import com.branchbase.downloader.DownloaderConfig
+import com.branchbase.downloader.DownloadLogLevel
 import com.branchbase.downloader.DownloaderRuntime
 import com.branchbase.downloader.VendorIslandExtensions
 import com.branchbase.translate.AppTranslatePrefs
@@ -29,6 +30,7 @@ import com.branchbase.translate.allTranslateBackends
 import com.branchbase.translate.TranslateSecretStore
 import com.branchbase.ui.log.CrashCapture
 import com.branchbase.ui.log.ExitWatch
+import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.LogManager
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.settings.NotificationPrefsRuntime
@@ -181,6 +183,16 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
                 // 四个通知偏好（锁屏 / 横幅 / 上岛 / 静默）由壳注入：模块不依赖 :app 的偏好真源。
                 notificationPolicy = { NotificationPrefsRuntime.policy() },
                 notificationLog = { Logger.local(it, "下载通知") },
+                // 下载行为（入队 / 开始 / 进度 / 完成 / 失败 / 取消 / 跳转 / 响应）由壳落日志，tag「下载」：
+                // 模块不能反过来依赖 :app 的 Logger。任务 id 拼在行首，grep 一个任务用；
+                // 级别只有两档，失败与被拒走 WARN。
+                downloadLog = { line ->
+                    val text = "${line.id} ▸ ${line.message}"
+                    when (line.level) {
+                        DownloadLogLevel.INFO -> Logger.net(text, "下载")
+                        DownloadLogLevel.WARN -> Logger.warn(LogCategory.NETWORK, "下载", text)
+                    }
+                },
             ),
         )
         // 通知渠道一开始就建好（建渠道不发通知）：用户在系统设置里立刻就能看到并调它们，

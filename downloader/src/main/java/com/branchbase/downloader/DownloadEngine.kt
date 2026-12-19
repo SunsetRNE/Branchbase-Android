@@ -45,12 +45,16 @@ internal class HttpDownloadEngine(
         target: File,
         onProgress: (downloaded: Long, total: Long) -> Unit,
         isCanceled: () -> Boolean,
+        /** 行为注记（跳转 / 响应 / 异常），给日志用；只带 host 与异常类名，不带整条 URL 与异常原文。 */
+        onNote: (String) -> Unit = {},
     ): DownloadResult {
         var current = request.url
         var redirects = 0
         while (true) {
             if (isCanceled()) return DownloadResult.Canceled
             var resumeFrom = target.length().takeIf { it > 0L } ?: 0L
+            // 异常落在哪一段：连接（建连 / 拿状态码）还是读取（读正文）—— 两者的排查方向不一样
+            var phase = "连接"
             val conn = open(current, resumeFrom)
             try {
                 val code = conn.responseCode
@@ -63,6 +67,7 @@ internal class HttpDownloadEngine(
                     }
                     redirects++
                     current = URL(URL(current), location).toString()
+                    onNote("跳转 ▸ HTTP $code → ${hostOf(current)}")
                     continue
                 }
                 // 临时文件比远端还新/更完整时 Range 会被拒：断点信息已失效，删掉让用户重试
@@ -76,12 +81,17 @@ internal class HttpDownloadEngine(
                 if (!append) resumeFrom = 0L
                 val declared = conn.contentLengthLong
                 val total = if (declared > 0L) declared + resumeFrom else request.sizeHint
+                onNote(
+                    "响应 ▸ HTTP $code（" + (if (append) "续传自 ${DownloadPaths.formatBytes(resumeFrom)}" else "从头") + "）" +
+                        " · 总量 ${if (total > 0L) DownloadPaths.formatBytes(total) else "未知"}",
+                )
                 target.parentFile?.mkdirs()
                 if (!append) target.delete()
 
                 var written = resumeFrom
                 var lastNotify = 0L
                 val buffer = ByteArray(BUFFER_BYTES)
+                phase = "读取"
                 conn.inputStream.use { input ->
                     FileOutputStream(target, append).use { out ->
                         while (true) {
@@ -103,6 +113,8 @@ internal class HttpDownloadEngine(
                 return DownloadResult.Ok(written)
             } catch (e: Exception) {
                 if (isCanceled()) return DownloadResult.Canceled
+                // 只记类名：异常原文里常带着整条下载地址（可能带签名参数）
+                onNote("异常 ▸ ${phase}阶段 ${e.javaClass.simpleName}")
                 // 网络栈的原始异常（多为英文）不进用户视野，统一翻译成中文结论
                 return DownloadResult.Failed(DownloadErrors.forException(e))
             } finally {

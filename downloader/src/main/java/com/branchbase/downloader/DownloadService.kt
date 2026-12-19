@@ -80,6 +80,7 @@ class DownloadService : Service() {
             val task = if (id != null) DownloadStore.task(id) else null
             if (task == null) {
                 // 同进程入队时理论上不会走到这里；真发生了也必须先满足「5 秒内 startForeground」
+                emitDownloadLog(DownloadLogLine(id ?: "?", DownloadLogLevel.WARN, "入队意图里的任务在任务表中不存在，已收尾"))
                 runCatching { startForegroundCompat(notifications.placeholder()) }
                 stopSelfSafely()
             } else {
@@ -89,6 +90,13 @@ class DownloadService : Service() {
                     startForegroundCompat(notifications.progress(task, 0L, task.request.sizeHint))
                 }
                 if (started.isFailure) {
+                    emitDownloadLog(
+                        DownloadLogLine(
+                            task.id,
+                            DownloadLogLevel.WARN,
+                            "失败 ▸ FOREGROUND_DENIED（前台服务被系统拒绝：后台启动限制 / FGS 权限被关）· 尚未开始下载",
+                        ),
+                    )
                     DownloadStore.update(task.id) {
                         it.copy(
                             status = DownloadStatus.FAILED,
@@ -123,8 +131,16 @@ class DownloadService : Service() {
      */
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     override fun onTimeout(startId: Int, fgsType: Int) {
-        DownloadStore.tasks.value.filter { it.isActive }.forEach { active ->
-            DownloadStore.update(active.id) {
+        val active = DownloadStore.tasks.value.filter { it.isActive }
+        emitDownloadLog(
+            DownloadLogLine(
+                active.firstOrNull()?.id ?: "?",
+                DownloadLogLevel.WARN,
+                "失败 ▸ BACKGROUND_TIMEOUT（前台服务累计超时）· ${active.size} 条在跑的任务落成可重试的失败态",
+            ),
+        )
+        active.forEach { task ->
+            DownloadStore.update(task.id) {
                 it.copy(
                     status = DownloadStatus.FAILED,
                     failure = DownloadFailure(DownloadErrorCode.BACKGROUND_TIMEOUT),
@@ -141,12 +157,23 @@ class DownloadService : Service() {
         if (CancelRegistry.isCanceled(id)) {
             CancelRegistry.clear(id)
             DownloadPaths.partFile(this, id, queued.request.fileName).delete()
+            emitDownloadLog(DownloadLogLine(id, DownloadLogLevel.INFO, "排队期间被取消 ▸ 已清掉半截文件"))
             return
         }
         if (queued.status != DownloadStatus.QUEUED) return
 
         DownloadStore.update(id) { it.copy(status = DownloadStatus.RUNNING, updatedAtMs = System.currentTimeMillis()) }
         val target = DownloadPaths.partFile(this, id, queued.request.fileName)
+        val startedAt = System.currentTimeMillis()
+        val resumeFrom = target.length().takeIf { it > 0L } ?: 0L
+        emitDownloadLog(
+            DownloadLogLine(
+                id,
+                DownloadLogLevel.INFO,
+                "开始 ▸ " + if (resumeFrom > 0L) "续传自 ${DownloadPaths.formatBytes(resumeFrom)}" else "从头下载",
+            ),
+        )
+        var lastDecile = 0
         val result = engine.download(
             request = queued.request,
             target = target,
@@ -160,13 +187,34 @@ class DownloadService : Service() {
                 }
                 val current = DownloadStore.task(id) ?: return@download
                 runCatching { startForegroundCompat(notifications.progress(current, done, total)) }
+                // 每跨过一个 10% 记一行（100% 由「完成」那一行收尾，不再单独记）
+                val decile = progressDecile(done, total)
+                if (decile > lastDecile && decile < 10) {
+                    lastDecile = decile
+                    emitDownloadLog(
+                        DownloadLogLine(id, DownloadLogLevel.INFO, "进度 ${decile * 10}% ▸ ${stats(done, total, resumeFrom, startedAt)}"),
+                    )
+                }
             },
             isCanceled = { CancelRegistry.isCanceled(id) },
+            onNote = { note -> emitDownloadLog(DownloadLogLine(id, DownloadLogLevel.INFO, note)) },
         )
-        finalize(id, target, result)
+        finalize(id, target, result, resumeFrom, startedAt)
     }
 
-    private fun finalize(id: String, part: File, result: DownloadResult) {
+    /** 一行里的「已下 / 总量 · 用时 · 均速」三段（进度、失败、完成三处共用）。 */
+    private fun stats(done: Long, total: Long, resumeFrom: Long, startedAt: Long): String {
+        val elapsed = System.currentTimeMillis() - startedAt
+        val fetched = (done - resumeFrom).coerceAtLeast(0L)
+        return buildString {
+            append(DownloadPaths.formatBytes(done))
+            if (total > 0L) append(" / ").append(DownloadPaths.formatBytes(total))
+            append(" · 用时 ").append(formatDuration(elapsed))
+            append(" · 均速 ").append(formatRate(fetched, elapsed))
+        }
+    }
+
+    private fun finalize(id: String, part: File, result: DownloadResult, resumeFrom: Long, startedAt: Long) {
         val task = DownloadStore.task(id) ?: return
         when (result) {
             is DownloadResult.Ok -> {
@@ -180,6 +228,13 @@ class DownloadService : Service() {
                             updatedAtMs = System.currentTimeMillis(),
                         )
                     }
+                    emitDownloadLog(
+                        DownloadLogLine(
+                            id,
+                            DownloadLogLevel.WARN,
+                            "失败 ▸ CHECKSUM_MISMATCH（sha256 与清单不符，已删包）· ${stats(result.bytes, 0L, resumeFrom, startedAt)}",
+                        ),
+                    )
                     DownloadStore.task(id)?.let { notifications.finished(it, ok = false) }
                     return
                 }
@@ -196,6 +251,18 @@ class DownloadService : Service() {
                         updatedAtMs = System.currentTimeMillis(),
                     )
                 }
+                if (!moved) {
+                    emitDownloadLog(DownloadLogLine(id, DownloadLogLevel.WARN, "改名失败 ▸ 仍是 .part（${part.name}）"))
+                }
+                emitDownloadLog(
+                    DownloadLogLine(
+                        id,
+                        DownloadLogLevel.INFO,
+                        "完成 ▸ ${stats(result.bytes, 0L, resumeFrom, startedAt)}" +
+                            " · sha256 ${if (expected.isNullOrBlank()) "未校验" else "校验通过"}" +
+                            " · 落盘 ${if (getExternalFilesDir(null) != null) "外部私有目录（FUSE）" else "外部存储不可用"}",
+                    ),
+                )
                 DownloadStore.task(id)?.let { notifications.finished(it, ok = true) }
             }
             is DownloadResult.Failed -> {
@@ -206,9 +273,19 @@ class DownloadService : Service() {
                         updatedAtMs = System.currentTimeMillis(),
                     )
                 }
+                emitDownloadLog(
+                    DownloadLogLine(
+                        id,
+                        DownloadLogLevel.WARN,
+                        "失败 ▸ ${result.failure.code}" +
+                            (if (result.failure.args.isEmpty()) "" else "（${result.failure.args.joinToString()}）") +
+                            " · ${stats(task.downloadedBytes, task.totalBytes, resumeFrom, startedAt)}",
+                    ),
+                )
                 DownloadStore.task(id)?.let { notifications.finished(it, ok = false) }
             }
             DownloadResult.Canceled -> {
+                // 「用户取消」那一行在 DownloaderRuntime.cancel 里已经写过，这里不重复
                 CancelRegistry.clear(id)
                 DownloadStore.update(id) {
                     it.copy(status = DownloadStatus.CANCELED, updatedAtMs = System.currentTimeMillis())

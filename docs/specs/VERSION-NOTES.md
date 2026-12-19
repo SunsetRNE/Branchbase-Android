@@ -834,6 +834,20 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1870 条 0 失败 1 skipped。
    未做：真机验收。
 
+58 **新增「下载行为」日志**（2026-12-19，versionCode 703，用户裁决「新增『下载行为』的日志记录」）：
+   `versionCode` 702 → 703。
+   为什么：`:downloader` 原先一条日志都不写 —— 2026-12-19 日志里 38 MB 的更新包下了 11 分钟，是网络慢还是应用慢，无从判断。
+   改了什么：
+   - 模块新增 `DownloadLog.kt`（`DownloadLogLine` / 两档级别 / 进度里程碑 / 时长 / 均速 / 只取 host），`DownloaderConfig` 新增 `downloadLog` 注入点
+     （依赖方向不变：模块不引用 App 的 Logger）。
+   - 逐环节发一行：入队 / 重复入队 / 用户取消 / 重试（`DownloaderRuntime`）；开始（从头还是续传）/ 每 10% 一行进度 / 完成（用时、均速、sha256、落盘位置）/
+     失败（分类码、已下、用时）/ 前台服务被拒 / 累计超时（`DownloadService`）；跳转（只记 host）/ 响应（状态码、总量）/ 异常（连接阶段还是读取阶段、只记类名）（`HttpDownloadEngine`）。
+   - 壳在 `BranchbaseApp` 接到 `Logger`，tag「下载」，任务 id 拼在行首；失败与被拒走 WARN。tag 登记进 `LOG_ANCHORS`（导出包的 `report.md` 会带上这个词）。
+   - 日志里不写整条地址与异常原文（下载地址可能带签名参数）。
+   - 钉子：`:downloader` 新增 `DownloadLogTest`；`:app` 新增 `DownloadLogWiringTest`（壳注入 + 模块每个环节都发 + 不放整条地址）。
+   验证：`:app:testStandardDebugUnitTest` 1873 条 0 失败 1 skipped；`:downloader:testDebugUnitTest` 75 条 0 失败。
+   未做：真机验收。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -5036,8 +5050,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：702 → 424）
+## 三、`versionCode` 流水（当前：703 → 424）
 
+- **703**：**新增「下载行为」日志** —— `:downloader` 逐环节发一行（入队 / 开始 / 每 10% 进度 / 跳转 / 响应 / 完成 / 失败 / 取消 / 重试，带用时与均速），壳接到 `Logger`，tag「下载」；不写整条地址与异常原文。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 58 条。
 - **702**：**系统安装器拉起这一段补全日志** —— `installDownloadedApk` 的三种结局（已交给系统安装器 / 拉起失败 / 没有「安装未知应用」授权）各写一行，tag `[SystemInstaller]`。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 57 条。
 - **701**：**静默安装的包改经管道交给 `pm`** —— `cat '<包>' | pm install -r --user 0 -S <字节数>`，root 与 Shizuku / adb 两档共用同一条命令；FUSE 上的安装包不再重定向成 `pm` 的标准输入（那个 fd 经 binder 交给 system_server 时被内核按 SELinux 拒）。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 56 条。
 - **700**：**Actions 页分段卡上滑时收束成顶栏右上角的蓝色按钮** —— 卡片与蓝色选中块按矩形插值收进顶栏那一行（与返回小卡平齐），按钮显示当前段名、可点切换；收束态切换后保持收束且不留占位，滚回顶部才展开。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 55 条。

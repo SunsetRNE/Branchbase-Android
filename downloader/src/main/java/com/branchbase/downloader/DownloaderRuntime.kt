@@ -35,6 +35,13 @@ data class DownloaderConfig(
     val notificationPolicy: () -> NotificationPolicy = { NotificationPolicy() },
     /** 中文通知诊断，由 App 接入现有日志；不得影响下载。 */
     val notificationLog: (String) -> Unit = {},
+    /**
+     * 下载行为（入队 / 开始 / 进度 / 完成 / 失败 / 取消 / 跳转 / 响应），由 App 接入现有日志；不得影响下载。
+     *
+     * 2026-12-19 用户裁决补上：此前这个模块一条日志都不写 —— 38 MB 的更新包下了 11 分钟，
+     * 是网络慢还是应用慢，日志里无从判断。
+     */
+    val downloadLog: (DownloadLogLine) -> Unit = {},
 )
 
 /**
@@ -117,8 +124,26 @@ object DownloaderRuntime {
     fun enqueue(context: Context, request: DownloadRequest): String {
         CancelRegistry.clear(request.id)
         val existing = DownloadStore.task(request.id)
-        if (existing != null && existing.isActive) return request.id
+        if (existing != null && existing.isActive) {
+            emitDownloadLog(
+                DownloadLogLine(
+                    request.id,
+                    DownloadLogLevel.INFO,
+                    "重复入队忽略 ▸ 已在队列中（${existing.status}，已下 ${DownloadPaths.formatBytes(existing.downloadedBytes)}）",
+                ),
+            )
+            return request.id
+        }
         DownloadStore.put(DownloadTask(id = request.id, request = request, status = DownloadStatus.QUEUED))
+        emitDownloadLog(
+            DownloadLogLine(
+                request.id,
+                DownloadLogLevel.INFO,
+                "入队 ▸ ${DownloadPaths.sanitize(request.fileName)}" +
+                    "（${if (request.sizeHint > 0L) DownloadPaths.formatBytes(request.sizeHint) else "大小未知"}，" +
+                    "sha256 ${if (request.sha256.isNullOrBlank()) "无" else "有"}）host=${hostOf(request.url)}",
+            ),
+        )
         val intent = Intent(context, DownloadService::class.java)
             .setAction(DownloadService.ACTION_ENQUEUE)
             .putExtra(DownloadService.EXTRA_ID, request.id)
@@ -134,12 +159,26 @@ object DownloaderRuntime {
      */
     fun cancel(id: String) {
         CancelRegistry.cancel(id)
+        var canceled: DownloadTask? = null
         DownloadStore.update(id) {
             if (it.isActive) {
+                canceled = it
                 it.copy(status = DownloadStatus.CANCELED, updatedAtMs = System.currentTimeMillis())
             } else {
                 it
             }
+        }
+        // 只在真的从「在跑」落到「已取消」时写一行：已结束的任务再点取消什么都不改
+        canceled?.let { task ->
+            emitDownloadLog(
+                DownloadLogLine(
+                    id,
+                    DownloadLogLevel.INFO,
+                    "用户取消 ▸ 已下 ${DownloadPaths.formatBytes(task.downloadedBytes)}" +
+                        (if (task.totalBytes > 0L) " / ${DownloadPaths.formatBytes(task.totalBytes)}" else "") +
+                        "（.part 保留，重试走续传）",
+                ),
+            )
         }
     }
 
@@ -147,6 +186,9 @@ object DownloaderRuntime {
     fun retry(context: Context, id: String) {
         val task = DownloadStore.task(id) ?: return
         DownloadStore.remove(id)
+        emitDownloadLog(
+            DownloadLogLine(id, DownloadLogLevel.INFO, "重试 ▸ ${DownloadPaths.sanitize(task.request.fileName)}（.part 还在就续传）"),
+        )
         enqueue(context, task.request)
     }
 

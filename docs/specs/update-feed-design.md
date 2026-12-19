@@ -340,6 +340,10 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 ## 6. 下载、校验与安装
 
 1. **下载**：`:downloader`。`DownloadRequest(id = "update:<包名>:<versionCode>", url, fileName, title, mimeType = "application/vnd.android.package-archive", sizeHint = size, sha256 = sha256)`。引擎已按 `sha256` 校验，不符 = `CHECKSUM_MISMATCH`。落点是 `getExternalFilesDir(null)/downloads`。
+   下载行为逐环节写日志，tag `[下载]`（2026-12-19 用户裁决，versionCode 703）：入队 / 重复入队 / 开始（从头还是续传）/ 每 10% 一行进度（已下、总量、用时、均速）/
+   跳转（只记 host）/ 响应（HTTP 状态码、总量）/ 完成（用时、均速、sha256 有没有校验、落盘位置）/ 失败（分类码、已下、用时）/ 取消 / 重试。
+   模块不能反过来依赖 `:app` 的 Logger，所以由 `DownloaderConfig.downloadLog` 注入；日志里不写整条地址与异常原文（地址可能带签名参数）。
+   原先这个模块一条日志都不写 —— 38 MB 的更新包下了 11 分钟，是网络慢还是应用慢，日志里无从判断（2026-12-19 日志）。
 2. **签名校验**（安装前 App 再查一遍）：`PackageManager.getPackageArchiveInfo(file, GET_SIGNING_CERTIFICATES)` 取指纹：
    - 同包更新：必须等于本机指纹；
    - 跨通道并排安装：必须等于目标通道那把（stable → `RELEASE_FINGERPRINT`，其余 → `BETA_FINGERPRINT`）。

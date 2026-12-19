@@ -234,6 +234,7 @@ internal val LOG_ANCHORS: List<Pair<String, String>> = listOf(
     EXIT_END_TAG to "非事故的进程结束（系统回收 / 用户划掉 / 装包更新）：WARN 或 INFO，不算事故",
     EXIT_RENDER_TAG to "WebView 渲染进程正常回收：与 App 主进程无关，记 INFO（不是 WARN）；渲染进程自己崩溃仍走「异常退出」",
     BACK_LOG_TAG to "返回操作：侧滑返回 · 开始 / 提交 / 取消、返回 · 无手势（返回键）、返回 · 子页退栈、返回 · 关闭个人页（670）",
+    "下载" to "下载行为：入队 / 重复入队 / 开始（从头还是续传）/ 每 10% 进度（已下、总量、用时、均速）/ 跳转 / 响应 / 完成（sha256、落盘位置）/ 失败（分类码）/ 取消 / 重试",
 )
 
 /**
