@@ -149,7 +149,9 @@ class GlassBarWiringTest {
         )
         assertTrue(
             "三步向导是功能面板里那个功能的交互：盖在面板之上（depth 2）",
-            host.contains("showPrFlow -> if (prFlowWizardOpen) RepoRoute.PrFlowWizard else RepoRoute.PrFlow"),
+            host.contains("showPrFlow -> when {") &&
+                host.contains("prFlowWizardOpen -> RepoRoute.PrFlowWizard") &&
+                host.contains("prFlowPage != null -> RepoRoute.PrFlowPage(prFlowPage!!)"),
         )
         assertTrue(
             "两页不再走嵌入形态，也不往宿主冒泡结果",
@@ -165,6 +167,44 @@ class GlassBarWiringTest {
             "三步各包一个 Column",
             3,
             Regex("""Column\(Modifier\.fillMaxWidth\(\)\) \{""").findAll(collab).count(),
+        )
+    }
+
+    // ── ④ PR 行为流程的兜底冗余：七个功能平铺，六个独立入口（697） ───────────────────
+
+    @Test
+    fun `PR 行为流程的每个环节都有独立入口`() {
+        val host = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
+        val pages = source("src/main/java/com/branchbase/ui/decision/PrFlowPages.kt")
+        assertTrue(
+            "面板上七行功能：一条龙 + 六个独立功能",
+            Regex("""(?m)^\s+PrFlowFunctionRow\(""").findAll(pages).count() == 7,
+        )
+        assertTrue(
+            "六个功能各有一页（向导仍是主路径，单独一条路由）",
+            listOf("fun PrDraftsScreen(", "fun PrNewBranchScreen(", "fun PrCommitToBranchScreen(", "fun PrOpenPrScreen(", "fun PrPullsScreen(")
+                .all { pages.contains(it) } &&
+                host.contains("PrFlowFunction.DRAFTS -> PrDraftsScreen(") &&
+                host.contains("PrFlowFunction.NEW_BRANCH -> PrNewBranchScreen(") &&
+                host.contains("PrFlowFunction.COMMIT -> PrCommitToBranchScreen(") &&
+                host.contains("PrFlowFunction.COMPARE -> BranchCompareScreen(") &&
+                host.contains("PrFlowFunction.OPEN_PR -> PrOpenPrScreen(") &&
+                host.contains("PrFlowFunction.PULLS -> PrPullsScreen("),
+        )
+        assertTrue(
+            "独立功能从面板再进一层，返回回到面板",
+            host.contains("data class PrFlowPage(val target: PrFlowFunction) : RepoRoute") &&
+                host.contains("is RepoRoute.PrFlowPage -> prFlowPage = null"),
+        )
+        // 草稿箱点开文件、PR 列表点开 PR 都要盖在 PR 行为流程之上：文件页 / 文件列表 / PR 详情的路由条件
+        // 必须排在 showPrFlow 前面，否则点了没反应（返回时还会直接跳回「更多」）
+        val routeOrder = listOf("filePage != null -> RepoRoute.File", "showCodePage -> RepoRoute.Code", "pullPage != null -> RepoRoute.Pull", "showPrFlow -> when {")
+        val positions = routeOrder.map { host.indexOf(it) }
+        assertTrue("四个路由条件的先后不对：$positions", positions.all { it >= 0 } && positions == positions.sorted())
+        // 向导第②步成功后把分支名交给宿主：分支对比默认拿它当对比分支
+        assertTrue(
+            "向导与宿主之间有 onBranchCommitted 这条线",
+            host.contains("onBranchCommitted = { prFlowLastBranch = it }"),
         )
     }
 

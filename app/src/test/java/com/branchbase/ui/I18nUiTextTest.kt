@@ -231,6 +231,8 @@ class I18nUiTextTest {
             "hint_no_changes", "error_branch_name_empty", "error_branch_name_has_space",
             "error_branch_name_exists", "error_commit_message_required",
             "merge_state_unchecked", "merge_state_merged", "merge_state_unknown",
+            // 「为已有分支开 PR」的准入判据（697）
+            "error_pr_flow_pick_head", "error_pr_title_required", "error_pr_flow_branch_no_commits",
             // 同步 / 回退决策页：选项被拦下的原因与失败文案
             "undo_blocked_initial", "undo_blocked_initial_and_no_ref", "undo_blocked_initial_only",
             "undo_blocked_no_remote_ref", "discard_blocked_no_remote_ref",

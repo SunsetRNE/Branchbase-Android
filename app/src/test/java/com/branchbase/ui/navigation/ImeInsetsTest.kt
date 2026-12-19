@@ -22,7 +22,7 @@ import org.junit.Test
  *
  * ## 输入框文件的三个归属（[@Test] `everyInputFileDeclaresItsImeOwner`）
  *
- * 全仓 23 个含输入框的文件，按「输入框落在哪个窗口」分三类：
+ * 全仓 24 个含输入框的文件，按「输入框落在哪个窗口」分三类：
  * 1. [HOSTED_PAGES]：Activity 组合树里的页面 → 根宿主 `ImeContentHost` 统一 `imePadding()`；
  * 2. [DIALOG_WINDOW_FILES]：自绘对话框窗口（`CardDrawer` / `ModalBottomSheet`）→ 容器自己补；
  * 3. [SYSTEM_DIALOG_FILES]：Material `AlertDialog` 里的输入（窗口 `decorFitsSystemWindows=true`，
@@ -215,7 +215,7 @@ class ImeInsetsTest {
         val TEXT_FIELD = Regex("""(?<!inner)(?:OutlinedTextField|BasicTextField|TextField)\(""")
 
         /**
-         * 22 个含输入框的源文件（相对 `src/main` 的路径）。
+         * 23 个含输入框的源文件（相对 `src/main` 的路径）。
          *
          * M6（versionCode 513）起消息页的 `NotificationPanel.kt` / `NotificationScreen.kt` 搬进了 `:messages`
          * （`../messages/src/main/java/com/branchbase/messages/ui/`）—— 本清单只扫 `:app` 的 `src/main`，
@@ -226,6 +226,7 @@ class ImeInsetsTest {
             "src/main/java/com/branchbase/ui/auth/LoginScreens.kt",
             "src/main/java/com/branchbase/ui/decision/CollabScreens.kt",
             "src/main/java/com/branchbase/ui/decision/CommitPrepScreens.kt",
+            "src/main/java/com/branchbase/ui/decision/PrFlowPages.kt",
             "src/main/java/com/branchbase/ui/decision/SyncDecisionScreens.kt",
             "src/main/java/com/branchbase/ui/log/LogScreen.kt",
             "src/main/java/com/branchbase/ui/profile/LocalRepoUi.kt",
@@ -260,6 +261,7 @@ class ImeInsetsTest {
             "src/main/java/com/branchbase/ui/auth/LoginScreens.kt",
             "src/main/java/com/branchbase/ui/decision/CollabScreens.kt",
             "src/main/java/com/branchbase/ui/decision/CommitPrepScreens.kt",
+            "src/main/java/com/branchbase/ui/decision/PrFlowPages.kt",
             "src/main/java/com/branchbase/ui/decision/SyncDecisionScreens.kt",
             "src/main/java/com/branchbase/ui/log/LogScreen.kt",
             "src/main/java/com/branchbase/ui/profile/LocalRepoUi.kt",

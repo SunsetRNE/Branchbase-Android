@@ -59,7 +59,7 @@
 | P0-3 | `AuthorIdentityScreen` 提交身份 | `CommitPrepScreens.kt:208` | `SubPageScreens.kt:1089` · `RepositoryFileViewer.kt:661` → `commit.author.name/email` 任一为空（`SubPageScreens.kt:995`、`RepositoryFileViewer.kt:390`） |
 | P0-4 | `SensitiveWarningScreen` 敏感信息警告 | `CommitPrepScreens.kt:274` | `RepositoryFileViewer.kt:630` → 提交前扫描 `hits` 非空（`RepositoryFileViewer.kt:216-217`） |
 | P0-5 | `PatInputScreen` 私有仓库 PAT | `CollabScreens.kt:437` | **无调用点**（§9） → 认证失败 + 私有仓库（设计意图，未接线） |
-| P1-1 | `PrOnestopScreen` PR 一条龙 | `CollabScreens.kt:63` | `RepositoryListScreens.kt:963`（`subPage=2`）→ 仓库页 ⋮ → 设置 →「开 PR 一条龙」（`RepositoryListScreens.kt:979`、`RepositoryScreen.kt:786`） |
+| P1-1 | `PrOnestopScreen` PR 行为流程 · 三步向导（功能面板与六个独立功能页在 `PrFlowPages.kt`） | `CollabScreens.kt` | 仓库页「更多」→「PR 行为流程」（`RepositoryMoreContent.kt` → `RepositoryScreen.kt` 的 `RepoRoute.PrFlow` / `PrFlowWizard` / `PrFlowPage`） |
 | P1-2 | `RepoSettingScreen` 仓库设置页群 | `CollabScreens.kt:232` | `RepositoryListScreens.kt:951`（`subPage=1`）→ 仓库页 ⋮ → 设置 →「仓库设置」（`RepositoryListScreens.kt:978`） |
 | P1-3 | `DeleteRepoWarningScreen` 删除本地仓库警告 | `CollabScreens.kt:378` | `SubPageScreens.kt:1052`（`LocalPage.DeleteWarn`）→ `ahead > 0` 时删除（`SubPageScreens.kt:960-961`）· Git 化回退选「删除整个仓库」（`:1044`） |
 | P1-4 | `GitifyRollbackScreen` Git 化回退 | `SyncDecisionScreens.kt:197` | `SubPageScreens.kt:1037`（`LocalPage.Rollback`）→ 本地仓库行「回退 Git 化」（`SubPageScreens.kt:1409`） |
@@ -131,7 +131,7 @@
 已知边界：**扫描失败即放行** —— `scanSensitive` 返回 null 时 `proceedWithScan` 把 hits 当空列表
 直接执行动作（`RepositoryFileViewer.kt:216-217`、`RustBridge.kt:1011-1015`）；`.so` 未重编译时这一页不会出现。
 
-### 4.5 P1-1 PR 一条龙（`CollabScreens.kt:63`）
+### 4.5 P1-1 PR 行为流程（向导在 `CollabScreens.kt`；功能面板与独立功能页在 `PrFlowPages.kt`）
 
 三步向导（`TabSwitcher`）：**① 命名分支 → ② 确认变更文件与提交信息 → ③ 填 PR 标题/描述 + 草稿开关**；
 `step == 2` 时底部按钮换成「创建 PR」/「创建草稿 PR」。**三步都真落盘**（2026-09 补上第②步）。
@@ -151,6 +151,16 @@
 
 **已知边界**：宿主只看得到**保存过草稿**的改动（`pendingDraftPaths()` 扫草稿目录，随页面重新可见重扫）；
 文件页内存里正在编辑、尚未保存的那份不在磁盘上，本页看不到。
+
+**兜底冗余（697）**：向导是主路径；面板上另有六个独立入口，每个环节都有两条路 ——
+草稿箱（`PrDraftsScreen`，清单与向导同一个 `pendingDraftPaths`；远端还没有的新文件按基准分支真查一次状态码，
+查准了才直接进编辑态）、新建分支（`PrNewBranchScreen`，命名与校验同向导第①步）、
+提交到已有分支（`PrCommitToBranchScreen`，目标不含默认分支）、
+分支对比（宿主接 `BranchCompareScreen`，默认对比分支优先取本次会话刚用过的分支）、
+为已有分支开 PR（`PrOpenPrScreen`，开之前用 compare 核验 `ahead_by`，没有独有提交就拦住）、
+PR 列表（`PrPullsScreen` 套 `PullListContent`）。
+独立功能走 `RepoRoute.PrFlowPage`（depth 2）；`showPrFlow` 这条路由条件排在文件页 / 文件列表 / PR 详情之后，
+所以从草稿箱点开文件、从 PR 列表点开 PR 都盖在 PR 行为流程之上，返回落回它。
 
 ### 4.6 P1-2 仓库设置页群（`CollabScreens.kt:232`）
 

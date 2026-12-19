@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -27,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -69,12 +66,9 @@ import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.RustBridge
 import com.branchbase.theme.TintRole
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
-import com.branchbase.ui.navigation.PageResumeEffect
 import com.branchbase.ui.navigation.TabSwitcher
 import com.branchbase.ui.repository.headBranchDeleteTarget
 import com.branchbase.ui.repository.parseFileContent
-import com.branchbase.ui.repository.pendingDraftPaths
-import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.LocalizedText
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
@@ -83,7 +77,6 @@ import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
-import com.branchbase.uikit.icons.CustomIcons
 import com.branchbase.uikit.resolve
 import com.branchbase.theme.Primer
 import java.io.File
@@ -97,8 +90,7 @@ import com.branchbase.core.optNonNullString
 
 // ═══════════════════════════════════════════════════════════════════
 // 协作与仓库管理域决策页（规格见 docs/specs/decision-pages-design.md §4）
-//   · PrFlowScreen           P1-1 PR 行为流程（功能面板）
-//   · PrOnestopScreen        P1-1 PR 行为流程 · 三步向导
+//   · PrOnestopScreen        P1-1 PR 行为流程 · 三步向导（功能面板与六个独立功能页见 PrFlowPages.kt）
 //   · RepoSettingScreen      P1-2 仓库设置页
 //   · DeleteRepoWarningScreen P1-3 删除本地仓库升级警告
 //   · PatInputScreen         P0-5 私有仓库 PAT 输入
@@ -133,6 +125,8 @@ fun PrOnestopScreen(
     branches: List<String> = emptyList(),
     onBack: () -> Unit,
     onCreated: (message: String?) -> Unit,
+    /** 第②步提交成功后调用，参数是分支名：宿主据此记住「刚用过哪条分支」（分支对比默认拿它当对比分支）。 */
+    onBranchCommitted: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val host = remember(sessionJson) { runCatching { org.json.JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com") }
@@ -262,6 +256,7 @@ fun PrOnestopScreen(
             committedMessage = msg
             committedSha = sha
             committedCount = files.size
+            onBranchCommitted(branch)
             com.branchbase.ui.task.TaskStore.success(context, taskId, context.getString(R.string.state_committed_files, files.size, sha.take(7)))
             // 「提交信息将作为 PR 默认标题」：只在用户没亲手改过标题时兑现
             title = prTitleAfterCommit(title, titleEdited, msg)
@@ -347,38 +342,13 @@ fun PrOnestopScreen(
                                     FlowNote(stringResource(R.string.pr_flow_intro, baseBranch, baseBranch))
                                     FlowSectionHead(stringResource(R.string.label_branch_naming))
                                     FlowFormCard {
-                                        Text(stringResource(R.string.label_new_branch_name), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
-                                        OutlinedTextField(
+                                        BranchNameField(
                                             value = branchName,
                                             onValueChange = { branchName = it },
-                                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).focusRequester(branchNameFocus),
-                                            textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
-                                            placeholder = { Text(stringResource(R.string.hint_branch_name), fontSize = 12.sp, color = Primer.TextTertiary) },
-                                            singleLine = true,
+                                            focusRequester = branchNameFocus,
+                                            suggestions = suggestions,
+                                            onPick = { pickBranchName(it) },
                                         )
-                                        // 只推荐、不预填：输入框空着时才出现。格式是前缀（点了自己补完），组合是完整的名字
-                                        if (branchName.text.isBlank()) {
-                                            Spacer(Modifier.height(10.dp))
-                                            Text(stringResource(R.string.label_branch_name_formats), fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                                modifier = Modifier.padding(top = 6.dp),
-                                            ) {
-                                                suggestions.formats.forEach { BranchNameChip(it) { pickBranchName(it) } }
-                                            }
-                                            if (suggestions.combos.isNotEmpty()) {
-                                                Spacer(Modifier.height(10.dp))
-                                                Text(stringResource(R.string.label_branch_name_combos), fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary)
-                                                FlowRow(
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                                    modifier = Modifier.padding(top = 6.dp),
-                                                ) {
-                                                    suggestions.combos.forEach { BranchNameChip(it) { pickBranchName(it) } }
-                                                }
-                                            }
-                                        }
                                         Text(stringResource(R.string.label_based_on), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary, modifier = Modifier.padding(top = 10.dp))
                                         OutlinedTextField(
                                             value = baseBranch,
@@ -847,96 +817,13 @@ fun RepoSettingScreen(
 // PR 行为流程（695）与仓库页版式件
 // ═══════════════════════════════════════════════════════════════════
 
-/**
- * PR 行为流程（695）：一张功能面板。
- *
- * 入口行只报名字与图标；原先挂在入口上的后缀（「新建分支 + 开 PR」· 待提交 N 个文件 / 无待提交草稿）
- * 拆进这一页 —— 每个功能一行，行尾是它的状态标签，点开才进那个功能的交互。
- * 现在只有一个功能；后面要加的在这里加行即可。
- *
- * [onDrafts] 把扫到的待提交草稿交给宿主：三步向导在更深一层，由宿主转给它。
- */
-@Composable
-fun PrFlowScreen(
-    owner: String,
-    repo: String,
-    baseBranch: String,
-    onBack: () -> Unit,
-    onOpenWizard: () -> Unit,
-    onDrafts: (List<String>) -> Unit,
-    /** 向导带回来的结果（如「PR 已创建 · x → y」）；显示在面板顶部。 */
-    feedback: String? = null,
-) {
-    val context = LocalContext.current
-    var drafts by remember(owner, repo) { mutableStateOf<List<String>>(emptyList()) }
-    // 重新可见时重扫（文件页存完草稿回到这里要看到新清单）。初值不在组合期算：那是主线程上的一次目录遍历
-    PageResumeEffect(owner, repo) {
-        val list = pendingDraftPaths(context, owner, repo)
-        drafts = list
-        onDrafts(list)
-    }
-
-    Box(
-        Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
-            .statusBarsPadding().navigationBarsPadding(),
-    ) {
-        PageHeaderScaffold(
-            title = stringResource(R.string.nav_pr_flow),
-            onBack = onBack,
-            backLabel = stringResource(R.string.action_back),
-            subtitle = "$owner/$repo",
-        ) { pv ->
-            BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
-                feedback?.let { msg ->
-                    item {
-                        Text(msg, fontSize = 12.sp, color = Primer.Green500, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                    }
-                }
-                item { FlowSectionHead(stringResource(R.string.label_pr_flow_functions)) }
-                item {
-                    FloatingCardButton(
-                        onClick = onOpenWizard,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).heightIn(min = 48.dp),
-                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
-                    ) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            TintChip(CustomIcons.PrFlow, TintRole.DONE)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(stringResource(R.string.label_pr_flow_function), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary)
-                                    Spacer(Modifier.width(5.dp))
-                                    if (drafts.isEmpty()) {
-                                        TintTag(stringResource(R.string.label_pr_flow_no_drafts), TintRole.NEUTRAL_SUBTLE)
-                                    } else {
-                                        TintTag(stringResource(R.string.label_pr_flow_with_drafts, drafts.size), TintRole.ACCENT)
-                                    }
-                                }
-                                Spacer(Modifier.height(1.dp))
-                                Text(
-                                    stringResource(R.string.pr_flow_intro, baseBranch, baseBranch),
-                                    fontSize = 10.5.sp,
-                                    color = Primer.TextTertiary,
-                                    lineHeight = 15.sp,
-                                )
-                            }
-                            Icon(BranchbaseIcons.Filled.ChevronRight, null, tint = Primer.TextTertiary, modifier = Modifier.size(14.dp))
-                        }
-                    }
-                }
-                item { Spacer(Modifier.height(24.dp)) }
-            }
-        }
-    }
-}
-
 // ── 仓库页版式件（695 重绘）──────────────────────────────────────────────
 // 这两页原先是「决策页」版式（FactCard 描边卡 + 灰底标题条）。695 起按分支管理页的版式重画：
 // 浮层行卡（cardSurface）+ 行首 TintChip + 名称后的 TintTag + 区块头；决策按钮仍固定在底部。
 
 /** 新分支名的推荐牌：等宽字、灰底圆角，点一下填进输入框。 */
 @Composable
-private fun BranchNameChip(text: String, onClick: () -> Unit) {
+internal fun BranchNameChip(text: String, onClick: () -> Unit) {
     Text(
         text,
         fontSize = 11.5.sp,
@@ -953,7 +840,7 @@ private fun BranchNameChip(text: String, onClick: () -> Unit) {
 
 /** 区块头：左标题（可带条数）；与分支管理页的 `BranchSectionHead` 同一版式。 */
 @Composable
-private fun FlowSectionHead(title: String, count: Int? = null) {
+internal fun FlowSectionHead(title: String, count: Int? = null) {
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -972,7 +859,7 @@ private fun FlowSectionHead(title: String, count: Int? = null) {
 
 /** 一条 38dp 浮层行卡：行首 [TintChip] + 内容 + 行尾动作；与分支管理页的行卡同版式。 */
 @Composable
-private fun FlowRowCard(
+internal fun FlowRowCard(
     icon: ImageVector,
     role: TintRole,
     onClick: (() -> Unit)? = null,
@@ -999,7 +886,7 @@ private fun FlowRowCard(
 
 /** 键值行卡：左标签 + 右值（等宽可选）。右值最多两行，再长省略。 */
 @Composable
-private fun FlowFactRow(label: String, value: String, mono: Boolean = false) {
+internal fun FlowFactRow(label: String, value: String, mono: Boolean = false) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -1025,7 +912,7 @@ private fun FlowFactRow(label: String, value: String, mono: Boolean = false) {
 
 /** 表单卡：输入框这类需要一整块面的字段容器。 */
 @Composable
-private fun FlowFormCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun FlowFormCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -1038,7 +925,7 @@ private fun FlowFormCard(content: @Composable ColumnScope.() -> Unit) {
 
 /** 说明文字：区块头 / 行卡之间的灰字（警告用红）。 */
 @Composable
-private fun FlowNote(text: String, color: Color = Primer.TextTertiary) {
+internal fun FlowNote(text: String, color: Color = Primer.TextTertiary) {
     Text(
         text,
         fontSize = 11.sp,
@@ -1050,7 +937,7 @@ private fun FlowNote(text: String, color: Color = Primer.TextTertiary) {
 
 /** 底部决策按钮区：贴底、不随内容滚。 */
 @Composable
-private fun FlowBottomBar(content: @Composable RowScope.() -> Unit) {
+internal fun FlowBottomBar(content: @Composable RowScope.() -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -1729,7 +1616,7 @@ internal fun parseRepoStats(json: String?): RepoStats? {
  * 没有草稿的路径取它在 [ref]（base 分支）上的当前内容，于是「改已有文件」两条路都行，
  * 「新建文件」只能来自草稿。任一文件读不到 → 整体 [ContentResolution.Missing]，绝不静默少提交。
  */
-private suspend fun resolveCommitFiles(
+internal suspend fun resolveCommitFiles(
     context: Context,
     host: String,
     token: String,

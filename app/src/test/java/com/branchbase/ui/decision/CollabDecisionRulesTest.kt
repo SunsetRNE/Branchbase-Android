@@ -233,4 +233,57 @@ class CollabDecisionRulesTest {
         assertNull(branchSlugOf(null))
         assertNull(branchSlugOf(""))
     }
+
+    // ───────────────────── 兜底冗余（697）：独立功能页的判据） ─────────────────────
+
+    @Test
+    fun 分支对比默认对比分支_优先刚用过的那条() {
+        val branches = listOf("main", "fix/a", "fix/b")
+        assertEquals("fix/b", prFlowCompareHead(branches, "main", "fix/b"))
+        // 刚用过的那条不在清单里（清单还没刷新 / 已删）：退回清单里第一条别的分支
+        assertEquals("fix/a", prFlowCompareHead(branches, "main", "fix/gone"))
+        // 刚用过的是基准分支自己：同样退回
+        assertEquals("fix/a", prFlowCompareHead(branches, "main", "main"))
+        // 没有别的分支可比：null（面板据此把这一行置灰）
+        assertNull(prFlowCompareHead(listOf("main"), "main", null))
+        assertNull(prFlowCompareHead(emptyList(), "main", "fix/a"))
+    }
+
+    @Test
+    fun 已有分支的候选_不含基准分支且补上刚建的() {
+        assertEquals(
+            listOf("fix/a", "fix/b", "fix/new"),
+            prFlowBranchCandidates(listOf("main", "fix/a", "fix/b"), "main", "fix/new"),
+        )
+        // 刚建的那条已经在清单里：不重复
+        assertEquals(listOf("fix/a"), prFlowBranchCandidates(listOf("main", "fix/a"), "main", "fix/a"))
+        assertEquals(emptyList<String>(), prFlowBranchCandidates(listOf("main"), "main", null))
+    }
+
+    @Test
+    fun 为已有分支开PR的准入() {
+        assertEquals(R.string.error_pr_flow_pick_head, openPrBlockReason(null, "标题", 3, "main")?.res)
+        assertEquals(R.string.error_pr_title_required, openPrBlockReason("fix/a", "  ", 3, "main")?.res)
+        // 没有独有提交：拦住，不开空 PR（与向导第②步空清单同一个假象）
+        val empty = openPrBlockReason("fix/a", "标题", 0, "main")
+        assertEquals(R.string.error_pr_flow_branch_no_commits, empty?.res)
+        assertEquals(listOf("fix/a", "main"), empty?.args)
+        // 核验失败（ahead 未知）不拦：远端自己会判，界面如实写「没读到差异」
+        assertNull(openPrBlockReason("fix/a", "标题", null, "main"))
+        assertNull(openPrBlockReason("fix/a", "标题", 2, "main"))
+    }
+
+    @Test
+    fun 草稿大小与长分支名() {
+        assertEquals("0 B", formatDraftSize(0))
+        assertEquals("1023 B", formatDraftSize(1023))
+        assertEquals("1.0 KB", formatDraftSize(1024))
+        assertEquals("1.5 KB", formatDraftSize(1536))
+        assertEquals("1.0 MB", formatDraftSize(1024L * 1024L))
+        assertEquals("main", shortBranchName("main"))
+        assertEquals("feature/login", shortBranchName("feature/login"))
+        val short = shortBranchName("feature/very-long-branch-name-here")
+        assertEquals(18, short.length)
+        assertTrue(short.endsWith("…"))
+    }
 }

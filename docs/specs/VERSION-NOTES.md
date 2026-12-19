@@ -760,6 +760,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1861 条 0 失败 1 skipped；`:ui-kit:testDebugUnitTest` 123 条 0 失败；`tools/i18n/check-i18n.py --min-coverage 100` 通过。
    未做：真机验收。
 
+52 **「PR 行为流程」页拆成七个功能平铺，每个环节都有独立入口（兜底冗余）**（2026-12-19，versionCode 697，用户裁决「增加『兜底冗余性』设计，把我框起来的那个功能拆成不同的功能平铺在这个页面，例如『草稿箱快捷入口』『分支对比』『PR 列表』等功能（需要补全设计）」）：
+   `versionCode` 696 → 697。
+   为什么：这一页原先只有「新建分支 + 开 PR」一个功能，三步捆在一起。任一步失败或用户中途退出，剩下的事就没有别的入口 —— 最典型的是第②步已把分支和提交落到远端、第③步开 PR 失败后退出向导：分支在、提交在、PR 不在，而向导第①步又因「分支已存在」拒绝重走。
+   改了什么：
+   - 面板（`PrFlowScreen`，搬进新文件 `PrFlowPages.kt`）从一行变七行，按流程顺序平铺：新建分支 + 开 PR（主路径）/ 草稿箱 / 新建分支 / 提交到已有分支 / 分支对比 / 为已有分支开 PR / PR 列表；行尾标签只写拿得到的事实（草稿数、默认对比的那一对分支），没有别的分支可比时「分支对比」那一行置灰。
+   - 四个新页：草稿箱（`PrDraftsScreen`，清单与向导同一个 `pendingDraftPaths`；远端还没有的新文件按基准分支真查一次状态码，查准了才直接进编辑态）、新建分支（`PrNewBranchScreen`，命名与校验同向导第①步）、提交到已有分支（`PrCommitToBranchScreen`，目标不含默认分支）、为已有分支开 PR（`PrOpenPrScreen`，开之前用 compare 核验 `ahead_by`，没有独有提交就拦住）。
+   - 两个现成页面接进来：分支对比（`BranchCompareScreen`，默认对比分支优先取本次会话刚用过的分支）、PR 列表（`PrPullsScreen` 套 `PullListContent`）。
+   - 仓库页：新路由 `RepoRoute.PrFlowPage`（depth 2）；`showPrFlow` 这一条路由条件挪到文件页 / 文件列表 / PR 详情之后（草稿箱点开文件、PR 列表点开 PR 盖在它之上，返回落回 PR 行为流程），其余条件的先后不动；向导新增 `onBranchCommitted` 回调。
+   - 纯函数：`prFlowCompareHead` / `prFlowBranchCandidates` / `openPrBlockReason` / `formatDraftSize` / `shortBranchName`；新增 27 个文案键（10 份 `strings.xml` 与 `tools/i18n/strings.tsv` 同步）。
+   钉子：`GlassBarWiringTest` 加「PR 行为流程的每个环节都有独立入口」；`CollabDecisionRulesTest` 加 4 条；`I18nUiTextTest` 钉新判据的 3 个键；`ImeInsetsTest` 的输入框文件清单加 `PrFlowPages.kt`（归根宿主）。
+   验证：`:app:testStandardDebugUnitTest` 1866 条 0 失败 1 skipped；`:ui-kit:testDebugUnitTest` 123 条 0 失败；`tools/i18n/check-i18n.py --min-coverage 100` 通过。
+   未做：真机验收；语料仓库 `SunsetRNE/Branchbase-i18n` 未同步（新增的 27 个键）。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -4962,8 +4975,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：696 → 424）
+## 三、`versionCode` 流水（当前：697 → 424）
 
+- **697**：**「PR 行为流程」页拆成七个功能平铺，每个环节都有独立入口（兜底冗余）** —— 面板从一行变七行；新增草稿箱 / 新建分支 / 提交到已有分支 / 为已有分支开 PR 四个页，接进分支对比与 PR 列表；向导保留为主路径。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 52 条。
 - **696**：**新分支名不再预填 `patch-1`，改为推荐格式与组合** —— 向导第①步的输入框初值改为空；空着时给两组推荐：格式（前缀，点了自己补完）与组合（`fix/<改动文件>`、`类型/日期`、`patch-N`，都不与现有分支重名）。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 51 条。
 - **695**：**「开 PR 一条龙」更名「PR 行为流程」并提上「更多」列表；它与仓库设置各自拆成独立全屏页、按仓库页版式重绘；设置二级入口砍掉** —— 「更多」列表新增一行「PR 行为流程」（图标另造），后缀拆进页内的功能面板；两个页面各接一条全屏路由，版式按分支管理页重画；`RepositorySettingsContent` 删除；10 份 `strings.xml` 全部更名。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊿。
 - **694**：**「更多」的三个子页返回回到「更多」、预测性返回跟手** —— PR / 提交 / 设置 改成「更多」这一格里的子页（`MoreRoute` + 嵌套 `PageSwitcher`），系统返回、手势返回、左上角箭头都回到列表而不是退出仓库页。**只 +1**：不动 `versionName`。见 §二 2.3.1 ㊾。

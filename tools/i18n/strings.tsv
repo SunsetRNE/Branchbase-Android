@@ -238,6 +238,33 @@ PR 已创建 · $branchName → $baseBranch	PR created · %1$s → %2$s	state_pr
 PR 行为流程	PR workflow	nav_pr_flow
 新建分支 + 开 PR	New branch + open PR	label_pr_flow_function
 功能	Functions	label_pr_flow_functions
+草稿箱	Drafts	label_pr_flow_drafts
+查看、继续编辑待提交的草稿。	View and keep editing the drafts waiting to be committed.	pr_flow_drafts_desc
+只建分支，不提交、不开 PR。	Create the branch only — no commit, no PR.	pr_flow_new_branch_desc
+提交到已有分支	Commit to an existing branch	label_pr_flow_commit_existing
+把草稿提交到已存在的分支，不新建。	Commit the drafts to a branch that already exists — no new branch.	pr_flow_commit_existing_desc
+核对两个分支的提交与文件差异。	Check the commits and file differences between two branches.	pr_flow_compare_desc
+$baseBranch ← $head	%1$s ← %2$s	label_pr_flow_compare_pair
+未读到其他分支	No other branch found	label_pr_flow_no_other_branch
+为已有分支开 PR	Open a PR for an existing branch	label_pr_flow_open_pr_existing
+用已有分支向 $baseBranch 开 PR，不新建分支。	Open a PR into %1$s from a branch that already exists — no new branch.	pr_flow_open_pr_existing_desc
+核验 PR 是否已创建；查看与合并已有 PR。	Confirm the PR was really created; view and merge existing PRs.	pr_flow_pulls_desc
+每个环节都有两条路：一条龙一次做完，或单独进任意一步。一条龙中途失败或退出后，从对应的那一步接着做。	Every step has two routes: do it all in one go, or open any single step on its own. If the one-stop flow fails or you leave midway, pick up from that step.	note_pr_flow_redundancy
+草稿是文件页里保存的本地改动。一条龙与「提交到已有分支」提交的就是这里列出的文件。	Drafts are local changes saved from the file page. The one-stop flow and “Commit to an existing branch” commit exactly the files listed here.	note_pr_flow_drafts
+还没有草稿。到文件列表里打开文件，编辑后保存草稿，草稿会出现在这里。	No drafts yet. Open a file from the file list, edit it and save a draft — it will show up here.	note_pr_flow_drafts_empty
+打开文件列表	Open the file list	action_open_file_list
+新文件	New file	label_new_file
+创建分支	Create branch	action_create_branch
+选择分支	Choose a branch	action_pick_branch
+没有可选的分支：分支清单为空，或只有 $baseBranch。	No branch to choose from: the branch list is empty, or it only has %1$s.	note_pr_flow_no_branch_candidates
+这一步真提交：把下列文件合成一个提交，落到所选分支上。文件内容优先取文件页的草稿，没有草稿的取它在该分支上的当前内容。	This step really commits: the files below become one commit on the branch you picked. File content comes from the file page draft first; a file without a draft uses its current content on that branch.	note_pr_flow_commit_existing
+已提交到分支 $branch	Committed to branch %1$s	state_pr_flow_committed
+请先选择来源分支	Choose a source branch first	error_pr_flow_pick_head
+核验	Check	label_pr_flow_pr_check
+领先 $ahead 个提交 · 落后 $behind 个提交	%1$s ahead · %2$s behind	label_pr_flow_ahead_behind
+没读到两个分支的差异（网络或权限）。仍可尝试创建，由 GitHub 判定。	Could not read the difference between the two branches (network or permissions). You can still try to create the PR; GitHub decides.	note_pr_flow_check_failed
+分支 $head 相对 $baseBranch 没有独有提交，开出来会是空 PR。	Branch %1$s has no commits of its own over %2$s — the PR would be empty.	error_pr_flow_branch_no_commits
+来源分支上已有的提交会全部进入这个 PR；本页不再提交任何文件。	Every commit already on the source branch goes into this PR; this page does not commit any file.	note_pr_flow_open_pr_existing
 $owner/$repo · 步骤 ${step + 1}/3	%1$s/%2$s · step %3$s of 3	label_step_of_three
 基于 $baseBranch 新建分支并提交，随后用该分支开 PR —— 全程不直接推送到 $baseBranch。	Create a branch from %1$s, commit, then open a PR from that branch — nothing is pushed directly to %2$s.	pr_flow_intro
 分支命名	Branch name	label_branch_naming

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.cache.PageCache
 import com.branchbase.cache.PrefetchReason
 import com.branchbase.cache.PreloadStore
 import com.branchbase.cache.RepoPrefetcher
@@ -73,8 +74,15 @@ import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
 import com.branchbase.ui.decision.ForkDecisionScreen
 import com.branchbase.ui.decision.PatInputScreen
+import com.branchbase.ui.decision.PrCommitToBranchScreen
+import com.branchbase.ui.decision.PrDraftsScreen
+import com.branchbase.ui.decision.PrFlowFunction
 import com.branchbase.ui.decision.PrFlowScreen
+import com.branchbase.ui.decision.PrNewBranchScreen
 import com.branchbase.ui.decision.PrOnestopScreen
+import com.branchbase.ui.decision.PrOpenPrScreen
+import com.branchbase.ui.decision.PrPullsScreen
+import com.branchbase.ui.decision.prFlowCompareHead
 import com.branchbase.ui.decision.RepoSettingScreen
 import com.branchbase.ui.decision.StageCommitScreen
 import com.branchbase.ui.decision.StageFile
@@ -244,6 +252,10 @@ fun RepositoryScreen(
     // PR 行为流程（独立全屏页，695）：功能面板；点开其中的功能再进三步向导（深一层）
     var showPrFlow by rememberSaveable { mutableStateOf(false) }
     var prFlowWizardOpen by rememberSaveable { mutableStateOf(false) }
+    // 「PR 行为流程」面板上打开的独立功能（697）；null = 停在面板上
+    var prFlowPage by rememberSaveable { mutableStateOf<PrFlowFunction?>(null) }
+    // 本次会话里刚建 / 刚提交过的分支：分支对比默认拿它当对比分支，各功能页的分支选择器也补上它
+    var prFlowLastBranch by remember(owner, repo) { mutableStateOf<String?>(null) }
     // 「更多」页里的子页（PR / 提交）；null = 停在「更多」列表本身。
     // 切到别的 Tab 会清掉它：子页是「更多」这一格里的层级页，留在后台会继续注册返回处理器、抢返回键。
     var moreChild by rememberSaveable { mutableStateOf(initial?.page?.takeIf { it in moreSubPages }) }
@@ -740,6 +752,11 @@ fun RepositoryScreen(
         )
     }
 
+    // 「PR 行为流程」各功能页拿到的分支清单：宿主读到的 + 本次会话里刚建的（宿主那份要等下次进页面才更新）
+    val prFlowBranchNames = remember(branches, prFlowLastBranch) {
+        (branches.map { it.name } + listOfNotNull(prFlowLastBranch)).distinct()
+    }
+
     // ── 唯一路由 ──
     // 条件顺序与原先的「提前 return」完全一致（前者优先），语义等价。
     // 路由**把页面数据也带上**（而不是让页面现读状态变量）：退场动画期间状态可能已被清空，
@@ -752,7 +769,6 @@ fun RepositoryScreen(
         showBranchSync -> RepoRoute.BranchSync
         showBranchManage -> RepoRoute.BranchManage
         showRepoSettings -> RepoRoute.RepoSettings
-        showPrFlow -> if (prFlowWizardOpen) RepoRoute.PrFlowWizard else RepoRoute.PrFlow
         comparePair != null -> RepoRoute.BranchCompare(comparePair!!)
         diffTarget != null -> diffTarget!!
         showMergeConflict -> RepoRoute.MergeConflict
@@ -774,6 +790,13 @@ fun RepositoryScreen(
         showCodePage -> RepoRoute.Code
         issuePage != null -> RepoRoute.Issue(issuePage!!)
         pullPage != null -> RepoRoute.Pull(pullPage!!)
+        // PR 行为流程排在文件页 / 文件列表 / PR 详情**下面**（697）：草稿箱点开文件、PR 列表点开 PR
+        // 都要盖在它之上，返回时落回 PR 行为流程而不是直接回「更多」。上面那些路由条件与它两两不会同时成立。
+        showPrFlow -> when {
+            prFlowWizardOpen -> RepoRoute.PrFlowWizard
+            prFlowPage != null -> RepoRoute.PrFlowPage(prFlowPage!!)
+            else -> RepoRoute.PrFlow
+        }
         commitPage != null -> RepoRoute.Commit(commitPage!!)
         jobDetailPage != null -> RepoRoute.JobDetail(jobDetailPage!!, jobDetailStep)
         runDetailPage != null -> RepoRoute.RunDetail(runDetailPage!!)
@@ -860,8 +883,9 @@ fun RepositoryScreen(
                     RepoRoute.BranchManage -> showBranchManage = false
                     RepoRoute.RepoSettings -> showRepoSettings = false
                     // 功能面板退场时向导也一并关掉：它只可能从面板进来，不该在面板没了之后还留着
-                    RepoRoute.PrFlow -> { showPrFlow = false; prFlowWizardOpen = false }
+                    RepoRoute.PrFlow -> { showPrFlow = false; prFlowWizardOpen = false; prFlowPage = null }
                     RepoRoute.PrFlowWizard -> prFlowWizardOpen = false
+                    is RepoRoute.PrFlowPage -> prFlowPage = null
                     RepoRoute.LocalSync -> showLocalSync = false
                     RepoRoute.ForkDecision -> showForkDecision = false
                     RepoRoute.UpstreamSetup -> showUpstreamSetup = false
@@ -972,17 +996,111 @@ fun RepositoryScreen(
                         )
                     }
 
-                    // PR 行为流程（全屏，695）：功能面板
+                    // PR 行为流程（全屏，695）：功能面板。697 起面板上是七个功能，不再只有一条龙
                     RepoRoute.PrFlow -> {
                         PrFlowScreen(
                             owner = owner,
                             repo = repo,
                             baseBranch = branch ?: "main",
+                            branches = prFlowBranchNames,
+                            lastBranch = prFlowLastBranch,
                             feedback = prFlowFeedback,
-                            onBack = { showPrFlow = false; prFlowWizardOpen = false },
+                            onBack = { showPrFlow = false; prFlowWizardOpen = false; prFlowPage = null },
                             onOpenWizard = { prFlowFeedback = null; prFlowWizardOpen = true },
+                            onOpenFunction = { prFlowFeedback = null; prFlowPage = it },
                             onDrafts = { prFlowDrafts = it },
                         )
+                    }
+
+                    // PR 行为流程 · 独立功能（697）：每个环节的兜底入口，从面板再进一层
+                    is RepoRoute.PrFlowPage -> {
+                        val base = branch ?: "main"
+                        when (r.target) {
+                            PrFlowFunction.DRAFTS -> PrDraftsScreen(
+                                sessionJson = session,
+                                owner = owner,
+                                repo = repo,
+                                baseBranch = base,
+                                onBack = { prFlowPage = null },
+                                onOpenFile = { path, isNew ->
+                                    // 远端还没有的新文件：文件页据此直接进编辑态（草稿从盘上读）
+                                    newFilePath = if (isNew) path else null
+                                    openFilePage(path, null)
+                                },
+                                onOpenFileList = { showCodePage = true },
+                            )
+                            PrFlowFunction.NEW_BRANCH -> PrNewBranchScreen(
+                                sessionJson = session,
+                                owner = owner,
+                                repo = repo,
+                                baseBranch = base,
+                                branches = prFlowBranchNames,
+                                onBack = { prFlowPage = null },
+                                onCreated = { created ->
+                                    prFlowLastBranch = created
+                                    if (branches.none { it.name == created }) branches = branches + BranchItem(created)
+                                    // 两处分支缓存都失效（仓库页自己一份、分支管理 / 对比页一份），下次进页面不看到改动前的列表
+                                    scope.launch {
+                                        val cacheManager = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
+                                        cacheManager.delete(PreloadStore.branchKey(owner, repo))
+                                        cacheManager.delete(PageCache.branchListKey(owner, repo))
+                                    }
+                                    prFlowFeedback = context.getString(R.string.state_branch_created, created)
+                                    prFlowPage = null
+                                },
+                            )
+                            PrFlowFunction.COMMIT -> PrCommitToBranchScreen(
+                                sessionJson = session,
+                                owner = owner,
+                                repo = repo,
+                                baseBranch = base,
+                                branches = prFlowBranchNames,
+                                lastBranch = prFlowLastBranch,
+                                changedFiles = prFlowDrafts,
+                                commitMessage = context.getString(R.string.pr_default_commit_message),
+                                onBack = { prFlowPage = null },
+                                onCommitted = { committed ->
+                                    prFlowLastBranch = committed
+                                    prFlowFeedback = context.getString(R.string.state_pr_flow_committed, committed)
+                                    prFlowPage = null
+                                },
+                            )
+                            PrFlowFunction.COMPARE -> BranchCompareScreen(
+                                sessionJson = session,
+                                owner = owner,
+                                repo = repo,
+                                initialBase = base,
+                                // 面板上那一行没有别的分支可比时是置灰的；真进来了（进程恢复等）就停在基准分支上
+                                initialHead = prFlowCompareHead(prFlowBranchNames, base, prFlowLastBranch) ?: base,
+                                localCommitMode = mode == CommitMode.LOCAL_REPO,
+                                onOpenCommitMode = { onOpenProfileSubPage(SubPage.CommitMode) },
+                                onOpenLocalRepo = { onOpenProfileSubPage(SubPage.LocalRepo) },
+                                onBack = { prFlowPage = null },
+                                onOpenFile = { path -> openFilePage(path, null) },
+                            )
+                            PrFlowFunction.OPEN_PR -> PrOpenPrScreen(
+                                sessionJson = session,
+                                owner = owner,
+                                repo = repo,
+                                baseBranch = base,
+                                branches = prFlowBranchNames,
+                                lastBranch = prFlowLastBranch,
+                                onBack = { prFlowPage = null },
+                                onCreated = { msg ->
+                                    prFlowFeedback = msg
+                                    prFlowPage = null
+                                },
+                            )
+                            PrFlowFunction.PULLS -> PrPullsScreen(
+                                sessionJson = session,
+                                owner = owner,
+                                repo = repo,
+                                branch = branch,
+                                refreshTick = refreshTick,
+                                onBack = { prFlowPage = null },
+                                onOpenPull = { pullPage = it },
+                            )
+                        }
                     }
 
                     // PR 行为流程 · 三步向导（全屏，再深一层）：新建分支 → 提交 → 开 PR
@@ -1004,6 +1122,7 @@ fun RepositoryScreen(
                                 prFlowFeedback = msg
                                 prFlowWizardOpen = false
                             },
+                            onBranchCommitted = { prFlowLastBranch = it },
                         )
                     }
 
@@ -1975,6 +2094,11 @@ private sealed interface RepoRoute : PageLevel {
         override val depth: Int get() = 2
     }
 
+    /** PR 行为流程里的一个独立功能（697）：草稿箱 / 新建分支 / 提交到已有分支 / 分支对比 / 为已有分支开 PR / PR 列表。 */
+    data class PrFlowPage(val target: PrFlowFunction) : RepoRoute {
+        override val depth: Int get() = 2
+    }
+
     data object LocalSync : RepoRoute {
         override val depth: Int get() = 1
     }
@@ -2161,6 +2285,7 @@ private fun RepoRoute.saveableKey(): String = when (this) {
     is RepoRoute.RunDetail -> "RunDetail:$id"
     is RepoRoute.JobDetail -> "JobDetail:$id:${step ?: -1}"
     is RepoRoute.OutletDeleteWarn -> "OutletDeleteWarn:${unpushed.hashCode()}"
+    is RepoRoute.PrFlowPage -> "PrFlowPage:${target.name}"
     // 无载荷的 data object（Tab / BranchSync / Merge / OutletCommit…）：类名即身份
     else -> javaClass.simpleName
 }
@@ -2513,6 +2638,7 @@ private fun RepoRoute.gitRailPresence(): GitRailPresence = when (this) {
     RepoRoute.RepoSettings,
     RepoRoute.PrFlow,
     RepoRoute.PrFlowWizard,
+    is RepoRoute.PrFlowPage,
     RepoRoute.LocalSync,
     RepoRoute.ForkDecision,
     RepoRoute.UpstreamSetup,
