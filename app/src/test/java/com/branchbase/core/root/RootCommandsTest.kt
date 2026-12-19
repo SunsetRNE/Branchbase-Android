@@ -58,21 +58,4 @@ class RootCommandsTest {
         assertEquals("rm -f -- '/data/local/tmp/a.apk' '/data/local/tmp/it'\\''s.log'", command)
         assertFalse("不重新 find（用户确认的是看到的那一批）", command.contains("find"))
     }
-
-    @Test
-    fun `root 安装固定装到 0 号用户`() {
-        assertEquals(
-            "pm install -r --user 0 -S 907025 < '/storage/emulated/0/Android/data/com.branchbase.beta/files/downloads/a.apk'",
-            rootInstallCommand("/storage/emulated/0/Android/data/com.branchbase.beta/files/downloads/a.apk", 907025L),
-        )
-    }
-
-    @Test
-    fun `root 安装走流式_路径只出现在重定向里_带单引号也包住`() {
-        val command = rootInstallCommand("/storage/emulated/0/Android/data/com.branchbase.beta/files/downloads/it's a.apk", 12L)
-        assertEquals("pm install -r --user 0 -S 12 < '/storage/emulated/0/Android/data/com.branchbase.beta/files/downloads/it'\\''s a.apk'", command)
-        // 包不作为 `pm` 的参数出现（按路径交给 system_server 会被 SELinux 拒，见 rootInstallCommand 的注释）
-        assertFalse("路径不能作为 pm 的参数", command.contains("0 '/storage"))
-        assertFalse("路径不能作为 pm 的参数", command.contains("0 \"/storage"))
-    }
 }

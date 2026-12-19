@@ -360,10 +360,14 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
   （`Objects.requireNonNull(processName, "process name suffix must not be null")`）。漏设就在客户端抛 NPE、
   绑定失败、静默安装永远退回系统安装器（2026-12-17 真机日志，versionCode 649 修复）。
 - 接口手写（`UpdateInstallerBinder.kt`），不用 AIDL：SDK 里的 `aidl` 是 x86-64 的 Linux 二进制，本机（arm64）跑不了（aapt2 有原生 arm64 的覆盖，aidl 没有），一开 `buildFeatures.aidl` 本机就编不过。只有两个方法，协议与 AIDL 生成的 Stub / Proxy 相同（客户端 `writeInterfaceToken` + `transact`，服务端 `enforceInterface` + 回包）。
-- 用户服务里做什么：`pm install -r --user 0 -S <字节数>`，标准输入接安装包（**流式**），返回原话。
-  为什么流式：下载落在 `getExternalFilesDir`（FUSE，`u:object_r:fuse:s0`），system_server 按路径读会被 SELinux 拒
-  （2026-12-18 真机日志：`System server has no access to read file context u:object_r:fuse:s0`，root 与 adb 两档都因此退回系统安装器；versionCode 675 修复）。
-  流式下路径只由 shell / root 自己打开，字节经标准输入交给 `pm`，system_server 读的是它自己会话里的文件。
+- 用户服务里做什么：跑 `core/update/SilentInstallCommand.kt` 的那条命令（root 档同一条），返回原话：
+  `cat '<包>' | pm install -r --user 0 -S <字节数>`。
+  为什么是**管道**：下载落在 `getExternalFilesDir`（FUSE，`u:object_r:fuse:s0`），system_server 按路径读会被 SELinux 拒
+  （2026-12-18 真机日志：`System server has no access to read file context u:object_r:fuse:s0`，root 与 adb 两档都因此退回系统安装器；versionCode 675 改成流式 `-S`）。
+  675 不够：标准输入直接重定向到安装包（`< '<包>'`）时，那个 fd 经 binder 交给 system_server 之前，内核 `binder_translate_fd()` 的
+  `security_binder_transfer_file()` 先按 SELinux 问「system_server 能不能用 / 读这个标签的文件」，答不上来就整笔事务拒掉
+  （2026-12-19 真机日志，versionCode 699：两档都报 `cmd: Failure calling service package: Failed transaction (2147483646)`，Java 侧没跑到；
+  versionCode 701 改成管道）。管道没有文件标签，`adb install` 走的就是这条；路径只由 shell / root 自己打开。
   不用 `PackageInstaller` 会话的原因：会话提交后的结果要靠 `IntentSender` 送回，而用户服务进程不是正常的 App 进程、收不到广播；`pm install` 是同步的。
   那个进程里 `Application` 不会创建，App 的单例都没有初始化 —— 用户服务不碰它们。
 - 壳侧（`ShizukuInstaller`）：绑定（主线程，本地 45 秒超时）→ 在 IO 线程上做一次阻塞调用 → 解绑并销毁（非守护模式；协程被取消也解绑）。
@@ -372,20 +376,20 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
   本地超时。日志带上服务端 `Shizuku.getVersion()` / `getUid()`；`pm install` 成功也写一行。
   本地超时比服务端的 30 秒长：服务端到点会先回调断开，本地留得长才收得到那条断开。
 - APK 落在 `getExternalFilesDir`：shell / root 读得到（真机），但 **system_server 按路径读不到**（FUSE 上下文，2026-12-18 真机）。
-  所以改成流式（`-S`），不再需要「经 Binder 传 `ParcelFileDescriptor`」那条备选。
+  所以不再需要「经 Binder 传 `ParcelFileDescriptor`」那条备选 —— 传 FUSE 上的 fd 本身就会被内核按 SELinux 拒（见上）。
 
 ### 6.2 root 静默安装与「安装方式」（2026-12-17 · 用户裁决）
 
 - 通道顺序 **root > adb（Shizuku / Stellar）> 系统安装器**，由纯函数 `installOrder(preferred, rootUsable, adbReady)` 给；
   每一档失败只是顺延到下一档，最后落到系统安装器。
-- **root**：`su -c "pm install -r --user 0 -S <字节数> < '<路径>'"`（流式，超时 60 秒）。可用性 = `RootAccess.isUsable()`：
+- **root**：`su -c "cat '<路径>' | pm install -r --user 0 -S <字节数>"`（管道，超时 60 秒）。可用性 = `RootAccess.isUsable()`：
   总开关开 + 被动检测到 root + 管理器已授权（`core/root/RootAccess.kt`，规范 `settings-design.md` §二十七）。
-- **adb**：用户服务里 `pm install -r --user 0 -S <字节数>`，标准输入接安装包（流式）。
-  两条通道都固定 0 号用户 —— 不装到 999 / 998 / 997 等分身用户目录。
+- **adb**：用户服务里 `sh -c "cat '<路径>' | pm install -r --user 0 -S <字节数>"`（管道）。
+  两条通道跑的是 `silentInstallCommand()` 的**同一条命令**，都固定 0 号用户 —— 不装到 999 / 998 / 997 等分身用户目录。
 - **「安装方式」卡片槽**（「更新」页，静默安装开着才出现）：自动 / root / adb / 系统安装器四档单选，落盘 `update_install_method`。
   没手动调过 = 自动落在当前可用的最高一档；手动调过以用户选的为准，那一档不可用时顺延。
 - 包名与签名的校验（§6.2 的 `verify`）在两条通道之前，root 不绕过。
-- 真机待验：root 通道；adb 通道（Shizuku 与 Stellar 各一次）；`--user 0` 在**已分身安装过（999）**的设备上的实际行为。
+- 真机待验：root 通道；adb 通道（Shizuku 与 Stellar 各一次）；`--user 0` 在**已分身安装过（999）**的设备上的实际行为；versionCode 701 的管道改法（两档各一次）。
 
 ## 7. 定时拉取
 
@@ -424,7 +428,7 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 | `UpdateChannelTest` | 当前通道取清单 / 包名兜底 / 未知；两行里本包锁着、另一个通道取哪条轨道 |
 | `UpdateInstallTest` | 任务 id、文件名（必须是 `.apk`，否则兜底）、摘要去前缀 |
 | `ShizukuInstallerTest` | `pm install` 的输出怎么判成功（只认单独一行 `Success`） |
-| `RootCommandsTest` | root 安装命令的拼法（流式：`-S <字节数> < '<路径>'`，路径不作为 `pm` 的参数） |
+| `SilentInstallCommandTest` | 两档共用的安装命令拼法（管道：`cat '<路径>' | pm install -r --user 0 -S <字节数>`，路径不作为 `pm` 的参数、也不重定向成它的标准输入） |
 | `SettingsSpecTest`（并入） | 键集中声明、枚举存 `name`、无裸行、无写死色值、返回目标唯一 |
 | `UpdateWiringTest` | 宿主挂在门的整层并按是否进主界面分流、追更引导夹在两格之间且两张卡都落盘、老用户判据、公告条在切换器之上、设置入口与二级页、键集中声明、周期任务（启动排一次 / 开关与改档重排 / 后台不自动下载）、通知权限只在两处申请、事件通知点开看详情、事件前台直接弹详情 / 后台才发通知（界面可见性、画出来才记已推过、追更关掉不推事件）、「检查更新」不推事件、紧急事件走 HIGH 渠道 |
 | `tools/build/variants-test.sh`（并入） | `--format feed` 条目与附件清单一一对应、轨道名合法 |

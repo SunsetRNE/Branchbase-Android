@@ -1,7 +1,6 @@
 package com.branchbase.core.update
 
 import com.branchbase.core.root.RootAccess
-import com.branchbase.core.root.rootInstallCommand
 import java.io.File
 
 /**
@@ -29,7 +28,7 @@ object RootInstaller {
 
     suspend fun install(file: File): Result {
         if (!RootAccess.isUsable()) return Result.Unavailable
-        val result = RootAccess.exec(rootInstallCommand(file.absolutePath, file.length()), INSTALL_TIMEOUT_MS)
+        val result = RootAccess.exec(silentInstallCommand(file.absolutePath, file.length()), INSTALL_TIMEOUT_MS)
         return when {
             result.timedOut -> Result.Failed("超时")
             pmInstallSucceeded(result.output) -> Result.Installed

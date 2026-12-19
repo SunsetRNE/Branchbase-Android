@@ -293,13 +293,20 @@ class UpdateWiringTest {
             Regex("""is ShizukuInstaller\.Result\.Failed[\s\S]{0,900}?installDownloadedApk\(app, file\)""").containsMatchIn(install),
         )
         val service = source("src/main/java/com/branchbase/core/update/ShizukuUserService.kt")
-        assertTrue("adb 通道也固定装到 0 号用户", service.contains("\"--user\", \"0\""))
-        assertTrue("adb 通道走流式：包经标准输入交给 pm", service.contains("\"-S\"") && service.contains("redirectInput("))
         val rootInstaller = source("src/main/java/com/branchbase/core/update/RootInstaller.kt")
-        val rootCommands = source("src/main/java/com/branchbase/core/root/RootCommands.kt")
-        assertTrue("root 通道固定装到 0 号用户", rootCommands.contains("pm install -r --user 0"))
-        assertTrue("root 通道走流式：包经标准输入交给 pm", rootCommands.contains("-S \$sizeBytes < "))
-        assertTrue("root 安装命令由 RootInstaller 调", rootInstaller.contains("rootInstallCommand(file.absolutePath, file.length())"))
+        val installCommand = source("src/main/java/com/branchbase/core/update/SilentInstallCommand.kt")
+        assertTrue(
+            "两档共用同一条命令（各拼各的，迟早又只改一档）",
+            service.contains("silentInstallCommand(apkPath, apk.length())") &&
+                rootInstaller.contains("silentInstallCommand(file.absolutePath, file.length())"),
+        )
+        assertTrue("adb 通道经 sh -c 起这条命令", service.contains("\"/system/bin/sh\", \"-c\""))
+        assertTrue(
+            "包经管道交给 pm：不再把安装包重定向成 pm 的标准输入（FUSE 上的 fd 经 binder 交给 system_server 会被内核按 SELinux 拒）",
+            !service.contains("redirectInput("),
+        )
+        assertTrue("两档都固定装到 0 号用户", installCommand.contains("pm install -r --user 0"))
+        assertTrue("包经管道交给 pm", installCommand.contains("| /system/bin/pm install -r --user 0 -S \$sizeBytes"))
         assertTrue("root 安装也认 pm 的 Success 那一行", rootInstaller.contains("pmInstallSucceeded(result.output)"))
         val installer = source("src/main/java/com/branchbase/core/update/ShizukuInstaller.kt")
         assertTrue("绑定与解绑都在主线程", installer.contains("Dispatchers.Main.immediate"))

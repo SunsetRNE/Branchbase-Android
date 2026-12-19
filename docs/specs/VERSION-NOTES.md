@@ -808,6 +808,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1869 条 0 失败 1 skipped；`:ui-kit:testDebugUnitTest` 123 条 0 失败；`tools/i18n/check-i18n.py --min-coverage 100` 通过。
    未做：收掉占位那一版的真机验收（首版真机看过，另一段在顶部时留空条）。
 
+56 **静默安装的包改经管道交给 `pm`**（2026-12-19，versionCode 701，用户裁决「stdin 走管道」）：
+   `versionCode` 700 → 701。
+   为什么：675 把静默安装改成流式（`-S <字节数>` + 标准输入重定向到安装包）之后，真机仍两档都失败
+   （2026-12-19 日志，versionCode 699：`cmd: Failure calling service package: Failed transaction (2147483646)`）。
+   那句是原生 `cmd` 打的 —— 发给 system_server 的 binder 事务被内核拒了，Java 侧没跑到；内核 `binder_translate_fd()`
+   在 fd 交接前调 `security_binder_transfer_file()`，SELinux 要 system_server 对这个标签的文件有 `fd use` + `file read`，
+   而下载落在 `getExternalFilesDir`（FUSE，`u:object_r:fuse:s0`）答不上来。675 只是把同一条拒绝从 Java 层挪到了内核层。
+   改了什么：
+   - 新增 `core/update/SilentInstallCommand.kt`：`silentInstallCommand(apkPath, sizeBytes)` = `cat '<包>' | pm install -r --user 0 -S <字节数>`，
+     root 与 Shizuku / adb 两档共用；`RootCommands.rootInstallCommand` 撤掉，`RootInstaller` 直接调它。
+   - `ShizukuUserService` 从 `ProcessBuilder(pm …).redirectInput(apk)` 改成 `sh -c "<同一条命令>"`。
+   - 钉子：新增 `SilentInstallCommandTest`（拼法、路径只在 `cat` 那一侧、不重定向）；`UpdateWiringTest` 改钉「两档共用同一条命令」与「不再 `redirectInput(`」。
+   验证：`:app:testStandardDebugUnitTest` 1869 条 0 失败 1 skipped。
+   未做：真机验收（root 与 Shizuku 两档各一次）。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -5010,8 +5025,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：700 → 424）
+## 三、`versionCode` 流水（当前：701 → 424）
 
+- **701**：**静默安装的包改经管道交给 `pm`** —— `cat '<包>' | pm install -r --user 0 -S <字节数>`，root 与 Shizuku / adb 两档共用同一条命令；FUSE 上的安装包不再重定向成 `pm` 的标准输入（那个 fd 经 binder 交给 system_server 时被内核按 SELinux 拒）。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 56 条。
 - **700**：**Actions 页分段卡上滑时收束成顶栏右上角的蓝色按钮** —— 卡片与蓝色选中块按矩形插值收进顶栏那一行（与返回小卡平齐），按钮显示当前段名、可点切换；收束态切换后保持收束且不留占位，滚回顶部才展开。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 55 条。
 - **699**：**「提交到已有分支」提交成功后同样清掉草稿** —— 与向导同一套清理（草稿本体 + 旁挂文件 + 空目录），提交失败不清。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 54 条。
 - **698**：**向导提交成功后清掉草稿** —— 第②步 `commitFiles` 成功后清草稿（连旁挂文件与空目录）；同一条分支不再重复提交，草稿清掉后换分支名被拦。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 53 条。

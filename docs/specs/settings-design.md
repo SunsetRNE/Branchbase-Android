@@ -1456,8 +1456,8 @@ Max 会让模型思考更深、实际体验丢失更严重」。
 - **安装方式卡片槽**（「更新」页，静默安装开着才出现，单独一张卡）：四档单选 —— 自动 / root / adb / 系统安装器。
   没手动调过 = 自动落在当前可用的最高一档；手动调过以用户选的为准，那一档不可用时顺延，不失败。落盘 `update_install_method`。
 - **安装链路**：`UpdateInstall` 先校验包名与签名（root 不绕过）→ 按 `installOrder(preferred, rootUsable, adbReady)` 逐档试 →
-  落到系统安装器。两条静默通道都固定 `pm install -r --user 0`（不装到 999 / 998 / 997 等分身用户目录）。
-- 钉子：`RootCommandsTest`（引号、扫描命令、解析、删除命令）、`InstallMethodTest`（通道顺序）、
+  落到系统安装器。两条静默通道跑**同一条命令** `cat '<包>' | pm install -r --user 0 -S <字节数>`（管道；固定 0 号用户，不装到 999 / 998 / 997 等分身用户目录）。
+- 钉子：`RootCommandsTest`（引号、扫描命令、解析、删除命令）、`SilentInstallCommandTest`（两档共用的安装命令）、`InstallMethodTest`（通道顺序）、
   `UpdateWiringTest`（链路与 `--user 0`）、`SettingsSpecTest`（总开关常在、选项的出现条件、进页面不执行 `su`）。
 
 ---

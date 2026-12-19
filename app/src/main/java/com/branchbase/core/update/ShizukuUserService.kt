@@ -35,15 +35,15 @@ class ShizukuUserService() : Binder(), IUpdateInstaller {
     override fun asBinder(): IBinder = this
 
     override fun install(apkPath: String): String {
-        // `--user 0`：只装到 0 号用户，不装到 999 / 998 / 997 等分身用户目录（用户裁决 2026-12-17）
+        // 跑的是与 root 档**同一条命令**（`silentInstallCommand`）：固定 `--user 0`（只装到 0 号用户，
+        // 不装到 999 / 998 / 997 等分身用户目录，用户裁决 2026-12-17），包经**管道**交给 `pm`。
         //
-        // 流式（`-S <字节数>` + 标准输入接安装包）：包不按路径交给 system_server —— 下载落在
-        // `getExternalFilesDir`（FUSE，`u:object_r:fuse:s0`），system_server 按路径读会被 SELinux 拒
-        // （2026-12-18 真机日志：`System server has no access to read file context u:object_r:fuse:s0`）。
-        // 流式下路径只由本进程（shell / root）打开，字节经标准输入交给 `pm`。
+        // 为什么不是把安装包直接重定向成标准输入：下载落在 `getExternalFilesDir`（FUSE，
+        // `u:object_r:fuse:s0`），那个 fd 经 binder 交给 system_server 时内核按 SELinux 拒掉整笔事务
+        // （2026-12-19 真机日志：`cmd: Failure calling service package: Failed transaction (2147483646)`）。
+        // 管道没有文件标签；路径只由本进程（shell / root）打开。
         val apk = File(apkPath)
-        val process = ProcessBuilder("/system/bin/pm", "install", "-r", "--user", "0", "-S", apk.length().toString())
-            .redirectInput(apk)
+        val process = ProcessBuilder("/system/bin/sh", "-c", silentInstallCommand(apkPath, apk.length()))
             .redirectErrorStream(true)
             .start()
         val output = process.inputStream.bufferedReader().use { it.readText() }
