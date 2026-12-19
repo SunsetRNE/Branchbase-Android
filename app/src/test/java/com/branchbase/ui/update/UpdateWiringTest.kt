@@ -337,6 +337,26 @@ class UpdateWiringTest {
     }
 
     @Test
+    fun `授权页从非 Activity 的 context 拉起要带 NEW_TASK`() {
+        // 2026-12-19（versionCode 705）：更新链路传的是 application context（`UpdateInstall.finish`），
+        // 不带 NEW_TASK 时 startActivity 当场抛 AndroidRuntimeException，授权页从来没开过。
+        val release = source("src/main/java/com/branchbase/ui/repository/ReleaseScreens.kt")
+        val fn = release.substringAfter("internal fun installDownloadedApk(").substringBefore("\n}")
+        assertTrue(
+            "拿不到 Activity 时要补 NEW_TASK",
+            fn.contains("context.findActivity() != null") &&
+                fn.contains("if (!fromActivity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)"),
+        )
+        assertTrue(
+            "从 Activity 拉时不加：设置页要叠在本应用的任务上，按返回直接回到这里",
+            fn.contains("val fromActivity = context.findActivity() != null"),
+        )
+        assertTrue("拆 wrapper 的辅助函数在", release.contains("private tailrec fun Context.findActivity()"))
+        val install = source("src/main/java/com/branchbase/core/update/UpdateInstall.kt")
+        assertTrue("更新链路确实传的是 application context", install.contains("installDownloadedApk(app, file)"))
+    }
+
+    @Test
     fun `静默安装一行只在自动更新开着时出现_三种状态各有出路`() {
         val screen = source(settings)
         assertTrue(

@@ -863,6 +863,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1878 条 0 失败 1 skipped；i18n 校验通过。
    未做：真机验收（各档切一次，看日志 `[设备] 应用帧率 ▸ …` 与随后的 `[设备] 刷新率变化 …`）。
 
+60 **授权页从 application context 拉起补上 `NEW_TASK`**（2026-12-19，versionCode 705，用户裁决「修复它，提交+1」）：
+   `versionCode` 704 → 705。
+   为什么：702 排查时顺带发现 —— 更新链路（`UpdateInstall.finish`）传给 `installDownloadedApk` 的是 application context，
+   拉「安装未知应用」授权页时没带 `FLAG_ACTIVITY_NEW_TASK`，`startActivity` 当场抛 `AndroidRuntimeException`，
+   之前被 `runCatching` 吞掉，授权页在更新链路里从来没开过。发布附件 / 工作流产物两条路传的是 Activity，不受影响。
+   改了什么：
+   - `installDownloadedApk`：先把 context 拆到 Activity 为止（`findActivity()`，兼容包了一层的 wrapper）；拆不到才给授权页的 Intent 补 `FLAG_ACTIVITY_NEW_TASK`。
+     从 Activity 拉的那两条路不加 —— 设置页要叠在本应用的任务上，按返回直接回到这里。
+   - 日志措辞从「已拉起授权页」改成「已请求拉起授权页」：不抛异常 ≠ 页面出来了，应用在后台时系统（API 29+）会静默拦下这次拉起。
+   - 钉子：`UpdateWiringTest` 新增「授权页从非 Activity 的 context 拉起要带 NEW_TASK」。
+   验证：`:app:testStandardDebugUnitTest` 1879 条 0 失败 1 skipped。
+   未做：真机验收；应用在后台（下载在后台完成）时系统会拦下这次拉起，这条没修。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -5065,8 +5078,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：704 → 424）
+## 三、`versionCode` 流水（当前：705 → 424）
 
+- **705**：**授权页从 application context 拉起补上 `NEW_TASK`** —— `installDownloadedApk` 先把 context 拆到 Activity 为止，拆不到才给「安装未知应用」授权页的 Intent 补 `FLAG_ACTIVITY_NEW_TASK`（更新链路传的是 application context，不带就当场抛异常、授权页从没开过）；从 Activity 拉的两条路不变。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 60 条。
 - **704**：**新增「应用帧率」二级入口与功能** —— 「通用」页加一行入口，四档（跟随系统 / 120 / 90 / 60）在独立页；API 30+ 用 `preferredRefreshRate`、API 24–29 退到 `preferredDisplayModeId`，只管本应用自己的窗口，屏幕不支持退回跟随系统。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 59 条。
 - **703**：**新增「下载行为」日志** —— `:downloader` 逐环节发一行（入队 / 开始 / 每 10% 进度 / 跳转 / 响应 / 完成 / 失败 / 取消 / 重试，带用时与均速），壳接到 `Logger`，tag「下载」；不写整条地址与异常原文。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 58 条。
 - **702**：**系统安装器拉起这一段补全日志** —— `installDownloadedApk` 的三种结局（已交给系统安装器 / 拉起失败 / 没有「安装未知应用」授权）各写一行，tag `[SystemInstaller]`。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 57 条。

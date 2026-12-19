@@ -352,6 +352,10 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 3. **系统安装器**（默认）：走 App 现有的 `installDownloadedApk`（里面是 `DownloadActions.installApk`；没授「安装未知应用」就先跳 `unknownSourcesSettingsIntent`）—— 授权引导全 App 只有一份。
    三种结局（已交给系统安装器 / 拉起失败 / 没有「安装未知应用」授权）各写一行日志，tag `[SystemInstaller]`（2026-12-19 用户裁决，versionCode 702）——
    原先这一段整个是静默的：静默安装两档都失败之后，日志里只剩「改用系统安装器」，交给安装器了没有、为什么没交到，一行都查不到。
+   授权页从 Activity 拉时不带 `NEW_TASK`（设置页叠在本应用的任务上，按返回直接回到这里）；拿不到 Activity 时（更新链路传的是 application context）
+   补上 `FLAG_ACTIVITY_NEW_TASK` —— 不带的话 `startActivity` 当场抛 `AndroidRuntimeException`，授权页在更新链路里从来没开过
+   （2026-12-19 用户裁决，versionCode 705）。日志写「已请求拉起授权页」而不是「已拉起」：不抛异常 ≠ 页面出来了，
+   应用在后台时系统（API 29+）会静默拦下这次拉起 —— 这一条没修。
 4. **静默安装**（`update_silent_install`）：Shizuku UserService 以 shell 身份安装；这一刻不可用（没运行 / 没授权 / 绑定超时 / 调用失败 / `pm` 报失败）就退回系统安装器。
 5. **何时自动拉起安装器**：只在「下载完成」那一刻。App 启动时发现已下载的包**不**自动拉起。
 6. **自动更新**：三档 —— 关 / 仅 Wi-Fi（`!networkMetered(context)`）/ 始终；开着且网络满足、判定出本包更新 → 直接下载，不弹窗。同一个构建只自动发起一次（`update_auto_downloaded` 记 `包名:版本码`）；强制更新与手动检查不自动下载。
@@ -436,7 +440,7 @@ L1 在「关于与诊断」组加一行 `NavRow`「更新」（`SubPage.Update`�
 | `ShizukuInstallerTest` | `pm install` 的输出怎么判成功（只认单独一行 `Success`） |
 | `SilentInstallCommandTest` | 两档共用的安装命令拼法（管道：`cat '<路径>' | pm install -r --user 0 -S <字节数>`，路径不作为 `pm` 的参数、也不重定向成它的标准输入） |
 | `SettingsSpecTest`（并入） | 键集中声明、枚举存 `name`、无裸行、无写死色值、返回目标唯一 |
-| `UpdateWiringTest` | 宿主挂在门的整层并按是否进主界面分流、追更引导夹在两格之间且两张卡都落盘、老用户判据、公告条在切换器之上、设置入口与二级页、键集中声明、周期任务（启动排一次 / 开关与改档重排 / 后台不自动下载）、通知权限只在两处申请、事件通知点开看详情、事件前台直接弹详情 / 后台才发通知（界面可见性、画出来才记已推过、追更关掉不推事件）、「检查更新」不推事件、紧急事件走 HIGH 渠道、系统安装器的三种结局都写日志 |
+| `UpdateWiringTest` | 宿主挂在门的整层并按是否进主界面分流、追更引导夹在两格之间且两张卡都落盘、老用户判据、公告条在切换器之上、设置入口与二级页、键集中声明、周期任务（启动排一次 / 开关与改档重排 / 后台不自动下载）、通知权限只在两处申请、事件通知点开看详情、事件前台直接弹详情 / 后台才发通知（界面可见性、画出来才记已推过、追更关掉不推事件）、「检查更新」不推事件、紧急事件走 HIGH 渠道、系统安装器的三种结局都写日志、授权页从非 Activity 的 context 拉起带 NEW_TASK |
 | `tools/build/variants-test.sh`（并入） | `--format feed` 条目与附件清单一一对应、轨道名合法 |
 | `tools/build/feed-update-test.sh`（新增，进 CI） | 只动 `builds` / `releases` / `updatedAt`、不回退、保留 `minSupported`、发布页正文不堆积、409 重试、双语切分 |
 | 真机 | 弹窗 / 强制更新 / 公告条 / 通知 / 引导页 / 并排安装 / 系统安装器 / Shizuku 静默（Stellar 另验） |

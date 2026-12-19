@@ -1,6 +1,9 @@
 package com.branchbase.ui.repository
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -1189,14 +1192,21 @@ private const val INSTALL_TAG = "SystemInstaller"
  */
 internal fun installDownloadedApk(context: Context, file: File): String {
     if (!DownloadActions.canInstallPackages(context)) {
+        // 授权页要从 Activity 拉才不必带 NEW_TASK（设置页叠在本应用的任务上，按返回直接回到这里）；
+        // 非 Activity 的 context（更新链路传的是 application context）不带的话 startActivity 当场抛
+        // AndroidRuntimeException —— 702 之前被 runCatching 吞掉，授权页从来没开过。
+        val intent = DownloadActions.unknownSourcesSettingsIntent(context)
+        val fromActivity = context.findActivity() != null
+        if (!fromActivity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         // 授权页拉不起来也要写一行，不能只在拉起成功时记
-        val opened = runCatching { context.startActivity(DownloadActions.unknownSourcesSettingsIntent(context)) }
+        val opened = runCatching { context.startActivity(intent) }
             .onFailure { Logger.warn(LogCategory.REMOTE_EXEC, INSTALL_TAG, "拉起「安装未知应用」授权页失败：$it") }
             .isSuccess
         Logger.warn(
             LogCategory.REMOTE_EXEC,
             INSTALL_TAG,
-            "系统安装器拉不起来：没有「安装未知应用」授权" + if (opened) "，已拉起授权页" else "，授权页也没拉起来",
+            // 不抛异常 ≠ 页面出来了：应用在后台时系统（API 29+）会静默拦下这次拉起，所以只说「已请求」
+            "系统安装器拉不起来：没有「安装未知应用」授权" + if (opened) "，已请求拉起授权页" else "，授权页也没拉起来",
         )
         return context.getString(R.string.install_unknown_sources_hint)
     }
@@ -1207,5 +1217,12 @@ internal fun installDownloadedApk(context: Context, file: File): String {
         Logger.warn(LogCategory.REMOTE_EXEC, INSTALL_TAG, "拉起系统安装器失败：$error（${file.name}）")
     }
     return error ?: context.getString(R.string.install_handed_to_installer)
+}
+
+/** 把 context 拆到 Activity 为止（Compose 的 `LocalContext` 偶尔是包了一层的 wrapper）；拆不到就是 application context。 */
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
