@@ -80,6 +80,8 @@ class SettingsSpecTest {
         "src/main/java/com/branchbase/ui/settings/ThemeScreen.kt",
         "src/main/java/com/branchbase/ui/settings/GeneralSettingsScreen.kt",
         "src/main/java/com/branchbase/ui/settings/MessageStreamScreen.kt",
+        "src/main/java/com/branchbase/ui/settings/AppFrameRate.kt",
+        "src/main/java/com/branchbase/ui/settings/AppFrameRateScreen.kt",
         "src/main/java/com/branchbase/ui/settings/StorageSettingsScreen.kt",
         "src/main/java/com/branchbase/ui/settings/DeviceSettingsScreen.kt",
         "src/main/java/com/branchbase/ui/settings/PrivilegeSettingsScreen.kt",
@@ -96,8 +98,10 @@ class SettingsSpecTest {
     private val themePagePath = "src/main/java/com/branchbase/ui/settings/ThemeScreen.kt"
     private val settingsPagePath = "src/main/java/com/branchbase/ui/profile/SubPageScreens.kt"
     private val translatePagePath = "src/main/java/com/branchbase/ui/profile/TranslateSettingsScreen.kt"
-    /** 通用页（四个枢纽页之一）：默认行为 / 主题 / 语言 / 沉浸式翻译 / Git 行为管理 / 应用内消息流（全是入口行）。 */
+    /** 通用页（四个枢纽页之一）：默认行为 / 主题 / 语言 / 沉浸式翻译 / Git 行为管理 / 应用内消息流 / 应用帧率（全是入口行）。 */
     private val generalPagePath = "src/main/java/com/branchbase/ui/settings/GeneralSettingsScreen.kt"
+    /** 应用帧率页（2026-12-19 用户裁决的二级页，规范 §二十九）。 */
+    private val frameRatePagePath = "src/main/java/com/branchbase/ui/settings/AppFrameRateScreen.kt"
     /** 应用内消息流页（2026-12-18 从通用页抽出来的二级页，规范 §二十八）。 */
     private val messageStreamPagePath = "src/main/java/com/branchbase/ui/settings/MessageStreamScreen.kt"
     /** 存储页：本地仓库入口（2026-12-17 从设置主页搬来，规范 §二十七）。 */
@@ -291,6 +295,31 @@ class SettingsSpecTest {
         val strings = source("src/main/res/values/strings.xml")
         assertFalse("旧名「通知显示模式」的键还在", strings.contains("label_notification_display_mode"))
         assertFalse("已砍掉的说明文案还在", strings.contains("note_notification_settings_desc"))
+    }
+
+    @Test
+    fun `通用页的应用帧率只剩入口_四档在独立页`() {
+        // 2026-12-19（§二十九）：「应用帧率」是通用页的入口行，四档（跟随系统 / 120 / 90 / 60）在独立页。
+        val region = source(generalPagePath)
+        assertTrue("通用页要保留「应用帧率」入口行", region.contains("onOpenFrameRate"))
+        assertTrue(
+            "入口行要带当前档位（值列与独立页同源，读单一真源）",
+            region.contains("AppFrameRateRuntime.choice.collectAsState()") &&
+                region.contains("value = stringResource(frameRate.labelRes)"),
+        )
+        assertFalse("通用页又就地展开了四档单选", region.contains("AppFrameRate.entries"))
+        assertFalse("通用页又出现了 ModeOptionRow：通用是索引页，选项归二级页", region.contains("ModeOptionRow("))
+
+        val page = source(frameRatePagePath)
+        assertTrue("独立页要画四档单选", page.contains("AppFrameRate.entries") && page.contains("ModeOptionRow("))
+        assertTrue("独立页的标题与入口行同名", page.contains("R.string.label_app_frame_rate"))
+        assertTrue("独立页要写回单一真源", page.contains("AppFrameRateRuntime.set(context, option)"))
+        assertTrue(
+            "屏幕不支持的档位要点不进去，并带上原因",
+            page.contains("if (available) AppFrameRateRuntime.set(context, option)") &&
+                page.contains("R.string.frame_rate_unsupported"),
+        )
+        assertFalse("独立页不该带说明段落", page.contains("SettingsProse("))
     }
 
     @Test
@@ -612,7 +641,7 @@ class SettingsSpecTest {
         listOf(
             "LocalRepo", "About", "Log", "General", "Storage", "Device", "Privilege", "Translate",
             "Accounts", "CommitMode", "GitProxy", "Language", "Theme",
-            "DefaultBehavior", "MessageStream",
+            "DefaultBehavior", "MessageStream", "AppFrameRate",
         )
             .forEach { assertTrue("subPageDepth 漏了 SubPage.$it", depthBlock.contains("SubPage.$it")) }
     }

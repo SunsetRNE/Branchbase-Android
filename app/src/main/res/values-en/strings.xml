@@ -2497,4 +2497,11 @@
     <string name="toast_manager_not_installed">Shizuku / Stellar was not found</string>
     <string name="update_install_silent_ok">Installed</string>
     <string name="update_install_silent_fallback">Silent install failed; using the system installer instead</string>
+    <!-- 应用帧率（设置 → 通用 → 应用帧率；规格 docs/specs/settings-design.md §二十九） -->
+    <string name="label_app_frame_rate">App frame rate</string>
+    <string name="frame_rate_follow_system">Follow system</string>
+    <string name="frame_rate_120">120 Hz</string>
+    <string name="frame_rate_90">90 Hz</string>
+    <string name="frame_rate_60">60 Hz</string>
+    <string name="frame_rate_unsupported">Not supported by the display</string>
 </resources>

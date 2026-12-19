@@ -193,6 +193,8 @@ enum class SubPage(val label: String) {
     DefaultBehavior("默认行为"),
     // 通用页的入口行之一（2026-12-18，§二十八）：四档单选原先在通用页上就地展开。
     MessageStream("应用内消息流"),
+    // 通用页的入口行之一（2026-12-19，§二十九）：跟随系统 / 120 / 90 / 60。
+    AppFrameRate("应用帧率"),
     Update("更新"),
 }
 

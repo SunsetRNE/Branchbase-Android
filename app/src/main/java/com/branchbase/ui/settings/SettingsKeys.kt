@@ -155,6 +155,13 @@ object SettingsKeys {
     const val GLASS_NAVIGATION = "glass_navigation"
 
     /**
+     * 应用帧率，值为 [AppFrameRate] 的 `name`（`FOLLOW_SYSTEM` / `HZ_120` / `HZ_90` / `HZ_60`）；缺失 = 跟随系统。
+     *
+     * 只存**用户选的那一档**：屏幕支不支持、系统最终给不给，都由 `applyAppFrameRate` 现算，不写进这里。
+     */
+    const val APP_FRAME_RATE = "app_frame_rate"
+
+    /**
      * 动效档位，值为 [com.branchbase.uikit.theme.MotionLevel] 的 `storageKey`
      * （`standard` / `reduced` / `off`）；缺失 = 标准档。
      *
@@ -337,6 +344,15 @@ fun glassNavigationEnabled(context: Context): Boolean =
 /** 写入悬浮玻璃导航栏开关。 */
 fun setGlassNavigationEnabled(context: Context, enabled: Boolean) {
     SettingsKeys.prefs(context).edit().putBoolean(SettingsKeys.GLASS_NAVIGATION, enabled).apply()
+}
+
+/** 读取应用帧率；缺失 = 跟随系统（脏值回落）。 */
+fun appFrameRate(context: Context): AppFrameRate =
+    AppFrameRate.fromName(SettingsKeys.prefs(context).getString(SettingsKeys.APP_FRAME_RATE, null))
+
+/** 写入应用帧率（调用方紧接着要同步 [AppFrameRateRuntime.set]）。 */
+fun setAppFrameRate(context: Context, choice: AppFrameRate) {
+    SettingsKeys.prefs(context).edit().putString(SettingsKeys.APP_FRAME_RATE, choice.name).apply()
 }
 
 /** 读取已保存的 Git 代理（空串 = 不使用代理）。键与读取口都在这里，避免第二个真源。 */

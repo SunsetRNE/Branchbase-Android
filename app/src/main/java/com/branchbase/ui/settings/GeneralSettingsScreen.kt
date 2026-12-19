@@ -38,7 +38,7 @@ import com.branchbase.uikit.theme.ThemeRuntime
  * 通用（设置 → 通用）—— 2026-12-17 用户裁决（规范 `docs/specs/settings-design.md` §二十七），
  * 2026-12-18 起是**纯索引页**（§二十八）。
  *
- * 这一页只放**入口**：默认行为、主题、语言、沉浸式翻译、Git 行为管理、应用内消息流。
+ * 这一页只放**入口**：默认行为、主题、语言、沉浸式翻译、Git 行为管理、应用内消息流、应用帧率。
  * 每行仍是「点进去改」，不在这里就地展开 —— 通用是索引，不是设置项容器。
  *
  * 「应用内消息流」原先是这一页上就地展开的四档单选（当时叫「通知显示模式」，来自原「通知」子页），
@@ -56,6 +56,7 @@ fun GeneralSettingsScreen(
     onOpenTranslate: () -> Unit,
     onOpenCommitMode: () -> Unit,
     onOpenMessageStream: () -> Unit,
+    onOpenFrameRate: () -> Unit,
 ) {
     LaunchedEffect(Unit) { Logger.ui("进入通用设置页", "Compose") }
     val context = LocalContext.current
@@ -73,6 +74,9 @@ fun GeneralSettingsScreen(
     // 「应用内消息流」入口行的值列读**单一真源**（`NotifLayoutRuntime`），不是本地
     // `remember { readNotifLayout() }`：消息页右下角的抽屉也写这一份，两处各持一份就会「设置不生效」。
     val layout by NotifLayoutRuntime.layout.collectAsState()
+
+    // 「应用帧率」入口行的值列同理读单一真源（`AppFrameRateRuntime`）：独立页改完返回这里立刻跟着变。
+    val frameRate by AppFrameRateRuntime.choice.collectAsState()
 
     Box(
         modifier = Modifier
@@ -133,6 +137,14 @@ fun GeneralSettingsScreen(
                         name = stringResource(R.string.label_in_app_message_stream),
                         value = stringResource(layout.labelKey.res()),
                         onClick = onOpenMessageStream,
+                    )
+                    // 2026-12-19（§二十九）：应用帧率四档在独立页，这里只留入口 + 当前档位。
+                    NavRow(
+                        icon = BranchbaseIcons.Filled.Speed,
+                        tint = TintRole.NEUTRAL,
+                        name = stringResource(R.string.label_app_frame_rate),
+                        value = stringResource(frameRate.labelRes),
+                        onClick = onOpenFrameRate,
                     )
                 }
 

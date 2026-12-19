@@ -2416,4 +2416,11 @@
     <string name="toast_manager_not_installed">Shizuku / Stellar не найден</string>
     <string name="update_install_silent_ok">Установлено</string>
     <string name="update_install_silent_fallback">Тихая установка не удалась, используется системный установщик</string>
+    <!-- 应用帧率（设置 → 通用 → 应用帧率；规格 docs/specs/settings-design.md §二十九） -->
+    <string name="label_app_frame_rate">Частота кадров приложения</string>
+    <string name="frame_rate_follow_system">Как в системе</string>
+    <string name="frame_rate_120">120 Гц</string>
+    <string name="frame_rate_90">90 Гц</string>
+    <string name="frame_rate_60">60 Гц</string>
+    <string name="frame_rate_unsupported">Экран не поддерживает</string>
 </resources>

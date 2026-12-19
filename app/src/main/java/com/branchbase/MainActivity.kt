@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -45,6 +46,7 @@ import com.branchbase.ui.settings.HighlightCrashNoticeHost
 import com.branchbase.ui.settings.frameWatchEnabled
 import com.branchbase.ui.log.Logger
 import com.branchbase.uikit.theme.BranchbaseTheme
+import kotlinx.coroutines.flow.drop
 
 /**
  * 应用入口 Activity。
@@ -112,6 +114,10 @@ class MainActivity : ComponentActivity() {
         com.branchbase.ui.settings.UpdateInstallRuntime.init(applicationContext)
         // 通知偏好（锁屏 / 横幅 / 上岛 / 静默）同理：设置页的开关与后台发通知读的是这一份。
         com.branchbase.ui.settings.NotificationPrefsRuntime.init(applicationContext)
+        // 应用帧率（设置 → 通用 → 应用帧率）：启动这一次要在窗口加进 WindowManager **之前**落好 ——
+        // 晚一步，第一帧会先按系统刷新率画出来再切过去。之后的改动由下面 setContent 里的收集器接。
+        com.branchbase.ui.settings.AppFrameRateRuntime.init(applicationContext)
+        com.branchbase.ui.settings.applyAppFrameRate(this, com.branchbase.ui.settings.AppFrameRateRuntime.choice.value)
         // UI profile 是**构建期**差异（standard / accessible），在 setContent 前同步一次；
         // 后续 `Modifier.iconTap` 等非 @Composable 路径也能读到它。
         UiProfileRuntime.init(BuildConfig.UI_PROFILE)
@@ -130,6 +136,13 @@ class MainActivity : ComponentActivity() {
         Logger.startupOnce("first-composition", "启动 ▸ 首次组合：恢复会话 / 登记账号 / 首页取数")
         setContent {
             val themeMode by ThemeRuntime.mode.collectAsState()
+            // 应用帧率：设置页改完 `AppFrameRateRuntime` 就变，这里立刻落到窗口上。
+            // 启动那一次已经在上面落过，所以只接变化（drop(1)）。
+            LaunchedEffect(Unit) {
+                com.branchbase.ui.settings.AppFrameRateRuntime.choice.drop(1).collect {
+                    com.branchbase.ui.settings.applyAppFrameRate(this@MainActivity, it)
+                }
+            }
             // 模块组合函数的文案入口（B4a 起）：key → 本壳资源。B4c2 把主题层搬进 `:ui-kit` 之后，
             // 这处 provide 必须挑到 `:app` 的根 —— 放在这一层，登录引导里那两份嵌套的
             // `BranchbaseTheme`（主题揭示）也一样读得到。漏 provide = 进页面当场崩（不静默显示 key 名）。

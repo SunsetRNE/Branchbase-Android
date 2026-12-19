@@ -848,6 +848,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    验证：`:app:testStandardDebugUnitTest` 1873 条 0 失败 1 skipped；`:downloader:testDebugUnitTest` 75 条 0 失败。
    未做：真机验收。
 
+59 **新增「应用帧率」二级入口与功能**（2026-12-19，versionCode 704，用户裁决「新增『应用帧率』（文档记为『应用内局部刷新与帧率控制』）的二级入口（位置在设置的『通用』页面）与功能，其行为模型分别是：跟随系统、120、90、60」）：
+   `versionCode` 703 → 704。
+   为什么：用户裁决。仓库与历史里没找到「应用内局部刷新与帧率控制」这一节，按裁决给的行为模型实现，规格记在 `settings-design.md` §二十九。
+   改了什么：
+   - 新增 `ui/settings/AppFrameRate.kt`：四档枚举 `AppFrameRate`（`FOLLOW_SYSTEM` / `HZ_120` / `HZ_90` / `HZ_60`）、屏幕支持判定、运行时单一真源 `AppFrameRateRuntime`、落窗口 `applyAppFrameRate`。
+     API 30+ 走 `LayoutParams.preferredRefreshRate`（同时把 `preferredDisplayModeId` 归 0，两者只留一个）；API 24–29 退到 `preferredDisplayModeId`，按刷新率挑一个分辨率不变的显示模式。
+     屏幕不支持这一档时退回「跟随系统」并记 WARN；不改系统设置，只管本应用自己的窗口。
+   - 新增 `ui/settings/AppFrameRateScreen.kt`（`SubPage.AppFrameRate`，depth 2）：四档单选；屏幕不支持的档位带「屏幕不支持」，点了不生效。
+   - 「通用」页加一行入口（图标 `Speed`，值列读单一真源）；落盘键 `app_frame_rate`（存 `name`）。
+   - `MainActivity` 启动时在 `setContent` 之前落一次，之后收 `AppFrameRateRuntime` 的变化立刻落。
+   - 文案 6 个键进 10 份 `strings.xml`（非中英文是机器草稿）。
+   - 钉子：新增 `AppFrameRateTest`；`SettingsSpecTest` 新增「通用页的应用帧率只剩入口_四档在独立页」并补 `subPageDepth` 清单；`ProfileSubPageStackTest` 的 `settingsPages` 同步补上。
+   验证：`:app:testStandardDebugUnitTest` 1878 条 0 失败 1 skipped；i18n 校验通过。
+   未做：真机验收（各档切一次，看日志 `[设备] 应用帧率 ▸ …` 与随后的 `[设备] 刷新率变化 …`）。
+
 ### 2.3.0
 
 `v2.3.0` 正式版：把上一个正式版 `v2.2.0` 之后的 56 个提交（versionCode 590–645）收成正式版 ——
@@ -5050,8 +5065,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：703 → 424）
+## 三、`versionCode` 流水（当前：704 → 424）
 
+- **704**：**新增「应用帧率」二级入口与功能** —— 「通用」页加一行入口，四档（跟随系统 / 120 / 90 / 60）在独立页；API 30+ 用 `preferredRefreshRate`、API 24–29 退到 `preferredDisplayModeId`，只管本应用自己的窗口，屏幕不支持退回跟随系统。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 59 条。
 - **703**：**新增「下载行为」日志** —— `:downloader` 逐环节发一行（入队 / 开始 / 每 10% 进度 / 跳转 / 响应 / 完成 / 失败 / 取消 / 重试，带用时与均速），壳接到 `Logger`，tag「下载」；不写整条地址与异常原文。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 58 条。
 - **702**：**系统安装器拉起这一段补全日志** —— `installDownloadedApk` 的三种结局（已交给系统安装器 / 拉起失败 / 没有「安装未知应用」授权）各写一行，tag `[SystemInstaller]`。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 57 条。
 - **701**：**静默安装的包改经管道交给 `pm`** —— `cat '<包>' | pm install -r --user 0 -S <字节数>`，root 与 Shizuku / adb 两档共用同一条命令；FUSE 上的安装包不再重定向成 `pm` 的标准输入（那个 fd 经 binder 交给 system_server 时被内核按 SELinux 拒）。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 56 条。
