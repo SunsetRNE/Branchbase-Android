@@ -37,12 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.branchbase.uikit.theme.MotionRuntime
 import kotlinx.coroutines.CoroutineScope
@@ -422,25 +417,8 @@ internal fun <S : PageLevel> PageCell(
                     val revealed = nearest && reveal != null && reveal.source !== predictive && reveal.edge > 0f
                     if (!drawn && !revealed) return@drawWithContent
                     drawContent()
-                    // 左缘阴影画在**层外**（露出的那块背景上）：给「被手指拖走」一点厚度。
-                    // 跟着手势位移画：665 起提交后旧页带着位移在屏上退场，阴影不能到提交那一刻就断。
-                    val p = predictive.offset.value
-                    if (p > 0f) {
-                        val shadowWidth = 14.dp.toPx()
-                        val alpha = 0.16f * p
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colorStops = arrayOf(
-                                    0f to Color.Black.copy(alpha = alpha),
-                                    1f to Color.Transparent,
-                                ),
-                                startX = -shadowWidth,
-                                endX = 0f,
-                            ),
-                            topLeft = Offset(-shadowWidth, 0f),
-                            size = Size(shadowWidth, size.height),
-                        )
-                    }
+                    // 左缘阴影已删（709）：392 起在层外画一条 14dp 的黑边（最黑的一端在**远离**页面的那一侧），
+                    // 侧滑时像一条若有若无的灰线贴在上一页上；现在身后露出的就是缓存里的上一页，不再需要它。
                 }
                 .then(if (isolateHidden) Modifier.hiddenLayerIsolation(isCurrent = active) else Modifier),
         ) {

@@ -2,6 +2,7 @@ package com.branchbase.ui.navigation
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -84,9 +85,9 @@ class PredictiveBackTest {
             "两格的进场 / 退场位移必须走 graphicsLayer（只失效绘制），而且只给 Cover 档",
             text.contains("CellMotion.Cover -> if (s != 1f) translationX += (1f - s) * size.width"),
         )
-        assertTrue(
-            "左缘阴影跟着手势位移画（提交后旧页带着位移在屏上退场，不能只在当前页时画）",
-            Regex("""drawContent\(\)\s+val p = predictive\.offset\.value\s+if \(p > 0f\) \{""").containsMatchIn(text),
+        assertFalse(
+            "左缘阴影已删（392 引入、709 移除）：侧滑时它是一条贴在上一页上的灰线",
+            text.contains("shadowWidth") || text.contains("drawRect("),
         )
     }
 
