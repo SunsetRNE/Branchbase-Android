@@ -298,12 +298,20 @@ class PageTransitionsTest {
                 t.startsWith("import") || t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")
             }
             .joinToString("\n")
-        assertTrue(text.contains("TransitionKind.Forward -> coverForward()"))
-        assertTrue(text.contains("TransitionKind.Back -> coverBack()"))
+        val cache = File("src/main/java/com/branchbase/ui/navigation/PageBackCache.kt")
+            .readText()
+            .lines()
+            .filterNot { line ->
+                val t = line.trimStart()
+                t.startsWith("import") || t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")
+            }
+            .joinToString("\n")
+        assertTrue("前进：新页整页从右侧盖上来（弹簧）", cache.contains("presence.animateTo(1f, CoverMotion.spec())"))
+        assertTrue("返回：旧页整页向右滑走（同一个弹簧）", cache.contains("presence.animateTo(0f, CoverMotion.spec())"))
         assertTrue("层次必须由 coverLayerZ 显式给（zIndex）", text.contains("coverLayerZ(") && text.contains(".zIndex("))
         assertFalse(
             "老的 pageTransform（新页滑入 + 旧页反向淡出，两页各动一半）必须删掉",
-            text.contains("pageTransform("),
+            text.contains("pageTransform(") || cache.contains("pageTransform("),
         )
     }
 }

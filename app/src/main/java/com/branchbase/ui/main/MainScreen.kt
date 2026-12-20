@@ -32,6 +32,7 @@ import com.branchbase.ui.navigation.NavigationShell
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.navigation.PageSwitcher
+import com.branchbase.ui.navigation.layeredBelow
 import com.branchbase.ui.navigation.SpringCoverSwitcher
 import com.branchbase.ui.navigation.rememberTopLevelBackAction
 import com.branchbase.ui.notification.NotificationScreen
@@ -219,6 +220,32 @@ fun MainScreen(
         }
     }
 
+    /**
+     * 返回缓存：当前页按返回会依次落到的页（近的在前）。
+     *
+     * 路由是「一串条件谁先成立谁赢」：关掉当前页那一层，下一条成立的就是返回落点（[layeredBelow]）；
+     * 仓库页里再点开别的仓库时返回栈里还有上一层仓库（`repoStack`），它们排在更前面。
+     */
+    val backCache: (MainRoute) -> List<MainRoute> = { current ->
+        val under = layeredBelow(
+            listOf(
+                currentRepo?.let { MainRoute.Repo(it) },
+                currentSecurity?.let { MainRoute.Security(it) },
+                MainRoute.Profile.takeIf { showProfile },
+                MainRoute.Search.takeIf { showSearch },
+                MainRoute.FrequentRepos.takeIf { showFrequent },
+            ),
+            current,
+            MainRoute.Tabs,
+        )
+        val deeper = if (current is MainRoute.Repo) {
+            repoStack.snapshot().dropLast(1).asReversed().map { MainRoute.Repo(it) }
+        } else {
+            emptyList()
+        }
+        deeper + under
+    }
+
     // 底部导航栏由 [NavigationShell] 持有（**不在**下面的 PageSwitcher 里）。
     // 放进切换器里的话，切 Tab 会被同级动效连着整条栏一起播（2026-09 之前那 2% 垂直位移就是这样
     // 把「切页面时导航栏上下跳」带出来的：旧栏上移、新栏上浮、两栏错位叠着）；
@@ -246,6 +273,8 @@ fun MainScreen(
         },
         // 只有 Tab 骨架有底部导航；仓库详情 / 个人页 / 搜索都是全屏页。
         barVisible = route is MainRoute.Tabs,
+        // 侧滑返回时跟着露出来的栏：按返回会落到的上一页是 Tab 骨架才露
+        barVisibleBelow = backCache(route).firstOrNull() == MainRoute.Tabs,
         modifier = Modifier.fillMaxSize(),
     ) { contentPadding ->
         Box(
@@ -258,11 +287,10 @@ fun MainScreen(
                 onBack = ::leavePage,
                 modifier = Modifier.fillMaxSize(),
                 label = "main-page",
-                // 677：外层也开两格 —— 关闭个人页 / 搜索页 / 常用仓库页时，Tab 骨架（首页 + 消息）原地变当前页，
-                // 不再从零重组（见 PageTwoCells.kt）。2026-12-18 真机日志：关闭个人页 46 次里 40 次 500ms 内有
+                // 返回缓存（708）：关闭个人页 / 搜索页 / 常用仓库页时，Tab 骨架（首页 + 消息）原地变当前页，
+                // 不再从零重组（见 PageBackCache.kt）。2026-12-18 真机日志：关闭个人页 46 次里 40 次 500ms 内有
                 // ≥100ms 的慢帧、28 次绘制 ≥80ms，就是这一层重建首页那一帧。
-                // 仓库详情是重页（进出都走淡化档），不受这一条影响：那一档两格不留底格。
-                keepPreviousCell = true,
+                backCache = backCache,
             ) { r ->
                 when (r) {
                     // 仓库详情页（点击仓库进入；通知深链接可直达详情子页）

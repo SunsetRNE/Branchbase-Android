@@ -29,8 +29,9 @@ class ColdStartSwitchTest {
         val switcher = source("src/main/java/com/branchbase/ui/navigation/PageTransitions.kt")
         assertTrue("PageSwitcher 必须支持「这一跳瞬切」", switcher.contains("jumpWhen"))
         assertTrue(
-            "瞬切必须与「动效关闭」同一条分支（都走 EnterTransition.None）",
-            switcher.contains("!MotionRuntime.animates || jumpWhen?.invoke(initialState, targetState) == true"),
+            "瞬切必须与「动效关闭」同一条分支（都不播动画、不留退场格）",
+            source("src/main/java/com/branchbase/ui/navigation/PageBackCache.kt")
+                .contains("animates = MotionRuntime.animates && jumpWhen?.invoke(cells.top, state) != true"),
         )
 
         val flow = source("src/main/java/com/branchbase/ui/auth/LoginFlow.kt")

@@ -52,6 +52,8 @@ internal fun TieredPredictiveBackHandler(
     onFar: () -> Unit,
 ) {
     val handle = shouldHandleBack(enabled, LocalPageActive.current)
+    // 与切换器共用同一份手势预览：这一格被拖走时，身后露出来的也是同一页
+    val reveal = LocalBackReveal.current
     val near by rememberUpdatedState(onNear)
     val far by rememberUpdatedState(onFar)
     if (!predictiveBackSupported || !MotionRuntime.animates) {
@@ -68,6 +70,7 @@ internal fun TieredPredictiveBackHandler(
                 val target = predictiveOffset(event.progress)
                 if (!followed && target > 0f) {
                     followed = true
+                    reveal?.begin(preview)
                     Logger.ui(backPhaseLabel(BackPhase.START), BACK_LOG_TAG)
                 }
                 preview.offset.snapTo(target)
@@ -90,12 +93,14 @@ internal fun TieredPredictiveBackHandler(
                 withContext(NonCancellable) {
                     preview.offset.animateTo(0f, CoverMotion.spec())
                 }
+                reveal?.end(preview)
             }
         } catch (cancel: CancellationException) {
             Logger.ui(backPhaseLabel(BackPhase.CANCEL), BACK_LOG_TAG)
             withContext(NonCancellable) {
                 preview.offset.animateTo(0f, CoverMotion.spec())
             }
+            reveal?.end(preview)
             throw cancel
         }
     }

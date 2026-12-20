@@ -66,11 +66,11 @@ class CodeFolderBackTest {
             "目录状态必须住页面级且可恢复（打开文件会切到文件页，返回 / 重建时不能丢）",
             repo.contains("var codePath by rememberSaveable(repo) { mutableStateOf(\"\") }"),
         )
-        assertTrue("文件列表页是独立路由", repo.contains("showCodePage -> RepoRoute.Code"))
+        assertTrue("文件列表页是独立路由", repo.contains("RepoRoute.Code.takeIf { showCodePage }"))
         assertTrue("默认返回：退出文件列表页", repo.contains("RepoRoute.Code -> showCodePage = false"))
         assertTrue(
             "文件列表页排在文件页**下面**（从列表点开文件盖在上面，返回时落回列表的同一目录）",
-            repo.indexOf("showCodePage -> RepoRoute.Code") > repo.indexOf("filePage != null -> RepoRoute.File(filePage!!)"),
+            repo.indexOf("RepoRoute.Code.takeIf { showCodePage }") > repo.indexOf("filePage?.let { RepoRoute.File(it) }"),
         )
         assertTrue(
             "列表页拿的是宿主那份目录，且进退目录都回调宿主",

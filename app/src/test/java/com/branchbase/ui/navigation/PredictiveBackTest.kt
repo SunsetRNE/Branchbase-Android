@@ -69,7 +69,7 @@ class PredictiveBackTest {
         )
         assertTrue(
             "预览状态每格一份（提交后旧页带着手势位移退场，不能影响别的格）",
-            text.contains("val predictive = remember { PredictiveBackPreview() }"),
+            text.contains("predictive: PredictiveBackPreview = remember { PredictiveBackPreview() }"),
         )
         assertTrue(
             "位移必须在 graphicsLayer 里读（只失效绘制，不触发每帧重组）",
@@ -86,7 +86,7 @@ class PredictiveBackTest {
         )
         assertTrue(
             "左缘阴影跟着手势位移画（提交后旧页带着位移在屏上退场，不能只在当前页时画）",
-            Regex("""val p = predictive\.offset\.value\s+if \(p > 0f\) \{""").containsMatchIn(text),
+            Regex("""drawContent\(\)\s+val p = predictive\.offset\.value\s+if \(p > 0f\) \{""").containsMatchIn(text),
         )
     }
 
@@ -95,7 +95,7 @@ class PredictiveBackTest {
         val text = code(switcherPath)
         assertTrue(
             "预测性返回的位移里不许叠 scale（2026-09 的缩放+视差已经因为发虚退回过一次）",
-            !Regex("scale[XY]? =").containsMatchIn(text.substringAfter("val predictive")),
+            !Regex("scale[XY]? =").containsMatchIn(text.substringAfter("val p = predictive.offset.value")),
         )
     }
 

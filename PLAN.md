@@ -141,7 +141,7 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
 - `activity-compose` 1.9.3（`PredictiveBackHandler` 的起点）+ 清单 `enableOnBackInvokedCallback`。
 - 手势进度按 0.45 屏宽驱动 `PageSwitcher` 每格的 `graphicsLayer` 位移；提交先补完再 `onBack`，
   取消走 `NonCancellable` 复位；API < 34 / 关闭动效档退回当帧 `BackHandler`。
-- 手势后面露出壳子底色而不是上一页（同一时刻只组合当前页的显式取舍）。
+- 手势后面露出的是上一页（708 起返回缓存把上一页留在组合里；此前是壳子底色）。
 - 代码与理由：[`PredictiveBack.kt`](app/src/main/java/com/branchbase/ui/navigation/PredictiveBack.kt)；
   规格：[`NAVIGATION-NOTES.md`](docs/specs/NAVIGATION-NOTES.md) §二.3。
 - **未验**：Android 14+ 真机侧滑的跟手 / 取消回弹 / 提交不闪白仍未单独签收。

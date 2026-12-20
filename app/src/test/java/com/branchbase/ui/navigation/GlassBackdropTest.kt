@@ -154,9 +154,9 @@ class GlassBackdropTest {
     fun `栏不可见时不挂录制`() {
         val floating = code(shellPath).substringAfter("private fun FloatingNavigationShell(")
         assertTrue(
-            "录制必须被 barVisible 门控（`val record = live && barVisible && …`，再拿它决定挂不挂）—— " +
-                "栏收了还在录，就是拿滚动帧率换一个没人看的图层",
-            floating.contains("live && barVisible"),
+            "录制必须被 barVisible 门控（`val record = live && (barVisible || revealed) && …`，再拿它决定挂不挂）—— " +
+                "栏收了还在录，就是拿滚动帧率换一个没人看的图层；手势预览把栏露出来时要录（玻璃要采到身后的缓存页）",
+            floating.contains("live && (barVisible || revealed)"),
         )
     }
 

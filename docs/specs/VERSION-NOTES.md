@@ -138,7 +138,41 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.3.1）
+## 二、`versionName` 条目（当前：2.3.2）
+
+### 2.3.2
+
+测试版：给所有页面加「返回缓存预加载」—— 按返回会落到的上一页提前组合好、留在内存里，返回时当帧就位、侧滑时在手势底下预览（versionCode 708）。
+
+① **返回缓存预加载：八处切换器全开**（2026-12-20，versionCode 708，用户裁决「口径按『组合层面的上一页缓存』算，其余的按你的推荐来」）：
+   `versionName` 2.3.1 → **2.3.2**（用户给的测试版本）、`versionCode` 707 → 708。
+   为什么：返回时「上一页」是从零组合出来的，那一帧就是返回卡顿的来源（670 真机基线：子页退栈首帧 122ms（点按）/ 66ms（侧滑提交）；
+   677 的对照：两格已开的子页退栈 50 次里只有 3 次 ≥100ms，当时还单格的关闭个人页 46 次里 40 次 ≥100ms）。
+   672 / 677 的「两格」只开了个人页与主界面外层两处，而且只保一层、判据是时间顺序（返回之后不知道下面是谁），重页与同级切换那一档还不留。
+   改了什么：
+   - `PageTransitions.kt` 的 `PageSwitcher` 删掉单格 `AnimatedContent` 路径与 `keepPreviousCell`，只留返回缓存一条路径；
+     新增必填参数 `backCache: (S) -> List<S>`（当前页按返回会依次落到的页，近的在前）—— 没有默认值，漏给会被编译器拦。
+   - 新增 `PageBackCache.kt`：纯函数 `nextBackCacheCells`（谁在哪一格）、`backCacheOrder`（绘制次序）、`cacheChain`（去重 + 封顶）、
+     `layeredRoute` / `layeredBelow`（优先级路由的当前页与返回链）、`backChain`（逐级往下问）。
+     缓存封顶 3 层、超出丢最老的；链尾还没组合过的页等换页后 450ms（空闲预热）再组合，不和进场 / 退场动画抢同一帧；
+     淡化档（同级 / 重页）也留 —— 旧顶格原地淡出后留在缓存里；格的身份是 `saveableKey`（两格并存时 `SaveableStateProvider` 不允许重 key）。
+   - 八处调用点都给了真实返回链：主界面外层（优先级路由 + `repoStack`）、个人页内层（`subPageStack`）、仓库页（`when` 改写成层序 `layers`，
+     文件页另带自己的后退栈）、仓库「更多」内层、账号页、任务页、登录流程（状态机的 `back` 目标）、提交模式引导门。
+   - 侧滑手势期间预览上一页：`PredictiveBack.kt` 新增 `BackReveal`（哪一格正在被拖走、露出来多宽），紧邻的缓存页在手势第一帧就画在它底下；
+     提交后那一格带着手势位移退场（手势与退场同一个值），播完把预览还回去。
+   - 底栏跟着露出来：`NavigationShell` 新增 `barVisibleBelow`（上一页带不带栏），手势期间栏预组合、不画、不接受点按，
+     手势一来只画没被盖住的那一条；提交那一刻直接就位，不再从 0 淡入。
+   - 内存吃紧时收到只留紧邻上一页：新增 `BackCachePressure.kt`，`BranchbaseApp.onTrimMemory` 接上
+     （`RUNNING_LOW` / `RUNNING_CRITICAL` / `BACKGROUND` 及以上算吃紧，60 秒没有新信号后放宽）。
+   - 删除：`PageTwoCells.kt`、`trackPreviousPage`、`coverForward` / `coverBack` / `lightTransform`（单格路径的 `ContentTransform`）。
+   代价与边界：每多一层多一整页常驻（内存、被盖住那页的后台重组与在飞请求）；数据静默变旧，靠 `PageResumeEffect` 回来补一轮；
+   链尾超出封顶的页不缓存（返回到它时照旧从零组合）；手势预览只画紧邻的那一页，更深的缓存页不画。
+   钉子：新增 `BackCacheSwitcherTest`（纯函数 + 接线：八处都给了返回链、缓存页摘掉交互、手势预览、底栏）；删 `TwoCellSwitcherTest` / `PreviousPageTrackingTest`；
+   `PredictiveBackTest` / `PageTransitionsTest` / `ColdStartSwitchTest` / `GlassBackdropTest` / `GlassBarWiringTest` / `CodeFolderBackTest` 的源码级钉子跟上新结构。
+   验证：`:app` 编译通过；`:app:testStandardDebugUnitTest` 1892 条 0 失败 1 skipped。
+   首验（2026-12-20，用户真机）：① 回首页又转圈 —— 优先级路由的返回链漏了根页（Tab 骨架），返回时从零组合；
+   ② 个人页与仓库页的底栏点不动 —— 淡出的栏没有离开组合，挡在里层页面的底栏上面吃掉了点按。两处已并回本提交，其余待真机复验。
+   规范：`NAVIGATION-NOTES.md` §二 规则 3 / 规则 4、`frame-perf-design.md` 靶子 #1。
 
 ### 2.3.1
 
@@ -5107,7 +5141,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：707 → 424）
+## 三、`versionCode` 流水（当前：708 → 424）
+
+- **708**：**返回缓存预加载：八处切换器全开** —— `PageSwitcher` 只留返回缓存一条路径（必填 `backCache`：当前页按返回会依次落到的页），封顶 3 层、空闲预热、淡化档也留；八处调用点按真实返回栈给链；侧滑手势期间预览上一页、底栏跟着露出；内存吃紧时只留紧邻上一页。`versionName` 2.3.1 → 2.3.2（用户给的测试版本）。见 §二 2.3.2 ①。
 
 - **707**：**「安装方式」面板加「应用不在前台时直接拉起安装器」** —— 默认关：横幅 + 通知栏「安装」按钮；开：全屏意图直接拉起（要用户授予「全屏通知」，没授予时按关那套走并给去授权入口）。更新包的完成通知改由 App 在校验通过后发。**只 +1**：不动 `versionName`。见 §二 2.3.1 第 62 条。
 

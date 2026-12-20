@@ -6,6 +6,10 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.branchbase.ui.log.Logger
 import com.branchbase.uikit.theme.MotionRuntime
 import kotlinx.coroutines.CancellationException
@@ -34,13 +38,12 @@ import kotlinx.coroutines.withContext
  * 1:1 会让页面在手指还没抬起来时就整个消失、只剩底色，看着像「页面没了」，而不是「跟着拖」。
  * 0.45 是「明显跟手、但始终有一半留在屏上」的量；提交后剩下的那一段由 `coverBack` 的退场滑完。
  *
- * ### 屏幕后面为什么不是上一页
+ * ### 屏幕后面是上一页（708 起）
  *
- * `PageSwitcher` 是 `AnimatedContent`：**同一时刻只组合当前页**（这是 373–377 那一轮换来的
- * 性能结论，见 `frame-transitions` 的文件头）。返回手势开始时上一页并不在组合树里，
- * 想预览它就得在手势第一帧现场组合一整页 —— 那正好是「手势刚按下就掉帧」。
- * 所以预览后面露出的是壳子的底色（与页面同色），页面被拖走时只留下干净的背景 ——
- * 不预览内容，但**位置跟手**。这一条是显式取舍，不是漏做。
+ * 返回缓存（[BackCacheContent]）把「按返回会落到的那一页」一直留在组合里，所以手势第一帧它就已经
+ * 在那儿了：被拖走的那一格露出身后的缓存页（[BackReveal]），壳子的底栏也跟着露出来。
+ * 708 之前这里露出的是壳子底色 —— 那时切换器同一时刻只组合当前页，手势第一帧现场组合一整页
+ * 正好是「手势刚按下就掉帧」。
  *
  * ## 提交的交接：为什么直接 `onBack`（不先补完位移）
  *
@@ -48,13 +51,13 @@ import kotlinx.coroutines.withContext
  * 再滑出去。2026-12-18 真机确认那条路有**一两秒整屏空白**：位移补完的那一段屏幕只剩壳子底色，
  * 而新页要等状态变化后的下一帧才组合出来 —— 返回设置页时那一帧又重，空白就被拉长了。
  *
- * 现在 flow 一结束就 `onBack()`：新页由 `coverBack` 的 `EnterTransition.None` 在旧页**底下**就位
- * （`coverLayerZ` 返回时把旧页压在 1），旧页不复位手势位移、接着由 `coverBack` 的退场滑完 ——
- * 屏幕上的位移 = 手势 + 退场，单调向右，既不跳回 0 也没有空白帧。
+ * 现在 flow 一结束就 `onBack()`：新页在旧页**底下**就位（`coverLayerZ` 把退场页压在 1），旧页不复位
+ * 手势位移、接着由退场动画把**同一个** `preview.offset` 滑到出屏 —— 屏幕上的位移 = 手势 + 退场，
+ * 单调向右，既不跳回 0 也没有空白帧。
  *
- * 手势位移留在 `preview.offset` 里不归零：这一格退场完就出组合，`preview` 随它一起丢掉；每一格一份
- * （`PageSwitcher` 里 `remember`），不会带到别的页。`onBack()` 之后不能再挂起 —— 这一格随即变成
- * 退场页、处理器被取消，取消分支会把位移弹回 0。
+ * 手势位移留在 `preview.offset` 里不归零：提交后这一格带着它退场，退场完就出组合、`preview` 随它一起
+ * 丢掉；每一格一份（`PageCell` 里 `remember`），不会带到别的页。`onBack()` 之后不能再挂起 —— 这一格
+ * 随即变成退场页、处理器被取消，取消分支会把位移弹回 0。
  *
  * ## 非手势返回：一个事件都不发
  *
@@ -113,6 +116,50 @@ class PredictiveBackPreview {
 }
 
 /**
+ * 一次侧滑手势的**预览**：哪一格正在被拖走（[source]），以及它露出来了多宽（[edge]）。
+ *
+ * 切换器每层一份（壳子里的那个切换器认领壳子那一份，底栏按它把栏露出来）。手势开始时由处理器
+ * [begin] 认领，提交后那一格带着位移退场、播完由 [PageCell] 的 `onDispose` [end]；取消时复位后 [end]。
+ *
+ * [source] 与 [edge] 都只在**绘制期**读（缓存页「现在画不画」、底栏裁到哪）—— 手势一动就开始预览，
+ * 不触发任何重组。
+ */
+@Stable
+class BackReveal {
+
+    /** 正在被拖走（或带着手势位移退场）的那一格的预览；没有就是 null。 */
+    var source by mutableStateOf<PredictiveBackPreview?>(null)
+        private set
+
+    internal fun begin(preview: PredictiveBackPreview) {
+        source = preview
+    }
+
+    internal fun end(preview: PredictiveBackPreview) {
+        if (source === preview) source = null
+    }
+
+    /** 露出来的宽度占整页宽的比例（0 = 没露，1 = 整页）。 */
+    val edge: Float get() = source?.offset?.value ?: 0f
+}
+
+/**
+ * 页面体里拿得到**自己这一格所在切换器**的手势预览（[BackReveal]）。
+ *
+ * 分档返回（[TieredPredictiveBackHandler]）要与切换器共用同一份预览：它拖的也是这一格，
+ * 身后露出来的也该是同一页。
+ */
+val LocalBackReveal = staticCompositionLocalOf<BackReveal?> { null }
+
+/**
+ * **壳子**那一份手势预览（[NavigationShell] 下发）：壳子里的那个切换器认领它，底栏按它露出来。
+ *
+ * 格子会把这份 local 置空（[LocalShellReveal] provides null），所以更里层的切换器拿不到、也不会去认领
+ * 壳子的底栏 —— 嵌套切换器（仓库「更多」页里的那层）各用各的。
+ */
+val LocalShellReveal = staticCompositionLocalOf<BackReveal?> { null }
+
+/**
  * 页面级的预测性返回：手势驱动 [preview]，提交后执行 [onBack]。
  *
  * 用法见 `PageSwitcher`：每一格注册一次，`enabled` 由「是不是当前页 + 是不是子页」决定。
@@ -123,6 +170,7 @@ internal fun PredictivePageBackHandler(
     enabled: Boolean,
     preview: PredictiveBackPreview,
     onBack: () -> Unit,
+    reveal: BackReveal? = null,
 ) {
     val handle = shouldHandleBack(enabled, LocalPageActive.current)
     if (!predictiveBackSupported || !MotionRuntime.animates) {
@@ -138,6 +186,8 @@ internal fun PredictivePageBackHandler(
                 val target = predictiveOffset(event.progress)
                 if (!followed && target > 0f) {
                     followed = true
+                    // 手势开始：这一格成为「正在被拖走的那一格」，身后的缓存页与底栏开始预览
+                    reveal?.begin(preview)
                     Logger.ui(backPhaseLabel(BackPhase.START), BACK_LOG_TAG)
                 }
                 preview.offset.snapTo(target)
@@ -153,6 +203,7 @@ internal fun PredictivePageBackHandler(
             withContext(NonCancellable) {
                 preview.offset.animateTo(0f, CoverMotion.spec())
             }
+            reveal?.end(preview)
             throw cancel
         }
     }

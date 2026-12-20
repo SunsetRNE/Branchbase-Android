@@ -4,7 +4,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
@@ -17,7 +16,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -89,9 +87,9 @@ import kotlinx.coroutines.CoroutineScope
  * | `FastOutLinearInEasing`（`0.4, 0, 1, 1`，原先的退场） | 0 | **最大**（末帧还在加速） | 收尾砸停；用在透明度上就是「闪一下」 |
  * | [PageMotion.EnterEasing]（`0.25, 0, 0.15, 1`） | 0 | 0 | 起步不弹射、收尾不砸停，中段比标准 S 曲线更早发力（不黏） |
  *
- * ⚠️ 2026-11 起**层级页已改走弹簧**（[coverForward] / [coverBack]），下面这套两端零速的 tween
- * 只剩 fade-through（[lightTransform]）与浮层面板（[PanelSwitcher] / [pageEnterTransition]）在用。
- * 保留它是因为它解释了「为什么当初不用弹射型 tween」，也是淡化档的唯一规格。
+ * ⚠️ 2026-11 起**层级页已改走弹簧**（[BackCacheContent] 里的 `CellMotion.Cover`，规格在 [CoverMotion]），
+ * 下面这套两端零速的 tween 只剩浮层面板（[PanelSwitcher] / [pageEnterTransition]）在用
+ * （淡化档 `CellMotion.Light` 用的是同两条曲线）。保留它是因为它解释了「为什么当初不用弹射型 tween」。
  *
  * 另外两条与曲线配套的：
  * **① 起播门控 [PageMotion.ENTER_DELAY_MS]** —— 把目标页首帧的重活挪到动画开始之前，
@@ -254,7 +252,7 @@ internal fun pageIsCurrent(target: Any?, current: Any?): Boolean = target == cur
  * 1. 决定渲染哪个页面；
  * 2. 在动画期间把**上一个状态**原样交给退场内容 —— 这一点很重要：
  *    如果用 `if (x != null)` 这种写法，状态一清空，退场中的页面就会立刻变成空白
- *    （内容先消失、外壳再淡出，看起来像闪烁）。`AnimatedContent` 帮我们保住了旧状态。
+ *    （内容先消失、外壳再淡出，看起来像闪烁）。返回缓存里的退场格存的就是上一刻的路由。
  *
  * 3. 给每一格内容下发 [LocalPageActive]（见 [pageIsCurrent]）：**退场中的旧页一律放手**，
  *    否则用户「连按两次返回」的第二次会被旧页吃掉（顶层双击退出直接失灵）。
@@ -262,6 +260,13 @@ internal fun pageIsCurrent(target: Any?, current: Any?): Boolean = target == cur
  * [contentKey] 默认「状态本身」，也就是**状态值一变就当成换了一页**。带 payload 的路由如果
  * payload 会在同一页内变（例：登录流程的 `DeviceAuthorizing(userCode, uri)` / `Error(message)`），
  * 应传 `{ it::class }` 之类的稳定身份，否则同页刷新会白播一次换页动画。
+ *
+ * ## 返回缓存（708 起）
+ *
+ * [backCache] 是**必填**的：当前页按返回会依次落到的页（**近的在前**）。切换器把它们留在组合里
+ * （封顶 [BACK_CACHE_DEPTH] 层、内存吃紧时只留紧邻上一页，见 [BackCacheContent]），
+ * 返回时当帧就位、侧滑时在手势底下预览。没有默认值是故意的 —— 漏给的后果是静默的
+ * （新写的切换器悄悄退回「返回时从零重组」，只有真机量那一帧才看得出来）。
  */
 @Composable
 fun <S : PageLevel> PageSwitcher(
@@ -312,14 +317,12 @@ fun <S : PageLevel> PageSwitcher(
      */
     jumpWhen: ((S, S) -> Boolean)? = null,
     /**
-     * **两格**：当前格 + 上一格都留在组合里（见 [TwoCellContent]）。
+     * **返回缓存**：当前页按返回会依次落到的页，**近的在前**（`first()` 就是按返回会落到的那一页）。
      *
-     * 返回时「上一页」是**原地变成当前页**，不再从零组合一遍 —— 省掉的正是返回那一帧最重的那笔。
-     * 代价是每多一层就多一整页常驻（内存、后台重组、数据变旧），所以默认关着：
-     * 672 起在个人页（`ProfileScreen`）开了第一处，677 起主界面外层（`MainScreen`）开了第二处；
-     * 别处要开先量「返回那一帧」有多重。
+     * 由宿主按真实返回栈给：`BackStackController` 的栈、优先级路由里排在当前页之后成立的条件、
+     * 状态机的 `back` 目标。返回链之外 / 链尾被封顶丢掉的页不缓存（返回到它时照旧从零组合）。
      */
-    keepPreviousCell: Boolean = false,
+    backCache: (S) -> List<S>,
     content: @Composable (S) -> Unit,
 ) {
     // 页面离开组合（返回 / 切到别的路由）时，把这一格的 `rememberSaveable` 存起来；
@@ -331,90 +334,37 @@ fun <S : PageLevel> PageSwitcher(
     // 相同 key（例如登录流程按 `it::class` 判身份）在退场/进场两格同时在场时
     // 会命中同一把 key，但那种情况本来就被当成「同一页的新状态」，不会有两份并存。
     val stateHolder = rememberSaveableStateHolder()
-    val samePage: (S, S) -> Boolean = { a, b -> contentKey(a) == contentKey(b) }
-    if (keepPreviousCell) {
-        TwoCellContent(
-            state = state,
-            onBack = onBack,
-            modifier = modifier,
-            label = label,
-            isSubPage = isSubPage,
-            contentKey = contentKey,
-            saveableKey = saveableKey,
-            jumpWhen = jumpWhen,
-            samePage = samePage,
-            stateHolder = stateHolder,
-            content = content,
-        )
-        return
-    }
-    AnimatedContent(
-        targetState = state,
+    // 「同一页」按 [saveableKey] 判（不是 contentKey）：它就是「同一逻辑页在前后两次出现时相同」的那把 key。
+    // 两格并存时 `SaveableStateProvider` 不允许重 key（会抛「Key … was used multiple times」），
+    // 所以格子的身份必须用它 —— payload 变了但 key 没变（例：文件页同一路径换了高亮行）算同一页，只换内容。
+    val samePage: (S, S) -> Boolean = { a, b -> saveableKey(a) == saveableKey(b) }
+    BackCacheContent(
+        state = state,
+        onBack = onBack,
         modifier = modifier,
-        transitionSpec = {
-            if (!MotionRuntime.animates || jumpWhen?.invoke(initialState, targetState) == true) {
-                // 动效关闭（设置里关 / 系统移除动画 / accessible 包），或调用方声明这一跳瞬切：
-                // 两页都不播，当帧换内容
-                EnterTransition.None togetherWith ExitTransition.None
-            } else {
-                // 方向只由层级差决定；**同级不是「推进」**（例如仓库页里切 Tab），
-                // 同级还做水平滑动会让人误以为进了下一页。
-                // 重页优先降级为淡化（[PageLevel.heavyFirstFrame]）——这条判定要先于方向，
-                // 而且**两边都看**（进重页与离开重页同一档，见 [transitionKindFor]）。
-                when (
-                    transitionKindFor(
-                        initialState.heavyFirstFrame,
-                        targetState.heavyFirstFrame,
-                        initialState.depth,
-                        targetState.depth,
-                    )
-                ) {
-                    TransitionKind.Forward -> coverForward()
-                    TransitionKind.Back -> coverBack()
-                    TransitionKind.Light -> lightTransform()
-                }
-            }
-        },
-        contentKey = contentKey,
         label = label,
-    ) { target ->
-        val active = pageIsCurrent(target, state)
-        PageCell(
-            target = target,
-            active = active,
-            stateHolder = stateHolder,
-            saveableKey = saveableKey,
-            onBack = onBack,
-            isSubPage = isSubPage,
-            // 覆盖是**两层同时在场**的过渡：谁压在谁上面不能靠组合顺序，必须显式给（见 [coverLayerZ]）。
-            // 判据与 `transitionSpec` 里那一档同源：这一格的 depth ←→ 当前目标的 depth；
-            // 当前页自己算出来是「同级」，但 [coverLayerZ] 对当前页恒给 0.5。
-            zIndex = coverLayerZ(
-                isCurrent = active,
-                kindFromLayer = transitionKindFor(
-                    heavyFrom = state.heavyFirstFrame,
-                    heavyTo = target.heavyFirstFrame,
-                    initialDepth = target.depth,
-                    targetDepth = state.depth,
-                ),
-            ),
-        ) {
-            content(target)
-        }
-    }
+        isSubPage = isSubPage,
+        saveableKey = saveableKey,
+        jumpWhen = jumpWhen,
+        backCache = backCache,
+        stateHolder = stateHolder,
+        samePage = samePage,
+        content = content,
+    )
 }
 
 /**
- * 切换器里的**一格**（单格的 `AnimatedContent` 与两格的 [TwoCellContent] 共用，672 起）。
+ * 切换器里的**一格**（返回缓存的 [BackCacheContent] 用）。
  *
- * 一格负责的事都在这里，两条路径不许各写一份：
- * 1. **预测性返回**的位移与左缘阴影（每格一份 `PredictiveBackPreview`，见 [PredictivePageBackHandler]）；
+ * 一格负责的事都在这里：
+ * 1. **预测性返回**的位移与左缘阴影（每格一份 [PredictiveBackPreview]，见 [PredictivePageBackHandler]）；
  * 2. 绘制层次 [zIndex]（由调用方经 [coverLayerZ] 给）与「这一格现在画不画」[drawn]；
  * 3. `rememberSaveable` 的存取（[stateHolder]）；
  * 4. 下发 [LocalPageActive] / [LocalPageActiveState]：退场中、被盖住的旧页一律放手，
- *    否则用户「连按两次返回」的第二次会被旧页吃掉（顶层双击退出直接失灵）。
+ *    否则用户「连按两次返回」的第二次会被旧页吃掉（顶层双击退出直接失灵）；
+ * 5. **手势预览**（[reveal]）：被拖走的那一格露出身后的紧邻缓存页（[nearest]）。
  *
- * [presence] / [motion] 只在两格模式下有值：进场 / 退场的进度在**绘制期**读
+ * [presence] / [motion] 是进场 / 退场的进度，在**绘制期**读
  * （只改这一层的变换矩阵，不重新布局、不重新记录内容），与手势位移同一条理由。
  */
 @Composable
@@ -426,19 +376,26 @@ internal fun <S : PageLevel> PageCell(
     onBack: (() -> Unit)?,
     isSubPage: (S) -> Boolean,
     zIndex: Float,
-    /** 这一格现在画不画（两格：被盖住的底格在顶格进场期间还要画，落定后就不画了）。 */
+    /** 这一格现在画不画（被盖住的缓存页在顶格进场期间还要画，落定后就不画了）。 */
     drawn: Boolean = true,
-    /** 两格：这一格「在不在位」的进度（1 = 在位；0 = 整页出屏 / 完全透明）。 */
+    /** 这一格「在不在位」的进度（1 = 在位；0 = 整页出屏 / 完全透明）。 */
     presence: Animatable<Float, AnimationVector1D>? = null,
-    /** 两格：进场 / 退场怎么播。 */
+    /** 进场 / 退场怎么播。 */
     motion: CellMotion = CellMotion.None,
-    /** 两格：非当前格在语义 / 指针 / 焦点三路上都不存在（见 [hiddenLayerIsolation]）。 */
+    /** 非当前格在语义 / 指针 / 焦点三路上都不存在（见 [hiddenLayerIsolation]）。 */
     isolateHidden: Boolean = false,
+    /** 这一层切换器的手势预览（没有就不预览）。 */
+    reveal: BackReveal? = null,
+    /** 这一格是不是紧邻当前页的缓存页（手势预览时只有它画）。 */
+    nearest: Boolean = false,
+    /** 这一格被手势拖动的位移（每格一份：提交后旧页带着手势位移退场，这份位移只影响它自己）。 */
+    predictive: PredictiveBackPreview = remember { PredictiveBackPreview() },
     content: @Composable () -> Unit,
 ) {
-    // 预测性返回：这一格被系统手势拖动时的位移（0 = 原位，1 = 整页出屏）。
-    // 每格一份：提交后旧页带着手势位移退场，这份位移只影响它自己（见 PredictiveBack.kt）。
-    val predictive = remember { PredictiveBackPreview() }
+    // 这一格被手势拖过、随后离开组合：把预览收回去（否则壳子的底栏会一直按露出的宽度裁）。
+    DisposableEffect(reveal, predictive) {
+        onDispose { reveal?.end(predictive) }
+    }
     stateHolder.SaveableStateProvider(saveableKey(target)) {
         Box(
             modifier = Modifier
@@ -460,7 +417,10 @@ internal fun <S : PageLevel> PageCell(
                     }
                 }
                 .drawWithContent {
-                    if (!drawn) return@drawWithContent
+                    // 手势预览：被拖走的那一格露出身后的**紧邻缓存页**（其余缓存页不画）。
+                    // `reveal` 的两个状态都在绘制期读 —— 手势一动这一格就开始画，不触发重组。
+                    val revealed = nearest && reveal != null && reveal.source !== predictive && reveal.edge > 0f
+                    if (!drawn && !revealed) return@drawWithContent
                     drawContent()
                     // 左缘阴影画在**层外**（露出的那块背景上）：给「被手指拖走」一点厚度。
                     // 跟着手势位移画：665 起提交后旧页带着位移在屏上退场，阴影不能到提交那一刻就断。
@@ -490,6 +450,10 @@ internal fun <S : PageLevel> PageCell(
                 LocalPageActiveState provides activeState,
                 // 页面体里要按拖动距离分档返回时，驱动的是这一格自己的位移（见 TieredPredictiveBackHandler）。
                 LocalPredictiveBackPreview provides predictive,
+                // 页面体里的分档返回与切换器共用同一份手势预览
+                LocalBackReveal provides reveal,
+                // 壳子的预览只归壳子那一个切换器：更里层的切换器各用各的
+                LocalShellReveal provides null,
             ) {
                 // 注册顺序即优先级：这一句在 `content()` **之前** ⇒ 页面自己（或更深一层，
                 // 例如文件页的编辑态、决策页里的对话）注册的处理器后注册、优先命中；
@@ -503,6 +467,7 @@ internal fun <S : PageLevel> PageCell(
                         enabled = true,
                         preview = predictive,
                         onBack = onBack,
+                        reveal = reveal,
                     )
                 }
                 content()
@@ -631,33 +596,6 @@ internal fun transitionKindFor(
             else -> TransitionKind.Light
         }
     }
-
-/**
- * 「上一页」怎么算（纯函数，便于单测；669）。
- *
- * 切换器只拿得到「这一次的状态」，上一页要靠跟踪：[tracked] 是上一次算出来的上一页，[last] 是上一次
- * 给进来的状态（当时的当前页），[state] 是这一次的状态。
- *
- * - 第一次 / 还是同一页（[samePage]）：原样保持；
- * - 推进（`state.depth > last.depth`）：[last] —— 它就是被盖住的那一页；
- * - 返回 / 同级：null —— 返回后「现在这一页的下面是谁」光看时间顺序不知道（时间上的上一页是刚退掉的
- *   那页，不是栈里垫在下面的那页）；同级切换没有上下层。
- *
- * 「光看时间顺序不知道」是这一步的已知边界：子页栈深度 2 以上时，退回一级后下面那一页（个人主页）要等
- * 下一次推进才重新被跟踪到。两格里它就是「底格该装谁」的唯一判据（见 [nextTwoCells]）——
- * 669 那版带状态的小类 `PreviousPageTracker` 已被两格自己的状态取代（同一份判据），删掉了。
- */
-internal fun <S : PageLevel> trackPreviousPage(
-    tracked: S?,
-    last: S?,
-    state: S,
-    samePage: (S, S) -> Boolean,
-): S? = when {
-    last == null -> null
-    samePage(last, state) -> tracked
-    state.depth > last.depth -> last
-    else -> null
-}
 
 /**
  * 这一格内容**是不是当前页**（由 [PageSwitcher] / [TabSwitcher] 自动下发）。
@@ -958,60 +896,6 @@ private fun KeepAliveTab(
 private const val ALPHA_EPSILON = 0.004f
 
 /**
- * 轻过渡：**fade-through**（旧页淡净 → 新页再进，两段不重叠）。
- *
- * 同级切换与重页降级共用这一套。它比交叉淡化多花一点时间（[PageMotion.FADE_OUT_MS] +
- * [PageMotion.FADE_IN_MS]），换来的是**同一时刻只有一页在画** —— 这正是基线上最贵的那笔开销
- * （重叠期两页同时在组合 / 绘制，见 `docs/specs/frame-perf-design.md` §5）。
- * 中段那一瞬空白是有意的：它比「两张都看得见、又都看不清」的糊图清楚得多。
- *
- * 2026-09 的形态变更：从「交叉淡化 + 2% 上浮」改成 fade-through ——
- * 上浮那 2% 每帧要重新 place 整页，而它想表达的语义（「内容被换掉了」）现在由时序表达。
- */
-private fun lightTransform(): ContentTransform {
-    // 时长走 `MotionRuntime.duration`：减弱档按系统缩放缩短，关闭档 0ms（整段不掉帧地换掉）。
-    val out = MotionRuntime.duration(PageMotion.FADE_OUT_MS)
-    val enter = fadeIn(
-        tween(
-            MotionRuntime.duration(PageMotion.FADE_IN_MS),
-            delayMillis = out,
-            easing = PageMotion.EnterEasing,
-        ),
-    )
-    val exit = fadeOut(tween(out, easing = PageMotion.ExitEasing))
-    return enter togetherWith exit
-}
-
-/**
- * 前进：**新页整页从右侧盖上来**（弹簧），旧页零位移、静止作底。
- *
- * ## 为什么旧页用「延迟 1ms 的淡化」而不是 `ExitTransition.None`
- *
- * `None` 会**当帧**把旧页移出组合树 —— 新页还没盖满，左边那条缝就露出底色。
- * 这里让旧页保持不透明 [CoverMotion.holdMs]（= 当前档位弹簧的**解析落定时间**，标准档约 320ms）之后才消失：那一下没有像素变化
- * （新页已经完全挡住它），代价是这段时间多画一页 —— 覆盖本来就要求两层在同一帧里都在。
- *
- * ## 为什么不需要「起播门控」（[PageMotion.ENTER_DELAY_MS]）
- *
- * 老那版（1/10 屏位移 + 淡入）要延迟起播，把目标页首帧的重活挪到动画开始之前。覆盖不需要：
- * 新页的第一帧在**侧边外**（屏幕上看不见），首帧重活本来就发生在观众看不见的地方；
- * 真重的页又有 [PageLevel.heavyFirstFrame] 降级兜底。
- */
-private fun coverForward(): ContentTransform =
-    slideInHorizontally(animationSpec = CoverMotion.slideSpec()) { fullWidth -> fullWidth } togetherWith
-        fadeOut(tween(durationMillis = 1, delayMillis = CoverMotion.holdMs()))
-
-/**
- * 返回：**旧页整页向右滑走**（弹簧），新页当帧就在下面就位。
- *
- * 这是覆盖的镜像。若返回也让「新页盖上来」，用户读到的会是「又进了一页」而不是「退回上一页」，
- * 所以这里动的是**走掉的那一页**；屏幕仍然只有一个运动体（[coverLayerZ] 把旧页压到上面）。
- */
-private fun coverBack(): ContentTransform =
-    EnterTransition.None togetherWith
-        slideOutHorizontally(animationSpec = CoverMotion.slideSpec()) { fullWidth -> fullWidth }
-
-/**
  * 覆盖过渡里某一格内容的绘制层次（纯函数，便于单测）。
  *
  * 淡化档（同级 / 重页）两段不重叠，层次无所谓；覆盖档**两层同时在场**，必须显式定：
@@ -1020,8 +904,8 @@ private fun coverBack(): ContentTransform =
  * - 旧页在**前进**时 `0`（被新页盖住）、在**返回**时 `1`（压在已经就位的新页之上 ——
  *   否则「滑走露出下面那页」会变成「被下面那页盖住」）。
  *
- * `kindFromLayer` 由**这一格自己的 `depth`** 与**当前目标的 `depth`** 比出来，与 `transitionSpec`
- * 里那一档同源 —— 于是不依赖 `AnimatedContent` 的内部绘制次序（那是个实现细节，不该成为正确性前提）。
+ * `kindFromLayer` 由调用方按「这一格在这次换页里扮演什么角色」给（退场页 = 返回、缓存页 = 淡化档）——
+ * 不依赖组合树里的绘制次序（那是个实现细节，不该成为正确性前提）。
  */
 internal fun coverLayerZ(isCurrent: Boolean, kindFromLayer: TransitionKind): Float = when {
     isCurrent -> 0.5f
@@ -1031,7 +915,7 @@ internal fun coverLayerZ(isCurrent: Boolean, kindFromLayer: TransitionKind): Flo
 
 /**
  * 供页面自行组合时复用（当前调用方是浮层面板 [PanelSwitcher]）：仍是**旧的**「1/10 屏位移 + 淡化」
- * 那一套，**不是**层级页现在用的覆盖（见 [coverForward]）。
+ * 那一套，**不是**层级页现在用的覆盖（见 [BackCacheContent] / [CoverMotion]）。
  */
 fun pageEnterTransition(dir: Int): EnterTransition =
     slideInHorizontally(

@@ -121,6 +121,8 @@ fun AccountsScreen(
             isSubPage = { it is AccountsRoute.Scopes },
             modifier = Modifier.fillMaxSize(),
             label = "accounts",
+            // 返回缓存：权限子页的上一页就是账号列表
+            backCache = { if (it is AccountsRoute.Scopes) listOf(AccountsRoute.List) else emptyList() },
         ) { r ->
             when (r) {
                 AccountsRoute.List -> AccountsListScreen(

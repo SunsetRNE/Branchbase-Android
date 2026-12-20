@@ -133,6 +133,8 @@ fun LoggedInGate(
                     onBack = null,
                     modifier = Modifier.fillMaxSize(),
                     label = "logged-in-gate",
+                    // 返回缓存：追更引导的上一页是提交模式引导；主界面下面不留（引导页不会再回来）
+                    backCache = { if (it == GateRoute.UpdateGuide) listOf(GateRoute.Guide) else emptyList() },
                 ) { r ->
                     when (r) {
                         GateRoute.Guide -> {

@@ -1,29 +1,35 @@
 package com.branchbase.ui.navigation
 
 import android.os.Build
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -43,6 +49,9 @@ private val FloatingSlotHorizontal = 12.dp
 
 /** 悬浮槽位的纵向留白（栏与内容区 / 手势条的距离）。 */
 private val FloatingSlotVertical = 8.dp
+
+/** 预组合（不可见）的栏往下挪多远：远超任何屏幕高度，保证它不在命中测试范围里。 */
+private val ParkedBarOffset = 4000.dp
 
 /**
  * 悬浮栏在屏幕底部**实际占掉的高度**：栏高 + 上下留白（不含系统手势条）。
@@ -129,6 +138,14 @@ val LocalFloatingBarReservedHeight = compositionLocalOf { 0.dp }
  * 栏是覆盖层，所以系统手势条的内边距由**壳子**补那一条（没有别人替它让位，
  * 栏自己再补就是叠两层）。
  *
+ * ## 手势预览时栏跟着露出来（708）
+ *
+ * 侧滑返回时，被拖走的那一页露出身后的缓存页（见 [BackCacheContent]）；底栏在切换器**外面**，
+ * 不会跟着那一页走，所以由壳子按同一份手势预览（[BackReveal]）把栏露出来：
+ * 只画露出的那一条（右边还盖着正在被拖走的那一页），提交后那一页滑出屏、栏自然全露。
+ * [barVisibleBelow] 告诉壳子「按返回会落到的上一页带不带栏」—— 带的话栏提前留在组合里
+ * （不画、不接受点按），手势第一帧就能露出来。
+ *
  * ## 键盘弹起时栏必须收起（issue #3 P0-3）
  *
  * 键盘占着屏幕底部，而栏也在底部：两者叠在一起时，最后一行输入框 / 页面底部的确认按钮
@@ -144,6 +161,13 @@ val LocalFloatingBarReservedHeight = compositionLocalOf { 0.dp }
 fun NavigationShell(
     bar: @Composable () -> Unit,
     barVisible: Boolean = true,
+    /**
+     * 按返回会落到的**上一页**带不带栏（手势预览时栏要不要跟着露出来）。
+     *
+     * 由宿主按真实返回栈给（例如 `backCache(route).firstOrNull() is MainRoute.Tabs`）。
+     * 默认 false：给不出就不预览栏（页面的预览不受影响）。
+     */
+    barVisibleBelow: Boolean = false,
     modifier: Modifier = Modifier,
     containerColor: Color = Primer.BackgroundPrimary,
     content: @Composable (PaddingValues) -> Unit,
@@ -152,10 +176,14 @@ fun NavigationShell(
     // 键盘升降动画本身由根的 imePadding() 在布局期消化。
     val imeVisible = rememberImeVisible()
     val barShown = navigationBarVisible(barVisible, imeVisible)
+    // 壳子这一份手势预览：壳子里的那个切换器认领它（见 LocalShellReveal），栏按它露出来。
+    val reveal = remember { BackReveal() }
     FloatingNavigationShell(
         bar = bar,
         barVisible = barShown,
         imeVisible = imeVisible,
+        barVisibleBelow = barVisibleBelow,
+        reveal = reveal,
         modifier = modifier,
         containerColor = containerColor,
         content = content,
@@ -182,6 +210,8 @@ private fun FloatingNavigationShell(
     bar: @Composable () -> Unit,
     barVisible: Boolean,
     imeVisible: Boolean,
+    barVisibleBelow: Boolean,
+    reveal: BackReveal,
     modifier: Modifier,
     containerColor: Color,
     content: @Composable (PaddingValues) -> Unit,
@@ -196,11 +226,19 @@ private fun FloatingNavigationShell(
         remember(containerColor) { { drawRect(color = containerColor) } },
     )
 
-    // 录制只在「栏可见 **且** 没有 interop 正文在屏 **且** 这个平台真能把采样糊掉」时才挂：
+    // 手势预览：被拖走的那一页正在露出身后的缓存页（`revealing` 只在「开始露 / 露完」时翻一次，
+    // 进度本身在绘制期读）。被露出来的那一页带不带栏，在手势**开始那一刻**记下来 ——
+    // 提交后路由变了，`barVisibleBelow` 已经是新路由的判据，不能再拿它当答案。
+    val revealing by remember { derivedStateOf { reveal.edge > 0f } }
+    var revealWantsBar by remember { mutableStateOf(false) }
+    LaunchedEffect(revealing) { revealWantsBar = revealing && barVisibleBelow }
+    val revealed = revealWantsBar && revealing && !imeVisible
+
+    // 录制只在「栏可见（或正被预览出来）**且** 没有 interop 正文在屏 **且** 这个平台真能把采样糊掉」时才挂：
     // 录制是一次额外的整页离屏绘制（内容每帧被画两遍），栏收了还录就是拿滚动帧率换一个
     // 没人看的图层；而 API 31 以下 `blur` 是空操作（`GlassBar` 那边也不会去采样），录了也没人用。
     val live = LiveBackdropGate.allowed
-    val record = live && barVisible && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val record = live && (barVisible || revealed) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     // 栏占掉多高：**量**出来的，不是推出来的 —— 栏自己带着 `navigationBarsPadding()`，
     // 手势条高度、分屏、横屏都会改这个数，量一次就永远对。首帧还没量到时退回名义值
@@ -237,6 +275,8 @@ private fun FloatingNavigationShell(
                 // 键盘占住底部时不再需要给栏让位：底部已经是键盘，页面的贴底浮动件
                 // 直接落在键盘上沿（根的 imePadding 已经把整页抬上去）。
                 LocalFloatingBarReservedHeight provides if (imeVisible) 0.dp else reservedBottom,
+                // 壳子里的那个切换器认领这一份预览（格子会把它置空，更里层的切换器各用各的）
+                LocalShellReveal provides reveal,
             ) {
                 // 刻意回传 0：内容必须铺到栏下方，录制图层里才有可采的像素（见文件头）。
                 AdaptiveContent {
@@ -245,14 +285,31 @@ private fun FloatingNavigationShell(
             }
         }
 
-        AnimatedVisibility(
-            visible = barVisible,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(tween(MotionRuntime.duration(ElementMotion.REVEAL_MS))),
-            exit = fadeOut(tween(MotionRuntime.duration(ElementMotion.REVEAL_MS))),
-        ) {
+        // 栏的显隐：平时淡入淡出。手势预览时它早就在屏上（只是被拖走的那页盖着），
+        // 提交那一刻直接就位、不再从 0 淡入。
+        val parkedOffsetPx = with(LocalDensity.current) { ParkedBarOffset.roundToPx() }
+        val barAlpha = remember { Animatable(if (barVisible) 1f else 0f) }
+        // parked：栏已经**完全淡出**、只是预组合着（上一页带栏时留在组合里等手势）。
+        // 708 首版把这条写反了（淡出播完反而一直留着），淡出的栏挡在里层页面的底栏上面、点不动。
+        var parked by remember { mutableStateOf(!barVisible) }
+        LaunchedEffect(barVisible) {
+            if (barVisible) {
+                parked = false
+                if (revealed && reveal.source != null) barAlpha.snapTo(1f)
+                else barAlpha.animateTo(1f, tween(MotionRuntime.duration(ElementMotion.REVEAL_MS)))
+            } else {
+                barAlpha.animateTo(0f, tween(MotionRuntime.duration(ElementMotion.REVEAL_MS)))
+                parked = true
+            }
+        }
+        // 预组合（不可见）的栏：不画、不接受点按、不占读屏与焦点
+        val hidden = parked && !barVisible && !revealed
+        // 栏在四种情况下留在组合里：可见 / 正在淡出 / 上一页带栏（预组合） / 正被预览出来
+        val keepBar = barVisible || barVisibleBelow || revealed || !parked
+        if (keepBar) {
             Box(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     // 量出「栏到底占了多少」：含手势条内边距 + 上下留白 + 栏高，
@@ -261,7 +318,23 @@ private fun FloatingNavigationShell(
                     .padding(
                         horizontal = FloatingSlotHorizontal,
                         vertical = navPlan.verticalSlot,
-                    ),
+                    )
+                    // 预组合的栏挪到屏幕外：alpha 0 的层照样吃命中测试（见 HiddenLayer.kt），
+                    // 留在原位会挡住里层页面自己的底栏（个人页 / 仓库页）。`offset` 只挪摆放位置，
+                    // 不重新量 —— 栏的大小与让位高度都不变。
+                    .offset { IntOffset(0, if (hidden) parkedOffsetPx else 0) }
+                    .graphicsLayer {
+                        // 手势预览：栏整条按原样画（它早就在屏上，只是被拖走的那页盖着）。
+                        // 只在「上一页带栏」时才这样画 —— 上一页没有栏的页面不该露出半条栏。
+                        alpha = if (revealed && reveal.source != null) 1f else barAlpha.value
+                    }
+                    .drawWithContent {
+                        // 只画露出来的那一条：右边还盖着正在被拖走的那一页
+                        val edge = if (revealed && reveal.source != null) reveal.edge * size.width else size.width
+                        if (edge <= 0f) return@drawWithContent
+                        clipRect(right = edge.coerceAtMost(size.width)) { this@drawWithContent.drawContent() }
+                    }
+                    .then(if (hidden) Modifier.hiddenLayerIsolation(isCurrent = false) else Modifier),
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 CompositionLocalProvider(

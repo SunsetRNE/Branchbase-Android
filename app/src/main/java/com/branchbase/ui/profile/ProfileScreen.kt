@@ -403,6 +403,26 @@ fun ProfileScreen(
     // 现在返回交给返回栈：`pop()` 弹一层，栈空就是个人主页；
     // 层级（[subPageDepth]）只决定「深链接进来时底层 Tab 落在哪」（[profileTabForSubPage]）。
 
+    /**
+     * 返回缓存：当前页按返回会依次落到的页（近的在前）。
+     *
+     * 子页栈就是真实返回栈：弹一层回到上一层，栈空回到个人主页。每一层带它当初的栈深
+     * （`depth` 决定切换方向），所以连推两级再退回时两层都还在组合里。
+     */
+    val backCache: (ProfileRoute) -> List<ProfileRoute> = { current ->
+        val pages = subPageStack.snapshot()
+        when (current) {
+            ProfileRoute.Main -> emptyList()
+            is ProfileRoute.Sub -> if (pages.lastOrNull() == current.page) {
+                pages.dropLast(1).asReversed().mapIndexed { i, page ->
+                    ProfileRoute.Sub(page, depth = pages.size - 1 - i)
+                } + ProfileRoute.Main
+            } else {
+                listOf(ProfileRoute.Main)
+            }
+        }
+    }
+
     // 底部气泡导航栏由 [NavigationShell] 持有（**不在**下面的 PageSwitcher 里）：
     // 放进切换器里的话，切 Tab 会被同级动效连着整条栏一起播（2026-09 之前那 2% 垂直位移就是这样
     // 把「切页面时导航栏上下跳」带出来的：旧栏上移、新栏上浮、两栏错位叠着）。
@@ -421,6 +441,8 @@ fun ProfileScreen(
         },
         // 只有个人主页有底部导航；设置 / 任务等子页都是全屏页
         barVisible = route is ProfileRoute.Main,
+        // 侧滑返回时跟着露出来的栏：一级子页的上一页就是个人主页
+        barVisibleBelow = route is ProfileRoute.Sub && subPageStack.depth == 1,
         modifier = Modifier.fillMaxSize(),
     ) { contentPadding ->
         Box(
@@ -433,9 +455,8 @@ fun ProfileScreen(
                 onBack = { backSubPage() },
                 modifier = Modifier.fillMaxSize(),
                 label = "profile-page",
-                // 672：个人页先开两格 —— 返回时上一页原地变当前页，不再从零组合（见 PageTwoCells.kt）。
-                // 只开这一处；真机验过再铺开。
-                keepPreviousCell = true,
+                // 返回缓存（708）：返回时上一页原地变当前页，不再从零组合（见 PageBackCache.kt）。
+                backCache = backCache,
             ) { r ->
                 when (r) {
                     is ProfileRoute.Sub -> when (r.page) {

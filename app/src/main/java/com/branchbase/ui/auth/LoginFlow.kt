@@ -19,6 +19,7 @@ import com.branchbase.core.CredentialVault
 import com.branchbase.core.SessionRepository
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageSwitcher
+import com.branchbase.ui.navigation.backChain
 import com.branchbase.theme.Primer
 
 /**
@@ -112,6 +113,22 @@ fun LoginFlow(
                 contentKey = { it::class },
                 jumpWhen = { from, to ->
                     coldStartJump && from is LoginState.Idle && to is LoginState.LoggedIn
+                },
+                // 返回缓存：每一步的上一页就是状态机的 `back` 目标（密钥填写 → 密钥介绍 → 欢迎页）。
+                // 主界面与未登录的欢迎页下面不留东西 —— 登录成功后登录步骤就该出组合。
+                backCache = { s ->
+                    if (s is LoginState.LoggedIn || s is LoginState.Idle) {
+                        emptyList()
+                    } else {
+                        backChain(s) { step ->
+                            when (step) {
+                                // 「新增账号」的欢迎页返回 = 回到已登录的主界面（状态机走 endAddAccount）
+                                is LoginState.AddAccountWelcome -> activeSession?.let { LoginState.LoggedIn(it.session) }
+                                is LoginState.LoggedIn, is LoginState.Idle -> null
+                                else -> loginBackTarget(step, addingAccount)
+                            }
+                        }
+                    }
                 },
             ) { s ->
                 when (s) {

@@ -116,6 +116,8 @@ fun TaskScreen(onBack: () -> Unit) {
         onBack = { detail = null },
         modifier = Modifier.fillMaxSize(),
         label = "task-page",
+        // 返回缓存：详情的上一页就是任务列表
+        backCache = { if (it is TaskRoute.Detail) listOf(TaskRoute.List) else emptyList() },
     ) { r ->
         when (r) {
             is TaskRoute.Detail -> {

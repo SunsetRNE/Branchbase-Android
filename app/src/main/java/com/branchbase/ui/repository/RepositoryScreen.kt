@@ -106,6 +106,8 @@ import com.branchbase.ui.navigation.GlassBarItem
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.navigation.LocalPageActive
 import com.branchbase.ui.navigation.NavigationShell
+import com.branchbase.ui.navigation.layeredBelow
+import com.branchbase.ui.navigation.layeredRoute
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.navigation.PageSwitcher
@@ -764,49 +766,73 @@ fun RepositoryScreen(
     // ── 唯一路由 ──
     // 条件顺序与原先的「提前 return」完全一致（前者优先），语义等价。
     // 路由**把页面数据也带上**（而不是让页面现读状态变量）：退场动画期间状态可能已被清空，
-    // AnimatedContent 会把旧路由原样交回，页面才不会在退场途中变成空白或换内容。
-    val route: RepoRoute = when {
-        showPatInput -> RepoRoute.PatInput
-        showReleaseEdit -> RepoRoute.ReleaseEdit(releaseEditTarget)
-        releaseDetail != null -> RepoRoute.ReleaseDetail(releaseDetail!!)
-        showWebLogin -> RepoRoute.WebLogin
-        showBranchSync -> RepoRoute.BranchSync
-        showBranchManage -> RepoRoute.BranchManage
-        showRepoSettings -> RepoRoute.RepoSettings
-        comparePair != null -> RepoRoute.BranchCompare(comparePair!!)
-        diffTarget != null -> diffTarget!!
-        showMergeConflict -> RepoRoute.MergeConflict
-        showMerge -> RepoRoute.Merge
-        showLocalSync -> RepoRoute.LocalSync
-        showForkDecision -> RepoRoute.ForkDecision
-        showUpstreamSetup -> RepoRoute.UpstreamSetup
+    // 退场格拿的是上一刻的路由原样，页面才不会在退场途中变成空白或换内容。
+    //
+    // 每一层 = 「这一层在不在」：null = 不成立。上面那层赢了，下面仍然成立的层就是按返回会落到的页
+    // （`leavePage` 就是把当前页那一层关掉），所以返回缓存的链直接由这份层序推出来（见 backCache）。
+    val layers: List<RepoRoute?> = listOf(
+        RepoRoute.PatInput.takeIf { showPatInput },
+        RepoRoute.ReleaseEdit(releaseEditTarget).takeIf { showReleaseEdit },
+        releaseDetail?.let { RepoRoute.ReleaseDetail(it) },
+        RepoRoute.WebLogin.takeIf { showWebLogin },
+        RepoRoute.BranchSync.takeIf { showBranchSync },
+        RepoRoute.BranchManage.takeIf { showBranchManage },
+        RepoRoute.RepoSettings.takeIf { showRepoSettings },
+        comparePair?.let { RepoRoute.BranchCompare(it) },
+        diffTarget,
+        RepoRoute.MergeConflict.takeIf { showMergeConflict },
+        RepoRoute.Merge.takeIf { showMerge },
+        RepoRoute.LocalSync.takeIf { showLocalSync },
+        RepoRoute.ForkDecision.takeIf { showForkDecision },
+        RepoRoute.UpstreamSetup.takeIf { showUpstreamSetup },
         // 四个写出口的目的地（§3.6）：身份页压在最上面 —— 它只在「提交」那条路上出现，
         // 回退（返回键）时落回提交页，用户写好的信息还在 `outletIdentityMessage` 里
-        outletIdentityMessage != null -> RepoRoute.OutletIdentity
-        outletDeleteUnpushed != null -> RepoRoute.OutletDeleteWarn(outletDeleteUnpushed!!)
-        showOutletCommit -> RepoRoute.OutletCommit
-        showOutletUndo -> RepoRoute.OutletUndo
-        showOutletUpstream -> RepoRoute.OutletUpstream
-        peoplePage != null -> RepoRoute.People(peoplePage!!)
-        contributorsPage -> RepoRoute.Contributors
-        filePage != null -> RepoRoute.File(filePage!!)
+        outletIdentityMessage?.let { RepoRoute.OutletIdentity },
+        outletDeleteUnpushed?.let { RepoRoute.OutletDeleteWarn(it) },
+        RepoRoute.OutletCommit.takeIf { showOutletCommit },
+        RepoRoute.OutletUndo.takeIf { showOutletUndo },
+        RepoRoute.OutletUpstream.takeIf { showOutletUpstream },
+        peoplePage?.let { RepoRoute.People(it) },
+        RepoRoute.Contributors.takeIf { contributorsPage },
+        filePage?.let { RepoRoute.File(it) },
         // 文件列表页排在文件页**下面**（条件写在文件页之后）：从列表点开文件盖在上面，返回时落回列表的同一目录
-        showCodePage -> RepoRoute.Code
-        issuePage != null -> RepoRoute.Issue(issuePage!!)
-        pullPage != null -> RepoRoute.Pull(pullPage!!)
+        RepoRoute.Code.takeIf { showCodePage },
+        issuePage?.let { RepoRoute.Issue(it) },
+        pullPage?.let { RepoRoute.Pull(it) },
         // PR 行为流程排在文件页 / 文件列表 / PR 详情**下面**（697）：草稿箱点开文件、PR 列表点开 PR
         // 都要盖在它之上，返回时落回 PR 行为流程而不是直接回「更多」。上面那些路由条件与它两两不会同时成立。
-        showPrFlow -> when {
-            prFlowWizardOpen -> RepoRoute.PrFlowWizard
-            prFlowPage != null -> RepoRoute.PrFlowPage(prFlowPage!!)
-            else -> RepoRoute.PrFlow
+        if (showPrFlow) {
+            when {
+                prFlowWizardOpen -> RepoRoute.PrFlowWizard
+                prFlowPage != null -> RepoRoute.PrFlowPage(prFlowPage!!)
+                else -> RepoRoute.PrFlow
+            }
+        } else {
+            null
+        },
+        commitPage?.let { RepoRoute.Commit(it) },
+        jobDetailPage?.let { RepoRoute.JobDetail(it, jobDetailStep) },
+        runDetailPage?.let { RepoRoute.RunDetail(it) },
+        dispatchTarget?.let { RepoRoute.Dispatch(it) },
+        workflowRunsPage?.let { RepoRoute.WorkflowRuns(it) },
+    )
+    val route: RepoRoute = layeredRoute(layers, RepoRoute.Tab)
+
+    /**
+     * 返回缓存：当前页按返回会依次落到的页（近的在前）。
+     *
+     * 仓库页没有返回栈对象 —— 它是「一层层条件谁先成立谁赢」，关掉当前页那一层（`leavePage`）之后
+     * 下一条成立的条件就是返回落点（[layeredBelow]）。文件页自己另有一摞后退栈（605）：
+     * 返回先回上一个文件，栈空了才落到下面那层。
+     */
+    val backCache: (RepoRoute) -> List<RepoRoute> = { current ->
+        val under = layeredBelow(layers, current, RepoRoute.Tab)
+        val files = if (current is RepoRoute.File) {
+            fileBackStack.asReversed().map { RepoRoute.File(it.path to it.lines) }
+        } else {
+            emptyList()
         }
-        commitPage != null -> RepoRoute.Commit(commitPage!!)
-        jobDetailPage != null -> RepoRoute.JobDetail(jobDetailPage!!, jobDetailStep)
-        runDetailPage != null -> RepoRoute.RunDetail(runDetailPage!!)
-        dispatchTarget != null -> RepoRoute.Dispatch(dispatchTarget!!)
-        workflowRunsPage != null -> RepoRoute.WorkflowRuns(workflowRunsPage!!)
-        else -> RepoRoute.Tab
+        files + under
     }
 
     // 打不开仓库时的「出路」：失败卡（ListError）从这里取 —— 见 LocalRepoAccessActions 的说明
@@ -862,6 +888,8 @@ fun RepositoryScreen(
         },
         // 只有 Tab 骨架有底部导航；详情 / 文件 / 决策页都是全屏页
         barVisible = route is RepoRoute.Tab,
+        // 侧滑返回时跟着露出来的栏：按返回会落到的上一页是 Tab 骨架才露
+        barVisibleBelow = backCache(route).firstOrNull() == RepoRoute.Tab,
         modifier = Modifier.fillMaxSize(),
     ) { contentPadding ->
         Box(
@@ -927,6 +955,8 @@ fun RepositoryScreen(
                 label = "repo-page",
                 // 路由的 toString 带整段数据（发布正文 / 分支列表…）：只取身份字段做 key
                 saveableKey = { it.saveableKey() },
+                // 返回缓存（708）：返回时上一页原地变当前页，不再从零组合（见 PageBackCache.kt）
+                backCache = backCache,
             ) { r ->
                 when (r) {
                     // 发布编辑页（全屏；target == null 表示新建）
@@ -1703,6 +1733,8 @@ fun RepositoryScreen(
                                                         modifier = Modifier.fillMaxSize(),
                                                         label = "repo-more",
                                                         saveableKey = { it.page?.name ?: "list" },
+                                                        // 返回缓存：子页的上一页就是「更多」列表
+                                                        backCache = { if (it is MoreRoute.Child) listOf(MoreRoute.List) else emptyList() },
                                                     ) { child ->
                                                         when (val childPage = child.page) {
                                                             null -> RepositoryMoreContent(

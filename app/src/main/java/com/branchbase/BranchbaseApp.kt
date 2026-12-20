@@ -31,6 +31,7 @@ import com.branchbase.translate.TranslateRuntime
 import com.branchbase.translate.allTranslateBackends
 import com.branchbase.translate.TranslateSecretStore
 import com.branchbase.ui.log.CrashCapture
+import com.branchbase.ui.navigation.BackCachePressure
 import com.branchbase.ui.log.ExitWatch
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.LogManager
@@ -242,4 +243,19 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
         }
         .crossfade(180)
         .build()
+
+    /**
+     * 系统内存压力：返回缓存收到只留紧邻上一页（见 [BackCachePressure]）。
+     * 放宽由它自己按时间处理，这里只转发。
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        BackCachePressure.onTrimMemory(level)
+    }
+
+    /** 旧版「内存极低」回调（`onTrimMemory` 的前身）：按最重一档处理。 */
+    override fun onLowMemory() {
+        super.onLowMemory()
+        BackCachePressure.onTrimMemory(TRIM_MEMORY_COMPLETE)
+    }
 }
