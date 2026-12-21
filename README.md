@@ -17,29 +17,24 @@
 > Chinese, maintained first, and wins whenever the two differ. This page is a compact
 > showcase for external readers; it intentionally does not duplicate the specs.
 
-## ⚠️ Read this first: v2.3.0 ships a large batch of experimental features
+## ⚠️ Read this first: as of v2.3.2 this is still a half-finished project
 
-v2.3.0 (2026-12-16) promotes the whole 2.2.1–2.2.8 test line to stable in one go, and **every
-feature in that batch is still experimental**. The following have **only passed automated tests —
-they have not been verified on real devices**:
+**The project still has a lot of shortcomings.** It is, quite plainly, a makeshift, half-finished
+build: many details can only be settled with feedback from everyday use and data from a wide range
+of devices. **If you use it, please report the small problems you run into.**
 
-- The reworked account-token validation and renewal chain
-- The fix for "cancelling a clone used to hang"
-- Update notifications and major-event push notifications
-- Silent install via Shizuku / Stellar
+What is known to be coming next:
 
-The file page's three view modes (Markdown preview / code / plain text) with syntax highlighting,
-in-app updates and the other 2.2.x features have only had partial on-device walkthroughs.
-The eight non-Chinese/non-English UI languages are machine-translated drafts
-(corpus: [SunsetRNE/Branchbase-i18n](https://github.com/SunsetRNE/Branchbase-i18n); native-speaker review welcome).
-
-**Why it ships this way:** the project has a single maintainer. There are too many device and OS
-combinations to test in time, and the developer easily adapts to problems in their own app — after
-using it every day, you stop noticing them. So most of these will be found by you, not by us:
-
-- If something looks wrong, reads awkwardly or hangs, please
-  [open an issue](https://github.com/SunsetRNE/Branchbase-Android/issues) with your device model,
-  OS version, steps to reproduce and a screenshot (the zip from **Settings → Logs → Export** helps most).
+1. **Localization.** Progress stalled after the first version "flopped"; a workable approach and the
+   details around it are still being worked out.
+2. **Glass-styled workbench side rail and its fallback.** The glass rendering is not available on
+   some devices, and how to degrade gracefully is still under serious consideration: fail silently,
+   make it visible in the logs, or lock the feature on older devices? **Not decided yet.**
+3. **Editor.** The current editor is missing far too much, so writing an engine of our own is under
+   consideration — the existing engine would be dropped and its APIs removed.
+4. **Interaction and UI details.** The developer is still working through interaction logic, mutually
+   exclusive states and UI details; better ideas are welcome as
+   [issues](https://github.com/SunsetRNE/Branchbase-Android/issues) or PRs.
 
 ## Download
 
