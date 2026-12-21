@@ -150,6 +150,18 @@ data class PrimerPalette(
      * 否则浅底在深色页面上是一块刺眼的亮斑（与其它 `*Surface` 同一条理由）。
      */
     val fabSurface: Color,
+    // ── 文件树表格（对齐 GitHub 网页端文件列表的取色，2026-12-21）──
+    /**
+     * 目录图标：实心蓝。
+     *
+     * GitHub 两种主题用的是同一只蓝（`#54AEFD`），比 [accent] 亮一档 —— 它是**图标**色，
+     * 不是按钮填充色，所以不跟 [accent] / [accentSoft] 共用。
+     */
+    val treeFolder: Color,
+    /** 文件图标与右列的提交时间：GitHub 的 muted 前景（浅 `#59636E` / 深 `#9198A1`）。 */
+    val treeMuted: Color,
+    /** 行间分隔线与表格左右两条竖线（浅 `#D0D9E0` / 深 `#3D444D`）。 */
+    val treeDivider: Color,
     // ── 品牌文字色（比品牌主色深一档，浅色下用于小字标签）──
     val successText: Color,
     val successTextStrong: Color,
@@ -235,6 +247,9 @@ val LightPrimerPalette = PrimerPalette(
     warningSurface = Color(0xFFFFF1E0),
     doneSurface = Color(0xFFF3EEFF),
     fabSurface = Color(0xFFDDE5FC),
+    treeFolder = Color(0xFF54AEFD),
+    treeMuted = Color(0xFF59636E),
+    treeDivider = Color(0xFFD0D9E0),
     successText = Color(0xFF1A7F37),
     successTextStrong = Color(0xFF176F2C),
     accentText = Color(0xFF0550AE),
@@ -319,6 +334,9 @@ val DarkPrimerPalette = PrimerPalette(
     // 与 GitHub dark 的 done.subtle 同法：把 #A371F7 以 15% 叠在 canvas(#0D1117) 上
     doneSurface = Color(0xFF221F38),
     fabSurface = Color(0xFF232C4B),
+    treeFolder = Color(0xFF54AEFD),
+    treeMuted = Color(0xFF9198A1),
+    treeDivider = Color(0xFF3D444D),
     successText = Color(0xFF3FB950),
     successTextStrong = Color(0xFF3FB950),
     accentText = Color(0xFF79C0FF),

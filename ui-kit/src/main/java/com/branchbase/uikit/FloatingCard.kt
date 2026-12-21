@@ -12,12 +12,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.branchbase.theme.Primer
 import com.branchbase.uikit.theme.rememberPressFeedback
 import com.branchbase.uikit.theme.CardShadowLevel
 
@@ -79,7 +81,12 @@ fun FloatingCardButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     shape: Shape = CardShape,
-    level: CardShadowLevel = CardElevation,
+    /**
+     * 阴影档位；`null` = **只要卡面、不要阴影**。
+     *
+     * 2026-12-21：文件列表页对齐 GitHub 网页端，用户的裁决是「悬浮球去掉阴影、球本身保留」。
+     */
+    level: CardShadowLevel? = CardElevation,
     contentPadding: PaddingValues,
     /** 长按回调：给了才启用长按（读屏会念 [onLongClickLabel]）。 */
     onLongClick: (() -> Unit)? = null,
@@ -132,8 +139,14 @@ fun FloatingCardButton(
                 scaleX = press.scale.value
                 scaleY = press.scale.value
             }
-            .cardSurface(shape = shape, level = level)
-            .then(if (containerColor != null) Modifier.background(containerColor) else Modifier)
+            .then(
+                if (level != null) {
+                    Modifier.cardSurface(shape = shape, level = level)
+                } else {
+                    Modifier.clip(shape).background(containerColor ?: Primer.BackgroundSecondary)
+                },
+            )
+            .then(if (level != null && containerColor != null) Modifier.background(containerColor) else Modifier)
             .then(gestures)
             .padding(contentPadding),
         contentAlignment = Alignment.Center,

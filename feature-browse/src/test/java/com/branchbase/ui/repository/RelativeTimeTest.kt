@@ -53,4 +53,58 @@ class RelativeTimeTest {
         // 小数秒：模板以字面 Z 收尾，整串解析失败 —— 宁可显示原文，也不要「1970 年」
         assertEquals(RelativeTime.Raw("2026-01-01T00:00:00.123Z"), relativeTimeOf("2026-01-01T00:00:00.123Z", now))
     }
+
+    // ── 文件树右列（treeAgeOf，2026-12-21）：对齐 GitHub 网页端，多周 / 月 / 年三档 ──
+
+    private val minute = 60_000L
+    private val hour = 60 * minute
+    private val day = 24 * hour
+
+    private fun pluralOf(ms: Long): TreeAge.Plural = treeAgeOf(now - ms, now) as TreeAge.Plural
+
+    @Test
+    fun `文件树右列_分钟小时天与通用相对时间同键`() {
+        assertEquals(TreeAge.JustNow, treeAgeOf(now - 30_000, now))
+        val fiveMin = pluralOf(5 * minute)
+        assertEquals(BrowsePluralKey.RELATIVE_MINUTES, fiveMin.key)
+        assertEquals(5, fiveMin.quantity)
+        val threeHours = pluralOf(3 * hour)
+        assertEquals(BrowsePluralKey.RELATIVE_HOURS, threeHours.key)
+        assertEquals(3, threeHours.quantity)
+        val fourDays = pluralOf(4 * day)
+        assertEquals(BrowsePluralKey.RELATIVE_DAYS, fourDays.key)
+        assertEquals(4, fourDays.quantity)
+    }
+
+    @Test
+    fun `文件树右列_跨周跨月跨年`() {
+        assertEquals(TreeAge.LastWeek, treeAgeOf(now - 7 * day, now))
+        assertEquals(TreeAge.LastWeek, treeAgeOf(now - 10 * day, now))
+        val twoWeeks = pluralOf(14 * day)
+        assertEquals(BrowsePluralKey.RELATIVE_WEEKS, twoWeeks.key)
+        assertEquals(2, twoWeeks.quantity)
+        assertEquals(3, pluralOf(21 * day).quantity)
+        assertEquals(TreeAge.LastMonth, treeAgeOf(now - 30 * day, now))
+        val threeMonths = pluralOf(90 * day)
+        assertEquals(BrowsePluralKey.RELATIVE_MONTHS, threeMonths.key)
+        assertEquals(3, threeMonths.quantity)
+        assertEquals(TreeAge.LastYear, treeAgeOf(now - 365 * day, now))
+        val twoYears = pluralOf(800 * day)
+        assertEquals(BrowsePluralKey.RELATIVE_YEARS, twoYears.key)
+        assertEquals(2, twoYears.quantity)
+    }
+
+    @Test
+    fun `文件树右列_边界不串档`() {
+        // 6.5 天四舍五入是 7 —— 但「上周」那一档从 7 天才开，夹在 6，否则会冒出「7 天前」紧挨着「上周」
+        val sixDays = pluralOf(6 * day + 12 * hour)
+        assertEquals(BrowsePluralKey.RELATIVE_DAYS, sixDays.key)
+        assertEquals(6, sixDays.quantity)
+        // 59.5 分钟同理夹在 59
+        val fiftyNine = pluralOf(59 * minute + 30_000)
+        assertEquals(BrowsePluralKey.RELATIVE_MINUTES, fiftyNine.key)
+        assertEquals(59, fiftyNine.quantity)
+        // 时钟偏差：时间戳在「现在」之后按「刚刚」算，不出负数
+        assertEquals(TreeAge.JustNow, treeAgeOf(now + 5 * minute, now))
+    }
 }

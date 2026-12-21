@@ -111,6 +111,9 @@
     <string name="path_match_ignore_case">Ignore case</string>
     <string name="path_match_rough">Rough</string>
     <string name="label_create_path">Create</string>
+    <string name="relative_last_week">last week</string>
+    <string name="relative_last_month">last month</string>
+    <string name="relative_last_year">last year</string>
     <!-- The two Issue / PR state labels rendered only in the module; unknown states pass through. -->
     <string name="state_open">Open</string>
     <string name="state_draft">Draft</string>

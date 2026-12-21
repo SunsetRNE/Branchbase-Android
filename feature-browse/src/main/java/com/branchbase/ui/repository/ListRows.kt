@@ -31,11 +31,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
@@ -53,7 +58,6 @@ import com.branchbase.browse.BrowseKey
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
-import com.branchbase.uikit.CardShape
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -71,8 +75,8 @@ import com.branchbase.uikit.theme.cardShadow
  * ## 这一层搬了什么、没搬什么
  *
  * 搬进来的是「给一条数据就能画出来」的那一半：整屏转圈与空态、失败卡上的出路按钮、
- * 文件树的目录行 / 「上一层」行 / 面包屑（含折行）、议题 / PR / 提交 / 工作流 / 发布 / 用户 / 复刻
- * 七种行，以及它们用到的纯函数（`formatBytes` / `stateLabelKeyOrNull`）。
+ * 文件树的目录行 / 「上一层」行 / 路径条、议题 / PR / 提交 / 工作流 / 发布 / 用户 / 复刻
+ * 七种行，以及它们用到的纯函数（`stateLabelKeyOrNull`）。
  *
  * 留在壳里的是**取数**（规格 §1.4：这一页是「只读写混装」，只能函数级拆）：八个列表页的会话解析、
  * 缓存直出与回源、分页请求、写权限判定、日志锚点，以及失败卡里那套「为什么打不开 + 出路」的判定
@@ -139,7 +143,7 @@ fun stateLabelKeyOrNull(state: String): BrowseKey? = when (state.lowercase()) {
 fun stateLabelOf(state: String): String =
     stateLabelKeyOrNull(state)?.let { browseText(it) } ?: state
 
-// ── 代码（文件树，两级导航） ──
+// ── 代码（文件树）：对齐 GitHub 网页端的表格排版（2026-12-21） ──
 
 /** 「上一层」行的 key：与文件名不可能撞（文件名里不会有 NUL） */
 const val PARENT_ROW_KEY = "\u0000up"
@@ -150,6 +154,52 @@ const val PARENT_ROW_KEY = "\u0000up"
  * `nav_up_one_level`（上一层 / Up one level），不会念成「点 点」。
  */
 private const val PARENT_ENTRY_NAME = ".."
+
+/** 表格左右两条竖线离屏幕边缘的距离。 */
+private val TreeBoxInset = 16.dp
+
+/** 行高（不含 1dp 分隔线）。 */
+private val TreeRowHeight = 40.dp
+
+/** 单元格左右内边距（竖线到内容）。 */
+private val TreeCellPadding = 16.dp
+
+/**
+ * 目录图标：Material 的实心文件夹。
+ *
+ * 它的墨迹只占 24 网格里的 20×16，按截图里目录图标与文件图标一样大来取 18dp。
+ */
+private val TreeFolderIconSize = 18.dp
+
+/** 文件图标：线性文档，墨迹占满 16 网格，16dp。 */
+private val TreeFileIconSize = 16.dp
+
+/** 图标与名字之间的间距。 */
+private val TreeNameGap = 10.dp
+
+/** 名字与右列时间之间的最小间距。 */
+private val TreeMetaGap = 12.dp
+
+/**
+ * 表格的一行：左右各一条竖线 + 底下一条分隔线（1dp，[Primer.TreeDivider]）。
+ *
+ * 线画在每一行自己身上而不是外层容器：列表有多长表格就有多长，加载态 / 空态下不会留一个
+ * 通到屏幕底部的空框。[topLine] 给表格的第一行（路径条）补上顶边。
+ */
+@Composable
+private fun Modifier.treeRow(topLine: Boolean = false): Modifier {
+    val color = Primer.TreeDivider
+    return this.drawBehind {
+        val stroke = 1.dp.toPx()
+        val x0 = TreeBoxInset.toPx()
+        val x1 = size.width - x0
+        val y1 = size.height
+        drawLine(color, Offset(x0, 0f), Offset(x0, y1), stroke)
+        drawLine(color, Offset(x1, 0f), Offset(x1, y1), stroke)
+        drawLine(color, Offset(x0, y1), Offset(x1, y1), stroke)
+        if (topLine) drawLine(color, Offset(x0, 0f), Offset(x1, 0f), stroke)
+    }
+}
 
 /**
  * 目录里的第一行：返回上一层文件夹。
@@ -165,36 +215,30 @@ fun ParentFolderRow(onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp)
-            .cardSurface()
+            .treeRow()
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .height(TreeRowHeight)
+            .padding(horizontal = TreeBoxInset + TreeCellPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TintChip(
+        Icon(
             BranchbaseIcons.Filled.Folder,
-            TintRole.NEUTRAL,
             contentDescription = browseText(BrowseOwnedKey.NAV_UP_ONE_LEVEL),
+            tint = Primer.TreeFolder,
+            modifier = Modifier.size(TreeFolderIconSize),
         )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            PARENT_ENTRY_NAME,
-            fontSize = 13.sp,
-            color = Primer.TextSecondary,
-            modifier = Modifier.weight(1f),
-        )
+        Spacer(Modifier.width(TreeNameGap))
+        Text(PARENT_ENTRY_NAME, fontSize = 14.sp, color = Primer.TextPrimary)
     }
 }
 
 /**
  * 代码页的路径条：左边是**可编辑的路径**，右边是列表匹配档位（倒金字塔）。
  *
- * 1.4.79 起这一行就是卡片（与下面每一行同形：16dp 外距 + 12dp 内边距 + 12dp 圆角 + 4dp 阴影），
- * 于是「我在哪」与「这里有什么」读成同一列。现在它同时是「我要找什么」的入口：聚焦后直接打字，
- * 路径按 `/` 分段逐段解析 —— 唯一命中的目录自动逐级下钻，停在某一段时列表只留匹配的条目。
+ * 2026-12-21 起对齐 GitHub 网页端的文件列表：它是这张表格的**第一行** —— 平铺，没有卡面、描边与阴影，
+ * 顶边 + 左右竖线 + 底下一条分隔线（[treeRow]），筛选入口是一枚裸图标。它同时是「我要找什么」的入口：
+ * 聚焦后直接打字，路径按 `/` 分段逐段解析 —— 唯一命中的目录自动逐级下钻，停在某一段时列表只留匹配的条目。
  * 离开输入框时文本回到当前路径（由调用方在 [onFocusChange] 里同步）。
- *
- * 687 起卡面外加一圈 1dp 描边（`Primer.Border`，与卡面同一个圆角）：这一行是输入框，不是列表里的又一张卡。
  *
  * 「文件即路径」：整条输入零命中时它就是一条**全新路径**，此时输入框最右边出现「创建」
  * （[onCreate] 非空才画）。有匹配、或只打到目录时不画 —— 判定在壳里（`newPathOf`）。
@@ -220,18 +264,20 @@ fun PathFilterBar(
     Row(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp)
-            .cardSurface()
-            // 描边（687）：画在卡面之后、内容的内边距之前 —— 压在白底上、沿卡面圆角
-            .border(1.dp, Primer.Border, CardShape)
-            .padding(horizontal = 12.dp, vertical = 2.dp),
+            // 与页面同色、不透明：它压在列表上面（zIndex + offset），不让内容从它背后透出来。
+            // 必须在 treeRow **之前**：背景会盖掉它后面画的东西 —— 写在后面时左右两条竖线整条消失、
+            // 上下两条横线只剩半根（2026-12-21 真机第一版就是这样，表格在检索框这一行没封口）。
+            .background(Primer.BackgroundPrimary)
+            .treeRow(topLine = true)
+            .height(TreeRowHeight)
+            .padding(horizontal = TreeBoxInset + TreeCellPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicTextField(
             value = text,
             onValueChange = onTextChange,
             singleLine = true,
-            textStyle = TextStyle(fontSize = 12.5.sp, color = Primer.TextPrimary),
+            textStyle = TextStyle(fontSize = 14.sp, color = Primer.TextPrimary),
             cursorBrush = SolidColor(Primer.Blue500),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -243,36 +289,38 @@ fun PathFilterBar(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { inner() }
                     if (onCreate != null) {
-                        // 与右端那枚档位牌同形（22dp 牌 + 3dp 垫），整行密度不变
+                        // 裸图标 + 6dp 垫：与右端的筛选入口同一形状、同一行高
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(9.dp))
                                 .clickable { onCreate() }
-                                .padding(3.dp),
+                                .padding(6.dp),
                         ) {
-                            TintChip(
+                            Icon(
                                 BranchbaseIcons.Filled.Add,
-                                TintRole.ACCENT,
                                 contentDescription = browseText(BrowseOwnedKey.LABEL_CREATE_PATH),
+                                tint = Primer.Blue500,
+                                modifier = Modifier.size(TreeFileIconSize),
                             )
                         }
                     }
                 }
             },
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(TreeMetaGap))
         Box {
-            // 牌本身 22dp，外面再垫 3dp：这一行的密度与目录行一致（整行约 32dp），不另起大按钮
+            // 16dp 图标 + 6dp 垫：28dp 的点按区放在 40dp 的行里，不另起大按钮
             Box(
                 Modifier
                     .clip(RoundedCornerShape(9.dp))
                     .clickable { popupState.targetState = true }
-                    .padding(3.dp),
+                    .padding(6.dp),
             ) {
-                TintChip(
+                Icon(
                     BranchbaseIcons.Filled.FilterList,
-                    TintRole.DONE,
                     contentDescription = browseText(BrowseOwnedKey.LABEL_PATH_MATCH_MODE),
+                    tint = Primer.TreeMuted,
+                    modifier = Modifier.size(TreeFileIconSize),
                 )
             }
             if (popupState.currentState || popupState.targetState) {
@@ -428,40 +476,84 @@ private fun matchModeLabelKey(mode: PathMatchMode): BrowseOwnedKey = when (mode)
 }
 
 /**
- * 代码浏览的文件 / 目录行（决策十一）：卡片面 + 类型图标牌，并比其它列表**再紧一档**。
+ * 代码浏览的文件 / 目录行：对齐 GitHub 网页端的文件列表（2026-12-21）。
  *
- * 这一屏动辄几十行、且是"翻目录"的动作，行密度比可读性权重更高：
- * 卡片竖向外距 2dp（其它列表 3dp）、行内竖向留白 5dp（原 9dp），单行净高 32dp 左右；
- * 目录 = `Folder`（`DONE` 紫）、文件 = `InsertDriveFile`（`NEUTRAL`），
- * 颜色只用来分「能进去 / 是文件」，不做第二层编码。
+ * 平铺的表格行：没有卡面、没有阴影，行间一条 1dp 分隔线，表格左右各一条竖线（[treeRow]）。
+ * 行高 40dp；图标是裸图标 —— 目录 = 蓝色实心文件夹（[Primer.TreeFolder]），文件 = 灰色线性文档
+ * （[Primer.TreeMuted]），颜色只用来分「能进去 / 是文件」；名字 14sp、单行省略；
+ * 右列是最后一次提交的时间（[updatedAtMs] 为 0 = 还不知道，留空）。
  */
 @Composable
-fun FileTreeRow(item: FileTreeItem, onClick: () -> Unit) {
+fun FileTreeRow(item: FileTreeItem, updatedAtMs: Long, onClick: () -> Unit) {
     val isDir = item.type == "dir"
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp)
-            .cardSurface()
+            .treeRow()
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .height(TreeRowHeight)
+            .padding(horizontal = TreeBoxInset + TreeCellPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TintChip(
-            if (isDir) BranchbaseIcons.Filled.Folder else BranchbaseIcons.AutoMirrored.Filled.InsertDriveFile,
-            if (isDir) TintRole.DONE else TintRole.NEUTRAL,
+        Icon(
+            if (isDir) BranchbaseIcons.Filled.Folder else TreeFileIcon,
+            contentDescription = null,
+            tint = if (isDir) Primer.TreeFolder else Primer.TreeMuted,
+            modifier = Modifier.size(if (isDir) TreeFolderIconSize else TreeFileIconSize),
         )
-        Spacer(Modifier.width(10.dp))
-        Text(item.name, fontSize = 13.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
-        if (!isDir && item.size > 0) {
-            Text(formatBytes(item.size), fontSize = 11.sp, color = Primer.TextTertiary)
+        Spacer(Modifier.width(TreeNameGap))
+        Text(
+            item.name,
+            fontSize = 14.sp,
+            color = Primer.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (updatedAtMs > 0L) {
+            Spacer(Modifier.width(TreeMetaGap))
+            Text(treeAgeText(updatedAtMs), fontSize = 14.sp, color = Primer.TreeMuted, maxLines = 1)
         }
     }
 }
 
-private fun formatBytes(n: Long): String = when {
-    n >= 1024 -> "%.1f KB".format(n / 1024.0)
-    else -> "$n B"
+/**
+ * 文件图标：线性（描边）的文档，右上角折一个角。
+ *
+ * `BranchbaseIcons` 是脚本生成的 Material 实心图标集（文件只有实心的 `InsertDriveFile`），
+ * 这一枚是手绘的线性图标，不进那份清单。网格 16×16、墨迹占满（与截图里那枚等大）；
+ * 颜色由调用方经 `Icon(tint = …)` 给（描边画成黑色，被 tint 整体替换）。
+ */
+private val TreeFileIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "Branchbase.TreeFile",
+        defaultWidth = 16.dp,
+        defaultHeight = 16.dp,
+        viewportWidth = 16f,
+        viewportHeight = 16f,
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.25f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            // 纸页：右上角折一个角，三个直角用 1 单位的小斜角收一下（配合圆角连接）
+            moveTo(4f, 1f)
+            lineTo(9.5f, 1f)
+            lineTo(13f, 4.5f)
+            lineTo(13f, 14f)
+            lineTo(12f, 15f)
+            lineTo(4f, 15f)
+            lineTo(3f, 14f)
+            lineTo(3f, 2f)
+            close()
+            // 折角
+            moveTo(9.5f, 1f)
+            lineTo(9.5f, 4.5f)
+            lineTo(13f, 4.5f)
+        }
+    }.build()
 }
 
 // ── Issue 列表 ──

@@ -203,14 +203,19 @@ class LocalEntryCreateTest {
 
     @Test
     fun `入口是右下角的大圆悬浮球`() {
-        // 679：文件列表拆成独立页面，「新建」改成悬浮球；682：挪到右下角（适配单手）、大圆、取用户给的颜色
+        // 679：文件列表拆成独立页面，「新建」改成悬浮球；682：挪到右下角（适配单手）、大圆、取用户给的颜色；
+        // 2026-12-21：用户裁决悬浮球去掉阴影（对齐 GitHub 网页端），球本身保留
         val create = source("src/main/java/com/branchbase/ui/repository/LocalEntryCreate.kt")
         val page = source("src/main/java/com/branchbase/ui/repository/RepositoryCodePage.kt")
         val body = create.substringAfter("internal fun CodeCreateFab(").substringBefore("\n}\n")
         assertTrue("走浮层卡按钮", body.contains("FloatingCardButton("))
         assertTrue("圆形", body.contains("shape = CircleShape"))
         assertTrue("64dp 大圆", body.contains("modifier.size(CodeCreateFabSize)") && create.contains("internal val CodeCreateFabSize = 64.dp"))
-        assertTrue("Float 档阴影", body.contains("level = CardShadowLevel.Float"))
+        assertTrue("不要阴影", body.contains("level = null"))
+        assertTrue(
+            "浮层卡按钮的 level 收成可空（null = 只要卡面、不要阴影）",
+            source("../ui-kit/src/main/java/com/branchbase/uikit/FloatingCard.kt").contains("level: CardShadowLevel? = CardElevation"),
+        )
         assertTrue(
             "底色走色板角色（浅色取用户给的截图）",
             body.contains("containerColor = Primer.FabSurface") &&

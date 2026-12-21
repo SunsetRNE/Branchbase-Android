@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.2
 
-测试版：给所有页面加「返回缓存预加载」—— 按返回会落到的上一页提前组合好、留在内存里，返回时当帧就位、侧滑时在手势底下预览（versionCode 708）；去掉侧滑返回时页面左缘的那条黑边（versionCode 709）。
+测试版：给所有页面加「返回缓存预加载」—— 按返回会落到的上一页提前组合好、留在内存里，返回时当帧就位、侧滑时在手势底下预览（versionCode 708）；去掉侧滑返回时页面左缘的那条黑边（versionCode 709）；文件列表对齐 GitHub 网页端（versionCode 710）。
 
 ① **返回缓存预加载：八处切换器全开**（2026-12-20，versionCode 708，用户裁决「口径按『组合层面的上一页缓存』算，其余的按你的推荐来」）：
    `versionName` 2.3.1 → **2.3.2**（用户给的测试版本）、`versionCode` 707 → 708。
@@ -183,6 +183,37 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    708 起身后露出的是缓存里的上一页，灰线直接贴在上一页的内容上。
    改了什么：`PageCell` 删掉这段绘制（手势位移、手势预览都不变）；`PredictiveBackTest` 那条「阴影跟着手势位移画」的钉子改成「阴影不许回来」。
    验证：`:app` 编译通过；`:app:testStandardDebugUnitTest` 1892 条 0 失败 1 skipped。真机未验。
+
+③ **文件列表对齐 GitHub 网页端**（2026-12-21，versionCode 710，用户裁决「对齐其设计：图标、颜色、列表排版」；
+   提交理由「列表排版尝试性向 GitHub 官方网页版靠拢、对齐，以保证日常使用时的手感；以此满足日常需求（部分细节仍需微调）」）：
+   `versionCode` 709 → 710。
+   为什么：679–689 定下来的样子是「透明空顶栏 + 带描边的路径检索框 + 一张张浮层行卡」，与 GitHub 网页端文件列表的读法差得远；
+   用户要的是日常翻目录时与网页端一致的手感 —— 行是平铺的、图标是裸的、右列是「多久没动过」。
+   改了什么：
+   - 图标：行里的图标牌（22dp 牌 + 12% 同色底）去掉，换成裸图标 —— 目录 = 蓝色实心文件夹（`#54AEFD`，Material 实心 `Folder`，18dp），
+     文件 = 灰色线性文档（`#59636C`，`TreeFileIcon` 手绘，不进脚本生成的 `BranchbaseIcons` 清单，16dp）。
+   - 颜色：色板新增三个角色 `treeFolder` / `treeMuted` / `treeDivider`（浅 `#54AEFD` / `#59636E` / `#D0D9E0`，
+     深 `#54AEFD` / `#9198A1` / `#3D444D`，高对比各有一组）；名字用既有正文色。
+   - 排版：行高 40dp、名字 14sp 单行省略；行间 1dp 横线 + 表格左右各一条竖线（`treeRow` 画在每一行自己身上，
+     列表多长表格就多长）；行卡片的卡面与阴影去掉。
+   - 右列：文件大小换成每个条目最后一次提交的时间（`4 days ago` / `last week` / `3 months ago`）。
+     GraphQL 的 `Blob` / `Tree` 上没有提交历史字段（schema 内省确认），逐条 REST `/commits?path=` 又是一个目录几十个请求 ——
+     走 `Commit.history(path:, first: 1)`：一个目录一次查询、每条路径一个别名（`h0` / `h1` / …）、路径走变量、100 条一批、带缓存；
+     本地管理模式读不到提交时间，显示文件修改时间；拿不到就留空，不弹错误。
+   - 相对时间：文件树右列单独一套 `treeAgeOf`（7 天起按周、30 天起按月、365 天起按年，1 → 上周 / 上个月 / 去年），
+     其余列表的 `relativeTimeOf` 不动。
+   - 路径检索框：去掉描边与阴影，平铺成表格的第一行（顶边 + 左右竖线 + 底分隔线），筛选入口换成裸图标；
+     列表上滚时它顶到**状态栏下沿**就停（`pathBarScrolledPx` 加 24dp 上限），列表从它底下穿过。
+   - 「新建」悬浮球：去掉阴影、球本身保留（`FloatingCardButton` 的 `level` 收成可空）；筛选档位弹窗不动。
+   首验修正（2026-12-21，用户真机两轮，并回本提交）：
+   ① 检索框那一行左右没封口 —— 不透明底色写在 `treeRow` **之后**，把两条竖线整条盖掉、上下两条横线盖掉一半；改成底色在前。
+   ② 列表上滚时检索框顶进状态栏 16dp、下面还露 24dp —— `pathBarScrolledPx` 加上限（空顶栏那 24dp）。
+   第三版用户真机确认「已核验效果，已通过视觉校准」。
+   钉子：`CodeFolderBackTest`（检索框是表格首行、底色必须在表格线之前、列表行平铺、`pathBarScrolledPx` 的上限）、
+   `LocalEntryCreateTest`（悬浮球不要阴影）、`ListRowsShellWiringTest`（`FileTreeRow` 新调用形态）；新增 `TreeTimesTest`；
+   `RelativeTimeTest` 加 `treeAgeOf` 三组。
+   验证：`:app` 编译通过；`:app:testStandardDebugUnitTest` 1897 条 0 失败 1 skipped；`:feature-browse:testDebugUnitTest` 185 条 0 失败；
+   `tools/i18n/check-i18n.py` 通过（十种语言覆盖率 100%）。
 
 ### 2.3.1
 
@@ -5151,7 +5182,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：709 → 424）
+## 三、`versionCode` 流水（当前：710 → 424）
+
+- **710**：**文件列表对齐 GitHub 网页端** —— 图标（裸图标：蓝色实心文件夹 / 灰色线性文档）、颜色（色板新增 `treeFolder` / `treeMuted` / `treeDivider`）、排版（40dp 平铺行 + 行间横线 + 左右竖线，行卡片与「新建」悬浮球的阴影都去掉）；右列从文件大小换成每个条目最后一次提交的时间（GraphQL `Commit.history(path:, first: 1)`，一个目录一次查询）；路径检索框平铺成表格首行、滚到状态栏下沿就停。**只 +1**：不动 `versionName`。见 §二 2.3.2 ③。
 
 - **709**：**去掉侧滑返回时页面左缘的那条黑边** —— 392 引入的左缘阴影（14dp、透明度 0.16 × 手势进度，渐变最黑的一端在远离页面那侧），708 起它贴在缓存的上一页上才显眼；`PageCell` 删掉这段绘制，钉子改成「阴影不许回来」。**只 +1**：不动 `versionName`。见 §二 2.3.2 ②。
 

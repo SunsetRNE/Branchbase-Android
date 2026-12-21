@@ -90,6 +90,9 @@
     <string name="path_match_ignore_case">大文字と小文字を区別しない</string>
     <string name="path_match_rough">あいまい</string>
     <string name="label_create_path">作成</string>
+    <string name="relative_last_week">先週</string>
+    <string name="relative_last_month">先月</string>
+    <string name="relative_last_year">去年</string>
     <string name="state_open">オープン</string>
     <string name="state_draft">下書き</string>
     <string name="hint_search_or_jump">検索または移動</string>

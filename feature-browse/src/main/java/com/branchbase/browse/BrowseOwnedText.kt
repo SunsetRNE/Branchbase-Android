@@ -112,6 +112,9 @@ internal val BrowseOwnedKey.res: Int get() = when (this) {
     BrowseOwnedKey.PATH_MATCH_IGNORE_CASE -> R.string.path_match_ignore_case
     BrowseOwnedKey.PATH_MATCH_ROUGH -> R.string.path_match_rough
     BrowseOwnedKey.LABEL_CREATE_PATH -> R.string.label_create_path
+    BrowseOwnedKey.RELATIVE_LAST_WEEK -> R.string.relative_last_week
+    BrowseOwnedKey.RELATIVE_LAST_MONTH -> R.string.relative_last_month
+    BrowseOwnedKey.RELATIVE_LAST_YEAR -> R.string.relative_last_year
     BrowseOwnedKey.STATE_OPEN -> R.string.state_open
     BrowseOwnedKey.STATE_DRAFT -> R.string.state_draft
 

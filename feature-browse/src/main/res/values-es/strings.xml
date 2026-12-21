@@ -90,6 +90,9 @@
     <string name="path_match_ignore_case">Ignorar mayúsculas</string>
     <string name="path_match_rough">Aproximado</string>
     <string name="label_create_path">Crear</string>
+    <string name="relative_last_week">la semana pasada</string>
+    <string name="relative_last_month">el mes pasado</string>
+    <string name="relative_last_year">el año pasado</string>
     <string name="state_open">Abierto</string>
     <string name="state_draft">Borrador</string>
     <string name="hint_search_or_jump">Buscar o ir a</string>

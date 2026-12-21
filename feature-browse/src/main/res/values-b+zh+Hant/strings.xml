@@ -90,6 +90,9 @@
     <string name="path_match_ignore_case">忽略大小寫</string>
     <string name="path_match_rough">粗略</string>
     <string name="label_create_path">建立</string>
+    <string name="relative_last_week">上週</string>
+    <string name="relative_last_month">上個月</string>
+    <string name="relative_last_year">去年</string>
     <string name="state_open">開啟</string>
     <string name="state_draft">草稿</string>
     <string name="hint_search_or_jump">搜尋或跳轉</string>

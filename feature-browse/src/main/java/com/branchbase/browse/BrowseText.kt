@@ -160,6 +160,15 @@ enum class BrowsePluralKey {
     RELATIVE_MINUTES,
     RELATIVE_HOURS,
     RELATIVE_DAYS,
+    /**
+     * 文件树右列的三档（`ui/repository/RelativeTime.kt` 的 `treeAgeOf`，2026-12-21）。
+     *
+     * 跨周 / 跨月 / 跨年之后「73 天前」不如「2 个月前」好读 —— 这一列要读的是「多久没动过」。
+     * 数量为 1 的那一档不走复数（GitHub 写「上周 / 上个月 / 去年」，见 [BrowseOwnedKey]）。
+     */
+    RELATIVE_WEEKS,
+    RELATIVE_MONTHS,
+    RELATIVE_YEARS,
 }
 
 /**
@@ -279,6 +288,13 @@ enum class BrowseOwnedKey : BrowseKey {
     PATH_MATCH_ROUGH,
     /** 整条输入零命中时，输入框最右边那枚「创建」的读屏标签。 */
     LABEL_CREATE_PATH,
+    // 文件树右列（`ui/repository/RelativeTime.kt` 的 `treeAgeOf`）：数量为 1 的那一档不写数字。
+    /** 上周。 */
+    RELATIVE_LAST_WEEK,
+    /** 上个月。 */
+    RELATIVE_LAST_MONTH,
+    /** 去年。 */
+    RELATIVE_LAST_YEAR,
     // 状态短名里只在模块里渲染的两档（「已关闭 / 已合并」壳里另有调用点，见 [BrowseTextKey]）。
     STATE_OPEN,
     STATE_DRAFT,

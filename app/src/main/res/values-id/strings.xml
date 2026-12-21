@@ -1741,8 +1741,14 @@
     <plurals name="relative_days">
         <item quantity="other">%1$d hari lalu</item>
     </plurals>
+    <plurals name="relative_weeks">
+        <item quantity="other">%1$d minggu lalu</item>
+    </plurals>
     <plurals name="relative_months">
         <item quantity="other">%1$d bulan lalu</item>
+    </plurals>
+    <plurals name="relative_years">
+        <item quantity="other">%1$d tahun lalu</item>
     </plurals>
     <plurals name="label_checked_minutes_ago">
         <item quantity="other">Diperiksa %1$d menit lalu</item>

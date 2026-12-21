@@ -119,6 +119,16 @@ object Primer {
     /** 悬浮球（「新建」）的底色：浅 `#DDE5FC`（用户截图取色，暂定）/ 深 `#232C4B`。 */
     val FabSurface: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.fabSurface
 
+    // ── 文件树表格（对齐 GitHub 网页端文件列表的取色）──
+    /** 目录图标：实心蓝。 */
+    val TreeFolder: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.treeFolder
+
+    /** 文件图标与右列的提交时间：muted 前景。 */
+    val TreeMuted: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.treeMuted
+
+    /** 行间分隔线与表格左右两条竖线。 */
+    val TreeDivider: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.treeDivider
+
     // ── 品牌文字色（小字标签用；深色下自动提亮）──
     val SuccessText: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.successText
     val SuccessTextStrong: Color @Composable @ReadOnlyComposable get() = LocalPrimerPalette.current.successTextStrong

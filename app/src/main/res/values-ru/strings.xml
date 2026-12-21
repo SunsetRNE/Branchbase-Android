@@ -1789,11 +1789,23 @@
         <item quantity="many">%1$d дней назад</item>
         <item quantity="other">%1$d дня назад</item>
     </plurals>
+    <plurals name="relative_weeks">
+        <item quantity="one">%1$d неделю назад</item>
+        <item quantity="few">%1$d недели назад</item>
+        <item quantity="many">%1$d недель назад</item>
+        <item quantity="other">%1$d недели назад</item>
+    </plurals>
     <plurals name="relative_months">
         <item quantity="one">%1$d месяц назад</item>
         <item quantity="few">%1$d месяца назад</item>
         <item quantity="many">%1$d месяцев назад</item>
         <item quantity="other">%1$d месяца назад</item>
+    </plurals>
+    <plurals name="relative_years">
+        <item quantity="one">%1$d год назад</item>
+        <item quantity="few">%1$d года назад</item>
+        <item quantity="many">%1$d лет назад</item>
+        <item quantity="other">%1$d года назад</item>
     </plurals>
     <plurals name="label_checked_minutes_ago">
         <item quantity="one">Проверено %1$d минуту назад</item>

@@ -50,7 +50,13 @@ internal suspend fun localTreeAt(repoDir: String, dir: String): LocalTree = with
         val isDir = child.isDirectory && !isSymlink(child)
         val rel = if (clean.isEmpty()) name else "$clean/$name"
         if (isIgnored(rel, isDir, sets)) return@mapNotNull null
-        FileTreeItem(name = name, type = if (isDir) "dir" else "file", size = if (isDir) 0 else child.length())
+        FileTreeItem(
+            name = name,
+            type = if (isDir) "dir" else "file",
+            size = if (isDir) 0 else child.length(),
+            // 文件树右列在本地管理模式下显示它（远端没有提交时间可读时退而求其次）
+            lastModifiedMs = child.lastModified(),
+        )
     }
     LocalTree.Entries(sortFileTree(items))
 }

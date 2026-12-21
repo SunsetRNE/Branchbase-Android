@@ -1,6 +1,7 @@
 package com.branchbase.ui.repository
 
 import androidx.compose.runtime.Composable
+import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowsePluralKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
@@ -76,4 +77,76 @@ fun relativeTimeText(iso: String): String = when (val t = relativeTimeOf(iso)) {
     RelativeTime.JustNow -> browseText(BrowseTextKey.RELATIVE_JUST_NOW)
     is RelativeTime.Plural -> browseTextPlural(t.key, t.quantity, *t.args.toTypedArray())
     is RelativeTime.Raw -> t.iso
+}
+
+// ── 文件树右列：GitHub 网页端那一套分档（2026-12-21） ──
+
+private const val MINUTE_MS = 60_000L
+private const val HOUR_MS = 60 * MINUTE_MS
+private const val DAY_MS = 24 * HOUR_MS
+private const val WEEK_MS = 7 * DAY_MS
+private const val MONTH_MS = 30 * DAY_MS
+private const val YEAR_MS = 365 * DAY_MS
+
+/**
+ * 文件树右列那一格的档位。
+ *
+ * 分钟 / 小时 / 天与通用相对时间（[RelativeTime]）共用复数键；周 / 月 / 年是这一列多出来的三档 ——
+ * 它要读的是「多久没动过」，跨周之后「73 天前」已经没有「2 个月前」好读。
+ * 数量为 1 的周 / 月 / 年不写数字（「上周 / 上个月 / 去年」），所以那三个复数键只会拿到 ≥ 2 的数量。
+ */
+sealed interface TreeAge {
+
+    /** 一分钟内。 */
+    data object JustNow : TreeAge
+
+    /** 分钟 / 小时 / 天 / 周 / 月 / 年：复数资源 + 数量（参数与数量同值，语序由资源决定）。 */
+    data class Plural(
+        val key: BrowsePluralKey,
+        val quantity: Int,
+        val args: List<Any>,
+    ) : TreeAge
+
+    /** 7–10 天。 */
+    data object LastWeek : TreeAge
+
+    /** 30–44 天。 */
+    data object LastMonth : TreeAge
+
+    /** 365–547 天。 */
+    data object LastYear : TreeAge
+}
+
+/**
+ * 时间戳（毫秒）→ [TreeAge]（纯函数，可单测）。
+ *
+ * 分档与取整照 GitHub 网页端 `relative-time` 的口径：分钟 / 小时 / 天四舍五入；
+ * 7 天起按周（1 → 上周），30 天起按月（1 → 上个月），365 天起按年（1 → 去年）。
+ * 时间戳在「现在」之后（时钟偏差）按「刚刚」算，不出负数。
+ *
+ * @param nowMs 「现在」的时间戳；默认取系统时间，测试里传固定值。
+ */
+fun treeAgeOf(ms: Long, nowMs: Long = System.currentTimeMillis()): TreeAge {
+    val elapsed = nowMs - ms
+    if (elapsed < JUST_NOW_MS) return TreeAge.JustNow
+    fun rounded(unit: Long, max: Long): Long = ((elapsed + unit / 2) / unit).coerceIn(1L, max)
+    fun counted(key: BrowsePluralKey, n: Long): TreeAge.Plural = TreeAge.Plural(key, n.toInt(), listOf(n))
+    return when {
+        elapsed < HOUR_MS -> counted(BrowsePluralKey.RELATIVE_MINUTES, rounded(MINUTE_MS, 59))
+        elapsed < DAY_MS -> counted(BrowsePluralKey.RELATIVE_HOURS, rounded(HOUR_MS, 23))
+        elapsed < WEEK_MS -> counted(BrowsePluralKey.RELATIVE_DAYS, rounded(DAY_MS, 6))
+        elapsed < MONTH_MS -> rounded(WEEK_MS, 4).let { if (it == 1L) TreeAge.LastWeek else counted(BrowsePluralKey.RELATIVE_WEEKS, it) }
+        elapsed < YEAR_MS -> rounded(MONTH_MS, 12).let { if (it == 1L) TreeAge.LastMonth else counted(BrowsePluralKey.RELATIVE_MONTHS, it) }
+        else -> rounded(YEAR_MS, Long.MAX_VALUE).let { if (it == 1L) TreeAge.LastYear else counted(BrowsePluralKey.RELATIVE_YEARS, it) }
+    }
+}
+
+/** 文件树右列读这一格的入口：时间戳（毫秒，0 = 未知由调用方留空）→ 当前语言的一句话。 */
+@Composable
+fun treeAgeText(ms: Long): String = when (val t = treeAgeOf(ms)) {
+    TreeAge.JustNow -> browseText(BrowseTextKey.RELATIVE_JUST_NOW)
+    is TreeAge.Plural -> browseTextPlural(t.key, t.quantity, *t.args.toTypedArray())
+    TreeAge.LastWeek -> browseText(BrowseOwnedKey.RELATIVE_LAST_WEEK)
+    TreeAge.LastMonth -> browseText(BrowseOwnedKey.RELATIVE_LAST_MONTH)
+    TreeAge.LastYear -> browseText(BrowseOwnedKey.RELATIVE_LAST_YEAR)
 }

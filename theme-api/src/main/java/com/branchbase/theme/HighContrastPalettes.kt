@@ -35,6 +35,9 @@ val LightHighContrastPalette: PrimerPalette = LightPrimerPalette.copy(
     neutralTextLight = Color(0xFF30363D),
     neutralText = LightPrimerPalette.textPrimary,
     neutralTextStrong = LightPrimerPalette.textPrimary,
+    // 文件树的 muted（文件图标 / 右列时间）按「次级文字」同法抬到正文；分隔线按中性描边同法压实
+    treeMuted = LightPrimerPalette.textPrimary,
+    treeDivider = Color(0xFF30363D),
 )
 
 val DarkHighContrastPalette: PrimerPalette = DarkPrimerPalette.copy(
@@ -48,4 +51,6 @@ val DarkHighContrastPalette: PrimerPalette = DarkPrimerPalette.copy(
     neutralTextLight = Color(0xFFC9D1D9),
     neutralText = DarkPrimerPalette.textPrimary,
     neutralTextStrong = Color(0xFFFFFFFF),
+    treeMuted = Color(0xFFC9D1D9),
+    treeDivider = Color(0xFF8B949E),
 )

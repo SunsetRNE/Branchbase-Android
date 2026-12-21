@@ -69,7 +69,7 @@ class ListRowsShellWiringTest {
             "fun ListLoading(", "fun ListEmpty(", "fun AccessAction(",
             "fun stateLabelKeyOrNull(", "fun stateLabelOf(",
             "const val PARENT_ROW_KEY", "fun ParentFolderRow(", "fun PathFilterBar(",
-            "fun FileTreeRow(", "private fun formatBytes(",
+            "fun FileTreeRow(",
             "fun IssueRow(", "fun PullRow(", "fun CommitRow(", "fun WorkflowRow(",
             "fun NewReleaseButton(", "fun ReleaseRow(", "fun ReleaseChip(", "fun ReleaseTagChip(",
             "fun UserRow(", "fun ForkRow(",
@@ -88,7 +88,7 @@ class ListRowsShellWiringTest {
             // 文件树：路径条 / 「上一层」/ 目录行
             "PathFilterBar(",
             "item(key = PARENT_ROW_KEY) { ParentFolderRow { go(parentPath(path)) } }",
-            "FileTreeRow(f) {",
+            "FileTreeRow(f, rowTimes[f.name] ?: 0L) {",
             // 五个分页列表的行卡
             "IssueRow(it) { onItemClick(it) }",
             "PullRow(it) { onItemClick(it) }",
@@ -136,7 +136,7 @@ class ListRowsShellWiringTest {
             "const val JUST_NOW_MS", "const val PARENT_ROW_KEY",
             "private const val PARENT_ENTRY_NAME",
             "fun ParentFolderRow(", "fun PathFilterBar(",
-            "fun FileTreeRow(", "private fun formatBytes(",
+            "fun FileTreeRow(",
             "fun IssueRow(", "fun PullRow(", "fun CommitRow(", "fun WorkflowRow(",
             "fun NewReleaseButton(", "fun ReleaseRow(", "fun ReleaseChip(", "fun ReleaseTagChip(",
             "fun UserRow(", "fun ForkRow(",

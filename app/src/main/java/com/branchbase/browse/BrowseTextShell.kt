@@ -123,6 +123,9 @@ internal fun BrowsePluralKey.res(): Int = when (this) {
     BrowsePluralKey.RELATIVE_MINUTES -> R.plurals.relative_minutes
     BrowsePluralKey.RELATIVE_HOURS -> R.plurals.relative_hours
     BrowsePluralKey.RELATIVE_DAYS -> R.plurals.relative_days
+    BrowsePluralKey.RELATIVE_WEEKS -> R.plurals.relative_weeks
+    BrowsePluralKey.RELATIVE_MONTHS -> R.plurals.relative_months
+    BrowsePluralKey.RELATIVE_YEARS -> R.plurals.relative_years
 }
 
 /**

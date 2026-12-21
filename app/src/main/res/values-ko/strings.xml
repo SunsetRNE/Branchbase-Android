@@ -1741,8 +1741,14 @@
     <plurals name="relative_days">
         <item quantity="other">%1$d일 전</item>
     </plurals>
+    <plurals name="relative_weeks">
+        <item quantity="other">%1$d주 전</item>
+    </plurals>
     <plurals name="relative_months">
         <item quantity="other">%1$d개월 전</item>
+    </plurals>
+    <plurals name="relative_years">
+        <item quantity="other">%1$d년 전</item>
     </plurals>
     <plurals name="label_checked_minutes_ago">
         <item quantity="other">%1$d분 전에 검사</item>

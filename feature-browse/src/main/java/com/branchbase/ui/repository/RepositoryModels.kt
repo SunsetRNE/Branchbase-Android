@@ -264,6 +264,11 @@ data class FileTreeItem(
     val name: String,
     val type: String,        // "file" / "dir"
     val size: Long,
+    /**
+     * 最后修改时间（毫秒）：**只有本地工作树读出来的条目有**（`localTreeAt`），远端解析出来的一律 0 ——
+     * contents API 不返回时间。文件树右列在本地管理模式下显示它（远端显示最后一次提交的时间）。
+     */
+    val lastModifiedMs: Long = 0L,
 )
 
 data class UserItem(

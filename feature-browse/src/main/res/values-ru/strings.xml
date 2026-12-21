@@ -90,6 +90,9 @@
     <string name="path_match_ignore_case">Без учёта регистра</string>
     <string name="path_match_rough">Приблизительно</string>
     <string name="label_create_path">Создать</string>
+    <string name="relative_last_week">на прошлой неделе</string>
+    <string name="relative_last_month">в прошлом месяце</string>
+    <string name="relative_last_year">в прошлом году</string>
     <string name="state_open">Открыто</string>
     <string name="state_draft">Черновик</string>
     <string name="hint_search_or_jump">Поиск или переход</string>

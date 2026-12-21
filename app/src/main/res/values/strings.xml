@@ -1806,8 +1806,14 @@
     <plurals name="relative_days">
         <item quantity="other">%1$d 天前</item>
     </plurals>
+    <plurals name="relative_weeks">
+        <item quantity="other">%1$d 周前</item>
+    </plurals>
     <plurals name="relative_months">
         <item quantity="other">%1$d 个月前</item>
+    </plurals>
+    <plurals name="relative_years">
+        <item quantity="other">%1$d 年前</item>
     </plurals>
     <!-- 账号卡片「上次检查」：相对时间 + 「检查」，与上面的 relative_* 分开是因为前缀/后缀不同 -->
     <plurals name="label_checked_minutes_ago">

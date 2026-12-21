@@ -359,6 +359,32 @@ fun RepositoryCodeContent(
         logFileTree(owner, repo, path, items)
     }
 
+    // ── 每个条目最后一次提交的时间（文件树右列）──
+    //
+    // 远端：一个目录一次 GraphQL（[fetchTreeTimes]），与列表同一套口径 —— 先直出缓存、过期再回源、
+    // 手动刷新时强制；本地管理：工作树里读不到提交时间，退而显示文件自己的修改时间。
+    // 拿不到就留空：这一列是补充信息，不值得为它弹错误。
+    var treeTimes by remember(cacheKey, localTree) { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    val timesGate = remember { ListForceGate(refreshTick, retryTick) }
+    PageResumeEffect(owner, repo, path, branch, refreshTick, retryTick, localTree, treeReady, items.isNotEmpty()) {
+        if (!treeReady || localTree || items.isEmpty()) return@PageResumeEffect
+        val force = timesGate.consume(refreshTick, retryTick)
+        val manager = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
+        val timesKey = ListCache.key(owner, repo, ListCache.PAGE_CODE_TIMES, ListCache.codeParams(path, branch))
+        // ① 先直出缓存（含过期数据）；手动刷新与重试时跳过
+        if (!force) {
+            ListCache.readCached(manager, timesKey)?.let { cached ->
+                treeTimes = parseTreeTimes(cached.data)
+                if (cached.fresh) return@PageResumeEffect
+            }
+        }
+        // ② 回源：按名字取回这一层每个条目的最后一次提交时间
+        val fetched = fetchTreeTimes(host, token, owner, repo, branch, path, items.map { it.name })
+        if (fetched.isEmpty()) return@PageResumeEffect
+        treeTimes = fetched
+        ListCache.write(manager, timesKey, JSONObject(fetched).toString())
+    }
+
     // ── 路径输入 / 列表匹配 ──
     //
     // 输入框的文本、档位与「解析到哪」是这一页的状态；解析要逐级取数，所以留在壳里
@@ -462,8 +488,13 @@ fun RepositoryCodeContent(
     // 过滤只对「解析出来的那个目录」生效：目录被别处改掉（返回键、「上一层」）时过滤自动失效
     val segment = match?.takeIf { it.dir == path }?.segment
     val visible = remember(items, segment, mode) { filterBySegment(items, segment.orEmpty(), mode) }
+    // 右列时间：本地管理读文件修改时间，远端读 GraphQL 取回的提交时间（名字 → 毫秒）
+    val rowTimes = remember(items, localTree, treeTimes) {
+        if (localTree) items.associate { it.name to it.lastModifiedMs } else treeTimes
+    }
 
-    // 路径条是滚动内容的**首项**：静止时紧跟在顶栏下面，往下滚时从顶栏底下穿过。
+    // 路径条是滚动内容的**首项**：静止时紧跟在顶栏下面，往下滚时跟着上抬，顶到状态栏下沿就停、
+    // 列表从它底下穿过（见 [pathBarScrolledPx]）。
     // 做成列表的兄弟、用 offset 跟着列表的滚动量走，而不是塞进 LazyColumn 的 item ——
     // 滚出视口的 item 会被卸载，输入框聚焦时一滚就丢焦点、过滤随之清空。
     val listState = rememberLazyListState()
@@ -496,7 +527,7 @@ fun RepositoryCodeContent(
                 }
                 // 同一目录内文件名唯一（GitHub contents API 保证），name 可作稳定 key
                 items(visible, key = { it.name }) { f ->
-                    FileTreeRow(f) {
+                    FileTreeRow(f, rowTimes[f.name] ?: 0L) {
                         if (f.type == "dir") go(joinPath(path, f.name))
                         else onOpenFile(joinPath(path, f.name))
                     }
@@ -533,7 +564,7 @@ fun RepositoryCodeContent(
                 .offset {
                     IntOffset(
                         0,
-                        topBarPx - pathBarScrolledPx(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, pathBarHeightPx),
+                        topBarPx - pathBarScrolledPx(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, pathBarHeightPx, topBarPx),
                     )
                 }
                 .onGloballyPositioned { pathBarHeightPx = it.size.height },
@@ -544,14 +575,104 @@ fun RepositoryCodeContent(
 /**
  * 路径条已经被内容顶上去多少像素（纯函数，便于单测）。
  *
- * 列表首项还在视口里时 = 首项的滚动偏移（不超过路径条自己的高度）；首项已经滚出视口 = 整条路径条。
- * 首项的滚动偏移可以超过路径条的高度（那一段是首行自己在滚），所以要夹住。
+ * 列表首项还在视口里时 = 首项的滚动偏移；首项已经滚出视口 = 上限。
+ * 上限是 [maxTravelPx]（调用方给的是空顶栏的高度）与路径条自身高度里的小者：路径条顶到**状态栏下沿**就停，
+ * 之后列表从它底下穿过。2026-12-21 的第一版没有这个上限，它会一路顶进状态栏里 16dp、下面还露 24dp
+ * —— 用户真机看后：「列表往上跑时检索框会跑到其底部，需要向下微调」。
+ * 首项的滚动偏移可以超过上限（那一段是首行自己在滚），所以要夹住。
  */
-internal fun pathBarScrolledPx(firstVisibleItemIndex: Int, firstVisibleItemScrollOffset: Int, pathBarHeightPx: Int): Int = when {
-    pathBarHeightPx <= 0 -> 0
-    firstVisibleItemIndex > 0 -> pathBarHeightPx
-    else -> firstVisibleItemScrollOffset.coerceIn(0, pathBarHeightPx)
+internal fun pathBarScrolledPx(
+    firstVisibleItemIndex: Int,
+    firstVisibleItemScrollOffset: Int,
+    pathBarHeightPx: Int,
+    maxTravelPx: Int = pathBarHeightPx,
+): Int {
+    if (pathBarHeightPx <= 0) return 0
+    val cap = minOf(pathBarHeightPx, maxTravelPx)
+    return if (firstVisibleItemIndex > 0) cap else firstVisibleItemScrollOffset.coerceIn(0, cap)
 }
+
+// ── 文件树右列：每个条目最后一次提交的时间 ──
+
+/** 一次查询最多带多少条路径（一条路径一个别名；条目更多的目录分批）。 */
+private const val TREE_TIMES_CHUNK = 100
+
+/**
+ * 取 [count] 条路径最后一次提交时间的 GraphQL 查询。
+ *
+ * GraphQL 的 `Blob` / `Tree` 上没有提交历史可查（2026-12-21 用 schema 内省确认），
+ * 逐条 REST `/commits?path=` 又是一个目录几十个请求；这里走 `Commit.history(path:, first: 1)`：
+ * 一个目录一次查询，每条路径一个别名（`h0` / `h1` / …），路径本身走变量（`$p0` …），不拼进查询串。
+ */
+internal fun treeTimesQuery(count: Int): String = buildString {
+    append("query(${'$'}owner: String!, ${'$'}name: String!, ${'$'}expr: String!")
+    repeat(count) { append(", ${'$'}p").append(it).append(": String!") }
+    append(") { repository(owner: ${'$'}owner, name: ${'$'}name) { object(expression: ${'$'}expr) { ... on Commit {")
+    repeat(count) {
+        append(" h").append(it).append(": history(path: ${'$'}p").append(it).append(", first: 1) { nodes { committedDate } }")
+    }
+    append(" } } } }")
+}
+
+/** GitHub 的 ISO-8601 UTC 时间戳 → 毫秒；解析失败返回 0（那一格留空）。 */
+internal fun parseIsoMs(iso: String): Long {
+    for (pattern in arrayOf("yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")) {
+        val ms = runCatching {
+            java.text.SimpleDateFormat(pattern, java.util.Locale.US)
+                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                .parse(iso)?.time
+        }.getOrNull()
+        if (ms != null) return ms
+    }
+    return 0L
+}
+
+/**
+ * 一个目录里每个条目最后一次提交的时间：名字 → 毫秒（拿不到的条目不在结果里）。
+ *
+ * 任何一批失败（没有权限 / GHE 上没有这个字段 / 限流）就到此为止，不把几十个请求接着打出去。
+ */
+private suspend fun fetchTreeTimes(
+    host: String,
+    token: String,
+    owner: String,
+    repo: String,
+    branch: String?,
+    path: String,
+    names: List<String>,
+): Map<String, Long> {
+    val result = LinkedHashMap<String, Long>()
+    for (chunk in names.chunked(TREE_TIMES_CHUNK)) {
+        val variables = JSONObject()
+            .put("owner", owner)
+            .put("name", repo)
+            .put("expr", branch?.takeIf { it.isNotBlank() } ?: "HEAD")
+        chunk.forEachIndexed { i, name -> variables.put("p$i", joinPath(path, name)) }
+        val raw = RustBridge.graphQL(host, token, treeTimesQuery(chunk.size), variables.toString())
+        if (raw == null || raw.startsWith("ERROR:")) break
+        val obj = runCatching { JSONObject(raw) }.getOrNull()
+            ?.optJSONObject("repository")
+            ?.optJSONObject("object")
+            ?: break
+        chunk.forEachIndexed { i, name ->
+            val iso = obj.optJSONObject("h$i")?.optJSONArray("nodes")?.optJSONObject(0)?.optNonNullString("committedDate")
+            val ms = iso?.takeIf { it.isNotBlank() }?.let(::parseIsoMs) ?: 0L
+            if (ms > 0L) result[name] = ms
+        }
+    }
+    return result
+}
+
+/** 缓存里那份「名字 → 毫秒」的 JSON → Map（坏 JSON 当作没有）。 */
+internal fun parseTreeTimes(json: String): Map<String, Long> = runCatching {
+    val obj = JSONObject(json)
+    buildMap {
+        obj.keys().forEach { name ->
+            val ms = obj.optLong(name)
+            if (ms > 0L) put(name, ms)
+        }
+    }
+}.getOrDefault(emptyMap())
 
 // ── Issue 列表 ──
 

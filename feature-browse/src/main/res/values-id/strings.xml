@@ -90,6 +90,9 @@
     <string name="path_match_ignore_case">Abaikan huruf besar-kecil</string>
     <string name="path_match_rough">Kasar</string>
     <string name="label_create_path">Buat</string>
+    <string name="relative_last_week">minggu lalu</string>
+    <string name="relative_last_month">bulan lalu</string>
+    <string name="relative_last_year">tahun lalu</string>
     <string name="state_open">Terbuka</string>
     <string name="state_draft">Draf</string>
     <string name="hint_search_or_jump">Cari atau lompat ke</string>

@@ -136,7 +136,7 @@ plugins {
  * - `ui/repository/ListRows.kt`（新文件，与壳的 `RepositoryListScreens.kt` **不同文件名**）：
  *   仓库列表页的**行 / 卡级只读渲染** —— 整屏转圈 / 空态 / 失败卡上的出路按钮、文件树的目录行与
  *   「上一层」行、面包屑（含折行）、议题 / PR / 提交 / 工作流 / 发布 / 用户 / 复刻七种行，以及纯函数
- *   `formatBytes` / `stateLabelKeyOrNull`。八个取数页（会话解析 / 缓存 / 分页 / 写权限 / 日志 /
+ *   `formatBytes`（已随文件大小那一列于 2026-12-21 撤掉）/ `stateLabelKeyOrNull`。八个取数页（会话解析 / 缓存 / 分页 / 写权限 / 日志 /
  *   失败判定）留在 `:app`，壳的调用点一行未改；
  * - `ui/repository/RelativeTime.kt`（新文件）：相对时间的真源 —— `JUST_NOW_MS` / `RelativeTime` /
  *   `relativeTimeOf`（纯函数，返回键）/ `relativeTimeText`（组合函数）。壳里的 `shortTime` 变成

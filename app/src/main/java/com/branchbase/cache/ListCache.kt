@@ -18,6 +18,8 @@ object ListCache {
 
     // ── 页面标识（拼进 key，避免不同列表互相覆盖） ──
     const val PAGE_CODE = "code"
+    /** 代码树右列的「每个条目最后一次提交时间」（与 `PAGE_CODE` 同一套 params 约定）。 */
+    const val PAGE_CODE_TIMES = "code-times"
     const val PAGE_ISSUES = "issues"
     const val PAGE_PULLS = "pulls"
     const val PAGE_COMMITS = "commits"

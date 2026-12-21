@@ -1821,6 +1821,14 @@
         <item quantity="many">قبل %1$d يومًا</item>
         <item quantity="other">قبل %1$d يوم</item>
     </plurals>
+    <plurals name="relative_weeks">
+        <item quantity="zero">قبل %1$d أسبوع</item>
+        <item quantity="one">قبل %1$d أسبوع</item>
+        <item quantity="two">قبل %1$d أسبوعين</item>
+        <item quantity="few">قبل %1$d أسابيع</item>
+        <item quantity="many">قبل %1$d أسبوعًا</item>
+        <item quantity="other">قبل %1$d أسبوع</item>
+    </plurals>
     <plurals name="relative_months">
         <item quantity="zero">قبل %1$d شهر</item>
         <item quantity="one">قبل %1$d شهر</item>
@@ -1828,6 +1836,14 @@
         <item quantity="few">قبل %1$d أشهر</item>
         <item quantity="many">قبل %1$d شهرًا</item>
         <item quantity="other">قبل %1$d شهر</item>
+    </plurals>
+    <plurals name="relative_years">
+        <item quantity="zero">قبل %1$d عام</item>
+        <item quantity="one">قبل %1$d عام</item>
+        <item quantity="two">قبل %1$d عامين</item>
+        <item quantity="few">قبل %1$d أعوام</item>
+        <item quantity="many">قبل %1$d عامًا</item>
+        <item quantity="other">قبل %1$d عام</item>
     </plurals>
     <plurals name="label_checked_minutes_ago">
         <item quantity="zero">تم الفحص قبل %1$d دقيقة</item>

@@ -1773,10 +1773,20 @@
         <item quantity="many">il y a %1$d de jours</item>
         <item quantity="other">il y a %1$d jours</item>
     </plurals>
+    <plurals name="relative_weeks">
+        <item quantity="one">il y a %1$d semaine</item>
+        <item quantity="many">il y a %1$d de semaines</item>
+        <item quantity="other">il y a %1$d semaines</item>
+    </plurals>
     <plurals name="relative_months">
         <item quantity="one">il y a %1$d mois</item>
         <item quantity="many">il y a %1$d de mois</item>
         <item quantity="other">il y a %1$d mois</item>
+    </plurals>
+    <plurals name="relative_years">
+        <item quantity="one">il y a %1$d an</item>
+        <item quantity="many">il y a %1$d d\'ans</item>
+        <item quantity="other">il y a %1$d ans</item>
     </plurals>
     <plurals name="label_checked_minutes_ago">
         <item quantity="one">Vérifié il y a %1$d minute</item>

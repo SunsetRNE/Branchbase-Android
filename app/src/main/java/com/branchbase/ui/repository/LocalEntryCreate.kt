@@ -42,7 +42,6 @@ import com.branchbase.theme.Primer
 import com.branchbase.ui.decision.FeedbackLine
 import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.icons.BranchbaseIcons
-import com.branchbase.uikit.theme.CardShadowLevel
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -243,7 +242,7 @@ internal val CodeCreateFabBottomInset = 72.dp
 /**
  * 文件列表页右下角的「新建」悬浮球。
  *
- * 64dp 圆形浮层卡（Float 档阴影 / 28dp 图标），**不占布局位置**：列表照常铺满，滚动时从球底下穿过。
+ * 64dp 圆形按钮（无阴影 / 28dp 图标），**不占布局位置**：列表照常铺满，滚动时从球底下穿过。
  *
  * @param path 文件列表页当前目录（仓库内相对路径，空 = 仓库根）。
  * @param onCreated 本地工作树里建好了一个条目（带仓库内相对路径）：宿主据此刷新并给结果反馈。
@@ -270,7 +269,8 @@ internal fun CodeCreateFab(
         onClick = { show = true },
         modifier = modifier.size(CodeCreateFabSize),
         shape = CircleShape,
-        level = CardShadowLevel.Float,
+        // 对齐 GitHub 网页端（2026-12-21 用户裁决）：悬浮球去掉阴影、球本身保留
+        level = null,
         containerColor = Primer.FabSurface,
         contentPadding = PaddingValues(0.dp),
     ) {
