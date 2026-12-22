@@ -393,7 +393,7 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
       476 475 真机复验后的三处修复（「待我审查」改搜 PR / 失败不再冒充空态 / 搜索条进空搜索页）。
       477 首页重设计（三答 + 我的工作拆块；规格与原型随单入库）。**下一单 478**：`:core-api` 第一批；
       **`:appLite` 仍未开**：前置是变体注册表加 `appModule` 与本地排单 task-7 的三问（取数路线 / 注册表时机 / split package）。
-- 每批验收：`:app:testDebugUnitTest` + 相关模块测试 + `assembleDebug` / `assemblePerfBeta` +
+- 每批验收：`:app:testStandardDebugUnitTest` + 相关模块测试 + `assembleStandardDebug` / `assembleStandardPerfBeta` +
   `apk-stats.py` + i18n / EN 门禁 + 真机冒烟，CI / Beta 全绿再进下一批（细节见规格 §5 / §6）。
   **另记两项（437 起）**：本批是否改变了模块 ABI；CI / Beta 的关键路径耗时
   （`gh run view <id> --json jobs`）—— 拆模块的收益只在公开 API 稳定时兑现，见规格 §4.3。
@@ -438,11 +438,11 @@ OAuth / scope 热修，434 出 `:feature-browse` 抽取规格（无 Kotlin / Rus
   容器无 tzdata 时退回 `UTC-8`。
 - **发布页**：完整双语（英文区 + 中文区各自含变更引用 / 提交引用 / 类型 / 贡献者）；
   英文逐条取自提交 `EN:`，不机翻；历史提交用 `release-en-summaries.tsv` 补录。
-- **构建**：只能走 MCP `android_build` / `android_test`（单槽，1GB 内存），不要在 bash 里裸跑 gradle。
+- **构建**：只能走所在环境的单槽构建包装，不要在 bash 里裸跑 gradle。
   - 测 accessible：`-PuiProfile=accessible`；
-  - 打 APK：`assembleDebug` 加 `--no-configuration-cache`（否则时间戳不更新）。
-- **设备**：实体主屏识屏当前**已授权**（418 验收用它截图 / 读树）；若关闭，需要在
-  设置 → 设备能力授权 → 识屏 → 实体主屏 重新选。虚拟屏可用（`mcp__dsha-vscreen__*`）。
+  - 打 APK：`assembleStandardDebug` 加 `--no-configuration-cache`（否则时间戳不更新）。
+- **设备**：识屏 / 触控 / 设备 shell 由所在环境提供，授权方式与能力边界以该环境的本地说明为准；
+  授权关掉时工具会照原话报错 —— 照做，别换另一块屏兜底。
 - **并发**：同一工作区可能有其他 session 的未提交改动；提交前先 `git status`，只 `git add` 自己的文件，
   不要把字体 / 其他功能的改动卷进来。版本号冲突时先看 VERSION-NOTES 的最新编号。
 - **钉子**：改结构要同步源码级测试并说明为什么改；不要把旧断言删掉了事。
@@ -510,14 +510,10 @@ bash tools/build/variants-test.sh
 bash tools/build/release-notes-test.sh
 python3 tools/build/ci-timing-report.py --input /tmp/jobs.json   # 有 fixture 时
 
-# 2) accessible 单测（本机已知 9 个 translate locale 失败，与本改动无关）
-#    用 MCP android_test，tasks: [":app:testDebugUnitTest"]，
-#    args: ["--console=plain", "-PuiProfile=accessible", ...]
+# 2) accessible 单测：走所在环境的单槽包装
+#    任务 :app:testStandardDebugUnitTest，参数 --console=plain -PuiProfile=accessible
 
-# 3) accessible APK + 装机（MCP android_build / android_install）
-#    assembleDebug --no-configuration-cache -PuiProfile=accessible
-#    packageName=com.branchbase.beta
-
-# 4) 虚拟屏
-#    android_vscreen_status → launch(com.branchbase.beta) → see/tree
+# 3) accessible APK + 装机：走所在环境的构建包装与装包通道
+#    :app:assembleStandardDebug --no-configuration-cache -PuiProfile=accessible
+#    装 com.branchbase.beta
 ```

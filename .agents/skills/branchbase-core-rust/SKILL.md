@@ -1,6 +1,6 @@
 ---
 name: branchbase-core-rust
-description: 在 Branchbase 里改 core/（Rust 业务核心）、JNI 桥接、GitHub REST / 本地 Git 引擎 / HTML 解析 / 翻译协议时使用。给出模块地图、JNI 契约与 panic 边界、本机不能编 .so 的约束、CI 门禁与真源文档。
+description: 在 Branchbase 里改 core/（Rust 业务核心）、JNI 桥接、GitHub REST / 本地 Git 引擎 / HTML 解析 / 翻译协议时使用。给出模块地图、JNI 契约与 panic 边界、`.so` 只能由 CI 交叉编译的约束、CI 门禁与真源文档。
 whenToUse: 要动 core/src/**、core/tests/**、app/src/main/java/com/branchbase/core/RustBridge.kt 或 EngineError.kt，或排查「引擎不可用 / UnsatisfiedLinkError」时。
 ---
 
@@ -47,7 +47,7 @@ core 不做 UI、不做 token 加密落盘（Keystore 在 Android 侧）、不�
 
 ## 改 core 的约束与流程
 
-- **本机没有 NDK / clang**：`.so` 只能由 CI 交叉编译。本地 `assembleDebug` 打出的包是**旧 `.so`**，
+- **`.so` 只能由 CI 交叉编译**（`build-core.sh --mode=ci` 走 `cargo ndk`；本地编要 NDK）。本地 `assembleDebug` 打出的包是**旧 `.so`**，
   点了新 JNI 符号会 `UnsatisfiedLinkError` → **真机验收一律装 CI 的 beta 包**。
 - 取同代 `.so`：`tools/build/fetch-core.sh`（按 HEAD 哈希找 Beta 产物，校验 AArch64 + JNI 符号，对不上拒绝写入）；
   CI 重建：`tools/build/build-core.sh --mode=ci`（`cargo ndk -t arm64-v8a`）→ 产物提交到 `beta` 分支，`main` 不留。
@@ -62,7 +62,7 @@ core 不做 UI、不做 token 加密落盘（Keystore 在 Android 侧）、不�
 - CI `rust` job 触发条件：`core/**` / `Cargo.toml` / `Cargo.lock` / `RustBridge.kt` / `build-core.sh` /
   `ci.yml` / `setup-branchbase-env` 变化，或每日定时 / 手动 —— **纯 Kotlin 改动不会跑 Rust 门禁**。
 - Kotlin 侧钉子：`JniSignatureTest`、`GitErrorConventionTest`、`EngineErrorTest`、`CloneProgressTest`、`DecisionModelsTest`
-  （走单槽 `android-test` / `mcp__android__android_test`，不要在 bash 里裸跑 gradle）。
+  （走所在环境的单槽构建包装，不要在 bash 里裸跑 gradle）。
 
 ## 真源文档
 

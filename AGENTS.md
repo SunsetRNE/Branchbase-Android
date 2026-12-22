@@ -38,7 +38,8 @@
 ## 其他
 
 - 接手工作台：`.local-plan/HANDOFF.md`（本机，不入库）；排单与裁决：`.local-plan/BACKLOG.md`（不入库）。
-- 构建只走单槽（`android-build` / `mcp__android__android_build`），不要在 bash 里直接跑 gradle。
+- 构建只走单槽：所在环境的构建包装（如 `android-build`），不要在 bash 里直接跑 gradle；
+  包装语法、设备通道、内存口径以该环境的本地说明为准（`.local-plan/`，不入库）。
 - **提交署名**：提交信息**不加** `Co-Authored-By: Claude Code` 之类的共同作者署名（用户 2026-12-14 裁决：
   GitHub 会按这行把提交算给第三方账号，贡献者列表里就多出一个人）—— 规则正文在
   [`docs/specs/VERSION-NOTES.md`](docs/specs/VERSION-NOTES.md) §一.5。

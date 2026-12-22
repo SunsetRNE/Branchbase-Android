@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.3
 
-测试版：下拉刷新指示器换成 Branchbase 自己的分支字形 —— 间隙把列表推开、1:1 跟手，不再盖在列表上；「应用内消息流」页面是第一个试点（versionCode 712）。应用内字形的分支曲线与应用图标画反了，已按图标改正（versionCode 713）。
+测试版：下拉刷新指示器换成 Branchbase 自己的分支字形 —— 间隙把列表推开、1:1 跟手，不再盖在列表上；「应用内消息流」页面是第一个试点（versionCode 712）。应用内字形的分支曲线与应用图标画反了，已按图标改正（versionCode 713）。入库规则文件改成机器中立：删掉只对旧机成立的断言，机器语法指向本地说明（versionCode 714）。
 
 ① **下拉刷新指示器更替为分支字形**（2026-12-22，versionCode 712，用户裁决「这版效果可以」「现在应该是 2.3.2，应该抬到 2.3.3 了」）：
    `versionName` 2.3.2 → **2.3.3**、`versionCode` 711 → 712。
@@ -170,6 +170,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    点亮段与光点位置同步改按圆心 (9,9) 算（路径长度与点亮顺序不变：基点 → 主线 → 曲线 → 分支端点）。
    核对：把图标截图里的白色字形抠出来，与两种几何逐像素比对 —— 圆心 (9,9) 的 IoU 0.964，圆心 (18,18) 的 0.671。
    钉子：新增 `BranchGlyphGeometryTest`（3 条，源码级：圆心、起止角、光点位置；对着旧几何 3 条全红）。
+
+③ **入库规则文件改成机器中立**（2026-12-23，versionCode 714）：
+   为什么：`AGENTS.md`、`.agents/skills/*` 与 `PLAN.md` 的规矩一节是按旧机（aarch64 proot、约 1 GB 内存）写的 ——
+   「本机约 1 GB 内存会 OOM」「本机没有 NDK / clang」「`-Xmx3072m` 被 `GRADLE_USER_HOME` 覆盖成 1536m」
+   「只能走 `mcp__android__*` / `android-test` / `adb-shell` / `mcp__dsha-*`」在别的机器上都不成立，而这套 skill 随仓库走。
+   改了什么：
+   - `AGENTS.md`、build-release / core-rust / device-verify / ui / style / modules 六个 skill、`PLAN.md` 三处：
+     删掉只对旧机成立的断言，纪律保留（构建走所在环境的单槽包装、不在 bash 里裸跑 gradle、改过 Rust 后真机验收装 CI 的 beta 包），
+     机器语法、设备通道、内存口径指向该环境的本地说明。
+   - `branchbase-device-verify`：通道表改成按能力描述（装包 / 读屏触控 / 设备 shell / App 内导出日志），
+     帧率取数与刷新率读取不再写死 `adb-shell`；顺手删掉「应用监控」入口 —— 页面与入口已在 648 移除。
+   - 变体名改对：ui / style / modules 的 `:app:testDebugUnitTest` / `:app:compileDebugKotlin` →
+     `:app:testStandardDebugUnitTest` / `:app:compileStandardDebugKotlin`（`ci.yml` 实际跑的）；
+     `PLAN.md` 的 `assembleDebug` / `assemblePerfBeta` → `assembleStandardDebug` / `assembleStandardPerfBeta`。
+   没动：`tools/build/fast-check.sh`（`--cwd` 是旧机语法）、`BUILD-NOTES.md` §十一与 `app/build.gradle.kts` 的 1GB 历史记录。
 
 ### 2.3.2
 
@@ -5229,8 +5244,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：713 → 424）
+## 三、`versionCode` 流水（当前：714 → 424）
 
+- **714**：**入库规则文件改成机器中立** —— `AGENTS.md`、`.agents/skills/` 六个（build-release / core-rust / device-verify / ui / style / modules）、`PLAN.md` 三处删掉只对旧机（aarch64 proot、约 1 GB 内存）成立的断言：「本机约 1 GB 内存会 OOM」「本机没有 NDK / clang」「`-Xmx3072m` 被 `GRADLE_USER_HOME` 覆盖成 1536m」「只能走 `mcp__android__*` / `android-test` / `adb-shell` / `mcp__dsha-*`」；纪律保留（走所在环境的单槽包装、不裸跑 gradle、改过 Rust 后真机验收装 CI 包），机器语法与设备通道指向该环境的本地说明。`branchbase-device-verify` 顺手删掉已在 648 移除的「应用监控」入口；ui / style / modules 三个 skill 的变体名改成 `ci.yml` 实际跑的 `:app:testStandardDebugUnitTest` / `:app:compileStandardDebugKotlin`。**只 +1**：不动 `versionName`。见 §二 2.3.3 ③。
 - **713**：**应用内分支字形的曲线与应用图标画反了，按图标改正** —— `BranchGlyph.kt` 的曲线原先按圆心 (18,18) 画（从基点圆上方离开、水平接进分支端点圆左侧），应用图标 `ic_launcher_foreground.xml` 是圆心 (9,9) 的那条（从基点圆右侧水平离开、竖直向上接进分支端点圆下方）；外接正方形左上角 (9,9) → (0,0)、底描边 `drawArc(180°, +90°)` → `drawArc(90°, −90°)`、点亮段与光点同步改按 (9,9) 算。登录页品牌位、消息页下拉刷新指示器等所有应用内字形都走这一处。核对：图标截图里的字形与两种几何逐像素比对，IoU 0.964 / 0.671。新增钉子 `BranchGlyphGeometryTest`（3 条，对旧几何全红）。**只 +1**：不动 `versionName`。见 §二 2.3.3 ②。
 - **712**：**下拉刷新指示器更替为分支字形** —— `:ui-kit` 新增 `loading/`（`BranchGlyph.kt` + `BranchPullToRefresh.kt`）：自建下拉刷新容器把列表推开、间隙 1:1 跟手（阈值 88dp / 保持 72dp），不再用 Material 3 `PullToRefreshBox` 的覆盖式转圈（它的 `distanceFraction` 回推不更新、松手后会被刷新开关带着跳）；消息页的下拉刷新、首帧提示（后台回源超过 150ms 撑开间隙）、分页 footer 三处换用，是首个试点。`versionName` 2.3.2 → **2.3.3**（用户裁决「这版效果可以」「应该抬到 2.3.3 了」）。见 §二 2.3.3 ①。
 - **711**：**自述文件「先看这一条」换成新文案（中英两版同步）** —— 标题从「正式版 v2.3.0 带着一大批测试性功能」改成「截至 v2.3.2，这仍是一个半成品」，正文直说整个项目仍有大量不足、整体属于「草台班子」式的半成品，细节要靠日常使用的经验反馈与各类机型的数据收集；列出四条已知的下一步计划（本地化翻译停滞、工作台侧轨玻璃化的降级方案未定、编辑器考虑自写引擎、交互与 UI 细节仍在打磨）；v2.3.0 那批功能清单与「为什么这样发」一段删掉。**只 +1**：不动 `versionName`。见 §二 2.3.2 ④。

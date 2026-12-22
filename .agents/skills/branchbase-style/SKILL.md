@@ -169,7 +169,7 @@ whenToUse: 新建或改任何界面并要求与现有风格一致；把偏离风
 
 ## 10. 验证与交付
 
-- 单测走单槽：`mcp__android__android_test`（`:app:testDebugUnitTest` …）或 `android-test`；**不要在 bash 里直接跑 gradle**（本机约 1 GB 内存）。
+- 单测走所在环境的单槽构建包装（`:app:testStandardDebugUnitTest` …）；**不要在 bash 里直接跑 gradle**。
 - 钉子：`SettingsSpecTest` · `ThemeConvergenceTest`（含 488 的「色板外写死色值」白名单）· `ThemeContrastTest` · `HighContrastPaletteTest` · `ThemeModeTest` ·
   `CardShadowSpecTest` / `CardShadowSourceTest` · `PageTransitionsTest` / `BackConsumptionTest` / `NavShellStructureTest` ·
   `LoadStateTest` · `LargeTextLayoutTest` · `I18nUiTextTest` / `UiTextResourcesTest` · `BranchbaseIconsInventoryTest` · `GlassBackdropTest`。

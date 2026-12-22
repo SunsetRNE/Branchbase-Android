@@ -55,8 +55,8 @@ whenToUse: 要动 app/src/main/java/com/branchbase/ui/**、theme-api / ui-kit、
 
 ## 验证
 
-- 单测走单槽：`mcp__android__android_test`（`tasks: [":app:testDebugUnitTest", …]`）或 `android-test`；
-  **不要在 bash 里直接跑 gradle**（本机约 1 GB 内存）。
+- 单测走所在环境的单槽构建包装（任务名带变体段：`:app:testStandardDebugUnitTest`、`:translate:testDebugUnitTest` …）；
+  **不要在 bash 里直接跑 gradle**。
 - i18n 门禁：`python3 tools/i18n/check-i18n.py --min-coverage 100`（纯 XML 解析，几毫秒）。
 - UI 规范多半有**源码级钉子**，改结构要同步改它们并说明为什么：`SettingsSpecTest`（设置树结构）、
   `ThemeContrastTest`（文字角色）、`ThemeConvergenceTest`（禁写死色值 / 6 位十六进制）、

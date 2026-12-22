@@ -1,7 +1,7 @@
 ---
 name: branchbase-build-release
 description: 在 Branchbase 里本地构建 / 跑单测、改变体或渠道、动 CI 工作流、准备或排查 beta / 正式版发布时使用。给出渠道矩阵、单槽构建纪律与常见坑、CI 门禁清单、发布链路与工具脚本速查。
-whenToUse: 要跑 android-build / android-test、改 app/build.gradle.kts 或 tools/build/variants.json、动 .github/workflows/*、或发版 / 查 CI 为什么红时。
+whenToUse: 要跑所在环境的单槽构建包装（如 android-build）、改 app/build.gradle.kts 或 tools/build/variants.json、动 .github/workflows/*、或发版 / 查 CI 为什么红时。
 ---
 
 # 构建 / 变体 / CI / 发布（Branchbase）
@@ -28,18 +28,20 @@ whenToUse: 要跑 android-build / android-test、改 app/build.gradle.kts 或 to
 
 ## 本地构建与测试
 
-- **只走单槽**：`mcp__android__android_build` / `mcp__android__android_test` / `android-build` / `android-test`。
-  **不要在 bash 里裸跑 `gradle` / `gradlew`**（本机约 1 GB 内存，会 OOM，且绕过队列）。
+- **只走单槽**：用所在环境的构建包装（`android-build`，或它提供的等价单槽工具），语法以该环境的本地说明为准。
+  **不要在 bash 里裸跑 `gradle` / `gradlew`**（绕过单槽与 aapt2 覆盖；内存小的机器还会 OOM）。
 - 本地快循环：`tools/build/fast-check.sh [--tests] [--apk] [--perf] [--all] [--print]`
-  （默认只 `:app:compileStandardDebugKotlin`；`--tests` 按 `git diff` 推导受影响模块）。
+  （默认只 `:app:compileStandardDebugKotlin`；`--tests` 按 `git diff` 推导受影响模块；
+  脚本里调包装的那一行按写它时的环境写，换环境先核对语法）。
 - 坑：
   - **打 APK 必须 `--no-configuration-cache`**，否则 APK 名里的时间戳不刷新；`assembleStandardDebug` 与
-    `assembleStandardPerfBeta` 要**分两次**调用（单槽 20 分钟上限）。
+    `assembleStandardPerfBeta` 要**分两次**调用（同一个 Gradle 进程里塞两个变体会在 Compose 代码生成 / R8 阶段 OOM）。
   - 配置缓存开启 → 配置期不能起外部进程；`BRANCHBASE_BUILD_TIME` / `BRANCHBASE_GIT_HASH` 由
     `tools/build/assemble.sh` 注入，IDE 直连构建会退化成 `unknown`。
   - 缺 `app/src/main/jniLibs/arm64-v8a/libbranchbase_core.so` 时 `assemble*` 在配置期直接报错 →
-    `tools/build/fetch-core.sh` 取同代 `.so`（本机无 NDK，不能本地编）。
-  - 本机 `gradle.properties` 的 `-Xmx3072m` 被 `GRADLE_USER_HOME` 覆盖成 1536m；R8 实测下限 = 1536m 堆 + 512m 元空间。
+    `tools/build/fetch-core.sh` 取同代 `.so`（本地编 `.so` 要 NDK，没有就取 CI 的）。
+  - R8 实测下限 = 1536m 堆 + 512m 元空间（低于它 Kotlin 编译先 OOM）；工程 `gradle.properties` 写的是 `-Xmx3072m`，
+    环境另给了 `GRADLE_USER_HOME` 时以环境为准。
 - `-P` 参数：`-PuiProfile=standard|accessible`、`-PdefaultFont=system|wenkai`（408 起只改首启默认，不改包体）、
   `-Pbranchbase.libgit2Version`；拼错直接 `require` 失败。
 - 单测任务：`:app:testStandardDebugUnitTest`、`:translate:testDebugUnitTest`、`:editor:test`、`:joblogs:test`、

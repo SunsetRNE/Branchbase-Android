@@ -82,6 +82,6 @@ whenToUse: 要动 settings.gradle.kts、任一模块的 build.gradle.kts，或�
 
 ## 已知缺口
 
-- CI 的 android job 只跑 `:app:compileDebugKotlin` + `:app:testDebugUnitTest` + `:translate:testDebugUnitTest` —
-  **新模块单测不进 CI**，要本地 `tools/build/fast-check.sh --tests` 或 `android-test` 显式跑。
+- CI 的 android job 只跑 `:app:compileStandardDebugKotlin` + `:app:testStandardDebugUnitTest` + `:translate:testDebugUnitTest` —
+  **新模块单测不进 CI**，要本地 `tools/build/fast-check.sh --tests` 或所在环境的单槽包装显式跑。
 - 拆模块只削 Kotlin 编译时间，**削不动 R8**（规格 §4.3）。
