@@ -27,6 +27,8 @@
 - versionCode 流水按码**从大到小**排列，每行以 `- **<码>**：` 开头；
 - 流水行尾的「上面 §二 X」指对应的 `versionName` 条目：2.0.0 在本目录的 `VERSION-NOTES-2.0.0.md`，
   1.x 在 `VERSION-NOTES-1.x.md`。
+- 归档正文里的相对链接（`xxx-design.md`、`app/src/…`）是按搬出前的位置写的，现在要指 `docs/specs/` 或仓库根，
+  点不开；归档不改写，按文件名 grep。
 
 ## 引用时怎么写
 

@@ -63,7 +63,7 @@
 | [`SearchCacheManager.kt:123`](../../../app/src/main/java/com/branchbase/cache/SearchCacheManager.kt#L123) | `"首页" -> 5 分钟` | 失效窗口 5 分钟，切回前台时正好撞上 |
 | ~~`NotificationPrefetcher.kt:88-93`~~（文件已在 478 由 `MessageGuardian.kt` 取代） | `warmUp` 返回 `Int?`，**null = 被策略跳过或失败** | 调用点用 `?:` 回退，失败信息丢在这里 |
 | [`strings.xml:976-992`](../../../app/src/main/res/values/strings.xml#L976-L992) | 「没有待办」「需要你处理的 PR / 讨论 / 通知会出现在这里」 | 断言式否定 + 说明书式副文案 |
-| [`LoadState.kt`](../../../ui-kit/src/main/java/com/branchbase/ui/LoadState.kt) | 项目自己的三态契约：「拿 `isEmpty()` 当加载判据 = 把『还没加载』和『确实没有』写成同一句话」 | 首页这块**没有**遵守 |
+| [`LoadState.kt`](../../../ui-kit/src/main/java/com/branchbase/uikit/LoadState.kt) | 项目自己的三态契约：「拿 `isEmpty()` 当加载判据 = 把『还没加载』和『确实没有』写成同一句话」 | 首页这块**没有**遵守 |
 
 ## 三、问题清单
 
@@ -250,7 +250,7 @@
 
 ### 5.8 边框：为什么这张卡片不再用 `borderEmphasis`
 
-- 这张卡片的描边是 [`HomeScreen.kt:502`](../../../app/src/main/java/com/branchbase/ui/home/HomeScreen.kt#L502) 的 `border(1.dp, Primer.BorderEmphasis, …)`；浅色板里 `borderEmphasis = #000000`（[`ThemePalette.kt:178`](../../../app/src/main/java/com/branchbase/ui/theme/ThemePalette.kt#L178) 刻意写死，注释写明「首页 / 个人页三 Tab / 设置页的卡片框与分隔线」共用）。
+- 这张卡片的描边是 [`HomeScreen.kt:502`](../../../app/src/main/java/com/branchbase/ui/home/HomeScreen.kt#L502) 的 `border(1.dp, Primer.BorderEmphasis, …)`；浅色板里 `borderEmphasis = #000000`（[`ThemePalette.kt:178`](../../../theme-api/src/main/java/com/branchbase/theme/ThemePalette.kt#L178) 刻意写死，注释写明「首页 / 个人页三 Tab / 设置页的卡片框与分隔线」共用）。
 - 深色板里它是 `#30363D`，本来就不重 —— 也就是说「黑框」只是浅色模式的问题。
 - **本设计只在这一个区块去掉描边**，改用 `neutralFill` 底。**不改全局 token**：改它等于同时改「进行中」卡片、个人页三 Tab、设置页分隔线，影响面与验收成本都不是这个改动该背的。
 - 连带建议：同屏的「进行中」卡片在 [`HomeScreen.kt:566`](../../../app/src/main/java/com/branchbase/ui/home/HomeScreen.kt#L566) 用的是同一条描边；若这次只改「待处理」，一屏会出现「无框分组 + 黑框卡片」两种语言 —— 落地时二选一：①把「进行中」一起换成同款无框分组（推荐，容器组件本来就该共用）；②先只改「待处理」，在 `VERSION-NOTES` 记一笔待统一。

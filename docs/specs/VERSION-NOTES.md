@@ -3,7 +3,7 @@
 # 版本变更记录（规则 + 当前版本）
 
 `version.properties` 只有**两个值**（`versionName` / `versionCode`）。
-**规则在 §一**，**当前版本的记录在 §二 / §三**，**更早的版本在 [`docs/archive/`](archive/README.md)**（§四有索引）。
+**规则在 §一**，**当前版本的记录在 §二 / §三**，**更早的版本在 [`docs/archive/`](../archive/README.md)**（§四有索引）。
 
 改版本号前读 §一；写条目时照 §二 最近一条的写法写；查旧版本去 §四。
 
@@ -15,8 +15,8 @@
 
 | 号 | 写在哪 | 谁维护 | 是什么 |
 |---|---|---|---|
-| `versionName`（工程版本号） | `version.properties` | 手动 | 对外的发布代际：`2.0.1`。Release tag、发布页、用户看到的都是它 |
-| `versionCode`（工程版本码） | `version.properties` | 手动 | 单调递增整数，Android 用它判新旧：`449` |
+| `versionName`（工程版本号） | `version.properties` | 手动 | 对外的发布代际（例：`2.0.1`）。Release tag、发布页、用户看到的都是它 |
+| `versionCode`（工程版本码） | `version.properties` | 手动 | 单调递增整数，Android 用它判新旧（例：`449`） |
 | 标准版本号 | 构建期注入 `BuildConfig` | **自动** | `versionName-yyyyMMdd-HHmm-七位哈希`；APK 文件名与 Android `versionName` 都用它，**不要手写**（[`BUILD-NOTES.md`](BUILD-NOTES.md) §二） |
 
 ### 2. 一次提交要做完的五件事
@@ -43,7 +43,7 @@
 拿不准时的偏向（允许例外，例外写进条目）：
 
 - **宁可不动**。抬早了比抬晚了贵：抬了就得发版，发版就要签收。
-- 一个版本号里攒到「自己讲不清这一版是什么」，就该发一版（2.0.1 已攒到 25 单，在该切的边缘）。
+- 一个版本号里攒到「自己讲不清这一版是什么」，就该发一版（先例：2.0.1 攒到 25 单才切）。
 - 抬版本的那一单可以是内容本身（1.3.0 = 渠道拆分 + CI 拆分），也可以是只改版本号与文档的发版准备单（2.0.1 的 ①）。
 - **历史遗留不回头改**：1.0.x–1.4.x 的「次版本」实际是特性批次、「修订位」是发布序号（到过 1.4.100）。从 2.0.0 起按上表理解。
 
@@ -51,7 +51,7 @@
 
 - **只涨不退**：不能回退、不能复用。
 - **进 `main` 的每个提交 +1**，一次发布也算一次；纯文档 / 只改版本号的提交也算（424、425 都是）；修复提交也算（447 修 446 就是 +1）。
-- **手动维护，不与 commit 数对齐**：现在 462 个提交 / `versionCode` 449，差值来自早期提交与合并，别去「修正」它。
+- **手动维护，不与 commit 数对齐**：差值来自早期提交与合并，别去「修正」它；当前值以 `version.properties` 与 §三 为准。
 - **跳号要写原因**：宁可跳号并在 §三 写清，也不要两个会话撞同一个号。
 - **并发**：同一工作区可能有别的会话在提交。开工前 `git log --oneline -5` 并看 §三 最新一行；撞号时取更大的那个，在提交正文里说明。
 - 外部计划 / 工单里的编号（`VC 418`、`M2 418`）**不是** versionCode：真实值以 `version.properties` 与 §三 为准。
@@ -132,7 +132,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 「说明与落实方案」抽入库副本到 `specs/prototypes/`（草图本体仍不入库，另加互指）。README 项目
 结构块与文档政策随之重写。
 
-> 三个样板都出自旧版本，条目原文在 [`docs/archive/VERSION-NOTES-1.x.md`](archive/VERSION-NOTES-1.x.md)。
+> 三个样板都出自旧版本，条目原文在 [`docs/archive/VERSION-NOTES-1.x.md`](../archive/VERSION-NOTES-1.x.md)。
 > 样板 3 里的政策已被 2026-11-24 的反转覆盖（`/design/` 与 `/review/` 现在也入库），现行规则见
 > [`docs/README.md`](../README.md)。
 
@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.3
 
-测试版：下拉刷新指示器换成 Branchbase 自己的分支字形 —— 间隙把列表推开、1:1 跟手，不再盖在列表上；「应用内消息流」页面是第一个试点（versionCode 712）。应用内字形的分支曲线与应用图标画反了，已按图标改正（versionCode 713）。入库规则文件改成机器中立：删掉只对旧机成立的断言，机器语法指向本地说明（versionCode 714）。
+测试版：下拉刷新指示器换成 Branchbase 自己的分支字形 —— 间隙把列表推开、1:1 跟手，不再盖在列表上；「应用内消息流」页面是第一个试点（versionCode 712）。应用内字形的分支曲线与应用图标画反了，已按图标改正（versionCode 713）。入库规则文件改成机器中立：删掉只对旧机成立的断言，机器语法指向本地说明（versionCode 714）。资料库里的硬错修掉：十处断链、会过期的版本数字、两个搬走的文件路径（versionCode 715）。
 
 ① **下拉刷新指示器更替为分支字形**（2026-12-22，versionCode 712，用户裁决「这版效果可以」「现在应该是 2.3.2，应该抬到 2.3.3 了」）：
    `versionName` 2.3.2 → **2.3.3**、`versionCode` 711 → 712。
@@ -185,6 +185,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      `:app:testStandardDebugUnitTest` / `:app:compileStandardDebugKotlin`（`ci.yml` 实际跑的）；
      `PLAN.md` 的 `assembleDebug` / `assemblePerfBeta` → `assembleStandardDebug` / `assembleStandardPerfBeta`。
    没动：`tools/build/fast-check.sh`（`--cwd` 是旧机语法）、`BUILD-NOTES.md` §十一与 `app/build.gradle.kts` 的 1GB 历史记录。
+
+④ **修资料库里的硬错**（2026-12-23，versionCode 715）：
+   - `docs/specs/VERSION-NOTES.md` 十处指向归档的链接写成 `archive/…`，从 `docs/specs/` 出发会解析到不存在的 `docs/specs/archive/`，
+     改成 `../archive/…`（第 6、135、3608、3609、6314–6317、6319、6330 行）。
+   - 版本规则里会随每次提交过期的数字去掉：「现在 462 个提交 / `versionCode` 449」「当前版本（2.0.1）（424 → 449）」
+     「2.0.1 已攒到 25 单，在该切的边缘」改成不带数字的写法（当前值以 `version.properties` 与 §三 为准；2.0.1 留作先例）；
+     `branchbase-version-bump` 速查同步。
+   - `docs/specs/prototypes/home-todo-empty.md` 两个链接指向已搬走的文件：`LoadState.kt` 现在 `ui-kit/src/main/java/com/branchbase/uikit/`，
+     `ThemePalette.kt` 现在 `theme-api/src/main/java/com/branchbase/theme/`。
+   - `docs/archive/README.md` 记一笔：归档正文里的相对链接按搬出前的位置写、点不开，按「只搬不改」不改写。
+   复查：全仓 Markdown 相对链接从 36 处断链降到 19 处，剩下的都在 `docs/archive/` 正文里。
 
 ### 2.3.2
 
@@ -3620,8 +3631,8 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    本版内容范围：382–389（accessible / 字体 / 图标）、391–392（动效 / 预测性返回）、393–400（安全 M0）、
    401–407（多账号 / Git / IME / 构建基线）、408–415（M2 业务补齐）、416–417（M3 收口，真实 421–422）、
    418（`v2.0.1` 签收归档，真实 423）。逐条与验证数字见
-   [`docs/archive/VERSION-NOTES-2.0.0.md`](archive/VERSION-NOTES-2.0.0.md) 的 ①–⓬ 与
-   [`docs/archive/VERSION-CODE-423-129.md`](archive/VERSION-CODE-423-129.md) 的 381–423。
+   [`docs/archive/VERSION-NOTES-2.0.0.md`](../archive/VERSION-NOTES-2.0.0.md) 的 ①–⓬ 与
+   [`docs/archive/VERSION-CODE-423-129.md`](../archive/VERSION-CODE-423-129.md) 的 381–423。
    发布结果（2026-12-04 14:50，run `47284429356`）：tag **`v2.0.1`** 已发布并设为 latest，8 个附件 ——
    release APK **17,536,968 B**、perfBeta **17,536,988 B**、debug **34,381,425 B**、dev / test 各
    **33,509,974 B**、`signature.txt` / `signature-beta.txt`、`source-2.0.1.tar.gz` 3,555,356 B；
@@ -5244,8 +5255,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：714 → 424）
+## 三、`versionCode` 流水（当前：715 → 424）
 
+- **715**：**修资料库里的硬错** —— `VERSION-NOTES.md` 十处指向归档的链接 `archive/…` → `../archive/…`（从 `docs/specs/` 出发原先解析到不存在的 `docs/specs/archive/`）；版本规则里会随每次提交过期的数字（「现在 462 个提交 / versionCode 449」「当前版本（2.0.1）（424 → 449）」）改成不带数字的写法，`branchbase-version-bump` 速查同步；`home-todo-empty.md` 两个链接改指搬走后的 `ui-kit/.../uikit/LoadState.kt` 与 `theme-api/.../theme/ThemePalette.kt`；`docs/archive/README.md` 记一笔归档正文里的相对链接点不开、按「只搬不改」不改写。全仓 Markdown 断链 36 → 19，剩下的都在归档正文里。**只 +1**：不动 `versionName`。见 §二 2.3.3 ④。
 - **714**：**入库规则文件改成机器中立** —— `AGENTS.md`、`.agents/skills/` 六个（build-release / core-rust / device-verify / ui / style / modules）、`PLAN.md` 三处删掉只对旧机（aarch64 proot、约 1 GB 内存）成立的断言：「本机约 1 GB 内存会 OOM」「本机没有 NDK / clang」「`-Xmx3072m` 被 `GRADLE_USER_HOME` 覆盖成 1536m」「只能走 `mcp__android__*` / `android-test` / `adb-shell` / `mcp__dsha-*`」；纪律保留（走所在环境的单槽包装、不裸跑 gradle、改过 Rust 后真机验收装 CI 包），机器语法与设备通道指向该环境的本地说明。`branchbase-device-verify` 顺手删掉已在 648 移除的「应用监控」入口；ui / style / modules 三个 skill 的变体名改成 `ci.yml` 实际跑的 `:app:testStandardDebugUnitTest` / `:app:compileStandardDebugKotlin`。**只 +1**：不动 `versionName`。见 §二 2.3.3 ③。
 - **713**：**应用内分支字形的曲线与应用图标画反了，按图标改正** —— `BranchGlyph.kt` 的曲线原先按圆心 (18,18) 画（从基点圆上方离开、水平接进分支端点圆左侧），应用图标 `ic_launcher_foreground.xml` 是圆心 (9,9) 的那条（从基点圆右侧水平离开、竖直向上接进分支端点圆下方）；外接正方形左上角 (9,9) → (0,0)、底描边 `drawArc(180°, +90°)` → `drawArc(90°, −90°)`、点亮段与光点同步改按 (9,9) 算。登录页品牌位、消息页下拉刷新指示器等所有应用内字形都走这一处。核对：图标截图里的字形与两种几何逐像素比对，IoU 0.964 / 0.671。新增钉子 `BranchGlyphGeometryTest`（3 条，对旧几何全红）。**只 +1**：不动 `versionName`。见 §二 2.3.3 ②。
 - **712**：**下拉刷新指示器更替为分支字形** —— `:ui-kit` 新增 `loading/`（`BranchGlyph.kt` + `BranchPullToRefresh.kt`）：自建下拉刷新容器把列表推开、间隙 1:1 跟手（阈值 88dp / 保持 72dp），不再用 Material 3 `PullToRefreshBox` 的覆盖式转圈（它的 `distanceFraction` 回推不更新、松手后会被刷新开关带着跳）；消息页的下拉刷新、首帧提示（后台回源超过 150ms 撑开间隙）、分页 footer 三处换用，是首个试点。`versionName` 2.3.2 → **2.3.3**（用户裁决「这版效果可以」「应该抬到 2.3.3 了」）。见 §二 2.3.3 ①。
@@ -6327,12 +6339,12 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 | 2.1.0（历史，未归档） | 本文 §二（条目）· §三（498 → 497） |
 | 2.0.2（历史，未归档） | 本文 §二（条目）· §三（496 → 469） |
 | 2.0.1（历史，未归档） | 本文 §二（条目）· §三（468 → 424） |
-| 2.0.0 条目（versionCode 129–423 的主体） | [`docs/archive/VERSION-NOTES-2.0.0.md`](archive/VERSION-NOTES-2.0.0.md) |
-| 1.4.100 → 1.0.22 条目 | [`docs/archive/VERSION-NOTES-1.x.md`](archive/VERSION-NOTES-1.x.md) |
-| versionCode 423 → 129 流水 | [`docs/archive/VERSION-CODE-423-129.md`](archive/VERSION-CODE-423-129.md) |
-| `version.properties` 里的逐版注记 540 → 451（2026-12-14 搬出） | [`docs/archive/VERSION-CODE-540-451.md`](archive/VERSION-CODE-540-451.md) |
+| 2.0.0 条目（versionCode 129–423 的主体） | [`docs/archive/VERSION-NOTES-2.0.0.md`](../archive/VERSION-NOTES-2.0.0.md) |
+| 1.4.100 → 1.0.22 条目 | [`docs/archive/VERSION-NOTES-1.x.md`](../archive/VERSION-NOTES-1.x.md) |
+| versionCode 423 → 129 流水 | [`docs/archive/VERSION-CODE-423-129.md`](../archive/VERSION-CODE-423-129.md) |
+| `version.properties` 里的逐版注记 540 → 451（2026-12-14 搬出） | [`docs/archive/VERSION-CODE-540-451.md`](../archive/VERSION-CODE-540-451.md) |
 | 129 之前（没有逐条留存） | `git log -p version.properties` |
-| 归档目录说明 | [`docs/archive/README.md`](archive/README.md) |
+| 归档目录说明 | [`docs/archive/README.md`](../archive/README.md) |
 
 **引用旧版本时怎么写**：注释 / 文档要指某个旧版本条目时，写归档文件的仓库相对路径 + 版本号，例如
 「`docs/archive/VERSION-NOTES-1.x.md` 的 `### 1.0.76`」；不要写「`VERSION-NOTES.md` 1.0.76」——
@@ -6343,5 +6355,5 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 > **相关文档**：规则速查 [`.agents/skills/branchbase-version-bump/SKILL.md`](../../.agents/skills/branchbase-version-bump/SKILL.md) ·
 > [`BUILD-NOTES.md`](BUILD-NOTES.md) §二（版本号体系 / 标准版本号 / APK 命名）·
 > §八（发布页双语与 `EN:` 门禁）· §十（变体注册表）·
-> [`PLAN.md`](../../PLAN.md) §三（提交规矩）· 归档 [`docs/archive/`](archive/README.md) ·
+> [`PLAN.md`](../../PLAN.md) §三（提交规矩）· 归档 [`docs/archive/`](../archive/README.md) ·
 > 收敛前的原始注释：`git log -p version.properties`。

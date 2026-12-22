@@ -13,8 +13,8 @@ whenToUse: 要动 version.properties、VERSION-NOTES、提交标题里的「（x
 
 | 号 | 写在哪 | 谁维护 | 是什么 |
 |---|---|---|---|
-| `versionName` | `version.properties` | 手动 | 对外发布代际（`2.0.1`）：tag、发布页、用户看到的都是它 |
-| `versionCode` | `version.properties` | 手动 | 单调递增整数（`449`），Android 用它判新旧 |
+| `versionName` | `version.properties` | 手动 | 对外发布代际（例：`2.0.1`）：tag、发布页、用户看到的都是它 |
+| `versionCode` | `version.properties` | 手动 | 单调递增整数（例：`449`），Android 用它判新旧 |
 | 标准版本号 | 构建期注入 `BuildConfig` | **自动** | `versionName-yyyyMMdd-HHmm-七位哈希`；APK 名与 Android `versionName` 都用它，**不要手写** |
 
 ## 一次提交的五件事（按这个顺序）
@@ -42,14 +42,14 @@ whenToUse: 要动 version.properties、VERSION-NOTES、提交标题里的「（x
 | 都不是 | 不动，`versionCode` +1 就够 |
 
 - 拿不准就**不动**：抬早了比抬晚了贵（抬了就得发版，发版就要签收）。
-- 一个版本号里攒到「自己讲不清这一版是什么」就该发一版（2.0.1 已 25 单，在该切的边缘）。
+- 一个版本号里攒到「自己讲不清这一版是什么」就该发一版（先例：2.0.1 攒到 25 单才切）。
 - 1.0.x–1.4.x 的旧用法（次版本 = 特性批次、修订位 = 发布序号，到过 1.4.100）**不回头改**。
 
 ## `versionCode` 规则
 
 - **只涨不退**、不复用。
 - **进 `main` 的每个提交 +1**：纯文档、只改版本号、修复提交都算（447 修 446 就是 +1），一次发布也算一次。
-- **手动维护，不与 commit 数对齐**（现在 462 个提交 / 449），别去「修正」它。
+- **手动维护，不与 commit 数对齐**（差值来自早期提交与合并），别去「修正」它。
 - **跳号要写原因**；并发会话撞号时取更大的那个，并在提交正文说明。
 - 外部计划 / 工单里的 `VC 418`、`M2 418` **不是** versionCode。
 
@@ -64,7 +64,7 @@ whenToUse: 要动 version.properties、VERSION-NOTES、提交标题里的「（x
 
 | 找什么 | 在哪 |
 |---|---|
-| 当前版本（2.0.1） | `docs/specs/VERSION-NOTES.md` §二 / §三（424 → 449） |
+| 当前版本 | `docs/specs/VERSION-NOTES.md` §二 / §三（两节标题行写着当前值） |
 | 2.0.0 条目 | `docs/archive/VERSION-NOTES-2.0.0.md` |
 | 1.4.100 → 1.0.22 条目 | `docs/archive/VERSION-NOTES-1.x.md` |
 | versionCode 423 → 129 | `docs/archive/VERSION-CODE-423-129.md` |
