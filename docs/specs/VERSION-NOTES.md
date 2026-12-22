@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.3
 
-测试版：下拉刷新指示器换成 Branchbase 自己的分支字形 —— 间隙把列表推开、1:1 跟手，不再盖在列表上；「应用内消息流」页面是第一个试点（versionCode 712）。应用内字形的分支曲线与应用图标画反了，已按图标改正（versionCode 713）。入库规则文件改成机器中立：删掉只对旧机成立的断言，机器语法指向本地说明（versionCode 714）。资料库里的硬错修掉：十处断链、会过期的版本数字、两个搬走的文件路径（versionCode 715）。
+测试版：下拉刷新指示器换成 Branchbase 自己的分支字形 —— 间隙把列表推开、1:1 跟手，不再盖在列表上；「应用内消息流」页面是第一个试点（versionCode 712）。应用内字形的分支曲线与应用图标画反了，已按图标改正（versionCode 713）。入库规则文件改成机器中立：删掉只对旧机成立的断言，机器语法指向本地说明（versionCode 714）。资料库里的硬错修掉：十处断链、会过期的版本数字、两个搬走的文件路径（versionCode 715）。issue 页右上角加筛选入口与浮窗（versionCode 716）。
 
 ① **下拉刷新指示器更替为分支字形**（2026-12-22，versionCode 712，用户裁决「这版效果可以」「现在应该是 2.3.2，应该抬到 2.3.3 了」）：
    `versionName` 2.3.2 → **2.3.3**、`versionCode` 711 → 712。
@@ -196,6 +196,25 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      `ThemePalette.kt` 现在 `theme-api/src/main/java/com/branchbase/theme/`。
    - `docs/archive/README.md` 记一笔：归档正文里的相对链接按搬出前的位置写、点不开，按「只搬不改」不改写。
    复查：全仓 Markdown 相对链接从 36 处断链降到 19 处，剩下的都在 `docs/archive/` 正文里。
+
+⑤ **issue 页右上角加筛选入口与浮窗**（2026-12-23，versionCode 716，用户裁决「图标用 Tune 滑杆」「第一版对齐 GitHub 网页端全部」）：
+   为什么：议题列表原先只有一种口径（`state=all`、按创建时间、最新在前），仓库里议题一多就找不到「我开的那几条 / 带某个标签的那几条」；
+   用户拿 GitHub 网页端的筛选作参考（Open / Active / Closed 三段带计数、Author、Labels、••• 里的排序与顺序）。
+   改了什么：
+   - `:feature-browse` 新增 `IssueFilter.kt`：`IssueFilter`（状态 / 作者 / 标签 / 无标签 / 排序依据 / 顺序）、`issueFilterPath`、`issueFilterCacheParams`、`issueCountPath`。
+     默认筛选的路径与缓存键和筛选存在之前**逐字相同**（`?state=all`、`params` 为空），预取写进缓存的那一页照旧命中。
+   - 两条取数路径：全部 / 开启 / 已关闭走 REST 列表（`state` / `creator` / `labels` / `sort` / `direction`）；
+     「活跃」（带 Todo / In progress / In review 状态的开启议题）与「无标签」只有搜索认得，走 `GET /search/issues`
+     （`category:planned OR category:started` / `no:label`，带 `advanced_search=true` —— 不带服务端回 422）。
+   - `IssueItem` 加 `labels` 与 `authorAvatar`；`parseIssues` 认搜索的 `{items}` 形状；新增 `parseRepoLabels` / `parseIssueCount` / `parseIssueCounts`。
+     `IssueRow` 标题下多一行标签药丸（最多三枚，其余 `+N`）。
+   - `:app` 新增 `IssueFilterPanel.kt`：顶栏右端的入口（与返回小卡同形；`Tune` / 打开时 `Close` / 生效时主色 + 角标）与贴入口下方的浮窗
+     （状态四段带计数、作者、标签、排序、清除筛选）；面板自己的三份小数据（计数 / 仓库标签 / 贡献者）走列表缓存，TTL 5 分钟。
+   - `IssueListContent` 接收筛选：筛选条件进缓存键、加载态跟着键走、翻页带上同样的参数；筛空时显示「当前筛选下没有议题」。
+   - `RepoScaffold` 的 `actions` 槽重新接上（只在议题页放筛选入口）；`RepoTopBarTest` / `LocalEntryCreateTest` 两条「顶栏不再有 actions 槽」的源码钉子随之改成「只转发、只在议题页出现」。
+   - 文案：新增 15 个键，10 份 `strings.xml` 齐全（`tools/i18n/check-i18n.py` 覆盖率 100%），`tools/i18n/strings.tsv` 登记 11 条；除中英外的 8 种译文是机器草稿。
+   - 钉子：`IssueFilterTest`（11 条）与 `IssueListParseTest`（5 条）。
+   - 没做：网页端「Sort by」里的 Best match / Reactions 只有搜索页有；「活跃」与「无标签」走搜索接口，结果最多翻到第 1000 条。
 
 ### 2.3.2
 
@@ -5255,8 +5274,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：715 → 424）
+## 三、`versionCode` 流水（当前：716 → 424）
 
+- **716**：**issue 页右上角加筛选入口与浮窗** —— 顶栏右端多一枚与返回小卡同形的入口（`Tune` / 打开时 `Close` / 生效时主色 + 角标），点开是贴入口下方的浮窗：状态四段（全部 / 开启 / 活跃 / 已关闭，带计数）、作者、标签（含「无标签」）、排序（依据 + 顺序）、清除筛选。全部 / 开启 / 已关闭走 REST 列表的 `state` / `creator` / `labels` / `sort` / `direction`；「活跃」与「无标签」只有搜索认得，走 `GET /search/issues`（`category:planned OR category:started` / `no:label`，带 `advanced_search=true`）。默认筛选的路径与缓存键和之前逐字相同。`IssueItem` 加标签与作者头像，议题行标题下多一行标签药丸。新增钉子 `IssueFilterTest`（11 条）与 `IssueListParseTest`（5 条）。新增 15 个文案键、10 份 `strings.xml` 齐全。**只 +1**：不动 `versionName`。见 §二 2.3.3 ⑤。
 - **715**：**修资料库里的硬错** —— `VERSION-NOTES.md` 十处指向归档的链接 `archive/…` → `../archive/…`（从 `docs/specs/` 出发原先解析到不存在的 `docs/specs/archive/`）；版本规则里会随每次提交过期的数字（「现在 462 个提交 / versionCode 449」「当前版本（2.0.1）（424 → 449）」）改成不带数字的写法，`branchbase-version-bump` 速查同步；`home-todo-empty.md` 两个链接改指搬走后的 `ui-kit/.../uikit/LoadState.kt` 与 `theme-api/.../theme/ThemePalette.kt`；`docs/archive/README.md` 记一笔归档正文里的相对链接点不开、按「只搬不改」不改写。全仓 Markdown 断链 36 → 19，剩下的都在归档正文里。**只 +1**：不动 `versionName`。见 §二 2.3.3 ④。
 - **714**：**入库规则文件改成机器中立** —— `AGENTS.md`、`.agents/skills/` 六个（build-release / core-rust / device-verify / ui / style / modules）、`PLAN.md` 三处删掉只对旧机（aarch64 proot、约 1 GB 内存）成立的断言：「本机约 1 GB 内存会 OOM」「本机没有 NDK / clang」「`-Xmx3072m` 被 `GRADLE_USER_HOME` 覆盖成 1536m」「只能走 `mcp__android__*` / `android-test` / `adb-shell` / `mcp__dsha-*`」；纪律保留（走所在环境的单槽包装、不裸跑 gradle、改过 Rust 后真机验收装 CI 包），机器语法与设备通道指向该环境的本地说明。`branchbase-device-verify` 顺手删掉已在 648 移除的「应用监控」入口；ui / style / modules 三个 skill 的变体名改成 `ci.yml` 实际跑的 `:app:testStandardDebugUnitTest` / `:app:compileStandardDebugKotlin`。**只 +1**：不动 `versionName`。见 §二 2.3.3 ③。
 - **713**：**应用内分支字形的曲线与应用图标画反了，按图标改正** —— `BranchGlyph.kt` 的曲线原先按圆心 (18,18) 画（从基点圆上方离开、水平接进分支端点圆左侧），应用图标 `ic_launcher_foreground.xml` 是圆心 (9,9) 的那条（从基点圆右侧水平离开、竖直向上接进分支端点圆下方）；外接正方形左上角 (9,9) → (0,0)、底描边 `drawArc(180°, +90°)` → `drawArc(90°, −90°)`、点亮段与光点同步改按 (9,9) 算。登录页品牌位、消息页下拉刷新指示器等所有应用内字形都走这一处。核对：图标截图里的字形与两种几何逐像素比对，IoU 0.964 / 0.671。新增钉子 `BranchGlyphGeometryTest`（3 条，对旧几何全红）。**只 +1**：不动 `versionName`。见 §二 2.3.3 ②。

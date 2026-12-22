@@ -682,17 +682,22 @@ fun IssueListContent(
     owner: String,
     repo: String,
     refreshTick: Int = 0,
+    /** 筛选（默认 = 全部状态、按创建时间、最新在前，与筛选存在之前逐字同一条路径与缓存键）。 */
+    filter: IssueFilter = IssueFilter(),
     onItemClick: (IssueItem) -> Unit,
     /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    /** 已加载条目里出现过的作者（筛选面板「按作者」的候选，面板再并上贡献者）。 */
+    onAuthors: (List<IssueAuthor>) -> Unit = {},
 ) {
     val (host, token, _) = sessionInfo(sessionJson)
     val context = LocalContext.current
-    // 缓存键先于状态声明：key 变化（切仓库/目录/分支）时列表自动清空，
-    // 避免新请求失败时静默显示上一页内容
-    val cacheKey = ListCache.key(owner, repo, ListCache.PAGE_ISSUES)
+    // 缓存键先于状态声明：key 变化（切仓库/目录/分支/筛选）时列表自动清空，
+    // 避免新请求失败时静默显示上一页内容。筛选条件进键：筛过的结果不能覆盖未筛的缓存，反之亦然。
+    val cacheKey = ListCache.key(owner, repo, ListCache.PAGE_ISSUES, issueFilterCacheParams(filter))
+    // 筛选变了就是另一页数据：加载态跟着键走，否则新的一页还没发请求就先闪一下「暂无讨论」
     var items by remember(cacheKey) { mutableStateOf<List<IssueItem>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
+    var loading by remember(cacheKey) { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableStateOf(0) }
     // 分页：首屏 30 条之后还有没有下一页 / 这一页有没有失败（失败只进页脚）
@@ -703,11 +708,22 @@ fun IssueListContent(
     var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
     // 一次性强制：计数器变了才算 force（见代码页同一段注释）
     val forceGate = remember { ListForceGate(refreshTick, retryTick) }
+    // 第一页的路径（不含分页参数；翻页在它后面追加）。默认筛选 = `/repos/{o}/{r}/issues?state=all`
+    val base = issueFilterPath(owner, repo, filter)
+
+    LaunchedEffect(items) {
+        onAuthors(
+            items.map { IssueAuthor(it.author, it.authorAvatar) }
+                .filter { it.login.isNotBlank() }
+                .distinctBy { it.login.lowercase() },
+        )
+    }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
+    // 缓存键也在键里：筛选一变就是另一页数据，这个 effect 必须重跑。
     // ⚠️ 已有数据时**不置加载态** —— 否则这次重新校验会把列表换成 loading 闪一下。
-    PageResumeEffect(owner, repo, refreshTick, retryTick) {
+    PageResumeEffect(owner, repo, refreshTick, retryTick, cacheKey) {
         val force = forceGate.consume(refreshTick, retryTick)
         if (items.isEmpty()) loading = true
         error = null
@@ -734,7 +750,6 @@ fun IssueListContent(
         }
 
         // ② 回源刷新
-        val base = "/repos/$owner/$repo/issues?state=all"
         val json = RustBridge.getJson(host, token, base)
         if (json == null || json.startsWith("ERROR:")) {
             if (!shownStale) error = loadFailure(context, context.getString(R.string.label_issues), json?.removePrefix("ERROR:"), owner, repo)
@@ -759,7 +774,7 @@ fun IssueListContent(
             val json = RustBridge.getJson(
                 host,
                 token,
-                pagedPath("/repos/$owner/$repo/issues?state=all", next),
+                pagedPath(base, next),
             )
             loadingMore = false
             if (json == null || json.startsWith("ERROR:")) {
@@ -776,7 +791,10 @@ fun IssueListContent(
     when {
         loading -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListLoading() }
         error != null -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListError(error!!) { retryTick++ } }
-        items.isEmpty() && !hasMore -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListEmpty(stringResource(R.string.state_no_issues)) }
+        items.isEmpty() && !hasMore -> Box(Modifier.fillMaxSize().padding(contentPadding)) {
+            // 筛空了要说清是「筛选下没有」，不是仓库里一条都没有
+            ListEmpty(stringResource(if (filter.isDefault) R.string.state_no_issues else R.string.state_no_issues_in_filter))
+        }
         else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
             if (items.isEmpty() && hasMore) {
                 item(key = "all-pulls-hint") {

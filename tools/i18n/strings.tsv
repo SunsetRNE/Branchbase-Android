@@ -1578,3 +1578,14 @@ CI / 构建	CI / builds	notif_focus_ci
 改名	Rename	action_rename
 没有过往 Issue	No past issues	state_no_past_issues
 标记完成的 Issue / PR 会收在这里。	Completed issues and PRs are collected here.	note_no_past_issues
+活跃	Active	issue_filter_state_active
+全部作者	All authors	issue_filter_all_authors
+筛选作者	Filter authors	issue_filter_search_authors
+无标签	No labels	issue_filter_no_labels
+筛选标签	Filter labels	issue_filter_search_labels
+创建时间	Created on	issue_filter_sort_created
+最后更新	Last updated	issue_filter_sort_updated
+评论数	Total comments	issue_filter_sort_comments
+最新	Newest	issue_filter_order_newest
+最旧	Oldest	issue_filter_order_oldest
+当前筛选下没有议题	No issues match the current filter	state_no_issues_in_filter

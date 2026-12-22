@@ -201,6 +201,10 @@ data class IssueItem(
     val state: String,       // open / closed
     val author: String,
     val createdAt: String,
+    /** 作者头像（「按作者筛选」的候选行用；缺失为 null，界面画首字母）。 */
+    val authorAvatar: String? = null,
+    /** 标签（名字 + 颜色）：按标签筛过之后，行里要看得出来筛中了什么。 */
+    val labels: List<LabelChip> = emptyList(),
 )
 
 data class PullItem(
@@ -283,23 +287,52 @@ data class ForkItem(
     val stars: Long,
 )
 
-/** 解析 GET /repos/{o}/{r}/issues?state=… 数组 */
+/**
+ * 解析议题列表：REST 的数组（`GET /repos/{o}/{r}/issues`）或搜索包着的 `items`（`GET /search/issues`）。
+ *
+ * 两种形状的条目字段相同（搜索的 `items` 就是 issue 对象）；`pageItemCount` 本来就两种都认。
+ */
 fun parseIssues(json: String): List<IssueItem> = runCatching {
-    val arr = JSONArray(json)
+    val trimmed = json.trimStart()
+    val arr = if (trimmed.startsWith("[")) JSONArray(trimmed) else JSONObject(trimmed).optJSONArray("items") ?: JSONArray()
     (0 until arr.length()).mapNotNull { i ->
-        val o = arr.getJSONObject(i)
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
         // GitHub 的 /issues 端点会同时返回 PR（PR 底层也是 issue），
         // 过滤掉含 pull_request 字段的条目，避免 issue 页串台显示 PR 内容。
         if (o.optJSONObject("pull_request") != null) return@mapNotNull null
+        val user = o.optJSONObject("user")
         IssueItem(
             number = o.optLong("number"),
             title = o.optNonNullString("title"),
             state = o.optNonNullString("state"),
-            author = o.optJSONObject("user")?.optNonNullString("login").orEmpty(),
+            author = user?.optNonNullString("login").orEmpty(),
             createdAt = o.optNonNullString("created_at"),
+            authorAvatar = user?.optNonNullString("avatar_url")?.takeIf { it.isNotBlank() },
+            labels = o.optJSONArray("labels")?.let { labels ->
+                (0 until labels.length()).mapNotNull { j ->
+                    labels.optJSONObject(j)?.let { l -> LabelChip(l.optNonNullString("name"), l.optNonNullString("color", "6A6D7C")) }
+                }
+            } ?: emptyList(),
         )
     }
 }.getOrDefault(emptyList())
+
+/** 解析 `GET /search/issues` 的 `total_count`（只要总数时调用方带 `per_page=1`）。 */
+fun parseIssueCount(json: String): Int? = runCatching {
+    val o = JSONObject(json)
+    if (o.has("total_count")) o.optInt("total_count") else null
+}.getOrNull()
+
+/** 解析筛选面板缓存的计数对象 `{"open":0,"active":0,"closed":3}`（任一字段缺失为 null；全缺则整体 null）。 */
+fun parseIssueCounts(json: String): IssueCounts? = runCatching {
+    val o = JSONObject(json)
+    if (!o.has("open") && !o.has("active") && !o.has("closed")) return@runCatching null
+    IssueCounts(
+        open = if (o.has("open")) o.optInt("open") else null,
+        active = if (o.has("active")) o.optInt("active") else null,
+        closed = if (o.has("closed")) o.optInt("closed") else null,
+    )
+}.getOrNull()
 
 /** 解析 GET /repos/{o}/{r}/pulls?state=… 数组 */
 fun parsePulls(json: String): List<PullItem> = runCatching {
@@ -547,6 +580,22 @@ data class LabelChip(val name: String, val colorHex: String) {
             androidx.compose.ui.graphics.Color(0xFF000000L or (colorHex.removePrefix("#").toLong(16) and 0xFFFFFFL))
         }.getOrDefault(androidx.compose.ui.graphics.Color(0xFF6A6D7C))
 }
+
+/** 仓库标签（`GET /repos/{o}/{r}/labels`）：名字 + 颜色 + 描述，筛选面板的「按标签」列表用。 */
+data class RepoLabel(val name: String, val colorHex: String, val description: String) {
+    val chip: LabelChip get() = LabelChip(name, colorHex)
+}
+
+/** 解析 GET /repos/{o}/{r}/labels 数组（按名字排序，筛选面板里顺序稳定）。 */
+fun parseRepoLabels(json: String): List<RepoLabel> = runCatching {
+    val arr = JSONArray(json)
+    (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        val name = o.optNonNullString("name")
+        if (name.isBlank()) return@mapNotNull null
+        RepoLabel(name, o.optNonNullString("color", "6A6D7C"), o.optNonNullString("description"))
+    }.sortedBy { it.name.lowercase() }
+}.getOrDefault(emptyList())
 
 /**
  * Issue 详情。

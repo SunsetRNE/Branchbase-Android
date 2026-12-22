@@ -198,7 +198,8 @@ class LocalEntryCreateTest {
         assertTrue("入口挂在文件列表页上", codePage.contains("CodeCreateFab("))
         assertFalse("顶栏不再有代码页专属的入口", repoPage.contains("CodeCreateEntryAction("))
         val header = repoPage.substringAfter("private fun RepoScaffold(").substringBefore("\n}\n")
-        assertFalse("顶栏不再有 actions 槽", header.contains("actions"))
+        // 2026-12-23 起 actions 槽重新接上（issue 页的筛选入口），但代码页的「新建」不在里面
+        assertFalse("顶栏的 actions 槽里没有代码页的「新建」", header.contains("CodeCreate"))
     }
 
     @Test

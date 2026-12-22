@@ -564,6 +564,9 @@ private val TreeFileIcon: ImageVector by lazy {
  * 原来是一行裸文本 + 16dp 状态圆点。圆点只说「有状态」，图标牌能说「什么状态」：
  * 开启 = `ErrorOutline`（`SUCCESS` 绿）、已关闭 = `CheckCircle`（`DANGER` 红）——
  * 颜色沿用 [stateColor] 那一套（open 绿 / closed 红 / merged 紫），不另造语义。
+ *
+ * 标题下面多一行标签（网页版同款的小药丸，最多三枚、其余折成 `+N`）：按标签筛过之后，
+ * 行里要看得出来筛中了什么。药丸的底色与字色走 [LabelChip] 自己的亮度判定。
  */
 @Composable
 fun IssueRow(item: IssueItem, onClick: () -> Unit) {
@@ -584,6 +587,30 @@ fun IssueRow(item: IssueItem, onClick: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(item.title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary, lineHeight = 18.sp)
+            if (item.labels.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    item.labels.take(3).forEach { label ->
+                        Text(
+                            label.name,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = label.onColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                // 每枚最多分到剩余宽度的三分之一：名字太长省略，不把整行撑出去
+                                .weight(1f, fill = false)
+                                .clip(CircleShape)
+                                .background(label.color)
+                                .padding(horizontal = 7.dp, vertical = 1.dp),
+                        )
+                    }
+                    if (item.labels.size > 3) {
+                        Text("+${item.labels.size - 3}", fontSize = 10.5.sp, color = Primer.TextTertiary)
+                    }
+                }
+            }
             Spacer(Modifier.height(3.dp))
             Text("#${item.number} · ${item.author} · ${relativeTimeText(item.createdAt)}", fontSize = 11.5.sp, color = Primer.TextTertiary)
         }

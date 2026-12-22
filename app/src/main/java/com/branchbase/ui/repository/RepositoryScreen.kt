@@ -253,6 +253,10 @@ fun RepositoryScreen(
     var pageState by rememberSaveable { mutableStateOf(initial?.page ?: RepoPage.Overview) }
     // 旧存档里可能停在「代码」Tab：它已经不是 Tab 了，归到概览（见 tabPageOf）
     val page = tabPageOf(pageState)
+    // issue 列表的筛选（2026-12-23 用户裁决）：右上角入口 + 浮窗。条件跨 Tab 保住、跨进程重建后也还在
+    var issueFilter by rememberSaveable(owner, repo, stateSaver = IssueFilterSaver) { mutableStateOf(IssueFilter()) }
+    // 列表里出现过的作者（筛选面板「按作者」的候选；面板再并上贡献者）
+    var issueAuthors by remember(owner, repo) { mutableStateOf(emptyList<IssueAuthor>()) }
     // 仓库设置页（独立全屏页，695）：「更多」列表的「设置」直接进这里，不再经过二级入口列表
     var showRepoSettings by rememberSaveable { mutableStateOf(false) }
     // PR 行为流程（独立全屏页，695）：功能面板；点开其中的功能再进三步向导（深一层）
@@ -1664,6 +1668,19 @@ fun RepositoryScreen(
                             RepoScaffold(
                                 repo = repo,
                                 onBack = { if (moreChild != null) leaveMore() else onBack() },
+                                // 顶栏右端只有 issue 页多一枚筛选入口（2026-12-23）；其余 Tab 仍是返回卡 + 标题卡
+                                actions = {
+                                    if (page == RepoPage.Issues) {
+                                        IssueFilterButton(
+                                            sessionJson = session,
+                                            owner = owner,
+                                            repo = repo,
+                                            filter = issueFilter,
+                                            onFilterChange = { issueFilter = it },
+                                            knownAuthors = issueAuthors,
+                                        )
+                                    }
+                                },
                             ) { pv ->
                                 // 凭据横幅是固定条：有它时排在顶栏下面，列表从它下沿开始（顶部不再重复留白）；
                                 // 没有它时内容区铺到页面顶边，列表从顶栏小卡底下穿过去
@@ -1767,7 +1784,13 @@ fun RepositoryScreen(
                                                 when (p) {
                                                     // 「代码」已经不是 Tab（679）：它只可能来自旧存档的退场格，按概览画
                                                     RepoPage.Overview, RepoPage.Code -> overview()
-                                                    RepoPage.Issues -> IssueListContent(session, owner, repo, refreshTick, onItemClick = { issuePage = it.number }, contentPadding = tabPadding)
+                                                    RepoPage.Issues -> IssueListContent(
+                                                        session, owner, repo, refreshTick,
+                                                        filter = issueFilter,
+                                                        onItemClick = { issuePage = it.number },
+                                                        contentPadding = tabPadding,
+                                                        onAuthors = { issueAuthors = it },
+                                                    )
                                                     // Actions：历史（全部运行）/ 工作流 两段，控件是浮层卡分段
                                                     RepoPage.Workflows -> WorkflowTabContent(
                                                         sessionJson = session,
@@ -2368,17 +2391,22 @@ private fun handleLink(
  * 分支切换与刷新是**页面级动作**，在侧边导轨的动作段（见 [GitRailContribution]）。
  *
  * 679 起顶栏只有返回与仓库名两枚卡：代码页的「新建」随文件列表一起拆出去，成了那一页的悬浮球。
+ *
+ * 2026-12-23 用户裁决：issue 页右上角加一枚筛选入口（[IssueFilterButton]），所以 [actions] 槽重新接上 ——
+ * 调用点只在 issue 页往里放东西，其余 Tab 传空、仍是两枚卡。
  */
 @Composable
 private fun RepoScaffold(
     repo: String,
     onBack: () -> Unit,
+    actions: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     PageHeaderScaffold(
         title = repo,
         onBack = onBack,
         backLabel = stringResource(R.string.action_back),
+        actions = actions,
         content = content,
     )
 }

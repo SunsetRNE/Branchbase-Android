@@ -21,6 +21,10 @@ object ListCache {
     /** 代码树右列的「每个条目最后一次提交时间」（与 `PAGE_CODE` 同一套 params 约定）。 */
     const val PAGE_CODE_TIMES = "code-times"
     const val PAGE_ISSUES = "issues"
+    /** issue 筛选面板的三份小数据（各自 TTL 5 分钟）：各状态计数 / 仓库标签 / 贡献者。 */
+    const val PAGE_ISSUE_COUNTS = "issue-counts"
+    const val PAGE_ISSUE_LABELS = "issue-labels"
+    const val PAGE_ISSUE_AUTHORS = "issue-authors"
     const val PAGE_PULLS = "pulls"
     const val PAGE_COMMITS = "commits"
     const val PAGE_WORKFLOWS = "workflows"

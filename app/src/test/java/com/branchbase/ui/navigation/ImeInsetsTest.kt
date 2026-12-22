@@ -215,12 +215,14 @@ class ImeInsetsTest {
         val TEXT_FIELD = Regex("""(?<!inner)(?:OutlinedTextField|BasicTextField|TextField)\(""")
 
         /**
-         * 23 个含输入框的源文件（相对 `src/main` 的路径）。
+         * 24 个含输入框的源文件（相对 `src/main` 的路径）。
          *
          * M6（versionCode 513）起消息页的 `NotificationPanel.kt` / `NotificationScreen.kt` 搬进了 `:messages`
          * （`../messages/src/main/java/com/branchbase/messages/ui/`）—— 本清单只扫 `:app` 的 `src/main`，
          * 所以两个文件从这里删掉；模块那两个文件仍走同一套归属（搜索卡 / 任务命名行归根宿主、
          * 任务改名弹窗归 `AlertDialog`），与 B6c 搬搜索页时同一处理。
+         *
+         * 716 起多一个 `IssueFilterPanel.kt`：issue 筛选浮窗里的检索框（归属见 [DIALOG_WINDOW_FILES]）。
          */
         val EXPECTED_INPUT_FILES = listOf(
             "src/main/java/com/branchbase/ui/auth/LoginScreens.kt",
@@ -236,6 +238,7 @@ class ImeInsetsTest {
             "src/main/java/com/branchbase/ui/profile/TranslateModelDialogs.kt",
             "src/main/java/com/branchbase/ui/repository/BranchManageScreen.kt",
             "src/main/java/com/branchbase/ui/repository/IssueDetailScreen.kt",
+            "src/main/java/com/branchbase/ui/repository/IssueFilterPanel.kt",
             "src/main/java/com/branchbase/ui/repository/JobLogScreen.kt",
             "src/main/java/com/branchbase/ui/repository/LocalEntryCreate.kt",
             "src/main/java/com/branchbase/ui/repository/MergeConflictScreen.kt",
@@ -283,8 +286,11 @@ class ImeInsetsTest {
         /**
          * 输入框在**自绘对话框窗口**里（`CardDrawer` 的 `Dialog(decorFitsSystemWindows = false)`
          * 与 M3 `ModalBottomSheet`）：窗口拿不到 Activity 根的 padding。
+         *
+         * `IssueFilterPanel.kt`（716）是同一类：`Popup` 也是独立窗口，浮窗自己 `imePadding()`。
          */
         val DIALOG_WINDOW_FILES = setOf(
+            "src/main/java/com/branchbase/ui/repository/IssueFilterPanel.kt",
             "src/main/java/com/branchbase/ui/repository/RepoRelationSheets.kt",
         )
 
