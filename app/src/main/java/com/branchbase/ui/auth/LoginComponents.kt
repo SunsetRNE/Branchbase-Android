@@ -1,13 +1,6 @@
 package com.branchbase.ui.auth
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,26 +32,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.uikit.CardShape
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
-import com.branchbase.ui.navigation.PageMotion
 import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.theme.AsyncActionLabel
 import com.branchbase.uikit.theme.CardShadowLevel
@@ -69,155 +57,18 @@ import com.branchbase.theme.color
 import com.branchbase.uikit.theme.rememberPressFeedback
 import com.branchbase.uikit.theme.selectionColor
 import com.branchbase.theme.textColor
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * 登录引导流程的**共享组件**（三个方向定稿后的完整版）。
  *
  * 设计语言（原型：`design/login-onboarding/design-demos/branchbase-login-onboarding.html`）：
  * 浮层卡承载内容、左侧 3dp 语义色细条负责「一眼分类」、一屏彩色 ≤ 3 种；
- * 等待态统一成「分支字形 + 沿路径走的光点」，不再用 Material 转圈。
+ * 等待态统一成「分支字形 + 沿路径走的光点」，不再用 Material 转圈 —— 字形与等待态本身在
+ * `:ui-kit` 的 `loading/BranchGlyph.kt`（全 App 通用件，登录引导只是其中一个调用方）。
  *
  * 这里只放**没有业务状态**的零件；各屏的状态与流程在 `LoginScreens.kt` / `ScopeScreens.kt`，
  * 品牌时刻在 `BrandMoment.kt`。
  */
-
-// ───────────────────────── 分支字形 ─────────────────────────
-
-/** 字形路径的两段长度（24 单位视框）：主线 12、曲线是半径 9 的四分之一圆。 */
-private const val TRUNK_LEN = 12f
-private const val CURVE_LEN = 9f * (Math.PI.toFloat() / 2f)
-
-/** 光点拖尾占整条路径的比例（等待态用）。 */
-private const val WAIT_TAIL = 6.5f / (TRUNK_LEN + CURVE_LEN)
-
-/**
- * 分支字形的绘制状态。
- *
- * @param baseAlpha 底描边的不透明度（暗场里先 35%，光走过才变 100%）。
- * @param litStart 已点亮段的起点（0..1，沿「基点 → 主线自下而上 → 曲线 → 分支端点」）。
- * @param litEnd 已点亮段的终点（0..1）。`litEnd <= litStart` = 不画点亮段。
- * @param headAlpha 光点的不透明度（0 = 不画）。
- * @param ring 分支端点放环的进度（0..1，调用方给**已缓动**的值；0 与 1 都不画）。
- */
-data class GlyphPaint(
-    val baseAlpha: Float = 1f,
-    val litStart: Float = 0f,
-    val litEnd: Float = 0f,
-    val headAlpha: Float = 0f,
-    val ring: Float = 0f,
-)
-
-/**
- * 应用图标里的那枚 **git-branch** 字形（Feather Icons，MIT），用 Canvas 现画。
- *
- * 24 单位视框里的四条路径（描边 2、圆头、不填充）：
- * 主线 `M6,3 L6,15`、分支端点圆心 (18,6) r=3、基点圆心 (6,18) r=3、
- * 曲线从 (9,18) 弧到 (18,9)（圆心 (18,18)、半径 9 的四分之一圆）。
- *
- * 「从基点长出分支」的点亮顺序：基点 → 主线（自下而上）→ 曲线 → 分支端点。
- * 几何全部是解析算出来的（不依赖 `PathMeasure`），所以同一份代码既能画静态图标，
- * 也能给品牌时刻与等待态当动画轨道。
- */
-@Composable
-fun BranchGlyph(
-    size: Dp,
-    color: Color,
-    modifier: Modifier = Modifier,
-    paint: GlyphPaint = GlyphPaint(),
-) {
-    Canvas(modifier.size(size)) {
-        val k = this.size.minDimension / 24f
-        val w = 2f * k
-        fun p(x: Float, y: Float) = Offset(x * k, y * k)
-        val base = color.copy(alpha = color.alpha * paint.baseAlpha.coerceIn(0f, 1f))
-        val lit = paint.litEnd > paint.litStart
-        // 光从基点出发时基点先亮；光走到头时分支端点才亮。
-        val baseNode = if (lit && paint.litStart <= 0f) color else base
-        val endNode = if (lit && paint.litEnd >= 1f) color else base
-        // 曲线的外接正方形：左上 (9,9)、边长 18（圆心 (18,18)、半径 9）。
-        val arcTopLeft = p(9f, 9f)
-        val arcSize = Size(18f * k, 18f * k)
-
-        drawLine(base, p(6f, 3f), p(6f, 15f), w, StrokeCap.Round)
-        drawArc(base, 180f, 90f, false, arcTopLeft, arcSize, style = Stroke(width = w, cap = StrokeCap.Round))
-        drawCircle(endNode, 3f * k, p(18f, 6f), style = Stroke(w))
-        drawCircle(baseNode, 3f * k, p(6f, 18f), style = Stroke(w))
-
-        if (lit) {
-            val total = TRUNK_LEN + CURVE_LEN
-            val d0 = paint.litStart.coerceIn(0f, 1f) * total
-            val d1 = paint.litEnd.coerceIn(0f, 1f) * total
-            val a1 = minOf(d1, TRUNK_LEN)
-            if (a1 > d0) drawLine(color, p(6f, 15f - d0), p(6f, 15f - a1), w, StrokeCap.Round)
-            if (d1 > TRUNK_LEN) {
-                val b0 = maxOf(d0, TRUNK_LEN)
-                val from = 90f * ((b0 - TRUNK_LEN) / CURVE_LEN)
-                val sweep = 90f * ((d1 - b0) / CURVE_LEN)
-                if (sweep > 0f) {
-                    drawArc(color, 180f + from, sweep, false, arcTopLeft, arcSize, style = Stroke(width = w, cap = StrokeCap.Round))
-                }
-            }
-            if (paint.headAlpha > 0f) {
-                val head = if (d1 <= TRUNK_LEN) {
-                    p(6f, 15f - d1)
-                } else {
-                    val th = Math.toRadians((180f + 90f * ((d1 - TRUNK_LEN) / CURVE_LEN)).toDouble())
-                    p(18f + 9f * cos(th).toFloat(), 18f + 9f * sin(th).toFloat())
-                }
-                drawCircle(color.copy(alpha = color.alpha * 0.28f * paint.headAlpha), 3.2f * k, head)
-                drawCircle(color.copy(alpha = color.alpha * paint.headAlpha), 1.6f * k, head)
-            }
-        }
-
-        if (paint.ring > 0f && paint.ring < 1f) {
-            drawCircle(
-                color.copy(alpha = 0.9f * (1f - paint.ring)),
-                (4.2f + 5.3f * paint.ring) * k,
-                p(18f, 6f),
-                style = Stroke(1.2f * k),
-            )
-        }
-    }
-}
-
-/**
- * 等待态：字形以 30% 描边存在，一枚光点沿「主线 → 曲线」循环走（周期 1.6s）。
- *
- * 这是**信息性**动画（表示「在等结果」），所以不随动效档位关闭 —— 与转圈同类：
- * 关掉会让「正在加载」读成「卡死」。
- */
-@Composable
-fun WaitingGlyph(
-    modifier: Modifier = Modifier,
-    size: Dp = 48.dp,
-    color: Color = Primer.IconPrimary,
-) {
-    val transition = rememberInfiniteTransition(label = "waiting-glyph")
-    val u by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart),
-        label = "waiting-glyph-u",
-    )
-    val lit = PageMotion.EnterEasing.transform(u)
-    BranchGlyph(
-        size = size,
-        color = color,
-        modifier = modifier,
-        paint = GlyphPaint(
-            baseAlpha = 0.3f,
-            litStart = (lit - WAIT_TAIL).coerceAtLeast(0f),
-            litEnd = lit,
-            headAlpha = when {
-                u < 0.06f -> u / 0.06f
-                u > 0.88f -> (1f - u) / 0.12f
-                else -> 1f
-            },
-        ),
-    )
-}
 
 // ───────────────────────── 卡片 ─────────────────────────
 

@@ -127,6 +127,20 @@ plugins {
  * 10 处 import 与 `Backdrop.kt` 的 2 处 KDoc 全限定名跟着改。对 `:app` 零耦合（只 import Compose），所以整搬即可；
  * 依赖不变（`foundation` 由 `material3` 传递，`androidx.ui` 已有）。
  * **本批改变了模块 ABI**：新增 `com.branchbase.uikit.adaptive` 包与其中的全部公开符号。
+ *
+ * ## 新增 `loading/`：分支字形与两个加载指示（2 个文件 / 2 个单测）
+ *
+ * - `loading/BranchGlyph.kt`：`GlyphPaint` / `BranchGlyph` / `WaitingGlyph` 从 `:app` 的
+ *   `ui/auth/LoginComponents.kt` 整组搬来（行为零变化；登录引导与品牌时刻的调用点只改 import），
+ *   新增 `pullPaint` / `waitingPaint` 两个纯函数（单测 `BranchGlyphPaintTest`）。
+ * - `loading/BranchPullToRefresh.kt`：下拉刷新容器 `BranchPullToRefresh` 与它的默认指示器
+ *   `BranchRefreshIndicator`（单测 `BranchPullToRefreshTest`）。**不挂在 Material 3 `PullToRefreshBox` 上** ——
+ *   它的指示器是盖在列表上的浮层，且 `distanceFraction` 回推时不更新、松手后会被刷新开关带着跳
+ *   （2026-12-22 真机录屏逐帧核对）；这里自己算间隙：列表被间隙推开，1:1 跟手。
+ * - 搬的理由：加载指示是**全 App 的通用件**（强刷新 / 部分页面加载），而 `:messages` / `:feature-browse`
+ *   不能反过来依赖 `:app`。
+ * - **本批改变了模块 ABI**：新增 `com.branchbase.uikit.loading` 包与其中的全部公开符号。
+ *   依赖不变（只用 `foundation` / `material3` 已有的能力）。
  */
 android {
     namespace = "com.branchbase.uikit"

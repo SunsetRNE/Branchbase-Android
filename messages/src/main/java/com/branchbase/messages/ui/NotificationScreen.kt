@@ -40,7 +40,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,7 +49,6 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -136,6 +134,10 @@ import com.branchbase.uikit.RoundCountBadge
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.loading.BranchPullToRefresh
+import com.branchbase.uikit.loading.BranchRefreshIndicator
+import com.branchbase.uikit.loading.WaitingGlyph
+import com.branchbase.uikit.loading.rememberBranchPullToRefreshState
 import com.branchbase.uikit.theme.CardShadowLevel
 import com.branchbase.uikit.theme.ProvideShimmer
 import com.branchbase.uikit.theme.rememberPressFeedback
@@ -177,7 +179,8 @@ import kotlinx.coroutines.withContext
  *
  * **③ 预渲染 / 预加载提前到首页阶段**
  * 首帧同步读取 `sources.snapshot`（首页渲染时已由 [MessageSources] 填好），
- * 因此进入本页**没有骨架屏这一帧**；网络回源在后台静默进行。
+ * 因此进入本页**没有骨架屏这一帧**；网络回源在后台进行（超过 150ms 才在列表顶部撑开一道间隙、给一枚分支字形指示器，
+ * 与下拉刷新共用同一个指示器，见 `hintActive`）。
  *
  * **④ 列表重绘（1.0.76）：CI 通知折叠 + 卡片盒改行形态**
  * 真机上连着 8 条 `Build workflow run failed for main branch`（同仓库 / 同分支 / 同一天，
@@ -255,6 +258,8 @@ fun NotificationScreen(
     var items by remember { mutableStateOf(if (fromSnapshot) sources.snapshot.value else emptyList()) }
     var loadState by remember { mutableStateOf(if (fromSnapshot) LoadState.Content else LoadState.Loading) }
     var refreshing by remember { mutableStateOf(false) }
+    /** 有内容在手时的后台回源（首帧快照直出 / 切回页面重新校验）：列表照常显示，顶部间隙里的指示器自己出现（见 [hintActive]）。 */
+    var revalidating by remember { mutableStateOf(false) }
     var before by remember { mutableStateOf(if (fromSnapshot) sources.snapshot.value.lastOrNull()?.updatedAt else null) }
     var loadingMore by remember { mutableStateOf(false) }
     var hasMore by remember { mutableStateOf(fromSnapshot && sources.snapshot.value.size >= 50) }
@@ -710,6 +715,26 @@ fun NotificationScreen(
 
     val listState = rememberLazyListState()
 
+    /** 下拉刷新指示器的状态（[BranchPullToRefresh] 与 [BranchRefreshIndicator] 共用一份）。 */
+    val pullState = rememberBranchPullToRefreshState()
+
+    /**
+     * 后台回源的指示器开关：延迟 [HINT_DELAY_MS] 才出现（缓存秒回时不闪）、至少停留 [HINT_MIN_MS]（回源很快时也不闪）。
+     *
+     * 出现时与下拉刷新**共用同一个指示器** —— `BranchPullToRefresh` 的 `isRefreshing` 为真就把间隙撑到保持高度，
+     * 所以「首帧直出、后台正在回源」不再是一行文字提示，而是列表顶部间隙里那枚正在走的分支字形。
+     */
+    var hintActive by remember { mutableStateOf(false) }
+    LaunchedEffect(revalidating) {
+        if (revalidating) {
+            delay(HINT_DELAY_MS)
+            hintActive = true
+        } else {
+            if (hintActive) delay(HINT_MIN_MS)
+            hintActive = false
+        }
+    }
+
     /** 远端结果 + 本地已读覆盖（唯一入口，保证「已读」口径只有一份） */
     fun applyRemote(list: List<Notification>): List<Notification> = sources.readStore.apply(list)
 
@@ -728,6 +753,8 @@ fun NotificationScreen(
         scope.launch {
             // 下拉刷新时骨架屏让位给顶部指示器，避免「骨架 + 转圈」双加载态叠加
             if (force) refreshing = true else if (items.isEmpty()) loadState = LoadState.Loading
+            // 有内容在手时的后台回源（首帧快照直出 / 切回页面重新校验）：列表照常显示，只给顶部一枚指示器。
+            if (!force && items.isNotEmpty()) revalidating = true
             before = null
             hasMore = true
             val path = notifListPath()
@@ -790,6 +817,7 @@ fun NotificationScreen(
                 }
             } finally {
                 refreshing = false
+                revalidating = false
             }
         }
     }
@@ -1384,10 +1412,20 @@ fun NotificationScreen(
 
     // 列表与下拉刷新只写一份：普通态铺满整页、顶部留出顶栏的高度；多选态排在选择条下面
     val list: @Composable (Modifier, Dp, (@Composable () -> Unit)?) -> Unit = { listModifier, topPadding, listHeader ->
-        PullToRefreshBox(
-            isRefreshing = refreshing,
+        BranchPullToRefresh(
+            // 后台回源与手动刷新共用同一个指示器：两者都是「这一页正在重新取数」。
+            isRefreshing = refreshing || hintActive,
             onRefresh = { refresh() },
             modifier = listModifier,
+            state = pullState,
+            // 指示器从顶栏下沿长出来（顶栏是盖在列表上面的透明层，贴顶会被它挡住）；多选态没有顶栏，topPadding = 0。
+            indicatorInset = topPadding,
+            indicator = {
+                BranchRefreshIndicator(
+                    state = pullState,
+                    label = if (hintActive) notifText(NotifOwnedKey.NOTE_PREFETCHED_FIRST_FRAME) else null,
+                )
+            },
         ) {
             NotificationList(
                 listTopPadding = topPadding,
@@ -1553,12 +1591,12 @@ fun NotificationScreen(
                     }
                 },
             ) { pv ->
-                // 预加载提示与权限横幅并入列表首位（顶栏透明后它们不能挡在顶栏下面）；列表从顶栏底下穿过去
+                // 权限横幅并入列表首位（顶栏透明后它不能挡在顶栏下面）；列表从顶栏底下穿过去。
+                // 首帧「后台正在回源」不再是一行文字提示，而是顶部那枚指示器（见 [hintActive]）。
                 list(
                     Modifier.fillMaxSize(),
                     pv.calculateTopPadding(),
                     {
-                        if (fromSnapshot) PrefetchHint()
                         if (!inSelection) host.SystemNotificationBanner()
                     },
                 )
@@ -1860,42 +1898,18 @@ private fun NotifScaffold(
     )
 }
 
-/** 预加载提示条：首帧由首页阶段的快照直出时短暂出现，4 秒后自动收起。 */
-@Composable
-private fun PrefetchHint() {
-    var visible by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        delay(4000)
-        visible = false
-    }
-    AnimatedVisibility(visible = visible, enter = revealEnter(), exit = revealExit()) {
-        Row(
-            Modifier
-                .padding(start = 12.dp, bottom = 8.dp)
-                .clip(CircleShape)
-                .background(Primer.Blue500.copy(alpha = 0.08f))
-                .border(1.dp, Primer.Blue500.copy(alpha = 0.18f), CircleShape)
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(Primer.Blue500))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                notifText(NotifOwnedKey.NOTE_PREFETCHED_FIRST_FRAME),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Primer.Blue600,
-            )
-        }
-    }
-}
-
 // ───────────────────────────────── 撤销条 ─────────────────────────────────
 
 /** 可撤销操作：本地状态整体回滚（远端不可逆，见 [NotificationScreen] 的 runBulk 注释）。 */
 private data class UndoState(val message: String, val restore: () -> Unit)
 
 private const val UNDO_WINDOW_MS = 5000L
+
+/** 后台回源的指示器：延迟这么久才出现（缓存秒回时不闪）。 */
+private const val HINT_DELAY_MS = 150L
+
+/** 后台回源的指示器：出现后至少停留这么久（回源很快时也不闪）。 */
+private const val HINT_MIN_MS = 400L
 
 @Composable
 private fun UndoBar(state: UndoState?, modifier: Modifier = Modifier, onDismiss: () -> Unit) {
@@ -3016,11 +3030,7 @@ private fun LoadMoreFooter(loading: Boolean, onLoadMore: () -> Unit) {
     ) {
         if (loading) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(12.dp),
-                    color = Primer.TextTertiary,
-                    strokeWidth = 1.5.dp,
-                )
+                WaitingGlyph(size = 16.dp, color = Primer.TextTertiary)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     notifText(NotifOwnedKey.STATE_LOADING_EARLIER),

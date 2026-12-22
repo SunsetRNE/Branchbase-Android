@@ -138,7 +138,29 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.3.2）
+## 二、`versionName` 条目（当前：2.3.3）
+
+### 2.3.3
+
+测试版：下拉刷新指示器换成 Branchbase 自己的分支字形 —— 间隙把列表推开、1:1 跟手，不再盖在列表上；「应用内消息流」页面是第一个试点（versionCode 712）。
+
+① **下拉刷新指示器更替为分支字形**（2026-12-22，versionCode 712，用户裁决「这版效果可以」「现在应该是 2.3.2，应该抬到 2.3.3 了」）：
+   `versionName` 2.3.2 → **2.3.3**、`versionCode` 711 → 712。
+   为什么：旧的指示器是 Material 3 `PullToRefreshBox` 的默认转圈，它本身就是盖在列表上的浮层；用户拿 FlClash 的下拉刷新录屏作参考，
+   要一枚基于应用图标（git-branch 字形）的通用加载指示，用在强刷新与部分页面加载上，「应用内消息流」页面是首次试点。
+   改了什么：
+   - `:ui-kit` 新增 `loading/`：`BranchGlyph.kt`（`BranchGlyph` / `GlyphPaint` / `WaitingGlyph` 从 `:app` 的 `ui/auth/LoginComponents.kt` 整组搬来，
+     行为零变化，登录引导与品牌时刻只改 import；新增纯函数 `pullPaint` / `waitingPaint`）与 `BranchPullToRefresh.kt`
+     （自建容器 `BranchPullToRefresh`、状态 `BranchPullToRefreshState`、默认指示器 `BranchRefreshIndicator`）。
+   - 不用 `PullToRefreshBox`：它的指示器是盖在内容上面的浮层；且 1.4.0 的 `distanceFraction` 是 `Animatable`，只有下拉时才在协程里 `snapTo`，
+     回推不更新，刷新开关一变又被 `animateTo` 抢着改（真机录屏逐帧核对：回推不跟着退、松手后自己上下跳）。
+     自建容器用嵌套滚动同步算间隙：列表被间隙向下推，间隙 1:1 跟手、到阈值封顶，回推 1:1 收回。
+   - 消息页三处换用：下拉刷新；首帧提示（原 4 秒文字胶囊 `PrefetchHint` 删除，改为后台回源超过 150ms 撑开顶部间隙、最短停留 400ms）；
+     分页 footer 的转圈换成 16dp 的 `WaitingGlyph`。
+   - 尺寸取自 FlClash：阈值 88dp / 保持 72dp / 指示盒 40dp / 字形 28dp；循环 1.6s 一圈；越阈值那一刻分支端点放一次环（320ms）。
+   - 钉子：`BranchGlyphPaintTest`（9 条，绘制状态纯函数）与 `BranchPullToRefreshTest`（13 条，跟手 / 松手 / 指示盒几何 / 各阶段绘制）。
+   - 真机三版录屏逐帧核对：接 `PullToRefreshBox` 的第一版覆盖列表且抽搐；自建容器的第二版间隙正确、但指示盒平移量用错高度低了 48dp、
+     盖在首行标题上；第三版用户确认「这版效果可以」。
 
 ### 2.3.2
 
@@ -5198,8 +5220,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：711 → 424）
+## 三、`versionCode` 流水（当前：712 → 424）
 
+- **712**：**下拉刷新指示器更替为分支字形** —— `:ui-kit` 新增 `loading/`（`BranchGlyph.kt` + `BranchPullToRefresh.kt`）：自建下拉刷新容器把列表推开、间隙 1:1 跟手（阈值 88dp / 保持 72dp），不再用 Material 3 `PullToRefreshBox` 的覆盖式转圈（它的 `distanceFraction` 回推不更新、松手后会被刷新开关带着跳）；消息页的下拉刷新、首帧提示（后台回源超过 150ms 撑开间隙）、分页 footer 三处换用，是首个试点。`versionName` 2.3.2 → **2.3.3**（用户裁决「这版效果可以」「应该抬到 2.3.3 了」）。见 §二 2.3.3 ①。
 - **711**：**自述文件「先看这一条」换成新文案（中英两版同步）** —— 标题从「正式版 v2.3.0 带着一大批测试性功能」改成「截至 v2.3.2，这仍是一个半成品」，正文直说整个项目仍有大量不足、整体属于「草台班子」式的半成品，细节要靠日常使用的经验反馈与各类机型的数据收集；列出四条已知的下一步计划（本地化翻译停滞、工作台侧轨玻璃化的降级方案未定、编辑器考虑自写引擎、交互与 UI 细节仍在打磨）；v2.3.0 那批功能清单与「为什么这样发」一段删掉。**只 +1**：不动 `versionName`。见 §二 2.3.2 ④。
 
 - **710**：**文件列表对齐 GitHub 网页端** —— 图标（裸图标：蓝色实心文件夹 / 灰色线性文档）、颜色（色板新增 `treeFolder` / `treeMuted` / `treeDivider`）、排版（40dp 平铺行 + 行间横线 + 左右竖线，行卡片与「新建」悬浮球的阴影都去掉）；右列从文件大小换成每个条目最后一次提交的时间（GraphQL `Commit.history(path:, first: 1)`，一个目录一次查询）；路径检索框平铺成表格首行、滚到状态栏下沿就停。**只 +1**：不动 `versionName`。见 §二 2.3.2 ③。

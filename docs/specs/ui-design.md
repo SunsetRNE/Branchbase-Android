@@ -320,10 +320,35 @@ Canvas 绘制 lambda），它们改用 `TintRole` 角色表 / 在 composable 里
 | 图标形态切换（**结构可对应**） | `AnimatedMorphIcon(pair, target, …)` | 弹簧（默认 ζ=1.00，不过冲） | 检索页：下拉箭头 ↓⇄↑、高级筛选 +/−、过滤按钮（后者按台账降级回上一行） |
 | 数量徽标 | `CountBadge(count, …)`（形状与 `99+` 规则走 `:ui-kit` 的 `RoundCountBadge` / `countBadgeLabel`） | 220ms 缩放淡入 | 底部导航未读数（含清零时的淡出） |
 | 骨架屏微光 | `shimmerAlpha()` | 700ms 呼吸 | 通知骨架、搜索骨架（此前通知页是死灰块） |
+| **加载指示（分支字形）** | `WaitingGlyph` / `BranchPullToRefresh`（`:ui-kit` `loading/`） | 下拉：间隙推开列表、点亮段跟手；加载：光点 1.6s 一圈 | 登录等待态、消息页下拉刷新 / 后台回源 / 分页 |
 | **骨架 → 内容替换**（页面级） | `PlaceholderSwap(loading, skeleton, content)` | 延迟 120ms 现身 + 骨架 120ms 退 / 内容 160ms 进 | 动态页五个分区（统计卡 / 类型分布 / 热力 / 时间线）、贡献墙 |
 | **浮层占位**（面板 / 弹窗） | `PlaceholderSwap(…, skeletonDelayMs = 0)` 或直接 `SkeletonRows(rows, rowHeight)` | **不延迟**；容器高度固定，骨架/空态/内容同尺寸 | Git 气泡面板四档、提交图 / 引用树 / 文件历史、本地仓库「＋拉取仓库」与分支选择弹窗 |
 | 列表增删 | `Modifier.animateItem()` | 默认 | 通知列表、任务列表、Issue 时间线、分支对比提交列表 |
 | 文本长度变化 | `Modifier.animateContentSize()` | 默认 | Issue 长评论展开 / 收起（不再让整条时间线弹跳） |
+
+#### 分支字形加载指示（`:ui-kit` `loading/`，2026-12-22）
+
+全 App 的加载指示只有一枚字形（应用图标里的 git-branch），三种用法共用同一份几何与同一条路径
+「基点 → 主线 → 曲线 → 分支端点」，所以页面之间不会各画各的：
+
+| 指示 | 用在哪 | 画面上在说什么 |
+|---|---|---|
+| `WaitingGlyph` | 行内等待（整页 / 分区 / 分页） | 有东西正沿着分支在走 |
+| `BranchPullToRefresh`（下拉） | 列表外层的容器 | 间隙把列表推开；分支正从基点往端点长，长到头就可以松手 |
+| `BranchPullToRefresh`（刷新 / 后台回源） | 同上，`isRefreshing` 为真 | 间隙停在 72dp，光点带拖尾循环走 |
+
+- **指示器不盖内容**：下拉时列表整体被间隙向下推，指示器贴在间隙底边（列表顶边上方 20dp）；
+  不经手势的后台回源撑开的是同一道间隙。尺寸取自 FlClash：阈值 88dp / 保持 72dp / 指示盒 40dp / 字形 28dp；
+- **下拉是手势的函数**：间隙高度 1:1 跟手指（到阈值封顶），回推 1:1 收回；点亮段终点 = 间隙 ÷ 阈值，不补间；
+- **越阈值**那一刻分支端点亮起并放一次环（320ms），松手才触发刷新；没过阈值就松手则原路收回；
+- **两处衔接做成连续的**：松手那一下路径全亮，刷新第一帧从全亮起步再退回底描边；收起时循环不中断；
+- **信息性动画**：`WaitingGlyph` 与刷新循环不随动效档位关闭（与转圈同类）；
+- 颜色取 `Primer.IconPrimary`、底描边 30% —— 等待态原本就是这套（登录引导），不新造配色。
+
+> 2026-12-22 真机验收后改过一次：最初把 `BranchRefreshIndicator` 挂在 Material 3 `PullToRefreshBox` 的
+> `indicator` 槽上，录屏逐帧核对发现两个问题 —— 指示器盖在列表首行上；回推时指示器不跟着退、
+> 松手后自己上下跳（`PullToRefreshState.distanceFraction` 是 `Animatable`，只有下拉时才异步 `snapTo`，
+> 刷新开关一变又被 `animateTo` 抢着改）。因此手势、位置与阶段改由 `BranchPullToRefresh` 自己算。
 
 #### 异步动作：「按下 → 挂起 → 结果」三个时刻（1.2.5）
 
