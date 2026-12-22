@@ -97,7 +97,13 @@ data class GlyphPaint(
  *
  * 24 单位视框里的四条路径（描边 2、圆头、不填充）：
  * 主线 `M6,3 L6,15`、分支端点圆心 (18,6) r=3、基点圆心 (6,18) r=3、
- * 曲线从 (9,18) 弧到 (18,9)（圆心 (18,18)、半径 9 的四分之一圆）。
+ * 曲线从 (9,18) 弧到 (18,9)（圆心 (9,9)、半径 9 的四分之一圆）。
+ *
+ * 曲线的圆心**必须是 (9,9)**（与应用图标 `ic_launcher_foreground.xml` 的 `M18,9 a9,9 0 0 1 -9,9`
+ * 是同一条弧）：它从基点圆的右侧水平离开、竖直向上接进分支端点圆的下方。
+ * 圆心取 (18,18) 会画成镜像的另一条（从基点圆上方离开、水平接进分支端点圆左侧）——
+ * 2026-12-22 用户真机截图指出应用内字形与应用图标「画反了」，就是这一处。
+ * 钉子：`BranchGlyphGeometryTest`。
  *
  * 「从基点长出分支」的点亮顺序：基点 → 主线（自下而上）→ 曲线 → 分支端点。
  * 几何全部是解析算出来的（不依赖 `PathMeasure`），所以同一份代码既能画静态图标，
@@ -137,12 +143,13 @@ private fun DrawScope.drawBranchGlyph(color: Color, paint: GlyphPaint) {
     // 光从基点出发时基点先亮；光走到头时分支端点才亮。
     val baseNode = if (lit && paint.litStart <= 0f) color else base
     val endNode = if (lit && paint.litEnd >= 1f) color else base
-    // 曲线的外接正方形：左上 (9,9)、边长 18（圆心 (18,18)、半径 9）。
-    val arcTopLeft = p(9f, 9f)
+    // 曲线的外接正方形：左上 (0,0)、边长 18（圆心 (9,9)、半径 9）。
+    // 起点角 90° = 6 点钟方向 (9,18)（基点圆右侧），扫角 -90° = 逆时针走到 3 点钟方向 (18,9)（分支端点圆下方）。
+    val arcTopLeft = p(0f, 0f)
     val arcSize = Size(18f * k, 18f * k)
 
     drawLine(base, p(6f, 3f), p(6f, 15f), w, StrokeCap.Round)
-    drawArc(base, 180f, 90f, false, arcTopLeft, arcSize, style = Stroke(width = w, cap = StrokeCap.Round))
+    drawArc(base, 90f, -90f, false, arcTopLeft, arcSize, style = Stroke(width = w, cap = StrokeCap.Round))
     drawCircle(endNode, 3f * k, p(18f, 6f), style = Stroke(w))
     drawCircle(baseNode, 3f * k, p(6f, 18f), style = Stroke(w))
 
@@ -157,15 +164,15 @@ private fun DrawScope.drawBranchGlyph(color: Color, paint: GlyphPaint) {
             val from = 90f * ((b0 - TRUNK_LEN) / CURVE_LEN)
             val sweep = 90f * ((d1 - b0) / CURVE_LEN)
             if (sweep > 0f) {
-                drawArc(color, 180f + from, sweep, false, arcTopLeft, arcSize, style = Stroke(width = w, cap = StrokeCap.Round))
+                drawArc(color, 90f - from, -sweep, false, arcTopLeft, arcSize, style = Stroke(width = w, cap = StrokeCap.Round))
             }
         }
         if (paint.headAlpha > 0f) {
             val head = if (d1 <= TRUNK_LEN) {
                 p(6f, 15f - d1)
             } else {
-                val th = Math.toRadians((180f + 90f * ((d1 - TRUNK_LEN) / CURVE_LEN)).toDouble())
-                p(18f + 9f * cos(th).toFloat(), 18f + 9f * sin(th).toFloat())
+                val th = Math.toRadians((90f - 90f * ((d1 - TRUNK_LEN) / CURVE_LEN)).toDouble())
+                p(9f + 9f * cos(th).toFloat(), 9f + 9f * sin(th).toFloat())
             }
             drawCircle(color.copy(alpha = color.alpha * 0.28f * paint.headAlpha), 3.2f * k, head)
             drawCircle(color.copy(alpha = color.alpha * paint.headAlpha), 1.6f * k, head)
