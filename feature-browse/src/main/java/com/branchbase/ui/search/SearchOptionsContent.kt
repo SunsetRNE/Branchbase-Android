@@ -122,7 +122,7 @@ private enum class SearchOptionsTab { TARGET, SORT, LANGUAGE, MORE }
  *
  * 现在顶部只留一枚「选项」入口卡，四维条件全在抽屉里按分段归类：
  * 改哪一维就切哪一段，改了不关抽屉（可以连着拨几项），关抽屉时一次性按新矩阵重搜。
- * 抽屉容器、分段控件与行卡都复用「仓库」Tab 的那一套（[CardDrawer] / [CardSegments]）。
+ * 抽屉容器是 [CardDrawer]；分段控件与行卡的规则照「仓库」Tab 浮窗那一套（[CardSegments]）。
  */
 @Composable
 fun SearchOptionsSheet(

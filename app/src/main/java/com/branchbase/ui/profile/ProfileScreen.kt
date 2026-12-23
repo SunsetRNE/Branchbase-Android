@@ -81,6 +81,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -102,11 +103,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.branchbase.R
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.SearchCacheDatabase
@@ -170,6 +174,8 @@ import com.branchbase.theme.Primer
 import com.branchbase.theme.ProfileColors
 import com.branchbase.uikit.theme.ProvideShimmer
 import com.branchbase.theme.TintRole
+import com.branchbase.uikit.theme.bubbleEnter
+import com.branchbase.uikit.theme.bubbleExit
 import com.branchbase.uikit.theme.cardShadow
 import com.branchbase.theme.color
 import com.branchbase.uikit.theme.iconTap
@@ -934,7 +940,7 @@ internal class RepoHeaderScope(
 )
 
 /**
- * 「仓库」Tab：**搜索是浮层卡、语言筛选收进抽屉**。
+ * 「仓库」Tab：**搜索是浮层卡、语言筛选收进浮窗**。
  *
  * 个人页的「仓库」Tab 与主界面的「仓库」Tab（[MyReposTab]）**共用这一份**：
  * 「主 Tab 显示仓库列表」开着时它由主界面渲染、个人页那枚 Tab 不出现；关掉时回到个人页。
@@ -946,6 +952,13 @@ internal class RepoHeaderScope(
  * | 36dp 灰底搜索框，里面只有一行占位文字（点了没反应） | 32dp 浮层卡 + 真输入框（名称 / 全名 / 描述，大小写不敏感） | 搜索框占着这页最显眼的位置却不能搜，是唯一「看着能用、其实不能用」的东西 |
  * | 五个语言胶囊平铺在搜索框下面，恒定占一整行 | 收进抽屉：浮层卡分段控件（全部 / 应用 / 脚本 / 底层）+ 浮层卡语言列表 | 语言只是**一个**筛选维度，不该和搜索框平级吃一整行；抽屉还能容纳更多语言 |
  * | 搜索框↔筛选条 10dp、筛选条↔列表 12dp | 8dp / 8dp | 同一屏只保留一处节奏，列表因此多出一行的高度 |
+ *
+ * ## 语言筛选从抽屉改成浮窗（2.3.3，versionCode 721）
+ *
+ * 1.4.92 起语言筛选是一块贴底抽屉（`CardDrawer`：全屏 Dialog + 遮罩 + 240ms 升降）。它盖住半屏、
+ * 还把背后的列表压暗，而它只做「换个语言」这一件事。721 起换成贴入口下沿的浮窗（`Popup`），
+ * 与 issue 页筛选、发布页数量卡同一套：入口在哪、浮窗就从哪冒出来，背后列表照常可滚。
+ * 标题「按语言筛选」随之撤掉（入口卡上写着「语言」），遮罩也没有了。
  *
  * ## 头部是浮层，不是「列表上方另起一段」（1.4.90）
  *
@@ -1014,8 +1027,6 @@ internal fun ProfileRepositories(
 ) {
     var filter by rememberSaveable(source) { mutableStateOf<String?>(null) }
     var query by rememberSaveable(source) { mutableStateOf("") }
-    // 抽屉是瞬时浮层，不进 Saveable：重建后自动弹出一个半屏面板不是「恢复」，是打扰
-    var drawerOpen by remember { mutableStateOf(false) }
 
     // 语言清单 / 条数 / 过滤结果都只在数据或条件变化时重算 —— 一次组合里三处都读它们
     val languages = remember(repos) { filterableLanguages(repos) }
@@ -1107,7 +1118,9 @@ internal fun ProfileRepositories(
             query = query,
             onQueryChange = { query = it },
             selected = filter,
-            onFilterClick = { drawerOpen = true },
+            languages = languages,
+            counts = counts,
+            onSelect = { filter = it },
         )
         // 顶栏画在搜索行**之上**：搜索卡是斜着收进去的，中途从标题卡底下穿过。
         if (header != null) {
@@ -1120,17 +1133,6 @@ internal fun ProfileRepositories(
                 )
             }
         }
-    }
-
-    if (drawerOpen) {
-        RepoFilterSheet(
-            languages = languages,
-            counts = counts,
-            selected = filter,
-            // 只落筛选；收起动画由 sheet 自己播（它播完才回调 onDismiss）
-            onSelect = { filter = it },
-            onDismiss = { drawerOpen = false },
-        )
     }
 }
 
@@ -1153,12 +1155,21 @@ private fun RepoFilterRow(
     query: String,
     onQueryChange: (String) -> Unit,
     selected: String?,
-    onFilterClick: () -> Unit,
+    languages: List<String>,
+    counts: Map<String, Int>,
+    onSelect: (String?) -> Unit,
 ) {
     Layout(
         contents = listOf(
             { RepoSearchCard(query = query, onQueryChange = onQueryChange) },
-            { RepoFilterEntry(selected = selected, onClick = onFilterClick) },
+            {
+                RepoFilterEntry(
+                    selected = selected,
+                    languages = languages,
+                    counts = counts,
+                    onSelect = onSelect,
+                )
+            },
         ),
         modifier = Modifier.fillMaxSize(),
     ) { (search, entry), constraints ->
@@ -1459,89 +1470,141 @@ private fun RepoSearchCard(
     }
 }
 
+/** 浮窗宽度：四段分段控件 + 语言行，300dp 放得下（与 issue 筛选浮窗同宽）。 */
+private val RepoFilterPanelWidth = 300.dp
+
+/** 浮层卡圆角（与 issue / 发布页浮窗同档）。 */
+private val RepoFilterPanelShape = RoundedCornerShape(16.dp)
+
+/** 浮窗外圈留给阴影的边距（浮窗窗口比内容大一圈，阴影不被裁）。 */
+private val RepoFilterShadowRoom = 8.dp
+
+/** 入口卡（32dp）与浮窗之间 4dp 的缝：浮窗顶边落在入口的下沿。 */
+private val RepoFilterAnchorGap = 4.dp
+
+/** 语言列表的限高：与抽屉时代同一条上限（面板不长得比半屏还高）。 */
+private val RepoFilterListMaxHeight = 400.dp
+
 /**
  * 筛选入口卡：图标牌 [TintRole.DONE] 紫，与「常用仓库」同色（都是「挑选 / 归纳」那一族）。
  *
  * 宽度只随「有没有筛选」变：未筛选时固定显示「语言」两个字，选了语言才换成语言名。
  * 语言名长短差得很多（`C++` / `TypeScript`），不做截断上限的话，搜索框会被这枚卡
  * 按当前语言名一挤一挤地改宽度。
+ *
+ * ## 浮窗（721）
+ *
+ * 点这枚卡，[RepoFilterPanel] 从它的下沿冒出来：`Popup` 贴入口下方、右对齐、缩放原点取右上角，
+ * 与 issue 页筛选、发布页数量卡同一套。浮窗挂在入口自己的 `Box` 里（`Popup` 以它为锚），
+ * 所以搜索行收进顶栏时浮窗跟着入口走。
  */
 @Composable
-private fun RepoFilterEntry(selected: String?, onClick: () -> Unit) {
+private fun RepoFilterEntry(
+    selected: String?,
+    languages: List<String>,
+    counts: Map<String, Int>,
+    onSelect: (String?) -> Unit,
+) {
     val press = rememberPressFeedback()
-    Row(
-        modifier = Modifier
-            .height(RepoFilterRowHeight)
-            // 缩放放在 cardSurface **之前**：缩的是整张卡（含阴影），见 [FloatingCardButton] 的注释
-            .graphicsLayer {
-                scaleX = press.scale.value
-                scaleY = press.scale.value
-            }
-            .cardSurface(shape = RepoMiniCardShape, level = CardElevation)
-            .clickable(
-                interactionSource = press.interaction,
-                indication = LocalIndication.current,
-                onClick = onClick,
+    // 显隐走 MutableTransitionState（与 issue / 发布页浮窗同一套）：收起动画播完才卸载，
+    // 卸载后不留一个透明窗口吃点击。也不落盘：进程重建后浮窗不该自己弹出来。
+    val popupState = remember { MutableTransitionState(false) }
+    val density = LocalDensity.current
+    Box {
+        Row(
+            modifier = Modifier
+                .height(RepoFilterRowHeight)
+                // 缩放放在 cardSurface **之前**：缩的是整张卡（含阴影），见 [FloatingCardButton] 的注释
+                .graphicsLayer {
+                    scaleX = press.scale.value
+                    scaleY = press.scale.value
+                }
+                .cardSurface(shape = RepoMiniCardShape, level = CardElevation)
+                .clickable(
+                    interactionSource = press.interaction,
+                    indication = LocalIndication.current,
+                    onClick = { popupState.targetState = true },
+                )
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TintChip(BranchbaseIcons.Filled.FilterList, role = TintRole.DONE, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
+            Spacer(Modifier.width(5.dp))
+            Text(
+                selected ?: stringResource(R.string.label_language),
+                fontSize = 12.sp,
+                fontWeight = if (selected == null) FontWeight.Medium else FontWeight.SemiBold,
+                color = if (selected == null) Primer.TextSecondary else Primer.Blue500,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 76.dp),
             )
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TintChip(BranchbaseIcons.Filled.FilterList, role = TintRole.DONE, size = 20.dp, corner = 6.dp, iconSize = 12.dp)
-        Spacer(Modifier.width(5.dp))
-        Text(
-            selected ?: stringResource(R.string.label_language),
-            fontSize = 12.sp,
-            fontWeight = if (selected == null) FontWeight.Medium else FontWeight.SemiBold,
-            color = if (selected == null) Primer.TextSecondary else Primer.Blue500,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 76.dp),
-        )
+        }
+        if (popupState.currentState || popupState.targetState) {
+            Popup(
+                alignment = Alignment.TopEnd,
+                // 横向 +8dp：浮窗外圈留给阴影的那一圈垫在入口与窗口之间，抵消掉之后卡面右缘正好与入口右缘对齐
+                offset = IntOffset(
+                    with(density) { RepoFilterShadowRoom.roundToPx() },
+                    with(density) { (RepoFilterRowHeight + RepoFilterAnchorGap).roundToPx() },
+                ),
+                onDismissRequest = { popupState.targetState = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                // 外层 Column：给 AnimatedVisibility 一个明确的 ColumnScope 接收者
+                Column {
+                    AnimatedVisibility(
+                        visibleState = popupState,
+                        enter = bubbleEnter(TransformOrigin(1f, 0f)),
+                        exit = bubbleExit(TransformOrigin(1f, 0f)),
+                    ) {
+                        RepoFilterPanel(
+                            languages = languages,
+                            counts = counts,
+                            selected = selected,
+                            // 先落筛选，再收起 —— 缩回去的那 180ms 里后面的列表已经是新结果
+                            onSelect = { language -> onSelect(language); popupState.targetState = false },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
 /**
- * 语言筛选抽屉：**自绘**，不再用 Material3 的 `ModalBottomSheet`（1.4.92）。
+ * 语言筛选浮窗：[RepoFilterEntry] 里那块 `Popup` 的内容（721 起；此前是贴底抽屉 `CardDrawer`）。
  *
- * ## 为什么把 M3 的 sheet 换掉
+ * ## 为什么不再是抽屉
  *
- * 1.4.89 / 1.4.90 两版都在调「收起」：先是直接 `drawerOpen = false`（当帧消失），
- * 再是 `hide()` + 等 `currentValue == Hidden` 才摘（能看到了，但**快到读不出来**）。
- * 根因在 M3 1.4 的实现：`ModalBottomSheet` 是 **Dialog**，`targetValue` 一变 Hidden 就回调
- * `onDismissRequest`，对话框的生死不归调用方管 —— 收起的时长与曲线也就调不动。
- *
- * 现在整个面板换成自绘：`Dialog(usePlatformDefaultWidth = false)` 只做**全屏容器**
- * （这样才盖得住状态栏与底栏），里面只有两样东西 —— 遮罩 + 一块 `AnimatedVisibility` 面板，
- * 升降都是 [ElementMotion.SHEET_MS]（240ms）的 tween，时长、曲线、何时摘对话框全在我们手里。
- *
- * 为什么不用 More 面板那条 ζ=0.40 的弹簧：那条回弹是「低频、锚点明确」的显式例外；
- * 这里是从底部升起的一个选择面板，回弹会读成「面板没停稳」，tween 的收尾更干净。
+ * 1.4.92 把 M3 的 `ModalBottomSheet` 换成自绘的 `CardDrawer`（全屏 Dialog + 遮罩 + 240ms 升降），
+ * 是为了把收起的时长与时机拿回来。721 起整块面板改成贴入口下沿的浮窗（与 issue 页筛选、
+ * 发布页数量卡同一套 `Popup`）：它只占自己那 300dp 宽，背后的列表照常可滚、不再被遮罩压暗，
+ * 面板也不设标题 —— 入口卡上本来就写着「语言」。
  *
  * ## 结构
  *
- * 1. 标题一行；
- * 2. **浮层卡分段控件**：`全部 / 应用 / 脚本 / 底层`，选中段是一枚**会滑动的蓝胶囊**
+ * 1. **浮层卡分段控件**：`全部 / 应用 / 脚本 / 底层`，选中段是一枚**会滑动的蓝胶囊**
  *    （`animateDpAsState` + `spring(ζ=0.72, stiffness=420)`，与仓库页「历史 / 工作流」同一套曲线）。
  *    不做成「换哪段就给哪段描边」：那样切换时两段同时变色、没有方向感，读起来是「跳了一下」；
- * 3. **不限语言**一行常驻在分段控件下面：它是「取消筛选」的出口。放进「全部」段里的话，
+ * 2. **不限语言**一行常驻在分段控件下面：它是「取消筛选」的出口。放进「全部」段里的话，
  *    选了 Kotlin 之后出口就藏起来了 —— 用户得先学会这套分类，才找得到「不用分类」；
- * 4. 该大类下的语言，**每行一张浮层卡**：圆角 10dp / 阴影 2dp，比页面卡降两档 ——
- *    抽屉里行距只有 3dp，用 12dp + 4dp 会让相邻阴影糊成一片，反而看不出「一行一行」；
- * 5. 行尾数字是该语言的仓库条数。0 条也列：它说明「这一类下面没有仓库」，比隐藏起来更有信息。
+ * 3. 该大类下的语言，**每行一张浮层卡**：圆角 10dp / 阴影 2dp，比页面卡降两档 ——
+ *    面板里行距只有 3dp，用 12dp + 4dp 会让相邻阴影糊成一片，反而看不出「一行一行」；
+ * 4. 行尾数字是该语言的仓库条数。0 条也列：它说明「这一类下面没有仓库」，比隐藏起来更有信息。
  *
  * ## 怎么收
  *
- * 三条路径（选语言 / 点遮罩 / 返回键）都只做一件事：把过渡态的目标设为 `false`。
- * `Dialog` 一直挂到 `state.isIdle`（退场真的播完）才由上层摘掉 —— 选语言时**先落筛选**再收，
- * 滑下去的 240ms 里后面的列表已经是新结果，收完不会再跳一下。
+ * 三条路径（选语言 / 点浮窗外 / 返回键）都只做一件事：把过渡态的目标设为 `false`。
+ * `Popup` 一直挂到退场播完才由入口摘掉 —— 选语言时**先落筛选**再收，
+ * 缩回去的那 180ms 里后面的列表已经是新结果，收完不会再跳一下。
  */
 @Composable
-private fun RepoFilterSheet(
+private fun RepoFilterPanel(
     languages: List<String>,
     counts: Map<String, Int>,
     selected: String?,
     onSelect: (String?) -> Unit,
-    onDismiss: () -> Unit,
 ) {
     // 「全部」永远是第 0 段：它的内容 = 所有语言（含未归类的）
     val segments: List<RepoLangClass?> = remember(languages) {
@@ -1555,49 +1618,53 @@ private fun RepoFilterSheet(
         )
     }
 
-    CardDrawer(
-        title = stringResource(R.string.title_repo_lang_filter),
-        onDismiss = onDismiss,
-    ) { close ->
-        // 行：先落筛选，再收起 —— 滑下去的 240ms 里后面的列表已经是新结果
-        val pick: (String?) -> Unit = { language ->
-            onSelect(language)
-            close()
-        }
-        RepoLangSegments(segments = segments, segment = segment, onSelect = { segment = it })
-        Spacer(Modifier.height(8.dp))
-        // 兜底滚动：语言全集最多可能到十几行，面板不能长到顶掉标题与分段控件
-        Box(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
-            Column(Modifier.fillMaxWidth()) {
-                RepoLangRow(
-                    label = stringResource(R.string.label_all_languages),
-                    icon = BranchbaseIcons.Filled.Clear,
-                    role = TintRole.NEUTRAL,
-                    count = null,
-                    selected = selected == null,
-                    onClick = { pick(null) },
-                )
-                AnimatedContent(
-                    targetState = segment,
-                    // 分段之间是「同一张清单换了内容」，不是翻页：只做淡入 + 极短的纵向位移，
-                    // 与滑动的胶囊一起读成「换了一格」，而不是「列表被整块替换」
-                    transitionSpec = {
-                        (fadeIn(tween(160)) + slideInVertically { it / 10 }) togetherWith fadeOut(tween(120))
-                    },
-                    label = "repo-lang-rows",
-                ) { cls ->
+    Column(Modifier.padding(RepoFilterShadowRoom).width(RepoFilterPanelWidth)) {
+        Column(
+            Modifier
+                .cardShadow(CardShadowLevel.Float, RepoFilterPanelShape)
+                .background(Primer.BackgroundPrimary, RepoFilterPanelShape)
+                .border(1.dp, Primer.Border, RepoFilterPanelShape)
+                .padding(8.dp),
+        ) {
+            RepoLangSegments(segments = segments, segment = segment, onSelect = { segment = it })
+            Spacer(Modifier.height(8.dp))
+            // 限高滚动：语言全集最多可能到十几行，面板不能长到顶出屏幕下沿。上限取 400dp 与
+            // 「窗口可见高度的一半」里的小者 —— 浮窗是独立窗口，分屏 / 横屏时窗口变矮，按窗口算才不会被裁掉。
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val listMax = minOf(RepoFilterListMaxHeight, maxHeight * 0.5f)
+                Box(Modifier.heightIn(max = listMax).verticalScroll(rememberScrollState())) {
                     Column(Modifier.fillMaxWidth()) {
-                        val rows = if (cls == null) languages else languages.filter { it in cls.languages }
-                        rows.forEach { language ->
-                            val rowClass = langClassOf(language)
-                            RepoLangRow(
-                                label = language,
-                                icon = rowClass?.icon ?: BranchbaseIcons.Filled.Circle,
-                                role = rowClass?.role ?: TintRole.NEUTRAL,
-                                count = counts[language] ?: 0,
-                                selected = language == selected,
-                                onClick = { pick(language) },
-                            )
+                        RepoLangRow(
+                            label = stringResource(R.string.label_all_languages),
+                            icon = BranchbaseIcons.Filled.Clear,
+                            role = TintRole.NEUTRAL,
+                            count = null,
+                            selected = selected == null,
+                            onClick = { onSelect(null) },
+                        )
+                        AnimatedContent(
+                            targetState = segment,
+                            // 分段之间是「同一张清单换了内容」，不是翻页：只做淡入 + 极短的纵向位移，
+                            // 与滑动的胶囊一起读成「换了一格」，而不是「列表被整块替换」
+                            transitionSpec = {
+                                (fadeIn(tween(160)) + slideInVertically { it / 10 }) togetherWith fadeOut(tween(120))
+                            },
+                            label = "repo-lang-rows",
+                        ) { cls ->
+                            Column(Modifier.fillMaxWidth()) {
+                                val rows = if (cls == null) languages else languages.filter { it in cls.languages }
+                                rows.forEach { language ->
+                                    val rowClass = langClassOf(language)
+                                    RepoLangRow(
+                                        label = language,
+                                        icon = rowClass?.icon ?: BranchbaseIcons.Filled.Circle,
+                                        role = rowClass?.role ?: TintRole.NEUTRAL,
+                                        count = counts[language] ?: 0,
+                                        selected = language == selected,
+                                        onClick = { onSelect(language) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1612,7 +1679,7 @@ private fun RepoFilterSheet(
  * 选中块用 `animateDpAsState` + `spring(ζ=0.72, stiffness=420)` 位移；文字色同步 180ms
  * （[ElementMotion.COLOR_MS]）—— 否则胶囊到了、字还是旧颜色，切换读起来是「两件事在动」。
  *
- * 段数不是写死的 2：抽屉里是「全部 + 有语言落进去的大类」，数据里没有脚本类仓库时就不出现
+ * 段数不是写死的 2：仓库页浮窗里是「全部 + 有语言落进去的大类」，数据里没有脚本类仓库时就不出现
  * 「脚本」这一段（给一个点了必然空的分段，比少一段更糟）。
  */
 @Composable
@@ -1629,7 +1696,7 @@ private fun RepoLangSegments(
 }
 
 /**
- * 抽屉里的一行语言：图标牌 + 语言名 + 条数 + 选中勾，整行是一张浮层卡。
+ * 浮窗里的一行语言：图标牌 + 语言名 + 条数 + 选中勾，整行是一张浮层卡。
  *
  * 颜色只从 [RepoLangClass] 取，调用处不传色值 —— 语义色板的唯一真源在 `TintRole`；
  * 未归类的语言走 [TintRole.NEUTRAL]（它没有「哪一类」可说，硬染色反而是假信息）。

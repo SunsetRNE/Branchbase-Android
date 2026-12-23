@@ -55,7 +55,7 @@ private data class RepoSourceState(
  * 主界面的「仓库」Tab：**当前登录账号的仓库列表**（`/user/repos`）与**星标**（`/user/starred`），
  * 由标题卡旁的来源切换槽在两者之间切换。
  *
- * 列表本体（搜索浮层卡 + 语言筛选抽屉 + 仓库卡）与个人页的「仓库」Tab 是**同一份**
+ * 列表本体（搜索浮层卡 + 语言筛选浮窗 + 仓库卡）与个人页的「仓库」Tab 是**同一份**
  * [ProfileRepositories] —— 「主 Tab 显示仓库列表」开着时列表住在这里、个人页那枚 Tab 不出现；
  * 关掉时这一格不渲染，列表回到个人页。同一能力只在一处（`docs/specs/modules-design.md` §0.1）。
  *

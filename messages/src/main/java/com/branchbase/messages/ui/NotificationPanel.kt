@@ -82,7 +82,7 @@ import com.branchbase.uikit.theme.CardShadowLevel
  * | 旧 | 新 | 复用的既有组件 |
  * |---|---|---|
  * | 悬浮球（Tune ✕ 两态） | **标题行右侧三枚纯图标按钮**（筛选 / 刷新 / 已读；点击做动作、长按出提示气泡） | `TintChip` + `HintTooltip` + `RoundCountBadge`（= 仓库页「星标 / 复刻 / 关注」三连的图标牌那一半） |
- * | 锚定弹窗（`NotifScrim` + `NotifPanelAnimated` + 圆角卡片 + 箭头） | **贴底抽屉** | `CardDrawer`（个人页语言筛选、搜索页选项同一份） |
+ * | 锚定弹窗（`NotifScrim` + `NotifPanelAnimated` + 圆角卡片 + 箭头） | **贴底抽屉** | `CardDrawer`（搜索页选项、账号、分支选择同一份） |
  * | 面板里的胶囊芯片 `PanelChip` | **方块标签** | 仓库选择抽屉的筛选标签（6dp 圆角 / 10sp / 12% 底） |
  *
  * 抽屉后来又换过一版（2026-12-11，用户拍板）：四段（分类 / 类型 / 视图模式 / 更多）的**分段控件删掉**，

@@ -154,7 +154,7 @@ object ElementMotion {
     const val PANEL_EXIT_MS = 160
 
     /**
-     * **自绘**底部抽屉的升降时长（仓库页的语言筛选抽屉，见 `RepoFilterSheet`）。
+     * **自绘**底部抽屉（`CardDrawer`）的升降时长。
      *
      * 比 [REVEAL_MS] 略长：抽屉的行程是**一整块面板的高度**（常常 300dp 以上），
      * 220ms 读完还剩位移没落定，观感是「面板被拽下去」；240ms 才有「滑下去」的过程感。
