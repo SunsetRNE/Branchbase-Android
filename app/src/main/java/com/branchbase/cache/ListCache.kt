@@ -29,6 +29,8 @@ object ListCache {
     const val PAGE_COMMITS = "commits"
     const val PAGE_WORKFLOWS = "workflows"
     const val PAGE_RELEASES = "releases"
+    /** 仓库标签（发布页数量卡浮窗里的「标签」视图）。 */
+    const val PAGE_TAGS = "tags"
 
     /**
      * 缓存键：`repo-list:{page}:{owner}/{repo}[:params]`

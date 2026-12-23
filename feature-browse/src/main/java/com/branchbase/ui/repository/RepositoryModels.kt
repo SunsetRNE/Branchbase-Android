@@ -233,6 +233,16 @@ data class CommitItem(
     val date: String,
 )
 
+/**
+ * 仓库标签（`GET /repos/{o}/{r}/tags`）：名字 + 它指向的那次提交。
+ *
+ * 标签可以没有对应的发布（打了 tag 没发版），所以它不是 [ReleaseItem] 的子集，是另一份数据。
+ */
+data class TagItem(
+    val name: String,
+    val sha: String,
+)
+
 /** 发布附件（可下载）。 */
 data class ReleaseAsset(
     val id: Long,
@@ -396,6 +406,17 @@ fun parseReleases(json: String): List<ReleaseItem> = runCatching {
             author = o.optJSONObject("author")?.optNonNullString("login").orEmpty(),
             assets = assets,
         )
+    }
+}.getOrDefault(emptyList())
+
+/** 解析 `GET /repos/{o}/{r}/tags` 数组；名字或提交号缺失的条目丢掉（宁可少一行，也不要一行空白）。 */
+fun parseTags(json: String): List<TagItem> = runCatching {
+    val arr = JSONArray(json)
+    (0 until arr.length()).mapNotNull { i ->
+        val o = arr.getJSONObject(i)
+        val name = o.optNonNullString("name")
+        val sha = o.optJSONObject("commit")?.optNonNullString("sha").orEmpty()
+        if (name.isBlank() || sha.isBlank()) null else TagItem(name, sha)
     }
 }.getOrDefault(emptyList())
 

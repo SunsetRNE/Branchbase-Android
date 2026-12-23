@@ -1589,3 +1589,7 @@ CI / 构建	CI / builds	notif_focus_ci
 最新	Newest	issue_filter_order_newest
 最旧	Oldest	issue_filter_order_oldest
 当前筛选下没有议题	No issues match the current filter	state_no_issues_in_filter
+发行版	Releases	release_filter_releases
+预发行版	Pre-releases	release_filter_prereleases
+当前筛选下没有发布	No releases match the current filter	state_no_releases_in_filter
+暂无标签	No tags yet	state_no_tags

@@ -1471,6 +1471,10 @@
     <string name="issue_filter_sort_comments">Всего комментариев</string>
     <string name="issue_filter_order_newest">Сначала новые</string>
     <string name="issue_filter_order_oldest">Сначала старые</string>
+    <string name="release_filter_releases">Релизы</string>
+    <string name="release_filter_prereleases">Предрелизы</string>
+    <string name="state_no_releases_in_filter">Нет релизов по текущему фильтру</string>
+    <string name="state_no_tags">Пока нет тегов</string>
     <string name="state_no_issues_in_filter">Нет обсуждений по текущему фильтру</string>
     <string name="state_no_commits">Пока нет коммитов</string>
     <string name="action_open_with_token_short">Открыть с токеном доступа</string>

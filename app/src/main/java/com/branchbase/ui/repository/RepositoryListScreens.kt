@@ -72,10 +72,13 @@ import com.branchbase.ui.profile.CommitModeStore
 import com.branchbase.ui.profile.commitMode
 import com.branchbase.theme.Primer
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -1187,7 +1190,11 @@ fun ReleaseListContent(
     owner: String,
     repo: String,
     refreshTick: Int = 0,
+    /** 顶栏数量卡浮窗选中的视图（2026-12-23 用户裁决：全部 / 发行版 / 预发行版 / 标签）。 */
+    view: ReleaseView = ReleaseView.ALL,
     onOpenDetail: (ReleaseItem) -> Unit = {},
+    /** 标签行没有对应发布时，点它打开标签指向的那次提交。 */
+    onOpenCommit: (String) -> Unit = {},
     /**
      * 写权限上报（2026-12-23 用户裁决：「新建发布」的加号挪进顶栏）。
      *
@@ -1224,8 +1231,10 @@ fun ReleaseListContent(
 
     // 写权限报给顶栏那一层（「新建发布」入口画在那里）：判定结果一变就上报
     LaunchedEffect(canPush) { onCanPush(canPush) }
-    // 已加载的条数报给顶栏那一层（数量卡画在那里）：翻页、刷新后跟着变
-    LaunchedEffect(items.size) { onCount(items.size) }
+    // 浮窗选中的口径：全部 / 发行版 / 预发行版 在**已加载**的发布里筛（不重新取数），标签走另一份数据
+    val shown = remember(items, view) { items.filter { it.matches(view) } }
+    // 数量卡上显示的是**当前视图**的条数（标签视图由标签列表自己报）：翻页、刷新、切视图后跟着变
+    LaunchedEffect(view, shown.size) { if (view != ReleaseView.TAGS) onCount(shown.size) }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
@@ -1350,15 +1359,28 @@ fun ReleaseListContent(
     }
 
     when {
+        // 「标签」画的是标签列表（另一份数据）。发布列表照旧在后台取 —— 标签行靠它认「这个标签有没有对应发布」
+        view == ReleaseView.TAGS -> TagListContent(
+            sessionJson = sessionJson,
+            owner = owner,
+            repo = repo,
+            refreshTick = refreshTick,
+            releases = items,
+            onOpenRelease = onOpenDetail,
+            onOpenCommit = onOpenCommit,
+            onCount = onCount,
+            contentPadding = contentPadding,
+        )
         loading -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListLoading() }
         error != null -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListError(error!!) { retryTick++ } }
         else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
             // 标题行（「发布 · N」+ 加号）整个撤掉：数量与「新建发布」都挪进了顶栏（2026-12-23 用户裁决），
             // 第一张卡直接落在顶栏下面。
-            if (items.isEmpty()) {
+            if (shown.isEmpty()) {
                 item {
                     Text(
-                        stringResource(R.string.state_no_releases),
+                        // 筛空了要说清是「筛选下没有」，不是仓库里一条都没有
+                        stringResource(if (items.isEmpty()) R.string.state_no_releases else R.string.state_no_releases_in_filter),
                         fontSize = 13.sp,
                         color = Primer.TextTertiary,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 56.dp),
@@ -1366,13 +1388,13 @@ fun ReleaseListContent(
                 }
             } else {
                 // release id 全局唯一；id 缺失（0）时退回 tag（仓库内唯一）兜底，避免重复 key
-                items(items, key = { if (it.id != 0L) it.id else it.tag }) { item ->
+                items(shown, key = { if (it.id != 0L) it.id else it.tag }) { item ->
                     ReleaseRow(item, isLatest = item.id != 0L && item.id == latestId) { onOpenDetail(item) }
                 }
             }
             item(key = "paging-footer") {
                 ListPagingFooter(
-                    shown = items.size,
+                    shown = shown.size,
                     hasMore = hasMore,
                     loadingMore = loadingMore,
                     error = pagingError,
@@ -1381,6 +1403,164 @@ fun ReleaseListContent(
             }
         }
     }
+}
+
+/**
+ * 标签列表（顶栏数量卡浮窗里的「标签」视图）。
+ *
+ * 取数 `GET /repos/{o}/{r}/tags`，缓存与分页与发布列表同一套。
+ *
+ * 日期有两个来源：有对应发布的用发布的时间（从已加载的发布列表里查，零请求）；
+ * 没有对应发布的现取那次提交的时间（`GET /repos/{o}/{r}/commits/{sha}`，只对滚进屏幕的行取）。
+ */
+@Composable
+private fun TagListContent(
+    sessionJson: String,
+    owner: String,
+    repo: String,
+    refreshTick: Int,
+    releases: List<ReleaseItem>,
+    onOpenRelease: (ReleaseItem) -> Unit,
+    onOpenCommit: (String) -> Unit,
+    onCount: (Int) -> Unit,
+    contentPadding: PaddingValues,
+) {
+    val (host, token, _) = sessionInfo(sessionJson)
+    val context = LocalContext.current
+    val cacheKey = ListCache.key(owner, repo, ListCache.PAGE_TAGS)
+    var tags by remember(cacheKey) { mutableStateOf<List<TagItem>>(emptyList()) }
+    var loading by remember(cacheKey) { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var retryTick by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    var page by remember(cacheKey) { mutableStateOf(1) }
+    var hasMore by remember(cacheKey) { mutableStateOf(false) }
+    var loadingMore by remember(cacheKey) { mutableStateOf(false) }
+    var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
+    val forceGate = remember { ListForceGate(refreshTick, retryTick) }
+
+    PageResumeEffect(owner, repo, refreshTick, retryTick, cacheKey) {
+        val force = forceGate.consume(refreshTick, retryTick)
+        if (tags.isEmpty()) loading = true
+        error = null
+        // 只有「本次确实直出了缓存」才在回源失败时静默保留旧内容；否则照常报错
+        var shownStale = false
+        val manager = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
+
+        // ① 先直出缓存（含过期数据）
+        val cached = if (!force) ListCache.readCached(manager, cacheKey) else null
+        if (cached != null) {
+            val parsed = parseTags(cached.data)
+            if (parsed.isNotEmpty() || cached.fresh) {
+                tags = parsed
+                shownStale = !cached.fresh
+                loading = false
+                page = 1
+                pagingError = null
+                hasMore = pageMayHaveNext(pageItemCount(cached.data))
+            }
+            // TTL 内：直出后不再回源（419）
+            if (cached.fresh) return@PageResumeEffect
+        }
+
+        // ② 回源刷新
+        val json = RustBridge.getJson(host, token, "/repos/$owner/$repo/tags")
+        if (json == null || json.startsWith("ERROR:")) {
+            if (!shownStale) error = loadFailure(context, context.getString(R.string.label_tag), json?.removePrefix("ERROR:"), owner, repo)
+        } else {
+            tags = parseTags(json)
+            page = 1
+            pagingError = null
+            hasMore = pageMayHaveNext(pageItemCount(json))
+            ListCache.write(manager, cacheKey, json)
+        }
+        loading = false
+    }
+
+    fun loadMore() {
+        if (loadingMore || loading || !hasMore) return
+        val next = page + 1
+        loadingMore = true
+        pagingError = null
+        scope.launch {
+            val json = RustBridge.getJson(
+                host,
+                token,
+                pagedPath("/repos/$owner/$repo/tags", next),
+            )
+            loadingMore = false
+            if (json == null || json.startsWith("ERROR:")) {
+                pagingError = engineErrorText(context, json?.removePrefix("ERROR:"))
+                    ?: context.getString(R.string.error_load_failed)
+                return@launch
+            }
+            tags = appendUnique(tags, parseTags(json)) { it.name }
+            page = next
+            hasMore = pageMayHaveNext(pageItemCount(json))
+        }
+    }
+
+    // 数量卡在这一档显示标签的条数。加载中先不报 —— 否则数字会先跳成 0 再跳回来
+    LaunchedEffect(tags.size, loading) { if (!loading) onCount(tags.size) }
+
+    val releaseByTag = remember(releases) { releases.associateBy { it.tag } }
+
+    when {
+        loading -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListLoading() }
+        error != null -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListError(error!!) { retryTick++ } }
+        tags.isEmpty() && !hasMore -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListEmpty(stringResource(R.string.state_no_tags)) }
+        else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+            // 标签名在仓库内唯一
+            items(tags, key = { it.name }) { tag ->
+                val release = releaseByTag[tag.name]
+                // 没有对应发布的标签：日期现取那次提交的时间（只对滚进屏幕的行取，滚回来走进程内缓存）
+                val commitDate = if (release == null) rememberCommitDate(host, token, owner, repo, tag.sha) else null
+                val dateIso = release?.createdAt ?: commitDate
+                TagRow(tag, date = if (dateIso.isNullOrBlank()) null else relativeTimeText(dateIso)) {
+                    // 有对应发布就看发布；没有就看这个标签指向的那次提交
+                    if (release != null) onOpenRelease(release) else onOpenCommit(tag.sha)
+                }
+            }
+            item(key = "paging-footer") {
+                ListPagingFooter(
+                    shown = tags.size,
+                    hasMore = hasMore,
+                    loadingMore = loadingMore,
+                    error = pagingError,
+                    onLoadMore = { loadMore() },
+                )
+            }
+        }
+    }
+}
+
+/** 标签没有对应发布时的日期：按 sha 记在进程里（滚回来、切视图再回来都不用再取）。 */
+private val commitDateCache = ConcurrentHashMap<String, String>()
+
+/** 现取提交时间的并发上限：只有滚进屏幕的行会取，四条并发足够，不把连接数打满。 */
+private val commitDateGate = Semaphore(4)
+
+private suspend fun commitDateIso(host: String, token: String, owner: String, repo: String, sha: String): String? {
+    val key = "$owner/$repo@$sha"
+    commitDateCache[key]?.let { return it }
+    return commitDateGate.withPermit {
+        commitDateCache[key] ?: run {
+            val json = runCatching { RustBridge.getJson(host, token, "/repos/$owner/$repo/commits/$sha") }.getOrNull()
+            val date = json?.takeIf { !it.startsWith("ERROR:") }
+                ?.let { parseCommits("[$it]").firstOrNull()?.date }
+                ?.takeIf { it.isNotBlank() }
+            if (date != null) commitDateCache[key] = date
+            date
+        }
+    }
+}
+
+@Composable
+private fun rememberCommitDate(host: String, token: String, owner: String, repo: String, sha: String): String? {
+    val state = produceState<String?>(initialValue = commitDateCache["$owner/$repo@$sha"], sha) {
+        if (value == null) value = commitDateIso(host, token, owner, repo, sha)
+    }
+    return state.value
 }
 
 // ── 星标/复刻/关注列表（全屏） ──

@@ -562,9 +562,13 @@ private fun FilterBackRow(title: String, onBack: () -> Unit) {
     )
 }
 
-/** 选项行左边的图标牌：选中主色、未选中性（与搜索页抽屉同一套口径）。 */
+/**
+ * 选项行左边的图标牌：选中主色、未选中性（与搜索页抽屉同一套口径）。
+ *
+ * `internal`（720）：发布页数量卡浮窗的四行选项也用这一枚，不再另抄一份。
+ */
 @Composable
-private fun FilterIconChip(icon: ImageVector, selected: Boolean) {
+internal fun FilterIconChip(icon: ImageVector, selected: Boolean) {
     TintChip(
         icon,
         if (selected) TintRole.ACCENT else TintRole.NEUTRAL_SUBTLE,

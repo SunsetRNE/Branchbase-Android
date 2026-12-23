@@ -836,7 +836,12 @@ fun ReleaseChip(text: String, fg: Color, bg: Color) {
  * 两处必须长得一样，否则用户在列表认出的「那个 v1.2.0」到详情页就对不上了。
  */
 @Composable
-fun ReleaseTagChip(tag: String) {
+fun ReleaseTagChip(
+    tag: String,
+    modifier: Modifier = Modifier,
+    /** 放不下时怎么办：发布行保持裁切（与详情页逐像素相同），标签行传 [TextOverflow.Ellipsis]。 */
+    overflow: TextOverflow = TextOverflow.Clip,
+) {
     Text(
         tag,
         fontSize = 11.5.sp,
@@ -844,9 +849,54 @@ fun ReleaseTagChip(tag: String) {
         fontWeight = FontWeight.SemiBold,
         color = Primer.Blue500,
         maxLines = 1,
-        modifier = Modifier.clip(RoundedCornerShape(6.dp))
+        overflow = overflow,
+        modifier = modifier.clip(RoundedCornerShape(6.dp))
             .background(Primer.Gray150).padding(horizontal = 7.dp, vertical = 2.dp),
     )
+}
+
+/**
+ * 标签行（数量卡浮窗里的「标签」视图）：标签名 + 提交 + 日期。
+ *
+ * 版式对着网页端的 Tags 页取三样：标签名（等宽胶囊，与发布行同一个 [ReleaseTagChip]）、
+ * 短提交号、日期。网页端还有 zip / tar.gz 下载与提交说明展开，这里不做。
+ *
+ * @param date 已经成文的日期（相对时间）；还没取到就传 null —— 这一行先只显示提交号。
+ */
+@Composable
+fun TagRow(tag: TagItem, date: String?, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 3.dp)
+            .cardSurface()
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TintChip(BranchbaseIcons.Filled.Tag, TintRole.NEUTRAL)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // 标签名是这一行的主角：放不下收省略号，不裁掉一半
+                ReleaseTagChip(tag.name, Modifier.weight(1f, fill = false), TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                buildString {
+                    append(tag.sha.take(7))
+                    if (!date.isNullOrBlank()) append(" · ").append(date)
+                },
+                fontSize = 11.5.sp,
+                fontFamily = FontFamily.Monospace,
+                color = Primer.TextTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text("›", fontSize = 15.sp, color = Primer.TextTertiary)
+    }
 }
 
 // ── 星标/复刻/关注列表（全屏） ──

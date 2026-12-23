@@ -1441,6 +1441,10 @@
     <string name="issue_filter_sort_comments">評論數</string>
     <string name="issue_filter_order_newest">最新</string>
     <string name="issue_filter_order_oldest">最舊</string>
+    <string name="release_filter_releases">發行版</string>
+    <string name="release_filter_prereleases">預發行版</string>
+    <string name="state_no_releases_in_filter">目前篩選下沒有發布</string>
+    <string name="state_no_tags">暫無標籤</string>
     <string name="state_no_issues_in_filter">目前篩選下沒有議題</string>
     <string name="state_no_commits">暫無提交</string>
     <string name="action_open_with_token_short">用存取令牌開啟</string>

@@ -1461,6 +1461,10 @@
     <string name="issue_filter_sort_comments">Nombre total de commentaires</string>
     <string name="issue_filter_order_newest">Plus récentes</string>
     <string name="issue_filter_order_oldest">Plus anciennes</string>
+    <string name="release_filter_releases">Versions</string>
+    <string name="release_filter_prereleases">Préversions</string>
+    <string name="state_no_releases_in_filter">Aucune version ne correspond au filtre actuel</string>
+    <string name="state_no_tags">Aucune étiquette</string>
     <string name="state_no_issues_in_filter">Aucune issue ne correspond au filtre actuel</string>
     <string name="state_no_commits">Aucun commit</string>
     <string name="action_open_with_token_short">Ouvrir avec un jeton d\'accès</string>

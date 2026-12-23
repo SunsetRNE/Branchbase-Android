@@ -72,6 +72,7 @@ class ListRowsShellWiringTest {
             "fun FileTreeRow(",
             "fun IssueRow(", "fun PullRow(", "fun CommitRow(", "fun WorkflowRow(",
             "fun NewReleaseButton(", "fun ReleaseRow(", "fun ReleaseChip(", "fun ReleaseTagChip(",
+            "fun TagRow(",
             "fun UserRow(", "fun ForkRow(",
         ).forEach { assertTrue("模块里缺这个行卡：$it", rows.contains(it)) }
         // 相对时间的真源在模块（壳里的同名薄封装只做键 → 壳资源的映射）
@@ -95,6 +96,7 @@ class ListRowsShellWiringTest {
             "CommitRow(it) { onItemClick(it) }",
             "WorkflowRow(it, onClick = { onItemClick(it) }, onLongClick = { onLongPress(it) })",
             "ReleaseRow(item, isLatest = item.id != 0L && item.id == latestId) { onOpenDetail(item) }",
+            "TagRow(tag, date = ",
             // 星标 / 复刻 / 关注
             "items(forks) { ForkRow(it) }",
             "items(users) { UserRow(it) }",
@@ -152,6 +154,7 @@ class ListRowsShellWiringTest {
             "fun FileTreeRow(",
             "fun IssueRow(", "fun PullRow(", "fun CommitRow(", "fun WorkflowRow(",
             "fun NewReleaseButton(", "fun ReleaseRow(", "fun ReleaseChip(", "fun ReleaseTagChip(",
+            "fun TagRow(",
             "fun UserRow(", "fun ForkRow(",
             "fun relativeTimeOf(", "fun relativeTimeText(",
         )

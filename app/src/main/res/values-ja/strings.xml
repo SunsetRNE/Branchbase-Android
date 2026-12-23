@@ -1441,6 +1441,10 @@
     <string name="issue_filter_sort_comments">コメント数</string>
     <string name="issue_filter_order_newest">新しい順</string>
     <string name="issue_filter_order_oldest">古い順</string>
+    <string name="release_filter_releases">リリース</string>
+    <string name="release_filter_prereleases">プレリリース</string>
+    <string name="state_no_releases_in_filter">現在の絞り込み条件に一致するリリースはありません</string>
+    <string name="state_no_tags">タグはまだありません</string>
     <string name="state_no_issues_in_filter">現在の絞り込み条件に一致する Issue はありません</string>
     <string name="state_no_commits">コミットはまだありません</string>
     <string name="action_open_with_token_short">アクセス Token で開く</string>

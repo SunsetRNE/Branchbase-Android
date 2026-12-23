@@ -1441,6 +1441,10 @@
     <string name="issue_filter_sort_comments">댓글 수</string>
     <string name="issue_filter_order_newest">최신순</string>
     <string name="issue_filter_order_oldest">오래된 순</string>
+    <string name="release_filter_releases">릴리스</string>
+    <string name="release_filter_prereleases">사전 릴리스</string>
+    <string name="state_no_releases_in_filter">현재 필터와 일치하는 릴리스가 없습니다</string>
+    <string name="state_no_tags">태그가 없습니다</string>
     <string name="state_no_issues_in_filter">현재 필터와 일치하는 이슈가 없습니다</string>
     <string name="state_no_commits">커밋이 없습니다</string>
     <string name="action_open_with_token_short">액세스 토큰으로 열기</string>

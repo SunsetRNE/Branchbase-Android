@@ -1491,6 +1491,10 @@
     <string name="issue_filter_sort_comments">إجمالي التعليقات</string>
     <string name="issue_filter_order_newest">الأحدث</string>
     <string name="issue_filter_order_oldest">الأقدم</string>
+    <string name="release_filter_releases">الإصدارات</string>
+    <string name="release_filter_prereleases">إصدارات أولية</string>
+    <string name="state_no_releases_in_filter">لا توجد إصدارات تطابق التصفية الحالية</string>
+    <string name="state_no_tags">لا توجد وسوم بعد</string>
     <string name="state_no_issues_in_filter">لا توجد مشكلات تطابق التصفية الحالية</string>
     <string name="state_no_commits">لا توجد إيداعات بعد</string>
     <string name="action_open_with_token_short">الفتح برمز وصول</string>

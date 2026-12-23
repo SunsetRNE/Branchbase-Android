@@ -1441,6 +1441,10 @@
     <string name="issue_filter_sort_comments">Total komentar</string>
     <string name="issue_filter_order_newest">Terbaru</string>
     <string name="issue_filter_order_oldest">Terlama</string>
+    <string name="release_filter_releases">Rilis</string>
+    <string name="release_filter_prereleases">Pra-rilis</string>
+    <string name="state_no_releases_in_filter">Tidak ada rilis yang cocok dengan filter saat ini</string>
+    <string name="state_no_tags">Belum ada tag</string>
     <string name="state_no_issues_in_filter">Tidak ada issue yang cocok dengan filter saat ini</string>
     <string name="state_no_commits">Belum ada commit</string>
     <string name="action_open_with_token_short">Buka dengan token akses</string>

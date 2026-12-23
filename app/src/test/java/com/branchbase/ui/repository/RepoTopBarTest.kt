@@ -54,10 +54,10 @@ class RepoTopBarTest {
             repo.contains("if (page == RepoPage.Issues) {") && repo.contains("IssueFilterButton("),
         )
         // 同日裁决：发布页「新建发布」的加号从列表标题行挪进顶栏，独立成一枚方块卡（有写权限才出现）；
-        // 「发布数量」也挪进顶栏右端做成方块卡
+        // 「发布数量」也挪进顶栏右端做成方块卡，点开是筛选浮窗（全部 / 发行版 / 预发行版 / 标签）
         assertTrue(
             "「新建发布」入口与数量卡只在发布页出现",
-            repo.contains("if (page == RepoPage.Releases) {") && repo.contains("NewReleaseButton(") && repo.contains("ReleaseCountCard("),
+            repo.contains("if (page == RepoPage.Releases) {") && repo.contains("NewReleaseButton(") && repo.contains("ReleaseFilterButton("),
         )
         assertTrue("「新建发布」要有写权限才出现", repo.contains("if (releaseCanPush) {"))
         assertFalse("顶栏里不再有代码页的「新建」", body.contains("CodeCreate"))

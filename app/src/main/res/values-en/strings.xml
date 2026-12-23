@@ -1486,6 +1486,10 @@
     <string name="issue_filter_sort_comments">Total comments</string>
     <string name="issue_filter_order_newest">Newest</string>
     <string name="issue_filter_order_oldest">Oldest</string>
+    <string name="release_filter_releases">Releases</string>
+    <string name="release_filter_prereleases">Pre-releases</string>
+    <string name="state_no_releases_in_filter">No releases match the current filter</string>
+    <string name="state_no_tags">No tags yet</string>
     <string name="state_no_issues_in_filter">No issues match the current filter</string>
     <string name="state_no_commits">No commits yet</string>
     <string name="action_open_with_token_short">Open with an access token</string>
