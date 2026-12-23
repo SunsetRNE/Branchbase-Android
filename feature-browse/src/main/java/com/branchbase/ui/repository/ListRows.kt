@@ -9,6 +9,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,6 +59,9 @@ import com.branchbase.browse.BrowseKey
 import com.branchbase.browse.BrowseOwnedKey
 import com.branchbase.browse.BrowseTextKey
 import com.branchbase.browse.browseText
+import com.branchbase.uikit.FloatCardRowHeight
+import com.branchbase.uikit.FloatCardShape
+import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -710,23 +714,26 @@ fun WorkflowRow(item: WorkflowItem, onClick: () -> Unit, onLongClick: () -> Unit
 // ── 发布列表 ──
 
 /**
- * 「新建发布」入口：30dp 圆形「+」。
+ * 「新建发布」入口：顶栏右端的 32dp 方块卡（与返回小卡、issue 筛选入口同一套卡面）。
  *
- * 只做图标不做文字，是因为它旁边就是「发布 · N」标题 —— 位置本身已经说明了这个加号加的是什么，
- * 再写一遍「新建发布」是重复信息。填充用中性面 `Gray150`、图标用 `IconPrimary`，
- * 不抢蓝色（蓝色留给页面里真正的主链接）。
+ * 2026-12-23 用户裁决：它从「发布 · N」标题行右侧的 30dp 圆钮**挪进顶栏**、独立成一枚方块卡。
+ * 只做图标不做文字，是因为它所在的那一行就是发布页 —— 位置本身已经说明了这个加号加的是什么，
+ * 再写一遍「新建发布」是重复信息。图标用 `IconPrimary`，不抢蓝色（蓝色留给页面里真正的主链接）。
  */
 @Composable
 fun NewReleaseButton(onClick: () -> Unit) {
-    Box(
-        Modifier.size(30.dp).clip(CircleShape).background(Primer.Gray150).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+    FloatingCardButton(
+        onClick = onClick,
+        modifier = Modifier.size(FloatCardRowHeight),
+        shape = FloatCardShape,
+        level = CardShadowLevel.Subtle,
+        contentPadding = PaddingValues(0.dp),
     ) {
         Icon(
             BranchbaseIcons.Filled.Add,
             contentDescription = browseText(BrowseTextKey.ACTION_NEW_RELEASE),
             tint = Primer.IconPrimary,
-            modifier = Modifier.size(17.dp),
+            modifier = Modifier.size(18.dp),
         )
     }
 }

@@ -257,6 +257,9 @@ fun RepositoryScreen(
     var issueFilter by rememberSaveable(owner, repo, stateSaver = IssueFilterSaver) { mutableStateOf(IssueFilter()) }
     // 列表里出现过的作者（筛选面板「按作者」的候选；面板再并上贡献者）
     var issueAuthors by remember(owner, repo) { mutableStateOf(emptyList<IssueAuthor>()) }
+    // 发布页顶栏的「新建发布」入口（2026-12-23 用户裁决：加号从列表标题行挪进顶栏）：有写权限才出现，
+    // 写权限由发布列表判定后报上来
+    var releaseCanPush by remember(owner, repo) { mutableStateOf(false) }
     // 仓库设置页（独立全屏页，695）：「更多」列表的「设置」直接进这里，不再经过二级入口列表
     var showRepoSettings by rememberSaveable { mutableStateOf(false) }
     // PR 行为流程（独立全屏页，695）：功能面板；点开其中的功能再进三步向导（深一层）
@@ -1668,7 +1671,8 @@ fun RepositoryScreen(
                             RepoScaffold(
                                 repo = repo,
                                 onBack = { if (moreChild != null) leaveMore() else onBack() },
-                                // 顶栏右端只有 issue 页多一枚筛选入口（2026-12-23）；其余 Tab 仍是返回卡 + 标题卡
+                                // 顶栏右端：issue 页一枚筛选入口；发布页一枚「新建发布」（2026-12-23 用户裁决）。
+                                // 其余 Tab 仍是返回卡 + 标题卡
                                 actions = {
                                     if (page == RepoPage.Issues) {
                                         IssueFilterButton(
@@ -1679,6 +1683,9 @@ fun RepositoryScreen(
                                             onFilterChange = { issueFilter = it },
                                             knownAuthors = issueAuthors,
                                         )
+                                    }
+                                    if (page == RepoPage.Releases && releaseCanPush) {
+                                        NewReleaseButton(onClick = { releaseEditTarget = null; showReleaseEdit = true })
                                     }
                                 },
                             ) { pv ->
@@ -1809,7 +1816,7 @@ fun RepositoryScreen(
                                                     RepoPage.Releases -> ReleaseListContent(
                                                         sessionJson = session, owner = owner, repo = repo, refreshTick = refreshTick,
                                                         onOpenDetail = { releaseDetail = it },
-                                                        onCreate = { releaseEditTarget = null; showReleaseEdit = true },
+                                                        onCanPush = { releaseCanPush = it },
                                                         contentPadding = tabPadding,
                                                     )
                                                     // PR / 提交 / 设置 也不是 Tab（694 / 695）：tabPageOf 会把它们归到「更多」，
@@ -2392,8 +2399,9 @@ private fun handleLink(
  *
  * 679 起顶栏只有返回与仓库名两枚卡：代码页的「新建」随文件列表一起拆出去，成了那一页的悬浮球。
  *
- * 2026-12-23 用户裁决：issue 页右上角加一枚筛选入口（[IssueFilterButton]），所以 [actions] 槽重新接上 ——
- * 调用点只在 issue 页往里放东西，其余 Tab 传空、仍是两枚卡。
+ * 2026-12-23 用户裁决：issue 页右上角加一枚筛选入口（[IssueFilterButton]），所以 [actions] 槽重新接上；
+ * 同日裁决发布页的「新建发布」加号也挪进顶栏（[NewReleaseButton]）。调用点只在这两页往里放东西，
+ * 其余 Tab 传空、仍是两枚卡。
  */
 @Composable
 private fun RepoScaffold(

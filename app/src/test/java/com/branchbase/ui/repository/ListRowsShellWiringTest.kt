@@ -95,7 +95,6 @@ class ListRowsShellWiringTest {
             "CommitRow(it) { onItemClick(it) }",
             "WorkflowRow(it, onClick = { onItemClick(it) }, onLongClick = { onLongPress(it) })",
             "ReleaseRow(item, isLatest = item.id != 0L && item.id == latestId) { onOpenDetail(item) }",
-            "NewReleaseButton(onCreate)",
             // 星标 / 复刻 / 关注
             "items(forks) { ForkRow(it) }",
             "items(users) { UserRow(it) }",
@@ -110,6 +109,20 @@ class ListRowsShellWiringTest {
         )
         val missing = required.filterNot { src.contains(it) }
         assertTrue("壳漏接了这些（或取数不再在壳里）：$missing", missing.isEmpty())
+        // 2026-12-23 用户裁决：「新建发布」的加号挪进顶栏，列表页不再自己画（入口在仓库页那一层）
+        assertFalse("列表页不再自己画「新建发布」入口", src.contains("NewReleaseButton("))
+    }
+
+    @Test
+    fun `「新建发布」是顶栏里的方块卡`() {
+        // 2026-12-23 用户裁决：加号从「发布 · N」标题行右侧的圆钮挪进顶栏，做成与返回小卡同形的方块卡。
+        // 版式只在真机上看得出，JVM 单测里没有 Compose 运行时，所以按源码钉住。
+        val body = source(moduleRows).substringAfter("fun NewReleaseButton(").substringBefore("\n}\n")
+        assertTrue("走浮层卡按钮", body.contains("FloatingCardButton("))
+        assertTrue("32dp 见方（与返回小卡同一行高）", body.contains("Modifier.size(FloatCardRowHeight)"))
+        assertTrue("方块卡的 9dp 圆角", body.contains("shape = FloatCardShape"))
+        assertTrue("图标 18dp（与返回小卡同尺寸）", body.contains("Modifier.size(18.dp)"))
+        assertFalse("不再是圆形钮", body.contains("CircleShape"))
     }
 
     @Test

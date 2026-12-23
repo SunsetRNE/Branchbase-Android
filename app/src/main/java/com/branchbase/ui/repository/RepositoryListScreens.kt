@@ -1188,7 +1188,12 @@ fun ReleaseListContent(
     repo: String,
     refreshTick: Int = 0,
     onOpenDetail: (ReleaseItem) -> Unit = {},
-    onCreate: () -> Unit = {},
+    /**
+     * 写权限上报（2026-12-23 用户裁决：「新建发布」的加号挪进顶栏）。
+     *
+     * 入口画在顶栏那一层（仓库页），所以「这个仓库我能不能发版」要报上去 —— 有写权限才出现那枚加号卡。
+     */
+    onCanPush: (Boolean) -> Unit = {},
     /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -1214,6 +1219,9 @@ fun ReleaseListContent(
     var pagingError by remember(cacheKey) { mutableStateOf<String?>(null) }
     // 一次性强制：计数器变了才算 force（见代码页同一段注释）
     val forceGate = remember { ListForceGate(refreshTick, retryTick) }
+
+    // 写权限报给顶栏那一层（「新建发布」入口画在那里）：判定结果一变就上报
+    LaunchedEffect(canPush) { onCanPush(canPush) }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
@@ -1341,13 +1349,9 @@ fun ReleaseListContent(
         loading -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListLoading() }
         error != null -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListError(error!!) { retryTick++ } }
         else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-            // 新建入口从「占满整行的描边空框」收成标题行右侧的圆形「+」。
-            // 原来那个按钮没有任何信息，却永远压在列表最上面，进页面第一眼是个空框；
-            // 收进标题行后入口还在（有写权限时才出现），但不再吃一整行。
+            // 「新建发布」的加号已挪进顶栏（2026-12-23 用户裁决），标题行右侧不再挂入口。
             item {
-                DetailSectionTitle(if (items.isEmpty()) stringResource(R.string.nav_releases) else stringResource(R.string.label_releases_count, items.size)) {
-                    if (canPush) NewReleaseButton(onCreate)
-                }
+                DetailSectionTitle(if (items.isEmpty()) stringResource(R.string.nav_releases) else stringResource(R.string.label_releases_count, items.size))
             }
             if (items.isEmpty()) {
                 item {

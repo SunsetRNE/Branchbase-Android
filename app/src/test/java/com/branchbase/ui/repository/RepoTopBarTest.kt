@@ -47,11 +47,16 @@ class RepoTopBarTest {
         // 495 的裁决是「顶栏只剩两枚小卡」。代码页的「新建」曾经是第三个槽（actions）；
         // 679 起文件列表拆成独立页面，「新建」跟着走了，成了那一页的悬浮球。
         // 2026-12-23 用户裁决：issue 页右上角加一枚筛选入口，actions 槽因此重新接上 ——
-        // 它只是原样转发给统一顶栏，调用点只在 issue 页往里放东西（见下一条）。
+        // 它只是原样转发给统一顶栏，调用点只在 issue 页与发布页往里放东西（见下两条）。
         assertTrue("actions 槽原样转发给统一顶栏", body.contains("actions = actions"))
         assertTrue(
             "筛选入口只在 issue 页出现",
             repo.contains("if (page == RepoPage.Issues) {") && repo.contains("IssueFilterButton("),
+        )
+        // 同日裁决：发布页「新建发布」的加号从列表标题行挪进顶栏，独立成一枚方块卡（有写权限才出现）
+        assertTrue(
+            "「新建发布」入口只在发布页出现，且要有写权限",
+            repo.contains("if (page == RepoPage.Releases && releaseCanPush) {") && repo.contains("NewReleaseButton("),
         )
         assertFalse("顶栏里不再有代码页的「新建」", body.contains("CodeCreate"))
         assertFalse("仓库名卡里不许再出现持有者", body.contains("owner"))
