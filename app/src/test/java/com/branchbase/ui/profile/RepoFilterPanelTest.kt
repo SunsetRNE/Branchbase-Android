@@ -57,4 +57,14 @@ class RepoFilterPanelTest {
         assertFalse("语言筛选不再是列表自己挂的抽屉", list.contains("drawerOpen") || list.contains("RepoFilterSheet"))
         assertTrue("入口拿得到语言清单与条数", list.contains("languages = languages,") && list.contains("counts = counts,"))
     }
+
+    @Test
+    fun `分段与语言行常驻_不按账号裁剪`() {
+        val src = source(screen)
+        val panel = body(src, "private fun RepoFilterPanel(")
+        assertTrue("分段固定四段（全部 + 三档大类）", src.contains("listOf<RepoLangClass?>(null) + RepoLangClass.entries"))
+        assertFalse("不再按账号里有没有该类仓库决定分段", panel.contains("languages.any { it in cls.languages }"))
+        assertTrue("各档列该档声明的全部语言", panel.contains("val rows = if (cls == null) languages else cls.languages"))
+        assertTrue("账号没有的语言行尾写 0", panel.contains("count = counts[language] ?: 0"))
+    }
 }

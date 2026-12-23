@@ -960,6 +960,11 @@ internal class RepoHeaderScope(
  * 与 issue 页筛选、发布页数量卡同一套：入口在哪、浮窗就从哪冒出来，背后列表照常可滚。
  * 标题「按语言筛选」随之撤掉（入口卡上写着「语言」），遮罩也没有了。
  *
+ * ## 语言选项常驻补全（2.3.3，versionCode 722）
+ *
+ * 浮窗里的分段与语言行不再按账号裁剪：三档大类（应用 / 脚本 / 底层）与它们声明的 18 种语言始终在列，
+ * 账号没有的语言行尾写 0；账号里未归类的语言仍接在「全部」末尾。选了 0 条的语言，列表走「没有匹配的仓库」。
+ *
  * ## 头部是浮层，不是「列表上方另起一段」（1.4.90）
  *
  * 1.4.89 用的是 `Column { 头部; 列表 }`：列表在头部**下面另起一段**，于是滚动时第一张卡
@@ -1486,6 +1491,12 @@ private val RepoFilterAnchorGap = 4.dp
 private val RepoFilterListMaxHeight = 400.dp
 
 /**
+ * 浮窗的分段：**固定四段** —— 全部 + 三档大类（722 起不再按账号里有没有该类仓库裁剪）。
+ * 「全部」永远是第 0 段：它的内容 = 所有语言（含未归类的）。
+ */
+private val RepoLangSegmentOrder: List<RepoLangClass?> = listOf<RepoLangClass?>(null) + RepoLangClass.entries
+
+/**
  * 筛选入口卡：图标牌 [TintRole.DONE] 紫，与「常用仓库」同色（都是「挑选 / 归纳」那一族）。
  *
  * 宽度只随「有没有筛选」变：未筛选时固定显示「语言」两个字，选了语言才换成语言名。
@@ -1584,14 +1595,14 @@ private fun RepoFilterEntry(
  *
  * ## 结构
  *
- * 1. **浮层卡分段控件**：`全部 / 应用 / 脚本 / 底层`，选中段是一枚**会滑动的蓝胶囊**
+ * 1. **浮层卡分段控件**：`全部 / 应用 / 脚本 / 底层` 四段常驻（722），选中段是一枚**会滑动的蓝胶囊**
  *    （`animateDpAsState` + `spring(ζ=0.72, stiffness=420)`，与仓库页「历史 / 工作流」同一套曲线）。
  *    不做成「换哪段就给哪段描边」：那样切换时两段同时变色、没有方向感，读起来是「跳了一下」；
  * 2. **不限语言**一行常驻在分段控件下面：它是「取消筛选」的出口。放进「全部」段里的话，
  *    选了 Kotlin 之后出口就藏起来了 —— 用户得先学会这套分类，才找得到「不用分类」；
  * 3. 该大类下的语言，**每行一张浮层卡**：圆角 10dp / 阴影 2dp，比页面卡降两档 ——
  *    面板里行距只有 3dp，用 12dp + 4dp 会让相邻阴影糊成一片，反而看不出「一行一行」；
- * 4. 行尾数字是该语言的仓库条数。0 条也列：它说明「这一类下面没有仓库」，比隐藏起来更有信息。
+ * 4. 行尾数字是该语言的仓库条数。账号里没有的语言也列、行尾写 0（722）：它说明「这一类我没有」，比藏起来更有信息。
  *
  * ## 怎么收
  *
@@ -1606,12 +1617,9 @@ private fun RepoFilterPanel(
     selected: String?,
     onSelect: (String?) -> Unit,
 ) {
-    // 「全部」永远是第 0 段：它的内容 = 所有语言（含未归类的）
-    val segments: List<RepoLangClass?> = remember(languages) {
-        listOf<RepoLangClass?>(null) + RepoLangClass.entries.filter { cls -> languages.any { it in cls.languages } }
-    }
+    val segments = RepoLangSegmentOrder
     // 打开时停在「当前筛选所属的大类」：选了 Kotlin 却停在「全部」段的话，用户还得自己再找一次
-    var segment by remember(segments) {
+    var segment by remember {
         mutableStateOf(
             segments.firstOrNull { cls -> cls != null && selected != null && selected in cls.languages }
                 ?: segments.first(),
@@ -1652,7 +1660,8 @@ private fun RepoFilterPanel(
                             label = "repo-lang-rows",
                         ) { cls ->
                             Column(Modifier.fillMaxWidth()) {
-                                val rows = if (cls == null) languages else languages.filter { it in cls.languages }
+                                // 「全部」= 目录 + 账号里未归类的语言；各档 = 该档声明的全部语言（722 起常驻）
+                                val rows = if (cls == null) languages else cls.languages
                                 rows.forEach { language ->
                                     val rowClass = langClassOf(language)
                                     RepoLangRow(
@@ -1679,8 +1688,7 @@ private fun RepoFilterPanel(
  * 选中块用 `animateDpAsState` + `spring(ζ=0.72, stiffness=420)` 位移；文字色同步 180ms
  * （[ElementMotion.COLOR_MS]）—— 否则胶囊到了、字还是旧颜色，切换读起来是「两件事在动」。
  *
- * 段数不是写死的 2：仓库页浮窗里是「全部 + 有语言落进去的大类」，数据里没有脚本类仓库时就不出现
- * 「脚本」这一段（给一个点了必然空的分段，比少一段更糟）。
+ * 段数不是写死的 2：仓库页浮窗里是固定的四段（全部 / 应用 / 脚本 / 底层，722 起不再按账号裁剪）。
  */
 @Composable
 private fun RepoLangSegments(

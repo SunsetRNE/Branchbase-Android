@@ -17,6 +17,8 @@ import org.junit.Test
  * 2. 关键词大小写不敏感，且**描述也算**；
  * 3. 语言是**精确相等**（`Kotlin` 不该被 `Kotlin Script` 这种名字骗过去）；
  * 4. 关键词与语言**同时**生效。
+ *
+ * 另有两条钉语言目录（722 起常驻）：目录 = 三档大类声明的全部语言、不随账号变；账号没有的语言条数按 0 算。
  */
 class RepoFilterTest {
 
@@ -95,19 +97,31 @@ class RepoFilterTest {
     }
 
     @Test
-    fun `可筛语言按大类顺序排 未归类排末尾`() {
-        val mixed = repos + RepoItem(name = "vue-app", fullName = "SunsetRNE/vue-app", language = "Vue")
-        assertEquals(
-            // Kotlin 在「应用」段、Shell 在「脚本」段，未归类的 Vue 排最后（字母序）
-            listOf("Kotlin", "Shell", "Vue"),
-            filterableLanguages(mixed),
+    fun `常驻目录是三档大类声明的全部语言 未归类排末尾`() {
+        val catalog = listOf(
+            // 应用
+            "Kotlin", "Java", "Swift", "Dart", "TypeScript", "JavaScript",
+            // 脚本
+            "Shell", "Python", "Ruby", "Lua", "PHP", "Perl",
+            // 底层
+            "C++", "C", "Rust", "Go", "Zig", "Assembly",
         )
+        // 目录不随账号变：一条都没有、只有 Kotlin / Shell，列出来的都是同一份
+        assertEquals(catalog, filterableLanguages(emptyList()))
+        assertEquals(catalog, filterableLanguages(repos.filter { it.language == null }))
+        assertEquals(catalog, filterableLanguages(repos))
+        // 未归类的 Vue 接在末尾（字母序）
+        val mixed = repos + RepoItem(name = "vue-app", fullName = "SunsetRNE/vue-app", language = "Vue")
+        assertEquals(catalog + listOf("Vue"), filterableLanguages(mixed))
     }
 
     @Test
-    fun `一个语言都读不到时回落到旧筛选条的四个`() {
-        val withoutLanguage = repos.filter { it.language == null }
-        assertEquals(listOf("Kotlin", "Shell", "Python", "C++"), filterableLanguages(withoutLanguage))
+    fun `账号没有的语言条数按 0 算`() {
+        val counts = repoLanguageCounts(repos)
+        assertEquals(2, counts["Kotlin"] ?: 0)
+        assertEquals(0, counts["C++"] ?: 0)
+        // 目录里的语言大多在这个账号里读不到条数 —— 它们在浮窗里就是 0 条的那几行
+        assertTrue(filterableLanguages(repos).count { it !in counts } >= 16)
     }
 
     @Test

@@ -58,16 +58,6 @@ internal enum class RepoLangClass(
     ),
 }
 
-/**
- * 旧筛选条固定列出的四种语言：只在**一个语言都读不到**时兜底。
- *
- * `RepoItem.language` 来自 GitHub 的 `language` 字段，它是可空的（仓库没有可识别的主语言时是 null）。
- * 如果列表里恰好一条都没有语言，浮窗就是一张空面板 —— 所以这时退回旧筛选条的四个，
- * 至少把「筛选这件事」摆出来，而不是让用户以为浮窗坏了。有数据时**不**列它们：
- * 一个 0 条的筛选项目标就是「点了没结果」，那是噪声。
- */
-private val LegacyRepoLanguages = listOf("Kotlin", "Shell", "Python", "C++")
-
 /** 语言属于哪个大类；不在三档里的语言返回 null（浮窗里按「其他」处理，仍然可筛）。 */
 internal fun langClassOf(language: String): RepoLangClass? =
     RepoLangClass.entries.firstOrNull { language in it.languages }
@@ -77,19 +67,23 @@ internal fun repoLanguageCounts(repos: List<RepoItem>): Map<String, Int> =
     repos.mapNotNull { it.language }.groupingBy { it }.eachCount()
 
 /**
- * 浮窗里要列出的语言，按「大类顺序 → 大类内声明顺序」排，末尾接**未归类**的语言（按字母序）。
+ * 浮窗里要列出的语言：**三档大类里声明的全部语言常驻**（按「大类顺序 → 大类内声明顺序」），
+ * 末尾接账号里**未归类**的语言（按字母序）。
+ *
+ * ## 为什么常驻（722）
+ *
+ * 此前只列账号里出现过的语言：账号没有底层语言的仓库，「底层」这一段就不出现，C++ / Rust / Go 也就无处可筛。
+ * 用户要的是一份**固定的目录** —— 筛出来是 0 条也是一条信息（「这类我没有」），而且同一个位置每次打开都在。
  *
  * 顺序不按数量排：数量会随仓库变，排序跟着变的话，同一个语言每次打开浮窗都在换位置，
  * 用户在浮窗里建立的肌肉记忆就没了。语言是**稳定集合**，顺序也该稳定。
  *
- * 未知语言（Dart / Vue / HTML…）排在末尾而不是丢掉：丢掉的话这些仓库永远筛不出来。
+ * 未归类语言（Vue / HTML…）仍然只按账号里出现的列：它们不在目录里，无从「补全」；
+ * 排在末尾而不是丢掉 —— 丢掉的话这些仓库永远筛不出来。
  */
 internal fun filterableLanguages(repos: List<RepoItem>): List<String> {
-    val present = repoLanguageCounts(repos).keys
-    if (present.isEmpty()) return LegacyRepoLanguages
-    val classified = RepoLangClass.entries.flatMap { cls -> cls.languages.filter { it in present } }
-    val unclassified = present.filter { langClassOf(it) == null }.sorted()
-    return classified + unclassified
+    val unclassified = repoLanguageCounts(repos).keys.filter { langClassOf(it) == null }.sorted()
+    return RepoLangClass.entries.flatMap { it.languages } + unclassified
 }
 
 /**
