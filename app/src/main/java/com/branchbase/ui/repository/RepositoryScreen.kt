@@ -72,6 +72,7 @@ import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.LoadState
+import com.branchbase.uikit.PageHeaderGap
 import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.ui.auth.keyTokenCreateUrl
 import com.branchbase.ui.decision.AuthorIdentityScreen
@@ -260,6 +261,8 @@ fun RepositoryScreen(
     // 发布页顶栏的「新建发布」入口（2026-12-23 用户裁决：加号从列表标题行挪进顶栏）：有写权限才出现，
     // 写权限由发布列表判定后报上来
     var releaseCanPush by remember(owner, repo) { mutableStateOf(false) }
+    // 发布页顶栏右端的数量卡（2026-12-23 用户裁决：「发布数量」挪到右上角）：已加载的条数，由发布列表报上来
+    var releaseCount by remember(owner, repo) { mutableIntStateOf(0) }
     // 仓库设置页（独立全屏页，695）：「更多」列表的「设置」直接进这里，不再经过二级入口列表
     var showRepoSettings by rememberSaveable { mutableStateOf(false) }
     // PR 行为流程（独立全屏页，695）：功能面板；点开其中的功能再进三步向导（深一层）
@@ -1671,7 +1674,7 @@ fun RepositoryScreen(
                             RepoScaffold(
                                 repo = repo,
                                 onBack = { if (moreChild != null) leaveMore() else onBack() },
-                                // 顶栏右端：issue 页一枚筛选入口；发布页一枚「新建发布」（2026-12-23 用户裁决）。
+                                // 顶栏右端：issue 页一枚筛选入口；发布页一枚「新建发布」+ 一枚数量卡（2026-12-23 用户裁决）。
                                 // 其余 Tab 仍是返回卡 + 标题卡
                                 actions = {
                                     if (page == RepoPage.Issues) {
@@ -1684,8 +1687,14 @@ fun RepositoryScreen(
                                             knownAuthors = issueAuthors,
                                         )
                                     }
-                                    if (page == RepoPage.Releases && releaseCanPush) {
-                                        NewReleaseButton(onClick = { releaseEditTarget = null; showReleaseEdit = true })
+                                    if (page == RepoPage.Releases) {
+                                        if (releaseCanPush) {
+                                            NewReleaseButton(onClick = { releaseEditTarget = null; showReleaseEdit = true })
+                                            // 两枚卡之间留顶栏自己的那道缝（8dp）：actions 槽是紧挨着排的，不留缝两枚方块会粘成一块。
+                                            // 缝放在「有写权限」里面 —— 没有加号时数量卡仍然贴右缘。
+                                            Spacer(Modifier.width(PageHeaderGap))
+                                        }
+                                        ReleaseCountCard(count = releaseCount)
                                     }
                                 },
                             ) { pv ->
@@ -1817,6 +1826,7 @@ fun RepositoryScreen(
                                                         sessionJson = session, owner = owner, repo = repo, refreshTick = refreshTick,
                                                         onOpenDetail = { releaseDetail = it },
                                                         onCanPush = { releaseCanPush = it },
+                                                        onCount = { releaseCount = it },
                                                         contentPadding = tabPadding,
                                                     )
                                                     // PR / 提交 / 设置 也不是 Tab（694 / 695）：tabPageOf 会把它们归到「更多」，

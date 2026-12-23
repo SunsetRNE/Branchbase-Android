@@ -1194,6 +1194,8 @@ fun ReleaseListContent(
      * 入口画在顶栏那一层（仓库页），所以「这个仓库我能不能发版」要报上去 —— 有写权限才出现那枚加号卡。
      */
     onCanPush: (Boolean) -> Unit = {},
+    /** 已加载的条数上报（顶栏右端的数量卡画在仓库页那一层；2026-12-23 用户裁决「发布数量」挪到右上角）。 */
+    onCount: (Int) -> Unit = {},
     /** 顶栏让出的顶部留白（仓库页宿主是 `PageHeaderScaffold` 时给）：首条落在顶栏下面，滚起来从卡片底下穿过去。 */
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -1222,6 +1224,8 @@ fun ReleaseListContent(
 
     // 写权限报给顶栏那一层（「新建发布」入口画在那里）：判定结果一变就上报
     LaunchedEffect(canPush) { onCanPush(canPush) }
+    // 已加载的条数报给顶栏那一层（数量卡画在那里）：翻页、刷新后跟着变
+    LaunchedEffect(items.size) { onCount(items.size) }
 
     // Tab 保活 ⇒ 切走再切回不会重跑这个 effect。把「重新可见」的 tick 加进键：
     // 回来时重新校验一次（cachedFirst 命中 L1 就是同帧、TTL 内不联网）。
@@ -1349,10 +1353,8 @@ fun ReleaseListContent(
         loading -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListLoading() }
         error != null -> Box(Modifier.fillMaxSize().padding(contentPadding)) { ListError(error!!) { retryTick++ } }
         else -> BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-            // 「新建发布」的加号已挪进顶栏（2026-12-23 用户裁决），标题行右侧不再挂入口。
-            item {
-                DetailSectionTitle(if (items.isEmpty()) stringResource(R.string.nav_releases) else stringResource(R.string.label_releases_count, items.size))
-            }
+            // 标题行（「发布 · N」+ 加号）整个撤掉：数量与「新建发布」都挪进了顶栏（2026-12-23 用户裁决），
+            // 第一张卡直接落在顶栏下面。
             if (items.isEmpty()) {
                 item {
                     Text(
