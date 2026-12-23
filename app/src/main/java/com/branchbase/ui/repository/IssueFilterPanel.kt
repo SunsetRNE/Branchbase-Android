@@ -70,7 +70,6 @@ import com.branchbase.uikit.DrawerOptionRow
 import com.branchbase.uikit.FloatCardRowHeight
 import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
-import com.branchbase.uikit.RoundCountBadge
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -89,7 +88,8 @@ import org.json.JSONObject
  * ## 形状从哪来
  *
  * - 入口：与返回小卡同形的浮层卡（32dp / 9dp / 18dp 图标），图标走消息页筛选开关那一套 ——
- *   关着是 `Tune`、开着换 `Close`、有筛选生效时主色 + 计数角标（角标数 = 生效的维度数）。
+ *   关着是 `Tune`、开着换 `Close`、有筛选生效时主色 + 右上角一枚圆点（717 起不写数字：
+ *   列表页上的数字会被读成「筛出来几条」，筛空了却写着 1，像数据错了）。
  * - 浮窗：文件树档位弹窗那套 `Popup`（贴入口下方、右对齐、缩放原点取右上角），
  *   内容是一张 16dp 圆角的浮层卡（侧轨弹窗浮层卡同一套卡面参数）。
  *
@@ -135,14 +135,15 @@ fun IssueFilterButton(
             )
         }
         if (!open && filter.activeCount > 0) {
-            // 角标的**中心**压在卡的右上角：往外挪它自己的半径（与消息页的角标同一套算法）
-            RoundCountBadge(
-                count = filter.activeCount,
-                containerColor = Primer.Blue500,
-                contentColor = Primer.Gray000,
-                size = 14.dp,
-                fontSize = 9.sp,
-                modifier = Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-7).dp),
+            // 有筛选生效：一枚圆点，**中心**压在卡的右上角（往外挪它自己的半径）。
+            // **不写数字**（717）：列表页上的数字会被读成「筛出来几条」—— 筛空了却写着 1，
+            // 看起来像数据错了；而「筛出来几条」多数筛选下根本拿不到（REST 列表接口不给总数）。
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = FilterActiveDotSize / 2, y = -FilterActiveDotSize / 2)
+                    .size(FilterActiveDotSize)
+                    .background(Primer.Blue500, CircleShape),
             )
         }
         if (popupState.currentState || popupState.targetState) {
@@ -196,6 +197,9 @@ private val FilterShadowRoom = 8.dp
 
 /** 入口卡（32dp）+ 与浮窗之间 4dp 的缝：浮窗顶边落在入口的下沿。 */
 private val FilterAnchorHeight = 36.dp
+
+/** 「有筛选生效」的圆点：中心压在入口卡的右上角。 */
+private val FilterActiveDotSize = 8.dp
 
 @Composable
 private fun IssueFilterPanel(

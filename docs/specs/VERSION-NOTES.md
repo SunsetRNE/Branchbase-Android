@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.3
 
-测试版：下拉刷新指示器换成 Branchbase 自己的分支字形 —— 间隙把列表推开、1:1 跟手，不再盖在列表上；「应用内消息流」页面是第一个试点（versionCode 712）。应用内字形的分支曲线与应用图标画反了，已按图标改正（versionCode 713）。入库规则文件改成机器中立：删掉只对旧机成立的断言，机器语法指向本地说明（versionCode 714）。资料库里的硬错修掉：十处断链、会过期的版本数字、两个搬走的文件路径（versionCode 715）。issue 页右上角加筛选入口与浮窗（versionCode 716）。
+测试版：下拉刷新指示器换成 Branchbase 自己的分支字形 —— 间隙把列表推开、1:1 跟手，不再盖在列表上；「应用内消息流」页面是第一个试点（versionCode 712）。应用内字形的分支曲线与应用图标画反了，已按图标改正（versionCode 713）。入库规则文件改成机器中立：删掉只对旧机成立的断言，机器语法指向本地说明（versionCode 714）。资料库里的硬错修掉：十处断链、会过期的版本数字、两个搬走的文件路径（versionCode 715）。issue 页右上角加筛选入口与浮窗（versionCode 716）。筛选入口的角标改成圆点、不再显示数字（versionCode 717）。
 
 ① **下拉刷新指示器更替为分支字形**（2026-12-22，versionCode 712，用户裁决「这版效果可以」「现在应该是 2.3.2，应该抬到 2.3.3 了」）：
    `versionName` 2.3.2 → **2.3.3**、`versionCode` 711 → 712。
@@ -215,6 +215,12 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 文案：新增 15 个键，10 份 `strings.xml` 齐全（`tools/i18n/check-i18n.py` 覆盖率 100%），`tools/i18n/strings.tsv` 登记 11 条；除中英外的 8 种译文是机器草稿。
    - 钉子：`IssueFilterTest`（11 条）与 `IssueListParseTest`（5 条）。
    - 没做：网页端「Sort by」里的 Best match / Reactions 只有搜索页有；「活跃」与「无标签」走搜索接口，结果最多翻到第 1000 条。
+
+⑥ **筛选入口的角标不再显示数字**（2026-12-23，versionCode 717，用户真机指出「列表上没有，但角标上显示有 1」）：
+   为什么：角标原本写的是**生效的筛选维度数**（只选了一维状态就是 1），但列表页上的数字会被读成「筛出来几条」——
+   筛空了角标还写着 1，看起来像数据错了。而「筛出来几条」在多数筛选下拿不到（REST 列表接口不给总数），所以改成一枚不写数字的圆点。
+   改了什么：`IssueFilterButton` 里的 `RoundCountBadge(count = activeCount)` 换成 8dp 圆点（中心压在入口卡右上角，浮窗打开时收起）；
+   入口图标在有筛选生效时本来就是主色，圆点只作「有筛选在生效」的标记。`activeCount` 仍用于图标着色与「清除筛选」行的显隐。
 
 ### 2.3.2
 
@@ -5274,8 +5280,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：716 → 424）
+## 三、`versionCode` 流水（当前：717 → 424）
 
+- **717**：**筛选入口的角标不再显示数字** —— 角标原本写的是生效的筛选维度数（只选一维状态就是 1），列表页上的数字会被读成「筛出来几条」，筛空了还写着 1 像数据错了（用户真机指出「列表上没有，但角标上显示有 1」）；改成 8dp 圆点，中心压在入口卡右上角、浮窗打开时收起，入口图标在有筛选生效时仍走主色。**只 +1**：不动 `versionName`。见 §二 2.3.3 ⑥。
 - **716**：**issue 页右上角加筛选入口与浮窗** —— 顶栏右端多一枚与返回小卡同形的入口（`Tune` / 打开时 `Close` / 生效时主色 + 角标），点开是贴入口下方的浮窗：状态四段（全部 / 开启 / 活跃 / 已关闭，带计数）、作者、标签（含「无标签」）、排序（依据 + 顺序）、清除筛选。全部 / 开启 / 已关闭走 REST 列表的 `state` / `creator` / `labels` / `sort` / `direction`；「活跃」与「无标签」只有搜索认得，走 `GET /search/issues`（`category:planned OR category:started` / `no:label`，带 `advanced_search=true`）。默认筛选的路径与缓存键和之前逐字相同。`IssueItem` 加标签与作者头像，议题行标题下多一行标签药丸。新增钉子 `IssueFilterTest`（11 条）与 `IssueListParseTest`（5 条）。新增 15 个文案键、10 份 `strings.xml` 齐全。**只 +1**：不动 `versionName`。见 §二 2.3.3 ⑤。
 - **715**：**修资料库里的硬错** —— `VERSION-NOTES.md` 十处指向归档的链接 `archive/…` → `../archive/…`（从 `docs/specs/` 出发原先解析到不存在的 `docs/specs/archive/`）；版本规则里会随每次提交过期的数字（「现在 462 个提交 / versionCode 449」「当前版本（2.0.1）（424 → 449）」）改成不带数字的写法，`branchbase-version-bump` 速查同步；`home-todo-empty.md` 两个链接改指搬走后的 `ui-kit/.../uikit/LoadState.kt` 与 `theme-api/.../theme/ThemePalette.kt`；`docs/archive/README.md` 记一笔归档正文里的相对链接点不开、按「只搬不改」不改写。全仓 Markdown 断链 36 → 19，剩下的都在归档正文里。**只 +1**：不动 `versionName`。见 §二 2.3.3 ④。
 - **714**：**入库规则文件改成机器中立** —— `AGENTS.md`、`.agents/skills/` 六个（build-release / core-rust / device-verify / ui / style / modules）、`PLAN.md` 三处删掉只对旧机（aarch64 proot、约 1 GB 内存）成立的断言：「本机约 1 GB 内存会 OOM」「本机没有 NDK / clang」「`-Xmx3072m` 被 `GRADLE_USER_HOME` 覆盖成 1536m」「只能走 `mcp__android__*` / `android-test` / `adb-shell` / `mcp__dsha-*`」；纪律保留（走所在环境的单槽包装、不裸跑 gradle、改过 Rust 后真机验收装 CI 包），机器语法与设备通道指向该环境的本地说明。`branchbase-device-verify` 顺手删掉已在 648 移除的「应用监控」入口；ui / style / modules 三个 skill 的变体名改成 `ci.yml` 实际跑的 `:app:testStandardDebugUnitTest` / `:app:compileStandardDebugKotlin`。**只 +1**：不动 `versionName`。见 §二 2.3.3 ③。
