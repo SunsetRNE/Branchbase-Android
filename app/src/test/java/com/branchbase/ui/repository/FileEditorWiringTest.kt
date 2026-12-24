@@ -18,8 +18,9 @@ import org.junit.Test
  * 1. 文件页必须调用 `BranchbaseCodeEditor`（`:editor` 不是摆设）；
  * 2. 编辑态的**正文**不得回退到带方框的输入框（提交信息那种单行输入不受此限）。
  *
- * 另两条是 728 换内核时从 `HighlightWiringTest` 挪过来的：只读视图走不走编辑器、纯文本留不留白，
+ * 另两条是 728 换内核时从 `HighlightWiringTest` 挪过来的：纯文本留不留白、换行档是否一致，
  * 与高亮无关（那两条原先和高亮钉子写在同一个类里，高亮整套下线后类删了，钉子不能跟着丢）。
+ * 740 起页面打开即编辑，「只读视图走不走编辑器」那条没有对象了（正文只有编辑器这一份）。
  */
 class FileEditorWiringTest {
 
@@ -78,21 +79,6 @@ class FileEditorWiringTest {
     }
 
     @Test
-    fun `只读代码视图与纯文本视图也走编辑器`() {
-        val text = code(viewerPath)
-        assertTrue(
-            "查看态的代码与纯文本视图应交给编辑器（决策 i；纯文本 633 起）",
-            Regex("""ready && \(viewMode == FileViewMode\.CODE \|\| viewMode == FileViewMode\.PLAIN\) && canUseEditorReadOnly""")
-                .containsMatchIn(text),
-        )
-        assertTrue(
-            "带行锚点或正文过大时仍走原列表",
-            Regex("""val canUseEditorReadOnly = highlightLines == null && content\.length <= EDITOR_READONLY_MAX_CHARS""")
-                .containsMatchIn(text),
-        )
-    }
-
-    @Test
     fun `编辑态顶栏有撤销与重做两枚图标`() {
         val text = source(viewerPath)
         listOf(
@@ -124,6 +110,15 @@ class FileEditorWiringTest {
     }
 
     @Test
+    fun `编辑器铺到底部，不留白`() {
+        val text = source(viewerPath)
+        assertFalse(
+            "编辑器不能带底部留白：留白把编辑器压短，底下露出一块页面底色（634）",
+            Regex("""BranchbaseCodeEditor\([\s\S]{0,400}?\.padding\(bottom = """).containsMatchIn(text),
+        )
+    }
+
+    @Test
     fun `自动换行开关在副栏右侧`() {
         val text = source(viewerPath)
         listOf(
@@ -133,8 +128,8 @@ class FileEditorWiringTest {
             "R.string.editor_status_wrap",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
         assertEquals(
-            "编辑态与只读态必须用同一个换行档（切换「查看 ↔ 编辑」时排版不能跳）",
-            2,
+            "正文只有编辑器这一份，换行档也只传一次",
+            1,
             Regex("wordWrap = wordWrap").findAll(text).count(),
         )
     }
@@ -143,7 +138,7 @@ class FileEditorWiringTest {
     fun `编辑态顶栏的铅笔图标弹出工具弹窗`() {
         val text = source(viewerPath)
         listOf(
-            "EditorToolMenu(onRun = { editorController.runLineOp(it) })",
+            "EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct)",
             "BranchbaseIcons.Filled.Edit",
             "DropdownMenu(expanded = open, onDismissRequest = { open = false })",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
@@ -180,17 +175,4 @@ class FileEditorWiringTest {
         )
     }
 
-    @Test
-    fun `只读纯文本编辑器铺到底部，不留白`() {
-        val text = source(viewerPath)
-        assertTrue(
-            "纯文本仍留左右 16dp 的正文边距",
-            Regex("""if \(viewMode == FileViewMode\.PLAIN\) Modifier\.padding\(horizontal = 16\.dp\) else Modifier""")
-                .containsMatchIn(text),
-        )
-        assertFalse(
-            "只读编辑器不能带底部留白：留白把编辑器压短，底下露出一块页面底色（634）",
-            Regex("""BranchbaseCodeEditor\([\s\S]{0,400}?\.padding\(bottom = """).containsMatchIn(text),
-        )
-    }
 }

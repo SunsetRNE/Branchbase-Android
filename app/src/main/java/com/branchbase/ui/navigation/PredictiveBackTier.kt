@@ -105,3 +105,69 @@ internal fun TieredPredictiveBackHandler(
         }
     }
 }
+
+/**
+ * 带**守卫**的预测性返回：手势期间与默认返回一样拖动整页、露出上一页；松手提交时先问 [canLeave] ——
+ * 能走就执行 [onBack]（位移留在预览里，由切换器带着它退场，与默认返回同一条路）；
+ * 不能走就执行 [onBlocked]（通常是弹确认框），页面用同一个弹簧弹回原位。
+ *
+ * 与 [TieredPredictiveBackHandler] 的区别：那条按**拖动距离**分档，这条按**能不能走**分档。
+ * 文件页用它在「有未保存的改动」时把离开拦下来（740）。
+ *
+ * 非手势返回（返回键 / 读屏 / 低版本 / 关闭动效）没有手势可谈，直接按 [canLeave] 选 [onBack] / [onBlocked]。
+ */
+@Composable
+internal fun GuardedPredictiveBackHandler(
+    enabled: Boolean,
+    preview: PredictiveBackPreview,
+    canLeave: () -> Boolean,
+    onBlocked: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val handle = shouldHandleBack(enabled, LocalPageActive.current)
+    // 与切换器共用同一份手势预览：这一格被拖走时，身后露出来的也是同一页
+    val reveal = LocalBackReveal.current
+    val allowed by rememberUpdatedState(canLeave)
+    val blocked by rememberUpdatedState(onBlocked)
+    val leave by rememberUpdatedState(onBack)
+    if (!predictiveBackSupported || !MotionRuntime.animates) {
+        BackHandler(enabled = handle) { if (allowed()) leave() else blocked() }
+        return
+    }
+    PredictiveBackHandler(enabled = handle) { events ->
+        var followed = false
+        try {
+            events.collect { event ->
+                val target = predictiveOffset(event.progress)
+                if (!followed && target > 0f) {
+                    followed = true
+                    reveal?.begin(preview)
+                    Logger.ui(backPhaseLabel(BackPhase.START), BACK_LOG_TAG)
+                }
+                preview.offset.snapTo(target)
+            }
+            val phase = backPhaseLabel(if (followed) BackPhase.COMMIT else BackPhase.NO_GESTURE)
+            if (allowed()) {
+                Logger.ui(phase, BACK_LOG_TAG)
+                // 与默认返回同一条路：这里不能再挂起（这一格随即变成退场页、处理器被取消）
+                leave()
+            } else {
+                Logger.ui("$phase（被拦下）", BACK_LOG_TAG)
+                blocked()
+                // 页面留在原地：位移弹回 0。`NonCancellable` 是因为 [blocked] 之后这一格可能立刻不再注册
+                // 本处理器（确认框 / 决策页盖上来了），协程随之被取消，不套一层的话页面会停在半路。
+                withContext(NonCancellable) {
+                    preview.offset.animateTo(0f, CoverMotion.spec())
+                }
+                reveal?.end(preview)
+            }
+        } catch (cancel: CancellationException) {
+            Logger.ui(backPhaseLabel(BackPhase.CANCEL), BACK_LOG_TAG)
+            withContext(NonCancellable) {
+                preview.offset.animateTo(0f, CoverMotion.spec())
+            }
+            reveal?.end(preview)
+            throw cancel
+        }
+    }
+}

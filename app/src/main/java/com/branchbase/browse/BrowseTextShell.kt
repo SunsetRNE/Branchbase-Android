@@ -108,7 +108,6 @@ internal fun BrowseTextKey.res(): Int = when (this) {
 
     // ── 文件查看器只读块（versionCode 461 / B6e） ──
     // 模块的顶栏读这一句，`:app` 的发布页与本页的 git 气泡也还在用同一句
-    BrowseTextKey.ACTION_EDIT -> R.string.action_edit
 }
 
 /**

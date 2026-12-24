@@ -3,24 +3,11 @@ package com.branchbase.ui.repository
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.theme.Primer
 import com.branchbase.uikit.TrackSegment
@@ -93,61 +80,6 @@ private fun FileViewMode.icon(): ImageVector = when (this) {
 }
 
 /**
- * 纯文本只读正文：**比例字体 + 自动换行 + 不带行号**（versionCode 602）。
- *
- * 与代码视图的差别是看得见的：代码是「等宽 + 行号 + 横向滚动」的灰面，这里是白底上的一段正文。
- * 字号与行高（14sp / 22sp）同编辑态的纯文本排版（`EditorAppearance.PLAIN`）一致，
- * 切换「查看 ↔ 编辑」时字与行不跳。
- *
- * 源码的每一行是一段 [Text]（空行也占一行高），按行懒加载。
- *
- * 列表项与引用的**续行缩进到标记之后**（607，悬挂缩进）：`- 基线见 …` 折行后，续行与下一条列表项
- * 左边对齐，条目边界认不出来；缩进后一眼能看出哪几行是同一条。文本内容一个字符都不改。
- *
- * @param state 滚动状态由页面持有：切到别的视图再切回来还在原处（606）。
- */
-@Composable
-fun FileViewerPlainBody(
-    content: String,
-    modifier: Modifier = Modifier,
-    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp),
-    state: LazyListState = rememberLazyListState(),
-) {
-    val lines = remember(content) { content.lines() }
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    // 与下面 Text 同一套字号行高（连同主题给的字体），量出来的标记宽度才和画出来的一致
-    val textStyle = LocalTextStyle.current.merge(TextStyle(fontSize = 14.sp, lineHeight = 22.sp))
-    LazyColumn(modifier, state = state, contentPadding = contentPadding) {
-        itemsIndexed(lines) { _, text ->
-            val prefix = remember(text) { hangingPrefix(text) }
-            // 缩进量是 sp：量出来的像素宽度按当前密度换回 sp，布局时再乘回去，字号放大时两边一起走
-            val restIndent = remember(prefix) {
-                if (prefix.isEmpty()) 0.sp else with(density) { measurer.measure(AnnotatedString(prefix), style = textStyle).size.width.toSp() }
-            }
-            Text(
-                text = text.ifEmpty { " " },
-                color = Primer.TextPrimary,
-                fontSize = 14.sp,
-                lineHeight = 22.sp,
-                style = TextStyle(textIndent = TextIndent(firstLine = 0.sp, restLine = restIndent)),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            )
-        }
-    }
-}
-
-private val HANGING_PREFIX_RE = Regex("""^[ \t]*(?:>[ \t]?)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]][ \t]+)?)?""")
-
-/**
- * 这一行开头的「标记」部分：缩进 + 引用符号 + 列表符号（+ 任务勾选框）。
- *
- * 纯文本视图里，续行缩进到它之后（悬挂缩进，607）。它**不是** Markdown 解析器：只认行首的标记，
- * 围栏里的 `- foo` 也会被当成列表项 —— 纯文本视图里这样反而好读。不是这类行返回空串（不缩进）。
- */
-internal fun hangingPrefix(line: String): String = HANGING_PREFIX_RE.find(line)?.value.orEmpty()
-
-/**
  * 一次「打开文件页」的落点（versionCode 606）：看哪一段、从第几行看起。
  *
  * 预览里跳到另一个文件再返回（605 的后退栈）时照它恢复 —— 网页端后退也是回到原来那一页、原来那个位置。
@@ -155,7 +87,6 @@ internal fun hangingPrefix(line: String): String = HANGING_PREFIX_RE.find(line)?
  */
 data class FileVisit(
     val path: String,
-    val lines: String?,
     val viewMode: FileViewMode?,
     val line: Int,
 ) : java.io.Serializable

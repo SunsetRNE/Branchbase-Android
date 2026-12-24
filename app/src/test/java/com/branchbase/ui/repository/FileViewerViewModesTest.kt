@@ -11,7 +11,7 @@ import org.junit.Test
  *
  * 两层：
  * 1. 段数是纯函数 [fileViewModes] —— 只有 `.md` / `.markdown` 给三段，其余两段；
- * 2. 壳必须把轨道卡与 Markdown 预览接上，且「按编辑时从 Markdown 落到代码」。
+ * 2. 壳必须把轨道卡与 Markdown 预览接上（740 起页面打开即编辑，没有「按编辑」那一步）。
  *
  * 第 2 层是源码级钉子（套路同 `FileEditorWiringTest`）：轨道滑没滑、预览画没画只有真机肉眼可见，
  * JVM 单测里没有 Compose 运行时，只能把规则钉在源码上。
@@ -103,20 +103,10 @@ class FileViewerViewModesTest {
     }
 
     @Test
-    fun `按编辑时从 Markdown 落到代码`() {
-        // 轨道只管「怎么看」，但预览里没有能打字的地方：按「编辑」时必须落到可编辑的视图
-        assertTrue(
-            "onEdit 里应在进入编辑态时把 Markdown 切成代码",
-            Regex("""editing = true\s+draft = content[\s\S]{0,240}?viewMode = FileViewMode\.CODE""")
-                .containsMatchIn(source(viewerPath)),
-        )
-    }
-
-    @Test
     fun `编辑态下的预览读的是草稿`() {
         assertTrue(
             "编辑态切到 Markdown 时预览的应是草稿（不是原文）",
-            Regex("""val previewSource = if \(editing\) draft else content""").containsMatchIn(source(viewerPath)),
+            Regex("""val previewSource = draft""").containsMatchIn(source(viewerPath)),
         )
     }
 
@@ -125,8 +115,8 @@ class FileViewerViewModesTest {
         // 方案 A：切回代码时光标与撤销历史还在 —— 只能靠「不销毁编辑器」保证
         val text = source(viewerPath)
         assertTrue(
-            "编辑态里编辑器必须始终组合（预览只是盖在它上面）",
-            Regex("""if \(editing\) \{[\s\S]{0,600}?BranchbaseCodeEditor\(""").containsMatchIn(text),
+            "编辑器必须始终组合（预览只是盖在它上面）",
+            Regex("""Box\(Modifier\.weight\(1f\)\.fillMaxWidth\(\)\) \{\s*BranchbaseCodeEditor\(""").containsMatchIn(text),
         )
         assertTrue(
             "预览期间编辑器应被隐藏（alpha 0）并设为只读",
@@ -186,61 +176,19 @@ class FileViewerViewModesTest {
         val text = source(screenPath)
         assertTrue(
             "预览里的跳转要走压栈",
-            text.contains("openFilePage(target, lines, current?.let { FileVisit(it.first, it.second, mode, line) })"),
+            text.contains("openFilePage(target, current?.let { FileVisit(it, mode, line) })"),
         )
         assertTrue("系统返回键要先弹栈", text.contains("is RepoRoute.File -> leaveFilePage()"))
         assertTrue("顶栏的返回也要先弹栈", text.contains("onBack = { leaveFilePage() }"))
         assertTrue(
             "弹栈回到上一个文件",
-            Regex("""fileBackStack\.lastOrNull\(\)[\s\S]{0,200}?filePage = previous\.path to previous\.lines""").containsMatchIn(text),
+            Regex("""fileBackStack\.lastOrNull\(\)[\s\S]{0,200}?filePage = previous\.path""").containsMatchIn(text),
         )
         assertTrue(
             "从别处重新进来时栈清空",
-            Regex("""val current = filePage\s+fileBackStack = if \(current != null\) fileBackStack \+ FileVisit\(current\.first""")
+            Regex("""val current = filePage\s+fileBackStack = if \(current != null\) fileBackStack \+ FileVisit\(current,""")
                 .containsMatchIn(text),
         )
-    }
-
-    // ───────────────── 纯文本的悬挂缩进（versionCode 607） ─────────────────
-
-    @Test
-    fun `列表项与引用的标记被认出来`() {
-        assertEquals("- ", hangingPrefix("- 基线见 `docs/specs/ui-design.md`"))
-        assertEquals("* ", hangingPrefix("* x"))
-        assertEquals("+ ", hangingPrefix("+ x"))
-        assertEquals("1. ", hangingPrefix("1. x"))
-        assertEquals("12) ", hangingPrefix("12) x"))
-        assertEquals("- [ ] ", hangingPrefix("- [ ] 待办"))
-        assertEquals("- [x] ", hangingPrefix("- [x] 已办"))
-        assertEquals("  - ", hangingPrefix("  - 嵌套"))
-        assertEquals("> ", hangingPrefix("> 引用"))
-        assertEquals(">", hangingPrefix(">no space"))
-        assertEquals(">> ", hangingPrefix(">> 套两层"))
-        assertEquals("> - ", hangingPrefix("> - 引用里的列表"))
-        assertEquals("    ", hangingPrefix("    缩进的正文"))
-    }
-
-    @Test
-    fun `不是标记的不缩进`() {
-        listOf(
-            "基线见 `docs`",
-            "---",
-            "***",
-            "# 标题",
-            "-item",
-            "1.no space",
-            "1000000000. 十位数不是有序列表",
-            "",
-        ).forEach { assertEquals("「$it」不该有标记", "", hangingPrefix(it)) }
-    }
-
-    @Test
-    fun `纯文本正文按标记做悬挂缩进`() {
-        val plain = source("src/main/java/com/branchbase/ui/repository/FileViewerViewModes.kt")
-            .substringAfter("fun FileViewerPlainBody(")
-        assertTrue("续行缩进要用 TextIndent", plain.contains("style = TextStyle(textIndent = TextIndent(firstLine = 0.sp, restLine = restIndent))"))
-        assertTrue("缩进量按标记实际宽度量", plain.contains("measurer.measure(AnnotatedString(prefix)"))
-        assertTrue("标记宽度要带主题字体", plain.contains("LocalTextStyle.current.merge("))
     }
 
     // ───────────────── 三段视图的位置对齐（versionCode 606） ─────────────────
@@ -309,17 +257,13 @@ class FileViewerViewModesTest {
             // 位置由页面持有：切走再切回来不丢
             "scrollState = previewScroll",
             "holder = previewHolder",
-            "state = plainListState",
-            "scrollAnchor = viewAnchor",
             "scrollAnchor = editAnchor",
             // 切换时先读离开那一段的位置，再让进入的那一段摆过去
             "onSelect = { selectView(it) }",
             "anchorLine = currentAnchorLine()",
             "editAnchor.scrollToLine(anchorLine)",
-            "viewAnchor.scrollToLine(anchorLine)",
-            "plainListState.scrollToItem(anchorLine)",
             // 跳到另一个文件时把落点交给宿主，返回时按它恢复
-            "onOpenFile(target, dest.lines, viewMode, currentAnchorLine())",
+            "onOpenFile(target, viewMode, currentAnchorLine())",
             "visit?.viewMode?.takeIf { it in viewModes }",
             "mutableIntStateOf(visit?.line ?: 0)",
         ).forEach { assertTrue("文件页漏接了 $it", text.contains(it)) }
@@ -360,18 +304,6 @@ class FileViewerViewModesTest {
             Regex("""val editorSurface = if \(viewMode == FileViewMode\.PLAIN\) Primer\.BackgroundPrimary else codeSurface""")
                 .containsMatchIn(text),
         )
-    }
-
-    @Test
-    fun `纯文本正文是比例字体、换行、无行号`() {
-        val text = source(viewerPath)
-        assertTrue("查看态的纯文本必须有自己的正文", text.contains("FileViewerPlainBody("))
-        val plain = source("src/main/java/com/branchbase/ui/repository/FileViewerViewModes.kt")
-            .substringAfter("fun FileViewerPlainBody(")
-        listOf("Monospace", "CodeSyntax.LineNo", "CodeSyntax.CodeBg").forEach {
-            assertFalse("纯文本正文不该带 $it（那是代码视图的）", plain.contains(it))
-        }
-        assertTrue("纯文本正文的字号行高是 14 / 22", plain.contains("fontSize = 14.sp") && plain.contains("lineHeight = 22.sp"))
     }
 
     @Test

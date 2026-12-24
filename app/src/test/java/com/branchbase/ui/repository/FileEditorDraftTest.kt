@@ -150,9 +150,9 @@ class FileEditorDraftTest {
             "编辑器必须收到 draftRevision",
             text.contains("textRevision = draftRevision"),
         )
-        // 两处外部替换：恢复草稿、放弃草稿回到原文（用户输入不 +1）
+        // 五处外部替换：正文到位、恢复草稿、放弃草稿回到原文、查看远端、冲突后载入远端（用户输入不 +1）
         assertEquals(
-            2,
+            5,
             Regex("draftRevision\\+\\+").findAll(text).count(),
         )
     }
@@ -160,10 +160,10 @@ class FileEditorDraftTest {
     // ── 草稿 500ms 防抖落盘 ──
 
     @Test
-    fun `只有编辑中且草稿与正文不同才自动落盘`() {
-        assertTrue(shouldAutosaveDraft(editing = true, draft = "改过的", content = "原文"))
-        assertFalse("没进编辑态不该写草稿", shouldAutosaveDraft(editing = false, draft = "改过的", content = "原文"))
-        assertFalse("内容没变不该写草稿", shouldAutosaveDraft(editing = true, draft = "原文", content = "原文"))
+    fun `草稿与正文不同才自动落盘`() {
+        // 740 起页面打开即编辑，没有「进没进编辑态」这一问
+        assertTrue(shouldAutosaveDraft(draft = "改过的", content = "原文"))
+        assertFalse("内容没变不该写草稿", shouldAutosaveDraft(draft = "原文", content = "原文"))
     }
 
     @Test
@@ -171,8 +171,8 @@ class FileEditorDraftTest {
         val text = code(viewerPath)
         assertTrue("防抖窗口必须是 500ms", text.contains("DRAFT_AUTOSAVE_MS = 500L"))
         assertTrue(
-            "输入（editing / draft / content）变化要启动防抖计时",
-            Regex("LaunchedEffect\\(editing, draft, content, submitting, page\\)[\\s\\S]{0,300}delay\\(DRAFT_AUTOSAVE_MS\\)")
+            "输入（draft / content）变化要启动防抖计时",
+            Regex("LaunchedEffect\\(draft, content, submitting, page\\)[\\s\\S]{0,300}delay\\(DRAFT_AUTOSAVE_MS\\)")
                 .containsMatchIn(text),
         )
         assertTrue(
@@ -192,7 +192,7 @@ class FileEditorDraftTest {
         // 防抖可能已经写过一版；用户选「放弃」后不该再弹「恢复草稿」
         assertTrue(
             "「放弃」必须清掉磁盘上的自动草稿",
-            Regex("editing = false[\\s\\S]{0,260}clearDraft\\(\\)").containsMatchIn(text),
+            Regex("draft = content[\\s\\S]{0,260}clearDraft\\(\\)").containsMatchIn(text),
         )
         // 守卫框里的两处落盘都要离开主线程
         assertTrue(
@@ -243,9 +243,10 @@ class FileEditorDraftTest {
     }
 
     @Test
-    fun `新文件进编辑态且提交成功才通知宿主`() {
+    fun `新文件提交成功才通知宿主`() {
         val text = code(viewerPath)
-        assertTrue("新文件直接进编辑态", text.contains("mutableStateOf(newFile)"))
+        // 740 起所有文件都打开即编辑；新文件只是「正文还不存在」，不去远端白取一次
+        assertTrue("新文件初始不加载", text.contains("mutableStateOf(!newFile)"))
         assertTrue("新文件不去远端白取一次", Regex("if \\(isNew\\) \\{[\\s\\S]{0,80}loading = false").containsMatchIn(text))
         assertEquals(
             "三条提交路（单次 / 批量 / 本地）成功后都要翻成已存在并通知宿主",
@@ -266,7 +267,7 @@ class FileEditorDraftTest {
         // 守卫框的「放弃」：清掉再回代码页
         assertTrue(
             "守卫框选「放弃」",
-            Regex("withContext\\(Dispatchers\\.IO\\) \\{ clearDraft\\(\\) \\}[\\s\\S]{0,160}if \\(isNew\\) onBack\\(\\)").containsMatchIn(text),
+            Regex("withContext\\(Dispatchers\\.IO\\) \\{ clearDraft\\(\\) \\}[\\s\\S]{0,160}onBack\\(\\)").containsMatchIn(text),
         )
     }
 

@@ -3,56 +3,34 @@ package com.branchbase.ui.repository
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.branchbase.browse.BrowseTextKey
-import com.branchbase.browse.browseText
-import com.branchbase.uikit.PageHeaderScaffold
-import com.branchbase.theme.CodeSyntax
 import com.branchbase.theme.Primer
 
 /**
- * 文件查看器的**只读块**（versionCode 461 / B6e）。
+ * 文件查看器的**结果条**（versionCode 461 / B6e 搬进模块；740 起模块里只剩这一块）。
  *
  * ## 这一层搬了什么、没搬什么
  *
- * 搬进来的是「给数据就能画出来」的那四块：结果条 [FeedbackBar]、行号锚点解析 [parseLineRange]、
- * 只读正文 [FileViewerReadOnlyBody]（转圈 / 失败文案 / 代码行列表）、文件页的壳 [FileViewerScaffold]。
+ * 搬进来的是「给数据就能画出来」的结果条 [FeedbackBar]。原先同住这里的只读正文、行号锚点解析与
+ * 文件页的壳（返回卡片 + 文件名卡片 + 「编辑」）在 740 拆掉了：用户裁决文件页打开即编辑、
+ * 返回改成预测性返回手势、文件名放副栏 —— 只读的查看态整块下线，那三块没有人再调。
  *
  * 留在壳里的是整页本体 —— 取数与缓存、编辑面、草稿与防抖落盘、敏感扫描、三条提交路、
- * 本地 git 工作台、13 个决策页、提交模式弹窗与返回守卫（规格 §1.4：这一页是「只读写混装」，只能函数级拆）。
- * 壳经「数据 + 回调」把只读块接回去：顶栏只收一个 `onEdit` 回调，草稿恢复检测那几步都在壳的回调里。
- *
- * ## 列表容器
- *
- * 模块用裸 `LazyColumn`（壳那个带悬浮栏清障的包装容器在 `:app` 里）；「给悬浮底栏留白」这个行为
- * 由壳算好经 [FileViewerReadOnlyBody] 的 `contentPadding` 传进来。
- *
- * ## 文案
- *
- * 只有两句：返回与编辑，都是**共享键**（`:app` 的发布页与本页的 git 气泡还在用同一句），
- * 经 `browseText` 由壳映射；这一页没有独占键。
+ * 决策页、提交模式弹窗与返回守卫（规格 §1.4：这一页是「只读写混装」，只能函数级拆）。
  */
 
 /**
@@ -95,114 +73,4 @@ fun FeedbackBar(
             )
         }
     }
-}
-
-/** 解析行号锚点（如 "L12-L34"、"L12"）为闭区间 [start..end]，非法返回 null。 */
-private fun parseLineRange(s: String?): IntRange? {
-    if (s.isNullOrBlank()) return null
-    val t = s.removePrefix("L").removePrefix("l")
-    if (t.isBlank()) return null
-    return if (t.contains('-')) {
-        val parts = t.split('-', limit = 2)
-        val a = parts[0].trim().toIntOrNull() ?: return null
-        val b = parts[1].trim().toIntOrNull() ?: return null
-        minOf(a, b)..maxOf(a, b)
-    } else {
-        t.trim().toIntOrNull()?.let { it..it }
-    }
-}
-
-/**
- * 只读正文：转圈 / 失败文案 / 带行号的代码行列表（高亮行由 `highlightLines` 决定）。
- *
- * [contentPadding] 由壳算好传进来 —— 「给悬浮底栏留白」读的是壳实测的栏高，模块不读它。
- */
-@Composable
-fun FileViewerReadOnlyBody(
-    content: String,
-    loading: Boolean,
-    error: String?,
-    highlightLines: String?,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-) {
-    when {
-        loading -> Box(modifier, contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = Primer.Blue500)
-        }
-        error != null -> Box(modifier, contentAlignment = Alignment.Center) {
-            Text(error, fontSize = 13.sp, color = Primer.TextTertiary)
-        }
-        else -> {
-            val highlightRange = remember(highlightLines) { parseLineRange(highlightLines) }
-            LazyColumn(modifier, contentPadding = contentPadding) {
-                itemsIndexed(content.lines()) { i, line ->
-                    val lineNo = i + 1
-                    val highlighted = highlightRange?.contains(lineNo) == true
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .then(if (highlighted) Modifier.background(CodeSyntax.MatchBg) else Modifier),
-                    ) {
-                        Text(
-                            lineNo.toString(),
-                            fontSize = 11.sp,
-                            // 行高与正文同一条：行号列不跟着正文的 16sp 走，数字会浮在半空
-                            lineHeight = 16.sp,
-                            color = CodeSyntax.LineNo,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.width(30.dp).padding(end = 8.dp),
-                        )
-                        // 正文色必须跟随主题：此前是硬编码的 `#24292F`（浅色主题的取值），
-                        // 深色下就成了「深灰字压深色底」，几乎读不出来。与搜索页代码块同一约定。
-                        Text(
-                            line.ifEmpty { " " },
-                            color = Primer.TextPrimary,
-                            fontSize = 12.sp,
-                            // 行高显式写死（2026-11-29 行密度定版：12 / 16，与编辑态一致）
-                            lineHeight = 16.sp,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * 文件页的壳：统一顶栏（[PageHeaderScaffold]：返回小卡 + 文件名小卡 + 可选的右侧操作位），
- * 浮在内容之上、背后不画底色。
- *
- * [onEdit] 非空时右侧画「编辑」入口；编辑态由壳经 [actions] 放它自己的那一枚（`onEdit` 传 null）。
- * [content] 拿到顶栏让出的顶部留白。
- */
-@Composable
-fun FileViewerScaffold(
-    title: String,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier.fillMaxSize(),
-    onEdit: (() -> Unit)? = null,
-    actions: (@Composable () -> Unit)? = null,
-    content: @Composable (PaddingValues) -> Unit,
-) {
-    PageHeaderScaffold(
-        title = title,
-        onBack = onBack,
-        backLabel = browseText(BrowseTextKey.ACTION_BACK),
-        modifier = modifier,
-        actions = {
-            if (onEdit != null) {
-                Text(
-                    browseText(BrowseTextKey.ACTION_EDIT),
-                    fontSize = 14.sp,
-                    color = Primer.Blue500,
-                    modifier = Modifier.clickable { onEdit() },
-                )
-            }
-            actions?.invoke()
-        },
-        content = content,
-    )
 }

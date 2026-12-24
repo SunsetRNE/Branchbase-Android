@@ -317,8 +317,8 @@ fun RepositoryScreen(
     var peoplePage by rememberSaveable { mutableStateOf<String?>(null) } // "star"/"fork"/"watch"
     // 贡献者完整列表（概览卡只列前 5 位）：独立全屏页，行是浮层卡
     var contributorsPage by rememberSaveable { mutableStateOf(false) }
-    // (文件路径, 高亮行号)；代码搜索结果会带 path 直达文件页
-    var filePage by rememberSaveable { mutableStateOf<Pair<String, String?>?>(initial?.path?.let { it to null }) }
+    // 文件路径；代码搜索结果会带 path 直达文件页
+    var filePage by rememberSaveable { mutableStateOf<String?>(initial?.path) }
     // 代码页路径条零命中时点「创建」的那条**全新路径**（文件页据此直接进编辑态）。
     // 与 filePage 一起存：进程被杀后回来仍然是「尚未存在的新文件」，不会去远端白取一次 404。
     var newFilePath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -331,11 +331,11 @@ fun RepositoryScreen(
     var fileVisit by remember { mutableStateOf<FileVisit?>(null) }
 
     /** 打开文件页：已经在文件页里（预览跳到另一个文件）就把当前这一页连同落点压栈；从别处进来则栈清空。 */
-    fun openFilePage(target: String, lines: String?, leaving: FileVisit? = null) {
+    fun openFilePage(target: String, leaving: FileVisit? = null) {
         val current = filePage
-        fileBackStack = if (current != null) fileBackStack + FileVisit(current.first, current.second, leaving?.viewMode, leaving?.line ?: 0) else emptyList()
+        fileBackStack = if (current != null) fileBackStack + FileVisit(current, leaving?.viewMode, leaving?.line ?: 0) else emptyList()
         fileVisit = null
-        filePage = target to lines
+        filePage = target
     }
 
     /** 离开文件页：有后退栈就回到上一个文件（连同落点），没有才退出。 */
@@ -344,7 +344,7 @@ fun RepositoryScreen(
         if (previous != null) {
             fileBackStack = fileBackStack.dropLast(1)
             fileVisit = previous
-            filePage = previous.path to previous.lines
+            filePage = previous.path
         } else {
             fileVisit = null
             filePage = null
@@ -765,7 +765,7 @@ fun RepositoryScreen(
             },
             onOpenFile = {
                 workflowAction = null
-                if (acting.path.isNotBlank()) openFilePage(acting.path, null)
+                if (acting.path.isNotBlank()) openFilePage(acting.path)
             },
             onOpenBrowser = {
                 workflowAction = null
@@ -846,7 +846,7 @@ fun RepositoryScreen(
     val backCache: (RepoRoute) -> List<RepoRoute> = { current ->
         val under = layeredBelow(layers, current, RepoRoute.Tab)
         val files = if (current is RepoRoute.File) {
-            fileBackStack.asReversed().map { RepoRoute.File(it.path to it.lines) }
+            fileBackStack.asReversed().map { RepoRoute.File(it.path) }
         } else {
             emptyList()
         }
@@ -1077,7 +1077,7 @@ fun RepositoryScreen(
                                 onOpenFile = { path, isNew ->
                                     // 远端还没有的新文件：文件页据此直接进编辑态（草稿从盘上读）
                                     newFilePath = if (isNew) path else null
-                                    openFilePage(path, null)
+                                    openFilePage(path)
                                 },
                                 onOpenFileList = { showCodePage = true },
                             )
@@ -1128,7 +1128,7 @@ fun RepositoryScreen(
                                 onOpenCommitMode = { onOpenProfileSubPage(SubPage.CommitMode) },
                                 onOpenLocalRepo = onOpenLocalRepo,
                                 onBack = { prFlowPage = null },
-                                onOpenFile = { path -> openFilePage(path, null) },
+                                onOpenFile = { path -> openFilePage(path) },
                             )
                             PrFlowFunction.OPEN_PR -> PrOpenPrScreen(
                                 sessionJson = session,
@@ -1193,7 +1193,7 @@ fun RepositoryScreen(
                             onBack = { comparePair = null },
                             onOpenFile = { p ->
                                 comparePair = null
-                                openFilePage(p, null)
+                                openFilePage(p)
                             },
                         )
                     }
@@ -1475,9 +1475,9 @@ fun RepositoryScreen(
                         // 目录状态在页面级（codePath）：进/退目录都走这里，打开文件再回来也还在同一个目录
                         path = codePath,
                         onNavigate = { codePath = it },
-                        onOpenFile = { filePage = it to null },
+                        onOpenFile = { filePage = it },
                         // 「文件即路径」：零命中时点「创建」，这条路径交给文件页开成新文件
-                        onCreateFile = { newFilePath = it; filePage = it to null },
+                        onCreateFile = { newFilePath = it; filePage = it },
                         // 侧滑返回的两档：近处松手回上一层目录，远处松手退出本页
                         onUp = { codePath = parentPath(codePath) },
                         onExit = { showCodePage = false },
@@ -1533,13 +1533,12 @@ fun RepositoryScreen(
 
                     // 文件查看页（全屏）
                     is RepoRoute.File -> {
-                        val file = r.page
+                        val file = r.path
                         FileViewerScreen(
                             sessionJson = session,
                             owner = owner,
                             repo = repo,
-                            path = file.first,
-                            highlightLines = file.second,
+                            path = file,
                             // 返回上一个文件时带着落点：回到原来那一段、原来那一行
                             visit = fileVisit,
                             defaultBranch = branch ?: "main",
@@ -1547,13 +1546,13 @@ fun RepositoryScreen(
                             // Markdown 预览里点了另一个仓库：跳到那个仓库页
                             onOpenRepo = onOpenRepo,
                             // 路径条零命中时点「创建」进来的：这条路径还不存在，文件页直接进编辑态
-                            newFile = newFilePath == file.first,
+                            newFile = newFilePath == file,
                             // 新文件真正落定（提交成功）之后才刷新代码页：列表要看到多出来的这一条
                             onCreated = { refreshTick++ },
                             // Markdown 预览里点了仓库里的另一个文件：把本页换成它（带行号锚点），当前页进后退栈
-                            onOpenFile = { target, lines, mode, line ->
+                            onOpenFile = { target, mode, line ->
                                 val current = filePage
-                                openFilePage(target, lines, current?.let { FileVisit(it.first, it.second, mode, line) })
+                                openFilePage(target, current?.let { FileVisit(it, mode, line) })
                             },
                             onBack = { leaveFilePage() },
                         )
@@ -1744,7 +1743,7 @@ fun RepositoryScreen(
                                                         starCount = repoInfo?.stars?.plus(starDelta),
                                                         forkDecision = forkDecision,
                                                         starBusy = starBusy,
-                                                        onLinkClick = { dest -> handleLink(dest, context, onOpenRepo, { path, lines -> filePage = path to lines }, ::openRepoPage, { showCodePage = true }) },
+                                                        onLinkClick = { dest -> handleLink(dest, context, onOpenRepo, { path, _ -> filePage = path }, ::openRepoPage, { showCodePage = true }) },
                                                         // 点击做动作、长按看列表（与网页版的两层交互一致）
                                                         onStarClick = { toggleStar() },
                                                         onStarLongClick = { peoplePage = "star" },
@@ -2310,7 +2309,7 @@ private sealed interface RepoRoute : PageLevel {
         override val depth: Int get() = 1
     }
 
-    data class File(val page: Pair<String, String?>) : RepoRoute {
+    data class File(val path: String) : RepoRoute {
         override val depth: Int get() = 1
     }
 
@@ -2363,7 +2362,7 @@ private fun RepoRoute.saveableKey(): String = when (this) {
     is RepoRoute.ReleaseDetail -> "ReleaseDetail:${release.id}"
     is RepoRoute.ReleaseEdit -> "ReleaseEdit:${target?.id ?: "new"}"
     is RepoRoute.People -> "People:$type"
-    is RepoRoute.File -> "File:${page.first}"
+    is RepoRoute.File -> "File:$path"
     is RepoRoute.Issue -> "Issue:$number"
     is RepoRoute.Pull -> "Pull:$number"
     is RepoRoute.Commit -> "Commit:$sha"

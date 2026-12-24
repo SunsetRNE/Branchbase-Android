@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -332,6 +332,28 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - `GitRailHost.kt` / `GitRailContribution.kt`：侧栏「更多」里那枚「编辑」出口删掉（只有文件页声明过它）。
    - 钉子：`GitWorkbenchWiringTest` / `GitBubbleModeTest` / `RepoTopBarTest` / `LocalEntryCreateTest` 改成「文件页不再上报」；
      `FileEditorDraftTest` / `FileViewerReadOnlyShellWiringTest` 的反馈写入下限 20 → 12（只喂侧栏的那批写入删了）。
+
+⑰ **文件页：打开即编辑，头部拆除，返回改预测性返回**（2026-12-24，versionCode 740，用户裁决）：
+   `versionCode` 739 → 740。
+   为什么：用户 2026-12-24 计划把文件页顶部「返回箭头 + 文件名 + 编辑」那一排与三段视图轨道整块拆掉（截图里用红框框住的两块），
+   并裁决：打开文件就能直接改（没有只读的查看态）、返回改成预测性返回手势并移除返回卡片、文件名放副栏、
+   撤销 / 重做 / 铅笔 / 保存那排照旧。本单先落前半（头部与查看态）；视图轨道留到下一单换成工具顶栏的「更多」列表。
+   改了什么：
+   - 打开即编辑：不再有 `editing` 这个开关与「编辑」按钮。草稿跟着正文走 —— 正文到位 / 回源刷新时，
+     用户还没动过草稿就让它跟上并显式通知编辑器换文本；正文就绪且草稿与正文一致时查落盘的草稿，存在且不同就进草稿恢复决策页。
+     编辑器等草稿跟上之后再组合（不拿空文本建编辑器）；加载中 / 出错时只给转圈或原因。
+   - 头部：`FileViewerScaffold` 拆掉（返回卡片 + 文件名卡片 + 「编辑」都没有了），顶栏只剩右侧那排动作；文件名在副栏左侧。
+   - 返回：新增 `GuardedPredictiveBackHandler`（导航包）—— 手势期间整页跟手、露出上一页；松手时没改动才离开，
+     有改动先弹草稿守卫、页面弹回原位。决策页盖着时仍是普通返回（那一层不是一次页面切换）。
+     守卫框的「保存草稿 / 放弃」现在都离开页面（保存结果用 Toast 说，本页的反馈条跟着页面一起走）。
+   - 三条提交路成功后都不再退出编辑态；本地提交那条补上「正文跟上草稿」
+     （以前漏了：提交完「草稿 ≠ 正文」会被当成没保存的改动，防抖落盘又写出一份草稿）。
+     正文没到位（加载中 / 出错）时「保存」与工具弹窗不可点 —— 否则提交上去的是空文本。
+   - Markdown 预览里点仓库里的文件：没有未提交的改动时仍就地换页（后退栈记着落点），有改动才改开浏览器。
+   - 随之没人再调的只读块一并删：`:feature-browse` 的只读正文 / 行号锚点解析 / 文件页的壳、模块的「编辑」共享键、
+     纯文本只读正文与悬挂缩进；宿主路由 `RepoRoute.File` 只带路径（行号锚点随只读列表一起没了）。
+   - 钉子：新增 `FileViewerDirectEditTest`（7 条）；`FileViewerReadOnlyShellWiringTest` / `FileViewerViewModesTest` /
+     `FileEditorWiringTest` / `FileEditorDraftTest` 跟着改判据；`FileViewerThemeTest` 删掉（它钉的只读正文没了）。
 
 ### 2.3.4
 
@@ -5554,7 +5576,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：739 → 424）
+## 三、`versionCode` 流水（当前：740 → 424）
+
+- **740**：**文件页打开即编辑、头部拆除、返回改预测性返回** —— 不再有 `editing` 开关与「编辑」按钮，草稿跟着正文走、正文就绪且草稿与正文一致时查落盘的草稿（存在且不同就进恢复决策页）；`FileViewerScaffold`（返回卡片 + 文件名卡片）拆掉，文件名在副栏；新增 `GuardedPredictiveBackHandler`：手势期间整页跟手、露出上一页，没改动才离开，有改动先弹草稿守卫、页面弹回原位；三条提交路成功后不退出编辑态，本地提交补上「正文跟上草稿」；只读正文 / 行号锚点解析 / 纯文本只读正文与悬挂缩进 / 模块「编辑」共享键一并删，宿主 `RepoRoute.File` 只带路径。视图轨道留到下一单。钉子：新增 `FileViewerDirectEditTest`（7 条），四个测试改判据，`FileViewerThemeTest` 删除。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑰。
 
 - **739**：**文件页 Git 侧栏退场** —— 文件页不再向根层宿主上报上下文（`RepoRoute.File` 的在场判定 `Delegated` → `Absent`），只喂侧栏的状态与决策页（加深 / 合并 / 四个写出口 / 上游 / 分叉决策 / 本地 diff）一并删，决策页只剩敏感内容 / 暂存提交 / 提交身份 / 草稿恢复 / 离线冲突；侧栏「更多」里的「编辑」出口删掉。钉子：四个测试改成「文件页不再上报」，两个测试的反馈写入下限 20 → 12。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑯。
 

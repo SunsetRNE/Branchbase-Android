@@ -132,12 +132,6 @@ enum class BrowseTextKey : BrowseKey {
     // 子页的「此项目暂无描述」。这两个页面独占的那批键见 [BrowseOwnedKey]。
     ACTION_REMOVE,
     STATE_NO_REPO_DESCRIPTION,
-
-    // ── 文件查看器只读块（ui/repository/FileViewerReadOnly.kt，versionCode 461 / B6e） ──
-    // 命名口径不变：枚举名小写 = 资源键（`action_edit` → `ACTION_EDIT`）。
-    // 这一页**没有独占键**：四个只读块里只有「返回」（上面已有的共享键）与这一句；
-    // 壳的发布页与本页的 git 气泡还在用同一句，所以它是共享键。
-    ACTION_EDIT,
 }
 
 /**

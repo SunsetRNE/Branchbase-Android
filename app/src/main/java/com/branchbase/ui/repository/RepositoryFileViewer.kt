@@ -2,11 +2,12 @@ package com.branchbase.ui.repository
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -72,7 +73,9 @@ import com.branchbase.ui.decision.parseSensitiveHits
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
+import com.branchbase.ui.navigation.GuardedPredictiveBackHandler
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
+import com.branchbase.ui.navigation.LocalPredictiveBackPreview
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.barAwareBottomPadding
 import com.branchbase.ui.profile.CommitMode
@@ -84,6 +87,7 @@ import com.branchbase.uikit.resolve
 import com.branchbase.theme.CodeSyntax
 import com.branchbase.uikit.theme.LocalIsDarkTheme
 import com.branchbase.theme.Primer
+import android.widget.Toast
 import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -106,7 +110,6 @@ fun FileViewerScreen(
     owner: String,
     repo: String,
     path: String,
-    highlightLines: String? = null,
     defaultBranch: String = "main",
     branches: List<String> = emptyList(),
     /** Markdown 预览里点了另一个仓库：跳到那个仓库页（导航出口，不改远端）。 */
@@ -121,10 +124,10 @@ fun FileViewerScreen(
     /** 新文件真正落定（提交成功）之后回调宿主：代码页据此刷新，多出来的这一条要出现在列表里。 */
     onCreated: (String) -> Unit = {},
     /**
-     * Markdown 预览里点了仓库里的另一个文件（路径 + 行号锚点）：宿主把本页换成那个文件。
+     * Markdown 预览里点了仓库里的另一个文件：宿主把本页换成那个文件。
      * 后两个参数是**离开时**的落点（看哪一段、最上面是第几行），宿主存进后退栈，返回时经 [visit] 传回。
      */
-    onOpenFile: (String, String?, FileViewMode, Int) -> Unit = { _, _, _, _ -> },
+    onOpenFile: (String, FileViewMode, Int) -> Unit = { _, _, _ -> },
     /** 这次打开的落点（返回上一个文件时由宿主给出）；`null` = 按文件类型给默认段、从头看。 */
     visit: FileVisit? = null,
     onBack: () -> Unit,
@@ -153,16 +156,12 @@ fun FileViewerScreen(
     var loading by remember { mutableStateOf(!newFile) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    // 只读的代码 / 纯文本视图交给编辑器的判据：带行锚点打开、或正文太大时仍走原来的列表。
-    // 位置对齐（currentAnchorLine）与正文分支都要读它，所以放在两者之前。
-    val canUseEditorReadOnly = highlightLines == null && content.length <= EDITOR_READONLY_MAX_CHARS
-
-    var editing by remember { mutableStateOf(newFile) }
     /**
      * 视图轨道（Markdown / 代码 / 纯文本）选中的那一段。
      *
-     * 两条轴互不干扰（方案 A）：轨道只管「怎么看」，[editing] 只管「能不能改」。
-     * 新文件直接进编辑态、还没有原文可预览，默认落在代码；其余按扩展名给默认段。
+     * 740 起页面**打开即编辑**（用户裁决）：没有单独的只读查看态，也没有「编辑」按钮；
+     * 这一段只管「怎么看」—— Markdown 是草稿的预览（只读），代码与纯文本是能打字的两档。
+     * 新文件还没有原文可预览，默认落在代码；其余按扩展名给默认段。
      */
     val viewModes = remember(path) { fileViewModes(path) }
     var viewMode by remember(path) {
@@ -172,18 +171,23 @@ fun FileViewerScreen(
         )
     }
     // 新文件：缓存提交模式下这里可能已经有草稿（点「创建」时直接打开它）；没有就是空文件。
-    // 一次小文件读，和「编辑」按钮里读草稿是同一条路。
+    // 已有文件：正文到位后由下面那个 effect 把草稿跟上去（打开即编辑，没有「点一下编辑」那一步了）。
     var draft by remember {
         mutableStateOf(
             if (newFile) runCatching { draftFileOf(context, owner, repo, path).takeIf { it.exists() }?.readText() }.getOrNull().orEmpty()
             else "",
         )
     }
+    // 草稿是从哪一版正文来的：正文到位 / 刷新时，只要用户还没动过草稿（草稿仍等于这一版），就让它跟上去。
+    var draftBase by remember { mutableStateOf("") }
+    // 正文到位后草稿已经跟上（下面那个 effect 跑过一次）：编辑器这时才组合，不拿空文本建编辑器。
+    // 新文件没有「正文到位」这回事，一开始就是 true。
+    var draftReady by remember { mutableStateOf(newFile) }
 
     // Markdown 预览的渲染结果（GitHub /markdown）：按内容记一份，切走再切回来不必重新请求
     var previewHtml by remember { mutableStateOf<String?>(null) }
     var previewFor by remember { mutableStateOf<String?>(null) }
-    val previewSource = if (editing) draft else content
+    val previewSource = draft
     val login = remember { AccountStore.currentLogin(context) }
     // ── 三段视图的位置对齐（606）────────────────────────────────────────────
     //
@@ -191,8 +195,6 @@ fun FileViewerScreen(
     // 位置都由页面持有（切走不丢），切换时再按「最上面是第几行」对齐一次：
     // 代码 ↔ 纯文本按行号精确对齐；预览没有行坐标，按滚动比例经 FileViewAnchor 折算。
     val previewScroll = rememberScrollState()
-    val plainListState = rememberLazyListState()
-    val viewAnchor = remember { EditorScrollAnchor() }
     val editAnchor = remember { EditorScrollAnchor() }
     // 编辑器的句柄：顶栏的撤销 / 重做经它驱动编辑栈（729）
     val editorController = rememberEditorController()
@@ -208,9 +210,7 @@ fun FileViewerScreen(
 
     /** 当前这一段最上面是第几行（切换 / 跳走时读一次）。 */
     fun currentAnchorLine(): Int = when (viewMode) {
-        FileViewMode.CODE -> if (editing) editAnchor.firstVisibleLine else viewAnchor.firstVisibleLine
-        FileViewMode.PLAIN ->
-            if (editing) editAnchor.firstVisibleLine else if (canUseEditorReadOnly) viewAnchor.firstVisibleLine else plainListState.firstVisibleItemIndex
+        FileViewMode.CODE, FileViewMode.PLAIN -> editAnchor.firstVisibleLine
         FileViewMode.MARKDOWN ->
             if (previewScroll.maxValue > 0) {
                 FileViewAnchor.of(previewSource).lineAtFraction(previewScroll.value.toFloat() / previewScroll.maxValue)
@@ -236,10 +236,11 @@ fun FileViewerScreen(
 
     val openMarkdownLink: (Destination) -> Unit = { dest ->
         when (dest.type) {
-            // 查看态点仓库里的文件：就地换成本页的另一个文件；编辑态有草稿，走了会丢 —— 改开浏览器
+            // 点仓库里的文件：没有未提交的改动就就地换成本页的另一个文件（后退栈记着落点）；
+            // 有改动时跳走会丢草稿 —— 改开浏览器
             "blob" -> dest.path?.let { target ->
-                if (editing) openInBrowser(context, "https://$host/$owner/$repo/blob/$ref/$target")
-                else onOpenFile(target, dest.lines, viewMode, currentAnchorLine())
+                if (draft != content) openInBrowser(context, "https://$host/$owner/$repo/blob/$ref/$target")
+                else onOpenFile(target, viewMode, currentAnchorLine())
             }
             "repo" -> dest.owner?.let { o -> dest.repo?.let { r -> onOpenRepo(o, r) } }
             "tree" -> openInBrowser(context, "https://$host/$owner/$repo/tree/${dest.branch ?: ref}/${dest.path.orEmpty()}")
@@ -459,6 +460,29 @@ fun FileViewerScreen(
         loading = false
     }
 
+    // ── 打开即编辑：正文到位后把草稿跟上去，并看一眼有没有落盘的草稿要问（740）──────────
+    //
+    // 以前这两步在点「编辑」时做（draft = content，再查草稿）。现在没有那一下点击了，改成跟着正文走：
+    // 缓存直出、回源刷新各会让正文变一次，每次都按同一套规矩办 ——
+    // 用户还没动过草稿（草稿仍等于它来的那一版）就让它跟上，并显式告诉编辑器换文本（draftRevision +1）；
+    // 草稿与正文一致时再查落盘的草稿：存在且与正文不同 → 草稿恢复决策页。
+    // 正文还没到位（加载中 / 出错）时什么都不做：拿空正文去比，落盘的草稿会被误判成「与正文不同」。
+    LaunchedEffect(content) {
+        if (loading || error != null) return@LaunchedEffect
+        if (draft == draftBase) {
+            draft = content
+            draftRevision++
+        }
+        draftBase = content
+        draftReady = true
+        if (draft == content) {
+            val saved = loadDraft()
+            if (saved != null && saved != content) {
+                page = FilePage.Draft(listOf(DraftInfo(path, context.getString(R.string.label_local_draft), saved.lines().size, draftRemoteChanged())))
+            }
+        }
+    }
+
     /**
      * 提交前敏感扫描（P0-4）：命中 → 警告页；否则执行动作。
      *
@@ -601,7 +625,6 @@ fun FileViewerScreen(
                 files.forEach { (rel, _) -> manager.delete(fileCacheKey(rel)) }
                 if (files.any { it.first == path }) {
                     content = draft
-                    editing = false
                     // 批量提交只回一个 commit sha（没有单个文件的 blob sha）：本次动到了当前文件，
                     // 就按新 ref 重读一次 blob sha。不刷新的话，提交后再点「编辑」保存会拿旧 sha
                     // 去 PUT，GitHub 直接 409（「sha 不匹配」）—— 与单文件那条路同一个坑。
@@ -653,7 +676,6 @@ fun FileViewerScreen(
                 val newSha = putContentSha(result)
                 if (newSha != null) sha = newSha else refreshBlobSha()
                 content = draft
-                editing = false
                 clearDraft()
                 // 远端内容已变：失效文件内容缓存（TTL 10 分钟），否则提交后返回再进来还是旧内容
                 cacheManager().delete(fileCacheKey())
@@ -684,7 +706,8 @@ fun FileViewerScreen(
             if (sha != null) {
                 com.branchbase.ui.task.TaskStore.success(context, taskId, context.getString(R.string.toast_committed, sha))
                 clearDraft()
-                editing = false
+                // 提交的就是这份草稿：正文跟上去，否则「草稿 ≠ 正文」会被当成没保存的改动（防抖落盘又会写出一份草稿）
+                content = draft
                 // 本地提交后文件已变：失效内容缓存。本地提交的两条入口（doLocalCommit 直接提交 /
                 // Identity 页补完身份后提交）最终都汇入这里，所以落点放在这个成功分支。
                 cacheManager().delete(fileCacheKey())
@@ -764,11 +787,11 @@ fun FileViewerScreen(
     // 返回键先消费本页自己的两层覆盖（从内到外）：
     // 1. 决策页（敏感内容 / 暂存提交 / 身份 / 草稿恢复 / 离线冲突）—— 叠在正文之上的全屏层，
     //    它们的返回箭头都是「回编辑态」；
-    // 2. 编辑态 —— 底部有「取消」，返回键同样应该是取消编辑。
+    // 2. 本页自己 —— 离开文件页；有改动才拦一次，没改动直接走。
     // 以前这一页没有 handler：决策页按系统返回会把**整个文件页**一起关掉，
     // 与页面内的返回箭头不是同一条路径（用户刚做的选择随页面一起消失）。
-    // 退出编辑：有改动才拦一次，没改动直接退（取消 = 返回，D-v）
-    fun requestExitEdit() {
+    // 离开本页：有改动才拦一次，没改动直接退（D-v）
+    fun requestLeave() {
         when {
             // 新文件的「原文」是「不存在」：一个字都没写就离开 → 不留任何路径与文件，直接回代码页
             //（防抖落盘可能已经写过一版，clearDraft 连同空掉的目录一起收掉）
@@ -777,11 +800,11 @@ fun FileViewerScreen(
                 onBack()
             }
             draft != content -> showDraftGuard = true
-            else -> editing = false
+            else -> onBack()
         }
     }
 
-    // 本页只消费自己的两层：决策页（覆盖在正文之上）与编辑态。
+    // 本页只消费自己的两层：决策页（覆盖在正文之上）与「离开本页」。
     if (showOutline) {
         FileViewerOutlineSheet(
             headings = outline,
@@ -793,8 +816,24 @@ fun FileViewerScreen(
         )
     }
 
-    PageBackHandler(page != FilePage.None || editing) {
-        if (page != FilePage.None) page = FilePage.None else requestExitEdit()
+    // 返回（740，用户裁决「返回改成预测性返回，返回卡片移除」）：
+    // 决策页盖着时关掉那一层（那一层不是一次页面切换，不做手势预览）；
+    // 否则是「离开文件页」—— 侧滑时整页跟手、露出上一页（切换器的返回缓存），
+    // 有未保存的改动时先弹草稿守卫、页面弹回原位。
+    val predictive = LocalPredictiveBackPreview.current
+    if (page != FilePage.None) {
+        PageBackHandler(true) { page = FilePage.None }
+    } else if (predictive != null) {
+        GuardedPredictiveBackHandler(
+            enabled = true,
+            preview = predictive,
+            canLeave = { !isNew && draft == content },
+            onBlocked = { requestLeave() },
+            onBack = onBack,
+        )
+    } else {
+        // 不在切换器的格子里（预览 / 单测）：没有手势预览可言，按普通返回处理
+        PageBackHandler(true) { requestLeave() }
     }
 
     // ── 草稿 500ms 防抖落盘 ────────────────────────────────────────────────
@@ -804,13 +843,13 @@ fun FileViewerScreen(
     // 即防抖），写盘在 IO 线程 —— 组合期不做文件 IO（`draftRoot().walkTopDown()` 那类
     // 目录遍历已经是已知的主线程成本，不能再往里加写）。
     //
-    // 413 契约不变：这里**不碰** `draftRevision`，编辑器回灌仍然只由「恢复草稿 / 放弃草稿」
-    // 两处显式触发；用户输入永远不 +1，输入法合成与连打不会被吞。
+    // 413 契约不变：这里**不碰** `draftRevision`，编辑器回灌仍然只由「正文到位 / 恢复草稿 / 放弃草稿」
+    // 这几处显式触发；用户输入永远不 +1，输入法合成与连打不会被吞。
     //
     // 提交页叠上来之后停止自动写：提交成功会 clearDraft()，迟到的写会把刚清掉的草稿
     // 又建出来（下次进来弹「恢复草稿」）。
-    LaunchedEffect(editing, draft, content, submitting, page) {
-        if (page != FilePage.None || submitting || !shouldAutosaveDraft(editing, draft, content)) {
+    LaunchedEffect(draft, content, submitting, page) {
+        if (page != FilePage.None || submitting || !shouldAutosaveDraft(draft, content)) {
             return@LaunchedEffect
         }
         delay(DRAFT_AUTOSAVE_MS)
@@ -842,25 +881,15 @@ fun FileViewerScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        // 头部（返回 + 文件名 + 编辑）—— 只读形态搬进了 :feature-browse 的 FileViewerReadOnly.kt；
-        // 编辑态的「保存」经 actions 插槽放回去，草稿恢复检测那几步留在壳的 onEdit 回调里。
-        FileViewerScaffold(
-            title = path.substringAfterLast('/'),
-            onBack = { if (editing) requestExitEdit() else onBack() },
-            onEdit = if (!editing && error == null && !loading) ({
-                editing = true
-                draft = content
-                // 轨道只管「怎么看」，但 Markdown 预览里没有能打字的地方：进了编辑态就落到代码
-                if (viewMode == FileViewMode.MARKDOWN) viewMode = FileViewMode.CODE
-                // 草稿恢复检测（P2-1）：存在未提交草稿且与远端不同 → 决策页
-                val saved = loadDraft()
-                if (saved != null && saved != content) {
-                    page = FilePage.Draft(listOf(DraftInfo(path, context.getString(R.string.label_local_draft), saved.lines().size, draftRemoteChanged())))
-                }
-            }) else {
-                null
-            },
-            actions = {
+        Column(Modifier.fillMaxSize()) {
+
+            // 顶栏那排（740 起只剩右侧动作：返回卡片与文件名卡片已拆 —— 返回走预测性返回手势，
+            // 文件名在副栏）：目录（Markdown 预览）/ 撤销 / 重做 / 工具弹窗 / 保存。
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 // 预览的目录入口（608）：至少两个小标题才给 —— 只有标题、没有目录的短文不值得多一个按钮
                 if (viewMode == FileViewMode.MARKDOWN && outline.size >= 2) {
                     Icon(
@@ -871,37 +900,36 @@ fun FileViewerScreen(
                     )
                     Spacer(Modifier.width(14.dp))
                 }
-                if (editing) {
-                    // 撤销 / 重做（729）：文件没改过（没有可撤销的）时置灰
-                    Icon(
-                        imageVector = BranchbaseIcons.AutoMirrored.Filled.Undo,
-                        contentDescription = stringResource(R.string.action_undo),
-                        tint = if (editorController.canUndo) Primer.TextSecondary else Primer.TextTertiary,
-                        modifier = Modifier.size(22.dp).clickable(enabled = editorController.canUndo) { editorController.undo() },
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Icon(
-                        imageVector = BranchbaseIcons.AutoMirrored.Filled.Redo,
-                        contentDescription = stringResource(R.string.action_redo),
-                        tint = if (editorController.canRedo) Primer.TextSecondary else Primer.TextTertiary,
-                        modifier = Modifier.size(22.dp).clickable(enabled = editorController.canRedo) { editorController.redo() },
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    // 工具弹窗（733）：铅笔图标弹出，贴着顶栏右缘往下
-                    EditorToolMenu(onRun = { editorController.runLineOp(it) })
-                    Spacer(Modifier.width(14.dp))
-                    // D-v：编辑态只有「保存」一个出口（顶栏右上），底部整块下线
-                    Text(
-                        stringResource(R.string.action_save),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (submitting) Primer.TextTertiary else Primer.Blue500,
-                        modifier = Modifier.clickable(enabled = !submitting) { openCommitPage() },
-                    )
-                }
-            },
-        ) { pv ->
-            Column(Modifier.fillMaxSize().padding(pv)) {
+                // 撤销 / 重做（729）：文件没改过（没有可撤销的）时置灰
+                Icon(
+                    imageVector = BranchbaseIcons.AutoMirrored.Filled.Undo,
+                    contentDescription = stringResource(R.string.action_undo),
+                    tint = if (editorController.canUndo) Primer.TextSecondary else Primer.TextTertiary,
+                    modifier = Modifier.size(22.dp).clickable(enabled = editorController.canUndo) { editorController.undo() },
+                )
+                Spacer(Modifier.width(14.dp))
+                Icon(
+                    imageVector = BranchbaseIcons.AutoMirrored.Filled.Redo,
+                    contentDescription = stringResource(R.string.action_redo),
+                    tint = if (editorController.canRedo) Primer.TextSecondary else Primer.TextTertiary,
+                    modifier = Modifier.size(22.dp).clickable(enabled = editorController.canRedo) { editorController.redo() },
+                )
+                Spacer(Modifier.width(14.dp))
+                // 正文还没到位（加载中 / 出错）时这两枚不可点：编辑器都还没组合，
+                // 「保存」提交上去的会是空文本
+                val canAct = ready && draftReady
+                // 工具弹窗（733）：铅笔图标弹出，贴着顶栏右缘往下
+                EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct)
+                Spacer(Modifier.width(14.dp))
+                // D-v：编辑态只有「保存」一个出口（顶栏右上），底部整块下线
+                Text(
+                    stringResource(R.string.action_save),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (submitting || !canAct) Primer.TextTertiary else Primer.Blue500,
+                    modifier = Modifier.clickable(enabled = !submitting && canAct) { openCommitPage() },
+                )
+            }
 
             // 视图轨道：加载中 / 出错时没有可切换的正文，不画
             if (ready) {
@@ -912,7 +940,7 @@ fun FileViewerScreen(
                 )
             }
 
-            if (editing) {
+            if (ready && draftReady) {
                 // 副栏（731）：左文件名，右「行」「列」与编码；每个事实一个单元，不拼成一句
                 FileEditorStatusBar(
                     fileName = path.substringAfterLast('/'),
@@ -922,17 +950,12 @@ fun FileViewerScreen(
                     wrap = wordWrap,
                     onToggleWrap = { wrapOverride = !wordWrap },
                 )
-            }
 
-            if (editing) {
-                // 编辑模式
-                // 正文区用 :editor 模块的代码编辑器（无边框；代码排版等宽 + 行号，纯文本排版比例字体 + 换行），
-                // 底色与同一段的只读正文同一块面 —— 切换「查看 ↔ 编辑」时不会闪出一块异色区域。
+                // 正文区用 :editor 模块的代码编辑器（无边框；代码排版等宽 + 行号，纯文本排版比例字体 + 换行）。
                 // 以前这里是一个 OutlinedTextField：四周一圈方框、没有行号，比只读预览还难看。
                 //
                 // 编辑器**始终留在组合里**：切到 Markdown 预览时只是被盖住（alpha 0、只读），
                 // 切回来光标与撤销历史还在（方案 A）。预览期间收起键盘。
-                // weight(1f)：根 Column 里已有头部 Row 作为兄弟节点
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     BranchbaseCodeEditor(
                         text = draft,
@@ -945,7 +968,7 @@ fun FileViewerScreen(
                         // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()
                         darkTheme = LocalIsDarkTheme.current,
                         backgroundColor = editorSurface.toArgb(),
-                        // 只有「恢复草稿 / 放弃草稿回到原文」会 +1（见 draftRevision 的注释）
+                        // 正文到位 / 恢复草稿 / 放弃草稿回到原文会 +1（见 draftRevision 的注释）
                         textRevision = draftRevision,
                         scrollAnchor = editAnchor,
                         controller = editorController,
@@ -973,53 +996,15 @@ fun FileViewerScreen(
                 LaunchedEffect(viewMode) {
                     if (viewMode == FileViewMode.MARKDOWN) keyboard?.hide()
                 }
-            } else if (ready && viewMode == FileViewMode.MARKDOWN) {
-                markdownPreview(Modifier.weight(1f).fillMaxWidth())
-            } else if (ready && viewMode == FileViewMode.PLAIN && !canUseEditorReadOnly) {
-                FileViewerPlainBody(
-                    content = content,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = bottomInset,
-                    state = plainListState,
-                )
-                LaunchedEffect(syncTick) {
-                    if (syncTick > 0) plainListState.scrollToItem(anchorLine)
-                }
-            } else if (ready && (viewMode == FileViewMode.CODE || viewMode == FileViewMode.PLAIN) && canUseEditorReadOnly) {
-                // 只读代码视图与纯文本视图都用编辑器（决策 i；纯文本 633 起）：查看与编辑同一套渲染。
-                // 带行锚点打开或正文太大（整篇进模型）时仍走下面的列表。
-                BranchbaseCodeEditor(
-                    text = content,
-                    // 纯文本只留左右 16dp 的正文边距，**底部不留白**（634）：
-                    // 底部留白等于把编辑器压短，露出来的那一截是页面底色 —— 看着就是一块白块，
-                    // 压在最后一行上还会把字切掉半截。代码视图一直是铺到底的，这里跟它一致。
-                    modifier = Modifier.weight(1f).fillMaxWidth().then(
-                        if (viewMode == FileViewMode.PLAIN) Modifier.padding(horizontal = 16.dp) else Modifier,
-                    ),
-                    readOnly = true,
-                    darkTheme = LocalIsDarkTheme.current,
-                    backgroundColor = editorSurface.toArgb(),
-                    // 只读没有输入，文本变了就该整段回灌：拿内容的哈希当版本号（内容变了哈希就变）
-                    textRevision = content.hashCode(),
-                    appearance = if (viewMode == FileViewMode.PLAIN) EditorAppearance.PLAIN else EditorAppearance.CODE,
-                    wordWrap = wordWrap,
-                    scrollAnchor = viewAnchor,
-                )
-                LaunchedEffect(syncTick) {
-                    if (syncTick > 0) viewAnchor.scrollToLine(anchorLine)
-                }
             } else {
-                // 只读正文（转圈 / 失败文案 / 代码行列表）在 :feature-browse 的 FileViewerReadOnly.kt。
-                // 模块用裸 LazyColumn —— 「给悬浮底栏留白」由壳算好传进去（口径同 BranchbaseLazyColumn 的默认值）。
-                FileViewerReadOnlyBody(
-                    content = content,
-                    loading = loading,
-                    error = error,
-                    highlightLines = highlightLines,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = bottomInset,
-                )
-            }
+                // 正文还没到位（加载中 / 出错）：没有可编辑的东西，给转圈或原因
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (loading) {
+                        CircularProgressIndicator(color = Primer.Blue500)
+                    } else {
+                        Text(error.orEmpty(), fontSize = 13.sp, color = Primer.TextTertiary)
+                    }
+                }
             }
         }
     }
@@ -1068,31 +1053,28 @@ fun FileViewerScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showDraftGuard = false
-                    editing = false
                     // 写盘在 IO：这个文件可能不小，主线程上同步写完会让返回动画顿一下。
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) { saveDraft() }
-                        feedback = if (ok) {
-                            Feedback(context.getString(R.string.toast_draft_saved), ok = true)
-                        } else {
-                            Feedback(context.getString(R.string.error_draft_save_failed), ok = false)
-                        }
-                        // 新文件没有可回看的原文：草稿留下，页面直接离开
-                        if (isNew) onBack()
+                        // 页面马上离开，本页的反馈条跟着走 —— 结果用 Toast 说
+                        Toast.makeText(
+                            context,
+                            context.getString(if (ok) R.string.toast_draft_saved else R.string.error_draft_save_failed),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        onBack()
                     }
                 }) { Text(stringResource(R.string.action_save_draft)) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showDraftGuard = false
-                    editing = false
                     // 防抖落盘可能已经写过一版：用户选「放弃」就要把它清掉，
                     // 否则下次进来会弹「恢复草稿」，与刚才的选择相反。
                     draft = content
                     scope.launch {
                         withContext(Dispatchers.IO) { clearDraft() }
-                        // 新文件「不留」：路径与文件都不创建，直接回代码页
-                        if (isNew) onBack()
+                        onBack()
                     }
                 }) { Text(stringResource(R.string.action_discard)) }
             },
@@ -1178,8 +1160,9 @@ fun FileViewerScreen(
                 onViewRemote = {
                     page = FilePage.None
                     clearDraft()
-                    editing = false
-                    draft = ""
+                    // 打开即编辑：没有「只读看远端」这一态 —— 草稿不留，正文就是远端那一版
+                    draft = content
+                    draftRevision++
                 },
             )
             return
@@ -1217,7 +1200,8 @@ fun FileViewerScreen(
                             draft = p.remote
                             content = p.remote
                             clearDraft()
-                            editing = false
+                            // 整段文本被外部换掉：显式告诉编辑器回灌（只靠 text 比较会打断输入）
+                            draftRevision++
                             feedback = Feedback(context.getString(R.string.state_loaded_remote_draft_cleared), ok = true)
                         }
                         // 复制远端为新文件：本地草稿保留，远端另存一份
@@ -1260,11 +1244,10 @@ internal const val DRAFT_AUTOSAVE_MS = 500L
 /**
  * 这一次重组要不要自动落盘草稿（纯函数，便于单测）。
  *
- * 不是编辑态不写；草稿与正文相同（刚进入编辑还没改、或用户改回原样）也不写 ——
- * 否则每个文件一进编辑态就多一份无意义的草稿文件。
+ * 草稿与正文相同（刚打开还没改、或用户改回原样）不写 —— 否则每个文件一打开就多一份无意义的草稿文件。
+ * （740 起页面打开即编辑，没有「进没进编辑态」这一问。）
  */
-internal fun shouldAutosaveDraft(editing: Boolean, draft: String, content: String): Boolean =
-    editing && draft != content
+internal fun shouldAutosaveDraft(draft: String, content: String): Boolean = draft != content
 
 /** 文件查看器页内决策状态机。 */
 private sealed interface FilePage {
@@ -1382,14 +1365,14 @@ internal fun putContentSha(json: String?): String? {
  * 菜单项先只有文字，图标随 M3 的功能注册表一起补。
  */
 @Composable
-private fun EditorToolMenu(onRun: (LineOp) -> Unit) {
+private fun EditorToolMenu(onRun: (LineOp) -> Unit, enabled: Boolean = true) {
     var open by remember { mutableStateOf(false) }
     Box {
         Icon(
             imageVector = BranchbaseIcons.Filled.Edit,
             contentDescription = stringResource(R.string.editor_tool_menu),
-            tint = Primer.TextSecondary,
-            modifier = Modifier.size(22.dp).clickable { open = true },
+            tint = if (enabled) Primer.TextSecondary else Primer.TextTertiary,
+            modifier = Modifier.size(22.dp).clickable(enabled = enabled) { open = true },
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             EditorToolMenuItems.forEach { (op, labelRes) ->
@@ -1465,13 +1448,6 @@ private fun FileEditorStatusBar(
 
 /** 副栏里的编码：这一批固定 UTF-8（见 [FileEditorStatusBar]）。 */
 private const val EDITOR_ENCODING_LABEL = "UTF-8"
-
-/**
- * 只读代码视图交给编辑器的正文上限（字符数）。
- *
- * 编辑器把整篇正文放进一个 EditText（列表是按行虚拟化的），超长的文件仍走原来的行列表。
- */
-private const val EDITOR_READONLY_MAX_CHARS = 400_000
 
 /** 切回预览时等正文量出高度（滚动范围 > 0）的上限；到点还没量出来就不对齐。 */
 private const val PREVIEW_SYNC_TIMEOUT_MS = 1_500L
