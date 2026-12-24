@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 符号栏**接线**的钉子（versionCode 734）：键位、几何与手势各有单测直接钉，
+ * 符号栏**接线**的钉子（versionCode 734，743 补了标签栏那条）：键位、几何与手势各有单测直接钉，
  * 这里钉它们与编辑器、句柄、组件之间那几处「忘了接也照样编译」的环节。
  */
 class SymbolBarWiringTest {
@@ -63,6 +63,19 @@ class SymbolBarWiringTest {
             "is SymbolBarGesture.Release.DragEnd -> animateTo(release.height)",
             // 按下高亮画在子视图上
             "keyViews[pressed].isPressed = true",
+        ).forEach { assertTrue("SymbolBarView 缺 $it", bar.contains(it)) }
+    }
+
+    @Test
+    fun `标签名字居中且收起态不画到栏外`() {
+        val bar = source("SymbolBarView.kt")
+        listOf(
+            // 子视图只画在栏里：收起态标签栏整条在栏的上沿之外，不裁的话「默认」会压到编辑器上（743）
+            "override fun dispatchDraw(canvas: Canvas)",
+            "canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())",
+            // 名字居中（2026-12-25 裁决），指示条跟着名字走
+            "val tabLeft = max(TAB_PADDING_DP.dp, (width - tabView.measuredWidth) / 2)",
+            "canvas.drawRect(tabView.left.toFloat(), stackTop - INDICATOR_HEIGHT_DP.dp, tabView.right.toFloat(), stackTop, indicatorPaint)",
         ).forEach { assertTrue("SymbolBarView 缺 $it", bar.contains(it)) }
     }
 

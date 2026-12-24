@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -377,6 +377,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - `FileViewerToolBar` 多一个右侧尾槽 `trailing`（「更多」小卡与动作同一行、垂直居中）。
    - 壳里动作那排从独立的 `Row` 搬进工具顶栏的尾槽；其余不变。
    - 钉子：`FileViewerDirectEditTest` 的工具顶栏那条改成「平齐」判据。
+
+⑳ **符号栏：标签名字居中并随栏收起**（2026-12-25，versionCode 743，用户裁决「它应该是居中，然后随工具栏收起来的呀」）：
+   `versionCode` 742 → 743。
+   为什么：742 真机上收起态的符号栏左上角冒出一个蓝色的「默认」压在代码最后一行上。它是标签栏上的名字，
+   展开态才该露出来；收起态标签栏整条落在栏的上沿之外（`tabTop` 为负），实测画到栏外的部分并没有被裁掉。
+   用户同时定下名字要居中。
+   改了什么：
+   - `SymbolBarView` 覆写 `dispatchDraw`，把子视图裁在栏内：收起态看不见，拖动时标签栏从顶边滑进滑出。
+   - 标签名字按栏宽居中（名字比栏还宽时退回左留白），指示条跟着名字走。
+   - 钉子：`SymbolBarWiringTest` +1。
 
 ### 2.3.4
 
@@ -5599,7 +5609,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：742 → 424）
+## 三、`versionCode` 流水（当前：743 → 424）
+
+- **743**：**符号栏标签名字居中并随栏收起** —— 742 真机上收起态的符号栏左上角冒出蓝色的「默认」压在代码上（标签栏整条在栏的上沿之外，画到栏外的部分没被裁掉）；`SymbolBarView` 覆写 `dispatchDraw` 把子视图裁在栏内，标签名字按栏宽居中、指示条跟着名字走。钉子：`SymbolBarWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑳。
 
 - **742**：**文件页工具顶栏与动作那排平齐** —— 741 是工具顶栏单独一排、动作在它下面；用户看过 741 的真机截图后改的裁决「更适合平齐」，`FileViewerToolBar` 多一个右侧尾槽，壳里动作那排搬进尾槽（同一行、垂直居中）。钉子：`FileViewerDirectEditTest` 的工具顶栏那条改成「平齐」判据。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑲。
 

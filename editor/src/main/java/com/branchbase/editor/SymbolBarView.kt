@@ -238,8 +238,9 @@ internal class SymbolBarView(context: Context) : ViewGroup(context) {
         laidOutStackTop = stackTop
         val inset = geometry.keyInset.roundToInt()
         val rowHeight = geometry.keyHeight.roundToInt()
-        val left = TAB_PADDING_DP.dp
-        tabView.layout(left, stackTop - tabView.measuredHeight, left + tabView.measuredWidth, stackTop)
+        // 标签名字居中（2026-12-25 裁决）；名字比栏还宽时退回左留白
+        val tabLeft = max(TAB_PADDING_DP.dp, (width - tabView.measuredWidth) / 2)
+        tabView.layout(tabLeft, stackTop - tabView.measuredHeight, tabLeft + tabView.measuredWidth, stackTop)
         var index = 0
         rows.forEachIndexed { row, rowKeys ->
             rowKeys.indices.forEach { column ->
@@ -257,9 +258,23 @@ internal class SymbolBarView(context: Context) : ViewGroup(context) {
         val height = height.toFloat()
         if (tabLabel.isEmpty() || geometry.tabTop(height) < 0f) return
         val stackTop = geometry.stackTop(height)
-        val left = TAB_PADDING_DP.dp.toFloat()
-        canvas.drawRect(left, stackTop - INDICATOR_HEIGHT_DP.dp, left + tabView.measuredWidth, stackTop, indicatorPaint)
+        // 指示条跟着名字走（名字居中，不再从左边起）
+        canvas.drawRect(tabView.left.toFloat(), stackTop - INDICATOR_HEIGHT_DP.dp, tabView.right.toFloat(), stackTop, indicatorPaint)
         canvas.drawRect(0f, stackTop, width.toFloat(), stackTop + DIVIDER_HEIGHT_DP.dp, dividerPaint)
+    }
+
+    /**
+     * 子视图只画在栏里。
+     *
+     * 收起态标签栏整条落在栏的上沿之外（[SymbolBarGeometry.tabTop] 为负），按设计应当看不见；
+     * 实测画到栏外的部分并没有被裁掉，「默认」就压在了编辑器最后一行上（742 真机所见）。
+     * 自己裁一刀：收起态看不见，拖动时标签栏从顶边滑进滑出。
+     */
+    override fun dispatchDraw(canvas: Canvas) {
+        canvas.save()
+        canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
+        super.dispatchDraw(canvas)
+        canvas.restore()
     }
 
     // ───────────────────── 内部 ─────────────────────
