@@ -417,6 +417,12 @@
     <string name="editor_op_lowercase">소문자로 변환</string>
     <string name="editor_op_indent">들여쓰기 증가</string>
     <string name="editor_op_outdent">들여쓰기 감소</string>
+    <string name="editor_stats_title">통계</string>
+    <string name="editor_stats_bytes">바이트 수</string>
+    <string name="editor_stats_characters">문자 수</string>
+    <string name="editor_stats_words">단어 수</string>
+    <string name="editor_stats_chinese">중문자 수</string>
+    <string name="editor_stats_lines">줄 수</string>
     <string name="label_system_notifications">시스템 알림</string>
     <string name="nav_account">계정</string>
     <string name="label_current">현재</string>

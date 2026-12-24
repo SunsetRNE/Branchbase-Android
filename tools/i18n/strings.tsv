@@ -179,6 +179,12 @@ reset --hard origin/$branch 后重试 pull。本地 ${status?.ahead ?: 0} 个未
 转为小写	Lowercase	editor_op_lowercase
 增加缩进	Increase indent	editor_op_indent
 减小缩进	Decrease indent	editor_op_outdent
+统计	Statistics	editor_stats_title
+字节数	Bytes	editor_stats_bytes
+字符数	Characters	editor_stats_characters
+单词数	Words	editor_stats_words
+中文数	Chinese characters	editor_stats_chinese
+总行数	Lines	editor_stats_lines
 撤销并丢弃改动	Undo and discard changes	action_undo_discard
 撤销并丢弃改动（reset --hard）	Undo and discard changes (reset --hard)	action_undo_discard_hard
 撤销提交	Undo commit	action_undo_commit

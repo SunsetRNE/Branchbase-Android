@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
@@ -59,6 +60,7 @@ import com.branchbase.editor.BranchbaseCodeEditor
 import com.branchbase.editor.BranchbaseSymbolBar
 import com.branchbase.editor.EditorAppearance
 import com.branchbase.editor.EditorScrollAnchor
+import com.branchbase.editor.EditorStats
 import com.branchbase.editor.LineOp
 import com.branchbase.editor.rememberEditorController
 import com.branchbase.ui.decision.AuthorIdentityScreen
@@ -231,8 +233,10 @@ fun FileViewerScreen(
     // 换文件时清空：上一个文件的小标题不该出现在新文件上。
     var outline by remember(path) { mutableStateOf<List<OutlineHeading>>(emptyList()) }
     var showOutline by remember { mutableStateOf(false) }
-    // 「更多」列表（741）：三段视图；工具顶栏上那枚入口点开
+    // 「更多」列表（741）：三段视图；工具顶栏上那枚入口点开。751 起下面挂着动作行（统计…）
     var showModeSheet by remember { mutableStateOf(false) }
+    // 统计弹窗（751）
+    var showStats by remember { mutableStateOf(false) }
     var outlineJump by remember { mutableStateOf<OutlineHeading?>(null) }
 
     val openMarkdownLink: (Destination) -> Unit = { dest ->
@@ -825,7 +829,18 @@ fun FileViewerScreen(
                 showModeSheet = false
             },
             onDismiss = { showModeSheet = false },
+            actions = listOf(
+                // 统计的是屏幕上这份草稿；正文还没到位时没有对象（与「保存」同一把闸）
+                FileViewerAction(
+                    labelRes = R.string.editor_stats_title,
+                    icon = BranchbaseIcons.Filled.Info,
+                    enabled = !loading && error == null && draftReady,
+                ) { showStats = true },
+            ),
         )
+    }
+    if (showStats) {
+        FileEditorStatsDialog(text = draft, onDismiss = { showStats = false })
     }
 
     // 返回（740，用户裁决「返回改成预测性返回，返回卡片移除」）：
@@ -1449,6 +1464,62 @@ private fun FileEditorStatusBar(
 
 /** 副栏里的编码：这一批固定 UTF-8（见 [FileEditorStatusBar]）。 */
 private const val EDITOR_ENCODING_LABEL = "UTF-8"
+
+/**
+ * 统计弹窗（versionCode 751）：字节数 / 字符数 / 单词数 / 中文数 / 总行数，一行一个。
+ *
+ * 统计的是传进来的那份正文（文件页给的是草稿 —— 屏幕上看到的就是它）。五个数要扫全文、
+ * 按编码复制一份字节，大文件上别压在主线程：算完了才把行画出来，没算完先转圈。
+ */
+@Composable
+private fun FileEditorStatsDialog(text: String, onDismiss: () -> Unit) {
+    val stats by produceState<EditorStats?>(null, text) {
+        value = withContext(Dispatchers.Default) { EditorStats.of(text) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(R.string.editor_stats_title),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = Primer.TextPrimary,
+            )
+        },
+        text = {
+            val current = stats
+            if (current == null) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Primer.Blue500, modifier = Modifier.size(22.dp))
+                }
+            } else {
+                Column {
+                    FileEditorStatRow(R.string.editor_stats_bytes, current.bytes)
+                    FileEditorStatRow(R.string.editor_stats_characters, current.characters)
+                    FileEditorStatRow(R.string.editor_stats_words, current.words)
+                    FileEditorStatRow(R.string.editor_stats_chinese, current.chinese)
+                    FileEditorStatRow(R.string.editor_stats_lines, current.lines)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        },
+    )
+}
+
+/** 统计弹窗里的一行：左边名称，右边数值，各自一个单元。 */
+@Composable
+private fun FileEditorStatRow(labelRes: Int, value: Int) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(labelRes), fontSize = 13.5.sp, color = Primer.TextSecondary)
+        Spacer(Modifier.weight(1f))
+        Text(value.toString(), fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = Primer.TextPrimary)
+    }
+}
 
 /** 切回预览时等正文量出高度（滚动范围 > 0）的上限；到点还没量出来就不对齐。 */
 private const val PREVIEW_SYNC_TIMEOUT_MS = 1_500L

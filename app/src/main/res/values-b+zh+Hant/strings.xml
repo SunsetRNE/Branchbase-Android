@@ -417,6 +417,12 @@
     <string name="editor_op_lowercase">轉為小寫</string>
     <string name="editor_op_indent">增加縮排</string>
     <string name="editor_op_outdent">減小縮排</string>
+    <string name="editor_stats_title">統計</string>
+    <string name="editor_stats_bytes">位元組數</string>
+    <string name="editor_stats_characters">字元數</string>
+    <string name="editor_stats_words">單詞數</string>
+    <string name="editor_stats_chinese">中文字數</string>
+    <string name="editor_stats_lines">總行數</string>
     <string name="label_system_notifications">系統通知</string>
     <string name="nav_account">帳號</string>
     <string name="label_current">目前</string>

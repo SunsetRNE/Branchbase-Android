@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -112,9 +113,23 @@ fun FileViewerToolBar(
 }
 
 /**
+ * 「更多」列表里的一行动作（versionCode 751 起）：图标牌 + 名称，点一下收起列表并执行。
+ *
+ * [enabled] 为 false 时置灰、点不动 —— 正文还没到位时，统计这类动作没有对象。
+ */
+data class FileViewerAction(
+    val labelRes: Int,
+    val icon: ImageVector,
+    val enabled: Boolean = true,
+    val onClick: () -> Unit,
+)
+
+/**
  * 「更多」列表（versionCode 741）：这个文件给得出的每一段一行，点一行切过去并收起。
  *
  * 行沿用仓库页「更多」列表的版式（图标牌 + 文字 + 行尾一枚标记）；当前那一段行尾是勾。
+ *
+ * 751 起视图段下面可以挂动作行（[actions]）：统计、后面的搜索、重新加载、设置都从这里进。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -123,6 +138,7 @@ fun FileViewerModeSheet(
     current: FileViewMode,
     onSelect: (FileViewMode) -> Unit,
     onDismiss: () -> Unit,
+    actions: List<FileViewerAction> = emptyList(),
 ) {
     val sheetState = rememberModalBottomSheetState()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -158,6 +174,36 @@ fun FileViewerModeSheet(
                             contentDescription = null,
                             tint = Primer.Blue500,
                             modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+            if (actions.isNotEmpty()) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 6.dp),
+                    color = Primer.Border,
+                    thickness = 1.dp,
+                )
+                actions.forEach { action ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp)
+                            .cardSurface()
+                            .clickable(enabled = action.enabled) {
+                                onDismiss()
+                                action.onClick()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TintChip(action.icon, TintRole.NEUTRAL)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            stringResource(action.labelRes),
+                            fontSize = 13.5.sp,
+                            color = if (action.enabled) Primer.TextPrimary else Primer.TextTertiary,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }

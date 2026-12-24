@@ -417,6 +417,12 @@
     <string name="editor_op_lowercase">أحرف صغيرة</string>
     <string name="editor_op_indent">زيادة المسافة البادئة</string>
     <string name="editor_op_outdent">إنقاص المسافة البادئة</string>
+    <string name="editor_stats_title">إحصائيات</string>
+    <string name="editor_stats_bytes">عدد البايتات</string>
+    <string name="editor_stats_characters">عدد الأحرف</string>
+    <string name="editor_stats_words">عدد الكلمات</string>
+    <string name="editor_stats_chinese">عدد الأحرف الصينية</string>
+    <string name="editor_stats_lines">عدد الأسطر</string>
     <string name="label_system_notifications">إشعارات النظام</string>
     <string name="nav_account">الحساب</string>
     <string name="label_current">الحالي</string>

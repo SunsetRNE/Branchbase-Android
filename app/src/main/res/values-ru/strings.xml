@@ -417,6 +417,12 @@
     <string name="editor_op_lowercase">В нижний регистр</string>
     <string name="editor_op_indent">Увеличить отступ</string>
     <string name="editor_op_outdent">Уменьшить отступ</string>
+    <string name="editor_stats_title">Статистика</string>
+    <string name="editor_stats_bytes">Байты</string>
+    <string name="editor_stats_characters">Символы</string>
+    <string name="editor_stats_words">Слова</string>
+    <string name="editor_stats_chinese">Китайские символы</string>
+    <string name="editor_stats_lines">Строки</string>
     <string name="label_system_notifications">Системные уведомления</string>
     <string name="nav_account">Аккаунт</string>
     <string name="label_current">Текущий</string>

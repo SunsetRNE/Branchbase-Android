@@ -417,6 +417,12 @@
     <string name="editor_op_lowercase">小文字に変換</string>
     <string name="editor_op_indent">インデントを増やす</string>
     <string name="editor_op_outdent">インデントを減らす</string>
+    <string name="editor_stats_title">統計</string>
+    <string name="editor_stats_bytes">バイト数</string>
+    <string name="editor_stats_characters">文字数</string>
+    <string name="editor_stats_words">単語数</string>
+    <string name="editor_stats_chinese">中国語文字数</string>
+    <string name="editor_stats_lines">行数</string>
     <string name="label_system_notifications">システム通知</string>
     <string name="nav_account">アカウント</string>
     <string name="label_current">現在</string>

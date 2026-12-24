@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -456,6 +456,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    搜索与转到行要补纵向「把光标滚进视口」（框架那条路被 `computeScroll()` 覆写挡着）；760 要改 Rust 桥（`put_contents` / `commit_files` 现在收 `&str`、按 UTF-8 出 base64）；
    高亮引擎扫过 24 个语法文件，`java.util.regex` 不认的写法有 `(?x)` 463 处、`\G` 520 处、`[[:alpha:]]` 82 处，大多能预处理转换，速度要实测。
    只改文档，不动代码。
+
+㉘ **文本编辑器：统计**（2026-12-25，versionCode 751）：
+   `versionCode` 750 → 751。
+   为什么：清单 §3.1 #7 —— 字节数 / 字符数 / 单词数 / 中文数 / 总行数，口径见 §3.8。
+   改了什么：
+   - `:editor` 新增纯函数 `EditorStats.of(text, charset)`：字节数按编码算（现在 UTF-8，758 起按文件实际的编码）；字符数按 Unicode 码点算（一个表情算一个）；单词数是 `\b[A-Za-z0-9]+\b` 的命中数（清单里 478 字节的样例只有这条规则对得上 48；代价是 `created_at` 这类下划线连写的标识符整段不计）；中文数只算汉字（CJK 统一表意文字各区与「〇」，标点、全角字母数字、假名不算）；总行数是换行符个数 + 1，末尾的空行也算一行。
+   - 文件页「更多」列表下面挂动作行（`FileViewerAction`）：「统计」点开弹窗，五个数一行一个；统计的是屏幕上那份草稿，正文没到位时置灰。五个数要扫全文、按编码复制一份字节，放到 `Dispatchers.Default` 上算，没算完先转圈。
+   - 新增 6 个文案键（十份 `strings.xml` 与文案表）。
+   - 钉子：新增 `EditorStatsTest`（8 条）；`FileEditorWiringTest` +1。
+   已知边界：字节数现在按 UTF-8 算，文件不是 UTF-8 时与磁盘上的大小对不上（758 改）。
 
 ### 2.3.4
 
@@ -5678,7 +5688,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：750 → 424）
+## 三、`versionCode` 流水（当前：751 → 424）
+
+- **751**：**文本编辑器统计** —— `:editor` 新增纯函数 `EditorStats`（字节 / 字符 / 单词 / 中文 / 行数，口径见清单 §3.8），文件页「更多」列表挂动作行「统计」弹出弹窗，五个数一行一个。钉子：新增 `EditorStatsTest`（8 条）；`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉘。
 
 - **750**：**文本编辑器功能清单 M2 排期回写** —— 用户裁决：「语法选择」挪到高亮引擎那一单（引擎排在 M2 之后另立一批）；三批连着做、每批出一个 debug 包给用户验（750–765：查找 / 读入与写回 / 设置页，见清单 §5.1）；`versionName` 沿用 2.3.5。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉗。
 

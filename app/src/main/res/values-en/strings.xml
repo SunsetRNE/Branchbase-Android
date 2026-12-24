@@ -439,6 +439,12 @@
     <string name="editor_op_lowercase">Lowercase</string>
     <string name="editor_op_indent">Increase indent</string>
     <string name="editor_op_outdent">Decrease indent</string>
+    <string name="editor_stats_title">Statistics</string>
+    <string name="editor_stats_bytes">Bytes</string>
+    <string name="editor_stats_characters">Characters</string>
+    <string name="editor_stats_words">Words</string>
+    <string name="editor_stats_chinese">Chinese characters</string>
+    <string name="editor_stats_lines">Lines</string>
     <string name="label_system_notifications">System notifications</string>
     <string name="nav_account">Account</string>
     <string name="label_current">Current</string>

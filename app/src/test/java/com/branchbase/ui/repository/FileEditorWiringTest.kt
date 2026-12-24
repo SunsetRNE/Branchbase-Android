@@ -175,4 +175,26 @@ class FileEditorWiringTest {
         )
     }
 
+    @Test
+    fun `更多列表里有统计入口，弹窗给五个数`() {
+        val text = source(viewerPath)
+        listOf(
+            "FileViewerAction(",
+            "R.string.editor_stats_title",
+            "FileEditorStatsDialog(text = draft",
+            "R.string.editor_stats_bytes",
+            "R.string.editor_stats_characters",
+            "R.string.editor_stats_words",
+            "R.string.editor_stats_chinese",
+            "R.string.editor_stats_lines",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+        // 五个数要扫全文、按编码复制一份字节：大文件上压在主线程会卡一下
+        assertTrue(
+            "统计必须放到 Dispatchers.Default 上算",
+            Regex("""withContext\(Dispatchers\.Default\) \{ EditorStats\.of\(text\) \}""").containsMatchIn(text),
+        )
+        val sheet = source("src/main/java/com/branchbase/ui/repository/FileViewerViewModes.kt")
+        assertTrue("「更多」列表要接动作行", sheet.contains("actions: List<FileViewerAction>"))
+    }
+
 }

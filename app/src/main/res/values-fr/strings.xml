@@ -417,6 +417,12 @@
     <string name="editor_op_lowercase">Minuscules</string>
     <string name="editor_op_indent">Augmenter le retrait</string>
     <string name="editor_op_outdent">Diminuer le retrait</string>
+    <string name="editor_stats_title">Statistiques</string>
+    <string name="editor_stats_bytes">Octets</string>
+    <string name="editor_stats_characters">Caractères</string>
+    <string name="editor_stats_words">Mots</string>
+    <string name="editor_stats_chinese">Caractères chinois</string>
+    <string name="editor_stats_lines">Lignes</string>
     <string name="label_system_notifications">Notifications système</string>
     <string name="nav_account">Compte</string>
     <string name="label_current">Actuel</string>

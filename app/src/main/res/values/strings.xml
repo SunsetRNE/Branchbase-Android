@@ -456,6 +456,12 @@
     <string name="editor_op_lowercase">转为小写</string>
     <string name="editor_op_indent">增加缩进</string>
     <string name="editor_op_outdent">减小缩进</string>
+    <string name="editor_stats_title">统计</string>
+    <string name="editor_stats_bytes">字节数</string>
+    <string name="editor_stats_characters">字符数</string>
+    <string name="editor_stats_words">单词数</string>
+    <string name="editor_stats_chinese">中文数</string>
+    <string name="editor_stats_lines">总行数</string>
     <string name="label_system_notifications">系统通知</string>
     <string name="nav_account">账号</string>
     <string name="label_current">当前</string>
