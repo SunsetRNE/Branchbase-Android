@@ -423,6 +423,8 @@
     <string name="editor_stats_words">단어 수</string>
     <string name="editor_stats_chinese">중문자 수</string>
     <string name="editor_stats_lines">줄 수</string>
+    <string name="editor_go_to_line">지정 줄로 이동</string>
+    <string name="editor_go_to_line_hint">줄 번호(1–%1$d)</string>
     <string name="label_system_notifications">시스템 알림</string>
     <string name="nav_account">계정</string>
     <string name="label_current">현재</string>

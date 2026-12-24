@@ -37,6 +37,10 @@ class EditorController internal constructor() {
     var cursorColumn by mutableIntStateOf(1)
         private set
 
+    /** 正文一共有多少行（换行符个数 + 1，末尾的空行也算一行）。 */
+    var lineCount by mutableIntStateOf(1)
+        private set
+
     /** 撤销一步；没有可撤销的或编辑器没接上时什么都不做。 */
     fun undo() {
         view?.undo()
@@ -60,11 +64,20 @@ class EditorController internal constructor() {
         view?.insertSymbol(key)
     }
 
+    /**
+     * 跳到第 [line] 行（从 1 起）的行首，并把它滚进视口（versionCode 752）；越界夹到第一行 / 最后一行。
+     * 只读态（预览中）也能跳 —— 它只挪光标与滚动位置，不改文本。
+     */
+    fun goToLine(line: Int) {
+        view?.goToLine(line)
+    }
+
     internal fun attach(view: BranchbaseEditorView) {
         this.view = view
         view.controller = this
         view.publishHistoryState()
         view.publishCursor()
+        view.publishLineCount()
     }
 
     internal fun detach(view: BranchbaseEditorView) {
@@ -72,6 +85,7 @@ class EditorController internal constructor() {
         this.view = null
         canUndo = false
         canRedo = false
+        lineCount = 1
     }
 
     internal fun publish(canUndo: Boolean, canRedo: Boolean) {
@@ -82,6 +96,10 @@ class EditorController internal constructor() {
     internal fun publishCursor(line: Int, column: Int) {
         cursorLine = line
         cursorColumn = column
+    }
+
+    internal fun publishLineCount(count: Int) {
+        lineCount = count
     }
 }
 

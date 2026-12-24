@@ -423,6 +423,8 @@
     <string name="editor_stats_words">Mots</string>
     <string name="editor_stats_chinese">Caractères chinois</string>
     <string name="editor_stats_lines">Lignes</string>
+    <string name="editor_go_to_line">Aller à la ligne</string>
+    <string name="editor_go_to_line_hint">Numéro de ligne (1–%1$d)</string>
     <string name="label_system_notifications">Notifications système</string>
     <string name="nav_account">Compte</string>
     <string name="label_current">Actuel</string>

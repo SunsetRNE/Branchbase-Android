@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenu
@@ -23,6 +25,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -39,11 +43,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
@@ -237,6 +245,8 @@ fun FileViewerScreen(
     var showModeSheet by remember { mutableStateOf(false) }
     // 统计弹窗（751）
     var showStats by remember { mutableStateOf(false) }
+    // 转到指定行弹窗（752）
+    var showGoToLine by remember { mutableStateOf(false) }
     var outlineJump by remember { mutableStateOf<OutlineHeading?>(null) }
 
     val openMarkdownLink: (Destination) -> Unit = { dest ->
@@ -836,11 +846,28 @@ fun FileViewerScreen(
                     icon = BranchbaseIcons.Filled.Info,
                     enabled = !loading && error == null && draftReady,
                 ) { showStats = true },
+                FileViewerAction(
+                    labelRes = R.string.editor_go_to_line,
+                    icon = BranchbaseIcons.Filled.ArrowDownward,
+                    enabled = !loading && error == null && draftReady,
+                ) { showGoToLine = true },
             ),
         )
     }
     if (showStats) {
         FileEditorStatsDialog(text = draft, onDismiss = { showStats = false })
+    }
+    if (showGoToLine) {
+        FileEditorGoToLineDialog(
+            lineCount = editorController.lineCount,
+            onConfirm = { line ->
+                showGoToLine = false
+                // 预览里没有行号可看：先切到源码段再跳（跳的只是光标与滚动位置，不改文本）
+                if (viewMode == FileViewMode.MARKDOWN) selectView(FileViewMode.CODE)
+                editorController.goToLine(line)
+            },
+            onDismiss = { showGoToLine = false },
+        )
     }
 
     // 返回（740，用户裁决「返回改成预测性返回，返回卡片移除」）：
@@ -1519,6 +1546,71 @@ private fun FileEditorStatRow(labelRes: Int, value: Int) {
         Spacer(Modifier.weight(1f))
         Text(value.toString(), fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = Primer.TextPrimary)
     }
+}
+
+/**
+ * 转到指定行弹窗（versionCode 752）：只收数字，范围写在占位里；越界由编辑器夹到第一行 / 最后一行。
+ *
+ * 空着按确定就是关掉（没有要跳的地方）。弹窗一开就请输入框拿焦点、数字键盘跟着出来。
+ */
+@Composable
+private fun FileEditorGoToLineDialog(
+    lineCount: Int,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var input by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        // 弹窗的窗口要等这一帧才拿到焦点，立刻请会落空
+        delay(60)
+        runCatching { focus.requestFocus() }
+    }
+    val submit = {
+        val line = input.toIntOrNull()
+        if (line == null) onDismiss() else onConfirm(line)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(R.string.editor_go_to_line),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = Primer.TextPrimary,
+            )
+        },
+        text = {
+            TextField(
+                value = input,
+                // 只留 0-9：全角数字与别的数字字符 toIntOrNull 认不出来
+                onValueChange = { input = it.filter { ch -> ch in '0'..'9' }.take(9) },
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        stringResource(R.string.editor_go_to_line_hint, lineCount),
+                        fontSize = 13.sp,
+                        color = Primer.TextTertiary,
+                    )
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { submit() }),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Primer.Gray100,
+                    unfocusedContainerColor = Primer.Gray100,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = submit) { Text(stringResource(R.string.action_ok)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
 }
 
 /** 切回预览时等正文量出高度（滚动范围 > 0）的上限；到点还没量出来就不对齐。 */

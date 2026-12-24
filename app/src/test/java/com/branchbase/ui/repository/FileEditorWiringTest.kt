@@ -197,4 +197,20 @@ class FileEditorWiringTest {
         assertTrue("「更多」列表要接动作行", sheet.contains("actions: List<FileViewerAction>"))
     }
 
+    @Test
+    fun `更多列表里有转到指定行，预览里先切到源码段再跳`() {
+        val text = source(viewerPath)
+        listOf(
+            "R.string.editor_go_to_line",
+            "FileEditorGoToLineDialog(",
+            "lineCount = editorController.lineCount",
+            "editorController.goToLine(line)",
+            // 预览里没有行号可看
+            "if (viewMode == FileViewMode.MARKDOWN) selectView(FileViewMode.CODE)",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+        // 弹窗只收 0-9（别的数字字符 toIntOrNull 认不出来），键盘是数字键盘
+        assertTrue("行号输入只留 0-9", text.contains("it.filter { ch -> ch in '0'..'9' }"))
+        assertTrue("行号输入用数字键盘", text.contains("keyboardType = KeyboardType.Number"))
+    }
+
 }

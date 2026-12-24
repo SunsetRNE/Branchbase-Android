@@ -423,6 +423,8 @@
     <string name="editor_stats_words">عدد الكلمات</string>
     <string name="editor_stats_chinese">عدد الأحرف الصينية</string>
     <string name="editor_stats_lines">عدد الأسطر</string>
+    <string name="editor_go_to_line">الانتقال إلى سطر</string>
+    <string name="editor_go_to_line_hint">رقم السطر (1–%1$d)</string>
     <string name="label_system_notifications">إشعارات النظام</string>
     <string name="nav_account">الحساب</string>
     <string name="label_current">الحالي</string>

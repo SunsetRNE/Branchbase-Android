@@ -462,6 +462,8 @@
     <string name="editor_stats_words">单词数</string>
     <string name="editor_stats_chinese">中文数</string>
     <string name="editor_stats_lines">总行数</string>
+    <string name="editor_go_to_line">转到指定行</string>
+    <string name="editor_go_to_line_hint">行号（1–%1$d）</string>
     <string name="label_system_notifications">系统通知</string>
     <string name="nav_account">账号</string>
     <string name="label_current">当前</string>

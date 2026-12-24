@@ -246,6 +246,7 @@ class ImeInsetsTest {
             "src/main/java/com/branchbase/ui/repository/ReleaseNotesEditor.kt",
             "src/main/java/com/branchbase/ui/repository/RepoRelationSheets.kt",
             "src/main/java/com/branchbase/ui/repository/GitRailPushFlow.kt",
+            "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt",
             "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt",
             "src/main/java/com/branchbase/ui/repository/WorkflowDispatchScreen.kt",
             "src/main/java/com/branchbase/ui/settings/SettingsRow.kt",
@@ -302,6 +303,8 @@ class ImeInsetsTest {
         val SYSTEM_DIALOG_FILES = setOf(
             "src/main/java/com/branchbase/ui/repository/BranchManageScreen.kt",
             "src/main/java/com/branchbase/ui/repository/LocalEntryCreate.kt",
+            // 752：文件页「转到指定行」弹窗里的行号输入框（正文编辑器是 EditText，不在这条扫描里）
+            "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt",
             "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt",
         )
     }

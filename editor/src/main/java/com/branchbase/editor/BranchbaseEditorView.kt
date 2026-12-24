@@ -192,6 +192,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         override fun afterTextChanged(s: Editable?) {
             updateGutterWidth()
             publishCursor()
+            publishLineCount()
             // 撤销 / 重做也是文本变化：调用方的草稿必须跟着变，所以上报在「记不记栈」的判据之前
             if (!suppressUserChange) onUserTextChanged?.invoke(s?.toString().orEmpty())
             if (suppressUserChange || applyingHistory || s == null) return
@@ -353,6 +354,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         pendingChanges.clear()
         history.clear()
         publishHistoryState()
+        publishLineCount()
         updateGutterWidth()
         invalidate()
     }
@@ -492,6 +494,59 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         publishedLength = text.length
         val (line, column) = EditorLines.lineAndColumnAt(text, offset)
         controller.publishCursor(line, column)
+    }
+
+    /** 把正文一共有多少行告诉句柄（「转到指定行」的范围提示与夹取用）。 */
+    internal fun publishLineCount() {
+        val text = editText.text ?: return
+        controller?.publishLineCount(EditorLines.lineCount(text))
+    }
+
+    /**
+     * 跳到第 [line] 行（从 1 起）的行首，并把它滚进视口（versionCode 752）；越界夹到第一行 / 最后一行。
+     *
+     * 纵向自己算（[revealRow]）：框架「把光标滚进视口」走的是 `TextView` 自己的 `mScroller` 与
+     * `computeScroll()`，而输入框的 `computeScroll()` 覆写了没调父类（见 [CodeEditText]），那条路走不动。
+     * 横向由 [ensureCaretVisible] 跟着光标走（不换行档）。
+     * 只挪光标与滚动位置，不改文本，所以只读态（预览中）也能跳。
+     */
+    fun goToLine(line: Int) {
+        // 刚组合出来还没量过：布局要到这一帧的 measure 才有，过一会儿再试一次（同按行对齐那套）
+        if (!goToLineNow(line)) postDelayed({ goToLineNow(line) }, SCROLL_RETRY_DELAY_MS)
+    }
+
+    /** [goToLine] 的同步那一半；返回 false = 还没布局好，调用方过一会儿再试。 */
+    private fun goToLineNow(line: Int): Boolean {
+        val text = editText.text ?: return false
+        val layout = editText.layout ?: return false
+        val target = line.coerceIn(1, EditorLines.lineCount(text))
+        val offset = EditorLines.offsetOfLine(text, target - 1)
+        editText.stopFling()
+        editText.setSelection(offset)
+        revealRow(layout.getLineForOffset(offset))
+        ensureCaretVisible()
+        return true
+    }
+
+    /**
+     * 把第 [row] 排（`Layout` 的行）滚进视口，上下各留一排的边距；整排已经在里面就不动。
+     *
+     * 边距取一排的高度：跳过去的那一行不贴着屏幕边，前后各看得见一点上下文。
+     */
+    private fun revealRow(row: Int) {
+        val layout = editText.layout ?: return
+        val viewport = editText.height
+        if (viewport <= 0) return
+        val maxScroll = max(0, layout.height + editText.paddingTop + editText.paddingBottom - viewport)
+        val target = EditorScroll.revealScrollY(
+            top = layout.getLineTop(row),
+            bottom = layout.getLineBottom(row),
+            scrollY = editText.scrollY,
+            viewport = viewport,
+            margin = layout.getLineBottom(row) - layout.getLineTop(row),
+            maxScroll = maxScroll,
+        )
+        if (target != null) editText.scrollTo(0, target)
     }
 
     private fun applyHistory(edit: EditorHistory.Edit, undo: Boolean) {

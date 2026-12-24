@@ -185,6 +185,8 @@ reset --hard origin/$branch 后重试 pull。本地 ${status?.ahead ?: 0} 个未
 单词数	Words	editor_stats_words
 中文数	Chinese characters	editor_stats_chinese
 总行数	Lines	editor_stats_lines
+转到指定行	Go to line	editor_go_to_line
+行号（1–%1$d）	Line number (1–%1$d)	editor_go_to_line_hint
 撤销并丢弃改动	Undo and discard changes	action_undo_discard
 撤销并丢弃改动（reset --hard）	Undo and discard changes (reset --hard)	action_undo_discard_hard
 撤销提交	Undo commit	action_undo_commit

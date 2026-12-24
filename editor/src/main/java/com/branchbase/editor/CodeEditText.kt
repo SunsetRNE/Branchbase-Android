@@ -263,6 +263,11 @@ internal class CodeEditText(context: Context) : EditText(context) {
         }
     }
 
+    /** 停掉正在进行的甩动（跳到某一行、搜索跳转之前调用：否则下一帧又被甩回去）。 */
+    fun stopFling() {
+        flingScroller.forceFinished(true)
+    }
+
     /** 纵向最多能滚多远（像素）；内容不足一屏时是 0。 */
     private fun maxScrollY(): Int {
         val layout = layout ?: return 0

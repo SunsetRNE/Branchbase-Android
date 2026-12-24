@@ -445,6 +445,8 @@
     <string name="editor_stats_words">Words</string>
     <string name="editor_stats_chinese">Chinese characters</string>
     <string name="editor_stats_lines">Lines</string>
+    <string name="editor_go_to_line">Go to line</string>
+    <string name="editor_go_to_line_hint">Line number (1–%1$d)</string>
     <string name="label_system_notifications">System notifications</string>
     <string name="nav_account">Account</string>
     <string name="label_current">Current</string>

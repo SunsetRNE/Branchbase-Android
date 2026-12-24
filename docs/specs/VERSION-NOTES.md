@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -466,6 +466,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 新增 6 个文案键（十份 `strings.xml` 与文案表）。
    - 钉子：新增 `EditorStatsTest`（8 条）；`FileEditorWiringTest` +1。
    已知边界：字节数现在按 UTF-8 算，文件不是 UTF-8 时与磁盘上的大小对不上（758 改）。
+
+㉙ **文本编辑器：转到指定行**（2026-12-25，versionCode 752）：
+   `versionCode` 751 → 752。
+   为什么：清单 §3.3 #3。搜索（753 起）跳转也要「把某一排滚进视口」，这一单先把这条路铺好。
+   改了什么：
+   - `:editor` 新增纯函数 `EditorScroll.revealScrollY`：整排连同上下各一排的留白放得进视口时，露不出哪头就滚到哪头；放不进（自动换行折了很多拍的长行）就从行首看起；已经在里面就不动。
+   - `BranchbaseEditorView.goToLine(line)`（行号从 1 起，越界夹到第一行 / 最后一行）：停掉甩动 → 光标摆到行首 → 纵向按 `Layout` 滚进视口 → 横向由 `ensureCaretVisible` 跟上。纵向自己算是因为框架「把光标滚进视口」走 `TextView` 的 `mScroller` 与 `computeScroll()`，而输入框的 `computeScroll()` 覆写了没调父类，那条路走不动。还没布局好时过 120ms 再试一次。只挪光标与滚动位置、不改文本，只读态也能跳。
+   - `EditorController` 加 `lineCount` 与 `goToLine(line)`；`CodeEditText` 加 `stopFling()`。
+   - 文件页「更多」列表加「转到指定行」：弹窗只收 0-9，范围写在占位里（1–N），数字键盘、回车即跳；空着按确定就是关掉。在 Markdown 预览里点它会先切到代码段再跳。
+   - 新增 2 个文案键（十份 `strings.xml` 与文案表）。
+   - 钉子：新增 `EditorScrollTest`（5 条）、`EditorGoToLineWiringTest`（2 条）；`FileEditorWiringTest` +1。
+   已知边界：弹窗一开就请输入框拿焦点（延后 60ms 等弹窗窗口拿到焦点），真机上键盘是否跟着出来要验。
 
 ### 2.3.4
 
@@ -5688,7 +5700,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：751 → 424）
+## 三、`versionCode` 流水（当前：752 → 424）
+
+- **752**：**文本编辑器转到指定行** —— `:editor` 新增纯函数 `EditorScroll`（把某一排滚进视口的纵向算术）与 `BranchbaseEditorView.goToLine`（停甩动、摆光标、纵向自己滚、横向跟上；框架那条路被 `computeScroll()` 覆写挡着），句柄加 `lineCount` 与 `goToLine`；文件页「更多」列表加「转到指定行」，预览里先切到代码段再跳。钉子：新增 `EditorScrollTest`（5 条）、`EditorGoToLineWiringTest`（2 条）；`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉙。
 
 - **751**：**文本编辑器统计** —— `:editor` 新增纯函数 `EditorStats`（字节 / 字符 / 单词 / 中文 / 行数，口径见清单 §3.8），文件页「更多」列表挂动作行「统计」弹出弹窗，五个数一行一个。钉子：新增 `EditorStatsTest`（8 条）；`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉘。
 
