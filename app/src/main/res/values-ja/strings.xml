@@ -441,6 +441,11 @@
     <string name="editor_reload_title">再読み込みしますか？</string>
     <string name="editor_reload_discard">保存されていない変更は失われます。</string>
     <string name="editor_reload_done">再読み込みしました</string>
+    <string name="editor_eol">改行コード</string>
+    <string name="editor_eol_lf">LF（Unix）</string>
+    <string name="editor_eol_crlf">CRLF（Windows）</string>
+    <string name="editor_eol_cr">CR（旧 Mac）</string>
+    <string name="editor_eol_note">保存時に全体を選択した種類に統一します。</string>
     <string name="label_system_notifications">システム通知</string>
     <string name="nav_account">アカウント</string>
     <string name="label_current">現在</string>

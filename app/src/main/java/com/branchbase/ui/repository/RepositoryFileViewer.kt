@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -72,6 +73,7 @@ import com.branchbase.core.optNonNullString
 import com.branchbase.editor.BranchbaseCodeEditor
 import com.branchbase.editor.BranchbaseSymbolBar
 import com.branchbase.editor.EditorAppearance
+import com.branchbase.editor.EditorEol
 import com.branchbase.editor.EditorSearchOptions
 import com.branchbase.editor.EditorScrollAnchor
 import com.branchbase.editor.EditorStats
@@ -190,7 +192,8 @@ fun FileViewerScreen(
     // 已有文件：正文到位后由下面那个 effect 把草稿跟上去（打开即编辑，没有「点一下编辑」那一步了）。
     var draft by remember {
         mutableStateOf(
-            if (newFile) runCatching { draftFileOf(context, owner, repo, path).takeIf { it.exists() }?.readText() }.getOrNull().orEmpty()
+            if (newFile) runCatching { draftFileOf(context, owner, repo, path).takeIf { it.exists() }?.readText() }.getOrNull()
+                ?.let { EditorEol.normalize(it) }.orEmpty()
             else "",
         )
     }
@@ -254,6 +257,18 @@ fun FileViewerScreen(
     var showStats by remember { mutableStateOf(false) }
     // 转到指定行弹窗（752）
     var showGoToLine by remember { mutableStateOf(false) }
+    // 换行符（757）：读入时认一种、正文统一成 \n，保存时按这一种写回
+    var eol by remember(path) { mutableStateOf(EditorEol.LF) }
+    /** 用户手动选过换行符（选过就以用户的为准，读入 / 重读 / 冲突检测都不再改）。 */
+    var eolTouched by remember(path) { mutableStateOf(false) }
+    var showEolPicker by remember { mutableStateOf(false) }
+
+    /** 读进来的原始正文 → 编辑器里的正文：认换行符（用户没选过才认）并统一成 `\n`。 */
+    fun adopt(raw: String): String {
+        if (!eolTouched) eol = EditorEol.detect(raw)
+        return EditorEol.normalize(raw)
+    }
+
     // 搜索条（754）：换文件（path 变了）就清掉
     var searchOpen by remember(path) { mutableStateOf(false) }
     var searchQuery by remember(path) { mutableStateOf("") }
@@ -366,10 +381,15 @@ fun FileViewerScreen(
     /** 草稿的基准 sha 记录（离线冲突检测：提交前与远端当前 sha 比对）。 */
     fun draftBaseFile() = draftFile().sidecar(DRAFT_BASE_SUFFIX)
 
+    /** 草稿旁挂的换行符（757）：只有用户手动选过换行符才会写。 */
+    fun draftEolFile() = draftFile().sidecar(DRAFT_EOL_SUFFIX)
+
     fun saveDraft() = runCatching {
         draftFile().parentFile?.mkdirs()
         draftFile().writeText(draft)
         if (sha.isNotBlank()) draftBaseFile().writeText(sha)
+        // 用户手动选过换行符：跟着草稿留一份，下次恢复草稿时接着用
+        if (eolTouched) draftEolFile().writeText(eol.name)
     }.isSuccess
 
     /**
@@ -381,10 +401,21 @@ fun FileViewerScreen(
     fun clearDraft() = runCatching {
         draftFile().delete()
         draftBaseFile().delete()
+        draftEolFile().delete()
         pruneEmptyDirs(draftFile().parentFile, draftRoot())
     }.isSuccess
 
-    fun loadDraft(): String? = runCatching { draftFile().takeIf { it.exists() }?.readText() }.getOrNull()
+    fun loadDraft(): String? =
+        runCatching { draftFile().takeIf { it.exists() }?.readText() }.getOrNull()?.let { EditorEol.normalize(it) }
+
+    /** 草稿旁挂的换行符；没有或认不出来返回 null（调用方据此判断要不要「以用户的为准」）。 */
+    fun loadDraftEol(): EditorEol? =
+        runCatching { draftEolFile().takeIf { it.exists() }?.readText()?.trim() }.getOrNull()?.let { EditorEol.ofName(it) }
+
+    /** 某一份草稿写回时该用的换行符：旁挂文件里记着的；没有就是 LF。 */
+    fun loadEolOf(draft: File): EditorEol =
+        runCatching { draft.sidecar(DRAFT_EOL_SUFFIX).takeIf { it.exists() }?.readText()?.trim() }.getOrNull()
+            ?.let { EditorEol.ofName(it) } ?: EditorEol.LF
 
     fun loadDraftBaseSha(): String? =
         runCatching { draftBaseFile().takeIf { it.exists() }?.readText()?.trim() }.getOrNull()
@@ -435,7 +466,7 @@ fun FileViewerScreen(
         if (json.startsWith("ERROR:")) return null
         val remoteSha = runCatching { JSONObject(json).optNonNullString("sha") }.getOrNull() ?: return null
         if (remoteSha == base) return null
-        return parseFileContent(json)
+        return adopt(parseFileContent(json))
     }
 
     /**
@@ -463,14 +494,14 @@ fun FileViewerScreen(
             try {
                 val fresh: String?
                 if (localSource) {
-                    fresh = readLocalFileText(repoDir, path)
+                    fresh = readLocalFileText(repoDir, path)?.let { adopt(it) }
                 } else {
                     val json = PageCache.refresh(cacheManager(), fileCacheKey(), PageCache.TYPE_FILE, force = true) {
                         RustBridge.getJson(host, token, "/repos/$owner/$repo/contents/${encodePath(path)}${refQuery()}")
                     }
                     // 响应里连 content 字段都没有（被限流、被网关截断）：当作没读到，别把正文清成空
                     val looksLikeFile = json != null && runCatching { JSONObject(json).has("content") }.getOrDefault(false)
-                    fresh = if (looksLikeFile) parseFileContent(json!!) else null
+                    fresh = if (looksLikeFile) adopt(parseFileContent(json!!)) else null
                     if (looksLikeFile) {
                         sha = runCatching { JSONObject(json!!).optNonNullString("sha") }.getOrDefault(sha)
                     }
@@ -518,7 +549,7 @@ fun FileViewerScreen(
         if (localSource) {
             val local = readLocalFileText(repoDir, path)
             if (local != null) {
-                content = local
+                content = adopt(local)
                 // 工作树里的文件没有远端 blob sha；本地提交用不到它
                 sha = ""
                 loading = false
@@ -538,7 +569,7 @@ fun FileViewerScreen(
         // ① 先直出缓存（含过期数据）：同一文件反复查看立即有内容
         PageCache.cachedFirst(manager, key, PageCache.TYPE_FILE)?.let { cached ->
             runCatching { parseFileContent(cached) }.getOrNull()?.let { text ->
-                content = text
+                content = adopt(text)
                 sha = runCatching { JSONObject(cached).optNonNullString("sha") }.getOrDefault("")
                 appliedJson = cached
                 shown = true
@@ -554,7 +585,7 @@ fun FileViewerScreen(
             // 只有「本次确实直出过缓存」才静默保留旧内容；否则保持原有错误提示
             if (!shown) error = context.getString(R.string.error_file_unreadable)
         } else if (json != appliedJson) {
-            content = parseFileContent(json)
+            content = adopt(parseFileContent(json))
             sha = runCatching { JSONObject(json).optNonNullString("sha") }.getOrDefault("")
         }
         loading = false
@@ -638,7 +669,13 @@ fun FileViewerScreen(
                     runCatching { SHA1_RE.matches(f.readText().trim()) }.getOrDefault(false)
                 }
                 .keys
-            val drafts = stagedDraftPaths(byRel.keys.toList(), currentPath = path, shaLike = shaLike)
+            // 孤儿 `.eol`（原草稿已删）靠内容认：里面只有 LF / CRLF / CR 三个名字之一
+            val eolLike = byRel.filterKeys { it.endsWith(DRAFT_EOL_SUFFIX) }
+                .filterValues { f ->
+                    runCatching { EditorEol.ofName(f.readText().trim()) != null }.getOrDefault(false)
+                }
+                .keys
+            val drafts = stagedDraftPaths(byRel.keys.toList(), currentPath = path, shaLike = shaLike, eolLike = eolLike)
             drafts.forEach { rel ->
                 val f = byRel.getValue(rel)
                 out[rel] = StageFile(rel, "M", size = "${f.length()} B", checked = true)
@@ -688,9 +725,11 @@ fun FileViewerScreen(
             val files = selectedPaths.mapNotNull { rel ->
                 // 新文件以内存里的草稿为准（空文件也照收），不等防抖落盘
                 val text = if (rel == path && (draft.isNotBlank() || isNew)) {
-                    draft
+                    // 草稿里都是 \n：保存时按这个文件的换行符写回
+                    EditorEol.apply(draft, eol)
                 } else {
                     runCatching { File(root, rel).takeIf { it.exists() }?.readText() }.getOrNull()
+                        ?.let { EditorEol.apply(it, loadEolOf(File(root, rel))) }
                 }
                 text?.let { rel to it }
             }
@@ -717,6 +756,7 @@ fun FileViewerScreen(
                         f.delete()
                         f.sidecar(DRAFT_BASE_SUFFIX).delete()
                         f.sidecar(DRAFT_REMOTE_SUFFIX).delete()
+                        f.sidecar(DRAFT_EOL_SUFFIX).delete()
                     }
                 }
                 // 远端内容已变：本次提交涉及的每个文件都失效缓存（当前文件也在 files 里），
@@ -758,7 +798,9 @@ fun FileViewerScreen(
             submitting = true
             feedback = null
             val taskId = com.branchbase.ui.task.TaskStore.start(context, com.branchbase.ui.task.TaskKind.COMMIT, context.getString(R.string.label_commit_path, path))
-            val result = RustBridge.putContents(host, token, owner, repo, path, message, draft, sha, ref)
+            // 草稿里都是 \n：保存时按这个文件的换行符写回
+            val text = EditorEol.apply(draft, eol)
+            val result = RustBridge.putContents(host, token, owner, repo, path, message, text, sha, ref)
             if (result != null && !result.startsWith("ERROR:")) {
                 com.branchbase.ui.task.TaskStore.success(context, taskId, context.getString(R.string.state_put_contents_ok))
             } else {
@@ -846,7 +888,7 @@ fun FileViewerScreen(
             }
             val target = File(repoDir, path)
             val wrote = withContext(Dispatchers.IO) {
-                runCatching { target.parentFile?.mkdirs(); target.writeText(draft); true }.getOrDefault(false)
+                runCatching { target.parentFile?.mkdirs(); target.writeText(EditorEol.apply(draft, eol)); true }.getOrDefault(false)
             }
             if (!wrote) { feedback = Feedback(context.getString(R.string.error_write_worktree_failed), ok = false); return@launch }
             val prefs = com.branchbase.core.AppPrefs.get(context)
@@ -954,6 +996,11 @@ fun FileViewerScreen(
                     // 有没保存的改动：先问一句
                     if (draft != content) showReloadConfirm = true else reload()
                 },
+                FileViewerAction(
+                    labelRes = R.string.editor_eol,
+                    icon = BranchbaseIcons.Filled.SwapHoriz,
+                    enabled = !loading && error == null && draftReady,
+                ) { showEolPicker = true },
             ),
         )
     }
@@ -988,6 +1035,17 @@ fun FileViewerScreen(
             dismissButton = {
                 TextButton(onClick = { showReloadConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
             },
+        )
+    }
+    if (showEolPicker) {
+        FileEditorEolDialog(
+            current = eol,
+            onPick = { picked ->
+                eol = picked
+                eolTouched = true
+                showEolPicker = false
+            },
+            onDismiss = { showEolPicker = false },
         )
     }
     if (showGoToLine) {
@@ -1128,6 +1186,8 @@ fun FileViewerScreen(
                     surface = editorSurface,
                     wrap = wordWrap,
                     onToggleWrap = { wrapOverride = !wordWrap },
+                    eol = eol,
+                    onPickEol = { showEolPicker = true },
                 )
 
                 // 搜索条（754）：工具顶栏下面、副栏下面、编辑器上面；关掉就摘掉命中底色
@@ -1355,6 +1415,11 @@ fun FileViewerScreen(
                     page = FilePage.None
                     loadDraft()?.let {
                         draft = it
+                        // 草稿旁挂的换行符（用户手动选过才有）：接着用
+                        loadDraftEol()?.let { restored ->
+                            eol = restored
+                            eolTouched = true
+                        }
                         // 外部替换整段文本：必须显式告诉编辑器（只靠 text 比较会打断输入）
                         draftRevision++
                     }
@@ -1482,6 +1547,7 @@ private sealed interface FilePage {
 /** 草稿旁挂文件后缀：草稿基准 sha（离线冲突检测用）与冲突时另存的远端版本。 */
 internal const val DRAFT_BASE_SUFFIX = ".base"
 internal const val DRAFT_REMOTE_SUFFIX = ".remote"
+internal const val DRAFT_EOL_SUFFIX = ".eol"
 
 /** 草稿文件的旁挂文件（`<draft>.base` / `<draft>.remote`）。 */
 internal fun File.sidecar(suffix: String): File = File(absolutePath + suffix)
@@ -1516,16 +1582,19 @@ private val SHA1_RE = Regex("^[0-9a-f]{40}$")
  * 而不是后缀一刀切：仓库里真有一个 `Foo.base` 时，它的草稿也叫 `Foo.base`，
  * 旁挂文件是 `Foo.base.base` —— 只看后缀会把前者一起误杀。
  * `.base` 再兜一层内容判据（里面只有一条 40 位 hex 的 sha），这样连「旧版本批量提交留下的
- * 孤儿 `.base`（原草稿已删）」也能识别出来。
+ * 孤儿 `.base`（原草稿已删）」也能识别出来。`.eol`（757，用户选的换行符）同样成对 + 内容判据
+ * （里面只有 `LF` / `CRLF` / `CR`）。
  *
  * @param all 草稿目录内的全部相对路径
  * @param currentPath 当前正在编辑、可能还没落盘的文件相对路径
  * @param shaLike 内容确实是 40 位 hex 的 `.base` 相对路径（读盘在调用方做，这里保持纯函数）
+ * @param eolLike 内容确实是换行符名字的 `.eol` 相对路径
  */
 internal fun stagedDraftPaths(
     all: List<String>,
     currentPath: String = "",
     shaLike: Set<String> = emptySet(),
+    eolLike: Set<String> = emptySet(),
 ): List<String> {
     if (all.isEmpty()) return all
     val known = all.toSet()
@@ -1538,6 +1607,10 @@ internal fun stagedDraftPaths(
             rel.endsWith(DRAFT_REMOTE_SUFFIX) -> {
                 val draft = rel.removeSuffix(DRAFT_REMOTE_SUFFIX)
                 draft in known || draft == currentPath
+            }
+            rel.endsWith(DRAFT_EOL_SUFFIX) -> {
+                val draft = rel.removeSuffix(DRAFT_EOL_SUFFIX)
+                draft in known || draft == currentPath || rel in eolLike
             }
             else -> false
         }
@@ -1625,6 +1698,8 @@ private fun FileEditorStatusBar(
     surface: Color,
     wrap: Boolean,
     onToggleWrap: () -> Unit,
+    eol: EditorEol,
+    onPickEol: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -1646,12 +1721,82 @@ private fun FileEditorStatusBar(
         Text(EDITOR_ENCODING_LABEL, fontSize = 12.sp, color = Primer.TextSecondary)
         Spacer(Modifier.width(12.dp))
         Text(
+            eol.name,
+            fontSize = 12.sp,
+            color = Primer.TextSecondary,
+            modifier = Modifier.clickable { onPickEol() },
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
             stringResource(R.string.editor_status_wrap),
             fontSize = 12.sp,
             color = if (wrap) Primer.Blue500 else Primer.TextTertiary,
             modifier = Modifier.clickable { onToggleWrap() },
         )
     }
+}
+
+/**
+ * 换行符弹窗（versionCode 757）：三种一行一个，当前那种行尾打勾；底下写明保存时怎么写。
+ *
+ * 选一种只是定下「保存时用哪种换行符」，正文一个字都不动。
+ */
+@Composable
+private fun FileEditorEolDialog(
+    current: EditorEol,
+    onPick: (EditorEol) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(R.string.editor_eol),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = Primer.TextPrimary,
+            )
+        },
+        text = {
+            Column {
+                listOf(
+                    EditorEol.LF to R.string.editor_eol_lf,
+                    EditorEol.CRLF to R.string.editor_eol_crlf,
+                    EditorEol.CR to R.string.editor_eol_cr,
+                ).forEach { (kind, labelRes) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPick(kind) }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(labelRes),
+                            fontSize = 14.sp,
+                            color = Primer.TextPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (kind == current) {
+                            Icon(
+                                BranchbaseIcons.Filled.Check,
+                                contentDescription = null,
+                                tint = Primer.Blue500,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.editor_eol_note),
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = Primer.TextSecondary,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        },
+    )
 }
 
 /** 副栏里的编码：这一批固定 UTF-8（见 [FileEditorStatusBar]）。 */

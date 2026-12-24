@@ -441,6 +441,11 @@
     <string name="editor_reload_title">Recharger ?</string>
     <string name="editor_reload_discard">Les modifications non enregistrées seront perdues.</string>
     <string name="editor_reload_done">Rechargé</string>
+    <string name="editor_eol">Fins de ligne</string>
+    <string name="editor_eol_lf">LF (Unix)</string>
+    <string name="editor_eol_crlf">CRLF (Windows)</string>
+    <string name="editor_eol_cr">CR (Mac classique)</string>
+    <string name="editor_eol_note">À l\'enregistrement, toutes les fins de ligne sont unifiées selon le choix.</string>
     <string name="label_system_notifications">Notifications système</string>
     <string name="nav_account">Compte</string>
     <string name="label_current">Actuel</string>

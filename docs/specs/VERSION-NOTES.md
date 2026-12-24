@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -520,6 +520,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 有没保存的改动先弹确认（「未保存的改动会丢掉。」）；确认后清掉落盘的草稿、把草稿换成新正文，撤销历史随整段换文本清空。重新加载后回到原来最上面那一行（整段换文本会把编辑器滚回开头）。新文件哪都还没有它，入口置灰；加载中入口也置灰。
    - 新增 4 个文案键（十份 `strings.xml` 与文案表）。
    - 钉子：`FileEditorWiringTest` +1。
+
+㉞ **文本编辑器：换行符**（2026-12-25，versionCode 757）：
+   `versionCode` 756 → 757。
+   为什么：清单 §3.1 #6 —— 选 LF / CRLF / CR，保存时按所选写。
+   改了什么：
+   - `:editor` 新增 `EditorEol`（纯函数）：`detect` 认整篇里出现最多的那种（平手取 LF），`normalize` 把三种换行符统一成 `\n`，`apply` 统一成所选的那种。编辑器里的正文只认 `\n` —— 不统一的话 `\r\n` 里的 `\r` 会被算进列数，单独的 `\r` 在编辑器里根本不换行。
+   - 文件页：读入的三条路（本地工作树 / 缓存直出 / 回源）、冲突检测、重新加载都过一遍「认换行符 + 统一成 `\n`」；用户手动选过之后读入与重读都不再改它。三条提交路（单文件 PUT、批量 commitFiles、本地工作树）保存时按所选写回；批量里别的草稿按它自己旁挂的 `.eol` 写回。
+   - 「更多」列表加「换行符」，副栏在编码旁边多一个单元显示当前是哪种（点它也能选）。手动选过的换行符跟着草稿旁挂的 `.eol` 留一份，恢复草稿时接着用；`.eol` 与 `.base` / `.remote` 一样不进待提交清单（成对判据 + 内容判据，孤儿旁挂也认得出来）。
+   - 新增 5 个文案键（十份 `strings.xml` 与文案表）。
+   - 钉子：新增 `EditorEolTest`（10 条）；`FileEditorWiringTest` +1、`FileEditorDraftTest` +1。
+   已知边界：混用的换行符在保存时被统一成所选的那一种（弹窗里有说明）；老版本留下的草稿文件里可能带 `\r\n`，读回来时统一成 `\n`。
 
 ### 2.3.4
 
@@ -5742,7 +5753,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：756 → 424）
+## 三、`versionCode` 流水（当前：757 → 424）
+
+- **757**：**文本编辑器换行符** —— `:editor` 新增 `EditorEol`（认出现最多的那种、统一成 `\n`、按所选写回）；文件页读入的三条路与冲突检测、重新加载都先统一成 `\n`，三条提交路保存时按所选写回（批量里别的草稿按各自的 `.eol` 旁挂）；「更多」列表与副栏可选 LF / CRLF / CR，手动选过的跟着草稿留一份。钉子：新增 `EditorEolTest`（10 条）；`FileEditorWiringTest` +1、`FileEditorDraftTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉞。
 
 - **756**：**文本编辑器重新加载** —— 文件页「更多」列表加「重新加载」：本地读工作树、远端绕过缓存回源并更新 blob sha，读不到就什么都不动；有未保存改动先确认，确认后清草稿、换正文、回到原来那一行；新文件与加载中置灰。新增 4 个文案键。钉子：`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉝。
 

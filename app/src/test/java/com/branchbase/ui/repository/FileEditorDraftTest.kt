@@ -30,6 +30,30 @@ class FileEditorDraftTest {
     // ── stagedDraftPaths：`.base` / `.remote` 不是待提交文件 ──
 
     @Test
+    fun `草稿的 eol 旁挂文件不进待提交清单`() {
+        // 成对出现：跟着草稿一起滤掉
+        assertEquals(
+            listOf("src/Foo.kt", "README.md"),
+            stagedDraftPaths(listOf("src/Foo.kt", "src/Foo.kt.eol", "README.md")),
+        )
+        // 仓库里真有一个叫 Foo.eol 的文件：它的草稿也叫 Foo.eol，旁挂是 Foo.eol.eol —— 只滤旁挂
+        assertEquals(
+            listOf("Foo.eol"),
+            stagedDraftPaths(listOf("Foo.eol", "Foo.eol.eol")),
+        )
+        // 孤儿旁挂（原草稿已删）：内容是换行符名字的也滤掉
+        assertEquals(
+            listOf("a.txt"),
+            stagedDraftPaths(listOf("a.txt", "b.md.eol"), eolLike = setOf("b.md.eol")),
+        )
+        // 孤儿但内容不是换行符名字（仓库里真有这么一个文件）：留着
+        assertEquals(
+            listOf("a.txt", "b.md.eol"),
+            stagedDraftPaths(listOf("a.txt", "b.md.eol")),
+        )
+    }
+
+    @Test
     fun `草稿的 base 与 remote 旁挂文件不进待提交清单`() {
         val all = listOf("src/Foo.kt", "src/Foo.kt.base", "src/Foo.kt.remote", "README.md")
         assertEquals(

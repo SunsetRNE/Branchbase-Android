@@ -441,6 +441,11 @@
     <string name="editor_reload_title">다시 불러올까요?</string>
     <string name="editor_reload_discard">저장하지 않은 변경 사항은 사라집니다.</string>
     <string name="editor_reload_done">다시 불러왔습니다</string>
+    <string name="editor_eol">줄바꿈 문자</string>
+    <string name="editor_eol_lf">LF(Unix)</string>
+    <string name="editor_eol_crlf">CRLF(Windows)</string>
+    <string name="editor_eol_cr">CR(구형 Mac)</string>
+    <string name="editor_eol_note">저장할 때 전체를 선택한 종류로 통일합니다.</string>
     <string name="label_system_notifications">시스템 알림</string>
     <string name="nav_account">계정</string>
     <string name="label_current">현재</string>

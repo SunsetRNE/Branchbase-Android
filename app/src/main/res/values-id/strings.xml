@@ -441,6 +441,11 @@
     <string name="editor_reload_title">Muat ulang?</string>
     <string name="editor_reload_discard">Perubahan yang belum disimpan akan hilang.</string>
     <string name="editor_reload_done">Dimuat ulang</string>
+    <string name="editor_eol">Akhir baris</string>
+    <string name="editor_eol_lf">LF (Unix)</string>
+    <string name="editor_eol_crlf">CRLF (Windows)</string>
+    <string name="editor_eol_cr">CR (Mac lama)</string>
+    <string name="editor_eol_note">Saat disimpan, semua akhir baris diseragamkan ke pilihan.</string>
     <string name="label_system_notifications">Notifikasi sistem</string>
     <string name="nav_account">Akun</string>
     <string name="label_current">Saat ini</string>

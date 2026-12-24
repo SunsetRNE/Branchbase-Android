@@ -441,6 +441,11 @@
     <string name="editor_reload_title">إعادة التحميل؟</string>
     <string name="editor_reload_discard">ستُفقد التغييرات غير المحفوظة.</string>
     <string name="editor_reload_done">تمت إعادة التحميل</string>
+    <string name="editor_eol">نهايات الأسطر</string>
+    <string name="editor_eol_lf">LF (يونكس)</string>
+    <string name="editor_eol_crlf">CRLF (ويندوز)</string>
+    <string name="editor_eol_cr">CR (ماك القديم)</string>
+    <string name="editor_eol_note">عند الحفظ تُوحَّد كل نهايات الأسطر على النوع المختار.</string>
     <string name="label_system_notifications">إشعارات النظام</string>
     <string name="nav_account">الحساب</string>
     <string name="label_current">الحالي</string>

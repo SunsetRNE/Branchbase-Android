@@ -270,4 +270,27 @@ class FileEditorWiringTest {
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
     }
 
+    @Test
+    fun `换行符读入时认一种、正文统一成 LF、三条提交路按所选写回`() {
+        val text = source(viewerPath)
+        listOf(
+            // 读入的三条路 + 冲突检测 + 重新加载都过一遍
+            "content = adopt(local)",
+            "content = adopt(text)",
+            "content = adopt(parseFileContent(json))",
+            "return adopt(parseFileContent(json))",
+            "readLocalFileText(repoDir, path)?.let { adopt(it) }",
+            "if (!eolTouched) eol = EditorEol.detect(raw)",
+            "return EditorEol.normalize(raw)",
+            // 三条提交路
+            "val text = EditorEol.apply(draft, eol)",
+            "RustBridge.putContents(host, token, owner, repo, path, message, text, sha, ref)",
+            "target.writeText(EditorEol.apply(draft, eol))",
+            "EditorEol.apply(it, loadEolOf(File(root, rel)))",
+            // 界面
+            "R.string.editor_eol",
+            "FileEditorEolDialog(",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+    }
+
 }
