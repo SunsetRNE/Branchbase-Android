@@ -51,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -83,6 +84,7 @@ import com.branchbase.core.Account
 import com.branchbase.core.AccountStore
 import com.branchbase.core.AuthKind
 import com.branchbase.core.CloneProgress
+import com.branchbase.core.OwnerAvatarCache
 import com.branchbase.core.LocalRepos
 import com.branchbase.core.RepoCredentialStore
 import com.branchbase.core.RustBridge
@@ -116,11 +118,9 @@ import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.repository.CloneDialogState
 import com.branchbase.ui.repository.CloneProgressDialog
-import com.branchbase.ui.repository.GIT_WORKBENCH_LOG_TAG
 import com.branchbase.ui.repository.LocalSyncOutcome
 import com.branchbase.ui.repository.runLocalPull
 import com.branchbase.ui.repository.runLocalPush
-import com.branchbase.ui.repository.RepoDeepLink
 import com.branchbase.ui.repository.RepoRelation
 import com.branchbase.ui.repository.labelRes
 import com.branchbase.ui.repository.clonePhaseText
@@ -804,6 +804,8 @@ internal fun ModeOptionRow(
 /** 本地仓库页内页面状态机（列表 / 各决策页）。 */
 private sealed interface LocalPage {
     data object List : LocalPage
+    /** 仓库操作页（2026-12-24：原「仓库操作弹窗」拆成的独立页面）。 */
+    data class Repo(val name: String) : LocalPage
     data class Fork(val name: String) : LocalPage
 
     /**
@@ -831,7 +833,7 @@ private data class CloneRun(val fullName: String)
 /**
  * 本地仓库列表行要用的两件事实（一轮 `gitStatus` 同时取回）。
  *
- * 放在一行里一起读是有意的：`branch` 给分支胶囊，`ownerRepo` 给「进入」的深链接 ——
+ * 放在一行里一起读是有意的：`branch` 给分支胶囊，`ownerRepo` 给仓库操作页的标题与头像 ——
  * 分两次读会让这一页每进一次列表就白跑 N 次 git（这一轮本来就慢）。
  */
 private data class LocalRepoFacts(
@@ -857,18 +859,14 @@ private const val CLONE_POLL_MS = 200L
  * clone 通过 `RustBridge.gitClone`（libgit2）。
  * 决策收口：pull/push 分叉 → Fork 页；删除升级警告；提交/撤销/上游/回退入口。
  *
- * **「进入」= 深链接到仓库内的 Git 面板**（阶段 2）：点仓库名打开该仓库的代码页，
- * 并把 Git 气泡**直接展开到视图档**（工作台）。这一页的定位是**统筹台**（拉了哪些、
- * 各在什么状态），真正的版本管理在面板里做（`git-mode-design.md` §1 / §3.4）。
- * 行内的动作按阶段逐个迁进面板，**行本身的重绘留到阶段 6**（§5）。
- *
- * @param onOpenInApp 交给宿主路由：本页不知道仓库页在哪，只负责说清「去哪个仓库、去干嘛」
+ * 这一页的定位是**统筹台**（拉了哪些、各在什么状态）；点一行进**仓库操作页**
+ * （`LocalPage.Repo`，2026-12-24 由贴底弹窗拆成）拿全部操作，真正的版本管理在
+ * 仓库内的 Git 侧栏里做（`git-mode-design.md` §1 / §3.4）。
  */
 @Composable
 fun LocalRepoScreen(
     sessionJson: String,
     onBack: () -> Unit,
-    onOpenInApp: (RepoDeepLink) -> Unit = {},
 ) {
     LaunchedEffect(Unit) { Logger.ui("进入本地仓库页", "Compose") }
     val context = LocalContext.current
@@ -889,9 +887,7 @@ fun LocalRepoScreen(
     var loadingRepos by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
 
-    // 2026-11-28 原型：操作弹窗 / 曲线知识弹窗 / 删除确认 / 头像版本
-    var sheetRepo by remember { mutableStateOf<String?>(null) }
-    var sheetStatus by remember { mutableStateOf<GitStatus?>(null) }
+    // 2026-11-28 原型：曲线知识弹窗 / 删除确认 / 头像版本
     var showBasics by remember { mutableStateOf(false) }
     var basicsCard by remember { mutableStateOf<Int?>(null) }
     var avatarVersion by remember { mutableIntStateOf(0) }
@@ -907,8 +903,12 @@ fun LocalRepoScreen(
     var cloneError by remember { mutableStateOf<String?>(null) }
     var cloneCancelling by remember { mutableStateOf(false) }
 
-    // 决策页状态机
-    var page by remember { mutableStateOf<LocalPage>(LocalPage.List) }
+    // 决策页状态机：栈顶就是当前页。2026-12-24 裁决「哪个页面调用就回哪个页面」——
+    // 子页做完 / 返回都只弹栈顶，不写死回列表。
+    val pages = remember { mutableStateListOf<LocalPage>(LocalPage.List) }
+    val page = pages.last()
+    fun openPage(target: LocalPage) { pages.add(target) }
+    fun goBack() { if (pages.size > 1) pages.removeAt(pages.lastIndex) }
 
     // 合并（阶段 5 的第三条入口）：分叉页的「合并远端」由**宿主**执行，用的是与代码页 /
     // 文件页同一个运行器（`MergeFlow.runMerge`）—— 合并的执行点全仓库只有那一处，
@@ -919,18 +919,17 @@ fun LocalRepoScreen(
     // 发起合并的仓库名：冲突弹窗的「查看并解决」要用它跳转，而那一刻 page 可能已经不是分叉页
     var mergeRepo by remember { mutableStateOf<String?>(null) }
 
-    // 返回键先消费「本页自己的决策页」：这一页内部有十来个子页（分叉 / 撤销 / 上游 / 回退 /
-    // 删除警告 / 暂存提交 / 身份 / 分支 / 同步），它们的左上角返回都是「回本地仓库列表」，
+    // 返回键先消费「本页自己的决策页」：这一页内部有十来个子页（仓库操作 / 分叉 / 撤销 / 上游 /
+    // 回退 / 删除警告 / 暂存提交 / 身份 / 分支 / 同步），它们的左上角返回都是「回调用它的那个页面」，
     // 系统返回键必须走同一个目标。否则按返回会直接跳出整个「本地仓库」页，
     // 用户精心进入的决策页连同已填内容一起消失（与外层 ProfileScreen 的返回键相比，
     // 这里后注册、优先级更高，所以能抢到）。
-    PageBackHandler(page != LocalPage.List || showBasics || pickerOpen || sheetRepo != null || deleteTarget != null) {
+    PageBackHandler(page != LocalPage.List || showBasics || pickerOpen || deleteTarget != null) {
         when {
             deleteTarget != null -> deleteTarget = null
             showBasics -> showBasics = false
             pickerOpen -> pickerOpen = false
-            sheetRepo != null -> sheetRepo = null
-            else -> page = LocalPage.List
+            else -> goBack()
         }
     }
 
@@ -950,7 +949,7 @@ fun LocalRepoScreen(
 
     fun dirOf(name: String) = File(repoRoot, name).absolutePath
 
-    // 各仓库当前分支（用于行内显示）+ 这个本地副本对应的 owner/repo（「进入」要它）。
+    // 各仓库当前分支（用于行内显示）+ 这个本地副本对应的 owner/repo（仓库操作页要它）。
     //
     // 键里**必须带 `page`**：`repos` 是目录集合，`mutableStateOf` 用结构相等 ——
     // 切过分支 / 同步过之后再回到列表，目录集合一个字都没变，分支胶囊就一直是旧分支名
@@ -979,23 +978,21 @@ fun LocalRepoScreen(
     }
     fun branchOf(name: String) = repoFacts[name]?.branch?.takeIf { it.isNotBlank() } ?: "—"
 
-    /**
-     * 「进入」：打开这个本地副本对应的仓库页并展开 Git 面板。
-     *
-     * owner/repo 取不到时（没配 origin / URL 解析不出）回落到**当前账号 + 目录名** ——
-     * 本地仓库是按账号存放的、clone 也是从「我的仓库」里拉的，所以这就是同一个仓库；
-     * 而「解析不出就不给进入」只会让一个能用的入口凭空消失。
-     */
-    fun enterRepo(name: String) {
-        val (owner, repoName) = repoFacts[name]?.ownerRepo ?: keyOwnerRepo(name, accountLogin)
-        if (owner.isBlank() || repoName.isBlank()) return
-        // 记一行「从统筹台进工作台」：这条路与「从仓库列表点进来」在日志里长得一样，
-        // 不记的话出了「点了没反应」类的反馈就分不清是哪条入口（日志锚点「Git工作台」）
-        Logger.ui(
-            "Git 工作台 ▸ 设置列表进入：$name → $owner/$repoName（面板开到 View(Workspace)）",
-            GIT_WORKBENCH_LOG_TAG,
-        )
-        onOpenInApp(RepoDeepLink(owner, repoName, openGitPanel = true))
+    // 仓库操作页要的事实：一次 gitStatus + 当前分支的上游名。
+    // 键里带 page 与 repoReloadKey：从子页回到操作页（page 变）会重读；页内动作（拉取 / 推送）完成后靠 repoReloadKey 重读。
+    // repoStatusName 记着这份状态属于谁：换仓库时旧状态一帧都不许露出来。
+    var repoStatus by remember { mutableStateOf<GitStatus?>(null) }
+    var repoUpstream by remember { mutableStateOf("") }
+    var repoStatusName by remember { mutableStateOf("") }
+    var repoReloadKey by remember { mutableIntStateOf(0) }
+    LaunchedEffect(page, repoReloadKey) {
+        val n = (page as? LocalPage.Repo)?.name ?: return@LaunchedEffect
+        val dir = dirOf(n)
+        repoStatus = withContext(Dispatchers.IO) { RustBridge.gitStatus(dir)?.let { parseGitStatus(it) } }
+        repoUpstream = withContext(Dispatchers.IO) {
+            parseLocalBranches(RustBridge.localBranches(dir)).firstOrNull { it.isHead }?.upstream.orEmpty()
+        }
+        repoStatusName = n
     }
 
     /** pull 三态：成功 / 分叉（→ Fork 决策页）/ 失败。运行逻辑在 [runLocalPull]（A 链路共用）。 */
@@ -1004,11 +1001,12 @@ fun LocalRepoScreen(
             feedback = null
             when (val outcome = runLocalPull(context, dirOf(name), name, token)) {
                 LocalSyncOutcome.Success -> feedback = context.getString(R.string.toast_updated, name)
-                LocalSyncOutcome.Diverged -> page = LocalPage.Fork(name)
+                LocalSyncOutcome.Diverged -> openPage(LocalPage.Fork(name))
                 LocalSyncOutcome.NeedsUpstream -> Unit
                 is LocalSyncOutcome.Failed ->
                     feedback = context.getString(R.string.error_update_failed, outcome.reason)
             }
+            repoReloadKey++
         }
     }
 
@@ -1018,8 +1016,8 @@ fun LocalRepoScreen(
             feedback = null
             when (val outcome = runLocalPush(context, dirOf(name), name, token)) {
                 LocalSyncOutcome.Success -> feedback = context.getString(R.string.toast_pushed, name)
-                LocalSyncOutcome.Diverged -> page = LocalPage.Fork(name)
-                LocalSyncOutcome.NeedsUpstream -> page = LocalPage.Upstream(name)
+                LocalSyncOutcome.Diverged -> openPage(LocalPage.Fork(name))
+                LocalSyncOutcome.NeedsUpstream -> openPage(LocalPage.Upstream(name))
                 // 状态读不到（raw 为空）时沿用原来那句「引擎不可用」，不包成「推送失败」
                 is LocalSyncOutcome.Failed -> feedback = if (outcome.raw.isBlank()) {
                     outcome.reason
@@ -1027,6 +1025,7 @@ fun LocalRepoScreen(
                     context.getString(R.string.error_push_failed, outcome.reason)
                 }
             }
+            repoReloadKey++
         }
     }
 
@@ -1047,6 +1046,8 @@ fun LocalRepoScreen(
             // 连空 owner 目录一起收：见 LocalRepos.delete 的说明
             withContext(Dispatchers.IO) { LocalRepos.delete(context, accountLogin, name) }
             repos = listLocalRepos(repoRoot)
+            // 仓库没了：操作页与它的子页一起退掉，回列表
+            while (pages.size > 1) pages.removeAt(pages.lastIndex)
             feedback = context.getString(R.string.toast_deleted, name)
         }
     }
@@ -1056,7 +1057,7 @@ fun LocalRepoScreen(
         scope.launch {
             val st = withContext(Dispatchers.IO) { RustBridge.gitStatus(dirOf(name))?.let { parseGitStatus(it) } }
             if (st == null || st.dirty.isEmpty()) { feedback = context.getString(R.string.error_nothing_to_commit); return@launch }
-            page = LocalPage.Stage(name)
+            openPage(LocalPage.Stage(name))
         }
     }
 
@@ -1077,7 +1078,10 @@ fun LocalRepoScreen(
                 TaskStore.fail(context, taskId, reason)
             }
             feedback = if (result.sha != null) context.getString(R.string.state_committed_local_git) else reason
-            page = LocalPage.List
+            // 提交做完：暂存页与身份页是同一条流程的两步，一起退掉，回到发起这条流程的那一页
+            while (pages.size > 1 && (pages.last() is LocalPage.Stage || pages.last() is LocalPage.Identity)) {
+                pages.removeAt(pages.lastIndex)
+            }
         }
     }
 
@@ -1085,7 +1089,7 @@ fun LocalRepoScreen(
     fun commitOrIdentity(name: String, message: String) {
         val prefs = com.branchbase.core.AppPrefs.get(context)
         if (prefs.getString("commit.author.name", null) == null || prefs.getString("commit.author.email", null) == null) {
-            page = LocalPage.Identity(name, message)
+            openPage(LocalPage.Identity(name, message))
         } else {
             doGitCommit(name, message)
         }
@@ -1103,7 +1107,7 @@ fun LocalRepoScreen(
             notice = notice,
             onOpenDetail = {
                 mergeFlow.conflict = null
-                mergeRepo?.let { page = LocalPage.MergeConflict(it) }
+                mergeRepo?.let { openPage(LocalPage.MergeConflict(it)) }
             },
             onLater = { mergeFlow.conflict = null },
         )
@@ -1116,8 +1120,8 @@ fun LocalRepoScreen(
                 repoName = p.name,
                 repoDir = dirOf(p.name),
                 token = token,
-                onBack = { page = LocalPage.List },
-                onResolved = { msg -> feedback = msg; page = LocalPage.List },
+                onBack = { goBack() },
+                onResolved = { msg -> feedback = msg; goBack() },
                 // 第三条出口：把上游合进本地。跑动作的是**宿主**（`runMerge`）——
                 // 成功/快进/已包含 → 回列表并给一行反馈；失败 → 留在本页，原因走 Snackbar；
                 // 冲突 → 运行器自己弹窗（`mergeFlow.conflict`，上面那位渲染），本页只重读一次事实
@@ -1133,7 +1137,7 @@ fun LocalRepoScreen(
                         token = token,
                         onFeedback = { text, ok ->
                             feedback = text
-                            if (ok) page = LocalPage.List
+                            if (ok) goBack()
                         },
                         onChanged = {
                             repos = listLocalRepos(repoRoot)
@@ -1152,7 +1156,7 @@ fun LocalRepoScreen(
                 repoName = p.name,
                 startedWith = mergeFlow.startedWith,
                 flow = mergeFlow,
-                onBack = { page = LocalPage.List },
+                onBack = { goBack() },
                 onFeedback = { text, _ -> feedback = text },
                 onChanged = {
                     repos = listLocalRepos(repoRoot)
@@ -1165,16 +1169,16 @@ fun LocalRepoScreen(
             LocalPushPreviewScreen(
                 repoName = p.name,
                 repoDir = dirOf(p.name),
-                onBack = { page = LocalPage.List },
+                onBack = { goBack() },
                 onPush = {
-                    page = LocalPage.List
+                    goBack()
                     doPush(p.name)
                 },
                 onUpdate = {
-                    page = LocalPage.List
+                    goBack()
                     doPull(p.name)
                 },
-                onUpstream = { page = LocalPage.Upstream(p.name) },
+                onUpstream = { openPage(LocalPage.Upstream(p.name)) },
             )
             return
         }
@@ -1182,8 +1186,8 @@ fun LocalRepoScreen(
             UndoCommitScreen(
                 repoName = p.name,
                 repoDir = dirOf(p.name),
-                onBack = { page = LocalPage.List },
-                onResolved = { msg -> feedback = msg; page = LocalPage.List },
+                onBack = { goBack() },
+                onResolved = { msg -> feedback = msg; goBack() },
             )
             return
         }
@@ -1192,10 +1196,10 @@ fun LocalRepoScreen(
                 repoName = p.name,
                 repoDir = dirOf(p.name),
                 token = token,
-                onBack = { page = LocalPage.List },
+                onBack = { goBack() },
                 onResolved = { msg, fork ->
-                    if (fork) page = LocalPage.Fork(p.name)
-                    else { feedback = msg; page = LocalPage.List }
+                    if (fork) openPage(LocalPage.Fork(p.name))
+                    else { feedback = msg; goBack() }
                 },
             )
             return
@@ -1212,7 +1216,7 @@ fun LocalRepoScreen(
                 mode = CommitMode.LOCAL_REPO,
                 // 本地仓库档：提交前扫一遍「没有内容的文件夹」并提示（git 不会带上它们）
                 repoDir = dirOf(p.name),
-                onBack = { page = LocalPage.List },
+                onBack = { goBack() },
                 onPickMode = { /* 已由弹窗固化 */ },
                 onCommit = { message, _ -> commitOrIdentity(p.name, message) },
             )
@@ -1222,7 +1226,7 @@ fun LocalRepoScreen(
             AuthorIdentityScreen(
                 suggestedName = login.ifBlank { "Branchbase" },
                 suggestedEmail = "${login.ifBlank { "branchbase" }}@users.noreply.github.com",
-                onBack = { page = LocalPage.List },
+                onBack = { goBack() },
                 onConfirm = { name, email, save ->
                     if (save) {
                         com.branchbase.core.AppPrefs.get(context)
@@ -1253,7 +1257,7 @@ fun LocalRepoScreen(
                 dirtyCount = branchDirty,
                 busy = branchBusy,
                 error = branchError,
-                onBack = { page = LocalPage.List },
+                onBack = { goBack() },
                 onRefresh = { reloadKey++ },
                 onCheckout = { target ->
                     scope.launch {
@@ -1273,7 +1277,7 @@ fun LocalRepoScreen(
                         branchBusy = false
                         if (err == null) {
                             feedback = context.getString(R.string.toast_switched, target)
-                            page = LocalPage.List
+                            goBack()
                         } else {
                             branchError = context.engineErrorOrRaw(err)
                         }
@@ -1305,7 +1309,7 @@ fun LocalRepoScreen(
                         branchBusy = false
                         if (err == null) {
                             feedback = context.getString(R.string.toast_created_and_switched, newBranch)
-                            page = LocalPage.List
+                            goBack()
                         } else {
                             branchError = context.engineErrorOrRaw(err)
                         }
@@ -1314,7 +1318,7 @@ fun LocalRepoScreen(
             )
             return
         }
-        is LocalPage.List -> Unit
+        is LocalPage.List, is LocalPage.Repo -> Unit
     }
 
     // 拉取我的仓库
@@ -1412,14 +1416,6 @@ fun LocalRepoScreen(
         }
     }
 
-    // 操作弹窗需要最新的仓库状态（未推送 / 工作区改动）
-    LaunchedEffect(sheetRepo) {
-        val n = sheetRepo ?: return@LaunchedEffect
-        sheetStatus = withContext(Dispatchers.IO) {
-            RustBridge.gitStatus(dirOf(n))?.let { parseGitStatus(it) }
-        }
-    }
-
     // 首次进入自动弹一次 Git 基础（一次安装一次；之后只从右上 ⓘ 打开）
     val basicsPrefs = remember { com.branchbase.core.AppPrefs.get(context) }
     LaunchedEffect(Unit) {
@@ -1436,141 +1432,125 @@ fun LocalRepoScreen(
         Box(
             Modifier.fillMaxSize().background(Primer.BackgroundPrimary).statusBarsPadding().navigationBarsPadding(),
         ) {
-            SubPageScaffold(
-                title = stringResource(R.string.nav_local_repo),
-                onBack = onBack,
-                trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.label_repo_count, repos.size), fontSize = 12.sp, color = Primer.TextTertiary)
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            BranchbaseIcons.Filled.Info,
-                            stringResource(R.string.action_git_basics),
-                            tint = Primer.IconSecondary,
-                            modifier = Modifier.size(20.dp).iconTap {
-                                basicsCard = null
-                                showBasics = true
-                            },
-                        )
+            val repoPage = page as? LocalPage.Repo
+            if (repoPage != null) {
+                // 仓库操作页（2026-12-24：原「仓库操作弹窗」）。owner/repo 优先取远端 URL（权威）。
+                val name = repoPage.name
+                val facts = repoFacts[name]
+                val keyOwner = keyOwnerRepo(name, accountLogin)
+                val fresh = repoStatusName == name
+                val remote = if (fresh) repoStatus?.remoteUrl?.let { parseOwnerRepo(it) } else null
+                val owner = remote?.first ?: facts?.ownerRepo?.first ?: keyOwner.first
+                val fullName = remote?.let { "${it.first}/${it.second}" }
+                    ?: facts?.ownerRepo?.let { "${it.first}/${it.second}" }
+                    ?: "${keyOwner.first}/${keyOwner.second}"
+                LocalRepoPage(
+                    fullName = fullName,
+                    owner = owner,
+                    host = host,
+                    token = token,
+                    branch = (if (fresh) repoStatus?.branch?.takeIf { it.isNotBlank() } else null)
+                        ?: facts?.branch.orEmpty(),
+                    upstream = if (fresh) repoUpstream else "",
+                    status = if (fresh) repoStatus else null,
+                    avatarVersion = avatarVersion,
+                    onBack = { goBack() },
+                    onUpdate = { doPull(name) },
+                    onPush = { openPage(LocalPage.PushPreview(name)) },
+                    onCommit = { doStageCommit(name) },
+                    onUndo = { openPage(LocalPage.Undo(name)) },
+                    onBranches = { openPage(LocalPage.Branches(name)) },
+                    onUpstream = { openPage(LocalPage.Upstream(name)) },
+                    onDelete = { doDeleteRequest(name) },
+                    onSeeBranchCard = {
+                        basicsCard = 2
+                        showBasics = true
+                    },
+                    onRefreshAvatar = {
+                        OwnerAvatarCache.invalidate(context, owner, fullName)
+                        avatarVersion++
+                    },
+                )
+            } else {
+                SubPageScaffold(
+                    title = stringResource(R.string.nav_local_repo),
+                    onBack = onBack,
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.label_repo_count, repos.size), fontSize = 12.sp, color = Primer.TextTertiary)
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                BranchbaseIcons.Filled.Info,
+                                stringResource(R.string.action_git_basics),
+                                tint = Primer.IconSecondary,
+                                modifier = Modifier.size(20.dp).iconTap {
+                                    basicsCard = null
+                                    showBasics = true
+                                },
+                            )
+                        }
+                    },
+                ) { pv ->
+                    // 克隆卡、分段标题与页脚并入列表（2026-12-17 裁决）：跟着列表一起从顶栏底下穿过去
+                    val cloneCard: @Composable () -> Unit = {
+                        LocalRepoCloneCard(onClick = {
+                            pickerOpen = true
+                            if (myRepos.isEmpty()) loadMyRepos()
+                        })
                     }
-                },
-            ) { pv ->
-                // 克隆卡、分段标题与页脚并入列表（2026-12-17 裁决）：跟着列表一起从顶栏底下穿过去
-                val cloneCard: @Composable () -> Unit = {
-                    LocalRepoCloneCard(onClick = {
-                        pickerOpen = true
-                        if (myRepos.isEmpty()) loadMyRepos()
-                    })
-                }
-                if (repos.isEmpty()) {
-                    Column(Modifier.fillMaxSize().padding(pv)) {
-                        cloneCard()
-                        LocalRepoEmptyState()
-                    }
-                } else {
-                    BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
-                        item { cloneCard() }
-                        item {
-                            Row(
-                                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.Bottom,
-                            ) {
-                                Text(
-                                    stringResource(R.string.label_local_copies).uppercase(),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Primer.TextTertiary,
-                                )
-                                Spacer(Modifier.weight(1f))
-                                Text(stringResource(R.string.label_account_isolated), fontSize = 10.5.sp, color = Primer.TextTertiary)
+                    if (repos.isEmpty()) {
+                        Column(Modifier.fillMaxSize().padding(pv)) {
+                            cloneCard()
+                            LocalRepoEmptyState()
+                        }
+                    } else {
+                        BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
+                            item { cloneCard() }
+                            item {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.Bottom,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.label_local_copies).uppercase(),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Primer.TextTertiary,
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    Text(stringResource(R.string.label_account_isolated), fontSize = 10.5.sp, color = Primer.TextTertiary)
+                                }
                             }
-                        }
-                        items(repos) { name ->
-                            val facts = repoFacts[name]
-                            LocalRepoListCard(
-                                name = repoNameOfKey(name),
-                                // owner 优先取远端 URL（权威）；还没读到就用键里的那一段
-                                owner = facts?.ownerRepo?.first ?: keyOwnerRepo(name, accountLogin).first,
-                                fullName = facts?.ownerRepo?.let { "${it.first}/${it.second}" }
-                                    ?: keyOwnerRepo(name, accountLogin).let { "${it.first}/${it.second}" },
-                                branch = facts?.branch.orEmpty(),
-                                ahead = facts?.ahead ?: 0,
-                                behind = facts?.behind ?: 0,
-                                updatedAt = facts?.updatedAt ?: 0L,
-                                host = host,
-                                token = token,
-                                onClick = { sheetRepo = name },
-                            )
-                        }
-                        item {
-                            Text(
-                                stringResource(R.string.note_local_cards_foot),
-                                fontSize = 10.5.sp,
-                                color = Primer.TextTertiary,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                            )
+                            items(repos) { name ->
+                                val facts = repoFacts[name]
+                                LocalRepoListCard(
+                                    name = repoNameOfKey(name),
+                                    // owner 优先取远端 URL（权威）；还没读到就用键里的那一段
+                                    owner = facts?.ownerRepo?.first ?: keyOwnerRepo(name, accountLogin).first,
+                                    fullName = facts?.ownerRepo?.let { "${it.first}/${it.second}" }
+                                        ?: keyOwnerRepo(name, accountLogin).let { "${it.first}/${it.second}" },
+                                    branch = facts?.branch.orEmpty(),
+                                    ahead = facts?.ahead ?: 0,
+                                    behind = facts?.behind ?: 0,
+                                    updatedAt = facts?.updatedAt ?: 0L,
+                                    host = host,
+                                    token = token,
+                                    onClick = { openPage(LocalPage.Repo(name)) },
+                                )
+                            }
+                            item {
+                                Text(
+                                    stringResource(R.string.note_local_cards_foot),
+                                    fontSize = 10.5.sp,
+                                    color = Primer.TextTertiary,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
-
-        // 仓库操作弹窗
-        sheetRepo?.let { name ->
-            val facts = repoFacts[name]
-            val keyOwner = keyOwnerRepo(name, accountLogin)
-            val owner = facts?.ownerRepo?.first ?: keyOwner.first
-            val fullName = facts?.ownerRepo?.let { "${it.first}/${it.second}" } ?: "${keyOwner.first}/${keyOwner.second}"
-            LocalRepoActionSheet(
-                repoName = name,
-                owner = owner,
-                fullName = fullName,
-                branch = facts?.branch.orEmpty().ifBlank { "—" },
-                host = host,
-                token = token,
-                status = sheetStatus,
-                avatarVersion = avatarVersion,
-                onDismiss = { sheetRepo = null },
-                onOpenWorkbench = {
-                    sheetRepo = null
-                    enterRepo(name)
-                },
-                onUpdate = {
-                    sheetRepo = null
-                    doPull(name)
-                },
-                onPush = {
-                    sheetRepo = null
-                    page = LocalPage.PushPreview(name)
-                },
-                onCommit = {
-                    sheetRepo = null
-                    doStageCommit(name)
-                },
-                onUndo = {
-                    sheetRepo = null
-                    page = LocalPage.Undo(name)
-                },
-                onBranches = {
-                    sheetRepo = null
-                    page = LocalPage.Branches(name)
-                },
-                onUpstream = {
-                    sheetRepo = null
-                    page = LocalPage.Upstream(name)
-                },
-                onDelete = {
-                    sheetRepo = null
-                    doDeleteRequest(name)
-                },
-                onSeeBranchCard = {
-                    sheetRepo = null
-                    basicsCard = 2
-                    showBasics = true
-                },
-                onRefreshAvatar = { avatarVersion++ },
-            )
         }
 
         // 曲线知识弹窗

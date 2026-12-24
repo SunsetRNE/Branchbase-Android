@@ -2276,8 +2276,11 @@
     <string name="step_merge_main">③ ادمج في main</string>
     <string name="action_see_branch_card">انظر بطاقة «الفرع» ←</string>
     <string name="git_workbench_title">منضدة Git</string>
-    <string name="action_open_workbench">فتح منضدة Git</string>
-    <string name="label_upstream_value">%1$s ← %2$s · محدد</string>
+    <string name="label_nothing_to_push">لا شيء للدفع</string>
+    <string name="label_upstream_tracking">%1$s ← %2$s</string>
+    <string name="label_already_up_to_date">محدَّث</string>
+    <string name="label_no_changes">لا تغييرات</string>
+    <string name="label_nothing_to_undo">لا توجد إيداعات للتراجع عنها</string>
     <string name="action_manage">إدارة</string>
     <string name="action_modify">تعديل</string>
     <string name="note_delete_entry">يظل الحذف يتطلب تأكيدًا: تُعرض الإيداعات غير المدفوعة مع خيار «ادفع أولًا»؛ النافذة مجرد مدخل.</string>
@@ -2354,7 +2357,6 @@
     <string name="sub_delete">تأكيد إضافي عند وجود إيداعات غير مدفوعة</string>
     <string name="action_start_clone">استنسخ مستودعًا</string>
     <string name="label_avatar_not_cached">تُخزَّن الصورة الرمزية مؤقتًا بعد أول جلب</string>
-    <string name="label_avatar_cached_badge">الصورة الرمزية مخزنة مؤقتًا</string>
     <string name="label_owner_repos">مملوكة لحسابك</string>
     <string name="label_collab_repos_v2">بصفتك متعاونًا</string>
     <string name="label_team_repos">عبر فريق</string>

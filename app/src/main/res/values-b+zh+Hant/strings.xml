@@ -2141,8 +2141,11 @@
     <string name="step_merge_main">③ 合併進 main</string>
     <string name="action_see_branch_card">看「分支」這張卡 →</string>
     <string name="git_workbench_title">Git 工作台</string>
-    <string name="action_open_workbench">進入 Git 工作台</string>
-    <string name="label_upstream_value">%1$s → %2$s · 已設定</string>
+    <string name="label_nothing_to_push">無可推送</string>
+    <string name="label_upstream_tracking">%1$s → %2$s</string>
+    <string name="label_already_up_to_date">已是最新</string>
+    <string name="label_no_changes">無改動</string>
+    <string name="label_nothing_to_undo">沒有可撤銷的提交</string>
     <string name="action_manage">管理</string>
     <string name="action_modify">修改</string>
     <string name="note_delete_entry">刪除仍走二次確認：會列出未推送提交，並給「先推送」的出口；對話方塊只做入口。</string>
@@ -2219,7 +2222,6 @@
     <string name="sub_delete">未推送時升級確認</string>
     <string name="action_start_clone">去拉一個儲存庫</string>
     <string name="label_avatar_not_cached">頭像將在首次拉取後快取</string>
-    <string name="label_avatar_cached_badge">頭像已快取</string>
     <string name="label_owner_repos">帳號持有儲存庫</string>
     <string name="label_collab_repos_v2">協助者身分儲存庫</string>
     <string name="label_team_repos">團隊身分儲存庫</string>

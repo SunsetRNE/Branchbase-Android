@@ -2222,8 +2222,11 @@
     <string name="step_merge_main">③ Слияние в main</string>
     <string name="action_see_branch_card">Откройте карточку «Ветка» →</string>
     <string name="git_workbench_title">Рабочий стол Git</string>
-    <string name="action_open_workbench">Открыть рабочий стол Git</string>
-    <string name="label_upstream_value">%1$s → %2$s · задано</string>
+    <string name="label_nothing_to_push">Нечего отправлять</string>
+    <string name="label_upstream_tracking">%1$s → %2$s</string>
+    <string name="label_already_up_to_date">Актуально</string>
+    <string name="label_no_changes">Нет изменений</string>
+    <string name="label_nothing_to_undo">Нет коммитов для отмены</string>
     <string name="action_manage">Управление</string>
     <string name="action_modify">Изменить</string>
     <string name="note_delete_entry">Удаление всё равно требует подтверждения: будут показаны неотправленные коммиты и возможность «сначала отправить»; диалог — только вход.</string>
@@ -2300,7 +2303,6 @@
     <string name="sub_delete">При неотправленных коммитах — подтверждение строже</string>
     <string name="action_start_clone">Клонировать репозиторий</string>
     <string name="label_avatar_not_cached">Аватар попадёт в кэш после первой загрузки</string>
-    <string name="label_avatar_cached_badge">Аватар в кэше</string>
     <string name="label_owner_repos">Репозитории вашего аккаунта</string>
     <string name="label_collab_repos_v2">Репозитории, где вы соавтор</string>
     <string name="label_team_repos">Репозитории через команду</string>

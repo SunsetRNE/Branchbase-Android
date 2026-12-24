@@ -138,7 +138,29 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.3.3）
+## 二、`versionName` 条目（当前：2.3.4）
+
+### 2.3.4
+
+测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
+
+① **仓库操作抽屉 → 独立页面，按分支管理页版式重绘**（2026-12-24，versionCode 723，用户裁决「批准动工」「测试版本号 2.3.4，723」）：
+   `versionName` 2.3.3 → **2.3.4**、`versionCode` 722 → 723。
+   为什么：点一行弹出的是一张贴底弹窗（`LocalRepoActionSheet`）—— 状态挤在三枚 9sp 标签里、动作是 2×2 的格子、删除夹在常规操作中间；
+   而它唯一的实心主按钮「进入 Git 工作台」跳进的是混合侧边轨道（`SideRailHost`：482 起 Git 宿主并入翻译宿主那同一条侧栏），不是一个独立目的地。
+   用户裁决四条：抽屉拆成独立页面；「进入 Git 工作台」砍掉；子页做完回调用它的那个页面；头像刷新挪进顶栏 ⋮、推荐卡固定在操作区下面。
+   看过原型后追加一条：状态不许用「·」把多个事实连成一行（用户原话「丑在他们用「 · 」连接」）。
+   改了什么：
+   - `LocalRepoUi.kt` 新增 `LocalRepoPage`：顶栏（`SubPageScaffold`，单行 `owner/repo`）+ 状态卡（头像 40dp、状态标签、分支胶囊 → 上游）
+     + 操作四行卡（更新 / 推送 / 提交 / 撤销，右列是实时数字）+ 分支两行 + 推荐卡 + 危险区；行卡 44dp 起、`TintChip` 26 / 7 / 14。
+   - 第一个提交（`hasParent == false`）时撤销置灰并写「没有可撤销的提交」—— `reset --soft HEAD~1` 必然失败，不等引擎报「引擎不可用」。
+   - `SubPageScreens.kt`：`LocalPage` 多一条 `Repo(name)`；`pages` 返回栈（`openPage` / `goBack`）取代单值 `page`，子页的返回与做完都只弹栈顶；
+     提交流程的暂存页与身份页做完一起退；删除后整个栈退回列表。`LaunchedEffect(page, repoReloadKey)` 读 `gitStatus` 与当前分支的上游名，
+     从子页返回、页内拉取 / 推送完成后都重读；`repoStatusName` 拦住换仓库时露出的旧状态。
+   - 删掉：`LocalRepoActionSheet`、`enterRepo`、`LocalRepoScreen` 的 `onOpenInApp` 参数与调用点、文案键 `action_open_workbench` / `label_upstream_value` / `label_avatar_cached_badge`。
+   - 文案：新增 5 个键（`label_nothing_to_push` / `label_upstream_tracking` / `label_already_up_to_date` / `label_no_changes` / `label_nothing_to_undo`），10 份 `strings.xml` 齐全；除中英外的 8 种译文是机器草稿。
+   - 钉子：新增 `LocalRepoPageWiringTest`（4 条）；`GitWorkbenchWiringTest` 两条改成钉「设置列表不再深链接进工作台」；`SystemBarInsetsTest` 登记 `LocalRepoUi.kt`。
+   - 原型 `design/local-repo-page-redesign/index.html`（四屏）与说明 `docs/specs/prototypes/local-repo-page-redesign.md` 入库。
 
 ### 2.3.3
 
@@ -5339,7 +5361,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：722 → 424）
+## 三、`versionCode` 流水（当前：723 → 424）
+
+- **723**：**「本地仓库」的仓库操作抽屉拆成独立页面** —— 点一行从贴底弹窗改成独立页面 `LocalPage.Repo`，按分支管理页版式重绘（状态卡标签 + 操作四行卡 + 分支两行 + 推荐卡 + 危险区）；「进入 Git 工作台」砍掉（工作台在混合侧边轨道里），连带删 `enterRepo` / `onOpenInApp` / 三个文案键；子页做完回调用它的页面（返回栈）；状态不用「·」拼成一句。钉子：`LocalRepoPageWiringTest`（4 条）、`GitWorkbenchWiringTest` 两条、`SystemBarInsetsTest` 登记。`versionName` 2.3.3 → **2.3.4**（用户给的测试版本）。见 §二 2.3.4 ①。
 
 - **722**：**语言筛选的选项常驻补全** —— 浮窗只列账号里出现过的语言，账号没有底层语言的仓库时「底层」段与 C++ / Rust / Go 都不出现；现在三档大类与它们声明的 18 种语言常驻（账号没有的行尾写 0），未归类语言仍接在「全部」末尾，分段固定四段。删掉 `LegacyRepoLanguages` 兜底。钉子：`RepoFilterTest` 两条改成新口径并加一条，`RepoFilterPanelTest` 加一条。**只 +1**：不动 `versionName`。见 §二 2.3.3 ⑪。
 - **721**：**仓库页的语言筛选从抽屉改成浮窗** —— 贴底抽屉（`CardDrawer`：全屏 Dialog + 遮罩 + 240ms 升降）换成贴「语言」入口卡下沿的浮窗（`Popup`，与 issue 筛选、发布数量卡同一套）：不设标题、没有遮罩、宽 300dp、语言列表限高 400dp 滚动；分段控件 / 「不限语言」/ 语言行不变。`ProfileRepositories` 不再持有 `drawerOpen`，开合归入口卡自己。新增钉子 `RepoFilterPanelTest`（3 条）。**只 +1**：不动 `versionName`。见 §二 2.3.3 ⑩。

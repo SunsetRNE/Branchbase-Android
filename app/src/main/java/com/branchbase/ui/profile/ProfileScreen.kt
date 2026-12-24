@@ -469,7 +469,7 @@ fun ProfileScreen(
                         SubPage.Projects -> ProjectsScreen(sessionJson, onBack = { backSubPage() })
                         // 返回目标必须与其它二级页一致（`SettingsSpecTest` 逐行钉着这一条）——
                         // 所以这句调用保持单行：拆行会让那条源码级钉子假红
-                        SubPage.LocalRepo -> LocalRepoScreen(sessionJson, onBack = { backSubPage() }, onOpenInApp = onOpenRepoDeepLink)
+                        SubPage.LocalRepo -> LocalRepoScreen(sessionJson, onBack = { backSubPage() })
                         SubPage.About -> AboutScreen(onBack = { backSubPage() })
                         SubPage.Log -> LogScreen(onBack = { backSubPage() })
                         SubPage.General -> GeneralSettingsScreen(onBack = { backSubPage() }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) }, onOpenMessageStream = { openSubPage(SubPage.MessageStream) }, onOpenFrameRate = { openSubPage(SubPage.AppFrameRate) })

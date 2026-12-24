@@ -282,17 +282,16 @@ class GitWorkbenchWiringTest {
     }
 
     @Test
-    fun `设置列表的进入必须带 openGitPanel`() {
+    fun `设置列表不再深链接进工作台`() {
+        // 2026-12-24 用户裁决：「进入 Git 工作台」砍掉 —— 工作台在混合侧边轨道里，不是独立目的地。
+        // 原「仓库操作弹窗」已拆成独立页面（LocalPage.Repo），设置 → 本地仓库这条路不再带 openGitPanel。
         val settings = source("src/main/java/com/branchbase/ui/profile/SubPageScreens.kt")
-        val at = settings.indexOf("fun enterRepo(")
-        assertTrue("找不到 enterRepo（签名改了就同步这条钉子）", at >= 0)
-        val body = settings.substring(at, settings.indexOf("\n    }", at))
-        assertTrue("进入必须带 RepoDeepLink", body.contains("RepoDeepLink("))
-        assertTrue("进入必须带 openGitPanel = true", body.contains("openGitPanel = true"))
+        assertFalse("设置列表里不许再有 enterRepo（工作台入口已砍）", settings.contains("fun enterRepo("))
+        assertFalse("设置列表里不许再带 openGitPanel 深链接", settings.contains("openGitPanel"))
     }
 
     @Test
-    fun `新锚点 Git工作台 的四个入口都真的打了日志`() {
+    fun `新锚点 Git工作台 的三个入口都真的打了日志`() {
         assertTrue(
             "锚点表里要有 Git工作台（tag 是契约，不改字面量）",
             LOG_ANCHORS.any { it.first == GIT_WORKBENCH_LOG_TAG },
@@ -300,7 +299,6 @@ class GitWorkbenchWiringTest {
         val entries = mapOf(
             "src/main/java/com/branchbase/ui/repository/GitPanelStage.kt" to "常量本体",
             repoPage to "仓库页（深链接 / 推送链路）",
-            "src/main/java/com/branchbase/ui/profile/SubPageScreens.kt" to "设置列表的进入",
             "src/main/java/com/branchbase/ui/repository/GitRefsPanel.kt" to "引用树档",
         )
         val missing = entries.filter { (path, _) -> !source(path).contains("GIT_WORKBENCH_LOG_TAG") }

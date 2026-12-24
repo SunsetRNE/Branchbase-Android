@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>仓库操作页原型</title>
+<!--
+  ⚠️ 一次性草图（不是产品 UI）：「本地仓库」页的仓库操作抽屉改成独立页面后的版面。
+
+  2026-12-24 的裁决：
+    ① 抽屉 → 独立页面（LocalPage 里加一条路由），按分支管理页的版式重绘
+    ② 「进入 Git 工作台」砍掉（工作台在混合侧边轨道里，不是独立目的地）
+    ③ 子页做完回调用它的那个页面
+    ④ 刷新头像挪进顶栏 ⋮；「头像已缓存」标签去掉
+    ⑤ 「团队开发推荐」卡固定放在操作区下面
+
+  2026-12-24 第二轮（用户看图后）：状态不用「·」拼成一句，改成一枚枚标签；标题卡单行放全名
+  （原先「goldcage」+ 副标题「SunsetRNE/goldcage」重复了仓库名）。
+
+  颜色 / 圆角 / 阴影取 theme-api 的 LightPrimerPalette / DarkPrimerPalette 与 ui-kit 的
+  CardShadowLevel（Subtle / Card / Float）；图标牌取 TintChip 的规则（牌 = 图标色 × 12%）。
+  1 CSS px = 1 dp。
+
+  说明文档还没写（拍板后补 docs/specs/prototypes/local-repo-page-redesign.md）。
+-->
+<style>
+  :root {
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+    --page-bg: #E9EBF0;
+    --page-ink: #050505;
+    --page-ink-2: #41434E;
+    --page-ink-3: #6A6D7C;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 28px 16px 56px;
+    background: var(--page-bg);
+    color: var(--page-ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; }
+  button:focus-visible { outline: 2px solid #0969DA; outline-offset: 2px; }
+
+  /* ───────── 原型页头（不是产品 UI） ───────── */
+  .masthead { max-width: 820px; margin: 0 auto 18px; }
+  .eyebrow {
+    margin: 0 0 6px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .16em;
+    color: var(--page-ink-3);
+  }
+  .masthead h1 { margin: 0 0 8px; font-size: 24px; line-height: 1.2; letter-spacing: -.02em; }
+  .lede { margin: 0; font-size: 12.5px; line-height: 19px; color: var(--page-ink-2); }
+
+  .stage {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 28px 24px;
+  }
+  .col { width: min(390px, 100%); display: flex; flex-direction: column; gap: 10px; }
+  .cap { padding: 0 2px; }
+  .cap h2 { margin: 0 0 3px; font-size: 13px; font-weight: 800; letter-spacing: -.01em; }
+  .cap p { margin: 0; font-size: 11px; line-height: 16px; color: var(--page-ink-3); }
+
+  /* ───────── 设备 ───────── */
+  .device {
+    /* 浅色板（LightPrimerPalette） */
+    --canvas: #FFFFFF;
+    --surface: #FFFFFF;
+    --text-1: #050505;
+    --text-2: #41434E;
+    --text-3: #6A6D7C;
+    --icon-1: #000000;
+    --fill-strong: #EFF0F5;
+    --accent: #0969DA;
+    --success: #28A745;
+    --danger: #D73A49;
+    --done: #6F42C1;
+    --warning-text: #7D4C00;
+    --danger-text: #9E1C24;
+    --success-text: #1A7F37;
+    --accent-tint: rgba(9, 105, 218, .12);
+    --success-tint: rgba(40, 167, 69, .12);
+    --warning-tint: rgba(246, 106, 10, .12);
+    --danger-tint: rgba(215, 58, 73, .12);
+    --done-tint: rgba(111, 66, 193, .12);
+    --neutral-tint: rgba(106, 109, 124, .12);
+    --tip-bg: rgba(9, 105, 218, .10);
+    --shadow-subtle: 0 2px 3px -1px rgba(0, 0, 0, .10), 0 5px 10px -2px rgba(0, 0, 0, .05);
+    --shadow-card: 0 4px 6px -1px rgba(0, 0, 0, .12), 0 10px 20px -2px rgba(0, 0, 0, .07);
+    --shadow-float: 0 6px 10px -1px rgba(0, 0, 0, .14), 0 16px 32px -3px rgba(0, 0, 0, .08);
+
+    position: relative;
+    width: 100%;
+    height: 844px;
+    height: min(844px, 100dvh);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 32px;
+    border: 1px solid rgba(0, 0, 0, .10);
+    box-shadow: 0 22px 54px rgba(16, 24, 40, .18);
+    background: var(--canvas);
+    color: var(--text-1);
+  }
+  .device.dark {
+    /* 深色板（DarkPrimerPalette）；阴影只留接触阴影（alpha × 0.55） */
+    --canvas: #0D1117;
+    --surface: #161B22;
+    --text-1: #E6EDF3;
+    --text-2: #C9D1D9;
+    --text-3: #8B949E;
+    --icon-1: #FFFFFF;
+    --fill-strong: #21262D;
+    --accent: #1F6FEB;
+    --success: #3FB950;
+    --danger: #F85149;
+    --done: #A371F7;
+    --warning-text: #D29922;
+    --danger-text: #F85149;
+    --success-text: #3FB950;
+    --accent-tint: rgba(31, 111, 235, .12);
+    --success-tint: rgba(63, 185, 80, .12);
+    --warning-tint: rgba(210, 153, 34, .12);
+    --danger-tint: rgba(248, 81, 73, .12);
+    --done-tint: rgba(163, 113, 247, .12);
+    --neutral-tint: rgba(139, 148, 158, .12);
+    --tip-bg: rgba(31, 111, 235, .16);
+    --shadow-subtle: 0 2px 3px -1px rgba(0, 0, 0, .055);
+    --shadow-card: 0 4px 6px -1px rgba(0, 0, 0, .066);
+    --shadow-float: 0 6px 10px -1px rgba(0, 0, 0, .077);
+  }
+
+  .ic { display: block; width: 1em; height: 1em; flex: 0 0 auto; }
+  .mono { font-family: var(--mono); }
+
+  .statusbar {
+    flex: 0 0 44px;
+    height: 44px;
+    padding: 0 24px 0 26px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    font-weight: 650;
+    background: var(--canvas);
+  }
+
+  /* 顶栏：返回小卡 + 标题小卡浮在内容上（PageHeaderScaffold：顶栏背后不画底） */
+  .appbar {
+    position: absolute;
+    top: 44px; left: 0; right: 0;
+    z-index: 3;
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .appbar > * { pointer-events: auto; }
+  .back-card {
+    flex: 0 0 32px;
+    width: 32px; height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    background: var(--surface);
+    box-shadow: var(--shadow-subtle);
+    color: var(--icon-1);
+    font-size: 18px;
+  }
+  .title-card {
+    min-width: 0;
+    min-height: 32px;
+    padding: 0 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    border-radius: 9px;
+    background: var(--surface);
+    box-shadow: var(--shadow-subtle);
+  }
+  .title { font-size: 16px; line-height: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grow { flex: 1; }
+  .act {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    width: 32px; height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    color: var(--icon-1);
+    font-size: 20px;
+    cursor: pointer;
+  }
+
+  .menu {
+    position: absolute;
+    top: 90px; right: 12px;
+    z-index: 4;
+    display: none;
+    min-width: 132px;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: var(--shadow-float);
+  }
+  .device.menu-open .menu { display: block; }
+  .menu-item {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    border-radius: 7px;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .menu-item .ic { font-size: 16px; color: var(--text-2); }
+
+  /* 内容：铺满、从顶栏小卡底下穿过去 */
+  .screen {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 48px 16px 0;
+    scrollbar-width: none;
+  }
+  .screen::-webkit-scrollbar { display: none; }
+  .tail { height: 28px; }
+
+  /* 浮层行卡（cardSurface：12dp 圆角 + Card 档阴影），左右 16dp 由 .screen 给，上下各 2dp */
+  .row {
+    appearance: none;
+    border: 0;
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+    padding: 7px 10px 7px 9px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+    text-align: left;
+    cursor: pointer;
+    transition: transform .12s ease;
+  }
+  .row + .row { margin-top: 4px; }
+  .row:active { transform: scale(.988); }
+  /* 置灰只压图标牌与标题：右列那句「没有可撤销的提交」是给用户看的解释，不能跟着一起淡掉 */
+  .row.disabled { cursor: default; }
+  .row.disabled:active { transform: none; }
+  .row.disabled .chip, .row.disabled .row-title { opacity: .45; }
+
+  .chip {
+    flex: 0 0 26px;
+    width: 26px; height: 26px;
+    display: grid;
+    place-items: center;
+    border-radius: 7px;
+    font-size: 14px;
+    background: var(--neutral-tint);
+    color: var(--text-3);
+  }
+  .t-accent { background: var(--accent-tint); color: var(--accent); }
+  .t-success { background: var(--success-tint); color: var(--success); }
+  .t-danger { background: var(--danger-tint); color: var(--danger); }
+  .t-done { background: var(--done-tint); color: var(--done); }
+
+  .row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .row-title { font-size: 12.5px; line-height: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-title.danger { color: var(--danger-text); }
+  .row-sub { font-size: 10.5px; line-height: 14px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-val { flex: 0 0 auto; font-size: 10.5px; line-height: 14px; color: var(--text-3); white-space: nowrap; }
+  .row-val.pending { color: var(--warning-text); font-weight: 650; }
+  .row-chev { flex: 0 0 14px; font-size: 14px; color: var(--text-3); }
+
+  /* 区块头：不占卡、不染色（照 BranchSectionHead） */
+  .sec-head {
+    padding: 10px 4px 5px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .sec-title { font-size: 11.5px; line-height: 15px; font-weight: 700; }
+
+  /* 状态卡：头像 + 一句状态 + 分支 / 上游 */
+  .status-card {
+    margin: 0 0 2px;
+    padding: 12px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+  }
+  .avatar {
+    flex: 0 0 40px;
+    width: 40px; height: 40px;
+    border-radius: 10px;
+    overflow: hidden;
+    transition: opacity .3s ease;
+  }
+  .avatar svg { display: block; width: 100%; height: 100%; }
+  .avatar.flash { opacity: .25; }
+  .st-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+  /* 状态：一枚枚标签，不拼成一句（不用「·」连接） */
+  .st-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    line-height: 22px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .tag b { font-weight: 700; }
+  .tag.warn { background: var(--warning-tint); color: var(--warning-text); }
+  .tag.ok { background: var(--success-tint); color: var(--success-text); }
+  .st-branch { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 10.5px; line-height: 14px; color: var(--text-3); }
+  .branch-pill {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: var(--fill-strong);
+    color: var(--text-2);
+    font-family: var(--mono);
+    font-size: 10px;
+  }
+  .branch-pill .ic { font-size: 10px; }
+  .st-up { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st-up.mono { font-family: var(--mono); }
+
+  /* 推荐卡（RecommendationTip；字号按页面放大一档） */
+  .tip {
+    margin: 10px 0 2px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    background: var(--tip-bg);
+  }
+  .tip-head { display: flex; align-items: center; gap: 5px; font-size: 10.5px; line-height: 14px; font-weight: 700; color: var(--accent); }
+  .tip-head .ic { font-size: 12px; }
+  .tip-body { margin-top: 2px; font-size: 11px; line-height: 16px; color: var(--text-2); }
+  .tip-body code { font-family: var(--mono); font-size: 10.5px; }
+  .tip-steps { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .tip-steps span {
+    padding: 2px 5px;
+    border-radius: 5px;
+    background: var(--surface);
+    font-size: 10px;
+    line-height: 14px;
+    font-weight: 500;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .tip-link {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    margin-top: 6px;
+    padding: 0;
+    font-size: 10.5px;
+    line-height: 14px;
+    font-weight: 700;
+    color: var(--accent);
+    cursor: pointer;
+  }
+
+  .home-indicator {
+    position: absolute;
+    left: 50%;
+    bottom: 6px;
+    z-index: 5;
+    width: 118px; height: 4px;
+    border-radius: 2px;
+    background: var(--text-1);
+    opacity: .22;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  /* 手机上直接铺满，不画设备框 */
+  @media (max-width: 430px) {
+    body { padding: 14px 0 28px; }
+    .masthead, .cap { padding-left: 14px; padding-right: 14px; }
+    .col { width: 100%; }
+    .device { border-radius: 0; border: 0; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">原型草图 2026-12-24</p>
+  <h1>本地仓库的仓库操作页</h1>
+  <p class="lede">抽屉改成独立页面后的版面：状态卡 → 操作 → 分支 → 推荐 → 危险区。点右上 ⋮ 看「刷新头像」。</p>
+</header>
+
+<main class="stage">
+  <section class="col">
+    <div class="cap">
+      <h2>01 有待办</h2>
+      <p>落后 3，未推送 2，工作区 3 处改动</p>
+    </div>
+    <div class="frame" id="f1"></div>
+  </section>
+  <section class="col">
+    <div class="cap">
+      <h2>02 全部干净</h2>
+      <p>与远端一致；右列全是「没有要做的事」</p>
+    </div>
+    <div class="frame" id="f2"></div>
+  </section>
+  <section class="col">
+    <div class="cap">
+      <h2>03 边界态</h2>
+      <p>没设上游；只有第一个提交，撤销置灰</p>
+    </div>
+    <div class="frame" id="f3"></div>
+  </section>
+  <section class="col">
+    <div class="cap">
+      <h2>04 有待办（深色）</h2>
+      <p>同一套令牌</p>
+    </div>
+    <div class="frame" id="f4"></div>
+  </section>
+</main>
+
+<script>
+  var ICONS = {
+    back: '<path d="M15 5l-7 7 7 7"/>',
+    chev: '<path d="M9 6l6 6-6 6"/>',
+    more: '<circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/>',
+    pull: '<path d="M12 4v11"/><path d="M7.6 10.6L12 15l4.4-4.4"/><path d="M4.6 20h14.8"/>',
+    push: '<path d="M12 20V9"/><path d="M7.6 13.4L12 9l4.4 4.4"/><path d="M4.6 4h14.8"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    history: '<path d="M4.2 12a7.8 7.8 0 1 0 2.4-5.6"/><path d="M4.2 4.6V9h4.4"/><path d="M12 8v4.2l2.8 1.6"/>',
+    branch: '<path d="M6 3.6v11.2"/><circle cx="18" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M18 8.6a8.6 8.6 0 0 1-8.6 8.6"/>',
+    link: '<path d="M10.3 13.7a4.2 4.2 0 0 0 6 0l2.4-2.4a4.2 4.2 0 0 0-6-6l-1.2 1.2"/><path d="M13.7 10.3a4.2 4.2 0 0 0-6 0l-2.4 2.4a4.2 4.2 0 0 0 6 6l1.2-1.2"/>',
+    trash: '<path d="M4 7h16"/><path d="M9.6 7V5.3A1.3 1.3 0 0 1 10.9 4h2.2a1.3 1.3 0 0 1 1.3 1.3V7"/><path d="M6.6 7l.8 12.1a1.6 1.6 0 0 0 1.6 1.5h6a1.6 1.6 0 0 0 1.6-1.5L17.4 7"/><path d="M10.2 11v5.4M13.8 11v5.4"/>',
+    spark: '<path d="M12 3.4l1.9 4.9 4.9 1.9-4.9 1.9L12 17l-1.9-4.9L5.2 10.2l4.9-1.9z"/><path d="M18.6 15.6l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+    refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.2V9H15"/>'
+  };
+
+  function icon(name) {
+    return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + "</svg>";
+  }
+
+  /* 头像：5×5 对称像素块（真机是 owner 的 GitHub 头像） */
+  function identicon(dark) {
+    var rows = [[0, 1, 0], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 0, 0]];
+    var bg = dark ? "#2A2F33" : "#EEF2EE";
+    var fg = dark ? "#57A85A" : "#7CC47F";
+    var cells = "";
+    rows.forEach(function (r, y) {
+      var line = [r[0], r[1], r[2], r[1], r[0]];
+      line.forEach(function (on, x) {
+        if (on) cells += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + fg + '"/>';
+      });
+    });
+    return '<svg viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true">' +
+      '<rect width="5" height="5" fill="' + bg + '"/>' + cells + "</svg>";
+  }
+
+  function row(o) {
+    return '<button type="button" class="row' + (o.disabled ? " disabled" : "") + '"' + (o.disabled ? " disabled" : "") + ">" +
+      '<span class="chip ' + o.tint + '">' + icon(o.icon) + "</span>" +
+      '<span class="row-main">' +
+        '<span class="row-title' + (o.danger ? " danger" : "") + '">' + o.title + "</span>" +
+        '<span class="row-sub' + (o.mono ? " mono" : "") + '">' + o.sub + "</span>" +
+      "</span>" +
+      (o.value ? '<span class="row-val' + (o.pending ? " pending" : "") + '">' + o.value + "</span>" : "") +
+      (o.chev ? '<span class="row-chev">' + icon("chev") + "</span>" : "") +
+      "</button>";
+  }
+
+  /* 状态：一枚枚标签（顺序与下面四行一致：更新 / 推送 / 提交），不拼成一句 */
+  function stateTags(s) {
+    var tags = [];
+    if (s.behind > 0) tags.push("落后 <b>" + s.behind + "</b>");
+    if (s.ahead > 0) tags.push("未推送 <b>" + s.ahead + "</b>");
+    if (s.dirty > 0) tags.push("改动 <b>" + s.dirty + "</b>");
+    if (!tags.length) return '<span class="tag ok">与远端一致</span>';
+    return tags.map(function (t) { return '<span class="tag warn">' + t + "</span>"; }).join("");
+  }
+
+  function device(s) {
+    var upstreamText = s.upstream ? "main → origin/main" : "未设置上游";
+
+    var status =
+      '<div class="status-card">' +
+        '<span class="avatar">' + identicon(s.dark) + "</span>" +
+        '<span class="st-main">' +
+          '<span class="st-tags">' + stateTags(s) + "</span>" +
+          '<span class="st-branch">' +
+            '<span class="branch-pill">' + icon("branch") + "main</span>" +
+            '<span class="st-up' + (s.upstream ? " mono" : "") + '">' + (s.upstream ? "→ origin/main" : "未设置上游") + "</span>" +
+          "</span>" +
+        "</span>" +
+      "</div>";
+
+    var actions =
+      '<div class="sec-head"><span class="sec-title">操作</span></div>' +
+      row({ icon: "pull", tint: "t-accent", title: "更新", sub: "拉取远端提交",
+            value: s.behind > 0 ? "落后 " + s.behind : "已是最新", pending: s.behind > 0 }) +
+      row({ icon: "push", tint: "t-accent", title: "推送", sub: "上传本地提交",
+            value: s.ahead > 0 ? "未推送 " + s.ahead : "无", pending: s.ahead > 0 }) +
+      row({ icon: "check", tint: "t-success", title: "提交", sub: "工作区改动",
+            value: s.dirty > 0 ? "改动 " + s.dirty : "无改动", pending: s.dirty > 0 }) +
+      row({ icon: "history", tint: "t-done", title: "撤销", sub: "撤回最近一次提交",
+            value: s.hasParent ? "" : "没有可撤销的提交", disabled: !s.hasParent });
+
+    var branches =
+      '<div class="sec-head"><span class="sec-title">分支</span></div>' +
+      row({ icon: "branch", tint: "", title: "本地分支", sub: "main", mono: true, chev: true }) +
+      row({ icon: "link", tint: "", title: "上游", sub: upstreamText, mono: s.upstream, chev: true });
+
+    var tip =
+      '<div class="tip">' +
+        '<div class="tip-head">' + icon("spark") + "团队开发推荐</div>" +
+        '<div class="tip-body">建分支 → 提交 → 推送 → 合并进 <code>main</code>；直接推 <code>main</code> 会少一次整体回退的机会。</div>' +
+        '<div class="tip-steps"><span>① 建分支</span><span>② 推送</span><span>③ 合并进 main</span></div>' +
+        '<button type="button" class="tip-link">看「分支」这张卡 →</button>' +
+      "</div>";
+
+    var danger =
+      '<div class="sec-head"><span class="sec-title">危险区</span></div>' +
+      row({ icon: "trash", tint: "t-danger", title: "删除本地副本", sub: "未推送时升级确认", danger: true });
+
+    return '<div class="device' + (s.dark ? " dark" : "") + '">' +
+      '<div class="statusbar"><span>02:00</span><span>45%</span></div>' +
+      '<div class="appbar">' +
+        '<span class="back-card">' + icon("back") + "</span>" +
+        '<span class="title-card"><span class="title">SunsetRNE/goldcage</span></span>' +
+        '<span class="grow"></span>' +
+        '<button type="button" class="act" data-act="menu" aria-label="更多">' + icon("more") + "</button>" +
+      "</div>" +
+      '<div class="menu"><button type="button" class="menu-item" data-act="reavatar">' + icon("refresh") + "刷新头像</button></div>" +
+      '<div class="screen">' + status + actions + branches + tip + danger + '<div class="tail"></div></div>' +
+      '<span class="home-indicator"></span>' +
+      "</div>";
+  }
+
+  var STATES = [
+    { id: "f1", ahead: 2, behind: 3, dirty: 3, hasParent: true, upstream: true },
+    { id: "f2", ahead: 0, behind: 0, dirty: 0, hasParent: true, upstream: true },
+    { id: "f3", ahead: 0, behind: 0, dirty: 1, hasParent: false, upstream: false },
+    { id: "f4", ahead: 2, behind: 3, dirty: 3, hasParent: true, upstream: true, dark: true }
+  ];
+  STATES.forEach(function (s) {
+    document.getElementById(s.id).innerHTML = device(s);
+  });
+
+  // ⋮ → 菜单；点「刷新头像」闪一下头像；点别处收起
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target.closest("[data-act]") : null;
+    var dev = e.target.closest ? e.target.closest(".device") : null;
+    if (t && dev) {
+      if (t.dataset.act === "menu") {
+        dev.classList.toggle("menu-open");
+      } else if (t.dataset.act === "reavatar") {
+        dev.classList.remove("menu-open");
+        var av = dev.querySelector(".avatar");
+        av.classList.add("flash");
+        setTimeout(function () { av.classList.remove("flash"); }, 320);
+      }
+      return;
+    }
+    document.querySelectorAll(".device.menu-open").forEach(function (d) { d.classList.remove("menu-open"); });
+  });
+</script>
+</body>
+</html>

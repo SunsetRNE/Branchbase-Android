@@ -2141,8 +2141,11 @@
     <string name="step_merge_main">③ main에 병합</string>
     <string name="action_see_branch_card">‘브랜치’ 카드 보기 →</string>
     <string name="git_workbench_title">Git 워크벤치</string>
-    <string name="action_open_workbench">Git 워크벤치 열기</string>
-    <string name="label_upstream_value">%1$s → %2$s · 설정됨</string>
+    <string name="label_nothing_to_push">푸시할 커밋 없음</string>
+    <string name="label_upstream_tracking">%1$s → %2$s</string>
+    <string name="label_already_up_to_date">최신</string>
+    <string name="label_no_changes">변경 없음</string>
+    <string name="label_nothing_to_undo">되돌릴 커밋 없음</string>
     <string name="action_manage">관리</string>
     <string name="action_modify">수정</string>
     <string name="note_delete_entry">삭제할 때도 다시 확인합니다: 푸시하지 않은 커밋을 보여 주고 ‘먼저 푸시’할 수 있는 선택지를 제공합니다. 대화상자는 진입점 역할만 합니다.</string>
@@ -2219,7 +2222,6 @@
     <string name="sub_delete">미푸시 커밋이 있으면 한 번 더 확인</string>
     <string name="action_start_clone">저장소 하나 클론하기</string>
     <string name="label_avatar_not_cached">아바타는 첫 가져오기 후 캐시됩니다</string>
-    <string name="label_avatar_cached_badge">아바타 캐시됨</string>
     <string name="label_owner_repos">내 계정 소유 저장소</string>
     <string name="label_collab_repos_v2">협업자 신원 저장소</string>
     <string name="label_team_repos">팀 신원 저장소</string>

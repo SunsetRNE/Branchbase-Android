@@ -74,6 +74,8 @@ class SystemBarInsetsTest {
         "src/main/java/com/branchbase/ui/decision/SyncDecisionScreens.kt",
         // 个人页的子页与独立页
         "src/main/java/com/branchbase/ui/profile/SubPageScreens.kt",
+        // 仓库操作页（2026-12-24 由贴底弹窗拆成；根在 LocalRepoUi.kt 的 LocalRepoPage）
+        "src/main/java/com/branchbase/ui/profile/LocalRepoUi.kt",
         "src/main/java/com/branchbase/ui/profile/AccountsScreen.kt",
         "src/main/java/com/branchbase/ui/profile/CommitModeScreen.kt",
         "src/main/java/com/branchbase/ui/profile/ProfileEditScreen.kt",

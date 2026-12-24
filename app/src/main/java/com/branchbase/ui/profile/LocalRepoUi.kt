@@ -16,15 +16,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,8 +42,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,22 +56,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -78,11 +85,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.core.OwnerAvatarCache
+import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.CardElevation
 import com.branchbase.uikit.FloatCardRowHeight
 import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
+import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.decision.GitStatus
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.repository.RepoAccessKind
@@ -96,11 +105,10 @@ import java.time.OffsetDateTime
 /**
  * 本地仓库页的新界面（2026-11-28 原型 `design/local-repo-redesign/` 的落地）。
  *
- * 这一页只做统筹：拉取仓库、看每份副本的状态、点卡片拿全部操作。真正的版本管理仍在
- * 仓库内的 Git 工作台（`RepoDeepLink(openGitPanel = true)`）。
+ * 这一页只做统筹：拉取仓库、看每份副本的状态、点卡片进**仓库操作页**拿全部操作
+ * （2026-12-24 原型 `design/local-repo-page-redesign/`；此前是一张贴底弹窗）。
  *
- * 语言约定：卡片面走 `cardSurface()`（12dp / 4dp 阴影），动作格**不复用 `--fill`** ——
- * 深色下 fill 与卡面同色（#161B22）会糊成一片，用 `Primer.Gray150`（#21262D）+ 1px 描边。
+ * 语言约定：卡片面走 `cardSurface()`（12dp / 4dp 阴影）。
  */
 
 // ───────────────────────── 小件 ─────────────────────────
@@ -218,7 +226,7 @@ internal fun LocalRepoCloneCard(onClick: () -> Unit) {
 
 /**
  * 一行本地副本：方块头像 + 名称 + 分支胶囊 + 状态行 + `⋯`。
- * 点整卡与点 `⋯` 是**同一个目标**（打开操作弹窗）。
+ * 点整卡与点 `⋯` 是**同一个目标**（打开仓库操作页）。
  */
 @Composable
 internal fun LocalRepoListCard(
@@ -311,7 +319,11 @@ internal fun LocalRepoEmptyState() {
 
 // ───────────────────────── 推荐条 ─────────────────────────
 
-/** 一条「下一步」建议：标题 + 一句解释 + 可选 3 步 + 可选跳转。 */
+/**
+ * 一条「下一步」建议：标题 + 一句解释 + 可选 3 步 + 可选跳转。
+ *
+ * @param dense true = 知识卡里的紧凑档（8.5–9.5sp）；false = 操作页的大一档（10–11sp）
+ */
 @Composable
 internal fun RecommendationTip(
     title: String,
@@ -320,6 +332,7 @@ internal fun RecommendationTip(
     linkLabel: String? = null,
     onLink: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    dense: Boolean = true,
 ) {
     val dark = isSystemInDarkTheme()
     Column(
@@ -327,37 +340,59 @@ internal fun RecommendationTip(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(Primer.Blue500.copy(alpha = if (dark) 0.16f else 0.10f))
-            .padding(8.dp),
+            .padding(if (dense) 8.dp else 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(BranchbaseIcons.Filled.AutoAwesome, null, tint = Primer.Blue500, modifier = Modifier.size(12.dp))
+            Icon(
+                BranchbaseIcons.Filled.AutoAwesome,
+                null,
+                tint = Primer.Blue500,
+                modifier = Modifier.size(if (dense) 12.dp else 13.dp),
+            )
             Spacer(Modifier.width(5.dp))
-            Text(title, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Primer.Blue500)
+            Text(
+                title,
+                fontSize = if (dense) 9.sp else 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = Primer.Blue500,
+            )
         }
-        Spacer(Modifier.height(1.dp))
-        Text(body, fontSize = 9.5.sp, lineHeight = 14.sp, color = Primer.TextSecondary)
+        Spacer(Modifier.height(if (dense) 1.dp else 3.dp))
+        Text(
+            body,
+            fontSize = if (dense) 9.5.sp else 11.sp,
+            lineHeight = if (dense) 14.sp else 16.sp,
+            color = Primer.TextSecondary,
+        )
         if (steps.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Spacer(Modifier.height(if (dense) 4.dp else 6.dp))
+            // FlowRow：步骤在长语言里放不下时换行，不裁字
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 steps.forEach { step ->
                     Text(
                         step,
-                        fontSize = 8.5.sp,
+                        fontSize = if (dense) 8.5.sp else 10.sp,
                         fontWeight = FontWeight.Medium,
                         color = Primer.TextSecondary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(5.dp))
                             .background(Primer.BackgroundSecondary)
-                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                            .padding(
+                                horizontal = if (dense) 4.dp else 5.dp,
+                                vertical = if (dense) 1.dp else 2.dp,
+                            ),
                     )
                 }
             }
         }
         if (linkLabel != null && onLink != null) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(if (dense) 4.dp else 6.dp))
             Text(
                 linkLabel,
-                fontSize = 9.sp,
+                fontSize = if (dense) 9.sp else 10.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = Primer.Blue500,
                 modifier = Modifier.clickable(onClick = onLink),
@@ -366,60 +401,29 @@ internal fun RecommendationTip(
     }
 }
 
-// ───────────────────────── 操作弹窗 ─────────────────────────
+// ───────────────────────── 仓库操作页 ─────────────────────────
 
-/** 一块动作格：TintChip + 标题 + 一句说明；深色下靠 Gray150 + 描边立住。 */
+/**
+ * 仓库操作页（2026-12-24 原型 `design/local-repo-page-redesign/` 的落地；此前是一张贴底弹窗）。
+ *
+ * 版式照分支管理页：顶栏小卡浮在内容上 + 浮层行卡 + [TintChip] + 区块头。
+ * 状态不用「·」拼成一句 —— 每个事实一枚标签 / 右列一个数（2026-12-24 用户反馈）。
+ * 「进入 Git 工作台」已砍：工作台在混合侧边轨道里，不是独立目的地。
+ *
+ * @param upstream 当前分支的上游名（空 = 没设）；只用于显示
+ * @param status null = 还没读到 / 读不到：标签与右列留空，不摆假数字
+ */
 @Composable
-private fun ActionTile(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    role: TintRole,
-    title: String,
-    sub: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    danger: Boolean = false,
-) {
-    val dark = isSystemInDarkTheme()
-    val shape = RoundedCornerShape(11.dp)
-    val bg = if (danger) Primer.Red500.copy(alpha = if (dark) 0.14f else 0.06f) else Primer.Gray150
-    val line = if (danger) Primer.Red500.copy(alpha = 0.36f) else Primer.Border.copy(alpha = if (dark) 1f else 0.42f)
-    Row(
-        modifier
-            .clip(shape)
-            .background(bg)
-            .border(1.dp, line, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TintChip(icon, role, size = 24.dp, corner = 7.dp, iconSize = 13.dp)
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (danger) Primer.DangerText else Primer.TextPrimary,
-                maxLines = 1,
-            )
-            Text(sub, fontSize = 9.sp, color = Primer.TextTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-/** 仓库操作弹窗（原型的 04 屏）：状态头 + 推荐 + 主按钮 + 4 动作 + 删除 + 分支/上游。 */
-@Composable
-internal fun LocalRepoActionSheet(
-    repoName: String,
+internal fun LocalRepoPage(
+    fullName: String,
     owner: String,
-    fullName: String?,
-    branch: String,
     host: String,
     token: String,
+    branch: String,
+    upstream: String,
     status: GitStatus?,
     avatarVersion: Int,
-    onDismiss: () -> Unit,
-    onOpenWorkbench: () -> Unit,
+    onBack: () -> Unit,
     onUpdate: () -> Unit,
     onPush: () -> Unit,
     onCommit: () -> Unit,
@@ -430,183 +434,360 @@ internal fun LocalRepoActionSheet(
     onSeeBranchCard: () -> Unit,
     onRefreshAvatar: () -> Unit,
 ) {
-    val context = LocalContext.current
-    // 实机上整张抽屉会被内容撑满：给一个上限，超出时抽屉内部滚动（圆角与遮罩才看得见）
-    val sheetCap = (LocalConfiguration.current.screenHeightDp * 0.9f).dp
-    Box(Modifier.fillMaxSize()) {
-        SheetScrim(onDismiss)
-        AnimatedVisibility(
-            visible = true,
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(tween(180)),
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = sheetCap)
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                    .background(Primer.BackgroundSecondary)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(width = 38.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(Primer.Border.copy(alpha = 0.55f)))
-                }
-
-                // 头：头像 / 全名 / 分支
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RepoAvatar(owner, fullName, host, token, 36.dp, corner = 10.dp, version = avatarVersion)
-                    Spacer(Modifier.width(9.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(repoName, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Primer.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            fullName ?: repoName,
-                            fontSize = 10.sp,
-                            color = Primer.TextTertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+    var menuOpen by remember { mutableStateOf(false) }
+    Box(
+        Modifier.fillMaxSize().background(Primer.BackgroundPrimary)
+            .statusBarsPadding().navigationBarsPadding(),
+    ) {
+        SubPageScaffold(
+            title = fullName,
+            onBack = onBack,
+            trailing = {
+                Box {
+                    Icon(
+                        BranchbaseIcons.Filled.MoreVert,
+                        stringResource(R.string.action_more),
+                        tint = Primer.IconPrimary,
+                        modifier = Modifier.size(22.dp).iconTap { menuOpen = true },
+                    )
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(R.string.action_refresh_avatar),
+                                    fontSize = 13.sp,
+                                    color = Primer.TextPrimary,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    BranchbaseIcons.Filled.Refresh,
+                                    null,
+                                    tint = Primer.IconSecondary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onRefreshAvatar()
+                            },
                         )
                     }
-                    BranchPill(branch)
                 }
-
-                // 状态 / 头像徽标：与「与远端一致」同一套带底色的徽标，统一平齐
-                var checkingAvatar by remember { mutableStateOf(false) }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    val ahead = status?.ahead ?: 0
-                    if (ahead > 0) Tag(stringResource(R.string.status_unpushed, ahead), Primer.Orange500)
-                    val dirty = status?.dirty?.size ?: 0
-                    if (dirty > 0) Tag(stringResource(R.string.label_worktree_dirty, dirty), Primer.Orange500)
-                    if (status != null && ahead == 0 && dirty == 0) {
-                        Tag(stringResource(R.string.status_up_to_date), Primer.Green500)
-                    }
-                    if (!fullName.isNullOrBlank()) {
-                        Tag(stringResource(R.string.label_avatar_cached_badge), Primer.Green500)
-                        Tag(stringResource(R.string.action_refresh_avatar), Primer.Blue500) {
-                            if (checkingAvatar) return@Tag
-                            checkingAvatar = true
-                            OwnerAvatarCache.invalidate(context, owner, fullName)
-                            onRefreshAvatar()
-                        }
-                    }
+            },
+        ) { pv ->
+            val behind = status?.behind ?: 0
+            val ahead = status?.ahead ?: 0
+            val dirty = status?.dirty?.size ?: 0
+            BranchbaseLazyColumn(Modifier.fillMaxSize(), contentPadding = pv) {
+                item {
+                    LocalRepoStatusCard(
+                        owner = owner,
+                        fullName = fullName,
+                        host = host,
+                        token = token,
+                        branch = branch,
+                        upstream = upstream,
+                        status = status,
+                        avatarVersion = avatarVersion,
+                    )
                 }
-
-                RecommendationTip(
-                    title = stringResource(R.string.label_team_dev_recommend),
-                    body = stringResource(R.string.note_team_dev_recommend),
-                    steps = listOf(
-                        stringResource(R.string.step_create_branch),
-                        stringResource(R.string.step_push),
-                        stringResource(R.string.step_merge_main),
-                    ),
-                    linkLabel = stringResource(R.string.action_see_branch_card),
-                    onLink = onSeeBranchCard,
-                )
-
-                // 唯一实心按钮
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Primer.Blue500)
-                        .clickable(onClick = onOpenWorkbench)
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(BranchbaseIcons.Filled.Terminal, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_open_workbench), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    }
+                item { LocalRepoSectionHead(stringResource(R.string.rail_component_actions)) }
+                item {
+                    LocalRepoRow(
+                        icon = BranchbaseIcons.Filled.Download,
+                        role = TintRole.ACCENT,
+                        title = stringResource(R.string.action_update),
+                        sub = stringResource(R.string.sub_update),
+                        value = when {
+                            status == null -> null
+                            behind > 0 -> stringResource(R.string.status_behind, behind)
+                            else -> stringResource(R.string.label_already_up_to_date)
+                        },
+                        pending = behind > 0,
+                        onClick = onUpdate,
+                    )
                 }
-
-                // 4 枚动作
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ActionTile(BranchbaseIcons.Filled.Download, TintRole.ACCENT, stringResource(R.string.action_update), stringResource(R.string.sub_update), onUpdate, Modifier.weight(1f))
-                        ActionTile(BranchbaseIcons.Filled.Upload, TintRole.ACCENT, stringResource(R.string.action_push), stringResource(R.string.sub_push), onPush, Modifier.weight(1f))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ActionTile(BranchbaseIcons.Filled.Check, TintRole.SUCCESS, stringResource(R.string.action_commit), stringResource(R.string.sub_commit), onCommit, Modifier.weight(1f))
-                        ActionTile(BranchbaseIcons.Filled.History, TintRole.DONE, stringResource(R.string.action_undo), stringResource(R.string.sub_undo), onUndo, Modifier.weight(1f))
-                    }
+                item {
+                    LocalRepoRow(
+                        icon = BranchbaseIcons.Filled.Upload,
+                        role = TintRole.ACCENT,
+                        title = stringResource(R.string.action_push),
+                        sub = stringResource(R.string.sub_push),
+                        value = when {
+                            status == null -> null
+                            ahead > 0 -> stringResource(R.string.status_unpushed, ahead)
+                            else -> stringResource(R.string.label_nothing_to_push)
+                        },
+                        pending = ahead > 0,
+                        onClick = onPush,
+                    )
                 }
-
-                ActionTile(
-                    BranchbaseIcons.Filled.Delete,
-                    TintRole.DANGER,
-                    stringResource(R.string.action_delete_local_copy),
-                    stringResource(R.string.sub_delete),
-                    onDelete,
-                    Modifier.fillMaxWidth(),
-                    danger = true,
-                )
-
-                // 分支 / 上游
-                SheetLinkRow(
-                    icon = BranchbaseIcons.Filled.AccountTree,
-                    title = stringResource(R.string.label_local_branches),
-                    sub = branch,
-                    action = stringResource(R.string.action_manage),
-                    onClick = onBranches,
-                )
-                SheetLinkRow(
-                    icon = BranchbaseIcons.Filled.Link,
-                    title = stringResource(R.string.nav_upstream),
-                    sub = stringResource(R.string.label_upstream_value, branch, "origin/$branch"),
-                    action = stringResource(R.string.action_modify),
-                    onClick = onUpstream,
-                )
-
+                item {
+                    LocalRepoRow(
+                        icon = BranchbaseIcons.Filled.Check,
+                        role = TintRole.SUCCESS,
+                        title = stringResource(R.string.action_commit),
+                        sub = stringResource(R.string.sub_commit),
+                        value = when {
+                            status == null -> null
+                            dirty > 0 -> stringResource(R.string.label_worktree_dirty, dirty)
+                            else -> stringResource(R.string.label_no_changes)
+                        },
+                        pending = dirty > 0,
+                        onClick = onCommit,
+                    )
+                }
+                item {
+                    // 第一个提交没有父提交：`reset --soft HEAD~1` 必然失败 —— 置灰并说明，而不是等引擎报错
+                    val canUndo = status?.hasParent ?: true
+                    LocalRepoRow(
+                        icon = BranchbaseIcons.Filled.History,
+                        role = TintRole.DONE,
+                        title = stringResource(R.string.action_undo),
+                        sub = stringResource(R.string.sub_undo),
+                        value = if (!canUndo) stringResource(R.string.label_nothing_to_undo) else null,
+                        enabled = canUndo,
+                        onClick = onUndo,
+                    )
+                }
+                item { LocalRepoSectionHead(stringResource(R.string.label_branch_section)) }
+                item {
+                    LocalRepoRow(
+                        icon = BranchbaseIcons.Filled.AccountTree,
+                        role = TintRole.NEUTRAL_SUBTLE,
+                        title = stringResource(R.string.label_local_branches),
+                        sub = branch.ifBlank { "—" },
+                        subMono = true,
+                        chevron = true,
+                        onClick = onBranches,
+                    )
+                }
+                item {
+                    LocalRepoRow(
+                        icon = BranchbaseIcons.Filled.Link,
+                        role = TintRole.NEUTRAL_SUBTLE,
+                        title = stringResource(R.string.nav_upstream),
+                        sub = if (upstream.isBlank()) {
+                            stringResource(R.string.state_no_upstream_short)
+                        } else {
+                            stringResource(R.string.label_upstream_tracking, branch, upstream)
+                        },
+                        subMono = upstream.isNotBlank(),
+                        chevron = true,
+                        onClick = onUpstream,
+                    )
+                }
+                item {
+                    RecommendationTip(
+                        title = stringResource(R.string.label_team_dev_recommend),
+                        body = stringResource(R.string.note_team_dev_recommend),
+                        steps = listOf(
+                            stringResource(R.string.step_create_branch),
+                            stringResource(R.string.step_push),
+                            stringResource(R.string.step_merge_main),
+                        ),
+                        linkLabel = stringResource(R.string.action_see_branch_card),
+                        onLink = onSeeBranchCard,
+                        dense = false,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
+                    )
+                }
+                item { LocalRepoSectionHead(stringResource(R.string.label_danger_zone)) }
+                item {
+                    LocalRepoRow(
+                        icon = BranchbaseIcons.Filled.Delete,
+                        role = TintRole.DANGER,
+                        title = stringResource(R.string.action_delete_local_copy),
+                        sub = stringResource(R.string.sub_delete),
+                        danger = true,
+                        onClick = onDelete,
+                    )
+                }
+                item { Spacer(Modifier.height(24.dp)) }
             }
         }
     }
 }
 
+/** 状态卡：头像 + 状态标签 + 分支胶囊 → 上游。 */
 @Composable
-private fun Tag(text: String, color: Color, onClick: (() -> Unit)? = null) {
-    val shape = RoundedCornerShape(5.dp)
+private fun LocalRepoStatusCard(
+    owner: String,
+    fullName: String,
+    host: String,
+    token: String,
+    branch: String,
+    upstream: String,
+    status: GitStatus?,
+    avatarVersion: Int,
+) {
+    val behind = status?.behind ?: 0
+    val ahead = status?.ahead ?: 0
+    val dirty = status?.dirty?.size ?: 0
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
+            .cardSurface()
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RepoAvatar(owner = owner, fullName = fullName, host = host, token = token, size = 40.dp, version = avatarVersion)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (status != null) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (behind == 0 && ahead == 0 && dirty == 0) {
+                        LocalRepoTag(stringResource(R.string.status_up_to_date), pending = false)
+                    }
+                    if (behind > 0) LocalRepoTag(stringResource(R.string.status_behind, behind), pending = true)
+                    if (ahead > 0) LocalRepoTag(stringResource(R.string.status_unpushed, ahead), pending = true)
+                    if (dirty > 0) LocalRepoTag(stringResource(R.string.label_worktree_dirty, dirty), pending = true)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BranchPill(branch)
+                Spacer(Modifier.width(6.dp))
+                if (upstream.isBlank()) {
+                    Text(
+                        stringResource(R.string.state_no_upstream_short),
+                        fontSize = 10.5.sp,
+                        color = Primer.TextTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Icon(
+                        BranchbaseIcons.AutoMirrored.Filled.ArrowForward,
+                        null,
+                        tint = Primer.TextTertiary,
+                        modifier = Modifier.size(10.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        upstream,
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = Primer.TextTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 状态标签：待办 = 警示色 12% 底 + 警示文字色；干净 = 成功色。数字加粗。 */
+@Composable
+private fun LocalRepoTag(text: String, pending: Boolean) {
+    val fill = if (pending) Primer.Orange500 else Primer.Green500
+    val ink = if (pending) Primer.WarningTextStrong else Primer.SuccessText
     Text(
-        text,
-        fontSize = 9.sp,
-        fontWeight = FontWeight.Bold,
-        color = color,
+        boldFirstNumber(text),
+        fontSize = 11.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.Medium,
+        color = ink,
+        maxLines = 1,
         modifier = Modifier
-            .clip(shape)
-            .background(color.copy(alpha = 0.12f))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 5.dp, vertical = 2.dp),
+            .clip(RoundedCornerShape(6.dp))
+            .background(fill.copy(alpha = 0.12f))
+            .padding(horizontal = 8.dp),
     )
 }
 
+/** 把文本里第一段数字加粗（各语言里数字的位置不同，按数字本身找，不按语序）。 */
+private fun boldFirstNumber(text: String): AnnotatedString = buildAnnotatedString {
+    val m = Regex("\\p{Nd}+").find(text)
+    if (m == null) {
+        append(text)
+    } else {
+        append(text.substring(0, m.range.first))
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(m.value) }
+        append(text.substring(m.range.last + 1))
+    }
+}
+
+/** 区块头：不占卡、不染色（照 `BranchSectionHead`）。 */
 @Composable
-private fun SheetLinkRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun LocalRepoSectionHead(title: String) {
+    Text(
+        title,
+        fontSize = 11.5.sp,
+        fontWeight = FontWeight.Bold,
+        color = Primer.TextPrimary,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 5.dp),
+    )
+}
+
+/**
+ * 一条操作 / 入口行：**44dp 起的浮层行卡**。
+ *
+ * @param value 右列的实时数字 / 说明；null = 不画
+ * @param pending 右列有待办（警示色）
+ * @param enabled false = 不响应（图标牌与标题变淡；右列那句解释保持可读）
+ */
+@Composable
+private fun LocalRepoRow(
+    icon: ImageVector,
+    role: TintRole,
     title: String,
     sub: String,
-    action: String,
     onClick: () -> Unit,
+    value: String? = null,
+    pending: Boolean = false,
+    chevron: Boolean = false,
+    danger: Boolean = false,
+    enabled: Boolean = true,
+    subMono: Boolean = false,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .border(1.dp, Primer.Border.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val dim = if (enabled) 1f else 0.45f
+    FloatingCardButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).heightIn(min = 44.dp),
+        contentPadding = PaddingValues(start = 9.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
     ) {
-        TintChip(icon, TintRole.NEUTRAL_SUBTLE, size = 26.dp, corner = 7.dp, iconSize = 14.dp)
-        Spacer(Modifier.width(9.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextPrimary)
-            Text(sub, fontSize = 9.sp, color = Primer.TextTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TintChip(icon, role, modifier = Modifier.alpha(dim), size = 26.dp, corner = 7.dp, iconSize = 14.dp)
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (danger) Primer.DangerText else Primer.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.alpha(dim),
+                )
+                Text(
+                    sub,
+                    fontSize = 10.5.sp,
+                    fontFamily = if (subMono) FontFamily.Monospace else FontFamily.Default,
+                    color = Primer.TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (value != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    value,
+                    fontSize = 10.5.sp,
+                    fontWeight = if (pending) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (pending) Primer.WarningTextStrong else Primer.TextTertiary,
+                    maxLines = 1,
+                )
+            }
+            if (chevron) {
+                Spacer(Modifier.width(4.dp))
+                Icon(BranchbaseIcons.Filled.ChevronRight, null, tint = Primer.TextTertiary, modifier = Modifier.size(14.dp))
+            }
         }
-        Text(action, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Primer.Blue500)
     }
 }
 
@@ -1205,6 +1386,23 @@ private fun PickerSearchCard(
             modifier = Modifier.size(18.dp).iconTap { keyboard?.hide() },
         )
     }
+}
+
+/** 一枚小标签：文字色 + 同色 12% 底（选择仓库的行用）。 */
+@Composable
+private fun Tag(text: String, color: Color, onClick: (() -> Unit)? = null) {
+    val shape = RoundedCornerShape(5.dp)
+    Text(
+        text,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Bold,
+        color = color,
+        modifier = Modifier
+            .clip(shape)
+            .background(color.copy(alpha = 0.12f))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 5.dp, vertical = 2.dp),
+    )
 }
 
 @Composable

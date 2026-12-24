@@ -2141,8 +2141,11 @@
     <string name="step_merge_main">③ main にマージ</string>
     <string name="action_see_branch_card">「ブランチ」カードを見る →</string>
     <string name="git_workbench_title">Git ワークベンチ</string>
-    <string name="action_open_workbench">Git ワークベンチを開く</string>
-    <string name="label_upstream_value">%1$s → %2$s · 設定済み</string>
+    <string name="label_nothing_to_push">プッシュするコミットなし</string>
+    <string name="label_upstream_tracking">%1$s → %2$s</string>
+    <string name="label_already_up_to_date">最新</string>
+    <string name="label_no_changes">変更なし</string>
+    <string name="label_nothing_to_undo">取り消せるコミットなし</string>
     <string name="action_manage">管理</string>
     <string name="action_modify">変更</string>
     <string name="note_delete_entry">削除は引き続き再確認を行います。未プッシュのコミットを一覧し、「先にプッシュする」出口を用意します。ダイアログは入口のみです。</string>
@@ -2219,7 +2222,6 @@
     <string name="sub_delete">未プッシュのときは確認を強化</string>
     <string name="action_start_clone">リポジトリをクローン</string>
     <string name="label_avatar_not_cached">アバターは初回取得後にキャッシュされます</string>
-    <string name="label_avatar_cached_badge">アバターはキャッシュ済み</string>
     <string name="label_owner_repos">自分が所有するリポジトリ</string>
     <string name="label_collab_repos_v2">コラボレーターとしてのリポジトリ</string>
     <string name="label_team_repos">チーム経由のリポジトリ</string>

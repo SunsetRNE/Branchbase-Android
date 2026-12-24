@@ -2195,8 +2195,11 @@
     <string name="step_merge_main">③ Fusionar en main</string>
     <string name="action_see_branch_card">Ver la tarjeta «Ramas» →</string>
     <string name="git_workbench_title">Banco de trabajo de Git</string>
-    <string name="action_open_workbench">Abrir el banco de trabajo de Git</string>
-    <string name="label_upstream_value">%1$s → %2$s · definido</string>
+    <string name="label_nothing_to_push">Nada que subir</string>
+    <string name="label_upstream_tracking">%1$s → %2$s</string>
+    <string name="label_already_up_to_date">Al día</string>
+    <string name="label_no_changes">Sin cambios</string>
+    <string name="label_nothing_to_undo">No hay confirmaciones que deshacer</string>
     <string name="action_manage">Gestionar</string>
     <string name="action_modify">Modificar</string>
     <string name="note_delete_entry">Eliminar sigue pidiendo confirmación: se muestran las confirmaciones sin subir y se ofrece la opción de «subir primero»; el diálogo es solo un acceso.</string>
@@ -2273,7 +2276,6 @@
     <string name="sub_delete">Pide más confirmación si hay confirmaciones sin subir</string>
     <string name="action_start_clone">Clonar uno</string>
     <string name="label_avatar_not_cached">El avatar se guardará en caché tras la primera descarga</string>
-    <string name="label_avatar_cached_badge">Avatar en caché</string>
     <string name="label_owner_repos">De tu cuenta</string>
     <string name="label_collab_repos_v2">Como colaborador</string>
     <string name="label_team_repos">A través de un equipo</string>

@@ -1434,8 +1434,11 @@ Git 基础解释	Git basics	action_git_basics
 ② 推送	② Push	step_push
 ③ 合并进 main	③ Merge into main	step_merge_main
 看「分支」这张卡 →	See the Branch card →	action_see_branch_card
-进入 Git 工作台	Open Git workbench	action_open_workbench
-%1$s → %2$s · 已设置	%1$s → %2$s · set	label_upstream_value
+%1$s → %2$s	%1$s → %2$s	label_upstream_tracking
+无可推送	Nothing to push	label_nothing_to_push
+已是最新	Up to date	label_already_up_to_date
+无改动	No changes	label_no_changes
+没有可撤销的提交	Nothing to undo	label_nothing_to_undo
 管理	Manage	action_manage
 修改	Change	action_modify
 删除仍走二次确认：会列出未推送提交，并给「先推送」的出口；弹窗只做入口。	Deleting still asks for confirmation with unpushed commits and a “push first” exit.	note_delete_entry
@@ -1505,7 +1508,6 @@ GIT 入门 · 8 张卡	GIT BASICS · 8 CARDS	git_basics_eyebrow
 未推送时升级确认	Confirms harder with unpushed commits	sub_delete
 去拉一个仓库	Clone one	action_start_clone
 头像将在首次拉取后缓存	Avatar caches after the first fetch	label_avatar_not_cached
-头像已缓存	Avatar cached	label_avatar_cached_badge
 账号持有仓库	Owned by you	label_owner_repos
 协助者身份仓库	As a collaborator	label_collab_repos_v2
 团队身份仓库	Through a team	label_team_repos

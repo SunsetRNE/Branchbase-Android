@@ -2195,8 +2195,11 @@
     <string name="step_merge_main">③ Fusionner dans main</string>
     <string name="action_see_branch_card">Voir la carte « Branche » →</string>
     <string name="git_workbench_title">Atelier Git</string>
-    <string name="action_open_workbench">Ouvrir l\'atelier Git</string>
-    <string name="label_upstream_value">%1$s → %2$s · défini</string>
+    <string name="label_nothing_to_push">Rien à pousser</string>
+    <string name="label_upstream_tracking">%1$s → %2$s</string>
+    <string name="label_already_up_to_date">À jour</string>
+    <string name="label_no_changes">Aucune modification</string>
+    <string name="label_nothing_to_undo">Aucun commit à annuler</string>
     <string name="action_manage">Gérer</string>
     <string name="action_modify">Modifier</string>
     <string name="note_delete_entry">La suppression demande toujours une confirmation : les commits non poussés sont listés et une sortie « pousser d\'abord » est proposée ; la boîte de dialogue ne sert que d\'entrée.</string>
@@ -2273,7 +2276,6 @@
     <string name="sub_delete">Confirmation renforcée s\'il y a des commits non poussés</string>
     <string name="action_start_clone">En cloner un</string>
     <string name="label_avatar_not_cached">L\'avatar sera mis en cache après la première récupération</string>
-    <string name="label_avatar_cached_badge">Avatar en cache</string>
     <string name="label_owner_repos">Dont vous êtes propriétaire</string>
     <string name="label_collab_repos_v2">En tant que collaborateur</string>
     <string name="label_team_repos">Via une équipe</string>

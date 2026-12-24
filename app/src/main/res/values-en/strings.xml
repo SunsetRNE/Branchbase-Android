@@ -2297,8 +2297,11 @@
     <string name="step_merge_main">③ Merge into main</string>
     <string name="action_see_branch_card">See the Branch card →</string>
     <string name="git_workbench_title">Git workbench</string>
-    <string name="action_open_workbench">Open Git workbench</string>
-    <string name="label_upstream_value">%1$s → %2$s · set</string>
+    <string name="label_nothing_to_push">Nothing to push</string>
+    <string name="label_upstream_tracking">%1$s → %2$s</string>
+    <string name="label_already_up_to_date">Up to date</string>
+    <string name="label_no_changes">No changes</string>
+    <string name="label_nothing_to_undo">Nothing to undo</string>
     <string name="action_manage">Manage</string>
     <string name="action_modify">Change</string>
     <string name="note_delete_entry">Deleting still asks for confirmation with unpushed commits and a “push first” exit.</string>
@@ -2375,7 +2378,6 @@
     <string name="sub_delete">Confirms harder with unpushed commits</string>
     <string name="action_start_clone">Clone one</string>
     <string name="label_avatar_not_cached">Avatar caches after the first fetch</string>
-    <string name="label_avatar_cached_badge">Avatar cached</string>
     <string name="label_owner_repos">Owned by you</string>
     <string name="label_collab_repos_v2">As a collaborator</string>
     <string name="label_team_repos">Through a team</string>

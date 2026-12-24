@@ -2141,8 +2141,11 @@
     <string name="step_merge_main">③ Gabungkan ke main</string>
     <string name="action_see_branch_card">Lihat kartu “Cabang” →</string>
     <string name="git_workbench_title">Meja kerja Git</string>
-    <string name="action_open_workbench">Buka meja kerja Git</string>
-    <string name="label_upstream_value">%1$s → %2$s · sudah diatur</string>
+    <string name="label_nothing_to_push">Tidak ada yang perlu di-push</string>
+    <string name="label_upstream_tracking">%1$s → %2$s</string>
+    <string name="label_already_up_to_date">Terbaru</string>
+    <string name="label_no_changes">Tidak ada perubahan</string>
+    <string name="label_nothing_to_undo">Tidak ada commit untuk dibatalkan</string>
     <string name="action_manage">Kelola</string>
     <string name="action_modify">Ubah</string>
     <string name="note_delete_entry">Penghapusan tetap meminta konfirmasi: menampilkan commit yang belum di-push dan opsi “Push dulu”; dialog hanya menjadi pintu masuk.</string>
@@ -2219,7 +2222,6 @@
     <string name="sub_delete">Konfirmasi lebih ketat jika ada commit belum di-push</string>
     <string name="action_start_clone">Tarik satu repositori</string>
     <string name="label_avatar_not_cached">Avatar di-cache setelah pengambilan pertama</string>
-    <string name="label_avatar_cached_badge">Avatar di-cache</string>
     <string name="label_owner_repos">Dimiliki akun Anda</string>
     <string name="label_collab_repos_v2">Sebagai kolaborator</string>
     <string name="label_team_repos">Melalui tim</string>
