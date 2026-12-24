@@ -125,15 +125,21 @@ class FileViewerDirectEditTest {
     }
 
     @Test
-    fun `工具顶栏在最上面，视图切换进「更多」列表`() {
+    fun `工具顶栏与动作那排平齐，视图切换进「更多」列表`() {
         val text = code(viewerPath)
         assertFalse("视图轨道已拆", text.contains("FileViewModeTrack("))
         assertTrue(
-            "工具顶栏排在动作那排之前（单独一排、在最上面）",
-            Regex("""FileViewerToolBar\(onMore = \{ showModeSheet = true \}\)[\s\S]{0,1600}?BranchbaseIcons\.AutoMirrored\.Filled\.Undo""")
+            "动作那排在工具顶栏的尾槽里（同一行），不是另起一行",
+            Regex("""FileViewerToolBar\(onMore = \{ showModeSheet = true \}\) \{[\s\S]{0,1600}?BranchbaseIcons\.AutoMirrored\.Filled\.Undo""")
                 .containsMatchIn(text),
         )
+        assertFalse(
+            "工具顶栏与动作之间不许再起一行 Row（741 是两行，742 起平齐）",
+            Regex("""FileViewerToolBar\([\s\S]{0,120}?\n\s*Row\(""").containsMatchIn(text),
+        )
         assertTrue("「更多」点开是视图列表", text.contains("FileViewerModeSheet("))
+        val modes = code("src/main/java/com/branchbase/ui/repository/FileViewerViewModes.kt")
+        assertTrue("工具顶栏留了右侧尾槽", modes.contains("trailing: @Composable RowScope.() -> Unit = {}"))
     }
 
     @Test

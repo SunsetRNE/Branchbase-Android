@@ -2,7 +2,6 @@ package com.branchbase.ui.repository
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -896,17 +895,11 @@ fun FileViewerScreen(
     ) {
         Column(Modifier.fillMaxSize()) {
 
-            // 工具顶栏（741）：单独一排、在最上面；「更多」点开是三段视图的列表。
+            // 工具顶栏（741）：页面最上面那一排；「更多」点开是三段视图的列表。
+            // 742：与动作那排**平齐**（用户看过 741 的真机截图后改的裁决：「更适合平齐」）——
+            // 左「更多」，右 目录 / 撤销 / 重做 / 工具弹窗 / 保存，同一行。
             // 不按「正文就绪」开关 —— 加载完才出现的话，下面那排动作会被顶下去一截。
-            FileViewerToolBar(onMore = { showModeSheet = true })
-
-            // 顶栏那排（740 起只剩右侧动作：返回卡片与文件名卡片已拆 —— 返回走预测性返回手势，
-            // 文件名在副栏）：目录（Markdown 预览）/ 撤销 / 重做 / 工具弹窗 / 保存。
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            FileViewerToolBar(onMore = { showModeSheet = true }) {
                 // 预览的目录入口（608）：至少两个小标题才给 —— 只有标题、没有目录的短文不值得多一个按钮
                 if (viewMode == FileViewMode.MARKDOWN && outline.size >= 2) {
                     Icon(

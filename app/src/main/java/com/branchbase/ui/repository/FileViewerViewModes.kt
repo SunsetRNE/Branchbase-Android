@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -68,15 +69,20 @@ private fun isMarkdownPath(path: String): Boolean {
 }
 
 /**
- * 工具顶栏（versionCode 741）：单独一排、在最上面；撤销 / 重做 / 铅笔 / 保存那排在它下面。
+ * 工具顶栏（versionCode 741）：页面最上面那一排 —— 左边是「更多」入口，右边是与它**平齐**的动作。
  *
- * 目前只有「更多」一枚入口，点开是三段视图的列表（[FileViewerModeSheet]）。入口沿用顶栏小卡那一套卡面
+ * 742：用户看过 741 的真机截图后改的裁决「更适合平齐」—— 741 是工具顶栏单独一排、动作在它下面，
+ * 现在同一行（[trailing]）。
+ *
+ * 「更多」点开是三段视图的列表（[FileViewerModeSheet]）。入口沿用顶栏小卡那一套卡面
  * （32dp 行高 / 9dp 圆角 / Subtle 阴影），与全 App 的顶栏入口同一种读法。
  */
 @Composable
 fun FileViewerToolBar(
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 右侧与「更多」同一行的动作：目录 / 撤销 / 重做 / 工具弹窗 / 保存。 */
+    trailing: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
         modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -100,6 +106,8 @@ fun FileViewerToolBar(
                 Text(stringResource(R.string.repo_page_more), fontSize = 14.sp, color = Primer.TextPrimary)
             }
         }
+        Spacer(Modifier.weight(1f))
+        trailing()
     }
 }
 

@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -368,6 +368,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - `RepositoryFileViewer.kt`：工具顶栏排在最上面、不按「正文就绪」开关（加载完才出现的话下面那排动作会被顶下去一截）；
      轨道那一排删除；点列表里的一行切过去并收起。
    - 钉子：`FileViewerViewModesTest` / `FileEditorWiringTest` 改判据，`FileViewerDirectEditTest` +1。
+
+⑲ **文件页：工具顶栏与动作那排平齐**（2026-12-24，versionCode 742，用户看过 741 的真机截图后改的裁决「更适合平齐」）：
+   `versionCode` 741 → 742。
+   为什么：741 按当时的裁决把工具顶栏单独放一排（动作那排在它下面）。用户装上 741 后截图，说选的时候「没预览，看不出来」，
+   看过实际效果后觉得「更适合平齐」—— 两排合成一排：左「更多」，右 目录 / 撤销 / 重做 / 铅笔 / 保存。
+   改了什么：
+   - `FileViewerToolBar` 多一个右侧尾槽 `trailing`（「更多」小卡与动作同一行、垂直居中）。
+   - 壳里动作那排从独立的 `Row` 搬进工具顶栏的尾槽；其余不变。
+   - 钉子：`FileViewerDirectEditTest` 的工具顶栏那条改成「平齐」判据。
 
 ### 2.3.4
 
@@ -5590,7 +5599,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：741 → 424）
+## 三、`versionCode` 流水（当前：742 → 424）
+
+- **742**：**文件页工具顶栏与动作那排平齐** —— 741 是工具顶栏单独一排、动作在它下面；用户看过 741 的真机截图后改的裁决「更适合平齐」，`FileViewerToolBar` 多一个右侧尾槽，壳里动作那排搬进尾槽（同一行、垂直居中）。钉子：`FileViewerDirectEditTest` 的工具顶栏那条改成「平齐」判据。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑲。
 
 - **741**：**文件页工具顶栏与「更多」列表** —— 视图轨道卡 `FileViewModeTrack` 删除；新增 `FileViewerToolBar`（单独一排、在最上面，只有「更多」一枚入口，沿用顶栏小卡卡面）与 `FileViewerModeSheet`（底部弹出的列表：每段一行，当前那段行尾是勾）；壳里工具顶栏排在动作那排之前，不按「正文就绪」开关。钉子：`FileViewerViewModesTest` / `FileEditorWiringTest` 改判据，`FileViewerDirectEditTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑱。
 
