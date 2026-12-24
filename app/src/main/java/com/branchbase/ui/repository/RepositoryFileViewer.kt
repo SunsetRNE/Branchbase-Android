@@ -11,6 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -32,6 +33,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.toArgb
@@ -1008,6 +1011,16 @@ fun FileViewerScreen(
             }
 
             if (editing) {
+                // 副栏（731）：左文件名，右「行」「列」与编码；每个事实一个单元，不拼成一句
+                FileEditorStatusBar(
+                    fileName = path.substringAfterLast('/'),
+                    line = editorController.cursorLine,
+                    column = editorController.cursorColumn,
+                    surface = editorSurface,
+                )
+            }
+
+            if (editing) {
                 // 编辑模式
                 // 正文区用 :editor 模块的代码编辑器（无边框；代码排版等宽 + 行号，纯文本排版比例字体 + 换行），
                 // 底色与同一段的只读正文同一块面 —— 切换「查看 ↔ 编辑」时不会闪出一块异色区域。
@@ -1792,6 +1805,44 @@ internal fun putContentSha(json: String?): String? {
         JSONObject(json).optJSONObject("content")?.optNonNullString("sha")
     }.getOrNull()?.takeIf { it.isNotBlank() }
 }
+
+/**
+ * 编辑态副栏（versionCode 731）：左侧文件名，右侧光标的「行」「列」与编码。
+ *
+ * 行列都从 1 起，数值来自编辑器句柄（光标每动一下就更新）。编码这一批固定显示 UTF-8：
+ * 正文从接口来时已经是字符串，选编码重读与转码保存是 M2 的事。
+ * 底色与下面的编辑器同一块面，不加分隔线。
+ */
+@Composable
+private fun FileEditorStatusBar(
+    fileName: String,
+    line: Int,
+    column: Int,
+    surface: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.fillMaxWidth().background(surface).padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            fileName,
+            fontSize = 12.sp,
+            color = Primer.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(stringResource(R.string.editor_status_line, line), fontSize = 12.sp, color = Primer.TextSecondary)
+        Spacer(Modifier.width(12.dp))
+        Text(stringResource(R.string.editor_status_column, column), fontSize = 12.sp, color = Primer.TextSecondary)
+        Spacer(Modifier.width(12.dp))
+        Text(EDITOR_ENCODING_LABEL, fontSize = 12.sp, color = Primer.TextSecondary)
+    }
+}
+
+/** 副栏里的编码：这一批固定 UTF-8（见 [FileEditorStatusBar]）。 */
+private const val EDITOR_ENCODING_LABEL = "UTF-8"
 
 /**
  * 只读代码视图交给编辑器的正文上限（字符数）。

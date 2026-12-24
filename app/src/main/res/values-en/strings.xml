@@ -426,6 +426,8 @@
     <string name="action_share">Share</string>
     <string name="action_undo">Undo</string>
     <string name="action_redo">Redo</string>
+    <string name="editor_status_line">Ln %1$d</string>
+    <string name="editor_status_column">Col %1$d</string>
     <string name="label_system_notifications">System notifications</string>
     <string name="nav_account">Account</string>
     <string name="label_current">Current</string>

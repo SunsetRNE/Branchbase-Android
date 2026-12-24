@@ -96,6 +96,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private var flushScheduled = false
     private var lastEditAt = 0L
 
+    /** 上一次报给句柄的光标偏移与当时的文本长度（都没变就不重算行列）。 */
+    private var publishedOffset = -1
+    private var publishedLength = -1
+
     /** 一次文本变化事件里量出来的五样东西（`beforeTextChanged` / `onTextChanged` / `afterTextChanged` 各填一部分）。 */
     private data class RawChange(
         val start: Int,
@@ -121,6 +125,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
         override fun afterTextChanged(s: Editable?) {
             updateGutterWidth()
+            publishCursor()
             // 撤销 / 重做也是文本变化：调用方的草稿必须跟着变，所以上报在「记不记栈」的判据之前
             if (!suppressUserChange) onUserTextChanged?.invoke(s?.toString().orEmpty())
             if (suppressUserChange || applyingHistory || s == null) return
@@ -158,7 +163,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         editText.addTextChangedListener(textWatcher)
         editText.onContentInvalidated = { invalidate() }
         // 光标挪走也会结束输入法合成（没有文本变化事件）：那时要把攒着的那一串归并掉
-        editText.onCaretMoved = { scheduleFlush(); ensureCaretVisible() }
+        editText.onCaretMoved = { scheduleFlush(); ensureCaretVisible(); publishCursor() }
     }
 
     // ───────────────────── 对外：配色 / 排版 / 只读 / 文本 ─────────────────────
@@ -286,6 +291,22 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     /** 把编辑栈的「有没有可撤销 / 可重做」告诉句柄（顶栏那两枚图标据此置灰）。 */
     internal fun publishHistoryState() {
         controller?.publish(history.canUndo, history.canRedo)
+    }
+
+    /**
+     * 把光标的行列（都从 1 起）告诉句柄，副栏据此显示。
+     *
+     * 偏移没变、文本长度也没变时不算：光标每动一下都从头数一遍换行符，大文件里没必要。
+     */
+    internal fun publishCursor() {
+        val controller = controller ?: return
+        val text = editText.text ?: return
+        val offset = editText.selectionEnd.coerceIn(0, text.length)
+        if (offset == publishedOffset && text.length == publishedLength) return
+        publishedOffset = offset
+        publishedLength = text.length
+        val (line, column) = EditorLines.lineAndColumnAt(text, offset)
+        controller.publishCursor(line, column)
     }
 
     private fun applyHistory(edit: EditorHistory.Edit, undo: Boolean) {

@@ -42,6 +42,23 @@ internal object EditorLines {
     }
 
     /**
+     * 偏移 [offset] 所在的逻辑行与列，**都从 1 起**（列按字符数算，不按显示宽度）。
+     * 偏移在行首时列是 1；越界按文本末尾算。
+     */
+    fun lineAndColumnAt(text: CharSequence, offset: Int): Pair<Int, Int> {
+        val end = offset.coerceIn(0, text.length)
+        var line = 1
+        var lineStart = 0
+        for (i in 0 until end) {
+            if (text[i] == '\n') {
+                line++
+                lineStart = i + 1
+            }
+        }
+        return line to (end - lineStart + 1)
+    }
+
+    /**
      * 第 [line] 个逻辑行的起始偏移（0 起）；越界时夹到最后一个逻辑行的起点。
      *
      * 负数按 0 处理。全文没有换行符时永远返回 0。

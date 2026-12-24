@@ -166,6 +166,8 @@ reset --hard origin/$branch 后重试 pull。本地 ${status?.ahead ?: 0} 个未
 搜索日志	Search logs	action_search_logs
 撤销	Undo	action_undo
 重做	Redo	action_redo
+行 %1$d	Ln %1$d	editor_status_line
+列 %1$d	Col %1$d	editor_status_column
 撤销并丢弃改动	Undo and discard changes	action_undo_discard
 撤销并丢弃改动（reset --hard）	Undo and discard changes (reset --hard)	action_undo_discard_hard
 撤销提交	Undo commit	action_undo_commit

@@ -404,6 +404,8 @@
     <string name="action_share">مشاركة</string>
     <string name="action_undo">تراجع</string>
     <string name="action_redo">إعادة</string>
+    <string name="editor_status_line">سطر %1$d</string>
+    <string name="editor_status_column">عمود %1$d</string>
     <string name="label_system_notifications">إشعارات النظام</string>
     <string name="nav_account">الحساب</string>
     <string name="label_current">الحالي</string>

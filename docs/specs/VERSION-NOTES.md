@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -229,6 +229,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - `BranchbaseEditorView.onDraw` 在行号与正文**下面**铺当前行：从行号栏左缘到编辑器右缘（整行宽，行号栏也在里面）；
      自动换行时铺满整个逻辑行（从光标所在那一排往上、往下找到同一逻辑行的头尾）；只读态与有选区时不画。
    - 钉子：新增 `EditorCurrentLineTest`（4 条）；`EditorPaletteTest` 加一条「当前行高亮是浅黄」。
+
+⑧ **文本编辑器：行列与编码副栏**（2026-12-24，versionCode 731，用户裁决 2A）：
+   `versionCode` 730 → 731。
+   为什么：清单 §3.2 第 3 项 —— 副栏左侧文件名，右侧「行:列」+ 编码，行列都从 1 起。
+   改了什么：
+   - `EditorLines` 加 `lineAndColumnAt`（行列都从 1 起，列按字符数）；`EditorController` 露 `cursorLine` / `cursorColumn`，
+     编辑器在光标移动与文本变化时更新（偏移与文本长度都没变就不重算）。
+   - 文件页在视图轨道下面、编辑器上面加副栏 `FileEditorStatusBar`：左文件名（过长省略），右「行」「列」与编码各一个单元；
+     底色与编辑器同一块面、不加分隔线。
+   - 编码这一批固定显示 UTF-8：正文从接口来时已经是字符串，选编码重读与转码保存是 M2。新增文案键 `editor_status_line` / `editor_status_column`（十份 `strings.xml` 与文案表）。
+   - 钉子：`EditorLinesTest` +4、新增 `EditorCursorWiringTest`（2 条）、`FileEditorWiringTest` +1。
 
 ### 2.3.4
 
@@ -5451,7 +5462,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：730 → 424）
+## 三、`versionCode` 流水（当前：731 → 424）
+
+- **731**：**文本编辑器行列与编码副栏** —— `EditorLines.lineAndColumnAt`（行列都从 1 起）+ `EditorController.cursorLine` / `cursorColumn`；文件页视图轨道下面加副栏：左文件名，右「行」「列」与编码（这一批固定 UTF-8）各一个单元。新增文案键 `editor_status_line` / `editor_status_column`。钉子：`EditorCursorWiringTest`、`EditorLinesTest` +4、`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑧。
 
 - **730**：**文本编辑器当前行高亮** —— 光标所在逻辑行铺浅黄（浅色 `#FFF8C5`、深色压暗的半透明黄），从行号栏左缘到编辑器右缘，画在行号与正文下面；自动换行时铺满整个逻辑行，只读与有选区时不画。钉子：`EditorCurrentLineTest`、`EditorPaletteTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑦。
 

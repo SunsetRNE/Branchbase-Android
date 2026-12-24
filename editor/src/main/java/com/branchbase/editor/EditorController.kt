@@ -2,6 +2,7 @@ package com.branchbase.editor
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,6 +29,14 @@ class EditorController internal constructor() {
     var canRedo by mutableStateOf(false)
         private set
 
+    /** 光标所在行（从 1 起）。 */
+    var cursorLine by mutableIntStateOf(1)
+        private set
+
+    /** 光标所在列（从 1 起，按字符数）。 */
+    var cursorColumn by mutableIntStateOf(1)
+        private set
+
     /** 撤销一步；没有可撤销的或编辑器没接上时什么都不做。 */
     fun undo() {
         view?.undo()
@@ -42,6 +51,7 @@ class EditorController internal constructor() {
         this.view = view
         view.controller = this
         view.publishHistoryState()
+        view.publishCursor()
     }
 
     internal fun detach(view: BranchbaseEditorView) {
@@ -54,6 +64,11 @@ class EditorController internal constructor() {
     internal fun publish(canUndo: Boolean, canRedo: Boolean) {
         this.canUndo = canUndo
         this.canRedo = canRedo
+    }
+
+    internal fun publishCursor(line: Int, column: Int) {
+        cursorLine = line
+        cursorColumn = column
     }
 }
 

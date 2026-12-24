@@ -83,4 +83,34 @@ class EditorLinesTest {
     fun `没有换行符时永远在首行`() {
         assertEquals(0, EditorLines.offsetOfLine("one long line", 4))
     }
+
+    // ───────────────────── 光标的行列（副栏用，731） ─────────────────────
+
+    @Test
+    fun `行列都从 1 起`() {
+        assertEquals(1 to 1, EditorLines.lineAndColumnAt("", 0))
+        assertEquals(1 to 1, EditorLines.lineAndColumnAt("abc", 0))
+        assertEquals(1 to 4, EditorLines.lineAndColumnAt("abc", 3))
+    }
+
+    @Test
+    fun `换行后行加一、列回到 1`() {
+        val text = "ab\ncd"
+        assertEquals("换行符之前", 1 to 3, EditorLines.lineAndColumnAt(text, 2))
+        assertEquals("换行符之后", 2 to 1, EditorLines.lineAndColumnAt(text, 3))
+        assertEquals(2 to 3, EditorLines.lineAndColumnAt(text, 5))
+    }
+
+    @Test
+    fun `空行也算一行，末尾空行的列是 1`() {
+        assertEquals(2 to 1, EditorLines.lineAndColumnAt("a\n\nb", 2))
+        assertEquals(3 to 2, EditorLines.lineAndColumnAt("a\n\nb", 4))
+        assertEquals(2 to 1, EditorLines.lineAndColumnAt("a\n", 2))
+    }
+
+    @Test
+    fun `越界的偏移按文本末尾算`() {
+        assertEquals(2 to 3, EditorLines.lineAndColumnAt("ab\ncd", 99))
+        assertEquals(1 to 1, EditorLines.lineAndColumnAt("ab\ncd", -5))
+    }
 }

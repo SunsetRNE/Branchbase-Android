@@ -107,6 +107,23 @@ class FileEditorWiringTest {
     }
 
     @Test
+    fun `编辑态有行列与编码副栏`() {
+        val text = source(viewerPath)
+        listOf(
+            "FileEditorStatusBar(",
+            "line = editorController.cursorLine",
+            "column = editorController.cursorColumn",
+            "R.string.editor_status_line",
+            "R.string.editor_status_column",
+            "EDITOR_ENCODING_LABEL = \"UTF-8\"",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+        assertTrue(
+            "副栏必须排在视图轨道之后（轨道下面、编辑器上面）",
+            Regex("""FileViewModeTrack\([\s\S]{0,300}?FileEditorStatusBar\(""").containsMatchIn(text),
+        )
+    }
+
+    @Test
     fun `只读纯文本编辑器铺到底部，不留白`() {
         val text = source(viewerPath)
         assertTrue(

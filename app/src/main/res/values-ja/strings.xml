@@ -404,6 +404,8 @@
     <string name="action_share">共有</string>
     <string name="action_undo">元に戻す</string>
     <string name="action_redo">やり直し</string>
+    <string name="editor_status_line">行 %1$d</string>
+    <string name="editor_status_column">列 %1$d</string>
     <string name="label_system_notifications">システム通知</string>
     <string name="nav_account">アカウント</string>
     <string name="label_current">現在</string>
