@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -288,6 +288,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 不在文本落地之后再补缩进：框架在 `commitText` 之后按「递进来的那段文字」摆光标，落地后补的缩进会被光标甩在前面。
    - 现有正文里的制表符原样保留，只有敲进来的一个制表符会换成四个空格。
    - 钉子：新增 `EditorIndentTest`、`EditorIndentWiringTest`；`SymbolKeysTest` 的 Tab 用例改成新口径。
+
+⑬ **文本编辑器：修「一点编辑就闪退」**（2026-12-24，versionCode 736）：
+   `versionCode` 735 → 736。
+   现象：735 的包在真机上只要创建编辑器就闪退（点「编辑」，或查看态打开代码 / 纯文本文件）。日志里是
+   `CodeEditText.updateBracketHighlight` 的 `NullPointerException`，栈顶在 `CodeEditText.<init>` → `TextView.<init>` → `setText`。
+   原因：`TextView` 的构造函数里会 `setText("")`，这会触发一次选区变化，`CodeEditText` 覆写的 `onSelectionChanged` / `onTextChanged`
+   那时就被调到了；而 Kotlin 的字段初始化排在父类构造之后，回调里用到的 `bracketSpans` 还是 null。与移除 Sora 无关；
+   JVM 单测不实例化 Android View，所以 728–735 的单测没拦住。
+   改了什么：`bracketSpans` 改成可空，`updateBracketHighlight` 开头早退（父类构造期间没有可摘的 span）。
+   钉子：新增 `EditorConstructorSafetyTest`（源码级：父类构造期间会触发的回调不能用到还没初始化的字段）。
 
 ### 2.3.4
 

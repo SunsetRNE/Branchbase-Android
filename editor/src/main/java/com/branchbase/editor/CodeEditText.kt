@@ -48,7 +48,14 @@ internal class CodeEditText(context: Context) : EditText(context) {
     /** 括号配对的背景色（ARGB）。 */
     var bracketColor: Int = 0
 
-    private val bracketSpans = ArrayList<BackgroundColorSpan>(2)
+    /**
+     * 挂在正文上的配对背景色（最多两个）。
+     *
+     * 声明成可空是因为**父类构造期间就会用到它**：`TextView` 的构造函数里 `setText("")` 会触发一次
+     * 选区变化，[onSelectionChanged] → [updateBracketHighlight] 那时就被调到了，而 Kotlin 的字段初始化
+     * 排在父类构造之后 —— 不可空的字段那时还是 null，一用就崩（735 真机：一点「编辑」就闪退）。
+     */
+    private var bracketSpans: ArrayList<BackgroundColorSpan>? = null
 
     private val flingScroller = OverScroller(context)
     private var velocityTracker: VelocityTracker? = null
@@ -158,19 +165,22 @@ internal class CodeEditText(context: Context) : EditText(context) {
      *
      * 每次都先把上一对摘掉再挂新的：文本一变，旧 span 的位置会被 `Spannable` 跟着挪，
      * 留着就是「高亮停在错的地方」。选区不是光标（有选区）时不画。
+     *
+     * 父类构造期间（字段还没初始化）也会被调到：那时没有可摘的 span，直接返回。
      */
     private fun updateBracketHighlight() {
+        val spans = bracketSpans ?: return
         val editable = text ?: return
         if (editable !is Spannable) return
-        bracketSpans.forEach { editable.removeSpan(it) }
-        bracketSpans.clear()
+        spans.forEach { editable.removeSpan(it) }
+        spans.clear()
         if (!bracketHighlightEnabled) return
         if (selectionStart != selectionEnd) return
         val pair = BracketMatcher.match(editable, selectionEnd) ?: return
         pair.forEach { position ->
             val span = BackgroundColorSpan(bracketColor)
             editable.setSpan(span, position, position + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            bracketSpans.add(span)
+            spans.add(span)
         }
     }
 
