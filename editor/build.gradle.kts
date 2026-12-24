@@ -7,7 +7,8 @@ plugins {
  * :editor —— 代码编辑器独立模块（原生 Kotlin + EditText 打底）。
  *
  * 设计约束（对齐「不盲加第三方、拆包速切、留痕可删」的要求）：
- * 1. 对外只暴露一个 Compose 组件（见 BranchbaseCodeEditor.kt）；
+ * 1. 对外只有两处入口：代码编辑器 `BranchbaseCodeEditor` 与符号栏 `BranchbaseSymbolBar`，
+ *    两者都经 `EditorController` 句柄打交道（见 BranchbaseCodeEditor.kt / BranchbaseSymbolBar.kt）；
  * 2. 第三方编辑器库已移除（2026-12-24 用户裁决）：本模块**不再依赖 Sora Editor**，
  *    也没有别的第三方运行时依赖。
  */

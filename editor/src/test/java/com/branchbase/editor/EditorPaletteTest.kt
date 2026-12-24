@@ -102,6 +102,37 @@ class EditorPaletteTest {
     }
 
     @Test
+    fun `符号栏底色不透明且与编辑区底色不同`() {
+        listOf(EditorPalette.Light, EditorPalette.Dark).forEach { palette ->
+            assertEquals(alpha, argbAlpha(palette.symbolBar))
+            assertNotEquals("符号栏要像键盘附件那样与编辑区分开", palette.background, palette.symbolBar)
+        }
+    }
+
+    @Test
+    fun `符号栏键面文字与栏底分属明暗两端`() {
+        // 亮色：底亮字暗；深色：底暗字亮 —— 反了就是「黑底黑字 / 白底白字」
+        assertTrue(luminance(EditorPalette.Light.symbolBar) > luminance(EditorPalette.Light.symbolKey))
+        assertTrue(luminance(EditorPalette.Dark.symbolBar) < luminance(EditorPalette.Dark.symbolKey))
+    }
+
+    @Test
+    fun `符号栏按下高亮是半透明的`() {
+        listOf(EditorPalette.Light, EditorPalette.Dark).forEach { palette ->
+            val a = argbAlpha(palette.symbolKeyPressed)
+            assertTrue("颜色 ${palette.symbolKeyPressed} 的透明度应在 1..254 之间，实际 $a", a in 1..254)
+        }
+    }
+
+    @Test
+    fun `符号栏标签与分隔线不透明`() {
+        listOf(EditorPalette.Light, EditorPalette.Dark).forEach { palette ->
+            assertEquals(alpha, argbAlpha(palette.symbolTab))
+            assertEquals(alpha, argbAlpha(palette.symbolDivider))
+        }
+    }
+
+    @Test
     fun `只读预览与编辑态共用同一份配色`() {
         // 模块**不提供**「只读专用色板」：同一主题只有一份实例。
         assertSame(EditorPalette.Light, EditorPalette.forDark(false))

@@ -455,12 +455,27 @@ camo 是签名地址、第三方图床（shields.io 等）一律不带。
 
 ## 4. 代码编辑器（`:editor`）
 
-原生 Kotlin + EditText 打底的独立模块，对外只有 `BranchbaseCodeEditor` 一个组件（换内核只动这个模块）。
+原生 Kotlin + EditText 打底的独立模块（换内核只动这个模块）。
 versionCode 728 起不再依赖 Sora Editor，模块里没有第三方运行时依赖。
+
+对外三样：代码编辑器 `BranchbaseCodeEditor`、符号栏 `BranchbaseSymbolBar`，
+以及页面拿在手里的句柄 `EditorController`（撤销 / 重做、行操作、符号键、光标行列）。
+页面不碰编辑器内部的任何 View。
 
 结构：`BranchbaseEditorView`（`ViewGroup`，自绘背景、行号栏与滚动条滑块）→ `HorizontalScrollView`
 （只管横向滚动）→ `CodeEditText`（文本、选区、输入法、光标）。选区手柄、放大镜、输入法（含合成）、
 剪贴板、滚动都是 EditText 自带的。
+
+### 符号栏（versionCode 734）
+
+`BranchbaseSymbolBar` 是贴着键盘上沿的一栏符号键，两档：收起态一排 7 个键，展开态标签栏 + 三排 18 个键。
+栏本体是 `SymbolBarView`（`ViewGroup`，带 18 个键视图与一个标签视图）；触摸全部由它拦下，交给纯状态机
+`SymbolBarGesture` 判「点按 / 上下拖 / 作废」，命中测试与两档高度走纯计算 `SymbolBarGeometry`。
+栏顶跟手、夹在两档之间；拖动期间按键有按下高亮但不插入字符。
+
+栏高由它自己写进一个 Compose `State`，页面按这个高度给它定高 —— 栏长高时上面的编辑器跟着让位。
+按键经句柄的 `insertSymbol` 插进正文：成对键一次插一对、光标落中间，有选区时把选区包起来。
+
 
 ### 接在哪：文件页的**编辑态**与只读的代码 / 纯文本视图、合并冲突页的手动编辑
 

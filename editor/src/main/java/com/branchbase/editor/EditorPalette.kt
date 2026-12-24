@@ -16,6 +16,7 @@ package com.branchbase.editor
  * - 画布底色不透明，且与正文分属明暗两端；
  * - 行号栏**不单独给底色**：它与画布是同一块背景（[BranchbaseEditorView] 一次画完），不会出现色带；
  * - 当前行高亮是**浅黄**（深色下是压暗的黄）：它压在底色上、正文下面，不能盖住字；
+ * - 符号栏（734）的底色不透明、比编辑区深一档；键面文字与栏底分属明暗两端；按下高亮半透明；
  * - 只读预览与编辑态共用同一份配色：模块**不提供**「只读专用色板」。
  */
 internal data class EditorPalette(
@@ -37,6 +38,16 @@ internal data class EditorPalette(
     val handle: Int,
     /** 纵向滚动条滑块。 */
     val scrollBar: Int,
+    /** 符号栏底色（versionCode 734）：比编辑区略深一档，像键盘上沿的那条附件栏。 */
+    val symbolBar: Int,
+    /** 符号栏键面文字。 */
+    val symbolKey: Int,
+    /** 符号栏按键按下时的底色（半透明，叠在栏底上）。 */
+    val symbolKeyPressed: Int,
+    /** 符号栏标签文字与选中指示条。 */
+    val symbolTab: Int,
+    /** 符号栏标签栏下沿的分隔线。 */
+    val symbolDivider: Int,
 ) {
     companion object {
 
@@ -57,6 +68,11 @@ internal data class EditorPalette(
             cursor = 0xFF0969DA.toInt(),
             handle = 0xFF0969DA.toInt(),
             scrollBar = 0x66808080,
+            symbolBar = 0xFFEFF0F5.toInt(),
+            symbolKey = 0xFF050505.toInt(),
+            symbolKeyPressed = 0x1F000000,
+            symbolTab = 0xFF0969DA.toInt(),
+            symbolDivider = 0xFFE3E4E8.toInt(),
         )
 
         /** 深色：正文与行号纯白、底近黑（Primer `canvas.default`）。 */
@@ -70,6 +86,11 @@ internal data class EditorPalette(
             cursor = 0xFF58A6FF.toInt(),
             handle = 0xFF58A6FF.toInt(),
             scrollBar = 0x668B949E,
+            symbolBar = 0xFF21262D.toInt(),
+            symbolKey = 0xFFE6EDF3.toInt(),
+            symbolKeyPressed = 0x26FFFFFF,
+            symbolTab = 0xFF58A6FF.toInt(),
+            symbolDivider = 0xFF30363D.toInt(),
         )
 
         fun forDark(dark: Boolean): EditorPalette = if (dark) Dark else Light

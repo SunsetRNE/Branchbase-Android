@@ -157,6 +157,30 @@ class FileEditorWiringTest {
     }
 
     @Test
+    fun `编辑态底部有符号栏`() {
+        val text = source(viewerPath)
+        listOf(
+            "BranchbaseSymbolBar(",
+            "controller = editorController",
+            "R.string.label_default",
+            "darkTheme = LocalIsDarkTheme.current",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+        assertTrue(
+            "符号栏必须排在编辑态那个编辑器之后（编辑器下面、贴着键盘上沿）",
+            Regex("""BranchbaseCodeEditor\([\s\S]{0,2600}?BranchbaseSymbolBar\(""").containsMatchIn(text),
+        )
+        assertTrue(
+            "Markdown 预览里没有输入框（编辑器被盖住、只读），符号栏不该出现",
+            Regex("""viewMode != FileViewMode\.MARKDOWN\) \{\s*BranchbaseSymbolBar\(""").containsMatchIn(text),
+        )
+        assertEquals(
+            "符号栏只在编辑态出现一次（查看态与合并冲突页都没有）",
+            1,
+            Regex("BranchbaseSymbolBar\\(").findAll(text).count(),
+        )
+    }
+
+    @Test
     fun `只读纯文本编辑器铺到底部，不留白`() {
         val text = source(viewerPath)
         assertTrue(

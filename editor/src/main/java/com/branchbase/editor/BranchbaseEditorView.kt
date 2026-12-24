@@ -19,6 +19,7 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.HorizontalScrollView
 import androidx.annotation.RequiresApi
 import kotlin.math.max
@@ -323,6 +324,31 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         manager.setPrimaryClip(ClipData.newPlainText(CLIP_LABEL, text))
     }
 
+    /**
+     * 按下符号栏上的一个键（versionCode 734）：把内容插进光标处。
+     *
+     * - 只读态（预览中）什么都不做；
+     * - 输入框没焦点时先拿回焦点并请出键盘 —— 否则插进去之后看不到光标落在哪；
+     * - 正在输入法合成（拼音还没上屏）时先把合成标记摘掉再插，合成的那串字母原样留在正文里；
+     * - 每次按键各记成一条可撤销的编辑，不与前后的输入并在一起。
+     */
+    fun insertSymbol(key: SymbolKey) {
+        if (appliedReadOnly != false) return
+        val editable = editText.text ?: return
+        if (!editText.isFocused) {
+            editText.requestFocus()
+            val manager = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            manager?.showSoftInput(editText, 0)
+        }
+        BaseInputConnection.removeComposingSpans(editable)
+        flushPendingEdits()
+        val result = SymbolKeys.apply(key, editable.toString(), editText.selectionStart, editText.selectionEnd)
+        programmaticEditPending = true
+        editable.replace(result.replaceStart, result.replaceEnd, result.replacement)
+        editText.setSelection(result.selectionStart, result.selectionEnd)
+        flushPendingEdits()
+    }
+
     /** 把编辑栈的「有没有可撤销 / 可重做」告诉句柄（顶栏那两枚图标据此置灰）。 */
     internal fun publishHistoryState() {
         controller?.publish(history.canUndo, history.canRedo)
@@ -392,7 +418,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
                         change.inserted,
                         change.selectionBefore,
                         change.selectionAfter,
-                        typing = EditorHistory.isTyping(change.removed, change.inserted),
+                        // 程序化编辑（行操作、符号键）不算「打字」：后面的输入不能并进它这一条
+                        typing = !programmaticEditPending && EditorHistory.isTyping(change.removed, change.inserted),
                     ),
                     merge = index == 0 && !programmaticEditPending && now - lastEditAt <= MERGE_WINDOW_MS,
                 )

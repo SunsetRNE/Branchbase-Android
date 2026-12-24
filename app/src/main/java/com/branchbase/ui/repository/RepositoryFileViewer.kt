@@ -57,6 +57,7 @@ import com.branchbase.core.encodeRef
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.optNonNullString
 import com.branchbase.editor.BranchbaseCodeEditor
+import com.branchbase.editor.BranchbaseSymbolBar
 import com.branchbase.editor.EditorAppearance
 import com.branchbase.editor.EditorScrollAnchor
 import com.branchbase.editor.LineOp
@@ -1065,6 +1066,16 @@ fun FileViewerScreen(
                         // 预览的是**草稿**（所见即所得的预览）
                         markdownPreview(Modifier.fillMaxSize())
                     }
+                }
+                // 符号栏（734）：贴着键盘上沿的一栏符号键，只在能打字的两种视图里出现；
+                // Markdown 预览里没有输入框（编辑器被盖住、只读），不画。
+                if (viewMode != FileViewMode.MARKDOWN) {
+                    BranchbaseSymbolBar(
+                        controller = editorController,
+                        tabLabel = stringResource(R.string.label_default),
+                        darkTheme = LocalIsDarkTheme.current,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 val keyboard = LocalSoftwareKeyboardController.current
                 LaunchedEffect(viewMode) {

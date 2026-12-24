@@ -52,6 +52,14 @@ class EditorController internal constructor() {
         view?.applyLineOp(op)
     }
 
+    /**
+     * 按下符号栏上的一个键（versionCode 734）：把内容插进光标处；成对键插一对、光标落中间，有选区时把选区包起来。
+     * 编辑器只读（预览中）时什么都不做。
+     */
+    fun insertSymbol(key: SymbolKey) {
+        view?.insertSymbol(key)
+    }
+
     internal fun attach(view: BranchbaseEditorView) {
         this.view = view
         view.controller = this

@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -262,6 +262,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - `EditorController.runLineOp(op)` 驱动；复制 / 剪切写剪贴板；每项改文本的操作各记成一条可撤销的编辑（不与前后的输入并在一起）。
    - 文件页编辑态顶栏加铅笔图标，弹出工具弹窗列这 9 项；「自定义」那一项与菜单项图标是 M3 的事，这一批不出现。新增 10 个文案键（十份 `strings.xml` 与文案表）。
    - 钉子：新增 `LineOpsTest`、`LineOpsWiringTest`；`FileEditorWiringTest` +1。
+
+⑪ **文本编辑器：符号栏两档与拖动**（2026-12-24，versionCode 734）：
+   `versionCode` 733 → 734。
+   为什么：清单 §3.5 的快捷功能栏（底部符号栏）—— 收起态一排 7 键、展开态标签栏 + 三排 18 键，
+   在栏上按住上下拖就在两档之间切换，拖动期间按键不插入字符。标签页、可编辑与总开关是后续批次。
+   改了什么：
+   - `:editor` 新增 `BranchbaseSymbolBar`：栏本体是 `SymbolBarView`（`ViewGroup` + 18 个键视图），
+     触摸全部由它拦下，交给纯状态机 `SymbolBarGesture`（点按 / 上下拖 / 作废）；两档高度、命中测试与吸附走纯计算 `SymbolBarGeometry`。
+     收起 48dp、展开 160dp（最高只占窗口高度的三成）；栏底不动、顶边跟手、夹在两档之间；松手后停在离得近的那一档（正好在正中时保持起拖时的那一档 —— 材料里没有依据，是本项目口径）。
+   - 键位与插入算法是纯函数 `SymbolKeys`：出厂三排 18 键；`()` `[]` `{}` 一次插一对、光标落中间，有选区时把选区包起来；`→` 插入一个缩进单位（四个空格）。
+   - `EditorController.insertSymbol(key)` 驱动；只读态不做事；输入法合成中先摘合成标记再插；每次按键各记一条可撤销的编辑，不与前后的输入并在一起。
+   - 文件页编辑态在编辑器下面画符号栏（Markdown 预览、只读预览与合并冲突页都不画）；标签名复用文案键 `label_default`，没有新增文案键。
+   - 钉子：新增 `SymbolKeysTest`、`SymbolBarGeometryTest`、`SymbolBarGestureTest`、`SymbolBarWiringTest`；`EditorPaletteTest` +4、`FileEditorWiringTest` +1。
 
 ### 2.3.4
 

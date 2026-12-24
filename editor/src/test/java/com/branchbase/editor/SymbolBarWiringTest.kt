@@ -1,0 +1,85 @@
+package com.branchbase.editor
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 符号栏**接线**的钉子（versionCode 734）：键位、几何与手势各有单测直接钉，
+ * 这里钉它们与编辑器、句柄、组件之间那几处「忘了接也照样编译」的环节。
+ */
+class SymbolBarWiringTest {
+
+    private fun source(name: String): String {
+        val file = File("src/main/java/com/branchbase/editor/$name")
+        assertTrue("找不到源文件：${file.absolutePath}（单测工作目录应为 editor 模块根）", file.exists())
+        return file.readText().lines()
+            .filterNot { it.trimStart().startsWith("import") }
+            .joinToString("\n")
+    }
+
+    private fun view() = source("BranchbaseEditorView.kt")
+
+    @Test
+    fun `视图按纯函数的结果改文本`() {
+        val view = view()
+        listOf(
+            "SymbolKeys.apply(key, editable.toString(), editText.selectionStart, editText.selectionEnd)",
+            // 输入法合成中（拼音没上屏）先摘合成标记，否则攒着的那串改动一直归并不进撤销栈
+            "BaseInputConnection.removeComposingSpans(editable)",
+            "programmaticEditPending = true",
+            // 只读态（预览中）什么都不做
+            "if (appliedReadOnly != false) return",
+        ).forEach { assertTrue("BranchbaseEditorView 缺 $it", view.contains(it)) }
+    }
+
+    @Test
+    fun `符号键不与前后的输入并成一条`() {
+        assertTrue(
+            "程序化编辑不算「打字」：后面的输入不能并进它这一条",
+            view().contains(
+                "typing = !programmaticEditPending && EditorHistory.isTyping(change.removed, change.inserted)",
+            ),
+        )
+    }
+
+    @Test
+    fun `句柄把符号键露给页面`() {
+        val controller = source("EditorController.kt")
+        assertTrue(controller.contains("fun insertSymbol(key: SymbolKey)"))
+        assertTrue(controller.contains("view?.insertSymbol(key)"))
+    }
+
+    @Test
+    fun `栏的触摸全部由本层拦下并交给手势状态机`() {
+        val bar = source("SymbolBarView.kt")
+        listOf(
+            "override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = true",
+            "gesture.down(key, event.x, event.rawY, currentHeight)",
+            "gesture.move(event.x, event.rawY)",
+            // 点按才插入字符
+            "is SymbolBarGesture.Release.Tap -> onKey?.invoke(keys[release.keyIndex])",
+            // 拖动只决定栏停在哪一档
+            "is SymbolBarGesture.Release.DragEnd -> animateTo(release.height)",
+            // 按下高亮画在子视图上
+            "keyViews[pressed].isPressed = true",
+        ).forEach { assertTrue("SymbolBarView 缺 $it", bar.contains(it)) }
+    }
+
+    @Test
+    fun `栏不抢输入焦点`() {
+        val bar = source("SymbolBarView.kt")
+        assertTrue(bar.contains("isFocusable = false"))
+        assertTrue(bar.contains("isFocusableInTouchMode = false"))
+    }
+
+    @Test
+    fun `组件经句柄插入并按状态定高`() {
+        val composable = source("BranchbaseSymbolBar.kt")
+        listOf(
+            "controller.insertSymbol(it)",
+            "modifier.height(state.heightDp.dp.coerceAtMost(maxHeight))",
+            "view.release()",
+        ).forEach { assertTrue("BranchbaseSymbolBar 缺 $it", composable.contains(it)) }
+    }
+}
