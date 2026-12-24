@@ -15,8 +15,10 @@ import android.text.Editable
 import android.text.InputType
 import android.text.Layout
 import android.text.Spannable
+import android.text.Spanned
 import android.text.TextPaint
 import android.text.TextWatcher
+import android.text.style.BackgroundColorSpan
 import android.util.SparseArray
 import android.util.TypedValue
 import android.view.Gravity
@@ -30,6 +32,7 @@ import android.widget.HorizontalScrollView
 import androidx.annotation.RequiresApi
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -165,6 +168,31 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private var publishedOffset = -1
     private var publishedLength = -1
 
+    // ── 查找（versionCode 753）──
+
+    /** 正在查找的查询；空串 = 没有查找。 */
+    private var searchQuery: String = ""
+    private var searchOptions = EditorSearchOptions()
+
+    /** 全文命中（`EditorSearch` 的扁平 `[起, 止, …]`）。 */
+    private var searchMatches: IntArray = IntArray(0)
+
+    /** 当前是第几处命中；-1 = 没有。 */
+    private var searchCurrent = -1
+
+    /** 查询按正则解析不了。 */
+    private var searchInvalid = false
+
+    /** 查找的起点：往后找第一处命中从这儿数（见 [setSearch]）。 */
+    private var searchOrigin = 0
+
+    /** 已经挂上命中底色的 span（只给可见行附近挂，不整篇挂）。 */
+    private val searchSpans = ArrayList<BackgroundColorSpan>()
+
+    /** 已挂底色覆盖的偏移范围（`[from, to)`）；-1 = 没挂。 */
+    private var searchSpanFrom = -1
+    private var searchSpanTo = -1
+
     /** 一次文本变化事件里量出来的五样东西（`beforeTextChanged` / `onTextChanged` / `afterTextChanged` 各填一部分）。 */
     private data class RawChange(
         val start: Int,
@@ -193,6 +221,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             updateGutterWidth()
             publishCursor()
             publishLineCount()
+            // 文本变了命中位置跟着变：重找一遍，但**不**动光标与滚动位置（用户可能正在别处打字）
+            if (searchQuery.isNotEmpty()) rerunSearch(searchOrigin, select = false)
             // 撤销 / 重做也是文本变化：调用方的草稿必须跟着变，所以上报在「记不记栈」的判据之前
             if (!suppressUserChange) onUserTextChanged?.invoke(s?.toString().orEmpty())
             if (suppressUserChange || applyingHistory || s == null) return
@@ -228,7 +258,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         }
         addView(horizontalScroller, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         editText.addTextChangedListener(textWatcher)
-        editText.onContentInvalidated = { invalidate() }
+        // 滚动 / 选区 / 文本 / 布局变了都要重画；滚动时还要给新露出来的行补挂命中底色
+        editText.onContentInvalidated = { invalidate(); updateSearchSpans() }
         // 重新布局了（尺寸 / 内边距 / 字体变了）：按排版算出来的两样缓存都作废
         editText.onLayoutChanged = { gutterCacheLayout = null; wrapArrowCache.clear(); invalidate() }
         // 光标挪走也会结束输入法合成（没有文本变化事件）：那时要把攒着的那一串归并掉
@@ -258,6 +289,11 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         currentLinePaint.color = palette.currentLine
         wrapArrowPaint.color = palette.wrapArrow
         wrapArrowPaint.strokeWidth = WRAP_ARROW_STROKE_DP.dp
+        // 命中底色是烤进 span 里的：换了配色要把已挂的那些重挂一遍
+        if (searchQuery.isNotEmpty()) {
+            clearSearchSpans()
+            updateSearchSpans()
+        }
         editText.invalidate()
         invalidate()
     }
@@ -371,6 +407,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         editText.onEnterKey = null
         onUserTextChanged = null
         pendingChanges.clear()
+        searchQuery = ""
+        searchMatches = IntArray(0)
+        searchCurrent = -1
+        searchSpans.clear()
     }
 
     // ───────────────────── 对外：撤销 / 重做 ─────────────────────
@@ -500,6 +540,144 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     internal fun publishLineCount() {
         val text = editText.text ?: return
         controller?.publishLineCount(EditorLines.lineCount(text))
+    }
+
+    // ───────────────────── 对外：查找（versionCode 753） ─────────────────────
+
+    /**
+     * 设一次查找：全文找出命中，把起点往后最近的一处设为当前、选中并滚过去。
+     *
+     * 查询为空 = 没有查找（命中底色摘掉）。开了正则但查询写错了不抛异常：[publishSearch] 报 `searchInvalid`、
+     * 命中数 0，界面据此提示。
+     *
+     * 起点（[searchOrigin]）只在「刚开始查找」时取光标处；已经在查找中又改查询 / 改开关时沿用上一处命中的起点 ——
+     * 否则每敲一个字符起点就跟着选区往后挪，`fo` 找到第一处、敲成 `foo` 就跳到第二处去了。
+     */
+    fun setSearch(query: String, options: EditorSearchOptions) {
+        val wasSearching = searchQuery.isNotEmpty()
+        searchQuery = query
+        searchOptions = options
+        if (!wasSearching) searchOrigin = editText.selectionEnd
+        rerunSearch(searchOrigin, select = true)
+    }
+
+    /** 跳到下一处命中（光标往后最近的一处；到头绕回第一处）。没有命中时什么都不做。 */
+    fun findNext() {
+        if (searchMatches.isEmpty()) return
+        searchCurrent = EditorSearch.indexAtOrAfter(searchMatches, editText.selectionEnd)
+        selectCurrentMatch()
+    }
+
+    /** 跳到上一处命中（光标往前最近的一处；到头绕回最后一处）。没有命中时什么都不做。 */
+    fun findPrevious() {
+        if (searchMatches.isEmpty()) return
+        searchCurrent = EditorSearch.indexAtOrBefore(searchMatches, editText.selectionStart)
+        selectCurrentMatch()
+    }
+
+    /** 关掉查找：摘掉命中底色，句柄上的命中数归零。 */
+    fun clearSearch() {
+        searchQuery = ""
+        searchMatches = IntArray(0)
+        searchCurrent = -1
+        searchInvalid = false
+        clearSearchSpans()
+        publishSearch()
+    }
+
+    /** 把命中数、当前是第几处、正则是否写错告诉句柄（搜索条据此显示）。 */
+    internal fun publishSearch() {
+        controller?.publishSearch(EditorSearch.count(searchMatches), searchCurrent + 1, searchInvalid)
+    }
+
+    /**
+     * 按当前的查询与开关把全文重找一遍。
+     *
+     * [select] 为 true 时把当前命中选中并滚进视口；文本变化引起的那次重找传 false ——
+     * 用户可能正在别处打字，重找只更新高亮与计数，不抢光标。
+     */
+    private fun rerunSearch(anchor: Int, select: Boolean) {
+        val text = editText.text ?: return
+        val pattern = EditorSearch.compile(searchQuery, searchOptions)
+        searchInvalid = searchQuery.isNotEmpty() && pattern == null
+        searchMatches = pattern?.let { EditorSearch.findAll(text, it) } ?: IntArray(0)
+        searchCurrent = EditorSearch.indexAtOrAfter(searchMatches, anchor)
+        clearSearchSpans()
+        if (select) {
+            selectCurrentMatch()
+        } else {
+            updateSearchSpans()
+            publishSearch()
+        }
+    }
+
+    /** 把当前命中选中、滚进视口，并让它的底色换成「当前」那一档。 */
+    private fun selectCurrentMatch() {
+        if (searchCurrent < 0) {
+            updateSearchSpans()
+            publishSearch()
+            return
+        }
+        val text = editText.text ?: return
+        // 还没布局：命中数照报，等布局出来（onLayout → onContentInvalidated）底色自己会挂上
+        val layout = editText.layout ?: run { publishSearch(); return }
+        val start = EditorSearch.start(searchMatches, searchCurrent).coerceIn(0, text.length)
+        val end = EditorSearch.end(searchMatches, searchCurrent).coerceIn(start, text.length)
+        searchOrigin = start
+        editText.stopFling()
+        editText.setSelection(start, end)
+        revealRow(layout.getLineForOffset(start))
+        ensureOffsetVisible(start)
+        clearSearchSpans()
+        updateSearchSpans()
+        publishSearch()
+    }
+
+    /**
+     * 给可见行附近的命中挂上底色 —— **只挂这一段，不整篇挂**（一个文件里搜 `e` 能有十万处）。
+     *
+     * 可见范围还在已挂的范围内就不动；滚出去了才摘掉重挂。上下各多挂半屏，免得每滚一帧都重挂。
+     */
+    private fun updateSearchSpans() {
+        if (searchQuery.isEmpty() || searchMatches.isEmpty()) {
+            if (searchSpans.isNotEmpty()) clearSearchSpans()
+            return
+        }
+        val layout = editText.layout ?: return
+        val text = editText.text ?: return
+        if (text !is Spannable) return
+        val viewport = editText.height
+        if (viewport <= 0 || layout.lineCount == 0) return
+        val scrollY = editText.scrollY
+        val visibleFrom = layout.getLineStart(layout.getLineForVertical(scrollY))
+        val visibleTo = layout.getLineEnd(layout.getLineForVertical(scrollY + viewport).coerceAtMost(layout.lineCount - 1))
+        if (visibleFrom >= searchSpanFrom && visibleTo <= searchSpanTo) return
+        clearSearchSpans()
+        val pad = viewport / 2
+        val from = layout.getLineStart(layout.getLineForVertical(max(0, scrollY - pad)))
+        val to = layout.getLineEnd(layout.getLineForVertical(scrollY + viewport + pad).coerceAtMost(layout.lineCount - 1))
+        var index = EditorSearch.firstOverlapping(searchMatches, from, to)
+        while (index >= 0 && EditorSearch.start(searchMatches, index) < to) {
+            val start = max(EditorSearch.start(searchMatches, index), from)
+            val end = min(EditorSearch.end(searchMatches, index), to)
+            val span = BackgroundColorSpan(if (index == searchCurrent) palette.searchCurrent else palette.searchMatch)
+            text.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            searchSpans.add(span)
+            index++
+        }
+        searchSpanFrom = from
+        searchSpanTo = to
+        editText.invalidate()
+    }
+
+    /** 摘掉已挂的命中底色。 */
+    private fun clearSearchSpans() {
+        val text = editText.text
+        if (text is Spannable) searchSpans.forEach { text.removeSpan(it) }
+        searchSpans.clear()
+        searchSpanFrom = -1
+        searchSpanTo = -1
+        editText.invalidate()
     }
 
     /**
@@ -868,12 +1046,16 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
      * 横向滚动是外层 `HorizontalScrollView` 的事 —— 光标跑出视口就没人管了，所以这里补上。
      */
     private fun ensureCaretVisible() {
+        val text = editText.text ?: return
+        ensureOffsetVisible(editText.selectionEnd.coerceIn(0, text.length))
+    }
+
+    /** [ensureCaretVisible] 的通用版：把**指定偏移**（不只是光标）横向带进视口。 */
+    private fun ensureOffsetVisible(offset: Int) {
         if (wrap) return
         val layout = editText.layout ?: return
         val viewport = horizontalScroller.width
         if (viewport <= 0) return
-        val text = editText.text ?: return
-        val offset = editText.selectionEnd.coerceIn(0, text.length)
         val x = editText.paddingLeft + layout.getPrimaryHorizontal(offset)
         val margin = CARET_MARGIN_DP.dp
         val scrollX = horizontalScroller.scrollX

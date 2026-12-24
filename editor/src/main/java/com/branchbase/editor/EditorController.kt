@@ -41,6 +41,18 @@ class EditorController internal constructor() {
     var lineCount by mutableIntStateOf(1)
         private set
 
+    /** 当前查找命中了多少处（versionCode 753）；没有查找、查询为空或正则写错时是 0。 */
+    var matchCount by mutableIntStateOf(0)
+        private set
+
+    /** 当前选中的是第几处命中（从 1 起）；没有选中时是 0。 */
+    var currentMatch by mutableIntStateOf(0)
+        private set
+
+    /** 查询按正则解析不了（只在开了正则时会出现）。 */
+    var searchInvalid by mutableStateOf(false)
+        private set
+
     /** 撤销一步；没有可撤销的或编辑器没接上时什么都不做。 */
     fun undo() {
         view?.undo()
@@ -72,12 +84,36 @@ class EditorController internal constructor() {
         view?.goToLine(line)
     }
 
+    /**
+     * 设一次查找（versionCode 753）：全文找出命中，起点往后最近的一处设为当前、选中并滚过去。
+     * 查询为空 = 没有查找；开了正则但写错了不抛异常，[searchInvalid] 为 true、命中数 0。
+     */
+    fun search(query: String, options: EditorSearchOptions = EditorSearchOptions()) {
+        view?.setSearch(query, options)
+    }
+
+    /** 跳到下一处命中（到头绕回第一处）。 */
+    fun findNext() {
+        view?.findNext()
+    }
+
+    /** 跳到上一处命中（到头绕回最后一处）。 */
+    fun findPrevious() {
+        view?.findPrevious()
+    }
+
+    /** 关掉查找：摘掉命中底色，命中数归零。 */
+    fun clearSearch() {
+        view?.clearSearch()
+    }
+
     internal fun attach(view: BranchbaseEditorView) {
         this.view = view
         view.controller = this
         view.publishHistoryState()
         view.publishCursor()
         view.publishLineCount()
+        view.publishSearch()
     }
 
     internal fun detach(view: BranchbaseEditorView) {
@@ -86,6 +122,9 @@ class EditorController internal constructor() {
         canUndo = false
         canRedo = false
         lineCount = 1
+        matchCount = 0
+        currentMatch = 0
+        searchInvalid = false
     }
 
     internal fun publish(canUndo: Boolean, canRedo: Boolean) {
@@ -100,6 +139,12 @@ class EditorController internal constructor() {
 
     internal fun publishLineCount(count: Int) {
         lineCount = count
+    }
+
+    internal fun publishSearch(count: Int, current: Int, invalid: Boolean) {
+        matchCount = count
+        currentMatch = current
+        searchInvalid = invalid
     }
 }
 

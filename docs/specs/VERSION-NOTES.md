@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -478,6 +478,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 新增 2 个文案键（十份 `strings.xml` 与文案表）。
    - 钉子：新增 `EditorScrollTest`（5 条）、`EditorGoToLineWiringTest`（2 条）；`FileEditorWiringTest` +1。
    已知边界：弹窗一开就请输入框拿焦点（延后 60ms 等弹窗窗口拿到焦点），真机上键盘是否跟着出来要验。
+
+㉚ **文本编辑器：搜索 · 查找**（2026-12-25，versionCode 753）：
+   `versionCode` 752 → 753。
+   为什么：清单 §3.3 #1。界面没有拍到，选项按常规定：大小写、正则、全词。
+   改了什么：
+   - `:editor` 新增纯函数 `EditorSearch`：把查询编成 `Pattern`（普通文字走 `Pattern.LITERAL`，查询里的 `.` `[` `(` 不解释；正则写错了返回 null 而不是抛异常 —— 用户每敲一个字符都会重编一次）；命中用扁平的 `[起, 止, …]` 存（搜 `e` 能有十万处，不给每处建对象）；往后 / 往前找、找「第一处与某段有交集的」都二分。零长度的命中（`a*`）不要。
+   - 新增公开的 `EditorSearchOptions`（大小写 / 正则 / 全词）。`EditorPalette` 加两档命中底色（其余命中、当前命中；都不透明，正文压在上面读得清）。
+   - `BranchbaseEditorView`：`setSearch` / `findNext` / `findPrevious` / `clearSearch`。当前命中选中并滚进视口（纵向 `revealRow`、横向 `ensureOffsetVisible(start)`，与 752 同一套）；命中底色**只挂可见行附近**（上下各多半屏），滚出去才摘掉重挂，不整篇挂；文本变了只重找、不抢光标；查找起点只在刚开始时取光标处，接着改查询沿用上一处命中的起点（否则 `fo` 找到第一处、敲成 `foo` 就跳到第二处）。
+   - `EditorController` 加 `matchCount` / `currentMatch` / `searchInvalid` 与 `search` / `findNext` / `findPrevious` / `clearSearch`。
+   - 钉子：新增 `EditorSearchTest`（10 条）、`EditorSearchWiringTest`（3 条）；`EditorPaletteTest` +2。
+   已知边界：查找在主线程上跑全文匹配，正则写得慢会在大文件上卡一下；搜索条界面是 754。
 
 ### 2.3.4
 
@@ -5700,7 +5711,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：752 → 424）
+## 三、`versionCode` 流水（当前：753 → 424）
+
+- **753**：**文本编辑器搜索 · 查找** —— `:editor` 新增纯函数 `EditorSearch`（大小写 / 正则 / 全词；命中存扁平数组，往后 / 往前二分）与 `EditorSearchOptions`；编辑器加 `setSearch` / `findNext` / `findPrevious` / `clearSearch`，当前命中选中并滚进视口，命中底色只挂可见行附近；句柄加 `matchCount` / `currentMatch` / `searchInvalid`。钉子：新增 `EditorSearchTest`（10 条）、`EditorSearchWiringTest`（3 条）；`EditorPaletteTest` +2。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉚。
 
 - **752**：**文本编辑器转到指定行** —— `:editor` 新增纯函数 `EditorScroll`（把某一排滚进视口的纵向算术）与 `BranchbaseEditorView.goToLine`（停甩动、摆光标、纵向自己滚、横向跟上；框架那条路被 `computeScroll()` 覆写挡着），句柄加 `lineCount` 与 `goToLine`；文件页「更多」列表加「转到指定行」，预览里先切到代码段再跳。钉子：新增 `EditorScrollTest`（5 条）、`EditorGoToLineWiringTest`（2 条）；`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉙。
 

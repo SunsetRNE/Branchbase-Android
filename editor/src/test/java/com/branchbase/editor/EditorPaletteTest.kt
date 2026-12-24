@@ -133,6 +133,33 @@ class EditorPaletteTest {
     }
 
     @Test
+    fun `搜索命中底色不透明，正文压在上面读得清`() {
+        listOf(EditorPalette.Light, EditorPalette.Dark).forEach { palette ->
+            listOf(palette.searchMatch, palette.searchCurrent).forEach { color ->
+                assertEquals(alpha, argbAlpha(color))
+            }
+            // 命中底色与正文分属明暗两端（浅色：底亮字暗；深色：底暗字亮）—— 反了就是命中处「黑底黑字 / 白底白字」
+            val textIsDark = luminance(palette.text) < luminance(palette.background)
+            listOf(palette.searchMatch, palette.searchCurrent).forEach { color ->
+                assertTrue("颜色 $color 与正文同明暗", (luminance(color) > luminance(palette.text)) == textIsDark)
+            }
+        }
+    }
+
+    @Test
+    fun `当前那一处命中比其余命中更显眼`() {
+        listOf(EditorPalette.Light, EditorPalette.Dark).forEach { palette ->
+            val background = luminance(palette.background)
+            assertNotEquals(palette.searchMatch, palette.searchCurrent)
+            assertTrue(
+                "当前命中要离底色更远",
+                kotlin.math.abs(luminance(palette.searchCurrent) - background) >
+                    kotlin.math.abs(luminance(palette.searchMatch) - background),
+            )
+        }
+    }
+
+    @Test
     fun `只读预览与编辑态共用同一份配色`() {
         // 模块**不提供**「只读专用色板」：同一主题只有一份实例。
         assertSame(EditorPalette.Light, EditorPalette.forDark(false))
