@@ -34,6 +34,9 @@ internal class CodeEditText(context: Context) : EditText(context) {
     /** 内容 / 选区 / 滚动 / 布局变了：外层要重画行号栏。 */
     var onContentInvalidated: (() -> Unit)? = null
 
+    /** 重新布局了（尺寸 / 内边距 / 字体变了）：外层据此作废按排版算出来的缓存（行号续数、折行箭头位置）。 */
+    var onLayoutChanged: (() -> Unit)? = null
+
     /** 光标移动了：外层据此把横向滚动条带到光标处（不换行排版用）。 */
     var onCaretMoved: (() -> Unit)? = null
 
@@ -103,6 +106,7 @@ internal class CodeEditText(context: Context) : EditText(context) {
         // 只通知重画行号栏。这里**不**报「光标动了」：键盘弹出 / 收起也会重新布局，
         // 每次都把横向滚动条拉回光标处，会把用户手动滚到别处看的那一段弹回去。
         onContentInvalidated?.invoke()
+        onLayoutChanged?.invoke()
     }
 
     // ───────────────────── 回车与 Tab（versionCode 735）─────────────────────

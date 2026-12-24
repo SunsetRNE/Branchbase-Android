@@ -83,6 +83,24 @@ class EditorWrapArrowTest {
     }
 
     @Test
+    fun `箭头位置按拍缓存`() {
+        // 746 真机：每一帧给可见的几十拍各量一遍文字，滚动卡。排版不变时每一拍只量一次。
+        val text = view()
+        assertTrue(
+            "画的时候先查缓存，没有才量",
+            text.contains("val arrows = wrapArrowCache.get(row) ?: computeWrapArrows(layout, text, row)"),
+        )
+        listOf(
+            // 文本变了
+            Regex("""override fun onTextChanged[\s\S]{0,300}?wrapArrowCache\.clear\(\)"""),
+            // 重新布局了（尺寸 / 内边距 / 字体）
+            Regex("""editText\.onLayoutChanged = \{[\s\S]{0,300}?wrapArrowCache\.clear\(\)"""),
+            // 换排版 / 换行档
+            Regex("""fun applyAppearance[\s\S]{0,1600}?wrapArrowCache\.clear\(\)"""),
+        ).forEach { assertTrue("BranchbaseEditorView 缺 $it", it.containsMatchIn(text)) }
+    }
+
+    @Test
     fun `箭头是灰色的`() {
         assertTrue("配色里有折行箭头", source("EditorPalette.kt").contains("val wrapArrow: Int"))
         assertTrue("画笔跟着配色走", view().contains("wrapArrowPaint.color = palette.wrapArrow"))

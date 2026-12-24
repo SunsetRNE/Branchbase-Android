@@ -17,6 +17,7 @@ import android.text.Layout
 import android.text.Spannable
 import android.text.TextPaint
 import android.text.TextWatcher
+import android.util.SparseArray
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
@@ -92,6 +93,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     }
     private val wrapArrowPath = Path()
 
+    /** 折行箭头位置的缓存：拍号 → [拍头那枚的 x, 拍尾那枚的 x]（没有的那枚是 NaN）。文本或排版一变就清空。 */
+    private val wrapArrowCache = SparseArray<FloatArray>()
+
     /**
      * 行号栏的续数缓存：从第 0 排数到第一个可见排要扫过前面所有排，滚动时每一帧都重数一遍太浪费。
      * 记下「上一次画到第几排、那时是第几个逻辑行」，下一次同一份排版且第一排在它之后就从那里接着数。
@@ -138,6 +142,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
             gutterCacheLayout = null
+            wrapArrowCache.clear()
             if (suppressUserChange || applyingHistory) return
             pendingInserted = if (s != null && count > 0) s.subSequence(start, start + count).toString() else ""
         }
@@ -181,6 +186,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         addView(horizontalScroller, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         editText.addTextChangedListener(textWatcher)
         editText.onContentInvalidated = { invalidate() }
+        // 重新布局了（尺寸 / 内边距 / 字体变了）：按排版算出来的两样缓存都作废
+        editText.onLayoutChanged = { gutterCacheLayout = null; wrapArrowCache.clear(); invalidate() }
         // 光标挪走也会结束输入法合成（没有文本变化事件）：那时要把攒着的那一串归并掉
         editText.onCaretMoved = { scheduleFlush(); ensureCaretVisible(); publishCursor() }
         // Tab / Shift+Tab 与回车（735）：实体键盘与输入法用 sendKeyEvent 发来的都走输入框的 onKeyDown
@@ -242,6 +249,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     fun applyAppearance(appearance: EditorAppearance, wordWrap: Boolean? = null) {
         val code = appearance == EditorAppearance.CODE
         val anchor = firstVisibleLine()
+        wrapArrowCache.clear()
         showLineNumbers = code
         this.wordWrap = wordWrap
         wrap = wordWrap ?: !code
@@ -313,6 +321,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         released = true
         editText.removeTextChangedListener(textWatcher)
         editText.onContentInvalidated = null
+        editText.onLayoutChanged = null
         editText.onCaretMoved = null
         editText.onTabKey = null
         editText.onEnterKey = null
@@ -606,28 +615,43 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val lastRow = layout.getLineForVertical(scrollY + viewport).coerceIn(firstRow, layout.lineCount - 1)
         val left = editText.paddingLeft.toFloat()
         for (row in firstRow..lastRow) {
+            val arrows = wrapArrowCache.get(row) ?: computeWrapArrows(layout, text, row).also { wrapArrowCache.put(row, it) }
             val baseline = (layout.getLineBaseline(row) - scrollY).toFloat()
-            // 续拍的开头：这一拍的起点前面不是换行符。位置让 [WrapIndentSpan] 缩出来，
-            // 量出来确实有这么宽才画，免得压到字上
-            if (row > 0 && !EditorLines.startsLogicalLine(text, layout.getLineStart(row))) {
-                val rowLeft = layout.getPrimaryHorizontal(layout.getLineStart(row))
-                if (rowLeft >= WRAP_ARROW_GAP_DP.dp + WRAP_ARROW_WIDTH_DP.dp) {
-                    drawWrapArrow(canvas, left + rowLeft - WRAP_ARROW_GAP_DP.dp - WRAP_ARROW_WIDTH_DP.dp, baseline)
-                }
+            if (!arrows[0].isNaN()) drawWrapArrow(canvas, left + arrows[0], baseline)
+            if (!arrows[1].isNaN()) drawWrapArrow(canvas, left + arrows[1], baseline)
+        }
+    }
+
+    /**
+     * 量出第 [row] 拍两枚箭头相对正文左缘的 x（没有的那枚是 NaN）。
+     *
+     * 排版不变时每一拍只量一次、之后查 [wrapArrowCache]：量文字比查表贵得多 ——
+     * `Layout` 在 `DynamicLayout` 里取不到 `TextLine`，`getPrimaryHorizontal` 退回按段量文字，
+     * 正文又带着续拍缩进的整段 span，每一帧给可见的几十拍各量两三遍，滚动就卡（746 真机）。
+     */
+    private fun computeWrapArrows(layout: Layout, text: CharSequence, row: Int): FloatArray {
+        val arrows = floatArrayOf(Float.NaN, Float.NaN)
+        // 续拍的开头：这一拍的起点前面不是换行符。位置让 [WrapIndentSpan] 缩出来，
+        // 量出来确实有这么宽才画，免得压到字上
+        if (row > 0 && !EditorLines.startsLogicalLine(text, layout.getLineStart(row))) {
+            val rowLeft = layout.getPrimaryHorizontal(layout.getLineStart(row))
+            if (rowLeft >= WRAP_ARROW_GAP_DP.dp + WRAP_ARROW_WIDTH_DP.dp) {
+                arrows[0] = rowLeft - WRAP_ARROW_GAP_DP.dp - WRAP_ARROW_WIDTH_DP.dp
             }
-            // 这一拍被折断：下一拍的起点前面也不是换行符
-            if (row < layout.lineCount - 1 && !EditorLines.startsLogicalLine(text, layout.getLineStart(row + 1))) {
-                val rowStart = layout.getLineStart(row)
-                val visibleEnd = layout.getLineVisibleEnd(row)
-                if (visibleEnd <= rowStart) continue
+        }
+        // 这一拍被折断：下一拍的起点前面也不是换行符
+        if (row < layout.lineCount - 1 && !EditorLines.startsLogicalLine(text, layout.getLineStart(row + 1))) {
+            val rowStart = layout.getLineStart(row)
+            val visibleEnd = layout.getLineVisibleEnd(row)
+            if (visibleEnd > rowStart) {
                 // 最后一个可见字符的右缘。`Layout` 在从左往右的正文里，主 / 副横坐标都落在字符的**左**缘
                 // （745 真机：按副横坐标画，箭头压在了最后一个字上），所以这里自己量上这个字的宽度
                 var last = visibleEnd - 1
                 if (last > rowStart && Character.isLowSurrogate(text[last])) last--
-                val end = layout.getPrimaryHorizontal(last) + editText.paint.measureText(text, last, visibleEnd)
-                drawWrapArrow(canvas, left + end + WRAP_ARROW_GAP_DP.dp, baseline)
+                arrows[1] = layout.getPrimaryHorizontal(last) + editText.paint.measureText(text, last, visibleEnd) + WRAP_ARROW_GAP_DP.dp
             }
         }
+        return arrows
     }
 
     /** 一枚 `↩`：尾巴从右上弯下来，横着往左，箭头朝左。 */

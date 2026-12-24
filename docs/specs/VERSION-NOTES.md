@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -417,6 +417,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 行号栏只给逻辑行的第一拍画号，续拍留空。
    - 拍尾箭头改按「最后一个可见字符的左缘 + 这个字的宽度」定位；代理对（emoji）按整对算。右侧留白 14dp → 16dp，箭头不压滚动条滑块。
    - 钉子：`EditorWrapArrowTest` 改判据并 +1（续拍不画行号）。
+
+㉔ **编辑器：换行档滚动不再逐帧量文字**（2026-12-25，versionCode 747，用户报「启用自动换行之后，上下滑动卡卡的」）：
+   `versionCode` 746 → 747。
+   为什么：746 真机上开着自动换行上下滑会卡。`drawWrapArrows` 每帧给可见的每一拍各量一次文字：
+   `Layout` 在 `DynamicLayout` 里取不到 `TextLine`，`getPrimaryHorizontal` 退回按段量文字，正文又带着续拍缩进的整段 span，量一小段也要走逐字路径。
+   改了什么：
+   - 箭头位置按拍缓存（`SparseArray<FloatArray>`：拍号 → 拍头 / 拍尾的 x）；排版不变时每一拍只量一次，滚动时只查表。
+   - 文本变化、重新布局、换排版时清空缓存（`CodeEditText` 新增 `onLayoutChanged`）。
+   - 钉子：`EditorWrapArrowTest` +1（先查缓存再量；三处清空）。
 
 ### 2.3.4
 
@@ -5639,7 +5648,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：746 → 424）
+## 三、`versionCode` 流水（当前：747 → 424）
+
+- **747**：**编辑器换行档滚动不再逐帧量文字** —— 746 真机上开着自动换行上下滑会卡：`drawWrapArrows` 每帧给可见的每一拍各量一次文字（`Layout` 在 `DynamicLayout` 里取不到 `TextLine`，`getPrimaryHorizontal` 退回按段量文字，正文又带着整段 span）。箭头位置改为按拍缓存，排版不变时每一拍只量一次、滚动时只查表；文本变化、重新布局、换排版时清空（`CodeEditText` 新增 `onLayoutChanged`）。钉子：`EditorWrapArrowTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉔。
 
 - **746**：**编辑器续拍不画行号、拍尾箭头不再压字** —— 745 真机上换行真的折下来后暴露出两处：行号栏给每个逻辑行的每一拍都画了号（744 之前换行从没真的折过，没被看到）；拍尾箭头画在最后一个字上面（`Layout` 在从左往右的正文里主 / 副横坐标都落在字符左缘）。行号只给第一拍画；拍尾箭头改按「最后一个可见字符的左缘 + 这个字的宽度」定位，代理对按整对算；右侧留白 14dp → 16dp。钉子：`EditorWrapArrowTest` 改判据并 +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉓。
 
