@@ -209,10 +209,19 @@ internal class CodeEditText(context: Context) : EditText(context) {
 
     // ───────────────────── 纵向甩动 ─────────────────────
 
+    /**
+     * 触摸事件。
+     *
+     * 换行档按下时先让外层**别抢这一下手势**：外层是横向滚动容器，它只看手指横向漂没漂过触摸容差
+     * —— 漂过了就把手势接走，输入框收到 `ACTION_CANCEL`，剩下的行程全丢。换行档没有横向可滚，
+     * 斜着划是再正常不过的拇指弧线，一抢内容就骤停（747 真机录屏：内容跟手走了几帧后停死，
+     * 手指还在走）。不换行档照旧：横向滚动归外层。
+     */
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 flingScroller.forceFinished(true)
+                if (wrapWidth > 0) parent?.requestDisallowInterceptTouchEvent(true)
                 trackingTouch = true
                 velocityTracker?.recycle()
                 velocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
