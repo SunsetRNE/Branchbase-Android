@@ -31,8 +31,18 @@ class EditorWrapArrowTest {
             "!EditorLines.startsLogicalLine(text, layout.getLineStart(row))",
             // 这一拍被折断：下一拍的起点前面也不是换行符
             "!EditorLines.startsLogicalLine(text, layout.getLineStart(row + 1))",
-            // 拍尾那枚紧跟最后一个可见字符
-            "layout.getSecondaryHorizontal(visibleEnd - 1)",
+            // 拍尾那枚紧跟最后一个可见字符：主 / 副横坐标在从左往右的正文里都落在字符左缘，得自己量上这个字的宽度
+            "layout.getPrimaryHorizontal(last) + editText.paint.measureText(text, last, visibleEnd)",
+        ).forEach { assertTrue("BranchbaseEditorView 缺 $it", text.contains(it)) }
+    }
+
+    @Test
+    fun `续拍不画行号`() {
+        // 745 真机：换行真的折下来之后，每个逻辑行的每一拍都画了号（3、3、3、4、4、4、4……）
+        val text = view()
+        listOf(
+            "val startsLine = EditorLines.startsLogicalLine(text, layout.getLineStart(row))",
+            "if (row < firstRow || !startsLine) continue",
         ).forEach { assertTrue("BranchbaseEditorView 缺 $it", text.contains(it)) }
     }
 

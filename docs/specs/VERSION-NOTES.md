@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -407,6 +407,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 新增 `WrapIndentSpan`：第一拍不缩、续拍缩进 14dp，整段正文挂一个 span；换行档切换与整段换文本时重挂。
    - 配色加 `wrapArrow`（浅 `#8C959F` / 深 `#6E7681`）；清单里「显示自动换行箭头」从 M2 改为已做。
    - 钉子：新增 `EditorWrapArrowTest`（4 条）。
+
+㉓ **编辑器：续拍不画行号、拍尾箭头不再压字**（2026-12-25，versionCode 746，用户装上 745 后发来真机截图）：
+   `versionCode` 745 → 746。
+   为什么：745 真机上换行真的折下来了，暴露出两处：
+   - 行号栏给每个逻辑行的**每一拍**都画了号（3、3、3、4、4、4、4……）。744 之前换行从没真的折过，这一处一直没被真机看到。
+   - 拍尾那枚箭头画在了最后一个字**上面**：`Layout` 在从左往右的正文里，主 / 副横坐标都落在字符的左缘，按副横坐标取到的是最后一个字的左缘。
+   改了什么：
+   - 行号栏只给逻辑行的第一拍画号，续拍留空。
+   - 拍尾箭头改按「最后一个可见字符的左缘 + 这个字的宽度」定位；代理对（emoji）按整对算。右侧留白 14dp → 16dp，箭头不压滚动条滑块。
+   - 钉子：`EditorWrapArrowTest` 改判据并 +1（续拍不画行号）。
 
 ### 2.3.4
 
@@ -5629,7 +5639,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：745 → 424）
+## 三、`versionCode` 流水（当前：746 → 424）
+
+- **746**：**编辑器续拍不画行号、拍尾箭头不再压字** —— 745 真机上换行真的折下来后暴露出两处：行号栏给每个逻辑行的每一拍都画了号（744 之前换行从没真的折过，没被看到）；拍尾箭头画在最后一个字上面（`Layout` 在从左往右的正文里主 / 副横坐标都落在字符左缘）。行号只给第一拍画；拍尾箭头改按「最后一个可见字符的左缘 + 这个字的宽度」定位，代理对按整对算；右侧留白 14dp → 16dp。钉子：`EditorWrapArrowTest` 改判据并 +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉓。
 
 - **745**：**编辑器折行处两端画箭头、续拍缩进** —— 自动换行折出来的续拍和真正的换行分不清，用户拿参考项目截图报「没有自动换行标识」；`BranchbaseEditorView` 在换行档逐拍画灰色 `↩`（拍尾紧跟最后一个可见字符、拍头落在续拍缩进里），新增 `WrapIndentSpan`（第一拍不缩、续拍缩进 14dp），配色加 `wrapArrow`，清单里「显示自动换行箭头」从 M2 改为已做。钉子：新增 `EditorWrapArrowTest`（4 条）。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉒。
 

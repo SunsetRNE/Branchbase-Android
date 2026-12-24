@@ -574,8 +574,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         var line = if (continueFromCache) gutterCacheLine else 0
         val right = gutterWidth - GUTTER_GAP_DP.dp
         for (row in fromRow..lastRow) {
-            if (row > 0 && EditorLines.startsLogicalLine(text, layout.getLineStart(row))) line++
-            if (row < firstRow) continue
+            val startsLine = EditorLines.startsLogicalLine(text, layout.getLineStart(row))
+            if (row > 0 && startsLine) line++
+            // 自动换行折出来的续拍不画号（745 真机：换行真的折下来之后，每个逻辑行的每一拍都画了号）
+            if (row < firstRow || !startsLine) continue
             canvas.drawText((line + 1).toString(), right, (layout.getLineBaseline(row) - scrollY).toFloat(), gutterPaint)
         }
         gutterCacheLayout = layout
@@ -615,9 +617,14 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             }
             // 这一拍被折断：下一拍的起点前面也不是换行符
             if (row < layout.lineCount - 1 && !EditorLines.startsLogicalLine(text, layout.getLineStart(row + 1))) {
+                val rowStart = layout.getLineStart(row)
                 val visibleEnd = layout.getLineVisibleEnd(row)
-                if (visibleEnd <= layout.getLineStart(row)) continue
-                val end = layout.getSecondaryHorizontal(visibleEnd - 1)
+                if (visibleEnd <= rowStart) continue
+                // 最后一个可见字符的右缘。`Layout` 在从左往右的正文里，主 / 副横坐标都落在字符的**左**缘
+                // （745 真机：按副横坐标画，箭头压在了最后一个字上），所以这里自己量上这个字的宽度
+                var last = visibleEnd - 1
+                if (last > rowStart && Character.isLowSurrogate(text[last])) last--
+                val end = layout.getPrimaryHorizontal(last) + editText.paint.measureText(text, last, visibleEnd)
                 drawWrapArrow(canvas, left + end + WRAP_ARROW_GAP_DP.dp, baseline)
             }
         }
@@ -792,8 +799,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         const val WRAP_ARROW_HEIGHT_DP = 5f
         const val WRAP_ARROW_STROKE_DP = 1f
 
-        /** 换行档的右内边距：给拍尾那枚箭头留的位置。 */
-        const val WRAP_END_RESERVE_DP = 14f
+        /** 换行档的右内边距：给拍尾那枚箭头留的位置（箭头不压到右侧的滚动条滑块）。 */
+        const val WRAP_END_RESERVE_DP = 16f
 
         const val SCROLL_THUMB_WIDTH_DP = 3f
         const val SCROLL_THUMB_MIN_DP = 24f
