@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -298,6 +298,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    JVM 单测不实例化 Android View，所以 728–735 的单测没拦住。
    改了什么：`bracketSpans` 改成可空，`updateBracketHighlight` 开头早退（父类构造期间没有可摘的 span）。
    钉子：新增 `EditorConstructorSafetyTest`（源码级：父类构造期间会触发的回调不能用到还没初始化的字段）。
+
+⑭ **文本编辑器：再修「一点编辑就闪退」（光标颜色）**（2026-12-24，versionCode 737）：
+   `versionCode` 736 → 737。
+   现象：736 的包修掉构造函数那个空指针后，真机上还是一点「编辑」就闪退。系统崩溃记录里是
+   `Resources$NotFoundException: Resource ID #0xff0969da`，栈在 `TextView.setTextCursorDrawable` ← `BranchbaseEditorView.applyAccentColors`。
+   原因：`TextView.setTextCursorDrawable(int)` 的 int 是**资源 id**、不是颜色（选区手柄的 `setTextSelectHandle(int)` 才是颜色）。
+   两个重载参数类型一样，编译器分不出来，728 起就一直按颜色传。
+   改了什么：光标改走 `setTextCursorDrawable(Drawable)`（2dp 宽的纯色矩形，高度由编辑器按行高拉伸）；选区手柄不变。
+   钉子：新增 `EditorAccentColorsTest`（源码级：光标必须走 `Drawable` 重载）。
 
 ### 2.3.4
 

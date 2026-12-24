@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.SystemClock
 import android.text.Editable
@@ -198,10 +199,23 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         invalidate()
     }
 
-    /** 光标与选区手柄的颜色（API 29 起才有对外接口；更早的版本走系统主题的强调色）。 */
+    /**
+     * 光标与选区手柄的颜色（API 29 起才有对外接口；更早的版本走系统主题的强调色）。
+     *
+     * 光标走 `Drawable` 那个重载：`setTextCursorDrawable(int)` 的 int 是**资源 id**、不是颜色 ——
+     * 按颜色传进去真机上会 `Resources$NotFoundException`（736 真机：一点「编辑」就闪退）。
+     * 选区手柄的 `setTextSelectHandle(int)` 才是颜色：系统的手柄图形按它着色。
+     */
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun applyAccentColors() {
-        editText.setTextCursorDrawable(palette.cursor)
+        editText.setTextCursorDrawable(
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(palette.cursor)
+                // 宽度是固有宽度（编辑器按它画），高度由编辑器按行高拉伸
+                setSize(CURSOR_WIDTH_DP.dp.roundToInt(), 1)
+            },
+        )
         editText.setTextSelectHandle(palette.handle)
     }
 
@@ -670,6 +684,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
         /** 光标离视口边缘至少这么远（dp），免得贴着边看不清。 */
         const val CARET_MARGIN_DP = 24f
+
+        /** 光标宽度（dp）。 */
+        const val CURSOR_WIDTH_DP = 2f
 
         const val SCROLL_THUMB_WIDTH_DP = 3f
         const val SCROLL_THUMB_MIN_DP = 24f
