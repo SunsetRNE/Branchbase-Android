@@ -15,7 +15,7 @@ private val SCOPE_NAME = Regex("\"scopeName\"\\s*:\\s*\"([^\"]+)\"")
  * 三件事写错了编译都不报、只有真机上才露出来：
  * 1. [EditorLanguage.forPath] 认错扩展名（`.h` 落到 C++、目录名里的点当成扩展名）；
  * 2. 语法文件没随包（`assets/textmate/grammars/`），或文件里的 `scopeName` 与表里声明的不一致
- *    （Sora 加载时会直接拒绝）；
+ *    （解析引擎按 scopeName 找语法，对不上就加载不了）；
  * 3. 被 `include` 的语法漏带 —— 加载 HTML 前没先放 CSS / JS，`<style>` / `<script>` 里就没有高亮。
  */
 class EditorLanguageTest {
@@ -289,7 +289,7 @@ class EditorLanguageTest {
             val file = File("src/main/assets/${language.assetPath}")
             assertTrue("缺语法文件：${file.path}", file.isFile)
             val scope = SCOPE_NAME.find(file.readText())?.groupValues?.get(1)
-            assertEquals("${language.name} 表里的 scopeName 与语法文件不符（加载会被 Sora 拒绝）", language.scopeName, scope)
+            assertEquals("${language.name} 表里的 scopeName 与语法文件不符（解析引擎按 scopeName 找不到）", language.scopeName, scope)
         }
     }
 

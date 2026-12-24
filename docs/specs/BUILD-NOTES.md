@@ -1034,7 +1034,7 @@ tag `font-lxgw-wenkai-v1.530` 是**长期地址**，不要删除或改名（URL 
 |---|---|
 | 15 处显式 `TextStyle(fontFamily = FontFamily.Monospace, …)`（编辑器 / 差异 / 提交哈希） | 它们是**代码字形**语义，不是阅读文本 |
 | 正文里的 `code / pre / kbd` | 同上，等宽宽度参与对齐 |
-| `:editor`（Sora Editor 自绘文本） | 编辑器有自己的字体表，不在本刀范围 |
+| `:editor`（EditText 打底的代码编辑器） | 编辑器自己设字体（等宽 / 比例），不在本刀范围 |
 | 图片 / Canvas 绘制 / 图表 | 不经过文本排版 |
 
 **许可**：SIL OFL 1.1，保留字体名（霞鹜 / 霞鶩 / 落霞孤鹜 / 落霞孤鶩 / LXGW），**原样分发**、
@@ -1160,8 +1160,9 @@ HTML/CSS/JS/SVG、不解析 XML/plist、不反射、不 `dlopen`、不起进程�
 | `debug` / `dev` / `trial` | false（AGP 默认） | false | 都是 debug 变体，存在意义是可调试；性能结论只在 perfBeta / release 上取 |
 
 `proguard-rules.pro` 从模板原样改成**带理由**的规则集（JNI / `@JavascriptInterface` / Room /
-sora-editor + TextMate + Gson / JCodings / 栈行号）。**没有 `-dontobfuscate`** —— 遇到反射
-问题按面精准 keep，不关整个 App 的混淆。源码级钉子：`R8ConfigTest`（10 例）。
+栈行号；sora-editor + TextMate + Gson / JCodings 那一组随 versionCode 728 换内核删掉了）。
+**没有 `-dontobfuscate`** —— 遇到反射
+问题按面精准 keep，不关整个 App 的混淆。源码级钉子：`R8ConfigTest`（9 例）。
 
 ### 11.2 baseline profile 的路径：AGP 9.0.0 认哪一个
 

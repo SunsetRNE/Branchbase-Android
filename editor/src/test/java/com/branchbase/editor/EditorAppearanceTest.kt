@@ -9,48 +9,82 @@ import org.junit.Test
  *
  * 这些设置写错了编译同样不报，只有真机上肉眼能看出来：
  * 纯文本若还带行号 / 等宽 / 不换行，就和代码视图长得一样，轨道切换时「互换」看不见。
- * JVM 单测里没有 Android 运行时，`CodeEditor` 实例造不出来，所以按源码钉。
+ * JVM 单测里没有 Android 运行时，View 实例造不出来，所以按源码钉。
  */
 class EditorAppearanceTest {
 
-    private fun source(): String {
-        val file = File("src/main/java/com/branchbase/editor/BranchbaseCodeEditor.kt")
+    private fun source(name: String): String {
+        val file = File("src/main/java/com/branchbase/editor/$name")
         assertTrue("找不到源文件：${file.absolutePath}（单测工作目录应为 editor 模块根）", file.exists())
         return file.readText().lines()
             .filterNot { it.trimStart().startsWith("import") }
             .joinToString("\n")
     }
 
+    private fun view() = source("BranchbaseEditorView.kt")
+
     @Test
     fun `两种排版对外可见`() {
         assertTrue(
             "必须暴露 EditorAppearance（CODE / PLAIN）",
-            source().contains("enum class EditorAppearance { CODE, PLAIN }"),
+            source("BranchbaseCodeEditor.kt").contains("enum class EditorAppearance { CODE, PLAIN }"),
         )
     }
 
     @Test
     fun `纯文本排版关行号、换行、用比例字体`() {
-        val text = source()
-        assertTrue("行号跟着排版走", Regex("setLineNumberEnabled\\(code\\)").containsMatchIn(text))
-        assertTrue("代码不换行、纯文本换行", Regex("isWordwrap = !code").containsMatchIn(text))
+        val text = view()
+        assertTrue("行号跟着排版走", Regex("showLineNumbers = code").containsMatchIn(text))
+        assertTrue("代码不换行、纯文本换行", Regex("wrap = !code").containsMatchIn(text))
         assertTrue(
             "代码等宽、纯文本比例字体",
-            Regex("setTypefaceText\\(if \\(code\\) Typeface\\.MONOSPACE else Typeface\\.DEFAULT\\)").containsMatchIn(text),
+            Regex("if \\(code\\) Typeface\\.MONOSPACE else Typeface\\.DEFAULT").containsMatchIn(text),
         )
     }
 
     @Test
+    fun `字号与行高跟着排版走`() {
+        // 代码 12 / 16、纯文本 14 / 22：与同一页的只读正文同一套，切换「查看 ↔ 编辑」时字与行不跳
+        val text = view()
+        assertTrue(
+            "代码 12sp × 1.15、纯文本 14sp × 1.35",
+            Regex("""setTextSize\(TypedValue\.COMPLEX_UNIT_SP, if \(code\) CODE_TEXT_SIZE_SP else PLAIN_TEXT_SIZE_SP\)""")
+                .containsMatchIn(text) &&
+                Regex("""setLineSpacing\(0f, if \(code\) CODE_LINE_SPACING_MULTIPLIER else PLAIN_LINE_SPACING_MULTIPLIER\)""")
+                    .containsMatchIn(text),
+        )
+        assertTrue("代码 12 / 1.15", text.contains("CODE_TEXT_SIZE_SP = 12f") && text.contains("CODE_LINE_SPACING_MULTIPLIER = 1.15f"))
+        assertTrue("纯文本 14 / 1.35", text.contains("PLAIN_TEXT_SIZE_SP = 14f") && text.contains("PLAIN_LINE_SPACING_MULTIPLIER = 1.35f"))
+    }
+
+    @Test
     fun `切换排版不重建编辑器`() {
-        // 光标、撤销历史与滚动位置要留着：只在 update 里换外观
-        val text = source()
+        // 光标与滚动位置要留着：只在 update 里换外观
+        val text = source("BranchbaseCodeEditor.kt")
         assertTrue(
             "update 里按 appliedAppearance 判是否需要换外观",
             Regex("if \\(wire\\.appliedAppearance != appearance\\)").containsMatchIn(text),
         )
         assertTrue(
             "factory 里落首次排版并记在 wire 上",
-            Regex("applyEditorAppearance\\(appearance\\)\\s+wire\\.appliedAppearance = appearance").containsMatchIn(text),
+            Regex("applyAppearance\\(appearance\\)\\s+wire\\.appliedAppearance = appearance").containsMatchIn(text),
         )
+    }
+
+    @Test
+    fun `换行那一档的宽度不会被框架改回不换行`() {
+        // TextView.setHorizontallyScrolling 自己会把宽度改成 WRAP_CONTENT：
+        // 先定宽度再调它，换行排版就白设了。顺序写反编译不报，现象是「纯文本不换行」。
+        assertTrue(
+            "必须先调 setHorizontallyScrolling、后定 params.width",
+            Regex("""setHorizontallyScrolling\(!wrap\)[\s\S]{0,400}?params\.width = width""").containsMatchIn(view()),
+        )
+    }
+
+    @Test
+    fun `行号栏右对齐、左侧留白 8dp`() {
+        val text = view()
+        assertTrue("右对齐", text.contains("textAlign = Paint.Align.RIGHT"))
+        assertTrue("左侧留白 8dp", text.contains("GUTTER_MARGIN_DP = 8f"))
     }
 }

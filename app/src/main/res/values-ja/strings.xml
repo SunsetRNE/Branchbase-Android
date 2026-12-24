@@ -735,7 +735,6 @@
     <string name="label_credential_count">%1$s 件</string>
     <string name="nav_projects">プロジェクト</string>
     <string name="action_clone_repository">リポジトリをクローン</string>
-    <string name="label_code_editor">コードエディタ</string>
     <string name="action_push_repo">リポジトリ %1$s をプッシュ</string>
     <string name="note_new_branch_from_current">現在のブランチから作成し、作成後は自動的に切り替わります。</string>
     <string name="state_updated">更新済み</string>
@@ -766,7 +765,6 @@
     <string name="action_clone_repo">リポジトリ %1$s をクローン</string>
     <string name="error_repo_status_engine_unavailable">リポジトリの状態を読み取れません（エンジンが利用できません）</string>
     <string name="error_update_failed">更新に失敗しました：%1$s</string>
-    <string name="label_editor_module_info">%1$s %2$s（%3$s）</string>
     <string name="label_project_home">プロジェクトホーム</string>
     <string name="toast_cloned_to">%1$s にクローンしました</string>
     <string name="confirm_discard_before_switch_body">ワークツリーに %1$s 箇所の変更があります。ブランチを切り替えると失敗するか、変更が上書きされる可能性があります。\n確認すると、すべての変更を取り消してから切り替えます（この操作は取り消せません）。</string>
@@ -2272,17 +2270,6 @@
     <plurals name="note_empty_folders_not_committed">
         <item quantity="other">%1$d 個のフォルダーはまだ空で、今回のコミットではアップロードされません：%2$s。フォルダーに内容を追加してからコミットすると含まれます。</item>
     </plurals>
-    <string name="settings_syntax_highlight">構文ハイライト</string>
-    <string name="highlight_pre_cache">構文ハイライトの事前キャッシュ</string>
-    <string name="highlight_auto_close">クラッシュ後に構文ハイライトを自動でオフ</string>
-    <string name="highlight_crash_dialog">構文ハイライトのクラッシュ警告ダイアログ</string>
-    <string name="highlight_crash_title">構文ハイライトのエラー</string>
-    <string name="highlight_notice_crash_closed">前回 %1$s を開いたときにアプリがクラッシュしたため、この言語のハイライトを自動でオフにしました。言語リストで再度オンにできます。</string>
-    <string name="highlight_notice_crash_kept">前回 %1$s を開いたときにアプリがクラッシュしました。この言語のハイライトはオンのままです。言語リストでオフにできます。</string>
-    <string name="highlight_notice_silent_closed">%1$s の構文ハイライトでエラーが発生したため、この言語のハイライトを自動でオフにしました。言語リストで再度オンにできます。</string>
-    <string name="highlight_notice_silent_kept">%1$s の構文ハイライトでエラーが発生しました。この言語のハイライトはオンのままです。言語リストでオフにできます。</string>
-    <string name="highlight_notice_precache_closed">構文ハイライトの事前キャッシュでエラーが発生したため、事前キャッシュを自動でオフにしました。下で再度オンにできます。</string>
-    <string name="highlight_notice_precache_kept">構文ハイライトの事前キャッシュでエラーが発生しました。事前キャッシュはオンのままです。下でオフにできます。</string>
     <string name="markdown_preview_failed">プレビューの描画に失敗しました</string>
     <string name="markdown_outline">目次</string>
     <string name="settings_update">アップデート</string>

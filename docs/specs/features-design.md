@@ -242,10 +242,10 @@
   绿 / 琥珀 / 红（`SUCCESS` / `WARNING` / `DANGER`）= 校验结论（与右上角结论胶囊同一套
   `BuildVerifyState` 判定）、蓝（`LINK`）= 可点入口。事实不染色 —— 首版全蓝时 14 枚牌
   等于没有颜色，分组也读不出来。
-- **版本号标准化展示**：工程版本 / 标准版本号 / 构建时间 / 七位哈希 / Git 配置包 / 代码编辑器；
+- **版本号标准化展示**：工程版本 / 标准版本号 / 构建时间 / 七位哈希 / Git 配置包；
   命名体系见 [`BUILD-NOTES.md`](BUILD-NOTES.md) §二。**Git 配置包版本不写死在 UI**：
   `BuildConfig.LIBGIT2_VERSION` 由 `app/build.gradle.kts` 注入（真源 `core/Cargo.toml` 的 `git2 = "0.18"`，
-  `-Pbranchbase.libgit2Version=x.y.z` 可覆盖）；编辑器版本同理走 `EditorModuleInfo.VERSION`。
+  `-Pbranchbase.libgit2Version=x.y.z` 可覆盖）。
 - **校验说明可折叠**：结论之外的依据（指纹对照 / 取不到远端的原因）默认收起在「校验说明」
   折叠卡里（`AboutVerifyNote`：一行 28dp 浮层卡 + 旋转箭头，展开体在同一张卡内向下长，
   `expandVertically(spring)`）；读屏给动作 + 已展开 / 已折叠。

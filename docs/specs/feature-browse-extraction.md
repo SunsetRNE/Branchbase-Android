@@ -67,7 +67,7 @@
 | 模块 | 类型 | 说明 |
 |---|---|---|
 | `:app` | application | 251 个 Kotlin 文件 / 95,165 行；所有页面与业务都在这里 |
-| `:editor` | library | Sora 编辑器封装（写链路） |
+| `:editor` | library | 代码编辑器（EditText 打底，写链路） |
 | `:translate` | library | 沉浸式翻译（README 正文的可选增强） |
 | `:downloader` | library | 下载器（lite 应去掉） |
 | `:imageviewer` | library | 全屏看图（README 图片的可选增强） |

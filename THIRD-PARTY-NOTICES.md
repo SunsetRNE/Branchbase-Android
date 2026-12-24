@@ -13,9 +13,8 @@
 | **vendored** | 文件本体就在仓库里（图标、CSS…） | 跟着**仓库**走 | §一 |
 | **依赖** | 走 Gradle / Cargo 解析，源码不在仓库里 | 跟着**打进 APK 的二进制**走 | §二 |
 
-> **为什么依赖也要列**：`:editor` 的 Sora Editor 是 **LGPL-2.1**、Rust 侧 vendored 编译的
-> libgit2 是 **GPL-2.0（附链接例外）**——两者都会一起进 APK。只声明 vendored 文件、
-> 漏掉这两条，等于声明了一半，而且漏掉的恰好是义务最重的那一半。
+> **为什么依赖也要列**：Rust 侧 vendored 编译的 libgit2 是 **GPL-2.0（附链接例外）**，会一起进 APK。
+> 只声明 vendored 文件、漏掉这一条，等于声明了一半，而且漏掉的恰好是义务最重的那一半。
 
 ---
 
@@ -32,7 +31,7 @@
 | `LXGWWenKaiScreen.ttf`（霞鹜文楷屏幕阅读版 v1.530，26,095,590 B；**versionCode 408 起不随 APK 分发，用户首次使用时下载**） | SIL OFL 1.1（含保留字体名与附加许可） | [lxgw/LxgwWenKai-Screen](https://github.com/lxgw/LxgwWenKai-Screen) · 主仓库 [lxgw/LxgwWenKai](https://github.com/lxgw/LxgwWenKai) | 下载宿主：GitHub Release `font-lxgw-wenkai-v1.530`（[该 release](https://github.com/SunsetRNE/Branchbase-Android/releases/tag/font-lxgw-wenkai-v1.530) 内附 `OFL.txt`）；App 内保留 `app/src/main/assets/fonts/OFL.txt`（随附完整许可证） |
 | Material Design 图标几何（119 枚常用图标 + 查看器的 close；逐字取自 AndroidX `material-icons-core` / `material-icons-extended` 1.7.8） | Apache-2.0 | [androidx/androidx](https://github.com/androidx/androidx) · [google/material-design-icons](https://github.com/google/material-design-icons) | `ui-kit/src/main/java/com/branchbase/ui/icons/BranchbaseIcons.kt`（versionCode 436 起在 `:ui-kit` 模块）、`imageviewer/.../ImageViewerIcons.kt`（生成脚本 `tools/icons/generate.py`） |
 | `house` 图标（仓库页底栏第一格；描边，2 单位线宽、圆头圆角，几何逐字取自上游 `icons/house.svg`，2026-12-19 取） | ISC | [lucide-icons/lucide](https://github.com/lucide-icons/lucide) | `ui-kit/src/main/java/com/branchbase/uikit/icons/LucideIcons.kt`（文件头已注明来源；许可证原文见本节末尾） |
-| TextMate 语法文件 24 个（代码高亮用：Kotlin / Java / Rust / C / C++ / Python / JavaScript / TypeScript / Go / Shell / JSON / YAML / TOML / HTML / CSS / XML / SQL / Dockerfile / Ruby / PHP / Swift / C# / Lua / Markdown；versionCode 603 起，609 补 Markdown；**除下列改动外原样分发**：XML 的 `comments` 规则把误放进 `captures` 的 `end` / `name` 挪回规则层（623）；YAML 换成 Red Hat 的自包含语法（624）；C# `await`、CSS 选择器、JS / TS `var-expr`、Markdown 删除线里的变长 look-behind 改写成定长（625）） | MIT | [microsoft/vscode](https://github.com/microsoft/vscode) `957385e0`（21 个，各内置扩展 `package.json` 的 `license` 字段均为 MIT）· [fwcd/vscode-kotlin](https://github.com/fwcd/vscode-kotlin) `4a7c1538` · [tamasfe/taplo](https://github.com/tamasfe/taplo) `08f343be`（TOML）· [redhat-developer/vscode-yaml](https://github.com/redhat-developer/vscode-yaml) `55ca5c6a1e76`（YAML） | `editor/src/main/assets/textmate/grammars/*.tmLanguage.json`；四份许可证原文随附在同目录（`LICENSE-vscode.txt` / `LICENSE-vscode-kotlin.txt` / `LICENSE-taplo.txt` / `LICENSE-redhat-yaml.txt`） |
+| TextMate 语法文件 24 个（代码高亮用：Kotlin / Java / Rust / C / C++ / Python / JavaScript / TypeScript / Go / Shell / JSON / YAML / TOML / HTML / CSS / XML / SQL / Dockerfile / Ruby / PHP / Swift / C# / Lua / Markdown；versionCode 603 起，609 补 Markdown；**728 起高亮下线、解析引擎待另配**，文件仍随仓库与 APK 分发；**除下列改动外原样分发**：XML 的 `comments` 规则把误放进 `captures` 的 `end` / `name` 挪回规则层（623）；YAML 换成 Red Hat 的自包含语法（624）；C# `await`、CSS 选择器、JS / TS `var-expr`、Markdown 删除线里的变长 look-behind 改写成定长（625）） | MIT | [microsoft/vscode](https://github.com/microsoft/vscode) `957385e0`（21 个，各内置扩展 `package.json` 的 `license` 字段均为 MIT）· [fwcd/vscode-kotlin](https://github.com/fwcd/vscode-kotlin) `4a7c1538` · [tamasfe/taplo](https://github.com/tamasfe/taplo) `08f343be`（TOML）· [redhat-developer/vscode-yaml](https://github.com/redhat-developer/vscode-yaml) `55ca5c6a1e76`（YAML） | `editor/src/main/assets/textmate/grammars/*.tmLanguage.json`；四份许可证原文随附在同目录（`LICENSE-vscode.txt` / `LICENSE-vscode-kotlin.txt` / `LICENSE-taplo.txt` / `LICENSE-redhat-yaml.txt`） |
 
 > 字体是**原样分发**（未裁剪、未改字形）：OFL 允许随软件一起再分发，保留字体名
 > 「霞鹜 / 霞鶩 / 落霞孤鹜 / 落霞孤鶩 / LXGW」只约束**修改版**；本仓库不做子集化，
@@ -71,19 +70,14 @@ SHA-256，失败 / 离线时回落系统字体，可重试。`-PdefaultFont=wenk
 
 ## 二、构建依赖（会进 APK 的二进制）
 
-### 2.1 非 MIT 的两条（重点）
+### 2.1 非 MIT 的一条（重点）
 
 | 组件 | 版本 | 许可证 | 上游仓库 | 引入位置 |
 |---|---|---|---|---|
-| **Sora Editor**（代码编辑器：TextMate 高亮 / 行号 / 折叠） | `0.23.6` | **LGPL-2.1** ⚠️ | [Rosemoe/sora-editor](https://github.com/Rosemoe/sora-editor) | `gradle/libs.versions.toml`（`soraEditor`）→ 只被 `:editor` 模块引用 |
 | **libgit2**（clone / pull / commit / push 的 C 库，随 `git2` crate **vendored 编译**） | `1.7.2` | **GPL-2.0（附 LINKING EXCEPTION）** ⚠️ | [libgit2/libgit2](https://github.com/libgit2/libgit2) | `core/Cargo.toml`（`git2` 的 `vendored-libgit2` 特性） |
 
-这两条当前用法为什么成立（合规姿势写下来，换用法时要重新判）：
+这一条当前用法为什么成立（合规姿势写下来，换用法时要重新判）：
 
-- **Sora Editor（LGPL-2.1）**：以**未修改的库**形式动态链接（Gradle 依赖，不是把源码拷进仓库），
-  因此本项目的 MIT 声明不受影响；只有**修改库本身**才会触发 LGPL 的传染条款。
-  封装边界也刻意留好了：第三方编辑器库**只**在 `:editor` 模块声明，主应用不直接依赖它
-  （见 `editor/build.gradle.kts` 的文件头），换库或删除时只动这一个模块 + 关于页那一行痕迹。
 - **libgit2（GPL-2.0 + 链接例外）**：例外条款原文允许「link the compiled version of this library
   into combinations with other programs, and to distribute those combinations without any
   restriction coming from the use of this file」。本项目通过 `git2` crate 以 `.so` 方式链接、
@@ -156,12 +150,11 @@ Branchbase 自己的部分只有薄薄一层，落在 `ui/navigation/`：
 
 1. **新增第三方内容 → 本文件必须同步加一行**：组件 / 版本 / 许可证 / 上游仓库 / 在本仓库的位置；
    **非 MIT 的一律单列**（不允许只写「见 Cargo.lock」这类含糊表述）。
-2. **三处痕迹必须一致**：本文件 · `EditorModuleInfo`（`:editor`，关于页展示用）· 关于页那一行文案。
-   升级 Sora Editor 时三处一起改 —— 版本号的真源是 `gradle/libs.versions.toml` 的 `soraEditor`。
-3. **移除组件时删对应行**：`:editor` 的删除步骤写在 `editor/build.gradle.kts` 文件头
-   （删模块 + `settings.gradle.kts` 的 include + 关于页那一行）。
+2. **版本号只写一处**：Gradle 依赖的版本真源是 `gradle/libs.versions.toml`，Rust 的是 `core/Cargo.toml`；
+   本文件只引用，不另抄一份。
+3. **移除组件时删对应行**（模块怎么删见该模块 `build.gradle.kts` 的文件头）。
 4. **核对口径**（本节结论的取证方式，2026-09-24）：
-   - Gradle 依赖的许可证：本地 Gradle 缓存里各 POM 的 `<licenses>` 段（例：`io.github.Rosemoe.sora-editor:editor` → `LGPL v2.1`）；
+   - Gradle 依赖的许可证：本地 Gradle 缓存里各 POM 的 `<licenses>` 段；
    - Rust crate 的许可证：crates.io registry 中各自 `Cargo.toml` 的 `license` 字段；
    - libgit2：`libgit2/COPYING`（GPL-2.0 + `LINKING EXCEPTION` 段）；
    - OpenSSL：`openssl-src` 内的 `LICENSE.txt`（Apache-2.0）；

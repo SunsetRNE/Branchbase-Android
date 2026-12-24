@@ -1,7 +1,8 @@
 # 文本编辑器功能清单（原生 Kotlin · EditText 打底）
 
-> **状态**：清单，**未实现**（2026-12-17）。
-> **裁决**：§6 六条已裁决（2026-12-24）；清单其余各条见 §6.1（另存为、新文件保留偏好、三段结构、拖拽排序二期已裁决），菜单与符号栏的自定义设计见 §7。阶段仍未排期。
+> **状态**：清单；第一批 M1 已开工（versionCode 728 起，2026-12-24），其余未实现。
+> **裁决**：§6 六条已裁决（2026-12-24）；清单其余各条见 §6.1（另存为、新文件保留偏好、三段结构、拖拽排序二期已裁决），菜单与符号栏的自定义设计见 §7。
+> **M1 的三处裁决**（2026-12-24 晚，用户答 1A / 2A / 3A）：本批不带语法高亮、解析引擎另排一单；撤销重做与工具弹窗入口进文件页顶栏（`:editor` 加控制器句柄），合并冲突页不动；行操作 9 项，「替换行」留到 M3。M2–M5 仍未排期。
 > **来源与口径**：整理自对一款第三方安卓文本编辑器的界面推测；截图与录屏不入库，来源应用的名字不写。
 > 【实拍】= 画面里直接看到；【推断】= 由画面强推出；【猜测】= 合理但无证据，落地前要验证。
 > 「阶段」是提议，不是裁决（见 §5）。
@@ -13,19 +14,18 @@
 - **不做**：参考应用里与私有归档格式相关的功能（用户裁决排除）；它隐藏菜单里另外两项未公开的功能（材料里是打码的，不做推测）。
 - 清单是候选功能与取舍依据，不是承诺；每项落地前再定做不做。
 
-## 2. 现状（`:editor` 模块）
+## 2. 现状（`:editor` 模块，versionCode 728 换内核后）
 
 | 项 | 现状 |
 |---|---|
-| 内核 | Sora Editor（LGPL-2.1）的封装：`CodeEditor` 经 `AndroidView` 进 Compose |
-| 对外接口 | 只有一个组件 `BranchbaseCodeEditor`：受控 `text` + `textRevision` 回灌、`readOnly`、明暗、底色、两种排版（CODE / PLAIN）、语种、高亮颜色、按行滚动锚点 |
-| 高亮 | TextMate 语法 24 种（`editor/src/main/assets/textmate/grammars`），后台线程加载，任何一步失败退回无高亮 |
+| 内核 | 原生 Kotlin + EditText 打底：`BranchbaseEditorView`（自绘行号栏与滚动条）→ `HorizontalScrollView` → `CodeEditText` |
+| 对外接口 | 只有一个组件 `BranchbaseCodeEditor`：受控 `text` + `textRevision` 回灌、`readOnly`、明暗、底色、两种排版（CODE / PLAIN）、按行滚动锚点 |
+| 高亮 | **已下线**：24 个语法文件留在 `editor/src/main/assets/textmate/grammars`，`EditorLanguage` 表也留着，解析引擎待另配（见 §4） |
 | 已有能力 | 行号（右对齐、左侧留白 8dp、**不画竖线**）、等宽字体、代码不换行 / 纯文本换行、括号配对高亮、只读预览、浅 / 深两套显式配色 |
-| 设置 | 「Git 行为管理」页里的语法高亮一组：三枚开关 + 24 个语种勾选（`HighlightSettingsSection.kt`） |
 | 接线钉子 | `FileEditorWiringTest` 等源码级钉子 |
 
 换内核只动 `:editor`：对外仍是 `BranchbaseCodeEditor` 这一个组件，调用方不改。
-**Sora 依赖移除**（2026-12-24 裁决，见 §6）：`sora-editor` 与 `sora-editor-textmate` 两条依赖、关于页的版本行、`THIRD-PARTY-NOTICES.md` 里的登记都随之删掉。
+**Sora 依赖已移除**（2026-12-24 裁决，见 §6）：`sora-editor` 与 `sora-editor-textmate` 两条依赖、关于页的版本行、`THIRD-PARTY-NOTICES.md` 里的登记都已删掉。
 
 ## 3. 功能清单
 
@@ -180,7 +180,7 @@
 ## 4. EditText 打底的实现要点
 
 - **白拿**：选区手柄、放大镜（API 26+）、输入法（含合成）、剪贴板、滚动。
-- **高亮**：沿用现有 TextMate 语法文件（24 种）；逐行分词结果转成 Span，只对可见行挂，避免整篇 `setSpan`。**Sora 移除后解析引擎要另配** —— tm4e 没有直接声明，是经 Sora 的 `language-textmate` 带进来的；直接依赖哪一个解析库排期时定。
+- **高亮**：沿用现有 TextMate 语法文件（24 种）；逐行分词结果转成 Span，只对可见行挂，避免整篇 `setSpan`。**解析引擎要另配**（2026-12-24 核对）：tm4e 不是独立依赖 —— 162 个 `org.eclipse.tm4e` 类打包在 Sora 的 `language-textmate` AAR 里，且是 Sora 改过的分支（`Grammar` / `LineTokenizer` / `Registry` 等 12 个核心类直接引用 Sora 类型），抽不出来；官方包 `org.eclipse.tm4e:org.eclipse.tm4e.core` 不在 Maven Central（搜到的 6 个都是第三方重新打包的）。用户裁决：第一批不带高亮，解析引擎另排一单。
 - **撤销 / 重做**：自建编辑栈（记录起点、删掉的一段、插入的一段，合并连续输入）；EditText 自带的撤销没有对外接口。
 - **自动缩进、成对符号、补全**：走自定义 `InputConnection`。
 - **行号栏、缩进参考线、当前行高亮、换行箭头**：按 `Layout` 的行坐标自绘，不改 EditText 本身。

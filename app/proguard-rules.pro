@@ -48,36 +48,14 @@
 -keep class * extends androidx.room.RoomDatabase { void <init>(); }
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 四、sora-editor / TextMate / Joni（:editor 模块，反射重灾区）
-# ─────────────────────────────────────────────────────────────────────────────
-# 4.1 `language-textmate` 用 Gson 反序列化语法/主题/语言配置，Gson 按**字段名**反射赋值。
-#     字段被 R8 改名后语法表解析不出来 —— 表现是「编辑器能开、但没有高亮」，不报错。
-#     tm4e 只有 ~165 个类，整包 keep 比逐字段猜更可靠；这也覆盖 ObjectCloner 的
-#     `getMethod("clone")`（改名后会静默回退成「返回原对象」，造成高亮串色）。
--keep class org.eclipse.tm4e.** { *; }
-# 4.2 sora 自己的 Gson 模型与读取器（LanguageDefinition / GrammarDefinition /
-#     LanguageDefinitionList 等）同理。
--keep class io.github.rosemoe.sora.langs.textmate.registry.model.** { *; }
--keep class io.github.rosemoe.sora.langs.textmate.registry.reader.** { *; }
-# 4.3 JCodings 的 `org.jcodings.Encoding` 按类名反射加载 Transcoder；joni 本身没有反射，
-#     但它会引用 JCodings 的可选实现，R8 的缺失类警告在这里关掉。
--keep class org.jcodings.** { *; }
--dontwarn org.jcodings.**
--dontwarn org.joni.**
-# 4.4 sora-editor 主体（389 个类）**不整包 keep**：逐字节码扫过，只有
-#     `TextLayoutHelper` 反射 Android 框架的 `DynamicLayout.mTextDir`（框架类不会被混淆），
-#     没有对自身类/方法的反射。整包 keep 会白白挡住摇树与优化。
-#     真机冒烟的「代码页语法高亮 + 编辑保存」是这条边界的执法者。
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 五、栈与 mapping
+# 四、栈与 mapping
 # ─────────────────────────────────────────────────────────────────────────────
 # 混淆后崩溃栈里的类名/方法名要能靠 `mapping.txt` 还原；行号与源文件名本身不是秘密，
 # 保留它们让「哪个文件哪一行」直接可读（mapping.txt 由 CI 归档，见 BUILD-NOTES §十一）。
 -keepattributes SourceFile,LineNumberTable
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 六、Shizuku 用户服务（静默安装）
+# 五、Shizuku 用户服务（静默安装）
 # ─────────────────────────────────────────────────────────────────────────────
 # 用户服务进程由 Shizuku / Stellar 按**类名**从 APK 里加载（不走 App 的入口），
 # R8 改名或裁掉就起不来；两个构造（无参 / 带 Context）也都要留着。

@@ -739,7 +739,6 @@
     <string name="label_credential_count">%1$s</string>
     <string name="nav_projects">Proyectos</string>
     <string name="action_clone_repository">Clonar repositorio</string>
-    <string name="label_code_editor">Editor de código</string>
     <string name="action_push_repo">Hacer push del repositorio %1$s</string>
     <string name="note_new_branch_from_current">Se crea a partir de la rama actual y se cambia a ella automáticamente.</string>
     <string name="state_updated">Actualizado</string>
@@ -770,7 +769,6 @@
     <string name="action_clone_repo">Clonar el repositorio %1$s</string>
     <string name="error_repo_status_engine_unavailable">No se puede leer el estado del repositorio (motor no disponible)</string>
     <string name="error_update_failed">Error al actualizar: %1$s</string>
-    <string name="label_editor_module_info">%1$s %2$s (%3$s)</string>
     <string name="label_project_home">Inicio del proyecto</string>
     <string name="toast_cloned_to">Clonado en %1$s</string>
     <string name="confirm_discard_before_switch_body">El área de trabajo tiene %1$s cambios; cambiar de rama puede fallar o sobrescribirlos.\nSi confirmas, primero se descartan todos los cambios y luego se cambia de rama (esta acción no se puede deshacer).</string>
@@ -2328,17 +2326,6 @@
         <item quantity="many">%1$d carpetas no tienen contenido y no se subirán en esta confirmación: %2$s. Añade contenido y vuelve a confirmar para incluirlas.</item>
         <item quantity="other">%1$d carpetas no tienen contenido y no se subirán en esta confirmación: %2$s. Añade contenido y vuelve a confirmar para incluirlas.</item>
     </plurals>
-    <string name="settings_syntax_highlight">Resaltado de sintaxis</string>
-    <string name="highlight_pre_cache">Caché previo del resaltado de sintaxis</string>
-    <string name="highlight_auto_close">Desactivar el resaltado de sintaxis tras un fallo</string>
-    <string name="highlight_crash_dialog">Diálogo de aviso de fallo del resaltado de sintaxis</string>
-    <string name="highlight_crash_title">Error de resaltado de sintaxis</string>
-    <string name="highlight_notice_crash_closed">La aplicación falló la última vez que se abrió %1$s, por lo que se desactivó el resaltado de este lenguaje. Puedes volver a activarlo en la lista de lenguajes.</string>
-    <string name="highlight_notice_crash_kept">La aplicación falló la última vez que se abrió %1$s. El resaltado de este lenguaje sigue activado; puedes desactivarlo en la lista de lenguajes.</string>
-    <string name="highlight_notice_silent_closed">El resaltado de sintaxis de %1$s falló, por lo que se desactivó el resaltado de este lenguaje. Puedes volver a activarlo en la lista de lenguajes.</string>
-    <string name="highlight_notice_silent_kept">El resaltado de sintaxis de %1$s falló. El resaltado de este lenguaje sigue activado; puedes desactivarlo en la lista de lenguajes.</string>
-    <string name="highlight_notice_precache_closed">El caché previo del resaltado de sintaxis falló, por lo que se desactivó. Puedes volver a activarlo abajo.</string>
-    <string name="highlight_notice_precache_kept">El caché previo del resaltado de sintaxis falló. Sigue activado; puedes desactivarlo abajo.</string>
     <string name="markdown_preview_failed">No se pudo renderizar la vista previa</string>
     <string name="markdown_outline">Índice</string>
     <string name="settings_update">Actualizaciones</string>

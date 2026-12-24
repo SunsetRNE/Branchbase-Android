@@ -2,6 +2,7 @@ package com.branchbase.ui.repository
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -9,14 +10,16 @@ import org.junit.Test
  * 「文件页编辑态 = `:editor` 模块的代码编辑器」的结构性钉子（源码级，套路同 `BackConsumptionTest`：
  * 这些行为只有真机上肉眼可见，JVM 单测里没有 Compose / Android 运行时，只能把规则钉在源码上）。
  *
- * 背景：`:editor` 模块封装了 Sora Editor，关于页也留了「代码编辑器」的痕迹行，
- * 但组件 `BranchbaseCodeEditor` 在 App 里**一次都没被调用过** —— 文件页的编辑态用的还是
- * Material 的 `OutlinedTextField`：四周一圈方框、没有行号，观感比同一页的只读预览还差。
- *
- * 这类「模块写了却没人接」的缺陷编译不报、测试不红，只有真机肉眼能看出来，所以钉两条：
+ * 背景（602）：`:editor` 模块写好了，但组件 `BranchbaseCodeEditor` 在 App 里**一次都没被调用过** ——
+ * 文件页的编辑态用的还是 Material 的 `OutlinedTextField`：四周一圈方框、没有行号，
+ * 观感比同一页的只读预览还差。这类「模块写了却没人接」的缺陷编译不报、测试不红，
+ * 只有真机肉眼能看出来，所以钉两条：
  *
  * 1. 文件页必须调用 `BranchbaseCodeEditor`（`:editor` 不是摆设）；
  * 2. 编辑态的**正文**不得回退到带方框的输入框（提交信息那种单行输入不受此限）。
+ *
+ * 另两条是 728 换内核时从 `HighlightWiringTest` 挪过来的：只读视图走不走编辑器、纯文本留不留白，
+ * 与高亮无关（那两条原先和高亮钉子写在同一个类里，高亮整套下线后类删了，钉子不能跟着丢）。
  */
 class FileEditorWiringTest {
 
@@ -71,6 +74,35 @@ class FileEditorWiringTest {
         assertTrue(
             "必须把页面按选项算出的表面色传给编辑器（backgroundColor = editorSurface…），否则编辑区与只读正文色差可见",
             Regex("backgroundColor\\s*=\\s*editorSurface\\.toArgb\\(\\)").containsMatchIn(text),
+        )
+    }
+
+    @Test
+    fun `只读代码视图与纯文本视图也走编辑器`() {
+        val text = code(viewerPath)
+        assertTrue(
+            "查看态的代码与纯文本视图应交给编辑器（决策 i；纯文本 633 起）",
+            Regex("""ready && \(viewMode == FileViewMode\.CODE \|\| viewMode == FileViewMode\.PLAIN\) && canUseEditorReadOnly""")
+                .containsMatchIn(text),
+        )
+        assertTrue(
+            "带行锚点或正文过大时仍走原列表",
+            Regex("""val canUseEditorReadOnly = highlightLines == null && content\.length <= EDITOR_READONLY_MAX_CHARS""")
+                .containsMatchIn(text),
+        )
+    }
+
+    @Test
+    fun `只读纯文本编辑器铺到底部，不留白`() {
+        val text = source(viewerPath)
+        assertTrue(
+            "纯文本仍留左右 16dp 的正文边距",
+            Regex("""if \(viewMode == FileViewMode\.PLAIN\) Modifier\.padding\(horizontal = 16\.dp\) else Modifier""")
+                .containsMatchIn(text),
+        )
+        assertFalse(
+            "只读编辑器不能带底部留白：留白把编辑器压短，底下露出一块页面底色（634）",
+            Regex("""BranchbaseCodeEditor\([\s\S]{0,400}?\.padding\(bottom = """).containsMatchIn(text),
         )
     }
 }

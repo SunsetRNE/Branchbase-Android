@@ -315,8 +315,8 @@ android {
     }
 
     compileOptions {
-        // Sora Editor 的 language-textmate 要求 app 启用 core library desugaring
-        // （AAR 元数据检查会拦下来，见 :app:checkDebugAarMetadata）
+        // core library desugaring 保留开启：它最早是为 Sora Editor 的 language-textmate 开的，
+        // 那两条依赖已移除（versionCode 728）；关掉是否影响其它变体没有逐个验过，先不动。
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -481,7 +481,7 @@ configurations.all {
 
 dependencies {
 
-    // 代码编辑器独立模块（封装 Sora Editor）—— 换库 / 升级 / 移除只动 :editor
+    // 代码编辑器独立模块（原生 Kotlin + EditText 打底）—— 换内核只动 :editor
     implementation(project(":editor"))
 
     // 沉浸式翻译独立模块（设置 / 分片 / 占位符保护 / 缓存 / 调度 / 页面脚本）
@@ -527,7 +527,7 @@ dependencies {
     // 标准版不带这个模块，也不带它的任何入口；壳不 import 它的类型，由 `app/src/onnx/` 源集注册后端。
     "onnxImplementation"(project(":translate-onnx"))
 
-    // core library desugaring：Sora Editor 的 language-textmate 要求
+    // core library desugaring：保留开启（原因见上面 compileOptions 的注释）
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     implementation(libs.androidx.core.ktx)

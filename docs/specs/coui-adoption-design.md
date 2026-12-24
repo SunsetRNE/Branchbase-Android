@@ -46,7 +46,7 @@
 | 性质 | **Miuix 的 fork 换皮** | API 与 Miuix 一一对应，视觉换成 ColorOS 17（颜色 / 圆角 / 动效曲线 / 按压反馈） |
 | 形态 | Compose **Multiplatform** 库 | Android 用 `-android` 变体；`coui-ui-android` AAR 实测 **6.4 MB** |
 | 许可 | Apache-2.0 | 与本仓库 MIT 兼容，但必须登记进 `THIRD-PARTY-NOTICES.md` §二 |
-| 成熟度 | 自述 **experimental，API 可能随时变**；单人维护 | 与 `:editor` 的 Sora Editor、`kyant-backdrop` 同级风险，但迭代更快 |
+| 成熟度 | 自述 **experimental，API 可能随时变**；单人维护 | 与 `kyant-backdrop` 同级风险，但迭代更快 |
 
 它解决的问题是"**把 App 画成 ColorOS 原生设置页**"：大圆角卡片、分类标题、折叠大标题、
 面板材质模糊、胶囊按钮、悬浮导航栏、超椭圆圆角。
@@ -98,7 +98,7 @@
 > 2.0.x 换成 kotlin-stdlib **2.4.10** + Compose Multiplatform 1.12，**会要求升 Kotlin，属于另一件事**。
 
 COUI 的情况更硬：它**没有任何一个版本**能配 Kotlin 2.3.10（1.0.0 起就是 2.4.10）。
-所以"引库"的前置是一次**平台升级专项**（Kotlin 2.4 + Compose 1.11 + AGP/KSP 协同 + `:editor` 的 Sora Editor 兼容验证 + 5 渠道构建回归），
+所以"引库"的前置是一次**平台升级专项**（Kotlin 2.4 + Compose 1.11 + AGP/KSP 协同 + `:editor` 回归 + 5 渠道构建回归），
 跟"要不要这个风格"是两件事，不能混在一个迭代里做。
 
 ---
@@ -200,7 +200,7 @@ COUI 的情况更硬：它**没有任何一个版本**能配 Kotlin 2.3.10（1.0
 
 按顺序做，任何一步不通过就停：
 
-1. **平台升级专项**（独立迭代，不与风格混做）：Kotlin 2.4.x + Compose BOM 1.11.x + KSP/AGP 协同 + `:editor`（Sora Editor 0.23.6）+ `:translate` 回归 + 5 渠道构建；
+1. **平台升级专项**（独立迭代，不与风格混做）：Kotlin 2.4.x + Compose BOM 1.11.x + KSP/AGP 协同 + `:editor` + `:translate` 回归 + 5 渠道构建；
 2. **单页试点**：只挑一个低频页（如"关于"）用 COUI 重写，量 APK 增量、构建时长、`FrameWatch`；
 3. **决策点**：试点若出现"两套材质同屏"或"依赖冲突"，回到 C；
 4. **回滚方案**：COUI 只进独立模块，主 App 通过接口引用，删一行即可回退；
@@ -215,7 +215,7 @@ COUI 的情况更硬：它**没有任何一个版本**能配 Kotlin 2.3.10（1.0
 |---|---|---|
 | COUI 卡片圆角三个口径（发布版 24dp / 文档与主干 12dp） | P0 的取值 | 锁版本读源码；本方案取 v2.1.0 的 24dp，嫌胖可退 16dp |
 | 模糊在 API 31–32 与 33 的观感差 | 低版本用户一致性 | 32 与 33 各一台真机对比 |
-| Compose 1.11 / foundation 1.11.2 与 Sora Editor 0.23.6 的兼容 | 版本链可行性 | 升级分支跑 `:editor` 全量测试 |
+| Compose 1.11 / foundation 1.11.2 与 `:editor`（EditText 打底）的兼容 | 版本链可行性 | 升级分支跑 `:editor` 全量测试 |
 | `navigationevent 1.1.2` 与自研返回栈（`PageBackHandler`）共存 | 返回手势行为 | 试点页跑返回键用例 |
 | 构建时长 / 内存 | aarch64 proot 单槽（约 1 GB 可用） | 升级分支计时对比 `BUILD-NOTES.md` |
 | 6.4 MB AAR 在未开 R8 下的实际包体增量 | 分发体积 | 试点 APK 对比 |

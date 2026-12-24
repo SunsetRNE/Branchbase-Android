@@ -11,7 +11,7 @@ whenToUse: 要动 settings.gradle.kts、任一模块的 build.gradle.kts，或�
 | 模块 | 职责 | 依赖谁 | 谁能依赖它 |
 |---|---|---|---|
 | `:app` | 全部页面与业务、壳接线 | 全部 9 个模块 | — |
-| `:editor` | Sora Editor 封装（对外只 `BranchbaseCodeEditor`） | compose / sora | `:app` |
+| `:editor` | 代码编辑器（EditText 打底，对外只 `BranchbaseCodeEditor`） | compose | `:app` |
 | `:translate` | 沉浸式翻译（设置 / 分片 / 占位符 / 缓存 / 调度 / 页面脚本 / 侧栏段内容与宿主状态 `rail/`），后端与设置落盘由壳注入 | coroutines | `:app` |
 | `:downloader` | 下载引擎 / 前台服务 / 通知 / 安装打开 | coroutines | `:app` |
 | `:imageviewer` | 全屏看图，只认「URL + 请求头 + 关闭回调」 | compose / coil | `:app` |

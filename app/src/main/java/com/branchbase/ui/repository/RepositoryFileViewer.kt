@@ -53,9 +53,6 @@ import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.optNonNullString
 import com.branchbase.editor.BranchbaseCodeEditor
 import com.branchbase.editor.EditorAppearance
-import com.branchbase.editor.EditorHighlightColors
-import com.branchbase.editor.EditorHighlightFailure
-import com.branchbase.editor.EditorLanguage
 import com.branchbase.editor.EditorScrollAnchor
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
@@ -83,8 +80,6 @@ import com.branchbase.ui.profile.CommitModePickerDialog
 import com.branchbase.ui.profile.CommitModeStore
 import com.branchbase.ui.profile.commitMode
 import com.branchbase.ui.profile.saveCommitMode
-import com.branchbase.ui.settings.HighlightCrashWatch
-import com.branchbase.ui.settings.HighlightPrefs
 import com.branchbase.uikit.resolve
 import com.branchbase.theme.CodeSyntax
 import com.branchbase.uikit.theme.LocalIsDarkTheme
@@ -168,6 +163,10 @@ fun FileViewerScreen(
     var loading by remember { mutableStateOf(!newFile) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    // 只读的代码 / 纯文本视图交给编辑器的判据：带行锚点打开、或正文太大时仍走原来的列表。
+    // 位置对齐（currentAnchorLine）与正文分支都要读它，所以放在两者之前。
+    val canUseEditorReadOnly = highlightLines == null && content.length <= EDITOR_READONLY_MAX_CHARS
+
     var editing by remember { mutableStateOf(newFile) }
     /**
      * 视图轨道（Markdown / 代码 / 纯文本）选中的那一段。
@@ -181,36 +180,6 @@ fun FileViewerScreen(
             visit?.viewMode?.takeIf { it in viewModes }
                 ?: if (newFile) FileViewMode.CODE else viewModes.first(),
         )
-    }
-    /**
-     * 语法高亮（603 / 629 / 633）：代码与纯文本两种视图都高亮；Markdown 预览是渲染后的网页，不高亮。
-     * 扩展名认不出来、用户没勾这个语种、或它本次运行出过错 → 不高亮。
-     * `.h` 这种两个语种都认的扩展名取第一个勾着的（见 [HighlightPrefs.languageFor]）。
-     */
-    val highlightLanguage = remember(path, HighlightPrefs.revision) { HighlightPrefs.languageFor(context, path) }
-    val highlightOn = viewMode != FileViewMode.MARKDOWN && highlightLanguage != null
-    // 只读纯文本：有语种可高亮、且正文放得进编辑器时改走编辑器（633）；否则仍是原来那份纯阅读列表。
-    val plainUsesEditor = highlightLanguage != null && highlightLines == null && content.length <= SORA_READONLY_MAX_CHARS
-    // 语法令牌的颜色只有一个真源：App 的 CodeSyntax（明暗 / 皮肤跟着走）
-    val highlightColors = EditorHighlightColors(
-        keyword = CodeSyntax.Keyword.toArgb(),
-        string = CodeSyntax.StringLit.toArgb(),
-        comment = CodeSyntax.Comment.toArgb(),
-        function = CodeSyntax.Function.toArgb(),
-        number = CodeSyntax.Number.toArgb(),
-    )
-    val onHighlightAttached: (EditorLanguage) -> Unit = { language ->
-        HighlightCrashWatch.markActive(context, path, language)
-        HighlightPrefs.markRecent(context, language)
-    }
-    val onHighlightFailure: (EditorHighlightFailure) -> Unit = {
-        // 出过错之后这一页不再挂着高亮：面包屑要跟着清，否则之后编辑器别处出事会被误归因
-        HighlightCrashWatch.markInactive(context, path)
-        HighlightCrashWatch.reportSilent(context, it)
-    }
-    // 面包屑：离开本页、或不再高亮（换视图 / 换语种）时清掉「这一页挂着哪个语种的高亮」
-    DisposableEffect(path, highlightOn, highlightLanguage) {
-        onDispose { HighlightCrashWatch.markInactive(context, path) }
     }
     // 新文件：缓存提交模式下这里可能已经有草稿（点「创建」时直接打开它）；没有就是空文件。
     // 一次小文件读，和「编辑」按钮里读草稿是同一条路。
@@ -228,7 +197,7 @@ fun FileViewerScreen(
     val login = remember { AccountStore.currentLogin(context) }
     // ── 三段视图的位置对齐（606）────────────────────────────────────────────
     //
-    // 三段各有各的滚动容器：预览是外层 Column 的滚动，代码是 Sora 的 scroller，纯文本是 LazyColumn。
+    // 三段各有各的滚动容器：预览是外层 Column 的滚动，代码与纯文本是编辑器自己的滚动。
     // 位置都由页面持有（切走不丢），切换时再按「最上面是第几行」对齐一次：
     // 代码 ↔ 纯文本按行号精确对齐；预览没有行坐标，按滚动比例经 FileViewAnchor 折算。
     val previewScroll = rememberScrollState()
@@ -246,7 +215,7 @@ fun FileViewerScreen(
     fun currentAnchorLine(): Int = when (viewMode) {
         FileViewMode.CODE -> if (editing) editAnchor.firstVisibleLine else viewAnchor.firstVisibleLine
         FileViewMode.PLAIN ->
-            if (editing) editAnchor.firstVisibleLine else if (plainUsesEditor) viewAnchor.firstVisibleLine else plainListState.firstVisibleItemIndex
+            if (editing) editAnchor.firstVisibleLine else if (canUseEditorReadOnly) viewAnchor.firstVisibleLine else plainListState.firstVisibleItemIndex
         FileViewMode.MARKDOWN ->
             if (previewScroll.maxValue > 0) {
                 FileViewAnchor.of(previewSource).lineAtFraction(previewScroll.value.toFloat() / previewScroll.maxValue)
@@ -958,7 +927,6 @@ fun FileViewerScreen(
     val pageSurface = if (ready && viewMode != FileViewMode.CODE) Primer.BackgroundPrimary else codeSurface
     val editorSurface = if (viewMode == FileViewMode.PLAIN) Primer.BackgroundPrimary else codeSurface
     val bottomInset = PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current))
-    val canUseSoraReadOnly = highlightLines == null && content.length <= SORA_READONLY_MAX_CHARS
 
     Box(Modifier.fillMaxSize()) {
 
@@ -1043,10 +1011,6 @@ fun FileViewerScreen(
                         backgroundColor = editorSurface.toArgb(),
                         // 只有「恢复草稿 / 放弃草稿回到原文」会 +1（见 draftRevision 的注释）
                         textRevision = draftRevision,
-                        language = highlightLanguage.takeIf { highlightOn },
-                        highlightColors = highlightColors,
-                        onHighlightAttached = onHighlightAttached,
-                        onHighlightFailure = onHighlightFailure,
                         scrollAnchor = editAnchor,
                     )
                     // 编辑器始终在组合里：切到代码 / 纯文本时把它摆到锚点那一行
@@ -1064,7 +1028,7 @@ fun FileViewerScreen(
                 }
             } else if (ready && viewMode == FileViewMode.MARKDOWN) {
                 markdownPreview(Modifier.weight(1f).fillMaxWidth())
-            } else if (ready && viewMode == FileViewMode.PLAIN && !plainUsesEditor) {
+            } else if (ready && viewMode == FileViewMode.PLAIN && !canUseEditorReadOnly) {
                 FileViewerPlainBody(
                     content = content,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -1074,9 +1038,9 @@ fun FileViewerScreen(
                 LaunchedEffect(syncTick) {
                     if (syncTick > 0) plainListState.scrollToItem(anchorLine)
                 }
-            } else if (ready && (viewMode == FileViewMode.CODE || viewMode == FileViewMode.PLAIN) && canUseSoraReadOnly) {
-                // 只读代码视图与纯文本视图都用编辑器（决策 i；纯文本 633 起）：查看与编辑同一套渲染，高亮只有一条路。
-                // 带行锚点打开（Sora 没有画行背景的公开接口）或正文太大（整篇进模型）时仍走下面的列表。
+            } else if (ready && (viewMode == FileViewMode.CODE || viewMode == FileViewMode.PLAIN) && canUseEditorReadOnly) {
+                // 只读代码视图与纯文本视图都用编辑器（决策 i；纯文本 633 起）：查看与编辑同一套渲染。
+                // 带行锚点打开或正文太大（整篇进模型）时仍走下面的列表。
                 BranchbaseCodeEditor(
                     text = content,
                     // 纯文本只留左右 16dp 的正文边距，**底部不留白**（634）：
@@ -1091,10 +1055,6 @@ fun FileViewerScreen(
                     // 只读没有输入，文本变了就该整段回灌：拿内容的哈希当版本号（内容变了哈希就变）
                     textRevision = content.hashCode(),
                     appearance = if (viewMode == FileViewMode.PLAIN) EditorAppearance.PLAIN else EditorAppearance.CODE,
-                    language = highlightLanguage.takeIf { highlightOn },
-                    highlightColors = highlightColors,
-                    onHighlightAttached = onHighlightAttached,
-                    onHighlightFailure = onHighlightFailure,
                     scrollAnchor = viewAnchor,
                 )
                 LaunchedEffect(syncTick) {
@@ -1817,9 +1777,9 @@ internal fun putContentSha(json: String?): String? {
 /**
  * 只读代码视图交给编辑器的正文上限（字符数）。
  *
- * Sora 把整篇正文放进自己的文本模型（列表是按行虚拟化的），超长的文件仍走原来的行列表。
+ * 编辑器把整篇正文放进一个 EditText（列表是按行虚拟化的），超长的文件仍走原来的行列表。
  */
-private const val SORA_READONLY_MAX_CHARS = 400_000
+private const val EDITOR_READONLY_MAX_CHARS = 400_000
 
 /** 切回预览时等正文量出高度（滚动范围 > 0）的上限；到点还没量出来就不对齐。 */
 private const val PREVIEW_SYNC_TIMEOUT_MS = 1_500L

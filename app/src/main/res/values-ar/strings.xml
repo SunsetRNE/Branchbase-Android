@@ -745,7 +745,6 @@
     <string name="label_credential_count">%1$s</string>
     <string name="nav_projects">المشاريع</string>
     <string name="action_clone_repository">استنساخ مستودع</string>
-    <string name="label_code_editor">محرر الشيفرة</string>
     <string name="action_push_repo">دفع المستودع %1$s</string>
     <string name="note_new_branch_from_current">يُنشأ من الفرع الحالي ويُنتقل إليه تلقائيًا.</string>
     <string name="state_updated">تم التحديث</string>
@@ -776,7 +775,6 @@
     <string name="action_clone_repo">استنساخ المستودع %1$s</string>
     <string name="error_repo_status_engine_unavailable">تعذّرت قراءة حالة المستودع (المحرك غير متاح)</string>
     <string name="error_update_failed">فشل التحديث: %1$s</string>
-    <string name="label_editor_module_info">%1$s %2$s (%3$s)</string>
     <string name="label_project_home">الصفحة الرئيسية للمشروع</string>
     <string name="toast_cloned_to">تم الاستنساخ إلى %1$s</string>
     <string name="confirm_discard_before_switch_body">في شجرة العمل %1$s تعديل، وقد يفشل تبديل الفرع أو يطمسها.\nعند التأكيد تُتجاهل كل التعديلات أولًا ثم يتم التبديل (لا يمكن التراجع عن هذا الإجراء).</string>
@@ -2412,17 +2410,6 @@
         <item quantity="many">%1$d مجلدًا بلا محتوى، ولن يُرفع في هذا الإيداع: %2$s. أضف محتوى إليه ثم أودِع مرة أخرى لتضمينه.</item>
         <item quantity="other">%1$d مجلد بلا محتوى، ولن يُرفع في هذا الإيداع: %2$s. أضف محتوى إليه ثم أودِع مرة أخرى لتضمينه.</item>
     </plurals>
-    <string name="settings_syntax_highlight">تمييز الصياغة</string>
-    <string name="highlight_pre_cache">التخزين المسبق لتمييز الصياغة</string>
-    <string name="highlight_auto_close">إيقاف تمييز الصياغة تلقائيًا بعد التعطل</string>
-    <string name="highlight_crash_dialog">نافذة تحذير تعطل تمييز الصياغة</string>
-    <string name="highlight_crash_title">خطأ في تمييز الصياغة</string>
-    <string name="highlight_notice_crash_closed">تعطل التطبيق آخر مرة عند فتح %1$s، لذا أُوقف تمييز هذه اللغة. يمكنك إعادة تفعيله من قائمة اللغات.</string>
-    <string name="highlight_notice_crash_kept">تعطل التطبيق آخر مرة عند فتح %1$s. تمييز هذه اللغة لا يزال يعمل؛ يمكنك إيقافه من قائمة اللغات.</string>
-    <string name="highlight_notice_silent_closed">فشل تمييز الصياغة للغة %1$s، لذا أُوقف تمييز هذه اللغة. يمكنك إعادة تفعيله من قائمة اللغات.</string>
-    <string name="highlight_notice_silent_kept">فشل تمييز الصياغة للغة %1$s. تمييز هذه اللغة لا يزال يعمل؛ يمكنك إيقافه من قائمة اللغات.</string>
-    <string name="highlight_notice_precache_closed">فشل التخزين المسبق لتمييز الصياغة، لذا أُوقف التخزين المسبق. يمكنك إعادة تفعيله أدناه.</string>
-    <string name="highlight_notice_precache_kept">فشل التخزين المسبق لتمييز الصياغة. التخزين المسبق لا يزال يعمل؛ يمكنك إيقافه أدناه.</string>
     <string name="markdown_preview_failed">تعذّر عرض المعاينة</string>
     <string name="markdown_outline">جدول المحتويات</string>
     <string name="settings_update">التحديثات</string>

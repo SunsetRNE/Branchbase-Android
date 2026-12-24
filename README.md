@@ -116,6 +116,6 @@ tools/build/build-core.sh         # Rust core → app/src/main/jniLibs/arm64-v8a
 ## License
 
 MIT — see [`LICENSE`](LICENSE). Third-party components are declared in
-[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md); two of them are **not** MIT:
-Sora Editor (LGPL-2.1) and libgit2 (GPL-2.0 with linking exception). The “Branchbase” name and
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md); one of them is **not** MIT:
+libgit2 (GPL-2.0 with linking exception). The “Branchbase” name and
 icon are not covered by MIT — forks should use their own.

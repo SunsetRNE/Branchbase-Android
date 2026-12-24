@@ -741,7 +741,6 @@
     <string name="label_credential_count">%1$s</string>
     <string name="nav_projects">Проекты</string>
     <string name="action_clone_repository">Клонировать репозиторий</string>
-    <string name="label_code_editor">Редактор кода</string>
     <string name="action_push_repo">Push репозитория %1$s</string>
     <string name="note_new_branch_from_current">Создаётся от текущей ветки, после создания выполняется переход на неё.</string>
     <string name="state_updated">Обновлено</string>
@@ -772,7 +771,6 @@
     <string name="action_clone_repo">Клонировать репозиторий %1$s</string>
     <string name="error_repo_status_engine_unavailable">Не удалось прочитать статус репозитория (движок недоступен)</string>
     <string name="error_update_failed">Ошибка обновления: %1$s</string>
-    <string name="label_editor_module_info">%1$s %2$s (%3$s)</string>
     <string name="label_project_home">Страница проекта</string>
     <string name="toast_cloned_to">Склонировано в %1$s</string>
     <string name="confirm_discard_before_switch_body">В рабочей области изменений: %1$s, переключение ветки может не удаться или перезаписать их.\nПосле подтверждения все изменения сначала отменяются, затем выполняется переключение (это необратимо).</string>
@@ -2356,17 +2354,6 @@
         <item quantity="many">%1$d папок пусты и не попадут в этот коммит: %2$s. Добавьте в них содержимое и закоммитьте снова, чтобы они были включены.</item>
         <item quantity="other">%1$d папки пусты и не попадут в этот коммит: %2$s. Добавьте в них содержимое и закоммитьте снова, чтобы они были включены.</item>
     </plurals>
-    <string name="settings_syntax_highlight">Подсветка синтаксиса</string>
-    <string name="highlight_pre_cache">Предварительный кэш подсветки синтаксиса</string>
-    <string name="highlight_auto_close">Отключать подсветку после сбоя</string>
-    <string name="highlight_crash_dialog">Предупреждение о сбое подсветки синтаксиса</string>
-    <string name="highlight_crash_title">Ошибка подсветки синтаксиса</string>
-    <string name="highlight_notice_crash_closed">В прошлый раз приложение аварийно завершилось при открытии %1$s, поэтому подсветка для этого языка отключена. Включить её снова можно в списке языков.</string>
-    <string name="highlight_notice_crash_kept">В прошлый раз приложение аварийно завершилось при открытии %1$s. Подсветка для этого языка остаётся включённой; отключить её можно в списке языков.</string>
-    <string name="highlight_notice_silent_closed">Подсветка синтаксиса для %1$s завершилась ошибкой, поэтому подсветка для этого языка отключена. Включить её снова можно в списке языков.</string>
-    <string name="highlight_notice_silent_kept">Подсветка синтаксиса для %1$s завершилась ошибкой. Подсветка для этого языка остаётся включённой; отключить её можно в списке языков.</string>
-    <string name="highlight_notice_precache_closed">Предварительное кэширование подсветки синтаксиса завершилось ошибкой, поэтому оно отключено. Включить его снова можно ниже.</string>
-    <string name="highlight_notice_precache_kept">Предварительное кэширование подсветки синтаксиса завершилось ошибкой. Оно остаётся включённым; отключить его можно ниже.</string>
     <string name="markdown_preview_failed">Не удалось отобразить предпросмотр</string>
     <string name="markdown_outline">Содержание</string>
     <string name="settings_update">Обновления</string>

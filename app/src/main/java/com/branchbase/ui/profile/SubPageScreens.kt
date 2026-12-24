@@ -1994,13 +1994,6 @@ fun AboutScreen(onBack: () -> Unit) {
                     AboutRow(BranchbaseIcons.Filled.Fingerprint, TintRole.NEUTRAL, stringResource(R.string.label_short_hash), BuildConfig.GIT_HASH)
                     // Git 配置包版本来自构建期注入（app/build.gradle.kts 的 LIBGIT2_VERSION），不再写死
                     AboutRow(BranchbaseIcons.Filled.Merge, TintRole.NEUTRAL, stringResource(R.string.label_git_bundle), "libgit2 ${BuildConfig.LIBGIT2_VERSION}")
-                    // 第三方代码编辑器痕迹：独立模块 :editor 封装，移除时删这行 + 该模块
-                    AboutRow(
-                        BranchbaseIcons.Filled.Code,
-                        TintRole.NEUTRAL,
-                        stringResource(R.string.label_code_editor),
-                        stringResource(R.string.label_editor_module_info, com.branchbase.editor.EditorModuleInfo.NAME, com.branchbase.editor.EditorModuleInfo.VERSION, com.branchbase.editor.EditorModuleInfo.MODULE),
-                    )
                 }
 
                 // 构建校验：三行原始值 + 一行结论说明（原独立横幅的去重落点）。
@@ -2240,8 +2233,8 @@ private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
 /**
  * 第三方内容声明（仓库根 `THIRD-PARTY-NOTICES.md`）。
  *
- * 逐条列出非自研内容 + 上游仓库，其中 Sora Editor（LGPL-2.1）与 libgit2（GPL-2.0 + 链接例外）
- * 是本项目里仅有的两处非 MIT —— 关于页给的是**直达入口**，真正的真源在那份文件里，
+ * 逐条列出非自研内容 + 上游仓库，其中 libgit2（GPL-2.0 + 链接例外）
+ * 是本项目里唯一一处非 MIT —— 关于页给的是**直达入口**，真正的真源在那份文件里，
  * 不要在 UI 里另抄一份清单（抄一份就有一份会过期）。
  */
 private const val NOTICES_URL = "$REPO_URL/blob/main/THIRD-PARTY-NOTICES.md"

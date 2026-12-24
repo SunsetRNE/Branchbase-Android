@@ -42,7 +42,6 @@ import com.branchbase.ui.log.FrameWatch
 import com.branchbase.ui.log.HangWatch
 import com.branchbase.ui.log.LogManager
 import com.branchbase.ui.settings.FontRuntime
-import com.branchbase.ui.settings.HighlightCrashNoticeHost
 import com.branchbase.ui.settings.frameWatchEnabled
 import com.branchbase.ui.log.Logger
 import com.branchbase.uikit.theme.BranchbaseTheme
@@ -188,8 +187,6 @@ class MainActivity : ComponentActivity() {
                                         SideRailHost(translateHost, Modifier.fillMaxSize()) {
                                             LoginFlow()
                                         }
-                                        // 上一程闪退归因到语法高亮时的开屏提示
-                                        HighlightCrashNoticeHost()
                                     }
                                 }
                             }

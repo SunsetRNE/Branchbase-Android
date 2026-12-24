@@ -6,62 +6,57 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Sora 编辑器**生命周期与输入同步**的钉子（issue #2 P1-9 编辑器那一条）。
+ * 编辑器**生命周期与输入同步**的钉子（issue #2 P1-9 编辑器那一条）。
  *
  * 三件事都只在真机上看得出来，编译与普通单测都不报：
  *
- * 1. `CodeEditor.release()` 以前从来没被调用 —— `onDetachedFromWindow` 只停光标闪烁，
- *    language / 内容监听 / 输入连接都还挂着。进出一次编辑态就少释放一个编辑器。
- * 2. 内容变更订阅没人撤销 —— 编辑器释放后仍可能往上回调。
- * 3. `update` 里「只要编辑器文本与 `text` 不一致就 setText」会打断输入法合成：
- *    合成中的字符先出现在编辑器内部、还没通过 ContentChangeEvent 上报给 `text`，
- *    此时一次无关重组就会把合成内容整段抹掉 —— 表现就是「打字吞字」。
+ * 1. 编辑器卸载时监听没人摘 —— 文本监听还挂着，之后仍可能往上抛。
+ * 2. `update` 里「只要编辑器文本与 `text` 不一致就 setText」会打断输入法合成：
+ *    合成中的字符先出现在编辑器内部、还没上报给 `text`，此时一次无关重组就会把合成内容整段抹掉 ——
+ *    表现就是「打字吞字」。判据只能是 `textRevision`。
+ * 3. 调用方主动换文本被当作用户输入上报 → 回调里又写回状态 → 循环。
  *
- * 前两条只能靠 AndroidView 的 `onRelease`；第三条靠「最后一次上报值」判据。这里用源码扫描钉住，
- * 因为 `:editor` 的 JVM 单测没有 Android 运行时，`CodeEditor` 实例根本造不出来。
+ * 这里用源码扫描钉住，因为 `:editor` 的 JVM 单测没有 Android 运行时，View 实例根本造不出来。
  */
 class EditorLifecycleTest {
 
-    private val sourcePath = "src/main/java/com/branchbase/editor/BranchbaseCodeEditor.kt"
-
-    private fun source(): String {
-        val file = File(sourcePath)
+    private fun source(name: String): String {
+        val file = File("src/main/java/com/branchbase/editor/$name")
         assertTrue("找不到源文件：${file.absolutePath}（单测工作目录应为 editor 模块根）", file.exists())
         return file.readText().lines()
             .filterNot { it.trimStart().startsWith("import") }
             .joinToString("\n")
     }
 
+    private fun composable() = source("BranchbaseCodeEditor.kt")
+
+    private fun view() = source("BranchbaseEditorView.kt")
+
     @Test
-    fun `AndroidView 释放时必须 release 编辑器`() {
-        val text = source()
+    fun `AndroidView 释放时必须摘掉监听`() {
+        val text = composable()
         assertTrue(
             "必须用 AndroidView 的 onRelease 钩子",
             text.contains("onRelease = { editor ->"),
         )
         assertTrue(
-            "必须真正调用 CodeEditor.release()（onDetachedFromWindow 不会释放）",
-            Regex("if \\(!editor\\.isReleased\\) editor\\.release\\(\\)").containsMatchIn(text),
+            "必须真正调用 release()",
+            Regex("editor\\.release\\(\\)").containsMatchIn(text),
         )
-        assertFalse(
-            "不能再用「无需额外释放」的空 DisposableEffect 冒充生命周期管理",
-            text.contains("CodeEditor 由 AndroidView 管理生命周期，无需额外释放"),
-        )
-    }
-
-    @Test
-    fun `释放时撤销内容变更订阅`() {
-        val text = source()
-        assertTrue("要持有 subscribeEvent 的凭据", text.contains("receipt"))
         assertTrue(
-            "释放前必须 unsubscribe",
-            Regex("wire\\.receipt\\?\\.unsubscribe\\(\\)").containsMatchIn(text),
+            "释放时要断开滚动锚点",
+            text.contains("scrollAnchor?.attach(null)"),
+        )
+        val view = view()
+        assertTrue(
+            "release() 里必须摘掉文本监听",
+            Regex("removeTextChangedListener\\(textWatcher\\)").containsMatchIn(view),
         )
     }
 
     @Test
     fun `只有调用方显式声明换文本时才回灌`() {
-        val text = source()
+        val text = composable()
         assertTrue(
             "必须暴露 textRevision 参数（外部替换整段文本的版本号）",
             Regex("textRevision: Int = 0").containsMatchIn(text),
@@ -74,40 +69,42 @@ class EditorLifecycleTest {
         // 按文本比较回灌会把刚输入的字符抹掉并打乱顺序（t－tdesdraft-test）。
         assertFalse(
             "不得再按「与 text 不一致」回灌（输入法合成 / 连打会吞字）",
-            text.contains("editor.text.toString() != latestText"),
+            Regex("""!= latestText""").containsMatchIn(text),
         )
     }
 
     @Test
-    fun `取消加载时归还已经拿到手的语法句柄`() {
-        val text = source()
-        // 取消可能发生在 acquire 返回之后、withContext 返回之前（换语种、离开页面都会取消这个
-        // LaunchedEffect）：句柄已经占了缓存的占用数，却没人接、没人还，那份语法再也淘汰不掉。
+    fun `调用方主动换文本不上报为用户输入`() {
+        val view = view()
         assertTrue(
-            "acquire 的结果要先记在变量里",
-            Regex("EditorGrammarCache\\.acquire\\(context, target\\)\\.also \\{ acquired = it \\}").containsMatchIn(text),
+            "回灌前后要用同一个闸门包住",
+            Regex("suppressUserChange = true[\\s\\S]{0,200}?suppressUserChange = false").containsMatchIn(view),
         )
         assertTrue(
-            "取消分支必须先归还句柄再抛出",
-            Regex("catch \\(c: CancellationException\\) \\{\\s*acquired\\?\\.let \\{ EditorGrammarCache\\.release\\(it\\) \\}\\s*throw c")
-                .containsMatchIn(text),
+            "只有闸门关着时才上报",
+            Regex("if \\(!suppressUserChange\\) onUserTextChanged\\?\\.invoke").containsMatchIn(view),
         )
     }
 
     @Test
-    fun `高亮会话只销毁它自己那一份`() {
-        val text = source()
-        // 真机根因（2026-12-16）：onDispose 里读的是「此刻」的 highlighting。挂上高亮那一刻
-        // （null → H）旧 effect 先被换下，那时状态里已经是 H —— 刚挂上的会话当场被 destroy：
-        // Sora 的分析线程被打断、接收者置空，样式永远送不到，界面不报错也没有颜色。
+    fun `工厂里接上滚动锚点`() {
         assertTrue(
-            "onDispose 里必须用 effect 创建时取出的那一份",
-            Regex("DisposableEffect\\(highlighting\\) \\{[\\s\\S]{0,400}?val current = highlighting\\s*onDispose \\{ current\\?\\.destroy\\(\\) \\}")
-                .containsMatchIn(text),
+            "编辑器要把实例交给锚点",
+            composable().contains("scrollAnchor?.attach(this)"),
         )
-        assertFalse(
-            "onDispose 里不能再读 highlighting（读到的是此刻的值）",
-            Regex("onDispose \\{ highlighting\\?\\.destroy\\(\\) \\}").containsMatchIn(text),
+    }
+
+    @Test
+    fun `只读态拿不到焦点所以建不了输入连接`() {
+        // 预览期间编辑器只是被盖住（alpha 0）：键盘不能自己弹回来。拿不到焦点 → onCreateInputConnection 返回 null。
+        val view = view()
+        assertTrue(
+            "只读必须清掉焦点并设为不可聚焦",
+            Regex("""if \(readOnly\) \{[\s\S]{0,400}?isFocusable = false""").containsMatchIn(view),
+        )
+        assertTrue(
+            "只读不画光标",
+            Regex("""if \(readOnly\) \{[\s\S]{0,400}?isCursorVisible = false""").containsMatchIn(view),
         )
     }
 }

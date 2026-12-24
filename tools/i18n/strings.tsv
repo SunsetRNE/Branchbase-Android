@@ -443,8 +443,6 @@ ${repos.size} 个	%1$s	label_repo_count
 构建时间	Build time	label_build_time
 七位哈希	Seven-digit hash	label_short_hash
 Git 配置包	Git bundle	label_git_bundle
-代码编辑器	Code editor	label_code_editor
-${com.branchbase.editor.EditorModuleInfo.NAME} ${com.branchbase.editor.EditorModuleInfo.VERSION}（${com.branchbase.editor.EditorModuleInfo.MODULE}）	%1$s %2$s (%3$s)	label_editor_module_info
 发布版本	Release build	label_release_build
 签名校验	Signature check	label_signature_check
 异常（未知签名）	Abnormal (unknown signature)	state_signature_abnormal

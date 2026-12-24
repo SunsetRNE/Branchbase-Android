@@ -54,11 +54,11 @@ import com.branchbase.theme.Primer
  *
  * 1. **一条逻辑行折行成多行时，行号只占第一视觉行的高度**，后面的视觉行留白。
  *    这里用 [TextLayoutResult] 逐行量（`getLineForOffset` → `getLineTop`），
- *    等价于 sora 在 `BranchbaseCodeEditor` 里自己算的那套几何；**不要**按 `\n` 数了就当一行高。
+ *    等价于 `:editor` 在 `BranchbaseEditorView` 里按 `Layout` 行坐标算的那套几何；**不要**按 `\n` 数了就当一行高。
  * 2. **标记列定宽**（[MARKER_W]）：`+` 出现/消失时数字轴不动 —— 与消息卡片「行首恒为 32dp 识别槽」
  *    是同一个约束（`docs/specs/screens-design.md` §3）。
- * 3. **当前行底色不覆盖行号槽**：底色画在正文自己的 `drawBehind` 里（正文是 Row 的第二个子项），
- *    编辑器里也是槽底色后绘、盖住整行高亮（`EditorRenderer.java:595`）。
+ * 3. **当前行底色不覆盖行号槽**：底色画在正文自己的 `drawBehind` 里（正文是 Row 的第二个子项）；
+ *    `:editor` 的行号栏同样是自绘（`BranchbaseEditorView.onDraw`），与正文分开。
  *
  * ## 与编辑器的两处有意偏离
  *

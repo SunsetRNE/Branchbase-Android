@@ -455,56 +455,47 @@ camo 是签名地址、第三方图床（shields.io 等）一律不带。
 
 ## 4. 代码编辑器（`:editor`）
 
-Sora Editor 的独立封装，对外只有 `BranchbaseCodeEditor` 一个组件（换库 / 移除只动这个模块）。
+原生 Kotlin + EditText 打底的独立模块，对外只有 `BranchbaseCodeEditor` 一个组件（换内核只动这个模块）。
+versionCode 728 起不再依赖 Sora Editor，模块里没有第三方运行时依赖。
 
-### 接在哪：文件页的**编辑态**（查看态是页面自绘的只读预览）
+结构：`BranchbaseEditorView`（`ViewGroup`，自绘背景、行号栏与滚动条滑块）→ `HorizontalScrollView`
+（只管横向滚动）→ `CodeEditText`（文本、选区、输入法、光标）。选区手柄、放大镜、输入法（含合成）、
+剪贴板、滚动都是 EditText 自带的。
 
-上一版这份组件在 App 里**一次都没被调用**（`:editor` 只在关于页留了一行痕迹），
+### 接在哪：文件页的**编辑态**与只读的代码 / 纯文本视图、合并冲突页的手动编辑
+
+602 时这份组件在 App 里**一次都没被调用**（`:editor` 只在关于页留了一行痕迹），
 文件页编辑态仍用 Material 的 `OutlinedTextField`：四周一圈方框、没有行号，
-观感反而比同一页的只读预览还差。现在编辑态走这个组件，外观契约是
+观感反而比同一页的只读预览还差。602 起编辑态走这个组件，外观契约是
 **等宽 + 行号 + 无边框 + 与调用方同一块底色**：
 
 | 观感项 | 约定 | 落点 |
 |--------|------|------|
-| 行号 | 开、右对齐、左侧留白 8dp；**不画行号栏竖线**（竖线等于又加一圈边框） | `BranchbaseCodeEditor.applyEditorAppearance` |
-| 字体 | 正文与行号都用等宽，13sp（比只读预览的 12sp 大一档） | 同上 |
+| 行号 | 开、右对齐、左侧留白 8dp；**不画行号栏竖线**（竖线等于又加一圈边框） | `BranchbaseEditorView.onDraw` |
+| 字体 | 代码：正文与行号都用等宽，12sp、行距 ×1.15；纯文本：比例字体，14sp、行距 ×1.35 | `BranchbaseEditorView.applyAppearance` |
+| 换行 | 代码不换行（横向滚动）、纯文本自动换行 | `BranchbaseEditorView.applyWrap` |
 | 底色 | 调用方把页面的代码表面色传进来（`backgroundColor`），画布与行号栏同色 | `backgroundColor = CodeSyntax.CodeBg.toArgb()` |
 | 明暗 | 传 App 的生效值（三档主题），不用 `isSystemInDarkTheme()` | `darkTheme = LocalIsDarkTheme.current` |
-| 当前代码块高亮 | 关：没有语法分析器时它只会把整片文本糊上一层色；当前行高亮与括号配对保留 | `applyEditorAppearance` |
-
-> `backgroundColor` 的覆盖**不能**塞进 `BranchbaseEditorColorScheme` 的构造参数再在
-> `applyDefault()` 里用 —— 那是父类构造器里的回调，那一刻子类字段还没赋值，读到的是 0 / null
-> （只能构造完成后再 `applySurface()`，所以两者是分开的两步）。
+| 括号配对 | 代码排版开、纯文本关；光标紧挨括号时这一对着色 | `CodeEditText`（`BracketMatcher` 算位置） |
 
 `FileEditorWiringTest` 把这条接线钉在源码上（文件页必须调用组件、正文不得回退成带方框的输入框、
 必须传主题与底色）—— 「模块写了却没人接」编译不报、单测不红，只能这样拦。
 
-### 配色：显式覆盖，且**编辑态与只读预览态共用同一份**
+### 配色：纯数据，且**编辑态与只读预览态共用同一份**
 
-Sora 默认色板的 `TEXT_NORMAL = #FF333333` 且**不随明暗切换** —— 亮色下是深灰不是纯黑，
-深色下背景变深后几乎看不见。所以 `:editor` 不再使用库默认值：
+换内核前 Sora 默认色板的 `TEXT_NORMAL = #FF333333` 且**不随明暗切换** —— 亮色下是深灰不是纯黑，
+深色下背景变深后几乎看不见。`EditorPalette` 把这条契约留了下来：
 
 | 约束 | 说明 |
 |------|------|
-| 正文 / 行号 / 选中文字 / 内联提示 / 补全文字 / 诊断提示 / 删除线 / 操作窗图标 | **浅色纯黑 `#000000`、深色纯白 `#FFFFFF`**（`EditorPalette.PureTextIds` 是机器可读清单，单测逐项断言） |
-| 背景 / 当前行 / 选区 / 分隔线 / 滚动条 / 括号配对 / 行号面板 / 操作窗 | 成对给出的主题表面色（浅色白底，深色 `#0D1117`）；这些「没有语法分析器也会被画出来」的 id 由 `EditorPalette.VisibleSurfaceIds` 声明，漏一项单测就红 |
-| 语法令牌（关键字 / 注释 / 字符串 / 运算符 / 函数名） | 保留主题色：注释偏暗是**语法语义**，不是渲染缺陷 |
-
-三条容易踩的坑：
-
-1. **只覆盖一部分 id 等于没修**：漏掉的那些会退回库默认的灰 / 透明，而它们恰恰在
-   「只看不编辑」的**只读预览**态最常见（选中文字默认透明、删除线默认透明、
-   深浅色分隔符前景是半透明黑、诊断提示浅色下是 `#424242`、深色下行号面板文字变深色），
-   编辑态也躲不开（`SCROLL_BAR_TRACK` 默认是一条有色竖带、`LINE_NUMBER_PANEL` 默认全透明、
-   操作窗默认是深灰底配白图标、与本模块「浅色黑字」的契约相反）。
-   所以覆盖项只从 `EditorPalette.assignments()` 来（单一真源），漏一项单测就会红；
-2. **`applyDefault()` 会在父类构造器里被回调**（Sora 的设计），覆写里只能读 `isDark()`，
-   不能碰子类字段（调用方的表面色因此只能在构造完成后 `applySurface()`）；
-3. **`EditorColorScheme(boolean)` 是 `protected`**：直接 `EditorColorScheme()` 得到的永远是
-   「浅色」实例、`isDark()` 会撒谎，所以必须以子类形式继承它。
+| 正文 / 行号 | **浅色纯黑 `#000000`、深色纯白 `#FFFFFF`** |
+| 底色 | 不透明，浅色白底、深色 `#0D1117`；与正文分属明暗两端 |
+| 行号栏 | **不单独给底色**：它与画布是同一块背景（`BranchbaseEditorView` 一次画完），不会出现色带 |
+| 选中 / 括号配对 / 滚动条滑块 | 半透明（压在文字上，不盖住字） |
+| 光标 / 选区手柄 | 不透明；API 29 起显式设色，更早的版本走系统主题的强调色 |
 
 文字颜色一旦写错，编译不报、运行不崩、单测不测就**只有真机上肉眼能发现** ——
-这就是 `EditorPaletteTest` 存在的原因（配色是纯数据 + 纯映射，可在 JVM 上直接断言）。
+这就是 `EditorPaletteTest` 存在的原因（配色是纯数据，可在 JVM 上直接断言）。
 
 ---
 

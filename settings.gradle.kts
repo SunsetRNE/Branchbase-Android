@@ -25,9 +25,8 @@ dependencyResolutionManagement {
 
 rootProject.name = "Branchbase"
 include(":app")
-// 代码编辑器独立模块（封装 Sora Editor）：
-// 换库 / 升级 / 移除只动这个模块，主应用只依赖它的公开 API。
-// 选型与版本只在 gradle/libs.versions.toml 维护，关于页也留了痕迹（EditorModuleInfo）。
+// 代码编辑器独立模块（原生 Kotlin + EditText 打底）：
+// 换内核只动这个模块，主应用只依赖它的公开 API（BranchbaseCodeEditor）。
 include(":editor")
 
 // 沉浸式翻译独立模块：

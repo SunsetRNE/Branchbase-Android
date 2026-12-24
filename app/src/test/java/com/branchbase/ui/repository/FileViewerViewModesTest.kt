@@ -336,7 +336,7 @@ class FileViewerViewModesTest {
     @Test
     fun `编辑器的滚动位置按行读写`() {
         val anchor = source("../editor/src/main/java/com/branchbase/editor/EditorScrollAnchor.kt")
-        listOf("val firstVisibleLine: Int", "fun scrollToLine(line: Int)", "ensurePositionVisible(").forEach {
+        listOf("val firstVisibleLine: Int", "fun scrollToLine(line: Int)", "firstVisibleLine()", "scrollToLineNow(").forEach {
             assertTrue("EditorScrollAnchor 缺 $it", anchor.contains(it))
         }
         val editor = source("../editor/src/main/java/com/branchbase/editor/BranchbaseCodeEditor.kt")

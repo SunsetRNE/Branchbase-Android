@@ -6,9 +6,11 @@ package com.branchbase.editor
  * 语法文件随模块打包在 `assets/textmate/grammars/<名>.tmLanguage.json`（TextMate 语法，
  * 来源与许可见 `THIRD-PARTY-NOTICES.md`）。**加语种 = 加一个语法文件 + 这里加一行。**
  *
+ * versionCode 728 换内核后高亮暂时下线：本表与语法文件原样留着，等下一单接回解析引擎。
+ *
  * 语种名（[label]）是专有名词，不进翻译流程。
  *
- * @param scopeName 语法文件里声明的 `scopeName` —— 与文件不符时 Sora 会拒绝加载。
+ * @param scopeName 语法文件里声明的 `scopeName` —— 解析引擎按它找语法，与文件不符就加载不了。
  * @param extensions 小写扩展名（不带点）。
  * @param fileNames 没有扩展名、只认文件名的（`Dockerfile`）。
  */
@@ -50,7 +52,7 @@ enum class EditorLanguage(
     /**
      * 这个语法 `include` 的、清单里也带了的其它语法。
      *
-     * Sora 的语法注册表**不会**自己去文件里找被引用的语法：加载 [HTML] 之前不先把 [CSS] 与
+     * 语法注册表**不会**自己去文件里找被引用的语法：加载 [HTML] 之前不先把 [CSS] 与
      * [JAVASCRIPT] 放进同一个注册表，`<style>` / `<script>` 里的内容就没有高亮（其余照常）。
      * 清单里没带的引用（汇编、GraphQL、jQuery、Haml、Slim……）缺失时只是那一段不高亮。
      */

@@ -12,8 +12,8 @@ import org.junit.Test
  * 为什么用源码扫描而不是「跑一次构建」：`assemblePerfBeta` 要 R8 + 打包，分钟级；而这里
  * 守的是三条「改了就静默失效」的接线：
  *  1. `release` / `perfBeta` 必须开 minify + shrinkResources，`debug` 不许开；
- *  2. `proguard-rules.pro` 里必须留着 JNI / JS 桥 / Room / TextMate 的 keep —— 删掉任何一组
- *     都不会让编译失败，只会在真机上表现为 `UnsatisfiedLinkError`、JS 桥不回调、语法高亮消失；
+ *  2. `proguard-rules.pro` 里必须留着 JNI / JS 桥 / Room 的 keep —— 删掉任何一组
+ *     都不会让编译失败，只会在真机上表现为 `UnsatisfiedLinkError`、JS 桥不回调、Room 找不到实现类；
  *  3. 不许为了「编过」而写 `-dontobfuscate`。
  *
  * 与 `BaselineProfileTest` 分工：那边钉 profile 文件本身，这边钉 Gradle 与规则文件。
@@ -106,15 +106,12 @@ class R8ConfigTest {
     }
 
     @Test
-    fun `TextMate 与 Gson 模型必须保留`() {
-        assertContains("tm4e 模型由 Gson 按字段名反射赋值", "org.eclipse.tm4e.**")
-        assertContains("sora 自己的 Gson 模型/读取器", "io.github.rosemoe.sora.langs.textmate")
-    }
-
-    @Test
-    fun `JCodings 反射与 Joni 缺失类警告`() {
-        assertContains("Encoding 按类名反射加载 Transcoder", "org.jcodings.**")
-        assertContains("joni 引用 JCodings 的可选实现", "-dontwarn org.joni.**")
+    fun `换内核后不留 Sora 与 TextMate 的规则`() {
+        // versionCode 728 起 :editor 不再依赖 Sora Editor（连 tm4e / joni / jcodings 一起没了），
+        // 它们靠反射才要的那些 keep 与 -dontwarn 也就不该再留 —— 留着只会白挡摇树。
+        listOf("rosemoe", "org.eclipse.tm4e", "org.joni", "org.jcodings").forEach { needle ->
+            assertFalse("规则文件里不该再有 `$needle`", rules.contains(needle))
+        }
     }
 
     @Test
@@ -129,7 +126,6 @@ class R8ConfigTest {
     fun `每条 keep 规则都带理由注释`() {
         // 仓库风格：规则不是咒语。至少要求文件里出现「为什么」段落，且关键规则前有解释。
         assertTrue("规则文件应说明 JNI 为什么必须 keep", rules.contains("UnsatisfiedLinkError"))
-        assertTrue("规则文件应说明 Gson 按字段名反射", rules.contains("Gson 按**字段名**反射"))
         assertTrue("规则文件应说明 JS 桥静默失败", rules.contains("静默失败"))
     }
 

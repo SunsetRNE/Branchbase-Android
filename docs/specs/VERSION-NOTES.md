@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -189,6 +189,24 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 符号栏上限按提议定：最多 6 个标签页、每页 21 个键位。
    顺带更正：截图里 JSON 文件下切换注释 / 压缩代码 / 格式化代码仍列在弹窗里，原先记的「JSON 文件下不显示」与截图对不上。
    §7 其余口径（可选功能范围、默认哪些上弹窗、落盘键名）是提议。只改文档，不动代码。
+
+⑤ **文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线**（2026-12-24，versionCode 728，用户裁决 1A / 2A / 3A）：
+   `versionCode` 727 → 728。
+   为什么：§6 裁决移除 Sora。开工前核对发现前提不成立 —— tm4e 不是一条独立依赖：162 个 `org.eclipse.tm4e` 类打包在 Sora 的 `language-textmate` AAR 里，
+   而且是 Sora 改过的分支（`Grammar` / `LineTokenizer` / `Registry` 等 12 个核心类直接引用 Sora 类型），抽不出来单独用；官方包 `org.eclipse.tm4e:org.eclipse.tm4e.core` 不在 Maven Central
+   （搜到的 6 个都是第三方重新打包的）。所以「把 tm4e 改成直接依赖」这条路不存在，删掉那两条依赖，24 种语法高亮就没了。用户裁决：第一批不带高亮，解析引擎另排一单。
+   改了什么：
+   - `:editor` 改成 EditText 打底：`BranchbaseEditorView`（`ViewGroup`，自绘背景、行号栏与滚动条滑块）→ `HorizontalScrollView`（只管横向滚动）→ `CodeEditText`（文本 / 选区 / 输入法 / 光标）。
+     行号（右对齐、左留白 8dp、不画竖线）、等宽 / 比例字体、代码不换行 / 纯文本换行、括号配对、只读、明暗配色、按行滚动锚点都保住；补了纵向惯性滚动（EditText 只能拖动）。
+     新增纯函数 `EditorLines`（逻辑行 / 排版行换算）与 `BracketMatcher`（括号配对，单侧扫描上限 2 万字符）。
+   - 高亮整套拆掉：`EditorHighlighting.kt`、app 侧 `HighlightPrefs` / `HighlightCrashWatch` / `HighlightNoticeDialog` / `HighlightSettingsSection`、启动预热、11 个文案键（十份 `strings.xml`）；
+     24 个语法文件与 `EditorLanguage` 表留在仓库里等下一单。
+   - Sora 痕迹：版本目录两条依赖、`:editor` 的 BuildConfig 注入、关于页那一行（`label_code_editor` / `label_editor_module_info` 两个键与文案表两行）、`THIRD-PARTY-NOTICES.md` 登记、
+     混淆规则第四节、两份 README 的许可证说明；`docs/specs` 里描述现状的几处跟着改。core library desugaring 保留开启（关掉是否影响其它变体没有逐个验过）。
+   - 钉子：`FileEditorWiringTest` 三条原样绿，另两条从 `HighlightWiringTest` 挪过来（只读视图走编辑器、纯文本不留白）；`FileViewerViewModesTest` 的锚点钉子改成新锚点的判据；
+     `:editor` 的 `EditorLifecycleTest` / `EditorAppearanceTest` / `EditorPaletteTest` 按新实现重写，新增 `EditorLinesTest`、`BracketMatcherTest`；
+     删 `HighlightWiringTest` / `EditorHighlightPipelineTest` / `EditorThemeTest`。
+   已知边界：只读态不提供文字选中（与换内核前一致）；不换行时把选区手柄拖到边缘不会自动横向滚动；API 24–28 的光标与选区手柄颜色走系统主题。
 
 ### 2.3.4
 
@@ -5411,7 +5429,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：727 → 424）
+## 三、`versionCode` 流水（当前：728 → 424）
+
+- **728**：**文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线** —— `:editor` 改为 EditText 打底（行号 / 等宽 / 两种排版 / 括号配对 / 只读 / 配色 / 按行锚点都保住，补纵向惯性滚动）；tm4e 是打包在 Sora AAR 里的 Sora 分支、官方包不在 Maven Central，删依赖即无高亮，按用户裁决第一批不带高亮、解析引擎另排一单；高亮管线 / 崩溃守望 / 预热 / 设置页那一组 / 11 个文案键一并拆，24 个语法文件留着。钉子：`FileEditorWiringTest` 5 条、`EditorLinesTest`、`BracketMatcherTest`。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑤。
 
 - **727**：**文本编辑器功能清单其余各条裁决 + 菜单与符号栏自定义设计** —— §6.1：另存为 / 三段结构暂不做、新文件保留偏好要做、拖拽排序二期；新增 §7：自定义项 = 自定义哪些功能上工具栏的工具弹窗、符号栏上限 6 个标签页 × 21 个键位、一期不含任何拖拽排序；更正「JSON 文件下切换注释不显示」与截图不符。**只 +1**：不动 `versionName`。见 §二 2.3.5 ④。
 

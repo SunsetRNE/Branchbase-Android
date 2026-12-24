@@ -762,7 +762,6 @@
     <string name="label_credential_count">%1$s</string>
     <string name="nav_projects">Projects</string>
     <string name="action_clone_repository">Clone repository</string>
-    <string name="label_code_editor">Code editor</string>
     <string name="action_push_repo">Push repository %1$s</string>
     <string name="note_new_branch_from_current">Created from the current branch and switched to automatically.</string>
     <string name="state_updated">Updated</string>
@@ -793,7 +792,6 @@
     <string name="action_clone_repo">Clone repository %1$s</string>
     <string name="error_repo_status_engine_unavailable">Cannot read repository status (engine unavailable)</string>
     <string name="error_update_failed">Update failed: %1$s</string>
-    <string name="label_editor_module_info">%1$s %2$s (%3$s)</string>
     <string name="label_project_home">Project home</string>
     <string name="toast_cloned_to">Cloned to %1$s</string>
     <string name="confirm_discard_before_switch_body">The working tree has %1$s changes; switching branches may fail or overwrite them.\nIf you confirm, all changes are discarded before switching (this cannot be undone).</string>
@@ -2433,17 +2431,6 @@
         <item quantity="one">%1$d folder has no content and will not be uploaded in this commit: %2$s. Add content to it and commit again to include it.</item>
         <item quantity="other">%1$d folders have no content and will not be uploaded in this commit: %2$s. Add content to them and commit again to include them.</item>
     </plurals>
-    <string name="settings_syntax_highlight">Syntax highlighting</string>
-    <string name="highlight_pre_cache">Pre-cache syntax highlighting</string>
-    <string name="highlight_auto_close">Turn off syntax highlighting after a crash</string>
-    <string name="highlight_crash_dialog">Syntax highlighting crash warning dialog</string>
-    <string name="highlight_crash_title">Syntax highlighting error</string>
-    <string name="highlight_notice_crash_closed">The app crashed while opening %1$s last time, so highlighting for this language was turned off. You can turn it back on in the language list.</string>
-    <string name="highlight_notice_crash_kept">The app crashed while opening %1$s last time. Highlighting for this language is still on; you can turn it off in the language list.</string>
-    <string name="highlight_notice_silent_closed">Syntax highlighting for %1$s failed, so highlighting for this language was turned off. You can turn it back on in the language list.</string>
-    <string name="highlight_notice_silent_kept">Syntax highlighting for %1$s failed. Highlighting for this language is still on; you can turn it off in the language list.</string>
-    <string name="highlight_notice_precache_closed">Syntax highlighting pre-cache failed, so pre-caching was turned off. You can turn it back on below.</string>
-    <string name="highlight_notice_precache_kept">Syntax highlighting pre-cache failed. Pre-caching is still on; you can turn it off below.</string>
     <string name="markdown_preview_failed">Preview failed to render</string>
     <string name="markdown_outline">Outline</string>
     <string name="settings_update">Updates</string>

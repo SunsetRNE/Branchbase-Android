@@ -739,7 +739,6 @@
     <string name="label_credential_count">%1$s</string>
     <string name="nav_projects">Projets</string>
     <string name="action_clone_repository">Cloner le dépôt</string>
-    <string name="label_code_editor">Éditeur de code</string>
     <string name="action_push_repo">Pousser le dépôt %1$s</string>
     <string name="note_new_branch_from_current">Créée à partir de la branche actuelle, puis activée automatiquement.</string>
     <string name="state_updated">Mis à jour</string>
@@ -770,7 +769,6 @@
     <string name="action_clone_repo">Cloner le dépôt %1$s</string>
     <string name="error_repo_status_engine_unavailable">Impossible de lire l\'état du dépôt (moteur indisponible)</string>
     <string name="error_update_failed">Échec de la mise à jour : %1$s</string>
-    <string name="label_editor_module_info">%1$s %2$s (%3$s)</string>
     <string name="label_project_home">Accueil du projet</string>
     <string name="toast_cloned_to">Cloné vers %1$s</string>
     <string name="confirm_discard_before_switch_body">Le répertoire de travail contient %1$s modifications ; changer de branche peut échouer ou les écraser.\nSi vous confirmez, toutes les modifications sont abandonnées avant le changement (action irréversible).</string>
@@ -2328,17 +2326,6 @@
         <item quantity="many">%1$d de dossiers n\'ont pas de contenu et ne seront pas envoyés dans ce commit : %2$s. Ajoutez-y du contenu puis recommitez pour les inclure.</item>
         <item quantity="other">%1$d dossiers n\'ont pas de contenu et ne seront pas envoyés dans ce commit : %2$s. Ajoutez-y du contenu puis recommitez pour les inclure.</item>
     </plurals>
-    <string name="settings_syntax_highlight">Coloration syntaxique</string>
-    <string name="highlight_pre_cache">Pré-cache de la coloration syntaxique</string>
-    <string name="highlight_auto_close">Désactiver la coloration syntaxique après un plantage</string>
-    <string name="highlight_crash_dialog">Alerte de plantage de la coloration syntaxique</string>
-    <string name="highlight_crash_title">Erreur de coloration syntaxique</string>
-    <string name="highlight_notice_crash_closed">L\'application a planté la dernière fois en ouvrant %1$s ; la coloration de ce langage a donc été désactivée. Vous pouvez la réactiver dans la liste des langages.</string>
-    <string name="highlight_notice_crash_kept">L\'application a planté la dernière fois en ouvrant %1$s. La coloration de ce langage reste activée ; vous pouvez la désactiver dans la liste des langages.</string>
-    <string name="highlight_notice_silent_closed">La coloration syntaxique de %1$s a échoué ; la coloration de ce langage a donc été désactivée. Vous pouvez la réactiver dans la liste des langages.</string>
-    <string name="highlight_notice_silent_kept">La coloration syntaxique de %1$s a échoué. La coloration de ce langage reste activée ; vous pouvez la désactiver dans la liste des langages.</string>
-    <string name="highlight_notice_precache_closed">Le pré-cache de la coloration syntaxique a échoué ; il a donc été désactivé. Vous pouvez le réactiver ci-dessous.</string>
-    <string name="highlight_notice_precache_kept">Le pré-cache de la coloration syntaxique a échoué. Il reste activé ; vous pouvez le désactiver ci-dessous.</string>
     <string name="markdown_preview_failed">Échec du rendu de l\'aperçu</string>
     <string name="markdown_outline">Sommaire</string>
     <string name="settings_update">Mises à jour</string>

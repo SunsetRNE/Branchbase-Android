@@ -16,12 +16,6 @@ composeBom = "2026.01.01"
 coil = "2.7.0"
 room = "2.8.4"
 ksp = "2.3.10"
-# 代码编辑器：:editor 模块封装的第三方库，选型与版本只在这里维护。
-# 版本号会被注入 :editor 的 BuildConfig（见 editor/build.gradle.kts），
-# 关于页展示的版本读的就是这个值 —— 不存在第二处需要手改的地方。
-# 注意：只能填 Maven Central 上已发布的版本（0.24.x 目前只有 tag、未发仓），
-# 填未发布版本会让依赖解析直接失败。
-soraEditor = "0.23.6"
 # 协程：:translate 不依赖 Compose，拿不到传递依赖，必须自己声明。
 # 版本与 :app 侧解析结果对齐，避免同一份 kotlinx-coroutines 出现两个版本。
 coroutines = "1.9.0"
@@ -68,10 +62,6 @@ androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx"
 shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
 shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
-# Sora Editor：Android 上可编辑的代码编辑器（TextMate 高亮 / 行号 / 折叠）
-# 只被 :editor 模块引用 —— 换库或删除时只动那一个模块
-sora-editor = { group = "io.github.Rosemoe.sora-editor", name = "editor", version.ref = "soraEditor" }
-sora-editor-textmate = { group = "io.github.Rosemoe.sora-editor", name = "language-textmate", version.ref = "soraEditor" }
 # 协程：:translate 的串行闸门 / 退避重试 / 磁盘缓存都要用（见 translate/build.gradle.kts）
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 # 液态玻璃：见 [versions] 里 kyantBackdrop 的说明（Apache-2.0，登记在 THIRD-PARTY-NOTICES.md §2.3）
