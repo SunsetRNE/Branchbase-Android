@@ -469,6 +469,8 @@ fun MainScreen(
                                         val parts = fullName.split("/")
                                         if (parts.size >= 2) openRepo(RepoDeepLink(parts[0], parts[1]))
                                     },
+                                    // 顶栏右上角的图标入口（本地仓库模式下出现）：直接跳本地仓库独立页
+                                    onOpenLocalRepos = { showLocalRepos = true },
                                 )
 
                                 NavDestination.Notifications -> NotificationScreen(

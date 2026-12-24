@@ -1,6 +1,9 @@
 package com.branchbase.ui.profile
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -9,7 +12,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.branchbase.R
 import com.branchbase.cache.PageCache
 import com.branchbase.cache.RepoPrefetcher
@@ -18,8 +24,14 @@ import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.AccountStore
 import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
+import com.branchbase.theme.Primer
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.PageResumeEffect
+import com.branchbase.uikit.FloatCardRowHeight
+import com.branchbase.uikit.FloatCardShape
+import com.branchbase.uikit.FloatingCardButton
+import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.theme.CardShadowLevel
 import org.json.JSONObject
 
 /**
@@ -72,6 +84,8 @@ private data class RepoSourceState(
 fun MyReposTab(
     sessionJson: String,
     onOpenRepo: (String) -> Unit,
+    /** 打开「本地仓库」独立页（顶栏右上角的图标入口；2026-12-24）。 */
+    onOpenLocalRepos: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // sessionJson 只解析一次（与个人页同一条理由：它每重组一次就整份解析一遍）
@@ -90,6 +104,10 @@ fun MyReposTab(
     }
 
     var source by rememberSaveable { mutableStateOf(RepoSource.Mine) }
+    // 顶栏右上角的「本地仓库」入口只在**本地仓库（Git）模式**下出现（2026-12-24 用户裁决）。
+    // 模式在别处改过（文件页 / 仓库页的选择器）就重读 —— 修订号是进程级的，这一格又保活。
+    val modeRevision = CommitModeStore.revision
+    val localRepoMode = remember(modeRevision) { commitMode(context) == CommitMode.LOCAL_REPO }
     var mine by remember { mutableStateOf(RepoSourceState()) }
     var starred by remember { mutableStateOf(RepoSourceState()) }
     var retryTick by remember { mutableIntStateOf(0) }
@@ -197,5 +215,36 @@ fun MyReposTab(
                 onTitleWidth = scope.onTitleWidth,
             )
         },
+        // 右上角的图标入口：只在本机开着「本地仓库」模式时给（个人页那一格不给，见 ProfileRepositories）
+        trailingIcon = if (localRepoMode) {
+            { RepoLocalReposEntry(onClick = onOpenLocalRepos) }
+        } else {
+            null
+        },
     )
+}
+
+/**
+ * 「本地仓库」入口：顶栏右上角的一枚**纯图标**方块卡（2026-12-24 用户裁决「只放一个图标」）。
+ *
+ * 与返回小卡同一套卡面（32dp 见方 / 9dp 圆角 / Subtle 阴影 / 18dp 图标），因此与左边的
+ * 「仓库 / 星标」两枚来源卡同一行平齐。图标沿用首页「本机 · 本地仓库」那一行的 `AccountTree` ——
+ * 同一个概念全 App 用同一枚图标。
+ */
+@Composable
+private fun RepoLocalReposEntry(onClick: () -> Unit) {
+    FloatingCardButton(
+        onClick = onClick,
+        modifier = Modifier.size(FloatCardRowHeight),
+        shape = FloatCardShape,
+        level = CardShadowLevel.Subtle,
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        Icon(
+            BranchbaseIcons.Filled.AccountTree,
+            contentDescription = stringResource(R.string.label_local_repos),
+            tint = Primer.IconPrimary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
 }

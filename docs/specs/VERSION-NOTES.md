@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -155,6 +155,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - `ProfileScreen.kt` 新增 `onOpenLocalRepo` 回调，存储 / 提交模式两处入口交给宿主；删掉子页路由与 `subPageDepth` 里的登记；`SubPage` 枚举删掉 `LocalRepo`。
    - `RepositoryScreen.kt` 新增 `onOpenLocalRepo` 回调（对比页两处入口），不再借道个人页。
    - 钉子：新增 `LocalRepoStandaloneWiringTest`（4 条）；`ProfileSubPageStackTest` / `SettingsSpecTest` 去掉 `LocalRepo`。
+
+② **「仓库」Tab 顶栏右上角加「本地仓库」图标入口**（2026-12-24，versionCode 725，用户裁决「只放一个图标，本地仓库模式时出现，列表滚动起来被覆盖收起」「开关关掉时的那一个页面不加入口」）：
+   为什么：本地仓库原先只能从首页「本机 · 本地仓库」或设置里进，仓库列表这一页上没有入口。
+   改了什么：
+   - `MyReposTab.kt`：新增 `RepoLocalReposEntry` —— 纯图标方块卡（与返回小卡同一套卡面：32dp 见方 / 9dp 圆角 / Subtle 阴影 / 18dp 的 `AccountTree`，
+     图标沿用首页「本机 · 本地仓库」那一行）；只在提交模式为「本地仓库（Git）」时出现（读 `CommitModeStore.revision`，别处改了模式会重读）；
+     点击直接打开独立页（`MainScreen` 接 `onOpenLocalRepos = { showLocalRepos = true }`）。
+   - `ProfileScreen.kt`：`ProfileRepositories` 新增 `trailingIcon` 槽 —— 贴右缘、在顶栏那一行垂直居中（与「仓库 / 星标」两枚来源卡平齐），
+     画在列表之上、搜索行**之下**：列表滚起来搜索行收进顶栏时语言入口正好盖在它身上（收起态两者同高、同右缘），
+     折叠进度到 1 时不再摆放（不画、不吃触控）。个人页那一格不给，不加入口。
+   - 钉子：新增 `MyReposLocalEntryWiringTest`（5 条，源码级）。
 
 ### 2.3.4
 
@@ -5377,8 +5388,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：724 → 424）
+## 三、`versionCode` 流水（当前：725 → 424）
 
+- **725**：**「仓库」Tab 顶栏右上角加「本地仓库」图标入口** —— 纯图标方块卡（与返回小卡同一套卡面），与「仓库 / 星标」两枚来源卡同一行平齐；只在提交模式为「本地仓库（Git）」时出现；点击直接打开独立页。画在搜索行之下：列表滚起来搜索行收进顶栏时盖在它身上，折叠到底不再摆放。个人页那一格不加入口。新增钉子 `MyReposLocalEntryWiringTest`（5 条）。**只 +1**：不动 `versionName`。见 §二 2.3.5 ②。
 
 - **724**：**本地仓库列表从个人页子页拆成主界面独立页面** —— `SubPage.LocalRepo` 删除，页面改由 `MainRoute.LocalRepos`（depth 3，排在所有页面之上）渲染；首页「本机 · 本地仓库」/ 设置 → 存储 / 提交模式 / 仓库对比页的 0 文件卡四个入口直接打开它，返回回调用它的那个页面（仓库页留在返回链里，不再清栈）。新增钉子 `LocalRepoStandaloneWiringTest`（4 条）；`ProfileSubPageStackTest` / `SettingsSpecTest` 去掉 `LocalRepo`。`versionName` 2.3.4 → **2.3.5**（用户给的测试版本）。见 §二 2.3.5 ①。
 

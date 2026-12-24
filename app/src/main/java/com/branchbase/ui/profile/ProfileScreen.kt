@@ -1022,6 +1022,9 @@ internal class RepoHeaderScope(
  * @param onRetry 失败态里的重试。
  * @param contentPadding 宿主顶栏让出的顶部留白（个人页那一格由 `PageHeaderScaffold` 给）：
  *        列表的顶部留白与搜索行的落点都按它往下让。主界面「仓库」Tab 没有宿主顶栏，不给。
+ * @param trailingIcon 顶栏右端的**图标入口**（2026-12-24）：与标题卡同一行、贴右缘。
+ *        画在列表之上、搜索行**之下** —— 列表滚起来搜索行收进顶栏时正好从它身上盖过去，
+ *        收到底就不再摆放（不画、不吃触控）。不给（个人页那一格）就没有入口。
  */
 @Composable
 internal fun ProfileRepositories(
@@ -1033,6 +1036,7 @@ internal fun ProfileRepositories(
     failed: Boolean = false,
     onRetry: () -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     var filter by rememberSaveable(source) { mutableStateOf<String?>(null) }
     var query by rememberSaveable(source) { mutableStateOf("") }
@@ -1119,6 +1123,11 @@ internal fun ProfileRepositories(
                 }
             }
         }
+        // 顶栏右端的图标入口：画在列表之上、搜索行**之下**（z 序）—— 搜索行收进顶栏时盖在它身上。
+        // 顶栏高度量出来之前不画（否则第一帧会落在左上角）。
+        if (trailingIcon != null && headerHeightPx > 0) {
+            RepoHeaderTrailing(headerHeightPx = headerHeightPx, progress = progress, content = trailingIcon)
+        }
         // 搜索行：展开态是「上边 6dp 呼吸 + 32dp 卡」那一行；随内容上抬一路收进顶栏（见 KDoc）。
         RepoFilterRow(
             progress = progress,
@@ -1141,6 +1150,40 @@ internal fun ProfileRepositories(
                     ),
                 )
             }
+        }
+    }
+}
+
+/**
+ * 顶栏右端的图标入口：贴右缘、在顶栏那一行里垂直居中（与标题卡同一行平齐）。
+ *
+ * ## 为什么画在搜索行下面
+ *
+ * 用户要的是「列表滚动起来被覆盖收起」：搜索行收进顶栏时落在标题卡右侧的空位里，语言入口钉在右缘 ——
+ * 正好盖在这枚入口上。z 序放在搜索行**下面**，入口就是被搜索行盖住的；放在上面会反过来盖住语言入口、
+ * 露出一角。节点自己占满整块内容区但不带手势，命中区只有入口自己那枚卡。
+ *
+ * ## 收到底就不再摆放
+ *
+ * 折叠进度到 1 时不摆放（与来源阴影卡同一条规则）：既不画、也不吃触控 —— 否则收起态下
+ * 用户点「语言」入口的边缘会被一枚看不见的入口截走。进度只在**摆放阶段**读，滚动时零重组。
+ */
+@Composable
+private fun RepoHeaderTrailing(
+    headerHeightPx: Int,
+    progress: () -> Float,
+    content: @Composable () -> Unit,
+) {
+    Layout(
+        content = content,
+        modifier = Modifier.fillMaxSize(),
+    ) { measurables, constraints ->
+        val placeable = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val end = PageHeaderPadding.calculateEndPadding(layoutDirection).roundToPx()
+        val x = constraints.maxWidth - end - placeable.width
+        val y = ((headerHeightPx - placeable.height) / 2).coerceAtLeast(0)
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            if (progress() < 1f) placeable.place(x, y)
         }
     }
 }
