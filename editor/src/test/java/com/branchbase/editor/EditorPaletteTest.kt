@@ -81,10 +81,10 @@ class EditorPaletteTest {
     }
 
     @Test
-    fun `光标与选区手柄不透明`() {
+    fun `光标不透明`() {
+        // 选区手柄走系统默认（738 起不着色：int 重载在这台机器上按资源 id 解析）
         listOf(EditorPalette.Light, EditorPalette.Dark).forEach { palette ->
             assertEquals(alpha, argbAlpha(palette.cursor))
-            assertEquals(alpha, argbAlpha(palette.handle))
         }
     }
 

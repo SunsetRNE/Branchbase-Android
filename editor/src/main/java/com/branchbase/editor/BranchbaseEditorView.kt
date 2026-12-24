@@ -191,7 +191,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         editText.setTextColor(palette.text)
         editText.setHighlightColor(palette.selection)
         editText.bracketColor = palette.bracketPair
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) applyAccentColors()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) applyCursorColor()
         gutterPaint.color = palette.lineNumber
         scrollThumbPaint.color = palette.scrollBar
         currentLinePaint.color = palette.currentLine
@@ -200,14 +200,16 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     }
 
     /**
-     * 光标与选区手柄的颜色（API 29 起才有对外接口；更早的版本走系统主题的强调色）。
+     * 光标颜色（API 29 起才有对外接口；更早的版本走系统主题的强调色）。
      *
-     * 光标走 `Drawable` 那个重载：`setTextCursorDrawable(int)` 的 int 是**资源 id**、不是颜色 ——
+     * 走 `Drawable` 那个重载：`setTextCursorDrawable(int)` 的 int 是**资源 id**、不是颜色 ——
      * 按颜色传进去真机上会 `Resources$NotFoundException`（736 真机：一点「编辑」就闪退）。
-     * 选区手柄的 `setTextSelectHandle(int)` 才是颜色：系统的手柄图形按它着色。
+     *
+     * 选区手柄**不着色**、走系统默认：`setTextSelectHandle(int)` 在这台机器上同样按资源 id 解析
+     * （737 真机：同一处再闪退）。要着色得另走 `Drawable` 重载，留给后面的批次。
      */
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun applyAccentColors() {
+    private fun applyCursorColor() {
         editText.setTextCursorDrawable(
             GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -216,7 +218,6 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
                 setSize(CURSOR_WIDTH_DP.dp.roundToInt(), 1)
             },
         )
-        editText.setTextSelectHandle(palette.handle)
     }
 
     /**

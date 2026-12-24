@@ -34,8 +34,6 @@ internal data class EditorPalette(
     val bracketPair: Int,
     /** 光标。 */
     val cursor: Int,
-    /** 选区手柄。 */
-    val handle: Int,
     /** 纵向滚动条滑块。 */
     val scrollBar: Int,
     /** 符号栏底色（versionCode 734）：比编辑区略深一档，像键盘上沿的那条附件栏。 */
@@ -66,7 +64,6 @@ internal data class EditorPalette(
             selection = 0x330969DA,
             bracketPair = 0x260969DA,
             cursor = 0xFF0969DA.toInt(),
-            handle = 0xFF0969DA.toInt(),
             scrollBar = 0x66808080,
             symbolBar = 0xFFEFF0F5.toInt(),
             symbolKey = 0xFF050505.toInt(),
@@ -84,7 +81,6 @@ internal data class EditorPalette(
             selection = 0x4D58A6FF,
             bracketPair = 0x3358A6FF,
             cursor = 0xFF58A6FF.toInt(),
-            handle = 0xFF58A6FF.toInt(),
             scrollBar = 0x668B949E,
             symbolBar = 0xFF21262D.toInt(),
             symbolKey = 0xFFE6EDF3.toInt(),

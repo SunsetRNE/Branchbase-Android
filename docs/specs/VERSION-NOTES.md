@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -307,6 +307,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    两个重载参数类型一样，编译器分不出来，728 起就一直按颜色传。
    改了什么：光标改走 `setTextCursorDrawable(Drawable)`（2dp 宽的纯色矩形，高度由编辑器按行高拉伸）；选区手柄不变。
    钉子：新增 `EditorAccentColorsTest`（源码级：光标必须走 `Drawable` 重载）。
+
+⑮ **文本编辑器：三修「一点编辑就闪退」（选区手柄颜色）**（2026-12-24，versionCode 738）：
+   `versionCode` 737 → 738。
+   现象：737 的包修掉光标那一处后，真机上还是一点「编辑」就闪退。系统崩溃记录里是同一类错，栈在
+   `TextView.setTextSelectHandle` ← `BranchbaseEditorView.applyAccentColors`。
+   原因：`setTextSelectHandle(int)` 在这台机器上同样把 int 当**资源 id** 解析（`Context.getDrawable`）——
+   上一单以为它和光标那个不一样、收的是颜色，错了。
+   改了什么：选区手柄不再着色、走系统默认（要着色得另走 `Drawable` 重载，留给后面的批次）；
+   `EditorPalette` 去掉不再使用的 `handle` 字段；`applyAccentColors` 更名 `applyCursorColor`。
+   钉子：`EditorAccentColorsTest` 换成 `EditorCursorColorTest`（光标走 `Drawable` 重载；选区手柄不许走 int 重载）。
 
 ### 2.3.4
 
