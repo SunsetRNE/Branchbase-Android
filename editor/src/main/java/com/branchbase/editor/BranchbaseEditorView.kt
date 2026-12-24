@@ -20,12 +20,15 @@ import android.text.TextWatcher
 import android.util.SparseArray
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.HorizontalScrollView
 import androidx.annotation.RequiresApi
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -48,6 +51,13 @@ import kotlin.math.roundToInt
  *
  * 两种排版切换时只换字体、字号、行距与宽度，**不重建任何 View** —— 光标与滚动位置都留着。
  *
+ * ## 手势归属
+ *
+ * 框架的横向滚动容器只看手指横向漂没漂过触摸容差：漂过了就把手势接走，输入框收到 `ACTION_CANCEL`。
+ * 拇指划弧线横向总会漂一点，一抢纵向滚动就骤停（748 真机：不换行档斜着往下划会骤停）。
+ * 这里按「手指先往哪边挪」定归属：第一次挪过触摸容差时纵向不小于横向，这一整下就归输入框；
+ * 横向更多才归容器。自动换行档没有横向可滚，整段都归输入框。
+ *
  * ## 行号栏
  *
  * 右对齐、左侧留白 8dp、**不画竖线**（与换内核前一致）。只给每个逻辑行的第一拍画号：
@@ -58,7 +68,39 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     /** 打底的输入框（包内可见：滚动锚点与后续功能直接操作它）。 */
     val editText = CodeEditText(context)
 
-    private val horizontalScroller = HorizontalScrollView(context)
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+
+    /**
+     * 只管横向滚动的容器，按「先往哪边挪」决定要不要接手手势（见类注释「手势归属」）。
+     *
+     * 竖向锁定之后 `onInterceptTouchEvent` 对 `ACTION_MOVE` 一律返回 false：框架每次移动都会来问，
+     * 一直答「不拦」，这一下手势就整段留在输入框里。
+     */
+    private val horizontalScroller = object : HorizontalScrollView(context) {
+        private var downX = 0f
+        private var downY = 0f
+        private var verticalLock = false
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.x
+                    downY = ev.y
+                    // 自动换行档没有横向可滚：整段手势都归输入框
+                    verticalLock = wrap
+                }
+                MotionEvent.ACTION_MOVE -> if (!verticalLock) {
+                    val dx = abs(ev.x - downX)
+                    val dy = abs(ev.y - downY)
+                    // 第一次挪过触摸容差：纵向不小于横向就归输入框（相等也算纵向）
+                    if (max(dx, dy) > touchSlop && dy >= dx) verticalLock = true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> verticalLock = false
+            }
+            if (verticalLock && ev.actionMasked == MotionEvent.ACTION_MOVE) return false
+            return super.onInterceptTouchEvent(ev)
+        }
+    }
 
     /** 用户输入让文本变了（调用方主动换文本不会触发）。 */
     var onUserTextChanged: ((String) -> Unit)? = null

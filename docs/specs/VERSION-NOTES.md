@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -436,6 +436,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - `CodeEditText` 换行档在 `ACTION_DOWN` 时 `requestDisallowInterceptTouchEvent(true)`，这一下手势整段归输入框；不换行档照旧（横向滚动仍归外层）。
    - 钉子：新增 `EditorWrapScrollTest`（2 条）。
    未做：抬手后的惯性。录屏里 20 次滚动没有一次带惯性尾巴，读代码（框架的拖动滚动、甩动曲线、`computeScroll` 调用链）找不出原因，下一步上真机取证。
+
+㉖ **编辑器：不换行档按先往哪边挪定手势归属**（2026-12-25，versionCode 749，用户装上 748 后报「解除自动换行之后又复现了；之前是有无自动换行都会复现，现在只有解除自动换行之后复现」）：
+   `versionCode` 748 → 749。
+   为什么：748 只让自动换行档整段手势归输入框；不换行档照旧被外层 `HorizontalScrollView` 一见手指横向漂过触摸容差就接走，纵向滚动骤停。
+   改了什么：
+   - 容器按方向决定要不要接手：手指第一次挪过触摸容差时纵向不小于横向，这一整下就归输入框；横向更多才归容器（横向滚动照旧）。自动换行档整段归输入框。748 在输入框里按换行档拦的做法并入这里。
+   - 框架的拖动滚动会顺手把输入框横向也带着走；横向只该由外层容器管，输入框每次处理完触摸事件把横向滚动按回 0。
+   - 钉子：`EditorWrapScrollTest` 改判据（3 条）。
+   未做：抬手后的惯性没有单独取证 —— 748 的诊断日志在读之前就被系统日志缓冲冲掉了；按 748 的真机结果，自动换行档抬手后的手感已正常。
 
 ### 2.3.4
 
@@ -5658,7 +5667,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：748 → 424）
+## 三、`versionCode` 流水（当前：749 → 424）
+
+- **749**：**编辑器不换行档按先往哪边挪定手势归属** —— 748 真机：自动换行档已不骤停，不换行档照旧被外层 `HorizontalScrollView` 一见手指横向漂过触摸容差就接走。容器改为按方向决定要不要接手：手指第一次挪过触摸容差时纵向不小于横向，这一整下就归输入框；横向更多才归容器（横向滚动照旧）；自动换行档整段归输入框（748 在输入框里按换行档拦的做法并入这里）。框架的拖动滚动会顺手把输入框横向带着走，横向只归外层管，输入框处理完触摸事件把横向滚动按回 0。抬手后的惯性没有单独取证（748 的诊断日志在读之前被系统日志缓冲冲掉；748 真机上自动换行档抬手后的手感已正常）。钉子：`EditorWrapScrollTest` 改判据（3 条）。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉖。
 
 - **748**：**编辑器换行档斜着划不再被横向滚动容器抢走** —— 747 真机录屏：20 次滚动有 18 次以高速骤停，骤停时刻与手指横向漂移达到触摸容差吻合（外层 `HorizontalScrollView` 只看横向漂移，漂过容差就接走手势，输入框收到 `ACTION_CANCEL`；换行档没有横向可滚，接走之后内容一动不动）。`CodeEditText` 换行档在 `ACTION_DOWN` 时 `requestDisallowInterceptTouchEvent(true)`，不换行档照旧。抬手后的惯性未做（录屏里没有一次带惯性尾巴，读代码找不出原因，下一步上真机取证）。钉子：新增 `EditorWrapScrollTest`（2 条）。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉕。
 
