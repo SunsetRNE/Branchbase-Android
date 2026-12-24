@@ -476,6 +476,10 @@
     <string name="editor_search_replace_with">替换为</string>
     <string name="editor_search_replace_all">全部替换</string>
     <string name="editor_search_replaced_all">已替换 %1$d 处</string>
+    <string name="editor_reload">重新加载</string>
+    <string name="editor_reload_title">重新加载？</string>
+    <string name="editor_reload_discard">未保存的改动会丢掉。</string>
+    <string name="editor_reload_done">已重新加载</string>
     <string name="label_system_notifications">系统通知</string>
     <string name="nav_account">账号</string>
     <string name="label_current">当前</string>

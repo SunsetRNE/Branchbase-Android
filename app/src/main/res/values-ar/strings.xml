@@ -437,6 +437,10 @@
     <string name="editor_search_replace_with">استبدال بـ</string>
     <string name="editor_search_replace_all">استبدال الكل</string>
     <string name="editor_search_replaced_all">تم استبدال %1$d</string>
+    <string name="editor_reload">إعادة التحميل</string>
+    <string name="editor_reload_title">إعادة التحميل؟</string>
+    <string name="editor_reload_discard">ستُفقد التغييرات غير المحفوظة.</string>
+    <string name="editor_reload_done">تمت إعادة التحميل</string>
     <string name="label_system_notifications">إشعارات النظام</string>
     <string name="nav_account">الحساب</string>
     <string name="label_current">الحالي</string>

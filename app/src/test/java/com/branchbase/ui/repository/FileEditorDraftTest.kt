@@ -150,9 +150,10 @@ class FileEditorDraftTest {
             "编辑器必须收到 draftRevision",
             text.contains("textRevision = draftRevision"),
         )
-        // 五处外部替换：正文到位、恢复草稿、放弃草稿回到原文、查看远端、冲突后载入远端（用户输入不 +1）
+        // 六处外部替换：正文到位、恢复草稿、放弃草稿回到原文、查看远端、冲突后载入远端、
+        // 重新加载（来源里的正文没变、但草稿改过 —— 756；用户输入不 +1）
         assertEquals(
-            5,
+            6,
             Regex("draftRevision\\+\\+").findAll(text).count(),
         )
     }

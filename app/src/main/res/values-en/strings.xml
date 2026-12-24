@@ -459,6 +459,10 @@
     <string name="editor_search_replace_with">Replace with</string>
     <string name="editor_search_replace_all">Replace all</string>
     <string name="editor_search_replaced_all">Replaced %1$d occurrences</string>
+    <string name="editor_reload">Reload</string>
+    <string name="editor_reload_title">Reload?</string>
+    <string name="editor_reload_discard">Unsaved changes will be lost.</string>
+    <string name="editor_reload_done">Reloaded</string>
     <string name="label_system_notifications">System notifications</string>
     <string name="nav_account">Account</string>
     <string name="label_current">Current</string>

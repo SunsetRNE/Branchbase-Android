@@ -266,6 +266,11 @@ fun FileViewerScreen(
         editorController.clearSearch()
         keyboard?.hide()
     }
+    // 重新加载（756）
+    var reloading by remember { mutableStateOf(false) }
+    var showReloadConfirm by remember { mutableStateOf(false) }
+    /** 重新加载后要回到的最上面那一行（整段换文本会把编辑器滚回开头）；-1 = 没有。 */
+    var reloadAnchor by remember { mutableIntStateOf(-1) }
     // 查询或开关一变就重找一遍；查询为空就是「没有查找」（编辑器那边摘掉命中底色）
     LaunchedEffect(searchOpen, searchQuery, searchOptions) {
         if (searchOpen) editorController.search(searchQuery, searchOptions)
@@ -443,6 +448,63 @@ fun FileViewerScreen(
 
     /** 缓存管理器：读路径（直出 / 回源）与写路径（提交后失效）共用。 */
     fun cacheManager() = SearchCacheManager(SearchCacheDatabase.getInstance(context).searchCacheDao())
+
+    /**
+     * 重新加载（versionCode 756）：丢掉内存里的改动，从来源重读。
+     *
+     * 本地仓库模式读工作树；其余模式**绕过缓存**回源（`force = true`），并把新的 blob sha 带上 ——
+     * 不更新的话，接着保存会拿旧 sha 去 PUT，GitHub 回 409。
+     * 读不到（工作树里没了 / 太大 / 请求失败）就什么都不动，只报一句。
+     */
+    fun reload() {
+        if (reloading) return
+        reloading = true
+        scope.launch {
+            try {
+                val fresh: String?
+                if (localSource) {
+                    fresh = readLocalFileText(repoDir, path)
+                } else {
+                    val json = PageCache.refresh(cacheManager(), fileCacheKey(), PageCache.TYPE_FILE, force = true) {
+                        RustBridge.getJson(host, token, "/repos/$owner/$repo/contents/${encodePath(path)}${refQuery()}")
+                    }
+                    // 响应里连 content 字段都没有（被限流、被网关截断）：当作没读到，别把正文清成空
+                    val looksLikeFile = json != null && runCatching { JSONObject(json).has("content") }.getOrDefault(false)
+                    fresh = if (looksLikeFile) parseFileContent(json!!) else null
+                    if (looksLikeFile) {
+                        sha = runCatching { JSONObject(json!!).optNonNullString("sha") }.getOrDefault(sha)
+                    }
+                }
+                if (fresh == null) {
+                    feedback = Feedback(context.getString(R.string.error_file_unreadable), ok = false)
+                    return@launch
+                }
+                withContext(Dispatchers.IO) { clearDraft() }
+                reloadAnchor = currentAnchorLine()
+                if (fresh != content) {
+                    // 让「正文到位」那个 effect 把草稿跟上去（它会换草稿并通知编辑器）
+                    draftBase = draft
+                    content = fresh
+                } else {
+                    // 远端 / 工作树里的正文没变、但草稿改过：content 不变那个 effect 不会跑，自己换
+                    draft = fresh
+                    draftBase = fresh
+                    draftRevision++
+                }
+                feedback = Feedback(context.getString(R.string.editor_reload_done), ok = true)
+            } finally {
+                reloading = false
+            }
+        }
+    }
+
+    /** 重新加载后回到原来最上面那一行（见 [reloadAnchor]）。 */
+    LaunchedEffect(draftRevision) {
+        if (reloadAnchor >= 0) {
+            editAnchor.scrollToLine(reloadAnchor)
+            reloadAnchor = -1
+        }
+    }
 
     LaunchedEffect(owner, repo, path, localSource) {
         loading = true
@@ -883,11 +945,50 @@ fun FileViewerScreen(
                     if (viewMode == FileViewMode.MARKDOWN) selectView(FileViewMode.CODE)
                     searchOpen = true
                 },
+                FileViewerAction(
+                    labelRes = R.string.editor_reload,
+                    icon = BranchbaseIcons.Filled.Refresh,
+                    // 新文件哪都还没有它，没处可重读
+                    enabled = !isNew && !loading && error == null && draftReady && !reloading,
+                ) {
+                    // 有没保存的改动：先问一句
+                    if (draft != content) showReloadConfirm = true else reload()
+                },
             ),
         )
     }
     if (showStats) {
         FileEditorStatsDialog(text = draft, onDismiss = { showStats = false })
+    }
+    if (showReloadConfirm) {
+        AlertDialog(
+            onDismissRequest = { showReloadConfirm = false },
+            title = {
+                Text(
+                    stringResource(R.string.editor_reload_title),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Primer.TextPrimary,
+                )
+            },
+            text = {
+                Text(
+                    stringResource(R.string.editor_reload_discard),
+                    fontSize = 12.5.sp,
+                    lineHeight = 19.sp,
+                    color = Primer.TextSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showReloadConfirm = false
+                    reload()
+                }) { Text(stringResource(R.string.editor_reload)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReloadConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
     }
     if (showGoToLine) {
         FileEditorGoToLineDialog(

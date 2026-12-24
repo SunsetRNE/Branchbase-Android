@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -511,6 +511,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 新增 4 个文案键（十份 `strings.xml` 与文案表）。
    - 钉子：`EditorSearchTest` +5、`EditorSearchWiringTest` +1、`FileEditorWiringTest` +1。
    已知边界：全部替换在撤销栈里那一条记着整篇的旧文与新文（各一份）；正则替换里 `\` 与 `$` 是特殊字符，要当普通字符得写成 `\\` 与 `\$`。
+
+㉝ **文本编辑器：重新加载**（2026-12-25，versionCode 756）：
+   `versionCode` 755 → 756。
+   为什么：清单 §3.1 #3 —— 丢掉内存里的改动，从磁盘重读。
+   改了什么：
+   - 文件页「更多」列表加「重新加载」：本地仓库模式读工作树；其余模式绕过缓存回源（`PageCache.refresh(force = true)`），并把新的 blob sha 带上（不更新的话，接着保存会拿旧 sha 去 PUT，GitHub 回 409）。读不到（工作树里没了 / 太大 / 请求失败 / 响应里连 content 字段都没有）就什么都不动，只报一句。
+   - 有没保存的改动先弹确认（「未保存的改动会丢掉。」）；确认后清掉落盘的草稿、把草稿换成新正文，撤销历史随整段换文本清空。重新加载后回到原来最上面那一行（整段换文本会把编辑器滚回开头）。新文件哪都还没有它，入口置灰；加载中入口也置灰。
+   - 新增 4 个文案键（十份 `strings.xml` 与文案表）。
+   - 钉子：`FileEditorWiringTest` +1。
 
 ### 2.3.4
 
@@ -5733,7 +5742,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：755 → 424）
+## 三、`versionCode` 流水（当前：756 → 424）
+
+- **756**：**文本编辑器重新加载** —— 文件页「更多」列表加「重新加载」：本地读工作树、远端绕过缓存回源并更新 blob sha，读不到就什么都不动；有未保存改动先确认，确认后清草稿、换正文、回到原来那一行；新文件与加载中置灰。新增 4 个文案键。钉子：`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉝。
 
 - **755**：**文本编辑器搜索 · 替换** —— `EditorSearch` 加 `replaceOne` / `replaceAll`（普通文字当字面量；正则模式 `$1` 按捕获组展开，组引用写错整条按普通文字）；编辑器加 `replaceCurrent` / `replaceAll`（整篇一次替换、一条可撤销的编辑、只读态不改）；顺带修 753 的隐患（文本正在变时不挂命中底色，行边界夹在正文长度之内）；搜索条选项菜单加「替换」。新增 4 个文案键。钉子：`EditorSearchTest` +5、`EditorSearchWiringTest` +1、`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉜。
 

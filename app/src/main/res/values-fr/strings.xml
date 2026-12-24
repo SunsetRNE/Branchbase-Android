@@ -437,6 +437,10 @@
     <string name="editor_search_replace_with">Remplacer par</string>
     <string name="editor_search_replace_all">Tout remplacer</string>
     <string name="editor_search_replaced_all">%1$d occurrences remplacées</string>
+    <string name="editor_reload">Recharger</string>
+    <string name="editor_reload_title">Recharger ?</string>
+    <string name="editor_reload_discard">Les modifications non enregistrées seront perdues.</string>
+    <string name="editor_reload_done">Rechargé</string>
     <string name="label_system_notifications">Notifications système</string>
     <string name="nav_account">Compte</string>
     <string name="label_current">Actuel</string>

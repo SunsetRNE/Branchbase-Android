@@ -437,6 +437,10 @@
     <string name="editor_search_replace_with">Reemplazar por</string>
     <string name="editor_search_replace_all">Reemplazar todo</string>
     <string name="editor_search_replaced_all">Se reemplazaron %1$d coincidencias</string>
+    <string name="editor_reload">Recargar</string>
+    <string name="editor_reload_title">¿Recargar?</string>
+    <string name="editor_reload_discard">Se perderán los cambios no guardados.</string>
+    <string name="editor_reload_done">Recargado</string>
     <string name="label_system_notifications">Notificaciones del sistema</string>
     <string name="nav_account">Cuenta</string>
     <string name="label_current">Actual</string>

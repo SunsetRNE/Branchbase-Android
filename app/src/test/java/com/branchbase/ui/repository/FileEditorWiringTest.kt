@@ -250,4 +250,24 @@ class FileEditorWiringTest {
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
     }
 
+    @Test
+    fun `更多列表里有重新加载，有改动先确认`() {
+        val text = source(viewerPath)
+        listOf(
+            "R.string.editor_reload",
+            "R.string.editor_reload_title",
+            "R.string.editor_reload_discard",
+            "R.string.editor_reload_done",
+            // 远端绕过缓存回源；本地读工作树
+            "PageCache.TYPE_FILE, force = true",
+            "readLocalFileText(repoDir, path)",
+            // 有没保存的改动先问
+            "if (draft != content) showReloadConfirm = true else reload()",
+            // 新文件没处可重读；加载中不重复点
+            "enabled = !isNew && !loading && error == null && draftReady && !reloading",
+            // 读不到就什么都不动
+            "feedback = Feedback(context.getString(R.string.error_file_unreadable), ok = false)",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+    }
+
 }

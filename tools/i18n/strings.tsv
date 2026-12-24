@@ -199,6 +199,10 @@ reset --hard origin/$branch 后重试 pull。本地 ${status?.ahead ?: 0} 个未
 替换为	Replace with	editor_search_replace_with
 全部替换	Replace all	editor_search_replace_all
 已替换 %1$d 处	Replaced %1$d occurrences	editor_search_replaced_all
+重新加载	Reload	editor_reload
+重新加载？	Reload?	editor_reload_title
+未保存的改动会丢掉。	Unsaved changes will be lost.	editor_reload_discard
+已重新加载	Reloaded	editor_reload_done
 撤销并丢弃改动	Undo and discard changes	action_undo_discard
 撤销并丢弃改动（reset --hard）	Undo and discard changes (reset --hard)	action_undo_discard_hard
 撤销提交	Undo commit	action_undo_commit

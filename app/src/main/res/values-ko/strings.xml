@@ -437,6 +437,10 @@
     <string name="editor_search_replace_with">바꿀 내용</string>
     <string name="editor_search_replace_all">모두 바꾸기</string>
     <string name="editor_search_replaced_all">%1$d개 바꿈</string>
+    <string name="editor_reload">다시 불러오기</string>
+    <string name="editor_reload_title">다시 불러올까요?</string>
+    <string name="editor_reload_discard">저장하지 않은 변경 사항은 사라집니다.</string>
+    <string name="editor_reload_done">다시 불러왔습니다</string>
     <string name="label_system_notifications">시스템 알림</string>
     <string name="nav_account">계정</string>
     <string name="label_current">현재</string>
