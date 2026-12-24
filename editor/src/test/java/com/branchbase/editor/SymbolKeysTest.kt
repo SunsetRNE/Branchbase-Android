@@ -33,11 +33,23 @@ class SymbolKeysTest {
     }
 
     @Test
-    fun `Tab 键插入一个缩进单位`() {
+    fun `Tab 键的插入内容是制表符`() {
         val tab = key("→")
-        assertEquals("    ", tab.insert)
-        assertEquals(LineOps.INDENT, tab.insert)
+        assertEquals("\t", tab.insert)
         assertFalse(tab.paired)
+    }
+
+    @Test
+    fun `Tab 键按下后正文里是四个空格`() {
+        // 没有选区：光标处插一个缩进单位（735：Tab 键与符号栏的 → 走同一套规矩）
+        assertEquals(SymbolKeys.Result(1, 1, "    ", 5, 5), SymbolKeys.apply(key("→"), "ab", 1, 1))
+    }
+
+    @Test
+    fun `Tab 键在选区跨行时给各行加一档`() {
+        val text = "ab\ncd"
+        val result = SymbolKeys.apply(key("→"), text, 0, text.length)
+        assertEquals("    ab\n    cd", text.replaceRange(result.replaceStart, result.replaceEnd, result.replacement))
     }
 
     @Test

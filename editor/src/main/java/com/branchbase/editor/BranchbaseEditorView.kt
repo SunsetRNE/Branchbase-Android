@@ -171,6 +171,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         editText.onContentInvalidated = { invalidate() }
         // 光标挪走也会结束输入法合成（没有文本变化事件）：那时要把攒着的那一串归并掉
         editText.onCaretMoved = { scheduleFlush(); ensureCaretVisible(); publishCursor() }
+        // Tab / Shift+Tab 与回车（735）：实体键盘与输入法用 sendKeyEvent 发来的都走输入框的 onKeyDown
+        editText.onTabKey = ::applyTab
+        editText.onEnterKey = ::applyEnter
     }
 
     // ───────────────────── 对外：配色 / 排版 / 只读 / 文本 ─────────────────────
@@ -281,6 +284,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         editText.removeTextChangedListener(textWatcher)
         editText.onContentInvalidated = null
         editText.onCaretMoved = null
+        editText.onTabKey = null
+        editText.onEnterKey = null
         onUserTextChanged = null
         pendingChanges.clear()
     }
@@ -346,6 +351,44 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         programmaticEditPending = true
         editable.replace(result.replaceStart, result.replaceEnd, result.replacement)
         editText.setSelection(result.selectionStart, result.selectionEnd)
+        flushPendingEdits()
+    }
+
+    /**
+     * Tab / Shift+Tab（versionCode 735）：没有选区或选区在一行之内时，Tab 插一个缩进单位、Shift+Tab 减当前行一档；
+     * 选区跨行时给选中的各行加 / 减一档。没有可减的缩进时什么都不做（不记一条空编辑）。
+     */
+    fun applyTab(outdent: Boolean) {
+        if (appliedReadOnly != false) return
+        val editable = editText.text ?: return
+        BaseInputConnection.removeComposingSpans(editable)
+        flushPendingEdits()
+        val text = editable.toString()
+        val result = EditorIndent.tab(text, editText.selectionStart, editText.selectionEnd, outdent)
+        if (result.replacement == text.substring(result.replaceStart, result.replaceEnd)) return
+        programmaticEditPending = true
+        editable.replace(result.replaceStart, result.replaceEnd, result.replacement)
+        editText.setSelection(result.selectionStart, result.selectionEnd)
+        flushPendingEdits()
+    }
+
+    /**
+     * 回车（versionCode 735）：换行，并补上这一行行首的缩进（清单 §3.7：自动缩进开）。
+     *
+     * 实体键盘与输入法用 `sendKeyEvent` 发来的回车走这里；软键盘直接 `commitText` / `setComposingText`
+     * 递进来的换行符在 [CodeEditText.onCreateInputConnection] 里换成同一个字符串。
+     * 两条路都是**一次替换**，所以回车连同它的缩进在编辑栈里只记一条，撤销一次就退回。
+     */
+    fun applyEnter() {
+        if (appliedReadOnly != false) return
+        val editable = editText.text ?: return
+        val start = minOf(editText.selectionStart, editText.selectionEnd).coerceIn(0, editable.length)
+        val end = maxOf(editText.selectionStart, editText.selectionEnd).coerceIn(start, editable.length)
+        val replacement = "\n" + EditorIndent.leadingIndent(editable, start)
+        BaseInputConnection.removeComposingSpans(editable)
+        flushPendingEdits()
+        editable.replace(start, end, replacement)
+        editText.setSelection(start + replacement.length)
         flushPendingEdits()
     }
 

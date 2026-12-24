@@ -11,7 +11,7 @@ internal object SymbolKeys {
     /**
      * 出厂「默认」页的三排键：第 1 排 7 个、第 2 排 7 个、第 3 排 4 个（只有 4 个，左对齐）。
      *
-     * `→` 是 Tab：插入一个缩进单位（四个空格，与行操作的缩进同一个常量）；
+     * `→` 是 Tab（插入内容是制表符，按下时走 [EditorIndent.tab] 的规矩：四个空格 / 跨行加一档缩进）；
      * `()` `[]` `{}` 一次插一对；`...` 插入三个点。
      */
     val DefaultRows: List<List<SymbolKey>> = listOf(
@@ -40,12 +40,14 @@ internal object SymbolKeys {
     /**
      * 按下一个键之后正文该怎么变。
      *
+     * - Tab 键（`→`）：按 Tab 的规矩办（[EditorIndent.tab]）。
      * - 普通键：有选区就替换选区，没有就插在光标处，光标落到插入内容之后。
      * - 成对键：没有选区时插一对、光标落在两半中间；有选区时把选中的那段包起来，选区原样留在里面。
      *
      * 选区两端顺序颠倒或越界都先收进 `[0, text.length]` 再算。
      */
     fun apply(key: SymbolKey, text: String, selectionStart: Int, selectionEnd: Int): Result {
+        if (key.insert == TAB) return EditorIndent.tab(text, selectionStart, selectionEnd, outdent = false)
         val start = minOf(selectionStart, selectionEnd).coerceIn(0, text.length)
         val end = maxOf(selectionStart, selectionEnd).coerceIn(start, text.length)
         if (!key.paired) {
@@ -67,5 +69,8 @@ internal object SymbolKeys {
 
     private fun pair(pair: String) = SymbolKey(label = pair, insert = pair, paired = true)
 
-    private fun tab() = SymbolKey(label = "→", insert = LineOps.INDENT)
+    private fun tab() = SymbolKey(label = "→", insert = TAB)
+
+    /** Tab 键的插入内容（制表符）。按「不用制表符缩进、制表符大小 4」的口径，落到正文里是四个空格。 */
+    private const val TAB = "\t"
 }

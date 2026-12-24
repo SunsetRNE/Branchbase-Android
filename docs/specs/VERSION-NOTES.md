@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -275,6 +275,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - `EditorController.insertSymbol(key)` 驱动；只读态不做事；输入法合成中先摘合成标记再插；每次按键各记一条可撤销的编辑，不与前后的输入并在一起。
    - 文件页编辑态在编辑器下面画符号栏（Markdown 预览、只读预览与合并冲突页都不画）；标签名复用文案键 `label_default`，没有新增文案键。
    - 钉子：新增 `SymbolKeysTest`、`SymbolBarGeometryTest`、`SymbolBarGestureTest`、`SymbolBarWiringTest`；`EditorPaletteTest` +4、`FileEditorWiringTest` +1。
+
+⑫ **文本编辑器：自动缩进与 Tab**（2026-12-24，versionCode 735）：
+   `versionCode` 734 → 735。
+   为什么：清单 §3.7 的缩进三项 —— 自动缩进开（回车沿用上一行的缩进）、不用制表符缩进（Tab 插空格）、制表符大小 4。
+   三项按固定值做，不进设置页。
+   改了什么：
+   - `:editor` 新增纯函数 `EditorIndent`：回车后补上光标所在那一行行首的空白（空格与制表符原样照抄；那一行在回车处之前只有空白时不补）；
+     Tab 在没有选区或选区在一行之内时插一个缩进单位（四个空格），选区跨行时给各行加一档；Shift+Tab 减一档，没有可减的就不动。
+   - 两条路都做成「一次替换」，所以回车连同它的缩进在编辑栈里只记一条：软键盘直接递进来的换行符 / 制表符在输入连接外包的一层里换成补好缩进的版本（`commitText` 与 `setComposingText`）；
+     实体键盘与输入法用 `sendKeyEvent` 发来的回车 / Tab 由输入框的 `onKeyDown` 拦下（Tab 不再把焦点带出编辑器）。符号栏的 `→` 改走同一套规矩。
+   - 不在文本落地之后再补缩进：框架在 `commitText` 之后按「递进来的那段文字」摆光标，落地后补的缩进会被光标甩在前面。
+   - 现有正文里的制表符原样保留，只有敲进来的一个制表符会换成四个空格。
+   - 钉子：新增 `EditorIndentTest`、`EditorIndentWiringTest`；`SymbolKeysTest` 的 Tab 用例改成新口径。
 
 ### 2.3.4
 

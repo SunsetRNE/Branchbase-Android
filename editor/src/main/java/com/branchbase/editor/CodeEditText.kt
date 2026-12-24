@@ -4,21 +4,27 @@ import android.content.Context
 import android.text.Spannable
 import android.text.Spanned
 import android.text.style.BackgroundColorSpan
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.ViewConfiguration
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
 import android.widget.EditText
 import android.widget.OverScroller
 import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * 打底的 [EditText]：只加三件 `TextView` 自己没有对外接口的事。
+ * 打底的 [EditText]：只加四件 `TextView` 自己没有对外接口的事。
  *
  * 1. **把变化告诉外层**：滚动 / 文本 / 选区 / 布局变了就回调，[BranchbaseEditorView] 据此重画行号栏；
  *    光标动了另外回调一次，外层把横向滚动条带到光标处。
  * 2. **括号配对高亮**：光标紧挨括号时给这一对挂背景色（[BracketMatcher] 算位置）。
  * 3. **纵向甩动**：EditText 只能拖动滚动、没有惯性；这里补一个最朴素的 `OverScroller`。
+ * 4. **回车与 Tab**：交给外层换行并补缩进 / 加减缩进，不让 Tab 把焦点带出编辑器；软键盘直接递进来的
+ *    换行符与制表符在输入连接上换成同一个结果（versionCode 735）。
  *
  * 选区手柄、放大镜、输入法（含合成）、剪贴板、滚动全是 EditText 自带的，这里不碰。
  */
@@ -29,6 +35,12 @@ internal class CodeEditText(context: Context) : EditText(context) {
 
     /** 光标移动了：外层据此把横向滚动条带到光标处（不换行排版用）。 */
     var onCaretMoved: (() -> Unit)? = null
+
+    /** Tab 键（true = 按着 Shift）：实体键盘或输入法发来的都行。外层据此加 / 减一档缩进。 */
+    var onTabKey: ((Boolean) -> Unit)? = null
+
+    /** 回车键（没有组合键）：外层据此换行并补上这一行行首的缩进。 */
+    var onEnterKey: (() -> Unit)? = null
 
     /** 括号配对高亮是否开启（代码排版开、纯文本排版关）。 */
     var bracketHighlightEnabled: Boolean = false
@@ -65,6 +77,78 @@ internal class CodeEditText(context: Context) : EditText(context) {
         // 只通知重画行号栏。这里**不**报「光标动了」：键盘弹出 / 收起也会重新布局，
         // 每次都把横向滚动条拉回光标处，会把用户手动滚到别处看的那一段弹回去。
         onContentInvalidated?.invoke()
+    }
+
+    // ───────────────────── 回车与 Tab（versionCode 735）─────────────────────
+
+    /**
+     * Tab / 回车交给外层（加 / 减一档缩进、换行并补上缩进），不让 Tab 把焦点带出编辑器。
+     *
+     * `TextView` 自己不认 Tab：它落到 `View.onKeyDown` 上是「焦点移到下一个控件」。
+     * 带着 Ctrl / Alt / Meta 的组合键不拦（那是别的快捷键）。输入法用 `sendKeyEvent` 发来的按键
+     * 也走这里。
+     */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (!event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed) {
+            val tab = onTabKey
+            if (keyCode == KeyEvent.KEYCODE_TAB && tab != null) {
+                tab(event.isShiftPressed)
+                return true
+            }
+            val enter = onEnterKey
+            val isEnter = keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+            if (isEnter && !event.isShiftPressed && enter != null) {
+                enter()
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    /**
+     * 输入连接外包一层：软键盘**直接递进来**的换行符 / 制表符在这里换成补好缩进的版本。
+     *
+     * 为什么不在文本落地之后再补：框架在 `commitText` 之后按「递进来的那段文字」摆光标，
+     * 落地后补的缩进会被光标甩在前面。换成「一次递进更长的文字」，光标与撤销记录都只算一次。
+     *
+     * - 换行符 → 换行符 + 这一行行首的缩进；
+     * - 制表符 → 当作 Tab 键交给外层（与实体键盘的 Tab 同一套规矩）；
+     * - 其余原样递进去。
+     */
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        val base = super.onCreateInputConnection(outAttrs) ?: return null
+        return object : InputConnectionWrapper(base, true) {
+
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                val tab = onTabKey
+                if (tab != null && isTab(text)) {
+                    tab(false)
+                    return true
+                }
+                val expanded = expandedNewline(text) ?: return super.commitText(text, newCursorPosition)
+                return super.commitText(expanded, newCursorPosition)
+            }
+
+            override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                val tab = onTabKey
+                if (tab != null && isTab(text)) {
+                    tab(false)
+                    return true
+                }
+                val expanded = expandedNewline(text) ?: return super.setComposingText(text, newCursorPosition)
+                return super.setComposingText(expanded, newCursorPosition)
+            }
+        }
+    }
+
+    private fun isTab(text: CharSequence?): Boolean = text != null && text.length == 1 && text[0] == '\t'
+
+    /** 递进来的正好是一个换行符时，返回「换行符 + 这一行行首的缩进」；否则返回 null（原样递进去）。 */
+    private fun expandedNewline(text: CharSequence?): String? {
+        if (text == null || text.length != 1 || text[0] != '\n') return null
+        val current = this.text ?: return null
+        val offset = minOf(selectionStart, selectionEnd).coerceIn(0, current.length)
+        return "\n" + EditorIndent.leadingIndent(current, offset)
     }
 
     // ───────────────────── 括号配对 ─────────────────────
