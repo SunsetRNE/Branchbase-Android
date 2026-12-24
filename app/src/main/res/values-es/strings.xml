@@ -425,6 +425,14 @@
     <string name="editor_stats_lines">Líneas</string>
     <string name="editor_go_to_line">Ir a la línea</string>
     <string name="editor_go_to_line_hint">Número de línea (1–%1$d)</string>
+    <string name="editor_search_no_result">Sin resultados</string>
+    <string name="editor_search_invalid_regex">Expresión regular no válida</string>
+    <string name="editor_search_case_sensitive">Distinguir mayúsculas</string>
+    <string name="editor_search_regex">Expresión regular</string>
+    <string name="editor_search_whole_word">Palabra completa</string>
+    <string name="editor_search_previous">Anterior</string>
+    <string name="editor_search_next">Siguiente</string>
+    <string name="editor_search_options">Opciones de búsqueda</string>
     <string name="label_system_notifications">Notificaciones del sistema</string>
     <string name="nav_account">Cuenta</string>
     <string name="label_current">Actual</string>

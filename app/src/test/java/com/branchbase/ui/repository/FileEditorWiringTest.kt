@@ -213,4 +213,26 @@ class FileEditorWiringTest {
         assertTrue("行号输入用数字键盘", text.contains("keyboardType = KeyboardType.Number"))
     }
 
+    @Test
+    fun `更多列表里有搜索入口，搜索条接在句柄上`() {
+        val text = source(viewerPath)
+        listOf(
+            "R.string.action_search",
+            "FileEditorSearchBar(",
+            "editorController.search(searchQuery, searchOptions)",
+            "editorController.findNext()",
+            "editorController.findPrevious()",
+            "editorController.clearSearch()",
+            "matchCount = editorController.matchCount",
+            "currentMatch = editorController.currentMatch",
+            "invalid = editorController.searchInvalid",
+            // 预览里搜的是源码：先切到代码段
+            "if (viewMode == FileViewMode.MARKDOWN) selectView(FileViewMode.CODE)\n                    searchOpen = true",
+            // 搜索条开着时返回先关搜索条
+            "} else if (searchOpen) {",
+            // 换文件搜索状态清掉
+            "var searchOpen by remember(path)",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+    }
+
 }

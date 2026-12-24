@@ -425,6 +425,14 @@
     <string name="editor_stats_lines">Baris</string>
     <string name="editor_go_to_line">Ke baris</string>
     <string name="editor_go_to_line_hint">Nomor baris (1–%1$d)</string>
+    <string name="editor_search_no_result">Tidak ada hasil</string>
+    <string name="editor_search_invalid_regex">Regex tidak valid</string>
+    <string name="editor_search_case_sensitive">Bedakan huruf besar-kecil</string>
+    <string name="editor_search_regex">Regex</string>
+    <string name="editor_search_whole_word">Kata utuh</string>
+    <string name="editor_search_previous">Sebelumnya</string>
+    <string name="editor_search_next">Berikutnya</string>
+    <string name="editor_search_options">Opsi pencarian</string>
     <string name="label_system_notifications">Notifikasi sistem</string>
     <string name="nav_account">Akun</string>
     <string name="label_current">Saat ini</string>

@@ -280,6 +280,8 @@ class ImeInsetsTest {
             "src/main/java/com/branchbase/ui/repository/MergeConflictScreen.kt",
             "src/main/java/com/branchbase/ui/repository/ReleaseEditParts.kt",
             "src/main/java/com/branchbase/ui/repository/ReleaseNotesEditor.kt",
+            // 754：文件页搜索条的检索框（同一文件里的行号输入框在系统 AlertDialog 里，见 SYSTEM_DIALOG_FILES）
+            "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt",
             "src/main/java/com/branchbase/ui/repository/WorkflowDispatchScreen.kt",
             "src/main/java/com/branchbase/ui/settings/SettingsRow.kt",
         )

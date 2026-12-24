@@ -425,6 +425,14 @@
     <string name="editor_stats_lines">行数</string>
     <string name="editor_go_to_line">指定行へ移動</string>
     <string name="editor_go_to_line_hint">行番号（1–%1$d）</string>
+    <string name="editor_search_no_result">結果なし</string>
+    <string name="editor_search_invalid_regex">正規表現が無効</string>
+    <string name="editor_search_case_sensitive">大文字と小文字を区別</string>
+    <string name="editor_search_regex">正規表現</string>
+    <string name="editor_search_whole_word">単語単位</string>
+    <string name="editor_search_previous">前へ</string>
+    <string name="editor_search_next">次へ</string>
+    <string name="editor_search_options">検索オプション</string>
     <string name="label_system_notifications">システム通知</string>
     <string name="nav_account">アカウント</string>
     <string name="label_current">現在</string>

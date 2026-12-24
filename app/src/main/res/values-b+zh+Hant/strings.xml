@@ -425,6 +425,14 @@
     <string name="editor_stats_lines">總行數</string>
     <string name="editor_go_to_line">轉到指定行</string>
     <string name="editor_go_to_line_hint">行號（1–%1$d）</string>
+    <string name="editor_search_no_result">無結果</string>
+    <string name="editor_search_invalid_regex">正則無效</string>
+    <string name="editor_search_case_sensitive">區分大小寫</string>
+    <string name="editor_search_regex">正則表達式</string>
+    <string name="editor_search_whole_word">全詞匹配</string>
+    <string name="editor_search_previous">上一個</string>
+    <string name="editor_search_next">下一個</string>
+    <string name="editor_search_options">搜尋選項</string>
     <string name="label_system_notifications">系統通知</string>
     <string name="nav_account">帳號</string>
     <string name="label_current">目前</string>

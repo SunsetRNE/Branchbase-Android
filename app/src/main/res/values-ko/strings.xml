@@ -425,6 +425,14 @@
     <string name="editor_stats_lines">줄 수</string>
     <string name="editor_go_to_line">지정 줄로 이동</string>
     <string name="editor_go_to_line_hint">줄 번호(1–%1$d)</string>
+    <string name="editor_search_no_result">결과 없음</string>
+    <string name="editor_search_invalid_regex">잘못된 정규식</string>
+    <string name="editor_search_case_sensitive">대소문자 구분</string>
+    <string name="editor_search_regex">정규식</string>
+    <string name="editor_search_whole_word">전체 단어</string>
+    <string name="editor_search_previous">이전</string>
+    <string name="editor_search_next">다음</string>
+    <string name="editor_search_options">검색 옵션</string>
     <string name="label_system_notifications">시스템 알림</string>
     <string name="nav_account">계정</string>
     <string name="label_current">현재</string>

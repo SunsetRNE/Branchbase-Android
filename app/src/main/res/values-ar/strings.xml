@@ -425,6 +425,14 @@
     <string name="editor_stats_lines">عدد الأسطر</string>
     <string name="editor_go_to_line">الانتقال إلى سطر</string>
     <string name="editor_go_to_line_hint">رقم السطر (1–%1$d)</string>
+    <string name="editor_search_no_result">لا توجد نتائج</string>
+    <string name="editor_search_invalid_regex">تعبير نمطي غير صالح</string>
+    <string name="editor_search_case_sensitive">مطابقة حالة الأحرف</string>
+    <string name="editor_search_regex">تعبير نمطي</string>
+    <string name="editor_search_whole_word">كلمة كاملة</string>
+    <string name="editor_search_previous">السابق</string>
+    <string name="editor_search_next">التالي</string>
+    <string name="editor_search_options">خيارات البحث</string>
     <string name="label_system_notifications">إشعارات النظام</string>
     <string name="nav_account">الحساب</string>
     <string name="label_current">الحالي</string>

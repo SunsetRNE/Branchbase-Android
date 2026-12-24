@@ -2,10 +2,12 @@ package com.branchbase.ui.repository
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,15 +42,18 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -67,6 +72,7 @@ import com.branchbase.core.optNonNullString
 import com.branchbase.editor.BranchbaseCodeEditor
 import com.branchbase.editor.BranchbaseSymbolBar
 import com.branchbase.editor.EditorAppearance
+import com.branchbase.editor.EditorSearchOptions
 import com.branchbase.editor.EditorScrollAnchor
 import com.branchbase.editor.EditorStats
 import com.branchbase.editor.LineOp
@@ -142,6 +148,7 @@ fun FileViewerScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val host = remember(sessionJson) { runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com") }
     val token = remember(sessionJson) { runCatching { JSONObject(sessionJson).optJSONObject("token")?.optNonNullString("access_token").orEmpty() }.getOrDefault("") }
@@ -247,6 +254,19 @@ fun FileViewerScreen(
     var showStats by remember { mutableStateOf(false) }
     // 转到指定行弹窗（752）
     var showGoToLine by remember { mutableStateOf(false) }
+    // 搜索条（754）：换文件（path 变了）就清掉
+    var searchOpen by remember(path) { mutableStateOf(false) }
+    var searchQuery by remember(path) { mutableStateOf("") }
+    var searchOptions by remember(path) { mutableStateOf(EditorSearchOptions()) }
+    val closeSearch: () -> Unit = {
+        searchOpen = false
+        editorController.clearSearch()
+        keyboard?.hide()
+    }
+    // 查询或开关一变就重找一遍；查询为空就是「没有查找」（编辑器那边摘掉命中底色）
+    LaunchedEffect(searchOpen, searchQuery, searchOptions) {
+        if (searchOpen) editorController.search(searchQuery, searchOptions)
+    }
     var outlineJump by remember { mutableStateOf<OutlineHeading?>(null) }
 
     val openMarkdownLink: (Destination) -> Unit = { dest ->
@@ -851,6 +871,15 @@ fun FileViewerScreen(
                     icon = BranchbaseIcons.Filled.ArrowDownward,
                     enabled = !loading && error == null && draftReady,
                 ) { showGoToLine = true },
+                FileViewerAction(
+                    labelRes = R.string.action_search,
+                    icon = BranchbaseIcons.Filled.Search,
+                    enabled = !loading && error == null && draftReady,
+                ) {
+                    // 预览里搜的是源码：先切到代码段
+                    if (viewMode == FileViewMode.MARKDOWN) selectView(FileViewMode.CODE)
+                    searchOpen = true
+                },
             ),
         )
     }
@@ -877,6 +906,9 @@ fun FileViewerScreen(
     val predictive = LocalPredictiveBackPreview.current
     if (page != FilePage.None) {
         PageBackHandler(true) { page = FilePage.None }
+    } else if (searchOpen) {
+        // 搜索条开着时返回先关搜索条（与决策页同一层：不是一次页面切换，不做手势预览）
+        PageBackHandler(true) { closeSearch() }
     } else if (predictive != null) {
         GuardedPredictiveBackHandler(
             enabled = true,
@@ -994,6 +1026,23 @@ fun FileViewerScreen(
                     onToggleWrap = { wrapOverride = !wordWrap },
                 )
 
+                // 搜索条（754）：工具顶栏下面、副栏下面、编辑器上面；关掉就摘掉命中底色
+                if (searchOpen) {
+                    FileEditorSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        options = searchOptions,
+                        onOptionsChange = { searchOptions = it },
+                        matchCount = editorController.matchCount,
+                        currentMatch = editorController.currentMatch,
+                        invalid = editorController.searchInvalid,
+                        onNext = { editorController.findNext() },
+                        onPrevious = { editorController.findPrevious() },
+                        onClose = closeSearch,
+                        surface = editorSurface,
+                    )
+                }
+
                 // 正文区用 :editor 模块的代码编辑器（无边框；代码排版等宽 + 行号，纯文本排版比例字体 + 换行）。
                 // 以前这里是一个 OutlinedTextField：四周一圈方框、没有行号，比只读预览还难看。
                 //
@@ -1035,7 +1084,6 @@ fun FileViewerScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                val keyboard = LocalSoftwareKeyboardController.current
                 LaunchedEffect(viewMode) {
                     if (viewMode == FileViewMode.MARKDOWN) keyboard?.hide()
                 }
@@ -1531,6 +1579,150 @@ private fun FileEditorStatsDialog(text: String, onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        },
+    )
+}
+
+/**
+ * 搜索条（versionCode 754）：一行 —— 检索框、命中计数、上一处 / 下一处、选项菜单、关闭。
+ *
+ * 计数直接读句柄：`当前 / 总数`；查询非空但没有命中是「无结果」，正则写错了是「正则无效」。
+ * 选项（大小写 / 正则 / 全词）在右上角的菜单里，开了任意一项时那枚图标变蓝。
+ * 检索框一出现就拿焦点、弹出键盘；键盘上的「搜索」键等同「下一处」。
+ */
+@Composable
+private fun FileEditorSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    options: EditorSearchOptions,
+    onOptionsChange: (EditorSearchOptions) -> Unit,
+    matchCount: Int,
+    currentMatch: Int,
+    invalid: Boolean,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onClose: () -> Unit,
+    surface: Color,
+) {
+    val focus = remember { FocusRequester() }
+    var menuOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        // 搜索条是刚组合出来的：等这一帧量完再请焦点
+        delay(60)
+        runCatching { focus.requestFocus() }
+    }
+    val status = when {
+        query.isEmpty() -> ""
+        invalid -> stringResource(R.string.editor_search_invalid_regex)
+        matchCount == 0 -> stringResource(R.string.editor_search_no_result)
+        else -> "$currentMatch/$matchCount"
+    }
+    val hasMatches = matchCount > 0
+    Row(
+        Modifier.fillMaxWidth().background(surface).padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle = TextStyle(fontSize = 14.sp, color = Primer.TextPrimary),
+            cursorBrush = SolidColor(Primer.Blue500),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onNext() }),
+            modifier = Modifier.weight(1f).focusRequester(focus),
+            decorationBox = { inner ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Primer.Gray100)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        BranchbaseIcons.Filled.Search,
+                        contentDescription = null,
+                        tint = Primer.IconSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) {
+                            Text(stringResource(R.string.action_search), fontSize = 14.sp, color = Primer.TextTertiary)
+                        }
+                        inner()
+                    }
+                }
+            },
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            status,
+            fontSize = 12.sp,
+            color = if (invalid) Primer.DangerText else Primer.TextSecondary,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            BranchbaseIcons.Filled.ArrowUpward,
+            contentDescription = stringResource(R.string.editor_search_previous),
+            tint = if (hasMatches) Primer.TextSecondary else Primer.TextTertiary,
+            modifier = Modifier.size(22.dp).clickable(enabled = hasMatches) { onPrevious() },
+        )
+        Spacer(Modifier.width(10.dp))
+        Icon(
+            BranchbaseIcons.Filled.ArrowDownward,
+            contentDescription = stringResource(R.string.editor_search_next),
+            tint = if (hasMatches) Primer.TextSecondary else Primer.TextTertiary,
+            modifier = Modifier.size(22.dp).clickable(enabled = hasMatches) { onNext() },
+        )
+        Spacer(Modifier.width(10.dp))
+        val anyOption = options.caseSensitive || options.regex || options.wholeWord
+        Box {
+            Icon(
+                BranchbaseIcons.Filled.MoreVert,
+                contentDescription = stringResource(R.string.editor_search_options),
+                tint = if (anyOption) Primer.Blue500 else Primer.TextSecondary,
+                modifier = Modifier.size(22.dp).clickable { menuOpen = true },
+            )
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                SearchOptionItem(R.string.editor_search_case_sensitive, options.caseSensitive) {
+                    onOptionsChange(options.copy(caseSensitive = !options.caseSensitive))
+                }
+                SearchOptionItem(R.string.editor_search_regex, options.regex) {
+                    onOptionsChange(options.copy(regex = !options.regex))
+                }
+                SearchOptionItem(R.string.editor_search_whole_word, options.wholeWord) {
+                    onOptionsChange(options.copy(wholeWord = !options.wholeWord))
+                }
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Icon(
+            BranchbaseIcons.Filled.Close,
+            contentDescription = stringResource(R.string.action_close),
+            tint = Primer.TextSecondary,
+            modifier = Modifier.size(22.dp).clickable { onClose() },
+        )
+    }
+}
+
+/** 搜索选项菜单里的一行：名称 + 勾。点了切换开关，不关菜单（三个开关可以连着拨）。 */
+@Composable
+private fun SearchOptionItem(labelRes: Int, checked: Boolean, onToggle: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(stringResource(labelRes), fontSize = 13.5.sp, color = Primer.TextPrimary) },
+        onClick = onToggle,
+        trailingIcon = {
+            if (checked) {
+                Icon(
+                    BranchbaseIcons.Filled.Check,
+                    contentDescription = null,
+                    tint = Primer.Blue500,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         },
     )
 }
